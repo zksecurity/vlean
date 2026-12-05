@@ -1,4 +1,4 @@
-import Spec.Rules.Admitted
+import Spec.TermAdmission.Admitted
 import Proof.TermAdmission.Publication
 
 set_option autoImplicit false
@@ -14,7 +14,7 @@ private theorem pointPins {Γ : Context} (prev : FreshPins Γ) {i ar t v k prim 
     FreshPins (publish Γ i ar t v k prim eager elim sp qp) :=
   fun c h => prev c (fun _ _ _ old => h _ _ _ (.inl old))
 
-theorem owned {xs : List Declaration} {Γ : Context} (h : Admits xs Γ) : OwnersTyped Γ ∧ FreshPins Γ := by
+theorem owned {xs : List Point} {Γ : Context} (h : Admits xs Γ) : OwnersTyped Γ ∧ FreshPins Γ := by
   induction h with
   | empty =>
     refine ⟨?_,fun _ _ => ⟨rfl,rfl,rfl⟩⟩

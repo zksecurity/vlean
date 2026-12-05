@@ -99,11 +99,7 @@ theorem fires : IotaReduction source ds ((args ++ [z]).foldl Expr.app (.const 3 
 def buses : RecursorRows.Buses where
   red := Red source
   infer := Infer source
-  eq := DefEq source
   stuck := Stuck source
-  natSafe := NatSafe source
-  etaMajor _ _ := False
-  stringExpansion := StringExpansion source
 
 theorem stuck : RecursorRows.GuardAt source ds buses .many
     ((args ++ [Expr.fvar 0 nat]).foldl Expr.app (.const 3 [u])) true := by

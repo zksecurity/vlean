@@ -1,4 +1,4 @@
-import Spec.Rules.PointDeclarations
+import Spec.TermAdmission.PointDeclarations
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.Example

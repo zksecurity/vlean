@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.TermScope
 import Proof.CoreSoundness.ErasedRows
 /-
 The proof of soundness follows the finite strengthened derivation. The
@@ -40,30 +41,6 @@ ConstType reads, using the slot already selected by the address lookup.
   successor head, the explicit ofList operand in defeq-string and ordinary reads
   of a named constant already obtain their support from the operand.
 All these reads have arity zero except List.nil and List.cons at arity one.
-
-Catalog accounting. Core reachability counts shared premises once.
-The 81 semantic conclusions comprise 34 Red, 14 DefEq and ten each of
-Check and Infer from BaseRow, four projection rules, two structure comparisons,
-five iota rules and two quotient reductions. The 13 additional level cases are
-three Zero, two LevelParams and eight geq cases. Natural arithmetic's separate
-challenge overlaps core premise coverage.
-
-PointStep represents adm-{axiom,def,thm,opaque}. QuotientStep represents
-adm-quot-{type,mk,lift,ind}. The 37 names reached only through the family witness
-include five open-tele and annotation cases and 17 cases of IndMember, Occurs,
-LocalsAfter, ClosePi, CloseLam and LamTail. The other 15 plain-family term cases
-correspond to adm-empty, adm-direct, adm-direct-prop, adm-family-type, adm-family,
-family-ctor, ctor-parent, ctor-field, the three family-fields cases,
-family-hyps-{nil,plain} and recursor-{rule,direct-rule}. This count treats the
-combined term checks and publications as coverage only within FamilyStep's scope.
-The 22 structural cases beyond those and PiTail remain as Lean rules without a
-challenge reaching them. These are IndArgs, IndApp, Concat, Apps, LamPrefix,
-BvarApp, ArrayReverse, ArrayOccurs and Uniform.
-
-The 70 remaining names have no Lean rule. They are the 54 nested-* names,
-adm-nested-block, block-type, template-absent-{nil,step}, adm-family-block,
-family-hyps-{rec,erased}, inductive-interfaces, admission-span, contains-{nil,snoc},
-scope-clear, and digest, ldigest, bldigest and ladigest.
 
 -/
 import Proof.CoreSoundness.LargeElimination
@@ -666,11 +643,10 @@ theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
       Nonempty (ConLeche.Model.EnvModel V env) ∧ CoreSoundness.Agreements source RecursorRows.emptyDeclarations names env ∧
       Core.Red source RecursorRows.emptyDeclarations (.const 0 []) (.sort .zero) ∧
       Core.Check source RecursorRows.emptyDeclarations (.lam (.sort .zero) (.bvar 0)) (.pi (.sort .zero) (.sort .zero)) ∧
-      Core.Infer source RecursorRows.emptyDeclarations (.const 0 []) (.sort (.succ .zero)) ∧
+      Recursive.Full source RecursorRows.emptyDeclarations (.infer (.const 0 []) (.sort (.succ .zero))) ∧
       Core.DefEq source RecursorRows.emptyDeclarations (.lam (.sort .zero) (.letE (.sort .zero) (.bvar 0) (.bvar 0)))
         (.lam (.sort .zero) (.bvar 0)) true ∧
       Core.Check source RecursorRows.emptyDeclarations (.fvar 0 (.sort .zero)) (.sort .zero) ∧
-      TermScoped (fun i => i < 1) (.fvar 0 (.sort .zero)) ∧
       ConLeche.Sem.Frame 1 (term names id (.fvar 0 (.sort .zero))) := by
   obtain ⟨s,n,e,m,ag,r,c,i,q,v,sc⟩ := witnessDerivations V
   exact ⟨s,
@@ -683,7 +659,7 @@ theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
     Recursive.fullLegacy (f := .infer _ _) i,
     Recursive.fullLegacy (f := .defeq _ _ _) q,
     Recursive.fullLegacy (f := .check _ _) v,
-    sc,storeFrame n ⟨(· < 1), id, 1, (fun _ h => h), (fun _ _ _ _ h => h)⟩ _ sc rfl⟩
+    storeFrame n ⟨(· < 1), id, 1, (fun _ h => h), (fun _ _ _ _ h => h)⟩ _ sc rfl⟩
 
 -- This witness models Nat.beq and the Bool declarations as axioms. The
 -- helper for Nat.add unfolds to a modeled addition operation.
@@ -739,7 +715,7 @@ theorem naturalLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       CoreSoundness.Agreements source RecursorRows.emptyDeclarations names env ∧
       (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
-      Core.Check source RecursorRows.emptyDeclarations (.natLit 16777216) (.const 0 []) ∧ Core.Infer source RecursorRows.emptyDeclarations (.natLit 0) (.const 0 []) ∧
+      Core.Check source RecursorRows.emptyDeclarations (.natLit 16777216) (.const 0 []) ∧ Recursive.Full source RecursorRows.emptyDeclarations (.infer (.natLit 0) (.const 0 [])) ∧
       Core.Red source RecursorRows.emptyDeclarations (.natLit 0) (.const 1 []) ∧ Core.Red source RecursorRows.emptyDeclarations (.app (.const 2 []) (.natLit 1)) (.natLit 2) := by
   obtain ⟨s,n,e,m,ag,ops,c,i,r,z⟩ := LiteralWitness.modelWithLiterals V
   exact ⟨s,

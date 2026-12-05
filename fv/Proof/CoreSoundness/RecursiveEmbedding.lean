@@ -132,8 +132,8 @@ private theorem embedOptional {a b : Expr} (h : a = b ∨ VLean.CoreSoundness.Re
 private theorem embedSafety {a b : Expr} {need : Prop} (h : safePremise (VLean.CoreSoundness.NatSafe s) a b need) :
     safePremise (Core.Recursive.NatSafe facts) a b need := h.imp_left (embedNatSafe @base)
 private theorem embedSides {a b x y : Expr} {strict : Bool}
-    (h : congruenceSides s.observations (VLean.CoreSoundness.NatSafe s) (VLean.CoreSoundness.Normal s) a b x y strict) :
-    congruenceSides s.observations (Core.Recursive.NatSafe facts) (Core.Recursive.Normal facts) a b x y strict :=
+    (h : congruenceSides s (VLean.CoreSoundness.NatSafe s) (VLean.CoreSoundness.Normal s) a b x y strict) :
+    congruenceSides s (Core.Recursive.NatSafe facts) (Core.Recursive.Normal facts) a b x y strict :=
   ⟨embedSafety @base h.1,embedSafety @base h.2.1,fun k => embedNormal @base (h.2.2.1 k),
     fun k => embedNormal @base (h.2.2.2 k)⟩
 omit base in

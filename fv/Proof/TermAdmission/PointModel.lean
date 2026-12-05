@@ -1,4 +1,4 @@
-import Spec.Rules.PointDeclarations
+import Spec.TermAdmission.Admitted
 import Proof.TermAdmission.Formation
 import Proof.TermAdmission.CheckedReferences
 import ConLeche.Model.Inductives.BlockFormers
@@ -64,7 +64,7 @@ theorem PointInstallName.wrapper {n : ConLeche.Name}
   rcases h with rfl | rfl | rfl | rfl | rfl <;> constructor <;> decide
 
 theorem installPoint {V : Type _} [ConLeche.SetTheory V] {Γ after : Context}
-    {d : Point} {authentic : Point → Prop} (step : PointStep authentic Γ d after)
+    {d : Point} (step : PointStep Γ d after)
     (n : Names) (ps : List ConLeche.Name) (arity : ps.length = d.universes)
     (name : PointInstallName (n.constant d.index))
     {E : ConLeche.Env} (m : EnvModel V E)

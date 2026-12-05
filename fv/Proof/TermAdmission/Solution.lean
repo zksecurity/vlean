@@ -8,15 +8,15 @@ set_option autoImplicit false
 namespace VLean.TermAdmission
 open Core Core.Admission CoreSoundness
 
-private theorem installableProtected {xs : List Declaration} {Γ : Context} (h : Admits xs Γ) :
-    ∀ p, Declaration.point p ∈ xs → p.name ∈ Reserved.protectedNames → PointInstallName p.name := by
+private theorem installableProtected {xs : List Point} {Γ : Context} (h : Admits xs Γ) :
+    ∀ p, p ∈ xs → p.name ∈ Reserved.protectedNames → PointInstallName p.name := by
   induction h with
   | empty => intro p mem; cases mem
   | @point prior before after d previous names step ih =>
     intro p mem protectedName
     rcases List.mem_cons.mp mem with eq | mem
-    · obtain rfl := Declaration.point.inj eq
-      have authenticated : Reserved.pointMatches (canonical prior) p = true := by
+    · obtain rfl := eq
+      have authenticated : Reserved.pointMatches p = true := by
         cases step with | admit _ auth => exact auth protectedName
       have supported : p.name ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "autoParam",
           .str .anonymous "outParam", .str .anonymous "semiOutParam", ConLeche.eagerReduceName] := by
@@ -42,12 +42,12 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Context) (h : Admitt
 open ConLeche.Model
 open ConLeche.SetTheory hiding empty
 
-private theorem admitAxiom {prior : List Declaration} {before : Context}
+private theorem admitAxiom {prior : List Point} {before : Context}
     (prev : Admits prior before) (p : Point) (ax : p.value = .axiomDecl)
-    (names : NewNames prior (.point p)) (fresh : Fresh before p.index)
+    (names : NewNames prior p) (fresh : Fresh before p.index)
     (ordinary : p.name ∉ Reserved.protectedNames) (closed : Closed p.universes p.type)
     {u : Level} (formed : HasSort before p.type u) :
-    Admits (.point p :: prior) (publishPoint before p) := by
+    Admits (p :: prior) (publishPoint before p) := by
   apply Admits.point prev names
   exact .admit fresh (fun h => (ordinary h).elim) closed u formed
     (by intro v h; simp [ax,PointValue.body?] at h)
@@ -61,25 +61,25 @@ private theorem sortCheck (Γ : Context) (u : Level) :
 theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
     let P : Point := ⟨0,.str .anonymous "P",0,.sort .zero,.axiomDecl⟩
     let h : Point := ⟨1,.str .anonymous "h",0,.const 0 [],.axiomDecl⟩
-    ∃ (Γ : Context) (run : Admitted Γ), run.declarations = [.point h,.point P] ∧
+    ∃ (Γ : Context) (run : Admitted Γ), run.declarations = [h,P] ∧
       Sequential V run.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by
   let P : Point := ⟨0,.str .anonymous "P",0,.sort .zero,.axiomDecl⟩
   let h : Point := ⟨1,.str .anonymous "h",0,.const 0 [],.axiomDecl⟩
   let B := publishPoint empty P
   have Pname : P.name ∉ Reserved.protectedNames := by decide
   have hname : h.name ∉ Reserved.protectedNames := by decide
-  have pStep : Admits [.point P] B :=
+  have pStep : Admits [P] B :=
     admitAxiom .empty P rfl (by simp [NewNames]) (fun _ _ _ h => h.elim) Pname ⟨rfl,rfl,by decide⟩
       ⟨_,sortCheck empty .zero,.inl rfl⟩
   have hCheck : Core.Check B.1 B.2 h.type (.sort .zero) :=
     Recursive.baseFull (.check_const 0 0 0 [] _ _ rfl (.inr ⟨rfl,rfl,rfl⟩)
       (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)
-  have last : Admits [.point h,.point P] (publishPoint B h) :=
-    admitAxiom pStep h rfl (by simp [NewNames,Declaration.constants,P,h] <;> decide)
+  have last : Admits [h,P] (publishPoint B h) :=
+    admitAxiom pStep h rfl (by simp [NewNames,P,h] <;> decide)
       (by rintro _ _ _ (old | ⟨same,_⟩) <;> contradiction) hname ⟨rfl,rfl,by decide⟩
       ⟨_,hCheck,.inl rfl⟩
   refine ⟨_,⟨_,last⟩,rfl,?_⟩
-  change Sequential V [.point P,.point h] [] _
+  change Sequential V [P,h] [] _
   unfold Sequential
   dsimp only [P,PointValue.body?,Option.isNone]
   simp only [ite_true]
@@ -103,7 +103,7 @@ theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
 /-- A type can pass admission as an axiom while having no possible value. -/
 theorem universalAxiomCounterexample (V : Type _) [ConLeche.SetTheory V] :
     let bad : Point := ⟨0,.str .anonymous "Bad",0,.pi (.sort .zero) (.bvar 0),.axiomDecl⟩
-    ∃ (Γ : Context) (run : Admitted Γ), run.declarations = [.point bad] ∧
+    ∃ (Γ : Context) (run : Admitted Γ), run.declarations = [bad] ∧
       ¬ Sequential V run.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by
   let bad : Point := ⟨0,.str .anonymous "Bad",0,.pi (.sort .zero) (.bvar 0),.axiomDecl⟩
   have name : bad.name ∉ Reserved.protectedNames := by decide
@@ -113,11 +113,11 @@ theorem universalAxiomCounterexample (V : Type _) [ConLeche.SetTheory V] :
       (sortCheck empty .zero) (.inl rfl)
       (Recursive.baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) (.inl rfl)
       (.limax_zero_r _) ⟨rfl,rfl⟩),.inl rfl⟩
-  have step : Admits [.point bad] (publishPoint empty bad) :=
+  have step : Admits [bad] (publishPoint empty bad) :=
     admitAxiom .empty bad rfl (by simp [NewNames]) (fun _ _ _ h => h.elim)
       name ⟨rfl,rfl,by decide⟩ formed
   refine ⟨_,⟨_,step⟩,rfl,?_⟩
-  change ¬ Sequential V [.point bad] [] _
+  change ¬ Sequential V [bad] [] _
   unfold Sequential
   dsimp only [bad,PointValue.body?,Option.isNone]
   simp only [ite_true]
@@ -136,7 +136,7 @@ theorem protectedPointWitness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.
       .str .anonymous "semiOutParam", ConLeche.eagerReduceName]) :
     ∃ (w : Point) (Γ : Context) (h : Admitted Γ),
       let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
-      h.declarations = [.point alias,.point w] ∧ w.index = 0 ∧ w.name = k ∧ w.universes = 1 ∧
+      h.declarations = [alias,w] ∧ w.index = 0 ∧ w.name = k ∧ w.universes = 1 ∧
       canonical h.declarations 0 = some k ∧ Γ.1.eagerReduce 0 = decide (k = ConLeche.eagerReduceName) ∧
       Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := ProtectedPoints.witness V k supported

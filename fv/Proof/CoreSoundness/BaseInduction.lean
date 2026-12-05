@@ -498,9 +498,9 @@ inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
       (reduce : b = full ∨ Red env b full)
       (openPair : args.length = 2 → ¬(a.fvb = 0 ∧ full.fvb = 0))
       (lazy : args.length = 2 → strict = false)
-      (safety : safePremise (NatSafe env) full safeB (primitiveClass env.observations full ≠ 0 ∧
+      (safety : safePremise (NatSafe env) full safeB (primitiveClass env full ≠ 0 ∧
         ((a.fvb = 0 ∧ full.fvb = 0) ∨ strict = true)))
-      (guard : primitiveClass env.observations full = 0 → Normal env full 2)
+      (guard : primitiveClass env full = 0 → Normal env full 2)
       (output : DefEqOutput a b strict mode) : DefEq env a b mode
 
   -- rule.rs Rule::equality("proj"), defeq_optional, defeq_conclusion
@@ -538,10 +538,10 @@ inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
       (unusedFull : ¬(present = false ∧ proof = false) → full = b)
       (toFull : b = full ∨ Red env b full)
       (safety : safePremise (NatSafe env) full safe
-        (present = false ∧ proof = false ∧ primitiveClass env.observations full ≠ 0 ∧
-          ¬(primitiveClass env.observations full = 15 ∧ positiveLiteral a) ∧
+        (present = false ∧ proof = false ∧ primitiveClass env full ≠ 0 ∧
+          ¬(primitiveClass env full = 15 ∧ positiveLiteral a) ∧
           (strict = true ∨ full.fvb = 0)))
-      (fullNormal : present = false ∧ proof = false ∧ primitiveClass env.observations full = 0 →
+      (fullNormal : present = false ∧ proof = false ∧ primitiveClass env full = 0 →
         Normal env full 2)
       (proofNormal : proof = true → Normal env b 1)
       (proofType : proof = true → Infer env b p)
@@ -563,7 +563,7 @@ inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
   | defeq_app_ev (f x g y aSafe bSafe : Expr) (strict mode : Bool)
       (functions : f ≠ g → DefEq env f g strict)
       (arguments : x ≠ y → DefEq env x y strict)
-      (sides : congruenceSides env.observations (NatSafe env) (Normal env) (.app f x) (.app g y) aSafe bSafe strict)
+      (sides : congruenceSides env (NatSafe env) (Normal env) (.app f x) (.app g y) aSafe bSafe strict)
       (output : DefEqOutput (.app f x) (.app g y) strict mode) :
       DefEq env (.app f x) (.app g y) mode
   -- rule.rs Rule::equality("lam"), Rule::fresh, Rule::singleton, Rule::inst
@@ -593,14 +593,14 @@ inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
       DefEq env (.sort u) (.sort v) mode
   -- rule.rs Rule::equality("const"), Rule::premise, Rule::defeq_conclusion
   | defeq_const (c : Nat) (us vs : List Level) (strict mode : Bool)
-      (whenUnfolded : env.observations.isDefOrThm c = true → us = vs)
+      (whenUnfolded : env.isDefOrThm c = true → us = vs)
       (levels : LevelEqArray us vs)
       (output : DefEqOutput (.const c us) (.const c vs) strict mode) :
       DefEq env (.const c us) (.const c vs) mode
   -- rule.rs Rule::equality("eta"), Rule::delta_free, Rule::fresh, Rule::inst
   | defeq_eta (a s f head : Expr) (args : List Expr) (a' b ty s' : Expr)
       (d : Nat) (strict mode : Bool)
-      (decompose : Spine f head args) (headGuard : deltaFreeHead env.observations head)
+      (decompose : Spine f head args) (headGuard : deltaFreeHead env head)
       (nonLambda : f.isLam = false)
       (typeOf : Infer env f ty) (toPi : ty = .pi a' b ∨ Red env ty (.pi a' b))
       (domains : a ≠ a' → DefEq env a a' strict)
@@ -748,9 +748,9 @@ inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
       (reduce : b = full ∨ Red env b full)
       (openPair : args.length = 2 → ¬(a.fvb = 0 ∧ full.fvb = 0))
       (lazy : args.length = 2 → strict = false)
-      (safety : safePremise (NatSafe env) full safeB (primitiveClass env.observations full ≠ 0 ∧
+      (safety : safePremise (NatSafe env) full safeB (primitiveClass env full ≠ 0 ∧
         ((a.fvb = 0 ∧ full.fvb = 0) ∨ strict = true)))
-      (guard : primitiveClass env.observations full = 0 → Normal env full 2)
+      (guard : primitiveClass env full = 0 → Normal env full 2)
       (output : DefEqOutput a b strict mode) : DefEq env a b mode
 
   -- rule.rs Rule::equality("proj"), defeq_optional, defeq_conclusion
@@ -788,10 +788,10 @@ inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
       (unusedFull : ¬(present = false ∧ proof = false) → full = b)
       (toFull : b = full ∨ Red env b full)
       (safety : safePremise (NatSafe env) full safe
-        (present = false ∧ proof = false ∧ primitiveClass env.observations full ≠ 0 ∧
-          ¬(primitiveClass env.observations full = 15 ∧ positiveLiteral a) ∧
+        (present = false ∧ proof = false ∧ primitiveClass env full ≠ 0 ∧
+          ¬(primitiveClass env full = 15 ∧ positiveLiteral a) ∧
           (strict = true ∨ full.fvb = 0)))
-      (fullNormal : present = false ∧ proof = false ∧ primitiveClass env.observations full = 0 →
+      (fullNormal : present = false ∧ proof = false ∧ primitiveClass env full = 0 →
         Normal env full 2)
       (proofNormal : proof = true → Normal env b 1)
       (proofType : proof = true → Infer env b p)
@@ -813,7 +813,7 @@ inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
   | defeq_app_ev (f x g y aSafe bSafe : Expr) (strict mode : Bool)
       (functions : f ≠ g → DefEq env f g strict)
       (arguments : x ≠ y → DefEq env x y strict)
-      (sides : congruenceSides env.observations (NatSafe env) (Normal env) (.app f x) (.app g y) aSafe bSafe strict)
+      (sides : congruenceSides env (NatSafe env) (Normal env) (.app f x) (.app g y) aSafe bSafe strict)
       (output : DefEqOutput (.app f x) (.app g y) strict mode) :
       DefEq env (.app f x) (.app g y) mode
   -- rule.rs Rule::equality("lam"), Rule::fresh, Rule::singleton, Rule::inst
@@ -849,14 +849,14 @@ inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
       DefEq env (.sort u) (.sort v) mode
   -- rule.rs Rule::equality("const"), Rule::premise, Rule::defeq_conclusion
   | defeq_const (c : Nat) (us vs : List Level) (strict mode : Bool)
-      (whenUnfolded : env.observations.isDefOrThm c = true → us = vs)
+      (whenUnfolded : env.isDefOrThm c = true → us = vs)
       (levels : LevelEqArray us vs)
       (output : DefEqOutput (.const c us) (.const c vs) strict mode) :
       DefEq env (.const c us) (.const c vs) mode
   -- rule.rs Rule::equality("eta"), Rule::delta_free, Rule::fresh, Rule::inst
   | defeq_eta (a s f head : Expr) (args : List Expr) (a' b ty s' : Expr)
       (d : Nat) (strict mode : Bool)
-      (decompose : Spine f head args) (headGuard : deltaFreeHead env.observations head)
+      (decompose : Spine f head args) (headGuard : deltaFreeHead env head)
       (nonLambda : f.isLam = false)
       (typeOf : Infer env f ty) (toPi : ty = .pi a' b ∨ Red env ty (.pi a' b))
       (domains : a ≠ a' → DefEq env a a' strict)

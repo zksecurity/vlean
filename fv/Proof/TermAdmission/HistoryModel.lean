@@ -10,8 +10,8 @@ open ConLeche.Model ConLeche.Sem
 /-- Opaque declarations and theorem proofs are absent from stored value
 lookups. Carry their reference resolution from the step that checked them so
 their denotations can be transported along with transparent bodies. -/
-def BodyReferences (xs : List Declaration) (n : Names) (E : ConLeche.Env) : Prop :=
-  ∀ d, Declaration.point d ∈ xs → ∀ v, d.value.body? = some v → ∀ ps,
+def BodyReferences (xs : List Point) (n : Names) (E : ConLeche.Env) : Prop :=
+  ∀ d, d ∈ xs → ∀ v, d.value.body? = some v → ∀ ps,
     (term (declarationNames n ps) id v).constsResolve E
 
 private def Keeps (E F : ConLeche.Env) : Prop :=
@@ -65,7 +65,7 @@ private theorem scopeCons {E : ConLeche.Env} {ci : ConLeche.ConstantInfo} {n : N
 
 /-- Invariant of the model construction, including the semantic facts needed
 to apply a realizer to the next axiom. -/
-structure HistoryModel (V : Type _) [ConLeche.SetTheory V] (xs : List Declaration)
+structure HistoryModel (V : Type _) [ConLeche.SetTheory V] (xs : List Point)
     (Γ : Context) (n : Names) (a : Nat → List Nat → V) (base : ConLeche.Env) where
   env : ConLeche.Env
   model : EnvModel V env
@@ -95,7 +95,7 @@ noncomputable def HistoryModel.empty {V : Type _} [ConLeche.SetTheory V] {n : Na
       | intros; contradiction
   all_goals first | (unfold BodyReferences; intros; contradiction) | (intros; contradiction)
 
-def PinnedNames (xs : List Declaration) (n : Names) :=
+def PinnedNames (xs : List Point) (n : Names) :=
   ∀ i name, canonical xs i = some name → name ∈ Reserved.protectedNames → n.constant i = name
 
 theorem HistoryModel.normalizedInterprets {V : Type _} [ConLeche.SetTheory V] {xs Γ n a base}
@@ -104,7 +104,7 @@ theorem HistoryModel.normalizedInterprets {V : Type _} [ConLeche.SetTheory V] {x
 
 /-- Only indices of earlier point declarations matter to their interpretation. -/
 def HistoryModel.withValuation {V : Type _} [ConLeche.SetTheory V] {xs Γ n a b base}
-    (s : HistoryModel V xs Γ n a base) (same : ∀ p, Declaration.point p ∈ xs → a p.index = b p.index) :
+    (s : HistoryModel V xs Γ n a base) (same : ∀ p, p ∈ xs → a p.index = b p.index) :
     HistoryModel V xs Γ n b base where
   env := s.env
   model := s.model
@@ -117,14 +117,14 @@ def HistoryModel.withValuation {V : Type _} [ConLeche.SetTheory V] {xs Γ n a b 
     obtain ⟨ci,hit,len,ty,value⟩ := s.interprets.2.2 p mem
     exact ⟨ci,hit,len,ty,fun vs arity => by simpa only [same p mem] using value vs arity⟩⟩
 
-theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a baseEnv}
-    (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ) (step : PointStep auth Γ d after)
+theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d n a baseEnv}
+    (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ) (step : PointStep Γ d after)
     (vacant : s.env.find? (n.constant d.index) = none) (install : PointInstallName (n.constant d.index))
     (name : d.name ∈ Reserved.protectedNames → n.constant d.index = d.name)
-    (pinned : PinnedNames (.point d :: xs) n)
+    (pinned : PinnedNames (d :: xs) n)
     (real : d.value = .axiomDecl → AxiomMembership s.model.normalize.M n d (a d.index))
     (ps : List ConLeche.Name) (distinct : ps.Nodup) (len : ps.length = d.universes) :
-    Nonempty (HistoryModel V (.point d :: xs) after n a baseEnv) := by
+    Nonempty (HistoryModel V (d :: xs) after n a baseEnv) := by
   let tr := term (declarationNames n ps) id
   let cv : ConLeche.ConstantVal := ⟨n.constant d.index,ps,tr d.type⟩
   let b := d.value.body?.getD (.sort .zero)
@@ -140,7 +140,7 @@ theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d au
   refine ⟨⟨s.env.consC c,m,cover,ag,⟨pinned,prior.2.1,?_⟩,?_,?_⟩⟩
   · intro p hp
     rcases List.mem_cons.mp hp with he | hp
-    · obtain rfl := Declaration.point.inj he
+    · obtain rfl := he
       refine ⟨c,cn ▸ s.env.find?_cons_self c,?_,?_,?_⟩
       · rw [hc]; exact len
       · rw [hc]
@@ -149,7 +149,7 @@ theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d au
   · intro p hp v hv levels
     apply keep.references
     rcases List.mem_cons.mp hp with he | hp
-    · obtain rfl := Declaration.point.inj he
+    · obtain rfl := he
       cases step with
       | admit _ _ _ _ _ body =>
         exact TermAdmission.closedCheckResolves s.model (bindParameters s.agreements levels).environment

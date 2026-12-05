@@ -1,5 +1,5 @@
 import Proof.CoreSoundness.DataModel
-import Proof.CoreExamples.StringExamples
+import Proof.CoreSoundness.WitnessData.StringDerivations
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness.DataWitness

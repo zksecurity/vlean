@@ -10,8 +10,8 @@ open ConLeche.Model ConLeche.Sem
 open ConLeche.SetTheory
 
 -- This uniform valuation remains available to the auxiliary-model proofs.
-def Realizers (V : Type _) [ConLeche.SetTheory V] (ds : List Declaration) (a : Nat → List Nat → V) : Prop :=
-  ∀ later p prior, ds = later ++ Declaration.point p :: prior → p.value = .axiomDecl →
+def Realizers (V : Type _) [ConLeche.SetTheory V] (ds : List Point) (a : Nat → List Nat → V) : Prop :=
+  ∀ later p prior, ds = later ++ p :: prior → p.value = .axiomDecl →
     ∀ (n : Names) (E : ConLeche.Env) (m : EnvModel V E), Interprets V prior n E m a →
     ∀ ps vs, ps.Nodup → ps.length = p.universes → vs.length = p.universes →
       a p.index vs ∈ˢ evaluate V m.M n ps vs p.type
@@ -35,7 +35,7 @@ theorem bindParameters {Γ : Context} {n : Names} {E : ConLeche.Env}
    ⟨a.recursorDomain.domain⟩,a.recursorK,⟨a.quotientLift.liftLookup,a.quotientLift.mkLookup⟩,
    ⟨a.quotientInd.indLookup⟩⟩
 
-theorem pointAgreements {xs : List Declaration} {Γ : Context} {d : Point} {n : Names}
+theorem pointAgreements {xs : List Point} {Γ : Context} {d : Point} {n : Names}
     {E : ConLeche.Env} (earlier : Admits xs Γ) (fresh : Fresh Γ d.index)
     (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     (name : d.name ∈ Reserved.protectedNames → n.constant d.index = d.name)
@@ -55,8 +55,8 @@ theorem pointAgreements {xs : List Declaration} {Γ : Context} {d : Point} {n : 
 
 /-- A canonical transparent definition already present as an auxiliary is
 reused in exactly the same model. Its body law supplies its interpretation. -/
-theorem reuseDefinition {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth}
-    (earlier : Admits xs Γ) (step : PointStep auth Γ d after) {n : Names} {E : ConLeche.Env}
+theorem reuseDefinition {V : Type _} [ConLeche.SetTheory V] {xs Γ after d}
+    (earlier : Admits xs Γ) (step : PointStep Γ d after) {n : Names} {E : ConLeche.Env}
     (m : EnvModel V E) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     {v : Expr} (body : d.value = .definition v)
     (name : d.name ∈ Reserved.protectedNames → n.constant d.index = d.name)
@@ -77,8 +77,8 @@ theorem reuseDefinition {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth}
 /-- Install a fresh point in any reachable prefix, including prefixes that
 already publish inductives or quotient operations. Each existing agreement
 continues to hold at the enlarged environment. -/
-theorem extendAdmittedPoint {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth}
-    (earlier : Admits xs Γ) (step : PointStep auth Γ d after) {n : Names} {E : ConLeche.Env}
+theorem extendAdmittedPoint {V : Type _} [ConLeche.SetTheory V] {xs Γ after d}
+    (earlier : Admits xs Γ) (step : PointStep Γ d after) {n : Names} {E : ConLeche.Env}
     (m : EnvModel V E) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     (fresh : E.find? (n.constant d.index) = none) (install : PointInstallName (n.constant d.index))
     (name : d.name ∈ Reserved.protectedNames → n.constant d.index = d.name)

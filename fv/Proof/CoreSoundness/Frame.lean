@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.TermScope
 import Proof.CoreSoundness.Substitution
 
 set_option autoImplicit false

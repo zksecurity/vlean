@@ -89,12 +89,12 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.Name)
       .str .anonymous "semiOutParam", ConLeche.eagerReduceName]) :
     ∃ (w : Point) (Γ : Context) (h : Admitted Γ),
       let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
-      h.declarations = [.point alias,.point w] ∧ w.index = 0 ∧ w.name = k ∧ w.universes = 1 ∧
+      h.declarations = [alias,w] ∧ w.index = 0 ∧ w.name = k ∧ w.universes = 1 ∧
       canonical h.declarations 0 = some k ∧ Γ.1.eagerReduce 0 = decide (k = ConLeche.eagerReduceName) ∧
       Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := by
   obtain ⟨f,matchKey,distinct⟩ : ∃ f : Form,
-      Reserved.pointMatches (canonical []) (wrapper k f) = true ∧ ConLeche.Name.str .anonymous "Alias" ≠ k := by
+      Reserved.pointMatches (wrapper k f) = true ∧ ConLeche.Name.str .anonymous "Alias" ≠ k := by
     simp only [List.mem_cons,List.mem_nil_iff,or_false] at supported
     rcases supported with rfl | rfl | rfl | rfl
     · exact ⟨.optional,rfl,by decide⟩
@@ -105,7 +105,7 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.Name)
   let d : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [u])⟩
   let B := publishPoint empty w
   have typeClosed : Closed 1 (signature f) := by cases f <;> exact ⟨rfl,rfl,by decide⟩
-  have first : Admits [.point w] B := by
+  have first : Admits [w] B := by
     apply Admits.point .empty
     · simp [NewNames]
     apply PointStep.admit (u := formerLevel f)
@@ -117,9 +117,9 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.Name)
       obtain rfl : v = body f := (Option.some.inj hv).symm
       exact ⟨by change Closed 1 (body f); cases f <;> exact ⟨rfl,rfl,by decide⟩,_,checkedBody empty f,.inl rfl⟩
     · intro _ h; contradiction
-  have second : Admits [.point d,.point w] (publishPoint B d) := by
+  have second : Admits [d,w] (publishPoint B d) := by
     apply Admits.point first
-    · simpa [NewNames,Declaration.constants,d,w,wrapper] using distinct
+    · simpa [NewNames,d,w,wrapper] using distinct
     apply PointStep.admit (u := formerLevel f)
     · rintro _ _ _ (h | ⟨he,_⟩)
       · exact h.elim
@@ -133,8 +133,8 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.Name)
         (.inr ⟨rfl,rfl,rfl⟩) (sameLevels f) ⟨rfl,typeClosed.2.1⟩),.inl rfl⟩
     · intro _ h; contradiction
   refine ⟨w,_,⟨_,second⟩,rfl,rfl,rfl,rfl,?_,?_,?_,0,.inr ⟨rfl,rfl⟩⟩
-  · change (if Reserved.pointMatches (canonical []) w then some k else none) = some k
-    simp [show Reserved.pointMatches (canonical []) w = true from matchKey]
+  · change (if Reserved.pointMatches w then some k else none) = some k
+    simp [show Reserved.pointMatches w = true from matchKey]
   · change (k == ConLeche.eagerReduceName) = decide (k = ConLeche.eagerReduceName)
     by_cases h : k = ConLeche.eagerReduceName <;> simp [h]
   cases f <;> trivial

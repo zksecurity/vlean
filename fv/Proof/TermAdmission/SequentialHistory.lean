@@ -5,28 +5,28 @@ namespace VLean.TermAdmission
 open Core Core.Admission CoreSoundness
 open ConLeche.Model
 
-private theorem prefixSuffix {xs prior rest : List Declaration}
+private theorem prefixSuffix {xs prior rest : List Point}
     (order : xs.reverse = prior.reverse ++ rest) : prior <:+ xs :=
   ⟨rest.reverse, by simpa using (congrArg List.reverse order).symm⟩
 
-private theorem unallocated {prior : List Declaration} {before : Context}
+private theorem unallocated {prior : List Point} {before : Context}
     (reaches : Admits prior before) {i : Nat} (fresh : Fresh before i)
-    {p : Point} (member : Declaration.point p ∈ prior) : p.index ≠ i := by
+    {p : Point} (member : p ∈ prior) : p.index ≠ i := by
   intro eq
   have inHistory : (p.index,p.name) ∈ historyEntries prior :=
-    List.mem_flatMap.mpr ⟨.point p,member,List.mem_singleton_self _⟩
+    List.mem_map.mpr ⟨p,member,rfl⟩
   obtain ⟨u,t,q,typed⟩ := (typeInHistory reaches i).mpr ⟨p.name,eq ▸ inHistory⟩
   exact fresh u t q typed
 
-private abbrev namesFor (xs : List Declaration) :=
+private abbrev namesFor (xs : List Point) :=
   historyNames xs (ConLeche.Env.empty.consts.map (·.name))
 
 /-- At each prefix carry both its model and the remaining sequential premise
 under exactly the axiom values chosen so far. -/
-theorem buildSequentialHistory {V : Type _} [ConLeche.SetTheory V] {xs : List Declaration}
+theorem buildSequentialHistory {V : Type _} [ConLeche.SetTheory V] {xs : List Point}
     {final : Context} (hist : Admits xs final)
     (ax : Sequential V xs.reverse [] (fun _ _ => ConLeche.SetTheory.empty))
-    (points : ∀ p, Declaration.point p ∈ xs → p.name ∈ Reserved.protectedNames → PointInstallName p.name) :
+    (points : ∀ p, p ∈ xs → p.name ∈ Reserved.protectedNames → PointInstallName p.name) :
     ∃ a, Nonempty (HistoryModel V xs final (namesFor xs) a .empty) := by
   suffices fold : ∀ {prior before}, Admits prior before → ∀ {rest}, xs.reverse = prior.reverse ++ rest →
       ∃ (a : Nat → List Nat → V) (_ : HistoryModel V prior before (namesFor xs) a .empty),
@@ -43,7 +43,7 @@ theorem buildSequentialHistory {V : Type _} [ConLeche.SetTheory V] {xs : List De
   | @point prior before after p prev _ step ih =>
     intro rest order
     have suffix := prefixSuffix order
-    have prevOrder : xs.reverse = prior.reverse ++ .point p :: rest := by
+    have prevOrder : xs.reverse = prior.reverse ++ p :: rest := by
       simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using order
     obtain ⟨a,s,next⟩ := ih prevOrder
     have advance (v : Nat → List Nat → V) (m : HistoryModel V prior before (namesFor xs) v .empty)
@@ -51,7 +51,7 @@ theorem buildSequentialHistory {V : Type _} [ConLeche.SetTheory V] {xs : List De
       pointOnHistory (base := .empty) hist suffix m step prev real (by
         intro _ keep blocked
         have protectedName : p.name ∈ Reserved.protectedNames := by simpa [ConLeche.Env.empty] using keep
-        have present : Declaration.point p ∈ xs := by
+        have present : p ∈ xs := by
           obtain ⟨older,eq⟩ := suffix
           exact eq ▸ List.mem_append_right _ (.head _)
         exact (blocked.elim (fun h => h rfl) (fun h => h (points p present protectedName))).elim)

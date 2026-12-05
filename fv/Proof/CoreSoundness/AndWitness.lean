@@ -221,7 +221,7 @@ theorem secondProjection : Full source ds (.check (.proj 0 1 subj) b) := by
       · exact ⟨prop,.zero,baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩),.inl rfl,rfl⟩
   · exact ⟨rfl,rfl⟩
 
-theorem stuckOne : RecursorRows.GuardAt source ds (Core.Recursive.buses ds J) .one
+theorem stuckOne : RecursorRows.GuardAt source ds (Core.Recursive.buses J) .one
     ((params ++ [subj]).foldl Expr.app (.const 2 [u])) true := by
   exact .stuck_rec_one _ subj subj fam prop prop 2 0 2 0 1 2 3 0
     ⟨rfl,[u],_,params,[],[],3,IotaWitness.spine _ _ _,rfl,rfl,⟨rfl,rfl,rfl,rfl⟩,rfl,.inl rfl⟩

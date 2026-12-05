@@ -5,33 +5,33 @@ namespace VLean.TermAdmission
 open Core Core.Admission CoreSoundness
 open ConLeche.Model
 
-private abbrev naming (xs : List Declaration) (base : ConLeche.Env) :=
+private abbrev naming (xs : List Point) (base : ConLeche.Env) :=
   historyNames xs (base.consts.map (·.name))
 
-private abbrev Authenticated (prior : List Declaration) (p : Point) :=
-  p.name ∈ Reserved.protectedNames → Reserved.pointMatches (canonical prior) p = true
+private abbrev Authenticated (p : Point) :=
+  p.name ∈ Reserved.protectedNames → Reserved.pointMatches p = true
 
-private theorem currentPoint (prior : List Declaration) (p : Point) :
-    canonical (.point p :: prior) p.index =
-      if Reserved.pointMatches (canonical prior) p then some p.name else none := by
-  simp [canonical,Declaration.constants,List.lookup]
+private theorem currentPoint (prior : List Point) (p : Point) :
+    canonical (p :: prior) p.index =
+      if Reserved.pointMatches p then some p.name else none := by
+  simp [canonical]
 
 /-- The noncanonical case is fresh for the model by construction. A canonical
 point can also use ordinary installation when its name permits it and its
 record is absent from the auxiliary environment. -/
 theorem pointOnHistory {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ after p a base}
-    (hist : Admits xs final) (suffix : (.point p :: prior) <:+ xs)
+    (hist : Admits xs final) (suffix : (p :: prior) <:+ xs)
     (s : HistoryModel V prior Γ (naming xs base) a base)
-    (step : PointStep (Authenticated prior) Γ p after) (prev : Admits prior Γ)
+    (step : PointStep Γ p after) (prev : Admits prior Γ)
     (real : p.value = .axiomDecl → AxiomMembership s.model.normalize.M (naming xs base) p (a p.index))
-    (special : Reserved.pointMatches (canonical prior) p = true →
+    (special : Reserved.pointMatches p = true →
       p.name ∈ Reserved.protectedNames ++ base.consts.map (·.name) →
       (base.find? p.name ≠ none ∨ ¬PointInstallName p.name) →
-      Nonempty (HistoryModel V (.point p :: prior) after (naming xs base) a base)) :
-    Nonempty (HistoryModel V (.point p :: prior) after (naming xs base) a base) := by
-  have auth : Authenticated prior p := by cases step; assumption
+      Nonempty (HistoryModel V (p :: prior) after (naming xs base) a base)) :
+    Nonempty (HistoryModel V (p :: prior) after (naming xs base) a base) := by
+  have auth : Authenticated p := by cases step; assumption
   have fresh : Fresh Γ p.index := by cases step; assumption
-  have pinned : PinnedNames (.point p :: prior) (naming xs base) :=
+  have pinned : PinnedNames (p :: prior) (naming xs base) :=
     fun _ _ hit keep => historyNamesOnPrefix hist suffix _ hit (List.mem_append_left _ keep)
   have name (key : p.name ∈ Reserved.protectedNames) : (naming xs base).constant p.index = p.name :=
     pinned _ _ (by rw [currentPoint,auth key]; rfl) key
@@ -41,7 +41,7 @@ theorem pointOnHistory {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ af
       (allowed : PointInstallName ((naming xs base).constant p.index)) :=
     s.point prev step ((s.scope p.index fresh).trans absent) allowed name pinned real
       ps distinct (by simp [ps])
-  have present : (p.index,p.name) ∈ historyEntries (.point p :: prior) :=
+  have present : (p.index,p.name) ∈ historyEntries (p :: prior) :=
     List.mem_append_left _ (List.mem_singleton_self _)
   rcases historyNameCases hist suffix present base with ⟨k,hit,keep,id⟩ | ⟨j,num,absent⟩
   · rw [currentPoint] at hit

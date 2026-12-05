@@ -1,4 +1,4 @@
-import Spec.Rules.Admitted
+import Spec.TermAdmission.Admitted
 import Proof.TermAdmission.Ownership
 
 set_option autoImplicit false
@@ -6,21 +6,19 @@ namespace VLean.TermAdmission
 open Core Core.Admission CoreSoundness
 
 /-- All indices and source names introduced by a history. -/
-def historyEntries (xs : List Declaration) := xs.flatMap Declaration.constants
+def historyEntries (xs : List Point) := xs.map fun d => (d.index,d.name)
 
 private theorem namesDistinct {xs Γ} (h : Admits xs Γ) : ((historyEntries xs).map Prod.snd).Nodup := by
-  have cons {ds xs} (fresh : NewNames xs ds) (hd : (ds.constants.map Prod.snd).Nodup)
-      (hx : ((historyEntries xs).map Prod.snd).Nodup) : ((historyEntries (ds :: xs)).map Prod.snd).Nodup := by
-    simp only [historyEntries,List.flatMap_cons,List.map_append,List.nodup_append] at *
-    refine ⟨hd,hx,?_⟩
-    rintro n hn n' hn'
-    obtain ⟨c,hc,rfl⟩ := List.mem_map.mp hn
-    obtain ⟨k,hk,rfl⟩ := List.mem_map.mp hn'
-    obtain ⟨old,mem,occ⟩ := List.mem_flatMap.mp hk
-    exact fresh c hc old mem k occ
   induction h with
   | empty => exact .nil
-  | point _ names _ ih => exact cons names (by simp [Declaration.constants]) ih
+  | @point prior before after d previous names step ih =>
+    refine .cons ?_ ih
+    intro name hit
+    have mem : name ∈ prior.map Point.name := by
+      simpa only [historyEntries,List.map_map,Function.comp_def] using hit
+    obtain ⟨p,hp,rfl⟩ := List.mem_map.mp mem
+    exact names p hp
+
 private theorem typeAtPublish {Γ : Context} {j ar t v k prim eager elim sp qp i} :
     HasType (publish Γ j ar t v k prim eager elim sp qp) i ↔ HasType Γ i ∨ i = j := by
   constructor
@@ -34,41 +32,30 @@ private theorem typeAtPublish {Γ : Context} {j ar t v k prim eager elim sp qp i
 /-- History and type publication assign exactly the same constant indices. -/
 theorem typeInHistory {xs Γ} (h : Admits xs Γ) (i : Nat) :
     HasType Γ i ↔ ∃ n, (i,n) ∈ historyEntries xs := by
-  have join (d : Declaration) (xs : List Declaration) :
-      (∃ n, (i,n) ∈ historyEntries (d :: xs)) ↔ (∃ n,(i,n) ∈ historyEntries xs) ∨ ∃ n,(i,n) ∈ d.constants := by
-    simp only [historyEntries,List.flatMap_cons,List.mem_append,exists_or,or_comm]
   induction h with
   | empty => simp [HasType,empty,historyEntries]
-  | point _ _ step ih =>
+  | @point prior before after d prev _ step ih =>
     cases step
-    simp only [publishPoint,typeAtPublish,join,Declaration.constants,List.mem_singleton,
-      Prod.mk.injEq,exists_and_left,exists_eq,and_true,ih]
-private theorem canonicalEntry {xs : List Declaration} {i : Nat} {n : ConLeche.Name}
+    rw [publishPoint_eq,typeAtPublish,ih]
+    simp only [historyEntries,List.map_cons,List.mem_cons,exists_or,Prod.mk.injEq,exists_and_left,exists_eq,and_true]
+    exact or_comm
+
+private theorem canonicalEntry {xs : List Point} {i : Nat} {n : ConLeche.Name}
     (hit : canonical xs i = some n) : (i,n) ∈ historyEntries xs := by
   induction xs with
   | nil => contradiction
   | cons d xs ih =>
-    unfold canonical at hit
-    cases hx : d.constants.lookup i with
-    | none => exact List.mem_append_right _ (ih (by simpa only [hx] using hit))
-    | some name =>
-      simp only [hx] at hit
-      simp only [Option.ite_none_right_eq_some,Option.some.injEq] at hit
-      have eq := hit.2
-      obtain ⟨l,r,append,_⟩ := List.lookup_eq_some_iff.mp hx
-      exact List.mem_append_left _ (eq ▸ (append ▸ List.mem_append_right l (List.Mem.head r)))
+    by_cases same : i = d.index
+    · simp only [canonical,same,ite_true,Option.ite_none_right_eq_some] at hit
+      exact List.mem_cons.mpr (.inl (Prod.ext same (Option.some.inj hit.2).symm))
+    · exact .tail _ (ih (by simpa only [canonical,ite_eq_right same] using hit))
 
-theorem canonicalEarlier {xs Γ} (h : Admits xs Γ) {d : Declaration} {i n}
-    (fresh : ∀ p ∈ d.constants, Fresh Γ p.1) (hit : canonical xs i = some n) :
+theorem canonicalEarlier {xs Γ} (h : Admits xs Γ) {d : Point} {i n}
+    (fresh : Fresh Γ d.index) (hit : canonical xs i = some n) :
     canonical (d :: xs) i = some n := by
-  have prior := (typeInHistory h i).mpr ⟨n,canonicalEntry hit⟩
-  obtain ⟨u,t,q,ty⟩ := prior
-  have miss : d.constants.lookup i = none := List.lookup_eq_none_iff.mpr (by
-    intro p hp
-    apply bne_iff_ne.mpr
-    rintro rfl
-    exact fresh p hp u t q ty)
-  simpa only [canonical,miss] using hit
+  obtain ⟨u,t,q,ty⟩ := (typeInHistory h i).mpr ⟨n,canonicalEntry hit⟩
+  have off : i ≠ d.index := fun eq => fresh u t q (eq ▸ ty)
+  simpa only [canonical,ite_eq_right off] using hit
 
 /-- Reachability freezes the declaration identity at every prior index. -/
 theorem canonicalSuffix {xs past Γ} (h : Admits xs Γ) (suffix : past <:+ xs)
@@ -79,29 +66,28 @@ theorem canonicalSuffix {xs past Γ} (h : Admits xs Γ) (suffix : past <:+ xs)
     rcases List.suffix_cons_iff.mp suffix with rfl | earlier
     · exact hit
     · apply canonicalEarlier prev _ (ih earlier)
-      cases step with
-      | admit fresh => rintro _ h; obtain rfl := List.mem_singleton.mp h; exact fresh
+      cases step <;> assumption
+
 /-- Even a failed identity comparison is permanent at an allocated index. -/
 theorem canonicalAtPublished {xs past Γ} (h : Admits xs Γ) (suffix : past <:+ xs)
     {i k} (present : (i,k) ∈ historyEntries past) : canonical xs i = canonical past i := by
-  have one {d : Declaration} {prior before} (prev : Admits prior before) (suffix : past <:+ prior)
-      (fresh : ∀ p ∈ d.constants, Fresh before p.1) : canonical (d :: prior) i = canonical prior i := by
+  have one {d : Point} {prior before} (prev : Admits prior before) (suffix : past <:+ prior)
+      (fresh : Fresh before d.index) : canonical (d :: prior) i = canonical prior i := by
     obtain ⟨left,rfl⟩ := suffix
     have old : (i,k) ∈ historyEntries (left ++ past) := by
-      simpa only [historyEntries,List.flatMap_append] using
+      simpa only [historyEntries,List.map_append] using
         (List.mem_append_right (historyEntries left) present)
     obtain ⟨u,t,q,ty⟩ := (typeInHistory prev i).mpr ⟨k,old⟩
-    have miss : d.constants.lookup i = none := List.lookup_eq_none_iff.mpr (by
-      intro p hp; apply bne_iff_ne.mpr; rintro rfl; exact fresh _ hp _ _ _ ty)
-    simp only [canonical,miss]
+    have off : i ≠ d.index := fun eq => fresh u t q (eq ▸ ty)
+    simp only [canonical,ite_eq_right off]
   induction h with
   | empty => obtain rfl := List.suffix_nil.mp suffix; rfl
   | point prev _ step ih =>
     rcases List.suffix_cons_iff.mp suffix with rfl | earlier
     · rfl
     · refine (one prev earlier ?_).trans (ih earlier)
-      cases step with
-      | admit fresh => rintro _ h; obtain rfl := List.mem_singleton.mp h; exact fresh
+      cases step <;> assumption
+
 private theorem keyUnique {l : List (Nat × ConLeche.Name)} (nd : (l.map Prod.snd).Nodup)
     {i j : Nat} {n : ConLeche.Name} (hi : (i,n) ∈ l) (hj : (j,n) ∈ l) : i = j := by
   induction l with
@@ -118,18 +104,18 @@ private def numSuffix : ConLeche.Name → Nat
   | .num _ j => j
   | _ => 0
 
-private def assigned (xs : List Declaration) (auxiliary : List ConLeche.Name) (i : Nat) :=
+private def assigned (xs : List Point) (auxiliary : List ConLeche.Name) (i : Nat) :=
   (canonical xs i).filter (fun n => (Reserved.protectedNames ++ auxiliary).contains n)
 
 /-- Keep the authenticated names used by the reserved declarations and their
 auxiliaries. All other indices use numerical names above the largest source
 or auxiliary numerical suffix. -/
-def historyNames (xs : List Declaration) (auxiliary : List ConLeche.Name) : Names :=
+def historyNames (xs : List Point) (auxiliary : List ConLeche.Name) : Names :=
   let names := (historyEntries xs).map Prod.snd ++ auxiliary
   let bound := (names.map numSuffix).sum + 1
   ⟨fun i => (assigned xs auxiliary i).getD (.num .anonymous (bound+i)), .num .anonymous⟩
 
-theorem historyNamesPinned (xs : List Declaration) (auxiliary : List ConLeche.Name) {i : Nat} {n : ConLeche.Name}
+theorem historyNamesPinned (xs : List Point) (auxiliary : List ConLeche.Name) {i : Nat} {n : ConLeche.Name}
     (hit : canonical xs i = some n) (keep : n ∈ Reserved.protectedNames ++ auxiliary) :
     (historyNames xs auxiliary).constant i = n  := by
   have found : assigned xs auxiliary i = some n :=

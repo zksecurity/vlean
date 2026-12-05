@@ -1,6 +1,6 @@
 import Proof.CoreSoundness.AgreementConstruction
 import Proof.CoreSoundness.LiteralWitness
-import Proof.CoreExamples.StringExamples
+import Proof.CoreSoundness.WitnessData.StringDerivations
 import ConLeche.SetModel.BasisTypesEq
 import ConLeche.Model.Fold
 

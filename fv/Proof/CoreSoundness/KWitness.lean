@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.TermScope
 import Proof.CoreSoundness.FamilyInduction
 import Proof.CoreSoundness.RecursorConversion
 import Spec.CoreSoundness.Agreements.RecursorK
@@ -146,7 +147,7 @@ theorem callScope : TermScoped (fun i => i < 1) call := by
   simp [call,args,major,family,val,prop,eqE,one,TermScoped,Expr.lbr,Expr.fvb]
 
 -- The open proof blocks this K recursor's major; the opaque guard reads its genuine K flag.
-theorem opaqueGuardAt : RecursorRows.GuardAt source ds (Core.Recursive.buses ds (Recursive.Full source ds)) .opaqueHead call true := by
+theorem opaqueGuardAt : RecursorRows.GuardAt source ds (Core.Recursive.buses (Recursive.Full source ds)) .opaqueHead call true := by
   apply RecursorRows.GuardAt.stuck_rec_opaque _ major major major 2 2 3 [] true false
   · exact ⟨rfl,[one,one],_,args,[val],[],3,IotaWitness.spine _ _ _,rfl,rfl,⟨rfl,rfl,rfl,rfl⟩,rfl,.inl rfl⟩
   · exact fun _ => Recursive.baseFull (.stuck_fvar _ _ _ [] rfl (.spine_head _ (fun _ _ h => nomatch h)))

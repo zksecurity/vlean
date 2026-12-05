@@ -1,4 +1,4 @@
-import Proof.NatArithmetic.Shift
+import Proof.CoreSoundness.Arithmetic.Shift
 
 set_option autoImplicit false
 namespace VLean.Core.Arithmetic

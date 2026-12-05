@@ -33,7 +33,7 @@ private theorem carryReads {P Q : Fact → Prop} (lift : ∀ i, P i → Q i) {f 
 private theorem carrySafety {P Q : Fact → Prop} (lift : ∀ i, P i → Q i) {a b : Expr} {need : Prop}
     (h : safePremise (Core.Recursive.NatSafe P) a b need) : safePremise (Core.Recursive.NatSafe Q) a b need :=
   h.imp_left (lift _)
-private theorem carrySides {P Q : Fact → Prop} (lift : ∀ i, P i → Q i) {env : ConstEnv} {a b x y : Expr} {mode : Bool}
+private theorem carrySides {P Q : Fact → Prop} (lift : ∀ i, P i → Q i) {env : Environment} {a b x y : Expr} {mode : Bool}
     (h : congruenceSides env (Core.Recursive.NatSafe P) (Core.Recursive.Normal P) a b x y mode) :
     congruenceSides env (Core.Recursive.NatSafe Q) (Core.Recursive.Normal Q) a b x y mode :=
   ⟨carrySafety lift h.1,carrySafety lift h.2.1,fun k => lift _ (h.2.2.1 k),fun k => lift _ (h.2.2.2 k)⟩
@@ -109,8 +109,8 @@ private theorem rawOptional {s : Environment} {a b : Expr} (h : a = b ∨ Core.B
 private theorem rawSafety {s : Environment} {a b : Expr} {need : Prop} (h : safePremise (Core.BaseView.NatSafe s) a b need) :
     safePremise (Core.Recursive.NatSafe (Raw s)) a b need := h.imp_left (embedNatSafeSchema (@rawBase s))
 private theorem rawSides {s : Environment} {a b x y : Expr} {mode : Bool}
-    (h : congruenceSides s.observations (Core.BaseView.NatSafe s) (Core.BaseView.Normal s) a b x y mode) :
-    congruenceSides s.observations (Core.Recursive.NatSafe (Raw s)) (Core.Recursive.Normal (Raw s)) a b x y mode :=
+    (h : congruenceSides s (Core.BaseView.NatSafe s) (Core.BaseView.Normal s) a b x y mode) :
+    congruenceSides s (Core.Recursive.NatSafe (Raw s)) (Core.Recursive.Normal (Raw s)) a b x y mode :=
   ⟨rawSafety h.1,rawSafety h.2.1,fun k => embedNormalSchema (@rawBase s) (h.2.2.1 k),
     fun k => embedNormalSchema (@rawBase s) (h.2.2.2 k)⟩
 

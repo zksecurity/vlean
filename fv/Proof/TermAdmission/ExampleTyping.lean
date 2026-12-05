@@ -72,9 +72,9 @@ theorem appCheck {f x A B : Expr}
   baseFull (.check_app _ _ _ _ _ _ _ fn (.inl rfl) arg (fun h => (h rfl).elim)
     (plugCorrect _ (by simp [arrayLbr,bx]) _ _ bb) cl)
 
-theorem appInfer {f x A B : Expr} (fn : Core.Infer Γ.1 Γ.2 f (.pi A B))
+theorem appInfer {f x A B : Expr} (fn : Recursive.Full Γ.1 Γ.2 (.infer f (.pi A B)))
     (bx : x.lbr = 0) (bb : B.lbr ≤ 1) (cl : closedPair (.app f x) (plug [x] 0 B)) :
-    Core.Infer Γ.1 Γ.2 (.app f x) (plug [x] 0 B) :=
+    Recursive.Full Γ.1 Γ.2 (.infer (.app f x) (plug [x] 0 B)) :=
   baseFull (.infer_app _ _ _ _ _ _ fn (.inl rfl) (plugCorrect _ (by simp [arrayLbr,bx]) _ _ bb) cl)
 
 end VLean.TermAdmission.Example
