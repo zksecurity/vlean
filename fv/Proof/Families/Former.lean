@@ -30,9 +30,8 @@ theorem templateLevels (names : Names) (ps : List ConLeche.Name) (e : Expr) (h :
 
 -- At the first stage the member receives the least-fixed-point former.
 -- The telescope normal form is the one used to define the block's carrier.
-theorem installFormer {b : Block} {member : Member} {roles : Roles} {Γ : Context}
-    {annotations : Nat → Option Nat}
-    (family : PlainMember roles annotations Γ b member) (closed : Closed b.numUniverses member.former.type)
+theorem installFormer {b : Block} {member : Member} {Γ : Context}
+    (formed : ∃ u, HasSort Γ member.former.type u) (closed : Closed b.numUniverses member.former.type)
     (p : ConLeche.BlockShape) (indexSorts : List (List ConLeche.Level)) (present : 0 < p.k)
     (names : Names) (cv : ConLeche.ConstantVal)
     (record : cv = ⟨names.constant member.former.index,p.lps,
@@ -57,7 +56,7 @@ theorem installFormer {b : Block} {member : Member} {roles : Roles} {Γ : Contex
   let c := ConLeche.ConstantInfo.indInfo cv caps
   change env.find? c.name = none at fresh
   change ConLeche.litGuardNames.contains c.name = false at lit
-  obtain ⟨sort,formed⟩ := family.formed
+  obtain ⟨sort,formed⟩ := formed
   have res : cv.type.constsResolve env = true := by
     obtain ⟨_,check,_⟩ := formed
     rw [record]

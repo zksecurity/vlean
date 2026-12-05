@@ -40,7 +40,7 @@ theorem translatedShift (b : Block) (n : Names) (index : Nat → Nat) {e t : Exp
   rw [selectedFormals,ConLeche.Expr.instantiateLevelParams_self] at h
   exact h
 
-private theorem orderedFields {params other fields : List Expr}
+theorem orderedFields {params other fields : List Expr}
     (pre : OrderedBinders (params ++ other))
     (following : LocalsAfter fields (arrayFvb (params ++ other))) :
     OrderedBinders (params ++ fields) := by

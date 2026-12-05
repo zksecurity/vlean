@@ -1,5 +1,7 @@
+import Spec.Rules.Admitted
 import Proof.Families.ExampleTyping
 import Proof.Families.ExampleLevels
+import Proof.Families.Plain
 
 set_option autoImplicit false
 namespace VLean.Core.Families.Example.Enumeration
@@ -86,7 +88,7 @@ private def rightEntry (isBool : Bool) : Entry := ⟨(exampleRight isBool).toCon
 private def recEntry (isBool : Bool) : Entry := ⟨(exampleMember isBool).recursor,.recursor 0,1⟩
 
 private theorem recursorFormed (isBool : Bool) (classify : Roles) (Γ : Context) :
-    let ΓC := withTypes Γ (exampleBlock isBool) classify ((exampleBlock isBool).formers ++ (exampleBlock isBool).constructors)
+    let ΓC := withTypes Γ (exampleBlock isBool) classify (exampleBlock isBool).entries
     ∃ u, Core.Check ΓC.1 ΓC.2 recTy (.sort u) := by
   apply sortRecursor
   · exact fromType (staged isBool classify Γ (formerEntry isBool) (.head _)) rfl rfl rfl
@@ -169,13 +171,19 @@ private theorem minorRule (isBool : Bool) (classify : Roles) (annotations : Nat 
         (recApplied isBool classify Γ) rfl (by decide) ⟨rfl,rfl⟩
     · exact baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩)
 
-theorem exampleAdmission (isBool : Bool) (classify : Roles) (annotations : Nat → Option Nat) (Γ : Context) :
-    FamilyStep classify annotations Γ (exampleBlock isBool) (published classify Γ (exampleBlock isBool)) := by
-  apply FamilyStep.plain (exampleMember isBool)
+theorem exampleAdmission (isBool : Bool) (classify : Roles) (annotations : Nat → Option Nat) (base : Context) :
+    let b := exampleBlock isBool
+    ∃ m : Member, PlainMember classify annotations (withColumns base b classify) b m ∧
+      (b.entries.map (·.constant.index)).Nodup ∧ (b.entries.map (·.constant.name)).Nodup ∧
+      m.recursor.name = .str m.former.name "rec" ∧
+      (∀ e ∈ b.entries, Closed e.universes e.constant.type) ∧
+      ∀ c ∈ m.ctors, Closed (b.numUniverses + b.large.toNat) c.rhs := by
+  let Γ := withColumns base (exampleBlock isBool) classify
+  refine ⟨exampleMember isBool,?_,?_,?_,?_,?_,?_⟩
   · refine ⟨rfl,rfl,rfl,?_,.occurs_leaf _ _ rfl,?_⟩
     · exact ⟨_,_,baseFull (.check_sort _ ⟨rfl,rfl⟩),Or.inl rfl⟩
-    · refine ⟨typeSort,[],[],[leftMinor,rightMinor],0,3,.sort typeSort,.sort typeSort,
-        [true,true],rfl,ordered,.linst_skip _ _ rfl rfl,.nil _ rfl,Or.inl rfl,
+    · refine ⟨typeSort,typeSort,[],[],[leftMinor,rightMinor],0,3,.sort typeSort,.sort typeSort,
+        [true,true],rfl,ordered,.linst_skip _ _ rfl rfl,.nil _ rfl,Or.inl rfl,Or.inl rfl,
         rfl,rfl,rfl,rfl,?_,closedRecursor,recursorFormed isBool classify Γ⟩
       intro i c x flag hc hx hf
       cases i with
@@ -204,8 +212,14 @@ theorem exampleAdmission (isBool : Bool) (classify : Roles) (annotations : Nat �
     simp only [List.mem_cons,List.mem_nil_iff,or_false] at hc
     rcases hc with rfl | rfl <;> exact ⟨rfl,rfl,by cases isBool <;> decide⟩
 
-theorem admission (annotations : Nat → Option Nat) (Γ : Context) :
-    FamilyStep roles annotations Γ block (published roles Γ block) :=
-  exampleAdmission false roles annotations Γ
+local notation "witnessRoles" => Admission.Reserved.roles (Admission.canonical [])
+
+theorem admission (annotations : Nat → Option Nat) (base : Context) :
+    ∃ m : Member, PlainMember witnessRoles annotations (withColumns base block witnessRoles) block m ∧
+      (block.entries.map (·.constant.index)).Nodup ∧ (block.entries.map (·.constant.name)).Nodup ∧
+      m.recursor.name = .str m.former.name "rec" ∧
+      (∀ e ∈ block.entries, Closed e.universes e.constant.type) ∧
+      ∀ c ∈ m.ctors, Closed (block.numUniverses + block.large.toNat) c.rhs :=
+  exampleAdmission false witnessRoles annotations base
 
 end VLean.Core.Families.Example.Enumeration

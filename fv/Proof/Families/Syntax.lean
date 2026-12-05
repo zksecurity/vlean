@@ -6,7 +6,7 @@ set_option autoImplicit false
 namespace VLean.Core.Families
 open CoreSoundness VLean.TermAdmission ConLeche.Model
 
-private theorem rawBelow {B endTy : ConLeche.Expr} {ds : List ConLeche.Expr} {nf np : Nat}
+theorem rawBelow {B endTy : ConLeche.Expr} {ds : List ConLeche.Expr} {nf np : Nat}
     (hb : B.fvarsBelow np) (h : B.stripPis nf = some (ds,endTy)) : ∀ d ∈ ds, d.fvarsBelow np := by
   induction nf generalizing B ds with
   | zero => obtain ⟨rfl,_⟩ := Prod.mk.inj (Option.some.inj h); simp
@@ -48,7 +48,7 @@ theorem PlainMember.constructorSyntax {b : Block} {m : Member} {roles : Roles} {
   have members : p.memberNames = [n.constant m.former.index] := rfl
   have lps : p.lps = familyFormals b.numUniverses := rfl
   have nP : p.nP = b.numParams := rfl
-  obtain ⟨w,params,pd,minors,md,k,shifted,endTy,erase,np,order,_,_,_,_,_,nm,ne,ctors,_⟩ := family.shape
+  obtain ⟨w,l,params,pd,minors,md,k,shifted,endTy,erase,np,order,_,_,_,_,_,_,nm,ne,ctors,_⟩ := family.shape
   have lm : j < minors.length := by omega
   have le : j < erase.length := by omega
   have certified := ctors j c (minors[j]) (erase[j])

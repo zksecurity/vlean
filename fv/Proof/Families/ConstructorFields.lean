@@ -125,6 +125,33 @@ private theorem sameFieldDomains {V : Type _} [ConLeche.SetTheory V]
     funext y
     exact ih hc hb _
 
+theorem constructorFieldValues {p : ConLeche.BlockShape} {c j : Nat}
+    {B rawEnd crestEnd : ConLeche.Expr} {ds : List ConLeche.Expr}
+    (opened : ConLeche.instPisWith (ConLeche.nestPhs p.nP) (blkCtor p c j).1.type = some B)
+    (raw : B.stripPis (blkCtor p c j).2 = some (ds,rawEnd))
+    (crest : (blkCrest p c j).stripPis (blkCtor p c j).2 = some (ds,crestEnd))
+    (canonical : ConLeche.nestCanonCrest p.memberNames (p.lps.map .param) p.nP (blkCtor p c j).1.type = some (blkCrest p c j))
+    (clear : (blkCrest p c j).nestOcc p.memberNames 0 0 = false)
+    (full : ((blkCtor p c j).1.type.stripPis (p.nP + (blkCtor p c j).2)).isSome = true)
+    {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} {M M' : ConLeche.Name → List Nat → V}
+    (agree : AgreeOff env p.memberNames M M') (isorts : List (List ConLeche.Level))
+    (φ : ConLeche.Name → Nat) (ps hs : List V) (len : ps.length = p.nP)
+    (closed : (blkCtor p c j).1.type.hasFvar = false) (refs : (blkCtor p c j).1.type.constsResolve env = true) :
+    (BlockData.ofRun M p isorts).fields φ c j ps hs =
+      evalTele M' φ ConLeche.σ₀ (blkCtor p c j).2 (pushList ps ConLeche.ρ₀) (piBody p.nP (blkCtor p c j).1.type) := by
+  have args : ∀ a ∈ ConLeche.nestPhs p.nP, a.looseBVarsBounded 0 = true := by
+    intro a ha
+    obtain ⟨i,_,rfl⟩ := List.mem_map.mp ha
+    rfl
+  have bodyClosed := ConLeche.Expr.not_hasFvar_of_fvarsBelow_zero (Rules.fvarsBelow_piBody p.nP
+    (ConLeche.Expr.WScoped.of_not_hasFvar (d := 0) closed).fvarsBelow)
+  change evalTele M φ (crestVal ps hs) _ _ _ = _
+  rw [evalTele_congr_off agree _ _ (nestCanonCrest_constsResolve refs canonical) clear,
+    sameFieldDomains crest raw,
+    (evalTele_instPisWith (ConLeche.nestPhs p.nP) _ ConLeche.ρ₀ args (by simpa only [nestPhs_length] using full) opened).2.1,
+    nestPhs_map_eval,range_map_crestVal len,nestPhs_length]
+  exact evalTele_fvar_irrel _ _ _ _ bodyClosed
+
 theorem ConstructorSyntax.fieldValues {p : ConLeche.BlockShape} {c j : Nat} (h : ConstructorSyntax p c j)
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} {M M' : ConLeche.Name → List Nat → V}
     (agree : AgreeOff env p.memberNames M M') (isorts : List (List ConLeche.Level))
@@ -134,18 +161,6 @@ theorem ConstructorSyntax.fieldValues {p : ConLeche.BlockShape} {c j : Nat} (h :
       evalTele M' φ ConLeche.σ₀ (blkCtor p c j).2 (pushList ps ConLeche.ρ₀) (piBody p.nP (blkCtor p c j).1.type) := by
   obtain ⟨B,endTy,opened,raw⟩ := h.openedFields
   obtain ⟨ds,st⟩ := h.storedResult
-  have full : ((blkCtor p c j).1.type.stripPis (p.nP + (blkCtor p c j).2)).isSome = true := by rw [st]; rfl
-  have args : ∀ a ∈ ConLeche.nestPhs p.nP, a.looseBVarsBounded 0 = true := by
-    intro a ha
-    obtain ⟨i,_,rfl⟩ := List.mem_map.mp ha
-    rfl
-  have bodyClosed := ConLeche.Expr.not_hasFvar_of_fvarsBelow_zero (Rules.fvarsBelow_piBody p.nP
-    (ConLeche.Expr.WScoped.of_not_hasFvar (d := 0) closed).fvarsBelow)
-  change evalTele M φ (crestVal ps hs) _ _ _ = _
-  rw [evalTele_congr_off agree _ _ (nestCanonCrest_constsResolve refs h.canonical) h.clear,
-    sameFieldDomains h.crest raw,
-    (evalTele_instPisWith (ConLeche.nestPhs p.nP) _ ConLeche.ρ₀ args (by simpa only [nestPhs_length] using full) opened).2.1,
-    nestPhs_map_eval,range_map_crestVal len,nestPhs_length]
-  exact evalTele_fvar_irrel _ _ _ _ bodyClosed
+  exact constructorFieldValues opened raw h.crest h.canonical h.clear (by rw [st]; rfl) agree isorts φ ps hs len closed refs
 
 end VLean.Core.Families

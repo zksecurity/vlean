@@ -14,13 +14,14 @@ theorem RecursorOpening.Checked.propElimination {ann Γ b member roles} {o : For
     member.ctors.length ≤ 1 ∧ ∀ j : Fin member.ctors.length, r.erasure[j.val]? = some true := by
   let ns := declarationNames n b.recFormals
   let ψ := restrictLv (familyFormals b.numUniverses) φ
-  have eq : (level ns o.w).eval ψ = 0 := (formalLevel_eval _ _ _).symm.trans prop
-  have nonpos : positive o.w = false := by
-    cases hp : positive o.w with
+  have eq : (level ns o.blockLevel).eval ψ = 0 :=
+    (o.sameLevel.eval ns ψ).symm.trans ((formalLevel_eval _ _ _).symm.trans prop)
+  have nonpos : positive o.blockLevel = false := by
+    cases hp : positive o.blockLevel with
     | false => rfl
     | true =>
       rw [readLevel] at eq
-      have := positiveValue (fun i => ψ (ns.levelParam i)) o.w hp
+      have := positiveValue (fun i => ψ (ns.levelParam i)) o.blockLevel hp
       omega
   have large : b.large = true := by
     cases e : b.large <;> simp_all [Block.motiveUniverse]
@@ -42,7 +43,7 @@ theorem RecursorOpening.Checked.propElimination {ann Γ b member roles} {o : For
 fitting instance of its declared telescope. Shared parameters can be data. -/
 theorem PlainConstructor.erasedFields {ann Γ ΓF ΓR b member roles c pre motive minor}
     {o : FormerOpening ann Γ b member} (family : PlainMember roles ann Γ b member)
-    (row : PlainConstructor ann ΓF ΓR b member c o.params pre motive minor o.w true)
+    (row : PlainConstructor ann ΓF ΓR b member c o.params pre motive minor o.blockLevel true)
     (fc : Closed b.numUniverses member.former.type) (cc : Closed b.numUniverses c.type)
     (n : Names) {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env} (m : EnvModel V E)
     (old : CoreSoundness.Agreements Γ.1 Γ.2 n E) (staged : CoreSoundness.Agreements ΓF.1 ΓF.2 n E)

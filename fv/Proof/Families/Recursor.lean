@@ -28,7 +28,7 @@ noncomputable def plainRecursorFamily {E : ConLeche.Env} (m : EnvModel V E)
 -- The graph recursion uses only the constructor selected by the fixed
 -- point's case analysis. Plain fields contribute no recursive calls, so the
 -- induction step has no predecessors, also when the carrier lies in Prop.
-private theorem plainClassInd {M : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
+theorem plainClassInd {M : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
     (G : GenFam V M K nT) (xs : List V) (noCalls : ∀ c j fs, G.ihd xs c j fs = []) :
     G.C.ClassInd K (G.call xs) xs := by
   intro P step x hx

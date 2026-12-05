@@ -55,17 +55,17 @@ private theorem closeResult (name : Name) (us : List ConLeche.Level) (nf d rem :
 
 private def variables (d n : Nat) := (List.range' d n).map fun i => ConLeche.Expr.fvar i (.sort .zero)
 
-private theorem recoverParams (name : Name) (us : List ConLeche.Level) {nf : Nat}
-    (rem d : Nat) {T B : ConLeche.Expr} {ds : List ConLeche.Expr}
+private theorem recoverIndexedParams (name : Name) (us : List ConLeche.Level) {nf : Nat}
+    (rem d : Nat) {T B : ConLeche.Expr} {ds indices : List ConLeche.Expr}
     (fv : T.fvarsBelow d) (bv : T.looseBVarsBounded 0 = true)
     (openP : ConLeche.instPisWith (variables d rem) T = some B)
-    (closedFields : B.stripPis nf = some (ds,ConLeche.Expr.mkAppN (.const name us) (ConLeche.nestPhs (d+rem)))) :
-    ∃ bs, T.stripPis (rem+nf) = some (bs,ConLeche.Expr.mkAppN (.const name us)
-      (ConLeche.nestPhs d ++ ConLeche.structPsAt nf rem)) := by
+    (closedFields : B.stripPis nf = some (ds,ConLeche.Expr.mkAppN (.const name us) (ConLeche.nestPhs (d+rem) ++ indices))) :
+    ∃ bs rawIndices, T.stripPis (rem+nf) = some (bs,ConLeche.Expr.mkAppN (.const name us)
+      (ConLeche.nestPhs d ++ ConLeche.structPsAt nf rem ++ rawIndices)) ∧ rawIndices.length = indices.length := by
   induction rem generalizing d T with
   | zero =>
     obtain rfl : T = B := Option.some.inj openP
-    exact ⟨ds,by simpa [ConLeche.structPsAt] using closedFields⟩
+    exact ⟨ds,indices,by simpa [ConLeche.structPsAt] using closedFields,rfl⟩
   | succ rem ih =>
     cases T <;> try contradiction
     case forallE a body =>
@@ -75,7 +75,7 @@ private theorem recoverParams (name : Name) (us : List ConLeche.Level) {nf : Nat
       have closed : body.looseBVarsBounded 1 = true := (Bool.and_eq_true_iff.mp bv).2
       have hbv : (body.instantiate1 x).looseBVarsBounded 0 = true :=
         ConLeche.looseBVarsBounded_instantiate1 body 0 closed
-      obtain ⟨bs,read⟩ := ih (d+1) hfv hbv op (by simpa [Nat.add_comm,Nat.add_assoc,Nat.add_left_comm] using closedFields)
+      obtain ⟨bs,previous,read,count⟩ := ih (d+1) hfv hbv op (by simpa [Nat.add_comm,Nat.add_assoc,Nat.add_left_comm] using closedFields)
       have someRaw := ConLeche.Verify.stripPis_instantiate1_fvar_isSome_rev (rem+nf) (e := body) 0 (by rw [read]; rfl)
       obtain ⟨⟨raw,r⟩,strip⟩ := Option.isSome_iff_exists.mp someRaw
       have terminal := (ConLeche.Expr.stripPis_instantiate1_eq _ 0 strip read).1
@@ -85,9 +85,28 @@ private theorem recoverParams (name : Name) (us : List ConLeche.Level) {nf : Nat
         rw [tail]; simpa [Nat.add_comm] using piBody_bounded (rem+nf) (k := 1) closed
       have recovered := congrArg (fun e => ConLeche.Expr.abstract1 e d (rem+nf)) terminal
       simp only [Nat.zero_add] at recovered
-      rw [closeResult,closeFresh r _ rfv rbv] at recovered
-      refine ⟨a :: raw,?_⟩
+      have unroll (indices : List ConLeche.Expr) :
+          ((ConLeche.Expr.mkAppN (.const name us)
+            (ConLeche.nestPhs (d+1) ++ ConLeche.structPsAt nf rem ++ indices))).abstract1 d (rem+nf) =
+          ConLeche.Expr.mkAppN (.const name us) (ConLeche.nestPhs d ++ ConLeche.structPsAt nf (rem+1) ++
+            indices.map (·.abstract1 d (rem+nf))) := by
+        rw [mkAppN_append_spine,closeApps,closeResult,← mkAppN_append_spine]
+      rw [unroll,closeFresh r _ rfv rbv] at recovered
+      refine ⟨a :: raw,previous.map (·.abstract1 d (rem+nf)),?_,by simpa using count⟩
       rw [Nat.succ_add,ConLeche.Expr.stripPis,strip,← recovered]; rfl
+
+theorem storedIndexedSpine {T B : ConLeche.Expr} {ds indices : List ConLeche.Expr}
+    (n : Name) (us : List ConLeche.Level) (np nf : Nat)
+    (fv : T.hasFvar = false) (bv : T.looseBVarsBounded 0 = true)
+    (opening : ConLeche.instPisWith (ConLeche.nestPhs np) T = some B)
+    (result : B.stripPis nf = some (ds,ConLeche.Expr.mkAppN (.const n us) (ConLeche.nestPhs np ++ indices))) :
+    ∃ bs rawIndices, T.stripPis (np+nf) =
+      some (bs,ConLeche.Expr.mkAppN (.const n us) (ConLeche.structPsAt nf np ++ rawIndices)) ∧
+      rawIndices.length = indices.length := by
+  obtain ⟨bs,is,read,count⟩ := recoverIndexedParams n us np 0
+    (ConLeche.Expr.WScoped.of_not_hasFvar fv).fvarsBelow bv
+    (by simpa [variables,ConLeche.nestPhs,List.range_eq_range'] using opening) (by simpa using result)
+  exact ⟨bs,is,by simpa [ConLeche.nestPhs] using read,count⟩
 
 -- The LfpCaps law requires the original constructor result to use the
 -- parameters in de Bruijn order, before any substitution or reduction.
@@ -97,7 +116,10 @@ theorem storedParameterSpine {T B : ConLeche.Expr} {ds : List ConLeche.Expr}
     (opening : ConLeche.instPisWith (ConLeche.nestPhs np) T = some B)
     (result : B.stripPis nf = some (ds,ConLeche.Expr.mkAppN (.const n us) (ConLeche.nestPhs np))) :
     ∃ bs, T.stripPis (np+nf) = some (bs,ConLeche.Expr.mkAppN (.const n us) (ConLeche.structPsAt nf np)) := by
-  apply recoverParams n us np 0 (ConLeche.Expr.WScoped.of_not_hasFvar fv).fvarsBelow bv _ (by simpa using result)
-  simpa [variables,ConLeche.nestPhs,List.range_eq_range'] using opening
+  have indexed : B.stripPis nf =
+      some (ds,ConLeche.Expr.mkAppN (.const n us) (ConLeche.nestPhs np ++ [])) := by simpa using result
+  obtain ⟨bs,is,read,count⟩ := storedIndexedSpine n us np nf fv bv opening indexed
+  have empty : is = [] := List.length_eq_zero_iff.mp count
+  exact ⟨bs,by simpa [empty] using read⟩
 
 end VLean.TermAdmission

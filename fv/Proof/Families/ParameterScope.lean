@@ -18,7 +18,7 @@ theorem Opens.parameterReferences {Γ : Context} {ann : Nat → Option Nat} {raw
     have piKept : Kept K (.pi A B) := by
       rcases head with h | ⟨_,red⟩
       · exact h ▸ ht
-      · exact (Locality.replayFull true cl (A := K) (fun _ => id) red ht).1
+      · exact (Locality.replayChecked cl (A := K) (fun _ => id) red ht).1
     have var : Kept K (.fvar d X) := (strip rfl).subexpression (Kept K)
       (fun _ _ h => h.1) (fun _ _ h => h.2) piKept.1
     intro x hx

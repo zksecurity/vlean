@@ -43,7 +43,8 @@ theorem PlainMember.carrierStage {roles ann Γ b member} (family : PlainMember r
     (owners : OwnersTyped Γ) (closure : Locality.Closed Γ.1 Γ.2 (fun i => (E.find? (n.constant i)).isSome = true))
     (base : OffBase E m.M) (cover : LfpCover m [])
     (vacant : E.find? (n.constant member.former.index) = none)
-    (noRole : roles b (.former 0) = none)
+    (freshIndices : ∀ e ∈ b.entries, Admission.Fresh Γ e.constant.index)
+    (noRole : ∀ e ∈ b.entries, roles b e.position = none)
     (ordinary : let name := n.constant member.former.index
       ConLeche.reservedBasisNames.contains name = false ∧ ConLeche.litGuardNames.contains name = false ∧
         ConLeche.natOpName name = false)
@@ -73,12 +74,8 @@ theorem PlainMember.carrierStage {roles ann Γ b member} (family : PlainMember r
   have formers : b.formers = [⟨member.former,.former 0,b.numUniverses⟩] := by simp [Block.formers,family.single]
   have staged : let G := withTypes Γ b roles b.formers
       CoreSoundness.Agreements G.1 G.2 n EF := by
-    apply stagedAgreements previous owners
-    · intro e he u t q typed
-      rw [formers,List.mem_singleton] at he; subst e
-      obtain ⟨_,h,_⟩ := ag.environment.typeLookup _ _ _ _ typed
-      rw [vacant] at h; contradiction
-    · intro e he; rw [formers,List.mem_singleton] at he; exact he ▸ noRole
+    apply stagedAgreements previous owners (fun e he => List.mem_append_left _ (List.mem_append_left _ he))
+      freshIndices noRole
     · intro e he; rw [formers,List.mem_singleton] at he; subst e
       exact ⟨ci,hit,by simp [ci,formerInfo,Constant.translate,familyFormals,ConLeche.ConstantInfo.toConstantVal],
         familyFormalsDistinct _,rfl⟩

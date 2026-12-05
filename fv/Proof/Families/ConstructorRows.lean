@@ -68,7 +68,7 @@ theorem FormerOpening.constructorRows {roles ann Γ b member} (family : PlainMem
   have noVar : T.hasFvar = false := by
     suffices ∀ e : Expr, e.fvb = 0 → (term ns id e).hasFvar = false from this c.type (cc c mem).1
     intro e; induction e <;> simp_all [Expr.fvb,term,ConLeche.Expr.hasFvar]
-  have fit (φ) := row.fixedPointFields family o.shift o.opened fc (cc c mem) n m mF ag old staged agree literals cl φ
+  have fit (φ) := row.fixedPointFields family o.shift o.opened o.sameLevel fc (cc c mem) n m mF ag old staged agree literals cl φ
   have arity : p.lps.length = b.numUniverses := by change (familyFormals _).length = _; simp [familyFormals]
   refine ⟨⟨syntaxC,ht ▸ noVar,?_,?_,ht ▸ resolved,?_,?_,?_⟩⟩
   · rw [ht]; exact templateLevels n p.lps _ (arity ▸ (cc c mem).2.2)

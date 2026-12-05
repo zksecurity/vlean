@@ -9,6 +9,7 @@ open CoreSoundness ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetThe
 -- then use exactly the parameter variables used to construct the fixed point.
 structure FormerOpening (ann : Nat → Option Nat) (Γ : Context) (b : Block) (member : Member) where
   w : Level
+  blockLevel : Level
   params : List Expr
   domains : List Expr
   shifted : Expr
@@ -17,22 +18,12 @@ structure FormerOpening (ann : Nat → Option Nat) (Γ : Context) (b : Block) (m
   shift : LInst member.former.type (universes b.numUniverses b.large.toNat) shifted
   opened : Opens ann Γ false 0 shifted params domains terminal
   result : Reduces Γ terminal (.sort w)
+  sameLevel : BlockLevel w blockLevel
 
 def FormerOpening.Certifies {ann Γ b member} (o : FormerOpening ann Γ b member) (roles : Roles) :=
   ∀ c ∈ member.ctors, ∃ pre motive minor erased,
     PlainConstructor ann (withTypes Γ b roles b.formers) (withTypes Γ b roles b.entries)
-      b member c o.params pre motive minor o.w erased
-
-theorem PlainMember.openConstructors {roles ann Γ b m} (family : PlainMember roles ann Γ b m) :
-    ∃ o : FormerOpening ann Γ b m, o.Certifies roles := by
-  obtain ⟨w,ps,ds,mns,md,k,t,z,erasures,count,_,shift,opened,result,_,_,lm,le,ctors,_⟩ := family.shape
-  refine ⟨⟨w,ps,ds,t,z,count,shift,opened,result⟩,?_⟩
-  intro c hc
-  obtain ⟨j,hj⟩ := List.getElem?_of_mem hc
-  have bound := (List.getElem?_eq_some_iff.mp hj).1
-  have hjm : j < mns.length := by omega
-  have hje : j < erasures.length := by omega
-  exact ⟨_,_,_,_,ctors j _ _ _ hj (List.getElem?_eq_getElem hjm) (List.getElem?_eq_getElem hje)⟩
+      b member c o.params pre motive minor o.blockLevel erased
 
 def FormerOpening.blockShape {ann Γ b m} (o : FormerOpening ann Γ b m) (n : Names) :=
   singleBlock b m n (preparedFormer b n m.former.type o.params o.w) (preparedLevel b n o.w)
