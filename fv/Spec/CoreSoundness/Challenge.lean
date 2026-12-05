@@ -1,9 +1,9 @@
 /-
 soundness interprets every scoped derivation of the strengthened core in a
 con-leche set model. Check gives membership in the type. For a well-denoted
-subject Infer gives IORelN, which also allows hereditary function behavior. Reduction and
-conversion preserve denotation under their well-denotedness and nonproof
-hypotheses. The scoped claims use a frame and typed free-variable assignments.
+subject Infer gives IORelN, including proof points and hereditary function
+behavior. Reduction and conversion preserve denotation under their
+well-denotedness and nonproof hypotheses. The scoped claims use a frame and typed free-variable assignments.
 
 The hypotheses are EnvModel, nine agreements identifying source lookups with
 the model's declarations and rules, and an order-preserving free-variable map
@@ -42,16 +42,23 @@ eta-major                      Check the fabricated constructor's universe arity
 red-iota-k                     Read constructor arities and recursor Pi prefix. Infer the major type's sort
                                (with optional reduction) and require level zero.
 red-quot-lift                  Require a positive carrier universe or check the representative at the carrier.
-pinLocality (separate)         Check the empty axiom set at each implicit address-selected ConstType read.
+pinLocality (separate)         For set-based eligibility, require the empty set at implicit ConstType reads.
 
 Restrictions. Projections exclude indexed one-constructor families. Data
 projections and their eta uses can fail when the former's terminal sort is only
 exposed by reduction, as with a structure declared in an alias of Type.
 
-Catalog coverage. Of 373 catalog names, 81 have a semantic conclusion in
-soundness and 142 occur only as premises of it. Independent level theorems
-reach 13 more. The term rules state 67 further cases, including 22 structural
-helpers outside the challenges. The remaining 70 have no Lean rule.
+Catalog reachability (docs/rule-fields.json)
+Core soundness, semantic conclusion                 81
+Core soundness, premise only                       142
+Independent level theorems                          13
+Point admission soundness                            4
+Term admission witnesses (quotient 4, family 37)   41
+Structural rules outside the challenges            22
+No Lean rule                                       70
+Total                                             373
+Family counts include the term cases combined in FamilyStep. See
+Proof/CoreSoundness/Solution.lean for the rule groups.
 -/
 import Spec.CoreSoundness.Locality
 import Spec.CoreSoundness.RecursiveRecursor
