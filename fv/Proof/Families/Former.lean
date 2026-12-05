@@ -42,7 +42,7 @@ theorem installFormer {b : Block} {member : Member} {Γ : Context}
     (sameLevel : ∀ φ, u.eval φ = p.resSort.eval φ)
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
     (formation : ∀ φ, evalS m.M φ cv.type = evalS m.M φ (blkMem p 0).cvT.type)
-    (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 (declarationNames names p.lps) env)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 (declarationNames names p.lps) env)
     (fresh : env.find? cv.name = none) (ordinary : ConLeche.reservedBasisNames.contains cv.name = false)
     (lit : ConLeche.litGuardNames.contains cv.name = false)
     (op : cv.name ∉ ConLeche.natOpNames) (divmod : cv.name ∉ ConLeche.natDivModNames)

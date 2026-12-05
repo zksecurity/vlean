@@ -137,7 +137,7 @@ theorem recFacts : RecursorAgreement source tables names target := by
         have len := congrArg (fun o => (o.map (fun ci => ci.toConstantVal.levelParams.length)).getD 0) fam
         exact len
 
-theorem domainFacts : Recursive.RecursorDomainAgreement source tables names target := by
+theorem domainFacts : CoreSoundness.RecursorDomainAgreement source tables names target := by
   constructor
   intro r k j nf rhs c ord np fields q p i rank cv ik rules cc count rl rd item own data rec ck sel us args major dom body lvls ar len cl peel head
   rcases items item with ⟨rfl,rfl,rfl,rfl,rfl⟩ | ⟨rfl,rfl,rfl,rfl,rfl⟩ | ⟨rfl,rfl,rfl,rfl,rfl⟩
@@ -172,7 +172,7 @@ theorem domainFacts : Recursive.RecursorDomainAgreement source tables names targ
   · exact DataWitness.domainFacts.domain _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ rd item own data rec ck sel
       us args major dom body lvls ar len cl peel head
 
-theorem allAgreements : Recursive.Agreements source tables names target := by
+theorem allAgreements : CoreSoundness.Agreements source tables names target := by
   refine ⟨agrees,?_,?_,?_,recFacts,domainFacts,?_,?_,?_⟩
   · constructor
     intro c k np nf q rf d own cd

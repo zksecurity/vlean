@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.Recursor
+import Spec.CoreSoundness.Agreements.Recursor
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness

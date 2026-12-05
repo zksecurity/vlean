@@ -55,7 +55,7 @@ theorem installSyntacticFormer {b : Block} {member : Member} {roles : Roles} {Γ
     (tele : (member.former.translate names (familyFormals b.numUniverses)).type.stripPis b.numParams =
       some (domains,.sort result))
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
-    (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 (declarationNames names (familyFormals b.numUniverses)) env)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 (declarationNames names (familyFormals b.numUniverses)) env)
     (fresh : env.find? (names.constant member.former.index) = none)
     (ordinary : ConLeche.reservedBasisNames.contains (names.constant member.former.index) = false)
     (lit : ConLeche.litGuardNames.contains (names.constant member.former.index) = false)

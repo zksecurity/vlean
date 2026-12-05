@@ -69,7 +69,7 @@ theorem matchedStatement {xs : List Declaration} {d : Point} {n : Names} {E : Co
 translated body of an installed primitive or other canonical definition. -/
 theorem reuseMatchedDefinition {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth}
     (earlier : Admits xs Γ) (step : PointStep auth Γ d after) {n : Names} {E : ConLeche.Env}
-    (m : EnvModel V E) (ag : Recursive.Agreements Γ.1 Γ.2 n E)
+    (m : EnvModel V E) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     {v : Expr} (body : d.value = .definition v)
     (matched : Reserved.pointMatches (canonical xs) d = true)
     (member : n.constant d.index = d.name)
@@ -80,7 +80,7 @@ theorem reuseMatchedDefinition {V : Type _} [ConLeche.SetTheory V] {xs Γ after 
     (names : ∀ i k, canonical xs i = some k → (base.find? k).isSome = true → n.constant i = k)
     (stored : base.find? d.name = some (.defnInfo cv rhs hint))
     (kept : E.find? d.name = base.find? d.name) :
-    Recursive.Agreements after.1 after.2 n E ∧
+    CoreSoundness.Agreements after.1 after.2 n E ∧
     ∀ vs, m.M (n.constant d.index) vs = evaluate V m.M n cv.levelParams vs v := by
   simp only [Reserved.pointMatches,fixture,body,Bool.and_eq_true] at matched
   change (((d.name == cv.name) && (d.universes == cv.levelParams.length)) &&

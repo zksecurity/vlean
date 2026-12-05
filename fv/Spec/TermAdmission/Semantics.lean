@@ -1,11 +1,12 @@
 /-
 Interprets specifies how a con-leche model represents an admission history.
 Evaluations use positional universe arguments and an empty variable assignment.
-Realizers uses the supplied valuation at each axiom and asks for membership
-in every interpretation of the preceding declarations under that valuation.
+Sequential asks for an axiom value in each interpretation of the prefix that
+respects earlier choices, with a satisfiable continuation for that value.
 PublishedTypes expresses membership for each type published by the context.
 -/
 import Spec.Rules.Admitted
+import Spec.CoreSoundness.Agreements.Environment
 import ConLeche.Model.Env.EnvModel
 
 set_option autoImplicit false
@@ -57,11 +58,30 @@ def Interprets (V : Type _) [ConLeche.SetTheory V] (prior : List Declaration) (n
         | none => a p.index vs
         | some v => evaluate V m.M n ci.toConstantVal.levelParams vs v
 
-def Realizers (V : Type _) [ConLeche.SetTheory V] (ds : List Declaration) (a : Nat → List Nat → V) : Prop :=
-  ∀ later p prior, ds = later ++ Declaration.point p :: prior → p.value = .axiomDecl →
-    ∀ (n : Names) (E : ConLeche.Env) (m : EnvModel V E), Interprets V prior n E m a →
-    ∀ ps vs, ps.Nodup → ps.length = p.universes → vs.length = p.universes →
-      a p.index vs ∈ˢ evaluate V m.M n ps vs p.type
+/-- Process pending declarations from oldest to newest. The prior history is
+newest first, as in Interprets. Only previous axiom choices are significant. -/
+def Sequential (V : Type _) [ConLeche.SetTheory V] :
+    List Declaration → List Declaration → (Nat → List Nat → V) → Prop
+  | [], _, _ => True
+  | d :: rest, prior, a =>
+    match d with
+    | .point p =>
+      if p.value.body?.isNone then
+        ∀ n E (m : EnvModel V E), Interprets V prior n E m a →
+          ∃ v : List Nat → V, (∀ ps vs, ps.Nodup → ps.length = p.universes →
+            vs.length = p.universes → v vs ∈ˢ evaluate V m.M n ps vs p.type) ∧
+            Sequential V rest (d :: prior) (fun i => if i = p.index then v else a i)
+      else Sequential V rest (d :: prior) a
+    | _ => Sequential V rest (d :: prior) a
+
+/-- The declarations whose installation is covered by soundness. A quotient
+step still requires a canonical Eq, which a covered history cannot supply. -/
+def Covered : Declaration → Prop
+  | .point p => p.name ∈ Reserved.protectedNames →
+      p.name ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
+        .str .anonymous "semiOutParam", ConLeche.eagerReduceName]
+  | .quotient _ => True
+  | .family _ => False
 
 def PublishedTypes (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (n : Names)
     (E : ConLeche.Env) (m : EnvModel V E) : Prop :=

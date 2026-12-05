@@ -1,8 +1,8 @@
 import Proof.CoreSoundness.FamilyInduction
 import Proof.CoreSoundness.ProjectionTyping
-import Spec.CoreSoundness.Structure
-import Spec.CoreSoundness.Projection
-import Spec.CoreExamples.StandaloneExamples
+import Spec.CoreSoundness.Agreements.Structure
+import Spec.CoreSoundness.Agreements.Projection
+import Spec.CoreExamples.FamilyExamples
 import Proof.CoreSoundness.QuotientLift
 import ConLeche.Model.Fold
 set_option autoImplicit false

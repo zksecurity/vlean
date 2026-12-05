@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.Model
+import Spec.CoreSoundness.Agreements.Environment
 import Spec.Rules.ProjectionRows
 
 set_option autoImplicit false
@@ -13,11 +13,5 @@ structure ProjectionAgreement (ds : ProjectionRows.Declarations) (names : Names)
     ds.ctorData k np nf q → ∃ tbl, env.findTable? (names.constant c) = some tbl ∧
       tbl.ctor = names.constant k ∧ tbl.numParams = np ∧ tbl.numFields = nf ∧
       tbl.levelParams.length = ds.universeCount c
-
--- added: the constructor belongs to an unindexed one-constructor family at ordinal zero,
--- is saturated and has the family's universe arity. Indexed projections are a known restriction.
-def projectionFieldCondition (ds : ProjectionRows.Declarations) : ProjectionRows.FieldCondition :=
-  fun c j np nf us args => j = 0 ∧ (∃ flag, ds.indData c np 0 1 flag) ∧
-    args.length = np + nf ∧ us.length = ds.universeCount c
 
 end VLean.CoreSoundness

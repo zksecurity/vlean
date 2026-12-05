@@ -4,7 +4,7 @@ import Spec.CoreExamples.StringExamples
 set_option autoImplicit false
 namespace VLean.CoreSoundness.DataWitness
 open VLean.Core ConLeche.Model
-open VLean.CoreSoundness.Recursive (Full baseFull deriveFull openInst)
+open VLean.Core.Recursive (Full baseFull deriveFull openInst)
 
 def stringMotive (u : Level) := Expr.pi (.const 0 []) (.sort u)
 def stringMinor := Expr.pi stringField (.app (.bvar 1) (.app (.const 1 []) (.bvar 0)))
@@ -98,7 +98,7 @@ theorem structureFacts : StructureAgreement ds.toDeclarations names target := by
   · change some stringDecl = _ at h; cases h; rfl
   · change some pairDecl = _ at h; cases h; rfl
 
-theorem domainFacts : Recursive.RecursorDomainAgreement source ds names target := by
+theorem domainFacts : CoreSoundness.RecursorDomainAgreement source ds names target := by
   constructor
   rintro _ _ _ _ _ _ _ _ _ _ _ _ _ cv ik rules cc count rl ⟨rfl,rfl,rfl,rfl⟩
     ⟨_,rfl,rfl,rfl,rfl⟩ ⟨_,⟨_,rfl⟩ | ⟨bad,_⟩⟩ ⟨_,data⟩ rec ck sel us args major dom body lvls _arity len cl peel head

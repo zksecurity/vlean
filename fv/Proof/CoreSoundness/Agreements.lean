@@ -9,14 +9,13 @@ import Proof.CoreSoundness.ConversionWitness
 set_option autoImplicit false
 namespace VLean.CoreSoundness
 open VLean.Core
-open Recursive (Agreements)
 
 namespace IotaWitness
 open Recursive.NatConversion (projectionFacts bodyFacts structureFacts kFacts domainFacts)
 theorem allAgreements : Agreements source ds names LiteralWitness.target :=
   ⟨agrees,projectionFacts,bodyFacts,structureFacts,recFacts,domainFacts,kFacts,noLift (fun _ => rfl),noInd (fun _ => rfl)⟩
 
-theorem succDomain : Recursive.RecursorDomainAgreement succSource succDS names LiteralWitness.target := by
+theorem succDomain : CoreSoundness.RecursorDomainAgreement succSource succDS names LiteralWitness.target := by
   constructor
   rintro r k j nf rhs c ord np fields q p i rank cv ik rules cc count rl ⟨rfl,rfl,rfl,rfl⟩
     ⟨_,rfl,rfl,rfl,rfl⟩ ⟨_,rfl,rfl⟩ ⟨_,rfl,rfl,rfl⟩ rec ck sel us args major dom body lvls _ len _ peel head

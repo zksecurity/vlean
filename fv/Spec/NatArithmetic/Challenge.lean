@@ -5,7 +5,7 @@ bitLogic and shift compute modulo base^i, enough at the result width checked by 
 reduction rows (left shifts allow a carry and right shifts discard q input limbs).
 carryExample and productExample are individual derivations.
 Rust: literal.rs and rule/{natural,product,power,shift}.rs, linked by inspection.
-Inspected at commit accc4236a265b9d4078b848cd3bd99dc85f6b112.
+Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 -/
 import Spec.Rules.NatArithmetic
 

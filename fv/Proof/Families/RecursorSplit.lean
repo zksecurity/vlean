@@ -14,11 +14,11 @@ theorem RecursorOpening.Checked.semanticSplit {ann Γ b member roles} {o : Forme
     (n : Names) {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env} (m : EnvModel V E)
     (M₀ : ConLeche.Name → List Nat → V)
     (recorded : (BlockData.ofRun M₀ (o.blockShape n) [[]]).toLfp ∈ m.lfpBlocks)
-    (old : Recursive.Agreements Γ.1 Γ.2 n E)
-    (formers : let G := withTypes Γ b roles b.formers; Recursive.Agreements G.1 G.2 n E)
-    (constructors : let G := withTypes Γ b roles (b.formers ++ b.constructors); Recursive.Agreements G.1 G.2 n E)
+    (old : CoreSoundness.Agreements Γ.1 Γ.2 n E)
+    (formers : let G := withTypes Γ b roles b.formers; CoreSoundness.Agreements G.1 G.2 n E)
+    (constructors : let G := withTypes Γ b roles (b.formers ++ b.constructors); CoreSoundness.Agreements G.1 G.2 n E)
     (formed : let G := withTypes Γ b roles (b.formers ++ b.constructors)
-      ∃ u, Checked.Check G.1 G.2 member.recursor.type (.sort u))
+      ∃ u, Core.Check G.1 G.2 member.recursor.type (.sort u))
     (read : ∀ j : Fin member.ctors.length, CarrierRead M₀ m.M (o.blockShape n) j) (φ : ConLeche.Name → Nat) :
     (plainRecursorFamily m _ recorded (Nat.zero_lt_succ _) φ (member.recursor.translate n b.recFormals).type
       (b.motiveUniverse n φ)).Split := by

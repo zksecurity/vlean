@@ -1,6 +1,6 @@
 /-
 The single-member family rule with any number of indices, inspected against the Rust
-rules cited below at accc4236a265b9d4078b848cd3bd99dc85f6b112. The
+rules cited below at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. The
 nonrecursive arm has no induction hypotheses or recursive calls. A field
 is erasable when its sort is zero or the field itself is a result index.
 
@@ -13,14 +13,14 @@ import Spec.Rules.Families.Opening
 
 set_option autoImplicit false
 namespace VLean.Core.Families
-open VLean.CoreSoundness.Checked
+open VLean.Core
 
 structure IndexedConstructorOpening (annotations : Nat → Option Nat) (ΓF : Context)
     (b : Block) (m : Member) (c : Constructor) (params fields prefixVars paramDomains domains resultIndices : List Expr)
     (shifted : Expr) : Prop where
   -- rule/family.rs:842–851
   shift : LInst c.type (universes b.numUniverses b.large.toNat) shifted
-  -- rule/family.rs:863–899, rule.rs:544–570
+  -- rule/family.rs:863–899, rule.rs:545–571
   telescope : Opens annotations ΓF true params.length shifted (params ++ fields) (paramDomains ++ domains)
     (apps (.const m.former.index (universes b.numUniverses b.large.toNat)) (params ++ resultIndices))
   paramCount : paramDomains.length = params.length
@@ -28,9 +28,9 @@ structure IndexedConstructorOpening (annotations : Nat → Option Nat) (ΓF : Co
   indexCount : resultIndices.length = m.numIndices
   -- rule/family.rs:1050–1051
   fieldOrder : LocalsAfter fields (arrayFvb prefixVars)
-  -- rule.rs:935–946 (shared parameters), rule/family.rs:1126–1129 (plain fields)
+  -- rule.rs:942–953 (shared parameters), rule/family.rs:1126–1129 (plain fields)
   independentDomains : ∀ a ∈ paramDomains ++ domains, Occurs a [.const m.former.index []] false
-  -- rule.rs:544–570
+  -- rule.rs:545–571
   independentIndices : ∀ a ∈ resultIndices, Occurs a [.const m.former.index []] false
 
 structure IndexedFieldSorts (ΓF : Context) (fields domains resultIndices : List Expr)

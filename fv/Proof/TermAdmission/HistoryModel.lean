@@ -76,7 +76,7 @@ structure HistoryModel (V : Type _) [ConLeche.SetTheory V] (xs : List Declaratio
   env : ConLeche.Env
   model : EnvModel V env
   cover : LfpCover model []
-  agreements : Recursive.Agreements Γ.1 Γ.2 n env
+  agreements : CoreSoundness.Agreements Γ.1 Γ.2 n env
   interprets : Interprets V xs n env model a
   references : BodyReferences xs n env
   scope : AuxiliaryScope base env Γ n
@@ -104,11 +104,31 @@ noncomputable def HistoryModel.empty {V : Type _} [ConLeche.SetTheory V] {n : Na
 def PinnedNames (xs : List Declaration) (n : Names) :=
   ∀ i name, canonical xs i = some name → name ∈ Reserved.protectedNames → n.constant i = name
 
+theorem HistoryModel.normalizedInterprets {V : Type _} [ConLeche.SetTheory V] {xs Γ n a base}
+    (s : HistoryModel V xs Γ n a base) : Interprets V xs n s.env s.model.normalize a :=
+  Keeps.interprets (fun _ _ h => h) s.model.normalize_agree s.references s.interprets
+
+/-- Only indices of earlier point declarations matter to their interpretation. -/
+def HistoryModel.withValuation {V : Type _} [ConLeche.SetTheory V] {xs Γ n a b base}
+    (s : HistoryModel V xs Γ n a base) (same : ∀ p, Declaration.point p ∈ xs → a p.index = b p.index) :
+    HistoryModel V xs Γ n b base where
+  env := s.env
+  model := s.model
+  cover := s.cover
+  agreements := s.agreements
+  references := s.references
+  scope := s.scope
+  interprets := ⟨s.interprets.1,s.interprets.2.1,s.interprets.2.2.1,s.interprets.2.2.2.1,by
+    intro p mem
+    obtain ⟨ci,hit,len,ty,value⟩ := s.interprets.2.2.2.2 p mem
+    exact ⟨ci,hit,len,ty,fun vs arity => by simpa only [same p mem] using value vs arity⟩⟩
+
 theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a baseEnv}
     (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ) (step : PointStep auth Γ d after)
     (vacant : s.env.find? (n.constant d.index) = none) (install : PointInstallName (n.constant d.index))
     (name : d.name ∈ Reserved.protectedNames → n.constant d.index = d.name)
-    (pinned : PinnedNames (.point d :: xs) n) (real : Realizers V (.point d :: xs) a)
+    (pinned : PinnedNames (.point d :: xs) n)
+    (real : d.value = .axiomDecl → AxiomMembership s.model.normalize.M n d (a d.index))
     (ps : List ConLeche.Name) (distinct : ps.Nodup) (len : ps.length = d.universes) :
     Nonempty (HistoryModel V (.point d :: xs) after n a baseEnv) := by
   let tr := term (declarationNames n ps) id
@@ -119,10 +139,9 @@ theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d au
   have cn : c.name = n.constant d.index := congrArg ConLeche.ConstantVal.name hc
   have keep : Keeps s.env (s.env.consC c) := keepsCons (cn ▸ vacant)
   let norm := s.model.normalize
-  have normI : Interprets V xs n s.env norm a := Keeps.interprets (fun _ _ h => h)
-    s.model.normalize_agree s.references s.interprets
+  have normI : Interprets V xs n s.env norm a := s.normalizedInterprets
   obtain ⟨m,agree,_,cover,_,ag,val⟩ := extendAdmittedPoint earlier step norm s.agreements vacant install name
-    s.model.normalize_offBase (s.cover.ofLfpBlocks s.model.normalize_lfpBlocks) a real normI ps distinct len
+    s.model.normalize_offBase (s.cover.ofLfpBlocks s.model.normalize_lfpBlocks) a real ps distinct len
   have prior := keep.interprets agree s.references normI
   refine ⟨⟨s.env.consC c,m,cover,ag,⟨pinned,prior.2.1,?_,?_,?_⟩,?_,?_⟩⟩
   · intro block mem; exact prior.2.2.1 block ((List.mem_cons.mp mem).resolve_left (by intro h; contradiction))
@@ -156,7 +175,7 @@ theorem HistoryModel.quotient {V : Type _} [ConLeche.SetTheory V] {xs Γ after d
     Nonempty (HistoryModel V (.quotient d :: xs) after n a baseEnv) := by
   let ci := ConLeche.quotPin d.quotKind
   have next : ∃ (E : ConLeche.Env) (m : EnvModel V E), Keeps s.env E ∧
-      AgreeOn s.env s.model.M m.M ∧ LfpCover m [] ∧ Recursive.Agreements after.1 after.2 n E ∧
+      AgreeOn s.env s.model.M m.M ∧ LfpCover m [] ∧ CoreSoundness.Agreements after.1 after.2 n E ∧
       (∃ stored, E.find? (n.constant d.index) = some stored ∧
         ConLeche.quotPinHit d.quotKind stored.toConstantVal = true ∧ stored = ConLeche.quotAt d.quotKind stored.toConstantVal) ∧
       (∀ i, i ≠ d.index → E.find? (n.constant i) = s.env.find? (n.constant i)) := by
@@ -209,7 +228,7 @@ theorem HistoryModel.quotientAt {V : Type _} [ConLeche.SetTheory V] {xs prior fi
 and the interpretation of its body or axiom at the new index. -/
 theorem HistoryModel.reuse {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a base}
     (s : HistoryModel V xs Γ n a base) (step : PointStep auth Γ d after)
-    (pinned : PinnedNames (.point d :: xs) n) (ag : Recursive.Agreements after.1 after.2 n s.env)
+    (pinned : PinnedNames (.point d :: xs) n) (ag : CoreSoundness.Agreements after.1 after.2 n s.env)
     (value : ∀ ci, s.env.find? (n.constant d.index) = some ci → ∀ vs, vs.length = d.universes →
       s.model.M (n.constant d.index) vs = match d.value.body? with
         | none => a d.index vs
@@ -270,7 +289,7 @@ theorem HistoryModel.family {V : Type _} [ConLeche.SetTheory V] {xs Γ after b n
     (s : HistoryModel V xs Γ n a baseEnv) {E : ConLeche.Env} (m : EnvModel V E)
     (preserve : ∀ k ci, s.env.find? k = some ci → E.find? k = some ci)
     (agree : AgreeOn s.env s.model.M m.M) (cover : LfpCover m [])
-    (ag : Recursive.Agreements after.1 after.2 n E) (family : StoresFamily n E b)
+    (ag : CoreSoundness.Agreements after.1 after.2 n E) (family : StoresFamily n E b)
     (unpublished : ∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = s.env.find? (n.constant i))
     (pinned : PinnedNames (.family b :: xs) n) :
     Nonempty (HistoryModel V (.family b :: xs) after n a baseEnv) := by
@@ -301,12 +320,11 @@ theorem publishedTypes {V : Type _} [ConLeche.SetTheory V] {Γ : Families.Contex
 
 theorem HistoryModel.claims {V : Type _} [ConLeche.SetTheory V] {xs Γ n a baseEnv}
     (s : HistoryModel V xs Γ n a baseEnv) :
-    PublishedTypes V Γ n s.env s.model ∧ (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n s.env s.model φ r) ∧
-      ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
+    PublishedTypes V Γ n s.env s.model ∧ (∀ φ r, CoreSoundness.FullClaims V Γ.1 Γ.2 n s.env s.model φ r) ∧
+      ∀ e : Expr, e.fvb = 0 → ¬Core.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
   let ag := s.agreements
   exact ⟨publishedTypes s.model ag.environment,
     fun φ r => CoreSoundness.soundness V _ _ n s.env s.model φ ag r,
-    noUniversalRecursiveProof V _ _ n s.env s.model ag.environment ag.projection ag.projectionBodies
-      ag.structureEta ag.recursor ag.recursorDomain ag.recursorK ag.quotientLift ag.quotientInd⟩
+    noUniversalRecursiveProof V _ _ n s.env s.model ag⟩
 
 end VLean.TermAdmission

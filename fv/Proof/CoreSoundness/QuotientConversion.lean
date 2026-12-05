@@ -2,7 +2,8 @@ import Proof.CoreSoundness.RecursorConversion
 import Proof.CoreSoundness.QuotientLift
 
 set_option autoImplicit false
-namespace VLean.CoreSoundness.Recursive.QuotientConversion
+namespace VLean.Core.Recursive.QuotientConversion
+open VLean.CoreSoundness
 open VLean.Core VLean.Core.Examples VLean.Core.Examples.Lift
 open ConLeche.Model
 
@@ -63,4 +64,4 @@ theorem checks : J (.check (.app (.fvar 4 (.pi carrier propSort)) (.fvar 3 typed
   baseFull (.check_app _ _ _ carrier propSort typedCall _ (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩))
     (.inl rfl) (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) (fun _ => equality) (.inst_skip _ _ _ rfl (by decide)) ⟨rfl,rfl⟩)
 
-end VLean.CoreSoundness.Recursive.QuotientConversion
+end VLean.Core.Recursive.QuotientConversion

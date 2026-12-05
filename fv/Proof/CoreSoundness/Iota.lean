@@ -1,8 +1,8 @@
 import Proof.CoreSoundness.FamilyInduction
 import Proof.CoreSoundness.EtaFabrication
-import Spec.CoreSoundness.RecursorK
+import Spec.CoreSoundness.Agreements.RecursorK
 import Proof.CoreSoundness.StructureEquality
-import Spec.CoreSoundness.Recursor
+import Spec.CoreSoundness.Agreements.Recursor
 import Proof.CoreSoundness.Recursor
 import Proof.CoreSoundness.TypingKit
 import Proof.CoreSoundness.Strings
@@ -12,6 +12,7 @@ import ConLeche.Verify.Rules.RedBridge
 set_option autoImplicit false
 namespace VLean.CoreSoundness.RecursorProof
 open VLean.Core ConLeche.Model ConLeche.Model.Rules ConLeche.Sem
+open VLean.Core.Recursive (IotaData)
 variable {V : Type _} [ConLeche.SetTheory V] {s : Environment} {n : Names} {env : ConLeche.Env}
 variable {ds : RecursorRows.Declarations} {φ : ConLeche.Name → Nat}
 

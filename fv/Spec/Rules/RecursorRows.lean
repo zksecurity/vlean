@@ -2,14 +2,14 @@
 Iota reductions, their firing data and the three stuck-recursor guards.
 Rust: rule.rs Rule::iota and Rule::iota_k; rule/guard.rs Rule::stuck_recursor,
 Rule::stuck_opaque and Rule::successor_major; rule/string.rs Rule::string_major.
-Inspected at commit accc4236a265b9d4078b848cd3bd99dc85f6b112.
+Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 Assume validated slots and prefix-ordered arrays. recItem uses the constructor slot
 for the address in the authenticated item; this assumes unique addresses for validated
 slots. isInd stands for Slot.kind = IND independently of env.kind. exprPrivate is
 observed on terms where ExprPrivate is keyed by identifier. In stuck-rec-one the
 unindexed test uses 1 - recursive; IndData producers supply a Boolean flag.
 RecData is in Environment for the partial-recursor guard. K and the opaque guard
-query recK in Declarations. RecursiveRecursor puts all five iota rows on Red.
+query recK in Declarations. Judgments puts all five iota rows on Red.
 The three guards supply Stuck to Normal and NatSafe. Their role in soundness is as
 premises of typing, conversion and reduction. They carry no irreducibility claim.
 -/
@@ -126,7 +126,6 @@ inductive ReductionWith (firing : Row → Prop) (kCheck : Row → Expr → Prop)
       (checked : kCheck w ty)
       (closed : closedPair e out) : ReductionWith firing kCheck s ds buses .k e out
 
-abbrev ReductionAt := ReductionWith (fun _ => True) (fun _ _ => True)
 
 -- rule/guard.rs Rule::stuck_recursor / stuck_opaque, through the optional major reduction.
 def Major (env : Environment) (j : Buses) (w m major : Expr) (r : Nat) : Prop :=

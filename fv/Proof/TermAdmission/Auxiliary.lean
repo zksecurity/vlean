@@ -155,8 +155,8 @@ theorem CanonicalAuxiliary.sound {V : Type _} [ConLeche.SetTheory V] (base : Can
     (family : FamilyExtensions V h.declarations a base.env) :
     ∃ (n : Names) (E : ConLeche.Env) (m : EnvModel V E),
       Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
-      (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
-      ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
+      (∀ φ r, CoreSoundness.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
+      ∀ e : Expr, e.fvb = 0 → ¬Core.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
   obtain ⟨s⟩ := base.history h.reaches real supported family
   exact ⟨_,s.env,s.model,s.interprets,s.claims⟩
 

@@ -2,7 +2,7 @@ import Spec.Rules.Families
 
 set_option autoImplicit false
 namespace VLean.Core.Families
-open VLean.CoreSoundness.Checked
+open VLean.Core
 
 -- These unindexed views retain the parametrization of the earlier
 -- installer. They are proof-side views of IndexedMember.

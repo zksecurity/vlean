@@ -68,7 +68,7 @@ theorem installPoint {V : Type _} [ConLeche.SetTheory V] {Γ after : Families.Co
     (n : Names) (ps : List ConLeche.Name) (arity : ps.length = d.universes)
     (name : PointInstallName (n.constant d.index))
     {E : ConLeche.Env} (m : EnvModel V E)
-    (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 (declarationNames n ps) E)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 (declarationNames n ps) E)
     (fresh : E.find? (n.constant d.index) = none) (off : OffBase E m.M) (cover : LfpCover m [])
     (real : List Nat → V) (inhabits : d.value = .axiomDecl → ∀ vs, vs.length = ps.length →
       real vs ∈ˢ evalS m.M (ConLeche.Level.assign ps vs) (term (declarationNames n ps) id d.type)) :

@@ -10,22 +10,22 @@ open ConLeche.Model ConLeche.Sem ConLeche.SetTheory ConLeche.SetModel
 variable {tables : RecursorRows.Declarations}
 
 structure Typing (env : Environment) (tables : RecursorRows.Declarations) (ty v : Expr) (hasBody : Prop) : Prop where
-  formation : ∃ T u, Checked.Check env tables ty T ∧ (T = .sort u ∨ Checked.Red env tables T (.sort u))
-  body : hasBody → ∃ T, Checked.Check env tables v T ∧ (T = ty ∨ Checked.DefEq env tables T ty false)
+  formation : ∃ T u, Core.Check env tables ty T ∧ (T = .sort u ∨ Core.Red env tables T (.sort u))
+  body : hasBody → ∃ T, Core.Check env tables v T ∧ (T = ty ∨ Core.DefEq env tables T ty false)
 
 variable {V : Type _} [ConLeche.SetTheory V] {env : Environment} {n : Names} {E : ConLeche.Env}
 variable {ty v : Expr} {nonax : Prop}
 
 theorem checkedScope (m : EnvModel V E) (φ : ConLeche.Name → Nat)
-    (ag : CoreSoundness.Recursive.Agreements env tables n E) {e t : Expr}
-    (h : Checked.Check env tables e t) : ∀ P, Scoped P e → Scoped P t :=
-  (CoreSoundness.Recursive.fullSound (φ := φ) m ag.environment ag.projection
+    (ag : CoreSoundness.Agreements env tables n E) {e t : Expr}
+    (h : Core.Check env tables e t) : ∀ P, Scoped P e → Scoped P t :=
+  (Core.Recursive.fullSound (φ := φ) m ag.environment ag.projection
     ag.projectionBodies ag.structureEta ag.recursor ag.recursorDomain ag.recursorK
     ag.quotientLift ag.quotientInd (f := .check e t) h).1
 
-theorem formedInUniverse (m : EnvModel V E) (ag : CoreSoundness.Recursive.Agreements env tables n E)
-    {T : Expr} {u : Level} (ct : Checked.Check env tables ty T)
-    (rt : T = .sort u ∨ Checked.Red env tables T (.sort u))
+theorem formedInUniverse (m : EnvModel V E) (ag : CoreSoundness.Agreements env tables n E)
+    {T : Expr} {u : Level} (ct : Core.Check env tables ty T)
+    (rt : T = .sort u ∨ Core.Red env tables T (.sort u))
     (tyFv : ty.fvb = 0) (tyLb : ty.lbr = 0) (φ : ConLeche.Name → Nat) :
     WellDenoted m.M φ ConLeche.σ₀ ConLeche.ρ₀ (term n id ty) ∧
       evalS m.M φ (term n id ty) ∈ˢ univ ((level n u).eval φ) := by
@@ -44,7 +44,7 @@ theorem formedInUniverse (m : EnvModel V E) (ag : CoreSoundness.Recursive.Agreem
   rw [st] at mem
   exact ⟨wt,mem⟩
 
-theorem pointSemantics (m : EnvModel V E) (ag : CoreSoundness.Recursive.Agreements env tables n E)
+theorem pointSemantics (m : EnvModel V E) (ag : CoreSoundness.Agreements env tables n E)
     (typed : Typing env tables ty v nonax) (tyFv : ty.fvb = 0) (tyLb : ty.lbr = 0)
     (bodyClosed : nonax → v.fvb = 0 ∧ v.lbr = 0) (φ : ConLeche.Name → Nat) :
     WellDenotedTy m.M φ ConLeche.σ₀ ConLeche.ρ₀ (term n id ty) ∧
@@ -74,9 +74,9 @@ theorem pointSemantics (m : EnvModel V E) (ag : CoreSoundness.Recursive.Agreemen
       wU.1 wt wU.2.ne_pt wty.ne_pt) ▸ mv
 
 
-theorem proofBodyAtZero (m : EnvModel V E) (ag : CoreSoundness.Recursive.Agreements env tables n E)
-    {T : Expr} {u : Level} (ct : Checked.Check env tables ty T)
-    (rt : T = .sort u ∨ Checked.Red env tables T (.sort u)) (hz : u.isZero = true)
+theorem proofBodyAtZero (m : EnvModel V E) (ag : CoreSoundness.Agreements env tables n E)
+    {T : Expr} {u : Level} (ct : Core.Check env tables ty T)
+    (rt : T = .sort u ∨ Core.Red env tables T (.sort u)) (hz : u.isZero = true)
     (typed : Typing env tables ty v True) (tyFv : ty.fvb = 0) (tyLb : ty.lbr = 0)
     (vFv : v.fvb = 0) (vLb : v.lbr = 0) (φ : ConLeche.Name → Nat) :
     evalS m.M φ (term n id v) = pt := by

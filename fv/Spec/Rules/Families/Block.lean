@@ -1,10 +1,11 @@
 /-
 A direct inductive declaration, in the order used by rule/family.rs and
-rule/inductive.rs at accc4236a265b9d4078b848cd3bd99dc85f6b112. Constant occurrences in Expr use the index.
+rule/inductive.rs at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. Constant occurrences in Expr use the index.
 The declared name is part of the declaration's identity. Constructor order
 also orders the recursor equations, one equation per constructor.
 -/
-import Spec.CoreSoundness.RecursiveRecursor
+import Spec.Rules.Judgments
+import ConLeche.Kernel.Name
 
 set_option autoImplicit false
 namespace VLean.Core.Families
@@ -105,6 +106,8 @@ def withTypes (base : Context) (b : Block) (roles : Roles) (entries : List Entry
     universeCount := column ds.universeCount (·.universes)
     isInd := column ds.isInd fun e => match e.position with | .former _ => true | _ => false })
 
+-- Formation sees the block's fixed observations but keeps the prefix's
+-- type facts until the staged checks publish the new ones.
 def withColumns (base : Context) (b : Block) (roles : Roles) : Context :=
   let fixed := withTypes base b roles []
   ({ fixed.1 with constType := base.1.constType },fixed.2)

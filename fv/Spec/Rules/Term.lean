@@ -3,7 +3,7 @@ Expression, level and array payloads and their store attributes.
 Rust: store.rs expression_air, composite, level_air, array_air, slot_air and
 nat_primitive_class; literal.rs literal_hash, literal_chunk and digits;
 crates/vlean-cert/src/lib.rs ExprNode, LevelNode and ArrayNode.
-Inspected at commit accc4236a265b9d4078b848cd3bd99dc85f6b112.
+Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 Assume validated store rows and range-checked indices. Distinct identifiers can
 decode to the same payload. Slot indices retain their identity. Natural literals
 decode from canonical 24-bit limbs and strings from Unicode scalars. A term alone
@@ -79,5 +79,19 @@ def Expr.fvb : Expr → Nat
 structure ConstEnv where
   isDefOrThm : Nat → Bool
   natOpClass : Nat → Nat
+
+namespace Core
+
+-- store.rs expression_air, FVAR arm: the type has no loose bound variables
+-- (a.lbr = 0) and all its free variables precede this index (a.fvb ≤ i).
+-- Annotations themselves are validated expression rows, recursively.
+def TermScoped (available : Nat → Prop) : Expr → Prop
+  | .fvar i t => available i ∧ t.lbr = 0 ∧ t.fvb ≤ i ∧ TermScoped available t
+  | .app f x | .lam f x | .pi f x => TermScoped available f ∧ TermScoped available x
+  | .letE t v b => TermScoped available t ∧ TermScoped available v ∧ TermScoped available b
+  | .proj _ _ t => TermScoped available t
+  | _ => True
+
+end Core
 
 end VLean

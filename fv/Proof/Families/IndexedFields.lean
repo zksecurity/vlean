@@ -15,7 +15,7 @@ theorem IndexedConstructor.fieldTelescope {Γ ΓF ΓR : Context}
     (ctor : IndexedConstructor ann ΓF ΓR b member c params pre motive minor u erased)
     (formerClosed : Closed b.numUniverses member.former.type) (ctorClosed : Closed b.numUniverses c.type)
     (n : Names) {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
-    (old : Recursive.Agreements Γ.1 Γ.2 n env) (staged : Recursive.Agreements ΓF.1 ΓF.2 n env)
+    (old : CoreSoundness.Agreements Γ.1 Γ.2 n env) (staged : CoreSoundness.Agreements ΓF.1 ΓF.2 n env)
     (φ : ConLeche.Name → Nat) :
     let ns := declarationNames n b.recFormals
     let T := (c.toConstant.translate n (familyFormals b.numUniverses)).type
@@ -63,8 +63,8 @@ theorem IndexedConstructor.fixedPointFields {Γ ΓF ΓR : Context}
     (levels : BlockLevel result blockLevel)
     (fClosed : Closed b.numUniverses member.former.type) (cClosed : Closed b.numUniverses c.type)
     (n : Names) {V : Type _} [ConLeche.SetTheory V] {E EF : ConLeche.Env} (m : EnvModel V E)
-    (mF : EnvModel V EF) (ag : Recursive.Agreements Γ.1 Γ.2 n E)
-    (old : Recursive.Agreements Γ.1 Γ.2 n EF) (stageF : Recursive.Agreements ΓF.1 ΓF.2 n EF)
+    (mF : EnvModel V EF) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
+    (old : CoreSoundness.Agreements Γ.1 Γ.2 n EF) (stageF : CoreSoundness.Agreements ΓF.1 ΓF.2 n EF)
     (agree : AgreeOn E m.M mF.M)
     (literals : ∀ nm ∈ ConLeche.litGuardNames, m.M nm = mF.M nm)
     (cl : Locality.Closed Γ.1 Γ.2 (fun i => (E.find? (n.constant i)).isSome = true))

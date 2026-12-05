@@ -8,6 +8,7 @@ The term-level rule and its inspection links are in Spec.Rules.Families
 and Spec.Rules.Families.Indexed. This challenge has no external fixture.
 -/
 import Spec.Rules.Reserved
+import Spec.CoreSoundness.Agreements.Environment
 import ConLeche.Kernel.Basis.Eq
 import ConLeche.Semantics.BasisRules
 

@@ -10,7 +10,7 @@ open ConLeche.Model ConLeche.Sem
 
 private theorem quotientAgreements {Γ after : Families.Context} {d : QuotientEntry} {known : Nat → Option ConLeche.Name}
     (step : QuotientStep known Γ d after) {n : Names} {E : ConLeche.Env}
-    (old : Recursive.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
+    (old : CoreSoundness.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
     (nat : Γ.1.natAddress d.index = false) (nc : Γ.1.natCtorAddress d.index = none)
     (bc : Γ.1.boolCtorAddress d.index = none)
     (member : n.constant d.index = (ConLeche.quotPin d.quotKind).name)
@@ -19,7 +19,7 @@ private theorem quotientAgreements {Γ after : Families.Context} {d : QuotientEn
     (distinct : ci.toConstantVal.levelParams.Nodup)
     (ty : ci.toConstantVal.type = term (declarationNames n ci.toConstantVal.levelParams) id
       (template d.eqIndex d.former d.ctor d.part)) :
-    Recursive.Agreements after.1 after.2 n E := by
+    CoreSoundness.Agreements after.1 after.2 n E := by
   rcases step with ⟨untyped,_⟩
   rcases d with ⟨i,k,e,q,ctor⟩
   cases k <;> apply publishAgreements old owners untyped nat nc bc <;> constructor
@@ -35,14 +35,14 @@ theorem extendQuotient {V : Type _} [ConLeche.SetTheory V] {Γ after : Families.
     (names : ∀ i name, known i = some name →
       name ∈ [ConLeche.eqName,ConLeche.quotName,ConLeche.quotMkName] → n.constant i = name)
     (member : n.constant d.index = (ConLeche.quotPin d.quotKind).name)
-    {E : ConLeche.Env} (m : EnvModel V E) (ag : Recursive.Agreements Γ.1 Γ.2 n E)
+    {E : ConLeche.Env} (m : EnvModel V E) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     (owners : OwnersTyped Γ) (fresh : E.find? (ConLeche.quotPin d.quotKind).name = none)
     (nat : Γ.1.natAddress d.index = false) (nc : Γ.1.natCtorAddress d.index = none)
     (bc : Γ.1.boolCtorAddress d.index = none) (cover : LfpCover m []) :
     let ci := ConLeche.quotPin d.quotKind
     ∃ m' : EnvModel V (E.consC ci), AgreeOn E m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks ∧
       LfpCover m' [] ∧ m'.M ci.name = quotLeafK V d.quotKind ∧
-      Recursive.Agreements after.1 after.2 n (E.consC ci) ∧ OwnersTyped after := by
+      CoreSoundness.Agreements after.1 after.2 n (E.consC ci) ∧ OwnersTyped after := by
   let ci := ConLeche.quotPin d.quotKind
   have levelAg : EnvironmentAgreement Γ.1 (declarationNames n ci.toConstantVal.levelParams) E :=
     ⟨ag.environment.primitiveLookup,ag.environment.boolCtorLookup,ag.environment.natCtorLookup,
@@ -61,13 +61,13 @@ accounts for the family publications and rules out unowned literal pins. -/
 theorem extendAdmittedQuotient {V : Type _} [ConLeche.SetTheory V] {Γ after : Families.Context}
     {xs a d} (earlier : Admits xs Γ) (step : QuotientStep (canonical xs) Γ d after)
     {n : Names} {E : ConLeche.Env} (m : EnvModel V E)
-    (interp : Interprets V xs n E m a) (ag : Recursive.Agreements Γ.1 Γ.2 n E)
+    (interp : Interprets V xs n E m a) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     (member : n.constant d.index = (ConLeche.quotPin d.quotKind).name)
     (fresh : E.find? (n.constant d.index) = none) (cover : LfpCover m []) :
     let ci := ConLeche.quotPin d.quotKind
     ∃ m' : EnvModel V (E.consC ci), AgreeOn E m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks ∧
       LfpCover m' [] ∧ m'.M ci.name = quotLeafK V d.quotKind ∧
-      Recursive.Agreements after.1 after.2 n (E.consC ci) ∧ OwnersTyped after := by
+      CoreSoundness.Agreements after.1 after.2 n (E.consC ci) ∧ OwnersTyped after := by
   have scopes := owned earlier
   have vacant : Fresh Γ d.index := by cases step; assumption
   obtain ⟨nat,nc,bc⟩ := scopes.2 _ vacant
@@ -82,10 +82,10 @@ continue to come from the very same model. -/
 theorem reuseAdmittedQuotient {V : Type _} [ConLeche.SetTheory V] {Γ after : Families.Context}
     {xs a d} (earlier : Admits xs Γ) (step : QuotientStep (canonical xs) Γ d after)
     {n : Names} {E : ConLeche.Env} (m : EnvModel V E)
-    (interp : Interprets V xs n E m a) (ag : Recursive.Agreements Γ.1 Γ.2 n E)
+    (interp : Interprets V xs n E m a) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     (member : n.constant d.index = (ConLeche.quotPin d.quotKind).name)
     {ci : ConLeche.ConstantInfo} (found : E.find? (n.constant d.index) = some ci) :
-    Recursive.Agreements after.1 after.2 n E ∧
+    CoreSoundness.Agreements after.1 after.2 n E ∧
     ConLeche.quotPinHit d.quotKind ci.toConstantVal = true ∧ ci = ConLeche.quotAt d.quotKind ci.toConstantVal := by
   have scopes := owned earlier
   have vacant : Fresh Γ d.index := by cases step; assumption

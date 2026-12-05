@@ -3,7 +3,8 @@ import Proof.CoreSoundness.RecursiveEmbedding
 import Proof.CoreSoundness.StructureModel
 
 set_option autoImplicit false
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core
 open VLean.Core.Recursive (Fact BaseRow Derivation)
 variable {s : Environment} {ds : ProjectionRows.Declarations}
@@ -11,7 +12,7 @@ variable {s : Environment} {ds : ProjectionRows.Declarations}
 theorem derive {f : Fact} (h : CoreRow s ds (CoreTree s ds) f) : CoreTree s ds f :=
   Derivation.step _ h (fun _ h => h)
 
-theorem baseStep {f : Fact} (h : BaseRow s checkedBase (CoreTree s ds) f) : CoreTree s ds f :=
+theorem baseStep {f : Fact} (h : BaseRow s basePremises (CoreTree s ds) f) : CoreTree s ds f :=
   derive (.base h)
 
 theorem compareReduction {a b : Expr} (step : CoreTree s ds (.red a b)) (shape : Shape s b)
@@ -41,10 +42,10 @@ theorem compareArguments {a b t : Expr} (k : Nat) (conv : CoreTree s ds (.defeq 
 
 theorem structureLast {a b : Expr} {i : Bool} {kind : StructureRows.EqualityKind}
     (h : StructureEquality s ds kind a b i) : StructureComparisonRow s ds (CoreTree s ds) kind a b i := by
-  let bs : ∀ {f}, BaseRow s checkedBase (CoreTree s ds) f → CoreTree s ds f := @baseStep s ds
+  let bs : ∀ {f}, BaseRow s basePremises (CoreTree s ds) f → CoreTree s ds f := @baseStep s ds
   have cmp {x y : Expr} {j : Bool} := @embedDefEq s (CoreTree s ds) @bs x y j
   have fs {k : Nat} {t : Expr} {exact : Bool} {fields : List Expr}
-      (h : StructureRows.EtaFields (DefEq s) k t exact fields) :
+      (h : StructureRows.EtaFields (VLean.CoreSoundness.DefEq s) k t exact fields) :
       StructureRows.EtaFields (Core.Recursive.DefEq (CoreTree s ds)) k t exact fields := by
     induction h with
     | eta_fields_nil => exact .eta_fields_nil
@@ -67,4 +68,4 @@ theorem structureStep {a b : Expr} {i : Bool} {kind : StructureRows.EqualityKind
     (h : StructureEquality s ds kind a b i) : CoreTree s ds (.defeq a b i) :=
   derive (.structureEq (structureLast h))
 
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive

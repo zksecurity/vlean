@@ -18,14 +18,14 @@ private theorem openedSort {Γ : Context} {ann : Nat → Option Nat} {raw : Bool
       cases shape
       exact ⟨rfl,rfl⟩
     · cases shape with
-      | pi_tail_nil => exact (Core.Examples.Inversion.noSort (Recursive.fullRestriction red)).elim
+      | pi_tail_nil => exact (Core.Examples.Inversion.noSort red).elim
       | pi_tail_step => exact (noPiRed red).elim
   | @pi t A X B body z d shared xs ds head _ _ _ _ _ _ inst tail ih =>
     have eq : t = .pi A B := by
       rcases head with h | ⟨_,red⟩
       · exact h
       · cases shape with
-        | pi_tail_nil => exact (Core.Examples.Inversion.noSort (Recursive.fullRestriction red)).elim
+        | pi_tail_nil => exact (Core.Examples.Inversion.noSort red).elim
         | pi_tail_step => exact (noPiRed red).elim
     subst t
     cases shape with

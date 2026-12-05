@@ -1,69 +1,64 @@
 /-
-ordinarySoundness covers histories of unprotected point declarations.
-pointSoundness also covers optParam, outParam, semiOutParam and eagerReduce.
-For a valuation realizing every axiom in its preceding interpretations, the
-model realizes that valuation and every published type. FullClaims gives the
-semantics of scoped core derivations. The final conjunct rules out checking
-a closed term at the literal type ∀ p : Prop, p.
+soundness builds a set model for a covered admitted history whose axioms are
+satisfiable in sequence. Each axiom choice can depend on the interpretation
+of the preceding declarations and must allow the later choices. The model
+interprets the resulting valuation and every published type. FullClaims gives
+the semantics of scoped core derivations. The final conjunct rules out
+checking a closed term at the literal type ∀ p : Prop, p.
 
-The family and quotient clauses of Admitted and Interprets serve the current
-witnesses and future extensions. The soundness theorems range over points.
+Coverage includes unprotected points and the four supported protected points.
+The soundness theorem covers point histories only. The family and quotient
+relations and interpretation clauses are present for their standalone witnesses.
 familyWitness reaches a nonrecursive unindexed enumeration from empty.
-quotientWitness checks the four members from a context supplying Eq's type;
-its starting context is supplied separately from an admitted history.
+quotientWitness checks all four members from a separately supplied context
+with Eq's type.
+
+dependentAxiomsWitness chooses P to realize a later axiom of
+type P. universalAxiomCounterexample rules out a choice at ∀ p : Prop, p.
 protectedPointWitness admits each supported protected point and a use of it.
+
+Admission premise not yet implemented in Rust     Rule
+Read canonical Quot.mk                            QuotientStep for Quot.lift
+Check the stripped annotation is a type            FamilyStep (Opens.pi, when changed)
 
 The term rules mirror rule.rs, rule/{family,inductive,quotient}.rs and
 store.rs::slot_air in crates/vlean-circuit by inspection at
-accc4236a265b9d4078b848cd3bd99dc85f6b112, without a differential CI check.
+e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845, without a differential CI check.
 crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
 verify.py checks the explicit protected point values against tests/lean/*.ndjson
 and checks the statements with comparator. The other protected points and
-protected families lack canonical records in this spec.
+protected families are not admissible. AutoParam refers to Lean.Syntax and
+is not one of the four explicit records.
 -/
 import Spec.TermAdmission.Semantics
+import Spec.CoreSoundness.Claims
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
 open Core Core.Admission CoreSoundness
 
-theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
-    let A : Point := ⟨0, .str .anonymous "A", 0, .sort (.succ .zero), .axiomDecl⟩
-    let alias : Point := ⟨1, .str .anonymous "Alias", 0, A.type, .definition (.const 0 [])⟩
-    ∃ (Γ : Families.Context) (h : Admitted Γ), h.declarations = [.point alias, .point A] ∧
-      (∀ d ∈ h.declarations, ∃ p, d = .point p ∧ p.name ∉ Reserved.protectedNames) ∧
-      Realizers V h.declarations (fun _ _ => ConLeche.SetTheory.empty) ∧
-      (∃ q, Γ.1.constType 0 0 A.type q) ∧ (∃ q, Γ.1.constType 1 0 alias.type q) ∧
-      ∃ q, Γ.1.constValue 1 (.const 0 []) q := by sorry
-
-theorem ordinarySoundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
-    (ordinary : ∀ d ∈ h.declarations, ∃ p, d = .point p ∧ p.name ∉ Reserved.protectedNames)
-    (a : Nat → List Nat → V) (real : Realizers V h.declarations a) :
-    ∃ (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
+theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
+    (coverage : ∀ d ∈ h.declarations, Covered d)
+    (ax : Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty)) :
+    ∃ (a : Nat → List Nat → V) (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
       Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
-      (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
-      ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by sorry
+      (∀ φ r, CoreSoundness.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
+      ∀ e : Expr, e.fvb = 0 → ¬Core.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by sorry
 
-/-- The three annotation wrappers with closed signatures and eagerReduce may
-occur among ordinary points. Each definition checks in the preceding context. -/
-theorem pointSoundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
-    (points : ∀ d ∈ h.declarations, ∃ p, d = .point p ∧ (p.name ∈ Reserved.protectedNames →
-      p.name ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
-        .str .anonymous "semiOutParam", ConLeche.eagerReduceName]))
-    (a : Nat → List Nat → V) (real : Realizers V h.declarations a) :
-    ∃ (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
-      Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
-      (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
-      ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by sorry
+/-- The choice for P allows a later choice at the dependent axiom h. -/
+theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
+    let P : Point := ⟨0,.str .anonymous "P",0,.sort .zero,.axiomDecl⟩
+    let h : Point := ⟨1,.str .anonymous "h",0,.const 0 [],.axiomDecl⟩
+    ∃ (Γ : Families.Context) (run : Admitted Γ), run.declarations = [.point h,.point P] ∧
+      (∀ d ∈ run.declarations, Covered d) ∧
+      Sequential V run.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
 
-theorem outParamWitness (V : Type _) [ConLeche.SetTheory V] :
-    let A : Expr := .sort (.param 0)
-    let w : Point := ⟨0,.str .anonymous "outParam",1,.pi A A,.definition (.lam A (.bvar 0))⟩
-    let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
-    ∃ (Γ : Families.Context) (h : Admitted Γ), h.declarations = [.point alias,.point w] ∧
-      canonical h.declarations 0 = some w.name ∧ Reserved.annotations (canonical h.declarations) 0 = some 1 ∧
-      Realizers V h.declarations (fun _ _ => ConLeche.SetTheory.empty) ∧
-      ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := by sorry
+/-- A type can pass admission as an axiom while having no possible value. -/
+theorem universalAxiomCounterexample (V : Type _) [ConLeche.SetTheory V] :
+    let bad : Point := ⟨0,.str .anonymous "Bad",0,.pi (.sort .zero) (.bvar 0),.axiomDecl⟩
+    ∃ (Γ : Families.Context) (run : Admitted Γ), run.declarations = [.point bad] ∧
+      (∀ d ∈ run.declarations, Covered d) ∧
+      ¬ Sequential V run.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
 
 /-- Each supported protected definition can be the first admission and supply
 the polymorphic body of a second declaration. The eager flag follows its name. -/
@@ -74,7 +69,7 @@ theorem protectedPointWitness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.
       let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
       h.declarations = [.point alias,.point w] ∧ w.index = 0 ∧ w.name = k ∧ w.universes = 1 ∧
       canonical h.declarations 0 = some k ∧ Γ.1.eagerReduce 0 = decide (k = ConLeche.eagerReduceName) ∧
-      Realizers V h.declarations (fun _ _ => ConLeche.SetTheory.empty) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := by sorry
 
 theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -87,7 +82,7 @@ theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
       E.find? (n.constant 0) = some ConLeche.eqI ∧
       (∀ i k, (i,k) ∈ [(1,.former),(2,.ctor),(3,.lift),(4,.ind)] →
         E.find? (n.constant i) = some (ConLeche.quotPin (decl i k).quotKind)) ∧
-      PublishedTypes V g₄ n E m ∧ ∀ φ r, Recursive.FullClaims V g₄.1 g₄.2 n E m φ r := by sorry
+      PublishedTypes V g₄ n E m ∧ ∀ φ r, CoreSoundness.FullClaims V g₄.1 g₄.2 n E m φ r := by sorry
 
 theorem familyWitness :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member) (l r : Families.Constructor),

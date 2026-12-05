@@ -1,6 +1,6 @@
 import Proof.CoreSoundness.FamilyInduction
 import Proof.CoreSoundness.Quotient
-import Spec.CoreSoundness.Quotient
+import Spec.CoreSoundness.Agreements.Quotient
 import Proof.CoreSoundness.QuotientLift
 import Proof.CoreSoundness.Recursor
 import ConLeche.SetModel.BasisTypesEq

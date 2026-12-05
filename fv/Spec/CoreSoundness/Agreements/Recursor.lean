@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.Model
+import Spec.CoreSoundness.Agreements.Environment
 import Spec.Rules.RecursorRows
 import Spec.Rules.InductiveStructural
 
@@ -28,17 +28,5 @@ structure RecursorAgreement (source : Environment) (ds : RecursorRows.Declaratio
         env.find? (names.constant c) = some (.indInfo cvT caps) →
         ∀ us args, (ConLeche.recFireComparands rl np cv.levelParams us cvC.levelParams args rp).1.length =
           cvT.levelParams.length
-
--- The conditional constructor-reduction cases use the installed law for a family whose
--- declared result sort is positive at every universe assignment.
-def IotaData (s : Environment) (ds : RecursorRows.Declarations) (w : RecursorRows.Row) : Prop :=
-  ∃ (c j q ar p count : Nat) (rt rest ft : Expr) (u : Level),
-    -- added: recover the family and check the constructor-prefix length.
-    ds.ctorOf w.ctorSlot c j ∧ ds.ctorData w.ctorSlot w.ctorPrefix.length w.fields.length q ∧
-    -- added: check that the recursor type has binders through the major position.
-    s.constType w.recSlot w.levels.length rt w.provider ∧
-    PiTail rt (w.prefix.length + w.indices.length + 1) rest ∧
-    -- added: peel the family type to a sort and certify it is always positive.
-    s.constType c ar ft p ∧ PiTail ft count (.sort u) ∧ Pos u
 
 end VLean.CoreSoundness

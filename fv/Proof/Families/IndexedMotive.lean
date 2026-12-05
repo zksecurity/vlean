@@ -16,7 +16,7 @@ theorem IndexedFrame.annotatedMembers {roles ann Γ b member} (o : IndexedFrame 
     (family : IndexedMember roles ann Γ b member)
     (opening : Opens ann Γ false 0 o.shifted (o.params ++ o.indices) (o.paramDomains ++ o.indexDomains) o.terminal)
     (ending : Reduces Γ o.terminal (.sort o.result)) (closed : Closed b.numUniverses member.former.type)
-    (n : Names) {E : ConLeche.Env} (m : EnvModel V E) (ag : Recursive.Agreements Γ.1 Γ.2 n E)
+    (n : Names) {E : ConLeche.Env} (m : EnvModel V E) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     (φ : ConLeche.Name → Nat) (σ : Nat → V) (f : V)
     (former : f ∈ˢ evalS m.M φ (member.former.translate n (familyFormals b.numUniverses)).type)
     (spine : SpineOk f (argumentValues σ (o.params ++ o.indices)))
@@ -90,7 +90,7 @@ theorem IndexedFrame.motiveAtPrefix {roles ann Γ b member} (o : IndexedFrame ro
     (family : IndexedMember roles ann Γ b member)
     (opening : Opens ann Γ false 0 o.shifted (o.params ++ o.indices) (o.paramDomains ++ o.indexDomains) o.terminal)
     (ending : Reduces Γ o.terminal (.sort o.result)) (closed : Closed b.numUniverses member.former.type)
-    (n : Names) {E : ConLeche.Env} (m : EnvModel V E) (ag : Recursive.Agreements Γ.1 Γ.2 n E)
+    (n : Names) {E : ConLeche.Env} (m : EnvModel V E) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     (φ : ConLeche.Name → Nat) (xs ys : List V) (ni : ys.length = o.indices.length)
     (recClosed : Closed (b.numUniverses+b.large.toNat) member.recursor.type)
     (fit : FitsS (teleS m.M φ o.prefixVars.length (member.recursor.translate n b.recFormals).type) xs) :

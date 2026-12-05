@@ -1,6 +1,7 @@
 import Proof.CoreSoundness.RecursiveMotive
 set_option autoImplicit false
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core ConLeche.Model ConLeche.Model.Rules
 variable {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env}
 variable {n : Names} {φ : ConLeche.Name → Nat} {m : EnvModel V env}
@@ -50,4 +51,4 @@ theorem etaEq {f ty b u v : Expr}
   · rw [← es]; exact (tc (w.bind d) ss).1
   · rw [← ev]; exact eq (w.bind d) (hu _ ss) sv
 
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive

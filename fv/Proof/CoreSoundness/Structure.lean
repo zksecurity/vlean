@@ -61,7 +61,7 @@ theorem fieldValues {V : Type _} [ConLeche.SetTheory V] {s : Environment} {n : N
 
 theorem majorConstructor (n : Names) (r : Nat → Nat) {ds : ProjectionRows.Declarations}
     {eq : Expr → Expr → Bool → Prop} {infer red : Expr → Expr → Prop} {a b : Expr}
-    (h : StructureRows.EtaMajor ds eq infer red a b) :
+    {arity : Nat → List Level → Prop} (h : StructureRows.EtaMajorWith arity ds eq infer red a b) :
     ∃ (c k : Nat) (us : List Level) (params : List Expr) (nf : Nat), ds.ctorOf k c 0 ∧
       ds.indData c params.length 0 1 0 ∧ (∃ q, ds.ctorData k params.length nf q) ∧
       term n r b = ConLeche.Expr.mkAppN (.const (n.constant k) (us.map (level n)))

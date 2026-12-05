@@ -48,7 +48,7 @@ theorem SharedLocals.take {V : Type _} [ConLeche.SetTheory V]
 
 theorem Opens.rawDomainBounds {ann Γ t xs ds z} (opening : Opens ann Γ true 0 t xs ds z)
     {V : Type _} [ConLeche.SetTheory V] {n E} (m : EnvModel V E)
-    (ag : Recursive.Agreements Γ.1 Γ.2 n E) (φ : ConLeche.Name → Nat)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) (φ : ConLeche.Name → Nat)
     (p bound : Nat) (size : p ≤ xs.length) {w : World} {σ : Nat → V}
     (formed : FormedAt m.M φ n w σ t)
     (sorts : ∀ a ∈ ds.drop p, ∃ l, HasSort Γ a l ∧ (level n l).eval φ ≤ bound) :
@@ -60,7 +60,7 @@ theorem Opens.rawDomainBounds {ann Γ t xs ds z} (opening : Opens ann Γ true 0 
 -- value. Bounds for partial fits therefore come from each domain's check.
 theorem Opens.openDomainBounds {ann Γ raw t xs ds z} (opening : Opens ann Γ raw 0 t xs ds z)
     {V : Type _} [ConLeche.SetTheory V] {n E} (m : EnvModel V E)
-    (ag : Recursive.Agreements Γ.1 Γ.2 n E) (φ : ConLeche.Name → Nat)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) (φ : ConLeche.Name → Nat)
     (p bound : Nat) (size : p ≤ xs.length) {w : World} {σ : Nat → V}
     (formed : FormedAt m.M φ n w σ t)
     (sorts : ∀ a ∈ ds.drop p, ∃ l, HasSort Γ a l ∧ (level n l).eval φ ≤ bound) :

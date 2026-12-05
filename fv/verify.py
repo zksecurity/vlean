@@ -56,6 +56,7 @@ if dep.exists():
 src_path = subprocess.check_output(["lake", "env", "printenv", "LEAN_SRC_PATH"], text=True).rstrip("\n")
 check_checkout()  # Lake can fetch the pin on the first run.
 toolchain = Path(subprocess.check_output(["lean", "--print-prefix"], text=True).strip()).resolve()
+# Lake advertises auxiliary search roots, but only library sources may enter the closure below.
 allowed = {root, dep, dep / "tests", dep / "whitepaper", toolchain / "src/lean/lake"}
 require(all(p and Path(p).resolve() in allowed for p in src_path.split(os.pathsep)),
         "Unexpected directory in LEAN_SRC_PATH")
@@ -89,13 +90,14 @@ while pending:
     seen.add(source)
     require(source != dep / "ConLeche/Frontend/ExportC.lean",
             "Export parsing belongs in the link check outside the trusted specification")
-    require(any(source.is_relative_to(base) for base in (toolchain / "src/lean", root / "Spec", dep)),
+    require(any(source.is_relative_to(base) for base in (toolchain / "src/lean", root / "Spec", dep / "ConLeche")),
             f"Untrusted source in import closure: {source}")
     imports = subprocess.check_output(["lean", "--src-deps", source], text=True,
                                       env={**os.environ, "LEAN_SRC_PATH": src_path})
     pending.extend(Path(line) for line in imports.splitlines())
 
 subprocess.run(["lake", "build", "Spec"], check=True)
+# autoParam is absent from the records: it depends on the unsupported Lean.Syntax family.
 # Only this external comparison reads the export format. Large literals use
 # con-leche's native parser dependency, which Lake resolves for the platform.
 subprocess.run(["lake", "build", "+ConLeche.Frontend.ExportC:olean"], check=True)

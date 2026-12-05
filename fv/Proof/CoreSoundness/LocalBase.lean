@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.ErasedRows
 import Proof.CoreSoundness.LocalTerms
 import Lean.Elab.Tactic
 
@@ -11,7 +12,7 @@ abbrev Filter (K : Nat → Prop) (P : Fact → Prop) (f : Fact) := P f ∧ Subje
 abbrev Produces (K : Nat → Prop) (P : Fact → Prop) := ∀ f, P f → Subjects K f → Output K f
 def basePolicy : Bool → BaseConditions
   | false => Core.Recursive.transcribedBase
-  | true => CoreSoundness.Recursive.checkedBase
+  | true => Core.Recursive.basePremises
 
 variable {s : Environment} {K A : Nat → Prop} {P : Fact → Prop}
 

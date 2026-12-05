@@ -1,5 +1,6 @@
+import Proof.CoreSoundness.ErasedRows
 import Proof.CoreSoundness.LocalPinWitness
-import Spec.CoreExamples.StandaloneExamples
+import Spec.CoreExamples.FamilyExamples
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness.Locality
@@ -8,6 +9,9 @@ open Examples (rowEnv rowDeclarations typeSort propSort identity)
 
 private def twoSources : Environment := { rowEnv with
   kind := fun c => if c = 13 then .recursorSlot else if c = 11 then .ctorSlot else rowEnv.kind c
+  constType := fun c n t p => rowEnv.constType c n t p ∨
+    (c = 8 ∧ n = 0 ∧ t = .pi typeSort (.pi typeSort typeSort) ∧ p = 2) ∨
+    (c = 10 ∧ n = 0 ∧ t = typeSort ∧ p = 2)
   recData := fun c n i p => rowEnv.recData c n i p ∨ (c = 13 ∧ n = 1 ∧ i = 0 ∧ p = 3) }
 
 private def twoTables : RecursorRows.Declarations := { rowDeclarations with
@@ -21,7 +25,7 @@ private def twoTables : RecursorRows.Declarations := { rowDeclarations with
 private theorem blockClosed : Closed twoSources twoTables (· < 11) := by
   constructor
   · constructor
-    · rintro _ _ _ _ _ (⟨_,_,rfl,_⟩ | ⟨_,_,rfl,_⟩) <;> trivial
+    · rintro _ _ _ _ _ ((⟨_,_,rfl,_⟩ | ⟨_,_,rfl,_⟩) | ⟨_,_,rfl,_⟩ | ⟨_,_,rfl,_⟩) <;> trivial
     · rintro _ _ _ _ ⟨_,rfl,_⟩; trivial
     · intro c n t p pin _
       simp [ImplicitPin,twoSources,rowEnv,Examples.recEnv,Examples.env] at pin
@@ -39,25 +43,30 @@ theorem twoBlocks :
       ds.ctorOf 11 12 0 ∧ ds.recItem 13 0 1 11 Examples.identity ∧
       ¬(Locality.tables ds keep).ctorOf 11 12 0 ∧
       ¬(Locality.tables ds keep).recItem 13 0 1 11 Examples.identity ∧
-      Core.Recursive.Rooted (Core.Recursive.FullRow s ds) (fun inputs =>
-        RecursorRows.ReductionAt s ds (Core.Recursive.iotaBuses ds inputs (fun _ _ => True)) .ordinary call out) ∧
-      Circuit.Red (Locality.source s keep) (Locality.tables ds keep) call out := by
+      Recursive.UsesIota s ds .ordinary call out ∧
+      Core.Red (Locality.source s keep) (Locality.tables ds keep) call out := by
   let major := Expr.app (.const 9 []) propSort
   let call := Expr.app (.app (.const 8 []) typeSort) major
   let out := Expr.app (.app identity typeSort) propSort
   let w : RecursorRows.Row := ⟨8,9,2,0,[],[],[typeSort],[],[],major,major,[],[propSort],identity,identity⟩
   have item : twoTables.recItem 8 0 1 9 identity := .inl ⟨rfl,rfl,rfl,rfl,rfl⟩
-  have row : RecursorRows.ReductionAt twoSources twoTables (Core.Recursive.iotaBuses twoTables
-      (fun _ => False) (fun _ _ => True)) .ordinary call out := by
+  have row : Recursive.IotaStep twoSources twoTables (fun _ => False) .ordinary call out := by
     apply RecursorRows.ReductionWith.red_iota _ _ w _ (.inl rfl) ⟨rfl,rfl,rfl,rfl⟩ (by change 0 = 15 → _; intro h; contradiction)
-      (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))) _ trivial ⟨rfl,rfl⟩
+      (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))) _ ?_ ⟨rfl,rfl⟩
     · exact ⟨rfl,rfl,.spine_app _ _ _ [typeSort] (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))),
         .inl ⟨rfl,rfl,rfl,rfl⟩⟩
     · exact ⟨rfl,rfl,by decide,item,.linsts_skip _ _ rfl rfl,rfl⟩
-  have der : Circuit.Red twoSources twoTables call out := .step _ (.iota row) (fun _ h => h.elim)
+    · apply Or.inl
+      have recType : twoSources.constType 8 0 (.pi typeSort (.pi typeSort typeSort)) 2 :=
+        .inr (.inl ⟨rfl,rfl,rfl,rfl⟩)
+      have formerType : twoSources.constType 10 0 typeSort 2 :=
+        .inr (.inr ⟨rfl,rfl,rfl,rfl⟩)
+      exact ⟨10,0,2,0,2,0,_,_,_,.succ .zero,.inl ⟨rfl,rfl,rfl⟩,
+        .inl ⟨rfl,rfl,rfl,rfl⟩,recType,by repeat constructor,formerType,by constructor,Pos.lp_succ _⟩
+  have der : Core.Red twoSources twoTables call out := .step _ (.iota row) (fun _ h => h.elim)
   refine ⟨twoSources,twoTables,blockClosed,.inl ⟨rfl,rfl,rfl⟩,item,.inr ⟨rfl,rfl,rfl⟩,
     .inr ⟨rfl,rfl,rfl,rfl,rfl⟩,fun h => (by decide : ¬11 < 11) h.1,fun h => (by decide : ¬13 < 11) h.1,
-    ⟨fun _ => False,row,fun _ h => h.elim⟩,(replayFull false blockClosed (fun _ h => h) der ?_).2⟩
+    ⟨fun _ => False,row,fun _ h => h.elim⟩,(replayFull true blockClosed (fun _ h => h) der ?_).2⟩
   exact ⟨⟨(by decide : 8 < 11),trivial⟩,(by decide : 9 < 11),trivial⟩
 
 end VLean.CoreSoundness.Locality

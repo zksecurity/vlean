@@ -19,7 +19,7 @@ theorem IndexedFrame.carrierStage {roles ann Γ b member} (o : IndexedFrame role
     (family : IndexedMember roles ann Γ b member) (fixed : withColumns Γ b roles = Γ)
     (fc : Closed b.numUniverses member.former.type) (cc : ∀ c ∈ member.ctors, Closed b.numUniverses c.type)
     {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env} (m : EnvModel V E)
-    (n : Names) (inj : Function.Injective n.constant) (ag : Recursive.Agreements Γ.1 Γ.2 n E)
+    (n : Names) (inj : Function.Injective n.constant) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     (owners : OwnersTyped Γ) (closure : Locality.Closed Γ.1 Γ.2 (fun i => (E.find? (n.constant i)).isSome = true))
     (base : OffBase E m.M) (cover : LfpCover m [])
     (freshEntries : ∀ e ∈ b.entries, E.find? (n.constant e.constant.index) = none)
@@ -60,7 +60,7 @@ theorem IndexedFrame.carrierStage {roles ann Γ b member} (o : IndexedFrame role
   have hit : EF.find? cv.name = some ci := ConLeche.Env.find?_cons_self ..
   have previous := transportCons (ci := ci) ag owners vacant
   have formers : b.formers = [⟨member.former,.former 0,b.numUniverses⟩] := by simp [Block.formers,family.single]
-  have staged : let G := withTypes Γ b roles b.formers; Recursive.Agreements G.1 G.2 n EF := by
+  have staged : let G := withTypes Γ b roles b.formers; CoreSoundness.Agreements G.1 G.2 n EF := by
     apply stagedAgreements previous owners (fun e he => List.mem_append_left _ (List.mem_append_left _ he))
       freshIndices noRole
     intro e he

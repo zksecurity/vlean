@@ -39,7 +39,7 @@ theorem PlainMember.carrierStage {roles ann Γ b member} (family : PlainMember r
     (o : FormerOpening ann Γ b member) (cert : o.Certifies roles)
     (fc : Closed b.numUniverses member.former.type) (cc : ∀ c ∈ member.ctors, Closed b.numUniverses c.type)
     {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env} (m : EnvModel V E)
-    (n : Names) (inj : Function.Injective n.constant) (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n E)
+    (n : Names) (inj : Function.Injective n.constant) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     (owners : OwnersTyped Γ) (closure : Locality.Closed Γ.1 Γ.2 (fun i => (E.find? (n.constant i)).isSome = true))
     (base : OffBase E m.M) (cover : LfpCover m [])
     (vacant : E.find? (n.constant member.former.index) = none)
@@ -73,7 +73,7 @@ theorem PlainMember.carrierStage {roles ann Γ b member} (family : PlainMember r
   have previous := transportCons (ci := ci) ag owners vacant
   have formers : b.formers = [⟨member.former,.former 0,b.numUniverses⟩] := by simp [Block.formers,family.single]
   have staged : let G := withTypes Γ b roles b.formers
-      CoreSoundness.Recursive.Agreements G.1 G.2 n EF := by
+      CoreSoundness.Agreements G.1 G.2 n EF := by
     apply stagedAgreements previous owners (fun e he => List.mem_append_left _ (List.mem_append_left _ he))
       freshIndices noRole
     · intro e he; rw [formers,List.mem_singleton] at he; subst e

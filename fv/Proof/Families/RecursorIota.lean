@@ -26,8 +26,8 @@ theorem Equation.iota {ann Γ b member roles} {o : FormerOpening ann Γ b member
     (rhsClosed : Closed (b.numUniverses+b.large.toNat) member.ctors[j].rhs)
     {V : Type _} [ConLeche.SetTheory V] {E F : ConLeche.Env} (m : EnvModel V E)
     (M₀ : ConLeche.Name → List Nat → V)
-    (old : Recursive.Agreements Γ.1 Γ.2 n E)
-    (formers : let G := withTypes Γ b roles b.formers; Recursive.Agreements G.1 G.2 n E)
+    (old : CoreSoundness.Agreements Γ.1 Γ.2 n E)
+    (formers : let G := withTypes Γ b roles b.formers; CoreSoundness.Agreements G.1 G.2 n E)
     (read : CarrierRead M₀ m.M (o.blockShape n) j) (syn : ConstructorSyntax (o.blockShape n) 0 j)
     (recorded : (BlockData.ofRun M₀ (o.blockShape n) [[]]).toLfp ∈ m.lfpBlocks)
     (split : ∀ ψ, (plainRecursorFamily m _ recorded (Nat.zero_lt_succ _) ψ

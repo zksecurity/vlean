@@ -7,7 +7,7 @@ import Spec.Rules.QuotientDeclarations
 set_option autoImplicit false
 namespace VLean.Core.Families.Example.Equality
 open CoreSoundness
-open CoreSoundness.Recursive (baseFull)
+open Core.Recursive (baseFull)
 
 def u := Level.param 1
 def v := Level.param 0
@@ -44,7 +44,7 @@ local macro "openEqBinders" : tactic => `(tactic|
   repeat' first
   | exact .nil _ rfl
   | refine .pi (.inl rfl) (fun _ => atomicStrips rfl) (.inl rfl) (.inl rfl)
-        ⟨by decide,by decide⟩ (by simp [StoreScoped,paramType,A,Expr.fvb,Expr.lbr]) rfl (plugCorrect _ rfl _ 0 (by decide)) ?_)
+        ⟨by decide,by decide⟩ (by simp [Core.TermScoped,paramType,A,Expr.fvb,Expr.lbr]) rfl (plugCorrect _ rfl _ 0 (by decide)) ?_)
 
 private theorem openFormer {Γ : Context} {ann : Nat → Option Nat} :
     Opens ann Γ false 0 (.pi paramType (.pi (.bvar 0) (.pi (.bvar 1) prop)))
@@ -120,26 +120,26 @@ private theorem recursorIdentity : LInstS recursorType [v,u] recursorType := by
 
 variable {Γ : Context}
 
-private theorem sortChecked (u : Level) : Checked.Check Γ.1 Γ.2 (.sort u) (.sort (.succ u)) :=
+private theorem sortChecked (u : Level) : Core.Check Γ.1 Γ.2 (.sort u) (.sort (.succ u)) :=
   baseFull (.check_sort _ ⟨rfl,rfl⟩)
 
-private theorem paramChecked : Checked.Check Γ.1 Γ.2 A paramType :=
+private theorem paramChecked : Core.Check Γ.1 Γ.2 A paramType :=
   baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
 
-private theorem aChecked : Checked.Check Γ.1 Γ.2 a A :=
+private theorem aChecked : Core.Check Γ.1 Γ.2 a A :=
   baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
 
-private theorem bChecked : Checked.Check Γ.1 Γ.2 b A :=
+private theorem bChecked : Core.Check Γ.1 Γ.2 b A :=
   baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
 
 private theorem formerFormed : ∃ w, HasSort Γ formerType w := by
   let A₀ := Expr.fvar 0 (.sort v)
   let one := Level.succ .zero
   let w := Level.max v one
-  have wf : Checked.Check Γ.1 Γ.2 A₀ (.sort v) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
-  have d₂ : Checked.Check Γ.1 Γ.2 (.pi A₀ prop) (.sort w) :=
+  have wf : Core.Check Γ.1 Γ.2 A₀ (.sort v) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have d₂ : Core.Check Γ.1 Γ.2 (.pi A₀ prop) (.sort w) :=
     piCheck (Γ := Γ) wf (sortChecked .zero) (by familyImaxFact) rfl
-  have d₁ : Checked.Check Γ.1 Γ.2 (.pi A₀ (.pi A₀ prop)) (.sort w) :=
+  have d₁ : Core.Check Γ.1 Γ.2 (.pi A₀ (.pi A₀ prop)) (.sort w) :=
     piCheck (Γ := Γ) wf d₂ (by familyImaxFact) rfl
   have off : LOffset v v 0 := .loffset_base _ (by intro l h; cases h)
   have succ : LOffset (.succ v) v 1 := .loffset_succ _ _ _ off
@@ -158,26 +158,26 @@ private abbrev atFormer := Expr.pi paramType (.pi (.bvar 0) (.pi (.bvar 1) prop)
 private abbrev atCtor := Expr.pi paramType (.pi (.bvar 0) (apps familyHead [.bvar 1,.bvar 0,.bvar 0]))
 
 private theorem checkedFormer (hit : Γ.1.constType 0 1 formerType 0) :
-    Checked.Check Γ.1 Γ.2 familyHead atFormer := by
+    Core.Check Γ.1 Γ.2 familyHead atFormer := by
   apply baseFull
   exact .check_const _ _ 0 _ _ _ rfl hit (by eqUniverseInstantiation) ⟨rfl,rfl⟩
 
 private theorem checkedCtor (hit : Γ.1.constType 1 1 constructorType 0) :
-    Checked.Check Γ.1 Γ.2 reflHead atCtor := by
+    Core.Check Γ.1 Γ.2 reflHead atCtor := by
   apply baseFull
   exact .check_const _ _ 0 _ _ _ rfl hit (by eqUniverseInstantiation) ⟨rfl,rfl⟩
 
 private theorem targetChecked {x y : Expr}
-    (former : Checked.Check Γ.1 Γ.2 familyHead atFormer)
-    (cx : Checked.Check Γ.1 Γ.2 x A) (cy : Checked.Check Γ.1 Γ.2 y A)
-    (sx : x.lbr = 0) (sy : y.lbr = 0) : Checked.Check Γ.1 Γ.2 (target x y) prop := by
+    (former : Core.Check Γ.1 Γ.2 familyHead atFormer)
+    (cx : Core.Check Γ.1 Γ.2 x A) (cy : Core.Check Γ.1 Γ.2 y A)
+    (sx : x.lbr = 0) (sy : y.lbr = 0) : Core.Check Γ.1 Γ.2 (target x y) prop := by
   have h := appCheck (Γ := Γ) (B := .pi (.bvar 0) (.pi (.bvar 1) prop))
     former paramChecked rfl (by decide) ⟨rfl,rfl⟩
   have hx := appCheck (Γ := Γ) (A := A) (B := .pi A prop) h cx sx (by decide) ⟨by change max 0 x.lbr = 0; simp [sx],rfl⟩
   exact appCheck (Γ := Γ) (A := A) (B := prop) hx cy sy (by decide) ⟨by change max (max 0 x.lbr) y.lbr = 0; simp [sx,sy],rfl⟩
 
-private theorem reflChecked (ctor : Checked.Check Γ.1 Γ.2 reflHead atCtor) :
-    Checked.Check Γ.1 Γ.2 refl (target a a) := by
+private theorem reflChecked (ctor : Core.Check Γ.1 Γ.2 reflHead atCtor) :
+    Core.Check Γ.1 Γ.2 refl (target a a) := by
   have h := appCheck (Γ := Γ) (B := .pi (.bvar 0) (apps familyHead [.bvar 1,.bvar 0,.bvar 0]))
     ctor paramChecked rfl (by decide) ⟨rfl,rfl⟩
   exact appCheck (Γ := Γ) (A := A) (B := apps familyHead [A,.bvar 0,.bvar 0]) h aChecked
@@ -186,9 +186,9 @@ private theorem reflChecked (ctor : Checked.Check Γ.1 Γ.2 reflHead atCtor) :
 private theorem ctorFormed (hit : Γ.1.constType 0 1 formerType 0) : HasSort Γ constructorType .zero := by
   let T := Expr.fvar 0 (.sort v)
   let x := Expr.fvar 1 T
-  have t : Checked.Check Γ.1 Γ.2 T (.sort v) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
-  have xc : Checked.Check Γ.1 Γ.2 x T := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
-  have form : Checked.Check Γ.1 Γ.2 (.const 0 [v]) formerType :=
+  have t : Core.Check Γ.1 Γ.2 T (.sort v) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have xc : Core.Check Γ.1 Γ.2 x T := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have form : Core.Check Γ.1 Γ.2 (.const 0 [v]) formerType :=
     baseFull (.check_const _ _ 0 _ _ _ rfl hit (by eqUniverseInstantiation) ⟨rfl,rfl⟩)
   have f := appCheck (Γ := Γ) (B := .pi (.bvar 0) (.pi (.bvar 1) prop)) form t rfl (by decide) ⟨rfl,rfl⟩
   have g := appCheck (Γ := Γ) (A := T) (B := .pi T prop) f xc rfl (by decide) ⟨rfl,rfl⟩
@@ -200,19 +200,19 @@ private theorem ctorFormed (hit : Γ.1.constType 0 1 formerType 0) : HasSort Γ 
     (sortChecked v) cl (.limax_zero_r _) rfl,.inl rfl⟩
 
 private theorem closeOneChecked {d : Nat} {D B : Expr} {i j k : Level}
-    (dom : Checked.Check Γ.1 Γ.2 D (.sort i)) (cod : Checked.Check Γ.1 Γ.2 B (.sort j))
+    (dom : Core.Check Γ.1 Γ.2 D (.sort i)) (cod : Core.Check Γ.1 Γ.2 B (.sort j))
     (imax : LIMaxS i j k) (fresh : (Expr.pi D (bind d 0 B)).fvb ≤ d)
     (bound : (bind d 0 B).lbr ≤ 1) (restore : plug [.fvar d D] 0 (bind d 0 B) = B)
-    (cl : (Expr.pi D (bind d 0 B)).lbr = 0) : Checked.Check Γ.1 Γ.2 (.pi D (bind d 0 B)) (.sort k) := by
+    (cl : (Expr.pi D (bind d 0 B)).lbr = 0) : Core.Check Γ.1 Γ.2 (.pi D (bind d 0 B)) (.sort k) := by
   have opened := plugCorrect [.fvar d D] rfl (bind d 0 B) 0 bound
   rw [restore] at opened
   exact baseFull (.check_pi _ _ _ _ _ _ _ _ _ fresh opened dom (.inl rfl) cod (.inl rfl) imax ⟨cl,rfl⟩)
 
 private theorem motiveAt {x y : Expr}
-    (cx : Checked.Check Γ.1 Γ.2 x A) (cy : Checked.Check Γ.1 Γ.2 y (target a x))
+    (cx : Core.Check Γ.1 Γ.2 x A) (cy : Core.Check Γ.1 Γ.2 y (target a x))
     (sx : x.lbr = 0) (sy : y.lbr = 0) :
-    Checked.Check Γ.1 Γ.2 (apps motive [x,y]) (.sort v) := by
-  have mot : Checked.Check Γ.1 Γ.2 motive motiveType := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+    Core.Check Γ.1 Γ.2 (apps motive [x,y]) (.sort v) := by
+  have mot : Core.Check Γ.1 Γ.2 motive motiveType := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
   have atX := appCheck (Γ := Γ) (A := A) (B := .pi (target a (.bvar 0)) (.sort v))
     mot cx sx (by decide) ⟨by change max 0 x.lbr = 0; simp [sx],by
       change max (max 0 x.lbr) 0 = 0
@@ -221,10 +221,10 @@ private theorem motiveAt {x y : Expr}
     ⟨by change max (max 0 x.lbr) y.lbr = 0; simp [sx,sy],rfl⟩
 
 private theorem recFormed (fe : Γ.1.constType 0 1 formerType 0)
-    (ce : Γ.1.constType 1 1 constructorType 0) : ∃ w, Checked.Check Γ.1 Γ.2 recursorType (.sort w) := by
+    (ce : Γ.1.constType 1 1 constructorType 0) : ∃ w, Core.Check Γ.1 Γ.2 recursorType (.sort w) := by
   have fam := checkedFormer fe
   have targetTy := targetChecked fam aChecked bChecked rfl rfl
-  have ma : Checked.Check Γ.1 Γ.2 major (target a b) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have ma : Core.Check Γ.1 Γ.2 major (target a b) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
   have output := motiveAt bChecked ma rfl rfl
   have minorTy := motiveAt aChecked (reflChecked (checkedCtor ce)) rfl rfl
   have first := closeOneChecked (Γ := Γ) (d := 5) targetTy output
@@ -246,9 +246,9 @@ private theorem recFormed (fe : Γ.1.constType 0 1 formerType 0)
     (k := .imax (.succ u) (.imax u upper)) (by dsimp [upper,middle]; familyImaxFact) (by decide) (by decide) rfl rfl⟩
 
 private theorem equation (hit : Γ.1.constType 2 2 recursorType 0) :
-    Checked.Infer Γ.1 Γ.2 (.app (apps (.const 2 [v,u]) (pre ++ [a])) refl) minorType ∧
-    Checked.Infer Γ.1 Γ.2 minor minorType := by
-  have recHead : Checked.Infer Γ.1 Γ.2 (.const 2 [v,u]) recursorType := baseFull (.infer_const 2 2 0 [v,u] recursorType recursorType
+    Core.Infer Γ.1 Γ.2 (.app (apps (.const 2 [v,u]) (pre ++ [a])) refl) minorType ∧
+    Core.Infer Γ.1 Γ.2 minor minorType := by
+  have recHead : Core.Infer Γ.1 Γ.2 (.const 2 [v,u]) recursorType := baseFull (.infer_const 2 2 0 [v,u] recursorType recursorType
     rfl hit recursorIdentity ⟨rfl,rfl⟩)
   have f := appInfer (Γ := Γ) (x := A) recHead rfl (by decide) ⟨rfl,rfl⟩
   have g := appInfer (Γ := Γ) (x := a) f rfl (by decide) ⟨rfl,rfl⟩

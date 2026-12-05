@@ -1,8 +1,9 @@
-/- The four protected point definitions covered by pointSoundness have closed
+/- The four protected point definitions covered by term admission soundness have closed
 signatures in Lean 4.36.0. verify.py compares each complete record with every
 occurrence in the reference exports under tests/lean. Universe parameters are positional.
 A prior index receives a canonical name after its declaration identity matches. -/
 import Spec.Rules.QuotientAdmission
+import Spec.Rules.NamedSyntax
 
 set_option autoImplicit false
 namespace VLean.Core.Admission.Reserved
@@ -21,7 +22,7 @@ def protectedNames : List ConLeche.Name :=
 
 /-- The wrapper identity selects the arity in reserved.rs::binder_annotations.
 The telescope strips argument zero only at that exact arity (rule/family.rs::Rule::annotation).
-The autoParam arity mirrors Rust; the current record table cannot authenticate it. -/
+The autoParam arity mirrors Rust. Its declaration depends on Lean.Syntax, which is not supported here. -/
 def annotations (h : History) (i : Nat) : Option Nat := do
   let n ← h i
   let root := ConLeche.Name.str .anonymous
@@ -51,6 +52,7 @@ def record (name : ConLeche.Name) : Option ConLeche.Declaration :=
 private def namedTerm (h : History) (ps : List ConLeche.Name) (e : Expr) :=
   term ⟨fun i => (h i).getD .anonymous,fun i => ps[i]?.getD .anonymous⟩ id e
 
+-- Compare the declared name, the arity and the type with positional universe parameters.
 private def matchesType (h : History) (d : Constant) (u : Nat) (cv : ConLeche.ConstantVal) :=
   d.name == cv.name && u == cv.levelParams.length && namedTerm h cv.levelParams d.type == cv.type
 

@@ -12,7 +12,7 @@ theorem formedShift {Γ : Context} {b : Block} {t s : Expr}
     (closed : Closed b.numUniverses t) (h : ∃ u, HasSort Γ t u)
     (shift : LInst t (universes b.numUniverses b.large.toNat) s)
     (n : Names) {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
-    (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n env) (φ : ConLeche.Name → Nat) :
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) (φ : ConLeche.Name → Nat) :
     FormedAt m.M φ (declarationNames n b.recFormals) emptyWorld ConLeche.σ₀ s := by
   let ns := declarationNames n b.recFormals
   have preserve {t' s' : Expr} {us : List Level} (i : LInst t' us s') :
@@ -41,8 +41,8 @@ theorem PlainConstructor.fieldTelescopeAt {Γ ΓF ΓR : Context} {roles : Roles}
     (ctor : PlainConstructor annotations ΓF ΓR b member c params pre motive minor result erased)
     (formerClosed : Closed b.numUniverses member.former.type) (ctorClosed : Closed b.numUniverses c.type)
     (n : Names) {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
-    (old : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n env)
-    (staged : CoreSoundness.Recursive.Agreements ΓF.1 ΓF.2 n env) (φ : ConLeche.Name → Nat) :
+    (old : CoreSoundness.Agreements Γ.1 Γ.2 n env)
+    (staged : CoreSoundness.Agreements ΓF.1 ΓF.2 n env) (φ : ConLeche.Name → Nat) :
     let ns := declarationNames n b.recFormals
     let T := (c.toConstant.translate n (familyFormals b.numUniverses)).type
     let pars := parameterTele m.M φ ns emptyWorld ConLeche.σ₀ params
@@ -83,8 +83,8 @@ theorem PlainConstructor.fieldTelescope {Γ ΓF ΓR : Context} {roles : Roles}
     (ctor : PlainConstructor annotations ΓF ΓR b member c params pre motive minor result erased)
     (formerClosed : Closed b.numUniverses member.former.type) (ctorClosed : Closed b.numUniverses c.type)
     (n : Names) {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
-    (old : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n env)
-    (staged : CoreSoundness.Recursive.Agreements ΓF.1 ΓF.2 n env) (φ : ConLeche.Name → Nat) :
+    (old : CoreSoundness.Agreements Γ.1 Γ.2 n env)
+    (staged : CoreSoundness.Agreements ΓF.1 ΓF.2 n env) (φ : ConLeche.Name → Nat) :
     let ns := declarationNames n b.recFormals
     let T := (c.toConstant.translate n (familyFormals b.numUniverses)).type
     let pars := parameterTele m.M φ ns emptyWorld ConLeche.σ₀ params

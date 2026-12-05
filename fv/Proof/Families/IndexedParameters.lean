@@ -23,7 +23,7 @@ theorem indexedPreparedParameters {b : Block} {ann : Nat → Option Nat} {Γ : C
     (formed : ∃ u, HasSort Γ t u) (shift : LInst t (universes b.numUniverses b.large.toNat) shifted)
     (op : Opens ann Γ false 0 shifted (params ++ indices) ds z) (n : Names)
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
-    (ag : Recursive.Agreements Γ.1 Γ.2 n env) (φ : ConLeche.Name → Nat) :
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) (φ : ConLeche.Name → Nat) :
     let ψ := restrictLv (familyFormals b.numUniverses) φ
     TeleEq (teleS m.M φ params.length (preparedFormer b n t (params ++ indices) w))
       (parameterTele m.M ψ (declarationNames n b.recFormals) emptyWorld ConLeche.σ₀ params) := by

@@ -18,9 +18,9 @@ theorem firstRule {b : Block} {m : Member} (n : Names) (inj : Function.Injective
 theorem PlainInstallation.recursorAgreements {ann Γ b m roles} {o : FormerOpening ann Γ b m}
     {n : Names} {E F : ConLeche.Env} (inst : PlainInstallation o n E F) (s : SingleSource Γ b m)
     (family : PlainMember roles ann Γ b m) (inj : Function.Injective n.constant) (idx : SingleIndices m)
-    (prior : let A := withTypes Γ b roles b.entries; Recursive.Agreements A.1 A.2 n F) :
+    (prior : let A := withTypes Γ b roles b.entries; CoreSoundness.Agreements A.1 A.2 n F) :
     let A := published roles Γ b
-    RecursorAgreement A.1 A.2 n F ∧ Recursive.RecursorDomainAgreement A.1 A.2 n F ∧ RecursorKAgreement A.1 A.2 n F := by
+    RecursorAgreement A.1 A.2 n F ∧ RecursorDomainAgreement A.1 A.2 n F ∧ RecursorKAgreement A.1 A.2 n F := by
   intro A
   have ct {j : Nat} {d : Constructor} (hj : m.ctors[j]? = some d) :
       F.find? (n.constant d.index) = some (.ctorInfo (d.translate n (familyFormals b.numUniverses))

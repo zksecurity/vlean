@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.RecursiveRecursor
+import Spec.CoreSoundness.Claims
 import Proof.CoreSoundness.LiteralSupport
 
 set_option autoImplicit false
@@ -27,7 +27,7 @@ private def checkClaim (E : ConLeche.Env) (n : Names) : Core.Recursive.Fact → 
 private theorem checkedNames {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env}
     (m : ConLeche.Model.EnvModel V E) {s : Environment} {ds : RecursorRows.Declarations}
     {n : Names} (ag : EnvironmentAgreement s n E) {f : Core.Recursive.Fact}
-    (h : CoreSoundness.Recursive.Full s ds f) : checkClaim E n f := by
+    (h : Core.Recursive.Full s ds f) : checkClaim E n f := by
   have found {c u t q} (h : s.constType c u t q) : (E.find? (n.constant c)).isSome := by
     obtain ⟨ci,hit,_⟩ := ag.typeLookup _ _ _ _ h
     rw [hit]; rfl
@@ -58,7 +58,7 @@ private theorem checkedNames {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.E
 theorem closedCheckResolves {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env}
     (m : ConLeche.Model.EnvModel V E) {s : Environment} {ds : RecursorRows.Declarations}
     {n : Names} (ag : EnvironmentAgreement s n E) {e t : Expr}
-    (check : Checked.Check s ds e t) (closed : e.fvb = 0) :
+    (check : Core.Check s ds e t) (closed : e.fvb = 0) :
     (term n id e).constsResolve E = true := by
   have refs := checkedNames m ag check
   change CheckedNames E n e at refs

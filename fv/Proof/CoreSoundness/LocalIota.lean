@@ -1,8 +1,10 @@
+import Proof.CoreSoundness.ErasedRows
 import Proof.CoreSoundness.LocalStructure
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness.Locality
 open VLean.Core
+open VLean.Core.Recursive (IotaData)
 open VLean.Core.Recursive (Fact)
 open VLean.Core.RecursorRows
 variable {s : Environment} {ds : Declarations} {K A : Nat → Prop} {P : Fact → Prop}
@@ -85,7 +87,7 @@ private theorem certificate {d : Row} (cl : Closed s ds K) (sub : ∀ i, K i →
     exact ⟨rsp,len,pairs ix (allAppend.mp (spineKept rsp kres).2).2 call.indices⟩
 
 def policy (checked : Bool) (s : Environment) (ds : Declarations) (P : Fact → Prop) : Core.Recursive.FullConditions :=
-  if checked then Recursive.checkedFull s ds P else Core.Recursive.transcribedFull
+  if checked then Recursive.fullPremises s ds P else Core.Recursive.transcribedFull
 
 private theorem firing {d : Row} (checked : Bool) (cl : Closed s ds K) (sub : ∀ i, K i → A i)
     (prod : Produces K P) (call : Call K d) (ctor : CtorSpine d) (kd : Kept K d.reduced)

@@ -1,5 +1,6 @@
 import Proof.Families.Equality
 import Spec.Rules.Reserved
+import Spec.CoreSoundness.Agreements.Environment
 import ConLeche.Kernel.Basis.Eq
 import ConLeche.Semantics.BasisRules
 

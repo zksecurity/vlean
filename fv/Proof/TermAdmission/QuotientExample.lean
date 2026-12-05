@@ -87,7 +87,7 @@ private theorem nameFound (k i : Nat) (n : ConLeche.Name) (h : known k i = some 
 
 private def eqEnv := eqEnv₃ ConLeche.Env.empty
 
-private theorem startAg : Recursive.Agreements start.1 start.2 names eqEnv := by
+private theorem startAg : CoreSoundness.Agreements start.1 start.2 names eqEnv := by
   have envAg : EnvironmentAgreement start.1 names eqEnv := by
     constructor
     · intro _ _ _ k cls pos; change 0 = k at cls; omega
@@ -109,7 +109,7 @@ private theorem startOwners : OwnersTyped start := by
 
 private theorem model (V : Type _) [ConLeche.SetTheory V] :
     let E := (((eqEnv.consC ConLeche.quotA).consC ConLeche.quotMkA).consC ConLeche.quotLiftA).consC ConLeche.quotIndA
-    ∃ m : EnvModel V E, Recursive.Agreements g4.1 g4.2 names E := by
+    ∃ m : EnvModel V E, CoreSoundness.Agreements g4.1 g4.2 names E := by
   obtain ⟨_,m0,_,blocks⟩ := declBasisEq consTransport (EnvModel.empty (V := V))
     (env₃ := eqEnv) ⟨rfl,rfl,rfl,rfl⟩
   have cover := basisCover_eqK (block := ConLeche.BasisKind.eqK.decls)
@@ -128,7 +128,7 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] :
       E.find? (n.constant 0) = some ConLeche.eqI ∧
       (∀ i k, (i,k) ∈ [(1,.former),(2,.ctor),(3,.lift),(4,.ind)] →
         E.find? (n.constant i) = some (ConLeche.quotPin (decl i k).quotKind)) ∧
-      PublishedTypes V g₄ n E m ∧ ∀ φ r, Recursive.FullClaims V g₄.1 g₄.2 n E m φ r := by
+      PublishedTypes V g₄ n E m ∧ ∀ φ r, CoreSoundness.FullClaims V g₄.1 g₄.2 n E m φ r := by
   obtain ⟨m,a⟩ := model V
   refine ⟨start,g1,g2,g3,g4,names,_,m,former,ctor,lift,indStep,rfl,?_,publishedTypes m a.environment,
     fun φ r => CoreSoundness.soundness V _ _ names _ m φ a r⟩

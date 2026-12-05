@@ -37,7 +37,7 @@ structure RecursorOpening.Checked {ann Γ b member} {o : FormerOpening ann Γ b 
       b member c o.params r.pre r.motive x o.blockLevel flag
   close : ClosePi Abs (.app r.motive r.major) (r.pre ++ [r.major]) member.recursor.type
   typed : ∃ u, let G := withTypes Γ b roles b.entries
-    CoreSoundness.Checked.Check G.1 G.2 member.recursor.type (.sort u)
+    Core.Check G.1 G.2 member.recursor.type (.sort u)
 
 
 def FormerReplay (ann : Nat → Option Nat) (Γ : Context) (b : Block) (member : Member) (roles : Roles) : Prop :=

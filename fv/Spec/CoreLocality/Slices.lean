@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.RecursiveRecursor
+import Spec.Rules.Judgments
 
 set_option autoImplicit false
 
@@ -23,9 +23,8 @@ def Output (keep : Nat → Prop) : Fact → Prop
   | .red _ b | .check _ b | .infer _ b | .natSafe _ b | .expansion _ b => Kept keep b
   | .defeq .. | .normal .. | .stuck .. => True
 
--- Restriction of the available declaration buses within a fixed validated store.
--- Total observations such as Slot.kind, Slot.u and ExprPrivate are store columns,
--- not publications. This is the same distinction made by admission's source s prior.
+-- Restrict type, value and recursor publications to the slice. Total observations
+-- such as declaration kind and primitive class stay unchanged.
 def source (s : Environment) (available : Nat → Prop) : Environment :=
   { s with
     constType := fun c n t p => available c ∧ s.constType c n t p
@@ -41,9 +40,8 @@ def tables (ds : RecursorRows.Declarations) (available : Nat → Prop) : Recurso
     recItem := fun r j nf k rhs => available r ∧ available k ∧ ds.recItem r j nf k rhs }
 
 -- A literal or a comparison result can name these slots without a constant in its input.
--- added: at an implicit pinned ConstType read, compare the pinned slot's axiom
--- set to the empty set, as quotient admission does. Purely explicit constant
--- reads, including a binary primitive's own head, need no such check.
+-- Rust checks the published axiom set at an implicit pinned ConstType read.
+-- Explicit constant reads, including a binary primitive head, need no such check.
 def ImplicitPin (s : Environment) (c n : Nat) : Prop :=
   (n = 0 ∧ (s.natAddress c = true ∨ (∃ b, s.natCtorAddress c = some b) ∨
     (∃ b, s.boolCtorAddress c = some b) ∨ s.stringAddress c = some .stringType ∨
@@ -62,20 +60,18 @@ def pinSource (s : Environment) (eligible : Nat → Bool) : Environment :=
     stringAddress := fun c => if eligible c then s.stringAddress c else none }
 
 structure ClosedBase (s : Environment) (keep : Nat → Prop) : Prop where
-  -- Point admission includes the type and the published value in the declaration set.
+  -- A retained constant requires the support of its published type and value.
   type : ∀ c n t p, keep c → s.constType c n t p → Kept keep t
   value : ∀ c v p, keep c → s.constValue c v p → Kept keep v
-  -- Source-wide, including unused typed pins. Per-read checks give this property
-  -- on pinSource for pinLocality when eligibility means the actual set is empty.
+  -- Source-wide, including unused typed pins. The pin mask supplies this property
+  -- when every eligible index is in the slice.
   pinned : ∀ c n t p, ImplicitPin s c n → s.constType c n t p → keep c
 
 structure Closed (s : Environment) (ds : RecursorRows.Declarations) (keep : Nat → Prop) : Prop
     extends ClosedBase s keep where
-  -- Members published within one block share its set. A cross-layer constructor
-  -- link also needs agreement of the two sets for the set-inclusion slice.
+  -- A retained constructor requires its parent and vice versa.
   family : ∀ k c j, ds.ctorOf k c j → (keep k ↔ keep c)
-  -- A family block checks each rule body against its block set. The current
-  -- import opening leaves containment of the imported body as an obligation.
+  -- Each equation of a retained recursor uses only retained constants.
   rhs : ∀ r j nf k body, keep r → ds.recItem r j nf k body → Kept keep body
 
 -- These two address tests recognize an explicit operand. The source expression of
@@ -89,14 +85,9 @@ def explicitPin : Fact → Option Nat
 def rowSource (s : Environment) (eligible : Nat → Bool) (f : Fact) : Environment :=
   pinSource s (fun c => eligible c || explicitPin f == some c)
 
--- Reuse the full shared circuit schema, checking emptiness only for the implicitly
--- selected pins. The rank, the constant's ordinary type/value and the output
--- comparison mode still come from the original row.
-abbrev PinTree (checked : Bool) (s : Environment) (ds : RecursorRows.Declarations)
+-- Only implicitly selected pins are filtered by eligibility.
+abbrev PinTree (s : Environment) (ds : RecursorRows.Declarations)
     (eligible : Nat → Bool) : Fact → Prop :=
-  Core.Recursive.Derivation fun inputs f =>
-    let localSource := rowSource s eligible f
-    let conditions := if checked then Recursive.checkedFull localSource ds inputs else Core.Recursive.transcribedFull
-    Core.Recursive.FullRowWith conditions localSource ds inputs f
+  Core.Recursive.Derivation fun inputs f => Core.Recursive.FullRow (rowSource s eligible f) ds inputs f
 
 end VLean.CoreSoundness.Locality

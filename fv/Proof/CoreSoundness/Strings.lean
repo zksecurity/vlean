@@ -1,5 +1,5 @@
 import Proof.CoreSoundness.BaseInduction
-import Spec.CoreSoundness.Model
+import Spec.CoreSoundness.Agreements.Environment
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness

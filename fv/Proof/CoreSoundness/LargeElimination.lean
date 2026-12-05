@@ -3,7 +3,7 @@ import Proof.CoreSoundness.LargeEliminationEnv
 set_option autoImplicit false
 namespace VLean.CoreSoundness.DataWitness.Large
 open VLean.Core VLean.CoreSoundness.AccExample
-open VLean.CoreSoundness.Recursive (baseFull deriveFull openOne openInst)
+open VLean.Core.Recursive (baseFull deriveFull openOne openInst)
 private abbrev J := Recursive.Full source tables
 def u := Level.succ .zero
 def v := Level.succ u

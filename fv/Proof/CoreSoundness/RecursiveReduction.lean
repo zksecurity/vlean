@@ -2,7 +2,8 @@ import Proof.CoreSoundness.LiteralSupport
 import Proof.CoreSoundness.RecursiveProjection
 
 set_option autoImplicit false
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core
 open VLean.Core.Recursive (Fact BaseRow)
 open ConLeche.Model ConLeche.Model.Rules
@@ -26,7 +27,7 @@ theorem reductionScope (h : BaseRow s binders inputs (.red a b))
   | _ => trivial
 
 theorem reductionValue (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
-    (w : World) (h : BaseRow s checkedBase inputs (.red a b))
+    (w : World) (h : BaseRow s basePremises inputs (.red a b))
     (scope : ∀ {e out}, inputs (.red e out) → ScopeResult e out)
     (sem : ∀ {e out}, inputs (.red e out) → Scoped w.available e →
       RedSem m.M φ w.depth (term n w.index e) (term n w.index out)) (sc : Scoped w.available a) :
@@ -233,4 +234,4 @@ theorem reductionValue (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
   | red_delta c k p us v t out ar cls elim val tyy op lb =>
     exact deltaAt m ag r d ar tyy val (Or.inl ⟨cls,elim⟩) op (fun _ => lb.2)
 
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive

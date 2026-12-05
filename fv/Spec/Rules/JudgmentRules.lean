@@ -2,7 +2,7 @@
 A node certifies one row. Its input bus facts must themselves have finite derivations.
 Separating the row from its inputs lets cursor, result and guard rows consume the same
 recursive judgments as the ordinary typing rows. The base constructors follow rule.rs
-and rule/{guard,natural,product,power,shift,string}.rs at accc4236a265b9d4078b848cd3bd99dc85f6b112.
+and rule/{guard,natural,product,power,shift,string}.rs at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 The mirror assumes validated slots and ranged arithmetic. Distinct identifiers may
 decode to the same term. Presence flags record actual reads, including the tail lookup
 in defeq-red and defeq-red-ev and the optional reductions in stuck guards. Red-ev exposes the Infer reads of its guard. Mode false accepts either row
@@ -54,8 +54,7 @@ inductive Derivation (row : (Fact → Prop) → Fact → Prop) : Fact → Prop w
 def Rooted (row : (Fact → Prop) → Fact → Prop) (step : (Fact → Prop) → Prop) : Prop :=
   ∃ inputs, step inputs ∧ ∀ f, inputs f → Derivation row f
 
--- The literal and binder rules share their circuit premises. In the transcription
--- the extra checks below are True. The strengthened policy reads the same row fields.
+-- Premises shared by the literal and binder rule schemas.
 structure BaseConditions where
   packing : Environment → Prop
   natural : Environment → Prop
@@ -63,12 +62,27 @@ structure BaseConditions where
   lam : (Fact → Prop) → Expr → Expr → Bool → Prop
   eta : (Fact → Prop) → Expr → Expr → Expr → Nat → Bool → Prop
 
-def transcribedBase : BaseConditions where
-  packing _ := True
-  natural _ := True
-  string _ := True
-  lam := fun _ _ _ _ => True
-  eta := fun _ _ _ _ _ _ => True
+def basePremises : VLean.Core.Recursive.BaseConditions where
+  -- the zero constructor is already present when the kernel packs a successor literal.
+  packing s := NatCtorSlot s false
+  -- literal typing uses the two previously installed natural constructors.
+  natural := NatSlots
+  -- literal typing uses the installed heads of the string expansion.
+  string := StringSlots
+  lam := fun inputs left right _ => ∃ u v comparisonMode,
+    -- the opened bodies of a well-typed lambda comparison have types.
+    (left ≠ right → Core.Recursive.Check inputs left u) ∧
+    -- both bodies are typed in the context extended by the shared variable.
+    (left ≠ right → Core.Recursive.Check inputs right v) ∧
+    -- homogeneous body types compare in an independently chosen mode.
+    (left ≠ right → u ≠ v → Core.Recursive.DefEq inputs u v comparisonMode)
+  eta := fun inputs body codomain domain d _ => ∃ u expected comparisonMode,
+    -- the opened body of a well-typed lambda has a type.
+    Core.Recursive.Check inputs body u ∧
+    -- applying the function to the fresh variable instantiates its codomain.
+    Inst codomain [.fvar d domain] 0 expected ∧
+    -- the opened body type converts to the application type in an independently chosen mode.
+    (u ≠ expected → Core.Recursive.DefEq inputs u expected comparisonMode)
 
 open Arithmetic Primitive
 
@@ -741,10 +755,6 @@ structure CoreConditions where
   projection : ProjectionRows.TypeCondition
   structureHead : StructureRows.HeadCondition
   unit : Expr → Expr → Prop
-
-def transcribedCore : CoreConditions :=
-  { base := transcribedBase, field := fun _ _ _ _ _ _ => True, projection := fun _ _ _ _ _ _ => True,
-    structureHead := fun _ _ _ _ => True, unit := fun _ _ => True }
 
 inductive RowWith (conditions : CoreConditions) (env : Environment) (ds : ProjectionRows.Declarations)
     (facts : Fact → Prop) : Fact → Prop where

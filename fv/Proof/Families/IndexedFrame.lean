@@ -58,7 +58,7 @@ theorem IndexedFrame.ctorAt {roles ann Γ b m} (o : IndexedFrame roles ann Γ b 
 theorem IndexedFrame.replay {roles ann Γ b m} (o : IndexedFrame roles ann Γ b m) (family : IndexedMember roles ann Γ b m)
     (fixed : withColumns Γ b roles = Γ) (closed : Closed b.numUniverses m.former.type)
     {V : Type _} [ConLeche.SetTheory V] {n E} (model : EnvModel V E)
-    (ag : Recursive.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
     (scope : Locality.Closed Γ.1 Γ.2 (fun i => (E.find? (n.constant i)).isSome = true))
     (fresh : ∀ e ∈ b.entries, E.find? (n.constant e.constant.index) = none)
     (ordinary : ∀ e ∈ b.entries, roles b e.position = none) :
@@ -80,7 +80,7 @@ theorem IndexedFrame.bound {roles ann Γ b m} (o : IndexedFrame roles ann Γ b m
     {grade : Level} (bounds : ∀ a ∈ o.indexDomains, ∃ l, HasSort Γ a l ∧
       ∀ n φ, (level n l).eval φ ≤ (level n grade).eval φ)
     (n : Names) {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env} (model : EnvModel V E)
-    (ag : Recursive.Agreements Γ.1 Γ.2 n E) :
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) :
     let d := BlockData.ofRun model.M (o.shape n) [[preparedLevel b n grade]]
     ∀ φ ps, FitsS (d.params φ) ps → ∀ c, c < d.k → TeleIn (d.u c φ) (d.ids c φ ps) := by
   have arity : (o.params ++ o.indices).length = b.numParams + m.numIndices := by

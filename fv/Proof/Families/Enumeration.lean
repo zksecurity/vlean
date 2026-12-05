@@ -6,7 +6,7 @@ import Proof.Families.Plain
 set_option autoImplicit false
 namespace VLean.Core.Families.Example.Enumeration
 open CoreSoundness
-open CoreSoundness.Recursive (baseFull)
+open Core.Recursive (baseFull)
 
 def typeSort := Level.succ .zero
 def motiveLevel := Level.param 0
@@ -39,29 +39,29 @@ variable {Γ : Context}
 
 private theorem fromType {k : Nat} {t : Expr} (hit : Γ.1.constType k 0 t 0)
     (fv : t.fvb = 0) (lv : exprLpb t = 0) (cl : t.lbr = 0) :
-    Checked.Check Γ.1 Γ.2 (.const k []) t :=
+    Core.Check Γ.1 Γ.2 (.const k []) t :=
   baseFull (.check_const _ _ 0 _ _ _ rfl hit (.linsts_skip _ _ fv lv) ⟨rfl,cl⟩)
 
-private theorem sortRecursor (former : Checked.Check Γ.1 Γ.2 choice (.sort typeSort))
-    (l : Checked.Check Γ.1 Γ.2 left choice) (r : Checked.Check Γ.1 Γ.2 right choice) :
-    ∃ u, Checked.Check Γ.1 Γ.2 recTy (.sort u) := by
+private theorem sortRecursor (former : Core.Check Γ.1 Γ.2 choice (.sort typeSort))
+    (l : Core.Check Γ.1 Γ.2 left choice) (r : Core.Check Γ.1 Γ.2 right choice) :
+    ∃ u, Core.Check Γ.1 Γ.2 recTy (.sort u) := by
   have motiveSort := piCheck (Γ := Γ) (A := choice) (B := .sort motiveLevel) former
     (baseFull (.check_sort motiveLevel ⟨rfl,rfl⟩)) (w := .max typeSort (.succ motiveLevel)) (by familyImaxFact) rfl
-  have motiveCheck : Checked.Check Γ.1 Γ.2 motive motiveType :=
+  have motiveCheck : Core.Check Γ.1 Γ.2 motive motiveType :=
     baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
-  have applied {x : Expr} (hx : Checked.Check Γ.1 Γ.2 x choice) (closed : x.lbr = 0) :
-      Checked.Check Γ.1 Γ.2 (.app motive x) (.sort motiveLevel) :=
+  have applied {x : Expr} (hx : Core.Check Γ.1 Γ.2 x choice) (closed : x.lbr = 0) :
+      Core.Check Γ.1 Γ.2 (.app motive x) (.sort motiveLevel) :=
     appCheck (Γ := Γ) (B := .sort motiveLevel) motiveCheck hx closed (by decide)
       ⟨by simp [Expr.lbr,motive,closed],rfl⟩
-  have cod : Checked.Check Γ.1 Γ.2 (.pi choice (.app motive (.bvar 0))) (.sort motiveLevel) :=
+  have cod : Core.Check Γ.1 Γ.2 (.pi choice (.app motive (.bvar 0))) (.sort motiveLevel) :=
     piCheck (Γ := Γ) (B := .app motive (.bvar 0)) former
       (applied (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl) (.limax_one_l _ rfl) rfl
   -- In this Pi the motive is the only free variable. Its fresh major has
   -- depth one; the depths used by local typechecking need not equal major's.
-  have rightPi : Checked.Check Γ.1 Γ.2
+  have rightPi : Core.Check Γ.1 Γ.2
       (.pi (.app motive right) (.pi choice (.app motive (.bvar 0)))) (.sort motiveLevel) :=
     piCheck (Γ := Γ) (B := .pi choice (.app motive (.bvar 0))) (applied r rfl) cod (.limax_same _) rfl
-  have leftPi : Checked.Check Γ.1 Γ.2
+  have leftPi : Core.Check Γ.1 Γ.2
       (.pi (.app motive left) (.pi (.app motive right) (.pi choice (.app motive (.bvar 0)))))
       (.sort motiveLevel) :=
     piCheck (Γ := Γ) (B := .pi (.app motive right) (.pi choice (.app motive (.bvar 0))))
@@ -82,7 +82,7 @@ private def recEntry : Entry := ⟨member.recursor,.recursor 0,1⟩
 
 private theorem recursorFormed (Γ : Context) :
     let ΓC := withTypes Γ block witnessRoles block.entries
-    ∃ u, Checked.Check ΓC.1 ΓC.2 recTy (.sort u) := by
+    ∃ u, Core.Check ΓC.1 ΓC.2 recTy (.sort u) := by
   apply sortRecursor
   · exact fromType (staged Γ formerEntry (.head _)) rfl rfl rfl
   · exact fromType (staged Γ leftEntry (.tail _ (.head _))) rfl rfl rfl
@@ -120,9 +120,9 @@ private theorem ruleLevels (i : Nat) : LInstS (rhs i) [motiveLevel] (rhs i) :=
 
 private theorem recApplied (Γ : Context) :
     let ΓR := withTypes Γ block witnessRoles block.entries
-    Checked.Infer ΓR.1 ΓR.2 (apps (.const 3 [motiveLevel]) pre) (.pi choice (.app motive (.bvar 0))) := by
+    Core.Infer ΓR.1 ΓR.2 (apps (.const 3 [motiveLevel]) pre) (.pi choice (.app motive (.bvar 0))) := by
   let ΓR := withTypes Γ block witnessRoles block.entries
-  have head : Checked.Infer ΓR.1 ΓR.2 (.const 3 [motiveLevel]) recTy :=
+  have head : Core.Infer ΓR.1 ΓR.2 (.const 3 [motiveLevel]) recTy :=
     baseFull (.infer_const _ _ 0 _ _ _ rfl
       (staged Γ recEntry (.tail _ (.tail _ (.tail _ (.head _))))) recLevels ⟨rfl,rfl⟩)
   have f := appInfer (Γ := ΓR) (x := motive) (A := motiveType)

@@ -15,7 +15,7 @@ theorem normalizedIndexBound {ann : Nat → Option Nat} {Γ : Context} {b : Bloc
     (bounds : ∀ a ∈ ds.drop b.numParams, ∃ l, HasSort Γ a l ∧
       ∀ n φ, (level n l).eval φ ≤ (level n grade).eval φ)
     (n : Names) {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env} (m : EnvModel V E)
-    (ag : Recursive.Agreements Γ.1 Γ.2 n E) (φ : ConLeche.Name → Nat) (ps : List V) :
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) (φ : ConLeche.Name → Nat) (ps : List V) :
     let T := preparedFormer b n member.former.type xs result
     FitsS (teleS m.M φ b.numParams T) ps →
     TeleIn ((preparedLevel b n grade).eval φ)
@@ -80,7 +80,7 @@ theorem indexedDatumBounds {ann : Nat → Option Nat} {Γ : Context} {b : Block}
     (bounds : ∀ a ∈ ds.drop b.numParams, ∃ l, HasSort Γ a l ∧
       ∀ n φ, (level n l).eval φ ≤ (level n grade).eval φ)
     (n : Names) {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env} (m : EnvModel V E)
-    (ag : Recursive.Agreements Γ.1 Γ.2 n E) :
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) :
     let p := singleBlock b member n (preparedFormer b n member.former.type xs result) (preparedLevel b n result)
     let d := BlockData.ofRun m.M p [[preparedLevel b n grade]]
     ∀ φ ps, FitsS (d.params φ) ps → ∀ c, c < d.k → TeleIn (d.u c φ) (d.ids c φ ps) := by

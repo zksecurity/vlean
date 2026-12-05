@@ -60,10 +60,10 @@ theorem Opens.replayFresh {Γ : Context} {ann : Nat → Option Nat} {raw : Bool}
   | nil => exact ⟨.nil _ (by assumption),ht⟩
   | @pi t A X B body z d shared xs ds head strip cv typed fresh scope closed inst tail ih =>
     subst shared
-    have replayRed {a b : Expr} (red : Checked.Red Γ.1 Γ.2 a b) (ha : Kept K a) :
-        Kept K b ∧ Checked.Red G.1 G.2 a b :=
+    have replayRed {a b : Expr} (red : Core.Red Γ.1 Γ.2 a b) (ha : Kept K a) :
+        Kept K b ∧ Core.Red G.1 G.2 a b :=
       Locality.replayFull true cl (A := K) (fun _ => id) red ha
-    have bracket : Kept K (.pi A B) ∧ (t = .pi A B ∨ (raw = false ∧ Checked.Red G.1 G.2 t (.pi A B))) := by
+    have bracket : Kept K (.pi A B) ∧ (t = .pi A B ∨ (raw = false ∧ Core.Red G.1 G.2 t (.pi A B))) := by
       rcases head with e | ⟨rawEq,red⟩
       · exact ⟨e ▸ ht,.inl e⟩
       · obtain ⟨kept,checked⟩ := replayRed red ht

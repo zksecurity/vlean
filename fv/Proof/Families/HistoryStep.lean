@@ -24,7 +24,7 @@ theorem extendPlainFamily {V : Type _} [ConLeche.SetTheory V]
     ∃ (E : ConLeche.Env) (m : EnvModel V E),
       (∀ k ci, before.env.find? k = some ci → E.find? k = some ci) ∧
       AgreeOn before.env before.model.M m.M ∧ LfpCover m [] ∧
-      Recursive.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
+      CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
       PinnedNames (.family b :: xs) n := by
   cases step with
@@ -43,7 +43,7 @@ theorem extendPlainFamily {V : Type _} [ConLeche.SetTheory V]
       ⟨owners.constType,owners.constValue,owners.recData,owners.ctorOf,
         owners.indData,owners.ctorData,owners.recK,owners.recItem⟩
     have fixed : withColumns G₀ b roles = G₀ := columnsIdempotent Γ b roles
-    have ag₀ : Recursive.Agreements G₀.1 G₀.2 n before.env := by
+    have ag₀ : CoreSoundness.Agreements G₀.1 G₀.2 n before.env := by
       unfold G₀
       rw [← emptyStage Γ b roles]
       exact stagedAgreements before.agreements owners (by simp) freshIndex rolesNone (by simp)
@@ -78,7 +78,7 @@ theorem extendPlainFamily {V : Type _} [ConLeche.SetTheory V]
     have qLift : QuotientLiftAgreement (published roles G₀ b).1 n :=
       ⟨staged.quotientLift.liftLookup,staged.quotientLift.mkLookup⟩
     have qInd : QuotientIndAgreement (published roles G₀ b).1 n := ⟨staged.quotientInd.indLookup⟩
-    have agreements : Recursive.Agreements (published roles G₀ b).1 (published roles G₀ b).2 n E :=
+    have agreements : CoreSoundness.Agreements (published roles G₀ b).1 (published roles G₀ b).2 n E :=
       ⟨environment,projection,bodiesAgree,structureEta,recursor,domain,recK,qLift,qInd⟩
     let records := (recursorInfo b member n :: (ctorRecords o n).reverse) ++ [formerInfo o n]
     have extension : E.consts = records ++ before.env.consts := by

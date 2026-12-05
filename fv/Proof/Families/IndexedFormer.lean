@@ -16,7 +16,7 @@ theorem IndexedMember.installFormer {roles ann Γ b member}
     (opening : Opens ann Γ false 0 shifted locals domains terminal) (sort : Reduces Γ terminal (.sort w))
     (indexSorts : List (List ConLeche.Level))
     (n : Names) {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env} (m : EnvModel V E)
-    (ag : Recursive.Agreements Γ.1 Γ.2 n E)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     (fresh : E.find? (n.constant member.former.index) = none)
     (ordinary : ConLeche.reservedBasisNames.contains (n.constant member.former.index) = false)
     (literal : ConLeche.litGuardNames.contains (n.constant member.former.index) = false)

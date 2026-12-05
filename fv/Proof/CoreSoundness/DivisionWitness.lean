@@ -223,7 +223,7 @@ private theorem sevenDivTwo :
 theorem installed (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
       (slot provider : Nat) (ty : Expr),
-      Recursive.Agreements source RecursorRows.emptyDeclarations names env ∧ source.natOpClass slot = 4 ∧
+      CoreSoundness.Agreements source RecursorRows.emptyDeclarations names env ∧ source.natOpClass slot = 4 ∧
       source.constType slot 0 ty provider ∧ names.constant slot = ConLeche.natDivName ∧
       (env.find? ConLeche.natDivName).isSome = true ∧
       Red source (Primitive.app₂ slot (.natLit 7) (.natLit 2)) (.natLit 3) ∧

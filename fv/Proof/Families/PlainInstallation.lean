@@ -27,7 +27,7 @@ theorem PlainMember.install {roles ann Γ b member} (family : PlainMember roles 
     (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
     (bodies : ∀ c ∈ member.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs)
     {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env} (m : EnvModel V E)
-    (ag : Recursive.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
     (closure : Locality.Closed Γ.1 Γ.2 (fun i => (E.find? (n.constant i)).isSome = true))
     (cover : LfpCover m []) (fresh : ∀ e ∈ b.entries, E.find? (n.constant e.constant.index) = none)
     (rolesNone : ∀ e ∈ b.entries, roles b e.position = none)

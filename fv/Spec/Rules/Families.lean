@@ -1,14 +1,15 @@
 /-
 Admission of a single direct, nonrecursive family, with or without indices, by the
 family rule. The constructor and minor lists are in declaration order.
-The typing, conversion and reduction premises use the strengthened core
-judgments in Spec.CoreSoundness.RecursiveRecursor.
+The typing, conversion and reduction premises use the core rules in
+Spec.Rules.Judgments, including the premises of the Rust rule change
+(pull request #62). The family-only additions are marked below.
 
-Term rules from rule.rs:902–971 (telescope), rule/family.rs:187–244
+Term rules from rule.rs:909–978 (telescope), rule/family.rs:187–244
 (field sorts), :317–397 (large elimination), :486–543 (former telescope
 and block level), :617–624 (K), :745–803 (recursor shape), and :1033–1102
 (minors and equations), and rule/inductive.rs:110–146 (the family arm of
-recursor_check), inspected at accc4236a265b9d4078b848cd3bd99dc85f6b112. The separate
+recursor_check), inspected at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. The separate
 direct and empty rules, recursive fields, mutual blocks and nested blocks
 are not yet modelled. This rule publishes a public block.
 All slot observations are available throughout the step (store.rs:451–556).
@@ -25,7 +26,7 @@ It supplies roles after resolving external references in the preceding
 declarations. The caller supplies annotation arities from the same
 history (vlean-hash/src/reserved.rs::binder_annotations). Fresh binders strip wrappers
 at exact arity. Shared parameters reuse the former's variables
-(rule.rs:929–957). The opening relation counts those parameters and
+(rule.rs:936–964). The opening relation counts those parameters and
 its caller supplies them as the first variables in the result.
 
 Added admission premises

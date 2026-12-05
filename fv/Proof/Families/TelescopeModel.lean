@@ -28,16 +28,16 @@ variable {V : Type _} [ConLeche.SetTheory V] {Γ : Context} {n : Names} {env : C
 variable {annotations : Nat → Option Nat} {raw : Bool} {t z : Expr} {xs ds : List Expr} {u : Level}
 
 private theorem redScope {a b : Expr} (red : Reduces Γ a b) (m : EnvModel V env)
-    (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n env) (P : Nat → Prop)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) (P : Nat → Prop)
     (sa : Scoped P a) : Scoped P b := by
   rcases red with rfl | hr
   · exact sa
-  · exact (CoreSoundness.Recursive.fullSound (φ := fun _ => 0) m ag.environment ag.projection
+  · exact (Core.Recursive.fullSound (φ := fun _ => 0) m ag.environment ag.projection
       ag.projectionBodies ag.structureEta ag.recursor ag.recursorDomain ag.recursorK
       ag.quotientLift ag.quotientInd hr).scope P sa
 
 theorem Opens.domainFrames (h : Opens annotations Γ raw 0 t xs ds z)
-    (m : EnvModel V env) (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n env)
+    (m : EnvModel V env) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env)
     (w : World) (sc : Scoped w.available t) (fr : Frame w.depth (term n w.index t)) :
     ∀ k a, (binderDomains n w xs)[k]? = some a → Frame (w.depth + k) a := by
   generalize hs : 0 = shared at h
@@ -65,7 +65,7 @@ theorem Opens.domainFrames (h : Opens annotations Γ raw 0 t xs ds z)
       exact ih (w.bind d) bodyScope frame rfl k a ha
 
 theorem Opens.formerValue (h : Opens annotations Γ raw 0 t xs ds z) (endSort : Reduces Γ z (.sort u))
-    (m : EnvModel V env) (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n env)
+    (m : EnvModel V env) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env)
     (φ : ConLeche.Name → Nat) (w : World) (σ : Nat → V) (sc : Scoped w.available t)
     (fr : Frame w.depth (term n w.index t)) (ok : FvarsOk m.M φ σ (term n w.index t))
     (wt : WellDenotedTy m.M φ σ ConLeche.ρ₀ (term n w.index t)) :

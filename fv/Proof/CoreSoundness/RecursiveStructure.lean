@@ -3,7 +3,8 @@ import Proof.CoreSoundness.StructureEquality
 import Proof.CoreSoundness.ProjectionLevels
 
 set_option autoImplicit false
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core ConLeche.Model ConLeche.Model.Rules ConLeche.Sem
 open VLean.Core.Recursive (Fact)
 open ConLeche (ρ₀)
@@ -97,4 +98,4 @@ theorem structureValue (m : EnvModel V env) (pa : ProjectionAgreement ds n env)
     have eq := comp ff fo σ (oka.of_subset lf) (okb.of_subset lo) wf.1 mem.1.1 wf.2.ne_pt mem.1.2.ne_pt
     exact unit ff σ (oka.of_subset lf) wf _ _ ma (eq ▸ mem.2)
 
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive

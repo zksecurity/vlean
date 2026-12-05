@@ -6,10 +6,10 @@ namespace VLean.Core.Families
 open CoreSoundness VLean.TermAdmission ConLeche.Model
 
 theorem earlierAgreements {Γ : Context} {n : Names} {E F : ConLeche.Env}
-    (prior : Recursive.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
+    (prior : CoreSoundness.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
     (keep : ∀ k ci, E.find? k = some ci → F.find? k = some ci)
     (tables : ∀ k, (E.find? k).isSome = true → F.findTable? k = E.findTable? k) :
-    Recursive.Agreements Γ.1 Γ.2 n F := by
+    CoreSoundness.Agreements Γ.1 Γ.2 n F := by
   have stored {i} (typed : HasType Γ i) : (E.find? (n.constant i)).isSome = true := by
     obtain ⟨u,t,q,h⟩ := typed
     obtain ⟨ci,hit,_⟩ := prior.environment.typeLookup _ _ _ _ h
@@ -55,20 +55,20 @@ theorem FormerOpening.carrierKeeps {ann Γ b member} (o : FormerOpening ann Γ b
 
 theorem FormerOpening.carrierStages {ann Γ b member} (o : FormerOpening ann Γ b member)
     (n : Names) (one : b.members = [member]) (E : ConLeche.Env) (roles : Roles)
-    (prior : Recursive.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
+    (prior : CoreSoundness.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
     (fresh : ∀ e ∈ b.entries, E.find? (n.constant e.constant.index) = none)
     (ordinary : ∀ e ∈ b.entries, roles b e.position = none)
     (inj : Function.Injective n.constant) (idx : SingleIndices member) :
     let EC := carrierEnv o n E
-    Recursive.Agreements Γ.1 Γ.2 n EC ∧
-    (let G := withTypes Γ b roles b.formers; Recursive.Agreements G.1 G.2 n EC) ∧
-    (let G := withTypes Γ b roles (b.formers ++ b.constructors); Recursive.Agreements G.1 G.2 n EC) := by
+    CoreSoundness.Agreements Γ.1 Γ.2 n EC ∧
+    (let G := withTypes Γ b roles b.formers; CoreSoundness.Agreements G.1 G.2 n EC) ∧
+    (let G := withTypes Γ b roles (b.formers ++ b.constructors); CoreSoundness.Agreements G.1 G.2 n EC) := by
   intro EC
   have kept := o.carrierKeeps n E one fresh
   have ag := earlierAgreements prior owners kept.1 kept.2
   obtain ⟨fo,ct,_⟩ := o.carrierLookups n inj idx E
   have typed (es : List Entry) (sub : ∀ e ∈ es, e ∈ b.formers ++ b.constructors) :
-      let G := withTypes Γ b roles es; Recursive.Agreements G.1 G.2 n EC := by
+      let G := withTypes Γ b roles es; CoreSoundness.Agreements G.1 G.2 n EC := by
     have freshIndex (e) (he : e ∈ b.entries) : Admission.Fresh Γ e.constant.index := by
       intro u t q pub
       obtain ⟨_,hit,_⟩ := prior.environment.typeLookup _ _ _ _ pub

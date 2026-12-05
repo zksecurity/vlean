@@ -4,7 +4,7 @@ import Spec.Rules.Families.Block
 
 set_option autoImplicit false
 namespace VLean.Core.Families
-open VLean.CoreSoundness.Checked
+open VLean.Core
 
 def Closed (n : Nat) (t : Expr) : Prop := t.fvb = 0 ∧ t.lbr = 0 ∧ exprLpb t ≤ n
 
@@ -44,7 +44,7 @@ inductive Opens (annotations : Nat → Option Nat) (Γ : Context) (raw : Bool) :
       -- added: the carried binder annotation is itself a type in the current context.
       (typed : A = X ∨ ∃ u, HasSort Γ X u)
       (fresh : t.fvb ≤ d ∧ (Expr.pi A B).fvb ≤ d)
-      (variableScope : CoreSoundness.StoreScoped (fun _ => True) (.fvar d X))
+      (variableScope : Core.TermScoped (fun _ => True) (.fvar d X))
       (closed : t.lbr = 0)
       (inst : Inst B [.fvar d X] 0 body) (tail : Opens annotations Γ raw (shared-1) body xs ds z) :
       Opens annotations Γ raw shared t (.fvar d X :: xs) (A :: ds) z

@@ -3,11 +3,11 @@ Sixteen arithmetic rows for little-endian lists of 24-bit limbs, with prefix len
 Rust: rule/natural.rs Rule::natural_addition and Rule::natural_logic; rule/product.rs
 Rule::natural_product and Rule::multiply_limb; rule/power.rs Rule::natural_power;
 rule/shift.rs Rule::natural_shift; literal.rs digit lookups.
-Inspected at commit accc4236a265b9d4078b848cd3bd99dc85f6b112.
+Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 Each limb is in range. Missing limbs read as zero and flags are Boolean. The helper
 equations work even with leading zero limbs. Lean leaves indices and literal sizes
 unbounded where the circuit range-checks natural fields and the literal word count.
-All limb-helper rows are here. NatLiteral handles canonical operands; Reduction
+All limb-helper rows are here. NatLiteral handles canonical operands. JudgmentRules
 contains their consuming rules. Soundness covers all sixteen helpers, whose decoded
 arithmetic is also proved independently in NatArithmetic.Challenge.
 -/

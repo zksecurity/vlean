@@ -1,10 +1,11 @@
 import Proof.CoreSoundness.RowViews
 import Proof.CoreSoundness.BaseInduction
-import Spec.CoreSoundness.RecursiveRecursor
+import Spec.CoreSoundness.Claims
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness
 open VLean.Core VLean.Core.StructureRows
+open VLean.Core.Recursive (IotaData)
 
 def FieldView (ds : ProjectionRows.Declarations) (c i : Nat) (major out : Expr) : Prop :=
   ∃ (k np nf q recFlag : Nat) (us : List Level) (args : List Expr),

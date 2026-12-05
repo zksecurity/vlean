@@ -3,7 +3,8 @@ import Proof.CoreSoundness.IotaWitness
 import Proof.CoreSoundness.RecursiveEmbedding
 
 set_option autoImplicit false
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core
 open VLean.Core.Recursive (Fact BaseRow Derivation)
 variable {s : Environment} {ds : RecursorRows.Declarations}
@@ -11,7 +12,7 @@ variable {s : Environment} {ds : RecursorRows.Declarations}
 theorem deriveFull {f : Fact} (r : FullRow s ds (Full s ds) f) : Full s ds f :=
   Derivation.step _ r (fun _ x => x)
 
-theorem baseFull {f : Fact} (r : BaseRow s checkedBase (Full s ds) f) : Full s ds f :=
+theorem baseFull {f : Fact} (r : BaseRow s basePremises (Full s ds) f) : Full s ds f :=
   deriveFull (.core (.base r))
 
 def openOne (v : Expr) (k : Nat) : Expr → Expr
@@ -106,7 +107,7 @@ theorem betaChainRow {e t : Expr} {k : Nat} (h : betaChain (k+1) e = some t) (en
       next => contradiction
 
 theorem embedOrdinary {e t : Expr} (h : IotaReduction s ds e t) : Full s ds (.red e t) := by
-  let bs : ∀ {f}, BaseRow s checkedBase (Full s ds) f → Full s ds f := @baseFull s ds
+  let bs : ∀ {f}, BaseRow s basePremises (Full s ds) f → Full s ds f := @baseFull s ds
   cases h with
   | red_iota row pre step pub succ ctor fire data cl =>
     apply deriveFull; apply Core.Recursive.FullRowWith.iota (k := .ordinary)
@@ -224,4 +225,4 @@ theorem successorEquality : Full succSource succDS (.defeq succCall predCall tru
     ⟨rfl,rfl,.inr rfl⟩)
 
 end NatConversion
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive

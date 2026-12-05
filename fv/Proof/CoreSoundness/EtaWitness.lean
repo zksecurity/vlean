@@ -121,8 +121,8 @@ theorem fires : IotaEtaReduction source ds ((args ++ [major]).foldl Expr.app (.c
       ⟨rfl,.inr ⟨rfl,rfl,rfl⟩⟩,.pi_tail_nil _,.lp_succ _⟩
   · exact ⟨rfl,rfl⟩
 
-theorem callScope : StoreScoped (fun i => i < 1) ((args ++ [major]).foldl Expr.app (.const 2 [one])) := by
-  simp [args,major,unit,U,StoreScoped,Expr.lbr,Expr.fvb]
+theorem callScope : TermScoped (fun i => i < 1) ((args ++ [major]).foldl Expr.app (.const 2 [one])) := by
+  simp [args,major,unit,U,TermScoped,Expr.lbr,Expr.fvb]
 
 theorem unitEquality : StructureEquality source ds.toDeclarations .unit (.fvar 0 U) (.fvar 1 U) true := by
   have head (i : Nat) : Spine (.fvar i U) (.fvar i U) [] := .spine_head _ (fun _ _ h => nomatch h)
@@ -134,7 +134,7 @@ theorem unitEquality : StructureEquality source ds.toDeclarations .unit (.fvar 0
     (.inl rfl) ⟨rfl,rfl,rfl,rfl,rfl⟩ ⟨rfl,rfl,rfl,rfl⟩ (.infer_fvar _ _ ⟨rfl,rfl⟩)
     (by simp) (normal 0) (normal 1) (fun h => nomatch h) ⟨rfl,rfl,.inr rfl⟩
 
-theorem allAgreements : Recursive.Agreements source ds names target := by
+theorem allAgreements : CoreSoundness.Agreements source ds names target := by
   refine ⟨agrees,projectionFacts,?_,structureFacts,recFacts,?_,?_,noLift (fun _ => rfl),noInd (fun _ => rfl)⟩
   · rintro _ _ _ _ _ _ _ _ ⟨_,_,rfl,_⟩ _ _ _ _ _ _ _ _ i hi
     omega

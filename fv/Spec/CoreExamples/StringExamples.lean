@@ -3,7 +3,7 @@ Concrete decoded slots for the literal, list and character declarations consumed
 by rule/string.rs. The type templates use positional universe parameters, with
 slot 6 for Nat, slot 7 for List and slots 18/19 for Nat.zero/Nat.succ. The examples assert source derivations.
 -/
-import Spec.Rules.RecursiveRecursor
+import Spec.Rules.Judgments
 set_option autoImplicit false
 namespace VLean.Core.Examples
 

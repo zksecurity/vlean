@@ -2,7 +2,8 @@ import Proof.CoreSoundness.RecursiveStructure
 import Proof.CoreSoundness.RecursiveReduction
 
 set_option autoImplicit false
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core ConLeche.Model ConLeche.Model.Rules ConLeche.Sem
 open VLean.Core.Recursive (Fact BaseRow Derivation)
 open ConLeche.Rules (Grade)
@@ -12,7 +13,7 @@ variable {n : Names} {φ : ConLeche.Name → Nat} {m : EnvModel V env}
 variable {facts : Fact → Prop} {ds : ProjectionRows.Declarations}
 
 private theorem base (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
-    (ih : ∀ {f}, facts f → Motive m n φ f) {f : Fact} (r : BaseRow s checkedBase facts f) :
+    (ih : ∀ {f}, facts f → Motive m n φ f) {f : Fact} (r : BaseRow s basePremises facts f) :
     Motive m n φ f := by
   cases f with
   | check => exact checkRow m ag @ih r
@@ -133,4 +134,4 @@ theorem claims (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     fun _ _ _ h => sound m ag pa ba st h w, fun _ _ h sc => ((sound m ag pa ba st h).2 w sc).1,
     fun _ _ h sc => ((sound m ag pa ba st h).2 w sc).1⟩
 
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive

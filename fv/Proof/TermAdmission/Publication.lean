@@ -30,8 +30,8 @@ theorem publishOwners {Γ : Families.Context} (old : OwnersTyped Γ)
   · exact newType
 
 theorem transportCons {Γ : Families.Context} {n : Names} {E : ConLeche.Env} {ci : ConLeche.ConstantInfo}
-    (old : Recursive.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
-    (fresh : E.find? ci.name = none) : Recursive.Agreements Γ.1 Γ.2 n (E.consC ci) := by
+    (old : CoreSoundness.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
+    (fresh : E.find? ci.name = none) : CoreSoundness.Agreements Γ.1 Γ.2 n (E.consC ci) := by
   have stored {c} (ht : HasType Γ c) : (E.find? (n.constant c)).isSome = true := by
     obtain ⟨u,t,q,h⟩ := ht
     obtain ⟨_,hit,_⟩ := old.environment.typeLookup _ _ _ _ h
@@ -55,20 +55,20 @@ structure EntryLookups (n : Names) (E : ConLeche.Env) (i ar : Nat) (t : Expr)
   typeHit : ∃ ci, E.find? (n.constant i) = some ci ∧ ci.toConstantVal.levelParams.length = ar ∧
     ci.toConstantVal.levelParams.Nodup ∧ ci.toConstantVal.type = term (declarationNames n ci.toConstantVal.levelParams) id t
   bodyHit : ∀ v, value = some v → ∃ cv h, E.find? (n.constant i) = some (.defnInfo cv (term (declarationNames n cv.levelParams) id v) h)
-  primitiveName : 0 < primitive → primitive ≤ 14 → n.constant i = CoreSoundness.primitiveName primitive
-  stringName : ∀ pin, sp = some pin → n.constant i = CoreSoundness.stringName pin
+  primitiveName : 0 < primitive → primitive ≤ 14 → n.constant i = Core.primitiveName primitive
+  stringName : ∀ pin, sp = some pin → n.constant i = Core.stringName pin
   quotientName : ∀ pin, qp = some pin → n.constant i =
     match pin with | .mk => ConLeche.quotMkName | .lift => ConLeche.quotLiftName | .ind => ConLeche.quotIndName
 
 theorem publishAgreements {Γ : Families.Context} {n : Names} {E : ConLeche.Env}
-    (old : Recursive.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
+    (old : CoreSoundness.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
     {i ar primitive : Nat} {t : Expr} {value : Option Expr} {kind : SlotKind} {eager elim : Bool}
     {sp : Option StringPin} {qp : Option QuotPin}
     (fresh : Fresh Γ i)
     (nat : Γ.1.natAddress i = false) (nc : Γ.1.natCtorAddress i = none) (bc : Γ.1.boolCtorAddress i = none)
     (entry : EntryLookups n E i ar t value primitive sp qp) :
     let next := publish Γ i ar t value kind primitive eager elim sp qp
-    Recursive.Agreements next.1 next.2 n E := by
+    CoreSoundness.Agreements next.1 next.2 n E := by
   let next := publish Γ i ar t value kind primitive eager elim sp qp
   have away {c : Nat} (h : HasType Γ c) : c ≠ i := by
     rintro rfl; obtain ⟨a,b,q,ht⟩ := h; exact fresh _ _ _ ht

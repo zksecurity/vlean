@@ -1,4 +1,5 @@
-import Spec.Rules.Recursive
+import Spec.Rules.JudgmentRules
+import Spec.Rules.ReservedNames
 import Spec.CoreSoundness.Translation
 import ConLeche.Model.Rules.Motive
 
@@ -11,47 +12,6 @@ open VLean.Core
 -- A declaration's indices refer to its own formal universe parameters.
 def declarationNames (names : Names) (params : List ConLeche.Name) : Names :=
   { names with levelParam := fun i => params[i]?.getD .anonymous }
-
--- Names at the pinned string and list addresses used by rule/string.rs.
-def stringName : StringPin → ConLeche.Name
-  | .stringType => ConLeche.stringName
-  | .ofList => ConLeche.stringOfListName
-  | .listCons => ConLeche.listConsName
-  | .listNil => ConLeche.listNilName
-  | .charType => ConLeche.charName
-  | .charOfNat => ConLeche.charOfNatName
-
--- Slot classification from store.rs nat_primitive_class and the order of the
--- fourteen binary addresses in reserved.rs. Agreement queries only classes 1–14.
-def primitiveName : Nat → ConLeche.Name
-  | 1 => ConLeche.natAddName
-  | 2 => ConLeche.natSubName
-  | 3 => ConLeche.natMulName
-  | 4 => ConLeche.natDivName
-  | 5 => ConLeche.natModName
-  | 6 => ConLeche.natGcdName
-  | 7 => ConLeche.natPowName
-  | 8 => ConLeche.natBeqName
-  | 9 => ConLeche.natBleName
-  | 10 => ConLeche.natLandName
-  | 11 => ConLeche.natLorName
-  | 12 => ConLeche.natXorName
-  | 13 => ConLeche.natShiftLeftName
-  | 14 => ConLeche.natShiftRightName
-  | _ => .anonymous
-
--- A provider proves that this member of the literal package is available at the row's cutoff.
-def NatCtorSlot (s : Environment) (succ : Bool) : Prop :=
-  ∃ c p t, s.natCtorAddress c = some succ ∧ s.constType c 0 t p
-
-def NatSlots (s : Environment) : Prop := NatCtorSlot s false ∧ NatCtorSlot s true
-
-def StringSlot (s : Environment) (pin : StringPin) (arity : Nat) : Prop :=
-  ∃ c p, stringConstant s c pin arity p
-
-def StringSlots (s : Environment) : Prop :=
-  NatSlots s ∧ StringSlot s .ofList 0 ∧ StringSlot s .listNil 1 ∧
-    StringSlot s .listCons 1 ∧ StringSlot s .charOfNat 0
 
 -- All type providers for a slot must give the arity and translated template of
 -- the single declaration returned by find?. Its universe formals are distinct.
@@ -76,15 +36,18 @@ structure EnvironmentAgreement (source : Environment) (names : Names) (env : Con
   -- Each eligible string-package lookup fixes its model name.
   stringLookup : ∀ (c provider : Nat) (t : Expr), source.stringAddress c = some .stringType →
     source.constType c 0 t provider → names.constant c = ConLeche.stringName
+  -- Each typed string-support member resolves to its canonical con-leche name.
   stringHead : ∀ (c arity provider : Nat) (pin : StringPin), stringConstant source c pin arity provider →
     names.constant c = stringName pin
   -- A type fact at the pinned Nat address identifies its name.
   natLookup : ∀ (c provider : Nat) (t : Expr), source.natAddress c = true →
     source.constType c 0 t provider → names.constant c = ConLeche.natName
+  -- A source type publication resolves to a stored type with that translated syntax and arity.
   typeLookup : ∀ (c n provider : Nat) (t : Expr), source.constType c n t provider →
     ∃ ci, env.find? (names.constant c) = some ci ∧ ci.toConstantVal.levelParams.length = n ∧
       ci.toConstantVal.levelParams.Nodup ∧
       ci.toConstantVal.type = term (declarationNames names ci.toConstantVal.levelParams) id t
+  -- Same-provider type and value facts used for delta match a stored definition.
   definitionLookup : ∀ (c n provider : Nat) (t v : Expr), source.constType c n t provider →
     source.constValue c v provider →
     ((source.natOpClass c = 0 ∧ source.eliminator c = false) ∨

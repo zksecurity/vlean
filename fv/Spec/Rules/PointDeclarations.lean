@@ -1,11 +1,11 @@
 /- Ordinary admission compares the type and, when present, the body in the
 preceding context. Only a transparent definition publishes its body.
-These are the term premises of Rule::admission in rule.rs at accc4236a265b9d4078b848cd3bd99dc85f6b112. -/
+These are the term premises of Rule::admission in rule.rs at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. -/
 import Spec.Rules.Families
+import Spec.Rules.ReservedNames
 
 set_option autoImplicit false
 namespace VLean.Core.Admission
-open VLean.CoreSoundness VLean.CoreSoundness.Checked
 open VLean.Core.Families (Context Closed HasSort Converts)
 
 inductive PointValue where
@@ -47,6 +47,8 @@ def empty : Context := ({
   constType := fun _ _ _ _ => False
   constValue := fun _ _ _ => False
   natAddress := fun _ => false
+  natCtorAddress := fun _ => none
+  boolCtorAddress := fun _ => none
   stringAddress := fun _ => none
   quotAddress := fun _ => none
   slotType := fun _ => .sort .zero
@@ -69,7 +71,8 @@ def publish (Γ : Context) (i n : Nat) (type : Expr) (value : Option Expr) (kind
     constValue := fun c v p => Γ.1.constValue c v p ∨ (c = i ∧ value = some v) },
    { Γ.2 with universeCount := update n Γ.2.universeCount })
 
-private def binaryNames : List ConLeche.Name := (List.range 14).map fun i => primitiveName (i+1)
+-- The reserved binary primitive names in class order, starting at class 1.
+def binaryNames : List ConLeche.Name := (List.range 14).map fun i => primitiveName (i+1)
 
 def publishPoint (Γ : Context) (d : Point) : Context :=
   let primitive := (binaryNames.idxOf? d.name).map (·+1)

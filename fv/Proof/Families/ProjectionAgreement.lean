@@ -31,7 +31,7 @@ theorem PlainInstallation.projectionAgreements {ann Γ b m roles} {o : FormerOpe
     {n : Names} {E F : ConLeche.Env} (inst : PlainInstallation o n E F) (s : SingleSource Γ b m)
     (wf : ConLeche.EnvWF F) (family : PlainMember roles ann Γ b m) (inj : Function.Injective n.constant)
     (cc : ∀ c ∈ m.ctors, Closed b.numUniverses c.type)
-    (prior : let A := withTypes Γ b roles b.entries; Recursive.Agreements A.1 A.2 n F) :
+    (prior : let A := withTypes Γ b roles b.entries; CoreSoundness.Agreements A.1 A.2 n F) :
     let A := published roles Γ b
     ProjectionAgreement A.2.toDeclarations n F ∧ ProjectionBodiesAgree A.2.toDeclarations n F ∧ StructureAgreement A.2.toDeclarations n F := by
   intro A

@@ -18,7 +18,7 @@ theorem replayFormerOpening {ann : Nat → Option Nat} {Γ : Context} {b : Block
     (fixed : withColumns Γ b roles = Γ) (closed : Closed b.numUniverses member.former.type)
     (formation : ∃ u, HasSort Γ member.former.type u)
     {V : Type _} [ConLeche.SetTheory V] {n E} (m : EnvModel V E)
-    (ag : Recursive.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
     (scope : Locality.Closed Γ.1 Γ.2 (fun i => (E.find? (n.constant i)).isSome = true))
     (fresh : ∀ e ∈ b.entries, E.find? (n.constant e.constant.index) = none)
     (ordinary : ∀ e ∈ b.entries, roles b e.position = none)
@@ -51,20 +51,20 @@ theorem replayFormerOpening {ann : Nat → Option Nat} {Γ : Context} {b : Block
     rcases red with h | h
     · exact .inl h
     · have red := (replayFull true formed (A := K) (fun _ => id) h keep).2
-      change Checked.Red (source G.1 K) (tables G.2 K) a b at red
+      change Core.Red (source G.1 K) (tables G.2 K) a b at red
       exact .inr ((congrArg Prod.fst restrict) ▸ (congrArg Prod.snd restrict) ▸ red)
   refine ⟨opened,replayReduces kept sort,?_⟩
   intro a mem l hs
   obtain ⟨T,ht,hr⟩ := hs
   have dom := (opening.references formed keptShifted (by simp)).2.1 a mem
   obtain ⟨keep,ck⟩ := replayFull true formed (A := K) (fun _ => id) ht dom
-  change Checked.Check (source G.1 K) (tables G.2 K) a T at ck
+  change Core.Check (source G.1 K) (tables G.2 K) a T at ck
   exact ⟨T,(congrArg Prod.fst restrict) ▸ (congrArg Prod.snd restrict) ▸ ck,replayReduces keep hr⟩
 
 theorem PlainMember.replayFormer {ann Γ b member roles} (family : PlainMember roles ann Γ b member)
     (fixed : withColumns Γ b roles = Γ) (closed : Closed b.numUniverses member.former.type)
     {V : Type _} [ConLeche.SetTheory V] {n E} (m : EnvModel V E)
-    (ag : Recursive.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
     (scope : Locality.Closed Γ.1 Γ.2 (fun i => (E.find? (n.constant i)).isSome = true))
     (fresh : ∀ e ∈ b.entries, E.find? (n.constant e.constant.index) = none)
     (ordinary : ∀ e ∈ b.entries, roles b e.position = none) : FormerReplay ann Γ b member roles := by
@@ -77,18 +77,18 @@ theorem replayRecursorTyping {Γ : Context} {b : Block} {member : Member} {roles
     (one : b.members = [member])
     (fixed : withColumns Γ b roles = Γ)
     {V : Type _} [ConLeche.SetTheory V] {n E F} (m : EnvModel V F)
-    (ag : Recursive.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
     (scope : Locality.Closed Γ.1 Γ.2 (fun i => (E.find? (n.constant i)).isSome = true))
     (preserve : ∀ k ci, E.find? k = some ci → F.find? k = some ci)
     (ordinary : ∀ e ∈ b.entries, roles b e.position = none)
     (recVacant : F.find? (n.constant member.recursor.index) = none)
-    (ctors : let G := withTypes Γ b roles (b.formers ++ b.constructors); Recursive.Agreements G.1 G.2 n F)
+    (ctors : let G := withTypes Γ b roles (b.formers ++ b.constructors); CoreSoundness.Agreements G.1 G.2 n F)
     (references : ∀ {K : Nat → Prop}, Kept K member.former.type → K member.former.index →
       (∀ c ∈ member.ctors, Kept K c.type ∧ K c.index) → Locality.Closed Γ.1 Γ.2 K →
       (let G := withTypes Γ b roles b.formers; Locality.Closed G.1 G.2 K) → Kept K member.recursor.type)
-    (typed : ∃ u, let G := withTypes Γ b roles b.entries; Checked.Check G.1 G.2 member.recursor.type (.sort u)) :
+    (typed : ∃ u, let G := withTypes Γ b roles b.entries; Core.Check G.1 G.2 member.recursor.type (.sort u)) :
     let G := withTypes Γ b roles (b.formers ++ b.constructors)
-    ∃ u, Checked.Check G.1 G.2 member.recursor.type (.sort u) := by
+    ∃ u, Core.Check G.1 G.2 member.recursor.type (.sort u) := by
   intro G
   let K := fun i => (F.find? (n.constant i)).isSome = true
   let baseKeeps := fun i => (E.find? (n.constant i)).isSome = true
@@ -141,14 +141,14 @@ theorem RecursorOpening.Checked.replayType {ann Γ b member roles} {o : FormerOp
     {r : RecursorOpening o} (h : r.Checked roles) (one : b.members = [member])
     (fixed : withColumns Γ b roles = Γ)
     {V : Type _} [ConLeche.SetTheory V] {n E F} (m : EnvModel V F)
-    (ag : Recursive.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
     (scope : Locality.Closed Γ.1 Γ.2 (fun i => (E.find? (n.constant i)).isSome = true))
     (preserve : ∀ k ci, E.find? k = some ci → F.find? k = some ci)
     (ordinary : ∀ e ∈ b.entries, roles b e.position = none)
     (recVacant : F.find? (n.constant member.recursor.index) = none)
-    (ctors : let G := withTypes Γ b roles (b.formers ++ b.constructors); Recursive.Agreements G.1 G.2 n F) :
+    (ctors : let G := withTypes Γ b roles (b.formers ++ b.constructors); CoreSoundness.Agreements G.1 G.2 n F) :
     let G := withTypes Γ b roles (b.formers ++ b.constructors)
-    ∃ u, Checked.Check G.1 G.2 member.recursor.type (.sort u) :=
+    ∃ u, Core.Check G.1 G.2 member.recursor.type (.sort u) :=
   replayRecursorTyping one fixed m ag owners scope preserve ordinary recVacant ctors
     (fun {_} => h.typeReferences) h.typed
 

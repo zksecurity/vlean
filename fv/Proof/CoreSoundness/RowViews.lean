@@ -1,31 +1,33 @@
-import Spec.CoreSoundness.RecursiveRecursor
+import Proof.CoreSoundness.ErasedRows
+import Spec.CoreSoundness.Claims
 
 /- Specializations used by the induction and migration proofs. -/
 set_option autoImplicit false
 
-namespace VLean.Core.Recursive
+namespace VLean.Core.Erased
 open VLean.Core VLean.Core.StructureRows
-open VLean.Core.Recursive (Fact Derivation)
+open VLean.Core.Recursive (Fact Derivation RowWith transcribedCore)
 
 abbrev CoreRow := RowWith transcribedCore
 
 abbrev CoreTree (env : Environment) (ds : ProjectionRows.Declarations) := Derivation (CoreRow env ds)
 
-end VLean.Core.Recursive
+end VLean.Core.Erased
 
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core VLean.Core.StructureRows
 open VLean.Core.Recursive (Fact Derivation)
 
 abbrev CoreRow (env : Environment) (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :=
-  Core.Recursive.RowWith (checkedCore env ds facts) env ds facts
+  Core.Recursive.RowWith (corePremises env ds facts) env ds facts
 
 abbrev CoreTree (env : Environment) (ds : ProjectionRows.Declarations) := Derivation (CoreRow env ds)
 
 abbrev ProjectionReductionRow (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :=
   ProjectionRows.ReductionWith (projectionFieldCondition ds) ds (Core.Recursive.Red facts) (Core.Recursive.StringExpansion facts)
 
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive
 
 namespace VLean.CoreSoundness
 open VLean.Core VLean.Core.StructureRows
@@ -36,7 +38,8 @@ abbrev CheckedField (ds : ProjectionRows.Declarations) :=
 
 end VLean.CoreSoundness
 
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core VLean.Core.StructureRows
 open VLean.Core.Recursive (Fact Derivation)
 
@@ -44,16 +47,17 @@ abbrev StructureComparisonRow (env : Environment) (ds : ProjectionRows.Declarati
   EqualityWith (structureHeadCondition ds facts) (unitCondition facts) env ds
     (Core.Recursive.DefEq facts) (Core.Recursive.Infer facts) (Core.Recursive.Red facts) (Core.Recursive.Normal facts)
 
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive
 
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core VLean.Core.StructureRows
 open VLean.Core.Recursive (Fact Derivation)
 
 abbrev EtaExpansionRow (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :=
   StructureRows.EtaMajorWith (etaArity ds) ds (Core.Recursive.DefEq facts) (Core.Recursive.Infer facts) (Core.Recursive.Red facts)
 
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive
 
 namespace VLean.Core.ProjectionRows
 open VLean.Core VLean.Core.StructureRows

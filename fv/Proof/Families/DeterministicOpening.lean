@@ -100,7 +100,7 @@ theorem Opens.sortSpine {ann Γ raw shared e xs ds z arity u v}
     | pi_tail_nil =>
       rcases endSort with h | red
       · exact ⟨rfl,Expr.sort.inj h⟩
-      · exact (Core.Examples.Inversion.noSort (Recursive.fullRestriction red)).elim
+      · exact (Core.Examples.Inversion.noSort red).elim
     | pi_tail_step =>
       rcases endSort with h | red
       · cases h
@@ -110,7 +110,7 @@ theorem Opens.sortSpine {ann Γ raw shared e xs ds z arity u v}
       rcases head with h | ⟨_,red⟩
       · exact h
       · cases shape with
-        | pi_tail_nil => exact (Core.Examples.Inversion.noSort (Recursive.fullRestriction red)).elim
+        | pi_tail_nil => exact (Core.Examples.Inversion.noSort red).elim
         | pi_tail_step => exact (noPiRed red).elim
     subst e
     cases shape with

@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.ProjectionGuard
+import Spec.Rules.ProjectionPremises
 import Proof.CoreSoundness.Derivations
 import ConLeche.Model.Rules.GuardSound
 import ConLeche.Model.Rules.OpenKit

@@ -1,6 +1,7 @@
+import Proof.CoreSoundness.ErasedRows
 import Proof.CoreSoundness.FamilyInduction
-import Spec.CoreSoundness.Quotient
-import Spec.CoreSoundness.QuotientLiftExample
+import Spec.CoreSoundness.Agreements.Quotient
+import Spec.CoreExamples.QuotientLiftExamples
 import Proof.CoreSoundness.QuotientWitness
 import Proof.CoreSoundness.Frame
 import Proof.CoreSoundness.Derivations
@@ -123,8 +124,8 @@ theorem checkedWitness (V : Type _) [ConLeche.SetTheory V] :
   · exact liftRow .zero proofArg rfl (.inr (.check_fvar _ _ ⟨rfl,rfl⟩))
   · exact liftRow (.succ .zero) propSort rfl (.inl (.lp_succ _))
 
-private theorem valid : StoreScoped (fun i => i < 2) call := by
-  simp [call, major, carrier, relation, fn, proofArg, propSort, List.foldl, StoreScoped, Expr.lbr, Expr.fvb]
+private theorem valid : TermScoped (fun i => i < 2) call := by
+  simp [call, major, carrier, relation, fn, proofArg, propSort, List.foldl, TermScoped, Expr.lbr, Expr.fvb]
 
 private theorem fails {V : Type _} [ConLeche.SetTheory V] (m : EnvModel V target) :
     ¬Rules.RedSem m.M (fun _ => 0) 2 (term names id call) (term names id reduct) := by
@@ -248,7 +249,7 @@ private theorem representativeRejected {V : Type _} [ConLeche.SetTheory V] (m : 
 
 theorem counterexample (V : Type _) [ConLeche.SetTheory V] :
     ∃ (env : ConLeche.Env) (m : EnvModel V env),
-      EnvironmentAgreement source names env ∧ StoreScoped (fun i => i < 2) call ∧
+      EnvironmentAgreement source names env ∧ TermScoped (fun i => i < 2) call ∧
       (∀ t mode, Check source propSort t → ¬(t = carrier ∨ DefEq source t carrier mode)) ∧
       QuotientRows.Reduction source (Red source) (DefEq source) .lift call reduct ∧
       ¬Rules.RedSem m.M (fun _ => 0) 2 (term names id call) (term names id reduct) := by

@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.RecursiveRecursor
+import Spec.CoreSoundness.Claims
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -20,11 +20,11 @@ structure PublicationScope (source : Core.Environment) (ds : Core.RecursorRows.D
 -- Transport earlier family facts across an installation. In particular a
 -- conditional RecItem or eta law cannot start matching a newly added name.
 theorem preserveAgreements {src : Environment} {ds : RecursorRows.Declarations}
-    {names : Names} {E F : ConLeche.Env} (a : Recursive.Agreements src ds names E)
+    {names : Names} {E F : ConLeche.Env} (a : CoreSoundness.Agreements src ds names E)
     (scope : PublicationScope src ds fun c => (E.find? (names.constant c)).isSome = true)
     (kept : ∀ c, (E.find? (names.constant c)).isSome = true → F.find? (names.constant c) = E.find? (names.constant c))
     (tables : ∀ c, (E.find? (names.constant c)).isSome = true → F.findTable? (names.constant c) = E.findTable? (names.constant c)) :
-    Recursive.Agreements src ds names F := by
+    CoreSoundness.Agreements src ds names F := by
   refine ⟨{ a.environment with typeLookup := ?_, definitionLookup := ?_ },⟨?_⟩,?_,⟨?_⟩,
     ⟨?_,?_,?_,?_⟩,⟨?_⟩,?_,a.quotientLift,a.quotientInd⟩
   · intro c n q t h
