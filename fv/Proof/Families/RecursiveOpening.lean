@@ -36,12 +36,13 @@ structure RecursiveOpening (b : Block) (member : Member) (c : Constructor) (G : 
   fieldSorts : ∀ a ∈ fieldDomains, ∃ l, HasSort G a l ∧ (Zero result ∨ Leq l result)
   uniform : ∀ a ∈ fieldDomains, Uniform a [recursiveFamily b member] params (universes b.numUniverses b.large.toNat)
 
-theorem RecursiveFields.uniformDomains {ann Γ b m params depth motive recApp fields domains hyps calls bit}
-    (fold : RecursiveFields ann Γ b m params depth motive recApp fields domains hyps calls bit) :
+theorem RecursiveFields.uniformDomains {ann Γ b m params depth motive recApp fields domains hyps calls walked recursiveFields bit}
+    (fold : RecursiveFields ann Γ b m params depth motive recApp fields domains hyps calls walked recursiveFields bit) :
     ∀ a ∈ domains, Uniform a [recursiveFamily b m] params (universes b.numUniverses b.large.toNat) := by
   induction fold with
   | nil => simp
-  | plain _ domain _ _ _ _ _ _ absent ih =>
+  | plain =>
+    rename_i absent ih
     intro a ha
     rcases List.mem_append.mp ha with h | h
     · exact ih _ h
@@ -71,7 +72,7 @@ theorem RecursiveConstructor.opening {b : Block} {m : Member} {c : Constructor} 
   let T := (c.toConstant.translate n (familyFormals b.numUniverses)).type
   let ns := declarationNames n b.recFormals
   let us := (familyFormals b.numUniverses).map ConLeche.Level.param
-  obtain ⟨shifted,fs,pd,fd,ix,_,_,_,_,sorts,op,⟨ls,fields,_⟩,fold,_,_⟩ := h.shape
+  obtain ⟨shifted,fs,pd,fd,ix,_,_,_,_,_,_,sorts,op,⟨ls,fields,_⟩,fold,_,_⟩ := h.shape
   obtain ⟨sub,opened,lp,lf,li,order,following,absent,clearIx⟩ := op
   have fv : T.hasFvar = false := by
     have noVar (e : Expr) (h : e.fvb = 0) : (term (declarationNames n (familyFormals b.numUniverses)) id e).hasFvar = false := by

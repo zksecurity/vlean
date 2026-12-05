@@ -339,9 +339,9 @@ local macro "closeListBinders" : tactic => `(tactic|
 private theorem nilCert :
     RecursiveConstructor ann (ΓF Γ roles) (ΓR Γ roles) block member nilCtor [A] prefixVars
       motive minorN l true false := by
-  refine ⟨⟨.succ (.succ v),formNil⟩,shiftedNil,[],[T],[],[],[],[],2,nilType,[],
+  refine ⟨⟨.succ (.succ v),formNil⟩,shiftedNil,[],[T],[],[],[],[],[],[],2,nilType,[],
     ⟨by listLevels,openNil,rfl,rfl,rfl,?_,.locals_after_nil _,?_,?_⟩,
-    ⟨rfl,?_,?_⟩,.nil,⟨rfl,.locals_after_nil _,.close_pi_nil _ rfl,?_⟩,nilEquation⟩
+    ⟨rfl,?_,?_⟩,.nil,by simp [RecursiveSeparation],⟨rfl,.locals_after_nil _,.close_pi_nil _ rfl,?_⟩,nilEquation⟩
   · exact .locals_after_snoc [] _ _ _ (by decide) (by decide) (.locals_after_nil _)
   · intro a ha; obtain rfl := List.mem_singleton.mp ha; exact .occurs_leaf _ _ rfl
   · simp
@@ -362,10 +362,10 @@ private theorem headBound : Leq u l :=
 
 private theorem consFields :
     RecursiveFields ann (ΓF Γ roles) block member [A] (max (arrayFvb [head,tail]) (arrayFvb prefixVars))
-      motive (apps R prefixVars) [head,tail] [A,L] [ih] [call] true := by
-  refine .recursive [head] [A] [] [] [] [] tail L L (.app motive tail) call 6 false ?_ ?_ rfl
+      motive (apps R prefixVars) [head,tail] [A,L] [ih] [call] [A,L] [tail] true := by
+  refine .recursive [head] [A] [] [] [A] [] [] [] tail L L (.app motive tail) call 6 false ?_ ?_ rfl
     listApp (.close_pi_nil _ rfl) (.close_lam_nil _ rfl)
-  · exact .plain [] [] [] [] head A false .nil (.occurs_leaf _ _ rfl)
+  · exact .plain [] [] [] [] [] [] head A false .nil (.occurs_leaf _ _ rfl)
   · refine ⟨?_,.uniform_target _ _ _ _ 0 listApp,.locals_after_nil _,[],L,.nil _ rfl,.inl rfl,by simp⟩
     exact .occurs_app _ _ _ true false
       (.occurs_const _ _ _ true (.ind_member_snoc _ _ _ [] false (.ind_member_nil _)))
@@ -374,9 +374,9 @@ private theorem consFields :
 private theorem consCert (notWrapper : ann 0 ≠ some 1) :
     RecursiveConstructor ann (ΓF Γ roles) (ΓR Γ roles) block member consCtor [A] prefixVars
       motive minorC l false true := by
-  refine ⟨⟨.succ (.succ v),formCons⟩,shiftedCons,[head,tail],[T],[A,L],[],[ih],[call],3,consType,[l,l],
+  refine ⟨⟨.succ (.succ v),formCons⟩,shiftedCons,[head,tail],[T],[A,L],[],[ih],[call],[A,L],[tail],3,consType,[l,l],
     ⟨by listLevels,openCons notWrapper,rfl,rfl,rfl,?_,?_,?_,?_⟩,
-    ⟨rfl,?_,?_⟩,consFields,
+    ⟨rfl,?_,?_⟩,consFields,?_,
     ⟨rfl,?_,?_,?_⟩,consEquation⟩
   · exact .locals_after_snoc [A,head] _ _ _ (by decide) (by decide)
       (.locals_after_snoc [A] _ _ _ (by decide) (by decide)
@@ -403,6 +403,17 @@ private theorem consCert (notWrapper : ann 0 ≠ some 1) :
     intro all
     have no := all 1 tail l rfl rfl
     simp [l,Level.isZero] at no
+  · constructor
+    · intro i j depth T D hi hr before hj
+      have ilt : i < 2 := (List.getElem?_eq_some_iff.mp hi).1
+      have jlt : j < 2 := (List.getElem?_eq_some_iff.mp hj).1
+      have zero : i = 0 := by omega
+      subst i
+      have eq : Expr.fvar depth T = head := (Option.some.inj hi).symm
+      rw [eq] at hr
+      change head ∈ [tail] at hr
+      simp [head,tail] at hr
+    · simp
   · exact .locals_after_snoc [] _ _ _ (by decide) (by decide) (.locals_after_nil _)
   · exact closePis [ih,tail,head] _ (by closeListBinders)
   · exact closeLams [tail,head,minorC,minorN,motive,A] _ (by closeListBinders)

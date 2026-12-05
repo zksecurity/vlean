@@ -29,7 +29,7 @@ theorem RecursiveConstructor.fixedPointFields {Γ ΓF ΓR : Context}
     ∀ ps, FitsS pars ps → (∃ η, w.eval η ≠ 0) →
       TeleIn (w.eval φ) (evalTele mF.M φ ConLeche.σ₀ c.numFields
         (pushList ps ConLeche.ρ₀) (piBody params.length T)) := by
-  obtain ⟨_,_,_,_,_,_,_,_,_,_,op,sorts,_⟩ := ctor.shape
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,op,sorts,_⟩ := ctor.shape
   exact fixedPointFieldsFromOpening formed shift opening ctor.formed op.shift op.telescope
     op.paramCount op.fieldCount sorts levels fClosed cClosed n m mF ag old stageF agree literals cl φ
 
