@@ -6,7 +6,11 @@ reserved-name logic in an admission history or installation theorems. The direct
 witnesses give an empty type with a recursor but no equations, and a
 two-constructor enumeration, and Nat with its nullary and recursive
 equations. The Nat witness compares the names, types and both ordered
-rules with con-leche. The direct rules are transcribed in
+rules with con-leche. Reserved.record has no inductive declarations, so
+no block matches a reserved identity. The Nat step starts directly from
+the empty context, with no assigned roles and thus no Nat or successor
+observations. It does not witness admission through a history. The direct
+rules are transcribed in
 Spec.Rules.Families.Direct and Spec.Rules.Families.RecursiveDirect.
 
 The term-level rule and its inspection links are in Spec.Rules.Families
@@ -76,7 +80,11 @@ theorem directRecursiveWitness :
       term (declarationNames n [ConLeche.uN]) id z.rhs = ConLeche.Semantics.natRecZeroRule.rhs ∧
       term (declarationNames n [ConLeche.uN]) id s.rhs = ConLeche.Semantics.natRecSuccRule.rhs ∧
       Γ.2.recItem m.recursor.index 0 0 z.index z.rhs ∧
-      Γ.2.recItem m.recursor.index 1 1 s.index s.rhs := by
+      Γ.2.recItem m.recursor.index 1 1 s.index s.rhs ∧
+      Γ.2.indData m.former.index 0 0 2 1 ∧
+      Γ.1.recData m.recursor.index 3 0 0 ∧
+      Γ.2.ctorData z.index 0 0 0 ∧ Γ.2.ctorData s.index 0 1 0 ∧
+      (∀ p q, ¬ Γ.2.recK m.recursor.index p q) := by
   sorry
 
 end VLean.FamilySoundness

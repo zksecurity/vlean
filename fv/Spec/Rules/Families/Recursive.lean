@@ -1,0 +1,134 @@
+/-
+The recursive branch of the public, single-member family rule. This is
+the direct, non-nested block path through family.rs at e26f0ca3. It uses
+the same staged contexts, sort checks and elimination flags as the
+nonrecursive family rule. The structural premises that distinguish the
+two paths are the uniformity check and the fold that pairs recursive
+fields with induction hypotheses and calls.
+
+The proof records ordered terms instead of arrays and fold rows. Ranks,
+spans, sealing, publication buses, declaration commitments and axiom-set
+bookkeeping are left to the circuit link. The specialized recursive
+constructor of the direct rule in inductive.rs and mutual or nested
+families are outside this certificate.
+-/
+import Spec.Rules.Families.Indexed
+
+set_option autoImplicit false
+namespace VLean.Core.Families
+
+/-- The selected block member and its family universe instance. -/
+def recursiveFamily (b : Block) (m : Member) : Expr :=
+  .const m.former.index (universes b.numUniverses b.large.toNat)
+
+structure RecursiveFieldView (annotations : Nat → Option Nat) (ΓF : Context)
+    (b : Block) (m : Member) (params : List Expr) (minDepth : Nat) (domain terminal : Expr)
+    (args : List Expr) : Prop where
+  -- rule/family.rs:1160–1177
+  occurs : Occurs domain [recursiveFamily b m] true
+  uniform : Uniform domain [recursiveFamily b m] params (universes b.numUniverses b.large.toNat)
+  -- rule/family.rs:1180–1199
+  order : LocalsAfter args minDepth
+  opens : ∃ domains cursor, Opens annotations ΓF false 0 domain args domains cursor ∧
+    Reduces ΓF cursor terminal ∧ (∀ a ∈ domains, Occurs a [recursiveFamily b m] false)
+
+-- rule/family.rs:1104–1160. A single fold collects hypotheses and calls
+-- in field order. An erased occurrence sets the recursive flag but
+-- supplies neither a hypothesis nor a call.
+inductive RecursiveFields (annotations : Nat → Option Nat) (ΓF : Context)
+    (b : Block) (m : Member) (params : List Expr) (minDepth : Nat)
+    (motive recApplied : Expr) : List Expr → List Expr → List Expr → List Expr → Bool → Prop
+  | nil : RecursiveFields annotations ΓF b m params minDepth motive recApplied [] [] [] [] false
+  | plain (fields domains hyps calls : List Expr) (x domain : Expr) (wasRecursive : Bool)
+      (step : RecursiveFields annotations ΓF b m params minDepth motive recApplied fields domains hyps calls wasRecursive)
+      (absent : Occurs domain [recursiveFamily b m] false) :
+      RecursiveFields annotations ΓF b m params minDepth motive recApplied
+        (fields ++ [x]) (domains ++ [domain]) hyps calls wasRecursive
+  | erased (fields domains hyps calls args : List Expr) (x domain terminal : Expr) (wasRecursive : Bool)
+      (step : RecursiveFields annotations ΓF b m params minDepth motive recApplied fields domains hyps calls wasRecursive)
+      (view : RecursiveFieldView annotations ΓF b m params minDepth domain terminal args)
+      (absent : Occurs terminal [recursiveFamily b m] false) :
+      RecursiveFields annotations ΓF b m params minDepth motive recApplied
+        (fields ++ [x]) (domains ++ [domain]) hyps calls true
+  -- rule/family.rs:1201–1257. The target has the same parameters.
+  | recursive (fields domains hyps calls args indices : List Expr)
+      (x domain terminal hypType call : Expr) (hypDepth : Nat) (wasRecursive : Bool)
+      (step : RecursiveFields annotations ΓF b m params minDepth motive recApplied fields domains hyps calls wasRecursive)
+      (view : RecursiveFieldView annotations ΓF b m params minDepth domain terminal args)
+      (target : terminal = apps (recursiveFamily b m) (params ++ indices))
+      (result : IndApp terminal [recursiveFamily b m] 0 (universes b.numUniverses b.large.toNat) params m.numIndices)
+      (hyp : ClosePi Abs (.app (apps motive indices) (apps x args)) args hypType)
+      (recur : CloseLam Abs (.app (apps recApplied indices) (apps x args)) args call) :
+      RecursiveFields annotations ΓF b m params minDepth motive recApplied
+        (fields ++ [x]) (domains ++ [domain]) (hyps ++ [.fvar hypDepth hypType]) (calls ++ [call]) true
+
+structure RecursiveConstructorOpening (annotations : Nat → Option Nat) (ΓF : Context)
+    (b : Block) (m : Member) (c : Constructor) (params fields prefixVars paramDomains domains resultIndices : List Expr)
+    (shifted : Expr) : Prop where
+  -- rule/family.rs:842–851
+  shift : LInst c.type (universes b.numUniverses b.large.toNat) shifted
+  -- rule/family.rs:863–899, rule.rs:545–571
+  telescope : Opens annotations ΓF true params.length shifted (params ++ fields) (paramDomains ++ domains)
+    (apps (recursiveFamily b m) (params ++ resultIndices))
+  paramCount : paramDomains.length = params.length
+  fieldCount : fields.length = c.numFields
+  indexCount : resultIndices.length = m.numIndices
+  -- rule/family.rs:866,1050–1051
+  order : LocalsAfter (params ++ fields) 0
+  fieldOrder : LocalsAfter fields (arrayFvb prefixVars)
+  -- rule.rs:942–953,545–571
+  independentParams : ∀ a ∈ paramDomains, Occurs a [recursiveFamily b m] false
+  independentIndices : ∀ a ∈ resultIndices, Occurs a [recursiveFamily b m] false
+
+structure RecursiveMinor (fields prefixVars resultIndices hyps calls : List Expr)
+    (motive minor ctorApp : Expr) (minorDepth : Nat) (minorType rhs : Expr) : Prop where
+  -- rule/family.rs:1047–1049,1062–1082
+  localExpr : minor = .fvar minorDepth minorType
+  orderedHyps : LocalsAfter hyps (max (arrayFvb fields) (arrayFvb prefixVars))
+  typeShape : ClosePi Abs (.app (apps motive resultIndices) ctorApp) (fields ++ hyps) minorType
+  -- rule/family.rs:1095–1101
+  equationBody : CloseLam Abs (apps (apps minor fields) calls) (prefixVars ++ fields) rhs
+
+structure RecursiveConstructor (annotations : Nat → Option Nat) (ΓF ΓR : Context)
+    (b : Block) (m : Member) (c : Constructor) (params prefixVars : List Expr)
+    (motive minor : Expr) (blockLevel : Level) (erasable recursive : Bool) : Prop where
+  -- rule/family.rs:841
+  formed : ∃ u, HasSort ΓF c.type u
+  shape : ∃ (shifted : Expr) (fields paramDomains domains resultIndices hyps calls : List Expr)
+      (minorDepth : Nat) (minorType : Expr) (sorts : List Level),
+    let ctorApp := apps (.const c.index (universes b.numUniverses b.large.toNat)) (params ++ fields)
+    let arity := b.numUniverses+b.large.toNat
+    let recHead := Expr.const m.recursor.index (universes arity 0)
+    RecursiveConstructorOpening annotations ΓF b m c params fields prefixVars paramDomains domains resultIndices shifted ∧
+    IndexedFieldSorts ΓF fields domains resultIndices blockLevel sorts erasable ∧
+    RecursiveFields annotations ΓF b m params (max (arrayFvb fields) (arrayFvb prefixVars))
+      motive (apps recHead prefixVars) fields domains hyps calls recursive ∧
+    RecursiveMinor fields prefixVars resultIndices hyps calls motive minor ctorApp minorDepth minorType c.rhs ∧
+    IndexedEquation ΓR arity prefixVars fields resultIndices recHead ctorApp c.rhs
+
+structure RecursiveMember (roles : Roles) (annotations : Nat → Option Nat) (before : Context)
+    (b : Block) (m : Member) : Prop where
+  single : b.members = [m]
+  -- rule/family.rs:558,687,930–931
+  recursive : b.recursive = true
+  -- rule/family.rs:21–42
+  formed : ∃ u, HasSort before m.former.type u
+  independent : Occurs m.former.type [recursiveFamily b m] false
+  shape : ∃ (result blockLevel : Level) (params indices paramDomains indexDomains minors : List Expr)
+      (motiveDepth majorDepth : Nat) (shifted terminal motiveType : Expr) (erasure recursion : List Bool),
+    let majorType := apps (recursiveFamily b m) (params ++ indices)
+    let motive := Expr.fvar motiveDepth motiveType
+    let prefixVars := params ++ motive :: minors
+    let major := Expr.fvar majorDepth majorType
+    let ΓF := withTypes before b roles b.formers
+    let ΓR := withTypes before b roles b.entries
+    IndexedFormerOpening annotations ΓF b m params indices paramDomains indexDomains shifted terminal result blockLevel ∧
+    IndexedElimination b m blockLevel erasure ∧
+    -- rule/family.rs:545–552,564–575,930–931
+    minors.length = m.ctors.length ∧ erasure.length = m.ctors.length ∧ recursion.length = m.ctors.length ∧
+    b.recursive = recursion.any id ∧
+    (∀ (i : Nat) c x erased rec, m.ctors[i]? = some c → minors[i]? = some x → erasure[i]? = some erased →
+      recursion[i]? = some rec → RecursiveConstructor annotations ΓF ΓR b m c params prefixVars motive x blockLevel erased rec) ∧
+    IndexedRecursorShape ΓR b m prefixVars indices motive major majorType motiveType
+
+end VLean.Core.Families

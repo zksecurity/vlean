@@ -44,7 +44,7 @@ inductive DirectRecursiveConstructor (ann : Nat → Option Nat) (before ΓR : Co
       (bodyShape : LamPrefix m.recursor.type c.rhs (m.ctors.length+1)
         (directRecursiveBody (directMajor b m)
           (.const m.recursor.index (universes (b.numUniverses+b.large.toNat) 0)) m.ctors.length j))
-      -- rule/inductive.rs:69–146,666–675. Each equation chooses a prefix.
+      -- rule/inductive.rs:69–146,665–675. Each equation chooses a prefix.
       (equation : ∃ prefixVars fields openedRhs, DirectEquation ΓR b m c prefixVars fields openedRhs) :
       DirectRecursiveConstructor ann before ΓR b m l j c minor true
 
@@ -56,7 +56,8 @@ structure DirectRecursiveMember (roles : Roles) (ann : Nat → Option Nat)
   noIndices : m.numIndices = 0
   nonempty : 0 < m.ctors.length
   -- The direct fold starts with false and sets its flag on the
-  -- first recursive constructor (rule/inductive.rs:460–464,656–661).
+  -- first recursive constructor. Admission reads its final value
+  -- (rule/inductive.rs:373–385,460–464,656–661).
   recursive : b.recursive = true
   -- rule/inductive.rs:374–378. K requires a nonrecursive block.
   noK : m.isK = false

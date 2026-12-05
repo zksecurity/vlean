@@ -15,15 +15,17 @@ and block level), :617–624 (K), :745–803 (recursor shape), and :1033–1102
 recursor_check, used by both paths), inspected at
 e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. The direct rules are in
 Families/Direct.lean and Families/RecursiveDirect.lean. Recursive
-fields on the family path, mutual blocks and nested blocks are outside
-this relation. Every step publishes a public block.
+fields on the family path have a separate certificate in
+Families/Recursive.lean, not yet attached here. Mutual and nested
+blocks are outside this relation. Every step publishes a public block.
 Fixed slot observations are available throughout every step
-(store.rs:316–350,451–556), including the Nat and successor
-observations when the history assigns those roles. Only the type
+(store.rs:316–350,451–556). The context can carry reserved
+observations through a role assignment, though Reserved.record
+currently has no inductive declarations to assign them. Only the type
 facts are staged. New constructor and recursor data are unavailable
 to the equation checks. Some circuit guards also require ranked
 RecData before reducing through, or treating as stuck, an application
-of the block's recursor (rule/guard.rs:83–88,210,261). The term context does not model this
+of the block's recursor (rule.rs:1253, rule/guard.rs:83–88,210,261). The term context does not model this
 additional gate.
 The former's type is checked before new type facts. Its telescope and the
 constructors see the former (rule/family.rs:21–42,539–543,915).
