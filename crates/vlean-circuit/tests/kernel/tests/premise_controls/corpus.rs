@@ -107,13 +107,9 @@ fn every_strengthened_catalog_rule_has_an_honest_selected_air_row() {
         })
         .chain([("peel-start", "checked", 0), ("peel-start", "checked", 1)])
         .collect();
-    // Positive declared sorts are guaranteed for the literal major families.
-    // The eta constructor route, in contrast, is reached by the proof-field
+    // The eta constructor route is reached by the proof-field
     // structure over a declared sort alias in ROUTES. A recursor of And cannot
     // exercise this alternative: structure eta is skipped for propositions.
-    for rule in ["red-iota-succ", "red-iota-string"] {
-        assert!(routes.remove(&(rule, "certificate", 1)));
-    }
     // The lambda/Pi route requires the conditional control in
     // nat_guard_verify::late_comparison instead of a recorded declaration.
     assert!(routes.remove(&("defeq-unit", "check_lambda", 1)));
@@ -139,6 +135,9 @@ fn every_strengthened_catalog_rule_has_an_honest_selected_air_row() {
             false
         });
     };
+    for &(_, bytes, _) in LITERAL_CERTIFICATES {
+        observe(literal_certificate(bytes));
+    }
     for &(source, name, _, _) in IOTA.iter().chain(IOTA_CERTIFICATE) {
         observe(emit(source, &[name]));
     }

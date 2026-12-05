@@ -24,6 +24,29 @@ const IOTA_CERTIFICATE: &[(&str, &str, &str, usize)] = &[
     (ROUTES, "certificateEta", "red-iota-eta", 4),
 ];
 
+// The recorder prefers FormerPositive for the pinned Nat and String families.
+// These frozen certificates use the same kernel inputs with the derivable
+// IotaCertificate alternative selected instead: NatGuards.lean/iotaSucc and
+// Step6String.lean/stringIota. The untrusted materializer bypassed its preferred
+// FormerPositive choice when recording these fixtures. They are replayed and checked
+// by the production AIR before any negative control is constructed.
+const LITERAL_CERTIFICATES: &[(&str, &[u8], usize)] = &[
+    (
+        "red-iota-succ",
+        include_bytes!("premise_controls/fixtures/iota-succ-certificate.bin"),
+        3,
+    ),
+    (
+        "red-iota-string",
+        include_bytes!("premise_controls/fixtures/iota-string-certificate.bin"),
+        4,
+    ),
+];
+
+fn literal_certificate(bytes: &[u8]) -> Certificate {
+    Certificate::read(bytes, vlean_cert::Format::Bincode, 32 * 1024 * 1024).unwrap()
+}
+
 pub(super) fn reject_exact(
     m: &Mutations,
     traces: &Traces,

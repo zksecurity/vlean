@@ -252,6 +252,16 @@ fn iota_reads_constructor_and_recursor_data_and_the_major_telescope() {
 }
 
 #[test]
+fn literal_iota_certificate_alternatives_require_their_selected_messages() {
+    let m = Mutations::new();
+    for &(rule, bytes, first) in LITERAL_CERTIFICATES {
+        let data = Lookups::new(&m, literal_certificate(bytes));
+        assert_eq!(number(data.row(rule), "certificate"), 1, "{rule}");
+        data.iota(rule, first);
+    }
+}
+
+#[test]
 fn both_constructor_walks_and_the_parameter_prefix_have_providers() {
     let m = Mutations::new();
     let data = Lookups::new(&m, emit(CONVERSIONS, &["parameterConversion"]));
