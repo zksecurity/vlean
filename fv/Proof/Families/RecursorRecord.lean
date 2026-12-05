@@ -18,7 +18,7 @@ theorem ruleAtOrdinal {b : Block} {member : Member} {n : Names} {rl : ConLeche.R
   obtain ⟨i,hi,eq⟩ := List.getElem_of_mem hc
   exact ⟨⟨i,hi⟩,congrArg (blockRule b n) eq.symm⟩
 
-private theorem termBounds {n : Names} {b : Block} {e : Expr}
+theorem termBounds {n : Names} {b : Block} {e : Expr}
     (c : Closed (b.numUniverses+b.large.toNat) e) :
     let t := term (declarationNames n b.recFormals) id e
     t.hasFvar = false ∧ t.allLevelParamsDefined b.recFormals = true ∧ t.looseBVarsBounded 0 = true := by
