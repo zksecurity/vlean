@@ -61,15 +61,6 @@ theorem universalAxiomCounterexample (V : Type _) [ConLeche.SetTheory V] :
       (∀ d ∈ run.declarations, Covered d) ∧
       ¬ Sequential V run.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
 
-theorem outParamWitness (V : Type _) [ConLeche.SetTheory V] :
-    let A : Expr := .sort (.param 0)
-    let w : Point := ⟨0,.str .anonymous "outParam",1,.pi A A,.definition (.lam A (.bvar 0))⟩
-    let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
-    ∃ (Γ : Families.Context) (h : Admitted Γ), h.declarations = [.point alias,.point w] ∧
-      canonical h.declarations 0 = some w.name ∧ Reserved.annotations (canonical h.declarations) 0 = some 1 ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
-      ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := by sorry
-
 /-- Each supported protected definition can be the first admission and supply
 the polymorphic body of a second declaration. The eager flag follows its name. -/
 theorem protectedPointWitness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.Name)

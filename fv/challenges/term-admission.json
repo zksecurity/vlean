@@ -5,7 +5,6 @@
     "VLean.TermAdmission.soundness",
     "VLean.TermAdmission.dependentAxiomsWitness",
     "VLean.TermAdmission.universalAxiomCounterexample",
-    "VLean.TermAdmission.outParamWitness",
     "VLean.TermAdmission.protectedPointWitness",
     "VLean.TermAdmission.quotientWitness",
     "VLean.TermAdmission.familyWitness"

@@ -1,0 +1,19 @@
+{
+  "challenge_module": "Spec.CoreLocality.Challenge",
+  "solution_module": "Proof.CoreLocality.Solution",
+  "theorem_names": [
+    "VLean.CoreSoundness.coreLocality",
+    "VLean.CoreSoundness.baseLocality",
+    "VLean.CoreSoundness.pinLocality",
+    "VLean.CoreSoundness.implicitPinsKept",
+    "VLean.CoreSoundness.localityWitness",
+    "VLean.CoreSoundness.literalLocalityCounterexample",
+    "VLean.CoreSoundness.pinLocalityWitness",
+    "VLean.CoreSoundness.recursorLocalityWitness"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ]
+}

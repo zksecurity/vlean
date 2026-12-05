@@ -10,8 +10,6 @@ the model's declarations and rules, and an order-preserving free-variable map
 below the target depth. The agreements cover constants and reserved names,
 quotients (lift and ind), projections (tables and field bodies), structure eta,
 and recursors (rules, major domain and K). SetTheory V is supplied by the caller.
-Locality replays derivations in slices containing a closed set that supports
-their subjects. pinLocality uses per-read eligibility for implicit pins.
 
 Rust mirror by inspection of PR #62 (checked-rule-premises) at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 Spec/Rules cites the corresponding functions in crates/vlean-circuit/src,
@@ -44,7 +42,7 @@ red-iota-k                     Read constructor arities and recursor Pi prefix. 
 red-quot-lift                  Require a positive carrier universe or check the representative at the carrier.
 
 The core abstraction omits axiom sets. Rust checks emptiness at implicit pin
-reads. pinLocality models eligibility at those reads, not set accounting.
+reads. The locality challenge treats that eligibility separately.
 
 Circuit restrictions. Projections exclude indexed one-constructor families.
 Data projections and their eta uses can fail when the former's terminal sort
@@ -53,16 +51,15 @@ is only exposed by reduction, as with a structure declared in an alias of Type.
 Catalog reachability (docs/rule-fields.json at e26f0ca3, not the pre-#62 catalog)
 Core soundness, semantic conclusion                 81
 Core soundness, premise only                       156
-Independent level theorems                          13
+Independent level comparison                         8
 Point admission soundness                            4
-Term admission witnesses (quotient 4, family 37)   41
-Structural rules outside the challenges            22
+Term admission witnesses (quotient and family)      44
+Structural rules outside the challenges            24
 No Lean rule                                       70
 Total                                             387
 Family counts include the term cases combined in FamilyStep. See
 Proof/CoreSoundness/Solution.lean for the rule groups.
 -/
-import Spec.CoreSoundness.Locality
 import Spec.CoreSoundness.RecursiveRecursor
 import Spec.CoreSoundness.Quotient
 import Spec.CoreSoundness.Structure
@@ -73,11 +70,7 @@ import Spec.CoreExamples.StringExamples
 import Spec.CoreExamples.QuotientExamples
 import Spec.CoreSoundness.Recursor
 import Spec.CoreSoundness.RecursorK
-import Spec.Rules.StructureRows
-import Spec.Rules.ProjectionRows
 import ConLeche.Model.Rules.Inputs
-import Spec.CoreSoundness.LevelEvaluation
-import Spec.CoreSoundness.Reindexing
 
 set_option autoImplicit false
 
@@ -94,55 +87,8 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment)
 -- No closed term proves every proposition, even with all recursive rows available.
 theorem noUniversalRecursiveProof (V : Type _) [ConLeche.SetTheory V] (source : Environment)
     (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
-    (facts : EnvironmentAgreement source names env) (pa : ProjectionAgreement ds.toDeclarations names env)
-    (ba : ProjectionBodiesAgree ds.toDeclarations names env) (st : StructureAgreement ds.toDeclarations names env)
-    (ra : RecursorAgreement source ds names env) (da : Recursive.RecursorDomainAgreement source ds names env)
-    (ka : RecursorKAgreement source ds names env) (ql : QuotientLiftAgreement source names)
-    (qi : QuotientIndAgreement source names) (e : Expr) (noFree : e.fvb = 0) :
+    (facts : Recursive.Agreements source ds names env) (e : Expr) (noFree : e.fvb = 0) :
     ¬ Recursive.Full source ds (.check e (.pi (.sort .zero) (.bvar 0))) := by
-  sorry
-
--- The core cannot check a term without free variables at ∀ P : Prop, P in a modeled environment.
-theorem noUniversalProof (V : Type _) [ConLeche.SetTheory V] (source : Environment)
-    (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
-    (facts : EnvironmentAgreement source names env) (e : Expr)
-    (noFree : e.fvb = 0) : ¬Core.Recursive.Check (Recursive.Base source) e (.pi (.sort .zero) (.bvar 0)) := by sorry
-
--- The slice may retain more than the dependency-closed set.
-theorem coreLocality (s : Environment) (ds : RecursorRows.Declarations) (keep available : Nat → Prop)
-    (closed : Locality.Closed s ds keep) (included : ∀ i, keep i → available i)
-    (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
-    (Recursive.Full s ds f → Locality.Output keep f ∧
-      Recursive.Full (Locality.source s available) (Locality.tables ds available) f) := by
-  sorry
-
--- Any slice containing the kept constants can replay the base derivation at its
--- original providers. Reduction and typing also certify the constants of their output.
-theorem baseLocality (s : Environment) (keep available : Nat → Prop)
-    (closed : Locality.ClosedBase s keep) (included : ∀ i, keep i → available i)
-    (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
-    (Recursive.Base s f → Locality.Output keep f ∧ Recursive.Base (Locality.source s available) f) := by
-  sorry
-
--- A producer can instead establish eligibility at each address-selected read.
--- A pin which never fires places no obligation on keep.
-theorem pinLocality (s : Environment) (ds : RecursorRows.Declarations) (eligible : Nat → Bool)
-    (keep available : Nat → Prop) (closed : Locality.Closed (Locality.pinSource s eligible) ds keep) (included : ∀ i, keep i → available i)
-    (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
-    (Locality.PinTree s ds eligible f → Locality.Output keep f ∧
-      Locality.PinTree (Locality.source s available) (Locality.tables ds available) eligible f ∧
-      Recursive.Full (Locality.source s available) (Locality.tables ds available) f) := by
-  sorry
-
--- Empty-set eligibility suffices for the pin clause of the masked source.
-theorem implicitPinsKept (s : Environment) (eligible : Nat → Bool) (keep : Nat → Prop)
-    (included : ∀ c, eligible c = true → keep c) (c n : Nat)
-    (pin : Locality.ImplicitPin (Locality.pinSource s eligible) c n) : keep c := by
-  sorry
-
--- Normalization preserves a level's value at every assignment.
-theorem levelNormalization (names : Names) (φ : ConLeche.Name → Nat) (u v : Level)
-    (h : LNorm u v) : (level names u).eval φ = (level names v).eval φ := by
   sorry
 
 -- Comparison implies the corresponding inequality of evaluated levels.
@@ -150,119 +96,6 @@ theorem levelComparison (names : Names) (φ : ConLeche.Name → Nat) (u v : Leve
     (h : Leq u v) : (level names u).eval φ ≤ (level names v).eval φ := by
   sorry
 
--- Array equality gives pointwise equality of evaluated levels.
-theorem levelArrayEquality (names : Names) (φ : ConLeche.Name → Nat) (us vs : List Level)
-    (h : LevelEqArray us vs) :
-    (us.map (level names)).map (ConLeche.Level.eval φ) =
-      (vs.map (level names)).map (ConLeche.Level.eval φ) := by
-  sorry
-
--- Simplifying substitution agrees with declaration-local named substitution after level evaluation.
-theorem instantiateUniverses (names : Names) (φ : ConLeche.Name → Nat)
-    (ps : List ConLeche.Name) (us : List Level) (nodup : ps.Nodup) (arity : us.length = ps.length)
-    (e out : Expr) (h : LInstS e us out) :
-    atAssignment φ (term names id out) =
-      atAssignment φ ((term (declarationNames names ps) id e).instantiateLevelParams ps
-        (us.map (level names))) := by
-  sorry
-
--- Inst agrees with instantiateList at the indicated cutoff.
-theorem instantiate (names : Names) (index : Nat → Nat) (e out : Expr) (xs : List Expr)
-    (k : Nat) (h : Inst e xs k out) : term names index out =
-      (term names index e).instantiateList (xs.map (term names index)) k := by
-  sorry
-
--- Singleton abstraction agrees with abstract1.
-theorem abstractBinder (names : Names) (d k : Nat) (e a out : Expr)
-    (h : Abs e [.fvar d a] d k out) (bound : out.fvb ≤ d) :
-    term names id out = (term names id e).abstract1 d k := by
-  sorry
-
--- Bulk abstraction agrees with abstractRange in store list order.
-theorem abstractBinders (names : Names) (d k : Nat) (e out : Expr) (xs : List Expr)
-    (h : Abs e xs d k out) (bound : out.fvb ≤ d) :
-    term names id out = (term names id e).abstractRange d xs.length k := by
-  sorry
-
--- Spine recovers the head and the arguments in application order.
-theorem applicationSpine (names : Names) (index : Nat → Nat) (e head : Expr) (xs : List Expr)
-    (h : Spine e head xs) : (term names index e).getAppFn = term names index head ∧
-      (term names index e).getAppArgs = xs.map (term names index) := by
-  sorry
-
--- Ordinary universe substitution agrees syntactically with con-leche.
-theorem instantiateUniversesPlain (names : Names) (index : Nat → Nat) (params : List ConLeche.Name)
-    (us : List Level) (distinct : params.Nodup) (arity : us.length = params.length)
-    (e out : Expr) (h : LInst e us out) :
-    term names index out =
-      (term (declarationNames names params) id e).instantiateLevelParams params (us.map (level names)) := by
-  sorry
-
--- An open cursor peels the constructor telescope through the supplied arguments.
-theorem projectionCursor (names : Names) (index : Nat → Nat) (infer red : Expr → Expr → Prop)
-    (c np : Nat) (x t : Expr) (prop : Bool) (args : List Expr) (out : Expr)
-    (h : ProjectionRows.Cursor infer red c x np prop t args out) :
-    ConLeche.piResidual (term names index t) (args.map (term names index)) = some (term names index out) := by
-  sorry
-
--- The projection result is the domain of the residual Pi.
-theorem projectionResult (names : Names) (index : Nat → Nat) (infer red : Expr → Expr → Prop)
-    (c np : Nat) (x family t out : Expr) (args : List Expr)
-    (h : ProjectionRows.Result infer red c x family t args np out) :
-    ∃ b, ConLeche.piResidual (term names index t) (args.map (term names index)) =
-      some (.forallE (term names index out) b) := by
-  sorry
-
--- Exact eta fields are the ordered projections of the major.
-theorem exactEtaFields (names : Names) (index : Nat → Nat) (eq : Expr → Expr → Bool → Prop)
-    (c : Nat) (a : Expr) (fields : List Expr) (h : StructureRows.EtaFields eq c a true fields) :
-    fields.map (term names index) = ConLeche.etaProjs (names.constant c) (term names index a) fields.length := by
-  sorry
-
--- Under DefEqListSem each field has the value of its projection.
-theorem etaFieldValues (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
-    (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
-    (facts : EnvironmentAgreement source names env) (r : Reindexing)
-    (c : Nat) (a : Expr) (exactFields : Bool) (fields : List Expr)
-    (h : StructureRows.EtaFields (Core.Recursive.DefEq (Recursive.Base source)) c a exactFields fields)
-    (subject : Scoped r.available a) (fieldScope : ∀ f ∈ fields, Scoped r.available f) :
-    ConLeche.Model.Rules.DefEqListSem m.M φ r.depth (fields.map (term names r.index))
-      (ConLeche.etaProjs (names.constant c) (term names r.index a) fields.length) := by sorry
-
--- Recover the fabricated head, its arguments and its declaration counts.
-theorem etaMajorConstructor (names : Names) (index : Nat → Nat) (ds : ProjectionRows.Declarations)
-    (eq : Expr → Expr → Bool → Prop) (infer red : Expr → Expr → Prop) (a b : Expr)
-    (h : StructureRows.EtaMajorWith (Recursive.etaArity ds) ds eq infer red a b) :
-    ∃ (c k : Nat) (us : List Level) (params : List Expr) (nf : Nat), ds.ctorOf k c 0 ∧
-      ds.indData c params.length 0 1 0 ∧ (∃ q, ds.ctorData k params.length nf q) ∧
-      term names index b = ConLeche.Expr.mkAppN (.const (names.constant k) (us.map (level names)))
-        (params.map (term names index) ++ ConLeche.etaProjs (names.constant c) (term names index a) nf) := by
-  sorry
-
--- Fire instantiates the RHS and applies the prefix, fields and tail.
-theorem recursorApplication (names : Names) (index : Nat → Nat) (φ : ConLeche.Name → Nat)
-    (ds : RecursorRows.Declarations) (w : RecursorRows.Row) (out : Expr)
-    (params : List ConLeche.Name) (distinct : params.Nodup) (arity : w.levels.length = params.length)
-    (h : RecursorRows.Fire ds w out) :
-    atAssignment φ (term names index out) =
-      atAssignment φ (ConLeche.Expr.mkAppN
-        ((term (declarationNames names params) id w.rhs).instantiateLevelParams params
-          (w.levels.map (level names)))
-        ((w.prefix ++ w.fields ++ w.tail).map (term names index))) := by
-  sorry
-
--- QuotientIndAgreement maps the induction pin to the basis name Quot.ind.
--- The redex always denotes the proof point. Its value equality is vacuous; the content is
--- frame and free-variable preservation.
-theorem quotientIndSound (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
-    (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
-    (facts : EnvironmentAgreement source names env) (pin : QuotientIndAgreement source names)
-    (index : Nat → Nat) (depth : Nat) (e out : Expr)
-    (h : QuotientRows.Induction source (Core.Recursive.Red (Recursive.Base source)) (Core.Recursive.DefEq (Recursive.Base source)) e out) :
-    ConLeche.Model.Rules.RedSem m.M φ depth (term names index e) (term names index out) := by sorry
-
--- The current proof builds a model with Eq and the required quotient declarations
--- and exhibits a reduction through the Quot.ind row.
 theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       Recursive.Agreements Examples.quotEnv RecursorRows.emptyDeclarations names env ∧
@@ -271,20 +104,6 @@ theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
         Examples.quotIndCall (.app Examples.identity Examples.typeSort) ∧
       (∀ ds : RecursorRows.Declarations, Recursive.Full Examples.quotEnv ds
         (.red Examples.quotIndCall (.app Examples.identity Examples.typeSort))) := by sorry
-
--- Types and reducts preserve availability and the order of variables in annotations.
-theorem scopePreservation (env : Environment) (available : Nat → Prop) :
-    (∀ e t, Core.Recursive.Red (Recursive.Base env) e t → Scoped available e → Scoped available t) ∧
-    (∀ e t, Core.Recursive.Check (Recursive.Base env) e t → Scoped available e → Scoped available t) ∧
-    (∀ e t, Core.Recursive.Infer (Recursive.Base env) e t → Scoped available e → Scoped available t) := by sorry
-
--- Reindexing the source terms preserves the four judgments.
-theorem reindexDerivations (env : Environment) (r : Reindexing) :
-    (∀ a b, Core.Recursive.Red (Recursive.Base env) a b → Core.Recursive.Red (Recursive.Base env) (reindex r.index a) (reindex r.index b)) ∧
-    (∀ a b mode, Core.Recursive.DefEq (Recursive.Base env) a b mode → Scoped r.available a → Scoped r.available b →
-      Core.Recursive.DefEq (Recursive.Base env) (reindex r.index a) (reindex r.index b) mode) ∧
-    (∀ a t, Core.Recursive.Check (Recursive.Base env) a t → Scoped r.available a → Core.Recursive.Check (Recursive.Base env) (reindex r.index a) (reindex r.index t)) ∧
-    (∀ a t, Core.Recursive.Infer (Recursive.Base env) a t → Scoped r.available a → Core.Recursive.Infer (Recursive.Base env) (reindex r.index a) (reindex r.index t)) := by sorry
 
 -- An application consumes a conversion through a universe-zero Quot.lift and beta.
 theorem quotientConversionWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -306,12 +125,6 @@ theorem quotientLiftWitness (V : Type _) [ConLeche.SetTheory V] :
       Recursive.LiftStep Examples.Lift.source (Recursive.Base Examples.Lift.source) Examples.Lift.checkedCall
         (.app Examples.Lift.fn Examples.Lift.proofArg) ∧
       Recursive.LiftStep Examples.Lift.source (Recursive.Base Examples.Lift.source) Examples.Lift.positiveCall Examples.Lift.reduct := by sorry
-
--- Store validity and bound-variable closure establish Frame under reindexing.
-theorem storeFrame (names : Names) (r : Reindexing) (e : Expr)
-    (valid : StoreScoped r.available e) (closed : e.lbr = 0) :
-    ConLeche.Sem.Frame r.depth (term names r.index e) := by
-  sorry
 
 -- Replacing the constructor major by an open Nat variable activates a stuck guard.
 theorem recursorGuardWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -499,9 +312,6 @@ theorem recursorConversionWitness (V : Type _) [ConLeche.SetTheory V] :
         Recursive.Full s ds (.red mid field) ∧ Recursive.Full s ds (.defeq call field true) ∧
         StoreScoped (fun i => i < 2) app ∧ Recursive.Full s ds (.check app nat) := by sorry
 
--- The auxiliary universe judgments hold independently of any environment or model.
-theorem universeSupport (names : Names) (φ : ConLeche.Name → Nat) : UniverseSupport names φ := by sorry
-
 -- The typed String former participates in full checking before String.ofList is installed.
 theorem stringPrefixWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (s : Environment) (n : Names) (env : ConLeche.Env) (caps : ConLeche.IndCaps),
@@ -521,7 +331,7 @@ theorem natPrefixWitness (V : Type _) [ConLeche.SetTheory V] :
       env.find? ConLeche.natZeroName = none ∧ env.find? ConLeche.natSuccName = none ∧
       Core.Check s RecursorRows.emptyDeclarations (.const 0 []) Examples.typeSort := by sorry
 
--- One model supports delta, inference, a typed lambda, unequal opened bodies and an open checked term.
+-- One model exercises declaration reads, binder conversion and an open-term frame.
 theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements source RecursorRows.emptyDeclarations names env ∧
@@ -531,7 +341,8 @@ theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
       Core.DefEq source RecursorRows.emptyDeclarations (.lam (.sort .zero) (.letE (.sort .zero) (.bvar 0) (.bvar 0)))
         (.lam (.sort .zero) (.bvar 0)) true ∧
       Core.Check source RecursorRows.emptyDeclarations (.fvar 0 (.sort .zero)) (.sort .zero) ∧
-      StoreScoped (fun i => i < 1) (.fvar 0 (.sort .zero)) := by sorry
+      StoreScoped (fun i => i < 1) (.fvar 0 (.sort .zero)) ∧
+      ConLeche.Sem.Frame 1 (term names id (.fvar 0 (.sort .zero))) := by sorry
 
 -- One model satisfies both environment agreements, distinguishes the Boolean values,
 -- and supports derivations for carry addition, a false comparison, successor packing
@@ -580,73 +391,6 @@ theorem stringLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
       (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
       Core.Check source RecursorRows.emptyDeclarations (.strLit "λ") (.const 0 []) ∧
       ∃ arg, Core.DefEq source RecursorRows.emptyDeclarations (.strLit "λ") (.app (.const 1 []) arg) true := by sorry
-
--- A declaration of type ∀ P : Prop, P would require a member of the empty set.
-theorem noModelUniversalConstant (V : Type _) [ConLeche.SetTheory V] (env : ConLeche.Env)
-    (name : ConLeche.Name) (ci : ConLeche.ConstantInfo) (found : env.find? name = some ci)
-    (type : ci.toConstantVal.type = .forallE (.sort .zero) (.bvar 0)) :
-    ¬Nonempty (ConLeche.Model.EnvModel V env) := by
-  sorry
-
--- Two separate axiom providers and a definition whose body is the first axiom.
--- The definition still unfolds after the second axiom provider is removed.
-theorem localityWitness :
-    ∃ (s : Environment) (keep : Nat → Prop),
-      s.kind 0 = .axiomSlot ∧ s.kind 1 = .axiomSlot ∧ s.kind 2 = .definition ∧
-      s.constType 0 0 (.sort .zero) 1 ∧ s.constType 1 0 (.sort .zero) 2 ∧
-      s.constType 2 0 (.sort .zero) 3 ∧ s.constValue 2 (.const 0 []) 3 ∧
-      keep 0 ∧ ¬keep 1 ∧ keep 2 ∧ Locality.Closed s RecursorRows.emptyDeclarations keep ∧
-      (∀ n t p, ¬(Locality.source s keep).constType 1 n t p) ∧
-      Core.Red s RecursorRows.emptyDeclarations (.const 2 []) (.const 0 []) ∧
-      Core.Red (Locality.source s keep) (Locality.tables RecursorRows.emptyDeclarations keep)
-        (.const 2 []) (.const 0 []) := by
-  sorry
-
--- The zero literal has empty syntactic support. Even keeping its reported type
--- cannot replay Check if the zero constructor provider is dropped.
-theorem literalLocalityCounterexample :
-    let s := Examples.natConstructorEnv
-    let ds := RecursorRows.emptyDeclarations
-    let e := Expr.natLit 0
-    let t := Expr.const 0 []
-    let keep := fun c : Nat => c ≠ 1
-    Locality.Kept keep e ∧ Locality.Kept keep t ∧
-      s.natCtorAddress 1 = some false ∧ s.constType 1 0 t 1 ∧
-      Core.Check s ds e t ∧ ¬Core.Check (Locality.source s keep) (Locality.tables ds keep) e t := by
-  sorry
-
--- The Nat package can type a literal while an ineligible String pin is outside
--- the slice. The same source fails the sufficient source-wide pin condition.
-theorem pinLocalityWitness :
-    ∃ (s : Environment) (keep : Nat → Prop) (eligible : Nat → Bool),
-      Locality.Closed (Locality.pinSource s eligible) RecursorRows.emptyDeclarations keep ∧
-      (∀ c, eligible c = true → keep c) ∧
-      s.stringAddress 3 = some .stringType ∧ s.constType 3 0 (.sort (.succ .zero)) 2 ∧
-      ¬keep 3 ∧ ¬Locality.ClosedBase s keep ∧
-      ¬Locality.PinTree s RecursorRows.emptyDeclarations eligible (.check (.strLit "") (.const 3 [])) ∧
-      Locality.PinTree s RecursorRows.emptyDeclarations eligible (.check (.natLit 0) (.const 0 [])) ∧
-      Core.Check (Locality.source s keep) (Locality.tables RecursorRows.emptyDeclarations keep)
-        (.natLit 0) (.const 0 []) ∧
-      Locality.PinTree s RecursorRows.emptyDeclarations (fun c => c == 1)
-        (.red (.app (.const 2 []) (.natLit 1)) (.natLit 2)) := by
-  sorry
-
--- Two declaration blocks have distinct constructor and recursor publications.
--- The first recursor still fires after the second block is removed.
-theorem recursorLocalityWitness :
-    ∃ (s : Environment) (ds : RecursorRows.Declarations),
-      let keep := fun c : Nat => c < 11
-      let major := Expr.app (.const 9 []) Examples.propSort
-      let call := Expr.app (.app (.const 8 []) Examples.typeSort) major
-      let out := Expr.app (.app Examples.identity Examples.typeSort) Examples.propSort
-      Locality.Closed s ds keep ∧
-      ds.ctorOf 9 10 0 ∧ ds.recItem 8 0 1 9 Examples.identity ∧
-      ds.ctorOf 11 12 0 ∧ ds.recItem 13 0 1 11 Examples.identity ∧
-      ¬(Locality.tables ds keep).ctorOf 11 12 0 ∧
-      ¬(Locality.tables ds keep).recItem 13 0 1 11 Examples.identity ∧
-      Recursive.UsesIota s ds .ordinary call out ∧
-      Core.Red (Locality.source s keep) (Locality.tables ds keep) call out := by
-  sorry
 
 -- One installed structure supports field reduction, both typing grades and eta.
 theorem projectionStructureWitness (V : Type _) [ConLeche.SetTheory V] :

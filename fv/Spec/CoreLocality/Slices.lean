@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.RecursiveRecursor
+import Spec.Rules.RecursiveRecursor
 
 set_option autoImplicit false
 
