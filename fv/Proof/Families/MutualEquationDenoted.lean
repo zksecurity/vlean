@@ -235,4 +235,36 @@ theorem MutualBranchReadout.equationDenoted {roles ann Γ b L}
     rw [List.map_append,List.map_append,argumentsEval ns τ ConLeche.ρ₀ _ fieldOrd,List.map_map]
     exact applies
 
+/-- `equationDenoted` at every level valuation, from the type law of every
+member recursor's record in the model. -/
+theorem MutualBranchReadout.equationDenotedOfConstTy {roles ann Γ b L}
+    {family : MutualFamily roles ann Γ b L} {n : Names}
+    {i : Fin b.members.length} {j : Fin b.members[i].ctors.length}
+    (branch : MutualBranchReadout family n i j)
+    (rc : ∀ t : Fin b.members.length, Closed (b.numUniverses+b.large.toNat) b.members[t].recursor.type)
+    (rhsClosed : Closed (b.numUniverses+b.large.toNat) b.members[i].ctors[j].rhs)
+    {M : ConLeche.Name → List Nat → V}
+    (ty : ∀ t : Fin b.members.length, ConstTy M (recursiveRecursorInfo b b.members[t] n))
+    (φ : ConLeche.Name → Nat) :
+    WellDenoted M φ ConLeche.σ₀ ConLeche.ρ₀ (blockRule b n b.members[i].ctors[j]).rhs := by
+  let vals := b.recFormals.map φ
+  let ψ := ConLeche.Level.assign b.recFormals vals
+  have same : ∀ p ∈ b.recFormals, ψ p = φ p := ConLeche.Model.assign_map_self φ b.recFormals
+  have law (t : Fin b.members.length) :
+      WellDenotedTy M ψ ConLeche.σ₀ ConLeche.ρ₀ (b.members[t].recursor.translate n b.recFormals).type ∧
+        M (b.members[t].recursor.translate n b.recFormals).name vals ∈ˢ
+          eval M ψ ConLeche.σ₀ ConLeche.ρ₀ (b.members[t].recursor.translate n b.recFormals).type :=
+    ty t vals (by simp [vals,recursiveRecursorInfo,ConLeche.ConstantInfo.toConstantVal,Constant.translate])
+  have defined (t : Fin b.members.length) :
+      (b.members[t].recursor.translate n b.recFormals).type.allLevelParamsDefined b.recFormals = true :=
+    templateLevels n _ _ (b.recArity ▸ (rc t).2.2)
+  apply branch.equationDenoted rc rhsClosed
+  · intro t
+    exact (WD_congr_φ same ConLeche.ρ₀ (defined t)).mp (law t).1.1
+  · intro t
+    change M (b.members[t].recursor.translate n b.recFormals).name vals ∈ˢ
+      eval M φ ConLeche.σ₀ ConLeche.ρ₀ (b.members[t].recursor.translate n b.recFormals).type
+    rw [← eval_congr_φ same ConLeche.ρ₀ (defined t)]
+    exact (law t).2
+
 end VLean.Core.Families
