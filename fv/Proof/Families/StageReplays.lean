@@ -73,8 +73,8 @@ theorem PlainMember.replayFormer {ann Γ b member roles} (family : PlainMember r
     shift opening result
   exact ⟨op,sort⟩
 
-theorem RecursorOpening.Checked.replayType {ann Γ b member roles} {o : FormerOpening ann Γ b member}
-    {r : RecursorOpening o} (h : r.Checked roles) (one : b.members = [member])
+theorem replayRecursorTyping {Γ : Context} {b : Block} {member : Member} {roles : Roles}
+    (one : b.members = [member])
     (fixed : withColumns Γ b roles = Γ)
     {V : Type _} [ConLeche.SetTheory V] {n E F} (m : EnvModel V F)
     (ag : Recursive.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
@@ -82,7 +82,11 @@ theorem RecursorOpening.Checked.replayType {ann Γ b member roles} {o : FormerOp
     (preserve : ∀ k ci, E.find? k = some ci → F.find? k = some ci)
     (ordinary : ∀ e ∈ b.entries, roles b e.position = none)
     (recVacant : F.find? (n.constant member.recursor.index) = none)
-    (ctors : let G := withTypes Γ b roles (b.formers ++ b.constructors); Recursive.Agreements G.1 G.2 n F) :
+    (ctors : let G := withTypes Γ b roles (b.formers ++ b.constructors); Recursive.Agreements G.1 G.2 n F)
+    (references : ∀ {K : Nat → Prop}, Kept K member.former.type → K member.former.index →
+      (∀ c ∈ member.ctors, Kept K c.type ∧ K c.index) → Locality.Closed Γ.1 Γ.2 K →
+      (let G := withTypes Γ b roles b.formers; Locality.Closed G.1 G.2 K) → Kept K member.recursor.type)
+    (typed : ∃ u, let G := withTypes Γ b roles b.entries; Checked.Check G.1 G.2 member.recursor.type (.sort u)) :
     let G := withTypes Γ b roles (b.formers ++ b.constructors)
     ∃ u, Checked.Check G.1 G.2 member.recursor.type (.sort u) := by
   intro G
@@ -125,12 +129,27 @@ theorem RecursorOpening.Checked.replayType {ann Γ b member roles} {o : FormerOp
   have GR : Locality.Closed R.1 R.2 K :=
     stageClosed owners scope prior older (fun e he keep => (ty e ((visibleExactly e).mpr ⟨he,keep⟩)).2)
       ordinary (fun _ => id)
-  have refs := h.typeReferences (ty _ (List.mem_append_left _ fe)).2
+  have refs := references (ty _ (List.mem_append_left _ fe)).2
     (ty _ (List.mem_append_left _ fe)).1 ctorRefs G₀ GF
-  obtain ⟨u,ck⟩ := h.typed
+  obtain ⟨u,ck⟩ := typed
   have checked := (replayFull true GR (A := K) (fun _ => id) ck refs).2
   have restrict : (source R.1 K,tables R.2 K) = G :=
     restrictStage owners (fun c hit => older _ (prior c hit)) visibleExactly
   exact ⟨u,(congrArg Prod.fst restrict) ▸ (congrArg Prod.snd restrict) ▸ checked⟩
+
+theorem RecursorOpening.Checked.replayType {ann Γ b member roles} {o : FormerOpening ann Γ b member}
+    {r : RecursorOpening o} (h : r.Checked roles) (one : b.members = [member])
+    (fixed : withColumns Γ b roles = Γ)
+    {V : Type _} [ConLeche.SetTheory V] {n E F} (m : EnvModel V F)
+    (ag : Recursive.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
+    (scope : Locality.Closed Γ.1 Γ.2 (fun i => (E.find? (n.constant i)).isSome = true))
+    (preserve : ∀ k ci, E.find? k = some ci → F.find? k = some ci)
+    (ordinary : ∀ e ∈ b.entries, roles b e.position = none)
+    (recVacant : F.find? (n.constant member.recursor.index) = none)
+    (ctors : let G := withTypes Γ b roles (b.formers ++ b.constructors); Recursive.Agreements G.1 G.2 n F) :
+    let G := withTypes Γ b roles (b.formers ++ b.constructors)
+    ∃ u, Checked.Check G.1 G.2 member.recursor.type (.sort u) :=
+  replayRecursorTyping one fixed m ag owners scope preserve ordinary recVacant ctors
+    (fun {_} => h.typeReferences) h.typed
 
 end VLean.Core.Families

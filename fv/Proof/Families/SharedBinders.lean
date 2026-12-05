@@ -181,6 +181,15 @@ noncomputable def parameterTele (M : ConLeche.Name → List Nat → V) (φ : Con
       fun v => parameterTele M φ n (w.bind d) (setF σ w.depth v) xs
   | w, σ, _ :: xs => .cons empty fun _ => parameterTele M φ n w σ xs
 
+theorem SharedLocals.teleTy {xs : List Expr} (locals : SharedLocals M φ n w σ xs) :
+    TeleTy (parameterTele M φ n w σ xs) := by
+  induction xs generalizing w σ with
+  | nil => trivial
+  | cons x xs ih =>
+    cases x <;> try contradiction
+    case fvar d A =>
+      exact ⟨locals.1.type.2,fun v hv => ih (locals.2 v hv)⟩
+
 theorem sharedTele {p : Nat} {ann : Nat → Option Nat} {params fields ds : List Expr} {t z : Expr}
     (h : Opens ann Γ true p t (params ++ fields) ds z) (m : EnvModel V env)
     (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n env) (formed : FormedAt m.M φ n w σ t)

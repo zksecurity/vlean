@@ -24,6 +24,7 @@ structure IndexedFrame (roles : Roles) (ann : Nat → Option Nat) (Γ : Context)
   former : IndexedFormerOpening ann (withTypes Γ b roles b.formers) b m params indices paramDomains indexDomains
     shifted terminal result blockLevel
   eliminates : IndexedElimination b m blockLevel erasure
+  minorCount : minors.length = m.ctors.length
   recursor : let ΓR := withTypes Γ b roles b.entries
     let M := apps (.const m.former.index (universes b.numUniverses b.large.toNat)) (params ++ indices)
     let mot := Expr.fvar motiveDepth motiveType
@@ -38,7 +39,7 @@ structure IndexedFrame (roles : Roles) (ann : Nat → Option Nat) (Γ : Context)
 theorem IndexedMember.frame {roles ann Γ b m} (h : IndexedMember roles ann Γ b m) :
     Nonempty (IndexedFrame roles ann Γ b m) := by
   obtain ⟨result,l,ps,is,pds,ids,minors,d,e,t,r,mt,erasure,former,elim,nm,ne,ctors,rec⟩ := h.shape
-  refine ⟨⟨ps,is,pds,ids,minors,d,e,mt,t,r,result,l,erasure,former,elim,rec,?_⟩⟩
+  refine ⟨⟨ps,is,pds,ids,minors,d,e,mt,t,r,result,l,erasure,former,elim,nm,rec,?_⟩⟩
   intro j
   have ml : j.val < minors.length := by rw [nm]; exact j.isLt
   have el : j.val < erasure.length := by rw [ne]; exact j.isLt
