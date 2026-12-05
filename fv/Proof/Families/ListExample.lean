@@ -363,10 +363,10 @@ private theorem headBound : Leq u l :=
 private theorem consFields :
     RecursiveFields ann (ΓF Γ roles) block member [A] (max (arrayFvb [head,tail]) (arrayFvb prefixVars))
       motive (apps R prefixVars) [head,tail] [A,L] [ih] [call] [A,L] [tail] true := by
-  refine .recursive [head] [A] [] [] [A] [] [] [] tail L L (.app motive tail) call 6 false ?_ ?_ rfl
+  refine .recursive [head] [A] [] [] [A] [] [] [] [] tail L L L (.app motive tail) call 6 false ?_ ?_ rfl
     listApp (.close_pi_nil _ rfl) (.close_lam_nil _ rfl)
   · exact .plain [] [] [] [] [] [] head A false .nil (.occurs_leaf _ _ rfl)
-  · refine ⟨?_,.uniform_target _ _ _ _ 0 listApp,.locals_after_nil _,[],L,.nil _ rfl,.inl rfl,by simp⟩
+  · refine ⟨?_,.uniform_target _ _ _ _ 0 listApp,.locals_after_nil _,.nil _ rfl,.inl rfl,by simp⟩
     exact .occurs_app _ _ _ true false
       (.occurs_const _ _ _ true (.ind_member_snoc _ _ _ [] false (.ind_member_nil _)))
       (.occurs_leaf _ _ rfl)

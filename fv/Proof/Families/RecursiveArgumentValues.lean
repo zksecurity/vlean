@@ -27,8 +27,8 @@ theorem openTeleAgreeOff {E : ConLeche.Env} {names : List ConLeche.Name}
 
 /-- For a function-valued recursive field, its input arguments have the
 same telescope at both candidates. Only the recursive endpoint changes. -/
-theorem RecursiveFieldView.argumentTeleAgrees {ann Γ b member params bound domain terminal args}
-    (view : RecursiveFieldView ann Γ b member params bound domain terminal args)
+theorem RecursiveFieldView.argumentTeleAgrees {ann Γ b member params bound domain terminal args domains cursor}
+    (view : RecursiveFieldView ann Γ b member params bound domain terminal args domains cursor)
     {E : ConLeche.Env} {M M' : ConLeche.Name → List Nat → V}
     (n : Names) (inj : Function.Injective n.constant)
     (agree : AgreeOff E [n.constant member.former.index] M M')
@@ -36,7 +36,8 @@ theorem RecursiveFieldView.argumentTeleAgrees {ann Γ b member params bound doma
     (refs : ∀ a ∈ binderDomains n w args, a.constsResolve E = true) :
     openTele M φ ρ σ w.depth (binderDomains n w args) =
       openTele M' φ ρ σ w.depth (binderDomains n w args) := by
-  obtain ⟨ds,cursor,opening,_,clear⟩ := view.opens
+  have opening := view.opens
+  have clear := view.independentDomains
   apply openTeleAgreeOff agree φ _ refs _ σ ρ w.depth
   simpa [memberNames,recursiveFamily] using opening.clearBinderDomains clear n inj w
 

@@ -50,30 +50,32 @@ theorem usesLocalAbstract {depth selected : Nat} (different : depth ≠ selected
     · simp [abstractLocal,usesLocal,hit]
   | _ => simp_all [abstractLocal,usesLocal]
 
-/-- At the fresh argument positions, closing cannot remove a dependency
-on an earlier field. The U4 test therefore checks exactly the carried
-argument domains and the selected endpoint. -/
-theorem closeArgumentsClear (depth : Nat) (args : List Expr) (terminal : Expr)
-    (fresh : ∀ x ∈ args, ∃ d A, x = .fvar d A ∧ depth ≠ d) :
-    usesLocal depth (closeArguments args terminal) = false ↔
+/-- Closing fresh argument positions preserves dependencies on earlier
+fields. Separation tests the actual Pi domains and the selected endpoint. -/
+theorem closeArgumentsClear (depth : Nat) (args domains : List Expr) (terminal : Expr)
+    (fresh : ∀ x ∈ args, ∃ d A, x = .fvar d A ∧ depth ≠ d)
+    (count : domains.length = args.length) :
+    usesLocal depth (closeArguments args domains terminal) = false ↔
       usesLocal depth terminal = false ∧
-      ∀ d A, .fvar d A ∈ args → usesLocal depth A = false := by
-  induction args with
-  | nil => simp [closeArguments]
+      ∀ D ∈ domains, usesLocal depth D = false := by
+  induction args generalizing domains with
+  | nil =>
+    have empty : domains = [] := by simpa using count
+    subst domains
+    simp [closeArguments]
   | cons x args ih =>
     obtain ⟨d,A,rfl,apart⟩ := fresh x List.mem_cons_self
-    have rest := ih (fun x mem => fresh x (List.mem_cons_of_mem _ mem))
-    simp only [closeArguments,usesLocal,usesLocalAbstract apart,Bool.or_eq_false_iff,rest]
-    constructor
-    · rintro ⟨ha,terminal,domains⟩
-      refine ⟨terminal,?_⟩
-      intro d' A' mem
-      rcases List.mem_cons.mp mem with eq | tail
-      · obtain ⟨rfl,rfl⟩ := Expr.fvar.inj eq
-        exact ha
-      · exact domains d' A' tail
-    · rintro ⟨terminal,domains⟩
-      exact ⟨domains d A List.mem_cons_self,terminal,fun d A mem => domains d A (List.mem_cons_of_mem _ mem)⟩
+    cases domains with
+    | nil => simp at count
+    | cons D domains =>
+      have rest := ih domains (fun x mem => fresh x (List.mem_cons_of_mem _ mem))
+        (Nat.succ.inj count)
+      simp only [closeArguments,usesLocal,usesLocalAbstract apart,Bool.or_eq_false_iff,rest]
+      constructor
+      · rintro ⟨hd,ht,hs⟩
+        exact ⟨ht,by simpa using And.intro hd hs⟩
+      · rintro ⟨ht,hs⟩
+        exact ⟨hs D List.mem_cons_self,ht,fun D mem => hs D (List.mem_cons_of_mem _ mem)⟩
 
 theorem abstractLocalTranslate (n : Names) (idx : Nat → Nat) (inj : Function.Injective idx)
     (depth : Nat) (e : Expr) (index : Nat) :

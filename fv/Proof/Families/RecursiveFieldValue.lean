@@ -8,8 +8,8 @@ open CoreSoundness ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetThe
 /-- Read a recursive field after opening its argument telescope and
 reducing the endpoint. Its endpoint remains a type at every fitting
 argument list, including when that list is empty. -/
-theorem RecursiveFieldView.read {ann Γ b member params depth domain terminal args}
-    (view : RecursiveFieldView ann Γ b member params depth domain terminal args)
+theorem RecursiveFieldView.read {ann Γ b member params depth domain terminal args domains cursor}
+    (view : RecursiveFieldView ann Γ b member params depth domain terminal args domains cursor)
     {V : Type _} [ConLeche.SetTheory V] {n E} (model : EnvModel V E)
     (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) (φ : ConLeche.Name → Nat)
     (w : World) (σ : Nat → V) (sc : Scoped w.available domain)
@@ -24,7 +24,8 @@ theorem RecursiveFieldView.read {ann Γ b member params depth domain terminal ar
       ∀ vs, FitsS T vs →
         WellDenotedTy model.M φ (openedValues σ w.depth vs) ConLeche.ρ₀
           (term n (openedWorld w args).index terminal) := by
-  obtain ⟨ds,cursor,opening,reduce,_⟩ := view.opens
+  have opening := view.opens
+  have reduce := view.reduces
   apply opening.readTelescope model ag φ w σ sc fr ok wt
     (fun w σ => eval model.M φ σ ConLeche.ρ₀ (term n w.index terminal))
     (fun w σ => WellDenotedTy model.M φ σ ConLeche.ρ₀ (term n w.index terminal))

@@ -53,9 +53,9 @@ private theorem targetApp : IndApp tree [recursiveFamily block member] 0 [] [] 0
 
 private theorem fieldView {Γ : Context} :
     RecursiveFieldView (fun _ => none) Γ block member []
-      (max (arrayFvb [field]) (arrayFvb pre)) fieldType tree [arg] := by
+      (max (arrayFvb [field]) (arrayFvb pre)) fieldType tree [arg] [tag] tree := by
   refine ⟨.occurs_pi _ _ _ false true ?_ ?_,.uniform_pi _ _ _ _ _ ?_ ?_,
-    .locals_after_snoc [] _ _ _ (by decide) (by decide) (.locals_after_nil _),[tag],tree,fieldOpen,
+    .locals_after_snoc [] _ _ _ (by decide) (by decide) (.locals_after_nil _),fieldOpen,
     .inl rfl,?_⟩
   · exact .occurs_const _ _ _ false (.ind_member_snoc _ _ _ [] false (.ind_member_nil _))
   · exact .occurs_const _ _ _ true (.ind_member_snoc _ _ _ [] false (.ind_member_nil _))
@@ -68,8 +68,8 @@ private theorem fieldView {Γ : Context} :
 
 private theorem fieldFold {Γ : Context} :
     RecursiveFields (fun _ => none) Γ block member [] (max (arrayFvb [field]) (arrayFvb pre))
-      motive (apps recHead pre) [field] [fieldType] [hyp] [call] [closeArguments [arg] tree] [field] true := by
-  refine .recursive [] [] [] [] [] [] [arg] [] field fieldType tree hypType call 3 false .nil fieldView rfl targetApp ?_ ?_
+      motive (apps recHead pre) [field] [fieldType] [hyp] [call] [closeArguments [arg] [tag] tree] [field] true := by
+  refine .recursive [] [] [] [] [] [] [arg] [tag] [] field fieldType tree tree hypType call 3 false .nil fieldView rfl targetApp ?_ ?_
   · exact closePis [arg] _ (by closeTree)
   · exact closeLams [arg] _ (by closeTree)
 
@@ -204,7 +204,7 @@ private theorem constructorCertificate (tagType : Γ.1.constType 0 0 (.sort one)
     piCheck (Γ := G) tagC treeF (.limax_same _) rfl
   have ctorC : Core.Check G.1 G.2 ctor.type (.sort one) :=
     piCheck (Γ := G) fieldC treeF (.limax_same _) rfl
-  refine ⟨⟨one,_,ctorC,.inl rfl⟩,ctor.type,[field],[],[fieldType],[],[hyp],[call],[closeArguments [arg] tree],[field],1,minorType,[one],
+  refine ⟨⟨one,_,ctorC,.inl rfl⟩,ctor.type,[field],[],[fieldType],[],[hyp],[call],[closeArguments [arg] [tag] tree],[field],1,minorType,[one],
     ⟨.linst_skip _ _ rfl rfl,?_,rfl,rfl,rfl,?_,?_,by simp,by simp⟩,
     ⟨rfl,?_,?_⟩,fieldFold,?_,⟨rfl,?_,?_,?_⟩,equation⟩
   · refine .pi (.inl rfl) (fun _ => strips (fun _ _ h => by contradiction)) (.inl rfl) (.inl rfl)
