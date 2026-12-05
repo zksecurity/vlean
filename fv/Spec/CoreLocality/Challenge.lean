@@ -9,8 +9,8 @@ mirrored in Spec/Rules by inspection of Rust PR #62 at e26f0ca3. verify.py
 checks the statements with comparator.
 -/
 import Spec.CoreLocality.Slices
-import Spec.CoreExamples.FamilyExamples
-import Spec.CoreExamples.Examples
+import Spec.CoreLocality.FamilyFacts
+import Spec.CoreLocality.Examples
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness

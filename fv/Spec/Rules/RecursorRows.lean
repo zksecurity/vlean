@@ -36,14 +36,11 @@ def emptyDeclarations : Declarations where
   recItem _ _ _ _ _ := False
 
 
+-- Only the recursive reads used by the stuck-recursor guards.
 structure Buses where
   red : Expr → Expr → Prop
   infer : Expr → Expr → Prop
-  eq : Expr → Expr → Bool → Prop
   stuck : Expr → Bool → Prop
-  natSafe : Expr → Expr → Prop
-  etaMajor : Expr → Expr → Prop
-  stringExpansion : String → Expr → Prop
 
 -- Shared inputs are kept in one record so the constructor and recursor sides
 -- can refer to the same prefix, major, recursor-row provider and constructor levels.

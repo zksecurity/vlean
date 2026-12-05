@@ -1,7 +1,7 @@
 /- A declaration history lists the newest step first. At any use, a reserved
 name is available exactly through a preceding declaration of the matching
 value. Rule order gives each type and body access to its predecessors. -/
-import Spec.Rules.Reserved
+import Spec.TermAdmission.Reserved
 
 set_option autoImplicit false
 namespace VLean.Core.Admission

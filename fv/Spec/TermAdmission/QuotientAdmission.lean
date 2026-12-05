@@ -1,7 +1,7 @@
 /- The four declarations of rule/quotient.rs::quotient_admission.
 Indices in a member type refer to declarations in the preceding context. -/
-import Spec.Rules.PointDeclarations
-import Spec.Rules.QuotientDeclarations
+import Spec.TermAdmission.PointDeclarations
+import Spec.TermAdmission.QuotientDeclarations
 
 set_option autoImplicit false
 namespace VLean.Core.Admission

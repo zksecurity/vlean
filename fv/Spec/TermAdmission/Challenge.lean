@@ -7,15 +7,25 @@ the core agreements. FullClaims gives
 the semantics of scoped core derivations. The final conjunct rules out
 checking a closed term at the literal type ∀ p : Prop, p.
 
-Coverage includes ordinary and the four supported protected points, and
-nonrecursive family steps with no protected entry, including indexed ones.
-familyWitness reaches a two-constructor enumeration from empty.
+Coverage includes ordinary and the four supported protected points and
+nonrecursive family steps with no protected entry, including indexed, empty
+and direct cases. In covered histories roles returns none and natAddress,
+natCtorAddress, boolCtorAddress, natOpClass and stringAddress are unset, so
+rules requiring Nat, Bool or String roles remain conditional in core
+soundness under its agreements.
+Sequential ranges over interpretations consistent with earlier choices,
+not only least fixed points. An axiom that is satisfiable only in a least
+model need not satisfy this hypothesis.
+
+familyWitness reaches a block from empty and reads both equations.
 familyEliminationWitness checks a use of the second equation of an admitted
-enumeration. familyAxiomWitness uses a constructor's value for an axiom
-over its family. reservedBoolWitness and reservedEqWitness show admission
-of those protected families, not their installation by the theorem.
-quotientWitness checks the four members from a separately supplied prefix
-with Eq's type. A covered history still cannot supply canonical Eq.
+enumeration. familyAxiomWitness exhibits a satisfiable axiom of a family
+type. reservedBoolWitness and reservedEqWitness show admission of those
+protected families, not their installation by the theorem. quotientWitness
+checks all four members from a separately supplied prefix with Eq's type.
+The field and index witnesses exercise a covered Prop family without
+large elimination and a covered indexed family, respectively.
+A covered history still cannot supply canonical Eq.
 
 dependentAxiomsWitness chooses P to realize a later axiom of
 type P. universalAxiomCounterexample rules out a choice at ∀ p : Prop, p.
@@ -27,8 +37,8 @@ Check the stripped annotation is a type            Opens.pi.typed, when changed
 Check opened index domains are types               IndexedFormerOpening.indexDomainSorts
 Close equations over recursor universes            FamilyStep.bodies
 
-The direct and empty paths in rule/inductive.rs are not wired into FamilyStep.
-Their field axiom-set checks are outside the term-level abstraction.
+The direct and empty paths are the cases in rule/inductive.rs. Its field
+axiom-set checks are outside the term-level abstraction.
 
 The term rules mirror rule.rs, rule/{family,inductive,quotient}.rs and
 store.rs::slot_air in crates/vlean-circuit by inspection at
@@ -122,8 +132,7 @@ theorem familyEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
       Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Red Γ.1 Γ.2 body left ∧ ∃ q, Γ.1.constValue d.index body q := by sorry
 
-/-- A constructor interprets a subsequent axiom of its family's type in
-every interpretation of the prefix. -/
+/-- An axiom of a covered family's type is satisfiable in sequence. -/
 theorem familyAxiomWitness (V : Type _) [ConLeche.SetTheory V] :
     let d : Point := ⟨4,.str .anonymous "picked",0,.const 0 [],.axiomDecl⟩
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
@@ -137,5 +146,22 @@ theorem reservedEqWitness :
       h.declarations = [.family b] ∧ canonical h.declarations 0 = some ConLeche.eqName ∧
       canonical h.declarations 1 = some ConLeche.eqReflName ∧
       Γ.2.isInd 0 = true := by sorry
+
+/-- A proposition with two field-bearing constructors does not support
+large elimination. The family is covered and requires no axiom choice. -/
+theorem propFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block)
+        (m : Families.Member) (l r : Families.Constructor),
+      h.declarations = [.family b] ∧ b.members = [m] ∧ m.ctors = [l,r] ∧
+      m.former.type = .sort .zero ∧ l.numFields = 1 ∧ r.numFields = 1 ∧ b.large = false ∧
+      (∀ d ∈ h.declarations, Covered d) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
+
+/-- An indexed family is reachable under the soundness coverage condition. -/
+theorem indexedFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member),
+      h.declarations = [.family b] ∧ b.members = [m] ∧ m.numIndices = 1 ∧
+      (∀ d ∈ h.declarations, Covered d) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
 
 end VLean.TermAdmission

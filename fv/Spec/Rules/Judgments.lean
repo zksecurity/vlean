@@ -40,14 +40,10 @@ def IotaData (s : Environment) (ds : RecursorRows.Declarations) (w : RecursorRow
     -- peel the family type to a sort and certify it is always positive.
     s.constType c ar ft p ∧ PiTail ft count (.sort u) ∧ Pos u
 
-def buses (ds : RecursorRows.Declarations) (facts : Fact → Prop) : RecursorRows.Buses where
+def buses (facts : Fact → Prop) : RecursorRows.Buses where
   red := Red facts
   infer := Infer facts
-  eq := DefEq facts
   stuck := Stuck facts
-  natSafe := NatSafe facts
-  etaMajor := StructureRows.EtaExpansion ds.toDeclarations (DefEq facts) (Infer facts) (Red facts)
-  stringExpansion := StringExpansion facts
 
 open VLean.Core.StructureRows (Constructor DeltaFree EtaFields EqualityKind) in
 inductive StructureStep (env : Environment) (ds : ProjectionRows.Declarations) (inputs : Fact → Prop) :
@@ -165,7 +161,8 @@ inductive IotaStep (s : Environment) (ds : RecursorRows.Declarations) (inputs : 
 
   -- rule.rs Rule::iota("iota-eta")
   | red_iota_eta (e out eta : Expr) (w : Row) (pre : Prefix s ds e w)
-      (step : w.major = eta ∨ Red inputs w.major eta) (expansion : (buses ds inputs).etaMajor eta w.reduced)
+      (step : w.major = eta ∨ Red inputs w.major eta) (expansion : StructureRows.EtaExpansion ds.toDeclarations (DefEq inputs)
+        (Infer inputs) (Red inputs) eta w.reduced)
       (neutral : Stuck inputs eta true) (pub : Public s ds w) (ctor : CtorSpine w)
       (fire : Fire ds w out)
       (data : FiringCase s ds inputs w) (closed : closedPair e out) : IotaStep s ds inputs .eta e out
@@ -196,12 +193,12 @@ inductive LiftStep (source : Environment) (inputs : Fact → Prop) : Expr → Ex
 inductive FullRow (s : Environment) (ds : RecursorRows.Declarations)
     (inputs : Fact → Prop) : Fact → Prop where
   | core {f : Fact} (row : CoreRow s ds.toDeclarations inputs f) : FullRow s ds inputs f
-  | iota {k : RecursorRows.IotaKind} {e t : Expr} (row : IotaStep s ds inputs k e t) :
+  | iota {branch : RecursorRows.IotaKind} {e t : Expr} (row : IotaStep s ds inputs branch e t) :
       FullRow s ds inputs (.red e t)
   | lift {e t : Expr} (row : LiftStep s inputs e t) : FullRow s ds inputs (.red e t)
   | ind {e t : Expr} (row : QuotientRows.Induction s (Red inputs) (DefEq inputs) e t) :
       FullRow s ds inputs (.red e t)
-  | guard {w : Expr} {flag : Bool} (row : RecursorRows.Guard s ds (buses ds inputs) w flag) :
+  | guard {w : Expr} {flag : Bool} (row : RecursorRows.Guard s ds (buses inputs) w flag) :
       FullRow s ds inputs (.stuck w flag)
 
 abbrev Base (s : Environment) := Derivation (BaseRow s)
@@ -209,12 +206,12 @@ abbrev Base (s : Environment) := Derivation (BaseRow s)
 abbrev Full (s : Environment) (ds : RecursorRows.Declarations) := Derivation (FullRow s ds)
 
 -- A witness names the row at the root and supplies derivations for its input facts.
-def UsesIota (s : Environment) (ds : RecursorRows.Declarations) (k : IotaKind) (e t : Expr) : Prop :=
-  Core.Recursive.Rooted (FullRow s ds) fun inputs => IotaStep s ds inputs k e t
+def UsesIota (s : Environment) (ds : RecursorRows.Declarations) (branch : IotaKind) (e t : Expr) : Prop :=
+  Core.Recursive.Rooted (FullRow s ds) fun inputs => IotaStep s ds inputs branch e t
 
 def UsesGuard (s : Environment) (ds : RecursorRows.Declarations) (k : RecursorRows.GuardKind)
     (e : Expr) (flag : Bool) : Prop :=
-  Core.Recursive.Rooted (FullRow s ds) fun inputs => RecursorRows.GuardAt s ds (Core.Recursive.buses ds inputs) k e flag
+  Core.Recursive.Rooted (FullRow s ds) fun inputs => RecursorRows.GuardAt s ds (Core.Recursive.buses inputs) k e flag
 
 -- Select the indicated constructor at the root of a derivation.
 def UsesProjection (s : Environment) (ds : RecursorRows.Declarations)
@@ -240,5 +237,4 @@ abbrev Red (s : Environment) (ds : RecursorRows.Declarations) := Recursive.Red (
 abbrev Check (s : Environment) (ds : RecursorRows.Declarations) := Recursive.Check (Recursive.Full s ds)
 abbrev Infer (s : Environment) (ds : RecursorRows.Declarations) := Recursive.Infer (Recursive.Full s ds)
 abbrev DefEq (s : Environment) (ds : RecursorRows.Declarations) := Recursive.DefEq (Recursive.Full s ds)
-abbrev Normal (s : Environment) (ds : RecursorRows.Declarations) := Recursive.Normal (Recursive.Full s ds)
 end VLean.Core

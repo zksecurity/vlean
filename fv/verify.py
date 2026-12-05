@@ -105,7 +105,7 @@ native = subprocess.check_output(["lake", "query", "con-leche/ConLecheNative:sha
 exports = sorted((root.parent / "tests/lean").glob("*.ndjson"))
 prelude = dep / "pins/leanprover-lean4-v4.36.0.prelude.ndjson"
 subprocess.run(["lake", "env", "lean", "--load-dynlib=" + native, "--run", "/dev/stdin", prelude, *exports], text=True, check=True, input="""
-import Spec.Rules.Reserved
+import Spec.TermAdmission.Reserved
 import ConLeche.Frontend.ExportC
 import ConLeche.Kernel.Basis.Eq
 import ConLeche.Kernel.Basis.Nat

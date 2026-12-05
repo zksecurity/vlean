@@ -45,11 +45,11 @@ inductive Position where
 -- the full block and selecting a member of it. Eq is identified by its name.
 structure ReservedRole where
   name : ConLeche.Name
-  natAddress : Bool := false
-  natCtorAddress : Option Bool := none
-  boolCtorAddress : Option Bool := none
-  stringAddress : Option StringPin := none
-  natOpClass : Nat := 0
+  natAddress : Bool
+  natCtorAddress : Option Bool
+  boolCtorAddress : Option Bool
+  stringAddress : Option StringPin
+  natOpClass : Nat
 
 abbrev Roles := Block → Position → Option ReservedRole
 abbrev Context := Environment × RecursorRows.Declarations
@@ -73,7 +73,7 @@ def Block.entries (b : Block) := b.formers ++ b.constructors ++ b.recursors
 
 def Block.recPrefix (b : Block) := b.numParams + b.members.length + b.constructors.length
 
-private def Entry.kind (e : Entry) : SlotKind :=
+def Entry.kind (e : Entry) : SlotKind :=
   match e.position with
   | .former _ => .other
   | .ctor .. => .ctorSlot

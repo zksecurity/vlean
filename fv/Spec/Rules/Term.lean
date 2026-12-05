@@ -73,13 +73,6 @@ def Expr.fvb : Expr → Nat
   | .letE t v b => max t.fvb (max v.fvb b.fvb)
   | .proj _ _ t => t.fvb
 
--- Projections of Slot.kind and the NatOp class for the same validated slot.
--- nat_primitive_class assigns 0 or the pinned address's class in 1 through 15.
--- ConstEnv exposes these observations; store validation is assumed above.
-structure ConstEnv where
-  isDefOrThm : Nat → Bool
-  natOpClass : Nat → Nat
-
 namespace Core
 
 -- store.rs expression_air, FVAR arm: the type has no loose bound variables

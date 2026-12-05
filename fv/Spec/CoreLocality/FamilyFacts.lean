@@ -3,7 +3,7 @@ Inputs for the projection, structure and iota examples in the recursive circuit 
 Slot 9 is the constructor of family 10. Slot 8 supplies a recursor rule
 with one field. These local declaration facts do not assert admission.
 -/
-import Spec.CoreExamples.Examples
+import Spec.CoreLocality.Examples
 import Spec.Rules.RecursorRows
 set_option autoImplicit false
 namespace VLean.Core.Examples
