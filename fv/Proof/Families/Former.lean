@@ -28,20 +28,20 @@ theorem templateLevels (names : Names) (ps : List ConLeche.Name) (e : Expr) (h :
       · exact (Nat.max_le.mp h).1
       · exact ih ((Nat.max_le.mp h).2) mem
 
--- At the first stage the member receives the least-fixed-point former.
--- The telescope normal form is the one used to define the block's carrier.
-theorem installFormer {b : Block} {member : Member} {Γ : Context}
+/-- A staged former needs only a value of its declared type. This lets
+the constructor checks be read at a candidate, before proving closure
+of the least-fixed-point operator. -/
+theorem installFormerValue {b : Block} {member : Member} {Γ : Context}
     (formed : ∃ u, HasSort Γ member.former.type u) (closed : Closed b.numUniverses member.former.type)
-    (p : ConLeche.BlockShape) (indexSorts : List (List ConLeche.Level)) (present : 0 < p.k)
+    (p : ConLeche.BlockShape)
     (names : Names) (cv : ConLeche.ConstantVal)
     (record : cv = ⟨names.constant member.former.index,p.lps,
       term (declarationNames names p.lps) id member.former.type⟩)
     (arity : p.lps.length = b.numUniverses) (declared : (blkMem p 0).declared = cv)
-    (ds : List ConLeche.Expr) (u : ConLeche.Level)
-    (tele : (blkMem p 0).cvT.type.stripPis (p.nP + (blkMem p 0).nIdx) = some (ds,.sort u))
-    (sameLevel : ∀ φ, u.eval φ = p.resSort.eval φ)
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
-    (formation : ∀ φ, evalS m.M φ cv.type = evalS m.M φ (blkMem p 0).cvT.type)
+    (L : List Nat → V)
+    (memberAt : ∀ vs, vs.length = p.lps.length →
+      L vs ∈ˢ evalS m.M (ConLeche.Level.assign p.lps vs) cv.type)
     (ag : CoreSoundness.Agreements Γ.1 Γ.2 (declarationNames names p.lps) env)
     (fresh : env.find? cv.name = none) (ordinary : ConLeche.reservedBasisNames.contains cv.name = false)
     (lit : ConLeche.litGuardNames.contains cv.name = false)
@@ -50,7 +50,7 @@ theorem installFormer {b : Block} {member : Member} {Γ : Context}
     let caps := ConLeche.blockCapsAt p 0 b.recursive
     let E := env.consC (.indInfo cv caps)
     ∃ m' : EnvModel V E, AgreeOn env m.M m'.M ∧ OffBase E m'.M ∧
-      LfpCover m' [cv.name] ∧ m'.M cv.name = (BlockData.ofRun m.M p indexSorts).formerLeaf 0 ∧
+      LfpCover m' [cv.name] ∧ m'.M cv.name = L ∧
       E.find? cv.name = some (.indInfo cv caps) ∧ m'.lfpBlocks = m.lfpBlocks := by
   let caps := ConLeche.blockCapsAt p 0 b.recursive
   let c := ConLeche.ConstantInfo.indInfo cv caps
@@ -69,25 +69,19 @@ theorem installFormer {b : Block} {member : Member} {Γ : Context}
     rw [boundedTerm,closed.2.1]
     exact Nat.le_refl _
   have defined := templateLevels names p.lps member.former.type (arity.symm ▸ closed.2.2)
-  let d := BlockData.ofRun m.M p indexSorts
-  let L : List Nat → V := d.formerLeaf 0
   have agree := agreeOn_MWith (M := m.M) L fresh
   have typedLeaf : ConstTy (MWith m.M c.name L) c := by
     apply constTyS_of_rows m fresh res
-    intro vs _
-    let φ := ConLeche.Level.assign p.lps vs
-    refine ⟨by change WellDenotedTy m.M _ _ _ cv.type; rw [record]; exact formed.closedDenotation m ag closed _,?_⟩
-    have eq := ofStored_former_eval (V := V) (M₀ := m.M) (names := p.memberNames)
-      (lps := p.lps) (k := p.k) (nP := p.nP) (resSort := p.resSort)
-      (nIdx := fun j => (blkMem p j).nIdx) (formerTy := fun j => (blkMem p j).cvT.type)
-      (u := fun j ψ => idxUniv (restrictLv p.lps ψ) (indexSorts.getD j []))
-      (nctors := fun j => (blkMem p j).ctors.length) (ctorName := fun j k => (blkCtor p j k).1.name)
-      (nF := fun j k => (blkCtor p j k).2) (crest := blkCrest p) (idxArgs := blkIdxArgs p)
-      (mm := 0) (by rw [tele]; rfl) (stripPis_snd_eq_piBody _ tele).symm sameLevel φ
-    change L vs ∈ˢ evalS m.M (ConLeche.Level.assign cv.levelParams vs) cv.type
-    rw [show cv.levelParams = p.lps by rw [record], formation]
-    rw [eq]
-    exact BlockData.formerLeaf_mem (d := d) present vs (TeleEq.refl _)
+    intro vs len
+    have form : cv.levelParams = p.lps := by rw [record]
+    change vs.length = cv.levelParams.length at len
+    refine ⟨?_,?_⟩
+    · change WellDenotedTy m.M _ _ _ cv.type
+      rw [record]
+      exact formed.closedDenotation m ag closed _
+    · change L vs ∈ˢ evalS m.M (ConLeche.Level.assign cv.levelParams vs) cv.type
+      rw [form]
+      exact memberAt vs (len.trans (congrArg List.length form))
   have nr : ∀ a b d e f, c ≠ .recInfo a b d e f := fun _ _ _ _ _ h => nomatch h
   have nc : ∀ a b d e, c ≠ .ctorInfo a b d e := fun _ _ _ _ h => nomatch h
   have wf : ConLeche.EnvWF (env.consC c) := by
@@ -114,5 +108,42 @@ theorem installFormer {b : Block} {member : Member} {Γ : Context}
     (fun n hn => Or.inr (List.mem_singleton.mp hn))
   intro _ _ _ _ h
   exact nomatch h
+
+theorem installFormer {b : Block} {member : Member} {Γ : Context}
+    (formed : ∃ u, HasSort Γ member.former.type u) (closed : Closed b.numUniverses member.former.type)
+    (p : ConLeche.BlockShape) (indexSorts : List (List ConLeche.Level)) (present : 0 < p.k)
+    (names : Names) (cv : ConLeche.ConstantVal)
+    (record : cv = ⟨names.constant member.former.index,p.lps,
+      term (declarationNames names p.lps) id member.former.type⟩)
+    (arity : p.lps.length = b.numUniverses) (declared : (blkMem p 0).declared = cv)
+    (ds : List ConLeche.Expr) (u : ConLeche.Level)
+    (tele : (blkMem p 0).cvT.type.stripPis (p.nP + (blkMem p 0).nIdx) = some (ds,.sort u))
+    (sameLevel : ∀ φ, u.eval φ = p.resSort.eval φ)
+    {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
+    (formation : ∀ φ, evalS m.M φ cv.type = evalS m.M φ (blkMem p 0).cvT.type)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 (declarationNames names p.lps) env)
+    (fresh : env.find? cv.name = none) (ordinary : ConLeche.reservedBasisNames.contains cv.name = false)
+    (lit : ConLeche.litGuardNames.contains cv.name = false)
+    (op : cv.name ∉ ConLeche.natOpNames) (divmod : cv.name ∉ ConLeche.natDivModNames)
+    (off : OffBase env m.M) (cover : LfpCover m []) :
+    let caps := ConLeche.blockCapsAt p 0 b.recursive
+    let E := env.consC (.indInfo cv caps)
+    ∃ m' : EnvModel V E, AgreeOn env m.M m'.M ∧ OffBase E m'.M ∧
+      LfpCover m' [cv.name] ∧ m'.M cv.name = (BlockData.ofRun m.M p indexSorts).formerLeaf 0 ∧
+      E.find? cv.name = some (.indInfo cv caps) ∧ m'.lfpBlocks = m.lfpBlocks := by
+  let d := BlockData.ofRun m.M p indexSorts
+  apply installFormerValue formed closed p names cv record arity declared m (d.formerLeaf 0)
+    _ ag fresh ordinary lit op divmod off cover
+  intro vs _
+  let φ := ConLeche.Level.assign p.lps vs
+  have eq := ofStored_former_eval (V := V) (M₀ := m.M) (names := p.memberNames)
+    (lps := p.lps) (k := p.k) (nP := p.nP) (resSort := p.resSort)
+    (nIdx := fun j => (blkMem p j).nIdx) (formerTy := fun j => (blkMem p j).cvT.type)
+    (u := fun j ψ => idxUniv (restrictLv p.lps ψ) (indexSorts.getD j []))
+    (nctors := fun j => (blkMem p j).ctors.length) (ctorName := fun j k => (blkCtor p j k).1.name)
+    (nF := fun j k => (blkCtor p j k).2) (crest := blkCrest p) (idxArgs := blkIdxArgs p)
+    (mm := 0) (by rw [tele]; rfl) (stripPis_snd_eq_piBody _ tele).symm sameLevel φ
+  rw [formation,eq]
+  exact BlockData.formerLeaf_mem (d := d) present vs (TeleEq.refl _)
 
 end VLean.Core.Families
