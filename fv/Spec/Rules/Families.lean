@@ -1,6 +1,10 @@
 /-
 Admission of a single nonrecursive family with or without indices by the
-family rule, or of an unindexed type by the empty or nonempty direct rule.
+family rule, or of an unindexed nonrecursive type by the empty or nonempty
+direct rule. The Rust direct rule also admits C → C constructors. The
+nonrecursive arm excludes that form (b.recursive = false, no recursive
+case in DirectField). Families/RecursiveDirect.lean states that form
+(rule/inductive.rs:499–501,536–544,570–573,705), not yet attached here.
 The constructor and minor lists are in declaration order.
 The typing, conversion and reduction premises use the core rules in
 Spec.Rules.Judgments, including the premises of the Rust rule change
@@ -9,10 +13,11 @@ Spec.Rules.Judgments, including the premises of the Rust rule change
 Term rules from rule.rs:909–978 (telescope), rule/family.rs:187–244
 (field sorts), :317–397 (large elimination), :486–543 (former telescope
 and block level), :617–624 (K), :745–803 (recursor shape), and :1033–1102
-(minors and equations), and rule/inductive.rs:110–146 (the family arm of
-recursor_check), inspected at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. The
-direct rules are in Families/Direct.lean. Recursive fields, mutual
-blocks and nested blocks are outside these rules. Every step publishes a public block.
+(minors and equations), and rule/inductive.rs:107–146 (the generic arm of
+recursor_check, used by both paths), inspected at
+e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. The direct rules are in
+Families/Direct.lean. Recursive fields, mutual blocks and nested blocks
+are outside this relation. Every step publishes a public block.
 On the family path, all slot observations are available throughout
 the step (store.rs:451–556).
 The former's type is checked before new type facts. Its telescope and the
@@ -28,11 +33,13 @@ binders (rule/inductive.rs:11–46,62–66,149–193,195–227). It does not che
 type or any constructor judgments. It checks the recursor in the staged
 context and publishes no equations.
 
-The nonempty direct path likewise reads a literal sort and does not check
-the former's or constructors' types. Its unary field check uses the
-unshifted domain before any block type facts (rule/inductive.rs:229–261,
-:504–511). The recursor type and equations see the staged types. Each
-equation has its own prefix variables (rule/inductive.rs:69–103).
+The nonempty direct path fixes the former's type to a literal Sort l
+and each constructor type to C or A → C, using its declared universe arguments.
+It reads no typing judgment for either complete type. The one-field
+(direct-field) check uses the unshifted domain before staging any block
+types (rule/inductive.rs:229–261,504–511). The recursor type and equations
+see the staged types. Each equation has its own prefix variables
+(rule/inductive.rs:69–103).
 
 The surrounding admission relation allocates fresh indices and names.
 It supplies roles after resolving external references in the preceding
@@ -53,7 +60,7 @@ Added premises on the family path. The direct paths add none.
 Slot ranks, spans, seals, declaration commitments and axiom bookkeeping
 are omitted. So are the requirements that an inductive's name is not
 anonymous and that a macro-scoped inductive has a bare sort as its type
-(store.rs:491–496). The direct rule's field axiom-freedom check
+(store.rs:489–496). The direct rule's field axiom-freedom check
 (rule/inductive.rs:238–243) belongs to the circuit link.
 -/
 import Spec.Rules.Families.Direct

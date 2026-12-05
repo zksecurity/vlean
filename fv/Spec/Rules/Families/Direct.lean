@@ -1,10 +1,10 @@
 /-
 The empty and nonrecursive direct family certificates, from
-rule/inductive.rs:11–46,62–66,69–146,149–207,229–261,348–686 at
+rule/inductive.rs:11–46,62–66,69–146,149–227,229–261,348–686 at
 e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. Unlike the public family rule,
 these rules read a literal sort and a fixed, unindexed recursor shape.
 They do not ask for a typing judgment on the former or constructor type.
-The one-field rule checks the unshifted domain before publishing any
+The one-field rule checks the unshifted domain before staging any
 of the block's types. The caller passes the context with the block's
 fixed columns (withColumns). Recursor type and equation checks can read
 the block's staged types.
@@ -111,7 +111,7 @@ structure DirectConstructor (ann : Nat → Option Nat) (before ΓR : Context)
 
 structure DirectMember (roles : Roles) (annotations : Nat → Option Nat) (before : Context)
     (b : Block) (m : Member) : Prop where
-  -- rule/inductive.rs:195–207,348–419
+  -- rule/inductive.rs:195–227,348–419
   single : b.members = [m]
   noParams : b.numParams = 0
   noIndices : m.numIndices = 0
