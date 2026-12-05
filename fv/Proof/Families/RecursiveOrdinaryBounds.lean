@@ -41,7 +41,7 @@ theorem RecursiveOpening.ordinaryInvariant {b member ctor Γ params level names}
     InvOnF (RecursiveBoundLevels params.length 1
       (ordinaryField opening.fields opening.recursiveFields) i)
       (evalF M φ (opening.walkedTerm W)) := by
-  obtain ⟨ann,depth,motive,recApp,hyps,calls,bit,fold⟩ := opening.walkedCertificate
+  obtain ⟨depth,motive,recApp,hyps,calls,bit,fold⟩ := opening.walkedCertificate
   have valid : i < opening.fields.length := by
     rw [← fold.walkedLength.1]
     exact (List.getElem?_eq_some_iff.mp hit).1
