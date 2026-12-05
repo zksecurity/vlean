@@ -1,3 +1,4 @@
+/- Identify the installed recursor, constructor, family and equation records. -/
 import Spec.CoreSoundness.Agreements.Environment
 import Spec.Rules.RecursorRows
 import Spec.Rules.InductiveStructural

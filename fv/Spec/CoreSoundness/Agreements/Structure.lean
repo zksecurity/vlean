@@ -1,3 +1,4 @@
+/- Read the eta flag of an installed structure. -/
 import Spec.CoreSoundness.Agreements.Projection
 import Spec.Rules.StructureRows
 

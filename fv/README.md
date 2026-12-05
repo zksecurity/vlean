@@ -20,9 +20,10 @@ is outside the admitted fragment.
 
 Read the trusted files in this order:
 
-1. Spec/Rules/Term.lean and Spec/Rules/Environment.lean for terms and
+1. Spec/Rules/ contains the rules and reserved-declaration identity data. Start with
+   Spec/Rules/Term.lean and Spec/Rules/Environment.lean for terms and
    declaration lookups, then JudgmentRules.lean and Judgments.lean for the rules.
-2. Spec/Rules/NamedSyntax.lean and Spec/CoreSoundness/Agreements/ for
+2. Spec/CoreSoundness/Translation.lean and Spec/CoreSoundness/Agreements/ for
    the translation and its interface with the model.
 3. Spec/CoreSoundness/Claims.lean and Spec/CoreSoundness/Challenge.lean
    for the semantic conclusions.

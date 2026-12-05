@@ -1,3 +1,4 @@
+/- Read the installed projection table at the unindexed single-constructor family. -/
 import Spec.CoreSoundness.Agreements.Environment
 import Spec.Rules.ProjectionRows
 

@@ -1,3 +1,4 @@
+/- Identify the installed K recursor from the published K facts. -/
 import Spec.CoreSoundness.Agreements.Recursor
 
 set_option autoImplicit false
