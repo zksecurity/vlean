@@ -4,7 +4,7 @@ by rule/string.rs. The type templates use positional universe parameters, with
 slot 6 for Nat, slot 7 for List and slots 18/19 for Nat.zero/Nat.succ. The examples assert source derivations.
 -/
 import Spec.Rules.Judgments
-import Spec.CoreExamples.StringTerms
+import Proof.CoreSoundness.WitnessData.Strings
 set_option autoImplicit false
 namespace VLean.Core.Examples
 

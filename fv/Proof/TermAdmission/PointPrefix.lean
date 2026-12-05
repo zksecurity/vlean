@@ -35,8 +35,6 @@ theorem bindParameters {Γ : Context} {n : Names} {E : ConLeche.Env}
    ⟨a.recursorDomain.domain⟩,a.recursorK,⟨a.quotientLift.liftLookup,a.quotientLift.mkLookup⟩,
    ⟨a.quotientInd.indLookup⟩⟩
 
-private abbrev binaryNames := (List.range 14).map (fun i => primitiveName (i+1))
-
 theorem pointAgreements {xs : List Declaration} {Γ : Context} {d : Point} {n : Names}
     {E : ConLeche.Env} (earlier : Admits xs Γ) (fresh : Fresh Γ d.index)
     (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
@@ -50,24 +48,10 @@ theorem pointAgreements {xs : List Declaration} {Γ : Context} {d : Point} {n : 
   obtain ⟨owners,pins⟩ := owned earlier
   obtain ⟨hn,hc,hb⟩ := pins _ fresh
   apply publishAgreements ag owners fresh hn hc hb
-  refine ⟨typeHit, bodyHit, ?_, ?_, fun _ h => nomatch h⟩
-  · let k := ((binaryNames.idxOf? d.name).map (· + 1)).getD 0
-    change 0 < k → k ≤ 14 → n.constant d.index = primitiveName k
-    dsimp only [k]
-    cases h : binaryNames.idxOf? d.name with
-    | none => exact fun no => (Nat.not_lt_zero _ no).elim
-    | some j =>
-      obtain ⟨bound,hit,_⟩ := List.idxOf?_eq_some_iff.mp h
-      have inside := List.getElem_mem (l := binaryNames) bound
-      rw [hit] at inside
-      intro _ _
-      exact (name (List.mem_append_left _ inside)).trans (by simpa [binaryNames] using hit.symm)
-  · intro tag hit
-    by_cases h : d.name = ConLeche.stringOfListName
-    · simp [h] at hit; subst tag; exact (name (h ▸ (by decide))).trans h
-    · by_cases k : d.name = ConLeche.charOfNatName
-      · simp only [ite_eq_right h,ite_eq_left k,Option.some.injEq] at hit; subst tag; exact (name (k ▸ (by decide))).trans k
-      · simp [h,k] at hit
+  refine ⟨typeHit,bodyHit,?_,?_,?_⟩
+  · intro h; exact (Nat.not_lt_zero _ h).elim
+  · intro pin h; cases h
+  · intro pin h; cases h
 
 /-- A canonical transparent definition already present as an auxiliary is
 reused in exactly the same model. Its body law supplies its interpretation. -/

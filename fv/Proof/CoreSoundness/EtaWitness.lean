@@ -27,7 +27,7 @@ private def cv : ConLeche.ConstantVal := ⟨fn,[],.sort (.succ .zero)⟩
 private def ctor : ConLeche.ConstantInfo := .ctorInfo ⟨kn,[],.const fn []⟩ 0 0 fn
 private def recDecl : ConLeche.ConstantInfo :=
   .recInfo ⟨rn,[vn],term names id rt⟩ 2 2 false [⟨kn,0,.plain,term names id (rhs (.param 0))⟩]
-private def block : ConLeche.Declaration := .indDecl [.indInfo cv {},ctor,recDecl] 0
+def block : ConLeche.Declaration := .indDecl [.indInfo cv {},ctor,recDecl] 0
 private def ind : ConLeche.ConstantInfo := .indInfo cv {eta := true,all := [fn],ctors := [kn],neverZero := true}
 private def table : ConLeche.ProjTable := ⟨fn,[],0,kn,0,#[]⟩
 def target : ConLeche.Env := ⟨[recDecl,ctor,ind],[table]⟩

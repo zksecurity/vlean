@@ -103,6 +103,8 @@ import Proof.CoreSoundness.Witness
 import Proof.CoreSoundness.LiteralWitness
 import Proof.CoreSoundness.StringWitness
 
+import Proof.CoreSoundness.SharedWitness
+
 set_option autoImplicit false
 
 namespace VLean.CoreSoundness
@@ -605,7 +607,7 @@ theorem projectionWitness (V : Type _) [ConLeche.SetTheory V] :
 theorem projectionStructureWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ CoreSoundness.Agreements source ds names env ∧
-      let t := Expr.pi Examples.propSort (.pi (.bvar 0) (.bvar 1))
+      let t := Expr.pi (.sort .zero) (.pi (.bvar 0) (.bvar 1))
       let a := Expr.fvar 0 (.const 10 [])
       let x := Expr.fvar 0 t
       let p := Expr.proj 10 0 a
@@ -829,5 +831,20 @@ theorem noUniversalRecursiveProof (V : Type _) [ConLeche.SetTheory V] (source : 
   have mem := ((sem frame).2.2 ConLeche.σ₀ placed).2.2
   change _ ∈ˢ ConLeche.SetModel.piV (univ 0) (fun x : V => x) at mem
   exact not_mem_empty _ (ConLeche.SetModel.app_mem_piV mem (empty_mem_univ 0))
+
+theorem specialRulesWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (env : ConLeche.Env), Nonempty (ConLeche.Model.EnvModel V env) ∧
+      (∃ s ds names e out, CoreSoundness.Agreements s ds names env ∧
+        Recursive.UsesGuard s ds .opaqueHead e true ∧ Recursive.UsesIota s ds .k e out) ∧
+      (∃ s ds names e out, CoreSoundness.Agreements s ds names env ∧
+        Recursive.UsesIota s ds .eta e out) ∧
+      (∃ s ds names e out c v args, CoreSoundness.Agreements s ds names env ∧
+        Spine e (.const c [.zero,v]) args ∧
+        Recursive.Rooted (Recursive.FullRow s ds) (fun reads => Recursive.LiftStep s reads e out)) ∧
+      (∃ s ds names e out, CoreSoundness.Agreements s ds names env ∧
+        Recursive.Rooted (Recursive.FullRow s ds) (fun reads =>
+          QuotientRows.Induction s (Recursive.Red reads) (Recursive.DefEq reads) e out)) ∧
+      (∃ s ds names nat str, CoreSoundness.Agreements s ds names env ∧
+        Core.Check s ds (.natLit 0) (.const nat []) ∧ Core.Check s ds (.strLit "") (.const str [])) := SharedWitness.witness V
 
 end VLean.CoreSoundness

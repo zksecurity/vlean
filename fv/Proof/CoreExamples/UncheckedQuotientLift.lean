@@ -1,5 +1,5 @@
 /- A semantic diagnostic for omitting the representative premise of Quot.lift. -/
-import Spec.CoreExamples.QuotientLiftExamples
+import Proof.CoreSoundness.WitnessData.QuotientLift
 
 set_option autoImplicit false
 namespace VLean.Core.Examples.Lift

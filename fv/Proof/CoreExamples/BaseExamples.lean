@@ -1,10 +1,10 @@
 import Proof.CoreSoundness.FamilyInduction
 import Proof.CoreExamples.NaturalExamples
 import Proof.CoreSoundness.RowViews
-import Spec.CoreExamples.FamilyExamples
+import Proof.CoreSoundness.WitnessData.FamilyFacts
 import Proof.CoreSoundness.QuotientWitness
 import Spec.Rules.StructureRows
-import Spec.CoreExamples.Examples
+import Proof.CoreSoundness.WitnessData.Basics
 import Proof.CoreExamples.StringExamples
 
 set_option autoImplicit false
