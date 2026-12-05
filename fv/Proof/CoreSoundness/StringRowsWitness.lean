@@ -24,7 +24,7 @@ theorem expands : J (.expansion "λ" expanded) := by
 
 theorem stringFieldRoot : Recursive.UsesProjection Large.source Large.tables .string (.proj 0 0 (.strLit "λ")) chars := by
   refine ⟨J,?_,fun _ h => h⟩
-  apply ProjectionRows.ReductionWith.red_proj_string _ _ _ expanded expanded _ "λ" (.inl rfl) expands (.inl rfl)
+  apply ProjectionRows.Reduction.red_proj_string _ _ _ expanded expanded _ "λ" (.inl rfl) expands (.inl rfl)
   · apply fieldView.mpr
     exact ⟨1,0,1,1,0,[],[chars],⟨rfl,.inl ⟨rfl,rfl,rfl⟩⟩,by decide,⟨rfl,.inl ⟨rfl,rfl⟩⟩,
       IotaWitness.spine 1 [] [chars],getOfLookup rfl,⟨rfl,rfl,rfl,.inl ⟨rfl,rfl⟩⟩,rfl,rfl⟩
@@ -43,7 +43,7 @@ private def stringRow : RecursorRows.Row := ⟨8,1,1,0,[one],[],stringPrefix,[],
 
 theorem stringIotaRoot : Recursive.UsesIota Large.source Large.tables .string stringCall stringResult := by
   refine ⟨J,?_,fun _ h => h⟩
-  apply RecursorRows.ReductionWith.red_iota_string _ _ expanded "λ" stringRow
+  apply Core.Recursive.IotaStep.red_iota_string _ _ expanded "λ" stringRow
   · exact ⟨rfl,rfl,IotaWitness.spine _ _ _,⟨rfl,rfl,rfl,rfl⟩⟩
   · exact .inl rfl
   · exact expands

@@ -36,7 +36,7 @@ private theorem tail {a b c : Expr} {present : Bool} (hr : Reduced m n φ a b)
   | true => exact ih rfl w (hr.scope _ sa) sc
 
 theorem checkRow (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
-    (ih : ∀ {f}, facts f → Motive m n φ f) (h : BaseRow s basePremises facts (.check e t)) :
+    (ih : ∀ {f}, facts f → Motive m n φ f) (h : BaseRow s facts (.check e t)) :
     Motive m n φ (.check e t) := by
   have optional {a b : Expr} (h : a = b ∨ Core.Recursive.Red facts a b) : Reduced m n φ a b :=
     Reduced.orEq (red := Core.Recursive.Red facts) (fun h => ih (f := .red _ _) h) h
@@ -96,7 +96,7 @@ theorem checkRow (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
       (instOne op n w.index ▸ ((ih body).2 w so).1)
 
 theorem inferRow (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
-    (ih : ∀ {f}, facts f → Motive m n φ f) (h : BaseRow s basePremises facts (.infer e t)) :
+    (ih : ∀ {f}, facts f → Motive m n φ f) (h : BaseRow s facts (.infer e t)) :
     Motive m n φ (.infer e t) := by
   have optional {a b : Expr} (h : a = b ∨ Core.Recursive.Red facts a b) : Reduced m n φ a b :=
     Reduced.orEq (red := Core.Recursive.Red facts) (fun h => ih (f := .red _ _) h) h
@@ -160,7 +160,7 @@ theorem inferRow (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     exact ⟨InferSemFull.toIO res.1, res.2⟩
 
 theorem defeqRow (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
-    (ih : ∀ {f}, facts f → Motive m n φ f) {mode : Bool} (h : BaseRow s basePremises facts (.defeq e t mode)) :
+    (ih : ∀ {f}, facts f → Motive m n φ f) {mode : Bool} (h : BaseRow s facts (.defeq e t mode)) :
     Motive m n φ (.defeq e t mode) := by
   have optional {a b : Expr} (h : a = b ∨ Core.Recursive.Red facts a b) : Reduced m n φ a b :=
     Reduced.orEq (red := Core.Recursive.Red facts) (fun h => ih (f := .red _ _) h) h

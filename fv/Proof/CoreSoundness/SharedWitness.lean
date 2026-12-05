@@ -97,7 +97,7 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] :
     refine ⟨_,_,_,Lift.checkedCall,.app Lift.fn Lift.proofArg,0,.succ .zero,args,liftAg,?_⟩
     exact ⟨IotaWitness.spine 0 [.zero,.succ .zero] args,_,Recursive.liftBase QuotientLift.checkedRow,
       fun f h => Recursive.fullLegacy (Recursive.strengthenedBase_iff.mp h)⟩
-  · exact ⟨_,_,_,_,_,indAg,_,QuotientWitness.callReduces _,fun _ h => h⟩
+  · exact ⟨_,_,_,_,_,indAg,_,QuotientRows.toInduction (QuotientWitness.callReduces _),fun _ h => h⟩
   · refine ⟨_,_,_,6,0,literalAg,?_,?_⟩
     · exact Recursive.baseFull (.check_nat _ 6 1 _ (by unfold natBounded; decide) rfl
         ⟨by decide,rfl,rfl,rfl⟩ StringWitness.literalSlots.1 ⟨rfl,rfl⟩)

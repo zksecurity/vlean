@@ -64,8 +64,8 @@ theorem certificate : Recursive.IotaCertificate source tables J row := by
 set_option maxHeartbeats 1500000 in
 theorem accIota : J (.red call result) := by
   apply deriveFull
-  apply Core.Recursive.FullRowWith.iota
-  apply RecursorRows.ReductionWith.red_iota _ _ row
+  apply Core.Recursive.FullRow.iota
+  apply Core.Recursive.IotaStep.red_iota _ _ row
   · exact ⟨rfl,rfl,IotaWitness.spine _ _ _,rfl,rfl,rfl⟩
   · exact .inl rfl
   · exact ⟨rfl,rfl,rfl,rfl⟩
@@ -85,8 +85,8 @@ private def clsRow : RecursorRows.Row := ⟨17,16,1,0,[v],[],clsArgs,[],[],clsMa
 
 theorem classIota : J (.red clsCall clsResult) := by
   apply deriveFull
-  apply Core.Recursive.FullRowWith.iota
-  apply RecursorRows.ReductionWith.red_iota _ _ clsRow
+  apply Core.Recursive.FullRow.iota
+  apply Core.Recursive.IotaStep.red_iota _ _ clsRow
   · exact ⟨rfl,rfl,IotaWitness.spine _ _ _,rfl,rfl,rfl⟩
   · exact .inl rfl
   · exact ⟨rfl,rfl,rfl,rfl⟩
@@ -182,7 +182,7 @@ theorem cert : Recursive.IotaCertificate source tables J w := by
 set_option maxHeartbeats 1500000 in
 theorem fires : Recursive.UsesIota source tables .ordinary call out := by
   refine ⟨J,?_,fun _ h => h⟩
-  apply RecursorRows.ReductionWith.red_iota _ _ w
+  apply Core.Recursive.IotaStep.red_iota _ _ w
   · exact ⟨rfl,rfl,IotaWitness.spine _ _ _,rfl,rfl,rfl⟩
   · exact .inl rfl
   · exact ⟨rfl,rfl,rfl,rfl⟩

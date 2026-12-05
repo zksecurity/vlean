@@ -38,7 +38,7 @@ private theorem checkedNames {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.E
       cases row <;> try trivial
       case check_proj =>
         obtain ⟨ty,_,_,_,_,_,_,_,us,_,_,_,_,_,_,_,_,_,typed,_,_,_,_,_,_,_,_,_,_,fty,_⟩ :=
-          ‹ProjectionRows.TypeRowWith ..›
+          ‹ProjectionRows.TypeRow ..›
         exact ⟨found fty,ih (.check _ ty) typed⟩
       case base rule =>
         cases rule <;> try trivial

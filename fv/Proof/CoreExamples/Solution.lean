@@ -31,16 +31,16 @@ theorem compareFreeProjection :
     Core.DefEq env rowDeclarations (.proj 2 3 (.fvar 0 propSort)) (.proj 2 3 (.fvar 0 propSort)) true :=
   fullLegacy BaseExamples.compareFreeProjection
 
-theorem cheapProjection : Core.Normal natEnv rowDeclarations (.proj 2 3 (.const 7 [])) 1 :=
+theorem cheapProjection : Core.Recursive.Normal (Core.Recursive.Full natEnv rowDeclarations) (.proj 2 3 (.const 7 [])) 1 :=
   fullLegacy BaseExamples.cheapProjection
 
-theorem partialRecursor : Core.Normal recEnv rowDeclarations (.const 8 []) 2 :=
+theorem partialRecursor : Core.Recursive.Normal (Core.Recursive.Full recEnv rowDeclarations) (.const 8 []) 2 :=
   fullLegacy BaseExamples.partialRecursor
 
-theorem partialAppliedRecursor : Core.Normal recEnv rowDeclarations (.app (.const 8 []) propSort) 1 :=
+theorem partialAppliedRecursor : Core.Recursive.Normal (Core.Recursive.Full recEnv rowDeclarations) (.app (.const 8 []) propSort) 1 :=
   fullLegacy BaseExamples.partialAppliedRecursor
 
-theorem partialQuotientInd : Core.Normal quotEnv rowDeclarations (.const 0 [.zero]) 1 :=
+theorem partialQuotientInd : Core.Recursive.Normal (Core.Recursive.Full quotEnv rowDeclarations) (.const 0 [.zero]) 1 :=
   fullLegacy BaseExamples.partialQuotientInd
 
 theorem rejectOversizeLiteral (source : Environment) (n : Nat) (ty : Expr)

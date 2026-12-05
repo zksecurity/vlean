@@ -19,13 +19,10 @@ open VLean.CoreSoundness
 open VLean.Core VLean.Core.StructureRows
 open VLean.Core.Recursive (Fact Derivation)
 
-abbrev CoreRow (env : Environment) (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :=
-  Core.Recursive.RowWith (corePremises env ds facts) env ds facts
-
 abbrev CoreTree (env : Environment) (ds : ProjectionRows.Declarations) := Derivation (CoreRow env ds)
 
 abbrev ProjectionReductionRow (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :=
-  ProjectionRows.ReductionWith (projectionFieldCondition ds) ds (Core.Recursive.Red facts) (Core.Recursive.StringExpansion facts)
+  ProjectionRows.Reduction ds (Core.Recursive.Red facts) (Core.Recursive.StringExpansion facts)
 
 end VLean.Core.Recursive
 
@@ -34,7 +31,7 @@ open VLean.Core VLean.Core.StructureRows
 open VLean.Core.Recursive (Fact Derivation)
 
 abbrev CheckedField (ds : ProjectionRows.Declarations) :=
-  ProjectionRows.FieldRowWith (projectionFieldCondition ds) ds
+  ProjectionRows.FieldRow ds
 
 end VLean.CoreSoundness
 
@@ -44,8 +41,7 @@ open VLean.Core VLean.Core.StructureRows
 open VLean.Core.Recursive (Fact Derivation)
 
 abbrev StructureComparisonRow (env : Environment) (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :=
-  EqualityWith (structureHeadCondition ds facts) (unitCondition facts) env ds
-    (Core.Recursive.DefEq facts) (Core.Recursive.Infer facts) (Core.Recursive.Red facts) (Core.Recursive.Normal facts)
+  StructureStep env ds facts
 
 end VLean.Core.Recursive
 
@@ -55,7 +51,7 @@ open VLean.Core VLean.Core.StructureRows
 open VLean.Core.Recursive (Fact Derivation)
 
 abbrev EtaExpansionRow (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :=
-  StructureRows.EtaMajorWith (etaArity ds) ds (Core.Recursive.DefEq facts) (Core.Recursive.Infer facts) (Core.Recursive.Red facts)
+  StructureRows.EtaExpansion ds (Core.Recursive.DefEq facts) (Core.Recursive.Infer facts) (Core.Recursive.Red facts)
 
 end VLean.Core.Recursive
 

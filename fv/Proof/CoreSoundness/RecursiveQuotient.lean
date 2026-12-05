@@ -90,7 +90,7 @@ theorem liftValue {source : Environment} {n : Names} {env : ConLeche.Env} (m : E
 theorem indValue {src : Environment} {n : Names} {env : ConLeche.Env}
     (m : EnvModel V env) (φ : ConLeche.Name → Nat) (ag : EnvironmentAgreement src n env)
     (qa : QuotientIndAgreement src n) (wld : World) (ih : ∀ {i}, inputs i → Motive m n φ i) {e out : Expr}
-    (h : QuotientRows.Reduction src (Core.Recursive.Red inputs) (Core.Recursive.DefEq inputs) .ind e out) :
+    (h : QuotientRows.Induction src (Core.Recursive.Red inputs) (Core.Recursive.DefEq inputs) e out) :
     Scoped wld.available e → RedSem m.M φ wld.depth (term n wld.index e) (term n wld.index out) := by
   intro sc
   let r := wld.index

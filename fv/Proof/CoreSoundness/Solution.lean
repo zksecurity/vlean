@@ -191,7 +191,7 @@ theorem etaFieldValues (V : Type _) [ConLeche.SetTheory V] (source : Environment
 
 theorem etaMajorConstructor (names : Names) (index : Nat → Nat) (ds : ProjectionRows.Declarations)
     (eq : Expr → Expr → Bool → Prop) (infer red : Expr → Expr → Prop) (a b : Expr)
-    (h : StructureRows.EtaMajorWith (Recursive.etaArity ds) ds eq infer red a b) :
+    (h : StructureRows.EtaExpansion ds eq infer red a b) :
     ∃ (c k : Nat) (us : List Level) (params : List Expr) (nf : Nat), ds.ctorOf k c 0 ∧
       ds.indData c params.length 0 1 0 ∧ (∃ q, ds.ctorData k params.length nf q) ∧
       term names index b = ConLeche.Expr.mkAppN (.const (names.constant k) (us.map (level names)))
@@ -216,7 +216,7 @@ theorem quotientIndSound (V : Type _) [ConLeche.SetTheory V] (source : Environme
     (h : QuotientRows.Induction source (Core.Recursive.Red (Recursive.Base source)) (Core.Recursive.DefEq (Recursive.Base source)) e out) :
     ConLeche.Model.Rules.RedSem m.M φ depth (term names index e) (term names index out) := by
   simp only [Recursive.baseRed,Recursive.baseDefEq] at h
-  exact QuotientProof.indSound m φ facts pin index depth h
+  exact QuotientProof.indSound m φ facts pin index depth (QuotientRows.eraseInd h)
 
 theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
@@ -227,7 +227,7 @@ theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
       (∀ ds : RecursorRows.Declarations, Recursive.Full Examples.quotEnv ds
         (.red Examples.quotIndCall (.app Examples.identity Examples.typeSort))) := by
   obtain ⟨names,env,m,ag,ql,ind,ops,h⟩ := QuotientWitness.witness V
-  exact ⟨names,env,m,noFamilyRows ag (fun _ _ _ _ h => h.elim) ql ind,ops,by simpa only [Recursive.baseRed,Recursive.baseDefEq] using h,fun _ => Recursive.quotientIndFires h⟩
+  exact ⟨names,env,m,noFamilyRows ag (fun _ _ _ _ h => h.elim) ql ind,ops,by simpa only [Recursive.baseRed,Recursive.baseDefEq] using QuotientRows.toInduction h,fun _ => Recursive.quotientIndFires h⟩
 
 theorem scopePreservation (env : Environment) (available : Nat → Prop) :
     (∀ e t, Core.Recursive.Red (Recursive.Base env) e t → Scoped available e → Scoped available t) ∧
@@ -401,8 +401,8 @@ theorem projectionConversionWitness (V : Type _) [ConLeche.SetTheory V] :
   let f := Expr.fvar 1 (.pi t (.sort (.succ .zero)))
   have step : Recursive.CoreTree StructureModel.source Examples.rowDeclarations.toDeclarations (.red x a) := by
     apply Recursive.derive
-    apply Core.Recursive.RowWith.reduce
-    apply ProjectionRows.ReductionWith.red_proj (step := Or.inl rfl)
+    apply Core.Recursive.CoreRow.reduce
+    apply ProjectionRows.Reduction.red_proj (step := Or.inl rfl)
     · apply fieldView.mpr
       refine ⟨9,0,1,2,0,[],[a],⟨rfl,rfl,rfl,rfl⟩,by decide,⟨rfl,rfl,rfl⟩,?_,?_,
         ⟨rfl,rfl,rfl,rfl,rfl⟩,rfl,rfl⟩
