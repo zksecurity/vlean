@@ -1,5 +1,5 @@
 /-
-Admission of a single family, with or without recursion or indices,
+Admission of a family block, with or without recursion or indices,
 by the family rule, or a single unindexed type by the empty or
 nonempty direct rules. The recursive direct arm admits C → C
 constructors (direct-unary, rule/inductive.rs:499–501,536–544,570–573,705).
@@ -16,8 +16,10 @@ recursor_check, used by both paths), inspected at
 e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. The direct rules are in
 Families/Direct.lean and Families/RecursiveDirect.lean. Recursive
 fields on the family path use Families/Recursive.lean
-(rule/family.rs:838–899,1033–1257). Mutual and nested
-blocks are outside this relation. Every step publishes a public block.
+(rule/family.rs:838–899,1033–1257). Families/Mutual.lean handles
+blocks with two or more members: they share parameters, motives and minors
+(rule/family.rs:317–345,484–610,733–803). Nested blocks are outside this
+relation. Every step publishes a public block.
 Fixed slot observations are available throughout every step
 (store.rs:316–350,451–556). The context can carry reserved observations
 through a role assignment, including the Nat and successor observations
@@ -27,9 +29,10 @@ to the equation checks. Some circuit guards also require ranked
 RecData before reducing through, or treating as stuck, an application
 of the block's recursor (rule.rs:1253, rule/guard.rs:83–88,210,261). The term context
 does not model this additional gate.
-The former's type is checked before new type facts. Its telescope and the
-constructors see the former (rule/family.rs:21–42,539–543,915).
-The constructors' and recursor's staged type facts are strictly after the
+Each former's type is checked before any block type is staged
+(rule/family.rs:21–42,485–488). The model makes every former type available
+to all former openings and constructor checks (rule/family.rs:539–543,915).
+The constructors' and recursors' staged type facts are strictly after the
 formation cutoff and before publication (rule/family.rs:635–636,915–928
 and rule/nested/publish.rs:250–258). The recursor type and equation checks
 see all these types. The step then publishes equations. Public members
@@ -53,7 +56,7 @@ The surrounding admission relation allocates fresh indices and names.
 It supplies roles after resolving external references in the preceding
 declarations. The caller supplies annotation arities from the same
 history (vlean-hash/src/reserved.rs::binder_annotations). Fresh binders strip wrappers
-at exact arity. Shared parameters reuse the former's variables
+at exact arity. Shared parameters reuse the first former's variables
 (rule.rs:936–964). The opening relation counts those parameters and
 its caller supplies them as the first variables in the result.
 
@@ -64,7 +67,7 @@ Added premises on the family path. The direct paths add none.
 | The carried annotation is a type. | In rule.rs::Rule::telescope, when A differs from X, read Check(X, S) and read Red(S, Sort u) if S is not already that sort. Apply the same gate to fresh and shared binders. | The stripped wrapper argument is a type. Shared parameters carry the type from the former's binder. |
 | An opened index domain is a type. | Carry a Boolean former mode and the family's actual parameter count explicitly through OpenTele in rule.rs::Rule::telescope, its circuit callers, refcheck and trace emission. Only the family former caller sets the mode and binds the count to its parameter list length. The first former opening has an empty shared-parameter array, so it cannot supply this count. In former mode, constrain the position comparison in both directions. At positions at or beyond the count, read Check(A, S) and, when needed, Red(S, Sort u), gating the sort lookup as well. | The kernel forms the entire former type, including every domain of its index telescope. |
 | A generated equation is closed and uses only the recursor's universe parameters. | Retain the metadata from the existing RHS expression read at rule/family.rs:966 (family_expression_axioms), then apply declaration_expr (store.rs:123–127) with ind.u + large (= rec.u at rule/family.rs:479). Mirror the check at refcheck ranked/family.rs:606. | The kernel abstracts the RHS over the prefix and fields, with level parameters from the family and, for large elimination, the motive. |
-| A recursive field is unused by every later walked domain and result index (general recursive certificate only). | Carry recursive-field positions and walked domains through FamilyHyps at rule/family.rs:1127–1159. Check plain domains, actual Pi argument domains A in later recursive and erased views, their chosen terminal reducts, and constructor result indices for occurrences of earlier recursive locals. Mirror the checks in refcheck ranked/family/fields.rs and trace emission/family/hypotheses.rs. No closed telescope needs to be built in the circuit. | Existing occurrence checks make the walked forms block-free apart from recursive targets, whose indices are block-free. A well-typed block-free walked term cannot consume a value of the fresh family. Dependencies the kernel accepts by reducing them away are absent from the walked form; the kernel has no separate U4 guard. |
+| A recursive field is unused by every later walked domain and result index (general recursive and mutual certificates). | Carry earlier recursive positions through FamilyHyps at rule/family.rs:1127–1159. Test the domain entry of each later plain row; argument_domains (actual Pi domains A) and the chosen terminal of each later erased or recursive view; and result_indices. Do not test a view's raw domain or carried variable annotations. Mirror the checks in refcheck ranked/family/fields.rs and trace emission/family/hypotheses.rs. No closed telescope needs to be built. | Existing occurrence checks make walked forms block-free apart from recursive targets, whose indices are block-free. Occurs ignores a proj's structure index (InductiveStructural.lean:34), so this reasoning also uses the absence of the block's IndData and CtorData: projection typing out of the block is unavailable during admission. A well-typed walked term cannot consume a recursive value there. Dependencies the kernel accepts by reducing them away are absent from the walked form; the kernel has no separate U4 guard. |
 
 Slot ranks, spans, seals, declaration commitments and axiom bookkeeping
 are omitted. So are the requirements that an inductive's name is not
@@ -74,6 +77,7 @@ anonymous and that a macro-scoped inductive has a bare sort as its type
 -/
 import Spec.Rules.Families.RecursiveDirect
 import Spec.Rules.Families.Recursive
+import Spec.Rules.Families.Mutual
 
 set_option autoImplicit false
 namespace VLean.Core.Families
@@ -106,6 +110,21 @@ inductive FamilyStep (roles : Roles) (annotations : Nat → Option Nat) (before 
       (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
       -- added: the generated equations are closed over the recursor universe formals.
       (bodies : ∀ c ∈ m.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs) :
+      FamilyStep roles annotations before b (published roles before b)
+
+  | mutual (layout : MutualLayout)
+      -- added: MutualConstructor.separation constrains later uses of recursive fields (U4).
+      (family : MutualFamily roles annotations (withColumns before b roles) b layout)
+      -- Indices identify distinct entries. The surrounding history allocates fresh indices.
+      (indexNames : (b.entries.map (·.constant.index)).Nodup)
+      -- Public names are unique in the slot table (store.rs::public_slot_names).
+      (declNames : (b.entries.map (·.constant.name)).Nodup)
+      -- rule/family.rs:638–644, once per member.
+      (recNames : ∀ m ∈ b.members, m.recursor.name = .str m.former.name "rec")
+      -- declaration_expr checks closed types and their universe arity (store.rs:123–127,476).
+      (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
+      -- added: each generated equation is closed over the recursor universe formals.
+      (bodies : ∀ m ∈ b.members, ∀ c ∈ m.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs) :
       FamilyStep roles annotations before b (published roles before b)
 
   | empty (m : Member)

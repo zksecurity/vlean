@@ -4,14 +4,15 @@ the direct, non-nested block path through family.rs at e26f0ca3. It uses
 the same staged contexts, sort checks and elimination flags as the
 nonrecursive family rule. The structural premises that distinguish the
 two paths are the uniformity check and the fold that pairs recursive
-fields with induction hypotheses and calls.
+fields with induction hypotheses and calls. The recursive opening also
+records LocalsAfter on parameters and fields (rule/family.rs:866); the Rust
+checks it on both paths, while the nonrecursive certificate leaves it implicit.
 
 The added RecursiveSeparation premise mirrors con-leche's U4 guard
 (Kernel/Inductives/Positivity.lean:716–722 and CoreDefs.lean::structUsedLater)
 on the walked constructor telescope. It excludes a recursive field from
-all later walked domains and the result indices. Its uniform-bound use
-is needed for function-valued recursive fields; finite first-order
-accessibility does not need it. Erased fields are ordinary for this test.
+all later walked domains and the result indices. Erased fields are ordinary
+for this test.
 The header of Families.lean records the required circuit change.
 
 The proof records ordered terms instead of arrays and fold rows. Ranks,
@@ -55,7 +56,7 @@ def closeArguments : List Expr → List Expr → Expr → Expr
   | _ :: args, _ :: domains, terminal => closeArguments args domains terminal
 
 /-- U4 on the walked telescope: no later field or result reads a
-recursive field. Local ordering identifies the earlier positions. -/
+recursive field. Earlier and later are the list positions i < j. -/
 def RecursiveSeparation (fields walked recursiveFields resultIndices : List Expr) : Prop :=
   (∀ (i j : Nat) (depth : Nat) (A D : Expr), fields[i]? = some (.fvar depth A) →
     .fvar depth A ∈ recursiveFields → i < j → walked[j]? = some D → usesLocal depth D = false) ∧
@@ -65,10 +66,10 @@ def RecursiveSeparation (fields walked recursiveFields resultIndices : List Expr
 structure RecursiveFieldView (annotations : Nat → Option Nat) (ΓF : Context)
     (b : Block) (m : Member) (params : List Expr) (minDepth : Nat) (domain terminal : Expr)
     (args domains : List Expr) (cursor : Expr) : Prop where
-  -- rule/family.rs:1160–1177
+  -- rule/family.rs:1171–1180
   occurs : Occurs domain [recursiveFamily b m] true
   uniform : Uniform domain [recursiveFamily b m] params (universes b.numUniverses b.large.toNat)
-  -- rule/family.rs:1180–1199
+  -- rule/family.rs:1181–1198
   order : LocalsAfter args minDepth
   opens : Opens annotations ΓF false 0 domain args domains cursor
   reduces : Reduces ΓF cursor terminal
