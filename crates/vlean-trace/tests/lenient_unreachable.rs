@@ -18,12 +18,14 @@ fn sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
 #[test]
 fn lenient_scopes_are_entered_only_by_tests() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let mut files = Vec::new();
+    let root = crates.parent().unwrap();
+    let mut files = vec![root.join("Cargo.toml")];
     sources(crates, &mut files);
     let mut offenders = Vec::new();
     for file in &files {
         let relative = file
             .strip_prefix(crates)
+            .or_else(|_| file.strip_prefix(root))
             .unwrap()
             .to_string_lossy()
             .into_owned();

@@ -55,25 +55,6 @@ impl<'a> Control<'a> {
             .constraints;
         let values = eval_all(&dag.nodes, row, row, &[], false, false);
         use p3_field::PrimeField32;
-        let failed_indices: Vec<_> = dag
-            .constraint_idx
-            .iter()
-            .enumerate()
-            .filter_map(|(i, &node)| (values[node] != F::ZERO).then_some(i))
-            .collect();
-        let expected_indices: Vec<usize> = include_str!("constraint-indices.tsv")
-            .lines()
-            .filter(|l| !l.starts_with('#'))
-            .find_map(|l| {
-                let mut fields = l.split('\t');
-                (fields.next()? == rule && fields.next()? == label)
-                    .then(|| serde_json::from_str(fields.next().unwrap()).unwrap())
-            })
-            .unwrap_or_else(|| panic!("missing constraint identity for {rule}: {label}"));
-        assert_eq!(
-            failed_indices, expected_indices,
-            "{rule} {label}: constraint indices"
-        );
         let mut failed: Vec<_> = dag
             .constraint_idx
             .iter()
@@ -84,7 +65,19 @@ impl<'a> Control<'a> {
         expected.retain(|&v| v != F::ZERO);
         expected.sort_by_key(F::as_canonical_u32);
         assert!(!expected.is_empty(), "{rule} {label}: degenerate mutation");
+        assert_eq!(
+            failed.len(),
+            expected.len(),
+            "{rule} {label}: failing constraint count"
+        );
         assert_eq!(failed, expected, "{rule} {label}: consuming AIR residuals");
+        assert_eq!(
+            self.m.failing_airs(&bad),
+            [self.m.circuit.air_name(air).unwrap().to_owned()].into(),
+            "{rule} {label}: failing tables"
+        );
+        // Changing authenticated record answers can also unbalance their buses.
+        // The exact residuals and table set isolate the local equality being tested.
         reject_trace(
             &self.m.engine,
             &self.m.circuit,

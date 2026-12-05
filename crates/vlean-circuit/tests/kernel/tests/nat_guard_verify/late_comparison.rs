@@ -677,3 +677,74 @@ fn guarded_lambda_check_and_k_sort_reduction_require_the_exact_provider() {
         assert!(rejected(&m, rule, &cert).contains("premise 8"));
     }
 }
+
+#[test]
+fn unit_lambda_with_a_non_pi_type_skips_the_guarded_check() {
+    let m = Mutations::new();
+    let mut t = Comparison::from_certificate(emit(VERIFY, &["verUnitApp"]));
+    let mut row = t
+        .cert
+        .rules
+        .iter()
+        .find(|r| r.rule == "defeq-unit")
+        .unwrap()
+        .clone();
+    let non_pi = t.prop;
+    let b = t.expr(
+        ExprNode::Lam {
+            domain: t.prop,
+            body: t.var,
+        },
+        0,
+        0,
+    );
+    let normal = t.normal(b, 2);
+    let a = number(&row, "a");
+    let target_type = number(&row, "T");
+    for (field, value) in [
+        ("b", b),
+        ("B", non_pi),
+        ("b_head", b),
+        ("b_args", t.nil),
+        ("check_lambda", 0),
+        ("strict", 1),
+        ("premise_4_rank", 0),
+        ("premise_5_rank", 0),
+        ("premise_7_rank", normal),
+    ] {
+        row.fields.insert(field.into(), Field::Integer(value));
+    }
+    row.fields.remove("premise_8_rank");
+    let rank = t.cert.rules.iter().filter_map(|r| r.rank).max().unwrap() + 1;
+    row.rank = Some(rank);
+    t.cert.rules.push(row);
+    // As in the neighbouring controls, the judgment boundary supplies the type
+    // assumptions. There is deliberately no Check(b, B) provider.
+    let cert = t.finish_judgment(
+        &[
+            (JudgmentKind::Infer, b, non_pi),
+            (JudgmentKind::DefEq, target_type, non_pi),
+        ],
+        JudgmentKind::DefEq,
+        a,
+        b,
+        rank,
+    );
+    assert!(matches!(
+        cert.stores.expressions.rows[b as usize].node.node,
+        ExprNode::Lam { .. }
+    ));
+    assert!(!matches!(
+        cert.stores.expressions.rows[non_pi as usize].node.node,
+        ExprNode::Pi { .. }
+    ));
+    assert_eq!(number(cert.rules.last().unwrap(), "check_lambda"), 0);
+    let control = verdict(&m, &cert);
+    assert!(
+        control.reference.is_ok() && control.failing.is_empty() && control.unbalanced.is_empty(),
+        "lambda with non-Pi type: {:?} {:?} {:?}",
+        control.reference,
+        control.failing,
+        control.unbalanced
+    );
+}

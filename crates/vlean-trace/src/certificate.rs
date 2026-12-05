@@ -1840,7 +1840,7 @@ pub fn emit_batch<'a>(
 }
 
 #[cfg(test)]
-mod review_tests {
+mod recording_failure_tests {
     use super::*;
     #[test]
     fn diagnostic_text_does_not_imply_resource_limit() {
