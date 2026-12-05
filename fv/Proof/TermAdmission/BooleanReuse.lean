@@ -15,13 +15,13 @@ def referenceNames : Names :=
   ⟨fun i => [boolName,boolFalseName,boolTrueName,boolName.str "rec"][i]?.getD (.num .anonymous i),
     .num .anonymous⟩
 
-private def localNames (h : Reserved.History) (m : Member) : Reserved.History :=
+def localNames (h : Reserved.History) (m : Member) : Reserved.History :=
   fun i => if i = m.former.index then some boolName else h i
 
-private theorem matchFields {h : Reserved.History} {b : Block} {m : Member}
+theorem matchFields {h : Reserved.History} {b : Block} {m : Member}
     (members : b.members = [m]) (name : m.former.name = boolName)
     (matched : Reserved.blockMatches h b = true) :
-    ∃ c₀ c₁, m.ctors = [c₀,c₁] ∧ b.numUniverses = 0 ∧ c₀.name = boolFalseName ∧ c₁.name = boolTrueName ∧
+    ∃ c₀ c₁, m.ctors = [c₀,c₁] ∧ b.numUniverses = 0 ∧ b.numParams = 0 ∧ c₀.name = boolFalseName ∧ c₁.name = boolTrueName ∧
       Reserved.namedTerm (localNames h m) [] m.former.type = .sort (.succ .zero) ∧
       Reserved.namedTerm (localNames h m) [] c₀.type = .const boolName [] ∧
       Reserved.namedTerm (localNames h m) [] c₁.type = .const boolName [] := by
@@ -37,12 +37,12 @@ private theorem matchFields {h : Reserved.History} {b : Block} {m : Member}
   subst xs
   have xMatch := matched.2 x boolFalseName (.const boolName []) (by rw [r]; exact .head _)
   have yMatch := matched.2 y boolTrueName (.const boolName []) (by rw [r]; exact .tail _ (.head _))
-  exact ⟨x,y,r,matched.1.1.2.1,xMatch.1.1,yMatch.1.1,matched.1.1.2.2,xMatch.2,yMatch.2⟩
+  exact ⟨x,y,r,matched.1.1.2.1,matched.1.1.1.symm,xMatch.1.1,yMatch.1.1,matched.1.1.2.2,xMatch.2,yMatch.2⟩
 
 private theorem predecessorLevel {n : Names} {l : Level} (h : level n l = .zero) : l = .zero := by
   cases l <;> simp_all [level]
 
-private theorem sourceSort {h : Reserved.History} {m : Member} {l : Level}
+theorem sourceSort {h : Reserved.History} {m : Member} {l : Level}
     (raw : m.former.type = .sort l)
     (read : Reserved.namedTerm (localNames h m) [] m.former.type = .sort (.succ .zero)) :
     l = .succ .zero := by
@@ -76,7 +76,7 @@ theorem recursorSyntaxOfMatch {roles ann before b m n} {h : Reserved.History}
     (matched : Reserved.blockMatches h b = true)
     (names : ∀ e ∈ b.entries, n.constant e.constant.index = e.constant.name) :
     RecursorSyntax b m n := by
-  obtain ⟨a,c,ctors,u,aName,cName,formerRead,aRead,cRead⟩ := matchFields family.single name matched
+  obtain ⟨a,c,ctors,u,_,aName,cName,formerRead,aRead,cRead⟩ := matchFields family.single name matched
   have mAt : (m,0) ∈ b.members.zipIdx :=
     List.mk_mem_zipIdx_iff_getElem?.mpr (by rw [family.single]; rfl)
   have fMem : (⟨m.former,.former 0,b.numUniverses⟩ : Entry) ∈ b.entries :=

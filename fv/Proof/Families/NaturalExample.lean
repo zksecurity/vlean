@@ -27,32 +27,55 @@ def succTail := Expr.app (.app (.bvar 1) (.bvar 0)) (apps R [.bvar 3,.bvar 2,.bv
 def succBody := directRecursiveBody N R 2 1
 def wrap (body : Expr) := Expr.lam motType (.lam zType (.lam sType body))
 
-def zeroCtor : Constructor := ⟨⟨1,ConLeche.natZeroName,N⟩,0,wrap zeroBody⟩
-def succCtor : Constructor := ⟨⟨2,ConLeche.natSuccName,.pi N N⟩,1,wrap succBody⟩
-def member : Member := ⟨⟨0,ConLeche.natName,.sort L⟩,0,[zeroCtor,succCtor],
-  ⟨3,ConLeche.natName.str "rec",recType⟩,false⟩
-def block : Block := ⟨0,0,[member],true,true⟩
+-- The same block under any root spelling. Canonical Nat uses ConLeche.natName.
+section Spelling
+variable (root : ConLeche.Name)
 
-def formEntry : Entry := ⟨member.former,.former 0,0⟩
-def zeroEntry : Entry := ⟨zeroCtor.toConstant,.ctor 0 0,0⟩
-def succEntry : Entry := ⟨succCtor.toConstant,.ctor 0 1,0⟩
-def recEntry : Entry := ⟨member.recursor,.recursor 0,1⟩
+def zeroCtorAt : Constructor := ⟨⟨1,root.str "zero",N⟩,0,wrap zeroBody⟩
+def succCtorAt : Constructor := ⟨⟨2,root.str "succ",.pi N N⟩,1,wrap succBody⟩
+def memberAt : Member := ⟨⟨0,root,.sort L⟩,0,[zeroCtorAt root,succCtorAt root],
+  ⟨3,root.str "rec",recType⟩,false⟩
+def blockAt : Block := ⟨0,0,[memberAt root],true,true⟩
 
-def names : Names :=
-  ⟨fun i => [ConLeche.natName,ConLeche.natZeroName,ConLeche.natSuccName,ConLeche.natName.str "rec"].getD i .anonymous,
+def formEntryAt : Entry := ⟨(memberAt root).former,.former 0,0⟩
+def zeroEntryAt : Entry := ⟨(zeroCtorAt root).toConstant,.ctor 0 0,0⟩
+def succEntryAt : Entry := ⟨(succCtorAt root).toConstant,.ctor 0 1,0⟩
+def recEntryAt : Entry := ⟨(memberAt root).recursor,.recursor 0,1⟩
+
+def namesAt : Names :=
+  ⟨fun i => [root,root.str "zero",root.str "succ",root.str "rec"].getD i .anonymous,
     fun _ => .anonymous⟩
 
-theorem typeBounds : ∀ e ∈ block.entries, Closed e.universes e.constant.type := by
+theorem typeBoundsAt : ∀ e ∈ (blockAt root).entries, Closed e.universes e.constant.type := by
   intro e mem
-  change e ∈ [formEntry,zeroEntry,succEntry,recEntry] at mem
+  change e ∈ [formEntryAt root,zeroEntryAt root,succEntryAt root,recEntryAt root] at mem
   simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
-  rcases mem with rfl | rfl | rfl | rfl <;> exact ⟨rfl,rfl,by decide⟩
+  rcases mem with rfl | rfl | rfl | rfl <;> exact ⟨rfl,rfl,Nat.le_of_ble_eq_true rfl⟩
 
-theorem namesMatch : ∀ e ∈ block.entries, names.constant e.constant.index = e.constant.name := by
+theorem namesMatchAt : ∀ e ∈ (blockAt root).entries,
+    (namesAt root).constant e.constant.index = e.constant.name := by
   intro e mem
-  change e ∈ [formEntry,zeroEntry,succEntry,recEntry] at mem
+  change e ∈ [formEntryAt root,zeroEntryAt root,succEntryAt root,recEntryAt root] at mem
   simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
   rcases mem with rfl | rfl | rfl | rfl <;> rfl
+
+end Spelling
+
+abbrev zeroCtor : Constructor := zeroCtorAt ConLeche.natName
+abbrev succCtor : Constructor := succCtorAt ConLeche.natName
+abbrev member : Member := memberAt ConLeche.natName
+abbrev block : Block := blockAt ConLeche.natName
+abbrev formEntry : Entry := formEntryAt ConLeche.natName
+abbrev zeroEntry : Entry := zeroEntryAt ConLeche.natName
+abbrev succEntry : Entry := succEntryAt ConLeche.natName
+abbrev recEntry : Entry := recEntryAt ConLeche.natName
+abbrev names : Names := namesAt ConLeche.natName
+
+theorem typeBounds : ∀ e ∈ block.entries, Closed e.universes e.constant.type :=
+  typeBoundsAt ConLeche.natName
+
+theorem namesMatch : ∀ e ∈ block.entries, names.constant e.constant.index = e.constant.name :=
+  namesMatchAt ConLeche.natName
 
 theorem canonicalTypes :
     term (declarationNames names []) id member.former.type = ConLeche.natA.toConstantVal.type ∧
@@ -63,12 +86,15 @@ theorem canonicalTypes :
     term (declarationNames names [ConLeche.uN]) id succCtor.rhs = ConLeche.Semantics.natRecSuccRule.rhs :=
   ⟨rfl,rfl,rfl,rfl,rfl,rfl⟩
 
-private abbrev Staged (Γ : Context) (roles : Roles) := withTypes Γ block roles block.entries
+section Proofs
+variable (root : ConLeche.Name)
+
+private abbrev Staged (Γ : Context) (roles : Roles) := withTypes Γ (blockAt root) roles (blockAt root).entries
 
 variable {Γ : Context} {roles : Roles}
 
-private theorem stored (e : Entry) (mem : e ∈ block.entries) :
-    (Staged Γ roles).1.constType e.constant.index e.universes e.constant.type 0 :=
+private theorem stored (e : Entry) (mem : e ∈ (blockAt root).entries) :
+    (Staged root Γ roles).1.constType e.constant.index e.universes e.constant.type 0 :=
   Or.inr ⟨e,mem,rfl,rfl,rfl⟩
 
 private theorem fromType {k : Nat} {t : Expr} (hit : Γ.1.constType k 0 t 0)
@@ -115,11 +141,11 @@ private theorem sortRecursor (former : Core.Check Γ.1 Γ.2 N (.sort L))
     (w := .imax (.max L (.succ U)) U) (by familyImaxFact) rfl⟩
 
 theorem formed :
-    ∃ u, Core.Check (Staged Γ roles).1 (Staged Γ roles).2 recType (.sort u) := by
+    ∃ u, Core.Check (Staged root Γ roles).1 (Staged root Γ roles).2 recType (.sort u) := by
   apply sortRecursor
-  · exact fromType (stored formEntry (.head _)) rfl rfl rfl
-  · exact fromType (stored zeroEntry (.tail _ (.head _))) rfl rfl rfl
-  · exact fromType (stored succEntry (.tail _ (.tail _ (.head _)))) rfl rfl rfl
+  · exact fromType (stored root (formEntryAt root) (.head _)) rfl rfl rfl
+  · exact fromType (stored root (zeroEntryAt root) (.tail _ (.head _))) rfl rfl rfl
+  · exact fromType (stored root (succEntryAt root) (.tail _ (.tail _ (.head _)))) rfl rfl rfl
 
 def minorZ := Expr.fvar 1 (.app mot Z)
 def localSucc := Expr.pi N (.pi (.app mot (.bvar 0)) (.app mot (.app S (.bvar 1))))
@@ -161,11 +187,11 @@ private theorem succLevels : LInstS (wrap succBody) [U] (wrap succBody) := by
           (.linsts_app _ _ _ _ _ rfl (.linsts_skip _ _ rfl rfl) ca))))
 
 private theorem recApplied :
-    Core.Infer (Staged Γ roles).1 (Staged Γ roles).2 (apps R pre) (.pi N (.app mot (.bvar 0))) := by
-  let G := Staged Γ roles
+    Core.Infer (Staged root Γ roles).1 (Staged root Γ roles).2 (apps R pre) (.pi N (.app mot (.bvar 0))) := by
+  let G := Staged root Γ roles
   have head : Core.Infer G.1 G.2 R recType :=
     baseFull (.infer_const _ _ 0 _ _ _ rfl
-      (stored recEntry (.tail _ (.tail _ (.tail _ (.head _))))) recLevels ⟨rfl,rfl⟩)
+      (stored root (recEntryAt root) (.tail _ (.tail _ (.tail _ (.head _))))) recLevels ⟨rfl,rfl⟩)
   have f := appInfer (Γ := G) (x := mot) (A := motType)
     (B := .pi zType (.pi sType recEnd)) head rfl (by decide) ⟨rfl,rfl⟩
   have g := appInfer (Γ := G) (x := minorZ) (A := .app mot Z)
@@ -194,35 +220,35 @@ private theorem succClosed : CloseLam Abs opened (pre ++ [fld]) (wrap succBody) 
     simp [closable,agrees,close,bind,opened,call,pre,apps,fld,minorS,minorZ,mot,motType,
       localSucc,N,Z,S,R,Expr.lbr,Expr.fvb])
 
-private theorem zeroEquation : DirectEquation (Staged Γ roles) block member zeroCtor pre [] minorZ := by
+private theorem zeroEquation : DirectEquation (Staged root Γ roles) (blockAt root) (memberAt root) (zeroCtorAt root) pre [] minorZ := by
   refine ⟨rfl,rfl,orderedPre,zeroClosed,?_⟩
   refine ⟨⟨wrap zeroBody,zeroBody,minorZ,.app mot Z,.app mot Z,zeroLevels,?_,?_,?_,?_,Or.inl rfl⟩⟩
   · exact .lam_tail_step _ _ _ _ (.lam_tail_step _ _ _ _ (.lam_tail_step _ _ _ _ (.lam_tail_nil _)))
   · exact plugCorrect _ rfl _ 0 (by decide)
-  · exact appInfer (Γ := Staged Γ roles) (x := Z) (A := N) (B := .app mot (.bvar 0))
-      recApplied rfl (by decide) ⟨rfl,rfl⟩
+  · exact appInfer (Γ := Staged root Γ roles) (x := Z) (A := N) (B := .app mot (.bvar 0))
+      (recApplied root) rfl (by decide) ⟨rfl,rfl⟩
   · exact baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩)
 
-private theorem succEquation : DirectEquation (Staged Γ roles) block member succCtor pre [fld] opened := by
+private theorem succEquation : DirectEquation (Staged root Γ roles) (blockAt root) (memberAt root) (succCtorAt root) pre [fld] opened := by
   refine ⟨rfl,rfl,orderedField,succClosed,?_⟩
   refine ⟨⟨wrap succBody,succTail,opened,.app mot lhsField,.app mot lhsField,succLevels,?_,?_,?_,?_,Or.inl rfl⟩⟩
   · exact .lam_tail_step _ _ _ _ (.lam_tail_step _ _ _ _ (.lam_tail_step _ _ _ _
       (.lam_tail_step _ _ _ _ (.lam_tail_nil _))))
   · exact plugCorrect _ rfl _ 0 (by decide)
-  · exact appInfer (Γ := Staged Γ roles) (x := lhsField) (A := N) (B := .app mot (.bvar 0))
-      recApplied rfl (by decide) ⟨rfl,rfl⟩
-  · let G := Staged Γ roles
+  · exact appInfer (Γ := Staged root Γ roles) (x := lhsField) (A := N) (B := .app mot (.bvar 0))
+      (recApplied root) rfl (by decide) ⟨rfl,rfl⟩
+  · let G := Staged root Γ roles
     have head : Core.Infer G.1 G.2 minorS localSucc := baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩)
     have first := appInfer (Γ := G) (x := fld) (A := N)
       (B := .pi (.app mot (.bvar 0)) (.app mot (.app S (.bvar 1)))) head rfl (by decide) ⟨rfl,rfl⟩
     exact appInfer (Γ := G) (x := call) (A := .app mot fld) (B := .app mot lhsField)
       first rfl (by decide) ⟨rfl,rfl⟩
 
-theorem certificate (ann : Nat → Option Nat) (Γ : Context) (roles : Roles) :
-    DirectRecursiveMember roles ann (withColumns Γ block roles) block member := by
-  let before := withColumns Γ block roles
-  refine ⟨rfl,rfl,rfl,by decide,rfl,rfl,?_⟩
-  refine ⟨L,[zType,sType],[false,true],rfl,Or.inl ⟨.lp_succ _,rfl⟩,⟨rfl,rfl,formed⟩,rfl,rfl,?_⟩
+theorem certificateAt (ann : Nat → Option Nat) (Γ : Context) (roles : Roles) :
+    DirectRecursiveMember roles ann (withColumns Γ (blockAt root) roles) (blockAt root) (memberAt root) := by
+  let before := withColumns Γ (blockAt root) roles
+  refine ⟨rfl,rfl,rfl,Nat.le_of_ble_eq_true rfl,rfl,rfl,?_⟩
+  refine ⟨L,[zType,sType],[false,true],rfl,Or.inl ⟨.lp_succ _,rfl⟩,⟨rfl,rfl,formed root⟩,rfl,rfl,?_⟩
   intro j c minor flag atC atM atF
   cases j with
   | zero =>
@@ -231,7 +257,7 @@ theorem certificate (ann : Nat → Option Nat) (Γ : Context) (roles : Roles) :
     obtain rfl := Option.some.inj atF
     exact .ordinary ⟨⟨none,.nullary rfl rfl,rfl,
       .lam_prefix_step _ _ _ _ _ (.lam_prefix_step _ _ _ _ _
-        (.lam_prefix_step _ _ _ _ _ (.lam_prefix_nil _ _)))⟩,pre,[],minorZ,zeroEquation⟩
+        (.lam_prefix_step _ _ _ _ _ (.lam_prefix_nil _ _)))⟩,pre,[],minorZ,zeroEquation root⟩
   | succ j =>
     cases j with
     | zero =>
@@ -239,7 +265,13 @@ theorem certificate (ann : Nat → Option Nat) (Γ : Context) (roles : Roles) :
       obtain rfl := Option.some.inj atM
       obtain rfl := Option.some.inj atF
       exact .recursive rfl rfl rfl (.lam_prefix_step _ _ _ _ _ (.lam_prefix_step _ _ _ _ _
-        (.lam_prefix_step _ _ _ _ _ (.lam_prefix_nil _ _)))) ⟨pre,[fld],opened,succEquation⟩
-    | succ j => simp [member] at atC
+        (.lam_prefix_step _ _ _ _ _ (.lam_prefix_nil _ _)))) ⟨pre,[fld],opened,succEquation root⟩
+    | succ j => simp [memberAt] at atC
+
+end Proofs
+
+theorem certificate (ann : Nat → Option Nat) (Γ : Context) (roles : Roles) :
+    DirectRecursiveMember roles ann (withColumns Γ block roles) block member :=
+  certificateAt ConLeche.natName ann Γ roles
 
 end VLean.Core.Families.Example.Natural

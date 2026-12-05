@@ -28,6 +28,6 @@ theorem indexedFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
   refine ⟨_,⟨_,reaches⟩,indexedBlock,indexedMember,rfl,rfl,rfl,?_,trivial⟩
   intro d mem
   obtain rfl : d = .family indexedBlock := List.mem_singleton.mp mem
-  exact ⟨rfl,notProtected⟩
+  exact .inl notProtected
 
 end VLean.TermAdmission

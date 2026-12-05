@@ -228,6 +228,6 @@ theorem propFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
   refine ⟨_,⟨_,PropFamily.reaches⟩,_,_,_,_,rfl,rfl,rfl,rfl,rfl,rfl,rfl,?_,trivial⟩
   intro d mem
   obtain rfl := List.mem_singleton.mp mem
-  exact ⟨rfl,PropFamily.notProtected⟩
+  exact .inl PropFamily.notProtected
 
 end VLean.TermAdmission

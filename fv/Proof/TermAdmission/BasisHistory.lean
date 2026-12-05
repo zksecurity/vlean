@@ -1,0 +1,106 @@
+import Proof.TermAdmission.ReservedCoverage
+
+set_option autoImplicit false
+namespace VLean.TermAdmission.SmallBasis
+open Core Core.Admission CoreSoundness
+open ConLeche.Model
+
+private theorem prefixSuffix {xs prior rest : List Declaration}
+    (order : xs.reverse = prior.reverse ++ rest) : prior <:+ xs :=
+  ⟨rest.reverse, by simpa using (congrArg List.reverse order).symm⟩
+
+private theorem unallocated {prior : List Declaration} {before : Families.Context}
+    (reaches : Admits prior before) {i : Nat} (fresh : Fresh before i)
+    {p : Point} (member : Declaration.point p ∈ prior) : p.index ≠ i := by
+  intro eq
+  have inHistory : (p.index,p.name) ∈ historyEntries prior :=
+    List.mem_flatMap.mpr ⟨.point p,member,List.mem_singleton_self _⟩
+  obtain ⟨u,t,q,typed⟩ := (typeInHistory reaches i).mpr ⟨p.name,eq ▸ inHistory⟩
+  exact fresh u t q typed
+
+def PointNames : List ConLeche.Name :=
+  [.str .anonymous "optParam", .str .anonymous "outParam", .str .anonymous "semiOutParam",ConLeche.eagerReduceName]
+
+private theorem pointInstall {k : ConLeche.Name} (member : k ∈ PointNames) :
+    PointInstallName k ∧ env.find? k = none := by
+  simp only [PointNames,List.mem_cons,List.mem_nil_iff,or_false] at member
+  rcases member with rfl | rfl | rfl | rfl <;> exact ⟨PointInstallName.wrapper (by decide),rfl⟩
+
+private theorem pointMatchProtected {h : Reserved.History} {p : Point}
+    (ok : Reserved.pointMatches h p = true) : p.name ∈ Reserved.protectedNames := by
+  apply Classical.byContradiction
+  intro off
+  have ne (k : ConLeche.Name) (pin : k ∈ Reserved.protectedNames) : p.name ≠ k := fun eq => off (eq.symm ▸ pin)
+  have empty : Reserved.record p.name = none := by
+    simp only [Reserved.record,ne (.str .anonymous "optParam") (by decide),ne (.str .anonymous "outParam") (by decide),
+      ne (.str .anonymous "semiOutParam") (by decide),ne ConLeche.eagerReduceName (by decide),or_self,if_false]
+  simp [Reserved.pointMatches,empty] at ok
+
+/-- At each prefix carry both its model and the remaining sequential premise
+under exactly the axiom values chosen so far. The family handler receives
+that valuation. Quotient installation uses the same handler as the fixed
+valuation fold. -/
+theorem buildSequentialOnBasis {V : Type _} [ConLeche.SetTheory V] {xs : List Declaration}
+    {final : Families.Context} (hist : Admits xs final)
+    (ax : Sequential V xs.reverse [] (fun _ _ => ConLeche.SetTheory.empty))
+    (points : ∀ p, Declaration.point p ∈ xs → p.name ∈ Reserved.protectedNames → p.name ∈ PointNames)
+    (families : ∀ a, FamilyExtensions V xs a env) :
+    ∃ a, Nonempty (HistoryModel V xs final (basisNames xs) a env) := by
+  obtain ⟨initial,initialCover⟩ := modeled V
+  suffices fold : ∀ {prior before}, Admits prior before → ∀ {rest}, xs.reverse = prior.reverse ++ rest →
+      ∃ (a : Nat → List Nat → V) (_ : HistoryModel V prior before (basisNames xs) a env),
+        Sequential V rest prior a by
+    obtain ⟨a,s,_⟩ := fold hist (rest := []) (by simp)
+    exact ⟨a,⟨s⟩⟩
+  intro prior before step
+  induction step with
+  | empty =>
+    intro rest order
+    have eq : xs.reverse = rest := order
+    exact ⟨_,HistoryModel.empty (fun _ _ => historyNamesInjective hist _) _
+      initial initialCover,eq ▸ ax⟩
+  | @point prior before after p prev _ step ih =>
+    intro rest order
+    have suffix := prefixSuffix order
+    have prevOrder : xs.reverse = prior.reverse ++ .point p :: rest := by
+      simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using order
+    obtain ⟨a,s,next⟩ := ih prevOrder
+    have advance (v : Nat → List Nat → V) (m : HistoryModel V prior before (basisNames xs) v env)
+        (real : p.value = .axiomDecl → AxiomMembership m.model.normalize.M (basisNames xs) p (v p.index)) :=
+      pointOnHistory (base := env) hist suffix m step prev real (by
+        intro matched _ blocked
+        have protectedName := pointMatchProtected matched
+        have present : Declaration.point p ∈ xs := by
+          obtain ⟨older,eq⟩ := suffix
+          exact eq ▸ List.mem_append_right _ (.head _)
+        obtain ⟨safe,absent⟩ := pointInstall (points p present protectedName)
+        exact (blocked.elim (fun h => h absent) (fun h => h safe)).elim)
+    by_cases isAxiom : p.value = .axiomDecl
+    · have choose := by simpa only [Sequential, isAxiom, PointValue.body?, Option.isNone, ite_true] using next
+      obtain ⟨v,member,remaining⟩ := choose _ _ _ s.normalizedInterprets
+      let updated := fun i => if i = p.index then v else a i
+      have fresh : Fresh before p.index := by cases step; assumption
+      let model := s.withValuation (b := updated) (fun q mem => by
+        simp only [updated, ite_eq_right (unallocated prev fresh mem)])
+      obtain ⟨installed⟩ := advance updated model (fun _ => by
+        simpa only [model, HistoryModel.withValuation, updated, ite_eq_left rfl] using member)
+      exact ⟨updated,installed,remaining⟩
+    · have bodyPresent : p.value.body?.isNone = false := by cases h : p.value <;> simp_all [PointValue.body?]
+      obtain ⟨installed⟩ := advance a s (fun h => (isAxiom h).elim)
+      exact ⟨a,installed,by simpa only [Sequential,bodyPresent,Bool.false_eq_true,ite_false] using next⟩
+  | @quotient prior before after d prev _ step ih =>
+    intro rest order
+    have prevOrder : xs.reverse = prior.reverse ++ .quotient d :: rest := by
+      simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using order
+    obtain ⟨a,s,next⟩ := ih prevOrder
+    obtain ⟨installed⟩ := HistoryModel.quotientAt (base := env) hist (prefixSuffix order) s prev step
+    exact ⟨a,installed,by simpa only [Sequential] using next⟩
+  | @family prior before after b prev fresh names auth step ih =>
+    intro rest order
+    have prevOrder : xs.reverse = prior.reverse ++ .family b :: rest := by
+      simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using order
+    obtain ⟨a,s,next⟩ := ih prevOrder
+    obtain ⟨installed⟩ := families a (prefixSuffix order) prev fresh names auth step s
+    exact ⟨a,installed,by simpa only [Sequential] using next⟩
+
+end VLean.TermAdmission.SmallBasis
