@@ -2,14 +2,12 @@
 signatures in Lean 4.36.0. verify.py compares each complete record with every
 occurrence in the reference exports under tests/lean. Universe parameters are positional.
 A prior index receives a canonical name after its declaration identity matches. -/
-import Spec.Rules.PointDeclarations
+import Spec.TermAdmission.PointDeclarations
 import Spec.CoreSoundness.Translation
 
 set_option autoImplicit false
 namespace VLean.Core.Admission.Reserved
 open CoreSoundness
-abbrev History := Nat → Option ConLeche.Name
-
 def protectedNames : List ConLeche.Name :=
   let root := ConLeche.Name.str .anonymous
   (List.range 14).map (fun i => primitiveName (i+1)) ++
@@ -37,21 +35,19 @@ def record (name : ConLeche.Name) : Option ConLeche.Declaration :=
     definition (.forallE A (.forallE x y)) (.lam A (.lam x x))
   else none
 
--- Unknown indices and out-of-range universe parameters translate to .anonymous.
--- Such a reference cannot match the type or body of any reserved record above.
-def namedTerm (h : History) (ps : List ConLeche.Name) (e : Expr) :=
-  term ⟨fun i => (h i).getD .anonymous,fun i => ps[i]?.getD .anonymous⟩ id e
+-- These definitions refer to no declarations. A reference to a constant
+-- or an out-of-range universe parameter cannot match the reserved term.
+def namedTerm (ps : List ConLeche.Name) (e : Expr) :=
+  term ⟨fun _ => .anonymous,fun i => ps[i]?.getD .anonymous⟩ id e
 
 -- Compare the declared name, the arity and the type with positional universe parameters.
-def matchesType (h : History) (d : Point) (cv : ConLeche.ConstantVal) :=
-  d.name == cv.name && d.universes == cv.levelParams.length && namedTerm h cv.levelParams d.type == cv.type
+def matchesType (d : Point) (cv : ConLeche.ConstantVal) :=
+  d.name == cv.name && d.universes == cv.levelParams.length && namedTerm cv.levelParams d.type == cv.type
 
-def pointMatches (h : History) (d : Point) : Bool :=
-  let ty := matchesType h d
+def pointMatches (d : Point) : Bool :=
   match record d.name, d.value with
-  | some (.axiomDecl cv), .axiomDecl | some (.thmDecl cv _), .theoremDecl _ => ty cv
-  | some (.defnDecl cv rhs _), .definition v | some (.opaqueDecl cv rhs), .opaqueDecl v =>
-    ty cv && namedTerm h cv.levelParams v == rhs
+  | some (.defnDecl cv rhs _), .definition v =>
+    matchesType d cv && namedTerm cv.levelParams v == rhs
   | _, _ => false
 
 end VLean.Core.Admission.Reserved

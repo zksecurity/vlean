@@ -38,13 +38,13 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Context) (h : Admitt
 theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
     let P : Point := ⟨0,.str .anonymous "P",0,.sort .zero,.axiomDecl⟩
     let h : Point := ⟨1,.str .anonymous "h",0,.const 0 [],.axiomDecl⟩
-    ∃ (Γ : Context) (run : Admitted Γ), run.declarations = [.point h,.point P] ∧
+    ∃ (Γ : Context) (run : Admitted Γ), run.declarations = [h,P] ∧
       Sequential V run.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
 
 /-- A type can pass admission as an axiom while having no possible value. -/
 theorem universalAxiomCounterexample (V : Type _) [ConLeche.SetTheory V] :
     let bad : Point := ⟨0,.str .anonymous "Bad",0,.pi (.sort .zero) (.bvar 0),.axiomDecl⟩
-    ∃ (Γ : Context) (run : Admitted Γ), run.declarations = [.point bad] ∧
+    ∃ (Γ : Context) (run : Admitted Γ), run.declarations = [bad] ∧
       ¬ Sequential V run.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
 
 /-- Each supported protected definition can be the first admission and supply
@@ -54,7 +54,7 @@ theorem protectedPointWitness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.
       .str .anonymous "semiOutParam", ConLeche.eagerReduceName]) :
     ∃ (w : Point) (Γ : Context) (h : Admitted Γ),
       let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
-      h.declarations = [.point alias,.point w] ∧ w.index = 0 ∧ w.name = k ∧ w.universes = 1 ∧
+      h.declarations = [alias,w] ∧ w.index = 0 ∧ w.name = k ∧ w.universes = 1 ∧
       canonical h.declarations 0 = some k ∧ Γ.1.eagerReduce 0 = decide (k = ConLeche.eagerReduceName) ∧
       Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := by sorry

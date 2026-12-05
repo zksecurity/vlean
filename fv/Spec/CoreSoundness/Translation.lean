@@ -32,7 +32,6 @@ def term (names : Names) (index : Nat → Nat) : Expr → ConLeche.Expr
   | .strLit s => .lit (.strVal s)
 
 -- The transport proofs use availability and the order of variables in annotations.
--- Core.TermScoped additionally checks bound-variable closure of every annotation.
 def Scoped (available : Nat → Prop) : Expr → Prop
   | .fvar i t => available i ∧ t.fvb ≤ i ∧ Scoped available t
   | .app f x | .lam f x | .pi f x => Scoped available f ∧ Scoped available x

@@ -44,11 +44,11 @@ structure Environment where
 -- words, and compares with vlean_hash::NAT_MAX_WORDS. Zero occupies one byte.
 def natBounded (n : Nat) : Prop := Primitive.literalWordCount n ≤ Arithmetic.base
 
-def Environment.observations (env : Environment) : ConstEnv where
-  isDefOrThm c := match env.kind c with
-    | .definition | .theoremSlot => true
-    | .opaqueSlot | .axiomSlot | .ctorSlot | .recursorSlot | .quotMkSlot | .quotLiftSlot | .quotIndSlot | .other => false
-  natOpClass := env.natOpClass
+-- The definition/theorem read uses the kind of this same slot.
+def Environment.isDefOrThm (env : Environment) (c : Nat) : Bool :=
+  match env.kind c with
+  | .definition | .theoremSlot => true
+  | _ => false
 
 -- rule/guard.rs Rule::not_eager compares the address irrespective of the level array.
 def notEager (env : Environment) : Expr → Prop
@@ -84,3 +84,33 @@ def cheapProjHead (env : Environment) : Expr → Prop
   | _ => True
 
 end VLean.Core
+
+namespace VLean
+open Core
+
+-- rule/guard.rs Rule::primitive and Rule::subject_primitive. Zero means
+-- unrecognized. Class 15 is Nat.succ; the other nonzero classes are binary.
+def primitiveClass (env : Environment) : Expr → Nat
+  | .app (.app (.const c []) _) _ =>
+    if env.natOpClass c = 15 then 0 else env.natOpClass c
+  | .app (.const c []) _ => if env.natOpClass c = 15 then 15 else 0
+  | _ => 0
+
+-- rule/guard.rs Rule::congruence_sides, in lookup order.
+def congruenceSides (env : Environment) (natSafe : Expr → Expr → Prop)
+    (normal : Expr → Nat → Prop) (a b aSafe bSafe : Expr) (strict : Bool) : Prop :=
+  let ka := primitiveClass env a
+  let kb := primitiveClass env b
+  let offset := ka = 15 ∧ kb = 15
+  let evaluates := (a.fvb = 0 ∧ b.fvb = 0) ∨ strict = true
+  safePremise natSafe a aSafe (ka ≠ 0 ∧ ¬offset ∧ evaluates) ∧
+  safePremise natSafe b bSafe (kb ≠ 0 ∧ ¬offset ∧ evaluates) ∧
+  (ka = 0 → normal a 2) ∧
+  (kb = 0 → normal b 2)
+
+-- rule.rs Rule::delta_free inspects a slot only for a constant spine head.
+def deltaFreeHead (env : Environment) : Expr → Prop
+  | .const c _ => env.isDefOrThm c = false
+  | _ => True
+
+end VLean

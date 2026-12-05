@@ -5,7 +5,7 @@ Sequential asks for an axiom value in each interpretation of the prefix that
 respects earlier choices, with a satisfiable continuation for that value.
 PublishedTypes expresses membership for each type published by the context.
 -/
-import Spec.Rules.Admitted
+import Spec.TermAdmission.Admitted
 import Spec.CoreSoundness.Agreements.Environment
 import ConLeche.Model.Env.EnvModel
 
@@ -21,11 +21,11 @@ noncomputable def evaluate (V : Type _) [ConLeche.SetTheory V] (M : ConLeche.Nam
 /-- An interpretation of the earlier declarations realizes each axiom by the
 given value, interprets every point body by its denotation and stores each
 declared type at its assigned name. Auxiliary declarations may also be present. -/
-def Interprets (V : Type _) [ConLeche.SetTheory V] (prior : List Declaration) (n : Names)
+def Interprets (V : Type _) [ConLeche.SetTheory V] (prior : List Point) (n : Names)
     (E : ConLeche.Env) (m : EnvModel V E) (a : Nat → List Nat → V) : Prop :=
   (∀ i name, canonical prior i = some name → name ∈ Reserved.protectedNames → n.constant i = name) ∧
   (∀ i j, n.constant i = n.constant j → i = j) ∧
-  ∀ p, Declaration.point p ∈ prior →
+  ∀ p ∈ prior,
     ∃ ci, E.find? (n.constant p.index) = some ci ∧ ci.toConstantVal.levelParams.length = p.universes ∧
       ci.toConstantVal.type = term (declarationNames n ci.toConstantVal.levelParams) id p.type ∧
       ∀ vs, vs.length = p.universes → m.M (n.constant p.index) vs =
@@ -36,17 +36,15 @@ def Interprets (V : Type _) [ConLeche.SetTheory V] (prior : List Declaration) (n
 /-- Process pending declarations from oldest to newest. The prior history is
 newest first, as in Interprets. Only previous axiom choices are significant. -/
 def Sequential (V : Type _) [ConLeche.SetTheory V] :
-    List Declaration → List Declaration → (Nat → List Nat → V) → Prop
+    List Point → List Point → (Nat → List Nat → V) → Prop
   | [], _, _ => True
-  | d :: rest, prior, a =>
-    match d with
-    | .point p =>
-      if p.value.body?.isNone then
-        ∀ n E (m : EnvModel V E), Interprets V prior n E m a →
-          ∃ v : List Nat → V, (∀ ps vs, ps.Nodup → ps.length = p.universes →
-            vs.length = p.universes → v vs ∈ˢ evaluate V m.M n ps vs p.type) ∧
-            Sequential V rest (d :: prior) (fun i => if i = p.index then v else a i)
-      else Sequential V rest (d :: prior) a
+  | p :: rest, prior, a =>
+    if p.value.body?.isNone then
+      ∀ n E (m : EnvModel V E), Interprets V prior n E m a →
+        ∃ v : List Nat → V, (∀ ps vs, ps.Nodup → ps.length = p.universes →
+          vs.length = p.universes → v vs ∈ˢ evaluate V m.M n ps vs p.type) ∧
+          Sequential V rest (p :: prior) (fun i => if i = p.index then v else a i)
+    else Sequential V rest (p :: prior) a
 
 def PublishedTypes (V : Type _) [ConLeche.SetTheory V] (Γ : Context) (n : Names)
     (E : ConLeche.Env) (m : EnvModel V E) : Prop :=

@@ -3,10 +3,10 @@
 Core soundness interprets scoped checking, inference, reduction and equality
 in a con-leche set model under explicit lookup agreements. Term admission
 constructs such a model, including its lookup agreements, for any admitted
-point history whose axioms are satisfiable in sequence. Introduction and
-ordinary computation and comparison apply end to end. Special literal,
-primitive, projection typing and reduction, iota, quotient and
-structure rules need declaration facts these histories cannot supply.
+point history whose axioms are satisfiable in sequence. The table in
+Spec/CoreSoundness/Challenge.lean lists what applies to these histories.
+Special literal, primitive, projection typing and reduction, iota, quotient
+and structure rules need declaration facts these histories cannot supply.
 
 These are results about rules on terms, not about circuit execution, hashing
 or batch verification. The Rust mirror was inspected at PR #62. Family and
@@ -31,5 +31,5 @@ Read the trusted files in this order:
    the translation and its interface with the model.
 3. Spec/CoreSoundness/Claims.lean and Spec/CoreSoundness/Challenge.lean
    for the semantic conclusions.
-4. Spec/Rules/PointDeclarations.lean, Spec/Rules/Admitted.lean and
+4. Spec/TermAdmission/PointDeclarations.lean, Spec/TermAdmission/Admitted.lean and
    Spec/TermAdmission/Challenge.lean for admitted histories.

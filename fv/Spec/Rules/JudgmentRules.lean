@@ -585,9 +585,9 @@ inductive BaseRow (env : Environment) (facts : Fact → Prop) : Fact → Prop wh
       (reduce : b = full ∨ Red facts b full)
       (openPair : args.length = 2 → ¬(a.fvb = 0 ∧ full.fvb = 0))
       (lazy : args.length = 2 → strict = false)
-      (safety : safePremise (NatSafe facts) full safeB (primitiveClass env.observations full ≠ 0 ∧
+      (safety : safePremise (NatSafe facts) full safeB (primitiveClass env full ≠ 0 ∧
         ((a.fvb = 0 ∧ full.fvb = 0) ∨ strict = true)))
-      (guard : primitiveClass env.observations full = 0 → Normal facts full 2)
+      (guard : primitiveClass env full = 0 → Normal facts full 2)
       (output : DefEqOutput a b strict mode) :
       BaseRow env facts (.defeq a b mode)
 
@@ -626,10 +626,10 @@ inductive BaseRow (env : Environment) (facts : Fact → Prop) : Fact → Prop wh
       (unusedFull : ¬(present = false ∧ proof = false) → full = b)
       (toFull : b = full ∨ Red facts b full)
       (safety : safePremise (NatSafe facts) full safe
-        (present = false ∧ proof = false ∧ primitiveClass env.observations full ≠ 0 ∧
-          ¬(primitiveClass env.observations full = 15 ∧ positiveLiteral a) ∧
+        (present = false ∧ proof = false ∧ primitiveClass env full ≠ 0 ∧
+          ¬(primitiveClass env full = 15 ∧ positiveLiteral a) ∧
           (strict = true ∨ full.fvb = 0)))
-      (fullNormal : present = false ∧ proof = false ∧ primitiveClass env.observations full = 0 →
+      (fullNormal : present = false ∧ proof = false ∧ primitiveClass env full = 0 →
         Normal facts full 2)
       (proofNormal : proof = true → Normal facts b 1)
       (proofType : proof = true → Infer facts b p)
@@ -651,7 +651,7 @@ inductive BaseRow (env : Environment) (facts : Fact → Prop) : Fact → Prop wh
   | defeq_app_ev (f x g y aSafe bSafe : Expr) (strict mode : Bool)
       (functions : f ≠ g → DefEq facts f g strict)
       (arguments : x ≠ y → DefEq facts x y strict)
-      (sides : congruenceSides env.observations (NatSafe facts) (Normal facts) (.app f x) (.app g y) aSafe bSafe strict)
+      (sides : congruenceSides env (NatSafe facts) (Normal facts) (.app f x) (.app g y) aSafe bSafe strict)
       (output : DefEqOutput (.app f x) (.app g y) strict mode) :
       BaseRow env facts (.defeq (.app f x) (.app g y) mode)
   -- rule.rs Rule::equality("lam"), Rule::fresh, Rule::singleton, Rule::inst
@@ -684,14 +684,14 @@ inductive BaseRow (env : Environment) (facts : Fact → Prop) : Fact → Prop wh
       BaseRow env facts (.defeq (.sort u) (.sort v) mode)
   -- rule.rs Rule::equality("const"), Rule::premise, Rule::defeq_conclusion
   | defeq_const (c : Nat) (us vs : List Level) (strict mode : Bool)
-      (whenUnfolded : env.observations.isDefOrThm c = true → us = vs)
+      (whenUnfolded : env.isDefOrThm c = true → us = vs)
       (levels : LevelEqArray us vs)
       (output : DefEqOutput (.const c us) (.const c vs) strict mode) :
       BaseRow env facts (.defeq (.const c us) (.const c vs) mode)
   -- rule.rs Rule::equality("eta"), Rule::delta_free, Rule::fresh, Rule::inst
   | defeq_eta (a s f head : Expr) (args : List Expr) (a' b ty s' : Expr)
       (d : Nat) (strict mode : Bool)
-      (decompose : Spine f head args) (headGuard : deltaFreeHead env.observations head)
+      (decompose : Spine f head args) (headGuard : deltaFreeHead env head)
       (nonLambda : f.isLam = false)
       (typeOf : Infer facts f ty) (toPi : ty = .pi a' b ∨ Red facts ty (.pi a' b))
       (domains : a ≠ a' → DefEq facts a a' strict)

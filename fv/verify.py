@@ -104,7 +104,7 @@ subprocess.run(["lake", "build", "+ConLeche.Frontend.ExportC:olean"], check=True
 native = subprocess.check_output(["lake", "query", "con-leche/ConLecheNative:shared"], text=True).strip()
 exports = sorted((root.parent / "tests/lean").glob("*.ndjson"))
 subprocess.run(["lake", "env", "lean", "--load-dynlib=" + native, "--run", "/dev/stdin", *exports], text=True, check=True, input="""
-import Spec.Rules.Reserved
+import Spec.TermAdmission.Reserved
 import ConLeche.Frontend.ExportC
 open VLean.Core.Admission.Reserved
 def main (paths : List String) : IO Unit := do

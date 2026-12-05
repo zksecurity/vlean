@@ -45,7 +45,7 @@ inductive EtaExpansion (ds : Declarations) (eq : Expr → Expr → Bool → Prop
 
 
 def DeltaFree (env : Environment) (e : Expr) : Prop :=
-  ∃ (h : Expr) (args : List Expr), Spine e h args ∧ deltaFreeHead env.observations h
+  ∃ (h : Expr) (args : List Expr), Spine e h args ∧ deltaFreeHead env h
 
 inductive EqualityKind where
   | struct | unit

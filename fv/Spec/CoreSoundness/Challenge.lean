@@ -31,11 +31,12 @@ visible only by reduction can fail the syntactic telescope guard.
 Catalog reachability (docs/rule-fields.json at e26f0ca3)
 Expression rules usable in admitted point histories 33
 Expression rules conditional on extra declarations  48
-Core soundness, premise only                       156
+Core soundness, premise relations and inline guards 156
+Core premises realized by list functions              4
 Independent level comparison                         8
 Point admission soundness                            4
 Stated as Lean rules without a challenge             0
-Not stated in Lean                                 138
+No Lean counterpart                                134
 Total                                              387
 
 Count each catalog name once, assigning expression rules with a semantic
@@ -46,13 +47,31 @@ five ordinary reductions, eight Check, eight Infer and twelve DefEq cases,
 including projection congruence without a projection table. The other
 38 reductions, three Check, three Infer and four DefEq cases read declarations
 not supplied by point admission. The four point rules are counted separately.
-The 138 unstated catalog names include the lz-* tests, family, nested and
-quotient admission, reserved-declaration scaffolding and digests. Helper
-judgments, including normal, stuck and natural safety, count as premises.
+concat-nil and concat-snoc use List.append, and apps-nil and apps-snoc
+use List.foldl Expr.app, as in RecursorRows.Prefix and Fire. The
+ctor-parent authentication rule is outside the claim: CtorOf is a
+supplied declaration premise. Other names without counterparts include
+the lz-* tests, family, nested and quotient admission, reserved-declaration
+scaffolding and digests. Normal, stuck and natural safety count as premises.
+Outside their own recursion, Rust's geq-* rules are read by ctor-field and
+family-fields-snoc. Neither admission rule is present here. The standalone
+levelComparison states their semantic inequality ahead of those rules.
+Rooted and Uses* select witness roots only. The kind indices identify row
+variants, and ProjectionType gives the typing witness its name.
 
 The witnesses guard model lookup, framing, projection and structure eta,
 K and eta iota, quotient lift at zero and quotient ind, and both literal
-checks. Other specialized cases have no separate satisfiability witness.
+checks. specialRulesWitness shares a target but uses a different source
+in each branch. The agreements are not shown jointly for a single source.
+No witness with a model exercises primitiveLookup, boolCtorLookup or
+primitive definitionLookup. Conditional primitive rules are red-nat-add,
+red-nat-ble-{true,false}, red-nat-beq-{true,less,greater},
+red-nat-{sub,sub-trunc,mul,div,div-zero,mod,mod-zero,gcd-left,gcd-right,
+land,lor,xor,pow-base,pow,shift-left,shift-right,shift-left-zero,shift-right-zero},
+red-delta-nat-{left,right} and defeq-delta-nat. Other unwitnessed
+cases include the ordinary, successor and string iota rules (red-iota,
+red-iota-succ, red-iota-string), red-nat-zero, red-nat-succ, red-nat-succ-lit,
+red-proj-string, defeq-unit and defeq-string.
 Arithmetic support is proved inside the conditional core proof. The rule
 mirror is inspected, not tested here by a separate example challenge.
 -/
@@ -80,11 +99,10 @@ theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
       Nonempty (ConLeche.Model.EnvModel V env) ∧ CoreSoundness.Agreements source RecursorRows.emptyDeclarations names env ∧
       Core.Red source RecursorRows.emptyDeclarations (.const 0 []) (.sort .zero) ∧
       Core.Check source RecursorRows.emptyDeclarations (.lam (.sort .zero) (.bvar 0)) (.pi (.sort .zero) (.sort .zero)) ∧
-      Core.Infer source RecursorRows.emptyDeclarations (.const 0 []) (.sort (.succ .zero)) ∧
+      Recursive.Full source RecursorRows.emptyDeclarations (.infer (.const 0 []) (.sort (.succ .zero))) ∧
       Core.DefEq source RecursorRows.emptyDeclarations (.lam (.sort .zero) (.letE (.sort .zero) (.bvar 0) (.bvar 0)))
         (.lam (.sort .zero) (.bvar 0)) true ∧
       Core.Check source RecursorRows.emptyDeclarations (.fvar 0 (.sort .zero)) (.sort .zero) ∧
-      TermScoped (fun i => i < 1) (.fvar 0 (.sort .zero)) ∧
       ConLeche.Sem.Frame 1 (term names id (.fvar 0 (.sort .zero))) := by sorry
 
 theorem projectionStructureWitness (V : Type _) [ConLeche.SetTheory V] :
