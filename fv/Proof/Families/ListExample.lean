@@ -42,14 +42,28 @@ def formerType := Expr.pi (.sort (.succ v)) (.sort (.succ v))
 def nilDeclType := Expr.pi (.sort (.succ v)) (.app (.const 0 [v]) (.bvar 0))
 def consDeclType := Expr.pi (.sort (.succ v)) (.pi (.bvar 0)
   (.pi (.app (.const 0 [v]) (.bvar 1)) (.app (.const 0 [v]) (.bvar 2))))
-def nilCtor : Constructor := ⟨⟨1,ConLeche.listNilName,nilDeclType⟩,0,nilBody⟩
-def consCtor : Constructor := ⟨⟨2,ConLeche.listConsName,consDeclType⟩,2,consBody⟩
-def member : Member := ⟨⟨0,ConLeche.listName,formerType⟩,0,[nilCtor,consCtor],
-  ⟨3,ConLeche.listName.str "rec",recursorType⟩,false⟩
-def block : Block := ⟨1,1,[member],true,true⟩
+-- The same block under any root spelling. Canonical List uses ConLeche.listName.
+section Spelling
+variable (root : ConLeche.Name)
 
-private abbrev ΓF (Γ : Context) (roles : Roles) := withTypes Γ block roles block.formers
-private abbrev ΓR (Γ : Context) (roles : Roles) := withTypes Γ block roles block.entries
+def nilCtorAt : Constructor := ⟨⟨1,root.str "nil",nilDeclType⟩,0,nilBody⟩
+def consCtorAt : Constructor := ⟨⟨2,root.str "cons",consDeclType⟩,2,consBody⟩
+def memberAt : Member := ⟨⟨0,root,formerType⟩,0,[nilCtorAt root,consCtorAt root],
+  ⟨3,root.str "rec",recursorType⟩,false⟩
+def blockAt : Block := ⟨1,1,[memberAt root],true,true⟩
+
+end Spelling
+
+abbrev nilCtor : Constructor := nilCtorAt ConLeche.listName
+abbrev consCtor : Constructor := consCtorAt ConLeche.listName
+abbrev member : Member := memberAt ConLeche.listName
+abbrev block : Block := blockAt ConLeche.listName
+
+section Proofs
+variable {root : ConLeche.Name}
+
+private abbrev ΓF (root : ConLeche.Name) (Γ : Context) (roles : Roles) := withTypes Γ (blockAt root) roles (blockAt root).formers
+private abbrev ΓR (root : ConLeche.Name) (Γ : Context) (roles : Roles) := withTypes Γ (blockAt root) roles (blockAt root).entries
 
 variable {Γ : Context} {roles : Roles} {ann : Nat → Option Nat}
 
@@ -61,7 +75,7 @@ private theorem atomicStrip {e : Expr} (atom : occurrenceLeaf e = true) : Strips
 private theorem listSpine {x : Expr} : Spine (familyAt x) F [x] :=
   .spine_app _ _ _ _ (.spine_head _ (fun _ _ h => by change Expr.const 0 [u] = _ at h; contradiction))
 
-private theorem listApp : IndApp L [recursiveFamily block member] 0 [u] [A] 0 :=
+private theorem listApp : IndApp L [recursiveFamily (blockAt root) (memberAt root)] 0 [u] [A] 0 :=
   .ind_app _ _ _ _ _ _ _ _ _ listSpine (.get_last [] _ _ rfl) (.ind_args_base _ _) rfl
 
 private theorem listStrip (notWrapper : ann 0 ≠ some 1) : Strips ann L L := by
@@ -118,8 +132,8 @@ private theorem formedFormer : ∃ w, HasSort Γ formerType w := by
   exact piCheck (Γ := Γ) (A := .sort (.succ v)) (B := .sort (.succ v))
     (baseFull (.check_sort _ ⟨rfl,rfl⟩)) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) (.limax_same _) rfl
 
-private theorem typeFormerStored : (ΓF Γ roles).1.constType 0 1 formerType 0 :=
-  .inr ⟨⟨member.former,.former 0,1⟩,.head _,rfl,rfl,rfl⟩
+private theorem typeFormerStored : (ΓF root Γ roles).1.constType 0 1 formerType 0 :=
+  .inr ⟨⟨(memberAt root).former,.former 0,1⟩,.head _,rfl,rfl,rfl⟩
 
 private theorem checkFormer {G : Context} (stored : G.1.constType 0 1 formerType 0) (w : Level)
     {A : Expr} (check : Core.Check G.1 G.2 A (.sort (.succ w))) (sc : A.lbr = 0) :
@@ -133,14 +147,14 @@ private theorem outerLevel : LIMaxS (.succ (.succ v)) (.succ v) (.succ (.succ v)
   exact .limax_pos _ _ _ rfl (.lmax_offset _ _ v 2 1
     (.loffset_succ _ _ _ (.loffset_succ _ _ _ off)) (.loffset_succ _ _ _ off))
 
-private theorem formNil : HasSort (ΓF Γ roles) nilDeclType (.succ (.succ v)) := by
-  let G := ΓF Γ roles
+private theorem formNil : HasSort (ΓF root Γ roles) nilDeclType (.succ (.succ v)) := by
+  let G := ΓF root Γ roles
   have h : Core.Check G.1 G.2 (.fvar 0 (.sort (.succ v))) (.sort (.succ v)) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
   refine ⟨_,piCheck (Γ := G) (A := .sort (.succ v)) (B := .app (.const 0 [v]) (.bvar 0))
     (baseFull (.check_sort _ ⟨rfl,rfl⟩)) (checkFormer typeFormerStored v h rfl) outerLevel rfl,.inl rfl⟩
 
-private theorem formCons : HasSort (ΓF Γ roles) consDeclType (.succ (.succ v)) := by
-  let G := ΓF Γ roles
+private theorem formCons : HasSort (ΓF root Γ roles) consDeclType (.succ (.succ v)) := by
+  let G := ΓF root Γ roles
   let P := Expr.fvar 0 (.sort (.succ v))
   let F₀ := Expr.const 0 [v]
   have h : Core.Check G.1 G.2 P (.sort (.succ v)) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
@@ -153,33 +167,33 @@ private theorem formCons : HasSort (ΓF Γ roles) consDeclType (.succ (.succ v))
     (B := .pi (.bvar 0) (.pi (.app F₀ (.bvar 1)) (.app F₀ (.bvar 2))))
     (baseFull (.check_sort _ ⟨rfl,rfl⟩)) below outerLevel rfl,.inl rfl⟩
 
-private theorem stageRStored (e : Entry) (mem : e ∈ block.entries) :
-    (ΓR Γ roles).1.constType e.constant.index e.universes e.constant.type 0 :=
+private theorem stageRStored (e : Entry) (mem : e ∈ (blockAt root).entries) :
+    (ΓR root Γ roles).1.constType e.constant.index e.universes e.constant.type 0 :=
   .inr ⟨e,mem,rfl,rfl,rfl⟩
 
-private theorem stagedRFormer : (ΓR Γ roles).1.constType 0 1 formerType 0 :=
-  stageRStored ⟨member.former,.former 0,1⟩ (.head _)
+private theorem stagedRFormer : (ΓR root Γ roles).1.constType 0 1 formerType 0 :=
+  stageRStored ⟨(memberAt root).former,.former 0,1⟩ (.head _)
 
-private theorem stagedRNil : (ΓR Γ roles).1.constType 1 1 nilDeclType 0 :=
-  stageRStored ⟨nilCtor.toConstant,.ctor 0 0,1⟩ (.tail _ (.head _))
+private theorem stagedRNil : (ΓR root Γ roles).1.constType 1 1 nilDeclType 0 :=
+  stageRStored ⟨(nilCtorAt root).toConstant,.ctor 0 0,1⟩ (.tail _ (.head _))
 
-private theorem stagedRCons : (ΓR Γ roles).1.constType 2 1 consDeclType 0 :=
-  stageRStored ⟨consCtor.toConstant,.ctor 0 1,1⟩ (.tail _ (.tail _ (.head _)))
+private theorem stagedRCons : (ΓR root Γ roles).1.constType 2 1 consDeclType 0 :=
+  stageRStored ⟨(consCtorAt root).toConstant,.ctor 0 1,1⟩ (.tail _ (.tail _ (.head _)))
 
-private theorem checkedL : Core.Check (ΓR Γ roles).1 (ΓR Γ roles).2 L (.sort l) :=
+private theorem checkedL : Core.Check (ΓR root Γ roles).1 (ΓR root Γ roles).2 L (.sort l) :=
   checkFormer stagedRFormer u (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl
 
-private theorem checkedNil : Core.Check (ΓR Γ roles).1 (ΓR Γ roles).2 (nilAt A) L :=
-  appCheck (Γ := ΓR Γ roles) (B := .app F (.bvar 0))
+private theorem checkedNil : Core.Check (ΓR root Γ roles).1 (ΓR root Γ roles).2 (nilAt A) L :=
+  appCheck (Γ := ΓR root Γ roles) (B := .app F (.bvar 0))
     (baseFull (.check_const _ _ 0 _ _ _ rfl stagedRNil (substNil u) ⟨rfl,rfl⟩))
     (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl (by decide) ⟨rfl,rfl⟩
 
 private theorem checkedCons {h t : Expr}
-    (hc : Core.Check (ΓR Γ roles).1 (ΓR Γ roles).2 h A)
-    (tc : Core.Check (ΓR Γ roles).1 (ΓR Γ roles).2 t L)
+    (hc : Core.Check (ΓR root Γ roles).1 (ΓR root Γ roles).2 h A)
+    (tc : Core.Check (ΓR root Γ roles).1 (ΓR root Γ roles).2 t L)
     (clh : h.lbr = 0) (clt : t.lbr = 0) :
-    Core.Check (ΓR Γ roles).1 (ΓR Γ roles).2 (consAt A h t) L := by
-  let G := ΓR Γ roles
+    Core.Check (ΓR root Γ roles).1 (ΓR root Γ roles).2 (consAt A h t) L := by
+  let G := ΓR root Γ roles
   have c : Core.Check G.1 G.2 C (consAtType u) :=
     baseFull (.check_const _ _ 0 _ _ _ rfl stagedRCons (substCons u) ⟨rfl,rfl⟩)
   have z : Core.Check G.1 G.2 (.app C A) (.pi A (.pi L L)) :=
@@ -191,10 +205,10 @@ private theorem checkedCons {h t : Expr}
   exact appCheck (Γ := G) (B := L) x tc clt (by decide)
     ⟨by simp [apps,Expr.lbr,C,A,clh,clt],rfl⟩
 
-private theorem checkedMotive {x : Expr} (hx : Core.Check (ΓR Γ roles).1 (ΓR Γ roles).2 x L)
+private theorem checkedMotive {x : Expr} (hx : Core.Check (ΓR root Γ roles).1 (ΓR root Γ roles).2 x L)
     (clx : x.lbr = 0) :
-    Core.Check (ΓR Γ roles).1 (ΓR Γ roles).2 (.app motive x) (.sort v) :=
-  appCheck (Γ := ΓR Γ roles) (B := .sort v)
+    Core.Check (ΓR root Γ roles).1 (ΓR root Γ roles).2 (.app motive x) (.sort v) :=
+  appCheck (Γ := ΓR root Γ roles) (B := .sort v)
     (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) hx clx (by decide)
     ⟨by simp [Expr.lbr,motive,motType,L,familyAt,F,A,T,clx],rfl⟩
 
@@ -220,8 +234,8 @@ private def underMotive := close true [motive] underNil
 local macro "listImax" : tactic => `(tactic|
   apply LIMaxS.limax_plain <;> first | rfl | (intro h; simp_all [l,u,v]) | familyDistinctFact)
 
-private theorem sortRecursor : ∃ k, Core.Check (ΓR Γ roles).1 (ΓR Γ roles).2 recursorType (.sort k) := by
-  let G := ΓR Γ roles
+private theorem sortRecursor : ∃ k, Core.Check (ΓR root Γ roles).1 (ΓR root Γ roles).2 recursorType (.sort k) := by
+  let G := ΓR root Γ roles
   have a : Core.Check G.1 G.2 A T := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
   have st : Core.Check G.1 G.2 T (.sort (.succ l)) := baseFull (.check_sort _ ⟨rfl,rfl⟩)
   have h : Core.Check G.1 G.2 head A := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
@@ -258,11 +272,11 @@ private theorem sortRecursor : ∃ k, Core.Check (ΓR Γ roles).1 (ΓR Γ roles)
     (by listImax) (by decide) (by decide) rfl rfl⟩
 
 private theorem inferRecursor :
-    Core.Infer (ΓR Γ roles).1 (ΓR Γ roles).2 (apps R prefixVars) (.pi L (.app motive (.bvar 0))) := by
-  let G := ΓR Γ roles
+    Core.Infer (ΓR root Γ roles).1 (ΓR root Γ roles).2 (apps R prefixVars) (.pi L (.app motive (.bvar 0))) := by
+  let G := ΓR root Γ roles
   have r : Core.Infer G.1 G.2 R recursorType :=
     baseFull (.infer_const _ _ 0 _ _ _ rfl
-      (stageRStored ⟨member.recursor,.recursor 0,2⟩ (.tail _ (.tail _ (.tail _ (.head _)))))
+      (stageRStored ⟨(memberAt root).recursor,.recursor 0,2⟩ (.tail _ (.tail _ (.tail _ (.head _)))))
       (by listLevels) ⟨rfl,rfl⟩)
   have f := appInfer (Γ := G) (x := A) r rfl (by decide) ⟨rfl,rfl⟩
   have g := appInfer (Γ := G) (x := motive) f rfl (by decide) ⟨rfl,rfl⟩
@@ -270,21 +284,21 @@ private theorem inferRecursor :
   exact appInfer (Γ := G) (x := minorC) n rfl (by decide) ⟨rfl,rfl⟩
 
 private theorem inferCons :
-    Core.Infer (ΓR Γ roles).1 (ΓR Γ roles).2 openedCons mCons := by
-  let G := ΓR Γ roles
+    Core.Infer (ΓR root Γ roles).1 (ΓR root Γ roles).2 openedCons mCons := by
+  let G := ΓR root Γ roles
   have r : Core.Infer G.1 G.2 minorC consType := baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩)
   have a := appInfer (Γ := G) (x := head) r rfl (by decide) ⟨rfl,rfl⟩
   have b := appInfer (Γ := G) (x := tail) a rfl (by decide) ⟨rfl,rfl⟩
   exact appInfer (Γ := G) (x := call) b rfl (by decide) ⟨rfl,rfl⟩
 
 private theorem nilEquation :
-    IndexedEquation (ΓR Γ roles) 2 prefixVars [] [] R (nilAt A) nilBody := by
+    IndexedEquation (ΓR root Γ roles) 2 prefixVars [] [] R (nilAt A) nilBody := by
   constructor
   refine ⟨nilBody,.bvar 1,minorN,nilType,nilType,?_,?_,?_,?_,?_,.inl rfl⟩
   · listLevels
   · repeat' first | exact .lam_tail_nil _ | apply LamTail.lam_tail_step
   · exact plugCorrect prefixVars.reverse rfl (.bvar 1) 0 (by decide)
-  · exact appInfer (Γ := ΓR Γ roles) (A := L) (B := .app motive (.bvar 0))
+  · exact appInfer (Γ := ΓR root Γ roles) (A := L) (B := .app motive (.bvar 0))
       inferRecursor rfl (by decide) ⟨rfl,rfl⟩
   · exact baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩)
 
@@ -292,13 +306,13 @@ private def consTail : Expr := apps (.bvar 2)
   [.bvar 1,.bvar 0,apps R [.bvar 5,.bvar 4,.bvar 3,.bvar 2,.bvar 0]]
 
 private theorem consEquation :
-    IndexedEquation (ΓR Γ roles) 2 prefixVars [head,tail] [] R (consAt A head tail) consBody := by
+    IndexedEquation (ΓR root Γ roles) 2 prefixVars [head,tail] [] R (consAt A head tail) consBody := by
   constructor
   refine ⟨consBody,consTail,openedCons,mCons,mCons,?_,?_,?_,?_,inferCons,.inl rfl⟩
   · listLevels
   · repeat' first | exact .lam_tail_nil _ | apply LamTail.lam_tail_step
   · exact plugCorrect _ rfl consTail 0 (by decide)
-  · exact appInfer (Γ := ΓR Γ roles) (A := L) (B := .app motive (.bvar 0))
+  · exact appInfer (Γ := ΓR root Γ roles) (A := L) (B := .app motive (.bvar 0))
       inferRecursor rfl (by decide) ⟨rfl,rfl⟩
 
 private abbrev shiftedNil := nilAtType u
@@ -308,18 +322,18 @@ local macro "openListBinder" : tactic => `(tactic|
   refine .pi (.inl rfl) ?_ (.inl rfl) (.inl rfl) ⟨by decide,by decide⟩
       (by simp [Core.TermScoped,A,T,L,familyAt,F,Expr.fvb,Expr.lbr]) rfl (plugCorrect _ rfl _ 0 (by decide)) ?_)
 
-private theorem openFormer : Opens ann (ΓF Γ roles) false 0 (formerAt u) [A] [T] (.sort l) := by
+private theorem openFormer : Opens ann (ΓF root Γ roles) false 0 (formerAt u) [A] [T] (.sort l) := by
   openListBinder
   · intro _; exact atomicStrip rfl
   · exact .nil _ rfl
 
-private theorem openNil : Opens ann (ΓF Γ roles) true 1 shiftedNil [A] [T] L := by
+private theorem openNil : Opens ann (ΓF root Γ roles) true 1 shiftedNil [A] [T] L := by
   openListBinder
   · simp
   · exact .nil _ rfl
 
 private theorem openCons (notWrapper : ann 0 ≠ some 1) :
-    Opens ann (ΓF Γ roles) true 1 shiftedCons [A,head,tail] [T,A,L] L := by
+    Opens ann (ΓF root Γ roles) true 1 shiftedCons [A,head,tail] [T,A,L] L := by
   openListBinder
   · simp
   · openListBinder
@@ -334,10 +348,10 @@ local macro "orderedListBinders" : tactic => `(tactic|
 
 local macro "closeListBinders" : tactic => `(tactic|
   simp [closable,agrees,close,bind,apps,prefixVars,minorC,minorN,consType,nilType,motive,motType,
-    major,head,tail,ih,A,T,L,familyAt,nilAt,consAt,F,N,C,R,call,openedCons,recursiveFamily,block,member,universes,u,Expr.fvb,Expr.lbr])
+    major,head,tail,ih,A,T,L,familyAt,nilAt,consAt,F,N,C,R,call,openedCons,recursiveFamily,blockAt,memberAt,universes,u,Expr.fvb,Expr.lbr])
 
 private theorem nilCert :
-    RecursiveConstructor ann (ΓF Γ roles) (ΓR Γ roles) block member nilCtor [A] prefixVars
+    RecursiveConstructor ann (ΓF root Γ roles) (ΓR root Γ roles) (blockAt root) (memberAt root) (nilCtorAt root) [A] prefixVars
       motive minorN l true false := by
   refine ⟨⟨.succ (.succ v),formNil⟩,shiftedNil,[],[T],[],[],[],[],[],[],2,nilType,[],
     ⟨by listLevels,openNil,rfl,rfl,rfl,?_,.locals_after_nil _,?_,?_⟩,
@@ -361,7 +375,7 @@ private theorem headBound : Leq u l :=
     (.loffset_base _ (by intro a h; cases h)) (.inr rfl) (by decide)
 
 private theorem consFields :
-    RecursiveFields ann (ΓF Γ roles) block member [A] (max (arrayFvb [head,tail]) (arrayFvb prefixVars))
+    RecursiveFields ann (ΓF root Γ roles) (blockAt root) (memberAt root) [A] (max (arrayFvb [head,tail]) (arrayFvb prefixVars))
       motive (apps R prefixVars) [head,tail] [A,L] [ih] [call] [A,L] [tail] true := by
   refine .recursive [head] [A] [] [] [A] [] [] [] [] tail L L L (.app motive tail) call 6 false ?_ ?_ rfl
     listApp (.close_pi_nil _ rfl) (.close_lam_nil _ rfl)
@@ -372,7 +386,7 @@ private theorem consFields :
       (.occurs_leaf _ _ rfl)
 
 private theorem consCert (notWrapper : ann 0 ≠ some 1) :
-    RecursiveConstructor ann (ΓF Γ roles) (ΓR Γ roles) block member consCtor [A] prefixVars
+    RecursiveConstructor ann (ΓF root Γ roles) (ΓR root Γ roles) (blockAt root) (memberAt root) (consCtorAt root) [A] prefixVars
       motive minorC l false true := by
   refine ⟨⟨.succ (.succ v),formCons⟩,shiftedCons,[head,tail],[T],[A,L],[],[ih],[call],[A,L],[tail],3,consType,[l,l],
     ⟨by listLevels,openCons notWrapper,rfl,rfl,rfl,?_,?_,?_,?_⟩,
@@ -420,8 +434,8 @@ private theorem consCert (notWrapper : ann 0 ≠ some 1) :
 
 /-- The polymorphic List family exercises sharing a parameter, a plain
 field, a recursive field, and type-checking the resulting recursive call. -/
-theorem certificate (notWrapper : ann 0 ≠ some 1) :
-    RecursiveMember roles ann (withColumns Γ block roles) block member := by
+theorem certificateAt (notWrapper : ann 0 ≠ some 1) :
+    RecursiveMember roles ann (withColumns Γ (blockAt root) roles) (blockAt root) (memberAt root) := by
   refine ⟨rfl,rfl,formedFormer,?_,l,l,[A],[],[T],[],[minorN,minorC],1,4,formerAt u,.sort l,
     motType,[true,false],[false,true],⟨rfl,rfl,rfl,by listLevels,openFormer,by simp,.inl rfl,.inl rfl⟩,
     ⟨rfl,rfl⟩,rfl,rfl,rfl,rfl,?_,⟨?_,.close_pi_nil _ rfl,?_,sortRecursor⟩⟩
@@ -442,13 +456,19 @@ theorem certificate (notWrapper : ann 0 ≠ some 1) :
         obtain rfl := Option.some.inj he
         obtain rfl := Option.some.inj hr
         exact consCert notWrapper
-      | succ i => simp [member] at hc
+      | succ i => simp [memberAt] at hc
   · exact .locals_after_snoc prefixVars _ _ _ (by decide) (by decide)
       (.locals_after_snoc [A,motive,minorN] _ _ _ (by decide) (by decide)
         (.locals_after_snoc [A,motive] _ _ _ (by decide) (by decide)
           (.locals_after_snoc [A] _ _ _ (by decide) (by decide)
             (.locals_after_snoc [] _ _ _ (by decide) (by decide) (.locals_after_nil _)))))
   · exact closePis [major,minorC,minorN,motive,A] _ (by closeListBinders)
+
+end Proofs
+
+theorem certificate {Γ : Context} {roles : Roles} {ann : Nat → Option Nat} (notWrapper : ann 0 ≠ some 1) :
+    RecursiveMember roles ann (withColumns Γ block roles) block member :=
+  certificateAt notWrapper
 
 def names : Names :=
   ⟨fun i => [ConLeche.listName,ConLeche.listNilName,ConLeche.listConsName,
@@ -473,17 +493,23 @@ theorem entryNames : ∀ e ∈ block.entries, names.constant e.constant.index = 
   simp only [List.mem_cons,List.mem_nil_iff,or_false] at he
   rcases he with rfl | rfl | rfl | rfl <;> rfl
 
-theorem typeBounds : ∀ e ∈ block.entries, Closed e.universes e.constant.type := by
+theorem typeBoundsAt (root : ConLeche.Name) :
+    ∀ e ∈ (blockAt root).entries, Closed e.universes e.constant.type := by
   intro e he
-  change e ∈ [⟨member.former,.former 0,1⟩,⟨nilCtor.toConstant,.ctor 0 0,1⟩,
-    ⟨consCtor.toConstant,.ctor 0 1,1⟩,⟨member.recursor,.recursor 0,2⟩] at he
+  change e ∈ [⟨(memberAt root).former,.former 0,1⟩,⟨(nilCtorAt root).toConstant,.ctor 0 0,1⟩,
+    ⟨(consCtorAt root).toConstant,.ctor 0 1,1⟩,⟨(memberAt root).recursor,.recursor 0,2⟩] at he
   simp only [List.mem_cons,List.mem_nil_iff,or_false] at he
-  rcases he with rfl | rfl | rfl | rfl <;> exact ⟨rfl,rfl,by decide⟩
+  rcases he with rfl | rfl | rfl | rfl <;> exact ⟨rfl,rfl,Nat.le_of_ble_eq_true rfl⟩
 
-theorem ruleBounds : ∀ c ∈ member.ctors, Closed 2 c.rhs := by
+theorem ruleBoundsAt (root : ConLeche.Name) : ∀ c ∈ (memberAt root).ctors, Closed 2 c.rhs := by
   intro c hc
-  change c ∈ [nilCtor,consCtor] at hc
+  change c ∈ [nilCtorAt root,consCtorAt root] at hc
   simp only [List.mem_cons,List.mem_nil_iff,or_false] at hc
-  rcases hc with rfl | rfl <;> exact ⟨rfl,rfl,by decide⟩
+  rcases hc with rfl | rfl <;> exact ⟨rfl,rfl,Nat.le_of_ble_eq_true rfl⟩
+
+theorem typeBounds : ∀ e ∈ block.entries, Closed e.universes e.constant.type :=
+  typeBoundsAt ConLeche.listName
+
+theorem ruleBounds : ∀ c ∈ member.ctors, Closed 2 c.rhs := ruleBoundsAt ConLeche.listName
 
 end VLean.Core.Families.Example.ListFamily

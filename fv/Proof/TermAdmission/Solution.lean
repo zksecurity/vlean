@@ -1,3 +1,7 @@
+import Proof.TermAdmission.ReservedList
+import Proof.TermAdmission.PeanoLEExample
+import Proof.TermAdmission.FunctionFieldElimination
+import Proof.TermAdmission.UserListElimination
 import Proof.TermAdmission.MixedDirectRecursive
 import Proof.TermAdmission.QuotientLiftExample
 import Proof.TermAdmission.EqualityAxiomMajor
@@ -424,5 +428,103 @@ theorem mixedDirectRecursiveWitness (V : Type _) [ConLeche.SetTheory V] :
       (∀ d ∈ h.declarations, Covered d) ∧
       Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) :=
   MixedDirectRecursive.mixedDirectRecursiveWitness V
+
+theorem userListEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
+    let one : Level := .succ .zero
+    let prop : Expr := .sort .zero
+    let point : Expr := .pi prop (.bvar 0)
+    let listType : Expr := .app (.const 0 [.zero]) prop
+    let nil : Expr := .app (.const 1 [.zero]) prop
+    let cons : Expr := Families.apps (.const 2 [.zero]) [prop,point,nil]
+    let motive : Expr := .lam listType (.sort one)
+    let minor : Expr := .lam prop (.lam listType (.lam (.sort one) (.bvar 0)))
+    let arguments : List Expr := [prop,motive,prop,minor]
+    let recursor : Expr := .const 3 [.succ one,.zero]
+    let computed : Expr := Families.apps recursor (arguments ++ [cons])
+    let recursiveCall : Expr := Families.apps recursor (arguments ++ [nil])
+    let declaration : Point := ⟨4,.str .anonymous "listFoldType",0,computed,.definition point⟩
+    let listAt (i : Nat) : Expr := .app (.const 0 [.param 0]) (.bvar i)
+    let parameter : Expr := .sort (.succ (.param 0))
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member)
+      (nilCtor consCtor : Families.Constructor),
+      h.declarations = [.point declaration,.family b] ∧ b.members = [m] ∧
+      b.numParams = 1 ∧ b.numUniverses = 1 ∧ b.recursive = true ∧
+      m.numIndices = 0 ∧ m.former.index = 0 ∧ m.recursor.index = 3 ∧
+      m.ctors = [nilCtor,consCtor] ∧ nilCtor.index = 1 ∧ consCtor.index = 2 ∧
+      nilCtor.type = .pi parameter (listAt 0) ∧
+      consCtor.type = .pi parameter (.pi (.bvar 0) (.pi (listAt 1) (listAt 2))) ∧
+      (∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames) ∧
+      (∀ d ∈ h.declarations, Covered d) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
+      Core.Red Γ.1 Γ.2 computed recursiveCall ∧ Core.Red Γ.1 Γ.2 recursiveCall prop :=
+  UserListElimination.witness V
+
+theorem functionFieldEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
+    let tag : Expr := .const 0 []
+    let left : Expr := .const 1 []
+    let tree : Expr := .const 4 []
+    let fieldType : Expr := .pi tag tree
+    let motive : Expr := .lam tree (.sort (.succ .zero))
+    let minor : Expr := .lam fieldType (.lam tag
+      (.lam (.pi tag (.sort (.succ .zero))) (.app (.bvar 0) (.bvar 1))))
+    let recursor : Expr := .const 6 [.succ (.succ .zero)]
+    let compute (f : Expr) := Families.apps recursor
+      [motive,minor,Families.apps (.const 5 []) [f,left]]
+    let recur (f : Expr) := Families.apps recursor [motive,minor,.app f left]
+    let type : Expr := .pi fieldType (.pi (compute (.bvar 0)) (recur (.bvar 1)))
+    let body : Expr := .lam fieldType (.lam (compute (.bvar 0)) (.bvar 0))
+    let declaration : Point := ⟨7,.str .anonymous "treeFieldId",0,type,.definition body⟩
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (tagBlock b : Families.Block) (m : Families.Member)
+      (ctor : Families.Constructor),
+      h.declarations = [.point declaration,.family b,.family tagBlock] ∧
+      b.members = [m] ∧ m.ctors = [ctor] ∧ b.recursive = true ∧
+      m.former.index = 4 ∧ m.recursor.index = 6 ∧ ctor.index = 5 ∧
+      ctor.type = .pi fieldType (.pi tag tree) ∧
+      (∀ d ∈ h.declarations, Covered d) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
+      Core.Red Γ.1 Γ.2 (compute (.fvar 0 fieldType)) (recur (.fvar 0 fieldType)) :=
+  FunctionFieldElimination.witness V
+
+theorem userRecursiveIndexedWitness (V : Type _) [ConLeche.SetTheory V] :
+    let N : Expr := .const 0 []
+    let Z : Expr := .const 1 []
+    let S : Expr := .const 2 []
+    let le (a b : Expr) : Expr := .app (.app (.const 4 []) a) b
+    let reflZ : Expr := .app (.const 5 []) Z
+    let stepZZ : Expr := .app (.app (.app (.const 6 []) Z) Z) reflZ
+    let motive : Expr := .lam N (.lam (le Z (.bvar 0)) (le Z Z))
+    let stepMinor : Expr := .lam N (.lam (le Z (.bvar 0)) (.lam (le Z Z) (.bvar 0)))
+    let body : Expr := Families.apps (.const 7 []) [Z,motive,reflZ,stepMinor,.app S Z,stepZZ]
+    let d : Point := ⟨8,.str .anonymous "leRefl",0,le Z Z,.theoremDecl body⟩
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (peano b : Families.Block) (pm m : Families.Member)
+      (zero succ refl step : Families.Constructor),
+      h.declarations = [.point d,.family b,.family peano] ∧
+      peano.recursive = true ∧ peano.members = [pm] ∧ pm.ctors = [zero,succ] ∧
+      pm.former.index = 0 ∧ pm.former.type = .sort (.succ .zero) ∧
+      zero.index = 1 ∧ zero.type = N ∧ succ.index = 2 ∧ succ.type = .pi N N ∧
+      canonical h.declarations 0 = none ∧
+      b.recursive = true ∧ b.numUniverses = 0 ∧ b.numParams = 1 ∧ b.large = false ∧
+      b.members = [m] ∧ m.numIndices = 1 ∧ m.ctors = [refl,step] ∧
+      m.former.index = 4 ∧ refl.index = 5 ∧ step.index = 6 ∧ m.recursor.index = 7 ∧
+      refl.numFields = 0 ∧ step.numFields = 2 ∧
+      m.former.type = .pi N (.pi N (.sort .zero)) ∧
+      refl.type = .pi N (le (.bvar 0) (.bvar 0)) ∧
+      step.type = .pi N (.pi N (.pi (le (.bvar 1) (.bvar 0)) (le (.bvar 2) (.app S (.bvar 1))))) ∧
+      (∀ x ∈ h.declarations, Covered x) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
+      (∃ reduct, Core.Recursive.UsesIota Γ.1 Γ.2 .ordinary body reduct ∧
+        Core.Red Γ.1 Γ.2 reduct reflZ) :=
+  PeanoLEExample.witness V
+
+theorem reservedListWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member)
+      (nil cons : Families.Constructor),
+      h.declarations = [.family b] ∧ b.members = [m] ∧ m.ctors = [nil,cons] ∧
+      b.numParams = 1 ∧ b.numUniverses = 1 ∧ b.recursive = true ∧
+      canonical h.declarations m.former.index = some ConLeche.listName ∧
+      canonical h.declarations nil.index = some ConLeche.listNilName ∧
+      canonical h.declarations cons.index = some ConLeche.listConsName ∧
+      Γ.1.stringAddress nil.index = some .listNil ∧ Γ.1.stringAddress cons.index = some .listCons :=
+  ReservedList.witness
 
 end VLean.TermAdmission
