@@ -27,10 +27,12 @@ private theorem projProviders {ann Γ b m roles} {o : FormerOpening ann Γ b m}
   obtain ⟨t,found,parent,ctorName,params,fields,levels,bs⟩ := inst.projections d list
   exact ⟨d,t,list,rfl,rfl,rfl,rfl,found,parent,ctorName,params,fields,levels,bs⟩
 
-theorem PlainInstallation.projectionAgreementsFromSyntax {ann Γ b m roles} {o : FormerOpening ann Γ b m}
+theorem PlainInstallation.projectionAgreementsFromStored {ann Γ b m roles} {o : FormerOpening ann Γ b m}
     {n : Names} {E F : ConLeche.Env} (inst : PlainInstallation o n E F) (s : SingleSource Γ b m)
-    (wf : ConLeche.EnvWF F) (indexFree : m.numIndices = 0) (nonrecursive : b.recursive = false)
-    (syntaxOf : ∀ j : Fin m.ctors.length, Nonempty (ConstructorSyntax (o.blockShape n) 0 j))
+    (wf : ConLeche.EnvWF F) (indexFree : m.numIndices = 0)
+    (spineOf : ∀ j : Fin m.ctors.length,
+      (((blkCtor (o.blockShape n) 0 j).1.type).stripPis
+        ((o.blockShape n).nP + (blkCtor (o.blockShape n) 0 j).2)).isSome = true)
     (prior : let A := withTypes Γ b roles b.entries; CoreSoundness.Agreements A.1 A.2 n F) :
     let A := published roles Γ b
     ProjectionAgreement A.2.toDeclarations n F ∧ ProjectionBodiesAgree A.2.toDeclarations n F ∧ StructureAgreement A.2.toDeclarations n F := by
@@ -58,12 +60,8 @@ theorem PlainInstallation.projectionAgreementsFromSyntax {ann Γ b m roles} {o :
       have atFin : m.ctors[j] = d := atD
       rw [atFin] at stored
       obtain ⟨rfl,rfl,rfl,rfl⟩ := ConLeche.ConstantInfo.ctorInfo.inj (Option.some.inj (ct.symm.trans stored))
-      obtain ⟨syn⟩ := syntaxOf j
-      obtain ⟨binders,strip⟩ := syn.storedResult
-      change (blkCtor (o.blockShape n) 0 j).1.type.stripPis
-        ((o.blockShape n).nP + (blkCtor (o.blockShape n) 0 j).2) = _ at strip
-      rw [o.ctorAt n j j.isLt] at strip
-      have raw := congrArg Option.isSome strip
+      have raw := spineOf j
+      rw [o.ctorAt n j j.isLt] at raw
       have bound := (wf.consts _ (ConLeche.Env.find?_mem stored)).2.2.2.1
       apply storedField bodies _ bound (nfT ▸ hi) us ps x (size.trans npT.symm) cx cp
       · rw [levels,parent]; exact res
@@ -73,11 +71,29 @@ theorem PlainInstallation.projectionAgreementsFromSyntax {ann Γ b m roles} {o :
   · intro c p ind cv caps found
     by_cases old : HasType Γ c
     · exact prior.structureEta.etaFlag c p (s.ind.previous old ind) cv caps found
-    · obtain ⟨rfl,_,_,one,_⟩ := s.ind.current old ind
+    · obtain ⟨rfl,_,_,one,flag⟩ := s.ind.current old ind
+      have nonrecursive : b.recursive = false := by
+        cases h : b.recursive
+        · rfl
+        · rw [h] at flag
+          contradiction
       rw [inst.former] at found
       obtain ⟨rfl,rfl⟩ := ConLeche.ConstantInfo.indInfo.inj (Option.some.inj found)
       rw [FormerOpening.blockShape,singleBlock_eta]
       simp [Member.eta,indexFree,one.symm,nonrecursive]
+
+theorem PlainInstallation.projectionAgreementsFromSyntax {ann Γ b m roles} {o : FormerOpening ann Γ b m}
+    {n : Names} {E F : ConLeche.Env} (inst : PlainInstallation o n E F) (s : SingleSource Γ b m)
+    (wf : ConLeche.EnvWF F) (indexFree : m.numIndices = 0) (_nonrecursive : b.recursive = false)
+    (syntaxOf : ∀ j : Fin m.ctors.length, Nonempty (ConstructorSyntax (o.blockShape n) 0 j))
+    (prior : let A := withTypes Γ b roles b.entries; CoreSoundness.Agreements A.1 A.2 n F) :
+    let A := published roles Γ b
+    ProjectionAgreement A.2.toDeclarations n F ∧ ProjectionBodiesAgree A.2.toDeclarations n F ∧ StructureAgreement A.2.toDeclarations n F := by
+  apply inst.projectionAgreementsFromStored s wf indexFree _ prior
+  intro j
+  obtain ⟨syn⟩ := syntaxOf j
+  obtain ⟨_,strip⟩ := syn.storedResult
+  rw [strip]; rfl
 
 theorem PlainInstallation.projectionAgreements {ann Γ b m roles} {o : FormerOpening ann Γ b m}
     {n : Names} {E F : ConLeche.Env} (inst : PlainInstallation o n E F) (s : SingleSource Γ b m)

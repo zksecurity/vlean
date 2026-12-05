@@ -54,8 +54,9 @@ theorem ruleFitFromShape {ann Γ b member} {o : FormerOpening ann Γ b member}
     (resolved : (member.recursor.translate n b.recFormals).type.constsResolve E = true)
     (levels : (member.recursor.translate n b.recFormals).type.allLevelParamsDefined b.recFormals = true)
     (graded : ∀ ψ, WellDenoted m.M ψ ConLeche.σ₀ ConLeche.ρ₀ (member.recursor.translate n b.recFormals).type)
-    (split : ∀ ψ, (plainRecursorFamily m _ recorded (Nat.zero_lt_succ _)
-      ψ (member.recursor.translate n b.recFormals).type (b.motiveUniverse n ψ)).Split)
+    {calls : (ConLeche.Name → Nat) → List V → Nat → Nat → List V → List (GenIh V)}
+    (split : ∀ ψ, (recursorFamilyWith m _ recorded (Nat.zero_lt_succ _)
+      ψ (member.recursor.translate n b.recFormals).type (b.motiveUniverse n ψ) (calls ψ)).Split)
     (extended : EnvExtS E F) {M : ConLeche.Name → List Nat → V} (agree : AgreeOn E m.M M)
     (φ : ConLeche.Name → Nat) (j : Fin member.ctors.length)
     {ds ps : List ConLeche.Expr} {body : ConLeche.Expr}

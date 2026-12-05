@@ -25,14 +25,14 @@ theorem termBounds {n : Names} {b : Block} {e : Expr}
   exact ⟨translatedNoFvar _ c.1,templateLevels n _ _ (b.recArity ▸ c.2.2),
     ConLeche.Expr.looseBVarsBounded_iff.mpr (by rw [boundedTerm,c.2.1]; exact Nat.le_refl _)⟩
 
-theorem recordRecursorWF {b : Block} {member : Member} (n : Names)
+theorem recordRecursorWFWith {b : Block} {member : Member} (n : Names)
     (rc : Closed (b.numUniverses+b.large.toNat) member.recursor.type)
     (rr : ∀ c ∈ member.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs)
     {E : ConLeche.Env} (wf : ConLeche.EnvWF E)
     (lit : ConLeche.litGuardNames.contains (n.constant member.recursor.index) = false)
     (refs : (member.recursor.translate n b.recFormals).type.constsResolve E = true)
     (syntaxOf : ∀ j : Fin member.ctors.length, let rl := blockRule b n member.ctors[j]
-      rl.rhs.constsResolve E = true ∧ (rl.rhs.stripLams (b.recPrefix+rl.nfields)).isSome = true) :
+      rl.rhs.constsResolve (E.consC (recursorInfo b member n)) = true ∧ (rl.rhs.stripLams (b.recPrefix+rl.nfields)).isSome = true) :
     ConLeche.EnvWF (E.consC (recursorInfo b member n)) := by
   let ci := recursorInfo b member n
   apply ConLeche.EnvWF.cons (ConLeche.litShapeOk_of_not_lit (c := ci) lit) wf _
@@ -44,13 +44,25 @@ theorem recordRecursorWF {b : Block} {member : Member} (n : Names)
     obtain ⟨rfl,rfl,rfl,rfl,rfl⟩ := ConLeche.ConstantInfo.recInfo.inj same
     obtain ⟨j,rfl⟩ := ruleAtOrdinal mem
     have rb := termBounds (n := n) (rr _ (List.getElem_mem (l := member.ctors) j.isLt))
-    exact ⟨rb.1,rb.2.1,ConLeche.Expr.constsResolve_mono (syntaxOf j).1,rb.2.2,
+    exact ⟨rb.1,rb.2.1,(syntaxOf j).1,rb.2.2,
       fun _ _ nested => nomatch nested⟩
   · intro cv major pre k rs same rule mem
     change ConLeche.ConstantInfo.recInfo _ _ _ _ _ = .recInfo cv major pre k rs at same
     obtain ⟨rfl,rfl,rfl,rfl,rfl⟩ := ConLeche.ConstantInfo.recInfo.inj same
     obtain ⟨j,rfl⟩ := ruleAtOrdinal mem
     exact ⟨Nat.le_refl _,(syntaxOf j).2⟩
+
+theorem recordRecursorWF {b : Block} {member : Member} (n : Names)
+    (rc : Closed (b.numUniverses+b.large.toNat) member.recursor.type)
+    (rr : ∀ c ∈ member.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs)
+    {E : ConLeche.Env} (wf : ConLeche.EnvWF E)
+    (lit : ConLeche.litGuardNames.contains (n.constant member.recursor.index) = false)
+    (refs : (member.recursor.translate n b.recFormals).type.constsResolve E = true)
+    (syntaxOf : ∀ j : Fin member.ctors.length, let rl := blockRule b n member.ctors[j]
+      rl.rhs.constsResolve E = true ∧ (rl.rhs.stripLams (b.recPrefix+rl.nfields)).isSome = true) :
+    ConLeche.EnvWF (E.consC (recursorInfo b member n)) := by
+  exact recordRecursorWFWith n rc rr wf lit refs (fun j =>
+    ⟨ConLeche.Expr.constsResolve_mono (syntaxOf j).1,(syntaxOf j).2⟩)
 
 theorem RecursorOpening.Checked.recordWF {ann Γ b member roles} {o : FormerOpening ann Γ b member}
     {r : RecursorOpening o} (h : r.Checked roles) (single : b.members = [member]) (n : Names)

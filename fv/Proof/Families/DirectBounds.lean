@@ -5,7 +5,7 @@ import Proof.Families.EmptyAdmission
 set_option autoImplicit false
 namespace VLean.Core.Families
 
-private theorem LamPrefix.expressionBounds {ty rhs tail : Expr} {n arity depth : Nat}
+theorem LamPrefix.expressionBounds {ty rhs tail : Expr} {n arity depth : Nat}
     (read : LamPrefix ty rhs n tail) (typeFv : ty.fvb = 0) (typeLv : exprLpb ty ≤ arity)
     (typeBv : ty.lbr ≤ depth)
     (tailFv : tail.fvb = 0) (tailLv : exprLpb tail ≤ arity) (tailBv : tail.lbr ≤ depth + n) :
@@ -21,7 +21,7 @@ private theorem LamPrefix.expressionBounds {ty rhs tail : Expr} {n arity depth :
     exact ⟨by simp [Expr.fvb,fva,following.1],Nat.max_le.mpr ⟨la,following.2.1⟩,
       Nat.max_le.mpr ⟨ba,by have := following.2.2; omega⟩⟩
 
-private theorem minorLevelBound {minor result : Expr} {minors : List Expr} {arity : Nat}
+theorem minorLevelBound {minor result : Expr} {minors : List Expr} {arity : Nat}
     (mem : minor ∈ minors) (levels : exprLpb (minors.foldr Expr.pi result) ≤ arity) :
     exprLpb minor ≤ arity := by
   induction minors with
@@ -33,7 +33,7 @@ private theorem minorLevelBound {minor result : Expr} {minors : List Expr} {arit
     · exact left
     · exact ih later right
 
-private theorem shiftLooseBound {e t : Expr} {us : List Level} (shift : LInst e us t) :
+theorem shiftLooseBound {e t : Expr} {us : List Level} (shift : LInst e us t) :
     t.lbr = e.lbr := by
   induction shift <;> simp_all [Expr.lbr]
 

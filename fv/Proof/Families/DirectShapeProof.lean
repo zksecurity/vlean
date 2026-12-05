@@ -6,7 +6,7 @@ set_option autoImplicit false
 namespace VLean.Core.Families
 open CoreSoundness Locality VLean.TermAdmission ConLeche.Model ConLeche.Sem
 
-private theorem keptFold {K : Nat → Prop} {ds : List Expr} {z : Expr}
+theorem keptFold {K : Nat → Prop} {ds : List Expr} {z : Expr}
     (dom : ∀ a ∈ ds, Kept K a) (last : Kept K z) : Kept K (ds.foldr Expr.pi z) := by
   induction ds with
   | nil => exact last
@@ -57,15 +57,16 @@ private theorem stripTranslatedFold (n : Names) (ds : List Expr) (e : Expr) :
   | cons a ds ih =>
     simp only [List.foldr_cons,List.length_cons,term,ConLeche.Expr.stripPis,ih,List.map_cons,Option.map_some]
 
-theorem DirectMember.recursorSpine {roles ann Γ b m} (h : DirectMember roles ann Γ b m) (n : Names) :
+theorem DirectRecursorShape.spine {Γ b m minors} (h : DirectRecursorShape Γ b m minors)
+    (single : b.members = [m]) (noParams : b.numParams = 0) (n : Names) :
     ∃ ds, (m.recursor.translate n b.recFormals).type.stripPis b.recPrefix =
       some (ds,.forallE
         (.const (n.constant m.former.index) ((familyFormals b.numUniverses).map .param))
         (.app (.bvar b.recPrefix) (.bvar 0))) := by
-  obtain ⟨_,minors,_,_,⟨len,shape,_⟩,_⟩ := h.shape
+  obtain ⟨len,shape,_⟩ := h
   let ns := declarationNames n b.recFormals
   have prefixSize : b.recPrefix = minors.length + 1 := by
-    simp [Block.recPrefix,Block.constructors,h.single,h.noParams,len,List.zipIdx,Nat.add_comm]
+    simp [Block.recPrefix,Block.constructors,single,noParams,len,List.zipIdx,Nat.add_comm]
   refine ⟨term ns id (directMotive b m) :: minors.map (term ns id),?_⟩
   change (term ns id m.recursor.type).stripPis _ = _
   rw [shape,prefixSize]
@@ -78,17 +79,49 @@ theorem DirectMember.recursorSpine {roles ann Γ b m} (h : DirectMember roles an
   rw [show (universes b.numUniverses b.large.toNat).map (level ns) =
     (familyFormals b.numUniverses).map .param from selectedFormals b n]
 
-theorem DirectMember.resultType {roles ann Γ b m} (h : DirectMember roles ann Γ b m) (n : Names) :
+theorem DirectMember.recursorSpine {roles ann Γ b m} (h : DirectMember roles ann Γ b m) (n : Names) :
+    ∃ ds, (m.recursor.translate n b.recFormals).type.stripPis b.recPrefix =
+      some (ds,.forallE
+        (.const (n.constant m.former.index) ((familyFormals b.numUniverses).map .param))
+        (.app (.bvar b.recPrefix) (.bvar 0))) := by
+  obtain ⟨_,_,_,_,shape,_⟩ := h.shape
+  exact shape.spine h.single h.noParams n
+
+theorem DirectRecursorShape.resultType {Γ b m minors} (h : DirectRecursorShape Γ b m minors)
+    (single : b.members = [m]) (noParams : b.numParams = 0) (n : Names) :
     b.numParams < b.recPrefix ∧ ∃ ds, (m.recursor.translate n b.recFormals).type.stripPis (b.recPrefix+1) =
       some (ds,.app (.bvar (b.recPrefix-b.numParams)) (.bvar 0)) := by
-  obtain ⟨ds,strip⟩ := h.recursorSpine n
-  have pos : 0 < b.recPrefix := by simp only [Block.recPrefix,h.single,List.length_singleton]; omega
+  obtain ⟨ds,strip⟩ := h.spine single noParams n
+  have pos : 0 < b.recPrefix := by simp only [Block.recPrefix,single,List.length_singleton]; omega
   let A := ConLeche.Expr.const (n.constant m.former.index) ((familyFormals b.numUniverses).map .param)
   let B := ConLeche.Expr.app (.bvar b.recPrefix) (.bvar 0)
   have tail : (ConLeche.Expr.forallE A B).stripPis 1 = some ([A],B) := rfl
-  refine ⟨by rwa [h.noParams],ds ++ [A],?_⟩
+  refine ⟨by rwa [noParams],ds ++ [A],?_⟩
   have read := ConLeche.stripPis_append b.recPrefix strip tail
-  simpa only [h.noParams,Nat.sub_zero] using read
+  simpa only [noParams,Nat.sub_zero] using read
+
+theorem DirectMember.resultType {roles ann Γ b m} (h : DirectMember roles ann Γ b m) (n : Names) :
+    b.numParams < b.recPrefix ∧ ∃ ds, (m.recursor.translate n b.recFormals).type.stripPis (b.recPrefix+1) =
+      some (ds,.app (.bvar (b.recPrefix-b.numParams)) (.bvar 0)) := by
+  obtain ⟨_,_,_,_,shape,_⟩ := h.shape
+  exact shape.resultType h.single h.noParams n
+
+theorem DirectRecursorShape.motiveLevel {Γ b m minors} (h : DirectRecursorShape Γ b m minors)
+    (single : b.members = [m]) (noParams : b.numParams = 0) (n : Names)
+    (us : List ConLeche.Level) (φ : ConLeche.Name → Nat) (len : us.length = b.recFormals.length)
+    {pre idx : List ConLeche.Expr} {rest body : ConLeche.Expr} {u : ConLeche.Level}
+    (peel : ((m.recursor.translate n b.recFormals).type.instantiateLevelParams b.recFormals us).stripPis
+      b.recPrefix = some (pre,rest))
+    (tail : rest.stripPis 1 = some (idx,body)) (motive : ConLeche.motiveLevel? pre 0 body = some u) :
+    u.eval φ = if b.large then ConLeche.Level.assign b.recFormals (lv φ us)
+      ((declarationNames n b.recFormals).levelParam 0) else 0 := by
+  let ns := declarationNames n b.recFormals
+  obtain ⟨pos,ds,raw⟩ := h.resultType single noParams n
+  refine motiveLevelFromShape n us φ len ?_ pos raw peel tail motive
+  change unindexedMotiveAt (term ns id m.recursor.type) _ _
+  rw [noParams,h.typeShape]
+  cases flag : b.large <;>
+    exact ⟨term ns id (directMajor b m),by simp [directMotive,term,level,flag,ns]⟩
 
 theorem DirectMember.motiveLevel {roles ann Γ b m} (h : DirectMember roles ann Γ b m) (n : Names)
     (us : List ConLeche.Level) (φ : ConLeche.Name → Nat) (len : us.length = b.recFormals.length)
@@ -98,14 +131,8 @@ theorem DirectMember.motiveLevel {roles ann Γ b m} (h : DirectMember roles ann 
     (tail : rest.stripPis 1 = some (idx,body)) (motive : ConLeche.motiveLevel? pre 0 body = some u) :
     u.eval φ = if b.large then ConLeche.Level.assign b.recFormals (lv φ us)
       ((declarationNames n b.recFormals).levelParam 0) else 0 := by
-  obtain ⟨_,minors,_,_,⟨_,shape,_⟩,_⟩ := h.shape
-  let ns := declarationNames n b.recFormals
-  obtain ⟨pos,ds,raw⟩ := h.resultType n
-  refine motiveLevelFromShape n us φ len ?_ pos raw peel tail motive
-  change unindexedMotiveAt (term ns id m.recursor.type) _ _
-  rw [h.noParams,shape]
-  cases flag : b.large <;>
-    exact ⟨term ns id (directMajor b m),by simp [directMotive,term,level,flag,ns]⟩
+  obtain ⟨_,_,_,_,shape,_⟩ := h.shape
+  exact shape.motiveLevel h.single h.noParams n us φ len peel tail motive
 
 theorem DirectMember.declaredConstructor {roles ann Γ b member} {o : FormerOpening ann Γ b member}
     (h : DirectMember roles ann Γ b member) (n : Names)
@@ -123,8 +150,21 @@ theorem DirectMember.declaredConstructor {roles ann Γ b member} {o : FormerOpen
   rw [eq]
   exact form.constructorSyntax j.isLt h.noParams n inj closed
 
+theorem zeroNotPositive {l : Level} (zero : Zero l) : ¬ Pos l := by
+  induction zero with
+  | lz_zero => intro pos; cases pos
+  | lz_max _ _ _ _ ihL ihR =>
+    intro pos
+    cases pos with
+    | lp_max_l _ _ h => exact ihL h
+    | lp_max_r _ _ h => exact ihR h
+  | lz_imax _ _ _ ih =>
+    intro pos
+    cases pos with
+    | lp_imax _ _ h => exact ih h
+
 theorem DirectMember.kShape {roles ann Γ b member} (h : DirectMember roles ann Γ b member)
-    (n : Names) (yes : member.isK = true) :
+    (yes : member.isK = true) :
     member.ctors.length ≤ 1 ∧ ∀ j (hj : j < member.ctors.length), member.ctors[j].numFields = 0 := by
   obtain ⟨l,minors,_,flags,⟨len,_,_⟩,ctors⟩ := h.shape
   rcases flags with ⟨_,_,noK⟩ | ⟨zero,size,k⟩
@@ -138,9 +178,7 @@ theorem DirectMember.kShape {roles ann Γ b member} (h : DirectMember roles ann 
     cases form with
     | nullary count _ => exact count
     | field _ _ _ _ _ _ _ _ pos _ =>
-      have p := positiveEval n (fun _ => 0) pos
-      have z := zeroEval n (fun _ => 0) zero
-      omega
+      exact (zeroNotPositive zero pos).elim
 
 theorem DirectMember.majorType {roles ann Γ b member} (h : DirectMember roles ann Γ b member) (n : Names) :
     ∃ ds tail, (member.recursor.translate n b.recFormals).type.stripPis b.recPrefix = some (ds,.forallE

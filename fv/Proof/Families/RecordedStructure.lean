@@ -56,8 +56,8 @@ theorem recordedStructure {E : Env} (m : EnvModel V E) {d : BlockData V}
         FitsS (d.fields ψ mm 0 (ys.take d.nP) (d.toLfp.holes ψ (ys.take d.nP)
           (d.toLfp.carrier ψ (ys.take d.nP)))) (ys.drop d.nP)))
     (sort : ∀ u, ConLeche.formerResSort former.type = some u → ∀ ψ, u.eval ψ = d.w ψ)
-    (small : (∃ ψ, d.w ψ ≠ 0) → ∀ ψ ps, FitsS (d.params ψ) ps → ∀ hs,
-      TeleIn (d.w ψ) (d.fields ψ mm 0 ps hs)) :
+    (small : (∃ ψ, d.w ψ ≠ 0) → ∀ ψ ps, FitsS (d.params ψ) ps → d.w ψ = 0 →
+      TeleIn 0 (d.fields ψ mm 0 ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)))) :
     ∀ φ us, us.length = t.levelParams.length →
       Nonempty (StructureInstance m.M φ us t former ctor caps) := by
   intro φ us len
@@ -76,7 +76,7 @@ theorem recordedStructure {E : Env} (m : EnvModel V E) {d : BlockData V}
       rw [ConLeche.Level.isAlwaysZero_of_eval (fun ξ => (sort _ hu _).trans (allZero ξ))] at nonzero
       contradiction
     change d.w ψ = 0 at zero
-    exact zero ▸ small nonprop ψ ts fit _
+    exact small nonprop ψ ts fit zero
   · intro zero ts fit
     exact recordedFormerTower m recorded member indices found φ us len zero (fitsPars ψ ts fit)
 

@@ -1,6 +1,7 @@
 import Proof.Families.EmptyExample
 import Proof.Families.Enumeration
 import Proof.Families.Equality
+import Proof.Families.NaturalExample
 import Spec.TermAdmission.Reserved
 import Spec.CoreSoundness.Agreements.Environment
 import ConLeche.Kernel.Basis.Eq
@@ -68,5 +69,35 @@ theorem directEnumerationWitness :
     rfl,by decide,?_,?_⟩
   · exact .inr ⟨member,.head _,leftCtor,rfl,rfl,rfl,rfl,rfl⟩
   · exact .inr ⟨member,.head _,rightCtor,rfl,rfl,rfl,rfl,rfl⟩
+
+open Core.Families.Example.Natural in
+theorem directRecursiveWitness :
+    let roles := Core.Admission.Reserved.roles (fun _ => none)
+    let annotations := Core.Admission.Reserved.annotations (fun _ => none)
+    ∃ (b : Block) (m : Member) (Γ : Context) (n : Names) (z s : Constructor),
+      DirectRecursiveMember roles annotations (withColumns Core.Admission.empty b roles) b m ∧
+      FamilyStep roles annotations Core.Admission.empty b Γ ∧
+      b.members = [m] ∧ b.numUniverses = 0 ∧ b.numParams = 0 ∧ b.large = true ∧
+      m.numIndices = 0 ∧ m.ctors = [z,s] ∧ z.numFields = 0 ∧ s.numFields = 1 ∧
+      m.former.name = ConLeche.natName ∧ z.name = ConLeche.natZeroName ∧
+      s.name = ConLeche.natSuccName ∧ m.recursor.name = ConLeche.natName.str "rec" ∧
+      (∀ e ∈ b.entries, n.constant e.constant.index = e.constant.name) ∧
+      term (declarationNames n []) id m.former.type = ConLeche.natA.toConstantVal.type ∧
+      term (declarationNames n []) id z.type = ConLeche.natZeroA.toConstantVal.type ∧
+      term (declarationNames n []) id s.type = ConLeche.natSuccA.toConstantVal.type ∧
+      term (declarationNames n [ConLeche.uN]) id m.recursor.type = ConLeche.natRecA.toConstantVal.type ∧
+      term (declarationNames n [ConLeche.uN]) id z.rhs = ConLeche.Semantics.natRecZeroRule.rhs ∧
+      term (declarationNames n [ConLeche.uN]) id s.rhs = ConLeche.Semantics.natRecSuccRule.rhs ∧
+      Γ.2.recItem m.recursor.index 0 0 z.index z.rhs ∧
+      Γ.2.recItem m.recursor.index 1 1 s.index s.rhs := by
+  intro roles annotations
+  have family := certificate annotations Core.Admission.empty roles
+  have step : FamilyStep roles annotations Core.Admission.empty block (published roles Core.Admission.empty block) :=
+    .directRecursive member family (by decide) (by decide) rfl typeBounds
+  obtain ⟨ft,zt,st,rt,zr,sr⟩ := canonicalTypes
+  refine ⟨block,member,_,names,zeroCtor,succCtor,family,step,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
+    rfl,rfl,rfl,rfl,namesMatch,ft,zt,st,rt,zr,sr,?_,?_⟩
+  · exact .inr ⟨member,.head _,zeroCtor,rfl,rfl,rfl,rfl,rfl⟩
+  · exact .inr ⟨member,.head _,succCtor,rfl,rfl,rfl,rfl,rfl⟩
 
 end VLean.FamilySoundness

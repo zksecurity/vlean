@@ -11,9 +11,10 @@ variable {V : Type _} [ConLeche.SetTheory V]
 
 -- The recursor has parameters, one motive, one minor per constructor and
 -- one major. Its motive and minor are read at their actual binder positions.
-noncomputable def plainRecursorFamily {E : ConLeche.Env} (m : EnvModel V E)
+noncomputable def recursorFamilyWith {E : ConLeche.Env} (m : EnvModel V E)
     (D : LfpDatum V) (recorded : D ∈ m.lfpBlocks) (member : 0 < D.k)
-    (ψ : Name → Nat) (type : ConLeche.Expr) (ℓ : Nat) :
+    (ψ : Name → Nat) (type : ConLeche.Expr) (ℓ : Nat)
+    (calls : List V → Nat → Nat → List V → List (GenIh V)) :
     GenFam V m.M 1 (fun _ => D.nP + 1 + D.nctors 0) where
   C := TgtCls.single D ψ (fun xs => xs.take D.nP) (fun _ => 0) (fun _ _ => True)
   ok := ⟨fun _ _ => (m.lfp_ok D recorded).1,fun _ _ => member⟩
@@ -23,7 +24,13 @@ noncomputable def plainRecursorFamily {E : ConLeche.Env} (m : EnvModel V E)
   T := fun _ => evalTele m.M ψ ConLeche.σ₀ _ ConLeche.ρ₀ type
   mot := fun xs _ _ x => app (xs.getD D.nP empty) x
   mn := fun xs _ j => xs.getD (D.nP+1+j) empty
-  ihd := fun _ _ _ _ => []
+  ihd := calls
+
+noncomputable abbrev plainRecursorFamily {E : ConLeche.Env} (m : EnvModel V E)
+    (D : LfpDatum V) (recorded : D ∈ m.lfpBlocks) (member : 0 < D.k)
+    (ψ : Name → Nat) (type : ConLeche.Expr) (ℓ : Nat) :
+    GenFam V m.M 1 (fun _ => D.nP + 1 + D.nctors 0) :=
+  recursorFamilyWith m D recorded member ψ type ℓ (fun _ _ _ _ => [])
 
 -- The graph recursion uses only the constructor selected by the fixed
 -- point's case analysis. Plain fields contribute no recursive calls, so the
@@ -138,12 +145,13 @@ theorem plainRecursorBody {E : ConLeche.Env} (m : EnvModel V E)
 theorem plainRecursorTyped {E : ConLeche.Env} (m : EnvModel V E)
     (D : LfpDatum V) (recorded : D ∈ m.lfpBlocks) (member : 0 < D.k)
     (ψ : Name → Nat) (type : ConLeche.Expr) (ℓ : Nat)
-    (split : (plainRecursorFamily m D recorded member ψ type ℓ).Split)
+    {calls : List V → Nat → Nat → List V → List (GenIh V)}
+    (split : (recursorFamilyWith m D recorded member ψ type ℓ calls).Split)
     {ds : List ConLeche.Expr}
     (result : type.stripPis (D.nP+1+D.nctors 0+1) =
       some (ds,.app (.bvar (D.nP+1+D.nctors 0-D.nP)) (.bvar 0))) :
-    ((plainRecursorFamily m D recorded member ψ type ℓ).fam split).leaf 0 ∈ˢ evalS m.M ψ type := by
-  let G := plainRecursorFamily m D recorded member ψ type ℓ
+    ((recursorFamilyWith m D recorded member ψ type ℓ calls).fam split).leaf 0 ∈ˢ evalS m.M ψ type := by
+  let G := recursorFamilyWith m D recorded member ψ type ℓ calls
   apply recLeaf_const_ty (G.fam split) (c := 0) (by decide)
   · rw [result]; rfl
   · exact TeleEq.refl _
