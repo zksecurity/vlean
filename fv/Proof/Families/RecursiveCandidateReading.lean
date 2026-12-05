@@ -1,6 +1,7 @@
 import Proof.Families.RecursiveEndpointFrames
 import Proof.Families.RecursiveCandidateRead
 import Proof.Families.RecursivePrefixFrames
+import Proof.Families.RecursiveCandidateTotal
 
 set_option autoImplicit false
 namespace VLean.Core.Families
@@ -48,6 +49,31 @@ theorem RecursiveCandidateReading.telescope {b member ctor Γ params level names
         (d.toLfp.holes φ ps X) 0 ctor.numFields []) :=
   opening.walkedTelescope injective numParams reading.model reading.agreements φ reading.formed reading.shared
     closed M normal result isorts reading.away reading.literals ps X count reading.parameters reading.parameterFit
+
+theorem RecursiveCandidateReading.fields {b member ctor Γ params level names}
+    {opening : RecursiveOpening b member ctor Γ params level names}
+    {V : Type _} [ConLeche.SetTheory V] {M : ConLeche.Name → List Nat → V}
+    {normal : ConLeche.Expr} {result : ConLeche.Level} {isorts : List (List ConLeche.Level)}
+    {φ : ConLeche.Name → Nat} {ps : List V} {X : Nat → V}
+    (reading : RecursiveCandidateReading opening M normal result isorts φ ps X)
+    (injective : Function.Injective names.constant) (numParams : params.length = b.numParams)
+    (closed : (ctor.toConstant.translate names (familyFormals b.numUniverses)).type.hasFvar = false)
+    (count : ps.length = b.numParams) (j : Nat) (atCtor : member.ctors[j]? = some ctor) :
+    let d := BlockData.ofRun M (singleBlock b member names normal result) isorts
+    TeleEq (d.fields φ 0 j ps (d.toLfp.holes φ ps X))
+      (teleOfDom (fun i prior hs => eval M φ (blockFrame d.nP d.k ps hs prior) ConLeche.ρ₀
+        (opening.walkedTerm (opening.walkedDomains.getD i (.sort .zero))))
+        (d.toLfp.holes φ ps X) 0 (d.nF 0 j) []) := by
+  intro d
+  have hit : blkCtor (singleBlock b member names normal result) 0 j =
+      (ctor.toConstant.translate names (familyFormals b.numUniverses),ctor.numFields) := by
+    simp [singleBlock,blkCtor,blkMem,List.getD_eq_getElem?_getD,List.getElem?_map,atCtor]
+  have size : d.nF 0 j = ctor.numFields := congrArg (fun entry => entry.2) hit
+  have raw := opening.candidateTelescopeTotal injective numParams normal result j atCtor isorts
+    reading.away reading.literals φ ps X count reading.parameters closed
+  dsimp only at raw
+  rw [raw,size,← numParams]
+  exact reading.telescope injective numParams closed count
 
 /-- A normalized prefix reached by accessibility supplies the checked
 raw fit for this candidate's endpoint typing proof. -/
