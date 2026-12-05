@@ -10,10 +10,10 @@ checking a closed term at the literal type ∀ p : Prop, p.
 Coverage includes ordinary points and the four supported protected points
 optParam, outParam, semiOutParam and eagerReduce. It includes authenticated
 Eq and Bool, the four quotient steps, and families without protected entries,
-including the indexed, empty, direct and direct recursive cases, each with
-a single member. A recursive user type is interpreted by a set closed under
-its constructors, with a recursor satisfying its equations. The conclusion
-does not identify the set as a least fixed point.
+including the indexed, empty, direct, direct recursive and general recursive
+cases, each with a single member. For a general recursive family the model
+gives sets at the indices, closed under constructors, with a recursor
+satisfying its equations. The conclusion does not assert least fixed points.
 Reserved Nat, List, String, Char and the arithmetic
 primitives are not covered. Covered histories leave natAddress, natCtorAddress,
 natOpClass and stringAddress unset. Bool roles can be set, but the arithmetic
@@ -53,6 +53,7 @@ Read canonical Quot.mk                            QuotientStep for Quot.lift
 Check the stripped annotation is a type            Opens.pi.typed, when changed
 Check opened index domains are types               IndexedFormerOpening.indexDomainSorts
 Close equations over recursor universes            FamilyStep.bodies
+Separate earlier recursive fields                 RecursiveConstructor.shape (RecursiveSeparation)
 
 The direct and empty paths are the cases in rule/inductive.rs. Its field
 axiom-set checks are outside the term-level abstraction.

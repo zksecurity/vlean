@@ -14,7 +14,7 @@ private theorem eraseInstantiation (v : ConLeche.Expr) (e : ConLeche.Expr) (k : 
   case bvar i =>
     by_cases h : i = k <;> by_cases lt : i > k <;> simp [h,lt,ConLeche.Expr.replaceFVars]
 
-private theorem eraseApplication (f : ConLeche.Expr) (xs : List ConLeche.Expr) :
+theorem eraseApplication (f : ConLeche.Expr) (xs : List ConLeche.Expr) :
     (ConLeche.Expr.mkAppN f xs).eraseFVarTys = ConLeche.Expr.mkAppN f.eraseFVarTys (xs.map ConLeche.Expr.eraseFVarTys) := by
   induction xs generalizing f with
   | nil => rfl
@@ -117,14 +117,14 @@ private theorem suffixBeforeOpen {d : Nat} {ty head : ConLeche.Expr} (fixed : St
       exact ⟨ys ++ [b],(ConLeche.Expr.mkAppN_append_one ..).symm,by simp [size,xb]⟩
 
 private theorem stripFieldIndices {fs ds indices : List ConLeche.Expr} {e : ConLeche.Expr} {us : List ConLeche.Level} {n : Name}
-    {p : Nat} {names : List Name} (vars : ∀ x ∈ fs, ∃ d a, p ≤ d ∧ x = .fvar d a)
+    {p : Nat} {fieldMembers indexMembers : List Name} (vars : ∀ x ∈ fs, ∃ d a, p ≤ d ∧ x = .fvar d a)
     (op : ConLeche.instPisWith fs e = some (ConLeche.Expr.mkAppN (.const n us) (ConLeche.nestPhs p ++ indices)))
-    (dom : ConLeche.targetPiDomsWith fs e = some ds) (clear : ∀ a ∈ ds, a.nestOcc names 0 0 = false)
-    (clearIx : ∀ a ∈ indices, a.nestOcc names 0 0 = false) :
+    (dom : ConLeche.targetPiDomsWith fs e = some ds) (clear : ∀ a ∈ ds, a.nestOcc fieldMembers 0 0 = false)
+    (clearIx : ∀ a ∈ indices, a.nestOcc indexMembers 0 0 = false) :
     ∃ raw rawIndices, e.stripPis fs.length =
         some (raw,ConLeche.Expr.mkAppN (.const n us) (ConLeche.nestPhs p ++ rawIndices)) ∧
-      rawIndices.length = indices.length ∧ (∀ a ∈ raw, a.nestOcc names 0 0 = false) ∧
-      ∀ a ∈ rawIndices, a.nestOcc names 0 0 = false := by
+      rawIndices.length = indices.length ∧ (∀ a ∈ raw, a.nestOcc fieldMembers 0 0 = false) ∧
+      ∀ a ∈ rawIndices, a.nestOcc indexMembers 0 0 = false := by
   induction fs generalizing e ds with
   | nil => exact ⟨[],indices,congrArg (fun r => some ([],r)) (Option.some.inj op),rfl,by simp,clearIx⟩
   | cons x fs ih =>
@@ -156,7 +156,7 @@ private theorem stripFieldIndices {fs ds indices : List ConLeche.Expr} {e : ConL
           have hfield := fields i A raw[i] ix (List.getElem?_eq_getElem lt)
           have absent := hn _ (List.getElem_mem lt)
           rw [hfield] at absent
-          cases yes : A.nestOcc names 0 0 with
+          cases yes : A.nestOcc fieldMembers 0 0 with
           | false => rfl
           | true => have bad := nestOcc_instantiate1_mono (v := .fvar d a) A (0+i) yes
                     rw [absent] at bad; contradiction
@@ -166,11 +166,11 @@ private theorem stripFieldIndices {fs ds indices : List ConLeche.Expr} {e : ConL
           rw [← inst]
           exact List.mem_map_of_mem ha
         have zero := hiClear _ inOpened
-        cases seen : index.nestOcc names 0 0 with
+        cases seen : index.nestOcc indexMembers 0 0 with
         | false => rfl
         | true => rw [nestOcc_instantiate1_mono (v := .fvar d a) index (0+fs.length) seen] at zero; contradiction
 
-private theorem occursAfterErase (names : List Name) (e : ConLeche.Expr) :
+theorem occursAfterErase (names : List Name) (e : ConLeche.Expr) :
     e.eraseFVarTys.nestOcc names 0 0 = e.nestOcc names 0 0 := by
   induction e <;> simp_all [ConLeche.Expr.eraseFVarTys,ConLeche.Expr.replaceFVars,ConLeche.Expr.nestOcc]
 
@@ -186,22 +186,22 @@ def FieldOpeningAt (n : Names) (index : Nat → Nat) (params fs fd : List VLean.
 
 -- Recover raw constructor fields and result indices. The translated open
 -- rows may have used nonconsecutive local depths and carried annotations.
-theorem indexedOpening (n : Names) (params fs pd fd indices : List VLean.Expr)
+theorem indexedOpeningWith (n : Names) (params fs pd fd indices : List VLean.Expr)
     (ordered : OrderedBinders (params ++ fs)) (lp : params.length = pd.length)
-    (T : ConLeche.Expr) (noFvars : T.hasFvar = false) (parent : Name) (us : List ConLeche.Level) (members : List Name)
+    (T : ConLeche.Expr) (noFvars : T.hasFvar = false) (parent : Name) (us : List ConLeche.Level) (fieldMembers indexMembers : List Name)
     (read : ∀ index : Nat → Nat, Function.Injective index →
       let tr := term n index
       ConLeche.instPisWith ((params ++ fs).map tr) T =
         some (ConLeche.Expr.mkAppN (.const parent us) ((params ++ indices).map tr)) ∧
       ConLeche.targetPiDomsWith ((params ++ fs).map tr) T = some ((pd ++ fd).map tr) ∧
-      (∀ a ∈ fd, (tr a).nestOcc members 0 0 = false) ∧
-      ∀ a ∈ indices, (tr a).nestOcc members 0 0 = false) :
+      (∀ a ∈ fd, (tr a).nestOcc fieldMembers 0 0 = false) ∧
+      ∀ a ∈ indices, (tr a).nestOcc indexMembers 0 0 = false) :
     ∃ B raw rawIndices, ConLeche.instPisWith (ConLeche.nestPhs params.length) T = some B ∧
       B.stripPis fs.length =
         some (raw,ConLeche.Expr.mkAppN (.const parent us) (ConLeche.nestPhs params.length ++ rawIndices)) ∧
       rawIndices.length = indices.length ∧
-      (∀ d ∈ raw, d.nestOcc members 0 0 = false) ∧
-      (∀ i ∈ rawIndices, i.nestOcc members 0 0 = false) ∧
+      (∀ d ∈ raw, d.nestOcc fieldMembers 0 0 = false) ∧
+      (∀ i ∈ rawIndices, i.nestOcc indexMembers 0 0 = false) ∧
       ∃ index, Function.Injective index ∧ FieldOpeningAt n index params fs fd B := by
   obtain ⟨index,_,inj,_,loc⟩ := consecutiveBinders n ordered
   let erase := fun x => (term n index x).eraseFVarTys
@@ -232,14 +232,33 @@ theorem indexedOpening (n : Names) (params fs pd fd indices : List VLean.Expr)
   change ConLeche.targetPiDomsWith ((params ++ fs).map erase) T = some ((pd ++ fd).map erase) at dom
   simp only [List.map_append,pre] at dom
   obtain ⟨B,hp,hf,hd⟩ := splitOpen (by simpa [ConLeche.nestPhs] using lp) op dom
-  have noField (d : ConLeche.Expr) (mem : d ∈ fd.map erase) : d.nestOcc members 0 0 = false := by
+  have noField (d : ConLeche.Expr) (mem : d ∈ fd.map erase) : d.nestOcc fieldMembers 0 0 = false := by
     obtain ⟨x,hx,rfl⟩ := List.mem_map.mp mem
-    exact (occursAfterErase members _).trans (clear x hx)
-  have noIndex (d : ConLeche.Expr) (mem : d ∈ indices.map erase) : d.nestOcc members 0 0 = false := by
+    exact (occursAfterErase fieldMembers _).trans (clear x hx)
+  have noIndex (d : ConLeche.Expr) (mem : d ∈ indices.map erase) : d.nestOcc indexMembers 0 0 = false := by
     obtain ⟨x,hx,rfl⟩ := List.mem_map.mp mem
-    exact (occursAfterErase members _).trans (clearIx x hx)
+    exact (occursAfterErase indexMembers _).trans (clearIx x hx)
   obtain ⟨raw,rawIndices,result,len,absent,absentIx⟩ := stripFieldIndices later hf hd noField noIndex
   exact ⟨B,raw,rawIndices,hp,by simpa only [List.length_map] using result,len.trans (List.length_map ..),absent,absentIx,index,inj,vars,hd⟩
+
+theorem indexedOpening (n : Names) (params fs pd fd indices : List VLean.Expr)
+    (ordered : OrderedBinders (params ++ fs)) (lp : params.length = pd.length)
+    (T : ConLeche.Expr) (noFvars : T.hasFvar = false) (parent : Name) (us : List ConLeche.Level) (members : List Name)
+    (read : ∀ index : Nat → Nat, Function.Injective index →
+      let tr := term n index
+      ConLeche.instPisWith ((params ++ fs).map tr) T =
+        some (ConLeche.Expr.mkAppN (.const parent us) ((params ++ indices).map tr)) ∧
+      ConLeche.targetPiDomsWith ((params ++ fs).map tr) T = some ((pd ++ fd).map tr) ∧
+      (∀ a ∈ fd, (tr a).nestOcc members 0 0 = false) ∧
+      ∀ a ∈ indices, (tr a).nestOcc members 0 0 = false) :
+    ∃ B raw rawIndices, ConLeche.instPisWith (ConLeche.nestPhs params.length) T = some B ∧
+      B.stripPis fs.length =
+        some (raw,ConLeche.Expr.mkAppN (.const parent us) (ConLeche.nestPhs params.length ++ rawIndices)) ∧
+      rawIndices.length = indices.length ∧
+      (∀ d ∈ raw, d.nestOcc members 0 0 = false) ∧
+      (∀ i ∈ rawIndices, i.nestOcc members 0 0 = false) ∧
+      ∃ index, Function.Injective index ∧ FieldOpeningAt n index params fs fd B :=
+  indexedOpeningWith n params fs pd fd indices ordered lp T noFvars parent us members members read
 
 -- Read the field telescope after the canonical parameter opening used by
 -- nestCanonCrest. Only field variables are substituted after this point,

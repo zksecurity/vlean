@@ -87,7 +87,7 @@ def RecursorSyntax (b : Block) (m : Member) (n : Names) : Prop :=
 /-- An admitted Eq member, compared in the installer's nominal formals,
 has the reference recursor type and ordered computation rules. -/
 theorem recursorSyntax {roles ann before b after m c n}
-    (step : FamilyStep roles ann before b after) (alignment : AlignedIdentity b m c n)
+    (step : FamilyStep roles ann before b after) (noRec : b.recursive = false) (alignment : AlignedIdentity b m c n)
     (annotations : ∀ i j, n.constant i = Equality.names.constant j → ann i = none) :
     RecursorSyntax b m n := by
   obtain ⟨members,ctors,univ,params,formerName,ctorName,formerType,ctorType⟩ := alignment
@@ -101,6 +101,7 @@ theorem recursorSyntax {roles ann before b after m c n}
   | directRecursive _ family _ _ _ _ =>
     have zero := family.noParams
     omega
+  | recursive _ family _ _ _ _ _ => exact Bool.noConfusion (noRec.symm.trans family.recursive)
   | nonrecursive m' family distinct unique recName types bodies =>
     have same : m' = m := List.singleton_inj.mp (family.single.symm.trans members)
     subst m'
@@ -142,12 +143,12 @@ theorem reuse {V : Type _} [ConLeche.SetTheory V]
     (auth : ∀ e ∈ b.entries, e.constant.name ∈ Reserved.protectedNames →
       Reserved.blockMatches (canonical xs) b = true)
     (step : FamilyStep (Reserved.roles (canonical xs)) (Reserved.annotations (canonical xs)) Γ b Δ)
-    (identity : AlignedIdentity b m c n)
+    (noRec : b.recursive = false) (identity : AlignedIdentity b m c n)
     (basis : RecursorSyntax b m n → Nonempty (FamilyReplay Γ Δ b n s.env))
     (pinned : PinnedNames (.family b :: xs) n) :
     Nonempty (HistoryModel V (.family b :: xs) Δ n a auxiliary) := by
   have named : PinnedNames xs n := s.interprets.1
-  have syntaxEq := recursorSyntax step identity (fun _ _ h => annotationsAligned named h)
+  have syntaxEq := recursorSyntax step noRec identity (fun _ _ h => annotationsAligned named h)
   obtain ⟨replay⟩ := basis syntaxEq
   exact s.reuseFamily history fresh names auth step replay pinned
 
@@ -257,7 +258,7 @@ theorem reuseMatched {V : Type _} [ConLeche.SetTheory V]
     (s : HistoryModel V xs Γ n a auxiliary) (history : Admits xs Γ)
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (names : NewNames xs (.family b))
     (step : FamilyStep (Reserved.roles (canonical xs)) (Reserved.annotations (canonical xs)) Γ b Δ)
-    (members : b.members = [m]) (name : m.former.name = eqName)
+    (noRec : b.recursive = false) (members : b.members = [m]) (name : m.former.name = eqName)
     (matched : Reserved.blockMatches (canonical xs) b = true)
     (actualNames : ∀ e ∈ b.entries, n.constant e.constant.index = e.constant.name)
     (basis : RecursorSyntax b m n → Nonempty (FamilyReplay Γ Δ b n s.env))
@@ -266,6 +267,6 @@ theorem reuseMatched {V : Type _} [ConLeche.SetTheory V]
   have closed : ∀ e ∈ b.entries, Closed e.universes e.constant.type := by
     cases step <;> assumption
   obtain ⟨_,identity⟩ := alignFromMatch members name matched s.interprets.1 actualNames closed
-  exact reuse s history fresh names (fun _ _ _ => matched) step identity basis pinned
+  exact reuse s history fresh names (fun _ _ _ => matched) step noRec identity basis pinned
 
 end VLean.TermAdmission.ReservedEquality

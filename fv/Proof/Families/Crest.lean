@@ -73,7 +73,7 @@ theorem abstractPlainFields {names : List Name} {us : List ConLeche.Level} {np :
         ih ht (fun x hx => clear x (List.mem_cons_of_mem _ hx))]
       rfl
 
-private theorem clearSpine {names : List Name} (xs : List ConLeche.Expr) (f : ConLeche.Expr)
+theorem clearSpine {names : List Name} (xs : List ConLeche.Expr) (f : ConLeche.Expr)
     (head : f.nestOcc names 0 0 = false) (args : ∀ x ∈ xs, x.nestOcc names 0 0 = false) :
     (ConLeche.Expr.mkAppN f xs).nestOcc names 0 0 = false := by
   induction xs generalizing f with
@@ -82,7 +82,7 @@ private theorem clearSpine {names : List Name} (xs : List ConLeche.Expr) (f : Co
     apply ih (.app f x) (by simp [ConLeche.Expr.nestOcc,head,args x List.mem_cons_self])
     exact fun y hy => args y (List.mem_cons_of_mem _ hy)
 
-private theorem clearPis {names : List Name} {e body : ConLeche.Expr} {ds : List ConLeche.Expr} {k : Nat}
+theorem clearPis {names : List Name} {e body : ConLeche.Expr} {ds : List ConLeche.Expr} {k : Nat}
     (raw : e.stripPis k = some (ds,body)) (clear : ∀ x ∈ ds, x.nestOcc names 0 0 = false)
     (hb : body.nestOcc names 0 0 = false) : e.nestOcc names 0 0 = false := by
   induction k generalizing e ds with

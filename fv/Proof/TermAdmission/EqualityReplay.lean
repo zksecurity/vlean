@@ -13,7 +13,7 @@ theorem replayEq {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m
     (s : HistoryModel V prior Γ (basisNames xs) a env) (history : Admits prior Γ)
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (names : NewNames prior (.family b))
     (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
-    (nonempty : m ∈ b.members) (eq : m.former.name = eqName)
+    (noRec : b.recursive = false) (nonempty : m ∈ b.members) (eq : m.former.name = eqName)
     (matched : Reserved.blockMatches (canonical prior) b = true) :
     Nonempty (HistoryModel V (.family b :: prior) Δ (basisNames xs) a env) := by
   cases step with
@@ -35,6 +35,7 @@ theorem replayEq {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m
     obtain ⟨_,_,_,p,_⟩ := ReservedEquality.eqMatchShape family.single eq matched
     have no := family.noParams
     omega
+  | recursive _ family _ _ _ _ _ => exact Bool.noConfusion (noRec.symm.trans family.recursive)
   | nonrecursive member family indices unique recName types bodies =>
     have same := List.mem_singleton.mp (family.single ▸ nonempty)
     subst member
@@ -50,7 +51,7 @@ theorem replayEq {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m
       matched env (fun e he => namesStored (allowed e he))
     obtain ⟨c',aligned⟩ := ReservedEquality.alignFromMatch family.single eq matched s.interprets.1 named types
     have code := ReservedEquality.recursorSyntax (.nonrecursive _ family indices unique recName types bodies)
-      aligned (fun _ _ h => ReservedEquality.annotationsAligned s.interprets.1 h)
+      noRec aligned (fun _ _ h => ReservedEquality.annotationsAligned s.interprets.1 h)
     obtain ⟨o⟩ := family.frame
     have recMem := recEntry family.single
     have formerMem := formerEntry family.single

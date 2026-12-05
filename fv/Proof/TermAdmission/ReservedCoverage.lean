@@ -113,7 +113,7 @@ theorem familyExtensions {V : Type _} [ConLeche.SetTheory V] {xs final}
       obtain ⟨e,he,pin⟩ := hp
       have matched := auth e he pin
       rcases kind with eq | bool
-      · exact replayEq hist suffix s earlier fresh names step hm eq matched
+      · exact replayEq hist suffix s earlier fresh names step noRec hm eq matched
       · exact replayBool hist suffix s earlier fresh names step hm bool noRec matched
 
 end VLean.TermAdmission.SmallBasis

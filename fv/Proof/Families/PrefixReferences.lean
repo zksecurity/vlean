@@ -50,6 +50,10 @@ private theorem closedNames {Γ : Context} {P : Nat → Prop} {e t : Expr}
   clear h
   induction e <;> simp_all [named,Kept,Expr.fvb]
 
+theorem closedCheckKept {Γ : Context} {P : Nat → Prop} {e t : Expr}
+    (typed : ∀ i, HasType Γ i → P i) (h : Core.Check Γ.1 Γ.2 e t) (closed : e.fvb = 0) :
+    Kept P e := closedNames typed h closed
+
 -- A definition is the only point declaration that publishes a body.
 -- Its references remain present at every later stage of a reachable prefix.
 private theorem valueNames {Γ : Context} {history : List Declaration} (h : Admits history Γ)
