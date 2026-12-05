@@ -32,6 +32,7 @@ theorem DirectRecursiveMember.carrierStage {roles ann Γ b member}
       let d := BlockData.ofRun m.M p [[]]
       ∃ (l : Level) (minors : List Expr) (flags : List Bool),
       member.former.type = .sort l ∧ o.blockShape n = directBlock b member n l ∧
+      ((Pos l ∧ b.large = true) ∨ (Zero l ∧ b.large = (member.ctors.length == 1))) ∧
       DirectRecursorShape (withTypes Γ b roles b.entries) b member minors ∧
       flags.length = member.ctors.length ∧ flags.any id = true ∧
       (∀ j : Fin member.ctors.length, ∃ minor,
@@ -50,7 +51,7 @@ theorem DirectRecursiveMember.carrierStage {roles ann Γ b member}
             FitsS (d.params φ) (ys.take p.nP) ∧
             FitsS (d.fields φ 0 j (ys.take p.nP) (d.toLfp.holes φ (ys.take p.nP)
               (d.toLfp.carrier φ (ys.take p.nP)))) (ys.drop p.nP)) := by
-  obtain ⟨l,minors,flags,atSort,_,shape,lenFlags,any,certified⟩ := family.shape
+  obtain ⟨l,minors,flags,atSort,elim,shape,lenFlags,any,certified⟩ := family.shape
   obtain ⟨o,params,block⟩ := directFormerOpening (ann := ann) (Γ := Γ) atSort family.noParams fc n
   let p := o.blockShape n
   let cv := member.former.translate n (familyFormals b.numUniverses)
@@ -147,7 +148,7 @@ theorem DirectRecursiveMember.carrierStage {roles ann Γ b member}
   obtain ⟨out,same,blocks,cov⟩ := o.recordDirectRecursive n family.noIndices m mF l block
     family.noParams (fun j => flags.getD j false) stageRows distinct absent off
     (cv := cv) rfl hit ⟨[],strip⟩ (fun _ => typeShape.symm) evalType former mC agC covC leaves
-  refine ⟨o,out,l,minors,flags,atSort,block,shape,lenFlags,any,cert,params,?_,by rw [blocks,lfpC,lfpF],
+  refine ⟨o,out,l,minors,flags,atSort,block,elim,shape,lenFlags,any,cert,params,?_,by rw [blocks,lfpC,lfpF],
     same ▸ offC,cov,?_,mF,stageRows,fun j => same ▸ leaves j,?_⟩
   · intro k hk; rw [same]; exact (agF _ hk).trans (agC _ (carries _ hk))
   · rw [same]; exact (agC _ (Option.isSome_iff_exists.mpr ⟨ci,hit⟩)).symm.trans former

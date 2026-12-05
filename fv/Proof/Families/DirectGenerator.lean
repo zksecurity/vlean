@@ -18,8 +18,7 @@ noncomputable def directRecursorFamily {E : ConLeche.Env} (m : EnvModel V E)
     (D : LfpDatum V) (recorded : D ∈ m.lfpBlocks) (member : 0 < D.k)
     (ψ : ConLeche.Name → Nat) (type : ConLeche.Expr) (ℓ : Nat) (recursive : Nat → Bool) :
     GenFam V m.M 1 (fun _ => D.nP + 1 + D.nctors 0) :=
-  { plainRecursorFamily m D recorded member ψ type ℓ with
-    ihd := fun _ _ j fs => directCallData recursive j fs }
+  recursorFamilyWith m D recorded member ψ type ℓ (fun _ _ j fs => directCallData recursive j fs)
 
 /-- The recursive calls of a direct recursor have exactly one argument
 from the hole of the constructor's field. This gives genuine fixed-point

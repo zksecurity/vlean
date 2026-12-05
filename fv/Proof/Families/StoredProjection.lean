@@ -53,6 +53,25 @@ theorem FormerOpening.visibleResult {ann Γ b member} (o : FormerOpening ann Γ 
   apply ConLeche.Level.eval_ext (show u.allParamsDefined ps = true from bounded)
   intro k hk; simp [restrictLv,hk]
 
+/-- The projection body only reads the fields at the installed carrier.
+Its special bound is used at a zero instance of a not-always-zero sort. -/
+structure ProjectionRead {V : Type _} [ConLeche.SetTheory V] (M M' : ConLeche.Name → List Nat → V)
+    (p : ConLeche.BlockShape) (j : Nat) : Prop where
+  fits : let d := BlockData.ofRun M p [[]]
+    let ct := blkCtor p 0 j
+    ∀ φ ys, ys.length = p.nP + ct.2 →
+      (FitsS (teleS M' φ ys.length ct.1.type) ys ↔ FitsS (d.params φ) (ys.take p.nP) ∧
+        FitsS (d.fields φ 0 j (ys.take p.nP) (d.toLfp.holes φ (ys.take p.nP)
+          (d.toLfp.carrier φ (ys.take p.nP)))) (ys.drop p.nP))
+  small : let d := BlockData.ofRun M p [[]]
+    (∃ η, d.w η ≠ 0) → ∀ φ ps, FitsS (d.params φ) ps → d.w φ = 0 →
+      TeleIn 0 (d.fields φ 0 j ps (d.toLfp.holes φ ps (d.toLfp.carrier φ ps)))
+
+theorem CarrierRead.toProjectionRead {V : Type _} [ConLeche.SetTheory V]
+    {M M' : ConLeche.Name → List Nat → V} {p : ConLeche.BlockShape} {j : Nat}
+    (read : CarrierRead M M' p j) : ProjectionRead M M' p j :=
+  ⟨read.fits,fun h φ ps hp hz => hz ▸ read.small h φ ps hp _⟩
+
 /-- Install the projection table of a one-constructor family at both grades.
 Its bodies are read off the constructor's Pi binders; the Prop guard uses
 the recorded former and the constructor telescope at the selected universe. -/
@@ -68,7 +87,7 @@ theorem FormerOpening.installProjection {ann Γ b member} (o : FormerOpening ann
     (plainCtor : ConLeche.reservedBasisNames.contains (n.constant ctor.index) = false)
     (formerLeaf : m.M (n.constant member.former.index) = (BlockData.ofRun M (o.blockShape n) [[]]).formerLeaf 0)
     (ctorLeaf : m.M (n.constant ctor.index) = ctorLeafAt (BlockData.ofRun M (o.blockShape n) [[]]) 0 0)
-    (read : CarrierRead M m.M (o.blockShape n) 0) :
+    (read : ProjectionRead M m.M (o.blockShape n) 0) :
     let p := o.blockShape n
     ∃ t : ConLeche.ProjTable, ConLeche.blockTables p p.members = some [t] ∧
       t.structName = n.constant member.former.index ∧ t.ctor = n.constant ctor.index ∧

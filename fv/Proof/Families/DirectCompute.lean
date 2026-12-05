@@ -4,7 +4,7 @@ set_option autoImplicit false
 namespace VLean.Core.Families
 open CoreSoundness ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
-private theorem LamPrefix.resolves {t rhs body : Expr} {k : Nat}
+theorem LamPrefix.resolves {t rhs body : Expr} {k : Nat}
     (shape : LamPrefix t rhs k body) (n : Names) (E : ConLeche.Env)
     (typeRef : (term n id t).constsResolve E = true)
     (bodyRef : (term n id body).constsResolve E = true) :
@@ -15,7 +15,7 @@ private theorem LamPrefix.resolves {t rhs body : Expr} {k : Nat}
     have ⟨dom,rest⟩ := Bool.and_eq_true_iff.mp typeRef
     exact Bool.and_eq_true_iff.mpr ⟨dom,ih rest bodyRef⟩
 
-private theorem foldedRefs (n : Names) (E : ConLeche.Env) (ds : List Expr) (e : Expr)
+theorem foldedRefs (n : Names) (E : ConLeche.Env) (ds : List Expr) (e : Expr)
     (ok : (term n id (ds.foldr Expr.pi e)).constsResolve E = true) :
     ∀ a ∈ ds, (term n id a).constsResolve E = true := by
   induction ds with
@@ -47,7 +47,7 @@ theorem DirectMember.ruleReferences {roles ann Γ b member}
     have X := (Bool.and_eq_true_iff.mp aRef).1
     exact Bool.and_eq_true_iff.mpr ⟨X,rfl⟩
 
-private theorem LamPrefix.spine {t e body : Expr} {k : Nat}
+theorem LamPrefix.spine {t e body : Expr} {k : Nat}
     (read : LamPrefix t e k body) (n : Names) {q : Nat}
     (endRead : ((term n id body).stripLams q).isSome = true) :
     ((term n id e).stripLams (k+q)).isSome = true := by

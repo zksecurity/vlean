@@ -6,7 +6,7 @@ namespace VLean.Core.Families
 open CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem ConLeche.SetModel
 open ConLeche.SetTheory ConLeche.SetTheory.Tower
 
-private theorem earlierTelescope {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env}
+theorem earlierTelescope {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env}
     {M M' : ConLeche.Name → List Nat → V} (agree : AgreeOn E M M')
     {φ ψ : ConLeche.Name → Nat} {ps : List ConLeche.Name} {us : List ConLeche.Level}
     (len : us.length = ps.length) (levels : ∀ q ∈ ps, ConLeche.Level.assign ps (lv φ us) q = ψ q)

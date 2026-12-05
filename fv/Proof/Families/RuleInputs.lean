@@ -156,14 +156,15 @@ theorem plainRuleExtra (extended : EnvExtS E F) (wf : ConLeche.EnvWF F)
     (resolved : cv.type.constsResolve E = true) (levels : cv.type.allLevelParamsDefined cv.levelParams = true)
     {ds : List ConLeche.Expr} (result : cv.type.stripPis (prefixSize D + 1) =
       some (ds,.app (.bvar (prefixSize D - D.nP)) (.bvar 0)))
-    (split : ∀ ψ, (plainRecursorFamily m D recorded member ψ cv.type (grade ψ)).Split)
+    {calls : (Name → Nat) → List V → Nat → Nat → List V → List (GenIh V)}
+    (split : ∀ ψ, (recursorFamilyWith m D recorded member ψ cv.type (grade ψ) (calls ψ)).Split)
     (φ : Name → Nat) {rl : RecRule} {j : Nat} (ordinal : j < D.nctors 0)
     (owner : rl.ctor = D.ctorName 0 j) (fields : rl.nfields = D.nF 0 j) (plain : rl.fire = .plain)
     (unindexed : D.nIdx 0 = 0) (formals : ∀ q ∈ D.lps, q ∈ cv.levelParams) {isK : Bool}
     (kShape : isK = true → D.nctors 0 ≤ 1 ∧ ∀ i, i < D.nctors 0 → D.nF 0 i = 0)
     (iota : GenIota F M φ cv.name cv (prefixSize D) (prefixSize D) rl) :
     RecRuleExtra F M φ cv.name cv (prefixSize D) (prefixSize D) isK rl := by
-  let G := families m D recorded member cv grade
+  let G := fun ψ => recursorFamilyWith m D recorded member ψ cv.type (grade ψ) (calls ψ)
   have split' : ∀ ψ, (G ψ).Split := split
   have atCtor := plainRuleConstructor m D recorded member cv grade extended ordinal owner fields
   have nodup := lfpOwn_lps_nodup recorded own member
