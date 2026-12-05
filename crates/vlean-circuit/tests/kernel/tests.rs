@@ -596,7 +596,7 @@ fn rule_rows(circuit: &KernelCircuit, traces: &Traces, rule: &str) -> (usize, Ve
 
 fn witness_column(circuit: &KernelCircuit, rule: &str, name: &str) -> usize {
     let (air, member) = circuit.locate(rule).unwrap();
-    match &circuit.tables()[air - 2] {
+    match &circuit.tables()[air - IMPORTS_AIR] {
         vlean_circuit::Table::Single(spec) => spec.input_column(name).unwrap(),
         vlean_circuit::Table::Group(group) => {
             let member = member.unwrap();

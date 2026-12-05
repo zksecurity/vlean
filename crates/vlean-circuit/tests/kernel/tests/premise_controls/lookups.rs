@@ -50,6 +50,7 @@ impl<'a> Lookups<'a> {
             .chunks_exact(trace.matrix.width)
             .nth(rows[0])
             .unwrap();
+        assert_rule_inputs(&self.m.circuit, row, cells);
         let dag = &self.m.vk.inner.per_air[air].symbolic_constraints;
         let values =
             interactions::eval_all(&dag.constraints.nodes, cells, cells, &[], false, false);
@@ -120,7 +121,7 @@ impl<'a> Lookups<'a> {
 
     fn iota(&self, rule: &str, first: usize) {
         let r = self.row(rule);
-        let n = |s| number(r, s);
+        let n = |s: &str| number(r, s);
         self.ranked(
             r,
             first,
@@ -143,8 +144,38 @@ impl<'a> Lookups<'a> {
                 &[n("major_type"), n("major_sort_ty")],
             );
         } else {
-            assert_eq!(n("certificate"), 0, "{rule} positive route");
-            self.ranked(r, first + 2, Bus::FormerPositive, &[n("family_slot")]);
+            if n("certificate") == 0 {
+                self.ranked(r, first + 2, Bus::FormerPositive, &[n("family_slot")]);
+            } else {
+                let store = &self.cert.stores.expressions;
+                let head = &store
+                    .rows
+                    .iter()
+                    .find(|row| row.id(store.providers) == Some(n("ctor_head")))
+                    .unwrap()
+                    .node
+                    .node;
+                let ExprNode::Const { levels, .. } = head else {
+                    panic!("expected a constructor head")
+                };
+                self.ranked(
+                    r,
+                    first + 2,
+                    Bus::IotaCertificate,
+                    &[
+                        n("r"),
+                        n("us"),
+                        n("before_major"),
+                        n("k"),
+                        n("family_slot"),
+                        *levels,
+                        n("ctor_prefix"),
+                        n("ctor_args"),
+                        n("indices"),
+                        n(&format!("premise_{first}_rank")),
+                    ],
+                );
+            }
             self.check(
                 r,
                 Bus::CtorOf,
@@ -169,30 +200,32 @@ fn literal_typing_reads_each_package_member_at_its_declared_arity() {
         &m,
         corpus::with_literal_inference(emit(string::SOURCE, &["stringEmptyEq"]), "string"),
     );
-    string.members(
-        "infer-string",
-        &[
-            ("c", 0),
-            ("nat_zero", 0),
-            ("nat_succ", 0),
-            ("string_of_list", 0),
-            ("list_nil", 1),
-            ("list_cons", 1),
-            ("char_of_nat", 0),
-        ],
-    );
+    for rule in ["check-string", "infer-string"] {
+        string.members(
+            rule,
+            &[
+                ("c", 0),
+                ("nat_zero", 0),
+                ("nat_succ", 0),
+                ("string_of_list", 0),
+                ("list_nil", 1),
+                ("list_cons", 1),
+                ("char_of_nat", 0),
+            ],
+        );
+    }
+    let r = nat.row("red-nat-succ-lit");
+    let zero = number(r, "nat_zero");
+    nat.ranked(r, 3, Bus::ConstType, &[zero, 0, nat.ty(zero)]);
+    let mut address = vec![zero];
+    address.extend(hash::to_u32s(&hash::nat_constructor_address(false)).map(u64::from));
+    nat.check(r, Bus::Address, &address, "pinned Nat.zero address");
 }
 
 #[test]
 fn iota_reads_constructor_and_recursor_data_and_the_major_telescope() {
     let m = Mutations::new();
-    for (source, name, rule, first) in [
-        (INDUCTIVES, "computedValue", "red-iota", 2),
-        (CONVERSIONS, "indexConversion", "red-iota-succ", 3),
-        (string::SOURCE, "stringIota", "red-iota-string", 4),
-        (INDUCTIVES, "computedFromPackage", "red-iota-eta", 4),
-        (CONVERSIONS, "literalK", "red-iota-k", 5),
-    ] {
+    for &(source, name, rule, first) in IOTA.iter().chain(IOTA_CERTIFICATE) {
         Lookups::new(&m, emit(source, &[name])).iota(rule, first);
     }
     let data = Lookups::new(&m, emit(INDUCTIVES, &["computedValue"]));
@@ -250,37 +283,6 @@ fn both_constructor_walks_and_the_parameter_prefix_have_providers() {
         Bus::PeelArgs,
         &[1, n("ctor_instance"), n("ctor_args"), n("residual")],
     );
-    let consumer = data.row("red-iota");
-    let c = |s| number(consumer, s);
-    assert_eq!(c("certificate"), 1);
-    let store = &data.cert.stores.expressions;
-    let head = &store
-        .rows
-        .iter()
-        .find(|row| row.id(store.providers) == Some(c("ctor_head")))
-        .unwrap()
-        .node
-        .node;
-    let ExprNode::Const { levels, .. } = head else {
-        panic!("expected a constructor head")
-    };
-    data.ranked(
-        consumer,
-        4,
-        Bus::IotaCertificate,
-        &[
-            c("r"),
-            c("us"),
-            c("before_major"),
-            c("k"),
-            c("family_slot"),
-            *levels,
-            c("ctor_prefix"),
-            c("ctor_args"),
-            c("indices"),
-            c("premise_2_rank"),
-        ],
-    );
     let r = data.row("parameter-pairs-snoc");
     data.ranked(
         r,
@@ -296,15 +298,17 @@ fn both_constructor_walks_and_the_parameter_prefix_have_providers() {
 fn projections_read_the_family_type_guard_and_structure_data() {
     let m = Mutations::new();
     let data = Lookups::new(&m, emit(INDUCTIVES, &["ProofPackage.identity"]));
-    let r = data.row("infer-proj");
-    let n = |s| number(r, s);
-    data.ranked(r, 6, Bus::ConstType, &[n("c"), n("u"), data.ty(n("c"))]);
-    data.ranked(
-        r,
-        7,
-        Bus::ProjectionGuard,
-        &[n("c"), n("k"), n("us"), data.len(n("params")), n("i")],
-    );
+    for rule in ["check-proj", "infer-proj"] {
+        let r = data.row(rule);
+        let n = |s| number(r, s);
+        data.ranked(r, 6, Bus::ConstType, &[n("c"), n("u"), data.ty(n("c"))]);
+        data.ranked(
+            r,
+            7,
+            Bus::ProjectionGuard,
+            &[n("c"), n("k"), n("us"), data.len(n("params")), n("i")],
+        );
+    }
     let r = data.row("projection-guard-fields");
     let n = |s| number(r, s);
     data.ranked(
@@ -326,14 +330,30 @@ fn projections_read_the_family_type_guard_and_structure_data() {
         ],
         "declared sort",
     );
-    let data = Lookups::new(&m, emit(string::SOURCE, &["String.toByteArray_empty"]));
-    let r = data.row("red-proj-string");
-    data.ranked(
-        r,
-        4,
-        Bus::IndData,
-        &[number(r, "c"), number(r, "np"), 0, 1, number(r, "rec")],
-    );
+    for (source, name, rule, index) in [
+        (INDUCTIVES, "computedProjection", "red-proj", 2),
+        (
+            string::SOURCE,
+            "String.toByteArray_empty",
+            "red-proj-string",
+            4,
+        ),
+    ] {
+        let data = Lookups::new(&m, emit(source, &[name]));
+        let r = data.row(rule);
+        data.ranked(
+            r,
+            1,
+            Bus::CtorData,
+            &[number(r, "k"), number(r, "np"), number(r, "nf")],
+        );
+        data.ranked(
+            r,
+            index,
+            Bus::IndData,
+            &[number(r, "c"), number(r, "np"), 0, 1, number(r, "rec")],
+        );
+    }
 }
 
 #[test]
@@ -344,6 +364,12 @@ fn eta_conversions_read_the_opened_body_type_and_structure_family() {
     let n = |s| number(r, s);
     eta.ranked(r, 5, Bus::Check, &[n("s_prime"), n("U")]);
     eta.ranked(r, 6, Bus::DefEq, &[n("U"), n("V"), 0]);
+    eta.check(
+        r,
+        Bus::Inst,
+        &[n("B"), n("args"), 0, n("V")],
+        "open Pi codomain at z",
+    );
     let structure = Lookups::new(&m, emit(CONVERSIONS, &["universeEta"]));
     let r = structure.row("defeq-struct");
     let n = |s| number(r, s);

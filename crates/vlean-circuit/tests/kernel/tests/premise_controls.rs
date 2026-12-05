@@ -10,6 +10,52 @@ mod string_axiom;
 const CONVERSIONS: &str = include_str!("../../../../vlean-trace/tests/inputs/conversions.ndjson");
 const AND: &str = include_str!("../../../../../tests/lean/InitRecorderFailures.ndjson");
 const RESIDUAL: &str = include_str!("../../../../../tests/lean/NatGuardResidual.ndjson");
+const ROUTES: &str = include_str!("../../../../vlean-trace/tests/inputs/premise-routes.ndjson");
+
+const IOTA: &[(&str, &str, &str, usize)] = &[
+    (INDUCTIVES, "computedValue", "red-iota", 2),
+    (CONVERSIONS, "indexConversion", "red-iota-succ", 3),
+    (string::SOURCE, "stringIota", "red-iota-string", 4),
+    (INDUCTIVES, "computedFromPackage", "red-iota-eta", 4),
+    (CONVERSIONS, "literalK", "red-iota-k", 5),
+];
+const IOTA_CERTIFICATE: &[(&str, &str, &str, usize)] = &[
+    (CONVERSIONS, "orBeta", "red-iota", 2),
+    (ROUTES, "certificateEta", "red-iota-eta", 4),
+];
+
+pub(super) fn reject_exact(
+    m: &Mutations,
+    traces: &Traces,
+    airs: &[&str],
+    buses: &[Bus],
+    label: &str,
+) {
+    assert_eq!(
+        m.failing_airs(traces),
+        airs.iter().map(|name| name.to_string()).collect(),
+        "{label}: AIR equations"
+    );
+    assert_eq!(
+        m.unbalanced_buses(traces),
+        buses.iter().map(|bus| bus.index()).collect(),
+        "{label}: unbalanced buses"
+    );
+    reject_trace(&m.engine, &m.circuit, traces, label);
+}
+
+fn assert_rule_inputs(circuit: &KernelCircuit, instance: &RuleInstance, cells: &[F]) {
+    let get = |column| cells[witness_column(circuit, &instance.rule, column)];
+    if let Some(rank) = instance.rank {
+        assert_eq!(get("rank"), F::from_u64(rank), "{} rank", instance.rule);
+    }
+    for (field, value) in &instance.fields {
+        let Field::Integer(value) = *value else {
+            panic!("expected numeric rule input")
+        };
+        assert_eq!(get(field), F::from_u64(value), "{}.{field}", instance.rule);
+    }
+}
 
 fn control(m: &Mutations, source: &str, name: &str) -> Certificate {
     let cert = emit(source, &[name]);
@@ -81,51 +127,75 @@ fn lambda_compares_the_types_of_the_two_checked_bodies() {
     // The certificate has no field for this selector. Change its zero-test witness
     // directly and fill the downstream product columns for the disabled branch.
     let mut traces = m.traces(&cert);
-    let (air, rows) = rule_rows(&m.circuit, &traces, "defeq-lam");
-    let vlean_circuit::Table::Single(spec) = &m.circuit.tables()[air - 2] else {
-        panic!()
-    };
-    let mut layout = (**spec).clone();
-    let difference = layout.input("s_prime") - layout.input("t_prime");
+    force_equal(&m, &mut traces, "defeq-lam", "s_prime", "t_prime");
+    reject_exact(
+        &m,
+        &traces,
+        &["defeq-lam"],
+        &[Bus::Check, Bus::DefEq, Bus::Range, Bus::Range12],
+        "defeq-lam different bodies with equality gate set",
+    );
+}
+
+fn force_equal(m: &Mutations, traces: &mut Traces, rule: &str, lhs: &str, rhs: &str) {
+    use vlean_prove::kernel::GroupWitness;
+    let (air, rows) = rule_rows(&m.circuit, traces, rule);
     let [index] = rows.as_slice() else {
-        panic!("expected one lambda conversion")
+        panic!("{rule}: expected one consumer row")
     };
     let matrix = &mut traces[air].as_mut().unwrap().matrix;
     let cells = &mut matrix.values[index * matrix.width..(index + 1) * matrix.width];
-    assert_ne!(local(cells, &difference), F::ZERO);
+    let (spec, group) = match &m.circuit.tables()[air - IMPORTS_AIR] {
+        vlean_circuit::Table::Single(spec) => (spec.as_ref(), None),
+        vlean_circuit::Table::Group(group) => {
+            let member = m.circuit.locate(rule).unwrap().1.unwrap();
+            (&group.members()[member], Some((group, member)))
+        }
+    };
+    let mut row = match group {
+        Some((group, member)) => group
+            .member_columns(member)
+            .iter()
+            .map(|&i| cells[i])
+            .collect::<Vec<_>>(),
+        None => cells.to_vec(),
+    };
+    let mut layout = spec.clone();
+    let difference = layout.input(lhs) - layout.input(rhs);
+    let delta = local(&row, &difference);
+    assert_ne!(delta, F::ZERO, "{rule}: subjects differ");
     let mut flipped = (0, 0);
     for (i, column) in spec.columns().iter().enumerate() {
         match column {
             Column::Zero(e) if e == &difference => {
-                cells[i] = F::ONE;
+                row[i] = F::ONE;
                 flipped.0 += 1;
             }
             Column::Inverse(e) if e == &difference => {
-                cells[i] = F::ZERO;
+                row[i] = F::ZERO;
                 flipped.1 += 1;
             }
-            Column::Product(a, b) => cells[i] = local(cells, a) * local(cells, b),
+            Column::Product(a, b) => row[i] = local(&row, a) * local(&row, b),
             _ => (),
         }
     }
-    assert_eq!(flipped, (1, 1));
+    assert_eq!(flipped, (1, 1), "{rule}");
+    if let Some((group, member)) = group {
+        cells.copy_from_slice(&group.place(member, &row));
+    } else {
+        cells.copy_from_slice(&row);
+    }
     let dag = &m.vk.inner.per_air[air].symbolic_constraints.constraints;
     let values =
         vlean_prove::kernel::interactions::eval_all(&dag.nodes, cells, cells, &[], false, false);
-    let residuals: Vec<_> = dag
+    let failed: Vec<_> = dag
         .constraint_idx
         .iter()
         .map(|&i| values[i])
         .filter(|&v| v != F::ZERO)
         .collect();
-    // The failed equation is (s_prime - t_prime) * zero = 0.
-    assert_eq!(residuals, [local(cells, &difference)]);
-
-    m.reject(
-        &traces,
-        Expect::Air("defeq-lam"),
-        "defeq-lam different bodies with equality gate set",
-    );
+    // The failed equation is (lhs - rhs) * zero = 0.
+    assert_eq!(failed, [delta], "{rule} optional equality gate");
 }
 
 #[test]
@@ -225,31 +295,55 @@ fn family_tail(cert: &mut Certificate, family: u64) -> [(&'static str, u64); 3] 
 #[test]
 fn iota_requires_the_pi_tail_through_the_major_binder() {
     let m = Mutations::new();
-    let mut cert = control(&m, INDUCTIVES, "computedValue");
-    let i = cert
-        .rules
+    for &(source, name, rule, _) in IOTA {
+        let mut cert = control(&m, source, name);
+        let i = cert.rules.iter().position(|r| r.rule == rule).unwrap();
+        let r = &cert.rules[i];
+        let ty = cert.slots.rows[number(r, "r") as usize].node.ty;
+        let depth = cert.stores.expression_arrays.rows[number(r, "through_major") as usize]
+            .node
+            .len;
+        let (short, tail) = supply_pi_tail(&mut cert, ty, depth - 1);
+        assert_eq!(short + 1, depth);
+        assert_ne!(number(&cert.rules[i], "rec_tail"), tail);
+        vlean_refcheck::check(&cert).unwrap();
+        m.honest(&cert);
+        set(&mut cert.rules[i], "rec_tail", tail);
+        let label = format!("{rule} tail stops before the major");
+        let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+        assert!(
+            error.contains("missing structural premise PiTail"),
+            "{label}: {error}"
+        );
+        reject_exact(&m, &m.traces(&cert), &[], &[Bus::PiTail], &label);
+    }
+}
+
+#[test]
+fn iota_selectors_require_the_provider_for_the_chosen_route() {
+    let m = Mutations::new();
+    for &(source, name, rule, first) in IOTA
         .iter()
-        .position(|r| r.rule == "red-iota")
-        .unwrap();
-    let r = &cert.rules[i];
-    let ty = cert.slots.rows[number(r, "r") as usize].node.ty;
-    let depth = cert.stores.expression_arrays.rows[number(r, "through_major") as usize]
-        .node
-        .len;
-    let (short, tail) = supply_pi_tail(&mut cert, ty, depth - 1);
-    assert_eq!(short + 1, depth);
-    assert_ne!(number(&cert.rules[i], "rec_tail"), tail);
-    // The short tail has a real provider, and adding it preserves the original certificate.
-    vlean_refcheck::check(&cert).unwrap();
-    m.honest(&cert);
-    set(&mut cert.rules[i], "rec_tail", tail);
-    reject(
-        &m,
-        &cert,
-        "missing structural premise PiTail",
-        Expect::Bus(Bus::PiTail),
-        "red-iota tail stops before the major",
-    );
+        .filter(|case| case.2 != "red-iota-k")
+        .chain(IOTA_CERTIFICATE)
+    {
+        let mut cert = control(&m, source, name);
+        let r = with_field(&mut cert, rule, "certificate");
+        let route = number(r, "certificate");
+        set(r, "certificate", 1 - route);
+        let (bus, premise) = if route == 0 {
+            (Bus::IotaCertificate, "IotaCertificate")
+        } else {
+            (Bus::FormerPositive, "FormerPositive")
+        };
+        let label = format!("{rule} certificate {route} -> {}", 1 - route);
+        let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+        assert!(
+            error.contains(&format!("premise {} {premise}", first + 2)),
+            "{label}: {error}"
+        );
+        reject_exact(&m, &m.traces(&cert), &[], &[bus], &label);
+    }
 }
 
 #[test]
@@ -336,6 +430,21 @@ fn quotient_at_prop_checks_the_representative() {
 }
 
 #[test]
+fn quotient_type_conversion_cannot_be_disabled_for_distinct_types() {
+    let m = Mutations::new();
+    let cert = control(&m, CONVERSIONS, "quotientConversion");
+    let mut traces = m.traces(&cert);
+    force_equal(&m, &mut traces, "red-quot-lift", "rep_type", "alpha");
+    reject_exact(
+        &m,
+        &traces,
+        &["group-quotient"],
+        &[Bus::DefEq, Bus::Range, Bus::Range12],
+        "red-quot-lift unequal representative and carrier",
+    );
+}
+
+#[test]
 fn a_string_literal_requires_an_axiom_free_local_char_of_nat() {
     let m = Mutations::new();
     let source = string_axiom::string_export_with_axiom(string::SOURCE);
@@ -392,7 +501,7 @@ fn a_string_literal_requires_an_axiom_free_local_char_of_nat() {
 #[test]
 fn indexed_results_and_dependent_fields_select_their_required_rows() {
     let m = Mutations::new();
-    for (source, name, from, to, omitted, reason, expect) in [
+    for (source, name, from, to, omitted, reason, airs, buses) in [
         (
             CONVERSIONS,
             "indexConversion",
@@ -406,7 +515,8 @@ fn indexed_results_and_dependent_fields_select_their_required_rows() {
                 "premise_5_rank",
             ][..],
             "index comparison presence",
-            Expect::Air("iota-certificate"),
+            &["iota-certificate"][..],
+            &[][..],
         ),
         (
             INDUCTIVES,
@@ -415,16 +525,8 @@ fn indexed_results_and_dependent_fields_select_their_required_rows() {
             "field-prefix-independent",
             &["S", "sort", "l", "premise_1_rank", "premise_2_rank"],
             "later field depends",
-            Expect::Air("field-prefix-independent"),
-        ),
-        (
-            AND,
-            "And.right",
-            "field-prefix-param",
-            "field-prefix-independent",
+            &["field-prefix-independent"],
             &[],
-            "expected a field binder",
-            Expect::Bus(Bus::Range12),
         ),
         (
             AND,
@@ -433,7 +535,8 @@ fn indexed_results_and_dependent_fields_select_their_required_rows() {
             "field-prefix-param",
             &[],
             "expected a parameter binder",
-            Expect::Bus(Bus::Range12),
+            &[],
+            &[Bus::Range12],
         ),
     ] {
         let mut bad = control(&m, source, name);
@@ -442,43 +545,195 @@ fn indexed_results_and_dependent_fields_select_their_required_rows() {
             to,
             omitted,
         );
-        reject(&m, &bad, reason, expect, &format!("{name}: {from} as {to}"));
+        let label = format!("{name}: {from} as {to}");
+        let error = vlean_refcheck::check(&bad).unwrap_err().to_string();
+        assert!(error.contains(reason), "{label}: {error}");
+        reject_exact(&m, &m.traces(&bad), airs, buses, &label);
     }
+}
+
+#[test]
+fn an_unused_parameter_cannot_be_walked_as_a_field() {
+    let m = Mutations::new();
+    let mut cert = control(&m, AND, "And.right");
+    let prop = cert
+        .stores
+        .expressions
+        .rows
+        .iter()
+        .find(|row| {
+            matches!(row.node.node, ExprNode::Sort { level }
+            if cert.stores.levels.rows[level as usize].node.node == LevelNode::Zero)
+        })
+        .unwrap()
+        .seq;
+    let template = cert.stores.expressions.rows[prop as usize].node.clone();
+    let raw = cert.stores.expressions.rows.len() as u64;
+    let z = raw + 1;
+    // An actual constructor parameter occurs in the result family. Use an
+    // unused binder here so independence holds and only the depth check fails.
+    assert_eq!(cert.stores.expressions.providers, 1);
+    for (node, fvb) in [
+        (
+            ExprNode::Pi {
+                domain: prop,
+                body: prop,
+            },
+            0,
+        ),
+        (ExprNode::Fvar { level: 0, ty: prop }, 1),
+    ] {
+        let seq = cert.stores.expressions.rows.len() as u64;
+        cert.stores.expressions.rows.push(Row {
+            seq,
+            tag: 0,
+            node: vlean_cert::Expression {
+                node,
+                fvb,
+                ..template.clone()
+            },
+        });
+    }
+    let args = quotient::snoc(&mut cert, 0, z);
+    let rank = cert.rules.iter().filter_map(|r| r.rank).max().unwrap() + 1;
+    cert.rules.push(instance(
+        "field-prefix-start",
+        &[("raw", raw), ("np", 1)],
+        Some(rank),
+    ));
+    cert.rules.push(instance(
+        "inst-skip",
+        &[("e", prop), ("s", args), ("k", 0)],
+        None,
+    ));
+    cert.rules.push(instance(
+        "field-prefix-param",
+        &[
+            ("raw", raw),
+            ("np", 1),
+            ("d", 0),
+            ("cursor", raw),
+            ("A", prop),
+            ("body", prop),
+            ("z", z),
+            ("args", args),
+            ("nil", 0),
+            ("opened", prop),
+            ("premise_0_rank", rank),
+        ],
+        Some(rank + 1),
+    ));
+    vlean_refcheck::check(&cert).unwrap();
+    m.honest(&cert);
+    relabel(
+        cert.rules.last_mut().unwrap(),
+        "field-prefix-independent",
+        &[],
+    );
+    let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(error.contains("expected a field binder"), "{error}");
+    reject_exact(
+        &m,
+        &m.traces(&cert),
+        &[],
+        &[Bus::Range12],
+        "unused parameter walked as a field",
+    );
 }
 
 #[test]
 fn projection_checks_constructor_metadata_and_iota_checks_the_provider_rank() {
     let m = Mutations::new();
     let cert = control(&m, INDUCTIVES, "computedProjection");
-    for f in ["j", "np", "nf"] {
-        let mut bad = cert.clone();
-        let r = with_field(&mut bad, "red-proj", f);
-        let v = number(r, f);
-        set(r, f, if v == 0 { 1 } else { v - 1 });
-        let reason = if f == "j" {
-            "ordinal or arity"
-        } else {
-            "CtorData("
-        };
-        reject(
-            &m,
-            &bad,
-            reason,
-            Expect::Air("red-proj"),
-            &format!("red-proj {f}"),
-        );
-    }
-    let mut bad = control(&m, CONVERSIONS, "orBeta");
-    let r = with_field(&mut bad, "red-iota", "premise_3_rank");
-    let provider = number(r, "premise_0_rank");
-    assert_eq!(number(r, "premise_3_rank"), provider);
-    set(r, "premise_3_rank", provider + 1);
-    reject(
+    let mut bad = cert.clone();
+    let r = with_field(&mut bad, "red-proj", "j");
+    assert_eq!(number(r, "j"), 0);
+    set(r, "j", 1);
+    let error = vlean_refcheck::check(&bad).unwrap_err().to_string();
+    assert!(
+        error.contains("ordinal or arity"),
+        "red-proj ordinal: {error}"
+    );
+    reject_exact(
         &m,
-        &bad,
-        "premise 3 ConstType",
-        Expect::Air("red-iota"),
-        "red-iota recursor type provider equality",
+        &m.traces(&bad),
+        &["red-proj"],
+        &[Bus::CtorOf],
+        "red-proj ordinal zero",
+    );
+    for &(source, name, rule, first) in IOTA {
+        let mut bad = control(&m, source, name);
+        let field = format!("premise_{}_rank", first + 1);
+        let r = with_field(&mut bad, rule, &field);
+        let provider = number(r, "premise_0_rank");
+        assert_eq!(number(r, &field), provider);
+        assert!(provider + 1 < r.rank.unwrap());
+        set(r, &field, provider + 1);
+        let label = format!("{rule} recursor type provider equality");
+        let error = vlean_refcheck::check(&bad).unwrap_err().to_string();
+        assert!(
+            error.contains(&format!("premise {} ConstType", first + 1)),
+            "{label}: {error}"
+        );
+        let air = m
+            .circuit
+            .air_name(m.circuit.locate(rule).unwrap().0)
+            .unwrap();
+        reject_exact(&m, &m.traces(&bad), &[air], &[Bus::ConstType], &label);
+    }
+}
+
+#[test]
+fn projection_requires_exactly_the_constructor_argument_count() {
+    // Rebuild a saturated constructor with one extra argument. The tested
+    // projection keeps the original constructor metadata and field index.
+    let m = Mutations::new();
+    let mut cert = control(&m, INDUCTIVES, "computedProjection");
+    let mut bad = with_field(&mut cert, "red-proj", "args").clone();
+    let n = |key| number(&bad, key);
+    let (head, index, field, slot) = (n("head"), n("i"), n("np") + n("i"), n("c"));
+    let mut args = quotient::entries(&cert, n("args"));
+    args.push(n("e_prime"));
+    let (target, array) = quotient::spine(&mut cert, head, &args);
+    quotient::get(&mut cert, array, field as usize);
+    let store = &mut cert.stores.expressions;
+    assert_eq!(store.providers, 1);
+    let mut expression = store.rows[target as usize].node.clone();
+    expression.node = ExprNode::Proj {
+        structure: slot,
+        index,
+        target,
+    };
+    let projection = store.rows.len() as u64;
+    store.rows.push(Row {
+        seq: projection,
+        tag: 0,
+        node: expression,
+    });
+    // The added store records and structural facts hold in the control too.
+    vlean_refcheck::check(&cert).unwrap();
+    m.honest(&cert);
+    for (f, v) in [
+        ("e", projection),
+        ("x", target),
+        ("major", target),
+        ("args", array),
+    ] {
+        set(&mut bad, f, v);
+    }
+    bad.fields.remove("premise_0_rank");
+    cert.rules.push(bad);
+    let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(
+        error.contains("projection constructor ordinal or arity differs"),
+        "red-proj np + nf: {error}"
+    );
+    reject_exact(
+        &m,
+        &m.traces(&cert),
+        &["red-proj"],
+        &[],
+        "red-proj argument count equals np + nf",
     );
 }
 

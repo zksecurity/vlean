@@ -23,7 +23,7 @@ impl<'a> Control<'a> {
         &self,
         rule: &str,
         label: &str,
-        mutate: impl FnOnce(&Spec, &mut [F]) -> usize,
+        mutate: impl FnOnce(&Spec, &mut [F]) -> Vec<F>,
     ) {
         let (air, rows) = rule_rows(&self.m.circuit, &self.traces, rule);
         let mut bad = self.traces.clone();
@@ -33,8 +33,10 @@ impl<'a> Control<'a> {
             .chunks_exact_mut(matrix.width)
             .nth(rows[0])
             .unwrap();
-        let table = &self.m.circuit.tables()[air - 2];
-        let expected = match table {
+        let instance = self.cert.rules.iter().find(|r| r.rule == rule).unwrap();
+        assert_rule_inputs(&self.m.circuit, instance, row);
+        let table = &self.m.circuit.tables()[air - IMPORTS_AIR];
+        let mut expected = match table {
             Table::Single(spec) => mutate(spec, row),
             Table::Group(group) => {
                 let member = self.m.circuit.locate(rule).unwrap().1.unwrap();
@@ -52,12 +54,17 @@ impl<'a> Control<'a> {
             .symbolic_constraints
             .constraints;
         let values = eval_all(&dag.nodes, row, row, &[], false, false);
-        let failed = dag
+        use p3_field::PrimeField32;
+        let mut failed: Vec<_> = dag
             .constraint_idx
             .iter()
-            .filter(|&&i| values[i] != F::ZERO)
-            .count();
-        assert_ne!(expected, 0, "{rule} {label}: degenerate mutation");
+            .map(|&i| values[i])
+            .filter(|&v| v != F::ZERO)
+            .collect();
+        failed.sort_by_key(F::as_canonical_u32);
+        expected.retain(|&v| v != F::ZERO);
+        expected.sort_by_key(F::as_canonical_u32);
+        assert!(!expected.is_empty(), "{rule} {label}: degenerate mutation");
         assert_eq!(failed, expected, "{rule} {label}: consuming AIR residuals");
         reject_trace(
             &self.m.engine,
@@ -67,7 +74,7 @@ impl<'a> Control<'a> {
         );
     }
 
-    fn record(&self, rule: &str, bus: Bus, id: &str, offset: usize, label: &str) {
+    fn record(&self, rule: &str, bus: Bus, id: &str, offset: usize, label: &str, sign: i32) {
         self.local_failure(rule, label, |spec, row| {
             let key = spec.clone().input(id);
             let col = spec
@@ -75,13 +82,14 @@ impl<'a> Control<'a> {
                 .iter()
                 .position(|c| matches!(c,Column::Record(b,e,i) if *b==bus && *e==key && *i==offset))
                 .unwrap_or_else(|| panic!("{rule} {label}: no {bus:?} record for {id}"));
+            let old = row[col];
             // A level predicate stays boolean in the negative witness.
             row[col] = if bus == Bus::Level {
                 F::ONE - row[col]
             } else {
                 row[col] + F::ONE
             };
-            1
+            vec![F::from_i32(sign) * (row[col] - old)]
         });
     }
 
@@ -108,7 +116,7 @@ impl<'a> Control<'a> {
                     .position(|c| matches!(c,Column::Record(Bus::Slot,e,5) if local(row,e)==slot))
                     .unwrap_or_else(|| panic!("{rule} does not read {slot_name}"));
                 row[ax] = F::from_u64(new_id);
-                let mut changed = 0;
+                let mut changed = Vec::new();
                 let mut fields = 0;
                 for (col, desc) in spec.columns().iter().enumerate() {
                     if let Column::Record(Bus::AxiomSet, id, i) = desc {
@@ -128,7 +136,7 @@ impl<'a> Control<'a> {
                                     "{rule} {slot_name}"
                                 );
                                 row[col] = F::from_u32(nonempty.digest[limb]);
-                                changed += usize::from(old != row[col]);
+                                changed.push(row[col] - old);
                             }
                         }
                     }
@@ -146,7 +154,7 @@ impl<'a> Control<'a> {
 #[test]
 fn arities_projection_indices_and_sort_flags_are_constrained_on_the_use_row() {
     let m = Mutations::new();
-    for (source, name, rule, bus, id, offset, label) in [
+    for (source, name, rule, bus, id, offset, label, sign) in [
         (
             CONVERSIONS,
             "indexConversion",
@@ -155,6 +163,7 @@ fn arities_projection_indices_and_sort_flags_are_constrained_on_the_use_row() {
             "residual_params",
             3,
             "result parameter count equals constructor prefix length",
+            -1,
         ),
         (
             CONVERSIONS,
@@ -164,6 +173,7 @@ fn arities_projection_indices_and_sort_flags_are_constrained_on_the_use_row() {
             "c",
             1,
             "family universe arity",
+            -1,
         ),
         (
             INDUCTIVES,
@@ -173,6 +183,7 @@ fn arities_projection_indices_and_sort_flags_are_constrained_on_the_use_row() {
             "c",
             1,
             "family universe arity",
+            -1,
         ),
         (
             string::SOURCE,
@@ -182,6 +193,7 @@ fn arities_projection_indices_and_sort_flags_are_constrained_on_the_use_row() {
             "c",
             1,
             "family universe arity",
+            -1,
         ),
         (
             string::SOURCE,
@@ -191,6 +203,7 @@ fn arities_projection_indices_and_sort_flags_are_constrained_on_the_use_row() {
             "args",
             3,
             "argument count equals parameters plus fields",
+            1,
         ),
         (
             INDUCTIVES,
@@ -200,6 +213,7 @@ fn arities_projection_indices_and_sort_flags_are_constrained_on_the_use_row() {
             "indices",
             3,
             "zero indices",
+            1,
         ),
         (
             INDUCTIVES,
@@ -209,6 +223,37 @@ fn arities_projection_indices_and_sort_flags_are_constrained_on_the_use_row() {
             "c",
             1,
             "family universe arity",
+            1,
+        ),
+        (
+            INDUCTIVES,
+            "ProofPackage.identity",
+            "check-proj",
+            Bus::ExprArray,
+            "indices",
+            3,
+            "zero indices",
+            1,
+        ),
+        (
+            INDUCTIVES,
+            "ProofPackage.identity",
+            "check-proj",
+            Bus::Slot,
+            "c",
+            1,
+            "family universe arity",
+            1,
+        ),
+        (
+            INDUCTIVES,
+            "computedProjection",
+            "red-proj",
+            Bus::Slot,
+            "c",
+            1,
+            "family universe arity",
+            -1,
         ),
         (
             CONVERSIONS,
@@ -218,6 +263,7 @@ fn arities_projection_indices_and_sort_flags_are_constrained_on_the_use_row() {
             "major_level",
             4,
             "major sort zero flag",
+            1,
         ),
         (
             INDUCTIVES,
@@ -227,6 +273,7 @@ fn arities_projection_indices_and_sort_flags_are_constrained_on_the_use_row() {
             "l",
             4,
             "selected field sort zero flag",
+            1,
         ),
         (
             INDUCTIVES,
@@ -236,6 +283,7 @@ fn arities_projection_indices_and_sort_flags_are_constrained_on_the_use_row() {
             "l",
             4,
             "dependent field sort zero flag",
+            1,
         ),
         (
             INDUCTIVES,
@@ -245,9 +293,10 @@ fn arities_projection_indices_and_sort_flags_are_constrained_on_the_use_row() {
             "l",
             4,
             "declared sort zero flag",
+            1,
         ),
     ] {
-        Control::new(&m, emit(source, &[name])).record(rule, bus, id, offset, label);
+        Control::new(&m, emit(source, &[name])).record(rule, bus, id, offset, label, sign);
     }
     let control = Control::new(&m, emit(string::SOURCE, &["String.toByteArray_empty"]));
     control.local_failure(
@@ -264,7 +313,7 @@ fn arities_projection_indices_and_sort_flags_are_constrained_on_the_use_row() {
                     row[i] = F::ONE;
                 }
             }
-            1
+            vec![F::ONE]
         },
     );
 }
