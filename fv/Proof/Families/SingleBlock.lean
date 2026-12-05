@@ -1,4 +1,5 @@
 import Proof.Families.Former
+import Proof.Families.Plain
 
 set_option autoImplicit false
 namespace VLean.Core.Families

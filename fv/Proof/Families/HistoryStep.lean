@@ -28,9 +28,8 @@ theorem extendPlainFamily {V : Type _} [ConLeche.SetTheory V]
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
       PinnedNames (.family b :: xs) n := by
   cases step with
-  | indexed member family _ _ _ _ _ =>
-    exact (Nat.ne_of_gt family.indexed (indexFree member (by simp [family.single]))).elim
-  | plain member family indexNames _ _ types bodies =>
+  | nonrecursive member admitted indexNames _ _ types bodies =>
+    have family := admitted.toPlain (indexFree member (by simp [admitted.single]))
     have inj : Function.Injective n.constant := fun _ _ => before.interprets.2.1 _ _
     have owners := (owned history).1
     have closure := prefixReferences history before.model before.agreements before.interprets.2.2.1

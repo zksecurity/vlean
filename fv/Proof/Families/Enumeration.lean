@@ -1,6 +1,7 @@
 import Spec.Rules.Admitted
 import Proof.Families.ExampleTyping
 import Proof.Families.ExampleLevels
+import Proof.Families.Plain
 
 set_option autoImplicit false
 namespace VLean.Core.Families.Example.Enumeration

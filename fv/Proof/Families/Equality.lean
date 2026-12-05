@@ -293,7 +293,7 @@ private theorem constructorAdmission (roles : Roles) (ann : Nat → Option Nat) 
 only index. Refl has zero fields and supplies its parameter as that index. -/
 theorem certified (roles : Roles) (ann : Nat → Option Nat) (Γ : Context) :
     IndexedMember roles ann Γ block member := by
-  refine ⟨rfl,rfl,by decide,formerFormed,?_,.zero,.zero,[A,a],[b],[paramType,A],[A],[minor],2,5,_,prop,
+  refine ⟨rfl,rfl,formerFormed,?_,.zero,.zero,[A,a],[b],[paramType,A],[A],[minor],2,5,_,prop,
     motiveType,[true],⟨rfl,rfl,rfl,formerShift,openFormer,?_,.inl rfl,.inl rfl⟩,⟨rfl,rfl⟩,
     rfl,rfl,?_,⟨binderOrder,motiveClosed,recursorClosed,?_⟩⟩
   · exact .occurs_pi _ _ _ false false (.occurs_leaf _ _ rfl)
@@ -314,7 +314,7 @@ theorem certified (roles : Roles) (ann : Nat → Option Nat) (Γ : Context) :
 
 theorem admission (roles : Roles) (ann : Nat → Option Nat) (Γ : Context) :
     FamilyStep roles ann Γ block (published roles Γ block) := by
-  apply FamilyStep.indexed member (certified roles ann _)
+  apply FamilyStep.nonrecursive member (certified roles ann _)
   · decide
   · decide
   · rfl
