@@ -94,6 +94,8 @@ structure RecursiveConstructorReadout (ann : Nat → Option Nat) (ΓF ΓR : Cont
     (motive minor : Expr) (blockLevel : Level) (recursive : Bool) (names : Names)
     extends RecursiveOpening b member ctor ΓF params blockLevel names where
   annotationAt : annotation = ann
+  order : LocalsAfter (params ++ fields) 0
+  fieldOrder : LocalsAfter fields (arrayFvb prefixVars)
   hypotheses : List Expr
   calls : List Expr
   minorDepth : Nat
@@ -150,7 +152,7 @@ theorem RecursiveConstructor.openingReadout {b : Block} {m : Member} {c : Constr
     obtain ⟨k,hk⟩ := List.getElem?_of_mem ha
     have lt : k < sorts.length := ls ▸ (List.getElem?_eq_some_iff.mp hk).1
     exact ⟨sorts[k],fields k _ _ hk (List.getElem?_eq_getElem lt)⟩
-  exact ⟨⟨parent,rfl,hyps,calls,minorDepth,minorType,fold,minorShape,equation⟩⟩
+  exact ⟨⟨parent,rfl,order,following,hyps,calls,minorDepth,minorType,fold,minorShape,equation⟩⟩
 
 theorem RecursiveConstructor.opening {b : Block} {m : Member} {c : Constructor} {ΓF ΓR : Context}
     {params other : List Expr} {motive minor : Expr} {result : Level} {erased recursive : Bool}
