@@ -6,6 +6,14 @@ nonrecursive family rule. The structural premises that distinguish the
 two paths are the uniformity check and the fold that pairs recursive
 fields with induction hypotheses and calls.
 
+The added RecursiveSeparation premise mirrors con-leche's U4 guard
+(Kernel/Inductives/Positivity.lean:716–722 and CoreDefs.lean::structUsedLater)
+on the walked constructor telescope. It excludes a recursive field from
+all later walked domains and the result indices. Its uniform-bound use
+is needed for function-valued recursive fields; finite first-order
+accessibility does not need it. Erased fields are ordinary for this test.
+The header of Families.lean records the required circuit change.
+
 The proof records ordered terms instead of arrays and fold rows. Ranks,
 spans, sealing, publication buses, declaration commitments and axiom-set
 bookkeeping are left to the circuit link. The specialized recursive
@@ -20,6 +28,38 @@ namespace VLean.Core.Families
 /-- The selected block member and its family universe instance. -/
 def recursiveFamily (b : Block) (m : Member) : Expr :=
   .const m.former.index (universes b.numUniverses b.large.toNat)
+
+/-- Occurrence of an opened local, ignoring its carried annotation. -/
+def usesLocal (depth : Nat) : Expr → Bool
+  | .fvar d _ => depth == d
+  | .app a b | .lam a b | .pi a b => usesLocal depth a || usesLocal depth b
+  | .letE t a b => usesLocal depth t || usesLocal depth a || usesLocal depth b
+  | .proj _ _ a => usesLocal depth a
+  | _ => false
+
+/-- Abstract the selected opened local at a binder position. -/
+def abstractLocal (depth index : Nat) : Expr → Expr
+  | .fvar d A => if depth == d then .bvar index else .fvar d A
+  | .app a b => .app (abstractLocal depth index a) (abstractLocal depth index b)
+  | .lam a b => .lam (abstractLocal depth index a) (abstractLocal depth (index+1) b)
+  | .pi a b => .pi (abstractLocal depth index a) (abstractLocal depth (index+1) b)
+  | .letE t a b => .letE (abstractLocal depth index t) (abstractLocal depth index a) (abstractLocal depth (index+1) b)
+  | .proj c i a => .proj c i (abstractLocal depth index a)
+  | e => e
+
+/-- Close a walked function field over its opened arguments, in order. -/
+def closeArguments : List Expr → Expr → Expr
+  | [], terminal => terminal
+  | .fvar d A :: args, terminal => .pi A (abstractLocal d 0 (closeArguments args terminal))
+  | _ :: args, terminal => closeArguments args terminal
+
+/-- U4 on the walked telescope: no later field or result reads a
+recursive field. Local ordering identifies the earlier positions. -/
+def RecursiveSeparation (fields walked recursiveFields resultIndices : List Expr) : Prop :=
+  (∀ (i j : Nat) (depth : Nat) (A D : Expr), fields[i]? = some (.fvar depth A) →
+    .fvar depth A ∈ recursiveFields → i < j → walked[j]? = some D → usesLocal depth D = false) ∧
+  ∀ (depth : Nat) (A : Expr), .fvar depth A ∈ recursiveFields →
+    ∀ index ∈ resultIndices, usesLocal depth index = false
 
 structure RecursiveFieldView (annotations : Nat → Option Nat) (ΓF : Context)
     (b : Block) (m : Member) (params : List Expr) (minDepth : Nat) (domain terminal : Expr)
@@ -37,30 +77,31 @@ structure RecursiveFieldView (annotations : Nat → Option Nat) (ΓF : Context)
 -- supplies neither a hypothesis nor a call.
 inductive RecursiveFields (annotations : Nat → Option Nat) (ΓF : Context)
     (b : Block) (m : Member) (params : List Expr) (minDepth : Nat)
-    (motive recApplied : Expr) : List Expr → List Expr → List Expr → List Expr → Bool → Prop
-  | nil : RecursiveFields annotations ΓF b m params minDepth motive recApplied [] [] [] [] false
-  | plain (fields domains hyps calls : List Expr) (x domain : Expr) (wasRecursive : Bool)
-      (step : RecursiveFields annotations ΓF b m params minDepth motive recApplied fields domains hyps calls wasRecursive)
+    (motive recApplied : Expr) : List Expr → List Expr → List Expr → List Expr → List Expr → List Expr → Bool → Prop
+  | nil : RecursiveFields annotations ΓF b m params minDepth motive recApplied [] [] [] [] [] [] false
+  | plain (fields domains hyps calls walked recursiveFields : List Expr) (x domain : Expr) (wasRecursive : Bool)
+      (step : RecursiveFields annotations ΓF b m params minDepth motive recApplied fields domains hyps calls walked recursiveFields wasRecursive)
       (absent : Occurs domain [recursiveFamily b m] false) :
       RecursiveFields annotations ΓF b m params minDepth motive recApplied
-        (fields ++ [x]) (domains ++ [domain]) hyps calls wasRecursive
-  | erased (fields domains hyps calls args : List Expr) (x domain terminal : Expr) (wasRecursive : Bool)
-      (step : RecursiveFields annotations ΓF b m params minDepth motive recApplied fields domains hyps calls wasRecursive)
+        (fields ++ [x]) (domains ++ [domain]) hyps calls (walked ++ [domain]) recursiveFields wasRecursive
+  | erased (fields domains hyps calls walked recursiveFields args : List Expr) (x domain terminal : Expr) (wasRecursive : Bool)
+      (step : RecursiveFields annotations ΓF b m params minDepth motive recApplied fields domains hyps calls walked recursiveFields wasRecursive)
       (view : RecursiveFieldView annotations ΓF b m params minDepth domain terminal args)
       (absent : Occurs terminal [recursiveFamily b m] false) :
       RecursiveFields annotations ΓF b m params minDepth motive recApplied
-        (fields ++ [x]) (domains ++ [domain]) hyps calls true
+        (fields ++ [x]) (domains ++ [domain]) hyps calls (walked ++ [closeArguments args terminal]) recursiveFields true
   -- rule/family.rs:1201–1257. The target has the same parameters.
-  | recursive (fields domains hyps calls args indices : List Expr)
+  | recursive (fields domains hyps calls walked recursiveFields args indices : List Expr)
       (x domain terminal hypType call : Expr) (hypDepth : Nat) (wasRecursive : Bool)
-      (step : RecursiveFields annotations ΓF b m params minDepth motive recApplied fields domains hyps calls wasRecursive)
+      (step : RecursiveFields annotations ΓF b m params minDepth motive recApplied fields domains hyps calls walked recursiveFields wasRecursive)
       (view : RecursiveFieldView annotations ΓF b m params minDepth domain terminal args)
       (target : terminal = apps (recursiveFamily b m) (params ++ indices))
       (result : IndApp terminal [recursiveFamily b m] 0 (universes b.numUniverses b.large.toNat) params m.numIndices)
       (hyp : ClosePi Abs (.app (apps motive indices) (apps x args)) args hypType)
       (recur : CloseLam Abs (.app (apps recApplied indices) (apps x args)) args call) :
       RecursiveFields annotations ΓF b m params minDepth motive recApplied
-        (fields ++ [x]) (domains ++ [domain]) (hyps ++ [.fvar hypDepth hypType]) (calls ++ [call]) true
+        (fields ++ [x]) (domains ++ [domain]) (hyps ++ [.fvar hypDepth hypType]) (calls ++ [call])
+        (walked ++ [closeArguments args terminal]) (recursiveFields ++ [x]) true
 
 structure RecursiveConstructorOpening (annotations : Nat → Option Nat) (ΓF : Context)
     (b : Block) (m : Member) (c : Constructor) (params fields prefixVars paramDomains domains resultIndices : List Expr)
@@ -94,7 +135,7 @@ structure RecursiveConstructor (annotations : Nat → Option Nat) (ΓF ΓR : Con
     (motive minor : Expr) (blockLevel : Level) (erasable recursive : Bool) : Prop where
   -- rule/family.rs:841
   formed : ∃ u, HasSort ΓF c.type u
-  shape : ∃ (shifted : Expr) (fields paramDomains domains resultIndices hyps calls : List Expr)
+  shape : ∃ (shifted : Expr) (fields paramDomains domains resultIndices hyps calls walked recursiveFields : List Expr)
       (minorDepth : Nat) (minorType : Expr) (sorts : List Level),
     let ctorApp := apps (.const c.index (universes b.numUniverses b.large.toNat)) (params ++ fields)
     let arity := b.numUniverses+b.large.toNat
@@ -102,7 +143,10 @@ structure RecursiveConstructor (annotations : Nat → Option Nat) (ΓF ΓR : Con
     RecursiveConstructorOpening annotations ΓF b m c params fields prefixVars paramDomains domains resultIndices shifted ∧
     IndexedFieldSorts ΓF fields domains resultIndices blockLevel sorts erasable ∧
     RecursiveFields annotations ΓF b m params (max (arrayFvb fields) (arrayFvb prefixVars))
-      motive (apps recHead prefixVars) fields domains hyps calls recursive ∧
+      motive (apps recHead prefixVars) fields domains hyps calls walked recursiveFields recursive ∧
+    -- added: con-leche's U4 guard on the walked constructor telescope.
+    -- The existing block-absence checks and typing of honest walked forms imply this condition.
+    RecursiveSeparation fields walked recursiveFields resultIndices ∧
     RecursiveMinor fields prefixVars resultIndices hyps calls motive minor ctorApp minorDepth minorType c.rhs ∧
     IndexedEquation ΓR arity prefixVars fields resultIndices recHead ctorApp c.rhs
 
