@@ -50,8 +50,10 @@ theorem MutualFamily.installRecursorsActual {roles ann Γ b L} (family : MutualF
     (agreeBase : AgreeOn E m₀.M m.M) (literals : ∀ c ∈ ConLeche.litGuardNames, m₀.M c = m.M c)
     (vacant : ∀ member ∈ b.members, C.find? (n.constant member.recursor.index) = none)
     (distinct : (b.members.map (fun member => n.constant member.recursor.index)).Nodup)
-    (reserved : ∀ member ∈ b.members, ConLeche.reservedRecName (n.constant member.recursor.index) = false ∧
-      ConLeche.reservedBasisNames.contains (n.constant member.recursor.index) = false) :
+    (recOrdinary : ∀ member ∈ b.members,
+      ConLeche.reservedBasisNames.contains (n.constant member.recursor.index) = false ∧
+      ConLeche.litGuardNames.contains (n.constant member.recursor.index) = false ∧
+      ConLeche.natOpName (n.constant member.recursor.index) = false) :
     let split := fun ψ => family.semanticSplit fixed closed ctorClosed rc n injective indexNames branches m₀ m
       initial old formers ctors formed isorts recorded foundFormers foundCtors owners closure fresh freshIndices
       noRole ordinary base coverBase agreeBase literals ψ
@@ -71,10 +73,8 @@ theorem MutualFamily.installRecursorsActual {roles ann Γ b L} (family : MutualF
       k ∉ b.members.map (fun member => n.constant member.recursor.index) := by
     intro mem
     obtain ⟨member,hm,rfl⟩ := List.mem_map.mp mem
-    have h := (reserved member hm).1
-    simp only [ConLeche.reservedRecName,Bool.or_eq_false_iff] at h
     have yes := List.contains_iff_mem.mpr lit
-    rw [h.1.1.1.1.1] at yes
+    rw [(recOrdinary member hm).2.1] at yes
     contradiction
   have literalsM : ∀ c ∈ ConLeche.litGuardNames, m₀.M c = M' c := by
     intro c hc
@@ -101,9 +101,7 @@ theorem MutualFamily.installRecursorsActual {roles ann Γ b L} (family : MutualF
     exact (family.recursorGraded n m ctors formed rc ⟨k,hk⟩).1
   have lit : ∀ member ∈ b.members, ConLeche.litGuardNames.contains (n.constant member.recursor.index) = false := by
     intro member hm
-    have h := (reserved member hm).1
-    simp only [ConLeche.reservedRecName,Bool.or_eq_false_iff] at h
-    exact h.1.1.1.1.1
+    exact (recOrdinary member hm).2.1
   have wf : ConLeche.EnvWF F := family.recordsWF n branches rcM rr m.wf distinct lit refsM
   have ext : EnvExtS C F := mutualRecursorEnv_ext m.wf b n vacant
   have graded (k : Fin b.members.length) (ψ : ConLeche.Name → Nat) :
@@ -115,7 +113,7 @@ theorem MutualFamily.installRecursorsActual {roles ann Γ b L} (family : MutualF
     obtain ⟨i,hi,rfl⟩ := List.getElem_of_mem hm
     obtain ⟨j,hj,rfl⟩ := List.getElem_of_mem hc
     exact ⟨_,_,_,_,by simpa only [Fin.getElem_fin] using foundCtors ⟨i,hi⟩ ⟨j,hj⟩⟩
-  apply family.installRecursors n branches m recorded cover ctors formed rc rr vacant distinct reserved stored
+  apply family.installRecursors n branches m recorded cover ctors formed rc rr vacant distinct recOrdinary stored
     typesAt split
   intro φ t j
   exact family.ruleFacts n injective branches t j closed

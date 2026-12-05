@@ -4,6 +4,7 @@ import Proof.Families.RecursiveRecursorRecord
 import ConLeche.Verify.Inductives.BlockWF
 import ConLeche.Model.Install
 import ConLeche.Model.Inductives.StoredRecs
+import Proof.Families.MutualRecursorOrdinary
 
 set_option autoImplicit false
 
@@ -316,15 +317,17 @@ theorem mutualRecursorEnv_laws {V : Type _} [ConLeche.SetTheory V] {E : ConLeche
     {b : Block} {n : Names}
     (vacant : ∀ member ∈ b.members, E.find? (n.constant member.recursor.index) = none)
     (distinct : (b.members.map (fun m => n.constant m.recursor.index)).Nodup)
-    (reserved : ∀ member ∈ b.members, ConLeche.reservedRecName (n.constant member.recursor.index) = false ∧
-      ConLeche.reservedBasisNames.contains (n.constant member.recursor.index) = false)
+    (ordinary : ∀ member ∈ b.members,
+      ConLeche.reservedBasisNames.contains (n.constant member.recursor.index) = false ∧
+      ConLeche.litGuardNames.contains (n.constant member.recursor.index) = false ∧
+      ConLeche.natOpName (n.constant member.recursor.index) = false)
     (stored : ∀ member ∈ b.members, ∀ c ∈ member.ctors,
       ∃ cv nP nF T, E.find? (n.constant c.index) = some (.ctorInfo cv nP nF T))
     {M' : ConLeche.Name → List Nat → V} (agree : ConLeche.Sem.AgreeOn E m.M M')
     (rules : RecRules (mutualRecursorEnv E b n) M') :
     EnvLaws V (mutualRecursorEnv E b n) M' := by
   rw [mutualRecursorEnv,consRecords_eq] at rules ⊢
-  refine envLawsS_recsCons m.wf (m.laws.agree m.wf agree) ⟨?_,?_,?_,?_⟩ rules
+  refine envLawsS_recsConsOrdinary m.wf (m.laws.agree m.wf agree) ⟨?_,?_,?_,?_⟩ rules
   · intro c hc
     obtain ⟨member,hm,rfl⟩ := List.mem_map.mp (List.mem_reverse.mp hc)
     exact vacant member hm
@@ -338,6 +341,6 @@ theorem mutualRecursorEnv_laws {V : Type _} [ConLeche.SetTheory V] {E : ConLeche
     exact stored member hm c hc
   · intro c hc
     obtain ⟨member,hm,rfl⟩ := List.mem_map.mp (List.mem_reverse.mp hc)
-    exact reserved member hm
+    exact ordinary member hm
 
 end VLean.Core.Families

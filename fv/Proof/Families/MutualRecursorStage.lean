@@ -256,8 +256,10 @@ theorem MutualFamily.installRecursors (family : MutualFamily roles ann Γ b L) (
     (rr : ∀ member ∈ b.members, ∀ c ∈ member.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs)
     (vacant : ∀ member ∈ b.members, E.find? (n.constant member.recursor.index) = none)
     (distinct : (b.members.map (fun member => n.constant member.recursor.index)).Nodup)
-    (reserved : ∀ member ∈ b.members, ConLeche.reservedRecName (n.constant member.recursor.index) = false ∧
-      ConLeche.reservedBasisNames.contains (n.constant member.recursor.index) = false)
+    (ordinary : ∀ member ∈ b.members,
+      ConLeche.reservedBasisNames.contains (n.constant member.recursor.index) = false ∧
+      ConLeche.litGuardNames.contains (n.constant member.recursor.index) = false ∧
+      ConLeche.natOpName (n.constant member.recursor.index) = false)
     (stored : ∀ member ∈ b.members, ∀ c ∈ member.ctors,
       ∃ cv nP nF T, E.find? (n.constant c.index) = some (.ctorInfo cv nP nF T))
     {types : Nat → ConLeche.Expr}
@@ -291,9 +293,7 @@ theorem MutualFamily.installRecursors (family : MutualFamily roles ann Γ b L) (
     exact (family.recursorGraded n m ctors formed rc ⟨k,hk⟩).1
   have lit : ∀ member ∈ b.members, ConLeche.litGuardNames.contains (n.constant member.recursor.index) = false := by
     intro member hm
-    have h := (reserved member hm).1
-    simp only [ConLeche.reservedRecName,Bool.or_eq_false_iff] at h
-    exact h.1.1.1.1.1
+    exact (ordinary member hm).2.1
   have wf : ConLeche.EnvWF F := family.recordsWF n branches rcM rr m.wf distinct lit refsM
   have ext : EnvExtS E F := mutualRecursorEnv_ext m.wf b n vacant
   have constTy (t : Fin b.members.length) : ConstTy M' (recursiveRecursorInfo b b.members[t] n) :=
@@ -317,7 +317,7 @@ theorem MutualFamily.installRecursors (family : MutualFamily roles ann Γ b L) (
     have defined : (blockRule b n b.members[t].ctors[j]).rhs.allLevelParamsDefined b.recFormals = true :=
       templateLevels n _ _ (b.recArity ▸ (rr _ (List.getElem_mem t.isLt) _ (List.getElem_mem j.isLt)).2.2)
     exact (WD_instLevels_assign len defined ConLeche.ρ₀).mpr (denoted _ t j)
-  have laws : EnvLaws V F M' := mutualRecursorEnv_laws m vacant distinct reserved stored agree ruleLaws
+  have laws : EnvLaws V F M' := mutualRecursorEnv_laws m vacant distinct ordinary stored agree ruleLaws
   have recs : ∀ c ∈ mutualRecursorInfos b n, ∃ cv mI rP isK rs, c = .recInfo cv mI rP isK rs := by
     intro c hc
     obtain ⟨member,_,rfl⟩ := List.mem_map.mp hc
