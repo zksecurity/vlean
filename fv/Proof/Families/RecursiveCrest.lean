@@ -60,7 +60,7 @@ private theorem clearDomainsBeforeOpen {names : List ConLeche.Name}
           rw [nestOcc_instantiate1_mono (v := .fvar d T) A (0+j) yes] at no
           contradiction
 
-private theorem replaceRawFields {f : ConLeche.Name → List ConLeche.Level → Option ConLeche.Expr} {p n : Nat}
+theorem replaceRawFields {f : ConLeche.Name → List ConLeche.Level → Option ConLeche.Expr} {p n : Nat}
     {e tail : ConLeche.Expr} {domains : List ConLeche.Expr}
     (strip : e.stripPis n = some (domains,tail)) :
     (e.replaceApps f 0 p).stripPis n =

@@ -209,4 +209,67 @@ theorem RecursiveSeparation.fieldBoundInvariant {V : Type _} [ConLeche.SetTheory
     rw [clear] at used
     contradiction
 
+/-- Every local mentioned after translation comes from an opened source
+local. This ignores carried annotations on both sides. -/
+theorem termLocalMention (n : Names) (idx : Nat → Nat) (e : Expr) (q : Nat)
+    (mentioned : (term n idx e).nestOcc [] q (q+1) = true) :
+    ∃ d, idx d = q ∧ usesLocal d e = true := by
+  induction e with
+  | fvar d A _ =>
+    have bounds : q ≤ idx d ∧ idx d < q+1 := by simpa [term,ConLeche.Expr.nestOcc] using mentioned
+    exact ⟨d,by omega,by simp [usesLocal]⟩
+  | app a b iha ihb | pi a b iha ihb | lam a b iha ihb =>
+    simp only [term,ConLeche.Expr.nestOcc,Bool.or_eq_true] at mentioned
+    rcases mentioned with h | h
+    · obtain ⟨d,eq,use⟩ := iha h
+      exact ⟨d,eq,by simp [usesLocal,use]⟩
+    · obtain ⟨d,eq,use⟩ := ihb h
+      exact ⟨d,eq,by simp [usesLocal,use]⟩
+  | letE A val body ihA ihV ihB =>
+    simp only [term,ConLeche.Expr.nestOcc,Bool.or_eq_true] at mentioned
+    rcases mentioned with (h | h) | h
+    · obtain ⟨d,eq,use⟩ := ihA h
+      exact ⟨d,eq,by simp [usesLocal,use]⟩
+    · obtain ⟨d,eq,use⟩ := ihV h
+      exact ⟨d,eq,by simp [usesLocal,use]⟩
+    · obtain ⟨d,eq,use⟩ := ihB h
+      exact ⟨d,eq,by simp [usesLocal,use]⟩
+  | proj c i a ih =>
+    obtain ⟨d,eq,use⟩ := ih mentioned
+    exact ⟨d,eq,use⟩
+  | _ => simp [term,ConLeche.Expr.nestOcc] at mentioned
+
+/-- Separation controls the mentioned levels themselves, so the same
+invariance argument applies to every actual Pi domain of a walked field. -/
+theorem RecursiveSeparation.fieldMentAllowed {fields walked recursiveFields resultIndices : List Expr}
+    (separated : RecursiveSeparation fields walked recursiveFields resultIndices)
+    (n : Names) (idx : Nat → Nat) (injective : Function.Injective idx) (numParams holes : Nat)
+    (positions : ∀ i x, fields[i]? = some x → ∃ d A, x = .fvar d A ∧ idx d = numParams+i)
+    {j : Nat} {D : Expr} (hit : walked[j]? = some D) (q : Nat)
+    (mentioned : (term n (recursiveDepth numParams holes idx) D).nestOcc [] q (q+1) = true) :
+    RecursiveBoundLevels numParams holes (ordinaryField fields recursiveFields) j q := by
+  obtain ⟨d,rfl,used⟩ := termLocalMention n _ D q mentioned
+  refine ⟨recursiveDepthNoHole numParams holes idx d,?_⟩
+  intro i prior recursive eq
+  cases atField : fields[i]? with
+  | none => simp [ordinaryField,atField] at recursive
+  | some x =>
+    obtain ⟨d',A,rfl,position⟩ := positions i x atField
+    have isRecursive : .fvar d' A ∈ recursiveFields := by simpa [ordinaryField,atField] using recursive
+    have fieldDepth : recursiveDepth numParams holes idx d' = numParams+holes+i := by
+      have later : ¬ numParams+i < numParams := by omega
+      simp only [recursiveDepth,position,later,ite_false]
+      omega
+    have same : d = d' := recursiveDepthInjective numParams holes injective (eq.trans fieldDepth.symm)
+    subst d'
+    have clear := separated.1 i j d A D atField isRecursive prior hit
+    rw [clear] at used
+    contradiction
+
+/-- Erasing carried annotations leaves all term-level occurrence tests
+unchanged, at arbitrary ranges of local depths. -/
+theorem erasedMention (e : ConLeche.Expr) (names : List ConLeche.Name) (lo hi : Nat) :
+    e.eraseFVarTys.nestOcc names lo hi = e.nestOcc names lo hi := by
+  induction e <;> simp_all [ConLeche.Expr.eraseFVarTys,ConLeche.Expr.replaceFVars,ConLeche.Expr.nestOcc]
+
 end VLean.Core.Families
