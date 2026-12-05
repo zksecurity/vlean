@@ -75,20 +75,19 @@ theorem stripDomainMention {count : Nat} {e terminal D : ConLeche.Expr} {domains
       · have tail := ih rest mem
         simp [ConLeche.Expr.nestOcc,tail]
 
-/-- The recursive argument bound reads no hole and no earlier recursive
-field. The endpoint may be the family target; only the actual Pi domains
-contribute to the bound. -/
-theorem RecursiveOpening.argumentBoundInvariant {b member ctor Γ params level names}
+/-- Actual argument domains inherit the walked field's separation.
+The endpoint is unrestricted because it is the recursive target. -/
+theorem RecursiveOpening.argumentDomainInvariants {b member ctor Γ params level names}
     (opening : RecursiveOpening b member ctor Γ params level names)
     (nameInjective : Function.Injective names.constant) {i count : Nat} {W : Expr}
     (hit : opening.walkedDomains[i]? = some W)
     (arguments : PiDomainsAbsent [recursiveFamily b member] count W)
-    (base : Nat) (later : params.length+1+i ≤ base)
     {V : Type _} [ConLeche.SetTheory V] (M : ConLeche.Name → List Nat → V)
-    (φ : ConLeche.Name → Nat) (w : Nat) :
-    InvOnF (RecursiveBoundLevels params.length 1
-      (ordinaryField opening.fields opening.recursiveFields) i)
-      (recursiveSpineBound M φ w base count (opening.walkedTerm W)) := by
+    (φ : ConLeche.Name → Nat) :
+    ∃ domains terminal, (opening.walkedTerm W).stripPis count = some (domains,terminal) ∧
+      ∀ D ∈ domains, ∀ ρ, InvOnF (RecursiveBoundLevels params.length 1
+        (ordinaryField opening.fields opening.recursiveFields) i)
+        (fun σ => eval M φ σ ρ D) := by
   let ns := declarationNames names b.recFormals
   let idx := recursiveDepth params.length 1 opening.depths
   let raw := (term ns idx W).eraseFVarTys
@@ -106,18 +105,35 @@ theorem RecursiveOpening.argumentBoundInvariant {b member ctor Γ params level n
       _ = ds := by simp
   have transformed := replaceRawFields (f := substitute) (p := params.length) strip
   rw [unchanged] at transformed
-  apply recursiveSpineBoundInvariant M φ w _ count base _ _ ds transformed
-  · intro D mem ρ σ τ agree
-    apply eval_congr_ment D ρ
-    intro q mentioned
-    apply agree
-    apply opening.separated.fieldMentAllowed ns opening.depths opening.injective params.length 1
-      (fun j x h => FieldOpeningAt.fieldPosition opening.frame h) hit q
-    rw [← erasedMention (term ns idx W) [] q (q+1)]
-    exact stripDomainMention strip mem q mentioned
-  · intro j _
-    refine ⟨by omega,?_⟩
-    intro k before _ eq
-    omega
+  refine ⟨ds,_,transformed,?_⟩
+  intro D mem ρ σ τ agree
+  apply eval_congr_ment D ρ
+  intro q mentioned
+  apply agree
+  apply opening.separated.fieldMentAllowed ns opening.depths opening.injective params.length 1
+    (fun j x h => FieldOpeningAt.fieldPosition opening.frame h) hit q
+  rw [← erasedMention (term ns idx W) [] q (q+1)]
+  exact stripDomainMention strip mem q mentioned
+
+/-- The recursive argument bound reads no hole and no earlier recursive
+field. The endpoint may be the family target; only the actual Pi domains
+contribute to the bound. -/
+theorem RecursiveOpening.argumentBoundInvariant {b member ctor Γ params level names}
+    (opening : RecursiveOpening b member ctor Γ params level names)
+    (nameInjective : Function.Injective names.constant) {i count : Nat} {W : Expr}
+    (hit : opening.walkedDomains[i]? = some W)
+    (arguments : PiDomainsAbsent [recursiveFamily b member] count W)
+    (base : Nat) (later : params.length+1+i ≤ base)
+    {V : Type _} [ConLeche.SetTheory V] (M : ConLeche.Name → List Nat → V)
+    (φ : ConLeche.Name → Nat) (w : Nat) :
+    InvOnF (RecursiveBoundLevels params.length 1
+      (ordinaryField opening.fields opening.recursiveFields) i)
+      (recursiveSpineBound M φ w base count (opening.walkedTerm W)) := by
+  obtain ⟨ds,last,strip,invariant⟩ := opening.argumentDomainInvariants nameInjective hit arguments M φ
+  apply recursiveSpineBoundInvariant M φ w _ count base _ last ds strip invariant
+  intro j _
+  refine ⟨by omega,?_⟩
+  intro k before _ eq
+  omega
 
 end VLean.Core.Families

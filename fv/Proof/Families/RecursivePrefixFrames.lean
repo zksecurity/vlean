@@ -10,6 +10,16 @@ open ConLeche.SetTheory.Tower
 
 variable {V : Type _} [ConLeche.SetTheory V]
 
+theorem liftRelAgreesOff (nP k : Nat) (ps prior : List V) (relation : HoleRel V) :
+    (liftRel nP k ps prior relation).AgreesOff (fun q => nP ≤ q ∧ q < nP+k) := by
+  rintro _ _ ⟨hs,hs',_,rfl,rfl⟩ q outside
+  unfold blockFrame
+  split
+  · rfl
+  · split
+    · exact False.elim (outside ⟨by omega,by assumption⟩)
+    · rfl
+
 theorem underTeleFAgreesOff (Dom : Nat → (Nat → V) → V) (base : Nat)
     (holes : Nat → Prop) : ∀ l count (R : FrameRel V), R.AgreesOff holes →
       (underTeleF Dom base l count R).AgreesOff holes := by
@@ -33,6 +43,30 @@ theorem recursiveBoundConstant {nP k l : Nat} {ordinary : Nat → Bool}
     (agree : R.AgreesOff (fun q => nP ≤ q ∧ q < nP+k)) : ConstOnF R reading := by
   intro σ τ relation
   exact invariant σ τ (fun q allowed => agree σ τ relation q allowed.1)
+
+/-- Assemble the constructor telescope from the independently checked
+accessibility and smallness of each reached field. -/
+theorem teleAccFOfFields (w : Nat) (bound : Nat → (Nat → V) → V) (Q : Nat → Nat → Prop)
+    (Dom : Nat → (Nat → V) → V) (base : Nat) :
+    ∀ count level (R : FrameRel V),
+      (∀ i, i < count →
+        AccOnF w Q (underTeleF Dom base level i R) (bound (level+i)) (Dom (level+i)) ∧
+        SizeOnF w (underTeleF Dom base level i R) (bound (level+i)) ∧
+        ∀ σ τ, underTeleF Dom base level i R σ τ → SmallAt w (Dom (level+i) σ)) →
+      TeleAccF w bound Q Dom base level count R := by
+  intro count
+  induction count with
+  | zero => exact fun _ _ _ => trivial
+  | succ count ih =>
+    intro level R fields
+    obtain ⟨access,size,small⟩ := fields 0 (Nat.zero_lt_succ _)
+    refine ⟨by simpa only [Nat.add_zero,underTeleF] using access,
+      by simpa only [Nat.add_zero,underTeleF] using size,
+      by simpa only [Nat.add_zero,underTeleF] using small,?_⟩
+    apply ih (level+1) (R.underBoth (base+level) (Dom level))
+    intro i hi
+    simpa [underTeleF,Nat.add_assoc,Nat.add_left_comm,Nat.add_comm]
+      using fields (i+1) (by omega)
 
 /-- Domain membership at each preceding position is exactly what is
 needed to fit that prefix of a flat telescope. -/
