@@ -48,4 +48,17 @@ theorem MutualFamily.readPrefix {roles ann Γ b L} (family : MutualFamily roles 
   rw [order.locals _ hx] at hit
   exact opened.members σ ConLeche.ρ₀ vals _ _ hit
 
+/-- Values at the shared motive slots follow the members' declaration order. -/
+theorem MutualFamily.motiveValues {roles ann Γ b L} (family : MutualFamily roles ann Γ b L)
+    {V : Type _} [ConLeche.SetTheory V] (σ : Nat → V) (xs : List V)
+    (placed : argumentValues σ L.prefixVars = xs) (i : Fin b.members.length) :
+    xs.getD (b.numParams+i.val) empty = σ (family.memberLayout i).motiveDepth := by
+  have atMotive : L.prefixVars[L.params.length+i.val]? = some (family.memberLayout i).motive := by
+    rw [L.prefixVars_eq,List.getElem?_append_right (by omega),Nat.add_sub_cancel_left,
+      List.getElem?_append_left (by rw [family.motivesCount]; exact i.isLt)]
+    exact family.motiveAt i
+  rw [← placed,← family.paramsCount,List.getD_eq_getElem?_getD]
+  simp only [argumentValues,List.getElem?_map,atMotive,Option.map_some,Option.getD_some,
+    MutualMemberLayout.motive,localDepth]
+
 end VLean.Core.Families
