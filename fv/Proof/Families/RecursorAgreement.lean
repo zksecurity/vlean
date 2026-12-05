@@ -15,9 +15,18 @@ theorem firstRule {b : Block} {m : Member} (n : Names) (inj : Function.Injective
     List.Pairwise.map n.constant (fun _ _ ne eq => ne (inj eq)) idx.distinct
   simpa only [List.map_map,Function.comp_def,blockRule] using nd
 
-theorem PlainInstallation.recursorAgreements {ann Γ b m roles} {o : FormerOpening ann Γ b m}
+theorem PlainInstallation.recursorAgreementsFromDomain {ann Γ b m roles} {o : FormerOpening ann Γ b m}
     {n : Names} {E F : ConLeche.Env} (inst : PlainInstallation o n E F) (s : SingleSource Γ b m)
-    (family : PlainMember roles ann Γ b m) (inj : Function.Injective n.constant) (idx : SingleIndices m)
+    (indexFree : m.numIndices = 0) (inj : Function.Injective n.constant) (idx : SingleIndices m)
+    (comparands : ∀ (c : Constructor) {us : List ConLeche.Level} {args : List ConLeche.Expr}
+      (major : ConLeche.Expr), args.length = b.recPrefix →
+      (∀ a ∈ args, a.looseBVarsBounded 0 = true) →
+      ∀ {dom body : ConLeche.Expr},
+      ConLeche.piResidual (((m.recursor.translate n b.recFormals).type).instantiateLevelParams
+        b.recFormals us) args = some (.forallE dom body) →
+      ∃ vs, dom.getAppFn = .const (n.constant m.former.index) vs ∧
+        ConLeche.recFireComparands (blockRule b n c) b.numParams b.recFormals us (familyFormals b.numUniverses)
+          (args ++ [major]) b.recPrefix = (vs,dom.getAppArgs.take b.numParams))
     (prior : let A := withTypes Γ b roles b.entries; CoreSoundness.Agreements A.1 A.2 n F) :
     let A := published roles Γ b
     RecursorAgreement A.1 A.2 n F ∧ RecursorDomainAgreement A.1 A.2 n F ∧ RecursorKAgreement A.1 A.2 n F := by
@@ -36,7 +45,7 @@ theorem PlainInstallation.recursorAgreements {ann Γ b m roles} {o : FormerOpeni
     by_cases old : HasType Γ r
     · exact prior.recursor.recLookup r p i q role (s.recData.previous old data)
     · obtain ⟨rfl,rfl,rfl⟩ := s.recData.current old data
-      rw [family.indexFree,Nat.add_zero]
+      rw [indexFree,Nat.add_zero]
       exact ⟨_,_,_,inst.recursor⟩
   · intro k c j p f q role link data
     by_cases old : HasType Γ k
@@ -73,12 +82,12 @@ theorem PlainInstallation.recursorAgreements {ann Γ b m roles} {o : FormerOpeni
       have hk := s.freshCtor (List.mem_of_getElem? hd)
       obtain ⟨_,_,rfl,_⟩ := s.link.1.current hk link
       obtain ⟨_,rfl,rfl⟩ := s.recData.current old rec
-      rw [family.indexFree,Nat.add_zero] at hr ⊢
+      rw [indexFree,Nat.add_zero] at hr ⊢
       obtain ⟨rfl,_,rfl,rfl⟩ := recEq hr
       obtain ⟨rfl,rfl,rfl,_⟩ := ConLeche.ConstantInfo.ctorInfo.inj (Option.some.inj (hc.symm.trans (ct hd)))
       obtain rfl := Option.some.inj (fired.symm.trans (firstRule n inj idx (List.mem_of_getElem? hd)))
       intro us args major dom body lvls _ len bound res head
-      obtain ⟨vs,former,equation⟩ := family.comparands n d major len bound res
+      obtain ⟨vs,former,equation⟩ := comparands d major len bound res
       rw [head] at former
       exact (ConLeche.Expr.const.inj former).2 ▸ equation
   · intro r p i q np rec flag cv ik rs hit
@@ -87,5 +96,13 @@ theorem PlainInstallation.recursorAgreements {ann Γ b m roles} {o : FormerOpeni
     · obtain ⟨rfl,k,_⟩ := s.kFlag.current old flag
       obtain ⟨_,_,_,rfl,_⟩ := ConLeche.ConstantInfo.recInfo.inj (Option.some.inj (hit.symm.trans inst.recursor))
       exact k
+
+theorem PlainInstallation.recursorAgreements {ann Γ b m roles} {o : FormerOpening ann Γ b m}
+    {n : Names} {E F : ConLeche.Env} (inst : PlainInstallation o n E F) (s : SingleSource Γ b m)
+    (family : PlainMember roles ann Γ b m) (inj : Function.Injective n.constant) (idx : SingleIndices m)
+    (prior : let A := withTypes Γ b roles b.entries; CoreSoundness.Agreements A.1 A.2 n F) :
+    let A := published roles Γ b
+    RecursorAgreement A.1 A.2 n F ∧ RecursorDomainAgreement A.1 A.2 n F ∧ RecursorKAgreement A.1 A.2 n F := by
+  exact inst.recursorAgreementsFromDomain s family.indexFree inj idx (fun c => family.comparands n c) prior
 
 end VLean.Core.Families

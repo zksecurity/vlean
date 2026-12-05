@@ -16,18 +16,14 @@ private theorem earlierTelescope {V : Type _} [ConLeche.SetTheory V] {E : ConLec
   unfold teleS
   rw [evalTele_congr_φ levels _ ConLeche.ρ₀ defined,← evalTele_congr_M agree _ ConLeche.ρ₀ refs]
 
-/-- At the universe instances of a fired equation, the recorded constructor and
-the recursor read their parameter arguments in one typed telescope. -/
-theorem Equation.iota {ann Γ b member roles} {o : FormerOpening ann Γ b member}
-    {r : RecursorOpening o} {j} (eq : Equation r roles j) (h : r.Checked roles)
-    (family : PlainMember roles ann Γ b member) (n : Names)
-    (fc : Closed b.numUniverses member.former.type) (cc : ∀ c ∈ member.ctors, Closed b.numUniverses c.type)
-    (rc : Closed (b.numUniverses+b.large.toNat) member.recursor.type)
+/-- Instantiate the fired constructor and the recursor at the same
+universe assignment before computing the stored equation. -/
+theorem iotaFromComputation {ann Γ b member} {o : FormerOpening ann Γ b member}
+    {j : Fin member.ctors.length} (single : b.members = [member]) (indexFree : member.numIndices = 0)
+    (n : Names) (rc : Closed (b.numUniverses+b.large.toNat) member.recursor.type)
     (rhsClosed : Closed (b.numUniverses+b.large.toNat) member.ctors[j].rhs)
     {V : Type _} [ConLeche.SetTheory V] {E F : ConLeche.Env} (m : EnvModel V E)
     (M₀ : ConLeche.Name → List Nat → V)
-    (old : CoreSoundness.Agreements Γ.1 Γ.2 n E)
-    (formers : let G := withTypes Γ b roles b.formers; CoreSoundness.Agreements G.1 G.2 n E)
     (read : CarrierRead M₀ m.M (o.blockShape n) j) (syn : ConstructorSyntax (o.blockShape n) 0 j)
     (recorded : (BlockData.ofRun M₀ (o.blockShape n) [[]]).toLfp ∈ m.lfpBlocks)
     (split : ∀ ψ, (plainRecursorFamily m _ recorded (Nat.zero_lt_succ _) ψ
@@ -41,7 +37,19 @@ theorem Equation.iota {ann Γ b member roles} {o : FormerOpening ann Γ b member
       (member.ctors[j].translate n (familyFormals b.numUniverses)) b.numParams member.ctors[j].numFields
       (n.constant member.former.index)))
     (resolved : (member.recursor.translate n b.recFormals).type.constsResolve E = true)
+    (rhsRef : (blockRule b n member.ctors[j]).rhs.constsResolve E = true)
     (graded : ∀ ψ, WellDenoted m.M ψ ConLeche.σ₀ ConLeche.ρ₀ (member.recursor.translate n b.recFormals).type)
+    (gradedCtor : ∀ ψ, WellDenoted m.M ψ ConLeche.σ₀ ConLeche.ρ₀
+      (member.ctors[j].toConstant.translate n (familyFormals b.numUniverses)).type)
+    {ds : List ConLeche.Expr} {endBody : ConLeche.Expr}
+    (major : (member.recursor.translate n b.recFormals).type.stripPis b.recPrefix = some (ds,.forallE
+      (ConLeche.Expr.mkAppN (.const (n.constant member.former.index) ((familyFormals b.numUniverses).map .param))
+        ((List.range b.numParams).map (fun i => .bvar (b.recPrefix-1-i)))) endBody))
+    (computes : ∀ ψ xs fs, FitsS (teleS m.M ψ b.recPrefix (member.recursor.translate n b.recFormals).type) xs →
+      FitsS (teleS m.M ψ (b.numParams+member.ctors[j].numFields)
+        (member.ctors[j].toConstant.translate n (familyFormals b.numUniverses)).type) (xs.take b.numParams ++ fs) →
+      let rhs := evalS m.M ψ (blockRule b n member.ctors[j]).rhs
+      appList rhs (xs ++ fs) = appList (xs.getD (b.numParams+1+j) empty) fs ∧ SpineOk rhs (xs ++ fs))
     (φ : ConLeche.Name → Nat) : GenIotaLaw F M φ (n.constant member.recursor.index)
       (member.recursor.translate n b.recFormals) b.recPrefix b.recPrefix (blockRule b n member.ctors[j]) := by
   let D := (BlockData.ofRun M₀ (o.blockShape n) [[]]).toLfp
@@ -54,7 +62,7 @@ theorem Equation.iota {ann Γ b member roles} {o : FormerOpening ann Γ b member
   have count : D.nctors 0 = member.ctors.length := o.countCtors n
   have ordinal : j.val < D.nctors 0 := by rw [count]; exact j.isLt
   have rp : b.recPrefix = D.nP+1+D.nctors 0 := by
-    rw [count]; simp [Block.recPrefix,Block.constructors,family.single,List.zipIdx]; rfl
+    rw [count]; simp [Block.recPrefix,Block.constructors,single,List.zipIdx]; rfl
   have plenty : D.nP ≤ b.recPrefix := by omega
   have uq (q : ConLeche.Name) (hq : q ∈ D.lps) : q ∈ cv.levelParams := by
     change q ∈ familyFormals b.numUniverses at hq
@@ -87,7 +95,6 @@ theorem Equation.iota {ann Γ b member roles} {o : FormerOpening ann Γ b member
     rw [earlierTelescope agree husj (ψ := ψ) (t := ctor.type) (φ := φ) (fun q hq => by rw [inst]; exact assign_map_of_mem ψ hq)
       slot.2.2.1 slot.2.1] at fy
     exact fy
-  obtain ⟨ds,endBody,major⟩ := h.majorType family.single n
   have raw : (cv.type.stripPis b.recPrefix).isSome = true := by rw [major]; rfl
   have pre := (fitsS_evalTele_split b.recPrefix 1 ConLeche.ρ₀ _ raw formed).1
   rw [List.take_left' hx] at pre
@@ -109,14 +116,10 @@ theorem Equation.iota {ann Γ b member roles} {o : FormerOpening ann Γ b member
   have gx := fwd ψ _ pars part
   change ys.length = b.numParams + member.ctors[j].numFields at hy
   have gy : FitsS (teleS m.M ψ b.numParams ctor.type) (ys.take b.numParams) := (fitsS_evalTele_split b.numParams member.ctors[j].numFields ConLeche.ρ₀ ys part (by rw [← hy]; exact fitted)).1
-  obtain ⟨_,checked⟩ := eq.formed
-  have wt := (checked.closedDenotation m (agreementsAtFormals (Γ := withTypes Γ b roles b.formers) formers (familyFormals b.numUniverses))
-    (cc _ (List.getElem_mem ..)) ψ).1
   have compare (point : x = pt) := comparedParameterLists (by rfl : rl.fire = .plain) pa point plenty
-    (teleTy_of_WD _ part wt) gy gx
-  have law := eq.graph h family n fc cc rc rhsClosed m M₀ old formers read syn ψ xs ys x hx hy fired
-    compare (graded ψ) formed fitted recorded (split ψ)
-  have rhsRef := (eq.syntax h family.single n resolved).1
+    (teleTy_of_WD _ part (gradedCtor ψ)) gy gx
+  have law := graphFromComputation single indexFree n m M₀ read syn ψ xs ys x hx hy fired compare
+    (graded ψ) formed fitted recorded (split ψ) major (computes ψ xs)
   have rhsVal : evalS M φ (rl.rhs.instantiateLevelParams cv.levelParams us) = evalS m.M ψ rl.rhs := by
     unfold evalS
     have defined : rl.rhs.allLevelParamsDefined cv.levelParams = true :=
@@ -126,5 +129,44 @@ theorem Equation.iota {ann Γ b member roles} {o : FormerOpening ann Γ b member
   change appList (M _ (lv φ us)) (xs ++ [x]) = appList (evalS M φ (rl.rhs.instantiateLevelParams cv.levelParams us)) _ ∧ _
   rw [leaf,rhsVal,← hx,List.take_length]
   exact law
+
+/-- At the universe instances of a fired equation, the recorded constructor and
+the recursor read their parameter arguments in one typed telescope. -/
+theorem Equation.iota {ann Γ b member roles} {o : FormerOpening ann Γ b member}
+    {r : RecursorOpening o} {j} (eq : Equation r roles j) (h : r.Checked roles)
+    (family : PlainMember roles ann Γ b member) (n : Names)
+    (fc : Closed b.numUniverses member.former.type) (cc : ∀ c ∈ member.ctors, Closed b.numUniverses c.type)
+    (rc : Closed (b.numUniverses+b.large.toNat) member.recursor.type)
+    (rhsClosed : Closed (b.numUniverses+b.large.toNat) member.ctors[j].rhs)
+    {V : Type _} [ConLeche.SetTheory V] {E F : ConLeche.Env} (m : EnvModel V E)
+    (M₀ : ConLeche.Name → List Nat → V)
+    (old : CoreSoundness.Agreements Γ.1 Γ.2 n E)
+    (formers : let G := withTypes Γ b roles b.formers; CoreSoundness.Agreements G.1 G.2 n E)
+    (read : CarrierRead M₀ m.M (o.blockShape n) j) (syn : ConstructorSyntax (o.blockShape n) 0 j)
+    (recorded : (BlockData.ofRun M₀ (o.blockShape n) [[]]).toLfp ∈ m.lfpBlocks)
+    (split : ∀ ψ, (plainRecursorFamily m _ recorded (Nat.zero_lt_succ _) ψ
+      (member.recursor.translate n b.recFormals).type (b.motiveUniverse n ψ)).Split)
+    (extended : EnvExtS E F) {M : ConLeche.Name → List Nat → V} (agree : AgreeOn E m.M M)
+    (leaf : ∀ vals : List Nat, let ψ := ConLeche.Level.assign b.recFormals vals
+      M (n.constant member.recursor.index) vals =
+        ((plainRecursorFamily m _ recorded (Nat.zero_lt_succ _) ψ
+          (member.recursor.translate n b.recFormals).type (b.motiveUniverse n ψ)).fam (split ψ)).leaf 0)
+    (stored : E.find? (n.constant member.ctors[j].index) = some (.ctorInfo
+      (member.ctors[j].translate n (familyFormals b.numUniverses)) b.numParams member.ctors[j].numFields
+      (n.constant member.former.index)))
+    (resolved : (member.recursor.translate n b.recFormals).type.constsResolve E = true)
+    (graded : ∀ ψ, WellDenoted m.M ψ ConLeche.σ₀ ConLeche.ρ₀ (member.recursor.translate n b.recFormals).type)
+    (φ : ConLeche.Name → Nat) : GenIotaLaw F M φ (n.constant member.recursor.index)
+      (member.recursor.translate n b.recFormals) b.recPrefix b.recPrefix (blockRule b n member.ctors[j]) := by
+  obtain ⟨ds,endBody,major⟩ := h.majorType family.single n
+  obtain ⟨_,checked⟩ := eq.formed
+  have gradedCtor ψ := (checked.closedDenotation m
+    (agreementsAtFormals (Γ := withTypes Γ b roles b.formers) formers (familyFormals b.numUniverses))
+    (cc _ (List.getElem_mem ..)) ψ).1
+  exact iotaFromComputation family.single family.indexFree n rc rhsClosed m M₀ read syn recorded split
+    extended agree leaf stored resolved (eq.syntax h family.single n resolved).1 graded gradedCtor major
+    (fun ψ xs fs pre fit =>
+      eq.compute h family fc cc rc rhsClosed n m old formers ψ xs fs (graded ψ)
+        (h.prefixLength family.single ▸ pre) fit) φ
 
 end VLean.Core.Families

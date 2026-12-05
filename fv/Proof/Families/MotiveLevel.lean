@@ -7,7 +7,7 @@ open CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem
 
 -- In the index-free case the motive binder is exactly a function into a
 -- sort. Closing any earlier parameter preserves that sort in its codomain.
-private def motiveAt : ConLeche.Expr → Nat → ConLeche.Level → Prop
+def motiveAt : ConLeche.Expr → Nat → ConLeche.Level → Prop
   | .forallE A _, 0, u => ∃ dom, A = .forallE dom (.sort u)
   | .forallE _ B, k+1, u => motiveAt B k u
   | _, _, _ => False
@@ -69,6 +69,40 @@ private theorem motiveAtStrip {T r : ConLeche.Expr} {pre : List ConLeche.Expr} {
         rfl
       | succ k => exact ih (np := k) (pre := xs) (by omega) h hp
 
+theorem motiveLevelFromShape {b : Block} {member : Member} (n : Names)
+    (us : List ConLeche.Level) (φ : ConLeche.Name → Nat) (len : us.length = b.recFormals.length)
+    (atSlot : motiveAt (member.recursor.translate n b.recFormals).type b.numParams
+      (if b.large then .param ((declarationNames n b.recFormals).levelParam 0) else .zero))
+    (wide : b.numParams < b.recPrefix)
+    {ds : List ConLeche.Expr}
+    (raw : (member.recursor.translate n b.recFormals).type.stripPis (b.recPrefix+1) =
+      some (ds,.app (.bvar (b.recPrefix-b.numParams)) (.bvar 0)))
+    {pre idx : List ConLeche.Expr} {rest body : ConLeche.Expr} {u : ConLeche.Level}
+    (peel : ((member.recursor.translate n b.recFormals).type.instantiateLevelParams b.recFormals us).stripPis
+      b.recPrefix = some (pre,rest))
+    (tail : rest.stripPis 1 = some (idx,body)) (motive : ConLeche.motiveLevel? pre 0 body = some u) :
+    u.eval φ = if b.large then ConLeche.Level.assign b.recFormals (lv φ us)
+      ((declarationNames n b.recFormals).levelParam 0) else 0 := by
+  let ns := declarationNames n b.recFormals
+  let w : ConLeche.Level := if b.large then .param (ns.levelParam 0) else .zero
+  have slots := motiveAtStrip wide (motiveAtLevels b.recFormals us atSlot) peel
+  have both := ConLeche.stripPis_append _ peel tail
+  rw [ConLeche.Expr.stripPis_instantiateLevelParams,raw] at both
+  have endBody : body = .app (.bvar (b.recPrefix-b.numParams)) (.bvar 0) :=
+    (Prod.mk.inj (Option.some.inj both)).2.symm
+  have sz : pre.length = b.recPrefix := ConLeche.Expr.stripPis_length _ peel
+  rw [endBody] at motive
+  simp only [ConLeche.motiveLevel?,ConLeche.Expr.getAppFn,Nat.zero_add,sz,
+    if_pos (by omega : 1 ≤ b.recPrefix-b.numParams ∧ b.recPrefix-b.numParams < 1+b.recPrefix),
+    show b.recPrefix-1-(b.recPrefix-b.numParams-1) = b.numParams by omega,slots,Option.some.injEq] at motive
+  rw [← motive]
+  cases flag : b.large with
+  | false => simp [w,flag,ConLeche.Level.subst,ConLeche.Level.eval]
+  | true =>
+    have inside : ns.levelParam 0 ∈ b.recFormals := by simp [ns,declarationNames,Block.recFormals,flag]
+    simp only [w,flag,ite_true,ConLeche.Level.eval_subst,ConLeche.Level.eval]
+    exact (assign_map_eval φ b.recFormals us len _ inside).symm
+
 theorem RecursorOpening.Checked.motiveLevel {ann Γ b member roles} {o : FormerOpening ann Γ b member}
     {r : RecursorOpening o} (h : r.Checked roles) (single : b.members = [member]) (n : Names)
     (us : List ConLeche.Level) (φ : ConLeche.Name → Nat) (len : us.length = b.recFormals.length)
@@ -90,22 +124,6 @@ theorem RecursorOpening.Checked.motiveLevel {ann Γ b member roles} {o : FormerO
       simp [List.getElem?_append_left lt,RecursorOpening.pre]
     · cases flag : b.large <;> exact ⟨term ns id r.majorType,by simp [RecursorOpening.motive,term,level,w,flag]⟩
   obtain ⟨sm,ds,raw⟩ := h.resultType single n
-  have slots := motiveAtStrip sm (motiveAtLevels b.recFormals us atSlot) peel
-  have both := ConLeche.stripPis_append _ peel tail
-  rw [ConLeche.Expr.stripPis_instantiateLevelParams,raw] at both
-  have endBody : body = .app (.bvar (b.recPrefix-b.numParams)) (.bvar 0) :=
-    (Prod.mk.inj (Option.some.inj both)).2.symm
-  have sz : pre.length = b.recPrefix := ConLeche.Expr.stripPis_length _ peel
-  rw [endBody] at motive
-  simp only [ConLeche.motiveLevel?,ConLeche.Expr.getAppFn,Nat.zero_add,sz,
-    if_pos (by omega : 1 ≤ b.recPrefix-b.numParams ∧ b.recPrefix-b.numParams < 1+b.recPrefix),
-    show b.recPrefix-1-(b.recPrefix-b.numParams-1) = b.numParams by omega,slots,Option.some.injEq] at motive
-  rw [← motive]
-  cases flag : b.large with
-  | false => simp [w,flag,ConLeche.Level.subst,ConLeche.Level.eval]
-  | true =>
-    have inside : ns.levelParam 0 ∈ b.recFormals := by simp [ns,declarationNames,Block.recFormals,flag]
-    simp only [w,flag,ite_true,ConLeche.Level.eval_subst,ConLeche.Level.eval]
-    exact (assign_map_eval φ b.recFormals us len _ inside).symm
+  exact motiveLevelFromShape n us φ len atSlot sm raw peel tail motive
 
 end VLean.Core.Families

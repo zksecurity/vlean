@@ -45,6 +45,60 @@ theorem RecursorOpening.Checked.majorType {ann Γ b member roles} {o : FormerOpe
 def Block.motiveUniverse (b : Block) (n : Names) (ψ : ConLeche.Name → Nat) :=
   if b.large then ψ ((declarationNames n b.recFormals).levelParam 0) else 0
 
+theorem ruleFitFromShape {ann Γ b member} {o : FormerOpening ann Γ b member}
+    (single : b.members = [member]) (n : Names)
+    {V : Type _} [ConLeche.SetTheory V] {E F : ConLeche.Env} (m : EnvModel V E)
+    (M₀ : ConLeche.Name → List Nat → V)
+    (recorded : (BlockData.ofRun M₀ (o.blockShape n) [[]]).toLfp ∈ m.lfpBlocks)
+    (own : LfpOwn E (BlockData.ofRun M₀ (o.blockShape n) [[]]).toLfp) (idx : member.numIndices = 0)
+    (resolved : (member.recursor.translate n b.recFormals).type.constsResolve E = true)
+    (levels : (member.recursor.translate n b.recFormals).type.allLevelParamsDefined b.recFormals = true)
+    (graded : ∀ ψ, WellDenoted m.M ψ ConLeche.σ₀ ConLeche.ρ₀ (member.recursor.translate n b.recFormals).type)
+    (split : ∀ ψ, (plainRecursorFamily m _ recorded (Nat.zero_lt_succ _)
+      ψ (member.recursor.translate n b.recFormals).type (b.motiveUniverse n ψ)).Split)
+    (extended : EnvExtS E F) {M : ConLeche.Name → List Nat → V} (agree : AgreeOn E m.M M)
+    (φ : ConLeche.Name → Nat) (j : Fin member.ctors.length)
+    {ds ps : List ConLeche.Expr} {body : ConLeche.Expr}
+    (result : (member.recursor.translate n b.recFormals).type.stripPis (b.recPrefix+1) =
+      some (ds,.app (.bvar (b.recPrefix-b.numParams)) (.bvar 0)))
+    (maj : (member.recursor.translate n b.recFormals).type.stripPis b.recPrefix = some (ps,.forallE
+      (ConLeche.Expr.mkAppN (.const (n.constant member.former.index) ((familyFormals b.numUniverses).map .param))
+        ((List.range b.numParams).map (fun i => .bvar (b.recPrefix-1-i)))) body))
+    (motiveLevel : ∀ us, us.length = b.recFormals.length →
+      ∀ {pre indices rest body u},
+      ((member.recursor.translate n b.recFormals).type.instantiateLevelParams b.recFormals us).stripPis
+        b.recPrefix = some (pre,rest) → rest.stripPis 1 = some (indices,body) →
+      ConLeche.motiveLevel? pre 0 body = some u →
+      u.eval φ = if b.large then ConLeche.Level.assign b.recFormals (lv φ us)
+        ((declarationNames n b.recFormals).levelParam 0) else 0) :
+    RecRuleFit F M φ (member.recursor.translate n b.recFormals) b.recPrefix b.recPrefix (blockRule b n member.ctors[j]) := by
+  let p := o.blockShape n
+  let D := (BlockData.ofRun M₀ p [[]]).toLfp
+  let cv := member.recursor.translate n b.recFormals
+  let rl := blockRule b n member.ctors[j]
+  have present : 0 < D.k := Nat.zero_lt_succ _
+  have count : D.nctors 0 = member.ctors.length := o.countCtors n
+  have rp : b.recPrefix = D.nP+1+D.nctors 0 := by
+    rw [count]; simp [Block.recPrefix,Block.constructors,single,List.zipIdx]; rfl
+  have ordinal : j.val < D.nctors 0 := by rw [count]; exact j.isLt
+  have ct := o.ctorAt n j j.isLt
+  have owner : rl.ctor = D.ctorName 0 j := (congrArg (fun x => x.1.name) ct).symm
+  have nf : rl.nfields = D.nF 0 j := (congrArg Prod.snd ct).symm
+  have uq (q : ConLeche.Name) (hq : q ∈ D.lps) : q ∈ cv.levelParams := by
+    change q ∈ familyFormals b.numUniverses at hq
+    change q ∈ b.recFormals; unfold Block.recFormals; split <;> simp [hq]
+  rw [rp] at result maj ⊢
+  let grd := b.motiveUniverse n
+  have tel := plainRuleTelescope m D recorded present cv grd extended agree own resolved levels graded
+    maj φ ordinal owner nf rfl idx uq
+  apply genRecRuleFitL split (by decide : 0 < 1)
+    (plainRuleSpine m D recorded present cv grd agree resolved levels result φ)
+    (recRuleLevelsS_plain (rl := rl) rfl) tel.1
+    (plainRuleFit m D recorded present cv grd extended agree own φ ordinal owner nf rfl idx uq) tel.2
+  intro us len pre ix rest body u peel tail level
+  rw [Nat.sub_self] at tail level
+  exact motiveLevel us len (rp ▸ peel) tail level
+
 /-- At every fitting prefix, the constructor selected by one of the block's
 rules has the level instance and parameter values used to type the major. -/
 theorem RecursorOpening.Checked.ruleFit {ann Γ b member roles} {o : FormerOpening ann Γ b member}
@@ -63,33 +117,9 @@ theorem RecursorOpening.Checked.ruleFit {ann Γ b member roles} {o : FormerOpeni
     (φ : ConLeche.Name → Nat) (j : Fin member.ctors.length) :
     RecRuleFit F M φ (member.recursor.translate n b.recFormals) b.recPrefix b.recPrefix (blockRule b n member.ctors[j]) := by
   subst D
-  let p := o.blockShape n
-  let D := (BlockData.ofRun M₀ p [[]]).toLfp
-  let cv := member.recursor.translate n b.recFormals
-  let rl := blockRule b n member.ctors[j]
-  have present : 0 < D.k := Nat.zero_lt_succ _
-  have count : D.nctors 0 = member.ctors.length := o.countCtors n
-  have rp : b.recPrefix = D.nP+1+D.nctors 0 := by
-    rw [count]; simp [Block.recPrefix,Block.constructors,single,List.zipIdx]; rfl
-  have ordinal : j.val < D.nctors 0 := by rw [count]; exact j.isLt
-  have ct := o.ctorAt n j j.isLt
-  have owner : rl.ctor = D.ctorName 0 j := (congrArg (fun x => x.1.name) ct).symm
-  have nf : rl.nfields = D.nF 0 j := (congrArg Prod.snd ct).symm
-  have uq (q : ConLeche.Name) (hq : q ∈ D.lps) : q ∈ cv.levelParams := by
-    change q ∈ familyFormals b.numUniverses at hq
-    change q ∈ b.recFormals; unfold Block.recFormals; split <;> simp [hq]
   obtain ⟨_,ds,result⟩ := h.resultType single n
   obtain ⟨ps,body,maj⟩ := h.majorType single n
-  rw [rp] at result maj ⊢
-  let grd := b.motiveUniverse n
-  have tel := plainRuleTelescope m D recorded present cv grd extended agree own resolved levels graded
-    maj φ ordinal owner nf rfl idx uq
-  apply genRecRuleFitL split (by decide : 0 < 1)
-    (plainRuleSpine m D recorded present cv grd agree resolved levels result φ)
-    (recRuleLevelsS_plain (rl := rl) rfl) tel.1
-    (plainRuleFit m D recorded present cv grd extended agree own φ ordinal owner nf rfl idx uq) tel.2
-  intro us len pre ix rest body u peel tail level
-  rw [Nat.sub_self] at tail level
-  exact h.motiveLevel single n us φ len (rp ▸ peel) tail level
+  exact ruleFitFromShape single n m M₀ recorded own idx resolved levels graded split extended agree φ j
+    result maj (fun us len => h.motiveLevel single n us φ len)
 
 end VLean.Core.Families
