@@ -47,11 +47,12 @@ def abstractLocal (depth index : Nat) : Expr → Expr
   | .proj c i a => .proj c i (abstractLocal depth index a)
   | e => e
 
-/-- Close a walked function field over its opened arguments, in order. -/
-def closeArguments : List Expr → Expr → Expr
-  | [], terminal => terminal
-  | .fvar d A :: args, terminal => .pi A (abstractLocal d 0 (closeArguments args terminal))
-  | _ :: args, terminal => closeArguments args terminal
+/-- Close a walked function field over its actual Pi domains, in order. -/
+def closeArguments : List Expr → List Expr → Expr → Expr
+  | .fvar d _ :: args, A :: domains, terminal =>
+    .pi A (abstractLocal d 0 (closeArguments args domains terminal))
+  | [], _, terminal | _, [], terminal => terminal
+  | _ :: args, _ :: domains, terminal => closeArguments args domains terminal
 
 /-- U4 on the walked telescope: no later field or result reads a
 recursive field. Local ordering identifies the earlier positions. -/
@@ -63,14 +64,15 @@ def RecursiveSeparation (fields walked recursiveFields resultIndices : List Expr
 
 structure RecursiveFieldView (annotations : Nat → Option Nat) (ΓF : Context)
     (b : Block) (m : Member) (params : List Expr) (minDepth : Nat) (domain terminal : Expr)
-    (args : List Expr) : Prop where
+    (args domains : List Expr) (cursor : Expr) : Prop where
   -- rule/family.rs:1160–1177
   occurs : Occurs domain [recursiveFamily b m] true
   uniform : Uniform domain [recursiveFamily b m] params (universes b.numUniverses b.large.toNat)
   -- rule/family.rs:1180–1199
   order : LocalsAfter args minDepth
-  opens : ∃ domains cursor, Opens annotations ΓF false 0 domain args domains cursor ∧
-    Reduces ΓF cursor terminal ∧ (∀ a ∈ domains, Occurs a [recursiveFamily b m] false)
+  opens : Opens annotations ΓF false 0 domain args domains cursor
+  reduces : Reduces ΓF cursor terminal
+  independentDomains : ∀ a ∈ domains, Occurs a [recursiveFamily b m] false
 
 -- rule/family.rs:1104–1160. A single fold collects hypotheses and calls
 -- in field order. An erased occurrence sets the recursive flag but
@@ -84,24 +86,24 @@ inductive RecursiveFields (annotations : Nat → Option Nat) (ΓF : Context)
       (absent : Occurs domain [recursiveFamily b m] false) :
       RecursiveFields annotations ΓF b m params minDepth motive recApplied
         (fields ++ [x]) (domains ++ [domain]) hyps calls (walked ++ [domain]) recursiveFields wasRecursive
-  | erased (fields domains hyps calls walked recursiveFields args : List Expr) (x domain terminal : Expr) (wasRecursive : Bool)
+  | erased (fields domains hyps calls walked recursiveFields args argumentDomains : List Expr) (x domain terminal cursor : Expr) (wasRecursive : Bool)
       (step : RecursiveFields annotations ΓF b m params minDepth motive recApplied fields domains hyps calls walked recursiveFields wasRecursive)
-      (view : RecursiveFieldView annotations ΓF b m params minDepth domain terminal args)
+      (view : RecursiveFieldView annotations ΓF b m params minDepth domain terminal args argumentDomains cursor)
       (absent : Occurs terminal [recursiveFamily b m] false) :
       RecursiveFields annotations ΓF b m params minDepth motive recApplied
-        (fields ++ [x]) (domains ++ [domain]) hyps calls (walked ++ [closeArguments args terminal]) recursiveFields true
+        (fields ++ [x]) (domains ++ [domain]) hyps calls (walked ++ [closeArguments args argumentDomains terminal]) recursiveFields true
   -- rule/family.rs:1201–1257. The target has the same parameters.
-  | recursive (fields domains hyps calls walked recursiveFields args indices : List Expr)
-      (x domain terminal hypType call : Expr) (hypDepth : Nat) (wasRecursive : Bool)
+  | recursive (fields domains hyps calls walked recursiveFields args argumentDomains indices : List Expr)
+      (x domain terminal cursor hypType call : Expr) (hypDepth : Nat) (wasRecursive : Bool)
       (step : RecursiveFields annotations ΓF b m params minDepth motive recApplied fields domains hyps calls walked recursiveFields wasRecursive)
-      (view : RecursiveFieldView annotations ΓF b m params minDepth domain terminal args)
+      (view : RecursiveFieldView annotations ΓF b m params minDepth domain terminal args argumentDomains cursor)
       (target : terminal = apps (recursiveFamily b m) (params ++ indices))
       (result : IndApp terminal [recursiveFamily b m] 0 (universes b.numUniverses b.large.toNat) params m.numIndices)
       (hyp : ClosePi Abs (.app (apps motive indices) (apps x args)) args hypType)
       (recur : CloseLam Abs (.app (apps recApplied indices) (apps x args)) args call) :
       RecursiveFields annotations ΓF b m params minDepth motive recApplied
         (fields ++ [x]) (domains ++ [domain]) (hyps ++ [.fvar hypDepth hypType]) (calls ++ [call])
-        (walked ++ [closeArguments args terminal]) (recursiveFields ++ [x]) true
+        (walked ++ [closeArguments args argumentDomains terminal]) (recursiveFields ++ [x]) true
 
 structure RecursiveConstructorOpening (annotations : Nat → Option Nat) (ΓF : Context)
     (b : Block) (m : Member) (c : Constructor) (params fields prefixVars paramDomains domains resultIndices : List Expr)
