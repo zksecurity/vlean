@@ -1,4 +1,4 @@
-/- The four protected point definitions covered by pointSoundness have closed
+/- The four protected point definitions covered by term admission soundness have closed
 signatures in Lean 4.36.0. verify.py compares each complete record with every
 occurrence in the reference exports under tests/lean. Universe parameters are positional.
 A prior index receives a canonical name after its declaration identity matches. -/

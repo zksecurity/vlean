@@ -2,9 +2,9 @@
   "challenge_module": "Spec.TermAdmission.Challenge",
   "solution_module": "Proof.TermAdmission.Solution",
   "theorem_names": [
-    "VLean.TermAdmission.pointWitness",
-    "VLean.TermAdmission.ordinarySoundness",
-    "VLean.TermAdmission.pointSoundness",
+    "VLean.TermAdmission.soundness",
+    "VLean.TermAdmission.dependentAxiomsWitness",
+    "VLean.TermAdmission.universalAxiomCounterexample",
     "VLean.TermAdmission.outParamWitness",
     "VLean.TermAdmission.protectedPointWitness",
     "VLean.TermAdmission.quotientWitness",
