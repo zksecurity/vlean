@@ -90,7 +90,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: lean-cache
         with:
           path: |
             ~/.elan
@@ -120,3 +121,11 @@ jobs:
           sudo apt-get install -y bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: fv/verify.py
+      # Saved after failed and timed out runs too, so a slow first build is not repeated.
+      - uses: actions/cache/save@v4
+        if: always() && steps.lean-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.elan
+            fv/.lake/packages
+          key: ${{ steps.lean-cache.outputs.cache-primary-key }}
