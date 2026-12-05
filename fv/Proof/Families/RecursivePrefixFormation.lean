@@ -4,7 +4,7 @@ set_option autoImplicit false
 namespace VLean.Core.Families
 open CoreSoundness ConLeche.Model ConLeche.Model.Rules ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
-private theorem domainLength {ann Γ raw p t z vars domains}
+theorem Opens.domainLength {ann Γ raw p t z vars domains}
     (opening : Opens ann Γ raw p t vars domains z) : domains.length = vars.length := by
   induction opening <;> simp_all
 
@@ -44,7 +44,7 @@ theorem Opens.fieldFormed {ann Γ p t z vars domains} (opening : Opens ann Γ tr
             cases p with
             | zero => trivial
             | succ _ => exact shared.2 value inCarried
-          have domainCount : ds.length = xs.length := domainLength tail
+          have domainCount : ds.length = xs.length := Opens.domainLength tail
           have beforeEnd : i ≤ xs.length := by
             have tailHit : ds[i]? = some D := hit
             have bound := (List.getElem?_eq_some_iff.mp tailHit).1

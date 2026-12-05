@@ -21,6 +21,17 @@ theorem FieldOpeningAt.fieldPosition {n idx params fields domains body}
   case fvar d A =>
     exact ⟨d,A,rfl,(ConLeche.Expr.fvar.inj placed).1⟩
 
+/-- Every variable in the combined parameter-and-field spine has its
+recorded consecutive index. -/
+theorem FieldOpeningAt.position {n idx params fields domains body}
+    (opening : FieldOpeningAt n idx params fields domains body) {i : Nat} {x : Expr}
+    (hit : (params ++ fields)[i]? = some x) :
+    ∃ d A, x = .fvar d A ∧ idx d = i := by
+  have placed := opening.1 i x hit
+  cases x <;> simp only [term,ConLeche.Expr.eraseFVarTys,ConLeche.Expr.replaceFVars] at placed
+  all_goals try contradiction
+  case fvar d A => exact ⟨d,A,rfl,(ConLeche.Expr.fvar.inj placed).1⟩
+
 /-- The selected walked term in the canonical member-hole frame. -/
 def RecursiveOpening.walkedTerm {b member ctor Γ params level names}
     (opening : RecursiveOpening b member ctor Γ params level names) (W : Expr) : ConLeche.Expr :=
