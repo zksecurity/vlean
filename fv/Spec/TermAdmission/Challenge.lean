@@ -10,6 +10,7 @@ Coverage includes unprotected points and the four supported protected points.
 The soundness theorem covers point histories only. The family and quotient
 relations and interpretation clauses are present for their standalone witnesses.
 familyWitness reaches a nonrecursive unindexed enumeration from empty.
+reservedBoolWitness reaches canonical Bool and publishes both constructor roles.
 quotientWitness checks all four members from a separately supplied context
 with Eq's type.
 
@@ -25,10 +26,12 @@ The term rules mirror rule.rs, rule/{family,inductive,quotient}.rs and
 store.rs::slot_air in crates/vlean-circuit by inspection at
 e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845, without a differential CI check.
 crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
-verify.py checks the explicit protected point values against tests/lean/*.ndjson
-and checks the statements with comparator. The other protected points and
-protected families are not admissible. AutoParam refers to Lean.Syntax and
-is not one of the four explicit records.
+verify.py compares the explicit point records and family identities against
+tests/lean/*.ndjson, checks Eq and Nat against con-leche's kernel pins, and
+runs comparator. Of the six family identities, Bool is reachable here.
+Eq needs indexed admission. Nat and List need recursive admission.
+Char and String require authenticated dependencies not modelled here.
+AutoParam refers to Lean.Syntax and is not one of the four point records.
 -/
 import Spec.TermAdmission.Semantics
 import Spec.CoreSoundness.Claims
@@ -89,5 +92,10 @@ theorem familyWitness :
       h.declarations = [.family b] ∧ b.members = [m] ∧ m.ctors = [l,r] ∧ l.index ≠ r.index ∧
       Γ.2.recItem m.recursor.index 0 l.numFields l.index l.rhs ∧
       Γ.2.recItem m.recursor.index 1 r.numFields r.index r.rhs := by sorry
+
+theorem reservedBoolWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
+      h.declarations = [.family b] ∧ canonical h.declarations 0 = some ConLeche.boolName ∧
+      Γ.1.boolCtorAddress 1 = some false ∧ Γ.1.boolCtorAddress 2 = some true := by sorry
 
 end VLean.TermAdmission

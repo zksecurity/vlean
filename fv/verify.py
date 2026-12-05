@@ -103,25 +103,68 @@ subprocess.run(["lake", "build", "Spec"], check=True)
 subprocess.run(["lake", "build", "+ConLeche.Frontend.ExportC:olean"], check=True)
 native = subprocess.check_output(["lake", "query", "con-leche/ConLecheNative:shared"], text=True).strip()
 exports = sorted((root.parent / "tests/lean").glob("*.ndjson"))
-subprocess.run(["lake", "env", "lean", "--load-dynlib=" + native, "--run", "/dev/stdin", *exports], text=True, check=True, input="""
+prelude = dep / "pins/leanprover-lean4-v4.36.0.prelude.ndjson"
+subprocess.run(["lake", "env", "lean", "--load-dynlib=" + native, "--run", "/dev/stdin", prelude, *exports], text=True, check=True, input="""
 import Spec.Rules.Reserved
 import ConLeche.Frontend.ExportC
+import ConLeche.Kernel.Basis.Eq
+import ConLeche.Kernel.Basis.Nat
 open VLean.Core.Admission.Reserved
+open ConLeche
+
+def blockIdentity (ps : List Name) (d : Declaration) : Option FamilyIdentity := do
+  let .indDecl cs np := d | none
+  let [cv] := cs.filterMap (fun ci => match ci with
+    | .indInfo cv _ => some cv
+    | _ => none) | none
+  let entry (v : ConstantVal) : Option (Name × Expr) := do
+    if v.levelParams.length != ps.length then none else
+      some (v.name, v.type.instantiateLevelParams v.levelParams (ps.map .param))
+  -- The export decoder keeps constructor order. Field counts and recursor
+  -- records are checked by admission rather than compared as identity fields.
+  let ctors := cs.filterMap fun ci => match ci with
+    | .ctorInfo c n _ owner => some (c, n, owner)
+    | _ => none
+  let fields ← ctors.mapM fun (c, n, owner) =>
+    if owner != cv.name || n != np then none else entry c
+  return ⟨ps, np, ← entry cv, fields⟩
+
+def compareBlock (label : String) (key : String) (d : Declaration) : IO Unit := do
+  let some identity := familyRecord (.str .anonymous key)
+    | throw <| IO.userError s!"no explicit identity for {key}"
+  unless blockIdentity identity.levelParams d == some identity do
+    throw <| IO.userError s!"{label}: {key} differs from its reserved family identity"
+
+def readExport (path : String) : IO (List Declaration) := do
+  let text ← IO.FS.readFile path
+  let .ok parsed := Frontend.parseExportD text
+    | throw <| IO.userError s!"could not parse {path}"
+  return parsed.decls.toList
+
 def main (paths : List String) : IO Unit := do
+  let prelude :: paths := paths | throw <| IO.userError "missing con-leche prelude"
   let names := ["optParam", "outParam", "semiOutParam", "eagerReduce"]
+  let families := ["Eq", "Nat", "Bool", "List", "Char", "String"]
+  compareBlock "con-leche kernel pins" "Eq" (.indDecl [eqA, eqReflA] 2)
+  compareBlock "con-leche kernel pins" "Nat" (.indDecl [natA, natZeroA, natSuccA] 0)
+  let base ← readExport prelude
+  for key in ["Eq", "Nat", "Bool"] do
+    let some d := base.find? (fun d => d.names.contains (.str .anonymous key))
+      | throw <| IO.userError s!"{prelude}: missing {key}"
+    compareBlock prelude key d
   let mut seen := #[]
   for path in paths do
-    let text ← IO.FS.readFile path
-    let .ok parsed := ConLeche.Frontend.parseExportD text
-      | throw <| IO.userError s!"could not parse {path}"
-    for d in parsed.decls do
+    for d in ← readExport path do
       for key in names do
-        let n := ConLeche.Name.str .anonymous key
-        if d.names.contains n then
-          unless record n == some d do
+        if d.names.contains (.str .anonymous key) then
+          unless record (.str .anonymous key) == some d do
             throw <| IO.userError s!"{path}: {key} differs from its reserved record"
           seen := seen.push key
-  for key in names do
+      for key in families do
+        if d.names.contains (.str .anonymous key) then
+          compareBlock path key d
+          seen := seen.push key
+  for key in names ++ families do
     unless seen.contains key do throw <| IO.userError s!"no export contains {key}"
 """)
 

@@ -4,6 +4,7 @@ occurrence in the reference exports under tests/lean. Universe parameters are po
 A prior index receives a canonical name after its declaration identity matches. -/
 import Spec.Rules.QuotientAdmission
 import Spec.Rules.NamedSyntax
+import Spec.Rules.ReservedFamilies
 
 set_option autoImplicit false
 namespace VLean.Core.Admission.Reserved
@@ -70,22 +71,15 @@ constructors. Former and constructor records supply their names and terms.
 A member's position selects its role and ordinals. Admission checks the
 recursor type and its equations separately. -/
 def blockMatches (h : History) (b : Block) : Bool := Id.run do
-  let some first := b.members.head? | return false
-  let some (.indDecl cs np) := record first.former.name | return false
-  let formers := cs.filterMap fun ci => match ci with
-    | .indInfo cv _ => some cv
-    | _ => none
-  let ctors := cs.filterMap fun ci => match ci with
-    | .ctorInfo cv _ _ parent => some (parent, cv)
-    | _ => none
-  let localNames := fun i => ((b.formers.find? fun e => e.constant.index == i).map
-    (·.constant.name)).orElse fun _ => h i
-  return np == b.numParams && formers.length == b.members.length &&
-    (b.members.zip formers).all (fun (m,cv) =>
-      let ks := ctors.filter fun c => c.1 == cv.name
-      matchesType localNames m.former b.numUniverses cv &&
-        ks.length == m.ctors.length && (m.ctors.zip ks).all (fun (c,entry) =>
-          matchesType localNames c.toConstant b.numUniverses entry.2))
+  let [m] := b.members | return false
+  let some id := familyRecord m.former.name | return false
+  -- Only the former is a block-local reference. Dependencies outside the
+  -- block must already have authenticated names, including non-role entries.
+  let localNames := fun i => if i = m.former.index then some m.former.name else h i
+  let matchesEntry := fun c (n,t) => matchesType localNames c b.numUniverses ⟨n,id.levelParams,t⟩
+  return id.numParams == b.numParams && matchesEntry m.former id.former &&
+    id.constructors.length == m.ctors.length &&
+    (m.ctors.zip id.constructors).all (fun (c,entry) => matchesEntry c.toConstant entry)
 
 def roles (h : History) : Roles := fun b pos => do
   let e ← match pos with
