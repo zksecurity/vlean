@@ -1,10 +1,8 @@
 /-
-Admission of a single nonrecursive family with or without indices by the
-family rule, or of an unindexed nonrecursive type by the empty or nonempty
-direct rule. The Rust direct rule also admits C → C constructors. The
-nonrecursive arm excludes that form (b.recursive = false, no recursive
-case in DirectField). Families/RecursiveDirect.lean states that form
-(rule/inductive.rs:499–501,536–544,570–573,705), not yet attached here.
+Admission of a single nonrecursive family, with or without indices,
+by the family rule, or a single unindexed type by the empty or
+nonempty direct rules. The recursive direct arm admits C → C
+constructors (direct-unary, rule/inductive.rs:499–501,536–544,570–573,705).
 The constructor and minor lists are in declaration order.
 The typing, conversion and reduction premises use the core rules in
 Spec.Rules.Judgments, including the premises of the Rust rule change
@@ -16,10 +14,17 @@ and block level), :617–624 (K), :745–803 (recursor shape), and :1033–1102
 (minors and equations), and rule/inductive.rs:107–146 (the generic arm of
 recursor_check, used by both paths), inspected at
 e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. The direct rules are in
-Families/Direct.lean. Recursive fields, mutual blocks and nested blocks
-are outside this relation. Every step publishes a public block.
-On the family path, all slot observations are available throughout
-the step (store.rs:451–556).
+Families/Direct.lean and Families/RecursiveDirect.lean. Recursive
+fields on the family path, mutual blocks and nested blocks are outside
+this relation. Every step publishes a public block.
+Fixed slot observations are available throughout every step
+(store.rs:316–350,451–556), including the Nat and successor
+observations when the history assigns those roles. Only the type
+facts are staged. New constructor and recursor data are unavailable
+to the equation checks. Some circuit guards also require ranked
+RecData before reducing through, or treating as stuck, an application
+of the block's recursor (rule/guard.rs:83–88,210,261). The term context does not model this
+additional gate.
 The former's type is checked before new type facts. Its telescope and the
 constructors see the former (rule/family.rs:21–42,539–543,915).
 The constructors' and recursor's staged type facts are strictly after the
@@ -34,8 +39,9 @@ type or any constructor judgments. It checks the recursor in the staged
 context and publishes no equations.
 
 The nonempty direct path fixes the former's type to a literal Sort l
-and each constructor type to C or A → C, using its declared universe arguments.
-It reads no typing judgment for either complete type. The one-field
+and each constructor type to C, A → C or recursive C → C, using
+its declared universe arguments. It reads no typing judgment for either
+complete type, or for the field of the recursive C → C form. The one-field
 (direct-field) check uses the unshifted domain before staging any block
 types (rule/inductive.rs:229–261,504–511). The recursor type and equations
 see the staged types. Each equation has its own prefix variables
@@ -63,7 +69,7 @@ anonymous and that a macro-scoped inductive has a bare sort as its type
 (store.rs:489–496). The direct rule's field axiom-freedom check
 (rule/inductive.rs:238–243) belongs to the circuit link.
 -/
-import Spec.Rules.Families.Direct
+import Spec.Rules.Families.RecursiveDirect
 
 set_option autoImplicit false
 namespace VLean.Core.Families
@@ -104,6 +110,18 @@ inductive FamilyStep (roles : Roles) (annotations : Nat → Option Nat) (before 
       -- rule/inductive.rs:166–172
       (recName : m.recursor.name = .str m.former.name "rec")
       -- declaration_expr checks closed types and their universe arity (store.rs:123–127,476).
+      (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type) :
+      FamilyStep roles annotations before b (published roles before b)
+
+  | directRecursive (m : Member)
+      (family : DirectRecursiveMember roles annotations (withColumns before b roles) b m)
+      -- Indices identify distinct entries. Freshness comes from the history.
+      (indexNames : (b.entries.map (·.constant.index)).Nodup)
+      -- store.rs::public_slot_names
+      (declNames : (b.entries.map (·.constant.name)).Nodup)
+      -- rule/inductive.rs:166–172
+      (recName : m.recursor.name = m.former.name.str "rec")
+      -- Declared types have the slot expression bounds (store.rs:123–127,476).
       (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type) :
       FamilyStep roles annotations before b (published roles before b)
 

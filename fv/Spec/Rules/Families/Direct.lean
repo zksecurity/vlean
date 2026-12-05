@@ -12,7 +12,7 @@ the block's staged types.
 The lists stand for the ordered constructors, minor domains and equations.
 The direct empty-axiom-set check on field domains, name-table lookups,
 spans, ranks, interface sealing and commitment chains belong to the
-circuit link. The direct recursive constructor is not covered here.
+circuit link. The direct recursive constructor is stated in Families.RecursiveDirect.
 -/
 import Spec.Rules.Families.Indexed
 
