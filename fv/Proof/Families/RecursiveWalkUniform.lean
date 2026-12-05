@@ -15,14 +15,14 @@ theorem abstractLocalOfClear {depth : Nat} {e : Expr} (clear : usesLocal depth e
     simp [abstractLocal,apart]
   | _ => simp_all [usesLocal,abstractLocal]
 
-private theorem abstractApps (depth index : Nat) (head : Expr) (args : List Expr) :
+theorem abstractApps (depth index : Nat) (head : Expr) (args : List Expr) :
     abstractLocal depth index (apps head args) =
       apps (abstractLocal depth index head) (args.map (abstractLocal depth index)) := by
   induction args generalizing head with
   | nil => rfl
   | cons a args ih => simpa [apps,abstractLocal] using ih (.app head a)
 
-private theorem constAppsSpine (c : Nat) (us : List Level) (args : List Expr) :
+theorem constAppsSpine (c : Nat) (us : List Level) (args : List Expr) :
     Spine (apps (.const c us) args) (.const c us) args := by
   have extend : ∀ (xs : List Expr) (head : Expr) (prior : List Expr), Spine head (.const c us) prior →
       Spine (apps head xs) (.const c us) (prior ++ xs) := by
@@ -105,7 +105,7 @@ theorem closeArgumentsUniform {block params : List Expr} {us : List Level}
         exact .uniform_pi _ _ _ _ _ (.uniform_plain _ _ _ _ (inputs A List.mem_cons_self))
           (Uniform.abstractAt rest d (parameters d X List.mem_cons_self) 0)
 
-private theorem localClearAbove (e : Expr) (d : Nat) (bound : e.fvb ≤ d) : usesLocal d e = false := by
+theorem localClearAbove (e : Expr) (d : Nat) (bound : e.fvb ≤ d) : usesLocal d e = false := by
   induction e with
   | fvar k A _ =>
     have apart : d ≠ k := by change k+1 ≤ d at bound; omega
