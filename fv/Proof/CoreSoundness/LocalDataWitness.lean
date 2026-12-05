@@ -5,7 +5,10 @@ import Spec.CoreLocality.FamilyFacts
 set_option autoImplicit false
 namespace VLean.CoreSoundness.Locality
 open VLean.Core
-open Examples (rowEnv rowDeclarations typeSort propSort identity)
+open Examples (recEnv rowDeclarations typeSort propSort identity)
+
+private def rowEnv : Environment := { recEnv with
+  kind := fun c => if c = 9 then .ctorSlot else recEnv.kind c }
 
 private def twoSources : Environment := { rowEnv with
   kind := fun c => if c = 13 then .recursorSlot else if c = 11 then .ctorSlot else rowEnv.kind c
