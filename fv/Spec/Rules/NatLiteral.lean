@@ -3,14 +3,14 @@ Canonical natural operands, rounded word counts, addition certificates, optional
 operand reads, and bounds on exponentiation and shifts.
 Rust: literal.rs literal_hash; rule/natural.rs Rule::complete_nat_sum and
 Rule::natural_reduction; rule/power.rs Rule::power_reduction; rule/shift.rs Rule::shift_count.
-Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Inspected at commit accc4236a265b9d4078b848cd3bd99dc85f6b112.
 Literal.canonical (the circuit's LiteralValid) excludes a leading zero limb. Operand
 literals in Lean have unbounded size; the circuit bounds every literal's size.
 The separate natCtorAddress and natOpClass observations agree on Nat.succ (class 15)
 on validated circuit slots. Presence flags preserve reads between distinct identifiers
 that decode to equal terms.
-NatArithmetic contains the helper judgments. Reduction and Typing contain the
-consuming primitive rules. The definitions here support soundness and add no catalog rows.
+NatArithmetic contains the helper judgments. Recursive contains the consuming
+primitive rules. The definitions here support soundness and add no catalog rows.
 -/
 import Spec.Rules.Term
 import Spec.Rules.NatArithmetic

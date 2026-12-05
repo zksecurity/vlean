@@ -9,7 +9,7 @@ Non-vacuity examples, no soundness claim. The following groups exhibit finite ci
 The negative examples exclude reduction from a sort, an out-of-range substitution and
 typing a literal above the size cap. Each environment supplies the named declaration
 facts. Spec.Rules documents each Rust mirror and the validated-store assumptions.
-Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Inspected at commit accc4236a265b9d4078b848cd3bd99dc85f6b112.
 -/
 import Spec.CoreExamples.StandaloneExamples
 import Spec.CoreExamples.QuotientExamples

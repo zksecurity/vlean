@@ -1,12 +1,15 @@
 //! Recursive verification of one or two accumulator nodes.
-mod air;
+//!
+//! This crate holds the constraints, the keys and the native root check only. `vlean-prove`
+//! builds the witness and the proof from the row layouts of [`air`].
+pub mod air;
 mod root;
-mod trace;
 use air::{ItemAir, KeyAir, StatementAir};
 use eyre::{ensure, Result};
-use openvm_continuations::circuit::inner::{bus::PvsAirConsistencyBus, VerifierCircuitType};
+use openvm_continuations::circuit::inner::bus::PvsAirConsistencyBus;
+use openvm_cpu_backend::CpuBackend;
 use openvm_recursion_circuit::system::{
-    check_param_compatibility, AggregationSubCircuit, VerifierConfig,
+    check_param_compatibility, AggregationSubCircuit, VerifierConfig, VerifierTraceGen,
 };
 use openvm_stark_backend::{
     interaction::PermutationCheckBus,
@@ -14,6 +17,7 @@ use openvm_stark_backend::{
         types::{MultiStarkProvingKey, MultiStarkVerifyingKey},
         MultiStarkKeygenBuilder,
     },
+    prover::CommittedTraceData,
     StarkEngine, SystemParams,
 };
 use openvm_stark_sdk::config::internal_params_with_100_bits_security;
@@ -26,19 +30,29 @@ pub mod prehashed {
     pub use super::root::{Assumption, PrehashedOpening};
 }
 use std::sync::Arc;
-pub use trace::{Item, Mode};
-use vlean_link::LinkProver;
-use vlean_spike::{agg::ExpectedKeys, F};
-use vlean_spike::{
-    agg::{AggCircuit, SubCircuit},
-    Engine, SC,
-};
+use vlean_circuit::{Engine, SC};
+use vlean_hash::F;
+use vlean_link::{layer_airs, LinkKey, SubCircuit};
 pub type Vk = MultiStarkVerifyingKey<SC>;
+type PB = CpuBackend<SC>;
+fn generator(sub: &SubCircuit) -> &impl VerifierTraceGen<PB, SC, ()> {
+    sub
+}
+
+/// Expected constants of the final verifier: the verifying-key commitments of K, link, the first
+/// join layer, and the recursive join layer.
+#[derive(Clone, Copy, Debug)]
+pub struct ExpectedKeys {
+    pub kernel: VkCommit<F>,
+    pub link: VkCommit<F>,
+    pub join_for_link: VkCommit<F>,
+    pub join_recursive: VkCommit<F>,
+}
 /// Constructed only by the private builder through deterministic paired key generation.
 pub struct JoinKey {
     kernel: VkCommit<F>,
     pins: std::sync::OnceLock<ExpectedKeys>,
-    // Populated only from the local child VK when generating a producer context.
+    // Populated only from commitments to the local child VK.
     producer_child_pins: [std::sync::OnceLock<VkCommit<F>>; 3],
     sub: Arc<SubCircuit>,
     child: Arc<Vk>,
@@ -47,29 +61,21 @@ pub struct JoinKey {
     pk: MultiStarkProvingKey<SC>,
     soundness_bits: f64,
 }
-fn join_airs(sub: &Arc<SubCircuit>, flag: u8) -> Vec<openvm_stark_backend::AirRef<SC>> {
-    let circuit = AggCircuit {
-        sub: sub.clone(),
-        verifier_type: if flag == 1 {
-            VerifierCircuitType::InternalForLeaf
-        } else {
-            VerifierCircuitType::InternalRecursive
-        },
-    };
-    let mut airs = circuit.airs();
+pub fn join_airs(sub: &Arc<SubCircuit>, flag: u8) -> Vec<openvm_stark_backend::AirRef<SC>> {
     let stock = sub.bus_inventory();
     let consistency = PvsAirConsistencyBus::new(sub.next_bus_idx());
-    airs[0] = Arc::new(KeyAir {
+    let head = Arc::new(KeyAir {
         stock: stock.clone(),
         consistency,
         flag,
     });
-    airs[1] = Arc::new(StatementAir {
+    let statement = Arc::new(StatementAir {
         stock: stock.clone(),
         consistency,
         double: PermutationCheckBus::new(sub.next_bus_idx() + 4),
         item: PermutationCheckBus::new(sub.next_bus_idx() + 5),
     });
+    let mut airs = layer_airs(sub, head, statement);
     airs.extend([
         vlean_link::double_path_air(sub),
         vlean_link::path_air(sub),
@@ -170,10 +176,10 @@ pub fn generate_keys() -> Result<(JoinKey, JoinKey)> {
         openvm_stark_sdk::config::app_params_with_100_bits_security(24),
     ));
     let kernel = Arc::new(k);
-    let prover = LinkProver::new(kernel.clone())?;
-    let pin = prover.kernel_pin();
-    let link = prover.pk.get_vk();
-    drop(prover);
+    let link_key = LinkKey::new(kernel.clone())?;
+    let pin = link_key.kernel_pin();
+    let link = link_key.proving_key().get_vk();
+    drop(link_key);
     let params = internal_params_with_100_bits_security();
     check_param_compatibility(&kernel.inner.params, &link.inner.params, &params);
     let first = build(Arc::new(link.clone()), 1, params.clone(), pin)?;
@@ -196,7 +202,7 @@ pub fn generate_keys() -> Result<(JoinKey, JoinKey)> {
     Ok((first, recursive))
 }
 
-fn check_rebuild(recursive: &Vk, rebuilt: &Vk) -> Result<()> {
+pub fn check_rebuild(recursive: &Vk, rebuilt: &Vk) -> Result<()> {
     ensure!(
         bincode::serialize(recursive)? == bincode::serialize(rebuilt)?,
         "recursive VK fixed point failed"
@@ -204,7 +210,7 @@ fn check_rebuild(recursive: &Vk, rebuilt: &Vk) -> Result<()> {
     Ok(())
 }
 
-fn check_frame(
+pub fn check_frame(
     first: &MultiStarkProvingKey<SC>,
     recursive: &MultiStarkProvingKey<SC>,
 ) -> Result<()> {
@@ -250,25 +256,79 @@ impl JoinKey {
     pub fn proving_key(&self) -> &MultiStarkProvingKey<SC> {
         &self.pk
     }
+
+    /// 1 for the join over link proofs, 2 for the recursive join.
+    pub fn flag(&self) -> u8 {
+        self.flag
+    }
+
+    pub fn sub(&self) -> &Arc<SubCircuit> {
+        &self.sub
+    }
+
+    /// The verifying key of the layer below: the link key under flag 1, the first join key
+    /// under flag 2.
+    pub fn child(&self) -> &Arc<Vk> {
+        &self.child
+    }
+
+    /// The pin of the kernel key both layers were generated from.
+    pub fn kernel(&self) -> VkCommit<F> {
+        self.kernel
+    }
+
+    pub fn child_vk(&self, flag: u32) -> Result<&Vk> {
+        match (self.flag, flag) {
+            (1, 0) | (2, 1) => Ok(&self.child),
+            (2, 2) => self
+                .self_child
+                .as_deref()
+                .ok_or_else(|| eyre::eyre!("unchecked recursive key")),
+            _ => eyre::bail!("wrong layer"),
+        }
+    }
+
+    /// Commit the child verifying key of layer `flag` and record its pin.
+    pub fn commit_child(&self, flag: u32) -> Result<CommittedTraceData<PB>> {
+        let vk = self.child_vk(flag)?;
+        let engine = Engine::new(self.pk.params.clone());
+        let cache = generator(&self.sub).commit_child_vk(&engine, vk);
+        self.producer_child_pins[flag as usize].get_or_init(|| VkCommit {
+            vk_pre_hash: vk.pre_hash,
+            cached_commit: cache.commitment,
+        });
+        Ok(cache)
+    }
+
+    pub fn child_pin(&self, flag: u32) -> Result<VkCommit<F>> {
+        let vk = self.child_vk(flag)?;
+        if let Some(pin) = self.producer_child_pins[flag as usize].get() {
+            return Ok(*pin);
+        }
+        let engine = Engine::new(self.pk.params.clone());
+        Ok(VkCommit {
+            vk_pre_hash: vk.pre_hash,
+            cached_commit: generator(&self.sub).commit_child_vk(&engine, vk).commitment,
+        })
+    }
 }
 
 /// Commit the four trusted keys with the engines that consume their DAGs.
-pub fn expected_keys(
-    link: &LinkProver,
-    first: &JoinKey,
-    recursive: &JoinKey,
-) -> Result<vlean_spike::agg::ExpectedKeys> {
+pub fn expected_keys(link: &LinkKey, first: &JoinKey, recursive: &JoinKey) -> Result<ExpectedKeys> {
     let pin = link.kernel_pin();
     ensure!(
         pin.cached_commit == first.kernel.cached_commit
             && pin.vk_pre_hash == first.kernel.vk_pre_hash,
         "link kernel pin"
     );
-    ensure!(link.pk.vk_pre_hash == first.child.pre_hash, "link pre-hash");
+    ensure!(
+        link.proving_key().vk_pre_hash == first.child.pre_hash,
+        "link pre-hash"
+    );
     generated_pins(first, recursive)
 }
 
-fn generated_pins(first: &JoinKey, recursive: &JoinKey) -> Result<ExpectedKeys> {
+pub fn generated_pins(first: &JoinKey, recursive: &JoinKey) -> Result<ExpectedKeys> {
     ensure!(
         first.flag == 1 && recursive.flag == 2 && first.pk.vk_pre_hash == recursive.child.pre_hash,
         "inconsistent join keys"
@@ -286,6 +346,3 @@ fn generated_pins(first: &JoinKey, recursive: &JoinKey) -> Result<ExpectedKeys> 
     };
     Ok(*first.pins.get_or_init(|| pins))
 }
-
-#[cfg(test)]
-mod tests;

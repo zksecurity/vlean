@@ -16,27 +16,27 @@ use p3_air::{Air, AirBuilder, AirBuilderWithPublicValues, BaseAir};
 use p3_field::PrimeCharacteristicRing;
 use p3_matrix::Matrix;
 use std::{array::from_fn, borrow::Borrow};
-use vlean_spike::F;
+use vlean_hash::F;
 
-pub(crate) struct KeyAir {
+pub struct KeyAir {
     pub stock: BusInventory,
     pub consistency: PvsAirConsistencyBus,
     pub flag: u8,
 }
-pub(crate) struct StatementAir {
+pub struct StatementAir {
     pub stock: BusInventory,
     pub consistency: PvsAirConsistencyBus,
     pub double: PermutationCheckBus,
     pub item: PermutationCheckBus,
 }
-pub(crate) struct ItemAir {
+pub struct ItemAir {
     pub stock: BusInventory,
     pub path: PermutationCheckBus,
     pub item: PermutationCheckBus,
 }
 #[repr(C)]
 #[derive(AlignedBorrow)]
-pub(crate) struct KeyRow<T> {
+pub struct KeyRow<T> {
     pub i: T,
     pub v: T,
     pub l: T,
@@ -46,7 +46,7 @@ pub(crate) struct KeyRow<T> {
 }
 #[repr(C)]
 #[derive(AlignedBorrow)]
-pub(crate) struct StatementRow<T> {
+pub struct StatementRow<T> {
     pub t: T,
     pub u: T,
     pub a: T,
@@ -59,7 +59,7 @@ pub(crate) struct StatementRow<T> {
 }
 #[repr(C)]
 #[derive(AlignedBorrow, Default)]
-pub(crate) struct ItemRow<T> {
+pub struct ItemRow<T> {
     pub empty: T,
     pub open: T,
     pub branch: T,

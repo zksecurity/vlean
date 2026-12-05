@@ -18,10 +18,10 @@ use p3_field::PrimeCharacteristicRing;
 use p3_matrix::Matrix;
 use std::{array::from_fn, borrow::Borrow};
 use vlean_hash::tag;
-use vlean_spike::F;
+use vlean_hash::F;
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Buses {
+pub struct Buses {
     pub consistency: PvsAirConsistencyBus,
     pub pv: PublicValuesBus,
     pub range: RangeCheckerBus,
@@ -37,9 +37,9 @@ macro_rules! table {
     ($air:ident, $cols:ident, $pvs:expr, { $($col:ident: $ty:ty),+ $(,)? }) => {
         #[repr(C)]
         #[derive(AlignedBorrow, Default, Clone, Copy)]
-        pub(crate) struct $cols<T> { $(pub $col: $ty),+ }
+        pub struct $cols<T> { $(pub $col: $ty),+ }
         #[derive(Debug)]
-        pub(crate) struct $air(pub Buses);
+        pub struct $air(pub Buses);
         impl BaseAir<F> for $air {
             fn width(&self) -> usize { $cols::<u8>::width() }
         }
@@ -139,13 +139,13 @@ fn unpack<E: PrimeCharacteristicRing>(bytes: Bytes<E>) -> E {
     let [lo, mid, hi] = bytes;
     lo + mid * E::from_u32(256) + hi * E::from_u32(65536)
 }
-pub(crate) fn header<E: PrimeCharacteristicRing>(tag: u32, s: E) -> D<E> {
+pub fn header<E: PrimeCharacteristicRing>(tag: u32, s: E) -> D<E> {
     let mut h = from_fn(|_| E::ZERO);
     h[0] = E::from_u32(tag);
     h[1] = s;
     h
 }
-pub(crate) fn hash_start<E: PrimeCharacteristicRing>(tag: u32) -> D<E> {
+pub fn hash_start<E: PrimeCharacteristicRing>(tag: u32) -> D<E> {
     vlean_hash::to_u32s(&vlean_hash::hash_tagged(tag, &[], &[]).unwrap()).map(E::from_u32)
 }
 fn message<E, const N: usize>(fields: [E; N], a: D<E>, b: D<E>) -> impl Iterator<Item = E> {

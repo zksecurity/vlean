@@ -10,7 +10,7 @@ fn operand(s: &mut Spec, g: &E, id: E, bound: E) -> D {
     digest
 }
 
-pub(crate) fn open_hash(kind: u32) -> Spec {
+pub fn open_hash(kind: u32) -> Spec {
     let mut s = Spec::new(format!("open-expression-{kind}"), 0);
     let g = s.valid.clone();
     let id = s.input("id");
@@ -64,7 +64,7 @@ pub(crate) fn open_hash(kind: u32) -> Spec {
     s
 }
 
-pub(crate) fn opening(import: bool, kind: u32) -> Spec {
+pub fn opening(import: bool, kind: u32) -> Spec {
     let direction = if import { "import" } else { "export" };
     let mut s = Spec::new(format!("judgment-{direction}-{kind}"), 0);
     let g = s.valid.clone();

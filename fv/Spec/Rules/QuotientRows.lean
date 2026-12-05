@@ -2,7 +2,7 @@
 Reduction rows for Quot.lift and Quot.ind.
 Rust: rule/quotient.rs Rule::quotient_reduction; rule.rs Rule::reduction;
 crates/vlean-hash/src/quotient.rs quotient package pins.
-Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Inspected at commit accc4236a265b9d4078b848cd3bd99dc85f6b112.
 Assume validated slot addresses, level arities and prefix-ordered arrays. Recursive
 bus facts are parameters. Lift takes two universes, induction and mk take one each.
 Recursive contains the quotient guards. RecursiveRecursor puts both reductions on the

@@ -2,7 +2,7 @@
 Structure eta, field-list and unit-like equality rows.
 Rust: rule/structure.rs Rule::eta_fields, Rule::structure_constructor, Rule::eta_data,
 Rule::eta_major and Rule::structure_equality; rule.rs Rule::equality("unit").
-Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Inspected at commit accc4236a265b9d4078b848cd3bd99dc85f6b112.
 Declaration lookups and recursive judgments are parameters. Fields decode in prefix
 order. Required and optional identifier equalities compare decoded terms: exact
 field comparison allows different identifiers for the same projection.

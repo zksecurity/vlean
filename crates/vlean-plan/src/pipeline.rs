@@ -21,9 +21,11 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use vlean_cert::{Certificate, Format};
+use vlean_circuit::{Engine, SC};
 use vlean_hash as h;
-use vlean_join::{Mode, Vk};
-use vlean_spike::{Engine, F, SC};
+use vlean_hash::F;
+use vlean_join::Vk;
+use vlean_prove::{JoinProver, KernelTraces, Mode};
 
 mod certificates;
 mod jobs;
@@ -270,10 +272,10 @@ fn link(run: &Path, job: &BatchJob, timings: &Job) -> Result<bool> {
         let (_, vk) = vlean_circuit::KernelCircuit::new()
             .keygen(&Engine::new(app_params_with_100_bits_security(24)));
         let vk = Arc::new(vk);
-        let l = vlean_link::LinkProver::new(vk.clone())?;
+        let l = vlean_prove::LinkProver::new(vk.clone())?;
         Ok((vk, l))
     })?;
-    let l_vk = l.pk.get_vk();
+    let l_vk = l.proving_key().get_vk();
     let pin = l.kernel_pin();
     let roots = [digest(job.before)?, digest(job.after)?].concat();
     ensure_proof(
@@ -307,7 +309,7 @@ fn link(run: &Path, job: &BatchJob, timings: &Job) -> Result<bool> {
                     .imports
                     .iter()
                     .map(|o| {
-                        Ok(vlean_link::Opening {
+                        Ok(vlean_prove::Opening {
                             core: digest(o.core)?,
                             path: levels(&o.path)?,
                         })
@@ -315,7 +317,7 @@ fn link(run: &Path, job: &BatchJob, timings: &Job) -> Result<bool> {
                     .collect::<Result<Vec<_>>>()?;
                 l.proving_ctx(
                     &child,
-                    &vlean_link::Boundary {
+                    &vlean_prove::Boundary {
                         before: digest(job.before)?,
                         anchor: digest(b.anchor)?,
                         anchor_path: &levels(&b.anchor_path)?,
@@ -344,7 +346,7 @@ fn kernel_traces(
     budget: crate::Budget,
     planned: Option<crate::cut::KernelShape>,
     batch: usize,
-) -> Result<vlean_spike::interactions::Traces> {
+) -> Result<vlean_prove::kernel::interactions::Traces> {
     let start = Instant::now();
     let traces = k.traces_owned(cert, vk).wrap_err(KernelFailure(batch))?;
     let shape = crate::cut::kernel_shape(vk, &traces);
@@ -496,7 +498,7 @@ fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
                 }
             }
             timings.measure("prove", || {
-                vlean_spike::kernel::circuit::prove_owned(&e, &pk, ts).wrap_err(KernelFailure(i))
+                vlean_prove::prove_owned(&e, &pk, ts).wrap_err(KernelFailure(i))
             })
         },
     )
@@ -601,10 +603,10 @@ fn join(run: &Path, n: &JoinJob, stage: &str, timings: &Job) -> Result<bool> {
                     }).collect::<Result<Vec<_>>>()?;
                 let mut cursor = opened.iter();
                 let items = prune.items.iter().map(|x| match x {
-                    Item::Branch => vlean_join::Item::Branch,
+                    Item::Branch => vlean_prove::Item::Branch,
                     Item::Open { .. } => {
                         let (d, path) = cursor.next().unwrap();
-                        vlean_join::Item::Open(*d, path)
+                        vlean_prove::Item::Open(*d, path)
                     }
                 }).collect::<Vec<_>>();
                 let ctx = key.proving_ctx(&children, Mode::Rearrange(&items))?;

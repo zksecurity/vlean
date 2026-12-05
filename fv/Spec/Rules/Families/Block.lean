@@ -1,6 +1,6 @@
 /-
 A direct inductive declaration, in the order used by rule/family.rs and
-rule/inductive.rs at c192d6dd. Constant occurrences in Expr use the index.
+rule/inductive.rs at accc4236a265b9d4078b848cd3bd99dc85f6b112. Constant occurrences in Expr use the index.
 The declared name is part of the declaration's identity. Constructor order
 also orders the recursor equations, one equation per constructor.
 -/

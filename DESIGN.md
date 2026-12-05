@@ -151,6 +151,7 @@ Components:
 | `vlean-rules`, `vlean-dsl` (planned, section 9) | The rule catalog in the rule DSL, and its compiler to AIRs, trace generators, a reference checker and docs. | Yes: this is the kernel. |
 | `vlean-circuit` | Kernel circuit K: rule AIRs plus hand-written stores and hashing. | Yes. |
 | `vlean-link`, `vlean-join` | Link and join circuits on top of `openvm-recursion-circuit`. | Yes. |
+| `vlean-prove` | Witness generation and proving for K, L and J: kernel traces from a certificate, link and join proving contexts. | No. |
 | `vlean-hash` | The hashing spec in plain Rust: digests, addresses, info digests, cores, leaves, tree nodes. | Yes: the verifier uses it. |
 | `vlean-verify` | Reads publication layouts, authenticates claims and their trust premises, hashes a consumer’s kernel statement and checks exported declaration interfaces (sections 5.2 and 7.6). | Yes. |
 | `vlean-export` | Parses lean4export records and validates their structure and references. | Yes, for verifier statement binding (section 5.4). |
@@ -281,7 +282,7 @@ and Poseidon2. L uses the continuations crate’s `VerifierPvsAir`. L, J0 and J 
 `UnsetPvsAir`. For statement binding, the native verifier trusts `vlean-export` to parse and validate export
 records with `serde_json`’s `arbitrary_precision` and `raw_value` features, `vlean-hash` for the encodings and hashes, and `vlean-verify` to bind the exported
 statement, its axiom bound and the accepted before tree to the authenticated public roots.
-Proof verification uses `vlean-join` and the STARK configuration in `vlean-spike`. Local verifier key generation relies on the circuit
+Proof verification uses `vlean-join` and the STARK configuration in `vlean-circuit`. Local verifier key generation relies on the circuit
 definitions in `vlean-circuit`, `vlean-link` and `vlean-join`, including the rule schema that
 `vlean-cert` supplies to `vlean-circuit`. Consumer checks also trust the
 `vlean-cli` argument, dispatch, policy and result handling that `verify`, `hash` and `comparator` execute,
@@ -1370,7 +1371,7 @@ K registers 238 AIRs, 18 below the recursion verifier's 256-child-AIR limit (sec
 so exceeds the preset's 100-AIR assumption. The soundness level of the actual verifying key is
 therefore computed and required to be at least 100 bits. K's own key generation in
 `vlean-circuit` does not check it: the check is made when L is built over K
-(`LinkProver::new` in `vlean-link`), so the pipeline, join key generation and the native
+(`LinkKey::new` in `vlean-link`), so the pipeline, join key generation and the native
 verifier's local key generation all fail on a K key below 100 bits. L, J0 and J key generation
 check their own keys the same way. The VK-specific estimates are in section 10.17.
 
@@ -2001,7 +2002,8 @@ wrapper is planned for now.
 
 ### 10.3 Stack spike results
 
-The spike is the crate `crates/vlean-spike`; its tests are the evidence for each item. It built a
+The spike was the crate `crates/vlean-spike`; its tests were the evidence for each item. The
+production crates have replaced it, and it remains in the git history up to commit `d0dbbb8`. It built a
 toy K with 9 AIRs (a range table, the recursion circuit's Poseidon2 AIR as K's hash table,
 required import and export AIRs exposing `imports` and `exports`, two expression store AIRs on
 one bus, a structural function and one ranked judgment provided by two rule AIRs), one
@@ -2041,7 +2043,7 @@ expected key commitments.
    unary lifts. The stock `VerifierPvsAir` in addition requires all children of a node to
    carry the same recursion depth. That is OpenVM's choice, not a backend limit (decision 28); vlean's join key AIR drops it and saturates the depth (section 10.5).
 5. **`VerifierSubCircuit::new` accepts K's key**, padded to 56 AIRs as well. The exact criterion
-   (`crates/vlean-spike/tests/recursion_keys.rs`): every per-bus height constraint is implied by the
+   (`crates/vlean-link/src/tests/recursion_keys.rs`): every per-bus height constraint is implied by the
    interaction-count bound if, for every AIR and bus, the sum of `count_weight` over the AIR's
    interactions on that bus is at most the AIR's total number of interactions, and
    `max_interaction_count <= p`. One interaction of weight 2 alone in its AIR is refused. "Every
@@ -2496,7 +2498,7 @@ as specified there. A root cannot be L; L alone is accepted only in a standalone
 L's cached K constraint table occupies 168,161 rows, padded to 262,144,
 within the leaf height limit of 2^21. Section 10.17 gives the key-specific estimates.
 
-The planner supplies the link witness `vlean_link::Boundary` alongside the K proof: the
+The planner supplies the link witness `vlean_prove::Boundary` alongside the K proof: the
 `before` root, the anchor digest and its path from the anchor to `before` (each level a sibling
 and a direction bit), the append/fill bit, one opening per K import occurrence in fold order,
 and the export payload triples in K export order. The link computes the after root.

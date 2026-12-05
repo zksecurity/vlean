@@ -19,7 +19,6 @@ p3-field.workspace = true
 p3-matrix.workspace = true
 openvm-stark-sdk.workspace = true
 vlean-hash = { path = "../vlean-hash" }
-vlean-spike = { path = "../vlean-spike" }
 vlean-join = { path = "../vlean-join" }
 vlean-verify = { path = "../vlean-verify" }
 vlean-import = { path = "../vlean-import" }
@@ -28,6 +27,7 @@ vlean-cert = { path = "../vlean-cert" }
 vlean-refcheck = { path = "../vlean-refcheck" }
 vlean-link = { path = "../vlean-link" }
 vlean-circuit = { path = "../vlean-circuit" }
+vlean-prove = { path = "../vlean-prove" }
 
 [dev-dependencies]
 libtest-mimic = "0.8"

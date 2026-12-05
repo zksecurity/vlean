@@ -6,6 +6,7 @@
     "VLean.TermAdmission.ordinarySoundness",
     "VLean.TermAdmission.pointSoundness",
     "VLean.TermAdmission.outParamWitness",
+    "VLean.TermAdmission.protectedPointWitness",
     "VLean.TermAdmission.quotientWitness",
     "VLean.TermAdmission.familyWitness"
   ],

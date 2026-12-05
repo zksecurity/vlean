@@ -1,13 +1,8 @@
-/- Reserved declarations for Lean 4.36.0. The four existing kernel exports
-supply the original types, definition bodies and recursor equations. The
-con-leche parser erases display names of binders. Universe parameters are compared by position. The canonical bodies
-here retain the helpers unfolded by ConLeche.Kernel.NatOpPins in its
-conversion tests.
-
-A prior index has a canonical name only after its declaration identity matched.
-Inside a block, local references resolve to the selected block member. -/
+/- The four protected point definitions covered by pointSoundness have closed
+signatures in Lean 4.36.0. verify.py compares each complete record with every
+occurrence in the reference exports under tests/lean. Universe parameters are positional.
+A prior index receives a canonical name after its declaration identity matches. -/
 import Spec.Rules.QuotientAdmission
-import ConLeche.Frontend.ExportC
 
 set_option autoImplicit false
 namespace VLean.Core.Admission.Reserved
@@ -25,7 +20,8 @@ def protectedNames : List ConLeche.Name :=
      ConLeche.quotLiftName, ConLeche.quotIndName]
 
 /-- The wrapper identity selects the arity in reserved.rs::binder_annotations.
-The telescope strips argument zero only at that exact arity (rule/family.rs:78–112). -/
+The telescope strips argument zero only at that exact arity (rule/family.rs::Rule::annotation).
+The autoParam arity mirrors Rust; the current record table cannot authenticate it. -/
 def annotations (h : History) (i : Nat) : Option Nat := do
   let n ← h i
   let root := ConLeche.Name.str .anonymous
@@ -33,26 +29,25 @@ def annotations (h : History) (i : Nat) : Option Nat := do
   else if n = root "outParam" ∨ n = root "semiOutParam" then some 1
   else none
 
-private def records (s : String) : List ConLeche.Declaration :=
-  match ConLeche.Frontend.parseExportD s with
-  | .ok r => r.decls.toList
-  | .error _ => []
-
-def library : List ConLeche.Declaration :=
-  records (include_str "../../fixtures/NatArithmetic.ndjson") ++
-  records (include_str "../../fixtures/Step6String.ndjson") ++
-  records (include_str "../../fixtures/KernelNames.ndjson") ++
-  records (include_str "../../fixtures/QuotBase.ndjson")
-
-/-- This closed record lets the kernel check a protected admission from empty.
-The verifier compares it with the first matching declaration in the exports. -/
+/-- The declarations whose complete reserved values are available here. -/
 def record (name : ConLeche.Name) : Option ConLeche.Declaration :=
-  if name = .str .anonymous "outParam" then
-    let u := ConLeche.Name.str .anonymous "u"
-    let A := ConLeche.Expr.sort (.param u)
-    some (.defnDecl ⟨name,[u],.forallE A A⟩ (.lam A (.bvar 0)) (.regular 1))
-  else library.find? fun d => d.names.contains name
+  let root := ConLeche.Name.str .anonymous
+  let u := root "u"
+  let A := ConLeche.Expr.sort (.param u)
+  let x := ConLeche.Expr.bvar 0
+  let y := ConLeche.Expr.bvar 1
+  let definition (type body : ConLeche.Expr) :=
+    some (ConLeche.Declaration.defnDecl ⟨name,[u],type⟩ body (.regular 1))
+  if name = root "optParam" then
+    definition (.forallE A (.forallE x A)) (.lam A (.lam x y))
+  else if name = root "outParam" ∨ name = root "semiOutParam" then
+    definition (.forallE A A) (.lam A x)
+  else if name = ConLeche.eagerReduceName then
+    definition (.forallE A (.forallE x y)) (.lam A (.lam x x))
+  else none
 
+-- Unknown indices and out-of-range universe parameters translate to .anonymous.
+-- Such a reference cannot match the type or body of any reserved record above.
 private def namedTerm (h : History) (ps : List ConLeche.Name) (e : Expr) :=
   term ⟨fun i => (h i).getD .anonymous,fun i => ps[i]?.getD .anonymous⟩ id e
 
@@ -67,7 +62,7 @@ def pointMatches (h : History) (d : Point) : Bool :=
     ty cv && namedTerm h cv.levelParams v == rhs
   | _, _ => false
 
-/-- The block identity in vlean-hash/src/lib.rs:368–403 consists of its
+/-- The block identity in vlean-hash/src/lib.rs::block_address consists of its
 universe and parameter counts, ordered formers, and each former's ordered
 constructors. Former and constructor records supply their names and terms.
 A member's position selects its role and ordinals. Admission checks the

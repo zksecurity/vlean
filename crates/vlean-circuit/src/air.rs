@@ -15,16 +15,17 @@ use rustc_hash::FxHashMap;
 use vlean_hash::F;
 
 mod group;
-pub(crate) use group::Group;
-#[cfg(test)]
-pub(crate) use group::Label;
+pub use group::Group;
+#[cfg(feature = "test-utils")]
+pub use group::Label;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 #[repr(u16)]
-pub(crate) enum Bus {
+pub enum Bus {
     Range,
-    // Bus 1 is the spike Poseidon2 AIR's unused permutation bus.
-    Compress = 2,
+    /// The Poseidon2 table's permutation bus. No kernel AIR looks it up.
+    Permute,
+    Compress,
     Expr,
     Level,
     ExprArray,
@@ -37,9 +38,6 @@ pub(crate) enum Bus {
     LInst,
     LInstL,
     LInstA,
-    /// Unused since the level case split was removed; kept so later bus indices stay put.
-    #[allow(dead_code)]
-    LSubst,
     Spine,
     Zero,
     Pos,
@@ -219,19 +217,19 @@ impl Bus {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
-enum Cell {
+pub enum Cell {
     Local(usize),
     Next(usize),
     Public(usize),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Hash)]
-pub(crate) struct E {
+pub struct E {
     offset: F,
     terms: Vec<(Cell, F)>,
 }
 
-pub(crate) fn c(n: u32) -> E {
+pub fn c(n: u32) -> E {
     E::constant(F::from_u32(n))
 }
 
@@ -284,18 +282,11 @@ impl E {
         self
     }
 
-    fn eval(&self, get_cell: impl Fn(Cell) -> F) -> F {
+    /// The value of the expression under an assignment of its cells.
+    pub fn eval(&self, get_cell: impl Fn(Cell) -> F) -> F {
         self.terms.iter().fold(self.offset, |sum, &(cell, coeff)| {
             sum + coeff * get_cell(cell)
         })
-    }
-
-    // Variable-multiplicity provider gates in K read only the current row.
-    fn enabled_on(&self, row: &[F]) -> bool {
-        self.eval(|cell| match cell {
-            Cell::Local(i) => row[i],
-            _ => unreachable!("provider enable flag must be row-local"),
-        }) == F::ONE
     }
 
     fn symbolic<AB: AirBuilder<F = F>>(
@@ -336,20 +327,23 @@ impl Sub for E {
     }
 }
 
-pub(crate) type D = [E; 8];
-pub(crate) fn header(tag: u32, scalars: &[E]) -> D {
+pub type D = [E; 8];
+pub fn header(tag: u32, scalars: &[E]) -> D {
     let mut out = zeros();
     out[0] = c(tag);
     out[1..1 + scalars.len()].clone_from_slice(scalars);
     out
 }
 
-pub(crate) fn zeros() -> D {
+pub fn zeros() -> D {
     std::array::from_fn(|_| c(0))
 }
 
+/// How the prover fills a column (`vlean-prove`). The constraints do not read this description.
+/// Group construction reads it to tell `valid` and multiplicity columns from the others, to
+/// refuse a member with a `NextRow` column, and to build the padding row it checks.
 #[derive(Clone, Debug)]
-enum Column {
+pub enum Column {
     Input(String),
     Record(Bus, E, usize),
     Product(E, E),
@@ -365,7 +359,7 @@ enum Column {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Row {
+pub enum Row {
     Every,
     First,
     Last,
@@ -386,8 +380,8 @@ struct Interaction {
     bus: Bus,
     message: Vec<E>,
     count: E,
-    // CPU witness metadata. AIR evaluation uses the existing multiplicity constraint.
-    witness_gate: Option<E>,
+    // Prover metadata. AIR evaluation uses the existing multiplicity constraint.
+    provider_gate: Option<E>,
     kind: InteractionKind,
 }
 
@@ -400,7 +394,7 @@ enum InteractionKind {
 
 /// One instance per AIR. Each interaction always occupies its own slot.
 #[derive(Clone, Debug)]
-pub(crate) struct Spec {
+pub struct Spec {
     pub name: String,
     pub public: usize,
     columns: Vec<Column>,
@@ -410,9 +404,6 @@ pub(crate) struct Spec {
     // Construction only. The value is the first column of this contiguous payload.
     record_cache: Option<FxHashMap<(Bus, E, E, usize), usize>>,
 }
-
-pub(crate) type Inputs = FxHashMap<String, F>;
-pub(crate) type Records = FxHashMap<(Bus, F), Vec<F>>;
 
 impl Spec {
     pub fn new(name: impl Into<String>, public: usize) -> Self {
@@ -449,7 +440,7 @@ impl Spec {
         cell
     }
 
-    pub(crate) fn input_column(&self, name: &str) -> Option<usize> {
+    pub fn input_column(&self, name: &str) -> Option<usize> {
         self.columns
             .iter()
             .position(|col| matches!(col, Column::Input(s) if s == name))
@@ -529,7 +520,7 @@ impl Spec {
             bus,
             message: message.into_iter().collect(),
             count,
-            witness_gate: None,
+            provider_gate: None,
             kind: InteractionKind::Lookup,
         });
     }
@@ -548,7 +539,7 @@ impl Spec {
             bus,
             message: message.into_iter().collect(),
             count: mult,
-            witness_gate: Some(active),
+            provider_gate: Some(active),
             kind: InteractionKind::Provider,
         });
     }
@@ -560,7 +551,7 @@ impl Spec {
             bus,
             message: message.into_iter().collect(),
             count: active,
-            witness_gate: None,
+            provider_gate: None,
             kind: InteractionKind::FixedProvider,
         });
     }
@@ -810,102 +801,28 @@ impl Spec {
 
     /// The buses this AIR provides on (`true`) or looks up on (`false`), one entry per
     /// interaction. Fixed providers count as providers.
-    #[cfg(test)]
-    pub(crate) fn bus_roles(&self) -> impl Iterator<Item = (Bus, bool)> + '_ {
+    #[cfg(feature = "test-utils")]
+    pub fn bus_roles(&self) -> impl Iterator<Item = (Bus, bool)> + '_ {
         self.interactions
             .iter()
             .map(|i| (i.bus, !matches!(i.kind, InteractionKind::Lookup)))
     }
 
-    pub(crate) fn provider_enabled(&self, k: usize, row: &[F]) -> bool {
-        row[0] == F::ONE
-            && self.interactions[k]
-                .witness_gate
-                .as_ref()
-                .unwrap()
-                .enabled_on(row)
+    /// The column descriptions, in layout order.
+    pub fn columns(&self) -> &[Column] {
+        &self.columns
     }
 
-    pub fn witness(
-        &self,
-        input: &Inputs,
-        next_input: &Inputs,
-        records: &Records,
-        public: &[F],
-        last: bool,
-    ) -> Vec<F> {
-        let mut values = F::zero_vec(self.width());
-        self.witness_into(input, next_input, records, public, last, &mut values);
-        values
-    }
-
-    pub(crate) fn witness_into(
-        &self,
-        input: &Inputs,
-        next_input: &Inputs,
-        records: &Records,
-        public: &[F],
-        last: bool,
-        values: &mut [F],
-    ) {
-        debug_assert_eq!(values.len(), self.width());
-        let mut last_hash = None;
-        for (index, col) in self.columns.iter().enumerate() {
-            let eval = |e: &E| {
-                e.eval(|cell| match cell {
-                    Cell::Local(i) => values[..index][i],
-                    Cell::Public(i) => public[i],
-                    Cell::Next(i) => {
-                        if let Column::Input(name) = &self.columns[i] {
-                            next_input.get(name).copied().unwrap_or(F::ZERO)
-                        } else {
-                            panic!("next-row witness expression must refer to an input column")
-                        }
-                    }
-                })
-            };
-            let value = match col {
-                Column::Input(key) => input.get(key).copied().unwrap_or(F::ZERO),
-                Column::Record(bus, id, i) => records
-                    .get(&(*bus, eval(id)))
-                    .map_or(F::ZERO, |fields| fields[*i]),
-                Column::Product(x, y) => eval(x) * eval(y),
-                Column::Zero(x) => F::from_bool(eval(x) == F::ZERO),
-                Column::Inverse(x) => eval(x).try_inverse().unwrap_or(F::ZERO),
-                Column::Bit(x, i) => F::from_u32((eval(x).as_canonical_u32() >> i) & 1),
-                Column::Low(x) => F::from_u32(eval(x).as_canonical_u32() & 0xffff),
-                Column::High(x) => F::from_u32(eval(x).as_canonical_u32() >> 16),
-                Column::Smaller(x, y) => {
-                    F::from_bool(eval(x).as_canonical_u32() < eval(y).as_canonical_u32())
-                }
-                Column::NextRow(x) => {
-                    if last {
-                        F::ZERO
-                    } else {
-                        eval(x)
-                    }
-                }
-                Column::Compress(inputs, i) => {
-                    let (left, right) = inputs.as_ref();
-                    if *i == 0 {
-                        last_hash = Some(vlean_hash::compress(
-                            &std::array::from_fn(|i| eval(&left[i])),
-                            &std::array::from_fn(|i| eval(&right[i])),
-                        ));
-                    }
-                    last_hash.unwrap()[*i]
-                }
-                Column::Mult => F::ZERO,
-            };
-            values[index] = value;
-        }
+    /// The row-local enable flag of provider interaction `k`; `None` for any other interaction.
+    pub fn provider_gate(&self, k: usize) -> Option<&E> {
+        self.interactions[k].provider_gate.as_ref()
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "test-utils")]
 impl Spec {
     /// A short label for every column, for test reports.
-    pub(crate) fn column_labels(&self) -> Vec<String> {
+    pub fn column_labels(&self) -> Vec<String> {
         self.columns
             .iter()
             .map(|c| match c {

@@ -2,7 +2,7 @@
 A node certifies one row. Its input bus facts must themselves have finite derivations.
 Separating the row from its inputs lets cursor, result and guard rows consume the same
 recursive judgments as the ordinary typing rows. The base constructors follow rule.rs
-and rule/{guard,natural,product,power,shift,string}.rs at 389aed5b.
+and rule/{guard,natural,product,power,shift,string}.rs at accc4236a265b9d4078b848cd3bd99dc85f6b112.
 The mirror assumes validated slots and ranged arithmetic. Distinct identifiers may
 decode to the same term. Presence flags record actual reads, including the tail lookup
 in defeq-red and defeq-red-ev and the optional reductions in stuck guards. Red-ev exposes the Infer reads of its guard. Mode false accepts either row

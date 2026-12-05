@@ -8,7 +8,7 @@ Term rules from rule.rs:902–971 (telescope), rule/family.rs:187–244
 (field sorts), :317–397 (large elimination), :486–543 (former telescope
 and block level), :617–624 (K), :745–803 (recursor shape), and :1033–1102
 (minors and equations), and rule/inductive.rs:110–146 (the family arm of
-recursor_check), inspected at c192d6dd. The separate direct and empty
+recursor_check), inspected at accc4236a265b9d4078b848cd3bd99dc85f6b112. The separate direct and empty
 rules are outside this relation. This rule publishes a public block.
 All slot observations are available throughout the step (store.rs:451–556).
 The former's type is checked before new type facts. Its telescope and the
@@ -19,18 +19,16 @@ The recursor type and equation checks can see all the block's types
 The surrounding admission relation allocates fresh indices and names.
 It supplies roles after resolving external references in the preceding
 declarations. The caller supplies annotation arities from the same
-history (vlean-hash/src/reserved.rs:19–26). Fresh binders strip wrappers
+history (vlean-hash/src/reserved.rs::binder_annotations). Fresh binders strip wrappers
 at exact arity. Shared parameters reuse the former's variables
 (rule.rs:929–957). The opening relation counts those parameters and
 its caller supplies them as the first variables in the result.
 
-The Rust telescope has no check for the carried annotation. The added
-premise requires a Check for that annotation and a Red to a sort when
-its inferred type is not already a sort. The additional reads are enabled when
-the carried annotation differs from the domain, including for shared
-parameters. In an honest derivation a stripped wrapper argument is
-already a type. The former's formation supplies the type of an
-unchanged shared annotation.
+Added admission premises
+
+| Premise | Circuit change | Why an honest proof satisfies it |
+| --- | --- | --- |
+| The carried annotation is a type. | In rule.rs::Rule::telescope, when A differs from X, read Check(X, S) and read Red(S, Sort u) if S is not already that sort. Apply the same gate to fresh and shared binders. | The stripped wrapper argument is a type. Shared parameters carry the type from the former's binder. |
 
 Slot ranks, spans, seals, declaration commitments and axiom bookkeeping
 are omitted. So are the anonymous and macro-scoped name restrictions
@@ -57,7 +55,7 @@ def HasSort (Γ : Context) (t : Expr) (u : Level) : Prop :=
 def BlockLevel (terminal block : Level) : Prop :=
   terminal = block ∨ ∃ common, LNorm terminal common ∧ LNorm block common
 
--- rule/family.rs:78–112. Strip the first argument of a saturated wrapper
+-- rule/family.rs::Rule::annotation. Strip the first argument of a saturated wrapper
 -- recursively. An under- or overapplied wrapper stays intact.
 inductive Strips (annotations : Nat → Option Nat) : Expr → Expr → Prop
   | keep {e head : Expr} {args : List Expr} (spine : Spine e head args)
