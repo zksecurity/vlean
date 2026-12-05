@@ -2,17 +2,20 @@
 soundness builds a set model for a covered admitted history whose axioms are
 satisfiable in sequence. Each axiom choice can depend on the interpretation
 of the preceding declarations and must allow the later choices. The model
-interprets the resulting valuation and every published type. FullClaims gives
+interprets the resulting valuation and every published type, and supplies
+the core agreements. FullClaims gives
 the semantics of scoped core derivations. The final conjunct rules out
 checking a closed term at the literal type ∀ p : Prop, p.
 
-Coverage includes unprotected points and the four supported protected points.
-The soundness theorem covers point histories only. The family and quotient
-relations and interpretation clauses are present for their standalone witnesses.
-familyWitness reaches a nonrecursive unindexed enumeration from empty.
-reservedBoolWitness reaches canonical Bool and publishes both constructor roles.
-quotientWitness checks all four members from a separately supplied context
-with Eq's type.
+Coverage includes ordinary and the four supported protected points, and
+nonrecursive family steps with no protected entry, including indexed ones.
+familyWitness reaches a two-constructor enumeration from empty.
+familyEliminationWitness checks a use of the second equation of an admitted
+enumeration. familyAxiomWitness uses a constructor's value for an axiom
+over its family. reservedBoolWitness and reservedEqWitness show admission
+of those protected families, not their installation by the theorem.
+quotientWitness checks the four members from a separately supplied prefix
+with Eq's type. A covered history still cannot supply canonical Eq.
 
 dependentAxiomsWitness chooses P to realize a later axiom of
 type P. universalAxiomCounterexample rules out a choice at ∀ p : Prop, p.
@@ -20,7 +23,12 @@ protectedPointWitness admits each supported protected point and a use of it.
 
 Admission premise not yet implemented in Rust     Rule
 Read canonical Quot.mk                            QuotientStep for Quot.lift
-Check the stripped annotation is a type            FamilyStep (Opens.pi, when changed)
+Check the stripped annotation is a type            Opens.pi.typed, when changed
+Check opened index domains are types               IndexedFormerOpening.indexDomainSorts
+Close equations over recursor universes            FamilyStep.bodies
+
+The direct and empty paths in rule/inductive.rs are not wired into FamilyStep.
+Their field axiom-set checks are outside the term-level abstraction.
 
 The term rules mirror rule.rs, rule/{family,inductive,quotient}.rs and
 store.rs::slot_air in crates/vlean-circuit by inspection at
@@ -28,8 +36,8 @@ e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845, without a differential CI check.
 crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
 verify.py compares the explicit point records and family identities against
 tests/lean/*.ndjson, checks Eq and Nat against con-leche's kernel pins, and
-runs comparator. Of the six family identities, Bool is reachable here.
-Eq needs indexed admission. Nat and List need recursive admission.
+runs comparator. Bool and Eq identities are reachable by admission.
+Nat and List need recursive admission.
 Char and String require authenticated dependencies not modelled here.
 AutoParam refers to Lean.Syntax and is not one of the four point records.
 -/
@@ -45,6 +53,7 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h
     (ax : Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty)) :
     ∃ (a : Nat → List Nat → V) (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
       Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
+      CoreSoundness.Agreements Γ.1 Γ.2 n E ∧
       (∀ φ r, CoreSoundness.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
       ∀ e : Expr, e.fvb = 0 → ¬Core.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by sorry
 
@@ -97,5 +106,36 @@ theorem reservedBoolWitness :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
       h.declarations = [.family b] ∧ canonical h.declarations 0 = some ConLeche.boolName ∧
       Γ.1.boolCtorAddress 1 = some false ∧ Γ.1.boolCtorAddress 2 = some true := by sorry
+
+/-- A closed recursor application is checked in a definition and selects
+the opposite constructor from its major premise. -/
+theorem familyEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
+    let choice : Expr := .const 0 []
+    let left : Expr := .const 1 []
+    let right : Expr := .const 2 []
+    let motive : Expr := .lam choice choice
+    let body : Expr := .app (.app (.app (.app (.const 3 [.succ .zero]) motive) right) left) right
+    let d : Point := ⟨4,.str .anonymous "select",0,choice,.definition body⟩
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
+      h.declarations = [.point d,.family b] ∧
+      (∀ x ∈ h.declarations, Covered x) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
+      Core.Red Γ.1 Γ.2 body left ∧ ∃ q, Γ.1.constValue d.index body q := by sorry
+
+/-- A constructor interprets a subsequent axiom of its family's type in
+every interpretation of the prefix. -/
+theorem familyAxiomWitness (V : Type _) [ConLeche.SetTheory V] :
+    let d : Point := ⟨4,.str .anonymous "picked",0,.const 0 [],.axiomDecl⟩
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
+      h.declarations = [.point d,.family b] ∧
+      (∀ x ∈ h.declarations, Covered x) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
+
+/-- Indexed equality is reachable under its authenticated family identity. -/
+theorem reservedEqWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
+      h.declarations = [.family b] ∧ canonical h.declarations 0 = some ConLeche.eqName ∧
+      canonical h.declarations 1 = some ConLeche.eqReflName ∧
+      Γ.2.isInd 0 = true := by sorry
 
 end VLean.TermAdmission

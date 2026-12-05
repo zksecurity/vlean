@@ -24,25 +24,16 @@ Two limitations of the circuit rules matter here. Projection excludes indexed
 one-constructor families. In data projection, a former with a result sort
 visible only by reduction can fail the syntactic telescope guard.
 
-Catalog reachability (docs/rule-fields.json at e26f0ca3)
-Core soundness, semantic conclusion                 81
+Core catalog coverage (docs/rule-fields.json at e26f0ca3)
+Expression rules with a semantic conclusion          81
 Core soundness, premise only                       156
 Independent level comparison                         8
-Point admission soundness                            4
-Term admission witnesses only                       44
-Stated as Lean rules without a challenge            24
-Not stated in Lean                                  70
-Total                                              387
 
-Count each catalog name once, assigning expression rules with a semantic
-conclusion first, then rules appearing only in their premises (including the
-14 projection and iota guard cases introduced by PR #62), then the eight
-level-geq cases. The semantic cases are Red, Check, Infer and DefEq, including
-projection, comparison, iota and quotient root cases. Nat arithmetic
-conclusions overlap the core premises, so they are not counted twice.
-Admission counts the four point cases, the four quotient cases and the
-37 family cases with the three zero-level tests. The 24 standalone cases
-are the extra structural rules in InductiveStructural and LevelParams.
+Count expression rules in Red, Check, Infer and DefEq first, then premise
+rules, including the 14 projection and iota guard cases of PR #62. The
+eight level-geq cases have their own theorem. Nat arithmetic conclusions
+overlap the core premises, so they are not counted twice. The term-admission
+challenge describes the separate point and family scope of this branch.
 -/
 import Spec.CoreSoundness.Claims
 import Spec.CoreSoundness.Agreements.Quotient
