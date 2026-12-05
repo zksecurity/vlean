@@ -26,12 +26,12 @@ private theorem parametersAt (M : Name → List Nat → V) (φ : Name → Nat) (
 -- evaluate to the point, which cannot denote a type.
 theorem constructorIndexFit (M : Name → List Nat → V) (φ : Name → Nat)
     (ps fs : List V) (cty : Expr) {n : Name} {us : List ConLeche.Level}
-    {binders indices : List Expr} {ni : Nat}
+    {binders indices : List Expr} {np ni : Nat}
     (raw : cty.stripPis (ps.length + fs.length) = some (binders,
       Expr.mkAppN (.const n us) (ConLeche.structPsAt fs.length ps.length ++ indices)))
     (formed : WellDenotedTy M φ σ₀ ρ₀ cty)
     (args : FitsS (teleS M φ (ps.length + fs.length) cty) (ps ++ fs))
-    (T : TeleS V ps.length) (U : List V → TeleS V ni) (g : List V → List V → V)
+    (T : TeleS V np) (U : List V → TeleS V ni) (g : List V → List V → V)
     (former : M n (us.map (·.eval φ)) = lamTele T fun vs => lamTele (U vs) (g vs))
     (params : FitsS T ps) (len : indices.length = ni) :
     FitsS (U ps) (indices.map (eval M φ σ₀ (pushList (ps ++ fs) ρ₀))) := by
@@ -53,5 +53,45 @@ theorem constructorIndexFit (M : Name → List Nat → V) (φ : Name → Nat)
   have tail := after ps _ _ sp
   rw [appList_lamTele _ params] at tail
   exact fitsS_of_appList_lamTele _ _ _ (by rw [List.length_map,len]) tail grade.ne_pt
+
+-- The staged former's leaf really returns its least-fixed-point fibre.
+-- At the constructor's endpoint this pins the index telescope used by
+-- the preceding fit lemma, including in Prop.
+theorem constructorIndexFitAt {M M' : Name → List Nat → V} {p : ConLeche.BlockShape}
+    (isorts : List (List ConLeche.Level)) {c j : Nat}
+    (localLv : (BlockData.ofRun M p isorts).LvLocal) (φ : Name → Nat) (ps fs : List V)
+    {binders indices : List Expr}
+    (raw : (blkCtor p c j).1.type.stripPis (p.nP + (blkCtor p c j).2) = some (binders,
+      Expr.mkAppN (.const (p.memberNames.getD c .anonymous) (p.lps.map .param))
+        (ConLeche.structPsAt (blkCtor p c j).2 p.nP ++ indices)))
+    (formed : WellDenotedTy M' φ σ₀ ρ₀ (blkCtor p c j).1.type)
+    (args : FitsS (teleS M' φ (p.nP + (blkCtor p c j).2) (blkCtor p c j).1.type) (ps ++ fs))
+    (former : M' (p.memberNames.getD c .anonymous) = (BlockData.ofRun M p isorts).formerLeaf c)
+    (paramFit : FitsS ((BlockData.ofRun M p isorts).params φ) ps)
+    (len : indices.length = (blkMem p c).nIdx) :
+    FitsS ((BlockData.ofRun M p isorts).ids c φ ps)
+      (indices.map (eval M' φ σ₀ (pushList (ps ++ fs) ρ₀))) := by
+  let d := BlockData.ofRun M p isorts
+  have paramLen : ps.length = p.nP := paramFit.length_eq
+  have fieldLen : fs.length = (blkCtor p c j).2 := by
+    have := args.length_eq
+    rw [List.length_append,paramLen] at this
+    exact Nat.add_left_cancel this
+  have formerAt : M' (p.memberNames.getD c .anonymous) ((p.lps.map ConLeche.Level.param).map (·.eval φ)) =
+      lamTele (d.params φ) fun vs => lamTele (d.ids c φ vs) fun is =>
+        app (d.toLfp.carrier φ vs c) (ptAt (d.u c φ) (mkTower is)) := by
+    rw [List.map_map,show ((fun u : ConLeche.Level => u.eval φ) ∘ ConLeche.Level.param) = φ from rfl,former]
+    let ψ := ConLeche.Level.assign p.lps (p.lps.map φ)
+    change (lamTele (d.params ψ) fun vs => lamTele (d.ids c ψ vs) fun is =>
+        app (d.toLfp.carrier ψ vs c) (ptAt (d.u c ψ) (mkTower is))) = _
+    have loc : d.LvLocal := localLv
+    obtain ⟨grade,pars,_,idx,idxGrade,fields,res⟩ := loc ψ φ (fun i hi => BlockData.assign_map_local φ p.lps i hi)
+    have car := d.carrier_congr grade idx idxGrade fields res
+    simp only [pars,idx,idxGrade,car]
+  have fit : FitsS (teleS M' φ (ps.length + fs.length) (blkCtor p c j).1.type) (ps ++ fs) := by
+    rw [show ps.length + fs.length = p.nP + (blkCtor p c j).2 by omega]
+    exact args
+  exact constructorIndexFit M' φ ps fs _ (by simpa only [paramLen,fieldLen] using raw) formed fit
+    (d.params φ) (d.ids c φ) _ formerAt paramFit len
 
 end VLean.TermAdmission

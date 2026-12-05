@@ -6,7 +6,7 @@ set_option autoImplicit false
 namespace VLean.Core.Families
 open CoreSoundness VLean.TermAdmission ConLeche.Model
 
-private theorem rawBelow {B endTy : ConLeche.Expr} {ds : List ConLeche.Expr} {nf np : Nat}
+theorem rawBelow {B endTy : ConLeche.Expr} {ds : List ConLeche.Expr} {nf np : Nat}
     (hb : B.fvarsBelow np) (h : B.stripPis nf = some (ds,endTy)) : ∀ d ∈ ds, d.fvarsBelow np := by
   induction nf generalizing B ds with
   | zero => obtain ⟨rfl,_⟩ := Prod.mk.inj (Option.some.inj h); simp

@@ -32,12 +32,13 @@ theorem formalLevel_eval (ps : List Name) (φ : Name → Nat) (u : ConLeche.Leve
   induction u <;> simp_all [formalLevel,ConLeche.Level.eval,restrictLv]
   split <;> rfl
 
+theorem formalLevel_defined (ps : List Name) (u : ConLeche.Level) : (formalLevel ps u).allParamsDefined ps = true := by
+  induction u <;> simp_all [formalLevel,ConLeche.Level.allParamsDefined]
+  split <;> simp_all [ConLeche.Level.allParamsDefined]
+
 theorem formalTerm_defined (ps : List Name) (t : ConLeche.Expr) :
     (formalTerm ps t).allLevelParamsDefined ps = true := by
-  have levelDefined (u : ConLeche.Level) : (formalLevel ps u).allParamsDefined ps = true := by
-    induction u <;> simp_all [formalLevel,ConLeche.Level.allParamsDefined]
-    split <;> simp_all [ConLeche.Level.allParamsDefined]
-  induction t <;> simp_all [formalTerm,ConLeche.Expr.allLevelParamsDefined,levelDefined]
+  induction t <;> simp_all [formalTerm,ConLeche.Expr.allLevelParamsDefined,formalLevel_defined]
 
 theorem formalTerm_id (ps : List Name) (t : ConLeche.Expr) (defined : t.allLevelParamsDefined ps = true) :
     formalTerm ps t = t := by
