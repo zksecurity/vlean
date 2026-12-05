@@ -46,6 +46,16 @@ private theorem closePiNamed (n : Names) (r : Nat → Nat) (xs : List Expr) (bod
   | nil => rfl
   | cons x xs ih => cases x <;> simp [closePiAt,closeNamedPis,term] at ih ⊢ <;> rw [ih]
 
+theorem closePiMappedUnique {e f out out' : Expr} {xs ys : List Expr}
+    {n n' : Names} {r r' : Nat → Nat}
+    (injective : Function.Injective r) (injective' : Function.Injective r')
+    (left : ClosePi Abs e xs out) (right : ClosePi Abs f ys out')
+    (body : term n r e = term n' r' f)
+    (binders : xs.map (term n r) = ys.map (term n' r')) :
+    term n r out = term n' r' out' := by
+  rw [closePiEq (fun _ _ _ _ _ => id) left n r injective,
+    closePiEq (fun _ _ _ _ _ => id) right n' r' injective',closePiNamed,closePiNamed,binders,body]
+
 theorem closePiUnique {e f out out' : Expr} {xs ys : List Expr} {n n' : Names} {r r' : Nat → Nat}
     (injective : Function.Injective r) (injective' : Function.Injective r')
     (left : ClosePi Abs e xs out) (right : ClosePi Abs f ys out')
