@@ -9,16 +9,22 @@ checking a closed term at the literal type ∀ p : Prop, p.
 
 Coverage includes ordinary points and the four supported protected points
 optParam, outParam, semiOutParam and eagerReduce. It includes authenticated
-Eq and Bool, the four quotient steps, and families without protected entries,
+Eq, Bool and Nat, the four quotient steps, and families without protected entries,
 including the indexed, empty, direct, direct recursive and general recursive
 cases, each with a single member. For a general recursive family the model
 gives sets at the indices, closed under constructors, with a recursor
 satisfying its equations. The conclusion does not assert least fixed points.
-Reserved Nat, List, String, Char and the arithmetic
-primitives are not covered. Covered histories leave natAddress, natCtorAddress,
-natOpClass and stringAddress unset. Bool roles can be set, but the arithmetic
-rules reading them also require a Nat operation class. Those rules remain
-conditional in core soundness under its agreements.
+Canonical Nat supplies the Nat and constructor addresses and class 15 on
+Nat.succ. The check-nat and infer-nat rules, red-nat-zero, red-nat-succ,
+red-nat-succ-lit and red-iota-succ can fire in covered histories.
+Class 15 enables stuck-succ and the unary natural safety checks, and
+ordinary red-iota then requires a literal major for Nat.succ.
+Reserved List, String, Char
+and arithmetic primitive declarations are not covered. String columns
+remain unset, and classes 1–14 never occur. All rules requiring one of
+those classes, including the Bool-producing Nat.beq and Nat.ble rows
+and the primitive delta fallbacks, remain conditional in core soundness,
+as do the string rules.
 Sequential ranges over interpretations consistent with earlier choices,
 not only least fixed points. An axiom that is satisfiable only in a least
 model need not satisfy this hypothesis.
@@ -36,7 +42,9 @@ using Quot.ind, then exhibits its reduction and a model of the history.
 quotientLiftHistoryWitness checks the representative and exhibits Quot.lift
 reduction at universe zero in an admitted history.
 reservedNatWitness admits canonical Nat through the direct recursive
-rule and reads its three roles. Reserved Nat is not covered by soundness.
+rule and reads its three address roles. reservedNatLiteralWitness builds
+on that block, checking and reducing Nat.rec on the literal 2 and
+exercising both directions of literal/constructor conversion.
 userRecursiveEliminationWitness admits an unprotected recursive family.
 Its successor equation computes both a definition's declared type and its value.
 mixedDirectRecursiveWitness admits a block with both a recursive constructor
@@ -46,6 +54,9 @@ userListEliminationWitness computes a declared type through a polymorphic
 list's recursive call. functionFieldEliminationWitness uses a call under
 a lambda in a type conversion. userRecursiveIndexedWitness eliminates a
 recursive indexed Prop family over a user-defined Peano type.
+recursivePropLargeEliminationWitness exercises large elimination from a
+recursive Prop family. binaryTreeEliminationWitness needs both recursive
+calls to check the definition.
 propFamilyWitness exercises a covered Prop family with fields but without
 large elimination. indexedFamilyWitness exercises a covered indexed family.
 
@@ -368,8 +379,9 @@ theorem userListEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member)
       (nilCtor consCtor : Families.Constructor),
       h.declarations = [.point declaration,.family b] ∧ b.members = [m] ∧
-      b.numParams = 1 ∧ b.numUniverses = 1 ∧ b.recursive = true ∧
+      b.numParams = 1 ∧ b.numUniverses = 1 ∧ b.recursive = true ∧ b.large = true ∧
       m.numIndices = 0 ∧ m.former.index = 0 ∧ m.recursor.index = 3 ∧
+      m.former.type = .pi parameter parameter ∧
       m.ctors = [nilCtor,consCtor] ∧ nilCtor.index = 1 ∧ consCtor.index = 2 ∧
       nilCtor.type = .pi parameter (listAt 0) ∧
       consCtor.type = .pi parameter (.pi (.bvar 0) (.pi (listAt 1) (listAt 2))) ∧
@@ -395,11 +407,15 @@ theorem functionFieldEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
     let type : Expr := .pi fieldType (.pi (compute (.bvar 0)) (recur (.bvar 1)))
     let body : Expr := .lam fieldType (.lam (compute (.bvar 0)) (.bvar 0))
     let declaration : Point := ⟨7,.str .anonymous "treeFieldId",0,type,.definition body⟩
-    ∃ (Γ : Families.Context) (h : Admitted Γ) (tagBlock b : Families.Block) (m : Families.Member)
-      (ctor : Families.Constructor),
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (tagBlock b : Families.Block)
+      (tagMember m : Families.Member) (tagLeft tagRight ctor : Families.Constructor),
       h.declarations = [.point declaration,.family b,.family tagBlock] ∧
+      tagBlock.members = [tagMember] ∧ tagMember.ctors = [tagLeft,tagRight] ∧
+      tagMember.former.index = 0 ∧ tagMember.former.type = .sort (.succ .zero) ∧
+      tagLeft.index = 1 ∧ tagRight.index = 2 ∧ tagLeft.type = tag ∧ tagRight.type = tag ∧
       b.members = [m] ∧ m.ctors = [ctor] ∧ b.recursive = true ∧
-      m.former.index = 4 ∧ m.recursor.index = 6 ∧ ctor.index = 5 ∧
+      m.former.index = 4 ∧ m.former.type = .sort (.succ .zero) ∧
+      m.recursor.index = 6 ∧ ctor.index = 5 ∧
       ctor.type = .pi fieldType (.pi tag tree) ∧
       (∀ d ∈ h.declarations, Covered d) ∧
       Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
@@ -448,5 +464,90 @@ theorem reservedListWitness :
       canonical h.declarations nil.index = some ConLeche.listNilName ∧
       canonical h.declarations cons.index = some ConLeche.listConsName ∧
       Γ.1.stringAddress nil.index = some .listNil ∧ Γ.1.stringAddress cons.index = some .listCons := by sorry
+
+/-- A definition checked on a Nat literal exercises the successor iota row.
+The same covered history witnesses literal typing and both directions of
+literal/constructor conversion. -/
+theorem reservedNatLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
+    let N : Expr := .const 0 []
+    let Z : Expr := .const 1 []
+    let S : Expr := .const 2 []
+    let motive : Expr := .lam N N
+    let pred : Expr := .lam N (.lam N (.bvar 1))
+    let body : Expr := .app (.app (.app (.app (.const 3 [.succ .zero]) motive) Z) pred) (.natLit 2)
+    let d : Point := ⟨4,.str .anonymous "predTwo",0,N,.definition body⟩
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
+      h.declarations = [.point d,.family b] ∧
+      canonical h.declarations 0 = some ConLeche.natName ∧
+      canonical h.declarations 1 = some ConLeche.natZeroName ∧
+      canonical h.declarations 2 = some ConLeche.natSuccName ∧
+      (∀ e ∈ h.declarations, Covered e) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
+      Core.Check Γ.1 Γ.2 (.natLit 2) N ∧ Core.Recursive.Full Γ.1 Γ.2 (.infer (.natLit 2) N) ∧
+      Core.Red Γ.1 Γ.2 (.natLit 0) Z ∧
+      Core.Red Γ.1 Γ.2 (.natLit 2) (.app S (.natLit 1)) ∧
+      Core.Red Γ.1 Γ.2 (.app S (.natLit 1)) (.natLit 2) ∧
+      (∃ reduct, Core.Recursive.UsesIota Γ.1 Γ.2 .succ body reduct ∧
+        Core.Red Γ.1 Γ.2 reduct (.natLit 1)) := by sorry
+
+/-- A single-constructor recursive Prop family can eliminate into Type.
+The recursive field points to an earlier-accessibility proof for each
+possible predecessor. The chosen relation is constantly false. -/
+theorem recursivePropLargeEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
+    let N : Expr := .const 0 []
+    let Z : Expr := .const 1 []
+    let prop : Expr := .sort .zero
+    let one : Level := .succ .zero
+    let falseProp : Expr := .pi prop (.bvar 0)
+    let acc (i : Expr) := Expr.app (.const 4 []) i
+    let fieldType : Expr := .pi N (.pi falseProp (acc (.bvar 1)))
+    let field : Expr := .lam N (.lam falseProp (.app (.bvar 0) (acc (.bvar 1))))
+    let motive : Expr := .lam N (.lam (acc (.bvar 0)) (.sort one))
+    let minor : Expr := .lam N (.lam fieldType (.lam (.pi N (.pi falseProp (.sort one))) prop))
+    let major : Expr := Families.apps (.const 5 []) [Z,field]
+    let computed : Expr := Families.apps (.const 6 [.succ one]) [motive,minor,Z,major]
+    let declaration : Point := ⟨7,.str .anonymous "accLarge",0,computed,.definition falseProp⟩
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (peano b : Families.Block)
+      (pm m : Families.Member) (zero succ ctor : Families.Constructor),
+      h.declarations = [.point declaration,.family b,.family peano] ∧
+      peano.recursive = true ∧ peano.members = [pm] ∧ pm.ctors = [zero,succ] ∧
+      pm.former.index = 0 ∧ pm.former.type = .sort one ∧
+      zero.index = 1 ∧ zero.type = N ∧ succ.index = 2 ∧ succ.type = .pi N N ∧
+      b.numParams = 0 ∧ b.numUniverses = 0 ∧ b.recursive = true ∧ b.large = true ∧
+      b.members = [m] ∧ m.ctors = [ctor] ∧ m.numIndices = 1 ∧ ctor.numFields = 2 ∧
+      m.former.index = 4 ∧ ctor.index = 5 ∧ m.recursor.index = 6 ∧
+      m.former.type = .pi N prop ∧ ctor.type = .pi N (.pi fieldType (acc (.bvar 1))) ∧
+      (∀ d ∈ h.declarations, Covered d) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
+      Core.Red Γ.1 Γ.2 computed prop := by sorry
+
+/-- A binary tree's node equation supplies two recursive calls as the
+domain and codomain of a computed function type used in admission. -/
+theorem binaryTreeEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
+    let tree : Expr := .const 0 []
+    let leaf : Expr := .const 1 []
+    let node (a b : Expr) := Families.apps (.const 2 []) [a,b]
+    let prop : Expr := .sort .zero
+    let one : Level := .succ .zero
+    let motive : Expr := .lam tree (.sort one)
+    let minor : Expr := .lam tree (.lam tree (.lam (.sort one) (.lam (.sort one) (.pi (.bvar 1) (.bvar 1)))))
+    let call (major : Expr) := Families.apps (.const 3 [.succ one]) [motive,prop,minor,major]
+    let right : Expr := node leaf leaf
+    let computed : Expr := call (node leaf right)
+    let declaration : Point := ⟨4,.str .anonymous "treeFoldType",0,computed,.definition
+      (.lam prop (.lam prop (.bvar 1)))⟩
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block)
+      (m : Families.Member) (tip branch : Families.Constructor),
+      h.declarations = [.point declaration,.family b] ∧
+      b.numParams = 0 ∧ b.numUniverses = 0 ∧ b.recursive = true ∧ b.large = true ∧
+      b.members = [m] ∧ m.ctors = [tip,branch] ∧ m.numIndices = 0 ∧
+      m.former.index = 0 ∧ tip.index = 1 ∧ branch.index = 2 ∧ m.recursor.index = 3 ∧
+      tip.numFields = 0 ∧ branch.numFields = 2 ∧
+      m.former.type = .sort one ∧ tip.type = tree ∧ branch.type = .pi tree (.pi tree tree) ∧
+      (∀ d ∈ h.declarations, Covered d) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
+      Core.Red Γ.1 Γ.2 computed (.pi (call leaf) (call right)) ∧
+      Core.Red Γ.1 Γ.2 (call leaf) prop ∧
+      Core.Red Γ.1 Γ.2 (call right) (.pi (call leaf) (call leaf)) := by sorry
 
 end VLean.TermAdmission

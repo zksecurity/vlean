@@ -1,7 +1,7 @@
 /-
 Inputs for non-vacuity examples. The first environment provides a definition of Prop
 and a universe-polymorphic axiom. natEnv supplies the Nat type pin; natConstructorEnv
-also supplies zero and successor. recEnv provides a public recursor and its counts.
+also supplies zero and successor.
 Provider numbers are shared where the type and value must come from the same rank.
 The examples use the validated-store reading of Spec.Rules.Term and the declaration
 observations of Spec.Rules.Environment. Their link to rule.rs is by inspection.
@@ -53,10 +53,5 @@ def natConstructorEnv : Environment := { natEnv with
   natCtorAddress := fun c => match c with | 1 => some false | 2 => some true | _ => none
   natOpClass := fun c => if c = 2 then 15 else 0
   constType := fun c n t p => c < 3 ∧ n = 0 ∧ t = natConstructorType c ∧ p = 1 }
-
--- A public recursor with one argument before the major and no indices.
-def recEnv : Environment := { env with
-  kind := fun c => if c = 8 then .recursorSlot else env.kind c
-  recData := fun c n i p => c = 8 ∧ n = 1 ∧ i = 0 ∧ p = 2 }
 
 end VLean.Core.Examples

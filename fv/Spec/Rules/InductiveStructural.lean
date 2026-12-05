@@ -65,20 +65,6 @@ inductive IndApp : Expr → List Expr → Nat → List Level → List Expr → N
       (arguments : IndArgs args params block) (length : args.length = params.length + nidx)
       : IndApp e block i us params nidx
 
-inductive Concat : List Expr → List Expr → List Expr → Prop where
-  -- rule.rs Rule::construction("concat", "nil")
-  | concat_nil (a : List Expr) : Concat a [] a
-  -- rule.rs Rule::construction("concat", "snoc")
-  | concat_snoc (a p q : List Expr) (x : Expr) (prev : Concat a p q)
-      : Concat a (p ++ [x]) (q ++ [x])
-
-inductive Apps : Expr → List Expr → Expr → Prop where
-  -- rule.rs Rule::construction("apps", "nil")
-  | apps_nil (f : Expr) : Apps f [] f
-  -- rule.rs Rule::construction("apps", "snoc")
-  | apps_snoc (f x g : Expr) (p : List Expr) (prev : Apps f p g)
-      : Apps f (p ++ [x]) (.app g x)
-
 inductive ClosePi (abs : Expr → List Expr → Nat → Nat → Expr → Prop) : Expr → List Expr → Expr → Prop where
   -- rule.rs Rule::construction("close", "pi-nil")
   | close_pi_nil (e : Expr) (closed : e.lbr = 0) : ClosePi abs e [] e
@@ -118,20 +104,6 @@ inductive LamPrefix : Expr → Expr → Nat → Expr → Prop where
   | lam_prefix_step (a b e tail : Expr) (n : Nat) (prev : LamPrefix b e n tail)
       : LamPrefix (.pi a b) (.lam a e) (n + 1) tail
 
-inductive BvarApp : Expr → Expr → Nat → Nat → Prop where
-  -- rule.rs Rule::structural("bvar-app-nil")
-  | bvar_app_nil (h : Expr) (i : Nat) : BvarApp h h i 0
-  -- rule.rs Rule::structural("bvar-app-snoc")
-  | bvar_app_snoc (f h : Expr) (i n : Nat) (prev : BvarApp f h (i + 1) n)
-      : BvarApp (.app f (.bvar i)) h i (n + 1)
-
-inductive ArrayReverse : List Expr → List Expr → Prop where
-  -- rule/nested.rs Rule::array_reverse(false) for "reverse-nil"
-  | reverse_nil : ArrayReverse [] []
-  -- rule/nested.rs Rule::array_reverse(true) for "reverse-snoc"
-  | reverse_snoc (p prev out : List Expr) (x : Expr) (rev : ArrayReverse p prev)
-      (joined : Concat [x] prev out) : ArrayReverse (p ++ [x]) out
-
 -- store.rs array_air: expression array field 5.
 def arrayFvb (xs : List Expr) : Nat := xs.foldr (fun x b => max x.fvb b) 0
 
@@ -142,14 +114,6 @@ inductive LocalsAfter : List Expr → Nat → Prop where
   | locals_after_snoc (p : List Expr) (a : Expr) (d depth : Nat)
       (ordered : arrayFvb p ≤ depth) (lower : d ≤ depth) (prev : LocalsAfter p d)
       : LocalsAfter (p ++ [.fvar depth a]) d
-
-inductive ArrayOccurs : List Expr → List Expr → Bool → Prop where
-  -- rule/family.rs Rule::array_occurrences(true) for "array-occurs-nil"
-  | array_occurs_nil (block : List Expr) : ArrayOccurs [] block false
-  -- rule/family.rs Rule::array_occurrences(false) for "array-occurs-snoc"
-  | array_occurs_snoc (p block : List Expr) (e : Expr) (head inner : Bool)
-      (element : Occurs e block head) (prev : ArrayOccurs p block inner)
-      : ArrayOccurs (p ++ [e]) block (head || inner)
 
 inductive Uniform : Expr → List Expr → List Expr → List Level → Prop where
   -- rule/family.rs Rule::uniform_occurrences("plain")

@@ -53,14 +53,6 @@ inductive LOffset : Level → Level → Nat → Prop where
   -- rule/simplify.rs Rule::level_simplification("loffset", "succ")
   | loffset_succ (a b : Level) (k : Nat) (child : LOffset a b k) : LOffset (.succ a) b (k + 1)
 
-inductive LevelParams : List Level → Nat → Prop where
-  -- rule.rs Rule::structural("lparams-nil")
-  | lparams_nil (start : Nat) : LevelParams [] start
-  -- rule.rs Rule::structural("lparams-snoc"), Rule::array
-  | lparams_snoc (p : List Level) (u : Level) (start : Nat)
-      (entry : u = .param (start + (p ++ [u]).length - 1))
-      (tail : LevelParams p start) : LevelParams (p ++ [u]) start
-
 -- The common MAX or IMAX tag in Rule::level_order.
 def joinLevel (imax : Bool) (x y : Level) : Level :=
   if imax then .imax x y else .max x y

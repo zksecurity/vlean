@@ -1,10 +1,10 @@
 /-
 A concrete indexed family step from the empty context publishes the
-canonical types and computation rule of Eq and its K observation. This witness
-and the three direct witnesses exercise the term rules themselves, not
-reserved-name logic in an admission history or installation theorems. The direct
-witnesses give an empty type with a recursor but no equations, and a
-two-constructor enumeration, and Nat with its nullary and recursive
+canonical types and computation rule of Eq and its K observation. The Eq
+and direct witnesses assert individual steps without asserting full
+histories or model installation. The direct witnesses give an empty type
+with a recursor but no equations, a two-constructor enumeration, and Nat
+with its nullary and recursive
 equations. The Nat witness compares the names, types and both ordered
 rules with con-leche. The direct rules are transcribed in
 Spec.Rules.Families.Direct and Spec.Rules.Families.RecursiveDirect.

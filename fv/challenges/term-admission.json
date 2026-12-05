@@ -25,7 +25,10 @@
     "VLean.TermAdmission.userListEliminationWitness",
     "VLean.TermAdmission.functionFieldEliminationWitness",
     "VLean.TermAdmission.userRecursiveIndexedWitness",
-    "VLean.TermAdmission.reservedListWitness"
+    "VLean.TermAdmission.reservedListWitness",
+    "VLean.TermAdmission.reservedNatLiteralWitness",
+    "VLean.TermAdmission.recursivePropLargeEliminationWitness",
+    "VLean.TermAdmission.binaryTreeEliminationWitness"
   ],
   "permitted_axioms": [
     "propext",

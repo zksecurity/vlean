@@ -46,17 +46,18 @@ The witnesses guard model lookup, framing, projection and structure eta,
 K and eta iota, quotient lift at zero and quotient ind, and both literal
 checks. specialRulesWitness shares a target but uses a different source
 in each branch. The agreements are not shown jointly for a single source.
-No witness with a model exercises primitiveLookup, boolCtorLookup or
+No witness in this challenge exercises primitiveLookup, boolCtorLookup or
 primitive definitionLookup. Conditional primitive rules are red-nat-add,
 red-nat-ble-{true,false}, red-nat-beq-{true,less,greater},
 red-nat-{sub,sub-trunc,mul,div,div-zero,mod,mod-zero,gcd-left,gcd-right,
 land,lor,xor,pow-base,pow,shift-left,shift-right,shift-left-zero,shift-right-zero},
-red-delta-nat-{left,right} and defeq-delta-nat. Other unwitnessed
-cases include the ordinary, successor and string iota rules (red-iota,
+red-delta-nat-{left,right} and defeq-delta-nat. This challenge has no
+separate witness for ordinary, successor or string iota (red-iota,
 red-iota-succ, red-iota-string), red-nat-zero, red-nat-succ, red-nat-succ-lit,
-red-proj-string, infer-nat, infer-string, defeq-unit and defeq-string. The two
-inference rules have the premises of check-nat and check-string, which are
-witnessed.
+red-proj-string, infer-nat, infer-string, defeq-unit or defeq-string.
+TermAdmission witnesses ordinary iota in admitted histories and witnesses
+successor iota, Nat literal inference and the three Nat literal reductions
+in a covered history.
 Arithmetic support is proved inside the conditional core proof. The rule
 mirror is inspected, not tested here by a separate example challenge.
 -/

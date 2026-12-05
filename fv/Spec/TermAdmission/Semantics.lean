@@ -74,9 +74,9 @@ def Sequential (V : Type _) [ConLeche.SetTheory V] :
       else Sequential V rest (d :: prior) a
     | _ => Sequential V rest (d :: prior) a
 
-/-- Every admitted family with only unprotected entries is covered, including
-the general recursive arm. Nonrecursive Eq and Bool are covered when
-authenticated by admission. Quotient steps require canonical Eq. -/
+/-- Every admitted family with only unprotected entries is covered. Admission
+authenticates nonrecursive Eq and Bool and recursive Nat. Quotient steps
+require canonical Eq. -/
 def Covered : Declaration → Prop
   | .point p => p.name ∈ Reserved.protectedNames →
       p.name ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
@@ -85,7 +85,8 @@ def Covered : Declaration → Prop
   | .family b =>
       (∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames) ∨
       (b.recursive = false ∧ ∃ m ∈ b.members,
-        m.former.name = ConLeche.eqName ∨ m.former.name = ConLeche.boolName)
+        m.former.name = ConLeche.eqName ∨ m.former.name = ConLeche.boolName) ∨
+      (b.recursive = true ∧ ∃ m ∈ b.members, m.former.name = ConLeche.natName)
 
 def PublishedTypes (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (n : Names)
     (E : ConLeche.Env) (m : EnvModel V E) : Prop :=
