@@ -120,19 +120,20 @@ common prefix, applied to the constructor's fields and to any members
 `hs` of the generated hypothesis types, lies in member `i`'s motive at the
 constructor's result indices `is` and its application. Each generated
 hypothesis reads its own target member's motive slot. -/
-theorem MutualBranchReadout.minorValue {roles ann Γ b L}
+theorem MutualBranchReadout.minorValueAt {roles ann Γ b L}
     {family : MutualFamily roles ann Γ b L} {n : Names}
     {i : Fin b.members.length} {j : Fin b.members[i].ctors.length}
     (branch : MutualBranchReadout family n i j)
     (injective : Function.Injective n.constant)
     (fc : ∀ member ∈ b.members, Closed b.numUniverses member.former.type)
     (cc : Closed b.numUniverses b.members[i].ctors[j].type)
-    (rc : Closed (b.numUniverses+b.large.toNat) b.members[i].recursor.type)
+    (source : Fin b.members.length)
+    (rc : Closed (b.numUniverses+b.large.toNat) b.members[source].recursor.type)
     {E : ConLeche.Env} (m : EnvModel V E)
     (old : Agreements Γ.1 Γ.2 n E)
     (staged : let G := withTypes Γ b roles b.formers; Agreements G.1 G.2 n E)
     (φ : ConLeche.Name → Nat) (xs fs hs is : List V)
-    (prefixFit : FitsS (teleS m.M φ L.prefixVars.length (b.members[i].recursor.translate n b.recFormals).type) xs)
+    (prefixFit : FitsS (teleS m.M φ L.prefixVars.length (b.members[source].recursor.translate n b.recFormals).type) xs)
     (ctorFit : FitsS (teleS m.M φ (b.numParams+b.members[i].ctors[j].numFields)
       (b.members[i].ctors[j].toConstant.translate n (familyFormals b.numUniverses)).type)
       (xs.take b.numParams ++ fs))
@@ -163,7 +164,7 @@ theorem MutualBranchReadout.minorValue {roles ann Γ b L}
   let ΓF := withTypes Γ b roles b.formers
   have pc : L.params.length = b.numParams := family.paramsCount
   -- Orders and lengths.
-  have order : OrderedBinders L.prefixVars := (orderedOfLocals (family.memberAt i).recursor.localOrder).left.left
+  have order : OrderedBinders L.prefixVars := (orderedOfLocals (family.memberAt source).recursor.localOrder).left.left
   have orderPF : OrderedBinders (L.prefixVars ++ cl.fields) := order.join r.fieldOrder
   have orderAll : OrderedBinders ((L.prefixVars ++ cl.fields) ++ cl.hyps) := by
     apply joinAbove orderPF r.minorShape.orderedHyps
@@ -216,7 +217,7 @@ theorem MutualBranchReadout.minorValue {roles ann Γ b L}
   have fieldMembers := size (by
     change FitsS (evalTele _ _ _ _ _ (term ns emptyWorld.index cl.shifted)) (argumentValues raw _)
     rw [T,List.length_append,pc,r.fieldCount,args]; exact ctorFit)
-  have prefixMembers := family.readPrefix i n φ raw xs valP rc prefixFit
+  have prefixMembers := family.readPrefix source n φ raw xs valP rc prefixFit
   -- The minor's position in the prefix.
   have minorShape := r.minorShape
   have inPre : cl.minor ∈ L.prefixVars := List.mem_of_getElem? minorAt
@@ -297,5 +298,44 @@ theorem MutualBranchReadout.minorValue {roles ann Γ b L}
   rw [motiveEval,readIdx'] at fit
   rw [atMinor,appList_append (xs.getD (b.numParams+i.val) empty) is]
   exact fit
+
+/-- The prefix read from the branch's own member recursor. -/
+theorem MutualBranchReadout.minorValue {roles ann Γ b L}
+    {family : MutualFamily roles ann Γ b L} {n : Names}
+    {i : Fin b.members.length} {j : Fin b.members[i].ctors.length}
+    (branch : MutualBranchReadout family n i j)
+    (injective : Function.Injective n.constant)
+    (fc : ∀ member ∈ b.members, Closed b.numUniverses member.former.type)
+    (cc : Closed b.numUniverses b.members[i].ctors[j].type)
+    (rc : Closed (b.numUniverses+b.large.toNat) b.members[i].recursor.type)
+    {E : ConLeche.Env} (m : EnvModel V E)
+    (old : Agreements Γ.1 Γ.2 n E)
+    (staged : let G := withTypes Γ b roles b.formers; Agreements G.1 G.2 n E)
+    (φ : ConLeche.Name → Nat) (xs fs hs is : List V)
+    (prefixFit : FitsS (teleS m.M φ L.prefixVars.length (b.members[i].recursor.translate n b.recFormals).type) xs)
+    (ctorFit : FitsS (teleS m.M φ (b.numParams+b.members[i].ctors[j].numFields)
+      (b.members[i].ctors[j].toConstant.translate n (familyFormals b.numUniverses)).type)
+      (xs.take b.numParams ++ fs))
+    {ds rawIndices : List ConLeche.Expr}
+    (stored : (b.members[i].ctors[j].toConstant.translate n (familyFormals b.numUniverses)).type.stripPis
+      (b.numParams+b.members[i].ctors[j].numFields) = some (ds,
+      ConLeche.Expr.mkAppN (.const (n.constant b.members[i].former.index) ((familyFormals b.numUniverses).map .param))
+        (ConLeche.structPsAt b.members[i].ctors[j].numFields b.numParams ++ rawIndices)))
+    (read : ∀ σ, rawIndices.map (eval m.M φ σ (pushList (xs.take b.numParams ++ fs) ConLeche.ρ₀)) = is)
+    (M₀ : ConLeche.Name → List Nat → V)
+    (transfer : ∀ info ∈ branch.infos, ∀ x ∈ info.argumentDomains ++ info.indices,
+      ∀ (idx : Nat → Nat) (τ : Nat → V),
+        eval M₀ φ τ ConLeche.ρ₀ (term (declarationNames n b.recFormals) idx x) =
+          eval m.M φ τ ConLeche.ρ₀ (term (declarationNames n b.recFormals) idx x))
+    (count : hs.length = (branch.generated M₀ φ (xs.take b.numParams) fs).length)
+    (hyps : ∀ (l : Nat) (h : V) (q : GenIh V), hs[l]? = some h →
+      (branch.generated M₀ φ (xs.take b.numParams) fs)[l]? = some q →
+      h ∈ˢ piTele q.tele (fun values => app (appList (xs.getD (b.numParams+q.t) empty) (q.is values)) (q.x values)))
+    {k : Nat} (minorAt : L.prefixVars[k]? = some (family.constructorLayout i j).minor) :
+    appList (xs.getD k empty) (fs ++ hs) ∈ˢ appList (xs.getD (b.numParams+i.val) empty)
+      (is ++ [appList (m.M (n.constant b.members[i].ctors[j].index) ((familyFormals b.numUniverses).map φ))
+        (xs.take b.numParams ++ fs)]) :=
+  branch.minorValueAt injective fc cc i rc m old staged φ xs fs hs is prefixFit ctorFit stored read M₀ transfer
+    count hyps minorAt
 
 end VLean.Core.Families
