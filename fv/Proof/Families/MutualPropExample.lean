@@ -1,6 +1,6 @@
 import Proof.Families.MutualTreeForestSyntax
 import Spec.Rules.Families.Mutual
-import Spec.Rules.Admitted
+import Spec.TermAdmission.Admitted
 
 /-!
 A concrete mutual block of two propositions, Lean's
