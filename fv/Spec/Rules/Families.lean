@@ -18,7 +18,7 @@ The constructors' and recursor's staged type facts are strictly after the
 formation cutoff and before publication (rule/family.rs:635–636,915–928
 and rule/nested/publish.rs:250–258). The recursor type and equation checks
 see all these types. The step then publishes equations. Public members
-carry the rank of the publishing rule (rule/inductive.rs:296–305).
+carry the publishing rule's rank in the circuit (rule/inductive.rs:296–305).
 
 The surrounding admission relation allocates fresh indices and names.
 It supplies roles after resolving external references in the preceding
@@ -48,21 +48,13 @@ set_option autoImplicit false
 namespace VLean.Core.Families
 
 inductive FamilyStep (roles : Roles) (annotations : Nat → Option Nat) (before : Context) (b : Block) : Context → Prop
-  | plain (m : Member)
-      (family : PlainMember roles annotations (withColumns before b roles) b m)
-      (indexNames : (b.entries.map (·.constant.index)).Nodup)
-      (declNames : (b.entries.map (·.constant.name)).Nodup)
-      (recName : m.recursor.name = .str m.former.name "rec")
-      -- declaration_expr checks closed types and their universe arity (store.rs:123–127,476).
-      (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
-      -- added: the generated equations are closed over the recursor universe formals.
-      (bodies : ∀ c ∈ m.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs) :
-      FamilyStep roles annotations before b (published roles before b)
-
-  | indexed (m : Member)
+  | nonrecursive (m : Member)
       (family : IndexedMember roles annotations (withColumns before b roles) b m)
+      -- Indices identify distinct entries. The surrounding history allocates fresh indices.
       (indexNames : (b.entries.map (·.constant.index)).Nodup)
+      -- Public names are unique in the slot table (store.rs::public_slot_names).
       (declNames : (b.entries.map (·.constant.name)).Nodup)
+      -- rule/family.rs:638–644
       (recName : m.recursor.name = .str m.former.name "rec")
       -- declaration_expr checks closed types and their universe arity (store.rs:123–127,476).
       (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)

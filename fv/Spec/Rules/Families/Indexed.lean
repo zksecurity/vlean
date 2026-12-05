@@ -1,15 +1,15 @@
 /-
-The single-member family rule with indices, inspected against the Rust
+The single-member family rule with any number of indices, inspected against the Rust
 rules cited below at accc4236a265b9d4078b848cd3bd99dc85f6b112. The
 nonrecursive arm has no induction hypotheses or recursive calls. A field
 is erasable when its sort is zero or the field itself is a result index.
 
-The term judgments use the same staged contexts as the plain rule.
+The term judgments use the same staged contexts as the public family rule.
 The ordered lists replace fold and array observations. Slot ranks, spans,
 seals, publication buses, name tables, commitments and axiom-set
 bookkeeping belong to the circuit link and are omitted here.
 -/
-import Spec.Rules.Families.Plain
+import Spec.Rules.Families.Opening
 
 set_option autoImplicit false
 namespace VLean.Core.Families
@@ -78,9 +78,10 @@ structure IndexedConstructor (annotations : Nat → Option Nat) (ΓF ΓR : Conte
 structure IndexedFormerOpening (annotations : Nat → Option Nat) (ΓF : Context)
     (b : Block) (m : Member) (params indices paramDomains indexDomains : List Expr)
     (shifted terminal : Expr) (result blockLevel : Level) : Prop where
-  -- rule/family.rs:490–504,519–543
+  -- rule/family.rs:332,503–504 (binder counts)
   paramCount : params.length = b.numParams
   indexCount : indices.length = m.numIndices
+  -- rule/family.rs:519–543
   paramDomainCount : paramDomains.length = params.length
   shift : LInst m.former.type (universes b.numUniverses b.large.toNat) shifted
   telescope : Opens annotations ΓF false 0 shifted (params ++ indices) (paramDomains ++ indexDomains) terminal
@@ -101,8 +102,9 @@ structure IndexedElimination (b : Block) (m : Member) (blockLevel : Level)
 
 structure IndexedRecursorShape (ΓR : Context) (b : Block) (m : Member)
     (prefixVars indices : List Expr) (motive major majorType motiveType : Expr) : Prop where
-  -- rule/family.rs:754–781
+  -- rule/family.rs:337,343,520,754–763
   localOrder : LocalsAfter (prefixVars ++ indices ++ [major]) 0
+  -- rule/family.rs:764–781
   motiveShape : ClosePi Abs (.pi majorType (.sort (if b.large then .param 0 else .zero))) indices motiveType
   -- rule/family.rs:783–802
   typeShape : ClosePi Abs (.app (apps motive indices) major) (prefixVars ++ indices ++ [major]) m.recursor.type
@@ -111,10 +113,9 @@ structure IndexedRecursorShape (ΓR : Context) (b : Block) (m : Member)
 
 structure IndexedMember (roles : Roles) (annotations : Nat → Option Nat) (before : Context)
     (b : Block) (m : Member) : Prop where
-  -- This case separates singleton, nonrecursive indexed blocks from the other cases.
   single : b.members = [m]
+  -- rule/family.rs:558,687,1127–1130
   nonrecursive : b.recursive = false
-  indexed : 0 < m.numIndices
   -- rule/family.rs:21–42
   formed : ∃ u, HasSort before m.former.type u
   independent : Occurs m.former.type [.const m.former.index []] false
