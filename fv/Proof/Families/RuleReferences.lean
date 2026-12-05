@@ -51,7 +51,7 @@ end VLean.TermAdmission
 namespace VLean.Core.Families
 open CoreSoundness VLean.TermAdmission
 
-private theorem applicationResolves {E : ConLeche.Env} (args : List ConLeche.Expr) (head : ConLeche.Expr)
+theorem applicationResolves {E : ConLeche.Env} (args : List ConLeche.Expr) (head : ConLeche.Expr)
     (fn : head.constsResolve E = true) (fields : ∀ x ∈ args, x.constsResolve E = true) :
     (ConLeche.Expr.mkAppN head args).constsResolve E = true := by
   induction args generalizing head with

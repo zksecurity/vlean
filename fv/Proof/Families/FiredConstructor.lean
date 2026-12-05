@@ -40,9 +40,9 @@ theorem firedConstructor {V : Type _} [ConLeche.SetTheory V] {M : ConLeche.Name 
 
 theorem comparedParameterLists {V : Type _} [ConLeche.SetTheory V] {M : ConLeche.Name → List Nat → V}
     {φ : ConLeche.Name → Nat} {rl : ConLeche.RecRule} {cv : ConLeche.ConstantVal}
-    {us usj : List ConLeche.Level} {xs ys : List V} {np pre : Nat} (plain : rl.fire = .plain)
-    (agree : ParamsAgree M φ cv us rl usj xs ys np pre pre) (point : ctorApp M φ rl usj ys = pt)
-    (enough : np ≤ pre) {T : TeleS V np} (graded : TeleTy T)
+    {us usj : List ConLeche.Level} {xs ys : List V} {np mI pre : Nat} (plain : rl.fire = .plain)
+    (agree : ParamsAgree M φ cv us rl usj xs ys np mI pre) (point : ctorApp M φ rl usj ys = pt)
+    (enough : np ≤ mI) {T : TeleS V np} (graded : TeleTy T)
     (fy : FitsS T (ys.take np)) (fx : FitsS T (xs.take np)) : ys.take np = xs.take np := by
   have hy : np ≤ ys.length := by have := fy.length_eq; simp at this; omega
   have hx : np ≤ xs.length := by have := fx.length_eq; simp at this; omega
