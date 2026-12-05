@@ -1,6 +1,7 @@
 import Spec.Rules.Families.Direct
 import Proof.Families.ExampleBinders
 import Proof.Families.IndexedFrame
+import Proof.Families.SingleEntries
 
 set_option autoImplicit false
 namespace VLean.Core.Families
@@ -92,5 +93,20 @@ theorem EmptyMember.toIndexed {roles Γ b m} (empty : EmptyMember roles Γ b m) 
       simp [Example.closable,Example.close,Example.bind,Example.agrees,major,mot,A,M,
         directMajor,directMotive,directResult,Expr.lbr,Expr.fvb,empty.noConstructors] at build
       exact build
+
+/-- The nonrecursive family and empty rules both supply the semantic
+certificate used by the installer. No additional premises are imposed
+on the empty rule. -/
+theorem FamilyStep.indexedCertificate {roles ann Γ b out} (step : FamilyStep roles ann Γ b out) :
+    ∃ member, IndexedMember roles ann (withColumns Γ b roles) b member ∧
+      (b.entries.map (·.constant.index)).Nodup ∧
+      (∀ e ∈ b.entries, Closed e.universes e.constant.type) ∧
+      (∀ c ∈ member.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs) ∧
+      out = published roles Γ b := by
+  cases step with
+  | nonrecursive m h indices _ _ types bodies => exact ⟨m,h,indices,types,bodies,rfl⟩
+  | empty m h indices _ _ types =>
+    exact ⟨m,h.toIndexed ann (types _ (formerEntry h.single)),indices,types,
+      by simp [h.noConstructors],rfl⟩
 
 end VLean.Core.Families
