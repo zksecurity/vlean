@@ -20,7 +20,7 @@ structure FormedAt (M : ConLeche.Name → List Nat → V) (φ : ConLeche.Name �
 
 private def reindex (w : World) : Reindexing := ⟨w.available,w.index,w.depth,w.below,w.ordered⟩
 
-private theorem FormedAt.reduce {a b : Expr} (m : EnvModel V env)
+theorem FormedAt.reduce {a b : Expr} (m : EnvModel V env)
     (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n env) (red : Reduces Γ a b)
     (h : FormedAt m.M φ n w σ a) : FormedAt m.M φ n w σ b := by
   obtain ⟨fr,fit,wd,_⟩ := red.readType (r := reindex w) m ag h.scope h.frame h.leaves h.type

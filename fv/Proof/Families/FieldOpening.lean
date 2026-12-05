@@ -91,6 +91,30 @@ private theorem spineStable (n : Name) (us : List ConLeche.Level) (p d : Nat) (l
     intro h f hf
     exact ih (fun x hx => h _ (List.mem_cons_of_mem _ hx)) _ (app hf (h _ List.mem_cons_self))
 
+-- Opening one binder cannot introduce an application node. A stable prefix
+-- of the result application was already present before that binder.
+private theorem suffixBeforeOpen {d : Nat} {ty head : ConLeche.Expr} (fixed : StableAt d head)
+    {e : ConLeche.Expr} {indices : List ConLeche.Expr} {k : Nat}
+    (after : e.instantiate1 (.fvar d ty) k = head.mkAppN indices) :
+    ∃ before, e = head.mkAppN before ∧ before.map (fun x => x.instantiate1 (.fvar d ty) k) = indices := by
+  suffices go : ∀ xs : List ConLeche.Expr, ∀ e : ConLeche.Expr,
+      e.instantiate1 (.fvar d ty) k = head.mkAppN xs.reverse →
+      ∃ ys, e = head.mkAppN ys ∧ ys.map (fun x => x.instantiate1 (.fvar d ty) k) = xs.reverse by
+    simpa using go indices.reverse e (by simpa using after)
+  intro xs
+  induction xs with
+  | nil => exact fun e h => ⟨[],fixed e ty k h,rfl⟩
+  | cons x xs ih =>
+    intro e h
+    rw [List.reverse_cons,ConLeche.Expr.mkAppN_append_one] at h
+    cases e <;> try contradiction
+    case bvar i =>
+      by_cases eq : i = k <;> by_cases lt : i > k <;> simp_all [ConLeche.Expr.instantiate1]
+    case app a b =>
+      obtain ⟨fa,xb⟩ := ConLeche.Expr.app.inj h
+      obtain ⟨ys,rfl,size⟩ := ih a fa
+      exact ⟨ys ++ [b],(ConLeche.Expr.mkAppN_append_one ..).symm,by simp [size,xb]⟩
+
 private theorem stripFieldOpening {fs ds : List ConLeche.Expr} {e : ConLeche.Expr} {us : List ConLeche.Level} {n : Name}
     {p : Nat} {names : List Name} (vars : ∀ x ∈ fs, ∃ d a, p ≤ d ∧ x = .fvar d a)
     (op : ConLeche.instPisWith fs e = some (ConLeche.Expr.mkAppN (.const n us) (ConLeche.nestPhs p)))

@@ -160,4 +160,26 @@ theorem Opens.rawLength {ann Γ shared t xs ds z count endTy}
       obtain ⟨_,next,nonPi⟩ := rawSpineSubst previous inst last
       exact congrArg (· + 1) (ih next nonPi result)
 
+private theorem shiftNonPi {e out : Expr} {us : List Level} (shift : LInst e us out) (shape : e.isPi = false) :
+    out.isPi = false := by
+  cases shift <;> first | exact shape | rfl | cases shape
+
+/-- Level instantiation preserves the number of binders in a raw type. -/
+theorem PiTail.shiftRaw {t out endTy : Expr} {n : Nat} {us : List Level}
+    (tail : PiTail t n endTy) (shift : LInst t us out) (nonPi : endTy.isPi = false) :
+    ∃ endTy', PiTail out n endTy' ∧ endTy'.isPi = false := by
+  induction tail generalizing out with
+  | pi_tail_nil => exact ⟨_,.pi_tail_nil _,shiftNonPi shift nonPi⟩
+  | pi_tail_step _ _ _ _ prev ih =>
+    cases shift with
+    | linst_skip => exact ⟨_,.pi_tail_step _ _ _ _ prev,nonPi⟩
+    | linst_pi =>
+      obtain ⟨_,next,last⟩ := ih (by assumption) nonPi
+      exact ⟨_,.pi_tail_step _ _ _ _ next,last⟩
+
+theorem appsNotPi {e : Expr} (head : e.isPi = false) (xs : List Expr) : (apps e xs).isPi = false := by
+  induction xs generalizing e with
+  | nil => exact head
+  | cons x xs ih => exact ih (e := .app e x) rfl
+
 end VLean.Core.Families
