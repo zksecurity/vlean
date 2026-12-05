@@ -1,6 +1,6 @@
 /-
 The empty and nonrecursive direct family certificates, from
-rule/inductive.rs:11–46,69–146,149–193,229–259,348–686 at
+rule/inductive.rs:11–46,62–66,69–146,149–207,229–261,348–686 at
 e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. Unlike the public family rule,
 these rules read a literal sort and a fixed, unindexed recursor shape.
 They do not ask for a typing judgment on the former or constructor type.
@@ -68,37 +68,61 @@ def directMinorBody (numCtors ordinal : Nat) : Option Expr → Expr
   | none => .bvar (numCtors-1-ordinal)
   | some A => .lam A (.app (.bvar (numCtors-ordinal)) (.bvar 0))
 
-structure DirectConstructor (ann : Nat → Option Nat) (before ΓR : Context)
-    (b : Block) (m : Member) (l : Level) (j : Nat) (c : Constructor) (minor : Expr) : Prop where
-  -- rule/inductive.rs:480–511,534–582
-  shape : ∃ field, DirectField ann before b m c l field ∧
-    minor = directMinor (.const c.index (universes b.numUniverses b.large.toNat)) j field ∧
-    LamPrefix m.recursor.type c.rhs (m.ctors.length + 1) (directMinorBody m.ctors.length j field)
-  -- rule/inductive.rs:69–146. Each equation uses its own opening.
-  equation : ∃ (prefixVars fields : List Expr) (openedRhs : Expr),
-    prefixVars.length = m.ctors.length + 1 ∧ fields.length = c.numFields ∧
-    LocalsAfter (prefixVars ++ fields) 0 ∧ CloseLam Abs openedRhs (prefixVars ++ fields) c.rhs ∧
-    let arity := b.numUniverses+b.large.toNat
+-- rule/inductive.rs:348–402,421–468 and 588–590. The typed field form
+-- requires Pos l, so it cannot occur in the Zero branch.
+def DirectElimination (b : Block) (m : Member) (l : Level) : Prop :=
+  (Pos l ∧ b.large = true ∧ m.isK = false) ∨
+    (Zero l ∧ b.large = (m.ctors.length == 1) ∧ m.isK = b.large)
+
+structure DirectRecursorShape (ΓR : Context) (b : Block) (m : Member)
+    (minorTypes : List Expr) : Prop where
+  -- rule/inductive.rs:371,464,535
+  minorCount : minorTypes.length = m.ctors.length
+  -- rule/inductive.rs:149–193,368–379,534–560,593–600
+  typeShape : m.recursor.type = .pi (directMotive b m)
+    (minorTypes.foldr Expr.pi (directResult b m))
+  -- rule/inductive.rs:62–66,362. Staged types are available.
+  formed : ∃ u, Check ΓR.1 ΓR.2 m.recursor.type (.sort u)
+
+-- rule/inductive.rs:69–146. Each equation uses its own opening.
+structure DirectEquation (ΓR : Context) (b : Block) (m : Member)
+    (c : Constructor) (prefixVars fields : List Expr) (openedRhs : Expr) : Prop where
+  -- rule/inductive.rs:74–80,666–675
+  prefixCount : prefixVars.length = m.ctors.length + 1
+  fieldCount : fields.length = c.numFields
+  -- rule/inductive.rs:81–86
+  localOrder : LocalsAfter (prefixVars ++ fields) 0
+  bodyShape : CloseLam Abs openedRhs (prefixVars ++ fields) c.rhs
+  -- rule/inductive.rs:87–99,107–146
+  check : let arity := b.numUniverses+b.large.toNat
     IndexedEquation ΓR arity prefixVars fields [] (.const m.recursor.index (universes arity 0))
       (apps (.const c.index (universes b.numUniverses b.large.toNat)) fields) c.rhs
 
+structure DirectConstructor (ann : Nat → Option Nat) (before ΓR : Context)
+    (b : Block) (m : Member) (l : Level) (j : Nat) (c : Constructor) (minor : Expr) : Prop where
+  shape : ∃ field,
+    -- rule/inductive.rs:480–511
+    DirectField ann before b m c l field ∧
+    -- rule/inductive.rs:534–561
+    minor = directMinor (.const c.index (universes b.numUniverses b.large.toNat)) j field ∧
+    -- rule/inductive.rs:563–582
+    LamPrefix m.recursor.type c.rhs (m.ctors.length + 1) (directMinorBody m.ctors.length j field)
+  equation : ∃ prefixVars fields openedRhs, DirectEquation ΓR b m c prefixVars fields openedRhs
+
 structure DirectMember (roles : Roles) (annotations : Nat → Option Nat) (before : Context)
     (b : Block) (m : Member) : Prop where
-  -- rule/inductive.rs:348–402,421–468
+  -- rule/inductive.rs:195–207,348–419
   single : b.members = [m]
   noParams : b.numParams = 0
   noIndices : m.numIndices = 0
   nonrecursive : b.recursive = false
   nonempty : 0 < m.ctors.length
-  -- DirectField.field needs Pos l, so it cannot occur in the Zero branch.
   shape : ∃ (l : Level) (minorTypes : List Expr),
-    m.former.type = .sort l ∧
-    ((Pos l ∧ b.large = true ∧ m.isK = false) ∨
-      (Zero l ∧ b.large = (m.ctors.length == 1) ∧ m.isK = b.large)) ∧
-    minorTypes.length = m.ctors.length ∧
-    m.recursor.type = .pi (directMotive b m) (minorTypes.foldr Expr.pi (directResult b m)) ∧
+    -- rule/inductive.rs:157,363–364
+    m.former.type = .sort l ∧ DirectElimination b m l ∧
     let ΓR := withTypes before b roles b.entries
-    (∃ u, Check ΓR.1 ΓR.2 m.recursor.type (.sort u)) ∧
+    DirectRecursorShape ΓR b m minorTypes ∧
+    -- rule/inductive.rs:421–468. The list stands for the direct-step chain.
     ∀ j c minor, m.ctors[j]? = some c → minorTypes[j]? = some minor →
       DirectConstructor annotations before ΓR b m l j c minor
 

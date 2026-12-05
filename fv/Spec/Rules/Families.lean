@@ -1,6 +1,6 @@
 /-
 Admission of a single nonrecursive family with or without indices by the
-family rule, or of an empty unindexed type by the direct empty rule.
+family rule, or of an unindexed type by the empty or nonempty direct rule.
 The constructor and minor lists are in declaration order.
 The typing, conversion and reduction premises use the core rules in
 Spec.Rules.Judgments, including the premises of the Rust rule change
@@ -11,10 +11,10 @@ Term rules from rule.rs:909–978 (telescope), rule/family.rs:187–244
 and block level), :617–624 (K), :745–803 (recursor shape), and :1033–1102
 (minors and equations), and rule/inductive.rs:110–146 (the family arm of
 recursor_check), inspected at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. The
-nonempty direct rule has its own certificate in Families/Direct.lean
-and is not yet attached here. Recursive fields, mutual blocks and nested
-blocks are outside these rules. Both steps publish a public block.
-On the family path, all slot observations are available throughout the step (store.rs:451–556).
+direct rules are in Families/Direct.lean. Recursive fields, mutual
+blocks and nested blocks are outside these rules. Every step publishes a public block.
+On the family path, all slot observations are available throughout
+the step (store.rs:451–556).
 The former's type is checked before new type facts. Its telescope and the
 constructors see the former (rule/family.rs:21–42,539–543,915).
 The constructors' and recursor's staged type facts are strictly after the
@@ -28,6 +28,12 @@ binders (rule/inductive.rs:11–46,62–66,149–193,195–227). It does not che
 type or any constructor judgments. It checks the recursor in the staged
 context and publishes no equations.
 
+The nonempty direct path likewise reads a literal sort and does not check
+the former's or constructors' types. Its unary field check uses the
+unshifted domain before any block type facts (rule/inductive.rs:229–261,
+:504–511). The recursor type and equations see the staged types. Each
+equation has its own prefix variables (rule/inductive.rs:69–103).
+
 The surrounding admission relation allocates fresh indices and names.
 It supplies roles after resolving external references in the preceding
 declarations. The caller supplies annotation arities from the same
@@ -36,7 +42,7 @@ at exact arity. Shared parameters reuse the former's variables
 (rule.rs:936–964). The opening relation counts those parameters and
 its caller supplies them as the first variables in the result.
 
-Added premises on the family path. The empty path adds none.
+Added premises on the family path. The direct paths add none.
 
 | Premise | Circuit change | Why an honest proof satisfies it |
 | --- | --- | --- |
@@ -48,7 +54,7 @@ Slot ranks, spans, seals, declaration commitments and axiom bookkeeping
 are omitted. So are the requirements that an inductive's name is not
 anonymous and that a macro-scoped inductive has a bare sort as its type
 (store.rs:491–496). The direct rule's field axiom-freedom check
-(rule/inductive.rs:238–243) is outside the present scope.
+(rule/inductive.rs:238–243) belongs to the circuit link.
 -/
 import Spec.Rules.Families.Direct
 
@@ -72,6 +78,18 @@ inductive FamilyStep (roles : Roles) (annotations : Nat → Option Nat) (before 
 
   | empty (m : Member)
       (family : EmptyMember roles (withColumns before b roles) b m)
+      -- Indices identify distinct entries. Freshness comes from the history.
+      (indexNames : (b.entries.map (·.constant.index)).Nodup)
+      -- store.rs::public_slot_names
+      (declNames : (b.entries.map (·.constant.name)).Nodup)
+      -- rule/inductive.rs:166–172
+      (recName : m.recursor.name = .str m.former.name "rec")
+      -- declaration_expr checks closed types and their universe arity (store.rs:123–127,476).
+      (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type) :
+      FamilyStep roles annotations before b (published roles before b)
+
+  | direct (m : Member)
+      (family : DirectMember roles annotations (withColumns before b roles) b m)
       -- Indices identify distinct entries. Freshness comes from the history.
       (indexNames : (b.entries.map (·.constant.index)).Nodup)
       -- store.rs::public_slot_names
