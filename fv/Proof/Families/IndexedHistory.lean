@@ -1,3 +1,4 @@
+import Proof.Families.MutualHistory
 import Proof.Families.RecursiveHistory
 import Proof.Families.EmptyAdmission
 import Proof.Families.DirectHistory
@@ -128,6 +129,8 @@ theorem extendNonrecursiveFamily {V : Type _} [ConLeche.SetTheory V]
         (by simpa [family.single] using Nat.pos_of_ne_zero zero) fresh rolesNone ordinary pinned
   | recursive member family indices _ _ types bodies =>
     exact extendRecursiveFamily before history family indices types bodies fresh rolesNone ordinary pinned
+  | «mutual» layout family indices _ _ types bodies =>
+    exact extendMutualFamily before history family indices types bodies fresh rolesNone ordinary pinned
   | empty member family indices _ _ types =>
     exact extendPlainFamily before history
       (family.toIndexed annotations (types _ (formerEntry family.single))) indices types

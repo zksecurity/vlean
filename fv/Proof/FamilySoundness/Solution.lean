@@ -1,3 +1,4 @@
+import Proof.Families.MutualHistoryWitness
 import Proof.Families.MutualCertificateWitness
 import Proof.Families.ListStepWitness
 import Proof.Families.RecursiveTreeStepWitness
@@ -207,8 +208,10 @@ theorem recursiveFunctionFieldWitness :
 theorem mutualCertificateWitness :
     let roles := Core.Admission.Reserved.roles (fun _ => none)
     let annotations := Core.Admission.Reserved.annotations (fun _ => none)
-    ∃ (b : Block) (L : MutualLayout) (t f : Member) (node nil cons : Constructor),
+    ∃ (b : Block) (L : MutualLayout) (t f : Member) (node nil cons : Constructor) (Γ : Context),
       MutualFamily roles annotations (withColumns Core.Admission.empty b roles) b L ∧
+      FamilyStep roles annotations Core.Admission.empty b Γ ∧
+      Core.Admission.Admits [.family b] Γ ∧
       b.numUniverses = 1 ∧ b.numParams = 1 ∧ b.members = [t,f] ∧
       b.large = true ∧ b.recursive = true ∧ t.numIndices = 0 ∧ f.numIndices = 0 ∧
       t.ctors = [node] ∧ f.ctors = [nil,cons] ∧ node.numFields = 2 ∧ nil.numFields = 0 ∧ cons.numFields = 2 ∧
@@ -255,6 +258,9 @@ theorem mutualCertificateWitness :
         nil.rhs = binderTypes.foldr Expr.lam (.bvar 1) ∧
         cons.rhs = binderTypes.foldr Expr.lam (.lam (.app T (.bvar 5)) (.lam (.app F (.bvar 6))
           (apps (.bvar 2) [.bvar 1,.bvar 0,apps RT (front ++ [.bvar 1]),apps RF (front ++ [.bvar 0])])))) := by
-  exact Example.TreeForest.certificateWitness
+  apply Example.TreeForest.historyWitness
+  exact .mutual Example.TreeForest.layout Example.TreeForest.historyCertificate
+    Example.TreeForest.indexNames Example.TreeForest.declNames Example.TreeForest.recNames
+    Example.TreeForest.typeBounds Example.TreeForest.ruleBounds
 
 end VLean.FamilySoundness
