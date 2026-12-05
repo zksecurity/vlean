@@ -74,7 +74,8 @@ def Sequential (V : Type _) [ConLeche.SetTheory V] :
       else Sequential V rest (d :: prior) a
     | _ => Sequential V rest (d :: prior) a
 
-/-- Soundness covers user families and nonrecursive Eq and Bool blocks
+/-- Every admitted family with only unprotected entries is covered, including
+the general recursive arm. Nonrecursive Eq and Bool are covered when
 authenticated by admission. Quotient steps require canonical Eq. -/
 def Covered : Declaration → Prop
   | .point p => p.name ∈ Reserved.protectedNames →

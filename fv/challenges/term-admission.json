@@ -21,7 +21,11 @@
     "VLean.TermAdmission.reservedBoolEliminationWitness",
     "VLean.TermAdmission.reservedBoolBothArmsWitness",
     "VLean.TermAdmission.userRecursiveEliminationWitness",
-    "VLean.TermAdmission.mixedDirectRecursiveWitness"
+    "VLean.TermAdmission.mixedDirectRecursiveWitness",
+    "VLean.TermAdmission.userListEliminationWitness",
+    "VLean.TermAdmission.functionFieldEliminationWitness",
+    "VLean.TermAdmission.userRecursiveIndexedWitness",
+    "VLean.TermAdmission.reservedListWitness"
   ],
   "permitted_axioms": [
     "propext",
