@@ -11,7 +11,9 @@ Coverage includes ordinary points and the four supported protected points
 optParam, outParam, semiOutParam and eagerReduce. It includes authenticated
 Eq, Bool and Nat, the four quotient steps, and families without protected entries,
 including the indexed, empty, direct, direct recursive and general recursive
-cases, each with a single member. For a general recursive family the model
+single-member cases and mutual blocks. Mutual admission is witnessed in
+FamilySoundness.mutualCertificateWitness. Nested blocks are not in the
+admission relation. For a general recursive family the model
 gives sets at the indices, closed under constructors, with a recursor
 satisfying its equations. The conclusion does not assert least fixed points.
 Canonical Nat supplies the Nat and constructor addresses and class 15 on
@@ -73,6 +75,10 @@ Check the stripped annotation is a type            Opens.pi.typed, when changed
 Check opened index domains are types               IndexedFormerOpening.indexDomainSorts
 Close equations over recursor universes            FamilyStep.bodies
 Separate recursive fields from later domains and indices  RecursiveConstructor.shape (RecursiveSeparation)
+
+The mutual arm has the same opened-index, equation-closure and
+recursive-separation premises, in MutualFormerOpening.indexDomainSorts,
+FamilyStep.mutual and MutualConstructor.separation.
 
 The direct and empty paths are the cases in rule/inductive.rs. Its field
 axiom-set checks are outside the term-level abstraction.

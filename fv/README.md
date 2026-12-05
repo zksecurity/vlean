@@ -4,8 +4,8 @@ Core soundness interprets scoped checking, inference, reduction and equality
 in a con-leche set model under explicit lookup agreements. Term admission
 constructs such a model, including its lookup agreements, for covered histories
 whose axioms are satisfiable in sequence. It covers ordinary points and four
-protected point definitions, unprotected single-member families including
-general recursive ones, canonical Eq, Bool and Nat, and the four quotient steps.
+protected point definitions, unprotected single-member and mutual families,
+canonical Eq, Bool and Nat, and the four quotient steps. It does not cover nested blocks.
 Sequential satisfiability ranges over all interpretations consistent with
 earlier axiom choices, not just least fixed points.
 
@@ -35,8 +35,9 @@ Read the trusted files in this order:
    the translation and its interface with the model.
 3. Spec/CoreSoundness/Claims.lean and Spec/CoreSoundness/Challenge.lean
    for the semantic conclusions.
-4. Spec/TermAdmission/PointDeclarations.lean, Spec/Rules/Families.lean and
-   Spec/Rules/Families/Recursive.lean for declaration steps. Under
+4. Spec/TermAdmission/PointDeclarations.lean and Spec/Rules/Families.lean
+   for declaration steps, including Families/Recursive.lean and
+   Families/Mutual.lean for recursive blocks. Under
    Spec/TermAdmission, Admitted.lean and Challenge.lean give admitted
    histories and their claims. Reserved.lean and ReservedFamilies.lean
    hold the identity records and use the translation in step 2.
