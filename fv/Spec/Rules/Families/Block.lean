@@ -78,11 +78,10 @@ private def Entry.kind (e : Entry) : SlotKind :=
   | .ctor .. => .ctorSlot
   | .recursor _ => .recursorSlot
 
--- Only previously typed constants and the listed declarations may be
--- consulted at this stage. The last operand of the old core relations
--- carries no information in a term-level declaration.
+-- Slot classifications and address observations exist throughout the
+-- declaration. Only a stage's typed entries are available as premises.
 def withTypes (base : Context) (b : Block) (roles : Roles) (entries : List Entry) : Context :=
-  let atKey (c : Nat) := entries.find? fun e => e.constant.index == c
+  let atKey (c : Nat) := b.entries.find? fun e => e.constant.index == c
   let column {α : Type} (old : Nat → α) (value : Entry → α) (c : Nat) :=
     ((atKey c).map value).getD (old c)
   let role (e : Entry) := roles b e.position
@@ -105,6 +104,10 @@ def withTypes (base : Context) (b : Block) (roles : Roles) (entries : List Entry
    { ds with
     universeCount := column ds.universeCount (·.universes)
     isInd := column ds.isInd fun e => match e.position with | .former _ => true | _ => false })
+
+def withColumns (base : Context) (b : Block) (roles : Roles) : Context :=
+  let fixed := withTypes base b roles []
+  ({ fixed.1 with constType := base.1.constType },fixed.2)
 
 def published (roles : Roles) (base : Context) (b : Block) : Context :=
   let (s, ds) := withTypes base b roles b.entries

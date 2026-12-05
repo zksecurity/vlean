@@ -10,6 +10,11 @@ and block level), :617–624 (K), :745–803 (recursor shape), and :1033–1102
 (minors and equations), and rule/inductive.rs:110–146 (the family arm of
 recursor_check), inspected at c192d6dd. The separate direct and empty
 rules are outside this relation. This rule publishes a public block.
+All slot observations are available throughout the step (store.rs:451–556).
+The former's type is checked before new type facts. Its telescope and the
+constructors see the former (rule/family.rs:21–42,539–543,915).
+The recursor type and equation checks can see all the block's types
+(rule/family.rs:635–636,917–928). The step then publishes the recursor equations.
 
 The surrounding admission relation allocates fresh indices and names.
 It supplies roles after resolving external references in the preceding
@@ -126,11 +131,10 @@ structure PlainMember (roles : Roles) (annotations : Nat → Option Nat) (before
     let pre := params ++ motive :: minors
     let major := Expr.fvar majorDepth majorType
     let ΓF := withTypes before b roles b.formers
-    let ΓC := withTypes before b roles (b.formers ++ b.constructors)
     let ΓR := withTypes before b roles b.entries
     params.length = b.numParams ∧ LocalsAfter (pre ++ [major]) 0 ∧
-    LInst m.former.type us shifted ∧ Opens annotations before false 0 shifted params pdoms terminal ∧
-    Reduces before terminal (.sort result) ∧
+    LInst m.former.type us shifted ∧ Opens annotations ΓF false 0 shifted params pdoms terminal ∧
+    Reduces ΓF terminal (.sort result) ∧
     BlockLevel result blockLevel ∧
     b.large = (positive blockLevel || m.ctors.isEmpty || (m.ctors.length == 1 && erasure.all id)) ∧
     m.isK = (blockLevel.isZero && m.ctors.length == 1 && m.ctors.all (fun c => c.numFields == 0)) ∧
@@ -138,10 +142,11 @@ structure PlainMember (roles : Roles) (annotations : Nat → Option Nat) (before
     (∀ (i : Nat) c x flag, m.ctors[i]? = some c → minors[i]? = some x → erasure[i]? = some flag →
       PlainConstructor annotations ΓF ΓR b m c params pre motive x blockLevel flag) ∧
     ClosePi Abs (.app motive major) (pre ++ [major]) m.recursor.type ∧
-    ∃ u, Check ΓC.1 ΓC.2 m.recursor.type (.sort u)
+    ∃ u, Check ΓR.1 ΓR.2 m.recursor.type (.sort u)
 
 inductive FamilyStep (roles : Roles) (annotations : Nat → Option Nat) (before : Context) (b : Block) : Context → Prop
-  | plain (m : Member) (family : PlainMember roles annotations before b m)
+  | plain (m : Member)
+      (family : PlainMember roles annotations (withColumns before b roles) b m)
       (indexNames : (b.entries.map (·.constant.index)).Nodup)
       (declNames : (b.entries.map (·.constant.name)).Nodup)
       (recName : m.recursor.name = .str m.former.name "rec")
