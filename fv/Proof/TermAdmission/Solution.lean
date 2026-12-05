@@ -1,4 +1,7 @@
-import Proof.TermAdmission.SequentialHistory
+import Proof.TermAdmission.SequentialFamily
+import Proof.Families.IndexedHistory
+import Proof.TermAdmission.EnumerationElimination
+import Proof.TermAdmission.ReservedEquality
 import Proof.TermAdmission.ProtectedPoints
 import Proof.TermAdmission.Enumeration
 import Proof.TermAdmission.QuotientExample
@@ -15,16 +18,17 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h
     (ax : Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty)) :
     ∃ (a : Nat → List Nat → V) (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
       Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
+      CoreSoundness.Agreements Γ.1 Γ.2 n E ∧
       (∀ φ r, CoreSoundness.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
       ∀ e : Expr, e.fvb = 0 → ¬Core.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
   obtain ⟨a,⟨s⟩⟩ := buildSequentialHistory h.reaches ax (fun p mem protectedName => by
     rcases List.mem_cons.mp (coverage (.point p) mem protectedName) with eq | tail
     · exact PointInstallName.wrapper (List.mem_cons.mpr (.inl eq))
-    · exact PointInstallName.wrapper (.tail _ (.tail _ tail))) (fun _ {prior _ _ b} suffix => by
-      obtain ⟨later,eq⟩ := suffix
-      have impossible : False := coverage (.family b) (eq ▸ List.mem_append_right _ (.head _))
-      exact impossible.elim)
-  exact ⟨a,_,s.env,s.model,s.interprets,s.claims⟩
+    · exact PointInstallName.wrapper (.tail _ (.tail _ tail))) (fun valuation =>
+      familyExtensionsOfPlain h.reaches (fun b mem => coverage (.family b) mem)
+        Families.extendNonrecursiveFamily valuation)
+  obtain ⟨types,full,consistent⟩ := s.claims
+  exact ⟨a,_,s.env,s.model,s.interprets,types,s.agreements,full,consistent⟩
 
 open ConLeche.Model
 open ConLeche.SetTheory hiding empty
