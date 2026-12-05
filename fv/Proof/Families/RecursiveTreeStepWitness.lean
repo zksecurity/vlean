@@ -1,4 +1,4 @@
-import Proof.Families.RecursiveTreeHistoryExample
+import Proof.Families.RecursiveTreeCanonical
 
 set_option autoImplicit false
 namespace VLean.Core.Families.Example.FunctionTreeAfter
@@ -26,6 +26,20 @@ theorem stepWitness
       ctor.numFields = 2 ∧
       ctor.type = .pi (.pi (.const tagMember.former.index []) (.const m.former.index []))
         (.pi (.const tagMember.former.index []) (.const m.former.index [])) ∧
+      (
+        let D := Expr.const tagMember.former.index []
+        let T := Expr.const m.former.index []
+        let N := Expr.const ctor.index []
+        let R := Expr.const m.recursor.index [.param 0]
+        let motiveTy := Expr.pi T (.sort (.param 0))
+        let minorTy := Expr.pi (.pi D T) (.pi D
+          (.pi (.pi D (.app (.bvar 3) (.app (.bvar 2) (.bvar 0))))
+            (.app (.bvar 3) (apps N [.bvar 2,.bvar 1]))))
+        m.former.type = .sort (.succ .zero) ∧
+        m.recursor.type = .pi motiveTy (.pi minorTy (.pi T (.app (.bvar 2) (.bvar 0)))) ∧
+        ctor.rhs = .lam motiveTy (.lam minorTy (.lam (.pi D T) (.lam D
+          (apps (.bvar 2) [.bvar 1,.bvar 0,.lam D (apps R [.bvar 4,.bvar 3,.app (.bvar 2) (.bvar 0)])]))))) ∧
+      after.1.recData m.recursor.index 2 0 0 ∧ after.2.ctorData ctor.index 0 2 0 ∧
       after.2.indData m.former.index 0 0 1 1 ∧
       after.2.recItem m.recursor.index 0 2 ctor.index ctor.rhs ∧
       (∀ p q, ¬ after.2.recK m.recursor.index p q) := by
@@ -40,7 +54,9 @@ theorem stepWitness
     rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,by decide,rfl,rfl,rfl,rfl,
     ⟨recursiveCertificate,step⟩,
     Admits.family priorAdmitted freshEntries newNames authentic step,
-    rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,?_,?_,?_⟩
+    rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,canonicalDeclarations,?_,?_,?_,?_,?_⟩
+  · exact .inr ⟨member,List.mem_singleton_self _,rfl,rfl,rfl⟩
+  · exact .inr ⟨member,List.mem_singleton_self _,ctor,List.mem_singleton_self _,rfl,rfl,rfl⟩
   · exact .inr ⟨member,List.mem_singleton_self _,rfl,rfl,rfl,rfl,rfl⟩
   · exact .inr ⟨member,List.mem_singleton_self _,ctor,rfl,rfl,rfl,rfl,rfl⟩
   · intro p q h
