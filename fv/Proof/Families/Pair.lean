@@ -7,6 +7,7 @@ open CoreSoundness
 open CoreSoundness.Recursive (baseFull)
 
 def one := Level.succ .zero
+def blockSort := Level.imax .zero one
 def type₀ := Expr.sort one
 def u := Level.param 0
 def former := Expr.const 4 []
@@ -61,10 +62,18 @@ private theorem formerFormed : HasSort Γ formerTy (.succ one) :=
   ⟨_, piCheck (Γ := Γ) (A := type₀) (B := type₀) (baseFull (.check_sort _ ⟨rfl,rfl⟩))
     (baseFull (.check_sort _ ⟨rfl,rfl⟩)) (.limax_same _) rfl, .inl rfl⟩
 
-private theorem fieldFormed : HasSort Γ a one ∧ Leq one one := by
-  have normal : LNorm one one :=
-    .lnorm_atom one .zero 1 (.loffset_succ _ _ _ (.loffset_base _ (fun _ h => nomatch h))) (.inl rfl)
-  exact ⟨⟨_,baseFull (.check_fvar _ _ ⟨rfl,rfl⟩),.inl rfl⟩,.geq_eq _ _ _ normal normal⟩
+private theorem oneOffset : LOffset one .zero 1 :=
+  .loffset_succ _ _ _ (.loffset_base _ (fun _ h => nomatch h))
+
+private theorem oneNorm : LNorm one one := .lnorm_atom _ _ _ oneOffset (.inl rfl)
+
+private theorem blockSortNorm : LNorm blockSort one :=
+  .lnorm_imax _ _ _ _ _ _ _ _ _ _ (.loffset_base _ (fun _ h => nomatch h))
+    (.lnorm_atom _ _ 0 (.loffset_base _ (fun _ h => nomatch h)) (.inl rfl))
+    oneNorm (.limax_zero_l _) oneOffset oneOffset
+
+private theorem fieldFormed : HasSort Γ a one ∧ Leq one blockSort :=
+  ⟨⟨_,baseFull (.check_fvar _ _ ⟨rfl,rfl⟩),.inl rfl⟩,.geq_eq _ _ _ blockSortNorm oneNorm⟩
 
 private theorem constructorFormed (g : Checked.Check Γ.1 Γ.2 former formerTy) :
     HasSort Γ ctorTy (.succ one) := by
@@ -195,7 +204,7 @@ private theorem ruleClosed : CloseLam Abs (apps minor [x,y]) (pre ++ [x,y]) rhs 
 
 private theorem constructorAdmission (annotations : Nat → Option Nat) (Γ : Context) :
     PlainConstructor annotations (withTypes Γ block roles block.formers)
-      (withTypes Γ block roles block.entries) block member ctor [a] pre mot minor one false := by
+      (withTypes Γ block roles block.entries) block member ctor [a] pre mot minor blockSort false := by
   constructor
   · exact ⟨_,constructorFormed (monoConst (publishedType Γ fe (.head _)) rfl rfl rfl)⟩
   · let body := Expr.app (.app (.bvar 2) (.bvar 1)) (.bvar 0)
@@ -224,8 +233,8 @@ theorem admission (annotations : Nat → Option Nat) (Γ : Context) :
   apply FamilyStep.plain member
   · refine ⟨rfl,rfl,rfl,⟨_,formerFormed⟩,
       .occurs_pi _ _ _ false false (.occurs_leaf _ _ rfl) (.occurs_leaf _ _ rfl),?_⟩
-    refine ⟨one,[a],[type₀],[minor],1,3,formerTy,type₀,[false],rfl,ordered,
-      .linst_skip _ _ rfl rfl,formerOpen,.inl rfl,rfl,rfl,rfl,rfl,?_,recClosed,?_⟩
+    refine ⟨one,blockSort,[a],[type₀],[minor],1,3,formerTy,type₀,[false],rfl,ordered,
+      .linst_skip _ _ rfl rfl,formerOpen,.inl rfl,.inr ⟨one,oneNorm,blockSortNorm⟩,rfl,rfl,rfl,rfl,?_,recClosed,?_⟩
     · intro i c z flag hc hz hf
       cases i with
       | zero =>

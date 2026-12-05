@@ -70,7 +70,7 @@ theorem installSyntacticFormer {b : Block} {member : Member} {roles : Roles} {Γ
       E.find? cv.name = some (.indInfo cv caps) ∧ m'.lfpBlocks = m.lfpBlocks := by
   dsimp only
   let cv := member.former.translate names (familyFormals b.numUniverses)
-  apply installFormer family closed (singleBlock b member names cv.type result) [[]] (Nat.zero_lt_succ 0) names _ rfl
+  apply installFormer family.formed closed (singleBlock b member names cv.type result) [[]] (Nat.zero_lt_succ 0) names _ rfl
     (by change (familyFormals _).length = _; simp [familyFormals]) rfl domains result
     _ (fun _ => rfl) m (fun _ => rfl) ag fresh ordinary lit op divmod off cover
   change _root_.ConLeche.Expr.stripPis (b.numParams + member.numIndices) cv.type = _

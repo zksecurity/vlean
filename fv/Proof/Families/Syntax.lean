@@ -48,7 +48,7 @@ theorem PlainMember.constructorSyntax {b : Block} {m : Member} {roles : Roles} {
   have members : p.memberNames = [n.constant m.former.index] := rfl
   have lps : p.lps = familyFormals b.numUniverses := rfl
   have nP : p.nP = b.numParams := rfl
-  obtain ⟨w,params,pd,minors,md,k,shifted,endTy,erase,np,order,_,_,_,_,_,nm,ne,ctors,_⟩ := family.shape
+  obtain ⟨w,l,params,pd,minors,md,k,shifted,endTy,erase,np,order,_,_,_,_,_,_,nm,ne,ctors,_⟩ := family.shape
   have lm : j < minors.length := by omega
   have le : j < erase.length := by omega
   have certified := ctors j c (minors[j]) (erase[j])

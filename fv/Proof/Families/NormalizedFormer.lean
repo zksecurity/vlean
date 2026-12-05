@@ -84,6 +84,71 @@ def preparedFormer (b : Block) (n : Names) (t : Expr) (xs : List Expr) (w : Leve
 def preparedLevel (b : Block) (n : Names) (w : Level) : ConLeche.Level :=
   formalLevel (familyFormals b.numUniverses) (level (declarationNames n b.recFormals) w)
 
+theorem normalizeFormer {annotations : Nat → Option Nat} {Γ : Context} {b : Block} {member : Member} {shifted terminal : Expr} {params pd : List Expr}
+    {w : Level} {k : Nat} (count : params.length = k)
+    (formed : ∃ u, HasSort Γ member.former.type u) (closed : Closed b.numUniverses member.former.type)
+    (subst : LInst member.former.type (universes b.numUniverses b.large.toNat) shifted)
+    (opening : Opens annotations Γ false 0 shifted params pd terminal) (endSort : Reduces Γ terminal (.sort w))
+    (n : Names) {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
+    (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n env) :
+    let cv := member.former.translate n (familyFormals b.numUniverses)
+    let normalized := preparedFormer b n member.former.type params w
+    let result := preparedLevel b n w
+    ∃ domains, normalized.stripPis k = some (domains,.sort result) ∧
+      (∀ φ, evalS m.M φ cv.type = evalS m.M φ normalized) ∧
+      (ConLeche.formerDefHeaded cv = false → cv.type = normalized) := by
+  intro cv normalized result
+  let ps := familyFormals b.numUniverses
+  let ns := declarationNames n b.recFormals
+  let norm := ConLeche.closeTelescope (binderDomains ns emptyWorld params) 0 (.sort (level ns w))
+  have instEq : term ns id shifted = cv.type := translatedShift b n id subst
+  have shiftBounds {e e' : Expr} {us : List Level} (h : LInst e us e') :
+      e'.fvb = e.fvb ∧ e'.lbr = e.lbr := by
+    induction h <;> simp_all [Expr.lbr,Expr.fvb]
+  have cb := shiftBounds subst
+  obtain ⟨_,formed⟩ := formed
+  have checked := formed.closedDenotation m (agreementsAtFormals (Γ := Γ) ag (familyFormals b.numUniverses)) closed
+  obtain ⟨⟨ds,st⟩,ev⟩ := normalizedFormer opening endSort ns m (agreementsAtFormals (Γ := Γ) ag b.recFormals)
+    ⟨cb.1.trans closed.1,cb.2.trans closed.2.1⟩ (fun φ => instEq.symm ▸ checked φ)
+  change norm.stripPis params.length = _ at st
+  rw [count] at st
+  rw [instEq] at ev
+  let selected := if (ConLeche.formerResSort cv.type).isSome then cv.type else norm
+  have declared : ConLeche.formerDefHeaded cv = false → cv.type = selected := by
+    cases hr : ConLeche.formerResSort cv.type <;> simp [ConLeche.formerDefHeaded,selected,hr]
+  have selectedSpine : ∃ doms, selected.stripPis k = some (doms,.sort (level ns w)) := by
+    unfold selected
+    split
+    next h =>
+      rw [← count]
+      exact visibleFormer subst opening endSort n h
+    next => exact ⟨ds,st⟩
+  have selectedEval (φ) : evalS m.M φ cv.type = evalS m.M φ selected := by
+    unfold selected
+    split
+    · rfl
+    · exact ev φ
+  obtain ⟨doms,hdoms⟩ := selectedSpine
+  have bounded : cv.type.allLevelParamsDefined ps = true :=
+    templateLevels n ps _ (by simpa [ps,familyFormals] using closed.2.2)
+  have read (φ) : evalS m.M φ cv.type = evalS m.M φ normalized := by
+    change _ = evalS _ _ (formalTerm ps selected)
+    rw [show evalS m.M φ (formalTerm ps selected) = evalS m.M (restrictLv ps φ) selected from formalTerm_eval ..,
+      ← selectedEval]
+    exact eval_congr_φ (fun p hp => by simp [restrictLv,hp]) _ bounded
+  have raw (h : ConLeche.formerDefHeaded cv = false) : cv.type = normalized := by
+    change cv.type = formalTerm ps selected
+    rw [← declared h,formalTerm_id ps cv.type bounded]
+  have spine := formalTerm_spine hdoms ps
+  exact ⟨_,spine,read,raw⟩
+
+theorem BlockLevel.eval {u v : Level} (same : BlockLevel u v) (n : Names) (φ : ConLeche.Name → Nat) :
+    (level n u).eval φ = (level n v).eval φ := by
+  rcases same with rfl | ⟨_,left,right⟩
+  · rfl
+  · rw [readLevel,readLevel]
+    exact (normValue _ left).trans (normValue _ right).symm
+
 -- The two premises formerly supplied by the block reader (exposed Pi
 -- telescope and semantic equality to the declared former) follow from
 -- the staged term rule, including when a cursor reduces before opening.
@@ -113,52 +178,11 @@ theorem PlainMember.installFormer {roles annotations Γ b member}
         LfpCover m' [cv.name] ∧ m'.M cv.name = (BlockData.ofRun m.M p [[]]).formerLeaf 0 ∧
         E.find? cv.name = some (.indInfo cv caps) ∧ m'.lfpBlocks = m.lfpBlocks := by
   intro cv normalized result
-  let ps := familyFormals b.numUniverses
-  let ns := declarationNames n b.recFormals
-  let norm := ConLeche.closeTelescope (binderDomains ns emptyWorld params) 0 (.sort (level ns w))
-  have instEq : term ns id shifted = cv.type := translatedShift b n id subst
-  have shiftBounds {e e' : Expr} {us : List Level} (h : LInst e us e') :
-      e'.fvb = e.fvb ∧ e'.lbr = e.lbr := by
-    induction h <;> simp_all [Expr.lbr,Expr.fvb]
-  have cb := shiftBounds subst
-  obtain ⟨_,formed⟩ := family.formed
-  have checked := formed.closedDenotation m (agreementsAtFormals (Γ := Γ) ag (familyFormals b.numUniverses)) closed
-  obtain ⟨⟨ds,st⟩,ev⟩ := normalizedFormer opening endSort ns m (agreementsAtFormals (Γ := Γ) ag b.recFormals)
-    ⟨cb.1.trans closed.1,cb.2.trans closed.2.1⟩ (fun φ => instEq.symm ▸ checked φ)
-  change norm.stripPis params.length = _ at st
-  rw [np] at st
-  rw [instEq] at ev
-  let selected := if (ConLeche.formerResSort cv.type).isSome then cv.type else norm
-  have declared : ConLeche.formerDefHeaded cv = false → cv.type = selected := by
-    cases hr : ConLeche.formerResSort cv.type <;> simp [ConLeche.formerDefHeaded,selected,hr]
-  have selectedSpine : ∃ doms, selected.stripPis b.numParams = some (doms,.sort (level ns w)) := by
-    unfold selected
-    split
-    next h =>
-      rw [← np]
-      exact visibleFormer subst opening endSort n h
-    next => exact ⟨ds,st⟩
-  have selectedEval (φ) : evalS m.M φ cv.type = evalS m.M φ selected := by
-    unfold selected
-    split
-    · rfl
-    · exact ev φ
-  obtain ⟨doms,hdoms⟩ := selectedSpine
-  have bounded : cv.type.allLevelParamsDefined ps = true :=
-    templateLevels n ps _ (by simpa [ps,familyFormals] using closed.2.2)
-  have read (φ) : evalS m.M φ cv.type = evalS m.M φ normalized := by
-    change _ = evalS _ _ (formalTerm ps selected)
-    rw [show evalS m.M φ (formalTerm ps selected) = evalS m.M (restrictLv ps φ) selected from formalTerm_eval ..,
-      ← selectedEval]
-    exact eval_congr_φ (fun p hp => by simp [restrictLv,hp]) _ bounded
-  have raw (h : ConLeche.formerDefHeaded cv = false) : cv.type = normalized := by
-    change cv.type = formalTerm ps selected
-    rw [← declared h,formalTerm_id ps cv.type bounded]
-  have spine := formalTerm_spine hdoms ps
-  refine ⟨_,spine,read,raw,?_⟩
-  apply VLean.Core.Families.installFormer family closed (singleBlock b member n normalized result) [[]]
+  obtain ⟨domains,spine,read,raw⟩ := normalizeFormer np family.formed closed subst opening endSort n m ag
+  refine ⟨domains,spine,read,raw,?_⟩
+  apply VLean.Core.Families.installFormer family.formed closed (singleBlock b member n normalized result) [[]]
     (Nat.zero_lt_succ 0) n cv rfl (by change (familyFormals _).length = _; simp [familyFormals])
-    rfl (doms.map (formalTerm ps)) result _ (fun _ => rfl) m read (agreementsAtFormals (Γ := Γ) ag (familyFormals b.numUniverses)) fresh ordinary literal op divmod off cover
+    rfl domains result _ (fun _ => rfl) m read (agreementsAtFormals (Γ := Γ) ag (familyFormals b.numUniverses)) fresh ordinary literal op divmod off cover
   change normalized.stripPis (b.numParams + member.numIndices) = _
   rw [family.indexFree,Nat.add_zero]
   exact spine

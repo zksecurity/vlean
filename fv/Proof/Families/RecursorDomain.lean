@@ -19,7 +19,7 @@ theorem PlainMember.comparands {b : Block} {m : Member} {roles : Roles} {Γ : Co
       ConLeche.recFireComparands (blockRule b n c) b.numParams b.recFormals us (familyFormals b.numUniverses)
         (args ++ [major]) b.recPrefix = (vs,dom.getAppArgs.take b.numParams) := by
   let ns := declarationNames n b.recFormals
-  obtain ⟨w,params,pd,minors,md,k,shifted,z,erase,np,order,_,_,_,_,_,nm,_,_,cl,_⟩ := family.shape
+  obtain ⟨w,l,params,pd,minors,md,k,shifted,z,erase,np,order,_,_,_,_,_,_,nm,_,_,cl,_⟩ := family.shape
   let u := universes b.numUniverses b.large.toNat
   let majTy := apps (.const m.former.index u) params
   let mot := Expr.fvar md (.pi majTy (.sort (if b.large then .param 0 else .zero)))

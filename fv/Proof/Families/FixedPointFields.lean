@@ -10,11 +10,12 @@ open CoreSoundness Locality VLean.TermAdmission ConLeche.Model ConLeche.Sem ConL
 -- the second. Reference locality and agreement identify their parameters.
 theorem PlainConstructor.fixedPointFields {Γ ΓF ΓR : Context} {roles : Roles}
     {ann : Nat → Option Nat} {b : Block} {member : Member} {c : Constructor}
-    {params pre pd : List Expr} {motive minor shifted z : Expr} {w : Level} {erased : Bool}
+    {params pre pd : List Expr} {motive minor shifted z : Expr} {w l : Level} {erased : Bool}
     (family : PlainMember roles ann Γ b member)
     (shift : LInst member.former.type (universes b.numUniverses b.large.toNat) shifted)
     (opening : Opens ann Γ false 0 shifted params pd z)
-    (ctor : PlainConstructor ann ΓF ΓR b member c params pre motive minor w erased)
+    (ctor : PlainConstructor ann ΓF ΓR b member c params pre motive minor l erased)
+    (levels : BlockLevel w l)
     (fClosed : Closed b.numUniverses member.former.type) (cClosed : Closed b.numUniverses c.type)
     (n : Names) {V : Type _} [ConLeche.SetTheory V] {E EF : ConLeche.Env} (m : EnvModel V E)
     (mF : EnvModel V EF) (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n E)
@@ -52,8 +53,9 @@ theorem PlainConstructor.fixedPointFields {Γ ΓF ΓR : Context} {roles : Roles}
     exact teleEq_trans shape eqPrior.symm
   · intro values fit positive
     obtain ⟨η,hw⟩ := positive
-    rw [show result.eval φ = (level ns w).eval ψ from formalLevel_eval ..,
+    rw [show result.eval φ = (level ns w).eval ψ from formalLevel_eval ..,levels.eval ns ψ,
       evalTele_congr_φ agrees c.numFields _ (piBody_allLevelParamsDefined params.length types)]
-    exact size values (eqPrior.fitsS_iff.mp fit) ⟨restrictLv ps η,formalLevel_eval ps η (level ns w) ▸ hw⟩
+    refine size values (eqPrior.fitsS_iff.mp fit) ⟨restrictLv ps η,?_⟩
+    rwa [← levels.eval ns,← formalLevel_eval ps η (level ns w)]
 
 end VLean.Core.Families

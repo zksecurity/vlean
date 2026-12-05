@@ -165,8 +165,8 @@ theorem admission (annotations : Nat → Option Nat) (Γ : Context) :
   apply FamilyStep.plain member
   · refine ⟨rfl,rfl,rfl,?_,.occurs_leaf _ _ rfl,?_⟩
     · exact ⟨_,_,baseFull (.check_sort _ ⟨rfl,rfl⟩),Or.inl rfl⟩
-    · refine ⟨typeSort,[],[],[leftMinor,rightMinor],0,3,.sort typeSort,.sort typeSort,
-        [true,true],rfl,ordered,.linst_skip _ _ rfl rfl,.nil _ rfl,Or.inl rfl,
+    · refine ⟨typeSort,typeSort,[],[],[leftMinor,rightMinor],0,3,.sort typeSort,.sort typeSort,
+        [true,true],rfl,ordered,.linst_skip _ _ rfl rfl,.nil _ rfl,Or.inl rfl,Or.inl rfl,
         rfl,rfl,rfl,rfl,?_,closedRecursor,recursorFormed Γ⟩
       intro i c x flag hc hx hf
       cases i with
