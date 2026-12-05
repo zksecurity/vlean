@@ -8,7 +8,7 @@ open ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory
 /-! Generic value transport for restoring a private stage's terms into a
 public model. A whole application of a private head to the exact parameter
 variables `b, …, b+p-1` is replaced by an image (`ConLeche.Expr.replaceApps`). With
-`p = 0` the same replacement renames constants. The only semantic premise is
+`p = 0` the same replacement renames constants. The semantic bridge is
 `images`: each image, read in the public model, is the private head's value
 at those parameters. Nothing here asserts that a nested declaration supplies
 such images. -/
