@@ -68,4 +68,28 @@ theorem evalClearTotal {M M' : ConLeche.Name → List Nat → V} (names : List C
     exact ihB bodyClear _
   | proj c i a ih => simp only [eval_proj,ih clear ρ]
 
+theorem evalTeleClearTotal {M M' : ConLeche.Name → List Nat → V} (names : List ConLeche.Name)
+    (agree : ∀ c, names.contains c = false → M c = M' c)
+    (literals : ∀ c ∈ ConLeche.litGuardNames, M c = M' c)
+    (φ : ConLeche.Name → Nat) (σ : Nat → V) :
+    ∀ count e, e.nestOcc names 0 0 = false → ∀ ρ,
+      evalTele M φ σ count ρ e = evalTele M' φ σ count ρ e := by
+  intro count
+  induction count with
+  | zero => exact fun _ _ _ => rfl
+  | succ count ih =>
+    intro e clear ρ
+    cases e
+    case forallE A B =>
+      obtain ⟨ca,cb⟩ := Bool.or_eq_false_iff.mp clear
+      simp only [evalTele,evalClearTotal names agree literals φ σ A ca ρ]
+      congr 1
+      funext x
+      exact ih B cb (ConLeche.push x ρ)
+    all_goals
+      simp only [evalTele]
+      congr 1
+      funext x
+      exact ih (.bvar 0) rfl ρ
+
 end VLean.Core.Families

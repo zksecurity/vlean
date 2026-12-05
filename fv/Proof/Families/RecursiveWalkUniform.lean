@@ -44,7 +44,7 @@ private theorem indArgsUniform {block params args : List Expr} {i c : Nat} {us v
   | ind_args_snoc p params block x prev absent ih =>
     simpa [apps,List.foldl_append] using Uniform.uniform_app _ _ _ _ _ (ih member) (.uniform_plain _ _ _ _ absent)
 
-private theorem indAppUniform {e : Expr} {block params : List Expr} {i : Nat} {us : List Level} {count : Nat}
+theorem indAppUniform {e : Expr} {block params : List Expr} {i : Nat} {us : List Level} {count : Nat}
     (application : IndApp e block i us params count) : Uniform e block params us := by
   cases application
   rename_i member spine arguments length

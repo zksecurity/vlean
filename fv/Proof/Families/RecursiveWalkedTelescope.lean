@@ -8,6 +8,30 @@ namespace VLean.Core.Families
 open CoreSoundness ConLeche.Model ConLeche.Sem ConLeche.SetModel
 open ConLeche.SetTheory ConLeche.SetTheory.Tower
 
+/-- A fitting normalized prefix supplies exactly the raw constructor
+fit consumed by the field and recursive endpoint typing lemmas. -/
+theorem RecursiveOpening.rawPrefixFit {b member ctor Γ params level names}
+    (opening : RecursiveOpening b member ctor Γ params level names)
+    {V : Type _} [ConLeche.SetTheory V] (M : ConLeche.Name → List Nat → V)
+    (φ : ConLeche.Name → Nat) (ps prior : List V) (count : ps.length = params.length)
+    (parameterFit : FitsS (teleS M φ params.length
+      (ctor.toConstant.translate names (familyFormals b.numUniverses)).type) ps)
+    {U : TeleS V ctor.numFields}
+    (same : TeleEq (evalTele M φ ConLeche.σ₀ ctor.numFields (pushList ps ConLeche.ρ₀)
+      (piBody params.length (ctor.toConstant.translate names (familyFormals b.numUniverses)).type)) U)
+    (length : prior.length ≤ ctor.numFields) (fit : TelePrefixFits U prior) :
+    FitsS (evalTele M φ ConLeche.σ₀ (params.length+prior.length) ConLeche.ρ₀
+      (term (declarationNames names b.recFormals) emptyWorld.index opening.shifted)) (ps ++ prior) := by
+  have rawFit := (TeleEq.prefixFits same prior).mpr fit
+  have prefixFit := (prefixFitsEvalTele M φ ConLeche.σ₀ (pushList ps ConLeche.ρ₀)
+    (piBody params.length (ctor.toConstant.translate names (familyFormals b.numUniverses)).type)
+      ctor.numFields prior length).mp rawFit
+  have spine : ((ctor.toConstant.translate names (familyFormals b.numUniverses)).type.stripPis params.length).isSome = true := by
+    apply stripPis_isSome_le (Nat.le_add_right _ _)
+    rw [opening.stored]; rfl
+  rw [translatedShift b names emptyWorld.index opening.shift]
+  exact fitsS_evalTele_join params.length prior.length ConLeche.ρ₀ ps prior spine count parameterFit prefixFit
+
 /-- Normalizing each checked field preserves the whole constructor
 telescope on its fitting prefixes. The normalized reading itself is
 defined at every frame, as required by the accessibility producer. -/

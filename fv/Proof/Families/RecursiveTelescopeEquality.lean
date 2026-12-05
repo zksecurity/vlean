@@ -47,6 +47,24 @@ theorem TeleEq.prefixFits {n : Nat} {T U : TeleS V n} (same : TeleEq T U) (value
         | cons x values =>
           exact and_congr_right (fun fit => ih (tailSame x fit) values)
 
+/-- Telescope universe bounds apply at every fitting prefix, including
+prefixes that cannot extend through later fields. -/
+theorem TeleIn.prefixNth {w n : Nat} {T : TeleS V n} (small : TeleIn w T) :
+    ∀ values, values.length < n → TelePrefixFits T values →
+      teleNth T values.length values ∈ˢ (univ w : V) := by
+  intro values
+  induction values generalizing n with
+  | nil =>
+    intro bound fit
+    cases T with
+    | nil => simp at bound
+    | cons A rest => exact small.1
+  | cons x values ih =>
+    intro bound fit
+    cases T with
+    | nil => simp at bound
+    | cons A rest => exact ih (small.2 x fit.1) (by simp at bound; omega) fit.2
+
 /-- A prefix of the declared value telescope fits precisely when it fits
 the shorter evaluation used by the field-formation lemma. -/
 theorem prefixFitsEvalTele (M : ConLeche.Name → List Nat → V) (φ : ConLeche.Name → Nat)

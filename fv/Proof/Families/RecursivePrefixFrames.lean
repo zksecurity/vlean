@@ -20,6 +20,30 @@ theorem liftRelAgreesOff (nP k : Nat) (ps prior : List V) (relation : HoleRel V)
     · exact False.elim (outside ⟨by omega,by assumption⟩)
     · rfl
 
+theorem liftRelSymm (nP k : Nat) (ps prior : List V) (relation : HoleRel V)
+    (symmetric : ∀ hs hs', relation hs hs' → relation hs' hs) :
+    (liftRel nP k ps prior relation).Symm := by
+  rintro _ _ ⟨hs,hs',related,rfl,rfl⟩
+  exact ⟨hs',hs,symmetric hs hs' related,rfl,rfl⟩
+
+theorem underTeleFSymm (Dom : Nat → (Nat → V) → V) (base : Nat) :
+    ∀ l count (R : FrameRel V), R.Symm → (underTeleF Dom base l count R).Symm := by
+  intro l count
+  induction count generalizing l with
+  | zero => exact fun _ h => h
+  | succ count ih => exact fun R h => ih (l+1) _ (h.underBoth _ _)
+
+theorem underTeleFPtFree (Dom : Nat → (Nat → V) → V) (base : Nat) (Q : Nat → Nat → Prop)
+    (levels : ∀ q arity, Q q arity → q < base) :
+    ∀ l count (R : FrameRel V), PtFreeOnF Q R → PtFreeOnF Q (underTeleF Dom base l count R) := by
+  intro l count
+  induction count generalizing l with
+  | zero => exact fun _ h => h
+  | succ count ih =>
+    intro R free
+    apply ih (l+1) _
+    exact free.underBoth (fun q arity h => by have := levels q arity h; omega) _
+
 theorem underTeleFAgreesOff (Dom : Nat → (Nat → V) → V) (base : Nat)
     (holes : Nat → Prop) : ∀ l count (R : FrameRel V), R.AgreesOff holes →
       (underTeleF Dom base l count R).AgreesOff holes := by
