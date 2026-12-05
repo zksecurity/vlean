@@ -24,7 +24,9 @@ therefore occur only in the step, which does not go through Admits.
 The function-field witness instead uses an actual admitted history: an
 unprotected two-constructor enumeration precedes a tree whose constructor
 has a function-valued recursive field followed by an ordinary field. These
-fields satisfy separation on an actual recursive/later pair. This challenge
+fields satisfy separation on this pair; the later domain is the closed
+constant Choice. The tree's full recursor and equation pin the induction-hypothesis
+type and the call abstracted over the function argument. This challenge
 has no external fixture.
 -/
 import Spec.Rules.Admitted
@@ -163,6 +165,20 @@ theorem recursiveFunctionFieldWitness :
       ctor.numFields = 2 ∧
       ctor.type = .pi (.pi (.const tagMember.former.index []) (.const m.former.index []))
         (.pi (.const tagMember.former.index []) (.const m.former.index [])) ∧
+      (
+        let D := Expr.const tagMember.former.index []
+        let T := Expr.const m.former.index []
+        let N := Expr.const ctor.index []
+        let R := Expr.const m.recursor.index [.param 0]
+        let motiveTy := Expr.pi T (.sort (.param 0))
+        let minorTy := Expr.pi (.pi D T) (.pi D
+          (.pi (.pi D (.app (.bvar 3) (.app (.bvar 2) (.bvar 0))))
+            (.app (.bvar 3) (apps N [.bvar 2,.bvar 1]))))
+        m.former.type = .sort (.succ .zero) ∧
+        m.recursor.type = .pi motiveTy (.pi minorTy (.pi T (.app (.bvar 2) (.bvar 0)))) ∧
+        ctor.rhs = .lam motiveTy (.lam minorTy (.lam (.pi D T) (.lam D
+          (apps (.bvar 2) [.bvar 1,.bvar 0,.lam D (apps R [.bvar 4,.bvar 3,.app (.bvar 2) (.bvar 0)])]))))) ∧
+      after.1.recData m.recursor.index 2 0 0 ∧ after.2.ctorData ctor.index 0 2 0 ∧
       after.2.indData m.former.index 0 0 1 1 ∧
       after.2.recItem m.recursor.index 0 2 ctor.index ctor.rhs ∧
       (∀ p q, ¬ after.2.recK m.recursor.index p q) := by
