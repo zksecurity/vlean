@@ -1,5 +1,5 @@
 /-
-Admission of a single family, with or without recursion or indices,
+Admission of a family block, with or without recursion or indices,
 by the family rule, or a single unindexed type by the empty or
 nonempty direct rules. The recursive direct arm admits C → C
 constructors (direct-unary, rule/inductive.rs:499–501,536–544,570–573,705).
@@ -16,8 +16,10 @@ recursor_check, used by both paths), inspected at
 e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. The direct rules are in
 Families/Direct.lean and Families/RecursiveDirect.lean. Recursive
 fields on the family path use Families/Recursive.lean
-(rule/family.rs:838–899,1033–1257). Mutual and nested
-blocks are outside this relation. Every step publishes a public block.
+(rule/family.rs:838–899,1033–1257). Families/Mutual.lean handles
+blocks with two or more members: they share parameters, motives and minors
+(rule/family.rs:317–345,484–610,733–803). Nested blocks are outside this
+relation. Every step publishes a public block.
 Fixed slot observations are available throughout every step
 (store.rs:316–350,451–556). The context can carry reserved
 observations through a role assignment, though Reserved.record
@@ -27,9 +29,10 @@ to the equation checks. Some circuit guards also require ranked
 RecData before reducing through, or treating as stuck, an application
 of the block's recursor (rule.rs:1253, rule/guard.rs:83–88,210,261). The term context
 does not model this additional gate.
-The former's type is checked before new type facts. Its telescope and the
-constructors see the former (rule/family.rs:21–42,539–543,915).
-The constructors' and recursor's staged type facts are strictly after the
+Each former's type is checked before any block type is staged
+(rule/family.rs:21–42,485–488). The model makes every former type available
+to all former openings and constructor checks (rule/family.rs:539–543,915).
+The constructors' and recursors' staged type facts are strictly after the
 formation cutoff and before publication (rule/family.rs:635–636,915–928
 and rule/nested/publish.rs:250–258). The recursor type and equation checks
 see all these types. The step then publishes equations. Public members
@@ -53,7 +56,7 @@ The surrounding admission relation allocates fresh indices and names.
 It supplies roles after resolving external references in the preceding
 declarations. The caller supplies annotation arities from the same
 history (vlean-hash/src/reserved.rs::binder_annotations). Fresh binders strip wrappers
-at exact arity. Shared parameters reuse the former's variables
+at exact arity. Shared parameters reuse the first former's variables
 (rule.rs:936–964). The opening relation counts those parameters and
 its caller supplies them as the first variables in the result.
 
@@ -74,6 +77,7 @@ anonymous and that a macro-scoped inductive has a bare sort as its type
 -/
 import Spec.Rules.Families.RecursiveDirect
 import Spec.Rules.Families.Recursive
+import Spec.Rules.Families.Mutual
 
 set_option autoImplicit false
 namespace VLean.Core.Families
@@ -106,6 +110,21 @@ inductive FamilyStep (roles : Roles) (annotations : Nat → Option Nat) (before 
       (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
       -- added: the generated equations are closed over the recursor universe formals.
       (bodies : ∀ c ∈ m.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs) :
+      FamilyStep roles annotations before b (published roles before b)
+
+  | mutual (layout : MutualLayout)
+      -- added: MutualConstructor.separation constrains later uses of recursive fields (U4).
+      (family : MutualFamily roles annotations (withColumns before b roles) b layout)
+      -- Indices identify distinct entries. The surrounding history allocates fresh indices.
+      (indexNames : (b.entries.map (·.constant.index)).Nodup)
+      -- Public names are unique in the slot table (store.rs::public_slot_names).
+      (declNames : (b.entries.map (·.constant.name)).Nodup)
+      -- rule/family.rs:638–644, once per member.
+      (recNames : ∀ m ∈ b.members, m.recursor.name = .str m.former.name "rec")
+      -- declaration_expr checks closed types and their universe arity (store.rs:123–127,476).
+      (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
+      -- added: each generated equation is closed over the recursor universe formals.
+      (bodies : ∀ m ∈ b.members, ∀ c ∈ m.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs) :
       FamilyStep roles annotations before b (published roles before b)
 
   | empty (m : Member)

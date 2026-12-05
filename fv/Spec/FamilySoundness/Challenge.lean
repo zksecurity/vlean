@@ -31,10 +31,12 @@ type and the call abstracted over the function argument.
 The mutual certificate witness checks a polymorphic Tree/Forest block
 with one shared parameter, two motives and three minors. It pins both
 recursor types and all three computation rules, including calls to both
-members in the cons rule. It checks the standalone MutualFamily relation;
-there is no mutual FamilyStep arm or history installation claim here. It
-starts from the empty context with no reserved roles and uses unprotected
-SampleTree and SampleForest names. This challenge has no external fixture.
+members in the cons rule. Besides the MutualFamily relation it checks a
+FamilyStep of the block from the empty context to some Γ, and that the
+one-declaration history of the block admits that Γ. The roles and
+annotations are those of the empty history. The SampleTree and
+SampleForest names are unprotected, so the admission matches no reserved
+block. This challenge has no external fixture.
 -/
 import Spec.Rules.Admitted
 import Spec.Rules.Families.Recursive
@@ -195,8 +197,10 @@ theorem recursiveFunctionFieldWitness :
 theorem mutualCertificateWitness :
     let roles := Core.Admission.Reserved.roles (fun _ => none)
     let annotations := Core.Admission.Reserved.annotations (fun _ => none)
-    ∃ (b : Block) (L : MutualLayout) (t f : Member) (node nil cons : Constructor),
+    ∃ (b : Block) (L : MutualLayout) (t f : Member) (node nil cons : Constructor) (Γ : Context),
       MutualFamily roles annotations (withColumns Core.Admission.empty b roles) b L ∧
+      FamilyStep roles annotations Core.Admission.empty b Γ ∧
+      Core.Admission.Admits [.family b] Γ ∧
       b.numUniverses = 1 ∧ b.numParams = 1 ∧ b.members = [t,f] ∧
       b.large = true ∧ b.recursive = true ∧ t.numIndices = 0 ∧ f.numIndices = 0 ∧
       t.ctors = [node] ∧ f.ctors = [nil,cons] ∧ node.numFields = 2 ∧ nil.numFields = 0 ∧ cons.numFields = 2 ∧

@@ -37,12 +37,12 @@ circuit changes recorded in the header of Families.lean: the carried
 annotation is a type and opened index domains are types (inside Opens and
 MutualFormerOpening), and the U4 separation of recursive fields
 (RecursiveSeparation in MutualConstructor). The closure of generated
-equations belongs to the eventual FamilyStep arm, as in the existing arms,
-and is not part of this relation. No other premise is added.
+equations belongs to the mutual FamilyStep arm (Families.lean), as in
+the existing arms, and is not part of this relation. No other premise
+is added.
 
 Ranks, spans, seals, publication buses, name tables, commitments and
 axiom-set bookkeeping are omitted, as in the single-member relations.
-This relation is not wired into FamilyStep.
 -/
 import Spec.Rules.Families.Recursive
 
