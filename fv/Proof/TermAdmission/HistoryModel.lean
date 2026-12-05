@@ -104,11 +104,31 @@ noncomputable def HistoryModel.empty {V : Type _} [ConLeche.SetTheory V] {n : Na
 def PinnedNames (xs : List Declaration) (n : Names) :=
   ∀ i name, canonical xs i = some name → name ∈ Reserved.protectedNames → n.constant i = name
 
+theorem HistoryModel.normalizedInterprets {V : Type _} [ConLeche.SetTheory V] {xs Γ n a base}
+    (s : HistoryModel V xs Γ n a base) : Interprets V xs n s.env s.model.normalize a :=
+  Keeps.interprets (fun _ _ h => h) s.model.normalize_agree s.references s.interprets
+
+/-- Only indices of earlier point declarations matter to their interpretation. -/
+def HistoryModel.withValuation {V : Type _} [ConLeche.SetTheory V] {xs Γ n a b base}
+    (s : HistoryModel V xs Γ n a base) (same : ∀ p, Declaration.point p ∈ xs → a p.index = b p.index) :
+    HistoryModel V xs Γ n b base where
+  env := s.env
+  model := s.model
+  cover := s.cover
+  agreements := s.agreements
+  references := s.references
+  scope := s.scope
+  interprets := ⟨s.interprets.1,s.interprets.2.1,s.interprets.2.2.1,s.interprets.2.2.2.1,by
+    intro p mem
+    obtain ⟨ci,hit,len,ty,value⟩ := s.interprets.2.2.2.2 p mem
+    exact ⟨ci,hit,len,ty,fun vs arity => by simpa only [same p mem] using value vs arity⟩⟩
+
 theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a baseEnv}
     (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ) (step : PointStep auth Γ d after)
     (vacant : s.env.find? (n.constant d.index) = none) (install : PointInstallName (n.constant d.index))
     (name : d.name ∈ Reserved.protectedNames → n.constant d.index = d.name)
-    (pinned : PinnedNames (.point d :: xs) n) (real : Realizers V (.point d :: xs) a)
+    (pinned : PinnedNames (.point d :: xs) n)
+    (real : d.value = .axiomDecl → AxiomMembership s.model.normalize.M n d (a d.index))
     (ps : List ConLeche.Name) (distinct : ps.Nodup) (len : ps.length = d.universes) :
     Nonempty (HistoryModel V (.point d :: xs) after n a baseEnv) := by
   let tr := term (declarationNames n ps) id
@@ -119,10 +139,9 @@ theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d au
   have cn : c.name = n.constant d.index := congrArg ConLeche.ConstantVal.name hc
   have keep : Keeps s.env (s.env.consC c) := keepsCons (cn ▸ vacant)
   let norm := s.model.normalize
-  have normI : Interprets V xs n s.env norm a := Keeps.interprets (fun _ _ h => h)
-    s.model.normalize_agree s.references s.interprets
+  have normI : Interprets V xs n s.env norm a := s.normalizedInterprets
   obtain ⟨m,agree,_,cover,_,ag,val⟩ := extendAdmittedPoint earlier step norm s.agreements vacant install name
-    s.model.normalize_offBase (s.cover.ofLfpBlocks s.model.normalize_lfpBlocks) a real normI ps distinct len
+    s.model.normalize_offBase (s.cover.ofLfpBlocks s.model.normalize_lfpBlocks) a real ps distinct len
   have prior := keep.interprets agree s.references normI
   refine ⟨⟨s.env.consC c,m,cover,ag,⟨pinned,prior.2.1,?_,?_,?_⟩,?_,?_⟩⟩
   · intro block mem; exact prior.2.2.1 block ((List.mem_cons.mp mem).resolve_left (by intro h; contradiction))

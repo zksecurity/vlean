@@ -91,7 +91,7 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.Name)
       let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
       h.declarations = [.point alias,.point w] ∧ w.index = 0 ∧ w.name = k ∧ w.universes = 1 ∧
       canonical h.declarations 0 = some k ∧ Γ.1.eagerReduce 0 = decide (k = ConLeche.eagerReduceName) ∧
-      Realizers V h.declarations (fun _ _ => ConLeche.SetTheory.empty) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := by
   obtain ⟨f,matchKey,distinct⟩ : ∃ f : Form,
       Reserved.pointMatches (canonical []) (wrapper k f) = true ∧ ConLeche.Name.str .anonymous "Alias" ≠ k := by
@@ -137,12 +137,6 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.Name)
     simp [show Reserved.pointMatches (canonical []) w = true from matchKey]
   · change (k == ConLeche.eagerReduceName) = decide (k = ConLeche.eagerReduceName)
     by_cases h : k = ConLeche.eagerReduceName <;> simp [h]
-  intro later p prior layout ax
-  have mem : Declaration.point p ∈ [Declaration.point d,Declaration.point w] := by
-    change [Declaration.point d,Declaration.point w] = _ at layout
-    rw [layout]
-    exact List.mem_append_right _ (.head _)
-  simp at mem
-  rcases mem with rfl | rfl <;> contradiction
+  cases f <;> trivial
 
 end VLean.TermAdmission.ProtectedPoints

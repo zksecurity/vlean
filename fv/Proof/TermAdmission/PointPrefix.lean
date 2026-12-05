@@ -7,6 +7,21 @@ namespace VLean.TermAdmission
 open Core Core.Admission CoreSoundness
 open ConLeche.Model ConLeche.Sem
 
+open ConLeche.SetTheory
+
+-- This uniform valuation remains available to the auxiliary-model proofs.
+def Realizers (V : Type _) [ConLeche.SetTheory V] (ds : List Declaration) (a : Nat → List Nat → V) : Prop :=
+  ∀ later p prior, ds = later ++ Declaration.point p :: prior → p.value = .axiomDecl →
+    ∀ (n : Names) (E : ConLeche.Env) (m : EnvModel V E), Interprets V prior n E m a →
+    ∀ ps vs, ps.Nodup → ps.length = p.universes → vs.length = p.universes →
+      a p.index vs ∈ˢ evaluate V m.M n ps vs p.type
+
+/-- The selected value belongs to the axiom type in this prefix model. -/
+abbrev AxiomMembership {V : Type _} [ConLeche.SetTheory V]
+    (M : ConLeche.Name → List Nat → V) (n : Names) (d : Point) (v : List Nat → V) : Prop :=
+  ∀ ps vs, List.Nodup ps → ps.length = d.universes → vs.length = d.universes →
+    v vs ∈ˢ evaluate V M n ps vs d.type
+
 /-- All universe binders in stored records are interpreted in their own
 formal parameters. Rebinding the external parameters preserves the agreements. -/
 theorem bindParameters {Γ : Families.Context} {n : Names} {E : ConLeche.Env}
@@ -84,7 +99,7 @@ theorem extendAdmittedPoint {V : Type _} [ConLeche.SetTheory V] {xs Γ after d a
     (fresh : E.find? (n.constant d.index) = none) (install : PointInstallName (n.constant d.index))
     (name : d.name ∈ Reserved.protectedNames → n.constant d.index = d.name)
     (off : OffBase E m.M) (cover : LfpCover m []) (a : Nat → List Nat → V)
-    (real : Realizers V (.point d :: xs) a) (interp : Interprets V xs n E m a)
+    (real : d.value = .axiomDecl → AxiomMembership m.M n d (a d.index))
     (ps : List ConLeche.Name) (distinct : ps.Nodup) (len : ps.length = d.universes) :
     let tr := term (declarationNames n ps) id
     let cv : ConLeche.ConstantVal := ⟨n.constant d.index,ps,tr d.type⟩
@@ -101,7 +116,7 @@ theorem extendAdmittedPoint {V : Type _} [ConLeche.SetTheory V] {xs Γ after d a
   have hc : c.toConstantVal = cv := by cases h : d.value <;> simp [c,pointInfo,h,ConLeche.ConstantInfo.toConstantVal]
   have cn : c.name = n.constant d.index := congrArg ConLeche.ConstantVal.name hc
   obtain ⟨m',agree,off',cover',blocks,val⟩ := installPoint step n ps len install m (bindParameters ag ps)
-    fresh off cover (a d.index) (fun ax vs hv => real [] d xs rfl ax n E m interp ps vs distinct len (hv.trans len))
+    fresh off cover (a d.index) (fun ax vs hv => real ax ps vs distinct len (hv.trans len))
   refine ⟨m',agree,off',cover',blocks,?_,val⟩
   have found : (E.consC c).find? (n.constant d.index) = some c := cn ▸ E.find?_cons_self c
   have old := transportCons ag (owned earlier).1 (cn ▸ fresh)

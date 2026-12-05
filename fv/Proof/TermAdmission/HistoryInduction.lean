@@ -23,7 +23,7 @@ theorem pointOnHistory {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ af
     (hist : Admits xs final) (suffix : (.point p :: prior) <:+ xs)
     (s : HistoryModel V prior Γ (naming xs base) a base)
     (step : PointStep (Authenticated prior) Γ p after) (prev : Admits prior Γ)
-    (real : Realizers V (.point p :: prior) a)
+    (real : p.value = .axiomDecl → AxiomMembership s.model.normalize.M (naming xs base) p (a p.index))
     (special : Reserved.pointMatches (canonical prior) p = true →
       p.name ∈ Reserved.protectedNames ++ base.consts.map (·.name) →
       (base.find? p.name ≠ none ∨ ¬PointInstallName p.name) →
@@ -91,10 +91,10 @@ theorem buildHistory {V : Type _} [ConLeche.SetTheory V] {xs final a base}
   | @point prior before after p prev _ step ih =>
     intro suf
     obtain ⟨s⟩ := ih ((List.suffix_cons _ _).trans suf)
-    have reals : Realizers V (.point p :: prior) a := by
+    have reals : p.value = .axiomDecl → AxiomMembership s.model.normalize.M (naming xs base) p (a p.index) := by
       obtain ⟨later,eq⟩ := suf
-      intro pre p post hp
-      exact real (later ++ pre) p post (by rw [← eq,hp,List.append_assoc])
+      intro ax
+      exact real later p prior eq.symm ax _ _ _ s.normalizedInterprets
     exact pointOnHistory hist suf s step prev reals (points suf prev step s)
   | quotient prev _ step ih =>
     intro suf
