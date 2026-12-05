@@ -44,7 +44,6 @@ inductive Position where
 -- The reserved declaration module compares the structural identity fields
 -- and selects a role at the matched member's position.
 structure ReservedRole where
-  name : ConLeche.Name
   natAddress : Bool
   natCtorAddress : Option Bool
   boolCtorAddress : Option Bool

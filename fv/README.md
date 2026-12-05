@@ -12,7 +12,8 @@ earlier axiom choices, not just least fixed points.
 These are results about rules on terms, not about circuit execution, hashing
 or batch verification. The Rust mirror was inspected at PR #62. Canonical
 Nat supplies literal typing, reduction between literals and constructors, and
-reduction by Nat.rec on literal successors. Reserved List, String, Char and
+Nat.rec successor reduction when the major reduces to Nat.succ and meets the
+natural safety guard. Reserved List, String, Char and
 the arithmetic primitives are outside the soundness claim. A separate
 witness admits canonical List and reads both constructor pins.
 

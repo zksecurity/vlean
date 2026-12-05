@@ -9,8 +9,8 @@ equations work even with leading zero limbs. Lean leaves indices and literal siz
 unbounded where the circuit range-checks natural fields and the literal word count.
 All limb-helper rows are here. NatLiteral handles canonical operands. JudgmentRules
 contains their consuming rules. Core soundness uses their decoded arithmetic laws
-as proof lemmas for natural reduction. Those reductions need declarations outside
-the covered histories.
+for natural reduction. Literal successor and packing use NatAdd in covered histories.
+The binary primitive reductions require declarations outside those histories.
 -/
 set_option autoImplicit false
 

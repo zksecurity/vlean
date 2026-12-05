@@ -27,6 +27,8 @@
     "VLean.TermAdmission.userRecursiveIndexedWitness",
     "VLean.TermAdmission.reservedListWitness",
     "VLean.TermAdmission.reservedNatLiteralWitness",
+    "VLean.TermAdmission.nonLiteralSuccessorIotaWitness",
+    "VLean.TermAdmission.naturalAxiomWitness",
     "VLean.TermAdmission.recursivePropLargeEliminationWitness",
     "VLean.TermAdmission.binaryTreeEliminationWitness"
   ],

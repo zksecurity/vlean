@@ -89,7 +89,7 @@ def roles (h : History) : Roles := fun b pos => do
   if !blockMatches h b || !protectedNames.contains e.name then none else
     let n := e.name
     let pins := [StringPin.stringType, .listNil, .listCons, .charType]
-    some { name := n, natAddress := n == ConLeche.natName,
+    some { natAddress := n == ConLeche.natName,
            natCtorAddress := if n == ConLeche.natZeroName then some false else
              if n == ConLeche.natSuccName then some true else none,
            natOpClass := if n == ConLeche.natSuccName then 15 else 0,

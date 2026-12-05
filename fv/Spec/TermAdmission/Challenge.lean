@@ -41,10 +41,13 @@ quotientWitness admits Eq, all four quotient members and a definition checked
 using Quot.ind, then exhibits its reduction and a model of the history.
 quotientLiftHistoryWitness checks the representative and exhibits Quot.lift
 reduction at universe zero in an admitted history.
-reservedNatWitness admits canonical Nat through the direct recursive
-rule and reads its three address roles. reservedNatLiteralWitness builds
+reservedNatWitness admits canonical Nat and reads its three address roles.
+reservedNatLiteralWitness builds
 on that block, checking and reducing Nat.rec on the literal 2 and
 exercising both directions of literal/constructor conversion.
+nonLiteralSuccessorIotaWitness exercises the successor row on a constructor
+application. naturalAxiomWitness chooses an inhabitant of Nat in every
+interpretation of the preceding family.
 userRecursiveEliminationWitness admits an unprotected recursive family.
 Its successor equation computes both a definition's declared type and its value.
 mixedDirectRecursiveWitness admits a block with both a recursive constructor
@@ -81,7 +84,7 @@ crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
 verify.py compares the explicit point records and family identities against
 tests/lean/*.ndjson, checks Eq and Nat against con-leche's kernel pins, and
 runs comparator. Bool and Eq identities are reachable by admission.
-Nat's structural identity is reachable through direct recursive admission.
+The Nat witnesses reach its structural identity through recursive admission.
 List's structural identity is reachable through general recursive admission,
 and assigns the listNil and listCons pins. List is not covered by soundness.
 Char and String require authenticated dependencies not modelled here.
@@ -217,7 +220,7 @@ theorem indexedFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
       (∀ d ∈ h.declarations, Covered d) ∧
       Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
 
-/-- Direct recursive admission authenticates Nat and publishes all three roles. -/
+/-- Admission authenticates recursive Nat and publishes all three address roles. -/
 theorem reservedNatWitness :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
       h.declarations = [.family b] ∧ b.recursive = true ∧
@@ -489,6 +492,40 @@ theorem reservedNatLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
       Core.Red Γ.1 Γ.2 (.app S (.natLit 1)) (.natLit 2) ∧
       (∃ reduct, Core.Recursive.UsesIota Γ.1 Γ.2 .succ body reduct ∧
         Core.Red Γ.1 Γ.2 reduct (.natLit 1)) := by sorry
+
+/-- The successor iota row fires on a constructor application, using packing
+for its natural safety premise. -/
+theorem nonLiteralSuccessorIotaWitness (V : Type _) [ConLeche.SetTheory V] :
+    let N : Expr := .const 0 []
+    let Z : Expr := .const 1 []
+    let S : Expr := .const 2 []
+    let motive : Expr := .lam N N
+    let pred : Expr := .lam N (.lam N (.bvar 1))
+    let major : Expr := .app S (.natLit 1)
+    let body : Expr := .app (.app (.app (.app (.const 3 [.succ .zero]) motive) Z) pred) major
+    let d : Point := ⟨4,.str .anonymous "predSuccOne",0,N,.definition body⟩
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
+      h.declarations = [.point d,.family b] ∧
+      canonical h.declarations 0 = some ConLeche.natName ∧
+      canonical h.declarations 1 = some ConLeche.natZeroName ∧
+      canonical h.declarations 2 = some ConLeche.natSuccName ∧
+      (∀ e ∈ h.declarations, Covered e) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
+      (∃ reduct, Core.Recursive.UsesIota Γ.1 Γ.2 .succ body reduct ∧
+        Core.Red Γ.1 Γ.2 reduct (.natLit 1)) := by sorry
+
+/-- Nat.zero realizes an axiom of type Nat in every interpretation of
+the preceding canonical family. -/
+theorem naturalAxiomWitness (V : Type _) [ConLeche.SetTheory V] :
+    let N : Expr := .const 0 []
+    let d : Point := ⟨4,.str .anonymous "n",0,N,.axiomDecl⟩
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
+      h.declarations = [.point d,.family b] ∧
+      canonical h.declarations 0 = some ConLeche.natName ∧
+      canonical h.declarations 1 = some ConLeche.natZeroName ∧
+      canonical h.declarations 2 = some ConLeche.natSuccName ∧
+      (∀ e ∈ h.declarations, Covered e) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
 
 /-- A single-constructor recursive Prop family can eliminate into Type.
 The recursive field points to an earlier-accessibility proof for each

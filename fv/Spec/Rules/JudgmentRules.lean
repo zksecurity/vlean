@@ -10,7 +10,8 @@ strictness. Shape and Normal permit nonzero lbr. Lists run from prefix to last.
 Finite derivations erase rank bounds but preserve equality of shared providers.
 Batch-imported judgments are outside the transcription. Slot kind .other includes
 IND and the Quot type. The validated successor pin has class 15. Literal lengths
-and operand bounds here have the limitations stated in the soundness challenge.
+and operand bounds here are described by natBounded in Environment and the
+canonical literal relations in NatLiteral.
 -/
 import Spec.Rules.RecursorRows
 import Spec.Rules.StructureRows
