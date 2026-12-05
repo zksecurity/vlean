@@ -233,18 +233,18 @@ impl Recording {
                 .get(induct)
                 .cloned()
                 .ok_or_else(|| KernelError::not_applicable("missing iota family"))?;
-            let saved = std::mem::replace(&mut self.scope, family.lparams.clone());
-            let former = self.alternative(|r| r.positive_former(tc, &family));
-            self.scope = saved;
-            let former = former?;
-            // Explicit test-support choice; ordinary emission always keeps its preferred route.
             #[cfg(feature = "certificate-test-support")]
-            let former = if self.prefer_literal_iota_certificates
-                && matches!(name, "red-iota-succ" | "red-iota-string")
-            {
+            let prefer_certificate = self.prefer_literal_iota_certificates
+                && matches!(name, "red-iota-succ" | "red-iota-string");
+            #[cfg(not(feature = "certificate-test-support"))]
+            let prefer_certificate = false;
+            let former = if prefer_certificate {
                 None
             } else {
-                former
+                let saved = std::mem::replace(&mut self.scope, family.lparams.clone());
+                let former = self.alternative(|r| r.positive_former(tc, &family));
+                self.scope = saved;
+                former?
             };
             row.push(("certificate", u64::from(former.is_none())));
             let rank = match former {

@@ -276,12 +276,16 @@ fn iota_reads_constructor_and_recursor_data_and_the_major_telescope() {
 #[test]
 fn literal_iota_certificate_alternatives_require_their_selected_messages() {
     let m = Mutations::new();
-    for &(rule, bytes, first) in LITERAL_CERTIFICATES {
-        let cert = literal_certificate(bytes);
-        for (route, cert) in [(1, cert.clone()), (0, positive_literal_certificate(&cert))] {
+    for case in literal_certificates() {
+        for (route, cert) in [(1, case.certificate.clone()), (0, case.positive.clone())] {
             let data = Lookups::new(&m, cert);
-            assert_eq!(number(data.row(rule), "certificate"), route, "{rule}");
-            data.iota(rule, first);
+            assert_eq!(
+                number(data.row(case.rule), "certificate"),
+                route,
+                "{}",
+                case.rule
+            );
+            data.iota(case.rule, case.first);
         }
     }
 }

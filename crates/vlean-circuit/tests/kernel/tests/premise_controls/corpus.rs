@@ -135,8 +135,9 @@ fn every_strengthened_catalog_rule_has_an_honest_selected_air_row() {
             false
         });
     };
-    for &(_, bytes, _) in LITERAL_CERTIFICATES {
-        observe(literal_certificate(bytes));
+    for case in literal_certificates() {
+        observe(case.certificate.clone());
+        observe(case.positive.clone());
     }
     for &(source, name, _, _) in IOTA.iter().chain(IOTA_CERTIFICATE) {
         observe(emit(source, &[name]));

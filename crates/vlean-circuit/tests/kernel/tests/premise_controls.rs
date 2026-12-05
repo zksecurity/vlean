@@ -24,84 +24,72 @@ const IOTA_CERTIFICATE: &[(&str, &str, &str, usize)] = &[
     (ROUTES, "certificateEta", "red-iota-eta", 4),
 ];
 
-// The recorder prefers FormerPositive for the pinned Nat and String families.
-// These frozen certificates use the same kernel inputs with the derivable
-// IotaCertificate alternative selected instead: NatGuards.lean/iotaSucc and
-// Step6String.lean/stringIota. The untrusted materializer bypassed its preferred
-// FormerPositive choice through the feature-gated regeneration API below.
-// They are replayed and checked
-// by the production AIR before any negative control is constructed.
-const LITERAL_CERTIFICATES: &[(&str, &[u8], usize)] = &[
-    (
-        "red-iota-succ",
-        include_bytes!("premise_controls/fixtures/iota-succ-certificate.bin"),
-        3,
-    ),
-    (
-        "red-iota-string",
-        include_bytes!("premise_controls/fixtures/iota-string-certificate.bin"),
-        4,
-    ),
-];
-
-fn literal_certificate(bytes: &[u8]) -> Certificate {
-    Certificate::read(bytes, vlean_cert::Format::Bincode, 32 * 1024 * 1024).unwrap()
+// These literal recursor certificates cover both constructor-certificate and
+// former-positivity alternatives on NatGuards.lean/iotaSucc and
+// Step6String.lean/stringIota. Each is replayed and checked by the production AIR.
+struct LiteralCertificates {
+    rule: &'static str,
+    first: usize,
+    certificate: Certificate,
+    positive: Certificate,
 }
 
-fn positive_literal_certificate(cert: &Certificate) -> Certificate {
-    let mut positive = cert.clone();
-    for r in &mut positive.rules {
-        if matches!(r.rule.as_str(), "red-iota-succ" | "red-iota-string") {
-            let family = number(r, "family_slot");
-            let q = cert
-                .rules
-                .iter()
-                .find(|p| p.rule == "former-positive" && number(p, "c") == family)
-                .unwrap()
-                .rank
+fn literal_certificates() -> &'static [LiteralCertificates] {
+    static CERTIFICATES: std::sync::OnceLock<Vec<LiteralCertificates>> = std::sync::OnceLock::new();
+    CERTIFICATES.get_or_init(|| {
+        [
+            (
+                "red-iota-succ",
+                include_str!("../../../../../tests/lean/NatGuards.ndjson"),
+                "iotaSucc",
+                3,
+            ),
+            ("red-iota-string", string::SOURCE, "stringIota", 4),
+        ]
+        .into_iter()
+        .map(|(rule, source, name, first)| {
+            let (env, decls, mut importer) = env::load_with_import(Cursor::new(source)).unwrap();
+            let boundary = Boundary::from_export(&env, &decls, &mut importer).unwrap();
+            let certificate =
+                vlean_trace::certificate::emit_selected_preferring_literal_iota_certificates(
+                    env,
+                    decls,
+                    boundary,
+                    &[name.to_owned()],
+                )
                 .unwrap();
-            let index = if r.rule == "red-iota-succ" { 5 } else { 6 };
-            set(r, "certificate", 0);
-            set(r, &format!("premise_{index}_rank"), q);
-        }
-    }
-    positive
+            LiteralCertificates {
+                rule,
+                first,
+                certificate,
+                positive: emit(source, &[name]),
+            }
+        })
+        .collect()
+    })
 }
 
 #[test]
-fn saved_literal_alternatives_regenerate_from_kernel_inputs() {
-    for (source, name, bytes) in [
-        (
-            include_str!("../../../../../tests/lean/NatGuards.ndjson"),
-            "iotaSucc",
-            LITERAL_CERTIFICATES[0].1,
-        ),
-        (string::SOURCE, "stringIota", LITERAL_CERTIFICATES[1].1),
-    ] {
-        let (env, decls, mut importer) = env::load_with_import(Cursor::new(source)).unwrap();
-        let boundary = Boundary::from_export(&env, &decls, &mut importer).unwrap();
-        let cert = vlean_trace::certificate::emit_selected_preferring_literal_iota_certificates(
-            env,
-            decls,
-            boundary,
-            &[name.to_owned()],
-        )
-        .unwrap();
-        let mut regenerated = vec![];
-        cert.write(&mut regenerated, vlean_cert::Format::Bincode)
-            .unwrap();
-        assert_eq!(
-            regenerated, bytes,
-            "{name}: saved certificate must be reproducible"
-        );
-        vlean_refcheck::check(&cert).unwrap();
-        let m = Mutations::new();
-        m.honest(&cert);
-        // Both derivations are available in these data families: flipping back is
-        // valid and must select the existing FormerPositive provider.
-        let positive = positive_literal_certificate(&cert);
-        vlean_refcheck::check(&positive).unwrap();
-        m.honest(&positive);
+fn literal_recursor_alternatives_are_generated_from_kernel_inputs() {
+    let m = Mutations::new();
+    for case in literal_certificates() {
+        for (route, cert) in [(1, &case.certificate), (0, &case.positive)] {
+            vlean_refcheck::check(cert).unwrap();
+            m.honest(cert);
+            let row = cert.rules.iter().find(|r| r.rule == case.rule).unwrap();
+            assert_eq!(number(row, "certificate"), route, "{}", case.rule);
+            if route == 1 {
+                let family = number(row, "family_slot");
+                assert!(
+                    !cert
+                        .rules
+                        .iter()
+                        .any(|r| r.rule == "former-positive" && number(r, "c") == family),
+                    "{}: the forced route must not leave an unused former proof",
+                    case.rule
+                );
+            }
+        }
     }
 }
 
