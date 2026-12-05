@@ -1,5 +1,5 @@
 import Spec.Rules.Families
-import Spec.Rules.NamedSyntax
+import Spec.CoreSoundness.Translation
 import Spec.Rules.InductiveStructural
 
 set_option autoImplicit false
