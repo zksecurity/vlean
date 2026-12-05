@@ -25,8 +25,8 @@ abbrev AxiomMembership {V : Type _} [ConLeche.SetTheory V]
 /-- All universe binders in stored records are interpreted in their own
 formal parameters. Rebinding the external parameters preserves the agreements. -/
 theorem bindParameters {Γ : Families.Context} {n : Names} {E : ConLeche.Env}
-    (a : Recursive.Agreements Γ.1 Γ.2 n E) (ps : List ConLeche.Name) :
-    Recursive.Agreements Γ.1 Γ.2 (declarationNames n ps) E :=
+    (a : CoreSoundness.Agreements Γ.1 Γ.2 n E) (ps : List ConLeche.Name) :
+    CoreSoundness.Agreements Γ.1 Γ.2 (declarationNames n ps) E :=
   ⟨⟨a.environment.primitiveLookup,a.environment.boolCtorLookup,a.environment.natCtorLookup,
     a.environment.stringLookup,a.environment.stringHead,a.environment.natLookup,
     a.environment.typeLookup,a.environment.definitionLookup⟩,
@@ -39,14 +39,14 @@ private abbrev binaryNames := (List.range 14).map (fun i => primitiveName (i+1))
 
 theorem pointAgreements {xs : List Declaration} {Γ : Families.Context} {d : Point} {n : Names}
     {E : ConLeche.Env} (earlier : Admits xs Γ) (fresh : Fresh Γ d.index)
-    (ag : Recursive.Agreements Γ.1 Γ.2 n E)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     (name : d.name ∈ Reserved.protectedNames → n.constant d.index = d.name)
     (typeHit : ∃ ci, E.find? (n.constant d.index) = some ci ∧ ci.toConstantVal.levelParams.length = d.universes ∧
       ci.toConstantVal.levelParams.Nodup ∧ ci.toConstantVal.type = term (declarationNames n ci.toConstantVal.levelParams) id d.type)
     (bodyHit : ∀ v, d.value.published? = some v → ∃ cv hint,
       E.find? (n.constant d.index) = some (.defnInfo cv (term (declarationNames n cv.levelParams) id v) hint)) :
     let next := publishPoint Γ d
-    Recursive.Agreements next.1 next.2 n E := by
+    CoreSoundness.Agreements next.1 next.2 n E := by
   obtain ⟨owners,pins⟩ := owned earlier
   obtain ⟨hn,hc,hb⟩ := pins _ fresh
   apply publishAgreements ag owners fresh hn hc hb
@@ -73,14 +73,14 @@ theorem pointAgreements {xs : List Declaration} {Γ : Families.Context} {d : Poi
 reused in exactly the same model. Its body law supplies its interpretation. -/
 theorem reuseDefinition {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth}
     (earlier : Admits xs Γ) (step : PointStep auth Γ d after) {n : Names} {E : ConLeche.Env}
-    (m : EnvModel V E) (ag : Recursive.Agreements Γ.1 Γ.2 n E)
+    (m : EnvModel V E) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     {v : Expr} (body : d.value = .definition v)
     (name : d.name ∈ Reserved.protectedNames → n.constant d.index = d.name)
     {cv : ConLeche.ConstantVal} {hint : ConLeche.ReducibilityHint}
     (hit : E.find? (n.constant d.index) = some (.defnInfo cv (term (declarationNames n cv.levelParams) id v) hint))
     (ty : cv.type = term (declarationNames n cv.levelParams) id d.type)
     (len : cv.levelParams.length = d.universes) (distinct : cv.levelParams.Nodup) :
-    Recursive.Agreements after.1 after.2 n E ∧
+    CoreSoundness.Agreements after.1 after.2 n E ∧
     ∀ vs, m.M (n.constant d.index) vs = evaluate V m.M n cv.levelParams vs v := by
   cases step with
   | admit fresh _ _ _ _ _ _ =>
@@ -95,7 +95,7 @@ already publish inductives or quotient operations. Each existing agreement
 continues to hold at the enlarged environment. -/
 theorem extendAdmittedPoint {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth}
     (earlier : Admits xs Γ) (step : PointStep auth Γ d after) {n : Names} {E : ConLeche.Env}
-    (m : EnvModel V E) (ag : Recursive.Agreements Γ.1 Γ.2 n E)
+    (m : EnvModel V E) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     (fresh : E.find? (n.constant d.index) = none) (install : PointInstallName (n.constant d.index))
     (name : d.name ∈ Reserved.protectedNames → n.constant d.index = d.name)
     (off : OffBase E m.M) (cover : LfpCover m []) (a : Nat → List Nat → V)
@@ -106,7 +106,7 @@ theorem extendAdmittedPoint {V : Type _} [ConLeche.SetTheory V] {xs Γ after d a
     let b := d.value.body?.getD (.sort .zero)
     let E' := E.consC (pointInfo d.value cv (tr b))
     ∃ m' : EnvModel V E', AgreeOn E m.M m'.M ∧ OffBase E' m'.M ∧ LfpCover m' [] ∧
-      m'.lfpBlocks = m.lfpBlocks ∧ Recursive.Agreements after.1 after.2 n E' ∧
+      m'.lfpBlocks = m.lfpBlocks ∧ CoreSoundness.Agreements after.1 after.2 n E' ∧
       ∀ vs, m'.M (n.constant d.index) vs =
         if d.value.body?.isSome then valueLeaf m'.M ps (tr b) vs else a d.index vs := by
   let tr := term (declarationNames n ps) id

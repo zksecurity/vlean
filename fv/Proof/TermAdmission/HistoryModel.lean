@@ -76,7 +76,7 @@ structure HistoryModel (V : Type _) [ConLeche.SetTheory V] (xs : List Declaratio
   env : ConLeche.Env
   model : EnvModel V env
   cover : LfpCover model []
-  agreements : Recursive.Agreements Γ.1 Γ.2 n env
+  agreements : CoreSoundness.Agreements Γ.1 Γ.2 n env
   interprets : Interprets V xs n env model a
   references : BodyReferences xs n env
   scope : AuxiliaryScope base env Γ n
@@ -175,7 +175,7 @@ theorem HistoryModel.quotient {V : Type _} [ConLeche.SetTheory V] {xs Γ after d
     Nonempty (HistoryModel V (.quotient d :: xs) after n a baseEnv) := by
   let ci := ConLeche.quotPin d.quotKind
   have next : ∃ (E : ConLeche.Env) (m : EnvModel V E), Keeps s.env E ∧
-      AgreeOn s.env s.model.M m.M ∧ LfpCover m [] ∧ Recursive.Agreements after.1 after.2 n E ∧
+      AgreeOn s.env s.model.M m.M ∧ LfpCover m [] ∧ CoreSoundness.Agreements after.1 after.2 n E ∧
       (∃ stored, E.find? (n.constant d.index) = some stored ∧
         ConLeche.quotPinHit d.quotKind stored.toConstantVal = true ∧ stored = ConLeche.quotAt d.quotKind stored.toConstantVal) ∧
       (∀ i, i ≠ d.index → E.find? (n.constant i) = s.env.find? (n.constant i)) := by
@@ -228,7 +228,7 @@ theorem HistoryModel.quotientAt {V : Type _} [ConLeche.SetTheory V] {xs prior fi
 and the interpretation of its body or axiom at the new index. -/
 theorem HistoryModel.reuse {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a base}
     (s : HistoryModel V xs Γ n a base) (step : PointStep auth Γ d after)
-    (pinned : PinnedNames (.point d :: xs) n) (ag : Recursive.Agreements after.1 after.2 n s.env)
+    (pinned : PinnedNames (.point d :: xs) n) (ag : CoreSoundness.Agreements after.1 after.2 n s.env)
     (value : ∀ ci, s.env.find? (n.constant d.index) = some ci → ∀ vs, vs.length = d.universes →
       s.model.M (n.constant d.index) vs = match d.value.body? with
         | none => a d.index vs
@@ -289,7 +289,7 @@ theorem HistoryModel.family {V : Type _} [ConLeche.SetTheory V] {xs Γ after b n
     (s : HistoryModel V xs Γ n a baseEnv) {E : ConLeche.Env} (m : EnvModel V E)
     (preserve : ∀ k ci, s.env.find? k = some ci → E.find? k = some ci)
     (agree : AgreeOn s.env s.model.M m.M) (cover : LfpCover m [])
-    (ag : Recursive.Agreements after.1 after.2 n E) (family : StoresFamily n E b)
+    (ag : CoreSoundness.Agreements after.1 after.2 n E) (family : StoresFamily n E b)
     (unpublished : ∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = s.env.find? (n.constant i))
     (pinned : PinnedNames (.family b :: xs) n) :
     Nonempty (HistoryModel V (.family b :: xs) after n a baseEnv) := by
@@ -320,7 +320,7 @@ theorem publishedTypes {V : Type _} [ConLeche.SetTheory V] {Γ : Families.Contex
 
 theorem HistoryModel.claims {V : Type _} [ConLeche.SetTheory V] {xs Γ n a baseEnv}
     (s : HistoryModel V xs Γ n a baseEnv) :
-    PublishedTypes V Γ n s.env s.model ∧ (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n s.env s.model φ r) ∧
+    PublishedTypes V Γ n s.env s.model ∧ (∀ φ r, CoreSoundness.FullClaims V Γ.1 Γ.2 n s.env s.model φ r) ∧
       ∀ e : Expr, e.fvb = 0 → ¬Core.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
   let ag := s.agreements
   exact ⟨publishedTypes s.model ag.environment,

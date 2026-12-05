@@ -15,7 +15,7 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h
     (ax : Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty)) :
     ∃ (a : Nat → List Nat → V) (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
       Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
-      (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
+      (∀ φ r, CoreSoundness.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
       ∀ e : Expr, e.fvb = 0 → ¬Core.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
   obtain ⟨a,⟨s⟩⟩ := buildSequentialHistory h.reaches ax (fun p mem protectedName => by
     rcases List.mem_cons.mp (coverage (.point p) mem protectedName) with eq | tail
@@ -210,7 +210,7 @@ theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
       E.find? (n.constant 0) = some ConLeche.eqI ∧
       (∀ i k, (i,k) ∈ [(1,.former),(2,.ctor),(3,.lift),(4,.ind)] →
         E.find? (n.constant i) = some (ConLeche.quotPin (decl i k).quotKind)) ∧
-      PublishedTypes V g₄ n E m ∧ ∀ φ r, Recursive.FullClaims V g₄.1 g₄.2 n E m φ r := QuotientExample.witness V
+      PublishedTypes V g₄ n E m ∧ ∀ φ r, CoreSoundness.FullClaims V g₄.1 g₄.2 n E m φ r := QuotientExample.witness V
 
 theorem familyWitness :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member) (l r : Families.Constructor),

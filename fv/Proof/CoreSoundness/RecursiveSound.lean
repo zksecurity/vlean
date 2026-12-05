@@ -13,7 +13,7 @@ variable {n : Names} {φ : ConLeche.Name → Nat} {m : EnvModel V env}
 variable {facts : Fact → Prop} {ds : ProjectionRows.Declarations}
 
 private theorem base (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
-    (ih : ∀ {f}, facts f → Motive m n φ f) {f : Fact} (r : BaseRow s checkedBase facts f) :
+    (ih : ∀ {f}, facts f → Motive m n φ f) {f : Fact} (r : BaseRow s basePremises facts f) :
     Motive m n φ f := by
   cases f with
   | check => exact checkRow m ag @ih r

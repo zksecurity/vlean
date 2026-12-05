@@ -1,6 +1,6 @@
 import Proof.CoreSoundness.FamilyInduction
 import Proof.CoreSoundness.RecursorConversion
-import Spec.CoreSoundness.RecursorK
+import Spec.CoreSoundness.Agreements.RecursorK
 import Proof.CoreSoundness.IotaWitness
 import ConLeche.Model.BasisEq
 import ConLeche.Model.Fold
@@ -142,8 +142,8 @@ theorem fires : IotaKReduction source ds call (args.foldl Expr.app (rhs one one)
   · exact ⟨rfl,.inl ⟨rfl,rfl,rfl⟩⟩
   · repeat' first | apply PiTail.pi_tail_step | exact .pi_tail_nil _
 
-theorem callScope : StoreScoped (fun i => i < 1) call := by
-  simp [call,args,major,family,val,prop,eqE,one,StoreScoped,Expr.lbr,Expr.fvb]
+theorem callScope : TermScoped (fun i => i < 1) call := by
+  simp [call,args,major,family,val,prop,eqE,one,TermScoped,Expr.lbr,Expr.fvb]
 
 -- The open proof blocks this K recursor's major; the opaque guard reads its genuine K flag.
 theorem opaqueGuardAt : RecursorRows.GuardAt source ds (Core.Recursive.buses ds (Recursive.Full source ds)) .opaqueHead call true := by
@@ -159,7 +159,7 @@ theorem opaqueGuard : Recursive.Full source ds (.stuck call true) :=
   Recursive.deriveFull (.guard ⟨_,opaqueGuardAt⟩)
 
 theorem arguments : ∃ (xs : List Expr) (ty out : Expr), xs.length = 5 ∧
-    StoreScoped (fun i => i < 1) ((xs ++ [Expr.fvar 0 ty]).foldl Expr.app (.const 2 [one,one])) ∧
+    TermScoped (fun i => i < 1) ((xs ++ [Expr.fvar 0 ty]).foldl Expr.app (.const 2 [one,one])) ∧
     IotaKReduction source ds ((xs ++ [Expr.fvar 0 ty]).foldl Expr.app (.const 2 [one,one])) out ∧
     (xs ++ [Expr.fvar 0 ty]).foldl Expr.app (.const 2 [one,one]) ≠ out ∧
     Recursive.Full source ds (.stuck ((xs ++ [Expr.fvar 0 ty]).foldl Expr.app (.const 2 [one,one])) true) :=

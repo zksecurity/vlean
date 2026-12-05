@@ -210,7 +210,7 @@ theorem literalSlots : StringSlots Examples.stringEnv :=
 
 theorem stringPackage (V : Type _) [SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : EnvModel V env),
-      Recursive.Agreements source RecursorRows.emptyDeclarations names env ∧
+      CoreSoundness.Agreements source RecursorRows.emptyDeclarations names env ∧
       (∀ φ : ConLeche.Name → Nat, Rules.RulesInputs m φ) ∧
       Check source (.strLit "λ") (.const 0 []) ∧
       ∃ arg, DefEq source (.strLit "λ") (.app (.const 1 []) arg) true := by

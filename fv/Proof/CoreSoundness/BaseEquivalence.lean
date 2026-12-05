@@ -2,7 +2,7 @@ import Proof.CoreSoundness.ErasedRows
 import Lean.Elab.Tactic
 import Proof.CoreSoundness.RecursiveEmbedding
 import Proof.CoreSoundness.RecursiveProjection
-import Spec.CoreSoundness.RecursiveRecursor
+import Spec.CoreSoundness.Claims
 
 set_option autoImplicit false
 namespace VLean.Core.Recursive
@@ -22,7 +22,7 @@ def legacy (strengthened : Bool) (s : Environment) : Fact → Prop
   | .expansion str e => if strengthened then VLean.CoreSoundness.StringExpansion s str e else Core.BaseView.StringExpansion s str e
 
 private def conditions : Bool → BaseConditions
-  | true => checkedBase
+  | true => basePremises
   | false => transcribedBase
 
 private theorem carryOptional {P Q : Fact → Prop} (lift : ∀ i, P i → Q i) {a b : Expr}
@@ -81,13 +81,13 @@ private theorem baseToLegacy {b : Bool} {s : Environment} {f : Fact} (h : Deriva
   | step _ row _ ih => exact interpreted (carryBase ih row)
 
 theorem embedLegacy {s : Environment} {facts : Fact → Prop}
-    (base : ∀ {f}, BaseRow s checkedBase facts f → facts f) {f : Fact} (h : legacy true s f) : facts f := by
+    (base : ∀ {f}, BaseRow s basePremises facts f → facts f) {f : Fact} (h : legacy true s f) : facts f := by
   cases f <;> first | exact embedRed @base h | exact embedCheck @base h | exact embedInfer @base h
                     | exact embedDefEq @base h | exact embedNatSafe @base h | exact embedNormal @base h
                     | exact embedStuck @base h | exact embedStringExpansion @base h
 
 theorem strengthenedBase_iff {s : Environment} {f : Fact} :
-    Derivation (BaseRow s checkedBase) f ↔ legacy true s f :=
+    Derivation (BaseRow s basePremises) f ↔ legacy true s f :=
   ⟨baseToLegacy (b := true),embedLegacy (fun row => .step _ row (fun _ x => x))⟩
 
 private abbrev Raw (s : Environment) := Derivation (BaseRow s transcribedBase)

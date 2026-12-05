@@ -1,6 +1,6 @@
 import Proof.CoreSoundness.RecursiveStructure
 import Proof.CoreSoundness.Iota
-import Spec.CoreSoundness.RecursiveRecursor
+import Spec.CoreSoundness.Claims
 import ConLeche.Model.Rules.CertsSound
 
 set_option autoImplicit false

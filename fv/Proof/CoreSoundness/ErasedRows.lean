@@ -1,4 +1,4 @@
-import Spec.Rules.RecursiveRecursor
+import Spec.Rules.Judgments
 
 set_option autoImplicit false
 namespace VLean.Core.Recursive

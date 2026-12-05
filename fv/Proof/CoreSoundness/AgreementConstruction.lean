@@ -1,9 +1,8 @@
-import Spec.CoreSoundness.RecursiveRecursor
+import Spec.CoreSoundness.Claims
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness
 open VLean.Core
-open Recursive (Agreements)
 
 theorem noLift {s : Environment} {n : Names} (h : ∀ c, s.quotAddress c = none) : QuotientLiftAgreement s n := by
   constructor <;> rintro c q ⟨_,pin,_⟩ <;> rw [h] at pin <;> cases pin

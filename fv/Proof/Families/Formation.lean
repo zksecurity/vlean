@@ -11,7 +11,7 @@ variable {t : Expr} {u w : Level}
 -- A constructor field may refer to parameters and preceding fields. Its
 -- checked sort gives its universe at every valuation fitting those binders.
 theorem HasSort.denotation (h : HasSort Γ t u) (m : EnvModel V E)
-    (ag : Core.Recursive.Agreements Γ.1 Γ.2 n E) (r : Reindexing)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) (r : Reindexing)
     (φ : ConLeche.Name → Nat) (σ : Nat → V) (sc : Scoped r.available t)
     (frame : Frame r.depth (term n r.index t)) (ok : FvarsOk m.M φ σ (term n r.index t)) :
     WellDenotedTy m.M φ σ ConLeche.ρ₀ (term n r.index t) ∧
@@ -29,7 +29,7 @@ theorem HasSort.denotation (h : HasSort Γ t u) (m : EnvModel V E)
   exact ⟨⟨wt, IsTy_of_mem_univ mem⟩,mem⟩
 
 theorem HasSort.closedDenotation (h : HasSort Γ t u) (m : EnvModel V E)
-    (ag : Core.Recursive.Agreements Γ.1 Γ.2 n E) {arity : Nat} (closed : Closed arity t)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) {arity : Nat} (closed : Closed arity t)
     (φ : ConLeche.Name → Nat) : WellDenotedTy m.M φ ConLeche.σ₀ ConLeche.ρ₀ (term n id t) := by
   obtain ⟨a,ck,conv⟩ := h
   obtain ⟨wd,mem⟩ := VLean.TermAdmission.formedInUniverse m ag ck conv closed.1 closed.2.1 φ
@@ -38,7 +38,7 @@ theorem HasSort.closedDenotation (h : HasSort Γ t u) (m : EnvModel V E)
 -- A polymorphic result may evaluate to Prop at one assignment and to a
 -- positive universe at another. The Leq branch bounds the field at both.
 theorem HasSort.fieldSmall (h : HasSort Γ t u) (bound : Zero w ∨ Leq u w)
-    (m : EnvModel V E) (ag : Core.Recursive.Agreements Γ.1 Γ.2 n E)
+    (m : EnvModel V E) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     (r : Reindexing) (φ : ConLeche.Name → Nat) (σ : Nat → V) (sc : Scoped r.available t)
     (frame : Frame r.depth (term n r.index t)) (ok : FvarsOk m.M φ σ (term n r.index t))
     (nonprop : ∃ ψ, (level n w).eval ψ ≠ 0) :

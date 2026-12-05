@@ -71,7 +71,7 @@ private theorem result (prod : Produces K P) {c : Nat} {x family t out : Expr} {
 
 def corePolicy (checked : Bool) (s : Environment) (ds : ProjectionRows.Declarations) (P : Fact → Prop) :
     Core.Recursive.CoreConditions :=
-  if checked then Recursive.checkedCore s ds P else Core.Recursive.transcribedCore
+  if checked then Recursive.corePremises s ds P else Core.Recursive.transcribedCore
 
 theorem projectionType (checked : Bool) (cl : Closed s ds K) (sub : ∀ i, K i → A i)
     (prod : Produces K P) {kind : Expr → Expr → Fact} (typ : ∀ x t, Subjects K (kind x t) = Kept K x)

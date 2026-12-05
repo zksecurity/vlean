@@ -20,7 +20,7 @@ abbrev PlainFamilyInstallation (V : Type _) [ConLeche.SetTheory V] : Prop :=
     ∃ (E : ConLeche.Env) (m : EnvModel V E),
       (∀ k ci, before.env.find? k = some ci → E.find? k = some ci) ∧
       AgreeOn before.env before.model.M m.M ∧ LfpCover m [] ∧
-      Recursive.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
+      CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
       PinnedNames (.family b :: xs) n
 

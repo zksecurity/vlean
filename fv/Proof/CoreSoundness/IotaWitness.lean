@@ -1,5 +1,5 @@
 import Proof.CoreSoundness.FamilyInduction
-import Spec.CoreSoundness.Recursor
+import Spec.CoreSoundness.Agreements.Recursor
 import Proof.CoreSoundness.LiteralWitness
 
 set_option autoImplicit false

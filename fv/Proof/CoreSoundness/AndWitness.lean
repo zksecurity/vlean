@@ -82,7 +82,7 @@ theorem unchanged {a v : ConLeche.Expr} {d : Nat} (h : a.looseBVarsBounded 0 = t
     a.instantiate1 v d = a := ConLeche.Expr.instantiate1_eq_self (by
       rw [ConLeche.Expr.looseBVarsBounded_iff] at h ⊢; omega)
 
-theorem domainFacts : Recursive.RecursorDomainAgreement source ds names target := by
+theorem domainFacts : CoreSoundness.RecursorDomainAgreement source ds names target := by
   constructor
   rintro r k j nf rhs c ord np fields q p i rank cv ik rules cc count rl ⟨rfl,rfl,rfl,rfl⟩
     ⟨_,rfl,rfl,rfl,rfl⟩ ⟨_,rfl,rfl⟩ ⟨_,rfl,rfl,rfl⟩ rec ck sel us args major dom body lvls _arity len cl peel head

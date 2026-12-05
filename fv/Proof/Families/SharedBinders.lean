@@ -21,7 +21,7 @@ structure FormedAt (M : ConLeche.Name → List Nat → V) (φ : ConLeche.Name �
 private def reindex (w : World) : Reindexing := ⟨w.available,w.index,w.depth,w.below,w.ordered⟩
 
 private theorem FormedAt.reduce {a b : Expr} (m : EnvModel V env)
-    (ag : Core.Recursive.Agreements Γ.1 Γ.2 n env) (red : Reduces Γ a b)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) (red : Reduces Γ a b)
     (h : FormedAt m.M φ n w σ a) : FormedAt m.M φ n w σ b := by
   obtain ⟨fr,fit,wd,_⟩ := red.readType (r := reindex w) m ag h.scope h.frame h.leaves h.type
   refine ⟨?_,fr,fit,wd⟩
@@ -38,7 +38,7 @@ theorem FormedAt.domain {A B : Expr} (h : FormedAt M φ n w σ (.pi A B)) :
   exact ⟨h.scope.1,f,h.leaves.of_subset leaves,wd.1,wd.2.1⟩
 
 theorem FormedAt.stripped {ann : Nat → Option Nat} {A X : Expr} (m : EnvModel V env)
-    (ag : Core.Recursive.Agreements Γ.1 Γ.2 n env) (h : FormedAt m.M φ n w σ A)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) (h : FormedAt m.M φ n w σ A)
     (strip : Strips ann A X) (cv : Converts Γ A X) (typed : A = X ∨ ∃ u, HasSort Γ X u) :
     FormedAt m.M φ n w σ X := by
   obtain ⟨sx,fx,sub⟩ := strip.context w n h.scope h.frame
@@ -46,7 +46,7 @@ theorem FormedAt.stripped {ann : Nat → Option Nat} {A X : Expr} (m : EnvModel 
   exact ⟨sx,fx,ox,(typedAnnotation (r := reindex w) cv typed m ag h.scope sx h.frame fx h.leaves ox h.type).1⟩
 
 theorem FormedAt.openBody {A B X body : Expr} {d : Nat} (m : EnvModel V env)
-    (ag : Core.Recursive.Agreements Γ.1 Γ.2 n env) (h : FormedAt m.M φ n w σ (.pi A B))
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) (h : FormedAt m.M φ n w σ (.pi A B))
     (x : FormedAt m.M φ n w σ X) (cv : Converts Γ A X)
     (fresh : (Expr.pi A B).fvb ≤ d) (bound : X.fvb ≤ d) (inst : Inst B [.fvar d X] 0 body) :
     eval m.M φ σ ConLeche.ρ₀ (term n w.index A) = eval m.M φ σ ConLeche.ρ₀ (term n w.index X) ∧
@@ -80,7 +80,7 @@ def SharedLocals (M : ConLeche.Name → List Nat → V) (φ : ConLeche.Name → 
 
 theorem Opens.sharedLocals {ann : Nat → Option Nat} {raw : Bool} {t z : Expr} {xs ds : List Expr}
     (h : Opens ann Γ raw 0 t xs ds z) (m : EnvModel V env)
-    (ag : Core.Recursive.Agreements Γ.1 Γ.2 n env) (formed : FormedAt m.M φ n w σ t) :
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) (formed : FormedAt m.M φ n w σ t) :
     SharedLocals m.M φ n w σ xs := by
   generalize hs : 0 = shared at h
   induction h generalizing w σ with
@@ -124,7 +124,7 @@ def BoundedFields (u : Nat) : {k : Nat} → Nat → TeleS V k → Prop
 
 theorem Opens.fieldUniverse {ann : Nat → Option Nat} {t z : Expr} {vars ds : List Expr}
     {p : Nat} (h : Opens ann Γ true p t vars ds z) (m : EnvModel V env)
-    (ag : Core.Recursive.Agreements Γ.1 Γ.2 n env) (u : Nat)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) (u : Nat)
     (formed : FormedAt m.M φ n w σ t) (params : SharedLocals m.M φ n w σ (vars.take p))
     (bounds : ∀ a ∈ ds.drop p, ∃ l, HasSort Γ a l ∧ (level n l).eval φ ≤ u) :
     BoundedFields u p (evalTele m.M φ σ vars.length ConLeche.ρ₀ (term n w.index t)) := by
@@ -159,7 +159,7 @@ theorem Opens.fieldUniverse {ann : Nat → Option Nat} {t z : Expr} {vars ds : L
 
 theorem Opens.fieldBounds {ann : Nat → Option Nat} {t z : Expr} {vars ds : List Expr}
     {p : Nat} (h : Opens ann Γ true p t vars ds z) (m : EnvModel V env)
-    (ag : Core.Recursive.Agreements Γ.1 Γ.2 n env) (result : Level)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) (result : Level)
     (nonprop : ∃ ψ, (level n result).eval ψ ≠ 0)
     (formed : FormedAt m.M φ n w σ t) (params : SharedLocals m.M φ n w σ (vars.take p))
     (bounds : ∀ a ∈ ds.drop p, ∃ l, HasSort Γ a l ∧ (Zero result ∨ Leq l result)) :
@@ -183,7 +183,7 @@ noncomputable def parameterTele (M : ConLeche.Name → List Nat → V) (φ : Con
 
 theorem sharedTele {p : Nat} {ann : Nat → Option Nat} {params fields ds : List Expr} {t z : Expr}
     (h : Opens ann Γ true p t (params ++ fields) ds z) (m : EnvModel V env)
-    (ag : Core.Recursive.Agreements Γ.1 Γ.2 n env) (formed : FormedAt m.M φ n w σ t)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) (formed : FormedAt m.M φ n w σ t)
     (locals : SharedLocals m.M φ n w σ params) :
     TeleEq (evalTele m.M φ σ params.length ConLeche.ρ₀ (term n w.index t)) (parameterTele m.M φ n w σ params) := by
   induction params generalizing p t ds σ w with

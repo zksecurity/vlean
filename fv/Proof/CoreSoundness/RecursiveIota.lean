@@ -1,7 +1,7 @@
 import Proof.CoreSoundness.RecursiveSound
 import Proof.CoreSoundness.RecursorCertificate
 import Proof.CoreSoundness.Iota
-import Spec.CoreSoundness.RecursiveRecursor
+import Spec.CoreSoundness.Claims
 
 set_option autoImplicit false
 namespace VLean.Core.Recursive

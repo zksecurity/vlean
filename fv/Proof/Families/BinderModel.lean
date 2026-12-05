@@ -10,7 +10,7 @@ variable {φ : ConLeche.Name → Nat} {σ : Nat → V} {r : Reindexing}
 
 -- Reducing a type preserves its grade and the placement of its free variables.
 theorem Reduces.readType {t next : Expr} (red : Reduces Γ t next) (m : EnvModel V E)
-    (ag : Core.Recursive.Agreements Γ.1 Γ.2 n E) (sc : Scoped r.available t)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) (sc : Scoped r.available t)
     (fr : Frame r.depth (term n r.index t)) (ok : FvarsOk m.M φ σ (term n r.index t))
     (wt : WellDenotedTy m.M φ σ ConLeche.ρ₀ (term n r.index t)) :
     Frame r.depth (term n r.index next) ∧ FvarsOk m.M φ σ (term n r.index next) ∧
@@ -23,7 +23,7 @@ theorem Reduces.readType {t next : Expr} (red : Reduces Γ t next) (m : EnvModel
   exact ⟨frame,ok.of_subset sub,⟨wd,eq ▸ wt.2⟩,eq⟩
 
 theorem Converts.sameDomain {a x : Expr} (conv : Converts Γ a x) (m : EnvModel V E)
-    (ag : Core.Recursive.Agreements Γ.1 Γ.2 n E) (sa : Scoped r.available a)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) (sa : Scoped r.available a)
     (sx : Scoped r.available x) (fa : Frame r.depth (term n r.index a))
     (fx : Frame r.depth (term n r.index x)) (oa : FvarsOk m.M φ σ (term n r.index a))
     (ox : FvarsOk m.M φ σ (term n r.index x))
@@ -39,7 +39,7 @@ theorem Converts.sameDomain {a x : Expr} (conv : Converts Γ a x) (m : EnvModel 
 -- by the free variable before instantiating the rest of the telescope.
 theorem typedAnnotation {a x : Expr} (conv : Converts Γ a x)
     (typed : a = x ∨ ∃ u, HasSort Γ x u)
-    (m : EnvModel V E) (ag : Core.Recursive.Agreements Γ.1 Γ.2 n E)
+    (m : EnvModel V E) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     (sa : Scoped r.available a) (sx : Scoped r.available x)
     (fa : Frame r.depth (term n r.index a)) (fx : Frame r.depth (term n r.index x))
     (oa : FvarsOk m.M φ σ (term n r.index a)) (ox : FvarsOk m.M φ σ (term n r.index x))

@@ -16,7 +16,7 @@ def names (name : Name) : Names := ⟨fun _ => name,fun i => .num .anonymous i�
 theorem agrees {env : Env} (nat : Bool) {caps : ConLeche.IndCaps}
     (found : env.find? (if nat then ConLeche.natName else ConLeche.stringName) =
       some (.indInfo ⟨if nat then ConLeche.natName else ConLeche.stringName,[],.sort (.succ .zero)⟩ caps)) :
-    Recursive.Agreements (source nat) RecursorRows.emptyDeclarations
+    CoreSoundness.Agreements (source nat) RecursorRows.emptyDeclarations
       (names (if nat then ConLeche.natName else ConLeche.stringName)) env := by
   apply emptyAgreement (s := source nat) _ (fun _ _ _ _ h => h.elim) (fun _ => rfl)
   constructor

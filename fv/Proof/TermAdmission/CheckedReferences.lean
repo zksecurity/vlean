@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.RecursiveRecursor
+import Spec.CoreSoundness.Claims
 import Proof.CoreSoundness.LiteralSupport
 
 set_option autoImplicit false

@@ -106,7 +106,7 @@ theorem resolvedNames {E : ConLeche.Env} (n : Names) (t : Expr) (index : Nat →
 
 theorem prefixReferences {Γ : Context} {h : List Declaration} (reachable : Admits h Γ)
     {n : Names} {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env} (m : ConLeche.Model.EnvModel V E)
-    (ag : Core.Recursive.Agreements Γ.1 Γ.2 n E)
+    (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     (records : ∀ b, Declaration.family b ∈ h → StoresFamily n E b) :
     Locality.Closed Γ.1 Γ.2 (fun c => (E.find? (n.constant c)).isSome = true) := by
   have present {i} (typed : HasType Γ i) : (E.find? (n.constant i)).isSome = true := by

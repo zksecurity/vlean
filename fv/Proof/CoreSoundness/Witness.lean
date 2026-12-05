@@ -1,6 +1,6 @@
 import Proof.CoreSoundness.AgreementConstruction
 import Proof.CoreSoundness.BaseInduction
-import Spec.CoreSoundness.Model
+import Spec.CoreSoundness.Agreements.Environment
 import ConLeche.Model.Fold
 
 set_option autoImplicit false
@@ -79,14 +79,14 @@ private theorem agreement : EnvironmentAgreement source names target := by
 
 theorem witnessDerivations (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env),
-      Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements source RecursorRows.emptyDeclarations names env ∧
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ CoreSoundness.Agreements source RecursorRows.emptyDeclarations names env ∧
       Red source (.const 0 []) (.sort .zero) ∧
       Check source (.lam (.sort .zero) (.bvar 0)) (.pi (.sort .zero) (.sort .zero)) ∧
       Infer source (.const 0 []) (.sort (.succ .zero)) ∧
       DefEq source (.lam (.sort .zero) (.letE (.sort .zero) (.bvar 0) (.bvar 0)))
         (.lam (.sort .zero) (.bvar 0)) true ∧
       Check source (.fvar 0 (.sort .zero)) (.sort .zero) ∧
-      StoreScoped (fun i => i < 1) (.fvar 0 (.sort .zero)) := by
+      TermScoped (fun i => i < 1) (.fvar 0 (.sort .zero)) := by
   refine ⟨source,names,target,targetModel V,emptyAgreement agreement (fun _ _ _ _ h => h.elim) (fun _ => rfl),?_,?_,?_,?_,?_,?_⟩
   · exact .red_delta 0 0 0 [] (.sort .zero) (.sort (.succ .zero)) _ rfl rfl rfl
       ⟨rfl,rfl,rfl⟩ ⟨rfl,rfl,rfl,rfl⟩ (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩

@@ -1,5 +1,5 @@
 import Proof.CoreSoundness.ErasedRows
-import Spec.CoreSoundness.RecursiveRecursor
+import Spec.CoreSoundness.Claims
 
 /- Specializations used by the induction and migration proofs. -/
 set_option autoImplicit false
@@ -20,7 +20,7 @@ open VLean.Core VLean.Core.StructureRows
 open VLean.Core.Recursive (Fact Derivation)
 
 abbrev CoreRow (env : Environment) (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :=
-  Core.Recursive.RowWith (checkedCore env ds facts) env ds facts
+  Core.Recursive.RowWith (corePremises env ds facts) env ds facts
 
 abbrev CoreTree (env : Environment) (ds : ProjectionRows.Declarations) := Derivation (CoreRow env ds)
 

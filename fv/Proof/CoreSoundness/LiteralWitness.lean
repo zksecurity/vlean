@@ -1,6 +1,6 @@
 import Proof.CoreSoundness.AgreementConstruction
 import Proof.CoreSoundness.BaseInduction
-import Spec.CoreSoundness.Model
+import Spec.CoreSoundness.Agreements.Environment
 import Proof.CoreExamples.NaturalExamples
 import ConLeche.Model.BasisBlocks
 import ConLeche.Model.Install
@@ -22,7 +22,7 @@ theorem targetModel (V : Type _) [ConLeche.SetTheory V] :
 
 theorem modelWithLiterals (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
-      Recursive.Agreements source RecursorRows.emptyDeclarations names env ∧
+      CoreSoundness.Agreements source RecursorRows.emptyDeclarations names env ∧
       (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
       Check source (.natLit 16777216) (.const 0 []) ∧ Infer source (.natLit 0) (.const 0 []) ∧
       Red source (.natLit 0) (.const 1 []) ∧ Red source (.app (.const 2 []) (.natLit 1)) (.natLit 2) := by

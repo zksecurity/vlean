@@ -1,6 +1,6 @@
 import Proof.CoreSoundness.RowViews
 import Proof.CoreSoundness.FamilyInduction
-import Spec.CoreSoundness.Projection
+import Spec.CoreSoundness.Agreements.Projection
 import Proof.CoreSoundness.TypingKit
 import Proof.CoreSoundness.Strings
 import ConLeche.Model.Rules.RedSoundLit

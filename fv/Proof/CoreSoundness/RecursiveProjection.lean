@@ -1,5 +1,5 @@
 import Proof.CoreSoundness.ErasedRows
-import Spec.Rules.Recursive
+import Spec.Rules.JudgmentRules
 import Proof.CoreSoundness.ProjectionTyping
 import Proof.CoreSoundness.ProjectionReduction
 
@@ -24,7 +24,7 @@ private theorem fieldRestriction {ds : ProjectionRows.Declarations} {c i : Nat} 
   exact ⟨k,np,nf,j,q,us,args,cd,idx,ord,sp,get,trivial⟩
 
 theorem baseRestriction {s : Environment} {inputs : Fact → Prop} {f : Fact}
-    (row : BaseRow s checkedBase inputs f) : BaseRow s Core.Recursive.transcribedBase inputs f := by
+    (row : BaseRow s basePremises inputs f) : BaseRow s Core.Recursive.transcribedBase inputs f := by
   cases row
   case red_beta => apply BaseRow.red_beta <;> first | assumption | trivial
   case red_zeta => apply BaseRow.red_zeta <;> first | assumption | trivial

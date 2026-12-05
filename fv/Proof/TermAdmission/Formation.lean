@@ -17,13 +17,13 @@ variable {V : Type _} [ConLeche.SetTheory V] {env : Environment} {n : Names} {E 
 variable {ty v : Expr} {nonax : Prop}
 
 theorem checkedScope (m : EnvModel V E) (φ : ConLeche.Name → Nat)
-    (ag : Core.Recursive.Agreements env tables n E) {e t : Expr}
+    (ag : CoreSoundness.Agreements env tables n E) {e t : Expr}
     (h : Core.Check env tables e t) : ∀ P, Scoped P e → Scoped P t :=
   (Core.Recursive.fullSound (φ := φ) m ag.environment ag.projection
     ag.projectionBodies ag.structureEta ag.recursor ag.recursorDomain ag.recursorK
     ag.quotientLift ag.quotientInd (f := .check e t) h).1
 
-theorem formedInUniverse (m : EnvModel V E) (ag : Core.Recursive.Agreements env tables n E)
+theorem formedInUniverse (m : EnvModel V E) (ag : CoreSoundness.Agreements env tables n E)
     {T : Expr} {u : Level} (ct : Core.Check env tables ty T)
     (rt : T = .sort u ∨ Core.Red env tables T (.sort u))
     (tyFv : ty.fvb = 0) (tyLb : ty.lbr = 0) (φ : ConLeche.Name → Nat) :
@@ -44,7 +44,7 @@ theorem formedInUniverse (m : EnvModel V E) (ag : Core.Recursive.Agreements env 
   rw [st] at mem
   exact ⟨wt,mem⟩
 
-theorem pointSemantics (m : EnvModel V E) (ag : Core.Recursive.Agreements env tables n E)
+theorem pointSemantics (m : EnvModel V E) (ag : CoreSoundness.Agreements env tables n E)
     (typed : Typing env tables ty v nonax) (tyFv : ty.fvb = 0) (tyLb : ty.lbr = 0)
     (bodyClosed : nonax → v.fvb = 0 ∧ v.lbr = 0) (φ : ConLeche.Name → Nat) :
     WellDenotedTy m.M φ ConLeche.σ₀ ConLeche.ρ₀ (term n id ty) ∧
@@ -74,7 +74,7 @@ theorem pointSemantics (m : EnvModel V E) (ag : Core.Recursive.Agreements env ta
       wU.1 wt wU.2.ne_pt wty.ne_pt) ▸ mv
 
 
-theorem proofBodyAtZero (m : EnvModel V E) (ag : Core.Recursive.Agreements env tables n E)
+theorem proofBodyAtZero (m : EnvModel V E) (ag : CoreSoundness.Agreements env tables n E)
     {T : Expr} {u : Level} (ct : Core.Check env tables ty T)
     (rt : T = .sort u ∨ Core.Red env tables T (.sort u)) (hz : u.isZero = true)
     (typed : Typing env tables ty v True) (tyFv : ty.fvb = 0) (tyLb : ty.lbr = 0)

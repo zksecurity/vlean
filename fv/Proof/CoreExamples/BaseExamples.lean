@@ -1,7 +1,7 @@
 import Proof.CoreSoundness.FamilyInduction
 import Proof.CoreExamples.NaturalExamples
 import Proof.CoreSoundness.RowViews
-import Spec.CoreExamples.StandaloneExamples
+import Spec.CoreExamples.FamilyExamples
 import Proof.CoreSoundness.QuotientWitness
 import Spec.Rules.StructureRows
 import Spec.CoreExamples.Examples

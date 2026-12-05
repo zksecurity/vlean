@@ -1,5 +1,5 @@
 import Proof.CoreSoundness.FamilyInduction
-import Spec.CoreSoundness.Structure
+import Spec.CoreSoundness.Agreements.Structure
 import Proof.CoreSoundness.Structure
 import ConLeche.Verify.Inductives.ClassMatchRun
 import ConLeche.Model.Rules.UnitSound

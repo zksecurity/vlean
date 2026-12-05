@@ -45,7 +45,7 @@ theorem PlainConstructor.erasedFields {ann Γ ΓF ΓR b member roles c pre motiv
     (row : PlainConstructor ann ΓF ΓR b member c o.params pre motive minor o.w true)
     (fc : Closed b.numUniverses member.former.type) (cc : Closed b.numUniverses c.type)
     (n : Names) {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env} (m : EnvModel V E)
-    (old : Recursive.Agreements Γ.1 Γ.2 n E) (staged : Recursive.Agreements ΓF.1 ΓF.2 n E)
+    (old : CoreSoundness.Agreements Γ.1 Γ.2 n E) (staged : CoreSoundness.Agreements ΓF.1 ΓF.2 n E)
     (φ : ConLeche.Name → Nat) (ps fs : List V) (len : ps.length = b.numParams)
     (fit : FitsS (teleS m.M φ (b.numParams+c.numFields) (c.toConstant.translate n
       (familyFormals b.numUniverses)).type) (ps ++ fs)) : ∀ x ∈ fs, x = pt := by
@@ -71,8 +71,8 @@ theorem RecursorOpening.Checked.license {ann Γ b member roles} {o : FormerOpeni
     {r : RecursorOpening o} (h : r.Checked roles) (family : PlainMember roles ann Γ b member)
     (fc : Closed b.numUniverses member.former.type) (cc : ∀ c ∈ member.ctors, Closed b.numUniverses c.type)
     (n : Names) {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env} (m : EnvModel V E)
-    (M₀ : ConLeche.Name → List Nat → V) (old : Recursive.Agreements Γ.1 Γ.2 n E)
-    (staged : let G := withTypes Γ b roles b.formers; Recursive.Agreements G.1 G.2 n E)
+    (M₀ : ConLeche.Name → List Nat → V) (old : CoreSoundness.Agreements Γ.1 Γ.2 n E)
+    (staged : let G := withTypes Γ b roles b.formers; CoreSoundness.Agreements G.1 G.2 n E)
     (read : ∀ j : Fin member.ctors.length, CarrierRead M₀ m.M (o.blockShape n) j) (φ : ConLeche.Name → Nat) :
     let D := (BlockData.ofRun M₀ (o.blockShape n) [[]]).toLfp
     ∀ ps, FitsS (D.params φ) ps → b.motiveUniverse n φ ≠ 0 → D.w φ = 0 →

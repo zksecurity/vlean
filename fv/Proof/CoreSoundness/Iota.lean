@@ -1,8 +1,8 @@
 import Proof.CoreSoundness.FamilyInduction
 import Proof.CoreSoundness.EtaFabrication
-import Spec.CoreSoundness.RecursorK
+import Spec.CoreSoundness.Agreements.RecursorK
 import Proof.CoreSoundness.StructureEquality
-import Spec.CoreSoundness.Recursor
+import Spec.CoreSoundness.Agreements.Recursor
 import Proof.CoreSoundness.Recursor
 import Proof.CoreSoundness.TypingKit
 import Proof.CoreSoundness.Strings
