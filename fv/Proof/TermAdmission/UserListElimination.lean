@@ -335,8 +335,9 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member)
       (nilCtor consCtor : Families.Constructor),
       h.declarations = [.point declaration,.family b] ∧ b.members = [m] ∧
-      b.numParams = 1 ∧ b.numUniverses = 1 ∧ b.recursive = true ∧
+      b.numParams = 1 ∧ b.numUniverses = 1 ∧ b.recursive = true ∧ b.large = true ∧
       m.numIndices = 0 ∧ m.former.index = 0 ∧ m.recursor.index = 3 ∧
+      m.former.type = .pi parameter parameter ∧
       m.ctors = [nilCtor,consCtor] ∧ nilCtor.index = 1 ∧ consCtor.index = 2 ∧
       nilCtor.type = .pi parameter (listAt 0) ∧
       consCtor.type = .pi parameter (.pi (.bvar 0) (.pi (listAt 1) (listAt 2))) ∧
@@ -347,7 +348,7 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] :
   intro one prop point listType nil cons motive minor arguments recursor computed recursiveCall
     declaration listAt parameter
   refine ⟨after,⟨_,reaches⟩,block,member,nilCtorAt root,consCtorAt root,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
-    rfl,rfl,rfl,rfl,rfl,rfl,unprotected,?_,trivial,consReducesAfter,nilReducesAfter⟩
+    rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,unprotected,?_,trivial,consReducesAfter,nilReducesAfter⟩
   intro x mem
   simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
   rcases mem with rfl | rfl

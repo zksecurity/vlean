@@ -25,11 +25,12 @@ private theorem entryAt {b : Block} {e : Entry} (mem : e ∈ b.entries) :
 
 def pinNames : List ConLeche.Name :=
   [ConLeche.eqName,ConLeche.eqReflName,ConLeche.eqName.str "rec",ConLeche.boolName,
-    ConLeche.boolFalseName,ConLeche.boolTrueName,ConLeche.boolName.str "rec"]
+    ConLeche.boolFalseName,ConLeche.boolTrueName,ConLeche.boolName.str "rec",
+    ConLeche.natName,ConLeche.natZeroName,ConLeche.natSuccName,ConLeche.natName.str "rec"]
 
 theorem namesStored {k : ConLeche.Name} (member : k ∈ pinNames) : (env.find? k).isSome = true := by
   simp only [pinNames,List.mem_cons,List.mem_nil_iff,or_false] at member
-  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
 private def roleAfterLookup (h : Reserved.History) (b : Block) (e : Constant) : Option ReservedRole :=
   if !Reserved.blockMatches h b || !Reserved.protectedNames.contains e.name then none else
@@ -76,12 +77,22 @@ theorem rolesSupported {h : Reserved.History} {b : Block} {n : Names} {e : Entry
   rw [matched]
   generalize e.constant.name = k at allowed named ⊢
   simp only [pinNames,List.mem_cons,List.mem_nil_iff,or_false] at allowed
-  rcases allowed with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases allowed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals
-    first | exact .inl rfl
-          | exact .inr ⟨_,none,rfl,fun _ h => nomatch h⟩
-          | exact .inr ⟨_,some false,rfl,fun _ h => (Option.some.inj h) ▸ named⟩
-          | exact .inr ⟨_,some true,rfl,fun _ h => (Option.some.inj h) ▸ named⟩
+    intro r hit
+    first
+    | change none = some r at hit
+      cases hit
+    | have same := Option.some.inj hit
+      subst r
+      refine ⟨rfl,?_,?_,?_,?_⟩
+      · first | exact .inl rfl | exact .inr rfl
+      · intro h
+        first | exact named | cases h
+      · intro v h
+        cases v <;> first | exact named | cases h
+      · intro v h
+        cases v <;> first | exact named | cases h
 
 /-- Only the declared former, the constructor list and the counts enter
 blockCapsAt. The normalized telescope and result are not consulted. -/
@@ -139,7 +150,7 @@ theorem replayMatched {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m}
   let after := published roles Γ b
   have owners := (owned history).1
   have stores := reads.stores one
-  have staged := stagedAgreementsWithBool (roles := roles) (es := b.entries) s.agreements owners
+  have staged := stagedAgreementsWithPins (roles := roles) (es := b.entries) s.agreements owners
     (fun _ => id) fresh (fun e mem => rolesSupported mem matched (allowed e mem) (named e mem)) (fun e mem => by
       obtain ⟨ci,hit,nd,len,ty,_⟩ := stores e mem
       exact ⟨ci,hit,len,nd,ty⟩)

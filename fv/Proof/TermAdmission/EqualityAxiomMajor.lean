@@ -211,6 +211,6 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] :
   rcases mem with rfl | rfl | rfl
   · exact fun pin => (of_decide_eq_false (by decide) pin).elim
   · exact fun pin => (of_decide_eq_false (by decide) pin).elim
-  · exact .inr ⟨rfl,member,.head _,.inl rfl⟩
+  · exact .inr (.inl ⟨rfl,member,.head _,.inl rfl⟩)
 
 end VLean.TermAdmission.EqualityAxiomMajor

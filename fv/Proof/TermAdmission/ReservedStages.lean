@@ -10,16 +10,23 @@ private abbrev atIndex (entries : List Entry) (c : Nat) :=
 private theorem findAt (entries : List Entry) (c : Nat) :
     (entries.find? fun e => e.constant.index == c) = atIndex entries c := rfl
 
-/-- New columns have no numeric or string role. A Bool constructor role
-must carry the corresponding canonical name. -/
+/-- Staging a pinned family introduces neither string nor binary
+primitive columns. Every Nat or Bool column identifies its basis name. -/
+structure StagePin (name : ConLeche.Name) (r : ReservedRole) : Prop where
+  noString : r.stringAddress = none
+  noBinary : r.natOpClass = 0 ∨ r.natOpClass = 15
+  natFormer : r.natAddress = true → name = ConLeche.natName
+  natCtor : ∀ v, r.natCtorAddress = some v →
+    name = if v then ConLeche.natSuccName else ConLeche.natZeroName
+  boolCtor : ∀ v, r.boolCtorAddress = some v →
+    name = if v then ConLeche.boolTrueName else ConLeche.boolFalseName
+
 def StageRole (n : Names) (e : Entry) (role : Option ReservedRole) : Prop :=
-  role = none ∨ ∃ name v, role = some ⟨name,false,none,v,none,0⟩ ∧
-    ∀ w, v = some w → n.constant e.constant.index =
-      (if w then ConLeche.boolTrueName else ConLeche.boolFalseName)
+  ∀ r, role = some r → StagePin (n.constant e.constant.index) r
 
 -- During formation only the listed types have been added. Earlier
 -- constructor, recursor and eta data still belong to earlier typed names.
-theorem stagedAgreementsWithBool {Γ : Context} {b : Block} {roles : Roles} {es : List Entry}
+theorem stagedAgreementsWithPins {Γ : Context} {b : Block} {roles : Roles} {es : List Entry}
     {n : Names} {env : ConLeche.Env} (prior : CoreSoundness.Agreements Γ.1 Γ.2 n env)
     (owners : OwnersTyped Γ) (inside : ∀ e ∈ es, e ∈ b.entries)
     (fresh : ∀ e ∈ b.entries, Admission.Fresh Γ e.constant.index)
@@ -38,7 +45,10 @@ theorem stagedAgreementsWithBool {Γ : Context} {b : Block} {roles : Roles} {es 
     rcases h with old | ⟨e,he,rfl,rfl,rfl⟩
     · exact old
     · exact False.elim ((List.find?_eq_none.mp miss e (inside e he)) (by simp))
-  have role {c e} (hit : atIndex b.entries c = some e) := allowed e (List.mem_of_find?_eq_some hit)
+  have role {c e r} (hit : atIndex b.entries c = some e) (hr : roles b e.position = some r) :
+      StagePin (n.constant c) r := by
+    have idx : e.constant.index = c := beq_iff_eq.mp (List.find?_some (p := fun v : Entry => v.constant.index == c) (a := e) hit)
+    exact idx ▸ allowed e (List.mem_of_find?_eq_some hit) r hr
   refine ⟨⟨?_,?_,?_,?_,?_,?_,?_,?_⟩,⟨?_⟩,prior.projectionBodies,⟨prior.structureEta.etaFlag⟩,
     ⟨?_,?_,prior.recursor.familyLookup,prior.recursor.itemLookup⟩,⟨prior.recursorDomain.domain⟩,
     prior.recursorK,⟨?_,?_⟩,⟨?_⟩⟩
@@ -46,37 +56,47 @@ theorem stagedAgreementsWithBool {Γ : Context} {b : Block} {roles : Roles} {es 
     cases hit : atIndex b.entries c with
     | none => exact prior.environment.primitiveLookup _ _ _ _ (by simpa [G,withTypes,withColumns,findAt,hit] using cls) pos hi (oldType hit ht)
     | some e =>
-      rcases role hit with h | ⟨_,_,h,_⟩ <;> simp [G,withTypes,withColumns,findAt,hit,h] at cls <;> omega
+      cases hr : roles b e.position with
+      | none => simp [G,withTypes,withColumns,findAt,hit,hr] at cls; omega
+      | some r =>
+        simp [G,withTypes,withColumns,findAt,hit,hr] at cls
+        rcases (role hit hr).noBinary with h | h <;> omega
   · intro c q t v pin ht
     cases hit : atIndex b.entries c with
     | none => exact prior.environment.boolCtorLookup _ _ _ _ (by simpa [G,withTypes,withColumns,findAt,hit] using pin) (oldType hit ht)
     | some e =>
-      rcases role hit with h | ⟨_,_,h,name⟩
-      · simp [G,withTypes,withColumns,findAt,hit,h] at pin
-      · have idx : e.constant.index = c := beq_iff_eq.mp (List.find?_some (p := fun v : Entry => v.constant.index == c) (a := e) hit)
-        simp [G,withTypes,withColumns,findAt,hit,h] at pin
-        exact idx ▸ name _ pin
+      cases hr : roles b e.position with
+      | none => simp [G,withTypes,withColumns,findAt,hit,hr] at pin
+      | some r => exact (role hit hr).boolCtor _ (by simpa [G,withTypes,withColumns,findAt,hit,hr] using pin)
   · intro c q t v pin ht
     cases hit : atIndex b.entries c with
     | none => exact prior.environment.natCtorLookup _ _ _ _ (by simpa [G,withTypes,withColumns,findAt,hit] using pin) (oldType hit ht)
     | some e =>
-      rcases role hit with h | ⟨_,_,h,_⟩ <;> simp [G,withTypes,withColumns,findAt,hit,h] at pin
+      cases hr : roles b e.position with
+      | none => simp [G,withTypes,withColumns,findAt,hit,hr] at pin
+      | some r => exact (role hit hr).natCtor _ (by simpa [G,withTypes,withColumns,findAt,hit,hr] using pin)
   · intro c q t pin ht
     cases hit : atIndex b.entries c with
     | none => exact prior.environment.stringLookup _ _ _ (by simpa [G,withTypes,withColumns,findAt,hit] using pin) (oldType hit ht)
     | some e =>
-      rcases role hit with h | ⟨_,_,h,_⟩ <;> simp [G,withTypes,withColumns,findAt,hit,h] at pin
+      cases hr : roles b e.position with
+      | none => simp [G,withTypes,withColumns,findAt,hit,hr] at pin
+      | some r => simp [G,withTypes,withColumns,findAt,hit,hr,(role hit hr).noString] at pin
   · rintro c u q tag ⟨pin,ht⟩
     cases hit : atIndex b.entries c with
     | none => exact prior.environment.stringHead _ _ _ _ ⟨by simpa [G,withTypes,withColumns,findAt,hit] using pin,
                 by simpa [G,withTypes,withColumns,findAt,hit] using oldType hit ht⟩
     | some e =>
-      rcases role hit with h | ⟨_,_,h,_⟩ <;> simp [G,withTypes,withColumns,findAt,hit,h] at pin
+      cases hr : roles b e.position with
+      | none => simp [G,withTypes,withColumns,findAt,hit,hr] at pin
+      | some r => simp [G,withTypes,withColumns,findAt,hit,hr,(role hit hr).noString] at pin
   · intro c q t pin ht
     cases hit : atIndex b.entries c with
     | none => exact prior.environment.natLookup _ _ _ (by simpa [G,withTypes,withColumns,findAt,hit] using pin) (oldType hit ht)
     | some e =>
-      rcases role hit with h | ⟨_,_,h,_⟩ <;> simp [G,withTypes,withColumns,findAt,hit,h] at pin
+      cases hr : roles b e.position with
+      | none => simp [G,withTypes,withColumns,findAt,hit,hr] at pin
+      | some r => exact (role hit hr).natFormer (by simpa [G,withTypes,withColumns,findAt,hit,hr] using pin)
   · rintro c a q t (old | ⟨e,he,rfl,rfl,rfl⟩)
     · exact prior.environment.typeLookup _ _ _ _ old
     · exact stored e he

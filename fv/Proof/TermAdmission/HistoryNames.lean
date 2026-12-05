@@ -69,7 +69,7 @@ theorem typeInHistory {xs Γ} (h : Admits xs Γ) (i : Nat) :
     simp only [Declaration.constants,List.mem_map,Prod.mk.injEq]
     grind
 
-private theorem canonicalEntry {xs : List Declaration} {i : Nat} {n : ConLeche.Name}
+theorem canonicalEntry {xs : List Declaration} {i : Nat} {n : ConLeche.Name}
     (hit : canonical xs i = some n) : (i,n) ∈ historyEntries xs := by
   induction xs with
   | nil => contradiction

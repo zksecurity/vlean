@@ -45,9 +45,8 @@ All these reads have arity zero except List.nil and List.cons at arity one.
 Catalog accounting. Core reachability counts shared premises once.
 The 81 semantic conclusions comprise 34 Red, 14 DefEq and ten each of
 Check and Infer from BaseRow, four projection rules, two structure comparisons,
-five iota rules and two quotient reductions. The 13 additional level cases are
-three Zero, two LevelParams and eight geq cases. Natural arithmetic's separate
-challenge overlaps core premise coverage.
+five iota rules and two quotient reductions. The independent level comparison
+covers the eight geq cases.
 
 PointStep represents adm-{axiom,def,thm,opaque}. QuotientStep represents
 adm-quot-{type,mk,lift,ind}. The 37 names reached only through the family witness
@@ -57,9 +56,6 @@ correspond to adm-empty, adm-direct, adm-direct-prop, adm-family-type, adm-famil
 family-ctor, ctor-parent, ctor-field, the three family-fields cases,
 family-hyps-{nil,plain} and recursor-{rule,direct-rule}. This count treats the
 combined term checks and publications as coverage only within FamilyStep's scope.
-The 22 structural cases beyond those and PiTail remain as Lean rules without a
-challenge reaching them. These are IndArgs, IndApp, Concat, Apps, LamPrefix,
-BvarApp, ArrayReverse, ArrayOccurs and Uniform.
 
 The 70 remaining names have no Lean rule. They are the 54 nested-* names,
 adm-nested-block, block-type, template-absent-{nil,step}, adm-family-block,
@@ -631,7 +627,6 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment)
     CoreSoundness.FullClaims V source declarations names target model levels reindexing := Recursive.fullClaims model agreements.environment agreements.projection agreements.projectionBodies agreements.structureEta
     agreements.recursor agreements.recursorDomain agreements.recursorK agreements.quotientLift agreements.quotientInd reindexing
 
-theorem universeSupport (names : Names) (φ : ConLeche.Name → Nat) : UniverseSupport names φ := ⟨fun _ h => zeroEval names φ h, fun _ h => positiveEval names φ h,fun _ _ h => parameterArray h⟩
 
 theorem soundnessAtDepth (V : Type _) [ConLeche.SetTheory V] (source : Environment)
     (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)

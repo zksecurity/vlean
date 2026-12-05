@@ -169,15 +169,4 @@ theorem positiveEval (n : Names) (φ : ConLeche.Name → Nat) {u : Level} (h : P
   rw [readLevel]
   induction h <;> simp_all [value] <;> (first | omega | (split <;> omega))
 
-theorem parameterArray {us : List Level} {start : Nat} (h : LevelParams us start) :
-    us = (List.range us.length).map (fun i => Level.param (start + i)) := by
-  induction h with
-  | lparams_nil => rfl
-  | lparams_snoc p u start entry _ ih =>
-    simp only [List.length_append,List.length_cons,List.length_nil,Nat.zero_add,List.range_succ,
-      List.map_append,List.map_cons,List.map_nil]
-    rw [← ih]
-    simp [← Nat.add_assoc] at entry
-    rw [entry]
-
 end VLean.CoreSoundness

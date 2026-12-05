@@ -1,4 +1,5 @@
 import Proof.TermAdmission.BooleanReplay
+import Proof.TermAdmission.NaturalReplay
 import Proof.TermAdmission.SequentialFamily
 import Proof.Families.IndexedHistory
 
@@ -96,24 +97,22 @@ theorem plainStep {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a}
 /-- The basis needs special handling only when protected family names are present. -/
 theorem familyExtensions {V : Type _} [ConLeche.SetTheory V] {xs final}
     (hist : Admits xs final)
-    (allows : ∀ b, Declaration.family b ∈ xs →
-      (∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames) ∨
-      (b.recursive = false ∧ ∃ m ∈ b.members, m.former.name = eqName ∨ m.former.name = boolName))
+    (allows : ∀ b, Declaration.family b ∈ xs → Covered (.family b))
     (a : Nat → List Nat → V) : FamilyExtensions V xs a env := by
   intro prior Γ Δ b suffix earlier fresh names auth step s
   have mem : Declaration.family b ∈ xs := by
     obtain ⟨ys,hy⟩ := suffix
     exact hy ▸ List.mem_append_right _ (.head _)
-  rcases allows b mem with ordinary | ⟨noRec,m,hm,kind⟩
-  · exact plainStep hist suffix s earlier fresh step ordinary
-  · by_cases plain : ∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames
-    · exact plainStep hist suffix s earlier fresh step plain
-    · have hp : ∃ e ∈ b.entries, e.constant.name ∈ Reserved.protectedNames := by
-        exact Classical.byContradiction (fun off => plain (fun e he pin => off ⟨e,he,pin⟩))
-      obtain ⟨e,he,pin⟩ := hp
-      have matched := auth e he pin
-      rcases kind with eq | bool
-      · exact replayEq hist suffix s earlier fresh names step noRec hm eq matched
-      · exact replayBool hist suffix s earlier fresh names step hm bool noRec matched
+  by_cases plain : ∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames
+  · exact plainStep hist suffix s earlier fresh step plain
+  · have hp : ∃ e ∈ b.entries, e.constant.name ∈ Reserved.protectedNames := by
+      exact Classical.byContradiction (fun off => plain (fun e he pin => off ⟨e,he,pin⟩))
+    obtain ⟨e,he,pin⟩ := hp
+    have matched := auth e he pin
+    rcases allows b mem with ordinary | ⟨noRec,m,hm,eq | bool⟩ | ⟨isRec,m,hm,nat⟩
+    · exact (plain ordinary).elim
+    · exact replayEq hist suffix s earlier fresh names step noRec hm eq matched
+    · exact replayBool hist suffix s earlier fresh names step hm bool noRec matched
+    · exact replayNat hist suffix s earlier fresh names step isRec hm nat matched
 
 end VLean.TermAdmission.SmallBasis

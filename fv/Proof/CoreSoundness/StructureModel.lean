@@ -2,7 +2,7 @@ import Proof.CoreSoundness.FamilyInduction
 import Proof.CoreSoundness.ProjectionTyping
 import Spec.CoreSoundness.Agreements.Structure
 import Spec.CoreSoundness.Agreements.Projection
-import Spec.CoreLocality.FamilyFacts
+import Proof.CoreSoundness.LocalData
 import Proof.CoreSoundness.QuotientLift
 import ConLeche.Model.Fold
 set_option autoImplicit false

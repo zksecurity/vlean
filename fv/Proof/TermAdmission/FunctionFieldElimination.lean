@@ -382,17 +382,24 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] :
     let type : Expr := .pi fieldType (.pi (compute (.bvar 0)) (recur (.bvar 1)))
     let body : Expr := .lam fieldType (.lam (compute (.bvar 0)) (.bvar 0))
     let declaration : Point := ⟨7,.str .anonymous "treeFieldId",0,type,.definition body⟩
-    ∃ (Γ : Families.Context) (h : Admitted Γ) (tagBlock b : Families.Block) (m : Families.Member)
-      (ctor : Families.Constructor),
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (tagBlock b : Families.Block)
+      (tagMember m : Families.Member) (tagLeft tagRight ctor : Families.Constructor),
       h.declarations = [.point declaration,.family b,.family tagBlock] ∧
+      tagBlock.members = [tagMember] ∧ tagMember.ctors = [tagLeft,tagRight] ∧
+      tagMember.former.index = 0 ∧ tagMember.former.type = .sort (.succ .zero) ∧
+      tagLeft.index = 1 ∧ tagRight.index = 2 ∧ tagLeft.type = tag ∧ tagRight.type = tag ∧
       b.members = [m] ∧ m.ctors = [ctor] ∧ b.recursive = true ∧
-      m.former.index = 4 ∧ m.recursor.index = 6 ∧ ctor.index = 5 ∧
+      m.former.index = 4 ∧ m.former.type = .sort (.succ .zero) ∧
+      m.recursor.index = 6 ∧ ctor.index = 5 ∧
       ctor.type = .pi fieldType (.pi tag tree) ∧
       (∀ d ∈ h.declarations, Covered d) ∧
       Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Red Γ.1 Γ.2 (compute (.fvar 0 fieldType)) (recur (.fvar 0 fieldType)) :=
   ⟨after,⟨_,reachesPoint⟩,tagBlock,Families.Example.FunctionTreeAfter.block,
-    Families.Example.FunctionTreeAfter.member,Families.Example.FunctionTreeAfter.ctor,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,covered,trivial,
-    reduceAfter⟩
+    Families.Example.Enumeration.member,Families.Example.FunctionTreeAfter.member,
+    Families.Example.Enumeration.leftCtor,Families.Example.Enumeration.rightCtor,
+    Families.Example.FunctionTreeAfter.ctor,rfl,
+    rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
+    rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,covered,trivial,reduceAfter⟩
 
 end VLean.TermAdmission.FunctionFieldElimination

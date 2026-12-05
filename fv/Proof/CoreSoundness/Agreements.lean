@@ -1,6 +1,7 @@
 import Proof.CoreSoundness.AgreementConstruction
 import Proof.CoreSoundness.FamilyEmbedding
 import Proof.CoreSoundness.GuardConversion
+import Proof.CoreSoundness.LocalData
 import Proof.CoreSoundness.KWitness
 import Proof.CoreSoundness.EtaWitness
 import Proof.CoreSoundness.QuotientConversion

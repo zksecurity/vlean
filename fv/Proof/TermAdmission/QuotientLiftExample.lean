@@ -93,7 +93,7 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] :
     · trivial
     · trivial
     · trivial
-    · exact .inr ⟨rfl,Core.Families.Example.Equality.member,.head _,.inl rfl⟩
+    · exact .inr (.inl ⟨rfl,Core.Families.Example.Equality.member,.head _,.inl rfl⟩)
   exact ⟨c4,h,_,rfl,by decide,by decide,covers,trivial,checkValue,reduces⟩
 
 end VLean.TermAdmission.QuotientLiftExample
