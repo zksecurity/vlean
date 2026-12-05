@@ -123,8 +123,21 @@ theorem DirectMember.declaredConstructor {roles ann Γ b member} {o : FormerOpen
   rw [eq]
   exact form.constructorSyntax j.isLt h.noParams n inj closed
 
+theorem zeroNotPositive {l : Level} (zero : Zero l) : ¬ Pos l := by
+  induction zero with
+  | lz_zero => intro pos; cases pos
+  | lz_max _ _ _ _ ihL ihR =>
+    intro pos
+    cases pos with
+    | lp_max_l _ _ h => exact ihL h
+    | lp_max_r _ _ h => exact ihR h
+  | lz_imax _ _ _ ih =>
+    intro pos
+    cases pos with
+    | lp_imax _ _ h => exact ih h
+
 theorem DirectMember.kShape {roles ann Γ b member} (h : DirectMember roles ann Γ b member)
-    (n : Names) (yes : member.isK = true) :
+    (yes : member.isK = true) :
     member.ctors.length ≤ 1 ∧ ∀ j (hj : j < member.ctors.length), member.ctors[j].numFields = 0 := by
   obtain ⟨l,minors,_,flags,⟨len,_,_⟩,ctors⟩ := h.shape
   rcases flags with ⟨_,_,noK⟩ | ⟨zero,size,k⟩
@@ -138,9 +151,7 @@ theorem DirectMember.kShape {roles ann Γ b member} (h : DirectMember roles ann 
     cases form with
     | nullary count _ => exact count
     | field _ _ _ _ _ _ _ _ pos _ =>
-      have p := positiveEval n (fun _ => 0) pos
-      have z := zeroEval n (fun _ => 0) zero
-      omega
+      exact (zeroNotPositive zero pos).elim
 
 theorem DirectMember.majorType {roles ann Γ b member} (h : DirectMember roles ann Γ b member) (n : Names) :
     ∃ ds tail, (member.recursor.translate n b.recFormals).type.stripPis b.recPrefix = some (ds,.forallE

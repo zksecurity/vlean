@@ -67,7 +67,7 @@ theorem DirectMember.installRecursor {ann Γ b member roles} {o : FormerOpening 
     change q ∈ familyFormals b.numUniverses at hq
     change q ∈ b.recFormals; unfold Block.recFormals; split <;> simp [hq]
   have kShape (hk : member.isK = true) : D.nctors 0 ≤ 1 ∧ ∀ j, j < D.nctors 0 → D.nF 0 j = 0 := by
-    obtain ⟨one,fields⟩ := family.kShape n hk
+    obtain ⟨one,fields⟩ := family.kShape hk
     refine ⟨count ▸ one,?_⟩
     intro i hi
     have bound : i < member.ctors.length := count ▸ hi
