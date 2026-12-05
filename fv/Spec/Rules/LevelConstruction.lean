@@ -4,7 +4,7 @@ max/imax and plain and simplifying universe substitution on levels and arrays.
 Rust: rule.rs Rule::structural; rule/order.rs Rule::level_order; rule/simplify.rs
 Rule::level_simplification, Rule::simplifying_max and Rule::simplifying_imax;
 air.rs max_by (selects the left operand on ties).
-Inspected at commit accc4236a265b9d4078b848cd3bd99dc85f6b112.
+Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 Assume validated rows and ranged arithmetic. Lists are in prefix-to-last order;
 lookups recurse over array prefixes or level children. These rows are unranked.
 All rows of the listed judgments are present. Expression substitution is in Substitution.

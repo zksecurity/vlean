@@ -6,6 +6,7 @@ respects earlier choices, with a satisfiable continuation for that value.
 PublishedTypes expresses membership for each type published by the context.
 -/
 import Spec.Rules.Admitted
+import Spec.CoreSoundness.Model
 import ConLeche.Model.Env.EnvModel
 
 set_option autoImplicit false

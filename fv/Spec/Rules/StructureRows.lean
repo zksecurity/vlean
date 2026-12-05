@@ -2,11 +2,11 @@
 Structure eta, field-list and unit-like equality rows.
 Rust: rule/structure.rs Rule::eta_fields, Rule::structure_constructor, Rule::eta_data,
 Rule::eta_major and Rule::structure_equality; rule.rs Rule::equality("unit").
-Inspected at commit accc4236a265b9d4078b848cd3bd99dc85f6b112.
+Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 Declaration lookups and recursive judgments are parameters. Fields decode in prefix
 order. Required and optional identifier equalities compare decoded terms: exact
 field comparison allows different identifiers for the same projection.
-Core.Recursive.RowWith places these comparisons on the shared DefEq bus. The strengthened
+Core.Recursive.RowWith places these comparisons on the shared DefEq judgment. The
 structure and unit rules can occur inside typing derivations under the agreements in CoreSoundness.
 -/
 import Spec.Rules.ProjectionRows
@@ -43,7 +43,6 @@ inductive EtaMajorWith (arity : Nat → List Level → Prop) (ds : Declarations)
       (projections : EtaFields eq ind a true fields) (data : EtaData infer red family) (checkedArity : arity ind us) :
       EtaMajorWith arity ds eq infer red a b
 
-abbrev EtaMajor := EtaMajorWith (fun _ _ => True)
 
 def DeltaFree (env : Environment) (e : Expr) : Prop :=
   ∃ (h : Expr) (args : List Expr), Spine e h args ∧ deltaFreeHead env.observations h

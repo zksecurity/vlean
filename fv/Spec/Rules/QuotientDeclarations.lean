@@ -11,7 +11,7 @@ namespace VLean.Core.Admission.QuotientPackage
 inductive Part where | former | ctor | lift | ind deriving DecidableEq
 
 -- Mirror of the de Bruijn expressions and positional universes in
--- crates/vlean-hash/src/quotient.rs::build at accc4236a265b9d4078b848cd3bd99dc85f6b112.
+-- crates/vlean-hash/src/quotient.rs::build at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 private def b := Expr.bvar
 private def app := Expr.app
 private def pi := Expr.pi

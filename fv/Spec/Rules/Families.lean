@@ -6,7 +6,7 @@ use the constructors. Its equations may use all those types.
 
 Term rules from rule.rs (telescope), rule/family.rs (family_type, family_fields,
 family_hyps, family_minor, family_rec_shape and family_admission) and
-rule/inductive.rs (recursor_check), inspected at accc4236a265b9d4078b848cd3bd99dc85f6b112. The family path
+rule/inductive.rs (recursor_check), inspected at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. The family path
 also covers the direct enumeration and field forms. This step publishes a
 public block. The private auxiliary families of a nested block have a
 separate use in the nested translation.
@@ -21,7 +21,7 @@ import Spec.Rules.Families.Block
 
 set_option autoImplicit false
 namespace VLean.Core.Families
-open VLean.CoreSoundness.Checked
+open VLean.Core
 
 def Closed (n : Nat) (t : Expr) : Prop := t.fvb = 0 ∧ t.lbr = 0 ∧ exprLpb t ≤ n
 
@@ -55,7 +55,7 @@ inductive Opens (annotations : Nat → Option Nat) (Γ : Context) (raw : Bool) :
       -- added: the stripped binder annotation is itself a type in the current context.
       (typed : A = X ∨ ∃ u, HasSort Γ X u)
       (fresh : t.fvb ≤ d ∧ (Expr.pi A B).fvb ≤ d)
-      (variableScope : CoreSoundness.StoreScoped (fun _ => True) (.fvar d X))
+      (variableScope : Core.StoreScoped (fun _ => True) (.fvar d X))
       (closed : t.lbr = 0)
       (inst : Inst B [.fvar d X] 0 body) (tail : Opens annotations Γ raw (shared-1) body xs ds z) :
       Opens annotations Γ raw shared t (.fvar d X :: xs) (A :: ds) z

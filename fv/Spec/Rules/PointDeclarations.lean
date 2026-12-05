@@ -1,11 +1,11 @@
 /- Ordinary admission compares the type and, when present, the body in the
 preceding context. Only a transparent definition publishes its body.
-These are the term premises of Rule::admission in rule.rs at accc4236a265b9d4078b848cd3bd99dc85f6b112. -/
+These are the term premises of Rule::admission in rule.rs at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. -/
 import Spec.Rules.Families
+import Spec.Rules.ReservedNames
 
 set_option autoImplicit false
 namespace VLean.Core.Admission
-open VLean.CoreSoundness VLean.CoreSoundness.Checked
 open VLean.Core.Families (Context Closed HasSort Converts)
 
 inductive PointValue where

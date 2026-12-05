@@ -5,7 +5,7 @@ import Spec.Rules.QuotientDeclarations
 
 set_option autoImplicit false
 namespace VLean.Core.Admission
-open VLean.CoreSoundness.Checked
+open VLean.Core
 open VLean.Core.Families (Context)
 open VLean.Core.Admission.QuotientPackage (Part template eqType)
 

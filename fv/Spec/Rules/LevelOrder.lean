@@ -2,7 +2,7 @@
 Level normalization, list and domination witnesses, level-array equality, comparison and signs.
 Rust: rule/order.rs Rule::level_leaf, Rule::level_domination, Rule::level_normal,
 Rule::level_list and Rule::level_geq; rule.rs Rule::ranked and Rule::structural.
-Inspected at commit accc4236a265b9d4078b848cd3bd99dc85f6b112.
+Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 Assume validated level and array rows and ranged arithmetic. Lists run from prefix
 to last. The geq rows have zero in both offset operands. Rank bounds on LevelEqArray
 and Leq are erased for finite derivations.

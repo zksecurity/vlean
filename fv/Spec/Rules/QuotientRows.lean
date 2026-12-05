@@ -2,12 +2,11 @@
 Reduction rows for Quot.lift and Quot.ind.
 Rust: rule/quotient.rs Rule::quotient_reduction; rule.rs Rule::reduction;
 crates/vlean-hash/src/quotient.rs quotient package pins.
-Inspected at commit accc4236a265b9d4078b848cd3bd99dc85f6b112.
+Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 Assume validated slot addresses, level arities and prefix-ordered arrays. Recursive
 bus facts are parameters. Lift takes two universes, induction and mk take one each.
 Recursive contains the quotient guards. RecursiveRecursor puts both reductions on the
-shared reduction bus. The strengthened policy checks the representative in Quot.lift.
-Its modeled counterexample refutes the original Quot.lift row.
+shared reduction judgment. Quot.lift checks its representative when positivity does not suffice.
 -/
 import Spec.Rules.Strings
 import Spec.Rules.LevelOrder
@@ -62,6 +61,8 @@ inductive ReductionWith (representative : Row → Level → Prop) (env : Environ
       (params : Parameters eq w) (fire : Fire red w w.first 4 e out)
       (closed : closedPair e out) : ReductionWith representative env red eq .ind e out
 
-abbrev Reduction := ReductionWith (fun _ _ => True)
+
+abbrev Induction (env : Environment) (red : Expr → Expr → Prop) (eq : Expr → Expr → Bool → Prop) :=
+  ReductionWith (fun _ _ => True) env red eq .ind
 
 end VLean.Core.QuotientRows

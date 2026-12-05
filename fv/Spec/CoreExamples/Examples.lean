@@ -5,7 +5,7 @@ also supplies zero and successor. recEnv provides a public recursor and its coun
 Provider numbers are shared where the type and value must come from the same rank.
 The examples use the validated-store reading of Spec.Rules.Term and the declaration
 observations of Spec.Rules.Reduction. Their link to rule.rs is by inspection.
-Inspected at commit accc4236a265b9d4078b848cd3bd99dc85f6b112.
+Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 -/
 
 import Spec.Rules.RecursiveRecursor

@@ -3,7 +3,7 @@ Canonical natural operands, rounded word counts, addition certificates, optional
 operand reads, and bounds on exponentiation and shifts.
 Rust: literal.rs literal_hash; rule/natural.rs Rule::complete_nat_sum and
 Rule::natural_reduction; rule/power.rs Rule::power_reduction; rule/shift.rs Rule::shift_count.
-Inspected at commit accc4236a265b9d4078b848cd3bd99dc85f6b112.
+Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 Literal.canonical (the circuit's LiteralValid) excludes a leading zero limb. Operand
 literals in Lean have unbounded size; the circuit bounds every literal's size.
 The separate natCtorAddress and natOpClass observations agree on Nat.succ (class 15)

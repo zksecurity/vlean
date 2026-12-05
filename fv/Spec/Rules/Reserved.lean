@@ -3,6 +3,7 @@ signatures in Lean 4.36.0. verify.py compares each complete record with every
 occurrence in the reference exports under tests/lean. Universe parameters are positional.
 A prior index receives a canonical name after its declaration identity matches. -/
 import Spec.Rules.QuotientAdmission
+import Spec.Rules.NamedSyntax
 
 set_option autoImplicit false
 namespace VLean.Core.Admission.Reserved

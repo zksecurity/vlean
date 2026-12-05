@@ -13,19 +13,26 @@ points named Eq are excluded. The family and quotient clauses of Admitted
 and Interprets support the witnesses and later extensions.
 familyWitness reaches a nonrecursive unindexed enumeration from empty.
 quotientWitness checks all four members from a separately supplied context
-with Eq's type. dependentAxiomsWitness chooses P to realize a later axiom of
+with Eq's type.
+
+dependentAxiomsWitness chooses P to realize a later axiom of
 type P. universalAxiomCounterexample rules out a choice at ∀ p : Prop, p.
 protectedPointWitness admits each supported protected point and a use of it.
 
+Admission premise not yet implemented in Rust     Rule
+Read canonical Quot.mk                            QuotientStep for Quot.lift
+Check the stripped annotation is a type            FamilyStep (Opens.pi, when changed)
+
 The term rules mirror rule.rs, rule/{family,inductive,quotient}.rs and
 store.rs::slot_air in crates/vlean-circuit by inspection at
-accc4236a265b9d4078b848cd3bd99dc85f6b112, without a differential CI check.
+e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845, without a differential CI check.
 crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
 verify.py checks the explicit protected point values against tests/lean/*.ndjson
 and checks the statements with comparator. The other protected points and
 protected families lack canonical records in this spec.
 -/
 import Spec.TermAdmission.Semantics
+import Spec.CoreSoundness.RecursiveRecursor
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -37,7 +44,7 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h
     ∃ (a : Nat → List Nat → V) (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
       Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
       (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
-      ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by sorry
+      ∀ e : Expr, e.fvb = 0 → ¬Core.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by sorry
 
 /-- The choice for P allows a later choice at the dependent axiom h. -/
 theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
