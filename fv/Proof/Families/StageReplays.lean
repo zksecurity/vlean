@@ -14,13 +14,20 @@ private theorem typePresent {Γ : Context} {n : Names} {E : ConLeche.Env}
   obtain ⟨ci,found,_⟩ := ag.typeLookup _ _ _ _ hit
   exact Option.isSome_iff_exists.mpr ⟨ci,found⟩
 
-theorem PlainMember.replayFormer {ann Γ b member roles} (family : PlainMember roles ann Γ b member)
+theorem replayFormerOpening {ann : Nat → Option Nat} {Γ : Context} {b : Block} {member : Member} {roles : Roles}
     (fixed : withColumns Γ b roles = Γ) (closed : Closed b.numUniverses member.former.type)
+    (formation : ∃ u, HasSort Γ member.former.type u)
     {V : Type _} [ConLeche.SetTheory V] {n E} (m : EnvModel V E)
     (ag : Recursive.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
     (scope : Locality.Closed Γ.1 Γ.2 (fun i => (E.find? (n.constant i)).isSome = true))
     (fresh : ∀ e ∈ b.entries, E.find? (n.constant e.constant.index) = none)
-    (ordinary : ∀ e ∈ b.entries, roles b e.position = none) : FormerReplay ann Γ b member roles := by
+    (ordinary : ∀ e ∈ b.entries, roles b e.position = none)
+    {shifted terminal : Expr} {xs ds : List Expr} {u : Level}
+    (shift : LInst member.former.type (universes b.numUniverses b.large.toNat) shifted)
+    (opening : Opens ann (withTypes Γ b roles b.formers) false 0 shifted xs ds terminal)
+    (sort : Reduces (withTypes Γ b roles b.formers) terminal (.sort u)) :
+    Opens ann Γ false 0 shifted xs ds terminal ∧ Reduces Γ terminal (.sort u) ∧
+    (∀ a ∈ ds, ∀ l, HasSort (withTypes Γ b roles b.formers) a l → HasSort Γ a l) := by
   let K := fun i => (E.find? (n.constant i)).isSome = true
   let G := withTypes Γ b roles b.formers
   have inside (e) (mem : e ∈ b.formers) : e ∈ b.entries :=
@@ -35,17 +42,36 @@ theorem PlainMember.replayFormer {ann Γ b member roles} (family : PlainMember r
     rw [restrictStage owners (typePresent ag.environment) (visible := [])
       (fun e => by simp only [List.not_mem_nil,false_iff,not_and]; exact hidden e),columnsFixed fixed]
   have refs : Kept K member.former.type := by
-    obtain ⟨u,T,check,_⟩ := family.formed
+    obtain ⟨u,T,check,_⟩ := formation
     exact resolvedNames n _ id (closedCheckResolves m ag.environment check closed.1)
-  intro shifted terminal params domains u shift _stage opening sort
-  obtain ⟨opened,kept⟩ := opening.replayFresh formed (plainKept shift refs)
+  have keptShifted := plainKept shift refs
+  obtain ⟨opened,kept⟩ := opening.replayFresh formed keptShifted
   rw [restrict] at opened
-  refine ⟨opened,?_⟩
-  rcases sort with h | h
-  · exact .inl h
-  · have red := (replayFull true formed (A := K) (fun _ => id) h kept).2
-    change Checked.Red (source G.1 K) (tables G.2 K) terminal (.sort u) at red
-    exact .inr ((congrArg Prod.fst restrict) ▸ (congrArg Prod.snd restrict) ▸ red)
+  have replayReduces {a b : Expr} (keep : Kept K a) (red : Reduces G a b) : Reduces Γ a b := by
+    rcases red with h | h
+    · exact .inl h
+    · have red := (replayFull true formed (A := K) (fun _ => id) h keep).2
+      change Checked.Red (source G.1 K) (tables G.2 K) a b at red
+      exact .inr ((congrArg Prod.fst restrict) ▸ (congrArg Prod.snd restrict) ▸ red)
+  refine ⟨opened,replayReduces kept sort,?_⟩
+  intro a mem l hs
+  obtain ⟨T,ht,hr⟩ := hs
+  have dom := (opening.references formed keptShifted (by simp)).2.1 a mem
+  obtain ⟨keep,ck⟩ := replayFull true formed (A := K) (fun _ => id) ht dom
+  change Checked.Check (source G.1 K) (tables G.2 K) a T at ck
+  exact ⟨T,(congrArg Prod.fst restrict) ▸ (congrArg Prod.snd restrict) ▸ ck,replayReduces keep hr⟩
+
+theorem PlainMember.replayFormer {ann Γ b member roles} (family : PlainMember roles ann Γ b member)
+    (fixed : withColumns Γ b roles = Γ) (closed : Closed b.numUniverses member.former.type)
+    {V : Type _} [ConLeche.SetTheory V] {n E} (m : EnvModel V E)
+    (ag : Recursive.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
+    (scope : Locality.Closed Γ.1 Γ.2 (fun i => (E.find? (n.constant i)).isSome = true))
+    (fresh : ∀ e ∈ b.entries, E.find? (n.constant e.constant.index) = none)
+    (ordinary : ∀ e ∈ b.entries, roles b e.position = none) : FormerReplay ann Γ b member roles := by
+  intro shifted terminal params domains u shift _stage opening result
+  obtain ⟨op,sort,_⟩ := replayFormerOpening fixed closed family.formed m ag owners scope fresh ordinary
+    shift opening result
+  exact ⟨op,sort⟩
 
 theorem RecursorOpening.Checked.replayType {ann Γ b member roles} {o : FormerOpening ann Γ b member}
     {r : RecursorOpening o} (h : r.Checked roles) (one : b.members = [member])

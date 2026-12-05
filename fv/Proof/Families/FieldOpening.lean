@@ -1,3 +1,4 @@
+import ConLeche.Model.Inductives.GenOutFit1
 import Proof.Families.Binders
 import ConLeche.Model.Inductives.ContFrameRead
 import ConLeche.Verify.TeleOpen
@@ -115,40 +116,59 @@ private theorem suffixBeforeOpen {d : Nat} {ty head : ConLeche.Expr} (fixed : St
       obtain ⟨ys,rfl,size⟩ := ih a fa
       exact ⟨ys ++ [b],(ConLeche.Expr.mkAppN_append_one ..).symm,by simp [size,xb]⟩
 
-private theorem stripFieldOpening {fs ds : List ConLeche.Expr} {e : ConLeche.Expr} {us : List ConLeche.Level} {n : Name}
+private theorem stripFieldIndices {fs ds indices : List ConLeche.Expr} {e : ConLeche.Expr} {us : List ConLeche.Level} {n : Name}
     {p : Nat} {names : List Name} (vars : ∀ x ∈ fs, ∃ d a, p ≤ d ∧ x = .fvar d a)
-    (op : ConLeche.instPisWith fs e = some (ConLeche.Expr.mkAppN (.const n us) (ConLeche.nestPhs p)))
-    (dom : ConLeche.targetPiDomsWith fs e = some ds) (clear : ∀ a ∈ ds, a.nestOcc names 0 0 = false) :
-    ∃ raw, e.stripPis fs.length = some (raw,ConLeche.Expr.mkAppN (.const n us) (ConLeche.nestPhs p)) ∧
-      ∀ a ∈ raw, a.nestOcc names 0 0 = false := by
+    (op : ConLeche.instPisWith fs e = some (ConLeche.Expr.mkAppN (.const n us) (ConLeche.nestPhs p ++ indices)))
+    (dom : ConLeche.targetPiDomsWith fs e = some ds) (clear : ∀ a ∈ ds, a.nestOcc names 0 0 = false)
+    (clearIx : ∀ a ∈ indices, a.nestOcc names 0 0 = false) :
+    ∃ raw rawIndices, e.stripPis fs.length =
+        some (raw,ConLeche.Expr.mkAppN (.const n us) (ConLeche.nestPhs p ++ rawIndices)) ∧
+      rawIndices.length = indices.length ∧ (∀ a ∈ raw, a.nestOcc names 0 0 = false) ∧
+      ∀ a ∈ rawIndices, a.nestOcc names 0 0 = false := by
   induction fs generalizing e ds with
-  | nil => exact ⟨[],congrArg (fun r => some ([],r)) (Option.some.inj op),by simp⟩
+  | nil => exact ⟨[],indices,congrArg (fun r => some ([],r)) (Option.some.inj op),rfl,by simp,clearIx⟩
   | cons x fs ih =>
     obtain ⟨d,a,le,rfl⟩ := vars x List.mem_cons_self
     cases e <;> try contradiction
     case forallE D B =>
       obtain ⟨tail,ht,rfl⟩ := Option.map_eq_some_iff.mp dom
-      obtain ⟨raw,h,hn⟩ := ih (fun z hz => vars _ (List.mem_cons_of_mem _ hz)) op ht
+      obtain ⟨raw,openedIndices,h,idxCount,hn,hiClear⟩ := ih (fun z hz => vars _ (List.mem_cons_of_mem _ hz)) op ht
         (fun z hz => clear z (List.mem_cons_of_mem _ hz))
       have strip := ConLeche.Verify.stripPis_instantiate1_fvar_isSome_rev fs.length (e := B) 0 (by rw [h]; rfl)
       obtain ⟨⟨bs,rest⟩,hr⟩ := Option.isSome_iff_exists.mp strip
       have ⟨body,fields⟩ := ConLeche.Expr.stripPis_instantiate1_eq _ 0 hr h
-      have same := spineStable n us p d le rest a _ body.symm
-      refine ⟨D :: bs,by simp [ConLeche.Expr.stripPis,hr,same],?_⟩
-      intro A mem
-      rcases List.mem_cons.mp mem with rfl | m
-      · exact clear _ List.mem_cons_self
-      · obtain ⟨i,ix⟩ := List.getElem?_of_mem m
-        have len := ConLeche.Expr.stripPis_length _ hr
-        have len' := ConLeche.Expr.stripPis_length _ h
-        have lt : i < raw.length := by have := (List.getElem?_eq_some_iff.mp ix).1; omega
-        have hfield := fields i A raw[i] ix (List.getElem?_eq_getElem lt)
-        have absent := hn _ (List.getElem_mem lt)
-        rw [hfield] at absent
-        cases yes : A.nestOcc names 0 0 with
+      have terminal : rest.instantiate1 (.fvar d a) (0+fs.length) =
+          (ConLeche.Expr.mkAppN (.const n us) (ConLeche.nestPhs p)).mkAppN openedIndices := by
+        rw [← body,mkAppN_append_spine]
+      obtain ⟨rawIndices,shape,inst⟩ := suffixBeforeOpen (spineStable n us p d le) terminal
+      have count : (rawIndices.map (fun x => x.instantiate1 (.fvar d a) (0+fs.length))).length =
+          openedIndices.length := congrArg List.length inst
+      refine ⟨D :: bs,rawIndices,?_,(List.length_map ..).symm.trans (count.trans idxCount),?_,?_⟩
+      · simp only [List.length_cons,ConLeche.Expr.stripPis,hr,shape,mkAppN_append_spine]
+        rfl
+      · intro A mem
+        rcases List.mem_cons.mp mem with rfl | m
+        · exact clear _ List.mem_cons_self
+        · obtain ⟨i,ix⟩ := List.getElem?_of_mem m
+          have len := ConLeche.Expr.stripPis_length _ hr
+          have len' := ConLeche.Expr.stripPis_length _ h
+          have lt : i < raw.length := by have := (List.getElem?_eq_some_iff.mp ix).1; omega
+          have hfield := fields i A raw[i] ix (List.getElem?_eq_getElem lt)
+          have absent := hn _ (List.getElem_mem lt)
+          rw [hfield] at absent
+          cases yes : A.nestOcc names 0 0 with
+          | false => rfl
+          | true => have bad := nestOcc_instantiate1_mono (v := .fvar d a) A (0+i) yes
+                    rw [absent] at bad; contradiction
+
+      · intro index ha
+        have inOpened : index.instantiate1 (.fvar d a) (0+fs.length) ∈ openedIndices := by
+          rw [← inst]
+          exact List.mem_map_of_mem ha
+        have zero := hiClear _ inOpened
+        cases seen : index.nestOcc names 0 0 with
         | false => rfl
-        | true => have bad := nestOcc_instantiate1_mono (v := .fvar d a) A (0+i) yes
-                  rw [absent] at bad; contradiction
+        | true => rw [nestOcc_instantiate1_mono (v := .fvar d a) index (0+fs.length) seen] at zero; contradiction
 
 private theorem occursAfterErase (names : List Name) (e : ConLeche.Expr) :
     e.eraseFVarTys.nestOcc names 0 0 = e.nestOcc names 0 0 := by
@@ -164,21 +184,24 @@ def FieldOpeningAt (n : Names) (index : Nat → Nat) (params fs fd : List VLean.
   (∀ i x, (params ++ fs)[i]? = some x → tr x = .fvar i (.sort .zero)) ∧
   ConLeche.targetPiDomsWith (fs.map tr) B = some (fd.map tr)
 
--- Read the field telescope after the canonical parameter opening used by
--- nestCanonCrest. Only field variables are substituted after this point,
--- so an index-free return cannot acquire a parameter or its family head here.
-theorem indexFreeOpening (n : Names) (params fs pd fd : List VLean.Expr)
+-- Recover raw constructor fields and result indices. The translated open
+-- rows may have used nonconsecutive local depths and carried annotations.
+theorem indexedOpening (n : Names) (params fs pd fd indices : List VLean.Expr)
     (ordered : OrderedBinders (params ++ fs)) (lp : params.length = pd.length)
     (T : ConLeche.Expr) (noFvars : T.hasFvar = false) (parent : Name) (us : List ConLeche.Level) (members : List Name)
     (read : ∀ index : Nat → Nat, Function.Injective index →
       let tr := term n index
       ConLeche.instPisWith ((params ++ fs).map tr) T =
-        some (ConLeche.Expr.mkAppN (.const parent us) (params.map tr)) ∧
+        some (ConLeche.Expr.mkAppN (.const parent us) ((params ++ indices).map tr)) ∧
       ConLeche.targetPiDomsWith ((params ++ fs).map tr) T = some ((pd ++ fd).map tr) ∧
-      ∀ a ∈ fd, (tr a).nestOcc members 0 0 = false) :
-    ∃ B raw, ConLeche.instPisWith (ConLeche.nestPhs params.length) T = some B ∧
-      B.stripPis fs.length = some (raw,ConLeche.Expr.mkAppN (.const parent us) (ConLeche.nestPhs params.length)) ∧
+      (∀ a ∈ fd, (tr a).nestOcc members 0 0 = false) ∧
+      ∀ a ∈ indices, (tr a).nestOcc members 0 0 = false) :
+    ∃ B raw rawIndices, ConLeche.instPisWith (ConLeche.nestPhs params.length) T = some B ∧
+      B.stripPis fs.length =
+        some (raw,ConLeche.Expr.mkAppN (.const parent us) (ConLeche.nestPhs params.length ++ rawIndices)) ∧
+      rawIndices.length = indices.length ∧
       (∀ d ∈ raw, d.nestOcc members 0 0 = false) ∧
+      (∀ i ∈ rawIndices, i.nestOcc members 0 0 = false) ∧
       ∃ index, Function.Injective index ∧ FieldOpeningAt n index params fs fd B := by
   obtain ⟨index,_,inj,_,loc⟩ := consecutiveBinders n ordered
   let erase := fun x => (term n index x).eraseFVarTys
@@ -199,19 +222,48 @@ theorem indexFreeOpening (n : Names) (params fs pd fd : List VLean.Expr)
     obtain ⟨y,mem,rfl⟩ := List.mem_map.mp hx
     obtain ⟨i,get⟩ := List.getElem?_of_mem mem
     exact ⟨_,_,Nat.le_add_right _ _,vars (params.length+i) y (by rw [List.getElem?_append_right (by omega),Nat.add_sub_cancel_left]; exact get)⟩
-  obtain ⟨op,dom,clear⟩ := read index inj
+  obtain ⟨op,dom,clear,clearIx⟩ := read index inj
   obtain ⟨op,dom⟩ := eraseOpening op dom
   rw [eraseClosed noFvars,eraseApplication,List.map_map,List.map_map] at op
   rw [eraseClosed noFvars,List.map_map,List.map_map] at dom
   change ConLeche.instPisWith ((params ++ fs).map erase) T =
-    some (ConLeche.Expr.mkAppN (.const parent us) (params.map erase)) at op
-  rw [List.map_append,pre] at op
+    some (ConLeche.Expr.mkAppN (.const parent us) ((params ++ indices).map erase)) at op
+  simp only [List.map_append,pre] at op
   change ConLeche.targetPiDomsWith ((params ++ fs).map erase) T = some ((pd ++ fd).map erase) at dom
   simp only [List.map_append,pre] at dom
   obtain ⟨B,hp,hf,hd⟩ := splitOpen (by simpa [ConLeche.nestPhs] using lp) op dom
-  obtain ⟨raw,h,absent⟩ := stripFieldOpening later hf hd (fun d hd => by
-    obtain ⟨x,hx,rfl⟩ := List.mem_map.mp hd
-    exact (occursAfterErase members _).trans (clear x hx))
-  exact ⟨B,raw,hp,by simpa using h,absent,index,inj,vars,hd⟩
+  have noField (d : ConLeche.Expr) (mem : d ∈ fd.map erase) : d.nestOcc members 0 0 = false := by
+    obtain ⟨x,hx,rfl⟩ := List.mem_map.mp mem
+    exact (occursAfterErase members _).trans (clear x hx)
+  have noIndex (d : ConLeche.Expr) (mem : d ∈ indices.map erase) : d.nestOcc members 0 0 = false := by
+    obtain ⟨x,hx,rfl⟩ := List.mem_map.mp mem
+    exact (occursAfterErase members _).trans (clearIx x hx)
+  obtain ⟨raw,rawIndices,result,len,absent,absentIx⟩ := stripFieldIndices later hf hd noField noIndex
+  exact ⟨B,raw,rawIndices,hp,by simpa only [List.length_map] using result,len.trans (List.length_map ..),absent,absentIx,index,inj,vars,hd⟩
+
+-- Read the field telescope after the canonical parameter opening used by
+-- nestCanonCrest. Only field variables are substituted after this point,
+-- so an index-free return cannot acquire a parameter or its family head here.
+theorem indexFreeOpening (n : Names) (params fs pd fd : List VLean.Expr)
+    (ordered : OrderedBinders (params ++ fs)) (lp : params.length = pd.length)
+    (T : ConLeche.Expr) (noFvars : T.hasFvar = false) (parent : Name) (us : List ConLeche.Level) (members : List Name)
+    (read : ∀ index : Nat → Nat, Function.Injective index →
+      let tr := term n index
+      ConLeche.instPisWith ((params ++ fs).map tr) T =
+        some (ConLeche.Expr.mkAppN (.const parent us) (params.map tr)) ∧
+      ConLeche.targetPiDomsWith ((params ++ fs).map tr) T = some ((pd ++ fd).map tr) ∧
+      ∀ a ∈ fd, (tr a).nestOcc members 0 0 = false) :
+    ∃ B raw, ConLeche.instPisWith (ConLeche.nestPhs params.length) T = some B ∧
+      B.stripPis fs.length = some (raw,ConLeche.Expr.mkAppN (.const parent us) (ConLeche.nestPhs params.length)) ∧
+      (∀ d ∈ raw, d.nestOcc members 0 0 = false) ∧
+      ∃ index, Function.Injective index ∧ FieldOpeningAt n index params fs fd B := by
+  have full (index : Nat → Nat) (inj : Function.Injective index) := read index inj
+  obtain ⟨B,raw,is,opened,read,len,clear,_,index,inj,fields⟩ :=
+    indexedOpening n params fs pd fd [] ordered lp T noFvars parent us members (by
+      intro index inj
+      obtain ⟨op,dom,clear⟩ := full index inj
+      exact ⟨by simpa using op,dom,clear,by simp⟩)
+  have nil : is = [] := List.length_eq_zero_iff.mp len
+  exact ⟨B,raw,opened,by simpa [nil] using read,clear,index,inj,fields⟩
 
 end VLean.TermAdmission

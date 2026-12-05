@@ -30,6 +30,42 @@ private theorem domainsBelow (M : Name → List Nat → V) (φ : Name → Nat) {
 private theorem teleInZero {k : Nat} (T : TeleS V k) (h : k = 0) (w : Nat) : TeleIn w T := by
   subst k; rw [TeleS.eq_nil T]; trivial
 
+-- Result indices as well as field domains are independent of candidate
+-- holes in a nonrecursive constructor. The result indices still depend on
+-- the fitted parameters and fields.
+theorem nonrecursiveIndexedFitAcc (M : Name → List Nat → V) (p : ConLeche.BlockShape)
+    (isorts : List (List ConLeche.Level))
+    (domains : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length → ∃ ds r,
+      (blkCrest p c j).stripPis (blkCtor p c j).2 = some (ds,r) ∧ ∀ a ∈ ds, a.fvarsBelow p.nP)
+    (indices : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
+      ∀ a ∈ blkIdxArgs p c j, a.fvarsBelow p.nP)
+    (φ : Name → Nat) (ps : List V) (fit : FitsS ((BlockData.ofRun M p isorts).params φ) ps) :
+    (BlockData.ofRun M p isorts).toLfp.FitAcc φ ps empty := by
+  let d := BlockData.ofRun M p isorts
+  intro X _ c hc t j fs hf
+  obtain ⟨hj,fields,len,values⟩ := hf
+  obtain ⟨ds,r,st,below⟩ := domains c hc j hj
+  refine ⟨empty,fun _ => (0,empty,empty),empty_subset _,fun a ha => (not_mem_empty a ha).elim,?_⟩
+  intro Y _ _
+  have valuations (i : Nat) (hi : i < p.nP) :
+      crestVal ps (d.toLfp.holes φ ps X) i = crestVal ps (d.toLfp.holes φ ps Y) i := by
+    have bound : i < ps.length := by rw [fit.length_eq]; exact hi
+    simp only [crestVal,List.getD_eq_getElem?_getD,List.getElem?_append_left bound]
+  have binders : d.fields φ c j ps (d.toLfp.holes φ ps X) =
+      d.fields φ c j ps (d.toLfp.holes φ ps Y) := domainsBelow M φ valuations st below _
+  have result : d.resIdx φ c j ps (d.toLfp.holes φ ps X) fs =
+      d.resIdx φ c j ps (d.toLfp.holes φ ps Y) fs := by
+    apply List.map_congr_left
+    intro a ha
+    exact eval_congr_σ valuations _ (indices c hc j hj a ha)
+  change d.toLfp.HFits φ ps Y t c j fs
+  unfold LfpDatum.HFits
+  change j < d.nctors c ∧ FitsS (d.fields φ c j ps (d.toLfp.holes φ ps Y)) fs ∧
+    (d.resIdx φ c j ps (d.toLfp.holes φ ps Y) fs).length = d.nIdx c ∧
+    ∀ l, l < d.nIdx c → (d.resIdx φ c j ps (d.toLfp.holes φ ps Y) fs).getD l empty = projS l t
+  rw [← binders, ← result]
+  exact ⟨hj,fields,len,values⟩
+
 -- Non-indexed, nonrecursive fields depend on parameters and earlier fields.
 -- On the canonical constructor crest this is the syntactic condition that
 -- every binder domain's free variables lie strictly below the first hole.

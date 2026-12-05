@@ -20,6 +20,19 @@ theorem Opens.sharePrefix {ann Γ raw t xs ds z} (opening : Opens ann Γ raw 0 t
       exact .pi (shared := p+1) head (fun h => nomatch h) cv ty fresh scope closed inst
         (ih p (Nat.le_of_succ_le_succ size) rfl)
 
+theorem Opens.takePrefix {ann Γ raw t xs ds z} (opening : Opens ann Γ raw 0 t xs ds z)
+    (k : Nat) : ∃ tail, Opens ann Γ raw 0 t (xs.take k) (ds.take k) tail := by
+  generalize eq : 0 = shared at opening
+  induction opening generalizing k with
+  | nil t closed => exact ⟨t,by simpa only [List.take_nil] using Opens.nil (annotations := ann) (Γ := Γ) (raw := raw) t closed⟩
+  | @pi t A X B body z d shared xs ds head strip cv ty fresh scope closed inst tail ih =>
+    subst shared
+    cases k with
+    | zero => exact ⟨_,.nil _ closed⟩
+    | succ k =>
+      obtain ⟨u,op⟩ := ih k rfl
+      exact ⟨u,.pi head strip cv ty fresh scope closed inst op⟩
+
 theorem SharedLocals.take {V : Type _} [ConLeche.SetTheory V]
     {M : ConLeche.Name → List Nat → V} {φ : ConLeche.Name → Nat}
     {n : Names} {w : World} {σ : Nat → V} {xs : List Expr}

@@ -14,6 +14,7 @@ theorem extendPlainFamily {V : Type _} [ConLeche.SetTheory V]
     {xs Γ after b n a auxiliary roles annotations}
     (before : HistoryModel V xs Γ n a auxiliary) (history : Admits xs Γ)
     (step : FamilyStep roles annotations Γ b after)
+    (indexFree : ∀ member ∈ b.members, member.numIndices = 0)
     (fresh : ∀ e ∈ b.entries, before.env.find? (n.constant e.constant.index) = none)
     (rolesNone : ∀ e ∈ b.entries, roles b e.position = none)
     (ordinary : ∀ e ∈ b.entries, let name := n.constant e.constant.index
@@ -27,6 +28,8 @@ theorem extendPlainFamily {V : Type _} [ConLeche.SetTheory V]
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
       PinnedNames (.family b :: xs) n := by
   cases step with
+  | indexed member family _ _ _ _ _ =>
+    exact (Nat.ne_of_gt family.indexed (indexFree member (by simp [family.single]))).elim
   | plain member family indexNames _ _ types bodies =>
     have inj : Function.Injective n.constant := fun _ _ => before.interprets.2.1 _ _
     have owners := (owned history).1

@@ -75,7 +75,7 @@ private theorem valueNames {Γ : Context} {history : List Declaration} (h : Admi
     cases k <;> intro c v r h <;>
       exact ih (fun i ⟨ar,t,p,h⟩ => present i ⟨ar,t,p,.inl h⟩) c v r (h.elim id (fun bad => nomatch bad.2))
   | family _ _ _ _ step ih =>
-    cases step
+    rw [familyResult step] at present ⊢
     exact ih (fun i ⟨ar,t,p,h⟩ => present i ⟨ar,t,p,.inl h⟩)
 
 private theorem ruleOrigin {history : List Declaration} {Γ : Context} (h : Admits history Γ)
@@ -93,7 +93,7 @@ private theorem ruleOrigin {history : List Declaration} {Γ : Context} (h : Admi
     rcases d with ⟨i,k,e,q,ctor⟩
     cases k <;> obtain ⟨b,hb,h⟩ := ih hit <;> exact ⟨b,List.mem_cons_of_mem _ hb,h⟩
   | family _ _ _ _ step ih =>
-    cases step
+    rw [familyResult step] at hit
     rcases hit with h | ⟨m,hm,c,hc,rfl,rfl,rfl,rfl⟩
     · obtain ⟨b,hb,h⟩ := ih h
       exact ⟨b,List.mem_cons_of_mem _ hb,h⟩

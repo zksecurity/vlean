@@ -164,9 +164,13 @@ private theorem minorRule (annotations : Nat → Option Nat) (Γ : Context)
     · exact baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩)
 
 theorem admission (annotations : Nat → Option Nat) (base : Context) :
-    FamilyStep witnessRoles annotations base block (published witnessRoles base block) := by
+    ∃ m : Member, PlainMember witnessRoles annotations (withColumns base block witnessRoles) block m ∧
+      (block.entries.map (·.constant.index)).Nodup ∧ (block.entries.map (·.constant.name)).Nodup ∧
+      m.recursor.name = .str m.former.name "rec" ∧
+      (∀ e ∈ block.entries, Closed e.universes e.constant.type) ∧
+      ∀ c ∈ m.ctors, Closed (block.numUniverses + block.large.toNat) c.rhs := by
   let Γ := withColumns base block witnessRoles
-  apply FamilyStep.plain member
+  refine ⟨member,?_,?_,?_,?_,?_,?_⟩
   · refine ⟨rfl,rfl,rfl,?_,.occurs_leaf _ _ rfl,?_⟩
     · exact ⟨_,_,baseFull (.check_sort _ ⟨rfl,rfl⟩),Or.inl rfl⟩
     · refine ⟨typeSort,typeSort,[],[],[leftMinor,rightMinor],0,3,.sort typeSort,.sort typeSort,

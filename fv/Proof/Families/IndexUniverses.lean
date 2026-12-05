@@ -71,4 +71,34 @@ theorem normalizedIndexBound {ann : Nat → Option Nat} {Γ : Context} {b : Bloc
     exact tel
   exact bounded.afterParams _ _ T ConLeche.ρ₀ ps _ (Rules.stripPis_mono spine (Nat.le_add_right ..)) fp
 
+theorem indexedDatumBounds {ann : Nat → Option Nat} {Γ : Context} {b : Block} {member : Member}
+    {shifted terminal : Expr} {xs ds : List Expr} {result grade : Level}
+    (count : xs.length = b.numParams + member.numIndices)
+    (formed : ∃ u, HasSort Γ member.former.type u) (closed : Closed b.numUniverses member.former.type)
+    (shift : LInst member.former.type (universes b.numUniverses b.large.toNat) shifted)
+    (opening : Opens ann Γ false 0 shifted xs ds terminal) (ending : Reduces Γ terminal (.sort result))
+    (bounds : ∀ a ∈ ds.drop b.numParams, ∃ l, HasSort Γ a l ∧
+      ∀ n φ, (level n l).eval φ ≤ (level n grade).eval φ)
+    (n : Names) {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env} (m : EnvModel V E)
+    (ag : Recursive.Agreements Γ.1 Γ.2 n E) :
+    let p := singleBlock b member n (preparedFormer b n member.former.type xs result) (preparedLevel b n result)
+    let d := BlockData.ofRun m.M p [[preparedLevel b n grade]]
+    ∀ φ ps, FitsS (d.params φ) ps → ∀ c, c < d.k → TeleIn (d.u c φ) (d.ids c φ ps) := by
+  intro p d φ ps fit c hc
+  change c < 1 at hc
+  have zero : c = 0 := by omega
+  subst c
+  have bound := normalizedIndexBound count formed closed shift opening ending bounds n m ag φ ps fit
+  let psNames := familyFormals b.numUniverses
+  have restriction : restrictLv psNames (restrictLv psNames φ) = restrictLv psNames φ := by
+    funext l; by_cases h : l ∈ psNames <;> simp [restrictLv,h]
+  have changeGrade : (preparedLevel b n grade).eval (restrictLv psNames φ) = (preparedLevel b n grade).eval φ := by
+    unfold preparedLevel
+    rw [formalLevel_eval,formalLevel_eval,restriction]
+  have mono : (preparedLevel b n grade).eval φ ≤ d.u 0 φ := by
+    change _ ≤ idxUniv (restrictLv psNames φ) [preparedLevel b n grade]
+    rw [← changeGrade]
+    exact le_idxUniv (List.mem_singleton_self _)
+  exact TeleIn.mono mono bound
+
 end VLean.Core.Families

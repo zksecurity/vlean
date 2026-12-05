@@ -26,9 +26,10 @@ of the opening. The initial shared parameters may supply their annotations. -/
 theorem Opens.references {Γ : Context} {ann : Nat → Option Nat} {raw : Bool} {K : Nat → Prop}
     (cl : Locality.Closed Γ.1 Γ.2 K) {t z : Expr} {xs ds : List Expr} {shared : Nat}
     (h : Opens ann Γ raw shared t xs ds z) (ht : Kept K t)
-    (previous : ∀ x ∈ xs.take shared, Kept K x) : (∀ x ∈ xs, Kept K x) ∧ Kept K z := by
+    (previous : ∀ x ∈ xs.take shared, Kept K x) :
+    (∀ x ∈ xs, Kept K x) ∧ (∀ a ∈ ds, Kept K a) ∧ Kept K z := by
   induction h with
-  | nil => exact ⟨by simp,ht⟩
+  | nil => exact ⟨by simp,by simp,ht⟩
   | @pi t A X B body z d shared xs ds head strip cv typed fresh scope closed inst tail ih =>
     have piKept : Kept K (.pi A B) := by
       rcases head with h | ⟨_,red⟩
@@ -43,8 +44,9 @@ theorem Opens.references {Γ : Context} {ann : Nat → Option Nat} {raw : Bool} 
       cases shared with
       | zero => simp
       | succ k => exact fun x mem => previous x (List.mem_cons_of_mem _ mem)
-    obtain ⟨rest,endTerm⟩ := ih (Locality.openKept inst piKept.2 var) smaller
-    exact ⟨fun x mem => (List.mem_cons.mp mem).elim (· ▸ var) (rest x),endTerm⟩
+    obtain ⟨rest,domains,endTerm⟩ := ih (Locality.openKept inst piKept.2 var) smaller
+    exact ⟨fun x mem => (List.mem_cons.mp mem).elim (· ▸ var) (rest x),
+      fun a mem => (List.mem_cons.mp mem).elim (· ▸ piKept.1) (domains a),endTerm⟩
 
 /-- Replaying the former's telescope drops staged types outside its
 references and retains exactly the same opened variables and domains. -/
