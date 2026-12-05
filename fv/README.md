@@ -3,14 +3,14 @@
 Core soundness interprets scoped checking, inference, reduction and equality
 in a con-leche set model under explicit lookup agreements. Term admission
 constructs such a model, including its lookup agreements, for covered histories
-of points and nonrecursive families, including indexed, empty and direct cases,
-whose axioms are satisfiable in sequence.
+whose axioms are satisfiable in sequence. It covers ordinary points and four
+protected point definitions, unprotected families including direct recursive
+ones, canonical Eq and Bool, and the four quotient steps.
 
 These are results about rules on terms, not about circuit execution, hashing
-or batch verification. The Rust mirror was inspected at PR #62. Protected family
-installation and quotient admission are outside the soundness claim.
-Standalone witnesses show admission of canonical Bool and Eq and the
-quotient steps from a context that already supplies Eq.
+or batch verification. The Rust mirror was inspected at PR #62. Reserved Nat,
+List, String, Char and the arithmetic primitives are outside the soundness
+claim. A separate witness shows Nat admission with its three address roles.
 
 Run the checks from the repository root:
 
