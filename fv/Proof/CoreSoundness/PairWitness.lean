@@ -3,7 +3,7 @@ import Proof.CoreSoundness.LargeEliminationEnv
 set_option autoImplicit false
 namespace VLean.CoreSoundness.DataWitness
 open VLean.Core
-open VLean.CoreSoundness.Recursive (Full baseFull deriveFull openOne openInst)
+open VLean.Core.Recursive (Full baseFull deriveFull openOne openInst)
 
 private abbrev J := Full Large.source Large.tables
 def prop := Expr.sort .zero

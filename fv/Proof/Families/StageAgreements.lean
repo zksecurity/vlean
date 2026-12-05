@@ -14,14 +14,14 @@ private theorem findAt (entries : List Entry) (c : Nat) :
 -- During formation only the listed types have been added. Earlier
 -- constructor, recursor and eta data still belong to earlier typed names.
 theorem stagedAgreements {Γ : Context} {b : Block} {roles : Roles} {es : List Entry}
-    {n : Names} {env : ConLeche.Env} (prior : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n env)
+    {n : Names} {env : ConLeche.Env} (prior : Core.Recursive.Agreements Γ.1 Γ.2 n env)
     (owners : OwnersTyped Γ) (fresh : ∀ e ∈ es, Admission.Fresh Γ e.constant.index)
     (ordinary : ∀ e ∈ es, roles b e.position = none)
     (stored : ∀ e ∈ es, ∃ ci, env.find? (n.constant e.constant.index) = some ci ∧
       ci.toConstantVal.levelParams.length = e.universes ∧ ci.toConstantVal.levelParams.Nodup ∧
       ci.toConstantVal.type = term (declarationNames n ci.toConstantVal.levelParams) id e.constant.type) :
     let G := withTypes Γ b roles es
-    CoreSoundness.Recursive.Agreements G.1 G.2 n env := by
+    Core.Recursive.Agreements G.1 G.2 n env := by
   intro G
   have absent {c} (old : HasType Γ c) : atIndex es c = none := by
     obtain ⟨a,t,q,h⟩ := old

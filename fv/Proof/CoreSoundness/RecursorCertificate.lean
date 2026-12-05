@@ -4,7 +4,8 @@ import Spec.CoreSoundness.RecursiveRecursor
 import ConLeche.Model.Rules.CertsSound
 
 set_option autoImplicit false
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core ConLeche.Model ConLeche.Model.Rules ConLeche.Sem
 open VLean.Core.Recursive (Fact)
 open RecursorProof
@@ -177,4 +178,4 @@ theorem fireCertified (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
   rw [es]
   simpa only [call,preArgs,tr,us,List.map_append,appAppend,term,List.map_cons,List.map_nil] using extended
 
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive

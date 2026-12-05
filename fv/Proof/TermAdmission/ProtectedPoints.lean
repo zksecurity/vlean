@@ -6,7 +6,7 @@ set_option autoImplicit false
 namespace VLean.TermAdmission.ProtectedPoints
 open Core Core.Admission CoreSoundness
 open Core.Families.Example (plug plugCorrect agrees bind bindCorrect piCheck)
-open CoreSoundness.Recursive (baseFull)
+open Core.Recursive (baseFull)
 
 private inductive Form where | unary | optional | eager
 private def u := Level.param 0
@@ -29,35 +29,35 @@ private def formerLevel : Form → Level
 
 private theorem formed (Γ : Families.Context) (f : Form) :
     Families.HasSort Γ (signature f) (formerLevel f) := by
-  have sort : Checked.Check Γ.1 Γ.2 A (.sort (.succ u)) := baseFull (.check_sort _ ⟨rfl,rfl⟩)
-  have var : Checked.Check Γ.1 Γ.2 αvar A := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have sort : Core.Check Γ.1 Γ.2 A (.sort (.succ u)) := baseFull (.check_sort _ ⟨rfl,rfl⟩)
+  have var : Core.Check Γ.1 Γ.2 αvar A := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
   refine ⟨_,?_,.inl rfl⟩
   cases f with
   | unary => exact piCheck (Γ := Γ) sort sort (.limax_same _) rfl
   | optional =>
     have off : LOffset u u 0 := .loffset_base _ (fun _ h => nomatch h)
-    have inner : Checked.Check Γ.1 Γ.2 (.pi αvar A) (.sort (.succ u)) :=
+    have inner : Core.Check Γ.1 Γ.2 (.pi αvar A) (.sort (.succ u)) :=
       piCheck (Γ := Γ) var sort (.limax_pos _ _ _ rfl (.lmax_offset u (.succ u) u 0 1 off (.loffset_succ _ _ _ off))) rfl
     exact piCheck (Γ := Γ) sort inner (.limax_same _) rfl
   | eager =>
-    have inner : Checked.Check Γ.1 Γ.2 (.pi αvar αvar) A := piCheck (Γ := Γ) var var (.limax_same _) rfl
+    have inner : Core.Check Γ.1 Γ.2 (.pi αvar αvar) A := piCheck (Γ := Γ) var var (.limax_same _) rfl
     exact piCheck (Γ := Γ) sort inner (by familyImaxFact) rfl
 
 private theorem lamCheck {Γ : Families.Context} {D b T : Expr} {d : Nat} {l : Level}
-    (dom : Checked.Check Γ.1 Γ.2 D (.sort l))
-    (opened : Checked.Check Γ.1 Γ.2 (plug [.fvar d D] 0 b) T)
+    (dom : Core.Check Γ.1 Γ.2 D (.sort l))
+    (opened : Core.Check Γ.1 Γ.2 (plug [.fvar d D] 0 b) T)
     (fresh : (Expr.lam D b).fvb ≤ d) (closed : closedPair (.lam D b) (.pi D (bind d 0 T)))
     (scope : agrees d D T) (bound : (bind d 0 T).fvb ≤ d) :
-    Checked.Check Γ.1 Γ.2 (.lam D b) (.pi D (bind d 0 T)) :=
+    Core.Check Γ.1 Γ.2 (.lam D b) (.pi D (bind d 0 T)) :=
   baseFull (.check_lam _ _ _ _ _ _ _ _ fresh (plugCorrect _ rfl _ _
     (by have h := closed.1; change max D.lbr (b.lbr-1) = 0 at h; simp; omega))
     dom (.inl rfl) opened (bindCorrect _ _ _ _ scope) bound closed)
 
 private theorem checkedBody (Γ : Families.Context) (f : Form) :
-    Checked.Check Γ.1 Γ.2 (body f) (signature f) := by
-  have sort : Checked.Check Γ.1 Γ.2 A (.sort (.succ u)) := baseFull (.check_sort _ ⟨rfl,rfl⟩)
-  have var : Checked.Check Γ.1 Γ.2 αvar A := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
-  have arg : Checked.Check Γ.1 Γ.2 (.fvar 1 αvar) αvar := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+    Core.Check Γ.1 Γ.2 (body f) (signature f) := by
+  have sort : Core.Check Γ.1 Γ.2 A (.sort (.succ u)) := baseFull (.check_sort _ ⟨rfl,rfl⟩)
+  have var : Core.Check Γ.1 Γ.2 αvar A := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have arg : Core.Check Γ.1 Γ.2 (.fvar 1 αvar) αvar := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
   cases f with
   | unary =>
     exact lamCheck (Γ := Γ) (D := A) (b := .bvar 0) (d := 0) sort var

@@ -1,9 +1,11 @@
+import Proof.CoreSoundness.ErasedRows
 import Proof.CoreSoundness.BaseEquivalence
 import Proof.CoreSoundness.RecursorConversion
 import Proof.CoreSoundness.ConversionWitness
 
 set_option autoImplicit false
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core
 open VLean.Core.Recursive (Fact BaseRow)
 variable {s : Environment} {ds : RecursorRows.Declarations}
@@ -31,7 +33,7 @@ theorem UsesIota.fires {k : IotaKind} {e t : Expr} (h : UsesIota s ds k e t) : F
 theorem kFires {e t : Expr} (h : IotaKReduction s ds e t) : Full s ds (.red e t) := (kUsage h).fires
 theorem etaFires {e t : Expr} (h : IotaEtaReduction s ds e t) : Full s ds (.red e t) := (etaUsage h).fires
 
-theorem quotientIndFires {e t : Expr} (h : QuotientRows.Reduction s (Red s) (DefEq s) .ind e t) :
+theorem quotientIndFires {e t : Expr} (h : QuotientRows.Reduction s (VLean.CoreSoundness.Red s) (VLean.CoreSoundness.DefEq s) .ind e t) :
     Full s ds (.red e t) :=
   .step (legacy true s) (.ind h) (fun _ x => fullLegacy x)
 
@@ -84,7 +86,7 @@ theorem UsesGuard.fires {k : RecursorRows.GuardKind} {e : Expr} {flag : Bool} (h
 
 -- Only the reduction, inference and stuck buses occur in the three guard rows.
 theorem guardFact {b : RecursorRows.Buses} {e : Expr} {flag : Bool}
-    (st : b.stuck = Stuck s) (it : b.infer = Infer s) (rd : b.red = Red s)
+    (st : b.stuck = VLean.CoreSoundness.Stuck s) (it : b.infer = VLean.CoreSoundness.Infer s) (rd : b.red = VLean.CoreSoundness.Red s)
     (h : RecursorRows.Guard s ds b e flag) : Full s ds (.stuck e flag) := by
   refine .step (legacy true s) (.guard ?_) (fun _ x => fullLegacy x)
   obtain ⟨red,infer,eq,stuck,safe,eta,str⟩ := b
@@ -97,4 +99,4 @@ theorem guardFact {b : RecursorRows.Buses} {e : Expr} {flag : Bool}
   case stuck_rec_one => apply RecursorRows.GuardAt.stuck_rec_one <;> assumption
   case stuck_rec_opaque => apply RecursorRows.GuardAt.stuck_rec_opaque <;> assumption
 
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive

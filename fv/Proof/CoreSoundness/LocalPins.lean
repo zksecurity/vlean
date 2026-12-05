@@ -135,15 +135,15 @@ private theorem ordinaryRow (checked : Bool) {f : Fact} (row : Rule checked (pin
     refine ⟨kind,?_⟩
     cases h <;> reuseRow
 
-theorem replayPins (checked : Bool) (cl : Closed (pinSource s allow) ds K)
-    (sub : ∀ i, K i → A i) {f : Fact} (tree : PinTree checked s ds allow f) :
-    Subjects K f → Output K f ∧ PinTree checked (source s A) (tables ds A) allow f ∧
-      Derivation (Rule checked (source s A) (tables ds A)) f := by
+theorem replayPins (cl : Closed (pinSource s allow) ds K)
+    (sub : ∀ i, K i → A i) {f : Fact} (tree : PinTree s ds allow f) :
+    Subjects K f → Output K f ∧ PinTree (source s A) (tables ds A) allow f ∧
+      Recursive.Full (source s A) (tables ds A) f := by
   induction tree with
   | step inputs row _ ih =>
     intro k
-    obtain ⟨ko,r⟩ := fullStep checked (localConditions k cl) sub (fun i h ki => (ih i h ki).1) k row
+    obtain ⟨ko,r⟩ := fullStep true (localConditions k cl) sub (fun i h ki => (ih i h ki).1) k row
     exact ⟨ko,.step (Filter K inputs) r (fun i ⟨h,ki⟩ => (ih i h ki).2.1),
-      .step (Filter K inputs) (ordinaryRow checked r) (fun i ⟨h,ki⟩ => (ih i h ki).2.2)⟩
+      .step (Filter K inputs) (ordinaryRow true r) (fun i ⟨h,ki⟩ => (ih i h ki).2.2)⟩
 
 end VLean.CoreSoundness.Locality

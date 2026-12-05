@@ -1,8 +1,10 @@
+import Proof.CoreSoundness.ErasedRows
 import Proof.CoreSoundness.LocalStructure
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness.Locality
 open VLean.Core
+open VLean.Core.Recursive (IotaData)
 open VLean.Core.Recursive (Fact)
 open VLean.Core.RecursorRows
 variable {s : Environment} {ds : Declarations} {K A : Nat → Prop} {P : Fact → Prop}

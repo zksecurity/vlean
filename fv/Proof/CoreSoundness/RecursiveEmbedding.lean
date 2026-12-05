@@ -1,7 +1,8 @@
 import Proof.CoreSoundness.BaseInduction
-import Spec.CoreSoundness.Recursive
+import Spec.Rules.Recursive
 set_option autoImplicit false
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core
 open VLean.Core.Recursive (Fact BaseRow Derivation)
 variable {s : Environment} {facts : Fact → Prop}
@@ -113,12 +114,12 @@ end
 variable (base : ∀ {f}, BaseRow s checkedBase facts f → facts f)
 include base
 
-private theorem embedOptional {a b : Expr} (h : a = b ∨ Red s a b) :
+private theorem embedOptional {a b : Expr} (h : a = b ∨ VLean.CoreSoundness.Red s a b) :
     a = b ∨ facts (.red a b) := h.imp_right (embedRed @base)
-private theorem embedSafety {a b : Expr} {need : Prop} (h : safePremise (NatSafe s) a b need) :
+private theorem embedSafety {a b : Expr} {need : Prop} (h : safePremise (VLean.CoreSoundness.NatSafe s) a b need) :
     safePremise (Core.Recursive.NatSafe facts) a b need := h.imp_left (embedNatSafe @base)
 private theorem embedSides {a b x y : Expr} {strict : Bool}
-    (h : congruenceSides s.observations (NatSafe s) (Normal s) a b x y strict) :
+    (h : congruenceSides s.observations (VLean.CoreSoundness.NatSafe s) (VLean.CoreSoundness.Normal s) a b x y strict) :
     congruenceSides s.observations (Core.Recursive.NatSafe facts) (Core.Recursive.Normal facts) a b x y strict :=
   ⟨embedSafety @base h.1,embedSafety @base h.2.1,fun k => embedNormal @base (h.2.2.1 k),
     fun k => embedNormal @base (h.2.2.2 k)⟩
@@ -174,24 +175,24 @@ local macro "embedTyping" : tactic => `(tactic| first
   | (intros; apply base; apply BaseRow.defeq_irrel <;> embedPremise)
   | (intros; apply base; apply BaseRow.string_expand <;> embedPremise))
 
-theorem embedCheck {e t : Expr} (h : Check s e t) : facts (.check e t) := by
-  apply Check.rec (motive_1 := fun e t _ => facts (.check e t))
+theorem embedCheck {e t : Expr} (h : VLean.CoreSoundness.Check s e t) : facts (.check e t) := by
+  apply VLean.CoreSoundness.Check.rec (motive_1 := fun e t _ => facts (.check e t))
     (motive_2 := fun e t _ => facts (.infer e t)) (motive_3 := fun e t m _ => facts (.defeq e t m))
     (motive_4 := fun str t _ => facts (.expansion str t)) (t := h) <;> embedTyping
 
-theorem embedInfer {e t : Expr} (h : Infer s e t) : facts (.infer e t) := by
-  apply Infer.rec (motive_1 := fun e t _ => facts (.check e t))
+theorem embedInfer {e t : Expr} (h : VLean.CoreSoundness.Infer s e t) : facts (.infer e t) := by
+  apply VLean.CoreSoundness.Infer.rec (motive_1 := fun e t _ => facts (.check e t))
     (motive_2 := fun e t _ => facts (.infer e t)) (motive_3 := fun e t m _ => facts (.defeq e t m))
     (motive_4 := fun str t _ => facts (.expansion str t)) (t := h) <;> embedTyping
 
-theorem embedDefEq {e t : Expr} {mode : Bool} (h : DefEq s e t mode) : facts (.defeq e t mode) := by
-  apply DefEq.rec (motive_1 := fun e t _ => facts (.check e t))
+theorem embedDefEq {e t : Expr} {mode : Bool} (h : VLean.CoreSoundness.DefEq s e t mode) : facts (.defeq e t mode) := by
+  apply VLean.CoreSoundness.DefEq.rec (motive_1 := fun e t _ => facts (.check e t))
     (motive_2 := fun e t _ => facts (.infer e t)) (motive_3 := fun e t m _ => facts (.defeq e t m))
     (motive_4 := fun str t _ => facts (.expansion str t)) (t := h) <;> embedTyping
 
-theorem embedStringExpansion {str : String} {e : Expr} (h : StringExpansion s str e) : facts (.expansion str e) := by
-  apply StringExpansion.rec (motive_1 := fun e t _ => facts (.check e t))
+theorem embedStringExpansion {str : String} {e : Expr} (h : VLean.CoreSoundness.StringExpansion s str e) : facts (.expansion str e) := by
+  apply VLean.CoreSoundness.StringExpansion.rec (motive_1 := fun e t _ => facts (.check e t))
     (motive_2 := fun e t _ => facts (.infer e t)) (motive_3 := fun e t m _ => facts (.defeq e t m))
     (motive_4 := fun str t _ => facts (.expansion str t)) (t := h) <;> embedTyping
 
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive

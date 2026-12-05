@@ -42,9 +42,9 @@ theorem FormerOpening.constructorRows {roles ann Γ b member} (family : PlainMem
     (o : FormerOpening ann Γ b member) (ctors : o.Certifies roles)
     (fc : Closed b.numUniverses member.former.type) (cc : ∀ c ∈ member.ctors, Closed b.numUniverses c.type)
     (n : Names) (inj : Function.Injective n.constant) {E EF : ConLeche.Env} (m : EnvModel V E) (mF : EnvModel V EF)
-    (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n E) (old : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n EF)
+    (ag : Core.Recursive.Agreements Γ.1 Γ.2 n E) (old : Core.Recursive.Agreements Γ.1 Γ.2 n EF)
     (staged : let G := withTypes Γ b roles b.formers
-      CoreSoundness.Recursive.Agreements G.1 G.2 n EF)
+      Core.Recursive.Agreements G.1 G.2 n EF)
     (agree : AgreeOn E m.M mF.M) (literals : ∀ nm ∈ ConLeche.litGuardNames, m.M nm = mF.M nm)
     (cl : Locality.Closed Γ.1 Γ.2 (fun i => (E.find? (n.constant i)).isSome = true))
     (off : AgreeOff EF (o.blockShape n).memberNames m.M mF.M)

@@ -1,7 +1,8 @@
 import Proof.CoreSoundness.RecursiveProjection
 
 set_option autoImplicit false
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core ConLeche.Model ConLeche.Model.Rules
 open VLean.Core.Recursive (Fact BaseRow)
 open ConLeche.Rules (Grade)
@@ -107,4 +108,4 @@ theorem atFamily {g : Grade} (w : World) {ty f x : Expr} {c : Nat} {us : List Le
     · obtain ⟨wf,eq⟩ := Y σ (ok.of_subset st) wt.1 wt.2.ne_pt
       exact IORelN.of_mem ⟨wf,eq ▸ wt.2⟩ (eq ▸ mem)
 
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive

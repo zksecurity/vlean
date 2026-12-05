@@ -45,8 +45,8 @@ theorem stripsUnique {annotations : Nat → Option Nat} {e a b : Expr}
       cases eq
       exact ih inner
 
-theorem noPiRed {Γ : Context} {a b out : Expr} (step : Checked.Red Γ.1 Γ.2 (.pi a b) out) : False := by
-  have h := Recursive.fullRestriction step
+theorem noPiRed {Γ : Context} {a b out : Expr} (step : Core.Red Γ.1 Γ.2 (.pi a b) out) : False := by
+  have h : Recursive.Full Γ.1 Γ.2 (.red (.pi a b) out) := step
   clear step
   have noSpine {c us xs} (sp : Spine (.pi a b) (.const c us) xs) : False := by cases sp
   have noIota {w} (p : RecursorRows.Prefix Γ.1 Γ.2 (.pi a b) w) : False := noSpine p.2.2.1
@@ -85,7 +85,7 @@ theorem syntacticOpening {Γ : Context} {annotations : Nat → Option Nat} {raw 
       rcases head with h | ⟨_,red⟩
       · exact h
       · cases tail with
-        | pi_tail_nil => exact (Core.Examples.Inversion.noSort (Recursive.fullRestriction red)).elim
+        | pi_tail_nil => exact (Core.Examples.Inversion.noSort red).elim
         | pi_tail_step => exact (noPiRed red).elim
     subst t
     cases tail with

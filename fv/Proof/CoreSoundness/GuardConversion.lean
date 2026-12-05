@@ -2,7 +2,8 @@ import Proof.CoreSoundness.AndModel
 import Proof.CoreSoundness.KWitness
 
 set_option autoImplicit false
-namespace VLean.CoreSoundness.Recursive.GuardConversion
+namespace VLean.Core.Recursive.GuardConversion
+open VLean.CoreSoundness
 open VLean.Core AndWitness
 
 def stuckCall := (params ++ [subj]).foldl Expr.app (.const 2 [u])
@@ -25,4 +26,4 @@ theorem checks : Full source ds (.check (.app (.fvar 6 (.pi stuckCall prop)) (.f
     (.inl rfl) (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) (fun _ => converts) (.inst_skip _ _ _ rfl (by decide))
     ⟨rfl,rfl⟩)
 
-end VLean.CoreSoundness.Recursive.GuardConversion
+end VLean.Core.Recursive.GuardConversion

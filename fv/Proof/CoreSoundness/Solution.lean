@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.ErasedRows
 /-
 The proof of soundness follows the finite strengthened derivation. The
 projection and structure cases use the installed table and its field
@@ -67,7 +68,6 @@ scope-clear, and digest, ldigest, bldigest and ladigest.
 -/
 import Proof.CoreSoundness.LocalDataWitness
 import Proof.CoreSoundness.LocalWitness
-import Proof.CoreSoundness.FamilyEquivalence
 import Proof.CoreSoundness.LargeElimination
 import Proof.CoreSoundness.PrefixModel
 import Proof.CoreSoundness.FamilyEmbedding
@@ -191,7 +191,7 @@ theorem etaFieldValues (V : Type _) [ConLeche.SetTheory V] (source : Environment
 
 theorem etaMajorConstructor (names : Names) (index : Nat → Nat) (ds : ProjectionRows.Declarations)
     (eq : Expr → Expr → Bool → Prop) (infer red : Expr → Expr → Prop) (a b : Expr)
-    (h : StructureRows.EtaMajor ds eq infer red a b) :
+    (h : StructureRows.EtaMajorWith (Recursive.etaArity ds) ds eq infer red a b) :
     ∃ (c k : Nat) (us : List Level) (params : List Expr) (nf : Nat), ds.ctorOf k c 0 ∧
       ds.indData c params.length 0 1 0 ∧ (∃ q, ds.ctorData k params.length nf q) ∧
       term names index b = ConLeche.Expr.mkAppN (.const (names.constant k) (us.map (level names)))
@@ -213,7 +213,7 @@ theorem quotientIndSound (V : Type _) [ConLeche.SetTheory V] (source : Environme
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
     (facts : EnvironmentAgreement source names env) (pin : QuotientIndAgreement source names)
     (index : Nat → Nat) (depth : Nat) (e out : Expr)
-    (h : QuotientRows.Reduction source (Core.Recursive.Red (Recursive.Base source)) (Core.Recursive.DefEq (Recursive.Base source)) .ind e out) :
+    (h : QuotientRows.Induction source (Core.Recursive.Red (Recursive.Base source)) (Core.Recursive.DefEq (Recursive.Base source)) e out) :
     ConLeche.Model.Rules.RedSem m.M φ depth (term names index e) (term names index out) := by
   simp only [Recursive.baseRed,Recursive.baseDefEq] at h
   exact QuotientProof.indSound m φ facts pin index depth h
@@ -222,15 +222,12 @@ theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       Recursive.Agreements Examples.quotEnv RecursorRows.emptyDeclarations names env ∧
       (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
-      QuotientRows.Reduction Examples.quotEnv (Core.Recursive.Red (Recursive.Base Examples.quotEnv)) (Core.Recursive.DefEq (Recursive.Base Examples.quotEnv)) .ind
+      QuotientRows.Induction Examples.quotEnv (Core.Recursive.Red (Recursive.Base Examples.quotEnv)) (Core.Recursive.DefEq (Recursive.Base Examples.quotEnv))
         Examples.quotIndCall (.app Examples.identity Examples.typeSort) ∧
       (∀ ds : RecursorRows.Declarations, Recursive.Full Examples.quotEnv ds
         (.red Examples.quotIndCall (.app Examples.identity Examples.typeSort))) := by
   obtain ⟨names,env,m,ag,ql,ind,ops,h⟩ := QuotientWitness.witness V
   exact ⟨names,env,m,noFamilyRows ag (fun _ _ _ _ h => h.elim) ql ind,ops,by simpa only [Recursive.baseRed,Recursive.baseDefEq] using h,fun _ => Recursive.quotientIndFires h⟩
-
-theorem restriction (source : Environment) (ds : RecursorRows.Declarations) (f : Core.Recursive.Fact)
-    (h : Recursive.Full source ds f) : Core.Recursive.Full source ds f := Recursive.fullRestriction h
 
 theorem scopePreservation (env : Environment) (available : Nat → Prop) :
     (∀ e t, Core.Recursive.Red (Recursive.Base env) e t → Scoped available e → Scoped available t) ∧
@@ -670,7 +667,7 @@ theorem stringPrefixWitness (V : Type _) [ConLeche.SetTheory V] :
       n.constant 0 = ConLeche.stringName ∧ env.find? ConLeche.stringName =
         some (.indInfo ⟨ConLeche.stringName,[],.sort (.succ .zero)⟩ caps) ∧
       env.find? ConLeche.stringOfListName = none ∧
-      Checked.Check s RecursorRows.emptyDeclarations (.const 0 []) Examples.typeSort := by
+      Core.Check s RecursorRows.emptyDeclarations (.const 0 []) Examples.typeSort := by
   refine ⟨PrefixModel.source false,PrefixModel.names ConLeche.stringName,PrefixModel.stringTarget,_,PrefixModel.stringModel V,
     PrefixModel.agrees false rfl,rfl,⟨rfl,rfl,rfl,rfl⟩,rfl,rfl,rfl,?_⟩
   exact Recursive.baseFull (.check_const 0 0 1 [] _ _ rfl ⟨rfl,rfl,rfl,rfl⟩ (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)
@@ -682,7 +679,7 @@ theorem natPrefixWitness (V : Type _) [ConLeche.SetTheory V] :
       s.natAddress 0 = true ∧ s.constType 0 0 Examples.typeSort 1 ∧ n.constant 0 = ConLeche.natName ∧
       env.find? ConLeche.natName = some (.indInfo ⟨ConLeche.natName,[],.sort (.succ .zero)⟩ caps) ∧
       env.find? ConLeche.natZeroName = none ∧ env.find? ConLeche.natSuccName = none ∧
-      Checked.Check s RecursorRows.emptyDeclarations (.const 0 []) Examples.typeSort := by
+      Core.Check s RecursorRows.emptyDeclarations (.const 0 []) Examples.typeSort := by
   refine ⟨PrefixModel.source true,PrefixModel.names ConLeche.natName,PrefixModel.natTarget,_,PrefixModel.natModel V,
     PrefixModel.agrees true rfl,rfl,⟨rfl,rfl,rfl,rfl⟩,rfl,rfl,rfl,rfl,?_⟩
   exact Recursive.baseFull (.check_const 0 0 1 [] _ _ rfl ⟨rfl,rfl,rfl,rfl⟩ (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)
@@ -690,12 +687,12 @@ theorem natPrefixWitness (V : Type _) [ConLeche.SetTheory V] :
 theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements source RecursorRows.emptyDeclarations names env ∧
-      Checked.Red source RecursorRows.emptyDeclarations (.const 0 []) (.sort .zero) ∧
-      Checked.Check source RecursorRows.emptyDeclarations (.lam (.sort .zero) (.bvar 0)) (.pi (.sort .zero) (.sort .zero)) ∧
-      Checked.Infer source RecursorRows.emptyDeclarations (.const 0 []) (.sort (.succ .zero)) ∧
-      Checked.DefEq source RecursorRows.emptyDeclarations (.lam (.sort .zero) (.letE (.sort .zero) (.bvar 0) (.bvar 0)))
+      Core.Red source RecursorRows.emptyDeclarations (.const 0 []) (.sort .zero) ∧
+      Core.Check source RecursorRows.emptyDeclarations (.lam (.sort .zero) (.bvar 0)) (.pi (.sort .zero) (.sort .zero)) ∧
+      Core.Infer source RecursorRows.emptyDeclarations (.const 0 []) (.sort (.succ .zero)) ∧
+      Core.DefEq source RecursorRows.emptyDeclarations (.lam (.sort .zero) (.letE (.sort .zero) (.bvar 0) (.bvar 0)))
         (.lam (.sort .zero) (.bvar 0)) true ∧
-      Checked.Check source RecursorRows.emptyDeclarations (.fvar 0 (.sort .zero)) (.sort .zero) ∧
+      Core.Check source RecursorRows.emptyDeclarations (.fvar 0 (.sort .zero)) (.sort .zero) ∧
       StoreScoped (fun i => i < 1) (.fvar 0 (.sort .zero)) := by
   obtain ⟨s,n,e,m,ag,r,c,i,q,v,sc⟩ := witnessDerivations V
   exact ⟨s,
@@ -713,13 +710,13 @@ theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
 theorem primitiveOperationWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       Recursive.Agreements Examples.primitiveEnv RecursorRows.emptyDeclarations names env ∧ Recursive.Agreements Examples.fallbackEnv RecursorRows.emptyDeclarations names env ∧
-      Checked.Red Examples.fallbackEnv RecursorRows.emptyDeclarations (Primitive.app₂ 3 (.fvar 0 (.const 0 [])) (.natLit 1))
+      Core.Red Examples.fallbackEnv RecursorRows.emptyDeclarations (Primitive.app₂ 3 (.fvar 0 (.const 0 [])) (.natLit 1))
         (.app (.app Examples.fallbackBody (.fvar 0 (.const 0 []))) (.natLit 1)) ∧
       (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
       m.M (names.constant 6) [] ≠ m.M (names.constant 7) [] ∧
-      Checked.Red Examples.primitiveEnv RecursorRows.emptyDeclarations (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1)) (.natLit 16777216) ∧
-      Checked.Red Examples.primitiveEnv RecursorRows.emptyDeclarations (.app (.const 2 []) (.natLit 1)) (.natLit 2) ∧
-      Checked.Red Examples.primitiveEnv RecursorRows.emptyDeclarations (Primitive.app₂ 4 (.natLit 1) (.natLit 2)) (.const 6 []) := by
+      Core.Red Examples.primitiveEnv RecursorRows.emptyDeclarations (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1)) (.natLit 16777216) ∧
+      Core.Red Examples.primitiveEnv RecursorRows.emptyDeclarations (.app (.const 2 []) (.natLit 1)) (.natLit 2) ∧
+      Core.Red Examples.primitiveEnv RecursorRows.emptyDeclarations (Primitive.app₂ 4 (.natLit 1) (.natLit 2)) (.const 6 []) := by
   obtain ⟨n,e,m,ag,ag2,r,ops,ne,a,b,c⟩ := PrimitiveWitness.installed V
   exact ⟨n,
     e,
@@ -739,7 +736,7 @@ theorem divisionOperationWitness (V : Type _) [ConLeche.SetTheory V] :
       Recursive.Agreements source RecursorRows.emptyDeclarations names env ∧ source.natOpClass slot = 4 ∧
       source.constType slot 0 ty provider ∧ names.constant slot = ConLeche.natDivName ∧
       (env.find? ConLeche.natDivName).isSome = true ∧
-      Checked.Red source RecursorRows.emptyDeclarations (Primitive.app₂ slot (.natLit 7) (.natLit 2)) (.natLit 3) ∧
+      Core.Red source RecursorRows.emptyDeclarations (Primitive.app₂ slot (.natLit 7) (.natLit 2)) (.natLit 3) ∧
       ConLeche.SetTheory.app (ConLeche.SetTheory.app (m.M (names.constant slot) [])
         (ConLeche.SetTheory.vnat 7)) (ConLeche.SetTheory.vnat 2) = ConLeche.SetTheory.vnat 3 := by
   obtain ⟨s,n,e,m,k,p,t,ag,cl,ct,name,found,r,v⟩ := DivisionWitness.installed V
@@ -762,8 +759,8 @@ theorem naturalLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       Recursive.Agreements source RecursorRows.emptyDeclarations names env ∧
       (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
-      Checked.Check source RecursorRows.emptyDeclarations (.natLit 16777216) (.const 0 []) ∧ Checked.Infer source RecursorRows.emptyDeclarations (.natLit 0) (.const 0 []) ∧
-      Checked.Red source RecursorRows.emptyDeclarations (.natLit 0) (.const 1 []) ∧ Checked.Red source RecursorRows.emptyDeclarations (.app (.const 2 []) (.natLit 1)) (.natLit 2) := by
+      Core.Check source RecursorRows.emptyDeclarations (.natLit 16777216) (.const 0 []) ∧ Core.Infer source RecursorRows.emptyDeclarations (.natLit 0) (.const 0 []) ∧
+      Core.Red source RecursorRows.emptyDeclarations (.natLit 0) (.const 1 []) ∧ Core.Red source RecursorRows.emptyDeclarations (.app (.const 2 []) (.natLit 1)) (.natLit 2) := by
   obtain ⟨s,n,e,m,ag,ops,c,i,r,z⟩ := LiteralWitness.modelWithLiterals V
   exact ⟨s,
     n,
@@ -780,8 +777,8 @@ theorem stringLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       Recursive.Agreements source RecursorRows.emptyDeclarations names env ∧
       (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
-      Checked.Check source RecursorRows.emptyDeclarations (.strLit "λ") (.const 0 []) ∧
-      ∃ arg, Checked.DefEq source RecursorRows.emptyDeclarations (.strLit "λ") (.app (.const 1 []) arg) true := by
+      Core.Check source RecursorRows.emptyDeclarations (.strLit "λ") (.const 0 []) ∧
+      ∃ arg, Core.DefEq source RecursorRows.emptyDeclarations (.strLit "λ") (.app (.const 1 []) arg) true := by
   obtain ⟨s,n,e,m,ag,ops,c,x,q⟩ := StringWitness.stringPackage V
   exact ⟨s,
     n,
@@ -863,10 +860,8 @@ theorem noUniversalRecursiveProof (V : Type _) [ConLeche.SetTheory V] (source : 
 theorem baseLocality (s : Environment) (keep available : Nat → Prop)
     (closed : Locality.ClosedBase s keep) (included : ∀ i, keep i → available i)
     (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
-    (Core.Recursive.Base s f → Locality.Output keep f ∧ Core.Recursive.Base (Locality.source s available) f) ∧
     (Recursive.Base s f → Locality.Output keep f ∧ Recursive.Base (Locality.source s available) f) := by
-  exact ⟨fun h => Locality.replayBaseTree s keep available false closed included h subjects,
-    fun h => Locality.replayBaseTree s keep available true closed included h subjects⟩
+  exact fun h => Locality.replayBaseTree s keep available true closed included h subjects
 
 -- Two separate axiom providers and a definition whose body is the first axiom.
 -- The definition still unfolds after the second axiom provider is removed.
@@ -877,8 +872,8 @@ theorem localityWitness :
       s.constType 2 0 (.sort .zero) 3 ∧ s.constValue 2 (.const 0 []) 3 ∧
       keep 0 ∧ ¬keep 1 ∧ keep 2 ∧ Locality.Closed s RecursorRows.emptyDeclarations keep ∧
       (∀ n t p, ¬(Locality.source s keep).constType 1 n t p) ∧
-      Checked.Red s RecursorRows.emptyDeclarations (.const 2 []) (.const 0 []) ∧
-      Checked.Red (Locality.source s keep) (Locality.tables RecursorRows.emptyDeclarations keep)
+      Core.Red s RecursorRows.emptyDeclarations (.const 2 []) (.const 0 []) ∧
+      Core.Red (Locality.source s keep) (Locality.tables RecursorRows.emptyDeclarations keep)
         (.const 2 []) (.const 0 []) := by
   exact Locality.twoAxioms
 
@@ -892,36 +887,27 @@ theorem literalLocalityCounterexample :
     let keep := fun c : Nat => c ≠ 1
     Locality.Kept keep e ∧ Locality.Kept keep t ∧
       s.natCtorAddress 1 = some false ∧ s.constType 1 0 t 1 ∧
-      Checked.Check s ds e t ∧ ¬Checked.Check (Locality.source s keep) (Locality.tables ds keep) e t ∧
-      Circuit.Check s ds e t ∧ ¬Circuit.Check (Locality.source s (fun _ => False))
-        (Locality.tables ds (fun _ => False)) e t := by
-  exact Locality.literalRead
+      Core.Check s ds e t ∧ ¬Core.Check (Locality.source s keep) (Locality.tables ds keep) e t := by
+  obtain ⟨a,b,c,d,e,f,_,_⟩ := Locality.literalRead
+  exact ⟨a,b,c,d,e,f⟩
 
--- The ordinary and strengthened circuit trees both replay. The available slots
--- may strictly contain keep. Only keep itself must be closed under dependencies.
+-- The slice may retain more than the dependency-closed set.
 theorem coreLocality (s : Environment) (ds : RecursorRows.Declarations) (keep available : Nat → Prop)
     (closed : Locality.Closed s ds keep) (included : ∀ i, keep i → available i)
     (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
-    (Core.Recursive.Full s ds f → Locality.Output keep f ∧
-      Core.Recursive.Full (Locality.source s available) (Locality.tables ds available) f) ∧
     (Recursive.Full s ds f → Locality.Output keep f ∧
       Recursive.Full (Locality.source s available) (Locality.tables ds available) f) := by
-  exact ⟨fun h => Locality.replayFull false closed included h subjects,
-    fun h => Locality.replayFull true closed included h subjects⟩
+  exact fun h => Locality.replayFull true closed included h subjects
 
 -- A producer can instead establish eligibility at each address-selected read.
 -- A pin which never fires places no obligation on keep.
 theorem pinLocality (s : Environment) (ds : RecursorRows.Declarations) (eligible : Nat → Bool)
     (keep available : Nat → Prop) (closed : Locality.Closed (Locality.pinSource s eligible) ds keep) (included : ∀ i, keep i → available i)
     (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
-    (Locality.PinTree false s ds eligible f → Locality.Output keep f ∧
-      Locality.PinTree false (Locality.source s available) (Locality.tables ds available) eligible f ∧
-      Core.Recursive.Full (Locality.source s available) (Locality.tables ds available) f) ∧
-    (Locality.PinTree true s ds eligible f → Locality.Output keep f ∧
-      Locality.PinTree true (Locality.source s available) (Locality.tables ds available) eligible f ∧
+    (Locality.PinTree s ds eligible f → Locality.Output keep f ∧
+      Locality.PinTree (Locality.source s available) (Locality.tables ds available) eligible f ∧
       Recursive.Full (Locality.source s available) (Locality.tables ds available) f) := by
-  exact ⟨fun h => Locality.replayPins false closed included h subjects,
-    fun h => Locality.replayPins true closed included h subjects⟩
+  exact fun h => Locality.replayPins closed included h subjects
 
 -- The Nat package can type a literal while an ineligible String pin is outside
 -- the slice. The same source fails the sufficient source-wide pin condition.
@@ -931,12 +917,11 @@ theorem pinLocalityWitness :
       (∀ c, eligible c = true → keep c) ∧
       s.stringAddress 3 = some .stringType ∧ s.constType 3 0 (.sort (.succ .zero)) 2 ∧
       ¬keep 3 ∧ ¬Locality.ClosedBase s keep ∧
-      Circuit.Check s RecursorRows.emptyDeclarations (.strLit "") (.const 3 []) ∧
-      ¬Locality.PinTree false s RecursorRows.emptyDeclarations eligible (.check (.strLit "") (.const 3 [])) ∧
-      Locality.PinTree true s RecursorRows.emptyDeclarations eligible (.check (.natLit 0) (.const 0 [])) ∧
-      Checked.Check (Locality.source s keep) (Locality.tables RecursorRows.emptyDeclarations keep)
+      ¬Locality.PinTree s RecursorRows.emptyDeclarations eligible (.check (.strLit "") (.const 3 [])) ∧
+      Locality.PinTree s RecursorRows.emptyDeclarations eligible (.check (.natLit 0) (.const 0 [])) ∧
+      Core.Check (Locality.source s keep) (Locality.tables RecursorRows.emptyDeclarations keep)
         (.natLit 0) (.const 0 []) ∧
-      Locality.PinTree false s RecursorRows.emptyDeclarations (fun _ => false)
+      Locality.PinTree s RecursorRows.emptyDeclarations (fun c => c == 1)
         (.red (.app (.const 2 []) (.natLit 1)) (.natLit 2)) := by
   exact Locality.unusedPin
 
@@ -959,9 +944,8 @@ theorem recursorLocalityWitness :
       ds.ctorOf 11 12 0 ∧ ds.recItem 13 0 1 11 Examples.identity ∧
       ¬(Locality.tables ds keep).ctorOf 11 12 0 ∧
       ¬(Locality.tables ds keep).recItem 13 0 1 11 Examples.identity ∧
-      Core.Recursive.Rooted (Core.Recursive.FullRow s ds) (fun inputs =>
-        RecursorRows.ReductionAt s ds (Core.Recursive.iotaBuses ds inputs (fun _ _ => True)) .ordinary call out) ∧
-      Circuit.Red (Locality.source s keep) (Locality.tables ds keep) call out := by
+      Recursive.UsesIota s ds .ordinary call out ∧
+      Core.Red (Locality.source s keep) (Locality.tables ds keep) call out := by
   exact Locality.twoBlocks
 
 end VLean.CoreSoundness

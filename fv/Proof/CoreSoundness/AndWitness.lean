@@ -4,7 +4,7 @@ import ConLeche.Model.IndTier
 set_option autoImplicit false
 namespace VLean.CoreSoundness.AndWitness
 open VLean.Core ConLeche.Model
-open VLean.CoreSoundness.Recursive (Full baseFull deriveFull openOne openInst)
+open VLean.Core.Recursive (Full baseFull deriveFull openOne openInst)
 
 def names : Names := ⟨fun c => match c with
   | 0 => ConLeche.andName | 1 => ConLeche.andIntroName | _ => ConLeche.andRecName,

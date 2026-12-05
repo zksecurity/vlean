@@ -4,7 +4,8 @@ import Proof.CoreSoundness.Iota
 import Spec.CoreSoundness.RecursiveRecursor
 
 set_option autoImplicit false
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core ConLeche.Model ConLeche.Model.Rules ConLeche.Sem
 open VLean.Core.Recursive (Fact Derivation)
 variable {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} {s : Environment}
@@ -164,4 +165,4 @@ theorem iotaValue (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     · intro σ ok wd nonpt
       exact False.elim (nonpt (prop ft σ _ (ok.of_subset lt) (X σ ok wd).1))
 
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive

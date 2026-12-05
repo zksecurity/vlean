@@ -1,8 +1,10 @@
+import Proof.CoreSoundness.ErasedRows
 import Proof.CoreSoundness.RecursiveIota
 import Proof.CoreSoundness.LiftReduction
 
 set_option autoImplicit false
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core ConLeche.Model ConLeche.Model.Rules ConLeche.Sem ConLeche.SetTheory ConLeche.SetModel
 open VLean.Core.Recursive (Fact)
 open LiftProof QuotientProof
@@ -156,4 +158,4 @@ theorem quotientShape (n : Names) {e out : Expr} {row : QuotientRows.Row} {us : 
   · have head := (spineAgreement n id _ _ _ sp).1
     cases e <;> simp_all [RigidHead,term,ConLeche.Expr.getAppFn]
 
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive

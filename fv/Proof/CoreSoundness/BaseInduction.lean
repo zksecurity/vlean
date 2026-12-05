@@ -393,6 +393,7 @@ inductive NatSafe (env : Environment) (packing : Prop) : Expr → Expr → Prop 
 
 
 end Induction
+namespace BaseView
 
 abbrev Red (s : Environment) := VLean.Core.Induction.Red s True
 abbrev Stuck (s : Environment) := VLean.Core.Induction.Stuck s True
@@ -630,13 +631,15 @@ inductive StringExpansion (env : Environment) : String → Expr → Prop where
 
 end
 
+end BaseView
+
 end VLean.Core
 
 namespace VLean.CoreSoundness
 open VLean.Core
 abbrev Red (s : Environment) := VLean.Core.Induction.Red s (NatCtorSlot s false)
 theorem ofRawNatReduction {s : Environment} {e t : Expr} (zero : NatCtorSlot s false)
-    (h : Core.Red s e t) : Red s e t := by
+    (h : Core.BaseView.Red s e t) : Red s e t := by
   change Core.Induction.Red s (NatCtorSlot s false) e t
   rwa [propext (iff_true_intro zero)]
 

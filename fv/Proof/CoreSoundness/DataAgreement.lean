@@ -4,7 +4,7 @@ import Spec.CoreExamples.StringExamples
 set_option autoImplicit false
 namespace VLean.CoreSoundness.DataWitness
 open VLean.Core ConLeche.Model
-open VLean.CoreSoundness.Recursive (Full baseFull deriveFull openInst)
+open VLean.Core.Recursive (Full baseFull deriveFull openInst)
 
 def stringMotive (u : Level) := Expr.pi (.const 0 []) (.sort u)
 def stringMinor := Expr.pi stringField (.app (.bvar 1) (.app (.const 1 []) (.bvar 0)))

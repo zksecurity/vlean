@@ -37,7 +37,7 @@ structure RecursorOpening.Checked {ann Γ b member} {o : FormerOpening ann Γ b 
       b member c o.params r.pre r.motive x o.w flag
   close : ClosePi Abs (.app r.motive r.major) (r.pre ++ [r.major]) member.recursor.type
   typed : ∃ u, let G := withTypes Γ b roles (b.formers ++ b.constructors)
-    CoreSoundness.Checked.Check G.1 G.2 member.recursor.type (.sort u)
+    Core.Check G.1 G.2 member.recursor.type (.sort u)
 
 theorem PlainMember.openRecursor {ann Γ b member roles} (family : PlainMember roles ann Γ b member) :
     ∃ (o : FormerOpening ann Γ b member) (r : RecursorOpening o), r.Checked roles := by

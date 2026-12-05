@@ -23,7 +23,7 @@ private def checkNames (P : Nat → Prop) : Core.Recursive.Fact → Prop
   | _ => True
 
 private theorem inputNames {Γ : Context} {f : Core.Recursive.Fact} {P : Nat → Prop}
-    (typed : ∀ i, HasType Γ i → P i) (h : CoreSoundness.Recursive.Full Γ.1 Γ.2 f) :
+    (typed : ∀ i, HasType Γ i → P i) (h : Core.Recursive.Full Γ.1 Γ.2 f) :
     checkNames P f := by
   induction h with
   | step inputs row premises ih =>
@@ -44,7 +44,7 @@ private theorem inputNames {Γ : Context} {f : Core.Recursive.Fact} {P : Nat →
           | exact ⟨refs (by assumption),refs (by assumption),namesOfInst (by assumption) (refs (by assumption))⟩
 
 private theorem closedNames {Γ : Context} {P : Nat → Prop} {e t : Expr}
-    (typed : ∀ i, HasType Γ i → P i) (h : Checked.Check Γ.1 Γ.2 e t) (closed : e.fvb = 0) : Kept P e := by
+    (typed : ∀ i, HasType Γ i → P i) (h : Core.Check Γ.1 Γ.2 e t) (closed : e.fvb = 0) : Kept P e := by
   have refs := inputNames typed h
   change named P e at refs
   clear h
@@ -106,7 +106,7 @@ theorem resolvedNames {E : ConLeche.Env} (n : Names) (t : Expr) (index : Nat →
 
 theorem prefixReferences {Γ : Context} {h : List Declaration} (reachable : Admits h Γ)
     {n : Names} {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env} (m : ConLeche.Model.EnvModel V E)
-    (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n E)
+    (ag : Core.Recursive.Agreements Γ.1 Γ.2 n E)
     (records : ∀ b, Declaration.family b ∈ h → StoresFamily n E b) :
     Locality.Closed Γ.1 Γ.2 (fun c => (E.find? (n.constant c)).isSome = true) := by
   have present {i} (typed : HasType Γ i) : (E.find? (n.constant i)).isSome = true := by

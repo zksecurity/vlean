@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.ErasedRows
 import Proof.CoreSoundness.LocalBase
 import Spec.CoreExamples.Examples
 
@@ -14,7 +15,7 @@ private def axioms : Environment := { Examples.env with
 private theorem unfoldAt (s : Environment) (ds : RecursorRows.Declarations)
     (val : s.constValue 2 (.const 0 []) 3) (ty : s.constType 2 0 (.sort .zero) 3)
     (cls : s.natOpClass 2 = 0) (elim : s.eliminator 2 = false) :
-    Checked.Red s ds (.const 2 []) (.const 0 []) :=
+    Core.Red s ds (.const 2 []) (.const 0 []) :=
   .step (fun _ => False) (.core (.base (.red_delta 2 0 3 [] (.const 0 []) _ _ rfl cls elim
     val ty (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩))) (fun _ h => h.elim)
 
@@ -25,8 +26,8 @@ theorem twoAxioms :
       s.constType 2 0 (.sort .zero) 3 ∧ s.constValue 2 (.const 0 []) 3 ∧
       keep 0 ∧ ¬keep 1 ∧ keep 2 ∧ Closed s RecursorRows.emptyDeclarations keep ∧
       (∀ n t p, ¬(source s keep).constType 1 n t p) ∧
-      Checked.Red s RecursorRows.emptyDeclarations (.const 2 []) (.const 0 []) ∧
-      Checked.Red (source s keep) (tables RecursorRows.emptyDeclarations keep)
+      Core.Red s RecursorRows.emptyDeclarations (.const 2 []) (.const 0 []) ∧
+      Core.Red (source s keep) (tables RecursorRows.emptyDeclarations keep)
         (.const 2 []) (.const 0 []) := by
   let k := fun i : Nat => i ≠ 1
   have ty : axioms.constType 2 0 (.sort .zero) 3 := ⟨by decide,rfl,rfl,rfl⟩
@@ -44,7 +45,7 @@ theorem twoAxioms :
   · intro _ _ _ _ _ _ h; exact h.elim
 
 private theorem missingNatural (s : Environment) (ds : RecursorRows.Declarations)
-    (h : Checked.Check s ds (.natLit 0) (.const 0 [])) : NatCtorSlot s false := by
+    (h : Core.Check s ds (.natLit 0) (.const 0 [])) : NatCtorSlot s false := by
   cases h with
   | step _ row _ =>
     cases row with
@@ -53,7 +54,7 @@ private theorem missingNatural (s : Environment) (ds : RecursorRows.Declarations
       | base br => cases br with | check_nat _ _ _ _ _ _ _ pkg _ => exact pkg.1
 
 private theorem rawProvider (s : Environment) (ds : RecursorRows.Declarations)
-    (h : Circuit.Check s ds (.natLit 0) (.const 0 [])) : ∃ t p, s.constType 0 0 t p := by
+    (h : Erased.Check s ds (.natLit 0) (.const 0 [])) : ∃ t p, s.constType 0 0 t p := by
   cases h with
   | step _ row _ =>
     cases row with
@@ -69,8 +70,8 @@ theorem literalRead :
     let keep := fun c : Nat => c ≠ 1
     Kept keep e ∧ Kept keep t ∧
       s.natCtorAddress 1 = some false ∧ s.constType 1 0 t 1 ∧
-      Checked.Check s ds e t ∧ ¬Checked.Check (source s keep) (tables ds keep) e t ∧
-      Circuit.Check s ds e t ∧ ¬Circuit.Check (source s (fun _ => False)) (tables ds (fun _ => False)) e t := by
+      Core.Check s ds e t ∧ ¬Core.Check (source s keep) (tables ds keep) e t ∧
+      Erased.Check s ds e t ∧ ¬Erased.Check (source s (fun _ => False)) (tables ds (fun _ => False)) e t := by
   let s := Examples.natConstructorEnv
   have ty (c : Nat) (hc : c < 3) : s.constType c 0 (Examples.natConstructorType c) 1 :=
     ⟨hc,rfl,rfl,rfl⟩

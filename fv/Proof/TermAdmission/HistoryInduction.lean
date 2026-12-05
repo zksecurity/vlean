@@ -128,7 +128,7 @@ theorem ordinaryHistorySound {V : Type _} [ConLeche.SetTheory V] {Γ : Families.
     ∃ (n : Names) (E : ConLeche.Env) (m : EnvModel V E),
       Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
       (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
-      ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
+      ∀ e : Expr, e.fvb = 0 → ¬Core.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
   obtain ⟨s⟩ := pointQuotientModel h.reaches real (fun p mem protectedName => by
     obtain ⟨q,eq,ordinaryName⟩ := ordinary _ mem
     exact (ordinaryName (Declaration.point.inj eq ▸ protectedName)).elim) (fun b mem => by

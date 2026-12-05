@@ -4,7 +4,7 @@ import Proof.CoreSoundness.RecursorConversion
 set_option autoImplicit false
 namespace VLean.Core.Families.Example
 open VLean.CoreSoundness
-open VLean.CoreSoundness.Recursive (baseFull)
+open VLean.Core.Recursive (baseFull)
 
 theorem atIndex {xs : List Expr} {i : Nat} {e : Expr} (hit : xs[i]? = some e) : Get xs i e := by
   suffices go : ∀ ys : List Expr, ys.reverse[i]? = some e → Get ys.reverse i e by
@@ -58,22 +58,22 @@ theorem plugCorrect (xs : List Expr) (sc : arrayLbr xs = 0) (e : Expr) (k : Nat)
 
 variable {Γ : Context}
 theorem piCheck {A B : Expr} {u v w : Level}
-    (dom : Checked.Check Γ.1 Γ.2 A (.sort u))
-    (body : Checked.Check Γ.1 Γ.2 (plug [.fvar (Expr.pi A B).fvb A] 0 B) (.sort v))
-    (imax : LIMaxS u v w) (cl : (Expr.pi A B).lbr = 0) : Checked.Check Γ.1 Γ.2 (.pi A B) (.sort w) :=
+    (dom : Core.Check Γ.1 Γ.2 A (.sort u))
+    (body : Core.Check Γ.1 Γ.2 (plug [.fvar (Expr.pi A B).fvb A] 0 B) (.sort v))
+    (imax : LIMaxS u v w) (cl : (Expr.pi A B).lbr = 0) : Core.Check Γ.1 Γ.2 (.pi A B) (.sort w) :=
   baseFull (.check_pi _ _ _ _ _ _ _ _ _ (Nat.le_refl _) (plugCorrect _ rfl _ _
     (by change max A.lbr (B.lbr-1) = 0 at cl; simp; omega)) dom (.inl rfl) body (.inl rfl) imax ⟨cl,rfl⟩)
 
 theorem appCheck {f x A B : Expr}
-    (fn : Checked.Check Γ.1 Γ.2 f (.pi A B)) (arg : Checked.Check Γ.1 Γ.2 x A)
+    (fn : Core.Check Γ.1 Γ.2 f (.pi A B)) (arg : Core.Check Γ.1 Γ.2 x A)
     (bx : x.lbr = 0) (bb : B.lbr ≤ 1) (cl : closedPair (.app f x) (plug [x] 0 B)) :
-    Checked.Check Γ.1 Γ.2 (.app f x) (plug [x] 0 B) :=
+    Core.Check Γ.1 Γ.2 (.app f x) (plug [x] 0 B) :=
   baseFull (.check_app _ _ _ _ _ _ _ fn (.inl rfl) arg (fun h => (h rfl).elim)
     (plugCorrect _ (by simp [arrayLbr,bx]) _ _ bb) cl)
 
-theorem appInfer {f x A B : Expr} (fn : Checked.Infer Γ.1 Γ.2 f (.pi A B))
+theorem appInfer {f x A B : Expr} (fn : Core.Infer Γ.1 Γ.2 f (.pi A B))
     (bx : x.lbr = 0) (bb : B.lbr ≤ 1) (cl : closedPair (.app f x) (plug [x] 0 B)) :
-    Checked.Infer Γ.1 Γ.2 (.app f x) (plug [x] 0 B) :=
+    Core.Infer Γ.1 Γ.2 (.app f x) (plug [x] 0 B) :=
   baseFull (.infer_app _ _ _ _ _ _ fn (.inl rfl) (plugCorrect _ (by simp [arrayLbr,bx]) _ _ bb) cl)
 
 end VLean.Core.Families.Example

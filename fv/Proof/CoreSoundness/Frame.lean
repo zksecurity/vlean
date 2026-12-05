@@ -3,6 +3,7 @@ import Proof.CoreSoundness.Substitution
 set_option autoImplicit false
 
 namespace VLean.CoreSoundness
+open VLean.Core (StoreScoped)
 
 private theorem wellScoped (n : Names) (r : Reindexing) (e : Expr) (sc : StoreScoped r.available e)
     (d : Nat) (bound : ∀ i, r.available i → i < e.fvb → r.index i < d) :

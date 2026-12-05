@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.ErasedRows
 import Spec.Rules.QuotientRows
 import Proof.CoreSoundness.Recursor
 import Proof.CoreSoundness.TypingKit

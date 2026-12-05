@@ -4,7 +4,7 @@ import Proof.Families.ExampleLevels
 set_option autoImplicit false
 namespace VLean.Core.Families.Example.Pair
 open CoreSoundness
-open CoreSoundness.Recursive (baseFull)
+open Core.Recursive (baseFull)
 
 def one := Level.succ .zero
 def type₀ := Expr.sort one
@@ -66,10 +66,10 @@ private theorem fieldFormed : HasSort Γ a one ∧ Leq one one := by
     .lnorm_atom one .zero 1 (.loffset_succ _ _ _ (.loffset_base _ (fun _ h => nomatch h))) (.inl rfl)
   exact ⟨⟨_,baseFull (.check_fvar _ _ ⟨rfl,rfl⟩),.inl rfl⟩,.geq_eq _ _ _ normal normal⟩
 
-private theorem constructorFormed (g : Checked.Check Γ.1 Γ.2 former formerTy) :
+private theorem constructorFormed (g : Core.Check Γ.1 Γ.2 former formerTy) :
     HasSort Γ ctorTy (.succ one) := by
-  have var : Checked.Check Γ.1 Γ.2 a type₀ := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
-  have app : Checked.Check Γ.1 Γ.2 atA type₀ :=
+  have var : Core.Check Γ.1 Γ.2 a type₀ := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have app : Core.Check Γ.1 Γ.2 atA type₀ :=
     appCheck (Γ := Γ) (A := type₀) (B := type₀) g var rfl (by decide) ⟨rfl,rfl⟩
   have tail := piCheck (Γ := Γ) (A := a) (B := atA) var app (.limax_same _) rfl
   have fields := piCheck (Γ := Γ) (A := a) (B := .pi a atA) var tail (.limax_same _) rfl
@@ -81,14 +81,14 @@ private theorem constructorFormed (g : Checked.Check Γ.1 Γ.2 former formerTy) 
 
 private theorem monoConst {i : Nat} {t : Expr} (hit : Γ.1.constType i 0 t 0)
     (fv : t.fvb = 0) (lv : exprLpb t = 0) (cl : t.lbr = 0) :
-    Checked.Check Γ.1 Γ.2 (.const i []) t :=
+    Core.Check Γ.1 Γ.2 (.const i []) t :=
   baseFull (.check_const _ _ 0 _ _ _ rfl hit (.linsts_skip _ _ fv lv) ⟨rfl,cl⟩)
 
-private theorem paramCheck : Checked.Check Γ.1 Γ.2 a type₀ :=
+private theorem paramCheck : Core.Check Γ.1 Γ.2 a type₀ :=
   baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
 
-private theorem paired (build : Checked.Check Γ.1 Γ.2 mk ctorTy) :
-    Checked.Check Γ.1 Γ.2 value atA := by
+private theorem paired (build : Core.Check Γ.1 Γ.2 mk ctorTy) :
+    Core.Check Γ.1 Γ.2 value atA := by
   have p := appCheck (Γ := Γ) (B := .pi (.bvar 0) (.pi (.bvar 1) (.app former (.bvar 2))))
     build paramCheck rfl (by decide) ⟨rfl,rfl⟩
   have q := appCheck (Γ := Γ) (A := a) (B := .pi a atA) p
@@ -96,34 +96,34 @@ private theorem paired (build : Checked.Check Γ.1 Γ.2 mk ctorTy) :
   exact appCheck (Γ := Γ) (A := a) (B := atA) q
     (x := y) (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl (by decide) ⟨rfl,rfl⟩
 
-private theorem motiveAt {t : Expr} (check : Checked.Check Γ.1 Γ.2 t atA) (cl : t.lbr = 0) :
-    Checked.Check Γ.1 Γ.2 (.app mot t) (.sort u) :=
+private theorem motiveAt {t : Expr} (check : Core.Check Γ.1 Γ.2 t atA) (cl : t.lbr = 0) :
+    Core.Check Γ.1 Γ.2 (.app mot t) (.sort u) :=
   appCheck (Γ := Γ) (A := atA) (B := .sort u) (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) check
     cl (by decide) ⟨by simp [Expr.lbr,mot,cl],rfl⟩
 
 -- Use the same variable depths as the displayed minor and recursor.
 private theorem piAt {d : Nat} {A B : Expr} {i j k : Level}
-    (dom : Checked.Check Γ.1 Γ.2 A (.sort i)) (cod : Checked.Check Γ.1 Γ.2 B (.sort j))
+    (dom : Core.Check Γ.1 Γ.2 A (.sort i)) (cod : Core.Check Γ.1 Γ.2 B (.sort j))
     (imax : LIMaxS i j k) (fresh : (Expr.pi A (bind d 0 B)).fvb ≤ d)
     (bound : (bind d 0 B).lbr ≤ 1) (restore : plug [.fvar d A] 0 (bind d 0 B) = B)
     (cl : (Expr.pi A (bind d 0 B)).lbr = 0) :
-    Checked.Check Γ.1 Γ.2 (.pi A (bind d 0 B)) (.sort k) :=
+    Core.Check Γ.1 Γ.2 (.pi A (bind d 0 B)) (.sort k) :=
   baseFull (.check_pi _ _ _ _ _ _ _ _ _ fresh (by have h := plugCorrect [.fvar d A] rfl (bind d 0 B) 0 bound; rwa [restore] at h)
     dom (.inl rfl) cod (.inl rfl) imax ⟨cl,rfl⟩)
 
 private theorem recursorFormed
-    (form : Checked.Check Γ.1 Γ.2 former formerTy) (build : Checked.Check Γ.1 Γ.2 mk ctorTy) :
-    ∃ l, Checked.Check Γ.1 Γ.2 recTy (.sort l) := by
-  have applied : Checked.Check Γ.1 Γ.2 atA type₀ :=
+    (form : Core.Check Γ.1 Γ.2 former formerTy) (build : Core.Check Γ.1 Γ.2 mk ctorTy) :
+    ∃ l, Core.Check Γ.1 Γ.2 recTy (.sort l) := by
+  have applied : Core.Check Γ.1 Γ.2 atA type₀ :=
     appCheck (Γ := Γ) (A := type₀) (B := type₀) form paramCheck rfl (by decide) ⟨rfl,rfl⟩
   have mv := motiveAt (paired build) rfl
   have field₂ := piAt (Γ := Γ) (d := 4) paramCheck mv (.limax_one_l u rfl) (by decide) (by decide) rfl rfl
-  have minorSort : Checked.Check Γ.1 Γ.2 minorTy (.sort u) :=
+  have minorSort : Core.Check Γ.1 Γ.2 minorTy (.sort u) :=
     piAt (Γ := Γ) (d := 3) paramCheck field₂ (.limax_one_l u rfl) (by decide) (by decide) rfl rfl
   have majorUse := motiveAt (Γ := Γ) (t := major) (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl
   have majorPi := piAt (Γ := Γ) (d := 3) applied majorUse (.limax_one_l u rfl) (by decide) (by decide) rfl rfl
   have minorPi := piAt (Γ := Γ) (d := 2) minorSort majorPi (.limax_same u) (by decide) (by decide) rfl rfl
-  have motiveSort : Checked.Check Γ.1 Γ.2 motTy (.sort (.max one (.succ u))) :=
+  have motiveSort : Core.Check Γ.1 Γ.2 motTy (.sort (.max one (.succ u))) :=
     piCheck (Γ := Γ) (A := atA) (B := .sort u) applied (baseFull (.check_sort _ ⟨rfl,rfl⟩))
       (by familyImaxFact) rfl
   let v := Level.imax (.max one (.succ u)) u
@@ -156,16 +156,16 @@ private theorem ruleLevels : LInstS rhs [u] rhs := by
 
 private theorem equation (Γ : Context) :
     let R := withTypes Γ block roles block.entries
-    Checked.Infer R.1 R.2 (.app (apps (.const 6 [u]) pre) value) (.app mot value) ∧
-    Checked.Infer R.1 R.2 (apps minor [x,y]) (.app mot value) := by
+    Core.Infer R.1 R.2 (.app (apps (.const 6 [u]) pre) value) (.app mot value) ∧
+    Core.Infer R.1 R.2 (apps minor [x,y]) (.app mot value) := by
   let R := withTypes Γ block roles block.entries
-  have head : Checked.Infer R.1 R.2 (.const 6 [u]) recTy :=
+  have head : Core.Infer R.1 R.2 (.const 6 [u]) recTy :=
     baseFull (.infer_const _ _ 0 _ _ _ rfl (publishedType Γ re (.tail _ (.tail _ (.head _))))
       recLevels ⟨rfl,rfl⟩)
   have f := appInfer (Γ := R) (x := a) head rfl (by decide) ⟨rfl,rfl⟩
   have g := appInfer (Γ := R) (x := mot) f rfl (by decide) ⟨rfl,rfl⟩
   have h := appInfer (Γ := R) (x := minor) g rfl (by decide) ⟨rfl,rfl⟩
-  have ih : Checked.Infer R.1 R.2 minor minorTy := baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩)
+  have ih : Core.Infer R.1 R.2 minor minorTy := baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩)
   have ix := appInfer (Γ := R) (x := x) ih rfl (by decide) ⟨rfl,rfl⟩
   exact ⟨appInfer (Γ := R) (x := value) h rfl (by decide) ⟨rfl,rfl⟩,
     appInfer (Γ := R) (x := y) ix rfl (by decide) ⟨rfl,rfl⟩⟩
@@ -252,9 +252,9 @@ theorem admission (annotations : Nat → Option Nat) (Γ : Context) :
 -- type parameter and the first projection before reaching the result type.
 theorem secondProjection (Γ : Context) :
     let G := published roles Γ block
-    Checked.Check G.1 G.2 (.proj 4 1 value) a ∧ Checked.Red G.1 G.2 (.proj 4 1 value) y := by
+    Core.Check G.1 G.2 (.proj 4 1 value) a ∧ Core.Red G.1 G.2 (.proj 4 1 value) y := by
   intro G
-  let facts := CoreSoundness.Recursive.Full G.1 G.2
+  let facts := Core.Recursive.Full G.1 G.2
   have declareF : G.1.constType 4 0 formerTy 0 := publishedType Γ fe (.head _)
   have declareC : G.1.constType 5 0 ctorTy 0 := publishedType Γ ce (.tail _ (.head _))
   have parent : G.2.ctorOf 5 4 0 := Or.inr ⟨member,.head _,ctor,rfl,rfl,rfl⟩

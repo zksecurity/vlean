@@ -1,9 +1,11 @@
-import Spec.CoreSoundness.Recursive
+import Proof.CoreSoundness.ErasedRows
+import Spec.Rules.Recursive
 import Proof.CoreSoundness.ProjectionTyping
 import Proof.CoreSoundness.ProjectionReduction
 
 set_option autoImplicit false
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core
 open VLean.Core.Recursive (Fact BaseRow Derivation)
 open ConLeche.Model ConLeche.Model.Rules
@@ -107,7 +109,7 @@ theorem baseRestriction {s : Environment} {inputs : Fact → Prop} {f : Fact}
   case string_expand => apply BaseRow.string_expand <;> first | assumption | trivial
 
 theorem restrictRow {s : Environment} {ds : ProjectionRows.Declarations} {f : Fact}
-    {inputs : Fact → Prop} (row : CoreRow s ds inputs f) : Core.Recursive.CoreRow s ds inputs f := by
+    {inputs : Fact → Prop} (row : CoreRow s ds inputs f) : Core.Erased.CoreRow s ds inputs f := by
   cases row with
   | base r => exact .base (baseRestriction r)
   | structureEq r =>
@@ -126,7 +128,7 @@ theorem restrictRow {s : Environment} {ds : ProjectionRows.Declarations} {f : Fa
   | infer_proj c i x out row cl => exact .infer_proj c i x out (typeRestriction row) cl
 
 theorem restriction {s : Environment} {ds : ProjectionRows.Declarations} {f : Fact}
-    (h : CoreTree s ds f) : Core.Recursive.CoreTree s ds f := by
+    (h : CoreTree s ds f) : Core.Erased.CoreTree s ds f := by
   induction h with
   | step inputs row premises ih =>
     exact Derivation.step inputs (restrictRow row) ih
@@ -179,4 +181,4 @@ theorem projectionTypeScope {s : Environment} {ds : ProjectionRows.Declarations}
   | proj_result_proof b _ cur _ => exact (process cur).1
   | proj_result_data b _ cur => exact (process cur).1
 
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive

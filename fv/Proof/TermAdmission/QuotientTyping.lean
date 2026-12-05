@@ -469,8 +469,8 @@ theorem templateCheckable (k : Part) (E : Environment) {ds : RecursorRows.Declar
     (eq : k = .lift → ∃ q, E.constType 0 1 (eqTypeAt (.param 0)) q)
     (quot : k ≠ .former → ∃ q, E.constType 1 1 (template 0 1 2 .former) q)
     (mk : k = .ind → ∃ q, E.constType 2 1 (template 0 1 2 .ctor) q) :
-    Checked.Check E ds (template 0 1 2 k) (templateType k) := by
-  apply CoreSoundness.Recursive.fullLegacy (f := .check _ _)
+    Core.Check E ds (template 0 1 2 k) (templateType k) := by
+  apply Core.Recursive.fullLegacy (f := .check _ _)
   change CoreSoundness.Check E _ _
   have dep : Dependencies E k := ⟨eq,quot,mk⟩
   cases k with

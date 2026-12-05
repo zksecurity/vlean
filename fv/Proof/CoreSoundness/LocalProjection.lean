@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.ErasedRows
 import Proof.CoreSoundness.LocalBase
 
 set_option autoImplicit false

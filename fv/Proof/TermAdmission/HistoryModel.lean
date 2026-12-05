@@ -321,7 +321,7 @@ theorem publishedTypes {V : Type _} [ConLeche.SetTheory V] {Γ : Families.Contex
 theorem HistoryModel.claims {V : Type _} [ConLeche.SetTheory V] {xs Γ n a baseEnv}
     (s : HistoryModel V xs Γ n a baseEnv) :
     PublishedTypes V Γ n s.env s.model ∧ (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n s.env s.model φ r) ∧
-      ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
+      ∀ e : Expr, e.fvb = 0 → ¬Core.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
   let ag := s.agreements
   exact ⟨publishedTypes s.model ag.environment,
     fun φ r => CoreSoundness.soundness V _ _ n s.env s.model φ ag r,

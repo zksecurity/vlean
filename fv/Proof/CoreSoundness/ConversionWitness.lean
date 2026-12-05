@@ -3,7 +3,8 @@ import Proof.CoreSoundness.RecursiveEmbedding
 import Proof.CoreSoundness.StructureModel
 
 set_option autoImplicit false
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core
 open VLean.Core.Recursive (Fact BaseRow Derivation)
 variable {s : Environment} {ds : ProjectionRows.Declarations}
@@ -44,7 +45,7 @@ theorem structureLast {a b : Expr} {i : Bool} {kind : StructureRows.EqualityKind
   let bs : ∀ {f}, BaseRow s checkedBase (CoreTree s ds) f → CoreTree s ds f := @baseStep s ds
   have cmp {x y : Expr} {j : Bool} := @embedDefEq s (CoreTree s ds) @bs x y j
   have fs {k : Nat} {t : Expr} {exact : Bool} {fields : List Expr}
-      (h : StructureRows.EtaFields (DefEq s) k t exact fields) :
+      (h : StructureRows.EtaFields (VLean.CoreSoundness.DefEq s) k t exact fields) :
       StructureRows.EtaFields (Core.Recursive.DefEq (CoreTree s ds)) k t exact fields := by
     induction h with
     | eta_fields_nil => exact .eta_fields_nil
@@ -67,4 +68,4 @@ theorem structureStep {a b : Expr} {i : Bool} {kind : StructureRows.EqualityKind
     (h : StructureEquality s ds kind a b i) : CoreTree s ds (.defeq a b i) :=
   derive (.structureEq (structureLast h))
 
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive

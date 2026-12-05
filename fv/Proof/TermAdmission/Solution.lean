@@ -16,7 +16,7 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h
     ∃ (a : Nat → List Nat → V) (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
       Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
       (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
-      ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
+      ∀ e : Expr, e.fvb = 0 → ¬Core.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
   obtain ⟨a,⟨s⟩⟩ := buildSequentialHistory h.reaches ax (fun p mem protectedName => by
     rcases List.mem_cons.mp (coverage (.point p) mem protectedName) with eq | tail
     · exact PointInstallName.wrapper (List.mem_cons.mpr (.inl eq))
@@ -41,7 +41,7 @@ private theorem admitAxiom {prior : List Declaration} {before : Families.Context
     (by intro proof h; simp [ax] at h)
 
 private theorem sortCheck (Γ : Families.Context) (u : Level) :
-    Checked.Check Γ.1 Γ.2 (.sort u) (.sort (.succ u)) :=
+    Core.Check Γ.1 Γ.2 (.sort u) (.sort (.succ u)) :=
   Recursive.baseFull (.check_sort _ ⟨rfl,rfl⟩)
 
 /-- The choice for P allows a later choice at the dependent axiom h. -/
@@ -59,7 +59,7 @@ theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
   have pStep : Admits [.point P] B :=
     admitAxiom .empty P rfl (by simp [NewNames]) (fun _ _ _ h => h.elim) Pname ⟨rfl,rfl,by decide⟩
       ⟨_,sortCheck empty .zero,.inl rfl⟩
-  have hCheck : Checked.Check B.1 B.2 h.type (.sort .zero) :=
+  have hCheck : Core.Check B.1 B.2 h.type (.sort .zero) :=
     Recursive.baseFull (.check_const 0 0 0 [] _ _ rfl (.inr ⟨rfl,rfl,rfl⟩)
       (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)
   have last : Admits [.point h,.point P] (publishPoint B h) :=
@@ -141,7 +141,7 @@ theorem outParamWitness (V : Type _) [ConLeche.SetTheory V] :
   let w : Point := ⟨0,.str .anonymous "outParam",1,.pi A A,.definition (.lam A (.bvar 0))⟩
   let d : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
   let B := publishPoint empty w
-  have sort (G : Families.Context) : Checked.Check G.1 G.2 A (.sort (.succ (.param 0))) :=
+  have sort (G : Families.Context) : Core.Check G.1 G.2 A (.sort (.succ (.param 0))) :=
     Recursive.baseFull (.check_sort _ ⟨rfl,rfl⟩)
   have formation (G : Families.Context) : Families.HasSort G w.type (.succ (.param 0)) :=
     ⟨_,Recursive.baseFull (.check_pi A A A _ _ 0 _ _ _ (by decide)

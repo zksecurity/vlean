@@ -1,7 +1,8 @@
 import Proof.CoreSoundness.LiteralSupport
 import Proof.CoreSoundness.RecursiveEquality
 set_option autoImplicit false
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core ConLeche.Model ConLeche.Model.Rules
 open ConLeche.Sem (eval_sort eval_const)
 open VLean.Core.Recursive (Fact BaseRow)
@@ -210,4 +211,4 @@ theorem defeqRow (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     intro w _ _ _ _ σ _ _ _ _ _ _
     simp only [term, eval_const, List.map_map, Function.comp_def, readLevel, arrayValue _ hs]
 
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive

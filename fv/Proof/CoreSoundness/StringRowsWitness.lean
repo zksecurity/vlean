@@ -3,7 +3,7 @@ import Proof.CoreSoundness.LargeEliminationEnv
 set_option autoImplicit false
 namespace VLean.CoreSoundness.DataWitness
 open VLean.Core VLean.Core.Examples
-open VLean.CoreSoundness.Recursive (Full baseFull deriveFull)
+open VLean.Core.Recursive (Full baseFull deriveFull)
 
 private abbrev J := Full Large.source Large.tables
 def chars := charCons 'λ' charNil

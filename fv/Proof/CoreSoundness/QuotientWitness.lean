@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.ErasedRows
 import Proof.CoreSoundness.BaseInduction
 import Spec.CoreExamples.QuotientExamples
 import Spec.CoreSoundness.Quotient

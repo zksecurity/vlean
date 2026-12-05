@@ -3,7 +3,8 @@ import Proof.CoreSoundness.IotaWitness
 import Proof.CoreSoundness.RecursiveEmbedding
 
 set_option autoImplicit false
-namespace VLean.CoreSoundness.Recursive
+namespace VLean.Core.Recursive
+open VLean.CoreSoundness
 open VLean.Core
 open VLean.Core.Recursive (Fact BaseRow Derivation)
 variable {s : Environment} {ds : RecursorRows.Declarations}
@@ -224,4 +225,4 @@ theorem successorEquality : Full succSource succDS (.defeq succCall predCall tru
     ⟨rfl,rfl,.inr rfl⟩)
 
 end NatConversion
-end VLean.CoreSoundness.Recursive
+end VLean.Core.Recursive

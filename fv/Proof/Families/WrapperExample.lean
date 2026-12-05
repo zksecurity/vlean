@@ -3,7 +3,7 @@ import Proof.Families.ExampleTyping
 set_option autoImplicit false
 namespace VLean.Core.Families.Example.Wrapper
 open CoreSoundness
-open CoreSoundness.Recursive (baseFull)
+open Core.Recursive (baseFull)
 
 -- outParam.{1} Prop strips to Prop. The same variable can be shared
 -- when the constructor gives the unwrapped type for that parameter.
@@ -28,13 +28,13 @@ private theorem inner : Strips annotations wrapped prop :=
 private theorem converts (Γ : Context) : Converts (context Γ) wrapped prop := by
   let C := context Γ
   let lam := Expr.lam (.sort (.succ .zero)) (.bvar 0)
-  have delta : Checked.Red C.1 C.2 wrapper lam := baseFull <| .red_delta 0 1 0 _ body ty lam rfl rfl rfl
+  have delta : Core.Red C.1 C.2 wrapper lam := baseFull <| .red_delta 0 1 0 _ body ty lam rfl rfl rfl
     ⟨rfl,rfl,rfl⟩ ⟨rfl,rfl,rfl,rfl⟩ (.linsts_lam _ _ _ _ _ rfl
       (.linsts_sort _ _ _ rfl (.linstls_param 0 _ _ (.lget_last [] _ _ rfl)))
       (.linsts_skip _ _ rfl rfl)) ⟨rfl,rfl⟩
-  have unfoldApp : Checked.Red C.1 C.2 wrapped (.app lam prop) :=
+  have unfoldApp : Core.Red C.1 C.2 wrapped (.app lam prop) :=
     baseFull (.red_app _ _ _ delta ⟨rfl,rfl⟩)
-  have beta : Checked.Red C.1 C.2 (.app lam prop) prop :=
+  have beta : Core.Red C.1 C.2 (.app lam prop) prop :=
     baseFull (.red_beta _ _ _ _ (plugCorrect [prop] rfl (.bvar 0) 0 (by decide)) ⟨rfl,rfl⟩)
   exact Or.inr <| baseFull (.defeq_red _ _ _ false false false
     (baseFull (.red_trans _ _ _ unfoldApp beta ⟨rfl,rfl⟩)) (fun h => nomatch h) (fun _ => rfl)

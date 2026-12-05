@@ -55,8 +55,8 @@ structure EntryLookups (n : Names) (E : ConLeche.Env) (i ar : Nat) (t : Expr)
   typeHit : ∃ ci, E.find? (n.constant i) = some ci ∧ ci.toConstantVal.levelParams.length = ar ∧
     ci.toConstantVal.levelParams.Nodup ∧ ci.toConstantVal.type = term (declarationNames n ci.toConstantVal.levelParams) id t
   bodyHit : ∀ v, value = some v → ∃ cv h, E.find? (n.constant i) = some (.defnInfo cv (term (declarationNames n cv.levelParams) id v) h)
-  primitiveName : 0 < primitive → primitive ≤ 14 → n.constant i = CoreSoundness.primitiveName primitive
-  stringName : ∀ pin, sp = some pin → n.constant i = CoreSoundness.stringName pin
+  primitiveName : 0 < primitive → primitive ≤ 14 → n.constant i = Core.primitiveName primitive
+  stringName : ∀ pin, sp = some pin → n.constant i = Core.stringName pin
   quotientName : ∀ pin, qp = some pin → n.constant i =
     match pin with | .mk => ConLeche.quotMkName | .lift => ConLeche.quotLiftName | .ind => ConLeche.quotIndName
 

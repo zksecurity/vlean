@@ -37,7 +37,7 @@ private theorem normalizedSpine (domains : List ConLeche.Expr) (u : ConLeche.Lev
 theorem normalizedFormer {annotations : Nat → Option Nat} {Γ : Context}
     {t z : Expr} {xs ds : List Expr} {u : Level} (h : Opens annotations Γ false 0 t xs ds z)
     (terminal : Reduces Γ z (.sort u)) (n : Names) {V : Type _} [ConLeche.SetTheory V]
-    {E : ConLeche.Env} (m : EnvModel V E) (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n E)
+    {E : ConLeche.Env} (m : EnvModel V E) (ag : Core.Recursive.Agreements Γ.1 Γ.2 n E)
     (closed : t.fvb = 0 ∧ t.lbr = 0)
     (formation : ∀ φ, WellDenotedTy m.M φ ConLeche.σ₀ ConLeche.ρ₀ (term n id t)) :
     let normalized := ConLeche.closeTelescope (binderDomains n emptyWorld xs) 0 (.sort (level n u))
@@ -64,8 +64,8 @@ theorem normalizedFormer {annotations : Nat → Option Nat} {Γ : Context}
     exact ⟨f.1,f.2.1⟩
 
 theorem agreementsAtFormals {Γ : Context} {n : Names} {E : ConLeche.Env}
-    (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n E) (ps : List ConLeche.Name) :
-    CoreSoundness.Recursive.Agreements Γ.1 Γ.2 (declarationNames n ps) E :=
+    (ag : Core.Recursive.Agreements Γ.1 Γ.2 n E) (ps : List ConLeche.Name) :
+    Core.Recursive.Agreements Γ.1 Γ.2 (declarationNames n ps) E :=
   ⟨⟨ag.environment.primitiveLookup,ag.environment.boolCtorLookup,ag.environment.natCtorLookup,
     ag.environment.stringLookup,ag.environment.stringHead,ag.environment.natLookup,
     ag.environment.typeLookup,ag.environment.definitionLookup⟩,
@@ -93,7 +93,7 @@ theorem PlainMember.installFormer {roles annotations Γ b member}
     (np : params.length = b.numParams) (subst : LInst member.former.type (universes b.numUniverses b.large.toNat) shifted)
     (opening : Opens annotations Γ false 0 shifted params pd terminal) (endSort : Reduces Γ terminal (.sort w))
     (n : Names) {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
-    (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n env)
+    (ag : Core.Recursive.Agreements Γ.1 Γ.2 n env)
     (fresh : env.find? (n.constant member.former.index) = none)
     (ordinary : ConLeche.reservedBasisNames.contains (n.constant member.former.index) = false)
     (literal : ConLeche.litGuardNames.contains (n.constant member.former.index) = false)
