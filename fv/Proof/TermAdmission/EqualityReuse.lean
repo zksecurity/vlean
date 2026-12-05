@@ -7,6 +7,16 @@ open Core Core.Admission Core.Families CoreSoundness
 open ConLeche (eqName eqReflName uN)
 open Core.Families.Example
 
+/-- Authenticated declarations in the current record table are single-member blocks. -/
+theorem blockMatchNotSeveral {b : Block} {h : Reserved.History}
+    (matched : Reserved.blockMatches h b = true) (several : 2 ≤ b.members.length) : False := by
+  cases members : b.members with
+  | nil => simp [members] at several
+  | cons m ms =>
+    cases ms with
+    | nil => simp [members] at several
+    | cons m' ms => simp [Reserved.blockMatches,members] at matched
+
 private def piSort : ConLeche.Expr → Prop
   | .forallE _ b => piSort b
   | .sort _ => True
@@ -102,6 +112,9 @@ theorem recursorSyntax {roles ann before b after m c n}
     have zero := family.noParams
     omega
   | recursive _ family _ _ _ _ _ => exact Bool.noConfusion (noRec.symm.trans family.recursive)
+  | «mutual» _ family _ _ _ _ _ =>
+    have several := family.several
+    simp [members] at several
   | nonrecursive m' family distinct unique recName types bodies =>
     have same : m' = m := List.singleton_inj.mp (family.single.symm.trans members)
     subst m'

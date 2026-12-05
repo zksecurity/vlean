@@ -1,6 +1,6 @@
 import Proof.Families.MutualTreeForestExample
 import Proof.Families.MutualTreeForestCanonical
-import Spec.Rules.Reserved
+import Spec.TermAdmission.Reserved
 
 set_option autoImplicit false
 namespace VLean.Core.Families.Example.TreeForest

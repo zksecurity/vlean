@@ -268,6 +268,7 @@ theorem replayBool {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a
     obtain ⟨_,_,cs,_⟩ := ReservedBoolean.matchFields family.single bool matched
     rw [family.noConstructors] at cs; contradiction
   | recursive _ family _ _ _ _ _ => exact Bool.noConfusion (noRec.symm.trans family.recursive)
+  | «mutual» _ family _ _ _ _ _ => exact (ReservedEquality.blockMatchNotSeveral matched family.several).elim
   | directRecursive member family _ _ _ _ => exact Bool.noConfusion (noRec.symm.trans family.recursive)
   | direct member family indices _ recName _ =>
     have same := List.mem_singleton.mp (family.single ▸ nonempty)

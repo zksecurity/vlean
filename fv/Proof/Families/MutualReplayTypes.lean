@@ -71,7 +71,7 @@ theorem MutualFamily.replayType {roles ann Γ b L} (family : MutualFamily roles 
       ordinary (fun _ => id)
   have refs := family.typeReferences formers constructors GF i
   obtain ⟨u,ck⟩ := (family.memberAt i).recursor.formed
-  have checked := (replayFull true GR (A := K) (fun _ => id) ck refs).2
+  have checked := (replayChecked GR (A := K) (fun _ => id) ck refs).2
   have restrict : (source R.1 K,tables R.2 K) = G :=
     restrictStage owners (fun c hit => older _ (prior c hit)) visibleExactly
   exact ⟨u,(congrArg Prod.fst restrict) ▸ (congrArg Prod.snd restrict) ▸ checked⟩

@@ -74,7 +74,7 @@ theorem MutualCallInfo.kept {ann Γ b params prefixVars motives depth}
   have terminal : Kept K info.terminal := by
     rcases info.view.reduces with eq | red
     · exact eq ▸ cursor
-    · exact (Locality.replayFull true cl (A := K) (fun _ => id) red cursor).1
+    · exact (Locality.replayChecked cl (A := K) (fun _ => id) red cursor).1
   rw [info.target] at terminal
   have all := ((Locality.foldKept _ _).mp terminal).2
   intro x mem

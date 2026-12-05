@@ -36,6 +36,7 @@ theorem replayEq {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m
     have no := family.noParams
     omega
   | recursive _ family _ _ _ _ _ => exact Bool.noConfusion (noRec.symm.trans family.recursive)
+  | «mutual» _ family _ _ _ _ _ => exact (ReservedEquality.blockMatchNotSeveral matched family.several).elim
   | nonrecursive member family indices unique recName types bodies =>
     have same := List.mem_singleton.mp (family.single ▸ nonempty)
     subst member

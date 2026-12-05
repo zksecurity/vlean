@@ -18,7 +18,7 @@ theorem Opens.replayShared {Γ : Context} {ann : Nat → Option Nat} {raw : Bool
   | @pi t A X B body z d shared xs ds head strip cv typed fresh scope closed inst tail ih =>
     have replayRed {a b : Expr} (red : Core.Red Γ.1 Γ.2 a b) (ha : Kept K a) :
         Kept K b ∧ Core.Red G.1 G.2 a b :=
-      Locality.replayFull true cl (A := K) (fun _ => id) red ha
+      Locality.replayChecked cl (A := K) (fun _ => id) red ha
     have bracket : Kept K (.pi A B) ∧ (t = .pi A B ∨ (raw = false ∧ Core.Red G.1 G.2 t (.pi A B))) := by
       rcases head with e | ⟨rawEq,red⟩
       · exact ⟨e ▸ ht,.inl e⟩
@@ -36,11 +36,11 @@ theorem Opens.replayShared {Γ : Context} {ann : Nat → Option Nat} {raw : Bool
     have cv' : Converts G A X := by
       rcases cv with e | h
       · exact .inl e
-      · exact .inr (Locality.replayFull true cl (A := K) (fun _ => id) h ⟨bracket.1.1,var⟩).2
+      · exact .inr (Locality.replayChecked cl (A := K) (fun _ => id) h ⟨bracket.1.1,var⟩).2
     have typed' : A = X ∨ ∃ u, HasSort G X u := by
       rcases typed with e | ⟨u,T,check,red⟩
       · exact .inl e
-      · obtain ⟨keep,ck⟩ := Locality.replayFull true cl (A := K) (fun _ => id) check var
+      · obtain ⟨keep,ck⟩ := Locality.replayChecked cl (A := K) (fun _ => id) check var
         refine .inr ⟨u,T,ck,?_⟩
         rcases red with e | red
         · exact .inl e
@@ -94,14 +94,14 @@ theorem replayFormerOpeningShared {ann : Nat → Option Nat} {Γ : Context} {b :
   have replayReduces {a b : Expr} (keep : Kept K a) (red : Reduces G a b) : Reduces Γ a b := by
     rcases red with h | h
     · exact .inl h
-    · have red := (replayFull true formed (A := K) (fun _ => id) h keep).2
+    · have red := (replayChecked formed (A := K) (fun _ => id) h keep).2
       change Core.Red (source G.1 K) (tables G.2 K) a b at red
       exact .inr ((congrArg Prod.fst restrict) ▸ (congrArg Prod.snd restrict) ▸ red)
   refine ⟨opened,replayReduces kept sort,?_⟩
   intro a mem l hs
   obtain ⟨T,ht,hr⟩ := hs
   have dom := (opening.references formed keptShifted previous).2.1 a mem
-  obtain ⟨keep,ck⟩ := replayFull true formed (A := K) (fun _ => id) ht dom
+  obtain ⟨keep,ck⟩ := replayChecked formed (A := K) (fun _ => id) ht dom
   change Core.Check (source G.1 K) (tables G.2 K) a T at ck
   exact ⟨T,(congrArg Prod.fst restrict) ▸ (congrArg Prod.snd restrict) ▸ ck,replayReduces keep hr⟩
 

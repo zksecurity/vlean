@@ -1,5 +1,5 @@
 import Proof.Families.MutualTreeForestExample
-import Spec.Rules.Admitted
+import Spec.TermAdmission.Admitted
 
 /-! Every admission input of the Tree/Forest block after the empty history:
 the roles and annotations the empty history hands to a family step, fresh

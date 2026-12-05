@@ -185,6 +185,7 @@ theorem replayNat {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a 
   | nonrecursive _ family _ _ _ _ _ => exact Bool.noConfusion (isRec.symm.trans family.nonrecursive)
   | empty _ family _ _ _ _ => exact Bool.noConfusion (isRec.symm.trans family.nonrecursive)
   | direct _ family _ _ _ _ => exact Bool.noConfusion (isRec.symm.trans family.nonrecursive)
+  | «mutual» _ family _ _ _ _ _ => exact (ReservedEquality.blockMatchNotSeveral matched family.several).elim
   | directRecursive member' family idx decl recName types =>
     have same := List.mem_singleton.mp (family.single ▸ member)
     subst member'
