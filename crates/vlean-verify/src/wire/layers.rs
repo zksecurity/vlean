@@ -416,7 +416,7 @@ impl Verifier {
     pub fn authenticate(&self, doc: &Document) -> Result<()> {
         let bytes = doc.proof.as_deref().ok_or_eyre("missing proof")?;
         let vk = self.first.proving_key().get_vk();
-        let proof = Proof::<vlean_spike::SC>::decode_from_bytes_using_vk(&vk.inner, bytes)?;
+        let proof = Proof::<vlean_circuit::SC>::decode_from_bytes_using_vk(&vk.inner, bytes)?;
         if let Some(pair) = proof.public_values.get(1).filter(|v| v.len() == 16) {
             for (side, limbs, want) in [
                 ("before", &pair[..8], doc.before),

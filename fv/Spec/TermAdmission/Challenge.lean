@@ -1,29 +1,26 @@
-/- A history of ordinary point declarations has a con-leche model for every
-realizer of its axioms. The same model validates the full strengthened core
-relation and every published type. No closed subject checks at the literal
-type ∀ p : Prop, p. Ordinary names may be renamed by their indices. The
-admission relation authenticates protected names by their declaration values.
-ordinarySoundness and pointSoundness use the same history induction.
-pointSoundness includes the three
-annotation definitions optParam, outParam and semiOutParam, and eagerReduce with
-its reduction flag. Its witness admits
-outParam and a definition that uses it. The verifier compares the explicit
-outParam record with its first occurrence and checks every matching export.
-The ordinary point witness admits an axiom and a definition whose body reads it. The
-family witness reaches a two-constructor enumeration from the empty context
-and publishes both recursor equations in constructor order.
+/-
+ordinarySoundness covers histories of unprotected point declarations.
+pointSoundness also covers optParam, outParam, semiOutParam and eagerReduce.
+For a valuation realizing every axiom in its preceding interpretations, the
+model realizes that valuation and every published type. FullClaims gives the
+semantics of scoped core derivations. The final conjunct rules out checking
+a closed term at the literal type ∀ p : Prop, p.
 
-PointDeclarations, QuotientAdmission and Families state term judgments over the
-preceding context. Their Rust sources are rule.rs, rule/{quotient,inductive,family}.rs
-and the reserved-name checks in store.rs, inspected at c192d6dd. The reserved spellings come from
-vlean-hash/src/reserved_pins.rs. The declaration values come from the Lean
-4.36.0 exports NatArithmetic, Step6String, KernelNames and QuotBase under
-tests/lean. verify.py checks the copies read by Reserved under fv/fixtures byte for byte.
-The quotient witness starts from a context that publishes the Eq type and
-identifies it as inductive. Its model stores con-leche's Eq and the four
-canonical quotient records. Each step checks its type in the preceding
-context. The current family rule covers one nonrecursive, unindexed family.
-A quotient history from empty requires an indexed family rule for Eq. -/
+The family and quotient clauses of Admitted and Interprets serve the current
+witnesses and future extensions. The soundness theorems range over points.
+familyWitness reaches a nonrecursive unindexed enumeration from empty.
+quotientWitness checks the four members from a context supplying Eq's type;
+its starting context is supplied separately from an admitted history.
+protectedPointWitness admits each supported protected point and a use of it.
+
+The term rules mirror rule.rs, rule/{family,inductive,quotient}.rs and
+store.rs::slot_air in crates/vlean-circuit by inspection at
+accc4236a265b9d4078b848cd3bd99dc85f6b112, without a differential CI check.
+crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
+verify.py checks the explicit protected point values against tests/lean/*.ndjson
+and checks the statements with comparator. The other protected points and
+protected families lack canonical records in this spec.
+-/
 import Spec.TermAdmission.Semantics
 
 set_option autoImplicit false
@@ -65,6 +62,18 @@ theorem outParamWitness (V : Type _) [ConLeche.SetTheory V] :
     let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
     ∃ (Γ : Families.Context) (h : Admitted Γ), h.declarations = [.point alias,.point w] ∧
       canonical h.declarations 0 = some w.name ∧ Reserved.annotations (canonical h.declarations) 0 = some 1 ∧
+      Realizers V h.declarations (fun _ _ => ConLeche.SetTheory.empty) ∧
+      ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := by sorry
+
+/-- Each supported protected definition can be the first admission and supply
+the polymorphic body of a second declaration. The eager flag follows its name. -/
+theorem protectedPointWitness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.Name)
+    (supported : k ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
+      .str .anonymous "semiOutParam", ConLeche.eagerReduceName]) :
+    ∃ (w : Point) (Γ : Families.Context) (h : Admitted Γ),
+      let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
+      h.declarations = [.point alias,.point w] ∧ w.index = 0 ∧ w.name = k ∧ w.universes = 1 ∧
+      canonical h.declarations 0 = some k ∧ Γ.1.eagerReduce 0 = decide (k = ConLeche.eagerReduceName) ∧
       Realizers V h.declarations (fun _ _ => ConLeche.SetTheory.empty) ∧
       ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := by sorry
 

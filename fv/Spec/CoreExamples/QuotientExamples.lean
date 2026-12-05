@@ -1,7 +1,7 @@
 /-
 Concrete decoded slots for Quot.ind, Quot.mk and Quot. The two offered type
 facts have the corresponding positional type templates from vlean-hash/src/quotient.rs.
-Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Inspected at commit accc4236a265b9d4078b848cd3bd99dc85f6b112.
 This environment exercises the quotient reduction rule before admission.
 -/
 import Spec.CoreExamples.Examples

@@ -60,12 +60,6 @@ allowed = {root, dep, dep / "tests", dep / "whitepaper", toolchain / "src/lean/l
 require(all(p and Path(p).resolve() in allowed for p in src_path.split(os.pathsep)),
         "Unexpected directory in LEAN_SRC_PATH")
 
-# Comparator can read only the Lake project, including these copies of the export fixtures.
-for stem in ("NatArithmetic", "Step6String", "KernelNames", "QuotBase"):
-    fixture = Path("fixtures", stem + ".ndjson")
-    require(fixture.read_bytes() == (root.parent / "tests/lean" / fixture.name).read_bytes(),
-            f"{fixture}: differs from tests/lean/{fixture.name}")
-
 configs = {p: read_json(p) for p in sorted(Path("challenges").glob("*.json"))}
 require(configs, "No comparator challenges found")
 require(not any(p.is_symlink() and p.is_dir() for p in Path("Spec").rglob("*")),
@@ -93,6 +87,8 @@ while pending:
     if source in seen:
         continue
     seen.add(source)
+    require(source != dep / "ConLeche/Frontend/ExportC.lean",
+            "Export parsing belongs in the link check outside the trusted specification")
     require(any(source.is_relative_to(base) for base in (toolchain / "src/lean", root / "Spec", dep)),
             f"Untrusted source in import closure: {source}")
     imports = subprocess.check_output(["lean", "--src-deps", source], text=True,
@@ -100,15 +96,31 @@ while pending:
     pending.extend(Path(line) for line in imports.splitlines())
 
 subprocess.run(["lake", "build", "Spec"], check=True)
-subprocess.run(["lake", "env", "lean", "--run", "/dev/stdin"], text=True, check=True, input="""
+# Only this external comparison reads the export format. Large literals use
+# con-leche's native parser dependency, which Lake resolves for the platform.
+subprocess.run(["lake", "build", "+ConLeche.Frontend.ExportC:olean"], check=True)
+native = subprocess.check_output(["lake", "query", "con-leche/ConLecheNative:shared"], text=True).strip()
+exports = sorted((root.parent / "tests/lean").glob("*.ndjson"))
+subprocess.run(["lake", "env", "lean", "--load-dynlib=" + native, "--run", "/dev/stdin", *exports], text=True, check=True, input="""
 import Spec.Rules.Reserved
+import ConLeche.Frontend.ExportC
 open VLean.Core.Admission.Reserved
-def main : IO Unit := do
-  let n := ConLeche.Name.str .anonymous "outParam"
-  let hits := library.filter fun d => d.names.contains n
-  let first := library.find? fun d => d.names.contains n
-  unless !hits.isEmpty && record n == first && hits.all (fun d => some d == first) do
-    throw <| IO.userError "outParam record differs across the Lean exports or from the explicit record"
+def main (paths : List String) : IO Unit := do
+  let names := ["optParam", "outParam", "semiOutParam", "eagerReduce"]
+  let mut seen := #[]
+  for path in paths do
+    let text ← IO.FS.readFile path
+    let .ok parsed := ConLeche.Frontend.parseExportD text
+      | throw <| IO.userError s!"could not parse {path}"
+    for d in parsed.decls do
+      for key in names do
+        let n := ConLeche.Name.str .anonymous key
+        if d.names.contains n then
+          unless record n == some d do
+            throw <| IO.userError s!"{path}: {key} differs from its reserved record"
+          seen := seen.push key
+  for key in names do
+    unless seen.contains key do throw <| IO.userError s!"no export contains {key}"
 """)
 
 # Read theorem constants owned by the compiled challenge module, including private

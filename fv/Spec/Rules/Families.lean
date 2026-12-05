@@ -6,7 +6,7 @@ use the constructors. Its equations may use all those types.
 
 Term rules from rule.rs (telescope), rule/family.rs (family_type, family_fields,
 family_hyps, family_minor, family_rec_shape and family_admission) and
-rule/inductive.rs (recursor_check), inspected at c192d6dd. The family path
+rule/inductive.rs (recursor_check), inspected at accc4236a265b9d4078b848cd3bd99dc85f6b112. The family path
 also covers the direct enumeration and field forms. This step publishes a
 public block. The private auxiliary families of a nested block have a
 separate use in the nested translation.
@@ -14,8 +14,8 @@ separate use in the nested translation.
 The surrounding admission relation allocates fresh indices and names.
 It supplies roles after resolving external references in the preceding
 declarations. The caller supplies annotation arities from the same history
-(vlean-hash/src/reserved.rs:19–26). Fresh binders strip wrappers at
-exact arity; shared parameters reuse the former's variables (rule.rs:929–957).
+(vlean-hash/src/reserved.rs::binder_annotations). Fresh binders strip wrappers at
+exact arity; shared parameters reuse the former's variables (rule.rs::Rule::telescope).
 -/
 import Spec.Rules.Families.Block
 
@@ -32,7 +32,7 @@ def Reduces (Γ : Context) (a b : Expr) : Prop := a = b ∨ Red Γ.1 Γ.2 a b
 def HasSort (Γ : Context) (t : Expr) (u : Level) : Prop :=
   ∃ a, Check Γ.1 Γ.2 t a ∧ Reduces Γ a (.sort u)
 
--- rule/family.rs:78–112. Strip the first argument of a saturated wrapper
+-- rule/family.rs::Rule::annotation. Strip the first argument of a saturated wrapper
 -- recursively. An under- or overapplied wrapper stays intact.
 inductive Strips (annotations : Nat → Option Nat) : Expr → Expr → Prop
   | keep {e head : Expr} {args : List Expr} (spine : Spine e head args)

@@ -1,3 +1,4 @@
+import Proof.TermAdmission.ProtectedPoints
 import Proof.TermAdmission.Enumeration
 import Proof.TermAdmission.QuotientExample
 import Proof.TermAdmission.Auxiliary
@@ -168,6 +169,16 @@ theorem outParamWitness (V : Type _) [ConLeche.SetTheory V] :
     exact List.mem_append_right _ (.head _)
   simp at mem
   rcases mem with rfl | rfl <;> contradiction
+
+theorem protectedPointWitness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.Name)
+    (supported : k ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
+      .str .anonymous "semiOutParam", ConLeche.eagerReduceName]) :
+    ∃ (w : Point) (Γ : Families.Context) (h : Admitted Γ),
+      let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
+      h.declarations = [.point alias,.point w] ∧ w.index = 0 ∧ w.name = k ∧ w.universes = 1 ∧
+      canonical h.declarations 0 = some k ∧ Γ.1.eagerReduce 0 = decide (k = ConLeche.eagerReduceName) ∧
+      Realizers V h.declarations (fun _ _ => ConLeche.SetTheory.empty) ∧
+      ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := ProtectedPoints.witness V k supported
 
 theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
     let decl (i : Nat) (k : Core.Admission.QuotientPackage.Part) : QuotientEntry := ⟨i,k,0,1,2⟩

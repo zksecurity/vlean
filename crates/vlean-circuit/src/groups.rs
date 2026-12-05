@@ -13,7 +13,7 @@ use crate::{
 };
 
 /// Group name and member rule AIRs, in selector order.
-pub(crate) const GROUPS: &[(&str, &[&str])] = &[
+pub const GROUPS: &[(&str, &[&str])] = &[
     (
         "group-quotient",
         &[
@@ -473,7 +473,7 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
 ];
 
 /// Compile `groups` out of `specs`. Ungrouped specs keep their order and come first.
-pub(crate) fn tables(specs: Vec<Spec>, groups: &[(&str, &[&str])]) -> Vec<Table> {
+pub fn tables(specs: Vec<Spec>, groups: &[(&str, &[&str])]) -> Vec<Table> {
     let table = groups;
     let mut specs: Vec<Option<Spec>> = specs.into_iter().map(Some).collect();
     let mut groups = Vec::with_capacity(table.len());

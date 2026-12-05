@@ -1,0 +1,445 @@
+use super::*;
+use vlean_cert::{
+    ArrayNode, ExportEntry, Expression, ExpressionArray, ImportEntry, Judgment, JudgmentKind,
+    MixedBoundary, Store,
+};
+use vlean_prove::kernel::hash_witness::{Hashes, Node};
+
+const ADMISSION: &str = include_str!("../../../../../../tests/lean/InductiveAdmission.ndjson");
+
+fn append<T>(store: &mut Store<T>, node: T) -> u64 {
+    assert_eq!(store.providers, 1);
+    let seq = store.rows.len() as u64;
+    store.rows.push(Row { tag: 0, seq, node });
+    seq
+}
+
+struct Comparison {
+    cert: Certificate,
+    prop: u64,
+    zero: u64,
+    var: u64,
+    nil: u64,
+}
+
+impl Comparison {
+    fn new() -> Self {
+        let cert = emit(ADMISSION, &["ProofPackage.identity"]);
+        let store = &cert.stores;
+        let zero = store
+            .levels
+            .rows
+            .iter()
+            .find(|row| row.node.node == LevelNode::Zero)
+            .unwrap()
+            .seq;
+        let prop = store
+            .expressions
+            .rows
+            .iter()
+            .find(|row| row.node.node == ExprNode::Sort { level: zero })
+            .unwrap()
+            .seq;
+        let nil = store
+            .expression_arrays
+            .rows
+            .iter()
+            .find(|row| row.node.node == ArrayNode::Nil)
+            .unwrap()
+            .seq;
+        let mut comparison = Self {
+            cert,
+            prop,
+            zero,
+            var: 0,
+            nil,
+        };
+        comparison.var = comparison.expr(ExprNode::Bvar { index: 0 }, 1, 0);
+        comparison
+    }
+
+    fn expr(&mut self, node: ExprNode, lbr: u64, fvb: u64) -> u64 {
+        let ax = self.cert.stores.expressions.rows[self.prop as usize]
+            .node
+            .ax;
+        append(
+            &mut self.cert.stores.expressions,
+            Expression {
+                node,
+                lbr,
+                fvb,
+                lpb: 0,
+                ax,
+            },
+        )
+    }
+
+    fn fvar(&mut self, level: u64, ty: u64) -> u64 {
+        self.expr(ExprNode::Fvar { level, ty }, 0, level + 1)
+    }
+
+    fn rule(&mut self, kind: &str, fields: &[(&str, u64)], ranked: bool) -> u64 {
+        let rank = ranked.then(|| {
+            self.cert
+                .rules
+                .iter()
+                .filter_map(|r| r.rank)
+                .max()
+                .unwrap_or(0)
+                + 1
+        });
+        let row = RuleInstance {
+            rule: kind.into(),
+            fields: fields
+                .iter()
+                .map(|&(k, v)| (k.into(), Field::Integer(v)))
+                .collect(),
+            rank,
+        };
+        if ranked || !self.cert.rules.contains(&row) {
+            self.cert.rules.push(row);
+        }
+        rank.unwrap_or(0)
+    }
+
+    fn normal(&mut self, e: u64, mode: u64) -> u64 {
+        let spine = [("e", e), ("as", self.nil)];
+        self.rule("spine-head", &spine, false);
+        let mut shape = vec![("e", e), ("head", e), ("args", self.nil)];
+        let kind = match expression(&self.cert, e) {
+            &ExprNode::Const { slot, levels } => {
+                shape.extend([("c", slot), ("us", levels)]);
+                "shape-const"
+            }
+            _ => "shape-other",
+        };
+        self.rule(kind, &shape, false);
+        self.rule("normal-shape", &[("e", e), ("l", mode)], true)
+    }
+
+    // Import Infer facts explicitly so the rule is tested under the same premises as in a
+    // cut proof. In the pi test the assumptions deliberately ascribe a proof type to a pi.
+    fn finish(mut self, inferred: &[(u64, u64)], a: u64, b: u64, rank: u64) -> Certificate {
+        let mut boundary = MixedBoundary {
+            imports: std::mem::take(&mut self.cert.imports)
+                .into_iter()
+                .map(ImportEntry::Declaration)
+                .collect(),
+            exports: std::mem::take(&mut self.cert.exports)
+                .into_iter()
+                .map(ExportEntry::Declaration)
+                .collect(),
+        };
+        let judgment = |kind, left, right| Judgment {
+            kind,
+            left,
+            right,
+            kl: 0,
+            kr: 0,
+        };
+        let start = boundary.imports.len();
+        for &(e, ty) in inferred {
+            boundary.imports.push(ImportEntry::Judgment {
+                opening: judgment(JudgmentKind::Infer, e, ty),
+                core: hash::to_u32s(&hash::ZERO),
+            });
+        }
+        boundary.exports.push(ExportEntry::Judgment {
+            opening: judgment(JudgmentKind::DefEq, a, b),
+            provider_rank: rank,
+        });
+        self.cert.boundary = Some(boundary);
+        let packed = vlean_prove::kernel::normalize::certificate(self.cert.clone()).unwrap();
+        let hashes = Hashes::build(&packed).unwrap();
+        let packed_inputs = &packed.boundary.as_ref().unwrap().imports[start..];
+        let inputs = &mut self.cert.boundary.as_mut().unwrap().imports[start..];
+        for (packed, input) in packed_inputs.iter().zip(inputs) {
+            let ImportEntry::Judgment { opening, .. } = packed else {
+                unreachable!()
+            };
+            let ImportEntry::Judgment { core, .. } = input else {
+                unreachable!()
+            };
+            let digest = |id| &hashes.values[&Node::Open(id)];
+            let j = hash::judgment(
+                opening.kind as u64,
+                0,
+                0,
+                digest(opening.left),
+                digest(opening.right),
+            )
+            .unwrap();
+            *core = hash::to_u32s(&hash::core(
+                &j.address,
+                &j.info,
+                &vlean_circuit::axiom::empty(),
+            ));
+        }
+        self.cert
+    }
+
+    fn eta(mut self, f: u64, pi: u64) -> Certificate {
+        let ExprNode::Pi { domain, body } = *expression(&self.cert, pi) else {
+            panic!("expected function type")
+        };
+        // The left side is fun x => f x, so instantiating its body produces f z syntactically.
+        let fvb = self.cert.stores.expressions.rows[f as usize].node.fvb;
+        let s = self.expr(
+            ExprNode::App {
+                function: f,
+                argument: self.var,
+            },
+            1,
+            fvb,
+        );
+        let a = self.expr(ExprNode::Lam { domain, body: s }, 0, fvb);
+        let d = fvb;
+        let z = self.fvar(d, domain);
+        let y = self.expr(
+            ExprNode::App {
+                function: f,
+                argument: z,
+            },
+            0,
+            d + 1,
+        );
+        let args = append(
+            &mut self.cert.stores.expression_arrays,
+            ExpressionArray {
+                node: ArrayNode::Snoc {
+                    prefix: self.nil,
+                    entry: z,
+                },
+                len: 1,
+                lbr: 0,
+                fvb: d + 1,
+            },
+        );
+        self.rule(
+            "get-last",
+            &[("a", args), ("p", self.nil), ("i", 0), ("e", z)],
+            false,
+        );
+        self.rule("inst-skip", &[("e", f), ("s", args), ("k", 0)], false);
+        self.rule(
+            "inst-var",
+            &[("e", self.var), ("s", args), ("k", 0), ("i", 0), ("x", z)],
+            false,
+        );
+        self.rule(
+            "inst-app",
+            &[
+                ("e", s),
+                ("f", f),
+                ("a", self.var),
+                ("f_prime", f),
+                ("a_prime", z),
+                ("e_prime", y),
+                ("s", args),
+                ("k", 0),
+            ],
+            false,
+        );
+        let normal = self.normal(f, 2);
+        let rank = self.rule(
+            "defeq-eta",
+            &[
+                ("f_head", f),
+                ("f_args", self.nil),
+                ("a", a),
+                ("A", domain),
+                ("s", s),
+                ("f", f),
+                ("F", pi),
+                ("P", pi),
+                ("A_prime", domain),
+                ("B", body),
+                ("z", z),
+                ("y", y),
+                ("s_prime", y),
+                ("args", args),
+                ("nil", self.nil),
+                ("d", d),
+                ("strict", 1),
+                ("premise_0_rank", 0),
+                ("premise_4_rank", normal),
+            ],
+            true,
+        );
+        self.finish(&[(f, pi)], a, f, rank)
+    }
+}
+
+fn assert_guard(
+    m: &Mutations,
+    control: Certificate,
+    variant: Certificate,
+    air: &str,
+    reason: &str,
+) {
+    let control = verdict(m, &control);
+    assert!(
+        control.admitted(),
+        "{:?} {:?} {:?}",
+        control.reference,
+        control.failing,
+        control.unbalanced
+    );
+    let rejected = verdict(m, &variant);
+    assert_eq!(rejected.failing, BTreeSet::from([air.into()]));
+    assert!(rejected.unbalanced.is_empty(), "{:?}", rejected.unbalanced);
+    let error = rejected.reference.unwrap_err();
+    assert!(error.contains(reason), "{error}");
+}
+
+#[test]
+fn eta_expansion_requires_a_non_lambda_side() {
+    let m = Mutations::new();
+    let eta = |lambda| {
+        let mut t = Comparison::new();
+        let domain = t.prop;
+        let pi = t.expr(
+            ExprNode::Pi {
+                domain,
+                body: domain,
+            },
+            0,
+            0,
+        );
+        let f = if lambda {
+            t.expr(
+                ExprNode::Lam {
+                    domain,
+                    body: t.var,
+                },
+                0,
+                0,
+            )
+        } else {
+            t.fvar(0, pi)
+        };
+        t.eta(f, pi)
+    };
+    assert_guard(
+        &m,
+        eta(false),
+        eta(true),
+        "defeq-eta",
+        "eta expansion needs a non-lambda side",
+    );
+}
+
+#[test]
+fn proof_irrelevance_cannot_skip_comparison_of_two_pi_types() {
+    let m = Mutations::new();
+    let irrel = |both_pi| {
+        let mut t = Comparison::new();
+        let prop = t.prop;
+        let ty = t.expr(
+            ExprNode::Pi {
+                domain: prop,
+                body: t.var,
+            },
+            0,
+            0,
+        );
+        let a = t.expr(
+            ExprNode::Pi {
+                domain: prop,
+                body: prop,
+            },
+            0,
+            0,
+        );
+        let b = if both_pi {
+            t.expr(
+                ExprNode::Pi {
+                    domain: prop,
+                    body: a,
+                },
+                0,
+                0,
+            )
+        } else {
+            t.fvar(0, ty)
+        };
+        let left = t.normal(a, 1);
+        let right = t.normal(b, 1);
+        let rank = t.rule(
+            "defeq-irrel",
+            &[
+                ("a", a),
+                ("b", b),
+                ("P", ty),
+                ("Q", ty),
+                ("S", prop),
+                ("sort_l", prop),
+                ("l", t.zero),
+                ("strict", 1),
+                ("premise_0_rank", 0),
+                ("premise_1_rank", 0),
+                ("premise_3_rank", 0),
+                ("premise_5_rank", left),
+                ("premise_6_rank", right),
+            ],
+            true,
+        );
+        t.finish(&[(a, ty), (b, ty), (ty, prop)], a, b, rank)
+    };
+    assert_guard(
+        &m,
+        irrel(false),
+        irrel(true),
+        "defeq-irrel",
+        "proof irrelevance cannot precede comparison of matching binders",
+    );
+}
+
+// The control is a constant of the same type whose slot is not unfoldable, so the two
+// certificates differ only in the kind of the head's slot.
+#[test]
+fn eta_expansion_rejects_a_theorem_head() {
+    let m = Mutations::new();
+    let eta = |theorem| {
+        let mut t = Comparison::new();
+        let imported = |kinds: &[SlotKind]| {
+            t.cert
+                .slots
+                .rows
+                .iter()
+                .find(|r| {
+                    r.node.role == vlean_cert::SlotRole::Imported
+                        && r.node.u == 0
+                        && kinds.contains(&r.node.kind)
+                })
+                .map(|r| (r.seq, r.node.ty))
+                .unwrap()
+        };
+        // ProofPackage.identity imports the theorem ProofPackage.witness, whose type is the
+        // function type of the comparison, and the structure ProofPackage.
+        let (witness, pi) = imported(&[SlotKind::Theorem]);
+        let (slot, _) = if theorem {
+            (witness, pi)
+        } else {
+            imported(&[SlotKind::Inductive, SlotKind::Constructor])
+        };
+        let levels = t
+            .cert
+            .stores
+            .level_arrays
+            .rows
+            .iter()
+            .find(|r| r.node.len == 0)
+            .unwrap()
+            .seq;
+        let f = t.expr(ExprNode::Const { slot, levels }, 0, 0);
+        t.eta(f, pi)
+    };
+    assert_guard(
+        &m,
+        eta(false),
+        eta(true),
+        "defeq-eta",
+        "late equality has an unfoldable head",
+    );
+}

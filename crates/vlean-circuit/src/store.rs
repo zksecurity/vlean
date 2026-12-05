@@ -1,40 +1,40 @@
 use crate::air::{c, Bus, Spec, D, E};
 
-pub(crate) const BVAR: u32 = 0;
-pub(crate) const FVAR: u32 = 1;
-pub(crate) const SORT: u32 = 2;
-pub(crate) const CONST: u32 = 3;
-pub(crate) const APP: u32 = 4;
-pub(crate) const LAM: u32 = 5;
-pub(crate) const PI: u32 = 6;
-pub(crate) const LET: u32 = 7;
-pub(crate) const PROJ: u32 = 8;
-pub(crate) const NAT: u32 = 9;
-pub(crate) const STR: u32 = 10;
-pub(crate) const ZERO: u32 = 0;
-pub(crate) const PARAM: u32 = 1;
-pub(crate) const SUCC: u32 = 2;
-pub(crate) const MAX: u32 = 3;
-pub(crate) const IMAX: u32 = 4;
-pub(crate) const AXIOM: u32 = 0;
-pub(crate) const DEF: u32 = 1;
-pub(crate) const THM: u32 = 2;
-pub(crate) const OPAQUE: u32 = 3;
-pub(crate) const IND: u32 = 4;
-pub(crate) const CTOR: u32 = 5;
-pub(crate) const REC: u32 = 6;
-pub(crate) const QUOT: u32 = 7;
-pub(crate) const QUOT_LIFT: u32 = 9;
-pub(crate) const QUOT_IND: u32 = 10;
+pub const BVAR: u32 = 0;
+pub const FVAR: u32 = 1;
+pub const SORT: u32 = 2;
+pub const CONST: u32 = 3;
+pub const APP: u32 = 4;
+pub const LAM: u32 = 5;
+pub const PI: u32 = 6;
+pub const LET: u32 = 7;
+pub const PROJ: u32 = 8;
+pub const NAT: u32 = 9;
+pub const STR: u32 = 10;
+pub const ZERO: u32 = 0;
+pub const PARAM: u32 = 1;
+pub const SUCC: u32 = 2;
+pub const MAX: u32 = 3;
+pub const IMAX: u32 = 4;
+pub const AXIOM: u32 = 0;
+pub const DEF: u32 = 1;
+pub const THM: u32 = 2;
+pub const OPAQUE: u32 = 3;
+pub const IND: u32 = 4;
+pub const CTOR: u32 = 5;
+pub const REC: u32 = 6;
+pub const QUOT: u32 = 7;
+pub const QUOT_LIFT: u32 = 9;
+pub const QUOT_IND: u32 = 10;
 
-pub(crate) const EXPR_FIELDS: [&str; 8] = ["kind", "x", "y", "z", "lbr", "fvb", "lpb", "ax"];
-pub(crate) const LEVEL_FIELDS: [&str; 6] = ["kind", "x", "y", "lpb", "zero", "positive"];
-pub(crate) const EA_FIELDS: [&str; 6] = ["snoc", "prefix", "entry", "len", "lbr", "fvb"];
-pub(crate) const LA_FIELDS: [&str; 5] = ["snoc", "prefix", "entry", "len", "lpb"];
-pub(crate) const SLOT_FIELDS: [&str; 7] = ["kind", "u", "ty", "value", "has_value", "ax", "rank"];
+pub const EXPR_FIELDS: [&str; 8] = ["kind", "x", "y", "z", "lbr", "fvb", "lpb", "ax"];
+pub const LEVEL_FIELDS: [&str; 6] = ["kind", "x", "y", "lpb", "zero", "positive"];
+pub const EA_FIELDS: [&str; 6] = ["snoc", "prefix", "entry", "len", "lbr", "fvb"];
+pub const LA_FIELDS: [&str; 5] = ["snoc", "prefix", "entry", "len", "lpb"];
+pub const SLOT_FIELDS: [&str; 7] = ["kind", "u", "ty", "value", "has_value", "ax", "rank"];
 
 #[derive(Clone)]
-pub(crate) struct Expr {
+pub struct Expr {
     pub kind: E,
     pub fields: [E; 3],
     pub lbr: E,
@@ -57,7 +57,7 @@ impl From<[E; 8]> for Expr {
 }
 
 #[derive(Clone)]
-pub(crate) struct Level {
+pub struct Level {
     pub kind: E,
     pub fields: [E; 2],
     pub lpb: E,
@@ -78,7 +78,7 @@ impl From<[E; 6]> for Level {
 }
 
 #[derive(Clone)]
-pub(crate) struct Slot {
+pub struct Slot {
     pub kind: E,
     pub u: E,
     pub ty: E,
@@ -108,25 +108,25 @@ impl From<[E; 23]> for Slot {
     }
 }
 
-pub(crate) fn expression(s: &mut Spec, g: &E, id: E) -> Expr {
+pub fn expression(s: &mut Spec, g: &E, id: E) -> Expr {
     s.record(Bus::Expr, id, g).into()
 }
 
-pub(crate) fn level(s: &mut Spec, g: &E, id: E) -> Level {
+pub fn level(s: &mut Spec, g: &E, id: E) -> Level {
     s.record(Bus::Level, id, g).into()
 }
 
-pub(crate) fn slot(s: &mut Spec, g: &E, id: E) -> Slot {
+pub fn slot(s: &mut Spec, g: &E, id: E) -> Slot {
     s.record(Bus::Slot, id, g).into()
 }
 
-pub(crate) fn declaration_expr(s: &mut Spec, g: &E, expr: &Expr, universes: E) {
+pub fn declaration_expr(s: &mut Spec, g: &E, expr: &Expr, universes: E) {
     s.eq(g.clone(), expr.lbr.clone(), c(0));
     s.eq(g.clone(), expr.fvb.clone(), c(0));
     s.le(g, expr.lpb.clone(), universes);
 }
 
-pub(crate) fn expression_air(arity: usize) -> Spec {
+pub fn expression_air(arity: usize) -> Spec {
     let mut s = Spec::new(format!("expression-{arity}"), 0);
     let valid = s.valid.clone();
     let seq = s.input("seq");
@@ -349,7 +349,7 @@ fn nat_primitive_class(s: &mut Spec, v: &E, id: E, address: &D, kind: &E, privat
     s.provide(Bus::NatOp, [id, class, elim], v.clone());
 }
 
-pub(crate) fn level_air() -> Spec {
+pub fn level_air() -> Spec {
     let mut s = Spec::new("level-store", 0);
     let v = s.valid.clone();
     let id = s.input("seq");
@@ -406,7 +406,7 @@ pub(crate) fn level_air() -> Spec {
     s
 }
 
-pub(crate) fn array_air(universe: bool) -> Spec {
+pub fn array_air(universe: bool) -> Spec {
     let (name, bus, fields) = if universe {
         ("level-array-store", Bus::LevelArray, LA_FIELDS.as_slice())
     } else {
@@ -448,7 +448,7 @@ pub(crate) fn array_air(universe: bool) -> Spec {
     s
 }
 
-pub(crate) fn slot_air() -> Spec {
+pub fn slot_air() -> Spec {
     let mut s = Spec::new("slot-store", 0);
     let v = s.valid.clone();
     let id = s.input("seq");
@@ -556,7 +556,7 @@ pub(crate) fn slot_air() -> Spec {
 }
 
 /// Consume exactly one occurrence from each public slot, in strict name order.
-pub(crate) fn public_slot_names() -> Spec {
+pub fn public_slot_names() -> Spec {
     let mut s = Spec::new("public-slot-names", 0);
     let id = s.input("slot");
     let name = s.digest("name");

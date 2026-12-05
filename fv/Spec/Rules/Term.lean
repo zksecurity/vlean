@@ -3,7 +3,7 @@ Expression, level and array payloads and their store attributes.
 Rust: store.rs expression_air, composite, level_air, array_air, slot_air and
 nat_primitive_class; literal.rs literal_hash, literal_chunk and digits;
 crates/vlean-cert/src/lib.rs ExprNode, LevelNode and ArrayNode.
-Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Inspected at commit accc4236a265b9d4078b848cd3bd99dc85f6b112.
 Assume validated store rows and range-checked indices. Distinct identifiers can
 decode to the same payload. Slot indices retain their identity. Natural literals
 decode from canonical 24-bit limbs and strings from Unicode scalars. A term alone

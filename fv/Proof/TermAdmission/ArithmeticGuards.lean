@@ -20,7 +20,7 @@ def protectedNames : List Name :=
 declaration fold and the lookups in its output below. -/
 private def dependencies : Except (CheckError × Nat) (Array Declaration) := do
   let pre ← builtinPreludeE
-  let raw ← parseExportD (include_str "../../fixtures/NatArithmetic.ndjson")
+  let raw ← parseExportD (include_str "../../../tests/lean/NatArithmetic.ndjson")
   let mut wanted := names
   let mut selected := #[]
   for d in raw.decls.reverse do

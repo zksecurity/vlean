@@ -5,6 +5,17 @@ set_option autoImplicit false
 namespace VLean.TermAdmission
 open Core Core.Admission Core.Families
 
+/-- The family rule determines which facts are published, independently of
+the particular certificate used to admit the block. -/
+theorem familyResult {roles : Roles} {annotations : Nat → Option Nat} {before after : Context} {b : Block}
+    (step : FamilyStep roles annotations before b after) : after = published roles before b := by
+  cases step <;> rfl
+
+theorem familyNamesDistinct {roles : Roles} {annotations : Nat → Option Nat} {before after : Context} {b : Block}
+    (step : FamilyStep roles annotations before b after) :
+    (b.entries.map (·.constant.name)).Nodup := by
+  cases step <;> assumption
+
 private theorem typeOfEntry {b : Block} {roles : Roles} {Γ : Context} {e : Entry} (h : e ∈ b.entries) :
     HasType (published roles Γ b) e.constant.index :=
   ⟨_,_,0,.inr ⟨e,h,rfl,rfl,rfl⟩⟩
@@ -81,6 +92,7 @@ theorem owned {xs : List Declaration} {Γ : Context} (h : Admits xs Γ) : Owners
     rcases d with ⟨i,k,e,q,ctor⟩
     cases k <;> exact ⟨publishOwners ih.1 _ _ _ _ _ _ _ _ _ _,pointPins ih.2⟩
   | family _ _ _ _ step ih =>
-    cases step; exact ⟨familyOwners ih.1 _ _,familyPins ih.2⟩
+    rw [familyResult step]
+    exact ⟨familyOwners ih.1 _ _,familyPins ih.2⟩
 
 end VLean.TermAdmission
