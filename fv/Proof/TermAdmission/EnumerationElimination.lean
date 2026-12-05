@@ -186,7 +186,7 @@ theorem covered (p : Point) (ordinary : p.name ∉ Reserved.protectedNames) :
   simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
   rcases mem with rfl | rfl
   · exact fun pin => (ordinary pin).elim
-  · exact unprotected
+  · exact ⟨rfl,unprotected⟩
 
 end VLean.TermAdmission.Enumeration
 

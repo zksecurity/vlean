@@ -1,7 +1,7 @@
 import Proof.Families.ExampleTyping
 import Proof.Families.ExampleLevels
 import Spec.Rules.Families.RecursiveDirect
-import Spec.Rules.Reserved
+import Spec.TermAdmission.Reserved
 import ConLeche.Kernel.Basis.Nat
 import ConLeche.Semantics.BasisRules
 

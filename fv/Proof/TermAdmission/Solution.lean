@@ -2,6 +2,7 @@ import Proof.TermAdmission.SequentialFamily
 import Proof.Families.IndexedHistory
 import Proof.TermAdmission.EnumerationElimination
 import Proof.TermAdmission.ReservedEquality
+import Proof.TermAdmission.ReservedNatural
 import Proof.TermAdmission.IndexedExample
 import Proof.TermAdmission.PropFamily
 import Proof.TermAdmission.ProtectedPoints
@@ -27,7 +28,7 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h
     rcases List.mem_cons.mp (coverage (.point p) mem protectedName) with eq | tail
     · exact PointInstallName.wrapper (List.mem_cons.mpr (.inl eq))
     · exact PointInstallName.wrapper (.tail _ (.tail _ tail))) (fun valuation =>
-      familyExtensionsOfPlain h.reaches (fun b mem => coverage (.family b) mem)
+      familyExtensionsOfPlain h.reaches (fun b mem => (coverage (.family b) mem).2)
         Families.extendNonrecursiveFamily valuation)
   obtain ⟨types,full,consistent⟩ := s.claims
   exact ⟨a,_,s.env,s.model,s.interprets,types,s.agreements,full,consistent⟩

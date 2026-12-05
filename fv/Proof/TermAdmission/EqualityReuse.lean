@@ -98,6 +98,9 @@ theorem recursorSyntax {roles ann before b after m c n}
   | direct _ family _ _ _ _ =>
     have zero := family.noParams
     omega
+  | directRecursive _ family _ _ _ _ =>
+    have zero := family.noParams
+    omega
   | nonrecursive m' family distinct unique recName types bodies =>
     have same : m' = m := List.singleton_inj.mp (family.single.symm.trans members)
     subst m'
