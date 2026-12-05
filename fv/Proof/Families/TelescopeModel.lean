@@ -237,6 +237,41 @@ theorem Opens.readActualTelescope (h : Opens annotations Γ raw 0 t xs ds z)
       · exact False.elim (Nat.noConfusion (FitsS.length fit))
       · exact (next v (ea ▸ (FitsS_cons.mp fit).1)).2.2 vs (FitsS_cons.mp fit).2
 
+/-- Actual domains and the opened cursor have no loose bound variables,
+including at prefixes that admit no valuation. -/
+theorem Opens.actualDomainFrames (h : Opens annotations Γ raw 0 t xs ds z)
+    (m : EnvModel V env) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env)
+    (w : World) (sc : Scoped w.available t) (fr : Frame w.depth (term n w.index t)) :
+    (∀ a ∈ ds, a.lbr = 0) ∧ Scoped (openedWorld w xs).available z ∧
+      Frame (openedWorld w xs).depth (term n (openedWorld w xs).index z) := by
+  generalize hs : 0 = shared at h
+  induction h generalizing w with
+  | nil => exact ⟨by simp,sc,fr⟩
+  | @pi t A X B body z d shared xs ds head strip cv typed fresh scope closed inst tail ih =>
+    subst shared
+    have reduce : Reduces Γ t (.pi A B) := head.imp_right And.right
+    have sp := redScope reduce m ag w.available sc
+    have fp : Frame w.depth (term n w.index (.pi A B)) := by
+      rcases reduce with rfl | red
+      · exact fr
+      · exact ((soundness V Γ.1 Γ.2 n env m (fun _ => 0) ag (indexing w)).1 _ _ red sc fr).1
+    obtain ⟨fa,wb,bb,lb,_⟩ := Frame.binder (Or.inr rfl) fp
+    obtain ⟨sx,fx,_⟩ := (strip rfl).context w n sp.1 fa
+    have fxBound : X.fvb ≤ d := (strip rfl).subexpression (fun e => e.fvb ≤ d)
+      (fun _ _ h => (Nat.max_le.mp h).1) (fun _ _ h => (Nat.max_le.mp h).2) (Nat.max_le.mp fresh.2).1
+    obtain ⟨bodyEq,bodyScope⟩ := openAt (n := n) w inst sp.2 sx (Nat.max_le.mp fresh.2).2 fxBound
+    have bodyFrame : Frame (w.bind d).depth (term n (w.bind d).index body) := by
+      rw [bodyEq]
+      exact Frame.open fx wb bb lb
+    obtain ⟨loose,scope,last⟩ := ih (w.bind d) bodyScope bodyFrame rfl
+    refine ⟨?_,scope,last⟩
+    intro a mem
+    rcases List.mem_cons.mp mem with rfl | mem
+    · have bounded := ConLeche.Expr.looseBVarsBounded_iff.mp fa.2.1
+      rw [boundedTerm] at bounded
+      omega
+    · exact loose a mem
+
 theorem Opens.formerValue (h : Opens annotations Γ raw 0 t xs ds z) (endSort : Reduces Γ z (.sort u))
     (m : EnvModel V env) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env)
     (φ : ConLeche.Name → Nat) (w : World) (σ : Nat → V) (sc : Scoped w.available t)
