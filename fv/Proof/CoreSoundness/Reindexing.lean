@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.Reindexing
+import Proof.CoreSoundness.ReindexTerm
 import Proof.CoreSoundness.Scope
 
 set_option autoImplicit false

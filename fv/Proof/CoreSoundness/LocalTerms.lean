@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.Locality
+import Spec.CoreLocality.Slices
 import Proof.CoreSoundness.Substitution
 
 set_option autoImplicit false

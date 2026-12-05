@@ -325,7 +325,6 @@ theorem HistoryModel.claims {V : Type _} [ConLeche.SetTheory V] {xs Γ n a baseE
   let ag := s.agreements
   exact ⟨publishedTypes s.model ag.environment,
     fun φ r => CoreSoundness.soundness V _ _ n s.env s.model φ ag r,
-    noUniversalRecursiveProof V _ _ n s.env s.model ag.environment ag.projection ag.projectionBodies
-      ag.structureEta ag.recursor ag.recursorDomain ag.recursorK ag.quotientLift ag.quotientInd⟩
+    noUniversalRecursiveProof V _ _ n s.env s.model ag⟩
 
 end VLean.TermAdmission

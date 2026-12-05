@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.LevelEvaluation
+import Proof.CoreSoundness.LevelEvaluation
 import Proof.CoreSoundness.Levels
 import ConLeche.Verify.Level
 
