@@ -1,5 +1,5 @@
 /-
-Array lookup, consecutive universe parameters, offsets, strict order, simplifying
+Array lookup, offsets, strict order, simplifying
 max/imax and plain and simplifying universe substitution on levels and arrays.
 Rust: rule.rs Rule::structural; rule/order.rs Rule::level_order; rule/simplify.rs
 Rule::level_simplification, Rule::simplifying_max and Rule::simplifying_imax;
@@ -52,14 +52,6 @@ inductive LOffset : Level → Level → Nat → Prop where
   | loffset_base (a : Level) (base : ∀ u : Level, a ≠ .succ u) : LOffset a a 0
   -- rule/simplify.rs Rule::level_simplification("loffset", "succ")
   | loffset_succ (a b : Level) (k : Nat) (child : LOffset a b k) : LOffset (.succ a) b (k + 1)
-
-inductive LevelParams : List Level → Nat → Prop where
-  -- rule.rs Rule::structural("lparams-nil")
-  | lparams_nil (start : Nat) : LevelParams [] start
-  -- rule.rs Rule::structural("lparams-snoc"), Rule::array
-  | lparams_snoc (p : List Level) (u : Level) (start : Nat)
-      (entry : u = .param (start + (p ++ [u]).length - 1))
-      (tail : LevelParams p start) : LevelParams (p ++ [u]) start
 
 -- The common MAX or IMAX tag in Rule::level_order.
 def joinLevel (imax : Bool) (x y : Level) : Level :=

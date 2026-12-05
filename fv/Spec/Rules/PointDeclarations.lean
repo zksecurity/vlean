@@ -1,12 +1,20 @@
 /- Ordinary admission compares the type and, when present, the body in the
 preceding context. Only a transparent definition publishes its body.
 These are the term premises of Rule::admission in rule.rs at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. -/
-import Spec.Rules.Families
+import Spec.Rules.Judgments
 import Spec.Rules.ReservedNames
 
 set_option autoImplicit false
 namespace VLean.Core.Admission
-open VLean.Core.Families (Context Closed HasSort Converts)
+abbrev Context := Environment × RecursorRows.Declarations
+
+def Closed (n : Nat) (t : Expr) : Prop := t.fvb = 0 ∧ t.lbr = 0 ∧ exprLpb t ≤ n
+
+def Converts (Γ : Context) (a b : Expr) : Prop :=
+  a = b ∨ DefEq Γ.1 Γ.2 a b false
+
+def HasSort (Γ : Context) (t : Expr) (u : Level) : Prop :=
+  ∃ a, Check Γ.1 Γ.2 t a ∧ (a = .sort u ∨ Red Γ.1 Γ.2 a (.sort u))
 
 inductive PointValue where
   | axiomDecl

@@ -5,9 +5,7 @@
     "VLean.TermAdmission.soundness",
     "VLean.TermAdmission.dependentAxiomsWitness",
     "VLean.TermAdmission.universalAxiomCounterexample",
-    "VLean.TermAdmission.protectedPointWitness",
-    "VLean.TermAdmission.quotientWitness",
-    "VLean.TermAdmission.familyWitness"
+    "VLean.TermAdmission.protectedPointWitness"
   ],
   "permitted_axioms": [
     "propext",

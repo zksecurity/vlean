@@ -191,7 +191,4 @@ abbrev Check (s : Environment) (ds : RecursorRows.Declarations) := Recursive.Che
 abbrev Infer (s : Environment) (ds : RecursorRows.Declarations) := Recursive.Infer (Recursive.Full s ds)
 abbrev DefEq (s : Environment) (ds : RecursorRows.Declarations) := Recursive.DefEq (Recursive.Full s ds)
 abbrev Normal (s : Environment) (ds : RecursorRows.Declarations) := Recursive.Normal (Recursive.Full s ds)
-abbrev NatSafe (s : Environment) (ds : RecursorRows.Declarations) := Recursive.NatSafe (Recursive.Full s ds)
-abbrev Stuck (s : Environment) (ds : RecursorRows.Declarations) := Recursive.Stuck (Recursive.Full s ds)
-abbrev StringExpansion (s : Environment) (ds : RecursorRows.Declarations) := Recursive.StringExpansion (Recursive.Full s ds)
 end VLean.Core

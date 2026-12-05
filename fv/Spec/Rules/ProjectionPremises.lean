@@ -1,5 +1,5 @@
 import Spec.Rules.ProjectionRows
-import Spec.Rules.InductiveStructural
+import Spec.Rules.PiTail
 
 set_option autoImplicit false
 namespace VLean.Core

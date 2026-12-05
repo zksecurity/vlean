@@ -17,7 +17,6 @@ namespace VLean.Core.Examples
 def propSort : Expr := .sort .zero
 def typeSort : Expr := .sort (.succ .zero)
 def identity : Expr := .lam typeSort (.bvar 0)
-def identityType : Expr := .pi typeSort typeSort
 
 def env : Environment where
   kind c := if c = 0 then .definition else .axiomSlot

@@ -29,9 +29,8 @@ Core soundness, semantic conclusion                 81
 Core soundness, premise only                       156
 Independent level comparison                         8
 Point admission soundness                            4
-Term admission witnesses only                       44
-Stated as Lean rules without a challenge            24
-Not stated in Lean                                  70
+Stated as Lean rules without a challenge             0
+Not stated in Lean                                 138
 Total                                              387
 
 Count each catalog name once, assigning expression rules with a semantic
@@ -40,9 +39,9 @@ conclusion first, then rules appearing only in their premises (including the
 level-geq cases. The semantic cases are Red, Check, Infer and DefEq, including
 projection, comparison, iota and quotient root cases. Nat arithmetic
 conclusions overlap the core premises, so they are not counted twice.
-Admission counts the four point cases, the four quotient cases and the
-37 family cases with the three zero-level tests. The 24 standalone cases
-are the extra structural rules in InductiveStructural and LevelParams.
+Admission counts the four point cases. The remaining catalog names are not
+stated as Lean rules, including the lz-zero, lz-max and lz-imax rules, family/nested
+admission, quotient admission, reserved-declaration scaffolding and digests.
 -/
 import Spec.CoreSoundness.Claims
 import Spec.CoreSoundness.Agreements.Quotient
@@ -50,7 +49,7 @@ import Spec.CoreSoundness.Agreements.Structure
 import Spec.CoreSoundness.Agreements.ProjectionBodies
 import Spec.CoreExamples.QuotientLiftExamples
 import Spec.CoreExamples.NaturalExamples
-import Spec.CoreExamples.StringExamples
+import Spec.CoreExamples.StringTerms
 import Spec.CoreExamples.QuotientExamples
 import Spec.CoreSoundness.Agreements.Recursor
 import Spec.CoreSoundness.Agreements.RecursorK

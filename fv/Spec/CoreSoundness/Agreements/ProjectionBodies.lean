@@ -1,6 +1,6 @@
 import Spec.CoreSoundness.Agreements.Projection
 import Spec.Rules.ProjectionPremises
-import Spec.Rules.InductiveStructural
+import Spec.Rules.PiTail
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness

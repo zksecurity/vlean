@@ -10,7 +10,6 @@ import Spec.Rules.Judgments
 
 import Spec.CoreExamples.NaturalExamples
 import Spec.CoreExamples.Examples
-import Spec.CoreExamples.StringExamples
 
 set_option autoImplicit false
 

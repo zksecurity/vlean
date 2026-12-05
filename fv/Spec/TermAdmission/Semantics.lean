@@ -18,27 +18,6 @@ noncomputable def evaluate (V : Type _) [ConLeche.SetTheory V] (M : ConLeche.Nam
     (ps : List ConLeche.Name) (vs : List Nat) (e : Expr) : V :=
   eval M (ConLeche.Level.assign ps vs) ConLeche.σ₀ ConLeche.ρ₀ (term (declarationNames n ps) id e)
 
-/-- The declarations identify the family members, the owner of every constructor,
-and the ordered equations of every recursor. The checker computes the firing
-mode when installing a recursor. -/
-def StoresFamily (n : Names) (E : ConLeche.Env) (b : Families.Block) : Prop :=
-  ∀ e ∈ b.entries, ∃ ci, E.find? (n.constant e.constant.index) = some ci ∧
-    let cv := ci.toConstantVal
-    cv.levelParams.Nodup ∧ cv.levelParams.length = e.universes ∧
-    cv.type = term (declarationNames n cv.levelParams) id e.constant.type ∧
-    match e.position, ci with
-    | .former i, .indInfo _ caps => ∃ m, b.members[i]? = some m ∧
-        caps.all = b.members.map (fun x => n.constant x.former.index) ∧
-        caps.nparams = b.numParams ∧ caps.nIdx = m.numIndices ∧ caps.eta = m.eta b ∧
-        caps.ctors = m.ctors.map (fun x => n.constant x.index)
-    | .ctor i j, .ctorInfo _ np nf parent => ∃ m c, b.members[i]? = some m ∧ m.ctors[j]? = some c ∧
-        np = b.numParams ∧ nf = c.numFields ∧ parent = n.constant m.former.index
-    | .recursor i, .recInfo _ major pre k rs => ∃ m, b.members[i]? = some m ∧
-        pre = b.recPrefix ∧ major = pre + m.numIndices ∧ k = m.isK ∧
-        rs.map (fun r => (r.ctor, r.nfields, r.rhs)) = m.ctors.map (fun c =>
-          (n.constant c.index, c.numFields, term (declarationNames n cv.levelParams) id c.rhs))
-    | _, _ => False
-
 /-- An interpretation of the earlier declarations realizes each axiom by the
 given value, interprets every point body by its denotation and stores each
 declared type at its assigned name. Auxiliary declarations may also be present. -/
@@ -46,10 +25,6 @@ def Interprets (V : Type _) [ConLeche.SetTheory V] (prior : List Declaration) (n
     (E : ConLeche.Env) (m : EnvModel V E) (a : Nat → List Nat → V) : Prop :=
   (∀ i name, canonical prior i = some name → name ∈ Reserved.protectedNames → n.constant i = name) ∧
   (∀ i j, n.constant i = n.constant j → i = j) ∧
-  (∀ b, Declaration.family b ∈ prior → StoresFamily n E b) ∧
-  (∀ q, Declaration.quotient q ∈ prior → ∃ ci, E.find? (n.constant q.index) = some ci ∧
-    ConLeche.quotPinHit q.quotKind ci.toConstantVal = true ∧
-    ci = ConLeche.quotAt q.quotKind ci.toConstantVal) ∧
   ∀ p, Declaration.point p ∈ prior →
     ∃ ci, E.find? (n.constant p.index) = some ci ∧ ci.toConstantVal.levelParams.length = p.universes ∧
       ci.toConstantVal.type = term (declarationNames n ci.toConstantVal.levelParams) id p.type ∧
@@ -72,18 +47,14 @@ def Sequential (V : Type _) [ConLeche.SetTheory V] :
             vs.length = p.universes → v vs ∈ˢ evaluate V m.M n ps vs p.type) ∧
             Sequential V rest (d :: prior) (fun i => if i = p.index then v else a i)
       else Sequential V rest (d :: prior) a
-    | _ => Sequential V rest (d :: prior) a
 
-/-- The declarations whose installation is covered by soundness. A quotient
-step still requires a canonical Eq, which a covered history cannot supply. -/
+/-- Ordinary points and the four authenticated protected definitions. -/
 def Covered : Declaration → Prop
   | .point p => p.name ∈ Reserved.protectedNames →
       p.name ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
         .str .anonymous "semiOutParam", ConLeche.eagerReduceName]
-  | .quotient _ => True
-  | .family _ => False
 
-def PublishedTypes (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (n : Names)
+def PublishedTypes (V : Type _) [ConLeche.SetTheory V] (Γ : Context) (n : Names)
     (E : ConLeche.Env) (m : EnvModel V E) : Prop :=
   ∀ i u t q, Γ.1.constType i u t q →
     ∃ ci, E.find? (n.constant i) = some ci ∧ ci.toConstantVal.levelParams.length = u ∧
