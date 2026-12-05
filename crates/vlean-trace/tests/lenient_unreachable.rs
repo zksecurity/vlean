@@ -1,6 +1,7 @@
 //! The lenient switches of `vlean_trace::lenient` (`DESIGN.md` section 11.10, `PORT.md`) are
 //! test-only: the scope that sets them exists only with the cargo feature `lenient-admission`,
 //! only dev-dependencies enable that feature, and no non-test source enters a lenient scope.
+//! The separate sound certificate-fixture feature is also restricted to dev-dependencies.
 use std::{fs, path::Path};
 
 fn sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
@@ -37,11 +38,13 @@ fn lenient_scopes_are_entered_only_by_tests() {
                 if line.starts_with('[') {
                     section = line;
                 }
-                if line.contains("lenient-admission")
-                    && section != "[dev-dependencies]"
-                    && !(relative == "vlean-trace/Cargo.toml" && section == "[features]")
-                {
-                    offenders.push(format!("{relative}: {line}"));
+                for feature in ["lenient-admission", "certificate-test-support"] {
+                    if line.contains(feature)
+                        && section != "[dev-dependencies]"
+                        && !(relative == "vlean-trace/Cargo.toml" && section == "[features]")
+                    {
+                        offenders.push(format!("{relative}: {line}"));
+                    }
                 }
             }
             continue;

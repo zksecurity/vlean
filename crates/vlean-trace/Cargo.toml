@@ -21,6 +21,8 @@ serde = { workspace = true }
 
 [features]
 recorder-metrics = []
+# Sound alternative selection for fixture regeneration; enabled only by checker dev-dependencies.
+certificate-test-support = []
 # Test-only switches of `lenient` (adversarial certificates, DESIGN.md section 11.10). Enabled
 # only by the trusted checkers' dev-dependencies; never enable it for a binary.
 lenient-admission = []

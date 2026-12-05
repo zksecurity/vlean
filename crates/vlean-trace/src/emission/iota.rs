@@ -238,7 +238,7 @@ impl Recording {
             self.scope = saved;
             let former = former?;
             // Explicit test-support choice; ordinary emission always keeps its preferred route.
-            #[cfg(feature = "lenient-admission")]
+            #[cfg(feature = "certificate-test-support")]
             let former = if self.prefer_literal_iota_certificates
                 && matches!(name, "red-iota-succ" | "red-iota-string")
             {

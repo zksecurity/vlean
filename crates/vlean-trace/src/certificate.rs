@@ -1352,7 +1352,7 @@ pub fn emit_selected(
 
 /// Test support for regenerating the literal iota certificate-alternative fixtures.
 /// The normal entry point never sets this option, even when the feature is enabled.
-#[cfg(feature = "lenient-admission")]
+#[cfg(feature = "certificate-test-support")]
 pub fn emit_selected_preferring_literal_iota_certificates(
     env: Env,
     decls: Vec<Declaration>,
@@ -1378,11 +1378,11 @@ fn emit_selected_with_iota_choice(
     }
     let mut found = HashSet::new();
     let mut batch = Batch::new(boundary);
-    #[cfg(feature = "lenient-admission")]
+    #[cfg(feature = "certificate-test-support")]
     {
         batch.recording.prefer_literal_iota_certificates = prefer_literal_certificates;
     }
-    #[cfg(not(feature = "lenient-admission"))]
+    #[cfg(not(feature = "certificate-test-support"))]
     assert!(!prefer_literal_certificates);
     for d in decls {
         match d {
