@@ -591,79 +591,83 @@ fn guarded_lambda_check_and_k_sort_reduction_require_the_exact_provider() {
             assert_eq!(refusal.failing, ["defeq-unit".to_owned()].into());
             assert!(refusal.unbalanced.is_empty());
 
-            // Suppress the derived lambda test as well as the serialized gate.
+            // Suppress either derived tag test as well as the serialized gate.
             // Keep the genuine authenticated expression kinds.
             use vlean_circuit::air::{Bus, Cell, Column};
-            let mut traces = m.traces(&cert);
-            let (air, rows) = rule_rows(&m.circuit, &traces, "defeq-unit");
-            let vlean_circuit::Table::Single(spec) = &m.circuit.tables()[air - IMPORTS_AIR] else {
-                unreachable!()
-            };
-            let matrix = &mut traces[air].as_mut().unwrap().matrix;
-            let check = spec.input_column("check_lambda").unwrap();
-            let index = *rows
-                .iter()
-                .find(|&&i| matrix.values[i * matrix.width + check] == F::ONE)
-                .unwrap();
-            let cells = &mut matrix.values[index * matrix.width..(index + 1) * matrix.width];
-            let mut layout = (**spec).clone();
-            let b = layout.input("b");
-            let kind = spec
-                .columns()
-                .iter()
-                .position(|c| matches!(c,Column::Record(Bus::Expr,e,0) if e==&b))
-                .unwrap();
-            let zero=spec.columns().iter().position(|c|matches!(c,Column::Zero(e) if {
+            for guard in ["b", "B"] {
+                let mut traces = m.traces(&cert);
+                let (air, rows) = rule_rows(&m.circuit, &traces, "defeq-unit");
+                let vlean_circuit::Table::Single(spec) = &m.circuit.tables()[air - IMPORTS_AIR]
+                else {
+                    unreachable!()
+                };
+                let matrix = &mut traces[air].as_mut().unwrap().matrix;
+                let check = spec.input_column("check_lambda").unwrap();
+                let index = *rows
+                    .iter()
+                    .find(|&&i| matrix.values[i * matrix.width + check] == F::ONE)
+                    .unwrap();
+                let cells = &mut matrix.values[index * matrix.width..(index + 1) * matrix.width];
+                let mut layout = (**spec).clone();
+                let b = layout.input(guard);
+                let kind = spec
+                    .columns()
+                    .iter()
+                    .position(|c| matches!(c,Column::Record(Bus::Expr,e,0) if e==&b))
+                    .unwrap();
+                let zero=spec.columns().iter().position(|c|matches!(c,Column::Zero(e) if {
                 e.eval(|cell|match cell {Cell::Local(i) if i==kind=>F::ONE,_=>F::ZERO}) -
                 e.eval(|_|F::ZERO)==F::ONE
                 && e.eval(|cell| match cell { Cell::Local(i)=>cells[i], _=>unreachable!()})==F::ZERO
             })).unwrap();
-            assert_eq!(cells[zero], F::ONE);
-            cells[zero] = F::ZERO;
-            cells[check] = F::ZERO;
-            use p3_field::PrimeField32;
-            for (i, column) in spec.columns().iter().enumerate() {
-                let eval = |e: &vlean_circuit::air::E| {
-                    e.eval(|cell| match cell {
-                        Cell::Local(i) => cells[i],
-                        _ => unreachable!(),
-                    })
-                };
-                cells[i] = match column {
-                    Column::Product(a, b) => eval(a) * eval(b),
-                    Column::Low(e) => F::from_u32(eval(e).as_canonical_u32() & 0xffff),
-                    Column::High(e) => F::from_u32(eval(e).as_canonical_u32() >> 16),
-                    _ => cells[i],
-                };
+                assert_eq!(cells[zero], F::ONE);
+                cells[zero] = F::ZERO;
+                cells[check] = F::ZERO;
+                use p3_field::PrimeField32;
+                for (i, column) in spec.columns().iter().enumerate() {
+                    let eval = |e: &vlean_circuit::air::E| {
+                        e.eval(|cell| match cell {
+                            Cell::Local(i) => cells[i],
+                            _ => unreachable!(),
+                        })
+                    };
+                    cells[i] = match column {
+                        Column::Product(a, b) => eval(a) * eval(b),
+                        Column::Low(e) => F::from_u32(eval(e).as_canonical_u32() & 0xffff),
+                        Column::High(e) => F::from_u32(eval(e).as_canonical_u32() >> 16),
+                        _ => cells[i],
+                    };
+                }
+                let dag = &m.vk.inner.per_air[air].symbolic_constraints.constraints;
+                let values = vlean_prove::kernel::interactions::eval_all(
+                    &dag.nodes,
+                    cells,
+                    cells,
+                    &[],
+                    false,
+                    false,
+                );
+                let residuals: Vec<_> = dag
+                    .constraint_idx
+                    .iter()
+                    .map(|&i| values[i])
+                    .filter(|&v| v != F::ZERO)
+                    .collect();
+                // The authenticated tag matches LAM (b) or PI (B).
+                // In either half, inv * diff = 1 - zero is violated.
+                assert_eq!(
+                    residuals,
+                    [-F::ONE],
+                    "defeq-unit forged non-lambda tag test"
+                );
+                super::super::premise_controls::reject_exact(
+                    &m,
+                    &traces,
+                    &["defeq-unit"],
+                    &[Bus::Check, Bus::Range, Bus::Range12],
+                    &format!("defeq-unit {guard} check gate"),
+                );
             }
-            let dag = &m.vk.inner.per_air[air].symbolic_constraints.constraints;
-            let values = vlean_prove::kernel::interactions::eval_all(
-                &dag.nodes,
-                cells,
-                cells,
-                &[],
-                false,
-                false,
-            );
-            let residuals: Vec<_> = dag
-                .constraint_idx
-                .iter()
-                .map(|&i| values[i])
-                .filter(|&v| v != F::ZERO)
-                .collect();
-            // The tag matches LAM, so inv * diff = 1 - zero is violated.
-            assert_eq!(
-                residuals,
-                [-F::ONE],
-                "defeq-unit forged non-lambda tag test"
-            );
-            super::super::premise_controls::reject_exact(
-                &m,
-                &traces,
-                &["defeq-unit"],
-                &[Bus::Check, Bus::Range, Bus::Range12],
-                "defeq-unit lambda check gate",
-            );
         }
         cert.rules
             .last_mut()

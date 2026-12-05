@@ -28,7 +28,8 @@ const IOTA_CERTIFICATE: &[(&str, &str, &str, usize)] = &[
 // These frozen certificates use the same kernel inputs with the derivable
 // IotaCertificate alternative selected instead: NatGuards.lean/iotaSucc and
 // Step6String.lean/stringIota. The untrusted materializer bypassed its preferred
-// FormerPositive choice when recording these fixtures. They are replayed and checked
+// FormerPositive choice through the feature-gated regeneration API below.
+// They are replayed and checked
 // by the production AIR before any negative control is constructed.
 const LITERAL_CERTIFICATES: &[(&str, &[u8], usize)] = &[
     (
@@ -45,6 +46,63 @@ const LITERAL_CERTIFICATES: &[(&str, &[u8], usize)] = &[
 
 fn literal_certificate(bytes: &[u8]) -> Certificate {
     Certificate::read(bytes, vlean_cert::Format::Bincode, 32 * 1024 * 1024).unwrap()
+}
+
+fn positive_literal_certificate(cert: &Certificate) -> Certificate {
+    let mut positive = cert.clone();
+    for r in &mut positive.rules {
+        if matches!(r.rule.as_str(), "red-iota-succ" | "red-iota-string") {
+            let family = number(r, "family_slot");
+            let q = cert
+                .rules
+                .iter()
+                .find(|p| p.rule == "former-positive" && number(p, "c") == family)
+                .unwrap()
+                .rank
+                .unwrap();
+            let index = if r.rule == "red-iota-succ" { 5 } else { 6 };
+            set(r, "certificate", 0);
+            set(r, &format!("premise_{index}_rank"), q);
+        }
+    }
+    positive
+}
+
+#[test]
+fn saved_literal_alternatives_regenerate_from_kernel_inputs() {
+    for (source, name, bytes) in [
+        (
+            include_str!("../../../../../tests/lean/NatGuards.ndjson"),
+            "iotaSucc",
+            LITERAL_CERTIFICATES[0].1,
+        ),
+        (string::SOURCE, "stringIota", LITERAL_CERTIFICATES[1].1),
+    ] {
+        let (env, decls, mut importer) = env::load_with_import(Cursor::new(source)).unwrap();
+        let boundary = Boundary::from_export(&env, &decls, &mut importer).unwrap();
+        let cert = vlean_trace::certificate::emit_selected_preferring_literal_iota_certificates(
+            env,
+            decls,
+            boundary,
+            &[name.to_owned()],
+        )
+        .unwrap();
+        let mut regenerated = vec![];
+        cert.write(&mut regenerated, vlean_cert::Format::Bincode)
+            .unwrap();
+        assert_eq!(
+            regenerated, bytes,
+            "{name}: saved certificate must be reproducible"
+        );
+        vlean_refcheck::check(&cert).unwrap();
+        let m = Mutations::new();
+        m.honest(&cert);
+        // Both derivations are available in these data families: flipping back is
+        // valid and must select the existing FormerPositive provider.
+        let positive = positive_literal_certificate(&cert);
+        vlean_refcheck::check(&positive).unwrap();
+        m.honest(&positive);
+    }
 }
 
 pub(super) fn reject_exact(
@@ -97,7 +155,11 @@ fn with_field<'a>(cert: &'a mut Certificate, rule: &str, field: &str) -> &'a mut
 fn reject(m: &Mutations, cert: &Certificate, reason: &str, expected: Expect, label: &str) {
     let error = vlean_refcheck::check(cert).expect_err(label).to_string();
     assert!(error.contains(reason), "{label}: {error}");
-    m.reject(&m.traces(cert), expected, label);
+    let traces = m.traces(cert);
+    match expected {
+        Expect::Bus(bus) => reject_exact(m, &traces, &[], &[bus], label),
+        Expect::Air(air) => reject_exact(m, &traces, &[air], &[], label),
+    }
 }
 
 fn relabel(row: &mut RuleInstance, name: &str, omitted: &[&str]) {

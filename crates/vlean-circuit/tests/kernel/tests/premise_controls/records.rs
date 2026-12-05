@@ -55,6 +55,25 @@ impl<'a> Control<'a> {
             .constraints;
         let values = eval_all(&dag.nodes, row, row, &[], false, false);
         use p3_field::PrimeField32;
+        let failed_indices: Vec<_> = dag
+            .constraint_idx
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &node)| (values[node] != F::ZERO).then_some(i))
+            .collect();
+        let expected_indices: Vec<usize> = include_str!("constraint-indices.tsv")
+            .lines()
+            .filter(|l| !l.starts_with('#'))
+            .find_map(|l| {
+                let mut fields = l.split('\t');
+                (fields.next()? == rule && fields.next()? == label)
+                    .then(|| serde_json::from_str(fields.next().unwrap()).unwrap())
+            })
+            .unwrap_or_else(|| panic!("missing constraint identity for {rule}: {label}"));
+        assert_eq!(
+            failed_indices, expected_indices,
+            "{rule} {label}: constraint indices"
+        );
         let mut failed: Vec<_> = dag
             .constraint_idx
             .iter()
@@ -95,6 +114,27 @@ impl<'a> Control<'a> {
 
     fn pin(&self, rule: &str, slot_name: &str, nonempty: &vlean_cert::AxiomSet) {
         let slot = F::from_usize(nested::slot_named(&self.cert, slot_name));
+        let (air, rows) = rule_rows(&self.m.circuit, &self.traces, rule);
+        let matrix = &self.traces[air].as_ref().unwrap().matrix;
+        let cells = &matrix.values[rows[0] * matrix.width..(rows[0] + 1) * matrix.width];
+        let dag = &self.m.vk.inner.per_air[air].symbolic_constraints;
+        let values = eval_all(&dag.constraints.nodes, cells, cells, &[], false, false);
+        let mut addresses = 0;
+        for it in dag.interactions.iter().filter(|it| {
+            it.bus_index == Bus::Address.index()
+                && it.count_weight == 1
+                && values[it.count] == F::ONE
+        }) {
+            addresses += 1;
+            // Every address limb is a compile-time constant, so a matching
+            // alternative provider cannot turn a changed limb into a valid row.
+            for &node in &it.message[1..] {
+                assert!(matches!(dag.constraints.nodes[node],
+                    openvm_stark_backend::air_builders::symbolic::SymbolicExpressionNode::Constant(_)),
+                    "{rule}: pinned address must have no witness cell");
+            }
+        }
+        assert!(addresses > 0, "{rule}: expected a pinned-address read");
         let new_id = self
             .cert
             .stores
@@ -346,9 +386,11 @@ fn the_empty_parameter_pair_requires_both_empty_arrays() {
         let (traces, missing) =
             vlean_prove::kernel::witness::build(&m.circuit, &bad, &m.vk).unwrap();
         assert!(missing.is_empty(), "{field}: {missing:?}");
-        m.reject(
+        reject_exact(
+            &m,
             &traces,
-            Expect::Air("parameter-pairs-nil"),
+            &["parameter-pairs-nil"],
+            &[],
             &format!("parameter-pairs-nil {field}"),
         );
     }

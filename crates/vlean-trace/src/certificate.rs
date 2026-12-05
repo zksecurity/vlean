@@ -1342,10 +1342,32 @@ impl<'a> Materializer<'a> {
 /// Check exactly the named declarations; all other addressed declarations are explicit imports.
 /// No fallback silently converts a requested export to an import.
 pub fn emit_selected(
+    env: Env,
+    decls: Vec<Declaration>,
+    boundary: Boundary,
+    names: &[String],
+) -> R<c::Certificate> {
+    emit_selected_with_iota_choice(env, decls, boundary, names, false)
+}
+
+/// Test support for regenerating the literal iota certificate-alternative fixtures.
+/// The normal entry point never sets this option, even when the feature is enabled.
+#[cfg(feature = "lenient-admission")]
+pub fn emit_selected_preferring_literal_iota_certificates(
+    env: Env,
+    decls: Vec<Declaration>,
+    boundary: Boundary,
+    names: &[String],
+) -> R<c::Certificate> {
+    emit_selected_with_iota_choice(env, decls, boundary, names, true)
+}
+
+fn emit_selected_with_iota_choice(
     mut env: Env,
     decls: Vec<Declaration>,
     boundary: Boundary,
     names: &[String],
+    prefer_literal_certificates: bool,
 ) -> R<c::Certificate> {
     if names.is_empty() {
         return error("at least one export must be selected");
@@ -1356,6 +1378,12 @@ pub fn emit_selected(
     }
     let mut found = HashSet::new();
     let mut batch = Batch::new(boundary);
+    #[cfg(feature = "lenient-admission")]
+    {
+        batch.recording.prefer_literal_iota_certificates = prefer_literal_certificates;
+    }
+    #[cfg(not(feature = "lenient-admission"))]
+    assert!(!prefer_literal_certificates);
     for d in decls {
         match d {
             Declaration::Simple(c) => {

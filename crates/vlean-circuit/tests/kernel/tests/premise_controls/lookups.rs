@@ -55,17 +55,39 @@ impl<'a> Lookups<'a> {
         let values =
             interactions::eval_all(&dag.constraints.nodes, cells, cells, &[], false, false);
         let message = fields.iter().copied().map(F::from_u64).collect::<Vec<_>>();
-        assert!(
-            dag.interactions.iter().any(|it| it.bus_index == bus.index()
-                && it.count_weight == 1
-                && values[it.count] == F::ONE
-                && it
-                    .message
-                    .iter()
-                    .map(|&i| values[i])
-                    .eq(message.iter().copied())),
-            "{label}: missing from selected consumer row"
-        );
+        let interaction = dag
+            .interactions
+            .iter()
+            .find(|it| {
+                it.bus_index == bus.index()
+                    && it.count_weight == 1
+                    && values[it.count] == F::ONE
+                    && it
+                        .message
+                        .iter()
+                        .map(|&i| values[i])
+                        .eq(message.iter().copied())
+            })
+            .unwrap_or_else(|| panic!("{label}: missing from selected consumer row"));
+        // These are constants of the compiled rule, with no witness cell to mutate.
+        // Checking evaluated messages alone would also accept a mutable cell that
+        // merely happened to contain the expected constant in this certificate.
+        let constants: Vec<usize> = if bus == Bus::Address {
+            (1..fields.len()).collect()
+        } else if bus == Bus::IndData && matches!(row.rule.as_str(), "red-proj" | "red-proj-string")
+        {
+            vec![2, 3] // zero indices and exactly one constructor
+        } else {
+            vec![]
+        };
+        for i in constants {
+            assert!(
+                matches!(&dag.constraints.nodes[interaction.message[i]],
+                openvm_stark_backend::air_builders::symbolic::SymbolicExpressionNode::Constant(v)
+                if *v == message[i]),
+                "{label}: field {i} must be a compile-time constant"
+            );
+        }
 
         let mut counts = self.counts.clone();
         let count = counts.get_mut(&(bus.index(), message)).expect(&label);
@@ -255,9 +277,12 @@ fn iota_reads_constructor_and_recursor_data_and_the_major_telescope() {
 fn literal_iota_certificate_alternatives_require_their_selected_messages() {
     let m = Mutations::new();
     for &(rule, bytes, first) in LITERAL_CERTIFICATES {
-        let data = Lookups::new(&m, literal_certificate(bytes));
-        assert_eq!(number(data.row(rule), "certificate"), 1, "{rule}");
-        data.iota(rule, first);
+        let cert = literal_certificate(bytes);
+        for (route, cert) in [(1, cert.clone()), (0, positive_literal_certificate(&cert))] {
+            let data = Lookups::new(&m, cert);
+            assert_eq!(number(data.row(rule), "certificate"), route, "{rule}");
+            data.iota(rule, first);
+        }
     }
 }
 

@@ -184,6 +184,8 @@ pub struct Recording {
     last_admission_rank: u64,
     arena_retention: Option<crate::expr::ArenaRetention>,
     certificate: bool,
+    #[cfg(feature = "lenient-admission")]
+    pub(crate) prefer_literal_iota_certificates: bool,
     providers: providers::Providers,
     judgments: Option<Judgments>,
     memo: HashMap<MemoKey, u64>,
@@ -500,6 +502,8 @@ impl Default for Recording {
             last_admission_rank: 0,
             arena_retention: None,
             certificate: false,
+            #[cfg(feature = "lenient-admission")]
+            prefer_literal_iota_certificates: false,
             providers: Default::default(),
             judgments: None,
             memo: HashMap::new(),
