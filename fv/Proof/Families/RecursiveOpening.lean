@@ -35,6 +35,13 @@ structure RecursiveOpening (b : Block) (member : Member) (c : Constructor) (G : 
   frame : FieldOpeningAt (declarationNames n b.recFormals) depths params fields fieldDomains openedType
   fieldSorts : ∀ a ∈ fieldDomains, ∃ l, HasSort G a l ∧ (Zero result ∨ Leq l result)
   uniform : ∀ a ∈ fieldDomains, Uniform a [recursiveFamily b member] params (universes b.numUniverses b.large.toNat)
+  walkedDomains : List Expr
+  recursiveFields : List Expr
+  resultExprs : List Expr
+  separated : RecursiveSeparation fields walkedDomains recursiveFields resultExprs
+  walkedCertificate : ∃ ann depth motive recApp hyps calls bit,
+    RecursiveFields ann G b member params depth motive recApp fields fieldDomains hyps calls walkedDomains recursiveFields bit
+
 
 theorem RecursiveFields.uniformDomains {ann Γ b m params depth motive recApp fields domains hyps calls walked recursiveFields bit}
     (fold : RecursiveFields ann Γ b m params depth motive recApp fields domains hyps calls walked recursiveFields bit) :
@@ -72,7 +79,7 @@ theorem RecursiveConstructor.opening {b : Block} {m : Member} {c : Constructor} 
   let T := (c.toConstant.translate n (familyFormals b.numUniverses)).type
   let ns := declarationNames n b.recFormals
   let us := (familyFormals b.numUniverses).map ConLeche.Level.param
-  obtain ⟨shifted,fs,pd,fd,ix,_,_,_,_,_,_,sorts,op,⟨ls,fields,_⟩,fold,_,_⟩ := h.shape
+  obtain ⟨shifted,fs,pd,fd,ix,hyps,calls,walked,recurFields,_,_,sorts,op,⟨ls,fields,_⟩,fold,separation,_,_⟩ := h.shape
   obtain ⟨sub,opened,lp,lf,li,order,following,absent,clearIx⟩ := op
   have fv : T.hasFvar = false := by
     have noVar (e : Expr) (h : e.fvb = 0) : (term (declarationNames n (familyFormals b.numUniverses)) id e).hasFvar = false := by
@@ -98,7 +105,7 @@ theorem RecursiveConstructor.opening {b : Block} {m : Member} {c : Constructor} 
       exact ⟨op,dom,fun a _ => noMembers _,fun a ha => occurrenceAtRoot ns inj index (clearIx a ha)⟩)
   rw [lf] at hr
   obtain ⟨bs,indices,stored,lenStored⟩ := storedIndexedSpine _ _ _ _ fv bv hp hr
-  refine ⟨⟨fs,fd,B,raw,rawIndices,bs,indices,i,injI,lf,len.trans li,hp,hr,clearIndices,stored,lenStored.trans (len.trans li),frame,?_,fold.uniformDomains⟩⟩
+  refine ⟨⟨fs,fd,B,raw,rawIndices,bs,indices,i,injI,lf,len.trans li,hp,hr,clearIndices,stored,lenStored.trans (len.trans li),frame,?_,fold.uniformDomains,walked,recurFields,ix,separation,⟨annotations,_,_,_,hyps,calls,_,fold⟩⟩⟩
   intro a ha
   obtain ⟨k,hk⟩ := List.getElem?_of_mem ha
   have lt : k < sorts.length := ls ▸ (List.getElem?_eq_some_iff.mp hk).1
