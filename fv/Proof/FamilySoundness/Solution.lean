@@ -1,3 +1,5 @@
+import Proof.Families.EmptyExample
+import Proof.Families.Enumeration
 import Proof.Families.Equality
 import Spec.Rules.Reserved
 import Spec.CoreSoundness.Agreements.Environment
@@ -33,5 +35,38 @@ theorem indexedWitness :
   · exact canonicalTypes.2.2.2
   · exact .inr ⟨member,.head _,constructor,rfl,rfl,rfl,rfl,rfl⟩
   · exact .inr ⟨member,.head _,rfl,rfl,rfl⟩
+
+open Core.Families.Example.Empty in
+theorem emptyWitness :
+    let roles := Core.Admission.Reserved.roles (fun _ => none)
+    let annotations := Core.Admission.Reserved.annotations (fun _ => none)
+    ∃ (b : Block) (m : Member) (Γ : Context),
+      EmptyMember roles (withColumns Core.Admission.empty b roles) b m ∧
+      FamilyStep roles annotations Core.Admission.empty b Γ ∧
+      Γ.1.recData m.recursor.index 1 0 0 ∧
+      (∀ j f c rhs, ¬ Γ.2.recItem m.recursor.index j f c rhs) := by
+  refine ⟨block,member,_,certificate,admission,?_,?_⟩
+  · exact .inr ⟨member,.head _,rfl,rfl,rfl⟩
+  · intro j f c rhs item
+    rcases item with impossible | ⟨m,mem,d,hit,_⟩
+    · exact impossible
+    · obtain rfl : m = member := List.mem_singleton.mp mem
+      cases j <;> contradiction
+
+open Core.Families.Example.Enumeration in
+theorem directEnumerationWitness :
+    let roles := Core.Admission.Reserved.roles (fun _ => none)
+    let annotations := Core.Admission.Reserved.annotations (fun _ => none)
+    ∃ (b : Block) (m : Member) (Γ : Context) (left right : Constructor),
+      DirectMember roles annotations (withColumns Core.Admission.empty b roles) b m ∧
+      FamilyStep roles annotations Core.Admission.empty b Γ ∧
+      m.ctors = [left,right] ∧ left.index ≠ right.index ∧
+      Γ.2.recItem m.recursor.index 0 0 left.index left.rhs ∧
+      Γ.2.recItem m.recursor.index 1 0 right.index right.rhs := by
+  intro roles annotations
+  refine ⟨block,member,_,leftCtor,rightCtor,directCertificate annotations _,directAdmission annotations _,
+    rfl,by decide,?_,?_⟩
+  · exact .inr ⟨member,.head _,leftCtor,rfl,rfl,rfl,rfl,rfl⟩
+  · exact .inr ⟨member,.head _,rightCtor,rfl,rfl,rfl,rfl,rfl⟩
 
 end VLean.FamilySoundness

@@ -45,7 +45,7 @@ theorem DirectMember.closedRules {roles ann Γ b m} (direct : DirectMember roles
     ∀ c ∈ m.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs := by
   intro c mem
   obtain ⟨j,hit⟩ := List.getElem?_of_mem mem
-  obtain ⟨l,minors,_,_,len,rec,_,rows⟩ := direct.shape
+  obtain ⟨l,minors,_,_,⟨len,rec,_⟩,rows⟩ := direct.shape
   have jc := (List.getElem?_eq_some_iff.mp hit).1
   have jm : j < minors.length := len.symm ▸ jc
   let minor := minors[j]

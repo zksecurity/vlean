@@ -19,7 +19,7 @@ theorem DirectMember.typeReferences {roles ann Γ b m} (h : DirectMember roles a
     {K : Nat → Prop} (former : K m.former.index)
     (ctors : ∀ c ∈ m.ctors, Kept K c.type ∧ K c.index) :
     Kept K m.recursor.type := by
-  obtain ⟨l,minors,_,_,len,shape,_,rows⟩ := h.shape
+  obtain ⟨l,minors,_,_,⟨len,shape,_⟩,rows⟩ := h.shape
   rw [shape]
   refine ⟨⟨former,trivial⟩,keptFold ?_ ⟨former,trivial,trivial⟩⟩
   intro t ht
@@ -45,7 +45,7 @@ theorem DirectMember.replayType {roles ann Γ b member} (h : DirectMember roles 
     (ctors : let G := withTypes Γ b roles (b.formers ++ b.constructors); Agreements G.1 G.2 n F) :
     let G := withTypes Γ b roles (b.formers ++ b.constructors)
     ∃ u, Core.Check G.1 G.2 member.recursor.type (.sort u) := by
-  obtain ⟨_,_,_,_,_,_,formed,_⟩ := h.shape
+  obtain ⟨_,_,_,_,⟨_,_,formed⟩,_⟩ := h.shape
   exact replayRecursorTyping h.single fixed m ag owners scope preserve ordinary recVacant ctors
     (fun {_} _ former types _ _ => h.typeReferences former types) formed
 
@@ -62,7 +62,7 @@ theorem DirectMember.recursorSpine {roles ann Γ b m} (h : DirectMember roles an
       some (ds,.forallE
         (.const (n.constant m.former.index) ((familyFormals b.numUniverses).map .param))
         (.app (.bvar b.recPrefix) (.bvar 0))) := by
-  obtain ⟨_,minors,_,_,len,shape,_,_⟩ := h.shape
+  obtain ⟨_,minors,_,_,⟨len,shape,_⟩,_⟩ := h.shape
   let ns := declarationNames n b.recFormals
   have prefixSize : b.recPrefix = minors.length + 1 := by
     simp [Block.recPrefix,Block.constructors,h.single,h.noParams,len,List.zipIdx,Nat.add_comm]
@@ -98,11 +98,11 @@ theorem DirectMember.motiveLevel {roles ann Γ b m} (h : DirectMember roles ann 
     (tail : rest.stripPis 1 = some (idx,body)) (motive : ConLeche.motiveLevel? pre 0 body = some u) :
     u.eval φ = if b.large then ConLeche.Level.assign b.recFormals (lv φ us)
       ((declarationNames n b.recFormals).levelParam 0) else 0 := by
-  obtain ⟨_,minors,_,_,_,shape,_,_⟩ := h.shape
+  obtain ⟨_,minors,_,_,⟨_,shape,_⟩,_⟩ := h.shape
   let ns := declarationNames n b.recFormals
   obtain ⟨pos,ds,raw⟩ := h.resultType n
   refine motiveLevelFromShape n us φ len ?_ pos raw peel tail motive
-  change motiveAt (term ns id m.recursor.type) _ _
+  change unindexedMotiveAt (term ns id m.recursor.type) _ _
   rw [h.noParams,shape]
   cases flag : b.large <;>
     exact ⟨term ns id (directMajor b m),by simp [directMotive,term,level,flag,ns]⟩
@@ -113,7 +113,7 @@ theorem DirectMember.declaredConstructor {roles ann Γ b member} {o : FormerOpen
     (inj : Function.Injective n.constant) (j : Fin member.ctors.length)
     (closed : Closed b.numUniverses member.ctors[j].type) :
     Nonempty (ConstructorSyntax (o.blockShape n) 0 j) := by
-  obtain ⟨l,minors,sort,_,len,_,_,ctors⟩ := h.shape
+  obtain ⟨l,minors,sort,_,⟨len,_,_⟩,ctors⟩ := h.shape
   obtain ⟨l',decl,eq⟩ := shape
   have eqLevel : l' = l := Expr.sort.inj (decl.symm.trans sort)
   subst l'
@@ -126,7 +126,7 @@ theorem DirectMember.declaredConstructor {roles ann Γ b member} {o : FormerOpen
 theorem DirectMember.kShape {roles ann Γ b member} (h : DirectMember roles ann Γ b member)
     (n : Names) (yes : member.isK = true) :
     member.ctors.length ≤ 1 ∧ ∀ j (hj : j < member.ctors.length), member.ctors[j].numFields = 0 := by
-  obtain ⟨l,minors,_,flags,len,_,_,ctors⟩ := h.shape
+  obtain ⟨l,minors,_,flags,⟨len,_,_⟩,ctors⟩ := h.shape
   rcases flags with ⟨_,_,noK⟩ | ⟨zero,size,k⟩
   · rw [noK] at yes; contradiction
   · have one : member.ctors.length = 1 := beq_iff_eq.mp (size.symm.trans (k.symm.trans yes))

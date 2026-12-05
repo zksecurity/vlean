@@ -1,3 +1,5 @@
+import Proof.Families.EmptyAdmission
+import Proof.Families.DirectHistory
 import Proof.Families.HistoryStep
 import Proof.Families.IndexedAgreements
 
@@ -8,9 +10,12 @@ open Admission CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem
 /-- Extend the current model by an ordinary indexed family. The construction is
 independent of how the current interpretations of axioms were chosen. -/
 theorem extendIndexedFamily {V : Type _} [ConLeche.SetTheory V]
-    {xs Γ after b n a auxiliary roles annotations}
+    {xs Γ b member n a auxiliary roles annotations}
     (before : HistoryModel V xs Γ n a auxiliary) (history : Admits xs Γ)
-    (step : FamilyStep roles annotations Γ b after)
+    (family : IndexedMember roles annotations (withColumns Γ b roles) b member)
+    (indices : (b.entries.map (·.constant.index)).Nodup)
+    (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
+    (bodies : ∀ c ∈ member.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs)
     (hasIndices : ∀ member ∈ b.members, 0 < member.numIndices)
     (fresh : ∀ e ∈ b.entries, before.env.find? (n.constant e.constant.index) = none)
     (rolesNone : ∀ e ∈ b.entries, roles b e.position = none)
@@ -18,14 +23,14 @@ theorem extendIndexedFamily {V : Type _} [ConLeche.SetTheory V]
       ConLeche.reservedBasisNames.contains name = false ∧ ConLeche.litGuardNames.contains name = false ∧
         ConLeche.natOpName name = false)
     (pinned : PinnedNames (.family b :: xs) n) :
+    let after := published roles Γ b
     ∃ (E : ConLeche.Env) (m : EnvModel V E),
       (∀ k ci, before.env.find? k = some ci → E.find? k = some ci) ∧
       AgreeOn before.env before.model.M m.M ∧ LfpCover m [] ∧
       CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
       PinnedNames (.family b :: xs) n := by
-  obtain ⟨member,family,indexNames,types,bodies,rfl⟩ := step.indexedCertificate
-  have indices := hasIndices member (by simp [family.single])
+  have positiveIndices := hasIndices member (by simp [family.single])
   have inj : Function.Injective n.constant := fun _ _ => before.interprets.2.1 _ _
   have owners := (owned history).1
   have closure := prefixReferences history before.model before.agreements before.interprets.2.2.1
@@ -51,7 +56,7 @@ theorem extendIndexedFamily {V : Type _} [ConLeche.SetTheory V]
     unfold G₀
     rw [← emptyStage Γ b roles]
     exact stageClosed owners closure prior (fun _ => id) (by simp) rolesNone (by simp)
-  have idx := singleIndices family.single indexNames
+  have idx := singleIndices family.single indices
   obtain ⟨o,E,m,inst,stores,agree,_,cover⟩ :=
     family.installIndexed fixed n inj idx types bodies before.model ag₀ owners₀ scope₀ before.cover
       fresh rolesNone ordinary
@@ -62,7 +67,7 @@ theorem extendIndexedFamily {V : Type _} [ConLeche.SetTheory V]
       obtain ⟨ci,hit,nd,len,ty,_⟩ := stores e mem
       exact ⟨ci,hit,len,nd,ty⟩)
   obtain ⟨projection,bodiesAgree,structureEta⟩ :=
-    inst.projectionAgreements source indices staged
+    inst.projectionAgreements source positiveIndices staged
   obtain ⟨recursor,domain,recK⟩ := inst.recursorAgreements source family inj idx staged
   have environment : EnvironmentAgreement (published roles G₀ b).1 n E :=
     ⟨staged.environment.primitiveLookup,staged.environment.boolCtorLookup,staged.environment.natCtorLookup,
@@ -111,13 +116,19 @@ theorem extendNonrecursiveFamily {V : Type _} [ConLeche.SetTheory V]
       CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
       PinnedNames (.family b :: xs) n := by
-  obtain ⟨mem,one⟩ : ∃ member, b.members = [member] := by
-    obtain ⟨member,family,_⟩ := step.indexedCertificate
-    exact ⟨member,family.single⟩
-  by_cases zero : mem.numIndices = 0
-  · exact extendPlainFamily before history step (by simpa [one] using zero)
+  cases step with
+  | nonrecursive member family indices _ _ types bodies =>
+    by_cases zero : member.numIndices = 0
+    · exact extendPlainFamily before history family indices types bodies (by simpa [family.single] using zero)
+        fresh rolesNone ordinary pinned
+    · exact extendIndexedFamily before history family indices types bodies
+        (by simpa [family.single] using Nat.pos_of_ne_zero zero) fresh rolesNone ordinary pinned
+  | empty member family indices _ _ types =>
+    exact extendPlainFamily before history
+      (family.toIndexed annotations (types _ (formerEntry family.single))) indices types
+      (by simp [family.noConstructors]) (by simpa [family.single] using family.noIndices)
       fresh rolesNone ordinary pinned
-  · exact extendIndexedFamily before history step (by simpa [one] using Nat.pos_of_ne_zero zero)
-      fresh rolesNone ordinary pinned
+  | direct member family indices _ _ types =>
+    exact extendDirectFamily before history family indices types fresh rolesNone ordinary pinned
 
 end VLean.Core.Families

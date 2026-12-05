@@ -27,7 +27,7 @@ theorem DirectMember.semanticSplit {roles ann Γ b member} {o : FormerOpening an
   have num : b.recPrefix = member.ctors.length+1 := by
     simp [Block.recPrefix,h.single,h.noParams,Block.constructors,List.zipIdx,Nat.add_comm]
   have size : D.nP+1+D.nctors 0 = b.recPrefix := by omega
-  obtain ⟨l,minors,sort,elimination,len,ty,_,rows⟩ := h.shape
+  obtain ⟨l,minors,sort,elimination,⟨len,ty,_⟩,rows⟩ := h.shape
   obtain ⟨l',decl,eq⟩ := shape
   have eqLevel : l' = l := Expr.sort.inj (decl.symm.trans sort)
   subst l'

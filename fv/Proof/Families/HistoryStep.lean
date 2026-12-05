@@ -1,4 +1,3 @@
-import Proof.Families.EmptyAdmission
 import Proof.Families.ProjectionAgreement
 import Proof.Families.RecursorAgreement
 import Proof.Families.PrefixReferences
@@ -12,9 +11,12 @@ open Admission CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem
 /-- Extend the current model by an ordinary plain family. The construction is
 independent of how the current interpretations of axioms were chosen. -/
 theorem extendPlainFamily {V : Type _} [ConLeche.SetTheory V]
-    {xs Γ after b n a auxiliary roles annotations}
+    {xs Γ b member n a auxiliary roles annotations}
     (before : HistoryModel V xs Γ n a auxiliary) (history : Admits xs Γ)
-    (step : FamilyStep roles annotations Γ b after)
+    (family : IndexedMember roles annotations (withColumns Γ b roles) b member)
+    (indices : (b.entries.map (·.constant.index)).Nodup)
+    (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
+    (bodies : ∀ c ∈ member.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs)
     (indexFree : ∀ member ∈ b.members, member.numIndices = 0)
     (fresh : ∀ e ∈ b.entries, before.env.find? (n.constant e.constant.index) = none)
     (rolesNone : ∀ e ∈ b.entries, roles b e.position = none)
@@ -22,14 +24,14 @@ theorem extendPlainFamily {V : Type _} [ConLeche.SetTheory V]
       ConLeche.reservedBasisNames.contains name = false ∧ ConLeche.litGuardNames.contains name = false ∧
         ConLeche.natOpName name = false)
     (pinned : PinnedNames (.family b :: xs) n) :
+    let after := published roles Γ b
     ∃ (E : ConLeche.Env) (m : EnvModel V E),
       (∀ k ci, before.env.find? k = some ci → E.find? k = some ci) ∧
       AgreeOn before.env before.model.M m.M ∧ LfpCover m [] ∧
       CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
       PinnedNames (.family b :: xs) n := by
-  obtain ⟨member,admitted,indexNames,types,bodies,rfl⟩ := step.indexedCertificate
-  have family := admitted.toPlain (indexFree member (by simp [admitted.single]))
+  have family := family.toPlain (indexFree member (by simp [family.single]))
   have inj : Function.Injective n.constant := fun _ _ => before.interprets.2.1 _ _
   have owners := (owned history).1
   have closure := prefixReferences history before.model before.agreements before.interprets.2.2.1
@@ -55,7 +57,7 @@ theorem extendPlainFamily {V : Type _} [ConLeche.SetTheory V]
     unfold G₀
     rw [← emptyStage Γ b roles]
     exact stageClosed owners closure prior (fun _ => id) (by simp) rolesNone (by simp)
-  have idx := singleIndices family.single indexNames
+  have idx := singleIndices family.single indices
   obtain ⟨o,E,m,inst,stores,agree,_,cover⟩ :=
     family.install fixed n inj idx types bodies before.model ag₀ owners₀ scope₀ before.cover
       fresh rolesNone ordinary

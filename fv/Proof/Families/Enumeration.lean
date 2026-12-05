@@ -1,4 +1,5 @@
 import Spec.Rules.Admitted
+import Spec.Rules.Families.Direct
 import Proof.Families.ExampleTyping
 import Proof.Families.ExampleLevels
 import Proof.Families.Plain
@@ -203,5 +204,57 @@ theorem admission (annotations : Nat → Option Nat) (base : Context) :
     change c ∈ [leftCtor,rightCtor] at hc
     simp only [List.mem_cons,List.mem_nil_iff,or_false] at hc
     rcases hc with rfl | rfl <;> exact ⟨rfl,rfl,by decide⟩
+
+/-- The same two-constructor declaration exercises the distinct direct
+certificate, including its per-equation openings. -/
+theorem directCertificate (annotations : Nat → Option Nat) (base : Context) :
+    DirectMember witnessRoles annotations (withColumns base block witnessRoles) block member := by
+  let Γ := withColumns base block witnessRoles
+  refine ⟨rfl,rfl,rfl,rfl,by decide,?_⟩
+  let leftType := Expr.app (.bvar 0) left
+  let rightType := Expr.app (.bvar 1) right
+  refine ⟨typeSort,[leftType,rightType],rfl,Or.inl ⟨.lp_succ _,rfl,rfl⟩,⟨rfl,rfl,recursorFormed Γ⟩,?_⟩
+  have one (c : Constructor) (j d k : Nat) (t : Expr) (minor : Expr)
+      (ty : c.type = choice) (noFields : c.numFields = 0)
+      (binderType : t = .app motive (.const c.index []))
+      (ruleEq : c.rhs = rhs k) (closes : CloseLam Abs (.fvar d t) pre (rhs k))
+      (selects : pre.reverse[k]? = some (.fvar d t))
+      (minorEq : minor = directMinor (.const c.index []) j none)
+      (lambdaShape : LamPrefix member.recursor.type c.rhs 3 (directMinorBody 2 j none)) :
+      DirectConstructor annotations Γ (withTypes Γ block witnessRoles block.entries) block member typeSort j c minor := by
+    refine ⟨⟨none,.nullary noFields ty,minorEq,lambdaShape⟩,pre,[],.fvar d t,⟨rfl,noFields.symm,?_,?_,?_⟩⟩
+    · exact .locals_after_snoc [motive,leftMinor] _ _ _ (by decide) (by decide)
+        (.locals_after_snoc [motive] _ _ _ (by decide) (by decide)
+          (.locals_after_snoc [] _ _ _ (by decide) (by decide) (.locals_after_nil _)))
+    · exact ruleEq.symm ▸ closes
+    · obtain ⟨_,fields,_,_,_,_,_,_,_,_,count,_,_,_,_,_,_,_,_,check⟩ :=
+        (minorRule annotations Γ c d k t ty noFields binderType ruleEq closes selects).shape
+      have empty := List.length_eq_zero_iff.mp (count.trans noFields)
+      exact ⟨by simpa only [empty,List.append_nil,List.nil_append] using check⟩
+  intro j c minor hc hm
+  cases j with
+  | zero =>
+    obtain rfl := Option.some.inj hc
+    obtain rfl := Option.some.inj hm
+    exact one leftCtor 0 1 1 _ leftType rfl rfl rfl rfl leftRule rfl rfl
+      (.lam_prefix_step _ _ _ _ _ (.lam_prefix_step _ _ _ _ _
+        (.lam_prefix_step _ _ _ _ _ (.lam_prefix_nil _ _))))
+  | succ j =>
+    cases j with
+    | zero =>
+      obtain rfl := Option.some.inj hc
+      obtain rfl := Option.some.inj hm
+      exact one rightCtor 1 2 0 _ rightType rfl rfl rfl rfl rightRule rfl rfl
+        (.lam_prefix_step _ _ _ _ _ (.lam_prefix_step _ _ _ _ _
+          (.lam_prefix_step _ _ _ _ _ (.lam_prefix_nil _ _))))
+    | succ j => simp [member] at hc
+
+theorem directAdmission (annotations : Nat → Option Nat) (Γ : Context) :
+    FamilyStep witnessRoles annotations Γ block (published witnessRoles Γ block) :=
+  .direct member (directCertificate annotations Γ) (by decide) (by decide) rfl (by
+    intro e he
+    change e ∈ [formerEntry,leftEntry,rightEntry,recEntry] at he
+    simp only [List.mem_cons,List.mem_nil_iff,or_false] at he
+    rcases he with rfl | rfl | rfl | rfl <;> exact ⟨rfl,rfl,by decide⟩)
 
 end VLean.Core.Families.Example.Enumeration

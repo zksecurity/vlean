@@ -30,7 +30,7 @@ theorem DirectMember.ruleReferences {roles ann Γ b member}
     (typeRef : (member.recursor.translate n b.recFormals).type.constsResolve E = true)
     (j : Fin member.ctors.length) :
     (blockRule b n member.ctors[j]).rhs.constsResolve E = true := by
-  obtain ⟨l,minors,_,_,len,rec,_,ctors⟩ := h.shape
+  obtain ⟨l,minors,_,_,⟨len,rec,_⟩,ctors⟩ := h.shape
   have valid : j.val < minors.length := by rw [len]; exact j.isLt
   let c := member.ctors[j]
   let a := minors[j]
@@ -66,7 +66,7 @@ theorem DirectMember.ruleSyntax {roles ann Γ b member}
   have presize : b.recPrefix = member.ctors.length+1 := by
     simp [Block.recPrefix,h.single,h.noParams,Block.constructors,List.zipIdx,Nat.add_comm]
   refine ⟨h.ruleReferences n E typeRef j,?_⟩
-  obtain ⟨l,minors,_,_,len,_,_,ctors⟩ := h.shape
+  obtain ⟨l,minors,_,_,⟨len,_,_⟩,ctors⟩ := h.shape
   have valid : j.val < minors.length := by rw [len]; exact j.isLt
   obtain ⟨field,form,_,lams⟩ := (ctors j member.ctors[j] minors[j]
     (List.getElem?_eq_getElem j.isLt) (List.getElem?_eq_getElem valid)).shape
@@ -92,7 +92,7 @@ theorem DirectMember.ruleComputation {roles ann Γ b member}
       FitsS (teleS M φ member.ctors[j].numFields
         (member.ctors[j].toConstant.translate n (familyFormals b.numUniverses)).type) fs →
       appList (evalS M φ rhs) (xs ++ fs) = appList (xs.getD (j+1) empty) fs ∧ SpineOk (evalS M φ rhs) (xs ++ fs) := by
-  obtain ⟨l,minors,_,_,len,rec,_,ctors⟩ := h.shape
+  obtain ⟨l,minors,_,_,⟨len,rec,_⟩,ctors⟩ := h.shape
   have valid : j.val < minors.length := by rw [len]; exact j.isLt
   let c := member.ctors[j]
   let a := minors[j]

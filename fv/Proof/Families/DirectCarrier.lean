@@ -32,7 +32,7 @@ theorem DirectMember.carrierStage {roles ann Γ b member} (family : DirectMember
       OffBase (carrierEnv o n E) out.M ∧ LfpCover out [] ∧ out.M (n.constant member.former.index) = d.formerLeaf 0 ∧
       ∀ j : Fin member.ctors.length, out.M (n.constant member.ctors[j].index) = ctorLeafAt d 0 j ∧
         CarrierRead m.M out.M p j := by
-  obtain ⟨l,minors,atSort,_,numMinors,_,_,certified⟩ := family.shape
+  obtain ⟨l,minors,atSort,_,⟨numMinors,_,_⟩,certified⟩ := family.shape
   obtain ⟨o,params,block⟩ := directFormerOpening (ann := ann) (Γ := Γ) atSort family.noParams fc n
   let p := o.blockShape n
   let cv := member.former.translate n (familyFormals b.numUniverses)
