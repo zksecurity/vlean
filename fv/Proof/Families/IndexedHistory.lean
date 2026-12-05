@@ -2,6 +2,7 @@ import Proof.Families.EmptyAdmission
 import Proof.Families.DirectHistory
 import Proof.Families.HistoryStep
 import Proof.Families.IndexedAgreements
+import Proof.Families.DirectRecursiveHistory
 
 set_option autoImplicit false
 namespace VLean.Core.Families
@@ -98,8 +99,9 @@ theorem extendIndexedFamily {V : Type _} [ConLeche.SetTheory V]
   rw [columnsPublished Γ b roles] at agreements
   exact ⟨E,m,keep.1,agree,cover,agreements,stores,keep.2,pinned⟩
 
-/-- The nonrecursive family step preserves the history invariant for any
-index count. Only the zero-index path can install a projection table. -/
+/-- Each current family step for an ordinary declaration preserves the
+history invariant. Only unindexed families can install projection tables.
+The name is kept for callers of the earlier nonrecursive installer. -/
 theorem extendNonrecursiveFamily {V : Type _} [ConLeche.SetTheory V]
     {xs Γ after b n a auxiliary roles annotations}
     (before : HistoryModel V xs Γ n a auxiliary) (history : Admits xs Γ)
@@ -130,5 +132,7 @@ theorem extendNonrecursiveFamily {V : Type _} [ConLeche.SetTheory V]
       fresh rolesNone ordinary pinned
   | direct member family indices _ _ types =>
     exact extendDirectFamily before history family indices types fresh rolesNone ordinary pinned
+  | directRecursive member family indices _ _ types =>
+    exact extendDirectRecursiveFamily before history family indices types fresh rolesNone ordinary pinned
 
 end VLean.Core.Families
