@@ -537,4 +537,44 @@ theorem heqShape {roles : Roles} {ann : Nat → Option Nat} {before : Context} {
   · rw [rhsRaw]
     exact reflClose m.former.index c.index dA dB motiveDepth minorDepth h1 h2 h3
 
+/-! ## Any family arm -/
+
+theorem recursiveFieldsNil {ann : Nat → Option Nat} {ΓF : Context} {b : Block} {m : Member}
+    {params : List Expr} {minDepth : Nat} {motive recApplied : Expr} {ds hs cs ws rs : List Expr} {flag : Bool}
+    (h : RecursiveFields ann ΓF b m params minDepth motive recApplied [] ds hs cs ws rs flag) :
+    flag = false := by
+  generalize e : ([] : List Expr) = fs at h
+  cases h <;> first | rfl | simp at e
+
+/-- A recursive family arm cannot certify a fieldless constructor. -/
+theorem noRecursiveHEq {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b : Block} {m : Member}
+    {c : Constructor} (family : RecursiveMember roles ann before b m) (ident : HEqIdentity b m c) : False := by
+  obtain ⟨result,l,ps,is,pds,ids,minors,motiveDepth,majorDepth,shifted,terminal,motiveType,erasure,recursion,
+    opening,elim,nm,ne,nr,anyEq,constructors,rec⟩ := family.shape
+  have uni : universes b.numUniverses b.large.toNat = [.param b.large.toNat] := by
+    simp [universes,ident.universes]
+  have ps2 : ps.length = 2 := opening.paramCount.trans ident.params
+  have one : m.ctors.length = 1 := by rw [ident.ctors]; rfl
+  obtain ⟨x,rfl⟩ : ∃ a, minors = [a] := List.length_eq_one_iff.mp (nm.trans one)
+  obtain ⟨e,rfl⟩ : ∃ a, erasure = [a] := List.length_eq_one_iff.mp (ne.trans one)
+  obtain ⟨r,rfl⟩ : ∃ a, recursion = [a] := List.length_eq_one_iff.mp (nr.trans one)
+  have cert := constructors 0 c x e r (by simp [ident.ctors]) rfl rfl rfl
+  obtain ⟨_,shC,fieldsC,pdsC,domsC,riC,hypsC,callsC,walkedC,rfC,minorDepth,minorType,sortsC,openC,_,fieldsRC,_,
+    minorC,_⟩ := cert
+  have shiftC := openC.shift
+  rw [ident.ctorType,uni] at shiftC
+  have shEqC := linstRefl shiftC
+  have teleC := openC.telescope
+  rw [shEqC,ps2] at teleC
+  obtain ⟨d1,X1,d2,X2,hxsC,_,_⟩ := opensReflHEq teleC
+  have len := congrArg List.length hxsC
+  simp only [List.length_append,ps2,List.length_cons,List.length_nil] at len
+  have fieldsNeq : fieldsC = [] := List.eq_nil_of_length_eq_zero (by omega)
+  subst fieldsNeq
+  have flag := recursiveFieldsNil fieldsRC
+  have rec' : b.recursive = r := by rw [anyEq]; simp
+  have := family.recursive
+  rw [rec',flag] at this
+  exact Bool.noConfusion this
+
 end VLean.TermAdmission.ReservedHEqShape
