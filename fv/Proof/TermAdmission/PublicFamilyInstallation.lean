@@ -30,21 +30,20 @@ private theorem finishStage {V : Type _} [SetTheory V] {prior before n a b after
   unfold FamilyIotaReads at data ⊢
   rwa [value,envEq]
 
-/-- The ordinary paths whose minor telescopes were formed by the family
-rule, as opposed to the fixed templates of the direct and empty rules. -/
-def HasGeneralCertificate (roles : Roles) (ann : Nat → Option Nat) (before : Context) (b : Block) : Prop :=
-  (∃ m, IndexedMember roles ann (withColumns before b roles) b m) ∨
+/-- The non-specialized recursive certificates in the public fold. -/
+def HasGeneralRecursiveCertificate (roles : Roles) (ann : Nat → Option Nat)
+    (before : Context) (b : Block) : Prop :=
   (∃ m, RecursiveMember roles ann (withColumns before b roles) b m) ∨
   ∃ layout, MutualFamily roles ann (withColumns before b roles) b layout
 
-/-- The new obligation of the ordinary general family installers. -/
-def GeneralPublicFamilyStages (V : Type _) [SetTheory V] (xs : List Core.Admission.Declaration)
+/-- The local reading obligations of the recursive and mutual installers. -/
+def GeneralRecursivePublicStages (V : Type _) [SetTheory V] (xs : List Core.Admission.Declaration)
     (a : Nat → List Nat → V) : Prop :=
   ∀ {prior before after b} (s : HistoryModel V prior before (basisNames xs) a env),
     (.family b :: prior) <:+ xs → Admits prior before →
     (∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames) →
     FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) before b after →
-    HasGeneralCertificate (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) before b →
+    HasGeneralRecursiveCertificate (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) before b →
     (∀ e ∈ b.entries, s.env.find? ((basisNames xs).constant e.constant.index) = none) →
     (∀ e ∈ b.entries, Reserved.roles (canonical prior) b e.position = none) →
     (∀ e ∈ b.entries, let key := (basisNames xs).constant e.constant.index
@@ -57,7 +56,7 @@ private theorem ordinaryStage {V : Type _} [SetTheory V] {xs prior final Γ Δ b
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
     (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
     (ordinary : ∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames)
-    (general : GeneralPublicFamilyStages V xs a) : PublicFamilyStage s b Δ := by
+    (general : GeneralRecursivePublicStages V xs a) : PublicFamilyStage s b Δ := by
   have noMatch : Reserved.blockMatches (canonical prior) b = false := by
     apply Bool.eq_false_iff.mpr
     intro hit
@@ -94,13 +93,18 @@ private theorem ordinaryStage {V : Type _} [SetTheory V] {xs prior final Γ Δ b
       Reserved.roles (canonical prior) b e.position = none := noReservedRoles ordinary _
   have pins : PinnedNames (.family b :: prior) (basisNames xs) := fun _ _ hit keep =>
     historyNamesOnPrefix hist suffix _ hit (List.mem_append_left _ keep)
-  have readGeneral (certificate : HasGeneralCertificate (Reserved.roles (canonical prior))
+  have readGeneral (certificate : HasGeneralRecursiveCertificate (Reserved.roles (canonical prior))
       (Reserved.annotations (canonical prior)) Γ b) : PublicFamilyStage s b Δ :=
     general s suffix earlier ordinary step certificate vacant rolesNone installName pins
   cases step with
-  | nonrecursive m h _ _ _ _ _ => exact readGeneral (.inl ⟨m,h⟩)
-  | recursive m h _ _ _ _ _ => exact readGeneral (.inr (.inl ⟨m,h⟩))
-  | «mutual» layout h _ _ _ _ _ => exact readGeneral (.inr (.inr ⟨layout,h⟩))
+  | nonrecursive m h nd _ _ closed rhs =>
+    by_cases zero : m.numIndices = 0
+    · exact extendPlainFamilyReads s earlier h nd closed rhs
+        (by simpa [h.single] using zero) vacant rolesNone installName pins
+    · exact extendIndexedFamilyReads s earlier h nd closed rhs
+        (by simpa [h.single] using Nat.pos_of_ne_zero zero) vacant rolesNone installName pins
+  | recursive m h _ _ _ _ _ => exact readGeneral (.inl ⟨m,h⟩)
+  | «mutual» layout h _ _ _ _ _ => exact readGeneral (.inr ⟨layout,h⟩)
   | empty _ h nd _ _ closed =>
     exact extendEmptyFamily (Reserved.annotations (canonical prior)) s earlier h nd closed
       vacant rolesNone installName pins
@@ -151,11 +155,11 @@ private theorem basisMemberName {xs prior final Γ Δ b m} (hist : Admits xs fin
   have named := historyNamesAtStored hist suffix env authentic live
   exact ⟨shape.1,by simpa only [named] using pin⟩
 
-/-- All direct and basis cases are handled here. Only the general families'
-local semantic field readings remain inputs to the public fold. -/
+/-- All nonrecursive, direct and basis cases are handled here. Only the
+general recursive and mutual installers supply additional local readings. -/
 theorem publicFamilyExtensions {V : Type _} [SetTheory V] {xs final}
     (hist : Admits xs final) (coverage : ∀ b, Core.Admission.Declaration.family b ∈ xs → Covered (.family b))
-    (a : Nat → List Nat → V) (general : GeneralPublicFamilyStages V xs a) :
+    (a : Nat → List Nat → V) (general : GeneralRecursivePublicStages V xs a) :
     PublicFamilyExtensions V xs a := by
   intro prior Γ Δ b suffix earlier fresh names auth step s keeps
   have mem : Core.Admission.Declaration.family b ∈ xs := suffix.subset (.head _)

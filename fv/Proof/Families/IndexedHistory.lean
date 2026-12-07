@@ -1,3 +1,4 @@
+import Proof.Families.IndexedIotaWiring
 import Proof.Families.MutualHistory
 import Proof.Families.RecursiveHistory
 import Proof.Families.EmptyAdmission
@@ -13,7 +14,7 @@ open Admission CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem
 
 /-- Extend the current model by an ordinary indexed family. The construction is
 independent of how the current interpretations of axioms were chosen. -/
-theorem extendIndexedFamily {V : Type _} [ConLeche.SetTheory V]
+theorem extendIndexedFamilyReads {V : Type _} [ConLeche.SetTheory V]
     {xs Γ b member n a auxiliary roles annotations}
     (before : HistoryModel V xs Γ n a auxiliary) (history : Admits xs Γ)
     (family : IndexedMember roles annotations (withColumns Γ b roles) b member)
@@ -33,7 +34,7 @@ theorem extendIndexedFamily {V : Type _} [ConLeche.SetTheory V]
       AgreeOn before.env before.model.M m.M ∧ LfpCover m [] ∧
       CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
-      PinnedNames (.family b :: xs) n := by
+      PinnedNames (.family b :: xs) n ∧ FamilyIotaReads m n b := by
   have positiveIndices := hasIndices member (by simp [family.single])
   have inj : Function.Injective n.constant := fun _ _ => before.interprets.2.1 _ _
   have owners := (owned history).1
@@ -100,7 +101,42 @@ theorem extendIndexedFamily {V : Type _} [ConLeche.SetTheory V]
     obtain ⟨e,he,eq⟩ := recordOwner ci mem
     exact eq ▸ fresh e he)
   rw [columnsPublished Γ b roles] at agreements
-  exact ⟨E,m,keep.1,agree,cover,agreements,stores,keep.2,pinned⟩
+  have agF := stagedAgreements (roles := roles) (es := b.formers) old owners₀
+    (fun e he => List.mem_append_left _ (List.mem_append_left _ he)) freshIndex rolesNone
+    (fun e mem => by
+      obtain ⟨ci,hit,nd,len,ty,_⟩ := stores e (List.mem_append_left _ (List.mem_append_left _ mem))
+      exact ⟨ci,hit,len,nd,ty⟩)
+  have cc (c) (mem : c ∈ member.ctors) : Closed b.numUniverses c.type := by
+    obtain ⟨j,atC⟩ := List.mem_iff_getElem?.mp mem
+    exact types _ (List.mem_append_left _ (List.mem_append_right _ (ctorEntryAt family.single atC)))
+  have reads := o.familyIotaReads family (types _ (formerEntry family.single)) cc
+    (types _ (recEntry family.single)) n inj m old agF inst.recursor inst.constructor
+  exact ⟨E,m,keep.1,agree,cover,agreements,stores,keep.2,pinned,reads⟩
+
+theorem extendIndexedFamily {V : Type _} [ConLeche.SetTheory V]
+    {xs Γ b member n a auxiliary roles annotations}
+    (before : HistoryModel V xs Γ n a auxiliary) (history : Admits xs Γ)
+    (family : IndexedMember roles annotations (withColumns Γ b roles) b member)
+    (indices : (b.entries.map (·.constant.index)).Nodup)
+    (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
+    (bodies : ∀ c ∈ member.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs)
+    (hasIndices : ∀ member ∈ b.members, 0 < member.numIndices)
+    (fresh : ∀ e ∈ b.entries, before.env.find? (n.constant e.constant.index) = none)
+    (rolesNone : ∀ e ∈ b.entries, roles b e.position = none)
+    (ordinary : ∀ e ∈ b.entries, let name := n.constant e.constant.index
+      ConLeche.reservedBasisNames.contains name = false ∧ ConLeche.litGuardNames.contains name = false ∧
+        ConLeche.natOpName name = false)
+    (pinned : PinnedNames (.family b :: xs) n) :
+    let after := published roles Γ b
+    ∃ (E : ConLeche.Env) (m : EnvModel V E),
+      (∀ k ci, before.env.find? k = some ci → E.find? k = some ci) ∧
+      AgreeOn before.env before.model.M m.M ∧ LfpCover m [] ∧
+      CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
+      (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
+      PinnedNames (.family b :: xs) n := by
+  obtain ⟨E,m,keep,agree,cover,ag,stores,fresh',pins,_⟩ :=
+    extendIndexedFamilyReads before history family indices types bodies hasIndices fresh rolesNone ordinary pinned
+  exact ⟨E,m,keep,agree,cover,ag,stores,fresh',pins⟩
 
 /-- Extend the current model by an ordinary empty family, with the semantic readings of its
 recursor, which has no rules. -/
