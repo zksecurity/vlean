@@ -74,4 +74,55 @@ theorem nestSeeds_literalRows {P : NestCtorNf → Prop} {env : Env} {ctx : NestC
     simp only []
     exact hs
 
+/-! ## The root's outputs, member by member -/
+
+/-- **The root's outputs from a literal walk**: the check succeeds, its table keeps `P`, and for
+every member's constructor the recorded kinds and normal form are the derivation's, with the
+telescope's sub-walk and the constructor's own row (`P`). -/
+theorem nestedBlockPositivity_literalOutputs {P : NestCtorNf → Prop} {env : Env} {ctx : NestCtx}
+    {holes : List Expr} (hh : nestHoles ctx = some holes)
+    {ctorss : List (List (ConstantVal × Nat))}
+    (hunif : ∀ cs ∈ ctorss, ∀ ctor ∈ cs, nestUniformOk ctx ctor.1 = true)
+    (hall : ∀ cs ∈ ctorss, ∃ n, (∀ x ∈ cs, ∀ crest,
+        nestCrest ctx.names (ctx.lps.map .param) ctx.params holes
+          (x.1.type.instantiateLevelParams x.1.levelParams (ctx.lps.map .param)) = some crest →
+        n ≤ whnfWalkFuel crest) ∧
+      LiteralWalkP P env ctx n (.ctors [] [] (ctx.hiAt 0) (ctx.lps.map .param) ctx.params
+        ctx.names holes cs)) :
+    ∃ r : NestedPositivity, nestedBlockPositivity (pureOps .verified) env ctx ctorss = .ok r ∧
+      (∀ e ∈ r.ctorNfs.toList, P e) ∧
+      ∀ (c : Nat) (cs : List (ConstantVal × Nat)) (j : Nat) (ctor : ConstantVal × Nat),
+        ctorss[c]? = some cs → cs[j]? = some ctor →
+        ∃ (crest : Expr) (m : Nat) (ks : List NestFieldKind) (nds : List Expr) (cur : Expr),
+          nestCrest ctx.names (ctx.lps.map .param) ctx.params holes
+            (ctor.1.type.instantiateLevelParams ctor.1.levelParams (ctx.lps.map .param))
+            = some crest ∧
+          LiteralWalkP P env ctx m (.tele [] [] (ctx.hiAt 0) ctor.2 0 crest ks nds cur) ∧
+          (∃ kc, r.kinds[c]? = some kc ∧ kc[j]? = some ks) ∧
+          (∃ nc, r.normals[c]? = some nc ∧ nc[j]? = some (closeTelescope nds (ctx.hiAt 0) cur)) ∧
+          P (nestCtorNf ctx [] (ctx.hiAt 0) (ctx.lps.map .param) ctx.params ctor.1 nds cur) := by
+  obtain ⟨outs, st', h, hI, hol, hosl, houts⟩ := nestRoot_literalRows (P := P) (env := env)
+    (ctx := ctx) (holes := holes) ctorss {} ⟨rfl, fun e he => by simp at he⟩ hall
+  have hU : nestUniform (m := CheckM) ctx ctorss = .ok () := by
+    unfold nestUniform
+    rw [(List.findSome?_eq_none_iff).mpr fun cs hcs =>
+      List.find?_eq_none.mpr fun ctor hctor => by simp [hunif cs hcs ctor hctor]]
+    rfl
+  refine ⟨⟨st'.keys, outs.map (·.map (·.1)), outs.map (·.map (·.2)), st'.ctorNfs⟩, ?_, hI.2, ?_⟩
+  · simp only [nestedBlockPositivity, bind, Except.bind, hh, unwrapOr, pure, Except.pure, hU, h]
+  · intro c cs j ctor hc hj
+    have hcl : c < ctorss.length := (List.getElem?_eq_some_iff.mp hc).1
+    obtain ⟨os, ho⟩ : ∃ os, outs[c]? = some os :=
+      ⟨_, List.getElem?_eq_getElem (by omega)⟩
+    have hlen := hosl c cs os hc ho
+    have hjl : j < cs.length := (List.getElem?_eq_some_iff.mp hj).1
+    obtain ⟨o, hoj⟩ : ∃ o, os[j]? = some o := ⟨_, List.getElem?_eq_getElem (by omega)⟩
+    obtain ⟨crest, m, ks, nds, cur, hcrest, htele, hk, hn, hrow⟩ := houts c cs os hc ho j ctor o hj hoj
+    refine ⟨crest, m, ks, nds, cur, hcrest, htele, ⟨os.map (·.1), ?_, ?_⟩,
+      ⟨os.map (·.2), ?_, ?_⟩, hrow⟩
+    · simp [List.getElem?_map, ho]
+    · simp [List.getElem?_map, hoj, hk]
+    · simp [List.getElem?_map, ho]
+    · simp [List.getElem?_map, hoj, hn]
+
 end VLean.Families.NestedLiteralSeeds
