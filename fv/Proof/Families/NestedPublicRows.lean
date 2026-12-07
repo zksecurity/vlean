@@ -1,5 +1,8 @@
 import Proof.Families.NestedDatumIndependence
 import Proof.Families.NestedPublicGenerator
+import Proof.Families.NestedLiteralMatching
+import ConLeche.Verify.Inductives.ClassMatchRun
+import ConLeche.Verify.Inductives.NestCallSyn
 
 /-!
 # Public rows and the datum agreement they give
@@ -675,6 +678,122 @@ theorem row_field {p : BlockShape} {g : ClassGen} {rd : ClassRead} {c : Nat} {x 
   · rw [← nestOcc_er, er_mkAppN, List.map_take, ← er_getAppArgs, hq2]
     exact hocc
 
+
+/-! ## Class matches from literal row readings -/
+
+/-- A class major without its recorded rows: what the generator reads of it. -/
+def stripM (M : TargetMajor) : TargetMajor := { M with nfs := [] }
+
+/-- The actual classes agree with the public ones except in their recorded rows. -/
+def MajorsAgree (Ms : List TargetMajor) (g : ClassGen) : Prop :=
+  ∀ t, stripM (Ms.getD t default) = stripM (g.cls.getD t default)
+
+theorem er_er : ∀ (e : ConLeche.Expr), ER (ER e) = ER e := by
+  intro e
+  induction e with
+  | bvar i => rfl
+  | fvar i t => simp [ER, ConLeche.Expr.eraseFVarTys, ConLeche.Expr.replaceFVars]
+  | sort u => rfl
+  | const m us => rfl
+  | lit l => rfl
+  | app f a ihf iha =>
+    simp only [ER, ConLeche.Expr.eraseFVarTys, ConLeche.Expr.replaceFVars] at ihf iha ⊢
+    rw [ihf, iha]
+  | lam t b iht ihb =>
+    simp only [ER, ConLeche.Expr.eraseFVarTys, ConLeche.Expr.replaceFVars] at iht ihb ⊢
+    rw [iht, ihb]
+  | forallE t b iht ihb =>
+    simp only [ER, ConLeche.Expr.eraseFVarTys, ConLeche.Expr.replaceFVars] at iht ihb ⊢
+    rw [iht, ihb]
+  | letE t v b iht ihv ihb =>
+    simp only [ER, ConLeche.Expr.eraseFVarTys, ConLeche.Expr.replaceFVars] at iht ihv ihb ⊢
+    rw [iht, ihv, ihb]
+  | proj sn i e ih =>
+    simp only [ER, ConLeche.Expr.eraseFVarTys, ConLeche.Expr.replaceFVars] at ih ⊢
+    rw [ih]
+
+theorem erasedEqs_map_er : ∀ (as : List ConLeche.Expr), ErasedEqs (as.map ER) as
+  | [] => trivial
+  | a :: as => ⟨Expr.eraseFVarTys_eq_iff.mp (er_er a), erasedEqs_map_er as⟩
+
+theorem majorsAgree_fields {Ms : List TargetMajor} {g : ClassGen} (h : MajorsAgree Ms g) (t : Nat) :
+    (Ms.getD t default).ind = (g.cls.getD t default).ind ∧
+    (Ms.getD t default).lvls = (g.cls.getD t default).lvls ∧
+    (Ms.getD t default).ds = (g.cls.getD t default).ds ∧
+    (Ms.getD t default).nPc = (g.cls.getD t default).nPc ∧
+    (Ms.getD t default).nIdx = (g.cls.getD t default).nIdx ∧
+    (Ms.getD t default).ctors = (g.cls.getD t default).ctors ∧
+    (Ms.getD t default).member = (g.cls.getD t default).member ∧
+    (Ms.getD t default).pfvs = (g.cls.getD t default).pfvs := by
+  have h1 := h t
+  generalize Ms.getD t default = A at h1 ⊢
+  generalize g.cls.getD t default = B at h1 ⊢
+  cases A; cases B
+  simp only [stripM, TargetMajor.mk.injEq] at h1
+  simp_all
+
+/-- **A literal class-match reading** of a row: at the canonical erased opening, each
+recursive field's leaf is headed by its callee class's inductive and its leaf parameters
+match that class literally (`KeyMatchLiteral`: positive level equivalence and literal
+parameter pairs). A finite syntax and lookup reading, not a run of the checker. -/
+def RowMatchLiteral (env : Env) (p : BlockShape) (formerTys : List ConLeche.Expr) (g : ClassGen)
+    (x : ClassCtor) (e : NestCtorNf) : Prop :=
+  ∀ (i t tele : Nat), x.kinds.getD i .ordinary = .recursive t tele →
+    ∃ bs l us, canonLeaf (p.nP + p.k) x.nF e.ty i tele = some (bs, l) ∧
+      l.getAppFn = .const (g.cls.getD t default).ind us ∧
+      NestedLiteralMatching.KeyMatchLiteral env p formerTys (g.cls.getD t default) us
+        (l.getAppArgs.take (g.cls.getD t default).nPc)
+
+/-- A row's field at the actual datum's variables reads, erased, as its canonical leaf. -/
+theorem canonLeaf_of_actual {d nF : Nat} {fvs : List ConLeche.Expr} (hcan : fvs.map ER = cfvs d nF)
+    {e : NestCtorNf} {j tele : Nat} {f : ConLeche.Expr} {teleW : List ConLeche.Expr} {leafW : ConLeche.Expr}
+    (hf : ((targetPiDomsWith fvs e.ty).getD [])[j]? = some f)
+    (hsW : f.stripPis tele = some (teleW, leafW)) :
+    canonLeaf d nF e.ty j tele = some (teleW.map ER, ER leafW) := by
+  obtain ⟨wse, hwe⟩ : ∃ wse, targetPiDomsWith fvs e.ty = some wse := by
+    cases h : targetPiDomsWith fvs e.ty <;> rw [h] at hf <;> simp at hf ⊢
+  rw [hwe, Option.getD_some] at hf
+  have hj : j < wse.length := (List.getElem?_eq_some_iff.mp hf).1
+  have hfj : wse.getD j default = f := by
+    rw [List.getD_eq_getElem?_getD, hf]; rfl
+  have := er_targetPiDomsWith fvs e.ty
+  rw [hwe, hcan] at this
+  have hstr := er_stripPis tele f
+  rw [hsW] at hstr
+  simp only [canonLeaf, ← this, Option.map_some, bind, Option.bind]
+  rw [getD_map_er hj, hfj, ← hstr]
+  rfl
+
+/-- **The named class matches, derived** from literal row readings. -/
+theorem matchInput_of_literal {env : Env} {p : BlockShape} {formerTys : List ConLeche.Expr}
+    {Ms : List TargetMajor} {g : ClassGen} {x : ClassCtor} {fvs : List ConLeche.Expr}
+    {E : List NestCtorNf} (hcan : fvs.map ER = cfvs (p.nP + p.k) x.nF) (hMs : MajorsAgree Ms g)
+    (rm : ∀ e ∈ E, RowMatchLiteral env p formerTys g x e) :
+    MatchInput env p formerTys Ms g x fvs E := by
+  intro e he i t tele hk f teleW leafW us' hf hsW hhW
+  obtain ⟨bs, l, us, hcl, hhead, hkm⟩ := rm e he i t tele hk
+  rw [canonLeaf_of_actual hcan hf hsW] at hcl
+  simp only [Option.some.injEq, Prod.mk.injEq] at hcl
+  obtain ⟨-, rfl⟩ := hcl
+  have hus : us = us' := by
+    rw [← er_getAppFn, hhW] at hhead
+    simp [ER, ConLeche.Expr.eraseFVarTys, ConLeche.Expr.replaceFVars] at hhead
+    exact hhead.symm
+  subst hus
+  have hrun := hkm.run
+  have hlv : (Ms.getD t default).lvls = (g.cls.getD t default).lvls :=
+    (majorsAgree_fields hMs t).2.1
+  have hds : (Ms.getD t default).ds = (g.cls.getD t default).ds :=
+    (majorsAgree_fields hMs t).2.2.1
+  have hnPc : (Ms.getD t default).nPc = (g.cls.getD t default).nPc :=
+    (majorsAgree_fields hMs t).2.2.2.1
+  have hpfvs : (Ms.getD t default).pfvs = (g.cls.getD t default).pfvs :=
+    (majorsAgree_fields hMs t).2.2.2.2.2.2.2
+  rw [hpfvs, hlv, hds, hnPc]
+  rw [er_getAppArgs, ← List.map_take] at hrun
+  rw [← targetClassMatch_congr (erasedEqs_map_er _)]
+  exact hrun
+
 /-- **The constructor stage at one class and constructor, from public rows.**
 Every recorded normal form the class's selection keeps is a public row;
 the minor premise's slot is read; the class majors agree with the public
@@ -689,18 +808,22 @@ theorem classCtorOf_ok {env : Env} {p : BlockShape} {formerTys : List ConLeche.E
     (rows : ∀ e ∈ e0 :: es, RowP p g rd c x e)
     (hslot : classMinorSlot (m := CheckM) rd c x.cv.name = .ok (s, ihs))
     (hkl : x.kinds.length = x.nF)
-    (hMs : ∀ t, (Ms.getD t default).ind = (g.cls.getD t default).ind ∧
-      (Ms.getD t default).nPc = (g.cls.getD t default).nPc)
-    (htyD : instPisWith (Ms.getD c default).ds (targetCtorAt (Ms.getD c default) x.cv) = some x.tyD)
-    (hmatch : ∀ fvs r, openPisAtFvars x.nF e0.ty (p.nP + p.k) = some (fvs, r) →
-      MatchInput env p formerTys Ms g x fvs (e0 :: es)) :
+    (hMs : MajorsAgree Ms g)
+    (htyD : instPisWith (g.cls.getD c default).ds (targetCtorAt (g.cls.getD c default) x.cv) =
+      some x.tyD)
+    (rm : ∀ e ∈ e0 :: es, RowMatchLiteral env p formerTys g x e) :
     classCtorOf (pureOps .verified) env p formerTys rd Ms c (x.cv, x.nF) =
       .ok { x with tyN := e0.ty } := by
   have r0 := rows e0 List.mem_cons_self
   obtain ⟨fvs, r, hop, hks⟩ := r0.kinds s ihs hslot
   obtain ⟨hpd, hcan⟩ := open_piDoms _ _ _ _ _ hop
   obtain ⟨hlen, hfv⟩ := openPis_fvars _ _ _ _ _ hop
-  have hm := hmatch fvs r hop
+  have hm := matchInput_of_literal (Ms := Ms) hcan hMs rm
+  have htyD' : instPisWith (Ms.getD c default).ds (targetCtorAt (Ms.getD c default) x.cv) =
+      some x.tyD := by
+    obtain ⟨-, hl, hd, -, -, -, hmem, -⟩ := majorsAgree_fields hMs c
+    simp only [targetCtorAt, hl, hd, hmem]
+    exact htyD
   -- the public telescope at the datum's variables
   have hss : fvs.length = (specsOf g x).length := by simp [specsOf, hlen]
   obtain ⟨hsome0, -⟩ := piDoms_rel (specsOf g x) fvs _ _ hfv hss r0.tele
@@ -726,7 +849,7 @@ theorem classCtorOf_ok {env : Env} {p : BlockShape} {formerTys : List ConLeche.E
       cases h : fvs[j]? <;> rw [h] at hf0 <;> simp at hf0
       rw [← hf0]; rfl
     refine ⟨teleB, leaf, by rw [hf0']; exact hs0, ?_, ?_⟩
-    · simp only [classLeafAt, hh0, (hMs t).1, beq_self_eq_true]
+    · simp only [classLeafAt, hh0, (majorsAgree_fields hMs t).1, beq_self_eq_true]
     · apply classNodesAgree_ok
       intro e he
       obtain ⟨f, teleW, leafW, us, bsD', lD', hf, hsW, hhW, hD', htW, hheW, hlW, hiW, hoW⟩ :=
@@ -735,7 +858,7 @@ theorem classCtorOf_ok {env : Env} {p : BlockShape} {formerTys : List ConLeche.E
       simp only [Option.some.injEq, Prod.mk.injEq] at hD'
       obtain ⟨rfl, rfl⟩ := hD'
       refine ⟨f, hf, ?_⟩
-      have hnPc := (hMs t).2
+      have hnPc := (majorsAgree_fields hMs t).2.2.2.1
       apply targetK53_ok (teleW := teleW) (leafW := leafW) (I := (g.cls.getD t default).ind)
         (us' := us) (us := us0)
       · rw [stripPis_length _ _ _ _ hs0]; exact hsW
@@ -747,7 +870,7 @@ theorem classCtorOf_ok {env : Env} {p : BlockShape} {formerTys : List ConLeche.E
       · rw [hnPc]; exact hoW
       · exact hm e he j t tele hk f teleW leafW us hf hsW hhW
   unfold classCtorOf
-  simp only [hE, List.head?_cons, unwrapOr, hslot, hop, hks, hfields, htyD, bind, Except.bind,
+  simp only [hE, List.head?_cons, unwrapOr, hslot, hop, hks, hfields, htyD', bind, Except.bind,
     pure, Except.pure]
 
 end VLean.FamilySoundness.NestedPublicRows
