@@ -51,6 +51,28 @@ def inputFamily (names : Names) (b : Families.Block) : ConLeche.Declaration :=
     ConLeche.ConstantInfo.recInfo cv (b.recPrefix + m.numIndices) b.recPrefix m.isK rules
   .indDecl (formers ++ ctors ++ recs) b.numParams
 
+/-- The nested public stream omits the private mutual block. An auxiliary
+rule names the constructor it reuses from the earlier container. -/
+def inputNested (names : Names) (p : Families.Nested.PublicBlock) : ConLeche.Declaration :=
+  let b := p.original
+  let val (arity : Nat) (c : Families.Constant) := inputValue names c.name arity c.type
+  let all := b.members.map (·.former.name)
+  let formers := b.members.map fun m =>
+    ConLeche.ConstantInfo.indInfo (val b.numUniverses m.former)
+      { all, nparams := b.numParams, nIdx := m.numIndices, eta := m.eta b,
+        ctors := m.ctors.map (·.name) }
+  let ctors := b.members.flatMap fun m =>
+    m.ctors.map fun c =>
+      ConLeche.ConstantInfo.ctorInfo (val b.numUniverses c.toConstant)
+        b.numParams c.numFields m.former.name
+  let recs := p.recursors.map fun r =>
+    let cv := val (b.numUniverses + b.large.toNat) r.constant
+    let rules := r.rules.map fun row =>
+      { ctor := names.constant row.ctor, nfields := row.numFields, fire := .plain,
+        rhs := term (declarationNames names cv.levelParams) id row.rhs : ConLeche.RecRule }
+    ConLeche.ConstantInfo.recInfo cv (p.recPrefix + r.numIndices) p.recPrefix false rules
+  .indDecl (formers ++ ctors ++ recs) b.numParams
+
 /-- The declaration stream in admission order, oldest first. -/
 def translate (history : List Declaration) : List ConLeche.Declaration :=
   let names := inputNames history
@@ -58,5 +80,6 @@ def translate (history : List Declaration) : List ConLeche.Declaration :=
     | .point p => inputPoint names p
     | .quotient q => inputQuotient names q
     | .family b => inputFamily names b
+    | .nested p => inputNested names p
 
 end VLean.TermAdmission
