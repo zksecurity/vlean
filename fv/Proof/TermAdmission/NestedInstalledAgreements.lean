@@ -811,4 +811,50 @@ theorem Installed.former_hit {n E₀ E p shape} (h : Installed n E₀ E p shape)
   rw [← named]
   exact hit
 
+
+theorem blockCapsAt_eta {shape : ConLeche.BlockShape} {i : Nat} {ms : ConLeche.MemberShape} {isRec : Bool}
+    (hget : shape.members[i]? = some ms) :
+    (ConLeche.blockCapsAt shape i isRec).eta = (ms.nIdx == 0 && ms.ctors.length == 1 && !isRec) := by
+  have hd : shape.members.getD i default = ms := by
+    simp [List.getD_eq_getElem?_getD,hget]
+  unfold ConLeche.blockCapsAt
+  rw [hd]
+  split
+  · next c hc => simp [hc]
+  · next cs nIdx hne =>
+    have : ms.ctors.length ≠ 1 := by
+      intro h
+      obtain ⟨c,hc⟩ := List.length_eq_one_iff.mp h
+      exact hne c hc
+    simp [this]
+
+/-- A new unindexed single-constructor published family is a member of the block with that
+constructor. -/
+theorem new_proj_providers {roles ann c p shadow layout aux after} {n : Names}
+    (cert : Certificate roles ann c p shadow layout aux after) (owners : OwnersTyped c.before)
+    (formerNodup : (p.original.members.map (·.former.index)).Nodup)
+    {c' k np nf q rf : Nat}
+    (ind : (p.published (markPrivate c.before c.hidden) roles).2.indData c' np 0 1 rf)
+    (link : (p.published (markPrivate c.before c.hidden) roles).2.ctorOf k c' 0)
+    (data : (p.published (markPrivate c.before c.hidden) roles).2.ctorData k np nf q)
+    (fresh : ¬HasType c.before c') :
+    ∃ m ∈ p.original.members, ∃ d, m.ctors = [d] ∧ c' = m.former.index ∧ k = d.index ∧
+      np = p.original.numParams ∧ nf = d.numFields ∧ rf = p.original.recursive.toNat ∧ m.numIndices = 0 := by
+  let B := markPrivate c.before c.hidden
+  rcases (published_indData p B roles c' np 0 1 rf).mp ind with ind | ⟨m,hm,rfl,rfl,zero,one,rflag⟩
+  · exact absurd (owners.indData _ _ _ _ _ ind) fresh
+  obtain ⟨d,list⟩ := List.length_eq_one_iff.mp one.symm
+  rcases (FamilySoundness.NestedPublicLookups.published_ctorOf p B roles k m.former.index 0).mp link with
+    link | ⟨m',hm',d',hd',ceq,rfl⟩
+  · exact absurd (owners.ctorOf _ _ _ link).2 fresh
+  have mm : m' = m := unique_of_nodup_map (·.former.index) _ formerNodup m' hm' m hm ceq
+  subst mm
+  have dd : d' = d := by simpa [list] using hd'.symm
+  subst dd
+  rcases (FamilySoundness.NestedPublicLookups.published_ctorData p B roles d'.index p.original.numParams nf q).mp data with
+    data | ⟨m'',hm'',d'',hd'',hk,-,rfl⟩
+  · exact absurd (ctor_newIdx hm (by simp [list])) (old_not_new cert (owners.ctorData _ _ _ _ data))
+  · obtain ⟨rfl,_⟩ := ctor_unique cert m'' hm'' d'' hd'' m' hm d' (by simp [list]) hk
+    exact ⟨m',hm,_,list,rfl,rfl,rfl,rfl,rflag,zero.symm⟩
+
 end VLean.TermAdmission.NestedAgreements
