@@ -28,7 +28,8 @@ quotient declarations and canonical `Quot.sound`. It also covers the six
 structural Nat definitions `Nat.add`, `Nat.sub`, `Nat.mul`, `Nat.pow`,
 `Nat.beq` and `Nat.ble`, plus `Nat.shiftLeft`. It excludes nested admission,
 the protected String and Char declarations, and the other seven
-well-founded Nat definitions.
+certificate-backed Nat definitions. The shifts are compiled structurally
+in the reference export but use con-leche's certificate path.
 Canonical Nat enables literal typing, reduction between literals and
 constructors, and the successor iota row with its natural-safety guard. A
 separate witness admits canonical List, reads both constructor pins and

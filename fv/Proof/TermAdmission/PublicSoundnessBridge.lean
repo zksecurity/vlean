@@ -7,9 +7,9 @@ open Core Core.Admission CoreSoundness
 open ConLeche (SetTheory IsModel constantsOf)
 
 private theorem coveredPointSupported {k : ConLeche.Name}
-    (member : k ∈ SmallBasis.PointNames ++ StructuralNatNames ++ CertifiedWellFoundedNatNames) (off : k ≠ ConLeche.quotSoundName) :
+    (member : k ∈ SmallBasis.PointNames ++ StructuralNatNames ++ CertificateBackedNatNames) (off : k ≠ ConLeche.quotSoundName) :
     PointInstallName k ∨ (NatShiftLeftPrelude.environment.find? k).isSome := by
-  simp only [SmallBasis.PointNames,StructuralNatNames,CertifiedWellFoundedNatNames,List.cons_append,List.nil_append,
+  simp only [SmallBasis.PointNames,StructuralNatNames,CertificateBackedNatNames,List.cons_append,List.nil_append,
     List.mem_cons,List.mem_nil_iff,or_false] at member
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals first | exact (off rfl).elim | exact .inl (.wrapper (by decide)) | exact .inr rfl
