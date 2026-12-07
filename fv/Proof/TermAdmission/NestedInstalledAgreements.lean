@@ -1,0 +1,216 @@
+import Proof.TermAdmission.NestedHistoryInstall
+import Proof.Families.NestedPublicLookups
+import Proof.Families.NestedFireComparands
+import Proof.TermAdmission.Ownership
+
+set_option autoImplicit false
+namespace VLean.TermAdmission.NestedAgreements
+open Core Core.Admission Core.Families Core.Families.Nested CoreSoundness
+
+/-- An index of an entry or an auxiliary recursor published by the block. -/
+def NewIdx (p : PublicBlock) (i : Nat) : Prop :=
+  (∃ e ∈ p.original.entries, e.constant.index = i) ∨ ∃ a ∈ p.auxiliary, a.constant.index = i
+
+theorem published_old_columns (p : PublicBlock) (B : Context) (roles : Roles) {i : Nat}
+    (h : ¬NewIdx p i) :
+    (p.published B roles).1.kind i = B.1.kind i ∧
+    (p.published B roles).1.natOpClass i = B.1.natOpClass i ∧
+    (p.published B roles).1.eliminator i = B.1.eliminator i ∧
+    (p.published B roles).1.natAddress i = B.1.natAddress i ∧
+    (p.published B roles).1.natCtorAddress i = B.1.natCtorAddress i ∧
+    (p.published B roles).1.boolCtorAddress i = B.1.boolCtorAddress i ∧
+    (p.published B roles).1.stringAddress i = B.1.stringAddress i ∧
+    (p.published B roles).1.quotAddress i = B.1.quotAddress i ∧
+    (p.published B roles).1.slotType i = B.1.slotType i ∧
+    (p.published B roles).2.universeCount i = B.2.universeCount i ∧
+    (p.published B roles).2.isInd i = B.2.isInd i := by
+  have e1 : p.original.entries.find? (fun e => e.constant.index == i) = none := by
+    rw [List.find?_eq_none]
+    intro e he hit
+    exact h (.inl ⟨e,he,beq_iff_eq.mp hit⟩)
+  have e2 : p.auxiliary.find? (fun r => r.constant.index == i) = none := by
+    rw [List.find?_eq_none]
+    intro r hr hit
+    exact h (.inr ⟨r,hr,beq_iff_eq.mp hit⟩)
+  unfold PublicBlock.published PublicBlock.auxTypes Families.published withTypes
+  simp [e1,e2]
+
+
+/-- A new index carries no reserved role: every pin column is empty. -/
+theorem published_new_columns (p : PublicBlock) (B : Context) (roles : Roles)
+    (rolesNone : ∀ e ∈ p.original.entries, roles p.original e.position = none) {i : Nat}
+    (h : NewIdx p i) :
+    (p.published B roles).1.natOpClass i = 0 ∧
+    (p.published B roles).1.natAddress i = false ∧
+    (p.published B roles).1.natCtorAddress i = none ∧
+    (p.published B roles).1.boolCtorAddress i = none ∧
+    (p.published B roles).1.stringAddress i = none ∧
+    (p.published B roles).1.quotAddress i = none := by
+  by_cases ha : ∃ a ∈ p.auxiliary, a.constant.index = i
+  · obtain ⟨a,hmem,hi⟩ := ha
+    obtain ⟨r',hr'⟩ := Option.isSome_iff_exists.mp
+      (List.find?_isSome.mpr ⟨a,hmem,by simpa using hi⟩ : (p.auxiliary.find? (fun r => r.constant.index == i)).isSome = true)
+    unfold PublicBlock.published PublicBlock.auxTypes Families.published withTypes
+    simp [hr']
+  · have e2 : p.auxiliary.find? (fun r => r.constant.index == i) = none := by
+      rw [List.find?_eq_none]
+      intro r hr hit
+      exact ha ⟨r,hr,beq_iff_eq.mp hit⟩
+    obtain ⟨e,he,hi⟩ : ∃ e ∈ p.original.entries, e.constant.index = i := h.resolve_right ha
+    obtain ⟨e',he'⟩ := Option.isSome_iff_exists.mp
+      (List.find?_isSome.mpr ⟨e,he,by simpa using hi⟩ : (p.original.entries.find? (fun x => x.constant.index == i)).isSome = true)
+    have role := rolesNone e' (List.mem_of_find?_eq_some he')
+    unfold PublicBlock.published PublicBlock.auxTypes Families.published withTypes
+    simp [e2,he',role]
+
+
+theorem unique_of_nodup_map {α β : Type} (f : α → β) :
+    ∀ (L : List α), (L.map f).Nodup → ∀ x ∈ L, ∀ y ∈ L, f x = f y → x = y
+  | [], _, x, hx, _, _, _ => nomatch hx
+  | a :: L, nd, x, hx, y, hy, h => by
+    simp only [List.map_cons,List.nodup_cons] at nd
+    rcases List.mem_cons.mp hx with hxa | hxL <;> rcases List.mem_cons.mp hy with hya | hyL
+    · exact hxa.trans hya.symm
+    · subst hxa
+      exact absurd (by rw [h]; exact List.mem_map_of_mem (f := f) hyL) nd.1
+    · subst hya
+      exact absurd (by rw [← h]; exact List.mem_map_of_mem (f := f) hxL) nd.1
+    · exact unique_of_nodup_map f L nd.2 x hxL y hyL h
+
+theorem id_facts {roles ann c p shadow layout aux after}
+    (cert : Certificate roles ann c p shadow layout aux after) :
+    (p.original.entries.map (·.constant.index)).Nodup ∧
+    (∀ a ∈ p.auxiliary, ∀ e ∈ p.original.entries, a.constant.index ≠ e.constant.index) ∧
+    (p.auxiliary.map (·.constant.index)).Nodup := by
+  have ids := cert.fresh.1
+  have h1 := (List.nodup_append.mp ids).1
+  obtain ⟨nd1,nd2,disj⟩ := List.nodup_append.mp h1
+  refine ⟨nd1,?_,nd2⟩
+  intro a ha e he eq
+  exact disj _ (List.mem_map_of_mem (f := fun x : Entry => x.constant.index) he)
+    _ (List.mem_map_of_mem (f := fun x : RecursorRecord => x.constant.index) ha) eq.symm
+
+theorem published_kind_entry (p : PublicBlock) (B : Context) (roles : Roles)
+    (nd : (p.original.entries.map (·.constant.index)).Nodup)
+    (disj : ∀ a ∈ p.auxiliary, ∀ e ∈ p.original.entries, a.constant.index ≠ e.constant.index)
+    {e : Entry} (he : e ∈ p.original.entries) :
+    (p.published B roles).1.kind e.constant.index = e.kind := by
+  have e2 : p.auxiliary.find? (fun r => r.constant.index == e.constant.index) = none := by
+    rw [List.find?_eq_none]
+    intro r hr hit
+    exact disj r hr e he (beq_iff_eq.mp hit)
+  obtain ⟨e',he'⟩ := Option.isSome_iff_exists.mp
+    (List.find?_isSome.mpr ⟨e,he,by simp⟩ : (p.original.entries.find? (fun x => x.constant.index == e.constant.index)).isSome = true)
+  have mem := List.mem_of_find?_eq_some he'
+  have idx : e'.constant.index = e.constant.index := by
+    have := List.find?_some he'
+    simpa using this
+  have same : e' = e := unique_of_nodup_map (·.constant.index) _ nd e' mem e he idx
+  subst same
+  unfold PublicBlock.published PublicBlock.auxTypes Families.published withTypes
+  simp [e2,he']
+
+theorem published_kind_aux (p : PublicBlock) (B : Context) (roles : Roles) {a : RecursorRecord}
+    (ha : a ∈ p.auxiliary) :
+    (p.published B roles).1.kind a.constant.index = .recursorSlot := by
+  obtain ⟨r',hr'⟩ := Option.isSome_iff_exists.mp
+    (List.find?_isSome.mpr ⟨a,ha,by simp⟩ : (p.auxiliary.find? (fun r => r.constant.index == a.constant.index)).isSome = true)
+  unfold PublicBlock.published PublicBlock.auxTypes Families.published withTypes
+  simp [hr']
+
+
+theorem newIdx_fresh {roles ann c p shadow layout aux after}
+    (cert : Certificate roles ann c p shadow layout aux after) {i : Nat} (h : NewIdx p i) :
+    Fresh c.before i := by
+  have hit : i ∈ (p.original.entries.map (·.constant.index) ++
+      p.auxiliary.map (·.constant.index)) ++ c.hidden := by
+    rcases h with ⟨e,he,rfl⟩ | ⟨a,ha,rfl⟩
+    · exact List.mem_append_left _ (List.mem_append_left _ (List.mem_map_of_mem he))
+    · exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem ha))
+  intro u t q ht
+  exact (cert.fresh.2 _ (by simpa only [List.append_assoc] using hit)).2 u t q ht
+
+theorem old_not_new {roles ann c p shadow layout aux after}
+    (cert : Certificate roles ann c p shadow layout aux after) {i : Nat}
+    (old : HasType c.before i) : ¬NewIdx p i := by
+  intro hn
+  obtain ⟨u,t,q,ht⟩ := old
+  exact newIdx_fresh cert hn u t q ht
+
+/-- A published type fact is an old one at an old index, or the index is new. -/
+theorem published_type_split {roles ann c p shadow layout aux after}
+    (cert : Certificate roles ann c p shadow layout aux after) (roles' : Roles)
+    {i m : Nat} {t : Expr} {q : Nat}
+    (h : (p.published (markPrivate c.before c.hidden) roles').1.constType i m t q) :
+    (c.before.1.constType i m t q ∧ ¬NewIdx p i) ∨ NewIdx p i := by
+  rcases (FamilySoundness.NestedPublicLookups.published_constType p (markPrivate c.before c.hidden)
+    roles' i m t q).mp h with h | h | h
+  · exact .inl ⟨h,old_not_new cert ⟨m,t,q,h⟩⟩
+  · obtain ⟨e,he,hi,_⟩ := h
+    exact .inr (.inl ⟨e,he,hi⟩)
+  · obtain ⟨a,ha,hi,_⟩ := h
+    exact .inr (.inr ⟨a,ha,hi⟩)
+
+
+/-- The environment half of the published agreements. -/
+theorem environment_agreement {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
+    (cert : Certificate roles ann c p shadow layout aux after)
+    (rolesNone : ∀ e ∈ p.original.entries, roles p.original e.position = none)
+    (old : Agreements c.before.1 c.before.2 n E₀) (owners : OwnersTyped c.before)
+    (keep : Keeps E₀ E) (stored : StoredNested n E p) :
+    EnvironmentAgreement (p.published (markPrivate c.before c.hidden) roles).1 n E := by
+  let B := markPrivate c.before c.hidden
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · intro i prov t k hk hpos hle ht
+    rcases published_type_split cert roles ht with ⟨hold,hnn⟩ | hn
+    · rw [(published_old_columns p B roles hnn).2.1] at hk
+      exact old.environment.primitiveLookup i prov t k hk hpos hle hold
+    · rw [(published_new_columns p B roles rolesNone hn).1] at hk
+      omega
+  · intro i prov t v hv ht
+    rcases published_type_split cert roles ht with ⟨hold,hnn⟩ | hn
+    · rw [(published_old_columns p B roles hnn).2.2.2.2.2.1] at hv
+      exact old.environment.boolCtorLookup i prov t v hv hold
+    · rw [(published_new_columns p B roles rolesNone hn).2.2.2.1] at hv
+      cases hv
+  · intro i prov t v hv ht
+    rcases published_type_split cert roles ht with ⟨hold,hnn⟩ | hn
+    · rw [(published_old_columns p B roles hnn).2.2.2.2.1] at hv
+      exact old.environment.natCtorLookup i prov t v hv hold
+    · rw [(published_new_columns p B roles rolesNone hn).2.2.1] at hv
+      cases hv
+  · intro i prov t hv ht
+    rcases published_type_split cert roles ht with ⟨hold,hnn⟩ | hn
+    · rw [(published_old_columns p B roles hnn).2.2.2.2.2.2.1] at hv
+      exact old.environment.stringLookup i prov t hv hold
+    · rw [(published_new_columns p B roles rolesNone hn).2.2.2.2.1] at hv
+      cases hv
+  · intro i arity prov pin ⟨hv,ht⟩
+    rcases published_type_split cert roles ht with ⟨hold,hnn⟩ | hn
+    · have cols := published_old_columns p B roles hnn
+      rw [cols.2.2.2.2.2.2.1] at hv
+      rw [cols.2.2.2.2.2.2.2.2.1] at hold
+      exact old.environment.stringHead i arity prov pin ⟨hv,hold⟩
+    · rw [(published_new_columns p B roles rolesNone hn).2.2.2.2.1] at hv
+      cases hv
+  · intro i prov t hv ht
+    rcases published_type_split cert roles ht with ⟨hold,hnn⟩ | hn
+    · rw [(published_old_columns p B roles hnn).2.2.2.1] at hv
+      exact old.environment.natLookup i prov t hv hold
+    · rw [(published_new_columns p B roles rolesNone hn).2.1] at hv
+      cases hv
+  · exact fun i m q t h => FamilySoundness.NestedPublicLookups.published_typeLookup keep stored
+      (fun i m q t h => by
+        obtain ⟨ci,hit,rest⟩ := old.environment.typeLookup i m q t h
+        exact ⟨ci,hit,rest⟩) i m q t h
+  · intro i m prov t v ht hv elig
+    have hold : HasType c.before i := owners.constValue i v prov hv
+    have hnn := old_not_new cert hold
+    have cols := published_old_columns p B roles hnn
+    rcases published_type_split cert roles ht with ⟨hty,_⟩ | hn
+    · rw [cols.2.1,cols.2.2.1] at elig
+      obtain ⟨cv,hint,hit⟩ := old.environment.definitionLookup i m prov t v hty hv elig
+      exact ⟨cv,hint,keep _ _ hit⟩
+    · exact absurd hn hnn
+
+end VLean.TermAdmission.NestedAgreements
