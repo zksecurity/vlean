@@ -990,4 +990,30 @@ theorem projection_agreements {roles ann c p shadow layout aux after} {n : Names
         rw [blockCapsAt_eta hms,nIdx,inst.recursive,notRec,hctors,← zero]
         simp [← one]
 
+
+/-- **The published agreements of an accepted nested installation.** The old agreements, the
+installation's shape and the three named residuals produce the agreements of the published
+context at the pushed environment. The residuals are exactly:
+`keys` (the rule keys of one recursor are distinct), `fire` (`FireLevels`: the level count of a
+non-plain rule) and `domain` (the major-domain agreement). -/
+theorem nested_agreements {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
+    {shape : ConLeche.BlockShape}
+    (cert : Certificate roles ann c p shadow layout aux after)
+    (rolesNone : ∀ e ∈ p.original.entries, roles p.original e.position = none)
+    (old : Agreements c.before.1 c.before.2 n E₀) (owners : OwnersTyped c.before)
+    (arity : CtorArity c.before) (keep : Keeps E₀ E) (stored : StoredNested n E p)
+    (inst : Installed n E₀ E p shape)
+    (keys : ∀ x ∈ p.recursors, (x.rules.map (·.ctor)).Nodup) (fire : FireLevels n E p)
+    (domain : RecursorDomainAgreement (p.published (markPrivate c.before c.hidden) roles).1
+      (p.published (markPrivate c.before c.hidden) roles).2 n E) :
+    Agreements after.1 after.2 n E := by
+  rw [cert.publication]
+  obtain ⟨proj,bodies,eta⟩ := projection_agreements cert old owners keep stored inst
+  obtain ⟨recData,ctorL,familyL⟩ := recursor_lookups cert old owners keep stored
+    (fun m hm d hd m' hm' d' hd' e => (ctor_unique cert m hm d hd m' hm' d' hd' e).1)
+  obtain ⟨lift,ind⟩ := quotient_agreements cert rolesNone old
+  exact ⟨environment_agreement cert rolesNone old owners keep stored,proj,bodies,eta,
+    ⟨recData,ctorL,familyL,item_agreement cert old owners keep stored arity inst.inj keys fire⟩,
+    domain,recursorK_agreement cert old owners keep,lift,ind⟩
+
 end VLean.TermAdmission.NestedAgreements
