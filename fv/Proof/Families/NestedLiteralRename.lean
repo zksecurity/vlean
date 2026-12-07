@@ -1,0 +1,125 @@
+import Proof.Families.NestedGeneratorRename
+import Proof.Families.NestedLiteralWalk
+
+/-!
+# Literal certificates transport along a renaming of constants
+
+A literal typing, an inert weak-head normal form and a spine typing of one environment are
+literal in a second environment whose lookups are the renamed lookups, pointwise (no equality of
+environments). The renaming keeps universe parameters; it maps the constants of the kernel's
+records, including an inductive's capabilities (`all`, `ctors`), a constructor's family and a
+recursor's rules, unlike `PublicRename.renameConstantInfo`, which keeps the capabilities for the
+model's reading.
+-/
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+namespace VLean.FamilySoundness.NestedLiteralRename
+open ConLeche VLean.TermAdmission.PublicRename VLean.FamilySoundness.NestedLiteralInference
+  VLean.FamilySoundness.NestedGeneratorRename VLean.Families.NestedLiteralWhnf
+  VLean.Families.NestedLiteralWalk VLean.Families.NestedLiteralKeys
+
+/-! ## The kernel's renaming of a stored constant -/
+
+theorem renameLevel_id (l : Level) : renameLevel id l = l := by
+  induction l with
+  | zero => rfl
+  | succ l ih => simp [renameLevel, ih]
+  | max a b iha ihb => simp [renameLevel, iha, ihb]
+  | imax a b iha ihb => simp [renameLevel, iha, ihb]
+  | param n => rfl
+
+theorem renameLevels_id (us : List Level) : us.map (renameLevel id) = us := by
+  rw [List.map_congr_left (g := id) (fun l _ => renameLevel_id l)]
+  exact List.map_id _
+
+theorem renameConstantVal_id (c : Name → Name) (v : ConstantVal) :
+    renameConstantVal c id v = ⟨c v.name, v.levelParams, renameExpr c id v.type⟩ := by
+  simp [renameConstantVal]
+
+def renameIndCaps (c : Name → Name) (k : IndCaps) : IndCaps :=
+  { k with all := k.all.map c, ctors := k.ctors.map c }
+
+/-- The renamed stored constant, capabilities included. -/
+def kernelRenameConstantInfo (c : Name → Name) : ConstantInfo → ConstantInfo
+  | .axiomInfo v => .axiomInfo (renameConstantVal c id v)
+  | .defnInfo v e h => .defnInfo (renameConstantVal c id v) (renameExpr c id e) h
+  | .thmInfo v => .thmInfo (renameConstantVal c id v)
+  | .indInfo v caps => .indInfo (renameConstantVal c id v) (renameIndCaps c caps)
+  | .ctorInfo v np nf ind => .ctorInfo (renameConstantVal c id v) np nf (c ind)
+  | .recInfo v mI rP k rules =>
+    .recInfo (renameConstantVal c id v) mI rP k (rules.map (renameRecRule c id))
+
+theorem kernelRename_toConstantVal (c : Name → Name) (ci : ConstantInfo) :
+    (kernelRenameConstantInfo c ci).toConstantVal = renameConstantVal c id ci.toConstantVal := by
+  cases ci <;> rfl
+
+theorem kernelRename_inertKind (c : Name → Name) {ci : ConstantInfo} (h : InertKind ci) :
+    InertKind (kernelRenameConstantInfo c ci) := by
+  cases ci <;> simp_all [InertKind, kernelRenameConstantInfo]
+
+/-! ## Level instantiation commutes -/
+
+theorem renameExpr_instantiateLevelParams (c : Name → Name) (ks : List Name) (us : List Level) :
+    ∀ e : Expr, renameExpr c id (e.instantiateLevelParams ks us) =
+      (renameExpr c id e).instantiateLevelParams ks us
+  | .bvar i => rfl
+  | .fvar i t => by simp [renameExpr, Expr.instantiateLevelParams, renameExpr_instantiateLevelParams c ks us t]
+  | .sort l => by simp [renameExpr, Expr.instantiateLevelParams, renameLevel_id]
+  | .const n vs => by
+    simp [renameExpr, Expr.instantiateLevelParams, renameLevel_id, List.map_map, Function.comp_def]
+  | .app f a => by
+    simp [renameExpr, Expr.instantiateLevelParams, renameExpr_instantiateLevelParams c ks us f,
+      renameExpr_instantiateLevelParams c ks us a]
+  | .lam t b => by
+    simp [renameExpr, Expr.instantiateLevelParams, renameExpr_instantiateLevelParams c ks us t,
+      renameExpr_instantiateLevelParams c ks us b]
+  | .forallE t b => by
+    simp [renameExpr, Expr.instantiateLevelParams, renameExpr_instantiateLevelParams c ks us t,
+      renameExpr_instantiateLevelParams c ks us b]
+  | .letE t v b => by
+    simp [renameExpr, Expr.instantiateLevelParams, renameExpr_instantiateLevelParams c ks us t,
+      renameExpr_instantiateLevelParams c ks us v, renameExpr_instantiateLevelParams c ks us b]
+  | .lit l => rfl
+  | .proj s i e => by
+    simp [renameExpr, Expr.instantiateLevelParams, renameExpr_instantiateLevelParams c ks us e]
+
+/-! ## Literal typing -/
+
+/-- The environments' lookups correspond pointwise under the renaming. -/
+def RenamedLookups (c : Name → Name) (env env' : Env) : Prop :=
+  ∀ n ci, env.find? n = some ci → env'.find? (c n) = some (kernelRenameConstantInfo c ci)
+
+theorem LiteralInfer.rename {c : Name → Name} {env env' : Env} (hl : RenamedLookups c env env')
+    {d : Nat} {e ty : Expr} (h : LiteralInfer env d e ty) :
+    LiteralInfer env' d (renameExpr c id e) (renameExpr c id ty) := by
+  induction h with
+  | sort d u => simpa [renameExpr, renameLevel_id] using LiteralInfer.sort (env := env') d u
+  | fvar d i ty scope => exact LiteralInfer.fvar d i (renameExpr c id ty) scope
+  | const d n us ci stored arity =>
+    have hci := hl n ci stored
+    have := LiteralInfer.const (env := env') d (c n) us (kernelRenameConstantInfo c ci) hci
+      (by rw [kernelRename_toConstantVal]; simpa [renameConstantVal] using arity)
+    rw [kernelRename_toConstantVal] at this
+    simpa [renameExpr, renameLevels_id, renameConstantVal, renameExpr_instantiateLevelParams] using this
+  | app d f a dom body fn arg ihf iha =>
+    have := LiteralInfer.app (env := env') d _ _ _ _ ihf iha
+    simpa [renameExpr, renameExpr_instantiate1] using this
+  | pi d dom body u v domain range ihd ihr =>
+    have ihd' : LiteralInfer env' d (renameExpr c id dom) (.sort u) := by
+      simpa [renameExpr, renameLevel_id] using ihd
+    have ihr' : LiteralInfer env' (d + 1)
+        ((renameExpr c id body).instantiate1 (.fvar d (renameExpr c id dom))) (.sort v) := by
+      simpa [renameExpr, renameExpr_instantiate1, renameLevel_id] using ihr
+    have := LiteralInfer.pi (env := env') d _ _ u v ihd' ihr'
+    simpa [renameExpr, renameLevel_id] using this
+  | lam d dom body ty u domain range ihd ihr =>
+    have ihd' : LiteralInfer env' d (renameExpr c id dom) (.sort u) := by
+      simpa [renameExpr, renameLevel_id] using ihd
+    have ihr' : LiteralInfer env' (d + 1)
+        ((renameExpr c id body).instantiate1 (.fvar d (renameExpr c id dom))) (renameExpr c id ty) := by
+      simpa [renameExpr, renameExpr_instantiate1] using ihr
+    have := LiteralInfer.lam (env := env') d _ _ _ u ihd' ihr'
+    simpa [renameExpr, renameExpr_abstract1] using this
+
+end VLean.FamilySoundness.NestedLiteralRename
