@@ -597,4 +597,57 @@ theorem closeLams_of_opens {xs : List ConLeche.Expr} {t u : ConLeche.Expr}
     simp only [List.map_cons, ConLeche.closeLams, ConLeche.Expr.fvarTypeD]
     rw [← e1, abstract1_instantiate1_fresh B 0 hBb hbelow.2]
 
+/-! ## The restored rule body -/
+
+/-- A shadow call and its restoration: the call keeps its form, the callee is the alias of the
+shadow recursor, the domains, prefix, indices and field application are restored. -/
+def RestoredCall (r : Restoration) (params : List Expr) (c c' : Expr) : Prop :=
+  ∃ (rec j : Nat) (us : List Level) (dsl dsl' pre pre' idx idx' : List Expr) (X X' : Expr),
+    c = lamsOf dsl (.app (apps (apps (.const rec us) pre) idx) X) ∧ (rec, j) ∈ r.aliases ∧
+    c' = lamsOf dsl' (.app (apps (apps (.const j us) pre') idx') X') ∧
+    RestoreAll r params dsl dsl' ∧ RestoreAll r params pre pre' ∧ RestoreAll r params idx idx' ∧
+    Restore r params X X'
+
+/-- A shadow call of the expected form: its recursor is an alias key and no auxiliary slot. -/
+def CallShape (r : Restoration) (c : Expr) : Prop :=
+  ∃ (rec : Nat) (us : List Level) (dsl pre idx : List Expr) (X : Expr),
+    c = lamsOf dsl (.app (apps (apps (.const rec us) pre) idx) X) ∧ rec ∉ r.auxSlots ∧
+      rec ∈ r.aliases.map Prod.fst
+
+inductive CallsRestored (r : Restoration) (params : List Expr) : List Expr → List Expr → Prop
+  | nil : CallsRestored r params [] []
+  | cons {c c' : Expr} {cs cs' : List Expr} (h : RestoredCall r params c c')
+      (t : CallsRestored r params cs cs') : CallsRestored r params (c :: cs) (c' :: cs')
+
+theorem CallsRestored.length_eq {r : Restoration} {params : List Expr} {cs cs' : List Expr}
+    (h : CallsRestored r params cs cs') : cs.length = cs'.length := by
+  induction h with
+  | nil => rfl
+  | cons _ _ ih => simp [ih]
+
+theorem callsRestored_of_all {r : Restoration} {params : List Expr} :
+    ∀ {cs cs' : List Expr}, RestoreAll r params cs cs' → (∀ c ∈ cs, CallShape r c) →
+      CallsRestored r params cs cs'
+  | _, _, .nil, _ => .nil
+  | _, _, .cons h t, hs => by
+    obtain ⟨rec, us, dsl, pre, idx, X, rfl, hi, hk⟩ := hs _ List.mem_cons_self
+    obtain ⟨dsl', j, pre', idx', X', hj, rfl, h1, h2, h3, h4⟩ := restore_call h hi hk
+    exact .cons ⟨rec, j, us, dsl, dsl', pre, pre', idx, idx', X, X', rfl, hj, rfl, h1, h2, h3, h4⟩
+      (callsRestored_of_all t (fun c hc => hs c (List.mem_cons_of_mem _ hc)))
+
+/-- **The restored rule body, structurally.** The shadow rule body is a `λ`-telescope over the
+minor variable applied to bound field variables and the recursive calls. Its restoration is a
+`λ`-telescope of restored domains over the same minor and fields, with each call restored in
+form (`RestoredCall`: callee its alias; domains, prefix, indices and field application
+restored). -/
+theorem restore_rule_body {r : Restoration} {params : List Expr} {ds : List Expr} {m : Nat}
+    {fields calls : List Expr} {body' : Expr} (hf : ∀ x ∈ fields, ∃ i, x = .bvar i)
+    (hc : ∀ c ∈ calls, CallShape r c)
+    (h : Restore r params (lamsOf ds (apps (apps (.bvar m) fields) calls)) body') :
+    ∃ ds' calls', body' = lamsOf ds' (apps (apps (.bvar m) fields) calls') ∧
+      RestoreAll r params ds ds' ∧ CallsRestored r params calls calls' := by
+  obtain ⟨ds', b', rfl, hds, hb⟩ := restore_lams_inv ds h
+  obtain ⟨calls', rfl, hcalls⟩ := restore_body hf hb
+  exact ⟨ds', calls', rfl, hds, callsRestored_of_all hcalls hc⟩
+
 end VLean.Families.NestedRestoreClosures
