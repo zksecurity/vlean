@@ -2,6 +2,9 @@ import Proof.TermAdmission.NestedHistoryInstall
 import Proof.Families.NestedPublicLookups
 import Proof.Families.NestedFireComparands
 import Proof.TermAdmission.Ownership
+import Proof.Families.NestedCompilerHeads
+import Proof.Families.FinishTables
+import Proof.Families.StoredField
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.NestedAgreements
@@ -581,5 +584,92 @@ theorem blockRun_tables {env env₂ : ConLeche.Env} {block : List ConLeche.Const
     rw [← e₂, hmem]
     exact ConLeche.blockTables_congr hnP hlps rfl rfl rfl
   exact ⟨Q, by rw [← hQ]; exact hQ₁⟩
+
+
+open VLean.FamilySoundness.NestedPublicBridge (records)
+open VLean.FamilySoundness.NestedCheckedInstall (Aligned)
+
+/-- What the accepted installation of the block's public stream says about its shape: the reading,
+its alignment with the public block, the pushed environment and its projection tables. -/
+structure Installed (n : Names) (E₀ E : ConLeche.Env) (p : PublicBlock) (shape : ConLeche.BlockShape) : Prop where
+  read : ConLeche.readBlock p.original.numParams (records p n) = .ok shape
+  al : Aligned p n shape
+  pushes : E = E₀.pushDelta (ConLeche.blockConstants shape)
+    ((ConLeche.blockTables shape shape.members).getD [])
+  tables : ∃ Q, ConLeche.blockTables shape shape.members = some Q
+  inj : ∀ i j, n.constant i = n.constant j → i = j
+  formerNodup : (p.original.members.map (·.former.index)).Nodup
+  /-- the readings of the recogniser that the stream does not determine, as premises -/
+  nIdx : shape.members.map (·.nIdx) = p.original.members.map (·.numIndices)
+  recursive : ConLeche.blockIsRec shape = p.original.recursive
+
+theorem Installed.memberNames_nodup {n E₀ E p shape} (h : Installed n E₀ E p shape) :
+    (shape.members.map (·.declared.name)).Nodup := by
+  have decl := ConLeche.readBlock_declared h.read
+  have : shape.members.map (·.declared.name) = shape.memberNames := by
+    simp only [ConLeche.BlockShape.memberNames]
+    exact List.map_congr_left fun ms hms => by rw [decl ms hms]
+  rw [this,h.al.names]
+  have : ((p.original.members.map (·.former.index)).map n.constant).Nodup :=
+    List.Pairwise.map n.constant (fun a b hab e => hab (h.inj _ _ e)) h.formerNodup
+  simpa [List.map_map,Function.comp_def] using this
+
+theorem Installed.table {n E₀ E p shape} (h : Installed n E₀ E p shape) (stored : StoredNested n E p)
+    {m : Member} (hm : m ∈ p.original.members) (zero : m.numIndices = 0) {d : Constructor}
+    (one : m.ctors = [d]) :
+    ∃ t, E.findTable? (n.constant m.former.index) = some t ∧ t.structName = n.constant m.former.index ∧
+      t.ctor = n.constant d.index ∧ t.numParams = p.original.numParams ∧ t.numFields = d.numFields ∧
+      t.levelParams = familyFormals p.original.numUniverses ∧
+      ConLeche.structProjBodies t.structName t.numParams t.numFields
+        (d.translate n (familyFormals p.original.numUniverses)).type = some t.bodies := by
+  obtain ⟨i,hi⟩ := List.getElem?_of_mem hm
+  obtain ⟨ms,hms,hdecl,hcvT,hctors⟩ := h.al.members i m hi
+  obtain ⟨Q,hQ⟩ := h.tables
+  -- the member's index count
+  have nIdx : ms.nIdx = 0 := by
+    have := congrArg (fun l => l[i]?) h.nIdx
+    simp only [List.getElem?_map,hms,hi,Option.map_some] at this
+    rw [zero] at this
+    exact Option.some.inj this
+  let c₀ : ConLeche.ConstantVal × Nat :=
+    (d.translate n (familyFormals p.original.numUniverses),d.numFields)
+  have hc : ms.structCtor? = some c₀ := by
+    unfold ConLeche.MemberShape.structCtor?
+    rw [hctors,one]
+    simp [nIdx,c₀]
+  obtain ⟨bodies,hb,mem⟩ := blockTables_mem shape shape.members Q hQ ms (List.mem_of_getElem? hms) c₀ hc
+  have named : ms.declared.name = n.constant m.former.index := by rw [hdecl]; rfl
+  have lps : shape.lps = familyFormals p.original.numUniverses := by
+    have all := ConLeche.readBlock_inv h.read
+    have := all.2.2.2.1 ms (List.mem_of_getElem? hms)
+    rw [← this,hcvT,hdecl]; rfl
+  refine ⟨⟨ms.declared.name,shape.lps,shape.nP,c₀.1.name,c₀.2,bodies⟩,?_,?_,?_,?_,?_,?_,?_⟩
+  · -- found in the pushed tables
+    have stored' : E.find? (n.constant m.former.index) ≠ none := by
+      obtain ⟨cv,caps,hit,_⟩ := stored.formers i m hi
+      rw [hit]; simp
+    unfold ConLeche.Env.findTable?
+    have isSome : (E.find? (n.constant m.former.index)).isSome = true := by
+      obtain ⟨cv,caps,hit,_⟩ := stored.formers i m hi
+      rw [hit]; rfl
+    rw [ite_eq_left isSome,h.pushes]
+    simp only [hQ,Option.getD_some,ConLeche.Env.pushDelta]
+    rw [List.find?_append]
+    obtain ⟨t',ht'⟩ := Option.isSome_iff_exists.mp
+      (List.find?_isSome.mpr ⟨_,List.mem_reverse.mpr mem,by simp [named]⟩ :
+        (Q.reverse.find? (fun t => t.structName == n.constant m.former.index)).isSome = true)
+    have mem' := List.mem_reverse.mp (List.mem_of_find?_eq_some ht')
+    have nm : t'.structName = n.constant m.former.index := by simpa using List.find?_some ht'
+    have nd : (Q.map (·.structName)).Nodup :=
+      (blockTables_sublist shape shape.members Q hQ).nodup h.memberNames_nodup
+    have same := unique_of_nodup_map (·.structName) Q nd t' mem' _ mem (by simpa [named] using nm)
+    rw [ht',same]
+    rfl
+  · exact named
+  · rfl
+  · exact h.al.nP
+  · rfl
+  · exact lps
+  · simpa [named,h.al.nP,c₀] using hb
 
 end VLean.TermAdmission.NestedAgreements
