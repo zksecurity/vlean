@@ -30,6 +30,13 @@ private theorem formerNamesDiffer {b : Block} {n : Names}
 
 variable {V : Type _} [ConLeche.SetTheory V]
 
+/-- Indexing the members through these keeps the statement of `MutualFamily.finishTables` from
+re-running the `getElem` bound proofs at every occurrence, which costs gigabytes of memory. -/
+abbrev tableMember (b : Block) (i : Fin b.members.length) : Member := b.members[i]
+
+abbrev tableCtor (b : Block) (i : Fin b.members.length) (j : Fin (tableMember b i).ctors.length) : Constructor :=
+  (tableMember b i).ctors[j]
+
 set_option maxHeartbeats 1000000 in
 /-- Install the projection table of every member with no indices and
 exactly one constructor, member by member, leaving the constants, the
@@ -37,44 +44,44 @@ model, the recorded blocks and every other table unchanged. -/
 theorem MutualFamily.finishTables {roles ann Γ b L} (family : MutualFamily roles ann Γ b L)
     (n : Names) (distinct : (b.members.map fun member => n.constant member.former.index).Nodup)
     (visible : ∀ (i : Fin b.members.length) u,
-      ConLeche.formerResSort (b.members[i].former.translate n (familyFormals b.numUniverses)).type = some u →
+      ConLeche.formerResSort ((tableMember b i).former.translate n (familyFormals b.numUniverses)).type = some u →
       ∀ φ, u.eval φ = (family.shape n).resSort.eval φ)
     {E : ConLeche.Env} (m : EnvModel V E)
     (M : ConLeche.Name → List Nat → V) (isorts : List (List ConLeche.Level))
     (recorded : (BlockData.ofRun M (family.shape n) isorts).toLfp ∈ m.lfpBlocks)
     (cover : LfpCover m [])
-    (found : ∀ i : Fin b.members.length, E.find? (n.constant b.members[i].former.index) = some
-      (.indInfo (b.members[i].former.translate n (familyFormals b.numUniverses))
+    (found : ∀ i : Fin b.members.length, E.find? (n.constant (tableMember b i).former.index) = some
+      (.indInfo ((tableMember b i).former.translate n (familyFormals b.numUniverses))
         (ConLeche.blockCapsAt (family.shape n) i b.recursive)))
-    (constructor : ∀ (i : Fin b.members.length) (j : Fin b.members[i].ctors.length),
-      E.find? (n.constant b.members[i].ctors[j].index) = some (.ctorInfo
-        (b.members[i].ctors[j].toConstant.translate n (familyFormals b.numUniverses)) b.numParams
-        b.members[i].ctors[j].numFields (n.constant b.members[i].former.index)))
+    (constructor : ∀ (i : Fin b.members.length) (j : Fin (tableMember b i).ctors.length),
+      E.find? (n.constant (tableCtor b i j).index) = some (.ctorInfo
+        ((tableCtor b i j).toConstant.translate n (familyFormals b.numUniverses)) b.numParams
+        (tableCtor b i j).numFields (n.constant (tableMember b i).former.index)))
     (plain : ∀ i : Fin b.members.length,
-      ConLeche.reservedBasisNames.contains (n.constant b.members[i].former.index) = false)
-    (plainCtor : ∀ (i : Fin b.members.length) (j : Fin b.members[i].ctors.length),
-      ConLeche.reservedBasisNames.contains (n.constant b.members[i].ctors[j].index) = false)
+      ConLeche.reservedBasisNames.contains (n.constant (tableMember b i).former.index) = false)
+    (plainCtor : ∀ (i : Fin b.members.length) (j : Fin (tableMember b i).ctors.length),
+      ConLeche.reservedBasisNames.contains (n.constant (tableCtor b i j).index) = false)
     (formerLeaf : ∀ i : Fin b.members.length,
-      m.M (n.constant b.members[i].former.index) = (BlockData.ofRun M (family.shape n) isorts).formerLeaf i)
-    (ctorLeaf : ∀ (i : Fin b.members.length) (j : Fin b.members[i].ctors.length),
-      m.M (n.constant b.members[i].ctors[j].index) = ctorLeafAt (BlockData.ofRun M (family.shape n) isorts) i j)
+      m.M (n.constant (tableMember b i).former.index) = (BlockData.ofRun M (family.shape n) isorts).formerLeaf i)
+    (ctorLeaf : ∀ (i : Fin b.members.length) (j : Fin (tableMember b i).ctors.length),
+      m.M (n.constant (tableCtor b i j).index) = ctorLeafAt (BlockData.ofRun M (family.shape n) isorts) i j)
     (fitsPars : let d := BlockData.ofRun M (family.shape n) isorts
       ∀ (i : Fin b.members.length) ψ ts, FitsS (d.params ψ) ts → FitsS (d.pars i ψ) ts)
     (small : let d := BlockData.ofRun M (family.shape n) isorts
       (∃ η, d.w η ≠ 0) → ∀ φ ps, FitsS (d.params φ) ps → d.w φ = 0 →
-        ∀ (i : Fin b.members.length) (j : Fin b.members[i].ctors.length),
+        ∀ (i : Fin b.members.length) (j : Fin (tableMember b i).ctors.length),
           TeleIn 0 (d.fields φ i j ps (d.toLfp.holes φ ps (d.toLfp.carrier φ ps)))) :
     ∃ (F : ConLeche.Env) (out : EnvModel V F), F.consts = E.consts ∧ out.M = m.M ∧
       out.lfpBlocks = m.lfpBlocks ∧ LfpCover out [] ∧
-      (∀ i : Fin b.members.length, b.members[i].numIndices = 0 → HasStructureTable n F b b.members[i]) ∧
-      ∀ k, (∀ i : Fin b.members.length, k ≠ n.constant b.members[i].former.index) →
+      (∀ i : Fin b.members.length, (tableMember b i).numIndices = 0 → HasStructureTable n F b (tableMember b i)) ∧
+      ∀ k, (∀ i : Fin b.members.length, k ≠ n.constant (tableMember b i).former.index) →
         F.findTable? k = E.findTable? k := by
   have lpsEq : (family.shape n).lps = familyFormals b.numUniverses := family.shape_lps n
   have step : ∀ k, k ≤ b.members.length → ∃ (F : ConLeche.Env) (out : EnvModel V F),
       F.consts = E.consts ∧ out.M = m.M ∧ out.lfpBlocks = m.lfpBlocks ∧ LfpCover out [] ∧
-      (∀ i : Fin b.members.length, i.val < k → b.members[i].numIndices = 0 →
-        HasStructureTable n F b b.members[i]) ∧
-      ∀ name, (∀ i : Fin b.members.length, i.val < k → name ≠ n.constant b.members[i].former.index) →
+      (∀ i : Fin b.members.length, i.val < k → (tableMember b i).numIndices = 0 →
+        HasStructureTable n F b (tableMember b i)) ∧
+      ∀ name, (∀ i : Fin b.members.length, i.val < k → name ≠ n.constant (tableMember b i).former.index) →
         F.findTable? name = E.findTable? name := by
     intro k
     induction k with
@@ -85,13 +92,13 @@ theorem MutualFamily.finishTables {roles ann Γ b L} (family : MutualFamily role
       let i : Fin b.members.length := ⟨k,by omega⟩
       have findF (x : ConLeche.Name) : F.find? x = E.find? x := by
         simp only [ConLeche.Env.find?,cs]
-      by_cases single : b.members[i].numIndices = 0 ∧ ∃ c, b.members[i].ctors = [c]
+      by_cases single : (tableMember b i).numIndices = 0 ∧ ∃ c, (tableMember b i).ctors = [c]
       · obtain ⟨indexFree,c,one⟩ := single
         have oneK : b.members[k].ctors = [c] := one
-        have j0 : 0 < b.members[i].ctors.length := by
+        have j0 : 0 < (tableMember b i).ctors.length := by
           change 0 < b.members[k].ctors.length; rw [oneK]; simp
-        let j : Fin b.members[i].ctors.length := ⟨0,j0⟩
-        have eq : b.members[i].ctors[j] = c := by
+        let j : Fin (tableMember b i).ctors.length := ⟨0,j0⟩
+        have eq : (tableCtor b i j) = c := by
           change b.members[k].ctors[0]'(by rw [oneK]; simp) = c
           simp only [oneK,List.getElem_cons_zero]
         have hit := constructor i j
@@ -122,7 +129,7 @@ theorem MutualFamily.finishTables {roles ann Γ b L} (family : MutualFamily role
             exact hit'
         · intro name away
           rw [findTable_pushOne,parent]
-          have ne : n.constant b.members[i].former.index ≠ name := fun h => away i (by simp [i]) h.symm
+          have ne : n.constant (tableMember b i).former.index ≠ name := fun h => away i (by simp [i]) h.symm
           simp only [ne,false_and,ite_false]
           exact others name (fun i' lt' => away i' (by omega))
       · refine ⟨F,out,cs,same,blocks,cov,?_,?_⟩
