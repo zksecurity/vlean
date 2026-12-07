@@ -44,6 +44,46 @@ def differing (q : BlockPass Env) : List Name := Id.run do
     else bad := row.ctor :: bad
   return bad.eraseDups.reverse
 
+/-- Narrow, positive apartness witness. One key has a nullary member at a
+parameter position, the other applies an outside unary type former to
+that member. The outside former has a parameter-only constructor.
+This only looks at the two terms and stored declaration syntax. -/
+def unitContainerApart (p : BlockShape) (fe : FEnv) (a b : Expr) : Bool := Id.run do
+  let .const T ts := a | return false
+  let .app (.const C us) arg := b | return false
+  unless arg == a && ts == p.lps.map Level.param && !p.memberNames.contains C do return false
+  unless p.members.any (fun m => m.cvT.name == T && match m.cvT.type with
+      | .sort _ => true
+      | _ => false) do return false
+  let some (.indInfo former caps) := fe.find? C | return false
+  unless caps.nparams == 1 && caps.nIdx == 0 && us.length == former.levelParams.length do return false
+  let .forallE (.sort s) (.sort _) := former.type.instantiateLevelParams former.levelParams us
+    | return false
+  return caps.ctors.any fun ctor =>
+    match fe.find? ctor with
+    | some (.ctorInfo cv 1 0 parent) =>
+      parent == C && cv.levelParams.length == us.length &&
+        cv.type.instantiateLevelParams cv.levelParams us ==
+          .forallE (.sort s) (.app (.const C us) (.bvar 0))
+    | _ => false
+
+def apartnessCensus (q : BlockPass Env) : Nat × List Name := Id.run do
+  let fe := mkFEnv (consBlockCtors q.p.nP q.p.ctorGroups q.env₁)
+  let mut separated := 0
+  let mut incompatible := []
+  for (left,i) in q.tbl.toList.zipIdx do
+    for right in q.tbl.toList.drop (i+1) do
+      if left.ctor == right.ctor then
+        let accept := (left.ds.zip right.ds).any (fun (a,b) =>
+          unitContainerApart q.p fe a b || unitContainerApart q.p fe b a)
+        match rowSignatures q.p fe left, rowSignatures q.p fe right with
+        | some a, some b =>
+          if a != b then
+            if accept then separated := separated + 1
+            else incompatible := left.ctor :: incompatible
+        | _, _ => incompatible := left.ctor :: incompatible
+  return (separated,incompatible.eraseDups.reverse)
+
 -- An independently testable sufficient condition for Q1, measured on the
 -- public read-out sorts, rather than a claim about the private openings.
 def differingSorts (q : BlockPass Env) : List Name := Id.run do
@@ -79,6 +119,8 @@ def inspect (path : String) : IO Unit := do
         | .ok q =>
           let result := differing q
           IO.println s!"WALK {p.memberNames} classes={q.cls.length} table={q.tbl.size} diverging={result} literal-sort-differences={differingSorts q}"
+          let (separated,incompatible) := apartnessCensus q
+          IO.println s!"APART {p.memberNames} separated={separated} incompatible={incompatible}"
     env := env.pushDelta (declConstants d) (declTables d)
 
 def main (paths : List String) : IO Unit := paths.forM inspect

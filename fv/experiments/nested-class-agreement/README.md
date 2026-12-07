@@ -240,3 +240,50 @@ Con-leche's pure checker accepts this public stream. Its rejection in
 `Proof/Families/NestedRoseNamingObstruction.lean` is of the *internal
 renaming*, not of that export. [ClassAgreement.md](ClassAgreement.md)
 distinguishes the two settings and gives the exact failed goal.
+
+## Further paired-field controls
+
+The following sources and complete exports are saved here, outside both
+Lean libraries. `CheckControlExports.lean` runs con-leche's verified pure
+checker from empty with an empty pin list and stops at the first error.
+
+| Source / export | Circuit result | Pure con-leche result | Purpose |
+| --- | --- | --- | --- |
+| `FieldDepthKeys` | `T` verified, 12 admissions, no imports | K.53′ at field 2 of `D.mk` | Positional field variables must be aligned across private copies. |
+| `UniverseKeys` | `T` verified, 14 admissions, no imports | K.53′ at field 0 of `W.mk` | Plain and simplifying universe substitution can produce different field telescopes. |
+| `DeltaUniverseKeys` | `T` verified, 15 admissions, no imports | K.53′ at field 0 of `W.mk` | The universe expression can also be hidden behind a definition. |
+| `NoEmptyConstructor` | `DoubleShell.rec_1` verified, 8 admissions, no imports | Accepts the complete export | An optional apartness certificate requiring an empty-container witness would lose this case. |
+
+The first two controls informed the tightened copied-field comparison.
+The third is a check on the remaining readback argument, which is not yet
+proved. The fourth concerns only the optional refinement; the working
+all-pairs comparison already excludes its unequal `Shell.wrap` signatures.
+These are checked exports, not additional raw `Admits` witnesses.
+
+Run the functional checker from `fv/`:
+
+```sh
+native_library=$(lake query con-leche/ConLecheNative:shared)
+systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 timeout 14m \
+  lake env lean --load-dynlib="$native_library" --run \
+  experiments/nested-class-agreement/CheckControlExports.lean \
+  experiments/nested-class-agreement/FieldDepthKeys.ndjson \
+  experiments/nested-class-agreement/UniverseKeys.ndjson \
+  experiments/nested-class-agreement/DeltaUniverseKeys.ndjson \
+  experiments/nested-class-agreement/NoEmptyConstructor.ndjson
+```
+
+Regenerate each export using the earlier recipe, substituting its module
+name and exporting `T` (or `DoubleShell` for `NoEmptyConstructor`). The
+source options are part of the saved reproduction. SHA-256 values:
+
+```text
+FieldDepthKeys     17e2e34ebd83d10069b1f67cd5dada651af8d2e672261078dd2662f59c603195
+UniverseKeys       f7b08048178ce88f0bb772560c3725a3403eda423726057e2eaf6ef5fca7560c
+DeltaUniverseKeys  9853f57d59371b537193cc58191219d5acd4c92b68aaf8f0b06202c01eeb3c2c
+NoEmptyConstructor a3f7b316dd2360d4bc141360539e152432cdc3277365541bcafe081f13711920
+```
+
+The literal-inference candidate and its census are described in
+[ClassAgreement.md](ClassAgreement.md). It is not currently a premise of
+the raw or strengthened admission relation.

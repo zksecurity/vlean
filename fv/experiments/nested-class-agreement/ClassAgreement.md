@@ -11,7 +11,9 @@ con-leche checker independently printed `OK` for `Layers`. Its two
 differ at the element field: the normalized leaf heads are `List` and
 `Layers`. Unlike the `Nat`/`N` keys, these keys need not be grouped into the
 same con-leche class. The conservative comparison nevertheless tests that
-pair. This is a proposed loss of completeness, not a change to `Admits`.
+pair. This loss of completeness is now authorized. The raw `Admits` relation remains
+unchanged; `StrengthenedAdmits` additionally requires the copied-field comparison.
+Nested steps are still outside `Covered`, pending the general model proof.
 
 The comparison rejects the negative control `W T Nat` / `W T N` for the
 expected reason. The specialized `W.mk` recursive-field binder is `Nat` in
@@ -141,16 +143,22 @@ The exact open targets are in `Proof/Families/NestedPublicBridge.lean` and
   `recFireComparands`. The final statement also needs to account for
   stored nested records in `Interprets`, not just extend `Covered`.
 
-No new admission premise is in the trusted rule yet. The four checks above
-are not hypotheses of `Admits` or of the completed soundness claim. The
-current circuit could implement a proved syntactic gate in a separate Rust
-change. Taking `BlockRun` as a premise would skip the bridge and would not
-be a circuit-checkable gate.
+The trusted additional check is `AllCopiedFieldsAgree` in
+`Spec/Rules/Families/NestedAgreement.lean`, required by the nested arm of
+`HasNestedChecks` in `Spec/TermAdmission/Strengthened.lean`. It compares all
+pairs over the same source former, using restored private fields. It is not
+yet proved to imply the complete public K.53′ check: the normalized walk
+readback and the positive callee-key matches remain separate obligations.
+`StrengthenedAdmits` has the raw history as its first conjunct, so the raw
+relation remains available for circuit comparison. The four bridge goals
+above are not premises of either admission relation. Taking `BlockRun` as a
+premise would skip the bridge and is not an allowed circuit check.
 
-### A separate name obstruction
+### The repaired proof-side name assignment
 
-The direct installer cannot use the existing internal naming for all raw
-nested steps, even given K.53′. For the admitted Rose, `historyNames` assigns
+The earlier direct installer could not use the former numeric assignment
+for every raw nested step, even given K.53′. That assignment, now named
+`internal` in the naming reproduction, assigns
 `num 5` to the former and `num 7` and `num 8` to the recursors.
 Con-leche's `targetRecPins` requires `(num 5).rec` and `(num 5).rec_1`.
 `NestedRose.NamingObstruction.agreement` proves that at the explicit
@@ -169,23 +177,86 @@ one cannot fix this pin. The explicit numeric prefix is not claimed to
 be a `HistoryModel`. The same raw step installs under the source names.
 `suffixInstallation` also installs at the numeric list prefix after
 changing only the two new recursor names to the required suffixes.
-These results disprove the direct installation obligation **with the
-current naming**, not the existence of a semantic extension. The circuit
+These results concern the former naming choice, rather than the existence
+of a semantic extension. The circuit
 verifies all four public Rose records from
 [NumericRose.ndjson](NumericRose.ndjson), and con-leche accepts that source
 stream.
 
-The proof-side repair is to allocate names for the entire history up
-front, using a fresh numerical root for each nested former and the
-required suffixes for its recursors. Keep that assignment through each
-prefix, reserve roots using numeric components at **any** name depth,
-and prove the existing injectivity and auxiliary-environment disjointness
-lemmas. This is separate from changing the trusted syntax or choosing a
-K.53′ gate. The final install already keeps the checked stream's recursor
+The proof-side repair is implemented in `Proof/TermAdmission/HistoryNames.lean`
+and `NestedHistoryNames.lean`: allocate names for the whole history up front,
+use a fresh numerical root for each nested block, and preserve the declared
+hierarchy beneath that root. The root bound includes numeric components at
+**any** name depth. Injectivity, prefix compatibility and disjointness from
+the auxiliary environment are proved. `NestedRoseHistoryNames.checked`
+checks the Rose step under this allocator at an explicit list prefix. This
+does not show that an arbitrary history-model prefix is accepted by the
+public checker. The final install already keeps the checked stream's recursor
 types and rule RHSs. Con-leche uses the generated records for comparison
 and computes the firing information, so no change in stored syntax is
 needed. General readback, public separation, universe comparison,
 restoration and the history lookup agreements still need proofs.
+
+## Additional checks needed for the paired comparison
+
+Two independently identified syntax issues required tightening the working
+comparison. Both restrictions apply only when a source former has two
+copies, so they add no condition to the single-copy Rose witness.
+
+* The erased field variables of a pair must coincide. `LocalsAfter` alone
+  permits gaps and does not align positions across different constructors.
+  Without this check, shifting depths can make field 0 in one copy compare
+  equal to field 1 in the other. The `FieldDepthKeys` reproduction has
+  `D (fun a _ => T a)` and `D (fun _ b => T b)` with proof arguments. The
+  circuit rules admit this block and con-leche's reader does not. Its
+  error is K.53′ at field 2 of `D.mk`.
+* `LiteralCopy` requires each compared source constructor to specialize to
+  the same raw copy using plain `LInst`, in addition to the raw compiler's
+  simplifying `LInstS`. Con-leche substitutes levels literally. In
+  `UniverseKeys`, private specialization simplifies two `imax _ 0` field
+  universes to zero, while the public walk retains different expressions.
+  The circuit rules admit this block and con-leche's reader does not, at
+  field 0 of `W.mk`; its outside result sorts agree literally.
+
+`LiteralCopy.publicPiRead` in `NestedTelescopeReadback.lean` proves the literal
+specialization read. `NestedRestoredSignatures.copiedFieldsSignatures`
+translates the paired restored fields to common positional signatures,
+given unique public parameter counts and one shared free-variable
+renumbering. Neither theorem identifies these fields with every entry of
+con-leche's normalized walk.
+
+The census above measures public walked signatures. It does not construct
+private `LiteralCopy` certificates. Only `Layers` repeats a source former
+in the repository corpus, and it already fails the signature comparison.
+`Lean.Syntax` repeats no source former. No stronger private-certificate
+census is claimed.
+
+A further control, `DeltaUniverseKeys`, hides the same universe expression
+behind a definition `F`. The circuit verifies `T` with zero imports and
+15 admissions; the verified pure checker rejects field 0 of `W.mk`.
+The remaining question is whether plain copying alone prevents universe
+simplification during the private delta reductions. This is being reviewed
+before claiming that the current gate implies public readback.
+
+## Pure inference as a separate bridge obligation
+
+The pinned semantic installer takes `BlockRun` at `pureOps .verified`.
+Existing vlean typing soundness gives semantic validity, which is not an
+acceptance result for that algorithm. This affects former, constructor,
+index and generated-recursor checking in addition to K.53′.
+
+`Proof/Families/NestedLiteralInference.lean` proves a candidate sufficient
+condition: finite literal typing derivations imply successful pure
+inference. The derivations use lookup, literal universe substitution,
+binder opening and exact argument-type equality, with no checker-run
+premise. This candidate is currently proof-side only. The associated
+`CensusLiteralInference.lean` measured all 31 repository nested occurrences
+and the one nested `Init` block, `Lean.Syntax`, with budget 2048 per syntax
+walk. It succeeds on every public type and rule body in 28 repository
+occurrences and on `Lean.Syntax`. It fails on `SiteRose`, `LetRose` and
+`SpecialRose`, which would be excluded by this candidate. This candidate is
+not yet wired into either admission relation. Loading a prefix as data is
+not evidence that the prefix has been accepted or modeled.
 
 ## Premise-free alternatives
 
