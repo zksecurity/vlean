@@ -1,0 +1,6 @@
+{
+  "challenge_module": "Spec.NestedAdmission.Challenge",
+  "solution_module": "Proof.NestedAdmission.Solution",
+  "theorem_names": ["VLean.TermAdmission.nestedRoseWitness"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}
