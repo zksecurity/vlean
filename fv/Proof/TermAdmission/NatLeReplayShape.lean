@@ -251,4 +251,111 @@ theorem canonicalInj {xs Γ} (h : Admits xs Γ) :
   have := nodupSnd _ (namesDistinct h) (canonicalEntry hi) (canonicalEntry hj) rfl
   exact (Prod.mk.inj this).1
 
+
+/-! ## Stuck constant applications
+
+A constant with no stored value that is neither a recursor, a primitive
+operation nor a Nat constructor does not reduce, with zero, one or two arguments. -/
+
+theorem spineApp2Const {c : Nat} {us : List Level} {x y h : Expr} {xs : List Expr}
+    (sp : Spine (.app (.app (.const c us) x) y) h xs) : xs = [x,y] ∧ h = .const c us := by
+  cases sp with
+  | spine_head _ nope => exact (nope _ _ rfl).elim
+  | spine_app _ _ _ _ fn =>
+    obtain ⟨rfl,rfl⟩ := spineAppConst fn
+    exact ⟨rfl,rfl⟩
+
+private theorem noPrefix2 {Γ : Context} {f : Nat} {x y : Expr}
+    (notRec : Γ.1.kind f ≠ .recursorSlot) {e : Expr}
+    (shape : e = .const f [] ∨ e = .app (.const f []) x ∨ e = .app (.app (.const f []) x) y)
+    {w : RecursorRows.Row} (p : RecursorRows.Prefix Γ.1 Γ.2 e w) : False := by
+  obtain ⟨kind,_,sp,_⟩ := p
+  rcases shape with rfl | rfl | rfl
+  · have := (spineConst sp).1
+    simp at this
+  · obtain ⟨_,eq⟩ := spineAppConst sp
+    obtain ⟨rfl,_⟩ := Expr.const.inj eq
+    exact notRec kind
+  · obtain ⟨_,eq⟩ := spineApp2Const sp
+    obtain ⟨rfl,_⟩ := Expr.const.inj eq
+    exact notRec kind
+
+private theorem noFire2 {f : Nat} {x y : Expr} {e : Expr}
+    (shape : e = .const f [] ∨ e = .app (.const f []) x ∨ e = .app (.app (.const f []) x) y)
+    {w : QuotientRows.Row} {vs : List Level} {n : Nat}
+    (hn : 3 ≤ n) {out : Expr} {red : Expr → Expr → Prop}
+    (fire : QuotientRows.Fire red w vs n e out) : False := by
+  obtain ⟨sp,len,args,_⟩ := fire
+  rcases shape with rfl | rfl | rfl
+  · rw [(spineConst sp).1] at args; simp at args
+  · rw [(spineAppConst sp).1] at args
+    have := congrArg List.length args
+    simp at this
+    omega
+  · rw [(spineApp2Const sp).1] at args
+    have := congrArg List.length args
+    simp at this
+    omega
+
+theorem noSpineRed {Γ : Context} {f : Nat} {x y : Expr}
+    (noValue : ∀ v p, ¬ Γ.1.constValue f v p) (notRec : Γ.1.kind f ≠ .recursorSlot)
+    (cls : Γ.1.natOpClass f = 0) (ctor : ∀ b, Γ.1.natCtorAddress f ≠ some b)
+    {e out : Expr} (shape : e = .const f [] ∨ e = .app (.const f []) x ∨ e = .app (.app (.const f []) x) y)
+    (step : Core.Red Γ.1 Γ.2 e out) : False := by
+  have h : Recursive.Full Γ.1 Γ.2 (.red e out) := step
+  clear step
+  generalize he : Core.Recursive.Fact.red e out = fact at h
+  induction h generalizing e out with
+  | step _ row _ ih =>
+    cases he
+    have shape' := shape
+    rcases shape with rfl | rfl | rfl
+    · cases row with
+      | core row =>
+        cases row with
+        | reduce r => cases r
+        | base row =>
+          cases row with
+          | red_trans _ _ _ read _ _ => exact ih _ read shape' rfl
+          | red_delta _ _ _ _ _ _ _ _ _ _ value _ _ _ => exact noValue _ _ value
+      | iota row => cases row <;> (first | exact noPrefix2 notRec shape' ‹_›)
+      | lift row =>
+        cases row with
+        | red_quot_lift _ _ _ _ _ _ _ _ _ _ fire _ _ => exact noFire2 shape' (by decide) fire
+      | ind row =>
+        cases row with
+        | red_quot_ind _ _ _ _ _ _ _ _ fire _ => exact noFire2 shape' (by decide) fire
+    · cases row with
+      | core row =>
+        cases row with
+        | reduce r => cases r
+        | base row =>
+          cases row with
+          | red_trans _ _ _ read _ _ => exact ih _ read shape' rfl
+          | red_app _ _ _ s _ => exact ih _ s (.inl rfl) rfl
+          | red_nat_succ_lit _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ address => exact ctor true ‹Γ.1.natCtorAddress f = some true›
+      | iota row => cases row <;> (first | exact noPrefix2 notRec shape' ‹_›)
+      | lift row =>
+        cases row with
+        | red_quot_lift _ _ _ _ _ _ _ _ _ _ fire _ _ => exact noFire2 shape' (by decide) fire
+      | ind row =>
+        cases row with
+        | red_quot_ind _ _ _ _ _ _ _ _ fire _ => exact noFire2 shape' (by decide) fire
+    · cases row with
+      | core row =>
+        cases row with
+        | reduce r => cases r
+        | base row =>
+          cases row with
+          | red_trans _ _ _ read _ _ => exact ih _ read shape' rfl
+          | red_app _ _ _ s _ => exact ih _ s (.inr (.inl rfl)) rfl
+          | _ => first | (exfalso; omega) | skip
+      | iota row => cases row <;> (first | exact noPrefix2 notRec shape' ‹_›)
+      | lift row =>
+        cases row with
+        | red_quot_lift _ _ _ _ _ _ _ _ _ _ fire _ _ => exact noFire2 shape' (by decide) fire
+      | ind row =>
+        cases row with
+        | red_quot_ind _ _ _ _ _ _ _ _ fire _ => exact noFire2 shape' (by decide) fire
+
 end VLean.TermAdmission.ReservedNatLeShape
