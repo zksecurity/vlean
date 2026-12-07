@@ -20,6 +20,7 @@ private theorem bodySteps (V : Type _) [ConLeche.SetTheory V]
         fun h => noAx p (.head _) h.1
       simpa only [SequentialAxioms, ite_eq_right off] using ih tail
     | family b => exact ih tail
+    | nested _ => exact ih tail
     | quotient q => exact ih tail
 
 theorem chooseAfterFamily (V : Type _) [ConLeche.SetTheory V] (b : Families.Block) (p : Point)
