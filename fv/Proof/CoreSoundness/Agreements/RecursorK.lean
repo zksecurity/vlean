@@ -1,5 +1,5 @@
 /- Identify the installed K recursor from the published K facts. -/
-import Spec.CoreSoundness.Agreements.Recursor
+import Proof.CoreSoundness.Agreements.Recursor
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness

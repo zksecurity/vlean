@@ -1,6 +1,6 @@
 import Proof.Families.RecursorRecord
 import Proof.Families.CarrierStage
-import Spec.TermAdmission.Semantics
+import Proof.TermAdmission.Semantics
 
 set_option autoImplicit false
 namespace VLean.Core.Families

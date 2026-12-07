@@ -1,5 +1,5 @@
 import Proof.CoreSoundness.ErasedRows
-import Spec.CoreSoundness.Claims
+import Proof.CoreSoundness.Claims
 
 /- Specializations used by the induction and migration proofs. -/
 set_option autoImplicit false

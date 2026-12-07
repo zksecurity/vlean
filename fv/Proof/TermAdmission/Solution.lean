@@ -24,7 +24,7 @@ import Proof.TermAdmission.ProtectedPoints
 import Proof.TermAdmission.Enumeration
 import Proof.TermAdmission.QuotientHistoryExample
 import Proof.TermAdmission.UserRecursiveExample
-import Spec.TermAdmission.Semantics
+import Proof.TermAdmission.Semantics
 import Proof.CoreSoundness.RecursorConversion
 import ConLeche.SetTheory.Derive.Univ
 

@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.Agreements.Environment
+import Proof.CoreSoundness.Agreements.Environment
 import ConLeche.Verify.EnvGuards
 
 set_option autoImplicit false

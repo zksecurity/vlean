@@ -1,6 +1,6 @@
 import Proof.TermAdmission.PointModel
 import Proof.TermAdmission.Ownership
-import Spec.TermAdmission.Semantics
+import Proof.TermAdmission.Semantics
 
 set_option autoImplicit false
 namespace VLean.TermAdmission

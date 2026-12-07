@@ -1,7 +1,7 @@
 import Proof.TermAdmission.ReservedEquality
 import Proof.Families.ExampleTyping
 import Proof.CoreSoundness.IotaWitness
-import Spec.TermAdmission.Semantics
+import Proof.TermAdmission.Semantics
 
 /- A theorem after canonical Eq whose proof eliminates Eq.refl with Eq.rec.
 Its body reduces to Eq.refl by the K rule. Slots: 0 Eq, 1 Eq.refl, 2 Eq.rec,

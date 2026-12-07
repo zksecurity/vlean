@@ -9,7 +9,7 @@ setup of `before` as the context after direct recursive admission of Nat.
    prefix interpretation.
 -/
 import Proof.TermAdmission.NaturalLiteralExample
-import Spec.TermAdmission.Semantics
+import Proof.TermAdmission.Semantics
 import Proof.TermAdmission.PublicAxiomMajors
 
 set_option autoImplicit false

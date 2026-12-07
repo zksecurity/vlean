@@ -1,5 +1,5 @@
 import Proof.TermAdmission.PeanoLEBlock
-import Spec.TermAdmission.Semantics
+import Proof.TermAdmission.Semantics
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

@@ -1,7 +1,7 @@
 import Proof.Families.RecursiveTreeStepWitness
 import Proof.TermAdmission.Enumeration
 import Proof.CoreSoundness.RecursorConversion
-import Spec.TermAdmission.Semantics
+import Proof.TermAdmission.Semantics
 
 /-! A definition after the function-field tree `FunctionTreeAfter` whose type
 compares two recursor calls. The first call eliminates `node f left`, and the

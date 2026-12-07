@@ -1,5 +1,5 @@
 /- Identify the dependent field types in an installed projection table. -/
-import Spec.CoreSoundness.Agreements.Projection
+import Proof.CoreSoundness.Agreements.Projection
 import Spec.Rules.ProjectionPremises
 import Spec.Rules.InductiveStructural
 

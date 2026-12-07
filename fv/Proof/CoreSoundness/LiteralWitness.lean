@@ -1,6 +1,6 @@
 import Proof.CoreSoundness.AgreementConstruction
 import Proof.CoreSoundness.BaseInduction
-import Spec.CoreSoundness.Agreements.Environment
+import Proof.CoreSoundness.Agreements.Environment
 import Proof.CoreSoundness.WitnessData.NaturalDerivations
 import ConLeche.Model.BasisBlocks
 import ConLeche.Model.Install

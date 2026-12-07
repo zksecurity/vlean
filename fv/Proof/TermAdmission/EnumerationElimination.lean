@@ -1,6 +1,6 @@
 import Proof.TermAdmission.Enumeration
 import Proof.Families.ExampleTyping
-import Spec.TermAdmission.Semantics
+import Proof.TermAdmission.Semantics
 import Proof.TermAdmission.PublicAxiomMajors
 
 set_option autoImplicit false
