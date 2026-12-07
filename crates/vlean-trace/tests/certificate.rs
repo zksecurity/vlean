@@ -574,6 +574,14 @@ fn recording_checks_the_quotient_constructor_before_admitting_lift() {
             }
         };
         if env.name_string(members[0].name) == "Quot.lift" {
+            let mk = env.prims.quot_mk.unwrap();
+            let ctor = env.consts.remove(&mk).unwrap();
+            let (err, _) = emit_unit(&mut env, &mut boundary, &unit, usize::MAX).unwrap_err();
+            assert!(
+                err.to_string().contains("Quot.lift requires Quot.mk"),
+                "{err}"
+            );
+            env.add(ctor);
             let honest = emit_unit(&mut env, &mut boundary, &unit, usize::MAX).unwrap();
             let rule = honest
                 .rules
@@ -583,13 +591,6 @@ fn recording_checks_the_quotient_constructor_before_admitting_lift() {
             let slot = &honest.slots.rows[number(rule, "k") as usize].node;
             assert_eq!(slot.kind, SlotKind::QuotMk);
             assert_eq!(number(rule, "premise_2_rank"), 0);
-            let mk = env.prims.quot_mk.unwrap();
-            env.consts.remove(&mk).unwrap();
-            let (err, _) = emit_unit(&mut env, &mut boundary, &unit, usize::MAX).unwrap_err();
-            assert!(
-                err.to_string().contains("Quot.lift requires Quot.mk"),
-                "{err}"
-            );
             return;
         }
         for &c in &members {
