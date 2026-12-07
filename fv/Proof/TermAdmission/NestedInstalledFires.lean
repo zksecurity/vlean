@@ -1,6 +1,7 @@
 import Proof.TermAdmission.NestedInstalledAgreements
 import Proof.Families.NestedFireComparands
 import Proof.TermAdmission.NestedFireOrigin
+import Proof.Families.NestedPublicMajors
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.NestedFires
@@ -207,5 +208,139 @@ theorem fire_levels {n E₀ E p shape} (inst : Installed n E₀ E p shape) (keep
   rw [hT] at hC₁
   obtain ⟨rfl, -⟩ := ConLeche.ConstantInfo.indInfo.inj (Option.some.inj hC₁)
   exact hlen
+
+/-- A stored recursor of the block: the recogniser's record is the translated one, with its rules. -/
+theorem rec_data {n E₀ E p shape} (h : Installed n E₀ E p shape) {x : RecursorRecord}
+    (hx : x ∈ p.recursors) :
+    ∃ rc ∈ shape.recs, rc.cvR = x.constant.translate n p.original.recFormals ∧
+      rc.mI = p.recPrefix + x.numIndices ∧ rc.rP = p.recPrefix ∧
+      rc.rules = x.rules.map (fun row => (⟨n.constant row.ctor,row.numFields,.plain,
+        term (declarationNames n p.original.recFormals) id row.rhs⟩ : ConLeche.RecRule)) ∧
+      E.find? (n.constant x.constant.index) =
+        some (.recInfo rc.cvR rc.mI rc.rP rc.isK (rc.rules.map ({ · with fire := ConLeche.recFire shape rc }))) := by
+  have hmem : (x.constant.translate n p.original.recFormals,p.recPrefix + x.numIndices,p.recPrefix,false,
+      x.rules.map fun row => (⟨n.constant row.ctor,row.numFields,.plain,
+        term (declarationNames n p.original.recFormals) id row.rhs⟩ : ConLeche.RecRule)) ∈
+      shape.recs.map (fun rc => (rc.cvR,rc.mI,rc.rP,rc.isK,rc.rules)) := by
+    rw [h.al.recs]; exact List.mem_map_of_mem hx
+  obtain ⟨rc,hrc,htuple⟩ := List.mem_map.mp hmem
+  simp only [Prod.mk.injEq] at htuple
+  obtain ⟨h1,h2,h3,-,h5⟩ := htuple
+  refine ⟨rc,hrc,h1,h2,h3,h5,?_⟩
+  have f := h.fires rc hrc
+  rw [h1] at f ⊢
+  exact f
+
+/-- The recogniser reads each record's target off its stored type. -/
+theorem rec_tgt {nP : Nat} {block : List ConLeche.ConstantInfo} {shape : ConLeche.BlockShape}
+    (read : ConLeche.readBlock nP block = .ok shape) :
+    ∀ rc ∈ shape.recs, rc.tgt = ConLeche.recTargetOf shape.memberNames rc.mI rc.cvR.type := by
+  obtain ⟨-,-,-,-,-,-,-,cvTs,cs,rs,nIdxs,-,-,-,-,-,-,-,hrecs⟩ := ConLeche.readBlock_inv read
+  intro rc hrc
+  rw [hrecs] at hrc
+  obtain ⟨r,-,rfl⟩ := List.mem_map.mp hrc
+  rfl
+
+/-- The levels of the major's head, translated at the recursor's formals, are the family's own. -/
+theorem universes_term (n : Names) (b : Block) :
+    (universes b.numUniverses b.large.toNat).map (level (declarationNames n b.recFormals)) =
+      (familyFormals b.numUniverses).map ConLeche.Level.param := by
+  unfold universes familyFormals
+  simp only [List.map_map]
+  apply List.map_congr_left
+  intro i hi
+  have hi' : i < b.numUniverses := List.mem_range.mp hi
+  cases hl : b.large
+  · simp [Block.recFormals, hl, level, declarationNames, familyFormals, hi', Bool.toNat]
+  · simp [Block.recFormals, hl, level, declarationNames, familyFormals, hi', Bool.toNat,
+      Nat.add_comm 1 i]
+
+/-- **The plain major reading**, from the literal majors of the public recursor types. -/
+theorem plain_of_majors {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
+    {shape : ConLeche.BlockShape}
+    (cert : Certificate roles ann c p shadow layout aux after)
+    (inst : Installed n E₀ E p shape) (majors : PublicMajors p) : PlainMajor n E p := by
+  intro x hx cv mi rp ik rs hfind rl hrl hplain cvC np nf T hctor
+  obtain ⟨rc, hrc, hcv, hmI, hrP, hrules, hfind'⟩ := rec_data inst hx
+  have e := Option.some.inj (hfind.symm.trans hfind')
+  injection e with e1 e2 e3 e4 e5
+  subst e1 e2 e3
+  rw [hcv, hmI, hrP]
+  rcases List.mem_append.mp hx with hx0 | hxa
+  · -- an original recursor
+    obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hx0
+    obtain ⟨dom, body, args, hpi, hspine, htake⟩ := majors.original m hm
+    have hrlmem : rl ∈ rc.rules.map ({ · with fire := ConLeche.recFire shape rc }) := e5 ▸ hrl
+    obtain ⟨rl', hrl', hrleq⟩ := List.mem_map.mp hrlmem
+    rw [hrules] at hrl'
+    obtain ⟨row, hrow, rfl⟩ := List.mem_map.mp hrl'
+    obtain ⟨d, hd, hdi⟩ : ∃ d ∈ m.ctors, d.index = row.ctor := by
+      obtain ⟨d, hd, hdr⟩ := List.mem_map.mp hrow
+      exact ⟨d, hd, by rw [← hdr]⟩
+    have hrlctor : rl.ctor = n.constant d.index := by rw [← hrleq, hdi]
+    have hhit := inst.ctor_hit hm hd
+    rw [← hrlctor, hctor] at hhit
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := ConLeche.ConstantInfo.ctorInfo.inj (Option.some.inj hhit)
+    obtain ⟨pre, hpre⟩ := FamilySoundness.NestedPublicMajors.piTail_stripPis
+      (declarationNames n p.original.recFormals) hpi
+    obtain ⟨hfn, hargs⟩ := FamilySoundness.NestedPublicMajors.spine_term
+      (declarationNames n p.original.recFormals) hspine
+    refine ⟨?_, pre, term (declarationNames n p.original.recFormals) id dom,
+      term (declarationNames n p.original.recFormals) id body, n.constant m.former.index, ?_, ?_, ?_⟩
+    · unfold PublicBlock.recPrefix; omega
+    · exact hpre
+    · rw [hfn]
+      simp only [term, ConLeche.Expr.getAppFn, Constant.translate]
+      rw [universes_term]
+      rfl
+    · rw [hargs]
+      simp only [term, ConLeche.Expr.getAppArgs, List.nil_append]
+      have : (args.map (term (declarationNames n p.original.recFormals) id)).take p.original.numParams =
+          (args.take p.original.numParams).map (term (declarationNames n p.original.recFormals) id) :=
+        (List.map_take ..).symm
+      rw [this, htake]
+      simp [leadingParamBvars, term, Constant.translate]
+  · -- an auxiliary recursor never fires plain
+    exfalso
+    obtain ⟨dom, body, h, us, args, hpi, hspine, hout⟩ := majors.auxiliary x hxa
+    have hrlmem : rl ∈ rc.rules.map ({ · with fire := ConLeche.recFire shape rc }) := e5 ▸ hrl
+    obtain ⟨rl', -, hrleq⟩ := List.mem_map.mp hrlmem
+    have hf : ConLeche.recFire shape rc = .plain := by
+      rw [← hplain, ← hrleq]
+    obtain ⟨pre, hpre⟩ := FamilySoundness.NestedPublicMajors.piTail_stripPis
+      (declarationNames n p.original.recFormals) hpi
+    obtain ⟨hfn, -⟩ := FamilySoundness.NestedPublicMajors.spine_term
+      (declarationNames n p.original.recFormals) hspine
+    have hty : rc.cvR.type = term (declarationNames n p.original.recFormals) id x.constant.type := by
+      rw [hcv]; rfl
+    have hmI' : rc.mI = p.recPrefix + x.numIndices := hmI
+    have hstrip : rc.cvR.type.stripPis rc.mI =
+        some (pre, .forallE (term (declarationNames n p.original.recFormals) id dom)
+          (term (declarationNames n p.original.recFormals) id body)) := by
+      rw [hty, hmI']; exact hpre
+    have hdom : (term (declarationNames n p.original.recFormals) id dom).getAppFn =
+        .const (n.constant h) (us.map (level (declarationNames n p.original.recFormals))) := by
+      rw [hfn]; rfl
+    have htg := rec_tgt inst.read rc hrc
+    have hnames := inst.al.names
+    have hnot : shape.memberNames.findIdx? (· == n.constant h) = none := by
+      rw [List.findIdx?_eq_none_iff]
+      intro nm hnm
+      rw [hnames] at hnm
+      obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hnm
+      cases hb : (n.constant m.former.index == n.constant h)
+      · rfl
+      · exact absurd (List.mem_map.mpr ⟨m, hm, inst.inj _ _ (beq_iff_eq.mp hb)⟩) hout
+    have htgt : rc.tgt = shape.memberNames.length := by
+      rw [htg]
+      unfold ConLeche.recTargetOf
+      rw [hstrip]
+      simp only [hdom, hnot, Option.getD_none]
+    have hk : ¬ rc.tgt < shape.k := by
+      rw [htgt]; simp [ConLeche.BlockShape.memberNames, ConLeche.BlockShape.k]
+    unfold ConLeche.recFire at hf
+    rw [ite_eq_right hk, hstrip] at hf
+    simp only [hdom] at hf
+    exact nomatch hf
 
 end VLean.TermAdmission.NestedFires

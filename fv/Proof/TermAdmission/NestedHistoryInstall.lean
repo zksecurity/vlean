@@ -82,17 +82,9 @@ theorem rolesNone_of_unprotected {h : Reserved.History} {p : PublicBlock}
   fun _ _ => noReservedRoles (fun e' he' => unprotected e'.constant
     (List.mem_append_left _ (List.mem_map_of_mem he'))) _
 
-/-- The residual facts about an accepted nested installation that the checker's acceptance and
-the certificate do not yet supply to the published agreements. Each is a named obligation:
-`rolesNone` says no entry of the block has a reserved role, and `plain` is the exact reading of a plain rule's major binder in the stored recursor type. -/
-structure NestedResiduals {roles : Roles} {ann c p shadow layout aux after} (n : Names) (E : Env)
-    (shape : BlockShape)
-    (cert : Certificate roles ann c p shadow layout aux after) : Prop where
-  rolesNone : ∀ e ∈ p.original.entries, roles p.original e.position = none
-  plain : NestedFires.PlainMajor n E p
-
 /-- Extend the complete history invariant by an accepted nested installation: its agreements are
-derived from the old agreements, the certificate and the installation, up to the named residuals. -/
+derived from the old agreements, the certificate, the installation, the public syntax readings
+of the block's metadata and majors, and the absence of reserved roles. -/
 theorem HistoryModel.nestedExtensionOfAccepted {V : Type _} [ConLeche.SetTheory V]
     {prior after p n a base shape E roles ann c shadow layout aux}
     (s : HistoryModel V prior c.before n a base)
@@ -105,7 +97,8 @@ theorem HistoryModel.nestedExtensionOfAccepted {V : Type _} [ConLeche.SetTheory 
       (.indDecl (records p n) p.original.numParams) = .ok E)
     (nat : NatFacts s.env)
     (unreserved : ∀ c ∈ records p n, ConLeche.reservedBasisNames.contains c.name = false)
-    (readings : PublicReadings p) (res : NestedResiduals n E shape cert)
+    (readings : PublicReadings p) (majors : PublicMajors p)
+    (rolesNone : ∀ e ∈ p.original.entries, roles p.original e.position = none)
     (pinned : PinnedNames (.nested p :: prior) n) :
     ∃ ex : s.Extension (.nested p :: prior) after,
       StoredNested n ex.after.env p ∧ NestedIotaReads ex.after.model.normalize n p := by
@@ -125,9 +118,10 @@ theorem HistoryModel.nestedExtensionOfAccepted {V : Type _} [ConLeche.SetTheory 
       ConLeche.Semantics.blockRun_envWF s.model.wf run,run,fires,
       VLean.FamilySoundness.NestedFireComparands.recReads_of_accepted accepted hread⟩
   have ag : Agreements after.1 after.2 n E :=
-    NestedAgreements.nested_agreements cert res.rolesNone s.agreements (owned prev).1
+    NestedAgreements.nested_agreements cert rolesNone s.agreements (owned prev).1
       (NestedAgreements.ctorArity_admits prev) keep stored inst (NestedAgreements.rule_keys cert prev sources)
-      (NestedFires.fire_levels inst keep) (NestedFires.domain_agreement cert s.agreements (owned prev).1 keep inst res.plain)
+      (NestedFires.fire_levels inst keep) (NestedFires.domain_agreement cert s.agreements (owned prev).1 keep inst
+        (NestedFires.plain_of_majors cert inst majors))
   have old := keep.interprets agree s.references s.interprets
   refine ⟨⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,keep,agree⟩,
     stored,reads m.normalize⟩
@@ -172,11 +166,12 @@ theorem SmallBasis.nestedExtensionOfAccepted {V : Type _} [ConLeche.SetTheory V]
     (parsed : ParsedNested p (basisNames xs) shape)
     (accepted : ConLeche.checkDecl .verified (ConLeche.pureOps .verified) [] s.env
       (.indDecl (VLean.FamilySoundness.NestedPublicBridge.records p (basisNames xs)) p.original.numParams) = .ok E)
-    (readings : PublicReadings p) (res : NestedResiduals (basisNames xs) E shape cert) :
+    (readings : PublicReadings p) (majors : PublicMajors p)
+    (rolesNone : ∀ e ∈ p.original.entries, roles p.original e.position = none) :
     ∃ ex : s.Extension (.nested p :: prior) after,
       StoredNested (basisNames xs) ex.after.env p ∧ NestedIotaReads ex.after.model.normalize (basisNames xs) p :=
   s.nestedExtensionOfAccepted prev step sources cert hread parsed accepted (natFactsOfKeeps basis)
-    (nestedRecordsUnreserved hist (suffix.subset (.head _)) _) readings res
+    (nestedRecordsUnreserved hist (suffix.subset (.head _)) _) readings majors rolesNone
     (fun _ _ found protectedName =>
       historyNamesOnPrefix hist suffix _ found (List.mem_append_left _ protectedName))
 
