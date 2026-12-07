@@ -69,9 +69,12 @@ impl Recording {
     ) -> R<Vec<Recursion>> {
         let mut hypotheses = Vec::with_capacity(fields.len());
         for (&x, &domain) in fields.iter().zip(domains) {
-            if !self.occurs(tc, domain, ctx.members)?
-                || crate::lenient::skip(crate::lenient::Check::ForgePlainField)
-            {
+            let forge_plain = crate::lenient::skip(crate::lenient::Check::ForgePlainField);
+            #[cfg(feature = "certificate-test-support")]
+            let forge_plain = forge_plain
+                && !(crate::certificate::test_support_forge_separation()
+                    && matches!(tc.env.store.node(tc.env.store.app_fn(domain)), ExprNode::Const(name, _) if ctx.targets.iter().any(|t| t.name == name)));
+            if !self.occurs(tc, domain, ctx.members)? || forge_plain {
                 hypotheses.push(Recursion::Plain);
                 continue;
             }

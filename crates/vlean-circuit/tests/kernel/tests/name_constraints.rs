@@ -645,3 +645,23 @@ fn only_the_canonical_axiom_can_be_named_quot_sound() {
         "noncanonical Quot.sound",
     );
 }
+
+#[test]
+fn quot_sound_pin_rejects_a_changed_universe_count() {
+    let m = Mutations::new();
+    let mut cert = emit(super::quotient::PACKAGE, &["Quot.sound"]);
+    vlean_refcheck::check(&cert).unwrap();
+    m.honest(&cert);
+    let slot = &mut cert.slots.rows[cert.exports[0] as usize].node;
+    assert_eq!(slot.kind, SlotKind::Axiom);
+    slot.u += 1;
+    assert!(vlean_refcheck::check(&cert)
+        .unwrap_err()
+        .to_string()
+        .contains("reserved kernel name"));
+    m.reject(
+        &m.traces(&cert),
+        Expect::Air("slot-store"),
+        "Quot.sound universe count changes its pinned axiom address",
+    );
+}

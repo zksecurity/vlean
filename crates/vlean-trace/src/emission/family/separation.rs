@@ -47,6 +47,16 @@ impl Recording {
                 let children: &[E] = match tc.env.store.node(e) {
                     ExprNode::FVar(_) => {
                         if self.free_variables[&e].level == d {
+                            #[cfg(feature = "certificate-test-support")]
+                            if crate::certificate::test_support_forge_separation() {
+                                self.provide_structural(
+                                    tc,
+                                    "local-absent",
+                                    &[("d", d), ("e", e as u64)],
+                                )?;
+                                self.memo_insert(key, 0);
+                                return Ok(());
+                            }
                             return Self::unsupported("recursive field occurs in walked telescope");
                         }
                         &[]
