@@ -179,4 +179,31 @@ theorem matchBody (slots : NatSlots Γ) (hc : Γ.1.constType 11 1 casesType 0) :
     (A' := .pi N (.app M2b yy)) (B := .app motive1 xx) c3 (checkOuterSucc slots hc)
     (fun _ => succConv) rfl (by decide) ⟨rfl,rfl⟩
 
+theorem moSort (slots : NatSlots Γ) : ∃ k, Core.Check Γ.1 Γ.2 moTy (.sort k) :=
+  ⟨_,piCheck (Γ := Γ) (A := N) (B := .pi N (.sort u)) (checkN slots)
+    (piCheck (Γ := Γ) (A := N) (B := .sort u) (checkN slots) (baseFull (.check_sort _ ⟨rfl,rfl⟩))
+      (by familyImaxFact) rfl) (by familyImaxFact) rfl⟩
+
+theorem sorts (slots : NatSlots Γ) :
+    Core.Check Γ.1 Γ.2 h1T' (.sort u) ∧ Core.Check Γ.1 Γ.2 h2T' (.sort u) ∧
+      Core.Check Γ.1 Γ.2 h3T' (.sort u) := by
+  have moc : Core.Check Γ.1 Γ.2 mo moTy := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have f1 : Core.Check Γ.1 Γ.2 (.fvar 1 N) N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have f2 : Core.Check Γ.1 Γ.2 (.fvar 2 N) N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have s1 := appCheck (Γ := Γ) (A := N) (B := N) (checkS slots) f1 rfl (by decide) ⟨rfl,rfl⟩
+  have s2 := appCheck (Γ := Γ) (A := N) (B := N) (checkS slots) f2 rfl (by decide) ⟨rfl,rfl⟩
+  have moZ := appCheck (Γ := Γ) (A := N) (B := .pi N (.sort u)) moc (checkZ slots) rfl (by decide) ⟨rfl,rfl⟩
+  have moS := appCheck (Γ := Γ) (A := N) (B := .pi N (.sort u)) moc s1 rfl (by decide) ⟨rfl,rfl⟩
+  refine ⟨?_,?_,?_⟩
+  · exact piCheck (Γ := Γ) (A := N) (B := .app (.app mo Z) (.bvar 0)) (checkN slots)
+      (appCheck (Γ := Γ) (A := N) (B := .sort u) moZ f1 rfl (by decide) ⟨rfl,rfl⟩) (by familyImaxFact) rfl
+  · exact piCheck (Γ := Γ) (A := N) (B := .app (.app mo (.app S (.bvar 0))) Z) (checkN slots)
+      (appCheck (Γ := Γ) (A := N) (B := .sort u) moS (checkZ slots) rfl (by decide) ⟨rfl,rfl⟩)
+      (by familyImaxFact) rfl
+  · exact piCheck (Γ := Γ) (A := N) (B := .pi N (.app (.app mo (.app S (.bvar 1))) (.app S (.bvar 0))))
+      (checkN slots)
+      (piCheck (Γ := Γ) (A := N) (B := .app (.app mo (.app S (.fvar 1 N))) (.app S (.bvar 0))) (checkN slots)
+        (appCheck (Γ := Γ) (A := N) (B := .sort u) moS s2 rfl (by decide) ⟨rfl,rfl⟩) (by familyImaxFact) rfl)
+      (by familyImaxFact) rfl
+
 end VLean.TermAdmission.NatBleMatch
