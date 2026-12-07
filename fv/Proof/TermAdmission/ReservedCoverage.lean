@@ -73,9 +73,9 @@ theorem plainStep {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a}
   have fallback (e : Entry) (he : e ∈ b.entries) : ∃ j,
       (basisNames xs).constant e.constant.index = .num .anonymous j ∧
       env.find? ((basisNames xs).constant e.constant.index) = none := by
-    have live : (e.constant.index,e.constant.name) ∈ historyEntries (.family b :: prior) :=
-      List.mem_append_left _ (List.mem_map_of_mem he)
-    rcases historyNameCases hist suffix live env with ⟨k,hit,_,_⟩ | off
+    have live : (e.constant.index,e.constant.name) ∈ (Declaration.family b).constants :=
+      List.mem_map_of_mem he
+    rcases historyNameCases hist suffix live (by intro _ eq; cases eq) env with ⟨k,hit,_,_⟩ | off
     · rw [noName e he] at hit; contradiction
     · exact off
   have vacant (e : Entry) (he : e ∈ b.entries) : s.env.find? ((basisNames xs).constant e.constant.index) = none :=

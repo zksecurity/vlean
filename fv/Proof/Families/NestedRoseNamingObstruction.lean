@@ -8,25 +8,27 @@ open ConLeche (BlockPass BlockShape CheckM ConstantInfo Env MemberShape TargetMa
   ClassCtor pureOps readBlock checkBlockPass reduceMembers blockIsRec mkFEnv consBlockCtors
   checkBlockRec blockNestedBit)
 
-/-- The actual history name assignment for this unprotected two-step history.
+/-- The former numerical fallback for this unprotected two-step history.
 The rule itself still carries the declared names `Rose.rec` and `Rose.rec_1`. -/
-def internal : Names := VLean.TermAdmission.historyNames (.nested block :: history) []
+def internal : Names := ⟨fun i => .num .anonymous (1+i), .num .anonymous⟩
 
-def listInput : List ConstantInfo :=
+def listInputAt (n : Names) : List ConstantInfo :=
   let b := Example.ListFamily.blockAt listName
   let m := Example.ListFamily.memberAt listName
-  let head := internal.constant 0
-  [.indInfo (m.former.translate internal (familyFormals 1)) {},
-    .ctorInfo ((Example.ListFamily.nilCtorAt listName).toConstant.translate internal (familyFormals 1)) 1 0 head,
-    .ctorInfo ((Example.ListFamily.consCtorAt listName).toConstant.translate internal (familyFormals 1)) 1 2 head,
-    .recInfo (m.recursor.translate internal b.recFormals) b.recPrefix b.recPrefix m.isK
-      (m.ctors.map (blockRule b internal))]
+  let head := n.constant 0
+  [.indInfo (m.former.translate n (familyFormals 1)) {},
+    .ctorInfo ((Example.ListFamily.nilCtorAt listName).toConstant.translate n (familyFormals 1)) 1 0 head,
+    .ctorInfo ((Example.ListFamily.consCtorAt listName).toConstant.translate n (familyFormals 1)) 1 2 head,
+    .recInfo (m.recursor.translate n b.recFormals) b.recPrefix b.recPrefix m.isK
+      (m.ctors.map (blockRule b n))]
 
 /-- Store the renaming of the earlier list's four public records. This is
 not a claim that the executable checker rechecks numerically named blocks. -/
-def prefixEnv : Env :=
-  let d := ConLeche.Declaration.indDecl listInput 1
+def prefixEnvAt (n : Names) : Env :=
+  let d := ConLeche.Declaration.indDecl (listInputAt n) 1
   Env.empty.pushDelta (ConLeche.declConstants d) (ConLeche.declTables d)
+
+def prefixEnv : Env := prefixEnvAt internal
 
 def input : List ConstantInfo := NestedPublicBridge.records block internal
 

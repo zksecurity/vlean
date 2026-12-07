@@ -101,9 +101,9 @@ theorem familyExtensionsOfPlain {V : Type _} [ConLeche.SetTheory V]
       let n := (historyNames xs (ConLeche.Env.empty.consts.map (·.name))).constant e.constant.index
       ConLeche.reservedBasisNames.contains n = false ∧
         ConLeche.litGuardNames.contains n = false ∧ ConLeche.natOpName n = false := by
-    have present : (e.constant.index,e.constant.name) ∈ historyEntries (.family b :: prior) :=
-      List.mem_append_left _ (List.mem_map_of_mem mem)
-    rcases historyNameCases history suffix present .empty with ⟨_,hit,_⟩ | ⟨j,num,_⟩
+    have present : (e.constant.index,e.constant.name) ∈ (Declaration.family b).constants :=
+      List.mem_map_of_mem mem
+    rcases historyNameCases history suffix present (by intro _ eq; cases eq) .empty with ⟨_,hit,_⟩ | ⟨j,num,_⟩
     · rename_i k kept
       have protect : k ∈ Reserved.protectedNames := by simpa [ConLeche.Env.empty] using kept.1
       obtain ⟨c,hc,pin⟩ := familyCanonicalProtected mem hit protect

@@ -41,9 +41,10 @@ theorem pointOnHistoryWith {V : Type _} [ConLeche.SetTheory V] {xs prior final �
       (allowed : PointInstallName ((naming xs base).constant p.index)) :=
     fromFresh (s.pointExtension prev step ((s.scope p.index fresh).trans absent) allowed name pinned real
       ps distinct (by simp [ps]))
-  have present : (p.index,p.name) ∈ historyEntries (.point p :: prior) :=
-    List.mem_append_left _ (List.mem_singleton_self _)
-  rcases historyNameCases hist suffix present base with ⟨k,hit,keep,id⟩ | ⟨j,num,absent⟩
+  have present : (p.index,p.name) ∈ (Declaration.point p).constants :=
+    List.mem_singleton_self _
+  rcases historyNameCases hist suffix present (by intro _ eq; cases eq) base with
+    ⟨k,hit,keep,id⟩ | ⟨j,num,absent⟩
   · rw [currentPoint] at hit
     split at hit
     next matched =>
