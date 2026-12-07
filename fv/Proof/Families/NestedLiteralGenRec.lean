@@ -320,7 +320,7 @@ theorem genRecCheck_ok {env : Env} {p : BlockShape} {nestedBit : Bool}
     simp [actualGen0, hnP, hpar, hsl, hel]
   unfold genRecCheck
   simp only [hpins, h1, bind, Except.bind, hk, ↓reduceIte, hlarge, Bool.false_eq_true,
-    mkFEnv_env, hnfs, hyss, hsum, hminor, beq_self_eq_true, ite_true, hftC]
+    mkFEnv_env, hnfs, hyss, hsum, hminor, beq_self_eq_true, hftC]
   rw [hg0]
   simp only [hpre', unwrapOr, pure, Except.pure]
   rw [hg0', h2]
