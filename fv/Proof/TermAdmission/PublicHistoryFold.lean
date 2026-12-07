@@ -223,7 +223,7 @@ theorem buildPublicSequential {V : Type _} [ConLeche.SetTheory V] {xs : List Dec
           exact ⟨q,List.mem_cons_of_mem _ mem,ax,name,len,eq.trans (same q mem).symm⟩
         · obtain ⟨v,typed⟩ := PublicStandard.standardAxiom_realizer V _ prior p
             (s.toPublic V prev priorNoNested ready) (s.publicEqDenotation V prev unprotected) std sound
-          have member := choiceMembership prev step _ pinnedPrior _ v typed
+          have member := choiceMembership prev step _ unprotected pinnedPrior _ v typed
           obtain ⟨a',same,_,installed,reads,keeps⟩ := install v (fun _ _ => member) (fun eq => (sound eq).elim)
           refine ⟨a',chosen,installed,?_,next',reads,keeps⟩
           intro c hc
