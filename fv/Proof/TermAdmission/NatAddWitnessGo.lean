@@ -475,6 +475,7 @@ theorem goPointMatches {h : Reserved.History} (n0 : h 0 = some ConLeche.natName)
 
 section Typing
 open NatAddWitness.PUnitBlock (piAt)
+open NatAddWitnessCases.MatchOne (appCheckC)
 open Core.Families.Example (appCheck piCheck)
 
 /-- Everything the Go point reads from the context. -/
@@ -642,6 +643,51 @@ theorem checkMk {G : Context} (s : GoSlots G) {a b c d : Expr} (ha : Core.Check 
   have e4 : plug [d] 0 (prod a b) = prod a b := by simp [plug,prod,plugClosed _ cla,plugClosed _ clb]
   rw [e4] at h4
   exact h4
+
+
+/-! ### The pieces of the body -/
+
+open NatAddWitnessCases (checkN checkZ checkS)
+open EqualityElimination (lamCheck)
+
+def motiveO : Expr := .lam N (prod (.app pp (.bvar 0)) (below pp (.bvar 0)))
+def zeroO : Expr := mk (.app pp Z) unitType (.app (.app ff Z) unitValue) unitValue
+def succO : Expr := .lam N (.lam (prod (.app pp (.bvar 0)) (below pp (.bvar 0)))
+  (mk (.app pp (.app S (.bvar 1))) (prod (.app pp (.bvar 1)) (below pp (.bvar 1)))
+    (.app (.app ff (.app S (.bvar 1))) (.bvar 0)) (.bvar 0)))
+
+theorem hrU : LInstLS resultLevel [U] resultLevel := by unfold resultLevel U L; idLevel
+
+theorem natLocal {G : Context} (i : Nat) : Core.Check G.1 G.2 (.fvar i N) N :=
+  baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+
+theorem checkSucc' {G : Context} (s : GoSlots G) {x : Expr} (hx : Core.Check G.1 G.2 x N) (cl : x.lbr = 0) :
+    Core.Check G.1 G.2 (.app S x) N :=
+  appCheck (Γ := G) (A := N) (B := N) (checkS s.recur.nat) hx cl (by decide) ⟨by simp [Expr.lbr,cl,lbrS'],rfl⟩
+
+theorem typeUnit {G : Context} (s : GoSlots G) : Core.Check G.1 G.2 unitType carrier :=
+  baseFull (.check_const 4 1 0 _ _ _ rfl s.basis.punit (.linsts_sort _ _ _ rfl (levelAt _)) ⟨rfl,rfl⟩)
+
+theorem typeUnitValue {G : Context} (s : GoSlots G) : Core.Check G.1 G.2 unitValue unitType :=
+  baseFull (.check_const 5 1 0 _ _ _ rfl s.unitTy
+    (.linsts_const _ _ _ _ rfl (.linstas_snoc [] [] _ _ _ (.linstas_nil _) (levelAt _))) ⟨rfl,rfl⟩)
+
+theorem checkMotiveO {G : Context} (s : GoSlots G) :
+    Core.Check G.1 G.2 motiveO (.pi N carrier) :=
+  lamCheck (Γ := G) (d := 3) (D := N) (b := prod (.app pp (.bvar 0)) (below pp (.bvar 0))) (T := carrier)
+    (typeNat s) (checkProd s (appMotive (natLocal 3) rfl) (typeBelow s (natLocal 3) rfl) rfl rfl)
+    (by decide) ⟨rfl,rfl⟩ trivial (by decide)
+
+theorem checkFF {G : Context} : Core.Check G.1 G.2 ff FF := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+
+theorem checkZeroO {G : Context} (s : GoSlots G) :
+    Core.Check G.1 G.2 zeroO (prod (.app pp Z) unitType) := by
+  have z : Core.Check G.1 G.2 Z N := checkZ s.recur.nat
+  have h1 := appCheck (Γ := G) (A := N) (B := .pi (below pp (.bvar 0)) (.app pp (.bvar 1)))
+    (f := ff) checkFF z rfl (by decide) ⟨rfl,rfl⟩
+  have h2 := appCheckC (Γ := G) (A := below pp Z) (A' := unitType) (B := .app pp Z) h1 (typeUnitValue s)
+    (fun _ => unitConvBelow s.below s.recur s.zero s.shapes U resultLevel hrU rfl) rfl (by decide) ⟨rfl,rfl⟩
+  exact checkMk s (appMotive z rfl) (typeUnit s) h2 (typeUnitValue s) rfl rfl rfl rfl
 
 end Typing
 
