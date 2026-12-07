@@ -1,4 +1,6 @@
-import Proof.TermAdmission.NestedHistoryInstall
+import Proof.Families.NestedCheckedInstall
+import Proof.TermAdmission.PublicNestedModel
+import Proof.TermAdmission.HistoryModel
 import Proof.Families.NestedPublicLookups
 import Proof.Families.NestedFireComparands
 import Proof.TermAdmission.Ownership
