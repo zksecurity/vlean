@@ -830,7 +830,7 @@ theorem blockCapsAt_eta {shape : ConLeche.BlockShape} {i : Nat} {ms : ConLeche.M
 
 /-- A new unindexed single-constructor published family is a member of the block with that
 constructor. -/
-theorem new_proj_providers {roles ann c p shadow layout aux after} {n : Names}
+theorem new_proj_providers {roles ann c p shadow layout aux after}
     (cert : Certificate roles ann c p shadow layout aux after) (owners : OwnersTyped c.before)
     (formerNodup : (p.original.members.map (·.former.index)).Nodup)
     {c' k np nf q rf : Nat}
@@ -911,5 +911,83 @@ theorem old_proj_facts {roles ann c p shadow layout aux after}
     · exact h
     · exact absurd (hidx ▸ ctor_newIdx hm hd) (old_not_new cert hk)
   exact ⟨ind',link',data'⟩
+
+
+/-- The projection, projection-body and structure-eta agreements of the published context. -/
+theorem projection_agreements {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
+    {shape : ConLeche.BlockShape}
+    (cert : Certificate roles ann c p shadow layout aux after)
+    (old : Agreements c.before.1 c.before.2 n E₀) (owners : OwnersTyped c.before)
+    (keep : Keeps E₀ E) (stored : StoredNested n E p) (inst : Installed n E₀ E p shape) :
+    let A := p.published (markPrivate c.before c.hidden) roles
+    ProjectionAgreement A.2.toDeclarations n E ∧ ProjectionBodiesAgree A.2.toDeclarations n E ∧
+      StructureAgreement A.2.toDeclarations n E := by
+  intro A
+  let B := markPrivate c.before c.hidden
+  obtain ⟨entryNd,disj,-⟩ := id_facts cert
+  have formerUniv {m : Member} (hm : m ∈ p.original.members) :
+      A.2.universeCount m.former.index = p.original.numUniverses := by
+    obtain ⟨e,he,hi,hu⟩ := former_entry hm
+    have := published_universeCount_entry p B roles entryNd disj he
+    rw [hi] at this
+    exact this.trans hu
+  refine ⟨⟨?_⟩,?_,⟨?_⟩⟩
+  · intro c' k np nf q rf ind link data
+    by_cases hold : HasType c.before c'
+    · obtain ⟨ind',link',data'⟩ := old_proj_facts cert owners hold ind link data
+      obtain ⟨tbl,hit,rest⟩ := old.projection.tableLookup c' k np nf q rf ind' link' data'
+      refine ⟨tbl,?_,rest.1,rest.2.1,rest.2.2.1,?_⟩
+      · rw [inst.table_kept (old_not_new cert hold) (kept_of_hasType old.environment keep hold)]
+        exact hit
+      · rw [(published_old_columns p B roles (old_not_new cert hold)).2.2.2.2.2.2.2.2.2.1]
+        exact rest.2.2.2
+    · obtain ⟨m,hm,d,one,rfl,rfl,rfl,rfl,rflag,zero⟩ :=
+        new_proj_providers cert owners inst.formerNodup ind link data hold
+      obtain ⟨t,hit,sn,ct,np',nf',lps,bodies⟩ := inst.table stored hm zero one
+      refine ⟨t,hit,ct,np',nf',?_⟩
+      change t.levelParams.length = A.2.universeCount m.former.index
+      rw [formerUniv hm,lps,VLean.FamilySoundness.NestedCheckedInstall.familyFormals_length]
+  · intro c' k np nf q rf link ind data tbl cv p' f T hit ct i hi us ps x len size cx cp a b res
+    by_cases hold : HasType c.before c'
+    · obtain ⟨ind',link',data'⟩ := old_proj_facts cert owners hold ind link data
+      have hk : HasType c.before k := (owners.ctorOf k c' 0 link').1
+      rw [inst.table_kept (old_not_new cert hold) (kept_of_hasType old.environment keep hold)] at hit
+      rw [kept_of_hasType old.environment keep hk] at ct
+      exact old.projectionBodies c' k np nf q rf link' ind' data' tbl cv p' f T hit ct i hi us ps x len size
+        cx cp a b res
+    · obtain ⟨m,hm,d,one,rfl,rfl,rfl,rfl,rflag,zero⟩ :=
+        new_proj_providers cert owners inst.formerNodup ind link data hold
+      obtain ⟨t,tableHit,sn,ctn,np',nf',lps,bodies⟩ := inst.table stored hm zero one
+      obtain rfl := Option.some.inj (hit.symm.trans tableHit)
+      have stored_ctor := inst.ctor_hit hm (show d ∈ m.ctors by simp [one])
+      obtain ⟨rfl,rfl,rfl,rfl⟩ := ConLeche.ConstantInfo.ctorInfo.inj (Option.some.inj (ct.symm.trans stored_ctor))
+      have raw := spine_of_cert (n := n) cert hm (show d ∈ m.ctors by simp [one])
+      have bound := (inst.wf.consts _ (ConLeche.Env.find?_mem stored_ctor)).2.2.2.1
+      apply VLean.Core.Families.storedField bodies _ bound (nf' ▸ hi) us ps x (size.trans np'.symm) cx cp
+      · rw [lps,sn]; exact res
+      · rw [np',nf']; exact raw
+  · intro c' np ind cv caps hit
+    by_cases hold : HasType c.before c'
+    · have hnn := old_not_new cert hold
+      have ind' : c.before.2.indData c' np 0 1 0 := by
+        rcases (published_indData p B roles c' np 0 1 0).mp ind with h | ⟨m,hm,rfl,_⟩
+        · exact h
+        · exact absurd (former_newIdx hm) hnn
+      rw [kept_of_hasType old.environment keep hold] at hit
+      exact old.structureEta.etaFlag c' np ind' cv caps hit
+    · rcases (published_indData p B roles c' np 0 1 0).mp ind with h | ⟨m,hm,rfl,rfl,zero,one,rflag⟩
+      · exact absurd (owners.indData _ _ _ _ _ h) hold
+      · obtain ⟨i,hi⟩ := List.getElem?_of_mem hm
+        obtain ⟨ms,hms,hdecl,found⟩ := inst.former_hit hi
+        obtain ⟨rfl,rfl⟩ := ConLeche.ConstantInfo.indInfo.inj (Option.some.inj (hit.symm.trans found))
+        have notRec : p.original.recursive = false := by
+          cases h : p.original.recursive
+          · rfl
+          · rw [h] at rflag; exact absurd rflag (by decide)
+        have nIdx := inst.nIdx_at hms hi
+        obtain ⟨ms',hms',_,_,hctors⟩ := inst.al.members i m hi
+        obtain rfl := Option.some.inj (hms.symm.trans hms')
+        rw [blockCapsAt_eta hms,nIdx,inst.recursive,notRec,hctors,← zero]
+        simp [← one]
 
 end VLean.TermAdmission.NestedAgreements
