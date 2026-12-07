@@ -34,14 +34,6 @@ theorem indexedFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
   have ax : AxiomHypothesis V [.family indexedBlock] :=
     noAxioms_hypothesis V (by intro p any; cases List.mem_singleton.mp any)
   refine ⟨_,⟨_,reaches⟩,indexedBlock,indexedMember,rfl,rfl,rfl,covered,ax,?_⟩
-  apply SmallBasis.publicModel_of_familyReads V ⟨_,reaches⟩ covered ax
-  intro _ _ _ _ b _ suffix _ _ _ certificate
-  have mem : Declaration.family b ∈ [.family indexedBlock] := suffix.subset (.head _)
-  obtain rfl := Declaration.family.inj (List.mem_singleton.mp mem)
-  rcases certificate with ⟨_,rec⟩ | ⟨_,mu⟩
-  · have impossible : false = true := rec.recursive
-    exact Bool.noConfusion impossible
-  · have impossible : 1 < 1 := mu.several
-    exact (Nat.lt_irrefl _ impossible).elim
+  exact soundness V _ ⟨_,reaches⟩ covered ax
 
 end VLean.TermAdmission
