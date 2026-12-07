@@ -72,6 +72,12 @@ theorem helperSlots : NatBleHelper.Slots matchBleContext := by
   · exact .inl boolTrueType
   · exact .inl boolFalseType
 
+theorem matchAuthenticated :
+    Reserved.pointMatches (canonical boolPrior) NatBleMatch.matchPoint = true := by decide
+
+theorem helperAuthenticated :
+    Reserved.pointMatches (canonical matchBlePrior) NatBleHelper.point = true := by decide
+
 theorem bleRecFacts : RecFacts matchBleContext :=
   (recFactsPublished ((matchRecFacts.point goPoint (by decide) (by decide)).point NatAddBrecOn.point
     (by decide) (by decide)) _).point NatBleMatch.matchPoint (by decide) (by decide)
@@ -149,6 +155,15 @@ theorem reducesTwoOne :
   exact baseFull (.red_nat_ble_false 21 0 NatBlePoint.bleType (.natLit 2) (.natLit 1) (.natLit 2) (.natLit 1)
     twoLiteral oneLiteral bleClass bleDeclared absent absent s1 k1 s2 k2 16 0 NatBleHelper.B falseAddress
     falseDeclared oneLiteral (by decide) addTwo ⟨rfl,rfl⟩)
+
+/-- `Nat.ble 0 0` reduces to `Bool.true`, with a zero gap. -/
+theorem reducesZeroZero :
+    Core.Red bleContext.1 bleContext.2 (app₂ 21 (.natLit 0) (.natLit 0)) (.const 17 []) := by
+  let absent : ReadFlags := ⟨false,false⟩
+  obtain ⟨s1,k1⟩ := absentSteps bleContext 0 NaturalLiteral.zeroLiteral rfl
+  exact baseFull (.red_nat_ble_true 21 0 NatBlePoint.bleType (.natLit 0) (.natLit 0) (.natLit 0) (.natLit 0)
+    NaturalLiteral.zeroLiteral NaturalLiteral.zeroLiteral bleClass bleDeclared absent absent s1 k1 s1 k1
+    17 0 NatBleHelper.B trueAddress trueDeclared NaturalLiteral.zeroLiteral .nat_add_nil ⟨rfl,rfl⟩)
 
 end Results
 
