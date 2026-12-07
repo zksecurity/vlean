@@ -182,4 +182,33 @@ theorem step {G : Context} (s : Slots G) {prior : List Declaration} (fresh : Fre
   · intro _ h
     contradiction
 
+private def canonicalKeys : Reserved.History
+  | 0 => some ConLeche.natName
+  | 3 => some (ConLeche.natName.str "rec")
+  | 4 => some (.str .anonymous "PUnit")
+  | 7 => some (.str .anonymous "PProd")
+  | _ => none
+
+/-- The witness body is the exact exported identity at its allocated slots. -/
+theorem authenticates {h : Reserved.History} (n : h 0 = canonicalKeys 0)
+    (r : h 3 = canonicalKeys 3) (p : h 4 = canonicalKeys 4) (q : h 7 = canonicalKeys 7) :
+    Reserved.pointMatches h point = true := by
+  have ref : Reserved.pointMatches canonicalKeys point = true := by decide
+  have namedTypes (ps : List ConLeche.Name) :
+      Reserved.namedTerm h ps declType = Reserved.namedTerm canonicalKeys ps declType := by
+    simp [Reserved.namedTerm,declType,motiveTy,N,carrier,resultLevel,U,L,term,level,n]
+  have namedBody (ps : List ConLeche.Name) :
+      Reserved.namedTerm h ps body = Reserved.namedTerm canonicalKeys ps body := by
+    simp [Reserved.namedTerm,body,motiveTy,N,motive,branch,punit,pprod,carrier,resultLevel,U,L,term,level,n,r,p,q]
+  have noRecord : Reserved.record (ConLeche.natName.str "below") = none := by decide
+  obtain ⟨cv,rhs,stored⟩ : ∃ cv rhs,
+      Reserved.NatData.points.lookup (ConLeche.natName.str "below") = some (.definitionRecord cv rhs) :=
+    ⟨_,_,rfl⟩
+  have matcher (keys : Reserved.History) : Reserved.pointMatches keys point =
+      (Reserved.matchesType keys ⟨point.index,point.name,declType⟩ point.universes cv &&
+        Reserved.namedTerm keys cv.levelParams body == rhs) := by
+    simp only [Reserved.pointMatches,noRecord,Reserved.arithmeticPointMatches,stored,point,Reserved.matchesType]
+  rw [matcher,Reserved.matchesType,namedTypes,namedBody,← Reserved.matchesType,← matcher]
+  exact ref
+
 end VLean.TermAdmission.NatAddBelow
