@@ -14,7 +14,7 @@ def StructuralNatNames : List ConLeche.Name :=
 
 -- Shift-left has class 13 (vlean-hash/src/reserved.rs:74). Its defeq
 -- and certificate inputs are proof-side, not additional admission premises.
-def CertifiedWellFoundedNatNames : List ConLeche.Name := [ConLeche.natShiftLeftName]
+def CertificateBackedNatNames : List ConLeche.Name := [ConLeche.natShiftLeftName]
 
 /-- Every admitted family with only unprotected entries is covered. Admission
 authenticates nonrecursive Eq and Bool and recursive Nat and List. For List,
@@ -24,7 +24,7 @@ Quotient steps require canonical Eq. -/
 def Covered : Declaration → Prop
   | .point p => p.name ∈ Reserved.protectedNames →
       p.name ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
-        .str .anonymous "semiOutParam", ConLeche.eagerReduceName, ConLeche.quotSoundName] ++ StructuralNatNames ++ CertifiedWellFoundedNatNames
+        .str .anonymous "semiOutParam", ConLeche.eagerReduceName, ConLeche.quotSoundName] ++ StructuralNatNames ++ CertificateBackedNatNames
   | .quotient _ => True
   | .family b =>
       (∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames) ∨
