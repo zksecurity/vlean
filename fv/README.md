@@ -5,7 +5,9 @@ in a con-leche set model under explicit lookup agreements. Term admission
 constructs such a model, including its lookup agreements, for covered histories
 whose axioms are satisfiable in sequence. It covers ordinary points and four
 protected point definitions, unprotected single-member and mutual families,
-canonical Eq, Bool and Nat, and the four quotient steps. It does not cover nested blocks.
+canonical Eq, Bool and Nat, and the four quotient steps. The raw admission
+history includes nested blocks, but the soundness theorem does not cover them.
+See the [nested rule map and experiments](experiments/nested-class-agreement/NestedRuleAudit.md).
 Sequential satisfiability ranges over all interpretations consistent with
 earlier axiom choices, not just least fixed points.
 
