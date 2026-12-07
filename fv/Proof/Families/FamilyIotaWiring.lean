@@ -66,7 +66,7 @@ theorem familyIotaReads_of_empty {V : Type _} [ConLeche.SetTheory V] {E : ConLec
     (stores : StoresFamily n E b) : FamilyIotaReads m n b := by
   intro x hx cv k pre major rules hfind i rl hrl
   obtain rfl := List.mem_singleton.mp (single ▸ hx)
-  obtain ⟨ci,hit,_,_,_,shape⟩ := stores _ (recEntry single)
+  obtain ⟨ci,hit,_,_,_,_,shape⟩ := stores _ (recEntry single)
   rw [hit] at hfind
   obtain rfl := Option.some.inj hfind
   obtain ⟨m',atM,-,-,-,rs⟩ := shape

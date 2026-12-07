@@ -7,6 +7,7 @@ PublishedTypes expresses membership for each type published by the context.
 -/
 import Spec.TermAdmission.Coverage
 import Proof.CoreSoundness.Agreements.Environment
+import Proof.Families.FamilyFormals
 import ConLeche.Model.Env.EnvModel
 
 set_option autoImplicit false
@@ -26,6 +27,9 @@ def StoresFamily (n : Names) (E : ConLeche.Env) (b : Families.Block) : Prop :=
     let cv := ci.toConstantVal
     cv.levelParams.Nodup ∧ cv.levelParams.length = e.universes ∧
     cv.type = term (declarationNames n cv.levelParams) id e.constant.type ∧
+    cv.levelParams = (match e.position with
+      | .recursor _ => b.recFormals
+      | _ => Families.familyFormals b.numUniverses) ∧
     match e.position, ci with
     | .former i, .indInfo _ caps => ∃ m, b.members[i]? = some m ∧
         caps.all = b.members.map (fun x => n.constant x.former.index) ∧

@@ -277,11 +277,12 @@ theorem stored_of_push {env env₂ : Env} {p : PublicBlock} {n : Names} {shape :
       exact List.mk_mem_zipIdx_iff_getElem?.mpr (by simp [hms])
     have hit := stored mem
     have facts := blockCapsAt_facts (isRec := ConLeche.blockIsRec shape) hms
-    refine ⟨ms.declared,ConLeche.blockCapsAt shape i (ConLeche.blockIsRec shape),?_,?_,?_,?_,?_,?_,?_⟩
+    refine ⟨ms.declared,ConLeche.blockCapsAt shape i (ConLeche.blockIsRec shape),?_,?_,?_,?_,?_,?_,?_,?_⟩
     · rw [← show ms.declared.name = n.constant m.former.index by rw [hdecl]; rfl]
       exact hit
     · rw [hdecl]; exact familyFormals_nodup _
     · rw [hdecl]; exact familyFormals_length _
+    · rw [hdecl]; rfl
     · rw [hdecl]; rfl
     · rw [facts.1,al.names]
     · rw [facts.2.1,al.nP]
@@ -299,7 +300,7 @@ theorem stored_of_push {env env₂ : Env} {p : PublicBlock} {n : Names} {shape :
       exact List.mem_map.mpr ⟨_,List.mem_of_getElem? hcj,rfl⟩
     have hit := stored mem
     have pname : ms.cvT.name = n.constant m.former.index := by rw [hcvT,hdecl]; rfl
-    refine ⟨c.toConstant.translate n (familyFormals p.original.numUniverses),shape.nP,c.numFields,ms.cvT.name,?_,?_,?_,?_,al.nP,rfl,pname⟩
+    refine ⟨c.toConstant.translate n (familyFormals p.original.numUniverses),shape.nP,c.numFields,ms.cvT.name,?_,?_,?_,?_,rfl,al.nP,rfl,pname⟩
     · exact hit
     · exact familyFormals_nodup _
     · exact familyFormals_length _

@@ -180,7 +180,7 @@ theorem prefixReferences {Γ : Context} {h : List Declaration} (reachable : Admi
     · let entry : Entry := ⟨member.recursor,.recursor i,b.numUniverses+b.large.toNat⟩
       have mem : entry ∈ b.entries := List.mem_append_right _ (List.mem_map.mpr
         ⟨(member,i),List.mk_mem_zipIdx_iff_getElem?.mpr hm,rfl⟩)
-      obtain ⟨ci,hit,nd,len,ty,info⟩ := records b hb entry mem
+      obtain ⟨ci,hit,nd,len,ty,-,info⟩ := records b hb entry mem
       clear nd len ty
       cases ci <;> simp only [entry] at info <;> try contradiction
       case recInfo cv mi rp ik rs =>

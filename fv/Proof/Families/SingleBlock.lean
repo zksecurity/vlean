@@ -1,5 +1,6 @@
 import Proof.Families.Former
 import Proof.Families.Plain
+import Proof.Families.FamilyFormals
 
 set_option autoImplicit false
 namespace VLean.Core.Families
@@ -8,14 +9,6 @@ open ConLeche.Model ConLeche.Sem ConLeche.SetTheory
 
 def Constant.translate (d : Constant) (n : Names) (ps : List ConLeche.Name) : ConLeche.ConstantVal :=
   ⟨n.constant d.index,ps,term (declarationNames n ps) id d.type⟩
-
-def familyFormals (k : Nat) : List ConLeche.Name :=
-  (List.range k).map (.num .anonymous ·)
-
-def motiveFormal := ConLeche.Name.str .anonymous "motive"
-
-def Block.recFormals (b : Block) : List ConLeche.Name :=
-  if b.large then motiveFormal :: familyFormals b.numUniverses else familyFormals b.numUniverses
 
 def blockRule (b : Block) (n : Names) (c : Constructor) : ConLeche.RecRule :=
   ⟨n.constant c.index,c.numFields,.plain,term (declarationNames n b.recFormals) id c.rhs⟩

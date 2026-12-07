@@ -127,7 +127,7 @@ theorem MutualInstallation.stores {roles ann Γ b L} {family : MutualFamily role
     · obtain ⟨⟨member,i⟩,hm,rfl⟩ := List.mem_map.mp hf
       obtain ⟨hi,rfl⟩ := List.getElem?_eq_some_iff.mp (List.mk_mem_zipIdx_iff_getElem?.mp hm)
       have atMember := mutualBlock_memberAt b n (family.normalized n) (family.shape n).resSort ⟨i,hi⟩
-      refine ⟨_,inst.formers ⟨i,hi⟩,familyFormalsDistinct _,arity,rfl,b.members[i],
+      refine ⟨_,inst.formers ⟨i,hi⟩,familyFormalsDistinct _,arity,rfl,rfl,b.members[i],
         List.getElem?_eq_getElem hi,?_,?_,?_,?_,?_⟩
       · rw [blockCapsAt_all]
         exact mutualBlock_memberNames b n (family.normalized n) (family.shape n).resSort
@@ -144,11 +144,11 @@ theorem MutualInstallation.stores {roles ann Γ b L} {family : MutualFamily role
       obtain ⟨hi,rfl⟩ := List.getElem?_eq_some_iff.mp (List.mk_mem_zipIdx_iff_getElem?.mp hm)
       obtain ⟨⟨c,j⟩,hj,rfl⟩ := List.mem_map.mp hc
       obtain ⟨bound,rfl⟩ := List.getElem?_eq_some_iff.mp (List.mk_mem_zipIdx_iff_getElem?.mp hj)
-      exact ⟨_,inst.ctors ⟨i,hi⟩ ⟨j,bound⟩,familyFormalsDistinct _,arity,rfl,b.members[i],b.members[i].ctors[j],
+      exact ⟨_,inst.ctors ⟨i,hi⟩ ⟨j,bound⟩,familyFormalsDistinct _,arity,rfl,rfl,b.members[i],b.members[i].ctors[j],
         List.getElem?_eq_getElem hi,List.getElem?_eq_getElem bound,rfl,rfl,rfl⟩
   · obtain ⟨⟨member,i⟩,hm,rfl⟩ := List.mem_map.mp hr
     obtain ⟨hi,rfl⟩ := List.getElem?_eq_some_iff.mp (List.mk_mem_zipIdx_iff_getElem?.mp hm)
-    refine ⟨_,inst.recursors ⟨i,hi⟩,b.recDistinct,b.recArity,rfl,b.members[i],List.getElem?_eq_getElem hi,
+    refine ⟨_,inst.recursors ⟨i,hi⟩,b.recDistinct,b.recArity,rfl,rfl,b.members[i],List.getElem?_eq_getElem hi,
       rfl,rfl,rfl,?_⟩
     simp [recursiveRecursorInfo,blockRule,List.map_map,Function.comp_def,Constant.translate,
       ConLeche.ConstantInfo.toConstantVal]

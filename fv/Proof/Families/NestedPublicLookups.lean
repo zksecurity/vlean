@@ -128,7 +128,7 @@ theorem ctor_new {n : Names} {F : ConLeche.Env} {p : PublicBlock} (stored : Stor
   obtain ⟨m,hm,d,hd,rfl,rfl⟩ := link
   obtain ⟨m',hm',d',hd',hk,rfl,rfl⟩ := data
   obtain ⟨i,hi⟩ := List.getElem?_of_mem hm
-  obtain ⟨cv,np',nf',parent,hit,-,-,-,hnp,hnf,hpar⟩ := stored.constructors i j m d hi hd
+  obtain ⟨cv,np',nf',parent,hit,-,-,-,-,hnp,hnf,hpar⟩ := stored.constructors i j m d hi hd
   obtain rfl := unique m' hm' d' hd' m hm d (List.mem_of_getElem? hd) hk
   subst hnp hnf hpar
   exact ⟨cv,hit⟩

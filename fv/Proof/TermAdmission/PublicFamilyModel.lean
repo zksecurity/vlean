@@ -162,7 +162,7 @@ private theorem modelOfFamilyRec (V : Type _) [ConLeche.SetTheory V] {ds Γ n a 
   obtain ⟨i,hi⟩ := List.getElem?_of_mem hm
   let e : Entry := ⟨m.recursor,.recursor i,b.numUniverses + b.large.toNat⟩
   have he : e ∈ b.entries := recEntry hi
-  obtain ⟨ci,hit,nd,len,ty,shape⟩ := s.interprets.2.2.1 b seen e he
+  obtain ⟨ci,hit,nd,len,ty,-,shape⟩ := s.interprets.2.2.1 b seen e he
   cases ci <;> try contradiction
   case recInfo stored major pre k rs =>
     obtain ⟨member,atMember,preEq,majorIndex,isk,fields⟩ := shape

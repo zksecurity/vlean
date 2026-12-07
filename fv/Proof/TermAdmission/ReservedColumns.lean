@@ -118,7 +118,7 @@ theorem FamilyReads.stores {b : Block} {m : Member} {n : Names} {E : ConLeche.En
   intro e he
   have arity : (familyFormals b.numUniverses).length = b.numUniverses := by simp [familyFormals]
   rcases singleEntries one he with rfl | ⟨j,rfl⟩ | rfl
-  · refine ⟨_,lookups.former,familyFormalsDistinct _,arity,rfl,m,by simp [one],?_,?_,?_,?_,?_⟩
+  · refine ⟨_,lookups.former,familyFormalsDistinct _,arity,rfl,rfl,m,by simp [one],?_,?_,?_,?_,?_⟩
     · rw [blockCapsAt_all,one]; rfl
     · exact (blockCapsAt_tele ..).1
     · exact (blockCapsAt_tele ..).2
@@ -126,9 +126,9 @@ theorem FamilyReads.stores {b : Block} {m : Member} {n : Names} {E : ConLeche.En
     · rw [blockCapsAt_ctors]
       change (m.ctors.map _).map _ = _
       simp [List.map_map,Constant.translate,Function.comp_def]
-  · exact ⟨_,lookups.ctors j,familyFormalsDistinct _,arity,rfl,m,m.ctors[j],by simp [one],
+  · exact ⟨_,lookups.ctors j,familyFormalsDistinct _,arity,rfl,rfl,m,m.ctors[j],by simp [one],
       List.getElem?_eq_getElem j.isLt,rfl,rfl,rfl⟩
-  · refine ⟨_,lookups.recursor,b.recDistinct,b.recArity,rfl,m,by simp [one],rfl,rfl,rfl,?_⟩
+  · refine ⟨_,lookups.recursor,b.recDistinct,b.recArity,rfl,rfl,m,by simp [one],rfl,rfl,rfl,?_⟩
     simp [indexedRecursorInfo,blockRule,List.map_map,Function.comp_def,Constant.translate,ConLeche.ConstantInfo.toConstantVal]
 
 theorem replayMatchedExtension {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m}

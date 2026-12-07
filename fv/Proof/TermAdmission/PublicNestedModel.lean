@@ -30,12 +30,14 @@ structure StoredNested (n : Names) (E : ConLeche.Env) (p : Nested.PublicBlock) :
     ∃ cv caps, E.find? (n.constant m.former.index) = some (.indInfo cv caps) ∧
       cv.levelParams.Nodup ∧ cv.levelParams.length = p.original.numUniverses ∧
       cv.type = term (declarationNames n cv.levelParams) id m.former.type ∧
+      cv.levelParams = familyFormals p.original.numUniverses ∧
       caps.all = p.original.members.map (fun x => n.constant x.former.index) ∧
       caps.nparams = p.original.numParams ∧ caps.ctors = m.ctors.map (fun x => n.constant x.index)
   constructors : ∀ (i j : Nat) m c, p.original.members[i]? = some m → m.ctors[j]? = some c →
     ∃ cv np nf parent, E.find? (n.constant c.index) = some (.ctorInfo cv np nf parent) ∧
       cv.levelParams.Nodup ∧ cv.levelParams.length = p.original.numUniverses ∧
       cv.type = term (declarationNames n cv.levelParams) id c.type ∧
+      cv.levelParams = familyFormals p.original.numUniverses ∧
       np = p.original.numParams ∧ nf = c.numFields ∧ parent = n.constant m.former.index
   recursors : ∀ r ∈ p.recursors,
     ∃ cv major pre k rs, E.find? (n.constant r.constant.index) = some (.recInfo cv major pre k rs) ∧
