@@ -24,6 +24,8 @@ Only the syntax of the pinned family types is needed. -/
 def read (index : ConLeche.Name → Option Nat) : ConLeche.Expr → Option Expr
   | .bvar i => some (.bvar i)
   | .sort u => (readLevel u).map .sort
+  | .lit (.natVal n) => some (.natLit n)
+  | .lit (.strVal s) => some (.strLit s)
   | .const n us => (index n).bind fun i => (readLevels us).map (.const i)
   | .app f a => (read index f).bind fun e => (read index a).map (.app e)
   | .forallE a b => (read index a).bind fun e => (read index b).map (.pi e)
@@ -70,6 +72,8 @@ theorem readBack (h : Reserved.History) (arity : Nat) (index : ConLeche.Name →
   change read index (term (names h arity) id s) = some t at hit
   induction s generalizing t with
   | bvar i => exact Option.some.inj hit
+  | natLit n => exact Option.some.inj hit
+  | strLit s => exact Option.some.inj hit
   | sort u =>
     obtain ⟨v,ev,rfl⟩ := Option.map_eq_some_iff.mp hit
     rw [levelReadBack h arity ev]
