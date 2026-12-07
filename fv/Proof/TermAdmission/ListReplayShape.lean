@@ -748,4 +748,196 @@ theorem recFieldsCons {ann : Nat → Option Nat} {ΓF : Context} {b : Block} {m 
     rw [NaturalGeneral.ClosePi.raw hyp,NaturalGeneral.CloseLam.raw recur]
     exact ⟨hypDepth,rfl,rfl⟩
 
+
+private theorem positiveAtZero (u : Level) : positive u = decide (0 < value (fun _ => 0) u) := by
+  induction u with
+  | zero => rfl
+  | param => rfl
+  | succ a ih => simp [positive,value]
+  | max a b ih kh =>
+    have eq : 0 < max (value (fun _ => 0) a) (value (fun _ => 0) b) ↔
+      0 < value (fun _ => 0) a ∨ 0 < value (fun _ => 0) b := by omega
+    simp [positive,value,ih,kh,eq,Bool.decide_or]
+  | imax a b ih kh =>
+    by_cases zero : value (fun _ => 0) b = 0
+    · simp [positive,value,kh,zero]
+    · have h : 0 < value (fun _ => 0) b := Nat.pos_of_ne_zero zero
+      have pos : 0 < max (value (fun _ => 0) a) (value (fun _ => 0) b) := by omega
+      simp [positive,value,kh,zero,h,pos]
+
+/-- A block level that agrees with a successor level is positive. -/
+theorem positiveOfSucc {k : Nat} {l : Level} (same : BlockLevel (.succ (.param k)) l) : positive l = true := by
+  have h := BlockLevel.eval same ⟨fun _ => .anonymous,fun _ => .anonymous⟩ (fun _ => 0)
+  rw [readLevel,readLevel] at h
+  simp only [value] at h
+  rw [positiveAtZero]
+  simp only [decide_eq_true_eq]
+  omega
+
+theorem listShape {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b : Block} {m : Member}
+    {nil cons : Constructor}
+    (family : RecursiveMember roles ann before b m) (ident : ListIdentity b m nil cons)
+    (plain : ann m.former.index ≠ some 1)
+    (noValue : ∀ v q, ¬ before.1.constValue m.former.index v q)
+    (notRec : (withTypes before b roles b.formers).1.kind m.former.index ≠ .recursorSlot) :
+    b.large = true ∧ m.isK = false ∧ m.numIndices = 0 ∧ nil.numFields = 0 ∧ cons.numFields = 2 ∧
+      m.recursor.type = recTypeAt m.former.index nil.index cons.index ∧
+      nil.rhs = nilRhsAt m.former.index nil.index cons.index ∧
+      cons.rhs = consRhsAt m.former.index nil.index cons.index m.recursor.index := by
+  obtain ⟨result,l,ps,is,pds,ids,minors,motiveDepth,majorDepth,shifted,terminal,motiveType,erasure,recursion,
+    opening,elim,nm,ne,nr,_,constructors,rec⟩ := family.shape
+  have uni : universes b.numUniverses b.large.toNat = [.param b.large.toNat] := by
+    simp [universes,ident.universes]
+  have shift := opening.shift
+  rw [ident.former,uni] at shift
+  have shiftEq := linstFormer shift
+  have tele := opening.telescope
+  rw [shiftEq] at tele
+  obtain ⟨dA,hps,_,hterm⟩ := opensFormer tele opening.resultSort
+  have indices : is = [] := by
+    have len := congrArg List.length hps
+    simp only [List.length_append,List.length_singleton,opening.paramCount,ident.params] at len
+    exact List.eq_nil_of_length_eq_zero (by omega)
+  subst indices
+  have hps' : ps = [.fvar dA (.sort (.succ (.param b.large.toNat)))] := by simpa using hps
+  subst hps'
+  have resultEq : result = .succ (.param b.large.toNat) := by
+    have r := opening.resultSort
+    rw [hterm] at r
+    rcases r with r | r
+    · exact (Expr.sort.inj r).symm
+    · exact (Core.Examples.Inversion.noSort r).elim
+  have large : b.large = true := by
+    rw [elim.large]
+    have pos : positive l = true := positiveOfSucc (resultEq ▸ opening.sameLevel)
+    simp [pos]
+  have k : b.large.toNat = 1 := by simp [large]
+  simp only [k] at constructors rec opening
+  have numIdx : m.numIndices = 0 := by simpa using opening.indexCount.symm
+  have fam : recursiveFamily b m = .const m.former.index [.param 1] := by
+    simp [recursiveFamily,universes,ident.universes,k]
+  have motEq : motiveType = .pi (.app (.const m.former.index [.param 1]) (.fvar dA (.sort (.succ (.param 1)))))
+      (.sort (.param 0)) := by
+    have h := NaturalGeneral.ClosePi.raw rec.motiveShape
+    simpa [closePiRaw,apps,fam,large] using h
+  subst motEq
+  have two : m.ctors.length = 2 := by rw [ident.ctors]; rfl
+  obtain ⟨mN,mC,rfl⟩ : ∃ a c, minors = [a,c] := by
+    match minors, nm.trans two with
+    | [a,c], _ => exact ⟨a,c,rfl⟩
+  obtain ⟨eN,eC,rfl⟩ : ∃ a c, erasure = [a,c] := by
+    match erasure, ne.trans two with
+    | [a,c], _ => exact ⟨a,c,rfl⟩
+  obtain ⟨rN,rC,rfl⟩ : ∃ a c, recursion = [a,c] := by
+    match recursion, nr.trans two with
+    | [a,c], _ => exact ⟨a,c,rfl⟩
+  have certN := constructors 0 nil mN eN rN (by simp [ident.ctors]) rfl rfl rfl
+  have certC := constructors 1 cons mC eC rC (by simp [ident.ctors]) rfl rfl rfl
+  clear constructors
+  have uni1 : universes b.numUniverses b.large.toNat = [.param 1] := by rw [uni,k]
+  have notPi (x : List Expr) : (apps (recursiveFamily b m) x).isPi = false :=
+    appsNotPi (by rw [fam]; rfl) x
+  -- nil
+  obtain ⟨_,shN,fieldsN,pdsN,domsN,riN,hypsN,callsN,walkedN,rfN,mnDepth,mnType,sortsN,openN,_,fieldsRN,_,minorN,_⟩ :=
+    certN
+  have shiftN := openN.shift
+  rw [ident.nilType,uni1] at shiftN
+  have shEqN := linstNil shiftN
+  have teleN := openN.telescope
+  rw [shEqN] at teleN
+  obtain ⟨dN,XN,hxsN,_,_⟩ := opensNil teleN
+  have fieldsNeq : fieldsN = [] := by
+    have := congrArg List.length hxsN
+    simp at this
+    exact this
+  subst fieldsNeq
+  obtain ⟨rfl,rfl⟩ := NaturalGeneral.RecursiveFields.noFields fieldsRN
+  have riNeq : riN = [] := List.eq_nil_of_length_eq_zero (openN.indexCount.trans numIdx)
+  subst riNeq
+  have nilFields : nil.numFields = 0 := by simpa using openN.fieldCount.symm
+  have mNeq := minorN.localExpr
+  have mnTypeEq := NaturalGeneral.ClosePi.raw minorN.typeShape
+  have nilRhsRaw := NaturalGeneral.CloseLam.raw minorN.equationBody
+  subst mNeq
+  have mnTypeEq' : mnType = .app (motV m.former.index dA motiveDepth)
+      (.app (.const nil.index [.param 1]) (aV dA)) := by
+    rw [mnTypeEq]
+    simp [closePiRaw,apps,uni1,motV,aV,tySort,famAt]
+  subst mnTypeEq'
+  -- cons
+  obtain ⟨_,shC,fieldsC,pdsC,domsC,riC,hypsC,callsC,walkedC,rfC,mcDepth,mcType,sortsC,openC,_,fieldsRC,_,minorC,_⟩ :=
+    certC
+  have shiftC := openC.shift
+  rw [ident.consType,uni1] at shiftC
+  have shEqC := linstCons shiftC
+  have teleC := openC.telescope
+  rw [shEqC] at teleC
+  obtain ⟨dC1,XC,dh,dt,hxsC,hdsC,hzC⟩ := opensCons teleC plain (notPi _)
+  simp only [List.singleton_append,List.cons.injEq] at hxsC
+  obtain ⟨⟨rfl,rfl⟩,hfC⟩ := hxsC
+  subst hfC
+  obtain ⟨x0,rfl⟩ : ∃ x, pdsC = [x] := List.length_eq_one_iff.mp openC.paramCount
+  simp only [List.singleton_append,List.cons.injEq] at hdsC
+  obtain ⟨_,hdC⟩ := hdsC
+  subst hdC
+  have consFields : cons.numFields = 2 := by simpa using openC.fieldCount.symm
+  have riCeq : riC = [] := List.eq_nil_of_length_eq_zero (openC.indexCount.trans numIdx)
+  subst riCeq
+  obtain ⟨iD,hhyps,hcalls⟩ := recFieldsCons (ΓF := withTypes before b roles b.formers) (A := .fvar dA (.sort (.succ (.param 1)))) fam (by simp)
+    (fun v q h => noValue v q h) notRec fieldsRC
+  subst hhyps; subst hcalls
+  have mCeq := minorC.localExpr
+  have mcTypeEq := NaturalGeneral.ClosePi.raw minorC.typeShape
+  have consRhsRaw := NaturalGeneral.CloseLam.raw minorC.equationBody
+  subst mCeq
+  have uni2 : universes (b.numUniverses + b.large.toNat) 0 = [.param 0,.param 1] := by
+    rw [ident.universes,k]; rfl
+  simp only [uni1,uni2] at mcTypeEq consRhsRaw
+  have mcTypeEq' : mcType = consTy m.former.index cons.index dA motiveDepth dh dt iD := by
+    rw [mcTypeEq]; rfl
+  subst mcTypeEq'
+  simp only [fam] at rec
+  have order : LocalsAfter [aV dA,motV m.former.index dA motiveDepth,
+      nilV m.former.index nil.index dA motiveDepth mnDepth,
+      consV m.former.index cons.index dA motiveDepth mcDepth dh dt iD,
+      majV m.former.index dA majorDepth] 0 := rec.localOrder
+  obtain ⟨_,_,e1,o1,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [aV dA,motV m.former.index dA motiveDepth,
+      nilV m.former.index nil.index dA motiveDepth mnDepth,
+      consV m.former.index cons.index dA motiveDepth mcDepth dh dt iD]) order
+  obtain ⟨_,_,e2,o2,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [aV dA,motV m.former.index dA motiveDepth,
+      nilV m.former.index nil.index dA motiveDepth mnDepth]) order
+  obtain ⟨_,_,e3,o3,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [aV dA,motV m.former.index dA motiveDepth]) order
+  obtain ⟨_,_,e4,o4,_,_⟩ := NaturalGeneral.LocalsAfter.snoc (p := [aV dA]) order
+  have fieldOrder : LocalsAfter [headV dA dh,tailV m.former.index dA dt]
+      (arrayFvb [aV dA,motV m.former.index dA motiveDepth,
+      nilV m.former.index nil.index dA motiveDepth mnDepth,
+      consV m.former.index cons.index dA motiveDepth mcDepth dh dt iD]) := openC.fieldOrder
+  obtain ⟨_,_,e5,o5,l5,fieldOrder⟩ := NaturalGeneral.LocalsAfter.snoc (p := [headV dA dh]) fieldOrder
+  obtain ⟨_,_,e6,o6,l6,_⟩ := NaturalGeneral.LocalsAfter.snoc (p := []) fieldOrder
+  have hypOrder : LocalsAfter [ihV m.former.index dA motiveDepth dt iD]
+      (max (arrayFvb [headV dA dh,tailV m.former.index dA dt])
+        (arrayFvb [aV dA,motV m.former.index dA motiveDepth,
+      nilV m.former.index nil.index dA motiveDepth mnDepth,
+      consV m.former.index cons.index dA motiveDepth mcDepth dh dt iD])) := minorC.orderedHyps
+  obtain ⟨_,_,e7,o7,l7,_⟩ := NaturalGeneral.LocalsAfter.snoc (p := []) hypOrder
+  cases e1; cases e2; cases e3; cases e4; cases e5; cases e6; cases e7
+  simp only [arrayFvb,Expr.fvb,List.foldr_cons,List.foldr_nil,aV,motV,nilV,consV,majV,headV,tailV,ihV]
+    at o1 o2 o3 o4 o5 l5 o6 l6 o7 l7
+  have h1 : dA < motiveDepth := by omega
+  have h2 : motiveDepth < mnDepth := by omega
+  have h3 : mnDepth < mcDepth := by omega
+  have h4 : mcDepth < majorDepth := by omega
+  have h5 : mcDepth < dh := by omega
+  have h6 : dh < dt := by omega
+  have h7 : dt < iD := by omega
+  refine ⟨large,?_,numIdx,nilFields,consFields,?_,?_,?_⟩
+  · rw [elim.isK]; simp [ident.ctors]
+  · have raw := NaturalGeneral.ClosePi.raw rec.typeShape
+    rw [raw]
+    exact recClose _ _ _ _ _ _ _ _ _ _ _ h1 h2 h3 h4 h5 h6 h7
+  · rw [nilRhsRaw]
+    exact nilClose m.former.index nil.index cons.index dA motiveDepth mnDepth mcDepth dh dt iD h1 h2 h3 h5 h6 h7
+  · rw [consRhsRaw]
+    exact consClose m.former.index nil.index cons.index m.recursor.index dA motiveDepth mnDepth mcDepth dh dt iD
+      h1 h2 h3 h5 h6 h7
 end VLean.TermAdmission.ReservedListShape
