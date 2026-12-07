@@ -587,6 +587,62 @@ theorem formed {G : Context} (s : GoSlots G) : ∃ u, HasSort G goType u := by
     (by familyImaxFact) (by decide) (by decide) rfl rfl
   exact ⟨_,_,out,.inl rfl⟩
 
+def mkShifted : Expr := .pi (.sort U) (.pi carrier
+  (.pi (.bvar 1) (.pi (.bvar 1) (prod (.bvar 3) (.bvar 2)))))
+
+theorem mkLevels : LInstS (StructuralShape.pprodCtor 7) [U,resultLevel] mkShifted := by
+  unfold StructuralShape.pprodCtor mkShifted prod carrier
+  repeat' first
+  | exact .linsts_skip _ _ rfl rfl
+  | exact .linsts_sort _ _ _ rfl (.linstls_param 0 _ _ lgetFirstU)
+  | exact .linsts_sort _ _ _ rfl (.linstls_param 1 _ _ lgetSecondR)
+  | apply LInstS.linsts_pi <;> try rfl
+  | apply LInstS.linsts_app <;> try rfl
+  | apply LInstS.linsts_const <;> try rfl
+  | refine LInstAS.linstas_snoc [_] [_] _ _ _ ?_ ?_
+  | refine LInstAS.linstas_snoc [] [] _ _ _ (.linstas_nil _) ?_
+  | exact .linstls_param 0 _ _ lgetFirstU
+  | exact .linstls_param 1 _ _ lgetSecondR
+
+theorem typeMk {G : Context} (s : GoSlots G) :
+    Core.Check G.1 G.2 (.const 8 [U,resultLevel]) mkShifted :=
+  baseFull (.check_const 8 2 0 _ _ _ rfl s.mkTy mkLevels ⟨rfl,rfl⟩)
+
+private theorem plugBelow (xs : List Expr) {a : Expr} {k : Nat} (h : a.lbr ≤ k) : plug xs k a = a := by
+  induction a generalizing k <;> simp_all [plug,Expr.lbr]
+  all_goals grind
+
+theorem plugClosed (xs : List Expr) {a : Expr} (h : a.lbr = 0) (k : Nat) : plug xs k a = a :=
+  plugBelow xs (by omega)
+
+/-- A pair built by PProd.mk. -/
+theorem checkMk {G : Context} (s : GoSlots G) {a b c d : Expr} (ha : Core.Check G.1 G.2 a (.sort U))
+    (hb : Core.Check G.1 G.2 b carrier) (hc : Core.Check G.1 G.2 c a) (hd : Core.Check G.1 G.2 d b)
+    (cla : a.lbr = 0) (clb : b.lbr = 0) (clc : c.lbr = 0) (cld : d.lbr = 0) :
+    Core.Check G.1 G.2 (mk a b c d) (prod a b) := by
+  have h1 := appCheck (Γ := G) (x := a) (A := .sort U)
+    (B := .pi carrier (.pi (.bvar 1) (.pi (.bvar 1) (prod (.bvar 3) (.bvar 2))))) (typeMk s) ha cla
+    (by simp [Expr.lbr,prod,carrier]) ⟨by simp [Expr.lbr,cla],by simp [plug,Expr.lbr,prod,carrier,cla,plugClosed _ cla]⟩
+  have e1 : plug [a] 0 (Expr.pi carrier (.pi (.bvar 1) (.pi (.bvar 1) (prod (.bvar 3) (.bvar 2)))))
+      = .pi carrier (.pi a (.pi (.bvar 1) (prod a (.bvar 2)))) := by
+    simp [plug,prod,carrier,plugClosed _ cla]
+  rw [e1] at h1
+  have h2 := appCheck (Γ := G) (x := b) (A := carrier) (B := .pi a (.pi (.bvar 1) (prod a (.bvar 2)))) h1 hb clb
+    (by simp [Expr.lbr,prod,cla]) ⟨by simp [Expr.lbr,cla,clb,mk],by simp [plug,Expr.lbr,prod,cla,clb,plugClosed _ cla]⟩
+  have e2 : plug [b] 0 (Expr.pi a (.pi (.bvar 1) (prod a (.bvar 2)))) = .pi a (.pi b (prod a b)) := by
+    simp [plug,prod,plugClosed _ cla]
+  rw [e2] at h2
+  have h3 := appCheck (Γ := G) (x := c) (A := a) (B := .pi b (prod a b)) h2 hc clc
+    (by simp [Expr.lbr,prod,cla,clb]) ⟨by simp [Expr.lbr,cla,clb,clc,mk],by simp [plug,Expr.lbr,prod,cla,clb,plugClosed _ cla,plugClosed _ clb]⟩
+  have e3 : plug [c] 0 (Expr.pi b (prod a b)) = .pi b (prod a b) := by
+    simp [plug,prod,plugClosed _ cla,plugClosed _ clb]
+  rw [e3] at h3
+  have h4 := appCheck (Γ := G) (x := d) (A := b) (B := prod a b) h3 hd cld
+    (by simp [Expr.lbr,prod,cla,clb]) ⟨by simp [Expr.lbr,cla,clb,clc,cld,mk],by simp [plug,Expr.lbr,prod,cla,clb,plugClosed _ cla,plugClosed _ clb]⟩
+  have e4 : plug [d] 0 (prod a b) = prod a b := by simp [plug,prod,plugClosed _ cla,plugClosed _ clb]
+  rw [e4] at h4
+  exact h4
+
 end Typing
 
 end VLean.TermAdmission.NatAddGo
