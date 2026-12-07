@@ -212,6 +212,12 @@ their major types with `recTargetOf`, not a `numNested` field.
 `NestedRose.PublicTyping.acceptsPublicTranslation` checks the exact
 `inputNested` output at the independently checked list prefix and both
 resulting recursor lookups. Ordinary translation is unchanged.
+This does not recheck the full `translate` stream from an empty
+environment. In particular, rechecking just the translated ordinary
+`UserList` fails `targetMajorOf`: the recursor's positional universe
+name at the major is not the former's positional universe name. The
+proof-oriented list records align the family universe names in the
+former and recursor and use a separate motive parameter.
 
 The final review checked that the challenge has no hypotheses, forces
 `Admits.nested` for its two-step history, and checks the public auxiliary
