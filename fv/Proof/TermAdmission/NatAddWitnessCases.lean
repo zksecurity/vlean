@@ -435,4 +435,95 @@ theorem matchAfter (before : Context) :
 theorem casesKept {before : Context} (h : before.1.constType 11 1 casesType 0) :
     (publishPoint before matchPoint).1.constType 11 1 casesType 0 := .inl h
 
+def constIdx : Expr → List Nat
+  | .const c _ => [c]
+  | .app a b | .lam a b | .pi a b => constIdx a ++ constIdx b
+  | .letE t v b => constIdx t ++ constIdx v ++ constIdx b
+  | .proj c _ a => c :: constIdx a
+  | .fvar _ t => constIdx t
+  | _ => []
+
+theorem level_congr {n n' : Names} (hl : n.levelParam = n'.levelParam) (a : Level) : level n a = level n' a := by
+  induction a <;> simp_all [level]
+
+theorem term_congr {n n' : Names} (hl : n.levelParam = n'.levelParam) (e : Expr) (idx : Nat → Nat)
+    (hc : ∀ c ∈ constIdx e, n.constant c = n'.constant c) : term n idx e = term n' idx e := by
+  induction e generalizing idx with
+  | const c us => simp [term,hc c (by simp [constIdx]),level_congr hl]
+  | app a b iha ihb =>
+    simp only [term]
+    rw [iha idx (fun c h => hc c (by simp [constIdx,h])),ihb idx (fun c h => hc c (by simp [constIdx,h]))]
+  | lam a b iha ihb =>
+    simp only [term]
+    rw [iha idx (fun c h => hc c (by simp [constIdx,h])),ihb idx (fun c h => hc c (by simp [constIdx,h]))]
+  | pi a b iha ihb =>
+    simp only [term]
+    rw [iha idx (fun c h => hc c (by simp [constIdx,h])),ihb idx (fun c h => hc c (by simp [constIdx,h]))]
+  | letE t v b iht ihv ihb =>
+    simp only [term]
+    rw [iht idx (fun c h => hc c (by simp [constIdx,h])),ihv idx (fun c h => hc c (by simp [constIdx,h])),
+      ihb idx (fun c h => hc c (by simp [constIdx,h]))]
+  | proj c i a ih =>
+    simp only [term]
+    rw [hc c (by simp [constIdx]),ih idx (fun c' h => hc c' (by simp [constIdx,h]))]
+  | fvar i t ih =>
+    simp only [term]
+    rw [ih idx (fun c h => hc c (by simpa [constIdx] using h))]
+  | sort a => simp [term,level_congr hl]
+  | _ => simp [term]
+
+
+theorem namedTerm_congr {h h' : Reserved.History} (ps : List ConLeche.Name) (e : Expr)
+    (hc : ∀ c ∈ constIdx e, h c = h' c) : Reserved.namedTerm h ps e = Reserved.namedTerm h' ps e :=
+  term_congr (n := ⟨fun i => (h i).getD .anonymous,fun i => ps[i]?.getD .anonymous⟩)
+    (n' := ⟨fun i => (h' i).getD .anonymous,fun i => ps[i]?.getD .anonymous⟩) rfl e id
+    (fun c hcm => by simp [hc c hcm])
+
+theorem pointMatches_congr {h h' : Reserved.History} {d : Point} {v : Expr} (hv : d.value = .definition v)
+    (hty : ∀ c ∈ constIdx d.type, h c = h' c) (hval : ∀ c ∈ constIdx v, h c = h' c) :
+    Reserved.pointMatches h d = Reserved.pointMatches h' d := by
+  have ty : ∀ cv, Reserved.matchesType h ⟨d.index,d.name,d.type⟩ d.universes cv =
+      Reserved.matchesType h' ⟨d.index,d.name,d.type⟩ d.universes cv := by
+    intro cv; simp [Reserved.matchesType,namedTerm_congr _ _ hty]
+  have vv : ∀ ps, Reserved.namedTerm h ps v = Reserved.namedTerm h' ps v := fun ps => namedTerm_congr ps v hval
+  simp only [Reserved.pointMatches,Reserved.arithmeticPointMatches,hv,ty]
+  split <;> first | rfl | (split <;> simp_all [vv]) | simp_all [vv]
+
+
+/-- A history naming the used slots: Nat, zero, succ and rec at 0–3 and `Nat.casesOn` at 11. -/
+def reference : Reserved.History := fun i =>
+  if i = 0 then some ConLeche.natName else if i = 1 then some ConLeche.natZeroName
+  else if i = 2 then some ConLeche.natSuccName else if i = 3 then some (ConLeche.natName.str "rec")
+  else if i = 11 then some casesName else none
+
+set_option maxRecDepth 100000 in
+theorem reference_cases : Reserved.pointMatches reference casesPoint = true := by decide
+
+set_option maxRecDepth 100000 in
+theorem reference_match : Reserved.pointMatches reference matchPoint = true := by decide
+
+/-- The reserved record of `Nat.casesOn` identifies it under any history naming slots 0–3. -/
+theorem casesPointMatches {h : Reserved.History} (n0 : h 0 = some ConLeche.natName)
+    (n1 : h 1 = some ConLeche.natZeroName) (n2 : h 2 = some ConLeche.natSuccName)
+    (n3 : h 3 = some (ConLeche.natName.str "rec")) : Reserved.pointMatches h casesPoint = true := by
+  rw [pointMatches_congr (h' := reference) (v := casesValue) rfl ?_ ?_]
+  · exact reference_cases
+  all_goals
+    intro c hc
+    try simp [constIdx,casesPoint,casesType,casesValue,mTy,sBody,N,Z,S,u] at hc
+    have : c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 3 := by omega
+    rcases this with rfl | rfl | rfl | rfl <;> simp [reference,n0,n1,n2,n3]
+
+/-- The reserved record of `Nat.add.match_1` identifies it under any history naming slots 0–3 and 11. -/
+theorem matchPointMatches {h : Reserved.History} (n0 : h 0 = some ConLeche.natName)
+    (n1 : h 1 = some ConLeche.natZeroName) (n2 : h 2 = some ConLeche.natSuccName)
+    (n11 : h 11 = some casesName) : Reserved.pointMatches h matchPoint = true := by
+  rw [pointMatches_congr (h' := reference) (v := MatchOne.matchValue) rfl ?_ ?_]
+  · exact reference_match
+  all_goals
+    intro c hc
+    try simp [constIdx,matchPoint,MatchOne.matchType,MatchOne.matchValue,MatchOne.moTy,MatchOne.h1T,MatchOne.h2T,N,Z,S,u] at hc
+    have : c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 11 := by omega
+    rcases this with rfl | rfl | rfl | rfl <;> simp [reference,n0,n1,n2,n11]
+
 end VLean.TermAdmission.NatAddWitnessCases

@@ -46,4 +46,16 @@ theorem pprodFields : pprodContext.2.ctorData 8 2 2 0 :=
 theorem pprodIndData : pprodContext.2.indData 7 2 0 1 0 :=
   .inr ⟨PProdBlock.member,.head _,rfl,rfl,rfl,rfl,rfl⟩
 
+theorem matchZeroFacts : NatAddGo.ZeroFacts matchContext := by
+  refine ⟨rfl,rfl,rfl,?_,?_,?_,by decide⟩
+  · exact .inl (.inl (.inr ⟨member,.head _,Example.Natural.zeroCtor,rfl,rfl,rfl,rfl,rfl⟩))
+  · exact .inl (.inl (.inr ⟨member,.head _,Example.Natural.zeroCtor,rfl,rfl,rfl⟩))
+  · exact .inl (.inl (.inr ⟨member,.head _,Example.Natural.zeroCtor,.head _,rfl,rfl,rfl⟩))
+
+theorem matchFamilyFacts : NatAddGo.FamilyFacts matchContext :=
+  ⟨rfl,rfl,.inl (.inl (.inr ⟨member,.head _,rfl,rfl,rfl,rfl,rfl⟩))⟩
+
+theorem punitUnit : pprodContext.1.constType 5 1 (.const 4 [U]) 0 :=
+  .inl (.inr ⟨PUnitBlock.ce,.tail _ (.head _),rfl,rfl,rfl⟩)
+
 end VLean.TermAdmission.NatAddWitness
