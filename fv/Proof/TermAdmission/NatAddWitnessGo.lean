@@ -779,6 +779,31 @@ theorem succMinorConv {G : Context} (s : GoSlots G) :
     (plugCorrect _ rfl _ 0 (by decide)) (plugCorrect _ rfl _ 0 (by decide))
     (fun _ => inner) ⟨rfl,rfl,.inr rfl⟩)
 
+
+theorem applyMinor {G : Context} {f x A A' B : Expr} (fn : Core.Check G.1 G.2 f (.pi A B))
+    (typed : Core.Check G.1 G.2 x A') (conv : Core.DefEq G.1 G.2 A' A true)
+    (inst : Inst B [x] 0 B) (cl : closedPair (.app f x) B) :
+    Core.Check G.1 G.2 (.app f x) B :=
+  baseFull (.check_app _ _ _ _ _ _ _ fn (.inl rfl) typed (fun _ => conv) inst cl)
+
+def recApp (zero succ major : Expr) : Expr :=
+  .app (.app (.app (.app (.const 3 [resultLevel]) motiveO) zero) succ) major
+
+theorem checkRecBody {G : Context} (s : GoSlots G) :
+    Core.Check G.1 G.2 (recApp zeroO succO kk) (.app motiveO kk) := by
+  have hc : Core.Check G.1 G.2 (.const 3 [resultLevel]) (NaturalLiteral.instRecTypeAt resultLevel) :=
+    baseFull (.check_const 3 1 0 _ _ _ rfl s.basis.recursor (NaturalLiteral.recLevelsAt _) ⟨rfl,rfl⟩)
+  have f := appCheck (Γ := G) (B := .pi zType (.pi sType (.pi N (.app (.bvar 3) (.bvar 0)))))
+    hc (checkMotiveO s) rfl (by decide) ⟨rfl,rfl⟩
+  have g : Core.Check G.1 G.2 (.app (.app (.const 3 [resultLevel]) motiveO) zeroO)
+      (.pi (.pi N (.pi (.app motiveO (.bvar 0)) (.app motiveO (.app S (.bvar 1)))))
+        (.pi N (.app motiveO (.bvar 0)))) :=
+    applyMinor f (checkZeroO s) (zeroConv s) (.inst_skip _ _ _ rfl (by decide)) ⟨rfl,rfl⟩
+  have j : Core.Check G.1 G.2 (.app (.app (.app (.const 3 [resultLevel]) motiveO) zeroO) succO)
+      (.pi N (.app motiveO (.bvar 0))) :=
+    applyMinor g (checkSuccO s) (succMinorConv s) (.inst_skip _ _ _ rfl (by decide)) ⟨rfl,rfl⟩
+  exact appCheck (Γ := G) (B := .app motiveO (.bvar 0)) j (natLocal 1) rfl (by decide) ⟨rfl,rfl⟩
+
 end Typing
 
 end VLean.TermAdmission.NatAddGo
