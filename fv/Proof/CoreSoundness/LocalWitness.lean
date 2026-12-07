@@ -1,6 +1,6 @@
 import Proof.CoreSoundness.ErasedRows
 import Proof.CoreSoundness.LocalBase
-import Spec.CoreLocality.Examples
+import Proof.CoreLocality.Examples
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness.Locality
