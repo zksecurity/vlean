@@ -13,7 +13,7 @@ theorem universeNames_nodup (arity : Nat) : (universeNames arity).Nodup :=
 theorem universeNames_length (arity : Nat) : (universeNames arity).length = arity := by
   simp [universeNames]
 
-private theorem renameLevelParamAt (n n' : Names) (arity : Nat) (qs : List ConLeche.Name)
+theorem renameLevelParamAt (n n' : Names) (arity : Nat) (qs : List ConLeche.Name)
     (len : qs.length = arity) (i : Nat) :
     renameParams (universeNames arity) qs ((declarationNames n (universeNames arity)).levelParam i) =
       (declarationNames n' qs).levelParam i := by
