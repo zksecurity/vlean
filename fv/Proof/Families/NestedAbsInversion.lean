@@ -15,6 +15,7 @@ namespace VLean.Families.NestedAbsInversion
 open VLean.Core VLean.Core.Families VLean.Core.Families.Nested VLean.CoreSoundness
   VLean.Families.NestedRestoreClosures
 open VLean.TermAdmission (OrderedBinders localDepth)
+open VLean.Families.NestedGeneratedRule (PubCall)
 
 theorem abstractLocal_of_fvb (d k : Nat) : ∀ e : Expr, e.fvb ≤ d → abstractLocal d k e = e := by
   intro e
@@ -500,5 +501,42 @@ theorem restoredRule_body_shape {r : Restoration} {B k body minor : Expr}
   have hY : BodyShape r rest.length Y₀ := BodyShape.of_abstractAll _ (by omega) hshape'
   obtain ⟨m, F, C, hm', hF, hC, rfl⟩ := hY
   exact ⟨dsl₀, m, F, C, hbody, hN, hm', hF, hC⟩
+
+/-- **A fold call of the shadow block is a restorable call.** Its callee is the recursor head of
+a shadow member, hence an alias key outside the auxiliary slots. -/
+theorem callShape_of_fold_call {roles ann c p shadow layout aux after}
+    (cert : Certificate roles ann c p shadow layout aux after) {pc : PubCall} {pre : List Expr}
+    (h : ∃ (t : Nat) (target : Member), shadow.members[t]? = some target ∧
+      pc.head = recursorHead shadow target ∧
+      CloseLam Abs (.app (apps (apps pc.head pre) pc.indices) (apps pc.field pc.args))
+        pc.args pc.call) :
+    CallShape (restoration c p shadow aux) pc.call := by
+  obtain ⟨t, target, ht, hhead, hclose⟩ := h
+  rw [hhead] at hclose
+  obtain ⟨j, hj⟩ := shadow_rec_alias cert ht
+  exact callShape_of_closeLam (by simpa [recursorHead] using hclose)
+    (shadow_rec_not_auxSlot cert (List.mem_of_getElem? ht)) (List.mem_map.mpr ⟨_, hj, rfl⟩)
+
+/-- **The restored rule, structurally.** With the fold's rule closed over `P ++ rest`, and the
+restoration's `body` over its own `params`, the restored body is a `λ`-telescope of restored
+domains over the same minor and fields with each recursive call restored in form. -/
+theorem restoredRule_restores {r : Restoration} {B k body body' minor : Expr}
+    {fields calls P rest params : List Expr} {rparams : List Expr}
+    (hB : B = apps (apps minor fields) calls)
+    (hfold : CloseLam Abs B (P ++ rest) k) (hres : CloseLam Abs body params k)
+    (nd : (rest.map localDepth).Nodup) (hm : minor ∈ rest) (hfs : ∀ f ∈ fields, f ∈ rest)
+    (hc : ∀ c ∈ calls, CallShape r c) (hlen : params.length = P.length)
+    (hrestore : Restore r rparams body body') :
+    ∃ (ds ds' : List Expr) (m : Nat) (F C C' : List Expr),
+      body = lamsOf ds (apps (apps (.bvar m) F) C) ∧
+      body' = lamsOf ds' (apps (apps (.bvar m) F) C') ∧
+      ds.length = rest.length ∧ m < rest.length ∧ (∀ f ∈ F, ∃ i, i < rest.length ∧ f = .bvar i) ∧
+      RestoreAll r rparams ds ds' ∧ CallsRestored r rparams C C' := by
+  obtain ⟨ds, m, F, C, hbody, hl, hm', hF, hC⟩ :=
+    restoredRule_body_shape hB hfold hres nd hm hfs hc hlen
+  subst hbody
+  obtain ⟨ds', C', hb', hds, hCs⟩ := restore_rule_body
+    (fun x hx => by obtain ⟨i, -, rfl⟩ := hF x hx; exact ⟨i, rfl⟩) hC hrestore
+  exact ⟨ds, ds', m, F, C, C', rfl, hb', hl, hm', hF, hds, hCs⟩
 
 end VLean.Families.NestedAbsInversion
