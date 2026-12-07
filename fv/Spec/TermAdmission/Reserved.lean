@@ -1,10 +1,11 @@
-/- The four protected point definitions covered by term admission soundness have closed
-signatures in Lean 4.36.0. verify.py compares each complete record with every
-occurrence in the reference exports under tests/lean. Universe parameters are positional.
+/- The protected point records are four wrapper definitions and the
+canonical quotient axiom. verify.py checks the wrappers against the reference
+exports and the axiom against con-leche's prelude and pin. Universe parameters are positional.
 A prior index receives a canonical name after its declaration identity matches. -/
 import Spec.TermAdmission.QuotientAdmission
 import Spec.CoreSoundness.Translation
 import Spec.TermAdmission.ReservedFamilies
+import ConLeche.Kernel.Basis.Quot
 
 set_option autoImplicit false
 namespace VLean.Core.Admission.Reserved
@@ -19,7 +20,9 @@ def protectedNames : List ConLeche.Name :=
      ConLeche.charName, ConLeche.charOfNatName, ConLeche.listNilName, ConLeche.listConsName,
      ConLeche.eqName, ConLeche.eagerReduceName, root "optParam", root "autoParam",
      root "outParam", root "semiOutParam", ConLeche.quotName, ConLeche.quotMkName,
-     ConLeche.quotLiftName, ConLeche.quotIndName]
+     ConLeche.quotLiftName, ConLeche.quotIndName,
+     -- added: the public model reader interprets this name only at its quotient pin.
+     ConLeche.quotSoundName]
 
 /-- The wrapper identity selects the arity in reserved.rs::binder_annotations.
 The telescope strips argument zero only at that exact arity (rule/family.rs::Rule::annotation).
@@ -46,6 +49,8 @@ def record (name : ConLeche.Name) : Option ConLeche.Declaration :=
     definition (.forallE A A) (.lam A x)
   else if name = ConLeche.eagerReduceName then
     definition (.forallE A (.forallE x y)) (.lam A (.lam x x))
+  else if name = ConLeche.quotSoundName then
+    some (.axiomDecl ConLeche.quotSoundA.toConstantVal)
   else none
 
 -- Unknown indices and out-of-range universe parameters translate to .anonymous.

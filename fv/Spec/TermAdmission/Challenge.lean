@@ -71,6 +71,7 @@ protectedPointWitness admits each supported protected point and a use of it.
 
 Admission premise not yet implemented in Rust     Rule
 Read canonical Quot.mk                            QuotientStep for Quot.lift
+Authenticate the full standard Quot.sound axiom  Admits.point through Reserved.pointMatches
 Check the stripped annotation is a type            Opens.pi.typed, when changed
 Check opened index domains are types               IndexedFormerOpening.indexDomainSorts
 Close equations over recursor universes            FamilyStep.bodies

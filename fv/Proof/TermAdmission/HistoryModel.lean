@@ -14,16 +14,16 @@ def BodyReferences (xs : List Declaration) (n : Names) (E : ConLeche.Env) : Prop
   ∀ d, Declaration.point d ∈ xs → ∀ v, d.value.body? = some v → ∀ ps,
     (term (declarationNames n ps) id v).constsResolve E
 
-private def Keeps (E F : ConLeche.Env) : Prop :=
+def Keeps (E F : ConLeche.Env) : Prop :=
   ∀ k ci, E.find? k = some ci → F.find? k = some ci
 
-private theorem Keeps.references {E F : ConLeche.Env} (h : Keeps E F) {e : ConLeche.Expr}
+theorem Keeps.references {E F : ConLeche.Env} (h : Keeps E F) {e : ConLeche.Expr}
     (res : e.constsResolve E) : e.constsResolve F :=
   ConLeche.Expr.constsResolve_of_find (fun k hk => by
     obtain ⟨ci,hit⟩ := Option.isSome_iff_exists.mp hk
     exact Option.isSome_iff_exists.mpr ⟨ci,h k ci hit⟩) res
 
-private theorem Keeps.interprets {V : Type _} [ConLeche.SetTheory V] {xs n E F a}
+theorem Keeps.interprets {V : Type _} [ConLeche.SetTheory V] {xs n E F a}
     {m : EnvModel V E} {m' : EnvModel V F} (h : Keeps E F) (agree : AgreeOn E m.M m'.M)
     (refs : BodyReferences xs n E) (old : Interprets V xs n E m a) : Interprets V xs n F m' a := by
   obtain ⟨names,inj,family,quot,points⟩ := old
@@ -55,7 +55,7 @@ private theorem freshBefore {Γ : Families.Context} {j ar ty val kind prim eager
   rintro rfl
   exact vacant ar ty 0 (.inr ⟨rfl,rfl,rfl⟩)
 
-private theorem scopePublish {base E Γ n} (scope : AuxiliaryScope base E Γ n)
+theorem scopePublish {base E Γ n} (scope : AuxiliaryScope base E Γ n)
     {j ar ty val kind prim eager elim str quot} {F : ConLeche.Env}
     (other : ∀ i, i ≠ j → F.find? (n.constant i) = E.find? (n.constant i)) :
     AuxiliaryScope base F (publish Γ j ar ty val kind prim eager elim str quot) n := by
@@ -63,7 +63,7 @@ private theorem scopePublish {base E Γ n} (scope : AuxiliaryScope base E Γ n)
   obtain ⟨old,ne⟩ := freshBefore vacant
   exact (other i ne).trans (scope i old)
 
-private theorem scopeCons {E : ConLeche.Env} {ci : ConLeche.ConstantInfo} {n : Names} {j : Nat}
+theorem scopeCons {E : ConLeche.Env} {ci : ConLeche.ConstantInfo} {n : Names} {j : Nat}
     (name : ci.name = n.constant j) (inj : ∀ i k, n.constant i = n.constant k → i = k) :
     ∀ i, i ≠ j → (E.consC ci).find? (n.constant i) = E.find? (n.constant i) := by
   intro i ne
@@ -81,7 +81,7 @@ structure HistoryModel (V : Type _) [ConLeche.SetTheory V] (xs : List Declaratio
   references : BodyReferences xs n env
   scope : AuxiliaryScope base env Γ n
 
-private theorem keepsCons {E : ConLeche.Env} {c : ConLeche.ConstantInfo}
+theorem keepsCons {E : ConLeche.Env} {c : ConLeche.ConstantInfo}
     (vacant : E.find? c.name = none) : Keeps E (E.consC c) := by
   intro k ci hit
   have ne : c.name ≠ k := by rintro rfl; rw [vacant] at hit; contradiction

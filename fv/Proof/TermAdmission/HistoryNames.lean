@@ -1,4 +1,4 @@
-import Spec.TermAdmission.Admitted
+import Spec.TermAdmission.Translation
 import Proof.TermAdmission.Ownership
 
 set_option autoImplicit false
@@ -8,7 +8,7 @@ open Core Core.Admission Core.Families CoreSoundness
 /-- All indices and source names introduced by a history. -/
 def historyEntries (xs : List Declaration) := xs.flatMap Declaration.constants
 
-private theorem namesDistinct {xs Γ} (h : Admits xs Γ) : ((historyEntries xs).map Prod.snd).Nodup := by
+theorem namesDistinct {xs Γ} (h : Admits xs Γ) : ((historyEntries xs).map Prod.snd).Nodup := by
   have cons {ds xs} (fresh : NewNames xs ds) (hd : (ds.constants.map Prod.snd).Nodup)
       (hx : ((historyEntries xs).map Prod.snd).Nodup) : ((historyEntries (ds :: xs)).map Prod.snd).Nodup := by
     simp only [historyEntries,List.flatMap_cons,List.map_append,List.nodup_append] at *
@@ -77,6 +77,76 @@ theorem typeInHistory {xs Γ} (h : Admits xs Γ) (i : Nat) :
     simp only [Declaration.constants,List.mem_map,Prod.mk.injEq]
     grind
 
+theorem indicesDistinct {xs Γ} (h : Admits xs Γ) : ((historyEntries xs).map Prod.fst).Nodup := by
+  have cons {ds xs Γ} (prev : Admits xs Γ)
+      (fresh : ∀ c ∈ ds.constants, Fresh Γ c.1)
+      (hd : (ds.constants.map Prod.fst).Nodup)
+      (hx : ((historyEntries xs).map Prod.fst).Nodup) :
+      ((historyEntries (ds :: xs)).map Prod.fst).Nodup := by
+    simp only [historyEntries,List.flatMap_cons,List.map_append,List.nodup_append]
+    refine ⟨hd,hx,?_⟩
+    rintro i hi j hj rfl
+    obtain ⟨c,hc,rfl⟩ := List.mem_map.mp hi
+    obtain ⟨k,hk,eq⟩ := List.mem_map.mp hj
+    have atKey : (c.1,k.2) ∈ historyEntries xs := (Prod.ext eq rfl : k = (c.1,k.2)) ▸ hk
+    obtain ⟨u,t,q,ty⟩ := (typeInHistory prev c.1).mpr ⟨k.2,atKey⟩
+    exact fresh c hc u t q ty
+  induction h with
+  | empty => exact .nil
+  | @point _ _ _ p prev _ step ih =>
+    cases step with
+    | admit fresh =>
+      apply cons (ds := .point p) prev _ (by simp [Declaration.constants]) ih
+      intro c hc
+      obtain rfl := List.mem_singleton.mp hc
+      exact fresh
+  | @quotient _ _ _ q prev _ step ih =>
+    cases step with
+    | admit fresh =>
+      apply cons (ds := .quotient q) prev _ (by simp [Declaration.constants]) ih
+      intro c hc
+      obtain rfl := List.mem_singleton.mp hc
+      exact fresh
+  | family prev fresh _ _ step ih =>
+    apply cons prev (by rintro _ h; obtain ⟨e,he,rfl⟩ := List.mem_map.mp h; exact fresh e he) _ ih
+    simp only [Declaration.constants,List.map_map,Function.comp_def]
+    cases step <;> assumption
+
+theorem lookupOfMem {K X : Type} [BEq K] [LawfulBEq K]
+    {entries : List (K × X)} (distinct : (entries.map Prod.fst).Nodup)
+    {k : K} {x : X} (present : (k,x) ∈ entries) : entries.lookup k = some x := by
+  induction entries with
+  | nil => contradiction
+  | cons p tail ih =>
+    simp only [List.map_cons,List.nodup_cons] at distinct
+    rcases List.mem_cons.mp present with rfl | earlier
+    · simp [List.lookup]
+    · have off : k ≠ p.1 := fun eq => distinct.1 (eq ▸ List.mem_map_of_mem (f := Prod.fst) earlier)
+      have miss : (k == p.1) = false := Bool.eq_false_iff.mpr (fun h => off (beq_iff_eq.mp h))
+      simpa only [List.lookup,miss] using ih distinct.2 earlier
+
+theorem inputNameAt {xs Γ} (h : Admits xs Γ) {i key} (present : (i,key) ∈ historyEntries xs) :
+    (inputNames xs).constant i = key := by
+  change ((historyEntries xs).lookup i).getD .anonymous = key
+  rw [lookupOfMem (indicesDistinct h) present]
+  rfl
+
+/-- Read the internal representative of a declared name, leaving other names
+unchanged. In particular implicit pinned reads can retain their spellings. -/
+def internalName (ds : List Declaration) (n : Names) (key : ConLeche.Name) : ConLeche.Name :=
+  match ((historyEntries ds).map Prod.swap).lookup key with
+  | some i => n.constant i
+  | none => key
+
+theorem internalNameAt {xs Γ} (h : Admits xs Γ) (n : Names) {i key}
+    (present : (i,key) ∈ historyEntries xs) :
+    internalName xs n key = n.constant i := by
+  have nd : (((historyEntries xs).map Prod.swap).map Prod.fst).Nodup := by
+    simpa only [List.map_map,Function.comp_def,Prod.swap] using namesDistinct h
+  have hi : (key,i) ∈ (historyEntries xs).map Prod.swap :=
+    List.mem_map_of_mem present
+  simp only [internalName,lookupOfMem nd hi]
+
 theorem canonicalEntry {xs : List Declaration} {i : Nat} {n : ConLeche.Name}
     (hit : canonical xs i = some n) : (i,n) ∈ historyEntries xs := by
   induction xs with
@@ -103,6 +173,67 @@ theorem canonicalEarlier {xs Γ} (h : Admits xs Γ) {d : Declaration} {i n}
     rintro rfl
     exact fresh p hp u t q ty)
   simpa only [canonical,miss] using hit
+
+/-- Every protected declaration in a reachable history was authenticated. -/
+theorem canonicalProtected {xs Γ} (h : Admits xs Γ) {i key}
+    (present : (i,key) ∈ historyEntries xs) (prot : key ∈ Reserved.protectedNames) :
+    canonical xs i = some key := by
+  have hit {xs} {d : Declaration} (mem : (i,key) ∈ d.constants)
+      (nd : (d.constants.map Prod.fst).Nodup)
+      (matched : (match d with
+        | .point p => Reserved.pointMatches (canonical xs) p
+        | .quotient _ => true
+        | .family b => Reserved.blockMatches (canonical xs) b) = true) :
+      canonical (d :: xs) i = some key := by
+    cases d <;> simp only [canonical,lookupOfMem nd mem,matched,if_true]
+  revert present
+  induction h with
+  | empty => intro mem; contradiction
+  | @point prior before after p prev _ step ih =>
+    intro mem
+    rcases List.mem_append.mp mem with now | old
+    · apply hit now (by simp [Declaration.constants])
+      have keyEq : key = p.name := congrArg Prod.snd (List.mem_singleton.mp now)
+      cases step with
+      | admit _ auth => exact auth (keyEq ▸ prot)
+    · apply canonicalEarlier prev _ (ih old)
+      cases step with
+      | admit fresh => rintro _ m; obtain rfl := List.mem_singleton.mp m; exact fresh
+  | @quotient prior before after q prev _ step ih =>
+    intro mem
+    rcases List.mem_append.mp mem with now | old
+    · exact hit now (by simp [Declaration.constants]) rfl
+    · apply canonicalEarlier prev _ (ih old)
+      cases step with
+      | admit fresh => rintro _ m; obtain rfl := List.mem_singleton.mp m; exact fresh
+  | @family prior before after b prev fresh _ auth step ih =>
+    intro mem
+    rcases List.mem_append.mp mem with now | old
+    · obtain ⟨entry,he,eq⟩ := List.mem_map.mp now
+      have keyEq : key = entry.constant.name := (congrArg Prod.snd eq).symm
+      apply hit now _ (auth entry he (keyEq ▸ prot))
+      simp only [Declaration.constants,List.map_map,Function.comp_def]
+      cases step <;> assumption
+    · apply canonicalEarlier prev _ (ih old)
+      rintro _ m
+      obtain ⟨entry,he,rfl⟩ := List.mem_map.mp m
+      exact fresh entry he
+
+theorem internalNameProtected {xs Γ} (h : Admits xs Γ) (n : Names)
+    (pinned : ∀ i key, canonical xs i = some key → key ∈ Reserved.protectedNames → n.constant i = key)
+    {key : ConLeche.Name} (prot : key ∈ Reserved.protectedNames) :
+    internalName xs n key = key := by
+  cases he : ((historyEntries xs).map Prod.swap).lookup key with
+  | none => simp [internalName,he]
+  | some i =>
+    obtain ⟨left,right,eq,_⟩ := List.lookup_eq_some_iff.mp he
+    have mem : (key,i) ∈ (historyEntries xs).map Prod.swap :=
+      eq ▸ List.mem_append_right left (.head right)
+    obtain ⟨p,hp,eq⟩ := List.mem_map.mp mem
+    have eq' : p = (i,key) := by simpa using congrArg Prod.swap eq
+    have hp' : (i,key) ∈ historyEntries xs := eq' ▸ hp
+    rw [internalNameAt h n hp']
+    exact pinned i key (canonicalProtected h hp' prot) prot
 
 /-- Reachability freezes the declaration identity at every prior index. -/
 theorem canonicalSuffix {xs past Γ} (h : Admits xs Γ) (suffix : past <:+ xs)

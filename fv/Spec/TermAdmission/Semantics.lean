@@ -80,7 +80,7 @@ require canonical Eq. Nested admission is not yet covered. -/
 def Covered : Declaration → Prop
   | .point p => p.name ∈ Reserved.protectedNames →
       p.name ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
-        .str .anonymous "semiOutParam", ConLeche.eagerReduceName]
+        .str .anonymous "semiOutParam", ConLeche.eagerReduceName, ConLeche.quotSoundName]
   | .quotient _ => True
   | .family b =>
       (∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames) ∨
