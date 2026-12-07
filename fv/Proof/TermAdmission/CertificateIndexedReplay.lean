@@ -479,4 +479,36 @@ theorem replay {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
 
 end HEq
 
+/-! ## False -/
+
+namespace False
+open ConLeche (falseName)
+
+def refNames : Names := ⟨fun i => if i = 0 then falseName else falseName.str "rec",.num .anonymous⟩
+def refMember : Member :=
+  ⟨⟨0,falseName,.sort .zero⟩,0,[],
+    ⟨1,falseName.str "rec",.pi (.pi (.const 0 []) (.sort (.param 0))) (.pi (.const 0 []) (.app (.bvar 1) (.bvar 0)))⟩,
+    false⟩
+def refBlock : Block := ⟨0,0,[refMember],false,true⟩
+
+set_option maxRecDepth 100000 in
+theorem former : CertificatePrelude.environment.find? (refNames.constant 0) =
+    some (replayFormer refBlock refMember refNames) := by decide +kernel
+
+set_option maxRecDepth 100000 in
+theorem recursorInfo : CertificatePrelude.environment.find? (refNames.constant 1) =
+    some (indexedRecursorInfo refBlock refMember refNames) := by decide +kernel
+
+theorem checked : FamilyReads refBlock refMember refNames CertificatePrelude.environment :=
+  ⟨former,fun j => (Nat.not_lt_zero _ j.isLt).elim,recursorInfo⟩
+
+theorem recReads {E : Env} (keep : Keeps CertificatePrelude.environment E) :
+    RecReads E.find? (indexedRecursorInfo refBlock refMember refNames) := by
+  unfold indexedRecursorInfo
+  apply recReads_of_rules
+  intro j r hit
+  contradiction
+
+end False
+
 end VLean.TermAdmission.CertificateIndexed
