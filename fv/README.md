@@ -18,7 +18,9 @@ type in every model of the preceding declarations that agrees with the earlier c
 A choice must allow the later choices. With only standard axioms, no record
 in the translated history can have type `∀ p : Prop, p`. If that history
 declares the canonical `False` eliminator, no record can have type `False`
-either. A witness admits the empty `False` family and its generated recursor.
+either. A witness admits the empty `False` family and its generated recursor,
+then admits a transparent definition and a theorem. Both records appear in
+the translated history.
 
 Coverage includes ordinary points, four protected definitions, unprotected
 single-member and mutual families, canonical Eq, Bool and Nat, the four
@@ -28,8 +30,8 @@ Canonical Nat enables literal typing, reduction between literals and
 constructors, and the successor iota row with its natural-safety guard. A
 separate witness admits canonical List and reads both constructor pins.
 With canonical Eq and an unprotected enumeration, another witness shows
-that in every public model the recursor on either constructor computes
-its data-valued minor.
+that in every public model the constructors have distinct values and
+the recursor on either constructor computes its data-valued minor.
 
 The model reads declarations using con-leche's existing reader.
 `sorryAx` is not protected. An axiom with that name still needs an axiom
