@@ -140,3 +140,14 @@ lemma, transport for constructors and reflexive fields, and transport of
 the published iota laws keyed by the old constructors. That is a separate
 multi-week proof milestone, not a local replacement for the K.53′ check.
 Neither alternative is undertaken here.
+
+## Completed concrete case
+
+The raw `Rose` certificate and both public recursors are witnessed by
+`VLean.TermAdmission.nestedRoseWitness`. The auxiliary nil equation fires
+in the admitted context on the prior `UserList.nil`, while the private
+constructor is not published. `NestedRose.PublicTyping.reachesWithModel`
+proves that this exact translated public block has a run, extends the
+model of the earlier list environment, and assigns a value at every
+published type. It does not assert that every raw or strengthened nested
+step preserves the complete history invariant.

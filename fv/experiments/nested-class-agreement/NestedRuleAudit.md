@@ -151,3 +151,21 @@ private allocation more precisely before relying on never reusing an index.
 
 The separate [class agreement census](ClassAgreement.md) records the
 proposed gate, its corpus failures, and the remaining semantic bridge.
+
+## Rose admission witness
+
+`Spec/NestedAdmission/Challenge.lean` asks for a history of exactly two
+steps from empty. It names the earlier `UserList`, `Rose`, `Rose.rec` and
+`Rose.rec_1`, requires the public entry of the auxiliary nil rule, and
+reduces the auxiliary recursor applied to the old list's nil constructor.
+The proof checks all three restored rule bodies in the actual staged context.
+`Proof/Families/NestedRosePublicTyping.lean` also links this public interface
+to the concrete con-leche run, its extending model and all published types.
+The example does not produce the general `HistoryExtension` obligation.
+
+The base branch's new public reader now has an `inputNested` arm. It uses
+only original public formers and constructors, the ordered public recursors,
+and their restored equations. Each auxiliary equation names its earlier
+constructor through the history naming. The private shadow contributes no
+record to the stream. This keeps the reader total on raw histories without
+changing the `Covered` condition. Ordinary translation is unchanged.
