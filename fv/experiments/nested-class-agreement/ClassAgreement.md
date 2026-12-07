@@ -12,7 +12,10 @@ differ at the element field: the normalized leaf heads are `List` and
 `Layers`. Unlike the `Nat`/`N` keys, these keys need not be grouped into the
 same con-leche class. The conservative comparison nevertheless tests that
 pair. This loss of completeness is now authorized. The raw `Admits` relation remains
-unchanged; `StrengthenedAdmits` additionally requires the copied-field comparison.
+unchanged; `StrengthenedAdmits` additionally requires the copied-field comparison,
+literal public metadata and literal major binders. The running
+[added-premise table](AddedNestedPremises.md) records the circuit work,
+evidence and exclusions for each check.
 Nested steps are still outside `Covered`, pending the general model proof.
 
 The comparison rejects the negative control `W T Nat` / `W T N` for the
@@ -234,9 +237,14 @@ census is claimed.
 A further control, `DeltaUniverseKeys`, hides the same universe expression
 behind a definition `F`. The circuit verifies `T` with zero imports and
 15 admissions; the verified pure checker rejects field 0 of `W.mk`.
-The remaining question is whether plain copying alone prevents universe
-simplification during the private delta reductions. This is being reviewed
-before claiming that the current gate implies public readback.
+Plain copying alone does not prevent simplification during private delta
+reduction. The added gate now also requires each compared constructor's
+walked fields to equal its declared domains. An independent review checked
+that this excludes the delta control and all such private normalization
+steps, including erased fields in compared copies. The public paired-walk
+projection passes all 31 repository occurrences and `Lean.Syntax` without
+adding a corpus exclusion beyond `Layers`. It detects `W.mk` in the delta
+control. This still does not prove complete public walk readback.
 
 ## Pure inference as a separate bridge obligation
 
@@ -281,3 +289,35 @@ proves that this exact translated public block has a run, extends the
 model of the earlier list environment, and assigns a value at every
 published type. It does not assert that every raw or strengthened nested
 step preserves the complete history invariant.
+
+
+## Literal public readings and the completed conditional installer
+
+`CensusSyntacticReadings.py` measures the literal former counts and the
+constructor-domain scan for the recursive flag. `CensusPublicMajors.py`
+measures the original recursor's former, formal universes and leading
+parameters at its major, and the auxiliary recursor's outside head. Both
+complete scans passed all 31 repository nested occurrences and the one
+`Init` occurrence of `Lean.Syntax` (34 input files, 32 occurrences).
+The checks are additional restrictions, not claims about existing Rust
+checks. Former telescopes hidden by definitions or lets can be excluded.
+
+```sh
+python3 experiments/nested-class-agreement/CensusSyntacticReadings.py ../tests/lean/*.ndjson "$init_export"
+python3 experiments/nested-class-agreement/CensusPublicMajors.py ../tests/lean/*.ndjson "$init_export"
+```
+
+`HistoryModel.nestedExtensionOfAccepted` now derives every core lookup
+agreement, the model extension, exact stored public records and iota
+readings, including old constructor keys and auxiliary firing levels and
+parameters. Its inputs still include acceptance by the pure checker. The
+metadata and major readings discharge the former `nIdx`, `recursive`,
+`fire`, `domain` and `PlainMajor` residuals; none is silently assumed.
+
+The remaining acceptance proof is being built from finite public syntax
+and literal typing certificates. Actual pure-checker equations are proved
+for the former, constructor and index-sort stages, for inert whnf and
+container key readings, and for stream comparisons when generated terms
+equal the published terms literally. The public positivity/table and
+generator correspondence are still open. No checker-acceptance premise
+was added to either admission relation.

@@ -44,6 +44,26 @@ def differing (q : BlockPass Env) : List Name := Id.run do
     else bad := row.ctor :: bad
   return bad.eraseDups.reverse
 
+-- Public projection of the additional literal-walk restriction: compare
+-- the specialized declared field domains with their walked forms, only
+-- for constructors with more than one table entry. This does not build
+-- the private layouts or test the separate LiteralCopy requirement.
+def changedPairWalks (q : BlockPass Env) : List Name := Id.run do
+  let fe := mkFEnv (consBlockCtors q.p.nP q.p.ctorGroups q.env₁)
+  let rows := q.tbl.toList
+  let mut changed := []
+  for row in rows do
+    if 1 < (rows.filter (·.ctor == row.ctor)).length then
+      let same := do
+        let some (.ctorInfo cv _ nf _) := fe.find? row.ctor | none
+        let declared ← instPisWith row.ds
+          (cv.type.instantiateLevelParams cv.levelParams row.lvls)
+        let (before,_) ← declared.stripPis nf
+        let (after,_) ← row.ty.stripPis nf
+        return before.map Expr.eraseFVarTys == after.map Expr.eraseFVarTys
+      unless same == some true do changed := row.ctor :: changed
+  return changed.eraseDups.reverse
+
 /-- Narrow, positive apartness witness. One key has a nullary member at a
 parameter position, the other applies an outside unary type former to
 that member. The outside former has a parameter-only constructor.
@@ -118,7 +138,7 @@ def inspect (path : String) : IO Unit := do
         | .error e => IO.println s!"PASS_FAIL {p.memberNames} {repr e}"
         | .ok q =>
           let result := differing q
-          IO.println s!"WALK {p.memberNames} classes={q.cls.length} table={q.tbl.size} diverging={result} literal-sort-differences={differingSorts q}"
+          IO.println s!"WALK {p.memberNames} classes={q.cls.length} table={q.tbl.size} diverging={result} literal-sort-differences={differingSorts q} paired-walk-changes={changedPairWalks q}"
           let (separated,incompatible) := apartnessCensus q
           IO.println s!"APART {p.memberNames} separated={separated} incompatible={incompatible}"
     env := env.pushDelta (declConstants d) (declTables d)
