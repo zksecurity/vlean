@@ -71,6 +71,9 @@ def AllCopiedFieldsAgree (c : Compiler) (p : PublicBlock) (shadow : Block)
       ma.ctors[k]? = some ca ∧ mb.ctors[k]? = some cb ∧
       -- added: the positional comparison must not depend on fresh depths.
       ca.fields.map eraseFieldAnnotations = cb.fields.map eraseFieldAnnotations ∧
+      -- added: compared fields already have their walked syntax. This
+      -- excludes simplification during delta, beta or let reduction.
+      ca.walked = ca.domains ∧ cb.walked = cb.domains ∧
       -- added: the copies compared here also read without level simplification.
       LiteralCopy c a k ∧ LiteralCopy c b k ∧
       ReadsRestoredFields c p shadow aux layout ca shapes ∧
