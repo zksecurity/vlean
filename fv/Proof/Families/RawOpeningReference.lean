@@ -171,4 +171,47 @@ theorem referenceOpen_sound {ann : Nat → Option Nat} {strip : Expr → Option 
         exact .pi (fun h => nomatch h) inst (ih read)
       next => contradiction
 
+/-- The selected depths are precisely the old parameter depths followed
+by consecutive fresh depths. This makes the reference renaming explicit. -/
+theorem referenceOpen_positions {strip : Expr → Option Expr} {count d : Nat} {params : List Expr}
+    {e : Expr} {o : ReferenceOpening} (success : referenceOpen strip count d params e = some o) :
+    o.vars.map localDepth = params.map localDepth ++ List.range' (d+params.length) (count-params.length) := by
+  induction count generalizing d params e o with
+  | zero =>
+    cases params with
+    | nil =>
+      have eq : ReferenceOpening.mk [] [] e = o := Option.some.inj success
+      subst o
+      rfl
+    | cons => contradiction
+  | succ k ih =>
+    cases e <;> try contradiction
+    rename_i A B
+    cases params with
+    | nil =>
+      cases hit : strip A with
+      | none => simp [referenceOpen,hit] at success
+      | some X =>
+        simp only [referenceOpen,hit,Option.map_some,Option.bind_eq_bind,Option.bind_some,List.tail_nil] at success
+        split at success
+        next bounds =>
+          obtain ⟨opened,read,rfl⟩ := Option.map_eq_some_iff.mp success
+          have rest := ih read
+          simp only [List.map_nil,List.length_nil,Nat.add_zero,Nat.sub_zero,List.nil_append] at rest
+          simp only [List.map_cons,localDepth,List.map_nil,List.length_nil,Nat.add_zero,Nat.sub_zero,
+            List.nil_append,List.range'_succ,rest]
+        next => contradiction
+    | cons x xs =>
+      cases x <;> try contradiction
+      rename_i i X
+      change (if (Expr.fvar i X).lbr = 0 ∧ B.lbr ≤ 1 then _ else _) = _ at success
+      split at success
+      next bounds =>
+        obtain ⟨opened,read,rfl⟩ := Option.map_eq_some_iff.mp success
+        have rest := ih read
+        have start : d + 1 + xs.length = d + (xs.length + 1) := by omega
+        simp only [List.map_cons,List.cons_append,List.length_cons,Nat.succ_sub_succ_eq_sub,
+          localDepth,rest,List.tail_cons,start]
+      next => contradiction
+
 end VLean.Core.Families

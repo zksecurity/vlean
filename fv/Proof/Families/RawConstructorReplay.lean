@@ -86,4 +86,31 @@ theorem IndexedConstructorSyntax.minorType_eq {ann b m c params pre motive minor
   rw [show (universes b.numUniverses b.large.toNat).map (level ns) = _ from selectedFormals b n]
   rfl
 
+/-- A raw opening whose field domains mention no member of the block
+cannot mark any recursive field, even by the erased case. The test only
+uses the field domains, not their inhabitance or their inferred types. -/
+theorem RecursiveFields.flagOff {ann ΓF b m params minDepth motive recApplied}
+    {fields domains hyps calls walked recursiveFields : List Expr} {flag : Bool}
+    (fold : RecursiveFields ann ΓF b m params minDepth motive recApplied
+      fields domains hyps calls walked recursiveFields flag)
+    (n : Names) (inj : Function.Injective n.constant) (r : Nat → Nat)
+    (absent : ∀ a ∈ domains,
+      (term n r a).nestOcc [n.constant m.former.index] 0 0 = false) : flag = false := by
+  induction fold with
+  | nil => rfl
+  | plain _ _ _ _ _ _ _ _ _ _ _ ih =>
+    exact ih (fun a h => absent a (List.mem_append_left _ h))
+  | erased _ _ _ _ _ _ _ _ _ domain _ _ _ _ view _ _ =>
+    have yes := occurrenceAtRoot n inj r view.occurs
+    have no := absent domain (List.mem_append_right _ (.head _))
+    change (term n r domain).nestOcc [n.constant m.former.index] 0 0 = true at yes
+    rw [yes] at no
+    contradiction
+  | recursive _ _ _ _ _ _ _ _ _ _ domain _ _ _ _ _ _ _ view _ _ _ _ _ =>
+    have yes := occurrenceAtRoot n inj r view.occurs
+    have no := absent domain (List.mem_append_right _ (.head _))
+    change (term n r domain).nestOcc [n.constant m.former.index] 0 0 = true at yes
+    rw [yes] at no
+    contradiction
+
 end VLean.Core.Families
