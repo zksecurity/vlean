@@ -14,6 +14,14 @@ Walk: no constructor shortcut (both sides have a free variable), `quickDefEq` an
 `propIrrel` fail on the fvar's sort type, `whnfCore` fixes both, the lazy loop finds
 no offset and no unfolding, and `defeqStuck` ends in `stuckIrrel`, whose structure-η,
 unit-likeness and proof-irrelevance tests each fail on the literal sort types.
+
+`isDefEqCore_fvar_app_ind_arg` is the same for any argument with a free variable;
+`isDefEqCore_ind_peel` peels one unary inductive head: if `a`, `b` carry free variables, `C a`
+and `C b` have literal sort io types and `isDefEqCore a b = .ok false`, then
+`isDefEqCore (C a) (C b) = .ok false` (`defeqStuck`'s spine arm compares the head by
+reflexivity and the argument through `defEqList`; the failed fallbacks sort).  The proof-fast
+datum of `C` is a hypothesis (`isProofFast_const_former` derives it from an explicit
+`Π dom, Sort r0` former type), and `isDefEqCore_ind_peel_former` needs no io premise then.
 -/
 
 set_option autoImplicit false
@@ -168,36 +176,36 @@ theorem etaFree_ind (C : Name) (us : List Level) (x : Expr) {cv : ConstantVal} {
   simp [etaCtorShape, etaCtorPartial, Expr.getAppFn, h]
 
 /-- **The rigid comparison, against an abstract knot record.** -/
-theorem defeqBody_fvar_app {i : Nat} {s rr : Level} {C : Name} {us : List Level}
+theorem defeqBody_fvar_app {i : Nat} {s rr : Level} {C : Name} {us : List Level} {x : Expr} (hxf : x.hasFvar = true)
     {cv : ConstantVal} {caps : IndCaps} (hC : env.find? C = some (.indInfo cv caps))
     (hne : C ≠ natSuccName)
     (hia : r.inferIO d (.fvar i (.sort s)) = .ok (.sort s))
-    (hib : r.inferIO d (.app (.const C us) (.fvar i (.sort s))) = .ok (.sort rr))
+    (hib : r.inferIO d (.app (.const C us) x) = .ok (.sort rr))
     (hs : ∀ u, r.inferIO d (.sort u) = .ok (.sort (.succ u)))
     (hw : ∀ u, r.whnf d (.sort u) = .ok (.sort u))
     (hwa : r.whnfCore true d (.fvar i (.sort s)) = .ok (.fvar i (.sort s)))
-    (hwb : r.whnfCore true d (.app (.const C us) (.fvar i (.sort s))) =
-      .ok (.app (.const C us) (.fvar i (.sort s)))) :
-    defeqBody mode false r env d (.fvar i (.sort s)) (.app (.const C us) (.fvar i (.sort s))) = .ok false ∧
-    defeqBody mode false r env d (.app (.const C us) (.fvar i (.sort s))) (.fvar i (.sort s)) = .ok false := by
-  have hfv : (Expr.app (.const C us) (.fvar i (.sort s))).hasFvar = true := by
-    simp [Expr.hasFvar]
-  have hne1 : ((Expr.fvar i (.sort s)) == Expr.app (.const C us) (.fvar i (.sort s))) = false := by
+    (hwb : r.whnfCore true d (.app (.const C us) x) =
+      .ok (.app (.const C us) x)) :
+    defeqBody mode false r env d (.fvar i (.sort s)) (.app (.const C us) x) = .ok false ∧
+    defeqBody mode false r env d (.app (.const C us) x) (.fvar i (.sort s)) = .ok false := by
+  have hfv : (Expr.app (.const C us) x).hasFvar = true := by
+    simp [Expr.hasFvar, hxf]
+  have hne1 : ((Expr.fvar i (.sort s)) == Expr.app (.const C us) x) = false := by
     simp [beq_eq_false_iff_ne]
-  have hne2 : ((Expr.app (.const C us) (.fvar i (.sort s))) == Expr.fvar i (.sort s)) = false := by
+  have hne2 : ((Expr.app (.const C us) x) == Expr.fvar i (.sort s)) = false := by
     simp [beq_eq_false_iff_ne]
-  have ct1 : ctorTargetFor env false (.fvar i (.sort s)) (.app (.const C us) (.fvar i (.sort s))) = none := by
+  have ct1 : ctorTargetFor env false (.fvar i (.sort s)) (.app (.const C us) x) = none := by
     simp [ctorTargetFor, Expr.hasFvar]
-  have ct2 : ctorTargetFor env false (.app (.const C us) (.fvar i (.sort s))) (.fvar i (.sort s)) = none := by
-    simp [ctorTargetFor, Expr.hasFvar]
+  have ct2 : ctorTargetFor env false (.app (.const C us) x) (.fvar i (.sort s)) = none := by
+    simp [ctorTargetFor, Expr.hasFvar, hxf]
   have ef := etaFree_fvar env i (.sort s)
-  have ei := etaFree_ind env C us (.fvar i (.sort s)) hC
-  obtain ⟨o1, o2⟩ := defeqOffset_fvar_app r d i (.sort s) C us (.fvar i (.sort s)) hne
-  obtain ⟨q1, q2⟩ := quickDefEq_fvar_app mode r d i (.sort s) (.const C us) (.fvar i (.sort s))
-  obtain ⟨p1, p2⟩ := propIrrel_fvar_sort r env d i s (.app (.const C us) (.fvar i (.sort s)))
-  obtain ⟨k1, k2⟩ := defeqStuck_fvar_app mode r env d i (.sort s) (.const C us) (.fvar i (.sort s))
+  have ei := etaFree_ind env C us x hC
+  obtain ⟨o1, o2⟩ := defeqOffset_fvar_app r d i (.sort s) C us x hne
+  obtain ⟨q1, q2⟩ := quickDefEq_fvar_app mode r d i (.sort s) (.const C us) x
+  obtain ⟨p1, p2⟩ := propIrrel_fvar_sort r env d i s (.app (.const C us) x)
+  obtain ⟨k1, k2⟩ := defeqStuck_fvar_app mode r env d i (.sort s) (.const C us) x
   have u1 := unfoldableHead_fvar env i (.sort s)
-  have u2 := unfoldableHead_ind env C us (.fvar i (.sort s)) hC
+  have u2 := unfoldableHead_ind env C us x hC
   constructor
   · refine defeqBody_rigid mode r env d hne1 ct1 ct2 (defeqLazy_rigid mode r env d q1 p1 hwa hwb
       (lazyDeltaReduction_unknown mode r env d o1 (by simp [Expr.hasFvar]) u1 u2)
@@ -279,6 +287,17 @@ theorem inferTypeIO_unary_former (env : Env) (d : Nat) (C : Name) (us : List Lev
 
 /-- **A free variable of a sort never equals an application of an inductive**: the checker's
 `isDefEqCore`, at any depth above the variable, answers `false`, in both orientations. -/
+theorem isDefEqCore_fvar_app_ind_arg (env : Env) (d i : Nat) (hi : i < d) (s rr : Level)
+    (C : Name) (us : List Level) {x : Expr} (hxf : x.hasFvar = true) {cv : ConstantVal}
+    {caps : IndCaps} (hC : env.find? C = some (.indInfo cv caps)) (hne : C ≠ natSuccName)
+    (hio : inferTypeIO .verified false env d (.app (.const C us) x) = .ok (.sort rr)) :
+    isDefEqCore .verified false env d (.fvar i (.sort s)) (.app (.const C us) x) = .ok false ∧
+    isDefEqCore .verified false env d (.app (.const C us) x) (.fvar i (.sort s)) = .ok false := by
+  rw [isDefEqCore_unfold, isDefEqCore_unfold]
+  exact defeqBody_fvar_app .verified (pureFns .verified false env) env d hxf hC hne
+    (pure_inferIO_fvar env d hi _) hio (pure_inferIO_sort env d) (pure_whnf_sort env d)
+    (pure_whnfCore_fvar env d i _) (pure_whnfCore_ind_app env d us _ hC)
+
 theorem isDefEqCore_fvar_app_ind (env : Env) (d i : Nat) (hi : i < d) (s rr : Level) (C : Name)
     (us : List Level) {cv : ConstantVal} {caps : IndCaps}
     (hC : env.find? C = some (.indInfo cv caps)) (hne : C ≠ natSuccName)
@@ -287,10 +306,137 @@ theorem isDefEqCore_fvar_app_ind (env : Env) (d i : Nat) (hi : i < d) (s rr : Le
     isDefEqCore .verified false env d (.fvar i (.sort s)) (.app (.const C us) (.fvar i (.sort s))) =
       .ok false ∧
     isDefEqCore .verified false env d (.app (.const C us) (.fvar i (.sort s))) (.fvar i (.sort s)) =
-      .ok false := by
-  rw [isDefEqCore_unfold, isDefEqCore_unfold]
-  exact defeqBody_fvar_app .verified (pureFns .verified false env) env d hC hne
-    (pure_inferIO_fvar env d hi _) hio (pure_inferIO_sort env d) (pure_whnf_sort env d)
-    (pure_whnfCore_fvar env d i _) (pure_whnfCore_ind_app env d us _ hC)
+      .ok false :=
+  isDefEqCore_fvar_app_ind_arg env d i hi s rr C us (x := .fvar i (.sort s)) rfl hC hne hio
+
+section Peel
+
+variable (mode : CheckMode) (r : CoreFns) (env : Env) (d : Nat)
+
+theorem isProofFast_app (f x : Expr) :
+    isProofFast env.find? env.findTable? (.app f x) = isProofFast env.find? env.findTable? f := by
+  simp [isProofFast, proofPW]
+
+/-- Two applications of one head whose head is not syntactically a proof former. -/
+theorem propIrrel_app_sorts {f x y : Expr} {p q : Level}
+    (hpf : isProofFast env.find? env.findTable? f = false)
+    (hx : r.inferIO d (.app f x) = .ok (.sort p)) (hy : r.inferIO d (.app f y) = .ok (.sort q))
+    (hs : ∀ u, r.inferIO d (.sort u) = .ok (.sort (.succ u)))
+    (hw : ∀ u, r.whnf d (.sort u) = .ok (.sort u)) :
+    propIrrel r env d (.app f x) (.app f y) = .ok false := by
+  have h := proofIrrel_sorts r d hx hy hs hw
+  unfold proofIrrel at h
+  unfold propIrrel
+  rw [isProofFast_app, isProofFast_app, hpf]
+  by_cases hn : (notProofFast env.find? env.findTable? (.app f x) ||
+      notProofFast env.find? env.findTable? (.app f y)) = true
+  · simp [hn, pure, Except.pure]
+  · simpa [hn] using h
+
+theorem quickDefEq_app_app {f x y : Expr} (hxy : (x == y) = false) :
+    quickDefEq mode r d (.app f x) (.app f y) = .ok none := by
+  have : ((Expr.app f x) == Expr.app f y) = false := by
+    simp only [beq_eq_false_iff_ne, ne_eq] at hxy ⊢
+    intro h; exact hxy (Expr.app.inj h).2
+  simp [quickDefEq, this, pure, Except.pure]
+
+theorem defeqOffset_app_app (C : Name) (us : List Level) (x y : Expr) (hne : C ≠ natSuccName) :
+    defeqOffset r d (.app (.const C us) x) (.app (.const C us) y) = .ok none := by
+  simp [defeqOffset, Expr.isNatZero, Expr.isLit, natPred_app _ _ _ hne, pure, Except.pure]
+
+theorem defeqStuck_app_app {C : Name} {us : List Level} {a b : Expr}
+    (hrefl : r.defeq d (.const C us) (.const C us) = .ok true)
+    (hab : r.defeq d a b = .ok false)
+    (hst : stuckIrrel r env d (.app (.const C us) a) (.app (.const C us) b) = .ok false) :
+    defeqStuck mode r env d (.app (.const C us) a) (.app (.const C us) b) = .ok false := by
+  unfold defeqStuck
+  simp [Expr.getAppArgs, Expr.getAppFn, defEqList, hrefl, hab, hst, bind, Except.bind, pure, Except.pure]
+
+/-- **Peeling one unary inductive head**, against an abstract knot record. -/
+theorem defeqBody_ind_peel {C : Name} {us : List Level} {a b : Expr} {p q : Level}
+    {cv : ConstantVal} {caps : IndCaps} (hC : env.find? C = some (.indInfo cv caps))
+    (hne : C ≠ natSuccName) (ha : a.hasFvar = true) (hb : b.hasFvar = true)
+    (hpf : isProofFast env.find? env.findTable? (.const C us) = false)
+    (hia : r.inferIO d (.app (.const C us) a) = .ok (.sort p))
+    (hib : r.inferIO d (.app (.const C us) b) = .ok (.sort q))
+    (hs : ∀ u, r.inferIO d (.sort u) = .ok (.sort (.succ u)))
+    (hw : ∀ u, r.whnf d (.sort u) = .ok (.sort u))
+    (hwa : r.whnfCore true d (.app (.const C us) a) = .ok (.app (.const C us) a))
+    (hwb : r.whnfCore true d (.app (.const C us) b) = .ok (.app (.const C us) b))
+    (hrefl : r.defeq d (.const C us) (.const C us) = .ok true)
+    (hab : r.defeq d a b = .ok false) (hnab : (a == b) = false) :
+    defeqBody mode false r env d (.app (.const C us) a) (.app (.const C us) b) = .ok false := by
+  have hxy : ((Expr.app (.const C us) a) == Expr.app (.const C us) b) = false := by
+    simp only [beq_eq_false_iff_ne, ne_eq] at hnab ⊢
+    intro h; exact hnab (Expr.app.inj h).2
+  have ct1 : ctorTargetFor env false (.app (.const C us) a) (.app (.const C us) b) = none := by
+    simp [ctorTargetFor, Expr.hasFvar, ha]
+  have ct2 : ctorTargetFor env false (.app (.const C us) b) (.app (.const C us) a) = none := by
+    simp [ctorTargetFor, Expr.hasFvar, hb]
+  have ei := etaFree_ind env C us a hC
+  have ei' := etaFree_ind env C us b hC
+  have u1 := unfoldableHead_ind env C us a hC
+  have u2 := unfoldableHead_ind env C us b hC
+  refine defeqBody_rigid mode r env d hxy ct1 ct2 (defeqLazy_rigid mode r env d
+    (quickDefEq_app_app mode r d hnab) (propIrrel_app_sorts r env d hpf hia hib hs hw) hwa hwb
+    (lazyDeltaReduction_unknown mode r env d (defeqOffset_app_app r d C us a b hne)
+      (by simp [Expr.hasFvar, ha]) u1 u2)
+    (by simp [defeqProjPair, pure, Except.pure]) (by simp [Expr.headIsProj, Expr.getAppFn])
+    (by simp [Expr.headIsProj, Expr.getAppFn]) ?_)
+  exact defeqStuck_app_app mode r env d hrefl hab
+    (stuckIrrel_rigid r env d hia hib hs hw ei.1 ei.2 ei'.1 ei'.2)
+
+end Peel
+
+theorem isProofFast_const_former (env : Env) (C : Name) (us : List Level) {cv : ConstantVal}
+    {caps : IndCaps} (hC : env.find? C = some (.indInfo cv caps))
+    (hlen : us.length = cv.levelParams.length) {dom : Expr} {r0 : Level}
+    (hty : cv.type = .forallE dom (.sort r0)) :
+    isProofFast env.find? env.findTable? (.const C us) = false := by
+  simp [isProofFast, proofPW, headProofPW, hC, hlen, ConstantInfo.toConstantVal, typeSortPW,
+    typeSortPWGo, hty, PropWhen.isProp, Level.substPW, PropWhen.bindZ]
+
+theorem isDefEqCore_const_refl (env : Env) (d : Nat) (C : Name) (us : List Level) :
+    isDefEqCore .verified false env d (.const C us) (.const C us) = .ok true := by
+  rw [isDefEqCore_unfold]
+  simp [defeqBody, pure, Except.pure]
+
+theorem ne_of_isDefEqCore_false {env : Env} {d : Nat} {a b : Expr}
+    (h : isDefEqCore .verified false env d a b = .ok false) : (a == b) = false := by
+  rw [isDefEqCore_unfold] at h
+  unfold defeqBody at h
+  cases hab : (a == b)
+  · rfl
+  · simp [hab, pure, Except.pure] at h
+
+/-- **Peeling one unary inductive head**: if `a` and `b` are definitionally unequal (both with
+free variables) and `C a`, `C b` have sort io types, so are `C a` and `C b`. -/
+theorem isDefEqCore_ind_peel (env : Env) (d : Nat) (C : Name) (us : List Level) {a b : Expr}
+    {p q : Level} {cv : ConstantVal} {caps : IndCaps}
+    (hC : env.find? C = some (.indInfo cv caps)) (hne : C ≠ natSuccName)
+    (ha : a.hasFvar = true) (hb : b.hasFvar = true)
+    (hpf : isProofFast env.find? env.findTable? (.const C us) = false)
+    (hia : inferTypeIO .verified false env d (.app (.const C us) a) = .ok (.sort p))
+    (hib : inferTypeIO .verified false env d (.app (.const C us) b) = .ok (.sort q))
+    (hab : isDefEqCore .verified false env d a b = .ok false) :
+    isDefEqCore .verified false env d (.app (.const C us) a) (.app (.const C us) b) = .ok false := by
+  rw [isDefEqCore_unfold]
+  exact defeqBody_ind_peel .verified (pureFns .verified false env) env d hC hne ha hb hpf hia hib
+    (pure_inferIO_sort env d) (pure_whnf_sort env d) (pure_whnfCore_ind_app env d us _ hC)
+    (pure_whnfCore_ind_app env d us _ hC) (isDefEqCore_const_refl env d C us) hab
+    (ne_of_isDefEqCore_false hab)
+
+/-- The same for a unary former with an explicit `Π dom, Sort r0` stored type: no io premise. -/
+theorem isDefEqCore_ind_peel_former (env : Env) (d : Nat) (C : Name) (us : List Level) {a b : Expr}
+    {cv : ConstantVal} {caps : IndCaps} (hC : env.find? C = some (.indInfo cv caps))
+    (hne : C ≠ natSuccName) (hlen : us.length = cv.levelParams.length) {dom : Expr} {r0 : Level}
+    (hty : cv.type = .forallE dom (.sort r0))
+    (ha : a.hasFvar = true) (hb : b.hasFvar = true)
+    (hab : isDefEqCore .verified false env d a b = .ok false) :
+    isDefEqCore .verified false env d (.app (.const C us) a) (.app (.const C us) b) = .ok false := by
+  obtain ⟨p, hp⟩ := inferTypeIO_unary_former env d C us a hC hlen hty
+  obtain ⟨q, hq⟩ := inferTypeIO_unary_former env d C us b hC hlen hty
+  exact isDefEqCore_ind_peel env d C us hC hne ha hb (isProofFast_const_former env C us hC hlen hty)
+    hp hq hab
 
 end VLean.FamilySoundness.NestedRigidCompare
