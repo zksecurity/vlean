@@ -179,7 +179,7 @@ theorem reaches : Admits (.nested block :: history) after := reachesOfChecks pub
 published records. The auxiliary nil equation fires on the old constructor. -/
 theorem reachesWithModel (V : Type _) [ConLeche.SetTheory V] :
     Admits (.nested block :: history) after ∧
-    Red after.1 after.2 auxCall nilValue ∧
+    Red after.1 after.2 auxCall nilBranch ∧
     ∃ (oldModel : ConLeche.Model.EnvModel V listEnv) (model : ConLeche.Model.EnvModel V roseEnv),
       ConLeche.Semantics.BlockRun listEnv (NestedPublicBridge.records block names) roseShape roseEnv ∧
       ConLeche.Sem.AgreeOn listEnv oldModel.M model.M ∧

@@ -198,9 +198,11 @@ theorem reachesOfChecks (h : PublicChecks) : Admits (.nested block :: history) a
 /-! The auxiliary iota equation selects the old list's nil constructor,
 not the nil constructor of the private mutual block. -/
 
+def nilBranch : Expr := apps consHead [.app nodeHead nilValue,nilValue]
+
 def nilArguments : List Expr :=
   [.lam rose children, .lam children children, .lam children (.lam children nilValue),
-    nilValue, .lam rose (.lam children (.lam children (.lam children nilValue)))]
+    nilBranch, .lam rose (.lam children (.lam children (.lam children nilValue)))]
 
 def auxCall : Expr := apps (.const 7 [one]) (nilArguments ++ [nilValue])
 
@@ -250,7 +252,7 @@ theorem auxNilFires : Red after.1 after.2 auxCall (apps nilRhsOne nilArguments) 
     · exact .pi_tail_step _ _ _ _ (.pi_tail_nil _)
   · exact ⟨rfl,rfl⟩
 
-theorem auxNilReduces : Red after.1 after.2 auxCall nilValue :=
+theorem auxNilReduces : Red after.1 after.2 auxCall nilBranch :=
   Recursive.baseFull (.red_trans _ _ _ auxNilFires
     (Recursive.betaChainRow (k := 4) rfl rfl) ⟨rfl,rfl⟩)
 
