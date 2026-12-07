@@ -738,4 +738,29 @@ theorem Installed.table_kept {n E₀ E p shape} (h : Installed n E₀ E p shape)
     rfl
   · rw [ite_eq_right some,ite_eq_right some]
 
+
+theorem ctor_unique {roles ann c p shadow layout aux after}
+    (cert : Certificate roles ann c p shadow layout aux after) :
+    ∀ m ∈ p.original.members, ∀ d ∈ m.ctors, ∀ m' ∈ p.original.members, ∀ d' ∈ m'.ctors,
+      d.index = d'.index → d = d' ∧ m = m' := by
+  intro m hm d hd m' hm' d' hd' eq
+  obtain ⟨i,hi⟩ := List.getElem?_of_mem hm
+  obtain ⟨j,hj⟩ := List.getElem?_of_mem hd
+  obtain ⟨i',hi'⟩ := List.getElem?_of_mem hm'
+  obtain ⟨j',hj'⟩ := List.getElem?_of_mem hd'
+  let e : Entry := ⟨d.toConstant,.ctor i j,p.original.numUniverses⟩
+  let e' : Entry := ⟨d'.toConstant,.ctor i' j',p.original.numUniverses⟩
+  have mem {m : Member} {d : Constructor} {i j : Nat} (hi : p.original.members[i]? = some m) (hj : m.ctors[j]? = some d) :
+      (⟨d.toConstant,.ctor i j,p.original.numUniverses⟩ : Entry) ∈ p.original.entries :=
+    List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.mpr
+      ⟨(m,i),List.mk_mem_zipIdx_iff_getElem?.mpr hi,List.mem_map.mpr
+        ⟨(d,j),List.mk_mem_zipIdx_iff_getElem?.mpr hj,rfl⟩⟩))
+  have same : e = e' := unique_of_nodup_map (·.constant.index) _ (id_facts cert).1 e (mem hi hj) e' (mem hi' hj') eq
+  have pos : Position.ctor i j = Position.ctor i' j' := congrArg Entry.position same
+  simp only [Position.ctor.injEq] at pos
+  obtain ⟨rfl,rfl⟩ := pos
+  obtain rfl := Option.some.inj (hi.symm.trans hi')
+  obtain rfl := Option.some.inj (hj.symm.trans hj')
+  exact ⟨rfl,rfl⟩
+
 end VLean.TermAdmission.NestedAgreements
