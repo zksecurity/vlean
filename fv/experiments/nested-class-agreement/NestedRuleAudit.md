@@ -117,3 +117,24 @@ a proof of the Rust-to-Lean correspondence or of con-leche acceptance.
 mirror. The Rust suite exercises the nested AIR on exported records.
 The counterexample and positive control are checked separately in
 this directory, outside the trusted specification and Proof libraries.
+
+## Independent wired-relation review
+
+An independent reviewer compared the Lean relation at `e706b689` to
+the circuit and spot-checked it against the reference replay without
+this table. The reviewer hand-traced an unprotected tree through list
+discovery, the private mutual family and public restoration. They found
+no missing semantic case in the raw rule and confirmed the separation
+of the raw shadow flags from the ordinary mutual theorem's added
+premises. This is inspection, not a proof of derivability.
+
+The review noted two choices. We keep `sourceTypes` and the restored
+constructor's source-spine equality written out. They restate the
+authenticated earlier constructor opening and recipe and can later
+be factored into derived lemmas. Also, `Fresh` on older declaration
+arms describes absence of a public type, not allocation in the circuit
+slot table. Someone can reuse a previous shadow index in a synthetic
+Lean history through those arms and still see its old expression
+privacy bit. A circuit derivation never reuses a slot, so this does not
+exclude an actual derivation. We did not change ordinary admission
+freshness to model the circuit's allocator in this branch.
