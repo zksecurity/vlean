@@ -513,4 +513,73 @@ theorem item_agreement {roles ann c p shadow layout aux after} {n : Names} {E₀
       have := fire x hx cv mi rp ik rs (hxi ▸ hit) rl hrl lvls (.inr hf) cvC np nf _ (hctor ▸ hC)
       simp [ConLeche.recFireComparands,hf,this]
 
+
+/-! ## Projection tables of the installed block -/
+
+theorem blockTables_sublist (sh : ConLeche.BlockShape) :
+    ∀ (ms : List ConLeche.MemberShape) (Q : List ConLeche.ProjTable), ConLeche.blockTables sh ms = some Q →
+      (Q.map (·.structName)).Sublist (ms.map (·.declared.name))
+  | [], Q, h => by
+    simp only [ConLeche.blockTables,Option.some.injEq] at h
+    subst h; exact .slnil
+  | m :: rest, Q, h => by
+    unfold ConLeche.blockTables at h
+    cases hc : m.structCtor? with
+    | none =>
+      rw [hc] at h
+      exact (blockTables_sublist sh rest Q h).cons _
+    | some c =>
+      rw [hc] at h
+      simp only [Option.bind_eq_some_iff,Option.map_eq_some_iff] at h
+      obtain ⟨bodies,hb,Q',hQ',rfl⟩ := h
+      exact (blockTables_sublist sh rest Q' hQ').cons_cons _
+
+theorem blockTables_mem (sh : ConLeche.BlockShape) :
+    ∀ (ms : List ConLeche.MemberShape) (Q : List ConLeche.ProjTable), ConLeche.blockTables sh ms = some Q →
+      ∀ m ∈ ms, ∀ c, m.structCtor? = some c →
+        ∃ bodies, ConLeche.structProjBodies m.declared.name sh.nP c.2 c.1.type = some bodies ∧
+          (⟨m.declared.name,sh.lps,sh.nP,c.1.name,c.2,bodies⟩ : ConLeche.ProjTable) ∈ Q
+  | [], Q, h, m, hm, _, _ => nomatch hm
+  | m' :: rest, Q, h, m, hm, c, hc => by
+    unfold ConLeche.blockTables at h
+    cases hc' : m'.structCtor? with
+    | none =>
+      rw [hc'] at h
+      rcases List.mem_cons.mp hm with rfl | hm
+      · rw [hc] at hc'; cases hc'
+      · exact blockTables_mem sh rest Q h m hm c hc
+    | some c' =>
+      rw [hc'] at h
+      simp only [Option.bind_eq_some_iff,Option.map_eq_some_iff] at h
+      obtain ⟨bodies,hb,Q',hQ',rfl⟩ := h
+      rcases List.mem_cons.mp hm with rfl | hm
+      · rw [hc] at hc'
+        obtain rfl := Option.some.inj hc'
+        exact ⟨bodies,hb,List.mem_cons_self ..⟩
+      · obtain ⟨b,hb',mem⟩ := blockTables_mem sh rest Q' hQ' m hm c hc
+        exact ⟨b,hb',List.mem_cons_of_mem _ mem⟩
+
+
+/-- An accepted block reads its projection tables. -/
+theorem blockRun_tables {env env₂ : ConLeche.Env} {block : List ConLeche.ConstantInfo} {p₀ : ConLeche.BlockShape}
+    (hd : ∀ m ∈ p₀.members, m.declared = m.cvT) (h : ConLeche.Semantics.BlockRun env block p₀ env₂) :
+    ∃ Q, ConLeche.blockTables p₀ p₀.members = some Q := by
+  obtain ⟨ms, hms, -, -, hR⟩ := h
+  obtain ⟨-, -, -, isRec, env₁, p₁, sortsss, ctx, holes, rd, Ms, kinds, nfs, pos, st, isorts, out,
+    Q, hInd, -, -, hcls, -, -, hraw, -, hRec, hK, hS, hQ₁, -, hfin⟩ := hR
+  obtain ⟨e₁, e₂⟩ := ConLeche.blockInstall_reduced hd hms
+  obtain ⟨hmem⟩ : PLift (p₁.members = ms) := ⟨ConLeche.checkBlockInds_members hInd⟩
+  have hlps : p₁.lps = ({ p₀ with members := ms } : ConLeche.BlockShape).lps := by
+    obtain ⟨_, _, _, _, _, -, hq, -⟩ := ConLeche.checkBlockInds_shape hInd
+    rw [hq]
+    rfl
+  have hnP : p₁.nP = ({ p₀ with members := ms } : ConLeche.BlockShape).nP := by
+    obtain ⟨_, _, _, _, _, -, hq, -⟩ := ConLeche.checkBlockInds_shape hInd
+    rw [hq]
+    rfl
+  have hQ : ConLeche.blockTables p₁ p₁.members = ConLeche.blockTables p₀ p₀.members := by
+    rw [← e₂, hmem]
+    exact ConLeche.blockTables_congr hnP hlps rfl rfl rfl
+  exact ⟨Q, by rw [← hQ]; exact hQ₁⟩
+
 end VLean.TermAdmission.NestedAgreements
