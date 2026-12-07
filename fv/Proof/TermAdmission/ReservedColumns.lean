@@ -131,7 +131,7 @@ theorem FamilyReads.stores {b : Block} {m : Member} {n : Names} {E : ConLeche.En
   · refine ⟨_,lookups.recursor,b.recDistinct,b.recArity,rfl,m,by simp [one],rfl,rfl,rfl,?_⟩
     simp [indexedRecursorInfo,blockRule,List.map_map,Function.comp_def,Constant.translate,ConLeche.ConstantInfo.toConstantVal]
 
-theorem replayMatched {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m}
+theorem replayMatchedExtension {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m}
     (s : HistoryModel V prior Γ n a env) (history : Admits prior Γ)
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
     (names : NewNames prior (.family b))
@@ -145,7 +145,7 @@ theorem replayMatched {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m}
     (reads : FamilyReads b m n s.env)
     (majors : MajorReplay b m n)
     (pinned : PinnedNames (.family b :: prior) n) :
-    Nonempty (HistoryModel V (.family b :: prior) Δ n a env) := by
+    Nonempty (s.Extension (.family b :: prior) Δ) := by
   let roles := Reserved.roles (canonical prior)
   let after := published roles Γ b
   have owners := (owned history).1
@@ -168,7 +168,24 @@ theorem replayMatched {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m}
   rw [familyResult step]
   -- The installed records were read in s.env itself. These blocks have no
   -- projection provider, so replay uses exactly the previous table lookups.
-  exact s.reuseFamily history fresh names (fun _ _ _ => matched) ((familyResult step) ▸ step)
+  exact s.reuseFamilyExtension history fresh names (fun _ _ _ => matched) ((familyResult step) ▸ step)
     ⟨s.env,ag,stores,fun _ _ => ⟨rfl,rfl⟩,fun _ _ => ⟨rfl,rfl⟩⟩ pinned
+
+theorem replayMatched {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m}
+    (s : HistoryModel V prior Γ n a env) (history : Admits prior Γ)
+    (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
+    (names : NewNames prior (.family b))
+    (matched : Reserved.blockMatches (canonical prior) b = true)
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (one : b.members = [m])
+    (indices : (b.entries.map (·.constant.index)).Nodup)
+    (allowed : ∀ e ∈ b.entries, e.constant.name ∈ pinNames)
+    (named : ∀ e ∈ b.entries, n.constant e.constant.index = e.constant.name)
+    (noStructure : 0 < m.numIndices ∨ m.ctors.length ≠ 1)
+    (reads : FamilyReads b m n s.env)
+    (majors : MajorReplay b m n)
+    (pinned : PinnedNames (.family b :: prior) n) :
+    Nonempty (HistoryModel V (.family b :: prior) Δ n a env) :=
+  HistoryModel.Extension.nonemptyAfter (replayMatchedExtension s history fresh names matched step one indices allowed named noStructure reads majors pinned)
 
 end VLean.TermAdmission.SmallBasis

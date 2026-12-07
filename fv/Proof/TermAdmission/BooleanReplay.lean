@@ -230,20 +230,20 @@ private theorem boolReads {V : Type _} [ConLeche.SetTheory V] {prior Γ b n a m}
     · simp [sh.ctors] at bound; omega
   · rw [s.scope _ (fresh _ (recEntry one)),recName,ri]; rfl
 
-theorem replayBool {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+theorem replayBoolExtension {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
     (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
     (s : HistoryModel V prior Γ (basisNames xs) a env) (history : Admits prior Γ)
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (names : NewNames prior (.family b))
     (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
     (nonempty : m ∈ b.members) (bool : m.former.name = boolName)
     (noRec : b.recursive = false) (matched : Reserved.blockMatches (canonical prior) b = true) :
-    Nonempty (HistoryModel V (.family b :: prior) Δ (basisNames xs) a env) := by
+    Nonempty (s.Extension (.family b :: prior) Δ) := by
   have shared (one : b.members = [m]) (recName : m.recursor.name = m.former.name.str "rec")
       (indices : (b.entries.map (·.constant.index)).Nodup)
       (code : (∀ e ∈ b.entries, (basisNames xs).constant e.constant.index = e.constant.name) →
         ∀ sh : BoolShape b m (basisNames xs), m.numIndices = 0 ∧ b.large = true ∧ m.isK = false ∧
         ReservedBoolean.RecursorSyntax b m (basisNames xs) ∧ MajorReplay b m (basisNames xs)) :
-      Nonempty (HistoryModel V (.family b :: prior) Δ (basisNames xs) a env) := by
+      Nonempty (s.Extension (.family b :: prior) Δ) := by
     obtain ⟨l,r,cs,_,_,ln,rn,_⟩ := ReservedBoolean.matchFields one bool matched
     have rn' : m.recursor.name = boolName.str "rec" := recName.trans (congrArg (·.str "rec") bool)
     have allowed (e : Entry) (he : e ∈ b.entries) : e.constant.name ∈ pinNames := by
@@ -259,7 +259,7 @@ theorem replayBool {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a
     have reads := boolReads s one fresh sh noIdx large noK noRec nRec rec
     have pinned : PinnedNames (.family b :: prior) (basisNames xs) := fun _ _ key keep =>
       historyNamesOnPrefix hist suffix _ key (List.mem_append_left _ keep)
-    exact replayMatched s history fresh names matched step one indices allowed named
+    exact replayMatchedExtension s history fresh names matched step one indices allowed named
       (.inr (by simp [sh.ctors])) reads majors pinned
   cases step with
   | empty member family _ _ _ _ =>
@@ -295,5 +295,15 @@ theorem replayBool {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a
     obtain ⟨i,l,k⟩ := indexedBoolFlags family o sh
     exact ⟨i,l,k,indexedBoolCode family sh s.interprets.1 (types _ (recEntry family.single)).1
       (fun c h => (bodies c h).1),o.comparands family.single _⟩
+
+theorem replayBool {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+    (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
+    (s : HistoryModel V prior Γ (basisNames xs) a env) (history : Admits prior Γ)
+    (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (names : NewNames prior (.family b))
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (nonempty : m ∈ b.members) (bool : m.former.name = boolName)
+    (noRec : b.recursive = false) (matched : Reserved.blockMatches (canonical prior) b = true) :
+    Nonempty (HistoryModel V (.family b :: prior) Δ (basisNames xs) a env) :=
+  HistoryModel.Extension.nonemptyAfter (replayBoolExtension hist suffix s history fresh names step nonempty bool noRec matched)
 
 end VLean.TermAdmission.SmallBasis

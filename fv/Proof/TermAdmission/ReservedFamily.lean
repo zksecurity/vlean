@@ -119,7 +119,7 @@ abbrev ReservedFamilyReplay (Γ Δ : Context) (b : Block) (n : Names) (E : ConLe
   identityView n b = identityView n' b' → recursorView n b = recursorView n' b' →
   StoresFamily n' E b' → Nonempty (FamilyReplay Γ Δ b n E)
 
-theorem HistoryModel.reuseFamily {V : Type _} [ConLeche.SetTheory V]
+theorem HistoryModel.reuseFamilyExtension {V : Type _} [ConLeche.SetTheory V]
     {xs Γ Δ b n a auxiliary}
     (s : HistoryModel V xs Γ n a auxiliary) (history : Admits xs Γ)
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (names : NewNames xs (.family b))
@@ -127,7 +127,7 @@ theorem HistoryModel.reuseFamily {V : Type _} [ConLeche.SetTheory V]
       Reserved.blockMatches (canonical xs) b = true)
     (step : FamilyStep (Reserved.roles (canonical xs)) (Reserved.annotations (canonical xs)) Γ b Δ)
     (replay : FamilyReplay Γ Δ b n s.env) (pinned : PinnedNames (.family b :: xs) n) :
-    Nonempty (HistoryModel V (.family b :: xs) Δ n a auxiliary) := by
+    Nonempty (s.Extension (.family b :: xs) Δ) := by
   have reached := Admits.family history fresh names auth step
   have matchLookup (i : Nat) (h : HasType Δ i) :
       s.env.find? (n.constant i) = replay.replay.find? (n.constant i) ∧
@@ -143,12 +143,25 @@ theorem HistoryModel.reuseFamily {V : Type _} [ConLeche.SetTheory V]
     intro e mem
     rw [(replay.pins e mem).1]
     exact replay.stores e mem
-  apply s.family s.model (fun _ _ h => h) (fun _ _ => rfl) s.cover ag family _ pinned
-  intro i vacant
-  refine ⟨?_,rfl⟩
-  intro u t q ht
-  rw [familyResult step] at vacant
-  exact vacant u t q (.inl ht)
+  have unpublished (i : Nat) (vacant : Fresh Δ i) : Fresh Γ i ∧ s.env.find? (n.constant i) = s.env.find? (n.constant i) := by
+    refine ⟨?_,rfl⟩
+    intro u t q ht
+    rw [familyResult step] at vacant
+    exact vacant u t q (.inl ht)
+  obtain ⟨ex,_,_⟩ := s.familyExtension s.model (fun _ _ h => h) (fun _ _ => rfl)
+    s.cover ag family unpublished pinned
+  exact ⟨ex⟩
+
+theorem HistoryModel.reuseFamily {V : Type _} [ConLeche.SetTheory V]
+    {xs Γ Δ b n a auxiliary}
+    (s : HistoryModel V xs Γ n a auxiliary) (history : Admits xs Γ)
+    (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (names : NewNames xs (.family b))
+    (auth : ∀ e ∈ b.entries, e.constant.name ∈ Reserved.protectedNames →
+      Reserved.blockMatches (canonical xs) b = true)
+    (step : FamilyStep (Reserved.roles (canonical xs)) (Reserved.annotations (canonical xs)) Γ b Δ)
+    (replay : FamilyReplay Γ Δ b n s.env) (pinned : PinnedNames (.family b :: xs) n) :
+    Nonempty (HistoryModel V (.family b :: xs) Δ n a auxiliary) :=
+  HistoryModel.Extension.nonemptyAfter (s.reuseFamilyExtension history fresh names auth step replay pinned)
 
 /-- Reuse does not change the current interpretation or its fixed-point
 coverage. The only open comparisons are the deterministic recursor and the

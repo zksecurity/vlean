@@ -326,17 +326,17 @@ theorem HistoryModel.reusePoint {V : Type _} [ConLeche.SetTheory V] {xs Γ after
 /-- The family installer supplies its records, agreements and fixed-point
 coverage. Point and quotient predecessors are carried through its model
 extension, including denotations of opaque and theorem bodies. -/
-theorem HistoryModel.family {V : Type _} [ConLeche.SetTheory V] {xs Γ after b n a baseEnv}
+theorem HistoryModel.familyExtension {V : Type _} [ConLeche.SetTheory V] {xs Γ after b n a baseEnv}
     (s : HistoryModel V xs Γ n a baseEnv) {E : ConLeche.Env} (m : EnvModel V E)
     (preserve : ∀ k ci, s.env.find? k = some ci → E.find? k = some ci)
     (agree : AgreeOn s.env s.model.M m.M) (cover : LfpCover m [])
     (ag : CoreSoundness.Agreements after.1 after.2 n E) (family : StoresFamily n E b)
     (unpublished : ∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = s.env.find? (n.constant i))
     (pinned : PinnedNames (.family b :: xs) n) :
-    Nonempty (HistoryModel V (.family b :: xs) after n a baseEnv) := by
+    ∃ ex : s.Extension (.family b :: xs) after, ex.after.env = E ∧ HEq ex.after.model m := by
   have keep : Keeps s.env E := preserve
   have old := keep.interprets agree s.references s.interprets
-  refine ⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩⟩
+  refine ⟨⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,keep,agree⟩,rfl,HEq.rfl⟩
   · intro d h
     rcases List.mem_cons.mp h with he | prev
     · exact Declaration.family.inj he ▸ family
@@ -349,6 +349,17 @@ theorem HistoryModel.family {V : Type _} [ConLeche.SetTheory V] {xs Γ after b n
   · intro i fresh
     obtain ⟨old,eq⟩ := unpublished i fresh
     exact eq.trans (s.scope i old)
+
+theorem HistoryModel.family {V : Type _} [ConLeche.SetTheory V] {xs Γ after b n a baseEnv}
+    (s : HistoryModel V xs Γ n a baseEnv) {E : ConLeche.Env} (m : EnvModel V E)
+    (preserve : ∀ k ci, s.env.find? k = some ci → E.find? k = some ci)
+    (agree : AgreeOn s.env s.model.M m.M) (cover : LfpCover m [])
+    (ag : CoreSoundness.Agreements after.1 after.2 n E) (family : StoresFamily n E b)
+    (unpublished : ∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = s.env.find? (n.constant i))
+    (pinned : PinnedNames (.family b :: xs) n) :
+    Nonempty (HistoryModel V (.family b :: xs) after n a baseEnv) := by
+  obtain ⟨ex,_,_⟩ := s.familyExtension m preserve agree cover ag family unpublished pinned
+  exact ⟨ex.after⟩
 
 theorem publishedTypes {V : Type _} [ConLeche.SetTheory V] {Γ : Families.Context} {n E}
     (m : EnvModel V E) (ag : EnvironmentAgreement Γ.1 n E) : PublishedTypes V Γ n E m := by
