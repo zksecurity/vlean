@@ -430,4 +430,73 @@ theorem opensFormerLe {ann : Nat → Option Nat} {Γ : Context} {nat : Nat} {r :
         · exact (noPiRed red).elim
     · exact (noPiRed red).elim
 
+theorem stripsApp2 {ann : Nat → Option Nat} {c : Nat} {us : List Level} {x y out : Expr}
+    (h : Strips ann (.app (.app (.const c us) x) y) out) (plain : ann c ≠ some 2) :
+    out = .app (.app (.const c us) x) y := by
+  cases h with
+  | keep => rfl
+  | wrapper sp arity _ =>
+    obtain ⟨args,eq⟩ := spineApp2Const sp
+    obtain ⟨rfl,rfl⟩ := Expr.const.inj eq
+    rw [args] at arity
+    exact (plain arity).elim
+
+/-- The raw refl telescope under one shared parameter. -/
+theorem opensReflLe {ann : Nat → Option Nat} {Γ : Context} {nat f : Nat} {xs ds : List Expr} {z : Expr}
+    (h : Opens ann Γ true 1 (reflTypeAt nat f) xs ds z) :
+    ∃ d X, xs = [.fvar d X] ∧ ds = [.const nat []] ∧ z = leApp f (.fvar d X) (.fvar d X) := by
+  cases h with
+  | pi head stripped annotation _ _ _ _ inst tail =>
+    rcases head with h | ⟨bad,_⟩
+    · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+      rw [instPlug inst] at tail
+      simp only [Core.Families.Example.plug,leApp] at tail
+      cases tail with
+      | nil => exact ⟨_,_,rfl,rfl,rfl⟩
+      | pi head2 =>
+        rcases head2 with h | ⟨bad,_⟩
+        · cases h
+        · cases bad
+    · cases bad
+
+/-- The raw step telescope under one shared parameter. -/
+theorem opensStepLe {ann : Nat → Option Nat} {Γ : Context} {nat sc f : Nat} {xs ds : List Expr} {z : Expr}
+    (h : Opens ann Γ true 1 (stepTypeAt nat sc f) xs ds z) (plain : ann f ≠ some 2) (ends : z.isPi = false) :
+    ∃ d X d2 d3, xs = [.fvar d X,.fvar d2 (.const nat []),
+        .fvar d3 (leApp f (.fvar d X) (.fvar d2 (.const nat [])))] ∧
+      ds = [.const nat [],.const nat [],leApp f (.fvar d X) (.fvar d2 (.const nat []))] ∧
+      z = leApp f (.fvar d X) (.app (.const sc []) (.fvar d2 (.const nat []))) := by
+  cases h with
+  | pi head stripped annotation _ _ _ _ inst tail =>
+    rcases head with h | ⟨bad,_⟩
+    · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+      rw [instPlug inst] at tail
+      simp only [Core.Families.Example.plug,leApp] at tail
+      cases tail with
+      | nil => simp [Expr.isPi] at ends
+      | pi head2 stripped2 _ _ _ _ _ inst2 tail2 =>
+        rcases head2 with h | ⟨bad,_⟩
+        · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+          rw [NaturalGeneral.stripsConst (stripped2 rfl)] at inst2 ⊢
+          rw [instPlug inst2] at tail2
+          simp only [Core.Families.Example.plug,leApp] at tail2
+          cases tail2 with
+          | nil => simp [Expr.isPi] at ends
+          | pi head3 stripped3 _ _ _ _ _ inst3 tail3 =>
+            rcases head3 with h | ⟨bad,_⟩
+            · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+              have s3 := stripsApp2 (stripped3 rfl) plain
+              rw [s3] at inst3 ⊢
+              rw [instPlug inst3] at tail3
+              simp only [Core.Families.Example.plug,leApp] at tail3
+              cases tail3 with
+              | nil => exact ⟨_,_,_,_,rfl,rfl,rfl⟩
+              | pi head4 =>
+                rcases head4 with h | ⟨bad,_⟩
+                · cases h
+                · cases bad
+            · cases bad
+        · cases bad
+    · cases bad
+
 end VLean.TermAdmission.ReservedNatLeShape
