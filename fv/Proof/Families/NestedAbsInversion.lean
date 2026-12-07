@@ -346,4 +346,94 @@ theorem BodyShape.of_abstractAll {r : Restoration} {N : Nat} (ds : List Nat) {of
   | nil => exact h
   | cons d ds ih => exact ih (BodyShape.of_abstract (by omega) h)
 
+/-! ## The body of the fold rule, abstracted over `rest` -/
+
+theorem absAllAt_fresh {d : Nat} {ty : Expr} :
+    ∀ (ds : List Nat) (off : Nat), d ∉ ds → absAllAt off ds (.fvar d ty) = .fvar d ty
+  | [], off, _ => rfl
+  | d₀ :: ds, off, h => by
+    have h1 : d₀ ≠ d := fun e => h (e ▸ List.mem_cons_self)
+    have h2 : d ∉ ds := fun e => h (List.mem_cons_of_mem _ e)
+    simp [absAllAt, absAllAt_fresh ds off h2, abstractLocal, h1]
+
+/-- A listed local abstracts to a bound variable below the number of binders. -/
+theorem absAllAt_mem {d : Nat} {ty : Expr} :
+    ∀ (ds : List Nat) (off : Nat), ds.Nodup → d ∈ ds →
+      ∃ m, m < off + ds.length ∧ absAllAt off ds (.fvar d ty) = .bvar m
+  | [], off, _, h => absurd h (by simp)
+  | d₀ :: ds, off, nd, h => by
+    rcases List.mem_cons.mp h with rfl | hm
+    · have hn : d ∉ ds := (List.nodup_cons.mp nd).1
+      exact ⟨off + ds.length, by simp, by simp [absAllAt, absAllAt_fresh ds off hn, abstractLocal]⟩
+    · obtain ⟨m, hlt, hm'⟩ := absAllAt_mem (ty := ty) ds off (List.nodup_cons.mp nd).2 hm
+      exact ⟨m, by simp; omega, by simp [absAllAt, hm', abstractLocal]⟩
+
+theorem absAllAt_apps :
+    ∀ (ds : List Nat) (off : Nat) (L : List Expr) (h : Expr),
+      absAllAt off ds (apps h L) = apps (absAllAt off ds h) (L.map (absAllAt off ds))
+  | [], off, L, h => by simp [absAllAt]
+  | d :: ds, off, L, h => by
+    simp only [absAllAt, absAllAt_apps ds off L h, abstractLocal_apps, List.map_map]
+    rfl
+
+theorem CallShape.abstractAll {r : Restoration} {c : Expr} (h : CallShape r c) (ds : List Nat)
+    (off : Nat) : CallShape r (absAllAt off ds c) := by
+  induction ds with
+  | nil => exact h
+  | cons d ds ih => exact CallShape.abstract ih d _
+
+theorem AppShape.abstractAll {rec : Nat} {us : List Level} {e : Expr} (h : AppShape rec us e)
+    (ds : List Nat) (off : Nat) : AppShape rec us (absAllAt off ds e) := by
+  induction ds with
+  | nil => exact h
+  | cons d ds ih => exact AppShape.abstract ih d _
+
+theorem closeLam_fvars {e out : Expr} {xs : List Expr} (h : CloseLam Abs e xs out) :
+    ∀ x ∈ xs, ∃ d A, x = .fvar d A := by
+  induction h with
+  | close_lam_nil => intro x hx; simp at hx
+  | close_lam_snoc e ty body out d p _ _ _ _ _ ih =>
+    intro x hx
+    rcases List.mem_append.mp hx with hx | hx
+    · exact ih x hx
+    · obtain rfl := List.mem_singleton.mp hx; exact ⟨d, ty, rfl⟩
+
+/-- **A closed shadow call has the shape `restore_call` restores.** -/
+theorem callShape_of_closeLam {r : Restoration} {rec : Nat} {us : List Level}
+    {pre idx : List Expr} {X call : Expr} {args : List Expr}
+    (hc : CloseLam Abs (.app (apps (apps (.const rec us) pre) idx) X) args call)
+    (hi : rec ∉ r.auxSlots) (hk : rec ∈ r.aliases.map Prod.fst) : CallShape r call := by
+  obtain ⟨dsl, hd, -⟩ := closeLamPub_eq_lamsOf args _ (closeLam_fvars hc)
+  have hs : AppShape rec us (absAllAt 0 (args.map localDepth)
+      (.app (apps (apps (.const rec us) pre) idx) X)) :=
+    AppShape.abstractAll ⟨pre, idx, X, rfl⟩ _ _
+  obtain ⟨pre', idx', X', hx⟩ := hs
+  exact ⟨rec, us, dsl, pre', idx', X', by rw [closeLam_eq hc, hd, hx], hi, hk⟩
+
+/-- **The fold body, abstracted over `rest`, has the body shape.** -/
+theorem foldBody_shape {r : Restoration} {minor : Expr} {fields calls : List Expr}
+    {rest : List Expr} (hrest : ∀ x ∈ rest, ∃ d A, x = .fvar d A)
+    (nd : (rest.map localDepth).Nodup) (hm : minor ∈ rest) (hfs : ∀ f ∈ fields, f ∈ rest)
+    (hc : ∀ c ∈ calls, CallShape r c) :
+    BodyShape r rest.length (absAllAt 0 (rest.map localDepth) (apps (apps minor fields) calls)) := by
+  obtain ⟨dm, Am, rfl⟩ := hrest minor hm
+  obtain ⟨m, hmlt, hmeq⟩ := absAllAt_mem (d := dm) (ty := Am) (rest.map localDepth) 0 nd
+    (List.mem_map.mpr ⟨_, hm, rfl⟩)
+  have hF : ∀ f ∈ fields, ∃ i, i < rest.length ∧ absAllAt 0 (rest.map localDepth) f = .bvar i := by
+    intro f hf
+    obtain ⟨d, A, rfl⟩ := hrest f (hfs f hf)
+    obtain ⟨i, hi, he⟩ := absAllAt_mem (d := d) (ty := A) (rest.map localDepth) 0 nd
+      (List.mem_map.mpr ⟨_, hfs _ hf, rfl⟩)
+    exact ⟨i, by simpa using hi, he⟩
+  refine ⟨m, fields.map (absAllAt 0 (rest.map localDepth)),
+    calls.map (absAllAt 0 (rest.map localDepth)), by simpa using hmlt, ?_, ?_, ?_⟩
+  · intro f hf
+    obtain ⟨f₀, h₀, rfl⟩ := List.mem_map.mp hf
+    obtain ⟨i, hi, he⟩ := hF f₀ h₀
+    exact ⟨i, hi, he⟩
+  · intro c hc'
+    obtain ⟨c₀, h₀, rfl⟩ := List.mem_map.mp hc'
+    exact CallShape.abstractAll (hc c₀ h₀) _ _
+  · rw [absAllAt_apps, absAllAt_apps, hmeq]
+
 end VLean.Families.NestedAbsInversion
