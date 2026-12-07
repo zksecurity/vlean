@@ -1,6 +1,7 @@
 import Proof.Families.NestedCheckedInstall
 import Proof.TermAdmission.PublicHistoryFold
 import Proof.TermAdmission.NestedInstalledAgreements
+import Proof.TermAdmission.NestedInstalledFires
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -84,7 +85,7 @@ theorem rolesNone_of_unprotected {h : Reserved.History} {p : PublicBlock}
 the certificate do not yet supply to the published agreements. Each is a named obligation:
 `nIdx` and `recursive` are the recogniser's readings of index counts and the recursive flag,
 `fire` is the level count of a non-plain
-rule, and `domain` is the major-domain agreement of the published context. -/
+rule, and `plain` is the exact reading of a plain rule's major binder in the stored recursor type. -/
 structure NestedResiduals {roles : Roles} {ann c p shadow layout aux after} (n : Names) (E : Env)
     (shape : BlockShape)
     (cert : Certificate roles ann c p shadow layout aux after) : Prop where
@@ -92,8 +93,7 @@ structure NestedResiduals {roles : Roles} {ann c p shadow layout aux after} (n :
   nIdx : shape.members.map (·.nIdx) = p.original.members.map (·.numIndices)
   recursive : ConLeche.blockIsRec shape = p.original.recursive
   fire : NestedAgreements.FireLevels n E p
-  domain : RecursorDomainAgreement (p.published (markPrivate c.before c.hidden) roles).1
-    (p.published (markPrivate c.before c.hidden) roles).2 n E
+  plain : NestedFires.PlainMajor n E p
 
 /-- Extend the complete history invariant by an accepted nested installation: its agreements are
 derived from the old agreements, the certificate and the installation, up to the named residuals. -/
@@ -128,7 +128,7 @@ theorem HistoryModel.nestedExtensionOfAccepted {V : Type _} [ConLeche.SetTheory 
   have ag : Agreements after.1 after.2 n E :=
     NestedAgreements.nested_agreements cert res.rolesNone s.agreements (owned prev).1
       (NestedAgreements.ctorArity_admits prev) keep stored inst (NestedAgreements.rule_keys cert prev sources)
-      res.fire res.domain
+      res.fire (NestedFires.domain_agreement cert s.agreements (owned prev).1 keep inst res.plain)
   have old := keep.interprets agree s.references s.interprets
   refine ⟨⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,keep,agree⟩,
     stored,reads m.normalize⟩
