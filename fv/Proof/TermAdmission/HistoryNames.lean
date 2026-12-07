@@ -645,4 +645,18 @@ theorem historyNamesNestedVacant {xs Γ p i k} (h : Admits xs Γ)
   simpa only [historyNames,assigned,canonicalNested h seen present,Option.filter_none,Option.getD_none]
     using fallbackVacant xs base i
 
+/-- The nested namespace is rooted at a positive numeral. The basis names
+have no numeric root, independent of the public spelling of the nested name. -/
+theorem historyNamesNestedUnreserved {xs Γ p i k} (h : Admits xs Γ)
+    (seen : Declaration.nested p ∈ xs) (present : (i,k) ∈ (Declaration.nested p).constants)
+    (aux : List ConLeche.Name) :
+    ConLeche.reservedBasisNames.contains ((historyNames xs aux).constant i) = false := by
+  have zero : ∀ a ∈ ConLeche.reservedBasisNames, rootNumber a = 0 := by decide
+  rw [historyNamesNested h seen present aux]
+  cases nonres : ConLeche.reservedBasisNames.contains (scopeNestedName (nestedNameRoot xs aux) k)
+  · rfl
+  · have eq := zero _ (List.contains_iff_mem.mp nonres)
+    rw [rootNumber_scoped] at eq
+    simp [nestedNameRoot] at eq
+
 end VLean.TermAdmission
