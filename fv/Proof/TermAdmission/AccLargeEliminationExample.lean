@@ -1,5 +1,5 @@
 import Proof.TermAdmission.AccLargeEliminationBlock
-import Spec.TermAdmission.Semantics
+import Proof.TermAdmission.Semantics
 
 /-! A definition after the accessibility family whose declared type is a
 recursor call into `Sort 1`. The major is `intro Z field` with the recursive

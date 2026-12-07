@@ -8,7 +8,7 @@ import Proof.Families.Enumeration
 import Proof.Families.Equality
 import Proof.Families.NaturalExample
 import Spec.TermAdmission.Reserved
-import Spec.CoreSoundness.Agreements.Environment
+import Proof.CoreSoundness.Agreements.Environment
 import ConLeche.Kernel.Basis.Eq
 import ConLeche.Semantics.BasisRules
 

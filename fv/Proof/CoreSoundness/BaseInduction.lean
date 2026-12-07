@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.Agreements.Environment
+import Proof.CoreSoundness.Agreements.Environment
 
 /- Induction presentations used by the base-fragment proofs. BaseEquivalence checks
 both presentations against the trusted row constructors in both directions. -/

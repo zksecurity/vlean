@@ -1,5 +1,5 @@
 /- Read the installed projection table at the unindexed single-constructor family. -/
-import Spec.CoreSoundness.Agreements.Environment
+import Proof.CoreSoundness.Agreements.Environment
 import Spec.Rules.ProjectionRows
 
 set_option autoImplicit false

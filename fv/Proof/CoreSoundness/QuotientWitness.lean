@@ -1,7 +1,7 @@
 import Proof.CoreSoundness.ErasedRows
 import Proof.CoreSoundness.BaseInduction
 import Proof.CoreSoundness.WitnessData.Quotient
-import Spec.CoreSoundness.Agreements.Quotient
+import Proof.CoreSoundness.Agreements.Quotient
 import ConLeche.Model.BasisQuot
 import ConLeche.Model.Fold
 import ConLeche.Model.Capstone
