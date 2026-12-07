@@ -1,4 +1,4 @@
-import Proof.Families.NestedClassAgreement
+import Proof.Families.NestedK53
 import Proof.Families.SingleBlock
 import Proof.TermAdmission.HistoryModel
 import ConLeche.Semantics.Inductives.DeclBlock
@@ -60,6 +60,18 @@ def RestoredStreamAgreement (q : BlockPass Env)
   ConLeche.streamKCheck (m := CheckM) q.p q.p.recs out = .ok () ∧
   ConLeche.streamRecsCheck (m := CheckM) (pureOps .verified)
     (ConLeche.mkFEnv (ConLeche.consBlockRecsT q.p 0 out env₂)) q.p.recs out = .ok ()
+
+/-- The block-level K.53′ hypothesis for the public reader. It is conditional
+on a successful read and public pass, not evidence that either succeeds.
+The constructor environment is the one the recursor stage actually uses. -/
+def BlockClassAgreement (env : Env) (numParams : Nat) (block : List ConstantInfo) : Prop :=
+  ∀ p ms q, ConLeche.readBlock numParams block = .ok p →
+    ConLeche.reduceMembers (m := CheckM) (pureOps .verified) env p.nP p.members = .ok ms →
+    ConLeche.checkBlockPass (m := CheckM) (pureOps .verified) env { p with members := ms }
+      (ConLeche.blockIsRec { p with members := ms }) = .ok q →
+    VLean.Families.NestedClassAgreement.ClassAgreement
+      (ConLeche.mkFEnv (ConLeche.consBlockCtors q.p.nP q.p.ctorGroups q.env₁))
+      q.p q.rd q.cls q.tbl.toList
 
 /-- End point of the public checker bridge, after an independently checked
 structural premise is derived from the circuit's certificate. -/
