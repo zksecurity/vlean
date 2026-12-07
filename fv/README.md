@@ -6,12 +6,19 @@ names carried by the declarations and positional universe parameter names.
 Each published theorem contributes a constant whose type is inhabited in
 the model.
 
+The public theorem does not interpret individual `Check`, `Infer`,
+`DefEq` or `Red` derivations on open terms. It makes no claim about rules
+that require declarations outside `Covered`.
+
 The standard axiom predicate exempts the exact signatures of `propext`,
 `Classical.choice` and `Quot.sound` with their canonical prerequisites.
-The standard-only admission witness exercises `Quot.sound`. Other axioms require a value in their declared type in every
-model of the preceding declarations that agrees with the earlier choices.
+One admitted history contains all three, with canonical Eq, Iff, Nonempty
+and the four quotient entries. Other axioms require a value in their declared
+type in every model of the preceding declarations that agrees with the earlier choices.
 A choice must allow the later choices. With only standard axioms, no record
-in the translated history can have type `∀ p : Prop, p`.
+in the translated history can have type `∀ p : Prop, p`. If that history
+declares the canonical `False` eliminator, no record can have type `False`
+either. A witness admits the empty `False` family and its generated recursor.
 
 Coverage includes ordinary points, four protected definitions, unprotected
 single-member and mutual families, canonical Eq, Bool and Nat, the four
@@ -23,6 +30,9 @@ the public Rose block and an auxiliary iota step. See the
 Canonical Nat enables literal typing, reduction between literals and
 constructors, and the successor iota row with its natural-safety guard. A
 separate witness admits canonical List and reads both constructor pins.
+With canonical Eq and an unprotected enumeration, another witness shows
+that in every public model the recursor on either constructor computes
+its data-valued minor.
 
 The model reads declarations using con-leche's existing reader.
 `sorryAx` is not protected. An axiom with that name still needs an axiom
@@ -32,8 +42,10 @@ type but not its defining equation. Theorems and opaque declarations
 also contribute their types, not their values.
 
 These results concern term-level rules, not circuit execution, hashing or
-batch verification. The challenge header lists the premises not yet checked
-by Rust, including authentication of the complete `Quot.sound` record.
+batch verification. The challenge header lists the five premises not yet
+checked by Rust on main, including authentication of the complete
+`Quot.sound` record. Draft [PR #66](https://github.com/zksecurity/vlean/pull/66)
+implements them and is not merged. Rust already checks equation closure.
 
 Run the checks from the repository root.
 
