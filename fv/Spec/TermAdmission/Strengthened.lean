@@ -3,11 +3,12 @@
 import Spec.TermAdmission.Admitted
 import Spec.Rules.Families.NestedAgreement
 import Spec.Rules.Families.NestedReadings
+import Spec.Rules.Families.NestedMajors
 
 set_option autoImplicit false
 namespace VLean.Core.Admission
 open Families (Context)
-open Families.Nested (AllCopiedFieldsAgree PublicReadings)
+open Families.Nested (AllCopiedFieldsAgree PublicReadings PublicMajors)
 
 inductive HasNestedChecks : {xs : List Declaration} → {Γ : Context} → Admits xs Γ → Prop where
   | empty : HasNestedChecks Admits.empty
@@ -23,6 +24,8 @@ inductive HasNestedChecks : {xs : List Declaration} → {Γ : Context} → Admit
       (prev : HasNestedChecks previous)
       -- added: the public reader's literal counts and recursive flag.
       (readings : PublicReadings p)
+      -- added: literal major binders identify the public firing domains.
+      (majors : PublicMajors p)
       -- added: the restored recursive fields of every pair of copies of
       -- the same old constructor must agree.
       (copiesAgree : AllCopiedFieldsAgree c p shadow layout aux) :

@@ -6,8 +6,10 @@ fixed motives and minors, selecting the nonempty list in its nil minor.
 
 This tests the raw mirror of crates/vlean-circuit/src/rule/nested.rs and
 rule/nested/*.rs at 0e63d942 and the shared Rust source pinned by
-fv/nested-rule-sources.json. The public syntax supplies the former's literal
-index count and recursive flag. The copied-field comparison has no pair to
+fv/nested-rule-sources.json. The strengthened history additionally checks
+literal former counts, the syntactic recursive flag, and literal recursor
+major binders. These checks are separate from the raw circuit mirror.
+The copied-field comparison has no pair to
 check for this witness's single copy. It neither extends Covered nor asserts general
 nested soundness. -/
 import Spec.TermAdmission.Strengthened
