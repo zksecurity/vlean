@@ -20,6 +20,7 @@ set_option linter.unusedSimpArgs false
 namespace VLean.FamilySoundness.NestedSourceEnv
 open VLean.Core VLean.Core.Admission VLean.Core.Families VLean.CoreSoundness VLean.TermAdmission
 open VLean.FamilySoundness.NestedWalkContexts VLean.FamilySoundness.NestedSourceView
+  VLean.TermAdmission.PublicRename
 
 /-! ## The records -/
 
@@ -433,5 +434,119 @@ theorem constructorsResolve (n0 : Names) (inj : ∀ i j, n0.constant i = n0.cons
     n0.constant m.former.index, ?_⟩
   rw [find_source]
   exact find_of_nodup _ (sourceRecords_nodup n0 inj h) _ recd
+
+/-! ## (c) Transport of the family lookups -/
+
+/-- The stored formers and constructors of a block, as read by the positivity walk. -/
+structure BlockStored (n : Names) (E : ConLeche.Env) (b : Block) : Prop where
+  former : ∀ (i : Nat) (m : Member), b.members[i]? = some m →
+    ∃ cv caps, E.find? (n.constant m.former.index) = some (.indInfo cv caps) ∧
+      cv.levelParams = familyFormals b.numUniverses ∧
+      cv.type = term (declarationNames n cv.levelParams) id m.former.type ∧
+      caps.all = b.members.map (fun x => n.constant x.former.index) ∧
+      caps.nparams = b.numParams ∧ caps.ctors = m.ctors.map (fun x => n.constant x.index)
+  ctor : ∀ (i j : Nat) (m : Member) (k : Constructor), b.members[i]? = some m → m.ctors[j]? = some k →
+    ∃ cv np nf parent, E.find? (n.constant k.index) = some (.ctorInfo cv np nf parent) ∧
+      cv.levelParams = familyFormals b.numUniverses ∧
+      cv.type = term (declarationNames n cv.levelParams) id k.type ∧
+      np = b.numParams ∧ nf = k.numFields ∧ parent = n.constant m.former.index
+
+theorem BlockStored.of_nested {n : Names} {E : ConLeche.Env} {p : Nested.PublicBlock}
+    (s : StoredNested n E p) : BlockStored n E p.original where
+  former i m hm := by
+    obtain ⟨cv, caps, hit, -, -, ty, lp, all, np, ctors⟩ := s.formers i m hm
+    exact ⟨cv, caps, hit, lp, ty, all, np, ctors⟩
+  ctor i j m k hm hk := by
+    obtain ⟨cv, np, nf, parent, hit, -, -, ty, lp, hnp, hnf, hpar⟩ := s.constructors i j m k hm hk
+    exact ⟨cv, np, nf, parent, hit, lp, ty, hnp, hnf, hpar⟩
+
+theorem BlockStored.of_family {n : Names} {E : ConLeche.Env} {b : Block}
+    (st : StoresFamily n E b) : BlockStored n E b where
+  former i m hm := by
+    obtain ⟨ci, hit, -, -, ty, lp, rest⟩ := st _ (former_entry hm)
+    cases ci with
+    | indInfo cv caps =>
+      obtain ⟨m', hm', all, np, -, -, ctors⟩ := rest
+      obtain rfl : m' = m := Option.some.inj (hm'.symm.trans hm)
+      exact ⟨cv, caps, hit, lp, ty, all, np, ctors⟩
+    | _ => exact rest.elim
+  ctor i j m k hm hk := by
+    obtain ⟨ci, hit, -, -, ty, lp, rest⟩ := st _ (ctor_entry hm hk)
+    cases ci with
+    | ctorInfo cv np nf parent =>
+      obtain ⟨m', k', hm', hk', hnp, hnf, hpar⟩ := rest
+      obtain rfl : m' = m := Option.some.inj (hm'.symm.trans hm)
+      obtain rfl : k' = k := Option.some.inj (hk'.symm.trans hk)
+      exact ⟨cv, np, nf, parent, hit, lp, ty, hnp, hnf, hpar⟩
+    | _ => exact rest.elim
+
+theorem BlockStored.of_origin {V : Type _} [ConLeche.SetTheory V] {ds : List Declaration}
+    {Γ : Context} {n : Names} {a : Nat → List Nat → V} {base : ConLeche.Env}
+    (s : HistoryModel V ds Γ n a base) (ready : s.NestedReady) {b : Block} (o : Origin ds b) :
+    BlockStored n s.env b := by
+  rcases o with fam | ⟨p, mem, rfl⟩
+  · exact .of_family (s.interprets.2.2.1 b fam)
+  · exact .of_nested (ready p mem).1
+
+theorem rename_term (r : ConLeche.Name → ConLeche.Name) (n0 n : Names)
+    (hr : ∀ c, r (n0.constant c) = n.constant c) (ps : List ConLeche.Name) (t : Expr) :
+    renameExpr r id (term (declarationNames n0 ps) id t) = term (declarationNames n ps) id t := by
+  have within (t : Expr) : References (fun _ => True) t := by
+    induction t <;> simp_all [References]
+  exact renameTranslatedTerm (a := declarationNames n0 ps) (b := declarationNames n ps)
+    (P := fun _ => True) (fun i _ => hr i) (fun i => rfl) id (within t)
+
+theorem rename_cvOf (r : ConLeche.Name → ConLeche.Name) (n0 n : Names)
+    (hr : ∀ c, r (n0.constant c) = n.constant c) {E : ConLeche.Env} {c u : Nat} {t : Expr}
+    {ci : ConLeche.ConstantInfo} {cv' : ConLeche.ConstantVal} (hci : ci.toConstantVal = cv')
+    (hfind : E.find? (n.constant c) = some ci)
+    (lp : cv'.levelParams = familyFormals u)
+    (ty : cv'.type = term (declarationNames n cv'.levelParams) id t) :
+    renameConstantVal r id (cvOf n0 c u t) = cv' := by
+  have nm : cv'.name = n.constant c := by
+    rw [← hci]; exact find_name hfind
+  obtain ⟨nm', lp', ty'⟩ := cv'
+  simp only at nm lp ty
+  subst nm lp
+  simp [renameConstantVal, cvOf, hr, rename_term r n0 n hr, ty]
+
+/-- **(c)** The source family lookups transport to the actual environment of the history model,
+along any renaming that sends the raw source names to the target's. -/
+theorem familyLookups {V : Type _} [ConLeche.SetTheory V] {ds : List Declaration}
+    {Γ : Context} {n : Names} {a : Nat → List Nat → V} {base : ConLeche.Env}
+    (s : HistoryModel V ds Γ n a base) (ready : s.NestedReady) (n0 : Names)
+    (r : ConLeche.Name → ConLeche.Name) (hr : ∀ c, r (n0.constant c) = n.constant c) :
+    FamilyLookups r (sourceEnv n0 ds).find? s.env.find? where
+  former key cv caps hfind := by
+    have mem := find_mem hfind
+    have name := find_name hfind
+    obtain ⟨b, i, m, o, hm, rfl, rfl⟩ := source_former n0 mem rfl
+    have nm : key = n0.constant m.former.index := by
+      rw [← name]; rfl
+    subst nm
+    obtain ⟨cv', caps', hit, lp, ty, all, np, ctors⟩ := (BlockStored.of_origin s ready o).former i m hm
+    rw [hr]
+    refine ⟨caps', ?_, ?_, ?_, ?_⟩
+    · rw [rename_cvOf r n0 n hr (E := s.env) (c := m.former.index) (u := b.numUniverses)
+        (t := m.former.type) (ci := .indInfo cv' caps') rfl hit lp ty]
+      exact hit
+    · simp only [formerCaps, all, List.map_map, Function.comp_def, hr]
+    · simp only [formerCaps, ctors, List.map_map, Function.comp_def, hr]
+    · simp only [formerCaps, np]
+  ctor key cv np nf parent hfind := by
+    have mem := find_mem hfind
+    have name := find_name hfind
+    obtain ⟨b, i, j, m, k, o, hm, hk, rfl, rfl, rfl, rfl⟩ := source_ctor n0 mem rfl
+    have nm : key = n0.constant k.index := by
+      rw [← name]; rfl
+    subst nm
+    obtain ⟨cv', np', nf', parent', hit, lp, ty, hnp, hnf, hpar⟩ :=
+      (BlockStored.of_origin s ready o).ctor i j m k hm hk
+    subst hnp hnf hpar
+    rw [hr k.index, hr m.former.index,
+      rename_cvOf r n0 n hr (E := s.env) (c := k.index) (u := b.numUniverses)
+        (t := k.type) (ci := .ctorInfo cv' b.numParams k.numFields (n.constant m.former.index))
+        rfl hit lp ty]
+    exact hit
 
 end VLean.FamilySoundness.NestedSourceEnv
