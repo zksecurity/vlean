@@ -103,7 +103,8 @@ subprocess.run(["lake", "build", "Spec"], check=True)
 # autoParam is absent from the records: it depends on the unsupported Lean.Syntax family.
 # Only this external comparison reads the export format. Large literals use
 # con-leche's native parser dependency, which Lake resolves for the platform.
-subprocess.run(["lake", "build", "+ConLeche.Frontend.ExportC:olean"], check=True)
+subprocess.run(["lake", "build", "+ConLeche.Frontend.ExportC:olean",
+                "+ConLeche.Frontend.NatOpGround:olean"], check=True)
 native = subprocess.check_output(["lake", "query", "con-leche/ConLecheNative:shared"], text=True).strip()
 exports = sorted((root.parent / "tests/lean").glob("*.ndjson"))
 prelude = dep / "pins/leanprover-lean4-v4.36.0.prelude.ndjson"
