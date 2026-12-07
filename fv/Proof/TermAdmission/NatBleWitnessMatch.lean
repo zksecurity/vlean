@@ -239,4 +239,63 @@ theorem matchChecked (slots : NatSlots Γ) (hc : Γ.1.constType 11 1 casesType 0
             (piDefEq (d := 5) (by decide) (by decide) (by decide) (by decide) rfl rfl
               fromMotiveTop))))))⟩
 
+theorem matchFormed (slots : NatSlots Γ) : ∃ k, HasSort Γ matchType k := by
+  have moS := piCheck (Γ := Γ) (A := N) (B := .pi N (.sort u)) (checkN slots)
+    (piCheck (Γ := Γ) (A := N) (B := .sort u) (checkN slots) (baseFull (.check_sort _ ⟨rfl,rfl⟩))
+      (by familyImaxFact) rfl) (by familyImaxFact) rfl
+  obtain ⟨s1,s2,s3⟩ := sorts slots
+  have moc : Core.Check Γ.1 Γ.2 mo moTy := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have xc : Core.Check Γ.1 Γ.2 xx N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have yc : Core.Check Γ.1 Γ.2 yy N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have mo1 := appCheck (Γ := Γ) (A := N) (B := .pi N (.sort u)) moc xc rfl (by decide) ⟨rfl,rfl⟩
+  have t5 : Core.Check Γ.1 Γ.2 (.app (.app mo xx) yy) (.sort u) :=
+    appCheck (Γ := Γ) (A := N) (B := .sort u) mo1 yc rfl (by decide) ⟨rfl,rfl⟩
+  have c6 := piCheck (Γ := Γ) (A := h3T') (B := .app (.app mo xx) yy) s3 t5 (by familyImaxFact) rfl
+  have c5 := piCheck (Γ := Γ) (A := h2T') (B := .pi h3T' (.app (.app mo xx) yy)) s2 c6 (by familyImaxFact) rfl
+  have c4 := piCheck (Γ := Γ) (A := h1T') (B := .pi h2T' (.pi h3T' (.app (.app mo xx) yy))) s1 c5
+    (by familyImaxFact) rfl
+  have c3 := piCheck (Γ := Γ) (A := N) (B := .pi h1T' (.pi h2T' (.pi h3T' (.app (.app mo xx) (.bvar 3)))))
+    (checkN slots) c4 (by familyImaxFact) rfl
+  have c2 := piCheck (Γ := Γ) (A := N)
+    (B := .pi N (.pi h1T' (.pi h2T' (.pi h3T' (.app (.app mo (.bvar 4)) (.bvar 3)))))) (checkN slots) c3
+    (by familyImaxFact) rfl
+  exact ⟨_,_,piCheck (Γ := Γ) (A := moTy)
+    (B := .pi N (.pi N (.pi h1T (.pi h2T (.pi h3T (.app (.app (.bvar 5) (.bvar 4)) (.bvar 3)))))))
+    moS c2 (by familyImaxFact) rfl,.inl rfl⟩
+
+end VLean.TermAdmission.NatBleMatch
+
+namespace VLean.TermAdmission.NatBleMatch
+open Core Core.Admission Core.Families
+open NatAddWitnessCases (NatSlots casesType)
+
+def matchName : ConLeche.Name := (ConLeche.natName.str "ble").str "match_1"
+/-- `Nat.ble.match_1` at index 19, as a transparent definition. -/
+def matchPoint : Point := ⟨19,matchName,1,matchType,.definition matchValue⟩
+
+theorem matchClosedType : Closed 1 matchType := ⟨rfl,rfl,by decide⟩
+theorem matchClosedValue : Closed 1 matchValue := ⟨rfl,rfl,by decide⟩
+
+theorem matchStep {reserved : Point → Prop} {before : Context} (slots : NatSlots before)
+    (cases : before.1.constType 11 1 casesType 0) (fresh : Fresh before 19) (authentic : reserved matchPoint) :
+    PointStep reserved before matchPoint (publishPoint before matchPoint) := by
+  obtain ⟨k,hk⟩ := matchFormed slots
+  obtain ⟨inferred,check,conv⟩ := matchChecked slots cases
+  refine .admit fresh authentic matchClosedType k hk ?_ ?_
+  · intro v h
+    obtain rfl := Option.some.inj h
+    exact ⟨matchClosedValue,inferred,check,conv⟩
+  · intro proof bad; cases bad
+
+theorem matchUnprotected : matchName ∉ Reserved.protectedNames := by decide
+
+theorem matchStepFor {before : Context} (prior : List Declaration) (slots : NatSlots before)
+    (cases : before.1.constType 11 1 casesType 0) (fresh : Fresh before 19) :
+    PointStep (fun p => p.name ∈ Reserved.protectedNames → Reserved.pointMatches (canonical prior) p = true)
+      before matchPoint (publishPoint before matchPoint) :=
+  matchStep slots cases fresh (fun h => absurd h matchUnprotected)
+
+theorem matchAfter (before : Context) :
+    (publishPoint before matchPoint).1.constType 19 1 matchType 0 := .inr ⟨rfl,rfl,rfl⟩
+
 end VLean.TermAdmission.NatBleMatch
