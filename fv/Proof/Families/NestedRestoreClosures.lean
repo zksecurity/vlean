@@ -1,6 +1,8 @@
 import Proof.Families.NestedGeneratedRule
 import Proof.Families.Binders
 import Spec.Rules.Families.Nested
+import Proof.Families.RuleBinders
+import ConLeche.Verify.Abstract
 
 /-!
 # Closing restored rules at renumbered locals
@@ -18,7 +20,7 @@ set_option autoImplicit false
 namespace VLean.Families.NestedRestoreClosures
 open VLean.Core VLean.Core.Families VLean.Core.Families.Nested VLean.CoreSoundness
   VLean.Families.NestedGeneratedRule
-open VLean.TermAdmission (OrderedBinders localDepth)
+open VLean.TermAdmission (OrderedBinders localDepth OpensLambdas)
 
 /-- The renumbering condition for a list of opened locals: the `k`-th is sent to `i₀ + k`, and
 no lower local is sent there. -/
@@ -512,5 +514,87 @@ theorem restore_body {r : Restoration} {params : List Expr} {m : Nat} {fields ca
   obtain ⟨fs', cs', rfl, hfs, hcs⟩ := hargs.append_inv
   rw [RestoreAll.of_bvars hfs hf]
   exact ⟨cs', by simp [apps, List.foldl_append], hcs⟩
+
+/-! ## Opened lambdas are `closeLams` -/
+
+theorem abstract1_instantiate1_fresh {d : Nat} {A : ConLeche.Expr} :
+    ∀ (e : ConLeche.Expr) (k : Nat), e.looseBVarsBounded (k + 1) = true → e.fvarsBelow d →
+      (e.instantiate1 (.fvar d A) k).abstract1 d k = e := by
+  intro e
+  induction e with
+  | bvar i =>
+    intro k hb _
+    simp only [ConLeche.Expr.looseBVarsBounded, decide_eq_true_eq] at hb
+    by_cases h1 : i = k
+    · subst h1; simp [ConLeche.Expr.instantiate1, ConLeche.Expr.abstract1]
+    · have h2 : ¬ i > k := by omega
+      simp [ConLeche.Expr.instantiate1, ConLeche.Expr.abstract1, h1, h2]
+  | fvar j t _ =>
+    intro k _ hf
+    simp only [ConLeche.Expr.fvarsBelow] at hf
+    simp [ConLeche.Expr.instantiate1, ConLeche.Expr.abstract1, show j ≠ d by omega]
+  | sort u => intro k _ _; rfl
+  | const m us => intro k _ _; rfl
+  | lit l => intro k _ _; rfl
+  | app f a ihf iha =>
+    intro k hb hf
+    simp only [ConLeche.Expr.looseBVarsBounded, Bool.and_eq_true] at hb
+    simp only [ConLeche.Expr.fvarsBelow] at hf
+    simp only [ConLeche.Expr.instantiate1, ConLeche.Expr.abstract1, ihf k hb.1 hf.1,
+      iha k hb.2 hf.2]
+  | lam t b iht ihb =>
+    intro k hb hf
+    simp only [ConLeche.Expr.looseBVarsBounded, Bool.and_eq_true] at hb
+    simp only [ConLeche.Expr.fvarsBelow] at hf
+    simp only [ConLeche.Expr.instantiate1, ConLeche.Expr.abstract1, iht k hb.1 hf.1,
+      ihb (k + 1) hb.2 hf.2]
+  | forallE t b iht ihb =>
+    intro k hb hf
+    simp only [ConLeche.Expr.looseBVarsBounded, Bool.and_eq_true] at hb
+    simp only [ConLeche.Expr.fvarsBelow] at hf
+    simp only [ConLeche.Expr.instantiate1, ConLeche.Expr.abstract1, iht k hb.1 hf.1,
+      ihb (k + 1) hb.2 hf.2]
+  | letE t v b iht ihv ihb =>
+    intro k hb hf
+    simp only [ConLeche.Expr.looseBVarsBounded, Bool.and_eq_true] at hb
+    simp only [ConLeche.Expr.fvarsBelow] at hf
+    simp only [ConLeche.Expr.instantiate1, ConLeche.Expr.abstract1, iht k hb.1.1 hf.1,
+      ihv k hb.1.2 hf.2.1, ihb (k + 1) hb.2 hf.2.2]
+  | proj sn i e ih =>
+    intro k hb hf
+    simp only [ConLeche.Expr.looseBVarsBounded] at hb
+    simp only [ConLeche.Expr.fvarsBelow] at hf
+    simp only [ConLeche.Expr.instantiate1, ConLeche.Expr.abstract1, ih k hb hf]
+
+/-- **Opened `λ`s over canonical locals are `closeLams`**: the converse of
+`closeLams_of_closeLam_ρ`, at the `ConLeche` level. A term whose `λ`s open at fresh locals
+`fvar (i+k) A_k` (the `OpensLambdas` of the raw certificate's `openRuleBinders`), with its free
+variables below `i`, is the `closeLams` of the locals' annotations over the opened body. -/
+theorem closeLams_of_opens {xs : List ConLeche.Expr} {t u : ConLeche.Expr}
+    (h : OpensLambdas xs t u) :
+    ∀ {i : Nat}, (∀ (k : Nat) v, xs[k]? = some v → ∃ A, v = .fvar (i + k) A) →
+      t.fvarsBelow i → t.looseBVarsBounded 0 = true →
+      t = ConLeche.closeLams (xs.map ConLeche.Expr.fvarTypeD) i u := by
+  induction h with
+  | nil e => intro i _ _ _; rfl
+  | @cons xs B z A d tail ih =>
+    intro i hcons hbelow hloose
+    obtain ⟨A', hA'⟩ := hcons 0 (.fvar d A) (by simp)
+    have hd : d = i := by simpa using (ConLeche.Expr.fvar.inj hA').1
+    subst hd
+    simp only [ConLeche.Expr.fvarsBelow] at hbelow
+    simp only [ConLeche.Expr.looseBVarsBounded, Bool.and_eq_true] at hloose
+    have hBb : B.looseBVarsBounded 1 = true := hloose.2
+    have hcons' : ∀ (k : Nat) v, xs[k]? = some v → ∃ A, v = .fvar (d + 1 + k) A := fun k v hk => by
+      obtain ⟨A2, hA2⟩ := hcons (k + 1) v (by simpa using hk)
+      exact ⟨A2, by rw [hA2, show d + 1 + k = d + (k + 1) by omega]⟩
+    have hb1 : (B.instantiate1 (.fvar d A) 0).fvarsBelow (d + 1) :=
+      ConLeche.Expr.fvarsBelow_instantiate1_gen (a := .fvar d A) (by simp [ConLeche.Expr.fvarsBelow]) 0
+        (ConLeche.Expr.fvarsBelow_mono (Nat.le_succ d) hbelow.2)
+    have hl1 : (B.instantiate1 (.fvar d A) 0).looseBVarsBounded 0 = true :=
+      ConLeche.looseBVarsBounded_instantiate1 B 0 hBb
+    have e1 := ih hcons' hb1 hl1
+    simp only [List.map_cons, ConLeche.closeLams, ConLeche.Expr.fvarTypeD]
+    rw [← e1, abstract1_instantiate1_fresh B 0 hBb hbelow.2]
 
 end VLean.Families.NestedRestoreClosures
