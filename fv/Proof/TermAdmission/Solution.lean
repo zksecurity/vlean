@@ -1,5 +1,4 @@
-import Proof.TermAdmission.PublicAxiomWitnesses
-import Proof.TermAdmission.QuotientSoundWitness
+import Proof.TermAdmission.PublicModelWitnesses
 import Proof.TermAdmission.NaturalAxiomMajor
 import Proof.TermAdmission.PublicModelCounterexample
 import Proof.TermAdmission.AccLargeEliminationExample
@@ -55,8 +54,11 @@ theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
     let h : Point := ⟨1,.str .anonymous "h",0,.const 0 [],.axiomDecl⟩
     ∃ (Γ : Families.Context) (run : Admitted Γ), run.declarations = [.point h,.point P] ∧
       (∀ d ∈ run.declarations, Covered d) ∧
-      AxiomHypothesis V run.declarations :=
-  dependentAxiomHistory V
+      AxiomHypothesis V run.declarations ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate run.declarations)) := by
+  obtain ⟨Γ,h,eq,coverage,ax⟩ := dependentAxiomHistory V
+  obtain ⟨_,h',eq',valid⟩ := dependentAxiomPublicModel V
+  exact ⟨Γ,h,eq,coverage,ax,(eq'.trans eq.symm) ▸ valid⟩
 
 theorem universalAxiomCounterexample (V : Type _) [ConLeche.SetTheory V] :
     let bad : Point := ⟨0,.str .anonymous "Bad",0,.pi (.sort .zero) (.bvar 0),.axiomDecl⟩
@@ -69,10 +71,11 @@ theorem standardAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (run : Admitted Γ),
       (∀ d ∈ run.declarations, Covered d) ∧ StandardAxiomsOnly run.declarations ∧
       AxiomHypothesis V run.declarations ∧
+      (∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate run.declarations))) ∧
       ∃ p, Declaration.point p ∈ run.declarations ∧
         p.name = ConLeche.quotSoundName ∧ p.value = .axiomDecl := by
   obtain ⟨Γ,h,eq,_,covered,standard,ax,_⟩ := QuotientSoundWitness.witness V
-  exact ⟨Γ,h,covered,standard,ax,QuotientSoundWitness.sound,eq.symm ▸ (.head _),rfl,rfl⟩
+  exact ⟨Γ,h,covered,standard,ax,eq.symm ▸ QuotientSoundWitness.publicModel V,QuotientSoundWitness.sound,eq.symm ▸ (.head _),rfl,rfl⟩
 
 theorem outParamWitness (V : Type _) [ConLeche.SetTheory V] :
     let A : Expr := .sort (.param 0)
