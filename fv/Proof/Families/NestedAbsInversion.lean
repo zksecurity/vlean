@@ -220,4 +220,74 @@ theorem inv_apps {d k : Nat} {e h : Expr} {L : List Expr} (hn : ∀ f a, h ≠ .
   obtain ⟨h1, h2⟩ := apps_inj (abstractLocal_nonapp hn₀) hn heq
   exact ⟨h₀, L₀, rfl, hn₀, h1, h2⟩
 
+/-! ## Shapes through the abstraction -/
+
+theorem inv_lamsOf (d : Nat) :
+    ∀ (dsl : List Expr) {k : Nat} {c Y : Expr}, abstractLocal d k c = lamsOf dsl Y →
+      ∃ dsl₀ Y₀, c = lamsOf dsl₀ Y₀ ∧ dsl₀.length = dsl.length ∧
+        abstractLocal d (k + dsl.length) Y₀ = Y
+  | [], k, c, Y, h => ⟨[], c, rfl, rfl, by simpa [lamsOf] using h⟩
+  | a :: as, k, c, Y, h => by
+    obtain ⟨a₀, b₀, rfl, -, hb⟩ := inv_lam (by simpa [lamsOf] using h)
+    obtain ⟨dsl₀, Y₀, rfl, hl, hy⟩ := inv_lamsOf d as hb
+    refine ⟨a₀ :: dsl₀, Y₀, rfl, by simp [hl], ?_⟩
+    simpa [show k + (as.length + 1) = k + 1 + as.length by omega] using hy
+
+theorem inv_absAllAt :
+    ∀ (ds : List Nat) {off : Nat} {e : Expr} {dsl : List Expr} {Y : Expr},
+      absAllAt off ds e = lamsOf dsl Y →
+      ∃ dsl₀ Y₀, e = lamsOf dsl₀ Y₀ ∧ dsl₀.length = dsl.length ∧
+        absAllAt (off + dsl.length) ds Y₀ = Y
+  | [], off, e, dsl, Y, h => ⟨dsl, Y, h, rfl, rfl⟩
+  | d :: ds, off, e, dsl, Y, h => by
+    obtain ⟨dsl₁, Y₁, h1, hl1, hy1⟩ := inv_lamsOf d dsl (by simpa [absAllAt] using h)
+    obtain ⟨dsl₀, Y₀, rfl, hl0, hy0⟩ := inv_absAllAt ds h1
+    refine ⟨dsl₀, Y₀, rfl, by omega, ?_⟩
+    simp only [absAllAt]
+    have hl1' : dsl₁.length = dsl.length := hl1
+    rw [← hl1', hy0]
+    rw [← hl1'] at hy1
+    rw [show off + dsl₁.length + ds.length = off + ds.length + dsl₁.length by omega]
+    exact hy1
+
+/-- A shadow call's applied form. -/
+def AppShape (rec : Nat) (us : List Level) (e : Expr) : Prop :=
+  ∃ pre idx X, e = .app (apps (apps (.const rec us) pre) idx) X
+
+theorem apps_apps (h : Expr) (a b : List Expr) : apps (apps h a) b = apps h (a ++ b) := by
+  simp [apps, List.foldl_append]
+
+theorem AppShape.abstract {rec : Nat} {us : List Level} {e : Expr} (h : AppShape rec us e)
+    (d k : Nat) : AppShape rec us (abstractLocal d k e) := by
+  obtain ⟨pre, idx, X, rfl⟩ := h
+  refine ⟨pre.map (abstractLocal d k), idx.map (abstractLocal d k), abstractLocal d k X, ?_⟩
+  simp [abstractLocal, abstractLocal_apps]
+
+theorem AppShape.of_abstract {rec : Nat} {us : List Level} {e : Expr} {d k : Nat}
+    (h : AppShape rec us (abstractLocal d k e)) : AppShape rec us e := by
+  obtain ⟨pre, idx, X, hx⟩ := h
+  obtain ⟨a₀, b₀, rfl, ha, -⟩ := inv_app hx
+  rw [apps_apps] at ha
+  obtain ⟨h₀, L₀, rfl, hn₀, hh, hL⟩ := inv_apps (by intro f a; simp) ha
+  have hc := inv_const hh
+  subst hc
+  obtain ⟨pre₀, idx₀, hsplit, hp, hi⟩ := List.map_eq_append_iff.mp hL
+  subst hsplit
+  exact ⟨pre₀, idx₀, b₀, by simp [apps_apps]⟩
+
+theorem CallShape.abstract {r : Restoration} {c : Expr} (h : CallShape r c) (d k : Nat) :
+    CallShape r (abstractLocal d k c) := by
+  obtain ⟨rec, us, dsl, pre, idx, X, rfl, hi, hk⟩ := h
+  refine ⟨rec, us, absDoms d k dsl, pre.map (abstractLocal d (k + dsl.length)),
+    idx.map (abstractLocal d (k + dsl.length)), abstractLocal d (k + dsl.length) X, ?_, hi, hk⟩
+  simp [abstractLocal_lamsOf, abstractLocal, abstractLocal_apps]
+
+theorem CallShape.of_abstract {r : Restoration} {c : Expr} {d k : Nat}
+    (h : CallShape r (abstractLocal d k c)) : CallShape r c := by
+  obtain ⟨rec, us, dsl, pre, idx, X, hc, hi, hk⟩ := h
+  obtain ⟨dsl₀, Y₀, rfl, hl, hy⟩ := inv_lamsOf d dsl hc
+  have : AppShape rec us (abstractLocal d (k + dsl.length) Y₀) := ⟨pre, idx, X, hy ▸ rfl⟩
+  obtain ⟨pre₀, idx₀, X₀, rfl⟩ := this.of_abstract
+  exact ⟨rec, us, dsl₀, pre₀, idx₀, X₀, rfl, hi, hk⟩
+
 end VLean.Families.NestedAbsInversion
