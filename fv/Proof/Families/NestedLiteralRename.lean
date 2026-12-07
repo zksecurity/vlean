@@ -177,4 +177,31 @@ theorem SpineTyped.rename {c : Name → Name} {env env' : Env} (hl : RenamedLook
         simpa [renameExpr_instantiate1] using ih)
     simpa [renameExpr] using this
 
+/-! ## Family keys -/
+
+theorem formerResSort_rename (c : Name → Name) (ty : Expr) :
+    formerResSort (renameExpr c id ty) = formerResSort ty := by
+  unfold formerResSort
+  rw [renameExpr_piResult]
+  generalize ty.piResult = r
+  cases r <;> simp [renameExpr, renameLevel_id]
+
+theorem formerDefHeaded_rename (c : Name → Name) (cv : ConstantVal) :
+    formerDefHeaded (renameConstantVal c id cv) = formerDefHeaded cv := by
+  simp [formerDefHeaded, renameConstantVal, formerResSort_rename]
+
+/-- **A family at a key, typed literally, transports**: the context's lookups correspond
+pointwise to the renamed context's, and the environment's to the renamed environment's. -/
+theorem familyKeyLit_rename {c : Name → Name} {env env' : Env} {ctx ctx' : NestCtx}
+    (hctx : ∀ n ci, ctx.find? n = some ci → ctx'.find? (c n) = some (kernelRenameConstantInfo c ci))
+    (hl : RenamedLookups c env env') {d : Nat} {n : Name} {us : List Level} {ds : List Expr}
+    (h : FamilyKeyLit ctx env d n us ds) :
+    FamilyKeyLit ctx' env' d (c n) us (ds.map (renameExpr c id)) := by
+  obtain ⟨cv, caps, found, arity, shows, typed⟩ := h
+  refine ⟨renameConstantVal c id cv, renameIndCaps c caps, hctx n _ found, ?_, ?_, ?_⟩
+  · simpa [renameConstantVal] using arity
+  · rw [formerDefHeaded_rename]; exact shows
+  · have := SpineTyped.rename hl typed
+    simpa [renameConstantVal, renameExpr_instantiateLevelParams] using this
+
 end VLean.FamilySoundness.NestedLiteralRename
