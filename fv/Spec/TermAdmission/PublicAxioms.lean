@@ -20,9 +20,8 @@ def HasStandardRecord (records : List ConLeche.ConstantInfo) (pin : ConLeche.Con
       | .indInfo _ _, .indInfo _ _ => True
       | .ctorInfo _ np nf owner, .ctorInfo _ np' nf' owner' =>
         np = np' ∧ nf = nf' ∧ owner = owner'
-      | .recInfo _ major pre k rs, .recInfo _ major' pre' k' rs' =>
-        major = major' ∧ pre = pre' ∧
-        (rs' = [] ∨ k = k' ∧ rs = rs')
+      | .recInfo _ major pre _ _, .recInfo _ major' pre' _ _ =>
+        major = major' ∧ pre = pre'
       | _, _ => False
 
 def StandardAxiom (prior : List Declaration) (p : Point) : Prop :=
@@ -40,9 +39,8 @@ def StandardAxiom (prior : List Declaration) (p : Point) : Prop :=
         HasStandardRecord records ConLeche.nonemptyA ∧
         HasStandardRecord records ConLeche.nonemptyIntroA ∧
         HasStandardRecord records ConLeche.nonemptyRecA) ∨
-      (hasSignature ConLeche.quotSoundA.toConstantVal ∧ eq ∧
-        HasStandardRecord records ConLeche.quotA ∧
-        HasStandardRecord records ConLeche.quotMkA))
+      (p.name = ConLeche.quotSoundName ∧
+        Reserved.pointMatches (canonical prior) p = true))
 
 open Classical in
 noncomputable def SequentialAxioms (V : Type _) [ConLeche.SetTheory V] :

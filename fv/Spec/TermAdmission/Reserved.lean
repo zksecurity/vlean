@@ -1,6 +1,6 @@
-/- The four protected point definitions covered by term admission soundness have closed
-signatures in Lean 4.36.0. verify.py compares each complete record with every
-occurrence in the reference exports under tests/lean. Universe parameters are positional.
+/- The protected point records are four wrapper definitions and the
+canonical quotient axiom. verify.py checks the wrappers against the reference
+exports and the axiom against con-leche's prelude and pin. Universe parameters are positional.
 A prior index receives a canonical name after its declaration identity matches. -/
 import Spec.TermAdmission.QuotientAdmission
 import Spec.CoreSoundness.Translation
