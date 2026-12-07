@@ -122,7 +122,8 @@ theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
     let h : Point := ⟨1,.str .anonymous "h",0,.const 0 [],.axiomDecl⟩
     ∃ (Γ : Families.Context) (run : Admitted Γ), run.declarations = [.point h,.point P] ∧
       (∀ d ∈ run.declarations, Covered d) ∧
-      AxiomHypothesis V run.declarations := by sorry
+      AxiomHypothesis V run.declarations ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate run.declarations)) := by sorry
 
 /-- A type can pass admission as an axiom while having no possible value. -/
 theorem universalAxiomCounterexample (V : Type _) [ConLeche.SetTheory V] :
@@ -137,6 +138,7 @@ theorem standardAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (run : Admitted Γ),
       (∀ d ∈ run.declarations, Covered d) ∧ StandardAxiomsOnly run.declarations ∧
       AxiomHypothesis V run.declarations ∧
+      (∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate run.declarations))) ∧
       ∃ p, Declaration.point p ∈ run.declarations ∧
         p.name = ConLeche.quotSoundName ∧ p.value = .axiomDecl := by sorry
 
