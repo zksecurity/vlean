@@ -1,6 +1,7 @@
 import Proof.TermAdmission.Enumeration
 import Proof.Families.ExampleTyping
 import Spec.TermAdmission.Semantics
+import Proof.TermAdmission.PublicAxiomMajors
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.Enumeration
@@ -188,6 +189,18 @@ theorem covered (p : Point) (ordinary : p.name ∉ Reserved.protectedNames) :
   · exact fun pin => (ordinary pin).elim
   · exact .inl unprotected
 
+open ConLeche.SetTheory ConLeche.SetModel in
+theorem publicAxiomChoice (V : Type _) [ConLeche.SetTheory V] :
+    AxiomHypothesis V [.point axialPoint, .family Core.Families.Example.Enumeration.block] := by
+  apply chooseAfterFamily V _ _ []
+  · intro q h; cases h
+  · rfl
+  · intro m valid
+    let cv : ConLeche.ConstantVal := ⟨.str (.str .anonymous "Choice") "left",[],
+      .const (.str .anonymous "Choice") []⟩
+    have mem : ConLeche.ConstantInfo.ctorInfo cv 0 0 (.str .anonymous "Choice") ∈
+        ConLeche.constantsOf (translate [.family Core.Families.Example.Enumeration.block]) := by decide
+    exact ⟨m cv.name [], (valid _ mem [] rfl).1⟩
 end VLean.TermAdmission.Enumeration
 
 namespace VLean.TermAdmission
@@ -196,7 +209,7 @@ open Enumeration (afterCall reachesSelect reachesAxiom reduceCall)
 
 /-- A closed recursor application is checked in a definition and selects
 the opposite constructor from its major premise. -/
-theorem familyEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem familyEliminationWitness :
     let choice : Expr := .const 0 []
     let left : Expr := .const 1 []
     let right : Expr := .const 2 []
@@ -206,9 +219,8 @@ theorem familyEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
       h.declarations = [.point d,.family b] ∧
       (∀ x ∈ h.declarations, Covered x) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Red Γ.1 Γ.2 body left ∧ ∃ q, Γ.1.constValue d.index body q := by
-  exact ⟨afterCall,⟨_,reachesSelect⟩,_,rfl,Enumeration.covered _ (by decide),trivial,reduceCall,
+  exact ⟨afterCall,⟨_,reachesSelect⟩,_,rfl,Enumeration.covered _ (by decide),reduceCall,
     ⟨0,.inr ⟨rfl,rfl⟩⟩⟩
 
 /-- A constructor interprets a subsequent axiom of its family's type in
@@ -218,7 +230,7 @@ theorem familyAxiomWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
       h.declarations = [.point d,.family b] ∧
       (∀ x ∈ h.declarations, Covered x) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by
-  exact ⟨_,⟨_,reachesAxiom⟩,_,rfl,Enumeration.covered _ (by decide),Enumeration.familyAxiomSequential V⟩
+      AxiomHypothesis V h.declarations := by
+  exact ⟨_,⟨_,reachesAxiom⟩,_,rfl,Enumeration.covered _ (by decide),Enumeration.publicAxiomChoice V⟩
 
 end VLean.TermAdmission

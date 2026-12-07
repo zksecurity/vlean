@@ -363,7 +363,7 @@ open Core.Families.Example.BinaryTree (block member leafCtor nodeCtor)
 
 /-- A binary tree's node equation supplies two recursive calls as the
 domain and codomain of a computed function type used in admission. -/
-theorem witness (V : Type _) [ConLeche.SetTheory V] :
+theorem witness :
     let tree : Expr := .const 0 []
     let leaf : Expr := .const 1 []
     let node (a b : Expr) := Families.apps (.const 2 []) [a,b]
@@ -385,12 +385,11 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] :
       tip.numFields = 0 ∧ branch.numFields = 2 ∧
       m.former.type = .sort one ∧ tip.type = tree ∧ branch.type = .pi tree (.pi tree tree) ∧
       (∀ d ∈ h.declarations, Covered d) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Red Γ.1 Γ.2 computed (.pi (call leaf) (call right)) ∧
       Core.Red Γ.1 Γ.2 (call leaf) prop ∧
       Core.Red Γ.1 Γ.2 (call right) (.pi (call leaf) (call leaf)) := by
   intro tree leaf node prop one motive minor call right computed declaration
   exact ⟨after,⟨_,reaches⟩,block,member,leafCtor,nodeCtor,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
-    rfl,rfl,rfl,rfl,rfl,rfl,covered,trivial,majorReducesAfter,leafReducesAfter,rightReducesAfter⟩
+    rfl,rfl,rfl,rfl,rfl,rfl,covered,majorReducesAfter,leafReducesAfter,rightReducesAfter⟩
 
 end VLean.TermAdmission.BinaryTreeElimination

@@ -316,7 +316,7 @@ open Core Core.Admission
 open Core.Families.Example.ListFamily (nilCtorAt consCtorAt)
 
 /-- A recursive list computation supplies a definition's declared type. -/
-theorem witness (V : Type _) [ConLeche.SetTheory V] :
+theorem witness :
     let one : Level := .succ .zero
     let prop : Expr := .sort .zero
     let point : Expr := .pi prop (.bvar 0)
@@ -343,12 +343,11 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] :
       consCtor.type = .pi parameter (.pi (.bvar 0) (.pi (listAt 1) (listAt 2))) ∧
       (∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames) ∧
       (∀ d ∈ h.declarations, Covered d) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Red Γ.1 Γ.2 computed recursiveCall ∧ Core.Red Γ.1 Γ.2 recursiveCall prop := by
   intro one prop point listType nil cons motive minor arguments recursor computed recursiveCall
     declaration listAt parameter
   refine ⟨after,⟨_,reaches⟩,block,member,nilCtorAt root,consCtorAt root,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
-    rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,unprotected,?_,trivial,consReducesAfter,nilReducesAfter⟩
+    rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,unprotected,?_,consReducesAfter,nilReducesAfter⟩
   intro x mem
   simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
   rcases mem with rfl | rfl

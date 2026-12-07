@@ -281,7 +281,7 @@ open Core Core.Admission CoreSoundness
 /-- A single-constructor recursive Prop family can eliminate into Type.
 The recursive field points to an earlier-accessibility proof for each
 possible predecessor. The chosen relation is constantly false. -/
-theorem witness (V : Type _) [ConLeche.SetTheory V] :
+theorem witness :
     let N : Expr := .const 0 []
     let Z : Expr := .const 1 []
     let prop : Expr := .sort .zero
@@ -306,12 +306,11 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] :
       m.former.index = 4 ∧ ctor.index = 5 ∧ m.recursor.index = 6 ∧
       m.former.type = .pi N prop ∧ ctor.type = .pi N (.pi fieldType (acc (.bvar 1))) ∧
       (∀ d ∈ h.declarations, Covered d) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Red Γ.1 Γ.2 computed prop :=
   ⟨AccLarge.afterPoint,⟨_,AccLarge.reachesPoint⟩,UserRecursive.block,AccLarge.block,UserRecursive.member,
     AccLarge.member,Families.Example.Natural.zeroCtorAt UserRecursive.root,
     Families.Example.Natural.succCtorAt UserRecursive.root,AccLarge.ctor,
     rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
-    AccLarge.covered,trivial,AccLarge.reduceAfterPoint⟩
+    AccLarge.covered,AccLarge.reduceAfterPoint⟩
 
 end VLean.TermAdmission.AccLargeElimination

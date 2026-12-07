@@ -1,4 +1,5 @@
 import Proof.TermAdmission.EqualityElimination
+import Proof.TermAdmission.PublicAxiomMajors
 
 /- A theorem after canonical Eq and an axiom of type `Eq Prop point point`.
 Its proof applies Eq.rec to the axiom, which reduces by the K rule. Slots:
@@ -184,6 +185,29 @@ theorem sequential (V : Type _) [ConLeche.SetTheory V] :
   simp [evaluate,axiomPoint,statement,eqE,prop,point,one,term,level,ConLeche.Level.eval,ConLeche.push] at goal ⊢
   exact goal
 
+open ConLeche.SetTheory ConLeche.SetModel in
+theorem publicAxiomChoice (V : Type _) [ConLeche.SetTheory V] :
+    AxiomHypothesis V [.point kPoint,.point axiomPoint,.family Core.Families.Example.Equality.block] := by
+  apply chooseAfterFamily V _ _ [.point kPoint]
+  · intro q h; cases Declaration.point.inj (List.mem_singleton.mp h); exact fun impossible => PointValue.noConfusion impossible
+  · rfl
+  · intro m valid
+    let cv := ConLeche.eqReflA.atLps (universeNames 1)
+    have mem : cv ∈ ConLeche.constantsOf (translate [.family Core.Families.Example.Equality.block]) := by decide
+    have typed := (valid _ mem [1] rfl).1
+    change m ConLeche.eqReflName [1] ∈ˢ piV (univ 1) (fun α => piV α fun a =>
+      app (app (app (m ConLeche.eqName [1]) α) a) a) at typed
+    have prop0 : (univ 0 : V) ∈ˢ univ 1 := univ_mem_univ 0
+    have pt0 : piV (univ 0 : V) (fun x => x) ∈ˢ univ 0 := by
+      rw [univ_zero]
+      exact piV_mem_univZero_of (fun _ hx => hx)
+    let a := piV (univ 0 : V) (fun x => x)
+    have first := app_mem_piV (A := univ 1)
+      (B := fun α => piV α fun a => app (app (app (m ConLeche.eqName [1]) α) a) a) typed prop0
+    have val := app_mem_piV (A := univ 0)
+      (B := fun a => app (app (app (m ConLeche.eqName [1]) (univ 0)) a) a) first pt0
+    exact ⟨app (app (m ConLeche.eqReflName [1]) (univ 0)) a,val⟩
+
 /-- The statement of `reservedEqKWitness`. -/
 theorem witness (V : Type _) [ConLeche.SetTheory V] :
     let one : Level := .succ .zero
@@ -201,11 +225,11 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] :
       h.declarations = [.point d,.point axiomPoint,.family b] ∧
       canonical h.declarations 0 = some ConLeche.eqName ∧
       (∀ x ∈ h.declarations, Covered x) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
+      AxiomHypothesis V h.declarations ∧
       Γ.1.kind 3 = .axiomSlot ∧
       ∃ reduct, Core.Recursive.UsesIota Γ.1 Γ.2 .k body reduct ∧
       Core.Red Γ.1 Γ.2 reduct proof := by
-  refine ⟨after,⟨_,reaches⟩,block,rfl,by decide,?_,sequential V,rfl,reduct,usesK,reduceReduct⟩
+  refine ⟨after,⟨_,reaches⟩,block,rfl,by decide,?_,publicAxiomChoice V,rfl,reduct,usesK,reduceReduct⟩
   intro x mem
   simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
   rcases mem with rfl | rfl | rfl
