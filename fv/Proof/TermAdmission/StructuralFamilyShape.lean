@@ -1154,4 +1154,361 @@ theorem ofNatNonrecursive {roles : Roles} {ann : Nat → Option Nat} {before aft
     rw [one] at this
     simp at this
 
+
+/-! Mul -/
+
+def mulCtor (f : Nat) : Expr :=
+  .pi (.sort (.succ (.param 0))) (.pi (.pi (.bvar 0) (.pi (.bvar 1) (.bvar 2)))
+    (.app (.const f [.param 0]) (.bvar 1)))
+
+theorem stripsPi {ann : Nat → Option Nat} {a b out : Expr} (h : Strips ann (.pi a b) out) :
+    out = .pi a b := by
+  cases h with
+  | keep => rfl
+  | wrapper sp => cases sp
+
+theorem linstFieldPi {us : List Level} {out : Expr} (h : LInst (.pi (.bvar 0) (.pi (.bvar 1) (.bvar 2))) us out) :
+    out = .pi (.bvar 0) (.pi (.bvar 1) (.bvar 2)) := by
+  cases h with
+  | linst_skip => rfl
+  | linst_pi _ _ _ _ _ _ a b =>
+    rw [ReservedListShape.linstBvar a]
+    cases b with
+    | linst_skip => rfl
+    | linst_pi _ _ _ _ _ _ a2 b2 => rw [ReservedListShape.linstBvar a2,ReservedListShape.linstBvar b2]
+
+theorem linstMulCtor {f : Nat} {w : Level} {out : Expr} (h : LInst (mulCtor f) [w] out) :
+    out = .pi (.sort (.succ w)) (.pi (.pi (.bvar 0) (.pi (.bvar 1) (.bvar 2)))
+      (.app (.const f [w]) (.bvar 1))) := by
+  cases h with
+  | linst_skip _ _ _ params => simp [mulCtor,exprLpb,lpb] at params
+  | linst_pi _ _ _ _ _ _ x y =>
+    rw [ReservedListShape.linstSortSucc x]
+    cases y with
+    | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+    | linst_pi _ _ _ _ _ _ x2 y2 =>
+      rw [linstFieldPi x2]
+      cases y2 with
+      | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+      | linst_app _ _ _ _ _ _ u v =>
+        rw [ReservedListShape.linstConstParam u,ReservedListShape.linstBvar v]
+
+open ReservedListShape (stripsFvar instPlug) in
+theorem opensMulMk {ann : Nat → Option Nat} {Γ : Context} {f : Nat} {w : Level} {xs ds : List Expr} {z : Expr}
+    (h : Opens ann Γ true 1 (.pi (.sort (.succ w)) (.pi (.pi (.bvar 0) (.pi (.bvar 1) (.bvar 2)))
+      (.app (.const f [w]) (.bvar 1)))) xs ds z) (ends : z.isPi = false) :
+    ∃ d1 X1 d2, xs = [.fvar d1 X1,.fvar d2 (.pi (.fvar d1 X1) (.pi (.fvar d1 X1) (.fvar d1 X1)))] ∧
+      ds = [.sort (.succ w),.pi (.fvar d1 X1) (.pi (.fvar d1 X1) (.fvar d1 X1))] ∧
+      z = .app (.const f [w]) (.fvar d1 X1) := by
+  cases h with
+  | pi head stripped annotation _ _ _ _ inst tail =>
+    rcases head with h | ⟨bad,_⟩
+    · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+      rw [instPlug inst] at tail
+      simp [Core.Families.Example.plug] at tail
+      cases tail with
+      | nil => simp [Expr.isPi] at ends
+      | pi head2 stripped2 _ _ _ _ _ inst2 tail2 =>
+        rcases head2 with h | ⟨bad,_⟩
+        · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+          rw [stripsPi (stripped2 rfl)] at inst2 ⊢
+          rw [instPlug inst2] at tail2
+          simp [Core.Families.Example.plug] at tail2
+          cases tail2 with
+          | nil => exact ⟨_,_,_,rfl,rfl,rfl⟩
+          | pi head3 =>
+            rcases head3 with h | ⟨bad,_⟩
+            · cases h
+            · cases bad
+        · cases bad
+    · cases bad
+
+
+def mulMin (c : Nat) : Expr :=
+  .pi (.pi (.bvar 1) (.pi (.bvar 2) (.bvar 3)))
+    (.app (.bvar 1) (.app (.app (.const c [.param 1]) (.bvar 2)) (.bvar 0)))
+
+/-- The Mul recursor type at arbitrary indices. -/
+def mulRecAt (f c : Nat) : Expr :=
+  .pi ReservedListShape.tySort (.pi (ReservedListShape.motT f) (.pi (mulMin c)
+    (.pi (.app (ReservedListShape.famAt f) (.bvar 2)) (.app (.bvar 2) (.bvar 0)))))
+
+/-- The Mul.mk equation at arbitrary indices. -/
+def mulRhsAt (f c : Nat) : Expr :=
+  .lam ReservedListShape.tySort (.lam (ReservedListShape.motT f) (.lam (mulMin c)
+    (.lam (.pi (.bvar 2) (.pi (.bvar 3) (.bvar 4))) (.app (.bvar 1) (.bvar 0)))))
+
+def fldM (dA hA : Nat) : Expr :=
+  .fvar hA (.pi (ReservedListShape.aV dA) (.pi (ReservedListShape.aV dA) (ReservedListShape.aV dA)))
+def minTyM (f c dA mD hA : Nat) : Expr :=
+  closePiRaw [fldM dA hA]
+    (.app (ReservedListShape.motV f dA mD)
+      (.app (.app (.const c [.param 1]) (ReservedListShape.aV dA)) (fldM dA hA)))
+def minM (f c dA mD nD hA : Nat) : Expr := .fvar nD (minTyM f c dA mD hA)
+
+theorem mulRecClose (f c dA mD nD jD hA : Nat)
+    (h1 : dA < mD) (h2 : mD < nD) (h3 : nD < jD) (h4 : nD < hA) :
+    closePiRaw [ReservedListShape.aV dA,ReservedListShape.motV f dA mD,minM f c dA mD nD hA,
+      ReservedListShape.majV f dA jD]
+      (.app (ReservedListShape.motV f dA mD) (ReservedListShape.majV f dA jD)) = mulRecAt f c := by
+  have e1 : dA ≠ mD := by omega
+  have e2 : dA ≠ nD := by omega
+  have e3 : dA ≠ jD := by omega
+  have e4 : mD ≠ nD := by omega
+  have e5 : mD ≠ jD := by omega
+  have e6 : nD ≠ jD := by omega
+  have e7 : dA ≠ hA := by omega
+  have e8 : mD ≠ hA := by omega
+  simp [closePiRaw,abstractLocal,ReservedListShape.aV,ReservedListShape.motV,ReservedListShape.majV,minM,minTyM,
+    fldM,apps,mulRecAt,mulMin,ReservedListShape.motT,ReservedListShape.tySort,ReservedListShape.famAt,
+    e1,e2,e3,e4,e5,e6,e7,e8,
+    Ne.symm e1,Ne.symm e2,Ne.symm e3,Ne.symm e4,Ne.symm e5,Ne.symm e6,Ne.symm e7,Ne.symm e8]
+
+theorem mulRhsClose (f c dA mD nD hA : Nat)
+    (h1 : dA < mD) (h2 : mD < nD) (h4 : nD < hA) :
+    closeLamRaw [ReservedListShape.aV dA,ReservedListShape.motV f dA mD,minM f c dA mD nD hA,fldM dA hA]
+      (.app (minM f c dA mD nD hA) (fldM dA hA)) = mulRhsAt f c := by
+  have e1 : dA ≠ mD := by omega
+  have e2 : dA ≠ nD := by omega
+  have e4 : mD ≠ nD := by omega
+  have e7 : dA ≠ hA := by omega
+  have e8 : mD ≠ hA := by omega
+  have e9 : nD ≠ hA := by omega
+  simp [closeLamRaw,closePiRaw,abstractLocal,ReservedListShape.aV,ReservedListShape.motV,minM,minTyM,fldM,
+    apps,mulRhsAt,mulMin,ReservedListShape.motT,ReservedListShape.tySort,ReservedListShape.famAt,
+    e1,e2,e4,e7,e8,e9,Ne.symm e1,Ne.symm e2,Ne.symm e4,Ne.symm e7,Ne.symm e8,Ne.symm e9]
+
+
+theorem mulShape {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b : Block} {m : Member}
+    {c : Constructor}
+    (family : IndexedMember roles ann before b m) (ctors : m.ctors = [c])
+    (hu : b.numUniverses = 1) (hp : b.numParams = 1)
+    (former : m.former.type = Example.ListFamily.formerType) (ctorType : c.type = mulCtor m.former.index) :
+    b.large = true ∧ m.numIndices = 0 ∧ m.isK = false ∧ c.numFields = 1 ∧
+      m.recursor.type = mulRecAt m.former.index c.index ∧ c.rhs = mulRhsAt m.former.index c.index := by
+  obtain ⟨result,l,ps,is,pds,ids,minors,motiveDepth,majorDepth,shifted,terminal,motiveType,erasure,
+    opening,elim,nm,ne,constructors,rec⟩ := family.shape
+  have uni : universes b.numUniverses b.large.toNat = [.param b.large.toNat] := by
+    simp [universes,hu]
+  have shift := opening.shift
+  rw [former,uni] at shift
+  have tele := opening.telescope
+  rw [ReservedListShape.linstFormer shift] at tele
+  obtain ⟨dA,hps,_,hterm⟩ := ReservedListShape.opensFormer tele opening.resultSort
+  have indices : is = [] := by
+    have len := congrArg List.length hps
+    simp only [List.length_append,List.length_singleton,opening.paramCount,hp] at len
+    exact List.eq_nil_of_length_eq_zero (by omega)
+  subst indices
+  have resultEq : result = .succ (.param b.large.toNat) := by
+    have r := opening.resultSort
+    rw [hterm] at r
+    rcases r with r | r
+    · exact (Expr.sort.inj r).symm
+    · exact (Core.Examples.Inversion.noSort r).elim
+  have large : b.large = true := by
+    rw [elim.large]
+    have pos : positive l = true := ReservedListShape.positiveOfSucc (resultEq ▸ opening.sameLevel)
+    simp [pos]
+  have k : b.large.toNat = 1 := by simp [large]
+  have uni1 : universes b.numUniverses b.large.toNat = [.param 1] := by rw [uni,k]
+  have hps' : ps = [.fvar dA (.sort (.succ (.param 1)))] := by
+    rw [k] at hps
+    simpa using hps
+  subst hps'
+  simp only [uni1] at rec constructors
+  have numIdx : m.numIndices = 0 := by simpa using opening.indexCount.symm
+  have motEq : motiveType = .pi (.app (.const m.former.index [.param 1])
+      (.fvar dA (.sort (.succ (.param 1))))) (.sort (.param 0)) := by
+    have h := NaturalGeneral.ClosePi.raw rec.motiveShape
+    simpa [closePiRaw,apps,uni1,large] using h
+  subst motEq
+  have one : m.ctors.length = 1 := by rw [ctors]; rfl
+  obtain ⟨x,rfl⟩ : ∃ a, minors = [a] := List.length_eq_one_iff.mp (nm.trans one)
+  obtain ⟨e,rfl⟩ : ∃ a, erasure = [a] := List.length_eq_one_iff.mp (ne.trans one)
+  have cert := constructors 0 c x e (by simp [ctors]) rfl rfl
+  obtain ⟨_,shC,fieldsC,pdsC,domsC,riC,minorDepth,minorType,sortsC,openC,fsorts,minorC,_⟩ := cert
+  have shiftC := openC.shift
+  rw [ctorType,uni1] at shiftC
+  have teleC := openC.telescope
+  rw [linstMulCtor shiftC] at teleC
+  obtain ⟨d1,X1,d2,hxsC,hdsC,hzC⟩ := opensMulMk teleC (appsNotPi rfl _)
+  simp only [List.cons_append,List.nil_append,List.cons.injEq,Expr.fvar.injEq] at hxsC
+  obtain ⟨⟨rfl,rfl⟩,hf⟩ := hxsC
+  subst hf
+  have numFields : c.numFields = 1 := by simpa using openC.fieldCount.symm
+  have riCeq : riC = [] := List.eq_nil_of_length_eq_zero (openC.indexCount.trans numIdx)
+  subst riCeq
+  have isK : m.isK = false := by
+    rw [elim.isK]; simp [ctors,numFields]
+  have mnTypeEq := NaturalGeneral.ClosePi.raw minorC.typeShape
+  have rhsRaw := NaturalGeneral.CloseLam.raw minorC.equationBody
+  have mEq := minorC.localExpr
+  subst mEq
+  simp only [uni1] at mnTypeEq
+  have mnTypeEq' : minorType = minTyM m.former.index c.index dA motiveDepth d2 := by
+    rw [mnTypeEq]; rfl
+  subst mnTypeEq'
+  have order : LocalsAfter [ReservedListShape.aV dA,ReservedListShape.motV m.former.index dA motiveDepth,
+      minM m.former.index c.index dA motiveDepth minorDepth d2,
+      ReservedListShape.majV m.former.index dA majorDepth] 0 := rec.localOrder
+  obtain ⟨_,_,e1,o1,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [ReservedListShape.aV dA,
+      ReservedListShape.motV m.former.index dA motiveDepth,
+      minM m.former.index c.index dA motiveDepth minorDepth d2]) order
+  obtain ⟨_,_,e2,o2,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [ReservedListShape.aV dA,
+      ReservedListShape.motV m.former.index dA motiveDepth]) order
+  obtain ⟨_,_,e3,o3,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [ReservedListShape.aV dA]) order
+  obtain ⟨_,_,e4,o4,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := []) order
+  have fieldOrder : LocalsAfter [fldM dA d2]
+      (arrayFvb [ReservedListShape.aV dA,ReservedListShape.motV m.former.index dA motiveDepth,
+        minM m.former.index c.index dA motiveDepth minorDepth d2]) := openC.fieldOrder
+  obtain ⟨_,_,e5,o5,l5,_⟩ := NaturalGeneral.LocalsAfter.snoc (p := []) fieldOrder
+  cases e1; cases e2; cases e3; cases e4; cases e5
+  simp only [arrayFvb,Expr.fvb,List.foldr_cons,List.foldr_nil,ReservedListShape.aV,ReservedListShape.motV,
+    minM,ReservedListShape.majV,fldM] at o1 o2 o3 o4 o5 l5
+  have h1 : dA < motiveDepth := by omega
+  have h2 : motiveDepth < minorDepth := by omega
+  have h3 : minorDepth < majorDepth := by omega
+  have h4 : minorDepth < d2 := by omega
+  refine ⟨large,numIdx,isK,numFields,?_,?_⟩
+  · have raw := NaturalGeneral.ClosePi.raw rec.typeShape
+    rw [raw]
+    exact mulRecClose _ _ _ _ _ _ _ h1 h2 h3 h4
+  · rw [rhsRaw]
+    exact mulRhsClose _ _ _ _ _ _ h1 h2 h4
+
+
+/-- Types built from locals and Pi alone. -/
+def FvarPi : Expr → Bool
+  | .fvar .. => true
+  | .pi a b => FvarPi a && FvarPi b
+  | _ => false
+
+theorem occursFvarPi {e : Expr} {block : List Expr} {flag : Bool} (h : Occurs e block flag)
+    (ok : FvarPi e = true) : flag = false := by
+  induction h with
+  | occurs_leaf => rfl
+  | occurs_const => simp [FvarPi] at ok
+  | occurs_proj => simp [FvarPi] at ok
+  | occurs_app => simp [FvarPi] at ok
+  | occurs_lam => simp [FvarPi] at ok
+  | occurs_pi a b block left right first second ihl ihr =>
+    simp only [FvarPi,Bool.and_eq_true] at ok
+    rw [ihl ok.1,ihr ok.2]; rfl
+  | occurs_let => simp [FvarPi] at ok
+
+theorem recFieldsFlagPi {ann : Nat → Option Nat} {ΓF : Context} {b : Block} {m : Member}
+    {params : List Expr} {minDepth : Nat} {motive recApplied : Expr}
+    {fields domains hs cs ws rs : List Expr} {flag : Bool}
+    (h : RecursiveFields ann ΓF b m params minDepth motive recApplied fields domains hs cs ws rs flag)
+    (locals : ∀ d ∈ domains, FvarPi d = true) : flag = false := by
+  induction h with
+  | nil => rfl
+  | plain fields domains hyps calls walked rfs x domain wasRec step absent ih =>
+    exact ih (fun d hd => locals d (List.mem_append_left _ hd))
+  | erased fields domains hyps calls walked rfs args argDomains x domain terminal cursor wasRec step view absent ih =>
+    have := occursFvarPi view.occurs (locals domain (List.mem_append_right _ (List.mem_singleton_self _)))
+    cases this
+  | recursive fields domains hyps calls walked rfs args argDomains indices x domain terminal cursor hypType call hypDepth
+      wasRec step view target result hyp recur ih =>
+    have := occursFvarPi view.occurs (locals domain (List.mem_append_right _ (List.mem_singleton_self _)))
+    cases this
+
+theorem mulFlag {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b : Block} {m : Member}
+    {c : Constructor}
+    (family : RecursiveMember roles ann before b m) (ctors : m.ctors = [c])
+    (hu : b.numUniverses = 1) (hp : b.numParams = 1)
+    (former : m.former.type = Example.ListFamily.formerType) (ctorType : c.type = mulCtor m.former.index) :
+    b.recursive = false := by
+  obtain ⟨result,l,ps,is,pds,ids,minors,motiveDepth,majorDepth,shifted,terminal,motiveType,erasure,recursion,
+    opening,elim,nm,ne,nr,hrec,constructors,rec⟩ := family.shape
+  have uni : universes b.numUniverses b.large.toNat = [.param b.large.toNat] := by
+    simp [universes,hu]
+  have shift := opening.shift
+  rw [former,uni] at shift
+  have tele := opening.telescope
+  rw [ReservedListShape.linstFormer shift] at tele
+  obtain ⟨dA,hps,_,hterm⟩ := ReservedListShape.opensFormer tele opening.resultSort
+  have indices : is = [] := by
+    have len := congrArg List.length hps
+    simp only [List.length_append,List.length_singleton,opening.paramCount,hp] at len
+    exact List.eq_nil_of_length_eq_zero (by omega)
+  subst indices
+  have hps' : ps = [.fvar dA (.sort (.succ (.param b.large.toNat)))] := by simpa using hps
+  subst hps'
+  have one : m.ctors.length = 1 := by rw [ctors]; rfl
+  obtain ⟨x,rfl⟩ : ∃ a, minors = [a] := List.length_eq_one_iff.mp (nm.trans one)
+  obtain ⟨e,rfl⟩ : ∃ a, erasure = [a] := List.length_eq_one_iff.mp (ne.trans one)
+  obtain ⟨r,rfl⟩ : ∃ a, recursion = [a] := List.length_eq_one_iff.mp (nr.trans one)
+  have cert := constructors 0 c x e r (by simp [ctors]) rfl rfl rfl
+  obtain ⟨_,shC,fieldsC,pdsC,domsC,riC,hypsC,callsC,walkedC,rfC,minorDepth,minorType,sortsC,openC,_,fieldsRC,_,_⟩ := cert
+  have shiftC := openC.shift
+  rw [ctorType,uni] at shiftC
+  have teleC := openC.telescope
+  rw [linstMulCtor shiftC] at teleC
+  obtain ⟨d1,X1,d2,hxsC,hdsC,_⟩ := opensMulMk teleC (appsNotPi rfl _)
+  obtain ⟨p1,rfl⟩ : ∃ p1, pdsC = [p1] := List.length_eq_one_iff.mp openC.paramCount
+  simp only [List.cons_append,List.nil_append,List.cons.injEq] at hdsC
+  obtain ⟨_,hd⟩ := hdsC
+  subst hd
+  have flag := recFieldsFlagPi fieldsRC (by
+    intro d hd
+    simp only [List.mem_cons,List.mem_nil_iff,or_false] at hd
+    subst hd
+    simp [FvarPi])
+  rw [hrec]
+  simp [flag]
+
+/-- The Mul block admitted by any family arm is nonrecursive. -/
+theorem mulNonrecursive {roles : Roles} {ann : Nat → Option Nat} {before after : Context} {b : Block}
+    {m : Member} {c : Constructor}
+    (step : FamilyStep roles ann before b after) (one : b.members = [m])
+    (ctors : m.ctors = [c]) (hu : b.numUniverses = 1) (hp : b.numParams = 1)
+    (former : m.former.type = Example.ListFamily.formerType) (ctorType : c.type = mulCtor m.former.index) :
+    b.recursive = false := by
+  cases step with
+  | nonrecursive m' family => exact family.nonrecursive
+  | empty m' family => exact family.nonrecursive
+  | direct m' family => exact family.nonrecursive
+  | recursive m' family =>
+    obtain rfl : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    exact mulFlag family ctors hu hp former ctorType
+  | directRecursive m' family =>
+    have := family.noParams
+    rw [hp] at this
+    exact absurd this (by decide)
+  | «mutual» _ family =>
+    have := family.several
+    rw [one] at this
+    simp at this
+
+/-- The Mul block admitted by any family arm. -/
+theorem mulOfStep {roles : Roles} {ann : Nat → Option Nat} {before after : Context} {b : Block}
+    {m : Member} {c : Constructor}
+    (step : FamilyStep roles ann before b after) (one : b.members = [m]) (plain : b.recursive = false)
+    (ctors : m.ctors = [c]) (hu : b.numUniverses = 1) (hp : b.numParams = 1)
+    (former : m.former.type = Example.ListFamily.formerType) (ctorType : c.type = mulCtor m.former.index) :
+    m.recursor.name = .str m.former.name "rec" ∧
+      b.large = true ∧ m.numIndices = 0 ∧ m.isK = false ∧ c.numFields = 1 ∧
+      m.recursor.type = mulRecAt m.former.index c.index ∧ c.rhs = mulRhsAt m.former.index c.index := by
+  cases step with
+  | nonrecursive m' family _ _ recName _ _ =>
+    obtain rfl : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    exact ⟨recName,mulShape family ctors hu hp former ctorType⟩
+  | recursive m' family => exact Bool.noConfusion (family.recursive.symm.trans plain)
+  | directRecursive m' family => exact Bool.noConfusion (family.recursive.symm.trans plain)
+  | «mutual» _ family =>
+    have := family.several
+    rw [one] at this
+    simp at this
+  | empty m' family =>
+    obtain rfl : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    have := family.noConstructors
+    rw [ctors] at this
+    cases this
+  | direct m' family =>
+    have := family.noParams
+    rw [hp] at this
+    exact absurd this (by decide)
+
 end VLean.TermAdmission.StructuralShape
