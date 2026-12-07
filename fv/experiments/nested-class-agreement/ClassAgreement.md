@@ -74,6 +74,25 @@ normalization witness, not require literal equality of the raw levels.
 
 ## Proof and remaining bridge
 
+`Proof/Families/NestedK53.lean` isolates the K.53′ checks as
+`ClassAgreement fe p rd seeds table`. It applies to each class actually
+selected by `classesNfs`, its constructors, the first selected datum,
+and the kinds read from its minor. It requires the positional field
+telescope and leaf head, arity and indices to agree after erasing
+free-variable annotations, and separately requires the positive occurrence
+and class-key checks. The field relation is equivalent to successful
+`classFieldsAgree`. It does not assert that the class selection or the
+other parts of recursor generation succeed.
+
+The proof-side hypothesis `BlockClassAgreement env numParams block`
+requires this relation after every successful `readBlock`, `reduceMembers`
+and `checkBlockPass`, in the formers-and-constructors environment of the
+actual recursor stage. It assumes no `BlockRun` or model. The two
+agreements in [ClassAgreementExamples.lean](ClassAgreementExamples.lean)
+use the successful stages of the minimal `Layers` export and of the
+two-key positive control, both from an accepted prefix. They are facts
+about the exported records, not raw `Admits` histories.
+
 The candidate circuit check compares the same signatures on the restored
 private constructor copies. It uses binder walks, source-constant and
 constructor identity, argument counts, and syntactic equality with positional
@@ -127,6 +146,46 @@ are not hypotheses of `Admits` or of the completed soundness claim. The
 current circuit could implement a proved syntactic gate in a separate Rust
 change. Taking `BlockRun` as a premise would skip the bridge and would not
 be a circuit-checkable gate.
+
+### A separate name obstruction
+
+The direct installer cannot use the existing internal naming for all raw
+nested steps, even given K.53′. For the admitted Rose, `historyNames` assigns
+`num 5` to the former and `num 7` and `num 8` to the recursors.
+Con-leche's `targetRecPins` requires `(num 5).rec` and `(num 5).rec_1`.
+`NestedRose.NamingObstruction.agreement` proves that at the explicit
+numerically renamed list records, the walk and the selected classes
+proceed and K.53′ holds. The selected constructors are Rose's node and
+the list's nil and cons. `rejectsNames` identifies the separate recursor
+name error. `noInternalInstallationAt` proves
+
+```lean
+∀ env, ¬ NestedPublicBridge.PublicInstallation block internal env
+```
+
+Reducing the formers preserves their names and never changes the
+recursor records, so replacing the explicit list prefix by a model-backed
+one cannot fix this pin. The explicit numeric prefix is not claimed to
+be a `HistoryModel`. The same raw step installs under the source names.
+`suffixInstallation` also installs at the numeric list prefix after
+changing only the two new recursor names to the required suffixes.
+These results disprove the direct installation obligation **with the
+current naming**, not the existence of a semantic extension. The circuit
+verifies all four public Rose records from
+[NumericRose.ndjson](NumericRose.ndjson), and con-leche accepts that source
+stream.
+
+The proof-side repair is to allocate names for the entire history up
+front, using a fresh numerical root for each nested former and the
+required suffixes for its recursors. Keep that assignment through each
+prefix, reserve roots using numeric components at **any** name depth,
+and prove the existing injectivity and auxiliary-environment disjointness
+lemmas. This is separate from changing the trusted syntax or choosing a
+K.53′ gate. The final install already keeps the checked stream's recursor
+types and rule RHSs. Con-leche uses the generated records for comparison
+and computes the firing information, so no change in stored syntax is
+needed. General readback, public separation, universe comparison,
+restoration and the history lookup agreements still need proofs.
 
 ## Premise-free alternatives
 

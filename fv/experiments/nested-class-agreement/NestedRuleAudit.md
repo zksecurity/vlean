@@ -77,9 +77,11 @@ not the nested judgment catalog), and the shared `FamilyType`, `FamilySeal`,
 
 * `sourceGroups` projects complete published groups in order, and
   projects only the public originals of an earlier nested block. Rust
-  recovers that data from the group opening. A modeled prefix includes
-  earlier imported declarations. Source constructor identity includes
-  its ordered owner, type and numeral-or-string child spelling.
+  recovers that data from the group opening. The modeled prefix contains
+  only earlier admissions. `Admits` has no import step, so an imported
+  container is not a source group in the history. Source constructor
+  identity includes its ordered owner, type and numeral-or-string child
+  spelling.
 * Discovery expands a structural prefix of an ordered worklist.
   Closed constructor-list recipes, not the discovery's choice of
   local depths, link copies to the later scan. Projection owners and
@@ -113,8 +115,11 @@ The corresponding equality on source/group headers still relies
 on well-formed earlier context lookups. The model-side wiring is not
 a proof of the Rust-to-Lean correspondence or of con-leche acceptance.
 
-`fv/nested-rule-sources.json` pins the Rust files inspected for this
-mirror. The Rust suite exercises the nested AIR on exported records.
+`fv/nested-rule-sources.json` pins the nested rule files, the shared
+typing, reduction and declaration rules, and the slot, name and
+interface checks. It does not pin the Rust recorder or reference checker,
+which were used as secondary readings rather than as the rule definition.
+The Rust suite exercises the nested AIR on exported records.
 The counterexample and positive control are checked separately in
 this directory, outside the trusted specification and Proof libraries.
 
@@ -149,16 +154,49 @@ not the trace compiler's fresh-name choice. A future generalized history
 proof needs to handle the abstraction's extra synthetic histories or model
 private allocation more precisely before relying on never reusing an index.
 
+The independent reading of `9649f3f3` confirmed that the raw shadow flags
+leave ordinary mutual admission unchanged. It found that the Rose
+challenge did not then specify the record terms, and that the pin list
+and former citation omitted shared sources. The challenge, pin list and
+citation now include those details.
+
+### Why the unranked constructor owner needs no staged fact
+
+The circuit's `CtorOf` bus is unranked. An expression judgment still
+cannot use a *new* public constructor's owner before the seal. Every
+consumer in `Spec/Rules` reachable from staged `Check`, `Infer` or
+`Red` also reads a fact whose provider rank must precede that judgment.
+
+| Lean consumer | Required alongside the constructor owner | Rust location |
+| --- | --- | --- |
+| `ProjectionRows.TypeRow` | `CtorData` and `IndData` | `rule/projection.rs::projection_type` |
+| `ProjectionRows.FieldRow` (ordinary and string projection) | `CtorData` and `IndData` | `rule/projection.rs::projection_reduction` |
+| `StructureRows.Constructor` (structure equality) | `CtorData` and `IndData` | `rule/structure.rs::structure_constructor` |
+| `StructureStep.defeq_unit` | `CtorData` and `IndData` | `rule.rs::equality("unit")` |
+| `IotaData`, `IotaCertificate` (ordinary, successor, string and eta variants) | `CtorData`, plus `RecData` through the prefix | `rule.rs::iota` and `rule/constructor.rs::iota_certificate` |
+| `IotaStep.red_iota_k` | `CtorData`, `RecData` and `RecK` | `rule.rs::iota`, `iota_k` |
+| `GuardAt.stuck_rec_one` | `CtorData`, `IndData` and `RecData` | `rule/guard.rs::stuck_recursor` |
+
+This leaves the declaration-side uses, which are not expression judgments.
+`SourceAvailable` reads an earlier group's constructor owner, while
+`ScanOriginals` and `RestoreRecord` encode shadow and source constructor
+ownership using the ordered member records. The corresponding Rust reads
+are in `nested.rs` and `nested/{scan,group,recursor}.rs`. Adding the new
+public `CtorOf` facts to `p.staged` and `p.columns` would not open a
+new expression derivation.
+
 The separate [class agreement census](ClassAgreement.md) records the
 proposed gate, its corpus failures, and the remaining semantic bridge.
 
 ## Rose admission witness
 
 `Spec/NestedAdmission/Challenge.lean` asks for a history of exactly two
-steps from empty. It names the earlier `UserList`, `Rose`, `Rose.rec` and
-`Rose.rec_1`, requires the public entry of the auxiliary nil rule, and
-reduces the auxiliary recursor applied to the old list's nil constructor
-to a distinct, nonempty result. The proof checks all three restored rule bodies in the actual staged context.
+steps from empty. It names the earlier `UserList` and fixes the complete
+public Rose block from `Spec/NestedAdmission/Rose.lean`, including all
+types, rule RHSs and constructor keys. It requires the public entries of
+all three rules, and checks that the fixed motives and minors make the
+auxiliary recursor on the old list's nil return the selected nonempty
+list. The proof also checks the rule bodies in the actual staged context.
 `Proof/Families/NestedRosePublicTyping.lean` also links this public interface
 to the concrete con-leche run, its extending model and all published types.
 The example does not produce the general `HistoryExtension` obligation.
@@ -168,7 +206,12 @@ only original public formers and constructors, the ordered public recursors,
 and their restored equations. Each auxiliary equation names its earlier
 constructor through the history naming. The private shadow contributes no
 record to the stream. This keeps the reader total on raw histories without
-changing the `Covered` condition. Ordinary translation is unchanged.
+changing the `Covered` condition. Con-leche's `readBlock` ignores the
+`indInfo` metadata in `blockSplit` and identifies outside recursors from
+their major types with `recTargetOf`, not a `numNested` field.
+`NestedRose.PublicTyping.acceptsPublicTranslation` checks the exact
+`inputNested` output at the independently checked list prefix and both
+resulting recursor lookups. Ordinary translation is unchanged.
 
 The final review checked that the challenge has no hypotheses, forces
 `Admits.nested` for its two-step history, and checks the public auxiliary
