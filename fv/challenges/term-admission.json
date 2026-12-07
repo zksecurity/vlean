@@ -10,6 +10,8 @@
     "VLean.TermAdmission.dependentAxiomsWitness",
     "VLean.TermAdmission.universalAxiomCounterexample",
     "VLean.TermAdmission.standardAxiomsWitness",
+    "VLean.TermAdmission.allStandardAxiomsWitness",
+    "VLean.TermAdmission.PublicIotaWitness.publicIotaWitness",
     "VLean.TermAdmission.protectedPointWitness",
     "VLean.TermAdmission.quotientWitness",
     "VLean.TermAdmission.quotientLiftHistoryWitness",

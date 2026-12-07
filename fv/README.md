@@ -12,8 +12,9 @@ that require declarations outside `Covered`.
 
 The standard axiom predicate exempts the exact signatures of `propext`,
 `Classical.choice` and `Quot.sound` with their canonical prerequisites.
-The standard-only admission witness exercises `Quot.sound`. Other axioms require a value in their declared type in every
-model of the preceding declarations that agrees with the earlier choices.
+One admitted history contains all three, with canonical Eq, Iff, Nonempty
+and the four quotient entries. Other axioms require a value in their declared
+type in every model of the preceding declarations that agrees with the earlier choices.
 A choice must allow the later choices. With only standard axioms, no record
 in the translated history can have type `∀ p : Prop, p`. If that history
 declares the canonical `False` eliminator, no record can have type `False`
@@ -26,6 +27,9 @@ admission and the protected List, String, Char and arithmetic primitives.
 Canonical Nat enables literal typing, reduction between literals and
 constructors, and the successor iota row with its natural-safety guard. A
 separate witness admits canonical List and reads both constructor pins.
+With canonical Eq and an unprotected enumeration, another witness shows
+that in every public model the recursor on either constructor computes
+its data-valued minor.
 
 The model reads declarations using con-leche's existing reader.
 `sorryAx` is not protected. An axiom with that name still needs an axiom
@@ -35,8 +39,10 @@ type but not its defining equation. Theorems and opaque declarations
 also contribute their types, not their values.
 
 These results concern term-level rules, not circuit execution, hashing or
-batch verification. The challenge header lists the premises not yet checked
-by Rust, including authentication of the complete `Quot.sound` record.
+batch verification. The challenge header lists the five premises not yet
+checked by Rust on main, including authentication of the complete
+`Quot.sound` record. Draft [PR #66](https://github.com/zksecurity/vlean/pull/66)
+implements them and is not merged. Rust already checks equation closure.
 
 Run the checks from the repository root.
 

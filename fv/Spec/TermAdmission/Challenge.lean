@@ -83,19 +83,26 @@ mutualFamilyWitness gives a public model of a covered two-member block.
 dependentAxiomsWitness chooses P to realize a later axiom of
 type P. universalAxiomCounterexample rules out a choice at ∀ p : Prop, p.
 standardAxiomsWitness admits canonical Quot.sound without asking for a value.
+allStandardAxiomsWitness admits all three standard axioms in one history,
+with their prerequisites and all four quotient entries.
+falseDeclarationWitness reaches canonical False for noFalseType.
+publicIotaWitness shows that in every public model of a history with
+canonical Eq and a user enumeration, the recursor at each constructor
+computes its data-valued minor.
 protectedPointWitness admits each supported protected point and a use of it.
 
-Admission premise not yet implemented in Rust     Rule
+Admission premise not yet implemented in Rust on main    Rule
 Read canonical Quot.mk                            QuotientStep for Quot.lift
 Authenticate the full standard Quot.sound axiom   Admits.point through Reserved.pointMatches
 Check the stripped annotation is a type           Opens.pi.typed, when changed
 Check opened index domains are types               IndexedFormerOpening.indexDomainSorts
-Close equations over recursor universes            FamilyStep.bodies
 Separate recursive fields from later domains and indices  RecursiveConstructor.shape (RecursiveSeparation)
 
-The mutual arm has the same opened-index, equation-closure and
-recursive-separation premises, in MutualFormerOpening.indexDomainSorts,
-FamilyStep.mutual and MutualConstructor.separation.
+Draft PR #66 implements the five premises above and is not merged.
+The mutual arm has the same opened-index and recursive-separation premises,
+in MutualFormerOpening.indexDomainSorts and MutualConstructor.separation.
+Equation closure is already enforced by the constructor's CloseLam and
+RecursorRuleCheck reads (rule/family.rs:917–928,1095–1101).
 
 The direct and empty paths are the cases in rule/inductive.rs. Its field
 axiom-set checks are outside the term-level abstraction.
@@ -136,7 +143,7 @@ theorem noUniversalType (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Conte
     {c : ConLeche.ConstantInfo} (declared : c ∈ ConLeche.constantsOf (translate h.declarations)) :
     c.type ≠ .forallE (.sort .zero) (.bvar 0) := by sorry
 
-/-- The prelude's False cannot be the type of a published constant. -/
+/-- The prelude's False cannot be the type of a translated record. -/
 theorem noFalseType (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
     (coverage : ∀ d ∈ h.declarations, Covered d)
     (standard : StandardAxiomsOnly h.declarations)
@@ -634,5 +641,45 @@ theorem binaryTreeEliminationWitness :
       Core.Red Γ.1 Γ.2 computed (.pi (call leaf) (call right)) ∧
       Core.Red Γ.1 Γ.2 (call leaf) prop ∧
       Core.Red Γ.1 Γ.2 (call right) (.pi (call leaf) (call leaf)) := by sorry
+
+/-- All three standard axioms and the four quotient entries occur in a single covered
+history with no nonstandard axioms. -/
+theorem allStandardAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ),
+      (∀ d ∈ h.declarations, Covered d) ∧ StandardAxiomsOnly h.declarations ∧
+      (∀ name ∈ [ConLeche.propextName, ConLeche.choiceName, ConLeche.quotSoundName],
+        ∃ p : Point, Declaration.point p ∈ h.declarations ∧ p.name = name ∧ p.value = .axiomDecl) ∧
+      (∀ k : QuotientPackage.Part, ∃ q : QuotientEntry,
+        Declaration.quotient q ∈ h.declarations ∧ q.part = k) ∧
+      (∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations))) := by sorry
+
+namespace PublicIotaWitness
+
+/-- A closed recursor application on the constructor of a user enum declared after canonical
+Eq. The motive `fun _ => Choice` is into `Sort 1`, so the values are data, not proofs. -/
+theorem publicIotaWitness (V : Type _) [ConLeche.SetTheory V] :
+    let name : ConLeche.Name := .str .anonymous "Choice"
+    let ch : ConLeche.Expr := .const name []
+    let lf : ConLeche.Expr := .const (name.str "left") []
+    let rt : ConLeche.Expr := .const (name.str "right") []
+    let recExpr : ConLeche.Expr := .const (name.str "rec") [.succ .zero]
+    let call (major : ConLeche.Expr) : ConLeche.Expr := .app (.app (.app (.app recExpr (.lam ch ch)) rt) lf) major
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (eqB choiceB : Families.Block),
+      h.declarations = [.family choiceB,.family eqB] ∧
+      (∀ d ∈ h.declarations, Covered d) ∧ StandardAxiomsOnly h.declarations ∧
+      let C (c : ConLeche.ConstantInfo) := c ∈ ConLeche.constantsOf (translate h.declarations)
+      ConLeche.DeclaresEq C ∧
+      (∃ caps, C (.indInfo ⟨name,[],.sort (.succ .zero)⟩ caps)) ∧
+      C (.ctorInfo ⟨name.str "left",[],ch⟩ 0 0 name) ∧
+      C (.ctorInfo ⟨name.str "right",[],ch⟩ 0 0 name) ∧
+      (∃ type k rules, rules.length = 2 ∧ C (.recInfo ⟨name.str "rec",[.num .anonymous 0],type⟩ 3 3 k rules)) ∧
+      (∃ model, ConLeche.IsModel V model C) ∧
+      ∀ model, ConLeche.IsModel V model C →
+        ∀ φ, ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ (call lf) =
+              ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ rt ∧
+            ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ (call rt) =
+              ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ lf := by sorry
+
+end PublicIotaWitness
 
 end VLean.TermAdmission
