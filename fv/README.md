@@ -26,8 +26,9 @@ Coverage includes ordinary points, four protected definitions, unprotected
 single-member and mutual families, canonical Eq, Bool, Nat and List, the four
 quotient declarations and canonical `Quot.sound`. It also covers the six
 structural Nat definitions `Nat.add`, `Nat.sub`, `Nat.mul`, `Nat.pow`,
-`Nat.beq` and `Nat.ble`. It excludes nested admission and the protected
-String, Char and well-founded arithmetic declarations.
+`Nat.beq` and `Nat.ble`, plus `Nat.shiftLeft`. It excludes nested admission,
+the protected String and Char declarations, and the other seven
+well-founded Nat definitions.
 Canonical Nat enables literal typing, reduction between literals and
 constructors, and the successor iota row with its natural-safety guard. A
 separate witness admits canonical List, reads both constructor pins and
@@ -61,7 +62,9 @@ con-leche checker verifies the structural definitions and their recurrence
 equations in a 33-declaration auxiliary. The history model reuses its exact
 authenticated records. The history must still contain every dependency
 of each pinned identity. The auxiliary supplies any guard dependencies
-that are not already required by that identity. The core rule
+that are not already required by that identity. A ten-declaration
+extension checks the pinned `Nat.shiftLeft` value and its two certificates
+and reuses the authenticated Mul and HMul records. The core rule
 soundness and locality results, and the internal model interfaces used to
 prove admission soundness, are under `Proof/`. They are not separate
 comparator challenges.
