@@ -6,43 +6,12 @@ import ConLeche.Kernel.NatOpPins
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.NatShiftLeftPrelude
-open ConLeche ConLeche.Frontend ConLeche.Model
+open ConLeche ConLeche.Model
 
-private def certificateInputs (ps : NatOpPinSet) (c : Name) : List Name :=
-  let keys (e : ConLeche.Expr) := (usedConstsGo {} #[] e).2
-  let statements := (divModCertStmts c).foldl
-    (fun acc (hs, e) => hs.foldl (fun a h => a ++ keys h) acc ++ keys e) #[]
-  (#[c] ++ (divModCertProofs ps c).foldl (fun a p => a ++ keys p) #[] ++ statements ++
-    (natOpDeps c).toArray ++ keys (divModDeclPin ps c) ++ ((divModTypePins ps c).map (·.1)).toArray).toList
-
-private def normalize (d : Declaration) : Declaration :=
-  match StructuralPrelude.positional d with
-  | .defnDecl cv value hint =>
-    match Core.Admission.Reserved.record cv.name with
-    | some (.defnDecl pinned _ pinnedHint) =>
-      .defnDecl (cv.atLps pinned.levelParams)
-        (value.instantiateLevelParams cv.levelParams (pinned.levelParams.map .param)) pinnedHint
-    | _ => .defnDecl cv value hint
-  | c => c
-
-private def extensionOfExport : Except (CheckError × Nat) (List Declaration) := do
-  let existing := StructuralPrelude.declarations.flatMap Declaration.names
-  let raw ← parseExportD (include_str "../../../tests/lean/NatArithmetic.ndjson")
-  let mut wanted := certificateInputs natOpPinSet_v1 natShiftLeftName
-  let mut selected := #[]
-  for d in raw.decls.reverse do
-    if d.names.any wanted.contains && !(d.names.any existing.contains) then
-      selected := selected.push d
-      wanted := d.usedConsts.toList ++ wanted
-  return selected.reverse.toList.map normalize
-
-open Lean in
-elab "shiftLeftDeclarations%" : term => do
-  let .ok ds := extensionOfExport | throwError "could not select Nat.shiftLeft declarations"
-  return Lean.toExpr ds
-
-set_option maxRecDepth 100000 in
-def declarations : List Declaration := shiftLeftDeclarations%
+/-- The shift certificate prefix immediately follows the structural one. -/
+def declarations : List Declaration :=
+  let input := ArithmeticCertificateData.declarations.toList.drop StructuralPrelude.declarations.length
+  input.take (input.findIdx (fun d => d.names.contains natShiftLeftName) + 1)
 
 private def run : CheckM Env := declarations.foldlM
   (checkDecl .verified (pureOps .verified) [natOpPinSet_v1]) StructuralPrelude.environment

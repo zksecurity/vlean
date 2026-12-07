@@ -3,41 +3,20 @@ small basis, including its List records. Use the same positional universe
 names as the history model and keep just the requested export dependencies. -/
 import Proof.TermAdmission.SmallBasis
 import ConLeche.Model.IndTier
-import ConLeche.Frontend.Prelude
+import Spec.ArithmeticCertificate.Data
 import Lean
 
 namespace VLean.TermAdmission.StructuralPrelude
-open ConLeche ConLeche.Frontend ConLeche.Model
+open ConLeche ConLeche.Model
 
 def names : List Name :=
   [natPredName, natAddName, natSubName, natMulName, natPowName, natBeqName, natBleName, boolTrueName, boolFalseName]
 
-/-- Selection only supplies data. The kernel checks the entire resulting
-declaration fold and the lookups in its output below. -/
-def positional (d : Declaration) : Declaration :=
-  let formals (cv : ConstantVal) := VLean.Core.Families.familyFormals cv.levelParams.length
-  let body (cv : ConstantVal) (e : ConLeche.Expr) := e.instantiateLevelParams cv.levelParams ((formals cv).map .param)
-  match d with
-  | .defnDecl cv value hint => .defnDecl (cv.atLps (formals cv)) (body cv value) hint
-  | .thmDecl cv value => .thmDecl (cv.atLps (formals cv)) (body cv value)
-  | .axiomDecl cv => .axiomDecl (cv.atLps (formals cv))
-  | .opaqueDecl cv value => .opaqueDecl (cv.atLps (formals cv)) (body cv value)
-  | .indDecl cs np =>
-    let n := cs.head!.toConstantVal.levelParams.length
-    .indDecl (cs.map fun ci => ci.atLps (if ci.toConstantVal.levelParams.length = n + 1 then
-      VLean.Core.Families.motiveFormal :: VLean.Core.Families.familyFormals n else VLean.Core.Families.familyFormals n)) np
-  | .quotDecl _ _ => d
-
-def dependencies : Except (CheckError × Nat) (Array Declaration) := do
-  let raw ← parseExportD (include_str "../../../tests/lean/NatArithmetic.ndjson")
-  let mut wanted := names
-  let mut selected := #[]
-  for d in raw.decls.reverse do
-    if d.names.any wanted.contains then
-      selected := selected.push d
-      wanted := d.usedConsts.toList ++ wanted
-  let basis := SmallBasis.declarations.flatMap Declaration.names
-  return SmallBasis.declarations.toArray ++ (selected.reverse.filter (fun d => !(d.names.any basis.contains))).map positional
+/-- The generator writes the small basis and structural closure first.
+The end of the prefix is the last structural declaration, Nat.pow. -/
+def declarations : List Declaration :=
+  let input := ArithmeticCertificateData.declarations.toList
+  input.take (input.findIdx (fun d => d.names.contains natPowName) + 1)
 
 section
 deriving instance Lean.ToExpr for ConLeche.Name
@@ -55,21 +34,11 @@ deriving instance Lean.ToExpr for ConLeche.Declaration
 deriving instance Lean.ToExpr for ConLeche.ProjTable
 deriving instance Lean.ToExpr for ConLeche.Env
 
-open Lean in
-elab "structuralDeclarations%" : term => do
-  match dependencies with
-  | .error msg => throwError "reading arithmetic guard declarations: {repr msg}"
-  | .ok ds => return Lean.toExpr ds.toList
-
-set_option maxRecDepth 100000 in
-def declarations : List Declaration := structuralDeclarations%
-
 -- Quote the candidate environment once. The proof below checks it against
 -- the pure checker, so neither the elaborator nor native evaluation is an axiom.
 open Lean in
 elab "structuralEnvironment%" : term => do
-  let .ok ds := dependencies | throwError "could not read structural declaration input"
-  match checkDeclsPure .verified (pureOps .verified) [] ds.toList with
+  match checkDeclsPure .verified (pureOps .verified) [] declarations with
   | .error msg => throwError "checking structural declarations: {repr msg}"
   | .ok E => return Lean.toExpr E
 
