@@ -110,6 +110,44 @@ theorem recursive {roles : Roles} {ann : Nat → Option Nat} {before : Context} 
     rw [hdoms]; simp
   exact occursApp2 (indep _ mem)
 
+open ReservedNatLeShape in
+/-- Any admitted Nat.le block is recursive. -/
+theorem isRec {prior : List Core.Admission.Declaration} {Γ Δ : Context} {b : Block} {m : Member}
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (member : m ∈ b.members) (name : m.former.name = leName) (new : NewNames prior (.family b))
+    (matched : Reserved.blockMatches (canonical prior) b = true)
+    (inj : ∀ i j n, canonical prior i = some n → canonical prior j = some n → i = j)
+    (plain : Reserved.annotations (canonical prior) m.former.index ≠ some 2) : b.recursive = true := by
+  cases step with
+  | nonrecursive m' family _ _ _ _ _ =>
+    have same := List.mem_singleton.mp (family.single ▸ member)
+    subst m'
+    obtain ⟨refl,step',nat,sc,ident⟩ := leIdentity family.single name new matched inj
+    exact (recursive family ident plain).elim
+  | empty m' family _ _ _ _ =>
+    have same := List.mem_singleton.mp (family.single ▸ member)
+    subst m'
+    obtain ⟨refl,step',nat,sc,ident⟩ := leIdentity family.single name new matched inj
+    have h := family.noConstructors
+    rw [ident.ctors] at h
+    contradiction
+  | direct m' family _ _ _ _ =>
+    have same := List.mem_singleton.mp (family.single ▸ member)
+    subst m'
+    obtain ⟨refl,step',nat,sc,ident⟩ := leIdentity family.single name new matched inj
+    have := family.noParams
+    rw [ident.params] at this
+    exact absurd this (by decide)
+  | «mutual» _ family _ _ _ _ _ => exact (ReservedEquality.blockMatchNotSeveral matched family.several).elim
+  | directRecursive m' family _ _ _ _ =>
+    have same := List.mem_singleton.mp (family.single ▸ member)
+    subst m'
+    obtain ⟨refl,step',nat,sc,ident⟩ := leIdentity family.single name new matched inj
+    have := family.noParams
+    rw [ident.params] at this
+    exact absurd this (by decide)
+  | recursive m' family _ _ _ _ _ => exact family.recursive
+
 end NatLe
 
 end VLean.TermAdmission.CertificateIndexed
