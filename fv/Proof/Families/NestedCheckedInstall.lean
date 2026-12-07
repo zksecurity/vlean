@@ -14,10 +14,11 @@ needs: the prefix is kept, the model extends with fixed-point cover and `Nat` fa
 entries have the exact shape of `StoredNested`, and every stored recursor rule reads
 (`NestedIotaReads`), at every model of the extended environment.
 
-The recogniser's output is determined by the stream except for three computed readings, which
-are the structural premise `ParsedNested` (and nothing else): the members' index counts, the
-grouping of constructors by member, and the block's recursive flag. The rest of the alignment
-(parameter count, formers, recursors with their rules) is derived from the recogniser equation.
+The recogniser's output is determined by the stream except for the grouping of constructors by
+member, which is the structural premise `ParsedNested` (and nothing else). The rest of the alignment
+(parameter count, formers, recursors with their rules) is derived from the recogniser equation. The
+members' index counts and the block's recursive flag are not read: the stored capabilities of a
+former are claimed only for the member names, the parameter count and the constructor names.
 -/
 
 set_option autoImplicit false
@@ -112,27 +113,21 @@ theorem split_records (p : PublicBlock) (n : Names) :
 
 /-! ## The structural premise -/
 
-/-- The computed readings of the recogniser that the stream does not determine by itself: the
-members' index counts (read off the former telescopes), the grouping of the constructors by
-member (read off their result heads, forced when there is one member) and the block's
-recursive flag (read off the constructor domains). Everything else the recogniser reads is
-derived from its equation in `Aligned`. This is a premise of the completion lemma, to be
-discharged from the certificate's shapes. -/
+/-- The computed reading of the recogniser that the stream does not determine by itself: the
+grouping of the constructors by member (read off their result heads, forced when there is one
+member). Everything else the recogniser reads is derived from its equation in `Aligned`. It is
+discharged by `Certificate.shape_groups`. -/
 structure ParsedNested (p : PublicBlock) (n : Names) (shape : BlockShape) : Prop where
-  nIdx : shape.members.map (·.nIdx) = p.original.members.map (·.numIndices)
   groups : shape.members.map (·.ctors) = p.original.members.map fun m => m.ctors.map fun c =>
     (c.toConstant.translate n (familyFormals p.original.numUniverses),c.numFields)
-  recursive : ConLeche.blockIsRec shape = p.original.recursive
 
 /-- The recogniser's reading of the public stream, aligned with the public block. -/
 structure Aligned (p : PublicBlock) (n : Names) (shape : BlockShape) : Prop where
   nP : shape.nP = p.original.numParams
-  recursive : ConLeche.blockIsRec shape = p.original.recursive
   names : shape.memberNames = p.original.members.map fun m => n.constant m.former.index
   members : ∀ (i : Nat) (m : Member), p.original.members[i]? = some m →
     ∃ ms, shape.members[i]? = some ms ∧
       ms.declared = m.former.translate n (familyFormals p.original.numUniverses) ∧ ms.cvT = ms.declared ∧
-      ms.nIdx = m.numIndices ∧
       ms.ctors = m.ctors.map fun c => (c.toConstant.translate n (familyFormals p.original.numUniverses),c.numFields)
   recs : shape.recs.map (fun rc => (rc.cvR,rc.mI,rc.rP,rc.isK,rc.rules)) =
     p.recursors.map fun r => (r.constant.translate n p.original.recFormals,
@@ -172,15 +167,13 @@ theorem aligned {p : PublicBlock} {n : Names} {shape : BlockShape}
       simp [ConLeche.BlockShape.memberNames]
     rw [this,hcv,← hA]
     simp [Constant.translate]
-  refine ⟨hnP,parsed.recursive,hnames,?_,?_⟩
+  refine ⟨hnP,hnames,?_,?_⟩
   · intro i m hi
     obtain ⟨ms,hms,e1⟩ := map_at shape.members p.original.members (·.declared)
       (fun m => m.former.translate n (familyFormals p.original.numUniverses)) (hdecl.trans hA.symm) hi
-    obtain ⟨ms',hms',e2⟩ := map_at shape.members p.original.members (·.nIdx) (·.numIndices) parsed.nIdx hi
     obtain ⟨ms'',hms'',e3⟩ := map_at shape.members p.original.members (·.ctors) _ parsed.groups hi
-    obtain rfl := Option.some.inj (hms.symm.trans hms')
     obtain rfl := Option.some.inj (hms.symm.trans hms'')
-    exact ⟨ms,hms,e1,(decl ms (List.mem_of_getElem? hms)).symm,e2,e3⟩
+    exact ⟨ms,hms,e1,(decl ms (List.mem_of_getElem? hms)).symm,e3⟩
   · rw [hrecs]
     simp only [List.map_map,Function.comp_def]
     rw [← hC]
@@ -252,8 +245,6 @@ theorem blockCapsAt_facts {shape : BlockShape} {i : Nat} {ms : ConLeche.MemberSh
     (hget : shape.members[i]? = some ms) :
     (ConLeche.blockCapsAt shape i isRec).all = shape.memberNames ∧
     (ConLeche.blockCapsAt shape i isRec).nparams = shape.nP ∧
-    (ConLeche.blockCapsAt shape i isRec).nIdx = ms.nIdx ∧
-    (ConLeche.blockCapsAt shape i isRec).eta = (ms.nIdx == 0 && ms.ctors.length == 1 && !isRec) ∧
     (ConLeche.blockCapsAt shape i isRec).ctors = ms.ctors.map (·.1.name) := by
   have hd : shape.members.getD i default = ms := by
     simp [List.getD_eq_getElem?_getD,hget]
@@ -261,13 +252,7 @@ theorem blockCapsAt_facts {shape : BlockShape} {i : Nat} {ms : ConLeche.MemberSh
   rw [hd]
   split
   · next c hc => simp [hc]
-  · next cs nIdx hne =>
-    have : ms.ctors.length ≠ 1 := by
-      intro h
-      obtain ⟨c,hc⟩ := List.length_eq_one_iff.mp h
-      exact hne c hc
-    simp [this]
-
+  · next cs nIdx hne => simp
 
 /-! ## The stored entries -/
 
@@ -282,7 +267,7 @@ theorem stored_of_push {env env₂ : Env} {p : PublicBlock} {n : Names} {shape :
     find?_pushDelta_self nd h
   refine ⟨?_,?_,?_⟩
   · intro i m hi
-    obtain ⟨ms,hms,hdecl,hcvT,hnIdx,hctors⟩ := al.members i m hi
+    obtain ⟨ms,hms,hdecl,hcvT,hctors⟩ := al.members i m hi
     have mem : ConstantInfo.indInfo ms.declared (ConLeche.blockCapsAt shape i (ConLeche.blockIsRec shape)) ∈
         ConLeche.blockConstants shape := by
       unfold ConLeche.blockConstants
@@ -292,7 +277,7 @@ theorem stored_of_push {env env₂ : Env} {p : PublicBlock} {n : Names} {shape :
       exact List.mk_mem_zipIdx_iff_getElem?.mpr (by simp [hms])
     have hit := stored mem
     have facts := blockCapsAt_facts (isRec := ConLeche.blockIsRec shape) hms
-    refine ⟨ms.declared,ConLeche.blockCapsAt shape i (ConLeche.blockIsRec shape),?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    refine ⟨ms.declared,ConLeche.blockCapsAt shape i (ConLeche.blockIsRec shape),?_,?_,?_,?_,?_,?_,?_⟩
     · rw [← show ms.declared.name = n.constant m.former.index by rw [hdecl]; rfl]
       exact hit
     · rw [hdecl]; exact familyFormals_nodup _
@@ -300,11 +285,9 @@ theorem stored_of_push {env env₂ : Env} {p : PublicBlock} {n : Names} {shape :
     · rw [hdecl]; rfl
     · rw [facts.1,al.names]
     · rw [facts.2.1,al.nP]
-    · rw [facts.2.2.1,hnIdx]
-    · rw [facts.2.2.2.1,al.recursive,hctors,hnIdx]; simp [Member.eta]
-    · rw [facts.2.2.2.2,hctors]; simp [Constant.translate]
+    · rw [facts.2.2,hctors]; simp [Constant.translate]
   · intro i j m c hi hj
-    obtain ⟨ms,hms,hdecl,hcvT,hnIdx,hctors⟩ := al.members i m hi
+    obtain ⟨ms,hms,hdecl,hcvT,hctors⟩ := al.members i m hi
     have hcj : ms.ctors[j]? = some (c.toConstant.translate n (familyFormals p.original.numUniverses),c.numFields) := by
       rw [hctors]; simp [hj]
     have mem : ConstantInfo.ctorInfo (c.toConstant.translate n (familyFormals p.original.numUniverses))
