@@ -59,8 +59,9 @@ admission records are regenerated from `tests/lean/NatArithmetic.ndjson`,
 including the declaration identities the Rust addresses depend on. The pure
 con-leche checker verifies the structural definitions and their recurrence
 equations in a 33-declaration auxiliary. The history model reuses its exact
-authenticated records. None of its other declarations needs to appear in
-the history just to satisfy an arithmetic guard. The core rule
+authenticated records. The history must still contain every dependency
+of each pinned identity. The auxiliary supplies any guard dependencies
+that are not already required by that identity. The core rule
 soundness and locality results, and the internal model interfaces used to
 prove admission soundness, are under `Proof/`. They are not separate
 comparator challenges.
