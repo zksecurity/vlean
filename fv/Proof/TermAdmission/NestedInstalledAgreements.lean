@@ -438,14 +438,14 @@ theorem ctorArity_admits {xs : List Declaration} {Γ : Context} (h : Admits xs �
   | nested _ _ _ _ _ step ih => exact ctorArity_nested step ih
 
 
-/-- Every non-plain rule of an installed recursor of the block names a constructor whose level
-count is the number of levels the rule records. This is the one reading of a nested rule that no
-installed-environment invariant supplies: it needs the typing of the major's domain. -/
+/-- Every non-plain rule of an installed recursor of the block records as many levels as the family
+its constructor concludes in: the constructor stored at the rule's key has that family as parent. -/
 def FireLevels (n : Names) (E : ConLeche.Env) (p : PublicBlock) : Prop :=
   ∀ x ∈ p.recursors, ∀ cv mi rp ik rs, E.find? (n.constant x.constant.index) =
       some (.recInfo cv mi rp ik rs) →
     ∀ rl ∈ rs, ∀ lvls, ((∃ pins, rl.fire = .nested lvls pins) ∨ rl.fire = .levels lvls) →
-      ∀ cvC np nf T, E.find? rl.ctor = some (.ctorInfo cvC np nf T) → lvls.length = cvC.levelParams.length
+      ∀ cvC np nf C, E.find? rl.ctor = some (.ctorInfo cvC np nf C) →
+        ∀ cvT caps, E.find? C = some (.indInfo cvT caps) → lvls.length = cvT.levelParams.length
 
 theorem ctorOf_levels {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
     (cert : Certificate roles ann c p shadow layout aux after)
@@ -505,18 +505,21 @@ theorem item_agreement {roles ann c p shadow layout aux after} {n : Names} {E₀
   · obtain ⟨rl,first,fields,body⟩ := FamilySoundness.NestedPublicLookups.recItem_new stored inj keys h hit
     refine ⟨rl,first,fields,body,?_⟩
     intro c' ord cvC np nf cvT caps link hC hT us args
-    have hlen := ctorOf_levels cert old keep stored arity link hC hT
     obtain ⟨x,hx,item,hitem,hxi,-,hk,-⟩ := h
     have hrl := List.mem_of_find?_eq_some first
     have hctor : rl.ctor = n.constant k := by simpa using List.find?_some first
-    rw [← hlen]
     cases hf : rl.fire with
-    | plain => simp [ConLeche.recFireComparands,hf]
+    | plain =>
+      have hlen := ctorOf_levels cert old keep stored arity link hC hT
+      rw [← hlen]
+      simp [ConLeche.recFireComparands,hf]
     | nested lvls pins =>
-      have := fire x hx cv mi rp ik rs (hxi ▸ hit) rl hrl lvls (.inl ⟨pins,hf⟩) cvC np nf _ (hctor ▸ hC)
+      have := fire x hx cv mi rp ik rs (hxi ▸ hit) rl hrl lvls (.inl ⟨pins,hf⟩) cvC np nf _
+        (hctor ▸ hC) cvT caps hT
       simp [ConLeche.recFireComparands,hf,this]
     | levels lvls =>
-      have := fire x hx cv mi rp ik rs (hxi ▸ hit) rl hrl lvls (.inr hf) cvC np nf _ (hctor ▸ hC)
+      have := fire x hx cv mi rp ik rs (hxi ▸ hit) rl hrl lvls (.inr hf) cvC np nf _
+        (hctor ▸ hC) cvT caps hT
       simp [ConLeche.recFireComparands,hf,this]
 
 
@@ -607,6 +610,14 @@ structure Installed (n : Names) (E₀ E : ConLeche.Env) (p : PublicBlock) (shape
   recursive : ConLeche.blockIsRec shape = p.original.recursive
   constNames : ((ConLeche.blockConstants shape).map (·.name)).Nodup
   wf : ConLeche.EnvWF E
+  /-- the block's accepted run -/
+  run : ConLeche.Semantics.BlockRun E₀ (records p n) shape E
+  /-- each recursor is stored with the rules the install computes -/
+  fires : ∀ rc ∈ shape.recs, E.find? rc.cvR.name =
+    some (.recInfo rc.cvR rc.mI rc.rP rc.isK (rc.rules.map ({ · with fire := ConLeche.recFire shape rc })))
+  /-- the accepted rule reads of each stored recursor -/
+  reads : ∀ rc ∈ shape.recs, ConLeche.RecReads E.find?
+    (.recInfo rc.cvR rc.mI rc.rP rc.isK (rc.rules.map ({ · with fire := ConLeche.recFire shape rc })))
 
 theorem Installed.memberNames_nodup {n E₀ E p shape} (h : Installed n E₀ E p shape) :
     (shape.members.map (·.declared.name)).Nodup := by
