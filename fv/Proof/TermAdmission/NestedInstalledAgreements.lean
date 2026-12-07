@@ -213,4 +213,82 @@ theorem environment_agreement {roles ann c p shadow layout aux after} {n : Names
       exact ⟨cv,hint,keep _ _ hit⟩
     · exact absurd hn hnn
 
+
+theorem kept_of_hasType {Γ : Context} {n : Names} {E₀ E : ConLeche.Env}
+    (old : EnvironmentAgreement Γ.1 n E₀) (keep : Keeps E₀ E) {i : Nat} (h : HasType Γ i) :
+    E.find? (n.constant i) = E₀.find? (n.constant i) := by
+  obtain ⟨u,t,q,ht⟩ := h
+  obtain ⟨ci,hit,_⟩ := old.typeLookup _ _ _ _ ht
+  rw [hit]
+  exact keep _ _ hit
+
+theorem recursor_newIdx {p : PublicBlock} {x : RecursorRecord} (hx : x ∈ p.recursors) :
+    NewIdx p x.constant.index := by
+  unfold PublicBlock.recursors at hx
+  rcases List.mem_append.mp hx with hx | hx
+  · obtain ⟨m,hm,rfl⟩ := List.mem_map.mp hx
+    obtain ⟨i,hi⟩ := List.getElem?_of_mem hm
+    exact .inl ⟨⟨m.recursor,.recursor i,p.original.numUniverses + p.original.large.toNat⟩,
+      List.mem_append_right _ (List.mem_map.mpr ⟨(m,i),List.mk_mem_zipIdx_iff_getElem?.mpr hi,rfl⟩),rfl⟩
+  · exact .inr ⟨x,hx,rfl⟩
+
+theorem quotient_agreements {roles ann c p shadow layout aux after} {n : Names} {E₀ : ConLeche.Env}
+    (cert : Certificate roles ann c p shadow layout aux after)
+    (rolesNone : ∀ e ∈ p.original.entries, roles p.original e.position = none)
+    (old : Agreements c.before.1 c.before.2 n E₀) :
+    QuotientLiftAgreement (p.published (markPrivate c.before c.hidden) roles).1 n ∧
+    QuotientIndAgreement (p.published (markPrivate c.before c.hidden) roles).1 n := by
+  let B := markPrivate c.before c.hidden
+  refine ⟨⟨?_,?_⟩,⟨?_⟩⟩
+  · rintro i prov ⟨hk,hq,ht⟩
+    rcases published_type_split cert roles ht with ⟨hold,hnn⟩ | hn
+    · have cols := published_old_columns p B roles hnn
+      rw [cols.1] at hk
+      rw [cols.2.2.2.2.2.2.2.1] at hq
+      rw [cols.2.2.2.2.2.2.2.2.1] at hold
+      exact old.quotientLift.liftLookup i prov ⟨hk,hq,hold⟩
+    · rw [(published_new_columns p B roles rolesNone hn).2.2.2.2.2] at hq
+      cases hq
+  · rintro i prov ⟨hk,hq,ht⟩
+    rcases published_type_split cert roles ht with ⟨hold,hnn⟩ | hn
+    · have cols := published_old_columns p B roles hnn
+      rw [cols.1] at hk
+      rw [cols.2.2.2.2.2.2.2.1] at hq
+      rw [cols.2.2.2.2.2.2.2.2.1] at hold
+      exact old.quotientLift.mkLookup i prov ⟨hk,hq,hold⟩
+    · rw [(published_new_columns p B roles rolesNone hn).2.2.2.2.2] at hq
+      cases hq
+  · intro i prov hk hq ht
+    rcases published_type_split cert roles ht with ⟨hold,hnn⟩ | hn
+    · have cols := published_old_columns p B roles hnn
+      rw [cols.1] at hk
+      rw [cols.2.2.2.2.2.2.2.1] at hq
+      rw [cols.2.2.2.2.2.2.2.2.1] at hold
+      exact old.quotientInd.indLookup i prov hk hq hold
+    · rw [(published_new_columns p B roles rolesNone hn).2.2.2.2.2] at hq
+      cases hq
+
+theorem published_recK (p : PublicBlock) (before : Context) (roles : Roles) (r np q : Nat) :
+    (p.published before roles).2.recK r np q ↔
+      before.2.recK r np q ∨
+      ∃ m ∈ p.original.members, m.recursor.index = r ∧ m.isK = true ∧ np = p.original.numParams := Iff.rfl
+
+theorem recursorK_agreement {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
+    (cert : Certificate roles ann c p shadow layout aux after)
+    (old : Agreements c.before.1 c.before.2 n E₀) (owners : OwnersTyped c.before) (keep : Keeps E₀ E) :
+    RecursorKAgreement (p.published (markPrivate c.before c.hidden) roles).1
+      (p.published (markPrivate c.before c.hidden) roles).2 n E := by
+  intro r pre i q np data hk cv ik rules hit
+  rcases (published_recK p (markPrivate c.before c.hidden) roles r np q).mp hk with hk | ⟨m,hm,_,hK,_⟩
+  · have hold : HasType c.before r := owners.recK r np q hk
+    have hnn := old_not_new cert hold
+    rcases (FamilySoundness.NestedPublicLookups.published_recData p (markPrivate c.before c.hidden) roles
+      r pre i q).mp data with data | ⟨x,hx,hidx,_⟩
+    · rw [kept_of_hasType old.environment keep hold] at hit
+      exact old.recursorK r pre i q np data hk cv ik rules hit
+    · exact absurd (hidx ▸ recursor_newIdx hx) hnn
+  · have := (cert.originalNames m hm).2
+    rw [this] at hK
+    cases hK
+
 end VLean.TermAdmission.NestedAgreements
