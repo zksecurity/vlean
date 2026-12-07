@@ -7,7 +7,7 @@ open CoreSoundness Locality ConLeche.Sem ConLeche.Model
 
 -- Forward preservation of the former's references through every optional
 -- reduction and opening. A fresh annotation is a subterm of its domain.
-theorem Opens.parameterReferences {Γ : Context} {ann : Nat → Option Nat} {raw : Bool} {K : Nat → Prop}
+theorem OpensWith.parameterReferences {Γ : Context} {ann : Nat → Option Nat} {raw : Bool} {K : Nat → Prop}
     (cl : Locality.Closed Γ.1 Γ.2 K) {t z : Expr} {xs ds : List Expr}
     (h : Opens ann Γ raw 0 t xs ds z) (ht : Kept K t) : ∀ x ∈ xs, Kept K x := by
   generalize eq : 0 = shared at h

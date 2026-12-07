@@ -44,7 +44,7 @@ theorem buildSequentialOnBasis {V : Type _} [ConLeche.SetTheory V] {xs : List De
     {final : Families.Context} (hist : Admits xs final)
     (ax : Sequential V xs.reverse [] (fun _ _ => ConLeche.SetTheory.empty))
     (points : ∀ p, Declaration.point p ∈ xs → p.name ∈ Reserved.protectedNames → p.name ∈ PointNames)
-    (families : ∀ a, FamilyExtensions V xs a env) :
+    (families : ∀ a, FamilyExtensions V xs a env) (noNested : NoNested xs) :
     ∃ a, Nonempty (HistoryModel V xs final (basisNames xs) a env) := by
   obtain ⟨initial,initialCover⟩ := modeled V
   suffices fold : ∀ {prior before}, Admits prior before → ∀ {rest}, xs.reverse = prior.reverse ++ rest →
@@ -102,5 +102,9 @@ theorem buildSequentialOnBasis {V : Type _} [ConLeche.SetTheory V] {xs : List De
     obtain ⟨a,s,next⟩ := ih prevOrder
     obtain ⟨installed⟩ := families a (prefixSuffix order) prev fresh names auth step s
     exact ⟨a,installed,by simpa only [Sequential] using next⟩
+
+  | @nested prior after p c shadow layout aux _ _ _ _ _ _ _ =>
+    intro rest order
+    exact (noNested.rejectSuffix (prefixSuffix order)).elim
 
 end VLean.TermAdmission.SmallBasis

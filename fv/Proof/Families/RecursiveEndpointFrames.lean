@@ -260,7 +260,7 @@ theorem openedWorldAvailable : ∀ (vars : List Expr) (w : World) (q : Nat),
       · exact Or.inl old
       · exact Or.inr ⟨i+1,B,hit⟩
 
-theorem Opens.argDepths {ann Γ raw shared t args domains cursor} (opening : Opens ann Γ raw shared t args domains cursor)
+theorem OpensWith.argDepths {ann Γ raw shared t args domains cursor} (opening : Opens ann Γ raw shared t args domains cursor)
     (ok : Nat → Prop) (each : ∀ x ∈ args, ok (localDepth x)) : ArgDepths ok args domains := by
   induction opening with
   | nil => trivial
@@ -272,7 +272,7 @@ theorem Opens.argDepths {ann Γ raw shared t args domains cursor} (opening : Ope
 full constructor telescope: the endpoint is typed after every fitting
 argument sequence, the closure reads only earlier locals, and the actual
 domains and endpoint have no loose bound variables. -/
-theorem Opens.fieldEndpoint {ann Γ p t z vars domains}
+theorem OpensWith.fieldEndpoint {ann Γ p t z vars domains}
     (opening : Opens ann Γ true p t vars domains z)
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
     {n : Names} (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) {φ : ConLeche.Name → Nat}
@@ -292,7 +292,7 @@ theorem Opens.fieldEndpoint {ann Γ p t z vars domains}
   let current := openedWorld emptyWorld (vars.take k)
   let compact := openedValues ConLeche.σ₀ 0 values
   have atField := opening.fieldFormed m ag formed shared k D hit values fit
-  have lengths : domains.length = vars.length := Opens.domainLength opening
+  have lengths : domains.length = vars.length := OpensWith.domainLength opening
   have valid : k < vars.length := lengths ▸ (List.getElem?_eq_some_iff.mp hit).1
   have selectedCount : (vars.take k).length = k := by simp [Nat.min_eq_left (Nat.le_of_lt valid)]
   have same : ∀ d, current.available d → compact (current.index d) = source d := by

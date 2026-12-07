@@ -8,7 +8,7 @@ open ConLeche.SetTheory ConLeche.SetTheory.Tower
 
 /-- Read a selected field view at its original local depths. The
 semantic equation is required only at formed, fitting valuations. -/
-theorem Opens.rawActualValue {ann Γ mode t cursor terminal args domains}
+theorem OpensWith.rawActualValue {ann Γ mode t cursor terminal args domains}
     (opening : Opens ann Γ mode 0 t args domains cursor) (reduce : Reduces Γ cursor terminal)
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
     {n : Names} (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) {φ : ConLeche.Name → Nat}
@@ -109,7 +109,7 @@ theorem RecursiveFieldView.walkedValue {ann Γ b member params depth domain term
 /-- Closing a selected view leaves only the locals available before its
 argument telescope. Dependencies inside carried annotations are ignored
 by the same term-level test used for separation. -/
-theorem Opens.walkedAvailable {ann Γ mode t cursor terminal args domains}
+theorem OpensWith.walkedAvailable {ann Γ mode t cursor terminal args domains}
     (opening : Opens ann Γ mode 0 t args domains cursor) (reduce : Reduces Γ cursor terminal)
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
     {n : Names} (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env)

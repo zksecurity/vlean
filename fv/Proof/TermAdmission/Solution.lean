@@ -42,6 +42,7 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h
   obtain ⟨a,⟨s⟩⟩ := SmallBasis.buildSequentialOnBasis h.reaches ax
     (fun p mem => coverage (.point p) mem)
     (SmallBasis.familyExtensions h.reaches (fun b mem => coverage (.family b) mem))
+    (fun p mem => coverage (.nested p) mem)
   obtain ⟨types,full,consistent⟩ := s.claims
   exact ⟨a,_,s.env,s.model,s.interprets,types,s.agreements,full,consistent⟩
 

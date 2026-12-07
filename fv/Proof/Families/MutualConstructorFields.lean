@@ -92,7 +92,7 @@ theorem MutualConstructor.fieldTelescopeOfFormer {Γ ΓF ΓR : Context}
   exact ctor.fieldTelescope ctorClosed n m staged φ locals
 
 -- The field bound as BoundedFields over the raw constructor telescope, with the
--- parameters still bound: the form `Opens.fieldUniverse` produces.
+-- parameters still bound: the form `OpensWith.fieldUniverse` produces.
 theorem MutualConstructor.boundedFields {ΓF ΓR : Context}
     {ann : Nat → Option Nat} {b : Block} {L : MutualLayout} {member : Member} {motive : Expr}
     {c : Constructor} {cl : MutualConstructorLayout}

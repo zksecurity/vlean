@@ -6,9 +6,9 @@ namespace VLean.Core.Families
 open CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem ConLeche.SetModel
 open ConLeche.SetTheory ConLeche.SetTheory.Tower
 
-/-- `Opens.fieldEndpoint` for any field view: it uses only the view's
+/-- `OpensWith.fieldEndpoint` for any field view: it uses only the view's
 argument opening and endpoint reduction. -/
-theorem Opens.fieldEndpointOf {ann Γ p t z vars domains}
+theorem OpensWith.fieldEndpointOf {ann Γ p t z vars domains}
     (opening : Opens ann Γ true p t vars domains z)
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
     {n : Names} (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) {φ : ConLeche.Name → Nat}
@@ -28,7 +28,7 @@ theorem Opens.fieldEndpointOf {ann Γ p t z vars domains}
   let current := openedWorld emptyWorld (vars.take k)
   let compact := openedValues ConLeche.σ₀ 0 values
   have atField := opening.fieldFormed m ag formed shared k D hit values fit
-  have lengths : domains.length = vars.length := Opens.domainLength opening
+  have lengths : domains.length = vars.length := OpensWith.domainLength opening
   have valid : k < vars.length := lengths ▸ (List.getElem?_eq_some_iff.mp hit).1
   have selectedCount : (vars.take k).length = k := by simp [Nat.min_eq_left (Nat.le_of_lt valid)]
   have same : ∀ d, current.available d → compact (current.index d) = source d := by

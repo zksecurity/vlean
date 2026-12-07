@@ -17,7 +17,7 @@ def binderDomains (n : Names) (w : World) : List Expr → List ConLeche.Expr
   | .fvar d a :: xs => term n w.index a :: binderDomains n (w.bind d) xs
   | _ :: xs => binderDomains n w xs
 
-theorem Opens.binderCount {annotations Γ raw shared t xs ds z}
+theorem OpensWith.binderCount {annotations Γ raw shared t xs ds z}
     (h : Opens annotations Γ raw shared t xs ds z) (n : Names) (w : World) :
     (binderDomains n w xs).length = xs.length := by
   induction h generalizing w with
@@ -36,7 +36,7 @@ private theorem redScope {a b : Expr} (red : Reduces Γ a b) (m : EnvModel V env
       ag.projectionBodies ag.structureEta ag.recursor ag.recursorDomain ag.recursorK
       ag.quotientLift ag.quotientInd hr).scope P sa
 
-theorem Opens.domainFrames (h : Opens annotations Γ raw 0 t xs ds z)
+theorem OpensWith.domainFrames (h : Opens annotations Γ raw 0 t xs ds z)
     (m : EnvModel V env) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env)
     (w : World) (sc : Scoped w.available t) (fr : Frame w.depth (term n w.index t)) :
     ∀ k a, (binderDomains n w xs)[k]? = some a → Frame (w.depth + k) a := by
@@ -76,7 +76,7 @@ def openedValues (σ : Nat → V) (k : Nat) : List V → Nat → V
 
 /-- A telescope can be read with any justified interpretation of its endpoint.
 The endpoint check only needs to hold under fitting earlier variables. -/
-theorem Opens.readTelescope (h : Opens annotations Γ raw 0 t xs ds z)
+theorem OpensWith.readTelescope (h : Opens annotations Γ raw 0 t xs ds z)
     (m : EnvModel V env) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env)
     (φ : ConLeche.Name → Nat) (w : World) (σ : Nat → V) (sc : Scoped w.available t)
     (fr : Frame w.depth (term n w.index t)) (ok : FvarsOk m.M φ σ (term n w.index t))
@@ -162,7 +162,7 @@ def actualDomains (n : Names) (w : World) : List Expr → List Expr → List Con
 /-- The selected reduct's actual Pi domains give the same telescope
 semantics as the carried annotations; the annotation conversion is used
 only to justify the valuation in the opened body. -/
-theorem Opens.readActualTelescope (h : Opens annotations Γ raw 0 t xs ds z)
+theorem OpensWith.readActualTelescope (h : Opens annotations Γ raw 0 t xs ds z)
     (m : EnvModel V env) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env)
     (φ : ConLeche.Name → Nat) (w : World) (σ : Nat → V) (sc : Scoped w.available t)
     (fr : Frame w.depth (term n w.index t)) (ok : FvarsOk m.M φ σ (term n w.index t))
@@ -239,7 +239,7 @@ theorem Opens.readActualTelescope (h : Opens annotations Γ raw 0 t xs ds z)
 
 /-- Actual domains and the opened cursor have no loose bound variables,
 including at prefixes that admit no valuation. -/
-theorem Opens.actualDomainFrames (h : Opens annotations Γ raw 0 t xs ds z)
+theorem OpensWith.actualDomainFrames (h : Opens annotations Γ raw 0 t xs ds z)
     (m : EnvModel V env) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env)
     (w : World) (sc : Scoped w.available t) (fr : Frame w.depth (term n w.index t)) :
     (∀ a ∈ ds, a.lbr = 0) ∧ Scoped (openedWorld w xs).available z ∧
@@ -272,7 +272,7 @@ theorem Opens.actualDomainFrames (h : Opens annotations Γ raw 0 t xs ds z)
       omega
     · exact loose a mem
 
-theorem Opens.formerValue (h : Opens annotations Γ raw 0 t xs ds z) (endSort : Reduces Γ z (.sort u))
+theorem OpensWith.formerValue (h : Opens annotations Γ raw 0 t xs ds z) (endSort : Reduces Γ z (.sort u))
     (m : EnvModel V env) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env)
     (φ : ConLeche.Name → Nat) (w : World) (σ : Nat → V) (sc : Scoped w.available t)
     (fr : Frame w.depth (term n w.index t)) (ok : FvarsOk m.M φ σ (term n w.index t))

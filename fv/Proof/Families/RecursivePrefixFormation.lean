@@ -4,13 +4,13 @@ set_option autoImplicit false
 namespace VLean.Core.Families
 open CoreSoundness ConLeche.Model ConLeche.Model.Rules ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
-theorem Opens.domainLength {ann Γ raw p t z vars domains}
+theorem OpensWith.domainLength {ann Γ raw p t z vars domains}
     (opening : Opens ann Γ raw p t vars domains z) : domains.length = vars.length := by
   induction opening <;> simp_all
 
 /-- Each constructor field domain is formed at every fitting prefix.
 No value is requested for a later domain, which may be empty. -/
-theorem Opens.fieldFormed {ann Γ p t z vars domains} (opening : Opens ann Γ true p t vars domains z)
+theorem OpensWith.fieldFormed {ann Γ p t z vars domains} (opening : Opens ann Γ true p t vars domains z)
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
     {n : Names} (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) {φ : ConLeche.Name → Nat}
     {w : World} {σ : Nat → V} (formed : FormedAt m.M φ n w σ t)
@@ -44,7 +44,7 @@ theorem Opens.fieldFormed {ann Γ p t z vars domains} (opening : Opens ann Γ tr
             cases p with
             | zero => trivial
             | succ _ => exact shared.2 value inCarried
-          have domainCount : ds.length = xs.length := Opens.domainLength tail
+          have domainCount : ds.length = xs.length := OpensWith.domainLength tail
           have beforeEnd : i ≤ xs.length := by
             have tailHit : ds[i]? = some D := hit
             have bound := (List.getElem?_eq_some_iff.mp tailHit).1

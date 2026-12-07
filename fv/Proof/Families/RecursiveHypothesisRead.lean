@@ -233,7 +233,7 @@ theorem RecursiveCallInfo.hypothesisValue {ann Γ b member params depth motive r
   have atField := opening.rawTelescope.fieldFormed m (agreementsAtFormals (Γ := Γ) ag b.recFormals) formed
     (by simpa using shared) k info.domain atAll values fit
   have lengths : (opening.paramDomains ++ opening.fieldDomains).length = (params ++ opening.fields).length :=
-    Opens.domainLength opening.rawTelescope
+    OpensWith.domainLength opening.rawTelescope
   have selectedCount : ((params ++ opening.fields).take k).length = k := by
     simp only [List.length_take,List.length_append]; omega
   have same := openedValuesSame ((params ++ opening.fields).take k) values emptyWorld ConLeche.σ₀ σ

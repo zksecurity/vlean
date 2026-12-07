@@ -8,7 +8,7 @@ open VLean.CoreSoundness
 
 -- Constructor telescopes use the same annotated variables when selecting
 -- the raw domains and when instantiating the return type.
-theorem Opens.constructorTelescope {Γ : Context} {t z : Expr} {xs ds : List Expr}
+theorem OpensWith.constructorTelescope {Γ : Context} {t z : Expr} {xs ds : List Expr}
     {annotations : Nat → Option Nat} {shared : Nat}
     (h : Opens annotations Γ true shared t xs ds z) (n : Names) (index : Nat → Nat) :
     ConLeche.instPisWith (xs.map (term n index)) (term n index t) = some (term n index z) ∧

@@ -29,7 +29,7 @@ theorem buildSequentialHistory {V : Type _} [ConLeche.SetTheory V] {xs : List De
     {final : Families.Context} (hist : Admits xs final)
     (ax : Sequential V xs.reverse [] (fun _ _ => ConLeche.SetTheory.empty))
     (points : ∀ p, Declaration.point p ∈ xs → p.name ∈ Reserved.protectedNames → PointInstallName p.name)
-    (families : ∀ a, FamilyExtensions V xs a .empty) :
+    (families : ∀ a, FamilyExtensions V xs a .empty) (noNested : NoNested xs) :
     ∃ a, Nonempty (HistoryModel V xs final (namesFor xs) a .empty) := by
   suffices fold : ∀ {prior before}, Admits prior before → ∀ {rest}, xs.reverse = prior.reverse ++ rest →
       ∃ (a : Nat → List Nat → V) (_ : HistoryModel V prior before (namesFor xs) a .empty),
@@ -85,5 +85,9 @@ theorem buildSequentialHistory {V : Type _} [ConLeche.SetTheory V] {xs : List De
     obtain ⟨a,s,next⟩ := ih prevOrder
     obtain ⟨installed⟩ := families a (prefixSuffix order) prev fresh names auth step s
     exact ⟨a,installed,by simpa only [Sequential] using next⟩
+
+  | @nested prior after p c shadow layout aux _ _ _ _ _ _ _ =>
+    intro rest order
+    exact (noNested.rejectSuffix (prefixSuffix order)).elim
 
 end VLean.TermAdmission

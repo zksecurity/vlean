@@ -164,7 +164,7 @@ theorem MutualOpening.callIndexFit {b L i member c cl Γ names}
     have depthCurrent : current.depth = 0 + vars.length := openedWorldDepth vars emptyWorld allF
     have varsLength : L.params.length ≤ vars.length := by
       have total : (cl.paramDomains ++ cl.domains).length = (L.params ++ cl.fields).length :=
-        Opens.domainLength opening.rawTelescope
+        OpensWith.domainLength opening.rawTelescope
       have := (List.getElem?_eq_some_iff.mp atAll).1
       simp only [vars,List.length_take]
       omega

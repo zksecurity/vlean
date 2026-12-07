@@ -53,7 +53,7 @@ theorem IndexedFrame.alignFormer {roles ann Γ b m roles' ann' Γ' b' m'}
   have tyA := translatedShift b n r a.former.shift
   have tyB := translatedShift b' n' r' b₁.former.shift
   have same : term ns r a.shifted = term ns' r' b₁.shifted := tyA.trans (identity.trans tyB.symm)
-  obtain ⟨vars,_,terminals⟩ := Opens.translateUnique (n := ns) (n' := ns') wrappers oa ob same positions rfl
+  obtain ⟨vars,_,terminals⟩ := OpensWith.translateUnique (n := ns) (n' := ns') wrappers oa ob same positions rfl
   rw [List.map_append,List.map_append] at vars
   have firstLen : (a.params.map (term ns r)).length = (b₁.params.map (term ns' r')).length := by
     simp [a.former.paramCount,b₁.former.paramCount,paramsEq]

@@ -25,6 +25,9 @@ private theorem namesDistinct {xs Γ} (h : Admits xs Γ) : ((historyEntries xs).
   | family _ _ names _ step ih =>
     exact cons names
       (by simpa [Declaration.constants,List.map_map,Function.comp_def] using familyNamesDistinct step) ih
+  | nested _ _ names _ _ step ih =>
+    exact cons names (by simpa [Declaration.constants,List.map_map,Function.comp_def]
+      using step.publicNamesDistinct) ih
 
 private theorem typeAtPublish {Γ : Context} {j ar t v k prim eager elim sp qp i} :
     HasType (publish Γ j ar t v k prim eager elim sp qp) i ↔ HasType Γ i ∨ i = j := by
@@ -66,6 +69,11 @@ theorem typeInHistory {xs Γ} (h : Admits xs Γ) (i : Nat) :
   | family _ _ _ _ step ih =>
     rw [familyResult step]
     simp only [typeAtFamily,join,ih]
+    simp only [Declaration.constants,List.mem_map,Prod.mk.injEq]
+    grind
+  | @nested prior after p c shadow layout aux _ _ _ _ _ step ih =>
+    rw [step.publication,nestedType,join]
+    refine or_congr ih ?_
     simp only [Declaration.constants,List.mem_map,Prod.mk.injEq]
     grind
 
@@ -120,6 +128,13 @@ theorem canonicalSuffix {xs past Γ} (h : Admits xs Γ) (suffix : past <:+ xs)
       rintro _ h
       obtain ⟨e,he,rfl⟩ := List.mem_map.mp h
       exact fresh e he
+  | nested prev _ _ _ _ step ih =>
+    rcases List.suffix_cons_iff.mp suffix with rfl | earlier
+    · exact hit
+    · apply canonicalEarlier prev _ (ih earlier)
+      rintro _ h
+      obtain ⟨v,hv,rfl⟩ := List.mem_map.mp h
+      exact nestedFresh step hv
 
 /-- Even a failed identity comparison is permanent at an allocated index. -/
 theorem canonicalAtPublished {xs past Γ} (h : Admits xs Γ) (suffix : past <:+ xs)
@@ -153,6 +168,13 @@ theorem canonicalAtPublished {xs past Γ} (h : Admits xs Γ) (suffix : past <:+ 
     · rfl
     · refine (one prev earlier ?_).trans (ih earlier)
       rintro _ h; obtain ⟨e,he,rfl⟩ := List.mem_map.mp h; exact fresh e he
+  | nested prev _ _ _ _ step ih =>
+    rcases List.suffix_cons_iff.mp suffix with rfl | earlier
+    · rfl
+    · refine (one prev earlier ?_).trans (ih earlier)
+      rintro _ h
+      obtain ⟨v,hv,rfl⟩ := List.mem_map.mp h
+      exact nestedFresh step hv
 
 private theorem keyUnique {l : List (Nat × ConLeche.Name)} (nd : (l.map Prod.snd).Nodup)
     {i j : Nat} {n : ConLeche.Name} (hi : (i,n) ∈ l) (hj : (j,n) ∈ l) : i = j := by

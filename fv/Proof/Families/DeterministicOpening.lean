@@ -47,7 +47,7 @@ theorem Strips.translateUnique {ann ann' : Nat → Option Nat} {n n' : Names} {r
 
 /-- Given matching binder positions and shared parameters, the raw
 openings have the same translated domains, annotations and terminal. -/
-theorem Opens.translateUnique {G H : Context} {ann ann' : Nat → Option Nat} {n n' : Names} {r r' : Nat → Nat}
+theorem OpensWith.translateUnique {G H : Context} {ann ann' : Nat → Option Nat} {n n' : Names} {r r' : Nat → Nat}
     (wrappers : ∀ c c', n.constant c = n'.constant c' → ann c = ann' c')
     {p : Nat} {e f z z' : Expr} {xs ys ds es : List Expr}
     (left : Opens ann G true p e xs ds z) (right : Opens ann' H true p f ys es z')
@@ -91,7 +91,7 @@ theorem Opens.translateUnique {G H : Context} {ann ann' : Nat → Option Nat} {n
 
 /-- A syntactic former spine fixes its number of binders and its terminal
 sort even when the opening rule allows reduction at each cursor. -/
-theorem Opens.sortSpine {ann Γ raw shared e xs ds z arity u v}
+theorem OpensWith.sortSpine {ann Γ raw shared e xs ds z arity u v}
     (opening : Opens ann Γ raw shared e xs ds z) (shape : PiTail e arity (.sort u))
     (endSort : Reduces Γ z (.sort v)) : arity = xs.length ∧ u = v := by
   induction opening generalizing arity with
@@ -143,7 +143,7 @@ private theorem rawSpineSubst {t out endTy A : Expr} {p d k : Nat}
 
 /-- Raw opening cannot add or drop binders at the end of a constructor
 telescope whose terminal is an application of the former. -/
-theorem Opens.rawLength {ann Γ shared t xs ds z count endTy}
+theorem OpensWith.rawLength {ann Γ shared t xs ds z count endTy}
     (h : Opens ann Γ true shared t xs ds z) (shape : PiTail t count endTy)
     (last : endTy.isPi = false) (result : z.isPi = false) : xs.length = count := by
   induction h generalizing count endTy with

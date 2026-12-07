@@ -5,7 +5,7 @@ set_option autoImplicit false
 namespace VLean.Core.Families
 open CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem ConLeche.SetModel
 
-theorem Opens.rawInstPis {ann Γ p t xs ds z} (op : Opens ann Γ true p t xs ds z) (n : Names) :
+theorem OpensWith.rawInstPis {ann Γ p t xs ds z} (op : Opens ann Γ true p t xs ds z) (n : Names) :
     ConLeche.instPisWith (xs.map (term n id)) (term n id t) = some (term n id z) := by
   induction op with
   | nil => rfl

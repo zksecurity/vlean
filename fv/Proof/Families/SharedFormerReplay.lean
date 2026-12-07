@@ -4,10 +4,10 @@ set_option autoImplicit false
 namespace VLean.Core.Families
 open CoreSoundness Locality VLean.TermAdmission ConLeche.Model
 
-/-- `Opens.replayFresh` with any number of shared variables: those
+/-- `OpensWith.replayFresh` with any number of shared variables: those
 variables are supplied, so they are kept by hypothesis rather than read
 from the stripped binder. -/
-theorem Opens.replayShared {Γ : Context} {ann : Nat → Option Nat} {raw : Bool} {K : Nat → Prop}
+theorem OpensWith.replayShared {Γ : Context} {ann : Nat → Option Nat} {raw : Bool} {K : Nat → Prop}
     (cl : Locality.Closed Γ.1 Γ.2 K) {t z : Expr} {xs ds : List Expr} {shared : Nat}
     (h : Opens ann Γ raw shared t xs ds z) (ht : Kept K t)
     (previous : ∀ x ∈ xs.take shared, Kept K x) :

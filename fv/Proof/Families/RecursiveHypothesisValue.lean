@@ -91,7 +91,7 @@ theorem closePiValue (ns : Names) (M : ConLeche.Name → List Nat → V) (φ : C
 /-- (b) At a formed cursor, the opened reading over the carried
 annotations equals the reading over the actual domains, for any
 endpoint. -/
-theorem Opens.annotatedPiValue {ann Γ mode t cursor args domains}
+theorem OpensWith.annotatedPiValue {ann Γ mode t cursor args domains}
     (opening : Opens ann Γ mode 0 t args domains cursor)
     {env : ConLeche.Env} (m : EnvModel V env)
     {n : Names} (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) {φ : ConLeche.Name → Nat}

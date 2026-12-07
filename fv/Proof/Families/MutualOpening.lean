@@ -56,7 +56,7 @@ structure MutualOpening (b : Block) (L : MutualLayout) (i : Nat) (member : Membe
     (max (arrayFvb cl.fields) (arrayFvb L.prefixVars))
     cl.fields cl.domains cl.hyps cl.calls cl.walked cl.recursiveFields cl.recursive
 
-theorem MutualFields.uniformDomains {ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit}
+theorem MutualFieldsWith.uniformDomains {ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit}
     (fold : MutualFields ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit) :
     ∀ a ∈ domains, Uniform a (blockHeads b) params (universes b.numUniverses b.large.toNat) := by
   induction fold with

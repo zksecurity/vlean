@@ -5,8 +5,8 @@ set_option autoImplicit false
 namespace VLean.Core.Families
 open CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
-/-- `Opens.sharePrefix` from an opening that already shares a shorter prefix. -/
-theorem Opens.sharePrefixShared {ann Γ raw shared t xs ds z} (opening : Opens ann Γ raw shared t xs ds z)
+/-- `OpensWith.sharePrefix` from an opening that already shares a shorter prefix. -/
+theorem OpensWith.sharePrefixShared {ann Γ raw shared t xs ds z} (opening : Opens ann Γ raw shared t xs ds z)
     (p : Nat) (le : shared ≤ p) (size : p ≤ xs.length) : Opens ann Γ raw p t xs ds z := by
   induction opening generalizing p with
   | nil _ closed =>
@@ -22,9 +22,9 @@ theorem Opens.sharePrefixShared {ann Γ raw shared t xs ds z} (opening : Opens a
       exact .pi (shared := p+1) head (fun h => nomatch h) cv ty fresh scope closed inst
         (ih p (by omega) (by omega))
 
-/-- `Opens.openDomainBounds` for an opening with a shared prefix, whose
+/-- `OpensWith.openDomainBounds` for an opening with a shared prefix, whose
 carried annotations are formed by `SharedLocals`. -/
-theorem Opens.openDomainBoundsShared {ann Γ raw shared t xs ds z} (opening : Opens ann Γ raw shared t xs ds z)
+theorem OpensWith.openDomainBoundsShared {ann Γ raw shared t xs ds z} (opening : Opens ann Γ raw shared t xs ds z)
     {V : Type _} [ConLeche.SetTheory V] {n E} (m : EnvModel V E)
     (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) (φ : ConLeche.Name → Nat)
     (p bound : Nat) (size : p ≤ xs.length) {w : World} {σ : Nat → V}

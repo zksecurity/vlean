@@ -28,7 +28,7 @@ theorem BinderContext.sharedAtFormer {V : Type _} [ConLeche.SetTheory V]
       exact fun v => ih (w := w.bind d) (σ := setF σ w.depth v) h.2.2
 
 /-- `sharedAtFormer` for an opening with any shared prefix. -/
-theorem Opens.sharedAtFormerShared {V : Type _} [ConLeche.SetTheory V]
+theorem OpensWith.sharedAtFormerShared {V : Type _} [ConLeche.SetTheory V]
     {M : ConLeche.Name → List Nat → V} {φ : ConLeche.Name → Nat} {n : Names}
     {w : World} {σ : Nat → V} {ann : Nat → Option Nat} {Γ : Context} {raw : Bool} {shared : Nat}
     {t z : Expr} {xs ds : List Expr} (h : Opens ann Γ raw shared t xs ds z) :

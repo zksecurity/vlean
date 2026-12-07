@@ -42,10 +42,10 @@ private theorem openedBinder {t A X B body : Expr} {d shared : Nat} {xs : List E
   have bodyEq := (openAt w n inst pi.scope.2 x.1.scope (Nat.max_le.mp fresh).2 bound).1
   exact ⟨pi,x.1,et,push.1,bodyEq,fun v hv => ⟨push.2 v hv,x.2 v hv⟩⟩
 
-/-- `Opens.readTelescope` for an opening whose first `shared` binders reuse
+/-- `OpensWith.readTelescope` for an opening whose first `shared` binders reuse
 variables already formed by an earlier opening. Those carried annotations
 come from `SharedLocals`; the remaining ones from stripping the domain. -/
-theorem Opens.readSharedTelescope (h : Opens ann Γ raw shared t xs ds z)
+theorem OpensWith.readSharedTelescope (h : Opens ann Γ raw shared t xs ds z)
     (m : EnvModel V env) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env)
     (φ : ConLeche.Name → Nat) (w : World) (σ : Nat → V)
     (formed : FormedAt m.M φ n w σ t) (params : SharedLocals m.M φ n w σ (xs.take shared)) :
@@ -87,9 +87,9 @@ theorem Opens.readSharedTelescope (h : Opens ann Γ raw shared t xs ds z)
       · exact False.elim (Nat.noConfusion (FitsS.length fit))
       · exact (next v (FitsS_cons.mp fit).1).2.2 vs (FitsS_cons.mp fit).2
 
-/-- `Opens.readActualTelescope` with a shared prefix: the actual Pi domains
+/-- `OpensWith.readActualTelescope` with a shared prefix: the actual Pi domains
 read the same telescope semantics. -/
-theorem Opens.readSharedActualTelescope (h : Opens ann Γ raw shared t xs ds z)
+theorem OpensWith.readSharedActualTelescope (h : Opens ann Γ raw shared t xs ds z)
     (m : EnvModel V env) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env)
     (φ : ConLeche.Name → Nat) (w : World) (σ : Nat → V)
     (formed : FormedAt m.M φ n w σ t) (params : SharedLocals m.M φ n w σ (xs.take shared)) :

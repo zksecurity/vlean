@@ -66,6 +66,15 @@ abbrev FamilyExtensions (V : Type _) [ConLeche.SetTheory V] (xs : List Declarati
       HistoryModel V prior before (naming xs base) a base →
       Nonempty (HistoryModel V (.family b :: prior) after (naming xs base) a base)
 
+/-- The current model folds are only used on histories without a nested step. -/
+def NoNested (xs : List Declaration) : Prop :=
+  ∀ p, Declaration.nested p ∉ xs
+
+theorem NoNested.rejectSuffix {xs prior : List Declaration} {p : Families.Nested.PublicBlock}
+    (h : NoNested xs) (suffix : (.nested p :: prior) <:+ xs) : False := by
+  obtain ⟨left,rfl⟩ := suffix
+  exact h p (List.mem_append_right _ (.head _))
+
 /-- Induction from the empty *source* with one naming and one auxiliary
 environment. The quotient case uses only its admission premises. The point
 handler is invoked only for authenticated declarations that already have a
@@ -80,7 +89,7 @@ theorem buildHistory {V : Type _} [ConLeche.SetTheory V] {xs final a base}
       p.name ∈ Reserved.protectedNames ++ base.consts.map (·.name) →
       (base.find? p.name ≠ none ∨ ¬PointInstallName p.name) →
       Nonempty (HistoryModel V (.point p :: prior) after (naming xs base) a base))
-    (families : FamilyExtensions V xs a base) :
+    (families : FamilyExtensions V xs a base) (noNested : NoNested xs) :
     Nonempty (HistoryModel V xs final (naming xs base) a base) := by
   suffices fold : ∀ {prior Γ}, Admits prior Γ → prior <:+ xs →
       Nonempty (HistoryModel V prior Γ (naming xs base) a base) by
@@ -104,6 +113,9 @@ theorem buildHistory {V : Type _} [ConLeche.SetTheory V] {xs final a base}
     intro suf
     obtain ⟨s⟩ := ih ((List.suffix_cons _ _).trans suf)
     exact families suf prev fresh names auth step s
+  | nested =>
+    intro suffix
+    exact (noNested.rejectSuffix suffix).elim
 
 /-- A fold with no auxiliary declarations is sufficient for ordinary points,
 the four binder wrappers and eagerReduce. Quotient installation remains
@@ -111,9 +123,9 @@ available at every step where its preceding Eq read is present. -/
 theorem pointQuotientModel {V : Type _} [ConLeche.SetTheory V] {xs Γ a}
     (h : Admits xs Γ) (real : Realizers V xs a)
     (points : ∀ p, Declaration.point p ∈ xs → p.name ∈ Reserved.protectedNames → PointInstallName p.name)
-    (noFamilies : ∀ b, Declaration.family b ∉ xs) :
+    (noFamilies : ∀ b, Declaration.family b ∉ xs) (noNested : NoNested xs) :
     Nonempty (HistoryModel V xs Γ (naming xs ConLeche.Env.empty) a ConLeche.Env.empty) := by
-  apply buildHistory h EnvModel.base (lfpCover_empty EnvModel.base_lfpBlocks) real
+  apply buildHistory h EnvModel.base (lfpCover_empty EnvModel.base_lfpBlocks) real _ _ noNested
   · intro prior before after p suffix _ _ _ _ names blocked
     obtain ⟨left,rfl⟩ := suffix
     have name : p.name ∈ Reserved.protectedNames := by simpa [ConLeche.Env.empty] using names
@@ -132,6 +144,8 @@ theorem ordinaryHistorySound {V : Type _} [ConLeche.SetTheory V] {Γ : Families.
   obtain ⟨s⟩ := pointQuotientModel h.reaches real (fun p mem protectedName => by
     obtain ⟨q,eq,ordinaryName⟩ := ordinary _ mem
     exact (ordinaryName (Declaration.point.inj eq ▸ protectedName)).elim) (fun b mem => by
+    obtain ⟨_,eq,_⟩ := ordinary _ mem
+    contradiction) (fun b mem => by
     obtain ⟨_,eq,_⟩ := ordinary _ mem
     contradiction)
   exact ⟨_,s.env,s.model,s.interprets,s.claims⟩

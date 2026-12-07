@@ -125,9 +125,9 @@ theorem CanonicalAuxiliary.history {V : Type _} [ConLeche.SetTheory V] (base : C
     {xs final a} (hist : Admits xs final) (real : Realizers V xs a)
     (supported : ∀ p, Declaration.point p ∈ xs → p.name ∈ Reserved.protectedNames →
       PointInstallName p.name ∨ (base.env.find? p.name).isSome)
-    (family : FamilyExtensions V xs a base.env) :
+    (family : FamilyExtensions V xs a base.env) (noNested : NoNested xs) :
     Nonempty (HistoryModel V xs final (historyNames xs (base.env.consts.map (·.name))) a base.env) := by
-  apply buildHistory hist base.model base.cover real _ family
+  apply buildHistory hist base.model base.cover real _ family noNested
   intro prior before after p suffix prev step s matched retain blocked
   have prefixReal : Realizers V (.point p :: prior) a := by
     obtain ⟨later,eq⟩ := suffix
@@ -152,12 +152,12 @@ theorem CanonicalAuxiliary.sound {V : Type _} [ConLeche.SetTheory V] (base : Can
     {Γ : Families.Context} (h : Admitted Γ) {a} (real : Realizers V h.declarations a)
     (supported : ∀ p, Declaration.point p ∈ h.declarations → p.name ∈ Reserved.protectedNames →
       PointInstallName p.name ∨ (base.env.find? p.name).isSome)
-    (family : FamilyExtensions V h.declarations a base.env) :
+    (family : FamilyExtensions V h.declarations a base.env) (noNested : NoNested h.declarations) :
     ∃ (n : Names) (E : ConLeche.Env) (m : EnvModel V E),
       Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
       (∀ φ r, CoreSoundness.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
       ∀ e : Expr, e.fvb = 0 → ¬Core.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
-  obtain ⟨s⟩ := base.history h.reaches real supported family
+  obtain ⟨s⟩ := base.history h.reaches real supported family noNested
   exact ⟨_,s.env,s.model,s.interprets,s.claims⟩
 
 end VLean.TermAdmission

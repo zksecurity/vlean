@@ -21,8 +21,8 @@ def OpenedEndpointHolds {V : Type _} [ConLeche.SetTheory V]
   | σ, [], _ | σ, _, [] => Q σ
   | σ, _ :: args, _ :: domains => OpenedEndpointHolds n M φ Q σ args domains
 
-/-- Opens.terminalTyped with an arbitrary property of the formed endpoint. -/
-theorem Opens.terminalHolds {ann Γ mode t cursor terminal args domains}
+/-- OpensWith.terminalTyped with an arbitrary property of the formed endpoint. -/
+theorem OpensWith.terminalHolds {ann Γ mode t cursor terminal args domains}
     (opening : Opens ann Γ mode 0 t args domains cursor) (reduce : Reduces Γ cursor terminal)
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
     {n : Names} (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) {φ : ConLeche.Name → Nat}
@@ -154,9 +154,9 @@ theorem closedEndpointReach (n : Names) (sub : ConLeche.Name → List ConLeche.L
         exact (openRestErased _ _ _ _ reopened).trans erased
 
 /-- The raw endpoint property after a selected field view at a fitting
-prefix of the full constructor telescope (Opens.fieldEndpoint with an
+prefix of the full constructor telescope (OpensWith.fieldEndpoint with an
 arbitrary property of the formed endpoint). -/
-theorem Opens.fieldEndpointHolds {ann Γ p t z vars domains}
+theorem OpensWith.fieldEndpointHolds {ann Γ p t z vars domains}
     (opening : Opens ann Γ true p t vars domains z)
     {env : ConLeche.Env} (m : EnvModel V env)
     {n : Names} (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) {φ : ConLeche.Name → Nat}
@@ -176,7 +176,7 @@ theorem Opens.fieldEndpointHolds {ann Γ p t z vars domains}
   let source := fun d => values.getD (idx d) empty
   let current := openedWorld emptyWorld (vars.take k)
   have atField := opening.fieldFormed m ag formed shared k D hit values fit
-  have lengths : domains.length = vars.length := Opens.domainLength opening
+  have lengths : domains.length = vars.length := OpensWith.domainLength opening
   have valid : k < vars.length := lengths ▸ (List.getElem?_eq_some_iff.mp hit).1
   have selectedCount : (vars.take k).length = k := by simp [Nat.min_eq_left (Nat.le_of_lt valid)]
   have same : ∀ d, current.available d → openedValues ConLeche.σ₀ 0 values (current.index d) = source d := by

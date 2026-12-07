@@ -1,4 +1,4 @@
-import Spec.FamilySoundness.NestedRoseDraft
+import Proof.Families.NestedRoseData
 import Proof.TermAdmission.UserListElimination
 import Proof.CoreSoundness.IotaWitness
 
@@ -86,11 +86,15 @@ theorem sourceAvailable : SourceAvailable before source := by
     | 0 =>
       change some _ = some k at hj
       cases hj
-      exact ⟨.inr ⟨_,.head _,_,rfl,rfl,rfl⟩,rfl,0,VLean.TermAdmission.UserListElimination.typedNil⟩
+      refine ⟨.inr ⟨"nil",rfl,?_⟩,.inr ⟨_,.head _,_,rfl,rfl,rfl⟩,rfl,0,VLean.TermAdmission.UserListElimination.typedNil⟩
+      intro _ _ bad
+      exact ((by decide : '_' ∉ ("nil" : String).toList) bad).elim
     | 1 =>
       change some _ = some k at hj
       cases hj
-      exact ⟨.inr ⟨_,.head _,_,rfl,rfl,rfl⟩,rfl,0,VLean.TermAdmission.UserListElimination.typedCons⟩
+      refine ⟨.inr ⟨"cons",rfl,?_⟩,.inr ⟨_,.head _,_,rfl,rfl,rfl⟩,rfl,0,VLean.TermAdmission.UserListElimination.typedCons⟩
+      intro _ _ bad
+      exact ((by decide : '_' ∉ ("cons" : String).toList) bad).elim
     | j+2 =>
       simp [listMember,source] at hj
 
@@ -124,7 +128,7 @@ theorem roseUniform : Uniform rose compiler.heads [] compiler.levels :=
     (spine 4 [] []) (.get_last [] _ _ rfl) (.ind_args_base _ _) rfl)
 
 theorem oneCopy : CopyGroup compiler source [.zero] [rose] [] [copies] := by
-  refine ⟨.head _,sourceAvailable,⟨rfl,rfl⟩,rfl,?_⟩
+  refine ⟨.head _,sourceAvailable,⟨rfl,rfl⟩,.locals_after_nil _,rfl,?_⟩
   intro i s a hs ha
   change [listMember][i]? = some s at hs
   have iz : i = 0 := by
@@ -134,30 +138,31 @@ theorem oneCopy : CopyGroup compiler source [.zero] [rose] [] [copies] := by
   subst i
   cases hs
   cases ha
-  refine ⟨rfl,?_,.close_lam_nil _ rfl,.lam_tail_nil _,⟨rfl,rfl⟩,?_,?_⟩
+  refine ⟨rfl,?_,.close_lam_nil _ rfl,.lam_tail_nil _,⟨rfl,rfl⟩,by trivial⟩
   · exact ⟨_,_,_,VLean.TermAdmission.UserListElimination.substFormer,.pi_tail_step _ _ _ _ (.pi_tail_nil _),
       .inst_skip _ _ _ rfl (by decide),.close_pi_nil _ rfl⟩
-  · intro j old raw oldAt rawAt
-    match j with
-    | 0 =>
-      change some _ = some old at oldAt
-      have rawEq : raw = children := (Option.some.inj rawAt).symm
-      cases oldAt; subst raw
-      exact ⟨_,_,_,VLean.TermAdmission.UserListElimination.substNil,.pi_tail_step _ _ _ _ (.pi_tail_nil _),
-        plugCorrect [rose] rfl _ 0 (by decide),.close_pi_nil _ rfl⟩
-    | 1 =>
-      change some _ = some old at oldAt
-      have rawEq : raw = .pi rose (.pi children children) := (Option.some.inj rawAt).symm
-      cases oldAt; subst raw
-      exact ⟨_,_,_,VLean.TermAdmission.UserListElimination.substCons,.pi_tail_step _ _ _ _ (.pi_tail_nil _),
-        plugCorrect [rose] rfl _ 0 (by decide),.close_pi_nil _ rfl⟩
-    | j+2 => simp [listMember,source] at oldAt
-  · constructor
-    · trivial
-    · intro raw h
-      change raw ∈ [children,.pi rose (.pi children children)] at h
-      simp only [List.mem_cons,List.mem_nil_iff,or_false] at h
-      rcases h with rfl | rfl <;> publicScope
+private theorem specializesList :
+    ∃ levels args params,
+      CloseLam Abs (apps (.const copies.source.former.index levels) args) params copies.recipe ∧
+      LocalsAfter params 0 ∧
+      ∀ (j : Nat) old raw, copies.source.ctors[j]? = some old → copies.rawCtors[j]? = some raw →
+        Specialize old.type levels args params raw := by
+  refine ⟨[.zero],[rose],[],.close_lam_nil _ rfl,.locals_after_nil _,?_⟩
+  intro j old raw oldAt rawAt
+  match j with
+  | 0 =>
+    change some _ = some old at oldAt
+    have rawEq : raw = children := (Option.some.inj rawAt).symm
+    cases oldAt; subst raw
+    exact ⟨_,_,_,VLean.TermAdmission.UserListElimination.substNil,.pi_tail_step _ _ _ _ (.pi_tail_nil _),
+      plugCorrect [rose] rfl _ 0 (by decide),.close_pi_nil _ rfl⟩
+  | 1 =>
+    change some _ = some old at oldAt
+    have rawEq : raw = .pi rose (.pi children children) := (Option.some.inj rawAt).symm
+    cases oldAt; subst raw
+    exact ⟨_,_,_,VLean.TermAdmission.UserListElimination.substCons,.pi_tail_step _ _ _ _ (.pi_tail_nil _),
+      plugCorrect [rose] rfl _ 0 (by decide),.close_pi_nil _ rfl⟩
+  | j+2 => simp [copies,listMember,source] at oldAt
 
 theorem discoversList : Expand compiler [] [] children shadowChildren [copies] := by
   exact Expand.discover _ _ _ children children 0 0 [.zero] [rose] [] source listMember copies
@@ -175,7 +180,7 @@ theorem scanRose :
   exact ⟨by publicScope,by publicScope⟩
 
 theorem scanList : ScanCopies compiler 0 [copies] [copies] := by
-  refine .next 0 copies [copies] [copies] [copies] rfl ?_ (.done [copies])
+  refine .next 0 copies [copies] [copies] [copies] rfl specializesList ?_ (.done [copies])
   refine .cons _ _ _ _ _ _ [] _ _ _ rfl (.locals_after_nil _) (.close_pi_nil _ rfl)
     ⟨by publicScope,by publicScope⟩ (fun h => nomatch h) reusesList (.close_pi_nil _ rfl) ?_
   refine .cons _ _ _ _ [] [] [] _ _ _ rfl (.locals_after_nil _) (.close_pi_nil _ rfl)

@@ -178,7 +178,7 @@ theorem RecursiveOpening.targetSpine {b member ctor Γ params level names}
     exact localClearAbove p d (Nat.le_trans (memberFvbBound parameter)
       (Nat.le_trans opening.parameterDepthBound later))
   obtain ⟨endpoint,spine,application⟩ := closeArgumentsTarget args domains locals
-    (Opens.domainLength view.opens) target parameters
+    (OpensWith.domainLength view.opens) target parameters
   obtain ⟨ds,strip⟩ := PiTail.translated spine ns idx
   have transformed := replaceRawFields
     (f := ConLeche.nestCanonSub [names.constant member.former.index]

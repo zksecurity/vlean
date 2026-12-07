@@ -78,7 +78,7 @@ private theorem walkedSnoc {α : Type _} {xs : List α} {last x : α} {i : Nat}
 
 /-- The walked form of an erased or recursive mutual field closes its
 argument telescope over family-free actual domains. -/
-theorem MutualFields.walkedArguments {ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit}
+theorem MutualFieldsWith.walkedArguments {ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit}
     (fold : MutualFields ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit) :
     ∀ (j : Nat) (W : Expr), walked[j]? = some W →
       Occurs W (blockHeads b) false ∨ ∃ count, PiDomainsAbsent (blockHeads b) count W := by

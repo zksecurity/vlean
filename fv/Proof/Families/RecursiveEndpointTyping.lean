@@ -17,7 +17,7 @@ def OpenedEndpointTyped {V : Type _} [ConLeche.SetTheory V]
 
 /-- The core typing checks carried by a field view supply the endpoint
 type fact needed by function-field accessibility. -/
-theorem Opens.terminalTyped {ann Γ mode t cursor terminal args domains}
+theorem OpensWith.terminalTyped {ann Γ mode t cursor terminal args domains}
     (opening : Opens ann Γ mode 0 t args domains cursor) (reduce : Reduces Γ cursor terminal)
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
     {n : Names} (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) {φ : ConLeche.Name → Nat}
