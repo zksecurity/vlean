@@ -1,5 +1,6 @@
 import Proof.Families.Equality
-import Spec.TermAdmission.Semantics
+import Proof.TermAdmission.PublicSoundnessBridge
+import Proof.TermAdmission.PublicAxiomWitnesses
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -19,15 +20,28 @@ theorem indexedFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member),
       h.declarations = [.family b] ∧ b.members = [m] ∧ m.numIndices = 1 ∧
       (∀ d ∈ h.declarations, Covered d) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by
+      AxiomHypothesis V h.declarations ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by
   let roles := Reserved.roles (canonical [])
   have reaches : Admits [.family indexedBlock] (published roles empty indexedBlock) :=
     .family .empty (fun _ _ _ _ _ h => h.elim) (by simp [NewNames])
       (fun e he pin => (notProtected e he pin).elim)
       (Equality.exampleAdmission false roles (Reserved.annotations (canonical [])) empty)
-  refine ⟨_,⟨_,reaches⟩,indexedBlock,indexedMember,rfl,rfl,rfl,?_,trivial⟩
-  intro d mem
-  obtain rfl : d = .family indexedBlock := List.mem_singleton.mp mem
-  exact .inl notProtected
+  have covered : ∀ d ∈ [.family indexedBlock], Covered d := by
+    intro d mem
+    obtain rfl : d = .family indexedBlock := List.mem_singleton.mp mem
+    exact .inl notProtected
+  have ax : AxiomHypothesis V [.family indexedBlock] :=
+    noAxioms_hypothesis V (by intro p any; cases List.mem_singleton.mp any)
+  refine ⟨_,⟨_,reaches⟩,indexedBlock,indexedMember,rfl,rfl,rfl,covered,ax,?_⟩
+  apply SmallBasis.publicModel_of_familyReads V ⟨_,reaches⟩ covered ax
+  intro _ _ _ _ b _ suffix _ _ _ certificate
+  have mem : Declaration.family b ∈ [.family indexedBlock] := suffix.subset (.head _)
+  obtain rfl := Declaration.family.inj (List.mem_singleton.mp mem)
+  rcases certificate with ⟨_,rec⟩ | ⟨_,mu⟩
+  · have impossible : false = true := rec.recursive
+    exact Bool.noConfusion impossible
+  · have impossible : 1 < 1 := mu.several
+    exact (Nat.lt_irrefl _ impossible).elim
 
 end VLean.TermAdmission
