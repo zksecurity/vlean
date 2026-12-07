@@ -41,8 +41,9 @@ ordinary red-iota then requires a literal major for Nat.succ.
 The six structural arithmetic definitions (Nat.add, Nat.sub, Nat.mul,
 Nat.pow, Nat.beq and Nat.ble) and Nat.shiftLeft are covered, including
 their literal result rows and primitive delta fallbacks. Reserved String
-and Char and the other seven certificate-backed Nat definitions are
-not covered. Their rows are outside this statement.
+and Char are not covered. The other seven certificate-backed Nat
+definitions are outside this statement and covered by the separate
+arithmetic certificate challenge under its explicit acceptance hypothesis.
 Core rule soundness is proof-internal.
 
 familyWitness reaches a block from empty and reads both equations.

@@ -115,6 +115,24 @@ generated = subprocess.check_output([
 ])
 require(generated == Path("Spec/TermAdmission/ReservedNatData.lean").read_bytes(),
         "Arithmetic identity records differ from the reference export")
+certificate_data = subprocess.check_output([
+    "lake", "env", "lean", "--load-dynlib=" + native, "--run", "GenerateCertificatePrelude.lean",
+    fixtures / "NatArithmetic.ndjson", fixtures / "LiteralAdmission.ndjson",
+])
+require(certificate_data == Path("Spec/ArithmeticCertificate/Data.lean").read_bytes(),
+        "Arithmetic certificate prelude differs from the reference exports")
+certificate_check = subprocess.check_output(
+    ["lake", "env", "lean", "--run", "/dev/stdin"], text=True, input="""
+import Spec.ArithmeticCertificate.Accepted
+open VLean.TermAdmission.ArithmeticCertificate
+
+def main : IO Unit := do
+  unless @decide Accepted (inferInstanceAs (Decidable (run.isOk = true))) do
+    throw (IO.userError "con-leche rejected the arithmetic certificate prelude")
+  IO.println "arithmetic certificate prelude accepted"
+""")
+require(certificate_check == "arithmetic certificate prelude accepted\n",
+        "Unexpected arithmetic certificate check output")
 subprocess.run(["lake", "env", "lean", "--load-dynlib=" + native, "--run", "/dev/stdin", prelude, *exports], text=True, check=True, input="""
 import Spec.TermAdmission.Reserved
 import ConLeche.Frontend.ExportC

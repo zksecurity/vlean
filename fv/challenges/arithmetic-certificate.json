@@ -1,0 +1,9 @@
+{
+  "challenge_module": "Spec.ArithmeticCertificate.Challenge",
+  "solution_module": "Proof.ArithmeticCertificate.Solution",
+  "theorem_names": [
+    "VLean.TermAdmission.soundnessCertified",
+    "VLean.TermAdmission.soundnessCertifiedStandard"
+  ],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}

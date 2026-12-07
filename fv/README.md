@@ -27,9 +27,18 @@ single-member and mutual families, canonical Eq, Bool, Nat and List, the four
 quotient declarations and canonical `Quot.sound`. It also covers the six
 structural Nat definitions `Nat.add`, `Nat.sub`, `Nat.mul`, `Nat.pow`,
 `Nat.beq` and `Nat.ble`, plus `Nat.shiftLeft`. It excludes nested admission,
-the protected String and Char declarations, and the other seven
+the protected String and Char declarations, and the seven additional
 certificate-backed Nat definitions. The shifts are compiled structurally
 in the reference export but use con-leche's certificate path.
+
+The separate `soundnessCertified` and `soundnessCertifiedStandard` theorems
+include `Nat.div`, `Nat.mod`, `Nat.gcd`, `Nat.land`, `Nat.lor`, `Nat.xor`
+and `Nat.shiftRight`. They are conditional on a closed, decidable
+statement about con-leche accepting a generated reference prelude.
+`fv/verify.py` establishes this statement by compiled evaluation, not by
+the kernel, and the three permitted axioms are unchanged. The original
+theorems require no such hypothesis.
+
 Canonical Nat enables literal typing, reduction between literals and
 constructors, and the successor iota row with its natural-safety guard. A
 covered history admits the exact exported Nat.add and its dependencies,
@@ -66,7 +75,10 @@ authenticated records. The history must still contain every dependency
 of each pinned identity. The auxiliary supplies any guard dependencies
 that are not already required by that identity. A ten-declaration
 extension checks the pinned `Nat.shiftLeft` value and its two certificates
-and reuses the authenticated Mul and HMul records. The core rule
+and reuses the authenticated Mul and HMul records. The script also
+regenerates the certified prelude from NatArithmetic.ndjson and
+LiteralAdmission.ndjson and checks its acceptance.
+The core rule
 soundness and locality results, and the internal model interfaces used to
 prove admission soundness, are under `Proof/`. They are not separate
 comparator challenges.
