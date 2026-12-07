@@ -290,4 +290,60 @@ theorem CallShape.of_abstract {r : Restoration} {c : Expr} {d k : Nat}
   obtain ⟨pre₀, idx₀, X₀, rfl⟩ := this.of_abstract
   exact ⟨rec, us, dsl₀, pre₀, idx₀, X₀, rfl, hi, hk⟩
 
+/-- **The body of a closed rule**: the minor applied to bound fields and shadow calls. -/
+def BodyShape (r : Restoration) (N : Nat) (Z : Expr) : Prop :=
+  ∃ (m : Nat) (F C : List Expr), m < N ∧ (∀ f ∈ F, ∃ i, i < N ∧ f = .bvar i) ∧
+    (∀ c ∈ C, CallShape r c) ∧ Z = apps (apps (.bvar m) F) C
+
+theorem BodyShape.abstract {r : Restoration} {N : Nat} {Z : Expr} (h : BodyShape r N Z)
+    (d k : Nat) : BodyShape r N (abstractLocal d k Z) := by
+  obtain ⟨m, F, C, hm, hF, hC, rfl⟩ := h
+  refine ⟨m, F, C.map (abstractLocal d k), hm, hF, ?_, ?_⟩
+  · intro c hc
+    obtain ⟨c₀, h₀, rfl⟩ := List.mem_map.mp hc
+    exact CallShape.abstract (hC c₀ h₀) d k
+  · have hFm : F.map (abstractLocal d k) = F := by
+      calc F.map (abstractLocal d k) = F.map id := by
+            refine List.map_congr_left fun f hf => ?_
+            obtain ⟨i, -, rfl⟩ := hF f hf
+            simp [abstractLocal]
+        _ = F := List.map_id _
+    rw [abstractLocal_apps, abstractLocal_apps]
+    simp [abstractLocal, hFm]
+
+theorem BodyShape.of_abstract {r : Restoration} {N : Nat} {d k : Nat} (hk : N ≤ k) {e : Expr}
+    (h : BodyShape r N (abstractLocal d k e)) : BodyShape r N e := by
+  obtain ⟨m, F, C, hm, hF, hC, heq⟩ := h
+  rw [apps_apps] at heq
+  obtain ⟨h₀, L₀, rfl, hn₀, hh, hL⟩ := inv_apps (by intro f a; simp) heq
+  have hh₀ : h₀ = .bvar m := by
+    rcases inv_bvar hh with h | ⟨A, -, hmk⟩
+    · exact h
+    · omega
+  subst hh₀
+  obtain ⟨F₀, C₀, hsplit, hFm, hCm⟩ := List.map_eq_append_iff.mp hL
+  subst hsplit
+  refine ⟨m, F₀, C₀, hm, ?_, ?_, by simp [apps_apps]⟩
+  · intro f hf
+    have : abstractLocal d k f ∈ F := hFm ▸ List.mem_map_of_mem hf
+    obtain ⟨i, hi, hfi⟩ := hF _ this
+    rcases inv_bvar hfi with h | ⟨A, -, hik⟩
+    · exact ⟨i, hi, h⟩
+    · omega
+  · intro c hc
+    have : abstractLocal d k c ∈ C := hCm ▸ List.mem_map_of_mem hc
+    exact CallShape.of_abstract (hC _ this)
+
+theorem BodyShape.abstractAll {r : Restoration} {N : Nat} (ds : List Nat) (off : Nat) {Z : Expr}
+    (h : BodyShape r N Z) : BodyShape r N (_root_.VLean.Families.NestedAbsInversion.absAllAt off ds Z) := by
+  induction ds with
+  | nil => exact h
+  | cons d ds ih => exact BodyShape.abstract ih d _
+
+theorem BodyShape.of_abstractAll {r : Restoration} {N : Nat} (ds : List Nat) {off : Nat}
+    (hoff : N ≤ off) {e : Expr} (h : BodyShape r N (absAllAt off ds e)) : BodyShape r N e := by
+  induction ds with
+  | nil => exact h
+  | cons d ds ih => exact ih (BodyShape.of_abstract (by omega) h)
+
 end VLean.Families.NestedAbsInversion
