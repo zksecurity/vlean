@@ -279,7 +279,7 @@ theorem reaches : Admits [.family block] before :=
 
 /-- Direct recursive admission accepts an independent field and a recursive
 field in different constructors of the same block. -/
-theorem mixedDirectRecursiveWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem mixedDirectRecursiveWitness :
     let familyType : Expr := .const 0 []
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member)
       (load next : Families.Constructor),
@@ -287,10 +287,9 @@ theorem mixedDirectRecursiveWitness (V : Type _) [ConLeche.SetTheory V] :
       m.former.index = 0 ∧ m.former.type = .sort (.succ .zero) ∧
       m.ctors = [load,next] ∧ load.numFields = 1 ∧ next.numFields = 1 ∧
       load.type = .pi (.sort .zero) familyType ∧ next.type = .pi familyType familyType ∧
-      (∀ d ∈ h.declarations, Covered d) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by
+      (∀ d ∈ h.declarations, Covered d) := by
   refine ⟨before,⟨_,reaches⟩,block,member,loadCtor,nextCtor,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
-    ?_,trivial⟩
+    ?_⟩
   intro d mem
   obtain rfl := List.mem_singleton.mp mem
   exact .inl unprotected

@@ -218,14 +218,13 @@ end VLean.TermAdmission.PropFamily
 namespace VLean.TermAdmission
 open Core Core.Admission Core.Families
 
-theorem propFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem propFamilyWitness :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block)
         (m : Families.Member) (l r : Families.Constructor),
       h.declarations = [.family b] ∧ b.members = [m] ∧ m.ctors = [l,r] ∧
       m.former.type = .sort .zero ∧ l.numFields = 1 ∧ r.numFields = 1 ∧ b.large = false ∧
-      (∀ d ∈ h.declarations, Covered d) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by
-  refine ⟨_,⟨_,PropFamily.reaches⟩,_,_,_,_,rfl,rfl,rfl,rfl,rfl,rfl,rfl,?_,trivial⟩
+      (∀ d ∈ h.declarations, Covered d) := by
+  refine ⟨_,⟨_,PropFamily.reaches⟩,_,_,_,_,rfl,rfl,rfl,rfl,rfl,rfl,rfl,?_⟩
   intro d mem
   obtain rfl := List.mem_singleton.mp mem
   exact .inl PropFamily.notProtected

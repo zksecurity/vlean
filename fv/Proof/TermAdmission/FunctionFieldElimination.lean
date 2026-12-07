@@ -367,7 +367,7 @@ end VLean.TermAdmission.FunctionFieldElimination
 namespace VLean.TermAdmission.FunctionFieldElimination
 open Core Core.Admission CoreSoundness
 
-theorem witness (V : Type _) [ConLeche.SetTheory V] :
+theorem witness :
     let tag : Expr := .const 0 []
     let left : Expr := .const 1 []
     let tree : Expr := .const 4 []
@@ -393,13 +393,12 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] :
       m.recursor.index = 6 ∧ ctor.index = 5 ∧
       ctor.type = .pi fieldType (.pi tag tree) ∧
       (∀ d ∈ h.declarations, Covered d) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Red Γ.1 Γ.2 (compute (.fvar 0 fieldType)) (recur (.fvar 0 fieldType)) :=
   ⟨after,⟨_,reachesPoint⟩,tagBlock,Families.Example.FunctionTreeAfter.block,
     Families.Example.Enumeration.member,Families.Example.FunctionTreeAfter.member,
     Families.Example.Enumeration.leftCtor,Families.Example.Enumeration.rightCtor,
     Families.Example.FunctionTreeAfter.ctor,rfl,
     rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
-    rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,covered,trivial,reduceAfter⟩
+    rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,covered,reduceAfter⟩
 
 end VLean.TermAdmission.FunctionFieldElimination

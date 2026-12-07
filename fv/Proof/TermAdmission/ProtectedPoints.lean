@@ -84,14 +84,13 @@ private theorem sameLevels (f : Form) : LInstS (signature f) [u] (signature f) :
   | optional => exact .linsts_pi _ _ _ _ _ rfl sort (.linsts_pi _ _ _ _ _ rfl (.linsts_skip _ _ rfl rfl) sort)
   | eager => exact .linsts_pi _ _ _ _ _ rfl sort (.linsts_skip _ _ rfl rfl)
 
-theorem witness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.Name)
+theorem witness (k : ConLeche.Name)
     (supported : k ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
       .str .anonymous "semiOutParam", ConLeche.eagerReduceName]) :
     ∃ (w : Point) (Γ : Families.Context) (h : Admitted Γ),
       let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
       h.declarations = [.point alias,.point w] ∧ w.index = 0 ∧ w.name = k ∧ w.universes = 1 ∧
       canonical h.declarations 0 = some k ∧ Γ.1.eagerReduce 0 = decide (k = ConLeche.eagerReduceName) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := by
   obtain ⟨f,matchKey,distinct⟩ : ∃ f : Form,
       Reserved.pointMatches (canonical []) (wrapper k f) = true ∧ ConLeche.Name.str .anonymous "Alias" ≠ k := by
@@ -132,11 +131,10 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.Name)
       exact ⟨⟨rfl,rfl,(by decide : exprLpb (.const 0 [u]) ≤ 1)⟩,w.type,baseFull (.check_const 0 1 0 _ w.type _ rfl
         (.inr ⟨rfl,rfl,rfl⟩) (sameLevels f) ⟨rfl,typeClosed.2.1⟩),.inl rfl⟩
     · intro _ h; contradiction
-  refine ⟨w,_,⟨_,second⟩,rfl,rfl,rfl,rfl,?_,?_,?_,0,.inr ⟨rfl,rfl⟩⟩
+  refine ⟨w,_,⟨_,second⟩,rfl,rfl,rfl,rfl,?_,?_,0,.inr ⟨rfl,rfl⟩⟩
   · change (if Reserved.pointMatches (canonical []) w then some k else none) = some k
     simp [show Reserved.pointMatches (canonical []) w = true from matchKey]
   · change (k == ConLeche.eagerReduceName) = decide (k = ConLeche.eagerReduceName)
     by_cases h : k = ConLeche.eagerReduceName <;> simp [h]
-  cases f <;> trivial
 
 end VLean.TermAdmission.ProtectedPoints
