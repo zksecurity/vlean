@@ -8,12 +8,13 @@ for propext, Classical.choice and Quot.sound. Nonstandard axiom choices range
 over models of the preceding declarations agreeing with earlier choices.
 Each choice must allow the later choices. This ranges over more models than
 just least fixed points. With only standard axioms there is no axiom choice
-premise, and no constant can have type ∀ p : Prop, p.
+premise. The consistency corollary excludes ∀ p : Prop, p as the type
+of a translated constant, not as the type of an arbitrary checked term.
 
-The model reads declarations as con-leche does. A sorryAx axiom still requires
-a choice even though the reader omits its record. A definition whose value
-mentions sorryAx is read at its type only. Theorems and opaque declarations
-are also read at their types.
+The model reads declarations as con-leche does. sorryAx is not protected.
+An axiom with that name still requires a choice even though its record is
+omitted. A definition whose value mentions any constant with that name is
+read only at its type, as are theorems and opaque declarations.
 
 Coverage includes ordinary points, the four supported protected definitions
 optParam, outParam, semiOutParam and eagerReduce, and canonical Quot.sound.
@@ -23,8 +24,10 @@ including the indexed, empty, direct, direct recursive and general recursive
 single-member cases and mutual blocks. Mutual admission is witnessed in
 FamilySoundness.mutualCertificateWitness. Nested.lean and NestedCompile.lean
 add a raw nested arm, not included in Covered. For a general recursive family the model
-gives sets at the indices, closed under constructors, with a recursor
-satisfying its equations. The conclusion does not assert least fixed points.
+gives sets at the indices, closed under constructors. Recursor equations
+are read by con-leche through Eq; without a canonical Eq declaration the
+conclusion does not pin the interpretation of that name. It does not assert
+least fixed points.
 Canonical Nat supplies the Nat and constructor addresses and class 15 on
 Nat.succ. The check-nat and infer-nat rules, red-nat-zero, red-nat-succ,
 red-nat-succ-lit and red-iota-succ can fire in covered histories.
@@ -34,8 +37,9 @@ Reserved List, String, Char
 and arithmetic primitive declarations are not covered. String columns
 remain unset, and classes 1–14 never occur. All rules requiring one of
 those classes, including the Bool-producing Nat.beq and Nat.ble rows
-and the primitive delta fallbacks, remain conditional in core soundness,
-as do the string rules.
+and the primitive delta fallbacks, are outside this statement, as are the
+string rules. Core rule soundness is proof-internal.
+
 familyWitness reaches a block from empty and reads both equations.
 familyEliminationWitness checks a use of the second equation of an admitted
 enumeration. familyAxiomWitness exhibits a satisfiable axiom of a family
