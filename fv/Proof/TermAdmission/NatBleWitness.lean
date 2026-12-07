@@ -9,6 +9,7 @@ set_option autoImplicit false
 namespace VLean.TermAdmission.NatBleWitness
 open Core Core.Admission Core.Families
 open NatAddWitness
+open Core.Families.Example.Natural (N L)
 open NatAddGo (RecFacts BelowFacts goPoint)
 
 theorem recFactsPublished {G : Context} (h : RecFacts G) (roles : Roles) :
@@ -70,5 +71,34 @@ theorem helperSlots : NatBleHelper.Slots matchBleContext := by
   · exact .inl boolFormerType
   · exact .inl boolTrueType
   · exact .inl boolFalseType
+
+theorem bleRecFacts : RecFacts matchBleContext :=
+  (recFactsPublished ((matchRecFacts.point goPoint (by decide) (by decide)).point NatAddBrecOn.point
+    (by decide) (by decide)) _).point NatBleMatch.matchPoint (by decide) (by decide)
+
+theorem bleBelowFacts : BelowFacts matchBleContext :=
+  (belowFactsPublished ((matchBelowFacts.point goPoint (by decide)).point NatAddBrecOn.point (by decide)) _).point
+    NatBleMatch.matchPoint (by decide)
+
+theorem helperBelowSucc : NatBleHelper.BelowSuccAt matchBleContext :=
+  ⟨NatAddGo.residualAt L L NatBleHelper.motive NatBleHelper.predecessor,rfl,
+    NatAddGo.belowSuccFvar bleBelowFacts bleRecFacts L L belowLevelOne (p := NatBleHelper.motive) rfl 0 N⟩
+
+theorem reachesBleHelper : Admits helperBlePrior helperBleContext :=
+  .point reachesBleMatch (freshName (by decide))
+    (NatBleHelper.step helperSlots helperBelowSucc (freshIndex reachesBleMatch (by decide)))
+
+theorem bleAuthenticated :
+    Reserved.pointMatches (canonical helperBlePrior) NatBlePoint.blePoint = true := by decide
+
+theorem bleSlots : NatBlePoint.Slots helperBleContext :=
+  ⟨helperSlots.nat.point NatBleHelper.point,
+   .inl (.inl boolFormerType),
+   .inl (.inl (.inl (.inr ⟨rfl,rfl,rfl⟩))),
+   .inr ⟨rfl,rfl,rfl⟩⟩
+
+theorem reachesBle : Admits blePrior bleContext :=
+  .point reachesBleHelper (freshName (by decide))
+    (NatBlePoint.step bleSlots bleAuthenticated (freshIndex reachesBleHelper (by decide)))
 
 end VLean.TermAdmission.NatBleWitness
