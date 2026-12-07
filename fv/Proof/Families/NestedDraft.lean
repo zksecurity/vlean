@@ -16,7 +16,7 @@ needed for this formulation. It is intentionally more permissive there.
 No new model premise is added beyond those of the reused MutualFamily.
 Not a FamilyStep arm and not a soundness claim about a nested history.
 -/
-import Spec.Rules.Families.NestedCompile
+import Proof.Families.NestedCompileDraft
 import Spec.Rules.Families.Mutual
 
 set_option autoImplicit false

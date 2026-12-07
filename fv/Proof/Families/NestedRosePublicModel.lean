@@ -1,4 +1,4 @@
-import Spec.FamilySoundness.NestedRoseDraft
+import Proof.Families.NestedRoseDraft
 import Proof.Families.SingleBlock
 import Proof.Families.ListExample
 import ConLeche.Model.IndTier

@@ -1,4 +1,4 @@
-import Spec.FamilySoundness.NestedRoseDraft
+import Proof.Families.NestedRoseDraft
 import Proof.TermAdmission.UserListElimination
 import Proof.Families.ExampleLevels
 
