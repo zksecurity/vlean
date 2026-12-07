@@ -204,4 +204,127 @@ theorem familyKeyLit_rename {c : Name → Name} {env env' : Env} {ctx ctx' : Nes
   · have := SpineTyped.rename hl typed
     simpa [renameConstantVal, renameExpr_instantiateLevelParams] using this
 
+/-! ## Weak lookups: only the specialized types and the arity -/
+
+/-- **The leaf lookups of a literal typing**: a stored constant has a target counterpart of the
+same level arity whose type, specialized at any levels of that arity, is the renamed specialized
+type. The two level-parameter lists may differ. -/
+def InstRenamedLookups (c : Name → Name) (env env' : Env) : Prop :=
+  ∀ n ci, env.find? n = some ci → ∃ ci', env'.find? (c n) = some ci' ∧
+    ci'.toConstantVal.levelParams.length = ci.toConstantVal.levelParams.length ∧
+    ∀ us : List Level, us.length = ci.toConstantVal.levelParams.length →
+      ci'.toConstantVal.type.instantiateLevelParams ci'.toConstantVal.levelParams us =
+        renameExpr c id (ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams us)
+
+/-- The strong correspondence gives the weak one. -/
+theorem RenamedLookups.toInst {c : Name → Name} {env env' : Env} (hl : RenamedLookups c env env') :
+    InstRenamedLookups c env env' := by
+  intro n ci found
+  refine ⟨kernelRenameConstantInfo c ci, hl n ci found, ?_, ?_⟩
+  · rw [kernelRename_toConstantVal]; simp [renameConstantVal]
+  · intro us _
+    rw [kernelRename_toConstantVal]
+    simp [renameConstantVal, renameExpr_instantiateLevelParams]
+
+theorem literalInferI_rename {c : Name → Name} {env env' : Env} (hl : InstRenamedLookups c env env')
+    {d : Nat} {e ty : Expr} (h : LiteralInfer env d e ty) :
+    LiteralInfer env' d (renameExpr c id e) (renameExpr c id ty) := by
+  induction h with
+  | sort d u => simpa [renameExpr, renameLevel_id] using LiteralInfer.sort (env := env') d u
+  | fvar d i ty scope => exact LiteralInfer.fvar d i (renameExpr c id ty) scope
+  | const d n us ci stored arity =>
+    obtain ⟨ci', found', hlen, hinst⟩ := hl n ci stored
+    have := LiteralInfer.const (env := env') d (c n) us ci' found' (by rw [hlen]; exact arity)
+    rw [hinst us arity] at this
+    simpa [renameExpr, renameLevels_id] using this
+  | app d f a dom body fn arg ihf iha =>
+    have := LiteralInfer.app (env := env') d _ _ _ _ ihf iha
+    simpa [renameExpr, renameExpr_instantiate1] using this
+  | pi d dom body u v domain range ihd ihr =>
+    have ihd' : LiteralInfer env' d (renameExpr c id dom) (.sort u) := by
+      simpa [renameExpr, renameLevel_id] using ihd
+    have ihr' : LiteralInfer env' (d + 1)
+        ((renameExpr c id body).instantiate1 (.fvar d (renameExpr c id dom))) (.sort v) := by
+      simpa [renameExpr, renameExpr_instantiate1, renameLevel_id] using ihr
+    have := LiteralInfer.pi (env := env') d _ _ u v ihd' ihr'
+    simpa [renameExpr, renameLevel_id] using this
+  | lam d dom body ty u domain range ihd ihr =>
+    have ihd' : LiteralInfer env' d (renameExpr c id dom) (.sort u) := by
+      simpa [renameExpr, renameLevel_id] using ihd
+    have ihr' : LiteralInfer env' (d + 1)
+        ((renameExpr c id body).instantiate1 (.fvar d (renameExpr c id dom))) (renameExpr c id ty) := by
+      simpa [renameExpr, renameExpr_instantiate1] using ihr
+    have := LiteralInfer.lam (env := env') d _ _ _ u ihd' ihr'
+    simpa [renameExpr, renameExpr_abstract1] using this
+
+/-- **The stored kind of inert heads**: a stored inert constant has a target counterpart of an inert
+kind (its type, capabilities and rules may differ). -/
+def KindRenamedLookups (c : Name → Name) (env env' : Env) : Prop :=
+  ∀ n ci, env.find? n = some ci → InertKind ci → ∃ ci', env'.find? (c n) = some ci' ∧ InertKind ci'
+
+theorem RenamedLookups.toKind {c : Name → Name} {env env' : Env} (hl : RenamedLookups c env env') :
+    KindRenamedLookups c env env' := fun n ci found kind =>
+  ⟨_, hl n ci found, kernelRename_inertKind c kind⟩
+
+theorem inertSpineK_rename {c : Name → Name} {env env' : Env} (hl : KindRenamedLookups c env env')
+    (hn : AvoidsNatOps c env) {n : Name} {us : List Level} {e : Expr}
+    (h : InertSpine env n us e) : InertSpine env' (c n) us (renameExpr c id e) := by
+  induction h with
+  | const ci found kind notNat =>
+    obtain ⟨ci', found', kind'⟩ := hl n ci found kind
+    have := InertSpine.const (env := env') (c n) us ci' found' kind' (hn n ci found kind notNat)
+    simpa [renameExpr, renameLevels_id] using this
+  | app h a ih => exact .app ih (renameExpr c id a)
+
+theorem literalWhnfK_rename {c : Name → Name} {env env' : Env} (hl : KindRenamedLookups c env env')
+    (hn : AvoidsNatOps c env) {e : Expr} (h : LiteralWhnf env e) :
+    LiteralWhnf env' (renameExpr c id e) := by
+  cases h with
+  | sort u => simpa [renameExpr, renameLevel_id] using LiteralWhnf.sort (env := env') u
+  | forallE a b => exact .forallE _ _
+  | lam a b => exact .lam _ _
+  | lit l => exact .lit l
+  | fvar i t => exact .fvar i _
+  | spine hs => exact .spine (inertSpineK_rename hl hn hs)
+
+theorem walkWhnfK_rename {c : Name → Name} {env env' : Env} (hl : KindRenamedLookups c env env')
+    (hn : AvoidsNatOps c env) {e : Expr} (h : WalkWhnf env e) :
+    WalkWhnf env' (renameExpr c id e) := by
+  rcases h with h | h
+  · exact Or.inl (literalWhnfK_rename hl hn h)
+  · exact Or.inr (fvarSpine_rename c h)
+
+theorem spineTypedI_rename {c : Name → Name} {env env' : Env} (hl : InstRenamedLookups c env env')
+    {d : Nat} {t : Expr} {ds : List Expr} (h : SpineTyped env d t ds) :
+    SpineTyped env' d (renameExpr c id t) (ds.map (renameExpr c id)) := by
+  induction h with
+  | nil t => exact .nil _
+  | cons ty body a as arg rest ih =>
+    have := SpineTyped.cons (env := env') (d := d) (renameExpr c id ty) (renameExpr c id body)
+      (renameExpr c id a) (as.map (renameExpr c id)) (literalInferI_rename hl arg) (by
+        simpa [renameExpr_instantiate1] using ih)
+    simpa [renameExpr] using this
+
+/-- **The family lookups of a context**: a stored inductive has a target counterpart of the same
+arity, whose specialized type is the renamed one, and which shows its telescope when the source
+does. -/
+def IndRenamedLookups (c : Name → Name) (ctx ctx' : NestCtx) : Prop :=
+  ∀ n cv caps, ctx.find? n = some (.indInfo cv caps) → ∃ cv' caps',
+    ctx'.find? (c n) = some (.indInfo cv' caps') ∧ cv'.levelParams.length = cv.levelParams.length ∧
+    (formerDefHeaded cv = false → formerDefHeaded cv' = false) ∧
+    ∀ us : List Level, us.length = cv.levelParams.length →
+      cv'.type.instantiateLevelParams cv'.levelParams us =
+        renameExpr c id (cv.type.instantiateLevelParams cv.levelParams us)
+
+theorem familyKeyLitI_rename {c : Name → Name} {env env' : Env} {ctx ctx' : NestCtx}
+    (hctx : IndRenamedLookups c ctx ctx') (hl : InstRenamedLookups c env env') {d : Nat} {n : Name}
+    {us : List Level} {ds : List Expr} (h : FamilyKeyLit ctx env d n us ds) :
+    FamilyKeyLit ctx' env' d (c n) us (ds.map (renameExpr c id)) := by
+  obtain ⟨cv, caps, found, arity, hshow, typed⟩ := h
+  obtain ⟨cv', caps', found', hlen, hdef, hinst⟩ := hctx n cv caps found
+  refine ⟨cv', caps', found', by rw [hlen]; exact arity, hdef hshow, ?_⟩
+  have := spineTypedI_rename hl typed
+  rw [← hinst us arity] at this
+  exact this
+
 end VLean.FamilySoundness.NestedLiteralRename
