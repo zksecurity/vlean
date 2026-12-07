@@ -125,4 +125,43 @@ theorem IndexedFrame.motiveLevel {ann Γ b member roles} (o : IndexedFrame roles
     simp only [w,flag,ite_true,Block.motiveUniverse,ConLeche.Level.eval_subst,ConLeche.Level.eval]
     exact (assign_map_eval φ b.recFormals us len _ inside).symm
 
+theorem IndexedFrame.motiveLevel_some {ann Γ b member roles} (o : IndexedFrame roles ann Γ b member)
+    (single : b.members = [member]) (n : Names)
+    (us : List ConLeche.Level) (len : us.length = b.recFormals.length)
+    {pre idx : List ConLeche.Expr} {rest body : ConLeche.Expr}
+    (peel : ((member.recursor.translate n b.recFormals).type.instantiateLevelParams b.recFormals us).stripPis
+      b.recPrefix = some (pre,rest))
+    (tail : rest.stripPis (member.numIndices+1) = some (idx,body))
+    : ∃ v : ConLeche.Level, ConLeche.motiveLevel? pre member.numIndices body = some v := by
+  let ns := declarationNames n b.recFormals
+  let T := (member.recursor.translate n b.recFormals).type
+  let w : ConLeche.Level := if b.large then .param (ns.levelParam 0) else .zero
+  have lt : o.params.length < o.prefixVars.length := by simp [IndexedFrame.prefixVars]
+  have atSlot : motiveAt T b.numParams w := by
+    change motiveAt (term ns id member.recursor.type) _ _
+    rw [closePiEq (fun _ _ _ _ _ => id) o.recursor.typeShape ns id Function.injective_id,← o.former.paramCount]
+    apply motiveAtClose ns (orderedOfLocals o.recursor.localOrder).locals _ (d := o.motiveDepth)
+    · change ((o.prefixVars ++ o.indices) ++ [o.major])[o.params.length]? = some o.motive
+      have valid : o.params.length < (o.prefixVars ++ o.indices).length := by simp; omega
+      simp [List.getElem?_append_left valid,List.getElem?_append_left lt,IndexedFrame.prefixVars]
+    · rw [closePiEq (fun _ _ _ _ _ => id) o.recursor.motiveShape ns id Function.injective_id]
+      apply closePiResult
+      cases flag : b.large <;> simp [term,level,w,flag,ConLeche.Expr.piResult]
+  have ample : b.numParams < b.recPrefix := by
+    rw [← o.prefixLength single,← o.former.paramCount]; exact lt
+  have slots := motiveAtStrip ample (motiveAtLevels b.recFormals us atSlot) peel
+  obtain ⟨ds,raw⟩ := o.resultType single n
+  have both := ConLeche.stripPis_append _ peel tail
+  rw [← Nat.add_assoc,ConLeche.Expr.stripPis_instantiateLevelParams,raw] at both
+  have endBody := congrArg ConLeche.Expr.getAppFn (Prod.mk.inj (Option.some.inj both)).2.symm
+  rw [ConLeche.Expr.getAppFn_instantiateLevelParams] at endBody
+  simp only [ConLeche.Expr.getAppFn,ConLeche.Expr.getAppFn_mkAppN,ConLeche.Expr.instantiateLevelParams] at endBody
+  have sz : pre.length = b.recPrefix := ConLeche.Expr.stripPis_length _ peel
+  refine ⟨w.subst b.recFormals us,?_⟩
+  · simp only [ConLeche.motiveLevel?,endBody,sz,
+      if_pos (by omega : member.numIndices+1 ≤ b.recPrefix+member.numIndices-b.numParams ∧
+        b.recPrefix+member.numIndices-b.numParams < member.numIndices+1+b.recPrefix),
+      show b.recPrefix-1-(b.recPrefix+member.numIndices-b.numParams-(member.numIndices+1)) = b.numParams by omega,
+      slots]
+
 end VLean.Core.Families

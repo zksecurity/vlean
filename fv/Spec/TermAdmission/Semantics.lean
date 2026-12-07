@@ -5,7 +5,7 @@ Sequential asks for an axiom value in each interpretation of the prefix that
 respects earlier choices, with a satisfiable continuation for that value.
 PublishedTypes expresses membership for each type published by the context.
 -/
-import Spec.TermAdmission.Admitted
+import Spec.TermAdmission.Coverage
 import Spec.CoreSoundness.Agreements.Environment
 import ConLeche.Model.Env.EnvModel
 
@@ -73,21 +73,6 @@ def Sequential (V : Type _) [ConLeche.SetTheory V] :
             Sequential V rest (d :: prior) (fun i => if i = p.index then v else a i)
       else Sequential V rest (d :: prior) a
     | _ => Sequential V rest (d :: prior) a
-
-/-- Every admitted family with only unprotected entries is covered. Admission
-authenticates nonrecursive Eq and Bool and recursive Nat. Quotient steps
-require canonical Eq. Nested admission is not yet covered. -/
-def Covered : Declaration → Prop
-  | .point p => p.name ∈ Reserved.protectedNames →
-      p.name ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
-        .str .anonymous "semiOutParam", ConLeche.eagerReduceName, ConLeche.quotSoundName]
-  | .quotient _ => True
-  | .family b =>
-      (∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames) ∨
-      (b.recursive = false ∧ ∃ m ∈ b.members,
-        m.former.name = ConLeche.eqName ∨ m.former.name = ConLeche.boolName) ∨
-      (b.recursive = true ∧ ∃ m ∈ b.members, m.former.name = ConLeche.natName)
-  | .nested _ => False
 
 def PublishedTypes (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (n : Names)
     (E : ConLeche.Env) (m : EnvModel V E) : Prop :=
