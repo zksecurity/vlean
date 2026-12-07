@@ -43,8 +43,17 @@ jobs:
         run: rustup toolchain install
       - name: Install Lean 4.36.0
         run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
-            | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          elan_dir=$(mktemp -d)
+          elan_archive=elan-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSL "https://github.com/leanprover/elan/releases/download/v4.4.0/$elan_archive" \
+            -o "$elan_dir/$elan_archive"
+          (
+            cd "$elan_dir"
+            printf '%s  %s\n' 0e8250aa2be86c7af929ade68db617af9edc8b9ccf6eaf5ece228250d0d032e2 "$elan_archive" \
+              | sha256sum --check
+            tar -xzf "$elan_archive"
+            ./elan-init -y --default-toolchain leanprover/lean4:v4.36.0
+          )
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           # elan downloads toolchains lazily, so fetch it now rather than during the tests.
           "$HOME/.elan/bin/elan" toolchain install leanprover/lean4:v4.36.0
@@ -75,3 +84,48 @@ jobs:
           --skip mixed_admissions_verify_with_the_production_kernel
           --skip failed_candidate_write_leaves_the_plan_usable
           --skip refill_and_bisection_bound_certificate_files
+
+  formal-verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        id: lean-cache
+        with:
+          path: |
+            ~/.elan
+            fv/.lake/packages
+          key: fv-elan-4.4.0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('fv/lean-toolchain', 'fv/lake-manifest.json') }}
+      - name: Install the pinned Lean toolchain
+        run: |
+          toolchain=$(cat fv/lean-toolchain)
+          if [ ! -x "$HOME/.elan/bin/elan" ]; then
+            elan_dir=$(mktemp -d)
+            elan_archive=elan-x86_64-unknown-linux-gnu.tar.gz
+            curl -fsSL "https://github.com/leanprover/elan/releases/download/v4.4.0/$elan_archive" \
+              -o "$elan_dir/$elan_archive"
+            (
+              cd "$elan_dir"
+              printf '%s  %s\n' 0e8250aa2be86c7af929ade68db617af9edc8b9ccf6eaf5ece228250d0d032e2 "$elan_archive" \
+                | sha256sum --check
+              tar -xzf "$elan_archive"
+              ./elan-init -y --default-toolchain none
+            )
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" toolchain install "$toolchain"
+      - name: Enable the comparator sandbox
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: fv/verify.py
+      # Saved after failed and timed out runs too, so a slow first build is not repeated.
+      - uses: actions/cache/save@v4
+        if: always() && steps.lean-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.elan
+            fv/.lake/packages
+          key: ${{ steps.lean-cache.outputs.cache-primary-key }}
