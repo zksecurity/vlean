@@ -171,6 +171,10 @@ theorem pointTypePublished {ds Γ} (run : Admits ds Γ) {p : Point}
     obtain ⟨q,h⟩ := ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h))
     rw [familyResult step]
     exact ⟨q,.inl h⟩
+  | nested _ _ _ _ _ step ih =>
+    obtain ⟨q,h⟩ := ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h))
+    rw [step.publication]
+    exact ⟨q,.inl (.inl h)⟩
 
 theorem pointOrigin {ds Γ} (run : Admits ds Γ) {p : Point}
     (mem : Declaration.point p ∈ ds) :
@@ -189,6 +193,9 @@ theorem pointOrigin {ds Γ} (run : Admits ds Γ) {p : Point}
     obtain ⟨ps,g,g',suf,history,point⟩ := ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h))
     exact ⟨ps,g,g',suf.trans (List.suffix_cons _ _),history,point⟩
   | family _ _ _ _ _ ih =>
+    obtain ⟨ps,g,g',suf,history,point⟩ := ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h))
+    exact ⟨ps,g,g',suf.trans (List.suffix_cons _ _),history,point⟩
+  | nested _ _ _ _ _ _ ih =>
     obtain ⟨ps,g,g',suf,history,point⟩ := ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h))
     exact ⟨ps,g,g',suf.trans (List.suffix_cons _ _),history,point⟩
 
