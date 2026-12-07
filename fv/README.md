@@ -5,7 +5,8 @@ in a con-leche set model under explicit lookup agreements. Term admission
 constructs such a model, including its lookup agreements, for covered histories
 whose axioms are satisfiable in sequence. It covers ordinary points and four
 protected point definitions, unprotected single-member and mutual families,
-canonical Eq, Bool and Nat, and the four quotient steps. It does not cover nested blocks.
+canonical Eq, Bool and Nat, the four quotient steps, and the canonical
+`Quot.sound` axiom. It does not cover nested blocks.
 Sequential satisfiability ranges over all interpretations consistent with
 earlier axiom choices, not just least fixed points.
 
@@ -26,14 +27,17 @@ and family identities against the Lean reference exports, and checks each
 challenge against its solution. The autoParam definition depends on Lean.Syntax
 and is outside the admitted fragment.
 
-Locality remains proved in Proof/CoreLocality/Theorems.lean, but is no longer a
-comparator challenge.
+Core rule soundness and locality are proof dependencies, not separate
+comparator challenges.
 
-The admission statement still uses an internal model. A covered history can
-admit an ordinary axiom named `Quot.sound` at a different type, but con-leche's
-`constantsOf` reads that name as the canonical quotient axiom. An alias can
-force the two incompatible types on the same constant. The checked example is
-Proof/TermAdmission/PublicModelCounterexample.lean.
+The comparator admission theorem still uses an internal model. The public
+translation uses the declared constant names and positional universe names.
+Because con-leche reads any axiom named `Quot.sound` at its canonical type,
+admission now authenticates the full axiom record. Rust does not check this
+premise yet. The public hypothesis leaves con-leche's `sorryAx` handling
+unchanged. It requires a choice for such an axiom even though the public
+reader drops its record. The reader also drops the defining equation of a
+definition whose value mentions that name.
 
 Read the trusted files in this order:
 
@@ -42,11 +46,11 @@ Read the trusted files in this order:
    rules.
 2. Spec/CoreSoundness/Translation.lean and Spec/CoreSoundness/Agreements/ for
    the translation and its interface with the model.
-3. Spec/CoreSoundness/Claims.lean and Spec/CoreSoundness/Challenge.lean
-   for the semantic conclusions.
+3. Spec/CoreSoundness/Claims.lean defines the current semantic interface.
 4. Spec/TermAdmission/PointDeclarations.lean and Spec/Rules/Families.lean
    for declaration steps, including Families/Recursive.lean and
    Families/Mutual.lean for recursive blocks. Under
    Spec/TermAdmission, Admitted.lean and Challenge.lean give admitted
-   histories and their claims. Reserved.lean and ReservedFamilies.lean
-   hold the identity records and use the translation in step 2.
+   histories and their comparator claims. Reserved.lean and
+   ReservedFamilies.lean hold the identity records. Translation.lean and
+   PublicAxioms.lean define the public declaration stream and axiom hypothesis.
