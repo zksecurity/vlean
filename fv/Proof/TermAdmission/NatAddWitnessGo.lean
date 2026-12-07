@@ -804,6 +804,29 @@ theorem checkRecBody {G : Context} (s : GoSlots G) :
     applyMinor g (checkSuccO s) (succMinorConv s) (.inst_skip _ _ _ rfl (by decide)) ⟨rfl,rfl⟩
   exact appCheck (Γ := G) (B := .app motiveO (.bvar 0)) j (natLocal 1) rfl (by decide) ⟨rfl,rfl⟩
 
+
+def zeroB : Expr := mk (.app pp Z) unitType (.app (.app (.bvar 0) Z) unitValue) unitValue
+def succB : Expr := .lam N (.lam (prod (.app pp (.bvar 0)) (below pp (.bvar 0)))
+  (mk (.app pp (.app S (.bvar 1))) (prod (.app pp (.bvar 1)) (below pp (.bvar 1)))
+    (.app (.app (.bvar 2) (.app S (.bvar 1))) (.bvar 0)) (.bvar 0)))
+
+theorem checkedBody {G : Context} (s : GoSlots G) :
+    Core.Check G.1 G.2 goValue
+      (.pi motiveTy (bind 0 0 (.pi N (bind 1 0 (.pi FF (.app motiveO kk)))))) := by
+  have inn := lamCheck (Γ := G) (d := 2) (D := FF)
+    (b := .app (.app (.app (.app (.const 3 [resultLevel]) motiveO) zeroB) succB) kk) (T := .app motiveO kk)
+    (stepFormed s) (checkRecBody s) (by decide) ⟨rfl,rfl⟩
+    (by simp [agrees,motiveO,prod,below,mk,N,kk,pp,FF,stepType]) (by decide)
+  have mid := lamCheck (Γ := G) (d := 1) (D := N)
+    (b := .lam FF (.app (.app (.app (.app (.const 3 [resultLevel]) motiveO) zeroB) succB) (.bvar 1)))
+    (T := .pi FF (.app motiveO kk)) (typeNat s) inn (by decide) ⟨rfl,rfl⟩
+    (by simp [agrees,motiveO,prod,below,mk,N,kk,pp,FF,stepType]) (by decide)
+  exact lamCheck (Γ := G) (d := 0) (D := motiveTy)
+    (b := .lam N (.lam (stepType (.bvar 2) (.bvar 3)) (.app (.app (.app (.app (.const 3 [resultLevel])
+      recMotive) zeroMinor) succMinor) (.bvar 1))))
+    (T := .pi N (bind 1 0 (.pi FF (.app motiveO kk)))) (typeMotive s) mid (by decide) ⟨rfl,rfl⟩
+    (by simp [agrees,Example.bind,motiveO,prod,below,mk,N,kk,pp,FF,stepType,motiveTy]) (by decide)
+
 end Typing
 
 end VLean.TermAdmission.NatAddGo
