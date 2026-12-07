@@ -41,7 +41,7 @@ nonrecursive mutual blocks, or three members. This challenge has no external fix
 -/
 import Spec.TermAdmission.Admitted
 import Spec.Rules.Families.Mutual
-import Spec.CoreSoundness.Agreements.Environment
+import Spec.CoreSoundness.Translation
 import ConLeche.Kernel.Basis.Eq
 import ConLeche.Kernel.Basis.Nat
 import ConLeche.Semantics.BasisRules

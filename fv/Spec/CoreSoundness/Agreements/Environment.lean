@@ -1,6 +1,6 @@
 /- Identify constant lookups and reserved names in the con-leche target. -/
 import Spec.Rules.JudgmentRules
-import Spec.CoreSoundness.ReservedNames
+import Spec.Rules.ReservedNames
 import Spec.CoreSoundness.Translation
 import ConLeche.Model.Rules.Motive
 
@@ -9,10 +9,6 @@ set_option autoImplicit false
 namespace VLean.CoreSoundness
 
 open VLean.Core
-
--- A declaration's indices refer to its own formal universe parameters.
-def declarationNames (names : Names) (params : List ConLeche.Name) : Names :=
-  { names with levelParam := fun i => params[i]?.getD .anonymous }
 
 -- All type providers for a slot must give the arity and translated template of
 -- the single declaration returned by find?. Its universe formals are distinct.

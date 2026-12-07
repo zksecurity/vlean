@@ -10,6 +10,10 @@ structure Names where
   constant : Nat → ConLeche.Name
   levelParam : Nat → ConLeche.Name
 
+-- A declaration's indices refer to its own formal universe parameters.
+def declarationNames (names : Names) (params : List ConLeche.Name) : Names :=
+  { names with levelParam := fun i => params[i]?.getD .anonymous }
+
 def level (names : Names) : Level → ConLeche.Level
   | .zero => .zero
   | .param i => .param (names.levelParam i)
