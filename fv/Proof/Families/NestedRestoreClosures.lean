@@ -1,5 +1,6 @@
 import Proof.Families.NestedGeneratedRule
 import Proof.Families.Binders
+import Spec.Rules.Families.Nested
 
 /-!
 # Closing restored rules at renumbered locals
@@ -15,7 +16,8 @@ rule's translation independent of the renumbering (`term_eq_of_fvb_zero`).
 
 set_option autoImplicit false
 namespace VLean.Families.NestedRestoreClosures
-open VLean.Core VLean.Core.Families VLean.CoreSoundness VLean.Families.NestedGeneratedRule
+open VLean.Core VLean.Core.Families VLean.Core.Families.Nested VLean.CoreSoundness
+  VLean.Families.NestedGeneratedRule
 open VLean.TermAdmission (OrderedBinders localDepth)
 
 /-- The renumbering condition for a list of opened locals: the `k`-th is sent to `i₀ + k`, and
@@ -243,5 +245,272 @@ theorem generatedRule_eq_ρ (n : Names) (ρ : Nat → Nat) {g : ConLeche.ClassGe
   rw [er_of_closed _ (hasFvar_term n ρ R closedR), er_of_closed _ closedGen] at h
   rw [term_eq_of_fvb_zero n id ρ R closedR]
   exact h
+
+/-! ## Inverting `Restore` -/
+
+theorem spine_head_eq {e h : Expr} {args : List Expr} (sp : Spine e h args) (hne : ∀ f a, e ≠ .app f a) :
+    e = h ∧ args = [] := by
+  cases sp with
+  | spine_head _ _ => exact ⟨rfl, rfl⟩
+  | spine_app f a _ _ _ => exact absurd rfl (hne f a)
+
+theorem spine_unique {e h₁ : Expr} {a₁ : List Expr} (s₁ : Spine e h₁ a₁) :
+    ∀ {h₂ : Expr} {a₂ : List Expr}, Spine e h₂ a₂ → h₁ = h₂ ∧ a₁ = a₂ := by
+  induction s₁ with
+  | spine_head e hn =>
+    intro h₂ a₂ s₂
+    cases s₂ with
+    | spine_head _ _ => exact ⟨rfl, rfl⟩
+    | spine_app f a _ _ _ => exact absurd rfl (hn f a)
+  | spine_app f a h args fn ih =>
+    intro h₂ a₂ s₂
+    cases s₂ with
+    | spine_head _ hn => exact absurd rfl (hn f a)
+    | spine_app _ _ _ args' fn' =>
+      obtain ⟨rfl, rfl⟩ := ih fn'
+      exact ⟨rfl, rfl⟩
+
+theorem occurs_app_inv' {a b : Expr} {bl : List Expr} {x : Bool} (h : Occurs (.app a b) bl x) :
+    ∃ l r, Occurs a bl l ∧ Occurs b bl r ∧ x = (l || r) := by
+  cases h with
+  | occurs_leaf _ _ leaf => simp [occurrenceLeaf] at leaf
+  | occurs_app _ _ _ l r first second => exact ⟨l, r, first, second, rfl⟩
+
+theorem occurs_app_inv {a b : Expr} {bl : List Expr} (h : Occurs (.app a b) bl false) :
+    Occurs a bl false ∧ Occurs b bl false := by
+  obtain ⟨l, r, hl, hr, he⟩ := occurs_app_inv' h
+  cases l <;> cases r
+  · exact ⟨hl, hr⟩
+  all_goals exact absurd he (by decide)
+
+theorem occurs_lam_inv' {a b : Expr} {bl : List Expr} {x : Bool} (h : Occurs (.lam a b) bl x) :
+    ∃ l r, Occurs a bl l ∧ Occurs b bl r ∧ x = (l || r) := by
+  cases h with
+  | occurs_leaf _ _ leaf => simp [occurrenceLeaf] at leaf
+  | occurs_lam _ _ _ l r first second => exact ⟨l, r, first, second, rfl⟩
+
+theorem occurs_lam_inv {a b : Expr} {bl : List Expr} (h : Occurs (.lam a b) bl false) :
+    Occurs a bl false ∧ Occurs b bl false := by
+  obtain ⟨l, r, hl, hr, he⟩ := occurs_lam_inv' h
+  cases l <;> cases r
+  · exact ⟨hl, hr⟩
+  all_goals exact absurd he (by decide)
+
+/-- **A restored `λ` is a `λ` of restored parts.** -/
+theorem restore_lam_inv {r : Restoration} {params : List Expr} {a b e' : Expr}
+    (h : Restore r params (.lam a b) e') :
+    ∃ a' b', e' = .lam a' b' ∧ Restore r params a a' ∧ Restore r params b b' := by
+  cases h
+  · rename_i absent
+    obtain ⟨h1, h2⟩ := occurs_lam_inv absent
+    exact ⟨a, b, rfl, .plain a h1, .plain b h2⟩
+  · exact absurd (spine_head_eq ‹Spine _ _ _› (by intro f x; simp)).1 (by simp)
+  · exact absurd (spine_head_eq ‹Spine _ _ _› (by intro f x; simp)).1 (by simp)
+  · rename_i a' b' left right
+    exact ⟨a', b', rfl, left, right⟩
+
+/-- **A restored bound variable is itself.** -/
+theorem restore_bvar_inv {r : Restoration} {params : List Expr} {i : Nat} {e' : Expr}
+    (h : Restore r params (.bvar i) e') : e' = .bvar i := by
+  cases h
+  · rfl
+  · exact absurd (spine_head_eq ‹Spine _ _ _› (by intro f x; simp)).1 (by simp)
+  · exact absurd (spine_head_eq ‹Spine _ _ _› (by intro f x; simp)).1 (by simp)
+
+theorem mem_auxSlots_former {r : Restoration} {a : Auxiliary} (h : a ∈ r.auxiliaries) :
+    a.shadow.former.index ∈ r.auxSlots :=
+  List.mem_flatMap.mpr ⟨a, h, List.mem_cons_self⟩
+
+theorem mem_auxSlots_ctor {r : Restoration} {a : Auxiliary} {j : Nat} {k : Constructor}
+    (h : a ∈ r.auxiliaries) (hk : a.shadow.ctors[j]? = some k) : k.index ∈ r.auxSlots :=
+  List.mem_flatMap.mpr ⟨a, h, List.mem_cons_of_mem _
+    (List.mem_map.mpr ⟨k, List.mem_of_getElem? hk, rfl⟩)⟩
+
+/-- **A restored application with an ordinary head is an application of restored parts.** -/
+theorem restore_app_inv {r : Restoration} {params : List Expr} {a b e' head : Expr}
+    {args : List Expr} (h : Restore r params (.app a b) e') (sp : Spine (.app a b) head args)
+    (ord : ∀ i us, head = .const i us → i ∉ r.auxSlots) :
+    ∃ a' b', e' = .app a' b' ∧ Restore r params a a' ∧ Restore r params b b' := by
+  cases h
+  · rename_i absent
+    obtain ⟨h1, h2⟩ := occurs_app_inv absent
+    exact ⟨a, b, rfl, .plain a h1, .plain b h2⟩
+  · rename_i rebuilt aux us rest member inst spine
+    obtain ⟨rfl, -⟩ := spine_unique sp spine
+    exact absurd (mem_auxSlots_former member) (ord _ _ rfl)
+  · rename_i rebuilt aux j k old us oldLevels oldParams rest member shadowAt sourceAt inst sourceSp
+      spine
+    obtain ⟨rfl, -⟩ := spine_unique sp spine
+    exact absurd (mem_auxSlots_ctor member shadowAt) (ord _ _ rfl)
+  · exact ⟨_, _, rfl, ‹Restore r params a _›, ‹Restore r params b _›⟩
+
+theorem indMember_notin {slot : Nat} {block : List Expr} {b : Bool} (h : IndMember slot block b) :
+    b = false → ∀ i us, Expr.const i us ∈ block → i ≠ slot := by
+  induction h with
+  | ind_member_nil => intro _ i us hm; simp at hm
+  | ind_member_snoc entry us p b prev ih =>
+    intro hb i us' hm
+    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hb
+    rcases List.mem_append.mp hm with hm | hm
+    · exact ih hb.2 i us' hm
+    · have := (Expr.const.inj (List.mem_singleton.mp hm)).1
+      subst this
+      exact fun e => hb.1 e.symm
+
+theorem occurs_const_inv {slot : Nat} {us : List Level} {bl : List Expr} {x : Bool}
+    (h : Occurs (.const slot us) bl x) : IndMember slot bl x := by
+  cases h with
+  | occurs_leaf _ _ leaf => simp [occurrenceLeaf] at leaf
+  | occurs_const _ _ _ _ member => exact member
+
+/-- **A restored aliased constant is its alias.** -/
+theorem restore_const_inv {r : Restoration} {params : List Expr} {i : Nat} {us : List Level}
+    {e' : Expr} (h : Restore r params (.const i us) e') (hi : i ∉ r.auxSlots)
+    (hkey : i ∈ r.aliases.map Prod.fst) : ∃ j, (i, j) ∈ r.aliases ∧ e' = .const j us := by
+  cases h
+  · rename_i absent
+    have hmem : Expr.const i [] ∈ r.heads := by
+      simp only [Restoration.heads, List.mem_map, List.mem_append]
+      exact ⟨i, Or.inl (List.mem_map.mp hkey), rfl⟩
+    exact absurd rfl (indMember_notin (occurs_const_inv absent) rfl i [] hmem)
+  · rename_i j pair
+    exact ⟨j, pair, rfl⟩
+  · rename_i rebuilt aux us' rest member inst spine
+    obtain ⟨he, -⟩ := spine_head_eq spine (by intro f x; simp)
+    obtain ⟨rfl, -⟩ := Expr.const.inj he
+    exact absurd (mem_auxSlots_former member) hi
+  · rename_i rebuilt aux j k old us' oldLevels oldParams rest member shadowAt sourceAt inst
+      sourceSp spine
+    obtain ⟨he, -⟩ := spine_head_eq spine (by intro f x; simp)
+    obtain ⟨rfl, -⟩ := Expr.const.inj he
+    exact absurd (mem_auxSlots_ctor member shadowAt) hi
+
+/-- Pointwise restoration of two argument lists. -/
+inductive RestoreAll (r : Restoration) (params : List Expr) : List Expr → List Expr → Prop
+  | nil : RestoreAll r params [] []
+  | cons {a a' : Expr} {as as' : List Expr} (h : Restore r params a a')
+      (t : RestoreAll r params as as') : RestoreAll r params (a :: as) (a' :: as')
+
+theorem RestoreAll.snoc {r : Restoration} {params : List Expr} {as as' : List Expr}
+    (h : RestoreAll r params as as') {a a' : Expr} (ha : Restore r params a a') :
+    RestoreAll r params (as ++ [a]) (as' ++ [a']) := by
+  induction h with
+  | nil => exact .cons ha .nil
+  | cons h _ ih => exact .cons h ih
+
+theorem RestoreAll.length_eq {r : Restoration} {params : List Expr} {as as' : List Expr}
+    (h : RestoreAll r params as as') : as.length = as'.length := by
+  induction h with
+  | nil => rfl
+  | cons _ _ ih => simp [ih]
+
+/-- **A restored spine with an ordinary head is the spine of the restored head and arguments.** -/
+theorem restore_spine {r : Restoration} {params : List Expr} {e h : Expr} {args : List Expr}
+    (sp : Spine e h args) (ord : ∀ i us, h = .const i us → i ∉ r.auxSlots) :
+    ∀ {e' : Expr}, Restore r params e e' →
+      ∃ (h' : Expr) (args' : List Expr), e' = apps h' args' ∧ Restore r params h h' ∧
+        RestoreAll r params args args' := by
+  induction sp with
+  | spine_head e hn => intro e' hr; exact ⟨e', [], rfl, hr, .nil⟩
+  | spine_app f a h args fn ih =>
+    intro e' hr
+    obtain ⟨f', a', rfl, hf, ha⟩ := restore_app_inv hr (.spine_app f a h args fn) ord
+    obtain ⟨h', args', rfl, hh, hargs⟩ := ih ord hf
+    exact ⟨h', args' ++ [a'], by simp [apps, List.foldl_append], hh, hargs.snoc ha⟩
+
+theorem RestoreAll.append_inv {r : Restoration} {params : List Expr} :
+    ∀ {xs ys zs : List Expr}, RestoreAll r params (xs ++ ys) zs →
+      ∃ xs' ys', zs = xs' ++ ys' ∧ RestoreAll r params xs xs' ∧ RestoreAll r params ys ys'
+  | [], ys, zs, h => ⟨[], zs, rfl, .nil, h⟩
+  | x :: xs, ys, _, .cons (a' := a') (as' := as') hx t => by
+    obtain ⟨xs', ys', rfl, h1, h2⟩ := RestoreAll.append_inv (xs := xs) t
+    exact ⟨a' :: xs', ys', rfl, .cons hx h1, h2⟩
+
+theorem spine_apps_const (c : Nat) (us : List Level) :
+    ∀ (L : List Expr), Spine (apps (.const c us) L) (.const c us) L := by
+  have key : ∀ L : List Expr, Spine (apps (.const c us) L.reverse) (.const c us) L.reverse := by
+    intro L
+    induction L with
+    | nil => exact .spine_head _ (by intro f a; simp [apps])
+    | cons x L ih =>
+      have := Spine.spine_app (apps (.const c us) L.reverse) x (.const c us) L.reverse ih
+      simpa [apps, List.foldl_append] using this
+  intro L
+  simpa using key L.reverse
+
+/-- `λ`-telescopes over a body. -/
+def lamsOf (ds : List Expr) (b : Expr) : Expr := ds.foldr .lam b
+
+theorem restore_lams_inv {r : Restoration} {params : List Expr} :
+    ∀ (ds : List Expr) {b e' : Expr}, Restore r params (lamsOf ds b) e' →
+      ∃ ds' b', e' = lamsOf ds' b' ∧ RestoreAll r params ds ds' ∧ Restore r params b b'
+  | [], b, e', h => ⟨[], e', rfl, .nil, h⟩
+  | d :: ds, b, e', h => by
+    obtain ⟨d', rest', rfl, hd, hrest⟩ := restore_lam_inv (a := d) (b := lamsOf ds b) h
+    obtain ⟨ds', b', rfl, hds, hb⟩ := restore_lams_inv ds hrest
+    exact ⟨d' :: ds', b', rfl, .cons hd hds, hb⟩
+
+/-- **A restored recursive call keeps its form.** The shadow call
+`λ ds, rec_shadow prefix indices (x args)`, with the shadow recursor an alias key and no
+auxiliary slot, restores to `λ ds', rec_public prefix' indices' X'`, the callee its alias and the
+domains, prefix, indices and field application restored pointwise. -/
+theorem restore_call {r : Restoration} {params : List Expr} {rec : Nat} {us : List Level}
+    {pre indices : List Expr} {X : Expr} {ds : List Expr} {call' : Expr}
+    (h : Restore r params
+      (lamsOf ds (.app (apps (apps (.const rec us) pre) indices) X)) call')
+    (hi : rec ∉ r.auxSlots) (hkey : rec ∈ r.aliases.map Prod.fst) :
+    ∃ ds' j pre' indices' X', (rec, j) ∈ r.aliases ∧
+      call' = lamsOf ds' (.app (apps (apps (.const j us) pre') indices') X') ∧
+      RestoreAll r params ds ds' ∧ RestoreAll r params pre pre' ∧
+      RestoreAll r params indices indices' ∧ Restore r params X X' := by
+  obtain ⟨ds', b', rfl, hds, hb⟩ := restore_lams_inv ds h
+  have e1 : Expr.app (apps (apps (.const rec us) pre) indices) X =
+      apps (.const rec us) (pre ++ indices ++ [X]) := by simp [apps, List.foldl_append]
+  rw [e1] at hb
+  obtain ⟨h', args', rfl, hh, hargs⟩ := restore_spine (spine_apps_const rec us _)
+    (fun i us' he => by obtain ⟨rfl, -⟩ := Expr.const.inj he; exact hi) hb
+  obtain ⟨j, hj, rfl⟩ := restore_const_inv hh hi hkey
+  obtain ⟨xs', X'l, rfl, hxs, hX⟩ := hargs.append_inv
+  obtain ⟨pre', idx', rfl, hpre, hidx⟩ := hxs.append_inv
+  cases hX with
+  | cons hX1 t =>
+    cases t
+    refine ⟨ds', j, pre', idx', _, hj, ?_, hds, hpre, hidx, hX1⟩
+    simp [apps, List.foldl_append]
+
+theorem spine_apps_bvar (m : Nat) :
+    ∀ (L : List Expr), Spine (apps (.bvar m) L) (.bvar m) L := by
+  have key : ∀ L : List Expr, Spine (apps (.bvar m) L.reverse) (.bvar m) L.reverse := by
+    intro L
+    induction L with
+    | nil => exact .spine_head _ (by intro f a; simp [apps])
+    | cons x L ih =>
+      have := Spine.spine_app (apps (.bvar m) L.reverse) x (.bvar m) L.reverse ih
+      simpa [apps, List.foldl_append] using this
+  intro L
+  simpa using key L.reverse
+
+theorem RestoreAll.of_bvars {r : Restoration} {params : List Expr} :
+    ∀ {xs ys : List Expr}, RestoreAll r params xs ys → (∀ x ∈ xs, ∃ i, x = .bvar i) → ys = xs
+  | _, _, .nil, _ => rfl
+  | _, _, .cons h t, hb => by
+    obtain ⟨i, rfl⟩ := hb _ List.mem_cons_self
+    rw [restore_bvar_inv h, RestoreAll.of_bvars t (fun x hx => hb x (List.mem_cons_of_mem _ hx))]
+
+/-- **The restored equation body**: the minor and the fields are bound variables, so they stay;
+only the recursive calls are restored. -/
+theorem restore_body {r : Restoration} {params : List Expr} {m : Nat} {fields calls : List Expr}
+    {e' : Expr} (hf : ∀ x ∈ fields, ∃ i, x = .bvar i)
+    (h : Restore r params (apps (apps (.bvar m) fields) calls) e') :
+    ∃ calls', e' = apps (apps (.bvar m) fields) calls' ∧ RestoreAll r params calls calls' := by
+  have e1 : apps (apps (.bvar m) fields) calls = apps (.bvar m) (fields ++ calls) := by
+    simp [apps, List.foldl_append]
+  rw [e1] at h
+  obtain ⟨h', args', rfl, hh, hargs⟩ := restore_spine (spine_apps_bvar m _)
+    (fun i us he => by cases he) h
+  rw [restore_bvar_inv hh]
+  obtain ⟨fs', cs', rfl, hfs, hcs⟩ := hargs.append_inv
+  rw [RestoreAll.of_bvars hfs hf]
+  exact ⟨cs', by simp [apps, List.foldl_append], hcs⟩
 
 end VLean.Families.NestedRestoreClosures
