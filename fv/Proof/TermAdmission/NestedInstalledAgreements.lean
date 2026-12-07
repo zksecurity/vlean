@@ -857,4 +857,59 @@ theorem new_proj_providers {roles ann c p shadow layout aux after} {n : Names}
   · obtain ⟨rfl,_⟩ := ctor_unique cert m'' hm'' d'' hd'' m' hm d' (by simp [list]) hk
     exact ⟨m',hm,_,list,rfl,rfl,rfl,rfl,rflag,zero.symm⟩
 
+
+theorem Installed.nIdx_at {n E₀ E p shape} (h : Installed n E₀ E p shape) {i : Nat} {ms : ConLeche.MemberShape}
+    {m : Member} (hms : shape.members[i]? = some ms) (hi : p.original.members[i]? = some m) :
+    ms.nIdx = m.numIndices := by
+  have := congrArg (fun l => l[i]?) h.nIdx
+  simp only [List.getElem?_map,hms,hi,Option.map_some] at this
+  exact Option.some.inj this
+
+theorem former_entry {p : PublicBlock} {m : Member} (hm : m ∈ p.original.members) :
+    ∃ e ∈ p.original.entries, e.constant.index = m.former.index ∧ e.universes = p.original.numUniverses := by
+  obtain ⟨i,hi⟩ := List.getElem?_of_mem hm
+  exact ⟨⟨m.former,.former i,p.original.numUniverses⟩,List.mem_append_left _ (List.mem_append_left _
+    (List.mem_map.mpr ⟨(m,i),List.mk_mem_zipIdx_iff_getElem?.mpr hi,rfl⟩)),rfl,rfl⟩
+
+theorem spine_of_cert {roles ann c p shadow layout aux after} {n : Names}
+    (cert : Certificate roles ann c p shadow layout aux after) {m : Member} {d : Constructor}
+    (hm : m ∈ p.original.members) (hd : d ∈ m.ctors) :
+    ((d.toConstant.translate n (familyFormals p.original.numUniverses)).type.stripPis
+      (p.original.numParams + d.numFields)).isSome = true := by
+  obtain ⟨i,hi⟩ := List.getElem?_of_mem hm
+  obtain ⟨j,hj⟩ := List.getElem?_of_mem hd
+  have head := cert.originalCtor_head hi hj
+  obtain ⟨T,hT,-⟩ := Option.bind_eq_some_iff.mp head
+  obtain ⟨bs,hbs⟩ := stripPis_term (declarationNames n (familyFormals p.original.numUniverses)) _ _ _ hT
+  change (ConLeche.Expr.stripPis (p.original.numParams + d.numFields)
+    (term (declarationNames n (familyFormals p.original.numUniverses)) id d.type)).isSome = true
+  rw [hbs]; rfl
+
+/-- The old facts behind an old index of a published constructor family. -/
+theorem old_proj_facts {roles ann c p shadow layout aux after}
+    (cert : Certificate roles ann c p shadow layout aux after) (owners : OwnersTyped c.before)
+    {c' k np nf q rf : Nat} (hold : HasType c.before c')
+    (ind : (p.published (markPrivate c.before c.hidden) roles).2.indData c' np 0 1 rf)
+    (link : (p.published (markPrivate c.before c.hidden) roles).2.ctorOf k c' 0)
+    (data : (p.published (markPrivate c.before c.hidden) roles).2.ctorData k np nf q) :
+    c.before.2.indData c' np 0 1 rf ∧ c.before.2.ctorOf k c' 0 ∧ c.before.2.ctorData k np nf q := by
+  let B := markPrivate c.before c.hidden
+  have hnn := old_not_new cert hold
+  have ind' : c.before.2.indData c' np 0 1 rf := by
+    rcases (published_indData p B roles c' np 0 1 rf).mp ind with h | ⟨m,hm,rfl,_⟩
+    · exact h
+    · exact absurd (former_newIdx hm) hnn
+  have link' : c.before.2.ctorOf k c' 0 := by
+    rcases (FamilySoundness.NestedPublicLookups.published_ctorOf p B roles k c' 0).mp link with
+      h | ⟨m,hm,d,hd,rfl,_⟩
+    · exact h
+    · exact absurd (former_newIdx hm) hnn
+  have hk : HasType c.before k := (owners.ctorOf k c' 0 link').1
+  have data' : c.before.2.ctorData k np nf q := by
+    rcases (FamilySoundness.NestedPublicLookups.published_ctorData p B roles k np nf q).mp data with
+      h | ⟨m,hm,d,hd,hidx,_⟩
+    · exact h
+    · exact absurd (hidx ▸ ctor_newIdx hm hd) (old_not_new cert hk)
+  exact ⟨ind',link',data'⟩
+
 end VLean.TermAdmission.NestedAgreements
