@@ -873,4 +873,65 @@ theorem classCtorOf_ok {env : Env} {p : BlockShape} {formerTys : List ConLeche.E
   simp only [hE, List.head?_cons, unwrapOr, hslot, hop, hks, hfields, htyD', bind, Except.bind,
     pure, Except.pure]
 
+/-! ## Every class's constructors -/
+
+theorem classCtorsOf_ok {env : Env} {p : BlockShape} {formerTys : List ConLeche.Expr}
+    {rd : ClassRead} {Ms : List TargetMajor} {g : ClassGen} {c : Nat} :
+    ∀ (xs : List ClassCtor), (∀ x ∈ xs, ∃ y, classCtorOf (pureOps .verified) env p formerTys rd Ms c
+      (x.cv, x.nF) = .ok y ∧ DatumAgree g x y) →
+    ∃ ys, classCtorsOf (pureOps .verified) env p formerTys rd Ms c (xs.map fun x => (x.cv, x.nF)) =
+      .ok ys ∧ Agree g xs ys
+  | [], _ => ⟨[], rfl, .nil⟩
+  | x :: xs, h => by
+    obtain ⟨y, hy, ha⟩ := h x List.mem_cons_self
+    obtain ⟨ys, hys, has⟩ := classCtorsOf_ok xs (fun x' hx' => h x' (List.mem_cons_of_mem _ hx'))
+    refine ⟨y :: ys, ?_, .cons ha has⟩
+    simp only [List.map_cons, classCtorsOf, hy, hys, bind, Except.bind, pure, Except.pure]
+
+theorem classesCtors_ok {env : Env} {p : BlockShape} {formerTys : List ConLeche.Expr}
+    {rd : ClassRead} {Ms : List TargetMajor} {g : ClassGen} :
+    ∀ (L : List TargetMajor) (c : Nat),
+    (∀ j, j < L.length →
+      (L.getD j default).ctors = (g.ctors.getD (c + j) []).map (fun x => (x.cv, x.nF)) ∧
+      ∀ x ∈ g.ctors.getD (c + j) [], ∃ y, classCtorOf (pureOps .verified) env p formerTys rd Ms
+        (c + j) (x.cv, x.nF) = .ok y ∧ DatumAgree g x y) →
+    ∃ yss, classesCtors (pureOps .verified) env p formerTys rd Ms c L = .ok yss ∧
+      yss.length = L.length ∧ ∀ j, j < L.length → Agree g (g.ctors.getD (c + j) []) (yss.getD j [])
+  | [], _, _ => ⟨[], rfl, rfl, fun _ hj => by simp at hj⟩
+  | M :: L, c, h => by
+    obtain ⟨hct, hx⟩ := h 0 (by simp)
+    simp only [Nat.add_zero, List.getD_cons_zero] at hct hx
+    obtain ⟨ys, hys, has⟩ := classCtorsOf_ok (g.ctors.getD c []) hx
+    obtain ⟨yss, hyss, hlen, hall⟩ := classesCtors_ok L (c + 1) (fun j hj => by
+      have := h (j + 1) (by simp; omega)
+      simp only [List.getD_cons_succ] at this
+      rw [show c + 1 + j = c + (j + 1) by omega]
+      exact this)
+    refine ⟨ys :: yss, ?_, by simp [hlen], ?_⟩
+    · simp only [classesCtors, hct, hys, hyss, bind, Except.bind, pure, Except.pure]
+    · intro j hj
+      cases j with
+      | zero => simpa using has
+      | succ j =>
+        have := hall j (by simp at hj; omega)
+        rw [show c + 1 + j = c + (j + 1) by omega] at this
+        simpa using this
+
+/-- The constructor stage at one class and constructor with its datum agreement. -/
+theorem classCtorOf_agree {env : Env} {p : BlockShape} {formerTys : List ConLeche.Expr} {rd : ClassRead}
+    {Ms : List TargetMajor} {g : ClassGen} {c : Nat} {x : ClassCtor} {e0 : NestCtorNf}
+    {es : List NestCtorNf} {s : Nat} {ihs : List (Nat × Nat)}
+    (hpub : x.tyN = x.tyD)
+    (hE : (Ms.getD c default).nfs.filter (·.ctor == x.cv.name) = e0 :: es)
+    (rows : ∀ e ∈ e0 :: es, RowP p g rd c x e)
+    (hslot : classMinorSlot (m := CheckM) rd c x.cv.name = .ok (s, ihs))
+    (hkl : x.kinds.length = x.nF) (hMs : MajorsAgree Ms g)
+    (htyD : instPisWith (g.cls.getD c default).ds (targetCtorAt (g.cls.getD c default) x.cv) =
+      some x.tyD)
+    (rm : ∀ e ∈ e0 :: es, RowMatchLiteral env p formerTys g x e) :
+    ∃ y, classCtorOf (pureOps .verified) env p formerTys rd Ms c (x.cv, x.nF) = .ok y ∧
+      DatumAgree g x y :=
+  ⟨_, classCtorOf_ok hE rows hslot hkl hMs htyD rm,
+    datumAgree_of_row hpub (rows e0 List.mem_cons_self)⟩
+
 end VLean.FamilySoundness.NestedPublicRows
