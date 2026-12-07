@@ -1,4 +1,4 @@
-import Spec.Rules.Families.Nested
+import Spec.Rules.Families.NestedAgreement
 import Proof.CoreSoundness.Substitution
 import Proof.Families.RuleBinders
 import ConLeche.Verify.InstList
@@ -59,6 +59,26 @@ theorem Specialize.publicPiRead {type out : Expr} {levels : List Level} {args pa
   have opening := instPisWith_of_stripPis (args.map (term n id))
     (by simpa only [List.length_map] using read)
   rw [opening,substitutionAgreement n id tail body args.reverse 0 sub,List.map_reverse]
+
+/-- In contrast to the simplifying specialization, a literal copy reads
+back at exactly the level syntax used by the public constructor walk. -/
+theorem LiteralCopy.publicPiRead {c : Compiler} {a : Auxiliary} {k : Nat}
+    (h : LiteralCopy c a k) (n : Names) :
+    ∃ old raw levels args params body, a.source.ctors[k]? = some old ∧
+      a.rawCtors[k]? = some raw ∧ CloseLam Abs (apps (.const a.source.former.index levels) args) params a.recipe ∧
+      ClosePi Abs body params raw ∧
+      ∀ ps : List ConLeche.Name, ps.Nodup → levels.length = ps.length →
+        ConLeche.instPisWith (args.map (term n id))
+          ((term (declarationNames n ps) id old.type).instantiateLevelParams ps (levels.map (level n))) =
+            some (term n id body) := by
+  obtain ⟨old,raw,levels,args,params,shifted,tail,body,oldAt,rawAt,_,_,recipe,univ,pis,sub,closed⟩ := h
+  refine ⟨old,raw,levels,args,params,body,oldAt,rawAt,recipe,closed,?_⟩
+  intro ps nd arity
+  obtain ⟨ds,read⟩ := piTail_strip pis n
+  have opening := instPisWith_of_stripPis (args.map (term n id))
+    (by simpa only [List.length_map] using read)
+  rw [← plainView n id ps levels nd arity univ,opening,
+    substitutionAgreement n id tail body args.reverse 0 sub,List.map_reverse]
 
 private theorem lamTail_strip {e tail : Expr} {count : Nat} (h : LamTail e count tail) (n : Names) :
     ∃ ds, (term n id e).stripLams count = some (ds,term n id tail) := by

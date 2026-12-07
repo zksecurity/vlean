@@ -1,4 +1,5 @@
 import Proof.Families.NestedRosePublicTyping
+import Proof.TermAdmission.NestedChecks
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -8,12 +9,19 @@ open VLean.FamilySoundness.NestedRose
 
 theorem nestedRoseWitness :
     ∃ (Γ : Context) (list : Block),
-      Admits [.nested block,.family list] Γ ∧
+      StrengthenedAdmits [.nested block,.family list] Γ ∧
       list.members.map (fun m => (m.former.index,m.former.name)) = [(0,listName)] ∧
       Γ.2.ctorOf 1 0 0 ∧
       Γ.2.recItem 6 0 1 5 nodeRhs ∧ Γ.2.recItem 7 0 0 1 nilRhs ∧ Γ.2.recItem 7 1 2 2 consRhs ∧
       Red Γ.1 Γ.2 auxCall nilBranch := by
-  refine ⟨after,listBlock,PublicTyping.reaches,rfl,?_,?_,auxNilItem,?_,auxNilReduces⟩
+  refine ⟨after,listBlock,⟨PublicTyping.reaches,singleCopyNestedChecks PublicTyping.reaches ?_⟩,
+    rfl,?_,?_,auxNilItem,?_,auxNilReduces⟩
+  · intro p h
+    simp only [List.mem_cons,List.mem_nil_iff,or_false] at h
+    rcases h with eq | bad
+    · obtain rfl := Declaration.nested.inj eq
+      decide
+    · cases bad
   · exact .inl (.inr ⟨_,.head _,_,rfl,rfl,rfl⟩)
   · exact .inr ⟨_,.head _,_,rfl,rfl,rfl,rfl,rfl⟩
   · exact .inr ⟨_,.tail _ (.head _),_,rfl,rfl,rfl,rfl,rfl⟩
