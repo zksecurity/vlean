@@ -3,6 +3,24 @@ import Spec.Rules.Families.Nested
 import ConLeche.Kernel.Inductives.GenRec
 import ConLeche.Model.Inductives.GenRuleSyn
 
+/-!
+# The restored constructor equation against `ConLeche.classGenRule`
+
+`classGenRule` spells a rule as `closeLams (pre ++ fvs.map binder) 0 (slot fvs ihs)` with, per
+recursive field, `ih = closeLams (xs.map binder) _ (rec_t pvars idx (f xs))`
+(`ConLeche.Model.classGenRule_spec`). The public equation (`MutualConstructor.minor.equationBody`)
+is `CloseLam Abs (apps (apps minor fields) calls) (prefixVars ++ fields) rule`, each call the
+closure `CloseLam Abs (recHead prefix indices (x args)) args call` (`MutualFieldsWith.recursive`).
+
+* `closeLams_of_closeLam`: a public `λ`-closure over consecutive locals translates to `closeLams`
+  over the translated annotations.
+* `call_er`, `generatedRule_er`: with the restored data aligned to the generator's opened
+  variables, telescopes and indices, the translated rule equals the generated one after erasing
+  free-variable annotations (only shared-prefix variables differ in annotation, and both closures
+  abstract them); `generatedRule_eq` is the exact equality at closed terms.
+* `fold_calls`: the fold's calls and recursive fields as `PubCall` records.
+-/
+
 set_option autoImplicit false
 namespace VLean.Families.NestedGeneratedRule
 open VLean.Core VLean.Core.Families VLean.CoreSoundness
@@ -300,5 +318,40 @@ theorem generatedRule_eq (n : Names) {g : ConLeche.ClassGen} {recOf : Nat → Op
     term n id R = gen := by
   have h := generatedRule_er n hgen hR hcons hpcs hlen outer calls
   rwa [er_of_closed _ (hasFvar_term n id R closedR), er_of_closed _ closedGen] at h
+
+/-! ## The fold's calls -/
+
+/-- **The fold's recursive fields and calls, as `PubCall`s.** Each call is the closure over its
+telescope of the recursor of its target member at the shared prefix, the terminal indices and the
+field applied to the telescope; fields and calls are in the fold's order. -/
+theorem fold_calls {ann : Nat → Option Nat} {ΓF : Context} {added : Bool} {b : Block}
+    {params prefixVars motives : List Expr} {minDepth : Nat}
+    {fields domains hyps calls walked recursiveFields : List Expr} {rec : Bool}
+    (h : MutualFieldsWith ann ΓF added b params prefixVars motives minDepth fields domains hyps
+      calls walked recursiveFields rec) :
+    ∃ pcs : List PubCall, calls = pcs.map PubCall.call ∧ recursiveFields = pcs.map PubCall.field ∧
+      ∀ pc ∈ pcs, ∃ (t : Nat) (target : Member), b.members[t]? = some target ∧
+        pc.head = recursorHead b target ∧
+        CloseLam Abs (.app (apps (apps pc.head prefixVars) pc.indices) (apps pc.field pc.args))
+          pc.args pc.call := by
+  induction h with
+  | nil => exact ⟨[], rfl, rfl, by simp⟩
+  | plain fields domains hyps calls walked recursiveFields x domain wasRecursive step absent ih =>
+    exact ih
+  | erased fields domains hyps calls walked recursiveFields args argumentDomains x domain terminal
+      cursor wasRecursive step view absent ih =>
+    exact ih
+  | recursive fields domains hyps calls walked recursiveFields args argumentDomains indices x
+      domain terminal cursor hypType call hypDepth wasRecursive t target motive step view member
+      motiveAt shape result hyp recur ih =>
+    obtain ⟨pcs, hc, hf, hall⟩ := ih
+    refine ⟨pcs ++ [⟨x, args, indices, recursorHead b target, call⟩], ?_, ?_, ?_⟩
+    · simp [hc]
+    · simp [hf]
+    · intro pc hpc
+      rcases List.mem_append.mp hpc with hpc | hpc
+      · exact hall pc hpc
+      · obtain rfl := List.mem_singleton.mp hpc
+        exact ⟨t, target, member, rfl, recur⟩
 
 end VLean.Families.NestedGeneratedRule
