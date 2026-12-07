@@ -1,4 +1,4 @@
-import Proof.TermAdmission.PublicFamilyInstallation
+import Proof.TermAdmission.StructuralInstallation
 import Proof.TermAdmission.PublicAxiomCorollaries
 
 set_option autoImplicit false
@@ -6,12 +6,21 @@ namespace VLean.TermAdmission
 open Core Core.Admission CoreSoundness
 open ConLeche (SetTheory IsModel constantsOf)
 
+private theorem structuralPointSupported {k : ConLeche.Name}
+    (member : k ∈ SmallBasis.PointNames ++ StructuralNatNames) (off : k ≠ ConLeche.quotSoundName) :
+    PointInstallName k ∨ (StructuralPrelude.environment.find? k).isSome := by
+  simp only [SmallBasis.PointNames,StructuralNatNames,List.cons_append,List.nil_append,
+    List.mem_cons,List.mem_nil_iff,or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals first | exact (off rfl).elim | exact .inl (.wrapper (by decide)) | exact .inr rfl
+
 theorem soundness (V : Type _) [SetTheory V] (Γ : Families.Context)
     (h : Admitted Γ) (coverage : ∀ d ∈ h.declarations, Covered d)
     (ax : AxiomHypothesis V h.declarations) :
     ∃ model, IsModel V model (· ∈ constantsOf (translate h.declarations)) := by
-  obtain ⟨_,s,read⟩ := SmallBasis.buildPublicSequential h.reaches ax (fun p hp => coverage (.point p) hp)
-    (fun a => SmallBasis.publicFamilyExtensions h.reaches (fun b hb => coverage (.family b) hb) a)
+  obtain ⟨_,s,read⟩ := StructuralPrelude.buildPublic h.reaches ax
+    (fun p hp prot off => structuralPointSupported (coverage (.point p) hp prot) off)
+    (fun b hb => coverage (.family b) hb)
   exact ⟨_,s.toPublic V h.reaches read⟩
 
 theorem soundnessStandard (V : Type _) [SetTheory V] (Γ : Families.Context)
