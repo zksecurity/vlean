@@ -308,6 +308,36 @@ theorem belowZero {G : Context} (b : BelowFacts G) (f : RecFacts G) (z : ZeroFac
     simp [Expr.lbr,this,lbrN',cb]
   exact redTrans open₁ (redTrans fire tail ⟨inClosed,rfl⟩) ⟨leftCl,rfl⟩
 
+/-- The recursive call that Nat.below leaves on a local natural is stuck. -/
+theorem stuckResidual {G : Context} (f : RecFacts G) (fam : FamilyFacts G) (u r : Level) {p : Expr}
+    (hp : p.lbr = 0) (i : Nat) :
+    Core.Recursive.Stuck (Core.Recursive.Full G.1 G.2) (residualAt u r p (.fvar i N)) true := by
+  have cb : (branchAt u r p).lbr = 0 := by simp [branchAt,Expr.lbr,hp,lbrN']
+  apply Recursive.deriveFull
+  apply Recursive.FullRow.guard
+  refine ⟨.many,.stuck_rec _ (.fvar i N) (.fvar i N) N 3 0 0 0 2 1
+    ⟨by simp [residualAt,Expr.lbr,cb,lbrN'],[.succ r],
+      [.lam N (.sort r),.const 4 [r],branchAt u r p,.fvar i N],
+      [.lam N (.sort r),.const 4 [r],branchAt u r p],[],[],0,spine 3 [.succ r] [.lam N (.sort r),.const 4 [r],branchAt u r p,.fvar i N],f.kindRec,f.privRec,
+      f.recData,rfl,.inl rfl⟩
+    (baseFull (.stuck_fvar _ _ i [] rfl (.spine_head _ (fun _ _ h => nomatch h))))
+    ⟨N,[],[],baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩),.inl rfl,spine 0 [] [],fam.isInd,fam.priv,fam.indData⟩
+    (by decide)⟩
+
+/-- Nat.below at a local converts to its unfolded recursive call: the call is normal. -/
+theorem belowResidual {G : Context} (b : BelowFacts G) (f : RecFacts G) (fam : FamilyFacts G) (u r : Level)
+    (hr : LInstLS resultLevel [u] r) {p : Expr} (hp : p.lbr = 0) (i : Nat) :
+    Core.DefEq G.1 G.2 (belowAt u p (.fvar i N)) (residualAt u r p (.fvar i N)) true := by
+  have red := belowOpen b u r hr hp (k := .fvar i N) rfl
+  have cb : (branchAt u r p).lbr = 0 := by simp [branchAt,Expr.lbr,hp,lbrN']
+  exact baseFull (.defeq_red_ev _ _ _ (residualAt u r p (.fvar i N)) (residualAt u r p (.fvar i N))
+    N N N .zero true true false false red (fun h => nomatch h) (fun _ => rfl) (fun h => nomatch h)
+    (fun h => (h ⟨rfl,rfl⟩).elim) (.inl rfl) (.inr ⟨rfl,fun h => h.2.2.1 rfl⟩)
+    (fun _ => baseFull (.normal_stuck _ 2 true (.inr rfl) (stuckResidual f fam u r hp i)))
+    (fun h => nomatch h) (fun h => nomatch h) (fun h => nomatch h) (fun _ => rfl) (.inl rfl)
+    (fun h => nomatch h) (fun h => nomatch h)
+    ⟨by simp [belowAt,Expr.lbr,hp,lbrN'],by simp [residualAt,Expr.lbr,cb,lbrN'],.inr rfl⟩)
+
 end Reduction
 
 /-! ## The exact point
