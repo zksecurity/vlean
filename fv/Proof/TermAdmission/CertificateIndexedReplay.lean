@@ -6,6 +6,8 @@ import Proof.TermAdmission.StructuralFamilyReplay
 import Proof.TermAdmission.ListReplay
 
 set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
 namespace VLean.TermAdmission.CertificateIndexed
 open Core Core.Admission Core.Families CoreSoundness
 open ConLeche ConLeche.Model
@@ -147,6 +149,62 @@ theorem isRec {prior : List Core.Admission.Declaration} {Γ Δ : Context} {b : B
     rw [ident.params] at this
     exact absurd this (by decide)
   | recursive m' family _ _ _ _ _ => exact family.recursive
+
+open ReservedNatLeShape in
+theorem records {prior : List Core.Admission.Declaration} {b : Block} {m : Member}
+    {refl step : Constructor} {nat sc : Nat} {n : Names} (one : b.members = [m])
+    (ident : LeIdentity prior b m refl step nat sc) (raw : LeRaw nat sc m refl step b)
+    (isRec : b.recursive = true)
+    (former : n.constant m.former.index = leName) (cr : n.constant refl.index = leReflName)
+    (cs : n.constant step.index = leStepName) (rn : n.constant m.recursor.index = leName.str "rec")
+    (nn : n.constant nat = natName) (sn : n.constant sc = natSuccName) :
+    replayFormer b m n = replayFormer refBlock refMember refNames ∧
+    ConstantInfo.ctorInfo (refl.translate n (familyFormals b.numUniverses)) b.numParams refl.numFields
+      (n.constant m.former.index) =
+      .ctorInfo (reflCtor.translate refNames (familyFormals 0)) 1 0 (refNames.constant 2) ∧
+    ConstantInfo.ctorInfo (step.translate n (familyFormals b.numUniverses)) b.numParams step.numFields
+      (n.constant m.former.index) =
+      .ctorInfo (stepCtor.translate refNames (familyFormals 0)) 1 2 (refNames.constant 2) ∧
+    indexedRecursorInfo b m n = indexedRecursorInfo refBlock refMember refNames := by
+  have f : m.former.translate n (familyFormals b.numUniverses) =
+      refMember.former.translate refNames (familyFormals 0) := by
+    unfold Constant.translate
+    rw [former,ident.universes,ident.former]
+    simp [refMember,refNames,formerTypeAt,term,level,declarationNames,nn]
+  have rc : refl.translate n (familyFormals b.numUniverses) = reflCtor.translate refNames (familyFormals 0) := by
+    unfold Constant.translate
+    rw [cr,ident.universes,ident.reflType]
+    simp [reflCtor,refNames,reflTypeAt,leApp,term,level,declarationNames,nn,former,refMember]
+  have sc' : step.translate n (familyFormals b.numUniverses) = stepCtor.translate refNames (familyFormals 0) := by
+    unfold Constant.translate
+    rw [cs,ident.universes,ident.stepType]
+    simp [stepCtor,refNames,stepTypeAt,leApp,term,level,declarationNames,nn,sn,former,refMember]
+  have lps : b.recFormals = refBlock.recFormals := by
+    simp [Block.recFormals,raw.large,ident.universes,refBlock]
+  have recVal : m.recursor.translate n b.recFormals =
+      refMember.recursor.translate refNames refBlock.recFormals := by
+    unfold Constant.translate
+    rw [rn,lps,raw.recType]
+    simp [refBlock,refMember,refNames,recTypeAt,motTAt,reflMinorTAt,stepMinorTAt,leApp,term,level,
+      declarationNames,former,cr,cs,nn,sn]
+  have prefixCount : b.recPrefix = refBlock.recPrefix := by
+    simp [Block.recPrefix,Block.constructors,one,ident.ctors,ident.params,refBlock,refMember]
+  have ruleR : blockRule b n refl = blockRule refBlock refNames reflCtor := by
+    unfold blockRule
+    rw [cr,raw.reflFields,lps,raw.reflRhs]
+    simp [refBlock,reflCtor,refNames,reflRhsAt,motTAt,reflMinorTAt,stepMinorTAt,leApp,term,level,
+      declarationNames,former,cr,cs,nn,sn]
+  have ruleS : blockRule b n step = blockRule refBlock refNames stepCtor := by
+    unfold blockRule
+    rw [cs,raw.stepFields,lps,raw.stepRhs]
+    simp [refBlock,stepCtor,refNames,stepRhsAt,motTAt,reflMinorTAt,stepMinorTAt,leApp,term,level,
+      declarationNames,former,cr,cs,nn,sn,rn]
+  refine ⟨?_,?_,?_,?_⟩
+  · simp [replayFormer,replayShape,singleBlock,ConLeche.blockCapsAt,ConLeche.BlockShape.memberNames,
+      f,rc,sc',ident.ctors,ident.params,raw.indices,isRec,refBlock,refMember,reflCtor,stepCtor]
+  · rw [rc,ident.params,raw.reflFields,former]; rfl
+  · rw [sc',ident.params,raw.stepFields,former]; rfl
+  · simp [indexedRecursorInfo,prefixCount,recVal,raw.indices,raw.noK,ident.ctors,ruleR,ruleS,refMember]
 
 end NatLe
 
