@@ -33,7 +33,8 @@ private theorem pointMatchProtected {h : Reserved.History} {p : Point}
   have ne (k : ConLeche.Name) (pin : k ∈ Reserved.protectedNames) : p.name ≠ k := fun eq => off (eq.symm ▸ pin)
   have empty : Reserved.record p.name = none := by
     simp only [Reserved.record,ne (.str .anonymous "optParam") (by decide),ne (.str .anonymous "outParam") (by decide),
-      ne (.str .anonymous "semiOutParam") (by decide),ne ConLeche.eagerReduceName (by decide),or_self,if_false]
+      ne (.str .anonymous "semiOutParam") (by decide),ne ConLeche.eagerReduceName (by decide),
+      ne ConLeche.quotSoundName (by decide),or_self,ite_false]
   simp [Reserved.pointMatches,empty] at ok
 
 /-- At each prefix carry both its model and the remaining sequential premise

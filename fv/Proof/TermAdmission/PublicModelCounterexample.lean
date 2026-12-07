@@ -1,11 +1,10 @@
 /-
-A point axiom may use the name Quot.sound at an ordinary type. The public
-reader replaces that type with the canonical Quot.sound type, even in a
-history that has not admitted the quotient package. An alias makes both
-types constrain the same model value. They require incompatible domains.
+Regression for the unrestricted Quot.sound name. The public reader
+replaces an ordinary axiom's type at that name with the canonical type.
+A transparent alias makes both types constrain the same model value.
+Admission now rejects that history before the replacement can matter.
 -/
-import Proof.Families.ExampleTyping
-import Spec.TermAdmission.Semantics
+import Spec.TermAdmission.Translation
 import ConLeche.IsModel
 import ConLeche.SetTheory.Derive.Univ
 
@@ -26,43 +25,19 @@ private def alias : Point :=
 
 def history : List Declaration := [.point alias, .point p]
 
-private theorem formed (Γ : Families.Context) :
-    Families.HasSort Γ p.type (.succ .zero) := by
-  have sort : Core.Check Γ.1 Γ.2 (.sort .zero) (.sort (.succ .zero)) :=
-    Recursive.baseFull (.check_sort _ ⟨rfl, rfl⟩)
-  exact ⟨_, Families.Example.piCheck (Γ := Γ) sort sort (.limax_same _) rfl, .inl rfl⟩
-
-theorem admitted : ∃ Γ, Admits history Γ ∧ ∀ d ∈ history, Covered d := by
-  let before := publishPoint Core.Admission.empty p
-  have pOrdinary : p.name ∉ Reserved.protectedNames := by decide
-  have aliasOrdinary : alias.name ∉ Reserved.protectedNames := by decide
-  have closed : Families.Closed 1 p.type := ⟨rfl, rfl, by decide⟩
-  have first : Admits [.point p] before := by
-    apply Admits.point .empty (by simp [NewNames])
-    exact PointStep.admit (fun _ _ _ h => h.elim) (fun h => (pOrdinary h).elim)
-      closed (.succ .zero) (formed _) (by intro v h; cases h) (by intro v h; cases h)
-  have last : Admits history (publishPoint before alias) := by
-    apply Admits.point first
-    · simp [NewNames, Declaration.constants, p, alias]
-      decide
-    apply PointStep.admit (u := .succ .zero)
-    · rintro _ _ _ (h | ⟨he, _⟩) <;> contradiction
-    · exact fun h => (aliasOrdinary h).elim
-    · exact closed
-    · exact formed _
-    · intro v hv
-      have hv' : some (Expr.const 0 [.param 0]) = some v := hv
-      obtain rfl := (Option.some.inj hv').symm
-      exact ⟨⟨rfl, rfl, by decide⟩, p.type,
-        Recursive.baseFull (.check_const 0 1 0 _ p.type _ rfl (.inr ⟨rfl, rfl, rfl⟩)
-          (.linsts_skip _ _ rfl rfl) ⟨rfl, rfl⟩), .inl rfl⟩
-    · intro v h; cases h
-  refine ⟨_, last, ?_⟩
-  intro d hd
-  rcases List.mem_cons.mp hd with rfl | hd
-  · exact fun h => (aliasOrdinary h).elim
-  · obtain rfl := List.mem_singleton.mp hd
-    exact fun h => (pOrdinary h).elim
+theorem rejected (Γ : Families.Context) : ¬ Admits history Γ := by
+  intro run
+  change Admits [.point alias, .point p] Γ at run
+  cases run with
+  | point priorRun _ _ =>
+    cases priorRun with
+    | point _ _ step =>
+      cases step with
+      | admit _ auth _ _ _ _ _ =>
+        have hit := auth (by decide : p.name ∈ Reserved.protectedNames)
+        have miss : Reserved.pointMatches (canonical []) p = false := by decide
+        rw [miss] at hit
+        cases hit
 
 -- The two points, translated as their declared kinds, names, types and values.
 private def translate (u : ConLeche.Name) (e : Expr) : ConLeche.Expr :=
@@ -86,15 +61,6 @@ theorem axiomRealizer (V : Type _) [ConLeche.SetTheory V] :
   refine ⟨fun _ => lamV (univ 0) id, fun _ _ _ => ?_⟩
   change lamV (univ 0) id ∈ˢ piV (univ 0) (fun _ : V => univ 0)
   exact lamV_mem (fun _ h => h) (fun _ _ => IsTy_of_mem_univ (univ_mem_univ 0))
-
-/-- The existing sequential hypothesis also holds for this history. -/
-theorem sequential (V : Type _) [ConLeche.SetTheory V] :
-    Sequential V history.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by
-  intro n E m _
-  obtain ⟨v, member⟩ := axiomRealizer V
-  refine ⟨v, ?_, trivial⟩
-  intro _ vs _ _ _
-  exact member .anonymous vs m.M
 
 /-- The two faithful point records have no model, regardless of the choice of
 universe parameter spelling, reducibility hint or interpretations of the
