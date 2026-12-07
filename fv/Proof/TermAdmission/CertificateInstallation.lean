@@ -1,5 +1,6 @@
 /- Install the arithmetic auxiliary independently of history order.
 Only exact authenticated family and point records may reuse its names. -/
+import Spec.ArithmeticCertificate.Coverage
 import Proof.TermAdmission.CertificateSingletonReplay
 import Proof.TermAdmission.CertificateIndexedReplay
 import Proof.TermAdmission.StructuralInstallation
@@ -95,7 +96,7 @@ theorem familyExtensions {V : Type _} [SetTheory V] {xs final}
 
 set_option maxRecDepth 100000 in
 theorem buildPublic {V : Type _} [SetTheory V] {xs final} (hist : Admits xs final)
-    (ax : AxiomHypothesis V xs) (accepted : run = .ok environment)
+    (ax : AxiomHypothesis V xs) (accepted : ArithmeticCertificate.Accepted)
     (points : ∀ p, Core.Admission.Declaration.point p ∈ xs → p.name ∈ Reserved.protectedNames →
       p.name ≠ quotSoundName → PointInstallName p.name ∨ (environment.find? p.name).isSome)
     (families : ∀ b, Core.Admission.Declaration.family b ∈ xs → Covered (.family b)) :
@@ -106,14 +107,6 @@ theorem buildPublic {V : Type _} [SetTheory V] {xs final} (hist : Admits xs fina
   exact buildPublicOnAuxiliary hist ax m cover
     (base.publicPoints hist points (show environment.find? quotSoundName = none from rfl))
     (familyExtensions hist families)
-
-/-- The arithmetic extension needs only the indicated closed checker result.
-This is proof-side until the permitted checker computation has a compatible
-separate comparator challenge. -/
-def ArithmeticCovered (d : Core.Admission.Declaration) : Prop :=
-  Covered d ∨ match d with
-  | .point p => p.name ∈ natDivModNames
-  | _ => False
 
 set_option maxRecDepth 100000 in
 private theorem supports {k : Name}
@@ -127,7 +120,7 @@ private theorem supports {k : Name}
 
 theorem soundnessWithCheckedPrelude (V : Type _) [SetTheory V] (Γ : Context)
     (h : Admitted Γ) (coverage : ∀ d ∈ h.declarations, ArithmeticCovered d)
-    (ax : AxiomHypothesis V h.declarations) (accepted : run = .ok environment) :
+    (ax : AxiomHypothesis V h.declarations) (accepted : ArithmeticCertificate.Accepted) :
     ∃ model, ConLeche.IsModel V model (· ∈ constantsOf (translate h.declarations)) := by
   obtain ⟨_,s,read⟩ := buildPublic h.reaches ax accepted (fun p hp prot off => by
     rcases coverage (.point p) hp with covered | cert
