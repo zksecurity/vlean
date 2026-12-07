@@ -14,7 +14,7 @@ def names : List Name := [natSubName, natMulName, natBleName, boolTrueName, bool
 /-- The complete intersection of the reserved list and this environment. -/
 def protectedNames : List Name :=
   [natName,natZeroName,natSuccName,boolTrueName,boolFalseName,eqName,
-   natAddName,natBleName,natSubName,natMulName,quotName,quotMkName,quotLiftName,quotIndName]
+   natAddName,natBleName,natSubName,natMulName,quotName,quotMkName,quotLiftName,quotIndName,quotSoundName]
 
 /-- Selection only supplies data. The kernel checks the entire resulting
 declaration fold and the lookups in its output below. -/
@@ -70,7 +70,7 @@ private theorem accepted : (match run with
 /-- The actual checker output, shared with the record correspondence check. -/
 noncomputable def environment : Env := run.toOption.getD .empty
 
-/-- The accepted fold stores precisely these fourteen protected declarations.
+/-- The accepted fold stores precisely these protected declarations.
 Every other protected name is absent from the same covered environment. -/
 theorem modeled (V : Type _) [ConLeche.SetTheory V] :
     ∃ m : EnvModel V environment, LfpCover m [] ∧
