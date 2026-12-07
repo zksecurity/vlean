@@ -222,4 +222,112 @@ theorem checkDecl_of_cert_structural {env : Env} {block : List ConstantInfo} {np
       .ok (env.pushDelta (blockConstants p) Q) :=
   checkDecl_of_cert cert read pins (own_of_pass cert.pass cert.generator hwsc hctx scopes)
 
+theorem classSeeds_mem {ctx : NestCtx} {holes : List ConLeche.Expr} {Ms : List TargetMajor}
+    {sd : NestKey × Nat} (h : sd ∈ classSeeds ctx holes Ms) :
+    ∃ M ∈ Ms, M.member = none ∧ sd = nestSeedOf ctx holes M.ind M.lvls M.ds M.nPc := by
+  obtain ⟨M, hM, hf⟩ := List.mem_filterMap.mp h
+  refine ⟨M, hM, ?_, ?_⟩
+  · by_cases hmem : M.member.isNone = true
+    · simpa using hmem
+    · simp [hmem] at hf
+  · by_cases hmem : M.member.isNone = true
+    · simp only [hmem, ite_true, Option.some.injEq] at hf; exact hf.symm
+    · simp [hmem] at hf
+
+/-! ## The structural premises, from the installed prefix's well-formedness -/
+
+/-- **The seeds' parameters are scoped**, from the pass's classes, the context and the canonical
+parameters (the seeds' `nestSeedOf` reading of the class parameters, which the major literals bound). -/
+theorem seedScopes_of_pass {env : Env} {p : BlockShape} {s : ConLeche.Level}
+    {params holes : List ConLeche.Expr} {rd : ClassRead} {Ms : List TargetMajor} {g : ClassGen}
+    (pass : PassCert env p s params holes rd Ms g)
+    (hctx : NestCtxOk ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?)) :
+    ∀ sd ∈ classSeeds ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?)
+        holes Ms, ∀ x ∈ sd.1.ds,
+      SeedLeaves ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?) x ∧
+      Expr.WScoped (((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?).hiAt 0) x ∧
+      x.bvarB = 0 ∧ x.fvarB ≤ ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?).hiAt 0 := by
+  have hh := pass.root.holesRead
+  obtain ⟨cv, body, head, opened⟩ := pass.root.head
+  have hcv : cv ∈ (p.withSort s).formers := List.mem_of_getElem? (List.head?_eq_getElem?.symm.trans head)
+  obtain ⟨m0, hm0, rfl⟩ := List.mem_map.mp hcv
+  have hfvF : m0.cvT.type.hasFvar = false := (pass.formers.guards m0 hm0).fvars
+  have hlenP : params.length = (p.withSort s).nP := Verify.openPisAtFvars_length _ opened
+  have hparN : ∀ y ∈ params, Expr.WScoped (p.withSort s).nP y := by
+    intro y hy
+    obtain ⟨i, hi⟩ := List.getElem?_of_mem hy
+    have hw := (ConLeche.openPisAtFvars_WScoped (p.withSort s).nP m0.cvT.type 0 opened
+      (Expr.WScoped.of_not_hasFvar hfvF)).1 y hy
+    obtain ⟨ty, rfl⟩ := ConLeche.openPisAtFvars_index _ _ _ opened i y hi
+    have hilt : i < (p.withSort s).nP := by
+      rw [← hlenP]; exact (List.getElem?_eq_some_iff.mp hi).1
+    simp only [Expr.WScoped] at hw ⊢
+    exact ⟨by omega, hw.2⟩
+  have hpar : ∀ y ∈ params, Expr.WScoped
+      (((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?).hiAt 0) y :=
+    fun y hy => Expr.WScoped.mono (by simp only [NestCtx.hiAt, BlockShape.nestCtx]; omega) (hparN y hy)
+  have hholes := ConLeche.nestHoles_ok hctx hparN hh
+  intro sd hsd x hx
+  obtain ⟨M, hMmem, hMo, rfl⟩ := classSeeds_mem hsd
+  obtain ⟨key, -, hmaj, -⟩ := pairs_mem_right pass.classes.majors M hMmem
+  generalize hMdef : M = M' at hmaj hMo hx ⊢
+  cases hmaj with
+  | member I us args t m hmember hat hlev hparam => simp at hMo
+  | outside I us args np ctors cv caps ty sort notMember notQuot constructors arity scope nested stored
+      literal inst sortEq sameLevel =>
+    have hsc : ∀ y ∈ args.take np, y.bvarB = 0 ∧ y.fvarB ≤ (p.withSort s).nP := by
+      intro y hy
+      have := List.all_eq_true.mp scope y hy
+      simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at this
+      exact this
+    have hlenP' : ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?).params.length =
+        ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?).nP := hlenP
+    have hds : ∀ y ∈ args.take np, y.fvarsBelow
+        ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?).nP :=
+      fun y hy => Expr.fvarB_le (hsc y hy).2
+    have hw := ConLeche.nestSeedOf_ds (I := I) (us := us) (nPc := np) hh hlenP' hds
+    have hW : ∀ y ∈ (nestSeedOf ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?)
+        holes I us (args.take np) np).1.ds,
+        Expr.WScoped (((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?).hiAt 0) y :=
+      fun y hy => (hw y hy).2 (fun z hz => (hholes z hz).1) hpar
+    have hB := ConLeche.nestSeedOf_closed (I := I) (us := us) (nPc := np) hh
+      (fun a ha => by
+        obtain ⟨i, hi⟩ := List.getElem?_of_mem ha
+        obtain ⟨ty, rfl⟩ := ConLeche.openPisAtFvars_index _ _ _ opened i _ hi
+        exact ⟨_, ty, rfl⟩)
+      (fun y hy => Expr.bvarB_le (Nat.le_of_eq (hsc y hy).1))
+    refine ⟨fun hs' hh' l hl => ?_, hW x hx, ?_, ?_⟩
+    · rw [hh] at hh'
+      obtain rfl := Option.some.inj hh'
+      exact (hw x hx).1 l hl
+    · have := Expr.looseBVarsBounded_iff.mp (hB x hx)
+      rw [Expr.bvarB_eq]; omega
+    · rw [Expr.fvarB_eq]
+      exact Expr.fvarsBelow_iff.mp (Expr.WScoped.fvarsBelow (hW x hx))
+
+/-- **The context's scoping facts, from the former environment's well-formedness.** -/
+theorem context_of_envWF {env : Env} {p : BlockShape} {s : ConLeche.Level}
+    {params holes : List ConLeche.Expr} {rd : ClassRead} {Ms : List TargetMajor} {g : ClassGen}
+    (pass : PassCert env p s params holes rd Ms g) (hwf : EnvWF (formerEnv env p s (blockIsRec p))) :
+    (∀ dep e w, (pureOps .verified).whnf (formerEnv env p s (blockIsRec p)) dep e = .ok w →
+      Expr.WScoped dep e → Expr.WScoped dep w) ∧
+    NestCtxOk ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?) :=
+  ⟨fun _ _ _ h hs => ConLeche.whnf_WScoped hwf h hs,
+    (ConLeche.nestCtx_ok_of_envWF hwf (p.withSort s) params
+      (fun ms hms => (pass.formers.guards ms hms).fvars)).1⟩
+
+/-- **The declaration check accepts the block from its certificate, the pins and the well-formedness
+of the installed former environment**: the own rows, the whnf scoping, the context's closedness and
+the seeds' scoping are derived. -/
+theorem checkDecl_of_cert_envWF {env : Env} {block : List ConstantInfo} {np : Nat}
+    {p : BlockShape} {s : ConLeche.Level} {params holes : List ConLeche.Expr} {rd : ClassRead}
+    {Ms : List TargetMajor} {g : ClassGen} {Q : List ProjTable}
+    (cert : BlockCert env block np p s params holes rd Ms g Q) (read : readBlock np block = .ok p)
+    (pins : targetRecPins (m := CheckM) (p.withSort s) block = .ok ())
+    (hwf : EnvWF (formerEnv env p s (blockIsRec p))) :
+    checkDecl .verified (pureOps .verified) [] env (.indDecl block np) =
+      .ok (env.pushDelta (blockConstants p) Q) := by
+  obtain ⟨hwsc, hctx⟩ := context_of_envWF cert.pass hwf
+  exact checkDecl_of_cert_structural cert read pins hwsc hctx (seedScopes_of_pass cert.pass hctx)
+
 end VLean.FamilySoundness.NestedLiteralOwn
