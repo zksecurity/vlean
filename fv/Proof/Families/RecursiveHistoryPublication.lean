@@ -2,6 +2,7 @@ import Proof.Families.RecursivePublication
 import Proof.Families.PrefixReferences
 import Proof.Families.StageAgreements
 import Proof.TermAdmission.HistoryModel
+import Proof.Families.RecursivePublicRead
 
 set_option autoImplicit false
 namespace VLean.Core.Families
@@ -9,10 +10,11 @@ open Admission CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem
 
 /-- Complete the history observations once the recursive declarations and
 any required projection table have been installed. -/
-theorem extendRecursiveFromInstallation {V : Type _} [ConLeche.SetTheory V]
+theorem extendRecursiveFromInstallationReads {V : Type _} [ConLeche.SetTheory V]
     {xs Γ b member n a auxiliary roles annotations}
     (before : HistoryModel V xs Γ n a auxiliary) (history : Admits xs Γ)
     (family : RecursiveMember roles annotations (withColumns Γ b roles) b member)
+    (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
     (indices : (b.entries.map (·.constant.index)).Nodup)
     (fresh : ∀ e ∈ b.entries, before.env.find? (n.constant e.constant.index) = none)
     (rolesNone : ∀ e ∈ b.entries, roles b e.position = none)
@@ -30,7 +32,7 @@ theorem extendRecursiveFromInstallation {V : Type _} [ConLeche.SetTheory V]
       AgreeOn before.env before.model.M m.M ∧ LfpCover m [] ∧
       Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
-      PinnedNames (.family b :: xs) n := by
+      PinnedNames (.family b :: xs) n ∧ FamilyIotaReads m n b := by
   have inj : Function.Injective n.constant := fun _ _ => before.interprets.2.1 _ _
   have owners := (owned history).1
   have freshIndex (e) (mem : e ∈ b.entries) : Fresh Γ e.constant.index := by
@@ -53,10 +55,20 @@ theorem extendRecursiveFromInstallation {V : Type _} [ConLeche.SetTheory V]
     (fun e mem => by
       obtain ⟨ci,hit,nd,len,ty,_⟩ := stores e mem
       exact ⟨ci,hit,len,nd,ty⟩)
+  have agF := stagedAgreements (roles := roles) (es := b.formers) old owners₀
+    (fun e he => List.mem_append_left _ (List.mem_append_left _ he)) freshIndex rolesNone
+    (fun e mem => by
+      obtain ⟨ci,hit,nd,len,ty,_⟩ := stores e (List.mem_append_left _ (List.mem_append_left _ mem))
+      exact ⟨ci,hit,len,nd,ty⟩)
+  have cc (c) (mem : c ∈ member.ctors) : Closed b.numUniverses c.type := by
+    obtain ⟨j,hj⟩ := List.mem_iff_getElem?.mp mem
+    exact types _ (List.mem_append_left _ (List.mem_append_right _ (ctorEntryAt family.single hj)))
+  have reads := o.familyIotaReads family (types _ (formerEntry family.single)) cc
+    (types _ (recEntry family.single)) n inj m old agF inst.recursor inst.constructor
   have agreements := inst.publicationAgreements source family inj (singleIndices family.single indices)
     m.wf tables spineOf staged
   have keep := inst.unpublished family.single inj fresh
   rw [columnsPublished Γ b roles] at agreements keep
-  exact ⟨E,m,keep.1,agree,cover,agreements,stores,keep.2,pinned⟩
+  exact ⟨E,m,keep.1,agree,cover,agreements,stores,keep.2,pinned,reads⟩
 
 end VLean.Core.Families
