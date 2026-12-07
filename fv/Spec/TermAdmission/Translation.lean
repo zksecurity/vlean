@@ -1,5 +1,6 @@
 /- The public input uses the declared constant names and positional universe
-names. An index not in the history resolves to the anonymous name. -/
+names. For a total index lookup, an undeclared index gets a numeric name
+above the history's declared numeric names. -/
 import Spec.TermAdmission.Admitted
 
 set_option autoImplicit false
@@ -9,9 +10,16 @@ open Core Core.Admission CoreSoundness
 def universeNames (arity : Nat) : List ConLeche.Name :=
   (List.range arity).map (ConLeche.Name.num .anonymous)
 
+def inputNameBase (history : List Declaration) : Nat :=
+  let entries := history.flatMap Declaration.constants
+  1 + (entries.map fun e => match e.2 with
+    | .num .anonymous j => j
+    | _ => 0).sum
+
 def inputNames (history : List Declaration) : Names :=
   let entries := history.flatMap Declaration.constants
-  ⟨fun i => (entries.lookup i).getD .anonymous, ConLeche.Name.num .anonymous⟩
+  ⟨fun i => (entries.lookup i).getD (.num .anonymous (inputNameBase history + i)),
+    ConLeche.Name.num .anonymous⟩
 
 def inputValue (names : Names) (name : ConLeche.Name) (arity : Nat)
     (type : Expr) : ConLeche.ConstantVal :=

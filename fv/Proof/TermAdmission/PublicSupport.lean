@@ -150,4 +150,46 @@ theorem pointSupported {ds Γ} (run : Admits ds Γ) {d : Point} (mem : Declarati
   | family _ _ _ _ _ ih => exact carry (ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h)))
   | nested _ _ _ _ _ _ ih => exact carry (ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h)))
 
+theorem pointTypePublished {ds Γ} (run : Admits ds Γ) {p : Point}
+    (mem : Declaration.point p ∈ ds) : ∃ q, Γ.1.constType p.index p.universes p.type q := by
+  induction run with
+  | empty => contradiction
+  | point _ _ step ih =>
+    rcases List.mem_cons.mp mem with eq | old
+    · obtain rfl := Declaration.point.inj eq
+      cases step
+      exact ⟨0,.inr ⟨rfl,rfl,rfl⟩⟩
+    · obtain ⟨q,h⟩ := ih old
+      cases step
+      exact ⟨q,.inl h⟩
+  | @quotient _ _ _ d _ _ step ih =>
+    obtain ⟨q,h⟩ := ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h))
+    cases step
+    rcases d with ⟨_,part,_,_,_⟩
+    cases part <;> exact ⟨q,.inl h⟩
+  | family _ _ _ _ step ih =>
+    obtain ⟨q,h⟩ := ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h))
+    rw [familyResult step]
+    exact ⟨q,.inl h⟩
+
+theorem pointOrigin {ds Γ} (run : Admits ds Γ) {p : Point}
+    (mem : Declaration.point p ∈ ds) :
+    ∃ prior before after, prior <:+ ds ∧ Admits prior before ∧
+      PointStep (fun d => d.name ∈ Reserved.protectedNames →
+        Reserved.pointMatches (canonical prior) d = true) before p after := by
+  induction run with
+  | empty => contradiction
+  | @point prior before after d prev _ step ih =>
+    rcases List.mem_cons.mp mem with eq | old
+    · obtain rfl := Declaration.point.inj eq
+      exact ⟨_,_,_,List.suffix_cons _ _,prev,step⟩
+    · obtain ⟨ps,g,g',suf,history,point⟩ := ih old
+      exact ⟨ps,g,g',suf.trans (List.suffix_cons _ _),history,point⟩
+  | quotient _ _ _ ih =>
+    obtain ⟨ps,g,g',suf,history,point⟩ := ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h))
+    exact ⟨ps,g,g',suf.trans (List.suffix_cons _ _),history,point⟩
+  | family _ _ _ _ _ ih =>
+    obtain ⟨ps,g,g',suf,history,point⟩ := ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h))
+    exact ⟨ps,g,g',suf.trans (List.suffix_cons _ _),history,point⟩
+
 end VLean.TermAdmission

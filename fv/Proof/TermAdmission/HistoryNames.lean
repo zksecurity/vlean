@@ -134,16 +134,39 @@ theorem lookupOfMem {K X : Type} [BEq K] [LawfulBEq K]
 
 theorem inputNameAt {xs Γ} (h : Admits xs Γ) {i key} (present : (i,key) ∈ historyEntries xs) :
     (inputNames xs).constant i = key := by
-  change ((historyEntries xs).lookup i).getD .anonymous = key
+  change ((historyEntries xs).lookup i).getD _ = key
   rw [lookupOfMem (indicesDistinct h) present]
   rfl
 
-/-- Read the internal representative of a declared name, leaving other names
-unchanged. In particular implicit pinned reads can retain their spellings. -/
+/-- Read the internal representative of a declared name or index placeholder.
+Other names, including undeclared implicit pinned reads, retain their spelling. -/
 def internalName (ds : List Declaration) (n : Names) (key : ConLeche.Name) : ConLeche.Name :=
   match ((historyEntries ds).map Prod.swap).lookup key with
   | some i => n.constant i
-  | none => key
+  | none => match key with
+    | .num .anonymous j => if inputNameBase ds ≤ j then n.constant (j - inputNameBase ds) else key
+    | _ => key
+
+private theorem member_le_sum {ns : List Nat} {n : Nat} (mem : n ∈ ns) : n ≤ ns.sum := by
+  induction ns with
+  | nil => contradiction
+  | cons x tail ih =>
+    rw [List.sum_cons]
+    rcases List.mem_cons.mp mem with rfl | old
+    · omega
+    · have := ih old
+      omega
+
+private theorem inputNameBase_fresh {xs : List Declaration} (i k : Nat) :
+    (k, ConLeche.Name.num .anonymous (inputNameBase xs + i)) ∉ historyEntries xs := by
+  let read (p : Nat × ConLeche.Name) := match p.2 with
+    | .num .anonymous j => j
+    | _ => 0
+  intro mem
+  have elem := List.mem_map_of_mem (f := read) mem
+  have le := member_le_sum elem
+  change (1 + ((historyEntries xs).map read).sum) + i ≤ ((historyEntries xs).map read).sum at le
+  omega
 
 theorem internalNameAt {xs Γ} (h : Admits xs Γ) (n : Names) {i key}
     (present : (i,key) ∈ historyEntries xs) :
@@ -153,6 +176,27 @@ theorem internalNameAt {xs Γ} (h : Admits xs Γ) (n : Names) {i key}
   have hi : (key,i) ∈ (historyEntries xs).map Prod.swap :=
     List.mem_map_of_mem present
   simp only [internalName,lookupOfMem nd hi]
+
+theorem internalName_inputName {xs Γ} (h : Admits xs Γ) (n : Names) (i : Nat) :
+    internalName xs n ((inputNames xs).constant i) = n.constant i := by
+  cases he : (historyEntries xs).lookup i with
+  | none =>
+    have off : ((historyEntries xs).map Prod.swap).lookup (.num .anonymous (inputNameBase xs + i)) = none :=
+      List.lookup_eq_none_iff.mpr (by
+        intro c mem
+        apply bne_iff_ne.mpr
+        intro eq
+        obtain ⟨p,hp,rfl⟩ := List.mem_map.mp mem
+        have same : p = (p.1, .num .anonymous (inputNameBase xs + i)) := Prod.ext rfl eq.symm
+        exact inputNameBase_fresh i p.1 (same ▸ hp))
+    have yes : inputNameBase xs ≤ inputNameBase xs + i := by omega
+    change internalName xs n ((historyEntries xs).lookup i |>.getD _) = n.constant i
+    simp only [he,Option.getD_none,internalName,off,ite_eq_left yes,Nat.add_sub_cancel_left]
+  | some key =>
+    obtain ⟨l,r,eq,_⟩ := List.lookup_eq_some_iff.mp he
+    have mem : (i,key) ∈ historyEntries xs := eq ▸ List.mem_append_right l (.head r)
+    rw [inputNameAt h mem]
+    exact internalNameAt h n mem
 
 theorem canonicalEntry {xs : List Declaration} {i : Nat} {n : ConLeche.Name}
     (hit : canonical xs i = some n) : (i,n) ∈ historyEntries xs := by
@@ -249,7 +293,16 @@ theorem internalNameProtected {xs Γ} (h : Admits xs Γ) (n : Names)
     {key : ConLeche.Name} (prot : key ∈ Reserved.protectedNames) :
     internalName xs n key = key := by
   cases he : ((historyEntries xs).map Prod.swap).lookup key with
-  | none => simp [internalName,he]
+  | none =>
+    let notPlaceholder : ConLeche.Name → Bool := fun
+      | .num .anonymous _ => false
+      | _ => true
+    have closed : Reserved.protectedNames.all notPlaceholder = true := by decide
+    have good := List.all_eq_true.mp closed key prot
+    simp only [internalName,he]
+    split
+    · simp [notPlaceholder] at good
+    · rfl
   | some i =>
     obtain ⟨left,right,eq,_⟩ := List.lookup_eq_some_iff.mp he
     have mem : (key,i) ∈ (historyEntries xs).map Prod.swap :=
