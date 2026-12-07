@@ -8,14 +8,14 @@ open ConLeche (eqName eqReflName)
 /-- The basis uses public pin names, independently of the source's allocation. -/
 abbrev basisNames (xs : List Declaration) := historyNames xs (env.consts.map (·.name))
 
-theorem replayEq {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+theorem replayEqExtension {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
     (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
     (s : HistoryModel V prior Γ (basisNames xs) a env) (history : Admits prior Γ)
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (names : NewNames prior (.family b))
     (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
     (noRec : b.recursive = false) (nonempty : m ∈ b.members) (eq : m.former.name = eqName)
     (matched : Reserved.blockMatches (canonical prior) b = true) :
-    Nonempty (HistoryModel V (.family b :: prior) Δ (basisNames xs) a env) := by
+    Nonempty (s.Extension (.family b :: prior) Δ) := by
   cases step with
   | empty member family _ _ _ _ =>
     have same := List.mem_singleton.mp (family.single ▸ nonempty)
@@ -74,8 +74,18 @@ theorem replayEq {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m
       rfl
     have pinned : PinnedNames (.family b :: prior) n := fun _ _ key keep =>
       historyNamesOnPrefix hist suffix _ key (List.mem_append_left _ keep)
-    exact replayMatched s history fresh names matched (.nonrecursive _ family indices unique recName types bodies)
+    exact replayMatchedExtension s history fresh names matched (.nonrecursive _ family indices unique recName types bodies)
       family.single indices allowed named (.inl (by omega)) ⟨(replayFormerEq o _).symm ▸ hitF,hitC,hitR⟩
       (o.comparands family.single n) pinned
+
+theorem replayEq {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+    (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
+    (s : HistoryModel V prior Γ (basisNames xs) a env) (history : Admits prior Γ)
+    (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (names : NewNames prior (.family b))
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (noRec : b.recursive = false) (nonempty : m ∈ b.members) (eq : m.former.name = eqName)
+    (matched : Reserved.blockMatches (canonical prior) b = true) :
+    Nonempty (HistoryModel V (.family b :: prior) Δ (basisNames xs) a env) :=
+  HistoryModel.Extension.nonemptyAfter (replayEqExtension hist suffix s history fresh names step noRec nonempty eq matched)
 
 end VLean.TermAdmission.SmallBasis

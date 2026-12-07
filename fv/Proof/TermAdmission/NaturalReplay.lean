@@ -122,7 +122,7 @@ theorem naturalReads {V : Type _} [ConLeche.SetTheory V] {prior Γ b m z s n a}
     · simp [ctors] at bound; omega
   · rw [state.scope _ (fresh _ (recEntry one)),rn,recursor]; rfl
 
-theorem replayNatWith {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+theorem replayNatWithExtension {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
     (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
     (state : HistoryModel V prior Γ (basisNames xs) a env) (history : Admits prior Γ)
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (new : NewNames prior (.family b))
@@ -132,7 +132,7 @@ theorem replayNatWith {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ 
     (matched : Reserved.blockMatches (canonical prior) b = true)
     (generate : (∀ e ∈ b.entries, (basisNames xs).constant e.constant.index = e.constant.name) →
       ∀ z s, NaturalIdentity b m z s → NaturalCode b m z s (basisNames xs) ∧ MajorReplay b m (basisNames xs)) :
-    Nonempty (HistoryModel V (.family b :: prior) Δ (basisNames xs) a env) := by
+    Nonempty (state.Extension (.family b :: prior) Δ) := by
   let n := basisNames xs
   obtain ⟨z,s,shape⟩ := naturalIdentity one name new matched
   have recPin := recName.trans (congrArg (·.str "rec") name)
@@ -161,8 +161,21 @@ theorem replayNatWith {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ 
   have distinct : (b.entries.map (·.constant.index)).Nodup := by cases step <;> assumption
   have pinned : PinnedNames (.family b :: prior) n := fun _ _ key keep =>
     historyNamesOnPrefix hist suffix _ key (List.mem_append_left _ keep)
-  exact replayMatched state history fresh new matched step one distinct allowed named
+  exact replayMatchedExtension state history fresh new matched step one distinct allowed named
     (.inr (by simp [shape.ctors])) reads majors pinned
+
+theorem replayNatWith {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+    (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
+    (state : HistoryModel V prior Γ (basisNames xs) a env) (history : Admits prior Γ)
+    (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (new : NewNames prior (.family b))
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (one : b.members = [m]) (recName : m.recursor.name = m.former.name.str "rec")
+    (name : m.former.name = natName)
+    (matched : Reserved.blockMatches (canonical prior) b = true)
+    (generate : (∀ e ∈ b.entries, (basisNames xs).constant e.constant.index = e.constant.name) →
+      ∀ z s, NaturalIdentity b m z s → NaturalCode b m z s (basisNames xs) ∧ MajorReplay b m (basisNames xs)) :
+    Nonempty (HistoryModel V (.family b :: prior) Δ (basisNames xs) a env) :=
+  HistoryModel.Extension.nonemptyAfter (replayNatWithExtension hist suffix state history fresh new step one recName name matched generate)
 
 theorem naturalCodeOfShape {b m z s n}
     (shape : ReservedNatural.Shape b m z s)
@@ -173,14 +186,14 @@ theorem naturalCodeOfShape {b m z s n}
   ⟨shape.large,shape.indices,shape.noK,shape.zeroFields,shape.succFields,code.1,code.2⟩
 
 /-- Both recursive admission paths publish the same four basis records. -/
-theorem replayNat {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+theorem replayNatExtension {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
     (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
     (state : HistoryModel V prior Γ (basisNames xs) a env) (history : Admits prior Γ)
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (new : NewNames prior (.family b))
     (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
     (isRec : b.recursive = true) (member : m ∈ b.members) (name : m.former.name = natName)
     (matched : Reserved.blockMatches (canonical prior) b = true) :
-    Nonempty (HistoryModel V (.family b :: prior) Δ (basisNames xs) a env) := by
+    Nonempty (state.Extension (.family b :: prior) Δ) := by
   cases step with
   | nonrecursive _ family _ _ _ _ _ => exact Bool.noConfusion (isRec.symm.trans family.nonrecursive)
   | empty _ family _ _ _ _ => exact Bool.noConfusion (isRec.symm.trans family.nonrecursive)
@@ -189,7 +202,7 @@ theorem replayNat {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a 
   | directRecursive member' family idx decl recName types =>
     have same := List.mem_singleton.mp (family.single ▸ member)
     subst member'
-    apply replayNatWith hist suffix state history fresh new
+    apply replayNatWithExtension hist suffix state history fresh new
       (.directRecursive _ family idx decl recName types) family.single recName name matched
     intro named z s shape
     obtain ⟨z',s',data⟩ := ReservedNatural.shapeOfMatch family name matched
@@ -202,7 +215,7 @@ theorem replayNat {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a 
   | recursive member' family idx decl recName types bodies =>
     have same := List.mem_singleton.mp (family.single ▸ member)
     subst member'
-    apply replayNatWith hist suffix state history fresh new
+    apply replayNatWithExtension hist suffix state history fresh new
       (.recursive _ family idx decl recName types bodies) family.single recName name matched
     intro named z s shape
     have noValue (v q) : ¬ (withColumns Γ b (Reserved.roles (canonical prior))).1.constValue
@@ -218,5 +231,15 @@ theorem replayNat {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a 
         shape.former,shape.zero,shape.succ,zf,sf,shape.zeroName,shape.succName,ty,zr,sr⟩
     obtain ⟨frame⟩ := family.frame
     exact ⟨naturalCodeOfShape raw name recName named,frame.comparands family.single _⟩
+
+theorem replayNat {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+    (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
+    (state : HistoryModel V prior Γ (basisNames xs) a env) (history : Admits prior Γ)
+    (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (new : NewNames prior (.family b))
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (isRec : b.recursive = true) (member : m ∈ b.members) (name : m.former.name = natName)
+    (matched : Reserved.blockMatches (canonical prior) b = true) :
+    Nonempty (HistoryModel V (.family b :: prior) Δ (basisNames xs) a env) :=
+  HistoryModel.Extension.nonemptyAfter (replayNatExtension hist suffix state history fresh new step isRec member name matched)
 
 end VLean.TermAdmission.SmallBasis
