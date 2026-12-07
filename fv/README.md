@@ -6,12 +6,18 @@ names carried by the declarations and positional universe parameter names.
 Each published theorem contributes a constant whose type is inhabited in
 the model.
 
+The public theorem does not interpret individual `Check`, `Infer`,
+`DefEq` or `Red` derivations on open terms. It makes no claim about rules
+that require declarations outside `Covered`.
+
 The standard axiom predicate exempts the exact signatures of `propext`,
 `Classical.choice` and `Quot.sound` with their canonical prerequisites.
 The standard-only admission witness exercises `Quot.sound`. Other axioms require a value in their declared type in every
 model of the preceding declarations that agrees with the earlier choices.
 A choice must allow the later choices. With only standard axioms, no record
-in the translated history can have type `∀ p : Prop, p`.
+in the translated history can have type `∀ p : Prop, p`. If that history
+declares the canonical `False` eliminator, no record can have type `False`
+either. A witness admits the empty `False` family and its generated recursor.
 
 Coverage includes ordinary points, four protected definitions, unprotected
 single-member and mutual families, canonical Eq, Bool and Nat, the four

@@ -5,6 +5,8 @@
     "VLean.TermAdmission.soundness",
     "VLean.TermAdmission.soundnessStandard",
     "VLean.TermAdmission.noUniversalType",
+    "VLean.TermAdmission.noFalseType",
+    "VLean.TermAdmission.falseDeclarationWitness",
     "VLean.TermAdmission.dependentAxiomsWitness",
     "VLean.TermAdmission.universalAxiomCounterexample",
     "VLean.TermAdmission.standardAxiomsWitness",

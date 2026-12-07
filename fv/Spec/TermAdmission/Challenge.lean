@@ -3,13 +3,18 @@ Soundness gives a model of con-leche's constantsOf for a covered admitted
 history. The translation preserves declared names and uses positional universe
 names. Each published theorem is a constant whose type has an inhabitant.
 
+This claim does not interpret individual Check, Infer, DefEq or Red
+derivations on open terms. It makes no claim about rules that require
+declarations outside Covered.
+
 The standard axiom predicate checks exact types and canonical prerequisites
 for propext, Classical.choice and Quot.sound. Nonstandard axiom choices range
 over models of the preceding declarations agreeing with earlier choices.
 Each choice must allow the later choices. This ranges over more models than
 just least fixed points. With only standard axioms there is no axiom choice
-premise. The consistency corollary excludes ∀ p : Prop, p as the type
-of a translated constant, not as the type of an arbitrary checked term.
+premise. The consistency corollaries exclude ∀ p : Prop, p as the type
+of a translated constant and exclude False when the history declares
+its canonical eliminator. They do not address arbitrary checked terms.
 
 The model reads declarations as con-leche does. sorryAx is not protected.
 An axiom with that name still requires a choice even though its record is
@@ -130,6 +135,23 @@ theorem noUniversalType (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Conte
     (standard : StandardAxiomsOnly h.declarations)
     {c : ConLeche.ConstantInfo} (declared : c ∈ ConLeche.constantsOf (translate h.declarations)) :
     c.type ≠ .forallE (.sort .zero) (.bvar 0) := by sorry
+
+/-- The prelude's False cannot be the type of a published constant. -/
+theorem noFalseType (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
+    (coverage : ∀ d ∈ h.declarations, Covered d)
+    (standard : StandardAxiomsOnly h.declarations)
+    (hasFalse : ConLeche.DeclaresFalse (· ∈ ConLeche.constantsOf (translate h.declarations)))
+    {c : ConLeche.ConstantInfo} (declared : c ∈ ConLeche.constantsOf (translate h.declarations)) :
+    c.type ≠ .const ConLeche.falseName [] := by sorry
+
+/-- An empty family reaches canonical False and its generated eliminator. -/
+theorem falseDeclarationWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member),
+      h.declarations = [.family b] ∧ b.members = [m] ∧
+      m.former.name = ConLeche.falseName ∧ m.former.type = .sort .zero ∧ m.ctors = [] ∧
+      (∀ d ∈ h.declarations, Covered d) ∧ StandardAxiomsOnly h.declarations ∧
+      ConLeche.DeclaresFalse (· ∈ ConLeche.constantsOf (translate h.declarations)) ∧
+      (∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations))) := by sorry
 
 /-- The choice for P allows a later choice at the dependent axiom h. -/
 theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
