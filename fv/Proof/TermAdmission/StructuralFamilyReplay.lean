@@ -196,6 +196,53 @@ private theorem StructureIdentity.majors {pin prior b m c nt} (i : StructureIden
     | pprod => have h := family.noParams; rw [i.params] at h; contradiction
     | classNat => have h := family.noParams; rw [i.params] at h; contradiction
 
+/-- Reuse an ordinary singleton block once its constructor and recursor
+records, and any projection table, match the actual step. -/
+theorem finishFamilyReplay {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m base}
+    (s : HistoryModel V prior Γ n a base)
+    (history : Admits prior Γ) (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
+    (new : NewNames prior (.family b))
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (ordinary : ∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames)
+    (one : b.members = [m]) (reads : FamilyReads b m n s.env)
+    (projections : m.numIndices = 0 ∧ HasStructureTable n s.env b m ∧
+      (∀ j : Fin m.ctors.length,
+        ((m.ctors[j].translate n (familyFormals b.numUniverses)).type.stripPis
+          (b.numParams + m.ctors[j].numFields)).isSome = true) ∨
+      0 < m.numIndices ∨ m.ctors.length ≠ 1)
+    (majors : MajorReplay b m n) (pinned : PinnedNames (.family b :: prior) n)
+    (iota : ∀ F, Keeps s.env F → RecReads F.find? (indexedRecursorInfo b m n)) :
+    ∃ ex : s.Extension (.family b :: prior) Δ, FamilyIotaReads ex.after.model.normalize n b := by
+  have nd : (b.entries.map (·.constant.index)).Nodup := by cases step <;> assumption
+  let roles := Reserved.roles (canonical prior)
+  let after := published roles Γ b
+  have owners := (owned history).1
+  have stored := reads.stores one
+  have staged := stagedAgreements (roles := roles) (es := b.entries) s.agreements owners
+    (fun _ => id) fresh (fun e _ => noReservedRoles ordinary e.position) (fun e mem => by
+      obtain ⟨ci,hit,nd,len,ty,_⟩ := stored e mem
+      exact ⟨ci,hit,len,nd,ty⟩)
+  have source : SingleSource Γ b m := ⟨one,fresh,owners⟩
+  have projs := match projections with
+    | .inl ⟨indexFree,tbl,spine⟩ => SmallBasis.replayStructureAgreements source reads s.model.wf tbl
+        indexFree spine staged
+    | .inr noStructure => source.replayProjections noStructure staged
+  obtain ⟨proj,bodiesAgree,eta⟩ := projs
+  obtain ⟨rec,domain,K⟩ := source.replayRecursors reads.former reads.ctors reads.recursor
+    s.interprets.2.1 (singleIndices one nd) majors staged
+  have envAg : EnvironmentAgreement after.1 n s.env :=
+    ⟨staged.environment.primitiveLookup,staged.environment.boolCtorLookup,staged.environment.natCtorLookup,
+     staged.environment.stringLookup,staged.environment.stringHead,staged.environment.natLookup,
+     staged.environment.typeLookup,staged.environment.definitionLookup⟩
+  have ag : Agreements after.1 after.2 n s.env :=
+    ⟨envAg,proj,bodiesAgree,eta,rec,domain,K,⟨staged.quotientLift.liftLookup,staged.quotientLift.mkLookup⟩,
+     ⟨staged.quotientInd.indLookup⟩⟩
+  obtain ⟨ex⟩ := s.reuseFamilyExtension history fresh new (fun e mem p => (ordinary e mem p).elim) step
+    ⟨s.env,(familyResult step).symm ▸ ag,stored,fun _ _ => ⟨rfl,rfl⟩,fun _ _ => ⟨rfl,rfl⟩⟩ pinned
+  refine ⟨ex,FamilyIotaReads.ofSingle ex.after.model.normalize one
+    (ex.keep _ _ reads.recursor) ?_⟩
+  exact iota _ ex.keep
+
 /-- Reuse an ordinary structure once its constructor, recursor and
 projection records have been matched against the actual step. -/
 theorem finishStructureReplay {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m base}
@@ -211,33 +258,8 @@ theorem finishStructureReplay {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b
         (b.numParams + m.ctors[j].numFields)).isSome = true)
     (majors : MajorReplay b m n) (pinned : PinnedNames (.family b :: prior) n)
     (iota : ∀ F, Keeps s.env F → RecReads F.find? (indexedRecursorInfo b m n)) :
-    ∃ ex : s.Extension (.family b :: prior) Δ, FamilyIotaReads ex.after.model.normalize n b := by
-  have nd : (b.entries.map (·.constant.index)).Nodup := by cases step <;> assumption
-  let roles := Reserved.roles (canonical prior)
-  let after := published roles Γ b
-  have owners := (owned history).1
-  have stored := reads.stores one
-  have staged := stagedAgreements (roles := roles) (es := b.entries) s.agreements owners
-    (fun _ => id) fresh (fun e _ => noReservedRoles ordinary e.position) (fun e mem => by
-      obtain ⟨ci,hit,nd,len,ty,_⟩ := stored e mem
-      exact ⟨ci,hit,len,nd,ty⟩)
-  have source : SingleSource Γ b m := ⟨one,fresh,owners⟩
-  obtain ⟨proj,bodiesAgree,eta⟩ := SmallBasis.replayStructureAgreements source reads s.model.wf tbl
-    indexFree spine staged
-  obtain ⟨rec,domain,K⟩ := source.replayRecursors reads.former reads.ctors reads.recursor
-    s.interprets.2.1 (singleIndices one nd) majors staged
-  have envAg : EnvironmentAgreement after.1 n s.env :=
-    ⟨staged.environment.primitiveLookup,staged.environment.boolCtorLookup,staged.environment.natCtorLookup,
-     staged.environment.stringLookup,staged.environment.stringHead,staged.environment.natLookup,
-     staged.environment.typeLookup,staged.environment.definitionLookup⟩
-  have ag : Agreements after.1 after.2 n s.env :=
-    ⟨envAg,proj,bodiesAgree,eta,rec,domain,K,⟨staged.quotientLift.liftLookup,staged.quotientLift.mkLookup⟩,
-     ⟨staged.quotientInd.indLookup⟩⟩
-  obtain ⟨ex⟩ := s.reuseFamilyExtension history fresh new (fun e mem p => (ordinary e mem p).elim) step
-    ⟨s.env,(familyResult step).symm ▸ ag,stored,fun _ _ => ⟨rfl,rfl⟩,fun _ _ => ⟨rfl,rfl⟩⟩ pinned
-  refine ⟨ex,FamilyIotaReads.ofSingle ex.after.model.normalize one
-    (ex.keep _ _ reads.recursor) ?_⟩
-  exact iota _ ex.keep
+    ∃ ex : s.Extension (.family b :: prior) Δ, FamilyIotaReads ex.after.model.normalize n b :=
+  finishFamilyReplay s history fresh new step ordinary one reads (.inl ⟨indexFree,tbl,spine⟩) majors pinned iota
 
 /-- Publish an authenticated structure already in the checker-verified
 auxiliary. The constructor, recursor, and projection table are all replayed. -/

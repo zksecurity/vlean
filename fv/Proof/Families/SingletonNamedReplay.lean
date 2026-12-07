@@ -3,6 +3,7 @@ A raw opened reference records only named expressions, with all locals
 numbered by position. The admitted step supplies the actual typing. -/
 import Proof.Families.NamedReplay
 import Proof.Families.DeterministicNullary
+import Proof.Families.RecursiveFrame
 
 set_option autoImplicit false
 namespace VLean.Core.Families
@@ -154,5 +155,99 @@ theorem IndexedFrame.singletonNamed {roles ann Γ b m} (a : IndexedFrame roles a
     change closeLams (a.prefixVars.map (term ns r) ++ s.fields.map (term ns r))
       (ConLeche.Expr.mkAppN (term ns r minor) (s.fields.map (term ns r))) = _
     rw [pre,fieldEq,min]
+
+theorem RecursiveMember.frameWithCount {roles ann Γ b m} (h : RecursiveMember roles ann Γ b m) :
+    ∃ a : RecursiveFrame roles ann Γ b m, a.recursion.length = m.ctors.length := by
+  obtain ⟨result,l,ps,is,pds,ids,minors,d,e,t,r,mt,erasure,recursion,former,elim,nm,ne,nr,any,ctors,rec⟩ := h.shape
+  refine ⟨⟨ps,is,pds,ids,minors,d,e,mt,t,r,result,l,erasure,recursion,any,former,elim,nm,rec,?_⟩,nr⟩
+  intro j
+  have ml : j.val < minors.length := by rw [nm]; exact j.isLt
+  have el : j.val < erasure.length := by rw [ne]; exact j.isLt
+  have rl : j.val < recursion.length := by rw [nr]; exact j.isLt
+  exact ⟨minors[j.val],erasure[j.val],List.getElem?_eq_getElem ml,List.getElem?_eq_getElem el,
+    recursion[j.val],List.getElem?_eq_getElem rl,
+    ctors j m.ctors[j] _ _ _ (List.getElem?_eq_getElem j.isLt) (List.getElem?_eq_getElem ml)
+      (List.getElem?_eq_getElem el) (List.getElem?_eq_getElem rl)⟩
+
+/-- The recursive presentation of a singleton cannot set its recursive
+flag if none of its admitted field domains refers to the former. -/
+theorem RecursiveFrame.singletonNoRec {roles ann Γ b m} (a : RecursiveFrame roles ann Γ b m)
+    (n : Names) (inj : Function.Injective n.constant) {c : Constructor} (ctors : m.ctors = [c])
+    (length : a.recursion.length = 1)
+    {k : Nat} {u : Level} (spine : PiTail m.former.type k (.sort u)) (count : k = b.numParams)
+    {ann' : Nat → Option Nat} (n' : Names)
+    (wrappers : ∀ i j, n.constant i = n'.constant j → ann i = ann' j)
+    {T U : Expr} {ps fs pds qds fds : List Expr} {tail target : Expr}
+    (formerRef : RawOpening ann' 0 T ps pds tail)
+    (ctorRef : RawOpening ann' b.numParams U (ps ++ fs) (qds ++ fds) target)
+    (qLen : qds.length = b.numParams)
+    (formerMatch : term (declarationNames n (familyFormals b.numUniverses)) id m.former.type = term n' id T)
+    (ctorMatch : term (declarationNames n (familyFormals b.numUniverses)) id c.type = term n' id U)
+    (paramPos : ps.map localDepth = List.range b.numParams)
+    (fieldPos : fs.map localDepth = List.range' (b.numParams+2) c.numFields)
+    (noRec : ∀ d ∈ fds, (term n' id d).nestOcc [n.constant m.former.index] 0 0 = false) :
+    b.recursive = false := by
+  let ns := declarationNames n b.recFormals
+  obtain ⟨v,head⟩ := shiftedFormer spine a.former.shift
+  have raw := syntacticOpening ⟨_,_,head⟩ a.former.telescope
+  have idx : a.indices = [] := by
+    have len := (raw.sortSpine head a.former.resultSort).1
+    rw [List.length_append,a.former.paramCount, count] at len
+    exact List.length_eq_zero_iff.mp (by omega)
+  let j : Fin m.ctors.length := ⟨0,by simp [ctors]⟩
+  obtain ⟨minor,erase,_,_,flag,atFlag,cert⟩ := a.constructors j
+  have cEq : m.ctors[j] = c := by simp [j,ctors]
+  rw [cEq] at cert
+  obtain ⟨shifted,fields,q,domains,ri,hyps,calls,walked,rf,md,mt,sorts,opening,_,fold,_,_,_⟩ := cert.shape
+  let pre := a.params ++ Expr.fvar a.motiveDepth a.motiveType :: a.minors
+  have order : OrderedBinders pre := (orderedOfLocals a.recursor.localOrder).left.left
+  obtain ⟨r,_,all⟩ := OrderedBinders.positions n (order.join opening.fieldOrder)
+  rw [List.length_append] at all
+  have ⟨prePos,fieldSlots⟩ := positionsAppend all
+  have preHead : ((a.params ++ (Expr.fvar a.motiveDepth a.motiveType :: a.minors)).map (r ∘ localDepth)) =
+      List.range (a.params.length + (Expr.fvar a.motiveDepth a.motiveType :: a.minors).length) := by
+    simpa only [pre,List.length_append] using prePos
+  have ⟨aPos,_⟩ := positionsAppend preHead
+  have preLen : pre.length = b.numParams+2 := by simp [pre,a.former.paramCount,a.minorCount,ctors]
+  have oa := raw.rawOpening
+  rw [idx,List.append_nil] at oa
+  have pars : a.params.map (term ns r) = ps.map (term n' id) :=
+    (RawOpening.translateUnique (n := ns) (n' := n') wrappers oa formerRef
+      ((translatedShift b n r a.former.shift).trans formerMatch)
+      (by rw [aPos,a.former.paramCount]; exact paramPos.symm) rfl).1
+  have psLength : ps.length = a.params.length := by
+    have eq := congrArg List.length paramPos
+    simpa [a.former.paramCount] using eq
+  have psAgree : ((a.params ++ fields).take a.params.length).map (term ns r) =
+      ((ps ++ fs).take a.params.length).map (term n' id) := by
+    rw [List.take_append_length,pars]
+    conv => rhs; rw [← psLength,List.take_append_length]
+  have slots : (a.params ++ fields).map (r ∘ localDepth) = (ps ++ fs).map (id ∘ localDepth) := by
+    change (a.params ++ fields).map (r ∘ localDepth) = (ps ++ fs).map localDepth
+    rw [List.map_append,List.map_append,aPos,a.former.paramCount,fieldSlots,preLen,opening.fieldCount,paramPos,fieldPos]
+  rw [← a.former.paramCount] at ctorRef
+  have idom := (RawOpening.translateUnique (n := ns) (n' := n') wrappers opening.telescope.rawOpening ctorRef
+      ((translatedShift b n r opening.shift).trans ctorMatch) slots psAgree).2.1
+  have dl : domains.map (term ns r) = fds.map (term n' id) := by
+    rw [List.map_append,List.map_append] at idom
+    have left : (q.map (term ns r)).length = a.params.length := by simp [opening.paramCount]
+    have right : (qds.map (term n' id)).length = a.params.length := by simp [qLen,a.former.paramCount]
+    calc
+      _ = ((q.map (term ns r)) ++ domains.map (term ns r)).drop a.params.length := by
+        rw [← left,List.drop_append_length]
+      _ = ((qds.map (term n' id)) ++ fds.map (term n' id)).drop a.params.length := congrArg _ idom
+      _ = _ := by rw [← right,List.drop_append_length]
+  have off : flag = false := fold.flagOff ns inj r (fun d hd => by
+    have hit := List.mem_map_of_mem (f := term ns r) hd
+    rw [dl] at hit
+    obtain ⟨rd,mem,eq⟩ := List.mem_map.mp hit
+    rw [← eq]
+    exact noRec rd mem)
+  obtain ⟨x,hx⟩ := List.length_eq_one_iff.mp length
+  change a.recursion[0]? = some flag at atFlag
+  rw [hx] at atFlag
+  have xf : x = false := (Option.some.inj atFlag).trans off
+  rw [a.recursive,hx,xf]
+  rfl
 
 end VLean.Core.Families

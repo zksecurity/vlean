@@ -14,7 +14,7 @@ private theorem sameLevels {h : Reserved.History} {n : Names} {ps : List ConLech
 
 /-- Every named reference of the fixture resolves in the auxiliary environment.
 An unrecognised index translates there to anonymous, which has no declaration. -/
-private theorem sameTemplate {h : Reserved.History} {n : Names} {E : ConLeche.Env}
+theorem sameTemplate {h : Reserved.History} {n : Names} {E : ConLeche.Env}
     (emptyName : E.find? .anonymous = none)
     (names : ∀ i k, h i = some k → (E.find? k).isSome = true → n.constant i = k)
     (ps : List ConLeche.Name) (e : Expr)
