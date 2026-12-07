@@ -15,7 +15,7 @@ theorem nestedRoseWitness :
       Γ.2.ctorOf 1 0 0 ∧
       Γ.2.recItem 6 0 1 5 nodeRhs ∧ Γ.2.recItem 7 0 0 1 nilRhs ∧ Γ.2.recItem 7 1 2 2 consRhs ∧
       Red Γ.1 Γ.2 auxCall nilBranch := by
-  refine ⟨after,listBlock,⟨PublicTyping.reaches,singleCopyNestedChecks PublicTyping.reaches ?_ ?_⟩,
+  refine ⟨after,listBlock,⟨PublicTyping.reaches,singleCopyNestedChecks PublicTyping.reaches ?_ ?_ ?_⟩,
     rfl,?_,?_,auxNilItem,?_,auxNilReduces⟩
   · intro p h
     simp only [List.mem_cons,List.mem_nil_iff,or_false] at h
@@ -28,6 +28,12 @@ theorem nestedRoseWitness :
     rcases h with eq | bad
     · obtain rfl := Declaration.nested.inj eq
       exact publicReadings
+    · cases bad
+  · intro p h
+    simp only [List.mem_cons,List.mem_nil_iff,or_false] at h
+    rcases h with eq | bad
+    · obtain rfl := Declaration.nested.inj eq
+      exact publicMajors
     · cases bad
   · exact .inl (.inr ⟨_,.head _,_,rfl,rfl,rfl⟩)
   · exact .inr ⟨_,.head _,_,rfl,rfl,rfl,rfl,rfl⟩
