@@ -167,4 +167,22 @@ theorem reducesZeroZero :
 
 end Results
 
+theorem bleCovered : ∀ d ∈ blePrior, Covered d := by
+  intro d mem
+  simp only [blePrior,helperBlePrior,matchBlePrior,boolPrior,brecPrior,goPrior,matchPrior,casesPrior,
+    belowPrior,pprodPrior,punitPrior,natPrior,List.mem_cons,List.mem_nil_iff,or_false] at mem
+  rcases mem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · intro _; decide
+  · intro h; exact ((by decide : NatBleHelper.point.name ∉ Reserved.protectedNames) h).elim
+  · intro h; exact ((by decide : NatBleMatch.matchPoint.name ∉ Reserved.protectedNames) h).elim
+  · exact .inr (.inl ⟨rfl,BoolWitness.exampleMember true,.head _,.inr rfl⟩)
+  · intro h; exact ((by decide : NatAddBrecOn.point.name ∉ Reserved.protectedNames) h).elim
+  · intro h; exact ((by decide : goPoint.name ∉ Reserved.protectedNames) h).elim
+  · intro h; exact ((by decide : NatAddWitnessCases.matchPoint.name ∉ Reserved.protectedNames) h).elim
+  · intro h; exact ((by decide : NatAddWitnessCases.casesPoint.name ∉ Reserved.protectedNames) h).elim
+  · intro h; exact ((by decide : NatAddBelow.point.name ∉ Reserved.protectedNames) h).elim
+  · exact .inl (by decide)
+  · exact .inl (by decide)
+  · exact .inr (.inr ⟨rfl,Example.Natural.member,.head _,.inl rfl⟩)
+
 end VLean.TermAdmission.NatBleWitness
