@@ -183,4 +183,126 @@ private theorem typeProjection {G : Context} (s : Slots G) (red : BelowSuccAt G)
     exact .proj_cursor_param [] predResult (.sort L) _ _ .proj_cursor_nil (by simp)
       (plugCorrect [predResult] rfl _ 0 (by decide))
 
+private theorem typeThree {G : Context} (s : Slots G) (red : BelowSuccAt G) :
+    Core.Check G.1 G.2 alt3 (.pi N (.pi N (.pi (belowAt (.app S (.bvar 1))) B))) := by
+  let m := Expr.fvar 1 N
+  have hm : Core.Check G.1 G.2 m N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have hk : Core.Check G.1 G.2 predecessor N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have hs := appCheck (Γ := G) (B := N) (checkS s.nat) hk rfl (by decide) ⟨rfl,rfl⟩
+  have hcall : Core.Check G.1 G.2 (.app (.proj 7 0 ih) m) B :=
+    baseFull (.check_app _ _ _ _ _ _ _ (typeProjection s red)
+      (.inr (Recursive.betaStepRow rfl ⟨rfl,rfl⟩)) hm (fun ne => (ne rfl).elim)
+      (.inst_skip _ _ _ rfl (by decide)) ⟨rfl,rfl⟩)
+  have inner := lamCheck (Γ := G) (d := 2) (D := succBelow)
+    (b := .app (.proj 7 0 (.bvar 0)) m) (T := B)
+    (typeBelow s hs rfl) hcall (by decide) ⟨rfl,rfl⟩ (by simp [agrees,B]) (by decide)
+  have mid := lamCheck (Γ := G) (d := 1) (D := N)
+    (b := .lam (belowAt (.app S predecessor)) (.app (.proj 7 0 (.bvar 0)) (.bvar 1)))
+    (T := .pi succBelow B) (checkN s.nat) inner (by decide) ⟨rfl,rfl⟩
+    (by simp [agrees,Example.bind,succBelow,belowAt,motive,result,predecessor,S,N,B]) (by decide)
+  exact lamCheck (Γ := G) (d := 0) (D := N)
+    (b := .lam N (.lam (belowAt (.app S (.bvar 1))) (.app (.proj 7 0 (.bvar 0)) (.bvar 1))))
+    (checkN s.nat) mid (by decide) ⟨rfl,rfl⟩
+    (by simp [agrees,Example.bind,succBelow,belowAt,motive,result,predecessor,S,N,B]) (by decide)
+
+private def matchAt :=
+  Expr.pi (.pi N (.pi N (.sort L))) (.pi N (.pi N
+    (.pi NatBleMatch.h1T (.pi NatBleMatch.h2T (.pi NatBleMatch.h3T
+      (.app (.app (.bvar 5) (.bvar 4)) (.bvar 3)))))))
+
+private theorem matchLevels : LInstS NatBleMatch.matchType [L] matchAt := by
+  unfold matchAt NatBleMatch.matchType NatAddWitnessCases.MatchOne.moTy
+  levelsAtOne
+
+private def motiveAt (a k : Expr) := Expr.app (.app matchMotive a) k
+private def zeroE := Expr.pi N (motiveAt Z (.bvar 0))
+private def s2E := Expr.pi N (motiveAt (.app S (.bvar 0)) Z)
+private def s3E := Expr.pi N (.pi N (motiveAt (.app S (.bvar 1)) (.app S (.bvar 0))))
+
+private theorem zeroConv {G : Context} :
+    Core.DefEq G.1 G.2 (.pi N (.pi (belowAt Z) B)) zeroE true := by
+  apply piDefEq (d := 0) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  apply baseFull
+  exact .defeq_symm _ _ true true
+    (baseFull (.defeq_red _ _ _ true true false (Recursive.betaChainRow (k := 1) rfl rfl)
+      (fun h => nomatch h) (fun _ => rfl)
+      (fun _ => .shape_other _ _ [] (.spine_head _ (fun _ _ h => nomatch h)) trivial)
+      ⟨rfl,rfl,.inr rfl⟩)) ⟨rfl,rfl,.inr rfl⟩
+
+private theorem succConv2 {G : Context} :
+    Core.DefEq G.1 G.2 (.pi N (.pi (belowAt (.app S (.bvar 0))) B)) s2E true := by
+  apply piDefEq (d := 0) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  apply baseFull
+  exact .defeq_symm _ _ true true
+    (baseFull (.defeq_red _ _ _ true true false (Recursive.betaChainRow (k := 1) rfl rfl)
+      (fun h => nomatch h) (fun _ => rfl)
+      (fun _ => .shape_other _ _ [] (.spine_head _ (fun _ _ h => nomatch h)) trivial)
+      ⟨rfl,rfl,.inr rfl⟩)) ⟨rfl,rfl,.inr rfl⟩
+
+private theorem succConv3 {G : Context} :
+    Core.DefEq G.1 G.2 (.pi N (.pi N (.pi (belowAt (.app S (.bvar 1))) B))) s3E true := by
+  apply piDefEq (d := 0) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  apply piDefEq (d := 1) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  apply baseFull
+  exact .defeq_symm _ _ true true
+    (baseFull (.defeq_red _ _ _ true true false (Recursive.betaChainRow (k := 1) rfl rfl)
+      (fun h => nomatch h) (fun _ => rfl)
+      (fun _ => .shape_other _ _ [] (.spine_head _ (fun _ _ h => nomatch h)) trivial)
+      ⟨rfl,rfl,.inr rfl⟩)) ⟨rfl,rfl,.inr rfl⟩
+
+private def x0 := Expr.fvar 0 N
+private def y2 := Expr.fvar 2 N
+
+private theorem checkedMatch {G : Context} (s : Slots G) (red : BelowSuccAt G) :
+    Core.Check G.1 G.2 (matchApp x0 y2) (motiveAt x0 y2) := by
+  have hc : Core.Check G.1 G.2 (.const 19 [L]) matchAt :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.matchTy matchLevels ⟨rfl,rfl⟩)
+  have f := appCheck (Γ := G) (B := .pi N (.pi N
+    (.pi NatBleMatch.h1T (.pi NatBleMatch.h2T (.pi NatBleMatch.h3T
+      (.app (.app (.bvar 5) (.bvar 4)) (.bvar 3))))))) hc
+    (typeMatchMotive s) rfl (by decide) ⟨rfl,rfl⟩
+  have g := appCheck (Γ := G) (B := .pi N (.pi zeroE (.pi s2E (.pi s3E (motiveAt (.bvar 4) (.bvar 3))))))
+    (x := x0) f (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl (by decide) ⟨rfl,rfl⟩
+  have i := appCheck (Γ := G) (B := .pi zeroE (.pi s2E (.pi s3E (motiveAt x0 (.bvar 3)))))
+    (x := y2) g (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl (by decide) ⟨rfl,rfl⟩
+  have j := appCheckC (Γ := G) (B := .pi s2E (.pi s3E (motiveAt x0 y2))) i (typeOne s)
+    (fun _ => zeroConv) rfl (by decide) ⟨rfl,rfl⟩
+  have l := appCheckC (Γ := G) (B := .pi s3E (motiveAt x0 y2)) j (typeTwo s)
+    (fun _ => succConv2) rfl (by decide) ⟨rfl,rfl⟩
+  exact appCheckC (Γ := G) (B := motiveAt x0 y2) l (typeThree s red)
+    (fun _ => succConv3) rfl (by decide) ⟨rfl,rfl⟩
+
+theorem checkedBody {G : Context} (s : Slots G) (red : BelowSuccAt G) :
+    Core.Check G.1 G.2 helperValue helperType := by
+  let belowK := belowAt x0
+  let step := Expr.fvar 1 belowK
+  have hstep : Core.Check G.1 G.2 step belowK := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have happ : Core.Check G.1 G.2 (.app (matchApp x0 y2) step) B :=
+    baseFull (.check_app _ _ _ _ _ _ _ (checkedMatch s red)
+      (.inr (Recursive.betaChainRow (k := 1) rfl rfl)) hstep (fun ne => (ne rfl).elim)
+      (.inst_skip _ _ _ rfl (by decide)) ⟨rfl,rfl⟩)
+  have inner := lamCheck (Γ := G) (d := 2) (D := N) (b := .app (matchApp x0 (.bvar 0)) step) (T := B)
+    (checkN s.nat) happ (by decide) ⟨rfl,rfl⟩ (by simp [agrees,N,B]) (by decide)
+  have major : Core.Check G.1 G.2 x0 N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have mid := lamCheck (Γ := G) (d := 1) (D := belowK) (b := .lam N
+    (.app (matchApp x0 (.bvar 0)) (.bvar 1)))
+    (typeBelow s major rfl) inner (by decide) ⟨rfl,rfl⟩ (by simp [agrees,Example.bind,N,B]) (by decide)
+  exact lamCheck (Γ := G) (d := 0) (D := N) (b := .lam (belowAt (.bvar 0)) (.lam N
+    (.app (matchApp (.bvar 2) (.bvar 0)) (.bvar 1))))
+    (checkN s.nat) mid (by decide) ⟨rfl,rfl⟩
+    (by simp [agrees,Example.bind,belowK,x0,belowAt,motive,result,N,B]) (by decide)
+
+theorem step {G : Context} (s : Slots G) (red : BelowSuccAt G) {prior : List Declaration}
+    (fresh : Fresh G point.index) :
+    PointStep (fun p => p.name ∈ Reserved.protectedNames → Reserved.pointMatches (canonical prior) p = true)
+      G point (publishPoint G point) := by
+  refine .admit fresh (fun h => ((by decide : point.name ∉ Reserved.protectedNames) h).elim)
+    ⟨rfl,rfl,by decide⟩ L (formed s) ?_ ?_
+  · intro w e
+    have same : helperValue = w := Option.some.inj e
+    subst w
+    exact ⟨⟨rfl,rfl,by decide⟩,_,checkedBody s red,.inl rfl⟩
+  · intro _ h
+    contradiction
+
 end VLean.TermAdmission.NatBleHelper
