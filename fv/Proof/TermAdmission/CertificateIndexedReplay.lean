@@ -1,0 +1,79 @@
+import Proof.TermAdmission.CertificatePrelude
+import Proof.TermAdmission.NatLeReplayShape
+import Proof.TermAdmission.HEqReplayShape
+import Proof.TermAdmission.FalseReplayShape
+import Proof.TermAdmission.StructuralFamilyReplay
+import Proof.TermAdmission.ListReplay
+
+set_option autoImplicit false
+namespace VLean.TermAdmission.CertificateIndexed
+open Core Core.Admission Core.Families CoreSoundness
+open ConLeche ConLeche.Model
+open SmallBasis (FamilyReads replayFormer replayShape)
+open ReservedNatLeShape (leName leReflName leStepName)
+
+/-! ## Nat.le -/
+
+namespace NatLe
+def refNames : Names :=
+  ⟨fun i => match i with
+    | 0 => natName
+    | 1 => natSuccName
+    | 2 => leName
+    | 3 => leReflName
+    | 4 => leStepName
+    | _ => leName.str "rec",
+    .num .anonymous⟩
+
+def reflCtor : Constructor :=
+  ⟨⟨3,leReflName,ReservedNatLeShape.reflTypeAt 0 2⟩,0,ReservedNatLeShape.reflRhsAt 0 1 2 3 4⟩
+def stepCtor : Constructor :=
+  ⟨⟨4,leStepName,ReservedNatLeShape.stepTypeAt 0 1 2⟩,2,ReservedNatLeShape.stepRhsAt 0 1 2 3 4 5⟩
+def refMember : Member :=
+  ⟨⟨2,leName,ReservedNatLeShape.formerTypeAt 0⟩,1,[reflCtor,stepCtor],
+    ⟨5,leName.str "rec",ReservedNatLeShape.recTypeAt 0 1 2 3 4⟩,false⟩
+def refBlock : Block := ⟨0,1,[refMember],true,false⟩
+
+set_option maxRecDepth 100000 in
+theorem former : CertificatePrelude.environment.find? (refNames.constant 2) =
+    some (replayFormer refBlock refMember refNames) := by decide +kernel
+
+set_option maxRecDepth 100000 in
+theorem reflInfo : CertificatePrelude.environment.find? (refNames.constant 3) =
+    some (.ctorInfo (reflCtor.translate refNames (familyFormals 0)) 1 0 (refNames.constant 2)) := by decide +kernel
+
+set_option maxRecDepth 100000 in
+theorem stepInfo : CertificatePrelude.environment.find? (refNames.constant 4) =
+    some (.ctorInfo (stepCtor.translate refNames (familyFormals 0)) 1 2 (refNames.constant 2)) := by decide +kernel
+
+set_option maxRecDepth 100000 in
+theorem recursorInfo : CertificatePrelude.environment.find? (refNames.constant 5) =
+    some (indexedRecursorInfo refBlock refMember refNames) := by decide +kernel
+
+theorem checked : FamilyReads refBlock refMember refNames CertificatePrelude.environment := by
+  refine ⟨former,?_,recursorInfo⟩
+  intro j
+  obtain ⟨j,h⟩ := j
+  match j, h with
+  | 0, _ => exact reflInfo
+  | 1, _ => exact stepInfo
+
+theorem recReads {E : Env} (keep : Keeps CertificatePrelude.environment E) :
+    RecReads E.find? (indexedRecursorInfo refBlock refMember refNames) := by
+  unfold indexedRecursorInfo
+  apply recReads_of_rules
+  intro j r hit
+  match j with
+  | 0 =>
+    have same : blockRule refBlock refNames reflCtor = r := Option.some.inj hit
+    subst r
+    exact ruleReadsB_of_firstReads (keep _ _ reflInfo) (by decide +kernel)
+  | 1 =>
+    have same : blockRule refBlock refNames stepCtor = r := Option.some.inj hit
+    subst r
+    exact ruleReadsB_of_firstReads (keep _ _ stepInfo) (by decide +kernel)
+  | k + 2 => contradiction
+
+end NatLe
+
+end VLean.TermAdmission.CertificateIndexed
