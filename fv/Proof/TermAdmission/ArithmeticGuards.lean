@@ -93,10 +93,10 @@ theorem history {V : Type _} [ConLeche.SetTheory V] {xs Γ a}
     (records : pointRecordsOK environment)
     (supported : ∀ p, Core.Admission.Declaration.point p ∈ xs → p.name ∈ Core.Admission.Reserved.protectedNames →
       PointInstallName p.name ∨ p.name ∈ protectedNames)
-    (families : FamilyExtensions V xs a environment) :
+    (families : FamilyExtensions V xs a environment) (noNested : NoNested xs) :
     Nonempty (HistoryModel V xs Γ (historyNames xs (environment.consts.map (·.name))) a environment) := by
   obtain ⟨m,cover,pins⟩ := modeled V
-  apply (CanonicalAuxiliary.ofChecks m cover records).history admitted real _ families
+  apply (CanonicalAuxiliary.ofChecks m cover records).history admitted real _ families noNested
   intro p mem pin
   exact (supported p mem pin).imp_right fun key => (pins _ pin).trans (List.contains_iff_mem.mpr key)
 
