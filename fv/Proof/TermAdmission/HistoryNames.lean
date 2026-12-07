@@ -225,10 +225,13 @@ theorem canonicalEarlier {xs Γ} (h : Admits xs Γ) {d : Declaration} {i n}
     exact fresh p hp u t q ty)
   simpa only [canonical,miss] using hit
 
+abbrev NestedUnprotected (xs : List Declaration) : Prop :=
+  ∀ p, Declaration.nested p ∈ xs → ∀ v ∈ p.constants, v.name ∉ Reserved.protectedNames
+
 /-- Every protected declaration in a reachable history was authenticated,
 provided its nested declarations introduce no protected names. -/
 theorem canonicalProtected {xs Γ} (h : Admits xs Γ) {i key}
-    (unprotected : ∀ p, Declaration.nested p ∈ xs → ∀ v ∈ p.constants, v.name ∉ Reserved.protectedNames)
+    (unprotected : NestedUnprotected xs)
     (present : (i,key) ∈ historyEntries xs) (prot : key ∈ Reserved.protectedNames) :
     canonical xs i = some key := by
   have hit {xs} {d : Declaration} (mem : (i,key) ∈ d.constants)
@@ -288,7 +291,7 @@ theorem canonicalProtected {xs Γ} (h : Admits xs Γ) {i key}
       exact nestedFresh step hv
 
 theorem internalNameProtected {xs Γ} (h : Admits xs Γ) (n : Names)
-    (unprotected : ∀ p, Declaration.nested p ∈ xs → ∀ v ∈ p.constants, v.name ∉ Reserved.protectedNames)
+    (unprotected : NestedUnprotected xs)
     (pinned : ∀ i key, canonical xs i = some key → key ∈ Reserved.protectedNames → n.constant i = key)
     {key : ConLeche.Name} (prot : key ∈ Reserved.protectedNames) :
     internalName xs n key = key := by

@@ -56,6 +56,7 @@ theorem quotientSoundInputPinned {ds Γ} (h : Admits ds Γ) {d : Point} (mem : D
 
 theorem HistoryModel.modelOfPublicPoint (V : Type _) [ConLeche.SetTheory V]
     {ds Γ n a base} (s : HistoryModel V ds Γ n a base) (h : Admits ds Γ)
+    (unprotected : NestedUnprotected ds)
     {d : Point} (mem : Declaration.point d ∈ ds) {c : ConLeche.ConstantInfo}
     (output : c ∈ (inputPoint (inputNames ds) d).constants) :
     ConLeche.ModelOf (publicValuation V ds n s.model.normalize.M) c := by
@@ -69,7 +70,7 @@ theorem HistoryModel.modelOfPublicPoint (V : Type _) [ConLeche.SetTheory V]
     internalNameAt h n (List.mem_flatMap.mpr ⟨_,mem,List.mem_singleton_self _⟩)
   have records (e : Expr) (bound : exprLpb e ≤ d.universes) (support :
       References (fun i => ∃ k, (i,k) ∈ historyEntries ds) e) (vs : List Nat) :=
-    evalInputTerm V h n s.interprets.1 s.model.normalize.M d.universes ci.toConstantVal.levelParams len nd
+    evalInputTerm V h n unprotected s.interprets.1 s.model.normalize.M d.universes ci.toConstantVal.levelParams len nd
       support (termLevelsDefined _ _ e (by simpa only [universeNames_length] using bound)) vs
   apply modelOfInputPoint V _ _ d _ _ (fun name _ => quotientSoundInputPinned h mem name) output
   · dsimp only

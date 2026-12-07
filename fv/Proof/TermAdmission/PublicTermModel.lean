@@ -52,8 +52,8 @@ theorem inputTerm_rename {ds Γ} (h : Admits ds Γ) (n : Names) (arity : Nat)
   · exact renameLevelParamAt _ _ _ _ len
 
 theorem pinnedLiterals {ds Γ} (h : Admits ds Γ) (n : Names)
-    (pinned : PinnedNames ds n) : LitFixed (internalName ds n) := by
-  constructor <;> apply internalNameProtected h n pinned <;> decide
+    (unprotected : NestedUnprotected ds) (pinned : PinnedNames ds n) : LitFixed (internalName ds n) := by
+  constructor <;> apply internalNameProtected h n unprotected pinned <;> decide
 
 -- Interpret the source's declared names through the internal history names.
 def publicValuation (V : Type _) (ds : List Declaration) (n : Names)
@@ -61,7 +61,7 @@ def publicValuation (V : Type _) (ds : List Declaration) (n : Names)
   fun key => M (internalName ds n key)
 
 theorem evalInputTerm (V : Type _) [ConLeche.SetTheory V]
-    {ds Γ} (h : Admits ds Γ) (n : Names) (pinned : PinnedNames ds n)
+    {ds Γ} (h : Admits ds Γ) (n : Names) (unprotected : NestedUnprotected ds) (pinned : PinnedNames ds n)
     (M : ConLeche.Name → List Nat → V) (arity : Nat) (qs : List ConLeche.Name)
     (len : qs.length = arity) (nd : qs.Nodup) {e : Expr}
     (refs : References (fun i => ∃ k, (i,k) ∈ historyEntries ds) e)
@@ -73,7 +73,7 @@ theorem evalInputTerm (V : Type _) [ConLeche.SetTheory V]
         (term (declarationNames n qs) id e) := by
   rw [← inputTerm_rename h n arity qs len refs]
   symm
-  apply PublicRename.Expr.eval_rename _ (pinnedLiterals h n pinned)
+  apply PublicRename.Expr.eval_rename _ (pinnedLiterals h n unprotected pinned)
     (readsAs_comp (internalName ds n) M) _ _ (universeNames arity) _ _ _ _ defined
   intro p mem
   have align : (universeNames arity).length = qs.length := (universeNames_length _).trans len.symm
