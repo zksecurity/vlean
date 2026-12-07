@@ -127,6 +127,48 @@ theorem ArithmeticClassPin.Reads.ctor {pin : ArithmeticClassPin} {E : Env} (read
     E.find? (pin.name.str "mk") = some pin.ctorInfo := by
   cases pin <;> exact read.family.ctors ⟨0,by decide⟩
 
+/-- Test the finite records used by the readback lemma. This does not
+run a model checker or compare only a constant name. -/
+def ArithmeticClassPin.readsOK (pin : ArithmeticClassPin) (E : Env) : Bool :=
+  (E.find? pin.name == some (replayFormer pin.refBlock pin.refMember pin.refNames)) &&
+  (E.find? (pin.name.str "mk") == some pin.ctorInfo) &&
+  (E.find? (pin.name.str "rec") == some (indexedRecursorInfo pin.refBlock pin.refMember pin.refNames)) &&
+  match E.findTable? pin.name with
+  | none => false
+  | some t =>
+    t.structName == pin.name && t.ctor == pin.name.str "mk" &&
+    t.numParams == pin.template.params && t.numFields == 1 &&
+    t.levelParams == familyFormals pin.template.arity &&
+    structProjBodies t.structName t.numParams t.numFields pin.ctorInfo.type == some t.bodies
+
+theorem ArithmeticClassPin.reads_of_OK {pin : ArithmeticClassPin} {E : Env}
+    (ok : pin.readsOK E = true) : pin.Reads E := by
+  obtain ⟨⟨⟨former,ctor⟩,recursor⟩,tbl⟩ :=
+    by simpa only [ArithmeticClassPin.readsOK,Bool.and_eq_true,beq_iff_eq] using ok
+  constructor
+  · constructor
+    · exact former
+    · intro j
+      have eq : j.val = 0 := by have := j.isLt; change j.val < 1 at this; omega
+      obtain ⟨j,h⟩ := j
+      simp only at eq
+      subst j
+      cases pin <;> exact ctor
+    · exact recursor
+  · intro c h
+    have same : pin.refCtor = c := List.singleton_inj.mp h
+    subst c
+    cases hit : E.findTable? pin.name with
+    | none => rw [hit] at tbl; contradiction
+    | some t =>
+      rw [hit] at tbl
+      have ht : t.structName = pin.name ∧ t.ctor = pin.name.str "mk" ∧
+          t.numParams = pin.template.params ∧ t.numFields = 1 ∧
+          t.levelParams = familyFormals pin.template.arity ∧
+          structProjBodies t.structName t.numParams t.numFields pin.ctorInfo.type = some t.bodies :=
+        by simpa only [Bool.and_eq_true,beq_iff_eq,and_assoc] using tbl
+      exact ⟨t,hit,ht⟩
+
 private theorem ArithmeticClassPin.recReads (pin : ArithmeticClassPin) {E F : Env}
     (read : pin.Reads E) (keep : Keeps E F) :
     RecReads F.find? (indexedRecursorInfo pin.refBlock pin.refMember pin.refNames) := by
