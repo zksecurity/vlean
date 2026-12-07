@@ -36,28 +36,7 @@ private theorem ordinaryStage {V : Type _} [SetTheory V] {xs prior final Γ Δ b
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
     (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
     (ordinary : ∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames) : PublicFamilyStage s b Δ := by
-  have noMatch : Reserved.blockMatches (canonical prior) b = false := by
-    apply Bool.eq_false_iff.mpr
-    intro hit
-    obtain ⟨e,he,hp⟩ := matchedProtected hit
-    exact ordinary e he hp
-  have absent (e : Entry) (he : e ∈ b.entries) : canonical (.family b :: prior) e.constant.index = none := by
-    have mem : (e.constant.index,e.constant.name) ∈ (Core.Admission.Declaration.family b).constants :=
-      List.mem_map_of_mem he
-    cases hit : (Core.Admission.Declaration.family b).constants.lookup e.constant.index with
-    | none =>
-      have bad := List.lookup_eq_none_iff.mp hit _ mem
-      simp at bad
-    | some name => simp [canonical,hit,noMatch]
-  have fallback (e : Entry) (he : e ∈ b.entries) : ∃ j,
-      (basisNames xs).constant e.constant.index = .num .anonymous j ∧
-      env.find? ((basisNames xs).constant e.constant.index) = none := by
-    have live : (e.constant.index,e.constant.name) ∈ historyEntries (.family b :: prior) :=
-      List.mem_append_left _ (List.mem_map_of_mem he)
-    rcases historyNameCases hist suffix live env with ⟨key,hit,_,_⟩ | off
-    · rw [absent e he] at hit
-      contradiction
-    · exact off
+  let fallback := plainNameCases hist suffix step ordinary
   have vacant (e : Entry) (he : e ∈ b.entries) :
       s.env.find? ((basisNames xs).constant e.constant.index) = none :=
     (s.scope _ (fresh e he)).trans (fallback e he).choose_spec.2

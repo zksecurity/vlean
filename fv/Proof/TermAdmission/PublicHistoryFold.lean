@@ -27,17 +27,6 @@ private theorem pointInstall {k : ConLeche.Name} (member : k ∈ PointNames) (of
   rcases member with rfl | rfl | rfl | rfl | eq
   all_goals first | exact (off eq).elim | exact ⟨PointInstallName.wrapper (by decide),rfl⟩
 
-private theorem pointMatchProtected {h : Reserved.History} {p : Point}
-    (ok : Reserved.pointMatches h p = true) : p.name ∈ Reserved.protectedNames := by
-  apply Classical.byContradiction
-  intro off
-  have ne (k : ConLeche.Name) (pin : k ∈ Reserved.protectedNames) : p.name ≠ k := fun eq => off (eq.symm ▸ pin)
-  have empty : Reserved.record p.name = none := by
-    simp only [Reserved.record,ne (.str .anonymous "optParam") (by decide),ne (.str .anonymous "outParam") (by decide),
-      ne (.str .anonymous "semiOutParam") (by decide),ne ConLeche.eagerReduceName (by decide),
-      ne ConLeche.quotSoundName (by decide),or_self,ite_false]
-  simp [Reserved.pointMatches,empty] at ok
-
 /-- The axiom values chosen so far, as `SequentialAxioms` lists them, belong to
 the nonstandard axiom points of the prefix: same name, same arity, and the
 value read at the point's index of the valuation. -/
@@ -155,8 +144,8 @@ theorem buildPublicSequential {V : Type _} [ConLeche.SetTheory V] {xs : List Dec
           (show env.find? ((basisNames xs).constant p.index) = none by rw [member,sound]; rfl)
         exact m.quotSoundExtension prev step sound member pinned vacant (soundPt sound)
       · apply pointOnHistoryExtension (base := env) hist suffix m step prev (real sound)
-        intro matched _ blocked
-        have protectedName := pointMatchProtected matched
+        intro matched retained blocked
+        have protectedName := matchedBasisPointProtected matched retained
         have present : Declaration.point p ∈ xs := by
           obtain ⟨older,eq⟩ := suffix
           exact eq ▸ List.mem_append_right _ (.head _)

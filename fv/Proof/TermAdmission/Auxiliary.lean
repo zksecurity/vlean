@@ -15,10 +15,21 @@ def PointRecordAt (k : ConLeche.Name) (ci : ConLeche.ConstantInfo) : Prop :=
   | some (.axiomDecl cv) => ci.toConstantVal = cv ∧
       (cv.type = ConLeche.propextA.type ∨ cv.type = ConLeche.quotSoundA.toConstantVal.type)
   | some (.opaqueDecl ..) => False
+  | none =>
+    match Reserved.NatData.points.lookup k with
+    | some (.definitionRecord cv rhs) =>
+      match ci with
+      | .defnInfo cv' rhs' _ => cv' = cv ∧ rhs' = rhs
+      | _ => False
+    | some (.theoremRecord cv) => ci.toConstantVal = cv
+    | some (.axiomRecord _) | some (.opaqueRecord ..) => False
+    | none => True
   | _ => True
 
 instance (k : ConLeche.Name) (ci : ConLeche.ConstantInfo) : Decidable (PointRecordAt k ci) := by
   unfold PointRecordAt
+  split <;> try infer_instance
+  split <;> try infer_instance
   split <;> infer_instance
 
 /-- Finite data comparison for a checker output. Its truth is independent
@@ -91,7 +102,34 @@ theorem CanonicalAuxiliary.storedPoint {V : Type _} [ConLeche.SetTheory V] (base
   obtain ⟨nd,data⟩ := base.records _ _ hit
   have resolved := (base.model.wf.consts _ (ConLeche.Env.find?_mem hit)).2.2.1
   cases fixture : Reserved.record p.name with
-  | none => cases v : p.value <;> simp [Reserved.pointMatches,fixture,v] at matched
+  | none =>
+    cases generated : Reserved.NatData.points.lookup p.name with
+    | none =>
+      cases v : p.value <;> simp [Reserved.pointMatches,Reserved.arithmeticPointMatches,fixture,generated,v] at matched
+    | some record =>
+      cases record with
+      | axiomRecord _ | opaqueRecord _ _ => simp [PointRecordAt,fixture,generated] at data
+      | theoremRecord cv =>
+        have same : ci.toConstantVal = cv := by simpa [PointRecordAt,fixture,generated] using data
+        subst cv
+        cases v : p.value <;> try (solve |
+          simp [Reserved.pointMatches,Reserved.arithmeticPointMatches,fixture,generated,v] at matched)
+        simp only [Reserved.pointMatches,Reserved.arithmeticPointMatches,fixture,generated,v] at matched
+        obtain ⟨len,ty⟩ := matchedTypeReading base.emptyName names resolved matched
+        exact s.reuseTheorem prev step v pinned (fun _ => member) found len nd ty
+      | definitionRecord cv rhs =>
+        cases ci <;> simp only [PointRecordAt,fixture,generated] at data
+        case defnInfo cv' rhs' hint =>
+          obtain ⟨rfl,rfl⟩ := data
+          cases v : p.value <;> try (solve |
+            simp [Reserved.pointMatches,Reserved.arithmeticPointMatches,fixture,generated,v] at matched)
+          simp only [Reserved.pointMatches,Reserved.arithmeticPointMatches,fixture,generated,v,Bool.and_eq_true] at matched
+          obtain ⟨ag,val⟩ := reuseMatchedDefinitionFields prev step s.model s.agreements v member matched.1
+            (beq_iff_eq.mp matched.2) nd base.model base.emptyName names hit kept
+          apply s.reuse step pinned ag
+          intro ci here vs _
+          obtain rfl := Option.some.inj (here.symm.trans found)
+          simpa only [v,PointValue.body?,ConLeche.ConstantInfo.toConstantVal] using val vs
   | some rec =>
     cases rec with
     | defnDecl cv rhs hint =>

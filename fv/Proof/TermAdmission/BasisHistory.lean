@@ -31,17 +31,6 @@ private theorem pointInstall {k : ConLeche.Name} (member : k ∈ PointNames) (of
   rcases member with rfl | rfl | rfl | rfl | eq
   all_goals first | exact (off eq).elim | exact ⟨PointInstallName.wrapper (by decide),rfl⟩
 
-private theorem pointMatchProtected {h : Reserved.History} {p : Point}
-    (ok : Reserved.pointMatches h p = true) : p.name ∈ Reserved.protectedNames := by
-  apply Classical.byContradiction
-  intro off
-  have ne (k : ConLeche.Name) (pin : k ∈ Reserved.protectedNames) : p.name ≠ k := fun eq => off (eq.symm ▸ pin)
-  have empty : Reserved.record p.name = none := by
-    simp only [Reserved.record,ne (.str .anonymous "optParam") (by decide),ne (.str .anonymous "outParam") (by decide),
-      ne (.str .anonymous "semiOutParam") (by decide),ne ConLeche.eagerReduceName (by decide),
-      ne ConLeche.quotSoundName (by decide),or_self,ite_false]
-  simp [Reserved.pointMatches,empty] at ok
-
 /-- At each prefix carry both its model and the remaining sequential premise
 under exactly the axiom values chosen so far. The family handler receives
 that valuation. Quotient installation uses the same handler as the fixed
@@ -98,8 +87,8 @@ theorem buildSequentialOnBasis {V : Type _} [ConLeche.SetTheory V] {xs : List De
         exact ConLeche.SetTheory.mem_univ_zero
           (quotSoundInProp m.model.normalize pre.1.1 pre.1.2 pre.2 _) value
       · apply pointOnHistory (base := env) hist suffix m step prev real
-        intro matched _ blocked
-        have protectedName := pointMatchProtected matched
+        intro matched retained blocked
+        have protectedName := matchedBasisPointProtected matched retained
         have present : Declaration.point p ∈ xs := by
           obtain ⟨older,eq⟩ := suffix
           exact eq ▸ List.mem_append_right _ (.head _)
