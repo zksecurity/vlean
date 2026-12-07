@@ -1,19 +1,24 @@
 import ConLeche.Frontend.ExportC
 import ConLeche.Kernel.CheckDecl
 import Proof.Families.NestedPublicGenerator
+import Proof.Families.NestedPublicRows
 
 /-!
 Measure the public generator certificate (`NestedPublicGenerator`) on saved
 exports. At each nested block, the verified pure checker's pass supplies the
 parsed block, its constructors' environment and the class reading only as the
 place to evaluate the certificate. The certificate's own conditions are
-computed independently of the pass, and then compared with the actual
-recursor stage's output and the actual walked data.
+computed independently of the pass. The default control mode also compares
+them with the actual recursor stage's output and walked data. In
+`--prefix-data` mode the prefix is loaded as data and only the candidate
+gates are measured; it does not claim that the prefix or recursor stage
+was accepted.
 -/
 
 open ConLeche
 open VLean.FamilySoundness.NestedPublicGenerator
 open VLean.FamilySoundness.NestedLiteralInference
+open VLean.FamilySoundness.NestedPublicRows
 
 def ok (b : Bool) : String := if b then "ok" else "FAIL"
 
@@ -21,18 +26,79 @@ def countOk (bs : List Bool) : String :=
   s!"{(bs.filter id).length}/{bs.length}"
 
 def literalSort (env : Env) (e : Expr) : Bool :=
-  match literalType env 100000 0 e with
+  match literalType env 2048 0 e with
   | some (.sort _) => true
   | _ => false
 
-def literalTyped (env : Env) (e : Expr) : Bool := (literalType env 100000 0 e).isSome
+def literalTyped (env : Env) (e : Expr) : Bool := (literalType env 2048 0 e).isSome
 
 def guardsB (env : Env) (cv : ConstantVal) : Bool :=
   (env.find? cv.name).isNone && litShapeOk (.axiomInfo cv) && Name.nodup cv.levelParams &&
     cv.type.looseBVarsBounded 0 && !cv.type.hasFvar &&
     cv.type.allLevelParamsDefined cv.levelParams && cv.type.constsResolve env
 
-def measureBlock (env : Env) (block : List ConstantInfo) (p0 : BlockShape) : IO Unit := do
+/-- The finite nullary alias case in `AliasPair`, in either orientation. -/
+def aliasPairB (env : Env) (N C : Name) : Bool :=
+  N != C && C != natZeroName && match env.find? N, env.find? C with
+  | some (.defnInfo cvN (.const C' []) _), some (.indInfo cvC _) =>
+    C' == C && cvN.levelParams.isEmpty && cvC.levelParams.isEmpty &&
+      match cvN.type, cvC.type with
+      | .sort s, .sort t => s == t
+      | _, _ => false
+  | _, _ => false
+
+def paramPairB (env : Env) (absM : Expr → Expr) (pfvs : List Expr) (a b : Expr) : Bool :=
+  a.bvarB == 0 && b.bvarB == 0 && a.fvarB ≤ pfvs.length && b.fvarB ≤ pfvs.length &&
+    let a' := absM (targetCanonParams pfvs a)
+    let b' := absM (targetCanonParams pfvs b)
+    a' == b' || match a', b' with
+    | .const N [], .const C [] => aliasPairB env N C || aliasPairB env C N
+    | _, _ => false
+
+def keyMatchB (env : Env) (p : BlockShape) (M : TargetMajor)
+    (us : List Level) (ds : List Expr) : Bool :=
+  Level.isEquivList M.lvls us == some true && M.ds.length == ds.length &&
+    let absM := targetAbs p.memberNames (p.lps.map .param)
+      (targetHoles (p.formers.map (·.type)) M.pfvs.length)
+    (M.ds.zip ds).all fun (a,b) => paramPairB env absM M.pfvs a b
+
+/-- The complete `RowP` readings, with the constructor name checked. -/
+def rowPB (p : BlockShape) (g : ClassGen) (rd : ClassRead) (c : Nat) (x : ClassCtor)
+    (e : NestCtorNf) : Bool × Bool × Bool :=
+  let d₀ := p.nP + p.k
+  let tele := teleRelB (specsOf g x) x.tyD.eraseFVarTys e.ty.eraseFVarTys
+  let kinds := match classMinorSlot (m := CheckM) rd c x.cv.name with
+    | .ok (_, ihs) => match openPisAtFvars x.nF e.ty d₀ with
+      | some (fvs, _) => match classFieldsOf (m := CheckM) p x.cv.name ihs 0 fvs with
+        | .ok ks => ks == x.kinds
+        | .error _ => false
+      | none => false
+    | .error _ => false
+  let leaf := (List.range x.kinds.length).all fun i =>
+    match x.kinds.getD i .ordinary with
+    | .ordinary => true
+    | .recursive t tele => match canonLeaf d₀ x.nF e.ty i tele with
+      | some (_, l) => match l.getAppFn with
+        | .const I us => I == (g.cls.getD t default).ind &&
+            (Expr.mkAppN (.const I us) (l.getAppArgs.take (g.cls.getD t default).nPc)).nestOcc
+              p.memberNames 0 0
+        | _ => false
+      | none => false
+  (e.ctor == x.cv.name && tele, kinds, leaf)
+
+def rowMatchB (env : Env) (p : BlockShape) (g : ClassGen) (x : ClassCtor) (e : NestCtorNf) : Bool :=
+  (List.range x.kinds.length).all fun i => match x.kinds.getD i .ordinary with
+  | .ordinary => true
+  | .recursive t tele => match canonLeaf (p.nP+p.k) x.nF e.ty i tele with
+    | some (_,leaf) => match leaf.getAppFn with
+      | .const I us =>
+        let M := g.cls.getD t default
+        I == M.ind && keyMatchB env p M us (leaf.getAppArgs.take M.nPc)
+      | _ => false
+    | none => false
+
+def measureBlock (env : Env) (block : List ConstantInfo) (p0 : BlockShape)
+    (compareActual : Bool := true) : IO Unit := do
   let ops := pureOps .verified
   let .ok ms := reduceMembers ops env p0.nP p0.members | IO.println "  pass: reduce failed"
   let .ok q := checkBlockPass ops env { p0 with members := ms } (blockIsRec p0)
@@ -73,6 +139,22 @@ def measureBlock (env : Env) (block : List ConstantInfo) (p0 : BlockShape) : IO 
   let feR := classFeR p g.cls (p.recs.map (·.cvR)) rd.recCls fe
   let ruleLit := p.recs.flatMap fun rc => rc.rules.map fun r => literalTyped feR.env r.rhs
   IO.println s!"  literal rule typing: {countOk ruleLit}"
+  let allKeyMatches := q.cls.flatMap fun M => q.tbl.toList.filterMap fun e =>
+    if M.ctors.any (·.1.name == e.ctor) then some (keyMatchB env₂ p M e.lvls e.ds) else none
+  let allRows := (List.range g.cls.length).flatMap fun c =>
+    (g.ctors.getD c []).flatMap fun x => q.tbl.toList.filterMap fun e =>
+      if e.ctor == x.cv.name then
+        let (tele,kinds,leaf) := rowPB p g rd c x e
+        some (tele,kinds,leaf,rowMatchB env₂ p g x e)
+      else none
+  IO.println s!"  all same-constructor key matches (literal pairs): {countOk allKeyMatches}"
+  IO.println s!"  all same-constructor RowP: tele {countOk (allRows.map (·.1))} kinds {countOk (allRows.map (·.2.1))} leaf {countOk (allRows.map (·.2.2.1))}"
+  IO.println s!"  all same-constructor RowMatchLiteral: {countOk (allRows.map (·.2.2.2))}"
+  let ownRows := (List.range g.cls.length).all fun c =>
+    (g.ctors.getD c []).all fun x => q.tbl.toList.any (·.ctor == x.cv.name)
+  IO.println s!"  every public constructor has a row: {ok ownRows}"
+  (← IO.getStdout).flush
+  if !compareActual then return
   -- the actual walked datum against the literal specialization
   let formerTys := p.formers.map (·.type)
   match classesNfs ops env₂ p formerTys q.tbl.toList q.cls with
@@ -97,22 +179,28 @@ def measureBlock (env : Env) (block : List ConstantInfo) (p0 : BlockShape) : IO 
     IO.println s!"  actual generated types = certified: {countOk sameTy}  rules: {countOk sameRules}"
   let _ := d₀
 
-def measureFile (path : String) : IO Unit := do
+def measureFile (path : String) (prefixData : Bool := false) : IO Unit := do
   let .ok parsed := Frontend.parseExportD (← IO.FS.readFile path)
     | throw <| IO.userError s!"could not parse {path}"
-  IO.println s!"FILE {path}"
+  IO.println s!"FILE {path} prefix-as-data={prefixData}"
   let mut env := Env.empty
   for d in parsed.decls do
     if let .indDecl block nP := d then
       if let .ok p := readBlock nP block then
         if p.recs.any (·.tgt == p.k) then
           IO.println s!"BLOCK {p.memberNames}"
-          measureBlock env block p
+          measureBlock env block p (!prefixData)
+    if prefixData then
+      env := env.pushDelta (declConstants d) (declTables d)
+      continue
     match checkDecl .verified (pureOps .verified) [] env d with
     | .ok next => env := next
     | .error e =>
       IO.println s!"CHECKER REJECT {d.names.head?}: {repr e}"
       return
-  IO.println "CHECKER ACCEPT"
+  IO.println (if prefixData then "CENSUS COMPLETE (prefix loaded as data)" else "CHECKER ACCEPT")
 
-def main (paths : List String) : IO Unit := paths.forM measureFile
+def main (paths : List String) : IO Unit := do
+  match paths with
+  | "--prefix-data" :: rest => rest.forM (fun p => measureFile p true)
+  | _ => paths.forM (fun p => measureFile p false)
