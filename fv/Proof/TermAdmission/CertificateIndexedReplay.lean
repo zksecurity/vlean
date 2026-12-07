@@ -550,6 +550,74 @@ theorem arms {roles : Roles} {ann : Nat → Option Nat} {Γ Δ : Context} {b : B
     rw [one] at h
     simp at h
 
+open FalseReplay in
+/-- An authenticated False is already in the certificate prelude. -/
+theorem replay {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+    (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
+    (s : HistoryModel V prior Γ (SmallBasis.auxiliaryNames xs CertificatePrelude.environment) a
+      CertificatePrelude.environment)
+    (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
+    (new : NewNames prior (.family b))
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (matched : Reserved.blockMatches (canonical prior) b = true)
+    (one : b.members = [m]) (key : m.former.name = falseName)
+    (keeps : Keeps CertificatePrelude.environment s.env) :
+    let n := SmallBasis.auxiliaryNames xs CertificatePrelude.environment
+    FamilyReads b m n s.env ∧ MajorReplay b m n ∧
+      ∀ F, Keeps s.env F → RecReads F.find? (indexedRecursorInfo b m n) := by
+  intro n
+  have idn := identity one key matched
+  obtain ⟨majors,closed⟩ := arms step one idn n
+  obtain ⟨recName,noRec,large,indices,noK,recType⟩ := shape step one idn n closed
+  have rk : m.recursor.name = falseName.str "rec" := by rw [recName,key]
+  have present (e : Entry) (mem : e ∈ b.entries) :
+      (CertificatePrelude.environment.find? e.constant.name).isSome = true := by
+    rcases singleEntries one mem with rfl | ⟨j,rfl⟩ | rfl
+    · change (CertificatePrelude.environment.find? m.former.name).isSome = true
+      rw [key]; exact Option.isSome_iff_exists.mpr ⟨_,former⟩
+    · have h0 : m.ctors.length = 0 := by rw [idn.ctors]; rfl
+      have := j.isLt
+      omega
+    · change (CertificatePrelude.environment.find? m.recursor.name).isSome = true
+      rw [rk]; exact Option.isSome_iff_exists.mpr ⟨_,recursorInfo⟩
+  have named := reservedFamilyNames hist suffix step matched CertificatePrelude.environment present
+  have fKey : n.constant m.former.index = falseName := (named _ (formerEntry one)).trans key
+  have rKey : n.constant m.recursor.index = falseName.str "rec" := (named _ (recEntry one)).trans rk
+  have f : m.former.translate n (familyFormals b.numUniverses) =
+      refMember.former.translate refNames (familyFormals 0) := by
+    unfold Constant.translate
+    rw [fKey,idn.arity,idn.type]
+    simp [refMember,refNames,term,level,declarationNames,familyFormals]
+  have lps : b.recFormals = refBlock.recFormals := by
+    simp [Block.recFormals,large,idn.arity,refBlock]
+  have recVal : m.recursor.translate n b.recFormals =
+      refMember.recursor.translate refNames refBlock.recFormals := by
+    apply SmallBasis.constantValEq
+    · simp [Constant.translate,rKey,refMember,refNames]
+    · simp [Constant.translate,lps]
+    · rw [recType]
+      simp [Constant.translate,eliminator,refMember,refNames,refBlock,term,level,declarationNames,
+        Block.recFormals,familyFormals,motiveFormal,fKey]
+  have prefixCount : b.recPrefix = refBlock.recPrefix := by
+    simp [Block.recPrefix,Block.constructors,one,idn.ctors,idn.params,refBlock,refMember]
+  have fInfo : replayFormer b m n = replayFormer refBlock refMember refNames := by
+    simp [replayFormer,replayShape,singleBlock,ConLeche.blockCapsAt,ConLeche.BlockShape.memberNames,
+      f,idn.ctors,idn.params,indices,noRec,refBlock,refMember]
+  have recInfo : indexedRecursorInfo b m n = indexedRecursorInfo refBlock refMember refNames := by
+    simp [indexedRecursorInfo,prefixCount,recVal,indices,noK,idn.ctors,refMember]
+  have reads : FamilyReads b m n s.env := by
+    refine ⟨?_,?_,?_⟩
+    · rw [fKey,fInfo]; exact keeps _ _ checked.former
+    · intro j
+      have h0 : m.ctors.length = 0 := by rw [idn.ctors]; rfl
+      have := j.isLt
+      omega
+    · rw [rKey,recInfo]; exact keeps _ _ recursorInfo
+  refine ⟨reads,majors,?_⟩
+  intro F preserved
+  rw [recInfo]
+  exact recReads (fun k ci hit => preserved k ci (keeps k ci hit))
+
 end False
 
 end VLean.TermAdmission.CertificateIndexed
