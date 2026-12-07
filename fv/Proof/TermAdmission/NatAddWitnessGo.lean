@@ -3,6 +3,7 @@ the successor equation of Nat.below once and for all: below p (S x) reduces to
 PProd (p x) residual by one delta step, two beta steps, the successor iota rule
 and two more beta steps. -/
 import Proof.TermAdmission.NatAddWitnessBelow
+import Proof.TermAdmission.NatAddWitnessPrefix
 import Proof.TermAdmission.NatAddWitnessCases
 import Proof.TermAdmission.StructuralFamilyShape
 import Proof.TermAdmission.EqualityElimination
@@ -14,7 +15,7 @@ open Core.Recursive (baseFull)
 open Core.Families.Example
 open Core.Families.Example.Natural (N Z S L U recType zType sType succBody zeroBody wrap)
 open NaturalLiteral (levelAt shiftedRhsAt rhsLevelsAt)
-open NatAddBelow (resultLevel)
+open NatAddBelow (resultLevel motiveTy carrier)
 open NatAddWitnessCases (NatSlots)
 open CoreSoundness.IotaWitness (spine)
 
@@ -411,7 +412,6 @@ end Conversions
 Nat.brecOn.go at slot 13, as exported: the structural fold computing the
 product of the motive and Nat.below by Nat.rec. -/
 
-open NatAddBelow (motiveTy carrier)
 
 def below (p k : Expr) := Expr.app (.app (.const 10 [U]) p) k
 def prod (a b : Expr) := Expr.app (.app (.const 7 [U,resultLevel]) a) b
@@ -469,5 +469,124 @@ theorem goPointMatches {h : Reserved.History} (n0 : h 0 = some ConLeche.natName)
       stepType,unitType,unitValue,motiveTy,N,Z,S] at hc
     have : c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 3 ∨ c = 4 ∨ c = 5 ∨ c = 7 ∨ c = 8 ∨ c = 10 := by omega
     rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [reference,n0,n1,n2,n3,n4,n5,n7,n8,n10]
+
+
+/-! ## Typing -/
+
+section Typing
+open NatAddWitness.PUnitBlock (piAt)
+open Core.Families.Example (appCheck piCheck)
+
+/-- Everything the Go point reads from the context. -/
+structure GoSlots (G : Context) : Prop where
+  basis : NatAddBelow.Slots G
+  unitTy : G.1.constType 5 1 (.const 4 [.param 0]) 0
+  mkTy : G.1.constType 8 2 (StructuralShape.pprodCtor 7) 0
+  below : BelowFacts G
+  recur : RecFacts G
+  zero : ZeroFacts G
+  fam : FamilyFacts G
+  shapes : ShapeFacts G
+
+abbrev pp := Expr.fvar 0 motiveTy
+abbrev kk := Expr.fvar 1 N
+abbrev FF := stepType pp pp
+abbrev ff := Expr.fvar 2 FF
+
+theorem typeNat {G : Context} (s : GoSlots G) : Core.Check G.1 G.2 N (.sort L) :=
+  baseFull (.check_const _ _ 0 _ _ _ rfl s.basis.nat (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)
+
+theorem sortAt {G : Context} (u : Level) : Core.Check G.1 G.2 (.sort u) (.sort (.succ u)) :=
+  baseFull (.check_sort _ ⟨rfl,rfl⟩)
+
+theorem typeMotive {G : Context} (s : GoSlots G) :
+    Core.Check G.1 G.2 motiveTy (.sort (.max L (.succ U))) :=
+  piCheck (Γ := G) (A := N) (B := .sort U) (typeNat s) (sortAt U) (by familyImaxFact) rfl
+
+theorem appMotive {G : Context} {x : Expr} (hx : Core.Check G.1 G.2 x N) (cl : x.lbr = 0) :
+    Core.Check G.1 G.2 (.app pp x) (.sort U) :=
+  appCheck (Γ := G) (B := .sort U) (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) hx cl (by decide)
+    ⟨by simp [Expr.lbr,cl],rfl⟩
+
+local syntax "idLevel" : tactic
+local macro_rules | `(tactic| idLevel) => `(tactic|
+  first | exact .linstls_skip _ _ rfl
+        | exact .linstls_param _ _ _ (.lget_last [] _ _ rfl)
+        | exact .linstls_max _ _ _ _ _ _ (by decide) (by idLevel) (by idLevel) (by familyMaxFact))
+local syntax "idLevels" : tactic
+local macro_rules | `(tactic| idLevels) => `(tactic|
+  first | exact .linsts_skip _ _ rfl rfl
+        | apply LInstS.linsts_sort <;> first | rfl | idLevel
+        | exact .linsts_const _ _ _ _ rfl (.linstas_snoc [] [] _ _ _ (.linstas_nil _) (by idLevel))
+        | exact .linsts_const _ _ _ _ rfl (.linstas_snoc [_] [_] _ _ _
+            (.linstas_snoc [] [] _ _ _ (.linstas_nil _) (by idLevel)) (by idLevel))
+        | apply LInstS.linsts_pi <;> first | rfl | idLevels
+        | apply LInstS.linsts_app <;> first | rfl | idLevels)
+
+theorem typeBelow {G : Context} (s : GoSlots G) {x : Expr}
+    (hx : Core.Check G.1 G.2 x N) (cl : x.lbr = 0) : Core.Check G.1 G.2 (below pp x) carrier := by
+  have hh : Core.Check G.1 G.2 (.const 10 [U]) NatAddBelow.declType :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.below.declared
+      (by unfold NatAddBelow.declType motiveTy carrier resultLevel U L; idLevels) ⟨rfl,rfl⟩)
+  have h := appCheck (Γ := G) (x := pp) (B := .pi N carrier) hh (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl
+    (by decide) ⟨rfl,rfl⟩
+  exact appCheck (Γ := G) (B := carrier) h hx cl (by decide)
+    ⟨by simp [Expr.lbr,cl],rfl⟩
+
+local macro "stepIMax" : tactic => `(tactic|
+  apply LIMaxS.limax_plain <;> first | rfl | (intro h; cases h) | familyDistinctFact)
+
+theorem stepFormed {G : Context} (s : GoSlots G) :
+    Core.Check G.1 G.2 FF (.sort (.imax resultLevel U)) := by
+  let j := Expr.fvar 1 N
+  have arg : Core.Check G.1 G.2 j N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have A := typeBelow s arg rfl
+  have B := appMotive arg rfl
+  have inner := piAt (Γ := G) (d := 2) A B (k := .imax resultLevel U)
+    (by stepIMax) (by decide) (by decide) rfl rfl
+  exact piAt (Γ := G) (d := 1) (typeNat s) inner (k := .imax resultLevel U)
+    (.limax_one_l _ rfl) (by decide) (by decide) rfl rfl
+
+theorem lgetFirstU : LGet [U,resultLevel] 0 U :=
+  .lget_prev [U] _ _ 0 (by decide) (.lget_last [] _ _ rfl)
+theorem lgetSecondR : LGet [U,resultLevel] 1 resultLevel := .lget_last [U] _ _ rfl
+
+def prodShifted : Expr := .pi (.sort U) (.pi carrier carrier)
+
+theorem prodLevels : LInstS StructuralShape.pprodFormer [U,resultLevel] prodShifted := by
+  have a : LInstLS (.param 0) [U,resultLevel] U := .linstls_param _ _ _ lgetFirstU
+  have b : LInstLS (.param 1) [U,resultLevel] resultLevel := .linstls_param _ _ _ lgetSecondR
+  have out : LInstLS (.max (.max L (.param 0)) (.param 1)) [U,resultLevel] resultLevel :=
+    .linstls_max _ _ _ _ _ _ (by decide)
+      (.linstls_max _ _ _ _ _ _ (by decide) (.linstls_skip _ _ rfl) a (by familyMaxFact))
+      b (.lmax_same _)
+  exact .linsts_pi _ _ _ _ _ rfl (.linsts_sort _ _ _ rfl a)
+    (.linsts_pi _ _ _ _ _ rfl (.linsts_sort _ _ _ rfl b) (.linsts_sort _ _ _ rfl out))
+
+theorem typePProd {G : Context} (s : GoSlots G) :
+    Core.Check G.1 G.2 (.const 7 [U,resultLevel]) prodShifted :=
+  baseFull (.check_const 7 2 0 _ _ _ rfl s.basis.pprod prodLevels ⟨rfl,rfl⟩)
+
+theorem checkProd {G : Context} (s : GoSlots G) {a b : Expr} (ha : Core.Check G.1 G.2 a (.sort U))
+    (hb : Core.Check G.1 G.2 b carrier) (cla : a.lbr = 0) (clb : b.lbr = 0) :
+    Core.Check G.1 G.2 (prod a b) carrier :=
+  appCheck (Γ := G) (B := carrier)
+    (appCheck (Γ := G) (B := .pi carrier carrier) (typePProd s) ha cla (by decide)
+      ⟨by simp [Expr.lbr,cla],rfl⟩) hb clb (by decide) ⟨by simp [Expr.lbr,cla,clb],rfl⟩
+
+theorem formed {G : Context} (s : GoSlots G) : ∃ u, HasSort G goType u := by
+  have kArg : Core.Check G.1 G.2 kk N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have last : Core.Check G.1 G.2 (prod (.app pp kk) (below pp kk)) carrier :=
+    checkProd s (appMotive kArg rfl) (typeBelow s kArg rfl) rfl rfl
+  have A := stepFormed s
+  have inn := piAt (Γ := G) (d := 2) A last
+    (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have mid := piAt (Γ := G) (d := 1) (typeNat s) inn
+    (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have out := piAt (Γ := G) (d := 0) (typeMotive s) mid
+    (by familyImaxFact) (by decide) (by decide) rfl rfl
+  exact ⟨_,_,out,.inl rfl⟩
+
+end Typing
 
 end VLean.TermAdmission.NatAddGo
