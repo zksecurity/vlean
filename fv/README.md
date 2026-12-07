@@ -26,6 +26,15 @@ and family identities against the Lean reference exports, and checks each
 challenge against its solution. The autoParam definition depends on Lean.Syntax
 and is outside the admitted fragment.
 
+Locality remains proved in Proof/CoreLocality/Theorems.lean, but is no longer a
+comparator challenge.
+
+The admission statement still uses an internal model. A covered history can
+admit an ordinary axiom named `Quot.sound` at a different type, but con-leche's
+`constantsOf` reads that name as the canonical quotient axiom. An alias can
+force the two incompatible types on the same constant. The checked example is
+Proof/TermAdmission/PublicModelCounterexample.lean.
+
 Read the trusted files in this order:
 
 1. Spec/Rules/Term.lean and Spec/Rules/Environment.lean define the terms and

@@ -1,5 +1,6 @@
 import Proof.CoreSoundness.SharedWitness
 import Proof.CoreSoundness.ErasedRows
+import Proof.CoreLocality.Theorems
 /-
 The proof of soundness follows the finite strengthened derivation. The
 projection and structure cases use the installed table and its field

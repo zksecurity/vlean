@@ -93,10 +93,8 @@ jobs:
       - uses: actions/cache/restore@v4
         id: lean-cache
         with:
-          path: |
-            ~/.elan
-            fv/.lake/packages
-          key: fv-elan-4.4.0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('fv/lean-toolchain', 'fv/lake-manifest.json') }}
+          path: ~/.elan
+          key: fv-elan-toolchain-4.4.0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('fv/lean-toolchain') }}
       - name: Install the pinned Lean toolchain
         run: |
           toolchain=$(cat fv/lean-toolchain)
@@ -121,11 +119,9 @@ jobs:
           sudo apt-get install -y bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: fv/verify.py
-      # Saved after failed and timed out runs too, so a slow first build is not repeated.
+      # Cache the toolchain only. Even dependency build outputs stay cold.
       - uses: actions/cache/save@v4
         if: always() && steps.lean-cache.outputs.cache-hit != 'true'
         with:
-          path: |
-            ~/.elan
-            fv/.lake/packages
+          path: ~/.elan
           key: ${{ steps.lean-cache.outputs.cache-primary-key }}
