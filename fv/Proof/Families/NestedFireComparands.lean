@@ -3,6 +3,8 @@ import ConLeche.Verify.InstLevels
 import ConLeche.Verify.Subst
 import ConLeche.Verify.Inductives.NestedRead
 import ConLeche.Verify.EnvWF
+import ConLeche.Verify.Inductives.IotaRead
+import ConLeche.Verify.Cached.PureRun
 import ConLeche.Model.Rules.IotaSound
 import ConLeche.Model.Inductives.StructBody
 
@@ -176,5 +178,86 @@ theorem recFireComparands_nested_of_envWF {env : Env} (henv : EnvWF env) {r : Na
   have hread := hc.2.2.2.2 lvls pins hfire
   subst hnp
   exact recFireComparands_nested hread hfire major hlen hcl hres hfn
+
+/-- **A nested rule that reads has as many pins as its constructor has parameters.** -/
+theorem nested_pins_length_of_reads {f : Name → Option ConstantInfo} {cv : ConstantVal}
+    {mI rP i : Nat} {rl : RecRule} (h : ruleReadsB f cv mI rP i rl = true) {lvls : List Level}
+    {pins : List Expr} (hfire : rl.fire = .nested lvls pins) :
+    ∃ cvj cnP nF T, f rl.ctor = some (.ctorInfo cvj cnP nF T) ∧ pins.length = cnP := by
+  obtain ⟨p', cvj, cnP, nF, T, p, -, hc, hp, -⟩ := ruleReadsB_inv h
+  obtain ⟨-, -, -, -, -, hlen, -, -⟩ := iotaPartsAt_inv hp
+  refine ⟨cvj, cnP, nF, T, hc, ?_⟩
+  simpa [RecRule.iotaParams, hfire] using hlen
+
+/-- **The pins' count is the constructor's parameter count**, at the constructor the rule
+names, off the recursor's `RecReads` and the lookup. -/
+theorem nested_pins_length {f : Name → Option ConstantInfo} {cv : ConstantVal} {mI rP : Nat}
+    {ik : Bool} {rules : List RecRule} (hreads : RecReads f (.recInfo cv mI rP ik rules))
+    {rl : RecRule} (hrl : rl ∈ rules) {lvls : List Level} {pins : List Expr}
+    (hfire : rl.fire = .nested lvls pins) {cc : ConstantVal} {np nF : Nat} {T : Name}
+    (hctor : f rl.ctor = some (.ctorInfo cc np nF T)) : pins.length = np := by
+  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hrl
+  obtain ⟨cvj, cnP, nF', T', hc, hlen⟩ :=
+    nested_pins_length_of_reads (hreads cv mI rP ik rules rfl i rl hi) hfire
+  rw [hctor] at hc
+  obtain ⟨-, rfl, -, -⟩ := ConstantInfo.ctorInfo.inj (Option.some.inj hc)
+  exact hlen
+
+/-- **The nested comparands at an installed rule, from the accepted block's reads**: no
+hypothesis on the pins' count beyond the constructor lookup of the rule's `ctor`. -/
+theorem recFireComparands_nested_of_reads {env : Env} (henv : EnvWF env) {r : Name}
+    {cv : ConstantVal} {p i : Nat} {ik : Bool} {rules : List RecRule}
+    (hfind : env.find? r = some (.recInfo cv (p + i) p ik rules))
+    (hreads : RecReads env.find? (.recInfo cv (p + i) p ik rules)) {k : Name} {rl : RecRule}
+    (hrl : rules.find? (fun v => v.ctor == k) = some rl) {lvls : List Level} {pins : List Expr}
+    (hfire : rl.fire = .nested lvls pins) {cc : ConstantVal} {np nF : Nat} {T : Name}
+    (hctor : env.find? k = some (.ctorInfo cc np nF T)) {ccLps : List Name} {us : List Level}
+    {args : List Expr} (major : Expr) {dom body : Expr} {n : Name} {vs : List Level}
+    (hlen : args.length = p + i) (hcl : ∀ a ∈ args, a.looseBVarsBounded 0 = true)
+    (hres : ConLeche.piResidual (cv.type.instantiateLevelParams cv.levelParams us) args =
+      some (.forallE dom body))
+    (hfn : dom.getAppFn = .const n vs) :
+    recFireComparands rl np cv.levelParams us ccLps (args ++ [major]) p =
+      (vs, dom.getAppArgs.take np) := by
+  have hm := List.mem_of_find?_eq_some hrl
+  have hk : rl.ctor = k := by simpa using List.find?_some hrl
+  subst hk
+  exact recFireComparands_nested_of_envWF henv hfind hm hfire
+    (nested_pins_length hreads hm hfire hctor) major hlen hcl hres hfn
+
+set_option linter.unusedVariables false in
+theorem mem_blockRecs_of_mem (p : BlockShape) {rc : RecShape} :
+    ∀ {L : List RecShape}, rc ∈ L →
+      ConstantInfo.recInfo rc.cvR rc.mI rc.rP rc.isK
+        (rc.rules.map ({ · with fire := recFire p rc })) ∈ blockRecs p L
+  | [], h => nomatch h
+  | x :: rest, h => by
+    rcases List.mem_cons.mp h with rfl | h
+    · exact List.mem_cons_self ..
+    · exact List.mem_cons_of_mem _ (mem_blockRecs_of_mem p h)
+
+/-- **An accepted block's recursors read** at the output environment, with the rules the install
+computes (`recFire`). -/
+theorem recReads_of_accepted {pins : List NatOpPinSet} {env env₂ : Env} {decls : List ConstantInfo}
+    {nP : Nat} {shape : BlockShape}
+    (accepted : checkDecl .verified (pureOps .verified) pins env (.indDecl decls nP) = .ok env₂)
+    (hread : readBlock nP decls = .ok shape) :
+    ∀ rc ∈ shape.recs, RecReads env₂.find?
+      (.recInfo rc.cvR rc.mI rc.rP rc.isK (rc.rules.map ({ · with fire := recFire shape rc }))) :=
+  fun _ hrc => blockReadsOk_reads (Cached.checkDecl_blockReadsOk accepted hread) _
+    (mem_blockRecs_of_mem shape hrc)
+
+/-- **An accepted block's nested pins are its constructor's parameters**: for an installed rule
+firing `.nested lvls pins`, the pins' count is the parameter count of the constructor the rule
+names, wherever the output environment stores it. -/
+theorem nested_pins_length_of_accepted {pins : List NatOpPinSet} {env env₂ : Env}
+    {decls : List ConstantInfo} {nP : Nat} {shape : BlockShape}
+    (accepted : checkDecl .verified (pureOps .verified) pins env (.indDecl decls nP) = .ok env₂)
+    (hread : readBlock nP decls = .ok shape) {rc : RecShape} (hrc : rc ∈ shape.recs)
+    {rl : RecRule} (hrl : rl ∈ rc.rules.map ({ · with fire := recFire shape rc }))
+    {lvls : List Level} {ps : List Expr} (hfire : rl.fire = .nested lvls ps)
+    {cc : ConstantVal} {np nF : Nat} {T : Name}
+    (hctor : env₂.find? rl.ctor = some (.ctorInfo cc np nF T)) : ps.length = np :=
+  nested_pins_length (recReads_of_accepted accepted hread rc hrc) hrl hfire hctor
 
 end VLean.FamilySoundness.NestedFireComparands
