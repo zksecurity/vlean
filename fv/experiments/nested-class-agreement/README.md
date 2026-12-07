@@ -45,7 +45,12 @@ published records are involved.
 As a positive control, changing only the field in `W.mk` from
 `β → W α β` to `Nat → W α β` leaves the two distinct keys and both
 auxiliary recursors, but the pinned pure checker accepts the resulting
-export. It is the copied telescope, not the mere existence of
+export. The [control source](PositiveControl.lean) and
+[export](PositiveControl.ndjson) are recorded alongside the negative
+case. The verified-mode pure checker accepts the whole control file
+and installs all three public recursors. The check is
+`lake env lean --load-dynlib="$native" --run experiments/nested-class-agreement/CheckPositiveControl.lean`
+from `fv/`. It is the copied telescope, not the mere existence of
 definitionally equal keys, that triggers the rejection.
 
 The rejection also survives adding `W.stop : W α β`, adding an
@@ -180,11 +185,11 @@ is to build the private mutual model and prove a semantic transport
 between its copied carriers and the original container families at the
 restored parameters. Neither option is a premise on admitted inputs.
 
-The existing rule draft remains unwired. `Covered`, all comparator
-statements and permitted axioms, and Rust source are unchanged by this
-milestone. No new premises or positive nested admission witnesses were
-landed. See [NestedRuleAudit.md](NestedRuleAudit.md) for the draft rule
-map and the limitations a future transcription must address.
+At the obstruction checkpoint (`2dc4b860`), the draft was not wired.
+The follow-up wires raw nested admission into `Admits`, while
+`Covered` still excludes nested declarations. See
+[NestedRuleAudit.md](NestedRuleAudit.md) for the raw rule map and what
+it does not claim.
 
 `python3 fv/verify.py` exited 0 after merging
 `origin/fv-inductive-admission` at `52e8686a`. That checks the existing

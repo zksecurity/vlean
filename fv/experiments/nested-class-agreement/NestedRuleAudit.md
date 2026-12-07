@@ -1,18 +1,17 @@
 # Nested rules at 0e63d942
 
-This table is a map of the **existing unwired draft**, not a claim that the
-draft is a complete or faithful circuit mirror. The con-leche obstruction
-stopped work before promoting the rule to the admission history. Left-hand
-entries are the 54 `nested-*` entries in `docs/rule-fields.json`, plus
-`adm-nested-block`. Paths in the Rust column are relative to
-`crates/vlean-circuit/src/rule/`. The corresponding reference replay is
-under `crates/vlean-refcheck/src/ranked/nested`, with the specification fold
+This table maps the raw term-level relation wired into `Admits.nested`.
+It is intentionally outside `Covered` at this stage. Left-hand entries
+are the 54 `nested-*` entries in `docs/rule-fields.json` plus
+`adm-nested-block`. Rust paths are relative to
+`crates/vlean-circuit/src/rule/`. The reference replay sits under
+`crates/vlean-refcheck/src/ranked/nested`, with the specification fold
 in `nested/spec.rs`.
 
-| Catalog rule | Draft Lean counterpart | Rust location |
+| Catalog rule | Lean counterpart | Rust location |
 | --- | --- | --- |
 | `nested-copy-type` | `CopyOne.former`, `Specialize`, `SourceAvailable.formers` | `nested.rs:72–140` |
-| `nested-copy-ctor` | `CopyOne.ctorTypes`, `Specialize`, `SourceAvailable.ctors`; name test missing | `nested.rs:72–140` |
+| `nested-copy-ctor` | `ScanCopies.next.specialized`, `Specialize`, `SourceAvailable.ctors` and `ChildName` | `nested.rs:72–140` |
 | `nested-miss-head` | `Miss.nonconstant` | `nested.rs:143–160` |
 | `nested-miss-constant` | `Miss.internal`, `Miss.notInductive` | `nested.rs:143–160` |
 | `nested-site-short` | `Miss.short` | `nested.rs:163–185` |
@@ -30,9 +29,9 @@ in `nested/spec.rs`.
 | `nested-group-nil` | Empty prefix of the ordered list in `CopyGroup` | `nested/group.rs:31–101` |
 | `nested-group-step` | `CopyGroup.members`, `CopyOne.former` and `.recipe` | `nested/group.rs:31–101` |
 | `nested-expand-new` | `Expand.discover`, `CopyGroup`, `CopyOne.key` | `nested/expand.rs:41–130` |
-| `nested-ctors-nil` | Empty prefix of `CopyOne.ctorTypes` | `nested/group.rs:104–155` |
-| `nested-ctors-step` | `CopyOne.ctorTypes`, `SourceAvailable.ctors` | `nested/group.rs:134–155` |
-| `nested-ctors-seal` | `CopyOne.recipe`, `.ctorCounts`, `CopyGroup.arities` | `nested/group.rs:104–133` |
+| `nested-ctors-nil` | Empty prefix of `ScanCopies.next.specialized` | `nested/group.rs:104–155` |
+| `nested-ctors-step` | `ScanCopies.next.specialized`, `SourceAvailable.ctors` | `nested/group.rs:134–155` |
+| `nested-ctors-seal` | `ScanCopies.next.specialized`, `CopyOne.ctorCounts`, `CopyGroup.arities` | `nested/group.rs:104–133` |
 | `nested-visit-nil` | `ScanConstructors.nil` | `nested/scan.rs:19–48` |
 | `nested-visit-step` | `ScanConstructors.cons`; source order carried by the copied record | `nested/scan.rs:50–146` |
 | `nested-scan-nil` | Empty initial discovered list in `Certificate.compiled` | `nested/scan.rs:150–161` |
@@ -61,10 +60,10 @@ in `nested/spec.rs`.
 | `nested-spec-member` | Ordered original members tied to the scan by `Certificate.compiled`; commitment fold erased | `nested/publish.rs:117–169` |
 | `nested-spec-root` | Original list and `Certificate.compiled`; commitment fold erased | `nested/publish.rs:170–191` |
 | `nested-stage` | Types only in `PublicBlock.staged`; stage link encoded by lexical scope | `nested/publish.rs:251–259` |
-| `adm-nested-block` | `Certificate.publication`; no history constructor, no seal-rank or single-use invariant | `nested/publish.rs:196–241` |
+| `adm-nested-block` | `Certificate.publication`, `Admits.nested`; no seal-rank or single-use bus | `nested/publish.rs:196–241` |
 | `nested-publish-type` | `Certificate.originalNames`, `.formers`, `.recursors`, `PublicBlock.published` | `nested/publish.rs:275–416` |
-| `nested-publish-aux` | `Certificate.auxNames`, `.recursors`, `PublicBlock.auxTypes`, `.published`; suffix bound missing | `nested/publish.rs:275–416,525–555` |
-| `nested-publish-ctor` | `Certificate.constructors`, `.restored`, `PublicBlock.published`; metadata agreement needs work | `nested/publish.rs:417–521` |
+| `nested-publish-aux` | `Certificate.auxNames`, `.count`, `.recursors`, `PublicBlock.auxTypes`, `.published` | `nested/publish.rs:275–416,525–555` |
+| `nested-publish-ctor` | `Certificate.constructors`, `.restored`, `PublicBlock.published` | `nested/publish.rs:417–521` |
 | `nested-publish-rule` | `Certificate.recursors`, `.restored`, `PublicBlock.published` | `nested/publish.rs:417–521` |
 
 Related catalog and structural checks outside those 54 entries include
@@ -74,92 +73,47 @@ Related catalog and structural checks outside those 54 entries include
 not the nested judgment catalog), and the shared `FamilyType`, `FamilySeal`,
 `CtorOf`, spine, occurrence, level-instantiation and binder operations.
 
-## Draft differences to resolve before wiring
+## What the term mirror retains
 
-* The circuit opens the complete earlier group and each constructor's
-  identity under the same block commitment. `Compiler.sources` is an
-  input to the draft with no link to the admitted history. Lookups in
-  `SourceAvailable` do not authenticate the completeness or order of a
-  group. The history link must project complete earlier public blocks,
-  including the originals of earlier nested blocks, rather than accept
-  an arbitrary list supplied with the certificate.
-* The draft omits the Rust source-ctor child-name test and the `1..99`
-  auxiliary suffix bound. The child test admits numeral children as
-  well as string children (a string cannot both contain an underscore
-  and end in an ASCII digit). The draft also omits the global reserved
-  shadow-name root and other slot/name encodings. These are restrictions
-  of the implementations, not semantic bridge assumptions.
-* Public uniqueness must include the auxiliary recursor names. The
-  draft has a fresh-index condition and prescribes the recursor name
-  spellings, but has no `Admits.NewNames` link or within-block name
-  uniqueness predicate. Distinct slots alone are not sufficient.
-* Rust publishes the original former's index count and original
-  constructor's field count out of the selected shadow member and rule.
-  The draft stores separate original-member indices and uses them in
-  `indData` while the restored recursor reads the shadow count. Tie
-  the two explicitly before relying on its publication. The rule reads
-  the original constructor field count through `RestoreRecord.rules`,
-  using the same ordered position as the original recursor's rule.
-* The draft fuses type discovery and all constructor specializations
-  into `CopyOne` at the discovery's opening. The circuit checks the
-  source constructors later, through `NestedCtorList`, with the complete
-  closed recipe tying the two openings. To keep the fused version needs
-  a renaming argument for the opening, or the end of the scan needs to
-  carry the constructor-copy opening separately.
-* The shadow model calls `MutualFamily`, which carries the existing
-  formed-annotation, formed-index and U4 assumptions. This is not a
-  proof those assumptions are Rust premises. The term certificate also
-  needs to represent the private stage, including its scope and
-  unusable public reductions, without importing private data into the
-  checked public stage. Compare with the staged `withColumns` pattern
-  in `FamilyStep.mutual` before using shadow proofs.
-* The circuit binds the structural scan and restore observations to an
-  exhaustive spec and publication fold and a single-use private seal.
-  Ordered lists, explicit term equality, fresh local shadow names and
-  scope are the intended replacements. Address information, counts
-  carried only by folds, axiom-set accounting, ranks, intervals and
-  batch checks are not modeled by the draft. No converse or exact
-  correspondence with the physical trace was established.
+* `sourceGroups` projects complete published groups in order, and
+  projects only the public originals of an earlier nested block. Rust
+  recovers that data from the group opening. A modeled prefix includes
+  earlier imported declarations. Source constructor identity includes
+  its ordered owner, type and numeral-or-string child spelling.
+* Discovery expands a structural prefix of an ordered worklist.
+  Closed constructor-list recipes, not the discovery's choice of
+  local depths, link copies to the later scan. Projection owners and
+  free-variable annotations participate in the private-scope check.
+* The global name controls include the reserved `_nested` root,
+  anonymous and scoped former checks, unique public names, and the
+  actual decimal auxiliary suffix bound. The history checks protected
+  names using the existing authenticated identities.
+* `shadowChecking` makes the prior private seal's facts available
+  during public checking. The public stage supplies constructor and
+  recursor types but none of the new public iota, constructor or
+  inductive data. A successful step publishes all public records at
+  once. A shadow leaves only privacy observations, not a public type,
+  constructor, recursor, or rule.
+* `MutualFamily` on the shadow uses its raw guards. The existing
+  ordinary mutual theorem still uses formed annotations, formed
+  indices and walked separation. No new model assumption is included
+  in raw nested admission.
 
-## Independent rule review
+## Deliberate erasures and remaining correspondence work
 
-The independent review read the circuit files above and the corresponding
-reference replay files. Its draft snapshot included tentative child-name
-and suffix-bound checks. It confirmed the numeral-or-string test and
-`rec_1` through `rec_99` spellings in that snapshot. Those edits were
-not landed after the model obstruction, so the existing draft still
-omits both checks.
+The proof is about syntax and terms, not circuit execution. Table
+indices used to refer to source declarations become term constant
+indices. Batches, ranks, interface-provider keys, hashes, addresses,
+axiom-set accounting, one-use bus accounting, and machine width
+limits other than the nested recursor name limit are out of scope.
+Rank-dependent visibility is represented by distinct contexts.
+`sourceTypes` records the prior ConstType read made when a public
+auxiliary recursor rule is traced to its copied source constructor.
+The corresponding equality on source/group headers still relies
+on well-formed earlier context lookups. The model-side wiring is not
+a proof of the Rust-to-Lean correspondence or of con-leche acceptance.
 
-* `SourceAvailable.data` pins the index counts and group recursive
-  flag more tightly than the local Rust copy reads, which carry those
-  values as witnesses. With functional lookup data and a projection of
-  actual published groups those choices should be recovered, not added
-  as model premises.
-* `Miss.short` and `Miss.noOccurrence` lack Rust's outside-member
-  premise. For an original former this should produce the same result
-  as `Miss.internal`. `Miss.notInductive` reads `before.2.isInd`,
-  while the circuit reads the fixed slot kind even for the block under
-  construction. Equivalence needs a column/stage invariant. In
-  particular, one should not rely on inconsistent `isInd` and
-  `IndData` observations being impossible in the standalone draft.
-* The reviewer agreed on exact leading-parameter equality in
-  restoration, the expansion leaf kinds, and the positional list
-  replacement for the compiled prefixes. It identified a renaming
-  proof, not a new semantic premise, for fusing the two openings
-  of a copied constructor's recipe.
-* Rust retains previous shadow slots marked private. The draft
-  forgets them, so its public scope predicate can differ even if a
-  subsequent typing judgment would rule out a reference. The review
-  did not establish the latter implication or equality of the recipe
-  checking stage in the two presentations.
-* Index freshness only checks `constType`. An admission-history
-  invariant still needs to rule out stale old data at fresh indices.
-  The source projection must include authenticated imports and initial
-  layers as prior public groups, not only new declarations in the
-  current circuit batch. Each former must occur in exactly one source
-  group with its original published order and header.
-
-The reviewer did not find an additional counterexample under faithful
-source and stage invariants. Those invariants and the correspondence were
-not proved. The review therefore informs a future rule revision without
-certifying the current unwired relation.
+`fv/nested-rule-sources.json` pins the Rust files inspected for this
+mirror. The Rust suite exercises the nested AIR on exported records.
+The counterexample and positive control are checked separately in
+this directory, outside the trusted specification and Proof libraries.
