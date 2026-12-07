@@ -22,7 +22,7 @@ theorem pairedCopyAgreement {α : Type _} {c : Compiler} {p : PublicBlock} {shad
     (readA : ∀ shapes, ReadsRestoredFields c p shadow aux layout ca shapes → sigA = encode shapes)
     (readB : ∀ shapes, ReadsRestoredFields c p shadow aux layout cb shapes → sigB = encode shapes) :
     sigA = sigB := by
-  obtain ⟨ma',mb',ca',cb',shapes,maHit,mbHit,caHit,cbHit,_,_,_,read₁,read₂⟩ :=
+  obtain ⟨ma',mb',ca',cb',shapes,maHit,mbHit,caHit,cbHit,_,_,_,_,_,read₁,read₂⟩ :=
     agree i j k a b lt atA atB same valid
   obtain rfl : ma' = ma := Option.some.inj (maHit.symm.trans mA)
   obtain rfl : mb' = mb := Option.some.inj (mbHit.symm.trans mB)

@@ -174,7 +174,7 @@ theorem copiedFieldsSignatures (n : Names) (idx : Nat → Nat) {c : Compiler} {p
           ReadsSignature (restoredSignature n idx np ds former indices) (term n idx e)) ∧
         (∃ e, Restore (restoration c p shadow aux) layout.params walkedB e ∧
           ReadsSignature (restoredSignature n idx np ds former indices) (term n idx e)) := by
-  obtain ⟨ma', mb', ca', cb', shapes, maHit, mbHit, caHit, cbHit, -, -, -, read₁, read₂⟩ :=
+  obtain ⟨ma', mb', ca', cb', shapes, maHit, mbHit, caHit, cbHit, -, -, -, -, -, read₁, read₂⟩ :=
     agree i j k a b lt atA atB same valid
   obtain rfl : ma' = ma := Option.some.inj (maHit.symm.trans mA)
   obtain rfl : mb' = mb := Option.some.inj (mbHit.symm.trans mB)
