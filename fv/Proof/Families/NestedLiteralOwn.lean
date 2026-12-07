@@ -1,0 +1,206 @@
+import Proof.Families.NestedLiteralBlock
+import Proof.Families.NestedOwnRows
+
+/-!
+# Every public constructor has a row in the pass's table
+
+The positivity walk records, at every constructor of every frame it walks, the constructor's
+normal form. The root frame walks every member's constructors and each outside class is a seed whose
+frame walks the container's constructors. From the pass's certificates, the successful root and seed
+runs and a few finite structural scoping facts (the context's stored types are fvar-free, whnf keeps
+scopes, the seeds' parameters read the canonical variables and the holes), every constructor of every
+class of the pass has a row in the final table. No run of a later stage is assumed.
+-/
+
+set_option autoImplicit false
+namespace VLean.FamilySoundness.NestedLiteralOwn
+open ConLeche ConLeche.Model VLean.FamilySoundness.NestedLiteralInference
+  VLean.FamilySoundness.NestedLiteralStream VLean.FamilySoundness.NestedLiteralPass
+  VLean.FamilySoundness.NestedLiteralBlock VLean.FamilySoundness.NestedLiteralMajors
+  VLean.FamilySoundness.NestedLiteralCtors VLean.FamilySoundness.NestedLiteralFormers
+  VLean.Families.NestedLiteralRoot VLean.Families.NestedLiteralWalkRows
+  VLean.Families.NestedLiteralSeeds VLean.Families.NestedOwnRows
+
+theorem pairs_mem_right {α β : Type} {R : α → β → Prop} :
+    ∀ {as : List α} {bs : List β}, Pairs R as bs → ∀ b ∈ bs, ∃ a ∈ as, R a b
+  | _, _, .nil, b, hb => by simp at hb
+  | _, _, .cons h t, b, hb => by
+    rcases List.mem_cons.mp hb with rfl | hb
+    · exact ⟨_, List.mem_cons_self .., h⟩
+    · obtain ⟨a, ha, r⟩ := pairs_mem_right t b hb
+      exact ⟨a, List.mem_cons_of_mem _ ha, r⟩
+
+/-- **The pass's runs, explicitly**: the root run, the seeds' run from its state, and the table the
+pass records is the final state's. -/
+theorem pass_runs {env : Env} {p : BlockShape} {s : ConLeche.Level} {params holes : List ConLeche.Expr}
+    {rd : ClassRead} {Ms : List TargetMajor} {g : ClassGen} (pass : PassCert env p s params holes rd Ms g) :
+    ∃ outs st₀ st₁,
+      nestRoot (pureOps .verified) (formerEnv env p s (blockIsRec p))
+        ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?) holes
+        (p.withSort s).memberCtors {} = .ok (outs, st₀) ∧
+      nestSeeds (pureOps .verified) (formerEnv env p s (blockIsRec p))
+        ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?)
+        (classSeeds ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?) holes Ms)
+        st₀ = .ok st₁ ∧
+      ∀ q, checkBlockPass (pureOps .verified) env p (blockIsRec p) = .ok q → q.tbl = st₁.ctorNfs := by
+  have formerRun := pass.formers.run (blockIsRec p)
+  have ctorRun := checkBlockCtors_of_literal (p := p.withSort s) p.members pass.ctors
+  have classRun := pass.classes.run
+  have ctxRun := pass.root.context
+  obtain ⟨outs, pos, rootRun, inv⟩ := pass.root.run
+  obtain ⟨st, seedRun, stInv⟩ := nestSeeds_literalRows _ pos inv pass.seeds
+  obtain ⟨cv', params', body', holes', outs', head', opened', holesRead', _, root', _, _, _⟩ :=
+    checkBlockPositivity_inv (show PositivityRun (pureOps .verified) (formerEnv env p s (blockIsRec p))
+      (formerEnv env p s (blockIsRec p)).find? (p.withSort s) (nestOutKinds outs)
+      (outs.map (·.map (·.2))) pos from ⟨outs, rootRun, rfl, rfl⟩)
+  obtain ⟨cv, body, head, opened⟩ := pass.root.head
+  rw [head] at head'
+  obtain rfl := Option.some.inj head'
+  rw [opened] at opened'
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj opened')
+  rw [pass.root.holesRead] at holesRead'
+  obtain rfl := Option.some.inj holesRead'
+  refine ⟨outs', pos, st, root', seedRun, ?_⟩
+  intro q hq
+  have membersEq : (p.withSort s).members = p.members := rfl
+  have ctxParams : ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?).params = params := rfl
+  simp only [checkBlockPass, formerRun, membersEq, ctorRun, ctxRun, ctxParams, classRun, rootRun,
+    seedRun, bind, Except.bind, pure, Except.pure] at hq
+  have := Except.ok.inj hq
+  rw [← this]
+
+/-! ## The classes' constructors -/
+
+/-- **A public constructor is a constructor of its class** (the actual class `Ms.getD c`): the
+public generator's constructors are aligned with its classes', which the pass's agree. -/
+theorem class_ctor_mem {fe : FEnv} {p : BlockShape} {params : List ConLeche.Expr} {rd : ClassRead}
+    {Ms : List TargetMajor} {g : ClassGen}
+    (hgen : VLean.FamilySoundness.NestedPublicGenerator.pubGen fe p params rd = some g)
+    (hMs : Ms.map VLean.FamilySoundness.NestedPublicRows.stripM =
+      g.cls.map VLean.FamilySoundness.NestedPublicRows.stripM)
+    {c : Nat} {x : ClassCtor} (hx : x ∈ g.ctors.getD c []) :
+    c < Ms.length ∧ (x.cv, x.nF) ∈ (Ms.getD c default).ctors := by
+  obtain ⟨-, -, -, -, -, hctrs, -, -⟩ := VLean.FamilySoundness.NestedLiteralGenRec.pubGen_spec hgen
+  obtain ⟨hcl, hcs⟩ := VLean.FamilySoundness.NestedLiteralGenRec.pubCtors_spec hctrs
+  have hlen : Ms.length = g.cls.length := by simpa using congrArg List.length hMs
+  have hc : c < Ms.length := by
+    refine Nat.lt_of_not_le fun hge => ?_
+    have : g.ctors.getD c [] = [] := by
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl
+    rw [this] at hx; exact absurd hx (by simp)
+  refine ⟨hc, ?_⟩
+  have hMA : VLean.FamilySoundness.NestedPublicRows.MajorsAgree Ms g := fun t => by
+    have := congrArg (fun L => L.getD t default) hMs
+    simpa only [VLean.FamilySoundness.NestedActualGenerator.getD_strip] using this
+  have h1 := (VLean.FamilySoundness.NestedPublicRows.majorsAgree_fields hMA c).2.2.2.2.2.1
+  obtain ⟨halign, -⟩ := hcs c (by omega)
+  rw [h1, halign]
+  exact List.mem_map_of_mem hx
+
+/-! ## The seeds -/
+
+/-- **A seed of the pass is `SeedOk`**, from its certificate and the finite structural scoping of its
+parameters. -/
+theorem seedOk_of_cert {P : NestCtorNf → Prop} {env : Env} {ctx : NestCtx} {sd : NestKey × Nat}
+    (cert : SeedCert P env ctx sd)
+    (scopes : ∀ x ∈ sd.1.ds, SeedLeaves ctx x ∧ Expr.WScoped (ctx.hiAt 0) x ∧
+      x.bvarB = 0 ∧ x.fvarB ≤ ctx.hiAt 0) : SeedOk ctx sd := by
+  obtain ⟨nI, cty, n, grp, -, hlen, hw, hhead, -⟩ := cert
+  cases hw with
+  | frame hne hhd hhdC hnd hinst hblk hgrp hctors hkty hm hwalk =>
+    rw [hhead] at hhd hhdC
+    obtain ⟨L, hL⟩ := hhdC
+    rw [hlen] at hL
+    exact ⟨hhd.1, hhd.2, ⟨L, hL⟩, hlen, fun x hx => ⟨(scopes x hx).1, (scopes x hx).2.1⟩,
+      fun x hx => ⟨(scopes x hx).2.2.1, (scopes x hx).2.2.2⟩⟩
+
+/-! ## Every public constructor has a row -/
+
+/-- **Own rows**: every public constructor of the generator input has a recorded row in the pass's
+table. The finite structural premises are the context's (stored types without free variables, whnf
+keeps scopes) and the seeds' (their parameters read the canonical variables and the holes, closed
+and below the walk's depth). -/
+theorem own_of_pass {env : Env} {p : BlockShape} {s : ConLeche.Level}
+    {params holes : List ConLeche.Expr} {rd : ClassRead} {Ms : List TargetMajor} {g : ClassGen}
+    (pass : PassCert env p s params holes rd Ms g) (gen : GenCert env p s params rd Ms g)
+    (hwsc : ∀ dep e w, (pureOps .verified).whnf (formerEnv env p s (blockIsRec p)) dep e = .ok w →
+      Expr.WScoped dep e → Expr.WScoped dep w)
+    (hctx : NestCtxOk ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?))
+    (scopes : ∀ sd ∈ classSeeds ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?)
+        holes Ms, ∀ x ∈ sd.1.ds,
+      SeedLeaves ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?) x ∧
+      Expr.WScoped (((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?).hiAt 0) x ∧
+      x.bvarB = 0 ∧ x.fvarB ≤ ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?).hiAt 0) :
+    ∀ q : BlockPass Env, checkBlockPass (pureOps .verified) env p (blockIsRec p) = .ok q →
+      ∀ (c : Nat) (x : ClassCtor), x ∈ g.ctors.getD c [] → ∃ e ∈ q.tbl.toList, e.ctor = x.cv.name := by
+  intro q hq c x hx
+  obtain ⟨outs, st₀, st₁, hroot, hseeds, hqtbl⟩ := pass_runs pass
+  rw [hqtbl q hq]
+  obtain ⟨hcM, hxM⟩ := class_ctor_mem gen.gen gen.classes hx
+  have hh := pass.root.holesRead
+  obtain ⟨cv, body, head, opened⟩ := pass.root.head
+  have hroot' := nestRootOk_of_open (ctx := (p.withSort s).nestCtx params
+    (formerEnv env p s (blockIsRec p)).find?) opened
+  have hcl : ∀ cs ∈ (p.withSort s).memberCtors, ∀ y ∈ cs, y.1.type.hasFvar = false := by
+    intro cs hcs y hy
+    obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hcs
+    exact (pass.ctors m hm y hy).guards.fvars
+  have hpar : ∀ y ∈ params, Expr.WScoped
+      (((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?).hiAt 0) y := by
+    have hcv : cv ∈ (p.withSort s).formers := List.mem_of_getElem? (List.head?_eq_getElem?.symm.trans head)
+    obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hcv
+    have hws := (ConLeche.openPisAtFvars_WScoped (p.withSort s).nP m.cvT.type 0 opened
+      (Expr.WScoped.of_not_hasFvar (pass.formers.guards m hm).fvars)).1
+    intro y hy
+    refine Expr.WScoped.mono ?_ (hws y hy)
+    show 0 + (p.withSort s).nP ≤ (p.withSort s).nP + (p.withSort s).memberNames.length
+    omega
+  have hok : ∀ sd ∈ classSeeds ((p.withSort s).nestCtx params
+      (formerEnv env p s (blockIsRec p)).find?) holes Ms, SeedOk ((p.withSort s).nestCtx params
+      (formerEnv env p s (blockIsRec p)).find?) sd := fun sd hsd =>
+    seedOk_of_cert (pass.seeds sd hsd) (scopes sd hsd)
+  obtain ⟨hseedsExt, hseedEntries⟩ := seed_entries hctx hroot' hwsc hh hpar hcl hroot hseeds hok
+  obtain ⟨-, hrootEntries⟩ := root_entries hctx hroot' hwsc hh hpar hcl hroot
+  have hMget : Ms.getD c default = Ms[c] := by
+    simp [List.getD_eq_getElem?_getD, hcM]
+  have hMmem : Ms.getD c default ∈ Ms := by rw [hMget]; exact List.getElem_mem hcM
+  obtain ⟨key, -, hmaj, -⟩ := pairs_mem_right pass.classes.majors (Ms.getD c default) hMmem
+  generalize hMdef : Ms.getD c default = M at hxM hMmem hmaj
+  cases hmaj with
+  | member I us args t m hmember hat hlev hparam =>
+    have hcs : (p.withSort s).memberCtors[t]? = some m.ctors := by
+      have hat' : p.members[t]? = some m := hat
+      show (p.members.map (·.ctors))[t]? = _
+      rw [List.getElem?_map, hat']
+      rfl
+    obtain ⟨nds, cur, hmemE⟩ := hrootEntries t m.ctors hcs (x.cv, x.nF) hxM
+    obtain ⟨l, hl⟩ := hseedsExt
+    exact ⟨_, by rw [hl]; exact List.mem_append_left _ hmemE, rfl⟩
+  | outside I us args np ctors cv caps ty sort notMember notQuot constructors arity scope nested stored
+      literal inst sortEq sameLevel =>
+    have hsd : nestSeedOf ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?) holes
+        I us (args.take np) np ∈ classSeeds ((p.withSort s).nestCtx params
+          (formerEnv env p s (blockIsRec p)).find?) holes Ms := by
+      unfold classSeeds
+      exact List.mem_filterMap.mpr ⟨_, hMmem, by simp⟩
+    obtain ⟨grp, ctors', hctors, hcn, hent⟩ := hseedEntries _ hsd
+    obtain ⟨-, -, ⟨L, hL⟩, hlen, -, -⟩ := hok _ hsd
+    have hfind : ∀ n, ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?).find? n =
+        (⟨[], [], 0, [], [], .zero, (mkFEnv (formerEnv env p s (blockIsRec p))).find?, []⟩ : NestCtx).find? n :=
+      fun n => (mkFEnv_find? _ n).symm
+    have hcont : nestContainer ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?) I =
+        some (np, ctors) := by
+      rw [nestContainer_find_congr hfind]
+      exact constructors
+    have hC : nestContainer ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?)
+        (nestSeedOf ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?) holes I us
+          (args.take np) np).1.cname =
+        some ((nestSeedOf ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?) holes I
+          us (args.take np) np).1.ds.length, ctors) := by
+      show nestContainer _ I = _
+      rw [hlen]
+      exact hcont
+    obtain ⟨nds, cur, hmemE⟩ := hent (x.cv, x.nF) (groupCtors_mem hctors hcn hC _ hxM)
+    exact ⟨_, hmemE, rfl⟩
+
+end VLean.FamilySoundness.NestedLiteralOwn
