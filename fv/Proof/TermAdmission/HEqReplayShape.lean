@@ -292,4 +292,97 @@ theorem reflClose (f c dA dB mD rD : Nat)
   simp [closeLamRaw,closePiRaw,abstractLocal,aV,bV,motV,motTy,reflV,reflMinorTy,apps,heqApp,
     reflRhsAt,motTAt,reflMinorTAt,sortV,edAdB, Ne.symm edAdB, edAmD, Ne.symm edAmD, edArD, Ne.symm edArD, edBmD, Ne.symm edBmD, edBrD, Ne.symm edBrD, emDrD, Ne.symm emDrD]
 
+/-! ## Telescopes -/
+
+/-- The former opens two parameters and two indices, and ends in `Prop`. -/
+theorem opensFormerHEq {ann : Nat → Option Nat} {Γ : Context} {w r : Level} {xs ds : List Expr} {z : Expr}
+    (h : Opens ann Γ false 0 (.pi (.sort w) (.pi (.bvar 0) (.pi (.sort w) (.pi (.bvar 0) (.sort .zero)))))
+      xs ds z) (reach : Reduces Γ z (.sort r)) :
+    ∃ a b c d, xs = [.fvar a (.sort w),.fvar b (.fvar a (.sort w)),.fvar c (.sort w),
+        .fvar d (.fvar c (.sort w))] ∧
+      ds = [.sort w,.fvar a (.sort w),.sort w,.fvar c (.sort w)] ∧ z = .sort .zero := by
+  have stuck : ∀ {t out : Expr}, t.isPi = true → Reduces Γ t (.sort r) → False := by
+    intro t out ht r
+    rcases r with r | r
+    · subst r; simp [Expr.isPi] at ht
+    · cases t <;> simp [Expr.isPi] at ht
+      exact noPiRed r
+  cases h with
+  | nil =>
+    rcases reach with h | h
+    · cases h
+    · exact (noPiRed h).elim
+  | pi head stripped _ _ _ _ _ inst tail =>
+    rcases head with h | ⟨_,red⟩
+    · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+      rw [stripsSort (stripped rfl)] at inst ⊢
+      rw [instPlug inst] at tail
+      simp only [Core.Families.Example.plug] at tail
+      cases tail with
+      | nil =>
+        rcases reach with h | h
+        · cases h
+        · exact (noPiRed h).elim
+      | pi head2 stripped2 _ _ _ _ _ inst2 tail2 =>
+        rcases head2 with h | ⟨_,red⟩
+        · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+          rw [stripsFvar (stripped2 rfl)] at inst2 ⊢
+          rw [instPlug inst2] at tail2
+          simp only [Core.Families.Example.plug] at tail2
+          cases tail2 with
+          | nil =>
+            rcases reach with h | h
+            · cases h
+            · exact (noPiRed h).elim
+          | pi head3 stripped3 _ _ _ _ _ inst3 tail3 =>
+            rcases head3 with h | ⟨_,red⟩
+            · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+              rw [stripsSort (stripped3 rfl)] at inst3 ⊢
+              rw [instPlug inst3] at tail3
+              simp only [Core.Families.Example.plug] at tail3
+              cases tail3 with
+              | nil =>
+                rcases reach with h | h
+                · cases h
+                · exact (noPiRed h).elim
+              | pi head4 stripped4 _ _ _ _ _ inst4 tail4 =>
+                rcases head4 with h | ⟨_,red⟩
+                · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+                  rw [stripsFvar (stripped4 rfl)] at inst4 ⊢
+                  rw [instPlug inst4] at tail4
+                  simp only [Core.Families.Example.plug] at tail4
+                  obtain ⟨rfl,rfl,rfl⟩ := NaturalGeneral.opensSort tail4
+                  exact ⟨_,_,_,_,rfl,rfl,rfl⟩
+                · exact (noPiRed red).elim
+            · exact (noPiRed red).elim
+        · exact (noPiRed red).elim
+    · exact (noPiRed red).elim
+
+/-- The raw refl telescope under two shared parameters. -/
+theorem opensReflHEq {ann : Nat → Option Nat} {Γ : Context} {f : Nat} {w : Level} {xs ds : List Expr} {z : Expr}
+    (h : Opens ann Γ true 2 (.pi (.sort w) (.pi (.bvar 0) (heqApp f w (.bvar 1) (.bvar 0) (.bvar 1) (.bvar 0))))
+      xs ds z) :
+    ∃ d1 X1 d2 X2, xs = [.fvar d1 X1,.fvar d2 X2] ∧ ds = [.sort w,.fvar d1 X1] ∧
+      z = heqApp f w (.fvar d1 X1) (.fvar d2 X2) (.fvar d1 X1) (.fvar d2 X2) := by
+  cases h with
+  | pi head stripped annotation _ _ _ _ inst tail =>
+    rcases head with h | ⟨bad,_⟩
+    · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+      rw [instPlug inst] at tail
+      simp only [Core.Families.Example.plug,heqApp] at tail
+      cases tail with
+      | pi head2 stripped2 _ _ _ _ _ inst2 tail2 =>
+        rcases head2 with h | ⟨bad,_⟩
+        · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+          rw [instPlug inst2] at tail2
+          simp only [Core.Families.Example.plug,heqApp] at tail2
+          cases tail2 with
+          | nil => exact ⟨_,_,_,_,rfl,rfl,rfl⟩
+          | pi head3 =>
+            rcases head3 with h | ⟨bad,_⟩
+            · cases h
+            · cases bad
+        · cases bad
+    · cases bad
+
 end VLean.TermAdmission.ReservedHEqShape
