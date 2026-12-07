@@ -6,7 +6,7 @@ set_option autoImplicit false
 namespace VLean.FamilySoundness.NestedRose.Shadow
 open Core Core.Families CoreSoundness
 open Core.Recursive (baseFull)
-open Core.Families.Example (piCheck appCheck appInfer atIndex close closable agrees closePis closeLams)
+open Core.Families.Example (piCheck appCheck appInfer atIndex close closable agrees closePis closeLams plugCorrect)
 open Core.Families.Example.TreeForest (checkPiAt localsAfter tailAt atomicStrip)
 
 def v : Level := .param 0
@@ -156,6 +156,12 @@ abbrev ΓF (Γ : Context) (roles : Roles) := mutualStage Γ shadow roles shadow.
 abbrev ΓR (Γ : Context) (roles : Roles) := mutualStage Γ shadow roles shadow.entries true
 
 variable {Γ : Context} {roles : Roles} {ann : Nat → Option Nat}
+
+/-- A family constant with no arguments is kept by the strip, since no wrapper annotation has arity 0. -/
+theorem constStrip (h : ∀ i, ann i ≠ some 0) (i : Nat) : Strips ann (.const i []) (.const i []) :=
+  .keep (IotaWitness.spine i [] []) (fun j us eq => by
+    obtain ⟨rfl,rfl⟩ := Expr.const.inj eq
+    exact h _)
 
 local macro "shadowLevels" : tactic => `(tactic|
   repeat' first
@@ -347,5 +353,252 @@ theorem sortChildrenRec : ∃ k, Core.Check (ΓR Γ roles).1 (ΓR Γ roles).2 ch
       (.sort (.imax motLevel v)) :=
     checkPiAt (G := G) (d := 1) sortMotC e4 (by shadowImax) (by decide) (by decide) rfl rfl
   exact ⟨_,checkPiAt (G := G) (d := 0) sortMotR e5 (by shadowImax) (by decide) (by decide) rfl rfl⟩
+
+
+/-! ## Recursor equations -/
+
+/-- The recursor applied to the prefix and a field, under the field binders. -/
+def recApplied (head : Nat) (field : Nat) : Expr :=
+  .app (apps (.const head [v]) [.bvar 5,.bvar 4,.bvar 3,.bvar 2,.bvar 1]) (.bvar field)
+
+local macro "lamTails" : tactic => `(tactic|
+  (repeat' apply LamTail.lam_tail_step) <;> exact tailAt rfl)
+
+theorem nodeTail : LamTail nodeBody 6 (apps (.bvar 3) [.bvar 0,recApplied 14 0]) := by lamTails
+theorem nilTail : LamTail nilBody 5 (.bvar 1) := by lamTails
+theorem consTail : LamTail consBody 7
+    (apps (.bvar 2) [.bvar 1,.bvar 0,.app (apps (.const 13 [v]) [.bvar 6,.bvar 5,.bvar 4,.bvar 3,.bvar 2]) (.bvar 1),
+      .app (apps (.const 14 [v]) [.bvar 6,.bvar 5,.bvar 4,.bvar 3,.bvar 2]) (.bvar 0)]) := by lamTails
+
+theorem inferRoseRec :
+    Core.Infer (ΓR Γ roles).1 (ΓR Γ roles).2 (apps RR prefixVars) (.pi R (.app mR (.bvar 0))) := by
+  let G := ΓR Γ roles
+  have h : Core.Infer G.1 G.2 RR roseRecType :=
+    baseFull (.infer_const _ _ 0 _ _ _ rfl roseRecR (by shadowLevels) ⟨rfl,rfl⟩)
+  have a := appInfer (Γ := G) (x := mR) h rfl (by decide) ⟨rfl,rfl⟩
+  have b := appInfer (Γ := G) (x := mC) a rfl (by decide) ⟨rfl,rfl⟩
+  have d := appInfer (Γ := G) (x := hn) b rfl (by decide) ⟨rfl,rfl⟩
+  have e := appInfer (Γ := G) (x := hnil) d rfl (by decide) ⟨rfl,rfl⟩
+  exact appInfer (Γ := G) (x := hc) e rfl (by decide) ⟨rfl,rfl⟩
+
+theorem inferChildrenRec :
+    Core.Infer (ΓR Γ roles).1 (ΓR Γ roles).2 (apps RC prefixVars) (.pi C (.app mC (.bvar 0))) := by
+  let G := ΓR Γ roles
+  have h : Core.Infer G.1 G.2 RC childrenRecType :=
+    baseFull (.infer_const _ _ 0 _ _ _ rfl childRecR (by shadowLevels) ⟨rfl,rfl⟩)
+  have a := appInfer (Γ := G) (x := mR) h rfl (by decide) ⟨rfl,rfl⟩
+  have b := appInfer (Γ := G) (x := mC) a rfl (by decide) ⟨rfl,rfl⟩
+  have d := appInfer (Γ := G) (x := hn) b rfl (by decide) ⟨rfl,rfl⟩
+  have e := appInfer (Γ := G) (x := hnil) d rfl (by decide) ⟨rfl,rfl⟩
+  exact appInfer (Γ := G) (x := hc) e rfl (by decide) ⟨rfl,rfl⟩
+
+theorem inferNode : Core.Infer (ΓR Γ roles).1 (ΓR Γ roles).2 openedNode nodeResult := by
+  let G := ΓR Γ roles
+  have h : Core.Infer G.1 G.2 hn nodeType := baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩)
+  have a := appInfer (Γ := G) (x := x) h rfl (by decide) ⟨rfl,rfl⟩
+  exact appInfer (Γ := G) (x := cCall x) a rfl (by decide) ⟨rfl,rfl⟩
+
+theorem inferCons : Core.Infer (ΓR Γ roles).1 (ΓR Γ roles).2 openedCons consResult := by
+  let G := ΓR Γ roles
+  have h : Core.Infer G.1 G.2 hc consType := baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩)
+  have a := appInfer (Γ := G) (x := r) h rfl (by decide) ⟨rfl,rfl⟩
+  have b := appInfer (Γ := G) (x := c) a rfl (by decide) ⟨rfl,rfl⟩
+  have d := appInfer (Γ := G) (x := rCall r) b rfl (by decide) ⟨rfl,rfl⟩
+  exact appInfer (Γ := G) (x := cCall c) d rfl (by decide) ⟨rfl,rfl⟩
+
+theorem nodeEquation :
+    IndexedEquation (ΓR Γ roles) 1 prefixVars [x] [] RR (apps (.const 10 []) [x]) shadowNodeRhs := by
+  constructor
+  refine ⟨nodeBody,_,openedNode,nodeResult,nodeResult,?_,nodeTail,?_,?_,inferNode,.inl rfl⟩
+  · shadowLevels
+  · exact plugCorrect _ rfl _ 0 (by decide)
+  · exact appInfer (Γ := ΓR Γ roles) (A := R) (B := .app mR (.bvar 0))
+      inferRoseRec rfl (by decide) ⟨rfl,rfl⟩
+
+
+theorem nilEquation :
+    IndexedEquation (ΓR Γ roles) 1 prefixVars [] [] RC (apps (.const 11 []) []) shadowNilRhs := by
+  constructor
+  refine ⟨nilBody,_,hnil,nilType,nilType,?_,nilTail,?_,?_,baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩),.inl rfl⟩
+  · shadowLevels
+  · exact plugCorrect _ rfl _ 0 (by decide)
+  · exact appInfer (Γ := ΓR Γ roles) (A := C) (B := .app mC (.bvar 0))
+      inferChildrenRec rfl (by decide) ⟨rfl,rfl⟩
+
+theorem consEquation :
+    IndexedEquation (ΓR Γ roles) 1 prefixVars [r,c] [] RC (apps (.const 12 []) [r,c]) shadowConsRhs := by
+  constructor
+  refine ⟨consBody,_,openedCons,consResult,consResult,?_,consTail,?_,?_,inferCons,.inl rfl⟩
+  · shadowLevels
+  · exact plugCorrect _ rfl _ 0 (by decide)
+  · exact appInfer (Γ := ΓR Γ roles) (A := C) (B := .app mC (.bvar 0))
+      inferChildrenRec rfl (by decide) ⟨rfl,rfl⟩
+
+/-! ## Telescope openings in the formation context -/
+
+local macro "openShadowBinder" : tactic => `(tactic|
+  refine .pi (.inl rfl) ?_ (.inl rfl) (by simp) ⟨by decide,by decide⟩
+      (by simp [Core.TermScoped,C,R,shadowRose,shadowChildren,Expr.fvb,Expr.lbr]) rfl
+      (plugCorrect _ rfl _ 0 (by decide)) ?_)
+
+theorem openRoseFormer : OpensWith ann (ΓF Γ roles) false false 0 formerType [] [] (.sort one) := .nil _ rfl
+
+theorem openNode (h : ∀ i, ann i ≠ some 0) :
+    OpensWith ann (ΓF Γ roles) true false 0 (.pi C R) [x] [C] R := by
+  openShadowBinder
+  · intro _; exact constStrip h 9
+  · exact .nil _ rfl
+
+theorem openNil : OpensWith ann (ΓF Γ roles) true false 0 C [] [] C := .nil _ rfl
+
+theorem openCons (h : ∀ i, ann i ≠ some 0) :
+    OpensWith ann (ΓF Γ roles) true false 0 (.pi R (.pi C C)) [r,c] [R,C] C := by
+  openShadowBinder
+  · intro _; exact constStrip h 8
+  · openShadowBinder
+    · intro _; exact constStrip h 9
+    · exact .nil _ rfl
+
+/-! ## Field sorts -/
+
+theorem normOne : LNorm one one :=
+  .lnorm_atom _ _ 1 (.loffset_succ _ _ _ (.loffset_base _ (by intro a h; cases h))) (.inl rfl)
+
+theorem sortedR : HasSort (ΓF Γ roles) R one := ⟨_,checkFamily roseF,.inl rfl⟩
+theorem sortedC : HasSort (ΓF Γ roles) C one := ⟨_,checkFamily childF,.inl rfl⟩
+
+private theorem oneFieldSorts {y Y : Expr} (hY : HasSort (ΓF Γ roles) Y one) :
+    IndexedFieldSorts (ΓF Γ roles) [y] [Y] [] one [one] false := by
+  refine ⟨rfl,?_,?_⟩
+  · intro i a q ha hq
+    match i, ha, hq with
+    | 0, ha, hq =>
+      obtain rfl := Option.some.inj ha; obtain rfl := Option.some.inj hq
+      exact ⟨hY,.inr (.geq_eq _ _ _ normOne normOne)⟩
+  · simp only [Bool.false_eq_true,false_iff]
+    intro all
+    have no := all 0 y one rfl rfl
+    simp [one,Level.isZero] at no
+
+private theorem twoFieldSorts {y z Y Z : Expr} (hY : HasSort (ΓF Γ roles) Y one)
+    (hZ : HasSort (ΓF Γ roles) Z one) :
+    IndexedFieldSorts (ΓF Γ roles) [y,z] [Y,Z] [] one [one,one] false := by
+  refine ⟨rfl,?_,?_⟩
+  · intro i a q ha hq
+    match i, ha, hq with
+    | 0, ha, hq =>
+      obtain rfl := Option.some.inj ha; obtain rfl := Option.some.inj hq
+      exact ⟨hY,.inr (.geq_eq _ _ _ normOne normOne)⟩
+    | 1, ha, hq =>
+      obtain rfl := Option.some.inj ha; obtain rfl := Option.some.inj hq
+      exact ⟨hZ,.inr (.geq_eq _ _ _ normOne normOne)⟩
+  · simp only [Bool.false_eq_true,false_iff]
+    intro all
+    have no := all 0 y one rfl rfl
+    simp [one,Level.isZero] at no
+
+theorem nodeSorts : IndexedFieldSorts (ΓF Γ roles) [x] [C] [] one [one] false := oneFieldSorts sortedC
+theorem nilSorts : IndexedFieldSorts (ΓF Γ roles) [] [] [] one [] true := ⟨rfl,by simp,by simp⟩
+theorem consSorts : IndexedFieldSorts (ΓF Γ roles) [r,c] [R,C] [] one [one,one] false :=
+  twoFieldSorts sortedR sortedC
+
+/-! ## Binder closures -/
+
+local macro "closeShadow" : tactic => `(tactic|
+  simp [closable,agrees,close,Core.Families.Example.bind,apps,prefixVars,hc,hnil,hn,consType,nilType,nodeType,mR,mC,
+    mRType,mCType,rMajor,cMajor,x,r,c,ihN,ihR,ihC,nodeResult,consResult,R,C,v,RR,RC,rCall,cCall,
+    openedNode,openedCons,shadowRose,shadowChildren,shadowNode,shadowNil,shadowCons,Expr.fvb,Expr.lbr])
+
+theorem nodeMinorShape : ClosePi Abs nodeResult [x,ihN] nodeType :=
+  closePis [ihN,x] _ (by closeShadow)
+theorem nilMinorShape : ClosePi Abs nilType [] nilType := .close_pi_nil _ rfl
+theorem consMinorShape : ClosePi Abs consResult [r,c,ihR,ihC] consType :=
+  closePis [ihC,ihR,c,r] _ (by closeShadow)
+
+theorem nodeBodyShape : CloseLam Abs openedNode (prefixVars ++ [x]) nodeBody :=
+  closeLams [x,hc,hnil,hn,mC,mR] _ (by closeShadow)
+theorem nilBodyShape : CloseLam Abs hnil (prefixVars ++ []) nilBody :=
+  closeLams [hc,hnil,hn,mC,mR] _ (by closeShadow)
+theorem consBodyShape : CloseLam Abs openedCons (prefixVars ++ [r,c]) consBody :=
+  closeLams [c,r,hc,hnil,hn,mC,mR] _ (by closeShadow)
+
+theorem roseRecShape : ClosePi Abs (.app mR rMajor) (prefixVars ++ [] ++ [rMajor]) roseRecType :=
+  closePis [rMajor,hc,hnil,hn,mC,mR] _ (by closeShadow)
+theorem childrenRecShape : ClosePi Abs (.app mC cMajor) (prefixVars ++ [] ++ [cMajor]) childrenRecType :=
+  closePis [cMajor,hc,hnil,hn,mC,mR] _ (by closeShadow)
+
+theorem roseMotiveShape : ClosePi Abs (.pi R (.sort (.param 0))) [] mRType := .close_pi_nil _ rfl
+theorem childrenMotiveShape : ClosePi Abs (.pi C (.sort (.param 0))) [] mCType := .close_pi_nil _ rfl
+
+/-! ## Local order -/
+
+theorem prefixOrderR : LocalsAfter (prefixVars ++ [] ++ [rMajor]) 0 := localsAfter (by decide)
+theorem prefixOrderC : LocalsAfter (prefixVars ++ [] ++ [cMajor]) 0 := localsAfter (by decide)
+theorem nodeOrder : LocalsAfter ([] ++ [x]) 0 := localsAfter (by decide)
+theorem consOrder : LocalsAfter ([] ++ [r,c]) 0 := localsAfter (by decide)
+theorem nodeFieldOrder : LocalsAfter [x] (arrayFvb prefixVars) := localsAfter (by decide)
+theorem consFieldOrder : LocalsAfter [r,c] (arrayFvb prefixVars) := localsAfter (by decide)
+theorem nodeHypOrder : LocalsAfter [ihN] (max (arrayFvb [x]) (arrayFvb prefixVars)) := localsAfter (by decide)
+theorem consHypOrder : LocalsAfter [ihR,ihC] (max (arrayFvb [r,c]) (arrayFvb prefixVars)) :=
+  localsAfter (by decide)
+
+/-! ## Block occurrences and recursive fields -/
+
+def heads : List Expr := [R,C]
+
+theorem headsEq : heads = blockHeads shadow := rfl
+
+theorem headsMember (slot : Nat) :
+    IndMember slot heads (decide (slot = 9) || (decide (slot = 8) || false)) :=
+  .ind_member_snoc slot 9 [] [.const 8 []] _ (.ind_member_snoc slot 8 [] [] _ (.ind_member_nil slot))
+
+theorem leafAbsent {e : Expr} (leaf : occurrenceLeaf e = true) : Occurs e heads false :=
+  .occurs_leaf _ _ leaf
+
+theorem formerIndependent : Occurs formerType heads false := .occurs_leaf _ _ rfl
+
+theorem roseOccurs : Occurs R heads true := .occurs_const _ _ _ _ (headsMember 8)
+theorem childOccurs : Occurs C heads true := .occurs_const _ _ _ _ (headsMember 9)
+
+theorem roseIndApp : IndApp R heads 0 [] [] 0 :=
+  .ind_app R heads [] [] 0 8 0 [] [] (IotaWitness.spine 8 [] []) (atIndex rfl) (.ind_args_base _ _) rfl
+theorem childIndApp : IndApp C heads 1 [] [] 0 :=
+  .ind_app C heads [] [] 1 9 0 [] [] (IotaWitness.spine 9 [] []) (atIndex rfl) (.ind_args_base _ _) rfl
+
+theorem roseUniform : Uniform R heads [] [] := .uniform_target _ _ _ _ 0 roseIndApp
+theorem childUniform : Uniform C heads [] [] := .uniform_target _ _ _ _ 1 childIndApp
+
+theorem roseView (d : Nat) : MutualFieldView ann (ΓF Γ roles) shadow [] d R R [] [] R false :=
+  ⟨roseOccurs,roseUniform,.locals_after_nil _,.nil _ rfl,.inl rfl,by simp⟩
+theorem childView (d : Nat) : MutualFieldView ann (ΓF Γ roles) shadow [] d C C [] [] C false :=
+  ⟨childOccurs,childUniform,.locals_after_nil _,.nil _ rfl,.inl rfl,by simp⟩
+
+theorem roseHypShape : ClosePi Abs (.app (apps mR []) (apps r [])) [] (.app mR r) := .close_pi_nil _ rfl
+theorem childHypShape : ClosePi Abs (.app (apps mC []) (apps c [])) [] (.app mC c) := .close_pi_nil _ rfl
+theorem nodeHypShape : ClosePi Abs (.app (apps mC []) (apps x [])) [] (.app mC x) := .close_pi_nil _ rfl
+theorem roseCallShape : CloseLam Abs (.app (apps (apps RR prefixVars) []) (apps r [])) [] (rCall r) :=
+  .close_lam_nil _ rfl
+theorem childCallShape : CloseLam Abs (.app (apps (apps RC prefixVars) []) (apps c [])) [] (cCall c) :=
+  .close_lam_nil _ rfl
+theorem nodeCallShape : CloseLam Abs (.app (apps (apps RC prefixVars) []) (apps x [])) [] (cCall x) :=
+  .close_lam_nil _ rfl
+
+/-- `node`: one recursive field targeting member 1. -/
+theorem nodeFold :
+    MutualFieldsWith ann (ΓF Γ roles) false shadow [] prefixVars [mR,mC] 6 [x] [C] [ihN] [cCall x] [C] [x] true :=
+  .recursive [] [] [] [] [] [] [] [] [] x C C C (.app mC x) (cCall x) 6 false 1 sChildren mC .nil
+    (childView 6) rfl rfl rfl childIndApp nodeHypShape nodeCallShape
+
+theorem nilFold :
+    MutualFieldsWith ann (ΓF Γ roles) false shadow [] prefixVars [mR,mC] 5 [] [] [] [] [] [] false := .nil
+
+/-- `cons`: a field targeting member 0, then one targeting member 1. -/
+theorem consFold :
+    MutualFieldsWith ann (ΓF Γ roles) false shadow [] prefixVars [mR,mC] 7 [r,c] [R,C] [ihR,ihC]
+      [rCall r,cCall c] [R,C] [r,c] true :=
+  .recursive [r] [R] [ihR] [rCall r] [R] [r] [] [] [] c C C C (.app mC c) (cCall c) 8 true 1 sChildren mC
+    (.recursive [] [] [] [] [] [] [] [] [] r R R R (.app mR r) (rCall r) 7 false 0 sRose mR .nil
+      (roseView 7) rfl rfl rfl roseIndApp roseHypShape roseCallShape)
+    (childView 7) rfl rfl rfl childIndApp childHypShape childCallShape
 
 end VLean.FamilySoundness.NestedRose.Shadow
