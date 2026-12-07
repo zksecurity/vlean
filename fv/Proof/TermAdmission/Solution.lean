@@ -1,3 +1,6 @@
+import Proof.TermAdmission.ClassicalChoiceWitness
+import Proof.TermAdmission.PublicIotaWitness
+import Proof.TermAdmission.FalseWitness
 import Proof.TermAdmission.PublicModelWitnesses
 import Proof.TermAdmission.NaturalAxiomMajor
 import Proof.TermAdmission.PublicModelCounterexample

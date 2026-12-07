@@ -68,12 +68,12 @@ at exact arity. Shared parameters reuse the first former's variables
 its caller supplies them as the first variables in the result.
 
 Added premises on the family path. The direct paths add none.
+Draft PR #66 implements these premises in Rust and is not merged.
 
 | Premise | Circuit change | Why an honest proof satisfies it |
 | --- | --- | --- |
 | The carried annotation is a type. | In rule.rs::Rule::telescope, when A differs from X, read Check(X, S) and read Red(S, Sort u) if S is not already that sort. Apply the same gate to fresh and shared binders. | The stripped wrapper argument is a type. Shared parameters carry the type from the former's binder. |
 | An opened index domain is a type. | Carry a Boolean former mode and the family's actual parameter count explicitly through OpenTele in rule.rs::Rule::telescope, its circuit callers, refcheck and trace emission. Only the family former caller sets the mode and binds the count to its parameter list length. The first former opening has an empty shared-parameter array, so it cannot supply this count. In former mode, constrain the position comparison in both directions. At positions at or beyond the count, read Check(A, S) and, when needed, Red(S, Sort u), gating the sort lookup as well. | The kernel forms the entire former type, including every domain of its index telescope. |
-| A generated equation is closed and uses only the recursor's universe parameters. | Retain the metadata from the existing RHS expression read at rule/family.rs:966 (family_expression_axioms), then apply declaration_expr (store.rs:123–127) with ind.u + large (= rec.u at rule/family.rs:479). Mirror the check at refcheck ranked/family.rs:606. | The kernel abstracts the RHS over the prefix and fields, with level parameters from the family and, for large elimination, the motive. |
 | A recursive field is unused by every later walked domain and result index (general recursive and mutual certificates). | Carry earlier recursive positions through FamilyHyps at rule/family.rs:1127–1159. Test the domain entry of each later plain row; argument_domains (actual Pi domains A) and the chosen terminal of each later erased or recursive view; and result_indices. Do not test a view's raw domain or carried variable annotations. Mirror the checks in refcheck ranked/family/fields.rs and trace emission/family/hypotheses.rs. No closed telescope needs to be built. | Existing occurrence checks make walked forms block-free apart from recursive targets, whose indices are block-free. Occurs ignores a proj's structure index (InductiveStructural.lean:34), so this reasoning also uses the absence of the block's IndData and CtorData: projection typing out of the block is unavailable during admission. A well-typed walked term cannot consume a recursive value there. Dependencies the kernel accepts by reducing them away are absent from the walked form; the kernel has no separate U4 guard. |
 
 Slot ranks, spans, seals, declaration commitments and axiom bookkeeping
@@ -100,7 +100,8 @@ inductive FamilyStep (roles : Roles) (annotations : Nat → Option Nat) (before 
       (recName : m.recursor.name = .str m.former.name "rec")
       -- declaration_expr checks closed types and their universe arity (store.rs:123–127,476).
       (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
-      -- added: the generated equations are closed over the recursor universe formals.
+      -- Already enforced by CloseLam and RecursorRuleCheck (rule/family.rs:917–928,1095–1101).
+      -- LInstS reads the recursor's universe array (rule/inductive.rs:124–135).
       (bodies : ∀ c ∈ m.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs) :
       FamilyStep roles annotations before b (published roles before b)
 
@@ -115,7 +116,8 @@ inductive FamilyStep (roles : Roles) (annotations : Nat → Option Nat) (before 
       (recName : m.recursor.name = .str m.former.name "rec")
       -- declaration_expr checks closed types and their universe arity (store.rs:123–127,476).
       (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
-      -- added: the generated equations are closed over the recursor universe formals.
+      -- Already enforced by CloseLam and RecursorRuleCheck (rule/family.rs:917–928,1095–1101).
+      -- LInstS reads the recursor's universe array (rule/inductive.rs:124–135).
       (bodies : ∀ c ∈ m.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs) :
       FamilyStep roles annotations before b (published roles before b)
 
@@ -130,7 +132,8 @@ inductive FamilyStep (roles : Roles) (annotations : Nat → Option Nat) (before 
       (recNames : ∀ m ∈ b.members, m.recursor.name = .str m.former.name "rec")
       -- declaration_expr checks closed types and their universe arity (store.rs:123–127,476).
       (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
-      -- added: each generated equation is closed over the recursor universe formals.
+      -- Already enforced by CloseLam and RecursorRuleCheck (rule/family.rs:917–928,1095–1101).
+      -- LInstS reads the recursor's universe array (rule/inductive.rs:124–135).
       (bodies : ∀ m ∈ b.members, ∀ c ∈ m.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs) :
       FamilyStep roles annotations before b (published roles before b)
 
