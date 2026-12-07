@@ -19,7 +19,9 @@ def protectedNames : List ConLeche.Name :=
      ConLeche.charName, ConLeche.charOfNatName, ConLeche.listNilName, ConLeche.listConsName,
      ConLeche.eqName, ConLeche.eagerReduceName, root "optParam", root "autoParam",
      root "outParam", root "semiOutParam", ConLeche.quotName, ConLeche.quotMkName,
-     ConLeche.quotLiftName, ConLeche.quotIndName]
+     ConLeche.quotLiftName, ConLeche.quotIndName,
+     -- added: the public model reader interprets this name only at its quotient pin.
+     ConLeche.quotSoundName]
 
 /-- The wrapper identity selects the arity in reserved.rs::binder_annotations.
 The telescope strips argument zero only at that exact arity (rule/family.rs::Rule::annotation).
@@ -46,6 +48,8 @@ def record (name : ConLeche.Name) : Option ConLeche.Declaration :=
     definition (.forallE A A) (.lam A x)
   else if name = ConLeche.eagerReduceName then
     definition (.forallE A (.forallE x y)) (.lam A (.lam x x))
+  else if name = ConLeche.quotSoundName then
+    some (.axiomDecl ConLeche.quotSoundA.toConstantVal)
   else none
 
 -- Unknown indices and out-of-range universe parameters translate to .anonymous.

@@ -228,8 +228,7 @@ structure MutualFormerOpening (annotations : Nat → Option Nat) (ΓF : Context)
   -- rule.rs:953: a shared binder's domain is block-free.
   sharedIndependent : i ≠ 0 → ∀ a ∈ ml.paramDomains, Occurs a (blockHeads b) false
   -- added: the kernel checks the former's type, so each opened index domain is a type.
-  -- Former-mode telescope rows read Check on the domain and optionally Red to a sort
-  -- when the binder position is at least the parameter count.
+  -- Rust's telescope rows open the domains but do not separately check these sorts.
   indexDomainSorts : ∀ a ∈ ml.indexDomains, ∃ u, HasSort ΓF a u
   -- rule/family.rs:542
   resultSort : Reduces ΓF ml.terminal (.sort ml.result)

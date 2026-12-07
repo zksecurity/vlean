@@ -86,8 +86,7 @@ structure IndexedFormerOpening (annotations : Nat → Option Nat) (ΓF : Context
   shift : LInst m.former.type (universes b.numUniverses b.large.toNat) shifted
   telescope : Opens annotations ΓF false 0 shifted (params ++ indices) (paramDomains ++ indexDomains) terminal
   -- added: the kernel checks the former's type, so each opened index domain is a type.
-  -- Former-mode telescope rows read Check on the domain and optionally Red to a sort
-  -- when the binder position is at least the parameter count.
+  -- Rust's telescope rows open the domains but do not separately check these sorts.
   indexDomainSorts : ∀ a ∈ indexDomains, ∃ u, HasSort ΓF a u
   resultSort : Reduces ΓF terminal (.sort result)
   -- rule/family.rs:512–518
