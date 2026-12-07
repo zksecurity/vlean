@@ -123,7 +123,7 @@ pub(super) fn set(r: &mut RuleInstance, key: &str, id: u64) {
     r.fields.insert(key.into(), Field::Integer(id));
 }
 
-fn snoc(c: &mut Certificate, p: u64, x: u64) -> u64 {
+pub(super) fn snoc(c: &mut Certificate, p: u64, x: u64) -> u64 {
     let rows = &mut c.stores.expression_arrays.rows;
     let node = ArrayNode::Snoc {
         prefix: p,
@@ -149,7 +149,7 @@ fn snoc(c: &mut Certificate, p: u64, x: u64) -> u64 {
     seq
 }
 
-fn entries(c: &Certificate, mut id: u64) -> Vec<u64> {
+pub(super) fn entries(c: &Certificate, mut id: u64) -> Vec<u64> {
     let mut xs = vec![];
     while let ArrayNode::Snoc { prefix, entry } =
         c.stores.expression_arrays.rows[id as usize].node.node
@@ -188,7 +188,7 @@ pub(super) fn app(c: &mut Certificate, f: u64, a: u64) -> u64 {
     seq
 }
 
-fn spine(c: &mut Certificate, h: u64, args: &[u64]) -> (u64, u64) {
+pub(super) fn spine(c: &mut Certificate, h: u64, args: &[u64]) -> (u64, u64) {
     c.rules.push(rule("spine-head", &[("e", h), ("as", 0)]));
     let (mut f, mut p) = (h, 0);
     for &a in args {
@@ -209,7 +209,7 @@ fn spine(c: &mut Certificate, h: u64, args: &[u64]) -> (u64, u64) {
     }
     (f, p)
 }
-fn get(c: &mut Certificate, xs: u64, i: usize) {
+pub(super) fn get(c: &mut Certificate, xs: u64, i: usize) {
     let entries = entries(c, xs);
     let x = entries[i];
     let mut a = xs;

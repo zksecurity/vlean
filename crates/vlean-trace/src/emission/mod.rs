@@ -16,6 +16,7 @@ use vlean_cert::{Field, RuleInstance};
 mod admission;
 mod annotations;
 mod construction;
+mod constructor;
 #[cfg(feature = "recorder-metrics")]
 pub mod metrics;
 pub use admission::AdmittedDeclaration;
@@ -105,8 +106,9 @@ impl RecordedRule {
                 matches!(name, "t" | "v")
             }
             "red-iota" | "red-iota-succ" | "red-iota-k" | "red-iota-eta" | "red-iota-string" => {
-                name == "rhs"
+                matches!(name, "rhs" | "rec_tail")
             }
+            "projection-guard-former" => matches!(name, "tail" | "l"),
             "check-proj" | "infer-proj" => name == "ctor_ty",
             r if r.starts_with("nested-copy-") => name == "t",
             r if r.starts_with("nested-restore-")
@@ -182,6 +184,8 @@ pub struct Recording {
     last_admission_rank: u64,
     arena_retention: Option<crate::expr::ArenaRetention>,
     certificate: bool,
+    #[cfg(feature = "certificate-test-support")]
+    pub(crate) prefer_literal_iota_certificates: bool,
     providers: providers::Providers,
     judgments: Option<Judgments>,
     memo: HashMap<MemoKey, u64>,
@@ -498,6 +502,8 @@ impl Default for Recording {
             last_admission_rank: 0,
             arena_retention: None,
             certificate: false,
+            #[cfg(feature = "certificate-test-support")]
+            prefer_literal_iota_certificates: false,
             providers: Default::default(),
             judgments: None,
             memo: HashMap::new(),

@@ -321,7 +321,17 @@ impl Member<'_> {
                 F::ONE,
             );
         }
-        let len = self.levels(first)[3];
+        let [_, _, u, len, _] = self.levels(first);
+        if lift {
+            let check = self.inputs["check_rep"];
+            self.boolean(check);
+            let active = self.and(F::ONE, check);
+            let positive = self.and(F::ONE, F::ONE - check);
+            self.lookup(Bus::Pos, [u], positive);
+            let [x, ty, alpha] = self.names(["x", "rep_type", "alpha"]);
+            self.premise(6, Bus::Check, [x, ty], active);
+            self.optional_defeq(7, ty, alpha, F::ZERO);
+        }
         self.eq(len, F::ONE);
         self.optional(5, Bus::LevelEqArray, first, vs);
         let [p, cp] = self.names(["prefix", "ctor_args"]);
@@ -355,7 +365,7 @@ impl Member<'_> {
         let [head, arg, _] = self.expr(id, APP, &[]);
         (head, arg)
     }
-    fn constant(&mut self, head: F, addr: [F; 8], list: bool, j: usize) {
+    fn constant<const IMPLICIT: bool>(&mut self, head: F, addr: [F; 8], list: bool, j: usize) {
         let [id, us, _] = self.expr(head, CONST, &[]);
         let [tag, _, level, len, _] = self.levels(us);
         if list {
@@ -366,7 +376,12 @@ impl Member<'_> {
             self.eq(tag, F::ZERO);
         }
         self.need(Bus::Address, std::iter::once(id).chain(addr));
-        let ty = self.slot(id)[2];
+        let pinned = self.slot(id);
+        if IMPLICIT {
+            let set = self.record::<10>(Bus::AxiomSet, pinned[5]);
+            self.digest_eq(&set[2..], &hash::axiom_set(&[]).unwrap());
+        }
+        let ty = pinned[2];
         self.premise(j, Bus::ConstType, [id, F::from_bool(list), ty], F::ONE);
     }
     fn string_list(&mut self, nil: bool) {
@@ -375,17 +390,17 @@ impl Member<'_> {
         let (head, arg) = self.app(xs);
         if nil {
             self.eq(i, count);
-            self.constant(head, hash::list_nil_address(), true, 0);
-            self.constant(arg, hash::char_address(), false, 1);
+            self.constant::<true>(head, hash::list_nil_address(), true, 0);
+            self.constant::<true>(arg, hash::char_address(), false, 1);
         } else {
             self.eq(arg, self.inputs["tail"]);
             self.premise(0, Bus::StringList, [s, i + F::ONE, arg], F::ONE);
             let (applied, ch) = self.app(head);
             let (cons, ty) = self.app(applied);
-            self.constant(cons, hash::list_cons_address(), true, 1);
-            self.constant(ty, hash::char_address(), false, 2);
+            self.constant::<true>(cons, hash::list_cons_address(), true, 1);
+            self.constant::<true>(ty, hash::char_address(), false, 2);
             let (of_nat, nat) = self.app(ch);
-            self.constant(of_nat, hash::char_of_nat_address(), false, 3);
+            self.constant::<true>(of_nat, hash::char_of_nat_address(), false, 3);
             let scalar = self.inputs["scalar"];
             self.need(Bus::StringScalar, [s, i, scalar]);
             let length = F::ONE - self.zero(scalar);
@@ -400,7 +415,7 @@ impl Member<'_> {
         let (head, arg) = self.app(expanded);
         self.eq(arg, list);
         self.premise(0, Bus::StringList, [s, F::ZERO, arg], F::ONE);
-        self.constant(head, hash::string_of_list_address(), false, 1);
+        self.constant::<true>(head, hash::string_of_list_address(), false, 1);
         self.premise(2, Bus::Check, [s, ty], F::ONE);
         self.conclusion(Bus::StringExpansion, &[s, expanded]);
     }
@@ -411,7 +426,7 @@ impl Member<'_> {
         let strict = self.and(F::ONE, strict);
         self.premise(0, Bus::StringExpansion, [a, expanded], F::ONE);
         let (head, _) = self.app(b);
-        self.constant(head, hash::string_of_list_address(), false, 3);
+        self.constant::<false>(head, hash::string_of_list_address(), false, 3);
         self.optional(1, Bus::Red, expanded, norm);
         self.optional_defeq(2, norm, b, strict);
         for &id in &[a, b] {
@@ -433,7 +448,19 @@ impl Member<'_> {
             "e", "c", "i", "x", "head", "k", "major", "np", "nf", "args", "e_prime",
         ]);
         let _ = self.expr(e, PROJ, &[id, i, x]);
-        let _ = self.expr(head, CONST, &[k]);
+        let [_, levels, _] = self.expr(head, CONST, &[k]);
+        let arity = self.levels(levels)[3];
+        let family = self.slot(id);
+        self.eq(arity, family[1]);
+        self.eq(self.inputs["j"], F::ZERO);
+        let count = self.array(args)[3];
+        self.eq(count, np + nf);
+        self.premise(
+            4,
+            Bus::IndData,
+            [id, np, F::ZERO, F::ONE, self.inputs["rec"]],
+            F::ONE,
+        );
         self.major(x, major, 0);
         self.premise(1, Bus::CtorData, [k, np, nf], F::ONE);
         self.range(F::ONE, nf - i - F::ONE);
@@ -470,12 +497,43 @@ impl Member<'_> {
         self.snoc(through, before, major);
         self.need(Bus::Concat, self.names(["through_major", "tail", "args"]));
         self.major(major, reduced, 1);
-        let _ = self.expr(self.inputs["ctor_head"], CONST, &[k]);
+        let [_, ctor_levels, _] = self.expr(self.inputs["ctor_head"], CONST, &[k]);
         let ctor = self.slot(k);
         self.eq(ctor[0], f(CTOR));
         self.need(Bus::SlotPrivate, [r, F::ZERO]);
         self.need(Bus::SlotPrivate, [k, F::ZERO]);
         self.need(Bus::ExprPrivate, [rhs, F::ZERO]);
+        let ctor_np = self.array(self.inputs["ctor_prefix"])[3];
+        let ctor_nf = self.array(self.inputs["fields"])[3];
+        self.premise(4, Bus::CtorData, [k, ctor_np, ctor_nf], F::ONE);
+        self.premise(5, Bus::ConstType, [r, slot[1], slot[2]], F::ONE);
+        self.eq(self.inputs["premise_5_rank"], self.inputs["premise_0_rank"]);
+        let depth = self.array(through)[3];
+        self.need(Bus::PiTail, [slot[2], depth, self.inputs["rec_tail"]]);
+        let ind = self.inputs["family_slot"];
+        self.need(Bus::CtorOf, [k, ind, self.inputs["ordinal"]]);
+        let certificate = self.inputs["certificate"];
+        self.boolean(certificate);
+        let positive = self.and(F::ONE, F::ONE - certificate);
+        let checked = self.and(F::ONE, certificate);
+        self.premise(6, Bus::FormerPositive, [ind], positive);
+        self.premise(
+            6,
+            Bus::IotaCertificate,
+            [
+                r,
+                us,
+                before,
+                k,
+                ind,
+                ctor_levels,
+                self.inputs["ctor_prefix"],
+                self.inputs["ctor_args"],
+                indices,
+                self.inputs["premise_4_rank"],
+            ],
+            checked,
+        );
         let addr = self.record::<8>(Bus::Address, k);
         self.need(
             Bus::Spine,

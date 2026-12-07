@@ -3,6 +3,7 @@ use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance, SlotKind, Slo
 use vlean_hash as hash;
 
 use crate::digest::Digests;
+mod constructor;
 mod family;
 mod guard;
 mod natural;
@@ -33,6 +34,12 @@ pub(crate) enum Fact {
     ProjCursor([u64; 5], Id, Id),
     ProjResult([u64; 7]),
     EtaFields(Id, Id, Id, u64),
+    ProjectionGuard([Id; 5]),
+    FieldPrefix(Id, u64, u64, Id),
+    IotaCertificate([Id; 10]),
+    PeelArgs(u64, Id, Id, Id),
+    FormerPositive(Id),
+    ParameterPairs(Id, Id),
     EtaMajor(Id, Id),
     StringList(Id, u64, Id),
     StringExpansion(Id, Id),
@@ -267,6 +274,18 @@ impl Facts {
             replay.projection_cursor()?
         } else if name.starts_with("proj-result-") {
             replay.projection_result()?
+        } else if name.starts_with("projection-guard-") {
+            replay.projection_guard()?
+        } else if name.starts_with("field-prefix-") {
+            replay.field_prefix()?
+        } else if name.starts_with("iota-certificate") {
+            replay.iota_certificate()?
+        } else if name.starts_with("peel-") {
+            replay.peel_args()?
+        } else if name == "former-positive" {
+            replay.former_positive()?
+        } else if name.starts_with("parameter-pairs-") {
+            replay.parameter_pairs()?
         } else if name.starts_with("eta-fields-") {
             replay.eta_fields()?
         } else if name == "eta-major" {
@@ -562,7 +581,7 @@ fn rec_rule(
     })?)
 }
 
-const PREMISE_KEYS: [&str; 10] = [
+const PREMISE_KEYS: [&str; 11] = [
     "premise_0_rank",
     "premise_1_rank",
     "premise_2_rank",
@@ -573,6 +592,7 @@ const PREMISE_KEYS: [&str; 10] = [
     "premise_7_rank",
     "premise_8_rank",
     "premise_9_rank",
+    "premise_10_rank",
 ];
 
 impl Replay<'_, '_> {
@@ -896,6 +916,34 @@ impl Replay<'_, '_> {
         Ok(Leq(u, 0, v, 0))
     }
 
+    fn implicit_pin(&self, id: Id) -> Result<()> {
+        let ax = self.stores.slots.get(id)?.ax;
+        require(
+            self.stores.axioms.get(ax)?.digest == hash::to_u32s(&hash::axiom_set(&[])?),
+            "implicit literal pin has a nonempty axiom set",
+        )
+    }
+
+    fn literal_member(
+        &self,
+        hashes: &mut Digests<'_>,
+        field: &str,
+        address: hash::Digest,
+        arity: u64,
+        premise: usize,
+    ) -> Result<()> {
+        let id = self.n(field);
+        require(
+            hashes.address(self.stores, id)? == address,
+            "incorrect literal package member",
+        )?;
+        self.implicit_pin(id)?;
+        self.premise(
+            premise,
+            Fact::ConstType(id, arity, self.stores.slots.get(id)?.ty),
+        )
+    }
+
     fn typing(&self, hashes: &mut Digests<'_>) -> Result<Fact> {
         use Fact::{Check, ConstType, Infer};
         let n = |field| self.n(field);
@@ -1065,7 +1113,34 @@ impl Replay<'_, '_> {
                         && hashes.address(self.stores, slot)? == address,
                     "incorrect primitive literal type",
                 )?;
+                self.implicit_pin(slot)?;
                 self.premise(0, Fact::ConstType(slot, 0, n("t")))?;
+                self.literal_member(
+                    hashes,
+                    "nat_zero",
+                    hash::nat_constructor_address(false),
+                    0,
+                    1,
+                )?;
+                self.literal_member(
+                    hashes,
+                    "nat_succ",
+                    hash::nat_constructor_address(true),
+                    0,
+                    2,
+                )?;
+                if form == "string" {
+                    self.literal_member(
+                        hashes,
+                        "string_of_list",
+                        hash::string_of_list_address(),
+                        0,
+                        3,
+                    )?;
+                    self.literal_member(hashes, "list_nil", hash::list_nil_address(), 1, 4)?;
+                    self.literal_member(hashes, "list_cons", hash::list_cons_address(), 1, 5)?;
+                    self.literal_member(hashes, "char_of_nat", hash::char_of_nat_address(), 0, 6)?;
+                }
                 self.expr("T", ExprNode::Const { slot, levels })?;
                 n("T")
             }
@@ -1188,6 +1263,20 @@ impl Replay<'_, '_> {
         Ok(Red(e, result))
     }
 
+    fn former_positive(&self) -> Result<Fact> {
+        let id = self.n("c");
+        let s = self.stores.slots.get(id)?;
+        self.premise(0, Fact::ConstType(id, s.u, s.ty))?;
+        self.structural.premise(StructuralFact::PiTail(
+            s.ty,
+            self.n("depth"),
+            self.n("tail"),
+        ))?;
+        self.expr("tail", ExprNode::Sort { level: self.n("l") })?;
+        self.structural.premise(StructuralFact::Pos(self.n("l")))?;
+        Ok(Fact::FormerPositive(id))
+    }
+
     fn iota(&self, hashes: &mut Digests<'_>) -> Result<Id> {
         use StructuralFact::{Apps, Concat, LInstS, Spine};
         let n = |field| self.n(field);
@@ -1226,6 +1315,56 @@ impl Replay<'_, '_> {
             "iota major must have a constructor head",
         )?;
         let fields = len("fields")?;
+        let first = match self.row.rule.as_str() {
+            "red-iota" => 2,
+            "red-iota-succ" => 3,
+            "red-iota-k" => 5,
+            _ => 4,
+        };
+        self.premise(first, Fact::CtorData(ctor, len("ctor_prefix")?, fields))?;
+        self.premise(first + 1, Fact::ConstType(rec, slot.u, slot.ty))?;
+        require(
+            self.premise_rank(first + 1) == self.premise_rank(0),
+            "iota recursor type provider differs",
+        )?;
+        self.structural.premise(StructuralFact::PiTail(
+            slot.ty,
+            len("through_major")?,
+            n("rec_tail"),
+        ))?;
+        if self.row.rule == "red-iota-k" {
+            self.projection_sort(
+                n("major_type"),
+                ["major_sort_ty", "major_sort", "major_level"],
+                first + 2,
+                true,
+            )?;
+        } else {
+            self.structural.premise(StructuralFact::CtorOf(
+                ctor,
+                n("family_slot"),
+                n("ordinal"),
+            ))?;
+            match n("certificate") {
+                0 => self.premise(first + 2, Fact::FormerPositive(n("family_slot")))?,
+                1 => self.premise(
+                    first + 2,
+                    Fact::IotaCertificate([
+                        rec,
+                        us,
+                        n("before_major"),
+                        ctor,
+                        n("family_slot"),
+                        levels,
+                        n("ctor_prefix"),
+                        n("ctor_args"),
+                        n("indices"),
+                        self.premise_rank(first),
+                    ]),
+                )?,
+                _ => return Err(Error("invalid iota certificate selector".into())),
+            }
+        }
         match self.row.rule.as_str() {
             "red-iota-k" => {
                 require(
@@ -1374,6 +1513,19 @@ impl Replay<'_, '_> {
                 self.premise(3, Fact::CtorData(ctor, np, 0))?;
                 self.premise(4, Infer(b, n("B")))?;
                 self.optional_eq(5, n("T"), n("B"), strict)?;
+                let check_lambda =
+                    matches!(self.stores.expressions.get(b)?.node, ExprNode::Lam { .. })
+                        && matches!(
+                            self.stores.expressions.get(n("B"))?.node,
+                            ExprNode::Pi { .. }
+                        );
+                require(
+                    n("check_lambda") == u64::from(check_lambda),
+                    "incorrect unit typing guard",
+                )?;
+                if check_lambda {
+                    self.premise(8, Fact::Check(b, n("B")))?;
+                }
                 self.premise(6, Fact::Normal(a, 2))?;
                 self.premise(7, Fact::Normal(b, 2))?;
             }
@@ -1430,6 +1582,13 @@ impl Replay<'_, '_> {
                 self.inst(n("s"), args, n("s_prime"))?;
                 self.inst(n("t"), args, n("t_prime"))?;
                 self.optional_eq(1, n("s_prime"), n("t_prime"), strict)?;
+                if rule == "defeq-lam" {
+                    if n("s_prime") != n("t_prime") {
+                        self.premise(2, Fact::Check(n("s_prime"), n("U")))?;
+                        self.premise(3, Fact::Check(n("t_prime"), n("V")))?;
+                    }
+                    self.optional_eq(4, n("U"), n("V"), 0)?;
+                }
             }
             "defeq-sort" => {
                 let (u, v) = (n("u"), n("v"));
@@ -1498,6 +1657,9 @@ impl Replay<'_, '_> {
                 )?;
                 self.inst(n("s"), args, n("s_prime"))?;
                 self.optional_eq(3, n("s_prime"), n("y"), strict)?;
+                self.premise(5, Fact::Check(n("s_prime"), n("U")))?;
+                self.inst(n("B"), args, n("V"))?;
+                self.optional_eq(6, n("U"), n("V"), 0)?;
                 // `try_eta_expansion` runs on the result of the full `whnf_core`.
                 self.premise(4, Fact::Normal(b, 2))?;
             }

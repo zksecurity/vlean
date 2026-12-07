@@ -560,3 +560,56 @@ fn tracing_checks_reserved_addresses_in_the_selected_closure() {
         .to_string()
         .contains("reserved kernel name"));
 }
+
+#[test]
+fn repository_admission_units_replay() {
+    use vlean_trace::certificate::emit_unit;
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
+    let mut inputs = std::fs::read_dir(fixtures)
+        .unwrap()
+        .map(|p| p.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|s| s == "ndjson"))
+        .collect::<Vec<_>>();
+    inputs.sort();
+    for path in inputs {
+        let (mut env, units, mut boundary) = load(&std::fs::read_to_string(&path).unwrap());
+        for unit in units {
+            let members = match &unit {
+                Declaration::Simple(c) => vec![c],
+                Declaration::Inductive { types, ctors, recs } => {
+                    types.iter().chain(ctors).chain(recs).collect()
+                }
+            };
+            let name = env.name_string(members[0].name);
+            let cert = emit_unit(&mut env, &mut boundary, &unit, usize::MAX)
+                .unwrap_or_else(|(e, _)| panic!("{} {name}: {e}", path.display()));
+            vlean_refcheck::check(&cert)
+                .unwrap_or_else(|e| panic!("{} {name}: {e}", path.display()));
+            for c in members {
+                env.add(c.clone());
+            }
+        }
+    }
+}
+
+#[test]
+fn projection_typing_reports_the_catalog_restrictions() {
+    for (input, names, reason) in [
+        (
+            include_str!("inputs/conversions.ndjson"),
+            &["indexedField", "indexedInfer", "indexedBeta"][..],
+            "indexed projection family",
+        ),
+        (
+            include_str!("inputs/projection-alias.ndjson"),
+            &["AliasedStructure.x"][..],
+            "data projection requires a syntactic nonzero result sort",
+        ),
+    ] {
+        for name in names {
+            let (env, units, boundary) = load(input);
+            let error = emit_selected(env, units, boundary, &[name.to_string()]).unwrap_err();
+            assert!(error.to_string().contains(reason), "{name}: {error}");
+        }
+    }
+}

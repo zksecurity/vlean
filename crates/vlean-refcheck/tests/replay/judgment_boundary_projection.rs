@@ -359,6 +359,8 @@ fn nonempty_projection(conditional: bool) -> Certificate {
             ("premise_3_rank", 0),
             ("premise_4_rank", 0),
             ("premise_5_rank", 3),
+            ("premise_6_rank", 0),
+            ("premise_7_rank", 0),
         ],
         4,
     ));
@@ -372,8 +374,8 @@ fn nonempty_projection(conditional: bool) -> Certificate {
 #[test]
 fn nonempty_conditional_and_honest_proof_mode() {
     let mut conditional = nonempty_projection(true);
-    let result = check(&conditional).unwrap();
-    assert_eq!(result.exports.len(), 1);
+    // The assumed family sort cannot supply the declared-former or opened-field guard.
+    reject(&conditional, "ProjectionGuard");
     // Genuine interfaces give Prop. No derivation from E supplies the assumed
     // Infer(F(u),Sort u); omission of that leaf leaves its consumer unproved.
     mixed(&mut conditional).imports.pop();

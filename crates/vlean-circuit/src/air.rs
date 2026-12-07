@@ -208,6 +208,12 @@ pub enum Bus {
     PrivateFamilyUse,
     Shape,
     Normal,
+    ParameterPairs,
+    FormerPositive,
+    ProjectionGuard,
+    FieldPrefix,
+    IotaCertificate,
+    PeelArgs,
 }
 
 impl Bus {

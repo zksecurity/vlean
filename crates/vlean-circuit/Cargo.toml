@@ -22,11 +22,12 @@ rustc-hash.workspace = true
 test-utils = []
 
 [dev-dependencies]
+serde_json.workspace = true
 openvm-cpu-backend = { workspace = true, features = ["parallel"] }
 eyre.workspace = true
 vlean-circuit = { path = ".", features = ["test-utils"] }
 vlean-prove = { path = "../vlean-prove" }
 num-bigint.workspace = true
 vlean-import = { path = "../vlean-import" }
-vlean-trace = { path = "../vlean-trace", features = ["lenient-admission"] }
+vlean-trace = { path = "../vlean-trace", features = ["lenient-admission", "certificate-test-support"] }
 vlean-refcheck = { path = "../vlean-refcheck" }

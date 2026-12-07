@@ -137,6 +137,22 @@ impl Recording {
         Ok(result?.0)
     }
 
+    /// The non-eager bus also accepts every strict provider. This comparison is
+    /// independent of the mode of the judgment that requested it.
+    pub(super) fn compare_types(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        left: E,
+        right: E,
+        index: usize,
+        premises: &mut Vec<(usize, u64)>,
+    ) -> R<()> {
+        let saved = tc.set_eager(false);
+        let result = self.optional_eq(tc, left, right, index, premises);
+        tc.set_eager(saved);
+        result
+    }
+
     /// Whether the `DefEq(a, b)` fact at `rank` holds in eager mode.
     pub(super) fn strict_fact(&self, a: E, b: E, rank: u64) -> bool {
         a == b
@@ -158,7 +174,7 @@ impl Recording {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn push_defeq(
         &mut self,
-        tc: &TypeChecker<'_>,
+        tc: &mut TypeChecker<'_>,
         rule: &str,
         conclusion: (E, E),
         fields: Vec<(&'static str, u64)>,
@@ -174,7 +190,7 @@ impl Recording {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn push_defeq_scoped(
         &mut self,
-        tc: &TypeChecker<'_>,
+        tc: &mut TypeChecker<'_>,
         rule: &str,
         (a, b): (E, E),
         mut fields: Vec<(&'static str, u64)>,
@@ -205,7 +221,7 @@ impl Recording {
     }
 
     /// `defeq-symm`: `DefEq(a, b)` from `DefEq(b, a)` at `rank`.
-    pub(super) fn push_symm(&mut self, tc: &TypeChecker<'_>, a: E, b: E, rank: u64) -> R<u64> {
+    pub(super) fn push_symm(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E, rank: u64) -> R<u64> {
         self.push_defeq(
             tc,
             "defeq-symm",
@@ -259,7 +275,31 @@ impl Recording {
                 let sp = self.instantiate(tc, s, &[z], 0)?;
                 let tp = self.instantiate(tc, t, &[z], 0)?;
                 self.optional_eq(tc, sp, tp, 1, &mut ps)?;
+                let mut fields = vec![
+                    ("a", a as u64),
+                    ("b", b as u64),
+                    ("A", at as u64),
+                    ("A_prime", bt as u64),
+                    ("s", s as u64),
+                    ("t", t as u64),
+                    ("z", z as u64),
+                    ("s_prime", sp as u64),
+                    ("t_prime", tp as u64),
+                    ("args", args),
+                    ("nil", 0),
+                    ("d", d),
+                ];
                 let name = if matches!(tc.env.store.node(a), ExprNode::Lam(..)) {
+                    let (u, v) = if sp != tp {
+                        let (u, left_rank) = self.infer(tc, sp, false)?;
+                        let (v, right_rank) = self.infer(tc, tp, false)?;
+                        ps.extend([(2, left_rank), (3, right_rank)]);
+                        self.compare_types(tc, u, v, 4, &mut ps)?;
+                        (u, v)
+                    } else {
+                        (sp, sp)
+                    };
+                    fields.extend([("U", u.into()), ("V", v.into())]);
                     "defeq-lam"
                 } else {
                     "defeq-pi"
@@ -268,20 +308,7 @@ impl Recording {
                     tc,
                     name,
                     (a, b),
-                    vec![
-                        ("a", a as u64),
-                        ("b", b as u64),
-                        ("A", at as u64),
-                        ("A_prime", bt as u64),
-                        ("s", s as u64),
-                        ("t", t as u64),
-                        ("z", z as u64),
-                        ("s_prime", sp as u64),
-                        ("t_prime", tp as u64),
-                        ("args", args),
-                        ("nil", 0),
-                        ("d", d),
-                    ],
+                    fields,
                     &ps,
                     &[(0, at, bt), (1, sp, tp)],
                     false,
@@ -617,11 +644,21 @@ impl Recording {
         self.optional_eq(tc, reduced, other, 5, &mut premises)?;
         premises.push((6, self.normal(tc, a, 2)?));
         premises.push((7, self.normal(tc, b, 2)?));
+        let check_lambda = matches!(tc.env.store.node(b), ExprNode::Lam(..))
+            && matches!(tc.env.store.node(other), ExprNode::Pi(..));
+        if check_lambda {
+            let (checked, rank) = self.infer(tc, b, false)?;
+            if checked != other {
+                return Self::unsupported("unit lambda check disagrees with inferred type");
+            }
+            premises.push((8, rank));
+        }
         self.push_defeq(
             tc,
             "defeq-unit",
             (a, b),
             vec![
+                ("check_lambda", check_lambda.into()),
                 ("a_head", a_head as u64),
                 ("a_args", a_args),
                 ("b_head", b_head as u64),
@@ -923,11 +960,17 @@ impl Recording {
         let sp = self.instantiate(tc, s, &[z], 0)?;
         self.optional_eq(tc, sp, y, 3, &mut ps)?;
         ps.push((4, self.normal(tc, f, 2)?));
+        let (u, q) = self.infer(tc, sp, false)?;
+        let v = self.instantiate(tc, b, &[z], 0)?;
+        ps.push((5, q));
+        self.compare_types(tc, u, v, 6, &mut ps)?;
         self.push_defeq(
             tc,
             "defeq-eta",
             (a, f),
             vec![
+                ("U", u.into()),
+                ("V", v.into()),
                 ("f_head", f_head as u64),
                 ("f_args", f_args),
                 ("a", a as u64),

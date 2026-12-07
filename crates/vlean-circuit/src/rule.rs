@@ -6,6 +6,7 @@ use vlean_hash::tag;
 use crate::air::{c, Bus, Spec, D, E};
 use crate::store::*;
 
+mod constructor;
 mod family;
 mod guard;
 mod inductive;
@@ -811,6 +812,12 @@ impl Rule<'_> {
         let (family, form) = rule.split_once('-').unwrap();
         match family {
             "check" | "infer" => self.typing(family == "check", form),
+            "projection" => self.projection_guard(form == "guard-former"),
+            "field" if form.starts_with("prefix-") => self.field_prefix(form),
+            "iota" => self.iota_certificate(form == "certificate-indexed"),
+            "peel" => self.peel_args(form),
+            "former" => self.former_positive(),
+            "parameter" => self.parameter_pairs(form == "pairs-nil"),
             "ctor" => self.ctor_field(),
             "string" => self.string_rule(form),
             "nested" if form.starts_with("copy-") => self.nested_copy(form == "copy-ctor"),
@@ -970,6 +977,34 @@ impl Rule<'_> {
         );
     }
 
+    fn empty_pin_axioms(&mut self, ax: E) {
+        let (_, _, digest) = crate::axiom::set(&mut self.s, ax, &self.g);
+        self.s
+            .digest_eq(&self.g, &digest, &crate::axiom::empty().map(E::constant));
+    }
+
+    fn implicit_pin(&mut self, id: E) -> crate::store::Slot {
+        let pinned = slot(&mut self.s, &self.g, id);
+        self.empty_pin_axioms(pinned.ax.clone());
+        pinned
+    }
+
+    fn literal_member(
+        &mut self,
+        field: &str,
+        address: vlean_hash::Digest,
+        arity: u32,
+        premise: usize,
+    ) {
+        let id = self.n(field);
+        self.need(
+            Bus::Address,
+            std::iter::once(id.clone()).chain(address.map(E::constant)),
+        );
+        let ty = self.implicit_pin(id.clone()).ty;
+        self.premise(premise, Bus::ConstType, [id, c(arity), ty]);
+    }
+
     fn typing(&mut self, checking: bool, form: &str) {
         let bus = if checking { Bus::Check } else { Bus::Infer };
         let e = self.n("e");
@@ -1088,7 +1123,21 @@ impl Rule<'_> {
                     Bus::Address,
                     std::iter::once(id.clone()).chain(address.map(E::constant)),
                 );
+                self.implicit_pin(id.clone());
                 self.premise(0, Bus::ConstType, [id, c(0), ty]);
+                self.literal_member("nat_zero", vlean_hash::nat_constructor_address(false), 0, 1);
+                self.literal_member("nat_succ", vlean_hash::nat_constructor_address(true), 0, 2);
+                if form == "string" {
+                    self.literal_member(
+                        "string_of_list",
+                        vlean_hash::string_of_list_address(),
+                        0,
+                        3,
+                    );
+                    self.literal_member("list_nil", vlean_hash::list_nil_address(), 1, 4);
+                    self.literal_member("list_cons", vlean_hash::list_cons_address(), 1, 5);
+                    self.literal_member("char_of_nat", vlean_hash::char_of_nat_address(), 0, 6);
+                }
                 out
             }
             _ => unreachable!(),
@@ -1168,6 +1217,16 @@ impl Rule<'_> {
         self.conclusion(Bus::Red, [e, out]);
     }
 
+    fn former_positive(&mut self) {
+        let id = self.n("c");
+        let s = slot(&mut self.s, &self.g, id.clone());
+        self.premise(0, Bus::ConstType, [id.clone(), s.u, s.ty.clone()]);
+        self.need(Bus::PiTail, [s.ty, self.n("depth"), self.n("tail")]);
+        self.ex(self.n("tail"), SORT, &[self.n("l")]);
+        self.need(Bus::Pos, [self.n("l")]);
+        self.conclusion(Bus::FormerPositive, [id]);
+    }
+
     fn iota(&mut self, form: &str) -> E {
         let k_like = form == "iota-k";
         let [rec, ctor, head, us] = ["r", "k", "head", "us"].map(|name| self.n(name));
@@ -1233,6 +1292,65 @@ impl Rule<'_> {
         if matches!(form, "iota" | "iota-succ") {
             let major = self.n("major");
             self.successor_major(form == "iota-succ", ctor.clone(), major, reduced.clone());
+        }
+        let first = match form {
+            "iota" => 2,
+            "iota-succ" => 3,
+            "iota-k" => 5,
+            _ => 4,
+        };
+        let [_, _, _, np, ..] = self.ea(ctor_prefix.clone());
+        let [_, _, _, nf, ..] = self.ea(fields.clone());
+        let ctor_rank = self.premise(first, Bus::CtorData, [ctor.clone(), np, nf]);
+        let type_rank = self.premise(
+            first + 1,
+            Bus::ConstType,
+            [rec.clone(), rec_slot.u.clone(), rec_slot.ty.clone()],
+        );
+        self.eq(type_rank, rank.clone());
+        let [_, _, _, depth, ..] = self.ea(self.n("through_major"));
+        self.need(
+            Bus::PiTail,
+            [rec_slot.ty.clone(), depth, self.n("rec_tail")],
+        );
+        if k_like {
+            self.projection_sort(
+                self.n("major_type"),
+                ["major_sort_ty", "major_sort", "major_level"],
+                first + 2,
+                true,
+            );
+        } else {
+            self.need(
+                Bus::CtorOf,
+                [ctor.clone(), self.n("family_slot"), self.n("ordinal")],
+            );
+            let certificate = self.s.flag(&self.g, "certificate");
+            let positive = self.s.and(self.g.clone(), c(1) - certificate.clone());
+            let checked = self.s.and(self.g.clone(), certificate);
+            self.premise_when(
+                first + 2,
+                Bus::FormerPositive,
+                [self.n("family_slot")],
+                positive,
+            );
+            self.premise_when(
+                first + 2,
+                Bus::IotaCertificate,
+                [
+                    rec.clone(),
+                    us.clone(),
+                    self.n("before_major"),
+                    ctor.clone(),
+                    self.n("family_slot"),
+                    ctor_levels.clone(),
+                    ctor_prefix.clone(),
+                    ctor_args.clone(),
+                    self.n("indices"),
+                    ctor_rank,
+                ],
+                checked,
+            );
         }
         let address = self.s.record(Bus::Address, ctor, &self.g);
         self.need(Bus::Spine, [reduced, ctor_head, ctor_args.clone()]);
@@ -1341,7 +1459,18 @@ impl Rule<'_> {
                 let args = self.fresh("z", self.n("A"), &[a.clone(), b.clone()]);
                 self.inst(self.n("s"), args.clone(), self.n("s_prime"));
                 self.inst(self.n("t"), args, self.n("t_prime"));
-                self.defeq_optional(1, self.n("s_prime"), self.n("t_prime"), strict.clone());
+                let different =
+                    self.defeq_optional(1, self.n("s_prime"), self.n("t_prime"), strict.clone());
+                if form == "lam" {
+                    self.premise_when(
+                        2,
+                        Bus::Check,
+                        [self.n("s_prime"), self.n("U")],
+                        different.clone(),
+                    );
+                    self.premise_when(3, Bus::Check, [self.n("t_prime"), self.n("V")], different);
+                    self.defeq_optional(4, self.n("U"), self.n("V"), c(0));
+                }
             }
             "sort" => {
                 let (u, v) = (self.n("u"), self.n("v"));
@@ -1384,7 +1513,10 @@ impl Rule<'_> {
                 self.defeq_optional(2, self.n("A"), self.n("A_prime"), strict.clone());
                 let args = self.fresh("z", self.n("A"), &[a.clone(), b.clone()]);
                 self.ex(self.n("y"), APP, &[b.clone(), self.n("z")]);
-                self.inst(self.n("s"), args, self.n("s_prime"));
+                self.inst(self.n("s"), args.clone(), self.n("s_prime"));
+                self.inst(self.n("B"), args, self.n("V"));
+                self.premise(5, Bus::Check, [self.n("s_prime"), self.n("U")]);
+                self.defeq_optional(6, self.n("U"), self.n("V"), c(0));
                 self.defeq_optional(3, self.n("s_prime"), self.n("y"), strict.clone());
                 // `try_eta_expansion` runs on the result of the full `whnf_core`.
                 self.premise(4, Bus::Normal, [b.clone(), c(2)]);
@@ -1430,6 +1562,14 @@ impl Rule<'_> {
                 self.premise(2, Bus::IndData, [ind, np.clone(), c(0), c(1), c(0)]);
                 self.premise(3, Bus::CtorData, [ctor, np, c(0)]);
                 self.premise(4, Bus::Infer, [b.clone(), other.clone()]);
+                let kind = expression(&mut self.s, &self.g, b.clone()).kind;
+                let ty_kind = expression(&mut self.s, &self.g, other.clone()).kind;
+                let lam = self.s.is_zero(&self.g, kind - c(LAM));
+                let pi = self.s.is_zero(&self.g, ty_kind - c(PI));
+                let check_lambda = self.s.and(lam, pi);
+                self.eq(self.n("check_lambda"), check_lambda.clone());
+                let gate = self.s.and(self.g.clone(), check_lambda);
+                self.premise_when(8, Bus::Check, [b.clone(), other.clone()], gate);
                 self.defeq_optional(5, reduced, other, strict.clone());
                 self.premise(6, Bus::Normal, [a.clone(), c(2)]);
                 self.premise(7, Bus::Normal, [b.clone(), c(2)]);
