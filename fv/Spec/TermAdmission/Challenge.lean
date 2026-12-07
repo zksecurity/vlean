@@ -85,8 +85,9 @@ type P. universalAxiomCounterexample rules out a choice at ∀ p : Prop, p.
 standardAxiomsWitness admits canonical Quot.sound without asking for a value.
 allStandardAxiomsWitness admits all three standard axioms in one history,
 with their prerequisites and all four quotient entries.
-falseDeclarationWitness reaches canonical False, then admits a definition
-and a theorem whose records both appear in the translated history.
+falseDeclarationWitness supplies a history for noFalseType. It reaches
+canonical False, then admits a theorem and a definition whose records both
+appear in the translated history.
 publicIotaWitness shows that in every public model of a history with
 canonical Eq and a user enumeration, the constructors have distinct
 values and the recursor at each computes its data-valued minor.

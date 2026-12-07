@@ -19,8 +19,8 @@ A choice must allow the later choices. With only standard axioms, no record
 in the translated history can have type `∀ p : Prop, p`. If that history
 declares the canonical `False` eliminator, no record can have type `False`
 either. A witness admits the empty `False` family and its generated recursor,
-then admits a transparent definition and a theorem. Both records appear in
-the translated history.
+then admits a theorem and a definition. Both records appear in the
+translated history.
 
 Coverage includes ordinary points, four protected definitions, unprotected
 single-member and mutual families, canonical Eq, Bool and Nat, the four
