@@ -381,4 +381,22 @@ theorem HistoryModel.toPublicNested (V : Type _) [ConLeche.SetTheory V] {ds Γ n
   | family b => exact s.modelOfPublicFamily V h unprotected seen (read _ seen) contains
   | nested p => exact s.modelOfPublicNested V h unprotected seen (stored p seen) (readNested p seen) contains
 
+/-- Stored nested records and their rule readings are carried separately
+from the proof-internal invariant used by the already covered arms. -/
+def HistoryModel.NestedReady {V : Type _} [ConLeche.SetTheory V] {ds Γ n a base}
+    (s : HistoryModel V ds Γ n a base) : Prop :=
+  ∀ p, Declaration.nested p ∈ ds → StoredNested n s.env p ∧ NestedIotaReads s.model.normalize n p
+
+theorem HistoryModel.NestedReady.cons {V : Type _} [ConLeche.SetTheory V] {ds Γ n a a' base}
+    {s : HistoryModel V ds Γ n a base} (ready : s.NestedReady)
+    {d : Declaration} {after : Families.Context} {s' : HistoryModel V (d::ds) after n a' base}
+    (keep : Keeps s.env s'.env) (agree : ConLeche.Sem.AgreeOn s.env s.model.M s'.model.M)
+    (current : ∀ p, Declaration.nested p = d →
+      StoredNested n s'.env p ∧ NestedIotaReads s'.model.normalize n p) : s'.NestedReady := by
+  intro p mem
+  rcases List.mem_cons.mp mem with now | prior
+  · exact current p now
+  · obtain ⟨stored,read⟩ := ready p prior
+    exact ⟨stored.keep keep,read.extendNormalized stored keep agree⟩
+
 end VLean.TermAdmission

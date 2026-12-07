@@ -1,6 +1,7 @@
 import Proof.TermAdmission.BasisHistory
 import Proof.TermAdmission.PublicTermModel
 import Proof.TermAdmission.PublicHistoryModel
+import Proof.TermAdmission.PublicNestedModel
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.SmallBasis
@@ -104,20 +105,36 @@ def PublicFamilyExtensions (V : Type _) [ConLeche.SetTheory V] (xs : List Declar
     ∀ s : HistoryModel V prior before (basisNames xs) a env, Keeps env s.env →
       ∃ ex : s.Extension (.family b :: prior) after, FamilyIotaReads ex.after.model.normalize (basisNames xs) b
 
+/-- The proof-side interface for a nested installer. Its provider must
+construct the new model and readings, not merely assert checker acceptance. -/
+def PublicNestedExtensions (V : Type _) [ConLeche.SetTheory V] (xs : List Declaration)
+    (a : Nat → List Nat → V) : Prop :=
+  ∀ {prior p c shadow layout aux after}, (.nested p :: prior) <:+ xs → Admits prior c.before →
+    c.sources = sourceGroups prior →
+    Families.Nested.Certificate (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior))
+      c p shadow layout aux after →
+    ∀ s : HistoryModel V prior c.before (basisNames xs) a env, Keeps env s.env → s.NestedReady →
+    ∃ ex : s.Extension (.nested p :: prior) after,
+      StoredNested (basisNames xs) ex.after.env p ∧ NestedIotaReads ex.after.model.normalize (basisNames xs) p
+
 /-- Fold the public axiom premise, starting with the small basis and
-carrying the public equation reading from each family installation. -/
-theorem buildPublicSequential {V : Type _} [ConLeche.SetTheory V] {xs : List Declaration}
+carrying the public equation reading from each family installation.
+A nested installer is still a separate proof obligation. -/
+theorem buildPublicSequentialWithNested {V : Type _} [ConLeche.SetTheory V] {xs : List Declaration}
     {final : Families.Context} (hist : Admits xs final) (ax : AxiomHypothesis V xs)
     (points : ∀ p, Declaration.point p ∈ xs → p.name ∈ Reserved.protectedNames → p.name ∈ PointNames)
-    (families : ∀ a, PublicFamilyExtensions V xs a) (noNested : NoNested xs) :
-    ∃ (a : Nat → List Nat → V) (s : HistoryModel V xs final (basisNames xs) a env), s.Ready := by
+    (families : ∀ a, PublicFamilyExtensions V xs a)
+    (nested : ∀ a, PublicNestedExtensions V xs a) (unprotected : NestedUnprotected xs) :
+    ∃ (a : Nat → List Nat → V) (s : HistoryModel V xs final (basisNames xs) a env),
+      s.Ready ∧ s.NestedReady := by
   obtain ⟨initial,initialCover⟩ := modeled V
   suffices fold : ∀ {prior before}, Admits prior before → ∀ {rest}, xs.reverse = prior.reverse ++ rest →
       ∃ (a : Nat → List Nat → V) (chosen : List (ConLeche.ConstantVal × (List Nat → V)))
         (s : HistoryModel V prior before (basisNames xs) a env),
-        ChosenAt V prior a chosen ∧ SequentialAxioms V rest prior chosen ∧ s.Ready ∧ Keeps env s.env by
-    obtain ⟨a,_,s,_,_,ready,_⟩ := fold hist (rest := []) (by simp)
-    exact ⟨a,s,ready⟩
+        ChosenAt V prior a chosen ∧ SequentialAxioms V rest prior chosen ∧
+          s.Ready ∧ s.NestedReady ∧ Keeps env s.env by
+    obtain ⟨a,_,s,_,_,ready,nready,_⟩ := fold hist (rest := []) (by simp)
+    exact ⟨a,s,ready,nready⟩
   intro prior before step
   induction step with
   | empty =>
@@ -125,19 +142,17 @@ theorem buildPublicSequential {V : Type _} [ConLeche.SetTheory V] {xs : List Dec
     have eq : xs.reverse = rest := order
     exact ⟨fun _ _ => ConLeche.SetTheory.empty,[],HistoryModel.empty (fun _ _ => historyNamesInjective hist _) _
       initial initialCover,(fun _ h => nomatch h),(by rw [← eq]; exact ax),
-      (fun _ h => nomatch h),fun _ _ found => found⟩
+      (fun _ h => nomatch h),(fun _ h => nomatch h),fun _ _ found => found⟩
   | @point prior before after p prev _ step ih =>
     intro rest order
     have suffix := prefixSuffix order
     have prevOrder : xs.reverse = prior.reverse ++ .point p :: rest := by
       simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using order
-    obtain ⟨a,chosen,s,track,next,ready,basis⟩ := ih prevOrder
+    obtain ⟨a,chosen,s,track,next,ready,nready,basis⟩ := ih prevOrder
     have priorSuffix : prior <:+ xs := (List.suffix_cons _ _).trans suffix
-    have priorNoNested : NoNested prior := by
-      intro b mem
-      obtain ⟨left,eq⟩ := priorSuffix
-      exact noNested b (eq ▸ List.mem_append_right left mem)
-    have unprotected := priorNoNested.unprotected
+    have priorUnprotected : NestedUnprotected prior := fun b mem => unprotected b (priorSuffix.subset mem)
+    have publicModel := s.toPublicNested V prev priorUnprotected ready
+      (fun q h => (nready q h).1) (fun q h => (nready q h).2)
     have pinnedPrior : PinnedNames prior (basisNames xs) := fun _ _ hit keep =>
       historyNamesOnPrefix hist priorSuffix _ hit (List.mem_append_left _ keep)
     have advance (v : Nat → List Nat → V) (m : HistoryModel V prior before (basisNames xs) v env)
@@ -174,7 +189,7 @@ theorem buildPublicSequential {V : Type _} [ConLeche.SetTheory V] {xs : List Dec
         (soundPt : p.name = ConLeche.quotSoundName → ∀ vs, vs.length = p.universes → v vs = ptLeaf V vs) :
         ∃ a' : Nat → List Nat → V, (∀ q, Declaration.point q ∈ prior → a' q.index = a q.index) ∧
           a' p.index = v ∧ ∃ s' : HistoryModel V (.point p :: prior) after (basisNames xs) a' env,
-            s'.Ready ∧ Keeps env s'.env := by
+            s'.Ready ∧ s'.NestedReady ∧ Keeps env s'.env := by
       have fresh : Fresh before p.index := by cases step; assumption
       have old (q : Point) (mem : Declaration.point q ∈ prior) :
           (fun i => if i = p.index then v else a i) q.index = a q.index := by
@@ -184,6 +199,7 @@ theorem buildPublicSequential {V : Type _} [ConLeche.SetTheory V] {xs : List Dec
       suffices built : Nonempty (model.Extension (.point p :: prior) after) by
         obtain ⟨ex⟩ := built
         exact ⟨ex.after,ready.cons ex.keep ex.agree (by intro _ impossible; cases impossible),
+          nready.cons ex.keep ex.agree (by intro _ impossible; cases impossible),
           fun k c found => ex.keep k c (basis k c found)⟩
       refine advance _ model ?_ ?_
       · intro sound isAxiom
@@ -199,11 +215,11 @@ theorem buildPublicSequential {V : Type _} [ConLeche.SetTheory V] {xs : List Dec
         have matched : Reserved.pointMatches (canonical prior) p = true := by
           cases step with | admit _ auth => exact auth protectedName
         exact ⟨nonstandard.1,.inr (.inr ⟨sound,matched⟩)⟩
-      obtain ⟨v,typed,remaining⟩ := next _ (s.toPublic V prev priorNoNested ready) (chosenAgrees s prev track)
-      obtain ⟨a',same,here,installed,reads,keeps⟩ := install v
-        (fun _ _ => choiceMembership prev step _ unprotected pinnedPrior _ v typed)
+      obtain ⟨v,typed,remaining⟩ := next _ publicModel (chosenAgrees s prev track)
+      obtain ⟨a',same,here,installed,reads,nreads,keeps⟩ := install v
+        (fun _ _ => choiceMembership prev step _ priorUnprotected pinnedPrior _ v typed)
         (fun sound => (notSound sound).elim)
-      refine ⟨a',_ :: chosen,installed,?_,remaining,reads,keeps⟩
+      refine ⟨a',_ :: chosen,installed,?_,remaining,reads,nreads,keeps⟩
       intro c hc
       rcases List.mem_cons.mp hc with rfl | old
       · exact ⟨p,List.mem_cons_self,nonstandard.1,rfl,by simp [inputValue,universeNames_length],here.symm⟩
@@ -215,23 +231,25 @@ theorem buildPublicSequential {V : Type _} [ConLeche.SetTheory V] {xs : List Dec
       · have std : StandardAxiom prior p :=
           Classical.byContradiction fun no => nonstandard ⟨isAxiom,no⟩
         by_cases sound : p.name = ConLeche.quotSoundName
-        · obtain ⟨a',same,_,installed,reads,keeps⟩ := install (fun vs => ptLeaf V vs) (fun no => (no sound).elim)
+        · obtain ⟨a',same,_,installed,reads,nreads,keeps⟩ :=
+            install (fun vs => ptLeaf V vs) (fun no => (no sound).elim)
             (fun _ _ _ => rfl)
-          refine ⟨a',chosen,installed,?_,next',reads,keeps⟩
+          refine ⟨a',chosen,installed,?_,next',reads,nreads,keeps⟩
           intro c hc
           obtain ⟨q,mem,ax,name,len,eq⟩ := track c hc
           exact ⟨q,List.mem_cons_of_mem _ mem,ax,name,len,eq.trans (same q mem).symm⟩
         · obtain ⟨v,typed⟩ := PublicStandard.standardAxiom_realizer V _ prior p
-            (s.toPublic V prev priorNoNested ready) (s.publicEqDenotation V prev unprotected) std sound
-          have member := choiceMembership prev step _ unprotected pinnedPrior _ v typed
-          obtain ⟨a',same,_,installed,reads,keeps⟩ := install v (fun _ _ => member) (fun eq => (sound eq).elim)
-          refine ⟨a',chosen,installed,?_,next',reads,keeps⟩
+            publicModel (s.publicEqDenotation V prev priorUnprotected) std sound
+          have member := choiceMembership prev step _ priorUnprotected pinnedPrior _ v typed
+          obtain ⟨a',same,_,installed,reads,nreads,keeps⟩ :=
+            install v (fun _ _ => member) (fun eq => (sound eq).elim)
+          refine ⟨a',chosen,installed,?_,next',reads,nreads,keeps⟩
           intro c hc
           obtain ⟨q,mem,ax,name,len,eq⟩ := track c hc
           exact ⟨q,List.mem_cons_of_mem _ mem,ax,name,len,eq.trans (same q mem).symm⟩
-      · obtain ⟨a',same,_,installed,reads,keeps⟩ := install (a p.index) (fun _ h => (isAxiom h).elim)
+      · obtain ⟨a',same,_,installed,reads,nreads,keeps⟩ := install (a p.index) (fun _ h => (isAxiom h).elim)
           (fun sound => (isAxiom (s.quotSoundRecord step sound).1).elim)
-        refine ⟨a',chosen,installed,?_,next',reads,keeps⟩
+        refine ⟨a',chosen,installed,?_,next',reads,nreads,keeps⟩
         intro c hc
         obtain ⟨q,mem,ax,name,len,eq⟩ := track c hc
         exact ⟨q,List.mem_cons_of_mem _ mem,ax,name,len,eq.trans (same q mem).symm⟩
@@ -239,10 +257,11 @@ theorem buildPublicSequential {V : Type _} [ConLeche.SetTheory V] {xs : List Dec
     intro rest order
     have prevOrder : xs.reverse = prior.reverse ++ .quotient d :: rest := by
       simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using order
-    obtain ⟨a,chosen,s,track,next,ready,basis⟩ := ih prevOrder
+    obtain ⟨a,chosen,s,track,next,ready,nready,basis⟩ := ih prevOrder
     obtain ⟨ex⟩ := HistoryModel.quotientAtExtension (base := env) hist (prefixSuffix order) s prev step
     refine ⟨a,chosen,ex.after,?_,(by simpa only [SequentialAxioms] using next),
       ready.cons ex.keep ex.agree (by intro _ impossible; cases impossible),
+      nready.cons ex.keep ex.agree (by intro _ impossible; cases impossible),
       fun k c found => ex.keep k c (basis k c found)⟩
     intro c hc
     obtain ⟨q,mem,ax,name,len,eq⟩ := track c hc
@@ -251,17 +270,40 @@ theorem buildPublicSequential {V : Type _} [ConLeche.SetTheory V] {xs : List Dec
     intro rest order
     have prevOrder : xs.reverse = prior.reverse ++ .family b :: rest := by
       simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using order
-    obtain ⟨a,chosen,s,track,next,ready,basis⟩ := ih prevOrder
+    obtain ⟨a,chosen,s,track,next,ready,nready,basis⟩ := ih prevOrder
     obtain ⟨ex,reading⟩ := families a (prefixSuffix order) prev fresh names auth step s basis
     refine ⟨a,chosen,ex.after,?_,(by simpa only [SequentialAxioms] using next),
       ready.cons ex.keep ex.agree (fun _ eq => (Declaration.family.inj eq).symm ▸ reading),
+      nready.cons ex.keep ex.agree (by intro _ impossible; cases impossible),
       fun k c found => ex.keep k c (basis k c found)⟩
     intro c hc
     obtain ⟨q,mem,ax,name,len,eq⟩ := track c hc
     exact ⟨q,List.mem_cons_of_mem _ mem,ax,name,len,eq⟩
 
-  | nested _ _ _ _ _ _ _ =>
+  | @nested prior after p c shadow layout aux prev sources _ _ _ step ih =>
     intro rest order
-    exact (noNested.rejectSuffix (prefixSuffix order)).elim
+    have prevOrder : xs.reverse = prior.reverse ++ .nested p :: rest := by
+      simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using order
+    obtain ⟨a,chosen,s,track,next,ready,nready,basis⟩ := ih prevOrder
+    obtain ⟨ex,reading⟩ := nested a (prefixSuffix order) prev sources step s basis nready
+    refine ⟨a,chosen,ex.after,?_,(by simpa only [SequentialAxioms] using next),
+      ready.cons ex.keep ex.agree (by intro _ impossible; cases impossible),
+      nready.cons ex.keep ex.agree (fun _ eq => (Declaration.nested.inj eq).symm ▸ reading),
+      fun k ci found => ex.keep k ci (basis k ci found)⟩
+    intro r hr
+    obtain ⟨q,mem,ax,name,len,eq⟩ := track r hr
+    exact ⟨q,List.mem_cons_of_mem _ mem,ax,name,len,eq⟩
+
+/-- Existing covered histories do not need a nested installer. -/
+theorem buildPublicSequential {V : Type _} [ConLeche.SetTheory V] {xs : List Declaration}
+    {final : Families.Context} (hist : Admits xs final) (ax : AxiomHypothesis V xs)
+    (points : ∀ p, Declaration.point p ∈ xs → p.name ∈ Reserved.protectedNames → p.name ∈ PointNames)
+    (families : ∀ a, PublicFamilyExtensions V xs a) (noNested : NoNested xs) :
+    ∃ (a : Nat → List Nat → V) (s : HistoryModel V xs final (basisNames xs) a env), s.Ready := by
+  have unused : ∀ a, PublicNestedExtensions V xs a := by
+    intro a prior p c shadow layout aux after suffix
+    exact (noNested.rejectSuffix suffix).elim
+  obtain ⟨a,s,ready,_⟩ := buildPublicSequentialWithNested hist ax points families unused noNested.unprotected
+  exact ⟨a,s,ready⟩
 
 end VLean.TermAdmission.SmallBasis
