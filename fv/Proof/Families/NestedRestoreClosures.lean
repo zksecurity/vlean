@@ -908,4 +908,86 @@ theorem restoredRule_reopen (n : Names) {B k body : Expr} {P rest params : List 
   obtain ⟨ρ₁, ρ₂, p₁, p₂, hx, hu⟩ := rule_reopen_agree n hk0 hres h₂ o₁ o₂ hlen i₀
   exact ⟨mid, ρ₁, ρ₂, h₁, h₂, p₁, p₂, hx, hu⟩
 
+/-! ## Absent terms restore to themselves -/
+
+theorem occurs_pi_inv' {a b : Expr} {bl : List Expr} {x : Bool} (h : Occurs (.pi a b) bl x) :
+    ∃ l r, Occurs a bl l ∧ Occurs b bl r ∧ x = (l || r) := by
+  cases h with
+  | occurs_leaf _ _ leaf => simp [occurrenceLeaf] at leaf
+  | occurs_pi _ _ _ l r first second => exact ⟨l, r, first, second, rfl⟩
+
+theorem occurs_pi_inv {a b : Expr} {bl : List Expr} (h : Occurs (.pi a b) bl false) :
+    Occurs a bl false ∧ Occurs b bl false := by
+  obtain ⟨l, r, hl, hr, he⟩ := occurs_pi_inv' h
+  cases l <;> cases r
+  · exact ⟨hl, hr⟩
+  all_goals exact absurd he (by decide)
+
+theorem occurs_let_inv' {a v b : Expr} {bl : List Expr} {x : Bool} (h : Occurs (.letE a v b) bl x) :
+    ∃ l r w, Occurs a bl l ∧ Occurs b bl r ∧ Occurs v bl w ∧ x = (l || r || w) := by
+  cases h with
+  | occurs_leaf _ _ leaf => simp [occurrenceLeaf] at leaf
+  | occurs_let _ _ _ _ l r w first second val => exact ⟨l, r, w, first, second, val, rfl⟩
+
+theorem occurs_let_inv {a v b : Expr} {bl : List Expr} (h : Occurs (.letE a v b) bl false) :
+    Occurs a bl false ∧ Occurs v bl false ∧ Occurs b bl false := by
+  obtain ⟨l, r, w, hl, hr, hw, he⟩ := occurs_let_inv' h
+  cases l <;> cases r <;> cases w
+  · exact ⟨hl, hw, hr⟩
+  all_goals exact absurd he (by decide)
+
+theorem occurs_proj_inv' {c i : Nat} {a : Expr} {bl : List Expr} {x : Bool}
+    (h : Occurs (.proj c i a) bl x) : Occurs a bl x := by
+  cases h with
+  | occurs_leaf _ _ leaf => simp [occurrenceLeaf] at leaf
+  | occurs_proj _ _ _ _ _ target => exact target
+
+theorem occurs_spine_head {e h : Expr} {args : List Expr} (sp : Spine e h args) {bl : List Expr}
+    (oc : Occurs e bl false) : Occurs h bl false := by
+  induction sp with
+  | spine_head e _ => exact oc
+  | spine_app f a h args fn ih => exact ih (occurs_app_inv oc).1
+
+theorem occurs_head_const_false {bl : List Expr} {i : Nat} {us : List Level}
+    (oc : Occurs (.const i us) bl false) (hm : Expr.const i [] ∈ bl) : False :=
+  indMember_notin (occurs_const_inv oc) rfl i [] hm rfl
+
+/-- **An absent term restores to itself.** If no head of the restoration occurs in `e`, every
+restoration of `e` is `e`: the alias, former and constructor cases need such a head, the other
+cases are structural, and free-variable annotations are never read. -/
+theorem Restore.identity_of_absent {r : Restoration} {params : List Expr} {e e' : Expr}
+    (h : Restore r params e e') (oc : Occurs e r.heads false) : e' = e := by
+  induction h with
+  | plain e absent => rfl
+  | alias i j us pair =>
+    exfalso
+    refine occurs_head_const_false oc ?_
+    simp only [Restoration.heads, List.mem_map, List.mem_append]
+    exact ⟨i, Or.inl ⟨(i, j), pair, rfl⟩, rfl⟩
+  | former e rebuilt a us rest member spine inst =>
+    exfalso
+    refine occurs_head_const_false (occurs_spine_head spine oc) ?_
+    simp only [Restoration.heads, List.mem_map, List.mem_append]
+    exact ⟨_, Or.inr (mem_auxSlots_former member), rfl⟩
+  | ctor e rebuilt a j k old us oldLevels oldParams rest member shadowAt sourceAt spine inst
+      sourceSp =>
+    exfalso
+    refine occurs_head_const_false (occurs_spine_head spine oc) ?_
+    simp only [Restoration.heads, List.mem_map, List.mem_append]
+    exact ⟨_, Or.inr (mem_auxSlots_ctor member shadowAt), rfl⟩
+  | app a b a' b' head args spine ordinary left right ihl ihr =>
+    obtain ⟨o1, o2⟩ := occurs_app_inv oc
+    rw [ihl o1, ihr o2]
+  | pi a b a' b' left right ihl ihr =>
+    obtain ⟨o1, o2⟩ := occurs_pi_inv oc
+    rw [ihl o1, ihr o2]
+  | lam a b a' b' left right ihl ihr =>
+    obtain ⟨o1, o2⟩ := occurs_lam_inv oc
+    rw [ihl o1, ihr o2]
+  | letE a v b a' v' b' ty val body ihty ihval ihbody =>
+    obtain ⟨o1, o2, o3⟩ := occurs_let_inv oc
+    rw [ihty o1, ihval o2, ihbody o3]
+  | proj i j a a' target ih =>
+    rw [ih (occurs_proj_inv' oc)]
+
 end VLean.Families.NestedRestoreClosures
