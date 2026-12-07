@@ -74,6 +74,42 @@ theorem recReads {E : Env} (keep : Keeps CertificatePrelude.environment E) :
     exact ruleReadsB_of_firstReads (keep _ _ stepInfo) (by decide +kernel)
   | k + 2 => contradiction
 
+open ReservedNatLeShape in
+/-- The step constructor's own family occurs in a field domain, so no nonrecursive arm admits it. -/
+theorem recursive {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b : Block} {m : Member}
+    {prior : List Core.Admission.Declaration} {refl step : Constructor} {nat sc : Nat}
+    (family : IndexedMember roles ann before b m) (ident : LeIdentity prior b m refl step nat sc)
+    (plain : ann m.former.index ≠ some 2) : False := by
+  obtain ⟨result,l,ps,is,pds,ids,minors,motiveDepth,majorDepth,shifted,terminal,motiveType,erasure,
+    opening,elim,nm,ne,constructors,rec⟩ := family.shape
+  have uni : universes b.numUniverses b.large.toNat = [] := by simp [universes,ident.universes]
+  have ps1 : ps.length = 1 := opening.paramCount.trans ident.params
+  have two : m.ctors.length = 2 := by rw [ident.ctors]; rfl
+  obtain ⟨mR,mS,rfl⟩ : ∃ a c, minors = [a,c] := by
+    match minors, nm.trans two with
+    | [a,c], _ => exact ⟨a,c,rfl⟩
+  obtain ⟨eR,eS,rfl⟩ : ∃ a c, erasure = [a,c] := by
+    match erasure, ne.trans two with
+    | [a,c], _ => exact ⟨a,c,rfl⟩
+  have cert := constructors 1 step mS eS (by simp [ident.ctors]) rfl rfl
+  obtain ⟨_,shC,fieldsC,pdsC,domsC,riC,minorDepth,minorType,sortsC,openC,fsorts,minorC,_⟩ := cert
+  have shiftC := openC.shift
+  rw [ident.stepType,uni] at shiftC
+  have shEqC := linstId shiftC (stepPlain nat sc m.former.index)
+  have teleC := openC.telescope
+  rw [shEqC,uni,ps1] at teleC
+  obtain ⟨d,X,d2,d3,hxs,hds,hz⟩ := opensStepLe teleC plain
+    (Core.Families.appsNotPi (by rfl) _)
+  have size := openC.paramCount
+  have len : pdsC.length = 1 := size.trans ps1
+  obtain ⟨x0,rfl⟩ := List.length_eq_one_iff.mp len
+  simp only [List.singleton_append,List.cons.injEq] at hds
+  obtain ⟨_,hdoms⟩ := hds
+  have indep := openC.independentDomains
+  have mem : leApp m.former.index (.fvar d X) (.fvar d2 (.const nat [])) ∈ [x0] ++ domsC := by
+    rw [hdoms]; simp
+  exact occursApp2 (indep _ mem)
+
 end NatLe
 
 end VLean.TermAdmission.CertificateIndexed
