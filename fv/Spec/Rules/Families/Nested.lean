@@ -242,7 +242,7 @@ structure Certificate (roles : Roles) (ann : Nat → Option Nat) (c : Compiler)
   -- The auxiliary rule's key is a prior constructor read by nested-copy-ctor.
   sourceTypes : ∀ r ∈ p.auxiliary, ∀ item ∈ r.rules,
     ∃ u t q, c.before.1.constType item.ctor u t q
-  -- rule/family.rs:21–56 (first stage) and rule/nested/map.rs:32–45.
+  -- rule/family.rs:21–42 (first stage) and rule/nested/publish.rs:396–403.
   formers : ∀ m ∈ p.original.members, Occurs m.former.type c.heads false ∧
     PublicSyntax c p.original.numUniverses m.former.type ∧
     ∃ l, HasSort (p.columns (shadowChecking c shadow) roles) m.former.type l

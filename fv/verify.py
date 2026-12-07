@@ -23,13 +23,15 @@ os.chdir(Path(__file__).resolve().parent)
 root = Path.cwd()
 
 # The nested rules are a term-level mirror, reviewed independently of the
-# semantic coverage. Pin the Rust rule bodies and the slot/name boundaries
-# they use so changes there require re-inspection.
+# semantic coverage. Pin the rule bodies, including the shared typing and
+# reduction rules read by nested stages, and the slot and interface checks.
 nested_sources = {
     *(f"crates/vlean-circuit/src/rule/nested/{name}.rs" for name in
       ("scan", "expand", "group", "map", "restore", "recursor", "publish")),
-    *(f"crates/vlean-circuit/src/{name}.rs" for name in
-      ("rule/nested", "rule/family", "rule", "names", "store")),
+    *(f"crates/vlean-circuit/src/rule/{name}.rs" for name in
+      ("constructor", "family", "guard", "inductive", "natural", "nested", "order", "power",
+       "product", "projection", "quotient", "shift", "simplify", "string", "structure")),
+    *(f"crates/vlean-circuit/src/{name}.rs" for name in ("interface", "names", "rule", "store")),
 }
 pins = read_json(root / "nested-rule-sources.json")
 require(set(pins) == nested_sources, "Unexpected nested rule source pin members")
