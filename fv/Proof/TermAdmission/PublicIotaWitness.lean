@@ -395,102 +395,86 @@ theorem iotaRight : ConLeche.iotaEqOf ⟨recN,[p0],recType⟩ 3 3 1 ⟨rightN,0,
 
 
 open ConLeche.SetTheory ConLeche.SetModel in
-theorem recLeft (V : Type _) [ConLeche.SetTheory V] {model : ConLeche.Name → List Nat → V}
+/-- The typing clauses of the former and the constructors. -/
+theorem choiceFacts (V : Type _) [ConLeche.SetTheory V] {model : ConLeche.Name → List Nat → V}
     (hm : ConLeche.IsModel V model (· ∈ records)) :
-    let A := model choiceN []
-    let motive : V := lamV A fun _ => A
-    app (app (app (app (model recN [1]) motive) (model rightN [])) (model leftN [])) (model leftN []) =
-      model rightN [] := by
-  intro A motive
-  have F : A ∈ˢ (univ 1 : V) := by
-    have := hm.mem_of_hasRecord hasFormer [] rfl
+    model choiceN [] ∈ˢ (univ 1 : V) ∧ model leftN [] ∈ˢ model choiceN [] ∧
+      model rightN [] ∈ˢ model choiceN [] := by
+  refine ⟨?_,?_,?_⟩
+  · have := hm.mem_of_hasRecord hasFormer [] rfl
     simpa [ConLeche.Expr.eval, ConLeche.Level.eval] using this
-  have L : model leftN [] ∈ˢ A := by
-    have := hm.mem_of_hasRecord hasLeft [] rfl
+  · have := hm.mem_of_hasRecord hasLeft [] rfl
     simpa [ConLeche.Expr.eval, ch] using this
-  have R : model rightN [] ∈ˢ A := by
-    have := hm.mem_of_hasRecord hasRight [] rfl
+  · have := hm.mem_of_hasRecord hasRight [] rfl
     simpa [ConLeche.Expr.eval, ch] using this
-  have hmot : motive ∈ˢ piV A (fun _ => (univ 1 : V)) :=
-    lamV_mem (fun _ _ => F) (fun _ _ => IsTy_of_mem_univ (univ_mem_univ 1))
-  have T := hm.mem_of_hasRecord hasRec [1] rfl
-  simp only [recType, motiveType, ch, lf, rt, lvl, ConLeche.Expr.eval, ConLeche.Level.eval, ConLeche.Level.assign,
-    ConLeche.push, List.map_nil, List.map_cons, p0, ite_true] at T
-  have e1 : app motive (model leftN []) = A := app_lamV L
-  have e2 : app motive (model rightN []) = A := app_lamV R
-  have T1 := app_mem_piV T hmot
-  rw [e1] at T1
-  have T2 := app_mem_piV T1 R
-  rw [e2] at T2
-  have T3 := app_mem_piV T2 L
-  have T4 := app_mem_piV T3 L
-  rw [e1] at T4
-  -- the stored rule
-  have rule := (hm choiceRec choiceRec_mem [1] rfl).2 0 ⟨leftN,0,.plain,rhsLeft⟩ rfl
-  obtain ⟨x,hx⟩ := rule _ iotaLeft
-  simp only [iotaStatement, motiveType, ch, lf, rt, lvl, rhsLeft, ConLeche.Expr.eval, ConLeche.Level.eval,
-    ConLeche.Level.assign, ConLeche.push, List.map_nil, List.map_cons, p0, ite_true] at hx
-  have lv : ConLeche.Level.assign choiceRec.toConstantVal.levelParams [1] (ConLeche.Name.anonymous.num 0) = 1 := by
-    decide
-  rw [lv] at hx
-  have h1 := app_mem_piV hx hmot
-  have R' : model rightN [] ∈ˢ app motive (model leftN []) := by rw [e1]; exact R
-  have L' : model leftN [] ∈ˢ app motive (model rightN []) := by rw [e2]; exact L
-  have h2 := app_mem_piV h1 R'
-  have h3 := app_mem_piV h2 L'
-  rw [e1, app_lamV hmot, app_lamV R', app_lamV L'] at h3
-  rw [hm.eq_eqv declaresEq F T4 R] at h3
-  exact eq_of_mem_eqv h3
-
 
 open ConLeche.SetTheory ConLeche.SetModel in
-theorem recRight (V : Type _) [ConLeche.SetTheory V] {model : ConLeche.Name → List Nat → V}
-    (hm : ConLeche.IsModel V model (· ∈ records)) :
-    let A := model choiceN []
-    let motive : V := lamV A fun _ => A
-    app (app (app (app (model recN [1]) motive) (model rightN [])) (model leftN [])) (model rightN []) =
-      model leftN [] := by
-  intro A motive
-  have F : A ∈ˢ (univ 1 : V) := by
-    have := hm.mem_of_hasRecord hasFormer [] rfl
-    simpa [ConLeche.Expr.eval, ConLeche.Level.eval] using this
-  have L : model leftN [] ∈ˢ A := by
-    have := hm.mem_of_hasRecord hasLeft [] rfl
-    simpa [ConLeche.Expr.eval, ch] using this
-  have R : model rightN [] ∈ˢ A := by
-    have := hm.mem_of_hasRecord hasRight [] rfl
-    simpa [ConLeche.Expr.eval, ch] using this
-  have hmot : motive ∈ˢ piV A (fun _ => (univ 1 : V)) :=
-    lamV_mem (fun _ _ => F) (fun _ _ => IsTy_of_mem_univ (univ_mem_univ 1))
-  have T := hm.mem_of_hasRecord hasRec [1] rfl
+/-- **The recursor at a constant motive.** For any `B` in the universe `u` and minors `b₁ b₂ ∈ B`,
+`Choice.rec.{u} (fun _ => B) b₁ b₂` takes the constructor `cn` to its own minor `b`. The proof
+reads the stored rule's ι equation and turns its member of `Eq` into an equality. -/
+theorem recGen (V : Type _) [ConLeche.SetTheory V] {model : ConLeche.Name → List Nat → V}
+    (hm : ConLeche.IsModel V model (· ∈ records)) (u : Nat) (B b₁ b₂ : V)
+    (hB : B ∈ˢ (univ u : V)) (h₁ : b₁ ∈ˢ B) (h₂ : b₂ ∈ˢ B)
+    (i : Nat) (cn : ConLeche.Name) (rhs : CE) (b : V)
+    (shape : (i = 0 ∧ cn = leftN ∧ rhs = rhsLeft ∧ b = b₁) ∨
+      (i = 1 ∧ cn = rightN ∧ rhs = rhsRight ∧ b = b₂))
+    (hc : model cn [] ∈ˢ model choiceN []) :
+    let motive : V := lamV (model choiceN []) fun _ => B
+    app (app (app (app (model recN [u]) motive) b₁) b₂) (model cn []) = b := by
+  intro motive
+  obtain ⟨-,L,R⟩ := choiceFacts V hm
+  have hmot : motive ∈ˢ piV (model choiceN []) (fun _ => (univ u : V)) :=
+    lamV_mem (fun _ _ => hB) (fun _ _ => IsTy_of_mem_univ (univ_mem_univ u))
+  have T := hm.mem_of_hasRecord hasRec [u] rfl
   simp only [recType, motiveType, ch, lf, rt, lvl, ConLeche.Expr.eval, ConLeche.Level.eval, ConLeche.Level.assign,
     ConLeche.push, List.map_nil, List.map_cons, p0, ite_true] at T
-  have e1 : app motive (model leftN []) = A := app_lamV L
-  have e2 : app motive (model rightN []) = A := app_lamV R
+  have e1 : app motive (model leftN []) = B := app_lamV L
+  have e2 : app motive (model rightN []) = B := app_lamV R
+  have ec : app motive (model cn []) = B := app_lamV hc
   have T1 := app_mem_piV T hmot
   rw [e1] at T1
-  have T2 := app_mem_piV T1 R
+  have T2 := app_mem_piV T1 h₁
   rw [e2] at T2
-  have T3 := app_mem_piV T2 L
-  have T4 := app_mem_piV T3 R
-  rw [e2] at T4
-  -- the stored rule
-  have rule := (hm choiceRec choiceRec_mem [1] rfl).2 1 ⟨rightN,0,.plain,rhsRight⟩ rfl
-  obtain ⟨x,hx⟩ := rule _ iotaRight
-  simp only [iotaStatement, motiveType, ch, lf, rt, lvl, rhsRight, ConLeche.Expr.eval, ConLeche.Level.eval,
-    ConLeche.Level.assign, ConLeche.push, List.map_nil, List.map_cons, p0, ite_true] at hx
-  have lv : ConLeche.Level.assign choiceRec.toConstantVal.levelParams [1] (ConLeche.Name.anonymous.num 0) = 1 := by
-    decide
-  rw [lv] at hx
-  have h1 := app_mem_piV hx hmot
-  have R' : model rightN [] ∈ˢ app motive (model leftN []) := by rw [e1]; exact R
-  have L' : model leftN [] ∈ˢ app motive (model rightN []) := by rw [e2]; exact L
-  have h2 := app_mem_piV h1 R'
-  have h3 := app_mem_piV h2 L'
-  rw [e2, app_lamV hmot, app_lamV R', app_lamV L'] at h3
-  rw [hm.eq_eqv declaresEq F T4 L] at h3
-  exact eq_of_mem_eqv h3
+  have T3 := app_mem_piV T2 h₂
+  have T4 := app_mem_piV T3 hc
+  rw [ec] at T4
+  have b₁' : b₁ ∈ˢ app motive (model leftN []) := by rw [e1]; exact h₁
+  have b₂' : b₂ ∈ˢ app motive (model rightN []) := by rw [e2]; exact h₂
+  have lv : ConLeche.Level.assign choiceRec.toConstantVal.levelParams [u] (ConLeche.Name.anonymous.num 0) = u := by
+    simp [choiceRec,ConLeche.ConstantInfo.toConstantVal,ConLeche.Level.assign,p0]
+  have hb : b ∈ˢ B := by rcases shape with ⟨-,-,-,rfl⟩ | ⟨-,-,-,rfl⟩ <;> assumption
+  have rule : ([⟨leftN,0,.plain,rhsLeft⟩,⟨rightN,0,.plain,rhsRight⟩] : List ConLeche.RecRule)[i]? =
+      some ⟨cn,0,.plain,rhs⟩ := by
+    rcases shape with ⟨rfl,rfl,rfl,-⟩ | ⟨rfl,rfl,rfl,-⟩ <;> rfl
+  have iota : ConLeche.iotaEqOf ⟨recN,[p0],recType⟩ 3 3 i ⟨cn,0,.plain,rhs⟩ =
+      some (iotaStatement (.const cn []) rhs) := by
+    rcases shape with ⟨rfl,rfl,rfl,-⟩ | ⟨rfl,rfl,rfl,-⟩ <;> first | exact iotaLeft | exact iotaRight
+  obtain ⟨x,hx⟩ := (hm choiceRec choiceRec_mem [u] rfl).2 i _ rule _ iota
+  rcases shape with ⟨rfl,rfl,rfl,rfl⟩ | ⟨rfl,rfl,rfl,rfl⟩ <;>
+  · simp only [iotaStatement, motiveType, ch, lf, rt, lvl, rhsLeft, rhsRight, ConLeche.Expr.eval,
+      ConLeche.Level.eval, ConLeche.Level.assign, ConLeche.push, List.map_nil, List.map_cons, p0,
+      ite_true] at hx
+    rw [lv] at hx
+    have h1 := app_mem_piV hx hmot
+    have h2 := app_mem_piV h1 b₁'
+    have h3 := app_mem_piV h2 b₂'
+    simp only [e1, e2, app_lamV hmot, app_lamV h₁, app_lamV h₂] at h3
+    rw [hm.eq_eqv declaresEq hB T4 hb] at h3
+    exact eq_of_mem_eqv h3
 
+open ConLeche.SetTheory ConLeche.SetModel in
+/-- The constructors are distinct in every public model. -/
+theorem constructors_ne (V : Type _) [ConLeche.SetTheory V] {model : ConLeche.Name → List Nat → V}
+    (hm : ConLeche.IsModel V model (· ∈ records)) : model leftN [] ≠ model rightN [] := by
+  intro same
+  obtain ⟨-,L,R⟩ := choiceFacts V hm
+  have B : (univ 0 : V) ∈ˢ univ 1 := univ_mem_univ 0
+  have z : (empty : V) ∈ˢ univ 0 := empty_mem_univ 0
+  have o : (unitSet : V) ∈ˢ univ 0 := unitSet_mem_univ 0
+  have l := recGen V hm 1 (univ 0) empty unitSet B z o 0 leftN rhsLeft empty (.inl ⟨rfl,rfl,rfl,rfl⟩) L
+  have r := recGen V hm 1 (univ 0) empty unitSet B z o 1 rightN rhsRight unitSet (.inr ⟨rfl,rfl,rfl,rfl⟩) R
+  rw [same] at l
+  exact not_mem_empty _ ((l.symm.trans r) ▸ pt_mem_unitSet)
 
 theorem covered : ∀ d ∈ history, Covered d := by
   intro d mem
@@ -527,7 +511,9 @@ theorem publicIotaWitness (V : Type _) [ConLeche.SetTheory V] :
       (∃ type k rules, rules.length = 2 ∧ C (.recInfo ⟨name.str "rec",[.num .anonymous 0],type⟩ 3 3 k rules)) ∧
       (∃ model, ConLeche.IsModel V model C) ∧
       ∀ model, ConLeche.IsModel V model C →
-        ∀ φ, ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ (call lf) =
+        ∀ φ, ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ lf ≠
+              ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ rt ∧
+            ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ (call lf) =
               ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ rt ∧
             ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ (call rt) =
               ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ lf := by
@@ -539,7 +525,14 @@ theorem publicIotaWitness (V : Type _) [ConLeche.SetTheory V] :
   · exact List.mem_of_getElem? (i := 5) rfl
   · exact ⟨_,_,_,rfl,List.mem_of_getElem? (i := 6) rfl⟩
   · intro model hm φ
-    exact ⟨by simpa [call,ch,lf,rt,recExpr,name,ConLeche.Expr.eval,ConLeche.Level.eval,recN,leftN,rightN,choiceN] using recLeft V hm,
-      by simpa [call,ch,lf,rt,recExpr,name,ConLeche.Expr.eval,ConLeche.Level.eval,recN,leftN,rightN,choiceN] using recRight V hm⟩
+    obtain ⟨F,L,R⟩ := choiceFacts V hm
+    have ne := constructors_ne V hm
+    have left := recGen V hm 1 (model choiceN []) (model rightN []) (model leftN []) F R L 0 leftN rhsLeft
+      (model rightN []) (.inl ⟨rfl,rfl,rfl,rfl⟩) L
+    have right := recGen V hm 1 (model choiceN []) (model rightN []) (model leftN []) F R L 1 rightN rhsRight
+      (model leftN []) (.inr ⟨rfl,rfl,rfl,rfl⟩) R
+    refine ⟨by simpa [ch,lf,rt,ConLeche.Expr.eval,leftN,rightN,choiceN] using ne,?_,?_⟩
+    · simpa [call,ch,lf,rt,recExpr,name,ConLeche.Expr.eval,ConLeche.Level.eval,recN,leftN,rightN,choiceN] using left
+    · simpa [call,ch,lf,rt,recExpr,name,ConLeche.Expr.eval,ConLeche.Level.eval,recN,leftN,rightN,choiceN] using right
 
 end VLean.TermAdmission.PublicIotaWitness
