@@ -436,4 +436,69 @@ theorem foldBody_shape {r : Restoration} {minor : Expr} {fields calls : List Exp
     exact CallShape.abstractAll (hc c₀ h₀) _ _
   · rw [absAllAt_apps, absAllAt_apps, hmeq]
 
+/-! ## Transfer to the restoration's own locals -/
+
+theorem lamsOf_inj : ∀ {ds ds' : List Expr} {b b' : Expr}, lamsOf ds b = lamsOf ds' b' →
+    ds.length = ds'.length → ds = ds' ∧ b = b'
+  | [], [], b, b', h, _ => ⟨rfl, by simpa [lamsOf] using h⟩
+  | a :: as, a' :: as', b, b', h, hl => by
+    simp only [lamsOf, List.foldr_cons, Expr.lam.injEq] at h
+    obtain ⟨rfl, h2⟩ := h
+    obtain ⟨rfl, rfl⟩ := lamsOf_inj (by simpa [lamsOf] using h2) (by simpa using hl)
+    exact ⟨rfl, rfl⟩
+  | [], _ :: _, _, _, _, hl => by simp at hl
+  | _ :: _, [], _, _, _, hl => by simp at hl
+
+theorem absAllAt_lamsOf :
+    ∀ (ds : List Nat) (off : Nat) (dsl : List Expr) (b : Expr),
+      ∃ dsl' : List Expr, dsl'.length = dsl.length ∧
+        absAllAt off ds (lamsOf dsl b) = lamsOf dsl' (absAllAt (off + dsl.length) ds b)
+  | [], off, dsl, b => ⟨dsl, rfl, rfl⟩
+  | d :: ds, off, dsl, b => by
+    obtain ⟨dsl₁, hl, h⟩ := absAllAt_lamsOf ds off dsl b
+    refine ⟨absDoms d (off + ds.length) dsl₁, by simp [absDoms_length, hl], ?_⟩
+    simp only [absAllAt, h, abstractLocal_lamsOf, hl]
+    rw [show off + ds.length + dsl.length = off + dsl.length + ds.length by omega]
+
+/-- **The restored rule's body has the shape `restore_rule_body` consumes.** The fold's rule
+`k` closes `B = (minor fields calls)` over `P ++ rest`; the restoration closes its own `body`
+over `params`, of the same count as `P`. Closing `B` over `rest` gives a `λ`-telescope over
+`BodyShape`, the closed rule `k` is the closure of that over `P`, and the same `k` is the closure
+of `body` over `params`; reading the abstraction back through the `params` gives `body` the same
+shape. No equality of `params` and `P` is used. -/
+theorem restoredRule_body_shape {r : Restoration} {B k body minor : Expr}
+    {fields calls P rest params : List Expr} (hB : B = apps (apps minor fields) calls)
+    (hfold : CloseLam Abs B (P ++ rest) k) (hres : CloseLam Abs body params k)
+    (nd : (rest.map localDepth).Nodup) (hm : minor ∈ rest) (hfs : ∀ f ∈ fields, f ∈ rest)
+    (hc : ∀ c ∈ calls, CallShape r c) (hlen : params.length = P.length) :
+    ∃ (ds : List Expr) (m : Nat) (F C : List Expr), body = lamsOf ds (apps (apps (.bvar m) F) C) ∧
+      ds.length = rest.length ∧ m < rest.length ∧ (∀ f ∈ F, ∃ i, i < rest.length ∧ f = .bvar i) ∧
+      ∀ c ∈ C, CallShape r c := by
+  obtain ⟨mid, h₁, h₂⟩ := closeLam_split hfold
+  have fvRest := closeLam_fvars h₁
+  have fvP := closeLam_fvars h₂
+  have fvParams := closeLam_fvars hres
+  have shape : BodyShape r rest.length (absAllAt 0 (rest.map localDepth) B) :=
+    hB ▸ foldBody_shape fvRest nd hm hfs hc
+  obtain ⟨dsM, hM, hMl⟩ := closeLamPub_eq_lamsOf rest B fvRest
+  rw [← closeLam_eq h₁] at hM
+  obtain ⟨dsP, hP, hPl⟩ := closeLamPub_eq_lamsOf P mid fvP
+  obtain ⟨dsA, hA, hAl⟩ := closeLamPub_eq_lamsOf params body fvParams
+  rw [← closeLam_eq h₂] at hP
+  rw [← closeLam_eq hres] at hA
+  rw [hM] at hP
+  obtain ⟨dsM', hl', hP2⟩ := absAllAt_lamsOf (P.map localDepth) 0 dsM
+    (absAllAt 0 (rest.map localDepth) B)
+  rw [hP2] at hP
+  obtain ⟨-, hX⟩ := lamsOf_inj (ds := dsA) (ds' := dsP) (hA.symm.trans hP) (by omega)
+  obtain ⟨dsl₀, Y₀, hbody, hl₀, hy₀⟩ := inv_absAllAt (params.map localDepth) hX
+  have hshape' : BodyShape r rest.length (absAllAt (0 + dsM.length) (P.map localDepth)
+      (absAllAt 0 (rest.map localDepth) B)) := by
+    rw [hMl]; exact shape.abstractAll _ _
+  rw [← hy₀] at hshape'
+  have hN : dsl₀.length = rest.length := by omega
+  have hY : BodyShape r rest.length Y₀ := BodyShape.of_abstractAll _ (by omega) hshape'
+  obtain ⟨m, F, C, hm', hF, hC, rfl⟩ := hY
+  exact ⟨dsl₀, m, F, C, hbody, hN, hm', hF, hC⟩
+
 end VLean.Families.NestedAbsInversion
