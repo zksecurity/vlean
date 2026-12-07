@@ -431,4 +431,86 @@ theorem ctorArity_admits {xs : List Declaration} {Γ : Context} (h : Admits xs �
     exact ctorArity_family ih _ _
   | nested _ _ _ _ _ step ih => exact ctorArity_nested step ih
 
+
+/-- Every non-plain rule of an installed recursor of the block names a constructor whose level
+count is the number of levels the rule records. This is the one reading of a nested rule that no
+installed-environment invariant supplies: it needs the typing of the major's domain. -/
+def FireLevels (n : Names) (E : ConLeche.Env) (p : PublicBlock) : Prop :=
+  ∀ x ∈ p.recursors, ∀ cv mi rp ik rs, E.find? (n.constant x.constant.index) =
+      some (.recInfo cv mi rp ik rs) →
+    ∀ rl ∈ rs, ∀ lvls, ((∃ pins, rl.fire = .nested lvls pins) ∨ rl.fire = .levels lvls) →
+      ∀ cvC np nf T, E.find? rl.ctor = some (.ctorInfo cvC np nf T) → lvls.length = cvC.levelParams.length
+
+theorem ctorOf_levels {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
+    (cert : Certificate roles ann c p shadow layout aux after)
+    (old : Agreements c.before.1 c.before.2 n E₀) (keep : Keeps E₀ E) (stored : StoredNested n E p)
+    (arity : CtorArity c.before) {k c' ord : Nat}
+    (link : (p.published (markPrivate c.before c.hidden) roles).2.ctorOf k c' ord)
+    {cvC cvT : ConLeche.ConstantVal} {np nf : Nat} {par : ConLeche.Name} {caps : ConLeche.IndCaps}
+    (hC : E.find? (n.constant k) = some (.ctorInfo cvC np nf par))
+    (hT : E.find? (n.constant c') = some (.indInfo cvT caps)) :
+    cvC.levelParams.length = cvT.levelParams.length := by
+  have arityA : CtorArity (p.published (markPrivate c.before c.hidden) roles) :=
+    cert.publication ▸ ctorArity_nested cert arity
+  obtain ⟨m,t₁,t₂,q₁,q₂,h₁,h₂⟩ := arityA k c' ord link
+  have lookup := FamilySoundness.NestedPublicLookups.published_typeLookup (roles := roles) keep stored
+    (fun i m q t h => old.environment.typeLookup i m q t h)
+  obtain ⟨ci₁,hit₁,len₁,-⟩ := lookup k m q₁ t₁ h₁
+  obtain ⟨ci₂,hit₂,len₂,-⟩ := lookup c' m q₂ t₂ h₂
+  rw [hC] at hit₁
+  rw [hT] at hit₂
+  obtain rfl := Option.some.inj hit₁
+  obtain rfl := Option.some.inj hit₂
+  exact len₁.trans len₂.symm
+
+
+theorem item_agreement {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
+    (cert : Certificate roles ann c p shadow layout aux after)
+    (old : Agreements c.before.1 c.before.2 n E₀) (owners : OwnersTyped c.before)
+    (keep : Keeps E₀ E) (stored : StoredNested n E p) (arity : CtorArity c.before)
+    (inj : ∀ i j, n.constant i = n.constant j → i = j)
+    (keys : ∀ x ∈ p.recursors, (x.rules.map (·.ctor)).Nodup) (fire : FireLevels n E p) :
+    let A := p.published (markPrivate c.before c.hidden) roles
+    ∀ r j f k rhs cv mi rp ik rs, A.2.recItem r j f k rhs →
+      E.find? (n.constant r) = some (.recInfo cv mi rp ik rs) →
+      ∃ rl, rs.find? (fun item => item.ctor == n.constant k) = some rl ∧ rl.nfields = f ∧
+        rl.rhs = term (declarationNames n cv.levelParams) id rhs ∧
+        ∀ c' ord cvC np nf cvT caps, A.2.ctorOf k c' ord →
+          E.find? (n.constant k) = some (.ctorInfo cvC np nf (n.constant c')) →
+          E.find? (n.constant c') = some (.indInfo cvT caps) →
+          ∀ us args, (ConLeche.recFireComparands rl np cv.levelParams us cvC.levelParams args rp).1.length =
+            cvT.levelParams.length := by
+  intro A r j f k rhs cv mi rp ik rs h hit
+  let B := markPrivate c.before c.hidden
+  rcases (FamilySoundness.NestedPublicLookups.published_recItem p B roles r j f k rhs).mp h with
+    h | h
+  · obtain ⟨hr,hk⟩ := owners.recItem r j f k rhs h
+    rw [kept_of_hasType old.environment keep hr] at hit
+    obtain ⟨rl,first,fields,body,levels⟩ := old.recursor.itemLookup r j f k rhs cv mi rp ik rs h hit
+    refine ⟨rl,first,fields,body,?_⟩
+    intro c' ord cvC np nf cvT caps link hC hT
+    rcases (FamilySoundness.NestedPublicLookups.published_ctorOf p B roles k c' ord).mp link with
+      link | ⟨m,hm,d,hd,-,rfl⟩
+    · have hc' : HasType c.before c' := (owners.ctorOf k c' ord link).2
+      rw [kept_of_hasType old.environment keep hk] at hC
+      rw [kept_of_hasType old.environment keep hc'] at hT
+      exact levels c' ord cvC np nf cvT caps link hC hT
+    · exact absurd (ctor_newIdx hm (List.mem_of_getElem? hd)) (old_not_new cert hk)
+  · obtain ⟨rl,first,fields,body⟩ := FamilySoundness.NestedPublicLookups.recItem_new stored inj keys h hit
+    refine ⟨rl,first,fields,body,?_⟩
+    intro c' ord cvC np nf cvT caps link hC hT us args
+    have hlen := ctorOf_levels cert old keep stored arity link hC hT
+    obtain ⟨x,hx,item,hitem,hxi,-,hk,-⟩ := h
+    have hrl := List.mem_of_find?_eq_some first
+    have hctor : rl.ctor = n.constant k := by simpa using List.find?_some first
+    rw [← hlen]
+    cases hf : rl.fire with
+    | plain => simp [ConLeche.recFireComparands,hf]
+    | nested lvls pins =>
+      have := fire x hx cv mi rp ik rs (hxi ▸ hit) rl hrl lvls (.inl ⟨pins,hf⟩) cvC np nf _ (hctor ▸ hC)
+      simp [ConLeche.recFireComparands,hf,this]
+    | levels lvls =>
+      have := fire x hx cv mi rp ik rs (hxi ▸ hit) rl hrl lvls (.inr hf) cvC np nf _ (hctor ▸ hC)
+      simp [ConLeche.recFireComparands,hf,this]
+
 end VLean.TermAdmission.NestedAgreements
