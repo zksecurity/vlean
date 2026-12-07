@@ -608,4 +608,322 @@ theorem pprodOfStep {roles : Roles} {ann : Nat → Option Nat} {before after : C
     rw [hp] at this
     exact absurd this (by decide)
 
+
+/-! OfNat -/
+
+def ofNatFormer (nt : Nat) : Expr :=
+  .pi (.sort (.succ (.param 0))) (.pi (.const nt []) (.sort (.succ (.param 0))))
+
+def ofNatCtor (nt f : Nat) : Expr :=
+  .pi (.sort (.succ (.param 0))) (.pi (.const nt []) (.pi (.bvar 1)
+    (.app (.app (.const f [.param 0]) (.bvar 2)) (.bvar 1))))
+
+theorem linstOfNatFormer {nt : Nat} {w : Level} {out : Expr} (h : LInst (ofNatFormer nt) [w] out) :
+    out = .pi (.sort (.succ w)) (.pi (.const nt []) (.sort (.succ w))) := by
+  cases h with
+  | linst_skip _ _ _ params => simp [ofNatFormer,exprLpb,lpb] at params
+  | linst_pi _ _ _ _ _ _ x y =>
+    rw [ReservedListShape.linstSortSucc x]
+    cases y with
+    | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+    | linst_pi _ _ _ _ _ _ x2 y2 =>
+      rw [NaturalGeneral.linstConst x2,ReservedListShape.linstSortSucc y2]
+
+theorem linstOfNatCtor {nt f : Nat} {w : Level} {out : Expr} (h : LInst (ofNatCtor nt f) [w] out) :
+    out = .pi (.sort (.succ w)) (.pi (.const nt []) (.pi (.bvar 1)
+      (.app (.app (.const f [w]) (.bvar 2)) (.bvar 1)))) := by
+  cases h with
+  | linst_skip _ _ _ params => simp [ofNatCtor,exprLpb,lpb] at params
+  | linst_pi _ _ _ _ _ _ x y =>
+    rw [ReservedListShape.linstSortSucc x]
+    cases y with
+    | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+    | linst_pi _ _ _ _ _ _ x2 y2 =>
+      rw [NaturalGeneral.linstConst x2]
+      cases y2 with
+      | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+      | linst_pi _ _ _ _ _ _ x3 y3 =>
+        rw [ReservedListShape.linstBvar x3]
+        cases y3 with
+        | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+        | linst_app _ _ _ _ _ _ u v =>
+          rw [ReservedListShape.linstBvar v]
+          cases u with
+          | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+          | linst_app _ _ _ _ _ _ u2 v2 =>
+            rw [ReservedListShape.linstConstParam u2,ReservedListShape.linstBvar v2]
+
+open ReservedListShape (noPiRed stripsSort instPlug) in
+theorem opensOfNatFormer {ann : Nat → Option Nat} {Γ : Context} {nt : Nat} {a s r : Level}
+    {xs ds : List Expr} {z : Expr}
+    (h : Opens ann Γ false 0 (.pi (.sort a) (.pi (.const nt []) (.sort s))) xs ds z)
+    (reach : Reduces Γ z (.sort r)) :
+    ∃ d1 d2, xs = [.fvar d1 (.sort a),.fvar d2 (.const nt [])] ∧ ds = [.sort a,.const nt []] ∧
+      z = .sort s := by
+  cases h with
+  | nil =>
+    rcases reach with h | h
+    · cases h
+    · exact (noPiRed h).elim
+  | pi head stripped _ _ _ _ _ inst tail =>
+    rcases head with h | ⟨_,red⟩
+    · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+      rw [stripsSort (stripped rfl)] at inst ⊢
+      rw [instPlug inst] at tail
+      simp only [Core.Families.Example.plug] at tail
+      cases tail with
+      | nil =>
+        rcases reach with h | h
+        · cases h
+        · exact (noPiRed h).elim
+      | pi head2 stripped2 _ _ _ _ _ inst2 tail2 =>
+        rcases head2 with h | ⟨_,red⟩
+        · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+          rw [NaturalGeneral.stripsConst (stripped2 rfl)] at inst2 ⊢
+          rw [instPlug inst2] at tail2
+          obtain ⟨rfl,rfl,rfl⟩ := NaturalGeneral.opensSort tail2
+          exact ⟨_,_,rfl,rfl,rfl⟩
+        · exact (noPiRed red).elim
+    · exact (noPiRed red).elim
+
+open ReservedListShape (stripsFvar instPlug) in
+theorem opensOfNatMk {ann : Nat → Option Nat} {Γ : Context} {nt f : Nat} {w : Level}
+    {xs ds : List Expr} {z : Expr}
+    (h : Opens ann Γ true 2 (.pi (.sort (.succ w)) (.pi (.const nt []) (.pi (.bvar 1)
+      (.app (.app (.const f [w]) (.bvar 2)) (.bvar 1))))) xs ds z) (ends : z.isPi = false) :
+    ∃ d1 X1 d2 X2 d3, xs = [.fvar d1 X1,.fvar d2 X2,.fvar d3 (.fvar d1 X1)] ∧
+      ds = [.sort (.succ w),.const nt [],.fvar d1 X1] ∧
+      z = .app (.app (.const f [w]) (.fvar d1 X1)) (.fvar d2 X2) := by
+  cases h with
+  | pi head stripped annotation _ _ _ _ inst tail =>
+    rcases head with h | ⟨bad,_⟩
+    · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+      rw [instPlug inst] at tail
+      simp [Core.Families.Example.plug] at tail
+      cases tail with
+      | pi head2 stripped2 _ _ _ _ _ inst2 tail2 =>
+        rcases head2 with h | ⟨bad,_⟩
+        · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+          rw [instPlug inst2] at tail2
+          simp [Core.Families.Example.plug] at tail2
+          cases tail2 with
+          | nil => simp [Expr.isPi] at ends
+          | pi head3 stripped3 _ _ _ _ _ inst3 tail3 =>
+            rcases head3 with h | ⟨bad,_⟩
+            · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+              rw [stripsFvar (stripped3 rfl)] at inst3 ⊢
+              rw [instPlug inst3] at tail3
+              simp [Core.Families.Example.plug] at tail3
+              cases tail3 with
+              | nil => exact ⟨_,_,_,_,_,rfl,rfl,rfl⟩
+              | pi head4 =>
+                rcases head4 with h | ⟨bad,_⟩
+                · cases h
+                · cases bad
+            · cases bad
+        · cases bad
+    · cases bad
+
+
+def ofNatMot (f : Nat) : Expr :=
+  .pi (.app (.app (.const f [.param 1]) (.bvar 1)) (.bvar 0)) (.sort (.param 0))
+def ofNatMin (c : Nat) : Expr :=
+  .pi (.bvar 2) (.app (.bvar 1) (.app (.app (.app (.const c [.param 1]) (.bvar 3)) (.bvar 2)) (.bvar 0)))
+def ofNatMaj (f : Nat) : Expr := .app (.app (.const f [.param 1]) (.bvar 3)) (.bvar 2)
+
+/-- The OfNat recursor type at arbitrary indices; `nt` is the index of Nat. -/
+def ofNatRecAt (nt f c : Nat) : Expr :=
+  .pi (.sort (.succ (.param 1))) (.pi (.const nt []) (.pi (ofNatMot f) (.pi (ofNatMin c)
+    (.pi (ofNatMaj f) (.app (.bvar 2) (.bvar 0))))))
+
+/-- The OfNat.mk equation at arbitrary indices. -/
+def ofNatRhsAt (nt f c : Nat) : Expr :=
+  .lam (.sort (.succ (.param 1))) (.lam (.const nt []) (.lam (ofNatMot f) (.lam (ofNatMin c)
+    (.lam (.bvar 3) (.app (.bvar 1) (.bvar 0))))))
+
+def aO (dA : Nat) : Expr := .fvar dA (.sort (.succ (.param 1)))
+def nO (nt dN : Nat) : Expr := .fvar dN (.const nt [])
+def motO (nt f dA dN mD : Nat) : Expr :=
+  .fvar mD (.pi (.app (.app (.const f [.param 1]) (aO dA)) (nO nt dN)) (.sort (.param 0)))
+def fO (dA hA : Nat) : Expr := .fvar hA (aO dA)
+def minTyO (nt f c dA dN mD hA : Nat) : Expr :=
+  closePiRaw [fO dA hA]
+    (.app (motO nt f dA dN mD) (.app (.app (.app (.const c [.param 1]) (aO dA)) (nO nt dN)) (fO dA hA)))
+def minO (nt f c dA dN mD nD hA : Nat) : Expr := .fvar nD (minTyO nt f c dA dN mD hA)
+def majO (nt f dA dN jD : Nat) : Expr :=
+  .fvar jD (.app (.app (.const f [.param 1]) (aO dA)) (nO nt dN))
+
+theorem ofNatRecClose (nt f c dA dN mD nD jD hA : Nat)
+    (h1 : dA < dN) (h2 : dN < mD) (h3 : mD < nD) (h4 : nD < jD) (h5 : nD < hA) :
+    closePiRaw [aO dA,nO nt dN,motO nt f dA dN mD,minO nt f c dA dN mD nD hA,majO nt f dA dN jD]
+      (.app (motO nt f dA dN mD) (majO nt f dA dN jD)) = ofNatRecAt nt f c := by
+  have e1 : dA ≠ dN := by omega
+  have e2 : dA ≠ mD := by omega
+  have e3 : dA ≠ nD := by omega
+  have e4 : dA ≠ jD := by omega
+  have e5 : dN ≠ mD := by omega
+  have e6 : dN ≠ nD := by omega
+  have e7 : dN ≠ jD := by omega
+  have e8 : mD ≠ nD := by omega
+  have e9 : mD ≠ jD := by omega
+  have e10 : nD ≠ jD := by omega
+  have e11 : dA ≠ hA := by omega
+  have e12 : dN ≠ hA := by omega
+  have e13 : mD ≠ hA := by omega
+  simp [closePiRaw,abstractLocal,aO,nO,motO,minO,minTyO,fO,majO,apps,ofNatRecAt,ofNatMot,ofNatMin,ofNatMaj,
+    e1,e2,e3,e4,e5,e6,e7,e8,e9,e10,e11,e12,e13,
+    Ne.symm e1,Ne.symm e2,Ne.symm e3,Ne.symm e4,Ne.symm e5,Ne.symm e6,Ne.symm e7,Ne.symm e8,Ne.symm e9,
+    Ne.symm e10,Ne.symm e11,Ne.symm e12,Ne.symm e13]
+
+theorem ofNatRhsClose (nt f c dA dN mD nD hA : Nat)
+    (h1 : dA < dN) (h2 : dN < mD) (h3 : mD < nD) (h5 : nD < hA) :
+    closeLamRaw [aO dA,nO nt dN,motO nt f dA dN mD,minO nt f c dA dN mD nD hA,fO dA hA]
+      (.app (minO nt f c dA dN mD nD hA) (fO dA hA)) = ofNatRhsAt nt f c := by
+  have e1 : dA ≠ dN := by omega
+  have e2 : dA ≠ mD := by omega
+  have e3 : dA ≠ nD := by omega
+  have e5 : dN ≠ mD := by omega
+  have e6 : dN ≠ nD := by omega
+  have e8 : mD ≠ nD := by omega
+  have e11 : dA ≠ hA := by omega
+  have e12 : dN ≠ hA := by omega
+  have e13 : mD ≠ hA := by omega
+  have e14 : nD ≠ hA := by omega
+  simp [closeLamRaw,closePiRaw,abstractLocal,aO,nO,motO,minO,minTyO,fO,apps,ofNatRhsAt,ofNatMot,ofNatMin,
+    e1,e2,e3,e5,e6,e8,e11,e12,e13,e14,
+    Ne.symm e1,Ne.symm e2,Ne.symm e3,Ne.symm e5,Ne.symm e6,Ne.symm e8,Ne.symm e11,Ne.symm e12,Ne.symm e13,
+    Ne.symm e14]
+
+theorem ofNatShape {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b : Block} {m : Member}
+    {c : Constructor} {nt : Nat}
+    (family : IndexedMember roles ann before b m) (ctors : m.ctors = [c])
+    (hu : b.numUniverses = 1) (hp : b.numParams = 2)
+    (former : m.former.type = ofNatFormer nt) (ctorType : c.type = ofNatCtor nt m.former.index) :
+    b.large = true ∧ m.numIndices = 0 ∧ m.isK = false ∧ c.numFields = 1 ∧
+      m.recursor.type = ofNatRecAt nt m.former.index c.index ∧
+      c.rhs = ofNatRhsAt nt m.former.index c.index := by
+  obtain ⟨result,l,ps,is,pds,ids,minors,motiveDepth,majorDepth,shifted,terminal,motiveType,erasure,
+    opening,elim,nm,ne,constructors,rec⟩ := family.shape
+  have uni : universes b.numUniverses b.large.toNat = [.param b.large.toNat] := by
+    simp [universes,hu]
+  have shift := opening.shift
+  rw [former,uni] at shift
+  have shiftEq := linstOfNatFormer shift
+  have tele := opening.telescope
+  rw [shiftEq] at tele
+  obtain ⟨dA,dN,hxs,_,hterm⟩ := opensOfNatFormer tele opening.resultSort
+  have indices : is = [] := by
+    have len := congrArg List.length hxs
+    simp only [List.length_append,opening.paramCount,hp] at len
+    exact List.eq_nil_of_length_eq_zero (by simpa using len)
+  subst indices
+  have resultEq : result = .succ (.param b.large.toNat) := by
+    have r := opening.resultSort
+    rw [hterm] at r
+    rcases r with r | r
+    · exact (Expr.sort.inj r).symm
+    · exact (Core.Examples.Inversion.noSort r).elim
+  have large : b.large = true := by
+    rw [elim.large]
+    have pos : positive l = true := ReservedListShape.positiveOfSucc (resultEq ▸ opening.sameLevel)
+    simp [pos]
+  have k : b.large.toNat = 1 := by simp [large]
+  have hps : ps = [.fvar dA (.sort (.succ (.param 1))),.fvar dN (.const nt [])] := by
+    rw [k] at hxs
+    simpa using hxs
+  subst hps
+  have uni1 : universes b.numUniverses b.large.toNat = [.param 1] := by rw [uni,k]
+  simp only [uni1] at rec constructors
+  have numIdx : m.numIndices = 0 := by simpa using opening.indexCount.symm
+  have motEq : motiveType = .pi (.app (.app (.const m.former.index [.param 1])
+      (.fvar dA (.sort (.succ (.param 1))))) (.fvar dN (.const nt []))) (.sort (.param 0)) := by
+    have h := NaturalGeneral.ClosePi.raw rec.motiveShape
+    simpa [closePiRaw,apps,uni1,large] using h
+  subst motEq
+  have one : m.ctors.length = 1 := by rw [ctors]; rfl
+  obtain ⟨x,rfl⟩ : ∃ a, minors = [a] := List.length_eq_one_iff.mp (nm.trans one)
+  obtain ⟨e,rfl⟩ : ∃ a, erasure = [a] := List.length_eq_one_iff.mp (ne.trans one)
+  have cert := constructors 0 c x e (by simp [ctors]) rfl rfl
+  obtain ⟨_,shC,fieldsC,pdsC,domsC,riC,minorDepth,minorType,sortsC,openC,fsorts,minorC,_⟩ := cert
+  have shiftC := openC.shift
+  rw [ctorType,uni1] at shiftC
+  have shEqC := linstOfNatCtor shiftC
+  have teleC := openC.telescope
+  rw [shEqC] at teleC
+  obtain ⟨d1,X1,d2,X2,d3,hxsC,hdsC,hzC⟩ := opensOfNatMk teleC (appsNotPi rfl _)
+  simp only [List.cons_append,List.nil_append,List.cons.injEq,Expr.fvar.injEq] at hxsC
+  obtain ⟨⟨rfl,rfl⟩,⟨rfl,rfl⟩,hf⟩ := hxsC
+  subst hf
+  have numFields : c.numFields = 1 := by simpa using openC.fieldCount.symm
+  have riCeq : riC = [] := List.eq_nil_of_length_eq_zero (openC.indexCount.trans numIdx)
+  subst riCeq
+  have isK : m.isK = false := by
+    rw [elim.isK]; simp [ctors,numFields]
+  have mnTypeEq := NaturalGeneral.ClosePi.raw minorC.typeShape
+  have rhsRaw := NaturalGeneral.CloseLam.raw minorC.equationBody
+  have mEq := minorC.localExpr
+  subst mEq
+  simp only [uni1] at mnTypeEq
+  have mnTypeEq' : minorType = minTyO nt m.former.index c.index dA dN motiveDepth d3 := by
+    rw [mnTypeEq]; rfl
+  subst mnTypeEq'
+  have order : LocalsAfter [aO dA,nO nt dN,motO nt m.former.index dA dN motiveDepth,
+      minO nt m.former.index c.index dA dN motiveDepth minorDepth d3,
+      majO nt m.former.index dA dN majorDepth] 0 := rec.localOrder
+  obtain ⟨_,_,e1,o1,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [aO dA,nO nt dN,
+      motO nt m.former.index dA dN motiveDepth,
+      minO nt m.former.index c.index dA dN motiveDepth minorDepth d3]) order
+  obtain ⟨_,_,e2,o2,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [aO dA,nO nt dN,
+      motO nt m.former.index dA dN motiveDepth]) order
+  obtain ⟨_,_,e3,o3,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [aO dA,nO nt dN]) order
+  obtain ⟨_,_,e4,o4,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [aO dA]) order
+  have fieldOrder : LocalsAfter [fO dA d3]
+      (arrayFvb [aO dA,nO nt dN,motO nt m.former.index dA dN motiveDepth,
+        minO nt m.former.index c.index dA dN motiveDepth minorDepth d3]) := openC.fieldOrder
+  obtain ⟨_,_,e5,o5,l5,_⟩ := NaturalGeneral.LocalsAfter.snoc (p := []) fieldOrder
+  cases e1; cases e2; cases e3; cases e4; cases e5
+  simp only [arrayFvb,Expr.fvb,List.foldr_cons,List.foldr_nil,aO,nO,motO,minO,majO,fO]
+    at o1 o2 o3 o4 o5 l5
+  have h1 : dA < dN := by omega
+  have h2 : dN < motiveDepth := by omega
+  have h3 : motiveDepth < minorDepth := by omega
+  have h4 : minorDepth < majorDepth := by omega
+  have h5 : minorDepth < d3 := by omega
+  refine ⟨large,numIdx,isK,numFields,?_,?_⟩
+  · have raw := NaturalGeneral.ClosePi.raw rec.typeShape
+    rw [raw]
+    exact ofNatRecClose _ _ _ _ _ _ _ _ _ h1 h2 h3 h4 h5
+  · rw [rhsRaw]
+    exact ofNatRhsClose _ _ _ _ _ _ _ _ h1 h2 h3 h5
+
+/-- The OfNat block admitted by any family arm. -/
+theorem ofNatOfStep {roles : Roles} {ann : Nat → Option Nat} {before after : Context} {b : Block}
+    {m : Member} {c : Constructor} {nt : Nat}
+    (step : FamilyStep roles ann before b after) (one : b.members = [m]) (plain : b.recursive = false)
+    (ctors : m.ctors = [c]) (hu : b.numUniverses = 1) (hp : b.numParams = 2)
+    (former : m.former.type = ofNatFormer nt) (ctorType : c.type = ofNatCtor nt m.former.index) :
+    m.recursor.name = .str m.former.name "rec" ∧
+      b.large = true ∧ m.numIndices = 0 ∧ m.isK = false ∧ c.numFields = 1 ∧
+      m.recursor.type = ofNatRecAt nt m.former.index c.index ∧
+      c.rhs = ofNatRhsAt nt m.former.index c.index := by
+  cases step with
+  | nonrecursive m' family _ _ recName _ _ =>
+    obtain rfl : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    exact ⟨recName,ofNatShape family ctors hu hp former ctorType⟩
+  | recursive m' family => exact Bool.noConfusion (family.recursive.symm.trans plain)
+  | directRecursive m' family => exact Bool.noConfusion (family.recursive.symm.trans plain)
+  | «mutual» _ family =>
+    have := family.several
+    rw [one] at this
+    simp at this
+  | empty m' family =>
+    obtain rfl : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    have := family.noConstructors
+    rw [ctors] at this
+    cases this
+  | direct m' family =>
+    have := family.noParams
+    rw [hp] at this
+    exact absurd this (by decide)
+
 end VLean.TermAdmission.StructuralShape
