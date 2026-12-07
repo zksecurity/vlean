@@ -81,6 +81,21 @@ structure HistoryModel (V : Type _) [ConLeche.SetTheory V] (xs : List Declaratio
   references : BodyReferences xs n env
   scope : AuxiliaryScope base env Γ n
 
+/-- A history model for a longer history over the same naming and valuation,
+whose environment and model extend those of `s`. -/
+structure HistoryModel.Extension {V : Type _} [ConLeche.SetTheory V] {xs : List Declaration}
+    {Γ : Families.Context} {n : Names} {a : Nat → List Nat → V} {base : ConLeche.Env}
+    (s : HistoryModel V xs Γ n a base) (xs' : List Declaration) (Γ' : Families.Context) where
+  after : HistoryModel V xs' Γ' n a base
+  keep : Keeps s.env after.env
+  agree : AgreeOn s.env s.model.M after.model.M
+
+theorem HistoryModel.Extension.nonemptyAfter {V : Type _} [ConLeche.SetTheory V] {xs : List Declaration}
+    {Γ : Families.Context} {n : Names} {a : Nat → List Nat → V} {base : ConLeche.Env}
+    {s : HistoryModel V xs Γ n a base} {xs' Γ'} (h : Nonempty (s.Extension xs' Γ')) :
+    Nonempty (HistoryModel V xs' Γ' n a base) :=
+  let ⟨e⟩ := h; ⟨e.after⟩
+
 theorem keepsCons {E : ConLeche.Env} {c : ConLeche.ConstantInfo}
     (vacant : E.find? c.name = none) : Keeps E (E.consC c) := by
   intro k ci hit
@@ -123,14 +138,14 @@ def HistoryModel.withValuation {V : Type _} [ConLeche.SetTheory V] {xs Γ n a b 
     obtain ⟨ci,hit,len,ty,value⟩ := s.interprets.2.2.2.2 p mem
     exact ⟨ci,hit,len,ty,fun vs arity => by simpa only [same p mem] using value vs arity⟩⟩
 
-theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a baseEnv}
+theorem HistoryModel.pointExtension {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a baseEnv}
     (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ) (step : PointStep auth Γ d after)
     (vacant : s.env.find? (n.constant d.index) = none) (install : PointInstallName (n.constant d.index))
     (name : d.name ∈ Reserved.protectedNames → n.constant d.index = d.name)
     (pinned : PinnedNames (.point d :: xs) n)
     (real : d.value = .axiomDecl → AxiomMembership s.model.normalize.M n d (a d.index))
     (ps : List ConLeche.Name) (distinct : ps.Nodup) (len : ps.length = d.universes) :
-    Nonempty (HistoryModel V (.point d :: xs) after n a baseEnv) := by
+    Nonempty (s.Extension (.point d :: xs) after) := by
   let tr := term (declarationNames n ps) id
   let cv : ConLeche.ConstantVal := ⟨n.constant d.index,ps,tr d.type⟩
   let b := d.value.body?.getD (.sort .zero)
@@ -143,7 +158,8 @@ theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d au
   obtain ⟨m,agree,_,cover,_,ag,val⟩ := extendAdmittedPoint earlier step norm s.agreements vacant install name
     s.model.normalize_offBase (s.cover.ofLfpBlocks s.model.normalize_lfpBlocks) a real ps distinct len
   have prior := keep.interprets agree s.references normI
-  refine ⟨⟨s.env.consC c,m,cover,ag,⟨pinned,prior.2.1,?_,?_,?_⟩,?_,?_⟩⟩
+  refine ⟨⟨⟨s.env.consC c,m,cover,ag,⟨pinned,prior.2.1,?_,?_,?_⟩,?_,?_⟩,keep,
+    fun k hk => (s.model.normalize_agree k hk).trans (agree k hk)⟩⟩
   · intro block mem; exact prior.2.2.1 block ((List.mem_cons.mp mem).resolve_left (by intro h; contradiction))
   · intro q mem; exact prior.2.2.2.1 q ((List.mem_cons.mp mem).resolve_left (by intro h; contradiction))
   · intro p hp
@@ -166,13 +182,24 @@ theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d au
   · cases step
     exact scopePublish s.scope (scopeCons cn s.interprets.2.1)
 
+/-- The original name for the model alone. -/
+theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a baseEnv}
+    (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ) (step : PointStep auth Γ d after)
+    (vacant : s.env.find? (n.constant d.index) = none) (install : PointInstallName (n.constant d.index))
+    (name : d.name ∈ Reserved.protectedNames → n.constant d.index = d.name)
+    (pinned : PinnedNames (.point d :: xs) n)
+    (real : d.value = .axiomDecl → AxiomMembership s.model.normalize.M n d (a d.index))
+    (ps : List ConLeche.Name) (distinct : ps.Nodup) (len : ps.length = d.universes) :
+    Nonempty (HistoryModel V (.point d :: xs) after n a baseEnv) :=
+  HistoryModel.Extension.nonemptyAfter (s.pointExtension earlier step vacant install name pinned real ps distinct len)
+
 /-- The same induction case handles both a fresh quotient and one already
 installed in the auxiliary environment. -/
-theorem HistoryModel.quotient {V : Type _} [ConLeche.SetTheory V] {xs Γ after d n a baseEnv}
+theorem HistoryModel.quotientExtension {V : Type _} [ConLeche.SetTheory V] {xs Γ after d n a baseEnv}
     (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ) (step : QuotientStep (canonical xs) Γ d after)
     (member : n.constant d.index = (ConLeche.quotPin d.quotKind).name)
     (pinned : PinnedNames (.quotient d :: xs) n) :
-    Nonempty (HistoryModel V (.quotient d :: xs) after n a baseEnv) := by
+    Nonempty (s.Extension (.quotient d :: xs) after) := by
   let ci := ConLeche.quotPin d.quotKind
   have next : ∃ (E : ConLeche.Env) (m : EnvModel V E), Keeps s.env E ∧
       AgreeOn s.env s.model.M m.M ∧ LfpCover m [] ∧ CoreSoundness.Agreements after.1 after.2 n E ∧
@@ -191,7 +218,7 @@ theorem HistoryModel.quotient {V : Type _} [ConLeche.SetTheory V] {xs Γ after d
       exact ⟨_,s.model,fun _ _ h => h,fun _ _ => rfl,s.cover,ag,⟨stored,hit,data⟩,fun _ _ => rfl⟩
   obtain ⟨E,m,keep,agree,cover,ag,hit,other⟩ := next
   have old := keep.interprets agree s.references s.interprets
-  refine ⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩⟩
+  refine ⟨⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,keep,agree⟩⟩
   · intro b h; exact old.2.2.1 b ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
   · intro q h
     rcases List.mem_cons.mp h with eq | prev
@@ -206,16 +233,22 @@ theorem HistoryModel.quotient {V : Type _} [ConLeche.SetTheory V] {xs Γ after d
     rcases d with ⟨i,k,eq,f,mk⟩
     cases k <;> exact scopePublish s.scope other
 
+theorem HistoryModel.quotient {V : Type _} [ConLeche.SetTheory V] {xs Γ after d n a baseEnv}
+    (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ) (step : QuotientStep (canonical xs) Γ d after)
+    (member : n.constant d.index = (ConLeche.quotPin d.quotKind).name)
+    (pinned : PinnedNames (.quotient d :: xs) n) :
+    Nonempty (HistoryModel V (.quotient d :: xs) after n a baseEnv) :=
+  HistoryModel.Extension.nonemptyAfter (s.quotientExtension earlier step member pinned)
+
 /-- The quotient case for the fixed naming of a whole history. Reachability
 identifies the member at its own index, and the incoming model determines
 whether to install the pin or reuse it at the stored universe parameters. -/
-theorem HistoryModel.quotientAt {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ after d a base}
+theorem HistoryModel.quotientAtExtension {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ after d a base}
     (history : Admits xs final) (suffix : (.quotient d :: prior) <:+ xs)
     (s : HistoryModel V prior Γ (historyNames xs (base.consts.map (·.name))) a base)
     (earlier : Admits prior Γ) (step : QuotientStep (canonical prior) Γ d after) :
-    Nonempty (HistoryModel V (.quotient d :: prior) after
-      (historyNames xs (base.consts.map (·.name))) a base) := by
-  apply s.quotient earlier step
+    Nonempty (s.Extension (.quotient d :: prior) after) := by
+  apply s.quotientExtension earlier step
   · have hit : canonical (.quotient d :: prior) d.index = some (ConLeche.quotPin d.quotKind).name := by
       rcases d with ⟨i,k,e,q,mk⟩
       cases k <;> simp [canonical,Declaration.constants,QuotientEntry.quotKind] <;> rfl
@@ -223,6 +256,14 @@ theorem HistoryModel.quotientAt {V : Type _} [ConLeche.SetTheory V] {xs prior fi
     rcases d with ⟨_,k,_,_,_⟩
     cases k <;> dsimp only [QuotientEntry.quotKind] <;> decide
   · exact fun _ _ hit kept => historyNamesOnPrefix history suffix _ hit (List.mem_append_left _ kept)
+
+theorem HistoryModel.quotientAt {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ after d a base}
+    (history : Admits xs final) (suffix : (.quotient d :: prior) <:+ xs)
+    (s : HistoryModel V prior Γ (historyNames xs (base.consts.map (·.name))) a base)
+    (earlier : Admits prior Γ) (step : QuotientStep (canonical prior) Γ d after) :
+    Nonempty (HistoryModel V (.quotient d :: prior) after
+      (historyNames xs (base.consts.map (·.name))) a base) :=
+  HistoryModel.Extension.nonemptyAfter (s.quotientAtExtension history suffix earlier step)
 
 /-- Reusing a stored point consists of establishing its lookup agreements
 and the interpretation of its body or axiom at the new index. -/
