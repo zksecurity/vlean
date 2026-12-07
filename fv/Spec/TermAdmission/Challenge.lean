@@ -68,6 +68,7 @@ large elimination. indexedFamilyWitness exercises a covered indexed family.
 
 dependentAxiomsWitness chooses P to realize a later axiom of
 type P. universalAxiomCounterexample rules out a choice at ∀ p : Prop, p.
+standardAxiomsWitness admits canonical Quot.sound without asking for a value.
 protectedPointWitness admits each supported protected point and a use of it.
 
 Admission premise not yet implemented in Rust     Rule
@@ -99,6 +100,7 @@ Char and String require authenticated dependencies not modelled here.
 AutoParam refers to Lean.Syntax and is not one of the four point records.
 -/
 import Spec.TermAdmission.Semantics
+import Spec.TermAdmission.PublicAxioms
 import Spec.CoreSoundness.Claims
 
 set_option autoImplicit false
@@ -120,14 +122,23 @@ theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
     let h : Point := ⟨1,.str .anonymous "h",0,.const 0 [],.axiomDecl⟩
     ∃ (Γ : Families.Context) (run : Admitted Γ), run.declarations = [.point h,.point P] ∧
       (∀ d ∈ run.declarations, Covered d) ∧
-      Sequential V run.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
+      AxiomHypothesis V run.declarations := by sorry
 
 /-- A type can pass admission as an axiom while having no possible value. -/
 theorem universalAxiomCounterexample (V : Type _) [ConLeche.SetTheory V] :
     let bad : Point := ⟨0,.str .anonymous "Bad",0,.pi (.sort .zero) (.bvar 0),.axiomDecl⟩
     ∃ (Γ : Families.Context) (run : Admitted Γ), run.declarations = [.point bad] ∧
       (∀ d ∈ run.declarations, Covered d) ∧
-      ¬ Sequential V run.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
+      ¬ AxiomHypothesis V run.declarations := by sorry
+
+/-- A covered history can contain the canonical quotient axiom without
+requiring an axiom choice. -/
+theorem standardAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (run : Admitted Γ),
+      (∀ d ∈ run.declarations, Covered d) ∧ StandardAxiomsOnly run.declarations ∧
+      AxiomHypothesis V run.declarations ∧
+      ∃ p, Declaration.point p ∈ run.declarations ∧
+        p.name = ConLeche.quotSoundName ∧ p.value = .axiomDecl := by sorry
 
 /-- Each supported protected definition can be the first admission and supply
 the polymorphic body of a second declaration. The eager flag follows its name. -/
