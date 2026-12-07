@@ -6,7 +6,7 @@ impl Rule<'_> {
         (f, x)
     }
 
-    fn string_constant(
+    fn string_constant<const IMPLICIT: bool>(
         &mut self,
         head: E,
         address: vlean_hash::Digest,
@@ -25,7 +25,11 @@ impl Rule<'_> {
             Bus::Address,
             std::iter::once(id.clone()).chain(address.map(E::constant)),
         );
-        let ty = slot(&mut self.s, &self.g, id.clone()).ty;
+        let pinned = slot(&mut self.s, &self.g, id.clone());
+        if IMPLICIT {
+            self.empty_pin_axioms(pinned.ax);
+        }
+        let ty = pinned.ty;
         self.premise(premise, Bus::ConstType, [id, c(u32::from(list)), ty]);
     }
 
@@ -36,7 +40,7 @@ impl Rule<'_> {
             let (head, list) = self.string_app(expanded.clone());
             self.eq(list.clone(), self.n("list"));
             self.premise(0, Bus::StringList, [literal.clone(), c(0), list]);
-            self.string_constant(head, vlean_hash::string_of_list_address(), false, 1);
+            self.string_constant::<true>(head, vlean_hash::string_of_list_address(), false, 1);
             self.premise(2, Bus::Check, [literal.clone(), self.n("T")]);
             self.conclusion(Bus::StringExpansion, [literal, expanded]);
             return;
@@ -47,17 +51,17 @@ impl Rule<'_> {
         let (f, arg) = self.string_app(xs.clone());
         if form == "list-nil" {
             self.eq(i.clone(), count);
-            self.string_constant(f, vlean_hash::list_nil_address(), true, 0);
-            self.string_constant(arg, vlean_hash::char_address(), false, 1);
+            self.string_constant::<true>(f, vlean_hash::list_nil_address(), true, 0);
+            self.string_constant::<true>(arg, vlean_hash::char_address(), false, 1);
         } else {
             self.eq(arg.clone(), self.n("tail"));
             self.premise(0, Bus::StringList, [literal.clone(), i.clone() + c(1), arg]);
             let (cons_char, ch) = self.string_app(f);
             let (cons, char_ty) = self.string_app(cons_char);
-            self.string_constant(cons, vlean_hash::list_cons_address(), true, 1);
-            self.string_constant(char_ty, vlean_hash::char_address(), false, 2);
+            self.string_constant::<true>(cons, vlean_hash::list_cons_address(), true, 1);
+            self.string_constant::<true>(char_ty, vlean_hash::char_address(), false, 2);
             let (of_nat, nat) = self.string_app(ch);
-            self.string_constant(of_nat, vlean_hash::char_of_nat_address(), false, 3);
+            self.string_constant::<true>(of_nat, vlean_hash::char_of_nat_address(), false, 3);
             let digit = self.n("scalar");
             self.need(
                 Bus::StringScalar,
@@ -77,7 +81,7 @@ impl Rule<'_> {
         let normalized = self.n("normalized");
         self.premise(0, Bus::StringExpansion, [a, expanded.clone()]);
         let (head, _) = self.string_app(b.clone());
-        self.string_constant(head, vlean_hash::string_of_list_address(), false, 3);
+        self.string_constant::<false>(head, vlean_hash::string_of_list_address(), false, 3);
         self.optional(1, Bus::Red, expanded, normalized.clone());
         self.defeq_optional(2, normalized, b, strict);
     }

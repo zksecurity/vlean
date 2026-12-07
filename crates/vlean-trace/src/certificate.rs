@@ -362,7 +362,9 @@ pub(crate) fn unfolds(rule: &str) -> bool {
 pub(crate) fn parent_field(rule: &str) -> Option<&'static str> {
     match rule {
         "nested-visit-step" | "nested-recursor-rule" => Some("parent"),
-        "red-iota-k" => Some("family_slot"),
+        "red-iota" | "red-iota-succ" | "red-iota-string" | "red-iota-eta" | "red-iota-k" => {
+            Some("family_slot")
+        }
         "stuck-rec-one" => Some("I"),
         "defeq-unit" | "check-proj" | "infer-proj" | "red-proj" | "red-proj-string"
         | "defeq-struct" | "eta-major" | "nested-copy-ctor" | "nested-ctors-step" => Some("c"),
@@ -1340,10 +1342,32 @@ impl<'a> Materializer<'a> {
 /// Check exactly the named declarations; all other addressed declarations are explicit imports.
 /// No fallback silently converts a requested export to an import.
 pub fn emit_selected(
+    env: Env,
+    decls: Vec<Declaration>,
+    boundary: Boundary,
+    names: &[String],
+) -> R<c::Certificate> {
+    emit_selected_with_iota_choice(env, decls, boundary, names, false)
+}
+
+/// Test support for regenerating the literal iota certificate-alternative fixtures.
+/// The normal entry point never sets this option, even when the feature is enabled.
+#[cfg(feature = "certificate-test-support")]
+pub fn emit_selected_preferring_literal_iota_certificates(
+    env: Env,
+    decls: Vec<Declaration>,
+    boundary: Boundary,
+    names: &[String],
+) -> R<c::Certificate> {
+    emit_selected_with_iota_choice(env, decls, boundary, names, true)
+}
+
+fn emit_selected_with_iota_choice(
     mut env: Env,
     decls: Vec<Declaration>,
     boundary: Boundary,
     names: &[String],
+    prefer_literal_certificates: bool,
 ) -> R<c::Certificate> {
     if names.is_empty() {
         return error("at least one export must be selected");
@@ -1354,6 +1378,12 @@ pub fn emit_selected(
     }
     let mut found = HashSet::new();
     let mut batch = Batch::new(boundary);
+    #[cfg(feature = "certificate-test-support")]
+    {
+        batch.recording.prefer_literal_iota_certificates = prefer_literal_certificates;
+    }
+    #[cfg(not(feature = "certificate-test-support"))]
+    assert!(!prefer_literal_certificates);
     for d in decls {
         match d {
             Declaration::Simple(c) => {
@@ -1810,7 +1840,7 @@ pub fn emit_batch<'a>(
 }
 
 #[cfg(test)]
-mod review_tests {
+mod recording_failure_tests {
     use super::*;
     #[test]
     fn diagnostic_text_does_not_imply_resource_limit() {

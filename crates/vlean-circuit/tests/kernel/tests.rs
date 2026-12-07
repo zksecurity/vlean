@@ -18,6 +18,7 @@ mod natural_mutations;
 mod negative_nat_certificates;
 mod nested;
 mod nested_shadow_capture;
+mod premise_controls;
 mod primitive_pins;
 mod private_family_use;
 mod proving;
@@ -595,7 +596,7 @@ fn rule_rows(circuit: &KernelCircuit, traces: &Traces, rule: &str) -> (usize, Ve
 
 fn witness_column(circuit: &KernelCircuit, rule: &str, name: &str) -> usize {
     let (air, member) = circuit.locate(rule).unwrap();
-    match &circuit.tables()[air - 2] {
+    match &circuit.tables()[air - IMPORTS_AIR] {
         vlean_circuit::Table::Single(spec) => spec.input_column(name).unwrap(),
         vlean_circuit::Table::Group(group) => {
             let member = member.unwrap();
@@ -3069,6 +3070,131 @@ fn nested_constructor_list_requires_every_source_constructor() {
 }
 
 #[test]
+fn strengthened_rule_premises_replay_in_the_circuit() {
+    let source = include_str!("../../../vlean-trace/tests/inputs/conversions.ndjson");
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    for (input, name, rule, fields) in [
+        (
+            source,
+            "universeIota",
+            "iota-certificate",
+            &["premise_0_rank", "premise_2_rank"][..],
+        ),
+        (
+            source,
+            "parameterConversion",
+            "parameter-pairs-snoc",
+            &["premise_1_rank"],
+        ),
+        (
+            source,
+            "fieldConversion",
+            "peel-checked",
+            &["premise_2_rank"],
+        ),
+        (
+            source,
+            "indexConversion",
+            "iota-certificate-indexed",
+            &["premise_5_rank"],
+        ),
+        (
+            source,
+            "universeEta",
+            "defeq-struct",
+            &["premise_8_rank", "premise_9_rank", "premise_10_rank"],
+        ),
+        (
+            source,
+            "lambdaConversion",
+            "defeq-lam",
+            &["premise_2_rank", "premise_3_rank", "premise_4_rank"],
+        ),
+        (
+            source,
+            "etaConversion",
+            "defeq-eta",
+            &["premise_5_rank", "premise_6_rank"],
+        ),
+        (
+            source,
+            "quotientConversion",
+            "red-quot-lift",
+            &["premise_6_rank", "premise_7_rank"],
+        ),
+        (
+            INDUCTIVES,
+            "computedProjection",
+            "red-proj",
+            &["premise_2_rank"],
+        ),
+        (
+            INDUCTIVES,
+            "computedValue",
+            "red-iota",
+            &["premise_2_rank", "premise_3_rank", "premise_4_rank"],
+        ),
+        (
+            INDUCTIVES,
+            "Package.carrier",
+            "check-proj",
+            &["premise_6_rank", "premise_7_rank"],
+        ),
+        (
+            INDUCTIVES,
+            "ProofPackage.identity",
+            "field-prefix-proof",
+            &["premise_0_rank", "premise_1_rank"],
+        ),
+        (
+            INDUCTIVES,
+            "ProofPackage.identity",
+            "projection-guard-fields",
+            &["premise_0_rank", "premise_1_rank"],
+        ),
+        (
+            string::SOURCE,
+            "stringEmptyEq",
+            "check-string",
+            &[
+                "premise_1_rank",
+                "premise_2_rank",
+                "premise_3_rank",
+                "premise_4_rank",
+                "premise_5_rank",
+                "premise_6_rank",
+            ],
+        ),
+        (
+            include_str!("../../../../tests/lean/NatGuardResidual.ndjson"),
+            "revOld",
+            "red-nat-succ-lit",
+            &["premise_3_rank"],
+        ),
+    ] {
+        let cert = emit(input, &[name]);
+        vlean_refcheck::check(&cert).unwrap();
+        let traces = circuit.traces(&cert, &vk).unwrap();
+        engine.debug(&circuit.airs(), &proving_ctx(&traces));
+        for &field in fields {
+            let mut bad = cert.clone();
+            let row = bad
+                .rules
+                .iter_mut()
+                .find(|r| r.rule == rule && r.fields.contains_key(field))
+                .unwrap();
+            let changed = u64::from(number(row, field) == 0);
+            row.fields.insert(field.into(), Field::Integer(changed));
+            assert!(vlean_refcheck::check(&bad).is_err());
+            let (traces, _) = vlean_prove::kernel::witness::build(&circuit, &bad, &vk).unwrap();
+            reject_trace(&engine, &circuit, &traces, &format!("{rule} {field}"));
+        }
+    }
+}
+
+#[test]
 fn projection_checks_the_dependent_prefix_and_the_reduced_field() {
     let circuit = KernelCircuit::new();
     let engine = engine();
@@ -3221,7 +3347,14 @@ fn literal_successor_certificate() -> Certificate {
     // Opening the computed literal back to its constructor reuses the same carry chain.
     let mut reverse = forward.clone();
     reverse.rule = "red-nat-succ".into();
-    for field in ["a", "a_whnf", "premise_1_rank", "premise_2_rank"] {
+    for field in [
+        "a",
+        "a_whnf",
+        "nat_zero",
+        "premise_1_rank",
+        "premise_2_rank",
+        "premise_3_rank",
+    ] {
         reverse.fields.remove(field);
     }
     reverse

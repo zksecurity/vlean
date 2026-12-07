@@ -172,6 +172,14 @@ impl Recording {
                 ("t", info.ty as u64),
             ];
             let mut premises = vec![(0, r.constant_fact_rank(info)?)];
+            r.literal_member(
+                tc,
+                tc.env.prims.nat_zero,
+                "nat_zero",
+                3,
+                &mut fields,
+                &mut premises,
+            )?;
             r.operand_premises(&operand, "a_whnf", 1, 2, &mut fields, &mut premises)?;
             Ok((
                 out,

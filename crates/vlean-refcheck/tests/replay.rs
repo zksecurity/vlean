@@ -350,6 +350,12 @@ fn rejects_exists_true_left_eta_freshness_mutation() {
         ty: domain,
     };
     variable.fvb = 1;
+    // The checked eta body also types the opened variable at its carried level.
+    for row in &mut cert.rules {
+        if matches!(row.rule.as_str(), "check-fvar" | "infer-fvar") && n(row, "e") == z {
+            set(row, "d", 0);
+        }
+    }
     let application = &mut cert.stores.expressions.rows[body as usize].node;
     assert_eq!(
         application.node,
@@ -650,7 +656,7 @@ fn zero_row(rule: &str, rank: u64) -> RuleInstance {
         })
         .collect();
     for (index, premise) in schema.premises.iter().enumerate() {
-        if premise.optional_equal.is_none() && premise.present_if.is_none() {
+        if premise.selected_fact(&fields).unwrap().is_some() {
             fields.insert(format!("premise_{index}_rank"), Field::Integer(0));
         }
     }

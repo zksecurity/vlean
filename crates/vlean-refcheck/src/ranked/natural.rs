@@ -56,7 +56,19 @@ impl Replay<'_, '_> {
                     == hash::nat_constructor_address(successor || forward),
             "expected pinned Nat constructor",
         )?;
+        if !forward {
+            self.implicit_pin(id)?;
+        }
         self.premise(0, Fact::ConstType(id, 0, ty))?;
+        if forward {
+            self.literal_member(
+                hashes,
+                "nat_zero",
+                hash::nat_constructor_address(false),
+                0,
+                3,
+            )?;
+        }
         Ok(out)
     }
 
@@ -320,6 +332,7 @@ impl Replay<'_, '_> {
                         == hash::bool_constructor_address(value),
                     "expected pinned Bool result",
                 )?;
+                self.implicit_pin(result_slot)?;
                 self.premise(3, Fact::ConstType(result_slot, 0, self.n("result_type")))?;
                 if rule == "red-nat-beq-true" {
                     nat_digits(self.stores, left)?;

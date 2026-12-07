@@ -142,6 +142,33 @@ pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static
         }
         "defeq-eta" => ("DefEq", &["a", "f", "strict"]),
         "eta-fields-nil" | "eta-fields-snoc" => ("EtaFields", &["c", "a", "fields", "exact"]),
+        "parameter-pairs-nil" | "parameter-pairs-snoc" => ("ParameterPairs", &["xs", "ys"]),
+        "projection-guard-former" | "projection-guard-fields" => {
+            ("ProjectionGuard", &["c", "k", "us", "np", "i"])
+        }
+        "field-prefix-start" => ("FieldPrefix", &["raw", "np", "0", "raw"]),
+        "field-prefix-param" | "field-prefix-independent" | "field-prefix-proof" => {
+            ("FieldPrefix", &["raw", "np", "d+1", "opened"])
+        }
+        "iota-certificate" | "iota-certificate-indexed" => (
+            "IotaCertificate",
+            &[
+                "r",
+                "us",
+                "before_major",
+                "k",
+                "family_slot",
+                "ctor_levels",
+                "ctor_prefix",
+                "ctor_args",
+                "indices",
+                "premise_0_rank",
+            ],
+        ),
+        "peel-start" => ("PeelArgs", &["checked", "t", "args", "t"]),
+        "peel-step" => ("PeelArgs", &["0", "t", "args", "opened"]),
+        "peel-checked" => ("PeelArgs", &["1", "t", "args", "opened"]),
+        "former-positive" => ("FormerPositive", &["c"]),
         "eta-major" => ("EtaMajor", &["a", "b"]),
         "eta-data" => ("EtaData", &["family"]),
         "ind-member-nil" => ("Member", &["c", "block", "0"]),

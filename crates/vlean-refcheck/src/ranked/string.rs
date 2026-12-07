@@ -7,7 +7,7 @@ impl Replay<'_, '_> {
             _ => Err(Error("string expansion requires an application".into())),
         }
     }
-    fn string_constant(
+    fn string_constant<const IMPLICIT: bool>(
         &self,
         hashes: &mut Digests<'_>,
         head: Id,
@@ -29,6 +29,9 @@ impl Replay<'_, '_> {
             valid && hashes.address(self.stores, slot)? == address,
             "string primitive address or universes differ",
         )?;
+        if IMPLICIT {
+            self.implicit_pin(slot)?;
+        }
         self.premise(
             premise,
             Fact::ConstType(slot, u64::from(list), self.stores.slots.get(slot)?.ty),
@@ -42,7 +45,7 @@ impl Replay<'_, '_> {
             let (head, list) = self.string_app(expanded)?;
             require(list == self.n("list"), "string expansion list differs")?;
             self.premise(0, Fact::StringList(s, 0, list))?;
-            self.string_constant(hashes, head, hash::string_of_list_address(), false, 1)?;
+            self.string_constant::<true>(hashes, head, hash::string_of_list_address(), false, 1)?;
             self.premise(2, Fact::Check(s, self.n("T")))?;
             return Ok(Fact::StringExpansion(s, expanded));
         }
@@ -57,17 +60,17 @@ impl Replay<'_, '_> {
                 i == value.chars().count() as u64,
                 "string suffix ends at wrong length",
             )?;
-            self.string_constant(hashes, f, hash::list_nil_address(), true, 0)?;
-            self.string_constant(hashes, arg, hash::char_address(), false, 1)?;
+            self.string_constant::<true>(hashes, f, hash::list_nil_address(), true, 0)?;
+            self.string_constant::<true>(hashes, arg, hash::char_address(), false, 1)?;
         } else {
             require(arg == self.n("tail"), "string suffix tail differs")?;
             self.premise(0, Fact::StringList(s, i + 1, arg))?;
             let (cons_char, ch) = self.string_app(f)?;
             let (cons, char_ty) = self.string_app(cons_char)?;
-            self.string_constant(hashes, cons, hash::list_cons_address(), true, 1)?;
-            self.string_constant(hashes, char_ty, hash::char_address(), false, 2)?;
+            self.string_constant::<true>(hashes, cons, hash::list_cons_address(), true, 1)?;
+            self.string_constant::<true>(hashes, char_ty, hash::char_address(), false, 2)?;
             let (of_nat, nat) = self.string_app(ch)?;
-            self.string_constant(hashes, of_nat, hash::char_of_nat_address(), false, 3)?;
+            self.string_constant::<true>(hashes, of_nat, hash::char_of_nat_address(), false, 3)?;
             let scalar = self.n("scalar");
             require(
                 value.chars().nth(i as usize).map(|c| u64::from(c as u32)) == Some(scalar),
@@ -93,7 +96,7 @@ impl Replay<'_, '_> {
         let normalized = self.n("normalized");
         self.premise(0, Fact::StringExpansion(a, expanded))?;
         let (head, _) = self.string_app(b)?;
-        self.string_constant(hashes, head, hash::string_of_list_address(), false, 3)?;
+        self.string_constant::<false>(hashes, head, hash::string_of_list_address(), false, 3)?;
         self.optional_red(1, expanded, normalized)?;
         self.optional_eq(2, normalized, b, strict)
     }

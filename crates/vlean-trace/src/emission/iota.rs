@@ -145,7 +145,7 @@ impl Recording {
             ("us", levels),
             ("j", index as u64),
         ];
-        let name = if replace {
+        let name = if k {
             premises.push((1, fact_rank));
             self.record_iota_k(
                 tc,
@@ -187,6 +187,85 @@ impl Recording {
                 "red-iota"
             }
         };
+        let first = match name {
+            "red-iota" => 2,
+            "red-iota-succ" => 3,
+            "red-iota-k" => 5,
+            _ => 4,
+        };
+        let constructor = tc.env.get(ctor).unwrap().clone();
+        let ConstKind::Ctor {
+            induct,
+            cidx,
+            num_params: ctor_params,
+            num_fields,
+        } = constructor.kind
+        else {
+            return Self::unsupported("expected iota constructor metadata");
+        };
+        if field_start != ctor_params as usize || rule.nfields != num_fields {
+            return Self::unsupported("iota constructor arities differ");
+        }
+        premises.extend([
+            (first, self.constant_fact_rank(&constructor)?),
+            (first + 1, fact_rank),
+        ]);
+        let saved = std::mem::replace(&mut self.scope, info.lparams.clone());
+        let tail = self.binder_tail(tc, info.ty, major_pos + 1, true);
+        self.scope = saved;
+        row.push(("rec_tail", tail?.into()));
+        if k {
+            let (ty, _) = self.infer(tc, major, true)?;
+            if !self.record_projection_sort(
+                tc,
+                ty,
+                ["major_sort_ty", "major_sort", "major_level"],
+                first + 2,
+                &mut row,
+                &mut premises,
+            )? {
+                return Self::unsupported("K major type must inhabit Prop");
+            }
+        } else {
+            row.extend([("family_slot", induct.into()), ("ordinal", cidx.into())]);
+            let family = tc
+                .env
+                .get(induct)
+                .cloned()
+                .ok_or_else(|| KernelError::not_applicable("missing iota family"))?;
+            #[cfg(feature = "certificate-test-support")]
+            let prefer_certificate = self.prefer_literal_iota_certificates
+                && matches!(name, "red-iota-succ" | "red-iota-string");
+            #[cfg(not(feature = "certificate-test-support"))]
+            let prefer_certificate = false;
+            let former = if prefer_certificate {
+                None
+            } else {
+                let saved = std::mem::replace(&mut self.scope, family.lparams.clone());
+                let former = self.alternative(|r| r.positive_former(tc, &family));
+                self.scope = saved;
+                former?
+            };
+            row.push(("certificate", u64::from(former.is_none())));
+            let rank = match former {
+                Some(q) => q,
+                None => self.iota_certificate(
+                    tc,
+                    super::constructor::ConstructorApplication {
+                        recursor: &info,
+                        constructor: &constructor,
+                        family: induct,
+                        head,
+                        constructor_head: ctor_head,
+                        before_major: &args[..major_pos],
+                        indices: &args[prefix_count..major_pos],
+                        constructor_args: &major_args,
+                        parameter_count: field_start,
+                    },
+                )?,
+            };
+            premises.push((first + 2, rank));
+        }
         let rank = self.push_in_scope(
             name,
             &row,
@@ -196,6 +275,34 @@ impl Recording {
             (Some(tc), Some(&info.lparams)),
         )?;
         Ok((out, rank))
+    }
+
+    fn positive_former(&mut self, tc: &TypeChecker<'_>, family: &crate::env::ConstInfo) -> R<u64> {
+        let mut tail = family.ty;
+        let mut depth = 0;
+        while let ExprNode::Pi(_, body) = tc.env.store.node(tail) {
+            depth += 1;
+            tail = body;
+        }
+        let ExprNode::Sort(l) = tc.env.store.node(tail) else {
+            return Self::unsupported("family type has no syntactic result sort");
+        };
+        if !self.sign(tc, l, true)? {
+            return Self::unsupported("family result universe is not positive at every assignment");
+        }
+        self.binder_tail(tc, family.ty, depth, true)?;
+        self.push(
+            tc,
+            "former-positive",
+            &[
+                ("c", family.name.into()),
+                ("depth", depth as u64),
+                ("tail", tail.into()),
+                ("l", l.into()),
+            ],
+            &[(0, self.constant_fact_rank(family)?)],
+            true,
+        )
     }
 
     fn record_quotient(
@@ -273,36 +380,43 @@ impl Recording {
         self.get_expr(tc, ctor_args, 2, x)?;
         let fx = tc.env.store.app(f, x);
         let out = self.apps(tc, fx, rest)?;
-        let rank = self.push(
-            tc,
-            name,
-            &[
-                ("c", info.name as u64),
-                ("k", k as u64),
-                ("e", e as u64),
-                ("e_prime", out as u64),
-                ("head", head as u64),
-                ("ctor_head", ctor as u64),
-                ("major", major as u64),
-                ("mk", mk as u64),
-                ("first", first),
-                ("vs", vs),
-                ("alpha", args[0] as u64),
-                ("ctor_alpha", elements[0] as u64),
-                ("relation", args[1] as u64),
-                ("ctor_relation", elements[1] as u64),
-                ("function", f as u64),
-                ("x", x as u64),
-                ("fx", fx as u64),
-                ("args", all),
-                ("prefix", prefix),
-                ("through", through),
-                ("tail", tail),
-                ("ctor_args", ctor_args),
-            ],
-            &ps,
-            true,
-        )?;
+        let mut row = vec![
+            ("c", info.name as u64),
+            ("k", k as u64),
+            ("e", e as u64),
+            ("e_prime", out as u64),
+            ("head", head as u64),
+            ("ctor_head", ctor as u64),
+            ("major", major as u64),
+            ("mk", mk as u64),
+            ("first", first),
+            ("vs", vs),
+            ("alpha", args[0] as u64),
+            ("ctor_alpha", elements[0] as u64),
+            ("relation", args[1] as u64),
+            ("ctor_relation", elements[1] as u64),
+            ("function", f as u64),
+            ("x", x as u64),
+            ("fx", fx as u64),
+            ("args", all),
+            ("prefix", prefix),
+            ("through", through),
+            ("tail", tail),
+            ("ctor_args", ctor_args),
+        ];
+        if kind == QuotKind::Lift {
+            let positive = self.sign(tc, u, true)?;
+            let ty = if positive {
+                args[0]
+            } else {
+                let (ty, rank) = self.infer(tc, x, false)?;
+                ps.push((6, rank));
+                self.compare_types(tc, ty, args[0], 7, &mut ps)?;
+                ty
+            };
+            row.extend([("check_rep", u64::from(!positive)), ("rep_type", ty.into())]);
+        }
+        let rank = self.push(tc, name, &row, &ps, true)?;
         Ok((out, rank))
     }
 

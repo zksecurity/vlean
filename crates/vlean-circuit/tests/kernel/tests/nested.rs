@@ -323,7 +323,7 @@ fn set_field(row: &mut RuleInstance, field: &str, value: u64) {
     *row.fields.get_mut(field).unwrap() = Field::Integer(value);
 }
 
-fn slot_named(cert: &Certificate, name: &str) -> usize {
+pub(super) fn slot_named(cert: &Certificate, name: &str) -> usize {
     let parts: Vec<_> = name
         .split('.')
         .map(|part| hash::NamePart::Str(part.into()))
