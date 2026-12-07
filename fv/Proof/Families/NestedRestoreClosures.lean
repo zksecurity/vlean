@@ -3,6 +3,8 @@ import Proof.Families.Binders
 import Spec.Rules.Families.Nested
 import Proof.Families.RuleBinders
 import Proof.Families.Close
+import Proof.Families.NestedCompilerHeads
+import Proof.Families.NestedCompiledCopies
 import ConLeche.Verify.Abstract
 
 /-!
@@ -785,5 +787,125 @@ theorem rule_reopen_agree (n : Names) {k body mid : Expr} {params P : List Expr}
   obtain ⟨hx, hu⟩ := opensLambdas_det oa ob (by simp [hlen]) (fun k' d₁ d₂ A₁ A₂ h1 h2 => by
     rw [renumbered_depth n o₁ p₁ h1, renumbered_depth n o₂ p₂ h2])
   exact ⟨ρ₁, ρ₂, p₁, p₂, hx, hu⟩
+
+/-! ## The shadow recursors against the restoration -/
+
+theorem mem_formers_index (b : Block) {m : Member} (h : m ∈ b.members) :
+    m.former.index ∈ b.formers.map (·.constant.index) := by
+  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp h
+  unfold Block.formers
+  simp only [List.mem_map]
+  exact ⟨_, ⟨(m, i), List.mem_zipIdx_iff_getElem?.mpr (by simpa using hi), rfl⟩, rfl⟩
+
+theorem mem_ctors_index (b : Block) {m : Member} (h : m ∈ b.members) {k : Constructor}
+    (hk : k ∈ m.ctors) : k.index ∈ b.constructors.map (·.constant.index) := by
+  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp h
+  obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp hk
+  unfold Block.constructors
+  simp only [List.mem_map, List.mem_flatMap]
+  exact ⟨_, ⟨(m, i), List.mem_zipIdx_iff_getElem?.mpr (by simpa using hi),
+    (k, j), List.mem_zipIdx_iff_getElem?.mpr (by simpa using hj), rfl⟩, rfl⟩
+
+theorem mem_recursors_index (b : Block) {m : Member} (h : m ∈ b.members) :
+    m.recursor.index ∈ b.recursors.map (·.constant.index) := by
+  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp h
+  unfold Block.recursors
+  simp only [List.mem_map]
+  exact ⟨_, ⟨(m, i), List.mem_zipIdx_iff_getElem?.mpr (by simpa using hi), rfl⟩, rfl⟩
+
+/-- **A shadow recursor is distinct from every auxiliary shadow former and constructor** (the
+hidden indices of the shadow block are distinct). -/
+theorem shadow_rec_disjoint {roles ann c p shadow layout aux after}
+    (cert : Certificate roles ann c p shadow layout aux after) {s : Member}
+    (hs : s ∈ shadow.members) {a : Auxiliary} (ha : a ∈ aux) :
+    s.recursor.index ≠ a.shadow.former.index ∧ ∀ k ∈ a.shadow.ctors, s.recursor.index ≠ k.index := by
+  have ids := cert.fresh.1
+  have hnd : (shadow.entries.map (·.constant.index)).Nodup := by
+    have := (List.nodup_append.mp ids).2.1
+    rwa [cert.hidden] at this
+  unfold Block.entries at hnd
+  simp only [List.map_append] at hnd
+  have hdisj := (List.nodup_append.mp hnd).2.2
+  have hash : a.shadow ∈ shadow.members := by
+    rw [cert.shadowMembers]
+    exact List.mem_append_right _ (List.mem_map.mpr ⟨a, ha, rfl⟩)
+  have hr := mem_recursors_index shadow hs
+  refine ⟨fun e => ?_, fun k hk e => ?_⟩
+  · exact hdisj _ (List.mem_append_left _ (mem_formers_index shadow hash)) _ hr e.symm
+  · exact hdisj _ (List.mem_append_right _ (mem_ctors_index shadow hash hk)) _ hr e.symm
+
+/-- **A shadow recursor is no auxiliary slot of the restoration.** -/
+theorem shadow_rec_not_auxSlot {roles ann c p shadow layout aux after}
+    (cert : Certificate roles ann c p shadow layout aux after) {s : Member}
+    (hs : s ∈ shadow.members) : s.recursor.index ∉ (restoration c p shadow aux).auxSlots := by
+  intro h
+  obtain ⟨a, ha, hmem⟩ := List.mem_flatMap.mp h
+  obtain ⟨h1, h2⟩ := shadow_rec_disjoint cert hs ha
+  rcases List.mem_cons.mp hmem with e | e
+  · exact h1 e
+  · obtain ⟨k, hk, ek⟩ := List.mem_map.mp e
+    exact h2 k hk ek.symm
+
+theorem recursors_length {roles ann c p shadow layout aux after}
+    (cert : Certificate roles ann c p shadow layout aux after) :
+    shadow.members.length = p.recursors.length := by
+  obtain ⟨seen, hscan, -⟩ := cert.compiled
+  have h1 := hscan.length_eq
+  rw [cert.original] at h1
+  have h2 := congrArg List.length cert.shadowMembers
+  simp only [List.length_append, List.length_map] at h2
+  simp only [PublicBlock.recursors, List.length_append, List.length_map]
+  rw [h2, cert.count.1, ← h1]
+
+/-- **Every shadow member's recursor is aliased by the restoration** to the public recursor at
+its position. -/
+theorem shadow_rec_alias {roles ann c p shadow layout aux after}
+    (cert : Certificate roles ann c p shadow layout aux after) {i : Nat} {s : Member}
+    (hs : shadow.members[i]? = some s) :
+    ∃ j, (s.recursor.index, j) ∈ (restoration c p shadow aux).aliases := by
+  have hi : i < shadow.members.length := (List.getElem?_eq_some_iff.mp hs).1
+  have hlen := recursors_length cert
+  have hi' : i < p.recursors.length := hlen ▸ hi
+  obtain ⟨out, hout⟩ : ∃ out, p.recursors[i]? = some out := ⟨_, List.getElem?_eq_getElem hi'⟩
+  refine ⟨out.constant.index, ?_⟩
+  unfold restoration
+  simp only [List.mem_append]
+  refine Or.inr ?_
+  rw [List.mem_map]
+  refine ⟨(s.recursor, out.constant), ?_, rfl⟩
+  have hz : ((shadow.members.map (·.recursor)).zip (p.recursors.map (·.constant)))[i]? =
+      some (s.recursor, out.constant) := by
+    rw [List.getElem?_zip_eq_some]
+    simp [List.getElem?_map, hs, hout]
+  exact List.mem_of_getElem? hz
+
+/-- **A shadow recursive call has the shape `restore_call` restores**: its callee is the
+recursor head of a shadow member, an alias key that is no auxiliary slot. -/
+theorem callShape_of_member {roles ann c p shadow layout aux after}
+    (cert : Certificate roles ann c p shadow layout aux after) {t : Nat} {target : Member}
+    (ht : shadow.members[t]? = some target) {dsl pre idx : List Expr} {X : Expr} {us : List Level}
+    {c' : Expr}
+    (hc : c' = lamsOf dsl (.app (apps (apps (.const target.recursor.index us) pre) idx) X)) :
+    CallShape (restoration c p shadow aux) c' := by
+  obtain ⟨j, hj⟩ := shadow_rec_alias cert ht
+  exact ⟨target.recursor.index, us, dsl, pre, idx, X, hc,
+    shadow_rec_not_auxSlot cert (List.mem_of_getElem? ht),
+    List.mem_map.mpr ⟨_, hj, rfl⟩⟩
+
+/-- **The restored rule's body against the fold's equation body.** From the fold's closure
+`CloseLam Abs B (P ++ rest) k` of the shadow rule and the restoration's own closure over its
+`params`, the middle term `mid` (the fold's body closed over `rest` only) is reopened at the
+canonical renumbering to exactly the restored rule's `body`: both are the same closed rule `k`
+opened at the same canonical locals. -/
+theorem restoredRule_reopen (n : Names) {B k body : Expr} {P rest params : List Expr}
+    (hk0 : k.fvb = 0) (hfold : CloseLam Abs B (P ++ rest) k) (hres : CloseLam Abs body params k)
+    (o₁ : OrderedBinders params) (o₂ : OrderedBinders P) (hlen : params.length = P.length)
+    (i₀ : Nat) :
+    ∃ (mid : Expr) (ρ₁ ρ₂ : Nat → Nat), CloseLam Abs B rest mid ∧ CloseLam Abs mid P k ∧
+      Renumbers ρ₁ i₀ params ∧ Renumbers ρ₂ i₀ P ∧ params.map (term n ρ₁) = P.map (term n ρ₂) ∧
+      term n ρ₁ body = term n ρ₂ mid := by
+  obtain ⟨mid, h₁, h₂⟩ := closeLam_split hfold
+  obtain ⟨ρ₁, ρ₂, p₁, p₂, hx, hu⟩ := rule_reopen_agree n hk0 hres h₂ o₁ o₂ hlen i₀
+  exact ⟨mid, ρ₁, ρ₂, h₁, h₂, p₁, p₂, hx, hu⟩
 
 end VLean.Families.NestedRestoreClosures
