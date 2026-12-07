@@ -169,3 +169,10 @@ and their restored equations. Each auxiliary equation names its earlier
 constructor through the history naming. The private shadow contributes no
 record to the stream. This keeps the reader total on raw histories without
 changing the `Covered` condition. Ordinary translation is unchanged.
+
+The final review checked that the challenge has no hypotheses, forces
+`Admits.nested` for its two-step history, and checks the public auxiliary
+rule under the old constructor's key. It also checked the new public
+reader's order, counts, name resolution and exclusion of shadow records.
+The nil minor was then chosen to return a nonempty list at the same type,
+so the result is visibly different from the major premise.
