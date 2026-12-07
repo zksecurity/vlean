@@ -1,5 +1,6 @@
 import Proof.TermAdmission.ListReplayShape
 import Proof.TermAdmission.EqualityReuse
+import Proof.TermAdmission.StructuralFamilyShape
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -181,5 +182,114 @@ theorem heqIdentity {prior b m}
     obtain ⟨x4,y4,rfl,rx4,ry4⟩ := readApp rx3
     rw [hc1,readSortU ra1,readBvar ra2,fam x4 rx4,readBvar ry4,readBvar ry3,readBvar ry2,readBvar ry1]
     rfl
+
+/-! ## Level instantiation -/
+
+theorem linstSortZero {us : List Level} {out : Expr} (h : LInst (.sort .zero) us out) : out = .sort .zero := by
+  cases h with
+  | linst_skip => rfl
+  | linst_sort _ v _ _ subst => cases subst <;> rfl
+
+theorem linstSortU {w : Level} {out : Expr} (h : LInst sortU [w] out) : out = .sort w :=
+  StructuralShape.linstSortParam h
+
+theorem linstFormer {w : Level} {out : Expr} (h : LInst formerTypeAt [w] out) :
+    out = .pi (.sort w) (.pi (.bvar 0) (.pi (.sort w) (.pi (.bvar 0) (.sort .zero)))) := by
+  cases h with
+  | linst_skip _ _ _ params => simp [formerTypeAt,sortU,exprLpb,lpb] at params
+  | linst_pi _ _ _ _ _ _ a b =>
+    rw [linstSortU a]
+    cases b with
+    | linst_skip _ _ _ params => simp [exprLpb,lpb,sortU] at params
+    | linst_pi _ _ _ _ _ _ a2 b2 =>
+      rw [linstBvar a2]
+      cases b2 with
+      | linst_skip _ _ _ params => simp [exprLpb,lpb,sortU] at params
+      | linst_pi _ _ _ _ _ _ a3 b3 =>
+        rw [linstSortU a3]
+        cases b3 with
+        | linst_skip => rfl
+        | linst_pi _ _ _ _ _ _ a4 b4 => rw [linstBvar a4,linstSortZero b4]
+
+theorem linstRefl {f : Nat} {w : Level} {out : Expr} (h : LInst (reflTypeAt f) [w] out) :
+    out = .pi (.sort w) (.pi (.bvar 0) (heqApp f w (.bvar 1) (.bvar 0) (.bvar 1) (.bvar 0))) := by
+  cases h with
+  | linst_skip _ _ _ params => simp [reflTypeAt,heqApp,sortU,exprLpb,lpb] at params
+  | linst_pi _ _ _ _ _ _ a b =>
+    rw [linstSortU a]
+    cases b with
+    | linst_skip _ _ _ params => simp [exprLpb,lpb,sortU,heqApp] at params
+    | linst_pi _ _ _ _ _ _ a2 b2 =>
+      rw [linstBvar a2]
+      cases b2 with
+      | linst_skip _ _ _ params => simp [exprLpb,lpb,heqApp] at params
+      | linst_app _ _ _ _ _ _ f1 g1 =>
+        cases f1 with
+        | linst_skip _ _ _ params => simp [exprLpb,lpb,heqApp] at params
+        | linst_app _ _ _ _ _ _ f2 g2 =>
+          cases f2 with
+          | linst_skip _ _ _ params => simp [exprLpb,lpb,heqApp] at params
+          | linst_app _ _ _ _ _ _ f3 g3 =>
+            cases f3 with
+            | linst_skip _ _ _ params => simp [exprLpb,lpb,heqApp] at params
+            | linst_app _ _ _ _ _ _ f4 g4 =>
+              rw [linstConstParam f4,linstBvar g4,linstBvar g3,linstBvar g2,linstBvar g1]
+              rfl
+
+/-! ## The opened locals of the certificate, at arbitrary depths -/
+
+def aV (dA : Nat) : Expr := .fvar dA sortV
+def bV (dA dB : Nat) : Expr := .fvar dB (aV dA)
+def iAV (iA : Nat) : Expr := .fvar iA sortV
+def iBV (iA iB : Nat) : Expr := .fvar iB (iAV iA)
+def motTy (f dA dB : Nat) : Expr :=
+  .pi sortV (.pi (.bvar 0) (.pi (heqApp f (.param 1) (aV dA) (bV dA dB) (.bvar 1) (.bvar 0)) (.sort (.param 0))))
+def motV (f dA dB mD : Nat) : Expr := .fvar mD (motTy f dA dB)
+def reflMinorTy (f c dA dB mD : Nat) : Expr :=
+  .app (.app (.app (motV f dA dB mD) (aV dA)) (bV dA dB)) (.app (.app (.const c [.param 1]) (aV dA)) (bV dA dB))
+def reflV (f c dA dB mD rD : Nat) : Expr := .fvar rD (reflMinorTy f c dA dB mD)
+def majV (f dA dB iA iB jD : Nat) : Expr :=
+  .fvar jD (heqApp f (.param 1) (aV dA) (bV dA dB) (iAV iA) (iBV iA iB))
+
+theorem recClose (f c dA dB mD rD iA iB jD : Nat)
+    (h1 : dA < dB) (h2 : dB < mD) (h3 : mD < rD) (h4 : rD < iA) (h5 : iA < iB) (h6 : iB < jD) :
+    closePiRaw [aV dA,bV dA dB,motV f dA dB mD,reflV f c dA dB mD rD,iAV iA,iBV iA iB,majV f dA dB iA iB jD]
+      (.app (.app (.app (motV f dA dB mD) (iAV iA)) (iBV iA iB)) (majV f dA dB iA iB jD)) = recTypeAt f c := by
+  have edAdB : dA ≠ dB := by omega
+  have edAmD : dA ≠ mD := by omega
+  have edArD : dA ≠ rD := by omega
+  have edAiA : dA ≠ iA := by omega
+  have edAiB : dA ≠ iB := by omega
+  have edAjD : dA ≠ jD := by omega
+  have edBmD : dB ≠ mD := by omega
+  have edBrD : dB ≠ rD := by omega
+  have edBiA : dB ≠ iA := by omega
+  have edBiB : dB ≠ iB := by omega
+  have edBjD : dB ≠ jD := by omega
+  have emDrD : mD ≠ rD := by omega
+  have emDiA : mD ≠ iA := by omega
+  have emDiB : mD ≠ iB := by omega
+  have emDjD : mD ≠ jD := by omega
+  have erDiA : rD ≠ iA := by omega
+  have erDiB : rD ≠ iB := by omega
+  have erDjD : rD ≠ jD := by omega
+  have eiAiB : iA ≠ iB := by omega
+  have eiAjD : iA ≠ jD := by omega
+  have eiBjD : iB ≠ jD := by omega
+  simp [closePiRaw,abstractLocal,aV,bV,iAV,iBV,motV,motTy,reflV,reflMinorTy,majV,apps,heqApp,
+    recTypeAt,motTAt,reflMinorTAt,sortV,edAdB, Ne.symm edAdB, edAmD, Ne.symm edAmD, edArD, Ne.symm edArD, edAiA, Ne.symm edAiA, edAiB, Ne.symm edAiB, edAjD, Ne.symm edAjD, edBmD, Ne.symm edBmD, edBrD, Ne.symm edBrD, edBiA, Ne.symm edBiA, edBiB, Ne.symm edBiB, edBjD, Ne.symm edBjD, emDrD, Ne.symm emDrD, emDiA, Ne.symm emDiA, emDiB, Ne.symm emDiB, emDjD, Ne.symm emDjD, erDiA, Ne.symm erDiA, erDiB, Ne.symm erDiB, erDjD, Ne.symm erDjD, eiAiB, Ne.symm eiAiB, eiAjD, Ne.symm eiAjD, eiBjD, Ne.symm eiBjD]
+
+theorem reflClose (f c dA dB mD rD : Nat)
+    (h1 : dA < dB) (h2 : dB < mD) (h3 : mD < rD) :
+    closeLamRaw [aV dA,bV dA dB,motV f dA dB mD,reflV f c dA dB mD rD] (reflV f c dA dB mD rD) =
+      reflRhsAt f c := by
+  have edAdB : dA ≠ dB := by omega
+  have edAmD : dA ≠ mD := by omega
+  have edArD : dA ≠ rD := by omega
+  have edBmD : dB ≠ mD := by omega
+  have edBrD : dB ≠ rD := by omega
+  have emDrD : mD ≠ rD := by omega
+  simp [closeLamRaw,closePiRaw,abstractLocal,aV,bV,motV,motTy,reflV,reflMinorTy,apps,heqApp,
+    reflRhsAt,motTAt,reflMinorTAt,sortV,edAdB, Ne.symm edAdB, edAmD, Ne.symm edAmD, edArD, Ne.symm edArD, edBmD, Ne.symm edBmD, edBrD, Ne.symm edBrD, emDrD, Ne.symm emDrD]
 
 end VLean.TermAdmission.ReservedHEqShape
