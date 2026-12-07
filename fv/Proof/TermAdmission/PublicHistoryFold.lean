@@ -1,6 +1,6 @@
 import Proof.TermAdmission.BasisHistory
 import Proof.TermAdmission.PublicTermModel
-import Proof.TermAdmission.PublicPointModel
+import Proof.TermAdmission.PublicHistoryModel
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.SmallBasis
@@ -95,21 +95,15 @@ theorem choiceMembership {V : Type _} [ConLeche.SetTheory V] {prior before after
 
 /-- The fold of `buildSequentialOnBasis` driven by the public premise on axiom
 choices. The caller supplies the public model of each prefix (the same
-normalized model read through `publicValuation`) and the realization of the
-standard `propext` and `choice` axioms. The canonical `Quot.sound` axiom takes
-the point. -/
+normalized model read through `publicValuation`). Realize `propext` and
+`Classical.choice` from that prefix model, and install canonical `Quot.sound`
+with its quotient realization. -/
 theorem buildPublicSequential {V : Type _} [ConLeche.SetTheory V] {xs : List Declaration}
     {final : Families.Context} (hist : Admits xs final) (ax : AxiomHypothesis V xs)
     (bridge : ∀ {prior before a} (s : HistoryModel V prior before (basisNames xs) a env),
       prior <:+ xs → Admits prior before →
       ConLeche.IsModel V (publicValuation V prior (basisNames xs) s.model.normalize.M)
         (· ∈ ConLeche.constantsOf (translate prior)))
-    (standard : ∀ {prior before after p a} (s : HistoryModel V prior before (basisNames xs) a env),
-      (.point p :: prior) <:+ xs → Admits prior before →
-      PointStep (fun p => p.name ∈ Reserved.protectedNames →
-        Reserved.pointMatches (canonical prior) p = true) before p after →
-      StandardAxiom prior p → p.name ≠ ConLeche.quotSoundName →
-      ∃ v, AxiomMembership s.model.normalize.M (basisNames xs) p v)
     (points : ∀ p, Declaration.point p ∈ xs → p.name ∈ Reserved.protectedNames → p.name ∈ PointNames)
     (families : ∀ a, FamilyExtensions V xs a env) :
     ∃ a, Nonempty (HistoryModel V xs final (basisNames xs) a env) := by
@@ -211,7 +205,9 @@ theorem buildPublicSequential {V : Type _} [ConLeche.SetTheory V] {xs : List Dec
           intro c hc
           obtain ⟨q,mem,ax,name,len,eq⟩ := track c hc
           exact ⟨q,List.mem_cons_of_mem _ mem,ax,name,len,eq.trans (same q mem).symm⟩
-        · obtain ⟨v,member⟩ := standard s suffix prev step std sound
+        · obtain ⟨v,typed⟩ := PublicStandard.standardAxiom_realizer V _ prior p
+            (bridge s priorSuffix prev) (s.publicEqDenotation V prev) std sound
+          have member := choiceMembership prev step _ pinnedPrior _ v typed
           obtain ⟨a',same,_,installed⟩ := install v (fun _ _ => member) (fun eq => (sound eq).elim)
           refine ⟨a',chosen,Classical.choice installed,?_,next'⟩
           intro c hc
