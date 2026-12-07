@@ -6,8 +6,9 @@ names carried by the declarations and positional universe parameter names.
 Each published theorem contributes a constant whose type is inhabited in
 the model.
 
-No axiom choice is needed for canonical `propext`, `Classical.choice` and
-`Quot.sound`. Other axioms require a value in their declared type in every
+The standard axiom predicate exempts the exact signatures of `propext`,
+`Classical.choice` and `Quot.sound` with their canonical prerequisites.
+The standard-only admission witness exercises `Quot.sound`. Other axioms require a value in their declared type in every
 model of the preceding declarations that agrees with the earlier choices.
 A choice must allow the later choices. With only standard axioms, no record
 in the translated history can have type `∀ p : Prop, p`.
@@ -20,9 +21,10 @@ Canonical Nat enables literal typing, reduction between literals and
 constructors, and the successor iota row with its natural-safety guard. A
 separate witness admits canonical List and reads both constructor pins.
 
-The model reads declarations using con-leche's existing reader. A
-`sorryAx` axiom still needs an axiom choice even though the reader omits
-its record. A definition whose value mentions that name contributes its
+The model reads declarations using con-leche's existing reader.
+`sorryAx` is not protected. An axiom with that name still needs an axiom
+choice even though the reader omits its record. A definition whose value
+mentions any constant with that name contributes its
 type but not its defining equation. Theorems and opaque declarations
 also contribute their types, not their values.
 
