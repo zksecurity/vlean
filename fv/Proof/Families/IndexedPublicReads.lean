@@ -17,17 +17,19 @@ For the stored record `indexedRecursorInfo` (rules `blockRule`) of an admitted `
   instantiated at the prefix's parameter variables (`explicitParams`);
 * `publicRead_exists`: both exist for every rule, with equal levels and parameters.
 
-Open obligation (`publicRead`'s `hidx`): the indices.  It needs the constructor's stored result
-arguments `raw` to be the minor's `resultIndices` closed over the constructor's binders: (1) the
-inversion of `instPisWith` on the opened constructor type (`Opens.rawInstPis`) into
-`bindLocals (params ++ fields)`, and (2) that the result indices mention only parameters and
-fields, which together reduce `hidx` to a `bindLocalsAt`/`instantiateLift` identity at a leaf.
+* `IndexedFrame.idx_eq`, `publicRead`: the indices.  The opened constructor type is the stored type
+instantiated at the parameter and field variables (`Opens.rawInstPis`), read as one substitution
+(`instPisWith_eq_instantiateLift`); closing the substituted stored indices over the fields and the
+prefix and lifting past the later prefix binders is their substitution at the prefix's parameter
+variables (`closeSubst_eq`), so the proofs' `raw` are the statement's `resultIndices` closed.
+
 The fields' domains are not claimed equal: the statement's are the minor's annotations, the proofs'
 are the constructor's, which may differ by consumed annotations.
 -/
 import Proof.Families.IndexedMotiveLevel
 import Proof.Families.IndexedInstallRecursor
 import Proof.Families.PrefixClosing
+import Proof.Families.IndexedPublicIdx
 
 set_option autoImplicit false
 namespace VLean.Core.Families
@@ -453,29 +455,174 @@ theorem indexedRecursorInfo_rule (b : Block) (m : Member) (n : Names) {i : Nat} 
         (b.recPrefix + m.numIndices) b.recPrefix isK rules ∧ rules[i]? = some (blockRule b n c) :=
   ⟨m.isK,m.ctors.map (blockRule b n),rfl,by simp [List.getElem?_map,hc]⟩
 
+/-- **The indices agree** (`publicRead`'s former open obligation): the constructor's stored result
+arguments `raw`, instantiated at the prefix's parameter variables, are the minor's result indices
+closed over the constructor's fields and the prefix.  The opened constructor's telescope instantiates
+the stored type at the parameter and field variables (`Opens.rawInstPis`); reading its result
+arguments off the stored body (`instPisWith_eq_instantiateLift`) gives `resultIndices = raw` at those
+variables, and the leaf identity (`closeSubst_eq`) turns closing them into substituting the
+parameter variables. -/
+theorem IndexedFrame.idx_eq {roles ann Γ b m} (o : IndexedFrame roles ann Γ b m)
+    (single : b.members = [m]) (n : Names) {j : Nat} {c : Constructor} (hc : m.ctors[j]? = some c)
+    {fields pds domains resultIndices : List Expr} {shifted : Expr}
+    (opening : IndexedConstructorOpening ann (withTypes Γ b roles b.formers) b m c o.params fields
+      o.prefixVars pds domains resultIndices shifted)
+    (closed : Closed b.numUniverses c.type)
+    {bs raw : List ConLeche.Expr}
+    (stored : (c.toConstant.translate n (familyFormals b.numUniverses)).type.stripPis (b.numParams + c.numFields) =
+      some (bs,ConLeche.Expr.mkAppN (.const (n.constant m.former.index) ((familyFormals b.numUniverses).map .param))
+        (ConLeche.structPsAt c.numFields b.numParams ++ raw))) :
+    resultIndices.map (fun a => (bindLocalsAt fields.length ((o.locals.map localDepth).take (b.numParams + 1 + j))
+        (bindLocals (fields.map localDepth) (term (declarationNames n b.recFormals) id a))).liftLooseBVars
+          (b.recPrefix - (b.numParams + 1 + j)) fields.length) =
+      raw.map (fun a => a.instantiateLift (explicitParams b).reverse c.numFields) := by
+  let ns := declarationNames n b.recFormals
+  let T := (c.toConstant.translate n (familyFormals b.numUniverses)).type
+  let xs := (o.params ++ fields).map (term ns id)
+  have jlt : j < m.ctors.length := (List.getElem?_eq_some_iff.mp hc).1
+  have np : o.params.length = b.numParams := o.former.paramCount
+  have nf : fields.length = c.numFields := opening.fieldCount
+  have hlen : xs.length = b.numParams + c.numFields := by simp [xs,np,nf]
+  -- the ordering of the opened variables
+  have ordF := orderedOfLocals opening.fieldOrder
+  have ordP : OrderedBinders o.prefixVars := o.locals_ordered.left.left
+  have ord : OrderedBinders (o.prefixVars ++ fields) := ordP.join opening.fieldOrder
+  have inc := List.pairwise_append.mp (List.map_append ▸ ord.increasing)
+  -- the translated type is closed
+  have fv : T.hasFvar = false := by
+    have noVar (e : Expr) (h : e.fvb = 0) :
+        (term (declarationNames n (familyFormals b.numUniverses)) id e).hasFvar = false := by
+      induction e <;> simp_all [Expr.fvb,term,ConLeche.Expr.hasFvar]
+    exact noVar _ closed.1
+  have bv : T.looseBVarsBounded 0 = true := by
+    apply ConLeche.Expr.looseBVarsBounded_iff.mpr
+    change (term _ _ _).bvarBound ≤ 0
+    rw [boundedTerm,closed.2.1]
+    exact Nat.le_refl _
+  obtain ⟨scope,fvfree⟩ := stripPis_body_scope _ stored 0 bv
+  have rawScope := (looseBVarsBounded_mkAppN_args scope).2
+  have rawFree := (hasFvar_mkAppN_args (fvfree fv)).2
+  -- the opened constructor type
+  have normalized : term ns id shifted = T := translatedShift b n id opening.shift
+  have inst : ConLeche.instPisWith xs T = some (term ns id
+      (apps (.const m.former.index (universes b.numUniverses b.large.toNat)) (o.params ++ resultIndices))) := by
+    have h := opening.telescope.rawInstPis ns
+    rwa [normalized] at h
+  have xsClosed : ∀ a ∈ xs, a.looseBVarsBounded 0 = true := by
+    intro a ha
+    obtain ⟨x,hx,rfl⟩ := List.mem_map.mp ha
+    have : x ∈ o.prefixVars ++ fields := by
+      rcases List.mem_append.mp hx with h | h
+      · exact List.mem_append_left _ (List.mem_append_left _ h)
+      · exact List.mem_append_right _ h
+    rw [ord.locals x this]; rfl
+  have read := instPisWith_eq_instantiateLift xs xsClosed (hlen ▸ stored) inst
+  have headB : ∃ nm us, (ConLeche.Expr.mkAppN (.const (n.constant m.former.index)
+      ((familyFormals b.numUniverses).map .param))
+      (ConLeche.structPsAt c.numFields b.numParams ++ raw)).getAppFn = .const nm us :=
+    ⟨n.constant m.former.index,(familyFormals b.numUniverses).map .param,
+      by simp [ConLeche.Expr.getAppFn_mkAppN,ConLeche.Expr.getAppFn]⟩
+  have args := congrArg ConLeche.Expr.getAppArgs read
+  rw [ConLeche.Model.getAppArgs_instantiateLift _ _ _ headB] at args
+  have lhsArgs : (term ns id (apps (.const m.former.index (universes b.numUniverses b.large.toNat))
+      (o.params ++ resultIndices))).getAppArgs = (o.params ++ resultIndices).map (term ns id) := by
+    unfold apps
+    rw [RecursorProof.translateApps,ConLeche.Expr.getAppArgs_mkAppN]
+    rfl
+  rw [lhsArgs] at args
+  simp only [ConLeche.Expr.getAppArgs_mkAppN,ConLeche.Expr.getAppArgs,List.nil_append,
+    List.map_append] at args
+  have E1 : resultIndices.map (term ns id) = raw.map (fun a => a.instantiateLift xs.reverse 0) := by
+    have := congrArg (List.drop o.params.length) args
+    rw [List.drop_left' (by simp),List.drop_left' (by simp [ConLeche.structPsAt,np])] at this
+    exact this
+  have hP : b.recPrefix = b.numParams + 1 + m.ctors.length := by
+    simp [Block.recPrefix,Block.constructors,single,List.zipIdx]
+  have hQlen : ((o.locals.map localDepth).take (b.numParams + 1 + j)).length = b.numParams + 1 + j := by
+    simp [o.locals_length single]; omega
+  have hfk : (fields.map localDepth).Nodup := inc.2.1.imp (fun h => Nat.ne_of_lt h)
+  have hQ : ((o.locals.map localDepth).take (b.numParams + 1 + j)).Nodup :=
+    (o.locals_ordered.increasing.imp (fun h => Nat.ne_of_lt h)).sublist (List.take_sublist _ _)
+  have termFvar : ∀ x ∈ o.prefixVars ++ fields,
+      term ns id x = .fvar (localDepth x) (term ns id (localDomain x)) := fun x hx =>
+    (congrArg (term ns id) (ord.locals x hx)).trans rfl
+  have hVf : ∀ k, k < c.numFields → ∃ dd a, (fields.map localDepth)[c.numFields-1-k]? = some dd ∧
+      xs.reverse[k]? = some (.fvar dd a) := by
+    intro k hk
+    have hi : c.numFields - 1 - k < fields.length := by omega
+    obtain ⟨x,hx⟩ : ∃ x, fields[c.numFields-1-k]? = some x := ⟨_,List.getElem?_eq_getElem hi⟩
+    have hmem : x ∈ o.prefixVars ++ fields := List.mem_append_right _ (List.mem_of_getElem? hx)
+    refine ⟨localDepth x,term ns id (localDomain x),by simp [List.getElem?_map,hx],?_⟩
+    rw [List.getElem?_reverse (by omega),hlen,List.getElem?_map,
+      List.getElem?_append_right (by omega),show b.numParams + c.numFields - 1 - k - o.params.length =
+        c.numFields - 1 - k by omega,hx]
+    simp [termFvar x hmem]
+  have hVp : ∀ k, k < b.numParams → ∃ dd a,
+      ((o.locals.map localDepth).take (b.numParams + 1 + j))[b.numParams-1-k]? = some dd ∧
+      xs.reverse[c.numFields+k]? = some (.fvar dd a) ∧ dd ∉ fields.map localDepth := by
+    intro k hk
+    have hi : b.numParams - 1 - k < o.params.length := by omega
+    obtain ⟨x,hx⟩ : ∃ x, o.params[b.numParams-1-k]? = some x := ⟨_,List.getElem?_eq_getElem hi⟩
+    have hxP : x ∈ o.prefixVars := List.mem_append_left _ (List.mem_of_getElem? hx)
+    have hmem : x ∈ o.prefixVars ++ fields := List.mem_append_left _ hxP
+    refine ⟨localDepth x,term ns id (localDomain x),?_,?_,?_⟩
+    · rw [List.getElem?_take_of_lt (by omega),List.getElem?_map,IndexedFrame.locals,
+        List.getElem?_append_left (by simp [IndexedFrame.prefixVars]; omega)]
+      rw [List.getElem?_append_left (by simp [IndexedFrame.prefixVars]; omega)]
+      simp only [IndexedFrame.prefixVars]
+      rw [List.getElem?_append_left hi,hx]
+      rfl
+    · rw [List.getElem?_reverse (by omega),hlen,List.getElem?_map,
+        List.getElem?_append_left (by omega),show b.numParams + c.numFields - 1 - (c.numFields + k) =
+          b.numParams - 1 - k by omega,hx]
+      simp [termFvar x hmem]
+    · intro hin
+      obtain ⟨y,hy,eq⟩ := List.mem_map.mp hin
+      have := inc.2.2 (localDepth x) (List.mem_map_of_mem hxP) _ (List.mem_map_of_mem hy)
+      omega
+  have hEv : ∀ k, k < b.numParams → (explicitParams b).reverse[k]? = some (.bvar
+      (((o.locals.map localDepth).take (b.numParams + 1 + j)).length +
+        (b.recPrefix - (b.numParams + 1 + j)) - 1 - (b.numParams - 1 - k))) := by
+    intro k hk
+    rw [List.getElem?_reverse (by simp [explicitParams]; omega)]
+    simp only [explicitParams,List.length_map,List.length_range,List.getElem?_map,
+      List.getElem?_range (show b.numParams - 1 - k < b.numParams by omega),hQlen]
+    simp only [Option.map_some]
+    congr 2
+    omega
+  have key := closeSubst_eq c.numFields b.numParams (b.recPrefix - (b.numParams + 1 + j))
+    (fields.map localDepth) ((o.locals.map localDepth).take (b.numParams + 1 + j)) xs.reverse
+    (explicitParams b).reverse hfk (by simp [nf]) hQ hVf hVp (by simp [hlen]) hEv
+  rw [nf]
+  have h := congrArg (List.map (fun x => (bindLocalsAt c.numFields
+    ((o.locals.map localDepth).take (b.numParams + 1 + j)) (bindLocals (fields.map localDepth) x)).liftLooseBVars
+      (b.recPrefix - (b.numParams + 1 + j)) c.numFields)) E1
+  rw [List.map_map,List.map_map] at h
+  refine h.trans (List.map_congr_left fun r hr => ?_)
+  have hb : r.looseBVarsBounded (b.numParams + c.numFields + 0) = true := by
+    simpa using (looseBVarsBounded_mkAppN_args scope).2 r (List.mem_append_right _ hr)
+  have hf : r.hasFvar = false := (hasFvar_mkAppN_args (fvfree fv)).2 r (List.mem_append_right _ hr)
+  have := key r 0 hb hf
+  simpa [bindLocalsAt_zero] using this
+
 /-- **The two readings of a rule, from the syntax** (frame, minors and parts): the statement's
 reading `iotaPartsOf` of the recursor's type and the proofs' reading `iotaPartsAt` through the stored
-constructor both exist and agree on levels and parameters; the fields' domains are the two explicit
-families below (they may differ semantically: the statement's are the minor's annotations, the
-proofs' are the constructor's, with annotations only convertible); and the indices agree once the
-constructor's stored result indices `raw` are the minor's `resultIndices` closed over the
-constructor's binders (`hidx`, see the module's open obligation). -/
+constructor both exist and agree on levels, parameters and indices; the fields' domains are the two
+explicit families below (they may differ semantically: the statement's are the minor's annotations,
+the proofs' are the constructor's, with annotations only convertible). -/
 theorem IndexedFrame.publicRead {roles ann Γ b m} (o : IndexedFrame roles ann Γ b m)
     (single : b.members = [m]) (n : Names) {j : Nat} {c : Constructor} (hc : m.ctors[j]? = some c)
     {minor : Expr} (hit : o.minors[j]? = some minor)
-    {fields resultIndices : List Expr} {ctorApp : Expr} {depth : Nat} {ty rhs : Expr}
+    {fields pds domains resultIndices : List Expr} {shifted ctorApp : Expr} {depth : Nat} {ty rhs : Expr}
+    (opening : IndexedConstructorOpening ann (withTypes Γ b roles b.formers) b m c o.params fields
+      o.prefixVars pds domains resultIndices shifted)
     (mn : IndexedMinor fields o.prefixVars resultIndices o.motive minor ctorApp depth ty rhs)
-    (order : LocalsAfter fields (arrayFvb o.prefixVars))
-    (fieldCount : fields.length = c.numFields) (indexCount : resultIndices.length = m.numIndices)
+    (closed : Closed b.numUniverses c.type)
     {bs raw : List ConLeche.Expr}
     (stored : (c.toConstant.translate n (familyFormals b.numUniverses)).type.stripPis (b.numParams + c.numFields) =
       some (bs,ConLeche.Expr.mkAppN (.const (n.constant m.former.index) ((familyFormals b.numUniverses).map .param))
         (ConLeche.structPsAt c.numFields b.numParams ++ raw)))
-    (rawCount : raw.length = m.numIndices)
-    (hidx : resultIndices.map (fun a => (bindLocalsAt fields.length ((o.locals.map localDepth).take (b.numParams + 1 + j))
-        (bindLocals (fields.map localDepth) (term (declarationNames n b.recFormals) id a))).liftLooseBVars
-          (b.recPrefix - (b.numParams + 1 + j)) fields.length) =
-      raw.map (fun a => a.instantiateLift (explicitParams b).reverse c.numFields)) :
+    (rawCount : raw.length = m.numIndices) :
     ∃ p' p : ConLeche.IotaParts,
       ConLeche.iotaPartsOf (m.recursor.translate n b.recFormals) (b.recPrefix + m.numIndices) b.recPrefix j
           (blockRule b n c) = some p' ∧
@@ -486,9 +633,9 @@ theorem IndexedFrame.publicRead {roles ann Γ b m} (o : IndexedFrame roles ann �
         (bindLocalsAt k ((o.locals.map localDepth).take (b.numParams + 1 + j)) a).liftLooseBVars
           (b.recPrefix - (b.numParams + 1 + j)) k) ∧
       p.fieldDoms = (bs.drop b.numParams).mapIdx (fun i a => a.instantiateLift (explicitParams b).reverse i) := by
-  have e1 := o.iotaPartsOf_eq single n hc hit mn order fieldCount indexCount
+  have e1 := o.iotaPartsOf_eq single n hc hit mn opening.fieldOrder opening.fieldCount opening.indexCount
   have e2 := iotaPartsAt_eq (m := m) n c (Nat.le_of_lt (o.numParams_le single)) stored rawCount
-  exact ⟨_,_,e1,e2,hidx,rfl,rfl,rfl,rfl⟩
+  exact ⟨_,_,e1,e2,o.idx_eq single n hc opening closed stored,rfl,rfl,rfl,rfl⟩
 
 /-- **Existence of both readings for every rule, with equal levels and parameters**, from the
 admission certificate alone (no index claim). -/
