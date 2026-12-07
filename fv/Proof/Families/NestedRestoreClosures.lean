@@ -2,6 +2,7 @@ import Proof.Families.NestedGeneratedRule
 import Proof.Families.Binders
 import Spec.Rules.Families.Nested
 import Proof.Families.RuleBinders
+import Proof.Families.Close
 import ConLeche.Verify.Abstract
 
 /-!
@@ -700,5 +701,89 @@ theorem closeLam_split {e out : Expr} {xs ys : List Expr} (h : CloseLam Abs e (x
     ∃ mid, CloseLam Abs e ys mid ∧ CloseLam Abs mid xs out := by
   have := closeLam_append_split ys.reverse xs (by simpa using h)
   simpa using this
+
+/-! ## Reopening a closed template at canonical locals -/
+
+theorem opensLambdas_append {xs ys : List ConLeche.Expr} {a b t : ConLeche.Expr}
+    (h : OpensLambdas xs a b) (g : OpensLambdas ys b t) : OpensLambdas (xs ++ ys) a t := by
+  induction h with
+  | nil => exact g
+  | cons _ ih => exact .cons (ih g)
+
+/-- **`openRuleBinders` at any renumbering.** -/
+theorem openRuleBinders_ρ {e out : Expr} {xs : List Expr} (h : CloseLam Abs e xs out)
+    (n : Names) (ρ : Nat → Nat) :
+    OpensLambdas (xs.map (term n ρ)) (term n ρ out) (term n ρ e) := by
+  induction h with
+  | close_lam_nil e closed => exact .nil _
+  | close_lam_snoc e A b out d p _ read _ closed _ ih =>
+    rw [List.map_append]
+    apply opensLambdas_append ih
+    apply OpensLambdas.cons
+    change OpensLambdas [] ((term n ρ b).instantiate1 (.fvar (ρ d) (term n ρ A))) (term n ρ e)
+    rw [show (term n ρ b).instantiate1 (.fvar (ρ d) (term n ρ A)) = term n ρ e from
+      VLean.TermAdmission.reopenAbs n ρ read _ rfl (Nat.le_of_eq closed)]
+    exact .nil _
+
+/-- **Opening a term is deterministic in the depths**: the same term opened at lists of the same
+length and depths gives the same locals and the same body. -/
+theorem opensLambdas_det {t : ConLeche.Expr} :
+    ∀ {xs₁ : List ConLeche.Expr} {u₁ : ConLeche.Expr}, OpensLambdas xs₁ t u₁ →
+      ∀ {xs₂ : List ConLeche.Expr} {u₂ : ConLeche.Expr}, OpensLambdas xs₂ t u₂ →
+        xs₁.length = xs₂.length →
+        (∀ (k d₁ d₂ : Nat) (A₁ A₂ : ConLeche.Expr), xs₁[k]? = some (.fvar d₁ A₁) →
+          xs₂[k]? = some (.fvar d₂ A₂) → d₁ = d₂) → xs₁ = xs₂ ∧ u₁ = u₂ := by
+  intro xs₁ u₁ h₁
+  induction h₁ with
+  | nil e =>
+    intro xs₂ u₂ h₂ hl _
+    cases h₂ with
+    | nil => exact ⟨rfl, rfl⟩
+    | cons _ => simp at hl
+  | @cons xs B z A d tail ih =>
+    intro xs₂ u₂ h₂ hl hd
+    cases h₂ with
+    | nil => simp at hl
+    | @cons xs' B' z' A' d' tail' =>
+      have hdd : d = d' := hd 0 d d' A A (by simp) (by simp)
+      subst hdd
+      obtain ⟨hx, hu⟩ := ih tail' (by simpa using hl) (fun k d₁ d₂ A₁ A₂ h1 h2 =>
+        hd (k + 1) d₁ d₂ A₁ A₂ (by simpa using h1) (by simpa using h2))
+      exact ⟨by rw [hx], hu⟩
+
+theorem renumbered_depth (n : Names) {ρ : Nat → Nat} {i₀ : Nat} {xs : List Expr}
+    (ord : OrderedBinders xs) (pos : Renumbers ρ i₀ xs) {k d : Nat} {A : ConLeche.Expr}
+    (h : (xs.map (term n ρ))[k]? = some (.fvar d A)) : d = i₀ + k := by
+  rw [List.getElem?_map] at h
+  cases hx : xs[k]? with
+  | none => rw [hx] at h; exact absurd h (by simp)
+  | some x =>
+    rw [hx] at h
+    have hmem : x ∈ xs := List.mem_of_getElem? hx
+    have hl := ord.locals x hmem
+    rw [hl] at hx h
+    simp only [Option.map_some, Option.some.injEq, term] at h
+    obtain ⟨hd, -⟩ := ConLeche.Expr.fvar.inj h
+    rw [← hd]
+    exact (pos k _ _ hx).1
+
+/-- **The restored rule's reopened body is the fold rule's reopened body.** Both closures are of
+the same closed rule `k` (`k.fvb = 0`), over ordered locals of the same count. At canonical
+renumberings of each list to the same depths, the two locals lists coincide (they are
+`k`'s own `λ` domains, `opensLambdas_det`) and so do the reopened bodies. -/
+theorem rule_reopen_agree (n : Names) {k body mid : Expr} {params P : List Expr}
+    (hk0 : k.fvb = 0) (h₁ : CloseLam Abs body params k) (h₂ : CloseLam Abs mid P k)
+    (o₁ : OrderedBinders params) (o₂ : OrderedBinders P) (hlen : params.length = P.length)
+    (i₀ : Nat) :
+    ∃ ρ₁ ρ₂ : Nat → Nat, Renumbers ρ₁ i₀ params ∧ Renumbers ρ₂ i₀ P ∧
+      params.map (term n ρ₁) = P.map (term n ρ₂) ∧ term n ρ₁ body = term n ρ₂ mid := by
+  obtain ⟨ρ₁, p₁⟩ := exists_renumbering params o₁ i₀
+  obtain ⟨ρ₂, p₂⟩ := exists_renumbering P o₂ i₀
+  have oa := openRuleBinders_ρ h₁ n ρ₁
+  have ob := openRuleBinders_ρ h₂ n ρ₂
+  rw [term_eq_of_fvb_zero n ρ₁ ρ₂ k hk0] at oa
+  obtain ⟨hx, hu⟩ := opensLambdas_det oa ob (by simp [hlen]) (fun k' d₁ d₂ A₁ A₂ h1 h2 => by
+    rw [renumbered_depth n o₁ p₁ h1, renumbered_depth n o₂ p₂ h2])
+  exact ⟨ρ₁, ρ₂, p₁, p₂, hx, hu⟩
 
 end VLean.Families.NestedRestoreClosures
