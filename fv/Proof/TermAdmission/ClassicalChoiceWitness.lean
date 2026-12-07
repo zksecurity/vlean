@@ -1,6 +1,8 @@
 import Proof.Families.Equality
 import Proof.TermAdmission.PublicSoundnessBridge
 import Proof.TermAdmission.PublicAxiomCorollaries
+import Proof.TermAdmission.HistoryNames
+import Proof.TermAdmission.PropextWitness
 
 /- Non-vacuity of the standard `Classical.choice` axiom. The history admits the
 user-visible family `Nonempty` at slots 20 to 22 through the nonrecursive indexed
@@ -285,8 +287,8 @@ theorem admission (roles : Roles) (ann : Nat → Option Nat) (Γ : Context) :
 def choiceType : Expr := .pi sortU (.pi (.app familyHead (.bvar 0)) (.bvar 1))
 def choice : Point := ⟨23, ConLeche.choiceName, 1, choiceType, .axiomDecl⟩
 
-abbrev h1 : List Declaration := [.family block]
-abbrev c1 : Context := published (Reserved.roles (canonical [])) empty block
+abbrev h1 : List Declaration := .family block :: PropextWitness.h8
+abbrev c1 : Context := published (Reserved.roles (canonical PropextWitness.h8)) PropextWitness.c8 block
 abbrev h2 : List Declaration := .point choice :: h1
 abbrev c2 : Context := publishPoint c1 choice
 
@@ -296,13 +298,24 @@ private theorem notProtected (e : Entry) (mem : e ∈ block.entries) :
   simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
   rcases mem with rfl | rfl | rfl <;> decide
 
-theorem familyHistory : Admits h1 c1 :=
-  .family .empty (fun _ _ _ _ _ h => h.elim) (by simp [NewNames])
-    (fun e he pin => (notProtected e he pin).elim)
-    (admission _ _ _)
+private theorem freshBefore (i : Nat) (hi : 11 < i) : Fresh PropextWitness.c8 i := by
+  intro u t q typed
+  obtain ⟨name,mem⟩ := (typeInHistory PropextWitness.history i).mp ⟨u,t,q,typed⟩
+  have bounded : (historyEntries PropextWitness.h8).all (fun info => decide (info.1 ≤ 11)) = true := by
+    decide
+  exact (Nat.not_le_of_lt hi) (of_decide_eq_true (List.all_eq_true.mp bounded _ mem))
+
+theorem familyHistory : Admits h1 c1 := by
+  refine .family PropextWitness.history ?_ (by unfold NewNames; decide)
+    (fun e he pin => (notProtected e he pin).elim) (admission _ _ _)
+  intro e he
+  change e ∈ [formerEntry,constructorEntry,recursorEntry] at he
+  simp only [List.mem_cons,List.mem_nil_iff,or_false] at he
+  rcases he with rfl | rfl | rfl <;> exact freshBefore _ (by decide)
 
 private theorem formerHit : c1.1.constType 20 1 formerType 0 :=
-  publishedEntry (roles := Reserved.roles (canonical [])) empty formerEntry (.head _)
+  publishedEntry (roles := Reserved.roles (canonical PropextWitness.h8))
+    PropextWitness.c8 formerEntry (.head _)
 
 private theorem checkChoice : Core.Check c1.1 c1.2 choiceType (.sort (.imax (.succ u) u)) := by
   have targetTy := targetChecked (checkedFormer formerHit)
@@ -316,7 +329,7 @@ private theorem checkChoice : Core.Check c1.1 c1.2 choiceType (.sort (.imax (.su
 /-- Only the family's slots 20 to 22 carry types before the point. -/
 private theorem freshAtChoice : Fresh c1 23 := by
   rintro n t q (old | ⟨e,he,eq,_,_⟩)
-  · exact old.elim
+  · exact freshBefore 23 (by decide) _ _ _ old
   · change e ∈ [formerEntry,constructorEntry,recursorEntry] at he
     simp only [List.mem_cons,List.mem_nil_iff,or_false] at he
     rcases he with rfl | rfl | rfl <;> exact absurd eq (by decide)
@@ -332,12 +345,11 @@ theorem history : Admits h2 c2 :=
 
 theorem covered : ∀ x ∈ h2, Covered x := by
   intro x mem
-  change x ∈ [Declaration.point choice, .family block] at mem
-  simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
-  rcases mem with rfl | rfl
+  rcases List.mem_cons.mp mem with rfl | mem
   · exact fun h => absurd h (by decide)
+  rcases List.mem_cons.mp mem with rfl | mem
   · exact .inl notProtected
-
+  exact PropextWitness.covered x mem
 
 private theorem signature : choice.universes = ConLeche.choiceA.levelParams.length ∧
     inputValue (inputNames h1) choice.name choice.universes choice.type =
@@ -346,13 +358,13 @@ private theorem signature : choice.universes = ConLeche.choiceA.levelParams.leng
 
 private theorem standardChoice : StandardAxiom h1 choice := by
   refine ⟨rfl,.inr (.inl ⟨signature,?_,?_,?_⟩)⟩
-  · refine ⟨[.num .anonymous 0],rfl,by decide,(ConLeche.constantsOf (translate h1))[0]'(by decide),
+  · refine ⟨[.num .anonymous 0],rfl,by decide,(ConLeche.constantsOf (translate h1))[12]'(by decide),
       List.getElem_mem _,rfl,?_⟩
     exact trivial
-  · refine ⟨[.num .anonymous 0],rfl,by decide,(ConLeche.constantsOf (translate h1))[1]'(by decide),
+  · refine ⟨[.num .anonymous 0],rfl,by decide,(ConLeche.constantsOf (translate h1))[13]'(by decide),
       List.getElem_mem _,rfl,?_⟩
     exact ⟨rfl,rfl,rfl⟩
-  · refine ⟨[.num .anonymous 0],rfl,by decide,(ConLeche.constantsOf (translate h1))[2]'(by decide),
+  · refine ⟨[.num .anonymous 0],rfl,by decide,(ConLeche.constantsOf (translate h1))[14]'(by decide),
       List.getElem_mem _,rfl,?_⟩
     exact ⟨rfl,rfl⟩
 
@@ -366,26 +378,45 @@ theorem standardAxiomsOnly : StandardAxiomsOnly h2 := by
     exact standardChoice
   | cons x rest =>
     obtain ⟨_,tail⟩ := List.cons.inj eq.symm
-    have mem : Declaration.point p ∈ h1 := by
-      rw [← tail]; exact List.mem_append_right _ (.head _)
-    have same : Declaration.point p = .family block := List.mem_singleton.mp mem
-    cases same
+    cases rest with
+    | nil =>
+      have bad : Declaration.family block = .point p := (List.cons.inj tail.symm).1
+      cases bad
+    | cons _ rest =>
+      exact PropextWitness.standardAxiomsOnly rest p prior (List.cons.inj tail.symm).2 isAxiom
 
 end VLean.TermAdmission.ClassicalChoiceWitness
 
 namespace VLean.TermAdmission
-open Core Core.Admission
+open Core Core.Admission ClassicalChoiceWitness
 
-/-- The standard `Classical.choice` axiom is admitted over the user-visible `Nonempty`
-family: the history is covered, every axiom in it is a standard one, and it has a model. -/
-theorem classicalChoiceWitness (V : Type _) [ConLeche.SetTheory V] :
-    ∃ (Γ : Families.Context) (h : Admitted Γ) (prior : List Declaration) (p : Point),
-      h.declarations = .point p :: prior ∧ p.name = ConLeche.choiceName ∧ p.value = .axiomDecl ∧
+/-- All three standard axioms and the four quotient entries occur in a single covered
+history with no nonstandard axioms. -/
+theorem allStandardAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ),
       (∀ d ∈ h.declarations, Covered d) ∧ StandardAxiomsOnly h.declarations ∧
+      (∀ name ∈ [ConLeche.propextName, ConLeche.choiceName, ConLeche.quotSoundName],
+        ∃ p : Point, Declaration.point p ∈ h.declarations ∧ p.name = name ∧ p.value = .axiomDecl) ∧
+      (∀ k : QuotientPackage.Part, ∃ q : QuotientEntry,
+        Declaration.quotient q ∈ h.declarations ∧ q.part = k) ∧
       (∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations))) := by
-  refine ⟨_,⟨_,ClassicalChoiceWitness.history⟩,ClassicalChoiceWitness.h1,ClassicalChoiceWitness.choice,
-    rfl,rfl,rfl,ClassicalChoiceWitness.covered,ClassicalChoiceWitness.standardAxiomsOnly,?_⟩
-  exact soundnessStandard V _ ⟨_,ClassicalChoiceWitness.history⟩ ClassicalChoiceWitness.covered
-    ClassicalChoiceWitness.standardAxiomsOnly
+  refine ⟨c2,⟨h2,history⟩,covered,standardAxiomsOnly,?_,?_,
+    soundnessStandard V c2 ⟨h2,history⟩ covered standardAxiomsOnly⟩
+  · intro name mem
+    simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
+    rcases mem with rfl | rfl | rfl
+    · exact ⟨PropextWitness.propext,.tail _ (.tail _ (.head _)),rfl,rfl⟩
+    · exact ⟨ClassicalChoiceWitness.choice,.head _,rfl,rfl⟩
+    · exact ⟨QuotientSoundWitness.sound,.tail _ (.tail _ (.tail _ (.tail _ (.head _)))),rfl,rfl⟩
+  · let Q := QuotientHistoryExample.decl
+    have old : QuotientHistoryExample.h4 <:+ ClassicalChoiceWitness.h2 := by
+      exact ⟨[.point ClassicalChoiceWitness.choice,.family ClassicalChoiceWitness.block,.point PropextWitness.propext,
+        .family PropextWitness.block,.point QuotientSoundWitness.sound],rfl⟩
+    intro k
+    cases k with
+    | former => exact ⟨Q 3 .former,old.subset (.tail _ (.tail _ (.tail _ (.head _)))),rfl⟩
+    | ctor => exact ⟨Q 4 .ctor,old.subset (.tail _ (.tail _ (.head _))),rfl⟩
+    | lift => exact ⟨Q 5 .lift,old.subset (.tail _ (.head _)),rfl⟩
+    | ind => exact ⟨Q 6 .ind,old.subset (.head _),rfl⟩
 
 end VLean.TermAdmission

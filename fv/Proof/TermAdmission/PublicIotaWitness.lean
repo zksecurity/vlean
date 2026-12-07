@@ -510,55 +510,36 @@ open ConLeche.SetTheory ConLeche.SetModel in
 /-- A closed recursor application on the constructor of a user enum declared after canonical
 Eq. The motive `fun _ => Choice` is into `Sort 1`, so the values are data, not proofs. -/
 theorem publicIotaWitness (V : Type _) [ConLeche.SetTheory V] :
-    let ch : ConLeche.Expr := .const (.str .anonymous "Choice") []
-    let lf : ConLeche.Expr := .const ((ConLeche.Name.str .anonymous "Choice").str "left") []
-    let rt : ConLeche.Expr := .const ((ConLeche.Name.str .anonymous "Choice").str "right") []
-    let motive : ConLeche.Expr := .lam ch ch
-    let rec' : ConLeche.Expr := .const ((ConLeche.Name.str .anonymous "Choice").str "rec") [.succ .zero]
-    -- Choice.rec motive right left, with the minor for left first
-    let call (major : ConLeche.Expr) : ConLeche.Expr := .app (.app (.app (.app rec' motive) rt) lf) major
-    ∃ (Γ : Families.Context) (h : Admitted Γ) (eqB choiceB : Families.Block)
-        (m : Families.Member) (l r : Families.Constructor),
+    let name : ConLeche.Name := .str .anonymous "Choice"
+    let ch : ConLeche.Expr := .const name []
+    let lf : ConLeche.Expr := .const (name.str "left") []
+    let rt : ConLeche.Expr := .const (name.str "right") []
+    let recExpr : ConLeche.Expr := .const (name.str "rec") [.succ .zero]
+    let call (major : ConLeche.Expr) : ConLeche.Expr := .app (.app (.app (.app recExpr (.lam ch ch)) rt) lf) major
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (eqB choiceB : Families.Block),
       h.declarations = [.family choiceB,.family eqB] ∧
-      canonical h.declarations 0 = some ConLeche.eqName ∧
-      canonical h.declarations 1 = some ConLeche.eqReflName ∧
-      canonical h.declarations 3 = none ∧
-      choiceB.members = [m] ∧ m.ctors = [l,r] ∧
-      m.former.index = 3 ∧ m.former.name = .str .anonymous "Choice" ∧
-      l.index = 4 ∧ l.name = (ConLeche.Name.str .anonymous "Choice").str "left" ∧
-      r.index = 5 ∧ r.name = (ConLeche.Name.str .anonymous "Choice").str "right" ∧
-      m.recursor.index = 6 ∧ m.recursor.name = (ConLeche.Name.str .anonymous "Choice").str "rec" ∧
       (∀ d ∈ h.declarations, Covered d) ∧ StandardAxiomsOnly h.declarations ∧
-      ConLeche.DeclaresEq (· ∈ ConLeche.constantsOf (translate h.declarations)) ∧
-      (∃ caps, ConLeche.ConstantInfo.indInfo ⟨(ConLeche.Name.str .anonymous "Choice"),[],.sort (.succ .zero)⟩ caps ∈
-          ConLeche.constantsOf (translate h.declarations) ∧
-        caps.ctors = [(ConLeche.Name.str .anonymous "Choice").str "left",(ConLeche.Name.str .anonymous "Choice").str "right"]) ∧
-      (ConLeche.ConstantInfo.ctorInfo ⟨(ConLeche.Name.str .anonymous "Choice").str "left",[],ch⟩ 0 0
-          (.str .anonymous "Choice") ∈ ConLeche.constantsOf (translate h.declarations)) ∧
-      (ConLeche.ConstantInfo.ctorInfo ⟨(ConLeche.Name.str .anonymous "Choice").str "right",[],ch⟩ 0 0
-          (.str .anonymous "Choice") ∈ ConLeche.constantsOf (translate h.declarations)) ∧
-      (∃ type k rules, ConLeche.ConstantInfo.recInfo
-          ⟨(ConLeche.Name.str .anonymous "Choice").str "rec",[.num .anonymous 0],type⟩ 3 3 k rules ∈
-          ConLeche.constantsOf (translate h.declarations)) ∧
-      (∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations))) ∧
-      ∀ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) →
+      let C (c : ConLeche.ConstantInfo) := c ∈ ConLeche.constantsOf (translate h.declarations)
+      ConLeche.DeclaresEq C ∧
+      (∃ caps, C (.indInfo ⟨name,[],.sort (.succ .zero)⟩ caps)) ∧
+      C (.ctorInfo ⟨name.str "left",[],ch⟩ 0 0 name) ∧
+      C (.ctorInfo ⟨name.str "right",[],ch⟩ 0 0 name) ∧
+      (∃ type k rules, rules.length = 2 ∧ C (.recInfo ⟨name.str "rec",[.num .anonymous 0],type⟩ 3 3 k rules)) ∧
+      (∃ model, ConLeche.IsModel V model C) ∧
+      ∀ model, ConLeche.IsModel V model C →
         ∀ φ, ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ (call lf) =
               ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ rt ∧
             ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ (call rt) =
               ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ lf := by
-  intro ch lf rt motive rec' call
-  refine ⟨afterChoice,⟨history,reaches⟩,eqBlock,choiceBlock,choiceMember,
-    Core.Families.Example.ShiftedChoice.exampleLeft false,Core.Families.Example.ShiftedChoice.exampleRight false,rfl,?_,?_,?_,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
-    covered,standard,declaresEq,?_,?_,?_,?_,soundnessStandard V _ ⟨history,reaches⟩ covered standard,?_⟩
-  · decide
-  · decide
-  · decide
-  · exact ⟨_,List.mem_of_getElem? (i := 3) rfl,rfl⟩
+  intro name ch lf rt recExpr call
+  refine ⟨afterChoice,⟨history,reaches⟩,eqBlock,choiceBlock,rfl,covered,standard,
+    declaresEq,?_,?_,?_,?_,soundnessStandard V _ ⟨history,reaches⟩ covered standard,?_⟩
+  · exact ⟨_,List.mem_of_getElem? (i := 3) rfl⟩
   · exact List.mem_of_getElem? (i := 4) rfl
   · exact List.mem_of_getElem? (i := 5) rfl
-  · exact ⟨_,_,_,List.mem_of_getElem? (i := 6) rfl⟩
+  · exact ⟨_,_,_,rfl,List.mem_of_getElem? (i := 6) rfl⟩
   · intro model hm φ
-    exact ⟨by simpa [call,motive,ch,lf,rt,rec',ConLeche.Expr.eval,ConLeche.Level.eval,recN,leftN,rightN,choiceN] using recLeft V hm,
-      by simpa [call,motive,ch,lf,rt,rec',ConLeche.Expr.eval,ConLeche.Level.eval,recN,leftN,rightN,choiceN] using recRight V hm⟩
+    exact ⟨by simpa [call,ch,lf,rt,recExpr,name,ConLeche.Expr.eval,ConLeche.Level.eval,recN,leftN,rightN,choiceN] using recLeft V hm,
+      by simpa [call,ch,lf,rt,recExpr,name,ConLeche.Expr.eval,ConLeche.Level.eval,recN,leftN,rightN,choiceN] using recRight V hm⟩
 
 end VLean.TermAdmission.PublicIotaWitness
