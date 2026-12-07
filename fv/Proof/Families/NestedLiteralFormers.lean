@@ -104,4 +104,45 @@ theorem checkBlockInds_of_literal {env : Env} {p : BlockShape} {isRec : Bool} {s
   rw [hmem]
   simp only [head, tail, bind, Except.bind, agree, pure, Except.pure]
 
+theorem piResult_of_strip :
+    ∀ (n : Nat) {e : Expr} {bs : List Expr} {s : Level},
+      e.stripPis n = some (bs, .sort s) → e.piResult = .sort s
+  | 0, e, bs, s, h => by
+    simp only [Expr.stripPis, Option.some.injEq, Prod.mk.injEq] at h
+    rw [h.2]; rfl
+  | n + 1, e, bs, s, h => by
+    match e with
+    | .forallE ty b =>
+      simp only [Expr.stripPis, Option.map_eq_some_iff] at h
+      obtain ⟨⟨bs', r⟩, hr, heq⟩ := h
+      simp only [Prod.mk.injEq] at heq
+      obtain ⟨-, rfl⟩ := heq
+      show b.piResult = _
+      exact piResult_of_strip n hr
+    | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _ | .lam _ _ | .letE _ _ _ | .lit _
+    | .proj _ _ _ => simp [Expr.stripPis] at h
+
+theorem formerDefHeaded_false {cv : ConstantVal} {n : Nat} {ds : List Expr} {s : Level}
+    (h : cv.type.stripPis n = some (ds, .sort s)) : formerDefHeaded cv = false := by
+  simp [formerDefHeaded, formerResSort, piResult_of_strip n h]
+
+/-- **The reduction of the members is the identity** on formers that already show a literal telescope
+ending in a sort: no reduction and no comparison run. -/
+theorem reduceMembers_of_literal {env : Env} {nP : Nat} {s : Level} :
+    ∀ (ms : List MemberShape), (∀ m ∈ ms, m.declared = m.cvT) →
+      (∀ m ∈ ms, ∃ ds, m.cvT.type.stripPis (nP + m.nIdx) = some (ds, .sort s)) →
+      reduceMembers (pureOps .verified) env nP ms = .ok ms ∧ ∀ m ∈ ms, MemberAt env nP m
+  | [], _, _ => ⟨rfl, fun _ h => nomatch h⟩
+  | m :: rest, hd, hs => by
+    obtain ⟨ds, hds⟩ := hs m (List.mem_cons_self ..)
+    have hnot := formerDefHeaded_false hds
+    obtain ⟨tail, at'⟩ := reduceMembers_of_literal (env := env) rest (fun x hx => hd x (List.mem_cons_of_mem _ hx))
+      (fun x hx => hs x (List.mem_cons_of_mem _ hx))
+    refine ⟨?_, fun x hx => ?_⟩
+    · simp [reduceMembers, reduceMember, hnot, tail, bind, Except.bind, pure, Except.pure]
+    · rcases List.mem_cons.mp hx with rfl | hx
+      · have e := hd x (List.mem_cons_self ..)
+        refine ⟨by rw [e], by rw [e], .inl ⟨by rw [e]; exact hnot, e.symm⟩⟩
+      · exact at' x hx
+
 end VLean.FamilySoundness.NestedLiteralFormers
