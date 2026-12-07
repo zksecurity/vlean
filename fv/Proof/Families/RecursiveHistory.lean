@@ -7,7 +7,7 @@ open Admission CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem
 
 /-- Extend the current model by an ordinary recursive family. The construction is
 independent of how the current interpretations of axioms were chosen. -/
-theorem extendRecursiveFamily {V : Type _} [ConLeche.SetTheory V]
+theorem extendRecursiveFamilyReads {V : Type _} [ConLeche.SetTheory V]
     {xs Γ b member n a auxiliary roles annotations}
     (before : HistoryModel V xs Γ n a auxiliary) (history : Admits xs Γ)
     (family : RecursiveMember roles annotations (withColumns Γ b roles) b member)
@@ -26,7 +26,7 @@ theorem extendRecursiveFamily {V : Type _} [ConLeche.SetTheory V]
       AgreeOn before.env before.model.M m.M ∧ LfpCover m [] ∧
       CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
-      PinnedNames (.family b :: xs) n := by
+      PinnedNames (.family b :: xs) n ∧ FamilyIotaReads m n b := by
   have inj : Function.Injective n.constant := fun _ _ => before.interprets.2.1 _ _
   have owners := (owned history).1
   have closure := prefixReferences history before.model before.agreements before.interprets.2.2.1
@@ -55,7 +55,31 @@ theorem extendRecursiveFamily {V : Type _} [ConLeche.SetTheory V]
   obtain ⟨o,E,m,inst,tables,spine,stores,agree,_,cover⟩ :=
     family.installRecursive fixed n inj (singleIndices family.single indices) types bodies before.model
       ag₀ owners₀ scope₀ before.cover fresh rolesNone ordinary
-  exact extendRecursiveFromInstallation before history family indices fresh rolesNone pinned
+  exact extendRecursiveFromInstallationReads before history family types indices fresh rolesNone pinned
     o E m inst tables spine agree cover
+
+theorem extendRecursiveFamily {V : Type _} [ConLeche.SetTheory V]
+    {xs Γ b member n a auxiliary roles annotations}
+    (before : HistoryModel V xs Γ n a auxiliary) (history : Admits xs Γ)
+    (family : RecursiveMember roles annotations (withColumns Γ b roles) b member)
+    (indices : (b.entries.map (·.constant.index)).Nodup)
+    (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
+    (bodies : ∀ c ∈ member.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs)
+    (fresh : ∀ e ∈ b.entries, before.env.find? (n.constant e.constant.index) = none)
+    (rolesNone : ∀ e ∈ b.entries, roles b e.position = none)
+    (ordinary : ∀ e ∈ b.entries, let name := n.constant e.constant.index
+      ConLeche.reservedBasisNames.contains name = false ∧ ConLeche.litGuardNames.contains name = false ∧
+        ConLeche.natOpName name = false)
+    (pinned : PinnedNames (.family b :: xs) n) :
+    let after := published roles Γ b
+    ∃ (E : ConLeche.Env) (m : EnvModel V E),
+      (∀ k ci, before.env.find? k = some ci → E.find? k = some ci) ∧
+      AgreeOn before.env before.model.M m.M ∧ LfpCover m [] ∧
+      CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
+      (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
+      PinnedNames (.family b :: xs) n := by
+  obtain ⟨E,m,keep,agree,cover,ag,stored,unpublished,pins,_⟩ :=
+    extendRecursiveFamilyReads before history family indices types bodies fresh rolesNone ordinary pinned
+  exact ⟨E,m,keep,agree,cover,ag,stored,unpublished,pins⟩
 
 end VLean.Core.Families
