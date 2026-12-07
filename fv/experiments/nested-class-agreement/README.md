@@ -1,0 +1,182 @@
+# A nested block with no public run in pinned con-leche
+
+Lean 4.36.0 and the Rust circuit accept this declaration, but con-leche
+at `f619b39396be03e2a51ee96aa9ff20f9df6f3b78` cannot install the same
+public records through `BlockRun`.
+
+```lean
+set_option genSizeOf false
+
+inductive W (α β : Type) : Type
+  | mk : (β → W α β) → W α β
+
+def N : Type := Nat
+
+inductive T : Type
+  | node : W T Nat → W T N → T
+```
+
+The example needs only one source constructor and one new constructor.
+The enclosing block and both copied formers have result `Type`. The two
+keys are closed over the empty parameter telescope. No axioms or private
+published records are involved.
+
+## The two readings
+
+* **Rust at `0e63d942496d23864dc9dff1b61137a9c9978954`.** The keys
+  `W T Nat` and `W T N` are structurally different. The compiler allocates
+  both, and specializes `W.mk` into one recursive function field per
+  copy. The function domains are respectively `Nat` and `N`, neither
+  of which mentions a shadow former. The exported `T.rec_1` and
+  `T.rec_2` eliminate at the two respective majors. The ordinary mutual
+  certificate and the restoration checks accept both.
+* **Pinned con-leche.** The positivity walk succeeds and records both
+  frames. `nestContKey` in `Kernel/Inductives/Positivity.lean` keys them
+  structurally. `targetMajorNfs` in `Kernel/Inductives/RecCheck.lean`
+  then collects both `W.mk` entries for each class because
+  `targetClassMatch` compares the key parameters by definitional equality.
+  But `classNodesAgree` in `Kernel/Inductives/GenRec.lean` asks
+  `targetK53` to compare the recursive field telescope after erasing
+  free-variable annotations, using syntax equality. The domains `Nat`
+  and `N` are closed constants, so erasure leaves them unequal. The
+  recursor stage rejects field 0 of `W.mk` before comparing the stream's
+  RHSs.
+
+As a positive control, changing only the field in `W.mk` from
+`β → W α β` to `Nat → W α β` leaves the two distinct keys and both
+auxiliary recursors, but the pinned pure checker accepts the resulting
+export. It is the copied telescope, not the mere existence of
+definitionally equal keys, that triggers the rejection.
+
+The rejection also survives adding `W.stop : W α β`, adding an
+`α` field to `W.mk`, and exporting a closed witness
+`def seed : T := .node .stop .stop`. The current Rust prover verifies
+`seed` with zero imports and 15 admissions in the closure. The pinned
+checker still rejects `T` at field 0 of `W.mk`. The minimal case above
+is used for the kernel proof.
+
+## Reproduce
+
+From the repository root, build and run the existing Rust proving example.
+It records and reference-checks the whole dependency closure, proves and
+verifies the resulting circuit trace, and checks the public export root
+against the importer. Each invocation publishes the selected record from
+the same closed batch.
+
+```sh
+cargo build --locked --release -p vlean-circuit --example prove_closure
+mkdir -p fv/.lake/nested-audit
+for name in T T.node T.rec T.rec_1 T.rec_2; do
+  target/release/examples/prove_closure \
+    fv/experiments/nested-class-agreement/Counterexample.ndjson "$name" \
+    "fv/.lake/nested-audit/$name.proof"
+done
+```
+
+All five reported `verified, 0 imports, 13 admissions in closure`.
+The recorder and the replay in this check were built from this worktree,
+whose Rust source matches `origin/main` at the commit above.
+
+From `fv/`, check the Lean kernel proof on the same saved NDJSON.
+
+```sh
+lake build +ConLeche.Frontend.ExportC:olean +Proof.Families.NestedPublicRunObstruction:olean
+native=$(lake query con-leche/ConLecheNative:shared)
+lake env lean --load-dynlib="$native" experiments/nested-class-agreement/NoPublicRun.lean
+```
+
+The export is decoded into concrete Lean constructor terms during
+elaboration. The kernel checks that the preceding `W`, `Nat` and `N`
+declarations run from the empty environment, that `readBlock` recognizes
+`T`, and that its former, constructor, class and positivity stages
+succeed. `exactFailure` identifies the K.53′ error at `checkBlockRec`.
+`noPublicRun` proves
+`¬ ∃ after, ConLeche.Semantics.BlockRun prefixEnv records shape after`.
+The decoder reads the two auxiliary recursors before the original recursor.
+`noPublicRunInPublicationOrder` repeats the result after moving the
+original recursor first, as in the circuit's publication. Both use only
+`propext`, `Classical.choice` and `Quot.sound`.
+
+To regenerate the export with lean4export 3.1.0 built with Lean 4.36.0,
+run from `fv/` and set `exporter` to the built executable path.
+
+```sh
+mkdir -p .lake/nested-audit
+lean -o .lake/nested-audit/Counterexample.olean \
+  experiments/nested-class-agreement/Counterexample.lean
+LEAN_PATH="$PWD/.lake/nested-audit" "$exporter" Counterexample -- T \
+  > .lake/nested-audit/regenerated.ndjson
+cmp experiments/nested-class-agreement/Counterexample.ndjson \
+  .lake/nested-audit/regenerated.ndjson
+```
+
+SHA-256 of the byte-matched export is
+`e964d003e021c72165517e06e4e5aa2ec05ff867bc0966ac6159fbf80a8628f8`.
+
+## Consequence for the milestone
+
+The missing class agreement is **false** for this legitimate circuit
+input. An added premise asserting the current `targetK53` agreement, or
+requiring distinct keys to be definitionally distinct, would exclude it.
+Neither premise was added. This does not disprove a semantic model of the
+block or rule out an installation route that uses different normalization
+or con-leche invariants. It disproves the proposed universal bridge to a
+`BlockRun` for faithful public records in the checked prefix.
+
+The exact bridge target that fails is the recursor-generation conjunct of
+`DeclBlockRun` for the outputs of the preceding stages:
+
+```lean
+∃ out, checkBlockRec (m := CheckM) (pureOps .verified)
+  (consBlockCtors q.p.nP q.p.ctorGroups q.env₁)
+  q.p (blockNestedBit q.p q.kinds) q.params q.tbl.toList q.rd q.cls records
+  = .ok out
+```
+
+The other bridge obligations were not assumed or discharged:
+
+* Public U4 in `nestCtors` requires `structUsedLater
+  (closeTelescope nds hi cur) 0 i = false` for every field whose walked
+  kind is non-ordinary.
+* After generating a public eliminator, the restored types and RHSs must
+  satisfy `streamRecsCheck (pureOps .verified) (mkFEnv
+  (consBlockRecsT p₁ 0 out (consBlockCtors p₁.nP p₁.ctorGroups env₁)))
+  p₁.recs out = .ok ()`.
+* Outside-major universe agreement requires
+  `Level.isEquiv sI p₁.resSort = some true` for the sort returned by
+  `targetOutsideInst`.
+* An installer must still preserve `HistoryModel`, including
+  `Agreements` and the old constructor keys and specialized firing
+  levels and parameters for auxiliary rules. The draft's original-family
+  record is not a storage invariant for the auxiliary recursors.
+
+The next useful direction is to change con-leche upstream to handle
+alias-key constructor forms. Either select the datum and comparisons
+by a class's own syntactic key with a separately proved correspondence
+to the other walked entries, or compare the differing telescopes and
+leaf indices up to typed definitional equality and prove what the model
+needs from those comparisons. Without changing con-leche, an alternative
+is to build the private mutual model and prove a semantic transport
+between its copied carriers and the original container families at the
+restored parameters. Neither option is a premise on admitted inputs.
+
+The existing rule draft remains unwired. `Covered`, all comparator
+statements and permitted axioms, and Rust source are unchanged by this
+milestone. No new premises or positive nested admission witnesses were
+landed. See [NestedRuleAudit.md](NestedRuleAudit.md) for the draft rule
+map and the limitations a future transcription must address.
+
+The independent bridge review supplied the two-key case. Its initial
+version had an additional `α` field. The independent evidence review
+then checked that the prefix, block recognition, positivity stage and
+specific rejecting stage are all witnessed, and caught the export's
+non-publication recursor order. The formal reproduction now proves the
+failure in both orders. It does not quantify over other representations
+of the prefix or over other con-leche checker configurations.
+
+A preliminary pure-checker run covered the six repository
+`tests/lean/Nested*.ndjson` exports. It accepted the nested blocks whose
+prefixes it could load. It did not load the arbitrary axiom `Element`
+needed by `NestedAxiom`, and it also rejected an arbitrary axiom in the
+shadow-capture fixture. These observations are not an all-export or Init
+census and were not used to justify a premise.
