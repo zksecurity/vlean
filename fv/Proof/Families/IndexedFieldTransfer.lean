@@ -68,7 +68,6 @@ environment model, every fit of the rule prefix and the statement's field domain
 prefix and the proofs' field domains. -/
 theorem IndexedFrame.publicFieldTransfer {roles ann Γ b member} (o : IndexedFrame roles ann Γ b member)
     (single : b.members = [member]) (family : IndexedMember roles ann Γ b member)
-    (openFormer : Opens ann Γ false 0 o.shifted (o.params ++ o.indices) (o.paramDomains ++ o.indexDomains) o.terminal)
     (j : Fin member.ctors.length)
     (fc : Closed b.numUniverses member.former.type) (cc : Closed b.numUniverses member.ctors[j].type)
     (rc : Closed (b.numUniverses+b.large.toNat) member.recursor.type)
@@ -239,7 +238,8 @@ theorem IndexedFrame.publicFieldTransfer {roles ann Γ b member} (o : IndexedFra
     · exact prefixMembers _ (List.mem_append_left _ hp)
     · exact members d' (term ns id A) (List.mem_map.mpr ⟨_,hf,rfl⟩)
   have frm := formedShift cc cert.formed opening.shift n m staged φ
-  have locs := (openFormer.sharedLocals m (agreementsAtFormals (Γ := Γ) old b.recFormals)
+  have locs := (o.former.telescope.sharedLocals m
+    (agreementsAtFormals (Γ := withTypes Γ b roles b.formers) staged b.recFormals)
     (formedShift fc family.formed o.former.shift n m old φ)).take o.params.length
   rw [List.take_append_length] at locs
   have fit := opening.telescope.rawFits_of_vars m (agreementsAtFormals (Γ := ΓF) staged b.recFormals) frm
