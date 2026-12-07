@@ -3,6 +3,8 @@ import Proof.Families.NestedFireComparands
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.NestedFires
+open Core Core.Admission Core.Families Core.Families.Nested CoreSoundness
+open VLean.TermAdmission.NestedAgreements
 open VLean.FamilySoundness.NestedFireComparands (getApp_instantiateList_const)
 
 /-- **The plain comparands from the major's syntax.** A plain rule's comparands are the
@@ -62,5 +64,105 @@ theorem recFireComparands_plain {rl : ConLeche.RecRule} (hfire : rl.fire = .plai
       have hj : j < np := by simpa using hj2
       simp only [List.getElem_map, List.getElem_range, List.getElem_take]
       exact (elem j hj).symm
+
+
+theorem recFire_cases (sh : ConLeche.BlockShape) (rc : ConLeche.RecShape) :
+    ConLeche.recFire sh rc = .plain ∨ ∃ lvls pins, ConLeche.recFire sh rc = .nested lvls pins := by
+  unfold ConLeche.recFire
+  split
+  · exact .inl rfl
+  · split
+    · split
+      · exact .inr ⟨_,_,rfl⟩
+      · exact .inl rfl
+    · exact .inl rfl
+
+/-- **The exact plain major reading.** A plain rule of a stored recursor of the block reads its
+family at the constructor's own level parameters, over the leading parameter binders: the
+recursor type's major binder, after the `mi` leading binders, is the family constant at the
+constructor's level parameters, applied first to those leading parameters. For an original
+recursor this is the restored shadow major `F.{ℓ} params indices`. -/
+def PlainMajor (n : Names) (E : ConLeche.Env) (p : PublicBlock) : Prop :=
+  ∀ x ∈ p.recursors, ∀ cv mi rp ik rs, E.find? (n.constant x.constant.index) =
+      some (.recInfo cv mi rp ik rs) →
+    ∀ rl ∈ rs, rl.fire = .plain → ∀ cvC np nf T,
+      E.find? rl.ctor = some (.ctorInfo cvC np nf T) →
+      np ≤ rp ∧ ∃ (pre : List ConLeche.Expr) (dom0 body0 : ConLeche.Expr) (D : ConLeche.Name),
+        cv.type.stripPis mi = some (pre, .forallE dom0 body0) ∧
+        dom0.getAppFn = .const D (cvC.levelParams.map ConLeche.Level.param) ∧
+        dom0.getAppArgs.take np = (List.range np).map fun j => ConLeche.Expr.bvar (mi - 1 - j)
+
+/-- A stored recursor of the block is a recursor of the install's reading. -/
+theorem rec_of_mem {n E₀ E p shape} (h : Installed n E₀ E p shape) {x : RecursorRecord}
+    (hx : x ∈ p.recursors) :
+    ∃ rc ∈ shape.recs, E.find? (n.constant x.constant.index) =
+      some (.recInfo rc.cvR rc.mI rc.rP rc.isK (rc.rules.map ({ · with fire := ConLeche.recFire shape rc }))) := by
+  have hmem : (x.constant.translate n p.original.recFormals,p.recPrefix + x.numIndices,p.recPrefix,false,
+      x.rules.map fun row => (⟨n.constant row.ctor,row.numFields,.plain,
+        term (declarationNames n p.original.recFormals) id row.rhs⟩ : ConLeche.RecRule)) ∈
+      shape.recs.map (fun rc => (rc.cvR,rc.mI,rc.rP,rc.isK,rc.rules)) := by
+    rw [h.al.recs]; exact List.mem_map_of_mem hx
+  obtain ⟨rc,hrc,htuple⟩ := List.mem_map.mp hmem
+  simp only [Prod.mk.injEq] at htuple
+  obtain ⟨h1,-⟩ := htuple
+  refine ⟨rc,hrc,?_⟩
+  have f := h.fires rc hrc
+  rw [h1] at f ⊢
+  exact f
+
+
+/-- **The major-domain agreement of the published context**, from the old agreement, the install's
+reads and firing, and the exact plain major reading. The nested rules close from the accepted reads. -/
+theorem domain_agreement {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
+    {shape : ConLeche.BlockShape}
+    (cert : Certificate roles ann c p shadow layout aux after)
+    (old : Agreements c.before.1 c.before.2 n E₀) (owners : OwnersTyped c.before)
+    (keep : Keeps E₀ E) (inst : Installed n E₀ E p shape) (plain : PlainMajor n E p) :
+    RecursorDomainAgreement (p.published (markPrivate c.before c.hidden) roles).1
+      (p.published (markPrivate c.before c.hidden) roles).2 n E := by
+  let B := markPrivate c.before c.hidden
+  refine ⟨?_⟩
+  intro r k j nf rhs c' ord np fields q rp i rank cv ik rules cc count rl data item link ctor hr hc hrl
+    us args major dom body lvls hus hlen hcl hres hfn
+  rcases (FamilySoundness.NestedPublicLookups.published_recItem p B roles r j nf k rhs).mp item with
+    item | ⟨x,hx,it,hit,hxr,-,hkk,-⟩
+  · obtain ⟨hr0,hk0⟩ := owners.recItem r j nf k rhs item
+    have data' : c.before.1.recData r rp i rank := by
+      rcases (FamilySoundness.NestedPublicLookups.published_recData p B roles r rp i rank).mp data with
+        h | ⟨x,hx,hidx,_⟩
+      · exact h
+      · exact absurd (hidx ▸ recursor_newIdx hx) (old_not_new cert hr0)
+    have link' : c.before.2.ctorOf k c' ord := by
+      rcases (FamilySoundness.NestedPublicLookups.published_ctorOf p B roles k c' ord).mp link with
+        h | ⟨m,hm,d,hd,-,rfl⟩
+      · exact h
+      · exact absurd (ctor_newIdx hm (List.mem_of_getElem? hd)) (old_not_new cert hk0)
+    have ctor' : c.before.2.ctorData k np fields q := by
+      rcases (FamilySoundness.NestedPublicLookups.published_ctorData p B roles k np fields q).mp ctor with
+        h | ⟨m,hm,d,hd,hidx,_⟩
+      · exact h
+      · exact absurd (hidx ▸ ctor_newIdx hm hd) (old_not_new cert hk0)
+    rw [kept_of_hasType old.environment keep hr0] at hr
+    rw [kept_of_hasType old.environment keep hk0] at hc
+    exact old.recursorDomain.domain r k j nf rhs c' ord np fields q rp i rank cv ik rules cc count rl
+      data' item link' ctor' hr hc hrl us args major dom body lvls hus hlen hcl hres hfn
+  · subst hxr hkk
+    obtain ⟨rc,hrc,hfind⟩ := rec_of_mem inst hx
+    have e := Option.some.inj (hr.symm.trans hfind)
+    have hreads : ConLeche.RecReads E.find? (.recInfo cv (rp + i) rp ik rules) := by
+      rw [e]; exact inst.reads rc hrc
+    have hrlmem := List.mem_of_find?_eq_some hrl
+    have e5 : rules = rc.rules.map ({ · with fire := ConLeche.recFire shape rc }) := by
+      injection e
+    obtain ⟨rl',-,hrl'⟩ := List.mem_map.mp (e5 ▸ hrlmem)
+    have hf : rl.fire = ConLeche.recFire shape rc := by rw [← hrl']
+    have hctorEq : rl.ctor = n.constant it.ctor := by simpa using List.find?_some hrl
+    rcases recFire_cases shape rc with h | ⟨lv, pins, h⟩
+    · have hp := plain x hx cv (rp + i) rp ik rules hr rl hrlmem (hf.trans h) cc np count (n.constant c')
+        (hctorEq ▸ hc)
+      obtain ⟨hnp,pre,dom0,body0,D,hs,hfn0,hargs0⟩ := hp
+      exact recFireComparands_plain (hf.trans h) major hlen hcl hnp hs hfn0 hargs0 hres hfn
+    · exact FamilySoundness.NestedFireComparands.recFireComparands_nested_of_reads inst.wf hr hreads hrl
+        (hf.trans h) hc major hlen hcl hres hfn
 
 end VLean.TermAdmission.NestedFires
