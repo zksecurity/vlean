@@ -187,4 +187,26 @@ theorem reachesWithModel (V : Type _) [ConLeche.SetTheory V] :
   obtain ⟨oldModel,model,run,agree,_,_⟩ := extendingModel V
   exact ⟨reaches,auxNilReduces,oldModel,model,translatedRecords.symm ▸ run,agree,publishedTypes V model⟩
 
+open ConLeche in
+def checkedTranslation : Except CheckError Env :=
+  checkDecl .verified (pureOps .verified) [] listEnv
+    (VLean.TermAdmission.inputNested
+      (VLean.TermAdmission.inputNames (.nested block :: history)) block)
+
+open ConLeche in
+attribute [local cbv_eval] Std.HashMap.getElem?_insert mkFEnv_find? mkFEnv_findTable?
+  Expr.bvarB_eq Expr.fvarB_eq Std.HashMap.isEmpty_insert whnfCore_unfold whnf_unfold
+  inferTypeCore_unfold inferTypeIO_unfold isDefEqCore_unfold
+
+set_option maxHeartbeats 6000000 in
+set_option cbv.maxSteps 8000000 in
+/-- At the checked list prefix, con-leche accepts the exact nested declaration
+that the public reader emits, with ordinary inductive metadata and an
+extra recursor in the same `indDecl`. -/
+theorem acceptsPublicTranslation :
+    ∃ E, checkedTranslation = .ok E ∧
+      (E.find? (roseName.str "rec")).isSome = true ∧
+      (E.find? (roseName.str "rec_1")).isSome = true := by
+  exact ⟨checkedTranslation.toOption.getD .empty,by cbv,by cbv,by cbv⟩
+
 end VLean.FamilySoundness.NestedRose.PublicTyping
