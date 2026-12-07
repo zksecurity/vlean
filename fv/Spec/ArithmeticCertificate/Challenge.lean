@@ -6,18 +6,18 @@ histories in that fragment need no certificate hypothesis.
 
 The extension is conditional on a closed, decidable statement about
 con-leche's verified checker accepting the generated reference prelude.
-fv/verify.py establishes that statement by compiled evaluation, not by the
-kernel, and the three permitted axioms are unchanged. The link assumes that
-the Lean compiler and runtime, including con-leche's allowlisted compiler
-escapes (tests/trust-surface.sh) and native/nat_hash.c, return the logical
-checker result.
+fv/verify.py establishes that statement using the Lean compiler's IR
+interpreter, not the kernel. The three permitted axioms are unchanged.
+If Accepted is false, these two theorems make no claim. The executed check
+assumes the compiler and runtime, including con-leche's pointer equality
+and sharing escapes (listed in tests/trust-surface.sh) and native/nat_hash.c,
+return the same acceptance result as the logical checker.
 
 The circuit rules and authentication link are in the term-admission
-challenge header. The additional trusted link is
-fv/GenerateCertificatePrelude.lean with tests/lean/NatArithmetic.ndjson,
-tests/lean/LiteralAdmission.ndjson and the pinned con-leche checker and
-certificate terms. fv/verify.py regenerates Data.lean byte for byte
-before evaluating exactly the proposition stated here.
+challenge header. fv/GenerateCertificatePrelude.lean selects the checked
+input from tests/lean/NatArithmetic.ndjson and tests/lean/LiteralAdmission.ndjson
+using the pinned con-leche certificate terms. fv/verify.py checks that input
+by regenerating Data.lean byte for byte before evaluating Accepted.
 -/
 import Spec.ArithmeticCertificate.Accepted
 import Spec.ArithmeticCertificate.Coverage

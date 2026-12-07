@@ -122,7 +122,7 @@ certificate_data = subprocess.check_output([
 require(certificate_data == Path("Spec/ArithmeticCertificate/Data.lean").read_bytes(),
         "Arithmetic certificate prelude differs from the reference exports")
 certificate_check = subprocess.check_output(
-    ["lake", "env", "lean", "--run", "/dev/stdin"], text=True, input="""
+    ["lake", "env", "lean", "--load-dynlib=" + native, "--run", "/dev/stdin"], text=True, input="""
 import Spec.ArithmeticCertificate.Accepted
 open VLean.TermAdmission.ArithmeticCertificate
 
