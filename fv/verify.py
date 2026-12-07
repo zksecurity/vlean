@@ -107,6 +107,13 @@ subprocess.run(["lake", "build", "+ConLeche.Frontend.ExportC:olean"], check=True
 native = subprocess.check_output(["lake", "query", "con-leche/ConLecheNative:shared"], text=True).strip()
 exports = sorted((root.parent / "tests/lean").glob("*.ndjson"))
 prelude = dep / "pins/leanprover-lean4-v4.36.0.prelude.ndjson"
+fixtures = root.parent / "tests/lean"
+generated = subprocess.check_output([
+    "lake", "env", "lean", "--load-dynlib=" + native, "--run", "GenerateReserved.lean",
+    fixtures / "NatArithmetic.ndjson", fixtures / "LiteralAdmission.ndjson",
+])
+require(generated == Path("Spec/TermAdmission/ReservedNatData.lean").read_bytes(),
+        "Arithmetic identity records differ from the reference export")
 subprocess.run(["lake", "env", "lean", "--load-dynlib=" + native, "--run", "/dev/stdin", prelude, *exports], text=True, check=True, input="""
 import Spec.TermAdmission.Reserved
 import ConLeche.Frontend.ExportC

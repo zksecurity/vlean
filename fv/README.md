@@ -38,7 +38,10 @@ Run the checks from the repository root.
     python3 fv/verify.py
 
 The script checks trusted imports, compares the reserved records with Lean
-reference exports and con-leche pins, and runs the comparator. The core rule
+reference exports and con-leche pins, and runs the comparator. The arithmetic
+admission records are regenerated from `tests/lean/NatArithmetic.ndjson`,
+including the declaration identities the Rust addresses depend on. Arithmetic
+admission is authenticated, but still outside the modeled fragment. The core rule
 soundness and locality results, and the internal model interfaces used to
 prove admission soundness, are under `Proof/`. They are not separate
 comparator challenges.

@@ -34,8 +34,8 @@ red-nat-succ-lit and red-iota-succ can fire in covered histories.
 Class 15 enables stuck-succ and the unary natural safety checks, and
 ordinary red-iota then requires a literal major for Nat.succ.
 Reserved String, Char and arithmetic primitive declarations are not covered.
-Only the List constructor roles are set among the string columns, and classes
-1–14 never occur. All rules requiring one of
+In covered histories, only the List constructor roles are set among the
+string columns, and classes 1–14 never occur. All rules requiring one of
 those classes, including the Bool-producing Nat.beq and Nat.ble rows
 and the primitive delta fallbacks, are outside this statement, as are the
 string rules. Core rule soundness is proof-internal.
@@ -102,7 +102,12 @@ e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845, without a differential CI check.
 crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
 verify.py compares the explicit point records and family identities against
 tests/lean/*.ndjson, checks Eq, Nat and Quot.sound against con-leche's kernel pins, and
-runs comparator. Bool and Eq identities are reachable by admission.
+runs comparator. It regenerates the arithmetic address closure from NatArithmetic.ndjson
+and compares shared cones in LiteralAdmission.ndjson. The Rust pin test hashes the
+same fixtures (vlean-cli/tests/workflow.rs:1918–1934,2343–2360).
+Theorem proofs are not address fields (vlean-hash/src/lib.rs:346–349).
+The recursor name is checked separately (vlean-circuit/src/rule/family.rs:638–644
+and rule/inductive.rs:166–172). Bool and Eq identities are reachable by admission.
 The Nat witnesses reach its structural identity through recursive admission.
 List's structural identity is authenticated by the List.nil and List.cons
 address pins (vlean-circuit/src/store.rs:513–526 and
