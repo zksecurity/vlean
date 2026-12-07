@@ -38,12 +38,12 @@ Nat.succ. The check-nat and infer-nat rules, red-nat-zero, red-nat-succ,
 red-nat-succ-lit and red-iota-succ can fire in covered histories.
 Class 15 enables stuck-succ and the unary natural safety checks, and
 ordinary red-iota then requires a literal major for Nat.succ.
-Reserved String, Char and arithmetic primitive declarations are not covered.
-In covered histories, only the List constructor roles are set among the
-string columns, and classes 1–14 never occur. All rules requiring one of
-those classes, including the Bool-producing Nat.beq and Nat.ble rows
-and the primitive delta fallbacks, are outside this statement, as are the
-string rules. Core rule soundness is proof-internal.
+The six structural arithmetic definitions (Nat.add, Nat.sub, Nat.mul,
+Nat.pow, Nat.beq and Nat.ble) are covered, including their literal result
+rows and primitive delta fallbacks. Reserved String, Char and the eight
+well-founded arithmetic definitions are not covered. The string rules
+and arithmetic rules for those eight definitions are outside this statement.
+Core rule soundness is proof-internal.
 
 familyWitness reaches a block from empty and reads both equations.
 familyEliminationWitness checks a use of the second equation of an admitted
