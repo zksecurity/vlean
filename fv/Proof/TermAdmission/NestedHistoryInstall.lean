@@ -83,7 +83,7 @@ theorem rolesNone_of_unprotected {h : Reserved.History} {p : PublicBlock}
 /-- The residual facts about an accepted nested installation that the checker's acceptance and
 the certificate do not yet supply to the published agreements. Each is a named obligation:
 `nIdx` and `recursive` are the recogniser's readings of index counts and the recursive flag,
-`keys` says the rule keys of one recursor are distinct, `fire` is the level count of a non-plain
+`fire` is the level count of a non-plain
 rule, and `domain` is the major-domain agreement of the published context. -/
 structure NestedResiduals {roles : Roles} {ann c p shadow layout aux after} (n : Names) (E : Env)
     (shape : BlockShape)
@@ -91,7 +91,6 @@ structure NestedResiduals {roles : Roles} {ann c p shadow layout aux after} (n :
   rolesNone : ∀ e ∈ p.original.entries, roles p.original e.position = none
   nIdx : shape.members.map (·.nIdx) = p.original.members.map (·.numIndices)
   recursive : ConLeche.blockIsRec shape = p.original.recursive
-  keys : ∀ x ∈ p.recursors, (x.rules.map (·.ctor)).Nodup
   fire : NestedAgreements.FireLevels n E p
   domain : RecursorDomainAgreement (p.published (markPrivate c.before c.hidden) roles).1
     (p.published (markPrivate c.before c.hidden) roles).2 n E
@@ -102,6 +101,7 @@ theorem HistoryModel.nestedExtensionOfAccepted {V : Type _} [ConLeche.SetTheory 
     {prior after p n a base shape E roles ann c shadow layout aux}
     (s : HistoryModel V prior c.before n a base)
     (prev : Admits prior c.before) (step : Admits (.nested p :: prior) after)
+    (sources : c.sources = sourceGroups prior)
     (cert : Certificate roles ann c p shadow layout aux after)
     (hread : ConLeche.readBlock p.original.numParams (records p n) = .ok shape)
     (parsed : ParsedNested p n shape)
@@ -126,7 +126,8 @@ theorem HistoryModel.nestedExtensionOfAccepted {V : Type _} [ConLeche.SetTheory 
       ConLeche.Semantics.blockRun_envWF s.model.wf run⟩
   have ag : Agreements after.1 after.2 n E :=
     NestedAgreements.nested_agreements cert res.rolesNone s.agreements (owned prev).1
-      (NestedAgreements.ctorArity_admits prev) keep stored inst res.keys res.fire res.domain
+      (NestedAgreements.ctorArity_admits prev) keep stored inst (NestedAgreements.rule_keys cert prev sources)
+      res.fire res.domain
   have old := keep.interprets agree s.references s.interprets
   refine ⟨⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,keep,agree⟩,
     stored,reads m.normalize⟩
@@ -163,6 +164,7 @@ theorem SmallBasis.nestedExtensionOfAccepted {V : Type _} [ConLeche.SetTheory V]
     (hist : Admits xs final) (suffix : (.nested p :: prior) <:+ xs)
     (s : HistoryModel V prior c.before (basisNames xs) a SmallBasis.env)
     (prev : Admits prior c.before) (step : Admits (.nested p :: prior) after)
+    (sources : c.sources = sourceGroups prior)
     (cert : Certificate roles ann c p shadow layout aux after)
     (basis : Keeps SmallBasis.env s.env)
     (hread : ConLeche.readBlock p.original.numParams
@@ -173,7 +175,7 @@ theorem SmallBasis.nestedExtensionOfAccepted {V : Type _} [ConLeche.SetTheory V]
     (res : NestedResiduals (basisNames xs) E shape cert) :
     ∃ ex : s.Extension (.nested p :: prior) after,
       StoredNested (basisNames xs) ex.after.env p ∧ NestedIotaReads ex.after.model.normalize (basisNames xs) p :=
-  s.nestedExtensionOfAccepted prev step cert hread parsed accepted (natFactsOfKeeps basis)
+  s.nestedExtensionOfAccepted prev step sources cert hread parsed accepted (natFactsOfKeeps basis)
     (nestedRecordsUnreserved hist (suffix.subset (.head _)) _) res
     (fun _ _ found protectedName =>
       historyNamesOnPrefix hist suffix _ found (List.mem_append_left _ protectedName))
