@@ -1,0 +1,238 @@
+/- The first nested checks of the exact Nat.brecOn.go point. This file proves
+the successor equation of Nat.below once and for all: below p (S x) reduces to
+PProd (p x) residual by one delta step, two beta steps, the successor iota rule
+and two more beta steps. -/
+import Proof.TermAdmission.NatAddWitnessBelow
+import Proof.TermAdmission.NatAddWitnessCases
+import Proof.TermAdmission.StructuralFamilyShape
+import Proof.TermAdmission.EqualityElimination
+
+set_option autoImplicit false
+namespace VLean.TermAdmission.NatAddGo
+open Core Core.Admission Core.Families CoreSoundness
+open Core.Recursive (baseFull)
+open Core.Families.Example
+open Core.Families.Example.Natural (N Z S L U recType zType sType succBody wrap)
+open NaturalLiteral (levelAt shiftedRhsAt rhsLevelsAt)
+open NatAddBelow (resultLevel)
+open NatAddWitnessCases (NatSlots)
+open CoreSoundness.IotaWitness (spine)
+
+/-- The successor recursor row of the natural block, as columns of the
+context. Everything here is published by the natural family at slots 0 to 3. -/
+structure RecFacts (G : Context) : Prop where
+  nat : NatSlots G
+  kindRec : G.1.kind 3 = .recursorSlot
+  kindCtor : G.1.kind 2 = .ctorSlot
+  privRec : G.1.slotPrivate 3 = false
+  privCtor : G.1.slotPrivate 2 = false
+  privRhs : G.2.exprPrivate (wrap succBody) = false
+  univRec : G.2.universeCount 3 = 1
+  recData : G.1.recData 3 3 0 0
+  recItem : G.2.recItem 3 1 1 2 (wrap succBody)
+  ctorOf : G.2.ctorOf 2 0 1
+  ctorData : G.2.ctorData 2 0 1 0
+  succClass : G.1.natOpClass 2 = 15
+  succElim : G.1.eliminator 2 = false
+
+/-- The Nat.below definition at slot 10. -/
+structure BelowFacts (G : Context) : Prop where
+  declared : G.1.constType 10 1 NatAddBelow.declType 0
+  value : G.1.constValue 10 NatAddBelow.body 0
+  plain : G.1.natOpClass 10 = 0
+  noElim : G.1.eliminator 10 = false
+
+/-- Nat.below.{u} p k with its stored level. -/
+def belowAt (u : Level) (p k : Expr) : Expr := .app (.app (.const 10 [u]) p) k
+def prodAt (u r : Level) (a b : Expr) : Expr := .app (.app (.const 7 [u,r]) a) b
+
+/-- The exported body at the instantiated level. -/
+def bodyAt (u r : Level) : Expr :=
+  .lam (.pi N (.sort u)) (.lam N
+    (.app (.app (.app (.app (.const 3 [.succ r]) (.lam N (.sort r))) (.const 4 [r]))
+      (.lam N (.lam (.sort r) (.app (.app (.const 7 [u,r]) (.app (.bvar 3) (.bvar 1))) (.bvar 0)))))
+      (.bvar 0)))
+
+/-- The branch after the parameter is opened. -/
+def branchAt (u r : Level) (p : Expr) : Expr :=
+  .lam N (.lam (.sort r) (.app (.app (.const 7 [u,r]) (.app p (.bvar 1))) (.bvar 0)))
+
+/-- The recursive call Nat.below leaves behind. -/
+def residualAt (u r : Level) (p x : Expr) : Expr :=
+  .app (.app (.app (.app (.const 3 [.succ r]) (.lam N (.sort r))) (.const 4 [r])) (branchAt u r p)) x
+
+private theorem lgetFirst (u : Level) : LGet [u] 0 u := .lget_last [] _ _ rfl
+
+theorem bodyLevels (u r : Level) (hr : LInstLS resultLevel [u] r) :
+    LInstS NatAddBelow.body [u] (bodyAt u r) := by
+  have a : LInstLS (.param 0) [u] u := levelAt u
+  have s : LInstLS (.succ resultLevel) [u] (.succ r) := .linstls_succ _ _ _ hr
+  have c4 : LInstS NatAddBelow.punit [u] (.const 4 [r]) :=
+    .linsts_const _ _ _ _ rfl (.linstas_snoc [] [] _ _ _ (.linstas_nil _) hr)
+  have c7 : LInstS NatAddBelow.pprod [u] (.const 7 [u,r]) :=
+    .linsts_const _ _ _ _ rfl (.linstas_snoc [_] [_] _ _ _
+      (.linstas_snoc [] [] _ _ _ (.linstas_nil _) a) hr)
+  have c3 : LInstS (.const 3 [.succ resultLevel]) [u] (.const 3 [.succ r]) :=
+    .linsts_const _ _ _ _ rfl (.linstas_snoc [] [] _ _ _ (.linstas_nil _) s)
+  have carrier : LInstS NatAddBelow.carrier [u] (.sort r) := .linsts_sort _ _ _ rfl hr
+  have motive : LInstS NatAddBelow.motive [u] (.lam N (.sort r)) :=
+    .linsts_lam _ _ _ _ _ rfl (.linsts_skip _ _ rfl rfl) carrier
+  have branch : LInstS NatAddBelow.branch [u]
+      (.lam N (.lam (.sort r) (.app (.app (.const 7 [u,r]) (.app (.bvar 3) (.bvar 1))) (.bvar 0)))) :=
+    .linsts_lam _ _ _ _ _ rfl (.linsts_skip _ _ rfl rfl)
+      (.linsts_lam _ _ _ _ _ rfl carrier
+        (.linsts_app _ _ _ _ _ rfl
+          (.linsts_app _ _ _ _ _ rfl c7 (.linsts_skip _ _ rfl rfl)) (.linsts_skip _ _ rfl rfl)))
+  have motiveTy : LInstS NatAddBelow.motiveTy [u] (.pi N (.sort u)) :=
+    .linsts_pi _ _ _ _ _ rfl (.linsts_skip _ _ rfl rfl) (.linsts_sort _ _ _ rfl a)
+  unfold NatAddBelow.body bodyAt
+  exact .linsts_lam _ _ _ _ _ rfl motiveTy
+    (.linsts_lam _ _ _ _ _ rfl (.linsts_skip _ _ rfl rfl)
+      (.linsts_app _ _ _ _ _ rfl
+        (.linsts_app _ _ _ _ _ rfl
+          (.linsts_app _ _ _ _ _ rfl
+            (.linsts_app _ _ _ _ _ rfl c3 motive) c4) branch) (.linsts_skip _ _ rfl rfl)))
+
+
+section Reduction
+variable {G : Context}
+
+private theorem lbrN : N.lbr = 0 := rfl
+
+private theorem openBelow (v : Expr) {a : Expr} {k : Nat} (h : a.lbr ≤ k) : Recursive.openOne v k a = a := by
+  induction a generalizing k <;> simp_all [Recursive.openOne,Expr.lbr]
+  case bvar i => omega
+  all_goals grind
+
+theorem openClosed (v : Expr) {a : Expr} (h : a.lbr = 0) (j : Nat) : Recursive.openOne v j a = a :=
+  openBelow v (by omega)
+
+private theorem redTrans {a b c : Expr} (h₁ : Core.Red G.1 G.2 a b) (h₂ : Core.Red G.1 G.2 b c)
+    (cl : closedPair a c) : Core.Red G.1 G.2 a c :=
+  baseFull (.red_trans _ _ _ h₁ h₂ cl)
+
+private theorem betaOnce {e t : Expr} (h : Recursive.betaStep e = some t) (cl : closedPair e t) :
+    Core.Red G.1 G.2 e t :=
+  Recursive.betaStepRow h cl
+
+theorem belowDelta (b : BelowFacts G) (u r : Level) (hr : LInstLS resultLevel [u] r) :
+    Core.Red G.1 G.2 (.const 10 [u]) (bodyAt u r) :=
+  baseFull (.red_delta 10 1 0 [u] NatAddBelow.body NatAddBelow.declType (bodyAt u r) rfl b.plain
+    b.noElim b.value b.declared (bodyLevels u r hr) ⟨rfl,by simp [bodyAt,Expr.lbr,lbrN]⟩)
+
+/-- The delta step and the two parameter betas. -/
+theorem belowOpen (b : BelowFacts G) (u r : Level) (hr : LInstLS resultLevel [u] r) {p k : Expr}
+    (hp : p.lbr = 0) (hk : k.lbr = 0) :
+    Core.Red G.1 G.2 (belowAt u p k)
+      (.app (.app (.app (.app (.const 3 [.succ r]) (.lam N (.sort r))) (.const 4 [r])) (branchAt u r p)) k) := by
+  have d := belowDelta b u r hr
+  have s₁ : Core.Red G.1 G.2 (.app (.const 10 [u]) p) (.app (bodyAt u r) p) :=
+    baseFull (.red_app _ _ _ d ⟨by simp [Expr.lbr,hp],by simp [bodyAt,Expr.lbr,hp,lbrN]⟩)
+  have s₂ : Core.Red G.1 G.2 (belowAt u p k) (.app (.app (bodyAt u r) p) k) :=
+    baseFull (.red_app _ _ _ s₁ ⟨by simp [Expr.lbr,hp,hk],by simp [bodyAt,Expr.lbr,hp,hk,lbrN]⟩)
+  let mid : Expr := .app (.lam N (.app (.app (.app (.app (.const 3 [.succ r]) (.lam N (.sort r)))
+    (.const 4 [r])) (branchAt u r p)) (.bvar 0))) k
+  have e₁ : Core.Red G.1 G.2 (.app (.app (bodyAt u r) p) k) mid :=
+    betaOnce rfl ⟨by simp [bodyAt,Expr.lbr,hp,hk,lbrN],by simp [mid,branchAt,Expr.lbr,hp,hk,lbrN]⟩
+  have e₂ : Core.Red G.1 G.2 mid
+      (.app (.app (.app (.app (.const 3 [.succ r]) (.lam N (.sort r))) (.const 4 [r])) (branchAt u r p)) k) :=
+    betaOnce (by simp [mid,Recursive.betaStep,Recursive.openOne,branchAt,openClosed k hp,openClosed k lbrN]) ⟨by simp [mid,branchAt,Expr.lbr,hp,hk,lbrN],by simp [branchAt,Expr.lbr,hp,hk,lbrN]⟩
+  exact redTrans s₂ (redTrans e₁ e₂ ⟨by simp [bodyAt,Expr.lbr,hp,hk,lbrN],by simp [branchAt,Expr.lbr,hp,hk,lbrN]⟩)
+    ⟨by simp [belowAt,Expr.lbr,hp,hk],by simp [branchAt,Expr.lbr,hp,hk,lbrN]⟩
+
+/-- The successor equation of Nat.rec at any level, before any beta step. -/
+theorem recSuccFires (f : RecFacts G) (l : Level) {motive z minor x : Expr}
+    (cm : motive.lbr = 0) (cz : z.lbr = 0) (cn : minor.lbr = 0) (cx : x.lbr = 0)
+    (safe : Core.Recursive.NatSafe (Core.Recursive.Full G.1 G.2) (.app S x) x) :
+    Core.Red G.1 G.2 (.app (.app (.app (.app (.const 3 [l]) motive) z) minor) (.app S x))
+      (.app (.app (.app (.app (shiftedRhsAt l) motive) z) minor) x) := by
+  let row : RecursorRows.Row :=
+    ⟨3,2,0,1,[l],[],[motive,z,minor],[],[],.app S x,.app S x,[],[x],wrap succBody,shiftedRhsAt l⟩
+  have lbrShifted : (shiftedRhsAt l).lbr = 0 := rfl
+  have lbrS : S.lbr = 0 := rfl
+  apply Recursive.deriveFull
+  apply Recursive.FullRow.iota
+  apply Recursive.IotaStep.red_iota_succ _ _ x row
+  · exact ⟨f.kindRec,f.univRec.symm,spine 3 [l] [motive,z,minor,.app S x],f.recData⟩
+  · exact .inl rfl
+  · exact ⟨f.kindCtor,f.privRec,f.privCtor,f.privRhs⟩
+  · exact f.succClass
+  · exact safe
+  · exact spine 2 [] [x]
+  · exact ⟨rfl,rfl,(by show exprLpb (wrap succBody) ≤ G.2.universeCount 3; rw [f.univRec]; decide),f.recItem,rhsLevelsAt l,rfl⟩
+  · left
+    refine ⟨0,1,0,0,0,0,recType,.app (.bvar 3) (.bvar 0),.sort L,L,f.ctorOf,f.ctorData,
+      f.nat.recursor,?_,f.nat.former,.pi_tail_nil _,.lp_succ _⟩
+    repeat' first | apply PiTail.pi_tail_step | exact .pi_tail_nil _
+  · exact ⟨by simp [Expr.lbr,lbrS,cm,cz,cn,cx],by simp [Expr.lbr,lbrShifted,cm,cz,cn,cx]⟩
+
+/-- Nat.below at a successor reduces to the product of the motive and the
+recursive call, reading the successor equation and the four betas. -/
+theorem belowSucc (b : BelowFacts G) (f : RecFacts G) (u r : Level) (hr : LInstLS resultLevel [u] r)
+    {p x : Expr} (hp : p.lbr = 0) (hx : x.lbr = 0)
+    (safe : Core.Recursive.NatSafe (Core.Recursive.Full G.1 G.2) (.app S x) x) :
+    Core.Red G.1 G.2 (belowAt u p (.app S x)) (prodAt u r (.app p x) (residualAt u r p x)) := by
+  have lbrS : S.lbr = 0 := rfl
+  have hs : (Expr.app S x).lbr = 0 := by simp [Expr.lbr,lbrS,hx]
+  have open₁ := belowOpen b u r hr hp hs
+  have cb : (branchAt u r p).lbr = 0 := by simp [branchAt,Expr.lbr,hp,lbrN]
+  have fire := recSuccFires f (.succ r) (motive := .lam N (.sort r)) (z := .const 4 [r])
+    (minor := branchAt u r p) (x := x) (by simp [Expr.lbr,lbrN]) rfl cb hx safe
+  have chain : Recursive.betaChain 6 (.app (.app (.app (.app (shiftedRhsAt (.succ r)) (.lam N (.sort r)))
+      (.const 4 [r])) (branchAt u r p)) x) = some (prodAt u r (.app p x) (residualAt u r p x)) := by
+    have openN (v : Expr) (j : Nat) : Recursive.openOne v j N = N := rfl
+    have openS (v : Expr) (j : Nat) : Recursive.openOne v j S = S := rfl
+    have openZ (v : Expr) (j : Nat) : Recursive.openOne v j Z = Z := rfl
+    have lbrZ : Z.lbr = 0 := rfl
+    simp [Recursive.betaChain,Recursive.betaStep,Recursive.openOne,shiftedRhsAt,NaturalLiteral.instMotiveAt,
+      zType,sType,directRecursiveMinor,branchAt,prodAt,residualAt,openClosed _ hp,openClosed _ hx,Expr.lbr,hp,hx,lbrN,lbrZ,lbrS,openN,openZ,openS]
+  have endCl : (prodAt u r (.app p x) (residualAt u r p x)).lbr = 0 := by
+    simp [prodAt,residualAt,branchAt,Expr.lbr,hp,hx,lbrN]
+  have tail := Recursive.betaChainRow (s := G.1) (ds := G.2) (k := 5) chain endCl
+  have inClosed : (Expr.app (.app (.app (.app (.const 3 [.succ r]) (.lam N (.sort r))) (.const 4 [r]))
+      (branchAt u r p)) (.app S x)).lbr = 0 := by
+    simp [Expr.lbr,hx,lbrN,lbrS,cb]
+  have leftCl : (belowAt u p (.app S x)).lbr = 0 := by simp [belowAt,Expr.lbr,hp,hx,lbrS]
+  have midCl : (Expr.app (.app (.app (.app (shiftedRhsAt (.succ r)) (.lam N (.sort r)))
+      (.const 4 [r])) (branchAt u r p)) x).lbr = 0 := by
+    have : (shiftedRhsAt (.succ r)).lbr = 0 := rfl
+    simp [Expr.lbr,this,hx,lbrN,cb]
+  exact redTrans open₁ (redTrans fire tail ⟨inClosed,endCl⟩) ⟨leftCl,endCl⟩
+
+/-- The successor of a local is safe: it is stuck on the local. -/
+theorem natSafeFvar (f : RecFacts G) (i : Nat) (T : Expr) :
+    Core.Recursive.NatSafe (Core.Recursive.Full G.1 G.2) (.app S (.fvar i T)) (.fvar i T) := by
+  have halt : Core.Recursive.Stuck (Core.Recursive.Full G.1 G.2) (.fvar i T) true :=
+    baseFull (.stuck_fvar _ T i [] rfl (.spine_head _ (fun _ _ h => nomatch h)))
+  have neutral : Core.Recursive.Stuck (Core.Recursive.Full G.1 G.2) (.app (.const 2 []) (.fvar i T)) false :=
+    baseFull (.stuck_succ 2 (.fvar i T) (.fvar i T) true rfl f.succClass f.succElim false
+      (fun h => nomatch h) (fun _ => rfl) halt)
+  exact baseFull (.nat_safe_stuck (.const 2 []) (.fvar i T) neutral ⟨rfl,rfl⟩)
+
+/-- The complete successor equation for a local predecessor. -/
+theorem belowSuccFvar (b : BelowFacts G) (f : RecFacts G) (u r : Level) (hr : LInstLS resultLevel [u] r)
+    {p : Expr} (hp : p.lbr = 0) (i : Nat) (T : Expr) :
+    Core.Red G.1 G.2 (belowAt u p (.app S (.fvar i T)))
+      (prodAt u r (.app p (.fvar i T)) (residualAt u r p (.fvar i T))) :=
+  belowSucc b f u r hr hp rfl (natSafeFvar f i T)
+
+theorem RecFacts.point {G : Context} (h : RecFacts G) (d : Point) (h2 : d.index ≠ 2) (h3 : d.index ≠ 3) :
+    RecFacts (publishPoint G d) := by
+  refine ⟨h.nat.point d,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩ <;>
+    simp [publishPoint,publish,Ne.symm h2,Ne.symm h3,h.kindRec,h.kindCtor,h.privRec,h.privCtor,
+      h.privRhs,h.univRec,h.succClass,h.succElim,h.recData,h.recItem,h.ctorOf,h.ctorData]
+
+theorem BelowFacts.point {G : Context} (h : BelowFacts G) (d : Point) (h10 : d.index ≠ 10) :
+    BelowFacts (publishPoint G d) := by
+  refine ⟨?_,?_,?_,?_⟩ <;> simp [publishPoint,publish,Ne.symm h10,h.declared,h.value,h.plain,h.noElim]
+
+theorem BelowFacts.of_point (G : Context) : BelowFacts (publishPoint G NatAddBelow.point) := by
+  refine ⟨.inr ⟨rfl,rfl,rfl⟩,.inr ⟨rfl,rfl⟩,?_,?_⟩
+  · have e : NatAddBelow.point.index = 10 := rfl
+    simp only [publishPoint,publish,e,↓reduceIte]; decide
+  · have e : NatAddBelow.point.index = 10 := rfl
+    simp only [publishPoint,publish,e,↓reduceIte]
+
+end Reduction
+
+end VLean.TermAdmission.NatAddGo
