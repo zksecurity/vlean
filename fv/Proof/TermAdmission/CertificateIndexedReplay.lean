@@ -206,6 +206,32 @@ theorem records {prior : List Core.Admission.Declaration} {b : Block} {m : Membe
   · rw [sc',ident.params,raw.stepFields,former]; rfl
   · simp [indexedRecursorInfo,prefixCount,recVal,raw.indices,raw.noK,ident.ctors,ruleR,ruleS,refMember]
 
+open ReservedNatLeShape in
+/-- The ordinary iota comparands of the recursive certificate. -/
+theorem majors {prior : List Core.Admission.Declaration} {Γ Δ : Context} {b : Block} {m : Member} {n : Names}
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (one : b.members = [m]) (name : m.former.name = leName) (new : NewNames prior (.family b))
+    (matched : Reserved.blockMatches (canonical prior) b = true)
+    (inj : ∀ i j n, canonical prior i = some n → canonical prior j = some n → i = j)
+    (isRec : b.recursive = true) : MajorReplay b m n := by
+  cases step with
+  | nonrecursive _ family => exact Bool.noConfusion (isRec.symm.trans family.nonrecursive)
+  | empty _ family => exact Bool.noConfusion (isRec.symm.trans family.nonrecursive)
+  | direct _ family => exact Bool.noConfusion (isRec.symm.trans family.nonrecursive)
+  | «mutual» _ family => exact (ReservedEquality.blockMatchNotSeveral matched family.several).elim
+  | directRecursive m' family =>
+    have same : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    subst m'
+    obtain ⟨refl,step',nat,sc,ident⟩ := leIdentity one name new matched inj
+    have := family.noParams
+    rw [ident.params] at this
+    exact absurd this (by decide)
+  | recursive m' family =>
+    have same : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    subst m'
+    obtain ⟨frame⟩ := family.frame
+    exact frame.comparands one n
+
 end NatLe
 
 end VLean.TermAdmission.CertificateIndexed
