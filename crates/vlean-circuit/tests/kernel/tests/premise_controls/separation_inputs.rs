@@ -25,9 +25,10 @@ fn source(name: &str, ty: &str, ctor: &str, skip: &[Check]) -> String {
 
 #[test]
 fn separation_reads_plain_argument_and_erased_subjects() {
-    let text = source("SeparationSites", "Type", "(child : SeparationSites) → Nat → (Nat → SeparationSites) → Ignores.{0} SeparationSites → SeparationSites", &[]);
+    let text = source("SeparationSites", "Type", "(child : SeparationSites) → Nat → (Bool → SeparationSites) → Ignores.{0} SeparationSites → SeparationSites", &[]);
     let cert = control(&Mutations::new(), &text, "SeparationSites.rec");
     let m = Mutations::new();
+    let mut sites = std::collections::BTreeSet::new();
     for (rule, subject) in [
         ("family-hyps-plain", "subject"),
         ("family-hyps-rec", "argument_domains"),
@@ -58,6 +59,10 @@ fn separation_reads_plain_argument_and_erased_subjects() {
             },
         );
         let xs = number(step, subject);
+        assert!(
+            sites.insert((locals, xs)),
+            "each site needs a distinct absence lookup"
+        );
         let mut bad = cert.clone();
         bad.rules.retain(|r| {
             !(r.rule == "locals-array-absent"
