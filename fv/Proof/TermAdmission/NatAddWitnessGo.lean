@@ -235,4 +235,68 @@ theorem BelowFacts.of_point (G : Context) : BelowFacts (publishPoint G NatAddBel
 
 end Reduction
 
+/-! ## The exact point
+
+Nat.brecOn.go at slot 13, as exported: the structural fold computing the
+product of the motive and Nat.below by Nat.rec. -/
+
+open NatAddBelow (motiveTy carrier)
+
+def below (p k : Expr) := Expr.app (.app (.const 10 [U]) p) k
+def prod (a b : Expr) := Expr.app (.app (.const 7 [U,resultLevel]) a) b
+def mk (a b c d : Expr) := Expr.app (.app (.app (.app (.const 8 [U,resultLevel]) a) b) c) d
+def unitType : Expr := .const 4 [resultLevel]
+def unitValue : Expr := .const 5 [resultLevel]
+def stepType (pUnderBinder pUnderTwoBinders : Expr) :=
+  Expr.pi N (.pi (below pUnderBinder (.bvar 0)) (.app pUnderTwoBinders (.bvar 1)))
+
+def goType : Expr := .pi motiveTy (.pi N (.pi (stepType (.bvar 2) (.bvar 3))
+  (prod (.app (.bvar 2) (.bvar 1)) (below (.bvar 2) (.bvar 1)))))
+
+/-- The Nat.rec motive and minors, read under the three lambdas. -/
+def recMotive : Expr := .lam N (prod (.app (.bvar 3) (.bvar 0)) (below (.bvar 3) (.bvar 0)))
+def zeroMinor : Expr :=
+  mk (.app (.bvar 2) Z) unitType (.app (.app (.bvar 0) Z) unitValue) unitValue
+def succMinor : Expr :=
+  .lam N (.lam (prod (.app (.bvar 3) (.bvar 0)) (below (.bvar 3) (.bvar 0)))
+    (mk (.app (.bvar 4) (.app S (.bvar 1))) (prod (.app (.bvar 4) (.bvar 1)) (below (.bvar 4) (.bvar 1)))
+      (.app (.app (.bvar 2) (.app S (.bvar 1))) (.bvar 0)) (.bvar 0)))
+
+def goValue : Expr := .lam motiveTy (.lam N (.lam (stepType (.bvar 2) (.bvar 3))
+  (.app (.app (.app (.app (.const 3 [resultLevel]) recMotive) zeroMinor) succMinor) (.bvar 1))))
+
+def goPoint : Point := ⟨13,(ConLeche.natName.str "brecOn").str "go",1,goType,.definition goValue⟩
+
+
+/-- A history naming the slots the exported record mentions. -/
+def reference : Reserved.History := fun i =>
+  if i = 0 then some ConLeche.natName else if i = 1 then some ConLeche.natZeroName
+  else if i = 2 then some ConLeche.natSuccName else if i = 3 then some (ConLeche.natName.str "rec")
+  else if i = 4 then some (.str .anonymous "PUnit")
+  else if i = 5 then some ((ConLeche.Name.str .anonymous "PUnit").str "unit")
+  else if i = 7 then some (.str .anonymous "PProd")
+  else if i = 8 then some ((ConLeche.Name.str .anonymous "PProd").str "mk")
+  else if i = 10 then some (ConLeche.natName.str "below") else none
+
+set_option maxRecDepth 100000 in
+theorem reference_go : Reserved.pointMatches reference goPoint = true := by decide
+
+/-- The reserved record of `Nat.brecOn.go` identifies it under any history naming its nine slots. -/
+theorem goPointMatches {h : Reserved.History} (n0 : h 0 = some ConLeche.natName)
+    (n1 : h 1 = some ConLeche.natZeroName) (n2 : h 2 = some ConLeche.natSuccName)
+    (n3 : h 3 = some (ConLeche.natName.str "rec")) (n4 : h 4 = some (.str .anonymous "PUnit"))
+    (n5 : h 5 = some ((ConLeche.Name.str .anonymous "PUnit").str "unit"))
+    (n7 : h 7 = some (.str .anonymous "PProd"))
+    (n8 : h 8 = some ((ConLeche.Name.str .anonymous "PProd").str "mk"))
+    (n10 : h 10 = some (ConLeche.natName.str "below")) :
+    Reserved.pointMatches h goPoint = true := by
+  rw [NatAddWitnessCases.pointMatches_congr (h' := reference) (v := goValue) rfl ?_ ?_]
+  · exact reference_go
+  all_goals
+    intro c hc
+    try simp [NatAddWitnessCases.constIdx,goPoint,goType,goValue,recMotive,zeroMinor,succMinor,mk,prod,below,
+      stepType,unitType,unitValue,motiveTy,N,Z,S] at hc
+    have : c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 3 ∨ c = 4 ∨ c = 5 ∨ c = 7 ∨ c = 8 ∨ c = 10 := by omega
+    rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [reference,n0,n1,n2,n3,n4,n5,n7,n8,n10]
+
 end VLean.TermAdmission.NatAddGo
