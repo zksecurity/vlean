@@ -22,8 +22,10 @@ either. A witness admits the empty `False` family and its generated recursor.
 
 Coverage includes ordinary points, four protected definitions, unprotected
 single-member and mutual families, canonical Eq, Bool, Nat and List, the four
-quotient declarations and canonical `Quot.sound`. It excludes nested
-admission and the protected String, Char and arithmetic primitives.
+quotient declarations and canonical `Quot.sound`. It also covers the six
+structural Nat definitions `Nat.add`, `Nat.sub`, `Nat.mul`, `Nat.pow`,
+`Nat.beq` and `Nat.ble`. It excludes nested admission and the protected
+String, Char and well-founded arithmetic declarations.
 Canonical Nat enables literal typing, reduction between literals and
 constructors, and the successor iota row with its natural-safety guard. A
 separate witness admits canonical List, reads both constructor pins and
@@ -52,8 +54,11 @@ Run the checks from the repository root.
 The script checks trusted imports, compares the reserved records with Lean
 reference exports and con-leche pins, and runs the comparator. The arithmetic
 admission records are regenerated from `tests/lean/NatArithmetic.ndjson`,
-including the declaration identities the Rust addresses depend on. Arithmetic
-admission is authenticated, but still outside the modeled fragment. The core rule
+including the declaration identities the Rust addresses depend on. The pure
+con-leche checker verifies the structural definitions and their recurrence
+equations in a 33-declaration auxiliary. The history model reuses its exact
+authenticated records. None of its other declarations needs to appear in
+the history just to satisfy an arithmetic guard. The core rule
 soundness and locality results, and the internal model interfaces used to
 prove admission soundness, are under `Proof/`. They are not separate
 comparator challenges.
