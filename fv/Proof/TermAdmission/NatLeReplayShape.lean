@@ -358,4 +358,76 @@ theorem noSpineRed {Γ : Context} {f : Nat} {x y : Expr}
         cases row with
         | red_quot_ind _ _ _ _ _ _ _ _ fire _ => exact noFire2 shape' (by decide) fire
 
+
+/-! ## Telescopes -/
+
+theorem indMemberNil {s : Nat} {b : Bool} (h : IndMember s [] b) : b = false := by
+  generalize e : ([] : List Expr) = block at h
+  cases h with
+  | ind_member_nil => rfl
+  | ind_member_snoc _ _ _ _ _ => simp at e
+
+theorem occursConstNe {c d : Nat} {us vs : List Level} (ne : c ≠ d)
+    (h : Occurs (.const c us) [.const d vs] true) : False := by
+  cases h with
+  | occurs_const _ _ _ _ member =>
+    generalize e : [Expr.const d vs] = block at member
+    generalize f : true = flag at member
+    cases member with
+    | ind_member_nil => simp at e
+    | ind_member_snoc entry us p b prev =>
+      cases p with
+      | nil =>
+        simp at e
+        obtain ⟨rfl,_⟩ := e
+        rw [indMemberNil prev] at f
+        simp [ne] at f
+      | cons q p => simp at e
+
+theorem occursApp2 {c : Nat} {us vs : List Level} {x y : Expr}
+    (h : Occurs (.app (.app (.const c us) x) y) [.const c vs] false) : False := by
+  generalize hb : false = b at h
+  cases h with
+  | occurs_leaf _ _ leaf => simp [occurrenceLeaf] at leaf
+  | occurs_app _ _ _ left right first second =>
+    have : left = false := by
+      cases left with
+      | false => rfl
+      | true => simp at hb
+    subst this
+    exact occursApp first
+
+/-- The former `Nat → Nat → Prop` opens two parameters-or-indices and ends in `Prop`. -/
+theorem opensFormerLe {ann : Nat → Option Nat} {Γ : Context} {nat : Nat} {r : Level} {xs ds : List Expr}
+    {z : Expr}
+    (h : Opens ann Γ false 0 (formerTypeAt nat) xs ds z) (reach : Reduces Γ z (.sort r)) :
+    ∃ a b, xs = [.fvar a (.const nat []),.fvar b (.const nat [])] ∧
+      ds = [.const nat [],.const nat []] ∧ z = .sort .zero := by
+  cases h with
+  | nil =>
+    rcases reach with h | h
+    · cases h
+    · exact (noPiRed h).elim
+  | pi head stripped _ _ _ _ _ inst tail =>
+    rcases head with h | ⟨_,red⟩
+    · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+      rw [NaturalGeneral.stripsConst (stripped rfl)] at inst ⊢
+      rw [instPlug inst] at tail
+      simp only [Core.Families.Example.plug] at tail
+      cases tail with
+      | nil =>
+        rcases reach with h | h
+        · cases h
+        · exact (noPiRed h).elim
+      | pi head2 stripped2 _ _ _ _ _ inst2 tail2 =>
+        rcases head2 with h | ⟨_,red⟩
+        · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+          rw [NaturalGeneral.stripsConst (stripped2 rfl)] at inst2 ⊢
+          rw [instPlug inst2] at tail2
+          simp only [Core.Families.Example.plug] at tail2
+          obtain ⟨rfl,rfl,rfl⟩ := NaturalGeneral.opensSort tail2
+          exact ⟨_,_,rfl,rfl,rfl⟩
+        · exact (noPiRed red).elim
+    · exact (noPiRed red).elim
+
 end VLean.TermAdmission.ReservedNatLeShape
