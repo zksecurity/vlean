@@ -1,0 +1,327 @@
+import Proof.Families.NestedSourceView
+import Proof.Families.NestedWalkContexts
+import Proof.Families.NestedPublicLookups
+import Proof.TermAdmission.PublicNestedModel
+import Proof.TermAdmission.HistoryNames
+
+/-!
+# A finite named source environment from the raw history
+
+The environment `sourceEnv n0 prior` lists one record per constant of the raw history, at the names
+`n0.constant`, in the order of `historyEntries`. Formers and constructors of families and nested
+blocks are exact `indInfo` / `ctorInfo` records (fixed formals `familyFormals`); every other constant
+(points, quotients, recursors, nested auxiliaries) is a type-only `thmInfo` placeholder, which
+`LiteralInfer` reads but `InertKind` excludes. No point value is kept, so block-free axiom-headed
+whnf support is conservatively lost.
+-/
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+namespace VLean.FamilySoundness.NestedSourceEnv
+open VLean.Core VLean.Core.Admission VLean.Core.Families VLean.CoreSoundness VLean.TermAdmission
+open VLean.FamilySoundness.NestedWalkContexts VLean.FamilySoundness.NestedSourceView
+
+/-! ## The records -/
+
+def cvOf (n0 : Names) (c arity : Nat) (t : Expr) : ConLeche.ConstantVal :=
+  ⟨n0.constant c, familyFormals arity, term (declarationNames n0 (familyFormals arity)) id t⟩
+
+def formerCaps (n0 : Names) (b : Block) (m : Member) : ConLeche.IndCaps :=
+  { all := b.members.map (fun x => n0.constant x.former.index), nparams := b.numParams,
+    nIdx := m.numIndices, ctors := m.ctors.map (fun x => n0.constant x.index) }
+
+def entryRecord (n0 : Names) (b : Block) (e : Entry) : ConLeche.ConstantInfo :=
+  let cv := cvOf n0 e.constant.index e.universes e.constant.type
+  match e.position with
+  | .former i =>
+    match b.members[i]? with
+    | some m => .indInfo cv (formerCaps n0 b m)
+    | none => .thmInfo cv
+  | .ctor i j =>
+    match b.members[i]? with
+    | some m =>
+      match m.ctors[j]? with
+      | some k => .ctorInfo cv b.numParams k.numFields (n0.constant m.former.index)
+      | none => .thmInfo cv
+    | none => .thmInfo cv
+  | .recursor _ => .thmInfo cv
+
+def quotArity : QuotientPackage.Part → Nat
+  | .former => 1
+  | .ctor => 1
+  | .lift => 2
+  | .ind => 1
+
+def declRecords (n0 : Names) : Declaration → List ConLeche.ConstantInfo
+  | .point d => [.thmInfo (cvOf n0 d.index d.universes d.type)]
+  | .quotient q => [.thmInfo (cvOf n0 q.index (quotArity q.part)
+      (QuotientPackage.template q.eqIndex q.former q.ctor q.part))]
+  | .family b => b.entries.map (entryRecord n0 b)
+  | .nested p => p.original.entries.map (entryRecord n0 p.original) ++
+      p.auxiliary.map fun a => .thmInfo (cvOf n0 a.constant.index
+        (p.original.numUniverses + p.original.large.toNat) a.constant.type)
+
+def sourceRecords (n0 : Names) (prior : List Declaration) : List ConLeche.ConstantInfo :=
+  prior.flatMap (declRecords n0)
+
+def sourceEnv (n0 : Names) (prior : List Declaration) : ConLeche.Env :=
+  ⟨sourceRecords n0 prior, []⟩
+
+/-! ## Lookups in the list -/
+
+theorem find_name {E : ConLeche.Env} {k : ConLeche.Name} {ci : ConLeche.ConstantInfo}
+    (h : E.find? k = some ci) : ci.name = k := by
+  have := List.find?_some h
+  simpa using this
+
+theorem find_mem {E : ConLeche.Env} {k : ConLeche.Name} {ci : ConLeche.ConstantInfo}
+    (h : E.find? k = some ci) : ci ∈ E.consts := List.mem_of_find?_eq_some h
+
+theorem find_of_nodup : ∀ (l : List ConLeche.ConstantInfo), (l.map ConLeche.ConstantInfo.name).Nodup →
+    ∀ ci ∈ l, l.find? (·.name == ci.name) = some ci
+  | [], _, _, h => nomatch h
+  | x :: xs, nd, ci, h => by
+    rw [List.map_cons, List.nodup_cons] at nd
+    rcases List.mem_cons.mp h with rfl | tail
+    · simp
+    · have ne : x.name ≠ ci.name := fun eq => nd.1 (eq ▸ List.mem_map_of_mem tail)
+      have hne : (x.name == ci.name) = false := by simpa using ne
+      rw [List.find?_cons, hne]
+      exact find_of_nodup xs nd.2 ci tail
+
+/-! ## Entries of a block -/
+
+theorem entry_cases {b : Block} {e : Entry} (h : e ∈ b.entries) :
+    (∃ i m, b.members[i]? = some m ∧ e = ⟨m.former, .former i, b.numUniverses⟩) ∨
+    (∃ i j m k, b.members[i]? = some m ∧ m.ctors[j]? = some k ∧
+      e = ⟨k.toConstant, .ctor i j, b.numUniverses⟩) ∨
+    (∃ i m, b.members[i]? = some m ∧
+      e = ⟨m.recursor, .recursor i, b.numUniverses + b.large.toNat⟩) := by
+  unfold Block.entries at h
+  rcases List.mem_append.mp h with h | h
+  · rcases List.mem_append.mp h with h | h
+    · left
+      obtain ⟨⟨m, i⟩, hm, rfl⟩ := List.mem_map.mp h
+      exact ⟨i, m, List.mk_mem_zipIdx_iff_getElem?.mp hm, rfl⟩
+    · right; left
+      obtain ⟨⟨m, i⟩, hm, hk⟩ := List.mem_flatMap.mp h
+      simp only [List.mem_map] at hk
+      obtain ⟨⟨k, j⟩, hk, rfl⟩ := hk
+      exact ⟨i, j, m, k, List.mk_mem_zipIdx_iff_getElem?.mp hm,
+        List.mk_mem_zipIdx_iff_getElem?.mp hk, rfl⟩
+  · right; right
+    obtain ⟨⟨m, i⟩, hm, rfl⟩ := List.mem_map.mp h
+    exact ⟨i, m, List.mk_mem_zipIdx_iff_getElem?.mp hm, rfl⟩
+
+theorem former_entry {b : Block} {i : Nat} {m : Member} (hm : b.members[i]? = some m) :
+    (⟨m.former, .former i, b.numUniverses⟩ : Entry) ∈ b.entries :=
+  List.mem_append_left _ (List.mem_append_left _ (List.mem_map.mpr
+    ⟨(m, i), List.mk_mem_zipIdx_iff_getElem?.mpr hm, rfl⟩))
+
+theorem ctor_constructors {b : Block} {i j : Nat} {m : Member} {k : Constructor}
+    (hm : b.members[i]? = some m) (hk : m.ctors[j]? = some k) :
+    (⟨k.toConstant, .ctor i j, b.numUniverses⟩ : Entry) ∈ b.constructors :=
+  List.mem_flatMap.mpr
+    ⟨(m, i), List.mk_mem_zipIdx_iff_getElem?.mpr hm, List.mem_map.mpr
+      ⟨(k, j), List.mk_mem_zipIdx_iff_getElem?.mpr hk, rfl⟩⟩
+
+theorem ctor_entry {b : Block} {i j : Nat} {m : Member} {k : Constructor}
+    (hm : b.members[i]? = some m) (hk : m.ctors[j]? = some k) :
+    (⟨k.toConstant, .ctor i j, b.numUniverses⟩ : Entry) ∈ b.entries :=
+  List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.mpr
+    ⟨(m, i), List.mk_mem_zipIdx_iff_getElem?.mpr hm, List.mem_map.mpr
+      ⟨(k, j), List.mk_mem_zipIdx_iff_getElem?.mpr hk, rfl⟩⟩))
+
+theorem rec_entry {b : Block} {i : Nat} {m : Member} (hm : b.members[i]? = some m) :
+    (⟨m.recursor, .recursor i, b.numUniverses + b.large.toNat⟩ : Entry) ∈ b.entries :=
+  List.mem_append_right _ (List.mem_map.mpr ⟨(m, i), List.mk_mem_zipIdx_iff_getElem?.mpr hm, rfl⟩)
+
+theorem entryRecord_cv (n0 : Names) (b : Block) (e : Entry) :
+    (entryRecord n0 b e).toConstantVal = cvOf n0 e.constant.index e.universes e.constant.type := by
+  unfold entryRecord
+  rcases e with ⟨c, pos, u⟩
+  rcases pos with i | ⟨i, j⟩ | i
+  · dsimp only; rcases b.members[i]? with _ | m <;> rfl
+  · dsimp only
+    rcases b.members[i]? with _ | m
+    · rfl
+    · dsimp only; rcases m.ctors[j]? with _ | k <;> rfl
+  · rfl
+
+theorem entryRecord_name (n0 : Names) (b : Block) (e : Entry) :
+    (entryRecord n0 b e).name = n0.constant e.constant.index := by
+  have := entryRecord_cv n0 b e
+  unfold ConLeche.ConstantInfo.name
+  rw [this]; rfl
+
+theorem declRecords_names (n0 : Names) (d : Declaration) :
+    (declRecords n0 d).map ConLeche.ConstantInfo.name = d.constants.map (fun x => n0.constant x.1) := by
+  cases d with
+  | point d => rfl
+  | quotient q => rfl
+  | family b =>
+    simp only [declRecords, Declaration.constants, List.map_map, Function.comp_def]
+    exact List.map_congr_left (fun e _ => entryRecord_name n0 b e)
+  | nested p =>
+    simp only [declRecords, Declaration.constants, Nested.PublicBlock.constants, List.map_append,
+      List.map_map, Function.comp_def]
+    congr 1
+    exact List.map_congr_left (fun e _ => entryRecord_name n0 p.original e)
+
+theorem sourceRecords_names (n0 : Names) (ds : List Declaration) :
+    (sourceRecords n0 ds).map ConLeche.ConstantInfo.name =
+      (historyEntries ds).map (fun x => n0.constant x.1) := by
+  induction ds with
+  | nil => rfl
+  | cons d ds ih =>
+    simp only [sourceRecords, historyEntries, List.flatMap_cons, List.map_append] at ih ⊢
+    rw [declRecords_names, ih]
+
+theorem sourceRecords_nodup (n0 : Names) (inj : ∀ i j, n0.constant i = n0.constant j → i = j)
+    {ds Γ} (h : Admits ds Γ) :
+    ((sourceRecords n0 ds).map ConLeche.ConstantInfo.name).Nodup := by
+  rw [sourceRecords_names]
+  have : (fun x : Nat × ConLeche.Name => n0.constant x.1) = n0.constant ∘ Prod.fst := rfl
+  rw [this, ← List.map_map]
+  exact List.Pairwise.map n0.constant (fun i j hne hc => hne (inj i j hc)) (indicesDistinct h)
+
+/-! ## Every record is a published, bounded raw type -/
+
+def RecordOK (n0 : Names) (Γ : Context) (ci : ConLeche.ConstantInfo) : Prop :=
+  ∃ c u t q, ci.toConstantVal = cvOf n0 c u t ∧ Γ.1.constType c u t q ∧ exprLpb t ≤ u ∧ t.fvb = 0
+
+theorem RecordOK.mono {n0 : Names} {Γ Γ' : Context} {ci : ConLeche.ConstantInfo}
+    (le : ∀ c u t q, Γ.1.constType c u t q → Γ'.1.constType c u t q) (h : RecordOK n0 Γ ci) :
+    RecordOK n0 Γ' ci := by
+  obtain ⟨c, u, t, q, cv, ty, lpb, fvb⟩ := h
+  exact ⟨c, u, t, q, cv, le _ _ _ _ ty, lpb, fvb⟩
+
+def EntryOK (Γ : Context) (e : Entry) : Prop :=
+  (∃ q, Γ.1.constType e.constant.index e.universes e.constant.type q) ∧
+    exprLpb e.constant.type ≤ e.universes ∧ e.constant.type.fvb = 0
+
+theorem entryRecord_ok (n0 : Names) (b : Block) {Γ : Context} {e : Entry} (h : EntryOK Γ e) :
+    RecordOK n0 Γ (entryRecord n0 b e) := by
+  obtain ⟨⟨q, ty⟩, lpb, fvb⟩ := h
+  exact ⟨_, _, _, q, entryRecord_cv n0 b e, ty, lpb, fvb⟩
+
+theorem familyTypes {roles ann before b after} (step : FamilyStep roles ann before b after) :
+    ∀ e ∈ b.entries, Closed e.universes e.constant.type := by
+  cases step with
+  | nonrecursive m h _ _ _ ty rhs | recursive m h _ _ _ ty rhs => exact ty
+  | «mutual» _ _ _ _ _ ty rhs => exact ty
+  | empty m h _ _ _ ty => exact ty
+  | direct m h _ _ _ ty | directRecursive m h _ _ _ ty => exact ty
+
+theorem published_le {roles : Roles} {Γ : Context} {b : Block} :
+    ∀ c u t q, Γ.1.constType c u t q → (published roles Γ b).1.constType c u t q :=
+  fun _ _ _ _ h => Or.inl h
+
+theorem published_entry {roles : Roles} {Γ : Context} {b : Block} {e : Entry} (he : e ∈ b.entries) :
+    (published roles Γ b).1.constType e.constant.index e.universes e.constant.type 0 :=
+  Or.inr ⟨e, he, rfl, rfl, rfl⟩
+
+theorem history_ok (n0 : Names) {ds : List Declaration} {Γ : Context} (h : Admits ds Γ) :
+    ∀ ci ∈ sourceRecords n0 ds, RecordOK n0 Γ ci := by
+  induction h with
+  | empty => intro ci hci; simp [sourceRecords] at hci
+  | @point prior before after d previous names step ih =>
+    intro ci hci
+    have hci : ci ∈ declRecords n0 (.point d) ++ sourceRecords n0 prior := by
+      simpa [sourceRecords, List.flatMap_cons] using hci
+    cases step with
+    | admit fresh authentic closed u formation body prop =>
+      rcases List.mem_append.mp hci with new | old
+      · simp only [declRecords, List.mem_singleton] at new
+        subst new
+        exact ⟨d.index, d.universes, d.type, 0, rfl, Or.inr ⟨rfl, rfl, rfl⟩, closed.2.2, closed.1⟩
+      · exact (ih ci old).mono fun _ _ _ _ h => Or.inl h
+  | @quotient prior before after d previous names step ih =>
+    intro ci hci
+    have hci : ci ∈ declRecords n0 (.quotient d) ++ sourceRecords n0 prior := by
+      simpa [sourceRecords, List.flatMap_cons] using hci
+    cases step with
+    | admit fresh inductiveType eqName eqTypeRead former ctor typeChecks liftCtor =>
+      rcases List.mem_append.mp hci with new | old
+      · simp only [declRecords, List.mem_singleton] at new
+        subst new
+        refine ⟨d.index, quotArity d.part, _, 0, rfl, Or.inr ⟨rfl, ?_, rfl⟩, ?_, ?_⟩
+        · cases d.part <;> rfl
+        · cases d.part <;> simp [QuotientPackage.template, QuotientPackage.TemplateSyntax.bindCarrierAndRelation,
+            QuotientPackage.TemplateSyntax.carrierSort, QuotientPackage.TemplateSyntax.eliminatorSort,
+            QuotientPackage.TemplateSyntax.relation, QuotientPackage.TemplateSyntax.product,
+            QuotientPackage.TemplateSyntax.prop, QuotientPackage.TemplateSyntax.boundVar,
+            QuotientPackage.TemplateSyntax.applyTerm, QuotientPackage.TemplateSyntax.quotientAt,
+            QuotientPackage.TemplateSyntax.respects, quotArity, exprLpb, lpb]
+        · cases d.part <;> simp [QuotientPackage.template, QuotientPackage.TemplateSyntax.bindCarrierAndRelation,
+            QuotientPackage.TemplateSyntax.carrierSort, QuotientPackage.TemplateSyntax.eliminatorSort,
+            QuotientPackage.TemplateSyntax.relation, QuotientPackage.TemplateSyntax.product,
+            QuotientPackage.TemplateSyntax.prop, QuotientPackage.TemplateSyntax.boundVar,
+            QuotientPackage.TemplateSyntax.applyTerm, QuotientPackage.TemplateSyntax.quotientAt,
+            QuotientPackage.TemplateSyntax.respects, Expr.fvb]
+      · exact (ih ci old).mono fun _ _ _ _ h => Or.inl h
+  | @family prior before after b previous fresh names authentic step ih =>
+    intro ci hci
+    have hci : ci ∈ declRecords n0 (.family b) ++ sourceRecords n0 prior := by
+      simpa [sourceRecords, List.flatMap_cons] using hci
+    have res := familyResult step
+    subst res
+    rcases List.mem_append.mp hci with new | old
+    · obtain ⟨e, he, rfl⟩ := List.mem_map.mp new
+      have cl := familyTypes step e he
+      exact entryRecord_ok n0 b ⟨⟨0, published_entry he⟩, cl.2.2, cl.1⟩
+    · exact (ih ci old).mono (fun _ _ _ _ h => published_le _ _ _ _ h)
+  | @nested prior after p c shadow layout aux previous sources names priv auth step ih =>
+    intro ci hci
+    have hci : ci ∈ declRecords n0 (.nested p) ++ sourceRecords n0 prior := by
+      simpa [sourceRecords, List.flatMap_cons] using hci
+    have res := step.publication
+    subst res
+    rcases List.mem_append.mp hci with new | old
+    · rcases List.mem_append.mp new with orig | aux'
+      · obtain ⟨e, he, rfl⟩ := List.mem_map.mp orig
+        refine entryRecord_ok n0 p.original ⟨⟨0, ?_⟩, ?_⟩
+        · exact (FamilySoundness.NestedPublicLookups.published_constType p _ _ _ _ _ _).mpr
+            (Or.inr (Or.inl ⟨e, he, rfl, rfl, rfl⟩))
+        · have hb : ∀ e ∈ p.original.entries,
+              exprLpb e.constant.type ≤ e.universes ∧ e.constant.type.fvb = 0 := by
+            intro e he
+            rcases entry_cases he with ⟨i, m, hm, rfl⟩ | ⟨i, j, m, k, hm, hk, rfl⟩ | ⟨i, m, hm, rfl⟩
+            · have := (step.formers m (List.mem_of_getElem? hm)).2.1
+              exact ⟨this.2.2.1, this.2.1⟩
+            · have := (step.constructors _ (ctor_constructors hm hk)).1
+              exact ⟨this.2.2.1, this.2.1⟩
+            · have := (step.recursors ⟨m.recursor, m.numIndices, m.ctors.map fun k => ⟨k.index, k.numFields, k.rhs⟩⟩
+                (List.mem_append_left _ (List.mem_map.mpr ⟨m, List.mem_of_getElem? hm, rfl⟩))).1
+              exact ⟨this.2.2.1, this.2.1⟩
+          exact hb e he
+      · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp aux'
+        have syn := ((step.recursors a (List.mem_append_right _ ha)).1)
+        exact ⟨a.constant.index, _, a.constant.type, 0, rfl,
+          (FamilySoundness.NestedPublicLookups.published_constType p _ _ _ _ _ _).mpr
+            (Or.inr (Or.inr ⟨a, ha, rfl, rfl, rfl⟩)), syn.2.2.1, syn.2.1⟩
+    · exact (ih ci old).mono fun c u t q h =>
+        (FamilySoundness.NestedPublicLookups.published_constType p _ _ _ _ _ _).mpr (Or.inl h)
+
+/-! ## (a) The source view -/
+
+theorem formals_nodup (k : Nat) : (familyFormals k).Nodup :=
+  List.Pairwise.map (fun i => ConLeche.Name.num .anonymous i)
+    (fun a b h e => h (by simpa using e)) List.nodup_range
+
+theorem formals_length (k : Nat) : (familyFormals k).length = k := by simp [familyFormals]
+
+theorem sourceView (n0 : Names) {ds : List Declaration} {Γ : Context} (h : Admits ds Γ) :
+    SourceView Γ.1 n0 (sourceEnv n0 ds) := by
+  intro key ci hfind
+  have mem : ci ∈ sourceRecords n0 ds := find_mem hfind
+  have name := find_name hfind
+  obtain ⟨c, u, t, q, cv, ty, lpb, fvb⟩ := history_ok n0 h ci mem
+  have nm : key = n0.constant c := by
+    rw [← name]; unfold ConLeche.ConstantInfo.name; rw [cv]; rfl
+  refine ⟨c, u, q, t, nm, ty, ?_, ?_, ?_, lpb, fvb⟩
+  · rw [cv]; exact formals_nodup u
+  · rw [cv]; exact formals_length u
+  · rw [cv]; rfl
+
+end VLean.FamilySoundness.NestedSourceEnv
