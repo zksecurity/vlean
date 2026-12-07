@@ -650,4 +650,55 @@ theorem restore_rule_body {r : Restoration} {params : List Expr} {ds : List Expr
   obtain ⟨calls', rfl, hcalls⟩ := restore_body hf hb
   exact ⟨ds', calls', rfl, hds, callsRestored_of_all hcalls hc⟩
 
+/-! ## Splitting a `λ`-closure -/
+
+theorem closeLam_src_lbr {e out : Expr} {xs : List Expr} (h : CloseLam Abs e xs out) :
+    e.lbr = 0 := by
+  cases h with
+  | close_lam_nil _ closed => exact closed
+  | close_lam_snoc _ _ _ _ _ _ _ _ _ src _ => exact src
+
+theorem closeLam_dst_lbr {e out : Expr} {xs : List Expr} (h : CloseLam Abs e xs out) :
+    out.lbr = 0 := by
+  cases h with
+  | close_lam_nil _ closed => exact closed
+  | close_lam_snoc _ _ _ _ _ _ _ _ _ _ dst => exact dst
+
+/-- **A closure over `xs ++ ys` closes over `ys` first, then over `xs`.** -/
+theorem closeLam_append_split {e out : Expr} :
+    ∀ (L xs : List Expr), CloseLam Abs e (xs ++ L.reverse) out →
+      ∃ mid, CloseLam Abs e L.reverse mid ∧ CloseLam Abs mid xs out
+  | [], xs, h => ⟨e, .close_lam_nil e (closeLam_src_lbr h), by simpa using h⟩
+  | x :: L, xs, h => by
+    have h' : CloseLam Abs e ((xs ++ L.reverse) ++ [x]) out := by simpa using h
+    generalize hz : (xs ++ L.reverse) ++ [x] = zs at h'
+    cases h' with
+    | close_lam_nil => simp at hz
+    | close_lam_snoc _ ty body _ d p bound abstracted prev src dst =>
+      obtain ⟨hp, hx⟩ := List.append_inj' hz (by simp)
+      simp only [List.cons.injEq, and_true] at hx
+      subst hx
+      subst hp
+      obtain ⟨mid, h1, h2⟩ := closeLam_append_split L xs prev
+      exact ⟨mid, by
+        simpa using CloseLam.close_lam_snoc e ty body mid d L.reverse bound abstracted h1 src
+          (closeLam_src_lbr h2), h2⟩
+
+/-- **The converse**: closures compose. -/
+theorem closeLam_append_compose {e mid out : Expr} {xs ys : List Expr}
+    (h1 : CloseLam Abs e ys mid) (h2 : CloseLam Abs mid xs out) :
+    CloseLam Abs e (xs ++ ys) out := by
+  induction h1 generalizing xs with
+  | close_lam_nil e closed => simpa using h2
+  | close_lam_snoc e ty body mid d p bound abstracted prev src dst ih =>
+    have := CloseLam.close_lam_snoc e ty body out d (xs ++ p) bound abstracted (ih h2) src
+      (closeLam_dst_lbr h2)
+    simpa using this
+
+/-- Splitting at the front: a closure over `xs ++ ys`. -/
+theorem closeLam_split {e out : Expr} {xs ys : List Expr} (h : CloseLam Abs e (xs ++ ys) out) :
+    ∃ mid, CloseLam Abs e ys mid ∧ CloseLam Abs mid xs out := by
+  have := closeLam_append_split ys.reverse xs (by simpa using h)
+  simpa using this
+
 end VLean.Families.NestedRestoreClosures
