@@ -166,6 +166,67 @@ theorem canonicalEarlier {xs Γ} (h : Admits xs Γ) {d : Declaration} {i n}
     exact fresh p hp u t q ty)
   simpa only [canonical,miss] using hit
 
+/-- Every protected declaration in a reachable history was authenticated. -/
+theorem canonicalProtected {xs Γ} (h : Admits xs Γ) {i key}
+    (present : (i,key) ∈ historyEntries xs) (prot : key ∈ Reserved.protectedNames) :
+    canonical xs i = some key := by
+  have hit {xs} {d : Declaration} (mem : (i,key) ∈ d.constants)
+      (nd : (d.constants.map Prod.fst).Nodup)
+      (matched : (match d with
+        | .point p => Reserved.pointMatches (canonical xs) p
+        | .quotient _ => true
+        | .family b => Reserved.blockMatches (canonical xs) b) = true) :
+      canonical (d :: xs) i = some key := by
+    cases d <;> simp only [canonical,lookupOfMem nd mem,matched,if_true]
+  revert present
+  induction h with
+  | empty => intro mem; contradiction
+  | @point prior before after p prev _ step ih =>
+    intro mem
+    rcases List.mem_append.mp mem with now | old
+    · apply hit now (by simp [Declaration.constants])
+      have keyEq : key = p.name := congrArg Prod.snd (List.mem_singleton.mp now)
+      cases step with
+      | admit _ auth => exact auth (keyEq ▸ prot)
+    · apply canonicalEarlier prev _ (ih old)
+      cases step with
+      | admit fresh => rintro _ m; obtain rfl := List.mem_singleton.mp m; exact fresh
+  | @quotient prior before after q prev _ step ih =>
+    intro mem
+    rcases List.mem_append.mp mem with now | old
+    · exact hit now (by simp [Declaration.constants]) rfl
+    · apply canonicalEarlier prev _ (ih old)
+      cases step with
+      | admit fresh => rintro _ m; obtain rfl := List.mem_singleton.mp m; exact fresh
+  | @family prior before after b prev fresh _ auth step ih =>
+    intro mem
+    rcases List.mem_append.mp mem with now | old
+    · obtain ⟨entry,he,eq⟩ := List.mem_map.mp now
+      have keyEq : key = entry.constant.name := (congrArg Prod.snd eq).symm
+      apply hit now _ (auth entry he (keyEq ▸ prot))
+      simp only [Declaration.constants,List.map_map,Function.comp_def]
+      cases step <;> assumption
+    · apply canonicalEarlier prev _ (ih old)
+      rintro _ m
+      obtain ⟨entry,he,rfl⟩ := List.mem_map.mp m
+      exact fresh entry he
+
+theorem internalNameProtected {xs Γ} (h : Admits xs Γ) (n : Names)
+    (pinned : ∀ i key, canonical xs i = some key → key ∈ Reserved.protectedNames → n.constant i = key)
+    {key : ConLeche.Name} (prot : key ∈ Reserved.protectedNames) :
+    internalName xs n key = key := by
+  cases he : ((historyEntries xs).map Prod.swap).lookup key with
+  | none => simp [internalName,he]
+  | some i =>
+    obtain ⟨left,right,eq,_⟩ := List.lookup_eq_some_iff.mp he
+    have mem : (key,i) ∈ (historyEntries xs).map Prod.swap :=
+      eq ▸ List.mem_append_right left (.head right)
+    obtain ⟨p,hp,eq⟩ := List.mem_map.mp mem
+    have eq' : p = (i,key) := by simpa using congrArg Prod.swap eq
+    have hp' : (i,key) ∈ historyEntries xs := eq' ▸ hp
+    rw [internalNameAt h n hp']
+    exact pinned i key (canonicalProtected h hp' prot) prot
+
 /-- Reachability freezes the declaration identity at every prior index. -/
 theorem canonicalSuffix {xs past Γ} (h : Admits xs Γ) (suffix : past <:+ xs)
     {i n} (hit : canonical past i = some n) : canonical xs i = some n := by
