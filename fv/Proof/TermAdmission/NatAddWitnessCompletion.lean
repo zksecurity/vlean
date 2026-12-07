@@ -31,6 +31,18 @@ theorem brecAuthenticated : Reserved.pointMatches (canonical goPrior) NatAddBrec
 theorem helperAuthenticated : Reserved.pointMatches (canonical brecPrior) NatAddHelper.point = true := by decide
 theorem addAuthenticated : Reserved.pointMatches (canonical helperPrior) addPoint = true := by decide
 
+theorem goSlots : NatAddGo.GoSlots matchContext := by
+  refine ⟨⟨?_,?_,?_,?_⟩,?_,?_,matchBelowFacts,matchRecFacts,matchZeroFacts,matchFamilyFacts,
+    ⟨rfl,rfl,rfl,rfl⟩⟩
+  · exact .inl (.inl (.inl belowSlots.nat))
+  · exact .inl (.inl (.inl belowSlots.recursor))
+  · exact .inl (.inl (.inl belowSlots.punit))
+  · exact .inl (.inl (.inl belowSlots.pprod))
+  · exact .inl (.inl (.inl punitUnit))
+  · exact .inl (.inl (.inl pprodMkType))
+
+theorem goStep : GoStep := NatAddGo.goStep goSlots (freshIndex reachesMatch (by decide))
+
 theorem reachesGo (step : GoStep) : Admits goPrior goContext :=
   .point reachesMatch (freshName (by decide)) step
 

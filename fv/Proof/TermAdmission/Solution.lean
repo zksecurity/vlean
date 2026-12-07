@@ -7,6 +7,7 @@ import Proof.TermAdmission.PublicModelCounterexample
 import Proof.TermAdmission.AccLargeEliminationExample
 import Proof.TermAdmission.BinaryTreeElimination
 import Proof.TermAdmission.NaturalLiteralExample
+import Proof.TermAdmission.NatAddWitnessCompletion
 import Proof.TermAdmission.ReservedList
 import Proof.TermAdmission.PeanoLEExample
 import Proof.TermAdmission.FunctionFieldElimination
@@ -401,6 +402,18 @@ theorem reservedListWitness (V : Type _) [ConLeche.SetTheory V] :
     cases List.mem_singleton.mp mem
   exact ⟨Γ,h,b,m,nil,cons,decls,members,ctors,params,universes,recursive,former,low,high,nilPin,consPin,
     covered,soundnessStandard V Γ h covered standard⟩
+
+theorem reservedNatAddWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natAddName ∧
+      canonical h.declarations p.index = some ConLeche.natAddName ∧
+      Γ.1.natOpClass p.index = 1 ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 2) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by
+  let h : Admitted NatAddWitness.addContext :=
+    ⟨NatAddWitness.addPrior,NatAddWitness.reachesAdd NatAddWitness.goStep⟩
+  exact ⟨_,h,NatAddPoint.addPoint,.head _,rfl,by decide,rfl,NatAddWitness.addCovered,
+    NatAddPoint.reducesOneOne NatAddWitness.helperContext,NatAddWitness.addModel NatAddWitness.goStep⟩
 
 theorem reservedNatLiteralWitness :
     let N : Expr := .const 0 []
