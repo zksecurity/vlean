@@ -20,6 +20,8 @@ theorem nestedRoseWitness :
         [(6,.str (.str .anonymous "Rose") "rec"),(7,.str (.str .anonymous "Rose") "rec_1")] ∧
       args.length = 5 ∧ Γ.2.ctorOf 1 0 0 ∧ Γ.2.recItem 7 0 0 1 rhs ∧
       let nil := Expr.app (.const 1 [.zero]) (.const 4 [])
-      Red Γ.1 Γ.2 (apps (.const 7 [.succ .zero]) (args ++ [nil])) nil := by sorry
+      let cons := Expr.app (.const 2 [.zero]) (.const 4 [])
+      let chosen := apps cons [.app (.const 5 []) nil,nil]
+      Red Γ.1 Γ.2 (apps (.const 7 [.succ .zero]) (args ++ [nil])) chosen := by sorry
 
 end VLean.TermAdmission
