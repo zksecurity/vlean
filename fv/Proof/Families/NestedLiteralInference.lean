@@ -81,6 +81,19 @@ theorem LiteralInfer.ensureSort {env : Env} {d : Nat} {e : Expr} {u : Level}
         ensureSortCore mode eager env d ty) = .ok u := by
   simp [h.run mode eager,ensureSortCore_eq,whnf_sort,bind,Except.bind,pure,Except.pure]
 
+/-- Literal derivations survive additions to the environment that preserve
+the constant lookups used by their leaves. -/
+theorem LiteralInfer.keep {env env' : Env}
+    (keeps : ∀ n ci, env.find? n = some ci → env'.find? n = some ci)
+    {d : Nat} {e ty : Expr} (h : LiteralInfer env d e ty) : LiteralInfer env' d e ty := by
+  induction h with
+  | sort d u => exact .sort d u
+  | fvar d i ty scope => exact .fvar d i ty scope
+  | const d n us ci stored arity => exact .const d n us ci (keeps n ci stored) arity
+  | app d f a dom body _ _ ihf iha => exact .app d f a dom body ihf iha
+  | pi d dom body u v _ _ ihd ihr => exact .pi d dom body u v ihd ihr
+  | lam d dom body ty u _ _ ihd ihr => exact .lam d dom body ty u ihd ihr
+
 /-- A finite syntax walk for the same certificate. Its budget bounds only
 this optional certificate search, not the checker or the model theorem. -/
 def literalType (env : Env) : Nat → Nat → Expr → Option Expr
