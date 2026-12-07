@@ -827,6 +827,22 @@ theorem checkedBody {G : Context} (s : GoSlots G) :
     (T := .pi N (bind 1 0 (.pi FF (.app motiveO kk)))) (typeMotive s) mid (by decide) ⟨rfl,rfl⟩
     (by simp [agrees,Example.bind,motiveO,prod,below,mk,N,kk,pp,FF,stepType,motiveTy]) (by decide)
 
+
+theorem typeConversion {G : Context} (s : GoSlots G) :
+    Converts G (.pi motiveTy (bind 0 0 (.pi N (bind 1 0 (.pi FF (.app motiveO kk)))))) goType := by
+  have l2 : Core.DefEq G.1 G.2 (.pi FF (.app motiveO kk)) (.pi FF (prod (.app pp kk) (below pp kk))) false :=
+    baseFull (.defeq_pi _ _ _ _ _ _ 2 false false (fun h => (h rfl).elim) (by decide) (by decide)
+      (.inst_skip _ _ _ rfl (by decide)) (.inst_skip _ _ _ rfl (by decide))
+      (fun _ => motiveConv s.shapes rfl false) ⟨rfl,rfl,.inl rfl⟩)
+  have l1 : Core.DefEq G.1 G.2 (.pi N (bind 1 0 (.pi FF (.app motiveO kk))))
+      (.pi N (.pi FF (prod (.app pp (.bvar 1)) (below pp (.bvar 1))))) false :=
+    baseFull (.defeq_pi _ _ _ _ _ _ 1 false false (fun h => (h rfl).elim) (by decide) (by decide)
+      (plugCorrect _ rfl _ 0 (by decide)) (plugCorrect _ rfl _ 0 (by decide))
+      (fun _ => l2) ⟨rfl,rfl,.inl rfl⟩)
+  exact .inr (baseFull (.defeq_pi _ _ _ _ _ _ 0 false false (fun h => (h rfl).elim) (by decide) (by decide)
+    (plugCorrect _ rfl _ 0 (by decide)) (plugCorrect _ rfl _ 0 (by decide))
+    (fun _ => l1) ⟨rfl,rfl,.inl rfl⟩))
+
 end Typing
 
 end VLean.TermAdmission.NatAddGo
