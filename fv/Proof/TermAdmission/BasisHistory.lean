@@ -1,9 +1,12 @@
 import Proof.TermAdmission.ReservedCoverage
+import Proof.TermAdmission.QuotientSound
+import Proof.TermAdmission.ProofReuse
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.SmallBasis
 open Core Core.Admission CoreSoundness
 open ConLeche.Model
+open ConLeche.SetTheory
 
 private theorem prefixSuffix {xs prior rest : List Declaration}
     (order : xs.reverse = prior.reverse ++ rest) : prior <:+ xs :=
@@ -19,12 +22,14 @@ private theorem unallocated {prior : List Declaration} {before : Families.Contex
   exact fresh u t q typed
 
 def PointNames : List ConLeche.Name :=
-  [.str .anonymous "optParam", .str .anonymous "outParam", .str .anonymous "semiOutParam",ConLeche.eagerReduceName]
+  [.str .anonymous "optParam", .str .anonymous "outParam", .str .anonymous "semiOutParam",
+    ConLeche.eagerReduceName,ConLeche.quotSoundName]
 
-private theorem pointInstall {k : ConLeche.Name} (member : k ∈ PointNames) :
+private theorem pointInstall {k : ConLeche.Name} (member : k ∈ PointNames) (off : k ≠ ConLeche.quotSoundName) :
     PointInstallName k ∧ env.find? k = none := by
   simp only [PointNames,List.mem_cons,List.mem_nil_iff,or_false] at member
-  rcases member with rfl | rfl | rfl | rfl <;> exact ⟨PointInstallName.wrapper (by decide),rfl⟩
+  rcases member with rfl | rfl | rfl | rfl | eq
+  all_goals first | exact (off eq).elim | exact ⟨PointInstallName.wrapper (by decide),rfl⟩
 
 private theorem pointMatchProtected {h : Reserved.History} {p : Point}
     (ok : Reserved.pointMatches h p = true) : p.name ∈ Reserved.protectedNames := by
@@ -67,15 +72,39 @@ theorem buildSequentialOnBasis {V : Type _} [ConLeche.SetTheory V] {xs : List De
       simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using order
     obtain ⟨a,s,next⟩ := ih prevOrder
     have advance (v : Nat → List Nat → V) (m : HistoryModel V prior before (basisNames xs) v env)
-        (real : p.value = .axiomDecl → AxiomMembership m.model.normalize.M (basisNames xs) p (v p.index)) :=
-      pointOnHistory (base := env) hist suffix m step prev real (by
+        (real : p.value = .axiomDecl → AxiomMembership m.model.normalize.M (basisNames xs) p (v p.index)) :
+        Nonempty (HistoryModel V (.point p :: prior) after (basisNames xs) v env) := by
+      by_cases sound : p.name = ConLeche.quotSoundName
+      · have pinned : PinnedNames (.point p :: prior) (basisNames xs) := fun _ _ hit keep =>
+          historyNamesOnPrefix hist suffix _ hit (List.mem_append_left _ keep)
+        have protectedName : p.name ∈ Reserved.protectedNames := by rw [sound]; decide
+        have matched : Reserved.pointMatches (canonical prior) p = true := by
+          cases step with | admit _ auth => exact auth protectedName
+        have hit : canonical (.point p :: prior) p.index = some p.name := by
+          simp [canonical,Declaration.constants,List.lookup,matched]
+        have member := pinned _ _ hit protectedName
+        have fresh : Fresh before p.index := by cases step; assumption
+        have vacant := (m.scope p.index fresh).trans
+          (show env.find? ((basisNames xs).constant p.index) = none by rw [member,sound]; rfl)
+        obtain ⟨ax,len,ty,pre⟩ := m.quotSoundRecord step sound
+        simp only [ConLeche.quotPredsOk,Bool.and_eq_true] at pre
+        refine m.quotSound prev step sound member pinned vacant ?_
+        intro vs hv
+        have value := real ax [ConLeche.BasisDSL.uN] vs (by decide) (by simpa using len.symm) hv
+        change v p.index vs ∈ˢ evalS m.model.normalize.M
+          (ConLeche.Level.assign [ConLeche.BasisDSL.uN] vs)
+          (term (declarationNames (basisNames xs) [ConLeche.BasisDSL.uN]) id p.type) at value
+        rw [ty] at value
+        exact ConLeche.SetTheory.mem_univ_zero
+          (quotSoundInProp m.model.normalize pre.1.1 pre.1.2 pre.2 _) value
+      · apply pointOnHistory (base := env) hist suffix m step prev real
         intro matched _ blocked
         have protectedName := pointMatchProtected matched
         have present : Declaration.point p ∈ xs := by
           obtain ⟨older,eq⟩ := suffix
           exact eq ▸ List.mem_append_right _ (.head _)
-        obtain ⟨safe,absent⟩ := pointInstall (points p present protectedName)
-        exact (blocked.elim (fun h => h absent) (fun h => h safe)).elim)
+        obtain ⟨safe,absent⟩ := pointInstall (points p present protectedName) sound
+        exact (blocked.elim (fun h => h absent) (fun h => h safe)).elim
     by_cases isAxiom : p.value = .axiomDecl
     · have choose := by simpa only [Sequential, isAxiom, PointValue.body?, Option.isNone, ite_true] using next
       obtain ⟨v,member,remaining⟩ := choose _ _ _ s.normalizedInterprets

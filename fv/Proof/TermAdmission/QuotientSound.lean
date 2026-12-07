@@ -89,21 +89,15 @@ theorem quotSoundStatement {xs : List Declaration} {d : Point} {n : Names}
   exact (sameTemplateWithin (by decide) names _ t within).symm.trans
     (by rw [show [ConLeche.BasisDSL.uN] = ConLeche.quotSoundA.toConstantVal.levelParams from rfl]; exact eq)
 
-/-- Admitting the canonical `Quot.sound` axiom. Its denotation is the point,
-as the quotient basis extension fixes, so the axiom valuation must agree. -/
-theorem HistoryModel.quotSound {V : Type _} [ConLeche.SetTheory V] {xs Γ after d n a baseEnv}
-    (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ)
+theorem HistoryModel.quotSoundRecord {V : Type _} [ConLeche.SetTheory V] {xs Γ after d n a baseEnv}
+    (s : HistoryModel V xs Γ n a baseEnv)
     (step : PointStep (fun p => p.name ∈ Reserved.protectedNames →
       Reserved.pointMatches (canonical xs) p = true) Γ d after)
-    (name : d.name = ConLeche.quotSoundName) (member : n.constant d.index = d.name)
-    (pinned : PinnedNames (.point d :: xs) n)
-    (vacant : s.env.find? (n.constant d.index) = none)
-    (real : a d.index = ptLeaf V) :
-    Nonempty (HistoryModel V (.point d :: xs) after n a baseEnv) := by
-  let ci := ConLeche.quotPin .sound
-  have hci : ci = ConLeche.quotSoundA := rfl
-  have cn : ci.name = n.constant d.index := by rw [member,name]; rfl
-  have fresh : Fresh Γ d.index := by cases step; assumption
+    (name : d.name = ConLeche.quotSoundName) :
+    d.value = .axiomDecl ∧ d.universes = 1 ∧
+      term (declarationNames n [ConLeche.BasisDSL.uN]) id d.type =
+        ConLeche.quotSoundA.toConstantVal.type ∧
+      ConLeche.quotPredsOk s.env.find? .sound = true := by
   have matched : Reserved.pointMatches (canonical xs) d = true := by
     cases step with
     | admit _ auth => exact auth (by rw [name]; decide)
@@ -121,6 +115,24 @@ theorem HistoryModel.quotSound {V : Type _} [ConLeche.SetTheory V] {xs Γ after 
       simp [quotSoundA, quotRel, piI, piA, ap2, ap3, cnst, srt, prop, bv,
         ConstantInfo.toConstantVal, Expr.constsResolve] at res
     simp [ConLeche.quotPredsOk,res.1.1,res.1.2,res.2]
+  exact ⟨isAxiom,len,ty,pre⟩
+
+/-- Admitting the canonical `Quot.sound` axiom. Its denotation is the point,
+as the quotient basis extension fixes, so the axiom valuation must agree. -/
+theorem HistoryModel.quotSound {V : Type _} [ConLeche.SetTheory V] {xs Γ after d n a baseEnv}
+    (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ)
+    (step : PointStep (fun p => p.name ∈ Reserved.protectedNames →
+      Reserved.pointMatches (canonical xs) p = true) Γ d after)
+    (name : d.name = ConLeche.quotSoundName) (member : n.constant d.index = d.name)
+    (pinned : PinnedNames (.point d :: xs) n)
+    (vacant : s.env.find? (n.constant d.index) = none)
+    (real : ∀ vs, vs.length = d.universes → a d.index vs = ptLeaf V vs) :
+    Nonempty (HistoryModel V (.point d :: xs) after n a baseEnv) := by
+  let ci := ConLeche.quotPin .sound
+  have hci : ci = ConLeche.quotSoundA := rfl
+  have cn : ci.name = n.constant d.index := by rw [member,name]; rfl
+  have fresh : Fresh Γ d.index := by cases step; assumption
+  obtain ⟨isAxiom,len,ty,pre⟩ := s.quotSoundRecord step name
   have hfr : s.env.find? ci.name = none := by rw [cn]; exact vacant
   obtain ⟨m',val,blocks⟩ := declQuot consTransport s.model pre (Option.isNone_iff_eq_none.mpr hfr)
   have run : ConLeche.Semantics.DeclQuotRun s.env .sound ci.toConstantVal (s.env.consC ci) :=
@@ -145,9 +157,9 @@ theorem HistoryModel.quotSound {V : Type _} [ConLeche.SetTheory V] {xs Γ after 
   · intro p hp
     rcases List.mem_cons.mp hp with he | hp
     · obtain rfl := Declaration.point.inj he
-      refine ⟨ci,found,by rw [len]; rfl,ty.symm,fun vs _ => ?_⟩
+      refine ⟨ci,found,by rw [len]; rfl,ty.symm,fun vs hv => ?_⟩
       rw [val,← cn,MWith_self]
-      simp [isAxiom,PointValue.body?,real,quotLeafK]
+      simp [isAxiom,PointValue.body?,real vs (by simpa [len] using hv),quotLeafK]
     · exact prior.2.2.2.2 p hp
   · intro p hp v hv levels
     apply keep.references
