@@ -295,7 +295,7 @@ def RunOKP (P : NestCtorNf → Prop) (env : Env) (ctx : NestCtx) (n : Nat) : Pos
         n ≤ fuelOf crest) → ∀ st, RInvP P st act →
       ∃ os st', nestCtors ctx (pureOps .verified) env
           (fun crest => nestPos (pureOps .verified) env ctx (fuelOf crest)) prog hi us
-          ds names holes cs st = .ok (os, st') ∧ RInvP P st' act ∧
+          ds names holes cs st = .ok (os, st') ∧ RInvP P st' act ∧ os.length = cs.length ∧
         ∀ (j : Nat) (ctor : ConstantVal × Nat) (o : List NestFieldKind × Expr), cs[j]? = some ctor →
           os[j]? = some o → ∃ crest m ks nds cur,
             nestCrest names us ds holes (ctor.1.type.instantiateLevelParams ctor.1.levelParams us)
@@ -412,7 +412,7 @@ theorem literalWalkP_run {n : Nat} {J : PosJR} (h : LiteralWalkP P env ctx n J) 
   | @frame n m act prog us ds grp ctors hne hhd hhdC hnd hinst hblk hgrp hctors hkty hm hwalk ih =>
     intro fuel hf st hI
     have h₁ := nestGroupCtors_ok (ctx := ctx) (nPc := ds.length) _ ctors hctors
-    obtain ⟨os, st', h', hI', -⟩ := ih (fun _ => fuel) (fun _ _ _ _ => by omega) st hI
+    obtain ⟨os, st', h', hI', -, -⟩ := ih (fun _ => fuel) (fun _ _ _ _ => by omega) st hI
     replace h' := And.intro h' True.intro
     refine ⟨st', ?_, hI'⟩
     have hk : familyKeyChecks (pureOps .verified) env ctx.find? (ctx.hiAt prog.length) us ds
@@ -429,7 +429,7 @@ theorem literalWalkP_run {n : Nat} {J : PosJR} (h : LiteralWalkP P env ctx n J) 
       rfl
   | ctorsNil =>
     intro fuelOf _ st hI
-    exact ⟨[], st, rfl, hI, fun _ _ _ hj => by simp at hj⟩
+    exact ⟨[], st, rfl, hI, rfl, fun _ _ _ hj => by simp at hj⟩
   | @ctorsCons n m₁ m₂ act prog hi us ds names holes cv nF cs crest sv ks nds cur hnd hcrest
       hinfer hrow hm₁ htele hu4 hres hidx hm₂ hrest iht ihr =>
     intro fuelOf hf st hI
@@ -447,7 +447,7 @@ theorem literalWalkP_run {n : Nat} {J : PosJR} (h : LiteralWalkP P env ctx n J) 
     rw [ite_eq_right (by
       rw [hu4]; simp)]
     rw [ite_eq_left (by simp [hres, hidx])]
-    obtain ⟨os, st', h₂, hI', hos⟩ := ihr fuelOf
+    obtain ⟨os, st', h₂, hI', hosl, hos⟩ := ihr fuelOf
       (fun x hx c' hc' => by have := hf x (List.mem_cons_of_mem _ hx) c' hc'; omega)
       { st₁ with ctorNfs := st₁.ctorNfs.push (nestCtorNf ctx prog hi us ds cv nds cur) }
       ⟨hI₁.1, fun e he => by
@@ -456,7 +456,7 @@ theorem literalWalkP_run {n : Nat} {J : PosJR} (h : LiteralWalkP P env ctx n J) 
         · exact hI₁.2 e he
         · exact hrow⟩
     simp only [h₂]
-    refine ⟨_, st', rfl, hI', fun j ctor o hj ho => ?_⟩
+    refine ⟨_, st', rfl, hI', by simp [hosl], fun j ctor o hj ho => ?_⟩
     cases j with
     | zero =>
       simp only [List.getElem?_cons_zero, Option.some.injEq] at hj ho
@@ -494,7 +494,9 @@ theorem nestRoot_literalRows {holes : List Expr} :
         LiteralWalkP P env ctx n (.ctors [] [] (ctx.hiAt 0)
         (ctx.lps.map .param) ctx.params ctx.names holes cs)) →
       ∃ outs st', nestRoot (pureOps .verified) env ctx holes css st = .ok (outs, st') ∧
-        RInvP P st' [] ∧
+        RInvP P st' [] ∧ outs.length = css.length ∧
+        (∀ (c : Nat) (cs : List (ConstantVal × Nat)) (os : List (List NestFieldKind × Expr)),
+          css[c]? = some cs → outs[c]? = some os → os.length = cs.length) ∧
         ∀ (c : Nat) (cs : List (ConstantVal × Nat)) (os : List (List NestFieldKind × Expr)),
           css[c]? = some cs → outs[c]? = some os →
           ∀ (j : Nat) (ctor : ConstantVal × Nat) (o : List NestFieldKind × Expr),
@@ -505,14 +507,23 @@ theorem nestRoot_literalRows {holes : List Expr} :
               LiteralWalkP P env ctx m (.tele [] [] (ctx.hiAt 0) ctor.2 0 crest ks nds cur) ∧
               o.1 = ks ∧ o.2 = closeTelescope nds (ctx.hiAt 0) cur ∧
               P (nestCtorNf ctx [] (ctx.hiAt 0) (ctx.lps.map .param) ctx.params ctor.1 nds cur)
-  | [], st, hI, _ => ⟨[], st, rfl, hI, fun _ _ _ hc => by simp at hc⟩
+  | [], st, hI, _ => ⟨[], st, rfl, hI, rfl, fun _ _ _ hc => by simp at hc, fun _ _ _ hc => by simp at hc⟩
   | cs :: css, st, hI, hall => by
     obtain ⟨n, hn, hd⟩ := hall cs List.mem_cons_self
-    obtain ⟨os, st₁, h₁, hI₁, hos⟩ := literalWalkP_run hd whnfWalkFuel hn st hI
-    obtain ⟨outs, st', h₂, hI', houts⟩ := nestRoot_literalRows css st₁ hI₁
+    obtain ⟨os, st₁, h₁, hI₁, hosl, hos⟩ := literalWalkP_run hd whnfWalkFuel hn st hI
+    obtain ⟨outs, st', h₂, hI', hol, hosls, houts⟩ := nestRoot_literalRows css st₁ hI₁
       (fun cs' hcs' => hall cs' (List.mem_cons_of_mem _ hcs'))
-    refine ⟨os :: outs, st', ?_, hI', fun c cs' os' hc ho => ?_⟩
+    refine ⟨os :: outs, st', ?_, hI', by simp [hol], ?_, fun c cs' os' hc ho => ?_⟩
     · simp only [nestRoot, bind, Except.bind, h₁, h₂, pure, Except.pure]
+    · intro c cs' os' hc ho
+      cases c with
+      | zero =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at hc ho
+        subst hc ho
+        exact hosl
+      | succ c =>
+        simp only [List.getElem?_cons_succ] at hc ho
+        exact hosls c cs' os' hc ho
     · cases c with
       | zero =>
         simp only [List.getElem?_cons_zero, Option.some.injEq] at hc ho
@@ -534,7 +545,7 @@ theorem nestedBlockPositivity_literalRows {holes : List Expr}
         ctx.names holes cs)) :
     ∃ r, nestedBlockPositivity (pureOps .verified) env ctx ctorss = .ok r ∧
       ∀ e ∈ r.ctorNfs.toList, P e := by
-  obtain ⟨outs, st', h, hI, -⟩ := nestRoot_literalRows (P := P) (env := env) (ctx := ctx)
+  obtain ⟨outs, st', h, hI, -, -, -⟩ := nestRoot_literalRows (P := P) (env := env) (ctx := ctx)
     (holes := holes) ctorss {} ⟨rfl, fun e he => by simp at he⟩ hall
   have hU : nestUniform (m := CheckM) ctx ctorss = .ok () := by
     unfold nestUniform
