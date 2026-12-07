@@ -85,10 +85,12 @@ type P. universalAxiomCounterexample rules out a choice at ∀ p : Prop, p.
 standardAxiomsWitness admits canonical Quot.sound without asking for a value.
 allStandardAxiomsWitness admits all three standard axioms in one history,
 with their prerequisites and all four quotient entries.
-falseDeclarationWitness reaches canonical False for noFalseType.
+falseDeclarationWitness supplies a history for noFalseType. It reaches
+canonical False, then admits a theorem and a definition whose records both
+appear in the translated history.
 publicIotaWitness shows that in every public model of a history with
-canonical Eq and a user enumeration, the recursor at each constructor
-computes its data-valued minor.
+canonical Eq and a user enumeration, the constructors have distinct
+values and the recursor at each computes its data-valued minor.
 protectedPointWitness admits each supported protected point and a use of it.
 
 Admission premise not yet implemented in Rust on main    Rule
@@ -153,14 +155,24 @@ theorem noFalseType (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) 
     {c : ConLeche.ConstantInfo} (declared : c ∈ ConLeche.constantsOf (translate h.declarations)) :
     c.type ≠ .const ConLeche.falseName [] := by sorry
 
-/-- An empty family reaches canonical False and its generated eliminator. -/
+/-- After the empty family reaches canonical False, an ordinary theorem `False → False` proved by
+the identity and the definition `Prop : Sort 1` are admitted. Their records are in the public
+constants and the whole history has a model. -/
 theorem falseDeclarationWitness (V : Type _) [ConLeche.SetTheory V] :
-    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member),
-      h.declarations = [.family b] ∧ b.members = [m] ∧
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member) (thm dfn : Point),
+      h.declarations = [.point dfn,.point thm,.family b] ∧ b.members = [m] ∧
       m.former.name = ConLeche.falseName ∧ m.former.type = .sort .zero ∧ m.ctors = [] ∧
+      thm.value = .theoremDecl (.lam (.const m.former.index []) (.bvar 0)) ∧
+      thm.type = .pi (.const m.former.index []) (.const m.former.index []) ∧
+      dfn.value = .definition (.sort .zero) ∧ dfn.type = .sort (.succ .zero) ∧
       (∀ d ∈ h.declarations, Covered d) ∧ StandardAxiomsOnly h.declarations ∧
-      ConLeche.DeclaresFalse (· ∈ ConLeche.constantsOf (translate h.declarations)) ∧
-      (∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations))) := by sorry
+      let C (c : ConLeche.ConstantInfo) := c ∈ ConLeche.constantsOf (translate h.declarations)
+      ConLeche.DeclaresFalse C ∧
+      (∃ cv : ConLeche.ConstantVal, C (.thmInfo cv) ∧ cv.name = thm.name ∧
+        cv.type = .forallE (.const ConLeche.falseName []) (.const ConLeche.falseName [])) ∧
+      (∃ (cv : ConLeche.ConstantVal) (v : ConLeche.Expr) (hint : ConLeche.ReducibilityHint),
+        C (.defnInfo cv v hint) ∧ cv.name = dfn.name ∧ cv.type = .sort (.succ .zero) ∧ v = .sort .zero) ∧
+      (∃ model, ConLeche.IsModel V model C) := by sorry
 
 /-- The choice for P allows a later choice at the dependent axiom h. -/
 theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -657,8 +669,8 @@ theorem allStandardAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
 
 namespace PublicIotaWitness
 
-/-- A closed recursor application on the constructor of a user enum declared after canonical
-Eq. The motive `fun _ => Choice` is into `Sort 1`, so the values are data, not proofs. -/
+/-- A user enum declared after canonical Eq has distinct constructor values.
+Its recursor with motive `fun _ => Choice` computes the swapped minors in `Sort 1`. -/
 theorem publicIotaWitness (V : Type _) [ConLeche.SetTheory V] :
     let name : ConLeche.Name := .str .anonymous "Choice"
     let ch : ConLeche.Expr := .const name []
@@ -677,7 +689,9 @@ theorem publicIotaWitness (V : Type _) [ConLeche.SetTheory V] :
       (∃ type k rules, rules.length = 2 ∧ C (.recInfo ⟨name.str "rec",[.num .anonymous 0],type⟩ 3 3 k rules)) ∧
       (∃ model, ConLeche.IsModel V model C) ∧
       ∀ model, ConLeche.IsModel V model C →
-        ∀ φ, ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ (call lf) =
+        ∀ φ, ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ lf ≠
+              ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ rt ∧
+            ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ (call lf) =
               ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ rt ∧
             ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ (call rt) =
               ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ lf := by sorry
