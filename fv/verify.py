@@ -145,6 +145,10 @@ def compareBlock (label : String) (key : String) (d : Declaration) : IO Unit := 
     | throw <| IO.userError s!"no explicit identity for {key}"
   unless blockIdentity identity.levelParams d == some identity do
     throw <| IO.userError s!"{label}: {key} differs from its reserved family identity"
+  -- The handwritten basis takes precedence over any copy in the generated cone.
+  if let some generated := NatData.families.lookup (.str .anonymous key) then
+    unless blockIdentity generated.levelParams d == some generated do
+      throw <| IO.userError s!"{label}: {key} differs from its generated family identity"
 
 def readExport (path : String) : IO (List Declaration) := do
   let text ← IO.FS.readFile path
@@ -175,6 +179,16 @@ def main (paths : List String) : IO Unit := do
         if d.names.contains (.str .anonymous key) then
           unless record (.str .anonymous key) == some d do
             throw <| IO.userError s!"{path}: {key} differs from its reserved record"
+          if let some generated := NatData.points.lookup (.str .anonymous key) then
+            let .definitionRecord cv rhs := generated
+              | throw <| IO.userError s!"{path}: generated {key} is not a definition"
+            let .defnDecl original value _ := d
+              | throw <| IO.userError s!"{path}: exported {key} is not a definition"
+            let us := cv.levelParams.map Level.param
+            unless original.levelParams.length == us.length &&
+                original.atLps cv.levelParams == cv &&
+                value.instantiateLevelParams original.levelParams us == rhs do
+              throw <| IO.userError s!"{path}: {key} differs from its generated point identity"
           seen := seen.push key
       for key in families do
         if d.names.contains (.str .anonymous key) then
