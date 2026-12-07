@@ -105,4 +105,52 @@ theorem checkSumCtor_of_literal {env₀ env : Env} {T : Name} {lps : List Name} 
     List.all_eq_true.mpr ridx
   simp [r1, r2, fields, bind, Except.bind, pure, Except.pure]
 
+theorem checkSumCtors_of_literal {env₀ env : Env} {T : Name} {lps : List Name} {nP nIdx : Nat}
+    {resSort : Level} {isProp large : Bool} {cvTa : ConstantVal} :
+    ∀ cs : List (ConstantVal × Nat),
+      (∀ c ∈ cs, CtorLiteral env₀ env T lps nP nIdx resSort isProp large cvTa c.1 c.2) →
+      checkSumCtors (pureOps .verified) env₀ env T lps nP nIdx resSort isProp large cvTa cs = .ok ()
+  | [], _ => rfl
+  | c :: cs, h => by
+    have head := checkSumCtor_of_literal (h c (List.mem_cons_self ..))
+    have tail := checkSumCtors_of_literal cs (fun x hx => h x (List.mem_cons_of_mem _ hx))
+    simp [checkSumCtors, head, tail, bind, Except.bind, pure, Except.pure]
+
+/-- **The constructors' stage, from literal syntax and typing**: every constructor of every member has
+its literal certificate, at the block's shared level parameters, parameter count and sort data. -/
+theorem checkBlockCtors_of_literal {env₀ env : Env} {p : BlockShape} :
+    ∀ l : List MemberShape,
+      (∀ ms ∈ l, ∀ c ∈ ms.ctors, CtorLiteral env₀ env ms.cvT.name p.lps p.nP ms.nIdx p.resSort
+        p.isProp p.large ms.cvT c.1 c.2) →
+      checkBlockCtors (pureOps .verified) env₀ env p l = .ok ()
+  | [], _ => rfl
+  | ms :: rest, h => by
+    have head := checkSumCtors_of_literal ms.ctors (fun c hc => h ms (List.mem_cons_self ..) c hc)
+    have tail := checkBlockCtors_of_literal rest (fun x hx => h x (List.mem_cons_of_mem _ hx))
+    simp [checkBlockCtors, head, tail, bind, Except.bind, pure, Except.pure]
+
+/-- Literal typing of the index binders of a former's telescope. -/
+def IndicesLiteral (env : Env) (nP : Nat) (fvs : List Expr) : Prop :=
+  ∀ k fv, (fvs.drop nP)[k]? = some fv → ∃ u, LiteralInfer env (nP + k) fv.fvarTypeD (.sort u)
+
+/-- **The index-sorts stage, from literal typing**: each member's former opens to its parameters and
+indices, and each index binder's domain is literally typed by a sort. -/
+theorem checkBlockIdxSorts_of_literal {env₁ : Env} {p : BlockShape} :
+    ∀ l : List MemberShape,
+      (∀ ms ∈ l, ∃ tfvs trest, openPisAtFvars (p.nP + ms.nIdx) ms.cvT.type 0 = some (tfvs, trest) ∧
+        IndicesLiteral env₁ p.nP tfvs) →
+      checkBlockIdxSorts (pureOps .verified) env₁ p l = .ok ()
+  | [], _ => rfl
+  | ms :: rest, h => by
+    obtain ⟨tfvs, trest, hop, lit⟩ := h ms (List.mem_cons_self ..)
+    have tail := checkBlockIdxSorts_of_literal rest (fun x hx => h x (List.mem_cons_of_mem _ hx))
+    have hl : tfvs.length = p.nP + ms.nIdx := Verify.openPisAtFvars_length _ hop
+    have fields : checkStructFieldSortsI (pureOps .verified) env₁ true false p.resSort p.nP
+        (tfvs.drop p.nP) [] ms.nIdx = .ok () := by
+      refine checkStructFieldSortsI_of_literal ?_ ms.nIdx (by simp [hl])
+      intro k fv hk
+      obtain ⟨u, hu⟩ := lit k fv hk
+      exact ⟨u, hu, ⟨fun h => absurd h (by decide), fun _ h => absurd h (by decide)⟩⟩
+    simp [checkBlockIdxSorts, unwrapOr, hop, fields, tail, bind, Except.bind, pure, Except.pure]
+
 end VLean.FamilySoundness.NestedLiteralCtors
