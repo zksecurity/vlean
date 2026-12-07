@@ -2,11 +2,12 @@
    publication. The raw history remains available for circuit comparison. -/
 import Spec.TermAdmission.Admitted
 import Spec.Rules.Families.NestedAgreement
+import Spec.Rules.Families.NestedReadings
 
 set_option autoImplicit false
 namespace VLean.Core.Admission
 open Families (Context)
-open Families.Nested (AllCopiedFieldsAgree)
+open Families.Nested (AllCopiedFieldsAgree PublicReadings)
 
 inductive HasNestedChecks : {xs : List Declaration} → {Γ : Context} → Admits xs Γ → Prop where
   | empty : HasNestedChecks Admits.empty
@@ -20,6 +21,8 @@ inductive HasNestedChecks : {xs : List Declaration} → {Γ : Context} → Admit
   | nested {prior after p c shadow layout aux} {previous : Admits prior c.before}
       {sources names privateNames authentic step}
       (prev : HasNestedChecks previous)
+      -- added: the public reader's literal counts and recursive flag.
+      (readings : PublicReadings p)
       -- added: the restored recursive fields of every pair of copies of
       -- the same old constructor must agree.
       (copiesAgree : AllCopiedFieldsAgree c p shadow layout aux) :
