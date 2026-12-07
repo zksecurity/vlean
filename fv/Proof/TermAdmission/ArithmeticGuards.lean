@@ -70,7 +70,7 @@ private theorem accepted : (match run with
 /-- The actual checker output, shared with the record correspondence check. -/
 noncomputable def environment : Env := run.toOption.getD .empty
 
-/-- The accepted fold stores precisely the listed protected declarations.
+/-- The accepted fold stores precisely these protected declarations.
 Every other protected name is absent from the same covered environment. -/
 theorem modeled (V : Type _) [ConLeche.SetTheory V] :
     ∃ m : EnvModel V environment, LfpCover m [] ∧

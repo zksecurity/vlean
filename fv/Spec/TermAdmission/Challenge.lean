@@ -7,8 +7,9 @@ the core agreements. FullClaims gives
 the semantics of scoped core derivations. The final conjunct rules out
 checking a closed term at the literal type ∀ p : Prop, p.
 
-Coverage includes ordinary points and the four supported protected points
-optParam, outParam, semiOutParam and eagerReduce. It includes authenticated
+Coverage includes ordinary points, the four supported protected definitions
+optParam, outParam, semiOutParam and eagerReduce, and canonical Quot.sound.
+It includes authenticated
 Eq, Bool and Nat, the four quotient steps, and families without protected entries,
 including the indexed, empty, direct, direct recursive and general recursive
 single-member cases and mutual blocks. Mutual admission is witnessed in
@@ -67,6 +68,7 @@ large elimination. indexedFamilyWitness exercises a covered indexed family.
 
 dependentAxiomsWitness chooses P to realize a later axiom of
 type P. universalAxiomCounterexample rules out a choice at ∀ p : Prop, p.
+standardAxiomsWitness admits canonical Quot.sound without asking for a value.
 protectedPointWitness admits each supported protected point and a use of it.
 
 Admission premise not yet implemented in Rust     Rule
@@ -91,7 +93,7 @@ The nested mirror instead uses rule/nested.rs and rule/nested/*.rs at
 0e63d942, pinned with its shared rule sources by nested-rule-sources.json.
 crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
 verify.py compares the explicit point records and family identities against
-tests/lean/*.ndjson, checks Eq and Nat against con-leche's kernel pins, and
+tests/lean/*.ndjson, checks Eq, Nat and Quot.sound against con-leche's kernel pins, and
 runs comparator. Bool and Eq identities are reachable by admission.
 The Nat witnesses reach its structural identity through recursive admission.
 List's structural identity is reachable through general recursive admission,
@@ -100,6 +102,7 @@ Char and String require authenticated dependencies not modelled here.
 AutoParam refers to Lean.Syntax and is not one of the four point records.
 -/
 import Spec.TermAdmission.Semantics
+import Spec.TermAdmission.PublicAxioms
 import Spec.CoreSoundness.Claims
 
 set_option autoImplicit false
@@ -121,14 +124,25 @@ theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
     let h : Point := ⟨1,.str .anonymous "h",0,.const 0 [],.axiomDecl⟩
     ∃ (Γ : Families.Context) (run : Admitted Γ), run.declarations = [.point h,.point P] ∧
       (∀ d ∈ run.declarations, Covered d) ∧
-      Sequential V run.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
+      AxiomHypothesis V run.declarations ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate run.declarations)) := by sorry
 
 /-- A type can pass admission as an axiom while having no possible value. -/
 theorem universalAxiomCounterexample (V : Type _) [ConLeche.SetTheory V] :
     let bad : Point := ⟨0,.str .anonymous "Bad",0,.pi (.sort .zero) (.bvar 0),.axiomDecl⟩
     ∃ (Γ : Families.Context) (run : Admitted Γ), run.declarations = [.point bad] ∧
       (∀ d ∈ run.declarations, Covered d) ∧
-      ¬ Sequential V run.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
+      ¬ AxiomHypothesis V run.declarations := by sorry
+
+/-- A covered history can contain the canonical quotient axiom without
+requiring an axiom choice. -/
+theorem standardAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (run : Admitted Γ),
+      (∀ d ∈ run.declarations, Covered d) ∧ StandardAxiomsOnly run.declarations ∧
+      AxiomHypothesis V run.declarations ∧
+      (∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate run.declarations))) ∧
+      ∃ p, Declaration.point p ∈ run.declarations ∧
+        p.name = ConLeche.quotSoundName ∧ p.value = .axiomDecl := by sorry
 
 /-- Each supported protected definition can be the first admission and supply
 the polymorphic body of a second declaration. The eager flag follows its name. -/
@@ -222,12 +236,13 @@ theorem propFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
       (∀ d ∈ h.declarations, Covered d) ∧
       Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
 
-/-- An indexed family is reachable under the soundness coverage condition. -/
+/-- An indexed family is reachable and has a public model. -/
 theorem indexedFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member),
       h.declarations = [.family b] ∧ b.members = [m] ∧ m.numIndices = 1 ∧
       (∀ d ∈ h.declarations, Covered d) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
+      AxiomHypothesis V h.declarations ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
 
 /-- Admission authenticates recursive Nat and publishes all three address roles. -/
 theorem reservedNatWitness :

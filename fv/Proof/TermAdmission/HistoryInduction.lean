@@ -19,16 +19,16 @@ private theorem currentPoint (prior : List Declaration) (p : Point) :
 /-- The noncanonical case is fresh for the model by construction. A canonical
 point can also use ordinary installation when its name permits it and its
 record is absent from the auxiliary environment. -/
-theorem pointOnHistory {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ after p a base}
+theorem pointOnHistoryWith {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ after p a base}
+    {R : Prop}
     (hist : Admits xs final) (suffix : (.point p :: prior) <:+ xs)
     (s : HistoryModel V prior Γ (naming xs base) a base)
     (step : PointStep (Authenticated prior) Γ p after) (prev : Admits prior Γ)
     (real : p.value = .axiomDecl → AxiomMembership s.model.normalize.M (naming xs base) p (a p.index))
+    (fromFresh : Nonempty (s.Extension (.point p :: prior) after) → R)
     (special : Reserved.pointMatches (canonical prior) p = true →
       p.name ∈ Reserved.protectedNames ++ base.consts.map (·.name) →
-      (base.find? p.name ≠ none ∨ ¬PointInstallName p.name) →
-      Nonempty (HistoryModel V (.point p :: prior) after (naming xs base) a base)) :
-    Nonempty (HistoryModel V (.point p :: prior) after (naming xs base) a base) := by
+      (base.find? p.name ≠ none ∨ ¬PointInstallName p.name) → R) : R := by
   have auth : Authenticated prior p := by cases step; assumption
   have fresh : Fresh Γ p.index := by cases step; assumption
   have pinned : PinnedNames (.point p :: prior) (naming xs base) :=
@@ -39,8 +39,8 @@ theorem pointOnHistory {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ af
   have distinct : ps.Nodup := List.Pairwise.map _ (fun x y ne eq => ne (ConLeche.Name.num.inj eq).2) List.nodup_range
   have freshInstall (absent : base.find? ((naming xs base).constant p.index) = none)
       (allowed : PointInstallName ((naming xs base).constant p.index)) :=
-    s.point prev step ((s.scope p.index fresh).trans absent) allowed name pinned real
-      ps distinct (by simp [ps])
+    fromFresh (s.pointExtension prev step ((s.scope p.index fresh).trans absent) allowed name pinned real
+      ps distinct (by simp [ps]))
   have present : (p.index,p.name) ∈ historyEntries (.point p :: prior) :=
     List.mem_append_left _ (List.mem_singleton_self _)
   rcases historyNameCases hist suffix present base with ⟨k,hit,keep,id⟩ | ⟨j,num,absent⟩
@@ -55,6 +55,30 @@ theorem pointOnHistory {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ af
       · exact special matched keep (.inl existsAlready)
     next => contradiction
   · exact freshInstall absent (num ▸ PointInstallName.numeric j)
+
+theorem pointOnHistoryExtension {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ after p a base}
+    (hist : Admits xs final) (suffix : (.point p :: prior) <:+ xs)
+    (s : HistoryModel V prior Γ (naming xs base) a base)
+    (step : PointStep (Authenticated prior) Γ p after) (prev : Admits prior Γ)
+    (real : p.value = .axiomDecl → AxiomMembership s.model.normalize.M (naming xs base) p (a p.index))
+    (special : Reserved.pointMatches (canonical prior) p = true →
+      p.name ∈ Reserved.protectedNames ++ base.consts.map (·.name) →
+      (base.find? p.name ≠ none ∨ ¬PointInstallName p.name) →
+      Nonempty (s.Extension (.point p :: prior) after)) :
+    Nonempty (s.Extension (.point p :: prior) after) :=
+  pointOnHistoryWith hist suffix s step prev real id special
+
+theorem pointOnHistory {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ after p a base}
+    (hist : Admits xs final) (suffix : (.point p :: prior) <:+ xs)
+    (s : HistoryModel V prior Γ (naming xs base) a base)
+    (step : PointStep (Authenticated prior) Γ p after) (prev : Admits prior Γ)
+    (real : p.value = .axiomDecl → AxiomMembership s.model.normalize.M (naming xs base) p (a p.index))
+    (special : Reserved.pointMatches (canonical prior) p = true →
+      p.name ∈ Reserved.protectedNames ++ base.consts.map (·.name) →
+      (base.find? p.name ≠ none ∨ ¬PointInstallName p.name) →
+      Nonempty (HistoryModel V (.point p :: prior) after (naming xs base) a base)) :
+    Nonempty (HistoryModel V (.point p :: prior) after (naming xs base) a base) :=
+  pointOnHistoryWith hist suffix s step prev real HistoryModel.Extension.nonemptyAfter special
 
 /-- The extension lemma supplied by the installer for the family relation. -/
 abbrev FamilyExtensions (V : Type _) [ConLeche.SetTheory V] (xs : List Declaration)

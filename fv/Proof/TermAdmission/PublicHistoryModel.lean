@@ -83,4 +83,21 @@ theorem FamilyIotaReads.ofSingle {V : Type _} [ConLeche.SetTheory V]
   exact PublicIotaBridge.iotaRead_of_ruleReadsB m
     (reads _ _ _ _ _ (Option.some.inj (stored.symm.trans found)) _ _ active)
 
+/-- The extra invariant needed by the public interpretation of a prefix. -/
+def HistoryModel.Ready {V : Type _} [ConLeche.SetTheory V] {ds Γ n a base}
+    (s : HistoryModel V ds Γ n a base) : Prop :=
+  ∀ b, Declaration.family b ∈ ds → FamilyIotaReads s.model.normalize n b
+
+/-- Extending a prefix carries all old readings. Only the newly installed
+block, if there is one, needs to supply a reading. -/
+theorem HistoryModel.Ready.cons {V : Type _} [ConLeche.SetTheory V] {ds Γ n a a' base}
+    {s : HistoryModel V ds Γ n a base} (ready : s.Ready)
+    {d : Declaration} {after : Context} {s' : HistoryModel V (d::ds) after n a' base}
+    (keep : Keeps s.env s'.env) (agree : AgreeOn s.env s.model.M s'.model.M)
+    (current : ∀ b, Declaration.family b = d → FamilyIotaReads s'.model.normalize n b) : s'.Ready := by
+  intro b mem
+  rcases List.mem_cons.mp mem with now | prior
+  · exact current b now
+  · exact (ready b prior).extendNormalized (s.interprets.2.2.1 b prior) keep agree
+
 end VLean.TermAdmission

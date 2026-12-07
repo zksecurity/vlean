@@ -119,7 +119,7 @@ theorem HistoryModel.quotSoundRecord {V : Type _} [ConLeche.SetTheory V] {xs Γ 
 
 /-- Admitting the canonical `Quot.sound` axiom. Its denotation is the point,
 as the quotient basis extension fixes, so the axiom valuation must agree. -/
-theorem HistoryModel.quotSound {V : Type _} [ConLeche.SetTheory V] {xs Γ after d n a baseEnv}
+theorem HistoryModel.quotSoundExtension {V : Type _} [ConLeche.SetTheory V] {xs Γ after d n a baseEnv}
     (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ)
     (step : PointStep (fun p => p.name ∈ Reserved.protectedNames →
       Reserved.pointMatches (canonical xs) p = true) Γ d after)
@@ -127,7 +127,7 @@ theorem HistoryModel.quotSound {V : Type _} [ConLeche.SetTheory V] {xs Γ after 
     (pinned : PinnedNames (.point d :: xs) n)
     (vacant : s.env.find? (n.constant d.index) = none)
     (real : ∀ vs, vs.length = d.universes → a d.index vs = ptLeaf V vs) :
-    Nonempty (HistoryModel V (.point d :: xs) after n a baseEnv) := by
+    Nonempty (s.Extension (.point d :: xs) after) := by
   let ci := ConLeche.quotPin .sound
   have hci : ci = ConLeche.quotSoundA := rfl
   have cn : ci.name = n.constant d.index := by rw [member,name]; rfl
@@ -149,7 +149,7 @@ theorem HistoryModel.quotSound {V : Type _} [ConLeche.SetTheory V] {xs Γ after 
     cases step
     exact next
   have prior := keep.interprets agree s.references s.interprets
-  refine ⟨⟨s.env.consC ci,m',cover,ag,⟨pinned,prior.2.1,?_,?_,?_⟩,?_,?_⟩⟩
+  refine ⟨⟨⟨s.env.consC ci,m',cover,ag,⟨pinned,prior.2.1,?_,?_,?_⟩,?_,?_⟩,keep,agree⟩⟩
   · intro block mem
     exact prior.2.2.1 block ((List.mem_cons.mp mem).resolve_left (by intro h; contradiction))
   · intro q mem
@@ -169,5 +169,16 @@ theorem HistoryModel.quotSound {V : Type _} [ConLeche.SetTheory V] {xs Γ after 
     · exact s.references p hp v hv levels
   · cases step
     exact scopePublish s.scope (scopeCons cn s.interprets.2.1)
+
+theorem HistoryModel.quotSound {V : Type _} [ConLeche.SetTheory V] {xs Γ after d n a baseEnv}
+    (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ)
+    (step : PointStep (fun p => p.name ∈ Reserved.protectedNames →
+      Reserved.pointMatches (canonical xs) p = true) Γ d after)
+    (name : d.name = ConLeche.quotSoundName) (member : n.constant d.index = d.name)
+    (pinned : PinnedNames (.point d :: xs) n)
+    (vacant : s.env.find? (n.constant d.index) = none)
+    (real : ∀ vs, vs.length = d.universes → a d.index vs = ptLeaf V vs) :
+    Nonempty (HistoryModel V (.point d :: xs) after n a baseEnv) :=
+  HistoryModel.Extension.nonemptyAfter (s.quotSoundExtension earlier step name member pinned vacant real)
 
 end VLean.TermAdmission
