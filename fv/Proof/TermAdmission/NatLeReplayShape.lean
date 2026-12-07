@@ -746,4 +746,111 @@ theorem reflPlain (nat f : Nat) : PlainLevels (reflTypeAt nat f) := by
 theorem stepPlain (nat sc f : Nat) : PlainLevels (stepTypeAt nat sc f) := by
   simp [stepTypeAt,leApp,PlainLevels]
 
+/-! ## The shape theorem -/
+
+private theorem positiveAtZero (u : Level) : positive u = decide (0 < value (fun _ => 0) u) := by
+  induction u with
+  | zero => rfl
+  | param => rfl
+  | succ a ih => simp [positive,value]
+  | max a b ih kh =>
+    have eq : 0 < max (value (fun _ => 0) a) (value (fun _ => 0) b) ↔
+      0 < value (fun _ => 0) a ∨ 0 < value (fun _ => 0) b := by omega
+    simp [positive,value,ih,kh,eq,Bool.decide_or]
+  | imax a b ih kh =>
+    by_cases zero : value (fun _ => 0) b = 0
+    · simp [positive,value,kh,zero]
+    · have h : 0 < value (fun _ => 0) b := Nat.pos_of_ne_zero zero
+      have pos : 0 < max (value (fun _ => 0) a) (value (fun _ => 0) b) := by omega
+      simp [positive,value,kh,zero,h,pos]
+
+/-- A block level that agrees with zero is not positive. -/
+theorem notPositiveOfZero {l : Level} (same : BlockLevel .zero l) : positive l = false := by
+  have h := BlockLevel.eval same ⟨fun _ => .anonymous,fun _ => .anonymous⟩ (fun _ => 0)
+  rw [readLevel,readLevel] at h
+  simp only [value] at h
+  rw [positiveAtZero]
+  simp only [decide_eq_false_iff_not]
+  omega
+
+theorem leShape {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b : Block} {m : Member}
+    {prior : List Declaration} {refl step : Constructor} {nat sc : Nat}
+    (family : RecursiveMember roles ann before b m) (ident : LeIdentity prior b m refl step nat sc)
+    (plain : ann m.former.index ≠ some 2)
+    (noValue : ∀ v q, ¬ before.1.constValue m.former.index v q)
+    (notRec : (withTypes before b roles b.formers).1.kind m.former.index ≠ .recursorSlot)
+    (cls : (withTypes before b roles b.formers).1.natOpClass m.former.index = 0)
+    (ctorAddr : ∀ c, (withTypes before b roles b.formers).1.natCtorAddress m.former.index ≠ some c) :
+    b.large = false ∧ m.isK = false ∧ m.numIndices = 1 ∧ refl.numFields = 0 ∧ step.numFields = 2 ∧
+      m.recursor.type = recTypeAt nat sc m.former.index refl.index step.index ∧
+      refl.rhs = reflRhsAt nat sc m.former.index refl.index step.index ∧
+      step.rhs = stepRhsAt nat sc m.former.index refl.index step.index m.recursor.index := by
+  obtain ⟨result,l,ps,is,pds,ids,minors,motiveDepth,majorDepth,shifted,terminal,motiveType,erasure,recursion,
+    opening,elim,nm,ne,nr,_,constructors,rec⟩ := family.shape
+  have uni : universes b.numUniverses b.large.toNat = [] := by simp [universes,ident.universes]
+  have shift := opening.shift
+  rw [ident.former,uni] at shift
+  have shiftEq := linstId shift (formerPlain nat)
+  have tele := opening.telescope
+  rw [shiftEq] at tele
+  obtain ⟨dA,dB,hps,_,hterm⟩ := opensFormerLe tele opening.resultSort
+  have ps1 : ps.length = 1 := opening.paramCount.trans ident.params
+  obtain ⟨pA,rfl⟩ := List.length_eq_one_iff.mp ps1
+  simp only [List.singleton_append,List.cons.injEq] at hps
+  obtain ⟨rfl,rfl⟩ := hps
+  have resultEq : result = .zero := by
+    have r := opening.resultSort
+    rw [hterm] at r
+    rcases r with r | r
+    · exact (Expr.sort.inj r).symm
+    · exact (Core.Examples.Inversion.noSort r).elim
+  have positive' : positive l = false := notPositiveOfZero (resultEq ▸ opening.sameLevel)
+  have two : m.ctors.length = 2 := by rw [ident.ctors]; rfl
+  have large : b.large = false := by
+    rw [elim.large]
+    simp [positive',ident.ctors]
+  have k : b.large.toNat = 0 := by simp [large]
+  have numIdx : m.numIndices = 1 := by simpa using opening.indexCount.symm
+  have fam : recursiveFamily b m = .const m.former.index [] := by simp [recursiveFamily,uni]
+  obtain ⟨mR,mS,rfl⟩ : ∃ a c, minors = [a,c] := by
+    match minors, nm.trans two with
+    | [a,c], _ => exact ⟨a,c,rfl⟩
+  obtain ⟨eR,eS,rfl⟩ : ∃ a c, erasure = [a,c] := by
+    match erasure, ne.trans two with
+    | [a,c], _ => exact ⟨a,c,rfl⟩
+  obtain ⟨rR,rS,rfl⟩ : ∃ a c, recursion = [a,c] := by
+    match recursion, nr.trans two with
+    | [a,c], _ => exact ⟨a,c,rfl⟩
+  have certR := constructors 0 refl mR eR rR (by simp [ident.ctors]) rfl rfl rfl
+  have certS := constructors 1 step mS eS rS (by simp [ident.ctors]) rfl rfl rfl
+  clear constructors
+  have notPi (x : List Expr) : (apps (recursiveFamily b m) x).isPi = false :=
+    appsNotPi (by rw [fam]; rfl) x
+  -- refl
+  obtain ⟨_,shR,fieldsR,pdsR,domsR,riR,hypsR,callsR,walkedR,rfR,mrDepth,mrType,sortsR,openR,_,fieldsRR,_,minorR,_⟩ :=
+    certR
+  have shiftR := openR.shift
+  rw [ident.reflType,uni] at shiftR
+  have shEqR := linstId shiftR (reflPlain nat m.former.index)
+  have teleR := openR.telescope
+  rw [shEqR] at teleR
+  obtain ⟨dR,XR,hxsR,_,hzR⟩ := opensReflLe teleR
+  simp only [List.singleton_append,List.cons.injEq] at hxsR
+  obtain ⟨⟨rfl,rfl⟩,hfR⟩ := hxsR
+  subst hfR
+  have reflFields : refl.numFields = 0 := by simpa using openR.fieldCount.symm
+  have riReq : riR = [.fvar dA (.const nat [])] := by
+    have tz : apps (.const m.former.index []) ([.fvar dA (.const nat [])] ++ riR) =
+        leApp m.former.index (.fvar dA (.const nat [])) (.fvar dA (.const nat [])) := by
+      rw [← fam]; exact hzR
+    simp only [List.singleton_append] at tz
+    exact (appsApp2Const tz).1
+  subst riReq
+  obtain ⟨rfl,rfl⟩ := NaturalGeneral.RecursiveFields.noFields fieldsRR
+  have mReq := minorR.localExpr
+  have mrTypeEq := NaturalGeneral.ClosePi.raw minorR.typeShape
+  have reflRhsRaw := NaturalGeneral.CloseLam.raw minorR.equationBody
+  subst mReq
+  sorry
+
 end VLean.TermAdmission.ReservedNatLeShape
