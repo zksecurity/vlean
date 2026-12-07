@@ -6,6 +6,7 @@ import Proof.Families.SingleEntries
 import Proof.Families.ExampleTyping
 import Proof.Families.NormalizedFormer
 import Proof.TermAdmission.NaturalGeneralSyntax
+import Proof.TermAdmission.EqualityReuse
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -940,4 +941,123 @@ theorem listShape {roles : Roles} {ann : Nat → Option Nat} {before : Context} 
   · rw [consRhsRaw]
     exact consClose m.former.index nil.index cons.index m.recursor.index dA motiveDepth mnDepth mcDepth dh dt iD
       h1 h2 h3 h5 h6 h7
+
+theorem formerKind {before : Context} {roles : Roles} {b : Block} {m : Member} (one : b.members = [m]) :
+    (withTypes before b roles b.formers).1.kind m.former.index ≠ .recursorSlot := by
+  simp [withTypes,entriesSingle one,memberEntries,Entry.kind]
+
+/-- Everything an installed List block fixes after translation. -/
+structure ListCode (b : Block) (m : Member) (nil cons : Constructor) (n : Names) : Prop where
+  large : b.large = true
+  noIndices : m.numIndices = 0
+  noK : m.isK = false
+  nilFields : nil.numFields = 0
+  consFields : cons.numFields = 2
+  recType : (m.recursor.translate n b.recFormals).type =
+    (Example.ListFamily.member.recursor.translate Example.ListFamily.names
+      Example.ListFamily.block.recFormals).type
+  rules : m.ctors.map (blockRule b n) =
+    Example.ListFamily.member.ctors.map (blockRule Example.ListFamily.block Example.ListFamily.names)
+
+theorem listCodeOfShape {b : Block} {m : Member} {nil cons : Constructor} {n : Names}
+    (one : b.members = [m]) (ident : ListIdentity b m nil cons)
+    (large : b.large = true) (noIndices : m.numIndices = 0) (noK : m.isK = false)
+    (nilFields : nil.numFields = 0) (consFields : cons.numFields = 2)
+    (recType : m.recursor.type = recTypeAt m.former.index nil.index cons.index)
+    (nilRhs : nil.rhs = nilRhsAt m.former.index nil.index cons.index)
+    (consRhs : cons.rhs = consRhsAt m.former.index nil.index cons.index m.recursor.index)
+    (name : m.former.name = listName) (recName : m.recursor.name = m.former.name.str "rec")
+    (named : ∀ e ∈ b.entries, n.constant e.constant.index = e.constant.name) :
+    ListCode b m nil cons n := by
+  have mAt : (m,0) ∈ b.members.zipIdx :=
+    List.mk_mem_zipIdx_iff_getElem?.mpr (by rw [one]; rfl)
+  have fMem : (⟨m.former,.former 0,b.numUniverses⟩ : Entry) ∈ b.entries := formerEntry one
+  have cMem (j : Nat) (k : Constructor) (atJ : m.ctors[j]? = some k) :
+      (⟨k.toConstant,.ctor 0 j,b.numUniverses⟩ : Entry) ∈ b.entries :=
+    List.mem_append_left _ (List.mem_append_right _ (ctorEntryAt one atJ))
+  have rMem : (⟨m.recursor,.recursor 0,b.numUniverses+b.large.toNat⟩ : Entry) ∈ b.entries := recEntry one
+  have fN : n.constant m.former.index = listName := (named _ fMem).trans name
+  have zN : n.constant nil.index = listNilName :=
+    (named _ (cMem 0 nil (by rw [ident.ctors]; rfl))).trans ident.nilName
+  have sN : n.constant cons.index = listConsName :=
+    (named _ (cMem 1 cons (by rw [ident.ctors]; rfl))).trans ident.consName
+  have rN : n.constant m.recursor.index = listName.str "rec" := by
+    rw [named _ rMem,recName,name]
+  have formals : b.recFormals = Example.ListFamily.block.recFormals := by
+    simp [Block.recFormals,large,ident.universes]; rfl
+  refine ⟨large,noIndices,noK,nilFields,consFields,?_,?_⟩
+  · simp only [Constant.translate,formals,recType]
+    simp [recTypeAt,term,declarationNames,fN,zN,sN,rN,famAt,motT,nilMinorT,consMinorT,tySort]
+    rfl
+  · rw [ident.ctors]
+    simp only [List.map_cons,List.map_nil,blockRule,formals,nilRhs,consRhs,nilFields,consFields,zN,sN]
+    simp [nilRhsAt,consRhsAt,term,declarationNames,fN,zN,sN,rN,famAt,motT,nilMinorT,consMinorT,tySort,apps]
+    rfl
+
+
+/-- The raw syntax a recursive List certificate fixes, at the block's own indices. -/
+structure ListRaw (b : Block) (m : Member) (nil cons : Constructor) : Prop where
+  large : b.large = true
+  noIndices : m.numIndices = 0
+  noK : m.isK = false
+  nilFields : nil.numFields = 0
+  consFields : cons.numFields = 2
+  recType : m.recursor.type = recTypeAt m.former.index nil.index cons.index
+  nilRhs : nil.rhs = nilRhsAt m.former.index nil.index cons.index
+  consRhs : cons.rhs = consRhsAt m.former.index nil.index cons.index m.recursor.index
+
+/-- An authenticated List block admitted by any family arm has the installed List shape. -/
+theorem listRawOfStep {prior Γ Δ b m}
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (isRec : b.recursive = true) (member : m ∈ b.members) (name : m.former.name = listName)
+    (new : NewNames prior (.family b))
+    (matched : Reserved.blockMatches (canonical prior) b = true)
+    (plain : Reserved.annotations (canonical prior) m.former.index ≠ some 1)
+    (noValue : ∀ v q, ¬ (withColumns Γ b (Reserved.roles (canonical prior))).1.constValue
+      m.former.index v q) :
+    b.members = [m] ∧ m.recursor.name = m.former.name.str "rec" ∧
+      ∃ nil cons, ListIdentity b m nil cons ∧ ListRaw b m nil cons := by
+  cases step with
+  | nonrecursive _ family _ _ _ _ _ => exact Bool.noConfusion (isRec.symm.trans family.nonrecursive)
+  | empty _ family _ _ _ _ => exact Bool.noConfusion (isRec.symm.trans family.nonrecursive)
+  | direct _ family _ _ _ _ => exact Bool.noConfusion (isRec.symm.trans family.nonrecursive)
+  | «mutual» _ family _ _ _ _ _ => exact (ReservedEquality.blockMatchNotSeveral matched family.several).elim
+  | directRecursive member' family idx decl recName types =>
+    have same := List.mem_singleton.mp (family.single ▸ member)
+    subst member'
+    obtain ⟨nil,cons,ident⟩ := listIdentity family.single name new matched
+    have := family.noParams
+    rw [ident.params] at this
+    exact absurd this (by decide)
+  | recursive member' family idx decl recName types bodies =>
+    have same := List.mem_singleton.mp (family.single ▸ member)
+    subst member'
+    obtain ⟨nil,cons,ident⟩ := listIdentity family.single name new matched
+    obtain ⟨large,noK,indices,nf,cf,rt,nr,cr⟩ := listShape family ident plain noValue (formerKind family.single)
+    exact ⟨family.single,recName,nil,cons,ident,⟨large,indices,noK,nf,cf,rt,nr,cr⟩⟩
+
+theorem ListRaw.code {b : Block} {m : Member} {nil cons : Constructor} {n : Names}
+    (one : b.members = [m]) (ident : ListIdentity b m nil cons) (raw : ListRaw b m nil cons)
+    (name : m.former.name = listName) (recName : m.recursor.name = m.former.name.str "rec")
+    (named : ∀ e ∈ b.entries, n.constant e.constant.index = e.constant.name) :
+    ListCode b m nil cons n :=
+  listCodeOfShape one ident raw.large raw.noIndices raw.noK raw.nilFields raw.consFields raw.recType
+    raw.nilRhs raw.consRhs name recName named
+
+
+/-- The installed shape of an authenticated List block, after translation under
+names that agree with the declared names. -/
+theorem listCodeOfStep {prior Γ Δ b m n}
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (isRec : b.recursive = true) (member : m ∈ b.members) (name : m.former.name = listName)
+    (new : NewNames prior (.family b))
+    (matched : Reserved.blockMatches (canonical prior) b = true)
+    (plain : Reserved.annotations (canonical prior) m.former.index ≠ some 1)
+    (noValue : ∀ v q, ¬ (withColumns Γ b (Reserved.roles (canonical prior))).1.constValue
+      m.former.index v q)
+    (named : ∀ e ∈ b.entries, n.constant e.constant.index = e.constant.name) :
+    ∃ nil cons, ListIdentity b m nil cons ∧ ListRaw b m nil cons ∧ ListCode b m nil cons n := by
+  obtain ⟨one,recName,nil,cons,ident,raw⟩ := listRawOfStep step isRec member name new matched plain noValue
+  exact ⟨nil,cons,ident,raw,raw.code one ident name recName named⟩
+
 end VLean.TermAdmission.ReservedListShape
