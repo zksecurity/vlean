@@ -206,4 +206,37 @@ theorem sorts (slots : NatSlots Γ) :
         (appCheck (Γ := Γ) (A := N) (B := .sort u) moS s2 rfl (by decide) ⟨rfl,rfl⟩) (by familyImaxFact) rfl)
       (by familyImaxFact) rfl
 
+theorem fromMotiveTop : Core.DefEq Γ.1 Γ.2 (.app motive1 xx) (.app (.app mo xx) yy) true := fromMotive1 rfl
+
+theorem matchChecked (slots : NatSlots Γ) (hc : Γ.1.constType 11 1 casesType 0) :
+    ∃ inferred, Core.Check Γ.1 Γ.2 matchValue inferred ∧ Converts Γ inferred matchType := by
+  obtain ⟨k,moS⟩ := moSort slots
+  obtain ⟨s1,s2,s3⟩ := sorts slots
+  have top : Core.Check Γ.1 Γ.2 matchValue _ :=
+    lamCheck (Γ := Γ) (D := moTy) (b := _) (T := _) (d := 0) (l := _) moS
+      (lamCheck (Γ := Γ) (D := N) (b := _) (T := _) (d := 1) (l := L) (checkN slots)
+        (lamCheck (Γ := Γ) (D := N) (b := _) (T := _) (d := 2) (l := L) (checkN slots)
+          (lamCheck (Γ := Γ) (D := h1T') (b := _) (T := _) (d := 3) (l := u) s1
+            (lamCheck (Γ := Γ) (D := h2T') (b := _) (T := _) (d := 4) (l := u) s2
+              (lamCheck (Γ := Γ) (D := h3T') (b := _) (T := _) (d := 5) (l := u) s3
+                (matchBody slots hc) (by decide) ⟨rfl,rfl⟩
+                (by simp [agrees,Example.bind,mo,xx,yy,h1,h2,h3,h1T',h2T',h3T',moTy,motive1,motive2,nn,M2b,outerSucc,cs,N,S,Z]) (by decide))
+              (by decide) ⟨rfl,rfl⟩
+              (by simp [agrees,Example.bind,mo,xx,yy,h1,h2,h3,h1T',h2T',h3T',moTy,motive1,motive2,nn,M2b,outerSucc,cs,N,S,Z]) (by decide))
+            (by decide) ⟨rfl,rfl⟩
+            (by simp [agrees,Example.bind,mo,xx,yy,h1,h2,h3,h1T',h2T',h3T',moTy,motive1,motive2,nn,M2b,outerSucc,cs,N,S,Z]) (by decide))
+          (by decide) ⟨rfl,rfl⟩
+          (by simp [agrees,Example.bind,mo,xx,yy,h1,h2,h3,h1T',h2T',h3T',moTy,motive1,motive2,nn,M2b,outerSucc,cs,N,S,Z]) (by decide))
+        (by decide) ⟨rfl,rfl⟩
+        (by simp [agrees,Example.bind,mo,xx,yy,h1,h2,h3,h1T',h2T',h3T',moTy,motive1,motive2,nn,M2b,outerSucc,cs,N,S,Z]) (by decide))
+      (by decide) ⟨rfl,rfl⟩
+      (by simp [agrees,Example.bind,mo,xx,yy,h1,h2,h3,h1T',h2T',h3T',moTy,motive1,motive2,nn,M2b,outerSucc,cs,N,S,Z]) (by decide)
+  exact ⟨_,top,.inr (piDefEq (d := 0) (mode := false) (by decide) (by decide) (by decide) (by decide) rfl rfl
+    (piDefEq (d := 1) (by decide) (by decide) (by decide) (by decide) rfl rfl
+      (piDefEq (d := 2) (by decide) (by decide) (by decide) (by decide) rfl rfl
+        (piDefEq (d := 3) (by decide) (by decide) (by decide) (by decide) rfl rfl
+          (piDefEq (d := 4) (by decide) (by decide) (by decide) (by decide) rfl rfl
+            (piDefEq (d := 5) (by decide) (by decide) (by decide) (by decide) rfl rfl
+              fromMotiveTop))))))⟩
+
 end VLean.TermAdmission.NatBleMatch
