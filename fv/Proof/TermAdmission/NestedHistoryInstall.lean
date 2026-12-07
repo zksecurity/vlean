@@ -117,13 +117,14 @@ theorem HistoryModel.nestedExtensionOfAccepted {V : Type _} [ConLeche.SetTheory 
   have fresh := ConLeche.Cached.checkDecl_fresh accepted
   simp only [ConLeche.declConstants,ConLeche.declTables,hread] at pushes fresh
   have outside := nestedUnpublished prev step s.interprets.2.1 hread pushes
-  obtain ⟨run,keep,stored,reads,_,m,agree,_,cover,_⟩ :=
+  obtain ⟨run,keep,stored,reads,fires,m,agree,_,cover,_⟩ :=
     nestedCompletion V accepted hread parsed s.model s.cover nat unreserved
   have tables := NestedAgreements.blockRun_tables (ConLeche.readBlock_declared hread) run
   have inst : NestedAgreements.Installed n s.env E p shape :=
     ⟨hread,VLean.FamilySoundness.NestedCheckedInstall.aligned hread parsed,pushes,tables,
       s.interprets.2.1,cert.indices_nodup.1,res.nIdx,res.recursive,fresh.1,
-      ConLeche.Semantics.blockRun_envWF s.model.wf run⟩
+      ConLeche.Semantics.blockRun_envWF s.model.wf run,fires,
+      VLean.FamilySoundness.NestedFireComparands.recReads_of_accepted accepted hread⟩
   have ag : Agreements after.1 after.2 n E :=
     NestedAgreements.nested_agreements cert res.rolesNone s.agreements (owned prev).1
       (NestedAgreements.ctorArity_admits prev) keep stored inst (NestedAgreements.rule_keys cert prev sources)

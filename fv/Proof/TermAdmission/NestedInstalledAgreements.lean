@@ -607,6 +607,12 @@ structure Installed (n : Names) (E₀ E : ConLeche.Env) (p : PublicBlock) (shape
   recursive : ConLeche.blockIsRec shape = p.original.recursive
   constNames : ((ConLeche.blockConstants shape).map (·.name)).Nodup
   wf : ConLeche.EnvWF E
+  /-- each recursor is stored with the rules the install computes -/
+  fires : ∀ rc ∈ shape.recs, E.find? rc.cvR.name =
+    some (.recInfo rc.cvR rc.mI rc.rP rc.isK (rc.rules.map ({ · with fire := ConLeche.recFire shape rc })))
+  /-- the accepted rule reads of each stored recursor -/
+  reads : ∀ rc ∈ shape.recs, ConLeche.RecReads E.find?
+    (.recInfo rc.cvR rc.mI rc.rP rc.isK (rc.rules.map ({ · with fire := ConLeche.recFire shape rc })))
 
 theorem Installed.memberNames_nodup {n E₀ E p shape} (h : Installed n E₀ E p shape) :
     (shape.members.map (·.declared.name)).Nodup := by
