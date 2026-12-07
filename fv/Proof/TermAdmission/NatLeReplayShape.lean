@@ -949,3 +949,63 @@ theorem leShape {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b
   · rw [stepRhsRaw]
     exact stepClose nat sc m.former.index refl.index step.index m.recursor.index dA motiveDepth mrDepth msDepth
       dx dh iD h1 h2 h3 h6 h7 h8
+
+/-! ## Any family arm -/
+
+theorem formerClasses {before : Context} {h : Reserved.History} {b : Block} {m : Member}
+    (one : b.members = [m]) (name : m.former.name = leName) :
+    (withTypes before b (Reserved.roles h) b.formers).1.natOpClass m.former.index = 0 ∧
+      ∀ c, (withTypes before b (Reserved.roles h) b.formers).1.natCtorAddress m.former.index ≠ some c := by
+  have ne1 : (leName == ConLeche.natSuccName) = false := by decide
+  have ne2 : (leName == ConLeche.natZeroName) = false := by decide
+  have ne3 : leName ≠ ConLeche.natSuccName := by decide
+  have ne4 : leName ≠ ConLeche.natZeroName := by decide
+  simp [withTypes,entriesSingle one,memberEntries,Reserved.roles,one,name,ne1,ne2]
+  by_cases hc : (Reserved.blockMatches h b = false ∨ ¬leName ∈ Reserved.protectedNames) <;> simp [hc,ne3,ne4]
+
+/-- The raw syntax a recursive Nat.le certificate fixes, at the block's own slots. -/
+structure LeRaw (nat sc : Nat) (m : Member) (refl step : Constructor) (b : Block) : Prop where
+  large : b.large = false
+  noK : m.isK = false
+  indices : m.numIndices = 1
+  reflFields : refl.numFields = 0
+  stepFields : step.numFields = 2
+  recType : m.recursor.type = recTypeAt nat sc m.former.index refl.index step.index
+  reflRhs : refl.rhs = reflRhsAt nat sc m.former.index refl.index step.index
+  stepRhs : step.rhs = stepRhsAt nat sc m.former.index refl.index step.index m.recursor.index
+
+/-- An authenticated Nat.le block admitted by any family arm has the exact raw shape. -/
+theorem leRawOfStep {prior Γ Δ b m}
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (isRec : b.recursive = true) (member : m ∈ b.members) (name : m.former.name = leName)
+    (new : NewNames prior (.family b))
+    (matched : Reserved.blockMatches (canonical prior) b = true)
+    (inj : ∀ i j n, canonical prior i = some n → canonical prior j = some n → i = j)
+    (plain : Reserved.annotations (canonical prior) m.former.index ≠ some 2)
+    (noValue : ∀ v q, ¬ (withColumns Γ b (Reserved.roles (canonical prior))).1.constValue
+      m.former.index v q) :
+    b.members = [m] ∧ m.recursor.name = m.former.name.str "rec" ∧
+      ∃ refl step' nat sc, LeIdentity prior b m refl step' nat sc ∧ LeRaw nat sc m refl step' b := by
+  cases step with
+  | nonrecursive _ family _ _ _ _ _ => exact Bool.noConfusion (isRec.symm.trans family.nonrecursive)
+  | empty _ family _ _ _ _ => exact Bool.noConfusion (isRec.symm.trans family.nonrecursive)
+  | direct _ family _ _ _ _ => exact Bool.noConfusion (isRec.symm.trans family.nonrecursive)
+  | «mutual» _ family _ _ _ _ _ => exact (ReservedEquality.blockMatchNotSeveral matched family.several).elim
+  | directRecursive member' family idx decl recName types =>
+    have same := List.mem_singleton.mp (family.single ▸ member)
+    subst member'
+    obtain ⟨refl,step',nat,sc,ident⟩ := leIdentity family.single name new matched inj
+    have := family.noParams
+    rw [ident.params] at this
+    exact absurd this (by decide)
+  | recursive member' family idx decl recName types bodies =>
+    have same := List.mem_singleton.mp (family.single ▸ member)
+    subst member'
+    obtain ⟨refl,step',nat,sc,ident⟩ := leIdentity family.single name new matched inj
+    obtain ⟨cls,ctorAddr⟩ := formerClasses (before := withColumns Γ b (Reserved.roles (canonical prior)))
+      (h := canonical prior) family.single name
+    obtain ⟨large,noK,indices,rf,sf,rt,rr,sr⟩ :=
+      leShape family ident plain noValue (formerKind family.single) cls ctorAddr
+    exact ⟨family.single,recName,refl,step',nat,sc,ident,⟨large,noK,indices,rf,sf,rt,rr,sr⟩⟩
+
+end VLean.TermAdmission.ReservedNatLeShape
