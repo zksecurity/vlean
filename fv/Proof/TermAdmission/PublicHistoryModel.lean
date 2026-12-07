@@ -1,4 +1,5 @@
 import Proof.TermAdmission.PublicFamilyModel
+import Proof.TermAdmission.HistoryInduction
 import Proof.TermAdmission.PublicIotaExtension
 import Proof.TermAdmission.PublicQuotientModel
 import Proof.TermAdmission.PublicStandardRealizers
@@ -12,6 +13,7 @@ open ConLeche.SetTheory ConLeche.Model ConLeche.Sem
 model once the family's semantic equation readings have been supplied. -/
 theorem HistoryModel.toPublic (V : Type _) [ConLeche.SetTheory V] {ds Γ n a base}
     (s : HistoryModel V ds Γ n a base) (h : Admits ds Γ)
+    (noNested : NoNested ds)
     (read : ∀ b, Declaration.family b ∈ ds → FamilyIotaReads s.model.normalize n b) :
     ConLeche.IsModel V (publicValuation V ds n s.model.normalize.M)
       (· ∈ ConLeche.constantsOf (translate ds)) := by
@@ -20,17 +22,18 @@ theorem HistoryModel.toPublic (V : Type _) [ConLeche.SetTheory V] {ds Γ n a bas
   obtain ⟨src,mem,rfl⟩ := List.mem_map.mp out
   have seen := List.mem_reverse.mp mem
   cases src with
-  | point p => exact s.modelOfPublicPoint V h seen contains
-  | quotient q => exact s.modelOfPublicQuotient V h seen contains
-  | family b => exact s.modelOfPublicFamily V h seen (read _ seen) contains
+  | point p => exact s.modelOfPublicPoint V h noNested.unprotected seen contains
+  | quotient q => exact s.modelOfPublicQuotient V h noNested.unprotected seen contains
+  | family b => exact s.modelOfPublicFamily V h noNested.unprotected seen (read _ seen) contains
+  | nested p => exact (noNested p seen).elim
 
 /-- The public renaming fixes the equality name, so equality has the same
 denotation on typed arguments as in the normalized environment model. -/
 theorem HistoryModel.publicEqDenotation (V : Type _) [ConLeche.SetTheory V] {ds Γ n a base}
-    (s : HistoryModel V ds Γ n a base) (h : Admits ds Γ) :
+    (s : HistoryModel V ds Γ n a base) (h : Admits ds Γ) (unprotected : NestedUnprotected ds) :
     PublicStandard.EqDenotation (publicValuation V ds n s.model.normalize.M) := by
   have fixed : internalName ds n ConLeche.eqName = ConLeche.eqName :=
-    internalNameProtected h n s.interprets.1 (by decide)
+    internalNameProtected h n unprotected s.interprets.1 (by decide)
   intro k T L R hT hL hR
   unfold publicValuation
   rw [fixed]

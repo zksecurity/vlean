@@ -70,6 +70,9 @@ abbrev FamilyExtensions (V : Type _) [ConLeche.SetTheory V] (xs : List Declarati
 def NoNested (xs : List Declaration) : Prop :=
   ∀ p, Declaration.nested p ∉ xs
 
+theorem NoNested.unprotected {xs : List Declaration} (h : NoNested xs) : NestedUnprotected xs :=
+  fun p mem => (h p mem).elim
+
 theorem NoNested.rejectSuffix {xs prior : List Declaration} {p : Families.Nested.PublicBlock}
     (h : NoNested xs) (suffix : (.nested p :: prior) <:+ xs) : False := by
   obtain ⟨left,rfl⟩ := suffix

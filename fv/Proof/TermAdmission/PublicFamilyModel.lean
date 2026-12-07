@@ -55,6 +55,8 @@ private theorem familyBounds {ds Γ b} (h : Admits ds Γ) (seen : Declaration.fa
     · obtain rfl := Declaration.family.inj eq
       exact familyBoundsOfStep step
     · exact ih earlier
+  | nested _ _ _ _ _ _ ih =>
+    exact ih ((List.mem_cons.mp seen).resolve_left (by intro eq; cases eq))
 
 private theorem familyEntryName {ds Γ b} (h : Admits ds Γ) (n : Names)
     (seen : Declaration.family b ∈ ds) {e : Entry} (inside : e ∈ b.entries) :
@@ -95,7 +97,7 @@ def FamilyIotaReads {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env}
     ∀ i rl, rules[i]? = some rl → PublicIotaBridge.IotaRead m.M E.find? cv major pre i rl
 
 private theorem modelOfFamilyType (V : Type _) [ConLeche.SetTheory V] {ds Γ n a base}
-    (s : HistoryModel V ds Γ n a base) (h : Admits ds Γ) {b : Block}
+    (s : HistoryModel V ds Γ n a base) (h : Admits ds Γ) (unprotected : NestedUnprotected ds) {b : Block}
     (seen : Declaration.family b ∈ ds) {e : Entry} (inside : e ∈ b.entries)
     {ci : ConLeche.ConstantInfo} (hit : s.env.find? (n.constant e.constant.index) = some ci)
     (len : ci.toConstantVal.levelParams.length = e.universes) (nd : ci.toConstantVal.levelParams.Nodup)
@@ -119,7 +121,7 @@ private theorem modelOfFamilyType (V : Type _) [ConLeche.SetTheory V] {ds Γ n a
   have hs := (familyBounds h seen).1 e inside
   have writes : (term (declarationNames (inputNames ds) ps) id e.constant.type).allLevelParamsDefined ps = true :=
     termLevelsDefined _ _ _ (by simpa only [ps,universeNames_length] using hs.2.2)
-  have semantic := PublicRename.Expr.eval_rename u (pinnedLiterals h n s.interprets.1)
+  have semantic := PublicRename.Expr.eval_rename u (pinnedLiterals h n unprotected s.interprets.1)
     (readsAs_comp f s.model.normalize.M) _ _ ps read ConLeche.σ₀ _ ConLeche.ρ₀ writes
   change M e.constant.name vs ∈ˢ ConLeche.Expr.eval M (ConLeche.Level.assign ps vs)
     ConLeche.σ₀ ConLeche.ρ₀ (term (declarationNames (inputNames ds) ps) id e.constant.type)
@@ -148,7 +150,7 @@ private theorem unfired_eq_fields (rules : List ConLeche.RecRule) :
   rfl
 
 private theorem modelOfFamilyRec (V : Type _) [ConLeche.SetTheory V] {ds Γ n a base}
-    (s : HistoryModel V ds Γ n a base) (h : Admits ds Γ) {b : Block}
+    (s : HistoryModel V ds Γ n a base) (h : Admits ds Γ) (unprotected : NestedUnprotected ds) {b : Block}
     (seen : Declaration.family b ∈ ds) (read : FamilyIotaReads s.model.normalize n b)
     {m : Member} (hm : m ∈ b.members) :
     let arity := b.numUniverses + b.large.toNat
@@ -203,8 +205,8 @@ private theorem modelOfFamilyRec (V : Type _) [ConLeche.SetTheory V] {ds Γ n a 
     have inj : ParamsInj u record := by
       intro p hp q hq same
       exact renameParams_injective (universeNames_nodup arity) nd align hp hq same
-    have eqPin : f ConLeche.eqName = ConLeche.eqName := internalNameProtected h n s.interprets.1 (by decide)
-    apply (modelOf_rename u eqPin (pinnedLiterals h n s.interprets.1)
+    have eqPin : f ConLeche.eqName = ConLeche.eqName := internalNameProtected h n unprotected s.interprets.1 (by decide)
+    apply (modelOf_rename u eqPin (pinnedLiterals h n unprotected s.interprets.1)
       (readsAs_comp f s.model.normalize.M) record defined inj).1
     change ConLeche.ModelOf s.model.normalize.M
       (.recInfo (renameConstantVal f u cv) wide b.recPrefix m.isK (rules.map (renameRecRule f u)))
@@ -231,7 +233,7 @@ private theorem modelOfFamilyRec (V : Type _) [ConLeche.SetTheory V] {ds Γ n a 
 of the stored recursor rules. Types and record alignment come from admission
 and the stored family invariant. -/
 theorem HistoryModel.modelOfPublicFamily (V : Type _) [ConLeche.SetTheory V] {ds Γ n a base}
-    (s : HistoryModel V ds Γ n a base) (h : Admits ds Γ) {b : Block}
+    (s : HistoryModel V ds Γ n a base) (h : Admits ds Γ) (unprotected : NestedUnprotected ds) {b : Block}
     (seen : Declaration.family b ∈ ds) (read : FamilyIotaReads s.model.normalize n b)
     {ci : ConLeche.ConstantInfo} (output : ci ∈ (inputFamily (inputNames ds) b).constants) :
     ConLeche.ModelOf (publicValuation V ds n s.model.normalize.M) ci := by
@@ -242,7 +244,7 @@ theorem HistoryModel.modelOfPublicFamily (V : Type _) [ConLeche.SetTheory V] {ds
     have he := formerEntry hi
     obtain ⟨c,hit,nd,len,ty,_⟩ := s.interprets.2.2.1 b seen _ he
     intro vs hv
-    exact ⟨modelOfFamilyType V s h seen he hit len nd ty vs
+    exact ⟨modelOfFamilyType V s h unprotected seen he hit len nd ty vs
       (by simpa only [ConLeche.ConstantInfo.toConstantVal,inputValue,universeNames_length] using hv), trivial⟩
   · obtain ⟨m,hm,mapped⟩ := List.mem_flatMap.mp ctor
     obtain ⟨c,hc,rfl⟩ := List.mem_map.mp mapped
@@ -251,9 +253,9 @@ theorem HistoryModel.modelOfPublicFamily (V : Type _) [ConLeche.SetTheory V] {ds
     have he := ctorEntry hi hj
     obtain ⟨c',hit,nd,len,ty,_⟩ := s.interprets.2.2.1 b seen _ he
     intro vs hv
-    exact ⟨modelOfFamilyType V s h seen he hit len nd ty vs
+    exact ⟨modelOfFamilyType V s h unprotected seen he hit len nd ty vs
       (by simpa only [ConLeche.ConstantInfo.toConstantVal,inputValue,universeNames_length] using hv), trivial⟩
   · obtain ⟨m,hm,rfl⟩ := List.mem_map.mp recursor
-    exact modelOfFamilyRec V s h seen read hm
+    exact modelOfFamilyRec V s h unprotected seen read hm
 
 end VLean.TermAdmission

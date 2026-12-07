@@ -78,7 +78,7 @@ theorem pointStepSupported {prior before after p auth} (prev : Admits prior befo
 is a member of the point's type in the prefix model. -/
 theorem choiceMembership {V : Type _} [ConLeche.SetTheory V] {prior before after p auth}
     (prev : Admits prior before) (step : PointStep auth before p after) (n : Names)
-    (pinned : PinnedNames prior n) (M : ConLeche.Name → List Nat → V) (v : List Nat → V)
+    (unprotected : NestedUnprotected prior) (pinned : PinnedNames prior n) (M : ConLeche.Name → List Nat → V) (v : List Nat → V)
     (typed : let cv := inputValue (inputNames prior) p.name p.universes p.type
       ∀ vs, vs.length = cv.levelParams.length →
         v vs ∈ˢ ConLeche.Expr.eval (publicValuation V prior n M) (ConLeche.Level.assign cv.levelParams vs)
@@ -86,7 +86,7 @@ theorem choiceMembership {V : Type _} [ConLeche.SetTheory V] {prior before after
     AxiomMembership M n p v := by
   intro ps vs nd len hv
   obtain ⟨closed,refs⟩ := pointStepSupported prev step
-  have same := evalInputTerm V prev n pinned M p.universes ps len nd refs
+  have same := evalInputTerm V prev n unprotected pinned M p.universes ps len nd refs
     (termLevelsDefined _ _ _ (by simpa only [universeNames_length] using closed.2.2)) vs
   change v vs ∈ˢ ConLeche.Expr.eval M (ConLeche.Level.assign ps vs) ConLeche.σ₀ ConLeche.ρ₀
     (term (declarationNames n ps) id p.type)
@@ -111,7 +111,7 @@ theorem buildPublicSequential {V : Type _} [ConLeche.SetTheory V] {xs : List Dec
       StandardAxiom prior p → p.name ≠ ConLeche.quotSoundName →
       ∃ v, AxiomMembership s.model.normalize.M (basisNames xs) p v)
     (points : ∀ p, Declaration.point p ∈ xs → p.name ∈ Reserved.protectedNames → p.name ∈ PointNames)
-    (families : ∀ a, FamilyExtensions V xs a env) :
+    (families : ∀ a, FamilyExtensions V xs a env) (noNested : NoNested xs) :
     ∃ a, Nonempty (HistoryModel V xs final (basisNames xs) a env) := by
   obtain ⟨initial,initialCover⟩ := modeled V
   suffices fold : ∀ {prior before}, Admits prior before → ∀ {rest}, xs.reverse = prior.reverse ++ rest →
@@ -134,6 +134,10 @@ theorem buildPublicSequential {V : Type _} [ConLeche.SetTheory V] {xs : List Dec
       simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using order
     obtain ⟨a,chosen,s,track,next⟩ := ih prevOrder
     have priorSuffix : prior <:+ xs := (List.suffix_cons _ _).trans suffix
+    have unprotected : NestedUnprotected prior := by
+      intro b mem
+      obtain ⟨left,eq⟩ := priorSuffix
+      exact (noNested b (eq ▸ List.mem_append_right left mem)).elim
     have pinnedPrior : PinnedNames prior (basisNames xs) := fun _ _ hit keep =>
       historyNamesOnPrefix hist priorSuffix _ hit (List.mem_append_left _ keep)
     have advance (v : Nat → List Nat → V) (m : HistoryModel V prior before (basisNames xs) v env)
@@ -191,7 +195,7 @@ theorem buildPublicSequential {V : Type _} [ConLeche.SetTheory V] {xs : List Dec
           cases step with | admit _ auth => exact auth protectedName
         exact ⟨nonstandard.1,.inr (.inr ⟨sound,matched⟩)⟩
       obtain ⟨v,typed,remaining⟩ := next _ (bridge s priorSuffix prev) (chosenAgrees s prev track)
-      obtain ⟨a',same,here,installed⟩ := install v (fun _ _ => choiceMembership prev step _ pinnedPrior _ v typed)
+      obtain ⟨a',same,here,installed⟩ := install v (fun _ _ => choiceMembership prev step _ unprotected pinnedPrior _ v typed)
         (fun sound => (notSound sound).elim)
       refine ⟨a',_ :: chosen,Classical.choice installed,?_,remaining⟩
       intro c hc
@@ -241,5 +245,9 @@ theorem buildPublicSequential {V : Type _} [ConLeche.SetTheory V] {xs : List Dec
     exact ⟨a,chosen,installed,fun c hc => by
       obtain ⟨q,mem,ax,name,len,eq⟩ := track c hc
       exact ⟨q,List.mem_cons_of_mem _ mem,ax,name,len,eq⟩,by simpa only [SequentialAxioms] using next⟩
+
+  | nested _ _ _ _ _ _ _ =>
+    intro rest order
+    exact (noNested.rejectSuffix (prefixSuffix order)).elim
 
 end VLean.TermAdmission.SmallBasis

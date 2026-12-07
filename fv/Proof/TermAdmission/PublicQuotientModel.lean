@@ -54,6 +54,7 @@ theorem quotientArity (q : QuotientEntry) :
 
 theorem HistoryModel.modelOfPublicQuotient (V : Type _) [ConLeche.SetTheory V]
     {ds Γ n a base} (s : HistoryModel V ds Γ n a base) (h : Admits ds Γ)
+    (unprotected : NestedUnprotected ds)
     {q : QuotientEntry} (mem : Declaration.quotient q ∈ ds) {c : ConLeche.ConstantInfo}
     (output : c ∈ (inputQuotient (inputNames ds) q).constants) :
     ConLeche.ModelOf (publicValuation V ds n s.model.normalize.M) c := by
@@ -78,7 +79,7 @@ theorem HistoryModel.modelOfPublicQuotient (V : Type _) [ConLeche.SetTheory V]
   -- the declared record is the stored one, renamed
   have pinned : PinnedNames ds n := s.interprets.1
   have fixed {key : ConLeche.Name} (prot : key ∈ Reserved.protectedNames) :
-      internalName ds n key = key := internalNameProtected h n pinned prot
+      internalName ds n key = key := internalNameProtected h n unprotected pinned prot
   have lenp : (universeNames arity).length = (ConLeche.quotPin k).toConstantVal.levelParams.length :=
     (universeNames_length _).trans (quotientArity q)
   have lenq : (universeNames arity).length = ci.toConstantVal.levelParams.length := lenp.trans len.symm
@@ -96,7 +97,7 @@ theorem HistoryModel.modelOfPublicQuotient (V : Type _) [ConLeche.SetTheory V]
       (renameParams (universeNames arity) ci.toConstantVal.levelParams) (ConLeche.quotAt k cv)) := by
     rw [renamed]; exact stored
   refine (modelOf_rename (renameParams (universeNames arity) ci.toConstantVal.levelParams)
-    (fixed (by decide)) (pinnedLiterals h n pinned) (readsAs_comp (internalName ds n) s.model.normalize.M)
+    (fixed (by decide)) (pinnedLiterals h n unprotected pinned) (readsAs_comp (internalName ds n) s.model.normalize.M)
     (ConLeche.quotAt k cv) (quotPin_levelsDefined k _ lenp) ?_).mp moved
   have params : (ConLeche.quotAt k cv).toConstantVal.levelParams = universeNames arity := by
     unfold ConLeche.quotAt; rw [ConLeche.Verify.atLps_cv]; rfl
