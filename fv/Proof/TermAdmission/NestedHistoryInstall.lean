@@ -73,6 +73,13 @@ private theorem nestedUnpublished {prior Γ after p n} {E F : Env} {shape : Bloc
     ⟨d.name,List.mem_append_left _ (ix ▸ de)⟩
   exact fresh v A r has
 
+/-- A nested block with no protected names has no reserved roles. -/
+theorem rolesNone_of_unprotected {h : Reserved.History} {p : PublicBlock}
+    (unprotected : ∀ v ∈ p.constants, v.name ∉ Reserved.protectedNames) :
+    ∀ e ∈ p.original.entries, Reserved.roles h p.original e.position = none :=
+  fun _ _ => noReservedRoles (fun e' he' => unprotected e'.constant
+    (List.mem_append_left _ (List.mem_map_of_mem he'))) _
+
 /-- The residual facts about an accepted nested installation that the checker's acceptance and
 the certificate do not yet supply to the published agreements. Each is a named obligation:
 `nIdx` and `recursive` are the recogniser's readings of index counts and the recursive flag,
