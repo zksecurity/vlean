@@ -14,12 +14,13 @@ A choice must allow the later choices. With only standard axioms, no record
 in the translated history can have type `∀ p : Prop, p`.
 
 Coverage includes ordinary points, four protected definitions, unprotected
-single-member and mutual families, canonical Eq, Bool and Nat, the four
+single-member and mutual families, canonical Eq, Bool, Nat and List, the four
 quotient declarations and canonical `Quot.sound`. It excludes nested
-admission and the protected List, String, Char and arithmetic primitives.
+admission and the protected String, Char and arithmetic primitives.
 Canonical Nat enables literal typing, reduction between literals and
 constructors, and the successor iota row with its natural-safety guard. A
-separate witness admits canonical List and reads both constructor pins.
+separate witness admits canonical List, reads both constructor pins and
+exhibits a model of its declarations.
 
 The model reads declarations using con-leche's existing reader.
 `sorryAx` is not protected. An axiom with that name still needs an axiom

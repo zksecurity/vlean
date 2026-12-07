@@ -6,8 +6,10 @@ namespace VLean.TermAdmission
 open Core Core.Admission
 
 /-- Every admitted family with only unprotected entries is covered. Admission
-authenticates nonrecursive Eq and Bool and recursive Nat. Quotient steps
-require canonical Eq. -/
+authenticates nonrecursive Eq and Bool and recursive Nat and List. For List,
+the constructor addresses in vlean-hash/src/reserved_pins.rs (List.nil and
+List.cons) commit to the entire block (vlean-hash/src/lib.rs:384–404).
+Quotient steps require canonical Eq. -/
 def Covered : Declaration → Prop
   | .point p => p.name ∈ Reserved.protectedNames →
       p.name ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
@@ -17,6 +19,7 @@ def Covered : Declaration → Prop
       (∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames) ∨
       (b.recursive = false ∧ ∃ m ∈ b.members,
         m.former.name = ConLeche.eqName ∨ m.former.name = ConLeche.boolName) ∨
-      (b.recursive = true ∧ ∃ m ∈ b.members, m.former.name = ConLeche.natName)
+      (b.recursive = true ∧ ∃ m ∈ b.members,
+        m.former.name = ConLeche.natName ∨ m.former.name = ConLeche.listName)
 
 end VLean.TermAdmission

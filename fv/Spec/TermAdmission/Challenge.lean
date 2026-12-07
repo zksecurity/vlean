@@ -19,7 +19,7 @@ read only at its type, as are theorems and opaque declarations.
 Coverage includes ordinary points, the four supported protected definitions
 optParam, outParam, semiOutParam and eagerReduce, and canonical Quot.sound.
 It includes authenticated
-Eq, Bool and Nat, the four quotient steps, and families without protected entries,
+Eq, Bool, Nat and List, the four quotient steps, and families without protected entries,
 including the indexed, empty, direct, direct recursive and general recursive
 single-member cases and mutual blocks. Mutual admission is witnessed in
 FamilySoundness.mutualCertificateWitness. Nested blocks are not in the
@@ -33,9 +33,9 @@ Nat.succ. The check-nat and infer-nat rules, red-nat-zero, red-nat-succ,
 red-nat-succ-lit and red-iota-succ can fire in covered histories.
 Class 15 enables stuck-succ and the unary natural safety checks, and
 ordinary red-iota then requires a literal major for Nat.succ.
-Reserved List, String, Char
-and arithmetic primitive declarations are not covered. String columns
-remain unset, and classes 1–14 never occur. All rules requiring one of
+Reserved String, Char and arithmetic primitive declarations are not covered.
+Only the List constructor roles are set among the string columns, and classes
+1–14 never occur. All rules requiring one of
 those classes, including the Bool-producing Nat.beq and Nat.ble rows
 and the primitive delta fallbacks, are outside this statement, as are the
 string rules. Core rule soundness is proof-internal.
@@ -63,7 +63,8 @@ userRecursiveEliminationWitness admits an unprotected recursive family.
 Its successor equation computes both a definition's declared type and its value.
 mixedDirectRecursiveWitness admits a block with both a recursive constructor
 and a constructor with an independent field.
-reservedListWitness reads the two protected List constructor roles.
+reservedListWitness reads the two protected List constructor roles in a
+covered history and exhibits a model of its declarations.
 userListEliminationWitness computes a declared type through a polymorphic
 list's recursive call. functionFieldEliminationWitness uses a call under
 a lambda in a type conversion. userRecursiveIndexedWitness eliminates a
@@ -103,8 +104,10 @@ verify.py compares the explicit point records and family identities against
 tests/lean/*.ndjson, checks Eq, Nat and Quot.sound against con-leche's kernel pins, and
 runs comparator. Bool and Eq identities are reachable by admission.
 The Nat witnesses reach its structural identity through recursive admission.
-List's structural identity is reachable through general recursive admission,
-and assigns the listNil and listCons pins. List is not covered by soundness.
+List's structural identity is authenticated by the List.nil and List.cons
+address pins (vlean-circuit/src/store.rs:513–526 and
+vlean-hash/src/lib.rs:384–404). General recursive admission checks its
+recursor and assigns the listNil and listCons roles.
 Char and String require authenticated dependencies not modelled here.
 AutoParam refers to Lean.Syntax and is not one of the four point records.
 -/
@@ -487,8 +490,9 @@ theorem userRecursiveIndexedWitness :
       (∃ reduct, Core.Recursive.UsesIota Γ.1 Γ.2 .ordinary body reduct ∧
         Core.Red Γ.1 Γ.2 reduct reflZ) := by sorry
 
-/-- An admitted polymorphic List block authenticates both constructor names. -/
-theorem reservedListWitness :
+/-- An admitted polymorphic List block authenticates both constructor names
+and has a public model. -/
+theorem reservedListWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member)
       (nil cons : Families.Constructor),
       h.declarations = [.family b] ∧ b.members = [m] ∧ m.ctors = [nil,cons] ∧
@@ -496,7 +500,9 @@ theorem reservedListWitness :
       canonical h.declarations m.former.index = some ConLeche.listName ∧
       canonical h.declarations nil.index = some ConLeche.listNilName ∧
       canonical h.declarations cons.index = some ConLeche.listConsName ∧
-      Γ.1.stringAddress nil.index = some .listNil ∧ Γ.1.stringAddress cons.index = some .listCons := by sorry
+      Γ.1.stringAddress nil.index = some .listNil ∧ Γ.1.stringAddress cons.index = some .listCons ∧
+      (∀ d ∈ h.declarations, Covered d) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
 
 /-- A definition checked on a Nat literal exercises the successor iota row.
 The same covered history witnesses literal typing and both directions of
