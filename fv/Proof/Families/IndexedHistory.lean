@@ -5,6 +5,7 @@ import Proof.Families.DirectHistory
 import Proof.Families.HistoryStep
 import Proof.Families.IndexedAgreements
 import Proof.Families.DirectRecursiveHistory
+import Proof.Families.FamilyIotaWiring
 
 set_option autoImplicit false
 namespace VLean.Core.Families
@@ -101,6 +102,33 @@ theorem extendIndexedFamily {V : Type _} [ConLeche.SetTheory V]
   rw [columnsPublished Γ b roles] at agreements
   exact ⟨E,m,keep.1,agree,cover,agreements,stores,keep.2,pinned⟩
 
+/-- Extend the current model by an ordinary empty family, with the semantic readings of its
+recursor, which has no rules. -/
+theorem extendEmptyFamily {V : Type _} [ConLeche.SetTheory V]
+    {xs Γ b member n a auxiliary roles} (annotations : Nat → Option Nat)
+    (before : HistoryModel V xs Γ n a auxiliary) (history : Admits xs Γ)
+    (family : EmptyMember roles (withColumns Γ b roles) b member)
+    (indices : (b.entries.map (·.constant.index)).Nodup)
+    (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
+    (fresh : ∀ e ∈ b.entries, before.env.find? (n.constant e.constant.index) = none)
+    (rolesNone : ∀ e ∈ b.entries, roles b e.position = none)
+    (ordinary : ∀ e ∈ b.entries, let name := n.constant e.constant.index
+      ConLeche.reservedBasisNames.contains name = false ∧ ConLeche.litGuardNames.contains name = false ∧
+        ConLeche.natOpName name = false)
+    (pinned : PinnedNames (.family b :: xs) n) :
+    let after := published roles Γ b
+    ∃ (E : ConLeche.Env) (m : EnvModel V E),
+      (∀ k ci, before.env.find? k = some ci → E.find? k = some ci) ∧
+      AgreeOn before.env before.model.M m.M ∧ LfpCover m [] ∧
+      CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
+      (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
+      PinnedNames (.family b :: xs) n ∧ FamilyIotaReads m n b := by
+  obtain ⟨E,m,a,b',c,d,stores,f,g⟩ := extendPlainFamily before history
+    (family.toIndexed annotations (types _ (formerEntry family.single))) indices types
+    (by simp [family.noConstructors]) (by simpa [family.single] using family.noIndices)
+    fresh rolesNone ordinary pinned
+  exact ⟨E,m,a,b',c,d,stores,f,g,familyIotaReads_of_empty m n family.single family.noConstructors stores⟩
+
 /-- Each current family step for an ordinary declaration preserves the
 history invariant. Only unindexed families can install projection tables.
 The name is kept for callers of the earlier nonrecursive installer. -/
@@ -132,10 +160,9 @@ theorem extendNonrecursiveFamily {V : Type _} [ConLeche.SetTheory V]
   | «mutual» layout family indices _ _ types bodies =>
     exact extendMutualFamily before history family indices types bodies fresh rolesNone ordinary pinned
   | empty member family indices _ _ types =>
-    exact extendPlainFamily before history
-      (family.toIndexed annotations (types _ (formerEntry family.single))) indices types
-      (by simp [family.noConstructors]) (by simpa [family.single] using family.noIndices)
-      fresh rolesNone ordinary pinned
+    obtain ⟨E,m,a,b',c,d,stores,f,g,_⟩ :=
+      extendEmptyFamily annotations before history family indices types fresh rolesNone ordinary pinned
+    exact ⟨E,m,a,b',c,d,stores,f,g⟩
   | direct member family indices _ _ types =>
     exact extendDirectFamily before history family indices types fresh rolesNone ordinary pinned
   | directRecursive member family indices _ _ types =>
