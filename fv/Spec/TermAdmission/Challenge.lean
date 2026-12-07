@@ -234,12 +234,13 @@ theorem propFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
       (∀ d ∈ h.declarations, Covered d) ∧
       Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
 
-/-- An indexed family is reachable under the soundness coverage condition. -/
+/-- An indexed family is reachable and has a public model. -/
 theorem indexedFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member),
       h.declarations = [.family b] ∧ b.members = [m] ∧ m.numIndices = 1 ∧
       (∀ d ∈ h.declarations, Covered d) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
+      AxiomHypothesis V h.declarations ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
 
 /-- Admission authenticates recursive Nat and publishes all three address roles. -/
 theorem reservedNatWitness :
