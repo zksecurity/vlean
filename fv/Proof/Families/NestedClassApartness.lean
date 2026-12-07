@@ -153,4 +153,77 @@ theorem paramApartOfNullaryContainer {V : Type _} [SetTheory V] {env : Env} (m :
     · rw [hb]; exact emptyOff
     · rw [ha,hb]; exact Ne.symm apart.2
 
+/-- The two rigid parameter terms before con-leche abstracts the member.
+A prior theorem may conclude either ordering from this same witness. -/
+structure UnaryContainerWitness (env : Env) (p : BlockShape) (T C : Name) (ls : List Level) where
+  memberPos : Nat
+  memberSort : Level
+  member : (p.formers.map (·.type))[memberPos]? = some (.sort memberSort)
+  memberName : p.memberNames.findIdx? (· == T) = some memberPos
+  outside : p.memberNames.findIdx? (· == C) = none
+  ctor : Name
+  c : ConstantVal
+  v : ConstantVal
+  caps : IndCaps
+  storedFormer : env.find? C = some (.indInfo c caps)
+  storedCtor : env.find? ctor = some (.ctorInfo v 1 0 C)
+  arityC : ls.length = c.levelParams.length
+  arityV : ls.length = v.levelParams.length
+  domSort : Level
+  resSort : Level
+  former : c.type.instantiateLevelParams c.levelParams ls = .forallE (.sort domSort) (.sort resSort)
+  value : v.type.instantiateLevelParams v.levelParams ls =
+    .forallE (.sort domSort) (.app (.const C ls) (.bvar 0))
+
+def memberTerm (p : BlockShape) (T : Name) : Expr := .const T (p.lps.map .param)
+
+theorem UnaryContainerWitness.compare {V : Type _} [SetTheory V] {env : Env} (m : EnvModel V env)
+    {φ : Name → Nat} (hI : InferClaim env m.M φ) (hD : DefEqClaim env m.M φ)
+    {p : BlockShape} {T C : Name} {ls : List Level} (w : UnaryContainerWitness env p T C ls)
+    {ds es : List Expr} {i : Nat} {a b : Expr} (lhs : ds[i]? = some a) (rhs : es[i]? = some b)
+    (shapes : let atom := memberTerm p T; let grown := .app (.const C ls) atom
+      (a = atom ∧ b = grown) ∨ (b = atom ∧ a = grown))
+    (fvs : List Expr) (us vs : List Level) :
+    targetClassMatch (m := CheckM) (pureOps .verified) env p (p.formers.map (·.type)) fvs us ds vs es
+      ≠ .ok true := by
+  apply targetClassApartOfParameter lhs rhs
+  let formers := p.formers.map (·.type)
+  let absM := targetAbs p.memberNames (p.lps.map .param) (targetHoles formers fvs.length)
+  have lt : w.memberPos < formers.length := (List.getElem?_eq_some_iff.mp w.member).1
+  let hole : Expr := .fvar (fvs.length+w.memberPos) (.sort w.memberSort)
+  have look : formers.getD w.memberPos default = .sort w.memberSort := by
+    rw [List.getD_eq_getElem?_getD,show formers[w.memberPos]? = _ from w.member,Option.getD_some]
+  have indexed : (targetHoles formers fvs.length)[w.memberPos]? = some hole := by
+    simp only [targetHoles,List.getElem?_map,List.getElem?_range lt,Option.map_some,look,hole]
+  have absAtom : absM (targetCanonParams fvs (memberTerm p T)) = hole := by
+    simp [absM,targetCanonParams,Expr.replaceFVars,targetAbs,memberTerm,w.memberName,
+      List.getD_eq_getElem?_getD,indexed]
+  have absGrown : absM (targetCanonParams fvs (.app (.const C ls) (memberTerm p T))) =
+      .app (.const C ls) hole := by
+    change Expr.app (absM (.const C ls)) (absM (targetCanonParams fvs (memberTerm p T))) = _
+    rw [absAtom]
+    simp [absM,targetAbs,w.outside]
+  have dep : fvs.length+w.memberPos < fvs.length+formers.length := Nat.add_lt_add_left lt _
+  apply paramApartOfNullaryContainer m hI hD (i := fvs.length+w.memberPos)
+    (t := w.memberSort) dep w.storedFormer w.storedCtor w.arityC w.arityV w.former w.value
+  rcases shapes with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩
+  · exact .inl ⟨absAtom,absGrown⟩
+  · exact .inr ⟨absGrown,absAtom⟩
+
+/-- Anchor the comparison at the class's own walked key. For each
+candidate row, either its shape agrees with the anchor or the class's
+own key is apart from it. All selected rows therefore agree with the
+anchor, even when the first row is a different instantiation. This
+does not assume transitivity or completeness of the executable matcher. -/
+theorem selectedSignatureOfAnchor {α : Type _} {env : Env} {p : BlockShape}
+    {formers fvs : List Expr} {us : List Level} {ds : List Expr} {ctors : List (ConstantVal × Nat)}
+    {table selected : List NestCtorNf} (signature : NestCtorNf → α) (anchor : NestCtorNf)
+    (select : targetMajorNfs (m := CheckM) (pureOps .verified) env p formers fvs us ds ctors table
+      = .ok selected)
+    (test : ∀ row ∈ table, row.ctor = anchor.ctor → signature row = signature anchor ∨
+      targetClassMatch (m := CheckM) (pureOps .verified) env p formers fvs us ds row.lvls row.ds ≠ .ok true)
+    {row : NestCtorNf} (inTable : row ∈ table) (chosen : row ∈ selected)
+    (ctor : row.ctor = anchor.ctor) : signature row = signature anchor :=
+  (test row inTable ctor).resolve_right (fun no => no (selected_matches select chosen))
+
 end VLean.Families.NestedClassAgreement
