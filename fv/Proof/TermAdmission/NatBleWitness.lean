@@ -4,6 +4,8 @@ import Proof.TermAdmission.NatBleWitnessBool
 import Proof.TermAdmission.NatBleWitnessMatch
 import Proof.TermAdmission.NatBleWitnessHelper
 import Proof.TermAdmission.NatBleWitnessPoint
+import Proof.TermAdmission.PublicSoundnessBridge
+import Proof.TermAdmission.PublicAxiomWitnesses
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.NatBleWitness
@@ -184,5 +186,31 @@ theorem bleCovered : ∀ d ∈ blePrior, Covered d := by
   · exact .inl (by decide)
   · exact .inl (by decide)
   · exact .inr (.inr ⟨rfl,Example.Natural.member,.head _,.inl rfl⟩)
+
+theorem bleModel {V : Type _} [ConLeche.SetTheory V] :
+    ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate blePrior)) := by
+  have ax : AxiomHypothesis V blePrior := noAxioms_hypothesis V (by
+    intro p mem
+    simp only [blePrior,helperBlePrior,matchBlePrior,boolPrior,brecPrior,goPrior,matchPrior,casesPrior,
+      belowPrior,pprodPrior,punitPrior,natPrior,List.mem_cons,List.mem_nil_iff,or_false] at mem
+    rcases mem with eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq
+    all_goals cases eq <;> intro impossible <;> cases impossible)
+  exact soundness V bleContext ⟨blePrior,reachesBle⟩ bleCovered ax
+
+/-- An admitted source history containing the protected Nat.ble, with literal reductions to both
+Bool constructors and a model of its constants. -/
+theorem reservedNatBleWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natBleName ∧
+      canonical h.declarations p.index = some ConLeche.natBleName ∧
+      Γ.1.natOpClass p.index = 9 ∧ Γ.1.boolCtorAddress 17 = some true ∧
+      Γ.1.boolCtorAddress 16 = some false ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 2)) (.const 17 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 0) (.natLit 0)) (.const 17 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 2) (.natLit 1)) (.const 16 []) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by
+  let h : Admitted bleContext := ⟨blePrior,reachesBle⟩
+  exact ⟨_,h,NatBlePoint.blePoint,.head _,rfl,by decide,bleClass,trueAddress,falseAddress,bleCovered,
+    reducesOneTwo,reducesZeroZero,reducesTwoOne,bleModel⟩
 
 end VLean.TermAdmission.NatBleWitness
