@@ -34,6 +34,7 @@
     "VLean.TermAdmission.functionFieldEliminationWitness",
     "VLean.TermAdmission.userRecursiveIndexedWitness",
     "VLean.TermAdmission.reservedListWitness",
+    "VLean.TermAdmission.reservedNatAddWitness",
     "VLean.TermAdmission.reservedNatLiteralWitness",
     "VLean.TermAdmission.nonLiteralSuccessorIotaWitness",
     "VLean.TermAdmission.naturalAxiomWitness",

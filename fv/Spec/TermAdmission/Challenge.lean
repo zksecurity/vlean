@@ -58,6 +58,10 @@ using Quot.ind, then exhibits its reduction and a model of the history.
 quotientLiftHistoryWitness checks the representative and exhibits Quot.lift
 reduction at universe zero in an admitted history.
 reservedNatWitness admits canonical Nat and reads its three address roles.
+reservedNatAddWitness admits the exact Nat.add export with all its
+dependencies and exhibits the literal row for 1 + 1 = 2 and a public model.
+The row reads the pinned address, the monomorphic type and the two literal
+operands (vlean-circuit/src/rule/natural.rs:145–188 and complete_nat_sum).
 reservedNatLiteralWitness builds
 on that block, checking and reducing Nat.rec on the literal 2 and
 exercising both directions of literal/constructor conversion.
@@ -555,6 +559,14 @@ theorem reservedListWitness (V : Type _) [ConLeche.SetTheory V] :
 /-- A definition checked on a Nat literal exercises the successor iota row.
 The same covered history witnesses literal typing and both directions of
 literal/constructor conversion. -/
+theorem reservedNatAddWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natAddName ∧
+      canonical h.declarations p.index = some ConLeche.natAddName ∧
+      Γ.1.natOpClass p.index = 1 ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 2) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+
 theorem reservedNatLiteralWitness :
     let N : Expr := .const 0 []
     let Z : Expr := .const 1 []
