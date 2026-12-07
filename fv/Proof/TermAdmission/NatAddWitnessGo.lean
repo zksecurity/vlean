@@ -12,7 +12,7 @@ namespace VLean.TermAdmission.NatAddGo
 open Core Core.Admission Core.Families CoreSoundness
 open Core.Recursive (baseFull)
 open Core.Families.Example
-open Core.Families.Example.Natural (N Z S L U recType zType sType succBody wrap)
+open Core.Families.Example.Natural (N Z S L U recType zType sType succBody zeroBody wrap)
 open NaturalLiteral (levelAt shiftedRhsAt rhsLevelsAt)
 open NatAddBelow (resultLevel)
 open NatAddWitnessCases (NatSlots)
@@ -97,6 +97,8 @@ theorem bodyLevels (u r : Level) (hr : LInstLS resultLevel [u] r) :
 section Reduction
 variable {G : Context}
 
+theorem lbrN' : N.lbr = 0 := rfl
+theorem lbrZ' : Z.lbr = 0 := rfl
 private theorem lbrN : N.lbr = 0 := rfl
 
 private theorem openBelow (v : Expr) {a : Expr} {k : Nat} (h : a.lbr ≤ k) : Recursive.openOne v k a = a := by
@@ -107,7 +109,7 @@ private theorem openBelow (v : Expr) {a : Expr} {k : Nat} (h : a.lbr ≤ k) : Re
 theorem openClosed (v : Expr) {a : Expr} (h : a.lbr = 0) (j : Nat) : Recursive.openOne v j a = a :=
   openBelow v (by omega)
 
-private theorem redTrans {a b c : Expr} (h₁ : Core.Red G.1 G.2 a b) (h₂ : Core.Red G.1 G.2 b c)
+theorem redTrans {a b c : Expr} (h₁ : Core.Red G.1 G.2 a b) (h₂ : Core.Red G.1 G.2 b c)
     (cl : closedPair a c) : Core.Red G.1 G.2 a c :=
   baseFull (.red_trans _ _ _ h₁ h₂ cl)
 
@@ -232,6 +234,79 @@ theorem BelowFacts.of_point (G : Context) : BelowFacts (publishPoint G NatAddBel
     simp only [publishPoint,publish,e,↓reduceIte]; decide
   · have e : NatAddBelow.point.index = 10 := rfl
     simp only [publishPoint,publish,e,↓reduceIte]
+
+/-- The zero rule of Nat.rec, and the facts the stuck guard reads about the family. -/
+structure ZeroFacts (G : Context) : Prop where
+  kindCtor : G.1.kind 1 = .ctorSlot
+  privCtor : G.1.slotPrivate 1 = false
+  privRhs : G.2.exprPrivate (wrap zeroBody) = false
+  recItem : G.2.recItem 3 0 0 1 (wrap zeroBody)
+  ctorOf : G.2.ctorOf 1 0 0
+  ctorData : G.2.ctorData 1 0 0 0
+  notSucc : G.1.natOpClass 1 ≠ 15
+
+structure FamilyFacts (G : Context) : Prop where
+  isInd : G.2.isInd 0 = true
+  priv : G.1.slotPrivate 0 = false
+  indData : G.2.indData 0 0 0 2 1
+
+def zeroShiftedAt (l : Level) : Expr :=
+  .lam (NaturalLiteral.instMotiveAt l) (.lam zType (.lam sType (.bvar 1)))
+
+theorem zeroRhsLevelsAt (l : Level) : LInstS (wrap zeroBody) [l] (zeroShiftedAt l) :=
+  .linsts_lam _ _ _ _ _ rfl (NaturalLiteral.motiveLevelsAt l)
+    (.linsts_lam _ _ _ _ _ rfl (.linsts_skip _ _ rfl rfl)
+      (.linsts_lam _ _ _ _ _ rfl (.linsts_skip _ _ rfl rfl) (.linsts_skip _ _ rfl rfl)))
+
+theorem recZeroFires {G : Context} (f : RecFacts G) (z : ZeroFacts G) (l : Level) {motive zr minor : Expr}
+    (cm : motive.lbr = 0) (cz : zr.lbr = 0) (cn : minor.lbr = 0) :
+    Core.Red G.1 G.2 (.app (.app (.app (.app (.const 3 [l]) motive) zr) minor) Z)
+      (.app (.app (.app (zeroShiftedAt l) motive) zr) minor) := by
+  let row : RecursorRows.Row :=
+    ⟨3,1,0,0,[l],[],[motive,zr,minor],[],[],Z,Z,[],[],wrap zeroBody,zeroShiftedAt l⟩
+  have lbrShifted : (zeroShiftedAt l).lbr = 0 := rfl
+  apply Recursive.deriveFull
+  apply Recursive.FullRow.iota
+  apply Recursive.IotaStep.red_iota _ _ row
+  · exact ⟨f.kindRec,f.univRec.symm,spine 3 [l] [motive,zr,minor,Z],f.recData⟩
+  · exact .inl rfl
+  · exact ⟨z.kindCtor,f.privRec,z.privCtor,z.privRhs⟩
+  · exact fun h => absurd h z.notSucc
+  · exact spine 1 [] []
+  · exact ⟨rfl,rfl,(by show exprLpb (wrap zeroBody) ≤ G.2.universeCount 3; rw [f.univRec]; decide),
+      z.recItem,zeroRhsLevelsAt l,rfl⟩
+  · left
+    refine ⟨0,0,0,0,0,0,recType,.app (.bvar 3) (.bvar 0),.sort L,L,z.ctorOf,z.ctorData,
+      f.nat.recursor,?_,f.nat.former,.pi_tail_nil _,.lp_succ _⟩
+    repeat' first | apply PiTail.pi_tail_step | exact .pi_tail_nil _
+  · exact ⟨by simp [Expr.lbr,cm,cz,cn,lbrZ'],by simp [Expr.lbr,lbrShifted,cm,cz,cn]⟩
+
+/-- Nat.below at zero reduces to PUnit. -/
+theorem belowZero {G : Context} (b : BelowFacts G) (f : RecFacts G) (z : ZeroFacts G) (u r : Level)
+    (hr : LInstLS resultLevel [u] r) {p : Expr} (hp : p.lbr = 0) :
+    Core.Red G.1 G.2 (belowAt u p Z) (.const 4 [r]) := by
+  have lbrZ : Z.lbr = 0 := rfl
+  have open₁ := belowOpen b u r hr hp lbrZ
+  have cb : (branchAt u r p).lbr = 0 := by simp [branchAt,Expr.lbr,hp,lbrN']
+  have fire := recZeroFires f z (.succ r) (motive := .lam N (.sort r)) (zr := .const 4 [r])
+    (minor := branchAt u r p) (by simp [Expr.lbr,lbrN']) rfl cb
+  have chain : Recursive.betaChain 3 (.app (.app (.app (zeroShiftedAt (.succ r)) (.lam N (.sort r)))
+      (.const 4 [r])) (branchAt u r p)) = some (.const 4 [r]) := by
+    have openN (v : Expr) (j : Nat) : Recursive.openOne v j N = N := rfl
+    have openZ (v : Expr) (j : Nat) : Recursive.openOne v j Z = Z := rfl
+    have openS (v : Expr) (j : Nat) : Recursive.openOne v j S = S := rfl
+    have lbrS : S.lbr = 0 := rfl
+    simp [Recursive.betaChain,Recursive.betaStep,Recursive.openOne,zeroShiftedAt,NaturalLiteral.instMotiveAt,
+      zType,sType,directRecursiveMinor,branchAt,Expr.lbr,hp,lbrN',lbrZ,lbrS,openN,openZ,openS]
+  have tail := Recursive.betaChainRow (s := G.1) (ds := G.2) (k := 2) chain rfl
+  have inClosed : (Expr.app (.app (.app (.app (.const 3 [.succ r]) (.lam N (.sort r))) (.const 4 [r]))
+      (branchAt u r p)) Z).lbr = 0 := by simp [Expr.lbr,lbrN',lbrZ,cb]
+  have leftCl : (belowAt u p Z).lbr = 0 := by simp [belowAt,Expr.lbr,hp,lbrZ]
+  have midCl : (Expr.app (.app (.app (zeroShiftedAt (.succ r)) (.lam N (.sort r)))
+      (.const 4 [r])) (branchAt u r p)).lbr = 0 := by
+    have : (zeroShiftedAt (.succ r)).lbr = 0 := rfl
+    simp [Expr.lbr,this,lbrN',cb]
+  exact redTrans open₁ (redTrans fire tail ⟨inClosed,rfl⟩) ⟨leftCl,rfl⟩
 
 end Reduction
 
