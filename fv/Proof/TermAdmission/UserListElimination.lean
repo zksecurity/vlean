@@ -1,6 +1,6 @@
 import Proof.Families.ListExample
 import Proof.CoreSoundness.IotaWitness
-import Spec.TermAdmission.Semantics
+import Proof.TermAdmission.Semantics
 
 set_option autoImplicit false
 

@@ -1,58 +1,57 @@
 # Formal verification
 
-Core soundness interprets scoped checking, inference, reduction and equality
-in a con-leche set model under explicit lookup agreements. Term admission
-constructs such a model, including its lookup agreements, for covered histories
-whose axioms are satisfiable in sequence. It covers ordinary points and four
-protected point definitions, unprotected single-member and mutual families,
-canonical Eq, Bool and Nat, the four quotient steps, and the canonical
-`Quot.sound` axiom. Raw admission includes nested blocks, but the soundness
-theorem does not cover them. See the
+Term admission proves that a covered admitted history has a con-leche set
+model of `constantsOf (translate h.declarations)`. The translation uses the
+names carried by the declarations and positional universe parameter names.
+Each published theorem contributes a constant whose type is inhabited in
+the model.
+
+No axiom choice is needed for canonical `propext`, `Classical.choice` and
+`Quot.sound`. Other axioms require a value in their declared type in every
+model of the preceding declarations that agrees with the earlier choices.
+A choice must allow the later choices. With only standard axioms, no record
+in the translated history can have type `∀ p : Prop, p`.
+
+Coverage includes ordinary points, four protected definitions, unprotected
+single-member and mutual families, canonical Eq, Bool and Nat, the four
+quotient declarations and canonical `Quot.sound`. It excludes nested
+declarations and the protected List, String, Char and arithmetic primitives.
+Raw admission includes nested blocks, and a separate challenge witnesses
+the public Rose block and an auxiliary iota step. See the
 [nested rule map and experiments](experiments/nested-class-agreement/NestedRuleAudit.md).
-Sequential satisfiability ranges over all interpretations consistent with
-earlier axiom choices, not just least fixed points.
+Canonical Nat enables literal typing, reduction between literals and
+constructors, and the successor iota row with its natural-safety guard. A
+separate witness admits canonical List and reads both constructor pins.
 
-These are results about rules on terms, not about circuit execution, hashing
-or batch verification. The Rust mirror was inspected at PR #62. Canonical
-Nat supplies literal typing, reduction between literals and constructors, and
-Nat.rec successor reduction when the major reduces to Nat.succ and meets the
-natural safety guard. Reserved List, String, Char and
-the arithmetic primitives are outside the soundness claim. A separate
-witness admits canonical List and reads both constructor pins.
+The model reads declarations using con-leche's existing reader. A
+`sorryAx` axiom still needs an axiom choice even though the reader omits
+its record. A definition whose value mentions that name contributes its
+type but not its defining equation. Theorems and opaque declarations
+also contribute their types, not their values.
 
-Run the checks from the repository root:
+These results concern term-level rules, not circuit execution, hashing or
+batch verification. The challenge header lists the premises not yet checked
+by Rust, including authentication of the complete `Quot.sound` record.
+
+Run the checks from the repository root.
 
     python3 fv/verify.py
 
-The script checks trusted imports, compares the explicit reserved point values
-and family identities against the Lean reference exports, and checks each
-challenge against its solution. The autoParam definition depends on Lean.Syntax
-and is outside the admitted fragment.
-
-Core rule soundness and locality are proof dependencies, not separate
+The script checks trusted imports, compares the reserved records with Lean
+reference exports and con-leche pins, and runs the comparator. The core rule
+soundness and locality results, and the internal model interfaces used to
+prove admission soundness, are under `Proof/`. They are not separate
 comparator challenges.
 
-The comparator admission theorem still uses an internal model. The public
-translation uses the declared constant names and positional universe names.
-Because con-leche reads any axiom named `Quot.sound` at its canonical type,
-admission now authenticates the full axiom record. Rust does not check this
-premise yet. The public hypothesis leaves con-leche's `sorryAx` handling
-unchanged. It requires a choice for such an axiom even though the public
-reader drops its record. The reader also drops the defining equation of a
-definition whose value mentions that name.
+Read the trusted rules and statements in this order.
 
-Read the trusted files in this order:
-
-1. Spec/Rules/Term.lean and Spec/Rules/Environment.lean define the terms and
-   declaration lookups. JudgmentRules.lean and Judgments.lean give the core
-   rules.
-2. Spec/CoreSoundness/Translation.lean and Spec/CoreSoundness/Agreements/ for
-   the translation and its interface with the model.
-3. Spec/CoreSoundness/Claims.lean defines the current semantic interface.
-4. Spec/TermAdmission/PointDeclarations.lean and Spec/Rules/Families.lean
-   for declaration steps, including Families/Recursive.lean and
-   Families/Mutual.lean for recursive blocks. Under
-   Spec/TermAdmission, Admitted.lean and Challenge.lean give admitted
-   histories and their comparator claims. Reserved.lean and
-   ReservedFamilies.lean hold the identity records. Translation.lean and
-   PublicAxioms.lean define the public declaration stream and axiom hypothesis.
+1. `Spec/Rules/Term.lean`, `Environment.lean`, `JudgmentRules.lean` and
+   `Judgments.lean` define terms, lookups and core rules.
+2. `Spec/Rules/Families.lean` and `Spec/TermAdmission/PointDeclarations.lean`
+   define family and point steps. `Spec/TermAdmission/Admitted.lean` gives
+   the admission history, with reserved records in `Reserved.lean` and
+   `ReservedFamilies.lean`.
+3. `Spec/CoreSoundness/Translation.lean` translates expressions.
+   `Spec/TermAdmission/Translation.lean` produces con-leche declarations.
+   `PublicAxioms.lean` and `Coverage.lean` give the premises for the public
+   theorems in `Spec/TermAdmission/Challenge.lean`.

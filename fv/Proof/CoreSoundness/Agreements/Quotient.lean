@@ -1,5 +1,5 @@
 /- Identify the reserved eliminator and constructor names for quotient reduction. -/
-import Spec.CoreSoundness.Agreements.Environment
+import Proof.CoreSoundness.Agreements.Environment
 import Spec.Rules.QuotientRows
 
 set_option autoImplicit false

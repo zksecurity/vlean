@@ -1,5 +1,5 @@
 import Spec.Rules.Families.Direct
-import Spec.CoreSoundness.Agreements.Environment
+import Proof.CoreSoundness.Agreements.Environment
 import ConLeche.Semantics.EvalKit
 
 set_option autoImplicit false

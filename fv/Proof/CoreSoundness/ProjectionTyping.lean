@@ -1,5 +1,5 @@
 import Proof.CoreSoundness.FamilyInduction
-import Spec.CoreSoundness.Agreements.ProjectionBodies
+import Proof.CoreSoundness.Agreements.ProjectionBodies
 import Proof.CoreSoundness.Projection
 import Proof.CoreSoundness.ProjectionGuard
 import Proof.CoreSoundness.ProjectionLevels

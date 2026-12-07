@@ -1,11 +1,12 @@
 /- Translate the four expression judgments to con-leche semantics.
 The agreement fields connect abstract declaration facts to stored declarations. -/
 import Spec.Rules.Judgments
-import Spec.CoreSoundness.Agreements.ProjectionBodies
-import Spec.CoreSoundness.Agreements.Structure
-import Spec.CoreSoundness.Agreements.Recursor
-import Spec.CoreSoundness.Agreements.RecursorK
-import Spec.CoreSoundness.Agreements.Quotient
+import Proof.CoreSoundness.ScopeDef
+import Proof.CoreSoundness.Agreements.ProjectionBodies
+import Proof.CoreSoundness.Agreements.Structure
+import Proof.CoreSoundness.Agreements.Recursor
+import Proof.CoreSoundness.Agreements.RecursorK
+import Proof.CoreSoundness.Agreements.Quotient
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness

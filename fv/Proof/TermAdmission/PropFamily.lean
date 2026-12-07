@@ -1,6 +1,6 @@
 import Proof.Families.ExampleTyping
 import Proof.Families.Plain
-import Spec.TermAdmission.Semantics
+import Proof.TermAdmission.Semantics
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.PropFamily

@@ -1,11 +1,19 @@
 /-
-soundness builds a set model for a covered admitted history whose axioms are
-satisfiable in sequence. Each axiom choice can depend on the interpretation
-of the preceding declarations and must allow the later choices. The model
-interprets the resulting valuation and every published type, and supplies
-the core agreements. FullClaims gives
-the semantics of scoped core derivations. The final conjunct rules out
-checking a closed term at the literal type ∀ p : Prop, p.
+Soundness gives a model of con-leche's constantsOf for a covered admitted
+history. The translation preserves declared names and uses positional universe
+names. Each published theorem is a constant whose type has an inhabitant.
+
+The standard axiom predicate checks exact types and canonical prerequisites
+for propext, Classical.choice and Quot.sound. Nonstandard axiom choices range
+over models of the preceding declarations agreeing with earlier choices.
+Each choice must allow the later choices. This ranges over more models than
+just least fixed points. With only standard axioms there is no axiom choice
+premise, and no constant can have type ∀ p : Prop, p.
+
+The model reads declarations as con-leche does. A sorryAx axiom still requires
+a choice even though the reader omits its record. A definition whose value
+mentions sorryAx is read at its type only. Theorems and opaque declarations
+are also read at their types.
 
 Coverage includes ordinary points, the four supported protected definitions
 optParam, outParam, semiOutParam and eagerReduce, and canonical Quot.sound.
@@ -28,10 +36,6 @@ remain unset, and classes 1–14 never occur. All rules requiring one of
 those classes, including the Bool-producing Nat.beq and Nat.ble rows
 and the primitive delta fallbacks, remain conditional in core soundness,
 as do the string rules.
-Sequential ranges over interpretations consistent with earlier choices,
-not only least fixed points. An axiom that is satisfiable only in a least
-model need not satisfy this hypothesis.
-
 familyWitness reaches a block from empty and reads both equations.
 familyEliminationWitness checks a use of the second equation of an admitted
 enumeration. familyAxiomWitness exhibits a satisfiable axiom of a family
@@ -65,6 +69,7 @@ recursive Prop family. binaryTreeEliminationWitness needs both recursive
 calls to check the definition.
 propFamilyWitness exercises a covered Prop family with fields but without
 large elimination. indexedFamilyWitness exercises a covered indexed family.
+mutualFamilyWitness gives a public model of a covered two-member block.
 
 dependentAxiomsWitness chooses P to realize a later axiom of
 type P. universalAxiomCounterexample rules out a choice at ∀ p : Prop, p.
@@ -73,8 +78,8 @@ protectedPointWitness admits each supported protected point and a use of it.
 
 Admission premise not yet implemented in Rust     Rule
 Read canonical Quot.mk                            QuotientStep for Quot.lift
-Authenticate the full standard Quot.sound axiom  Admits.point through Reserved.pointMatches
-Check the stripped annotation is a type            Opens.pi.typed, when changed
+Authenticate the full standard Quot.sound axiom   Admits.point through Reserved.pointMatches
+Check the stripped annotation is a type           Opens.pi.typed, when changed
 Check opened index domains are types               IndexedFormerOpening.indexDomainSorts
 Close equations over recursor universes            FamilyStep.bodies
 Separate recursive fields from later domains and indices  RecursiveConstructor.shape (RecursiveSeparation)
@@ -101,22 +106,28 @@ and assigns the listNil and listCons pins. List is not covered by soundness.
 Char and String require authenticated dependencies not modelled here.
 AutoParam refers to Lean.Syntax and is not one of the four point records.
 -/
-import Spec.TermAdmission.Semantics
+import Spec.TermAdmission.Coverage
 import Spec.TermAdmission.PublicAxioms
-import Spec.CoreSoundness.Claims
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
-open Core Core.Admission CoreSoundness
+open Core Core.Admission
 
 theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
     (coverage : ∀ d ∈ h.declarations, Covered d)
-    (ax : Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty)) :
-    ∃ (a : Nat → List Nat → V) (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
-      Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
-      CoreSoundness.Agreements Γ.1 Γ.2 n E ∧
-      (∀ φ r, CoreSoundness.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
-      ∀ e : Expr, e.fvb = 0 → ¬Core.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by sorry
+    (ax : AxiomHypothesis V h.declarations) :
+    ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+
+theorem soundnessStandard (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
+    (coverage : ∀ d ∈ h.declarations, Covered d)
+    (standard : StandardAxiomsOnly h.declarations) :
+    ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+
+theorem noUniversalType (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
+    (coverage : ∀ d ∈ h.declarations, Covered d)
+    (standard : StandardAxiomsOnly h.declarations)
+    {c : ConLeche.ConstantInfo} (declared : c ∈ ConLeche.constantsOf (translate h.declarations)) :
+    c.type ≠ .forallE (.sort .zero) (.bvar 0) := by sorry
 
 /-- The choice for P allows a later choice at the dependent axiom h. -/
 theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -237,6 +248,13 @@ theorem indexedFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
       h.declarations = [.family b] ∧ b.members = [m] ∧ m.numIndices = 1 ∧
       (∀ d ∈ h.declarations, Covered d) ∧
       AxiomHypothesis V h.declarations ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+
+/-- A mutually recursive block of two families has a public model. -/
+theorem mutualFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
+      h.declarations = [.family b] ∧ b.members.length = 2 ∧ b.recursive = true ∧
+      (∀ d ∈ h.declarations, Covered d) ∧
       ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
 
 /-- Admission authenticates recursive Nat and publishes all three address roles. -/

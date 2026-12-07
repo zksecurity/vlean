@@ -1,5 +1,5 @@
 import Proof.TermAdmission.Ownership
-import Spec.TermAdmission.Semantics
+import Proof.TermAdmission.Semantics
 import Proof.TermAdmission.QuotientModel
 
 set_option autoImplicit false

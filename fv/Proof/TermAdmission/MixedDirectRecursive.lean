@@ -1,5 +1,5 @@
 import Proof.Families.NaturalExample
-import Spec.TermAdmission.Semantics
+import Proof.TermAdmission.Semantics
 
 /-! A direct recursive block whose first constructor `load : Prop → C` has an
 independent field and whose second constructor `next : C → C` is recursive.

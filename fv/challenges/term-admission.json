@@ -3,6 +3,8 @@
   "solution_module": "Proof.TermAdmission.Solution",
   "theorem_names": [
     "VLean.TermAdmission.soundness",
+    "VLean.TermAdmission.soundnessStandard",
+    "VLean.TermAdmission.noUniversalType",
     "VLean.TermAdmission.dependentAxiomsWitness",
     "VLean.TermAdmission.universalAxiomCounterexample",
     "VLean.TermAdmission.standardAxiomsWitness",
@@ -16,6 +18,7 @@
     "VLean.TermAdmission.reservedEqWitness",
     "VLean.TermAdmission.propFamilyWitness",
     "VLean.TermAdmission.indexedFamilyWitness",
+    "VLean.TermAdmission.mutualFamilyWitness",
     "VLean.TermAdmission.reservedNatWitness",
     "VLean.TermAdmission.reservedEqEliminationWitness",
     "VLean.TermAdmission.reservedEqKWitness",

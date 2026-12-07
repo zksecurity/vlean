@@ -84,8 +84,7 @@ configs = {p: read_json(p) for p in sorted(Path("challenges").glob("*.json"))}
 require(configs, "No comparator challenges found")
 require(not any(p.is_symlink() and p.is_dir() for p in Path("Spec").rglob("*")),
         "Symlinked directory under Spec/")
-pending = list(Path("Spec").rglob("*.lean"))
-modules = {".".join(p.with_suffix("").parts): p for p in pending}
+modules = {".".join(p.with_suffix("").parts): p for p in Path("Spec").rglob("*.lean")}
 for path, cfg in configs.items():
     require(set(cfg) == {"challenge_module", "solution_module", "theorem_names", "permitted_axioms"},
             f"{path}: unexpected challenge configuration keys")
@@ -100,7 +99,9 @@ for module, source in modules.items():
     if source.name == "Challenge.lean":
         require(module in covered, f"Missing comparator configuration for {module}")
 
-require(all(p.resolve().is_relative_to(root / "Spec") for p in pending), "Expected trusted sources under Spec/")
+require(all(p.resolve().is_relative_to(root / "Spec") for p in modules.values()),
+        "Expected trusted sources under Spec/")
+pending = [modules[module] for module in sorted(covered)]
 seen = set()
 while pending:
     source = pending.pop().resolve()
@@ -115,6 +116,8 @@ while pending:
                                       env={**os.environ, "LEAN_SRC_PATH": src_path})
     pending.extend(Path(line) for line in imports.splitlines())
 
+unreachable = sorted(str(path) for path in modules.values() if path.resolve() not in seen)
+require(not unreachable, f"Trusted sources outside the challenge import closure: {', '.join(unreachable)}")
 subprocess.run(["lake", "build", "Spec"], check=True)
 # autoParam is absent from the records: it depends on the unsupported Lean.Syntax family.
 # Only this external comparison reads the export format. Large literals use

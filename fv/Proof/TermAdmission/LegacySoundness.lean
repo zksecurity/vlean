@@ -4,7 +4,7 @@ set_option autoImplicit false
 namespace VLean.TermAdmission
 open Core Core.Admission CoreSoundness
 
-theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
+theorem internalSoundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
     (coverage : ∀ d ∈ h.declarations, Covered d)
     (ax : Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty)) :
     ∃ (a : Nat → List Nat → V) (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
