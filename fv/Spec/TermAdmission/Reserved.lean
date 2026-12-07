@@ -5,6 +5,7 @@ A prior index receives a canonical name after its declaration identity matches. 
 import Spec.TermAdmission.QuotientAdmission
 import Spec.CoreSoundness.Translation
 import Spec.TermAdmission.ReservedFamilies
+import ConLeche.Kernel.Basis.Quot
 
 set_option autoImplicit false
 namespace VLean.Core.Admission.Reserved
