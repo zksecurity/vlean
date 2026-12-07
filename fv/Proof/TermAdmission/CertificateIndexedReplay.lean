@@ -313,4 +313,54 @@ theorem replay {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
 
 end NatLe
 
+/-! ## HEq -/
+
+namespace HEq
+open ReservedHEqShape
+
+def refNames : Names :=
+  ⟨fun i => match i with
+    | 0 => heqName
+    | 1 => heqReflName
+    | _ => heqName.str "rec",
+    .num .anonymous⟩
+
+def refCtor : Constructor := ⟨⟨1,heqReflName,reflTypeAt 0⟩,0,reflRhsAt 0 1⟩
+def refMember : Member :=
+  ⟨⟨0,heqName,formerTypeAt⟩,2,[refCtor],⟨2,heqName.str "rec",recTypeAt 0 1⟩,true⟩
+def refBlock : Block := ⟨1,2,[refMember],false,true⟩
+
+set_option maxRecDepth 100000 in
+theorem former : CertificatePrelude.environment.find? (refNames.constant 0) =
+    some (replayFormer refBlock refMember refNames) := by decide +kernel
+
+set_option maxRecDepth 100000 in
+theorem ctorInfo : CertificatePrelude.environment.find? (refNames.constant 1) =
+    some (.ctorInfo (refCtor.translate refNames (familyFormals 1)) 2 0 (refNames.constant 0)) := by decide +kernel
+
+set_option maxRecDepth 100000 in
+theorem recursorInfo : CertificatePrelude.environment.find? (refNames.constant 2) =
+    some (indexedRecursorInfo refBlock refMember refNames) := by decide +kernel
+
+theorem checked : FamilyReads refBlock refMember refNames CertificatePrelude.environment := by
+  refine ⟨former,?_,recursorInfo⟩
+  intro j
+  obtain ⟨j,h⟩ := j
+  match j, h with
+  | 0, _ => exact ctorInfo
+
+theorem recReads {E : Env} (keep : Keeps CertificatePrelude.environment E) :
+    RecReads E.find? (indexedRecursorInfo refBlock refMember refNames) := by
+  unfold indexedRecursorInfo
+  apply recReads_of_rules
+  intro j r hit
+  match j with
+  | 0 =>
+    have same : blockRule refBlock refNames refCtor = r := Option.some.inj hit
+    subst r
+    exact ruleReadsB_of_firstReads (keep _ _ ctorInfo) (by decide +kernel)
+  | k + 1 => contradiction
+
+end HEq
+
 end VLean.TermAdmission.CertificateIndexed
