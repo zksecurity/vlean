@@ -203,4 +203,23 @@ theorem own_of_pass {env : Env} {p : BlockShape} {s : ConLeche.Level}
     obtain ⟨nds, cur, hmemE⟩ := hent (x.cv, x.nF) (groupCtors_mem hctors hcn hC _ hxM)
     exact ⟨_, hmemE, rfl⟩
 
+/-- **The declaration check accepts the block from its certificate and the pass's structural
+scoping**: the own-row reading is derived. -/
+theorem checkDecl_of_cert_structural {env : Env} {block : List ConstantInfo} {np : Nat}
+    {p : BlockShape} {s : ConLeche.Level} {params holes : List ConLeche.Expr} {rd : ClassRead}
+    {Ms : List TargetMajor} {g : ClassGen} {Q : List ProjTable}
+    (cert : BlockCert env block np p s params holes rd Ms g Q) (read : readBlock np block = .ok p)
+    (pins : targetRecPins (m := CheckM) (p.withSort s) block = .ok ())
+    (hwsc : ∀ dep e w, (pureOps .verified).whnf (formerEnv env p s (blockIsRec p)) dep e = .ok w →
+      Expr.WScoped dep e → Expr.WScoped dep w)
+    (hctx : NestCtxOk ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?))
+    (scopes : ∀ sd ∈ classSeeds ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?)
+        holes Ms, ∀ x ∈ sd.1.ds,
+      SeedLeaves ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?) x ∧
+      Expr.WScoped (((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?).hiAt 0) x ∧
+      x.bvarB = 0 ∧ x.fvarB ≤ ((p.withSort s).nestCtx params (formerEnv env p s (blockIsRec p)).find?).hiAt 0) :
+    checkDecl .verified (pureOps .verified) [] env (.indDecl block np) =
+      .ok (env.pushDelta (blockConstants p) Q) :=
+  checkDecl_of_cert cert read pins (own_of_pass cert.pass cert.generator hwsc hctx scopes)
+
 end VLean.FamilySoundness.NestedLiteralOwn
