@@ -49,6 +49,15 @@ def ReadsRestoredFields (c : Compiler) (p : PublicBlock) (shadow : Block) (aux :
     ctor.walked[i]? = some walked → shapes[i]? = some shape →
     ReadsRestoredField c p (restoration c p shadow aux) layout.params ctor.recursiveFields field walked shape
 
+/-- Read the same copied constructor from the same recipe without universe
+simplification. The public walk substitutes levels literally. -/
+def LiteralCopy (c : Compiler) (a : Auxiliary) (k : Nat) : Prop :=
+  ∃ old raw levels args params shifted tail body, a.source.ctors[k]? = some old ∧
+    a.rawCtors[k]? = some raw ∧ params.length = c.publicBlock.numParams ∧ LocalsAfter params 0 ∧
+    CloseLam Abs (apps (.const a.source.former.index levels) args) params a.recipe ∧
+    LInst old.type levels shifted ∧ PiTail shifted args.length tail ∧
+    Inst tail args.reverse 0 body ∧ ClosePi Abs body params raw
+
 /-- Each copy of one source former must give the same reading of each of
 its constructors. This intentionally compares distinct keys even when
 they will not be grouped into the same public class. -/
@@ -60,16 +69,11 @@ def AllCopiedFieldsAgree (c : Compiler) (p : PublicBlock) (shadow : Block)
       layout.members[p.original.members.length+i]? = some ma ∧
       layout.members[p.original.members.length+j]? = some mb ∧
       ma.ctors[k]? = some ca ∧ mb.ctors[k]? = some cb ∧
+      -- added: the positional comparison must not depend on fresh depths.
+      ca.fields.map eraseFieldAnnotations = cb.fields.map eraseFieldAnnotations ∧
+      -- added: the copies compared here also read without level simplification.
+      LiteralCopy c a k ∧ LiteralCopy c b k ∧
       ReadsRestoredFields c p shadow aux layout ca shapes ∧
       ReadsRestoredFields c p shadow aux layout cb shapes
-
-/-- The strengthened certificate keeps the raw compiler and publication
-unchanged. Its extra comparison is over finite term spines and lists. -/
-structure StrengthenedCertificate (roles : Roles) (ann : Nat → Option Nat) (c : Compiler)
-    (p : PublicBlock) (shadow : Block) (layout : MutualLayout) (aux : List Auxiliary) (after : Context) :
-    Prop extends Certificate roles ann c p shadow layout aux after where
-  -- added: the public recursor generator needs agreement of the copied
-  -- recursive-field domains and terminal indices within each class.
-  copiesAgree : AllCopiedFieldsAgree c p shadow layout aux
 
 end VLean.Core.Families.Nested

@@ -20,6 +20,8 @@ inductive HasNestedChecks : {xs : List Declaration} → {Γ : Context} → Admit
   | nested {prior after p c shadow layout aux} {previous : Admits prior c.before}
       {sources names privateNames authentic step}
       (prev : HasNestedChecks previous)
+      -- added: the restored recursive fields of every pair of copies of
+      -- the same old constructor must agree.
       (copiesAgree : AllCopiedFieldsAgree c p shadow layout aux) :
       HasNestedChecks (@Admits.nested prior after p c shadow layout aux previous sources names privateNames
         authentic step)
