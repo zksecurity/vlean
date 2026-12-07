@@ -689,6 +689,63 @@ theorem checkZeroO {G : Context} (s : GoSlots G) :
     (fun _ => unitConvBelow s.below s.recur s.zero s.shapes U resultLevel hrU rfl) rfl (by decide) ⟨rfl,rfl⟩
   exact checkMk s (appMotive z rfl) (typeUnit s) h2 (typeUnitValue s) rfl rfl rfl rfl
 
+
+theorem motiveRed {G : Context} {x : Expr} (hx : x.lbr = 0) :
+    Core.Red G.1 G.2 (.app motiveO x) (prod (.app pp x) (below pp x)) :=
+  Recursive.beta hx (a := N) (b := prod (.app pp (.bvar 0)) (below pp (.bvar 0))) (by decide)
+    ⟨by simp [motiveO,prod,below,Expr.lbr,hx,lbrN'],by simp [Recursive.openOne,prod,below,Expr.lbr,hx]⟩
+
+theorem motiveConv {G : Context} (s : ShapeFacts G) {x : Expr} (hx : x.lbr = 0) (mode : Bool) :
+    Core.DefEq G.1 G.2 (.app motiveO x) (prod (.app pp x) (below pp x)) mode :=
+  baseFull (.defeq_red _ _ _ mode mode false (motiveRed hx) (fun h => nomatch h) (fun _ => rfl)
+    (fun _ => shapeProd s U resultLevel _ _)
+    ⟨by simp [motiveO,prod,below,Expr.lbr,hx,lbrN'],by simp [prod,below,Expr.lbr,hx],by cases mode <;> simp⟩)
+
+theorem motiveConvRev {G : Context} (s : ShapeFacts G) {x : Expr} (hx : x.lbr = 0) :
+    Core.DefEq G.1 G.2 (prod (.app pp x) (below pp x)) (.app motiveO x) true :=
+  baseFull (.defeq_symm _ _ true true (motiveConv s hx true)
+    ⟨by simp [prod,below,Expr.lbr,hx],by simp [motiveO,prod,below,Expr.lbr,hx,lbrN'],.inr rfl⟩)
+
+theorem zeroConv {G : Context} (s : GoSlots G) :
+    Core.DefEq G.1 G.2 (prod (.app pp Z) unitType) (.app motiveO Z) true := by
+  have tail : Core.DefEq G.1 G.2 (prod (.app pp Z) (below pp Z)) (prod (.app pp Z) unitType) true :=
+    baseFull (.defeq_app _ _ _ _ true true (fun h => (h rfl).elim)
+      (fun _ => belowZeroConv s.below s.recur s.zero s.shapes U resultLevel hrU rfl)
+      (shapeProd s.shapes U resultLevel _ _) (shapeProd s.shapes U resultLevel _ _)
+      ⟨by simp [prod,below,Expr.lbr,lbrZ'],by simp [prod,unitType,Expr.lbr,lbrZ'],.inr rfl⟩)
+  have fwd : Core.DefEq G.1 G.2 (.app motiveO Z) (prod (.app pp Z) unitType) true :=
+    baseFull (.defeq_red _ _ _ true true true (motiveRed rfl) (fun _ => tail) (fun h => nomatch h)
+      (fun h => nomatch h) ⟨by simp [motiveO,prod,below,Expr.lbr,lbrN',lbrZ'],by simp [prod,unitType,Expr.lbr,lbrZ'],.inr rfl⟩)
+  exact baseFull (.defeq_symm _ _ true true fwd
+    ⟨by simp [prod,unitType,Expr.lbr,lbrZ'],by simp [motiveO,prod,below,Expr.lbr,lbrN',lbrZ'],.inr rfl⟩)
+
+def succT : Expr := .pi N (.pi (prod (.app pp (.bvar 0)) (below pp (.bvar 0)))
+  (prod (.app pp (.app S (.bvar 1))) (prod (.app pp (.bvar 1)) (below pp (.bvar 1)))))
+
+theorem checkSuccO {G : Context} (s : GoSlots G) : Core.Check G.1 G.2 succO succT := by
+  let x := Expr.fvar 3 N
+  let P := prod (.app pp x) (below pp x)
+  let h := Expr.fvar 4 P
+  have hx : Core.Check G.1 G.2 x N := natLocal 3
+  have hSx := checkSucc' s hx rfl
+  have hP : Core.Check G.1 G.2 P carrier := checkProd s (appMotive hx rfl) (typeBelow s hx rfl) rfl rfl
+  have hh : Core.Check G.1 G.2 h P := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have f1 := appCheck (Γ := G) (A := N) (B := .pi (below pp (.bvar 0)) (.app pp (.bvar 1)))
+    (f := ff) checkFF hSx rfl (by decide) ⟨rfl,rfl⟩
+  have f2 := appCheckC (Γ := G) (A := below pp (.app S x)) (A' := P) (B := .app pp (.app S x)) f1 hh
+    (fun _ => succConvBelow s.below s.recur s.fam s.shapes U resultLevel hrU rfl 3) rfl (by decide) ⟨rfl,rfl⟩
+  have mkc := checkMk s (a := .app pp (.app S x)) (b := P) (c := .app (.app ff (.app S x)) h) (d := h)
+    (appMotive hSx rfl) hP f2 hh rfl rfl rfl rfl
+  have inner := lamCheck (Γ := G) (d := 4) (D := P)
+    (b := mk (.app pp (.app S x)) P (.app (.app ff (.app S x)) (.bvar 0)) (.bvar 0))
+    (T := prod (.app pp (.app S x)) P) hP mkc (by decide) ⟨rfl,rfl⟩ (by simp [agrees,prod,below,mk,N,Z,S,P,x]) (by decide)
+  exact lamCheck (Γ := G) (d := 3) (D := N)
+    (b := .lam (prod (.app pp (.bvar 0)) (below pp (.bvar 0)))
+      (mk (.app pp (.app S (.bvar 1))) (prod (.app pp (.bvar 1)) (below pp (.bvar 1)))
+        (.app (.app ff (.app S (.bvar 1))) (.bvar 0)) (.bvar 0)))
+    (T := .pi P (prod (.app pp (.app S x)) P)) (typeNat s) inner (by decide) ⟨rfl,rfl⟩
+    (by simp [agrees,prod,below,N,Z,S,P,x]) (by decide)
+
 end Typing
 
 end VLean.TermAdmission.NatAddGo
