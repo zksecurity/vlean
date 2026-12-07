@@ -385,4 +385,51 @@ theorem opensReflHEq {ann : Nat → Option Nat} {Γ : Context} {f : Nat} {w : Le
         · cases bad
     · cases bad
 
+/-! ## The shape theorem -/
+
+theorem oneLeOfNotZero {l : Level} (h : l.isZero = false) : 1 ≤ value (fun _ => 1) l := by
+  induction l with
+  | zero => simp [Level.isZero] at h
+  | param => simp [value]
+  | succ a ih => simp [value]
+  | max a b iha ihb =>
+    simp only [Level.isZero,Bool.and_eq_false_iff] at h
+    simp only [value]
+    rcases h with h | h
+    · have := iha h; omega
+    · have := ihb h; omega
+  | imax a b iha ihb =>
+    simp only [Level.isZero] at h
+    have := ihb h
+    simp only [value]
+    split <;> omega
+
+/-- A block level that agrees with zero is zero. -/
+theorem isZeroOfZero {l : Level} (same : BlockLevel .zero l) : l.isZero = true := by
+  cases hz : l.isZero with
+  | true => rfl
+  | false =>
+    have h := BlockLevel.eval same ⟨fun _ => .anonymous,fun _ => .anonymous⟩ (fun _ => 1)
+    rw [readLevel,readLevel] at h
+    have := oneLeOfNotZero hz
+    simp only [value] at h
+    omega
+
+theorem appsConstApp {c : Nat} {us : List Level} {xs : List Expr} {g x : Expr}
+    (h : apps (.const c us) xs = .app g x) : ∃ ys, xs = ys ++ [x] ∧ apps (.const c us) ys = g := by
+  rcases List.eq_nil_or_concat xs with rfl | ⟨ys,y,rfl⟩
+  · simp [apps] at h
+  · simp only [apps,List.concat_eq_append,List.foldl_append,List.foldl_nil] at h
+    obtain ⟨h1,h2⟩ := Expr.app.inj h
+    exact ⟨ys,by rw [h2]; simp,h1⟩
+
+theorem appsConstFour {c : Nat} {us : List Level} {xs : List Expr} {a b d e : Expr}
+    (h : apps (.const c us) xs = .app (.app (.app (.app (.const c us) a) b) d) e) : xs = [a,b,d,e] := by
+  obtain ⟨y1,rfl,h1⟩ := appsConstApp h
+  obtain ⟨y2,rfl,h2⟩ := appsConstApp h1
+  obtain ⟨y3,rfl,h3⟩ := appsConstApp h2
+  obtain ⟨y4,rfl,h4⟩ := appsConstApp h3
+  have := (NaturalGeneral.appsConst (f := .const c us) (xs := y4) (c := c) (us := us) h4)
+  simp [this.1]
+
 end VLean.TermAdmission.ReservedHEqShape
