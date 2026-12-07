@@ -7,8 +7,9 @@ the core agreements. FullClaims gives
 the semantics of scoped core derivations. The final conjunct rules out
 checking a closed term at the literal type ∀ p : Prop, p.
 
-Coverage includes ordinary points and the four supported protected points
-optParam, outParam, semiOutParam and eagerReduce. It includes authenticated
+Coverage includes ordinary points, the four supported protected definitions
+optParam, outParam, semiOutParam and eagerReduce, and canonical Quot.sound.
+It includes authenticated
 Eq, Bool and Nat, the four quotient steps, and families without protected entries,
 including the indexed, empty, direct, direct recursive and general recursive
 single-member cases and mutual blocks. Mutual admission is witnessed in
@@ -89,7 +90,7 @@ store.rs::slot_air in crates/vlean-circuit by inspection at
 e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845, without a differential CI check.
 crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
 verify.py compares the explicit point records and family identities against
-tests/lean/*.ndjson, checks Eq and Nat against con-leche's kernel pins, and
+tests/lean/*.ndjson, checks Eq, Nat and Quot.sound against con-leche's kernel pins, and
 runs comparator. Bool and Eq identities are reachable by admission.
 The Nat witnesses reach its structural identity through recursive admission.
 List's structural identity is reachable through general recursive admission,
