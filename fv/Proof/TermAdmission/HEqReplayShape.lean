@@ -432,4 +432,109 @@ theorem appsConstFour {c : Nat} {us : List Level} {xs : List Expr} {a b d e : Ex
   have := (NaturalGeneral.appsConst (f := .const c us) (xs := y4) (c := c) (us := us) h4)
   simp [this.1]
 
+theorem heqShape {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b : Block} {m : Member}
+    {c : Constructor} (family : IndexedMember roles ann before b m) (ident : HEqIdentity b m c) :
+    b.large = true ∧ m.numIndices = 2 ∧ m.isK = true ∧ c.numFields = 0 ∧
+      m.recursor.type = recTypeAt m.former.index c.index ∧ c.rhs = reflRhsAt m.former.index c.index := by
+  obtain ⟨result,l,ps,is,pds,ids,minors,motiveDepth,majorDepth,shifted,terminal,motiveType,erasure,
+    opening,elim,nm,ne,constructors,rec⟩ := family.shape
+  have uni : universes b.numUniverses b.large.toNat = [.param b.large.toNat] := by
+    simp [universes,ident.universes]
+  have shift := opening.shift
+  rw [ident.former,uni] at shift
+  have shiftEq := linstFormer shift
+  have tele := opening.telescope
+  rw [shiftEq] at tele
+  obtain ⟨dA,dB,iA,iB,hxs,_,hterm⟩ := opensFormerHEq tele opening.resultSort
+  have ps2 : ps.length = 2 := opening.paramCount.trans ident.params
+  obtain ⟨p1,p2,rfl⟩ : ∃ a c, ps = [a,c] := by
+    match ps, ps2 with
+    | [a,c], _ => exact ⟨a,c,rfl⟩
+  simp only [List.cons_append,List.nil_append,List.cons.injEq] at hxs
+  obtain ⟨rfl,rfl,his⟩ := hxs
+  subst his
+  have numIdx : m.numIndices = 2 := opening.indexCount.symm
+  have resultEq : result = .zero := by
+    have r := opening.resultSort
+    rw [hterm] at r
+    rcases r with r | r
+    · exact (Expr.sort.inj r).symm
+    · exact (Core.Examples.Inversion.noSort r).elim
+  have one : m.ctors.length = 1 := by rw [ident.ctors]; rfl
+  obtain ⟨x,rfl⟩ : ∃ a, minors = [a] := List.length_eq_one_iff.mp (nm.trans one)
+  obtain ⟨e,rfl⟩ : ∃ a, erasure = [a] := List.length_eq_one_iff.mp (ne.trans one)
+  have cert := constructors 0 c x e (by simp [ident.ctors]) rfl rfl
+  obtain ⟨_,shC,fieldsC,pdsC,domsC,riC,minorDepth,minorType,sortsC,openC,fsorts,minorC,_⟩ := cert
+  have shiftC := openC.shift
+  rw [ident.ctorType,uni] at shiftC
+  have shEqC := linstRefl shiftC
+  have teleC := openC.telescope
+  rw [shEqC,uni] at teleC
+  obtain ⟨d1,X1,d2,X2,hxsC,_,hzC⟩ := opensReflHEq teleC
+  simp only [List.cons_append,List.nil_append,List.cons.injEq] at hxsC
+  obtain ⟨⟨rfl,rfl⟩,⟨rfl,rfl⟩,hfC⟩ := hxsC
+  have fieldsNeq : fieldsC = [] := hfC
+  subst fieldsNeq
+  have numFields : c.numFields = 0 := by simpa using openC.fieldCount.symm
+  have riEq : riC = [.fvar dA (.sort (.param b.large.toNat)),.fvar dB (.fvar dA (.sort (.param b.large.toNat)))] := by
+    have := appsConstFour hzC
+    simp only [List.cons_append,List.nil_append,List.cons.injEq] at this
+    exact this.2.2
+  subst riEq
+  have erased : e = true := by
+    have := fsorts.visible
+    simpa using this
+  have large : b.large = true := by
+    rw [elim.large]; simp [ident.ctors,erased]
+  have isK : m.isK = true := by
+    rw [elim.isK]
+    have z := isZeroOfZero (resultEq ▸ opening.sameLevel)
+    simp [ident.ctors,z,numFields]
+  have k : b.large.toNat = 1 := by simp [large]
+  have uni1 : universes b.numUniverses b.large.toNat = [.param 1] := by simp [universes,ident.universes,k]
+  have uni1' : universes b.numUniverses 1 = [.param 1] := by simp [universes,ident.universes]
+  have mnTypeEq := NaturalGeneral.ClosePi.raw minorC.typeShape
+  have rhsRaw := NaturalGeneral.CloseLam.raw minorC.equationBody
+  have mEq := minorC.localExpr
+  subst mEq
+  simp only [uni1,k,uni1'] at mnTypeEq rhsRaw rec
+  have order := rec.localOrder
+  obtain ⟨_,_,e1,o1,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [_,_,_,_,_,_]) order
+  obtain ⟨_,_,e2,o2,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [_,_,_,_,_]) order
+  obtain ⟨_,_,e3,o3,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [_,_,_,_]) order
+  obtain ⟨_,_,e4,o4,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [_,_,_]) order
+  obtain ⟨_,_,e5,o5,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [_,_]) order
+  obtain ⟨_,_,e6,o6,_,_⟩ := NaturalGeneral.LocalsAfter.snoc (p := [_]) order
+  cases e1; cases e2; cases e3; cases e4; cases e5; cases e6
+  simp only [arrayFvb,Expr.fvb,List.foldr_cons,List.foldr_nil] at o1 o2 o3 o4 o5 o6
+  have h1 : dA < dB := by omega
+  have h2 : dB < motiveDepth := by omega
+  have h3 : motiveDepth < minorDepth := by omega
+  have h4 : minorDepth < iA := by omega
+  have h5 : iA < iB := by omega
+  have h6 : iB < majorDepth := by omega
+  have d1 : iA ≠ dA := by omega
+  have d2 : iA ≠ dB := by omega
+  have d3 : iB ≠ dA := by omega
+  have d4 : iB ≠ dB := by omega
+  have motEq : motiveType = motTy m.former.index dA dB := by
+    have h := NaturalGeneral.ClosePi.raw rec.motiveShape
+    simp only [large,uni1,k,uni1'] at h
+    have ne5 : iA ≠ iB := by omega
+    have ne5' : iB ≠ iA := by omega
+    rw [h]
+    simp [closePiRaw,apps,abstractLocal,motTy,heqApp,aV,bV,iAV,iBV,sortV,d1,d2,d3,d4,ne5,ne5',Ne.symm d1,
+      Ne.symm d2,Ne.symm d3,Ne.symm d4]
+  subst motEq
+  have mnTypeEq' : minorType = reflMinorTy m.former.index c.index dA dB motiveDepth := by
+    rw [mnTypeEq]
+    simp [closePiRaw,apps,reflMinorTy,motV,aV,bV,sortV]
+  subst mnTypeEq'
+  refine ⟨large,numIdx,isK,numFields,?_,?_⟩
+  · have raw := NaturalGeneral.ClosePi.raw rec.typeShape
+    rw [raw]
+    exact recClose m.former.index c.index dA dB motiveDepth minorDepth iA iB majorDepth h1 h2 h3 h4 h5 h6
+  · rw [rhsRaw]
+    exact reflClose m.former.index c.index dA dB motiveDepth minorDepth h1 h2 h3
+
 end VLean.TermAdmission.ReservedHEqShape
