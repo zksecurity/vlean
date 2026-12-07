@@ -115,8 +115,10 @@ crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
 verify.py compares the explicit point records and family identities against
 tests/lean/*.ndjson, checks Eq, Nat and Quot.sound against con-leche's kernel pins, and
 runs comparator. It regenerates the arithmetic address closure from NatArithmetic.ndjson
-and compares shared cones in LiteralAdmission.ndjson. The Rust pin test hashes the
-same fixtures (vlean-cli/tests/workflow.rs:1918–1934,2343–2360).
+and compares shared cones in LiteralAdmission.ndjson. The existing handwritten
+identities take precedence over their copies in that generated closure.
+The Rust pin test hashes the same fixtures (vlean-cli/tests/workflow.rs:1918–1934,2343–2360)
+and runs in the workspace test job (.github/workflows/ci.yml:67–80).
 Theorem proofs are not address fields (vlean-hash/src/lib.rs:346–349).
 The recursor name is checked separately (vlean-circuit/src/rule/family.rs:638–644
 and rule/inductive.rs:166–172). Bool and Eq identities are reachable by admission.
