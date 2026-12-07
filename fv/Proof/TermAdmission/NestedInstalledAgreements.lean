@@ -763,4 +763,52 @@ theorem ctor_unique {roles ann c p shadow layout aux after}
   obtain rfl := Option.some.inj (hj.symm.trans hj')
   exact ⟨rfl,rfl⟩
 
+
+theorem Installed.pushed_find {n E₀ E p shape} (h : Installed n E₀ E p shape) {ci : ConLeche.ConstantInfo}
+    (hci : ci ∈ ConLeche.blockConstants shape) : E.find? ci.name = some ci := by
+  rw [h.pushes]
+  exact VLean.FamilySoundness.NestedCheckedInstall.find?_pushDelta_self h.constNames hci
+
+/-- The constructors of a certified block are stored exactly as the recogniser read them. -/
+theorem Installed.ctor_hit {n E₀ E p shape} (h : Installed n E₀ E p shape) {m : Member} {d : Constructor}
+    (hm : m ∈ p.original.members) (hd : d ∈ m.ctors) :
+    E.find? (n.constant d.index) = some (.ctorInfo (d.toConstant.translate n (familyFormals p.original.numUniverses))
+      p.original.numParams d.numFields (n.constant m.former.index)) := by
+  obtain ⟨i,hi⟩ := List.getElem?_of_mem hm
+  obtain ⟨j,hj⟩ := List.getElem?_of_mem hd
+  obtain ⟨ms,hms,hdecl,hcvT,hctors⟩ := h.al.members i m hi
+  have hcj : ms.ctors[j]? = some (d.toConstant.translate n (familyFormals p.original.numUniverses),d.numFields) := by
+    rw [hctors]; simp [hj]
+  have mem : ConLeche.ConstantInfo.ctorInfo (d.toConstant.translate n (familyFormals p.original.numUniverses))
+      shape.nP d.numFields ms.cvT.name ∈ ConLeche.blockConstants shape := by
+    unfold ConLeche.blockConstants
+    refine List.mem_append_left _ (List.mem_append_right _ ?_)
+    unfold ConLeche.blockCtors ConLeche.BlockShape.ctorGroups
+    refine List.mem_flatMap.mpr ⟨(ms.cvT.name,ms.ctors),List.mem_map.mpr ⟨ms,List.mem_of_getElem? hms,rfl⟩,?_⟩
+    exact List.mem_map.mpr ⟨_,List.mem_of_getElem? hcj,rfl⟩
+  have hit := h.pushed_find mem
+  have pname : ms.cvT.name = n.constant m.former.index := by rw [hcvT,hdecl]; rfl
+  rw [pname,h.al.nP] at hit
+  exact hit
+
+/-- The formers likewise, with their recorded capabilities. -/
+theorem Installed.former_hit {n E₀ E p shape} (h : Installed n E₀ E p shape) {i : Nat} {m : Member}
+    (hi : p.original.members[i]? = some m) :
+    ∃ ms, shape.members[i]? = some ms ∧ ms.declared = m.former.translate n (familyFormals p.original.numUniverses) ∧
+      E.find? (n.constant m.former.index) =
+        some (.indInfo ms.declared (ConLeche.blockCapsAt shape i (ConLeche.blockIsRec shape))) := by
+  obtain ⟨ms,hms,hdecl,hcvT,hctors⟩ := h.al.members i m hi
+  have mem : ConLeche.ConstantInfo.indInfo ms.declared (ConLeche.blockCapsAt shape i (ConLeche.blockIsRec shape)) ∈
+      ConLeche.blockConstants shape := by
+    unfold ConLeche.blockConstants
+    refine List.mem_append_left _ (List.mem_append_left _ ?_)
+    unfold ConLeche.blockFormers
+    refine List.mem_map.mpr ⟨(ms.declared,i),?_,rfl⟩
+    exact List.mk_mem_zipIdx_iff_getElem?.mpr (by simp [hms])
+  have hit := h.pushed_find mem
+  refine ⟨ms,hms,hdecl,?_⟩
+  have named : ms.declared.name = n.constant m.former.index := by rw [hdecl]; rfl
+  rw [← named]
+  exact hit
+
 end VLean.TermAdmission.NestedAgreements
