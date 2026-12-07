@@ -400,7 +400,7 @@ private theorem keyUnique {l : List (Nat × ConLeche.Name)} (nd : (l.map Prod.sn
     · subst p; exact (nd.1 (List.mem_map.mpr ⟨_,a,rfl⟩)).elim
     · exact ih nd.2 a b
 
-private def rootNumber : ConLeche.Name → Nat
+def rootNumber : ConLeche.Name → Nat
   | .anonymous => 0
   | .str p _ => rootNumber p
   | .num p k => match p with
@@ -658,5 +658,41 @@ theorem historyNamesNestedUnreserved {xs Γ p i k} (h : Admits xs Γ)
   · have eq := zero _ (List.contains_iff_mem.mp nonres)
     rw [rootNumber_scoped] at eq
     simp [nestedNameRoot] at eq
+
+/-- The same root keeps the nested recursors off the kernel's reserved recursor names (the literal
+guards' slots, the certified `Nat` operations and `Bool`). -/
+theorem historyNamesNestedUnreservedRec {xs Γ p i k} (h : Admits xs Γ)
+    (seen : Declaration.nested p ∈ xs) (present : (i,k) ∈ (Declaration.nested p).constants)
+    (aux : List ConLeche.Name) :
+    ConLeche.reservedRecName ((historyNames xs aux).constant i) = false := by
+  have zeroLit : ∀ a ∈ ConLeche.litGuardNames, rootNumber a = 0 := by decide
+  have zeroOp : ∀ a ∈ ConLeche.natOpNames, rootNumber a = 0 := by decide
+  have zeroDiv : ∀ a ∈ ConLeche.natDivModNames, rootNumber a = 0 := by decide
+  have zeroBool : rootNumber ConLeche.boolName = 0 ∧ rootNumber ConLeche.boolTrueName = 0 ∧
+      rootNumber ConLeche.boolFalseName = 0 := by decide
+  rw [historyNamesNested h seen present aux]
+  have root : rootNumber (scopeNestedName (nestedNameRoot xs aux) k) ≠ 0 := by
+    rw [rootNumber_scoped]; simp [nestedNameRoot]
+  generalize scopeNestedName (nestedNameRoot xs aux) k = nm at root
+  have hne : ∀ a, rootNumber a = 0 → (nm == a) = false := by
+    intro a ha
+    cases hb : (nm == a)
+    · rfl
+    · exact absurd (by rw [beq_iff_eq.mp hb]; exact ha) root
+  have c1 : ConLeche.litGuardNames.contains nm = false := by
+    cases hc : ConLeche.litGuardNames.contains nm
+    · rfl
+    · exact absurd (zeroLit nm (List.contains_iff_mem.mp hc)) root
+  have c2 : ConLeche.natOpNames.contains nm = false := by
+    cases hc : ConLeche.natOpNames.contains nm
+    · rfl
+    · exact absurd (zeroOp nm (List.contains_iff_mem.mp hc)) root
+  have c3 : ConLeche.natDivModNames.contains nm = false := by
+    cases hc : ConLeche.natDivModNames.contains nm
+    · rfl
+    · exact absurd (zeroDiv nm (List.contains_iff_mem.mp hc)) root
+  unfold ConLeche.reservedRecName
+  rw [c1, c2, c3, hne _ zeroBool.1, hne _ zeroBool.2.1, hne _ zeroBool.2.2]
+  rfl
 
 end VLean.TermAdmission
