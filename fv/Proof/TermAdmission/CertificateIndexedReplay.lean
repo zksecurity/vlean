@@ -509,6 +509,47 @@ theorem recReads {E : Env} (keep : Keeps CertificatePrelude.environment E) :
   intro j r hit
   contradiction
 
+open FalseReplay in
+/-- The ordinary iota comparands and the closed recursor type of an admitted False. -/
+theorem arms {roles : Roles} {ann : Nat → Option Nat} {Γ Δ : Context} {b : Block} {m : Member}
+    (step : FamilyStep roles ann Γ b Δ) (one : b.members = [m]) (idn : Identity b m) (n : Names) :
+    MajorReplay b m n ∧ m.recursor.type.fvb = 0 := by
+  cases step with
+  | nonrecursive m' family _ _ _ types _ =>
+    have eq : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    subst m'
+    obtain ⟨o⟩ := family.frame
+    exact ⟨o.comparands one n,(types _ (recEntry one)).1⟩
+  | empty m' family _ _ _ types =>
+    have eq : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    subst m'
+    have indexed := family.toIndexed ann (by rw [idn.arity,idn.type]; exact ⟨rfl,rfl,by decide⟩)
+    obtain ⟨o⟩ := indexed.frame
+    exact ⟨o.comparands one n,(types _ (recEntry one)).1⟩
+  | recursive m' family =>
+    have eq : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    subst m'
+    obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,flags,_,_,_,_,count,flag,_,_⟩ := family.shape
+    have empty : flags = [] := List.length_eq_zero_iff.mp (by simpa [idn.ctors] using count)
+    rw [empty,family.recursive] at flag
+    contradiction
+  | direct m' family =>
+    have eq : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    subst m'
+    have h := family.nonempty
+    rw [idn.ctors] at h
+    contradiction
+  | directRecursive m' family =>
+    have eq : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    subst m'
+    have h := family.nonempty
+    rw [idn.ctors] at h
+    contradiction
+  | «mutual» _ family =>
+    have h := family.several
+    rw [one] at h
+    simp at h
+
 end False
 
 end VLean.TermAdmission.CertificateIndexed
