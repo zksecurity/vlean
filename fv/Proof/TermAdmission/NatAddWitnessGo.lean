@@ -99,6 +99,7 @@ variable {G : Context}
 
 theorem lbrN' : N.lbr = 0 := rfl
 theorem lbrZ' : Z.lbr = 0 := rfl
+theorem lbrS' : S.lbr = 0 := rfl
 private theorem lbrN : N.lbr = 0 := rfl
 
 private theorem openBelow (v : Expr) {a : Expr} {k : Nat} (h : a.lbr ≤ k) : Recursive.openOne v k a = a := by
@@ -339,6 +340,71 @@ theorem belowResidual {G : Context} (b : BelowFacts G) (f : RecFacts G) (fam : F
     ⟨by simp [belowAt,Expr.lbr,hp,lbrN'],by simp [residualAt,Expr.lbr,cb,lbrN'],.inr rfl⟩)
 
 end Reduction
+
+/-! ## Conversions -/
+
+section Conversions
+
+/-- Head facts for the product and unit types. -/
+structure ShapeFacts (G : Context) : Prop where
+  prodElim : G.1.eliminator 7 = false
+  prodClass : G.1.natOpClass 7 = 0
+  unitElim : G.1.eliminator 4 = false
+  unitClass : G.1.natOpClass 4 = 0
+
+theorem shapeConst {G : Context} {e : Expr} {c : Nat} {us : List Level} {args : List Expr}
+    (sp : Spine e (.const c us) args) (el : G.1.eliminator c = false) (cl : G.1.natOpClass c = 0) :
+    Shape G.1 e :=
+  .shape_const e c us args sp el (fun h => absurd cl h) (fun h => by rw [cl] at h; cases h)
+
+theorem shapeProd {G : Context} (s : ShapeFacts G) (u r : Level) (a b : Expr) :
+    Shape G.1 (prodAt u r a b) :=
+  shapeConst (spine 7 [u,r] [a,b]) s.prodElim s.prodClass
+
+theorem shapeUnit {G : Context} (s : ShapeFacts G) (r : Level) : Shape G.1 (.const 4 [r]) :=
+  shapeConst (spine 4 [r] []) s.unitElim s.unitClass
+
+variable {G : Context}
+
+/-- Nat.below at zero converts to PUnit. -/
+theorem belowZeroConv (b : BelowFacts G) (f : RecFacts G) (z : ZeroFacts G) (sh : ShapeFacts G)
+    (u r : Level) (hr : LInstLS resultLevel [u] r) {p : Expr} (hp : p.lbr = 0) :
+    Core.DefEq G.1 G.2 (belowAt u p Z) (.const 4 [r]) true :=
+  baseFull (.defeq_red _ _ _ true true false (belowZero b f z u r hr hp) (fun h => nomatch h)
+    (fun _ => rfl) (fun _ => shapeUnit sh r) ⟨by simp [belowAt,Expr.lbr,hp,lbrZ'],rfl,.inr rfl⟩)
+
+theorem unitConvBelow (b : BelowFacts G) (f : RecFacts G) (z : ZeroFacts G) (sh : ShapeFacts G)
+    (u r : Level) (hr : LInstLS resultLevel [u] r) {p : Expr} (hp : p.lbr = 0) :
+    Core.DefEq G.1 G.2 (.const 4 [r]) (belowAt u p Z) true :=
+  baseFull (.defeq_symm _ _ true true (belowZeroConv b f z sh u r hr hp)
+    ⟨rfl,by simp [belowAt,Expr.lbr,hp,lbrZ'],.inr rfl⟩)
+
+/-- Nat.below at a successor converts to the product of the motive and Nat.below. -/
+theorem belowSuccConv (b : BelowFacts G) (f : RecFacts G) (fam : FamilyFacts G) (sh : ShapeFacts G)
+    (u r : Level) (hr : LInstLS resultLevel [u] r) {p : Expr} (hp : p.lbr = 0) (i : Nat) :
+    Core.DefEq G.1 G.2 (belowAt u p (.app S (.fvar i N)))
+      (prodAt u r (.app p (.fvar i N)) (belowAt u p (.fvar i N))) true := by
+  have cb : (branchAt u r p).lbr = 0 := by simp [branchAt,Expr.lbr,hp,lbrN']
+  have lbrS : S.lbr = 0 := rfl
+  have tail : Core.DefEq G.1 G.2 (prodAt u r (.app p (.fvar i N)) (residualAt u r p (.fvar i N)))
+      (prodAt u r (.app p (.fvar i N)) (belowAt u p (.fvar i N))) true :=
+    baseFull (.defeq_app _ _ _ _ true true (fun h => (h rfl).elim)
+      (fun _ => baseFull (.defeq_symm _ _ true true (belowResidual b f fam u r hr hp i)
+        ⟨by simp [residualAt,Expr.lbr,cb,lbrN'],by simp [belowAt,Expr.lbr,hp],.inr rfl⟩))
+      (shapeProd sh u r _ _) (shapeProd sh u r _ _)
+      ⟨by simp [prodAt,residualAt,Expr.lbr,cb,hp,lbrN'],by simp [prodAt,belowAt,Expr.lbr,hp],.inr rfl⟩)
+  exact baseFull (.defeq_red _ _ _ true true true
+    (belowSuccFvar b f u r hr hp i N) (fun _ => tail) (fun h => nomatch h)
+    (fun h => nomatch h) ⟨by simp [belowAt,Expr.lbr,hp,lbrS],by simp [prodAt,belowAt,Expr.lbr,hp],.inr rfl⟩)
+
+theorem succConvBelow (b : BelowFacts G) (f : RecFacts G) (fam : FamilyFacts G) (sh : ShapeFacts G)
+    (u r : Level) (hr : LInstLS resultLevel [u] r) {p : Expr} (hp : p.lbr = 0) (i : Nat) :
+    Core.DefEq G.1 G.2 (prodAt u r (.app p (.fvar i N)) (belowAt u p (.fvar i N)))
+      (belowAt u p (.app S (.fvar i N))) true :=
+  baseFull (.defeq_symm _ _ true true (belowSuccConv b f fam sh u r hr hp i)
+    ⟨by simp [prodAt,belowAt,Expr.lbr,hp],by simp [belowAt,Expr.lbr,hp,lbrS'],.inr rfl⟩)
+
+end Conversions
 
 /-! ## The exact point
 
