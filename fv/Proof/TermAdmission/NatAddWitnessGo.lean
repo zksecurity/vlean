@@ -843,6 +843,51 @@ theorem typeConversion {G : Context} (s : GoSlots G) :
     (plugCorrect _ rfl _ 0 (by decide)) (plugCorrect _ rfl _ 0 (by decide))
     (fun _ => l1) ⟨rfl,rfl,.inl rfl⟩))
 
+
+theorem goStep {G : Context} (s : GoSlots G) {prior : List Declaration} (fresh : Fresh G goPoint.index) :
+    PointStep (fun p => p.name ∈ Reserved.protectedNames → Reserved.pointMatches (canonical prior) p = true)
+      G goPoint (publishPoint G goPoint) := by
+  obtain ⟨u,ht⟩ := formed s
+  refine .admit fresh (fun h => ((by decide : goPoint.name ∉ Reserved.protectedNames) h).elim)
+    ⟨rfl,rfl,by decide⟩ u ht ?_ ?_
+  · intro w e
+    have same : goValue = w := Option.some.inj e
+    subst w
+    exact ⟨⟨rfl,rfl,by decide⟩,_,checkedBody s,typeConversion s⟩
+  · intro _ h
+    contradiction
+
 end Typing
+
+
+/-! ## Around the step -/
+
+def goName : ConLeche.Name := (ConLeche.natName.str "brecOn").str "go"
+
+theorem goNew {prior : List Declaration}
+    (absent : ∀ prev ∈ prior, ∀ old ∈ prev.constants, old.2 ≠ goName) :
+    NewNames prior (.point goPoint) := by
+  intro c hc prev hp old ho
+  obtain rfl : c = (13,goName) := List.mem_singleton.mp hc
+  exact (absent prev hp old ho).symm
+
+/-- After the step, index 13 has `Nat.brecOn.go`'s type at one universe. -/
+theorem goAfter (before : Context) : (publishPoint before goPoint).1.constType 13 1 goType 0 :=
+  .inr ⟨rfl,rfl,rfl⟩
+
+theorem ZeroFacts.point {G : Context} (h : ZeroFacts G) (d : Point) (h1 : d.index ≠ 1) (h3 : d.index ≠ 3) :
+    ZeroFacts (publishPoint G d) := by
+  refine ⟨?_,?_,?_,?_,?_,?_,?_⟩ <;>
+    simp [publishPoint,publish,Ne.symm h1,Ne.symm h3,h.kindCtor,h.privCtor,h.privRhs,h.recItem,h.ctorOf,
+      h.ctorData,h.notSucc]
+
+theorem FamilyFacts.point {G : Context} (h : FamilyFacts G) (d : Point) (h0 : d.index ≠ 0) :
+    FamilyFacts (publishPoint G d) := by
+  refine ⟨?_,?_,?_⟩ <;> simp [publishPoint,publish,Ne.symm h0,h.isInd,h.priv,h.indData]
+
+theorem ShapeFacts.point {G : Context} (h : ShapeFacts G) (d : Point) (h4 : d.index ≠ 4) (h7 : d.index ≠ 7) :
+    ShapeFacts (publishPoint G d) := by
+  refine ⟨?_,?_,?_,?_⟩ <;> simp [publishPoint,publish,Ne.symm h4,Ne.symm h7,h.prodElim,h.prodClass,
+    h.unitElim,h.unitClass]
 
 end VLean.TermAdmission.NatAddGo
