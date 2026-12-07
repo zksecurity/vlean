@@ -101,4 +101,55 @@ theorem reachesBle : Admits blePrior bleContext :=
   .point reachesBleHelper (freshName (by decide))
     (NatBlePoint.step bleSlots bleAuthenticated (freshIndex reachesBleHelper (by decide)))
 
+section Results
+open Core.Recursive (baseFull)
+open Core.Primitive Core.Arithmetic
+open NaturalLiteral (oneLiteral twoLiteral boundedTwo)
+
+theorem trueAddress : bleContext.1.boolCtorAddress 17 = some true := by decide
+theorem falseAddress : bleContext.1.boolCtorAddress 16 = some false := by decide
+theorem bleClass : bleContext.1.natOpClass 21 = 9 := by decide
+theorem bleDeclared : bleContext.1.constType 21 0 NatBlePoint.bleType 0 := .inr ⟨rfl,rfl,rfl⟩
+theorem trueDeclared : bleContext.1.constType 17 0 NatBleHelper.B 0 :=
+  .inl (.inl (.inl boolTrueType))
+theorem falseDeclared : bleContext.1.constType 16 0 NatBleHelper.B 0 :=
+  .inl (.inl (.inl boolFalseType))
+
+private theorem addTwo : Sum oneLiteral oneLiteral twoLiteral :=
+  .nat_add_snoc 0 false false .nat_add_nil (by decide)
+
+private theorem absentSteps (H : Context) (n : Nat) (x : Literal) (same : x.expr = .natLit n) :
+    let absent : ReadFlags := ⟨false,false⟩
+    absent.steps (Core.Red H.1 H.2) (.natLit n) x.expr (.natLit n) ∧ absent.skips (.natLit n) x.expr (.natLit n) := by
+  intro absent
+  refine ⟨?_,?_⟩
+  · intro bit hit
+    cases bit <;> contradiction
+  · intro bit _
+    cases bit
+    · rfl
+    · exact same
+
+/-- `Nat.ble 1 2` reduces to `Bool.true` in the admitted history. -/
+theorem reducesOneTwo :
+    Core.Red bleContext.1 bleContext.2 (app₂ 21 (.natLit 1) (.natLit 2)) (.const 17 []) := by
+  let absent : ReadFlags := ⟨false,false⟩
+  obtain ⟨s1,k1⟩ := absentSteps bleContext 1 oneLiteral rfl
+  obtain ⟨s2,k2⟩ := absentSteps bleContext 2 twoLiteral rfl
+  exact baseFull (.red_nat_ble_true 21 0 NatBlePoint.bleType (.natLit 1) (.natLit 2) (.natLit 1) (.natLit 2)
+    oneLiteral twoLiteral bleClass bleDeclared absent absent s1 k1 s2 k2 17 0 NatBleHelper.B trueAddress
+    trueDeclared oneLiteral addTwo ⟨rfl,rfl⟩)
+
+/-- `Nat.ble 2 1` reduces to `Bool.false`. -/
+theorem reducesTwoOne :
+    Core.Red bleContext.1 bleContext.2 (app₂ 21 (.natLit 2) (.natLit 1)) (.const 16 []) := by
+  let absent : ReadFlags := ⟨false,false⟩
+  obtain ⟨s1,k1⟩ := absentSteps bleContext 2 twoLiteral rfl
+  obtain ⟨s2,k2⟩ := absentSteps bleContext 1 oneLiteral rfl
+  exact baseFull (.red_nat_ble_false 21 0 NatBlePoint.bleType (.natLit 2) (.natLit 1) (.natLit 2) (.natLit 1)
+    twoLiteral oneLiteral bleClass bleDeclared absent absent s1 k1 s2 k2 16 0 NatBleHelper.B falseAddress
+    falseDeclared oneLiteral (by decide) addTwo ⟨rfl,rfl⟩)
+
+end Results
+
 end VLean.TermAdmission.NatBleWitness
