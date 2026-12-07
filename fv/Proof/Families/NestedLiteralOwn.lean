@@ -330,4 +330,19 @@ theorem checkDecl_of_cert_envWF {env : Env} {block : List ConstantInfo} {np : Na
   obtain ⟨hwsc, hctx⟩ := context_of_envWF cert.pass hwf
   exact checkDecl_of_cert_structural cert read pins hwsc hctx (seedScopes_of_pass cert.pass hctx)
 
+/-- A model of the prefix already supplies all well-formedness needed by
+the certificate bridge. The former environment need not be assumed. -/
+theorem checkDecl_of_cert_prefixWF {env : Env} {block : List ConstantInfo} {np : Nat}
+    {p : BlockShape} {s : ConLeche.Level} {params holes : List ConLeche.Expr} {rd : ClassRead}
+    {Ms : List TargetMajor} {g : ClassGen} {Q : List ProjTable}
+    (cert : BlockCert env block np p s params holes rd Ms g Q) (read : readBlock np block = .ok p)
+    (pins : targetRecPins (m := CheckM) (p.withSort s) block = .ok ()) (hwf : EnvWF env) :
+    checkDecl .verified (pureOps .verified) [] env (.indDecl block np) =
+      .ok (env.pushDelta (blockConstants p) Q) := by
+  have declared : ∀ ms ∈ p.members, MemberDeclaredWF env ms := by
+    intro ms hms
+    exact Or.inl (readBlock_declared read ms hms)
+  have formerWF := (direct_block_inds_wf hwf declared (cert.pass.formers.run (blockIsRec p))).1
+  exact checkDecl_of_cert_envWF cert read pins formerWF
+
 end VLean.FamilySoundness.NestedLiteralOwn
