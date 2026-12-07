@@ -596,4 +596,120 @@ theorem recFieldsStep {ann : Nat → Option Nat} {ΓF : Context} {b : Block} {m 
     rw [NaturalGeneral.ClosePi.raw hyp,NaturalGeneral.CloseLam.raw recur]
     exact ⟨hypDepth,rfl,rfl⟩
 
+
+/-! ## The opened locals of the certificate, at arbitrary depths -/
+
+def aV (nat dA : Nat) : Expr := .fvar dA (.const nat [])
+def motTy (nat f dA : Nat) : Expr :=
+  .pi (.const nat []) (.pi (leApp f (aV nat dA) (.bvar 0)) (.sort .zero))
+def motV (nat f dA mD : Nat) : Expr := .fvar mD (motTy nat f dA)
+def reflMinorTy (nat f refl dA mD : Nat) : Expr :=
+  .app (.app (motV nat f dA mD) (aV nat dA)) (.app (.const refl []) (aV nat dA))
+def reflV (nat f refl dA mD rD : Nat) : Expr := .fvar rD (reflMinorTy nat f refl dA mD)
+def xV (nat xD : Nat) : Expr := .fvar xD (.const nat [])
+def hV (nat f dA xD hD : Nat) : Expr := .fvar hD (leApp f (aV nat dA) (xV nat xD))
+def ihV (nat f dA mD xD hD iD : Nat) : Expr :=
+  .fvar iD (.app (.app (motV nat f dA mD) (xV nat xD)) (hV nat f dA xD hD))
+def stepMinorTy (nat sc f step dA mD xD hD iD : Nat) : Expr :=
+  closePiRaw [xV nat xD,hV nat f dA xD hD,ihV nat f dA mD xD hD iD]
+    (.app (.app (motV nat f dA mD) (.app (.const sc []) (xV nat xD)))
+      (apps (.const step []) [aV nat dA,xV nat xD,hV nat f dA xD hD]))
+def stepV (nat sc f step dA mD sD xD hD iD : Nat) : Expr :=
+  .fvar sD (stepMinorTy nat sc f step dA mD xD hD iD)
+def ibV (nat bD : Nat) : Expr := .fvar bD (.const nat [])
+def majV (nat f dA bD jD : Nat) : Expr := .fvar jD (leApp f (aV nat dA) (ibV nat bD))
+
+theorem recClose (nat sc f refl step dA mD rD sD bD jD xD hD iD : Nat)
+    (h1 : dA < mD) (h2 : mD < rD) (h3 : rD < sD) (h4 : sD < bD) (h5 : bD < jD)
+    (h6 : sD < xD) (h7 : xD < hD) (h8 : hD < iD) :
+    closePiRaw [aV nat dA,motV nat f dA mD,reflV nat f refl dA mD rD,
+      stepV nat sc f step dA mD sD xD hD iD,ibV nat bD,majV nat f dA bD jD]
+      (.app (.app (motV nat f dA mD) (ibV nat bD)) (majV nat f dA bD jD)) = recTypeAt nat sc f refl step := by
+  have edAmD : dA ≠ mD := by omega
+  have edArD : dA ≠ rD := by omega
+  have edAsD : dA ≠ sD := by omega
+  have edAbD : dA ≠ bD := by omega
+  have edAjD : dA ≠ jD := by omega
+  have edAxD : dA ≠ xD := by omega
+  have edAhD : dA ≠ hD := by omega
+  have edAiD : dA ≠ iD := by omega
+  have emDrD : mD ≠ rD := by omega
+  have emDsD : mD ≠ sD := by omega
+  have emDbD : mD ≠ bD := by omega
+  have emDjD : mD ≠ jD := by omega
+  have emDxD : mD ≠ xD := by omega
+  have emDhD : mD ≠ hD := by omega
+  have emDiD : mD ≠ iD := by omega
+  have erDsD : rD ≠ sD := by omega
+  have erDbD : rD ≠ bD := by omega
+  have erDjD : rD ≠ jD := by omega
+  have esDbD : sD ≠ bD := by omega
+  have esDjD : sD ≠ jD := by omega
+  have ebDjD : bD ≠ jD := by omega
+  have exDhD : xD ≠ hD := by omega
+  have exDiD : xD ≠ iD := by omega
+  have ehDiD : hD ≠ iD := by omega
+  simp [closePiRaw,abstractLocal,aV,motV,motTy,reflV,reflMinorTy,stepV,stepMinorTy,xV,hV,ihV,ibV,majV,apps,
+    recTypeAt,motTAt,reflMinorTAt,stepMinorTAt,leApp,edAmD, Ne.symm edAmD, edArD, Ne.symm edArD, edAsD, Ne.symm edAsD, edAbD, Ne.symm edAbD, edAjD, Ne.symm edAjD, edAxD, Ne.symm edAxD, edAhD, Ne.symm edAhD, edAiD, Ne.symm edAiD, emDrD, Ne.symm emDrD, emDsD, Ne.symm emDsD, emDbD, Ne.symm emDbD, emDjD, Ne.symm emDjD, emDxD, Ne.symm emDxD, emDhD, Ne.symm emDhD, emDiD, Ne.symm emDiD, erDsD, Ne.symm erDsD, erDbD, Ne.symm erDbD, erDjD, Ne.symm erDjD, esDbD, Ne.symm esDbD, esDjD, Ne.symm esDjD, ebDjD, Ne.symm ebDjD, exDhD, Ne.symm exDhD, exDiD, Ne.symm exDiD, ehDiD, Ne.symm ehDiD]
+
+theorem reflClose (nat sc f refl step dA mD rD sD xD hD iD : Nat)
+    (h1 : dA < mD) (h2 : mD < rD) (h3 : rD < sD) (h6 : sD < xD) (h7 : xD < hD) (h8 : hD < iD) :
+    closeLamRaw [aV nat dA,motV nat f dA mD,reflV nat f refl dA mD rD,
+      stepV nat sc f step dA mD sD xD hD iD] (reflV nat f refl dA mD rD) = reflRhsAt nat sc f refl step := by
+  have edAmD : dA ≠ mD := by omega
+  have edArD : dA ≠ rD := by omega
+  have edAsD : dA ≠ sD := by omega
+  have edAxD : dA ≠ xD := by omega
+  have edAhD : dA ≠ hD := by omega
+  have edAiD : dA ≠ iD := by omega
+  have emDrD : mD ≠ rD := by omega
+  have emDsD : mD ≠ sD := by omega
+  have emDxD : mD ≠ xD := by omega
+  have emDhD : mD ≠ hD := by omega
+  have emDiD : mD ≠ iD := by omega
+  have erDsD : rD ≠ sD := by omega
+  have erDxD : rD ≠ xD := by omega
+  have erDhD : rD ≠ hD := by omega
+  have erDiD : rD ≠ iD := by omega
+  have esDxD : sD ≠ xD := by omega
+  have esDhD : sD ≠ hD := by omega
+  have esDiD : sD ≠ iD := by omega
+  have exDhD : xD ≠ hD := by omega
+  have exDiD : xD ≠ iD := by omega
+  have ehDiD : hD ≠ iD := by omega
+  simp [closeLamRaw,closePiRaw,abstractLocal,aV,motV,motTy,reflV,reflMinorTy,stepV,stepMinorTy,xV,hV,ihV,apps,
+    reflRhsAt,motTAt,reflMinorTAt,stepMinorTAt,leApp,edAmD, Ne.symm edAmD, edArD, Ne.symm edArD, edAsD, Ne.symm edAsD, edAxD, Ne.symm edAxD, edAhD, Ne.symm edAhD, edAiD, Ne.symm edAiD, emDrD, Ne.symm emDrD, emDsD, Ne.symm emDsD, emDxD, Ne.symm emDxD, emDhD, Ne.symm emDhD, emDiD, Ne.symm emDiD, erDsD, Ne.symm erDsD, erDxD, Ne.symm erDxD, erDhD, Ne.symm erDhD, erDiD, Ne.symm erDiD, esDxD, Ne.symm esDxD, esDhD, Ne.symm esDhD, esDiD, Ne.symm esDiD, exDhD, Ne.symm exDhD, exDiD, Ne.symm exDiD, ehDiD, Ne.symm ehDiD]
+
+theorem stepClose (nat sc f refl step r dA mD rD sD xD hD iD : Nat)
+    (h1 : dA < mD) (h2 : mD < rD) (h3 : rD < sD) (h6 : sD < xD) (h7 : xD < hD) (h8 : hD < iD) :
+    closeLamRaw [aV nat dA,motV nat f dA mD,reflV nat f refl dA mD rD,
+      stepV nat sc f step dA mD sD xD hD iD,xV nat xD,hV nat f dA xD hD]
+      (.app (.app (.app (stepV nat sc f step dA mD sD xD hD iD) (xV nat xD)) (hV nat f dA xD hD))
+        (.app (.app (apps (.const r []) [aV nat dA,motV nat f dA mD,reflV nat f refl dA mD rD,
+          stepV nat sc f step dA mD sD xD hD iD]) (xV nat xD)) (hV nat f dA xD hD))) =
+      stepRhsAt nat sc f refl step r := by
+  have edAmD : dA ≠ mD := by omega
+  have edArD : dA ≠ rD := by omega
+  have edAsD : dA ≠ sD := by omega
+  have edAxD : dA ≠ xD := by omega
+  have edAhD : dA ≠ hD := by omega
+  have edAiD : dA ≠ iD := by omega
+  have emDrD : mD ≠ rD := by omega
+  have emDsD : mD ≠ sD := by omega
+  have emDxD : mD ≠ xD := by omega
+  have emDhD : mD ≠ hD := by omega
+  have emDiD : mD ≠ iD := by omega
+  have erDsD : rD ≠ sD := by omega
+  have erDxD : rD ≠ xD := by omega
+  have erDhD : rD ≠ hD := by omega
+  have erDiD : rD ≠ iD := by omega
+  have esDxD : sD ≠ xD := by omega
+  have esDhD : sD ≠ hD := by omega
+  have esDiD : sD ≠ iD := by omega
+  have exDhD : xD ≠ hD := by omega
+  have exDiD : xD ≠ iD := by omega
+  have ehDiD : hD ≠ iD := by omega
+  simp [closeLamRaw,closePiRaw,abstractLocal,aV,motV,motTy,reflV,reflMinorTy,stepV,stepMinorTy,xV,hV,ihV,apps,
+    stepRhsAt,motTAt,reflMinorTAt,stepMinorTAt,leApp,edAmD, Ne.symm edAmD, edArD, Ne.symm edArD, edAsD, Ne.symm edAsD, edAxD, Ne.symm edAxD, edAhD, Ne.symm edAhD, edAiD, Ne.symm edAiD, emDrD, Ne.symm emDrD, emDsD, Ne.symm emDsD, emDxD, Ne.symm emDxD, emDhD, Ne.symm emDhD, emDiD, Ne.symm emDiD, erDsD, Ne.symm erDsD, erDxD, Ne.symm erDxD, erDhD, Ne.symm erDhD, erDiD, Ne.symm erDiD, esDxD, Ne.symm esDxD, esDhD, Ne.symm esDhD, esDiD, Ne.symm esDiD, exDhD, Ne.symm exDhD, exDiD, Ne.symm exDiD, ehDiD, Ne.symm ehDiD]
+
 end VLean.TermAdmission.ReservedNatLeShape
