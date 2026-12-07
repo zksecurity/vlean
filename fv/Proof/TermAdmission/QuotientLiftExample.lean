@@ -58,7 +58,7 @@ theorem reduces : Core.Red c4.1 c4.2 body point := by
     · exact ⟨rfl,rfl⟩
   exact baseFull (.red_trans _ _ _ fire (Core.Recursive.beta rfl (by decide) ⟨rfl,rfl⟩) ⟨rfl,rfl⟩)
 
-theorem witness (V : Type _) [ConLeche.SetTheory V] :
+theorem witness :
     let one : Level := .succ .zero
     let prop : Expr := .sort .zero
     let point : Expr := .pi prop (.bvar 0)
@@ -79,7 +79,6 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] :
       canonical h.declarations 0 = some ConLeche.eqName ∧
       canonical h.declarations 5 = some ConLeche.quotLiftName ∧
       (∀ d ∈ h.declarations, Covered d) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Check Γ.1 Γ.2 value carrier ∧
       Core.Red Γ.1 Γ.2 body point := by
   intro _ _ _ _ _ _ _ _ _ _ _ _
@@ -94,6 +93,6 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] :
     · trivial
     · trivial
     · exact .inr (.inl ⟨rfl,Core.Families.Example.Equality.member,.head _,.inl rfl⟩)
-  exact ⟨c4,h,_,rfl,by decide,by decide,covers,trivial,checkValue,reduces⟩
+  exact ⟨c4,h,_,rfl,by decide,by decide,covers,checkValue,reduces⟩
 
 end VLean.TermAdmission.QuotientLiftExample

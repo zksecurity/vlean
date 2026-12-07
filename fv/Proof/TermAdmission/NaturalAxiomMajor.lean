@@ -10,6 +10,7 @@ setup of `before` as the context after direct recursive admission of Nat.
 -/
 import Proof.TermAdmission.NaturalLiteralExample
 import Spec.TermAdmission.Semantics
+import Proof.TermAdmission.PublicAxiomMajors
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.NaturalAxiomMajor
@@ -217,7 +218,7 @@ private theorem coveredPrefix (p : Point) (ordinary : p.name ∉ Reserved.protec
 /-! ## Proposed Challenge.lean statements -/
 
 /-- Proposed trusted statement for the non-literal successor iota major witness. -/
-theorem nonLiteralSuccessorIotaWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem nonLiteralSuccessorIotaWitness :
     let N : Expr := .const 0 []
     let Z : Expr := .const 1 []
     let S : Expr := .const 2 []
@@ -232,13 +233,22 @@ theorem nonLiteralSuccessorIotaWitness (V : Type _) [ConLeche.SetTheory V] :
       canonical h.declarations 1 = some ConLeche.natZeroName ∧
       canonical h.declarations 2 = some ConLeche.natSuccName ∧
       (∀ e ∈ h.declarations, Covered e) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       (∃ reduct, Core.Recursive.UsesIota Γ.1 Γ.2 .succ body reduct ∧
         Core.Red Γ.1 Γ.2 reduct (.natLit 1)) := by
   exact ⟨afterNL,⟨_,reachesNL⟩,block,rfl,by decide,by decide,by decide,
-    coveredPrefix predNLPoint (by decide),trivial,fired,usesIotaSuccNL,reduceFiredNL⟩
+    coveredPrefix predNLPoint (by decide),fired,usesIotaSuccNL,reduceFiredNL⟩
 
-/-- Proposed trusted statement for the canonical Nat axiom witness. -/
+open ConLeche.SetTheory ConLeche.SetModel in
+theorem publicAxiomChoice (V : Type _) [ConLeche.SetTheory V] :
+    AxiomHypothesis V [.point axiomPoint, .family Core.Families.Example.Natural.block] := by
+  apply chooseAfterFamily V _ _ []
+  · intro q h; cases h
+  · rfl
+  · intro m valid
+    let cv : ConLeche.ConstantVal := ⟨ConLeche.natZeroName,[],.const ConLeche.natName []⟩
+    have mem : ConLeche.ConstantInfo.ctorInfo cv 0 0 ConLeche.natName ∈
+        ConLeche.constantsOf (translate [.family Core.Families.Example.Natural.block]) := by decide
+    exact ⟨m ConLeche.natZeroName [], (valid _ mem [] rfl).1⟩
 theorem naturalAxiomWitness (V : Type _) [ConLeche.SetTheory V] :
     let N : Expr := .const 0 []
     let d : Point := ⟨4,.str .anonymous "n",0,N,.axiomDecl⟩
@@ -248,8 +258,8 @@ theorem naturalAxiomWitness (V : Type _) [ConLeche.SetTheory V] :
       canonical h.declarations 1 = some ConLeche.natZeroName ∧
       canonical h.declarations 2 = some ConLeche.natSuccName ∧
       (∀ e ∈ h.declarations, Covered e) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by
+      AxiomHypothesis V h.declarations := by
   exact ⟨afterAxiom,⟨_,reachesAxiom⟩,block,rfl,by decide,by decide,by decide,
-    coveredPrefix axiomPoint (by decide),axiomSequential V⟩
+    coveredPrefix axiomPoint (by decide),publicAxiomChoice V⟩
 
 end VLean.TermAdmission.NaturalAxiomMajor

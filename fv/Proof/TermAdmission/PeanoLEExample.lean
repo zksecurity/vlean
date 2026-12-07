@@ -256,7 +256,7 @@ open Core Core.Admission CoreSoundness
 /-- An indexed recursive proposition over a user-defined Peano type passes
 admission. The step minor returns the induction hypothesis, so the step
 equation's recursive call reduces in turn by the refl equation. -/
-theorem witness (V : Type _) [ConLeche.SetTheory V] :
+theorem witness :
     let N : Expr := .const 0 []
     let Z : Expr := .const 1 []
     let S : Expr := .const 2 []
@@ -282,7 +282,6 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] :
       refl.type = .pi N (le (.bvar 0) (.bvar 0)) ∧
       step.type = .pi N (.pi N (.pi (le (.bvar 1) (.bvar 0)) (le (.bvar 2) (.app S (.bvar 1))))) ∧
       (∀ x ∈ h.declarations, Covered x) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       (∃ reduct, Core.Recursive.UsesIota Γ.1 Γ.2 .ordinary body reduct ∧
         Core.Red Γ.1 Γ.2 reduct reflZ) := by
   intro N Z S le reflZ stepZZ motive stepMinor body d
@@ -290,7 +289,7 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] :
     PeanoLE.member,Families.Example.Natural.zeroCtorAt UserRecursive.root,
     Families.Example.Natural.succCtorAt UserRecursive.root,PeanoLE.reflCtor,PeanoLE.stepCtor,
     rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,by decide,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
-    rfl,rfl,rfl,?_,trivial,PeanoLE.reduct,PeanoLE.usesStep,PeanoLE.reduceReduct⟩
+    rfl,rfl,rfl,?_,PeanoLE.reduct,PeanoLE.usesStep,PeanoLE.reduceReduct⟩
   intro x mem
   simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
   rcases mem with rfl | rfl | rfl

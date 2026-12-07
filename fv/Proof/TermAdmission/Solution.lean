@@ -77,76 +77,14 @@ theorem standardAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
   obtain ⟨Γ,h,eq,_,covered,standard,ax,_⟩ := QuotientSoundWitness.witness V
   exact ⟨Γ,h,covered,standard,ax,eq.symm ▸ QuotientSoundWitness.publicModel V,QuotientSoundWitness.sound,eq.symm ▸ (.head _),rfl,rfl⟩
 
-theorem outParamWitness (V : Type _) [ConLeche.SetTheory V] :
-    let A : Expr := .sort (.param 0)
-    let w : Point := ⟨0,.str .anonymous "outParam",1,.pi A A,.definition (.lam A (.bvar 0))⟩
-    let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
-    ∃ (Γ : Families.Context) (h : Admitted Γ), h.declarations = [.point alias,.point w] ∧
-      canonical h.declarations 0 = some w.name ∧ Reserved.annotations (canonical h.declarations) 0 = some 1 ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
-      ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := by
-  let A : Expr := .sort (.param 0)
-  let w : Point := ⟨0,.str .anonymous "outParam",1,.pi A A,.definition (.lam A (.bvar 0))⟩
-  let d : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
-  let B := publishPoint empty w
-  have sort (G : Families.Context) : Core.Check G.1 G.2 A (.sort (.succ (.param 0))) :=
-    Recursive.baseFull (.check_sort _ ⟨rfl,rfl⟩)
-  have formation (G : Families.Context) : Families.HasSort G w.type (.succ (.param 0)) :=
-    ⟨_,Recursive.baseFull (.check_pi A A A _ _ 0 _ _ _ (by decide)
-      (.inst_skip _ _ _ rfl (by decide)) (sort G) (.inl rfl) (sort G) (.inl rfl)
-      (.limax_same _) ⟨rfl,rfl⟩),.inl rfl⟩
-  have first : Admits [.point w] B := by
-    apply Admits.point .empty
-    · simp [NewNames]
-    apply PointStep.admit (u := .succ (.param 0))
-    · exact fun _ _ _ h => h.elim
-    · exact fun _ => rfl
-    · exact ⟨rfl,rfl,by decide⟩
-    · exact formation empty
-    · intro v hv
-      obtain rfl : v = .lam A (.bvar 0) := (Option.some.inj hv).symm
-      refine ⟨⟨rfl,rfl,by decide⟩,w.type,Recursive.baseFull ?_,.inl rfl⟩
-      exact .check_lam A (.bvar 0) (.fvar 0 A) A A _ 0 _ (by decide)
-        (.inst_var 0 _ _ _ rfl (by decide) (by decide) (.get_last [] _ _ rfl))
-        (sort empty) (.inl rfl) (Recursive.baseFull (.check_fvar _ _ ⟨rfl,rfl⟩))
-        (.abs_skip _ _ _ _ (.snoc [] 0 A (.nil _)) (by decide)) (by decide) ⟨rfl,rfl⟩
-    · intro _ h; contradiction
-  have second : Admits [.point d,.point w] (publishPoint B d) := by
-    apply Admits.point first
-    · intro c hc prev hp old ho
-      obtain rfl := List.mem_singleton.mp hp
-      obtain rfl := List.mem_singleton.mp hc
-      obtain rfl := List.mem_singleton.mp ho
-      change ConLeche.Name.str .anonymous "Alias" ≠ .str .anonymous "outParam"
-      decide
-    apply PointStep.admit (u := .succ (.param 0))
-    · rintro u t q (h | ⟨he,_⟩)
-      · exact h.elim
-      · contradiction
-    · intro h
-      exact (of_decide_eq_false (by dsimp only [d]; decide : decide (d.name ∈ Reserved.protectedNames) = false) h).elim
-    · exact ⟨rfl,rfl,by decide⟩
-    · exact formation B
-    · intro v hv
-      obtain rfl : v = .const 0 [.param 0] := (Option.some.inj hv).symm
-      have inst : LInstS A [.param 0] A :=
-        .linsts_sort _ _ _ rfl (.linstls_param _ _ _ (.lget_last [] _ _ rfl))
-      exact ⟨⟨rfl,rfl,by decide⟩,w.type,Recursive.baseFull
-        (.check_const 0 1 0 _ w.type _ rfl (.inr ⟨rfl,rfl,rfl⟩)
-          (.linsts_pi _ _ _ _ _ rfl inst inst) ⟨rfl,rfl⟩),.inl rfl⟩
-    · intro _ h; contradiction
-  refine ⟨_,⟨_,second⟩,rfl,rfl,rfl,?_,0,.inr ⟨rfl,rfl⟩⟩
-  trivial
-
-theorem protectedPointWitness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.Name)
+theorem protectedPointWitness (k : ConLeche.Name)
     (supported : k ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
       .str .anonymous "semiOutParam", ConLeche.eagerReduceName]) :
     ∃ (w : Point) (Γ : Families.Context) (h : Admitted Γ),
       let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
       h.declarations = [.point alias,.point w] ∧ w.index = 0 ∧ w.name = k ∧ w.universes = 1 ∧
       canonical h.declarations 0 = some k ∧ Γ.1.eagerReduce 0 = decide (k = ConLeche.eagerReduceName) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
-      ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := ProtectedPoints.witness V k supported
+      ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := ProtectedPoints.witness k supported
 
 theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
     let two : Level := .succ (.succ .zero)
@@ -171,11 +109,9 @@ theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
       canonical h.declarations 5 = some ConLeche.quotLiftName ∧
       canonical h.declarations 6 = some ConLeche.quotIndName ∧
       (∀ x ∈ h.declarations, Covered x) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
+      AxiomHypothesis V h.declarations ∧
       Core.Red Γ.1 Γ.2 body refl ∧
-      ∃ (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
-        PublishedTypes V Γ n E m ∧ CoreSoundness.Agreements Γ.1 Γ.2 n E ∧
-        ∀ φ r, CoreSoundness.FullClaims V Γ.1 Γ.2 n E m φ r := by
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by
   let h : Admitted QuotientHistoryExample.c5 := ⟨_,QuotientHistoryExample.history⟩
   have covers : ∀ x ∈ h.declarations, Covered x := by
     intro x mem
@@ -188,9 +124,20 @@ theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
     · trivial
     · trivial
     · exact .inr (.inl ⟨rfl,Core.Families.Example.Equality.member,.head _,.inl rfl⟩)
-  have seq : Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := trivial
-  obtain ⟨_,n,E,m,_,types,agreements,claims,_⟩ := soundness V _ h covers seq
-  exact ⟨_,h,_,rfl,rfl,rfl,rfl,rfl,rfl,covers,seq,QuotientHistoryExample.reduces,n,E,m,types,agreements,claims⟩
+  have ax : AxiomHypothesis V h.declarations := noAxioms_hypothesis V (by
+    intro p mem
+    change Declaration.point p ∈ [_,_,_,_,_,_] at mem
+    simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
+    rcases mem with h | h | h | h | h | h <;> cases h
+    exact fun impossible => PointValue.noConfusion impossible)
+  refine ⟨_,h,_,rfl,rfl,rfl,rfl,rfl,rfl,covers,ax,QuotientHistoryExample.reduces,
+    SmallBasis.publicModel_of_familyReads V h covers ax ?_⟩
+  intro _ _ _ _ b _ suffix _ ordinary
+  have mem : Declaration.family b ∈ h.declarations := suffix.subset (.head _)
+  change Declaration.family b ∈ [_,_,_,_,_,_] at mem
+  simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
+  rcases mem with h | h | h | h | h | h <;> try cases h
+  exact False.elim (ordinary _ (Families.formerEntry rfl) (by decide))
 
 theorem familyWitness :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member) (l r : Families.Constructor),
@@ -204,7 +151,7 @@ theorem reservedBoolWitness :
       Γ.1.boolCtorAddress 1 = some false ∧ Γ.1.boolCtorAddress 2 = some true :=
   Enumeration.reservedBoolWitness
 
-theorem reservedEqEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem reservedEqEliminationWitness :
     let one : Level := .succ .zero
     let prop : Expr := .sort .zero
     let point : Expr := .pi prop (.bvar 0)
@@ -218,16 +165,15 @@ theorem reservedEqEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
       h.declarations = [.point d,.family b] ∧
       canonical h.declarations 0 = some ConLeche.eqName ∧
       (∀ x ∈ h.declarations, Covered x) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Red Γ.1 Γ.2 body proof := by
-  refine ⟨_,⟨_,EqualityElimination.reaches⟩,_,rfl,rfl,?_,trivial,EqualityElimination.reduceBody⟩
+  refine ⟨_,⟨_,EqualityElimination.reaches⟩,_,rfl,rfl,?_,EqualityElimination.reduceBody⟩
   intro x mem
   simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
   rcases mem with rfl | rfl
   · exact fun pin => (of_decide_eq_false (by decide) pin).elim
   · exact .inr (.inl ⟨rfl,Core.Families.Example.Equality.member,.head _,.inl rfl⟩)
 
-theorem reservedBoolEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem reservedBoolEliminationWitness :
     let B : Expr := .const 0 []
     let low : Expr := .const 1 []
     let high : Expr := .const 2 []
@@ -239,16 +185,15 @@ theorem reservedBoolEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
       canonical h.declarations 0 = some ConLeche.boolName ∧
       canonical h.declarations 2 = some ConLeche.boolTrueName ∧
       (∀ x ∈ h.declarations, Covered x) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Red Γ.1 Γ.2 body low := by
-  refine ⟨_,⟨_,BooleanElimination.reachesSelect⟩,_,rfl,rfl,rfl,?_,trivial,BooleanElimination.reduceCall⟩
+  refine ⟨_,⟨_,BooleanElimination.reachesSelect⟩,_,rfl,rfl,rfl,?_,BooleanElimination.reduceCall⟩
   intro x mem
   simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
   rcases mem with rfl | rfl
   · exact fun pin => (of_decide_eq_false (by decide) pin).elim
   · exact .inr (.inl ⟨rfl,BooleanElimination.member,.head _,.inr rfl⟩)
 
-theorem reservedBoolBothArmsWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem reservedBoolBothArmsWitness :
     let roles := Reserved.roles (canonical [])
     let annotations := Reserved.annotations (canonical [])
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member),
@@ -258,8 +203,7 @@ theorem reservedBoolBothArmsWitness (V : Type _) [ConLeche.SetTheory V] :
       Γ.1.boolCtorAddress 1 = some false ∧ Γ.1.boolCtorAddress 2 = some true ∧
       Families.IndexedMember roles annotations (Families.withColumns Core.Admission.empty b roles) b m ∧
       Families.DirectMember roles annotations (Families.withColumns Core.Admission.empty b roles) b m ∧
-      (∀ d ∈ h.declarations, Covered d) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by
+      (∀ d ∈ h.declarations, Covered d) := by
   dsimp only
   let roles := Reserved.roles (canonical [])
   let ann := Reserved.annotations (canonical [])
@@ -271,12 +215,12 @@ theorem reservedBoolBothArmsWitness (V : Type _) [ConLeche.SetTheory V] :
     exact (List.singleton_inj.mp one).symm
   subst m
   refine ⟨_,⟨_,BooleanElimination.reachesBool⟩,_,_,rfl,rfl,rfl,rfl,rfl,rfl,plain.toIndexed,
-    Core.Families.Example.Enumeration.exampleDirectCertificate true roles ann empty,?_,trivial⟩
+    Core.Families.Example.Enumeration.exampleDirectCertificate true roles ann empty,?_⟩
   intro d hd
   obtain rfl : d = .family BooleanElimination.block := List.mem_singleton.mp hd
   exact .inr (.inl ⟨rfl,BooleanElimination.member,.head _,.inr rfl⟩)
 
-theorem userRecursiveEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem userRecursiveEliminationWitness :
     let N : Expr := .const 0 []
     let Z : Expr := .const 1 []
     let S : Expr := .const 2 []
@@ -293,9 +237,8 @@ theorem userRecursiveEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
       h.declarations = [.point d,.family b] ∧ b.recursive = true ∧
       canonical h.declarations 0 = none ∧
       (∀ x ∈ h.declarations, Covered x) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Red Γ.1 Γ.2 computed N ∧ Core.Red Γ.1 Γ.2 body Z := by
-  refine ⟨_,⟨_,UserRecursive.reachesPred⟩,_,rfl,rfl,rfl,?_,trivial,UserRecursive.reduceTypeAfter,
+  refine ⟨_,⟨_,UserRecursive.reachesPred⟩,_,rfl,rfl,rfl,?_,UserRecursive.reduceTypeAfter,
     UserRecursive.reduceBody⟩
   intro x mem
   simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
@@ -319,13 +262,13 @@ theorem reservedEqKWitness (V : Type _) [ConLeche.SetTheory V] :
       h.declarations = [.point d,.point axiomPoint,.family b] ∧
       canonical h.declarations 0 = some ConLeche.eqName ∧
       (∀ x ∈ h.declarations, Covered x) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
+      AxiomHypothesis V h.declarations ∧
       Γ.1.kind 3 = .axiomSlot ∧
       ∃ reduct, Core.Recursive.UsesIota Γ.1 Γ.2 .k body reduct ∧
       Core.Red Γ.1 Γ.2 reduct proof :=
   EqualityAxiomMajor.witness V
 
-theorem quotientLiftHistoryWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem quotientLiftHistoryWitness :
     let one : Level := .succ .zero
     let prop : Expr := .sort .zero
     let point : Expr := .pi prop (.bvar 0)
@@ -346,12 +289,11 @@ theorem quotientLiftHistoryWitness (V : Type _) [ConLeche.SetTheory V] :
       canonical h.declarations 0 = some ConLeche.eqName ∧
       canonical h.declarations 5 = some ConLeche.quotLiftName ∧
       (∀ d ∈ h.declarations, Covered d) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Check Γ.1 Γ.2 value carrier ∧
       Core.Red Γ.1 Γ.2 body point :=
-  QuotientLiftExample.witness V
+  QuotientLiftExample.witness
 
-theorem mixedDirectRecursiveWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem mixedDirectRecursiveWitness :
     let familyType : Expr := .const 0 []
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member)
       (load next : Families.Constructor),
@@ -359,11 +301,10 @@ theorem mixedDirectRecursiveWitness (V : Type _) [ConLeche.SetTheory V] :
       m.former.index = 0 ∧ m.former.type = .sort (.succ .zero) ∧
       m.ctors = [load,next] ∧ load.numFields = 1 ∧ next.numFields = 1 ∧
       load.type = .pi (.sort .zero) familyType ∧ next.type = .pi familyType familyType ∧
-      (∀ d ∈ h.declarations, Covered d) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) :=
-  MixedDirectRecursive.mixedDirectRecursiveWitness V
+      (∀ d ∈ h.declarations, Covered d) :=
+  MixedDirectRecursive.mixedDirectRecursiveWitness
 
-theorem userListEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem userListEliminationWitness :
     let one : Level := .succ .zero
     let prop : Expr := .sort .zero
     let point : Expr := .pi prop (.bvar 0)
@@ -390,11 +331,10 @@ theorem userListEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
       consCtor.type = .pi parameter (.pi (.bvar 0) (.pi (listAt 1) (listAt 2))) ∧
       (∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames) ∧
       (∀ d ∈ h.declarations, Covered d) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Red Γ.1 Γ.2 computed recursiveCall ∧ Core.Red Γ.1 Γ.2 recursiveCall prop :=
-  UserListElimination.witness V
+  UserListElimination.witness
 
-theorem functionFieldEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem functionFieldEliminationWitness :
     let tag : Expr := .const 0 []
     let left : Expr := .const 1 []
     let tree : Expr := .const 4 []
@@ -420,11 +360,10 @@ theorem functionFieldEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
       m.recursor.index = 6 ∧ ctor.index = 5 ∧
       ctor.type = .pi fieldType (.pi tag tree) ∧
       (∀ d ∈ h.declarations, Covered d) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Red Γ.1 Γ.2 (compute (.fvar 0 fieldType)) (recur (.fvar 0 fieldType)) :=
-  FunctionFieldElimination.witness V
+  FunctionFieldElimination.witness
 
-theorem userRecursiveIndexedWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem userRecursiveIndexedWitness :
     let N : Expr := .const 0 []
     let Z : Expr := .const 1 []
     let S : Expr := .const 2 []
@@ -450,10 +389,9 @@ theorem userRecursiveIndexedWitness (V : Type _) [ConLeche.SetTheory V] :
       refl.type = .pi N (le (.bvar 0) (.bvar 0)) ∧
       step.type = .pi N (.pi N (.pi (le (.bvar 1) (.bvar 0)) (le (.bvar 2) (.app S (.bvar 1))))) ∧
       (∀ x ∈ h.declarations, Covered x) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       (∃ reduct, Core.Recursive.UsesIota Γ.1 Γ.2 .ordinary body reduct ∧
         Core.Red Γ.1 Γ.2 reduct reflZ) :=
-  PeanoLEExample.witness V
+  PeanoLEExample.witness
 
 theorem reservedListWitness :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member)
@@ -466,7 +404,7 @@ theorem reservedListWitness :
       Γ.1.stringAddress nil.index = some .listNil ∧ Γ.1.stringAddress cons.index = some .listCons :=
   ReservedList.witness
 
-theorem reservedNatLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem reservedNatLiteralWitness :
     let N : Expr := .const 0 []
     let Z : Expr := .const 1 []
     let S : Expr := .const 2 []
@@ -480,7 +418,6 @@ theorem reservedNatLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
       canonical h.declarations 1 = some ConLeche.natZeroName ∧
       canonical h.declarations 2 = some ConLeche.natSuccName ∧
       (∀ e ∈ h.declarations, Covered e) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Check Γ.1 Γ.2 (.natLit 2) N ∧ Core.Recursive.Full Γ.1 Γ.2 (.infer (.natLit 2) N) ∧
       Core.Red Γ.1 Γ.2 (.natLit 0) Z ∧
       Core.Red Γ.1 Γ.2 (.natLit 2) (.app S (.natLit 1)) ∧
@@ -488,7 +425,7 @@ theorem reservedNatLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
       (∃ reduct, Core.Recursive.UsesIota Γ.1 Γ.2 .succ body reduct ∧
         Core.Red Γ.1 Γ.2 reduct (.natLit 1)) := by
   open NaturalLiteral in
-  refine ⟨afterPred,⟨_,reachesPred⟩,_,rfl,?_,?_,?_,?_,trivial,
+  refine ⟨afterPred,⟨_,reachesPred⟩,_,rfl,?_,?_,?_,?_,
     checkLiteral columnsAfter 2 boundedTwo,inferLiteral columnsAfter 2 boundedTwo,
     zeroLaw columnsAfter,succLawTwo columnsAfter,packTwo columnsAfter,⟨_,usesIotaSucc,reduceFired⟩⟩
   · decide
@@ -504,7 +441,7 @@ theorem reservedNatLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
 /-- A single-constructor recursive Prop family can eliminate into Type.
 The recursive field points to an earlier-accessibility proof for each
 possible predecessor. The chosen relation is constantly false. -/
-theorem nonLiteralSuccessorIotaWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem nonLiteralSuccessorIotaWitness :
     let N : Expr := .const 0 []
     let Z : Expr := .const 1 []
     let S : Expr := .const 2 []
@@ -519,10 +456,9 @@ theorem nonLiteralSuccessorIotaWitness (V : Type _) [ConLeche.SetTheory V] :
       canonical h.declarations 1 = some ConLeche.natZeroName ∧
       canonical h.declarations 2 = some ConLeche.natSuccName ∧
       (∀ e ∈ h.declarations, Covered e) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       (∃ reduct, Core.Recursive.UsesIota Γ.1 Γ.2 .succ body reduct ∧
         Core.Red Γ.1 Γ.2 reduct (.natLit 1)) :=
-  NaturalAxiomMajor.nonLiteralSuccessorIotaWitness V
+  NaturalAxiomMajor.nonLiteralSuccessorIotaWitness
 
 theorem naturalAxiomWitness (V : Type _) [ConLeche.SetTheory V] :
     let N : Expr := .const 0 []
@@ -533,10 +469,10 @@ theorem naturalAxiomWitness (V : Type _) [ConLeche.SetTheory V] :
       canonical h.declarations 1 = some ConLeche.natZeroName ∧
       canonical h.declarations 2 = some ConLeche.natSuccName ∧
       (∀ e ∈ h.declarations, Covered e) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) :=
+      AxiomHypothesis V h.declarations :=
   NaturalAxiomMajor.naturalAxiomWitness V
 
-theorem recursivePropLargeEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem recursivePropLargeEliminationWitness :
     let N : Expr := .const 0 []
     let Z : Expr := .const 1 []
     let prop : Expr := .sort .zero
@@ -561,12 +497,11 @@ theorem recursivePropLargeEliminationWitness (V : Type _) [ConLeche.SetTheory V]
       m.former.index = 4 ∧ ctor.index = 5 ∧ m.recursor.index = 6 ∧
       m.former.type = .pi N prop ∧ ctor.type = .pi N (.pi fieldType (acc (.bvar 1))) ∧
       (∀ d ∈ h.declarations, Covered d) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
-      Core.Red Γ.1 Γ.2 computed prop := AccLargeElimination.witness V
+      Core.Red Γ.1 Γ.2 computed prop := AccLargeElimination.witness
 
 /-- A binary tree's node equation supplies two recursive calls as the
 domain and codomain of a computed function type used in admission. -/
-theorem binaryTreeEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem binaryTreeEliminationWitness :
     let tree : Expr := .const 0 []
     let leaf : Expr := .const 1 []
     let node (a b : Expr) := Families.apps (.const 2 []) [a,b]
@@ -588,9 +523,8 @@ theorem binaryTreeEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
       tip.numFields = 0 ∧ branch.numFields = 2 ∧
       m.former.type = .sort one ∧ tip.type = tree ∧ branch.type = .pi tree (.pi tree tree) ∧
       (∀ d ∈ h.declarations, Covered d) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Red Γ.1 Γ.2 computed (.pi (call leaf) (call right)) ∧
       Core.Red Γ.1 Γ.2 (call leaf) prop ∧
-      Core.Red Γ.1 Γ.2 (call right) (.pi (call leaf) (call leaf)) := BinaryTreeElimination.witness V
+      Core.Red Γ.1 Γ.2 (call right) (.pi (call leaf) (call leaf)) := BinaryTreeElimination.witness
 
 end VLean.TermAdmission
