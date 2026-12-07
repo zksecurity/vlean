@@ -90,7 +90,7 @@ theorem renameExpr_instantiateLevelParams (c : Name → Name) (ks : List Name) (
 def RenamedLookups (c : Name → Name) (env env' : Env) : Prop :=
   ∀ n ci, env.find? n = some ci → env'.find? (c n) = some (kernelRenameConstantInfo c ci)
 
-theorem LiteralInfer.rename {c : Name → Name} {env env' : Env} (hl : RenamedLookups c env env')
+theorem literalInfer_rename {c : Name → Name} {env env' : Env} (hl : RenamedLookups c env env')
     {d : Nat} {e ty : Expr} (h : LiteralInfer env d e ty) :
     LiteralInfer env' d (renameExpr c id e) (renameExpr c id ty) := by
   induction h with
@@ -121,5 +121,60 @@ theorem LiteralInfer.rename {c : Name → Name} {env env' : Env} (hl : RenamedLo
       simpa [renameExpr, renameExpr_instantiate1] using ihr
     have := LiteralInfer.lam (env := env') d _ _ _ u ihd' ihr'
     simpa [renameExpr, renameExpr_abstract1] using this
+
+/-! ## Inert weak-head normal forms -/
+
+/-- The renaming keeps the names the head of an inert spine could be mistaken for a `Nat`
+operation by, at the finitely many stored inert constants: it never maps a non-operation name
+to one of the fifteen. -/
+def AvoidsNatOps (c : Name → Name) (env : Env) : Prop :=
+  ∀ n ci, env.find? n = some ci → InertKind ci → ¬NatOpName n → ¬NatOpName (c n)
+
+theorem inertSpine_rename {c : Name → Name} {env env' : Env} (hl : RenamedLookups c env env')
+    (hn : AvoidsNatOps c env) {n : Name} {us : List Level} {e : Expr}
+    (h : InertSpine env n us e) : InertSpine env' (c n) us (renameExpr c id e) := by
+  induction h with
+  | const ci found kind notNat =>
+    have := InertSpine.const (env := env') (c n) us (kernelRenameConstantInfo c ci) (hl n ci found)
+      (kernelRename_inertKind c kind) (hn n ci found kind notNat)
+    simpa [renameExpr, renameLevels_id] using this
+  | app h a ih => exact .app ih (renameExpr c id a)
+
+theorem fvarSpine_rename (c : Name → Name) {e : Expr} (h : FvarSpine e) :
+    FvarSpine (renameExpr c id e) := by
+  induction h with
+  | fvar i ty => exact .fvar i (renameExpr c id ty)
+  | app _ a ih => exact .app ih (renameExpr c id a)
+
+theorem literalWhnf_rename {c : Name → Name} {env env' : Env} (hl : RenamedLookups c env env')
+    (hn : AvoidsNatOps c env) {e : Expr} (h : LiteralWhnf env e) :
+    LiteralWhnf env' (renameExpr c id e) := by
+  cases h with
+  | sort u => simpa [renameExpr, renameLevel_id] using LiteralWhnf.sort (env := env') u
+  | forallE a b => exact .forallE _ _
+  | lam a b => exact .lam _ _
+  | lit l => exact .lit l
+  | fvar i t => exact .fvar i _
+  | spine hs => exact .spine (inertSpine_rename hl hn hs)
+
+theorem WalkWhnf.rename {c : Name → Name} {env env' : Env} (hl : RenamedLookups c env env')
+    (hn : AvoidsNatOps c env) {e : Expr} (h : WalkWhnf env e) :
+    WalkWhnf env' (renameExpr c id e) := by
+  rcases h with h | h
+  · exact Or.inl (literalWhnf_rename hl hn h)
+  · exact Or.inr (fvarSpine_rename c h)
+
+/-! ## Spine typing -/
+
+theorem SpineTyped.rename {c : Name → Name} {env env' : Env} (hl : RenamedLookups c env env')
+    {d : Nat} {t : Expr} {ds : List Expr} (h : SpineTyped env d t ds) :
+    SpineTyped env' d (renameExpr c id t) (ds.map (renameExpr c id)) := by
+  induction h with
+  | nil t => exact .nil _
+  | cons ty body a as arg rest ih =>
+    have := SpineTyped.cons (env := env') (d := d) (renameExpr c id ty) (renameExpr c id body)
+      (renameExpr c id a) (as.map (renameExpr c id)) (literalInfer_rename hl arg) (by
+        simpa [renameExpr_instantiate1] using ih)
+    simpa [renameExpr] using this
 
 end VLean.FamilySoundness.NestedLiteralRename
