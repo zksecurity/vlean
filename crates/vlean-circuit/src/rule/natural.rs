@@ -130,7 +130,13 @@ impl Rule<'_> {
             std::iter::once(id.clone())
                 .chain(vlean_hash::nat_constructor_address(successor).map(E::constant)),
         );
+        if !forward {
+            self.implicit_pin(id.clone());
+        }
         self.premise(0, Bus::ConstType, [id, c(0), ty]);
+        if forward {
+            self.literal_member("nat_zero", vlean_hash::nat_constructor_address(false), 0, 3);
+        }
         out
     }
 
@@ -266,6 +272,7 @@ impl Rule<'_> {
                 std::iter::once(slot.clone())
                     .chain(vlean_hash::bool_constructor_address(value).map(E::constant)),
             );
+            self.implicit_pin(slot.clone());
             self.premise(3, Bus::ConstType, [slot, c(0), self.n("result_type")]);
             if form == "nat-beq-true" {
                 self.eq(left.clone(), right);

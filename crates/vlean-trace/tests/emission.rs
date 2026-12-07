@@ -82,7 +82,7 @@ fn check_premises(r: &Recording) {
                 if row.fields.contains_key(&key) {
                     let q = n(row, &key);
                     assert!(q < rank);
-                    let f = fact(&premise.fact, row);
+                    let f = fact(premise.selected_fact(&row.fields).unwrap().unwrap(), row);
                     if f.0.starts_with("Const") && q == 0 {
                         // Rank zero is an import, a conditional input with no provider row.
                         assert!(

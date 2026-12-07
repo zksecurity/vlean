@@ -377,12 +377,7 @@ fn retarget(cert: &mut Certificate, i: usize, rule: &str, values: &[(&str, u64)]
         fields.insert(key.clone(), Field::Integer(pick(key, 0)));
     }
     for (index, premise) in schema.premises.iter().enumerate() {
-        let required = match (&premise.optional_equal, &premise.present_if) {
-            (Some([l, r]), _) => fields[l] != fields[r],
-            (None, Some(flag)) => fields[flag] == Field::Integer(1),
-            (None, None) => true,
-        };
-        if required {
+        if premise.selected_fact(&fields).unwrap().is_some() {
             let key = format!("premise_{index}_rank");
             let value = pick(&key, rank.saturating_sub(1));
             fields.insert(key, Field::Integer(value));

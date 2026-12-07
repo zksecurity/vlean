@@ -2475,6 +2475,7 @@ dependencies = [
  "p3-field",
  "p3-matrix",
  "rustc-hash",
+ "serde_json",
  "vlean-cert",
  "vlean-circuit",
  "vlean-hash",

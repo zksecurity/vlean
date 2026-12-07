@@ -78,7 +78,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (238 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (252 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -1138,7 +1138,27 @@ defeq-irrel     Infer(a, P), Infer(P, S), Red(S, sort 0), Infer(b, Q), DefEq(P, 
 ```
 
 Premises of the form "Red(T, P)" and "DefEq(A', A)" are optional: when the two identifiers are
-already equal the rule skips the lookup.
+already equal the rule skips the lookup. When the opened lambda bodies differ, each body
+must also check at a type, and those types must compare. Eta checks the opened body and
+compares its type with the instantiated function codomain. These type comparisons may use
+either mode independently of the conclusion.
+
+Projection typing uses an unindexed one-constructor family. Its declared type must end
+syntactically in a nonzero sort, or the selected field and each earlier field on which
+the remaining telescope depends must have sort Prop when opened at fresh variables.
+Projection reduction checks the constructor ordinal, the level and argument counts,
+and the unindexed single-constructor family metadata.
+
+Iota checks the constructor arities and the recursor type at the rank of its recursor
+metadata. The telescope must reach the major binder. A positive declared family sort
+suffices for ordinary iota. Otherwise the recursor's major domain supplies the family,
+levels and parameters. Opening the constructor telescope checks each argument at its
+domain and compares the residual indices with those supplied to the recursor.
+K recursors check that the inferred type of their major inhabits Prop, including when
+the major is already a constructor. Structure eta checks the left type's family spine,
+levels and parameters. Unit eta checks a right lambda against its inferred Pi type.
+A quotient lift at a carrier level without a positivity witness checks the representative
+and compares its inferred type with the carrier.
 
 ### 8.8 Admitting declarations
 
@@ -1269,12 +1289,17 @@ Open question 7 covers what remains to be confirmed here.
   The literal header and each overflow chunk publish the scalar together with its
   position and expression identifier. Equality, iota and projection are the
   three consumers of the ranked expansion fact (section 11.14).
-- **Primitive identities.** K pins 25 primitive addresses. Literal typing uses `Nat` and
-  `String`; constructor and predicate results use `Nat.zero`, `Nat.succ`,
+- **Primitive identities.** K pins 25 primitive addresses. Literal typing reads the former and the types of `Nat.zero` and `Nat.succ`.
+  String literal typing also reads the types of `String.ofList`, `List.nil`, `List.cons` and
+  `Char.ofNat`. Constructor and predicate results use `Nat.zero`, `Nat.succ`,
   `Bool.true`, and `Bool.false`. Binary reductions pin `Nat.add`, `Nat.ble`,
   `Nat.beq`, `Nat.sub`, `Nat.mul`, `Nat.div`, `Nat.mod`, `Nat.gcd`, `Nat.pow`,
   `Nat.land`, `Nat.lor`, `Nat.xor`, `Nat.shiftLeft`, and `Nat.shiftRight`.
   String expansion adds `List.nil`, `List.cons`, `Char`, `Char.ofNat` and `String.ofList`.
+  Each implicit address selection authenticates the empty axiom set of the selected slot:
+  the literal former and package members, the output Nat or Bool constructor, the expansion
+  members, and the zero constructor used to pack a successor. The input constructor in
+  successor packing and the right-hand head in string equality are explicit occurrences.
   Each arithmetic rule looks up its slot with eight constant address limbs.
   The verifying key binds these identities by construction (decision 22).
   The importer's tests rederive them from the pinned Lean v4.36.0 exports.
@@ -1367,7 +1392,7 @@ Budgets per kernel proof under the app preset:
   interactions per row this is about 2 x 10^8 rows, well before the cell limit of 3.4 x 10^10 is
   reached. **Interactions per row are the quantity to minimise.**
 
-K registers 238 AIRs, 18 below the recursion verifier's 256-child-AIR limit (section 8.13), and
+K registers 252 AIRs, 4 below the recursion verifier's 256-child-AIR limit (section 8.13), and
 so exceeds the preset's 100-AIR assumption. The soundness level of the actual verifying key is
 therefore computed and required to be at least 100 bits. K's own key generation in
 `vlean-circuit` does not check it: the check is made when L is built over K
@@ -1729,8 +1754,9 @@ conditions. Only genuine imported declarations are needed.
 Take x = fvar(0,F(u)). Check-fvar supplies Check(x,F(u)). In the catalog's
 proj-result-data, the imported Infer supplies Sort u directly. A parameter's
 normalizes-to-zero flag is false. The constructor cursor consumes the one
-parameter and selects the first field, of type Sort u. Check-proj can
-therefore conclude Check(proj(Nonempty,0,x), Sort u). At u = 0 the context
+parameter and selects the first field, of type Sort u. Check-proj also
+requires ProjectionGuard. Nonempty's declared result is Prop and its selected
+constructor field has a data type, so neither guard route succeeds. At u = 0 the context
 x : Nonempty Prop is well-formed. This projection would extract a proposition
 from a proof. Its field type Prop has type Type, so the kernel rejects it
 (Lean v4.36.0 reports `(kernel) invalid projection` at u = 0).
@@ -1738,12 +1764,12 @@ The same distinction between “not identically zero” and “positive under
 this assignment” must be accounted for wherever a rule selects that branch.
 
 Decision 95 therefore defines judgment validity as derivability.
-The conditional piece may use the assumption. No derivation from the genuine
-Nonempty interface supplies this Infer: infer-app returns Prop, and infer-check
+The conditional piece may use the assumption for proj-result-data. No derivation
+from the genuine Nonempty interface supplies this Infer: infer-app returns Prop, and infer-check
 would require the impossible universal comparison u+1 ≤ 1. Consequently no
 chain from the empty root can discharge that leaf. The eta-data branch uses
-the same negative zero test and has the same resolution. Neither consuming
-rule distinguishes how its premise was supplied.
+the same negative zero test on the inferred sort. The validity requirement
+applies to judgment imports independently of the projection guard.
 
 #### 8.14.2 An unsplit reduction under universe specialization
 
@@ -1759,7 +1785,9 @@ Lean v4.36.0 accepts this definition and native replay accepts its
 certificate. Write e for the recursor application in the displayed type. With
 u symbolic, Infer on PUnit.{u} returns Sort u. Its level has zero flag false.
 EtaData holds, the field list is empty, and EtaMajor relates x to
-PUnit.unit.{u}. The recursor's ordinary rule for that constructor selects its
+PUnit.unit.{u}. Its declared result level u lacks a universal positivity witness.
+The constructor certificate opens the recursor type to PUnit.{u} and checks the
+nullary constructor with empty parameter and index lists. The rule selects its
 minor Nat, and eta-data, eta-major, red-iota-eta and red-trans at increasing
 ranks conclude Red(e, Nat). Every premise is local or comes from the genuine
 PUnit and other declaration interfaces.
@@ -1975,7 +2003,7 @@ Known constraints:
   cached-trace and public-value layouts. Key generation must reproduce the recursive VK,
   including its pre-hash, when rebuilt over itself (section 10.7). A required AIR exposes the
   layer flag (section 12, item 3).
-- A child may have at most 256 AIRs. K has 238, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
+- A child may have at most 256 AIRs. K has 252, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
 - The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
@@ -3161,16 +3189,13 @@ assumption is exceeded (section 8.12). Registered budgets:
 
 | Key | AIRs | Registered columns / interaction slots / scalar constraints | Constraint-DAG rows cached by the parent | VK-specific bits |
 |---|---:|---:|---:|---:|
-| K | 238 | 26,681 / 11,688 / 13,553 | 168,161 | 100.089831 |
-| L | 47 of 50 | 1,994 of 2,000 / 638 / 2,655 | 25,537 | 100.011720 |
+| K | 252 | 29,073 / 12,295 / 14,176 | 176,925 | 100.089831 |
+| L | 47 of 50 | 1,994 of 2,000 / 638 / 2,655 | 25,668 | 100.011720 |
 | J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,460 | 100.107973 |
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,426 | 100.107973 |
 
-K uses 185 buses. Its largest individual width, interaction count and scalar constraint count are
-791, 741 and 741. Since the previous measurement (K with 231 AIRs), absorbing the import header
-added one column and one interaction to L’s AIR 42 and removed 14 of its scalar constraints. The
-J0 and J inventories are unchanged, but their constraint DAGs grew by 82 rows each, so all four
-pins changed. Every
+K uses 191 buses. Its largest individual width, interaction count and scalar constraint count are
+791, 741 and 761. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
 plus one cached, within 512 (its final query table is in section 10.9). The
 `judgment_boundary_production_key_pins` test in `vlean-join` checks all four
@@ -3642,7 +3667,7 @@ Three certificate conditions are stricter than kernel evaluation. The general `r
 charges the word budget even for base zero or one; the separate `red-nat-pow-base` rule covers
 these bases. The general `red-nat-shift-left` rule also charges its shift budget for a zero value;
 `red-nat-shift-left-zero` covers zero at every shift count. For forward successor, `red-nat-succ-lit` requires a zero-endpoint carry chain of
-exactly `max(len(pred), 1, len(result))` steps, where the kernel computes the successor directly.
+exactly `max(len(pred), 1, len(result))` steps and reads the pinned zero constructor’s type, where the kernel computes the successor directly.
 
 **Argued.** Each operand reduces, by lower-rank `Red` premises, to a term that its literal also
 reduces to: the literal itself, `Nat.zero` or the successor of the preceding literal. This is

@@ -68,7 +68,14 @@ fn complete_literal_rules(cert: &mut Certificate) {
             "e_prime".into(),
             Field::Integer(app.id(store.providers).unwrap()),
         );
-        for field in ["a", "a_whnf", "premise_1_rank", "premise_2_rank"] {
+        for field in [
+            "a",
+            "a_whnf",
+            "nat_zero",
+            "premise_1_rank",
+            "premise_2_rank",
+            "premise_3_rank",
+        ] {
             copy.fields.remove(field);
         }
         store.rows.push(app);

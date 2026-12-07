@@ -32,6 +32,19 @@ impl Rule<'_> {
         let [_, _, _, np, ..] = self.ea(params);
         let [_, _, _, ni, ..] = self.ea(indices);
         let [_, _, _, previous, ..] = self.ea(fields);
+        self.eq(ni.clone(), c(0));
+        self.premise(6, Bus::ConstType, [id.clone(), u.clone(), s.ty]);
+        self.premise(
+            7,
+            Bus::ProjectionGuard,
+            [
+                id.clone(),
+                ctor.clone(),
+                levels.clone(),
+                np.clone(),
+                index.clone(),
+            ],
+        );
         self.eq(previous, index);
         self.need(Bus::LInstS, [ctor_ty.clone(), levels, shifted.clone()]);
 
@@ -47,6 +60,66 @@ impl Rule<'_> {
             [id, target, family, shifted, args, np, result.clone()],
         );
         result
+    }
+
+    pub(super) fn projection_guard(&mut self, former: bool) {
+        let key = ["c", "k", "us", "np", "i"].map(|n| self.n(n));
+        if former {
+            let family = slot(&mut self.s, &self.g, key[0].clone());
+            self.need(Bus::PiTail, [family.ty, self.n("depth"), self.n("tail")]);
+            self.ex(self.n("tail"), SORT, &[self.n("l")]);
+            let l = self.n("l");
+            let flags = level(&mut self.s, &self.g, l);
+            self.eq(flags.zero, c(0));
+        } else {
+            let ctor = slot(&mut self.s, &self.g, key[1].clone());
+            self.need(Bus::LInst, [ctor.ty, key[2].clone(), self.n("raw")]);
+            self.premise(
+                0,
+                Bus::FieldPrefix,
+                [
+                    self.n("raw"),
+                    key[3].clone(),
+                    key[3].clone() + key[4].clone(),
+                    self.n("cursor"),
+                ],
+            );
+            self.ex(self.n("cursor"), PI, &[self.n("A")]);
+            self.projection_sort(self.n("A"), ["S", "sort", "l"], 1, true);
+        }
+        self.conclusion(Bus::ProjectionGuard, key);
+    }
+
+    pub(super) fn field_prefix(&mut self, form: &str) {
+        let [raw, np] = ["raw", "np"].map(|n| self.n(n));
+        let (depth, cursor) = if form == "prefix-start" {
+            (c(0), raw.clone())
+        } else {
+            let [d, cursor, domain, body, opened, z] =
+                ["d", "cursor", "A", "body", "opened", "z"].map(|n| self.n(n));
+            self.premise(
+                0,
+                Bus::FieldPrefix,
+                [raw.clone(), np.clone(), d.clone(), cursor.clone()],
+            );
+            self.ex(cursor, PI, &[domain.clone(), body.clone()]);
+            if form == "prefix-param" {
+                self.lt(d.clone(), np.clone());
+            } else {
+                self.le(np.clone(), d.clone());
+                if form == "prefix-proof" {
+                    self.projection_sort(domain.clone(), ["S", "sort", "l"], 1, true);
+                } else {
+                    let b = expression(&mut self.s, &self.g, body.clone());
+                    self.eq(b.lbr, c(0));
+                }
+            }
+            self.ex(z.clone(), FVAR, &[d.clone(), domain]);
+            let args = self.singleton(z);
+            self.inst(body, args, opened.clone());
+            (d + c(1), opened)
+        };
+        self.conclusion(Bus::FieldPrefix, [raw, np, depth, cursor]);
     }
 
     pub(super) fn projection_cursor(&mut self, form: &str) {
@@ -140,7 +213,20 @@ impl Rule<'_> {
         ]
         .map(|name| self.n(name));
         self.ex(e, PROJ, &[id.clone(), index.clone(), target.clone()]);
-        self.ex(head.clone(), CONST, std::slice::from_ref(&ctor));
+        let [_, levels, _] = self
+            .ex(head.clone(), CONST, std::slice::from_ref(&ctor))
+            .fields;
+        let [_, _, _, arity, _] = self.la(levels);
+        let family = slot(&mut self.s, &self.g, id.clone());
+        self.eq(arity, family.u);
+        self.eq(j.clone(), c(0));
+        let [_, _, _, count, ..] = self.ea(args.clone());
+        self.eq(count, np.clone() + nf.clone());
+        self.premise(
+            if string { 4 } else { 2 },
+            Bus::IndData,
+            [id.clone(), np.clone(), c(0), c(1), self.n("rec")],
+        );
         if string {
             self.string_major(target, major.clone(), 0, 2);
         } else {

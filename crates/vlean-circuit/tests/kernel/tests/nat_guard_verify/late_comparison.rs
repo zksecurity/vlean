@@ -24,7 +24,10 @@ struct Comparison {
 
 impl Comparison {
     fn new() -> Self {
-        let cert = emit(ADMISSION, &["ProofPackage.identity"]);
+        Self::from_certificate(emit(ADMISSION, &["ProofPackage.identity"]))
+    }
+
+    fn from_certificate(cert: Certificate) -> Self {
         let store = &cert.stores;
         let zero = store
             .levels
@@ -119,7 +122,24 @@ impl Comparison {
 
     // Import Infer facts explicitly so the rule is tested under the same premises as in a
     // cut proof. In the pi test the assumptions deliberately ascribe a proof type to a pi.
-    fn finish(mut self, inferred: &[(u64, u64)], a: u64, b: u64, rank: u64) -> Certificate {
+    fn finish(
+        self,
+        assumptions: &[(JudgmentKind, u64, u64)],
+        a: u64,
+        b: u64,
+        rank: u64,
+    ) -> Certificate {
+        self.finish_judgment(assumptions, JudgmentKind::DefEq, a, b, rank)
+    }
+
+    fn finish_judgment(
+        mut self,
+        assumptions: &[(JudgmentKind, u64, u64)],
+        kind: JudgmentKind,
+        a: u64,
+        b: u64,
+        rank: u64,
+    ) -> Certificate {
         let mut boundary = MixedBoundary {
             imports: std::mem::take(&mut self.cert.imports)
                 .into_iter()
@@ -138,14 +158,14 @@ impl Comparison {
             kr: 0,
         };
         let start = boundary.imports.len();
-        for &(e, ty) in inferred {
+        for &(kind, e, ty) in assumptions {
             boundary.imports.push(ImportEntry::Judgment {
-                opening: judgment(JudgmentKind::Infer, e, ty),
+                opening: judgment(kind, e, ty),
                 core: hash::to_u32s(&hash::ZERO),
             });
         }
         boundary.exports.push(ExportEntry::Judgment {
-            opening: judgment(JudgmentKind::DefEq, a, b),
+            opening: judgment(kind, a, b),
             provider_rank: rank,
         });
         self.cert.boundary = Some(boundary);
@@ -240,6 +260,8 @@ impl Comparison {
             ],
             false,
         );
+        // The codomains of both control function types are closed.
+        self.rule("inst-skip", &[("e", body), ("s", args), ("k", 0)], false);
         let normal = self.normal(f, 2);
         let rank = self.rule(
             "defeq-eta",
@@ -263,10 +285,18 @@ impl Comparison {
                 ("strict", 1),
                 ("premise_0_rank", 0),
                 ("premise_4_rank", normal),
+                ("U", body),
+                ("V", body),
+                ("premise_5_rank", 0),
             ],
             true,
         );
-        self.finish(&[(f, pi)], a, f, rank)
+        self.finish(
+            &[(JudgmentKind::Infer, f, pi), (JudgmentKind::Check, y, body)],
+            a,
+            f,
+            rank,
+        )
     }
 }
 
@@ -384,7 +414,16 @@ fn proof_irrelevance_cannot_skip_comparison_of_two_pi_types() {
             ],
             true,
         );
-        t.finish(&[(a, ty), (b, ty), (ty, prop)], a, b, rank)
+        t.finish(
+            &[
+                (JudgmentKind::Infer, a, ty),
+                (JudgmentKind::Infer, b, ty),
+                (JudgmentKind::Infer, ty, prop),
+            ],
+            a,
+            b,
+            rank,
+        )
     };
     assert_guard(
         &m,
@@ -441,5 +480,271 @@ fn eta_expansion_rejects_a_theorem_head() {
         eta(true),
         "defeq-eta",
         "late equality has an unfoldable head",
+    );
+}
+
+// The assumptions isolate branches whose syntactic shapes need not occur in a
+// homogeneous kernel derivation. Both controls must replay and satisfy the AIR.
+#[test]
+fn guarded_lambda_check_and_k_sort_reduction_require_the_exact_provider() {
+    let m = Mutations::new();
+    for unit in [true, false] {
+        let (source, name, rule) = if unit {
+            (VERIFY, "verUnitApp", "defeq-unit")
+        } else {
+            (ADMISSION, "computedTruth", "red-iota-k")
+        };
+        let mut t = Comparison::from_certificate(emit(source, &[name]));
+        let mut row = t
+            .cert
+            .rules
+            .iter()
+            .find(|r| r.rule == rule)
+            .unwrap()
+            .clone();
+        if unit {
+            assert_eq!(number(&row, "check_lambda"), 0, "verUnitApp ordinary route");
+        }
+        let domain = t.prop;
+        let pi = t.expr(
+            ExprNode::Pi {
+                domain,
+                body: domain,
+            },
+            0,
+            0,
+        );
+        let mut assumptions = vec![];
+        let (kind, a, b) = if unit {
+            let b = t.expr(
+                ExprNode::Lam {
+                    domain,
+                    body: t.var,
+                },
+                0,
+                0,
+            );
+            assumptions.extend([
+                (JudgmentKind::Infer, b, pi),
+                (JudgmentKind::Check, b, pi),
+                (JudgmentKind::DefEq, number(&row, "T"), pi),
+            ]);
+            let normal = t.normal(b, 2);
+            for (field, val) in [
+                ("b", b),
+                ("B", pi),
+                ("b_head", b),
+                ("b_args", t.nil),
+                ("check_lambda", 1),
+                ("strict", 1),
+                ("premise_4_rank", 0),
+                ("premise_5_rank", 0),
+                ("premise_7_rank", normal),
+                ("premise_8_rank", 0),
+            ] {
+                row.fields.insert(field.into(), Field::Integer(val));
+            }
+            (JudgmentKind::DefEq, number(&row, "a"), b)
+        } else {
+            assumptions.extend([
+                (JudgmentKind::Infer, number(&row, "major_type"), pi),
+                (JudgmentKind::Red, pi, number(&row, "major_sort")),
+            ]);
+            for (field, val) in [
+                ("major_sort_ty", pi),
+                ("premise_7_rank", 0),
+                ("premise_8_rank", 0),
+            ] {
+                row.fields.insert(field.into(), Field::Integer(val));
+            }
+            (
+                JudgmentKind::Red,
+                number(&row, "e"),
+                number(&row, "e_prime"),
+            )
+        };
+        let rank = t.cert.rules.iter().filter_map(|r| r.rank).max().unwrap() + 1;
+        row.rank = Some(rank);
+        t.cert.rules.push(row);
+        let mut cert = t.finish_judgment(&assumptions, kind, a, b, rank);
+        let control = verdict(&m, &cert);
+        assert!(
+            control.reference.is_ok()
+                && control.failing.is_empty()
+                && control.unbalanced.is_empty(),
+            "{rule}: {:?} {:?} {:?}",
+            control.reference,
+            control.failing,
+            control.unbalanced
+        );
+        if unit {
+            assert_eq!(number(cert.rules.last().unwrap(), "check_lambda"), 1);
+            let mut bypass = cert.clone();
+            let row = bypass.rules.last_mut().unwrap();
+            row.fields.insert("check_lambda".into(), Field::Integer(0));
+            row.fields.remove("premise_8_rank");
+            let refusal = verdict(&m, &bypass);
+            assert!(refusal
+                .reference
+                .unwrap_err()
+                .contains("incorrect unit typing guard"));
+            assert_eq!(refusal.failing, ["defeq-unit".to_owned()].into());
+            assert!(refusal.unbalanced.is_empty());
+
+            // Suppress either derived tag test as well as the serialized gate.
+            // Keep the genuine authenticated expression kinds.
+            use vlean_circuit::air::{Bus, Cell, Column};
+            for guard in ["b", "B"] {
+                let mut traces = m.traces(&cert);
+                let (air, rows) = rule_rows(&m.circuit, &traces, "defeq-unit");
+                let vlean_circuit::Table::Single(spec) = &m.circuit.tables()[air - IMPORTS_AIR]
+                else {
+                    unreachable!()
+                };
+                let matrix = &mut traces[air].as_mut().unwrap().matrix;
+                let check = spec.input_column("check_lambda").unwrap();
+                let index = *rows
+                    .iter()
+                    .find(|&&i| matrix.values[i * matrix.width + check] == F::ONE)
+                    .unwrap();
+                let cells = &mut matrix.values[index * matrix.width..(index + 1) * matrix.width];
+                let mut layout = (**spec).clone();
+                let b = layout.input(guard);
+                let kind = spec
+                    .columns()
+                    .iter()
+                    .position(|c| matches!(c,Column::Record(Bus::Expr,e,0) if e==&b))
+                    .unwrap();
+                let zero=spec.columns().iter().position(|c|matches!(c,Column::Zero(e) if {
+                e.eval(|cell|match cell {Cell::Local(i) if i==kind=>F::ONE,_=>F::ZERO}) -
+                e.eval(|_|F::ZERO)==F::ONE
+                && e.eval(|cell| match cell { Cell::Local(i)=>cells[i], _=>unreachable!()})==F::ZERO
+            })).unwrap();
+                assert_eq!(cells[zero], F::ONE);
+                cells[zero] = F::ZERO;
+                cells[check] = F::ZERO;
+                use p3_field::PrimeField32;
+                for (i, column) in spec.columns().iter().enumerate() {
+                    let eval = |e: &vlean_circuit::air::E| {
+                        e.eval(|cell| match cell {
+                            Cell::Local(i) => cells[i],
+                            _ => unreachable!(),
+                        })
+                    };
+                    cells[i] = match column {
+                        Column::Product(a, b) => eval(a) * eval(b),
+                        Column::Low(e) => F::from_u32(eval(e).as_canonical_u32() & 0xffff),
+                        Column::High(e) => F::from_u32(eval(e).as_canonical_u32() >> 16),
+                        _ => cells[i],
+                    };
+                }
+                let dag = &m.vk.inner.per_air[air].symbolic_constraints.constraints;
+                let values = vlean_prove::kernel::interactions::eval_all(
+                    &dag.nodes,
+                    cells,
+                    cells,
+                    &[],
+                    false,
+                    false,
+                );
+                let residuals: Vec<_> = dag
+                    .constraint_idx
+                    .iter()
+                    .map(|&i| values[i])
+                    .filter(|&v| v != F::ZERO)
+                    .collect();
+                // The authenticated tag matches LAM (b) or PI (B).
+                // In either half, inv * diff = 1 - zero is violated.
+                assert_eq!(
+                    residuals,
+                    [-F::ONE],
+                    "defeq-unit forged non-lambda tag test"
+                );
+                super::super::premise_controls::reject_exact(
+                    &m,
+                    &traces,
+                    &["defeq-unit"],
+                    &[Bus::Check, Bus::Range, Bus::Range12],
+                    &format!("defeq-unit {guard} check gate"),
+                );
+            }
+        }
+        cert.rules
+            .last_mut()
+            .unwrap()
+            .fields
+            .insert("premise_8_rank".into(), Field::Integer(rank - 1));
+        assert!(rejected(&m, rule, &cert).contains("premise 8"));
+    }
+}
+
+#[test]
+fn unit_lambda_with_a_non_pi_type_skips_the_guarded_check() {
+    let m = Mutations::new();
+    let mut t = Comparison::from_certificate(emit(VERIFY, &["verUnitApp"]));
+    let mut row = t
+        .cert
+        .rules
+        .iter()
+        .find(|r| r.rule == "defeq-unit")
+        .unwrap()
+        .clone();
+    let non_pi = t.prop;
+    let b = t.expr(
+        ExprNode::Lam {
+            domain: t.prop,
+            body: t.var,
+        },
+        0,
+        0,
+    );
+    let normal = t.normal(b, 2);
+    let a = number(&row, "a");
+    let target_type = number(&row, "T");
+    for (field, value) in [
+        ("b", b),
+        ("B", non_pi),
+        ("b_head", b),
+        ("b_args", t.nil),
+        ("check_lambda", 0),
+        ("strict", 1),
+        ("premise_4_rank", 0),
+        ("premise_5_rank", 0),
+        ("premise_7_rank", normal),
+    ] {
+        row.fields.insert(field.into(), Field::Integer(value));
+    }
+    row.fields.remove("premise_8_rank");
+    let rank = t.cert.rules.iter().filter_map(|r| r.rank).max().unwrap() + 1;
+    row.rank = Some(rank);
+    t.cert.rules.push(row);
+    // As in the neighbouring controls, the judgment boundary supplies the type
+    // assumptions. There is deliberately no Check(b, B) provider.
+    let cert = t.finish_judgment(
+        &[
+            (JudgmentKind::Infer, b, non_pi),
+            (JudgmentKind::DefEq, target_type, non_pi),
+        ],
+        JudgmentKind::DefEq,
+        a,
+        b,
+        rank,
+    );
+    assert!(matches!(
+        cert.stores.expressions.rows[b as usize].node.node,
+        ExprNode::Lam { .. }
+    ));
+    assert!(!matches!(
+        cert.stores.expressions.rows[non_pi as usize].node.node,
+        ExprNode::Pi { .. }
+    ));
+    assert_eq!(number(cert.rules.last().unwrap(), "check_lambda"), 0);
+    let control = verdict(&m, &cert);
+    assert!(
+        control.reference.is_ok() && control.failing.is_empty() && control.unbalanced.is_empty(),
+        "lambda with non-Pi type: {:?} {:?} {:?}",
+        control.reference,
+        control.failing,
+        control.unbalanced
     );
 }

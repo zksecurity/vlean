@@ -96,6 +96,8 @@ fn check(cert: &Certificate) -> Result<CheckedBatch, Error> {
                             JudgmentKind::DefEq => Bus::DefEq,
                             JudgmentKind::LvlLeq => Bus::Leq,
                         })
+                    } else if reason.contains("missing ranked premise 7 ProjectionGuard") {
+                        Some(Bus::ProjectionGuard)
                     } else if reason.contains("missing structural premise Get") {
                         Some(Bus::Get)
                     } else if reason.contains("missing ranked premise 0 Infer") {
@@ -196,7 +198,7 @@ fn zero_row(rule: &str, rank: u64) -> RuleInstance {
         })
         .collect();
     for (index, premise) in schema.premises.iter().enumerate() {
-        if premise.optional_equal.is_none() && premise.present_if.is_none() {
+        if premise.selected_fact(&fields).unwrap().is_some() {
             fields.insert(format!("premise_{index}_rank"), Field::Integer(0));
         }
     }

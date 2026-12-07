@@ -36,15 +36,7 @@ fn main() -> Result<()> {
     let mut patterns = HashMap::new();
     for s in &schema::catalog().rules {
         if let Some(conclusion) = fields(&s.conclusion) {
-            let premises = s
-                .premises
-                .iter()
-                .enumerate()
-                .filter_map(|(i, p)| {
-                    fields(&p.fact).map(|pattern| (format!("premise_{i}_rank"), pattern))
-                })
-                .collect::<Vec<_>>();
-            patterns.insert(s.rule.as_str(), (conclusion, premises));
+            patterns.insert(s.rule.as_str(), (conclusion, &s.premises));
         }
     }
     for file in std::env::args().skip(1) {
@@ -66,9 +58,13 @@ fn main() -> Result<()> {
             }
             if let Some((conclusion, premises)) = patterns.get(row.rule.as_str()) {
                 let mut size = 1u64;
-                for (field, pattern) in premises {
-                    if let Some(Field::Integer(rank)) = row.fields.get(field) {
-                        let key = (instantiate(pattern, row), *rank);
+                for (index, premise) in premises.iter().enumerate() {
+                    let Some(pattern) = premise.selected_fact(&row.fields)?.and_then(fields) else {
+                        continue;
+                    };
+                    let field = format!("premise_{index}_rank");
+                    if let Some(Field::Integer(rank)) = row.fields.get(&field) {
+                        let key = (instantiate(&pattern, row), *rank);
                         ensure!(
                             sizes.contains_key(&key),
                             "missing earlier provider for {key:?}"

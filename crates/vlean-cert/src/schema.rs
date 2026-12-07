@@ -37,10 +37,34 @@ pub struct Premise {
     pub fact: String,
     /// Omit this premise exactly when these two base fields have equal ids.
     pub optional_equal: Option<[String; 2]>,
-    /// Include this premise exactly when this Boolean base field is 1.
+    /// Select this fact when the Boolean base field is 1.
     #[serde(default)]
     pub present_if: Option<String>,
+    /// Alternative fact at the same rank when the flag is 0. Absent means skip.
+    pub otherwise: Option<String>,
 }
+impl Premise {
+    /// Select the ranked fact read by a row, or skip the lookup.
+    pub fn selected_fact(&self, fields: &Fields) -> Result<Option<&str>, SchemaError> {
+        if let Some([a, b]) = &self.optional_equal {
+            let value = |key: &str| {
+                fields
+                    .get(key)
+                    .ok_or_else(|| SchemaError(format!("missing schema guard field {key}")))
+            };
+            return Ok((value(a)? != value(b)?).then_some(self.fact.as_str()));
+        }
+        match &self.present_if {
+            None => Ok(Some(&self.fact)),
+            Some(flag) => match fields.get(flag) {
+                Some(Field::Integer(1)) => Ok(Some(&self.fact)),
+                Some(Field::Integer(0)) => Ok(self.otherwise.as_deref()),
+                _ => Err(SchemaError(format!("invalid schema flag field {flag}"))),
+            },
+        }
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuleSchema {
@@ -144,26 +168,7 @@ impl Catalog {
         let mut expected = schema.fields.len();
         for (index, premise) in schema.premises.iter().enumerate() {
             let key = format!("premise_{index}_rank");
-            let required = match &premise.optional_equal {
-                None => match &premise.present_if {
-                    None => true,
-                    Some(flag) => match instance.fields.get(flag) {
-                        Some(Field::Integer(0)) => false,
-                        Some(Field::Integer(1)) => true,
-                        _ => return Err(SchemaError(format!("invalid schema flag field {flag}"))),
-                    },
-                },
-                Some([left, right]) => {
-                    let left = instance
-                        .fields
-                        .get(left)
-                        .ok_or_else(|| SchemaError(format!("invalid schema guard field {left}")))?;
-                    let right = instance.fields.get(right).ok_or_else(|| {
-                        SchemaError(format!("invalid schema guard field {right}"))
-                    })?;
-                    left != right
-                }
-            };
+            let required = premise.selected_fact(&instance.fields)?.is_some();
             match (required, instance.fields.get(&key)) {
                 (true, Some(Field::Integer(_))) => expected += 1,
                 (true, Some(_)) => {

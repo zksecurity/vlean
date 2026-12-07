@@ -43,7 +43,10 @@ fn check_ranked_premises(cert: &Certificate) {
                 if let Some(vlean_cert::Field::Integer(q)) = row.fields.get(&key) {
                     assert!(*q < rank);
                     assert!(
-                        facts.contains(&(fact(&p.fact, row), *q)),
+                        facts.contains(&(
+                            fact(p.selected_fact(&row.fields).unwrap().unwrap(), row),
+                            *q
+                        )),
                         "{} missing {} at {}",
                         row.rule,
                         p.fact,
@@ -128,7 +131,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if let Some(vlean_cert::Field::Integer(rank)) =
                         row.fields.get(&format!("premise_{j}_rank"))
                     {
-                        if let Some(indices) = providers.get(&(fact(&p.fact, row), *rank)) {
+                        if let Some(indices) = providers.get(&(
+                            fact(p.selected_fact(&row.fields).unwrap().unwrap(), row),
+                            *rank,
+                        )) {
                             pending.extend(indices);
                         }
                     }

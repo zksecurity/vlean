@@ -110,7 +110,7 @@ fn import_info_contract_distinguishes_addresses_from_infos() {
 #[test]
 fn complete_inventory_is_consistent_and_every_field_shape_is_checked() {
     let c = catalog();
-    assert_eq!(c.rules.len(), 373);
+    assert_eq!(c.rules.len(), 387);
     assert_eq!(c.imports.len(), 11);
     assert_eq!(
         c.rules
@@ -251,6 +251,9 @@ fn rendered_inventory_cannot_drift_from_shared_schema() {
                 }
                 if let Some(flag) = &p.present_if {
                     text += &format!(" if `{flag}`");
+                    if let Some(otherwise) = &p.otherwise {
+                        text += &format!(", otherwise `{otherwise}`");
+                    }
                 }
                 text
             })
@@ -382,5 +385,49 @@ fn judgment_boundary_catalog_matches_typed_endpoints() {
                 FieldType::Expression
             }
         );
+    }
+}
+
+#[test]
+fn iota_firing_selects_a_fact_at_the_same_required_rank_on_both_routes() {
+    for (name, index) in [
+        ("red-iota", 4),
+        ("red-iota-succ", 5),
+        ("red-iota-string", 6),
+        ("red-iota-eta", 6),
+    ] {
+        let schema = catalog().rule(name).unwrap();
+        let premise = &schema.premises[index];
+        let mut fields = schema
+            .fields
+            .keys()
+            .map(|k| (k.clone(), Field::Integer(0)))
+            .collect::<BTreeMap<_, _>>();
+        for flag in [0, 1] {
+            fields.insert("certificate".into(), Field::Integer(flag));
+            for (i, p) in schema.premises.iter().enumerate() {
+                if p.selected_fact(&fields).unwrap().is_some() {
+                    fields.insert(format!("premise_{i}_rank"), Field::Integer(0));
+                }
+            }
+            let fact = premise.selected_fact(&fields).unwrap().unwrap();
+            assert!(
+                fact.starts_with(if flag == 0 {
+                    "FormerPositive("
+                } else {
+                    "IotaCertificate("
+                }),
+                "{name} {flag}: {fact}"
+            );
+            let mut r = rule(name, fields.clone(), Some(1));
+            catalog().validate_rule_shape(&r).unwrap();
+            r.fields.remove(&format!("premise_{index}_rank"));
+            assert!(catalog().validate_rule_shape(&r).is_err(), "{name} {flag}");
+        }
+        fields.insert("certificate".into(), Field::Integer(2));
+        let error = catalog()
+            .validate_rule_shape(&rule(name, fields, Some(1)))
+            .unwrap_err();
+        assert_eq!(error.0, "invalid schema flag field certificate", "{name}");
     }
 }

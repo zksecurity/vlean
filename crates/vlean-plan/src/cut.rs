@@ -813,7 +813,7 @@ mod corpus {
         )?;
         // The recorded derivation of `ByteArray.extract_append`, large enough for the budgets
         // below and for the partition test.
-        assert_eq!(c.rules.len(), 3186, "saved derivation of the fixture");
+        assert_eq!(c.rules.len(), 3193, "saved derivation of the fixture");
         let expected = vlean_refcheck::check(&c)?.exports;
         let graph = dependencies::replay(&c)?;
         let admitted = c.rules.iter().position(|r| r.rule == "adm-thm").unwrap();
@@ -879,6 +879,7 @@ mod corpus {
         let mut open_cases = 0;
         let mut polymorphic_cases = 0;
         let mut pieces_total = 0;
+        let mut indexed_iota = false;
         for f in files {
             let c = Certificate::read(
                 BufReader::new(File::open(&f)?),
@@ -886,6 +887,7 @@ mod corpus {
                 1 << 24,
             )?;
             let core = vlean_refcheck::check(&c)?.exports;
+            indexed_iota |= c.rules.iter().any(|r| r.rule == "iota-certificate-indexed");
             for rows in [
                 c.rules.len() * 2 / 3,
                 c.rules.len() * 3 / 4,
@@ -947,6 +949,10 @@ mod corpus {
                 polymorphic_cases += usize::from(polymorphic);
             }
         }
+        assert!(
+            indexed_iota,
+            "expected a checked recursor with result indices"
+        );
         assert!(pieces_total >= 145, "{pieces_total} pieces");
         assert!(
             open_cases >= 11,
