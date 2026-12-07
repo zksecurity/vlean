@@ -1,4 +1,5 @@
 import Proof.TermAdmission.NaturalAxiomMajor
+import Proof.TermAdmission.PublicModelCounterexample
 import Proof.TermAdmission.AccLargeEliminationExample
 import Proof.TermAdmission.BinaryTreeElimination
 import Proof.TermAdmission.NaturalLiteralExample
