@@ -18,6 +18,8 @@ open ConLeche
 open VLean.Families.NestedGeneratedRule (ER)
 open VLean.FamilySoundness.NestedDatumIndependence
 open VLean.FamilySoundness.NestedPublicRows
+open VLean.FamilySoundness.NestedPublicGenerator
+open VLean.FamilySoundness.NestedLiteralInference
 
 /-- A generator input with its classes' recorded rows erased. -/
 def stripCls (g : ClassGen) : ClassGen := { g with cls := g.cls.map stripM }
@@ -135,5 +137,104 @@ theorem actualGen_closed {g : ClassGen} {Ms : List TargetMajor} {yss : List (Lis
     have := classGenRule_of_closed hsp hxy' (recOf := recOf) (rl := rl) (c := c) (R := R)
       (by rw [hg, classGenRule_strip]; exact hR) closed
     rwa [hga, classGenRule_strip] at this
+
+theorem consBlockRecsBareF_fst (p : BlockShape) : ∀ (m : Nat) (L L' : List (ConstantVal × Nat)) (fe : FEnv),
+    L.map Prod.fst = L'.map Prod.fst → consBlockRecsBareF p m L fe = consBlockRecsBareF p m L' fe
+  | _, [], [], _, _ => rfl
+  | m, (a, _) :: L, (a', _) :: L', fe, h => by
+    simp only [List.map_cons, List.cons.injEq] at h
+    obtain ⟨rfl, h⟩ := h
+    simp only [consBlockRecsBareF]
+    exact consBlockRecsBareF_fst p (m + 1) L L' _ h
+  | _, [], _ :: _, _, h => by simp at h
+  | _, _ :: _, [], _, h => by simp at h
+
+/-- The rule-less recursors' environment does not read the classes. -/
+theorem classFeR_cls (p : BlockShape) (Ms Ms' : List TargetMajor) (cvGs : List ConstantVal)
+    (recCls : List Nat) (fe : FEnv) : classFeR p Ms cvGs recCls fe = classFeR p Ms' cvGs recCls fe := by
+  unfold classFeR
+  apply consBlockRecsBareF_fst
+  simp [List.map_map, Function.comp_def]
+
+theorem agree_length {g : ClassGen} : ∀ {l l' : List ClassCtor}, Agree g l l' → l.length = l'.length
+  | _, _, .nil => rfl
+  | _, _, .cons _ as => by simp [agree_length as]
+
+theorem cls_fields {g : ClassGen} {Ms : List TargetMajor} (hcls : Ms.map stripM = g.cls.map stripM)
+    (c : Nat) : (Ms.getD c default).member = (g.cls.getD c default).member ∧
+      (Ms.getD c default).nIdx = (g.cls.getD c default).nIdx := by
+  have h := congrArg (fun L => L.getD c default) hcls
+  simp only [getD_strip] at h
+  have := majorsAgree_fields (Ms := Ms) (g := g) (fun t => by
+    have h' := congrArg (fun L => L.getD t default) hcls
+    simpa only [getD_strip] using h') c
+  exact ⟨this.2.2.2.2.2.2.1, this.2.2.2.2.1⟩
+
+/-- **The recursor stage's tail at the actual generator input**, from the
+public certificate's facts at the public generator `g`: the stream's recursor
+constants are accepted, the actual generator's types are the stream's, and its
+rules are the stream's right-hand sides. Every gate fact is stated at the public
+generator; the actual one is reached by datum independence. -/
+theorem genStageTail_actual {env : Env} {p : BlockShape} {rd : ClassRead} {g : ClassGen}
+    {Ms : List TargetMajor} {yss : List (List ClassCtor)}
+    (hcls : Ms.map stripM = g.cls.map stripM)
+    (hpre : ({ g with pre := [] } : ClassGen).prefixBinders = some g.pre)
+    (hctors : ∀ c, Agree g (g.ctors.getD c []) (yss.getD c []))
+    (hlen : p.recs.length = rd.recCls.length)
+    (consts : ∀ rc ∈ p.recs, ConstantSyntax env rc.cvR ∧ ∃ u, LiteralInfer env 0 rc.cvR.type (.sort u))
+    (types : ∀ (r : Nat) rc c, p.recs[r]? = some rc → rd.recCls[r]? = some c →
+      (rc.tgt = (g.cls.getD c default).member.getD p.k ∧ rc.rP = g.nP + g.slots.length ∧
+        rc.mI = rc.rP + (g.cls.getD c default).nIdx) ∧ classGenRecTy g c = some rc.cvR.type)
+    (rules : ∀ (r : Nat) rc c, p.recs[r]? = some rc → rd.recCls[r]? = some c →
+      RulesCertified (mkFEnv env) (classFeR p g.cls (p.recs.map (·.cvR)) rd.recCls (mkFEnv env)) g
+        (classRecOf rd.recCls (p.recs.map (·.cvR))) rc c) :
+    ∃ pre', (actualGen0 g Ms yss).prefixBinders = some pre' ∧
+    (do
+      let cvRis ← classStreamRecs (pureOps .verified) (mkFEnv env) p.recs
+      let cvGs ← classRecTysOk (pureOps .verified) (mkFEnv env) { actualGen0 g Ms yss with pre := pre' }
+        p.k p.recs cvRis rd.recCls
+      classRecsRulesOk (pureOps .verified) (mkFEnv env)
+        (classFeR p Ms cvGs rd.recCls (mkFEnv env)) { actualGen0 g Ms yss with pre := pre' }
+        (classRecOf rd.recCls cvGs) cvGs rd.recCls) =
+      .ok ((p.recs.zip rd.recCls).map fun (rc, c) =>
+        (rc.cvR, Ms.getD c default, rc.rules.map (·.rhs))) := by
+  obtain ⟨pre', hpre', hty, hrule⟩ := actualGen_closed hcls hpre hctors
+  refine ⟨pre', hpre', ?_⟩
+  have hplen : pre'.length = g.pre.length := by
+    have hs : SameGenUpTo (stripCls { g with pre := [] }) (stripCls (actualGen0 g Ms yss)) :=
+      ⟨rfl, rfl, hcls, rfl, rfl, rfl, rfl⟩
+    have her := prefixBinders_er hs (fun c => agree_transport (by rw [ihParts_strip]; rfl) (hctors c))
+    rw [prefixBinders_strip, prefixBinders_strip, hpre, hpre'] at her
+    simpa using (congrArg List.length (Option.some.inj her)).symm
+  apply genStageTail_of_literal hlen consts
+  · intro r rc c hr hc
+    obtain ⟨⟨h1, h2, h3⟩, h4⟩ := types r rc c hr hc
+    obtain ⟨hm, hn⟩ := cls_fields hcls c
+    refine ⟨⟨?_, ?_, ?_⟩, hty c _ h4 (consts rc (List.mem_of_getElem? hr)).1.fvars⟩
+    · show rc.tgt = (Ms.getD c default).member.getD p.k
+      rw [hm]; exact h1
+    · exact h2
+    · show rc.mI = rc.rP + (Ms.getD c default).nIdx
+      rw [hn]; exact h3
+  · intro r rc c hr hc
+    obtain ⟨hl, hj⟩ := rules r rc c hr hc
+    refine ⟨?_, ?_⟩
+    · show (yss.getD c []).length = rc.rules.length
+      rw [← agree_length (hctors c)]; exact hl
+    · intro j y rule hy hrl
+      obtain ⟨x, hx⟩ : ∃ x, (g.ctors.getD c [])[j]? = some x := by
+        have hjl : j < (yss.getD c []).length := (List.getElem?_eq_some_iff.mp hy).1
+        rw [← agree_length (hctors c)] at hjl
+        exact ⟨_, List.getElem?_eq_getElem hjl⟩
+      obtain ⟨hgen, hsyn, ty, hli⟩ := hj j x rule hx hrl
+      have hxy := agree_get (hctors c) hx hy
+      have hfeR : classFeR p (actualGen0 g Ms yss).cls (p.recs.map (·.cvR)) rd.recCls (mkFEnv env) =
+          classFeR p g.cls (p.recs.map (·.cvR)) rd.recCls (mkFEnv env) := classFeR_cls _ _ _ _ _ _
+      refine ⟨hrule _ _ c j x y _ hx hy hgen hsyn.fvars, ?_, ty, ?_⟩
+      · show RuleSyntax _ (classFeR p (actualGen0 g Ms yss).cls _ _ _) rc.cvR
+          (g.nP + g.slots.length + y.nF) rule.rhs
+        rw [hfeR, hxy.nF]; exact hsyn
+      · show LiteralInfer (classFeR p (actualGen0 g Ms yss).cls _ _ _).env 0 rule.rhs ty
+        rw [hfeR]; exact hli
 
 end VLean.FamilySoundness.NestedActualGenerator
