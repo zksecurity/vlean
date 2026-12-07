@@ -14,7 +14,7 @@ def names : List Name :=
 
 /-- Selection only supplies data. The kernel checks the entire resulting
 declaration fold and the lookups in its output below. -/
-private def positional (d : Declaration) : Declaration :=
+def positional (d : Declaration) : Declaration :=
   let formals (cv : ConstantVal) := VLean.Core.Families.familyFormals cv.levelParams.length
   let body (cv : ConstantVal) (e : ConLeche.Expr) := e.instantiateLevelParams cv.levelParams ((formals cv).map .param)
   match d with
@@ -89,9 +89,12 @@ set_option maxHeartbeats 4000000 in
 set_option cbv.maxSteps 50000000 in
 private theorem accepted : run = .ok environment := by cbv
 
+theorem invariant (V : Type _) [ConLeche.SetTheory V] : FoldInv V environment :=
+  checkDeclsPure_inv (indTier (V := V)) accepted
+
 theorem modeled (V : Type _) [ConLeche.SetTheory V] :
     ∃ m : EnvModel V environment, LfpCover m [] :=
-  (checkDeclsPure_inv (indTier (V := V)) accepted).model
+  (invariant V).model
 
 private theorem copied : SmallBasis.env.consts.all (fun ci => environment.find? ci.name == some ci) = true := by
   decide
