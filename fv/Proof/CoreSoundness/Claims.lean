@@ -1,6 +1,7 @@
 /- Translate the four expression judgments to con-leche semantics.
 The agreement fields connect abstract declaration facts to stored declarations. -/
 import Spec.Rules.Judgments
+import Proof.CoreSoundness.ScopeDef
 import Proof.CoreSoundness.Agreements.ProjectionBodies
 import Proof.CoreSoundness.Agreements.Structure
 import Proof.CoreSoundness.Agreements.Recursor
