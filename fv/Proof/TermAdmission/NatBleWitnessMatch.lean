@@ -1,0 +1,154 @@
+/- Nat.ble.match_1: two nested Nat.casesOn with three alternatives. -/
+import Proof.TermAdmission.NatAddWitnessCases
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+namespace VLean.TermAdmission.NatBleMatch
+open Core Core.Admission Core.Families CoreSoundness
+open Core.Recursive (baseFull)
+open Core.Families.Example (plug plugCorrect appCheck piCheck bind agrees bindCorrect)
+open Core.Families.Example.Natural (N Z S L)
+open EqualityElimination (lamCheck)
+open NatAddWitnessCases (NatSlots checkN checkZ checkS u mTy sBody casesType)
+open NatAddWitnessCases.MatchOne (moTy piDefEq appCheckC casesLevels)
+
+variable {Γ : Context}
+
+def h1T : Expr := .pi N (.app (.app (.bvar 3) Z) (.bvar 0))
+def h2T : Expr := .pi N (.app (.app (.bvar 4) (.app S (.bvar 0))) Z)
+def h3T : Expr := .pi N (.pi N (.app (.app (.bvar 6) (.app S (.bvar 1))) (.app S (.bvar 0))))
+
+/-- `Nat.ble.match_1`'s type. -/
+def matchType : Expr :=
+  .pi moTy (.pi N (.pi N (.pi h1T (.pi h2T (.pi h3T (.app (.app (.bvar 5) (.bvar 4)) (.bvar 3)))))))
+
+def cs (m x z s : Expr) : Expr := .app (.app (.app (.app (.const 11 [u]) m) x) z) s
+
+/-- `Nat.ble.match_1`'s value: `Nat.casesOn` on the first argument, then on the second. -/
+def matchValue : Expr :=
+  .lam moTy (.lam N (.lam N (.lam h1T (.lam h2T (.lam h3T
+    (cs (.lam N (.app (.app (.bvar 6) (.bvar 0)) (.bvar 4))) (.bvar 4) (.app (.bvar 2) (.bvar 3))
+      (.lam N (cs (.lam N (.app (.app (.bvar 7) (.app S (.bvar 1))) (.bvar 0))) (.bvar 4)
+        (.app (.bvar 2) (.bvar 0)) (.lam N (.app (.app (.bvar 2) (.bvar 1)) (.bvar 0)))))))))))
+
+def mo : Expr := .fvar 0 moTy
+def xx : Expr := .fvar 1 N
+def yy : Expr := .fvar 2 N
+def h1T' : Expr := .pi N (.app (.app mo Z) (.bvar 0))
+def h2T' : Expr := .pi N (.app (.app mo (.app S (.bvar 0))) Z)
+def h3T' : Expr := .pi N (.pi N (.app (.app mo (.app S (.bvar 1))) (.app S (.bvar 0))))
+def h1 : Expr := .fvar 3 h1T'
+def h2 : Expr := .fvar 4 h2T'
+def h3 : Expr := .fvar 5 h3T'
+def nn : Expr := .fvar 6 N
+def motive1 : Expr := .lam N (.app (.app mo (.bvar 0)) yy)
+def motive2 : Expr := .lam N (.app (.app mo (.app S nn)) (.bvar 0))
+def branch2 : Expr := .lam N (.app (.app h3 nn) (.bvar 0))
+def inner : Expr := cs motive2 yy (.app h2 nn) branch2
+def outerSucc : Expr :=
+  .lam N (cs (.lam N (.app (.app mo (.app S (.bvar 1))) (.bvar 0))) yy (.app h2 (.bvar 0))
+    (.lam N (.app (.app h3 (.bvar 1)) (.bvar 0))))
+
+theorem betaStep1 {x : Expr} (lc : x.lbr = 0) :
+    Core.Red Γ.1 Γ.2 (.app motive1 x) (.app (.app mo x) yy) :=
+  Recursive.beta lc (a := N) (b := .app (.app mo (.bvar 0)) yy) (by decide)
+    ⟨by simp [Expr.lbr,motive1,mo,yy,N,lc],by simp [Recursive.openOne,Expr.lbr,mo,yy,lc]⟩
+
+theorem betaStep2 {x : Expr} (lc : x.lbr = 0) :
+    Core.Red Γ.1 Γ.2 (.app motive2 x) (.app (.app mo (.app S nn)) x) :=
+  Recursive.beta lc (a := N) (b := .app (.app mo (.app S nn)) (.bvar 0)) (by decide)
+    ⟨by simp [Expr.lbr,motive2,mo,nn,S,N,lc],by simp [Recursive.openOne,Expr.lbr,mo,nn,S,lc]⟩
+
+theorem fromMotive1 {x : Expr} (lc : x.lbr = 0) :
+    Core.DefEq Γ.1 Γ.2 (.app motive1 x) (.app (.app mo x) yy) true :=
+  baseFull (.defeq_red _ _ _ true true false (betaStep1 lc) (fun h => nomatch h) (fun _ => rfl)
+    (fun _ => .shape_other _ _ [x,yy] (.spine_app _ _ _ [x] (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h)))) trivial)
+    ⟨by simp [Expr.lbr,motive1,mo,yy,N,lc],by simp [Expr.lbr,mo,yy,lc],.inr rfl⟩)
+
+theorem toMotive1 {x : Expr} (lc : x.lbr = 0) :
+    Core.DefEq Γ.1 Γ.2 (.app (.app mo x) yy) (.app motive1 x) true :=
+  baseFull (.defeq_symm _ _ true true (fromMotive1 lc)
+    ⟨by simp [Expr.lbr,mo,yy,lc],by simp [Expr.lbr,motive1,mo,yy,N,lc],.inr rfl⟩)
+
+theorem fromMotive2 {x : Expr} (lc : x.lbr = 0) :
+    Core.DefEq Γ.1 Γ.2 (.app motive2 x) (.app (.app mo (.app S nn)) x) true :=
+  baseFull (.defeq_red _ _ _ true true false (betaStep2 lc) (fun h => nomatch h) (fun _ => rfl)
+    (fun _ => .shape_other _ _ [.app S nn,x] (.spine_app _ _ _ [.app S nn] (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h)))) trivial)
+    ⟨by simp [Expr.lbr,motive2,mo,nn,S,N,lc],by simp [Expr.lbr,mo,nn,S,lc],.inr rfl⟩)
+
+theorem toMotive2 {x : Expr} (lc : x.lbr = 0) :
+    Core.DefEq Γ.1 Γ.2 (.app (.app mo (.app S nn)) x) (.app motive2 x) true :=
+  baseFull (.defeq_symm _ _ true true (fromMotive2 lc)
+    ⟨by simp [Expr.lbr,mo,nn,S,lc],by simp [Expr.lbr,motive2,mo,nn,S,N,lc],.inr rfl⟩)
+
+def M2b : Expr := .lam N (.app (.app mo (.app S (.bvar 1))) (.bvar 0))
+
+theorem bothBeta : Core.DefEq Γ.1 Γ.2 (.app motive2 yy) (.app motive1 (.app S nn)) true :=
+  baseFull (.defeq_red _ _ _ true true true (betaStep2 (x := yy) rfl) (fun _ => toMotive1 (x := .app S nn) rfl)
+    (fun h => nomatch h) (fun h => nomatch h)
+    ⟨by simp [Expr.lbr,motive2,mo,nn,yy,S,N],by simp [Expr.lbr,motive1,mo,yy,nn,S,N],.inr rfl⟩)
+
+theorem succConv :
+    Core.DefEq Γ.1 Γ.2 (.pi N (.app M2b yy)) (.pi N (.app motive1 (.app S (.bvar 0)))) true :=
+  piDefEq (d := 6) (by decide) (by decide) (by decide) (by decide) rfl rfl bothBeta
+
+theorem checkMotive1 (slots : NatSlots Γ) : Core.Check Γ.1 Γ.2 motive1 mTy := by
+  have moc : Core.Check Γ.1 Γ.2 mo moTy := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have a1 := appCheck (Γ := Γ) (A := N) (B := .pi N (.sort u)) moc
+    (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩) : Core.Check Γ.1 Γ.2 (.fvar 6 N) N) rfl (by decide) ⟨rfl,rfl⟩
+  have a2 := appCheck (Γ := Γ) (A := N) (B := .sort u) a1
+    (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩) : Core.Check Γ.1 Γ.2 yy N) rfl (by decide) ⟨rfl,rfl⟩
+  exact lamCheck (Γ := Γ) (D := N) (b := .app (.app mo (.bvar 0)) yy) (T := .sort u) (d := 6) (l := L)
+    (checkN slots) a2 (by decide) ⟨rfl,rfl⟩ trivial (by decide)
+
+theorem checkMotive2 (slots : NatSlots Γ) : Core.Check Γ.1 Γ.2 motive2 mTy := by
+  have moc : Core.Check Γ.1 Γ.2 mo moTy := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have nc : Core.Check Γ.1 Γ.2 nn N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have sn := appCheck (Γ := Γ) (A := N) (B := N) (checkS slots) nc rfl (by decide) ⟨rfl,rfl⟩
+  have a1 := appCheck (Γ := Γ) (A := N) (B := .pi N (.sort u)) moc sn rfl (by decide) ⟨rfl,rfl⟩
+  have a2 := appCheck (Γ := Γ) (A := N) (B := .sort u) a1
+    (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩) : Core.Check Γ.1 Γ.2 (.fvar 7 N) N) rfl (by decide) ⟨rfl,rfl⟩
+  exact lamCheck (Γ := Γ) (D := N) (b := .app (.app mo (.app S nn)) (.bvar 0)) (T := .sort u) (d := 7) (l := L)
+    (checkN slots) a2 (by decide) ⟨rfl,rfl⟩ trivial (by decide)
+
+theorem checkBranch2 (slots : NatSlots Γ) :
+    Core.Check Γ.1 Γ.2 branch2 (.pi N (.app (.app mo (.app S nn)) (.app S (.bvar 0)))) := by
+  have hc : Core.Check Γ.1 Γ.2 h3 h3T' := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have nc : Core.Check Γ.1 Γ.2 nn N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have a1 := appCheck (Γ := Γ) (A := N) (B := .pi N (.app (.app mo (.app S (.bvar 1))) (.app S (.bvar 0)))) hc nc
+    rfl (by decide) ⟨rfl,rfl⟩
+  have a2 := appCheck (Γ := Γ) (A := N) (B := .app (.app mo (.app S nn)) (.app S (.bvar 0))) a1
+    (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩) : Core.Check Γ.1 Γ.2 (.fvar 7 N) N) rfl (by decide) ⟨rfl,rfl⟩
+  exact lamCheck (Γ := Γ) (D := N) (b := .app (.app h3 nn) (.bvar 0))
+    (T := .app (.app mo (.app S nn)) (.app S (.fvar 7 N))) (d := 7) (l := L)
+    (checkN slots) a2 (by decide) ⟨rfl,rfl⟩
+    (by simp [agrees,mo,nn,S,N,moTy]) (by decide)
+
+theorem succConv2 :
+    Core.DefEq Γ.1 Γ.2 (.pi N (.app (.app mo (.app S nn)) (.app S (.bvar 0))))
+      (.pi N (.app motive2 (.app S (.bvar 0)))) true :=
+  piDefEq (d := 7) (by decide) (by decide) (by decide) (by decide) rfl rfl (toMotive2 (x := .app S (.fvar 7 N)) rfl)
+
+theorem checkInner (slots : NatSlots Γ) (hc : Γ.1.constType 11 1 casesType 0) :
+    Core.Check Γ.1 Γ.2 inner (.app motive2 yy) := by
+  have c0 : Core.Check Γ.1 Γ.2 (.const 11 [u]) casesType :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl hc casesLevels ⟨rfl,rfl⟩)
+  have c1 := appCheck (Γ := Γ) (A := mTy)
+    (B := .pi N (.pi (.app (.bvar 1) Z) (.pi (.pi N sBody) (.app (.bvar 3) (.bvar 2))))) c0 (checkMotive2 slots)
+    rfl (by decide) ⟨rfl,rfl⟩
+  have yc : Core.Check Γ.1 Γ.2 yy N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have c2 := appCheck (Γ := Γ) (A := N)
+    (B := .pi (.app motive2 Z) (.pi (.pi N (.app motive2 (.app S (.bvar 0)))) (.app motive2 (.bvar 2)))) c1 yc rfl
+    (by decide) ⟨rfl,rfl⟩
+  have h2c : Core.Check Γ.1 Γ.2 h2 h2T' := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have nc : Core.Check Γ.1 Γ.2 nn N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have h2n := appCheck (Γ := Γ) (A := N) (B := .app (.app mo (.app S (.bvar 0))) Z) h2c nc rfl (by decide) ⟨rfl,rfl⟩
+  have c3 := appCheckC (Γ := Γ) (A := .app motive2 Z) (A' := .app (.app mo (.app S nn)) Z)
+    (B := .pi (.pi N (.app motive2 (.app S (.bvar 0)))) (.app motive2 yy)) c2 h2n
+    (fun _ => toMotive2 rfl) rfl (by decide) ⟨rfl,rfl⟩
+  exact appCheckC (Γ := Γ) (A := .pi N (.app motive2 (.app S (.bvar 0))))
+    (A' := .pi N (.app (.app mo (.app S nn)) (.app S (.bvar 0)))) (B := .app motive2 yy) c3
+    (checkBranch2 slots) (fun _ => succConv2) rfl (by decide) ⟨rfl,rfl⟩
+
+end VLean.TermAdmission.NatBleMatch
