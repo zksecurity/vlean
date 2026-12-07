@@ -27,6 +27,7 @@ theorem standardAxiomsOnly_hypothesis (V : Type _) [ConLeche.SetTheory V]
       simpa only [SequentialAxioms, ite_eq_right off] using ih (.point p :: past) next
     | quotient q => exact ih (.quotient q :: past) next
     | family b => exact ih (.family b :: past) next
+    | nested p => exact ih (.nested p :: past) next
 
 theorem noUniversalRecord (V : Type _) [ConLeche.SetTheory V]
     {model : ConLeche.Name → List Nat → V} {records : ConLeche.ConstantInfo → Prop}

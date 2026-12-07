@@ -148,5 +148,6 @@ theorem pointSupported {ds Γ} (run : Admits ds Γ) {d : Point} (mem : Declarati
     · exact carry (ih old)
   | quotient _ _ _ ih => exact carry (ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h)))
   | family _ _ _ _ _ ih => exact carry (ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h)))
+  | nested _ _ _ _ _ _ ih => exact carry (ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h)))
 
 end VLean.TermAdmission
