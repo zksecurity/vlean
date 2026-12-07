@@ -151,4 +151,32 @@ theorem checkInner (slots : NatSlots Γ) (hc : Γ.1.constType 11 1 casesType 0) 
     (A' := .pi N (.app (.app mo (.app S nn)) (.app S (.bvar 0)))) (B := .app motive2 yy) c3
     (checkBranch2 slots) (fun _ => succConv2) rfl (by decide) ⟨rfl,rfl⟩
 
+theorem checkOuterSucc (slots : NatSlots Γ) (hc : Γ.1.constType 11 1 casesType 0) :
+    Core.Check Γ.1 Γ.2 outerSucc (.pi N (.app M2b yy)) :=
+  lamCheck (Γ := Γ) (D := N) (b := cs (.lam N (.app (.app mo (.app S (.bvar 1))) (.bvar 0))) yy
+    (.app h2 (.bvar 0)) (.lam N (.app (.app h3 (.bvar 1)) (.bvar 0)))) (T := .app motive2 yy) (d := 6) (l := L)
+    (checkN slots) (checkInner slots hc) (by decide) ⟨rfl,rfl⟩
+    (by simp [agrees,Example.bind,mo,nn,yy,h2,h3,h2T',h3T',moTy,motive2,S,N,Z]) (by decide)
+
+theorem matchBody (slots : NatSlots Γ) (hc : Γ.1.constType 11 1 casesType 0) :
+    Core.Check Γ.1 Γ.2 (cs motive1 xx (.app h1 yy) outerSucc) (.app motive1 xx) := by
+  have c0 : Core.Check Γ.1 Γ.2 (.const 11 [u]) casesType :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl hc casesLevels ⟨rfl,rfl⟩)
+  have c1 := appCheck (Γ := Γ) (A := mTy)
+    (B := .pi N (.pi (.app (.bvar 1) Z) (.pi (.pi N sBody) (.app (.bvar 3) (.bvar 2))))) c0 (checkMotive1 slots)
+    rfl (by decide) ⟨rfl,rfl⟩
+  have xc : Core.Check Γ.1 Γ.2 xx N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have c2 := appCheck (Γ := Γ) (A := N)
+    (B := .pi (.app motive1 Z) (.pi (.pi N (.app motive1 (.app S (.bvar 0)))) (.app motive1 (.bvar 2)))) c1 xc rfl
+    (by decide) ⟨rfl,rfl⟩
+  have h1c : Core.Check Γ.1 Γ.2 h1 h1T' := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have yc : Core.Check Γ.1 Γ.2 yy N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have h1y := appCheck (Γ := Γ) (A := N) (B := .app (.app mo Z) (.bvar 0)) h1c yc rfl (by decide) ⟨rfl,rfl⟩
+  have c3 := appCheckC (Γ := Γ) (A := .app motive1 Z) (A' := .app (.app mo Z) yy)
+    (B := .pi (.pi N (.app motive1 (.app S (.bvar 0)))) (.app motive1 xx)) c2 h1y
+    (fun _ => toMotive1 rfl) rfl (by decide) ⟨rfl,rfl⟩
+  exact appCheckC (Γ := Γ) (A := .pi N (.app motive1 (.app S (.bvar 0))))
+    (A' := .pi N (.app M2b yy)) (B := .app motive1 xx) c3 (checkOuterSucc slots hc)
+    (fun _ => succConv) rfl (by decide) ⟨rfl,rfl⟩
+
 end VLean.TermAdmission.NatBleMatch
