@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -20,6 +21,22 @@ def read_json(path):
 
 os.chdir(Path(__file__).resolve().parent)
 root = Path.cwd()
+
+# The nested rules are a term-level mirror, reviewed independently of the
+# semantic coverage. Pin the Rust rule bodies and the slot/name boundaries
+# they use so changes there require re-inspection.
+nested_sources = {
+    *(f"crates/vlean-circuit/src/rule/nested/{name}.rs" for name in
+      ("scan", "expand", "group", "map", "restore", "recursor", "publish")),
+    *(f"crates/vlean-circuit/src/{name}.rs" for name in
+      ("rule/nested", "rule/family", "rule", "names", "store")),
+}
+pins = read_json(root / "nested-rule-sources.json")
+require(set(pins) == nested_sources, "Unexpected nested rule source pin members")
+for source, digest in pins.items():
+    actual = hashlib.sha256((root.parent / source).read_bytes()).hexdigest()
+    require(actual == digest, f"Nested rule source changed and needs review: {source}")
+
 require(list(root.glob("lakefile.*")) == [root / "lakefile.toml"], "Expected only lakefile.toml")
 require(Path("lean-toolchain").read_bytes() == b"leanprover/lean4:v4.36.0\n", "Unexpected lean-toolchain")
 url = "https://github.com/leanprover/con-leche"
