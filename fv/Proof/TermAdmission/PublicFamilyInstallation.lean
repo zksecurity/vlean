@@ -96,11 +96,13 @@ private theorem basisMemberName {xs prior final Γ Δ b m} (hist : Admits xs fin
     (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
     (matched : Reserved.blockMatches (canonical prior) b = true)
     (member : m ∈ b.members)
-    (name : m.former.name = eqName ∨ m.former.name = boolName ∨ m.former.name = natName) :
+    (name : m.former.name = eqName ∨ m.former.name = boolName ∨ m.former.name = natName ∨
+      m.former.name = listName) :
     b.members = [m] ∧
       ((basisNames xs).constant m.recursor.index = (eqName.str "rec") ∨
         (basisNames xs).constant m.recursor.index = boolName.str "rec" ∨
-        (basisNames xs).constant m.recursor.index = (natName.str "rec")) := by
+        (basisNames xs).constant m.recursor.index = (natName.str "rec") ∨
+        (basisNames xs).constant m.recursor.index = (listName.str "rec")) := by
   have shape : b.members = [m] ∧ m.recursor.name = m.former.name.str "rec" := by
     cases step with
     | «mutual» _ h _ _ _ _ _ => exact (ReservedEquality.blockMatchNotSeveral matched h.several).elim
@@ -120,16 +122,19 @@ private theorem basisMemberName {xs prior final Γ Δ b m} (hist : Admits xs fin
       | some key => if Reserved.blockMatches (canonical prior) b then some key else none
       | none => canonical prior m.recursor.index) = _
     simp only [lookupOfMem nd inBlock,matched,ite_true]
-  have pin : m.recursor.name = (eqName.str "rec") ∨ m.recursor.name = boolName.str "rec" ∨ m.recursor.name = (natName.str "rec") := by
-    rcases name with eq | bool | nat
+  have pin : m.recursor.name = (eqName.str "rec") ∨ m.recursor.name = boolName.str "rec" ∨
+      m.recursor.name = (natName.str "rec") ∨ m.recursor.name = (listName.str "rec") := by
+    rcases name with eq | bool | nat | list
     · exact .inl (shape.2.trans (congrArg (·.str "rec") eq))
     · exact .inr (.inl (shape.2.trans (congrArg (·.str "rec") bool)))
-    · exact .inr (.inr (shape.2.trans (congrArg (·.str "rec") nat)))
+    · exact .inr (.inr (.inl (shape.2.trans (congrArg (·.str "rec") nat))))
+    · exact .inr (.inr (.inr (shape.2.trans (congrArg (·.str "rec") list))))
   have live : (env.find? m.recursor.name).isSome = true := by
-    rcases pin with eq | bool | nat
+    rcases pin with eq | bool | nat | list
     · rw [eq]; rfl
     · rw [bool]; rfl
     · rw [nat]; rfl
+    · rw [list]; rfl
   have named := historyNamesAtStored hist suffix env authentic live
   exact ⟨shape.1,by simpa only [named] using pin⟩
 
@@ -146,17 +151,19 @@ theorem publicFamilyExtensions {V : Type _} [SetTheory V] {xs final}
     Classical.byContradiction fun no => plain fun e he p => no ⟨e,he,p⟩
   have matched := auth e he hp
   have finish {m : Member} (member : m ∈ b.members)
-      (name : m.former.name = eqName ∨ m.former.name = boolName ∨ m.former.name = natName)
+      (name : m.former.name = eqName ∨ m.former.name = boolName ∨ m.former.name = natName ∨
+        m.former.name = listName)
       (next : Nonempty (s.Extension (.family b :: prior) Δ)) :
       ∃ ex : s.Extension (.family b :: prior) Δ, FamilyIotaReads ex.after.model.normalize (basisNames xs) b := by
     obtain ⟨ex⟩ := next
     obtain ⟨one,key⟩ := basisMemberName hist suffix step matched member name
     exact ⟨ex,basisFamilyIotaReads ex.after.model.normalize one
       (fun key ci atBase => ex.keep key ci (keeps key ci atBase)) key⟩
-  rcases coverage b mem with ordinary | ⟨noRec,m,hm,eq | bool⟩ | ⟨isRec,m,hm,nat⟩
+  rcases coverage b mem with ordinary | ⟨noRec,m,hm,eq | bool⟩ | ⟨isRec,m,hm,nat | list⟩
   · exact (plain ordinary).elim
   · exact finish hm (.inl eq) (replayEqExtension hist suffix s earlier fresh names step noRec hm eq matched)
   · exact finish hm (.inr (.inl bool)) (replayBoolExtension hist suffix s earlier fresh names step hm bool noRec matched)
-  · exact finish hm (.inr (.inr nat)) (replayNatExtension hist suffix s earlier fresh names step isRec hm nat matched)
+  · exact finish hm (.inr (.inr (.inl nat))) (replayNatExtension hist suffix s earlier fresh names step isRec hm nat matched)
+  · exact finish hm (.inr (.inr (.inr list))) (replayListExtension hist suffix s earlier fresh names step isRec hm list matched)
 
 end VLean.TermAdmission.SmallBasis

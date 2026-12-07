@@ -213,7 +213,7 @@ private theorem coveredPrefix (p : Point) (ordinary : p.name ∉ Reserved.protec
   simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
   rcases mem with rfl | rfl
   · exact fun pin => (ordinary pin).elim
-  · exact .inr (.inr ⟨rfl,member,.head _,rfl⟩)
+  · exact .inr (.inr ⟨rfl,member,.head _,.inl rfl⟩)
 
 /-! ## Proposed Challenge.lean statements -/
 

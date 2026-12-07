@@ -373,7 +373,7 @@ theorem userRecursiveIndexedWitness :
         Core.Red Γ.1 Γ.2 reduct reflZ) :=
   PeanoLEExample.witness
 
-theorem reservedListWitness :
+theorem reservedListWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member)
       (nil cons : Families.Constructor),
       h.declarations = [.family b] ∧ b.members = [m] ∧ m.ctors = [nil,cons] ∧
@@ -381,8 +381,23 @@ theorem reservedListWitness :
       canonical h.declarations m.former.index = some ConLeche.listName ∧
       canonical h.declarations nil.index = some ConLeche.listNilName ∧
       canonical h.declarations cons.index = some ConLeche.listConsName ∧
-      Γ.1.stringAddress nil.index = some .listNil ∧ Γ.1.stringAddress cons.index = some .listCons :=
-  ReservedList.witness
+      Γ.1.stringAddress nil.index = some .listNil ∧ Γ.1.stringAddress cons.index = some .listCons ∧
+      (∀ d ∈ h.declarations, Covered d) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by
+  obtain ⟨Γ,h,b,m,nil,cons,decls,members,ctors,params,universes,recursive,name,former,low,high,nilPin,consPin⟩ :=
+    ReservedList.witness
+  have covered : ∀ d ∈ h.declarations, Covered d := by
+    rw [decls]
+    intro d mem
+    obtain rfl := List.mem_singleton.mp mem
+    exact .inr (.inr ⟨recursive,m,members ▸ .head _,.inr name⟩)
+  have standard : StandardAxiomsOnly h.declarations := by
+    intro later p prior eq _
+    have mem : Declaration.point p ∈ h.declarations := eq ▸ List.mem_append_right _ (.head _)
+    rw [decls] at mem
+    cases List.mem_singleton.mp mem
+  exact ⟨Γ,h,b,m,nil,cons,decls,members,ctors,params,universes,recursive,former,low,high,nilPin,consPin,
+    covered,soundnessStandard V Γ h covered standard⟩
 
 theorem reservedNatLiteralWitness :
     let N : Expr := .const 0 []
@@ -416,7 +431,7 @@ theorem reservedNatLiteralWitness :
     simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
     rcases mem with rfl | rfl
     · exact fun off => False.elim ((by decide : predPoint.name ∉ Reserved.protectedNames) off)
-    · exact .inr (.inr ⟨rfl,Core.Families.Example.Natural.member,.head _,rfl⟩)
+    · exact .inr (.inr ⟨rfl,Core.Families.Example.Natural.member,.head _,.inl rfl⟩)
 
 /-- A single-constructor recursive Prop family can eliminate into Type.
 The recursive field points to an earlier-accessibility proof for each

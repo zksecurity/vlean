@@ -1,10 +1,19 @@
 import Proof.TermAdmission.NaturalReplay
+import Proof.TermAdmission.ListReplayShape
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.SmallBasis
 open Core Core.Admission Core.Families CoreSoundness
 open ConLeche (listName listNilName listConsName)
 open Core.Families.Example
+
+theorem freshFamilyAnnotations {prior Γ i} (history : Admits prior Γ) (fresh : Fresh Γ i) :
+    Reserved.annotations (canonical prior) i = none := by
+  cases found : canonical prior i with
+  | none => simp [Reserved.annotations,found]
+  | some n =>
+    obtain ⟨arity,type,provider,hasType⟩ := (typeInHistory history i).mpr ⟨n,canonicalEntry found⟩
+    exact (fresh arity type provider hasType).elim
 
 structure ListCode (b : Block) (m : Member) (low high : Constructor) (n : Names) : Prop where
   universes : b.numUniverses = 1
@@ -124,7 +133,8 @@ theorem replayListOfCode {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ 
     (matched : Reserved.blockMatches (canonical prior) b = true)
     (generate : ∀ m', b.members = [m'] → m'.former.name = listName → ∃ low high,
       b.numParams = 1 ∧ m'.ctors = [low,high] ∧ low.name = listNilName ∧ high.name = listConsName ∧
-      (RecursiveMember (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior))
+      (m'.recursor.name = m'.former.name.str "rec" →
+      RecursiveMember (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior))
         (withColumns Γ b (Reserved.roles (canonical prior))) b m' →
       ∀ n : Names, (∀ e ∈ b.entries, n.constant e.constant.index = e.constant.name) → ListCode b m' low high n)) :
     Nonempty (s.Extension (.family b :: prior) Δ) := by
@@ -151,9 +161,41 @@ theorem replayListOfCode {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ 
       named _ (List.mem_append_left b.recursors (List.mem_append_right b.formers (ctorEntryAt family.single h)))
     have lo : n.constant low.index = listNilName := (ctor (j := 0) (by rw [ctors]; rfl)).trans nilName
     have hi : n.constant high.index = listConsName := (ctor (j := 1) (by rw [ctors]; rfl)).trans consName
-    obtain ⟨ft,lt,ht,rt⟩ := (code family n named).records family.single ctors
+    obtain ⟨ft,lt,ht,rt⟩ := (code recName family n named).records family.single ctors
       ((named _ (formerEntry family.single)).trans name) lo hi ((named _ (recEntry family.single)).trans rName)
     obtain ⟨frame⟩ := family.frame
     exact ⟨ft,lt,ht,rt,frame.comparands family.single n⟩
+
+theorem replayListExtension {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+    (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
+    (s : HistoryModel V prior Γ (basisNames xs) a env) (earlier : Admits prior Γ)
+    (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (new : NewNames prior (.family b))
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (isRec : b.recursive = true) (member : m ∈ b.members) (name : m.former.name = listName)
+    (matched : Reserved.blockMatches (canonical prior) b = true) :
+    Nonempty (s.Extension (.family b :: prior) Δ) := by
+  apply replayListOfCode hist suffix s earlier fresh new step isRec member name matched
+  intro m' one name'
+  obtain ⟨low,high,idShape⟩ := ReservedListShape.listIdentity one name' new matched
+  refine ⟨low,high,idShape.params,idShape.ctors,idShape.nilName,idShape.consName,?_⟩
+  intro recName family n named
+  have fFresh : Fresh Γ m'.former.index := fresh _ (formerEntry one)
+  have fn : n.constant m'.former.index = listName := (named _ (formerEntry one)).trans name'
+  have plain := freshFamilyAnnotations earlier fFresh
+  have noValue (v q) : ¬ (withColumns Γ b (Reserved.roles (canonical prior))).1.constValue
+      m'.former.index v q := by
+    intro old
+    obtain ⟨u,t,p,typed⟩ := (owned earlier).1.constValue _ _ _ old
+    exact fFresh u t p typed
+  obtain ⟨large,noK,indices,lf,hf,recType,lowRhs,highRhs⟩ := ReservedListShape.listShape family idShape
+    (fun h => by rw [plain] at h; contradiction) noValue (ReservedListShape.formerKind one)
+  have code := ReservedListShape.listCodeOfShape one idShape large indices noK lf hf recType lowRhs highRhs
+    name' recName named
+  refine ⟨idShape.universes,idShape.params,large,isRec,indices,noK,lf,hf,?_,?_,?_,code.recType,code.rules⟩
+  · simp only [Constant.translate,idShape.former,idShape.universes]; rfl
+  · simp only [Constant.translate,idShape.nilType,idShape.universes,
+      ReservedListShape.nilTypeAt,term,declarationNames,fn]; rfl
+  · simp only [Constant.translate,idShape.consType,idShape.universes,
+      ReservedListShape.consTypeAt,term,declarationNames,fn]; rfl
 
 end VLean.TermAdmission.SmallBasis

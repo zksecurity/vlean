@@ -1,5 +1,6 @@
 import Proof.TermAdmission.BooleanReplay
 import Proof.TermAdmission.NaturalReplay
+import Proof.TermAdmission.ListReplay
 import Proof.TermAdmission.SequentialFamily
 import Proof.Families.IndexedHistory
 
@@ -109,10 +110,12 @@ theorem familyExtensions {V : Type _} [ConLeche.SetTheory V] {xs final}
       exact Classical.byContradiction (fun off => plain (fun e he pin => off ⟨e,he,pin⟩))
     obtain ⟨e,he,pin⟩ := hp
     have matched := auth e he pin
-    rcases allows b mem with ordinary | ⟨noRec,m,hm,eq | bool⟩ | ⟨isRec,m,hm,nat⟩
+    rcases allows b mem with ordinary | ⟨noRec,m,hm,eq | bool⟩ | ⟨isRec,m,hm,nat | list⟩
     · exact (plain ordinary).elim
     · exact replayEq hist suffix s earlier fresh names step noRec hm eq matched
     · exact replayBool hist suffix s earlier fresh names step hm bool noRec matched
     · exact replayNat hist suffix s earlier fresh names step isRec hm nat matched
+    · exact (replayListExtension hist suffix s earlier fresh names step isRec hm list matched).elim
+        (fun ex => ⟨ex.after⟩)
 
 end VLean.TermAdmission.SmallBasis

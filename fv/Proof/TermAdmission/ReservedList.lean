@@ -19,11 +19,12 @@ theorem witness :
       (nil cons : Families.Constructor),
       h.declarations = [.family b] ∧ b.members = [m] ∧ m.ctors = [nil,cons] ∧
       b.numParams = 1 ∧ b.numUniverses = 1 ∧ b.recursive = true ∧
+      m.former.name = ConLeche.listName ∧
       canonical h.declarations m.former.index = some ConLeche.listName ∧
       canonical h.declarations nil.index = some ConLeche.listNilName ∧
       canonical h.declarations cons.index = some ConLeche.listConsName ∧
       Γ.1.stringAddress nil.index = some .listNil ∧ Γ.1.stringAddress cons.index = some .listCons := by
-  exact ⟨context,⟨_,reached⟩,block,member,nilCtor,consCtor,rfl,rfl,rfl,rfl,rfl,rfl,
+  exact ⟨context,⟨_,reached⟩,block,member,nilCtor,consCtor,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
     by decide,by decide,by decide,rfl,rfl⟩
 
 end VLean.TermAdmission.ReservedList
