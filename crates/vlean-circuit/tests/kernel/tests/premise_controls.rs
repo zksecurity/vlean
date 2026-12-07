@@ -7,6 +7,202 @@ use vlean_circuit::air::{Bus, Cell, Column, E};
 #[path = "../../../../vlean-trace/tests/support/string_axiom.rs"]
 mod string_axiom;
 
+const FAMILY_DOMAINS: &str =
+    include_str!("../../../../vlean-trace/tests/inputs/family-domains.ndjson");
+
+#[test]
+fn opened_domains_require_their_own_sort_checks() {
+    let m = Mutations::new();
+    for (name, premise, condition) in [
+        ("AnnotatedField.rec", 3, "X"),
+        ("VecLike.rec", 5, "index_domain"),
+        ("LeftIndex.rec", 5, "index_domain"),
+    ] {
+        let mut cert = control(&m, INDUCTIVES, name);
+        let field = format!("premise_{premise}_rank");
+        let step = with_field(&mut cert, "open-tele-snoc", &field);
+        if condition == "X" {
+            assert_ne!(number(step, "A"), number(step, "X"));
+        } else {
+            assert_eq!(number(step, condition), 1);
+        }
+        assert_ne!(number(step, &field), 0);
+        set(step, &field, 0);
+        reject(
+            &m,
+            &cert,
+            &format!("premise {premise} Check"),
+            Expect::Bus(Bus::Check),
+            name,
+        );
+    }
+}
+
+#[test]
+fn opened_domain_types_must_reduce_to_sorts() {
+    let m = Mutations::new();
+    for (name, premise) in [("AliasIndex.rec", 4), ("PlainAliasIndex.rec", 6)] {
+        let mut cert = control(&m, FAMILY_DOMAINS, name);
+        let field = format!("premise_{premise}_rank");
+        let step = with_field(&mut cert, "open-tele-snoc", &field);
+        assert_ne!(number(step, &field), 0);
+        set(step, &field, 0);
+        reject(
+            &m,
+            &cert,
+            &format!("premise {premise} Red"),
+            Expect::Bus(Bus::Red),
+            "domain typing without its sort reduction",
+        );
+    }
+}
+
+#[test]
+fn lift_admission_reads_the_constructor_type() {
+    let m = Mutations::new();
+    let mut cert = emit(quotient::PACKAGE, &["Quot", "Quot.mk", "Quot.lift"]);
+    vlean_refcheck::check(&cert).unwrap();
+    m.honest(&cert);
+    let step = with_field(&mut cert, "adm-quot-lift", "premise_2_rank");
+    assert_ne!(number(step, "premise_2_rank"), 0);
+    set(step, "premise_2_rank", 0);
+    reject(
+        &m,
+        &cert,
+        "premise 2 ConstType",
+        Expect::Bus(Bus::ConstType),
+        "Quot.mk is present but its type was not read",
+    );
+}
+
+#[test]
+fn generated_family_equations_require_closing_and_universe_instantiation() {
+    let m = Mutations::new();
+    let good = control(&m, INDUCTIVES, "BranchPair.rec");
+    let ctor = good.rules.iter().find(|r| r.rule == "family-ctor").unwrap();
+    let rhs = number(ctor, "rhs");
+    let check = good
+        .rules
+        .iter()
+        .find(|r| r.rule == "recursor-rule" && number(r, "rhs") == rhs && r.rank == ctor.rank)
+        .unwrap();
+    for (rule, fields, bus, reason) in [
+        (
+            "close-lam-snoc",
+            [
+                ("e", number(ctor, "rhs_tail")),
+                ("xs", number(ctor, "rhs_binders")),
+                ("out", rhs),
+            ],
+            Bus::CloseLam,
+            "CloseLam",
+        ),
+        (
+            "linsts-lam",
+            [
+                ("e", rhs),
+                (
+                    "us",
+                    match good.stores.expressions.rows[number(check, "rec") as usize]
+                        .node
+                        .node
+                    {
+                        ExprNode::Const { levels, .. } => levels,
+                        _ => panic!("recursor is not a constant"),
+                    },
+                ),
+                ("e_prime", number(check, "rhs_shifted")),
+            ],
+            Bus::LInstS,
+            "LInstS",
+        ),
+    ] {
+        let mut cert = good.clone();
+        cert.rules.retain(|r| {
+            r.rule != rule || !fields.iter().all(|&(key, value)| number(r, key) == value)
+        });
+        assert_eq!(cert.rules.len() + 1, good.rules.len());
+        reject(&m, &cert, reason, Expect::Bus(bus), rule);
+    }
+}
+
+#[test]
+fn recursive_fields_are_separated_from_later_domains_and_result_indices() {
+    let m = Mutations::new();
+    for (name, rule, fields, subject) in [
+        (
+            "BranchPair.rec",
+            "family-hyps-rec",
+            "previous_recursive_fields",
+            "subject",
+        ),
+        (
+            "VecLike.rec",
+            "family-ctor",
+            "recursive_fields",
+            "result_indices",
+        ),
+    ] {
+        let mut cert = control(&m, INDUCTIVES, name);
+        let step = cert
+            .rules
+            .iter()
+            .find(|row| row.rule == rule && number(row, fields) != 0 && number(row, subject) != 0)
+            .unwrap();
+        let (fields, subject) = (number(step, fields), number(step, subject));
+        let len = cert.rules.len();
+        cert.rules.retain(|row| {
+            !(row.rule == "locals-array-absent"
+                && number(row, "locals") == fields
+                && number(row, "xs") == subject)
+        });
+        assert_eq!(cert.rules.len() + 1, len);
+        reject(
+            &m,
+            &cert,
+            "missing structural premise LocalsArrayAbsent",
+            Expect::Bus(Bus::LocalsArrayAbsent),
+            name,
+        );
+    }
+}
+
+#[test]
+fn a_local_cannot_provide_its_own_absence() {
+    let m = Mutations::new();
+    let mut cert = control(&m, FAMILY_DOMAINS, "FieldOrder.rec");
+    let (row, level) = cert
+        .rules
+        .iter()
+        .enumerate()
+        .find_map(|(i, r)| {
+            if r.rule != "local-absent" {
+                return None;
+            }
+            let e = &cert.stores.expressions.rows[number(r, "e") as usize].node;
+            if let ExprNode::Fvar { level, .. } = e.node {
+                assert_ne!(level, number(r, "d"));
+                Some((i, level))
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    set(&mut cert.rules[row], "d", level);
+    let err = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(
+        err.contains("recursive field occurs in walked telescope"),
+        "{err}"
+    );
+    reject_exact(
+        &m,
+        &m.traces(&cert),
+        &["group-local-absence"],
+        &[Bus::LocalAbsent],
+        "claiming a syntactic occurrence is absent",
+    );
+}
+
 const CONVERSIONS: &str = include_str!("../../../../vlean-trace/tests/inputs/conversions.ndjson");
 const AND: &str = include_str!("../../../../../tests/lean/InitRecorderFailures.ndjson");
 const RESIDUAL: &str = include_str!("../../../../../tests/lean/NatGuardResidual.ndjson");

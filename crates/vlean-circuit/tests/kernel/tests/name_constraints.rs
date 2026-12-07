@@ -419,7 +419,7 @@ fn public_declaration_cannot_use_a_private_block() {
 fn name_air_cost_and_bus_inventory() {
     let circuit = KernelCircuit::new();
     let (_, vk) = circuit.keygen(&engine());
-    assert_eq!(vk.inner.per_air.len(), 252);
+    assert_eq!(vk.inner.per_air.len(), 253);
     eprintln!("K verifying key AIRs: {}", vk.inner.per_air.len());
     let mut total = (0, 0, 0);
     for (i, air) in vk.inner.per_air.iter().enumerate() {
@@ -601,4 +601,47 @@ fn reserved_pin_applies_to_every_exercised_slot_class() {
         }
     }
     assert!(seen.len() >= 23, "lost slot-class coverage: {seen:?}");
+}
+
+#[test]
+fn only_the_canonical_axiom_can_be_named_quot_sound() {
+    let m = Mutations::new();
+    let canonical = emit(super::quotient::PACKAGE, &["Quot.sound"]);
+    vlean_refcheck::check(&canonical).unwrap();
+    m.honest(&canonical);
+    let pin = hash::reserved::reserved_names()
+        .iter()
+        .find(|p| p.spelling == "Quot.sound")
+        .unwrap();
+
+    let mut cert = emit(PHASE, &["baseP"]);
+    m.honest(&cert);
+    let slot = &mut cert.slots.rows[cert.exports[0] as usize].node;
+    slot.name = hash::to_u32s(&pin.name);
+    slot.name_components = vec![
+        vlean_cert::NameComponent::Str("Quot".into()),
+        vlean_cert::NameComponent::Str("sound".into()),
+    ];
+    let prop = hash::expr_sort(&hash::level_zero());
+    let spoof = hash::axiom(0, &pin.name, &prop).unwrap().address;
+    let axioms = cert
+        .stores
+        .axiom_sets
+        .iter_mut()
+        .find(|s| s.id == slot.ax)
+        .unwrap();
+    axioms.addresses = Some(vec![hash::to_u32s(&spoof)]);
+    axioms.digest = hash::to_u32s(&hash::axiom_set(&[spoof]).unwrap());
+    assert!(vlean_refcheck::check(&cert)
+        .unwrap_err()
+        .to_string()
+        .contains("reserved kernel name"));
+    let traces = m.traces(&cert);
+    assert_eq!(m.failing_airs(&traces), ["slot-store".to_owned()].into());
+    assert_eq!(m.unbalanced_buses(&traces), BTreeSet::new());
+    m.reject(
+        &traces,
+        Expect::Air("slot-store"),
+        "noncanonical Quot.sound",
+    );
 }
