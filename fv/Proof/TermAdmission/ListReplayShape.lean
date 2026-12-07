@@ -4,11 +4,16 @@ import Proof.TermAdmission.NaturalGeneral
 import Proof.TermAdmission.HistoryNames
 import Proof.Families.SingleEntries
 import Proof.Families.ExampleTyping
+import Proof.Families.NormalizedFormer
+import Proof.TermAdmission.NaturalGeneralSyntax
 
 set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
 namespace VLean.TermAdmission.ReservedListShape
 open Core Core.Admission Core.Families CoreSoundness
 open ConLeche (listName listNilName listConsName)
+open NaturalGeneral (closePiRaw closeLamRaw)
 
 /-- The reserved reader's local names: the former's own index reads as List. -/
 def localNames (h : Reserved.History) (m : Member) : Reserved.History :=
@@ -416,5 +421,217 @@ theorem linstCons {f : Nat} {w : Level} {out : Expr}
           | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
           | linst_app _ _ _ _ _ _ ga gb =>
             rw [linstConstParam fa,linstBvar fb,linstConstParam ga,linstBvar gb]
+
+open Core.Families.Example (plug) in
+/-- The former `Sort (w+1) → Sort (w+1)` opens one parameter, then ends in a sort. -/
+theorem opensFormer {ann : Nat → Option Nat} {Γ : Context} {w r : Level} {xs ds : List Expr} {z : Expr}
+    (h : Opens ann Γ false 0 (.pi (.sort (.succ w)) (.sort (.succ w))) xs ds z)
+    (reach : Reduces Γ z (.sort r)) :
+    ∃ d, xs = [.fvar d (.sort (.succ w))] ∧ ds = [.sort (.succ w)] ∧ z = .sort (.succ w) := by
+  cases h with
+  | nil =>
+    rcases reach with h | h
+    · cases h
+    · exact (noPiRed h).elim
+  | pi head stripped _ _ _ _ _ inst tail =>
+    rcases head with h | ⟨_,red⟩
+    · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+      rw [stripsSort (stripped rfl)] at inst ⊢
+      rw [instPlug inst] at tail
+      obtain ⟨rfl,rfl,rfl⟩ := NaturalGeneral.opensSort tail
+      exact ⟨_,rfl,rfl,rfl⟩
+    · exact (noPiRed red).elim
+
+/-- The raw nil telescope under one shared parameter. -/
+theorem opensNil {ann : Nat → Option Nat} {Γ : Context} {f : Nat} {w : Level} {xs ds : List Expr} {z : Expr}
+    (h : Opens ann Γ true 1 (.pi (.sort (.succ w)) (.app (.const f [w]) (.bvar 0))) xs ds z) :
+    ∃ d X, xs = [.fvar d X] ∧ ds = [.sort (.succ w)] ∧ z = .app (.const f [w]) (.fvar d X) := by
+  cases h with
+  | pi head stripped annotation _ _ _ _ inst tail =>
+    rcases head with h | ⟨bad,_⟩
+    · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+      rw [instPlug inst] at tail
+      cases tail with
+      | nil => exact ⟨_,_,rfl,rfl,rfl⟩
+      | pi head2 =>
+        rcases head2 with h | ⟨bad,_⟩
+        · cases h
+        · cases bad
+    · cases bad
+
+/-- The raw cons telescope under one shared parameter: the head has the
+parameter as its type, the tail the family at the parameter. -/
+theorem opensCons {ann : Nat → Option Nat} {Γ : Context} {f : Nat} {w : Level} {xs ds : List Expr} {z : Expr}
+    (h : Opens ann Γ true 1 (.pi (.sort (.succ w)) (.pi (.bvar 0)
+      (.pi (.app (.const f [w]) (.bvar 1)) (.app (.const f [w]) (.bvar 2))))) xs ds z)
+    (plain : ann f ≠ some 1) (ends : z.isPi = false) :
+    ∃ d X d2 d3, xs = [.fvar d X, .fvar d2 (.fvar d X), .fvar d3 (.app (.const f [w]) (.fvar d X))] ∧
+      ds = [.sort (.succ w), .fvar d X, .app (.const f [w]) (.fvar d X)] ∧
+      z = .app (.const f [w]) (.fvar d X) := by
+  cases h with
+  | pi head stripped annotation _ _ _ _ inst tail =>
+    rcases head with h | ⟨bad,_⟩
+    · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+      rw [instPlug inst] at tail
+      simp [Core.Families.Example.plug] at tail
+      cases tail with
+      | nil => simp [Expr.isPi] at ends
+      | pi head2 stripped2 _ _ _ _ _ inst2 tail2 =>
+        rcases head2 with h | ⟨bad,_⟩
+        · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+          rw [stripsFvar (stripped2 rfl)] at inst2 ⊢
+          rw [instPlug inst2] at tail2
+          simp [Core.Families.Example.plug] at tail2
+          cases tail2 with
+          | nil => simp [Expr.isPi] at ends
+          | pi head3 stripped3 _ _ _ _ _ inst3 tail3 =>
+            rcases head3 with h | ⟨bad,_⟩
+            · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+              rw [stripsApp (stripped3 rfl) plain] at inst3 ⊢
+              rw [instPlug inst3] at tail3
+              simp [Core.Families.Example.plug] at tail3
+              cases tail3 with
+              | nil => exact ⟨_,_,_,_,rfl,rfl,rfl⟩
+              | pi head4 =>
+                rcases head4 with h | ⟨bad,_⟩
+                · cases h
+                · cases bad
+            · cases bad
+        · cases bad
+    · cases bad
+
+
+/-! The closed terms of the List family at arbitrary indices. -/
+
+def tySort : Expr := .sort (.succ (.param 1))
+def famAt (f : Nat) : Expr := .const f [.param 1]
+def motT (f : Nat) : Expr := .pi (.app (famAt f) (.bvar 0)) (.sort (.param 0))
+def nilMinorT (n : Nat) : Expr := .app (.bvar 0) (.app (.const n [.param 1]) (.bvar 1))
+def consMinorT (f c : Nat) : Expr :=
+  .pi (.bvar 2) (.pi (.app (famAt f) (.bvar 3)) (.pi (.app (.bvar 3) (.bvar 0))
+    (.app (.bvar 4) (.app (.app (.app (.const c [.param 1]) (.bvar 5)) (.bvar 2)) (.bvar 1)))))
+
+/-- The List recursor type at arbitrary indices. -/
+def recTypeAt (f n c : Nat) : Expr :=
+  .pi tySort (.pi (motT f) (.pi (nilMinorT n) (.pi (consMinorT f c)
+    (.pi (.app (famAt f) (.bvar 3)) (.app (.bvar 3) (.bvar 0))))))
+
+def nilRhsAt (f n c : Nat) : Expr :=
+  .lam tySort (.lam (motT f) (.lam (nilMinorT n) (.lam (consMinorT f c) (.bvar 1))))
+
+def consRhsAt (f n c r : Nat) : Expr :=
+  .lam tySort (.lam (motT f) (.lam (nilMinorT n) (.lam (consMinorT f c)
+    (.lam (.bvar 3) (.lam (.app (famAt f) (.bvar 4))
+      (.app (.app (.app (.bvar 2) (.bvar 1)) (.bvar 0))
+        (.app (.app (.app (.app (.app (.const r [.param 0,.param 1]) (.bvar 5)) (.bvar 4)) (.bvar 3)) (.bvar 2))
+          (.bvar 0))))))))
+
+theorem recTypeAtReference : recTypeAt 0 1 2 = Example.ListFamily.recursorType := rfl
+theorem nilRhsAtReference : nilRhsAt 0 1 2 = Example.ListFamily.nilBody := rfl
+theorem consRhsAtReference : consRhsAt 0 1 2 3 = Example.ListFamily.consBody := rfl
+
+
+/-! The opened locals of the certificate, at arbitrary depths. -/
+
+def aV (dA : Nat) : Expr := .fvar dA tySort
+def motV (f dA mD : Nat) : Expr := .fvar mD (.pi (.app (famAt f) (aV dA)) (.sort (.param 0)))
+def nilV (f n dA mD nD : Nat) : Expr :=
+  .fvar nD (.app (motV f dA mD) (.app (.const n [.param 1]) (aV dA)))
+def headV (dA hD : Nat) : Expr := .fvar hD (aV dA)
+def tailV (f dA tD : Nat) : Expr := .fvar tD (.app (famAt f) (aV dA))
+def ihV (f dA mD tD iD : Nat) : Expr := .fvar iD (.app (motV f dA mD) (tailV f dA tD))
+def consTy (f c dA mD hD tD iD : Nat) : Expr :=
+  closePiRaw [headV dA hD,tailV f dA tD,ihV f dA mD tD iD]
+    (.app (motV f dA mD) (.app (.app (.app (.const c [.param 1]) (aV dA)) (headV dA hD)) (tailV f dA tD)))
+def consV (f c dA mD cD hD tD iD : Nat) : Expr := .fvar cD (consTy f c dA mD hD tD iD)
+def majV (f dA jD : Nat) : Expr := .fvar jD (.app (famAt f) (aV dA))
+
+theorem recClose (f n c dA mD nD cD jD hD tD iD : Nat)
+    (h1 : dA < mD) (h2 : mD < nD) (h3 : nD < cD) (h4 : cD < jD) (h5 : cD < hD) (h6 : hD < tD) (h7 : tD < iD) :
+    closePiRaw [aV dA,motV f dA mD,nilV f n dA mD nD,consV f c dA mD cD hD tD iD,majV f dA jD]
+      (.app (motV f dA mD) (majV f dA jD)) = recTypeAt f n c := by
+  have e1 : dA ≠ mD := by omega
+  have e2 : dA ≠ nD := by omega
+  have e3 : dA ≠ cD := by omega
+  have e4 : dA ≠ jD := by omega
+  have e5 : mD ≠ nD := by omega
+  have e6 : mD ≠ cD := by omega
+  have e7 : mD ≠ jD := by omega
+  have e8 : nD ≠ cD := by omega
+  have e9 : nD ≠ jD := by omega
+  have e10 : cD ≠ jD := by omega
+  have e11 : dA ≠ hD := by omega
+  have e12 : dA ≠ tD := by omega
+  have e13 : dA ≠ iD := by omega
+  have e14 : mD ≠ hD := by omega
+  have e15 : mD ≠ tD := by omega
+  have e16 : mD ≠ iD := by omega
+  have e17 : hD ≠ tD := by omega
+  have e18 : hD ≠ iD := by omega
+  have e19 : tD ≠ iD := by omega
+  simp [closePiRaw,abstractLocal,aV,motV,nilV,consV,majV,consTy,headV,tailV,ihV,apps,recTypeAt,motT,nilMinorT,
+    consMinorT,tySort,famAt,e1,e2,e3,e4,e5,e6,e7,e8,e9,e10,e11,e12,e13,e14,e15,e16,e17,e18,e19,
+    Ne.symm e1,Ne.symm e2,Ne.symm e3,Ne.symm e4,Ne.symm e5,Ne.symm e6,Ne.symm e7,Ne.symm e8,Ne.symm e9,
+    Ne.symm e10,Ne.symm e11,Ne.symm e12,Ne.symm e13,Ne.symm e14,Ne.symm e15,Ne.symm e16,Ne.symm e17,
+    Ne.symm e18,Ne.symm e19]
+
+
+theorem nilClose (f n c dA mD nD cD hD tD iD : Nat)
+    (h1 : dA < mD) (h2 : mD < nD) (h3 : nD < cD) (h5 : cD < hD) (h6 : hD < tD) (h7 : tD < iD) :
+    closeLamRaw [aV dA,motV f dA mD,nilV f n dA mD nD,consV f c dA mD cD hD tD iD]
+      (nilV f n dA mD nD) = nilRhsAt f n c := by
+  have e1 : dA ≠ mD := by omega
+  have e2 : dA ≠ nD := by omega
+  have e3 : dA ≠ cD := by omega
+  have e5 : mD ≠ nD := by omega
+  have e6 : mD ≠ cD := by omega
+  have e8 : nD ≠ cD := by omega
+  have e11 : dA ≠ hD := by omega
+  have e12 : dA ≠ tD := by omega
+  have e13 : dA ≠ iD := by omega
+  have e14 : mD ≠ hD := by omega
+  have e15 : mD ≠ tD := by omega
+  have e16 : mD ≠ iD := by omega
+  have e17 : hD ≠ tD := by omega
+  have e18 : hD ≠ iD := by omega
+  have e19 : tD ≠ iD := by omega
+  simp [closeLamRaw,closePiRaw,abstractLocal,aV,motV,nilV,consV,consTy,headV,tailV,ihV,nilRhsAt,motT,nilMinorT,
+    consMinorT,tySort,famAt,e1,e2,e3,e5,e6,e8,e11,e12,e13,e14,e15,e16,e17,e18,e19,
+    Ne.symm e1,Ne.symm e2,Ne.symm e3,Ne.symm e5,Ne.symm e6,Ne.symm e8,Ne.symm e11,Ne.symm e12,Ne.symm e13,
+    Ne.symm e14,Ne.symm e15,Ne.symm e16,Ne.symm e17,Ne.symm e18,Ne.symm e19]
+
+theorem consClose (f n c r dA mD nD cD hD tD iD : Nat)
+    (h1 : dA < mD) (h2 : mD < nD) (h3 : nD < cD) (h5 : cD < hD) (h6 : hD < tD) (h7 : tD < iD) :
+    closeLamRaw [aV dA,motV f dA mD,nilV f n dA mD nD,consV f c dA mD cD hD tD iD,headV dA hD,tailV f dA tD]
+      (.app (.app (.app (consV f c dA mD cD hD tD iD) (headV dA hD)) (tailV f dA tD))
+        (.app (apps (.const r [.param 0,.param 1])
+          [aV dA,motV f dA mD,nilV f n dA mD nD,consV f c dA mD cD hD tD iD]) (tailV f dA tD))) =
+      consRhsAt f n c r := by
+  have e1 : dA ≠ mD := by omega
+  have e2 : dA ≠ nD := by omega
+  have e3 : dA ≠ cD := by omega
+  have e5 : mD ≠ nD := by omega
+  have e6 : mD ≠ cD := by omega
+  have e8 : nD ≠ cD := by omega
+  have e11 : dA ≠ hD := by omega
+  have e12 : dA ≠ tD := by omega
+  have e13 : dA ≠ iD := by omega
+  have e14 : mD ≠ hD := by omega
+  have e15 : mD ≠ tD := by omega
+  have e16 : mD ≠ iD := by omega
+  have e17 : hD ≠ tD := by omega
+  have e18 : hD ≠ iD := by omega
+  have e19 : tD ≠ iD := by omega
+  have e20 : nD ≠ hD := by omega
+  have e21 : nD ≠ tD := by omega
+  have e22 : nD ≠ iD := by omega
+  have e23 : cD ≠ tD := by omega
+  have e24 : cD ≠ iD := by omega
+  have e25 : cD ≠ hD := by omega
+  simp [closeLamRaw,closePiRaw,abstractLocal,apps,aV,motV,nilV,consV,consTy,headV,tailV,ihV,consRhsAt,motT,
+    nilMinorT,consMinorT,tySort,famAt,e1,e2,e3,e5,e6,e8,e11,e12,e13,e14,e15,e16,e17,e18,e19,e20,e21,e22,e23,e24,e25,Ne.symm e25,
+    Ne.symm e1,Ne.symm e2,Ne.symm e3,Ne.symm e5,Ne.symm e6,Ne.symm e8,Ne.symm e11,Ne.symm e12,Ne.symm e13,
+    Ne.symm e14,Ne.symm e15,Ne.symm e16,Ne.symm e17,Ne.symm e18,Ne.symm e19,Ne.symm e20,Ne.symm e21,
+    Ne.symm e22,Ne.symm e23,Ne.symm e24]
 
 end VLean.TermAdmission.ReservedListShape
