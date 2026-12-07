@@ -3,6 +3,7 @@ import Proof.TermAdmission.NaturalReuse
 import Proof.TermAdmission.NaturalGeneral
 import Proof.TermAdmission.HistoryNames
 import Proof.Families.SingleEntries
+import Proof.Families.ExampleTyping
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.ReservedListShape
@@ -159,5 +160,261 @@ theorem listIdentity {prior b m}
         case pi z w =>
           obtain ⟨hz,hw⟩ := ConLeche.Expr.forallE.inj hy
           rw [listApp z 1 hz,listApp w 2 hw]; rfl
+
+theorem spineConst {c : Nat} {us : List Level} {h : Expr} {xs : List Expr}
+    (sp : Spine (.const c us) h xs) : xs = [] ∧ h = .const c us := by
+  cases sp with
+  | spine_head => exact ⟨rfl,rfl⟩
+
+theorem spineAppConst {c : Nat} {us : List Level} {x h : Expr} {xs : List Expr}
+    (sp : Spine (.app (.const c us) x) h xs) : xs = [x] ∧ h = .const c us := by
+  cases sp with
+  | spine_head _ nope => exact (nope _ _ rfl).elim
+  | spine_app _ _ _ _ fn =>
+    obtain ⟨rfl,rfl⟩ := spineConst fn
+    exact ⟨rfl,rfl⟩
+
+private theorem noPrefix {Γ : Context} {c : Nat} {us : List Level} {x : Expr}
+    (notRec : Γ.1.kind c ≠ .recursorSlot) {e : Expr}
+    (shape : e = .const c us ∨ e = .app (.const c us) x) {w : RecursorRows.Row}
+    (p : RecursorRows.Prefix Γ.1 Γ.2 e w) : False := by
+  obtain ⟨kind,_,sp,_⟩ := p
+  rcases shape with rfl | rfl
+  · have := (spineConst sp).1
+    simp at this
+  · obtain ⟨_,eq⟩ := spineAppConst sp
+    obtain ⟨rfl,_⟩ := Expr.const.inj eq
+    exact notRec kind
+
+private theorem noFire {c : Nat} {us : List Level} {x : Expr} {e : Expr}
+    (shape : e = .const c us ∨ e = .app (.const c us) x) {w : QuotientRows.Row} {vs : List Level} {n : Nat}
+    (hn : 1 ≤ n) {out : Expr} {red : Expr → Expr → Prop}
+    (fire : QuotientRows.Fire red w vs n e out) : False := by
+  obtain ⟨sp,len,args,_⟩ := fire
+  rcases shape with rfl | rfl
+  · rw [(spineConst sp).1] at args; simp at args
+  · rw [(spineAppConst sp).1] at args
+    have := congrArg List.length args
+    simp at this
+    omega
+
+/-- A constant without a stored value that is not a recursor, applied to one
+argument and instantiated at some universe, is stuck. -/
+theorem noAppConstRed {Γ : Context} {c : Nat} {us : List Level} {x : Expr}
+    (cons : us ≠ []) (noValue : ∀ v p, ¬ Γ.1.constValue c v p) (notRec : Γ.1.kind c ≠ .recursorSlot)
+    {e out : Expr} (shape : e = .const c us ∨ e = .app (.const c us) x)
+    (step : Core.Red Γ.1 Γ.2 e out) : False := by
+  have h : Recursive.Full Γ.1 Γ.2 (.red e out) := step
+  clear step
+  generalize he : Core.Recursive.Fact.red e out = fact at h
+  induction h generalizing e out with
+  | step _ row _ ih =>
+    cases he
+    have shape' := shape
+    rcases shape with rfl | rfl
+    · cases row with
+      | core row =>
+        cases row with
+        | reduce r => cases r
+        | base row =>
+          cases row with
+          | red_trans _ _ _ read _ _ => exact ih _ read shape' rfl
+          | red_delta _ _ _ _ _ _ _ _ _ _ value _ _ _ => exact noValue _ _ value
+      | iota row => cases row <;> (first | exact noPrefix notRec shape' ‹_›)
+      | lift row =>
+        cases row with
+        | red_quot_lift _ _ _ _ _ _ _ _ _ _ fire _ _ => exact noFire shape' (by decide) fire
+      | ind row =>
+        cases row with
+        | red_quot_ind _ _ _ _ _ _ _ _ fire _ => exact noFire shape' (by decide) fire
+    · cases row with
+      | core row =>
+        cases row with
+        | reduce r => cases r
+        | base row =>
+          cases row with
+          | red_trans _ _ _ read _ _ => exact ih _ read shape' rfl
+          | red_app _ _ _ s _ => exact ih _ s (.inl rfl) rfl
+          | red_nat_succ_lit => exact cons rfl
+      | iota row => cases row <;> (first | exact noPrefix notRec shape' ‹_›)
+      | lift row =>
+        cases row with
+        | red_quot_lift _ _ _ _ _ _ _ _ _ _ fire _ _ => exact noFire shape' (by decide) fire
+      | ind row =>
+        cases row with
+        | red_quot_ind _ _ _ _ _ _ _ _ fire _ => exact noFire shape' (by decide) fire
+private theorem noPiSpine {a b : Expr} {c : Nat} {us : List Level} {xs : List Expr}
+    (h : Spine (.pi a b) (.const c us) xs) : False := by cases h
+
+theorem noPiRed {Γ : Context} {a b out : Expr} (step : Core.Red Γ.1 Γ.2 (.pi a b) out) : False := by
+  have h : Recursive.Full Γ.1 Γ.2 (.red (.pi a b) out) := step
+  clear step
+  generalize he : Core.Recursive.Fact.red (.pi a b) out = fact at h
+  induction h generalizing out with
+  | step _ row _ ih =>
+    cases he
+    cases row with
+    | core row =>
+      cases row with
+      | reduce r => cases r
+      | base row => cases row with | red_trans _ _ _ read _ _ => exact ih _ read rfl
+    | iota row => cases row <;> (first | exact noPiSpine (by assumption : RecursorRows.Prefix _ _ _ _).2.2.1)
+    | lift row => cases row with | red_quot_lift _ _ _ _ _ _ _ _ _ _ fire _ _ => exact noPiSpine fire.1
+    | ind row => cases row with | red_quot_ind _ _ _ _ _ _ _ _ fire _ => exact noPiSpine fire.1
+
+theorem stripsSort {ann : Nat → Option Nat} {l : Level} {out : Expr} (h : Strips ann (.sort l) out) :
+    out = .sort l := by
+  cases h with
+  | keep => rfl
+  | wrapper sp => cases sp
+
+theorem stripsFvar {ann : Nat → Option Nat} {d : Nat} {t out : Expr} (h : Strips ann (.fvar d t) out) :
+    out = .fvar d t := by
+  cases h with
+  | keep => rfl
+  | wrapper sp => cases sp
+
+theorem stripsApp {ann : Nat → Option Nat} {c : Nat} {us : List Level} {x out : Expr}
+    (h : Strips ann (.app (.const c us) x) out) (plain : ann c ≠ some 1) :
+    out = .app (.const c us) x := by
+  cases h with
+  | keep => rfl
+  | wrapper sp arity _ =>
+    obtain ⟨args,eq⟩ := spineAppConst sp
+    obtain ⟨rfl,rfl⟩ := Expr.const.inj eq
+    rw [args] at arity
+    exact (plain arity).elim
+
+open Core.Families.Example (plug) in
+theorem plugId (xs : List Expr) (e : Expr) (k : Nat) (h : e.lbr ≤ k) : plug xs k e = e := by
+  induction e generalizing k with
+  | bvar i =>
+    have lt : i < k := by simp [Expr.lbr] at h; omega
+    simp [plug,lt]
+  | app a b iha ihb =>
+    simp only [Expr.lbr,Nat.max_le] at h
+    simp [plug,iha _ h.1,ihb _ h.2]
+  | lam a b iha ihb =>
+    simp only [Expr.lbr,Nat.max_le] at h
+    simp [plug,iha _ h.1,ihb (k+1) (by omega)]
+  | pi a b iha ihb =>
+    simp only [Expr.lbr,Nat.max_le] at h
+    simp [plug,iha _ h.1,ihb (k+1) (by omega)]
+  | letE a v b iha ihv ihb =>
+    simp only [Expr.lbr,Nat.max_le] at h
+    simp [plug,iha _ h.1,ihv _ h.2.1,ihb (k+1) (by omega)]
+  | proj c i a ih =>
+    simp only [Expr.lbr] at h
+    simp [plug,ih _ h]
+  | _ => rfl
+
+open Core.Families.Example (plug) in
+/-- Instantiation is the function `plug`. -/
+theorem instPlug {e : Expr} {xs : List Expr} {k : Nat} {out : Expr} (h : Inst e xs k out) :
+    out = plug xs k e := by
+  induction h with
+  | inst_skip e s k scope bound => exact (plugId s e k bound).symm
+  | inst_var i x s k scope cutoff inside entry =>
+    have := lookupExpr entry
+    have lt : ¬ i < k := by omega
+    simp [plug,lt,List.getD_eq_getElem?_getD,this]
+  | inst_proj _ _ _ _ _ _ _ _ ih => rw [ih]; rfl
+  | inst_app _ _ _ _ _ _ _ _ _ iha ihb => rw [iha,ihb]; rfl
+  | inst_lam _ _ _ _ _ _ _ _ _ iha ihb => rw [iha,ihb]; rfl
+  | inst_pi _ _ _ _ _ _ _ _ _ iha ihb => rw [iha,ihb]; rfl
+  | inst_let _ _ _ _ _ _ _ _ _ _ _ _ iha ihv ihb => rw [iha,ihv,ihb]; rfl
+
+theorem lgetSingle {w u : Level} {i : Nat} (h : LGet [w] i u) : i = 0 ∧ u = w := by
+  generalize e : [w] = xs at h
+  cases h with
+  | lget_last p x i len =>
+    have := List.append_eq_singleton_iff.mp e.symm
+    rcases this with ⟨rfl,h⟩ | ⟨rfl,h⟩
+    · simp at h; obtain ⟨_,rfl⟩ := h; simp at len; exact ⟨len.symm ▸ rfl,rfl⟩
+    · simp at h
+  | lget_prev p x tail i before entry =>
+    have := List.append_eq_singleton_iff.mp e.symm
+    rcases this with ⟨rfl,h⟩ | ⟨rfl,h⟩
+    · simp at h; subst h
+      generalize e2 : ([] : List Level) = ys at entry
+      cases entry <;> simp at e2
+    · simp at h
+
+theorem linstParam {w u : Level} (h : LInstL (.param 0) [w] u) : u = w := by
+  cases h with
+  | linstl_skip _ _ closed => simp [lpb] at closed
+  | linstl_param _ _ _ lookup => exact (lgetSingle lookup).2
+
+theorem linstSucc {w u : Level} (h : LInstL (.succ (.param 0)) [w] u) : u = .succ w := by
+  cases h with
+  | linstl_skip _ _ closed => simp [lpb] at closed
+  | linstl_succ _ a' _ child => rw [linstParam child]
+
+theorem linstSortSucc {w : Level} {out : Expr} (h : LInst (.sort (.succ (.param 0))) [w] out) :
+    out = .sort (.succ w) := by
+  cases h with
+  | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+  | linst_sort _ v _ _ subst => rw [linstSucc subst]
+
+theorem linstaSingle {w : Level} {ws : List Level} (h : LInstA [.param 0] [w] ws) : ws = [w] := by
+  generalize e : [Level.param 0] = vs at h
+  cases h with
+  | linsta_nil => simp at e
+  | linsta_snoc p q _ u v pre entry =>
+    rcases List.append_eq_singleton_iff.mp e.symm with ⟨rfl,h⟩ | ⟨rfl,h⟩
+    · simp at h; obtain ⟨_,rfl⟩ := h
+      rw [NaturalGeneral.linstaNil pre,linstParam entry]; rfl
+    · simp at h
+
+theorem linstConstParam {c : Nat} {w : Level} {out : Expr} (h : LInst (.const c [.param 0]) [w] out) :
+    out = .const c [w] := by
+  cases h with
+  | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+  | linst_const _ _ ws _ _ subst => rw [linstaSingle subst]
+
+theorem linstBvar {i : Nat} {us : List Level} {out : Expr} (h : LInst (.bvar i) us out) : out = .bvar i := by
+  cases h with
+  | linst_skip => rfl
+
+theorem linstFormer {w : Level} {out : Expr}
+    (h : LInst (.pi (.sort (.succ (.param 0))) (.sort (.succ (.param 0)))) [w] out) :
+    out = .pi (.sort (.succ w)) (.sort (.succ w)) := by
+  cases h with
+  | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+  | linst_pi _ _ _ _ _ _ a b => rw [linstSortSucc a,linstSortSucc b]
+
+theorem linstNil {f : Nat} {w : Level} {out : Expr}
+    (h : LInst (nilTypeAt f) [w] out) :
+    out = .pi (.sort (.succ w)) (.app (.const f [w]) (.bvar 0)) := by
+  cases h with
+  | linst_skip _ _ _ params => simp [nilTypeAt,exprLpb,lpb] at params
+  | linst_pi _ _ _ _ _ _ a b =>
+    rw [linstSortSucc a]
+    cases b with
+    | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+    | linst_app _ _ _ _ _ _ fa fb => rw [linstConstParam fa,linstBvar fb]
+
+theorem linstCons {f : Nat} {w : Level} {out : Expr}
+    (h : LInst (consTypeAt f) [w] out) :
+    out = .pi (.sort (.succ w)) (.pi (.bvar 0)
+      (.pi (.app (.const f [w]) (.bvar 1)) (.app (.const f [w]) (.bvar 2)))) := by
+  cases h with
+  | linst_skip _ _ _ params => simp [consTypeAt,exprLpb,lpb] at params
+  | linst_pi _ _ _ _ _ _ a b =>
+    rw [linstSortSucc a]
+    cases b with
+    | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+    | linst_pi _ _ _ _ _ _ a2 b2 =>
+      rw [linstBvar a2]
+      cases b2 with
+      | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+      | linst_pi _ _ _ _ _ _ a3 b3 =>
+        cases a3 with
+        | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+        | linst_app _ _ _ _ _ _ fa fb =>
+          cases b3 with
+          | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+          | linst_app _ _ _ _ _ _ ga gb =>
+            rw [linstConstParam fa,linstBvar fb,linstConstParam ga,linstBvar gb]
 
 end VLean.TermAdmission.ReservedListShape
