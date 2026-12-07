@@ -2,30 +2,30 @@ import Proof.TermAdmission.PublicFamilyInstallation
 import Proof.TermAdmission.PublicAxiomCorollaries
 
 set_option autoImplicit false
-namespace VLean.TermAdmission.SmallBasis
+namespace VLean.TermAdmission
 open Core Core.Admission CoreSoundness
 open ConLeche (SetTheory IsModel constantsOf)
 
-theorem publicModel_of_familyReads (V : Type _) [SetTheory V] {Γ : Families.Context}
+theorem soundness (V : Type _) [SetTheory V] (Γ : Families.Context)
     (h : Admitted Γ) (coverage : ∀ d ∈ h.declarations, Covered d)
-    (ax : AxiomHypothesis V h.declarations) (install : ∀ a, GeneralRecursivePublicStages V h.declarations a) :
+    (ax : AxiomHypothesis V h.declarations) :
     ∃ model, IsModel V model (· ∈ constantsOf (translate h.declarations)) := by
-  obtain ⟨_,s,read⟩ := buildPublicSequential h.reaches ax (fun p hp => coverage (.point p) hp)
-    (fun a => publicFamilyExtensions h.reaches (fun b hb => coverage (.family b) hb) a (install a))
+  obtain ⟨_,s,read⟩ := SmallBasis.buildPublicSequential h.reaches ax (fun p hp => coverage (.point p) hp)
+    (fun a => SmallBasis.publicFamilyExtensions h.reaches (fun b hb => coverage (.family b) hb) a)
   exact ⟨_,s.toPublic V h.reaches read⟩
 
-theorem publicModel_of_standard_familyReads (V : Type _) [SetTheory V] {Γ : Families.Context}
+theorem soundnessStandard (V : Type _) [SetTheory V] (Γ : Families.Context)
     (h : Admitted Γ) (coverage : ∀ d ∈ h.declarations, Covered d)
-    (standard : StandardAxiomsOnly h.declarations) (install : ∀ a, GeneralRecursivePublicStages V h.declarations a) :
+    (standard : StandardAxiomsOnly h.declarations) :
     ∃ model, IsModel V model (· ∈ constantsOf (translate h.declarations)) :=
-  publicModel_of_familyReads V h coverage (standardAxiomsOnly_hypothesis V standard) install
+  soundness V Γ h coverage (standardAxiomsOnly_hypothesis V standard)
 
-theorem noUniversalType_of_standard_familyReads (V : Type _) [SetTheory V] {Γ : Families.Context}
+theorem noUniversalType (V : Type _) [SetTheory V] (Γ : Families.Context)
     (h : Admitted Γ) (coverage : ∀ d ∈ h.declarations, Covered d)
-    (standard : StandardAxiomsOnly h.declarations) (install : ∀ a, GeneralRecursivePublicStages V h.declarations a)
+    (standard : StandardAxiomsOnly h.declarations)
     {c : ConLeche.ConstantInfo} (declared : c ∈ constantsOf (translate h.declarations)) :
     c.type ≠ .forallE (.sort .zero) (.bvar 0) := by
-  obtain ⟨_,valid⟩ := publicModel_of_standard_familyReads V h coverage standard install
+  obtain ⟨_,valid⟩ := soundnessStandard V Γ h coverage standard
   exact noUniversalRecord V valid declared
 
-end VLean.TermAdmission.SmallBasis
+end VLean.TermAdmission

@@ -116,14 +116,8 @@ theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
     simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
     rcases mem with h | h | h | h | h | h <;> cases h
     exact fun impossible => PointValue.noConfusion impossible)
-  refine ⟨_,h,_,rfl,rfl,rfl,rfl,rfl,rfl,covers,ax,QuotientHistoryExample.reduces,
-    SmallBasis.publicModel_of_familyReads V h covers ax ?_⟩
-  intro _ _ _ _ b _ suffix _ ordinary
-  have mem : Declaration.family b ∈ h.declarations := suffix.subset (.head _)
-  change Declaration.family b ∈ [_,_,_,_,_,_] at mem
-  simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
-  rcases mem with h | h | h | h | h | h <;> try cases h
-  exact False.elim (ordinary _ (Families.formerEntry rfl) (by decide))
+  exact ⟨_,h,_,rfl,rfl,rfl,rfl,rfl,rfl,covers,ax,QuotientHistoryExample.reduces,
+    soundness V _ h covers ax⟩
 
 theorem familyWitness :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member) (l r : Families.Constructor),
