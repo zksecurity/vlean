@@ -16,6 +16,17 @@ impl Rule<'_> {
             std::iter::once(equality.ty.clone()).chain(package.eq_ty.map(E::constant)),
         );
         self.premise(0, Bus::ConstType, [eq, c(1), equality.ty]);
+        if index == 2 {
+            let id = self.n("k");
+            let ctor = slot(&mut self.s, &self.g, id.clone());
+            let mk = &package.members[1];
+            self.eq(ctor.kind, c(QUOT + 1));
+            self.need(
+                Bus::Address,
+                std::iter::once(id.clone()).chain(mk.hashes.address.map(E::constant)),
+            );
+            self.premise(2, Bus::ConstType, [id, c(mk.universes as u32), ctor.ty]);
+        }
 
         let id = self.n("c");
         let member = &package.members[index];

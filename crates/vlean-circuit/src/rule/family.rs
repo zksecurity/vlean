@@ -534,6 +534,7 @@ impl Rule<'_> {
                 self.n("block"),
                 shared,
                 c(0),
+                nparams.clone() + c(1),
                 full_indices,
                 self.n("domains"),
                 terminal.clone(),
@@ -825,6 +826,10 @@ impl Rule<'_> {
         for (xs, entry) in [("ctors", "ctor_entry"), ("rhses", "rhs")] {
             self.need(Bus::Get, [self.n(xs), j.clone(), self.n(entry)]);
         }
+        let rhs = self.n("rhs");
+        let body = expression(&mut self.s, &self.g, rhs.clone());
+        let universes = ind.u.clone() + self.n("large");
+        declaration_expr(&mut self.s, &self.g, &body, universes);
         self.need(
             Bus::Get,
             [
@@ -881,6 +886,7 @@ impl Rule<'_> {
                 self.n("block"),
                 params.clone(),
                 c(1),
+                c(0),
                 full_fields,
                 full_domains,
                 result.clone(),
@@ -962,8 +968,9 @@ impl Rule<'_> {
             &[ctor.u.clone(), nparams.clone(), nfields.clone()],
             private,
         );
-        let rhs = self.s.record(Bus::ExprHash, self.n("rhs"), &self.g);
-        self.family_expression_axioms(self.n("rhs"));
+        let rhs = self.s.record(Bus::ExprHash, rhs, &self.g);
+        let ax = self.n("ax");
+        self.need(Bus::AxiomUnion, [ax.clone(), ax, body.ax, c(0)]);
         let rule = self.s.tagged(
             &self.g,
             tag::REC_RULE,
@@ -1062,6 +1069,8 @@ impl Rule<'_> {
             Bus::Apps,
             [self.n("ctor_const"), full_fields, self.n("constructor")],
         );
+        let recursive_fields = self.n("recursive_fields");
+        self.need_locals_absent(recursive_fields.clone(), result_indices.clone());
         self.need(Bus::Apps, [motive, result_indices, self.n("at_result")]);
         self.ex(
             self.n("minor_result"),
@@ -1089,6 +1098,7 @@ impl Rule<'_> {
                 self.n("domains"),
                 hyps,
                 calls.clone(),
+                recursive_fields,
                 self.n("is_rec"),
             ]),
         );
@@ -1104,12 +1114,19 @@ impl Rule<'_> {
     pub(super) fn family_hyps(&mut self, form: &str) {
         let (fields, hyps, calls) = (self.n("fields"), self.n("hyps"), self.n("calls"));
         let domains = self.n("domains");
+        let recursive_fields = self.n("recursive_fields");
         let key = self
             .family_target_key()
             .into_iter()
             .chain([self.n("min_depth")]);
         let recursive = if form == "hyps-nil" {
-            for a in [fields.clone(), domains.clone(), hyps.clone(), calls.clone()] {
+            for a in [
+                fields.clone(),
+                domains.clone(),
+                hyps.clone(),
+                calls.clone(),
+                recursive_fields.clone(),
+            ] {
                 let [snoc, ..] = self.ea(a);
                 self.eq(snoc, c(0));
             }
@@ -1117,12 +1134,33 @@ impl Rule<'_> {
         } else {
             let (previous, x) = (self.n("previous_fields"), self.n("x"));
             self.array(false, fields.clone(), previous.clone(), x.clone());
-            self.ex(x, FVAR, &[]);
+            self.ex(x.clone(), FVAR, &[]);
             let ty = self.n("domain");
             let previous_domains = self.n("previous_domains");
             self.array(false, domains.clone(), previous_domains.clone(), ty.clone());
             let prior = self.s.flag(&self.g, "prior_rec");
             let block = self.n("block");
+            let prior_recursive = if form == "hyps-rec" {
+                let prior_recursive = self.n("previous_recursive_fields");
+                self.array(false, recursive_fields.clone(), prior_recursive.clone(), x);
+                prior_recursive
+            } else {
+                recursive_fields.clone()
+            };
+            let subject = if form == "hyps-plain" {
+                ty.clone()
+            } else {
+                // Closing the walked Pi does not remove earlier field depths:
+                // the abstracted arguments are all above the field telescope.
+                self.need_locals_absent(prior_recursive.clone(), self.n("argument_domains"));
+                self.n("terminal")
+            };
+            let nil = self.n("nil");
+            let [snoc, ..] = self.ea(nil.clone());
+            self.eq(snoc, c(0));
+            let subject_array = self.n("subject");
+            self.array(false, subject_array.clone(), nil, subject);
+            self.need_locals_absent(prior_recursive.clone(), subject_array);
             let (prev_hyps, prev_calls, recursive) = match form {
                 "hyps-plain" => {
                     self.need(Bus::Occurs, [ty, block, c(0)]);
@@ -1148,14 +1186,20 @@ impl Rule<'_> {
             self.premise(
                 0,
                 Bus::FamilyHyps,
-                key.clone()
-                    .chain([previous, previous_domains, prev_hyps, prev_calls, prior]),
+                key.clone().chain([
+                    previous,
+                    previous_domains,
+                    prev_hyps,
+                    prev_calls,
+                    prior_recursive,
+                    prior,
+                ]),
             );
             recursive
         };
         self.conclusion(
             Bus::FamilyHyps,
-            key.chain([fields, domains, hyps, calls, recursive]),
+            key.chain([fields, domains, hyps, calls, recursive_fields, recursive]),
         );
     }
 
@@ -1188,6 +1232,7 @@ impl Rule<'_> {
                 ty,
                 block.clone(),
                 nil,
+                c(0),
                 c(0),
                 args,
                 self.n("argument_domains"),

@@ -64,6 +64,10 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ),
     ("group-telescope", &["open-tele-nil", "open-tele-snoc"]),
     (
+        "group-local-absence",
+        &["local-absent", "local-array-absent", "locals-array-absent"],
+    ),
+    (
         "group-structural",
         &[
             "close-pi-nil",

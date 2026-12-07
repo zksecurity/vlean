@@ -1,6 +1,7 @@
 mod family;
 mod order;
 mod product;
+mod separation;
 mod shift;
 mod simplify;
 pub(crate) use family::target_key;
@@ -51,6 +52,9 @@ pub(crate) enum Fact {
     Uniform(Id, Id, Id, Id),
     Annotation(Id, Id),
     ArrayOccurs(Id, Id, u64),
+    LocalAbsent(u64, Id),
+    LocalArrayAbsent(u64, Id),
+    LocalsArrayAbsent(Id, Id),
     CtorOf(Id, Id, u64),
     NatShift(Id, Id, u64, u64, u64, u64),
     NatPower(Id, u64, u64, Id),
@@ -145,6 +149,9 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "annotation-step" => Annotation(n("e"), n("out")),
         "array-occurs-nil" => ArrayOccurs(n("xs"), n("block"), 0),
         "array-occurs-snoc" => ArrayOccurs(n("xs"), n("block"), n("bit")),
+        "local-absent" => LocalAbsent(n("d"), n("e")),
+        "local-array-absent" => LocalArrayAbsent(n("d"), n("xs")),
+        "locals-array-absent" => LocalsArrayAbsent(n("locals"), n("xs")),
         "ctor-parent" => CtorOf(n("k"), n("c"), n("j")),
         "block-type" => BlockType(
             vlean_hash::to_u32s(&block_type_address(row).ok()?),
@@ -370,6 +377,9 @@ impl Structural {
                     normal,
                     "shape head is not normal under whnf_core or is a primitive application",
                 )?;
+            }
+            "local-absent" | "local-array-absent" | "locals-array-absent" => {
+                self.check_local_absence(row, stores)?;
             }
             "scope-clear" => {
                 let hidden = n("hidden");

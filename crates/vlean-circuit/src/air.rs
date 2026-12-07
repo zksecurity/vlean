@@ -214,6 +214,9 @@ pub enum Bus {
     FieldPrefix,
     IotaCertificate,
     PeelArgs,
+    LocalAbsent,
+    LocalArrayAbsent,
+    LocalsArrayAbsent,
 }
 
 impl Bus {

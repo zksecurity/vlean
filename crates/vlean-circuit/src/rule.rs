@@ -17,6 +17,7 @@ mod power;
 mod product;
 mod projection;
 mod quotient;
+mod separation;
 mod shift;
 mod simplify;
 mod string;
@@ -271,6 +272,7 @@ impl Rule<'_> {
             "template" => self.template_absent(form == "absent-step"),
             "reverse" => self.array_reverse(form == "snoc"),
             "scope" => self.scope_clear(),
+            "local" | "locals" if form.ends_with("absent") => self.local_absence(rule),
             "shape" => self.shape(form),
             "nat" if form.starts_with("power-") => self.natural_power(form),
             "nat" if form.starts_with("shift-") => self.natural_shift(form),
@@ -913,6 +915,7 @@ impl Rule<'_> {
             self.n("block"),
             self.n("params"),
             self.s.flag(&self.g, "raw"),
+            self.n("index_start"),
         ];
         let opened = if nil {
             let [snoc, ..] = self.ea(xs.clone());
@@ -934,8 +937,17 @@ impl Rule<'_> {
                 ]),
             );
             self.optional(1, Bus::Red, cursor.clone(), pi.clone());
-            self.defeq_optional(2, domain, carried.clone(), c(0));
+            let changed = self.defeq_optional(2, domain.clone(), carried.clone(), c(0));
             let [_, _, _, index, _, bound] = self.ea(prefix.clone());
+            self.telescope_domain_sort(3, changed, carried.clone(), ["X_type", "X_sort"]);
+            // Former telescopes use a one-based start position. Zero disables index checks.
+            let start = self.n("index_start");
+            let not_former = self.s.is_zero(&self.g, start.clone());
+            let former = self.s.and(self.g.clone(), c(1) - not_former);
+            let parameter = self.s.less_than(&former, index.clone() + c(1), start);
+            let index_domain = self.s.and(former, c(1) - parameter);
+            self.eq(self.n("index_domain"), index_domain.clone());
+            self.telescope_domain_sort(5, index_domain, domain, ["A_type", "A_sort"]);
             let raw = self.s.and(self.g.clone(), self.n("raw"));
             self.s.eq(raw, cursor, pi.clone());
             let [_, _, _, len, ..] = self.ea(self.n("params"));
@@ -975,6 +987,16 @@ impl Rule<'_> {
             Bus::OpenTele,
             key.into_iter().chain([xs, self.n("domains"), opened]),
         );
+    }
+
+    fn telescope_domain_sort(&mut self, premise: usize, gate: E, term: E, fields: [&str; 2]) {
+        let [ty, sort] = fields.map(|key| self.n(key));
+        let node = expression(&mut self.s, &gate, sort.clone());
+        self.s.eq(gate.clone(), node.kind, c(SORT));
+        self.premise_when(premise, Bus::Check, [term, ty.clone()], gate.clone());
+        // The schema uses equality for the optional reduction, including on inactive rows.
+        self.s.eq(self.g.clone() - gate, ty.clone(), sort.clone());
+        self.optional(premise + 1, Bus::Red, ty, sort);
     }
 
     fn empty_pin_axioms(&mut self, ax: E) {
