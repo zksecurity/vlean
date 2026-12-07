@@ -232,6 +232,85 @@ theorem majors {prior : List Core.Admission.Declaration} {Γ Δ : Context} {b : 
     obtain ⟨frame⟩ := family.frame
     exact frame.comparands one n
 
+open ReservedNatLeShape in
+/-- An authenticated Nat.le is already in the certificate prelude: its constructor, recursor and
+iota records are read from the auxiliary environment. -/
+theorem replay {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+    (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
+    (s : HistoryModel V prior Γ (SmallBasis.auxiliaryNames xs CertificatePrelude.environment) a
+      CertificatePrelude.environment)
+    (earlier : Admits prior Γ) (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
+    (new : NewNames prior (.family b))
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (matched : Reserved.blockMatches (canonical prior) b = true)
+    (one : b.members = [m]) (key : m.former.name = leName)
+    (keeps : Keeps CertificatePrelude.environment s.env) :
+    let n := SmallBasis.auxiliaryNames xs CertificatePrelude.environment
+    FamilyReads b m n s.env ∧ MajorReplay b m n ∧
+      ∀ F, Keeps s.env F → RecReads F.find? (indexedRecursorInfo b m n) := by
+  intro n
+  have member : m ∈ b.members := by rw [one]; simp
+  have fFresh : Fresh Γ m.former.index := fresh _ (formerEntry one)
+  have plain := SmallBasis.freshFamilyAnnotations earlier fFresh
+  have plain2 : Reserved.annotations (canonical prior) m.former.index ≠ some 2 := fun h => by
+    rw [plain] at h; contradiction
+  have inj := canonicalInj earlier
+  have noValue (v q) : ¬ (withColumns Γ b (Reserved.roles (canonical prior))).1.constValue
+      m.former.index v q := by
+    intro old
+    obtain ⟨u,t,p,typed⟩ := (owned earlier).1.constValue _ _ _ old
+    exact fFresh u t p typed
+  have rcr := isRec step member key new matched inj plain2
+  obtain ⟨_,recName,refl,step',nat,sc,ident,raw⟩ :=
+    leRawOfStep step rcr member key new matched inj plain2 noValue
+  have rk : m.recursor.name = leName.str "rec" := by rw [recName,key]
+  have ctors := ident.ctors
+  have present (e : Entry) (mem : e ∈ b.entries) :
+      (CertificatePrelude.environment.find? e.constant.name).isSome = true := by
+    rcases singleEntries one mem with rfl | ⟨j,rfl⟩ | rfl
+    · change (CertificatePrelude.environment.find? m.former.name).isSome = true
+      rw [key]; exact Option.isSome_iff_exists.mpr ⟨_,former⟩
+    · rcases j with ⟨_ | _ | k,bound⟩
+      · have eq : m.ctors[0] = refl := by simp [ctors]
+        change (CertificatePrelude.environment.find? m.ctors[0].name).isSome = true
+        rw [eq,ident.reflName]; exact Option.isSome_iff_exists.mpr ⟨_,reflInfo⟩
+      · have eq : m.ctors[1] = step' := by simp [ctors]
+        change (CertificatePrelude.environment.find? m.ctors[1].name).isSome = true
+        rw [eq,ident.stepName]; exact Option.isSome_iff_exists.mpr ⟨_,stepInfo⟩
+      · simp [ctors] at bound; omega
+    · change (CertificatePrelude.environment.find? m.recursor.name).isSome = true
+      rw [rk]; exact Option.isSome_iff_exists.mpr ⟨_,recursorInfo⟩
+  have named := reservedFamilyNames hist suffix step matched CertificatePrelude.environment present
+  have fKey : n.constant m.former.index = leName := (named _ (formerEntry one)).trans key
+  have ctorMem {j : Nat} {c : Constructor} (h : m.ctors[j]? = some c) : n.constant c.index = c.name :=
+    named _ (List.mem_append_left b.recursors (List.mem_append_right b.formers (ctorEntryAt one h)))
+  have cr : n.constant refl.index = leReflName :=
+    (ctorMem (j := 0) (by rw [ctors]; rfl)).trans ident.reflName
+  have cs : n.constant step'.index = leStepName :=
+    (ctorMem (j := 1) (by rw [ctors]; rfl)).trans ident.stepName
+  have rn : n.constant m.recursor.index = leName.str "rec" := (named _ (recEntry one)).trans rk
+  have past : prior <:+ xs := (List.suffix_cons _ _).trans suffix
+  have nn : n.constant nat = natName :=
+    historyNamesOnPrefix hist past _ ident.natName (List.mem_append_left _ (by decide))
+  have sn : n.constant sc = natSuccName :=
+    historyNamesOnPrefix hist past _ ident.succName (List.mem_append_left _ (by decide))
+  obtain ⟨fInfo,rInfo,sInfo,recInfo⟩ := records one ident raw rcr fKey cr cs rn nn sn
+  have reads : FamilyReads b m n s.env := by
+    refine ⟨?_,?_,?_⟩
+    · rw [fKey,fInfo]; exact keeps _ _ checked.former
+    · intro j
+      rcases j with ⟨_ | _ | k,bound⟩
+      · have eq : m.ctors[0] = refl := by simp [ctors]
+        rw [Fin.getElem_fin,eq,cr,rInfo]; exact keeps _ _ reflInfo
+      · have eq : m.ctors[1] = step' := by simp [ctors]
+        rw [Fin.getElem_fin,eq,cs,sInfo]; exact keeps _ _ stepInfo
+      · simp [ctors] at bound; omega
+    · rw [rn,recInfo]; exact keeps _ _ recursorInfo
+  refine ⟨reads,majors step one key new matched inj rcr,?_⟩
+  intro F preserved
+  rw [recInfo]
+  exact recReads (fun k ci hit => preserved k ci (keeps k ci hit))
+
 end NatLe
 
 end VLean.TermAdmission.CertificateIndexed
