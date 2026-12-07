@@ -125,4 +125,487 @@ theorem punitShape {roles : Roles} {ann : Nat → Option Nat} {before : Context}
   · rw [rhsRaw]
     simp [closeLamRaw,apps,abstractLocal,punitRhsAt,h1,Ne.symm h1]
 
+
+/-! PProd -/
+
+theorem lgetPair {a b u : Level} {i : Nat} (h : LGet [a,b] i u) : (i = 0 ∧ u = a) ∨ (i = 1 ∧ u = b) := by
+  have := lookupLevel h
+  rcases i with _ | _ | i
+  · simp at this; exact .inl ⟨rfl,this.symm⟩
+  · simp at this; exact .inr ⟨rfl,this.symm⟩
+  · simp at this
+
+theorem linstParam0 {a b u : Level} (h : LInstL (.param 0) [a,b] u) : u = a := by
+  cases h with
+  | linstl_skip _ _ closed => simp [lpb] at closed
+  | linstl_param _ _ _ lookup =>
+    rcases lgetPair lookup with ⟨_,rfl⟩ | ⟨h,_⟩
+    · rfl
+    · cases h
+
+theorem linstParam1 {a b u : Level} (h : LInstL (.param 1) [a,b] u) : u = b := by
+  cases h with
+  | linstl_skip _ _ closed => simp [lpb] at closed
+  | linstl_param _ _ _ lookup =>
+    rcases lgetPair lookup with ⟨h,_⟩ | ⟨_,rfl⟩
+    · cases h
+    · rfl
+
+theorem linstOne {us : List Level} {u : Level} (h : LInstL (.succ .zero) us u) : u = .succ .zero := by
+  cases h with
+  | linstl_skip => rfl
+  | linstl_succ _ a' _ child =>
+    cases child with
+    | linstl_skip => rfl
+    | linstl_zero => rfl
+
+theorem linstMax {a b u : Level}
+    (h : LInstL (.max (.max (.succ .zero) (.param 0)) (.param 1)) [a,b] u) :
+    u = .max (.max (.succ .zero) a) b := by
+  cases h with
+  | linstl_skip _ _ closed => simp [lpb] at closed
+  | linstl_max _ _ a' b' _ left right =>
+    rw [linstParam1 right]
+    cases left with
+    | linstl_skip _ _ closed => simp [lpb] at closed
+    | linstl_max _ _ a'' b'' _ l2 r2 => rw [linstOne l2,linstParam0 r2]
+
+theorem linstaOne {a b : Level} {ws : List Level} (h : LInstA [.param 0] [a,b] ws) : ws = [a] := by
+  generalize e : [Level.param 0] = vs at h
+  cases h with
+  | linsta_nil => simp at e
+  | linsta_snoc p q _ u v pre entry =>
+    obtain ⟨rfl,hu⟩ := ReservedListShape.snocInj (show p ++ [u] = [] ++ [Level.param 0] from e.symm)
+    subst hu
+    rw [NaturalGeneral.linstaNil pre,linstParam0 entry]; rfl
+
+theorem linstPair {a b : Level} {ws : List Level} (h : LInstA [.param 0,.param 1] [a,b] ws) : ws = [a,b] := by
+  generalize e : [Level.param 0,Level.param 1] = vs at h
+  cases h with
+  | linsta_nil => simp at e
+  | linsta_snoc p q _ u v pre entry =>
+    obtain ⟨rfl,rfl⟩ := ReservedListShape.snocInj (show p ++ [u] = [Level.param 0] ++ [Level.param 1] from e.symm)
+    rw [linstaOne pre,linstParam1 entry]; rfl
+
+theorem linstConstPair {c : Nat} {a b : Level} {out : Expr} (h : LInst (.const c [.param 0,.param 1]) [a,b] out) :
+    out = .const c [a,b] := by
+  cases h with
+  | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+  | linst_const _ _ ws _ _ subst => rw [linstPair subst]
+
+theorem linstSortParam1 {a b : Level} {out : Expr} (h : LInst (.sort (.param 1)) [a,b] out) : out = .sort b := by
+  cases h with
+  | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+  | linst_sort _ v _ _ subst => rw [linstParam1 subst]
+
+theorem linstSortParam0 {a b : Level} {out : Expr} (h : LInst (.sort (.param 0)) [a,b] out) : out = .sort a := by
+  cases h with
+  | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+  | linst_sort _ v _ _ subst => rw [linstParam0 subst]
+
+theorem linstSortMax {a b : Level} {out : Expr}
+    (h : LInst (.sort (.max (.max (.succ .zero) (.param 0)) (.param 1))) [a,b] out) :
+    out = .sort (.max (.max (.succ .zero) a) b) := by
+  cases h with
+  | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+  | linst_sort _ v _ _ subst => rw [linstMax subst]
+
+
+def pprodFormer : Expr :=
+  .pi (.sort (.param 0)) (.pi (.sort (.param 1)) (.sort (.max (.max (.succ .zero) (.param 0)) (.param 1))))
+
+def pprodCtor (f : Nat) : Expr :=
+  .pi (.sort (.param 0)) (.pi (.sort (.param 1)) (.pi (.bvar 1) (.pi (.bvar 1)
+    (.app (.app (.const f [.param 0,.param 1]) (.bvar 3)) (.bvar 2)))))
+
+theorem linstPProdFormer {a b : Level} {out : Expr} (h : LInst pprodFormer [a,b] out) :
+    out = .pi (.sort a) (.pi (.sort b) (.sort (.max (.max (.succ .zero) a) b))) := by
+  cases h with
+  | linst_skip _ _ _ params => simp [pprodFormer,exprLpb,lpb] at params
+  | linst_pi _ _ _ _ _ _ x y =>
+    rw [linstSortParam0 x]
+    cases y with
+    | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+    | linst_pi _ _ _ _ _ _ x2 y2 => rw [linstSortParam1 x2,linstSortMax y2]
+
+theorem linstPProdCtor {f : Nat} {a b : Level} {out : Expr} (h : LInst (pprodCtor f) [a,b] out) :
+    out = .pi (.sort a) (.pi (.sort b) (.pi (.bvar 1) (.pi (.bvar 1)
+      (.app (.app (.const f [a,b]) (.bvar 3)) (.bvar 2))))) := by
+  cases h with
+  | linst_skip _ _ _ params => simp [pprodCtor,exprLpb,lpb] at params
+  | linst_pi _ _ _ _ _ _ x y =>
+    rw [linstSortParam0 x]
+    cases y with
+    | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+    | linst_pi _ _ _ _ _ _ x2 y2 =>
+      rw [linstSortParam1 x2]
+      cases y2 with
+      | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+      | linst_pi _ _ _ _ _ _ x3 y3 =>
+        rw [ReservedListShape.linstBvar x3]
+        cases y3 with
+        | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+        | linst_pi _ _ _ _ _ _ x4 y4 =>
+          rw [ReservedListShape.linstBvar x4]
+          cases y4 with
+          | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+          | linst_app _ _ _ _ _ _ u v =>
+            rw [ReservedListShape.linstBvar v]
+            cases u with
+            | linst_skip _ _ _ params => simp [exprLpb,lpb] at params
+            | linst_app _ _ _ _ _ _ u2 v2 =>
+              rw [linstConstPair u2,ReservedListShape.linstBvar v2]
+
+
+open ReservedListShape (noPiRed stripsSort stripsFvar instPlug) in
+theorem opensPair {ann : Nat → Option Nat} {Γ : Context} {a1 a2 s r : Level} {xs ds : List Expr} {z : Expr}
+    (h : Opens ann Γ false 0 (.pi (.sort a1) (.pi (.sort a2) (.sort s))) xs ds z)
+    (reach : Reduces Γ z (.sort r)) :
+    ∃ d1 d2, xs = [.fvar d1 (.sort a1),.fvar d2 (.sort a2)] ∧ ds = [.sort a1,.sort a2] ∧ z = .sort s := by
+  cases h with
+  | nil =>
+    rcases reach with h | h
+    · cases h
+    · exact (noPiRed h).elim
+  | pi head stripped _ _ _ _ _ inst tail =>
+    rcases head with h | ⟨_,red⟩
+    · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+      rw [stripsSort (stripped rfl)] at inst ⊢
+      rw [instPlug inst] at tail
+      simp only [Core.Families.Example.plug] at tail
+      cases tail with
+      | nil =>
+        rcases reach with h | h
+        · cases h
+        · exact (noPiRed h).elim
+      | pi head2 stripped2 _ _ _ _ _ inst2 tail2 =>
+        rcases head2 with h | ⟨_,red⟩
+        · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+          rw [stripsSort (stripped2 rfl)] at inst2 ⊢
+          rw [instPlug inst2] at tail2
+          obtain ⟨rfl,rfl,rfl⟩ := NaturalGeneral.opensSort tail2
+          exact ⟨_,_,rfl,rfl,rfl⟩
+        · exact (noPiRed red).elim
+    · exact (noPiRed red).elim
+
+open ReservedListShape (stripsFvar instPlug) in
+theorem opensMk {ann : Nat → Option Nat} {Γ : Context} {f : Nat} {a b : Level} {xs ds : List Expr} {z : Expr}
+    (h : Opens ann Γ true 2 (.pi (.sort a) (.pi (.sort b) (.pi (.bvar 1) (.pi (.bvar 1)
+      (.app (.app (.const f [a,b]) (.bvar 3)) (.bvar 2)))))) xs ds z) (ends : z.isPi = false) :
+    ∃ d1 X1 d2 X2 d3 d4, xs = [.fvar d1 X1,.fvar d2 X2,.fvar d3 (.fvar d1 X1),.fvar d4 (.fvar d2 X2)] ∧
+      ds = [.sort a,.sort b,.fvar d1 X1,.fvar d2 X2] ∧
+      z = .app (.app (.const f [a,b]) (.fvar d1 X1)) (.fvar d2 X2) := by
+  cases h with
+  | pi head stripped annotation _ _ _ _ inst tail =>
+    rcases head with h | ⟨bad,_⟩
+    · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+      rw [instPlug inst] at tail
+      simp [Core.Families.Example.plug] at tail
+      cases tail with
+      | pi head2 stripped2 _ _ _ _ _ inst2 tail2 =>
+        rcases head2 with h | ⟨bad,_⟩
+        · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+          rw [instPlug inst2] at tail2
+          simp [Core.Families.Example.plug] at tail2
+          cases tail2 with
+          | nil => simp [Expr.isPi] at ends
+          | pi head3 stripped3 _ _ _ _ _ inst3 tail3 =>
+            rcases head3 with h | ⟨bad,_⟩
+            · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+              rw [stripsFvar (stripped3 rfl)] at inst3 ⊢
+              rw [instPlug inst3] at tail3
+              simp [Core.Families.Example.plug] at tail3
+              cases tail3 with
+              | nil => simp [Expr.isPi] at ends
+              | pi head4 stripped4 _ _ _ _ _ inst4 tail4 =>
+                rcases head4 with h | ⟨bad,_⟩
+                · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+                  rw [stripsFvar (stripped4 rfl)] at inst4 ⊢
+                  rw [instPlug inst4] at tail4
+                  simp [Core.Families.Example.plug] at tail4
+                  cases tail4 with
+                  | nil => exact ⟨_,_,_,_,_,_,rfl,rfl,rfl⟩
+                  | pi head5 =>
+                    rcases head5 with h | ⟨bad,_⟩
+                    · cases h
+                    · cases bad
+                · cases bad
+            · cases bad
+        · cases bad
+    · cases bad
+
+
+def pprodMot (f : Nat) : Expr :=
+  .pi (.app (.app (.const f [.param 1,.param 2]) (.bvar 1)) (.bvar 0)) (.sort (.param 0))
+def pprodMin (c : Nat) : Expr :=
+  .pi (.bvar 2) (.pi (.bvar 2) (.app (.bvar 2)
+    (.app (.app (.app (.app (.const c [.param 1,.param 2]) (.bvar 4)) (.bvar 3)) (.bvar 1)) (.bvar 0))))
+def pprodMaj (f : Nat) : Expr := .app (.app (.const f [.param 1,.param 2]) (.bvar 3)) (.bvar 2)
+
+/-- The PProd recursor type at arbitrary indices. -/
+def pprodRecAt (f c : Nat) : Expr :=
+  .pi (.sort (.param 1)) (.pi (.sort (.param 2)) (.pi (pprodMot f) (.pi (pprodMin c)
+    (.pi (pprodMaj f) (.app (.bvar 2) (.bvar 0))))))
+
+/-- The PProd.mk equation at arbitrary indices. -/
+def pprodRhsAt (f c : Nat) : Expr :=
+  .lam (.sort (.param 1)) (.lam (.sort (.param 2)) (.lam (pprodMot f) (.lam (pprodMin c)
+    (.lam (.bvar 3) (.lam (.bvar 3) (.app (.app (.bvar 2) (.bvar 1)) (.bvar 0)))))))
+
+def aP (dA : Nat) : Expr := .fvar dA (.sort (.param 1))
+def bP (dB : Nat) : Expr := .fvar dB (.sort (.param 2))
+def motP (f dA dB mD : Nat) : Expr :=
+  .fvar mD (.pi (.app (.app (.const f [.param 1,.param 2]) (aP dA)) (bP dB)) (.sort (.param 0)))
+def faP (dA hA : Nat) : Expr := .fvar hA (aP dA)
+def fbP (dB hB : Nat) : Expr := .fvar hB (bP dB)
+def minTy (f c dA dB mD hA hB : Nat) : Expr :=
+  closePiRaw [faP dA hA,fbP dB hB]
+    (.app (motP f dA dB mD) (.app (.app (.app (.app (.const c [.param 1,.param 2]) (aP dA)) (bP dB))
+      (faP dA hA)) (fbP dB hB)))
+def minP (f c dA dB mD nD hA hB : Nat) : Expr := .fvar nD (minTy f c dA dB mD hA hB)
+def majP (f dA dB jD : Nat) : Expr :=
+  .fvar jD (.app (.app (.const f [.param 1,.param 2]) (aP dA)) (bP dB))
+
+theorem pprodRecClose (f c dA dB mD nD jD hA hB : Nat)
+    (h1 : dA < dB) (h2 : dB < mD) (h3 : mD < nD) (h4 : nD < jD) (h5 : nD < hA) (h6 : hA < hB) :
+    closePiRaw [aP dA,bP dB,motP f dA dB mD,minP f c dA dB mD nD hA hB,majP f dA dB jD]
+      (.app (motP f dA dB mD) (majP f dA dB jD)) = pprodRecAt f c := by
+  have e1 : dA ≠ dB := by omega
+  have e2 : dA ≠ mD := by omega
+  have e3 : dA ≠ nD := by omega
+  have e4 : dA ≠ jD := by omega
+  have e5 : dB ≠ mD := by omega
+  have e6 : dB ≠ nD := by omega
+  have e7 : dB ≠ jD := by omega
+  have e8 : mD ≠ nD := by omega
+  have e9 : mD ≠ jD := by omega
+  have e10 : nD ≠ jD := by omega
+  have e11 : dA ≠ hA := by omega
+  have e12 : dA ≠ hB := by omega
+  have e13 : dB ≠ hA := by omega
+  have e14 : dB ≠ hB := by omega
+  have e15 : mD ≠ hA := by omega
+  have e16 : mD ≠ hB := by omega
+  have e17 : hA ≠ hB := by omega
+  simp [closePiRaw,abstractLocal,aP,bP,motP,minP,minTy,faP,fbP,majP,apps,pprodRecAt,pprodMot,pprodMin,pprodMaj,
+    e1,e2,e3,e4,e5,e6,e7,e8,e9,e10,e11,e12,e13,e14,e15,e16,e17,
+    Ne.symm e1,Ne.symm e2,Ne.symm e3,Ne.symm e4,Ne.symm e5,Ne.symm e6,Ne.symm e7,Ne.symm e8,Ne.symm e9,
+    Ne.symm e10,Ne.symm e11,Ne.symm e12,Ne.symm e13,Ne.symm e14,Ne.symm e15,Ne.symm e16,Ne.symm e17]
+
+theorem pprodRhsClose (f c dA dB mD nD hA hB : Nat)
+    (h1 : dA < dB) (h2 : dB < mD) (h3 : mD < nD) (h5 : nD < hA) (h6 : hA < hB) :
+    closeLamRaw [aP dA,bP dB,motP f dA dB mD,minP f c dA dB mD nD hA hB,faP dA hA,fbP dB hB]
+      (.app (.app (minP f c dA dB mD nD hA hB) (faP dA hA)) (fbP dB hB)) = pprodRhsAt f c := by
+  have e1 : dA ≠ dB := by omega
+  have e2 : dA ≠ mD := by omega
+  have e3 : dA ≠ nD := by omega
+  have e5 : dB ≠ mD := by omega
+  have e6 : dB ≠ nD := by omega
+  have e8 : mD ≠ nD := by omega
+  have e11 : dA ≠ hA := by omega
+  have e12 : dA ≠ hB := by omega
+  have e13 : dB ≠ hA := by omega
+  have e14 : dB ≠ hB := by omega
+  have e15 : mD ≠ hA := by omega
+  have e16 : mD ≠ hB := by omega
+  have e17 : hA ≠ hB := by omega
+  have e18 : nD ≠ hB := by omega
+  have e19 : nD ≠ hA := by omega
+  simp [closeLamRaw,closePiRaw,abstractLocal,aP,bP,motP,minP,minTy,faP,fbP,apps,pprodRhsAt,pprodMot,pprodMin,
+    e1,e2,e3,e5,e6,e8,e11,e12,e13,e14,e15,e16,e17,e18,
+    Ne.symm e1,Ne.symm e2,Ne.symm e3,Ne.symm e5,Ne.symm e6,Ne.symm e8,Ne.symm e11,Ne.symm e12,Ne.symm e13,
+    Ne.symm e14,Ne.symm e15,Ne.symm e16,Ne.symm e17,Ne.symm e18,e19,Ne.symm e19]
+
+
+private theorem positiveAtZero (u : Level) : positive u = decide (0 < value (fun _ => 0) u) := by
+  induction u with
+  | zero => rfl
+  | param => rfl
+  | succ a ih => simp [positive,value]
+  | max a b ih kh =>
+    have eq : 0 < max (value (fun _ => 0) a) (value (fun _ => 0) b) ↔
+      0 < value (fun _ => 0) a ∨ 0 < value (fun _ => 0) b := by omega
+    simp [positive,value,ih,kh,eq,Bool.decide_or]
+  | imax a b ih kh =>
+    by_cases zero : value (fun _ => 0) b = 0
+    · simp [positive,value,kh,zero]
+    · have h : 0 < value (fun _ => 0) b := Nat.pos_of_ne_zero zero
+      have pos : 0 < max (value (fun _ => 0) a) (value (fun _ => 0) b) := by omega
+      simp [positive,value,kh,zero,h,pos]
+
+/-- A block level that agrees with a level of positive value is positive. -/
+theorem positiveOfValue {r l : Level} (same : BlockLevel r l) (h : 0 < value (fun _ => 0) r) :
+    positive l = true := by
+  have e := BlockLevel.eval same ⟨fun _ => .anonymous,fun _ => .anonymous⟩ (fun _ => 0)
+  rw [readLevel,readLevel] at e
+  rw [positiveAtZero]
+  simp only [decide_eq_true_eq]
+  omega
+
+theorem pprodShape {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b : Block} {m : Member}
+    {c : Constructor}
+    (family : IndexedMember roles ann before b m) (ctors : m.ctors = [c])
+    (hu : b.numUniverses = 2) (hp : b.numParams = 2)
+    (former : m.former.type = pprodFormer) (ctorType : c.type = pprodCtor m.former.index) :
+    b.large = true ∧ m.numIndices = 0 ∧ m.isK = false ∧ c.numFields = 2 ∧
+      m.recursor.type = pprodRecAt m.former.index c.index ∧ c.rhs = pprodRhsAt m.former.index c.index := by
+  obtain ⟨result,l,ps,is,pds,ids,minors,motiveDepth,majorDepth,shifted,terminal,motiveType,erasure,
+    opening,elim,nm,ne,constructors,rec⟩ := family.shape
+  have uni : universes b.numUniverses b.large.toNat = [.param b.large.toNat,.param (b.large.toNat+1)] := by
+    rw [hu]; rfl
+  have shift := opening.shift
+  rw [former,uni] at shift
+  have shiftEq := linstPProdFormer shift
+  have tele := opening.telescope
+  rw [shiftEq] at tele
+  obtain ⟨dA,dB,hxs,_,hterm⟩ := opensPair tele opening.resultSort
+  have indices : is = [] := by
+    have len := congrArg List.length hxs
+    simp only [List.length_append,opening.paramCount,hp] at len
+    exact List.eq_nil_of_length_eq_zero (by simpa using len)
+  subst indices
+  have resultEq : result = .max (.max (.succ .zero) (.param b.large.toNat)) (.param (b.large.toNat+1)) := by
+    have r := opening.resultSort
+    rw [hterm] at r
+    rcases r with r | r
+    · exact (Expr.sort.inj r).symm
+    · exact (Core.Examples.Inversion.noSort r).elim
+  have large : b.large = true := by
+    rw [elim.large]
+    have pos : positive l = true := positiveOfValue (resultEq ▸ opening.sameLevel) (by simp [value])
+    simp [pos]
+  have k : b.large.toNat = 1 := by simp [large]
+  have hps : ps = [.fvar dA (.sort (.param 1)),.fvar dB (.sort (.param 2))] := by
+    rw [k] at hxs
+    simpa using hxs
+  subst hps
+  have uni1 : universes b.numUniverses b.large.toNat = [.param 1,.param 2] := by rw [uni,k]
+  simp only [uni1] at rec constructors
+  have numIdx : m.numIndices = 0 := by simpa using opening.indexCount.symm
+  have motEq : motiveType = .pi (.app (.app (.const m.former.index [.param 1,.param 2])
+      (.fvar dA (.sort (.param 1)))) (.fvar dB (.sort (.param 2)))) (.sort (.param 0)) := by
+    have h := NaturalGeneral.ClosePi.raw rec.motiveShape
+    simpa [closePiRaw,apps,uni1,large] using h
+  subst motEq
+  have one : m.ctors.length = 1 := by rw [ctors]; rfl
+  obtain ⟨x,rfl⟩ : ∃ a, minors = [a] := List.length_eq_one_iff.mp (nm.trans one)
+  obtain ⟨e,rfl⟩ : ∃ a, erasure = [a] := List.length_eq_one_iff.mp (ne.trans one)
+  have cert := constructors 0 c x e (by simp [ctors]) rfl rfl
+  obtain ⟨_,shC,fieldsC,pdsC,domsC,riC,minorDepth,minorType,sortsC,openC,fsorts,minorC,_⟩ := cert
+  have shiftC := openC.shift
+  rw [ctorType,uni1] at shiftC
+  have shEqC := linstPProdCtor shiftC
+  have teleC := openC.telescope
+  rw [shEqC] at teleC
+  obtain ⟨d1,X1,d2,X2,d3,d4,hxsC,hdsC,hzC⟩ := opensMk teleC (appsNotPi rfl _)
+  simp only [List.cons_append,List.nil_append,List.cons.injEq,Expr.fvar.injEq] at hxsC
+  obtain ⟨⟨rfl,rfl⟩,⟨rfl,rfl⟩,hf⟩ := hxsC
+  subst hf
+  have numFields : c.numFields = 2 := by simpa using openC.fieldCount.symm
+  have riCeq : riC = [] := List.eq_nil_of_length_eq_zero (openC.indexCount.trans numIdx)
+  subst riCeq
+  have isK : m.isK = false := by
+    rw [elim.isK]; simp [ctors,numFields]
+  have mnTypeEq := NaturalGeneral.ClosePi.raw minorC.typeShape
+  have rhsRaw := NaturalGeneral.CloseLam.raw minorC.equationBody
+  have mEq := minorC.localExpr
+  subst mEq
+  simp only [uni1] at mnTypeEq
+  have mnTypeEq' : minorType = minTy m.former.index c.index dA dB motiveDepth d3 d4 := by
+    rw [mnTypeEq]; rfl
+  subst mnTypeEq'
+  have order : LocalsAfter [aP dA,bP dB,motP m.former.index dA dB motiveDepth,
+      minP m.former.index c.index dA dB motiveDepth minorDepth d3 d4,
+      majP m.former.index dA dB majorDepth] 0 := rec.localOrder
+  obtain ⟨_,_,e1,o1,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [aP dA,bP dB,
+      motP m.former.index dA dB motiveDepth,
+      minP m.former.index c.index dA dB motiveDepth minorDepth d3 d4]) order
+  obtain ⟨_,_,e2,o2,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [aP dA,bP dB,
+      motP m.former.index dA dB motiveDepth]) order
+  obtain ⟨_,_,e3,o3,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [aP dA,bP dB]) order
+  obtain ⟨_,_,e4,o4,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [aP dA]) order
+  have fieldOrder : LocalsAfter [faP dA d3,fbP dB d4]
+      (arrayFvb [aP dA,bP dB,motP m.former.index dA dB motiveDepth,
+        minP m.former.index c.index dA dB motiveDepth minorDepth d3 d4]) := openC.fieldOrder
+  obtain ⟨_,_,e5,o5,l5,fieldOrder⟩ := NaturalGeneral.LocalsAfter.snoc (p := [faP dA d3]) fieldOrder
+  obtain ⟨_,_,e6,o6,l6,_⟩ := NaturalGeneral.LocalsAfter.snoc (p := []) fieldOrder
+  cases e1; cases e2; cases e3; cases e4; cases e5; cases e6
+  simp only [arrayFvb,Expr.fvb,List.foldr_cons,List.foldr_nil,aP,bP,motP,minP,majP,faP,fbP]
+    at o1 o2 o3 o4 o5 l5 o6 l6
+  have h1 : dA < dB := by omega
+  have h2 : dB < motiveDepth := by omega
+  have h3 : motiveDepth < minorDepth := by omega
+  have h4 : minorDepth < majorDepth := by omega
+  have h5 : minorDepth < d3 := by omega
+  have h6 : d3 < d4 := by omega
+  refine ⟨large,numIdx,isK,numFields,?_,?_⟩
+  · have raw := NaturalGeneral.ClosePi.raw rec.typeShape
+    rw [raw]
+    exact pprodRecClose _ _ _ _ _ _ _ _ _ h1 h2 h3 h4 h5 h6
+  · rw [rhsRaw]
+    exact pprodRhsClose _ _ _ _ _ _ _ _ h1 h2 h3 h5 h6
+
+
+/-- The PUnit block admitted by any family arm. -/
+theorem punitOfStep {roles : Roles} {ann : Nat → Option Nat} {before after : Context} {b : Block}
+    {m : Member} {c : Constructor}
+    (step : FamilyStep roles ann before b after) (one : b.members = [m]) (plain : b.recursive = false)
+    (ctors : m.ctors = [c]) (hu : b.numUniverses = 1) (hp : b.numParams = 0)
+    (former : m.former.type = .sort (.param 0)) (ctorType : c.type = .const m.former.index [.param 0]) :
+    m.recursor.name = .str m.former.name "rec" ∧
+      b.large = true ∧ m.numIndices = 0 ∧ m.isK = false ∧ c.numFields = 0 ∧
+      m.recursor.type = punitRecAt m.former.index c.index ∧ c.rhs = punitRhsAt m.former.index c.index := by
+  cases step with
+  | nonrecursive m' family _ _ recName _ _ =>
+    obtain rfl : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    exact ⟨recName,punitShape family ctors hu hp former ctorType⟩
+  | recursive m' family => exact Bool.noConfusion (family.recursive.symm.trans plain)
+  | directRecursive m' family => exact Bool.noConfusion (family.recursive.symm.trans plain)
+  | «mutual» _ family =>
+    have := family.several
+    rw [one] at this
+    simp at this
+  | empty m' family =>
+    obtain rfl : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    have := family.noConstructors
+    rw [ctors] at this
+    cases this
+  | direct m' family =>
+    obtain rfl : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    obtain ⟨l,_,sort,elim,_⟩ := family.shape
+    rw [former] at sort
+    obtain rfl := (Expr.sort.inj sort)
+    rcases elim with ⟨pos,_⟩ | ⟨zero,_⟩
+    · cases pos
+    · cases zero
+
+/-- The PProd block admitted by any family arm. -/
+theorem pprodOfStep {roles : Roles} {ann : Nat → Option Nat} {before after : Context} {b : Block}
+    {m : Member} {c : Constructor}
+    (step : FamilyStep roles ann before b after) (one : b.members = [m]) (plain : b.recursive = false)
+    (ctors : m.ctors = [c]) (hu : b.numUniverses = 2) (hp : b.numParams = 2)
+    (former : m.former.type = pprodFormer) (ctorType : c.type = pprodCtor m.former.index) :
+    m.recursor.name = .str m.former.name "rec" ∧
+      b.large = true ∧ m.numIndices = 0 ∧ m.isK = false ∧ c.numFields = 2 ∧
+      m.recursor.type = pprodRecAt m.former.index c.index ∧ c.rhs = pprodRhsAt m.former.index c.index := by
+  cases step with
+  | nonrecursive m' family _ _ recName _ _ =>
+    obtain rfl : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    exact ⟨recName,pprodShape family ctors hu hp former ctorType⟩
+  | recursive m' family => exact Bool.noConfusion (family.recursive.symm.trans plain)
+  | directRecursive m' family => exact Bool.noConfusion (family.recursive.symm.trans plain)
+  | «mutual» _ family =>
+    have := family.several
+    rw [one] at this
+    simp at this
+  | empty m' family =>
+    obtain rfl : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    have := family.noConstructors
+    rw [ctors] at this
+    cases this
+  | direct m' family =>
+    have := family.noParams
+    rw [hp] at this
+    exact absurd this (by decide)
+
 end VLean.TermAdmission.StructuralShape
