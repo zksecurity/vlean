@@ -851,6 +851,101 @@ theorem leShape {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b
   have mrTypeEq := NaturalGeneral.ClosePi.raw minorR.typeShape
   have reflRhsRaw := NaturalGeneral.CloseLam.raw minorR.equationBody
   subst mReq
-  sorry
-
-end VLean.TermAdmission.ReservedNatLeShape
+  -- step
+  obtain ⟨_,shS,fieldsS,pdsS,domsS,riS,hypsS,callsS,walkedS,rfS,msDepth,msType,sortsS,openS,_,fieldsRS,_,minorS,_⟩ :=
+    certS
+  have shiftS := openS.shift
+  rw [ident.stepType,uni] at shiftS
+  have shEqS := linstId shiftS (stepPlain nat sc m.former.index)
+  have teleS := openS.telescope
+  rw [shEqS] at teleS
+  obtain ⟨dS,XS,dx,dh,hxsS,hdsS,hzS⟩ := opensStepLe teleS plain (notPi _)
+  simp only [List.singleton_append,List.cons.injEq] at hxsS
+  obtain ⟨⟨rfl,rfl⟩,hfS⟩ := hxsS
+  subst hfS
+  obtain ⟨x0,rfl⟩ : ∃ x, pdsS = [x] := List.length_eq_one_iff.mp openS.paramCount
+  simp only [List.singleton_append,List.cons.injEq] at hdsS
+  obtain ⟨_,hdS⟩ := hdsS
+  subst hdS
+  have stepFields : step.numFields = 2 := by simpa using openS.fieldCount.symm
+  have riSeq : riS = [.app (.const sc []) (.fvar dx (.const nat []))] := by
+    have tz : apps (.const m.former.index []) ([.fvar dA (.const nat [])] ++ riS) =
+        leApp m.former.index (.fvar dA (.const nat []))
+          (.app (.const sc []) (.fvar dx (.const nat []))) := by
+      rw [← fam]; exact hzS
+    simp only [List.singleton_append] at tz
+    exact (appsApp2Const tz).1
+  subst riSeq
+  obtain ⟨iD,hhyps,hcalls⟩ := recFieldsStep (ΓF := withTypes before b roles b.formers) fam ident.natNe
+    (fun v q h => noValue v q h) notRec cls ctorAddr fieldsRS
+  subst hhyps; subst hcalls
+  have mSeq := minorS.localExpr
+  have msTypeEq := NaturalGeneral.ClosePi.raw minorS.typeShape
+  have stepRhsRaw := NaturalGeneral.CloseLam.raw minorS.equationBody
+  subst mSeq
+  have uni2 : universes (b.numUniverses + b.large.toNat) 0 = [] := by simp [ident.universes,k,universes]
+  simp only [uni,uni2] at mrTypeEq reflRhsRaw msTypeEq stepRhsRaw
+  have order : LocalsAfter ([.fvar dA (.const nat []),.fvar motiveDepth motiveType,.fvar mrDepth mrType,
+      .fvar msDepth msType,.fvar dB (.const nat [])] ++
+      [.fvar majorDepth (apps (recursiveFamily b m) ([.fvar dA (.const nat [])] ++ [.fvar dB (.const nat [])]))]) 0 :=
+    rec.localOrder
+  obtain ⟨_,_,e1,o1,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [.fvar dA (.const nat []),
+    .fvar motiveDepth motiveType,.fvar mrDepth mrType,.fvar msDepth msType,.fvar dB (.const nat [])]) order
+  obtain ⟨_,_,e2,o2,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [.fvar dA (.const nat []),
+    .fvar motiveDepth motiveType,.fvar mrDepth mrType,.fvar msDepth msType]) order
+  obtain ⟨_,_,e3,o3,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [.fvar dA (.const nat []),
+    .fvar motiveDepth motiveType,.fvar mrDepth mrType]) order
+  obtain ⟨_,_,e4,o4,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [.fvar dA (.const nat []),
+    .fvar motiveDepth motiveType]) order
+  obtain ⟨_,_,e5,o5,_,_⟩ := NaturalGeneral.LocalsAfter.snoc (p := [.fvar dA (.const nat [])]) order
+  have fieldOrder : LocalsAfter [.fvar dx (.const nat []),
+      .fvar dh (leApp m.former.index (.fvar dA (.const nat [])) (.fvar dx (.const nat [])))]
+      (arrayFvb [.fvar dA (.const nat []),.fvar motiveDepth motiveType,.fvar mrDepth mrType,
+        .fvar msDepth msType]) := openS.fieldOrder
+  obtain ⟨_,_,e6,o6,l6,fieldOrder⟩ := NaturalGeneral.LocalsAfter.snoc (p := [.fvar dx (.const nat [])]) fieldOrder
+  obtain ⟨_,_,e7,o7,l7,_⟩ := NaturalGeneral.LocalsAfter.snoc (p := []) fieldOrder
+  have hypOrder : LocalsAfter [.fvar iD (.app (.app (.fvar motiveDepth motiveType) (.fvar dx (.const nat [])))
+      (.fvar dh (leApp m.former.index (.fvar dA (.const nat [])) (.fvar dx (.const nat [])))))]
+      (max (arrayFvb [.fvar dx (.const nat []),
+        .fvar dh (leApp m.former.index (.fvar dA (.const nat [])) (.fvar dx (.const nat [])))])
+        (arrayFvb [.fvar dA (.const nat []),.fvar motiveDepth motiveType,.fvar mrDepth mrType,
+          .fvar msDepth msType])) := minorS.orderedHyps
+  obtain ⟨_,_,e8,o8,l8,_⟩ := NaturalGeneral.LocalsAfter.snoc (p := []) hypOrder
+  cases e1; cases e2; cases e3; cases e4; cases e5; cases e6; cases e7; cases e8
+  simp only [arrayFvb,Expr.fvb,List.foldr_cons,List.foldr_nil] at o1 o2 o3 o4 o5 o6 l6 o7 l7 o8 l8
+  have h1 : dA < motiveDepth := by omega
+  have h2 : motiveDepth < mrDepth := by omega
+  have h3 : mrDepth < msDepth := by omega
+  have h4 : msDepth < dB := by omega
+  have h5 : dB < majorDepth := by omega
+  have h6 : msDepth < dx := by omega
+  have h7 : dx < dh := by omega
+  have h8 : dh < iD := by omega
+  have hAB : dA ≠ dB := by omega
+  have motEq : motiveType = motTy nat m.former.index dA := by
+    have h := NaturalGeneral.ClosePi.raw rec.motiveShape
+    simp only [large,fam] at h
+    rw [h]
+    simp [closePiRaw,apps,abstractLocal,motTy,leApp,aV,hAB,Ne.symm hAB]
+  subst motEq
+  have mrTypeEq' : mrType = reflMinorTy nat m.former.index refl.index dA motiveDepth := by
+    rw [mrTypeEq]
+    simp [closePiRaw,apps,reflMinorTy,motV,aV]
+  subst mrTypeEq'
+  have msTypeEq' : msType = stepMinorTy nat sc m.former.index step.index dA motiveDepth dx dh iD := by
+    rw [msTypeEq]
+    simp [closePiRaw,apps,stepMinorTy,motV,aV,xV,hV,ihV]
+  subst msTypeEq'
+  refine ⟨large,?_,numIdx,reflFields,stepFields,?_,?_,?_⟩
+  · rw [elim.isK]; simp [ident.ctors]
+  · have raw := NaturalGeneral.ClosePi.raw rec.typeShape
+    simp only [fam] at raw
+    rw [raw]
+    exact recClose nat sc m.former.index refl.index step.index dA motiveDepth mrDepth msDepth dB majorDepth
+      dx dh iD h1 h2 h3 h4 h5 h6 h7 h8
+  · rw [reflRhsRaw]
+    exact reflClose nat sc m.former.index refl.index step.index dA motiveDepth mrDepth msDepth dx dh iD
+      h1 h2 h3 h6 h7 h8
+  · rw [stepRhsRaw]
+    exact stepClose nat sc m.former.index refl.index step.index m.recursor.index dA motiveDepth mrDepth msDepth
+      dx dh iD h1 h2 h3 h6 h7 h8
