@@ -361,6 +361,122 @@ theorem recReads {E : Env} (keep : Keeps CertificatePrelude.environment E) :
     exact ruleReadsB_of_firstReads (keep _ _ ctorInfo) (by decide +kernel)
   | k + 1 => contradiction
 
+theorem records {b : Block} {m : Member} {c : Constructor} {n : Names} (one : b.members = [m])
+    (ident : HEqIdentity b m c) (raw : HEqRaw m c b) (noRec : b.recursive = false)
+    (former : n.constant m.former.index = heqName) (cn : n.constant c.index = heqReflName)
+    (rn : n.constant m.recursor.index = heqName.str "rec") :
+    replayFormer b m n = replayFormer refBlock refMember refNames ∧
+    ConstantInfo.ctorInfo (c.translate n (familyFormals b.numUniverses)) b.numParams c.numFields
+      (n.constant m.former.index) =
+      .ctorInfo (refCtor.translate refNames (familyFormals 1)) 2 0 (refNames.constant 0) ∧
+    indexedRecursorInfo b m n = indexedRecursorInfo refBlock refMember refNames := by
+  have f : m.former.translate n (familyFormals b.numUniverses) =
+      refMember.former.translate refNames (familyFormals 1) := by
+    unfold Constant.translate
+    rw [former,ident.universes,ident.former]
+    simp [refMember,refNames,formerTypeAt,sortU,term,level,declarationNames,familyFormals]
+  have cv : c.translate n (familyFormals b.numUniverses) = refCtor.translate refNames (familyFormals 1) := by
+    unfold Constant.translate
+    rw [cn,ident.universes,ident.ctorType]
+    simp [refCtor,refNames,reflTypeAt,heqApp,sortU,term,level,declarationNames,familyFormals,former]
+  have lps : b.recFormals = refBlock.recFormals := by
+    simp [Block.recFormals,raw.large,ident.universes,refBlock]
+  have recVal : m.recursor.translate n b.recFormals =
+      refMember.recursor.translate refNames refBlock.recFormals := by
+    unfold Constant.translate
+    rw [rn,lps,raw.recType]
+    simp [refBlock,refMember,refNames,recTypeAt,motTAt,reflMinorTAt,heqApp,sortV,term,level,declarationNames,
+      Block.recFormals,familyFormals,former,cn]
+  have prefixCount : b.recPrefix = refBlock.recPrefix := by
+    simp [Block.recPrefix,Block.constructors,one,ident.ctors,ident.params,refBlock,refMember]
+  have rule : blockRule b n c = blockRule refBlock refNames refCtor := by
+    unfold blockRule
+    rw [cn,raw.fields,lps,raw.rhs]
+    simp [refBlock,refCtor,refNames,reflRhsAt,motTAt,reflMinorTAt,heqApp,sortV,term,level,declarationNames,
+      Block.recFormals,familyFormals,former,cn]
+  refine ⟨?_,?_,?_⟩
+  · simp [replayFormer,replayShape,singleBlock,ConLeche.blockCapsAt,ConLeche.BlockShape.memberNames,
+      f,cv,ident.ctors,ident.params,raw.indices,noRec,raw.fields,refBlock,refMember,refCtor]
+  · rw [cv,ident.params,raw.fields,former]; rfl
+  · simp [indexedRecursorInfo,prefixCount,recVal,raw.indices,raw.isK,ident.ctors,rule,refMember]
+
+/-- The ordinary iota comparands. -/
+theorem majors {roles : Roles} {ann : Nat → Option Nat} {Γ Δ : Context} {b : Block} {m : Member}
+    {c : Constructor} (step : FamilyStep roles ann Γ b Δ) (one : b.members = [m])
+    (ident : HEqIdentity b m c) (noRec : b.recursive = false) (n : Names) : MajorReplay b m n := by
+  cases step with
+  | nonrecursive m' family =>
+    have eq : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    subst m'
+    obtain ⟨o⟩ := family.frame
+    exact o.comparands one n
+  | recursive _ family => exact Bool.noConfusion (family.recursive.symm.trans noRec)
+  | directRecursive _ family => exact Bool.noConfusion (family.recursive.symm.trans noRec)
+  | «mutual» _ family =>
+    have := family.several
+    rw [one] at this
+    simp at this
+  | empty m' family =>
+    have eq : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    subst m'
+    have h := family.noConstructors
+    rw [ident.ctors] at h
+    contradiction
+  | direct m' family =>
+    have h := family.noParams
+    rw [ident.params] at h
+    contradiction
+
+/-- An authenticated HEq is already in the certificate prelude. -/
+theorem replay {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+    (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
+    (s : HistoryModel V prior Γ (SmallBasis.auxiliaryNames xs CertificatePrelude.environment) a
+      CertificatePrelude.environment)
+    (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
+    (new : NewNames prior (.family b))
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (matched : Reserved.blockMatches (canonical prior) b = true)
+    (one : b.members = [m]) (key : m.former.name = heqName)
+    (keeps : Keeps CertificatePrelude.environment s.env) :
+    let n := SmallBasis.auxiliaryNames xs CertificatePrelude.environment
+    FamilyReads b m n s.env ∧ MajorReplay b m n ∧
+      ∀ F, Keeps s.env F → RecReads F.find? (indexedRecursorInfo b m n) := by
+  intro n
+  have member : m ∈ b.members := by rw [one]; simp
+  obtain ⟨_,noRec,recName,c,ident,raw⟩ := heqRawOfStep step member key new matched
+  have rk : m.recursor.name = heqName.str "rec" := by rw [recName,key]
+  have ctors := ident.ctors
+  have present (e : Entry) (mem : e ∈ b.entries) :
+      (CertificatePrelude.environment.find? e.constant.name).isSome = true := by
+    rcases singleEntries one mem with rfl | ⟨j,rfl⟩ | rfl
+    · change (CertificatePrelude.environment.find? m.former.name).isSome = true
+      rw [key]; exact Option.isSome_iff_exists.mpr ⟨_,former⟩
+    · have eq : m.ctors[j] = c := by simp [ctors]
+      change (CertificatePrelude.environment.find? m.ctors[j].name).isSome = true
+      rw [eq,ident.ctorName]; exact Option.isSome_iff_exists.mpr ⟨_,ctorInfo⟩
+    · change (CertificatePrelude.environment.find? m.recursor.name).isSome = true
+      rw [rk]; exact Option.isSome_iff_exists.mpr ⟨_,recursorInfo⟩
+  have named := reservedFamilyNames hist suffix step matched CertificatePrelude.environment present
+  have fKey : n.constant m.former.index = heqName := (named _ (formerEntry one)).trans key
+  have cMem : c ∈ m.ctors := by simp [ctors]
+  have cKey : n.constant c.index = heqReflName := by
+    obtain ⟨j,hj⟩ := List.mem_iff_getElem?.mp cMem
+    have mem := List.mem_append_left b.recursors (List.mem_append_right b.formers (ctorEntryAt one hj))
+    exact (named _ mem).trans ident.ctorName
+  have rKey : n.constant m.recursor.index = heqName.str "rec" := (named _ (recEntry one)).trans rk
+  obtain ⟨fInfo,cInfo,recInfo⟩ := records one ident raw noRec fKey cKey rKey
+  have reads : FamilyReads b m n s.env := by
+    refine ⟨?_,?_,?_⟩
+    · rw [fKey,fInfo]; exact keeps _ _ checked.former
+    · intro j
+      have eq : m.ctors[j] = c := by simp [ctors]
+      rw [eq,cKey,cInfo]; exact keeps _ _ ctorInfo
+    · rw [rKey,recInfo]; exact keeps _ _ recursorInfo
+  refine ⟨reads,majors step one ident noRec n,?_⟩
+  intro F preserved
+  rw [recInfo]
+  exact recReads (fun k ci hit => preserved k ci (keeps k ci hit))
+
 end HEq
 
 end VLean.TermAdmission.CertificateIndexed
