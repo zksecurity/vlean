@@ -112,7 +112,7 @@ theorem checkBlockPositivity_of_literal {P : NestCtorNf → Prop} {env₁ : Env}
   have hbn : blockNestCtx (m := CheckM) p find? = .ok (p.nestCtx pq₁ find?, holes) := by
     simp [blockNestCtx, unwrapOr, hhead, hopen, hholes, bind, Except.bind, pure, Except.pure]
   generalize hctx : p.nestCtx pq₁ find? = ctx at hbn hunif hall htele hholes
-  obtain ⟨outs, st', hroot, hI, hpos⟩ := nestRoot_literalRows (P := P) (env := env₁) (ctx := ctx)
+  obtain ⟨outs, st', hroot, hI, -, -, hpos⟩ := nestRoot_literalRows (P := P) (env := env₁) (ctx := ctx)
     (holes := holes) p.memberCtors {} ⟨rfl, fun e he => by simp at he⟩ hall
   have hU : nestUniform (m := CheckM) ctx p.memberCtors = .ok () := by
     unfold nestUniform
