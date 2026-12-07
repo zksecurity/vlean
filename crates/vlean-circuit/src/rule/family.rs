@@ -826,10 +826,6 @@ impl Rule<'_> {
         for (xs, entry) in [("ctors", "ctor_entry"), ("rhses", "rhs")] {
             self.need(Bus::Get, [self.n(xs), j.clone(), self.n(entry)]);
         }
-        let rhs = self.n("rhs");
-        let body = expression(&mut self.s, &self.g, rhs.clone());
-        let universes = ind.u.clone() + self.n("large");
-        declaration_expr(&mut self.s, &self.g, &body, universes);
         self.need(
             Bus::Get,
             [
@@ -920,6 +916,9 @@ impl Rule<'_> {
         self.family_minor(field_bound);
         self.before_recursor_checks(0..5);
         self.stage_slot(self.n("block"), ctor_id.clone(), self.n("ready"));
+        // CloseLam in family_minor checks loose indices. The equation check's
+        // LInstS on the same rhs rules out free locals and bounds the level
+        // parameters by the recursor's universe array.
         self.need(
             Bus::RecursorRuleCheck,
             [
@@ -968,9 +967,8 @@ impl Rule<'_> {
             &[ctor.u.clone(), nparams.clone(), nfields.clone()],
             private,
         );
-        let rhs = self.s.record(Bus::ExprHash, rhs, &self.g);
-        let ax = self.n("ax");
-        self.need(Bus::AxiomUnion, [ax.clone(), ax, body.ax, c(0)]);
+        let rhs = self.s.record(Bus::ExprHash, self.n("rhs"), &self.g);
+        self.family_expression_axioms(self.n("rhs"));
         let rule = self.s.tagged(
             &self.g,
             tag::REC_RULE,

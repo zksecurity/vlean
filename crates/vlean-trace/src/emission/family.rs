@@ -316,10 +316,6 @@ impl Recording {
                             "constructed computation rule differs from the export",
                         );
                     }
-                    if tc.env.store.lbr(rhs) != 0 || r.fvb(&tc, rhs)? != 0 {
-                        return Self::unsupported("generated recursor equation is not closed");
-                    }
-                    Self::operation_scope(&tc, &[rhs], &[], Some(&source.rec.lparams))?;
                     let mut binders = prefix.clone();
                     binders.extend(&ctor.fields);
                     computations.push((

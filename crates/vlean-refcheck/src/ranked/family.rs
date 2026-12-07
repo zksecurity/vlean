@@ -530,7 +530,6 @@ impl Replay<'_, '_> {
         if !ind.role.is_private() {
             self.stores.public_expression(n("rhs"))?;
         }
-        self.stores.declaration_expr(n("rhs"), ind.u + n("large"))?;
         require(
             ctor.kind == SlotKind::Constructor
                 && ctor.u == ind.u
