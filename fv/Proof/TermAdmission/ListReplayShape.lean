@@ -634,4 +634,118 @@ theorem consClose (f n c r dA mD nD cD hD tD iD : Nat)
     Ne.symm e14,Ne.symm e15,Ne.symm e16,Ne.symm e17,Ne.symm e18,Ne.symm e19,Ne.symm e20,Ne.symm e21,
     Ne.symm e22,Ne.symm e23,Ne.symm e24]
 
+
+theorem occursApp {c : Nat} {us vs : List Level} {x : Expr}
+    (h : Occurs (.app (.const c us) x) [.const c vs] false) : False := by
+  generalize hb : false = b at h
+  cases h with
+  | occurs_leaf _ _ leaf => simp [occurrenceLeaf] at leaf
+  | occurs_app _ _ _ left right first second =>
+    have : left = false := by
+      cases left with
+      | false => rfl
+      | true => simp at hb
+    subst this
+    exact NaturalGeneral.occursSelf first
+
+theorem occursFvar {d : Nat} {t : Expr} {block : List Expr} (h : Occurs (.fvar d t) block true) : False := by
+  generalize hb : true = b at h
+  cases h
+  all_goals simp_all [occurrenceLeaf]
+
+theorem appsAppConst {c : Nat} {us : List Level} {a a' : Expr} {is : List Expr}
+    (h : apps (.const c us) (a :: is) = .app (.const c us) a') : is = [] ∧ a = a' := by
+  rcases List.eq_nil_or_concat is with rfl | ⟨xs,y,rfl⟩
+  · simp only [apps,List.foldl_cons,List.foldl_nil] at h
+    exact ⟨rfl,(Expr.app.inj h).2⟩
+  · simp only [apps,List.foldl_cons,List.concat_eq_append,List.foldl_append,List.foldl_nil] at h
+    obtain ⟨h1,_⟩ := Expr.app.inj h
+    have := (NaturalGeneral.appsConst (f := .app (.const c us) a) (xs := xs) h1)
+    obtain ⟨_,eq⟩ := this
+    cases eq
+
+theorem opensStuck {ann : Nat → Option Nat} {Γ : Context} {p f : Nat} {us : List Level} {x : Expr}
+    {xs ds : List Expr} {z : Expr} (cons : us ≠ []) (noValue : ∀ v q, ¬ Γ.1.constValue f v q)
+    (notRec : Γ.1.kind f ≠ .recursorSlot)
+    (h : Opens ann Γ false p (.app (.const f us) x) xs ds z) :
+    xs = [] ∧ ds = [] ∧ z = .app (.const f us) x := by
+  cases h with
+  | nil => exact ⟨rfl,rfl,rfl⟩
+  | pi head =>
+    rcases head with h | ⟨_,red⟩
+    · cases h
+    · exact (noAppConstRed cons noValue notRec (.inr rfl) red).elim
+
+
+theorem snocInj {α : Type _} {xs ys : List α} {x y : α} (h : xs ++ [x] = ys ++ [y]) :
+    xs = ys ∧ x = y := by
+  obtain ⟨h1,h2⟩ := List.append_inj' h rfl
+  exact ⟨h1,List.singleton_inj.mp h2⟩
+
+/-- A single field whose type is a local has no hypothesis and no call. -/
+theorem recFieldsHead {ann : Nat → Option Nat} {ΓF : Context} {b : Block} {m : Member}
+    {params : List Expr} {minDepth : Nat} {motive recApplied x : Expr} {a : Nat} {t : Expr}
+    {hs cs ws rs : List Expr} {flag : Bool}
+    (h : RecursiveFields ann ΓF b m params minDepth motive recApplied [x] [.fvar a t] hs cs ws rs flag) :
+    hs = [] ∧ cs = [] := by
+  generalize ef : [x] = fs at h
+  generalize ed : [Expr.fvar a t] = ds at h
+  cases h with
+  | nil => simp at ef
+  | plain fields domains hyps calls walked recursiveFields x' domain _ step absent =>
+    obtain ⟨hf,_⟩ := snocInj (show fields ++ [x'] = [] ++ [x] from ef.symm)
+    obtain ⟨hd,_⟩ := snocInj (show domains ++ [domain] = [] ++ [Expr.fvar a t] from ed.symm)
+    subst hf; subst hd
+    exact NaturalGeneral.RecursiveFields.noFields step
+  | erased fields domains hyps calls walked recursiveFields args argumentDomains x' domain terminal cursor _ step view absent =>
+    obtain ⟨_,hd⟩ := snocInj (show domains ++ [domain] = [] ++ [Expr.fvar a t] from ed.symm)
+    subst hd
+    exact (occursFvar view.occurs).elim
+  | recursive fields domains hyps calls walked recursiveFields args argumentDomains indices
+      x' domain terminal cursor hypType call hypDepth _ step view target _ hyp recur =>
+    obtain ⟨_,hd⟩ := snocInj (show domains ++ [domain] = [] ++ [Expr.fvar a t] from ed.symm)
+    subst hd
+    exact (occursFvar view.occurs).elim
+
+/-- The two fields of the cons telescope: a plain head and a recursive tail. -/
+theorem recFieldsCons {ann : Nat → Option Nat} {ΓF : Context} {b : Block} {m : Member}
+    {A : Expr} {minDepth : Nat} {motive recApplied x1 x2 : Expr} {a : Nat} {t : Expr}
+    {f : Nat} {us : List Level} {hs cs ws rs : List Expr} {flag : Bool}
+    (fam : recursiveFamily b m = .const f us) (cons : us ≠ [])
+    (noValue : ∀ v q, ¬ ΓF.1.constValue f v q) (notRec : ΓF.1.kind f ≠ .recursorSlot)
+    (h : RecursiveFields ann ΓF b m [A] minDepth motive recApplied [x1,x2]
+      [.fvar a t,.app (.const f us) A] hs cs ws rs flag) :
+    ∃ hd, hs = [.fvar hd (.app motive x2)] ∧ cs = [.app recApplied x2] := by
+  generalize ef : [x1,x2] = fs at h
+  generalize ed : [Expr.fvar a t,Expr.app (.const f us) A] = ds at h
+  have reduces {u v : Expr} (r : Reduces ΓF u v) (s : u = .app (.const f us) A) : v = u := by
+    rcases r with r | r
+    · exact r.symm
+    · exact (noAppConstRed cons noValue notRec (.inr s) r).elim
+  cases h with
+  | nil => simp at ef
+  | plain fields domains hyps calls walked recursiveFields x' domain _ step absent =>
+    obtain ⟨_,hd⟩ := snocInj (show domains ++ [domain] = [Expr.fvar a t] ++ [Expr.app (.const f us) A] from ed.symm)
+    subst hd
+    rw [fam] at absent
+    exact (occursApp absent).elim
+  | erased fields domains hyps calls walked recursiveFields args argumentDomains x' domain terminal cursor _ step view absent =>
+    obtain ⟨_,hd⟩ := snocInj (show domains ++ [domain] = [Expr.fvar a t] ++ [Expr.app (.const f us) A] from ed.symm)
+    subst hd
+    obtain ⟨_,_,rfl⟩ := opensStuck cons noValue notRec view.opens
+    rw [reduces view.reduces rfl,fam] at absent
+    exact (occursApp absent).elim
+  | recursive fields domains hyps calls walked recursiveFields args argumentDomains indices
+      x' domain terminal cursor hypType call hypDepth _ step view target _ hyp recur =>
+    obtain ⟨hf,hx⟩ := snocInj (show fields ++ [x'] = [x1] ++ [x2] from ef.symm)
+    obtain ⟨hd,hdd⟩ := snocInj (show domains ++ [domain] = [Expr.fvar a t] ++ [Expr.app (.const f us) A] from ed.symm)
+    subst hf; subst hd; subst hx; subst hdd
+    obtain ⟨rfl,_,rfl⟩ := opensStuck cons noValue notRec view.opens
+    rw [reduces view.reduces rfl,fam] at target
+    have target' : apps (.const f us) (A :: indices) = .app (.const f us) A := target.symm
+    obtain ⟨rfl,_⟩ := appsAppConst target'
+    obtain ⟨rfl,rfl⟩ := recFieldsHead step
+    rw [NaturalGeneral.ClosePi.raw hyp,NaturalGeneral.CloseLam.raw recur]
+    exact ⟨hypDepth,rfl,rfl⟩
+
 end VLean.TermAdmission.ReservedListShape
