@@ -185,16 +185,19 @@ def uniformB (g : ClassGen) (d₀ : Nat) : Bool :=
       let x' := xs'.getD j default
       x.kinds.map ClassField.mask == x'.kinds.map ClassField.mask &&
       (List.range x.kinds.length).all fun i =>
-        match x.kinds.getD i .ordinary with
-        | .ordinary => true
-        | .recursive _ tele => match fieldLeaf d₀ x i tele, fieldLeaf d₀ x' i tele with
+        match x.kinds.getD i .ordinary, x'.kinds.getD i .ordinary with
+        | .recursive t tele, .recursive t' _ =>
+          -- K.53′ drops the parameters of the field's CALLEE class
+          let n := (g.cls.getD t default).nPc
+          n == (g.cls.getD t' default).nPc &&
+          match fieldLeaf d₀ x i tele, fieldLeaf d₀ x' i tele with
           | some (tb, l), some (tb', l') =>
             tb.map Expr.eraseFVarTys == tb'.map Expr.eraseFVarTys &&
             headName l == headName l' &&
             l.getAppArgs.length == l'.getAppArgs.length &&
-            (l.getAppArgs.drop (g.cls.getD c default).nPc).map Expr.eraseFVarTys ==
-              (l'.getAppArgs.drop (g.cls.getD c default).nPc).map Expr.eraseFVarTys
+            (l.getAppArgs.drop n).map Expr.eraseFVarTys == (l'.getAppArgs.drop n).map Expr.eraseFVarTys
           | _, _ => false
+        | _, _ => true
 
 /-- **Self-or-refl landing** across one family: when class `c`'s datum is
 read at class `c'`'s specialization, each recursive field either lands at
@@ -314,46 +317,120 @@ theorem classRecTysOk_of_literal {env : Env} {g : ClassGen} {k : Nat} :
   | _ :: _, [], hlen, _ => by simp at hlen
 
 /-- The syntax guards of a generated rule, independently of inference. -/
-structure RuleSyntax (envT envR : Env) (cvR : ConstantVal) (n : Nat) (gen : Expr) : Prop where
+structure RuleSyntax (feT feR : FEnv) (cvR : ConstantVal) (n : Nat) (gen : Expr) : Prop where
   bvars : gen.looseBVarsBounded 0 = true
   fvars : gen.hasFvar = false
   params : gen.allLevelParamsDefined cvR.levelParams = true
-  resolves : gen.constsResolve envR = true
-  binders : ∃ rbs body, gen.stripLams n = some (rbs, body) ∧ ∀ b ∈ rbs, b.constsResolve envT = true
+  resolves : gen.constsResolveF feR = true
+  binders : ∃ rbs body, gen.stripLams n = some (rbs, body) ∧ ∀ b ∈ rbs, b.constsResolveF feT = true
 
 /-- **One generated rule, accepted**, from its syntax guards and a literal typing
 at the rule-less recursors' environment. -/
-theorem classRuleOk_of_literal {envT envR : Env} {cvR : ConstantVal} {n : Nat} {gen ty : Expr}
-    (guards : RuleSyntax envT envR cvR n gen) (typing : LiteralInfer envR 0 gen ty) :
-    classRuleOk (pureOps .verified) (mkFEnv envT) (mkFEnv envR) cvR n gen = .ok gen := by
+theorem classRuleOk_of_literal {feT feR : FEnv} {cvR : ConstantVal} {n : Nat} {gen ty : Expr}
+    (guards : RuleSyntax feT feR cvR n gen) (typing : LiteralInfer feR.env 0 gen ty) :
+    classRuleOk (pureOps .verified) feT feR cvR n gen = .ok gen := by
   obtain ⟨rbs, body, hstrip, hres⟩ := guards.binders
   have inference := typing.run .verified false
-  simp [classRuleOk,classRuleCheck,guards.bvars,guards.fvars,guards.params,constsResolveF_eq,
-    guards.resolves,pureOps,mkFEnv_env,inference,hstrip,unwrapOr,
+  simp [classRuleOk,classRuleCheck,guards.bvars,guards.fvars,guards.params,
+    guards.resolves,pureOps,inference,hstrip,unwrapOr,
     bind,Except.bind,pure,Except.pure]
   rw [ite_eq_left_of_eq_true _ _ (eq_true hres)]
 
 /-- **A recursor's rules, accepted at the certified generator**: the installed
 rules are the stream's right-hand sides. -/
-theorem classRulesOk_of_literal {envT envR : Env} {g : ClassGen} {recOf : Nat → Option Name}
+theorem classRulesOk_of_literal {feT feR : FEnv} {g : ClassGen} {recOf : Nat → Option Name}
     {cvR : ConstantVal} {c : Nat} :
     ∀ (xs : List ClassCtor) (rules : List RecRule), xs.length = rules.length →
     (∀ (j : Nat) x rule, xs[j]? = some x → rules[j]? = some rule →
       classGenRule g recOf (cvR.levelParams.map .param) c x = some rule.rhs ∧
-      RuleSyntax envT envR cvR (g.nP + g.slots.length + x.nF) rule.rhs ∧
-      ∃ ty, LiteralInfer envR 0 rule.rhs ty) →
-    classRulesOk (pureOps .verified) (mkFEnv envT) (mkFEnv envR) g recOf cvR c xs =
+      RuleSyntax feT feR cvR (g.nP + g.slots.length + x.nF) rule.rhs ∧
+      ∃ ty, LiteralInfer feR.env 0 rule.rhs ty) →
+    classRulesOk (pureOps .verified) feT feR g recOf cvR c xs =
       .ok (rules.map (·.rhs))
   | [], [], _, _ => by simp [classRulesOk,pure,Except.pure]
   | x :: xs, rule :: rules, hlen, h => by
     obtain ⟨hgen, hsyn, ty, hty⟩ := h 0 x rule rfl rfl
     have hhead := classRuleOk_of_literal hsyn hty
-    have htail := classRulesOk_of_literal (envT := envT) (envR := envR) (g := g) (recOf := recOf)
+    have htail := classRulesOk_of_literal (feT := feT) (feR := feR) (g := g) (recOf := recOf)
       (cvR := cvR) (c := c) xs rules (by simpa using hlen)
       (fun j x' r' h1 h2 => h (j+1) x' r' (by simpa using h1) (by simpa using h2))
     simp [classRulesOk,hgen,unwrapOr,hhead,htail,bind,Except.bind,pure,Except.pure]
   | [], _ :: _, hlen, _ => by simp at hlen
   | _ :: _, [], hlen, _ => by simp at hlen
+
+
+/-- **The stream's recursor constants, accepted** (`classStreamRecs`), from the
+declaration guards and literal typing at the constructors' environment. -/
+theorem classStreamRecs_of_literal {env : Env} :
+    ∀ (rcs : List RecShape), (∀ rc ∈ rcs, ConstantSyntax env rc.cvR ∧
+      ∃ u, LiteralInfer env 0 rc.cvR.type (.sort u)) →
+    classStreamRecs (pureOps .verified) (mkFEnv env) rcs = .ok (rcs.map (·.cvR))
+  | [], _ => by simp [classStreamRecs,pure,Except.pure]
+  | rc :: rcs, h => by
+    obtain ⟨hg, u, hu⟩ := h rc List.mem_cons_self
+    have hhead := checkConstantValF_of_literal hg hu
+    have htail := classStreamRecs_of_literal rcs (fun r hr => h r (List.mem_cons_of_mem _ hr))
+    simp [classStreamRecs,hhead,htail,bind,Except.bind,pure,Except.pure]
+
+/-- The per-recursor rule facts at a generator: one rule per constructor of
+the recursor's class, each the generated one, with its guards and a literal typing. -/
+def RulesCertified (feT feR : FEnv) (g : ClassGen) (recOf : Nat → Option Name)
+    (rc : RecShape) (c : Nat) : Prop :=
+  (g.ctors.getD c []).length = rc.rules.length ∧
+  ∀ (j : Nat) x rule, (g.ctors.getD c [])[j]? = some x → rc.rules[j]? = some rule →
+    classGenRule g recOf (rc.cvR.levelParams.map .param) c x = some rule.rhs ∧
+    RuleSyntax feT feR rc.cvR (g.nP + g.slots.length + x.nF) rule.rhs ∧
+    ∃ ty, LiteralInfer feR.env 0 rule.rhs ty
+
+/-- **Every recursor's rules, accepted** (`classRecsRulesOk`): the installed
+family is the stream's records, each at its class, with the stream's right-hand sides. -/
+theorem classRecsRulesOk_of_literal {feT feR : FEnv} {g : ClassGen} {recOf : Nat → Option Name} :
+    ∀ (rcs : List RecShape) (cs : List Nat), rcs.length = cs.length →
+    (∀ (r : Nat) rc c, rcs[r]? = some rc → cs[r]? = some c → RulesCertified feT feR g recOf rc c) →
+    classRecsRulesOk (pureOps .verified) feT feR g recOf (rcs.map (·.cvR)) cs =
+      .ok ((rcs.zip cs).map fun (rc, c) => (rc.cvR, g.cls.getD c default, rc.rules.map (·.rhs)))
+  | [], [], _, _ => by simp [classRecsRulesOk,pure,Except.pure]
+  | rc :: rcs, c :: cs, hlen, h => by
+    obtain ⟨hl, hrules⟩ := h 0 rc c rfl rfl
+    have hhead := classRulesOk_of_literal (feT := feT) (feR := feR) (g := g) (recOf := recOf)
+      (cvR := rc.cvR) (c := c) (g.ctors.getD c []) rc.rules hl hrules
+    have htail := classRecsRulesOk_of_literal (feT := feT) (feR := feR) (g := g) (recOf := recOf)
+      rcs cs (by simpa using hlen)
+      (fun r rc' c' h1 h2 => h (r+1) rc' c' (by simpa using h1) (by simpa using h2))
+    simp only [classRecsRulesOk,hhead,htail,bind,Except.bind,pure,Except.pure,List.map_cons,
+      List.zip_cons_cons]
+  | [], _ :: _, hlen, _ => by simp at hlen
+  | _ :: _, [], hlen, _ => by simp at hlen
+
+/-- **The generated stage's tail, at a certified generator** (the last three steps of
+`genRecCheck`, after the generator input is built): the stream's recursor constants, the
+generated types against them, and the generated rules at the rule-less recursors'
+environment. The output is the stream's own family. No checker run is assumed. -/
+theorem genStageTail_of_literal {env : Env} {p : BlockShape} {rd : ClassRead} {g : ClassGen}
+    (hlen : p.recs.length = rd.recCls.length)
+    (consts : ∀ rc ∈ p.recs, ConstantSyntax env rc.cvR ∧ ∃ u, LiteralInfer env 0 rc.cvR.type (.sort u))
+    (types : ∀ (r : Nat) rc c, p.recs[r]? = some rc → rd.recCls[r]? = some c →
+      (rc.tgt = (g.cls.getD c default).member.getD p.k ∧ rc.rP = g.nP + g.slots.length ∧
+        rc.mI = rc.rP + (g.cls.getD c default).nIdx) ∧ classGenRecTy g c = some rc.cvR.type)
+    (rules : ∀ (r : Nat) rc c, p.recs[r]? = some rc → rd.recCls[r]? = some c →
+      RulesCertified (mkFEnv env) (classFeR p g.cls (p.recs.map (·.cvR)) rd.recCls (mkFEnv env)) g
+        (classRecOf rd.recCls (p.recs.map (·.cvR))) rc c) :
+    (do
+      let cvRis ← classStreamRecs (pureOps .verified) (mkFEnv env) p.recs
+      let cvGs ← classRecTysOk (pureOps .verified) (mkFEnv env) g p.k p.recs cvRis rd.recCls
+      classRecsRulesOk (pureOps .verified) (mkFEnv env)
+        (classFeR p g.cls cvGs rd.recCls (mkFEnv env)) g (classRecOf rd.recCls cvGs) cvGs rd.recCls) =
+      .ok ((p.recs.zip rd.recCls).map fun (rc, c) =>
+        (rc.cvR, g.cls.getD c default, rc.rules.map (·.rhs))) := by
+  have h1 := classStreamRecs_of_literal p.recs consts
+  have h2 := classRecTysOk_of_literal (k := p.k) (g := g) p.recs rd.recCls hlen
+    (fun r rc c hr hc => by
+      obtain ⟨hs, ht⟩ := types r rc c hr hc
+      obtain ⟨hg, u, hu⟩ := consts rc (List.mem_of_getElem? hr)
+      exact ⟨hs, ht, hg, u, hu⟩)
+  have h3 := classRecsRulesOk_of_literal p.recs rd.recCls hlen rules
+  simp only [h1,h2,bind,Except.bind]
+  exact h3
 
 /-- The rule callees depend only on the recursor names: the generated
 constants keep the stream's names. -/
