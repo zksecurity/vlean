@@ -148,6 +148,11 @@ def main (paths : List String) : IO Unit := do
   compareBlock "con-leche kernel pins" "Eq" (.indDecl [eqA, eqReflA] 2)
   compareBlock "con-leche kernel pins" "Nat" (.indDecl [natA, natZeroA, natSuccA] 0)
   let base ← readExport prelude
+  let some (.axiomDecl qSound) := base.find? (fun d => d.names.contains quotSoundName)
+    | throw <| IO.userError s!"{prelude}: missing Quot.sound axiom"
+  unless quotPinHit .sound qSound &&
+      record quotSoundName == some (.axiomDecl (quotPin .sound).toConstantVal) do
+    throw <| IO.userError s!"{prelude}: Quot.sound differs from its reserved axiom record"
   for key in ["Eq", "Nat", "Bool"] do
     let some d := base.find? (fun d => d.names.contains (.str .anonymous key))
       | throw <| IO.userError s!"{prelude}: missing {key}"
