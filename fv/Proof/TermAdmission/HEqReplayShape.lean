@@ -577,4 +577,57 @@ theorem noRecursiveHEq {roles : Roles} {ann : Nat → Option Nat} {before : Cont
   rw [rec',flag] at this
   exact Bool.noConfusion this
 
+/-- The raw syntax and flags an admitted HEq certificate fixes, at the block's own slots. -/
+structure HEqRaw (m : Member) (c : Constructor) (b : Block) : Prop where
+  large : b.large = true
+  indices : m.numIndices = 2
+  isK : m.isK = true
+  fields : c.numFields = 0
+  recType : m.recursor.type = recTypeAt m.former.index c.index
+  rhs : c.rhs = reflRhsAt m.former.index c.index
+
+/-- An authenticated HEq block admitted by any family arm is a nonrecursive, large, K family with
+the exact raw recursor type and equation. -/
+theorem heqRawOfStep {prior Γ Δ b m}
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (member : m ∈ b.members) (name : m.former.name = heqName)
+    (new : NewNames prior (.family b))
+    (matched : Reserved.blockMatches (canonical prior) b = true) :
+    b.members = [m] ∧ b.recursive = false ∧ m.recursor.name = m.former.name.str "rec" ∧
+      ∃ c, HEqIdentity b m c ∧ HEqRaw m c b := by
+  cases step with
+  | nonrecursive m' family distinct unique recName types bodies =>
+    have same := List.mem_singleton.mp (family.single ▸ member)
+    subst m'
+    obtain ⟨c,ident⟩ := heqIdentity family.single name new matched
+    obtain ⟨large,indices,isK,fields,rt,rr⟩ := heqShape family ident
+    exact ⟨family.single,family.nonrecursive,recName,c,ident,⟨large,indices,isK,fields,rt,rr⟩⟩
+  | empty m' family _ _ _ _ =>
+    have same := List.mem_singleton.mp (family.single ▸ member)
+    subst m'
+    obtain ⟨c,ident⟩ := heqIdentity family.single name new matched
+    have := family.noParams
+    rw [ident.params] at this
+    exact absurd this (by decide)
+  | direct m' family _ _ _ _ =>
+    have same := List.mem_singleton.mp (family.single ▸ member)
+    subst m'
+    obtain ⟨c,ident⟩ := heqIdentity family.single name new matched
+    have := family.noParams
+    rw [ident.params] at this
+    exact absurd this (by decide)
+  | «mutual» _ family _ _ _ _ _ => exact (ReservedEquality.blockMatchNotSeveral matched family.several).elim
+  | directRecursive m' family idx decl recName types =>
+    have same := List.mem_singleton.mp (family.single ▸ member)
+    subst m'
+    obtain ⟨c,ident⟩ := heqIdentity family.single name new matched
+    have := family.noParams
+    rw [ident.params] at this
+    exact absurd this (by decide)
+  | recursive m' family idx decl recName types bodies =>
+    have same := List.mem_singleton.mp (family.single ▸ member)
+    subst m'
+    obtain ⟨c,ident⟩ := heqIdentity family.single name new matched
+    exact (noRecursiveHEq family ident).elim
+
 end VLean.TermAdmission.ReservedHEqShape
