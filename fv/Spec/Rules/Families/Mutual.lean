@@ -251,8 +251,16 @@ structure MutualMemberCheck (annotations : Nat → Option Nat) (ΓF ΓR : Contex
   -- rule/family.rs:617–624: K needs a single member.
   notK : m.isK = false
 
+def mutualStage (before : Context) (b : Block) (roles : Roles) (entries : List Entry)
+    (privateStage : Bool) : Context :=
+  let Γ := withTypes before b roles entries
+  if privateStage then
+    ({ Γ.1 with slotPrivate := fun i =>
+      (b.entries.any fun e => e.constant.index == i) || before.1.slotPrivate i }, Γ.2)
+  else Γ
+
 structure MutualFamily (roles : Roles) (annotations : Nat → Option Nat) (before : Context)
-    (b : Block) (L : MutualLayout) (added : Bool := true) : Prop where
+    (b : Block) (L : MutualLayout) (added : Bool := true) (privateStage : Bool := false) : Prop where
   -- rule/family.rs:327 (a nonempty block); one member is the single-member rule.
   several : 2 ≤ b.members.length
   -- rule/family.rs:21–42
@@ -261,8 +269,8 @@ structure MutualFamily (roles : Roles) (annotations : Nat → Option Nat) (befor
   -- rule/family.rs:328–331,484 (one motive and one recursor per member)
   memberCount : L.members.length = b.members.length
   members : ∀ (i : Nat) m ml, b.members[i]? = some m → L.members[i]? = some ml →
-    MutualMemberCheck annotations (withTypes before b roles b.formers) (withTypes before b roles b.entries)
-      b L i m ml added
+    MutualMemberCheck annotations (mutualStage before b roles b.formers privateStage)
+      (mutualStage before b roles b.entries privateStage) b L i m ml added
   -- rule/family.rs:558–561,594–598,687,722
   recursive : b.recursive = L.members.any fun ml => ml.ctors.any (·.recursive)
   -- rule/family.rs:385–393: with two members subsingleton elimination is off.

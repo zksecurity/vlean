@@ -3,7 +3,7 @@ Nested inductive admission. See rule/nested.rs and
 rule/nested/{scan,expand,restore,recursor,publish}.rs in crates/vlean-circuit
 at 0e63d942. NestedCompile checks the private worklist. Mutual checks one
 ordinary private block. The public rule restores its records and checks
-them in a public context that does not contain the shadow.
+them without publishing the shadow.
 
 The Rust certificate also authenticates group commitments, spans, ranks,
 single-use seals, and axiom sets. Here the prior ordered public groups
@@ -97,9 +97,22 @@ def PublicBlock.published (p : PublicBlock) (before : Context) (roles : Roles) :
       ∃ r ∈ p.recursors, ∃ item, r.rules[j]? = some item ∧
         r.constant.index = i ∧ nf = item.numFields ∧ k = item.ctor ∧ rhs = item.rhs })
 
+def MentionsPrivate (hidden : List Nat) : Expr → Bool
+  | .const c _ => hidden.contains c
+  | .fvar _ t => MentionsPrivate hidden t
+  | .app a b | .lam a b | .pi a b => MentionsPrivate hidden a || MentionsPrivate hidden b
+  | .letE t v b => MentionsPrivate hidden t || MentionsPrivate hidden v || MentionsPrivate hidden b
+  | .proj c _ t => hidden.contains c || MentionsPrivate hidden t
+  | _ => false
+
 -- Private declarations do not add types or rules to the public context.
 def markPrivate (Γ : Context) (hidden : List Nat) : Context :=
-  ({ Γ.1 with slotPrivate := fun i => hidden.contains i || Γ.1.slotPrivate i }, Γ.2)
+  ({ Γ.1 with slotPrivate := fun i => hidden.contains i || Γ.1.slotPrivate i },
+    { Γ.2 with exprPrivate := fun e => MentionsPrivate hidden e || Γ.2.exprPrivate e })
+
+-- The private seal precedes public checking. This context is not published.
+def shadowChecking (c : Compiler) (shadow : Block) : Context :=
+  markPrivate (Families.published (fun _ _ => none) c.before shadow) c.hidden
 
 structure Restoration where
   aliases : List (Nat × Nat)
@@ -211,7 +224,8 @@ structure Certificate (roles : Roles) (ann : Nat → Option Nat) (c : Compiler)
     shadow.recursive = p.original.recursive ∧ shadow.large = p.original.large
   compiled : ∃ seen, ScanOriginals c c.publicBlock.members c.originalShadows [] seen ∧ ScanCopies c 0 seen aux
   shadowCheck : MutualFamily (fun _ _ => none) ann
-    (withColumns (p.columns c.before roles) shadow (fun _ _ => none)) shadow layout false
+    (markPrivate (withColumns (p.columns c.before roles) shadow (fun _ _ => none)) c.hidden)
+      shadow layout false true
   shadowTypes : ∀ e ∈ shadow.entries, Closed e.universes e.constant.type
   shadowRecNames : ∀ m ∈ shadow.members, m.recursor.name = m.former.name.str "rec"
   prefixOrder : LocalsAfter layout.motives (arrayFvb layout.params) ∧
@@ -225,20 +239,27 @@ structure Certificate (roles : Roles) (ann : Nat → Option Nat) (c : Compiler)
   -- rule, not from either the original public recursor or the source recursor.
   restored : ∀ (i : Nat) s out keys, shadow.members[i]? = some s → p.recursors[i]? = some out →
     (ctorKeys p aux)[i]? = some keys → RestoreRecord (restoration c p shadow aux) keys s out
+  -- The auxiliary rule's key is a prior constructor read by nested-copy-ctor.
+  sourceTypes : ∀ r ∈ p.auxiliary, ∀ item ∈ r.rules,
+    ∃ u t q, c.before.1.constType item.ctor u t q
   -- rule/family.rs:21–56 (first stage) and rule/nested/map.rs:32–45.
   formers : ∀ m ∈ p.original.members, Occurs m.former.type c.heads false ∧
     PublicSyntax c p.original.numUniverses m.former.type ∧
-    ∃ l, HasSort (p.columns c.before roles) m.former.type l
+    ∃ l, HasSort (p.columns (shadowChecking c shadow) roles) m.former.type l
   recipes : ∀ a ∈ aux, ScopeClear c.privateSlot a.recipe ∧
-    ∃ t, Check (p.staged c.before roles).1 (p.staged c.before roles).2 a.recipe t
+    let Γ := p.staged (shadowChecking c shadow) roles
+    ∃ t, Check Γ.1 Γ.2 a.recipe t
   -- rule/nested/publish.rs:334–340,457,497. These are checks in the
   -- public typed stage. The mutual certificate checks the shadow equations.
   constructors : ∀ k ∈ p.original.constructors, PublicSyntax c p.original.numUniverses k.constant.type ∧
-    ∃ t, Check (p.staged c.before roles).1 (p.staged c.before roles).2 k.constant.type t
-  recursors : ∀ r ∈ p.recursors, PublicSyntax c (p.original.numUniverses+p.original.large.toNat) r.constant.type ∧
-    (∃ t, Check (p.staged c.before roles).1 (p.staged c.before roles).2 r.constant.type t) ∧
-    ∀ item ∈ r.rules, PublicSyntax c (p.original.numUniverses+p.original.large.toNat) item.rhs ∧
-      ∃ t, Check (p.staged c.before roles).1 (p.staged c.before roles).2 item.rhs t
+    let Γ := p.staged (shadowChecking c shadow) roles
+    ∃ t, Check Γ.1 Γ.2 k.constant.type t
+  recursors : ∀ r ∈ p.recursors,
+    let Γ := p.staged (shadowChecking c shadow) roles
+    PublicSyntax c (p.original.numUniverses+p.original.large.toNat) r.constant.type ∧
+      (∃ t, Check Γ.1 Γ.2 r.constant.type t) ∧
+      ∀ item ∈ r.rules, PublicSyntax c (p.original.numUniverses+p.original.large.toNat) item.rhs ∧
+        ∃ t, Check Γ.1 Γ.2 item.rhs t
   publication : after = p.published (markPrivate c.before c.hidden) roles
 
 end VLean.Core.Families.Nested
