@@ -712,4 +712,38 @@ theorem stepClose (nat sc f refl step r dA mD rD sD xD hD iD : Nat)
   simp [closeLamRaw,closePiRaw,abstractLocal,aV,motV,motTy,reflV,reflMinorTy,stepV,stepMinorTy,xV,hV,ihV,apps,
     stepRhsAt,motTAt,reflMinorTAt,stepMinorTAt,leApp,edAmD, Ne.symm edAmD, edArD, Ne.symm edArD, edAsD, Ne.symm edAsD, edAxD, Ne.symm edAxD, edAhD, Ne.symm edAhD, edAiD, Ne.symm edAiD, emDrD, Ne.symm emDrD, emDsD, Ne.symm emDsD, emDxD, Ne.symm emDxD, emDhD, Ne.symm emDhD, emDiD, Ne.symm emDiD, erDsD, Ne.symm erDsD, erDxD, Ne.symm erDxD, erDhD, Ne.symm erDhD, erDiD, Ne.symm erDiD, esDxD, Ne.symm esDxD, esDhD, Ne.symm esDhD, esDiD, Ne.symm esDiD, exDhD, Ne.symm exDhD, exDiD, Ne.symm exDiD, ehDiD, Ne.symm ehDiD]
 
+/-! ## Level instantiation at no universes -/
+
+/-- Terms whose only levels are `0` and whose constants carry no levels. -/
+def PlainLevels : Expr → Prop
+  | .bvar _ => True
+  | .sort u => u = .zero
+  | .const _ us => us = []
+  | .app a b | .lam a b | .pi a b => PlainLevels a ∧ PlainLevels b
+  | _ => False
+
+theorem linstId {us : List Level} {e out : Expr} (h : LInst e us out) (plain : PlainLevels e) : out = e := by
+  induction h with
+  | linst_skip => rfl
+  | linst_sort u v _ _ subst =>
+    have : u = .zero := plain
+    subst this
+    cases subst <;> rfl
+  | linst_const c vs ws _ _ subst =>
+    have : vs = [] := plain
+    subst this
+    rw [NaturalGeneral.linstaNil subst]
+  | linst_proj => exact plain.elim
+  | linst_app _ _ _ _ _ _ _ _ iha ihb => rw [iha plain.1,ihb plain.2]
+  | linst_lam _ _ _ _ _ _ _ _ iha ihb => rw [iha plain.1,ihb plain.2]
+  | linst_pi _ _ _ _ _ _ _ _ iha ihb => rw [iha plain.1,ihb plain.2]
+  | linst_let => exact plain.elim
+
+theorem formerPlain (nat : Nat) : PlainLevels (formerTypeAt nat) := by
+  simp [formerTypeAt,PlainLevels]
+theorem reflPlain (nat f : Nat) : PlainLevels (reflTypeAt nat f) := by
+  simp [reflTypeAt,leApp,PlainLevels]
+theorem stepPlain (nat sc f : Nat) : PlainLevels (stepTypeAt nat sc f) := by
+  simp [stepTypeAt,leApp,PlainLevels]
+
 end VLean.TermAdmission.ReservedNatLeShape
