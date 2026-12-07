@@ -69,6 +69,7 @@ recursive Prop family. binaryTreeEliminationWitness needs both recursive
 calls to check the definition.
 propFamilyWitness exercises a covered Prop family with fields but without
 large elimination. indexedFamilyWitness exercises a covered indexed family.
+mutualFamilyWitness gives a public model of a covered two-member block.
 
 dependentAxiomsWitness chooses P to realize a later axiom of
 type P. universalAxiomCounterexample rules out a choice at ∀ p : Prop, p.
@@ -245,6 +246,13 @@ theorem indexedFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
       h.declarations = [.family b] ∧ b.members = [m] ∧ m.numIndices = 1 ∧
       (∀ d ∈ h.declarations, Covered d) ∧
       AxiomHypothesis V h.declarations ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+
+/-- A mutually recursive block of two families has a public model. -/
+theorem mutualFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
+      h.declarations = [.family b] ∧ b.members.length = 2 ∧ b.recursive = true ∧
+      (∀ d ∈ h.declarations, Covered d) ∧
       ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
 
 /-- Admission authenticates recursive Nat and publishes all three address roles. -/

@@ -18,6 +18,7 @@
     "VLean.TermAdmission.reservedEqWitness",
     "VLean.TermAdmission.propFamilyWitness",
     "VLean.TermAdmission.indexedFamilyWitness",
+    "VLean.TermAdmission.mutualFamilyWitness",
     "VLean.TermAdmission.reservedNatWitness",
     "VLean.TermAdmission.reservedEqEliminationWitness",
     "VLean.TermAdmission.reservedEqKWitness",
