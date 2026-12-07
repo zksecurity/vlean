@@ -10,10 +10,6 @@ namespace VLean.CoreSoundness
 
 open VLean.Core
 
--- A declaration's indices refer to its own formal universe parameters.
-def declarationNames (names : Names) (params : List ConLeche.Name) : Names :=
-  { names with levelParam := fun i => params[i]?.getD .anonymous }
-
 -- All type providers for a slot must give the arity and translated template of
 -- the single declaration returned by find?. Its universe formals are distinct.
 -- Independently of the source slot kind, every same-provider type/value pair at
