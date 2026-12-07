@@ -112,13 +112,13 @@ def MutualLayout.prefixVars (L : MutualLayout) : List Expr :=
 
 structure MutualFieldView (annotations : Nat → Option Nat) (ΓF : Context)
     (b : Block) (params : List Expr) (minDepth : Nat) (domain terminal : Expr)
-    (args domains : List Expr) (cursor : Expr) : Prop where
+    (args domains : List Expr) (cursor : Expr) (added : Bool := true) : Prop where
   -- rule/family.rs:1171–1180
   occurs : Occurs domain (blockHeads b) true
   uniform : Uniform domain (blockHeads b) params (universes b.numUniverses b.large.toNat)
   -- rule/family.rs:1181–1198
   order : LocalsAfter args minDepth
-  opens : Opens annotations ΓF false 0 domain args domains cursor
+  opens : Opens annotations ΓF false 0 domain args domains cursor added
   reduces : Reduces ΓF cursor terminal
   independentDomains : ∀ a ∈ domains, Occurs a (blockHeads b) false
 
@@ -127,31 +127,31 @@ structure MutualFieldView (annotations : Nat → Option Nat) (ΓF : Context)
 -- a hypothesis nor a call.
 inductive MutualFields (annotations : Nat → Option Nat) (ΓF : Context)
     (b : Block) (params prefixVars motives : List Expr) (minDepth : Nat) :
-    List Expr → List Expr → List Expr → List Expr → List Expr → List Expr → Bool → Prop
+    List Expr → List Expr → List Expr → List Expr → List Expr → List Expr → Bool → (added : Bool := true) → Prop
   -- rule/family.rs:1111–1116
-  | nil : MutualFields annotations ΓF b params prefixVars motives minDepth [] [] [] [] [] [] false
+  | nil {added : Bool} : MutualFields annotations ΓF b params prefixVars motives minDepth [] [] [] [] [] [] false added
   -- rule/family.rs:1127–1130
-  | plain (fields domains hyps calls walked recursiveFields : List Expr) (x domain : Expr) (wasRecursive : Bool)
-      (step : MutualFields annotations ΓF b params prefixVars motives minDepth fields domains hyps calls walked recursiveFields wasRecursive)
+  | plain {added : Bool} (fields domains hyps calls walked recursiveFields : List Expr) (x domain : Expr) (wasRecursive : Bool)
+      (step : MutualFields annotations ΓF b params prefixVars motives minDepth fields domains hyps calls walked recursiveFields wasRecursive added)
       (absent : Occurs domain (blockHeads b) false) :
       MutualFields annotations ΓF b params prefixVars motives minDepth
-        (fields ++ [x]) (domains ++ [domain]) hyps calls (walked ++ [domain]) recursiveFields wasRecursive
+        (fields ++ [x]) (domains ++ [domain]) hyps calls (walked ++ [domain]) recursiveFields wasRecursive added
   -- rule/family.rs:1131–1135
-  | erased (fields domains hyps calls walked recursiveFields args argumentDomains : List Expr)
+  | erased {added : Bool} (fields domains hyps calls walked recursiveFields args argumentDomains : List Expr)
       (x domain terminal cursor : Expr) (wasRecursive : Bool)
-      (step : MutualFields annotations ΓF b params prefixVars motives minDepth fields domains hyps calls walked recursiveFields wasRecursive)
-      (view : MutualFieldView annotations ΓF b params minDepth domain terminal args argumentDomains cursor)
+      (step : MutualFields annotations ΓF b params prefixVars motives minDepth fields domains hyps calls walked recursiveFields wasRecursive added)
+      (view : MutualFieldView annotations ΓF b params minDepth domain terminal args argumentDomains cursor added)
       (absent : Occurs terminal (blockHeads b) false) :
       MutualFields annotations ΓF b params prefixVars motives minDepth
         (fields ++ [x]) (domains ++ [domain]) hyps calls
-        (walked ++ [closeArguments args argumentDomains terminal]) recursiveFields true
+        (walked ++ [closeArguments args argumentDomains terminal]) recursiveFields true added
   -- rule/family.rs:1136–1145,1201–1257. The target is any member, at the
   -- shared parameters. Its motive and recursor are looked up by position.
-  | recursive (fields domains hyps calls walked recursiveFields args argumentDomains indices : List Expr)
+  | recursive {added : Bool} (fields domains hyps calls walked recursiveFields args argumentDomains indices : List Expr)
       (x domain terminal cursor hypType call : Expr) (hypDepth : Nat) (wasRecursive : Bool)
       (t : Nat) (target : Member) (motive : Expr)
-      (step : MutualFields annotations ΓF b params prefixVars motives minDepth fields domains hyps calls walked recursiveFields wasRecursive)
-      (view : MutualFieldView annotations ΓF b params minDepth domain terminal args argumentDomains cursor)
+      (step : MutualFields annotations ΓF b params prefixVars motives minDepth fields domains hyps calls walked recursiveFields wasRecursive added)
+      (view : MutualFieldView annotations ΓF b params minDepth domain terminal args argumentDomains cursor added)
       (member : b.members[t]? = some target)
       (motiveAt : motives[t]? = some motive)
       (shape : terminal = apps (recursiveFamily b target) (params ++ indices))
@@ -160,17 +160,17 @@ inductive MutualFields (annotations : Nat → Option Nat) (ΓF : Context)
       (recur : CloseLam Abs (.app (apps (apps (recursorHead b target) prefixVars) indices) (apps x args)) args call) :
       MutualFields annotations ΓF b params prefixVars motives minDepth
         (fields ++ [x]) (domains ++ [domain]) (hyps ++ [.fvar hypDepth hypType]) (calls ++ [call])
-        (walked ++ [closeArguments args argumentDomains terminal]) (recursiveFields ++ [x]) true
+        (walked ++ [closeArguments args argumentDomains terminal]) (recursiveFields ++ [x]) true added
 
 structure MutualConstructorOpening (annotations : Nat → Option Nat) (ΓF : Context)
     (b : Block) (m : Member) (c : Constructor) (params prefixVars : List Expr)
-    (cl : MutualConstructorLayout) : Prop where
+    (cl : MutualConstructorLayout) (added : Bool := true) : Prop where
   -- rule/family.rs:842–851
   shift : LInst c.type (universes b.numUniverses b.large.toNat) cl.shifted
   -- rule/family.rs:852–887, rule.rs:938–956. The result is the
   -- constructor's own member at the shared parameters (rule/family.rs:889–899).
   telescope : Opens annotations ΓF true params.length cl.shifted (params ++ cl.fields)
-    (cl.paramDomains ++ cl.domains) (apps (recursiveFamily b m) (params ++ cl.resultIndices))
+    (cl.paramDomains ++ cl.domains) (apps (recursiveFamily b m) (params ++ cl.resultIndices)) added
   paramCount : cl.paramDomains.length = params.length
   fieldCount : cl.fields.length = c.numFields
   -- rule/family.rs:889–899, rule.rs:545–571
@@ -184,19 +184,19 @@ structure MutualConstructorOpening (annotations : Nat → Option Nat) (ΓF : Con
 
 structure MutualConstructor (annotations : Nat → Option Nat) (ΓF ΓR : Context)
     (b : Block) (L : MutualLayout) (m : Member) (motive : Expr) (c : Constructor)
-    (cl : MutualConstructorLayout) : Prop where
+    (cl : MutualConstructorLayout) (added : Bool := true) : Prop where
   -- rule/family.rs:841
   formed : ∃ u, HasSort ΓF c.type u
-  opening : MutualConstructorOpening annotations ΓF b m c L.params L.prefixVars cl
+  opening : MutualConstructorOpening annotations ΓF b m c L.params L.prefixVars cl added
   -- rule/family.rs:900–912,187–244
   sorts : IndexedFieldSorts ΓF cl.fields cl.domains cl.resultIndices L.blockLevel cl.sorts cl.erasable
   -- rule/family.rs:1080–1094,1104–1257
   fold : MutualFields annotations ΓF b L.params L.prefixVars L.motives
     (max (arrayFvb cl.fields) (arrayFvb L.prefixVars))
-    cl.fields cl.domains cl.hyps cl.calls cl.walked cl.recursiveFields cl.recursive
+    cl.fields cl.domains cl.hyps cl.calls cl.walked cl.recursiveFields cl.recursive added
   -- added: con-leche's U4 guard on the walked constructor telescope.
   -- The existing block-absence checks and typing of honest walked forms imply this condition.
-  separation : RecursiveSeparation cl.fields cl.walked cl.recursiveFields cl.resultIndices
+  separation : if added then RecursiveSeparation cl.fields cl.walked cl.recursiveFields cl.resultIndices else True
   -- rule/family.rs:828–835,1047–1101. The minor is at the member's offset
   -- in the flattened minors; the motive is the member's own.
   minor : RecursiveMinor cl.fields L.prefixVars cl.resultIndices cl.hyps cl.calls motive cl.minor
@@ -208,7 +208,7 @@ structure MutualConstructor (annotations : Nat → Option Nat) (ΓF ΓR : Contex
 
 structure MutualFormerOpening (annotations : Nat → Option Nat) (ΓF : Context)
     (b : Block) (i : Nat) (m : Member) (params : List Expr) (blockLevel : Level)
-    (ml : MutualMemberLayout) : Prop where
+    (ml : MutualMemberLayout) (added : Bool := true) : Prop where
   -- rule/family.rs:332,503–504 (binder counts)
   paramCount : params.length = b.numParams
   indexCount : ml.indices.length = m.numIndices
@@ -224,25 +224,25 @@ structure MutualFormerOpening (annotations : Nat → Option Nat) (ΓF : Context)
   -- rule/family.rs:518–541, rule.rs:938–956. The first member opens fresh
   -- parameters; every later member shares them.
   telescope : Opens annotations ΓF false (if i = 0 then 0 else params.length) ml.shifted
-    (params ++ ml.indices) (ml.paramDomains ++ ml.indexDomains) ml.terminal
+    (params ++ ml.indices) (ml.paramDomains ++ ml.indexDomains) ml.terminal added
   -- rule.rs:953: a shared binder's domain is block-free.
   sharedIndependent : i ≠ 0 → ∀ a ∈ ml.paramDomains, Occurs a (blockHeads b) false
   -- added: the kernel checks the former's type, so each opened index domain is a type.
   -- Former-mode telescope rows read Check on the domain and optionally Red to a sort
   -- when the binder position is at least the parameter count.
-  indexDomainSorts : ∀ a ∈ ml.indexDomains, ∃ u, HasSort ΓF a u
+  indexDomainSorts : if added then ∀ a ∈ ml.indexDomains, ∃ u, HasSort ΓF a u else True
   -- rule/family.rs:542
   resultSort : Reduces ΓF ml.terminal (.sort ml.result)
   -- rule/family.rs:512–518
   sameLevel : BlockLevel ml.result blockLevel
 
 structure MutualMemberCheck (annotations : Nat → Option Nat) (ΓF ΓR : Context)
-    (b : Block) (L : MutualLayout) (i : Nat) (m : Member) (ml : MutualMemberLayout) : Prop where
-  former : MutualFormerOpening annotations ΓF b i m L.params L.blockLevel ml
+    (b : Block) (L : MutualLayout) (i : Nat) (m : Member) (ml : MutualMemberLayout) (added : Bool := true) : Prop where
+  former : MutualFormerOpening annotations ΓF b i m L.params L.blockLevel ml added
   -- rule/family.rs:545–552,564–575
   ctorCount : ml.ctors.length = m.ctors.length
   ctors : ∀ (j : Nat) c cl, m.ctors[j]? = some c → ml.ctors[j]? = some cl →
-    MutualConstructor annotations ΓF ΓR b L m ml.motive c cl
+    MutualConstructor annotations ΓF ΓR b L m ml.motive c cl added
   -- rule/family.rs:484,626–636,745–803. The motive is the member's entry in
   -- the shared motives; the prefix is the whole block's.
   recursor : IndexedRecursorShape ΓR b m L.prefixVars ml.indices ml.motive
@@ -252,7 +252,7 @@ structure MutualMemberCheck (annotations : Nat → Option Nat) (ΓF ΓR : Contex
   notK : m.isK = false
 
 structure MutualFamily (roles : Roles) (annotations : Nat → Option Nat) (before : Context)
-    (b : Block) (L : MutualLayout) : Prop where
+    (b : Block) (L : MutualLayout) (added : Bool := true) : Prop where
   -- rule/family.rs:327 (a nonempty block); one member is the single-member rule.
   several : 2 ≤ b.members.length
   -- rule/family.rs:21–42
@@ -262,7 +262,7 @@ structure MutualFamily (roles : Roles) (annotations : Nat → Option Nat) (befor
   memberCount : L.members.length = b.members.length
   members : ∀ (i : Nat) m ml, b.members[i]? = some m → L.members[i]? = some ml →
     MutualMemberCheck annotations (withTypes before b roles b.formers) (withTypes before b roles b.entries)
-      b L i m ml
+      b L i m ml added
   -- rule/family.rs:558–561,594–598,687,722
   recursive : b.recursive = L.members.any fun ml => ml.ctors.any (·.recursive)
   -- rule/family.rs:385–393: with two members subsingleton elimination is off.

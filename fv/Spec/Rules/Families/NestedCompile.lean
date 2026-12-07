@@ -1,12 +1,8 @@
 /-
-DRAFT: this module is not imported by any registered challenge.
-
 Discovery and compilation of nested inductive declarations. Rust paths in
-this file are relative to crates/vlean-circuit/src at e26f0ca3. The nested
-rule reads prior public groups as ordered records. Their group identity is
-an input to the term rule, not something inferred from matching counts.
-In the circuit the block opening authenticates this input. No hashes,
-stores, or ranks are represented here.
+this file are relative to crates/vlean-circuit/src at 0e63d942. The nested
+rule reads complete ordered groups projected from the admission history.
+No hashes, stores, or ranks are represented here.
 -/
 import Spec.Rules.Families.Recursive
 
@@ -24,6 +20,18 @@ structure SourceGroup where
   members : List SourceMember
   recursive : Bool
 
+def SourceGroup.ofBlock (b : Block) : SourceGroup :=
+  ⟨b.numParams, b.numUniverses,
+    b.members.map fun m => ⟨m.former, m.numIndices, m.ctors.map (·.toConstant)⟩,
+    b.recursive⟩
+
+-- names.rs, NestedNameChild
+def ChildName (parent child : ConLeche.Name) : Prop :=
+  (∃ n : Nat, child = .num parent n) ∨
+  ∃ suffix : String, child = .str parent suffix ∧
+    ∀ last, suffix.toList.getLast? = some last → '_' ∈ suffix.toList →
+      ¬('0' ≤ last ∧ last ≤ '9')
+
 -- rule/nested/{group.rs,../nested.rs} old ConstType, public slots,
 -- IndData, complete ordered group and constructor openings.
 structure SourceAvailable (before : Context) (group : SourceGroup) : Prop where
@@ -32,7 +40,8 @@ structure SourceAvailable (before : Context) (group : SourceGroup) : Prop where
     before.2.indData m.former.index group.numParams m.numIndices m.ctors.length group.recursive.toNat
   publicFormers : ∀ m ∈ group.members, before.1.slotPrivate m.former.index = false
   ctors : ∀ m ∈ group.members, ∀ (j : Nat) k, m.ctors[j]? = some k →
-    before.2.ctorOf k.index m.former.index j ∧ before.1.slotPrivate k.index = false ∧
+    ChildName m.former.name k.name ∧ before.2.ctorOf k.index m.former.index j ∧
+      before.1.slotPrivate k.index = false ∧
       ∃ q, before.1.constType k.index group.numUniverses k.type q
 
 -- ScopeClear differs from Occurs: projection owners and free-variable
@@ -73,6 +82,9 @@ def Compiler.heads (c : Compiler) : List Expr :=
 def Compiler.privateSlot (c : Compiler) (i : Nat) : Prop :=
   i ∈ c.hidden ∨ c.before.1.slotPrivate i = true
 
+def Compiler.outside (c : Compiler) (i : Nat) : Prop :=
+  ∀ m ∈ c.publicBlock.members, m.former.index ≠ i
+
 -- rule/nested.rs:74–145. Specialize at the old levels using LInstS,
 -- substitute for the old parameters, then bind the new parameters.
 def Specialize (type : Expr) (levels : List Level) (args params : List Expr)
@@ -88,21 +100,19 @@ structure CopyOne (c : Compiler) (s : SourceMember)
   recipe : CloseLam Abs (apps (.const s.former.index levels) args) params aux.recipe
   key : LamTail aux.recipe params.length aux.key
   ctorCounts : aux.rawCtors.length = s.ctors.length ∧ aux.shadow.ctors.length = s.ctors.length
-  ctorTypes : ∀ (j : Nat) old raw, s.ctors[j]? = some old → aux.rawCtors[j]? = some raw →
-    Specialize old.type levels args params raw
-  publicSyntax : ScopeClear c.privateSlot aux.shadow.former.type ∧
-    ∀ raw ∈ aux.rawCtors, ScopeClear c.privateSlot raw
+  publicSyntax : ScopeClear c.privateSlot aux.shadow.former.type
 
 structure CopyGroup (c : Compiler) (group : SourceGroup) (levels : List Level)
     (args params : List Expr) (copies : List Auxiliary) : Prop where
   prior : group ∈ c.sources
   available : SourceAvailable c.before group
   arities : levels.length = group.numUniverses ∧ args.length = group.numParams
+  locals : LocalsAfter params 0
   count : copies.length = group.members.length
   members : ∀ (i : Nat) s a, group.members[i]? = some s → copies[i]? = some a →
     CopyOne c s levels args params a
 
--- rule/nested.rs:151–205. Only the leading parameter arguments determine
+-- rule/nested.rs:143–205. Only the leading parameter arguments determine
 -- a hit. A hit with a loose parameter has neither an expansion nor a miss.
 def IsApp : Expr → Prop
   | .app .. => True
@@ -111,7 +121,7 @@ def IsApp : Expr → Prop
 inductive Site (c : Compiler) : Expr → Nat → List Level → List Expr → List Expr → Prop
   | hit (e : Expr) (slot np ni nctors recursive : Nat) (us : List Level) (args tail : List Expr)
       (app : IsApp e) (spine : Spine e (.const slot us) (args ++ tail))
-      (outside : ∀ m ∈ c.publicBlock.members, m.former.index ≠ slot)
+      (outside : c.outside slot)
       (isPublic : c.before.1.slotPrivate slot = false)
       (data : c.before.2.indData slot np ni nctors recursive) (count : args.length = np)
       (occurs : ∃ t ∈ args, Occurs t c.heads true)
@@ -125,14 +135,16 @@ inductive Miss (c : Compiler) : Expr → Prop
   | notInductive (e : Expr) (i : Nat) (us : List Level) (args : List Expr)
       (kind : c.before.2.isInd i = false) (spine : Spine e (.const i us) args) : Miss c e
   | short (e : Expr) (i np ni nc recFlag : Nat) (us : List Level) (args : List Expr)
+      (outside : c.outside i)
       (isPublic : c.before.1.slotPrivate i = false) (data : c.before.2.indData i np ni nc recFlag)
       (spine : Spine e (.const i us) args) (short : args.length < np) : Miss c e
   | noOccurrence (e : Expr) (i np ni nc recFlag : Nat) (us : List Level) (args tail : List Expr)
+      (outside : c.outside i)
       (isPublic : c.before.1.slotPrivate i = false) (data : c.before.2.indData i np ni nc recFlag)
       (spine : Spine e (.const i us) (args ++ tail)) (count : args.length = np)
       (absent : ∀ t ∈ args, Occurs t c.heads false) : Miss c e
 
--- rule/nested/expand.rs:12–181,324–371. The list is the discovered
+-- rule/nested/expand.rs:12–196. The list is the discovered
 -- prefix before and after the visit. Traversal is left to right.
 inductive Expand (c : Compiler) (params : List Expr) : List Auxiliary → Expr → Expr → List Auxiliary → Prop
   | leaf (seen : List Auxiliary) (e : Expr) (leaf : occurrenceLeaf e = true) : Expand c params seen e e seen
@@ -202,6 +214,13 @@ inductive ScanCopies (c : Compiler) : Nat → List Auxiliary → List Auxiliary 
   | done (seen : List Auxiliary) : ScanCopies c seen.length seen seen
   | next (i : Nat) (a : Auxiliary) (seen found done : List Auxiliary)
       (selected : seen[i]? = some a)
+      -- rule/nested/group.rs:104–155. The closed recipe links the
+      -- constructor-copy opening to discovery, not the chosen local depths.
+      (specialized : ∃ levels args params,
+        CloseLam Abs (apps (.const a.source.former.index levels) args) params a.recipe ∧
+        LocalsAfter params 0 ∧
+        ∀ (j : Nat) old raw, a.source.ctors[j]? = some old → a.rawCtors[j]? = some raw →
+          Specialize old.type levels args params raw)
       (ctors : ScanConstructors c false a.rawCtors a.shadow.ctors seen found)
       (rest : ScanCopies c (i + 1) found done) : ScanCopies c i seen done
 

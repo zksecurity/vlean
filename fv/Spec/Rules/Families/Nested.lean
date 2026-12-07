@@ -1,20 +1,15 @@
 /-
-DRAFT: this module is not imported by any registered challenge.
-
-Standalone nested inductive certificate. See rule/nested.rs and
+Nested inductive admission. See rule/nested.rs and
 rule/nested/{scan,expand,restore,recursor,publish}.rs in crates/vlean-circuit
-at e26f0ca3. NestedCompile checks the private worklist. Mutual checks one
+at 0e63d942. NestedCompile checks the private worklist. Mutual checks one
 ordinary private block. The public rule restores its records and checks
 them in a public context that does not contain the shadow.
 
 The Rust certificate also authenticates group commitments, spans, ranks,
-single-use seals, and axiom sets. Here the prior ordered public groups are
-given as term-level input and stage order is represented by scope. Shadow
-identity is local to the certificate. No separate ASCII child-name
-restriction, reserved shadow-name spelling or two-digit auxiliary limit is
-needed for this formulation. It is intentionally more permissive there.
-No new model premise is added beyond those of the reused MutualFamily.
-Not a FamilyStep arm and not a soundness claim about a nested history.
+single-use seals, and axiom sets. Here the prior ordered public groups
+are projected from the history and stage order is represented by scope.
+Shadow names supply no public declarations. This relation does not
+include the additional premises used by the ordinary mutual model proof.
 -/
 import Spec.Rules.Families.NestedCompile
 import Spec.Rules.Families.Mutual
@@ -43,6 +38,24 @@ def PublicBlock.recursors (p : PublicBlock) : List RecursorRecord :=
 def PublicBlock.recPrefix (p : PublicBlock) : Nat :=
   p.original.numParams + p.recursors.length + (p.recursors.map (·.rules.length)).sum
 
+def PublicBlock.constants (p : PublicBlock) : List Constant :=
+  p.original.entries.map (·.constant) ++ p.auxiliary.map (·.constant)
+
+-- names.rs, NamePrefix
+def AllowsRoot : ConLeche.Name → Prop
+  | .anonymous => True
+  | .str .anonymous s => s ≠ "_nested"
+  | .str p@(.str ..) _ | .str p@(.num ..) _ | .num p _ => AllowsRoot p
+
+-- store.rs, slot name and type observations
+def MacroScoped : ConLeche.Name → Prop
+  | .anonymous => False
+  | .str _ s => s = "_hyg"
+  | .num p _ => MacroScoped p
+
+def FormerName (c : Constant) : Prop :=
+  c.name ≠ .anonymous ∧ (MacroScoped c.name → ∃ u, c.type = .sort u)
+
 -- rule/nested/publish.rs:251–264,330–416. Auxiliaries contribute only
 -- recursors. The earlier stage sets their slot observations but gives no type.
 def PublicBlock.auxTypes (p : PublicBlock) (Γ : Context) (typed : Bool) : Context :=
@@ -68,8 +81,8 @@ def PublicBlock.auxTypes (p : PublicBlock) (Γ : Context) (typed : Bool) : Conte
      universeCount := column Γ.2.universeCount fun _ => u
      isInd := column Γ.2.isInd fun _ => false })
 
-def PublicBlock.formers (p : PublicBlock) (before : Context) (roles : Roles) : Context :=
-  p.auxTypes (withTypes before p.original roles p.original.formers) false
+def PublicBlock.columns (p : PublicBlock) (before : Context) (roles : Roles) : Context :=
+  p.auxTypes (withColumns before p.original roles) false
 
 def PublicBlock.staged (p : PublicBlock) (before : Context) (roles : Roles) : Context :=
   p.auxTypes (withTypes before p.original roles p.original.entries) true
@@ -83,6 +96,10 @@ def PublicBlock.published (p : PublicBlock) (before : Context) (roles : Roles) :
    { Γ.2 with recItem := fun i j nf k rhs => before.2.recItem i j nf k rhs ∨
       ∃ r ∈ p.recursors, ∃ item, r.rules[j]? = some item ∧
         r.constant.index = i ∧ nf = item.numFields ∧ k = item.ctor ∧ rhs = item.rhs })
+
+-- Private declarations do not add types or rules to the public context.
+def markPrivate (Γ : Context) (hidden : List Nat) : Context :=
+  ({ Γ.1 with slotPrivate := fun i => hidden.contains i || Γ.1.slotPrivate i }, Γ.2)
 
 structure Restoration where
   aliases : List (Nat × Nat)
@@ -184,16 +201,26 @@ structure Certificate (roles : Roles) (ann : Nat → Option Nat) (c : Compiler)
   -- slot and name openings are represented by fresh indices and the
   -- ordered public block name records. The shadow has no public roles.
   fresh : let ids := p.original.entries.map (·.constant.index) ++ p.auxiliary.map (·.constant.index) ++ c.hidden
-    ids.Nodup ∧ ∀ i ∈ ids, ∀ u t q, ¬c.before.1.constType i u t q
+    ids.Nodup ∧ ∀ i ∈ ids, c.before.1.slotPrivate i = false ∧ ∀ u t q, ¬c.before.1.constType i u t q
+  publicNamesDistinct : (p.constants.map (·.name)).Nodup
+  rootNames : (∀ e ∈ p.constants, AllowsRoot e.name) ∧
+    ∀ e ∈ shadow.entries, AllowsRoot e.constant.name
+  formerNames : (∀ m ∈ p.original.members, FormerName m.former) ∧
+    ∀ m ∈ shadow.members, FormerName m.former
   headers : shadow.numUniverses = p.original.numUniverses ∧ shadow.numParams = p.original.numParams ∧
     shadow.recursive = p.original.recursive ∧ shadow.large = p.original.large
   compiled : ∃ seen, ScanOriginals c c.publicBlock.members c.originalShadows [] seen ∧ ScanCopies c 0 seen aux
-  shadowCheck : MutualFamily (fun _ _ => none) ann c.before shadow layout
+  shadowCheck : MutualFamily (fun _ _ => none) ann
+    (withColumns (p.columns c.before roles) shadow (fun _ _ => none)) shadow layout false
+  shadowTypes : ∀ e ∈ shadow.entries, Closed e.universes e.constant.type
+  shadowRecNames : ∀ m ∈ shadow.members, m.recursor.name = m.former.name.str "rec"
+  prefixOrder : LocalsAfter layout.motives (arrayFvb layout.params) ∧
+    LocalsAfter layout.minors (arrayFvb (layout.params ++ layout.motives))
   -- rule/nested/publish.rs:382–415,525–555.
   originalNames : ∀ m ∈ p.original.members, m.recursor.name = m.former.name.str "rec" ∧ m.isK = false
   auxNames : ∀ (i : Nat) a first, p.auxiliary[i]? = some a → p.original.members.head? = some first →
     a.constant.name = first.former.name.str ("rec_" ++ toString (i+1))
-  count : p.auxiliary.length = aux.length
+  count : p.auxiliary.length = aux.length ∧ aux.length ≤ 99
   -- Public constructor quantities come from the corresponding shadow
   -- rule, not from either the original public recursor or the source recursor.
   restored : ∀ (i : Nat) s out keys, shadow.members[i]? = some s → p.recursors[i]? = some out →
@@ -201,7 +228,7 @@ structure Certificate (roles : Roles) (ann : Nat → Option Nat) (c : Compiler)
   -- rule/family.rs:21–56 (first stage) and rule/nested/map.rs:32–45.
   formers : ∀ m ∈ p.original.members, Occurs m.former.type c.heads false ∧
     PublicSyntax c p.original.numUniverses m.former.type ∧
-    ∃ l, HasSort (p.auxTypes (withTypes c.before p.original roles []) false) m.former.type l
+    ∃ l, HasSort (p.columns c.before roles) m.former.type l
   recipes : ∀ a ∈ aux, ScopeClear c.privateSlot a.recipe ∧
     ∃ t, Check (p.staged c.before roles).1 (p.staged c.before roles).2 a.recipe t
   -- rule/nested/publish.rs:334–340,457,497. These are checks in the
@@ -212,6 +239,6 @@ structure Certificate (roles : Roles) (ann : Nat → Option Nat) (c : Compiler)
     (∃ t, Check (p.staged c.before roles).1 (p.staged c.before roles).2 r.constant.type t) ∧
     ∀ item ∈ r.rules, PublicSyntax c (p.original.numUniverses+p.original.large.toNat) item.rhs ∧
       ∃ t, Check (p.staged c.before roles).1 (p.staged c.before roles).2 item.rhs t
-  publication : after = p.published c.before roles
+  publication : after = p.published (markPrivate c.before c.hidden) roles
 
 end VLean.Core.Families.Nested
