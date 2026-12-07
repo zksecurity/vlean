@@ -926,4 +926,232 @@ theorem ofNatOfStep {roles : Roles} {ann : Nat → Option Nat} {before after : C
     rw [hp] at this
     exact absurd this (by decide)
 
+
+/-! The recursive arm cannot certify these blocks: no field mentions the family. -/
+
+theorem recFieldsFlag {ann : Nat → Option Nat} {ΓF : Context} {b : Block} {m : Member}
+    {params : List Expr} {minDepth : Nat} {motive recApplied : Expr}
+    {fields domains hs cs ws rs : List Expr} {flag : Bool}
+    (h : RecursiveFields ann ΓF b m params minDepth motive recApplied fields domains hs cs ws rs flag)
+    (locals : ∀ d ∈ domains, ∃ a t, d = .fvar a t) : flag = false := by
+  induction h with
+  | nil => rfl
+  | plain fields domains hyps calls walked rfs x domain wasRec step absent ih =>
+    exact ih (fun d hd => locals d (List.mem_append_left _ hd))
+  | erased fields domains hyps calls walked rfs args argDomains x domain terminal cursor wasRec step view absent ih =>
+    obtain ⟨a,t,eq⟩ := locals domain (List.mem_append_right _ (List.mem_singleton_self _))
+    rw [eq] at view
+    exact (ReservedListShape.occursFvar view.occurs).elim
+  | recursive fields domains hyps calls walked rfs args argDomains indices x domain terminal cursor hypType call hypDepth
+      wasRec step view target result hyp recur ih =>
+    obtain ⟨a,t,eq⟩ := locals domain (List.mem_append_right _ (List.mem_singleton_self _))
+    rw [eq] at view
+    exact (ReservedListShape.occursFvar view.occurs).elim
+
+theorem punitFlag {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b : Block} {m : Member}
+    {c : Constructor}
+    (family : RecursiveMember roles ann before b m) (ctors : m.ctors = [c])
+    (hu : b.numUniverses = 1) (hp : b.numParams = 0)
+    (former : m.former.type = .sort (.param 0)) (ctorType : c.type = .const m.former.index [.param 0]) :
+    b.recursive = false := by
+  obtain ⟨result,l,ps,is,pds,ids,minors,motiveDepth,majorDepth,shifted,terminal,motiveType,erasure,recursion,
+    opening,elim,nm,ne,nr,hrec,constructors,rec⟩ := family.shape
+  have uni : universes b.numUniverses b.large.toNat = [.param b.large.toNat] := by
+    simp [universes,hu]
+  have shift := opening.shift
+  rw [former,uni] at shift
+  have tele := opening.telescope
+  rw [linstSortParam shift] at tele
+  obtain ⟨hxs,_,_⟩ := NaturalGeneral.opensSort tele
+  obtain ⟨rfl,rfl⟩ := List.append_eq_nil_iff.mp hxs
+  have one : m.ctors.length = 1 := by rw [ctors]; rfl
+  obtain ⟨x,rfl⟩ : ∃ a, minors = [a] := List.length_eq_one_iff.mp (nm.trans one)
+  obtain ⟨e,rfl⟩ : ∃ a, erasure = [a] := List.length_eq_one_iff.mp (ne.trans one)
+  obtain ⟨r,rfl⟩ : ∃ a, recursion = [a] := List.length_eq_one_iff.mp (nr.trans one)
+  have cert := constructors 0 c x e r (by simp [ctors]) rfl rfl rfl
+  obtain ⟨_,shC,fieldsC,pdsC,domsC,riC,hypsC,callsC,walkedC,rfC,minorDepth,minorType,sortsC,openC,_,fieldsRC,_,_⟩ := cert
+  have shiftC := openC.shift
+  rw [ctorType,uni] at shiftC
+  have teleC := openC.telescope
+  rw [linstConstParam shiftC] at teleC
+  obtain ⟨hxsC,hdsC,_⟩ := NaturalGeneral.opensConstRaw teleC
+  have fieldsNeq : fieldsC = [] := by simpa using hxsC
+  subst fieldsNeq
+  have domsNeq : domsC = [] := (by simpa using hdsC : pdsC = [] ∧ domsC = []).2
+  subst domsNeq
+  have flag := recFieldsFlag fieldsRC (by simp)
+  rw [hrec]
+  simp [flag]
+
+
+theorem pprodFlag {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b : Block} {m : Member}
+    {c : Constructor}
+    (family : RecursiveMember roles ann before b m) (ctors : m.ctors = [c])
+    (hu : b.numUniverses = 2) (hp : b.numParams = 2)
+    (former : m.former.type = pprodFormer) (ctorType : c.type = pprodCtor m.former.index) :
+    b.recursive = false := by
+  obtain ⟨result,l,ps,is,pds,ids,minors,motiveDepth,majorDepth,shifted,terminal,motiveType,erasure,recursion,
+    opening,elim,nm,ne,nr,hrec,constructors,rec⟩ := family.shape
+  have uni : universes b.numUniverses b.large.toNat = [.param b.large.toNat,.param (b.large.toNat+1)] := by
+    rw [hu]; rfl
+  have shift := opening.shift
+  rw [former,uni] at shift
+  have tele := opening.telescope
+  rw [linstPProdFormer shift] at tele
+  obtain ⟨dA,dB,hxs,_,hterm⟩ := opensPair tele opening.resultSort
+  have indices : is = [] := by
+    have len := congrArg List.length hxs
+    simp only [List.length_append,opening.paramCount,hp] at len
+    exact List.eq_nil_of_length_eq_zero (by simpa using len)
+  subst indices
+  have hps : ps = [.fvar dA (.sort (.param b.large.toNat)),.fvar dB (.sort (.param (b.large.toNat+1)))] := by
+    simpa using hxs
+  subst hps
+  have one : m.ctors.length = 1 := by rw [ctors]; rfl
+  obtain ⟨x,rfl⟩ : ∃ a, minors = [a] := List.length_eq_one_iff.mp (nm.trans one)
+  obtain ⟨e,rfl⟩ : ∃ a, erasure = [a] := List.length_eq_one_iff.mp (ne.trans one)
+  obtain ⟨r,rfl⟩ : ∃ a, recursion = [a] := List.length_eq_one_iff.mp (nr.trans one)
+  have cert := constructors 0 c x e r (by simp [ctors]) rfl rfl rfl
+  obtain ⟨_,shC,fieldsC,pdsC,domsC,riC,hypsC,callsC,walkedC,rfC,minorDepth,minorType,sortsC,openC,_,fieldsRC,_,_⟩ := cert
+  have shiftC := openC.shift
+  rw [ctorType,uni] at shiftC
+  have teleC := openC.telescope
+  rw [linstPProdCtor shiftC] at teleC
+  obtain ⟨d1,X1,d2,X2,d3,d4,hxsC,hdsC,_⟩ := opensMk teleC (appsNotPi rfl _)
+  have len2 : pdsC.length = 2 := openC.paramCount
+  obtain ⟨p1,p2,rfl⟩ : ∃ p1 p2, pdsC = [p1,p2] := by
+    match pdsC, len2 with
+    | [a,b], _ => exact ⟨a,b,rfl⟩
+  simp only [List.cons_append,List.nil_append,List.cons.injEq] at hdsC
+  obtain ⟨_,_,hd⟩ := hdsC
+  subst hd
+  have flag := recFieldsFlag fieldsRC (by
+    intro d hd
+    simp only [List.mem_cons,List.mem_nil_iff,or_false] at hd
+    rcases hd with rfl | rfl <;> exact ⟨_,_,rfl⟩)
+  rw [hrec]
+  simp [flag]
+
+
+theorem ofNatFlag {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b : Block} {m : Member}
+    {c : Constructor} {nt : Nat}
+    (family : RecursiveMember roles ann before b m) (ctors : m.ctors = [c])
+    (hu : b.numUniverses = 1) (hp : b.numParams = 2)
+    (former : m.former.type = ofNatFormer nt) (ctorType : c.type = ofNatCtor nt m.former.index) :
+    b.recursive = false := by
+  obtain ⟨result,l,ps,is,pds,ids,minors,motiveDepth,majorDepth,shifted,terminal,motiveType,erasure,recursion,
+    opening,elim,nm,ne,nr,hrec,constructors,rec⟩ := family.shape
+  have uni : universes b.numUniverses b.large.toNat = [.param b.large.toNat] := by
+    simp [universes,hu]
+  have shift := opening.shift
+  rw [former,uni] at shift
+  have tele := opening.telescope
+  rw [linstOfNatFormer shift] at tele
+  obtain ⟨dA,dN,hxs,_,hterm⟩ := opensOfNatFormer tele opening.resultSort
+  have indices : is = [] := by
+    have len := congrArg List.length hxs
+    simp only [List.length_append,opening.paramCount,hp] at len
+    exact List.eq_nil_of_length_eq_zero (by simpa using len)
+  subst indices
+  have hps : ps = [.fvar dA (.sort (.succ (.param b.large.toNat))),.fvar dN (.const nt [])] := by
+    simpa using hxs
+  subst hps
+  have one : m.ctors.length = 1 := by rw [ctors]; rfl
+  obtain ⟨x,rfl⟩ : ∃ a, minors = [a] := List.length_eq_one_iff.mp (nm.trans one)
+  obtain ⟨e,rfl⟩ : ∃ a, erasure = [a] := List.length_eq_one_iff.mp (ne.trans one)
+  obtain ⟨r,rfl⟩ : ∃ a, recursion = [a] := List.length_eq_one_iff.mp (nr.trans one)
+  have cert := constructors 0 c x e r (by simp [ctors]) rfl rfl rfl
+  obtain ⟨_,shC,fieldsC,pdsC,domsC,riC,hypsC,callsC,walkedC,rfC,minorDepth,minorType,sortsC,openC,_,fieldsRC,_,_⟩ := cert
+  have shiftC := openC.shift
+  rw [ctorType,uni] at shiftC
+  have teleC := openC.telescope
+  rw [linstOfNatCtor shiftC] at teleC
+  obtain ⟨d1,X1,d2,X2,d3,hxsC,hdsC,_⟩ := opensOfNatMk teleC (appsNotPi rfl _)
+  have len2 : pdsC.length = 2 := openC.paramCount
+  obtain ⟨p1,p2,rfl⟩ : ∃ p1 p2, pdsC = [p1,p2] := by
+    match pdsC, len2 with
+    | [a,b], _ => exact ⟨a,b,rfl⟩
+  simp only [List.cons_append,List.nil_append,List.cons.injEq] at hdsC
+  obtain ⟨_,_,hd⟩ := hdsC
+  subst hd
+  have flag := recFieldsFlag fieldsRC (by
+    intro d hd
+    simp only [List.mem_cons,List.mem_nil_iff,or_false] at hd
+    rcases hd with rfl | rfl <;> exact ⟨_,_,rfl⟩)
+  rw [hrec]
+  simp [flag]
+
+/-- The PUnit block admitted by any family arm is nonrecursive. -/
+theorem punitNonrecursive {roles : Roles} {ann : Nat → Option Nat} {before after : Context} {b : Block}
+    {m : Member} {c : Constructor}
+    (step : FamilyStep roles ann before b after) (one : b.members = [m])
+    (ctors : m.ctors = [c]) (hu : b.numUniverses = 1) (hp : b.numParams = 0)
+    (former : m.former.type = .sort (.param 0)) (ctorType : c.type = .const m.former.index [.param 0]) :
+    b.recursive = false := by
+  cases step with
+  | nonrecursive m' family => exact family.nonrecursive
+  | empty m' family => exact family.nonrecursive
+  | direct m' family => exact family.nonrecursive
+  | recursive m' family =>
+    obtain rfl : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    exact punitFlag family ctors hu hp former ctorType
+  | directRecursive m' family =>
+    obtain rfl : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    obtain ⟨l,_,_,sort,pz,_⟩ := family.shape
+    rw [former] at sort
+    obtain rfl := (Expr.sort.inj sort)
+    rcases pz with ⟨pos,_⟩ | ⟨zero,_⟩
+    · cases pos
+    · cases zero
+  | «mutual» _ family =>
+    have := family.several
+    rw [one] at this
+    simp at this
+
+/-- The PProd block admitted by any family arm is nonrecursive. -/
+theorem pprodNonrecursive {roles : Roles} {ann : Nat → Option Nat} {before after : Context} {b : Block}
+    {m : Member} {c : Constructor}
+    (step : FamilyStep roles ann before b after) (one : b.members = [m])
+    (ctors : m.ctors = [c]) (hu : b.numUniverses = 2) (hp : b.numParams = 2)
+    (former : m.former.type = pprodFormer) (ctorType : c.type = pprodCtor m.former.index) :
+    b.recursive = false := by
+  cases step with
+  | nonrecursive m' family => exact family.nonrecursive
+  | empty m' family => exact family.nonrecursive
+  | direct m' family => exact family.nonrecursive
+  | recursive m' family =>
+    obtain rfl : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    exact pprodFlag family ctors hu hp former ctorType
+  | directRecursive m' family =>
+    have := family.noParams
+    rw [hp] at this
+    exact absurd this (by decide)
+  | «mutual» _ family =>
+    have := family.several
+    rw [one] at this
+    simp at this
+
+/-- The OfNat block admitted by any family arm is nonrecursive. -/
+theorem ofNatNonrecursive {roles : Roles} {ann : Nat → Option Nat} {before after : Context} {b : Block}
+    {m : Member} {c : Constructor} {nt : Nat}
+    (step : FamilyStep roles ann before b after) (one : b.members = [m])
+    (ctors : m.ctors = [c]) (hu : b.numUniverses = 1) (hp : b.numParams = 2)
+    (former : m.former.type = ofNatFormer nt) (ctorType : c.type = ofNatCtor nt m.former.index) :
+    b.recursive = false := by
+  cases step with
+  | nonrecursive m' family => exact family.nonrecursive
+  | empty m' family => exact family.nonrecursive
+  | direct m' family => exact family.nonrecursive
+  | recursive m' family =>
+    obtain rfl : m' = m := List.singleton_inj.mp (family.single.symm.trans one)
+    exact ofNatFlag family ctors hu hp former ctorType
+  | directRecursive m' family =>
+    have := family.noParams
+    rw [hp] at this
+    exact absurd this (by decide)
+  | «mutual» _ family =>
+    have := family.several
+    rw [one] at this
+    simp at this
+
 end VLean.TermAdmission.StructuralShape
