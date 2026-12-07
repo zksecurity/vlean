@@ -1,3 +1,4 @@
+import Proof.Families.EquationClosure
 import Proof.Families.Equality
 import Proof.TermAdmission.PublicSoundnessBridge
 import Proof.TermAdmission.PublicAxiomCorollaries
@@ -277,10 +278,7 @@ theorem admission (roles : Roles) (ann : Nat → Option Nat) (Γ : Context) :
     change e ∈ [formerEntry,constructorEntry,recursorEntry] at he
     simp only [List.mem_cons,List.mem_nil_iff,or_false] at he
     rcases he with rfl | rfl | rfl <;> exact ⟨rfl,rfl,by decide⟩
-  · intro c hc
-    change c ∈ [constructor] at hc
-    obtain rfl := List.mem_singleton.mp hc
-    exact ⟨rfl,rfl,by decide⟩
+  · exact (certified roles ann (withColumns Γ block roles)).bodies
 
 /-! The point `Classical.choice.{u} (α : Sort u) : Nonempty α → α` at slot 23. -/
 
