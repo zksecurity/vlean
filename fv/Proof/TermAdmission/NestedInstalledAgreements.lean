@@ -291,4 +291,72 @@ theorem recursorK_agreement {roles ann c p shadow layout aux after} {n : Names} 
     rw [this] at hK
     cases hK
 
+
+theorem former_newIdx {p : PublicBlock} {m : Member} (hm : m ∈ p.original.members) :
+    NewIdx p m.former.index := by
+  obtain ⟨i,hi⟩ := List.getElem?_of_mem hm
+  exact .inl ⟨⟨m.former,.former i,p.original.numUniverses⟩,
+    List.mem_append_left _ (List.mem_append_left _ (List.mem_map.mpr
+      ⟨(m,i),List.mk_mem_zipIdx_iff_getElem?.mpr hi,rfl⟩)),rfl⟩
+
+theorem ctor_newIdx {p : PublicBlock} {m : Member} {d : Constructor} (hm : m ∈ p.original.members)
+    (hd : d ∈ m.ctors) : NewIdx p d.index := by
+  obtain ⟨i,hi⟩ := List.getElem?_of_mem hm
+  obtain ⟨j,hj⟩ := List.getElem?_of_mem hd
+  exact .inl ⟨⟨d.toConstant,.ctor i j,p.original.numUniverses⟩,
+    List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.mpr
+      ⟨(m,i),List.mk_mem_zipIdx_iff_getElem?.mpr hi,List.mem_map.mpr
+        ⟨(d,j),List.mk_mem_zipIdx_iff_getElem?.mpr hj,rfl⟩⟩)),rfl⟩
+
+/-- The published constructor facts come only from the block when they concern its constructors. -/
+theorem recursor_lookups {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
+    (cert : Certificate roles ann c p shadow layout aux after)
+    (old : Agreements c.before.1 c.before.2 n E₀) (owners : OwnersTyped c.before)
+    (keep : Keeps E₀ E) (stored : StoredNested n E p)
+    (unique : ∀ m ∈ p.original.members, ∀ d ∈ m.ctors, ∀ m' ∈ p.original.members, ∀ d' ∈ m'.ctors,
+      d.index = d'.index → d = d') :
+    let A := p.published (markPrivate c.before c.hidden) roles
+    (∀ r pre i q, A.1.kind r = .recursorSlot → A.1.recData r pre i q →
+      ∃ cv isK rules, E.find? (n.constant r) = some (.recInfo cv (pre + i) pre isK rules)) ∧
+    (∀ k c' j np nf q, A.1.kind k = .ctorSlot → A.2.toDeclarations.ctorOf k c' j →
+      A.2.toDeclarations.ctorData k np nf q →
+      ∃ cv nf', E.find? (n.constant k) = some (.ctorInfo cv np nf' (n.constant c'))) ∧
+    (∀ k c' j, A.2.toDeclarations.ctorOf k c' j →
+      ∃ cv caps, E.find? (n.constant c') = some (.indInfo cv caps)) := by
+  intro A
+  let B := markPrivate c.before c.hidden
+  refine ⟨?_,?_,?_⟩
+  · intro r pre i q hk data
+    rcases (FamilySoundness.NestedPublicLookups.published_recData p B roles r pre i q).mp data with
+      data | data
+    · have hold : HasType c.before r := owners.recData r pre i q data
+      have cols := published_old_columns p B roles (old_not_new cert hold)
+      obtain ⟨cv,isK,rules,hit⟩ := old.recursor.recLookup r pre i q (cols.1 ▸ hk) data
+      exact ⟨cv,isK,rules,keep _ _ hit⟩
+    · exact FamilySoundness.NestedPublicLookups.recData_new stored data
+  · intro k c' j np nf q hk link data
+    rcases (FamilySoundness.NestedPublicLookups.published_ctorOf p B roles k c' j).mp link with
+      link | ⟨m,hm,d,hd,rfl,rfl⟩
+    · have hold : HasType c.before k := (owners.ctorOf k c' j link).1
+      have cols := published_old_columns p B roles (old_not_new cert hold)
+      rcases (FamilySoundness.NestedPublicLookups.published_ctorData p B roles k np nf q).mp data with
+        data | ⟨m,hm,d,hd,hidx,_⟩
+      · obtain ⟨cv,nf',hit⟩ := old.recursor.ctorLookup k c' j np nf q (cols.1 ▸ hk) link data
+        exact ⟨cv,nf',keep _ _ hit⟩
+      · exact absurd (hidx ▸ ctor_newIdx hm hd) (old_not_new cert hold)
+    · obtain ⟨cv,hit⟩ := FamilySoundness.NestedPublicLookups.ctor_new stored unique ⟨m,hm,d,hd,rfl,rfl⟩ (by
+        rcases (FamilySoundness.NestedPublicLookups.published_ctorData p B roles d.index np nf q).mp data with
+          data | data
+        · exact absurd (ctor_newIdx hm (List.mem_of_getElem? hd)) (old_not_new cert (owners.ctorData _ _ _ _ data))
+        · exact data)
+      exact ⟨cv,nf,hit⟩
+  · intro k c' j link
+    rcases (FamilySoundness.NestedPublicLookups.published_ctorOf p B roles k c' j).mp link with
+      link | ⟨m,hm,d,hd,rfl,rfl⟩
+    · obtain ⟨cv,caps,hit⟩ := old.recursor.familyLookup k c' j link
+      exact ⟨cv,caps,keep _ _ hit⟩
+    · obtain ⟨i,hi⟩ := List.getElem?_of_mem hm
+      obtain ⟨cv,caps,hit,_⟩ := stored.formers i m hi
+      exact ⟨cv,caps,hit⟩
+
 end VLean.TermAdmission.NestedAgreements
