@@ -6,7 +6,7 @@ The fixed public syntax of the nested certificate witness. The prior
 UserList family occupies slots 0–3. Rose, node, rec and rec_1 occupy 4–7.
 Universe parameter 0 of each Rose recursor is its motive level.
 -/
-import Spec.Rules.Families.Nested
+import Proof.Families.NestedDraft
 import Spec.TermAdmission.Admitted
 
 set_option autoImplicit false
