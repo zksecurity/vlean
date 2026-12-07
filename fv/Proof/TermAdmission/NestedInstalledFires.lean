@@ -1,5 +1,6 @@
 import Proof.TermAdmission.NestedInstalledAgreements
 import Proof.Families.NestedFireComparands
+import Proof.TermAdmission.NestedFireOrigin
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.NestedFires
@@ -164,5 +165,47 @@ theorem domain_agreement {roles ann c p shadow layout aux after} {n : Names} {E�
       exact recFireComparands_plain (hf.trans h) major hlen hcl hnp hs hfn0 hargs0 hres hfn
     · exact FamilySoundness.NestedFireComparands.recFireComparands_nested_of_reads inst.wf hr hreads hrl
         (hf.trans h) hc major hlen hcl hres hfn
+
+/-- **The level counts of the non-plain rules**, from the accepted run: a `.nested` rule's levels are
+those of its container's stored family, which the rule's constructor concludes in. A recursor never
+fires `.levels`. -/
+theorem fire_levels {n E₀ E p shape} (inst : Installed n E₀ E p shape) (keep : Keeps E₀ E) :
+    FireLevels n E p := by
+  intro x hx cv mi rp ik rs hfind rl hrl lvls hfire cvC np nf C hctor cvT caps hT
+  obtain ⟨rc, hrc, hfind'⟩ := rec_of_mem inst hx
+  have e := Option.some.inj (hfind.symm.trans hfind')
+  have e5 : rs = rc.rules.map ({ · with fire := ConLeche.recFire shape rc }) := by injection e
+  obtain ⟨rl', hrl', hrleq⟩ := List.mem_map.mp (e5 ▸ hrl)
+  have hf : rl.fire = ConLeche.recFire shape rc := by rw [← hrleq]
+  have hctor' : rl'.ctor = rl.ctor := by rw [← hrleq]
+  obtain ⟨pins, h⟩ : ∃ pins, rl.fire = .nested lvls pins := by
+    rcases hfire with h | h
+    · exact h
+    · exfalso
+      rcases recFire_cases shape rc with h' | ⟨l, ps, h'⟩
+      · rw [hf, h'] at h; exact nomatch h
+      · rw [hf, h'] at h; exact nomatch h
+  obtain ⟨C₀, cv₀, caps₀, hC₀, hlen, hrules⟩ :=
+    FireOrigin.fire_origin (ConLeche.readBlock_declared inst.read) inst.run rc hrc lvls pins (hf ▸ h)
+  obtain ⟨cvC', np', nf', T', bs, body, us, hc₀, hs, hg⟩ := hrules rl' hrl'
+  rw [hctor'] at hc₀
+  have hc₁ := keep _ _ hc₀
+  rw [hctor] at hc₁
+  obtain ⟨rfl, rfl, rfl, rfl⟩ := ConLeche.ConstantInfo.ctorInfo.inj (Option.some.inj hc₁)
+  have mem : ConLeche.ConstantInfo.ctorInfo cvC np nf C ∈ E.consts := by
+    unfold ConLeche.Env.find? at hctor
+    exact List.mem_of_find?_eq_some hctor
+  obtain ⟨us', hus'⟩ := inst.wf.ctors _ mem cvC np nf C rfl
+  have hbody : ConLeche.Expr.mkAppN (.const C₀ us) body.getAppArgs = body := by
+    have := ConLeche.Expr.mkAppN_getApp body
+    rwa [hg] at this
+  rw [← hbody] at hs
+  have hpr := ConLeche.piResult_getAppFn_of_stripPis (np + nf) hs
+  rw [hpr] at hus'
+  obtain ⟨rfl, -⟩ := ConLeche.Expr.const.inj hus'
+  have hC₁ := keep _ _ hC₀
+  rw [hT] at hC₁
+  obtain ⟨rfl, -⟩ := ConLeche.ConstantInfo.indInfo.inj (Option.some.inj hC₁)
+  exact hlen
 
 end VLean.TermAdmission.NestedFires

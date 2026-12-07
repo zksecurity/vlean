@@ -84,15 +84,13 @@ theorem rolesNone_of_unprotected {h : Reserved.History} {p : PublicBlock}
 /-- The residual facts about an accepted nested installation that the checker's acceptance and
 the certificate do not yet supply to the published agreements. Each is a named obligation:
 `nIdx` and `recursive` are the recogniser's readings of index counts and the recursive flag,
-`fire` is the level count of a non-plain
-rule, and `plain` is the exact reading of a plain rule's major binder in the stored recursor type. -/
+and `plain` is the exact reading of a plain rule's major binder in the stored recursor type. -/
 structure NestedResiduals {roles : Roles} {ann c p shadow layout aux after} (n : Names) (E : Env)
     (shape : BlockShape)
     (cert : Certificate roles ann c p shadow layout aux after) : Prop where
   rolesNone : ∀ e ∈ p.original.entries, roles p.original e.position = none
   nIdx : shape.members.map (·.nIdx) = p.original.members.map (·.numIndices)
   recursive : ConLeche.blockIsRec shape = p.original.recursive
-  fire : NestedAgreements.FireLevels n E p
   plain : NestedFires.PlainMajor n E p
 
 /-- Extend the complete history invariant by an accepted nested installation: its agreements are
@@ -123,12 +121,12 @@ theorem HistoryModel.nestedExtensionOfAccepted {V : Type _} [ConLeche.SetTheory 
   have inst : NestedAgreements.Installed n s.env E p shape :=
     ⟨hread,VLean.FamilySoundness.NestedCheckedInstall.aligned hread parsed,pushes,tables,
       s.interprets.2.1,cert.indices_nodup.1,res.nIdx,res.recursive,fresh.1,
-      ConLeche.Semantics.blockRun_envWF s.model.wf run,fires,
+      ConLeche.Semantics.blockRun_envWF s.model.wf run,run,fires,
       VLean.FamilySoundness.NestedFireComparands.recReads_of_accepted accepted hread⟩
   have ag : Agreements after.1 after.2 n E :=
     NestedAgreements.nested_agreements cert res.rolesNone s.agreements (owned prev).1
       (NestedAgreements.ctorArity_admits prev) keep stored inst (NestedAgreements.rule_keys cert prev sources)
-      res.fire (NestedFires.domain_agreement cert s.agreements (owned prev).1 keep inst res.plain)
+      (NestedFires.fire_levels inst keep) (NestedFires.domain_agreement cert s.agreements (owned prev).1 keep inst res.plain)
   have old := keep.interprets agree s.references s.interprets
   refine ⟨⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,keep,agree⟩,
     stored,reads m.normalize⟩
