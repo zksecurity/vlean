@@ -1018,4 +1018,45 @@ theorem nested_agreements {roles ann c p shadow layout aux after} {n : Names} {E
     ⟨recData,ctorL,familyL,item_agreement cert old owners keep stored arity inst.inj keys fire⟩,
     domain,recursorK_agreement cert old owners keep,lift,ind⟩
 
+
+/-! ## Distinct rule keys -/
+
+theorem nodup_of_inj_at {α β : Type} (f : α → β) :
+    ∀ (l : List α), (∀ (j j' : Nat) (x y : α), l[j]? = some x → l[j']? = some y → f x = f y → j = j') →
+      (l.map f).Nodup
+  | [], _ => List.nodup_nil
+  | a :: l, h => by
+    simp only [List.map_cons,List.nodup_cons]
+    refine ⟨?_,nodup_of_inj_at f l fun j j' x y hx hy e => ?_⟩
+    · intro mem
+      obtain ⟨y,hy,e⟩ := List.mem_map.mp mem
+      obtain ⟨j,hj⟩ := List.getElem?_of_mem hy
+      have := h 0 (j + 1) a y rfl (by simpa using hj) e.symm
+      omega
+    · have := h (j + 1) (j' + 1) x y (by simpa using hx) (by simpa using hy) e
+      omega
+
+theorem block_ctor_nodup (b : Block) (nd : (b.entries.map (·.constant.index)).Nodup)
+    {m : Member} (hm : m ∈ b.members) : (m.ctors.map (·.index)).Nodup := by
+  obtain ⟨i,hi⟩ := List.getElem?_of_mem hm
+  apply nodup_of_inj_at
+  intro j j' x y hx hy e
+  have mem {d : Constructor} {j : Nat} (hj : m.ctors[j]? = some d) :
+      (⟨d.toConstant,.ctor i j,b.numUniverses⟩ : Entry) ∈ b.entries :=
+    List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.mpr
+      ⟨(m,i),List.mk_mem_zipIdx_iff_getElem?.mpr hi,List.mem_map.mpr
+        ⟨(d,j),List.mk_mem_zipIdx_iff_getElem?.mpr hj,rfl⟩⟩))
+  have same := unique_of_nodup_map (·.constant.index) _ nd _ (mem hx) _ (mem hy) e
+  have pos := congrArg Entry.position same
+  simp only [Position.ctor.injEq] at pos
+  exact pos.2
+
+theorem sublist_flatMap {α β : Type} (f : α → List β) :
+    ∀ (l : List α) {x : α}, x ∈ l → (f x).Sublist (l.flatMap f)
+  | [], _, h => nomatch h
+  | a :: l, x, h => by
+    rcases List.mem_cons.mp h with rfl | h
+    · exact List.sublist_append_left _ _
+    · exact (sublist_flatMap f l h).trans (List.sublist_append_right _ _)
+
 end VLean.TermAdmission.NestedAgreements
