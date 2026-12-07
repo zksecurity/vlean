@@ -324,4 +324,114 @@ theorem sourceView (n0 : Names) {ds : List Declaration} {Γ : Context} (h : Admi
   · rw [cv]; exact formals_length u
   · rw [cv]; rfl
 
+/-! ## Where a record comes from -/
+
+/-- The block `b` is a family of the history or the original of one of its nested blocks. -/
+def Origin (ds : List Declaration) (b : Block) : Prop :=
+  Declaration.family b ∈ ds ∨ ∃ p, Declaration.nested p ∈ ds ∧ p.original = b
+
+theorem find_source (n0 : Names) (ds : List Declaration) (k : ConLeche.Name) :
+    (sourceEnv n0 ds).find? k = (sourceRecords n0 ds).find? (·.name == k) := rfl
+
+theorem record_mem_of_origin (n0 : Names) {ds : List Declaration} {b : Block}
+    (o : Origin ds b) {e : Entry} (he : e ∈ b.entries) :
+    entryRecord n0 b e ∈ sourceRecords n0 ds := by
+  rcases o with fam | ⟨p, mem, rfl⟩
+  · exact List.mem_flatMap.mpr ⟨_, fam, List.mem_map_of_mem he⟩
+  · exact List.mem_flatMap.mpr ⟨_, mem, List.mem_append_left _ (List.mem_map_of_mem he)⟩
+
+theorem mem_records (n0 : Names) {ds : List Declaration} {ci : ConLeche.ConstantInfo}
+    (h : ci ∈ sourceRecords n0 ds) :
+    (∃ b e, Origin ds b ∧ e ∈ b.entries ∧ ci = entryRecord n0 b e) ∨ ∃ cv, ci = .thmInfo cv := by
+  obtain ⟨d, hd, hci⟩ := List.mem_flatMap.mp h
+  cases d with
+  | point d =>
+    right
+    simp only [declRecords, List.mem_singleton] at hci
+    exact ⟨_, hci⟩
+  | quotient q =>
+    right
+    simp only [declRecords, List.mem_singleton] at hci
+    exact ⟨_, hci⟩
+  | family b =>
+    left
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hci
+    exact ⟨b, e, Or.inl hd, he, rfl⟩
+  | nested p =>
+    simp only [declRecords, List.mem_append] at hci
+    rcases hci with hci | hci
+    · left
+      obtain ⟨e, he, rfl⟩ := List.mem_map.mp hci
+      exact ⟨p.original, e, Or.inr ⟨p, hd, rfl⟩, he, rfl⟩
+    · right
+      obtain ⟨a, _, rfl⟩ := List.mem_map.mp hci
+      exact ⟨_, rfl⟩
+
+theorem entryRecord_former (n0 : Names) (b : Block) {i : Nat} {m : Member}
+    (hm : b.members[i]? = some m) :
+    entryRecord n0 b ⟨m.former, .former i, b.numUniverses⟩ =
+      .indInfo (cvOf n0 m.former.index b.numUniverses m.former.type) (formerCaps n0 b m) := by
+  simp [entryRecord, hm]
+
+theorem entryRecord_ctor (n0 : Names) (b : Block) {i j : Nat} {m : Member} {k : Constructor}
+    (hm : b.members[i]? = some m) (hk : m.ctors[j]? = some k) :
+    entryRecord n0 b ⟨k.toConstant, .ctor i j, b.numUniverses⟩ =
+      .ctorInfo (cvOf n0 k.index b.numUniverses k.type) b.numParams k.numFields
+        (n0.constant m.former.index) := by
+  simp [entryRecord, hm, hk]
+
+theorem entryRecord_rec (n0 : Names) (b : Block) (i : Nat) (m : Member) :
+    entryRecord n0 b ⟨m.recursor, .recursor i, b.numUniverses + b.large.toNat⟩ =
+      .thmInfo (cvOf n0 m.recursor.index (b.numUniverses + b.large.toNat) m.recursor.type) := by
+  simp [entryRecord]
+
+theorem source_former (n0 : Names) {ds : List Declaration} {ci : ConLeche.ConstantInfo}
+    (h : ci ∈ sourceRecords n0 ds) {cv : ConLeche.ConstantVal} {caps : ConLeche.IndCaps}
+    (eq : ci = .indInfo cv caps) :
+    ∃ (b : Block) (i : Nat) (m : Member), Origin ds b ∧ b.members[i]? = some m ∧
+      cv = cvOf n0 m.former.index b.numUniverses m.former.type ∧ caps = formerCaps n0 b m := by
+  subst eq
+  rcases mem_records n0 h with ⟨b, e, o, he, eq⟩ | ⟨cv', eq⟩
+  · rcases entry_cases he with ⟨i, m, hm, rfl⟩ | ⟨i, j, m, k, hm, hk, rfl⟩ | ⟨i, m, hm, rfl⟩
+    · rw [entryRecord_former n0 b hm] at eq
+      cases eq
+      exact ⟨b, i, m, o, hm, rfl, rfl⟩
+    · rw [entryRecord_ctor n0 b hm hk] at eq; cases eq
+    · rw [entryRecord_rec n0 b i m] at eq; cases eq
+  · cases eq
+
+theorem source_ctor (n0 : Names) {ds : List Declaration} {ci : ConLeche.ConstantInfo}
+    (h : ci ∈ sourceRecords n0 ds) {cv : ConLeche.ConstantVal} {np nf : Nat} {parent : ConLeche.Name}
+    (eq : ci = .ctorInfo cv np nf parent) :
+    ∃ (b : Block) (i j : Nat) (m : Member) (k : Constructor), Origin ds b ∧ b.members[i]? = some m ∧ m.ctors[j]? = some k ∧
+      cv = cvOf n0 k.index b.numUniverses k.type ∧ np = b.numParams ∧ nf = k.numFields ∧
+      parent = n0.constant m.former.index := by
+  subst eq
+  rcases mem_records n0 h with ⟨b, e, o, he, eq⟩ | ⟨cv', eq⟩
+  · rcases entry_cases he with ⟨i, m, hm, rfl⟩ | ⟨i, j, m, k, hm, hk, rfl⟩ | ⟨i, m, hm, rfl⟩
+    · rw [entryRecord_former n0 b hm] at eq; cases eq
+    · rw [entryRecord_ctor n0 b hm hk] at eq
+      cases eq
+      exact ⟨b, i, j, m, k, o, hm, hk, rfl, rfl, rfl, rfl⟩
+    · rw [entryRecord_rec n0 b i m] at eq; cases eq
+  · cases eq
+
+/-! ## (b) The constructors resolve -/
+
+theorem constructorsResolve (n0 : Names) (inj : ∀ i j, n0.constant i = n0.constant j → i = j)
+    {ds : List Declaration} {Γ : Context} (h : Admits ds Γ) :
+    ConstructorsResolve (sourceEnv n0 ds).find? := by
+  intro key cv caps hfind k hk
+  have mem := find_mem hfind
+  obtain ⟨b, i, m, o, hm, -, rfl⟩ := source_former n0 mem rfl
+  simp only [formerCaps, List.mem_map] at hk
+  obtain ⟨c, hc, rfl⟩ := hk
+  obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp hc
+  have recd := record_mem_of_origin n0 o (ctor_entry hm hj)
+  rw [entryRecord_ctor n0 b hm hj] at recd
+  refine ⟨cvOf n0 c.index b.numUniverses c.type, b.numParams, c.numFields,
+    n0.constant m.former.index, ?_⟩
+  rw [find_source]
+  exact find_of_nodup _ (sourceRecords_nodup n0 inj h) _ recd
+
 end VLean.FamilySoundness.NestedSourceEnv
