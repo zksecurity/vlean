@@ -113,6 +113,26 @@ cmp experiments/nested-class-agreement/Counterexample.ndjson \
 SHA-256 of the byte-matched export is
 `e964d003e021c72165517e06e4e5aa2ec05ff867bc0966ac6159fbf80a8628f8`.
 
+The optional `AuxiliaryRules.lean` checks both auxiliary iota rules,
+each applied to the old constructor `W.mk`. Their selected minors
+return different naturals. After compiling `Counterexample.olean` as
+above, export the two theorems from `fv/`:
+
+```sh
+LEAN_PATH="$PWD/.lake/nested-audit" lean -o .lake/nested-audit/AuxiliaryRules.olean \
+  experiments/nested-class-agreement/AuxiliaryRules.lean
+LEAN_PATH="$PWD/.lake/nested-audit" "$exporter" AuxiliaryRules -- firstRule secondRule \
+  > .lake/nested-audit/AuxiliaryRules.ndjson
+for name in firstRule secondRule; do
+  ../target/release/examples/prove_closure .lake/nested-audit/AuxiliaryRules.ndjson \
+    "$name" ".lake/nested-audit/$name.proof"
+done
+```
+
+The two Rust proofs verified with zero imports and 19 admissions in the
+closure. These are computations in the exported declarations, not
+witnesses of the Lean admission draft.
+
 ## Consequence for the milestone
 
 The missing class agreement is **false** for this legitimate circuit
