@@ -1,6 +1,7 @@
 import Proof.Families.NestedCheckedInstall
 import Proof.TermAdmission.PublicNestedModel
 import Proof.TermAdmission.HistoryModel
+import Proof.TermAdmission.HistoryNames
 import Proof.Families.NestedPublicLookups
 import Proof.Families.NestedFireComparands
 import Proof.TermAdmission.Ownership
@@ -1058,5 +1059,94 @@ theorem sublist_flatMap {α β : Type} (f : α → List β) :
     rcases List.mem_cons.mp h with rfl | h
     · exact List.sublist_append_left _ _
     · exact (sublist_flatMap f l h).trans (List.sublist_append_right _ _)
+
+
+/-- The constructors of every member of an earlier source group have distinct indices. -/
+theorem source_ctors_nodup {prior : List Declaration} {Γ : Context} (prev : Admits prior Γ) :
+    ∀ g ∈ sourceGroups prior, ∀ m ∈ g.members, (m.ctors.map (·.index)).Nodup := by
+  have idx := indicesDistinct prev
+  have comp : ∀ d ∈ prior, (d.constants.map Prod.fst).Nodup := by
+    intro d hd
+    have : (historyEntries prior).map Prod.fst = prior.flatMap fun d => d.constants.map Prod.fst := by
+      simp [historyEntries,List.map_flatMap]
+    rw [this] at idx
+    exact (sublist_flatMap (fun d : Declaration => d.constants.map Prod.fst) prior hd).nodup idx
+  intro g hg m hm
+  obtain ⟨d,hd,hdg⟩ := List.mem_filterMap.mp hg
+  have viaBlock (b : Block) (nd : (b.entries.map (·.constant.index)).Nodup) (hgb : g = SourceGroup.ofBlock b) :
+      (m.ctors.map (·.index)).Nodup := by
+    subst hgb
+    obtain ⟨mm,hmm,rfl⟩ := List.mem_map.mp hm
+    simpa [List.map_map,Function.comp_def] using block_ctor_nodup b nd hmm
+  cases d with
+  | point _ => simp at hdg
+  | quotient _ => simp at hdg
+  | family b =>
+    have hgb : g = SourceGroup.ofBlock b := (Option.some.inj hdg).symm
+    apply viaBlock b _ hgb
+    have := comp _ hd
+    simpa [Declaration.constants,List.map_map,Function.comp_def] using this
+  | nested p' =>
+    have hgb : g = SourceGroup.ofBlock p'.original := (Option.some.inj hdg).symm
+    apply viaBlock p'.original _ hgb
+    have := comp _ hd
+    simp only [Declaration.constants,List.map_map,Function.comp_def,PublicBlock.constants,List.map_append] at this
+    exact (List.nodup_append.mp this).1
+
+
+/-- **The rule keys of a published recursor are distinct.** Original rules are the member's
+constructors; an auxiliary's rules read the constructor keys of its source member in order. -/
+theorem rule_keys {roles ann c p shadow layout aux after} {prior : List Declaration}
+    (cert : Certificate roles ann c p shadow layout aux after)
+    (prev : Admits prior c.before) (sources : c.sources = sourceGroups prior) :
+    ∀ x ∈ p.recursors, (x.rules.map (·.ctor)).Nodup := by
+  intro x hx
+  unfold PublicBlock.recursors at hx
+  rcases List.mem_append.mp hx with hx | hx
+  · obtain ⟨m,hm,rfl⟩ := List.mem_map.mp hx
+    have := block_ctor_nodup p.original (id_facts cert).1 hm
+    simpa [List.map_map,Function.comp_def] using this
+  · obtain ⟨t,ht⟩ := List.getElem?_of_mem hx
+    have tBound : t < aux.length := cert.count.1 ▸ (List.getElem?_eq_some_iff.mp ht).1
+    let a := aux[t]
+    have aAt : aux[t]? = some a := List.getElem?_eq_getElem tBound
+    obtain ⟨seen,origScan,copyScan⟩ := cert.compiled
+    obtain ⟨group,levels,args,params,copies,pre,post,j,s,eq,hk,hgroup,avail,hl,hargs,hloc,hcount,hs,hcopy,copyOne⟩ :=
+      (Compiled.origin ⟨seen,origScan,copyScan⟩ aAt).copyGroup
+    have src : a.source = s := copyOne.source
+    have shLen : a.shadow.ctors.length = s.ctors.length := copyOne.ctorCounts.2
+    have nd := source_ctors_nodup prev group (sources ▸ hgroup) s (List.mem_of_getElem? hs)
+    -- positions of the auxiliary recursor
+    have lenEq : c.originalShadows.length = p.original.members.length := by
+      have := origScan.length_eq
+      rw [cert.original] at this
+      exact this.symm
+    have recAt : p.recursors[p.original.members.length + t]? = some x := by
+      unfold PublicBlock.recursors
+      rw [List.getElem?_append_right (by simp),List.length_map]
+      simpa using ht
+    have sAt : shadow.members[p.original.members.length + t]? = some a.shadow := by
+      rw [cert.shadowMembers,List.getElem?_append_right (by omega),lenEq]
+      simp [aAt]
+    have keyAt : (ctorKeys p aux)[p.original.members.length + t]? = some (s.ctors.map (·.index)) := by
+      unfold ctorKeys
+      rw [List.getElem?_append_right (by simp),List.length_map]
+      simp [aAt,src]
+    have rd := cert.restored _ a.shadow x _ sAt recAt keyAt
+    have lenRules : x.rules.length = s.ctors.length := rd.count.trans shLen
+    have same : x.rules.map (·.ctor) = s.ctors.map (·.index) := by
+      apply List.ext_getElem?
+      intro j'
+      by_cases lt : j' < x.rules.length
+      · obtain ⟨item,hitem⟩ : ∃ item, x.rules[j']? = some item := ⟨_,List.getElem?_eq_getElem lt⟩
+        have ctorLt : j' < a.shadow.ctors.length := by omega
+        obtain ⟨k',hk'⟩ : ∃ k', a.shadow.ctors[j']? = some k' := ⟨_,List.getElem?_eq_getElem ctorLt⟩
+        have key := (rd.rules j' k' item hk' hitem).1
+        simpa [hitem] using key.symm
+      · have a1 : (x.rules.map (·.ctor))[j']? = none := by simp; omega
+        have a2 : (s.ctors.map (·.index))[j']? = none := by simp; omega
+        rw [a1,a2]
+    rw [same]
+    simpa using nd
 
 end VLean.TermAdmission.NestedAgreements
