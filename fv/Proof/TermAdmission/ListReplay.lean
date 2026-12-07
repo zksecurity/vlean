@@ -69,17 +69,18 @@ theorem ListCode.records {b m low high n} (code : ListCode b m low high n)
 /-- Replay an admitted List against the checker-verified records in the
 auxiliary environment. The family step supplies the raw recursor and its
 ordinary iota comparands. -/
-theorem replayListWith {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m low high}
+theorem replayListWith {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m low high base}
+    (keep : Keeps env base)
     (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
-    (s : HistoryModel V prior Γ (basisNames xs) a env) (earlier : Admits prior Γ)
+    (s : HistoryModel V prior Γ (auxiliaryNames xs base) a base) (earlier : Admits prior Γ)
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (new : NewNames prior (.family b))
     (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
     (matched : Reserved.blockMatches (canonical prior) b = true)
     (one : b.members = [m]) (ctors : m.ctors = [low,high])
     (former : m.former.name = listName) (nilName : low.name = listNilName)
     (consName : high.name = listConsName) (recName : m.recursor.name = listName.str "rec")
-    (generate : (∀ e ∈ b.entries, (basisNames xs).constant e.constant.index = e.constant.name) →
-      let n := basisNames xs
+    (generate : (∀ e ∈ b.entries, (auxiliaryNames xs base).constant e.constant.index = e.constant.name) →
+      let n := auxiliaryNames xs base
       replayFormer b m n = listFormer ∧
       (.ctorInfo (low.translate n (familyFormals b.numUniverses)) b.numParams low.numFields
         (n.constant m.former.index) : ConLeche.ConstantInfo) = listCtor ListFamily.nilCtor ∧
@@ -87,14 +88,14 @@ theorem replayListWith {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ
         (n.constant m.former.index) : ConLeche.ConstantInfo) = listCtor ListFamily.consCtor ∧
       indexedRecursorInfo b m n = listRec ∧ MajorReplay b m n) :
     Nonempty (s.Extension (.family b :: prior) Δ) := by
-  let n := basisNames xs
+  let n := auxiliaryNames xs base
   have allowed (e : Entry) (he : e ∈ b.entries) : e.constant.name ∈ pinNames := by
     rw [entriesSingle one] at he
     simp only [memberEntries,ctors,List.zipIdx_cons,List.zipIdx_nil,List.map_cons,List.map_nil,
       List.cons_append,List.nil_append,List.mem_cons,List.mem_nil_iff,or_false] at he
     rcases he with rfl | rfl | rfl | rfl <;>
       simp [pinNames,former,nilName,consName,recName]
-  have named := reservedFamilyNames hist suffix step matched env (fun e he => namesStored (allowed e he))
+  have named := reservedFamilyNames hist suffix step matched base (fun e he => extendedBasisName keep (namesStored (allowed e he)))
   obtain ⟨ft,lt,ht,rt,majors⟩ := generate named
   have fn : n.constant m.former.index = listName := (named _ (formerEntry one)).trans former
   have rn : n.constant m.recursor.index = listName.str "rec" := (named _ (recEntry one)).trans recName
@@ -102,31 +103,32 @@ theorem replayListWith {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ
     named _ (List.mem_append_left b.recursors (List.mem_append_right b.formers (ctorEntryAt one atCtor)))
   have reads : FamilyReads b m n s.env := by
     refine ⟨?_,?_,?_⟩
-    · rw [s.scope _ (fresh _ (formerEntry one)),fn,ft]; rfl
+    · rw [s.scope _ (fresh _ (formerEntry one)),fn,ft]; exact keep _ _ rfl
     · intro j
       have atCtor := List.getElem?_eq_getElem j.isLt
       have mem := List.mem_append_left b.recursors (List.mem_append_right b.formers (ctorEntryAt one atCtor))
       have vacant : Fresh Γ m.ctors[j].index := fresh _ mem
       rw [s.scope _ vacant]
-      change env.find? (n.constant m.ctors[j].index) = _
+      change base.find? (n.constant m.ctors[j].index) = _
       have key : n.constant m.ctors[j].index = m.ctors[j].name := cn atCtor
       rw [key]
       rcases j with ⟨(_ | _ | k),bound⟩
       · have eq : m.ctors[0] = low := by simp [ctors]
-        rw [Fin.getElem_fin,eq,nilName,lt]; rfl
+        rw [Fin.getElem_fin,eq,nilName,lt]; exact keep _ _ rfl
       · have eq : m.ctors[1] = high := by simp [ctors]
-        rw [Fin.getElem_fin,eq,consName,ht]; rfl
+        rw [Fin.getElem_fin,eq,consName,ht]; exact keep _ _ rfl
       · simp [ctors] at bound; omega
-    · rw [s.scope _ (fresh _ (recEntry one)),rn,rt]; rfl
+    · rw [s.scope _ (fresh _ (recEntry one)),rn,rt]; exact keep _ _ rfl
   have distinct : (b.entries.map (·.constant.index)).Nodup := by cases step <;> assumption
   have pinned : PinnedNames (.family b :: prior) n := fun _ _ key keep =>
     historyNamesOnPrefix hist suffix _ key (List.mem_append_left _ keep)
   exact replayMatchedExtension s earlier fresh new matched step one distinct allowed named
     (.inr (by simp [ctors])) reads majors pinned
 
-theorem replayListOfCode {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+theorem replayListOfCode {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m base}
+    (keep : Keeps env base)
     (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
-    (s : HistoryModel V prior Γ (basisNames xs) a env) (earlier : Admits prior Γ)
+    (s : HistoryModel V prior Γ (auxiliaryNames xs base) a base) (earlier : Admits prior Γ)
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (new : NewNames prior (.family b))
     (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
     (isRec : b.recursive = true) (member : m ∈ b.members) (name : m.former.name = listName)
@@ -153,10 +155,10 @@ theorem replayListOfCode {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ 
     subst member'
     obtain ⟨low,high,_,ctors,nilName,consName,code⟩ := generate m family.single name
     have rName := recName.trans (congrArg (·.str "rec") name)
-    apply replayListWith hist suffix s earlier fresh new (.recursive _ family idx decl recName types bodies)
+    apply replayListWith keep hist suffix s earlier fresh new (.recursive _ family idx decl recName types bodies)
       matched family.single ctors name nilName consName rName
     intro named
-    let n := basisNames xs
+    let n := auxiliaryNames xs base
     have ctor {j : Nat} {c : Constructor} (h : m.ctors[j]? = some c) : n.constant c.index = c.name :=
       named _ (List.mem_append_left b.recursors (List.mem_append_right b.formers (ctorEntryAt family.single h)))
     have lo : n.constant low.index = listNilName := (ctor (j := 0) (by rw [ctors]; rfl)).trans nilName
@@ -166,15 +168,16 @@ theorem replayListOfCode {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ 
     obtain ⟨frame⟩ := family.frame
     exact ⟨ft,lt,ht,rt,frame.comparands family.single n⟩
 
-theorem replayListExtension {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+theorem replayListAtExtension {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m base}
+    (keep : Keeps env base)
     (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
-    (s : HistoryModel V prior Γ (basisNames xs) a env) (earlier : Admits prior Γ)
+    (s : HistoryModel V prior Γ (auxiliaryNames xs base) a base) (earlier : Admits prior Γ)
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (new : NewNames prior (.family b))
     (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
     (isRec : b.recursive = true) (member : m ∈ b.members) (name : m.former.name = listName)
     (matched : Reserved.blockMatches (canonical prior) b = true) :
     Nonempty (s.Extension (.family b :: prior) Δ) := by
-  apply replayListOfCode hist suffix s earlier fresh new step isRec member name matched
+  apply replayListOfCode keep hist suffix s earlier fresh new step isRec member name matched
   intro m' one name'
   obtain ⟨low,high,idShape⟩ := ReservedListShape.listIdentity one name' new matched
   refine ⟨low,high,idShape.params,idShape.ctors,idShape.nilName,idShape.consName,?_⟩
@@ -197,5 +200,15 @@ theorem replayListExtension {V : Type _} [ConLeche.SetTheory V] {xs prior final 
       ReservedListShape.nilTypeAt,term,declarationNames,fn]; rfl
   · simp only [Constant.translate,idShape.consType,idShape.universes,
       ReservedListShape.consTypeAt,term,declarationNames,fn]; rfl
+
+theorem replayListExtension {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+    (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
+    (s : HistoryModel V prior Γ (basisNames xs) a env) (earlier : Admits prior Γ)
+    (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (new : NewNames prior (.family b))
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (isRec : b.recursive = true) (member : m ∈ b.members) (name : m.former.name = listName)
+    (matched : Reserved.blockMatches (canonical prior) b = true) :
+    Nonempty (s.Extension (.family b :: prior) Δ) :=
+  replayListAtExtension (fun _ _ h => h) hist suffix s earlier fresh new step isRec member name matched
 
 end VLean.TermAdmission.SmallBasis

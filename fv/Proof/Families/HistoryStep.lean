@@ -31,7 +31,7 @@ theorem extendPlainFamilyReads {V : Type _} [ConLeche.SetTheory V]
       AgreeOn before.env before.model.M m.M ∧ LfpCover m [] ∧
       CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
-      PinnedNames (.family b :: xs) n ∧ FamilyIotaReads m n b := by
+      PinnedNames (.family b :: xs) n ∧ FamilyIotaReads m n b ∧ KeepsTables before.env E := by
   have indexed := family
   have family := family.toPlain (indexFree member (by simp [family.single]))
   have inj : Function.Injective n.constant := fun _ _ => before.interprets.2.1 _ _
@@ -113,7 +113,7 @@ theorem extendPlainFamilyReads {V : Type _} [ConLeche.SetTheory V]
     simpa only [indexedRecursorInfo,recursorInfo,nf,Nat.add_zero] using inst.recursor
   have reads := frame.familyIotaReads indexed (types _ (formerEntry indexed.single)) cc
     (types _ (recEntry indexed.single)) n inj m old agF storeRec inst.constructor
-  exact ⟨E,m,keep.1,agree,cover,agreements,stores,keep.2,pinned,reads⟩
+  exact ⟨E,m,keep.1,agree,cover,agreements,stores,keep.2,pinned,reads,inst.tables⟩
 
 theorem extendPlainFamily {V : Type _} [ConLeche.SetTheory V]
     {xs Γ b member n a auxiliary roles annotations}
@@ -136,7 +136,7 @@ theorem extendPlainFamily {V : Type _} [ConLeche.SetTheory V]
       CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
       PinnedNames (.family b :: xs) n := by
-  obtain ⟨E,m,keep,agree,cover,ag,stores,fresh',pins,_⟩ :=
+  obtain ⟨E,m,keep,agree,cover,ag,stores,fresh',pins,_,_⟩ :=
     extendPlainFamilyReads before history family indices types bodies indexFree fresh rolesNone ordinary pinned
   exact ⟨E,m,keep,agree,cover,ag,stores,fresh',pins⟩
 

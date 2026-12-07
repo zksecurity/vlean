@@ -32,7 +32,7 @@ theorem extendDirectFamilyReads {V : Type _} [ConLeche.SetTheory V]
       AgreeOn before.env before.model.M m.M ∧ LfpCover m [] ∧
       CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
-      PinnedNames (.family b :: xs) n ∧ FamilyIotaReads m n b := by
+      PinnedNames (.family b :: xs) n ∧ FamilyIotaReads m n b ∧ KeepsTables before.env E := by
   have inj : Function.Injective n.constant := fun _ _ => before.interprets.2.1 _ _
   have owners := (owned history).1
   have closure := prefixReferences history before.model before.agreements before.interprets.2.2.1
@@ -104,7 +104,7 @@ theorem extendDirectFamilyReads {V : Type _} [ConLeche.SetTheory V]
     exact eq ▸ fresh e he)
   rw [columnsPublished Γ b roles] at agreements
   exact ⟨E,m,keep.1,agree,cover,agreements,stores,keep.2,pinned,
-    family.iotaReads m n inst.constructor inst.recursor⟩
+    family.iotaReads m n inst.constructor inst.recursor,inst.tables⟩
 
 /-- `extendDirectFamilyReads` without the semantic readings of the stored recursor rules. -/
 theorem extendDirectFamily {V : Type _} [ConLeche.SetTheory V]
@@ -126,7 +126,7 @@ theorem extendDirectFamily {V : Type _} [ConLeche.SetTheory V]
       CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
       PinnedNames (.family b :: xs) n := by
-  obtain ⟨E,m,a,b,c,d,e,f,g,_⟩ := extendDirectFamilyReads before history family indexNames types fresh rolesNone
+  obtain ⟨E,m,a,b,c,d,e,f,g,_,_⟩ := extendDirectFamilyReads before history family indexNames types fresh rolesNone
     ordinary pinned
   exact ⟨E,m,a,b,c,d,e,f,g⟩
 

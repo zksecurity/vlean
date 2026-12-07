@@ -80,15 +80,16 @@ private theorem proofType {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env}
 
 /-- Dispatch an authenticated stored point by its original declaration kind.
 Fresh points and quotient members are dispatched by the general history fold. -/
-theorem CanonicalAuxiliary.storedPoint {V : Type _} [ConLeche.SetTheory V] (base : CanonicalAuxiliary V)
+theorem CanonicalAuxiliary.storedPointExtension {V : Type _} [ConLeche.SetTheory V] (base : CanonicalAuxiliary V)
     {xs prior final Γ after p a auth} (hist : Admits xs final) (suffix : (.point p :: prior) <:+ xs)
     (prev : Admits prior Γ) (step : PointStep auth Γ p after)
-    (real : Realizers V (.point p :: prior) a)
     (s : HistoryModel V prior Γ (historyNames xs (base.env.consts.map (·.name))) a base.env)
+    (real : p.value = .axiomDecl → AxiomMembership s.model.M
+      (historyNames xs (base.env.consts.map (·.name))) p (a p.index))
     (matched : Reserved.pointMatches (canonical prior) p)
     (retain : p.name ∈ Reserved.protectedNames ++ base.env.consts.map (·.name))
     {ci : ConLeche.ConstantInfo} (hit : base.env.find? p.name = some ci) :
-    Nonempty (HistoryModel V (.point p :: prior) after (historyNames xs (base.env.consts.map (·.name))) a base.env) := by
+    Nonempty (s.Extension (.point p :: prior) after) := by
   let n := historyNames xs (base.env.consts.map (·.name))
   have pinned : PinnedNames (.point p :: prior) n := fun _ _ h hk =>
     historyNamesOnPrefix hist suffix _ h (List.mem_append_left _ hk)
@@ -116,7 +117,7 @@ theorem CanonicalAuxiliary.storedPoint {V : Type _} [ConLeche.SetTheory V] (base
           simp [Reserved.pointMatches,Reserved.arithmeticPointMatches,fixture,generated,v] at matched)
         simp only [Reserved.pointMatches,Reserved.arithmeticPointMatches,fixture,generated,v] at matched
         obtain ⟨len,ty⟩ := matchedTypeReading base.emptyName names resolved matched
-        exact s.reuseTheorem prev step v pinned (fun _ => member) found len nd ty
+        exact s.reuseTheoremExtension prev step v pinned (fun _ => member) found len nd ty
       | definitionRecord cv rhs =>
         cases ci <;> simp only [PointRecordAt,fixture,generated] at data
         case defnInfo cv' rhs' hint =>
@@ -126,7 +127,7 @@ theorem CanonicalAuxiliary.storedPoint {V : Type _} [ConLeche.SetTheory V] (base
           simp only [Reserved.pointMatches,Reserved.arithmeticPointMatches,fixture,generated,v,Bool.and_eq_true] at matched
           obtain ⟨ag,val⟩ := reuseMatchedDefinitionFields prev step s.model s.agreements v member matched.1
             (beq_iff_eq.mp matched.2) nd base.model base.emptyName names hit kept
-          apply s.reuse step pinned ag
+          apply s.reuseExtension step pinned ag
           intro ci here vs _
           obtain rfl := Option.some.inj (here.symm.trans found)
           simpa only [v,PointValue.body?,ConLeche.ConstantInfo.toConstantVal] using val vs
@@ -136,25 +137,37 @@ theorem CanonicalAuxiliary.storedPoint {V : Type _} [ConLeche.SetTheory V] (base
       have same : ci = .defnInfo cv rhs hint := by simpa [PointRecordAt,fixture] using data
       subst ci
       cases v : p.value <;> try (solve | simp [Reserved.pointMatches,fixture,v] at matched)
-      exact s.reusePoint prev step v matched member pinned fixture nd base.model base.emptyName names hit kept
+      exact s.reusePointExtension prev step v matched member pinned fixture nd base.model base.emptyName names hit kept
     | thmDecl cv proof =>
       have same : ci.toConstantVal = cv := by simpa [PointRecordAt,fixture] using data
       subst cv
       cases v : p.value <;> try (solve | simp [Reserved.pointMatches,fixture,v] at matched)
       obtain ⟨len,ty⟩ := matchedStatement base.emptyName names resolved matched (.inr ⟨_,_,fixture,v⟩)
-      exact s.reuseTheorem prev step v pinned (fun _ => member) found len nd ty
+      exact s.reuseTheoremExtension prev step v pinned (fun _ => member) found len nd ty
     | axiomDecl cv =>
       obtain ⟨same,shape⟩ : ci.toConstantVal = cv ∧ _ := by simpa [PointRecordAt,fixture] using data
       subst cv
       cases v : p.value <;> try (solve | simp [Reserved.pointMatches,fixture,v] at matched)
       obtain ⟨len,ty⟩ := matchedStatement base.emptyName names resolved matched (.inl ⟨fixture,v⟩)
-      apply s.reuseProofAxiom prev step v pinned (fun _ => member) found len nd ty _ real
+      apply s.reuseProofAxiomExtension prev step v pinned (fun _ => member) found len nd ty _ (real v)
       intro vs _
       change evalS _ _ _ ∈ˢ _
       rw [← ty]
       exact proofType s.model (s.model.wf.consts _ (ConLeche.Env.find?_mem found)).2.2.1 shape _
     | opaqueDecl cv rhs => simp [PointRecordAt,fixture] at data
     | indDecl cs np | quotDecl k cv => cases v : p.value <;> simp [Reserved.pointMatches,fixture,v] at matched
+
+theorem CanonicalAuxiliary.storedPoint {V : Type _} [ConLeche.SetTheory V] (base : CanonicalAuxiliary V)
+    {xs prior final Γ after p a auth} (hist : Admits xs final) (suffix : (.point p :: prior) <:+ xs)
+    (prev : Admits prior Γ) (step : PointStep auth Γ p after)
+    (real : Realizers V (.point p :: prior) a)
+    (s : HistoryModel V prior Γ (historyNames xs (base.env.consts.map (·.name))) a base.env)
+    (matched : Reserved.pointMatches (canonical prior) p)
+    (retain : p.name ∈ Reserved.protectedNames ++ base.env.consts.map (·.name))
+    {ci : ConLeche.ConstantInfo} (hit : base.env.find? p.name = some ci) :
+    Nonempty (HistoryModel V (.point p :: prior) after (historyNames xs (base.env.consts.map (·.name))) a base.env) :=
+  HistoryModel.Extension.nonemptyAfter (base.storedPointExtension hist suffix prev step s
+    (fun ax => real [] p prior rfl ax _ s.env s.model s.interprets) matched retain hit)
 
 /-- The arithmetic replay enters once, in the auxiliary argument. Every
 authenticated point is either installable directly or present in that

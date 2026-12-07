@@ -26,7 +26,7 @@ theorem extendRecursiveFamilyReads {V : Type _} [ConLeche.SetTheory V]
       AgreeOn before.env before.model.M m.M ∧ LfpCover m [] ∧
       CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
-      PinnedNames (.family b :: xs) n ∧ FamilyIotaReads m n b := by
+      PinnedNames (.family b :: xs) n ∧ FamilyIotaReads m n b ∧ KeepsTables before.env E := by
   have inj : Function.Injective n.constant := fun _ _ => before.interprets.2.1 _ _
   have owners := (owned history).1
   have closure := prefixReferences history before.model before.agreements before.interprets.2.2.1
@@ -78,7 +78,7 @@ theorem extendRecursiveFamily {V : Type _} [ConLeche.SetTheory V]
       CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
       PinnedNames (.family b :: xs) n := by
-  obtain ⟨E,m,keep,agree,cover,ag,stored,unpublished,pins,_⟩ :=
+  obtain ⟨E,m,keep,agree,cover,ag,stored,unpublished,pins,_,_⟩ :=
     extendRecursiveFamilyReads before history family indices types bodies fresh rolesNone ordinary pinned
   exact ⟨E,m,keep,agree,cover,ag,stored,unpublished,pins⟩
 

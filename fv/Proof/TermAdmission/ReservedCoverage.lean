@@ -26,7 +26,7 @@ theorem matchedBasisPointProtected {h : Reserved.History} {p : Point}
   have absent := Option.isNone_iff_eq_none.mp (List.all_eq_true.mp keys p.name basis)
   cases value : p.value <;> simp [Reserved.pointMatches,noWrapper,Reserved.arithmeticPointMatches,absent,value] at ok
 
-private def familyKeys (key : ConLeche.Name) (id : Reserved.FamilyIdentity) : List ConLeche.Name :=
+def familyKeys (key : ConLeche.Name) (id : Reserved.FamilyIdentity) : List ConLeche.Name :=
   id.former.1 :: (id.constructors.map Prod.fst ++ [key.str "rec"])
 
 private theorem newFamiliesDisjoint (key : ConLeche.Name) (id : Reserved.FamilyIdentity)
@@ -76,10 +76,13 @@ private theorem familyRecordProtected {name : ConLeche.Name} {id : Reserved.Fami
 
 /-- A recognized family either has a protected entry or does not collide with
 any auxiliary key in the small basis. -/
-theorem matchedFamilyKeys {b : Block} {h : Reserved.History} {roles annotations Γ Δ}
+theorem matchedFamilyKeysWith {b : Block} {h : Reserved.History} {roles annotations Γ Δ}
+    (occupied : List ConLeche.Name)
+    (generatedKeys : ∀ m, b.members = [m] → ∀ id, Reserved.familyRecord m.former.name = none →
+      Reserved.NatData.families.lookup m.former.name = some id → ∀ n ∈ familyKeys m.former.name id, n ∉ occupied)
     (step : FamilyStep roles annotations Γ b Δ) (matchOk : Reserved.blockMatches h b = true) :
     (∃ e ∈ b.entries, e.constant.name ∈ Reserved.protectedNames) ∨
-      ∀ e ∈ b.entries, e.constant.name ∉ pinNames := by
+      ∀ e ∈ b.entries, e.constant.name ∉ occupied := by
   cases members : b.members with
   | nil => simp [Reserved.blockMatches,members] at matchOk
   | cons m ms =>
@@ -92,7 +95,7 @@ theorem matchedFamilyKeys {b : Block} {h : Reserved.History} {roles annotations 
         | none => simp [Reserved.blockMatches,members,info,generated] at matchOk
         | some id =>
           simp [Reserved.blockMatches,members,info,generated,Reserved.matchesType] at matchOk
-          have disjoint := newFamiliesDisjoint m.former.name id info generated
+          have disjoint := generatedKeys m members id info generated
           right
           intro e he
           rcases singleEntries members he with rfl | ⟨j,rfl⟩ | rfl
@@ -121,6 +124,12 @@ theorem matchedFamilyKeys {b : Block} {h : Reserved.History} {roles annotations 
             have e := List.mem_append_left b.recursors (List.mem_append_right b.formers
               (ctorEntryAt members (j := 0) (by rw [cs]; rfl : m.ctors[0]? = some ctor)))
             exact ⟨_,e,h.1.1.symm ▸ hp⟩
+
+theorem matchedFamilyKeys {b : Block} {h : Reserved.History} {roles annotations Γ Δ}
+    (step : FamilyStep roles annotations Γ b Δ) (matchOk : Reserved.blockMatches h b = true) :
+    (∃ e ∈ b.entries, e.constant.name ∈ Reserved.protectedNames) ∨
+      ∀ e ∈ b.entries, e.constant.name ∉ pinNames :=
+  matchedFamilyKeysWith pinNames (fun m _ id => newFamiliesDisjoint m.former.name id) step matchOk
 
 theorem plainNameCases {xs prior final Γ Δ b}
     (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)

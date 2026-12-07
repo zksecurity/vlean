@@ -136,8 +136,8 @@ theorem FamilyReads.stores {b : Block} {m : Member} {n : Names} {E : ConLeche.En
   · refine ⟨_,lookups.recursor,b.recDistinct,b.recArity,rfl,m,by simp [one],rfl,rfl,rfl,?_⟩
     simp [indexedRecursorInfo,blockRule,List.map_map,Function.comp_def,Constant.translate,ConLeche.ConstantInfo.toConstantVal]
 
-theorem replayMatchedExtension {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m}
-    (s : HistoryModel V prior Γ n a env) (history : Admits prior Γ)
+theorem replayMatchedExtension {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m base}
+    (s : HistoryModel V prior Γ n a base) (history : Admits prior Γ)
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
     (names : NewNames prior (.family b))
     (matched : Reserved.blockMatches (canonical prior) b = true)
@@ -176,8 +176,8 @@ theorem replayMatchedExtension {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ 
   exact s.reuseFamilyExtension history fresh names (fun _ _ _ => matched) ((familyResult step) ▸ step)
     ⟨s.env,ag,stores,fun _ _ => ⟨rfl,rfl⟩,fun _ _ => ⟨rfl,rfl⟩⟩ pinned
 
-theorem replayMatched {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m}
-    (s : HistoryModel V prior Γ n a env) (history : Admits prior Γ)
+theorem replayMatched {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m base}
+    (s : HistoryModel V prior Γ n a base) (history : Admits prior Γ)
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
     (names : NewNames prior (.family b))
     (matched : Reserved.blockMatches (canonical prior) b = true)
@@ -190,7 +190,7 @@ theorem replayMatched {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m}
     (reads : FamilyReads b m n s.env)
     (majors : MajorReplay b m n)
     (pinned : PinnedNames (.family b :: prior) n) :
-    Nonempty (HistoryModel V (.family b :: prior) Δ n a env) :=
+    Nonempty (HistoryModel V (.family b :: prior) Δ n a base) :=
   HistoryModel.Extension.nonemptyAfter (replayMatchedExtension s history fresh names matched step one indices allowed named noStructure reads majors pinned)
 
 end VLean.TermAdmission.SmallBasis

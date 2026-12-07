@@ -34,7 +34,7 @@ theorem extendIndexedFamilyReads {V : Type _} [ConLeche.SetTheory V]
       AgreeOn before.env before.model.M m.M ∧ LfpCover m [] ∧
       CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
-      PinnedNames (.family b :: xs) n ∧ FamilyIotaReads m n b := by
+      PinnedNames (.family b :: xs) n ∧ FamilyIotaReads m n b ∧ KeepsTables before.env E := by
   have positiveIndices := hasIndices member (by simp [family.single])
   have inj : Function.Injective n.constant := fun _ _ => before.interprets.2.1 _ _
   have owners := (owned history).1
@@ -111,7 +111,7 @@ theorem extendIndexedFamilyReads {V : Type _} [ConLeche.SetTheory V]
     exact types _ (List.mem_append_left _ (List.mem_append_right _ (ctorEntryAt family.single atC)))
   have reads := o.familyIotaReads family (types _ (formerEntry family.single)) cc
     (types _ (recEntry family.single)) n inj m old agF inst.recursor inst.constructor
-  exact ⟨E,m,keep.1,agree,cover,agreements,stores,keep.2,pinned,reads⟩
+  exact ⟨E,m,keep.1,agree,cover,agreements,stores,keep.2,pinned,reads,inst.tables⟩
 
 theorem extendIndexedFamily {V : Type _} [ConLeche.SetTheory V]
     {xs Γ b member n a auxiliary roles annotations}
@@ -134,7 +134,7 @@ theorem extendIndexedFamily {V : Type _} [ConLeche.SetTheory V]
       CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
       PinnedNames (.family b :: xs) n := by
-  obtain ⟨E,m,keep,agree,cover,ag,stores,fresh',pins,_⟩ :=
+  obtain ⟨E,m,keep,agree,cover,ag,stores,fresh',pins,_,_⟩ :=
     extendIndexedFamilyReads before history family indices types bodies hasIndices fresh rolesNone ordinary pinned
   exact ⟨E,m,keep,agree,cover,ag,stores,fresh',pins⟩
 
@@ -158,12 +158,12 @@ theorem extendEmptyFamily {V : Type _} [ConLeche.SetTheory V]
       AgreeOn before.env before.model.M m.M ∧ LfpCover m [] ∧
       CoreSoundness.Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
-      PinnedNames (.family b :: xs) n ∧ FamilyIotaReads m n b := by
-  obtain ⟨E,m,a,b',c,d,stores,f,g⟩ := extendPlainFamily before history
+      PinnedNames (.family b :: xs) n ∧ FamilyIotaReads m n b ∧ KeepsTables before.env E := by
+  obtain ⟨E,m,a,b',c,d,stores,f,g,_,tables⟩ := extendPlainFamilyReads before history
     (family.toIndexed annotations (types _ (formerEntry family.single))) indices types
     (by simp [family.noConstructors]) (by simpa [family.single] using family.noIndices)
     fresh rolesNone ordinary pinned
-  exact ⟨E,m,a,b',c,d,stores,f,g,familyIotaReads_of_empty m n family.single family.noConstructors stores⟩
+  exact ⟨E,m,a,b',c,d,stores,f,g,familyIotaReads_of_empty m n family.single family.noConstructors stores,tables⟩
 
 /-- Each current family step for an ordinary declaration preserves the
 history invariant. Only unindexed families can install projection tables.
@@ -196,7 +196,7 @@ theorem extendNonrecursiveFamily {V : Type _} [ConLeche.SetTheory V]
   | «mutual» layout family indices _ _ types bodies =>
     exact extendMutualFamily before history family indices types bodies fresh rolesNone ordinary pinned
   | empty member family indices _ _ types =>
-    obtain ⟨E,m,a,b',c,d,stores,f,g,_⟩ :=
+    obtain ⟨E,m,a,b',c,d,stores,f,g,_,_⟩ :=
       extendEmptyFamily annotations before history family indices types fresh rolesNone ordinary pinned
     exact ⟨E,m,a,b',c,d,stores,f,g⟩
   | direct member family indices _ _ types =>

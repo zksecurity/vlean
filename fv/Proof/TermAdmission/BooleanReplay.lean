@@ -175,8 +175,9 @@ private theorem indexedBoolFlags {roles ann Γ b m n} (family : IndexedMember ro
   · rw [o.eliminates.large,pos]; rfl
   · rw [o.eliminates.isK,sh.ctors]; simp
 
-private theorem boolReads {V : Type _} [ConLeche.SetTheory V] {prior Γ b n a m}
-    (s : HistoryModel V prior Γ n a env) (one : b.members = [m])
+private theorem boolReads {V : Type _} [ConLeche.SetTheory V] {prior Γ b n a m base}
+    (keep : Keeps env base)
+    (s : HistoryModel V prior Γ n a base) (one : b.members = [m])
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
     (sh : BoolShape b m n) (noIdx : m.numIndices = 0) (large : b.large = true)
     (noK : m.isK = false) (recursive : b.recursive = false)
@@ -216,7 +217,7 @@ private theorem boolReads {V : Type _} [ConLeche.SetTheory V] {prior Γ b n a m}
       constantValEq recName (by rw [Block.recFormals,large,sh.u]; rfl) code.1
     rw [indexedRecursorInfo,cv,noIdx,pf,noK,code.2]; rfl
   refine ⟨?_,?_,?_⟩
-  · rw [s.scope _ (fresh _ (formerEntry one)),sh.former,fi]; rfl
+  · rw [s.scope _ (fresh _ (formerEntry one)),sh.former,fi]; exact keep _ _ rfl
   · intro j
     have mem := List.mem_append_left b.recursors (List.mem_append_right b.formers
       (ctorEntryAt one (List.getElem?_eq_getElem j.isLt)))
@@ -224,15 +225,16 @@ private theorem boolReads {V : Type _} [ConLeche.SetTheory V] {prior Γ b n a m}
     rw [s.scope _ vacant]
     rcases j with ⟨(_ | _ | k),bound⟩
     · have jEq : m.ctors[0] = sh.low := by simp [sh.ctors]
-      simp only [Fin.getElem_fin, jEq, sh.ln, lc]; rfl
+      simp only [Fin.getElem_fin, jEq, sh.ln, lc]; exact keep _ _ rfl
     · have jEq : m.ctors[1] = sh.high := by simp [sh.ctors]
-      simp only [Fin.getElem_fin, jEq, sh.hn, hc]; rfl
+      simp only [Fin.getElem_fin, jEq, sh.hn, hc]; exact keep _ _ rfl
     · simp [sh.ctors] at bound; omega
-  · rw [s.scope _ (fresh _ (recEntry one)),recName,ri]; rfl
+  · rw [s.scope _ (fresh _ (recEntry one)),recName,ri]; exact keep _ _ rfl
 
-theorem replayBoolExtension {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+theorem replayBoolAtExtension {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m base}
+    (keep : Keeps env base)
     (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
-    (s : HistoryModel V prior Γ (basisNames xs) a env) (history : Admits prior Γ)
+    (s : HistoryModel V prior Γ (auxiliaryNames xs base) a base) (history : Admits prior Γ)
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (names : NewNames prior (.family b))
     (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
     (nonempty : m ∈ b.members) (bool : m.former.name = boolName)
@@ -240,9 +242,9 @@ theorem replayBoolExtension {V : Type _} [ConLeche.SetTheory V] {xs prior final 
     Nonempty (s.Extension (.family b :: prior) Δ) := by
   have shared (one : b.members = [m]) (recName : m.recursor.name = m.former.name.str "rec")
       (indices : (b.entries.map (·.constant.index)).Nodup)
-      (code : (∀ e ∈ b.entries, (basisNames xs).constant e.constant.index = e.constant.name) →
-        ∀ sh : BoolShape b m (basisNames xs), m.numIndices = 0 ∧ b.large = true ∧ m.isK = false ∧
-        ReservedBoolean.RecursorSyntax b m (basisNames xs) ∧ MajorReplay b m (basisNames xs)) :
+      (code : (∀ e ∈ b.entries, (auxiliaryNames xs base).constant e.constant.index = e.constant.name) →
+        ∀ sh : BoolShape b m (auxiliaryNames xs base), m.numIndices = 0 ∧ b.large = true ∧ m.isK = false ∧
+        ReservedBoolean.RecursorSyntax b m (auxiliaryNames xs base) ∧ MajorReplay b m (auxiliaryNames xs base)) :
       Nonempty (s.Extension (.family b :: prior) Δ) := by
     obtain ⟨l,r,cs,_,_,ln,rn,_⟩ := ReservedBoolean.matchFields one bool matched
     have rn' : m.recursor.name = boolName.str "rec" := recName.trans (congrArg (·.str "rec") bool)
@@ -252,12 +254,12 @@ theorem replayBoolExtension {V : Type _} [ConLeche.SetTheory V] {xs prior final 
         List.cons_append,List.nil_append,List.mem_cons,List.mem_nil_iff,or_false] at he
       rcases he with rfl | rfl | rfl | rfl <;>
         simp only [pinNames,Constructor.toConstant,bool,ln,rn,rn',List.mem_cons,true_or,or_true]
-    have named := reservedFamilyNames hist suffix step matched env (fun e he => namesStored (allowed e he))
+    have named := reservedFamilyNames hist suffix step matched base (fun e he => extendedBasisName keep (namesStored (allowed e he)))
     obtain ⟨sh⟩ := boolShape one bool names matched named
     obtain ⟨noIdx,large,noK,rec,majors⟩ := code named sh
     have nRec := (named _ (recEntry one)).trans rn'
-    have reads := boolReads s one fresh sh noIdx large noK noRec nRec rec
-    have pinned : PinnedNames (.family b :: prior) (basisNames xs) := fun _ _ key keep =>
+    have reads := boolReads keep s one fresh sh noIdx large noK noRec nRec rec
+    have pinned : PinnedNames (.family b :: prior) (auxiliaryNames xs base) := fun _ _ key keep =>
       historyNamesOnPrefix hist suffix _ key (List.mem_append_left _ keep)
     exact replayMatchedExtension s history fresh names matched step one indices allowed named
       (.inr (by simp [sh.ctors])) reads majors pinned
@@ -295,6 +297,16 @@ theorem replayBoolExtension {V : Type _} [ConLeche.SetTheory V] {xs prior final 
     obtain ⟨i,l,k⟩ := indexedBoolFlags family o sh
     exact ⟨i,l,k,indexedBoolCode family sh s.interprets.1 (types _ (recEntry family.single)).1
       (fun c h => (bodies c h).1),o.comparands family.single _⟩
+
+theorem replayBoolExtension {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+    (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
+    (s : HistoryModel V prior Γ (basisNames xs) a env) (history : Admits prior Γ)
+    (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index) (names : NewNames prior (.family b))
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (nonempty : m ∈ b.members) (bool : m.former.name = boolName)
+    (noRec : b.recursive = false) (matched : Reserved.blockMatches (canonical prior) b = true) :
+    Nonempty (s.Extension (.family b :: prior) Δ) :=
+  replayBoolAtExtension (fun _ _ h => h) hist suffix s history fresh names step nonempty bool noRec matched
 
 theorem replayBool {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
     (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)

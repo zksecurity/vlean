@@ -149,7 +149,7 @@ theorem HistoryModel.quotSoundExtension {V : Type _} [ConLeche.SetTheory V] {xs 
     cases step
     exact next
   have prior := keep.interprets agree s.references s.interprets
-  refine ⟨⟨⟨s.env.consC ci,m',cover,ag,⟨pinned,prior.2.1,?_,?_,?_⟩,?_,?_⟩,keep,agree⟩⟩
+  refine ⟨⟨⟨s.env.consC ci,m',cover,ag,⟨pinned,prior.2.1,?_,?_,?_⟩,?_,?_⟩,keep,keepsTablesCons keep,agree⟩⟩
   · intro block mem
     exact prior.2.2.1 block ((List.mem_cons.mp mem).resolve_left (by intro h; contradiction))
   · intro q mem
