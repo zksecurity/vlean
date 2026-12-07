@@ -44,7 +44,7 @@ Read the trusted files in this order:
    rules.
 2. Spec/CoreSoundness/Translation.lean and Spec/CoreSoundness/Agreements/ for
    the translation and its interface with the model.
-3. Spec/CoreSoundness/Claims.lean and Spec/CoreSoundness/Challenge.lean
+3. Spec/CoreSoundness/Claims.lean and Spec/TermAdmission/Challenge.lean
    for the semantic conclusions.
 4. Spec/TermAdmission/PointDeclarations.lean and Spec/Rules/Families.lean
    for declaration steps, including Families/Recursive.lean and

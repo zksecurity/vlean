@@ -138,3 +138,16 @@ Lean history through those arms and still see its old expression
 privacy bit. A circuit derivation never reuses a slot, so this does not
 exclude an actual derivation. We did not change ordinary admission
 freshness to model the circuit's allocator in this branch.
+
+A second review tried specifically to make the raw arm vacuous or the
+soundness statement overclaim nested coverage. It found neither. It caught
+the stale challenge header, now corrected, and confirmed that public typing
+must be witnessed in the actual context with the private seal, not a simpler
+public stage. It also reiterated the caveat on slot allocation. Shadow names
+are not entries of `NewNames`, which models the circuit's public name table,
+not the trace compiler's fresh-name choice. A future generalized history
+proof needs to handle the abstraction's extra synthetic histories or model
+private allocation more precisely before relying on never reusing an index.
+
+The separate [class agreement census](ClassAgreement.md) records the
+proposed gate, its corpus failures, and the remaining semantic bridge.
