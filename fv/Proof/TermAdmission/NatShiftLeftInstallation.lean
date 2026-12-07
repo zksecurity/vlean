@@ -7,7 +7,7 @@ open Core Core.Admission Core.Families
 open ConLeche ConLeche.SetTheory ConLeche.Model
 open SmallBasis StructuralShape
 
-private def extraKeys : List Name := [.mul,.hetero].map MulPin.name
+private def extraKeys : List Name := shiftClassPins.map ArithmeticClassPin.name
 private def allKeys : List Name := StructuralPrelude.structureKeys ++ extraKeys
 
 set_option maxRecDepth 100000 in
@@ -26,8 +26,9 @@ theorem familyExtensions {V : Type _} [SetTheory V] {xs final}
     · obtain ⟨pin,_,eq⟩ := List.mem_map.mp structural
       exact StructuralShape.replayAt keepsStructural.1 keepsStructural.2 hist suffix s priorAdmits fresh new step
         plain one eq.symm matched keeps tables
-    · obtain ⟨pin,_,eq⟩ := List.mem_map.mp multiplication
-      exact replayMul hist suffix s priorAdmits fresh new step plain one eq.symm matched keeps tables
+    · obtain ⟨pin,mem,eq⟩ := List.mem_map.mp multiplication
+      exact replayArithmeticClass (shiftClassRead mem) hist suffix s priorAdmits fresh new step
+        plain one eq.symm matched keeps tables
   · exact finishStage s (ordinaryStageAt hist suffix s priorAdmits fresh step plain fallback)
 
 theorem buildPublic {V : Type _} [SetTheory V] {xs final} (hist : Admits xs final)
