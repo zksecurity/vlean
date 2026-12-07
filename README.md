@@ -1,8 +1,8 @@
 # VLean
 
-VLean (Verifiable Lean) produces a cryptographic proof that a set of Lean 4 declarations is derivable in the reference theory, subject to the intended divergences in [DESIGN.md section 5.5](DESIGN.md#55-reference-and-intended-divergences). A verifier can check that a theorem has a derivation without running the kernel or re-checking its libraries.
+VLean (Verifiable Lean) produces a succinct cryptographic proof attesting that a set of Lean 4 terms are well-typed in the reference type theory. A verifier can check that a proof exists for a given set of theorems without running the kernel or re-checking its libraries.
 
-Disclaimer: this is research code at an early stage, mostly written my agents under human supervision.
+> **Disclaimer**: this is research code at an early stage, mostly written by agents under close human supervision. It is not recommended for production use.
 
 ## Goal
 
@@ -10,14 +10,16 @@ Downloading millions of Lean lines, building them and replaying the kernel is an
 
 The main features and ideas of VLean proofs are:
 
-- **Succinctness.** The proof is reasonably small and fast to verify, whatever the size of the library behind it. Here we just mean reasonable succinctness w.r.t. the original Lean files and term exports, even though we use hash-based proofs which are not technically succinct.
-- **Incrementality.** We exploit recursion to compress an arbitrarily large set of checked terms into a single proof. This means that we can produce very large sets of declarations, inserting them into a cryptographic accumulator, and combine them with new term checking to produce new proofs efficiently. This allows to create succinct infrastructure for Lean libraries.
+- **Succinctness.** The proof is reasonably small and fast to verify, whatever the size of the library behind it. Here we just mean reasonable succinctness w.r.t. the original Lean files and term exports, even though we use hash-based proofs which are technically not succinct.
+- **Incrementality.** We exploit recursion to compress an arbitrarily large set of checked terms into a single proof. This means that we can produce very large sets of declarations, insert them into a cryptographic accumulator, and combine them with new term checking to produce new proofs efficiently. This allows us to create succinct infrastructure for Lean libraries.
 - **Explicit terms.** Every term and declaration binds the whole set of terms it depends on, and it also binds over the axioms it relies on. This ensures that the verifier cannot be tricked by redefinition. Two terms with the same name, but different definitions either in the dependencies or in the term itself are treated as distinct keys in the accumulator.
+- **Practicality.** The prover should run in a reasonable amount of time. For example, proving all of Mathlib or a large proof like RH should be feasible with moderate hardware requirements. A current estimate is that proving the RH derivation takes approximately 44 hours on a 16 vCPU / 64 GB machine. The verifier should run in a negligible amount of time, and the runtime does depend logarithmically on the number of terms proven in the accumulator, due to the Merkle proof. This can be avoided, though, by pruning the tree, leaving only the relevant theorem, at the cost of additional logarithmic recursion steps by the prover.
 
 ## Architecture
 
-The planner and proving pipeline produce a four-batch proof from the checked-in PhaseA export. The native verifier authenticates the proof and both public roots under locally generated circuit keys, then checks the theorem against the consumer’s export and axiom policy. Build, prove, resume and verify commands are in [DESIGN.md section 10.10](DESIGN.md#1010-planner-pipeline-and-verifier).
+The kernel is written as a Plonky3 circuit, based on the [SWIRL](https://openvm.dev/swirl.pdf) proof system by OpenVM. SWIRL is a nice target because:
 
-The kernel is written as a Plonky3 circuit, based on the [SWIRL](https://openvm.dev/swirl.pdf) proof system by OpenVM. This choice has been made because we want to build a bus-centric architecture, which suits well for expression manipulation and term checking.
+1. We want to build a bus-centric architecture, which suits rule checking well.
+2. It provides a nice and reasonably efficient recursion circuit, which we can leverage to continuously aggregate proofs.
 
 A declaration is identified by an address: a hash of its name and its value, binding also the addresses of everything it mentions. Checked declarations are inserted as leaves of a Merkle tree. To check a theorem from a VLean proof, a user computes its address from the Lean export, looks at its axiom list, and verifies a Merkle path to the proven root.
