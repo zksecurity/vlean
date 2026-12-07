@@ -12,8 +12,8 @@ optParam, outParam, semiOutParam and eagerReduce. It includes authenticated
 Eq, Bool and Nat, the four quotient steps, and families without protected entries,
 including the indexed, empty, direct, direct recursive and general recursive
 single-member cases and mutual blocks. Mutual admission is witnessed in
-FamilySoundness.mutualCertificateWitness. Nested blocks are not in the
-admission relation. For a general recursive family the model
+FamilySoundness.mutualCertificateWitness. Nested.lean and NestedCompile.lean
+add a raw nested arm, not included in Covered. For a general recursive family the model
 gives sets at the indices, closed under constructors, with a recursor
 satisfying its equations. The conclusion does not assert least fixed points.
 Canonical Nat supplies the Nat and constructor addresses and class 15 on
@@ -86,6 +86,8 @@ axiom-set checks are outside the term-level abstraction.
 The term rules mirror rule.rs, rule/{family,inductive,quotient}.rs and
 store.rs::slot_air in crates/vlean-circuit by inspection at
 e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845, without a differential CI check.
+The nested mirror instead uses rule/nested.rs and rule/nested/*.rs at
+0e63d942, pinned with its shared rule sources by nested-rule-sources.json.
 crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
 verify.py compares the explicit point records and family identities against
 tests/lean/*.ndjson, checks Eq and Nat against con-leche's kernel pins, and
