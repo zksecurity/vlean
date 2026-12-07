@@ -173,8 +173,11 @@ def sameFamily (g : ClassGen) (c c' : Nat) : Bool :=
 
 /-- **Uniform shapes**: all classes of one outside family read each
 constructor with the same recursive mask, and each recursive field with
-the same telescope and indices after erasing annotations. This compares
-every pair in the family, not only the pairs the checker matches. -/
+the same telescope, callee parameter count and indices after erasing
+annotations. This compares every pair in the family, not only the pairs
+the checker matches. It excludes blocks the checker accepts whose copies of
+one container have different recursive leaf heads, such as `Layers` and
+`DoubleShell` (`Shell (ShellT …)` against `ShellT`). -/
 def uniformB (g : ClassGen) (d₀ : Nat) : Bool :=
   (List.range g.cls.length).all fun c => (List.range g.cls.length).all fun c' =>
     !sameFamily g c c' ||
