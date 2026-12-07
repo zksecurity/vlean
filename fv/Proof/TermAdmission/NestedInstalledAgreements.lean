@@ -602,6 +602,8 @@ structure Installed (n : Names) (E₀ E : ConLeche.Env) (p : PublicBlock) (shape
   /-- the readings of the recogniser that the stream does not determine, as premises -/
   nIdx : shape.members.map (·.nIdx) = p.original.members.map (·.numIndices)
   recursive : ConLeche.blockIsRec shape = p.original.recursive
+  constNames : ((ConLeche.blockConstants shape).map (·.name)).Nodup
+  wf : ConLeche.EnvWF E
 
 theorem Installed.memberNames_nodup {n E₀ E p shape} (h : Installed n E₀ E p shape) :
     (shape.members.map (·.declared.name)).Nodup := by
@@ -671,5 +673,69 @@ theorem Installed.table {n E₀ E p shape} (h : Installed n E₀ E p shape) (sto
   · rfl
   · exact lps
   · simpa [named,h.al.nP,c₀] using hb
+
+
+theorem published_universeCount_entry (p : PublicBlock) (B : Context) (roles : Roles)
+    (nd : (p.original.entries.map (·.constant.index)).Nodup)
+    (disj : ∀ a ∈ p.auxiliary, ∀ e ∈ p.original.entries, a.constant.index ≠ e.constant.index)
+    {e : Entry} (he : e ∈ p.original.entries) :
+    (p.published B roles).2.universeCount e.constant.index = e.universes := by
+  have e2 : p.auxiliary.find? (fun r => r.constant.index == e.constant.index) = none := by
+    rw [List.find?_eq_none]
+    intro r hr hit
+    exact disj r hr e he (beq_iff_eq.mp hit)
+  obtain ⟨e',he'⟩ := Option.isSome_iff_exists.mp
+    (List.find?_isSome.mpr ⟨e,he,by simp⟩ : (p.original.entries.find? (fun x => x.constant.index == e.constant.index)).isSome = true)
+  have mem := List.mem_of_find?_eq_some he'
+  have idx : e'.constant.index = e.constant.index := by
+    have := List.find?_some he'
+    simpa using this
+  have same : e' = e := unique_of_nodup_map (·.constant.index) _ nd e' mem e he idx
+  subst same
+  unfold PublicBlock.published PublicBlock.auxTypes Families.published withTypes
+  simp [e2,he']
+
+theorem published_indData (p : PublicBlock) (before : Context) (roles : Roles) (c np ni nc r : Nat) :
+    (p.published before roles).2.indData c np ni nc r ↔
+      before.2.indData c np ni nc r ∨
+      ∃ m ∈ p.original.members, m.former.index = c ∧ np = p.original.numParams ∧ ni = m.numIndices ∧
+        nc = m.ctors.length ∧ r = p.original.recursive.toNat := Iff.rfl
+
+
+theorem Installed.table_names {n E₀ E p shape} (h : Installed n E₀ E p shape) {Q : List ConLeche.ProjTable}
+    (hQ : ConLeche.blockTables shape shape.members = some Q) :
+    ∀ t ∈ Q, ∃ m ∈ p.original.members, t.structName = n.constant m.former.index := by
+  intro t ht
+  have mem := (blockTables_sublist shape shape.members Q hQ).subset (List.mem_map_of_mem (f := (·.structName)) ht)
+  obtain ⟨ms,hms,hn⟩ := List.mem_map.mp mem
+  have decl := ConLeche.readBlock_declared h.read
+  have names : ms.declared.name ∈ p.original.members.map fun m => n.constant m.former.index := by
+    rw [← h.al.names]
+    exact List.mem_map.mpr ⟨ms,hms,by rw [decl ms hms]⟩
+  obtain ⟨m,hm,eq⟩ := List.mem_map.mp names
+  exact ⟨m,hm,hn.symm.trans eq.symm⟩
+
+theorem Installed.table_kept {n E₀ E p shape} (h : Installed n E₀ E p shape) {i : Nat}
+    (hnn : ¬NewIdx p i) (kept : E.find? (n.constant i) = E₀.find? (n.constant i)) :
+    E.findTable? (n.constant i) = E₀.findTable? (n.constant i) := by
+  obtain ⟨Q,hQ⟩ := h.tables
+  have outside : ∀ t ∈ Q, t.structName ≠ n.constant i := by
+    intro t ht eq
+    obtain ⟨m,hm,nm⟩ := h.table_names hQ t ht
+    have := h.inj _ _ (eq.symm.trans nm)
+    exact hnn (this ▸ former_newIdx hm)
+  unfold ConLeche.Env.findTable?
+  rw [kept]
+  by_cases some : (E₀.find? (n.constant i)).isSome = true
+  · rw [ite_eq_left some,ite_eq_left some,h.pushes]
+    simp only [hQ,Option.getD_some,ConLeche.Env.pushDelta]
+    rw [List.find?_append]
+    have none : Q.reverse.find? (fun t => t.structName == n.constant i) = none := by
+      rw [List.find?_eq_none]
+      intro t ht eq
+      exact outside t (List.mem_reverse.mp ht) (by simpa using eq)
+    rw [none]
+    rfl
+  · rw [ite_eq_right some,ite_eq_right some]
 
 end VLean.TermAdmission.NestedAgreements
