@@ -186,6 +186,11 @@ milestone. No new premises or positive nested admission witnesses were
 landed. See [NestedRuleAudit.md](NestedRuleAudit.md) for the draft rule
 map and the limitations a future transcription must address.
 
+`python3 fv/verify.py` exited 0 after merging
+`origin/fv-inductive-admission` at `52e8686a`. That checks the existing
+challenges, not a strengthened nested-admission theorem. The
+standalone obstruction proof was rerun on that merged base.
+
 The independent bridge review supplied the two-key case. Its initial
 version had an additional `α` field. The independent evidence review
 then checked that the prefix, block recognition, positivity stage and

@@ -120,3 +120,46 @@ not the nested judgment catalog), and the shared `FamilyType`, `FamilySeal`,
   carried only by folds, axiom-set accounting, ranks, intervals and
   batch checks are not modeled by the draft. No converse or exact
   correspondence with the physical trace was established.
+
+## Independent rule review
+
+The independent review read the circuit files above and the corresponding
+reference replay files. Its draft snapshot included tentative child-name
+and suffix-bound checks. It confirmed the numeral-or-string test and
+`rec_1` through `rec_99` spellings in that snapshot. Those edits were
+not landed after the model obstruction, so the existing draft still
+omits both checks.
+
+* `SourceAvailable.data` pins the index counts and group recursive
+  flag more tightly than the local Rust copy reads, which carry those
+  values as witnesses. With functional lookup data and a projection of
+  actual published groups those choices should be recovered, not added
+  as model premises.
+* `Miss.short` and `Miss.noOccurrence` lack Rust's outside-member
+  premise. For an original former this should produce the same result
+  as `Miss.internal`. `Miss.notInductive` reads `before.2.isInd`,
+  while the circuit reads the fixed slot kind even for the block under
+  construction. Equivalence needs a column/stage invariant. In
+  particular, one should not rely on inconsistent `isInd` and
+  `IndData` observations being impossible in the standalone draft.
+* The reviewer agreed on exact leading-parameter equality in
+  restoration, the expansion leaf kinds, and the positional list
+  replacement for the compiled prefixes. It identified a renaming
+  proof, not a new semantic premise, for fusing the two openings
+  of a copied constructor's recipe.
+* Rust retains previous shadow slots marked private. The draft
+  forgets them, so its public scope predicate can differ even if a
+  subsequent typing judgment would rule out a reference. The review
+  did not establish the latter implication or equality of the recipe
+  checking stage in the two presentations.
+* Index freshness only checks `constType`. An admission-history
+  invariant still needs to rule out stale old data at fresh indices.
+  The source projection must include authenticated imports and initial
+  layers as prior public groups, not only new declarations in the
+  current circuit batch. Each former must occur in exactly one source
+  group with its original published order and header.
+
+The reviewer did not find an additional counterexample under faithful
+source and stage invariants. Those invariants and the correspondence were
+not proved. The review therefore informs a future rule revision without
+certifying the current unwired relation.
