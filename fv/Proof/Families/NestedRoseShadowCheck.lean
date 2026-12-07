@@ -1,6 +1,7 @@
 import Proof.Families.NestedRoseCompilerProof
 import Proof.Families.MutualTreeForestSyntax
 import Spec.Rules.Families.Mutual
+import Spec.TermAdmission.Reserved
 
 set_option autoImplicit false
 namespace VLean.FamilySoundness.NestedRose.Shadow
@@ -600,5 +601,105 @@ theorem consFold :
     (.recursive [] [] [] [] [] [] [] [] [] r R R R (.app mR r) (rCall r) 7 false 0 sRose mR .nil
       (roseView 7) rfl rfl rfl roseIndApp roseHypShape roseCallShape)
     (childView 7) rfl rfl rfl childIndApp childHypShape childCallShape
+
+
+/-! ## Constructors -/
+
+theorem nodeCheck (h : ∀ i, ann i ≠ some 0) :
+    MutualConstructor ann (ΓF Γ roles) (ΓR Γ roles) shadow layout sRose mR nodeCtor nodeLayout false :=
+  ⟨⟨_,formedNode⟩,
+   ⟨shiftNode,openNode h,rfl,rfl,rfl,nodeOrder,nodeFieldOrder,by simp [nodeLayout],by simp [nodeLayout]⟩,
+   nodeSorts,nodeFold,trivial,
+   ⟨rfl,nodeHypOrder,nodeMinorShape,nodeBodyShape⟩,nodeEquation⟩
+
+theorem nilCheck :
+    MutualConstructor ann (ΓF Γ roles) (ΓR Γ roles) shadow layout sChildren mC nilCtor nilLayout false :=
+  ⟨⟨_,formedNil⟩,
+   ⟨shiftNil,openNil,rfl,rfl,rfl,.locals_after_nil _,.locals_after_nil _,by simp [nilLayout],by simp [nilLayout]⟩,
+   nilSorts,nilFold,trivial,
+   ⟨rfl,.locals_after_nil _,nilMinorShape,nilBodyShape⟩,nilEquation⟩
+
+theorem consCheck (h : ∀ i, ann i ≠ some 0) :
+    MutualConstructor ann (ΓF Γ roles) (ΓR Γ roles) shadow layout sChildren mC consCtor consLayout false :=
+  ⟨⟨_,formedCons⟩,
+   ⟨shiftCons,openCons h,rfl,rfl,rfl,consOrder,consFieldOrder,by simp [consLayout],by simp [consLayout]⟩,
+   consSorts,consFold,trivial,
+   ⟨rfl,consHypOrder,consMinorShape,consBodyShape⟩,consEquation⟩
+
+/-! ## Members -/
+
+theorem roseFormerOpening :
+    MutualFormerOpening ann (ΓF Γ roles) shadow 0 sRose [] one roseLayout false :=
+  ⟨rfl,rfl,rfl,shiftFormer,openRoseFormer,fun h => (h rfl).elim,by simp,.inl rfl,.inl rfl⟩
+
+theorem childrenFormerOpening :
+    MutualFormerOpening ann (ΓF Γ roles) shadow 1 sChildren [] one childrenLayout false :=
+  ⟨rfl,rfl,rfl,shiftFormer,openRoseFormer,fun _ a ha => by simp [childrenLayout] at ha,by simp,.inl rfl,.inl rfl⟩
+
+theorem roseCheck (h : ∀ i, ann i ≠ some 0) :
+    MutualMemberCheck ann (ΓF Γ roles) (ΓR Γ roles) shadow layout 0 sRose roseLayout false := by
+  refine ⟨roseFormerOpening,rfl,?_,⟨prefixOrderR,roseMotiveShape,roseRecShape,sortRoseRec⟩,rfl⟩
+  intro j k kl hk hkl
+  match j, hk, hkl with
+  | 0, hk, hkl =>
+    obtain rfl := Option.some.inj hk
+    obtain rfl := Option.some.inj hkl
+    exact nodeCheck h
+
+theorem childrenCheck (h : ∀ i, ann i ≠ some 0) :
+    MutualMemberCheck ann (ΓF Γ roles) (ΓR Γ roles) shadow layout 1 sChildren childrenLayout false := by
+  refine ⟨childrenFormerOpening,rfl,?_,⟨prefixOrderC,childrenMotiveShape,childrenRecShape,sortChildrenRec⟩,rfl⟩
+  intro j k kl hk hkl
+  match j, hk, hkl with
+  | 0, hk, hkl =>
+    obtain rfl := Option.some.inj hk
+    obtain rfl := Option.some.inj hkl
+    exact nilCheck
+  | 1, hk, hkl =>
+    obtain rfl := Option.some.inj hk
+    obtain rfl := Option.some.inj hkl
+    exact consCheck h
+
+/-! ## The block -/
+
+/-- The private Rose/Children shadow block satisfies the mutual family relation over any
+preceding context, provided no wrapper annotation has arity zero. -/
+theorem shadowCheck (h : ∀ i, ann i ≠ some 0) :
+    MutualFamily roles ann Γ shadow layout false true := by
+  refine ⟨by decide,?_,?_,rfl,?_,rfl,rfl⟩
+  · intro m hm
+    change m ∈ [sRose,sChildren] at hm
+    simp only [List.mem_cons,List.mem_nil_iff,or_false] at hm
+    rcases hm with rfl | rfl <;> exact ⟨_,formedFormer Γ⟩
+  · intro m hm
+    change m ∈ [sRose,sChildren] at hm
+    simp only [List.mem_cons,List.mem_nil_iff,or_false] at hm
+    rcases hm with rfl | rfl <;> exact formerIndependent
+  · intro i m ml hm hml
+    match i, hm, hml with
+    | 0, hm, hml =>
+      obtain rfl := Option.some.inj hm
+      obtain rfl := Option.some.inj hml
+      exact roseCheck h
+    | 1, hm, hml =>
+      obtain rfl := Option.some.inj hm
+      obtain rfl := Option.some.inj hml
+      exact childrenCheck h
+
+
+/-- Reserved wrapper annotations have arity one or two. -/
+theorem reservedAnnotationsNeZero (h : Core.Admission.Reserved.History) (i : Nat) :
+    Core.Admission.Reserved.annotations h i ≠ some 0 := by
+  unfold Core.Admission.Reserved.annotations
+  cases h i <;> simp <;> split <;> simp
+
+
+/-- The `shadowCheck` field of the nested `Certificate` for the Rose block, in its stated form,
+over any public block and roles. -/
+theorem shadowField (p : Nested.PublicBlock) (roles : Roles) (h : ∀ i, ann i ≠ some 0) :
+    MutualFamily (fun _ _ => none) ann
+      (Nested.markPrivate (withColumns (p.columns compiler.before roles) shadow (fun _ _ => none))
+        compiler.hidden) shadow layout false true :=
+  shadowCheck h
 
 end VLean.FamilySoundness.NestedRose.Shadow
