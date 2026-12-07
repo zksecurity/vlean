@@ -210,3 +210,33 @@ prefixes it could load. It did not load the arbitrary axiom `Element`
 needed by `NestedAxiom`, and it also rejected an arbitrary axiom in the
 shadow-capture fixture. These observations are not an all-export or Init
 census and were not used to justify a premise.
+
+## Positive class agreement and internal naming
+
+`ClassAgreementExamples.lean` checks the exact proof-side K.53′ hypothesis
+for the constant-domain two-key control and the `Layers` export, which is
+the dependency closure of `Layers` in `tests/lean/NestedAdmission.lean`.
+Regenerate that minimal closure from `fv/` with the same exporter:
+
+```sh
+mkdir -p .lake/nested-audit
+cp ../tests/lean/NestedAdmission.lean .lake/nested-audit/NestedAdmission.lean
+lean -o .lake/nested-audit/NestedAdmission.olean .lake/nested-audit/NestedAdmission.lean
+LEAN_PATH="$PWD/.lake/nested-audit" "$exporter" NestedAdmission -- Layers \
+  > .lake/nested-audit/Layers.ndjson
+cmp experiments/nested-class-agreement/Layers.ndjson .lake/nested-audit/Layers.ndjson
+lake build +Proof.Families.NestedPublicBridge:olean
+native=$(lake query con-leche/ConLecheNative:shared)
+lake env lean --load-dynlib="$native" experiments/nested-class-agreement/ClassAgreementExamples.lean
+```
+
+`NumericRose.lean` is the public source for the separate internal-name
+test. Export `NumericRose -- Rose` the same way as `Counterexample`.
+The resulting export has SHA-256
+`2f1bc7816eb1c1e929b3aa9d8ea1f04874f067770588acfeb38126b91dfe96db`.
+The Rust proving example verifies `Rose`, `Rose.node`, `Rose.rec` and
+`Rose.rec_1`, each with zero imports and eight admissions in the closure.
+Con-leche's pure checker accepts this public stream. Its rejection in
+`Proof/Families/NestedRoseNamingObstruction.lean` is of the *internal
+renaming*, not of that export. [ClassAgreement.md](ClassAgreement.md)
+distinguishes the two settings and gives the exact failed goal.
