@@ -359,4 +359,76 @@ theorem recursor_lookups {roles ann c p shadow layout aux after} {n : Names} {E�
       obtain ⟨cv,caps,hit,_⟩ := stored.formers i m hi
       exact ⟨cv,caps,hit⟩
 
+
+/-! ## Constructor and family levels agree -/
+
+/-- Every constructor link relates two types published at the same universe arity. -/
+def CtorArity (Γ : Context) : Prop :=
+  ∀ k c j, Γ.2.ctorOf k c j → ∃ m t₁ t₂ q₁ q₂, Γ.1.constType k m t₁ q₁ ∧ Γ.1.constType c m t₂ q₂
+
+theorem ctorArity_publish {Γ : Context} (old : CtorArity Γ) (i ar : Nat) (t : Expr) (value : Option Expr)
+    (k : SlotKind) (op : Nat) (eager elim : Bool) (sp : Option StringPin) (qp : Option QuotPin) :
+    CtorArity (publish Γ i ar t value k op eager elim sp qp) := by
+  intro k' c j h
+  obtain ⟨m,t₁,t₂,q₁,q₂,h₁,h₂⟩ := old k' c j h
+  exact ⟨m,t₁,t₂,q₁,q₂,.inl h₁,.inl h₂⟩
+
+theorem block_ctorArity (b : Block) {m : Member} {d : Constructor} (hm : m ∈ b.members) (hd : d ∈ m.ctors) :
+    (∃ e ∈ b.entries, e.constant.index = d.index ∧ e.universes = b.numUniverses ∧ e.constant.type = d.type) ∧
+    (∃ e ∈ b.entries, e.constant.index = m.former.index ∧ e.universes = b.numUniverses ∧
+      e.constant.type = m.former.type) := by
+  obtain ⟨i,hi⟩ := List.getElem?_of_mem hm
+  obtain ⟨j,hj⟩ := List.getElem?_of_mem hd
+  refine ⟨⟨⟨d.toConstant,.ctor i j,b.numUniverses⟩,?_,rfl,rfl,rfl⟩,
+    ⟨⟨m.former,.former i,b.numUniverses⟩,?_,rfl,rfl,rfl⟩⟩
+  · exact List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.mpr
+      ⟨(m,i),List.mk_mem_zipIdx_iff_getElem?.mpr hi,List.mem_map.mpr
+        ⟨(d,j),List.mk_mem_zipIdx_iff_getElem?.mpr hj,rfl⟩⟩))
+  · exact List.mem_append_left _ (List.mem_append_left _ (List.mem_map.mpr
+      ⟨(m,i),List.mk_mem_zipIdx_iff_getElem?.mpr hi,rfl⟩))
+
+theorem ctorArity_family {Γ : Context} (old : CtorArity Γ) (roles : Roles) (b : Block) :
+    CtorArity (published roles Γ b) := by
+  intro k c j h
+  rcases h with h | ⟨m,hm,d,hd,rfl,rfl⟩
+  · obtain ⟨m,t₁,t₂,q₁,q₂,h₁,h₂⟩ := old k c j h
+    exact ⟨m,t₁,t₂,q₁,q₂,.inl h₁,.inl h₂⟩
+  · obtain ⟨⟨e₁,he₁,i₁,u₁,t₁⟩,⟨e₂,he₂,i₂,u₂,t₂⟩⟩ := block_ctorArity b hm (List.mem_of_getElem? hd)
+    exact ⟨b.numUniverses,_,_,0,0,.inr ⟨e₁,he₁,i₁,u₁,t₁⟩,.inr ⟨e₂,he₂,i₂,u₂,t₂⟩⟩
+
+theorem ctorArity_nested {roles ann c p shadow layout aux after}
+    (cert : Certificate roles ann c p shadow layout aux after) (old : CtorArity c.before) :
+    CtorArity after := by
+  rw [cert.publication]
+  intro k c' j h
+  rcases (FamilySoundness.NestedPublicLookups.published_ctorOf p (markPrivate c.before c.hidden) roles
+    k c' j).mp h with h | ⟨m,hm,d,hd,rfl,rfl⟩
+  · obtain ⟨m,t₁,t₂,q₁,q₂,h₁,h₂⟩ := old k c' j h
+    exact ⟨m,t₁,t₂,q₁,q₂,
+      (FamilySoundness.NestedPublicLookups.published_constType p (markPrivate c.before c.hidden) roles
+        _ _ _ _).mpr (.inl h₁),
+      (FamilySoundness.NestedPublicLookups.published_constType p (markPrivate c.before c.hidden) roles
+        _ _ _ _).mpr (.inl h₂)⟩
+  · obtain ⟨⟨e₁,he₁,i₁,u₁,t₁⟩,⟨e₂,he₂,i₂,u₂,t₂⟩⟩ := block_ctorArity p.original hm (List.mem_of_getElem? hd)
+    exact ⟨p.original.numUniverses,_,_,0,0,
+      (FamilySoundness.NestedPublicLookups.published_constType p (markPrivate c.before c.hidden) roles
+        _ _ _ _).mpr (.inr (.inl ⟨e₁,he₁,i₁,u₁,t₁⟩)),
+      (FamilySoundness.NestedPublicLookups.published_constType p (markPrivate c.before c.hidden) roles
+        _ _ _ _).mpr (.inr (.inl ⟨e₂,he₂,i₂,u₂,t₂⟩))⟩
+
+theorem ctorArity_admits {xs : List Declaration} {Γ : Context} (h : Admits xs Γ) : CtorArity Γ := by
+  induction h with
+  | empty => intro k c j h; exact h.elim
+  | point _ _ step ih =>
+    cases step
+    exact ctorArity_publish ih _ _ _ _ _ _ _ _ _ _
+  | @quotient _ _ _ d _ _ step ih =>
+    cases step
+    rcases d with ⟨i,k,e,q,ctor⟩
+    cases k <;> exact ctorArity_publish ih _ _ _ _ _ _ _ _ _ _
+  | family _ _ _ _ step ih =>
+    rw [familyResult step]
+    exact ctorArity_family ih _ _
+  | nested _ _ _ _ _ step ih => exact ctorArity_nested step ih
+
 end VLean.TermAdmission.NestedAgreements
