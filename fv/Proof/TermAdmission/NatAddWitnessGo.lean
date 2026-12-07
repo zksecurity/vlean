@@ -746,6 +746,39 @@ theorem checkSuccO {G : Context} (s : GoSlots G) : Core.Check G.1 G.2 succO succ
     (T := .pi P (prod (.app pp (.app S x)) P)) (typeNat s) inner (by decide) ⟨rfl,rfl⟩
     (by simp [agrees,prod,below,N,Z,S,P,x]) (by decide)
 
+
+theorem succBodyConv {G : Context} (s : GoSlots G) (i : Nat) :
+    Core.DefEq G.1 G.2 (prod (.app pp (.app S (.fvar i N))) (prod (.app pp (.fvar i N)) (below pp (.fvar i N))))
+      (.app motiveO (.app S (.fvar i N))) true := by
+  have hSx : (Expr.app S (.fvar i N)).lbr = 0 := rfl
+  have tail : Core.DefEq G.1 G.2 (prod (.app pp (.app S (.fvar i N))) (below pp (.app S (.fvar i N))))
+      (prod (.app pp (.app S (.fvar i N))) (prod (.app pp (.fvar i N)) (below pp (.fvar i N)))) true :=
+    baseFull (.defeq_app _ _ _ _ true true (fun h => (h rfl).elim)
+      (fun _ => belowSuccConv s.below s.recur s.fam s.shapes U resultLevel hrU rfl i)
+      (shapeProd s.shapes U resultLevel _ _) (shapeProd s.shapes U resultLevel _ _)
+      ⟨by simp [prod,below,Expr.lbr,lbrS'],by simp [prod,below,Expr.lbr,lbrS'],.inr rfl⟩)
+  have fwd : Core.DefEq G.1 G.2 (.app motiveO (.app S (.fvar i N)))
+      (prod (.app pp (.app S (.fvar i N))) (prod (.app pp (.fvar i N)) (below pp (.fvar i N)))) true :=
+    baseFull (.defeq_red _ _ _ true true true (motiveRed hSx) (fun _ => tail) (fun h => nomatch h)
+      (fun h => nomatch h) ⟨by simp [motiveO,prod,below,Expr.lbr,lbrS',lbrN'],
+        by simp [prod,below,Expr.lbr,lbrS'],.inr rfl⟩)
+  exact baseFull (.defeq_symm _ _ true true fwd
+    ⟨by simp [prod,below,Expr.lbr,lbrS'],by simp [motiveO,prod,below,Expr.lbr,lbrS',lbrN'],.inr rfl⟩)
+
+theorem succMinorConv {G : Context} (s : GoSlots G) :
+    Core.DefEq G.1 G.2 succT
+      (.pi N (.pi (.app motiveO (.bvar 0)) (.app motiveO (.app S (.bvar 1))))) true := by
+  let x := Expr.fvar 3 N
+  have inner : Core.DefEq G.1 G.2
+      (.pi (prod (.app pp x) (below pp x)) (prod (.app pp (.app S x)) (prod (.app pp x) (below pp x))))
+      (.pi (.app motiveO x) (.app motiveO (.app S x))) true :=
+    baseFull (.defeq_pi _ _ _ _ _ _ 4 true true (fun _ => motiveConvRev s.shapes rfl) (by decide) (by decide)
+      (.inst_skip _ _ _ rfl (by decide)) (.inst_skip _ _ _ rfl (by decide))
+      (fun _ => succBodyConv s 3) ⟨rfl,rfl,.inr rfl⟩)
+  exact baseFull (.defeq_pi _ _ _ _ _ _ 3 true true (fun h => (h rfl).elim) (by decide) (by decide)
+    (plugCorrect _ rfl _ 0 (by decide)) (plugCorrect _ rfl _ 0 (by decide))
+    (fun _ => inner) ⟨rfl,rfl,.inr rfl⟩)
+
 end Typing
 
 end VLean.TermAdmission.NatAddGo
