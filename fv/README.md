@@ -32,7 +32,8 @@ certificate-backed Nat definitions. The shifts are compiled structurally
 in the reference export but use con-leche's certificate path.
 Canonical Nat enables literal typing, reduction between literals and
 constructors, and the successor iota row with its natural-safety guard. A
-separate witness admits canonical List, reads both constructor pins and
+covered history admits the exact exported Nat.add and its dependencies,
+then reduces `Nat.add 1 1` to `2`. A separate witness admits canonical List, reads both constructor pins and
 exhibits a model of its declarations.
 With canonical Eq and an unprotected enumeration, another witness shows
 that in every public model the constructors have distinct values and
