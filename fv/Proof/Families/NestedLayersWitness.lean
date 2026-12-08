@@ -9,7 +9,7 @@ The witness of the public `Layers` block over the preceding `UserList` context `
 sources table `roseSources` kept: the class reading and classes, the walked data, the generator, the
 generated recursor types and right-hand sides, the projection tables, and the gate configuration.
 Every gate component is evaluated on this witness by `cbv`, the root and seed rows by the composed walk
-of `NestedLayersRawWalk`; `relaxedGate_sound` then gives the full `RelaxedCertificate` at the preceding
+of `NestedLayersWalk`; `relaxedGate_sound` then gives the full `RelaxedCertificate` at the preceding
 history's own annotation identities. No checker run is a field.
 -/
 
