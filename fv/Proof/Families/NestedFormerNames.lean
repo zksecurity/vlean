@@ -1,5 +1,6 @@
 import Proof.Families.NestedInertBridge
 import Proof.Families.NestedGeneratedRecords
+import Proof.TermAdmission.ReservedPointMatches
 
 /-!
 # No former of the history has a `Nat` operation's internal name
@@ -147,7 +148,12 @@ theorem axiomName_not_natOp {xs prior : List Declaration} {Γ₀ Γ : Context} (
     simp only [canonical, look] at hit
     simp only [Option.ite_none_right_eq_some, Option.some.injEq] at hit
     obtain ⟨matched, rfl⟩ := hit
-    exact pointMatches_axiomLike_not_natOp matched kd
+    rcases VLean.TermAdmission.ReservedPointMatches.cases_of_matches matched with matched | auto
+    · exact pointMatches_axiomLike_not_natOp matched kd
+    · rw [VLean.TermAdmission.ReservedPointMatches.auto_name auto]
+      intro nat
+      obtain ⟨t, e⟩ := natOpName_str nat
+      simp [ConLeche.natName, ConLeche.autoParamName, Reserved.autoParamName] at e
   · rw [eqn]; exact not_natOp_num _ _
 
 /-- **Inert raw terms of a history model at the common naming translate to weak-head normal

@@ -171,7 +171,7 @@ theorem kind_origin {ds : List Declaration} {Γ : Context} (h : Admits ds Γ) {i
     rw [familyResult step] at k
     obtain ⟨p, mem, idx, kd⟩ := ih (kind_published k)
     exact ⟨p, List.mem_cons_of_mem _ mem, idx, kd⟩
-  | @nested prior after p c shadow layout aux _ _ _ _ _ step ih =>
+  | @nested prior before after p src w _ _ _ step ih =>
     rw [step.publication] at k
     obtain ⟨q, mem, idx, kd⟩ := ih (kind_nested (roles := Reserved.roles (canonical prior)) k)
     exact ⟨q, List.mem_cons_of_mem _ mem, idx, kd⟩
