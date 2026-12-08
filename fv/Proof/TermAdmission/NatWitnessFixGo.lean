@@ -290,6 +290,15 @@ theorem valueChecked (s : Slots G) : Core.Check G.1 G.2 goValue inferT := by
       (.pi (worker u0 Tl Ml fl) (Example.bind 3 0 (.pi N (Example.bind 4 0 (.app motF nl)))))))))
     (baseFull (.check_sort _ ⟨rfl,rfl⟩)) m1 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Tl,fl,Ml,Fl,nl,x7,n5,ltApp,apps,N,Z,S,NatWitnessFixTypes.measure,NatWitnessFixTypes.order,NatWitnessFixTypes.result,NatWitnessFixTypes.inv,NatWitnessFixTypes.worker,motF,body,Expr.lbr,Expr.fvb]) (by decide) rfl
 
+theorem inferConv : Core.DefEq G.1 G.2 inferT goType false := by
+  apply piDefEq (d := 0) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  apply piDefEq (d := 1) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  apply piDefEq (d := 2) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  apply piDefEq (d := 3) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  apply piDefEq (d := 4) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  exact redToPi (e := .app motF nl) (a := Tl) (b := .pi (ltApp (.app fl (.bvar 0)) nl) (.app Ml (.bvar 1)))
+    (Recursive.betaChainRow (k := 0) rfl rfl) (by decide) (by decide)
+
 end Typing
 
 end VLean.TermAdmission.NatWitnessFixGo
