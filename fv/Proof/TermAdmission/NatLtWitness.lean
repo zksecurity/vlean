@@ -1,6 +1,8 @@
 /- `Nat.lt` at slot 70: the transparent definition `fun n m => Nat.le (Nat.succ n) m`, checked
 generically over the Nat slots and the `Nat.le` former slot. -/
 import Proof.TermAdmission.NatLeWitness
+import Proof.TermAdmission.PublicSoundnessBridge
+import Proof.TermAdmission.PublicAxiomWitnesses
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -48,5 +50,20 @@ theorem step {reserved : Point → Prop} {before : Context} (s : Slots before)
   intro v h
   obtain rfl := Option.some.inj h
   exact ⟨⟨rfl,rfl,by decide⟩,_,checkedBody s,.inl rfl⟩
+
+
+open NatAddWitness NatLeWitness in
+theorem leSlots' : Slots leContext :=
+  ⟨.inl NatAddWitnessCases.natSlotsBefore.former,.inl NatAddWitnessCases.natSlotsBefore.succ,leFormerAt⟩
+
+open NatAddWitness NatLeWitness in
+theorem ltAuthenticated : Reserved.pointMatches (canonical lePrior) ltPoint = true := by decide
+
+abbrev ltPrior : List Declaration := .point ltPoint :: NatLeWitness.lePrior
+abbrev ltContext : Context := publishPoint NatLeWitness.leContext ltPoint
+
+theorem reachesLt : Admits ltPrior ltContext :=
+  .point NatLeWitness.reachesLe (NatAddWitness.freshName (by decide))
+    (step leSlots' (NatAddWitness.freshIndex NatLeWitness.reachesLe (by decide)) (fun _ => ltAuthenticated))
 
 end VLean.TermAdmission.NatLt
