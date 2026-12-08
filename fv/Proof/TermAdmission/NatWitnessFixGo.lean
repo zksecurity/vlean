@@ -265,6 +265,31 @@ theorem workerSort (s : Slots G) :
     (B := .app Ml (.fvar 5 Tl)) c6 (mApp (fvarT 5) rfl) (by familyImaxFact) (by decide) (by decide) rfl rfl
   exact piAt (Γ := G) (d := 5) (A := Tl) tT c5 (by familyImaxFact) (by decide) (by decide) rfl rfl
 
+theorem measureSort (s : Slots G) : Core.Check G.1 G.2 (measure Tl) (.sort (.max u0 L)) :=
+  piAt (Γ := G) (d := 8) tT (checkN s.basis.nat) (by familyImaxFact) (by decide) (by decide) rfl rfl
+
+theorem resultSort : Core.Check G.1 G.2 (result Tl u1) (.sort (.max u0 (.succ u1))) :=
+  piAt (Γ := G) (d := 8) tT (baseFull (.check_sort _ ⟨rfl,rfl⟩)) (by familyImaxFact) (by decide) (by decide) rfl rfl
+
+def inferT : Expr :=
+  .pi (.sort u0) (Example.bind 0 0 (.pi (result Tl u1) (Example.bind 1 0 (.pi (measure Tl) (Example.bind 2 0
+    (.pi (worker u0 Tl Ml fl) (Example.bind 3 0 (.pi N (Example.bind 4 0 (.app motF nl))))))))))
+
+theorem valueChecked (s : Slots G) : Core.Check G.1 G.2 goValue inferT := by
+  have m4 := lamBind (G := G) (d := 4) (D := N) (e := body) (T := .app motF nl) (checkN s.basis.nat) (bodyChecked s)
+    (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Tl,fl,Ml,Fl,nl,x7,n5,ltApp,apps,N,Z,S,NatWitnessFixTypes.measure,NatWitnessFixTypes.order,NatWitnessFixTypes.result,NatWitnessFixTypes.inv,NatWitnessFixTypes.worker,motF,body,Expr.lbr,Expr.fvb]) (by decide) rfl
+  have m3 := lamBind (G := G) (d := 3) (D := worker u0 Tl Ml fl) (e := v4) (T := .pi N (Example.bind 4 0 (.app motF nl)))
+    (workerSort s) m4 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Tl,fl,Ml,Fl,nl,x7,n5,ltApp,apps,N,Z,S,NatWitnessFixTypes.measure,NatWitnessFixTypes.order,NatWitnessFixTypes.result,NatWitnessFixTypes.inv,NatWitnessFixTypes.worker,motF,body,Expr.lbr,Expr.fvb]) (by decide) rfl
+  have m2 := lamBind (G := G) (d := 2) (D := measure Tl) (e := v3)
+    (T := .pi (worker u0 Tl Ml fl) (Example.bind 3 0 (.pi N (Example.bind 4 0 (.app motF nl))))) (measureSort s) m3 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Tl,fl,Ml,Fl,nl,x7,n5,ltApp,apps,N,Z,S,NatWitnessFixTypes.measure,NatWitnessFixTypes.order,NatWitnessFixTypes.result,NatWitnessFixTypes.inv,NatWitnessFixTypes.worker,motF,body,Expr.lbr,Expr.fvb]) (by decide) rfl
+  have m1 := lamBind (G := G) (d := 1) (D := result Tl u1) (e := v2)
+    (T := .pi (measure Tl) (Example.bind 2 0 (.pi (worker u0 Tl Ml fl) (Example.bind 3 0 (.pi N (Example.bind 4 0 (.app motF nl)))))))
+    resultSort m2 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Tl,fl,Ml,Fl,nl,x7,n5,ltApp,apps,N,Z,S,NatWitnessFixTypes.measure,NatWitnessFixTypes.order,NatWitnessFixTypes.result,NatWitnessFixTypes.inv,NatWitnessFixTypes.worker,motF,body,Expr.lbr,Expr.fvb]) (by decide) rfl
+  exact lamBind (G := G) (d := 0) (D := .sort u0) (e := v1)
+    (T := .pi (result Tl u1) (Example.bind 1 0 (.pi (measure Tl) (Example.bind 2 0
+      (.pi (worker u0 Tl Ml fl) (Example.bind 3 0 (.pi N (Example.bind 4 0 (.app motF nl)))))))))
+    (baseFull (.check_sort _ ⟨rfl,rfl⟩)) m1 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Tl,fl,Ml,Fl,nl,x7,n5,ltApp,apps,N,Z,S,NatWitnessFixTypes.measure,NatWitnessFixTypes.order,NatWitnessFixTypes.result,NatWitnessFixTypes.inv,NatWitnessFixTypes.worker,motF,body,Expr.lbr,Expr.fvb]) (by decide) rfl
+
 end Typing
 
 end VLean.TermAdmission.NatWitnessFixGo
