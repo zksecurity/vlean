@@ -324,6 +324,69 @@ theorem Inert.notProofFast {x : Expr} (h : Inert env x) (hs : HeadSort env x) :
   · simp [h1, headProofPW, h2, ConstantInfo.toConstantVal, h3, typeSortPW_never _ h4,
       PropWhen.isProp, Level.substPW, PropWhen.bindZ]
 
+/-! ## Two heads of telescope types -/
+
+theorem EndsInSort.inst {b : Expr} (h : EndsInSort b) (v : Expr) :
+    ∀ k, EndsInSort (b.instantiate1 v k) := by
+  induction h with
+  | sort u => intro k; exact .sort u
+  | pi a b _ ih => intro k; exact .pi _ _ (ih (k + 1))
+
+theorem whnf_telescope (mode : CheckMode) (eager : Bool) (env : Env) (d : Nat) {T : Expr}
+    (h : EndsInSort T) : whnf mode eager env d T = .ok T := by
+  cases h with
+  | sort u => exact whnf_sort env d u
+  | pi a b _ => exact whnf_forallE d a b
+
+theorem unitLikeLoop_telescope (mode : CheckMode) (eager : Bool) (env : Env) :
+    ∀ (fuel d : Nat) {T : Expr}, EndsInSort T →
+      unitLikeLoop (pureFns mode eager env) env fuel d T = .ok false := by
+  intro fuel
+  induction fuel with
+  | zero => intro d T h; simp [unitLikeLoop, pure, Except.pure]
+  | succ fuel ih =>
+    intro d T h
+    cases h with
+    | sort u =>
+      have hw : (pureFns mode eager env).whnf d (.sort u) = .ok (.sort u) := whnf_sort env d u
+      simp [unitLikeLoop, hw, unitLikeStruct, unitLikeShape, Expr.getAppFn, bind, Except.bind,
+        pure, Except.pure]
+    | pi a b hb =>
+      have hw : (pureFns mode eager env).whnf d (.forallE a b) = .ok (.forallE a b) :=
+        whnf_forallE d a b
+      have := ih (d + 1) (hb.inst (.fvar d a) 0)
+      simp [unitLikeLoop, hw, this, bind, Except.bind]
+
+theorem Inert.ioNeutral {x : Expr} (h : Inert env x) : x.ioNeutral = true := by
+  rcases h.head with ⟨i, t, h1⟩ | ⟨C, us, cv, caps, h1, -, -⟩ <;> simp [Expr.ioNeutral, h1]
+
+/-- **Two inert heads whose types are telescopes into sorts**, the types themselves typed by sorts
+whose levels `Level.isEquiv` decides nonzero, are not made equal by the stuck fallbacks. -/
+theorem stuckIrrel_heads {x y : Expr} (hx : Inert env x) (hy : Inert env y) (mode : CheckMode)
+    (eager : Bool) (d : Nat) {T U : Expr} {u v : Level} (tx : LiteralInfer env d x T)
+    (ex : EndsInSort T) (sx : LiteralInfer env d T (.sort u))
+    (lx : Level.isEquiv u .zero = some false) (ty : LiteralInfer env d y U) (ey : EndsInSort U)
+    (sy : LiteralInfer env d U (.sort v)) (ly : Level.isEquiv v .zero = some false) :
+    stuckIrrel (pureFns mode eager env) env d x y = .ok false := by
+  have h1 : (pureFns mode eager env).inferIO d x = .ok T := literal_runIO tx mode eager
+  have h2 : (pureFns mode eager env).inferIO d y = .ok U := literal_runIO ty mode eager
+  have h3 : (pureFns mode eager env).inferIO d T = .ok (.sort u) := literal_runIO sx mode eager
+  have h4 : (pureFns mode eager env).inferIO d U = .ok (.sort v) := literal_runIO sy mode eager
+  have h5 : (pureFns mode eager env).whnf d T = .ok T := whnf_telescope mode eager env d ex
+  have h6 : ∀ w, (pureFns mode eager env).whnf d (.sort w) = .ok (.sort w) :=
+    fun w => whnf_sort env d w
+  have hu : structUnitCert (pureFns mode eager env) env d x y = .ok false := by
+    unfold structUnitCert
+    simp [h1, h5, hx.ioNeutral, unitLikeLoop_telescope mode eager env unitLikeFuel d ex, bind,
+      Except.bind, pure, Except.pure]
+  have hp : proofIrrel (pureFns mode eager env) d x y = .ok false := by
+    unfold proofIrrel
+    simp [h1, h2, h3, h4, h6, lx, ly, liftFueled, bind, Except.bind, pure, Except.pure]
+  unfold stuckIrrel
+  simp [structEtaCert_free (pureFns mode eager env) env d hx.etaFree.1 hx.etaFree.2,
+    structEtaCert_free (pureFns mode eager env) env d hy.etaFree.1 hy.etaFree.2, hu, hp, bind,
+    Except.bind, pure, Except.pure]
+
 /-- **A pair of inert terms to be told apart**: both inert, syntactically different, both literally
 typed by sorts, and one of them a head whose declared type is a telescope into a sort (so that the
 proof-irrelevance fast arm answers `false`). -/
@@ -341,6 +404,27 @@ theorem Pair.mk' {env : Env} {d : Nat} {x y : Expr} (ix : Inert env x) (iy : Ine
     Pair env d x y :=
   ⟨ix, iy, ne, ⟨p, tx⟩, ⟨q, ty⟩, hs.imp ix.notProofFast iy.notProofFast⟩
 
+/-- **Two different atomic heads, apart**: free variables or stored inductive formers, both with
+types that are telescopes into sorts, typed literally, the types' own sorts decided nonzero. -/
+structure HeadsApart (env : Env) (d : Nat) (h1 h2 : Expr) : Prop where
+  i1 : Inert env h1
+  i2 : Inert env h2
+  ne : (h1 == h2) = false
+  D : Direct h1 h2
+  hs : HeadSort env h1 ∨ HeadSort env h2
+  data1 : ∃ T u, LiteralInfer env d h1 T ∧ EndsInSort T ∧ LiteralInfer env d T (.sort u) ∧
+    Level.isEquiv u .zero = some false
+  data2 : ∃ T u, LiteralInfer env d h2 T ∧ EndsInSort T ∧ LiteralInfer env d T (.sort u) ∧
+    Level.isEquiv u .zero = some false
+
+theorem HeadsApart.run {env : Env} {d : Nat} {h1 h2 : Expr} (H : HeadsApart env d h1 h2)
+    (mode : CheckMode) (eager : Bool) : isDefEqCore mode eager env d h1 h2 = .ok false := by
+  obtain ⟨T, u, t1, e1, s1, l1⟩ := H.data1
+  obtain ⟨U, v, t2, e2, s2, l2⟩ := H.data2
+  rw [isDefEqCore_unfold]
+  exact defeqBody_inert H.i1 H.i2 H.ne mode eager d (H.hs.imp H.i1.notProofFast H.i2.notProofFast)
+    (by rw [H.D.stuck]; exact stuckIrrel_heads H.i1 H.i2 mode eager d t1 e1 s1 l1 t2 e2 s2 l2)
+
 mutual
 /-- **Rigid inequality of two inert terms**: they differ at the head or in the spine length, or their
 heads agree and the arguments are pairwise equal (up to sort levels) until one rigidly unequal pair. -/
@@ -349,6 +433,10 @@ inductive Apart (env : Env) (d : Nat) : Expr → Expr → Prop
   | spine {x y : Expr} (P : Pair env d x y) (hfn : x.getAppFn = y.getAppFn)
       (hlen : x.getAppArgs.length = y.getAppArgs.length)
       (h : ArgsApart env d x.getAppArgs y.getAppArgs) : Apart env d x y
+  | heads {f a g b : Expr} (P : Pair env d (.app f a) (.app g b))
+      (hlen : (Expr.app f a).getAppArgs.length = (Expr.app g b).getAppArgs.length)
+      (H : HeadsApart env d (Expr.app f a).getAppFn (Expr.app g b).getAppFn) :
+      Apart env d (.app f a) (.app g b)
 
 inductive ArgsApart (env : Env) (d : Nat) : List Expr → List Expr → Prop
   | here {a b : Expr} {as bs : List Expr} : Apart env d a b → ArgsApart env d (a :: as) (b :: bs)
@@ -388,6 +476,16 @@ theorem Apart.run {env : Env} {d : Nat} : ∀ {x y : Expr}, Apart env d x y →
         .ok true := by
       rw [hfn]; exact isDefEqCore_refl mode eager env d _
     simp only [defeqStuck, hlen, hh, hl, hs, bind, Except.bind, pure, Except.pure]
+    simp
+  | _, _, .heads P hlen H, mode, eager => by
+    obtain ⟨p, tx⟩ := P.tx
+    obtain ⟨q, ty⟩ := P.ty
+    have hs := stuckIrrel_inert P.ix P.iy mode eager d tx ty
+    have hh : (pureFns mode eager env).defeq d (Expr.app _ _).getAppFn (Expr.app _ _).getAppFn =
+        .ok false := H.run mode eager
+    rw [isDefEqCore_unfold]
+    refine defeqBody_inert P.ix P.iy P.ne mode eager d P.np ?_
+    simp only [defeqStuck, hlen, hh, hs, bind, Except.bind, pure, Except.pure]
     simp
 
 theorem ArgsApart.run {env : Env} {d : Nat} : ∀ {as bs : List Expr}, ArgsApart env d as bs →
@@ -431,6 +529,48 @@ theorem Apart.fvarApp {env : Env} {d i : Nat} {s : Level} (hi : i < d) {f a : Ex
     Apart env d (.fvar i (.sort s)) (.app f a) :=
   .direct (Pair.mk' (.fvar _ _) (.app a hf) (by simp [beq_eq_false_iff_ne])
     (.fvar d i _ hi) ty (Or.inl (Or.inl ⟨i, _, rfl, .sort s⟩))) .fvarApp
+
+/-- **An application of an inductive former against a free variable of a sort**. -/
+theorem Apart.appFvar {env : Env} {d i : Nat} {s : Level} (hi : i < d) {f a : Expr}
+    (hf : Inert env f) {p : Level} (tx : LiteralInfer env d (.app f a) (.sort p)) :
+    Apart env d (.app f a) (.fvar i (.sort s)) :=
+  .direct (Pair.mk' (.app a hf) (.fvar _ _) (by simp [beq_eq_false_iff_ne])
+    tx (.fvar d i _ hi) (Or.inr (Or.inl ⟨i, _, rfl, .sort s⟩))) .appFvar
+
+/-- **A free variable of a sort against a stored inductive former**. -/
+theorem Apart.fvarConst {env : Env} {d i : Nat} {s : Level} (hi : i < d) {C : Name}
+    {us : List Level} {cv : ConstantVal} {caps : IndCaps}
+    (hC : env.find? C = some (.indInfo cv caps)) (hn : NatFree C) {q : Level}
+    (ty : LiteralInfer env d (.const C us) (.sort q)) :
+    Apart env d (.fvar i (.sort s)) (.const C us) :=
+  .direct (Pair.mk' (.fvar _ _) (.const C us hC hn) (by simp [beq_eq_false_iff_ne])
+    (.fvar d i _ hi) ty (Or.inl (Or.inl ⟨i, _, rfl, .sort s⟩))) .fvarConst
+
+/-- **A stored inductive former against a free variable of a sort**. -/
+theorem Apart.constFvar {env : Env} {d i : Nat} {s : Level} (hi : i < d) {C : Name}
+    {us : List Level} {cv : ConstantVal} {caps : IndCaps}
+    (hC : env.find? C = some (.indInfo cv caps)) (hn : NatFree C) {p : Level}
+    (tx : LiteralInfer env d (.const C us) (.sort p)) :
+    Apart env d (.const C us) (.fvar i (.sort s)) :=
+  .direct (Pair.mk' (.const C us hC hn) (.fvar _ _) (by simp [beq_eq_false_iff_ne])
+    tx (.fvar d i _ hi) (Or.inr (Or.inl ⟨i, _, rfl, .sort s⟩))) .constFvar
+
+/-- **Applications of different spine lengths** (typed by sorts, with a head of sort-telescope type
+on one side) are apart. -/
+theorem Apart.lengths {env : Env} {d : Nat} {f a g b : Expr} (hf : Inert env f) (hg : Inert env g)
+    (hne : ((Expr.app f a) == (Expr.app g b)) = false) {p q : Level}
+    (tx : LiteralInfer env d (.app f a) (.sort p)) (ty : LiteralInfer env d (.app g b) (.sort q))
+    (hs : HeadSort env (.app f a) ∨ HeadSort env (.app g b))
+    (hl : (Expr.app f a).getAppArgs.length ≠ (Expr.app g b).getAppArgs.length) :
+    Apart env d (.app f a) (.app g b) :=
+  .direct (Pair.mk' (.app a hf) (.app b hg) hne tx ty hs) (.lengths hl)
+
+/-- **Equal-length spines with the same head, equal up to sort levels until one unequal pair**: the
+first unequal argument pair is apart. -/
+theorem Apart.spine' {env : Env} {d : Nat} {x y : Expr} (P : Pair env d x y)
+    (hfn : x.getAppFn = y.getAppFn) (hlen : x.getAppArgs.length = y.getAppArgs.length)
+    (h : ArgsApart env d x.getAppArgs y.getAppArgs) : Apart env d x y :=
+  .spine P hfn hlen h
 
 end Body
 
