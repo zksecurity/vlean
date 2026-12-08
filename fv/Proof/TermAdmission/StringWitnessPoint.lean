@@ -21,9 +21,9 @@ def stringType : Expr := .const 202 []
 def bytes : Expr := .const 203 []
 def chars : Expr := .app (.const 200 [.zero]) charType
 def valid (v : Expr) : Expr := .app (.const 204 []) v
-def encode (x : Expr) : Expr := .app (.const 206 []) x
-def encoded (x : Expr) : Expr := .app (.const 207 []) x
-def ofBytes (v h : Expr) : Expr := .app (.app (.const 205 []) v) h
+def encode (x : Expr) : Expr := .app (.const 363 []) x
+def encoded (x : Expr) : Expr := .app (.const 396 []) x
+def ofBytes (v h : Expr) : Expr := .app (.app (.const 216 []) v) h
 
 def ofListType : Expr := .pi chars stringType
 def ofListBody : Expr := .lam chars (ofBytes (encode (.bvar 0)) (encoded (.bvar 0)))
@@ -33,9 +33,9 @@ structure Slots (G : Context) : Prop where
   list : G.1.constType 200 1 (.pi (.sort lParam) (.sort lParam)) 0
   char : G.1.constType 201 0 (.sort L) 0
   string : G.1.constType 202 0 (.sort L) 0
-  ctor : G.1.constType 205 0 (.pi bytes (.pi (valid (.bvar 0)) stringType)) 0
-  encodeType : G.1.constType 206 0 (.pi chars bytes) 0
-  proof : G.1.constType 207 0 (.pi chars (valid (encode (.bvar 0)))) 0
+  ctor : G.1.constType 216 0 (.pi bytes (.pi (valid (.bvar 0)) stringType)) 0
+  encodeType : G.1.constType 363 0 (.pi chars bytes) 0
+  proof : G.1.constType 396 0 (.pi chars (valid (encode (.bvar 0)))) 0
 
 private theorem typeChars {G : Context} (s : Slots G) : Core.Check G.1 G.2 chars (.sort L) := by
   have level : LInstLS lParam [.zero] L :=
@@ -81,9 +81,9 @@ private def reference : Reserved.History := fun i =>
   | 202 => some stringName
   | 203 => some (.str .anonymous "ByteArray")
   | 204 => some (.str (.str .anonymous "ByteArray") "IsValidUTF8")
-  | 205 => some (stringName.str "ofByteArray")
-  | 206 => some (listName.str "utf8Encode")
-  | 207 => some (stringOfListName.str "_proof_1")
+  | 216 => some (stringName.str "ofByteArray")
+  | 363 => some (listName.str "utf8Encode")
+  | 396 => some (stringOfListName.str "_proof_1")
   | _ => none
 
 set_option maxRecDepth 100000 in
