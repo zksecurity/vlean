@@ -255,7 +255,8 @@ structure PublicCertificate (roles : Roles) (groups : List SourceGroup) (before 
     ConLeche.streamNestedOk rc.cvR.type rc.mI rc.rP
       (ConLeche.generatedFire (w.classes.getD c default) rc.rP) = true
   ruleBinders : ∀ rc ∈ (shape p w.sort).recs, ∀ r ∈ rc.rules,
-    (r.rhs.stripLams (rc.rP + r.nfields)).isSome = true
+    ∃ rbs body, r.rhs.stripLams (rc.rP + r.nfields) = some (rbs, body) ∧
+      ∀ b ∈ rbs, b.constsResolve (ctorView src p) = true
   -- projections and the installed rules' iota readings
   tables : ConLeche.blockTables (shape p w.sort) (shape p w.sort).members = some w.tables
   projections : ∀ t ∈ w.tables, ProjectionCert (ctorView src p) t
