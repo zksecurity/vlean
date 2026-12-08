@@ -382,3 +382,19 @@ theorem projStep {G : Context} {auth : Point → Prop} (s : Slots G) (fresh : Fr
   exact ⟨⟨rfl,rfl,by decide⟩,projType,projChecked s,.inl rfl⟩
 
 
+
+/-- The reserved identity of the block and of the projection, with the Bool slot named. -/
+def reference : Reserved.History := fun i =>
+  if i = 15 then some ConLeche.boolName else if i = 260 then some key
+  else if i = 261 then some (key.str "mk") else none
+
+theorem blockMatched : Reserved.blockMatches reference block = true := by decide
+theorem projMatched : Reserved.pointMatches reference projPoint = true := by decide
+
+theorem unprotected : ∀ e ∈ block.entries, e.constant.name ∉ Reserved.protectedNames := by
+  intro e he
+  change e ∈ [fe,ce,re] at he
+  simp only [List.mem_cons,List.mem_nil_iff,or_false] at he
+  rcases he with rfl | rfl | rfl <;> decide
+
+end VLean.TermAdmission.NatWitnessBEq
