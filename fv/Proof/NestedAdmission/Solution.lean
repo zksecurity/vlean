@@ -1,4 +1,5 @@
 import Proof.Families.NestedRoseRawAdmission
+import Proof.TermAdmission.PublicSoundnessBridge
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -65,5 +66,27 @@ theorem nestedNatRejected (xs : List Declaration) (Γ : Context) (p : PublicBloc
     (named : ∃ c ∈ p.constants, c.name = ConLeche.natName) : False := by
   obtain ⟨c, hc, name⟩ := named
   exact nestedUnprotectedOfAdmits admitted p seen c hc (by rw [name]; decide)
+
+theorem nestedRoseCoveredModel (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Context) (list : Block),
+      let xs : List Declaration := [.nested block,.family list]
+      Admits xs Γ ∧ (∀ d ∈ xs, Covered d) ∧ StandardAxiomsOnly xs ∧
+      list.members.map (fun m => (m.former.index,m.former.name)) = [(0,listName)] ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate xs)) := by
+  let xs : List Declaration := [.nested block,.family listBlock]
+  have coverage : ∀ d ∈ xs, Covered d := by
+    intro d hd
+    rcases List.mem_cons.mp hd with rfl | hd
+    · exact VLean.FamilySoundness.NestedRawChain.rose_unprotected
+    · obtain rfl := List.mem_singleton.mp hd
+      exact .inl (by decide)
+  have standard : StandardAxiomsOnly xs := by
+    intro later p prior eq _
+    have mem : Declaration.point p ∈ xs := by
+      rw [eq]
+      exact List.mem_append_right _ (.head _)
+    simp [xs] at mem
+  exact ⟨RawAdmission.after,listBlock,RawAdmission.reaches,coverage,standard,rfl,
+    soundnessStandard V RawAdmission.after ⟨xs,RawAdmission.reaches⟩ coverage standard⟩
 
 end VLean.TermAdmission
