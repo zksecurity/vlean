@@ -147,7 +147,7 @@ theorem reduceCons {G : Context} (s : Slots G) :
 
 theorem projChecked {G : Context} (s : Slots G) (p : StringListBelowAt.ProdSlots G) :
     Core.Check G.1 G.2 (.proj 7 0 (.fvar 7 (bel Fm consH))) (.app Fm tl) :=
-  StringListBelowAt.firstField p lv lv
+  StringListBelowAt.firstField p lv lv lv lv
     (.lmax_same _) (.lmax_same _)
     rfl (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) (.inr (reduceCons s)) rfl rfl rfl
 
