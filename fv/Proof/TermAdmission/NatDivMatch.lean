@@ -78,6 +78,46 @@ def matchName : ConLeche.Name := (ConLeche.natName.str "div").str "go" |>.str "m
 def matchPoint : Point := ⟨184,matchName,1,matchType,.definition matchValue⟩
 
 
+/-! ## The exported types of the constants the matcher applies -/
+
+def eqType : Expr := (.pi (.sort (.param 0)) (.pi (.bvar 0) (.pi (.bvar 1) (.sort .zero))))
+def eqReflType : Expr := (.pi (.sort (.param 0)) (.pi (.bvar 0) (.app (.app (.app (.const 170 [(.param 0)]) (.bvar 1)) (.bvar 0)) (.bvar 0))))
+def heqType : Expr := (.pi (.sort (.param 0)) (.pi (.bvar 0) (.pi (.sort (.param 0)) (.pi (.bvar 0) (.sort .zero)))))
+def heqReflType : Expr := (.pi (.sort (.param 0)) (.pi (.bvar 0) (.app (.app (.app (.app (.const 173 [(.param 0)]) (.bvar 1)) (.bvar 0)) (.bvar 1)) (.bvar 0))))
+def feType : Expr := (.pi (.sort (.param 0)) (.pi (.const 153 []) (.bvar 1)))
+/-- `noConfusion_of_Nat`'s type, with `True` at `tr` and `Nat.beq` at `bq`. -/
+def ncType (tr bq : Nat) : Expr := (.pi (.sort (.param 0)) (.pi (.pi (.bvar 0) (.const 0 [])) (.pi (.bvar 1) (.pi (.bvar 2) (.pi (.app (.app (.app (.const 170 [(.param 0)]) (.bvar 3)) (.bvar 1)) (.bvar 0)) (.app (.app (.app (.app (.const 18 [(.succ .zero)]) (.lam (.const 15 []) (.sort .zero))) (.const 153 [])) (.const tr [])) (.app (.app (.const bq []) (.app (.bvar 3) (.bvar 2))) (.app (.bvar 3) (.bvar 1)))))))))
+
+/-- What the matcher reads from the history. -/
+structure Slots (tr bq : Nat) (G : Context) : Prop where
+  nat : G.1.constType 0 0 (.sort L) 0
+  succTy : G.1.constType 2 0 (.pi N N) 0
+  zeroTy : G.1.constType 1 0 N 0
+  cases : G.1.constType 11 1 casesType 0
+  ltFormer : G.1.constType 79 1 NatWitnessLT.projType 0
+  ltInst : G.1.constType 80 0 NatWitnessLT.instType 0
+  leFormer : G.1.constType 65 0 NatLeFamily.formerType 0
+  leRefl : G.1.constType 66 0 NatLeFamily.reflType 0
+  leStep : G.1.constType 67 0 NatLeFamily.stepType 0
+  leCases : G.1.constType 69 0 NatLeFamily.casesType 0
+  falseTy : G.1.constType 153 0 Pr 0
+  falseElim : G.1.constType 156 1 feType 0
+  eqF : G.1.constType 170 1 eqType 0
+  eqR : G.1.constType 171 1 eqReflType 0
+  heqF : G.1.constType 173 1 heqType 0
+  heqR : G.1.constType 174 1 heqReflType 0
+  heqClass : G.1.natOpClass 173 = 0
+  heqElim : G.1.eliminator 173 = false
+  ctorIdx : G.1.constType 179 0 NatDec.ctorIdxType 0
+  noConf : G.1.constType 192 1 (ncType tr bq) 0
+  ltUnfold : NatOrderUnfold.LtUnfold G
+  natLtValue : G.1.constValue 70 NatLt.ltValue 0
+  natLtType : G.1.constType 70 0 NatLt.ltType 0
+  natLtClass : G.1.natOpClass 70 = 0
+  natLtElim : G.1.eliminator 70 = false
+  leClass : G.1.natOpClass 65 = 0
+  leElim : G.1.eliminator 65 = false
+
 section Identity
 set_option maxRecDepth 100000
 def dumpType : Expr := (.pi (.const 0 []) (.pi (.pi (.const 0 []) (.pi (.app (.app (.app (.app (.const 79 [.zero]) (.const 0 [])) (.const 80 [])) (.bvar 1)) (.bvar 0)) (.sort (.param 0)))) (.pi (.const 0 []) (.pi (.app (.app (.app (.app (.const 79 [.zero]) (.const 0 [])) (.const 80 [])) (.bvar 2)) (.bvar 0)) (.pi (.pi (.const 0 []) (.pi (.app (.app (.app (.app (.const 79 [.zero]) (.const 0 [])) (.const 80 [])) (.bvar 4)) (.app (.const 2 []) (.bvar 0))) (.app (.app (.bvar 4) (.app (.const 2 []) (.bvar 1))) (.bvar 0)))) (.app (.app (.bvar 3) (.bvar 2)) (.bvar 1)))))))
