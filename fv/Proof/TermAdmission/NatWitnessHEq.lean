@@ -156,6 +156,69 @@ private theorem constructorFormed {Γ : Context}
         (sortChecked (.param 0)) outerBody (.limax_zero_r _) rfl)
   exact ⟨.sort .zero,full,.inl rfl⟩
 
+private def familyA : Expr := .fvar 0 (.sort (.param 1))
+private def familya : Expr := .fvar 1 familyA
+private def familyB : Expr := .fvar 4 (.sort (.param 1))
+private def familyb : Expr := .fvar 5 familyB
+private def familyMotTy : Expr := motTy 173 0 1
+private def familyMot : Expr := .fvar 2 familyMotTy
+private def familyMinorTy : Expr := reflMinorTy 173 174 0 1 2
+private def familyMinor : Expr := .fvar 3 familyMinorTy
+private def familyIndices : List Expr := [familyB,familyb]
+private def familyMajorTy : Expr := apps (.const 173 [.param 1]) [familyA,familya,familyB,familyb]
+private def familyMajor : Expr := .fvar 6 familyMajorTy
+private def familyPrefix : List Expr := [familyA,familya,familyMot,familyMinor]
+private def familyParams : List Expr := [familyA,familya]
+private def familyParamDomains : List Expr := [.sort (.param 1),familyA]
+private def familyIndexDomains : List Expr := [.sort (.param 1),familyB]
+private def shiftedFormer : Expr :=
+  .pi (.sort (.param 1)) (.pi (.bvar 0) (.pi (.sort (.param 1)) (.pi (.bvar 0) prop)))
+private def shiftedCtor : Expr :=
+  .pi (.sort (.param 1)) (.pi (.bvar 0)
+    (heqApp 173 (.param 1) (.bvar 1) (.bvar 0) (.bvar 1) (.bvar 0)))
+
+local macro "levelsAt" : tactic => `(tactic|
+  repeat' first
+  | exact .linsts_skip _ _ rfl rfl
+  | exact .linsta_nil _
+  | exact .linstas_nil _
+  | refine LInstA.linsta_snoc [] [] _ _ _ (.linsta_nil _) ?_
+  | exact .lget_last [] _ _ rfl
+  | exact .lget_last [_] _ _ rfl
+  | exact .lget_prev [_] _ _ _ (by decide) (.lget_last [] _ _ rfl)
+  | apply LInstS.linsts_pi <;> try rfl
+  | apply LInstS.linsts_lam <;> try rfl
+  | apply LInstS.linsts_app <;> try rfl
+  | apply LInstS.linsts_const <;> try rfl
+  | apply LInstS.linsts_sort <;> try rfl
+  | refine LInstAS.linstas_snoc [_] [_] _ _ _ ?_ ?_
+  | refine LInstAS.linstas_snoc [] [] _ _ _ (.linstas_nil _) ?_
+  | apply LInstLS.linstls_succ
+  | apply LInstLS.linstls_param)
+
+local macro "termLevelsAt" : tactic => `(tactic|
+  repeat' first
+  | exact .linst_skip _ _ rfl rfl
+  | exact .linstl_skip _ _ rfl
+  | exact .linsta_nil _
+  | exact .linstas_nil _
+  | refine LInstA.linsta_snoc [] [] _ _ _ (.linsta_nil _) ?_
+  | exact .lget_last [] _ _ rfl
+  | exact .lget_last [_] _ _ rfl
+  | exact .lget_prev [_] _ _ _ (by decide) (.lget_last [] _ _ rfl)
+  | apply LInst.linst_pi <;> try rfl
+  | apply LInst.linst_lam <;> try rfl
+  | apply LInst.linst_app <;> try rfl
+  | apply LInst.linst_const <;> try rfl
+  | apply LInst.linst_sort <;> try rfl
+  | apply LInstL.linstl_succ
+  | apply LInstL.linstl_param)
+
+private theorem formerShift : LInst formerTypeAt [.param 1] shiftedFormer := by termLevelsAt
+private theorem constructorShift : LInst (reflTypeAt 173) [.param 1] shiftedCtor := by termLevelsAt
+private theorem rhsLevels : LInstS (reflRhsAt 173 174) [.param 0,.param 1] (reflRhsAt 173 174) := by levelsAt
+private theorem recLevels : LInstS (recTypeAt 173 174) [.param 0,.param 1] (recTypeAt 173 174) := by levelsAt
+
 /-- The relocated HEq former, constructor, and recursor occupy slots 173–175. -/
 def ctor : Constructor :=
   ⟨⟨174,heqReflName,reflTypeAt 173⟩,0,reflRhsAt 173 174⟩
@@ -172,5 +235,27 @@ theorem pinnedSourceRecord :
     Reserved.NatData.families.lookup heqName =
       some ⟨[heqLevel],2,(heqName,formerC),[(heqReflName,reflC)]⟩ :=
   heqFamilyRecord
+
+private def roles : Roles := Reserved.roles (canonical [])
+private def annotations : Nat → Option Nat := Reserved.annotations (canonical [])
+private def formerEntry : Entry := ⟨member.former,.former 0,1⟩
+private def constructorEntry : Entry := ⟨ctor.toConstant,.ctor 0 0,1⟩
+private def recursorEntry : Entry := ⟨member.recursor,.recursor 0,2⟩
+
+private theorem publishedType (base : Context) (rs : Roles) (es : List Entry)
+    (e : Entry) (mem : e ∈ es) :
+    (withTypes base block rs es).1.constType e.constant.index e.universes e.constant.type 0 :=
+  Or.inr ⟨e,mem,rfl,rfl,rfl⟩
+
+private theorem indexedFormerOpening (rs : Roles) (ann : Nat → Option Nat) (base : Context) :
+    IndexedFormerOpening ann (withTypes base block rs block.formers) block member
+      familyParams familyIndices familyParamDomains familyIndexDomains shiftedFormer prop .zero .zero := by
+  refine ⟨rfl,rfl,rfl,formerShift,formerOpen,?_,.inl rfl,.inl rfl⟩
+  intro x hx
+  simp [familyIndexDomains] at hx
+  rcases hx with rfl | rfl
+  · exact ⟨.succ (.param 1),.sort (.succ (.param 1)),baseFull (.check_sort _ ⟨rfl,rfl⟩),.inl rfl⟩
+  · exact ⟨.param 1,.sort (.param 1),baseFull (.check_fvar _ _ ⟨rfl,rfl⟩),.inl rfl⟩
+
 
 end VLean.TermAdmission.NatWitnessHEq
