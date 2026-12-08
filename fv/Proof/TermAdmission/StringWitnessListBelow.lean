@@ -126,10 +126,10 @@ theorem prodLevels : LInstS StructuralShape.pprodFormer [v,w]
   exact .linsts_pi _ _ _ _ _ rfl (.linsts_sort _ _ _ rfl a)
     (.linsts_pi _ _ _ _ _ rfl (.linsts_sort _ _ _ rfl b) (.linsts_sort _ _ _ rfl out))
 
-theorem recLevels : LInstS recursorType [.succ w,u] (recAt (.succ w)) := by
-  have hs : LInstLS (.param 0) [.succ w,u] (.succ w) :=
-    .linstls_param _ _ _ (.lget_prev [_] _ _ 0 (by decide) (.lget_last [] _ _ rfl))
-  have ht : LInstLS (.param 1) [.succ w,u] u := .linstls_param _ _ _ (.lget_last [_] _ _ rfl)
+theorem recLevelsAt (r : Level) : LInstS recursorType [r,u] (recAt r) := by
+  have hs : LInstLS (.param 0) [r,u] r :=
+    .linstls_param _ _ _ (.lget_prev [_] _ _ 0 (by change 0 + 1 < 2; decide) (.lget_last [] _ _ rfl))
+  have ht : LInstLS (.param 1) [r,u] u := .linstls_param _ _ _ (.lget_last [_] _ _ rfl)
   change LInstS (recAt v) _ _
   unfold recAt T F nilAt consAt N C apps
   repeat' first
@@ -142,6 +142,9 @@ theorem recLevels : LInstS recursorType [.succ w,u] (recAt (.succ w)) := by
   | apply LInstS.linsts_sort <;> try rfl
   | refine LInstAS.linstas_snoc [] [] _ _ _ (.linstas_nil _) ?_
   | apply LInstLS.linstls_succ
+
+theorem recLevels : LInstS recursorType [.succ w,u] (recAt (.succ w)) :=
+  recLevelsAt _
 
 local macro "scopeBelow" : tactic => `(tactic|
   simp [agrees,Example.bind,close,h,t,ih,m,z,A,T,L,v,u,l,w,w',carrier,carrier',
