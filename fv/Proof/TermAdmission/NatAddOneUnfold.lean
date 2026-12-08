@@ -264,6 +264,7 @@ def IH : Expr := nth X4 3
 section Product
 variable {G : Context}
 open NaturalLiteral (shiftedRhsAt)
+open NatAddGo (zeroShiftedAt)
 open CoreSoundness.IotaWitness (spine)
 
 theorem redNumeral (s : Slots G) : Core.Red G.1 G.2 one1 (.app S (.natLit 0)) :=
@@ -284,6 +285,120 @@ theorem redGo (s : Slots G) : Core.Red G.1 G.2 Xgo X4 := by
     exact this
   have r₃ : Core.Red G.1 G.2 X3 X4 := Recursive.betaChainRow (k := 5) rfl (by decide)
   exact redTrans r₁ (redTrans r₂ r₃ (by decide) (by decide)) (by decide) (by decide)
+
+
+theorem redProjGo (s : Slots G) : Core.Red G.1 G.2 (.proj 7 0 Xgo) Cx := by
+  apply Recursive.deriveFull
+  refine .core (.reduce (.red_proj 7 0 Xgo X4 Cx (.inr (redGo s)) ?_ ⟨by decide,by decide⟩))
+  have hX4 : X4 = apps (.const 8 [L,L]) (spArgs X4) := by rfl
+  rw [hX4]
+  exact ⟨8,2,2,0,0,[L,L],spArgs X4,s.pprod.fields,by decide,s.pprod.parent,
+    IotaWitness.spine 8 [L,L] (spArgs X4),getOfLookup rfl,⟨rfl,⟨0,s.pprod.ind⟩,rfl,s.pprod.univs.symm⟩⟩
+
+def H2 (i : Nat) : Expr := bc 3 (apps NatAddHelper.helperValue [.app S (.natLit 0),IH,nv i])
+def H3 (i : Nat) : Expr := bc 5 (apps (inst NatAddWitnessCases.MatchOne.matchValue) (spArgs (H2 i)))
+def H4 (i : Nat) : Expr := bc 4 (apps (inst NatAddWitnessCases.casesValue) (spArgs (H3 i)))
+def O1 (i : Nat) : Expr := apps (shiftedRhsAt L) (((spArgs (H4 i)).take 3) ++ [.natLit 0,nth (H4 i) 4])
+def O2 (i : Nat) : Expr := bc 10 (O1 i)
+
+
+theorem spArgs_lbr : ∀ e : Expr, e.lbr = 0 → ∀ a ∈ spArgs e, a.lbr = 0
+  | .app f a, h => by
+    simp only [Expr.lbr,Nat.max_eq_zero_iff] at h
+    intro b hb
+    simp only [spArgs,List.mem_append,List.mem_singleton] at hb
+    rcases hb with hb | rfl
+    · exact spArgs_lbr f h.1 b hb
+    · exact h.2
+  | .bvar _, _ => by simp [spArgs]
+  | .fvar _ _, _ => by simp [spArgs]
+  | .sort _, _ => by simp [spArgs]
+  | .const _ _, _ => by simp [spArgs]
+  | .lam _ _, _ => by simp [spArgs]
+  | .pi _ _, _ => by simp [spArgs]
+  | .letE _ _ _, _ => by simp [spArgs]
+  | .proj _ _ _, _ => by simp [spArgs]
+  | .natLit _, _ => by simp [spArgs]
+  | .strLit _, _ => by simp [spArgs]
+
+theorem redUnfoldE {c : Nat} {us : List Level} {v e t : Expr} {k : Nat}
+    (d : Core.Red G.1 G.2 (.const c us) v) (hv : v.lbr = 0) (he : e = apps (.const c us) (spArgs e))
+    (le : e.lbr = 0)
+    (hb : Recursive.betaChain (k+1) (apps v (spArgs e)) = some t) (ht : t.lbr = 0) :
+    Core.Red G.1 G.2 e t := by
+  have hargs := spArgs_lbr e le
+  rw [he] at le ⊢
+  exact redUnfold d hv hargs hb ht
+
+set_option maxHeartbeats 4000000 in
+theorem redToS0 (s : Slots G) : Core.Red G.1 G.2 (T4 0) (O2 0) := by
+  have hc : IH.lbr = 0 := by decide
+  have r₁ : Core.Red G.1 G.2 (T4 0) (.app Cx (nv 0)) :=
+    baseFull (.red_app _ _ _ (redProjGo s) ⟨rfl,rfl⟩)
+  have r₂ : Core.Red G.1 G.2 (.app Cx (nv 0)) (H2 0) := by
+    have d := delta s.helper (us := []) (out := NatAddHelper.helperValue) rfl (.linsts_skip _ _ rfl rfl) (by decide) (by decide)
+    exact redUnfoldE (e := .app Cx (nv 0)) (t := H2 0) (k := 2) d (by decide) rfl rfl rfl rfl
+  have r₃ : Core.Red G.1 G.2 (H2 0) (H3 0) := by
+    have d := delta s.matcher (us := [L]) (out := inst NatAddWitnessCases.MatchOne.matchValue) rfl matchLevels
+      (by decide) (by decide)
+    exact redUnfoldE (e := H2 0) (t := H3 0) (k := 4) d (by decide) rfl rfl rfl rfl
+  have r₄ : Core.Red G.1 G.2 (H3 0) (H4 0) := by
+    have d := delta s.cases (us := [L]) (out := inst NatAddWitnessCases.casesValue) rfl casesLevels
+      (by decide) (by decide)
+    exact redUnfoldE (e := H3 0) (t := H4 0) (k := 3) d (by decide) rfl rfl rfl rfl
+  have r₅ : Core.Red G.1 G.2 (H4 0) (O1 0) := by
+    have := iotaSucc s.recf L (m := nth (H4 0) 0) (z := nth (H4 0) 1) (s := nth (H4 0) 2) (mj := .app S (.natLit 0))
+      (x := .natLit 0) (safe := .natLit 1) (ts := [nth (H4 0) 4]) rfl rfl rfl rfl rfl (by simp; rfl) (.inl rfl) (safeOne s)
+    exact this
+  have r₆ : Core.Red G.1 G.2 (O1 0) (O2 0) := Recursive.betaChainRow (k := 9) rfl rfl
+  exact redTrans r₁ (redTrans r₂ (redTrans r₃ (redTrans r₄ (redTrans r₅ r₆ rfl rfl) rfl rfl) rfl rfl) rfl rfl) rfl rfl
+
+
+/-! ## The recursive call at zero -/
+
+def Q2 : Expr := bc 3 (apps (zeroShiftedAt L) ((spArgs IH).take 3))
+def K0 : Expr := nth Q2 2
+def J2 (a : Expr) : Expr := bc 3 (apps NatAddHelper.helperValue (spArgs K0 ++ [a]))
+def J3 (a : Expr) : Expr := bc 5 (apps (inst NatAddWitnessCases.MatchOne.matchValue) (spArgs (J2 a)))
+def J4 (a : Expr) : Expr := bc 4 (apps (inst NatAddWitnessCases.casesValue) (spArgs (J3 a)))
+def J5 (a : Expr) : Expr := apps (zeroShiftedAt L) (((spArgs (J4 a)).take 3) ++ [nth (J4 a) 4])
+def J6 (a : Expr) : Expr := bc 5 (J5 a)
+
+theorem redIH (s : Slots G) : Core.Red G.1 G.2 IH Q2 := by
+  have := iotaZero s.recf s.zerof L (m := nth IH 0) (z := nth IH 1) (s := nth IH 2) (mj := .natLit 0) (ts := [])
+    (by decide) (by decide) (by decide) (by decide) (by simp) (.inr (NaturalLiteral.zeroLaw s.lit))
+  exact redTrans this (Recursive.betaChainRow (k := 2) rfl (by decide)) (by decide) (by decide)
+
+theorem redProjIH (s : Slots G) : Core.Red G.1 G.2 (.proj 7 0 IH) K0 := by
+  apply Recursive.deriveFull
+  refine .core (.reduce (.red_proj 7 0 IH Q2 K0 (.inr (redIH s)) ?_ ⟨by decide,by decide⟩))
+  have hQ : Q2 = apps (.const 8 [L,L]) (spArgs Q2) := by rfl
+  rw [hQ]
+  exact ⟨8,2,2,0,0,[L,L],spArgs Q2,s.pprod.fields,by decide,s.pprod.parent,
+    IotaWitness.spine 8 [L,L] (spArgs Q2),getOfLookup rfl,⟨rfl,⟨0,s.pprod.ind⟩,rfl,s.pprod.univs.symm⟩⟩
+
+theorem redZeroPart (s : Slots G) : Core.Red G.1 G.2 (.app (.proj 7 0 IH) (nv 0)) (nv 0) := by
+  have r₁ : Core.Red G.1 G.2 (.app (.proj 7 0 IH) (nv 0)) (.app K0 (nv 0)) :=
+    baseFull (.red_app _ _ _ (redProjIH s) ⟨by decide,by decide⟩)
+  have r₂ : Core.Red G.1 G.2 (.app K0 (nv 0)) (J2 (nv 0)) := by
+    have d := delta s.helper (us := []) (out := NatAddHelper.helperValue) rfl (.linsts_skip _ _ rfl rfl) (by decide) (by decide)
+    exact redUnfoldE (e := .app K0 (nv 0)) (t := J2 (nv 0)) (k := 2) d (by decide) rfl (by decide) rfl (by decide)
+  have r₃ : Core.Red G.1 G.2 (J2 (nv 0)) (J3 (nv 0)) := by
+    have d := delta s.matcher (us := [L]) (out := inst NatAddWitnessCases.MatchOne.matchValue) rfl matchLevels
+      (by decide) (by decide)
+    exact redUnfoldE (e := J2 (nv 0)) (t := J3 (nv 0)) (k := 4) d (by decide) rfl (by decide) rfl (by decide)
+  have r₄ : Core.Red G.1 G.2 (J3 (nv 0)) (J4 (nv 0)) := by
+    have d := delta s.cases (us := [L]) (out := inst NatAddWitnessCases.casesValue) rfl casesLevels
+      (by decide) (by decide)
+    exact redUnfoldE (e := J3 (nv 0)) (t := J4 (nv 0)) (k := 3) d (by decide) rfl (by decide) rfl (by decide)
+  have r₅ : Core.Red G.1 G.2 (J4 (nv 0)) (J5 (nv 0)) := by
+    have := iotaZero s.recf s.zerof L (m := nth (J4 (nv 0)) 0) (z := nth (J4 (nv 0)) 1) (s := nth (J4 (nv 0)) 2)
+      (mj := Z) (ts := [nth (J4 (nv 0)) 4]) (by decide) (by decide) (by decide) (by decide) (by simp; decide) (.inl rfl)
+    exact this
+  have r₆ : Core.Red G.1 G.2 (J5 (nv 0)) (J6 (nv 0)) := Recursive.betaChainRow (k := 4) rfl (by decide)
+  have e6 : J6 (nv 0) = nv 0 := by rfl
+  rw [e6] at r₆
+  exact redTrans r₁ (redTrans r₂ (redTrans r₃ (redTrans r₄ (redTrans r₅ r₆ (by decide) (by decide)) (by decide) (by decide)) (by decide) (by decide)) (by decide) (by decide)) (by decide) (by decide)
 
 end Product
 
