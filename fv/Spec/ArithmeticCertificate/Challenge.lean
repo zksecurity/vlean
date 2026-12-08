@@ -10,7 +10,7 @@ fv/verify.py establishes that statement using the Lean compiler's IR
 interpreter, not the kernel. The three permitted axioms are unchanged.
 If Accepted is false, these two theorems make no claim. The executed check
 assumes the compiler and runtime, including con-leche's pointer equality
-and sharing escapes (listed in tests/trust-surface.sh) and native/nat_hash.c,
+and sharing escapes (listed in its tests/trust-surface.sh) and its native/nat_hash.c,
 return the same acceptance result as the logical checker.
 
 The circuit rules and authentication link are in the term-admission

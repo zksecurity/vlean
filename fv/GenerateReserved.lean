@@ -115,6 +115,8 @@ private def emitRecords (declarations : List Declaration) :
   for d in ordered do
     if let .indDecl cs np := d then
       let (name, entry) ← emitFamily np cs
+      unless d.names.head? == some name do
+        throw s!"export family {name} is not headed by its former"
       families := s!"  ({emitName name}, {entry})" :: families
     else
       let some (name, entry) ← emitPoint d | throw "unsupported quotient in the arithmetic cone"
