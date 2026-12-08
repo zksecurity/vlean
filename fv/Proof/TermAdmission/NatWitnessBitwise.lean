@@ -475,4 +475,40 @@ theorem unaryStep {G : Context} {auth : Point → Prop} (s : Slots G) (fresh : F
   obtain rfl := Option.some.inj h
   exact ⟨unaryClosedValue,inferT,valueChecked s,.inr (inferConv s)⟩
 
+private def hist : Reserved.History := fun i =>
+  match i with
+  | 0 => some ConLeche.natName
+  | 15 => some ConLeche.boolName
+  | 16 => some ConLeche.boolFalseName
+  | 17 => some ConLeche.boolTrueName
+  | 31 => some (.str (.str .anonymous "OfNat") "ofNat")
+  | 32 => some (.str .anonymous "instOfNatNat")
+  | 79 => some (.str (.str .anonymous "LT") "lt")
+  | 80 => some (.str .anonymous "instLTNat")
+  | 96 => some (.str .anonymous "instAddNat")
+  | 100 => some (.str (.str .anonymous "HAdd") "hAdd")
+  | 101 => some (.str .anonymous "instHAdd")
+  | 144 => some (ConLeche.natName.str "instDiv")
+  | 148 => some (.str (.str .anonymous "HDiv") "hDiv")
+  | 149 => some (.str .anonymous "instHDiv")
+  | 155 => some (.str .anonymous "Not")
+  | 165 => some ((ConLeche.Name.str .anonymous "Decidable").str "decide")
+  | 166 => some (.str .anonymous "dite")
+  | 170 => some ConLeche.eqName
+  | 194 => some (.str .anonymous "instDecidableEqNat")
+  | 195 => some (.str .anonymous "instDecidableEqBool")
+  | 230 => some PSigmaBlock.name
+  | 231 => some (PSigmaBlock.name.str "mk")
+  | 233 => some PSigmaCasesOn.casesName
+  | 234 => some (.str .anonymous "InvImage")
+  | 243 => some (.str (.str (.str .anonymous "WellFounded") "Nat") "fix")
+  | 249 => some (NatWitnessPairRecursion.proofKey true)
+  | 304 => some (ConLeche.natName.str "instMod")
+  | 308 => some (.str (.str .anonymous "HMod") "hMod")
+  | 309 => some (.str .anonymous "instHMod")
+  | _ => none
+
+set_option maxRecDepth 100000 in
+theorem authenticated : Reserved.pointMatches hist unaryPoint = true := by decide
+
 end VLean.TermAdmission.NatWitnessBitwise
