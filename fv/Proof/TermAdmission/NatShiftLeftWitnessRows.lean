@@ -11,10 +11,10 @@ open Core.Recursive (baseFull)
 open NaturalLiteral
 
 def matchPoint : Point :=
-  ⟨100,ConLeche.natShiftLeftName.str "match_1",1,NatMulMatch.matchType,.definition NatMulMatch.matchValue⟩
+  ⟨120,ConLeche.natShiftLeftName.str "match_1",1,NatMulMatch.matchType,.definition NatMulMatch.matchValue⟩
 
 theorem matchStep {G : Context} {prior : List Declaration} (slots : NatMulMatch.Slots G)
-    (fresh : Fresh G 100) :
+    (fresh : Fresh G 120) :
     PointStep (fun p => p.name ∈ Reserved.protectedNames → Reserved.pointMatches (canonical prior) p = true)
       G matchPoint (publishPoint G matchPoint) := by
   obtain ⟨k,formed⟩ := NatMulMatch.matchFormed slots
@@ -26,18 +26,18 @@ theorem matchStep {G : Context} {prior : List Declaration} (slots : NatMulMatch.
   exact ⟨⟨rfl,rfl,by decide⟩,inferred,check,conv⟩
 
 def shiftPoint : Point :=
-  ⟨102,ConLeche.natShiftLeftName,0,NatAddPoint.addType,.definition (NatAddPoint.binaryBrecValue 101)⟩
+  ⟨122,ConLeche.natShiftLeftName,0,NatAddPoint.addType,.definition (NatAddPoint.binaryBrecValue 121)⟩
 
 theorem shiftStep {G : Context} {prior : List Declaration} (slots : NatAddWitnessCases.NatSlots G)
     (brec : G.1.constType 14 1 NatAddBrecOn.brecType 0)
-    (helper : G.1.constType 101 0 NatAddPoint.helperType 0)
-    (fresh : Fresh G 102) (matched : Reserved.pointMatches (canonical prior) shiftPoint = true) :
+    (helper : G.1.constType 121 0 NatAddPoint.helperType 0)
+    (fresh : Fresh G 122) (matched : Reserved.pointMatches (canonical prior) shiftPoint = true) :
     PointStep (fun p => p.name ∈ Reserved.protectedNames → Reserved.pointMatches (canonical prior) p = true)
       G shiftPoint (publishPoint G shiftPoint) := by
   refine .admit fresh (fun _ => matched) ⟨rfl,rfl,by decide⟩ _ (NatAddPoint.formed slots) ?_
     (fun _ h => nomatch h)
   intro v h
-  obtain rfl : NatAddPoint.binaryBrecValue 101 = v := Option.some.inj h
+  obtain rfl : NatAddPoint.binaryBrecValue 121 = v := Option.some.inj h
   exact ⟨⟨rfl,rfl,by decide⟩,_,NatAddPoint.checkedBinaryBrec slots brec helper,.inl rfl⟩
 
 private abbrev absent : ReadFlags := ⟨false,false⟩
@@ -51,9 +51,9 @@ private theorem noSkips (l : Literal) : absent.skips l.expr l.expr l.expr := by
 
 theorem zeroRow (G : Context) :
     Core.Red (publishPoint G shiftPoint).1 (publishPoint G shiftPoint).2
-      (app₂ 102 (.natLit 0) (.natLit 1)) (.natLit 0) := by
+      (app₂ 122 (.natLit 0) (.natLit 1)) (.natLit 0) := by
   let next := publishPoint G shiftPoint
-  exact baseFull (.red_nat_shift_left_zero 102 0 shiftPoint.type zeroLiteral.expr oneLiteral.expr
+  exact baseFull (.red_nat_shift_left_zero 122 0 shiftPoint.type zeroLiteral.expr oneLiteral.expr
     zeroLiteral.expr oneLiteral.expr zeroLiteral oneLiteral zeroLiteral (by unfold natBounded; decide) rfl
     (.inr ⟨rfl,rfl,rfl⟩) absent absent (noSteps next _) (noSkips _)
     (noSteps next _) (noSkips _) rfl rfl ⟨rfl,rfl⟩)
@@ -70,9 +70,9 @@ private theorem oneCount : ShiftCount 0 1 (digit oneLiteral.digits 0) (digit one
 
 theorem oneRow (G : Context) :
     Core.Red (publishPoint G shiftPoint).1 (publishPoint G shiftPoint).2
-      (app₂ 102 (.natLit 1) (.natLit 1)) (.natLit 2) := by
+      (app₂ 122 (.natLit 1) (.natLit 1)) (.natLit 2) := by
   let next := publishPoint G shiftPoint
-  exact baseFull (.red_nat_shift_left 102 0 shiftPoint.type oneLiteral.expr oneLiteral.expr
+  exact baseFull (.red_nat_shift_left 122 0 shiftPoint.type oneLiteral.expr oneLiteral.expr
     oneLiteral.expr oneLiteral.expr oneLiteral oneLiteral twoLiteral boundedTwo rfl
     (.inr ⟨rfl,rfl,rfl⟩) absent absent (noSteps next _) (noSkips _)
     (noSteps next _) (noSkips _) 0 1 (by decide) (by decide) oneCount (by decide) (by decide)

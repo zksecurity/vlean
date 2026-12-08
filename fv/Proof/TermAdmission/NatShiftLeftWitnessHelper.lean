@@ -32,15 +32,15 @@ def twice (p : ClassSlots) (a : Expr) :=
 def zeroBranch := Expr.lam N (.lam (belowAt numZero) (.bvar 1))
 def succBranch (p : ClassSlots) := Expr.lam N (.lam N (.lam (belowAt (.app S (.bvar 0)))
   (.app (.proj 7 0 (.bvar 0)) (twice p (.bvar 2)))))
-def matchApp (p : ClassSlots) (a k : Expr) := apps (.const 100 [L]) [matchMotive,a,k,zeroBranch,succBranch p]
+def matchApp (p : ClassSlots) (a k : Expr) := apps (.const 120 [L]) [matchMotive,a,k,zeroBranch,succBranch p]
 
 def helperValue (p : ClassSlots) : Expr := .lam N (.lam (belowAt (.bvar 0)) (.lam N
   (.app (matchApp p (.bvar 0) (.bvar 2)) (.bvar 1))))
-def point (p : ClassSlots) : Point := ⟨101,ConLeche.natShiftLeftName.str "_f",0,helperType,.definition (helperValue p)⟩
+def point (p : ClassSlots) : Point := ⟨121,ConLeche.natShiftLeftName.str "_f",0,helperType,.definition (helperValue p)⟩
 
 structure Slots (G : Context) (p : ClassSlots) : Prop where
   basis : NatAddHelper.Slots G
-  matchTy : G.1.constType 100 1 matchType 0
+  matchTy : G.1.constType 120 1 matchType 0
   numeral : Core.Check G.1 G.2 numZero N
   twice : ∀ a, Core.Check G.1 G.2 a N → a.lbr = 0 → Core.Check G.1 G.2 (twice p a) N
 
@@ -132,7 +132,7 @@ private def a2 := Expr.fvar 2 N
 
 private theorem checkedMatch {G : Context} {p : ClassSlots} (s : Slots G p) (red : BelowSuccAt G) :
     Core.Check G.1 G.2 (matchApp p a2 k0) (motiveAt a2 k0) := by
-  have hc : Core.Check G.1 G.2 (.const 100 [L]) matchAt :=
+  have hc : Core.Check G.1 G.2 (.const 120 [L]) matchAt :=
     baseFull (.check_const _ _ 0 _ _ _ rfl s.matchTy matchLevels ⟨rfl,rfl⟩)
   have f := appCheck (Γ := G) (B := .pi N (.pi N
     (.pi NatMulMatch.h1T (.pi NatAddWitnessCases.MatchOne.h2T
