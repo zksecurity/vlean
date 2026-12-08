@@ -1,0 +1,6 @@
+{
+  "challenge_module": "Spec.ArithmeticStandardWitness.Challenge",
+  "solution_module": "Proof.ArithmeticStandardWitness.Solution",
+  "theorem_names": ["VLean.TermAdmission.reservedNatDivStandardWitness"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}
