@@ -697,9 +697,9 @@ theorem reservedAnnotationsNeZero (h : Core.Admission.Reserved.History) (i : Nat
 /-- The `shadowCheck` field of the nested `Certificate` for the Rose block, in its stated form,
 over any public block and roles. -/
 theorem shadowField (p : Nested.PublicBlock) (roles : Roles) (h : ∀ i, ann i ≠ some 0) :
-    MutualFamily (fun _ _ => none) ann
+    PrivateMutualFamily (fun _ _ => none) ann
       (Nested.markPrivate (withColumns (p.columns compiler.before roles) shadow (fun _ _ => none))
-        compiler.hidden) shadow layout false true :=
+        compiler.hidden) shadow layout false :=
   shadowCheck h
 
 end VLean.FamilySoundness.NestedRose.Shadow
