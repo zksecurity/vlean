@@ -1,8 +1,9 @@
 /- The arithmetic extension is exercised by a closed admitted history
 containing the exact exported Nat.div and satisfying StandardAxiomsOnly.
 Its model follows under the same ArithmeticCertificate.Accepted premise as
-soundnessCertifiedStandard. The constructed witness checks the actual
-exported theorem values, not theorem bodies supplied by stand-in axioms.
+soundnessCertifiedStandard. StandardAxiomsOnly excludes stand-in
+object-language axioms. The witness also uses the exported theorem bodies.
+That equality is checked on the proof side and is not part of this claim.
 
 The reserved identity and acceptance links are those of
 Spec.ArithmeticCertificate.Challenge. In particular GenerateReserved.lean
