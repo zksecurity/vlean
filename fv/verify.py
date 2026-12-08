@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
+import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tomllib
@@ -21,6 +23,44 @@ def read_json(path):
 
 os.chdir(Path(__file__).resolve().parent)
 root = Path.cwd()
+challenge_paths = sorted(Path("challenges").glob("*.json"))
+require(challenge_paths, "No comparator challenges found")
+challenge_names = [path.stem for path in challenge_paths]
+parser = argparse.ArgumentParser(description="Check the FV links and Lean comparator challenges.")
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--challenge", choices=challenge_names,
+                  help="run one comparator after all shared checks (default: all)")
+mode.add_argument("--list-challenges", action="store_true",
+                  help="print the challenge names as JSON without running Lean")
+args = parser.parse_args()
+if args.list_challenges:
+    print(json.dumps(challenge_names))
+    sys.exit(0)
+
+# Reject common elaboration-time I/O and path escapes before consulting any
+# build outputs. Scan source text even in quotations, since a macro can emit
+# the forbidden command. The cold comparator sandbox remains the isolation
+# boundary for arbitrary metaprograms.
+forbidden = re.compile(
+    r"\b(?:include_str|include_bytes|readFile|readBinFile|run_cmd|"
+    r"(?:builtin_)?initialize)\b"
+    r"|#\s*eval\b|\b(?:FS|Process)\s*\."
+    r"|\bIO\s*\.\s*(?:FS|Process)\b"
+    r"|(?<!\.)\.\.[/\\]|[\"']\.\.[\"']|\x22(?:/|~[/\\]|[A-Za-z]:[/\\])"
+)
+for directory in (Path("Spec"), Path("Proof")):
+    require(not directory.is_symlink() and directory.is_dir(), f"Expected a local {directory}/")
+    for path in sorted(directory.rglob("*")):
+        require(not (path.is_symlink() and path.is_dir()), f"Symlinked directory under {directory}/: {path}")
+        if path.suffix != ".lean":
+            continue
+        require(path.resolve().is_relative_to(root / directory), f"Source outside {directory}/: {path}")
+        source = path.read_text()
+        match = forbidden.search(source)
+        if match:
+            line = source.count("\n", 0, match.start()) + 1
+            sys.exit(f"{path}:{line}: forbidden elaboration-time I/O, command or path: {match.group()}")
+
 require(list(root.glob("lakefile.*")) == [root / "lakefile.toml"], "Expected only lakefile.toml")
 require(Path("lean-toolchain").read_bytes() == b"leanprover/lean4:v4.36.0\n", "Unexpected lean-toolchain")
 url = "https://github.com/leanprover/con-leche"
@@ -62,10 +102,7 @@ allowed = {root, dep, dep / "tests", dep / "whitepaper", toolchain / "src/lean/l
 require(all(p and Path(p).resolve() in allowed for p in src_path.split(os.pathsep)),
         "Unexpected directory in LEAN_SRC_PATH")
 
-configs = {p: read_json(p) for p in sorted(Path("challenges").glob("*.json"))}
-require(configs, "No comparator challenges found")
-require(not any(p.is_symlink() and p.is_dir() for p in Path("Spec").rglob("*")),
-        "Symlinked directory under Spec/")
+configs = {p: read_json(p) for p in challenge_paths}
 modules = {".".join(p.with_suffix("").parts): p for p in Path("Spec").rglob("*.lean")}
 for path, cfg in configs.items():
     require(set(cfg) == {"challenge_module", "solution_module", "theorem_names", "permitted_axioms"},
@@ -261,5 +298,6 @@ def main (args : List String) : IO Unit := do
             f"{path}: theorem_names differ from the theorems in {module}")
 
 for path in configs:
-    subprocess.run(["lake", "comparator", "--config", path], check=True)
-    check_checkout()
+    if args.challenge is None or path.stem == args.challenge:
+        subprocess.run(["lake", "comparator", "--config", path], check=True)
+        check_checkout()
