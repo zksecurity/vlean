@@ -9,6 +9,22 @@ import Spec.Rules.Families.Block
 set_option autoImplicit false
 namespace VLean.Core.Families.Nested
 
+structure SourceMember where
+  former : Constant
+  numIndices : Nat
+  ctors : List Constant
+
+structure SourceGroup where
+  numParams : Nat
+  numUniverses : Nat
+  members : List SourceMember
+  recursive : Bool
+
+def SourceGroup.ofBlock (b : Block) : SourceGroup :=
+  ⟨b.numParams, b.numUniverses,
+    b.members.map fun m => ⟨m.former, m.numIndices, m.ctors.map (·.toConstant)⟩,
+    b.recursive⟩
+
 structure RuleRecord where
   ctor : Nat
   numFields : Nat
@@ -73,5 +89,9 @@ def PublicBlock.published (p : PublicBlock) (before : Context) (roles : Roles) :
    { Γ.2 with recItem := fun i j nf k rhs => before.2.recItem i j nf k rhs ∨
       ∃ r ∈ p.recursors, ∃ item, r.rules[j]? = some item ∧
         r.constant.index = i ∧ nf = item.numFields ∧ k = item.ctor ∧ rhs = item.rhs })
+
+def fieldPiSpine : Expr → List Expr × Expr
+  | .pi A body => let (ds,result) := fieldPiSpine body; (A :: ds,result)
+  | e => ([],e)
 
 end VLean.Core.Families.Nested

@@ -2,7 +2,7 @@
    the raw circuit mirror. The public reader counts literal Pi binders
    and scans declared constructor domains without reducing them. These
    checks require no negative judgment or checker-acceptance premise. -/
-import Spec.Rules.Families.NestedAgreement
+import Spec.Rules.Families.NestedSources
 
 set_option autoImplicit false
 namespace VLean.Core.Families.Nested

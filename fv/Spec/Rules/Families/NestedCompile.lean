@@ -5,25 +5,10 @@ rule reads complete ordered groups projected from the admission history.
 No hashes, stores, or ranks are represented here.
 -/
 import Spec.Rules.Families.Recursive
+import Spec.Rules.Families.NestedPublicData
 
 set_option autoImplicit false
 namespace VLean.Core.Families.Nested
-
-structure SourceMember where
-  former : Constant
-  numIndices : Nat
-  ctors : List Constant
-
-structure SourceGroup where
-  numParams : Nat
-  numUniverses : Nat
-  members : List SourceMember
-  recursive : Bool
-
-def SourceGroup.ofBlock (b : Block) : SourceGroup :=
-  ⟨b.numParams, b.numUniverses,
-    b.members.map fun m => ⟨m.former, m.numIndices, m.ctors.map (·.toConstant)⟩,
-    b.recursive⟩
 
 -- names.rs, NestedNameChild
 def ChildName (parent child : ConLeche.Name) : Prop :=

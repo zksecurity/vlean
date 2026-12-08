@@ -20,10 +20,6 @@ def eraseFieldAnnotations : Expr → Expr
   | .proj i j e => .proj i j (eraseFieldAnnotations e)
   | e => e
 
-def fieldPiSpine : Expr → List Expr × Expr
-  | .pi A body => let (ds,result) := fieldPiSpine body; (A :: ds,result)
-  | e => ([],e)
-
 /-- The parameter count of a restored former, not the parameter count of its
 private copy. The old container's parameter count is read at its source. -/
 def PublicParameterCount (c : Compiler) (p : PublicBlock) (former np : Nat) : Prop :=
