@@ -53,6 +53,35 @@ theorem Keeps.interprets {V : Type _} [ConLeche.SetTheory V] {xs n E F a}
     | none => rfl
     | some v => exact eval_congr_M agree _ (refs d mem v hb ci.toConstantVal.levelParams)
 
+/-- An axiom or opaque point is stored as an axiom entry: con-leche stores an opaque declaration as an
+axiom entry (`pointInfo`), so its head neither unfolds nor reduces. The agreement between a history's
+columns and its environment does not say this, so the model construction carries it. -/
+def PointKinds (xs : List Declaration) (n : Names) (E : ConLeche.Env) : Prop :=
+  ∀ p, Declaration.point p ∈ xs → (p.value.kind = .axiomSlot ∨ p.value.kind = .opaqueSlot) →
+    ∃ cv, E.find? (n.constant p.index) = some (.axiomInfo cv)
+
+theorem PointKinds.keeps {xs : List Declaration} {n : Names} {E F : ConLeche.Env} (h : Keeps E F)
+    (old : PointKinds xs n E) : PointKinds xs n F := by
+  intro p mem k
+  obtain ⟨cv,hit⟩ := old p mem k
+  exact ⟨cv,h _ _ hit⟩
+
+theorem PointKinds.empty {n : Names} {E : ConLeche.Env} : PointKinds [] n E :=
+  fun _ mem _ => nomatch mem
+
+/-- The kinds of a longer history whose new head is not a point. -/
+theorem PointKinds.cons_notPoint {xs : List Declaration} {n : Names} {E F : ConLeche.Env} {d : Declaration}
+    (nonPoint : ∀ p, d ≠ .point p) (h : Keeps E F) (old : PointKinds xs n E) : PointKinds (d :: xs) n F := by
+  intro p mem k
+  rcases List.mem_cons.mp mem with eq | prev
+  · exact absurd eq.symm (nonPoint p)
+  · exact PointKinds.keeps h old p prev k
+
+/-- A point's value kind is axiom or opaque exactly when the stored entry `pointInfo` builds is an axiom. -/
+theorem pointInfo_axiom {v : PointValue} {cv : ConLeche.ConstantVal} {b : ConLeche.Expr}
+    (k : v.kind = .axiomSlot ∨ v.kind = .opaqueSlot) : pointInfo v cv b = .axiomInfo cv := by
+  cases v <;> simp [PointValue.kind,pointInfo] at k ⊢
+
 /-- Unpublished indices still read exactly the auxiliary environment. This
 distinguishes a new name from a canonical declaration installed in advance. -/
 def AuxiliaryScope (base E : ConLeche.Env) (Γ : Families.Context) (n : Names) : Prop :=
@@ -90,6 +119,7 @@ structure HistoryModel (V : Type _) [ConLeche.SetTheory V] (xs : List Declaratio
   interprets : Interprets V xs n env model a
   references : BodyReferences xs n env
   scope : AuxiliaryScope base env Γ n
+  pointKinds : PointKinds xs n env
 
 /-- A history model for a longer history over the same naming and valuation,
 whose environment and model extend those of `s`. -/
@@ -117,7 +147,7 @@ noncomputable def HistoryModel.empty {V : Type _} [ConLeche.SetTheory V] {n : Na
     (injective : ∀ i j, n.constant i = n.constant j → i = j)
     (a : Nat → List Nat → V) {E : ConLeche.Env} (m : EnvModel V E) (cover : LfpCover m []) :
     HistoryModel V [] Core.Admission.empty n a E := by
-  refine ⟨E,m,cover,?_,⟨(fun _ _ h => nomatch h),injective,?_,?_,?_⟩,?_,fun _ _ => rfl⟩
+  refine ⟨E,m,cover,?_,⟨(fun _ _ h => nomatch h),injective,?_,?_,?_⟩,?_,fun _ _ => rfl,PointKinds.empty⟩
   · refine ⟨⟨?_,?_,?_,?_,?_,?_,?_,?_⟩,⟨?_⟩,?_,⟨?_⟩,⟨?_,?_,?_,?_⟩,⟨?_⟩,?_,?_,⟨?_⟩⟩
     all_goals first
       | exact noLift (fun _ => rfl)
@@ -144,6 +174,7 @@ def HistoryModel.withValuation {V : Type _} [ConLeche.SetTheory V] {xs Γ n a b 
   agreements := s.agreements
   references := s.references
   scope := s.scope
+  pointKinds := s.pointKinds
   interprets := ⟨s.interprets.1,s.interprets.2.1,s.interprets.2.2.1,s.interprets.2.2.2.1,by
     intro p mem
     obtain ⟨ci,hit,len,ty,value⟩ := s.interprets.2.2.2.2 p mem
@@ -169,7 +200,7 @@ theorem HistoryModel.pointExtension {V : Type _} [ConLeche.SetTheory V] {xs Γ a
   obtain ⟨m,agree,_,cover,_,ag,val⟩ := extendAdmittedPoint earlier step norm s.agreements vacant install name
     s.model.normalize_offBase (s.cover.ofLfpBlocks s.model.normalize_lfpBlocks) a real ps distinct len
   have prior := keep.interprets agree s.references normI
-  refine ⟨⟨⟨s.env.consC c,m,cover,ag,⟨pinned,prior.2.1,?_,?_,?_⟩,?_,?_⟩,keep,keepsTablesCons keep,
+  refine ⟨⟨⟨s.env.consC c,m,cover,ag,⟨pinned,prior.2.1,?_,?_,?_⟩,?_,?_,?_⟩,keep,keepsTablesCons keep,
     fun k hk => (s.model.normalize_agree k hk).trans (agree k hk)⟩⟩
   · intro block mem; exact prior.2.2.1 block ((List.mem_cons.mp mem).resolve_left (by intro h; contradiction))
   · intro q mem; exact prior.2.2.2.1 q ((List.mem_cons.mp mem).resolve_left (by intro h; contradiction))
@@ -192,6 +223,15 @@ theorem HistoryModel.pointExtension {V : Type _} [ConLeche.SetTheory V] {xs Γ a
     · exact s.references p hp v hv levels
   · cases step
     exact scopePublish s.scope (scopeCons cn s.interprets.2.1)
+  · intro p hp k
+    rcases List.mem_cons.mp hp with he | prev
+    · obtain rfl := Declaration.point.inj he
+      have hc' : c = .axiomInfo cv := pointInfo_axiom k
+      refine ⟨cv,?_⟩
+      have hit := cn ▸ s.env.find?_cons_self c
+      exact hit.trans (congrArg some hc')
+    · obtain ⟨cv',hit⟩ := s.pointKinds p prev k
+      exact ⟨cv',keep _ _ hit⟩
 
 /-- The original name for the model alone. -/
 theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a baseEnv}
@@ -229,7 +269,7 @@ theorem HistoryModel.quotientExtension {V : Type _} [ConLeche.SetTheory V] {xs �
       exact ⟨_,s.model,fun _ _ h => h,fun _ _ => rfl,fun _ _ => rfl,s.cover,ag,⟨stored,hit,data⟩,fun _ _ => rfl⟩
   obtain ⟨E,m,keep,tables,agree,cover,ag,hit,other⟩ := next
   have old := keep.interprets agree s.references s.interprets
-  refine ⟨⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,keep,tables,agree⟩⟩
+  refine ⟨⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_,?_⟩,keep,tables,agree⟩⟩
   · intro b h; exact old.2.2.1 b ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
   · intro q h
     rcases List.mem_cons.mp h with eq | prev
@@ -243,6 +283,9 @@ theorem HistoryModel.quotientExtension {V : Type _} [ConLeche.SetTheory V] {xs �
   · cases step
     rcases d with ⟨i,k,eq,f,mk⟩
     cases k <;> exact scopePublish s.scope other
+  · intro p h k
+    obtain ⟨cv,hit⟩ := s.pointKinds p ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction)) k
+    exact ⟨cv,keep _ _ hit⟩
 
 theorem HistoryModel.quotient {V : Type _} [ConLeche.SetTheory V] {xs Γ after d n a baseEnv}
     (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ) (step : QuotientStep (canonical xs) Γ d after)
@@ -284,10 +327,12 @@ theorem HistoryModel.reuseExtension {V : Type _} [ConLeche.SetTheory V] {xs Γ a
     (value : ∀ ci, s.env.find? (n.constant d.index) = some ci → ∀ vs, vs.length = d.universes →
       s.model.M (n.constant d.index) vs = match d.value.body? with
         | none => a d.index vs
-        | some v => evaluate V s.model.M n ci.toConstantVal.levelParams vs v) :
+        | some v => evaluate V s.model.M n ci.toConstantVal.levelParams vs v)
+    (kinded : (d.value.kind = .axiomSlot ∨ d.value.kind = .opaqueSlot) →
+      ∃ cv, s.env.find? (n.constant d.index) = some (.axiomInfo cv)) :
     Nonempty (s.Extension (.point d :: xs) after) := by
   have old := s.interprets
-  refine ⟨⟨⟨s.env,s.model,s.cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,
+  refine ⟨⟨⟨s.env,s.model,s.cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_,?_⟩,
     fun _ _ hit => hit,fun _ _ => rfl,fun _ _ => rfl⟩⟩
   · intro b h; exact old.2.2.1 b ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
   · intro q h; exact old.2.2.2.1 q ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
@@ -310,6 +355,11 @@ theorem HistoryModel.reuseExtension {V : Type _} [ConLeche.SetTheory V] {xs Γ a
 
   · cases step
     exact scopePublish s.scope (fun _ _ => rfl)
+  · intro p hp k
+    rcases List.mem_cons.mp hp with he | prev
+    · obtain rfl := Declaration.point.inj he
+      exact kinded k
+    · exact s.pointKinds p prev k
 
 theorem HistoryModel.reuse {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a base}
     (s : HistoryModel V xs Γ n a base) (step : PointStep auth Γ d after)
@@ -317,9 +367,11 @@ theorem HistoryModel.reuse {V : Type _} [ConLeche.SetTheory V] {xs Γ after d au
     (value : ∀ ci, s.env.find? (n.constant d.index) = some ci → ∀ vs, vs.length = d.universes →
       s.model.M (n.constant d.index) vs = match d.value.body? with
         | none => a d.index vs
-        | some v => evaluate V s.model.M n ci.toConstantVal.levelParams vs v) :
+        | some v => evaluate V s.model.M n ci.toConstantVal.levelParams vs v)
+    (kinded : (d.value.kind = .axiomSlot ∨ d.value.kind = .opaqueSlot) →
+      ∃ cv, s.env.find? (n.constant d.index) = some (.axiomInfo cv)) :
     Nonempty (HistoryModel V (.point d :: xs) after n a base) :=
-  HistoryModel.Extension.nonemptyAfter (s.reuseExtension step pinned ag value)
+  HistoryModel.Extension.nonemptyAfter (s.reuseExtension step pinned ag value kinded)
 
 /-- A stored definition with the authenticated type and value supplies the
 entire point case, including every interpretation assumed by later axioms.
@@ -341,9 +393,10 @@ theorem HistoryModel.reusePointExtension {V : Type _} [ConLeche.SetTheory V] {xs
     fixture distinct bm emptyName names stored kept
   have found : s.env.find? (n.constant d.index) = some (.defnInfo cv rhs hint) := member ▸ kept.trans stored
   apply s.reuseExtension step pinned ag
-  intro ci hit vs _
-  obtain rfl := Option.some.inj (hit.symm.trans found)
-  simpa only [body,PointValue.body?,ConLeche.ConstantInfo.toConstantVal] using val vs
+  · intro ci hit vs _
+    obtain rfl := Option.some.inj (hit.symm.trans found)
+    simpa only [body,PointValue.body?,ConLeche.ConstantInfo.toConstantVal] using val vs
+  · intro k; simp [body,PointValue.kind] at k
 
 theorem HistoryModel.reusePoint {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a baseEnv}
     (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ) (step : PointStep auth Γ d after)
@@ -374,7 +427,7 @@ private theorem HistoryModel.familyNext {V : Type _} [ConLeche.SetTheory V] {xs 
     ∃ next : HistoryModel V (.family b :: xs) after n a baseEnv, next.env = E ∧ HEq next.model m := by
   have keep : Keeps s.env E := preserve
   have old := keep.interprets agree s.references s.interprets
-  refine ⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,rfl,HEq.rfl⟩
+  refine ⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_,?_⟩,rfl,HEq.rfl⟩
   · intro d h
     rcases List.mem_cons.mp h with he | prev
     · exact Declaration.family.inj he ▸ family
@@ -387,6 +440,9 @@ private theorem HistoryModel.familyNext {V : Type _} [ConLeche.SetTheory V] {xs 
   · intro i fresh
     obtain ⟨old,eq⟩ := unpublished i fresh
     exact eq.trans (s.scope i old)
+  · intro p h k
+    obtain ⟨cv,hit⟩ := s.pointKinds p ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction)) k
+    exact ⟨cv,keep _ _ hit⟩
 
 theorem HistoryModel.familyExtension {V : Type _} [ConLeche.SetTheory V] {xs Γ after b n a baseEnv}
     (s : HistoryModel V xs Γ n a baseEnv) {E : ConLeche.Env} (m : EnvModel V E)

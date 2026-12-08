@@ -17,7 +17,7 @@ theorem HistoryModel.reuseTheoremExtension {V : Type _} [ConLeche.SetTheory V] {
     (len : ci.toConstantVal.levelParams.length = d.universes) (distinct : ci.toConstantVal.levelParams.Nodup)
     (ty : ci.toConstantVal.type = term (declarationNames n ci.toConstantVal.levelParams) id d.type) :
     Nonempty (s.Extension (.point d :: xs) after) := by
-  apply s.reuseExtension step pinned
+  apply s.reuseExtension step pinned (kinded := fun k => by simp [body,PointValue.kind] at k)
   · cases step with
     | admit fresh =>
       exact pointAgreements earlier fresh s.agreements name ⟨ci,hit,len,distinct,ty⟩
@@ -62,8 +62,10 @@ theorem HistoryModel.reuseProofAxiomExtension {V : Type _} [ConLeche.SetTheory V
     (len : ci.toConstantVal.levelParams.length = d.universes) (distinct : ci.toConstantVal.levelParams.Nodup)
     (ty : ci.toConstantVal.type = term (declarationNames n ci.toConstantVal.levelParams) id d.type)
     (prop : ∀ vs, vs.length = d.universes → evaluate V s.model.M n ci.toConstantVal.levelParams vs d.type ∈ˢ univ 0)
-    (real : AxiomMembership s.model.M n d (a d.index)) : Nonempty (s.Extension (.point d :: xs) after) := by
+    (real : AxiomMembership s.model.M n d (a d.index)) (stored : ∃ cv, ci = .axiomInfo cv) :
+    Nonempty (s.Extension (.point d :: xs) after) := by
   apply s.reuseExtension step pinned
+    (kinded := fun _ => by obtain ⟨cv,rfl⟩ := stored; exact ⟨cv,hit⟩)
   · cases step with
     | admit fresh =>
       exact pointAgreements earlier fresh s.agreements name ⟨ci,hit,len,distinct,ty⟩
@@ -85,9 +87,10 @@ theorem HistoryModel.reuseProofAxiom {V : Type _} [ConLeche.SetTheory V] {xs Γ 
     (len : ci.toConstantVal.levelParams.length = d.universes) (distinct : ci.toConstantVal.levelParams.Nodup)
     (ty : ci.toConstantVal.type = term (declarationNames n ci.toConstantVal.levelParams) id d.type)
     (prop : ∀ vs, vs.length = d.universes → evaluate V s.model.M n ci.toConstantVal.levelParams vs d.type ∈ˢ univ 0)
-    (real : Realizers V (.point d :: xs) a) : Nonempty (HistoryModel V (.point d :: xs) after n a base) :=
+    (real : Realizers V (.point d :: xs) a) (stored : ∃ cv, ci = .axiomInfo cv) :
+    Nonempty (HistoryModel V (.point d :: xs) after n a base) :=
   HistoryModel.Extension.nonemptyAfter (s.reuseProofAxiomExtension earlier step axiomKind pinned name hit len distinct ty prop
-    (real [] d xs rfl axiomKind n s.env s.model s.interprets))
+    (real [] d xs rfl axiomKind n s.env s.model s.interprets) stored)
 
 open ConLeche.Sem ConLeche.SetModel
 

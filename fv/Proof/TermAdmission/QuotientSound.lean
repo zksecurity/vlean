@@ -149,7 +149,7 @@ theorem HistoryModel.quotSoundExtension {V : Type _} [ConLeche.SetTheory V] {xs 
     cases step
     exact next
   have prior := keep.interprets agree s.references s.interprets
-  refine ⟨⟨⟨s.env.consC ci,m',cover,ag,⟨pinned,prior.2.1,?_,?_,?_⟩,?_,?_⟩,keep,keepsTablesCons keep,agree⟩⟩
+  refine ⟨⟨⟨s.env.consC ci,m',cover,ag,⟨pinned,prior.2.1,?_,?_,?_⟩,?_,?_,?_⟩,keep,keepsTablesCons keep,agree⟩⟩
   · intro block mem
     exact prior.2.2.1 block ((List.mem_cons.mp mem).resolve_left (by intro h; contradiction))
   · intro q mem
@@ -169,6 +169,12 @@ theorem HistoryModel.quotSoundExtension {V : Type _} [ConLeche.SetTheory V] {xs 
     · exact s.references p hp v hv levels
   · cases step
     exact scopePublish s.scope (scopeCons cn s.interprets.2.1)
+  · intro p hp k
+    rcases List.mem_cons.mp hp with he | prev
+    · obtain rfl := Declaration.point.inj he
+      exact ⟨_,found.trans (congrArg some hci)⟩
+    · obtain ⟨cv,hit⟩ := s.pointKinds p prev k
+      exact ⟨cv,keep _ _ hit⟩
 
 theorem HistoryModel.quotSound {V : Type _} [ConLeche.SetTheory V] {xs Γ after d n a baseEnv}
     (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ)

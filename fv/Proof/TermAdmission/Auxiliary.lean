@@ -13,7 +13,7 @@ def PointRecordAt (k : ConLeche.Name) (ci : ConLeche.ConstantInfo) : Prop :=
   match Reserved.record k with
   | some (.defnDecl cv v hint) => ci = .defnInfo cv v hint
   | some (.thmDecl cv _) => ci.toConstantVal = cv
-  | some (.axiomDecl cv) => ci.toConstantVal = cv ∧
+  | some (.axiomDecl cv) => ci = .axiomInfo cv ∧
       (cv.type = ConLeche.propextA.type ∨ cv.type = ConLeche.quotSoundA.toConstantVal.type)
   | some (.opaqueDecl ..) => False
   | none =>
@@ -130,7 +130,7 @@ theorem CanonicalAuxiliary.storedPointExtension {V : Type _} [ConLeche.SetTheory
           simp only [Reserved.pointMatches,Reserved.generatedPointMatches,fixture,generated,v,Bool.and_eq_true] at matched
           obtain ⟨ag,val⟩ := reuseMatchedDefinitionFields prev step s.model s.agreements v member matched.1
             (beq_iff_eq.mp matched.2) nd base.model base.emptyName names hit kept
-          apply s.reuseExtension step pinned ag
+          apply s.reuseExtension step pinned ag (kinded := fun k => by simp [v,PointValue.kind] at k)
           intro ci here vs _
           obtain rfl := Option.some.inj (here.symm.trans found)
           simpa only [v,PointValue.body?,ConLeche.ConstantInfo.toConstantVal] using val vs
@@ -148,11 +148,13 @@ theorem CanonicalAuxiliary.storedPointExtension {V : Type _} [ConLeche.SetTheory
       obtain ⟨len,ty⟩ := matchedStatement base.emptyName names resolved matched (.inr ⟨_,_,fixture,v⟩)
       exact s.reuseTheoremExtension prev step v pinned (fun _ => member) found len nd ty
     | axiomDecl cv =>
-      obtain ⟨same,shape⟩ : ci.toConstantVal = cv ∧ _ := by simpa [PointRecordAt,fixture] using data
+      obtain ⟨stored,shape⟩ : ci = .axiomInfo cv ∧ _ := by simpa [PointRecordAt,fixture] using data
+      have same : ci.toConstantVal = cv := by rw [stored]; rfl
       subst cv
       cases v : p.value <;> try (solve | simp [Reserved.pointMatches,fixture,v] at matched)
       obtain ⟨len,ty⟩ := matchedStatement base.emptyName names resolved matched (.inl ⟨fixture,v⟩)
       apply s.reuseProofAxiomExtension prev step v pinned (fun _ => member) found len nd ty _ (real v)
+        ⟨_, stored⟩
       intro vs _
       change evalS _ _ _ ∈ˢ _
       rw [← ty]
