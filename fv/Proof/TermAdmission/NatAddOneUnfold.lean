@@ -513,4 +513,84 @@ theorem rnBc (r : Nat → Nat) (k : Nat) (e : Expr) : bc k (reindex r e) = reind
 
 end Renaming
 
+/-! ## Any local -/
+
+section General
+variable {G : Context}
+open NaturalLiteral (shiftedRhsAt)
+open NatAddGo (zeroShiftedAt RecFacts ZeroFacts)
+
+def rn (i : Nat) (e : Expr) : Expr := reindex (fun _ => i) e
+
+theorem lbr_rn (i : Nat) (e : Expr) : (rn i e).lbr = e.lbr := Renaming.lbr _ e
+
+theorem rn_closed (i : Nat) {e : Expr} (h : e.fvb = 0) : rn i e = e := Renaming.closed _ e h
+
+theorem rn_nv (i : Nat) : rn i (nv 0) = nv i := rfl
+
+theorem redUnfoldRn (i : Nat) {c : Nat} {us : List Level} {v e0 t0 : Expr} {k : Nat}
+    (d : Core.Red G.1 G.2 (.const c us) v) (hv : v.lbr = 0) (hvf : v.fvb = 0)
+    (he0 : e0 = apps (.const c us) (spArgs e0)) (le0 : e0.lbr = 0)
+    (hb0 : Recursive.betaChain (k+1) (apps v (spArgs e0)) = some t0) (ht0 : t0.lbr = 0) :
+    Core.Red G.1 G.2 (rn i e0) (rn i t0) := by
+  refine redUnfoldE (k := k) d hv ?_ (by rw [lbr_rn]; exact le0) ?_ (by rw [lbr_rn]; exact ht0)
+  · unfold rn
+    rw [rnSp]
+    have h2 := congrArg (reindex fun _ => i) he0
+    rw [rnApps] at h2
+    exact h2
+  · unfold rn
+    rw [rnSp]
+    have : apps v ((spArgs e0).map (reindex fun _ => i)) = reindex (fun _ => i) (apps v (spArgs e0)) := by
+      rw [rnApps, Renaming.closed _ v hvf]
+    rw [this,rnBetaChain,hb0]
+    rfl
+
+theorem redBetaRn (i : Nat) {e0 t0 : Expr} {k : Nat} (hb : Recursive.betaChain (k+1) e0 = some t0)
+    (ht : t0.lbr = 0) : Core.Red G.1 G.2 (rn i e0) (rn i t0) :=
+  Recursive.betaChainRow (k := k) (by unfold rn; rw [rnBetaChain,hb]; rfl) (by rw [lbr_rn]; exact ht)
+
+
+theorem iotaSuccRn (f : RecFacts G) (i : Nat) (l : Level) {e0 o0 m z s mj x safe : Expr} {ts : List Expr}
+    (he : e0 = apps (.const 3 [l]) ([m,z,s,mj] ++ ts)) (ho : o0 = apps (shiftedRhsAt l) ([m,z,s,x] ++ ts))
+    (cm : m.lbr = 0) (cz : z.lbr = 0) (cs : s.lbr = 0) (cj : mj.lbr = 0) (cx : x.lbr = 0)
+    (cts : ∀ a ∈ ts, a.lbr = 0) (hmj : mj.fvb = 0) (hx : x.fvb = 0) (hsh : (shiftedRhsAt l).fvb = 0)
+    (hred : mj = .app S x ∨ Core.Red G.1 G.2 mj (.app S x))
+    (hsafe : Core.Recursive.NatSafe (Core.Recursive.Full G.1 G.2) (.app S x) safe) :
+    Core.Red G.1 G.2 (rn i e0) (rn i o0) := by
+  subst he ho
+  unfold rn
+  rw [rnApps,rnApps]
+  have h := iotaSucc f l (m := reindex (fun _ => i) m) (z := reindex (fun _ => i) z) (s := reindex (fun _ => i) s)
+    (mj := mj) (x := x) (safe := safe) (ts := ts.map (reindex fun _ => i))
+    (by rw [Renaming.lbr]; exact cm) (by rw [Renaming.lbr]; exact cz) (by rw [Renaming.lbr]; exact cs) cj cx
+    (by intro a ha; simp only [List.mem_map] at ha; obtain ⟨b,hb,rfl⟩ := ha; rw [Renaming.lbr]; exact cts b hb)
+    hred hsafe
+  have e1 : reindex (fun _ => i) mj = mj := Renaming.closed _ mj hmj
+  have e2 : reindex (fun _ => i) x = x := Renaming.closed _ x hx
+  have e3 : reindex (fun _ => i) (shiftedRhsAt l) = shiftedRhsAt l := Renaming.closed _ _ hsh
+  simp only [List.map_cons,List.map_nil,List.map_append,e1,e2,e3,List.cons_append,List.nil_append]
+  simpa [reindex] using h
+
+theorem iotaZeroRn (f : RecFacts G) (zf : ZeroFacts G) (i : Nat) (l : Level) {e0 o0 m z s mj : Expr} {ts : List Expr}
+    (he : e0 = apps (.const 3 [l]) ([m,z,s,mj] ++ ts)) (ho : o0 = apps (zeroShiftedAt l) ([m,z,s] ++ ts))
+    (cm : m.lbr = 0) (cz : z.lbr = 0) (cs : s.lbr = 0) (cj : mj.lbr = 0)
+    (cts : ∀ a ∈ ts, a.lbr = 0) (hmj : mj.fvb = 0) (hsh : (zeroShiftedAt l).fvb = 0)
+    (hred : mj = Z ∨ Core.Red G.1 G.2 mj Z) :
+    Core.Red G.1 G.2 (rn i e0) (rn i o0) := by
+  subst he ho
+  unfold rn
+  rw [rnApps,rnApps]
+  have h := iotaZero f zf l (m := reindex (fun _ => i) m) (z := reindex (fun _ => i) z) (s := reindex (fun _ => i) s)
+    (mj := mj) (ts := ts.map (reindex fun _ => i))
+    (by rw [Renaming.lbr]; exact cm) (by rw [Renaming.lbr]; exact cz) (by rw [Renaming.lbr]; exact cs) cj
+    (by intro a ha; simp only [List.mem_map] at ha; obtain ⟨b,hb,rfl⟩ := ha; rw [Renaming.lbr]; exact cts b hb)
+    hred
+  have e1 : reindex (fun _ => i) mj = mj := Renaming.closed _ mj hmj
+  have e3 : reindex (fun _ => i) (zeroShiftedAt l) = zeroShiftedAt l := Renaming.closed _ _ hsh
+  simp only [List.map_cons,List.map_nil,List.map_append,e1,e3,List.cons_append,List.nil_append]
+  simpa [reindex] using h
+
+end General
+
 end VLean.TermAdmission.NatAddOne
