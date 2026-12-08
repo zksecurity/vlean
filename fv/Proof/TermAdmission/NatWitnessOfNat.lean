@@ -446,7 +446,7 @@ theorem Slots.point {G : Context} (s : Slots G) {p : Point} (off : p.index ≠ 2
     Slots (publishPoint G p) := by
   refine ⟨s.nat.point p,s.data,s.parent,s.fields,?_,.inl s.former,.inl s.ctor⟩
   change (if 28 = p.index then p.universes else G.2.universeCount 28) = 1
-  rw [if_neg (Ne.symm off),s.universes]
+  rw [ite_eq_right (Ne.symm off),s.universes]
 
 abbrev projPrior := Declaration.point projPoint :: prior
 abbrev projContext := publishPoint context projPoint
@@ -466,5 +466,75 @@ theorem reachesInst : Admits instPrior instContext :=
 
 theorem projMatched : Reserved.pointMatches (canonical prior) projPoint = true := by decide
 theorem instMatched : Reserved.pointMatches (canonical projPrior) instPoint = true := by decide
+
+/-- The resolved exported numeral term, before its typeclass wrappers
+reduce. This is the term that appears in the primitive address cone. -/
+def numeral (n : Nat) : Expr :=
+  apps (.const 31 [.zero]) [N,.natLit n,.app (.const 32 []) (.natLit n)]
+
+structure NumeralSlots (G : Context) : Prop where
+  basis : Slots G
+  projTypeAt : G.1.constType 31 1 projType 0
+  instTypeAt : G.1.constType 32 0 instType 0
+  projValueAt : G.1.constValue 31 projValue 0
+  instValueAt : G.1.constValue 32 instValue 0
+  projClass : G.1.natOpClass 31 = 0
+  instClass : G.1.natOpClass 32 = 0
+  projElim : G.1.eliminator 31 = false
+  instElim : G.1.eliminator 32 = false
+
+theorem numeralSlots : NumeralSlots instContext :=
+  ⟨((publishedSlots _ NatAddWitnessCases.natSlotsBefore).point (by decide)).point (by decide),
+    .inl (.inr ⟨rfl,rfl,rfl⟩),.inr ⟨rfl,rfl,rfl⟩,.inl (.inr ⟨rfl,rfl⟩),.inr ⟨rfl,rfl⟩,
+    rfl,rfl,rfl,rfl⟩
+
+private def projTypeAtZero : Expr := .pi (.sort L) (.pi N (fieldTy .zero))
+private def projValueAtZero : Expr :=
+  .lam (.sort L) (.lam N (.lam (apps (F .zero) [.bvar 1,.bvar 0]) (.proj 28 0 (.bvar 0))))
+
+private theorem projTypeLevels : LInstS projType [.zero] projTypeAtZero := by ofNatLevels
+private theorem projValueLevels : LInstS projValue [.zero] projValueAtZero := by ofNatLevels
+
+theorem numeralTyped {G : Context} (s : NumeralSlots G) {n : Nat} (valid : natBounded n)
+    (addr : G.1.natAddress 0 = true) (support : Core.NatSlots G.1) :
+    Core.Check G.1 G.2 (numeral n) N := by
+  let lit := Expr.natLit n
+  have t : Core.Check G.1 G.2 lit N :=
+    baseFull (.check_nat _ 0 0 _ valid addr s.basis.nat.former support ⟨rfl,rfl⟩)
+  have ih : Core.Check G.1 G.2 (.const 32 []) instType :=
+    NatAddWitnessCases.fixedConst s.instTypeAt rfl rfl rfl
+  have h := appCheck (Γ := G) (A := N) (B := atNat (.bvar 0)) ih t rfl (by decide) ⟨rfl,rfl⟩
+  have ph : Core.Check G.1 G.2 (.const 31 [.zero]) projTypeAtZero :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.projTypeAt projTypeLevels ⟨rfl,rfl⟩)
+  have pa := appCheck (Γ := G) (A := .sort L) (B := .pi N (fieldTy .zero)) ph (checkN s.basis.nat)
+    rfl (by decide) ⟨rfl,rfl⟩
+  have pn := appCheck (Γ := G) (A := N) (B := .pi (atNat (.bvar 0)) N) pa t rfl (by decide) ⟨rfl,rfl⟩
+  exact appCheck (Γ := G) (A := atNat lit) (B := N) pn h rfl (by decide) ⟨rfl,rfl⟩
+
+theorem numeralRed {G : Context} (s : NumeralSlots G) (n : Nat) :
+    Core.Red G.1 G.2 (numeral n) (.natLit n) := by
+  let t := Expr.natLit n
+  let i := Expr.app (.const 32 []) t
+  let c := apps (C .zero) [N,t,t]
+  have projDelta : Core.Red G.1 G.2 (.const 31 [.zero]) projValueAtZero :=
+    baseFull (.red_delta _ _ 0 _ _ _ _ rfl s.projClass s.projElim s.projValueAt s.projTypeAt projValueLevels ⟨rfl,rfl⟩)
+  have instDelta : Core.Red G.1 G.2 (.const 32 []) instValue :=
+    baseFull (.red_delta _ _ 0 _ _ _ _ rfl s.instClass s.instElim s.instValueAt s.instTypeAt
+      (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)
+  have appl := baseFull (.red_app _ _ N projDelta ⟨rfl,rfl⟩)
+  have appl' := baseFull (.red_app _ _ t appl ⟨rfl,rfl⟩)
+  have appl'' := baseFull (.red_app _ _ i appl' ⟨rfl,rfl⟩)
+  have beta : Core.Red G.1 G.2 (apps projValueAtZero [N,t,i]) (.proj 28 0 i) :=
+    Recursive.betaChainRow (k := 2) rfl rfl
+  have instBeta : Core.Red G.1 G.2 (.app instValue t) c :=
+    Recursive.betaChainRow (k := 0) rfl rfl
+  have normInst : Core.Red G.1 G.2 i c :=
+    baseFull (.red_trans _ _ _ (baseFull (.red_app _ _ t instDelta ⟨rfl,rfl⟩)) instBeta ⟨rfl,rfl⟩)
+  have field : Core.Red G.1 G.2 (.proj 28 0 i) t := by
+    apply Recursive.deriveFull
+    refine .core (.reduce (.red_proj 28 0 i c t (.inr normInst) ?_ ⟨rfl,rfl⟩))
+    exact ⟨29,2,1,0,0,[.zero],[N,t,t],s.basis.fields,by decide,s.basis.parent,
+      IotaWitness.spine 29 [.zero] [N,t,t],getOfLookup rfl,⟨rfl,⟨0,s.basis.data⟩,rfl,s.basis.universes.symm⟩⟩
+  exact baseFull (.red_trans _ _ _ appl'' (baseFull (.red_trans _ _ _ beta field ⟨rfl,rfl⟩)) ⟨rfl,rfl⟩)
 
 end VLean.TermAdmission.NatWitnessOfNat
