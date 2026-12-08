@@ -235,20 +235,21 @@ theorem majors {prior : List Core.Admission.Declaration} {Γ Δ : Context} {b : 
 open ReservedNatLeShape in
 /-- An authenticated Nat.le is already in the certificate prelude: its constructor, recursor and
 iota records are read from the auxiliary environment. -/
-theorem replay {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+theorem replayAt {V : Type _} [ConLeche.SetTheory V] {base : Env} {xs prior final Γ Δ b a m}
     (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
-    (s : HistoryModel V prior Γ (SmallBasis.auxiliaryNames xs CertificatePrelude.environment) a
-      CertificatePrelude.environment)
+    (s : HistoryModel V prior Γ (SmallBasis.auxiliaryNames xs base) a
+      base)
     (earlier : Admits prior Γ) (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
     (new : NewNames prior (.family b))
     (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
     (matched : Reserved.blockMatches (canonical prior) b = true)
     (one : b.members = [m]) (key : m.former.name = leName)
-    (keeps : Keeps CertificatePrelude.environment s.env) :
-    let n := SmallBasis.auxiliaryNames xs CertificatePrelude.environment
+    (copies : Keeps CertificatePrelude.environment base) (keeps : Keeps base s.env) :
+    let n := SmallBasis.auxiliaryNames xs base
     FamilyReads b m n s.env ∧ MajorReplay b m n ∧
       ∀ F, Keeps s.env F → RecReads F.find? (indexedRecursorInfo b m n) := by
   intro n
+  have copyKeep : Keeps CertificatePrelude.environment s.env := fun k ci hit => keeps k ci (copies k ci hit)
   have member : m ∈ b.members := by rw [one]; simp
   have fFresh : Fresh Γ m.former.index := fresh _ (formerEntry one)
   have plain := SmallBasis.freshFamilyAnnotations earlier fFresh
@@ -266,21 +267,21 @@ theorem replay {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
   have rk : m.recursor.name = leName.str "rec" := by rw [recName,key]
   have ctors := ident.ctors
   have present (e : Entry) (mem : e ∈ b.entries) :
-      (CertificatePrelude.environment.find? e.constant.name).isSome = true := by
+      (base.find? e.constant.name).isSome = true := by
     rcases singleEntries one mem with rfl | ⟨j,rfl⟩ | rfl
-    · change (CertificatePrelude.environment.find? m.former.name).isSome = true
-      rw [key]; exact Option.isSome_iff_exists.mpr ⟨_,former⟩
+    · change (base.find? m.former.name).isSome = true
+      rw [key]; exact Option.isSome_iff_exists.mpr ⟨_,copies _ _ former⟩
     · rcases j with ⟨_ | _ | k,bound⟩
       · have eq : m.ctors[0] = refl := by simp [ctors]
-        change (CertificatePrelude.environment.find? m.ctors[0].name).isSome = true
-        rw [eq,ident.reflName]; exact Option.isSome_iff_exists.mpr ⟨_,reflInfo⟩
+        change (base.find? m.ctors[0].name).isSome = true
+        rw [eq,ident.reflName]; exact Option.isSome_iff_exists.mpr ⟨_,copies _ _ reflInfo⟩
       · have eq : m.ctors[1] = step' := by simp [ctors]
-        change (CertificatePrelude.environment.find? m.ctors[1].name).isSome = true
-        rw [eq,ident.stepName]; exact Option.isSome_iff_exists.mpr ⟨_,stepInfo⟩
+        change (base.find? m.ctors[1].name).isSome = true
+        rw [eq,ident.stepName]; exact Option.isSome_iff_exists.mpr ⟨_,copies _ _ stepInfo⟩
       · simp [ctors] at bound; omega
-    · change (CertificatePrelude.environment.find? m.recursor.name).isSome = true
-      rw [rk]; exact Option.isSome_iff_exists.mpr ⟨_,recursorInfo⟩
-  have named := reservedFamilyNames hist suffix step matched CertificatePrelude.environment present
+    · change (base.find? m.recursor.name).isSome = true
+      rw [rk]; exact Option.isSome_iff_exists.mpr ⟨_,copies _ _ recursorInfo⟩
+  have named := reservedFamilyNames hist suffix step matched base present
   have fKey : n.constant m.former.index = leName := (named _ (formerEntry one)).trans key
   have ctorMem {j : Nat} {c : Constructor} (h : m.ctors[j]? = some c) : n.constant c.index = c.name :=
     named _ (List.mem_append_left b.recursors (List.mem_append_right b.formers (ctorEntryAt one h)))
@@ -297,19 +298,35 @@ theorem replay {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
   obtain ⟨fInfo,rInfo,sInfo,recInfo⟩ := records one ident raw rcr fKey cr cs rn nn sn
   have reads : FamilyReads b m n s.env := by
     refine ⟨?_,?_,?_⟩
-    · rw [fKey,fInfo]; exact keeps _ _ checked.former
+    · rw [fKey,fInfo]; exact copyKeep _ _ checked.former
     · intro j
       rcases j with ⟨_ | _ | k,bound⟩
       · have eq : m.ctors[0] = refl := by simp [ctors]
-        rw [Fin.getElem_fin,eq,cr,rInfo]; exact keeps _ _ reflInfo
+        rw [Fin.getElem_fin,eq,cr,rInfo]; exact copyKeep _ _ reflInfo
       · have eq : m.ctors[1] = step' := by simp [ctors]
-        rw [Fin.getElem_fin,eq,cs,sInfo]; exact keeps _ _ stepInfo
+        rw [Fin.getElem_fin,eq,cs,sInfo]; exact copyKeep _ _ stepInfo
       · simp [ctors] at bound; omega
-    · rw [rn,recInfo]; exact keeps _ _ recursorInfo
+    · rw [rn,recInfo]; exact copyKeep _ _ recursorInfo
   refine ⟨reads,majors step one key new matched inj rcr,?_⟩
   intro F preserved
   rw [recInfo]
-  exact recReads (fun k ci hit => preserved k ci (keeps k ci hit))
+  exact recReads (fun k ci hit => preserved k ci (keeps k ci (copies k ci hit)))
+
+
+theorem replay {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+    (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
+    (s : HistoryModel V prior Γ (SmallBasis.auxiliaryNames xs CertificatePrelude.environment) a
+      CertificatePrelude.environment)
+    (earlier : Admits prior Γ) (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
+    (new : NewNames prior (.family b))
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (matched : Reserved.blockMatches (canonical prior) b = true)
+    (one : b.members = [m]) (key : m.former.name = leName)
+    (keeps : Keeps CertificatePrelude.environment s.env) :
+    let n := SmallBasis.auxiliaryNames xs CertificatePrelude.environment
+    FamilyReads b m n s.env ∧ MajorReplay b m n ∧
+      ∀ F, Keeps s.env F → RecReads F.find? (indexedRecursorInfo b m n) := by
+  exact replayAt hist suffix s earlier fresh new step matched one key (fun _ _ h => h) keeps
 
 end NatLe
 
@@ -428,6 +445,57 @@ theorem majors {roles : Roles} {ann : Nat → Option Nat} {Γ Δ : Context} {b :
     contradiction
 
 /-- An authenticated HEq is already in the certificate prelude. -/
+theorem replayAt {V : Type _} [ConLeche.SetTheory V] {base : Env} {xs prior final Γ Δ b a m}
+    (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
+    (s : HistoryModel V prior Γ (SmallBasis.auxiliaryNames xs base) a
+      base)
+    (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
+    (new : NewNames prior (.family b))
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (matched : Reserved.blockMatches (canonical prior) b = true)
+    (one : b.members = [m]) (key : m.former.name = heqName)
+    (copies : Keeps CertificatePrelude.environment base) (keeps : Keeps base s.env) :
+    let n := SmallBasis.auxiliaryNames xs base
+    FamilyReads b m n s.env ∧ MajorReplay b m n ∧
+      ∀ F, Keeps s.env F → RecReads F.find? (indexedRecursorInfo b m n) := by
+  intro n
+  have copyKeep : Keeps CertificatePrelude.environment s.env := fun k ci hit => keeps k ci (copies k ci hit)
+  have member : m ∈ b.members := by rw [one]; simp
+  obtain ⟨_,noRec,recName,c,ident,raw⟩ := heqRawOfStep step member key new matched
+  have rk : m.recursor.name = heqName.str "rec" := by rw [recName,key]
+  have ctors := ident.ctors
+  have present (e : Entry) (mem : e ∈ b.entries) :
+      (base.find? e.constant.name).isSome = true := by
+    rcases singleEntries one mem with rfl | ⟨j,rfl⟩ | rfl
+    · change (base.find? m.former.name).isSome = true
+      rw [key]; exact Option.isSome_iff_exists.mpr ⟨_,copies _ _ former⟩
+    · have eq : m.ctors[j] = c := by simp [ctors]
+      change (base.find? m.ctors[j].name).isSome = true
+      rw [eq,ident.ctorName]; exact Option.isSome_iff_exists.mpr ⟨_,copies _ _ ctorInfo⟩
+    · change (base.find? m.recursor.name).isSome = true
+      rw [rk]; exact Option.isSome_iff_exists.mpr ⟨_,copies _ _ recursorInfo⟩
+  have named := reservedFamilyNames hist suffix step matched base present
+  have fKey : n.constant m.former.index = heqName := (named _ (formerEntry one)).trans key
+  have cMem : c ∈ m.ctors := by simp [ctors]
+  have cKey : n.constant c.index = heqReflName := by
+    obtain ⟨j,hj⟩ := List.mem_iff_getElem?.mp cMem
+    have mem := List.mem_append_left b.recursors (List.mem_append_right b.formers (ctorEntryAt one hj))
+    exact (named _ mem).trans ident.ctorName
+  have rKey : n.constant m.recursor.index = heqName.str "rec" := (named _ (recEntry one)).trans rk
+  obtain ⟨fInfo,cInfo,recInfo⟩ := records one ident raw noRec fKey cKey rKey
+  have reads : FamilyReads b m n s.env := by
+    refine ⟨?_,?_,?_⟩
+    · rw [fKey,fInfo]; exact copyKeep _ _ checked.former
+    · intro j
+      have eq : m.ctors[j] = c := by simp [ctors]
+      rw [eq,cKey,cInfo]; exact copyKeep _ _ ctorInfo
+    · rw [rKey,recInfo]; exact copyKeep _ _ recursorInfo
+  refine ⟨reads,majors step one ident noRec n,?_⟩
+  intro F preserved
+  rw [recInfo]
+  exact recReads (fun k ci hit => preserved k ci (keeps k ci (copies k ci hit)))
+
+
 theorem replay {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
     (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
     (s : HistoryModel V prior Γ (SmallBasis.auxiliaryNames xs CertificatePrelude.environment) a
@@ -441,41 +509,7 @@ theorem replay {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
     let n := SmallBasis.auxiliaryNames xs CertificatePrelude.environment
     FamilyReads b m n s.env ∧ MajorReplay b m n ∧
       ∀ F, Keeps s.env F → RecReads F.find? (indexedRecursorInfo b m n) := by
-  intro n
-  have member : m ∈ b.members := by rw [one]; simp
-  obtain ⟨_,noRec,recName,c,ident,raw⟩ := heqRawOfStep step member key new matched
-  have rk : m.recursor.name = heqName.str "rec" := by rw [recName,key]
-  have ctors := ident.ctors
-  have present (e : Entry) (mem : e ∈ b.entries) :
-      (CertificatePrelude.environment.find? e.constant.name).isSome = true := by
-    rcases singleEntries one mem with rfl | ⟨j,rfl⟩ | rfl
-    · change (CertificatePrelude.environment.find? m.former.name).isSome = true
-      rw [key]; exact Option.isSome_iff_exists.mpr ⟨_,former⟩
-    · have eq : m.ctors[j] = c := by simp [ctors]
-      change (CertificatePrelude.environment.find? m.ctors[j].name).isSome = true
-      rw [eq,ident.ctorName]; exact Option.isSome_iff_exists.mpr ⟨_,ctorInfo⟩
-    · change (CertificatePrelude.environment.find? m.recursor.name).isSome = true
-      rw [rk]; exact Option.isSome_iff_exists.mpr ⟨_,recursorInfo⟩
-  have named := reservedFamilyNames hist suffix step matched CertificatePrelude.environment present
-  have fKey : n.constant m.former.index = heqName := (named _ (formerEntry one)).trans key
-  have cMem : c ∈ m.ctors := by simp [ctors]
-  have cKey : n.constant c.index = heqReflName := by
-    obtain ⟨j,hj⟩ := List.mem_iff_getElem?.mp cMem
-    have mem := List.mem_append_left b.recursors (List.mem_append_right b.formers (ctorEntryAt one hj))
-    exact (named _ mem).trans ident.ctorName
-  have rKey : n.constant m.recursor.index = heqName.str "rec" := (named _ (recEntry one)).trans rk
-  obtain ⟨fInfo,cInfo,recInfo⟩ := records one ident raw noRec fKey cKey rKey
-  have reads : FamilyReads b m n s.env := by
-    refine ⟨?_,?_,?_⟩
-    · rw [fKey,fInfo]; exact keeps _ _ checked.former
-    · intro j
-      have eq : m.ctors[j] = c := by simp [ctors]
-      rw [eq,cKey,cInfo]; exact keeps _ _ ctorInfo
-    · rw [rKey,recInfo]; exact keeps _ _ recursorInfo
-  refine ⟨reads,majors step one ident noRec n,?_⟩
-  intro F preserved
-  rw [recInfo]
-  exact recReads (fun k ci hit => preserved k ci (keeps k ci hit))
+  exact replayAt hist suffix s fresh new step matched one key (fun _ _ h => h) keeps
 
 end HEq
 
@@ -552,35 +586,36 @@ theorem arms {roles : Roles} {ann : Nat → Option Nat} {Γ Δ : Context} {b : B
 
 open FalseReplay in
 /-- An authenticated False is already in the certificate prelude. -/
-theorem replay {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+theorem replayAt {V : Type _} [ConLeche.SetTheory V] {base : Env} {xs prior final Γ Δ b a m}
     (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
-    (s : HistoryModel V prior Γ (SmallBasis.auxiliaryNames xs CertificatePrelude.environment) a
-      CertificatePrelude.environment)
+    (s : HistoryModel V prior Γ (SmallBasis.auxiliaryNames xs base) a
+      base)
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
     (new : NewNames prior (.family b))
     (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
     (matched : Reserved.blockMatches (canonical prior) b = true)
     (one : b.members = [m]) (key : m.former.name = falseName)
-    (keeps : Keeps CertificatePrelude.environment s.env) :
-    let n := SmallBasis.auxiliaryNames xs CertificatePrelude.environment
+    (copies : Keeps CertificatePrelude.environment base) (keeps : Keeps base s.env) :
+    let n := SmallBasis.auxiliaryNames xs base
     FamilyReads b m n s.env ∧ MajorReplay b m n ∧
       ∀ F, Keeps s.env F → RecReads F.find? (indexedRecursorInfo b m n) := by
   intro n
+  have copyKeep : Keeps CertificatePrelude.environment s.env := fun k ci hit => keeps k ci (copies k ci hit)
   have idn := identity one key matched
   obtain ⟨majors,closed⟩ := arms step one idn n
   obtain ⟨recName,noRec,large,indices,noK,recType⟩ := shape step one idn n closed
   have rk : m.recursor.name = falseName.str "rec" := by rw [recName,key]
   have present (e : Entry) (mem : e ∈ b.entries) :
-      (CertificatePrelude.environment.find? e.constant.name).isSome = true := by
+      (base.find? e.constant.name).isSome = true := by
     rcases singleEntries one mem with rfl | ⟨j,rfl⟩ | rfl
-    · change (CertificatePrelude.environment.find? m.former.name).isSome = true
-      rw [key]; exact Option.isSome_iff_exists.mpr ⟨_,former⟩
+    · change (base.find? m.former.name).isSome = true
+      rw [key]; exact Option.isSome_iff_exists.mpr ⟨_,copies _ _ former⟩
     · have h0 : m.ctors.length = 0 := by rw [idn.ctors]; rfl
       have := j.isLt
       omega
-    · change (CertificatePrelude.environment.find? m.recursor.name).isSome = true
-      rw [rk]; exact Option.isSome_iff_exists.mpr ⟨_,recursorInfo⟩
-  have named := reservedFamilyNames hist suffix step matched CertificatePrelude.environment present
+    · change (base.find? m.recursor.name).isSome = true
+      rw [rk]; exact Option.isSome_iff_exists.mpr ⟨_,copies _ _ recursorInfo⟩
+  have named := reservedFamilyNames hist suffix step matched base present
   have fKey : n.constant m.former.index = falseName := (named _ (formerEntry one)).trans key
   have rKey : n.constant m.recursor.index = falseName.str "rec" := (named _ (recEntry one)).trans rk
   have f : m.former.translate n (familyFormals b.numUniverses) =
@@ -607,16 +642,32 @@ theorem replay {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
     simp [indexedRecursorInfo,prefixCount,recVal,indices,noK,idn.ctors,refMember]
   have reads : FamilyReads b m n s.env := by
     refine ⟨?_,?_,?_⟩
-    · rw [fKey,fInfo]; exact keeps _ _ checked.former
+    · rw [fKey,fInfo]; exact copyKeep _ _ checked.former
     · intro j
       have h0 : m.ctors.length = 0 := by rw [idn.ctors]; rfl
       have := j.isLt
       omega
-    · rw [rKey,recInfo]; exact keeps _ _ recursorInfo
+    · rw [rKey,recInfo]; exact copyKeep _ _ recursorInfo
   refine ⟨reads,majors,?_⟩
   intro F preserved
   rw [recInfo]
-  exact recReads (fun k ci hit => preserved k ci (keeps k ci hit))
+  exact recReads (fun k ci hit => preserved k ci (keeps k ci (copies k ci hit)))
+
+
+theorem replay {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ Δ b a m}
+    (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
+    (s : HistoryModel V prior Γ (SmallBasis.auxiliaryNames xs CertificatePrelude.environment) a
+      CertificatePrelude.environment)
+    (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
+    (new : NewNames prior (.family b))
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (matched : Reserved.blockMatches (canonical prior) b = true)
+    (one : b.members = [m]) (key : m.former.name = falseName)
+    (keeps : Keeps CertificatePrelude.environment s.env) :
+    let n := SmallBasis.auxiliaryNames xs CertificatePrelude.environment
+    FamilyReads b m n s.env ∧ MajorReplay b m n ∧
+      ∀ F, Keeps s.env F → RecReads F.find? (indexedRecursorInfo b m n) := by
+  exact replayAt hist suffix s fresh new step matched one key (fun _ _ h => h) keeps
 
 end False
 
