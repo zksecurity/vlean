@@ -693,3 +693,31 @@ rejections; the final certificate census must retain the corresponding
 controls as expected rejections. These are syntax/lookup clauses in the
 existing expression and walk table group, with no additional child table
 or conversion judgment.
+
+## Numeric leaf census
+
+`NumericProducerAll42.txt` measures the exact numeric producers
+`inferAtTypeG`, `normAt`, `compareAtB` and `streamCompareAtB`. It uses one
+global slot per constant, positional universe formals, stage-derived
+inductive flags, and computed generated types for the recursors in the
+rule view. All 42 blocks ran serially in 514 seconds. The measured leaves
+pass: 57/57 former types as sorts, 260/260 constructor types, 519/519
+declared field normalizations, 178/178 stream recursor types as sorts and
+439/439 stream rule right-hand sides inferred. The six unequal LCNF
+recursor types compare positively; its 22 unequal rules have positively
+compared types and 22/22 right-hand sides accepted by the exact public
+stream producer.
+
+Plain `compareAtB` has no lambda branch, so it rejects those 22 right-hand
+sides; that informational rejection is expected. `RuleAgreeAt` uses
+`StreamCompareAt`, whose lambda telescope requires identical opened
+terminal bodies with an `InferAt` derivation, and it accepts all 22.
+
+This remains a leaf measurement. The harness does not establish
+`HeadSupport`, literal basis entries, correspondence of the stage's
+`isInd` column to an admitted history, or `Source.valid`. Its generated
+family is still extracted from `checkBlockRec`, rather than the public
+certificate's own generator. The raw walk, row selection and all other
+certificate fields must be validated together before this can be called
+the final certificate census. No `Admits` or `Covered` activation follows
+from this artifact alone.
