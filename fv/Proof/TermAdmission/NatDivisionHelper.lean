@@ -231,4 +231,59 @@ theorem typeAlt {G : Context} (s : Slots G) : Core.Check G.1 G.2 altE altTy := b
     (T := .pi (ltApp zv (.app S nv)) (.pi (bl (.app S nv)) N)) (checkN s.fuel.nat) l7
     (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
 
+/-! ## The matcher application -/
+
+def matchAtL : Expr :=
+  .pi N (.pi (.pi N (.pi (ltApp (.bvar 1) (.bvar 0)) (.sort L)))
+    (.pi N (.pi (ltApp (.bvar 2) (.bvar 0))
+      (.pi (.pi N (.pi (ltApp (.bvar 4) (.app S (.bvar 0))) (.app (.app (.bvar 4) (.app S (.bvar 1))) (.bvar 0))))
+        (.app (.app (.bvar 3) (.bvar 2)) (.bvar 1))))))
+
+private theorem matchLevels : LInstS NatDivMatch.matchType [L] matchAtL := by
+  unfold NatDivMatch.matchType matchAtL
+  levelsAtOne
+
+def mmotF : Expr := .lam N (.lam (ltApp zv (.bvar 0)) (.pi (bl (.bvar 1)) N))
+
+theorem typeMatchMotive {G : Context} (s : Slots G) :
+    Core.Check G.1 G.2 mmotF (.pi N (.pi (ltApp zv (.bvar 0)) (.sort L))) := by
+  have x6 := typeNat G 6
+  have bx := typeBl s x6 rfl
+  have body := piAt (Γ := G) (d := 8) bx (checkN s.fuel.nat) (.limax_same _) (by decide) (by decide) rfl rfl
+  have inner := lamCheck (Γ := G) (d := 7) (D := ltApp zv (.fvar 6 N)) (b := .pi (bl (.fvar 6 N)) N) (T := .sort L) (l := .zero)
+    (NatDec.typeLt s.fuel.order (typeNat G 4) x6 rfl rfl) body (by decide) ⟨by decide,by decide⟩
+    (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide)
+  exact lamCheck (Γ := G) (d := 6) (D := N) (b := .lam (ltApp zv (.bvar 0)) (.pi (bl (.bvar 1)) N))
+    (T := .pi (ltApp zv (.fvar 6 N)) (.sort L)) (l := L) (checkN s.fuel.nat) inner (by decide) ⟨by decide,by decide⟩
+    (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide)
+
+theorem piOfRed' {G : Context} {e a b : Expr} (r : Core.Red G.1 G.2 e (.pi a b)) (le : e.lbr = 0)
+    (lt : (Expr.pi a b).lbr = 0) : Core.DefEq G.1 G.2 (.pi a b) e true :=
+  baseFull (.defeq_symm _ _ true true
+    (baseFull (.defeq_red _ _ _ true true false r (fun h => nomatch h) (fun _ => rfl)
+      (fun _ => .shape_other _ _ [] (.spine_head _ (fun _ _ h => nomatch h)) trivial) ⟨le,lt,.inr rfl⟩)) ⟨lt,le,.inr rfl⟩)
+
+theorem convAlt {G : Context} :
+    Core.DefEq G.1 G.2 altTy
+      (.pi N (.pi (ltApp zv (.app S (.bvar 0))) (.app (.app mmotF (.app S (.bvar 1))) (.bvar 0)))) true := by
+  apply piDefEq (d := 6) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  apply piDefEq (d := 7) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  exact piOfRed' (NatDivMatch.redMot2 rfl rfl) (by decide) (by decide)
+
+def matchCall : Expr := .app (apps (.const 184 [L]) [zv,mmotF,xv,hv,altE]) bv
+
+theorem typeMatchCall {G : Context} (s : Slots G) : Core.Check G.1 G.2 matchCall N := by
+  have c0 : Core.Check G.1 G.2 (.const 184 [L]) matchAtL :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.matcher matchLevels ⟨rfl,rfl⟩)
+  have m1 := appCheck (Γ := G) (A := _) (B := _) c0 (typeNat G 4) rfl (by decide) ⟨by decide,by decide⟩
+  have m2 := appCheck (Γ := G) (A := _) (B := _) m1 (typeMatchMotive s) rfl (by decide) ⟨by decide,by decide⟩
+  have m3 := appCheck (Γ := G) (A := _) (B := _) m2 (typeNat G 2) rfl (by decide) ⟨by decide,by decide⟩
+  have m4 := appCheck (Γ := G) (A := _) (B := _) m3 (baseFull (.check_fvar 5 (ltApp zv xv) ⟨rfl,rfl⟩)) rfl
+    (by decide) ⟨by decide,by decide⟩
+  have m5 := appCheckC (Γ := G) (A := _) (A' := altTy) (B := _) m4 (typeAlt s) (fun _ => convAlt) rfl
+    (by decide) ⟨by decide,by decide⟩
+  exact NatDivMatch.appCheckR (Γ := G) (A := bl xv) (A' := bl xv) (B := N) m5
+    (NatDivMatch.redMot2 (t := .pi (bl xv) N) rfl rfl) (baseFull (.check_fvar 3 (bl xv) ⟨rfl,rfl⟩))
+    (fun h => (h rfl).elim) rfl (by decide) ⟨by decide,by decide⟩
+
 end VLean.TermAdmission.NatDivHelper
