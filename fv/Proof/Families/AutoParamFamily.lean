@@ -415,4 +415,30 @@ theorem familyStep {ann : Nat → Option Nat} (roles : Roles) (Γ : Context)
 
 end certificate
 
+section published
+variable {before : Context} {i s m q₁ q₂ : Nat}
+
+/-- The point step's published context carries the slots the family reads: the wrapper just admitted
+over the prior `Syntax` and `Syntax.missing` slots. -/
+theorem slots_published (hS : before.1.constType s 0 syntaxType q₁)
+    (hM : before.1.constType m 0 (.const s []) q₂) :
+    Slots (publishPoint before (point i s)) i s m := by
+  have idx : (binaryNames.idxOf? Reserved.autoParamName) = none := by
+    unfold binaryNames
+    decide +kernel
+  refine ⟨⟨q₁,.inl hS⟩,⟨q₂,.inl hM⟩,⟨0,.inr ⟨rfl,rfl,rfl⟩,.inr ⟨rfl,rfl⟩⟩,?_,?_⟩
+  · simp [publishPoint,publish,point,idx]
+  · simp [publishPoint,publish,point]
+
+/-- The ordinary family is admitted right after the wrapper point, from the point's own published slots. -/
+theorem familyAfterPoint {ann : Nat → Option Nat} (roles : Roles) {f k r : Nat}
+    (hS : before.1.constType s 0 syntaxType q₁) (hM : before.1.constType m 0 (.const s []) q₂)
+    (hp : ann i = some 2) (hs : ann s ≠ some 0) (hpf : i ≠ f) (hsf : s ≠ f) (hmf : m ≠ f)
+    (hpk : i ≠ k) (hpr : i ≠ r) (hfk : f ≠ k) (hfr : f ≠ r) (hkr : k ≠ r) :
+    FamilyStep roles ann (publishPoint before (point i s)) (block f k r i s m)
+      (published roles (publishPoint before (point i s)) (block f k r i s m)) :=
+  familyStep roles _ hp hs hpf hsf hmf hpk hpr hfk hfr hkr (slots_published hS hM)
+
+end published
+
 end VLean.Core.Families.Example.AutoParamFamily
