@@ -1,3 +1,4 @@
+import Proof.Legacy.Nested
 import Proof.Families.NestedRoseData
 import Proof.TermAdmission.UserListElimination
 import Proof.CoreSoundness.IotaWitness
