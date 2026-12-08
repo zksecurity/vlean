@@ -758,10 +758,11 @@ theorem from `Sources` alone (`headSupport_beforeBundle` through
 `headSupport_streamBundle`): a view entry is either a stored source entry,
 whose validity gives a type fact, or a block constant that the stage types.
 
-The one new premise is `Holds before F`: the real preceding context contains
+The source-producer lemma takes `Holds before F`: the real preceding context contains
 the facts `F` (type and value rows with providers, slot kinds,
 `natOpClass`/`eliminator` columns, `slotType`, `indData`, `ctorOf`,
 `ctorData`, the Nat, String and list address pins, and the `isInd` column).
+This is an untrusted helper's input, not a new field of the Spec certificate.
 It is not derived from an `Admits` history here. `Fact.context` is a model of
 `Holds` when no column takes two values at a slot (`holds_context`,
 `functionalB_sound`), so the assumption is consistent.
@@ -820,3 +821,15 @@ literal slots and annotation roles, and obtains generated terms from
 roles nor constructs a complete certificate. The final gate must use
 validated source entries, optional literal support, fixed bundles and
 the public generator together.
+
+
+## Unwired point authentication preparation
+
+`Spec/TermAdmission/ReservedPointMatches.lean` defines
+`pointMatchesWithAutoParam`: an ordinary record match or the standalone
+`autoParamMatches` helper applied to prior nested public blocks. It does
+not change `Reserved.lean`, `canonical`, `Admits` or `Covered`. The proof
+side gives the exact two-way case split and equality with the old
+matcher for every non-`autoParam` point. Activation must pass exactly the
+nested declarations preceding the point, update annotation identities
+for ordinary families, and activate alongside proved nested admission.
