@@ -5,6 +5,7 @@ import Proof.Families.NestedPublicRootProducer
 import Proof.Families.NestedStagedInert
 import Proof.Families.NestedInertBridge
 import Proof.Families.NestedDecodeView
+import Proof.Families.NestedRelaxedGate
 
 /-!
 # The root frame and the seed of the `Rose` witness, produced finitely
@@ -29,7 +30,7 @@ open VLean.Core.Families.Nested.PublicCheck
 open VLean.FamilySoundness.NestedPublicRootProducer VLean.FamilySoundness.NestedPublicWalkProducer
   VLean.FamilySoundness.NestedPublicInferCertificate VLean.FamilySoundness.NestedPublicNormalCertificate
   VLean.FamilySoundness.NestedPublicStageCertificate VLean.FamilySoundness.NestedPublicWalkDecide
-  VLean.FamilySoundness.NestedDecodeView
+  VLean.FamilySoundness.NestedDecodeView VLean.FamilySoundness.NestedRelaxedGate
 
 attribute [cbv_eval] ConLeche.Expr.bvarB_eq ConLeche.Expr.fvarB_eq ConLeche.Expr.hasLP_bvar
   ConLeche.Expr.hasLP_fvar ConLeche.Expr.hasLP_sort ConLeche.Expr.hasLP_const ConLeche.Expr.hasLP_lit
@@ -105,20 +106,20 @@ theorem keys_ok : (rgrp.all fun p => keyAtB rcfg.natSlot rcfg.strSlot rcfg.stage
 
 -- The frame at gas 7 and fuel 4.
 set_option maxRecDepth 100000 in
-theorem nil_some_a : (ctorsP rcfg 6 4 fAct fProg fHi rus rds fNames fHoles [rc0]).isSome = true := by cbv
+theorem nil_some_a : (ctorsP rcfg 6 1023 fAct fProg fHi rus rds fNames fHoles [rc0]).isSome = true := by cbv
 set_option maxRecDepth 100000 in
-theorem cons_some_a : (ctorsP rcfg 5 4 fAct fProg fHi rus rds fNames fHoles [rc1]).isSome = true := by cbv
+theorem cons_some_a : (ctorsP rcfg 5 1023 fAct fProg fHi rus rds fNames fHoles [rc1]).isSome = true := by cbv
 @[irreducible] def rN_a : List ConLeche.NestCtorNf :=
-  (ctorsP rcfg 6 4 fAct fProg fHi rus rds fNames fHoles [rc0]).getD []
+  (ctorsP rcfg 6 1023 fAct fProg fHi rus rds fNames fHoles [rc0]).getD []
 @[irreducible] def rK_a : List ConLeche.NestCtorNf :=
-  (ctorsP rcfg 5 4 fAct fProg fHi rus rds fNames fHoles [rc1]).getD []
-theorem nil_eq_a : ctorsP rcfg 6 4 fAct fProg fHi rus rds fNames fHoles [rc0] = some rN_a := by
+  (ctorsP rcfg 5 1023 fAct fProg fHi rus rds fNames fHoles [rc1]).getD []
+theorem nil_eq_a : ctorsP rcfg 6 1023 fAct fProg fHi rus rds fNames fHoles [rc0] = some rN_a := by
   unfold rN_a; exact eq_getD nil_some_a
-theorem cons_eq_a : ctorsP rcfg 5 4 fAct fProg fHi rus rds fNames fHoles [rc1] = some rK_a := by
+theorem cons_eq_a : ctorsP rcfg 5 1023 fAct fProg fHi rus rds fNames fHoles [rc1] = some rK_a := by
   unfold rK_a; exact eq_getD cons_some_a
-theorem frame_eq_a : frameP rcfg 7 4 [] [] rus rds rgrp = some (rN_a ++ rK_a) := by
-  have h := frameP_step_g rcfg 7 6 4 (by decide) [] [] rus rds rgrp rctors rctors_eq keys_ok
-  have e1 := ctorsP_split_g rcfg 6 4 5 4 (by decide) (by decide) fAct fProg fHi rus rds
+theorem frame_eq_a : frameP rcfg 7 1023 [] [] rus rds rgrp = some (rN_a ++ rK_a) := by
+  have h := frameP_step_g rcfg 7 6 1023 (by decide) [] [] rus rds rgrp rctors rctors_eq keys_ok
+  have e1 := ctorsP_split_g rcfg 6 4 5 1023 (by decide) (by decide) fAct fProg fHi rus rds
     fNames fHoles rc0 [rc1]
   rw [nil_eq_a, cons_eq_a] at e1
   rw [h, rctors_l]
@@ -126,25 +127,46 @@ theorem frame_eq_a : frameP rcfg 7 4 [] [] rus rds rgrp = some (rN_a ++ rK_a) :=
 
 -- The frame at gas 8 and fuel 4.
 set_option maxRecDepth 100000 in
-theorem nil_some_b : (ctorsP rcfg 7 4 fAct fProg fHi rus rds fNames fHoles [rc0]).isSome = true := by cbv
+theorem nil_some_b : (ctorsP rcfg 7 1023 fAct fProg fHi rus rds fNames fHoles [rc0]).isSome = true := by cbv
 set_option maxRecDepth 100000 in
-theorem cons_some_b : (ctorsP rcfg 6 4 fAct fProg fHi rus rds fNames fHoles [rc1]).isSome = true := by cbv
+theorem cons_some_b : (ctorsP rcfg 6 1023 fAct fProg fHi rus rds fNames fHoles [rc1]).isSome = true := by cbv
 @[irreducible] def rN_b : List ConLeche.NestCtorNf :=
-  (ctorsP rcfg 7 4 fAct fProg fHi rus rds fNames fHoles [rc0]).getD []
+  (ctorsP rcfg 7 1023 fAct fProg fHi rus rds fNames fHoles [rc0]).getD []
 @[irreducible] def rK_b : List ConLeche.NestCtorNf :=
-  (ctorsP rcfg 6 4 fAct fProg fHi rus rds fNames fHoles [rc1]).getD []
-theorem nil_eq_b : ctorsP rcfg 7 4 fAct fProg fHi rus rds fNames fHoles [rc0] = some rN_b := by
+  (ctorsP rcfg 6 1023 fAct fProg fHi rus rds fNames fHoles [rc1]).getD []
+theorem nil_eq_b : ctorsP rcfg 7 1023 fAct fProg fHi rus rds fNames fHoles [rc0] = some rN_b := by
   unfold rN_b; exact eq_getD nil_some_b
-theorem cons_eq_b : ctorsP rcfg 6 4 fAct fProg fHi rus rds fNames fHoles [rc1] = some rK_b := by
+theorem cons_eq_b : ctorsP rcfg 6 1023 fAct fProg fHi rus rds fNames fHoles [rc1] = some rK_b := by
   unfold rK_b; exact eq_getD cons_some_b
-theorem frame_eq_b : frameP rcfg 8 4 [] [] rus rds rgrp = some (rN_b ++ rK_b) := by
-  have h := frameP_step_g rcfg 8 7 4 (by decide) [] [] rus rds rgrp rctors rctors_eq keys_ok
-  have e1 := ctorsP_split_g rcfg 7 5 6 4 (by decide) (by decide) fAct fProg fHi rus rds
+theorem frame_eq_b : frameP rcfg 8 1023 [] [] rus rds rgrp = some (rN_b ++ rK_b) := by
+  have h := frameP_step_g rcfg 8 7 1023 (by decide) [] [] rus rds rgrp rctors rctors_eq keys_ok
+  have e1 := ctorsP_split_g rcfg 7 5 6 1023 (by decide) (by decide) fAct fProg fHi rus rds
     fNames fHoles rc0 [rc1]
   rw [nil_eq_b, cons_eq_b] at e1
   rw [h, rctors_l]
   exact e1
 
+
+-- The frame at gas 10 and fuel 1025.
+set_option maxRecDepth 100000 in
+theorem nil_some_c : (ctorsP rcfg 9 1025 fAct fProg fHi rus rds fNames fHoles [rc0]).isSome = true := by cbv
+set_option maxRecDepth 100000 in
+theorem cons_some_c : (ctorsP rcfg 8 1025 fAct fProg fHi rus rds fNames fHoles [rc1]).isSome = true := by cbv
+@[irreducible] def rN_c : List ConLeche.NestCtorNf :=
+  (ctorsP rcfg 9 1025 fAct fProg fHi rus rds fNames fHoles [rc0]).getD []
+@[irreducible] def rK_c : List ConLeche.NestCtorNf :=
+  (ctorsP rcfg 8 1025 fAct fProg fHi rus rds fNames fHoles [rc1]).getD []
+theorem nil_eq_c : ctorsP rcfg 9 1025 fAct fProg fHi rus rds fNames fHoles [rc0] = some rN_c := by
+  unfold rN_c; exact eq_getD nil_some_c
+theorem cons_eq_c : ctorsP rcfg 8 1025 fAct fProg fHi rus rds fNames fHoles [rc1] = some rK_c := by
+  unfold rK_c; exact eq_getD cons_some_c
+theorem frame_eq_c : frameP rcfg 10 1025 [] [] rus rds rgrp = some (rN_c ++ rK_c) := by
+  have h := frameP_step_g rcfg 10 9 1025 (by decide) [] [] rus rds rgrp rctors rctors_eq keys_ok
+  have e1 := ctorsP_split_g rcfg 9 7 8 1025 (by decide) (by decide) fAct fProg fHi rus rds
+    fNames fHoles rc0 [rc1]
+  rw [nil_eq_c, cons_eq_c] at e1
+  rw [h, rctors_l]
+  exact e1
 
 /-! ## The root's constructor `node` -/
 
@@ -157,6 +179,8 @@ theorem mc : rshape.memberCtors = [[rnode]] :=
   (list1 _ mc_len).trans (congrArg (fun x => [x]) (list1 _ mc_len1))
 
 set_option maxRecDepth 100000 in
+set_option maxRecDepth 100000 in
+theorem node_n : nselOf rshape [] rholes [rnode] = 1024 := by cbv
 theorem node_arity : rnode.2 = 0 + 1 := by cbv
 set_option maxRecDepth 100000 in
 theorem node_nodup : ConLeche.Name.nodup rnode.1.levelParams = true := by cbv
@@ -184,23 +208,23 @@ theorem fhp : frameHolePre rcfg [] rdom = none := by cbv
 set_option maxRecDepth 100000 in
 theorem stack : ConLeche.nestWalkStack rcfg.ctx [] rds = [] := by cbv
 
-theorem field_a : fieldP rcfg 8 5 [] [] (rcfg.ctx.hiAt 0 + 0) 0 rdom = some (rk, rdom, rN_a ++ rK_a) := by
-  rw [fieldP_cont_g rcfg 8 7 5 4 (by decide) (by decide) [] [] (rcfg.ctx.hiAt 0 + 0) 0 rdom rdom rus rds rgrp
+theorem field_a : fieldP rcfg 8 1024 [] [] (rcfg.ctx.hiAt 0 + 0) 0 rdom = some (rk, rdom, rN_a ++ rK_a) := by
+  rw [fieldP_cont_g rcfg 8 7 1024 1023 (by decide) (by decide) [] [] (rcfg.ctx.hiAt 0 + 0) 0 rdom rdom rus rds rgrp
     fc pp hp fhp cont, stack, frame_eq_a]
   rfl
-theorem field_b : fieldP rcfg 9 5 [] [] (rcfg.ctx.hiAt 0 + 0) 0 rdom = some (rk, rdom, rN_b ++ rK_b) := by
-  rw [fieldP_cont_g rcfg 9 8 5 4 (by decide) (by decide) [] [] (rcfg.ctx.hiAt 0 + 0) 0 rdom rdom rus rds rgrp
+theorem field_b : fieldP rcfg 9 1024 [] [] (rcfg.ctx.hiAt 0 + 0) 0 rdom = some (rk, rdom, rN_b ++ rK_b) := by
+  rw [fieldP_cont_g rcfg 9 8 1024 1023 (by decide) (by decide) [] [] (rcfg.ctx.hiAt 0 + 0) 0 rdom rdom rus rds rgrp
     fc pp hp fhp cont, stack, frame_eq_b]
   rfl
-theorem tele_a : teleP rcfg 9 5 [] [] (rcfg.ctx.hiAt 0) rnode.2 0 rcrestL =
+theorem tele_a : teleP rcfg 9 1024 [] [] (rcfg.ctx.hiAt 0) rnode.2 0 rcrestL =
     some ([rk], [rdom], rrose, (rN_a ++ rK_a) ++ []) := by
-  have h2 := teleP_zero_g rcfg 8 7 5 (by decide) [] [] (rcfg.ctx.hiAt 0) (0 + 1) rrose
-  exact teleP_succ_g rcfg 9 8 rnode.2 5 (by decide) 0 (by decide) [] [] (rcfg.ctx.hiAt 0) 0 rdom rrose rrose
+  have h2 := teleP_zero_g rcfg 8 7 1024 (by decide) [] [] (rcfg.ctx.hiAt 0) (0 + 1) rrose
+  exact teleP_succ_g rcfg 9 8 rnode.2 1024 (by decide) 0 (by decide) [] [] (rcfg.ctx.hiAt 0) 0 rdom rrose rrose
     (by cbv) rk rdom _ [] [] rrose [] field_a h2
-theorem tele_b : teleP rcfg 10 5 [] [] (rcfg.ctx.hiAt 0) rnode.2 0 rcrestL =
+theorem tele_b : teleP rcfg 10 1024 [] [] (rcfg.ctx.hiAt 0) rnode.2 0 rcrestL =
     some ([rk], [rdom], rrose, (rN_b ++ rK_b) ++ []) := by
-  have h2 := teleP_zero_g rcfg 9 8 5 (by decide) [] [] (rcfg.ctx.hiAt 0) (0 + 1) rrose
-  exact teleP_succ_g rcfg 10 9 rnode.2 5 (by decide) 0 (by decide) [] [] (rcfg.ctx.hiAt 0) 0 rdom rrose rrose
+  have h2 := teleP_zero_g rcfg 9 8 1024 (by decide) [] [] (rcfg.ctx.hiAt 0) (0 + 1) rrose
+  exact teleP_succ_g rcfg 10 9 rnode.2 1024 (by decide) 0 (by decide) [] [] (rcfg.ctx.hiAt 0) 0 rdom rrose rrose
     (by cbv) rk rdom _ [] [] rrose [] field_b h2
 
 def rootRow : ConLeche.NestCtorNf :=
@@ -213,9 +237,9 @@ theorem node_cond : (((List.range rnode.2).any fun i => [rk].getD i .ordinary !=
     (rrose.getAppArgs.all fun x => !x.nestOcc rcfg.ctx.names rcfg.ctx.nP (rcfg.ctx.hiAt 0)) = true) := by
   cbv
 
-theorem node_a : ctorsP rcfg 10 5 [] [] (rcfg.ctx.hiAt 0) (rshape.lps.map .param) [] rshape.memberNames rholes
+theorem node_a : ctorsP rcfg 10 1024 [] [] (rcfg.ctx.hiAt 0) (rshape.lps.map .param) [] rshape.memberNames rholes
     [rnode] = some (rootRow :: (((rN_a ++ rK_a) ++ []) ++ [])) := by
-  have h := ctorsP_one_g rcfg 10 8 5 (by decide) [] [] (rcfg.ctx.hiAt 0) (rshape.lps.map .param) []
+  have h := ctorsP_one_g rcfg 10 8 1024 (by decide) [] [] (rcfg.ctx.hiAt 0) (rshape.lps.map .param) []
     rshape.memberNames rholes rnode.1 rnode.2 _ _ [rk] [rdom] rrose ((rN_a ++ rK_a) ++ [])
     node_nodup node_crest node_infer tele_a node_cond
   exact h
@@ -229,8 +253,8 @@ theorem node_crest2 : ConLeche.nestCrest rcfg.ctx.names (rcfg.ctx.lps.map .param
     (rnode.1.type.instantiateLevelParams rnode.1.levelParams (rcfg.ctx.lps.map .param)) = some rcrestL := by
   cbv
 
-theorem node_b : rootTeleB rcfg 10 5 rholes rnode = some ((rN_b ++ rK_b) ++ []) :=
-  rootTeleB_of rcfg 10 5 rholes rnode rcrestL [rk] [rdom] rrose _ node_crest2 tele_b node_abs
+theorem node_b : rootTeleB rcfg 10 1024 rholes rnode = some ((rN_b ++ rK_b) ++ []) :=
+  rootTeleB_of rcfg 10 1024 rholes rnode rcrestL [rk] [rdom] rrose _ node_crest2 tele_b node_abs
 
 
 /-! ## The root frame -/
@@ -246,26 +270,26 @@ theorem rop_eq : ConLeche.openPisAtFvars rshape.nP rcv.type 0 = some (rop.1, rop
 set_option maxRecDepth 100000 in
 theorem root_cond : rop.1 = [] ∧ ConLeche.nestHoles rcfg.ctx = some rholes ∧
     (rshape.memberCtors.all fun cs => cs.all fun x => ConLeche.nestUniformOk rcfg.ctx x.1) = true ∧
-    (rshape.memberCtors.all fun cs => walkBoundB rshape [] rholes ((fun _ => 5) cs) cs) = true := by
+    (rshape.memberCtors.all fun cs => walkBoundB rshape [] rholes (nselOf rshape [] rholes cs) cs) = true := by
   refine ⟨by cbv, holes_eq, by cbv, by cbv⟩
 
 @[irreducible] def rrootRows : List ConLeche.NestCtorNf :=
   ((rootRow :: (((rN_a ++ rK_a) ++ []) ++ [])) ++ []) ++ ((((rN_b ++ rK_b) ++ []) ++ []) ++ [])
 
-theorem root_h4 : collect (fun cs => ctorsP rcfg 10 ((fun _ => 5) cs) [] [] (rcfg.ctx.hiAt 0)
+theorem root_h4 : collect (fun cs => ctorsP rcfg 10 (nselOf rshape [] rholes cs) [] [] (rcfg.ctx.hiAt 0)
     (rshape.lps.map .param) [] rshape.memberNames rholes cs) rshape.memberCtors =
     some ((rootRow :: (((rN_a ++ rK_a) ++ []) ++ [])) ++ []) := by
-  rw [mc, collect_single]
+  rw [mc, collect_single, node_n]
   simp only [node_a]
   rfl
 
-theorem root_h5 : collect (fun cs => collect (rootTeleB rcfg 10 5 rholes) cs) rshape.memberCtors =
+theorem root_h5 : collect (fun cs => collect (rootTeleB rcfg 10 1024 rholes) cs) rshape.memberCtors =
     some ((((rN_b ++ rK_b) ++ []) ++ []) ++ []) := by
   rw [mc, collect_single, collect_single, node_b]
   simp only [Option.map_some]
 
-theorem root_eq : rootCertB rcfg 10 5 (fun _ => 5) rshape [] rholes = some rrootRows := by
-  have h := rootCertB_of rcfg 10 5 (fun _ => 5) rshape [] rholes rcv rop.1 rop.2 _ _ rcv_eq rop_eq
+theorem root_eq : rootCertB rcfg 10 1024 (nselOf rshape [] rholes) rshape [] rholes = some rrootRows := by
+  have h := rootCertB_of rcfg 10 1024 (nselOf rshape [] rholes) rshape [] rholes rcv rop.1 rop.2 _ _ rcv_eq rop_eq
     root_cond root_h4 root_h5
   unfold rrootRows
   exact h
@@ -297,13 +321,13 @@ set_option maxRecDepth 100000 in
 theorem q_isSome : (instLitOf rcfg.ctx (rcfg.ctx.hiAt 0) rseed.1).isSome = true := by cbv
 set_option maxRecDepth 100000 in
 theorem seed_cond : rseed.1.ds.length = rseed.2 ∧
-    4 ≤ rseed.1.ds.foldl (fun a d => max a (ConLeche.whnfWalkFuel d)) ConLeche.fuelSlack := by cbv
+    1025 ≤ rseed.1.ds.foldl (fun a d => max a (ConLeche.whnfWalkFuel d)) ConLeche.fuelSlack := by cbv
 set_option maxRecDepth 100000 in
 theorem seed_grp : grpTypes rcfg.ctx (rcfg.ctx.hiAt 0) rseed.1.lvls rseed.1.ds
     (rseed.1.cname :: ConLeche.nestFrameMates rcfg.ctx rseed.1.cname) = some rgrp := by cbv
 
-theorem seed_eq : seedB rcfg 7 4 rseed = some (rN_a ++ rK_a) :=
-  seedB_of rcfg 7 4 rseed rq rgrp _ (eq_getD q_isSome) seed_cond seed_grp frame_eq_a
+theorem seed_eq : seedB rcfg 10 1025 rseed = some (rN_c ++ rK_c) :=
+  seedB_of rcfg 10 1025 rseed rq rgrp _ (eq_getD q_isSome) seed_cond seed_grp frame_eq_c
 
 
 /-! ## The certificates -/
@@ -343,7 +367,7 @@ theorem rootCert_rose (P : ConLeche.NestCtorNf → Prop) (hr : ∀ r ∈ rrootRo
     formerHeads P root_eq hr
 
 /-- **Every outside class's seed**, over any row predicate the seeds' produced rows satisfy. -/
-theorem seedCert_rose (P : ConLeche.NestCtorNf → Prop) (hr : ∀ r ∈ rN_a ++ rK_a, P r) :
+theorem seedCert_rose (P : ConLeche.NestCtorNf → Prop) (hr : ∀ r ∈ rN_c ++ rK_c, P r) :
     ∀ s ∈ ConLeche.classSeeds rctx rholes rMs,
       SeedCertAt userBefore.1 rcfg.stage rcfg.ps rcfg.view P rctx s := by
   intro s hs
