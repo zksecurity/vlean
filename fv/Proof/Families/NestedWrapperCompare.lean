@@ -4,7 +4,7 @@ import Proof.Families.NestedHeadReduction
 /-!
 # A type against its parameter wrapper
 
-`isDefEqCore .verified false env d` answers `true` on `T` against `c.{ℓ} T x`, in both orientations,
+`isDefEqCore .verified eager env d`, at either eagerness, answers `true` on `T` against `c.{ℓ} T x`, in both orientations,
 when `c` is a stored definition `fun (α : Sort u) (_ : S) => α` (the shape of `optParam` and
 `autoParam`) whose type is a `∀` telescope ending in a sort, and `T` is a closed type that is
 rigid for the comparison: a `∀`, a free-variable application spine, or an inert family application
@@ -33,6 +33,19 @@ structure WrapperDef (env : Env) (c u : Name) (S : Expr) : Prop where
 
 /-- The wrapper applied to a type and a second argument at one level. -/
 def wrap (c : Name) (ℓ : Level) (T x : Expr) : Expr := .app (.app (.const c [ℓ]) T) x
+
+/-- The comparison's syntactic chain at any eagerness (`NestedAliasCompare.defeqBody_alias` is at
+`false`): two sides that differ, with no constructor target and no quick verdict, no proof irrelevance,
+both `whnfCore`-stable, and a lazy-delta verdict `true`, are equal. -/
+theorem defeqBody_chain (mode : CheckMode) (eager : Bool) (r : CoreFns) (env : Env) (d : Nat)
+    {x y : Expr} (hxy : (x == y) = false)
+    (h1 : ctorTargetFor env eager x y = none) (h2 : ctorTargetFor env eager y x = none)
+    (hq : quickDefEq mode r d x y = .ok none) (hp : propIrrel r env d x y = .ok false)
+    (hwx : r.whnfCore true d x = .ok x) (hwy : r.whnfCore true d y = .ok y)
+    (hl : lazyDeltaReduction mode eager r env d defeqLoopFuel x y = .ok (.verdict true)) :
+    defeqBody mode eager r env d x y = .ok true := by
+  unfold defeqBody defeqLazy
+  simp [hxy, h1, h2, bind, Except.bind, hq, hp, hwx, hwy, hl, pure, Except.pure]
 
 /-! ## The wrapper side -/
 
@@ -112,11 +125,11 @@ theorem HeadSpine.whnfCore {mode : CheckMode} {eager : Bool} {env : Env} {c : Na
 a projection, no constructor target, no literal reduction, no offset form. -/
 structure TRigid (env : Env) (d : Nat) (T : Expr) : Prop where
   closed : T.looseBVarsBounded 0 = true
-  whnfCore : ConLeche.whnfCore .verified false env d T true = .ok T
+  whnfCore : ∀ (eager cheap : Bool), ConLeche.whnfCore .verified eager env d T cheap = .ok T
   unfold : unfoldableHead env T = false
   proj : T.headIsProj = false
   ctor : ctorTarget env T = none
-  nat : reduceNat (pureFns .verified false env) env d T = .ok none
+  nat : ∀ r : CoreFns, reduceNat r env d T = .ok none
   zero : T.isNatZero = false
   lit : T.isLit = false
   pred : T.natPred? = none
@@ -131,16 +144,16 @@ theorem T_ne_wrap (c : Name) (ℓ : Level) (T x : Expr) : (T == wrap c ℓ T x) 
 
 section Delta
 variable {env : Env} {c u : Name} {S : Expr} (wd : WrapperDef env c u S) (ℓ : Level) {T : Expr} (x : Expr)
-  {d : Nat} (hT : TRigid env d T)
+  {d : Nat} {eager : Bool} (hT : TRigid env d T)
 
 include wd hT in
 theorem wrap_unfolds_to : ∃ w, unfoldDefinition env (wrap c ℓ T x) = some w ∧
-    (pureFns .verified false env).whnfCore true d w = .ok T := by
+    (pureFns .verified eager env).whnfCore true d w = .ok T := by
   obtain ⟨w, hw, hs⟩ := wd.unfold ℓ T x hT.closed
   refine ⟨w, hw, ?_⟩
-  show ConLeche.whnfCore .verified false env d w true = .ok T
-  rw [hs.core .verified false env d true]
-  exact hT.whnfCore
+  show ConLeche.whnfCore .verified eager env d w true = .ok T
+  rw [hs.core .verified eager env d true]
+  exact hT.whnfCore eager true
 
 theorem reduceNat_wrap (r : CoreFns) (c : Name) (ℓ : Level) (T x : Expr) :
     reduceNat r env d (wrap c ℓ T x) = .ok none := by
@@ -154,13 +167,13 @@ theorem defeqOffset_wrap (r : CoreFns) (hT : TRigid env d T) (c : Name) (ℓ : L
 
 include wd hT in
 theorem lazyDelta_wrap_right :
-    lazyDeltaReduction .verified false (pureFns .verified false env) env d defeqLoopFuel T
+    lazyDeltaReduction .verified eager (pureFns .verified eager env) env d defeqLoopFuel T
       (wrap c ℓ T x) = .ok (.verdict true) := by
-  obtain ⟨w, hw, hw2⟩ := wrap_unfolds_to wd ℓ x hT
+  obtain ⟨w, hw, hw2⟩ := wrap_unfolds_to (eager := eager) wd ℓ x hT
   obtain ⟨n, hn⟩ := defeqLoopFuel_succ
-  obtain ⟨o1, -⟩ := defeqOffset_wrap (env := env) (d := d) (pureFns .verified false env) hT c ℓ x
+  obtain ⟨o1, -⟩ := defeqOffset_wrap (env := env) (d := d) (pureFns .verified eager env) hT c ℓ x
   rw [hn]
-  have hq : quickDefEq .verified (pureFns .verified false env) d T T = .ok (some true) := by
+  have hq : quickDefEq .verified (pureFns .verified eager env) d T T = .ok (some true) := by
     simp [quickDefEq, pure, Except.pure]
   simp [lazyDeltaReduction, lazyDeltaStep, o1, hT.nat, reduceNat_wrap, hT.unfold,
     wd.unfoldable ℓ T x, tryUnfoldProjApp, hT.proj, hw, hw2, deltaQuick, hq, bind, Except.bind, pure,
@@ -168,13 +181,13 @@ theorem lazyDelta_wrap_right :
 
 include wd hT in
 theorem lazyDelta_wrap_left :
-    lazyDeltaReduction .verified false (pureFns .verified false env) env d defeqLoopFuel
+    lazyDeltaReduction .verified eager (pureFns .verified eager env) env d defeqLoopFuel
       (wrap c ℓ T x) T = .ok (.verdict true) := by
-  obtain ⟨w, hw, hw2⟩ := wrap_unfolds_to wd ℓ x hT
+  obtain ⟨w, hw, hw2⟩ := wrap_unfolds_to (eager := eager) wd ℓ x hT
   obtain ⟨n, hn⟩ := defeqLoopFuel_succ
-  obtain ⟨-, o2⟩ := defeqOffset_wrap (env := env) (d := d) (pureFns .verified false env) hT c ℓ x
+  obtain ⟨-, o2⟩ := defeqOffset_wrap (env := env) (d := d) (pureFns .verified eager env) hT c ℓ x
   rw [hn]
-  have hq : quickDefEq .verified (pureFns .verified false env) d T T = .ok (some true) := by
+  have hq : quickDefEq .verified (pureFns .verified eager env) d T T = .ok (some true) := by
     simp [quickDefEq, pure, Except.pure]
   simp [lazyDeltaReduction, lazyDeltaStep, o2, hT.nat, reduceNat_wrap, hT.unfold,
     wd.unfoldable ℓ T x, tryUnfoldProjApp, hT.proj, hw, hw2, deltaQuick, hq, bind, Except.bind, pure,
@@ -203,40 +216,40 @@ theorem quickDefEq_wrap (mode : CheckMode) (r : CoreFns) (d : Nat) (c : Name) (�
 
 section Compare
 variable {env : Env} {c u : Name} {S : Expr} (wd : WrapperDef env c u S) (ℓ : Level) {T : Expr} (x : Expr)
-  {d : Nat} (hT : TRigid env d T)
+  {d : Nat} (eager : Bool) (hT : TRigid env d T)
 
 include wd in
-theorem ctorTargetFor_wrap (eager : Bool) (o : Expr) :
+theorem ctorTargetFor_wrap (o : Expr) :
     ctorTargetFor env eager o (wrap c ℓ T x) = none := by
   obtain ⟨cv, hint, A₁, A₂, v, hc, hl, hty⟩ := wd.stored
   unfold ctorTargetFor
   split <;> simp [ctorTarget, wrap, Expr.getAppFn, hc]
 
 include hT in
-theorem ctorTargetFor_T (eager : Bool) (o : Expr) : ctorTargetFor env eager o T = none := by
+theorem ctorTargetFor_T (o : Expr) : ctorTargetFor env eager o T = none := by
   unfold ctorTargetFor
   split <;> simp [hT.ctor]
 
 include wd hT in
 /-- **A rigid type compares equal to its wrapper**, in both orientations. -/
 theorem isDefEqCore_wrapper :
-    isDefEqCore .verified false env d T (wrap c ℓ T x) = .ok true ∧
-    isDefEqCore .verified false env d (wrap c ℓ T x) T = .ok true := by
-  have wnf : (pureFns .verified false env).whnfCore true d (wrap c ℓ T x) = .ok (wrap c ℓ T x) := by
+    isDefEqCore .verified eager env d T (wrap c ℓ T x) = .ok true ∧
+    isDefEqCore .verified eager env d (wrap c ℓ T x) T = .ok true := by
+  have wnf : (pureFns .verified eager env).whnfCore true d (wrap c ℓ T x) = .ok (wrap c ℓ T x) := by
     obtain ⟨cv, hint, A₁, A₂, v, hc, hl, hty⟩ := wd.stored
-    show ConLeche.whnfCore .verified false env d (wrap c ℓ T x) true = _
+    show ConLeche.whnfCore .verified eager env d (wrap c ℓ T x) true = _
     exact HeadSpine.whnfCore (.app (.app .const _) _) (fun cv mI rP isK rules h => by
       rw [hc] at h; cases h) d true
-  have wT : (pureFns .verified false env).whnfCore true d T = .ok T := hT.whnfCore
+  have wT : (pureFns .verified eager env).whnfCore true d T = .ok T := hT.whnfCore eager true
   have np := wd.notProof ℓ T x
-  obtain ⟨q1, q2⟩ := quickDefEq_wrap .verified (pureFns .verified false env) d c ℓ T x
+  obtain ⟨q1, q2⟩ := quickDefEq_wrap .verified (pureFns .verified eager env) d c ℓ T x
   rw [isDefEqCore_unfold, isDefEqCore_unfold]
   refine ⟨?_, ?_⟩
-  · exact defeqBody_alias .verified (pureFns .verified false env) env d (T_ne_wrap c ℓ T x)
-      (ctorTargetFor_wrap wd ℓ x false T) (ctorTargetFor_T hT false _) q1
+  · exact defeqBody_chain .verified eager (pureFns .verified eager env) env d (T_ne_wrap c ℓ T x)
+      (ctorTargetFor_wrap wd ℓ x eager T) (ctorTargetFor_T eager hT _) q1
       (by simp [propIrrel, np, pure, Except.pure]) wT wnf (lazyDelta_wrap_right wd ℓ x hT)
-  · exact defeqBody_alias .verified (pureFns .verified false env) env d (wrap_ne_T c ℓ T x)
-      (ctorTargetFor_T hT false _) (ctorTargetFor_wrap wd ℓ x false T) q2
+  · exact defeqBody_chain .verified eager (pureFns .verified eager env) env d (wrap_ne_T c ℓ T x)
+      (ctorTargetFor_T eager hT _) (ctorTargetFor_wrap wd ℓ x eager T) q2
       (by simp [propIrrel, np, pure, Except.pure]) wnf wT (lazyDelta_wrap_left wd ℓ x hT)
 
 end Compare
@@ -250,11 +263,11 @@ variable (env : Env) (d : Nat)
 theorem TRigid.pi (a b : Expr) (hc : (Expr.forallE a b).looseBVarsBounded 0 = true) :
     TRigid env d (.forallE a b) where
   closed := hc
-  whnfCore := by rw [whnfCore_unfold]; rfl
+  whnfCore := fun _ _ => by rw [whnfCore_unfold]; rfl
   unfold := by simp [unfoldableHead, Expr.getAppFn]
   proj := by simp [Expr.headIsProj, Expr.getAppFn]
   ctor := by simp [ctorTarget, Expr.getAppFn]
-  nat := by simp [ConLeche.reduceNat, pure, Except.pure]
+  nat := fun _ => by simp [ConLeche.reduceNat, pure, Except.pure]
   zero := rfl
   lit := rfl
   pred := rfl
@@ -285,7 +298,7 @@ theorem FvarSpine.whnfCore' {mode : CheckMode} {eager : Bool} {env : Env} {e : E
 theorem TRigid.fvarSpine {T : Expr} (h : VLean.Families.NestedLiteralWalk.FvarSpine T)
     (hc : T.looseBVarsBounded 0 = true) : TRigid env d T where
   closed := hc
-  whnfCore := FvarSpine.whnfCore' h d true
+  whnfCore := fun _ cheap => FvarSpine.whnfCore' h d cheap
   unfold := by
     have := h.unfold (env := env)
     simp [unfoldableHead, unfoldDefinition] at this ⊢
@@ -297,7 +310,7 @@ theorem TRigid.fvarSpine {T : Expr} (h : VLean.Families.NestedLiteralWalk.FvarSp
   ctor := by
     obtain ⟨i, ty, hh⟩ := h.head
     simp [ctorTarget, hh]
-  nat := h.reduceNat _ d
+  nat := fun r => h.reduceNat r d
   zero := by cases h <;> simp [Expr.isNatZero]
   lit := by cases h <;> simp [Expr.isLit]
   pred := by
@@ -319,7 +332,7 @@ theorem TRigid.ind {T : Expr} {C : Name} {us : List Level} {cv : ConstantVal} {c
     (h : InertSpine env C us T) (hind : env.find? C = some (.indInfo cv caps))
     (hnz : C ≠ natZeroName) (hc : T.looseBVarsBounded 0 = true) : TRigid env d T where
   closed := hc
-  whnfCore := (HeadSpine.of_inert h).whnfCore h.notRec d true
+  whnfCore := fun _ cheap => (HeadSpine.of_inert h).whnfCore h.notRec d cheap
   unfold := by
     have hh := h.head
     simp [unfoldableHead, hh, hind]
@@ -329,7 +342,7 @@ theorem TRigid.ind {T : Expr} {C : Name} {us : List Level} {cv : ConstantVal} {c
   ctor := by
     have hh := h.head
     simp [ctorTarget, hh, hind]
-  nat := h.reduceNat _ d
+  nat := fun r => h.reduceNat r d
   zero := by
     cases h with
     | const => cases us <;> simp [Expr.isNatZero, hnz]
@@ -351,31 +364,81 @@ end Shapes
 
 section Named
 variable {env : Env} {c u : Name} {S : Expr} (wd : WrapperDef env c u S) (ℓ : Level) (x : Expr) (d : Nat)
+  (eager : Bool)
 
 include wd in
 /-- **A closed `∀` against its wrapper.** -/
 theorem isDefEqCore_wrapper_pi (a b : Expr) (hc : (Expr.forallE a b).looseBVarsBounded 0 = true) :
-    isDefEqCore .verified false env d (.forallE a b) (wrap c ℓ (.forallE a b) x) = .ok true ∧
-    isDefEqCore .verified false env d (wrap c ℓ (.forallE a b) x) (.forallE a b) = .ok true :=
-  isDefEqCore_wrapper wd ℓ x (TRigid.pi env d a b hc)
+    isDefEqCore .verified eager env d (.forallE a b) (wrap c ℓ (.forallE a b) x) = .ok true ∧
+    isDefEqCore .verified eager env d (wrap c ℓ (.forallE a b) x) (.forallE a b) = .ok true :=
+  isDefEqCore_wrapper wd ℓ x eager (TRigid.pi env d a b hc)
 
 include wd in
 /-- **A closed free-variable application against its wrapper.** -/
 theorem isDefEqCore_wrapper_fvar {T : Expr} (h : VLean.Families.NestedLiteralWalk.FvarSpine T)
     (hc : T.looseBVarsBounded 0 = true) :
-    isDefEqCore .verified false env d T (wrap c ℓ T x) = .ok true ∧
-    isDefEqCore .verified false env d (wrap c ℓ T x) T = .ok true :=
-  isDefEqCore_wrapper wd ℓ x (TRigid.fvarSpine env d h hc)
+    isDefEqCore .verified eager env d T (wrap c ℓ T x) = .ok true ∧
+    isDefEqCore .verified eager env d (wrap c ℓ T x) T = .ok true :=
+  isDefEqCore_wrapper wd ℓ x eager (TRigid.fvarSpine env d h hc)
 
 include wd in
 /-- **A closed stored-family application against its wrapper.** -/
 theorem isDefEqCore_wrapper_ind {T : Expr} {C : Name} {us : List Level} {cv : ConstantVal}
     {caps : IndCaps} (h : InertSpine env C us T) (hind : env.find? C = some (.indInfo cv caps))
     (hnz : C ≠ natZeroName) (hc : T.looseBVarsBounded 0 = true) :
-    isDefEqCore .verified false env d T (wrap c ℓ T x) = .ok true ∧
-    isDefEqCore .verified false env d (wrap c ℓ T x) T = .ok true :=
-  isDefEqCore_wrapper wd ℓ x (TRigid.ind env d h hind hnz hc)
+    isDefEqCore .verified eager env d T (wrap c ℓ T x) = .ok true ∧
+    isDefEqCore .verified eager env d (wrap c ℓ T x) T = .ok true :=
+  isDefEqCore_wrapper wd ℓ x eager (TRigid.ind env d h hind hnz hc)
 
 end Named
+
+/-! ## Head normalization -/
+
+theorem unfoldDefinition_none_of_not_unfoldable {env : Env} {e : Expr} (h : unfoldableHead env e = false) :
+    unfoldDefinition env e = none := by
+  unfold unfoldableHead at h
+  unfold unfoldDefinition
+  split
+  · rename_i n us hfn
+    rw [hfn] at h
+    simp only at h
+    split
+    · rename_i cv value hint hfind
+      rw [hfind] at h
+      simp only [beq_eq_false_iff_ne] at h
+      simp [h]
+    · rfl
+  · rfl
+
+section Whnf
+variable {env : Env} {c u : Name} {S : Expr} (wd : WrapperDef env c u S) (ℓ : Level) {T : Expr} (x : Expr)
+  {d : Nat} (eager : Bool) (hT : TRigid env d T)
+
+include wd hT in
+/-- **A wrapper normalizes to its rigid type**: the checker's `whnf` unfolds the stored wrapper and
+beta-reduces it to `T`, which is already normal. -/
+theorem whnf_wrap : ConLeche.whnf .verified eager env d (wrap c ℓ T x) = .ok T := by
+  obtain ⟨cv, hint, A₁, A₂, v, hc, hl, hty⟩ := wd.stored
+  obtain ⟨w, hw, hs⟩ := wd.unfold ℓ T x hT.closed
+  obtain ⟨k, hk⟩ : ∃ k, whnfLoopFuel = k + 2 := ⟨4611686018427387902, by unfold whnfLoopFuel; rfl⟩
+  have e1 : (pureFns .verified eager env).whnfCore false d (wrap c ℓ T x) = .ok (wrap c ℓ T x) :=
+    HeadSpine.whnfCore (.app (.app .const _) _) (fun cv mI rP isK rules h => by
+      rw [hc] at h; cases h) d false
+  have e2 : (pureFns .verified eager env).whnfCore false d w = .ok T := by
+    show ConLeche.whnfCore .verified eager env d w false = .ok T
+    rw [hs.core .verified eager env d false]
+    exact hT.whnfCore eager false
+  have hu := unfoldDefinition_none_of_not_unfoldable hT.unfold
+  rw [whnf_unfold]
+  show whnfLoop (pureFns .verified eager env) env d whnfLoopFuel _ = _
+  rw [hk]
+  show whnfStep (pureFns .verified eager env) env d (whnfLoop (pureFns .verified eager env) env d (k + 1))
+    _ = _
+  have second : whnfLoop (pureFns .verified eager env) env d (k + 1) w = .ok T := by
+    show whnfStep (pureFns .verified eager env) env d (whnfLoop (pureFns .verified eager env) env d k) w = _
+    simp [whnfStep, e2, hT.nat, hu, bind, Except.bind, pure, Except.pure]
+  simp [whnfStep, e1, reduceNat_wrap, hw, second, bind, Except.bind, pure, Except.pure]
+
+end Whnf
 
 end VLean.FamilySoundness.NestedWrapperCompare
