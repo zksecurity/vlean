@@ -1,6 +1,5 @@
 import Proof.Families.NestedSelectedGenRec
 import Proof.Families.NestedTypedGenerator
-import Proof.Families.NestedLiteralRules
 
 /-!
 # The generated recursor stage and the block tail, under the selection gate at a typed judgment

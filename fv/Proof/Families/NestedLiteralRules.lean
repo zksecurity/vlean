@@ -1,12 +1,13 @@
 /-
 Earlier literal forms of the public nested certificate's premises: literal typing (`Typing`, `Infer`,
 `SpineInfer`), the literal positivity walk (`Walk`, `RootCert`, `SeedCert` and their field checks), the
-generator input without walked data (`pubGen`) and the literal row predicate (`RowOK`). The trusted rule
+generator input without walked data (`pubGen`) and the literal row predicate (`RowOK`), and the rule view (`ruleView`). The trusted rule
 uses `InferAt`, `WalkAt`, `RootCertAt`, `SeedCertAt`, `pubGenWithData` and `RowSelectAt` instead. These
 definitions are used only by proofs, so they live here rather than in Spec.
 -/
 import Spec.Rules.Families.NestedPublicGenerator
 import Spec.Rules.Families.NestedLiteral
+import Spec.Rules.Families.NestedPublicLayout
 
 set_option autoImplicit false
 namespace VLean.Core.Families.Nested.PublicCheck
@@ -280,5 +281,9 @@ def RowOK (env : ConLeche.Env) (p : ConLeche.BlockShape) (g : ConLeche.ClassGen)
     KeyMatch env p (p.formers.map (·.type)) M e.lvls e.ds) ∧
   ∀ (c : Nat) (x : ConLeche.ClassCtor), x ∈ g.ctors.getD c [] → e.ctor = x.cv.name →
     RowP p g rd c x e ∧ RowMatch env p (p.formers.map (·.type)) g x e
+
+def ruleView {before : Context} {groups : List SourceGroup} (src : Sources before groups)
+    (p : PublicBlock) : ConLeche.Env :=
+  extendView (ctorView src p) (recursorFormals p.original) (p.recursors.map (·.constant))
 
 end VLean.Core.Families.Nested.PublicCheck

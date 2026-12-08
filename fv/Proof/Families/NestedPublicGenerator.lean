@@ -1,6 +1,5 @@
 import Proof.Families.NestedLiteralConstant
 import ConLeche.Kernel.Inductives.GenRec
-import Proof.Families.NestedLiteralRules
 
 /-!
 # A finite public generator certificate for a nested block

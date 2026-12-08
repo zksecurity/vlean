@@ -2,7 +2,6 @@ import Proof.TermAdmission.PublicModelWitnesses
 import Proof.TermAdmission.ReservedEquality
 import Proof.Families.Enumeration
 import ConLeche.Semantics.IsModelBasis
-import Proof.Families.NestedLiteralRules
 
 /- A closed recursor application of a user enum declared after canonical Eq, read
 through every public model.

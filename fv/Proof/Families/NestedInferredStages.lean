@@ -1,6 +1,5 @@
 import Proof.Families.NestedLevelInference
 import Proof.Families.NestedLiteralCtors
-import Proof.Families.NestedLiteralRules
 
 /-!
 # The block stages from a positive typing judgment

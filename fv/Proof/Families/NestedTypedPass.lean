@@ -2,7 +2,6 @@ import Proof.Families.NestedTypedRoot
 import Proof.Families.NestedTypedSeeds
 import Proof.Families.NestedTypedKeys
 import Proof.Families.NestedLiteralPass
-import Proof.Families.NestedLiteralRules
 
 /-!
 # The first pass from typed certificates

@@ -2,7 +2,6 @@ import Proof.Families.NestedRoseCompilerProof
 import Proof.Families.MutualTreeForestSyntax
 import Spec.Rules.Families.Mutual
 import Spec.TermAdmission.Reserved
-import Proof.Families.NestedLiteralRules
 import Proof.Families.SwitchedTelescopes
 
 set_option autoImplicit false

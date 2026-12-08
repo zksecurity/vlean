@@ -1,7 +1,6 @@
 import Proof.Families.NestedInferredStages
 import Proof.Families.NestedHeadReduction
 import Proof.Families.NestedLiteralWalkRows
-import Proof.Families.NestedLiteralRules
 
 /-!
 The finite public walk, with typing, normalization and family-key leaves

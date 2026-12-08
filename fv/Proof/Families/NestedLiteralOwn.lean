@@ -1,6 +1,5 @@
 import Proof.Families.NestedLiteralBlock
 import Proof.Families.NestedOwnRows
-import Proof.Families.NestedLiteralRules
 
 /-!
 # Every public constructor has a row in the pass's table

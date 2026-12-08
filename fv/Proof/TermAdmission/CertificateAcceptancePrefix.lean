@@ -1,6 +1,7 @@
 /- An accepted declaration stream has an accepted prefix. The arithmetic
    and string certificates use the same verified checker, pins and bound. -/
 import Spec.StringCertificate.Accepted
+import Proof.ArithmeticCertificate.Accepted
 
 set_option autoImplicit false
 namespace VLean.TermAdmission

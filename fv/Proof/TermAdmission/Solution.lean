@@ -5,6 +5,7 @@ import Proof.TermAdmission.ClassicalChoiceWitness
 import Proof.TermAdmission.FalseWitness
 import Proof.TermAdmission.AutoParamCovered
 import Proof.TermAdmission.LibraryWitness
+import Proof.TermAdmission.PublicAxiomWitnesses
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -48,11 +49,15 @@ theorem nestedAutoParamWitness (V : Type _) [ConLeche.SetTheory V] :
       let xs : List Declaration := [.family b,.point wrapper,.nested syn,.family list]
       let wrapped : Expr := Families.apps (.const 9 [.succ .zero]) [.const 4 [],.const 5 []]
       Admits xs Γ ∧ StandardAxiomsOnly xs ∧ AxiomHypothesis V xs ∧
-      list.members.map (fun m => (m.former.index,m.former.name)) =
-        [(0,.str .anonymous "UserList")] ∧
+      let parameter : Expr := .sort (.succ (.param 0))
+      let listAt (i : Nat) : Expr := .app (.const 0 [.param 0]) (.bvar i)
+      list.members.map (fun m => (m.former.index,m.former.name,m.former.type,m.ctors.map (·.type))) =
+        [(0,.str .anonymous "UserList",.pi parameter parameter,
+          [.pi parameter (listAt 0),.pi parameter (.pi (.bvar 0) (.pi (listAt 1) (listAt 2)))])] ∧
       syn.original.members.map (fun m => (m.former.index,m.former.type,m.ctors.map (·.type))) =
         [(4,.sort (.succ .zero),[.const 4 [],
           .pi (.app (.const 0 [.zero]) (.const 4 [])) (.const 4 [])])] ∧
+      syn.auxiliary.length = 1 ∧
       wrapper = ⟨9,ConLeche.autoParamName,1,Reserved.autoParamType 4,
         .definition (Reserved.autoParamBody 4)⟩ ∧
       canonical xs 9 = some ConLeche.autoParamName ∧
@@ -60,11 +65,8 @@ theorem nestedAutoParamWitness (V : Type _) [ConLeche.SetTheory V] :
         [(10,.sort (.succ .zero),[.pi wrapped (.const 10 [])])] ∧
       Families.Strips (Reserved.annotations (canonical [.point wrapper,.nested syn,.family list]))
         wrapped (.const 4 []) := by
-  obtain ⟨Γ,list,b,syn,wrapper,admitted,_,standard,listMember,_,syntaxSignature,
-    wrapperShape,familySignature,canonicalSlot,_,saturated,_,_⟩ :=
-    AutoParamCovered.autoParamOrdinaryFamilyClosed
-  exact ⟨Γ,list,b,syn,wrapper,admitted,standard,standardAxiomsOnly_hypothesis V standard,
-    listMember,syntaxSignature,wrapperShape,canonicalSlot,familySignature,saturated⟩
+  obtain ⟨Γ,list,b,syn,wrapper,admitted,standard,rest⟩ := AutoParamCovered.nestedAutoParamHistory
+  exact ⟨Γ,list,b,syn,wrapper,admitted,standard,standardAxiomsOnly_hypothesis V standard,rest⟩
 
 theorem libraryWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (div ofList : Point) (s c : Families.Block)
@@ -81,6 +83,14 @@ theorem libraryWitness (V : Type _) [ConLeche.SetTheory V] :
       canonical h.declarations ofList.index = some ConLeche.stringOfListName :=
   LibraryWitness.witness V
 
+theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
+    let P : Point := ⟨0,.str .anonymous "P",0,.sort .zero,.axiomDecl⟩
+    let h : Point := ⟨1,.str .anonymous "h",0,.const 0 [],.axiomDecl⟩
+    ∃ (Γ : Families.Context) (run : Admitted Γ), run.declarations = [.point h,.point P] ∧
+      AxiomHypothesis V run.declarations := by
+  obtain ⟨Γ,run,eq,_,ax⟩ := dependentAxiomHistory V
+  exact ⟨Γ,run,eq,ax⟩
+
 theorem falseWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member) (thm dfn : Point),
       h.declarations = [.point dfn,.point thm,.family b] ∧ b.members = [m] ∧
@@ -89,10 +99,15 @@ theorem falseWitness (V : Type _) [ConLeche.SetTheory V] :
       thm.type = .pi (.const m.former.index []) (.const m.former.index []) ∧
       dfn.value = .definition (.sort .zero) ∧ dfn.type = .sort (.succ .zero) ∧
       StandardAxiomsOnly h.declarations ∧ AxiomHypothesis V h.declarations ∧
-      ConLeche.DeclaresFalse (· ∈ ConLeche.constantsOf (translate h.declarations)) := by
+      let C (c : ConLeche.ConstantInfo) := c ∈ ConLeche.constantsOf (translate h.declarations)
+      ConLeche.DeclaresFalse C ∧
+      (∃ cv : ConLeche.ConstantVal, C (.thmInfo cv) ∧ cv.name = thm.name ∧
+        cv.type = .forallE (.const ConLeche.falseName []) (.const ConLeche.falseName [])) ∧
+      ∃ (cv : ConLeche.ConstantVal) (v : ConLeche.Expr) (hint : ConLeche.ReducibilityHint),
+        C (.defnInfo cv v hint) ∧ cv.name = dfn.name ∧ cv.type = .sort (.succ .zero) ∧ v = .sort .zero := by
   obtain ⟨Γ,h,b,m,thm,dfn,decls,members,name,type,ctors,thmValue,thmType,dfnValue,dfnType,_,standard,
-    declaresFalse,_⟩ := falseDeclarationWitness V
+    declaresFalse,theoremRecord,definitionRecord,_⟩ := falseDeclarationWitness V
   exact ⟨Γ,h,b,m,thm,dfn,decls,members,name,type,ctors,thmValue,thmType,dfnValue,dfnType,standard,
-    standardAxiomsOnly_hypothesis V standard,declaresFalse⟩
+    standardAxiomsOnly_hypothesis V standard,declaresFalse,theoremRecord,definitionRecord⟩
 
 end VLean.TermAdmission

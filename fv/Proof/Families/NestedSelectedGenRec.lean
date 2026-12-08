@@ -1,7 +1,6 @@
 import Proof.Families.NestedLiteralGenRec
 import Proof.Families.NestedUnarySelection
 import Proof.Families.NestedLiteralBlock
-import Proof.Families.NestedLiteralRules
 
 /-!
 # The generated recursor stage under the selection gate

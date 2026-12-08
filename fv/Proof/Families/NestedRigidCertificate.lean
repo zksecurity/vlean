@@ -1,7 +1,6 @@
 import Proof.Families.NestedRigidHeads
 import Proof.Families.NestedUnarySelection
 import Proof.Families.NestedLevelInference
-import Proof.Families.NestedLiteralRules
 
 /-!
 # A finite check for rigid inequality

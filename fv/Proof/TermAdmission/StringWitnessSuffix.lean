@@ -2,7 +2,6 @@
    The preceding map and flatMap stages are joined by the concrete history. -/
 import Proof.TermAdmission.StringWitnessEncode
 import Proof.StringCertificate.Coverage
-import Proof.Families.NestedLiteralRules
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.StringWitnessSuffix

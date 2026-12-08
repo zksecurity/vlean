@@ -1,7 +1,6 @@
 import Proof.Families.NestedLiteralMajors
 import Proof.Families.NestedLiteralRoot
 import Proof.Families.NestedLiteralSeeds
-import Proof.Families.NestedLiteralRules
 
 /-!
 The public pass, assembled from finite literal certificates. Inference,

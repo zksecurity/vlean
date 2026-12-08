@@ -1,6 +1,5 @@
 import Proof.Families.NestedGeneratorRename
 import Proof.Families.NestedLiteralWalk
-import Proof.Families.NestedLiteralRules
 
 /-!
 # Literal certificates transport along a renaming of constants

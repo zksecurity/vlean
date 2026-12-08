@@ -2,7 +2,6 @@ import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.QuotientSoundWitness
 import Proof.TermAdmission.PublicSoundnessBridge
 import Proof.Families.Equality
-import Proof.Families.NestedLiteralRules
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.PropextWitness

@@ -2,7 +2,6 @@ import Proof.Families.NestedLiteralPass
 import Proof.Families.NestedLiteralGenRec
 import Proof.Families.NestedLiteralFinish
 import Proof.Families.NestedLiteralStream
-import Proof.Families.NestedLiteralRules
 
 /-!
 # The public nested block, assembled from a finite literal certificate

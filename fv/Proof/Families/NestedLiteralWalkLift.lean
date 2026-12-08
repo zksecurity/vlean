@@ -1,5 +1,4 @@
 import Proof.Families.NestedLiteralWalkRename
-import Proof.Families.NestedLiteralRules
 
 /-!
 # The renamed walk with whnf support supplied per node

@@ -1,5 +1,4 @@
 import Proof.Families.NestedLiteralWalkRows
-import Proof.Families.NestedLiteralRules
 
 /-!
 # The seeds, walked from literal frame certificates

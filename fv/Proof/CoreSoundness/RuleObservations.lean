@@ -6,7 +6,6 @@ at the root of a derivation with derivations of its inputs, and `UsesIota`, `Use
 rules.
 -/
 import Spec.Rules.Judgments
-import Spec.Rules.Families.NestedPublicLayout
 
 set_option autoImplicit false
 
@@ -48,12 +47,3 @@ def UsesProjectionTyping (s : Environment) (ds : RecursorRows.Declarations) (ful
       (Core.Recursive.Infer inputs) (Core.Recursive.Red inputs) c i x out ∧ closedPair (.proj c i x) out
 
 end VLean.Core.Recursive
-
-namespace VLean.Core.Families.Nested.PublicCheck
-open VLean.Core
-
-def ruleView {before : Context} {groups : List SourceGroup} (src : Sources before groups)
-    (p : PublicBlock) : ConLeche.Env :=
-  extendView (ctorView src p) (recursorFormals p.original) (p.recursors.map (·.constant))
-
-end VLean.Core.Families.Nested.PublicCheck

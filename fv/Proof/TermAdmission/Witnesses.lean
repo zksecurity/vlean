@@ -46,7 +46,7 @@ open Core Core.Admission CoreSoundness
 open ConLeche.Model
 open ConLeche.SetTheory hiding empty
 
-theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem dependentAxiomsModelWitness (V : Type _) [ConLeche.SetTheory V] :
     let P : Point := ⟨0,.str .anonymous "P",0,.sort .zero,.axiomDecl⟩
     let h : Point := ⟨1,.str .anonymous "h",0,.const 0 [],.axiomDecl⟩
     ∃ (Γ : Families.Context) (run : Admitted Γ), run.declarations = [.point h,.point P] ∧

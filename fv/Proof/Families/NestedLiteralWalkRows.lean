@@ -1,5 +1,4 @@
 import Proof.Families.NestedLiteralWalk
-import Proof.Families.NestedLiteralRules
 
 /-!
 # The literal walk with its recorded rows, and its run

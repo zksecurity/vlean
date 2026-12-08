@@ -1,5 +1,4 @@
 import Proof.Families.NestedPublicRowsRename
-import Proof.Families.NestedLiteralRules
 
 /-!
 # The computed public generator commutes with a constant renaming

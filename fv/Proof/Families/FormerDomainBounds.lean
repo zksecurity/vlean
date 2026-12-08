@@ -24,7 +24,7 @@ theorem Opens.takePrefix {ann Γ raw t xs ds z} (opening : Opens ann Γ raw 0 t 
     (k : Nat) : ∃ tail, Opens ann Γ raw 0 t (xs.take k) (ds.take k) tail := by
   generalize eq : 0 = shared at opening
   induction opening generalizing k with
-  | nil t closed => exact ⟨t,by simpa only [List.take_nil] using Opens.nil (annotations := ann) (Γ := Γ) (raw := raw) (typedBinder := true) t closed⟩
+  | nil t closed => exact ⟨t,by simpa only [List.take_nil] using Opens.nil (annotations := ann) (Γ := Γ) (raw := raw) t closed⟩
   | @pi t A X B body z d shared xs ds head strip cv ty fresh scope closed inst tail ih =>
     subst shared
     cases k with

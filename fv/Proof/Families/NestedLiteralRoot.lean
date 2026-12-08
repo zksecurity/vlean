@@ -1,6 +1,5 @@
 import Proof.Families.NestedLiteralWalkRows
 import Proof.Families.NestedLiteralCtors
-import Proof.Families.NestedLiteralRules
 
 /-!
 # The positivity stage's root, from a finite certificate

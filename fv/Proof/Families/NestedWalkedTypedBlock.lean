@@ -1,6 +1,5 @@
 import Proof.Families.NestedWalkedTypedGenRec
 import Proof.Families.NestedTypedBlock
-import Proof.Families.NestedLiteralRules
 
 /-!
 # The public nested block over walked data, under the selection gate at typed judgments

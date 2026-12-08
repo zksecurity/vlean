@@ -144,4 +144,34 @@ theorem autoParamOrdinaryFamilyClosed :
   · intro out h
     exact AutoParamStrips.strips_over_only [.succ .zero] ann9 h
 
+/-- The closed result as the trusted nested witness states it. -/
+theorem nestedAutoParamHistory :
+    ∃ (Γ : Context) (list b : Block) (syn : PublicBlock) (wrapper : Point),
+      let xs : List Declaration := [.family b,.point wrapper,.nested syn,.family list]
+      let wrapped : Expr := apps (.const 9 [.succ .zero]) [.const 4 [],.const 5 []]
+      Admits xs Γ ∧ StandardAxiomsOnly xs ∧
+      let parameter : Expr := .sort (.succ (.param 0))
+      let listAt (i : Nat) : Expr := .app (.const 0 [.param 0]) (.bvar i)
+      list.members.map (fun m => (m.former.index,m.former.name,m.former.type,m.ctors.map (·.type))) =
+        [(0,.str .anonymous "UserList",.pi parameter parameter,
+          [.pi parameter (listAt 0),.pi parameter (.pi (.bvar 0) (.pi (listAt 1) (listAt 2)))])] ∧
+      syn.original.members.map (fun m => (m.former.index,m.former.type,m.ctors.map (·.type))) =
+        [(4,.sort (.succ .zero),[.const 4 [],
+          .pi (.app (.const 0 [.zero]) (.const 4 [])) (.const 4 [])])] ∧
+      syn.auxiliary.length = 1 ∧
+      wrapper = ⟨9,ConLeche.autoParamName,1,Reserved.autoParamType 4,
+        .definition (Reserved.autoParamBody 4)⟩ ∧
+      canonical xs 9 = some ConLeche.autoParamName ∧
+      b.members.map (fun m => (m.former.index,m.former.type,m.ctors.map (·.type))) =
+        [(10,.sort (.succ .zero),[.pi wrapped (.const 10 [])])] ∧
+      Strips (Reserved.annotations (canonical [.point wrapper,.nested syn,.family list]))
+        wrapped (.const 4 []) := by
+  obtain ⟨Γ, h⟩ := admits
+  have ann9 : Reserved.annotations (canonical [.point wrapper,.nested syn,.family list]) 9 = some 2 :=
+    annotation_auto syntaxWitness
+  refine ⟨Γ, list, ordinary, syn, wrapper, h, standard, rfl, rfl, rfl, rfl, canonical_slot, rfl, ?_⟩
+  exact AutoParamStrips.strips_autoParam [.succ .zero] ann9 (by
+    have := annotation_not_zero (canonical [.point wrapper,.nested syn,.family list]) 4
+    exact this) (.const 5 [])
+
 end VLean.TermAdmission.AutoParamCovered

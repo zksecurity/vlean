@@ -1,8 +1,8 @@
+import Proof.Families.NestedLiteralRules
 import Proof.Families.NestedPublicShape
 import Proof.Families.NestedStageViews
 import Proof.Families.NestedLiteralBlock
 import Proof.TermAdmission.HistoryModel
-import Proof.CoreSoundness.RuleObservations
 
 /-!
 # The stage views read the types of the actual stage environments

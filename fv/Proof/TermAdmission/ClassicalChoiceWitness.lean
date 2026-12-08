@@ -5,7 +5,6 @@ import Proof.TermAdmission.PublicSoundnessBridge
 import Proof.TermAdmission.PublicAxiomCorollaries
 import Proof.TermAdmission.HistoryNames
 import Proof.TermAdmission.PropextWitness
-import Proof.Families.NestedLiteralRules
 
 /- Non-vacuity of the standard `Classical.choice` axiom. The history admits the
 user-visible family `Nonempty` at slots 20 to 22 through the nonrecursive indexed

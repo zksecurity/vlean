@@ -1,5 +1,4 @@
 import Proof.Families.NestedSelectedGenRec
-import Proof.Families.NestedLiteralRules
 
 /-!
 # The public nested block, assembled under the selection gate

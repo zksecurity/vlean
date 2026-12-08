@@ -1,7 +1,6 @@
 import Proof.Families.NestedRigidCompare
 import Proof.Families.NestedLiteralInference
 import Proof.Families.NestedLevelCompare
-import Proof.Families.NestedLiteralRules
 
 /-!
 # Rigid inequality of inert heads
