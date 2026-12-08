@@ -124,8 +124,9 @@ e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845, without a differential CI check.
 crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
 verify.py compares the explicit point records and family identities against
 tests/lean/*.ndjson, checks Eq, Nat and Quot.sound against con-leche's kernel pins, and
-runs comparator. It regenerates the arithmetic address closure from NatArithmetic.ndjson
-and compares shared cones in LiteralAdmission.ndjson. The existing handwritten
+runs comparator. GenerateReserved.lean renders the arithmetic address closure
+from NatArithmetic.ndjson and checks shared cones in LiteralAdmission.ndjson.
+The existing handwritten
 identities take precedence over their copies in that generated closure.
 The Rust pin test hashes the same fixtures (vlean-cli/tests/workflow.rs:1918–1934,2343–2360)
 and runs in the workspace test job (.github/workflows/ci.yml:67–80).

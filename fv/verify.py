@@ -177,9 +177,10 @@ def compareBlock (label : String) (key : String) (d : Declaration) : IO Unit := 
   unless blockIdentity identity.levelParams d == some identity do
     throw <| IO.userError s!"{label}: {key} differs from its reserved family identity"
   -- The handwritten basis takes precedence over any copy in the generated cone.
-  if let some generated := NatData.families.lookup (.str .anonymous key) then
-    unless blockIdentity generated.levelParams d == some generated do
-      throw <| IO.userError s!"{label}: {key} differs from its generated family identity"
+  for tab in [NatData.families, StringData.families] do
+    if let some generated := tab.lookup (.str .anonymous key) then
+      unless blockIdentity generated.levelParams d == some generated do
+        throw <| IO.userError s!"{label}: {key} differs from its generated family identity"
 
 def readExport (path : String) : IO (List Declaration) := do
   let text ← IO.FS.readFile path

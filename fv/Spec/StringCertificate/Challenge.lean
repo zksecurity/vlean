@@ -24,8 +24,8 @@ the acceptance check.
 
 The character and string witnesses use neither acceptance premise. The
 string witness checks, infers, expands and compares the Unicode literal λ
-in an admitted history. Exact typed object-language axioms supply proofs
-for dependency theorems whose pins bind only their types. The witnesses
+in an admitted history. The histories may contain unprotected object-language
+axioms. Theorem identities bind their types, not their proofs. The witnesses
 do not claim standard axioms or a model.
 -/
 import Spec.StringCertificate.Accepted
