@@ -169,6 +169,60 @@ theorem typeBranchY (s : Slots G) : Core.Check G.1 G.2 (branchY op xl) N := by
   have tb := lamConst 20 tn s.base.zero rfl (by decide) (by decide)
   exact typedDite s.base tp td ta tb (by decide) (by decide) (by decide) (by decide)
 
+/-- The rule for a `let` whose value has exactly the declared type. -/
+theorem checkLet {a v b t s' : Expr} {u : Level} (da : Core.Check G.1 G.2 a s') (hs : s' = .sort u)
+    (hv : Core.Check G.1 G.2 v a) (hb : Core.Check G.1 G.2 (plug [v] 0 b) t) (lv : v.lbr = 0) (bb : b.lbr ≤ 1)
+    (cl : closedPair (.letE a v b) t) : Core.Check G.1 G.2 (.letE a v b) t :=
+  baseFull (.check_let a v b (plug [v] 0 b) t s' a u (plugCorrect [v] (by simp [arrayLbr,lv]) b 0 bb) da (.inl hs)
+    hv (fun h => (h rfl).elim) hb cl)
+
+def qxv : Expr := divide xl twoTerm
+def qyv : Expr := divide yl twoTerm
+def rv : Expr := .app (.app ihl (pair qxv qyv)) (apps (.const 249 []) [xl,yl,hxl])
+def finishC : Expr :=
+  dite (eqB (both op xl yl (P1 xl) (P2 yl)) tt) (decB (both op xl yl (P1 xl) (P2 yl)) tt)
+    (lam (eqB (both op xl yl (P1 xl) (P2 yl)) tt) (add (add rv rv) oneTerm))
+    (lam (neg (eqB (both op xl yl (P1 xl) (P2 yl)) tt)) (add rv rv))
+
+theorem typeModulo (s : Slots G) {a : Expr} (ta : Core.Check G.1 G.2 a N) (ca : a.lbr = 0) :
+    Core.Check G.1 G.2 (modulo a twoTerm) N :=
+  NatWitnessBinary.checked s.base.fix.pairs.nat s.base.mod ta s.base.two ca rfl
+
+theorem typeDivide (s : Slots G) {a : Expr} (ta : Core.Check G.1 G.2 a N) (ca : a.lbr = 0) :
+    Core.Check G.1 G.2 (divide a twoTerm) N :=
+  NatWitnessBinary.checked s.base.fix.pairs.nat s.base.div ta s.base.two ca rfl
+
+theorem lbrN : N.lbr = 0 := rfl
+theorem lbrTwo : twoTerm.lbr = 0 := by decide
+theorem lbrOne : oneTerm.lbr = 0 := by decide
+theorem lbrZero : zeroTerm.lbr = 0 := by decide
+theorem lbrEqN {a b : Expr} (ha : a.lbr = 0) (hb : b.lbr = 0) : (eqN a b).lbr = 0 := by
+  simp [eqN,NatModuloNamedPattern.eq,apps,Expr.lbr,ha,hb,lbrN]
+theorem lbrMod {a : Expr} (ha : a.lbr = 0) : (modulo a twoTerm).lbr = 0 := by
+  simp [modulo,NatWitnessBinary.call,apps,Expr.lbr,ha,lbrTwo,lbrN]
+theorem lbrDiv {a : Expr} (ha : a.lbr = 0) : (divide a twoTerm).lbr = 0 := by
+  simp [divide,NatWitnessBinary.call,apps,Expr.lbr,ha,lbrTwo,lbrN]
+theorem lbrDecN {a b : Expr} (ha : a.lbr = 0) (hb : b.lbr = 0) : (apps (.const 194 []) [a,b]).lbr = 0 := by
+  simp [apps,Expr.lbr,ha,hb]
+theorem lbrPair {a b : Expr} (ha : a.lbr = 0) (hb : b.lbr = 0) : (pair a b).lbr = 0 := by
+  simp [pair,apps,Expr.lbr,ha,hb,lbrN,NatWitnessPSigmaNat.fibers]
+
+theorem typeBit (s : Slots G) {a : Expr} (ta : Core.Check G.1 G.2 a N) (ca : a.lbr = 0) :
+    Core.Check G.1 G.2 (bit (P1 a) a) Bl := by
+  have m := typeModulo s ta ca
+  have d := typedDecNat s.base m s.one (lbrMod ca) lbrOne
+  have e := NatWitnessPairRecursion.eqTyped s.base m s.one (lbrMod ca) lbrOne
+  have f := appCheck (Γ := G) (A := P) (B := .pi (.app (.const 162 []) (.bvar 0)) Bl)
+    (fixedConst s.decide rfl rfl rfl) e (lbrEqN (lbrMod ca) lbrOne) (by decide)
+    ⟨by simp [Expr.lbr,lbrEqN (lbrMod ca) lbrOne],by simp [Expr.lbr,plug,lbrEqN (lbrMod ca) lbrOne,Bl,dec]⟩
+  have f' : Core.Check G.1 G.2 (.app (.const 165 []) (eqN (modulo a twoTerm) oneTerm))
+      (.pi (dec (eqN (modulo a twoTerm) oneTerm)) Bl) := by
+    simpa [plug,dec,Bl,NatAddGo.plugClosed _ (lbrEqN (lbrMod ca) lbrOne)] using f
+  have g := appCheck (Γ := G) (A := dec (eqN (modulo a twoTerm) oneTerm)) (B := Bl) f' d
+    (lbrDecN (lbrMod ca) lbrOne) (by decide)
+    ⟨by simp [Expr.lbr,lbrEqN (lbrMod ca) lbrOne,lbrDecN (lbrMod ca) lbrOne],rfl⟩
+  simpa [bit,P1,decide,decN,apps,plug,Bl] using g
+
 end Typing
 
 end VLean.TermAdmission.NatWitnessBitwise
