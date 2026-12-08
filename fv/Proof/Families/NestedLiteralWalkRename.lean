@@ -405,6 +405,14 @@ end Grp
 
 /-! ## The transport -/
 
+/-- The renaming keeps `Quot`'s name for no stored container other than `Quot` itself. -/
+def QuotAvoid (c : Name → Name) (find : Name → Option ConstantInfo) : Prop :=
+  ∀ C cv caps, find C = some (.indInfo cv caps) → C ≠ quotName → c C ≠ quotName
+
+theorem QuotAvoid.of_fixed {c : Name → Name} (inj : Function.Injective c)
+    (hquot : c quotName = quotName) (find : Name → Option ConstantInfo) : QuotAvoid c find :=
+  fun _ _ _ _ hne h => hne (inj (h.trans hquot.symm))
+
 section Main
 variable (c : Name → Name) (find' : Name → Option ConstantInfo) (ctx : NestCtx)
 
@@ -427,7 +435,7 @@ theorem renameKey_injective (inj : Function.Injective c) : Function.Injective (r
 theorem renameGrp_length (grp : List (Name × Expr)) : (renameGrp c grp).length = grp.length := by
   simp [renameGrp]
 
-theorem frame_rename (inj : Function.Injective c) (hquot : c quotName = quotName)
+theorem frame_rename (inj : Function.Injective c) (hquot : QuotAvoid c ctx.find?)
     {env env' : Env} {P' : NestCtorNf → Prop} (hI : InstRenamedLookups c env env')
     (hF : FamilyLookups c ctx.find? find') (hR : ConstructorsResolve ctx.find?)
     {n m : Nat} {act : List NestKey} {prog : List NestHole} {us : List Level} {ds : List Expr}
@@ -482,7 +490,7 @@ theorem frame_rename (inj : Function.Injective c) (hquot : c quotName = quotName
   have hhdn : (renameGrp c (p0 :: rest)).headD default = (c p0.1, renameExpr c id p0.2) := rfl
   refine .frame (ctors := ctors.map (renameCtor c)) (by simp [renameGrp]) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ hm hw
   · rw [hhdn]
-    refine ⟨?_, fun h => hhd.2 (inj (h.trans hquot.symm))⟩
+    refine ⟨?_, hquot p0.1 cv caps found hhd.2⟩
     rw [renameCtx_names, contains_map_injective c inj]; exact hhd.1
   · rw [hhdn]
     exact ⟨_, by simpa using nestContainer_rename' c inj hF hR hL⟩
@@ -507,7 +515,7 @@ theorem frame_rename (inj : Function.Injective c) (hquot : c quotName = quotName
     exact familyKeyLit_rename' c hF hI (hkty q hq)
 
 theorem cont_rename (inj : Function.Injective c) (hanon : c .anonymous = .anonymous)
-    (hquot : c quotName = quotName) {env env' : Env} {P' : NestCtorNf → Prop}
+    (hquot : QuotAvoid c ctx.find?) {env env' : Env} {P' : NestCtorNf → Prop}
     (hK : KindRenamedLookups c env env') (hN : AvoidsNatOps c env)
     (hF : FamilyLookups c ctx.find? find') (hR : ConstructorsResolve ctx.find?)
     {n m : Nat} {act : List NestKey} {prog : List NestHole} {dep kb : Nat} {e : Expr}
@@ -546,7 +554,7 @@ theorem cont_rename (inj : Function.Injective c) (hanon : c .anonymous = .anonym
     (by rw [renameCtx_names, contains_map_injective c inj]; exact hnm)
     (nestContainer_rename' c inj hF hR hC)
     (by rw [renameExpr_getAppArgs, List.length_map]; exact hlen)
-    (fun h => hq (inj (h.trans hquot.symm)))
+    (by obtain ⟨cv, caps, found⟩ := nestContainer_found hC; exact hquot c0 cv caps found hq)
     (fun x hx => by
       rw [renameExpr_getAppArgs, ← List.map_drop, List.mem_map] at hx
       obtain ⟨y, hy, rfl⟩ := hx
@@ -583,7 +591,7 @@ theorem cont_rename (inj : Function.Injective c) (hanon : c .anonymous = .anonym
 variable {c find' ctx}
 
 theorem LiteralWalkP.rename (inj : Function.Injective c) (hanon : c .anonymous = .anonymous)
-    (hquot : c quotName = quotName) {env env' : Env} {P P' : NestCtorNf → Prop}
+    (hquot : QuotAvoid c ctx.find?) {env env' : Env} {P P' : NestCtorNf → Prop}
     (hI : InstRenamedLookups c env env') (hK : KindRenamedLookups c env env')
     (hN : AvoidsNatOps c env) (hF : FamilyLookups c ctx.find? find')
     (hR : ConstructorsResolve ctx.find?) (hrow : ∀ e, P e → P' (renameNf c e))

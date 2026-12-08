@@ -269,15 +269,24 @@ def AliasLookups (c : Name → Name) (env env' : Env) : Prop :=
     ∃ cv' caps', env'.find? (c C) = some (.indInfo cv' caps') ∧
       cv'.levelParams = cv.levelParams ∧ cv'.type = renameExpr c id cv.type)
 
+/-- The renaming keeps `Nat.zero`'s name for no stored family. -/
+def NatAvoid (c : Name → Name) (env : Env) : Prop :=
+  ∀ C cv caps, env.find? C = some (ConstantInfo.indInfo cv caps) → C ≠ natZeroName → c C ≠ natZeroName
+
+theorem NatAvoid.of_fixed {c : Name → Name} (inj : Function.Injective c)
+    (hnat : c natZeroName = natZeroName) (env : Env) : NatAvoid c env :=
+  fun _ _ _ _ hne h => hne (inj (h.trans hnat.symm))
+
 theorem aliasPair_rename (c : Name → Name) (inj : Function.Injective c)
-    (hnat : c natZeroName = natZeroName) {env env' : Env} (hA : AliasLookups c env env')
+    {env env' : Env} (hnat : NatAvoid c env)
+    (hA : AliasLookups c env env')
     {N C : Name} (h : AliasPair env N C) : AliasPair env' (c N) (c C) := by
   obtain ⟨cvN, hint, s, hN, hlN, htN⟩ := h.alias
   obtain ⟨cvC, caps, t, hC, hlC, htC⟩ := h.family
   obtain ⟨cvN', hint', hN', hlN', htN'⟩ := hA.1 N cvN _ hint hN
   obtain ⟨cvC', caps', hC', hlC', htC'⟩ := hA.2 C cvC caps hC
   have hst := h.sameSort cvN cvC hint caps s t hN htN hC htC
-  refine ⟨fun e => h.ne (inj e), fun e => h.notZero (inj (e.trans hnat.symm)), ?_, ?_, ?_⟩
+  refine ⟨fun e => h.ne (inj e), fun e => hnat C cvC caps hC h.notZero e, ?_, ?_, ?_⟩
   · exact ⟨cvN', hint', s, by simpa [renameExpr] using hN', by rw [hlN', hlN],
       by rw [htN', htN]; simp [renameExpr, renameLevel_id]⟩
   · exact ⟨cvC', caps', t, hC', by rw [hlC', hlC], by rw [htC', htC]; simp [renameExpr, renameLevel_id]⟩
@@ -346,8 +355,8 @@ theorem canonParams_rename (pfvs : List ConLeche.Expr) (e : ConLeche.Expr) :
   funext i
   simp [List.getElem?_map]
 
-theorem paramPairLit_rename (inj : Function.Injective c) (hnat : c natZeroName = natZeroName)
-    {env env' : Env} (hA : AliasLookups c env env') {absM absM' : ConLeche.Expr → ConLeche.Expr}
+theorem paramPairLit_rename (inj : Function.Injective c)
+    {env env' : Env} (hnat : NatAvoid c env) (hA : AliasLookups c env env') {absM absM' : ConLeche.Expr → ConLeche.Expr}
     (habs : ∀ e, renameExpr c id (absM e) = absM' (renameExpr c id e))
     {pfvs : List ConLeche.Expr} {a b : ConLeche.Expr} (h : ParamPairLit env absM pfvs a b) :
     ParamPairLit env' absM' (pfvs.map (renameExpr c id)) (renameExpr c id a) (renameExpr c id b) := by
@@ -368,8 +377,8 @@ theorem paramPairLit_rename (inj : Function.Injective c) (hnat : c natZeroName =
     · exact Or.inl ⟨by rw [e1]; simp [renameExpr], by rw [e2]; simp [renameExpr]⟩
     · exact Or.inr ⟨by rw [e1]; simp [renameExpr], by rw [e2]; simp [renameExpr]⟩
 
-theorem pairsLit_rename (inj : Function.Injective c) (hnat : c natZeroName = natZeroName)
-    {env env' : Env} (hA : AliasLookups c env env') {absM absM' : ConLeche.Expr → ConLeche.Expr}
+theorem pairsLit_rename (inj : Function.Injective c)
+    {env env' : Env} (hnat : NatAvoid c env) (hA : AliasLookups c env env') {absM absM' : ConLeche.Expr → ConLeche.Expr}
     (habs : ∀ e, renameExpr c id (absM e) = absM' (renameExpr c id e))
     {pfvs : List ConLeche.Expr} {as bs : List ConLeche.Expr} (h : PairsLit env absM pfvs as bs) :
     PairsLit env' absM' (pfvs.map (renameExpr c id)) (as.map (renameExpr c id)) (bs.map (renameExpr c id)) := by
@@ -377,8 +386,8 @@ theorem pairsLit_rename (inj : Function.Injective c) (hnat : c natZeroName = nat
   | nil => exact .nil
   | cons h _ ih => exact .cons (paramPairLit_rename c inj hnat hA habs h) ih
 
-theorem keyMatchLiteral_rename (inj : Function.Injective c) (hnat : c natZeroName = natZeroName)
-    {env env' : Env} (hA : AliasLookups c env env') {p p' : BlockShape} (hp : ShapeNames c p p')
+theorem keyMatchLiteral_rename (inj : Function.Injective c)
+    {env env' : Env} (hnat : NatAvoid c env) (hA : AliasLookups c env env') {p p' : BlockShape} (hp : ShapeNames c p p')
     {formerTys : List ConLeche.Expr} {M : TargetMajor} {us : List ConLeche.Level}
     {ds : List ConLeche.Expr} (h : KeyMatchLiteral env p formerTys M us ds) :
     KeyMatchLiteral env' p' (formerTys.map (renameExpr c id)) (renameTargetMajor c id M) us
@@ -444,7 +453,8 @@ theorem rowP_rename {p p' : BlockShape} (hp : ShapeNames c p p') {g : ClassGen} 
       rw [renameExpr_getAppArgs, ← List.map_take, this]
       exact hocc
 
-theorem rowMatchLiteral_rename (hnat : c natZeroName = natZeroName) {env env' : Env}
+theorem rowMatchLiteral_rename
+    {env env' : Env} (hnat : NatAvoid c env)
     (hA : AliasLookups c env env') {p p' : BlockShape} (hp : ShapeNames c p p')
     {formerTys : List ConLeche.Expr} {g : ClassGen} {x : ClassCtor} {e : NestCtorNf}
     (h : RowMatchLiteral env p formerTys g x e) :
@@ -477,7 +487,8 @@ theorem ctors_getD_rename (g : ClassGen) (cls : Nat) :
   show (g.ctors.map (·.map (renameClassCtor c id))).getD cls [] = _
   exact getD_map_default (fun l => l.map (renameClassCtor c id)) rfl g.ctors cls
 
-theorem rowOK_rename (hnat : c natZeroName = natZeroName) {env env' : Env}
+theorem rowOK_rename
+    {env env' : Env} (hnat : NatAvoid c env)
     (hA : AliasLookups c env env') {p p' : BlockShape} (hp : ShapeNames c p p')
     {formerTys : List ConLeche.Expr} {g : ClassGen} {rd : ClassRead} {e : NestCtorNf}
     (h : RowOK env p formerTys g rd e) :
