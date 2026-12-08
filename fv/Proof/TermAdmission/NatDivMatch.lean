@@ -419,6 +419,36 @@ private theorem checkStepGoal (s : Slots tr bq G) : Core.Check G.1 G.2 stepGoalP
     (B := FalseC) heq (typeFalse s) (.limax_same _) (by simp [Expr.fvb,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Example.bind]) (by simp [Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Example.bind])
     (by simp [Example.plug,Example.bind,Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by simp [Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Example.bind])
 
+
+def stepGoalB (m t : Expr) : Expr :=
+  .pi (heqE hzT hz (natLe (.app S y0) (.app S m)) (apps (.const 67 []) [.app S y0,m,t])) FalseC
+def stepCaseP : Expr :=
+  .lam N (.lam (natLe (.app S y0) (.bvar 0)) (.lam (eqN Z (.app S (.bvar 1)))
+    (feE .zero (stepGoalB (.bvar 2) (.bvar 1)) (ncE Z (.app S (.bvar 2)) (.bvar 0)))))
+
+private theorem checkStepCase (m : Refute tr bq G) :
+    Core.Check G.1 G.2 stepCaseP
+      (.pi N (.pi (natLe (.app S y0) (.bvar 0)) (.pi (eqN Z (.app S (.bvar 1))) (stepGoalB (.bvar 2) (.bvar 1))))) := by
+  let s := m.base
+  have cm : Core.Check G.1 G.2 mm N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have ce : Core.Check G.1 G.2 e8 (eqN Z (.app S mm)) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have nc := typeNc s 6 ce rfl
+  have fe := typeFEc s .zero (checkStepGoal s) nc (m.ncFalse mm rfl) (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z])
+  have l2 := lamCheck (Γ := G) (D := eqN Z (.app S mm))
+    (b := feE .zero stepGoalP (ncE Z (.app S mm) (.bvar 0)))
+    (T := stepGoalP) (d := 8) (l := .zero) (typeEq s (typeZ s) (typeSucc s cm rfl) rfl rfl) fe
+    (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) ⟨by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z],by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]⟩ (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z])
+  have l1 := lamCheck (Γ := G) (D := natLe (.app S y0) mm)
+    (b := .lam (eqN Z (.app S mm)) (feE .zero (stepGoalB mm (.bvar 1)) (ncE Z (.app S mm) (.bvar 0))))
+    (T := .pi (eqN Z (.app S mm)) stepGoalP) (d := 7) (l := .zero)
+    (typeNatLe s (typeSy s) cm rfl rfl) l2
+    (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) ⟨by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z],by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]⟩ (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z])
+  exact lamCheck (Γ := G) (D := N)
+    (b := .lam (natLe (.app S y0) (.bvar 0)) (.lam (eqN Z (.app S (.bvar 1)))
+      (feE .zero (stepGoalB (.bvar 2) (.bvar 1)) (ncE Z (.app S (.bvar 2)) (.bvar 0)))))
+    (T := .pi (natLe (.app S y0) mm) (.pi (eqN Z (.app S mm)) (stepGoalB mm (.bvar 1)))) (d := 6) (l := L) (typeN s) l1
+    (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) ⟨by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z],by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]⟩ (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z])
+
 end Typing
 
 end VLean.TermAdmission.NatDivMatch
