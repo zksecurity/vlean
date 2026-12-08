@@ -33,4 +33,50 @@ theorem step {G : Context} {auth : Point → Prop} (fresh : Fresh G 81) (matched
   obtain rfl := Option.some.inj h
   exact ⟨⟨rfl,rfl,by decide⟩,opType,checked,.inl rfl⟩
 
+
+/-- The wrapper `outParam.{w+2} (Type w)` that the heterogeneous classes put on their result. -/
+def outP (w : Level) : Expr := .app (.const 81 [.succ (.succ w)]) (.sort (.succ w))
+
+/-- What the wrapper reads from the history. -/
+structure Slots (G : Context) : Prop where
+  type : G.1.constType 81 1 opType 0
+  value : G.1.constValue 81 opValue 0
+  cls : G.1.natOpClass 81 = 0
+  elim : G.1.eliminator 81 = false
+
+theorem publishedSlots (G : Context) : Slots (publishPoint G opPoint) :=
+  ⟨.inr ⟨rfl,rfl,rfl⟩,.inr ⟨rfl,rfl⟩,rfl,rfl⟩
+
+private theorem opLevels (w : Level) :
+    LInstS opValue [.succ (.succ w)] (.lam (.sort (.succ (.succ w))) (.bvar 0)) := by
+  repeat' first
+  | exact .linsts_skip _ _ rfl rfl
+  | exact .lget_last [] _ _ rfl
+  | apply LInstS.linsts_lam <;> try rfl
+  | apply LInstS.linsts_sort <;> try rfl
+  | apply LInstLS.linstls_param
+
+theorem outRed {G : Context} (s : Slots G) (w : Level) :
+    Core.Red G.1 G.2 (outP w) (.sort (.succ w)) := by
+  have delta : Core.Red G.1 G.2 (.const 81 [.succ (.succ w)]) (.lam (.sort (.succ (.succ w))) (.bvar 0)) :=
+    baseFull (.red_delta 81 1 0 _ _ _ _ rfl s.cls s.elim s.value s.type (opLevels w) ⟨rfl,rfl⟩)
+  have appl := baseFull (.red_app _ _ (.sort (.succ w)) delta ⟨rfl,rfl⟩)
+  have beta : Core.Red G.1 G.2 (.app (.lam (.sort (.succ (.succ w))) (.bvar 0)) (.sort (.succ w))) (.sort (.succ w)) :=
+    Recursive.betaChainRow (k := 0) rfl rfl
+  exact baseFull (.red_trans _ _ _ appl beta ⟨rfl,rfl⟩)
+
+/-- The stripped parameter type and the wrapped one convert, in both directions. -/
+theorem outConv {G : Context} (s : Slots G) (w : Level) :
+    Core.DefEq G.1 G.2 (.sort (.succ w)) (outP w) true :=
+  baseFull (.defeq_symm _ _ true true
+    (baseFull (.defeq_red _ _ _ true true false (outRed s w) (fun h => nomatch h) (fun _ => rfl)
+      (fun _ => .shape_other _ _ [] (.spine_head _ (fun _ _ h => nomatch h)) trivial)
+      ⟨rfl,rfl,.inr rfl⟩)) ⟨rfl,rfl,.inr rfl⟩)
+
+theorem outConv' {G : Context} (s : Slots G) (w : Level) :
+    Core.DefEq G.1 G.2 (outP w) (.sort (.succ w)) false :=
+  baseFull (.defeq_red _ _ _ true false false (outRed s w) (fun h => nomatch h) (fun _ => rfl)
+    (fun _ => .shape_other _ _ [] (.spine_head _ (fun _ _ h => nomatch h)) trivial)
+    ⟨rfl,rfl,.inl rfl⟩)
+
 end VLean.TermAdmission.NatWitnessOutParam
