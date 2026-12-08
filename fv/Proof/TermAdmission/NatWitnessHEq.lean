@@ -1,9 +1,56 @@
 import Proof.TermAdmission.HEqReplayShape
+import Proof.Families.ExampleTyping
+import Proof.Families.ExampleLevels
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.NatWitnessHEq
 open Core Core.Admission Core.Families
 open ReservedHEqShape
+open Core.Recursive (baseFull)
+open Core.Families.Example (piCheck)
+
+private def sortU0 : Expr := .sort (.param 0)
+private def prop : Expr := .sort .zero
+
+private theorem sortChecked {Γ : Context} (u : Level) :
+    Core.Check Γ.1 Γ.2 (.sort u) (.sort (.succ u)) :=
+  baseFull (.check_sort _ ⟨rfl,rfl⟩)
+
+private theorem formerFormed {Γ : Context} : ∃ w, HasSort Γ formerTypeAt w := by
+  let A := Expr.fvar 0 sortU0
+  have aSort : Core.Check Γ.1 Γ.2 A sortU0 := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have propSort : Core.Check Γ.1 Γ.2 prop (.sort (.succ .zero)) := sortChecked .zero
+  let one : Level := .succ .zero
+  let wy : Level := .max (.param 0) one
+  have yForm : Core.Check Γ.1 Γ.2 (.pi (Expr.fvar 0 sortU0) prop) (.sort wy) := by
+    · exact piCheck (Γ := Γ) (A := Expr.fvar 0 sortU0) (B := prop)
+        (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) propSort (by familyImaxFact) rfl
+  have wyPos : positive wy = true := by simp [wy,one,positive]
+  let wb : Level := .max (.succ (.param 0)) wy
+  have maxBeta : LMaxS (.succ (.param 0)) wy (.max (.succ (.param 0)) wy) := by
+    dsimp [wy,one]
+    familyMaxFact
+  have betaForm : Core.Check Γ.1 Γ.2
+      (.pi sortU0 (.pi (.bvar 0) prop)) (.sort wb) := by
+    exact piCheck (Γ := Γ) (A := sortU0) (B := .pi (.bvar 0) prop)
+      (sortChecked (.param 0)) yForm (.limax_pos _ _ _ wyPos maxBeta) rfl
+  have wbPos : positive wb = true := by simp [wb,positive,wy,one]
+  let wa1 : Level := .max (.param 0) wb
+  have maxA1 : LMaxS (.param 0) wb (.max (.param 0) wb) := by
+    dsimp [wb,wy,one]
+    familyMaxFact
+  have innerForm : Core.Check Γ.1 Γ.2
+      (.pi A (.pi sortU0 (.pi (.bvar 0) prop))) (.sort wa1) := by
+    exact piCheck (Γ := Γ) (A := A) (B := .pi sortU0 (.pi (.bvar 0) prop))
+      aSort betaForm (.limax_pos _ _ _ wbPos maxA1) rfl
+  have wa1Pos : positive wa1 = true := by simp [wa1,positive,wb,wy,one]
+  let wF : Level := .max (.succ (.param 0)) wa1
+  have maxFinal : LMaxS (.succ (.param 0)) wa1 (.max (.succ (.param 0)) wa1) := by
+    dsimp [wa1,wb,wy,one]
+    familyMaxFact
+  exact ⟨wF,⟨.sort wF,piCheck (Γ := Γ) (A := sortU0)
+    (B := .pi (.bvar 0) (.pi sortU0 (.pi (.bvar 0) prop)))
+    (sortChecked (.param 0)) innerForm (.limax_pos _ _ _ wa1Pos maxFinal) rfl,.inl rfl⟩⟩
 
 /-- The relocated HEq former, constructor, and recursor occupy slots 173–175. -/
 def ctor : Constructor :=
