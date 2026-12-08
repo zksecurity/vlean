@@ -779,4 +779,14 @@ theorem publicIotaWitness (V : Type _) [ConLeche.SetTheory V] :
 
 end PublicIotaWitness
 
+/-- The exact shift-left point reduces a positive and a zero operand in a covered history. -/
+theorem reservedNatShiftLeftWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natShiftLeftName ∧
+      canonical h.declarations p.index = some ConLeche.natShiftLeftName ∧
+      Γ.1.natOpClass p.index = 13 ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 2) ∧
+      Core.Red Γ.1 Γ.2 (Primitive.app₂ p.index (.natLit 0) (.natLit 1)) (.natLit 0) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+
 end VLean.TermAdmission
