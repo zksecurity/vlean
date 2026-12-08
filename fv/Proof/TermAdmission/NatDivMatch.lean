@@ -346,6 +346,23 @@ private theorem checkRefMot (s : Slots tr bq G) :
     (T := .pi (natLe (.app S y0) mm) Pr) (d := 6) (l := L) (typeN s) l1 (by simp [Expr.fvb,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr])
     ⟨by simp [Expr.lbr,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr],by simp [Expr.lbr,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr]⟩ (by simp [agrees,Example.bind,Expr.fvb,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr]) (by simp [Expr.fvb,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr])
 
+/-- The matcher's slots plus the one conversion that needs the arithmetic reductions:
+`noConfusion_of_Nat` at `Nat.ctorIdx`, zero and a successor yields `False`. -/
+structure Refute (tr bq : Nat) (G : Context) : Prop where
+  base : Slots tr bq G
+  ncFalse : ∀ x : Expr, x.lbr = 0 → Core.DefEq G.1 G.2 (ncResult tr bq Z (.app S x)) FalseC true
+
+theorem typeFEc (s : Slots tr bq G) (w : Level) {C p A' : Expr} (cC : Core.Check G.1 G.2 C (.sort w))
+    (cp : Core.Check G.1 G.2 p A') (conv : Core.DefEq G.1 G.2 A' FalseC true) (lC : C.lbr = 0) (lp : p.lbr = 0) :
+    Core.Check G.1 G.2 (feE w C p) C := by
+  have hc : Core.Check G.1 G.2 (.const 156 [w]) (feAt w) :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.falseElim (feLevels w) ⟨rfl,rfl⟩)
+  have h1 := appCheck (Γ := G) (A := .sort w) (B := .pi FalseC (.bvar 1)) hc cC lC (by decide)
+    ⟨by simp [Expr.lbr,lC],by simp [Example.plug,Expr.lbr,lC,FalseC]⟩
+  have h2 := appCheckC (Γ := G) (A := FalseC) (A' := A') (B := C) h1 cp (fun _ => conv) lp (by omega)
+    ⟨by simp [Expr.lbr,lC,lp,FalseC],by rw [plugSelf _ _ _ (by omega)]; omega⟩
+  rwa [plugSelf _ _ _ (by omega)] at h2
+
 end Typing
 
 end VLean.TermAdmission.NatDivMatch
