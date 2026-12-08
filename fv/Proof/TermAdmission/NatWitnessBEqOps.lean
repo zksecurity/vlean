@@ -128,6 +128,30 @@ theorem typeBodyEq (s : InstSlots G) :
   have g := appCheck (Γ := G) (A := decA (eqS aL bL)) (B := Bl) dc' i2 (by decide) (by decide) ⟨by decide,by decide⟩
   simpa [apps,plug,Bl] using g
 
+theorem instChecked (s : InstSlots G) : Core.Check G.1 G.2 dumpInstValue
+    (.pi (.sort Su) (Example.bind 0 0 (.pi dα (Example.bind 1 0 (NatWitnessBEq.atA u))))) := by
+  have b := typeBodyEq s
+  have l3 := lamBind (G := G) (d := 3) (D := aα) (e := apps (.const 165 []) [eqS aL bL,.app (.app instL aL) bL]) (T := Bl)
+    (NatWitnessBEq.localA u) b (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,NatWitnessBEq.A,NatWitnessBEq.F,NatWitnessBEq.S,aα,dα,instL,aL,bL,Bl,eqS,decA,NatModuloNamedPattern.eq,apps,Expr.fvb,Expr.lbr,NatWitnessBEq.atA,instBody]) (by simp [agrees,Example.bind,NatWitnessBEq.A,NatWitnessBEq.F,NatWitnessBEq.S,aα,dα,instL,aL,bL,Bl,eqS,decA,NatModuloNamedPattern.eq,apps,Expr.fvb,Expr.lbr,NatWitnessBEq.atA,instBody]) rfl
+  have l2 := lamBind (G := G) (d := 2) (D := aα)
+    (e := .lam aα (Example.bind 3 0 (apps (.const 165 []) [eqS aL bL,.app (.app instL aL) bL])))
+    (T := .pi aα (Example.bind 3 0 Bl)) (NatWitnessBEq.localA u) l3 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,NatWitnessBEq.A,NatWitnessBEq.F,NatWitnessBEq.S,aα,dα,instL,aL,bL,Bl,eqS,decA,NatModuloNamedPattern.eq,apps,Expr.fvb,Expr.lbr,NatWitnessBEq.atA,instBody]) (by simp [agrees,Example.bind,NatWitnessBEq.A,NatWitnessBEq.F,NatWitnessBEq.S,aα,dα,instL,aL,bL,Bl,eqS,decA,NatModuloNamedPattern.eq,apps,Expr.fvb,Expr.lbr,NatWitnessBEq.atA,instBody]) rfl
+  have c : Core.Check G.1 G.2 (.const 261 [u]) (NatWitnessBEq.ctorAt u) :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.beq.ctor (NatWitnessBEq.instC u) ⟨rfl,rfl⟩)
+  have b1 := appCheck (Γ := G) (A := .sort Su) (B := _) c (NatWitnessBEq.localA u) rfl (by decide) ⟨by decide,by decide⟩
+  have b2 := appCheck (Γ := G) (A := _) (B := _) b1 l2 (by decide) (by decide) ⟨by decide,by decide⟩
+  have m1 := lamBind (G := G) (d := 1) (D := dα) (e := instBody) (T := NatWitnessBEq.atA u) (typeDα s)
+    (by have h := b2; simp only [plug,NatDivMatch.plugSelf _ (NatWitnessBEq.A u) 0 (by decide)] at h; exact h) (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,NatWitnessBEq.A,NatWitnessBEq.F,NatWitnessBEq.S,aα,dα,instL,aL,bL,Bl,eqS,decA,NatModuloNamedPattern.eq,apps,Expr.fvb,Expr.lbr,NatWitnessBEq.atA,instBody]) (by simp [agrees,Example.bind,NatWitnessBEq.A,NatWitnessBEq.F,NatWitnessBEq.S,aα,dα,instL,aL,bL,Bl,eqS,decA,NatModuloNamedPattern.eq,apps,Expr.fvb,Expr.lbr,NatWitnessBEq.atA,instBody]) rfl
+  exact lamBind (G := G) (d := 0) (D := .sort Su) (e := .lam dα (Example.bind 1 0 instBody))
+    (T := .pi dα (Example.bind 1 0 (NatWitnessBEq.atA u))) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) m1 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,NatWitnessBEq.A,NatWitnessBEq.F,NatWitnessBEq.S,aα,dα,instL,aL,bL,Bl,eqS,decA,NatModuloNamedPattern.eq,apps,Expr.fvb,Expr.lbr,NatWitnessBEq.atA,instBody]) (by simp [agrees,Example.bind,NatWitnessBEq.A,NatWitnessBEq.F,NatWitnessBEq.S,aα,dα,instL,aL,bL,Bl,eqS,decA,NatModuloNamedPattern.eq,apps,Expr.fvb,Expr.lbr,NatWitnessBEq.atA,instBody]) rfl
+
+theorem instFormed (s : InstSlots G) : ∃ k, HasSort G dumpInstType k := by
+  have body := NatWitnessBEq.typeAtA s.beq.former u
+  have c1 := piAt (Γ := G) (d := 1) (A := dα) (B := NatWitnessBEq.atA u) (typeDα s) body (by familyImaxFact)
+    (by decide) (by decide) rfl rfl
+  exact ⟨_,_,piAt (Γ := G) (d := 0) (A := .sort Su) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) c1 (by familyImaxFact)
+    (by decide) (by decide) rfl rfl,.inl rfl⟩
+
 end Typing
 
 end VLean.TermAdmission.NatWitnessBEqOps
