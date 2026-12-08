@@ -14,6 +14,7 @@ open NatAddWitness.PUnitBlock (piAt)
 open NatAddWitnessCases (NatSlots checkN checkS checkZ fixedConst)
 open NatWitnessFixTypes (measure result inv order workerBody worker goTypeAt)
 open NatDec (ltApp)
+open NatAddWitnessCases.MatchOne (appCheckC piDefEq)
 open VLean.TermAdmission.EqualityElimination (lamCheck)
 
 private abbrev P : Expr := .sort .zero
@@ -225,6 +226,29 @@ theorem succChecked (s : Slots G) :
     (T := .pi (.pi Tl (.pi (ltApp (.app fl (.bvar 0)) n5) (.app Ml (.bvar 1))))
       (Example.bind 6 0 (.pi Tl (Example.bind 7 0 (.pi (ltApp (.app fl x7) (.app S n5)) (Example.bind 8 0 (.app Ml x7)))))))
     (checkN s.basis.nat) l6 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Tl,fl,Ml,Fl,x7,n5,h8,y9,ih6,hy10,ltApp,apps,N,Z,S,NatWitnessFixTypes.measure,NatWitnessFixTypes.order,NatWitnessFixTypes.result,NatWitnessFixTypes.inv,NatWitnessFixTypes.worker,Expr.lbr,Expr.fvb]) (by decide) rfl
+
+theorem succConv :
+    Core.DefEq G.1 G.2
+      (.pi N (.pi (.pi Tl (.pi (ltApp (.app fl (.bvar 0)) (.bvar 1)) (.app Ml (.bvar 1)))) (.pi Tl
+        (.pi (ltApp (.app fl (.bvar 0)) (.app S (.bvar 2))) (.app Ml (.bvar 1))))))
+      (.pi N (.pi (.app motF (.bvar 0)) (.app motF (.app S (.bvar 1))))) true := by
+  apply piDefEq (d := 5) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  refine piDefEq2 (d := 6) ?_ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) ?_
+  · exact piOfRed' (e := .app motF n5) (a := Tl) (b := .pi (ltApp (.app fl (.bvar 0)) n5) (.app Ml (.bvar 1)))
+      (Recursive.betaChainRow (k := 0) rfl rfl) (by decide) (by decide)
+  · exact piOfRed' (e := .app motF (.app S n5)) (a := Tl)
+      (b := .pi (ltApp (.app fl (.bvar 0)) (.app S n5)) (.app Ml (.bvar 1)))
+      (Recursive.betaChainRow (k := 0) rfl rfl) (by decide) (by decide)
+
+theorem bodyChecked (s : Slots G) : Core.Check G.1 G.2 body (.app motF nl) := by
+  have c0 : Core.Check G.1 G.2 (.const 3 [.imax u0 u1]) (NaturalLiteral.instRecTypeAt (.imax u0 u1)) :=
+    baseFull (.check_const 3 1 0 _ _ _ rfl s.basis.nat.recursor (NaturalLiteral.recLevelsAt _) ⟨rfl,rfl⟩)
+  have c1 := appCheck (Γ := G) (A := _) (B := _) c0 (motiveChecked s) rfl (by decide) ⟨by decide,by decide⟩
+  have c2 := appCheckC (Γ := G) (A := _) (A' := _) (B := _) c1 (zeroChecked s) (fun _ => zeroConv) rfl
+    (by decide) ⟨by decide,by decide⟩
+  have c3 := appCheckC (Γ := G) (A := _) (A' := _) (B := _) c2 (succChecked s) (fun _ => succConv) rfl
+    (by decide) ⟨by decide,by decide⟩
+  exact appCheck (Γ := G) (A := N) (B := _) c3 tn rfl (by decide) ⟨by decide,by decide⟩
 
 end Typing
 
