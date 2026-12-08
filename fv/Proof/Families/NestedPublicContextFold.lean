@@ -515,14 +515,19 @@ theorem admits_inv : ∀ {decls : List Declaration} {Γ : Context}, Admits decls
   | _, _, .family previous fresh names authentic step => by
     obtain ⟨rfl, hnd⟩ := familyStep_published step
     exact inv_family (admits_inv previous) _ _ hnd fresh
-  | _, _, @Admits.nested prior after p c shadow layout aux previous sources names privateNames authentic step => by
+  | _, _, @Admits.nested prior before after p src w previous names unprotected step => by
     have hpub := step.publication
     subst hpub
-    obtain ⟨hnd, hall⟩ := step.fresh
-    have hnd2 := (List.nodup_append.mp hnd).1
-    have hIn := inv_markPrivate (admits_inv previous) c.hidden
-    exact inv_nested hIn _ p hnd2
-      (fun i hi u t q => (hall i (List.mem_append.mpr (Or.inl hi))).2 u t q)
+    have hnd : (p.original.entries.map (·.constant.index) ++ p.auxiliary.map (·.constant.index)).Nodup := by
+      simpa only [PublicBlock.constants,List.map_append,List.map_map,Function.comp_def] using step.fresh.1
+    exact inv_nested (admits_inv previous) _ p hnd (by
+      intro i hi
+      rcases List.mem_append.mp hi with orig | aux
+      · obtain ⟨e, he, rfl⟩ := List.mem_map.mp orig
+        exact (step.fresh.2 e.constant (List.mem_append_left _ (List.mem_map_of_mem he))).2
+      · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp aux
+        exact (step.fresh.2 a.constant (List.mem_append_right _ (List.mem_map_of_mem ha))).2)
+
 
 
 /-! ## Absence of other rows: the published type relation is exact -/
@@ -562,7 +567,7 @@ theorem admits_typeExact : ∀ {decls : List Declaration} {Γ : Context}, Admits
     · refine List.mem_append_left _ ?_
       simp only [declFacts, familyFacts, List.mem_append, List.mem_flatMap]
       exact Or.inl ⟨e, he, by simp [entryFacts]⟩
-  | _, _, @Admits.nested prior after p c shadow layout aux previous sources names privateNames authentic step => by
+  | _, _, @Admits.nested prior before after p src w previous names unprotected step => by
     have hpub := step.publication
     subst hpub
     intro i a t q h

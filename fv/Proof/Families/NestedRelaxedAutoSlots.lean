@@ -203,7 +203,7 @@ theorem auto_slots {xs : List Declaration} {Γ : Context} (hist : Admits xs Γ) 
       have after_eq := VLean.TermAdmission.familyResult step
       subst after_eq
       exact autoFacts_published (ih i hold) away
-  | @nested prior after p c shadow layout aux prev sources names privateNames authentic step ih =>
+  | @nested prior before after p src w prev names unprotected step ih =>
     intro i hit
     rcases canonicalAuto_cons hit with ⟨hl, hm⟩ | ⟨hl, hold⟩
     · exfalso

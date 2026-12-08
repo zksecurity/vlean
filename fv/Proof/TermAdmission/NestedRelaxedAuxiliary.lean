@@ -36,4 +36,16 @@ theorem HistoryModel.extendPublicNestedThroughBasis
     SmallBasis.natFactsOfKeeps (fun k ci hit => keep k ci (initialNat k ci hit))
   exact s.extendPublicNested cert hist suffix previous unprotected base r hr inj hanon ready nat
 
+theorem publicNestedExtensionsAtThroughBasis
+    {V : Type _} [ConLeche.SetTheory V]
+    {xs : List Declaration} {final : Context} (hist : Admits xs final)
+    (unprotected : NestedUnprotected xs) (base : ConLeche.Env)
+    (names : ∀ n ∈ base.consts.map (·.name), n ≠ ConLeche.Name.anonymous)
+    (initialNat : Keeps SmallBasis.env base) (a : Nat → List Nat → V) :
+    SmallBasis.PublicNestedExtensionsAt V xs a base := by
+  intro prior before after p src w suffix previous cert s keep ready
+  obtain ⟨ex, stored, reads, _⟩ := s.extendPublicNestedThroughBasis cert hist suffix previous
+    (unprotected p (suffix.subset (.head _))) base names initialNat ready keep
+  exact ⟨ex, stored, reads⟩
+
 end VLean.TermAdmission

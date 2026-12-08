@@ -74,7 +74,7 @@ theorem isInd_origin {ds : List Declaration} {Γ : Context} (h : Admits ds Γ) {
     · obtain ⟨b, o, r⟩ := ih old
       exact ⟨b, Origin.cons o, r⟩
     · exact ⟨b', .inl (List.mem_cons_self ..), m, hm, idx⟩
-  | @nested prior after p c shadow layout aux _ _ _ _ _ step ih =>
+  | @nested prior before after p src w _ _ _ step ih =>
     rw [step.publication] at ind
     rcases isInd_nested ind with old | ⟨m, hm, idx⟩
     · obtain ⟨b, o, r⟩ := ih old

@@ -113,11 +113,13 @@ def PublicPointExtensions (V : Type _) [ConLeche.SetTheory V] (xs : List Declara
 /-- The nested installer is independent of the selected auxiliary prelude. -/
 def PublicNestedExtensionsAt (V : Type _) [ConLeche.SetTheory V] (xs : List Declaration)
     (a : Nat → List Nat → V) (base : ConLeche.Env) : Prop :=
-  ∀ {prior p c shadow layout aux after}, (.nested p :: prior) <:+ xs → Admits prior c.before →
-    c.sources = sourceGroups prior →
-    Families.Nested.Certificate (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior))
-      c p shadow layout aux after →
-    ∀ s : HistoryModel V prior c.before (auxiliaryNames xs base) a base,
+  ∀ {prior before after p} {src : Families.Nested.PublicCheck.Sources before (sourceGroups prior)}
+    {w : Families.Nested.PublicCheck.RelaxedWitness},
+    (.nested p :: prior) <:+ xs → Admits prior before →
+    Families.Nested.PublicCheck.RelaxedCertificate
+      (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior))
+      (sourceGroups prior) before p src w after →
+    ∀ s : HistoryModel V prior before (auxiliaryNames xs base) a base,
       Keeps base s.env → s.NestedReady →
     ∃ ex : s.Extension (.nested p :: prior) after,
       StoredNested (auxiliaryNames xs base) ex.after.env p ∧
@@ -264,12 +266,12 @@ theorem buildPublicOnAuxiliaryWithNested {V : Type _} [ConLeche.SetTheory V] {xs
     exact ⟨q,List.mem_cons_of_mem _ mem,ax,name,len,eq⟩
 
 
-  | @nested prior after p c shadow layout aux prev sources _ _ _ step ih =>
+  | @nested prior before after p src w prev _ _ step ih =>
     intro rest order
     have prevOrder : xs.reverse = prior.reverse ++ .nested p :: rest := by
       simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using order
     obtain ⟨a,chosen,s,track,next,ready,nready,basis,keptTables⟩ := ih prevOrder
-    obtain ⟨ex,reading⟩ := nested a (prefixSuffix order) prev sources step s basis nready
+    obtain ⟨ex,reading⟩ := nested a (prefixSuffix order) prev step s basis nready
     refine ⟨a,chosen,ex.after,?_,(by simpa only [SequentialAxioms] using next),
       ready.cons ex.keep ex.agree (by intro _ impossible; cases impossible),
       nready.cons ex.keep ex.agree (fun _ eq => (Declaration.nested.inj eq).symm ▸ reading),
@@ -288,7 +290,7 @@ theorem buildPublicOnAuxiliary {V : Type _} [ConLeche.SetTheory V] {xs : List De
     (families : ∀ a, PublicFamilyExtensionsAt V xs a base) (noNested : NoNested xs) :
     ∃ (a : Nat → List Nat → V) (s : HistoryModel V xs final (auxiliaryNames xs base) a base), s.Ready := by
   have unused : ∀ a, PublicNestedExtensionsAt V xs a base := by
-    intro a prior p c shadow layout aux after suffix
+    intro a prior before after p src w suffix
     exact (noNested.rejectSuffix suffix).elim
   obtain ⟨a,s,ready,_⟩ := buildPublicOnAuxiliaryWithNested hist ax initial initialCover points families unused noNested.unprotected
   exact ⟨a,s,ready⟩
@@ -332,7 +334,7 @@ theorem buildPublicSequential {V : Type _} [ConLeche.SetTheory V] {xs : List Dec
     (families : ∀ a, PublicFamilyExtensions V xs a) (noNested : NoNested xs) :
     ∃ (a : Nat → List Nat → V) (s : HistoryModel V xs final (basisNames xs) a env), s.Ready := by
   have unused : ∀ a, PublicNestedExtensions V xs a := by
-    intro a prior p c shadow layout aux after suffix
+    intro a prior before after p src w suffix
     exact (noNested.rejectSuffix suffix).elim
   obtain ⟨a,s,ready,_⟩ := buildPublicSequentialWithNested hist ax points families unused noNested.unprotected
   exact ⟨a,s,ready⟩

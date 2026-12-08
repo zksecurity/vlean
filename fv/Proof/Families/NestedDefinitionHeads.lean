@@ -74,9 +74,9 @@ theorem kind_definition_origin {ds : List Declaration} {Γ : Context} (h : Admit
     rw [familyResult step] at hk
     obtain ⟨q, mem, idx⟩ := ih (kind_published hk)
     exact ⟨q, List.mem_cons_of_mem _ mem, idx⟩
-  | @nested prior after p c shadow layout aux _ _ _ _ _ step ih =>
+  | @nested prior before after p src w _ _ _ step ih =>
     rw [step.publication] at hk
-    obtain ⟨q, mem, idx⟩ := ih (kind_nested (Γ := markPrivate c.before c.hidden) hk)
+    obtain ⟨q, mem, idx⟩ := ih (kind_nested (Γ := before) hk)
     exact ⟨q, List.mem_cons_of_mem _ mem, idx⟩
 
 /-! ## The `natOpClass` column of a `definition` slot -/
@@ -135,10 +135,10 @@ theorem natOp_definition_origin {ds : List Declaration} {Γ : Context} (h : Admi
     rw [familyResult step] at hk ⊢
     obtain ⟨q, mem, idx, nat⟩ := ih (kind_published hk)
     exact ⟨q, List.mem_cons_of_mem _ mem, idx, (natOp_published hk).trans nat⟩
-  | @nested prior after p c shadow layout aux _ _ _ _ _ step ih =>
+  | @nested prior before after p src w _ _ _ step ih =>
     rw [step.publication] at hk ⊢
-    obtain ⟨q, mem, idx, nat⟩ := ih (kind_nested (Γ := markPrivate c.before c.hidden) hk)
-    exact ⟨q, List.mem_cons_of_mem _ mem, idx, (natOp_nested (Γ := markPrivate c.before c.hidden) hk).trans nat⟩
+    obtain ⟨q, mem, idx, nat⟩ := ih (kind_nested (Γ := before) hk)
+    exact ⟨q, List.mem_cons_of_mem _ mem, idx, (natOp_nested (Γ := before) hk).trans nat⟩
 
 /-! ## The internal names of a point's slot -/
 

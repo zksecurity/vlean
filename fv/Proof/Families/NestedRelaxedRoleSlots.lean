@@ -401,7 +401,7 @@ theorem role_slots {xs : List Declaration} {Γ : Context} (hist : Admits xs Γ) 
       have after_eq := VLean.TermAdmission.familyResult step
       subst after_eq
       exact ⟨hne, fun h => roleFacts_published (hu h) away, fun h => roleFacts_published (ho h) away⟩
-  | @nested prior after p c shadow layout aux prev sources names privateNames authentic step ih =>
+  | @nested prior before after p src w prev names unprotected step ih =>
     intro i k hit hk
     rcases canonical_cons hit with ⟨hl, hm⟩ | ⟨hl, hold⟩
     · exfalso

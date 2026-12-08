@@ -122,7 +122,7 @@ theorem buildSequentialOnBasis {V : Type _} [ConLeche.SetTheory V] {xs : List De
     obtain ⟨installed⟩ := families a (prefixSuffix order) prev fresh names auth step s
     exact ⟨a,installed,by simpa only [Sequential] using next⟩
 
-  | @nested prior after p c shadow layout aux _ _ _ _ _ _ _ =>
+  | @nested prior before after p src w _ _ _ _ _ =>
     intro rest order
     exact (noNested.rejectSuffix (prefixSuffix order)).elim
 

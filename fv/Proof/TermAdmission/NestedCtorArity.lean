@@ -69,7 +69,7 @@ theorem ctorArity_admits {xs : List Declaration} {Î“ : Context} (h : Admits xs Î
   | family _ _ _ _ step ih =>
     rw [familyResult step]
     exact ctorArity_family ih _ _
-  | nested _ _ _ _ _ step ih =>
-    exact ctorArity_of_publication step.publication ih
+  | nested _ _ _ step ih =>
+    exact ctorArity_relaxed step ih
 
 end VLean.TermAdmission.NestedAgreements
