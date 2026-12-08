@@ -330,30 +330,6 @@ theorem redUnfoldE {c : Nat} {us : List Level} {v e t : Expr} {k : Nat}
   rw [he] at le ⊢
   exact redUnfold d hv hargs hb ht
 
-set_option maxHeartbeats 4000000 in
-theorem redToS0 (s : Slots G) : Core.Red G.1 G.2 (T4 0) (O2 0) := by
-  have hc : IH.lbr = 0 := by decide
-  have r₁ : Core.Red G.1 G.2 (T4 0) (.app Cx (nv 0)) :=
-    baseFull (.red_app _ _ _ (redProjGo s) ⟨rfl,rfl⟩)
-  have r₂ : Core.Red G.1 G.2 (.app Cx (nv 0)) (H2 0) := by
-    have d := delta s.helper (us := []) (out := NatAddHelper.helperValue) rfl (.linsts_skip _ _ rfl rfl) (by decide) (by decide)
-    exact redUnfoldE (e := .app Cx (nv 0)) (t := H2 0) (k := 2) d (by decide) rfl rfl rfl rfl
-  have r₃ : Core.Red G.1 G.2 (H2 0) (H3 0) := by
-    have d := delta s.matcher (us := [L]) (out := inst NatAddWitnessCases.MatchOne.matchValue) rfl matchLevels
-      (by decide) (by decide)
-    exact redUnfoldE (e := H2 0) (t := H3 0) (k := 4) d (by decide) rfl rfl rfl rfl
-  have r₄ : Core.Red G.1 G.2 (H3 0) (H4 0) := by
-    have d := delta s.cases (us := [L]) (out := inst NatAddWitnessCases.casesValue) rfl casesLevels
-      (by decide) (by decide)
-    exact redUnfoldE (e := H3 0) (t := H4 0) (k := 3) d (by decide) rfl rfl rfl rfl
-  have r₅ : Core.Red G.1 G.2 (H4 0) (O1 0) := by
-    have := iotaSucc s.recf L (m := nth (H4 0) 0) (z := nth (H4 0) 1) (s := nth (H4 0) 2) (mj := .app S (.natLit 0))
-      (x := .natLit 0) (safe := .natLit 1) (ts := [nth (H4 0) 4]) rfl rfl rfl rfl rfl (by simp; rfl) (.inl rfl) (safeOne s)
-    exact this
-  have r₆ : Core.Red G.1 G.2 (O1 0) (O2 0) := Recursive.betaChainRow (k := 9) rfl rfl
-  exact redTrans r₁ (redTrans r₂ (redTrans r₃ (redTrans r₄ (redTrans r₅ r₆ rfl rfl) rfl rfl) rfl rfl) rfl rfl) rfl rfl
-
-
 /-! ## The recursive call at zero -/
 
 def Q2 : Expr := bc 3 (apps (zeroShiftedAt L) ((spArgs IH).take 3))
@@ -376,56 +352,6 @@ theorem redProjIH (s : Slots G) : Core.Red G.1 G.2 (.proj 7 0 IH) K0 := by
   rw [hQ]
   exact ⟨8,2,2,0,0,[L,L],spArgs Q2,s.pprod.fields,by decide,s.pprod.parent,
     IotaWitness.spine 8 [L,L] (spArgs Q2),getOfLookup rfl,⟨rfl,⟨0,s.pprod.ind⟩,rfl,s.pprod.univs.symm⟩⟩
-
-theorem redZeroPart (s : Slots G) : Core.Red G.1 G.2 (.app (.proj 7 0 IH) (nv 0)) (nv 0) := by
-  have r₁ : Core.Red G.1 G.2 (.app (.proj 7 0 IH) (nv 0)) (.app K0 (nv 0)) :=
-    baseFull (.red_app _ _ _ (redProjIH s) ⟨by decide,by decide⟩)
-  have r₂ : Core.Red G.1 G.2 (.app K0 (nv 0)) (J2 (nv 0)) := by
-    have d := delta s.helper (us := []) (out := NatAddHelper.helperValue) rfl (.linsts_skip _ _ rfl rfl) (by decide) (by decide)
-    exact redUnfoldE (e := .app K0 (nv 0)) (t := J2 (nv 0)) (k := 2) d (by decide) rfl (by decide) rfl (by decide)
-  have r₃ : Core.Red G.1 G.2 (J2 (nv 0)) (J3 (nv 0)) := by
-    have d := delta s.matcher (us := [L]) (out := inst NatAddWitnessCases.MatchOne.matchValue) rfl matchLevels
-      (by decide) (by decide)
-    exact redUnfoldE (e := J2 (nv 0)) (t := J3 (nv 0)) (k := 4) d (by decide) rfl (by decide) rfl (by decide)
-  have r₄ : Core.Red G.1 G.2 (J3 (nv 0)) (J4 (nv 0)) := by
-    have d := delta s.cases (us := [L]) (out := inst NatAddWitnessCases.casesValue) rfl casesLevels
-      (by decide) (by decide)
-    exact redUnfoldE (e := J3 (nv 0)) (t := J4 (nv 0)) (k := 3) d (by decide) rfl (by decide) rfl (by decide)
-  have r₅ : Core.Red G.1 G.2 (J4 (nv 0)) (J5 (nv 0)) := by
-    have := iotaZero s.recf s.zerof L (m := nth (J4 (nv 0)) 0) (z := nth (J4 (nv 0)) 1) (s := nth (J4 (nv 0)) 2)
-      (mj := Z) (ts := [nth (J4 (nv 0)) 4]) (by decide) (by decide) (by decide) (by decide) (by simp; decide) (.inl rfl)
-    exact this
-  have r₆ : Core.Red G.1 G.2 (J5 (nv 0)) (J6 (nv 0)) := Recursive.betaChainRow (k := 4) rfl (by decide)
-  have e6 : J6 (nv 0) = nv 0 := by rfl
-  rw [e6] at r₆
-  exact redTrans r₁ (redTrans r₂ (redTrans r₃ (redTrans r₄ (redTrans r₅ r₆ (by decide) (by decide)) (by decide) (by decide)) (by decide) (by decide)) (by decide) (by decide)) (by decide) (by decide)
-
-
-theorem redAdd (s : Slots G) : Core.Red G.1 G.2 (Primitive.app₂ 50 (nv 0) one1) (O2 0) :=
-  redTrans (step1 s 0) (redTrans (step2 (G := G) 0) (redTrans (step34 s 0) (redToS0 s) rfl (by decide)) rfl (by decide)) rfl (by decide)
-
-theorem addOneZero (s : Slots G) :
-    Core.DefEq G.1 G.2 (.app S (nv 0)) (Primitive.app₂ 50 (nv 0) one1) true := by
-  have shapeLocal : Core.Shape G.1 (nv 0) := .shape_other _ _ [] (.spine_head _ (fun _ _ h => nomatch h)) trivial
-  have argEq : Core.DefEq G.1 G.2 (.app (.proj 7 0 IH) (nv 0)) (nv 0) true :=
-    baseFull (.defeq_red _ _ _ true true false (redZeroPart s) (fun h => nomatch h) (fun _ => rfl)
-      (fun _ => shapeLocal) ⟨by decide,by decide,.inr rfl⟩)
-  have heads : Core.DefEq G.1 G.2 (O2 0) (.app S (nv 0)) true := by
-    have e : O2 0 = .app S (.app (.proj 7 0 IH) (nv 0)) := by rfl
-    rw [e]
-    refine baseFull (.defeq_app_ev S (.app (.proj 7 0 IH) (nv 0)) S (nv 0) (.app S (.app (.proj 7 0 IH) (nv 0))) (.app S (nv 0)) true true (fun h => (h rfl).elim)
-      (fun _ => argEq) ?_ ⟨by decide,by decide,.inr rfl⟩)
-    have hk : ∀ x, primitiveClass G.1 (.app S x) = 15 := by
-      intro x; simp [primitiveClass,S,Core.Families.Example.Natural.S,s.recf.succClass]
-    refine ⟨.inr ⟨rfl,?_⟩,.inr ⟨rfl,?_⟩,?_,?_⟩
-    · intro h; exact h.2.1 ⟨hk _,hk _⟩
-    · intro h; exact h.2.1 ⟨hk _,hk _⟩
-    · intro h; rw [hk] at h; omega
-    · intro h; rw [hk] at h; omega
-  have forward : Core.DefEq G.1 G.2 (Primitive.app₂ 50 (nv 0) one1) (.app S (nv 0)) true :=
-    baseFull (.defeq_red _ _ _ true true true (redAdd s) (fun _ => heads) (fun h => nomatch h) (fun h => nomatch h)
-      ⟨by decide,by decide,.inr rfl⟩)
-  exact baseFull (.defeq_symm _ _ true true forward ⟨by decide,by decide,.inr rfl⟩)
 
 end Product
 
@@ -632,6 +558,68 @@ theorem redToSGen (s : Slots G) (i : Nat) : Core.Red G.1 G.2 (T4 i) (rn i (O2 0)
   have c : ∀ e : Expr, e.lbr = 0 → (rn i e).lbr = 0 := fun e h => by rw [lbr_rn]; exact h
   refine redTrans r₁ (redTrans r₂ (redTrans r₃ (redTrans r₄ (redTrans r₅ r₆ (c _ (by decide)) (c _ (by decide)))
     (c _ (by decide)) (c _ (by decide))) (c _ (by decide)) (c _ (by decide))) (c _ (by decide)) (c _ (by decide))) rfl (c _ (by decide))
+
+
+theorem eK (i : Nat) : Expr.app K0 (nv i) = rn i (.app K0 (nv 0)) := by
+  have : rn i K0 = K0 := rn_closed i (by decide)
+  simp only [rn,reindex] at this ⊢
+  rw [this]; rfl
+
+theorem redZeroGen (s : Slots G) (i : Nat) : Core.Red G.1 G.2 (.app (.proj 7 0 IH) (nv i)) (nv i) := by
+  have r₁ : Core.Red G.1 G.2 (.app (.proj 7 0 IH) (nv i)) (.app K0 (nv i)) :=
+    baseFull (.red_app _ _ _ (redProjIH s) ⟨rfl,rfl⟩)
+  have r₂ : Core.Red G.1 G.2 (rn i (.app K0 (nv 0))) (rn i (J2 (nv 0))) := by
+    have d := delta s.helper (us := []) (out := NatAddHelper.helperValue) rfl (.linsts_skip _ _ rfl rfl) (by decide) (by decide)
+    exact redUnfoldRn i (k := 2) d (by decide) (by decide) rfl (by decide) rfl (by decide)
+  have r₃ : Core.Red G.1 G.2 (rn i (J2 (nv 0))) (rn i (J3 (nv 0))) := by
+    have d := delta s.matcher (us := [L]) (out := inst NatAddWitnessCases.MatchOne.matchValue) rfl matchLevels
+      (by decide) (by decide)
+    exact redUnfoldRn i (k := 4) d (by decide) (by decide) rfl (by decide) rfl (by decide)
+  have r₄ : Core.Red G.1 G.2 (rn i (J3 (nv 0))) (rn i (J4 (nv 0))) := by
+    have d := delta s.cases (us := [L]) (out := inst NatAddWitnessCases.casesValue) rfl casesLevels
+      (by decide) (by decide)
+    exact redUnfoldRn i (k := 3) d (by decide) (by decide) rfl (by decide) rfl (by decide)
+  have r₅ : Core.Red G.1 G.2 (rn i (J4 (nv 0))) (rn i (J5 (nv 0))) :=
+    iotaZeroRn s.recf s.zerof i L (m := nth (J4 (nv 0)) 0) (z := nth (J4 (nv 0)) 1) (s := nth (J4 (nv 0)) 2)
+      (mj := Z) (ts := [nth (J4 (nv 0)) 4]) rfl rfl (by decide) (by decide) (by decide) (by decide)
+      (by simp; decide) (by decide) (by decide) (.inl rfl)
+  have r₆ : Core.Red G.1 G.2 (rn i (J5 (nv 0))) (rn i (J6 (nv 0))) := redBetaRn i (k := 4) rfl (by decide)
+  have e6 : rn i (J6 (nv 0)) = nv i := by
+    have : J6 (nv 0) = nv 0 := by rfl
+    rw [this]; rfl
+  rw [e6] at r₆
+  rw [eK] at r₁
+  have c : ∀ e : Expr, e.lbr = 0 → (rn i e).lbr = 0 := fun e h => by rw [lbr_rn]; exact h
+  exact redTrans r₁ (redTrans r₂ (redTrans r₃ (redTrans r₄ (redTrans r₅ r₆ (c _ (by decide)) rfl)
+    (c _ (by decide)) rfl) (c _ (by decide)) rfl) (c _ (by decide)) rfl) rfl rfl
+
+theorem redAddGen (s : Slots G) (i : Nat) :
+    Core.Red G.1 G.2 (Primitive.app₂ 50 (nv i) one1) (rn i (O2 0)) :=
+  redTrans (step1 s i) (redTrans (step2 (G := G) i) (redTrans (step34 s i) (redToSGen s i) rfl (by rw [lbr_rn]; decide))
+    rfl (by rw [lbr_rn]; decide)) rfl (by rw [lbr_rn]; decide)
+
+/-- `Nat.succ n` and `Nat.add n 1` agree for a local `n`. -/
+theorem addOne (s : Slots G) (i : Nat) :
+    Core.DefEq G.1 G.2 (.app S (nv i)) (Primitive.app₂ 50 (nv i) one1) true := by
+  have shapeLocal : Core.Shape G.1 (nv i) := .shape_other _ _ [] (.spine_head _ (fun _ _ h => nomatch h)) trivial
+  have argEq : Core.DefEq G.1 G.2 (.app (.proj 7 0 IH) (nv i)) (nv i) true :=
+    baseFull (.defeq_red _ _ _ true true false (redZeroGen s i) (fun h => nomatch h) (fun _ => rfl)
+      (fun _ => shapeLocal) ⟨rfl,rfl,.inr rfl⟩)
+  have heads : Core.DefEq G.1 G.2 (rn i (O2 0)) (.app S (nv i)) true := by
+    rw [eO2]
+    refine baseFull (.defeq_app_ev S (.app (.proj 7 0 IH) (nv i)) S (nv i) (.app S (.app (.proj 7 0 IH) (nv i)))
+      (.app S (nv i)) true true (fun h => (h rfl).elim) (fun _ => argEq) ?_ ⟨rfl,rfl,.inr rfl⟩)
+    have hk : ∀ x, primitiveClass G.1 (.app S x) = 15 := by
+      intro x; simp [primitiveClass,S,Core.Families.Example.Natural.S,s.recf.succClass]
+    refine ⟨.inr ⟨rfl,?_⟩,.inr ⟨rfl,?_⟩,?_,?_⟩
+    · intro h; exact h.2.1 ⟨hk _,hk _⟩
+    · intro h; exact h.2.1 ⟨hk _,hk _⟩
+    · intro h; rw [hk] at h; omega
+    · intro h; rw [hk] at h; omega
+  have forward : Core.DefEq G.1 G.2 (Primitive.app₂ 50 (nv i) one1) (.app S (nv i)) true :=
+    baseFull (.defeq_red _ _ _ true true true (redAddGen s i) (fun _ => heads) (fun h => nomatch h) (fun h => nomatch h)
+      ⟨rfl,rfl,.inr rfl⟩)
+  exact baseFull (.defeq_symm _ _ true true forward ⟨rfl,rfl,.inr rfl⟩)
 
 end General
 
