@@ -9,15 +9,15 @@ open ConLeche.Model ConLeche.SetTheory
 /-- An auxiliary theorem can carry a different proof. Formation at Prop
 forces its existing interpretation and the newly checked body to be the
 same proof point at each declared universe instance. -/
-theorem HistoryModel.reuseTheorem {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a base}
+theorem HistoryModel.reuseTheoremExtension {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a base}
     (s : HistoryModel V xs Γ n a base) (earlier : Admits xs Γ) (step : PointStep auth Γ d after)
     {v : Expr} (body : d.value = .theoremDecl v) (pinned : PinnedNames (.point d :: xs) n)
     (name : d.name ∈ Reserved.protectedNames → n.constant d.index = d.name)
     {ci : ConLeche.ConstantInfo} (hit : s.env.find? (n.constant d.index) = some ci)
     (len : ci.toConstantVal.levelParams.length = d.universes) (distinct : ci.toConstantVal.levelParams.Nodup)
     (ty : ci.toConstantVal.type = term (declarationNames n ci.toConstantVal.levelParams) id d.type) :
-    Nonempty (HistoryModel V (.point d :: xs) after n a base) := by
-  apply s.reuse step pinned
+    Nonempty (s.Extension (.point d :: xs) after) := by
+  apply s.reuseExtension step pinned
   · cases step with
     | admit fresh =>
       exact pointAgreements earlier fresh s.agreements name ⟨ci,hit,len,distinct,ty⟩
@@ -42,9 +42,19 @@ theorem HistoryModel.reuseTheorem {V : Type _} [ConLeche.SetTheory V] {xs Γ aft
     simpa only [body,PointValue.body?,evaluate,ConLeche.Model.evalS,φ,ps] using
       (mem_univ_zero mem mval).trans point.symm
 
+theorem HistoryModel.reuseTheorem {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a base}
+    (s : HistoryModel V xs Γ n a base) (earlier : Admits xs Γ) (step : PointStep auth Γ d after)
+    {v : Expr} (body : d.value = .theoremDecl v) (pinned : PinnedNames (.point d :: xs) n)
+    (name : d.name ∈ Reserved.protectedNames → n.constant d.index = d.name)
+    {ci : ConLeche.ConstantInfo} (hit : s.env.find? (n.constant d.index) = some ci)
+    (len : ci.toConstantVal.levelParams.length = d.universes) (distinct : ci.toConstantVal.levelParams.Nodup)
+    (ty : ci.toConstantVal.type = term (declarationNames n ci.toConstantVal.levelParams) id d.type) :
+    Nonempty (HistoryModel V (.point d :: xs) after n a base) :=
+  HistoryModel.Extension.nonemptyAfter (s.reuseTheoremExtension earlier step body pinned name hit len distinct ty)
+
 /-- An auxiliary axiom whose type is a proposition agrees with every
 valid realizer at its declared level instances. -/
-theorem HistoryModel.reuseProofAxiom {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a base}
+theorem HistoryModel.reuseProofAxiomExtension {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a base}
     (s : HistoryModel V xs Γ n a base) (earlier : Admits xs Γ) (step : PointStep auth Γ d after)
     (axiomKind : d.value = .axiomDecl) (pinned : PinnedNames (.point d :: xs) n)
     (name : d.name ∈ Reserved.protectedNames → n.constant d.index = d.name)
@@ -52,8 +62,8 @@ theorem HistoryModel.reuseProofAxiom {V : Type _} [ConLeche.SetTheory V] {xs Γ 
     (len : ci.toConstantVal.levelParams.length = d.universes) (distinct : ci.toConstantVal.levelParams.Nodup)
     (ty : ci.toConstantVal.type = term (declarationNames n ci.toConstantVal.levelParams) id d.type)
     (prop : ∀ vs, vs.length = d.universes → evaluate V s.model.M n ci.toConstantVal.levelParams vs d.type ∈ˢ univ 0)
-    (real : Realizers V (.point d :: xs) a) : Nonempty (HistoryModel V (.point d :: xs) after n a base) := by
-  apply s.reuse step pinned
+    (real : AxiomMembership s.model.M n d (a d.index)) : Nonempty (s.Extension (.point d :: xs) after) := by
+  apply s.reuseExtension step pinned
   · cases step with
     | admit fresh =>
       exact pointAgreements earlier fresh s.agreements name ⟨ci,hit,len,distinct,ty⟩
@@ -63,9 +73,21 @@ theorem HistoryModel.reuseProofAxiom {V : Type _} [ConLeche.SetTheory V] {xs Γ 
   subst other
   have old := (s.model.const_ty _ ci hit vs (hv.trans len.symm)).2
   rw [ty] at old
-  have newValue := real [] d xs rfl axiomKind n s.env s.model s.interprets _ vs distinct len hv
+  have newValue := real _ vs distinct len hv
   exact (mem_univ_zero (prop vs hv) old).trans (by simpa only [axiomKind,PointValue.body?] using
     (mem_univ_zero (prop vs hv) newValue).symm)
+
+theorem HistoryModel.reuseProofAxiom {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a base}
+    (s : HistoryModel V xs Γ n a base) (earlier : Admits xs Γ) (step : PointStep auth Γ d after)
+    (axiomKind : d.value = .axiomDecl) (pinned : PinnedNames (.point d :: xs) n)
+    (name : d.name ∈ Reserved.protectedNames → n.constant d.index = d.name)
+    {ci : ConLeche.ConstantInfo} (hit : s.env.find? (n.constant d.index) = some ci)
+    (len : ci.toConstantVal.levelParams.length = d.universes) (distinct : ci.toConstantVal.levelParams.Nodup)
+    (ty : ci.toConstantVal.type = term (declarationNames n ci.toConstantVal.levelParams) id d.type)
+    (prop : ∀ vs, vs.length = d.universes → evaluate V s.model.M n ci.toConstantVal.levelParams vs d.type ∈ˢ univ 0)
+    (real : Realizers V (.point d :: xs) a) : Nonempty (HistoryModel V (.point d :: xs) after n a base) :=
+  HistoryModel.Extension.nonemptyAfter (s.reuseProofAxiomExtension earlier step axiomKind pinned name hit len distinct ty prop
+    (real [] d xs rfl axiomKind n s.env s.model s.interprets))
 
 open ConLeche.Sem ConLeche.SetModel
 

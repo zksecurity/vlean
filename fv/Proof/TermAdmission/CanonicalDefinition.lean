@@ -14,7 +14,7 @@ private theorem sameLevels {h : Reserved.History} {n : Names} {ps : List ConLech
 
 /-- Every named reference of the fixture resolves in the auxiliary environment.
 An unrecognised index translates there to anonymous, which has no declaration. -/
-private theorem sameTemplate {h : Reserved.History} {n : Names} {E : ConLeche.Env}
+theorem sameTemplate {h : Reserved.History} {n : Names} {E : ConLeche.Env}
     (emptyName : E.find? .anonymous = none)
     (names : ∀ i k, h i = some k → (E.find? k).isSome = true → n.constant i = k)
     (ps : List ConLeche.Name) (e : Expr)
@@ -48,6 +48,17 @@ private theorem sameTemplate {h : Reserved.History} {n : Names} {E : ConLeche.En
 
 /-- The prior names in the statement of an authenticated axiom or theorem
 can be read through the common naming of the entire admission history. -/
+theorem matchedTypeReading {xs : List Declaration} {d : Point} {n : Names} {E : ConLeche.Env}
+    (emptyName : E.find? .anonymous = none)
+    (names : ∀ i k, canonical xs i = some k → (E.find? k).isSome = true → n.constant i = k)
+    {cv : ConLeche.ConstantVal} (resolved : cv.type.constsResolve E)
+    (matched : Reserved.matchesType (canonical xs) ⟨d.index,d.name,d.type⟩ d.universes cv = true) :
+    cv.levelParams.length = d.universes ∧ cv.type = term (declarationNames n cv.levelParams) id d.type := by
+  obtain ⟨ha,eq⟩ := Bool.and_eq_true_iff.mp matched
+  have translated : term (fixtureNames (canonical xs) cv.levelParams) id d.type = cv.type := beq_iff_eq.mp eq
+  exact ⟨(beq_iff_eq.mp (Bool.and_eq_true_iff.mp ha).2).symm,
+    translated.symm.trans (sameTemplate emptyName names _ d.type (translated ▸ resolved))⟩
+
 theorem matchedStatement {xs : List Declaration} {d : Point} {n : Names} {E : ConLeche.Env}
     (emptyName : E.find? .anonymous = none)
     (names : ∀ i k, canonical xs i = some k → (E.find? k).isSome = true → n.constant i = k)
@@ -60,13 +71,36 @@ theorem matchedStatement {xs : List Declaration} {d : Point} {n : Names} {E : Co
       (term (fixtureNames (canonical xs) cv.levelParams) id d.type == cv.type)) = true := by
     rcases record with ⟨hit,kind⟩ | ⟨old,v,hit,kind⟩ <;>
       (simp only [Reserved.pointMatches,hit,kind] at matched; exact matched)
-  obtain ⟨ha,eq⟩ := Bool.and_eq_true_iff.mp ht
-  have translated := beq_iff_eq.mp eq
-  exact ⟨(beq_iff_eq.mp (Bool.and_eq_true_iff.mp ha).2).symm,
-    translated.symm.trans (sameTemplate emptyName names _ d.type (translated ▸ resolved))⟩
+  exact matchedTypeReading emptyName names resolved ht
 
 /-- Matching the full declaration fixes the arity, translated type, and
 translated body of an installed primitive or other canonical definition. -/
+theorem reuseMatchedDefinitionFields {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth}
+    (earlier : Admits xs Γ) (step : PointStep auth Γ d after) {n : Names} {E : ConLeche.Env}
+    (m : EnvModel V E) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
+    {v : Expr} (body : d.value = .definition v)
+    (member : n.constant d.index = d.name)
+    {cv : ConLeche.ConstantVal} {rhs : ConLeche.Expr} {hint : ConLeche.ReducibilityHint}
+    (matchedType : Reserved.matchesType (canonical xs) ⟨d.index,d.name,d.type⟩ d.universes cv = true)
+    (matchedBody : Reserved.namedTerm (canonical xs) cv.levelParams v = rhs)
+    (distinct : cv.levelParams.Nodup)
+    {base : ConLeche.Env} (bm : EnvModel V base) (emptyName : base.find? .anonymous = none)
+    (names : ∀ i k, canonical xs i = some k → (base.find? k).isSome = true → n.constant i = k)
+    (stored : base.find? d.name = some (.defnInfo cv rhs hint))
+    (kept : E.find? d.name = base.find? d.name) :
+    CoreSoundness.Agreements after.1 after.2 n E ∧
+    ∀ vs, m.M (n.constant d.index) vs = evaluate V m.M n cv.levelParams vs v := by
+  obtain ⟨_,_,typeRes,_,values,_⟩ := bm.wf.consts _ (ConLeche.Env.find?_mem stored)
+  have bodyRes := (values cv rhs hint rfl).2.2.1
+  obtain ⟨arity,ty⟩ := matchedTypeReading emptyName names typeRes matchedType
+  have bodyEq : term (fixtureNames (canonical xs) cv.levelParams) id v = rhs := matchedBody
+  have val := sameTemplate emptyName names cv.levelParams v (bodyEq ▸ bodyRes)
+  apply reuseDefinition earlier step m ag body (fun _ => member) (cv := cv) (hint := hint)
+  · rw [member,kept,← val,bodyEq,stored]
+  · exact ty
+  · exact arity
+  · exact distinct
+
 theorem reuseMatchedDefinition {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth}
     (earlier : Admits xs Γ) (step : PointStep auth Γ d after) {n : Names} {E : ConLeche.Env}
     (m : EnvModel V E) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
@@ -83,22 +117,7 @@ theorem reuseMatchedDefinition {V : Type _} [ConLeche.SetTheory V] {xs Γ after 
     CoreSoundness.Agreements after.1 after.2 n E ∧
     ∀ vs, m.M (n.constant d.index) vs = evaluate V m.M n cv.levelParams vs v := by
   simp only [Reserved.pointMatches,fixture,body,Bool.and_eq_true] at matched
-  change (((d.name == cv.name) && (d.universes == cv.levelParams.length)) &&
-    (term (fixtureNames (canonical xs) cv.levelParams) id d.type == cv.type)) = true ∧
-    (term (fixtureNames (canonical xs) cv.levelParams) id v == rhs) = true at matched
-  obtain ⟨ht,hv⟩ := matched
-  obtain ⟨ha,ht⟩ := Bool.and_eq_true_iff.mp ht
-  have arity := beq_iff_eq.mp (Bool.and_eq_true_iff.mp ha).2
-  obtain ⟨_,_,typeRes,_,values,_⟩ := bm.wf.consts _ (ConLeche.Env.find?_mem stored)
-  have bodyRes := (values cv rhs hint rfl).2.2.1
-  have typeEq := beq_iff_eq.mp ht
-  have bodyEq := beq_iff_eq.mp hv
-  have ty := sameTemplate emptyName names cv.levelParams d.type (typeEq ▸ typeRes)
-  have val := sameTemplate emptyName names cv.levelParams v (bodyEq ▸ bodyRes)
-  apply reuseDefinition earlier step m ag body (fun _ => member) (cv := cv) (hint := hint)
-  · rw [member,kept,← val,bodyEq,stored]
-  · exact typeEq.symm.trans ty
-  · exact arity.symm
-  · exact distinct
+  exact reuseMatchedDefinitionFields earlier step m ag body member matched.1
+    (beq_iff_eq.mp matched.2) distinct bm emptyName names stored kept
 
 end VLean.TermAdmission

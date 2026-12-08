@@ -10,10 +10,10 @@ private abbrev atIndex (entries : List Entry) (c : Nat) :=
 private theorem findAt (entries : List Entry) (c : Nat) :
     (entries.find? fun e => e.constant.index == c) = atIndex entries c := rfl
 
-/-- Staging a pinned family introduces neither string nor binary
-primitive columns. Every Nat or Bool column identifies its basis name. -/
+/-- Staging a pinned family introduces no binary primitive columns.
+Each literal-support column identifies its basis name. -/
 structure StagePin (name : ConLeche.Name) (r : ReservedRole) : Prop where
-  noString : r.stringAddress = none
+  stringPin : ∀ pin, r.stringAddress = some pin → name = stringName pin
   noBinary : r.natOpClass = 0 ∨ r.natOpClass = 15
   natFormer : r.natAddress = true → name = ConLeche.natName
   natCtor : ∀ v, r.natCtorAddress = some v →
@@ -81,7 +81,9 @@ theorem stagedAgreementsWithPins {Γ : Context} {b : Block} {roles : Roles} {es 
     | some e =>
       cases hr : roles b e.position with
       | none => simp [G,withTypes,withColumns,findAt,hit,hr] at pin
-      | some r => simp [G,withTypes,withColumns,findAt,hit,hr,(role hit hr).noString] at pin
+      | some r =>
+        exact (role hit hr).stringPin .stringType
+          (by simpa [G,withTypes,withColumns,findAt,hit,hr] using pin)
   · rintro c u q tag ⟨pin,ht⟩
     cases hit : atIndex b.entries c with
     | none => exact prior.environment.stringHead _ _ _ _ ⟨by simpa [G,withTypes,withColumns,findAt,hit] using pin,
@@ -89,7 +91,9 @@ theorem stagedAgreementsWithPins {Γ : Context} {b : Block} {roles : Roles} {es 
     | some e =>
       cases hr : roles b e.position with
       | none => simp [G,withTypes,withColumns,findAt,hit,hr] at pin
-      | some r => simp [G,withTypes,withColumns,findAt,hit,hr,(role hit hr).noString] at pin
+      | some r =>
+        exact (role hit hr).stringPin tag
+          (by simpa [G,withTypes,withColumns,findAt,hit,hr] using pin)
   · intro c q t pin ht
     cases hit : atIndex b.entries c with
     | none => exact prior.environment.natLookup _ _ _ (by simpa [G,withTypes,withColumns,findAt,hit] using pin) (oldType hit ht)

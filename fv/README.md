@@ -8,7 +8,7 @@ the model.
 
 The public theorem does not interpret individual `Check`, `Infer`,
 `DefEq` or `Red` derivations on open terms. It makes no claim about rules
-that require declarations outside `Covered`.
+that require declarations outside the coverage predicate of the applicable theorem.
 
 The standard axiom predicate exempts the exact signatures of `propext`,
 `Classical.choice` and `Quot.sound` with their canonical prerequisites.
@@ -23,15 +23,49 @@ then admits a theorem and a definition. Both records appear in the
 translated history.
 
 Coverage includes ordinary points, four protected definitions, unprotected
-single-member and mutual families, canonical Eq, Bool and Nat, the four
-quotient declarations and canonical `Quot.sound`. It excludes nested
-declarations and the protected List, String, Char and arithmetic primitives.
-Raw admission includes nested blocks, and a separate challenge witnesses
-the public Rose block and an auxiliary iota step. See the
-[nested rule map and experiments](experiments/nested-class-agreement/NestedRuleAudit.md).
+single-member and mutual families, canonical Eq, Bool, Nat and List, the four
+quotient declarations and canonical `Quot.sound`. It also covers the six
+structural Nat definitions `Nat.add`, `Nat.sub`, `Nat.mul`, `Nat.pow`,
+`Nat.beq` and `Nat.ble`, plus `Nat.shiftLeft`. It excludes nested admission,
+the protected String and Char declarations, and the seven additional
+certificate-backed Nat definitions. The shifts are compiled structurally
+in the reference export but use con-leche's certificate path.
+
+The separate `soundnessCertified` and `soundnessCertifiedStandard` theorems
+include `Nat.div`, `Nat.mod`, `Nat.gcd`, `Nat.land`, `Nat.lor`, `Nat.xor`
+and `Nat.shiftRight`. The `soundnessStrings` and `soundnessStringsStandard`
+theorems also apply to admitted histories containing `String`,
+`String.ofList`, `Char` and `Char.ofNat` whose steps use the string literal
+rules. The string challenge witnesses the exact `Char` and `Char.ofNat`
+declarations. A history containing the exact `String` and `String.ofList`
+then checks, infers, expands and compares the Unicode literal `"λ"`.
+Only `autoParam` remains outside the union of reserved-declaration coverage.
+Nested admission is still out of semantic coverage. Raw admission includes nested blocks, and a separate challenge witnesses the public Rose block and an auxiliary iota step. See the [nested rule map and experiments](experiments/nested-class-agreement/NestedRuleAudit.md).
+
+The two extensions each require a closed, decidable statement that
+con-leche's checker accepts the corresponding generated prelude.
+`fv/verify.py` evaluates each acceptance check using Lean's IR interpreter
+and runtime rather than the kernel. The three permitted axioms are unchanged,
+and the original theorems require neither acceptance premise.
+
 Canonical Nat enables literal typing, reduction between literals and
 constructors, and the successor iota row with its natural-safety guard. A
-separate witness admits canonical List and reads both constructor pins.
+covered history admits the exact exported Nat.add and its dependencies,
+then reduces `Nat.add 1 1` to `2`. Separate histories authenticate `Nat.sub`,
+`Nat.mul`, `Nat.pow`, `Nat.beq` and `Nat.ble` and exercise their literal
+rows, including subtraction truncated to zero and both Boolean results.
+A covered history also admits `Nat.shiftLeft` and exercises its ordinary
+literal row and the zero-left row, with the latter shifting by `2^48`
+to exceed the ordinary row's two-limb limit. These witnesses do not use
+either acceptance premise.
+The arithmetic challenge separately witnesses admitted histories and literal
+rows for all seven certificate-backed operations that are outside `Covered`.
+Division and modulus exercise both ordinary and zero-divisor rows. In these
+histories and the two string challenge witnesses, object-language axioms supply proofs of
+dependency theorems, whose pins bind their types, not their proofs.
+These are admission witnesses, not claims that the histories have only
+standard axioms.
+The List witness reads both constructor pins and exhibits a model.
 With canonical Eq and an unprotected enumeration, another witness shows
 that in every public model the constructors have distinct values and
 the recursor on either constructor computes its data-valued minor.
@@ -54,7 +88,23 @@ Run the checks from the repository root.
     python3 fv/verify.py
 
 The script checks trusted imports, compares the reserved records with Lean
-reference exports and con-leche pins, and runs the comparator. The core rule
+reference exports and con-leche pins, and runs the comparator. The arithmetic
+admission records are regenerated from `tests/lean/NatArithmetic.ndjson`,
+including the declaration identities the Rust addresses depend on. The pure
+con-leche checker verifies the structural definitions and their recurrence
+equations in a 33-declaration auxiliary. The history model reuses its exact
+authenticated records. The history must still contain every dependency
+of each pinned identity. The auxiliary supplies any guard dependencies
+that are not already required by that identity. A ten-declaration
+extension checks the pinned `Nat.shiftLeft` value and its two certificates
+and reuses the authenticated Mul and HMul records. The script also
+regenerates the certified preludes from `NatArithmetic.ndjson` and
+`LiteralAdmission.ndjson` and checks their acceptance. The string closure is
+generated from `LiteralAdmission.ndjson`, with shared identities compared
+against `NatArithmetic.ndjson`. The Rust test
+`cli_hash_matches_all_reserved_pins` compares the hashes of those exports
+with the circuit's pin table.
+The core rule
 soundness and locality results, and the internal model interfaces used to
 prove admission soundness, are under `Proof/`. They are not separate
 comparator challenges.

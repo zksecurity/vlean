@@ -17,6 +17,16 @@ def BodyReferences (xs : List Declaration) (n : Names) (E : ConLeche.Env) : Prop
 def Keeps (E F : ConLeche.Env) : Prop :=
   ∀ k ci, E.find? k = some ci → F.find? k = some ci
 
+/-- A new declaration leaves the projection tables of all existing names intact. -/
+def KeepsTables (E F : ConLeche.Env) : Prop :=
+  ∀ k, (E.find? k).isSome = true → F.findTable? k = E.findTable? k
+
+theorem keepsTablesCons {E : ConLeche.Env} {c : ConLeche.ConstantInfo}
+    (keep : Keeps E (E.consC c)) : KeepsTables E (E.consC c) := by
+  intro k hk
+  obtain ⟨ci,hit⟩ := Option.isSome_iff_exists.mp hk
+  simp only [ConLeche.Env.findTable?,keep _ _ hit,hit,Option.isSome_some,ite_true]
+
 theorem Keeps.references {E F : ConLeche.Env} (h : Keeps E F) {e : ConLeche.Expr}
     (res : e.constsResolve E) : e.constsResolve F :=
   ConLeche.Expr.constsResolve_of_find (fun k hk => by
@@ -88,6 +98,7 @@ structure HistoryModel.Extension {V : Type _} [ConLeche.SetTheory V] {xs : List 
     (s : HistoryModel V xs Γ n a base) (xs' : List Declaration) (Γ' : Families.Context) where
   after : HistoryModel V xs' Γ' n a base
   keep : Keeps s.env after.env
+  tables : KeepsTables s.env after.env
   agree : AgreeOn s.env s.model.M after.model.M
 
 theorem HistoryModel.Extension.nonemptyAfter {V : Type _} [ConLeche.SetTheory V] {xs : List Declaration}
@@ -158,7 +169,7 @@ theorem HistoryModel.pointExtension {V : Type _} [ConLeche.SetTheory V] {xs Γ a
   obtain ⟨m,agree,_,cover,_,ag,val⟩ := extendAdmittedPoint earlier step norm s.agreements vacant install name
     s.model.normalize_offBase (s.cover.ofLfpBlocks s.model.normalize_lfpBlocks) a real ps distinct len
   have prior := keep.interprets agree s.references normI
-  refine ⟨⟨⟨s.env.consC c,m,cover,ag,⟨pinned,prior.2.1,?_,?_,?_⟩,?_,?_⟩,keep,
+  refine ⟨⟨⟨s.env.consC c,m,cover,ag,⟨pinned,prior.2.1,?_,?_,?_⟩,?_,?_⟩,keep,keepsTablesCons keep,
     fun k hk => (s.model.normalize_agree k hk).trans (agree k hk)⟩⟩
   · intro block mem; exact prior.2.2.1 block ((List.mem_cons.mp mem).resolve_left (by intro h; contradiction))
   · intro q mem; exact prior.2.2.2.1 q ((List.mem_cons.mp mem).resolve_left (by intro h; contradiction))
@@ -201,7 +212,7 @@ theorem HistoryModel.quotientExtension {V : Type _} [ConLeche.SetTheory V] {xs �
     (pinned : PinnedNames (.quotient d :: xs) n) :
     Nonempty (s.Extension (.quotient d :: xs) after) := by
   let ci := ConLeche.quotPin d.quotKind
-  have next : ∃ (E : ConLeche.Env) (m : EnvModel V E), Keeps s.env E ∧
+  have next : ∃ (E : ConLeche.Env) (m : EnvModel V E), Keeps s.env E ∧ KeepsTables s.env E ∧
       AgreeOn s.env s.model.M m.M ∧ LfpCover m [] ∧ CoreSoundness.Agreements after.1 after.2 n E ∧
       (∃ stored, E.find? (n.constant d.index) = some stored ∧
         ConLeche.quotPinHit d.quotKind stored.toConstantVal = true ∧ stored = ConLeche.quotAt d.quotKind stored.toConstantVal) ∧
@@ -210,15 +221,15 @@ theorem HistoryModel.quotientExtension {V : Type _} [ConLeche.SetTheory V] {xs �
     | none =>
       obtain ⟨m,agree,_,cover,_,ag,_⟩ := extendAdmittedQuotient earlier step s.model s.interprets
         s.agreements member hit s.cover
-      refine ⟨_,m,keepsCons (member ▸ hit),agree,cover,ag,
+      refine ⟨_,m,keepsCons (member ▸ hit),keepsTablesCons (keepsCons (member ▸ hit)),agree,cover,ag,
         ⟨ci,member ▸ s.env.find?_cons_self ci,?_,?_⟩,scopeCons member.symm s.interprets.2.1⟩
       all_goals rcases d with ⟨i,k,e,f,mk⟩; cases k <;> rfl
     | some stored =>
       obtain ⟨ag,data⟩ := reuseAdmittedQuotient earlier step s.model s.interprets s.agreements member hit
-      exact ⟨_,s.model,fun _ _ h => h,fun _ _ => rfl,s.cover,ag,⟨stored,hit,data⟩,fun _ _ => rfl⟩
-  obtain ⟨E,m,keep,agree,cover,ag,hit,other⟩ := next
+      exact ⟨_,s.model,fun _ _ h => h,fun _ _ => rfl,fun _ _ => rfl,s.cover,ag,⟨stored,hit,data⟩,fun _ _ => rfl⟩
+  obtain ⟨E,m,keep,tables,agree,cover,ag,hit,other⟩ := next
   have old := keep.interprets agree s.references s.interprets
-  refine ⟨⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,keep,agree⟩⟩
+  refine ⟨⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,keep,tables,agree⟩⟩
   · intro b h; exact old.2.2.1 b ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
   · intro q h
     rcases List.mem_cons.mp h with eq | prev
@@ -267,16 +278,17 @@ theorem HistoryModel.quotientAt {V : Type _} [ConLeche.SetTheory V] {xs prior fi
 
 /-- Reusing a stored point consists of establishing its lookup agreements
 and the interpretation of its body or axiom at the new index. -/
-theorem HistoryModel.reuse {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a base}
+theorem HistoryModel.reuseExtension {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a base}
     (s : HistoryModel V xs Γ n a base) (step : PointStep auth Γ d after)
     (pinned : PinnedNames (.point d :: xs) n) (ag : CoreSoundness.Agreements after.1 after.2 n s.env)
     (value : ∀ ci, s.env.find? (n.constant d.index) = some ci → ∀ vs, vs.length = d.universes →
       s.model.M (n.constant d.index) vs = match d.value.body? with
         | none => a d.index vs
         | some v => evaluate V s.model.M n ci.toConstantVal.levelParams vs v) :
-    Nonempty (HistoryModel V (.point d :: xs) after n a base) := by
+    Nonempty (s.Extension (.point d :: xs) after) := by
   have old := s.interprets
-  refine ⟨⟨s.env,s.model,s.cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩⟩
+  refine ⟨⟨⟨s.env,s.model,s.cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,
+    fun _ _ hit => hit,fun _ _ => rfl,fun _ _ => rfl⟩⟩
   · intro b h; exact old.2.2.1 b ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
   · intro q h; exact old.2.2.2.1 q ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
   · intro p hp
@@ -299,9 +311,40 @@ theorem HistoryModel.reuse {V : Type _} [ConLeche.SetTheory V] {xs Γ after d au
   · cases step
     exact scopePublish s.scope (fun _ _ => rfl)
 
+theorem HistoryModel.reuse {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a base}
+    (s : HistoryModel V xs Γ n a base) (step : PointStep auth Γ d after)
+    (pinned : PinnedNames (.point d :: xs) n) (ag : CoreSoundness.Agreements after.1 after.2 n s.env)
+    (value : ∀ ci, s.env.find? (n.constant d.index) = some ci → ∀ vs, vs.length = d.universes →
+      s.model.M (n.constant d.index) vs = match d.value.body? with
+        | none => a d.index vs
+        | some v => evaluate V s.model.M n ci.toConstantVal.levelParams vs v) :
+    Nonempty (HistoryModel V (.point d :: xs) after n a base) :=
+  HistoryModel.Extension.nonemptyAfter (s.reuseExtension step pinned ag value)
+
 /-- A stored definition with the authenticated type and value supplies the
 entire point case, including every interpretation assumed by later axioms.
 The auxiliary and current environments may use different models. -/
+theorem HistoryModel.reusePointExtension {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a baseEnv}
+    (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ) (step : PointStep auth Γ d after)
+    {v : Expr} (body : d.value = .definition v)
+    (matched : Reserved.pointMatches (canonical xs) d = true)
+    (member : n.constant d.index = d.name) (pinned : PinnedNames (.point d :: xs) n)
+    {cv : ConLeche.ConstantVal} {rhs : ConLeche.Expr} {hint : ConLeche.ReducibilityHint}
+    (fixture : Reserved.record d.name = some (.defnDecl cv rhs hint))
+    (distinct : cv.levelParams.Nodup)
+    {base : ConLeche.Env} (bm : EnvModel V base) (emptyName : base.find? .anonymous = none)
+    (names : ∀ i k, canonical xs i = some k → (base.find? k).isSome = true → n.constant i = k)
+    (stored : base.find? d.name = some (.defnInfo cv rhs hint))
+    (kept : s.env.find? d.name = base.find? d.name) :
+    Nonempty (s.Extension (.point d :: xs) after) := by
+  obtain ⟨ag,val⟩ := reuseMatchedDefinition earlier step s.model s.agreements body matched member
+    fixture distinct bm emptyName names stored kept
+  have found : s.env.find? (n.constant d.index) = some (.defnInfo cv rhs hint) := member ▸ kept.trans stored
+  apply s.reuseExtension step pinned ag
+  intro ci hit vs _
+  obtain rfl := Option.some.inj (hit.symm.trans found)
+  simpa only [body,PointValue.body?,ConLeche.ConstantInfo.toConstantVal] using val vs
+
 theorem HistoryModel.reusePoint {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a baseEnv}
     (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ) (step : PointStep auth Γ d after)
     {v : Expr} (body : d.value = .definition v)
@@ -314,29 +357,24 @@ theorem HistoryModel.reusePoint {V : Type _} [ConLeche.SetTheory V] {xs Γ after
     (names : ∀ i k, canonical xs i = some k → (base.find? k).isSome = true → n.constant i = k)
     (stored : base.find? d.name = some (.defnInfo cv rhs hint))
     (kept : s.env.find? d.name = base.find? d.name) :
-    Nonempty (HistoryModel V (.point d :: xs) after n a baseEnv) := by
-  obtain ⟨ag,val⟩ := reuseMatchedDefinition earlier step s.model s.agreements body matched member
-    fixture distinct bm emptyName names stored kept
-  have found : s.env.find? (n.constant d.index) = some (.defnInfo cv rhs hint) := member ▸ kept.trans stored
-  apply s.reuse step pinned ag
-  intro ci hit vs _
-  obtain rfl := Option.some.inj (hit.symm.trans found)
-  simpa only [body,PointValue.body?,ConLeche.ConstantInfo.toConstantVal] using val vs
+    Nonempty (HistoryModel V (.point d :: xs) after n a baseEnv) :=
+  HistoryModel.Extension.nonemptyAfter (s.reusePointExtension earlier step body matched member pinned fixture distinct bm
+    emptyName names stored kept)
 
 /-- The family installer supplies its records, agreements and fixed-point
 coverage. Point and quotient predecessors are carried through its model
 extension, including denotations of opaque and theorem bodies. -/
-theorem HistoryModel.familyExtension {V : Type _} [ConLeche.SetTheory V] {xs Γ after b n a baseEnv}
+private theorem HistoryModel.familyNext {V : Type _} [ConLeche.SetTheory V] {xs Γ after b n a baseEnv}
     (s : HistoryModel V xs Γ n a baseEnv) {E : ConLeche.Env} (m : EnvModel V E)
     (preserve : ∀ k ci, s.env.find? k = some ci → E.find? k = some ci)
     (agree : AgreeOn s.env s.model.M m.M) (cover : LfpCover m [])
     (ag : CoreSoundness.Agreements after.1 after.2 n E) (family : StoresFamily n E b)
     (unpublished : ∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = s.env.find? (n.constant i))
     (pinned : PinnedNames (.family b :: xs) n) :
-    ∃ ex : s.Extension (.family b :: xs) after, ex.after.env = E ∧ HEq ex.after.model m := by
+    ∃ next : HistoryModel V (.family b :: xs) after n a baseEnv, next.env = E ∧ HEq next.model m := by
   have keep : Keeps s.env E := preserve
   have old := keep.interprets agree s.references s.interprets
-  refine ⟨⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,keep,agree⟩,rfl,HEq.rfl⟩
+  refine ⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,rfl,HEq.rfl⟩
   · intro d h
     rcases List.mem_cons.mp h with he | prev
     · exact Declaration.family.inj he ▸ family
@@ -350,6 +388,18 @@ theorem HistoryModel.familyExtension {V : Type _} [ConLeche.SetTheory V] {xs Γ 
     obtain ⟨old,eq⟩ := unpublished i fresh
     exact eq.trans (s.scope i old)
 
+theorem HistoryModel.familyExtension {V : Type _} [ConLeche.SetTheory V] {xs Γ after b n a baseEnv}
+    (s : HistoryModel V xs Γ n a baseEnv) {E : ConLeche.Env} (m : EnvModel V E)
+    (preserve : ∀ k ci, s.env.find? k = some ci → E.find? k = some ci)
+    (tables : KeepsTables s.env E)
+    (agree : AgreeOn s.env s.model.M m.M) (cover : LfpCover m [])
+    (ag : CoreSoundness.Agreements after.1 after.2 n E) (family : StoresFamily n E b)
+    (unpublished : ∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = s.env.find? (n.constant i))
+    (pinned : PinnedNames (.family b :: xs) n) :
+    ∃ ex : s.Extension (.family b :: xs) after, ex.after.env = E ∧ HEq ex.after.model m := by
+  obtain ⟨next,h,hm⟩ := s.familyNext m preserve agree cover ag family unpublished pinned
+  exact ⟨⟨next,h ▸ preserve,h ▸ tables,(by cases h; cases hm; exact agree)⟩,h,hm⟩
+
 theorem HistoryModel.family {V : Type _} [ConLeche.SetTheory V] {xs Γ after b n a baseEnv}
     (s : HistoryModel V xs Γ n a baseEnv) {E : ConLeche.Env} (m : EnvModel V E)
     (preserve : ∀ k ci, s.env.find? k = some ci → E.find? k = some ci)
@@ -358,8 +408,8 @@ theorem HistoryModel.family {V : Type _} [ConLeche.SetTheory V] {xs Γ after b n
     (unpublished : ∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = s.env.find? (n.constant i))
     (pinned : PinnedNames (.family b :: xs) n) :
     Nonempty (HistoryModel V (.family b :: xs) after n a baseEnv) := by
-  obtain ⟨ex,_,_⟩ := s.familyExtension m preserve agree cover ag family unpublished pinned
-  exact ⟨ex.after⟩
+  obtain ⟨next,_,_⟩ := s.familyNext m preserve agree cover ag family unpublished pinned
+  exact ⟨next⟩
 
 theorem publishedTypes {V : Type _} [ConLeche.SetTheory V] {Γ : Families.Context} {n E}
     (m : EnvModel V E) (ag : EnvironmentAgreement Γ.1 n E) : PublishedTypes V Γ n E m := by

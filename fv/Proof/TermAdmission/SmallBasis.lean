@@ -1,5 +1,6 @@
 import Proof.TermAdmission.BooleanReuse
 import Proof.Families.RecursorRecord
+import Proof.Families.ListExample
 import ConLeche.Kernel.Basis.Nat
 import ConLeche.Model.IndTier
 
@@ -31,15 +32,32 @@ def boolFormer : ConstantInfo :=
 def natRaw : List ConstantInfo :=
   [natA, natZeroA, natSuccA, natRecA.atLps [motiveFormal]]
 
+def listFormerVal : ConstantVal :=
+  ListFamily.member.former.translate ListFamily.names (familyFormals 1)
+
+def listCtor (c : Constructor) : ConstantInfo :=
+  .ctorInfo (c.translate ListFamily.names (familyFormals 1)) 1 c.numFields listName
+
+def listRec : ConstantInfo := recursorInfo ListFamily.block ListFamily.member ListFamily.names
+
+def listRaw : List ConstantInfo :=
+  [.indInfo listFormerVal {}, listCtor ListFamily.nilCtor, listCtor ListFamily.consCtor, listRec]
+
+def listFormer : ConstantInfo :=
+  .indInfo listFormerVal
+    { all := [listName], nparams := 1, ctors := [listNilName, listConsName], neverZero := true }
+
 def records : List ConstantInfo :=
-  [natRecA.atLps [motiveFormal], natSuccA, natZeroA, natI,
+  [listRec, listCtor ListFamily.consCtor, listCtor ListFamily.nilCtor, listFormer,
+    natRecA.atLps [motiveFormal], natSuccA, natZeroA, natI,
     boolRec, boolCtor true, boolCtor false, boolFormer,
     eqRecA.atLps (motiveFormal :: familyFormals 1), eqReflA.atLps (familyFormals 1),
     eqI.atLps (familyFormals 1)]
 
 def env : Env := ⟨records, []⟩
 
-def declarations : List Declaration := [.indDecl eqRaw 2, .indDecl boolRaw 0, .indDecl natRaw 0]
+def declarations : List Declaration := [.indDecl eqRaw 2, .indDecl boolRaw 0, .indDecl natRaw 0,
+  .indDecl listRaw 1]
 
 attribute [local cbv_eval] Std.HashMap.getElem?_insert mkFEnv_find? mkFEnv_findTable?
   Expr.bvarB_eq Expr.fvarB_eq Std.HashMap.isEmpty_insert whnfCore_unfold whnf_unfold

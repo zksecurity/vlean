@@ -26,11 +26,13 @@ private theorem entryAt {b : Block} {e : Entry} (mem : e ∈ b.entries) :
 def pinNames : List ConLeche.Name :=
   [ConLeche.eqName,ConLeche.eqReflName,ConLeche.eqName.str "rec",ConLeche.boolName,
     ConLeche.boolFalseName,ConLeche.boolTrueName,ConLeche.boolName.str "rec",
-    ConLeche.natName,ConLeche.natZeroName,ConLeche.natSuccName,ConLeche.natName.str "rec"]
+    ConLeche.natName,ConLeche.natZeroName,ConLeche.natSuccName,ConLeche.natName.str "rec",
+    ConLeche.listName,ConLeche.listNilName,ConLeche.listConsName,ConLeche.listName.str "rec"]
 
 theorem namesStored {k : ConLeche.Name} (member : k ∈ pinNames) : (env.find? k).isSome = true := by
   simp only [pinNames,List.mem_cons,List.mem_nil_iff,or_false] at member
-  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl <;> decide
 
 private def roleAfterLookup (h : Reserved.History) (b : Block) (e : Constant) : Option ReservedRole :=
   if !Reserved.blockMatches h b || !Reserved.protectedNames.contains e.name then none else
@@ -44,9 +46,20 @@ private def roleAfterLookup (h : Reserved.History) (b : Block) (e : Constant) : 
              if n == ConLeche.boolFalseName then some false else none,
            stringAddress := pins.find? fun p => n == stringName p }
 
-theorem rolesSupported {h : Reserved.History} {b : Block} {n : Names} {e : Entry}
+private theorem tagged {k a b : ConLeche.Name} {av bv v : Bool}
+    (hit : (if k == a then some av else if k == b then some bv else none) = some v) :
+    (v = av ∧ k = a) ∨ (v = bv ∧ k = b) := by
+  split at hit
+  · rename_i eq
+    exact .inl ⟨(Option.some.inj hit).symm, beq_iff_eq.mp eq⟩
+  · split at hit
+    · rename_i eq
+      exact .inr ⟨(Option.some.inj hit).symm, beq_iff_eq.mp eq⟩
+    · contradiction
+
+theorem rolesSupportedByName {h : Reserved.History} {b : Block} {n : Names} {e : Entry}
     (mem : e ∈ b.entries) (matched : Reserved.blockMatches h b = true)
-    (allowed : e.constant.name ∈ pinNames) (named : n.constant e.constant.index = e.constant.name) :
+    (named : n.constant e.constant.index = e.constant.name) :
     StageRole n e (Reserved.roles h b e.position) := by
   have known := entryAt mem
   have hits : Reserved.roles h b e.position = roleAfterLookup h b e.constant := by
@@ -56,13 +69,13 @@ theorem rolesSupported {h : Reserved.History} {b : Block} {n : Names} {e : Entry
       | none => simp [pos,hit] at known
       | some x =>
         have read : x.former = e.constant := by simpa [pos,hit] using known
-        simp [Reserved.roles,pos,hit,roleAfterLookup,read]
+        simp [Reserved.roles,hit,roleAfterLookup,read]
     | recursor i =>
       cases hit : b.members[i]? with
       | none => simp [pos,hit] at known
       | some x =>
         have read : x.recursor = e.constant := by simpa [pos,hit] using known
-        simp [Reserved.roles,pos,hit,roleAfterLookup,read]
+        simp [Reserved.roles,hit,roleAfterLookup,read]
     | ctor i j =>
       cases hit : b.members[i]? with
       | none => simp [pos,hit] at known
@@ -71,28 +84,42 @@ theorem rolesSupported {h : Reserved.History} {b : Block} {n : Names} {e : Entry
         | none => simp [pos,hit,get] at known
         | some c =>
           have read : c.toConstant = e.constant := by simpa [pos,hit,get] using known
-          simp [Reserved.roles,pos,hit,get,roleAfterLookup,read]
+          simp [Reserved.roles,hit,get,roleAfterLookup,read]
   rw [hits]
   unfold roleAfterLookup
   rw [matched]
-  generalize e.constant.name = k at allowed named ⊢
-  simp only [pinNames,List.mem_cons,List.mem_nil_iff,or_false] at allowed
-  rcases allowed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  all_goals
-    intro r hit
-    first
-    | change none = some r at hit
-      cases hit
-    | have same := Option.some.inj hit
-      subst r
-      refine ⟨rfl,?_,?_,?_,?_⟩
-      · first | exact .inl rfl | exact .inr rfl
-      · intro h
-        first | exact named | cases h
-      · intro v h
-        cases v <;> first | exact named | cases h
-      · intro v h
-        cases v <;> first | exact named | cases h
+  simp only [Bool.not_true, Bool.false_or]
+  split
+  · intro r hr
+    contradiction
+  · intro r hr
+    obtain rfl := Option.some.inj hr.symm
+    refine ⟨?_,?_,?_,?_,?_⟩
+    · intro p hit
+      let ps := [StringPin.stringType, .listNil, .listCons, .charType]
+      change ps.find? (fun p => e.constant.name == stringName p) = some p at hit
+      have yes : (e.constant.name == stringName p) = true :=
+        List.find?_some (p := fun p => e.constant.name == stringName p) hit
+      exact named.trans (beq_iff_eq.mp yes)
+    · change (if e.constant.name == ConLeche.natSuccName then 15 else 0) = 0 ∨
+        (if e.constant.name == ConLeche.natSuccName then 15 else 0) = 15
+      split <;> simp
+    · intro hit
+      exact named.trans (beq_iff_eq.mp hit)
+    · intro v hit
+      have read := tagged (k := e.constant.name) (a := ConLeche.natZeroName)
+        (b := ConLeche.natSuccName) (av := false) (bv := true) hit
+      rcases read with ⟨rfl,eq⟩ | ⟨rfl,eq⟩ <;> exact named.trans eq
+    · intro v hit
+      have read := tagged (k := e.constant.name) (a := ConLeche.boolTrueName)
+        (b := ConLeche.boolFalseName) (av := true) (bv := false) hit
+      rcases read with ⟨rfl,eq⟩ | ⟨rfl,eq⟩ <;> exact named.trans eq
+
+theorem rolesSupported {h : Reserved.History} {b : Block} {n : Names} {e : Entry}
+    (mem : e ∈ b.entries) (matched : Reserved.blockMatches h b = true)
+    (allowed : e.constant.name ∈ pinNames) (named : n.constant e.constant.index = e.constant.name) :
+    StageRole n e (Reserved.roles h b e.position) :=
+  rolesSupportedByName mem matched named
 
 /-- Only the declared former, the constructor list and the counts enter
 blockCapsAt. The normalized telescope and result are not consulted. -/
@@ -131,8 +158,8 @@ theorem FamilyReads.stores {b : Block} {m : Member} {n : Names} {E : ConLeche.En
   · refine ⟨_,lookups.recursor,b.recDistinct,b.recArity,rfl,rfl,m,by simp [one],rfl,rfl,rfl,?_⟩
     simp [indexedRecursorInfo,blockRule,List.map_map,Function.comp_def,Constant.translate,ConLeche.ConstantInfo.toConstantVal]
 
-theorem replayMatchedExtension {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m}
-    (s : HistoryModel V prior Γ n a env) (history : Admits prior Γ)
+theorem replayMatchedExtension {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m base}
+    (s : HistoryModel V prior Γ n a base) (history : Admits prior Γ)
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
     (names : NewNames prior (.family b))
     (matched : Reserved.blockMatches (canonical prior) b = true)
@@ -171,8 +198,8 @@ theorem replayMatchedExtension {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ 
   exact s.reuseFamilyExtension history fresh names (fun _ _ _ => matched) ((familyResult step) ▸ step)
     ⟨s.env,ag,stores,fun _ _ => ⟨rfl,rfl⟩,fun _ _ => ⟨rfl,rfl⟩⟩ pinned
 
-theorem replayMatched {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m}
-    (s : HistoryModel V prior Γ n a env) (history : Admits prior Γ)
+theorem replayMatched {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m base}
+    (s : HistoryModel V prior Γ n a base) (history : Admits prior Γ)
     (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
     (names : NewNames prior (.family b))
     (matched : Reserved.blockMatches (canonical prior) b = true)
@@ -185,7 +212,7 @@ theorem replayMatched {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m}
     (reads : FamilyReads b m n s.env)
     (majors : MajorReplay b m n)
     (pinned : PinnedNames (.family b :: prior) n) :
-    Nonempty (HistoryModel V (.family b :: prior) Δ n a env) :=
+    Nonempty (HistoryModel V (.family b :: prior) Δ n a base) :=
   HistoryModel.Extension.nonemptyAfter (replayMatchedExtension s history fresh names matched step one indices allowed named noStructure reads majors pinned)
 
 end VLean.TermAdmission.SmallBasis

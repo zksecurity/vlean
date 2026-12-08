@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -103,28 +104,75 @@ require(all(p.resolve().is_relative_to(root / "Spec") for p in modules.values())
         "Expected trusted sources under Spec/")
 pending = [modules[module] for module in sorted(covered)]
 seen = set()
-while pending:
-    source = pending.pop().resolve()
-    if source in seen:
-        continue
-    seen.add(source)
-    require(source != dep / "ConLeche/Frontend/ExportC.lean",
-            "Export parsing belongs in the link check outside the trusted specification")
-    require(any(source.is_relative_to(base) for base in (toolchain / "src/lean", root / "Spec", dep / "ConLeche")),
-            f"Untrusted source in import closure: {source}")
+
+def source_imports(source):
     imports = subprocess.check_output(["lean", "--src-deps", source], text=True,
                                       env={**os.environ, "LEAN_SRC_PATH": src_path})
-    pending.extend(Path(line) for line in imports.splitlines())
+    return imports.splitlines()
+
+# Source inspection is read-only. Validate each frontier before launching Lean,
+# and keep Lake builds sequential since they write to the same build directory.
+with ThreadPoolExecutor(max_workers=6) as executor:
+    while pending:
+        frontier = sorted({path.resolve() for path in pending} - seen)
+        for source in frontier:
+            require(source != dep / "ConLeche/Frontend/ExportC.lean",
+                    "Export parsing belongs in the link check outside the trusted specification")
+            require(any(source.is_relative_to(base) for base in
+                        (toolchain / "src/lean", root / "Spec", dep / "ConLeche")),
+                    f"Untrusted source in import closure: {source}")
+        seen.update(frontier)
+        pending = [Path(line) for imports in executor.map(source_imports, frontier)
+                   for line in imports]
 
 unreachable = sorted(str(path) for path in modules.values() if path.resolve() not in seen)
 require(not unreachable, f"Trusted sources outside the challenge import closure: {', '.join(unreachable)}")
 subprocess.run(["lake", "build", "Spec"], check=True)
 # Only this external comparison reads the export format. Large literals use
 # con-leche's native parser dependency, which Lake resolves for the platform.
-subprocess.run(["lake", "build", "+ConLeche.Frontend.ExportC:olean"], check=True)
+subprocess.run(["lake", "build", "+ConLeche.Frontend.ExportC:olean",
+                "+ConLeche.Frontend.NatOpGround:olean"], check=True)
 native = subprocess.check_output(["lake", "query", "con-leche/ConLecheNative:shared"], text=True).strip()
 exports = sorted((root.parent / "tests/lean").glob("*.ndjson"))
 prelude = dep / "pins/leanprover-lean4-v4.36.0.prelude.ndjson"
+fixtures = root.parent / "tests/lean"
+generated = subprocess.check_output([
+    "lake", "env", "lean", "--load-dynlib=" + native, "--run", "GenerateReserved.lean",
+    fixtures / "NatArithmetic.ndjson", fixtures / "LiteralAdmission.ndjson",
+])
+require(generated == Path("Spec/TermAdmission/ReservedNatData.lean").read_bytes(),
+        "Arithmetic identity records differ from the reference export")
+string_identities = subprocess.check_output([
+    "lake", "env", "lean", "--load-dynlib=" + native, "--run", "GenerateReserved.lean",
+    "--strings", fixtures / "NatArithmetic.ndjson", fixtures / "LiteralAdmission.ndjson",
+])
+require(string_identities == Path("Spec/TermAdmission/ReservedStringData.lean").read_bytes(),
+        "String identity records differ from the reference export")
+certificate_data = subprocess.check_output([
+    "lake", "env", "lean", "--load-dynlib=" + native, "--run", "GenerateCertificatePrelude.lean",
+    fixtures / "NatArithmetic.ndjson", fixtures / "LiteralAdmission.ndjson",
+])
+require(certificate_data == Path("Spec/ArithmeticCertificate/Data.lean").read_bytes(),
+        "Arithmetic certificate prelude differs from the reference exports")
+string_data = subprocess.check_output([
+    "lake", "env", "lean", "--load-dynlib=" + native, "--run", "GenerateCertificatePrelude.lean",
+    "--strings", fixtures / "NatArithmetic.ndjson", fixtures / "LiteralAdmission.ndjson",
+])
+require(string_data == Path("Spec/StringCertificate/Data.lean").read_bytes(),
+        "String certificate prelude differs from the reference exports")
+for certificate, label in [("ArithmeticCertificate", "arithmetic"), ("StringCertificate", "string")]:
+    marker = f"{label} certificate prelude accepted"
+    certificate_check = subprocess.check_output(
+        ["lake", "env", "lean", "--load-dynlib=" + native, "--run", "/dev/stdin"], text=True, input=f"""
+import Spec.{certificate}.Accepted
+open VLean.TermAdmission.{certificate}
+
+def main : IO Unit := do
+  unless @decide Accepted (inferInstanceAs (Decidable (run.isOk = true))) do
+    throw (IO.userError "con-leche rejected the {label} certificate prelude")
+  IO.println "{marker}"
+""")
+    require(certificate_check == marker + "\n", f"Unexpected {label} certificate check output")
 subprocess.run(["lake", "env", "lean", "--load-dynlib=" + native, "--run", "/dev/stdin", prelude, *exports], text=True, check=True, input="""
 import Spec.TermAdmission.Reserved
 import Spec.TermAdmission.ReservedAutoParam
@@ -156,6 +204,11 @@ def compareBlock (label : String) (key : String) (d : Declaration) : IO Unit := 
     | throw <| IO.userError s!"no explicit identity for {key}"
   unless blockIdentity identity.levelParams d == some identity do
     throw <| IO.userError s!"{label}: {key} differs from its reserved family identity"
+  -- The handwritten basis takes precedence over any copy in the generated cone.
+  for tab in [NatData.families, StringData.families] do
+    if let some generated := tab.lookup (.str .anonymous key) then
+      unless blockIdentity generated.levelParams d == some generated do
+        throw <| IO.userError s!"{label}: {key} differs from its generated family identity"
 
 def readExport (path : String) : IO (List Declaration) := do
   let text ← IO.FS.readFile path
@@ -215,6 +268,17 @@ def main (paths : List String) : IO Unit := do
         if d.names.contains (.str .anonymous key) then
           unless record (.str .anonymous key) == some d do
             throw <| IO.userError s!"{path}: {key} differs from its reserved record"
+          for tab in [NatData.points, StringData.points] do
+            if let some generated := tab.lookup (.str .anonymous key) then
+              let .definitionRecord cv rhs := generated
+                | throw <| IO.userError s!"{path}: generated {key} is not a definition"
+              let .defnDecl original value _ := d
+                | throw <| IO.userError s!"{path}: exported {key} is not a definition"
+              let us := cv.levelParams.map Level.param
+              unless original.levelParams.length == us.length &&
+                  original.atLps cv.levelParams == cv &&
+                  value.instantiateLevelParams original.levelParams us == rhs do
+                throw <| IO.userError s!"{path}: {key} differs from its generated point identity"
           seen := seen.push key
       for key in families do
         if d.names.contains (.str .anonymous key) then

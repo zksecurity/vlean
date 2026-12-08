@@ -24,7 +24,7 @@ read only at its type, as are theorems and opaque declarations.
 Coverage includes ordinary points, the four supported protected definitions
 optParam, outParam, semiOutParam and eagerReduce, and canonical Quot.sound.
 It includes authenticated
-Eq, Bool and Nat, the four quotient steps, and families without protected entries,
+Eq, Bool, Nat and List, the four quotient steps, and families without protected entries,
 including the indexed, empty, direct, direct recursive and general recursive
 single-member cases and mutual blocks. Mutual admission is witnessed in
 FamilySoundness.mutualCertificateWitness. Nested.lean and NestedCompile.lean
@@ -38,12 +38,15 @@ Nat.succ. The check-nat and infer-nat rules, red-nat-zero, red-nat-succ,
 red-nat-succ-lit and red-iota-succ can fire in covered histories.
 Class 15 enables stuck-succ and the unary natural safety checks, and
 ordinary red-iota then requires a literal major for Nat.succ.
-Reserved List, String, Char
-and arithmetic primitive declarations are not covered. String columns
-remain unset, and classes 1–14 never occur. All rules requiring one of
-those classes, including the Bool-producing Nat.beq and Nat.ble rows
-and the primitive delta fallbacks, are outside this statement, as are the
-string rules. Core rule soundness is proof-internal.
+The six structural arithmetic definitions (Nat.add, Nat.sub, Nat.mul,
+Nat.pow, Nat.beq and Nat.ble) and Nat.shiftLeft are covered, including
+their literal result rows and primitive delta fallbacks. The other seven
+certificate-backed Nat definitions and the protected String and Char
+declarations are outside this statement. The separate arithmetic and
+string certificate challenges cover those cases under their explicit
+acceptance hypotheses and witness their admitted operations. Neither
+extends coverage to autoParam.
+Core rule soundness is proof-internal.
 
 familyWitness reaches a block from empty and reads both equations.
 familyEliminationWitness checks a use of the second equation of an admitted
@@ -58,6 +61,11 @@ using Quot.ind, then exhibits its reduction and a model of the history.
 quotientLiftHistoryWitness checks the representative and exhibits Quot.lift
 reduction at universe zero in an admitted history.
 reservedNatWitness admits canonical Nat and reads its three address roles.
+reservedNatAddWitness admits the exact Nat.add export with all its
+dependencies, a reduction from 1 + 1 to 2, and a public model.
+The proof uses the literal addition row.
+The row reads the pinned address, the monomorphic type and the two literal
+operands (vlean-circuit/src/rule/natural.rs:145–188 and complete_nat_sum).
 reservedNatLiteralWitness builds
 on that block, checking and reducing Nat.rec on the literal 2 and
 exercising both directions of literal/constructor conversion.
@@ -68,7 +76,8 @@ userRecursiveEliminationWitness admits an unprotected recursive family.
 Its successor equation computes both a definition's declared type and its value.
 mixedDirectRecursiveWitness admits a block with both a recursive constructor
 and a constructor with an independent field.
-reservedListWitness reads the two protected List constructor roles.
+reservedListWitness reads the two protected List constructor roles in a
+covered history and exhibits a model of its declarations.
 userListEliminationWitness computes a declared type through a polymorphic
 list's recursive call. functionFieldEliminationWitness uses a call under
 a lambda in a type conversion. userRecursiveIndexedWitness eliminates a
@@ -117,11 +126,21 @@ The nested mirror instead uses rule/nested.rs and rule/nested/*.rs at
 crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
 verify.py compares the explicit point records and family identities against
 tests/lean/*.ndjson, checks Eq, Nat and Quot.sound against con-leche's kernel pins, and
-runs comparator. Bool and Eq identities are reachable by admission.
+runs comparator. GenerateReserved.lean renders the arithmetic address closure
+from NatArithmetic.ndjson and checks shared cones in LiteralAdmission.ndjson.
+The existing handwritten
+identities take precedence over their copies in that generated closure.
+The Rust pin test hashes the same fixtures (vlean-cli/tests/workflow.rs:1918–1934,2343–2360)
+and runs in the workspace test job (.github/workflows/ci.yml:67–80).
+Theorem proofs are not address fields (vlean-hash/src/lib.rs:346–349).
+The recursor name is checked separately (vlean-circuit/src/rule/family.rs:638–644
+and rule/inductive.rs:166–172). Bool and Eq identities are reachable by admission.
 The Nat witnesses reach its structural identity through recursive admission.
-List's structural identity is reachable through general recursive admission,
-and assigns the listNil and listCons pins. List is not covered by soundness.
-Char and String require authenticated dependencies not modelled here.
+List's structural identity is authenticated by the List.nil and List.cons
+address pins (vlean-circuit/src/store.rs:513–526 and
+vlean-hash/src/lib.rs:384–404). General recursive admission checks its
+recursor and assigns the listNil and listCons roles.
+Char and String require authenticated dependencies and remain outside Covered.
 AutoParam refers to Lean.Syntax and is not one of the four point records.
 -/
 import Spec.TermAdmission.Coverage
@@ -530,8 +549,9 @@ theorem userRecursiveIndexedWitness :
       (∃ reduct, Core.Recursive.UsesIota Γ.1 Γ.2 .ordinary body reduct ∧
         Core.Red Γ.1 Γ.2 reduct reflZ) := by sorry
 
-/-- An admitted polymorphic List block authenticates both constructor names. -/
-theorem reservedListWitness :
+/-- An admitted polymorphic List block authenticates both constructor names
+and has a public model. -/
+theorem reservedListWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member)
       (nil cons : Families.Constructor),
       h.declarations = [.family b] ∧ b.members = [m] ∧ m.ctors = [nil,cons] ∧
@@ -539,7 +559,73 @@ theorem reservedListWitness :
       canonical h.declarations m.former.index = some ConLeche.listName ∧
       canonical h.declarations nil.index = some ConLeche.listNilName ∧
       canonical h.declarations cons.index = some ConLeche.listConsName ∧
-      Γ.1.stringAddress nil.index = some .listNil ∧ Γ.1.stringAddress cons.index = some .listCons := by sorry
+      Γ.1.stringAddress nil.index = some .listNil ∧ Γ.1.stringAddress cons.index = some .listCons ∧
+      (∀ d ∈ h.declarations, Covered d) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+
+/-- The admitted Nat.add definition reduces two literals, and the same
+covered history has a public model. -/
+theorem reservedNatAddWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natAddName ∧
+      canonical h.declarations p.index = some ConLeche.natAddName ∧
+      Γ.1.natOpClass p.index = 1 ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 2) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+
+/-- An admitted source history containing the protected Nat.ble, with literal reductions to both
+Bool constructors and a model of its constants. -/
+theorem reservedNatBleWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natBleName ∧
+      canonical h.declarations p.index = some ConLeche.natBleName ∧
+      Γ.1.natOpClass p.index = 9 ∧ Γ.1.boolCtorAddress 17 = some true ∧
+      Γ.1.boolCtorAddress 16 = some false ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 2)) (.const 17 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 0) (.natLit 0)) (.const 17 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 2) (.natLit 1)) (.const 16 []) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+
+/-- The exact Nat.beq point in a covered history, with both Boolean results. -/
+theorem reservedNatBeqWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natBeqName ∧
+      canonical h.declarations p.index = some ConLeche.natBeqName ∧
+      Γ.1.natOpClass p.index = 8 ∧ Γ.1.boolCtorAddress 17 = some true ∧
+      Γ.1.boolCtorAddress 16 = some false ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.const 17 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 0) (.natLit 0)) (.const 17 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 2)) (.const 16 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 2) (.natLit 1)) (.const 16 []) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+
+/-- The exact Nat.mul point in a covered history, reducing 1 * 1. -/
+theorem reservedNatMulWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natMulName ∧
+      canonical h.declarations p.index = some ConLeche.natMulName ∧
+      Γ.1.natOpClass p.index = 3 ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 1) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+
+/-- The exact Nat.pow point, reducing 2 to the zero power in a covered history. -/
+theorem reservedNatPowWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natPowName ∧
+      canonical h.declarations p.index = some ConLeche.natPowName ∧
+      Γ.1.natOpClass p.index = 7 ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 2) (.natLit 0)) (.natLit 1) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+
+/-- The exact Nat.sub point, with ordinary and truncated literal reductions. -/
+theorem reservedNatSubWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natSubName ∧
+      canonical h.declarations p.index = some ConLeche.natSubName ∧
+      Γ.1.natOpClass p.index = 2 ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 2) (.natLit 1)) (.natLit 1) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 2)) (.natLit 0) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
 
 /-- A definition checked on a Nat literal exercises the successor iota row.
 The same covered history witnesses literal typing and both directions of
@@ -697,5 +783,17 @@ theorem publicIotaWitness (V : Type _) [ConLeche.SetTheory V] :
               ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ lf := by sorry
 
 end PublicIotaWitness
+
+/-- The exact shift-left point reduces 1 shifted by 1, and 0 shifted by 2^48.
+The latter shift exceeds the two-limb count of the ordinary row
+(vlean-circuit/src/rule/shift.rs:26–30,45–65). -/
+theorem reservedNatShiftLeftWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natShiftLeftName ∧
+      canonical h.declarations p.index = some ConLeche.natShiftLeftName ∧
+      Γ.1.natOpClass p.index = 13 ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 2) ∧
+      Core.Red Γ.1 Γ.2 (Primitive.app₂ p.index (.natLit 0) (.natLit (2^48))) (.natLit 0) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
 
 end VLean.TermAdmission

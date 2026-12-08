@@ -31,7 +31,7 @@ theorem extendMutualFromInstallationReads {V : Type _} [ConLeche.SetTheory V]
       AgreeOn before.env before.model.M m.M ∧ LfpCover m [] ∧
       Agreements after.1 after.2 n E ∧ StoresFamily n E b ∧
       (∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = before.env.find? (n.constant i)) ∧
-      PinnedNames (.family b :: xs) n ∧ FamilyIotaReads m n b := by
+      PinnedNames (.family b :: xs) n ∧ FamilyIotaReads m n b ∧ KeepsTables before.env E := by
   have inj : Function.Injective n.constant := fun _ _ => before.interprets.2.1 _ _
   have owners := (owned history).1
   have freshIndex (e) (mem : e ∈ b.entries) : Fresh Γ e.constant.index := by
@@ -59,6 +59,6 @@ theorem extendMutualFromInstallationReads {V : Type _} [ConLeche.SetTheory V]
   have agreements := inst.publicationAgreements source inj indices m.wf tables spineOf staged
   have keep := inst.unpublished (roles := roles) (Γ := G₀) inj fresh
   rw [columnsPublished Γ b roles] at agreements keep
-  exact ⟨E,m,keep.1,agree,cover,agreements,stores,keep.2,pinned,reads⟩
+  exact ⟨E,m,keep.1,agree,cover,agreements,stores,keep.2,pinned,reads,inst.tables⟩
 
 end VLean.Core.Families

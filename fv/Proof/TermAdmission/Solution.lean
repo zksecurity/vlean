@@ -7,6 +7,13 @@ import Proof.TermAdmission.PublicModelCounterexample
 import Proof.TermAdmission.AccLargeEliminationExample
 import Proof.TermAdmission.BinaryTreeElimination
 import Proof.TermAdmission.NaturalLiteralExample
+import Proof.TermAdmission.NatAddWitnessCompletion
+import Proof.TermAdmission.NatBleWitness
+import Proof.TermAdmission.NatBeqWitness
+import Proof.TermAdmission.NatMulWitness
+import Proof.TermAdmission.NatPowWitness
+import Proof.TermAdmission.NatSubWitness
+import Proof.TermAdmission.NatShiftLeftWitness
 import Proof.TermAdmission.ReservedList
 import Proof.TermAdmission.PeanoLEExample
 import Proof.TermAdmission.FunctionFieldElimination
@@ -376,7 +383,7 @@ theorem userRecursiveIndexedWitness :
         Core.Red Γ.1 Γ.2 reduct reflZ) :=
   PeanoLEExample.witness
 
-theorem reservedListWitness :
+theorem reservedListWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member)
       (nil cons : Families.Constructor),
       h.declarations = [.family b] ∧ b.members = [m] ∧ m.ctors = [nil,cons] ∧
@@ -384,8 +391,94 @@ theorem reservedListWitness :
       canonical h.declarations m.former.index = some ConLeche.listName ∧
       canonical h.declarations nil.index = some ConLeche.listNilName ∧
       canonical h.declarations cons.index = some ConLeche.listConsName ∧
-      Γ.1.stringAddress nil.index = some .listNil ∧ Γ.1.stringAddress cons.index = some .listCons :=
-  ReservedList.witness
+      Γ.1.stringAddress nil.index = some .listNil ∧ Γ.1.stringAddress cons.index = some .listCons ∧
+      (∀ d ∈ h.declarations, Covered d) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by
+  obtain ⟨Γ,h,b,m,nil,cons,decls,members,ctors,params,universes,recursive,name,former,low,high,nilPin,consPin⟩ :=
+    ReservedList.witness
+  have covered : ∀ d ∈ h.declarations, Covered d := by
+    rw [decls]
+    intro d mem
+    obtain rfl := List.mem_singleton.mp mem
+    exact .inr (.inr ⟨recursive,m,members ▸ .head _,.inr name⟩)
+  have standard : StandardAxiomsOnly h.declarations := by
+    intro later p prior eq _
+    have mem : Declaration.point p ∈ h.declarations := eq ▸ List.mem_append_right _ (.head _)
+    rw [decls] at mem
+    cases List.mem_singleton.mp mem
+  exact ⟨Γ,h,b,m,nil,cons,decls,members,ctors,params,universes,recursive,former,low,high,nilPin,consPin,
+    covered,soundnessStandard V Γ h covered standard⟩
+
+theorem reservedNatAddWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natAddName ∧
+      canonical h.declarations p.index = some ConLeche.natAddName ∧
+      Γ.1.natOpClass p.index = 1 ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 2) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by
+  let h : Admitted NatAddWitness.addContext :=
+    ⟨NatAddWitness.addPrior,NatAddWitness.reachesAdd NatAddWitness.goStep⟩
+  exact ⟨_,h,NatAddPoint.addPoint,.head _,rfl,by decide,rfl,NatAddWitness.addCovered,
+    NatAddPoint.reducesOneOne NatAddWitness.helperContext,NatAddWitness.addModel NatAddWitness.goStep⟩
+
+/-- An admitted source history containing the protected Nat.ble, with literal reductions to both
+Bool constructors and a model of its constants. -/
+theorem reservedNatBleWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natBleName ∧
+      canonical h.declarations p.index = some ConLeche.natBleName ∧
+      Γ.1.natOpClass p.index = 9 ∧ Γ.1.boolCtorAddress 17 = some true ∧
+      Γ.1.boolCtorAddress 16 = some false ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 2)) (.const 17 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 0) (.natLit 0)) (.const 17 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 2) (.natLit 1)) (.const 16 []) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) :=
+  NatBleWitness.reservedNatBleWitness V
+
+/-- The exact Nat.beq point in a covered history, with both Boolean results. -/
+theorem reservedNatBeqWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natBeqName ∧
+      canonical h.declarations p.index = some ConLeche.natBeqName ∧
+      Γ.1.natOpClass p.index = 8 ∧ Γ.1.boolCtorAddress 17 = some true ∧
+      Γ.1.boolCtorAddress 16 = some false ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.const 17 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 0) (.natLit 0)) (.const 17 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 2)) (.const 16 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 2) (.natLit 1)) (.const 16 []) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) :=
+  NatBeqWitness.reservedNatBeqWitness V
+
+/-- The exact Nat.mul point in a covered history, reducing 1 * 1. -/
+theorem reservedNatMulWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natMulName ∧
+      canonical h.declarations p.index = some ConLeche.natMulName ∧
+      Γ.1.natOpClass p.index = 3 ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 1) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) :=
+  NatMulWitness.reservedNatMulWitness V
+
+/-- The exact Nat.pow point, reducing 2 to the zero power in a covered history. -/
+theorem reservedNatPowWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natPowName ∧
+      canonical h.declarations p.index = some ConLeche.natPowName ∧
+      Γ.1.natOpClass p.index = 7 ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 2) (.natLit 0)) (.natLit 1) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) :=
+  NatPowWitness.reservedNatPowWitness V
+
+/-- The exact Nat.sub point, with ordinary and truncated literal reductions. -/
+theorem reservedNatSubWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natSubName ∧
+      canonical h.declarations p.index = some ConLeche.natSubName ∧
+      Γ.1.natOpClass p.index = 2 ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 2) (.natLit 1)) (.natLit 1) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 2)) (.natLit 0) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) :=
+  NatSubWitness.reservedNatSubWitness V
 
 theorem reservedNatLiteralWitness :
     let N : Expr := .const 0 []
@@ -419,7 +512,7 @@ theorem reservedNatLiteralWitness :
     simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
     rcases mem with rfl | rfl
     · exact fun off => False.elim ((by decide : predPoint.name ∉ Reserved.protectedNames) off)
-    · exact .inr (.inr ⟨rfl,Core.Families.Example.Natural.member,.head _,rfl⟩)
+    · exact .inr (.inr ⟨rfl,Core.Families.Example.Natural.member,.head _,.inl rfl⟩)
 
 /-- A single-constructor recursive Prop family can eliminate into Type.
 The recursive field points to an earlier-accessibility proof for each
@@ -509,5 +602,15 @@ theorem binaryTreeEliminationWitness :
       Core.Red Γ.1 Γ.2 computed (.pi (call leaf) (call right)) ∧
       Core.Red Γ.1 Γ.2 (call leaf) prop ∧
       Core.Red Γ.1 Γ.2 (call right) (.pi (call leaf) (call leaf)) := BinaryTreeElimination.witness
+
+theorem reservedNatShiftLeftWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natShiftLeftName ∧
+      canonical h.declarations p.index = some ConLeche.natShiftLeftName ∧
+      Γ.1.natOpClass p.index = 13 ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 2) ∧
+      Core.Red Γ.1 Γ.2 (Primitive.app₂ p.index (.natLit 0) (.natLit (2^48))) (.natLit 0) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) :=
+  NatShiftWitness.reservedNatShiftLeftWitness V
 
 end VLean.TermAdmission

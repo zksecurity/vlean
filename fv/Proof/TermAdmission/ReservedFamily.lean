@@ -148,7 +148,7 @@ theorem HistoryModel.reuseFamilyExtension {V : Type _} [ConLeche.SetTheory V]
     intro u t q ht
     rw [familyResult step] at vacant
     exact vacant u t q (.inl ht)
-  obtain ⟨ex,_,_⟩ := s.familyExtension s.model (fun _ _ h => h) (fun _ _ => rfl)
+  obtain ⟨ex,_,_⟩ := s.familyExtension s.model (fun _ _ h => h) (fun _ _ => rfl) (fun _ _ => rfl)
     s.cover ag family unpublished pinned
   exact ⟨ex⟩
 
