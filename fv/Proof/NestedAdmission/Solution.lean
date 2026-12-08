@@ -1,6 +1,7 @@
 import Proof.Families.NestedRoseRawAdmission
 import Proof.Families.NestedPublicWitnessHistories
 import Proof.TermAdmission.PublicSoundnessBridge
+import Proof.TermAdmission.AutoParamCovered
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -147,5 +148,34 @@ theorem nestedThroughNestedCoveredModel (V : Type _) [ConLeche.SetTheory V] :
     bu,bp,bs,ba,tu,tp,ts,ta,
     soundnessStandard V _ ⟨xs,NestedPublicWitnessHistories.thr_reaches⟩ coverage
       NestedPublicWitnessHistories.thr_standard⟩
+
+theorem autoParamOrdinaryFamilyCoveredModel (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Context) (list b : Block) (syn : PublicBlock) (wrapper : Point),
+      let xs : List Declaration := [.family b,.point wrapper,.nested syn,.family list]
+      let ann := Reserved.annotations (canonical [.point wrapper,.nested syn,.family list])
+      let wrapped : Expr := apps (.const 9 [.succ .zero]) [.const 4 [],.const 5 []]
+      let under : Expr := apps (.const 9 [.succ .zero]) [.const 4 []]
+      let over : Expr := apps (.const 9 [.succ .zero]) [.const 4 [],.const 5 [],.const 5 []]
+      Admits xs Γ ∧ (∀ d ∈ xs, Covered d) ∧ StandardAxiomsOnly xs ∧
+      list.members.map (fun m => (m.former.index,m.former.name)) = [(0,listName)] ∧
+      Reserved.syntaxWitness 4 syn = true ∧
+      syn.original.members.map (fun m => (m.former.index,m.former.type,m.ctors.map (·.type))) =
+        [(4,.sort (.succ .zero),[.const 4 [],
+          .pi (.app (.const 0 [.zero]) (.const 4 [])) (.const 4 [])])] ∧
+      wrapper = ⟨9,ConLeche.autoParamName,1,Reserved.autoParamType 4,
+        .definition (Reserved.autoParamBody 4)⟩ ∧
+      b.members.map (fun m => (m.former.index,m.former.type,m.ctors.map (·.type))) =
+        [(10,.sort (.succ .zero),[.pi wrapped (.const 10 [])])] ∧
+      canonical xs 9 = some ConLeche.autoParamName ∧ ann 9 = some 2 ∧
+      Strips ann wrapped (.const 4 []) ∧
+      (∀ out, Strips ann under out → out = under) ∧
+      (∀ out, Strips ann over out → out = over) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate xs))  := by
+  obtain ⟨Γ,list,b,syn,wrapper,admitted,coverage,standard,listMember,syntaxWitness,syntaxSignature,
+    wrapperShape,familySignature,canonicalSlot,annSlot,saturated,under,over⟩ :=
+    AutoParamCovered.autoParamOrdinaryFamilyClosed
+  exact ⟨Γ,list,b,syn,wrapper,admitted,coverage,standard,listMember,syntaxWitness,syntaxSignature,
+    wrapperShape,familySignature,canonicalSlot,annSlot,saturated,under,over,
+    soundnessStandard V Γ ⟨[.family b,.point wrapper,.nested syn,.family list],admitted⟩ coverage standard⟩
 
 end VLean.TermAdmission
