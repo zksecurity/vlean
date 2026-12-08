@@ -11,7 +11,7 @@ def theoremBodiesMatch (history : List Declaration) (source : Array ConLeche.Dec
   let names : Reserved.History := fun i => (historyEntries history).lookup i
   history.all fun d => match d with
   | .point p => match p.value with
-    | .theoremDecl v => source.any fun decl => match decl with
+    | .theoremDecl v => source.toList.any fun decl => match decl with
       | .thmDecl cv body =>
         Reserved.matchesType names ⟨p.index,p.name,p.type⟩ p.universes cv &&
           Reserved.namedTerm names cv.levelParams v == body
