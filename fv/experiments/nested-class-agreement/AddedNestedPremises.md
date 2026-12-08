@@ -724,6 +724,11 @@ from this artifact alone.
 
 ## Source, basis and stage validation (conditional on the admission history)
 
+The partial census in this section predates the reserved-record merge. The
+complete factory census below supersedes its authentication and string-basis
+failures; its distinction between publication facts and prefix term typing
+still applies.
+
 `Proof/Families/NestedPublicSourceCertificate.lean` decides `SourceEntry.valid`
 and the `Sources` structure (`sourcesB`, `sourcesOf`) from a finite list of
 facts of the preceding context, and builds `NatEntry` and `StringEntry`
@@ -881,7 +886,38 @@ preceding history. These pilots are not the final 42-block gate. The final
 factory run must use the publication fold's facts and report prerequisite
 authentication separately. In particular, the publication-fold census found
 seven constructor types with string literals that the earlier name-derived
-basis had hidden; the new reserved records must close that gap before activation.
+basis had hidden. The publication-fold factory census below confirms that the
+merged reserved records close that gap.
+
+## Full factory over publication-fold facts: all 42 Mathlib blocks
+
+`NumericFullFoldAll42.txt` records the full `factsCheck` factory at
+`Fact.context (foldFacts decodedPrerequisites)`, using the memoized fold
+proved equal to `foldFacts`. All 42 blocks produce a complete
+`RelaxedCertificate`. The builder computes the witness, including the root
+and seed rows, selected class data, public generator, generated types and
+rules, projection tables and iota readings. No checker-generated witness is
+supplied to the factory.
+
+Every protected prerequisite record authenticates; a failed authentication
+is a hard error. Every target's constants carry unprotected names (42/42).
+The optional literal slots come only from the finite entry validators.
+`autoParam` authentication uses the preview helper over exactly the nested
+declarations preceding the point. Its activation remains separate.
+
+The serial census ran in two bounded invocations. Successful block times
+total 1287.18 seconds; the slowest are Cutsat.EqCnstr (174.44 seconds),
+TacticParsedSnapshot (150.48), MsgEmbed (110.04), InfoTree (103.52),
+StepTree (100.78) and SnapshotTree (99.16). MsgEmbed exhausted the first
+invocation's remaining 47 seconds and passed on its fresh budget. The raw
+artifact retains that timeout and the successful retry.
+
+This establishes factory acceptance on publication-derived facts, with
+protected identities checked. It does not validate the term-typing steps
+of every prerequisite or prove `Admits` for the decoded Mathlib prefixes.
+The small Rose and toy Syntax certificates separately have kernel-checked
+proofs over the actual admitted UserList prefix; the model chain helpers
+still take the complete history as a parameter until activation.
 
 ## Repository nested exports through the full factory
 
