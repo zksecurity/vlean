@@ -38,6 +38,8 @@
     "VLean.TermAdmission.reservedNatBleWitness",
     "VLean.TermAdmission.reservedNatBeqWitness",
     "VLean.TermAdmission.reservedNatMulWitness",
+    "VLean.TermAdmission.reservedNatPowWitness",
+    "VLean.TermAdmission.reservedNatSubWitness",
     "VLean.TermAdmission.reservedNatLiteralWitness",
     "VLean.TermAdmission.nonLiteralSuccessorIotaWitness",
     "VLean.TermAdmission.naturalAxiomWitness",

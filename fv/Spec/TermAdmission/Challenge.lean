@@ -603,6 +603,25 @@ theorem reservedNatMulWitness (V : Type _) [ConLeche.SetTheory V] :
       Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 1) ∧
       ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
 
+/-- The exact Nat.pow point, reducing 2 to the zero power in a covered history. -/
+theorem reservedNatPowWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natPowName ∧
+      canonical h.declarations p.index = some ConLeche.natPowName ∧
+      Γ.1.natOpClass p.index = 7 ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 2) (.natLit 0)) (.natLit 1) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+
+/-- The exact Nat.sub point, with ordinary and truncated literal reductions. -/
+theorem reservedNatSubWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natSubName ∧
+      canonical h.declarations p.index = some ConLeche.natSubName ∧
+      Γ.1.natOpClass p.index = 2 ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 2) (.natLit 1)) (.natLit 1) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 2)) (.natLit 0) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+
 /-- A definition checked on a Nat literal exercises the successor iota row.
 The same covered history witnesses literal typing and both directions of
 literal/constructor conversion. -/
