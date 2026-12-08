@@ -350,7 +350,7 @@ def ctorsP : Nat → Nat → List NestKey → List NestHole → Nat → List Con
                 ConLeche.nestResHead cur = true ∧
                 (cur.getAppArgs.all fun x => !x.nestOcc C.ctx.names C.ctx.nP hi) = true then
               match ctorsP g n act prog hi us ds names holes cs with
-              | some r2 => some (ConLeche.nestCtorNf C.ctx prog hi us ds cv nds cur :: (r1 ++ r2))
+              | some r2 => some (r1 ++ ConLeche.nestCtorNf C.ctx prog hi us ds cv nds cur :: r2)
               | none => none
             else none
           | none => none
@@ -530,12 +530,12 @@ theorem walkP_sound : ∀ g : Nat,
                       exact .ctorsCons hnd hcr
                         (inferAtTypeG_sound C.natSlot C.strSlot natEntry strEntry heads C.nfuel C.ifuel
                           _ _ _ hty)
-                        (hr _ (List.mem_cons_self ..)) (Nat.le_refl n)
+                        (hr _ (List.mem_append_right _ (List.mem_cons_self ..))) (Nat.le_refl n)
                         (iht n act prog hi nF 0 crest ks nds cur r1 ht
-                          (fun r hr1 => hr r (List.mem_cons_of_mem _ (List.mem_append_left _ hr1))))
+                          (fun r hr1 => hr r (List.mem_append_left _ hr1)))
                         u4 res idx (Nat.le_refl n)
                         (ihc n act prog hi us ds names holes cs' r2 hr2
-                          (fun r hr1 => hr r (List.mem_cons_of_mem _ (List.mem_append_right _ hr1))))
+                          (fun r hr1 => hr r (List.mem_append_right _ (List.mem_cons_of_mem _ hr1))))
                   · simp at h
               | _ => simp [hty] at h
         · simp at h
