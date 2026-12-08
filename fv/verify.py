@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
+import argparse
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tomllib
@@ -22,6 +24,73 @@ def read_json(path):
 
 os.chdir(Path(__file__).resolve().parent)
 root = Path.cwd()
+challenge_paths = sorted(Path("challenges").glob("*.json"))
+require(challenge_paths, "No comparator challenges found")
+challenge_names = [path.stem for path in challenge_paths]
+parser = argparse.ArgumentParser(description="Check the FV links and Lean comparator challenges.")
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--challenge", choices=challenge_names,
+                  help="run one comparator after all shared checks")
+mode.add_argument("--proof-side", action="store_true",
+                  help="check the registered proof-side theorems after all shared checks")
+mode.add_argument("--list-challenges", action="store_true",
+                  help="print the challenge names as JSON without running Lean")
+args = parser.parse_args()
+if args.list_challenges:
+    print(json.dumps(challenge_names))
+    sys.exit(0)
+
+# Skip comments but retain strings and quotations. The string alternatives
+# prevent comment markers inside a string from hiding the rest of the line.
+lexical = re.compile(r'--[^\n]*|/-|«[^»]*»|\br(?P<hashes>#{0,})"[\s\S]*?"(?P=hashes)|"(?:\\.|[^"\\])*"')
+block_comment = re.compile(r"/-|-/")
+
+def source_without_comments(source):
+    offset = 0
+    kept = []
+    while token := lexical.search(source, offset):
+        kept.append(source[offset:token.start()])
+        if token[0].startswith("--"):
+            offset = token.end()
+            kept.append(" " * len(token[0]))
+        elif token[0] == "/-":
+            depth, offset = 1, token.end()
+            while depth and (marker := block_comment.search(source, offset)):
+                depth += 1 if marker[0] == "/-" else -1
+                offset = marker.end()
+            # Keep malformed comment contents visible to the guard as well.
+            if depth:
+                return source
+            kept.append(re.sub(r"[^\n]", " ", source[token.start():offset]))
+        else:
+            kept.append(token[0])
+            offset = token.end()
+    kept.append(source[offset:])
+    return "".join(kept)
+
+# Reject common forms of elaboration-time I/O and path escapes before using
+# build outputs. This is a tripwire, not a sandbox for arbitrary metaprograms.
+forbidden = re.compile(
+    r"\b(?:include_str|include_bytes|readFile|readBinFile|writeFile|writeBinFile|"
+    r"writeModule|saveModuleData|run_cmd|run_elab|run_meta|run_tac|"
+    r"unsafeBaseIO|native_decide|evalExpr|currentDir|appDir|(?:builtin_)?initialize)\b"
+    r"|#\s*eval\b|\b(?:FS|Process)\s*\.|\[\s*init\b"
+    r"|\bIO\s*\.\s*(?:FS|Process)\b|\x22\.lake[/\\]"
+    r"|(?<!\.)\.\.[/\\]|[\"']\.\.[\"']|\x22(?:/|~[/\\]|[A-Za-z]:[/\\])"
+)
+for directory in (Path("Spec"), Path("Proof")):
+    require(not directory.is_symlink() and directory.is_dir(), f"Expected a local {directory}/")
+    for path in sorted(directory.rglob("*")):
+        require(not (path.is_symlink() and path.is_dir()), f"Symlinked directory under {directory}/: {path}")
+        if path.suffix != ".lean":
+            continue
+        require(path.resolve().is_relative_to(root / directory), f"Source outside {directory}/: {path}")
+        source = path.read_text()
+        # A quoted qualified identifier spells the same API as an ordinary one.
+        match = forbidden.search(source_without_comments(source).translate(str.maketrans("«»", "  ")))
+        if match:
+            line = source.count("\n", 0, match.start()) + 1
+            sys.exit(f"{path}:{line}: forbidden elaboration-time I/O, command or path: {match.group()}")
 
 # Pin the Rust bodies inspected for the nested publication and slot interfaces,
 # including shared typing and reduction rules. The live Lean arm checks a public
@@ -82,10 +151,7 @@ allowed = {root, dep, dep / "tests", dep / "whitepaper", toolchain / "src/lean/l
 require(all(p and Path(p).resolve() in allowed for p in src_path.split(os.pathsep)),
         "Unexpected directory in LEAN_SRC_PATH")
 
-configs = {p: read_json(p) for p in sorted(Path("challenges").glob("*.json"))}
-require(configs, "No comparator challenges found")
-require(not any(p.is_symlink() and p.is_dir() for p in Path("Spec").rglob("*")),
-        "Symlinked directory under Spec/")
+configs = {p: read_json(p) for p in challenge_paths}
 modules = {".".join(p.with_suffix("").parts): p for p in Path("Spec").rglob("*.lean")}
 for path, cfg in configs.items():
     require(set(cfg) == {"challenge_module", "solution_module", "theorem_names", "permitted_axioms"},
@@ -312,6 +378,78 @@ def main (args : List String) : IO Unit := do
     require(isinstance(cfg["theorem_names"], list) and set(cfg["theorem_names"]) == set(json.loads(names)),
             f"{path}: theorem_names differ from the theorems in {module}")
 
-for path in configs:
-    subprocess.run(["lake", "comparator", "--config", path], check=True)
+def check_proof_theorems():
+    # These are controls and witnesses, not comparator statement holes.
+    theorems = {
+        "Proof.ArithmeticStandardWitness.Witness": ["VLean.TermAdmission.reservedNatDivStandardWitness"],
+        "Proof.StringStandardWitness.Witness": ["VLean.TermAdmission.reservedStringStandardWitness"],
+        "Proof.TermAdmission.CharStandard": ["VLean.TermAdmission.CharStandard.witness"],
+        "Proof.TermAdmission.CertificateAcceptancePrefix": [
+            "VLean.TermAdmission.StringCertificate.acceptedArithmetic",
+        ],
+        "Proof.CoreLocality.Theorems": [
+            "VLean.CoreSoundness.baseLocality", "VLean.CoreSoundness.coreLocality",
+            "VLean.CoreSoundness.pinLocality", "VLean.CoreSoundness.localityWitness",
+            "VLean.CoreSoundness.literalLocalityCounterexample", "VLean.CoreSoundness.pinLocalityWitness",
+            "VLean.CoreSoundness.recursorLocalityWitness",
+        ],
+        "Proof.TermAdmission.LegacySoundness": ["VLean.TermAdmission.internalSoundness"],
+    }
+    imports = "\n".join(f"import {module}" for module in theorems)
+    checks = ",\n    ".join(f"({json.dumps(module)}, #[{', '.join(map(json.dumps, names))}])"
+                           for module, names in theorems.items())
+    script = f"import Lean\n{imports}\n\n" + """
+open Lean Elab Command
+
+run_cmd do
+  let env ← getEnv
+  let allowed := #[``propext, ``Quot.sound, ``Classical.choice]
+  let checks : Array (String × Array String) := #[
+""" + checks + """
+  ]
+  for (module, names) in checks do
+    let some idx := env.getModuleIdx? module.toName
+      | throwError "Missing proof module {module}"
+    for theoremName in names do
+      let name := theoremName.toName
+      let some info := env.find? name | throwError "Missing proof theorem {name}"
+      unless info.isTheorem && env.getModuleIdxFor? name == some idx do
+        throwError "{name} is not a theorem declared by {module}"
+      let unexpected := (← collectAxioms name).filter (fun ax => !allowed.contains ax)
+      unless unexpected.isEmpty do
+        throwError "{name} depends on unpermitted axioms {unexpected}"
+  liftIO (IO.println "Proof-side theorem checks passed")
+"""
+    # Build and inspect proof code with the same filesystem and network
+    # isolation as the comparator. Only Lake's build area is writable.
+    lake = toolchain / "bin/lake"
+    sandbox = [os.environ.get("COMPARATOR_BWRAP", "bwrap"), "--ro-bind", "/", "/"]
+    for path in ("/home", "/root", "/run", "/tmp", "/var"):
+        sandbox += ["--tmpfs", path]
+    sandbox += [
+        "--dir", "/tmp/home", "--dev", "/dev", "--proc", "/proc", "--clearenv",
+        "--ro-bind", toolchain, toolchain, "--ro-bind", root, root,
+        "--bind", root / ".lake", root / ".lake",
+        "--setenv", "PATH", f"{toolchain / 'bin'}:/usr/bin:/bin",
+        "--setenv", "HOME", "/tmp/home", "--setenv", "LEAN_ABORT_ON_PANIC", "1",
+        "--unshare-all", "--die-with-parent", "--new-session", "--chdir", root, "--",
+    ]
+    subprocess.run([*sandbox, lake, "build", *(f"+{module}:olean" for module in theorems)], check=True)
+    result = subprocess.run([*sandbox, lake, "env", "lean", "--stdin"], text=True, input=script,
+                            capture_output=True)
+    if result.stdout:
+        print(result.stdout, end="", flush=True)
+    if result.stderr:
+        print(result.stderr, end="", file=sys.stderr, flush=True)
+    result.check_returncode()
+    require(result.stdout == "Proof-side theorem checks passed\n", "Unexpected proof-side check output")
     check_checkout()
+
+
+if not args.proof_side:
+    for path in configs:
+        if args.challenge is None or path.stem == args.challenge:
+            subprocess.run(["lake", "comparator", "--config", path], check=True)
+            check_checkout()
+if args.challenge is None:
+    check_proof_theorems()

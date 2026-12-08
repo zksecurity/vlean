@@ -75,10 +75,21 @@ either acceptance premise.
 The arithmetic challenge separately witnesses admitted histories and literal
 rows for all seven certificate-backed operations that are outside `Covered`.
 Division and modulus exercise both ordinary and zero-divisor rows. In these
-histories and the two string challenge witnesses, object-language axioms supply proofs of
-dependency theorems, whose pins bind their types, not their proofs.
-These are admission witnesses, not claims that the histories have only
-standard axioms.
+histories and the witnesses for `Char.ofNat` and the Unicode literal,
+object-language axioms supply some dependency proofs. The theorem pins bind
+their types, not their proofs. A separate witness admits the exact `Char`
+block with only standard axioms and gives a model under the string
+acceptance premise. It stops before `Char.ofNat` and `String`.
+The proof-side theorem `reservedNatDivStandardWitness` admits the exact
+`Nat.div` without stand-in axioms and gives a model under the arithmetic
+acceptance premise. Its proof checks all 34 theorem bodies against the export.
+The proof-side theorem `reservedStringStandardWitness` admits exact `String`
+and `Char` families and `String.ofList` without stand-in axioms. It gives a
+model under the string acceptance premise. Its proof checks all 50 theorem
+bodies against the exports. The history does not require `Char.ofNat` and
+does not witness the Unicode literal rules under standard axioms.
+A proof-side prefix lemma derives `ArithmeticCertificate.Accepted` from
+`StringCertificate.Accepted`, without evaluating the checker in the kernel.
 The List witness reads both constructor pins and exhibits a model.
 With canonical Eq and an unprotected enumeration, another witness shows
 that in every public model the constructors have distinct values and
@@ -100,6 +111,19 @@ implements them and is not merged. Rust already checks equation closure.
 Run the checks from the repository root.
 
     python3 fv/verify.py
+
+Use `python3 fv/verify.py --list-challenges` to list the challenge names,
+and `python3 fv/verify.py --challenge <name>` to run one comparator with
+all the shared checks. `python3 fv/verify.py --proof-side` runs the shared
+checks and the sandboxed build and axiom check for the registered proof-side
+theorems. It checks theorem presence and transitive axiom dependencies, not
+statement identity against a separate Spec. An invocation without a selection
+runs both sets of checks. CI runs the comparator jobs and the proof-side job
+in parallel on every pull request.
+The source checks catch common forms of elaboration-time file I/O, path
+escapes and effectful commands such as `#eval` in Spec and Proof before any
+build. They are a regression tripwire. The cold comparator sandbox provides
+isolation in CI.
 
 The script checks trusted imports, compares the reserved records with Lean
 reference exports and con-leche pins, and runs the comparator. The arithmetic
