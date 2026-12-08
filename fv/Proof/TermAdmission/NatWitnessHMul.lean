@@ -520,4 +520,147 @@ theorem familyStep {G : Context} (op : NatWitnessOutParam.Slots G) (hann : ann 8
       obtain rfl := List.mem_singleton.mp hc
       exact ⟨rfl,rfl,by decide⟩)
 
+
+/-! The projection `HMul.hMul` at slot 90. -/
+
+structure Slots (G : Context) : Prop where
+  data : G.2.indData 87 3 0 1 0
+  parent : G.2.ctorOf 88 87 0
+  fields : G.2.ctorData 88 3 1 0
+  universes : G.2.universeCount 87 = 3
+  former : G.1.constType 87 3 formerType 0
+  ctor : G.1.constType 88 3 ctorType 0
+
+theorem publishedSlots (G : Context) : Slots (published roles G block) :=
+  ⟨.inr ⟨member,.head _,rfl,rfl,rfl,rfl,rfl⟩,
+    .inr ⟨member,.head _,ctor,rfl,rfl,rfl⟩,.inr ⟨member,.head _,ctor,.head _,rfl,rfl,rfl⟩,rfl,
+    publishedType roles G block.entries fe (.head _),publishedType roles G block.entries ce (.tail _ (.head _))⟩
+
+theorem Slots.point {G : Context} (s : Slots G) {p : Point} (off : p.index ≠ 87) :
+    Slots (publishPoint G p) := by
+  refine ⟨s.data,s.parent,s.fields,?_,.inl s.former,.inl s.ctor⟩
+  change (if 87 = p.index then p.universes else G.2.universeCount 87) = 3
+  rw [ite_eq_right (Ne.symm off),s.universes]
+
+def projType : Expr :=
+  .pi (.sort (S q0)) (.pi (.sort (S q1)) (.pi (outP q2)
+    (.pi (.app (.app (.app (F q0 q1 q2) (.bvar 2)) (.bvar 1)) (.bvar 0)) (.pi (.bvar 3) (.pi (.bvar 3) (.bvar 3))))))
+def projValue : Expr :=
+  .lam (.sort (S q0)) (.lam (.sort (S q1)) (.lam (outP q2)
+    (.lam (.app (.app (.app (F q0 q1 q2) (.bvar 2)) (.bvar 1)) (.bvar 0)) (.proj 87 0 (.bvar 0)))))
+def projName : ConLeche.Name := key.str "hMul"
+def projPoint : Point := ⟨90,projName,3,projType,.definition projValue⟩
+
+private theorem instC0 : LInstS ctorType [q0,q1,q2] (ctorAt q0 q1 q2) := by
+  unfold ctorType ctorAt NatWitnessOutParam.outP; hmLevels
+
+private def self0 : Expr := .fvar 3 (atOut q0 q1 q2)
+
+private theorem typeProjection {G : Context} (s : Slots G) (op : NatWitnessOutParam.Slots G)
+    (decl : G.1.constType 87 3 formerType 0) :
+    Core.Check G.1 G.2 (.proj 87 0 self0) (fieldOut q0 q1 q2) := by
+  have hF : Core.Infer G.1 G.2 (F q0 q1 q2) (formerAt q0 q1 q2) :=
+    baseFull (.infer_const _ _ 0 _ _ _ rfl s.former instF0 ⟨rfl,rfl⟩)
+  have f1 := appInfer (Γ := G) (x := A q0) (A := .sort (S q0))
+    (B := .pi (.sort (S q1)) (.pi (outP q2) (.sort (mx q0 q1 q2)))) hF rfl
+    (by simp [Expr.lbr,A,F,outP,NatWitnessOutParam.outP]) ⟨rfl,rfl⟩
+  have f2 := appInfer (Γ := G) (x := B q1) (A := .sort (S q1)) (B := .pi (outP q2) (.sort (mx q0 q1 q2))) f1 rfl
+    (by simp [Expr.lbr,A,F,outP,NatWitnessOutParam.outP]) ⟨rfl,rfl⟩
+  have f3 : Core.Infer G.1 G.2 (atOut q0 q1 q2) (.sort (mx q0 q1 q2)) :=
+    appInfer (Γ := G) (x := Cout q2) (A := outP q2) (B := .sort (mx q0 q1 q2)) f2 rfl
+      (by simp [Expr.lbr,A,F,outP,NatWitnessOutParam.outP]) ⟨rfl,rfl⟩
+  refine Recursive.deriveFull (.core (.check_proj _ _ _ _ ?_ ⟨rfl,rfl⟩))
+  refine ⟨atOut q0 q1 q2,atOut q0 q1 q2,ctorType,ctorAt q0 q1 q2,88,1,0,0,[q0,q1,q2],[A q0,B q1,Cout q2],[],[],
+    s.universes.symm,by decide,s.parent,IotaWitness.spine 87 [q0,q1,q2] [A q0,B q1,Cout q2],rfl,instC0,
+    baseFull (.check_fvar _ _ ⟨rfl,rfl⟩),.inl rfl,s.data,s.fields,s.ctor,?_,
+    rfl,formerType,0,3,mx q0 q1 q2,s.former,
+    .inl ⟨.pi_tail_step _ _ _ _ (.pi_tail_step _ _ _ _ (.pi_tail_step _ _ _ _ (.pi_tail_nil _))),rfl⟩⟩
+  apply ProjectionRows.Result.proj_result_data (fieldOut q0 q1 q2) (atOut q0 q1 q2)
+  · exact ⟨_,mx q0 q1 q2,f3,.inl rfl,rfl⟩
+  · exact .proj_cursor_param [A q0,B q1] (Cout q2) (outP q2)
+      (.pi (.pi (A q0) (.pi (B q1) (.bvar 2))) (.app (.app (.app (F q0 q1 q2) (A q0)) (B q1)) (.bvar 1))) _
+      (.proj_cursor_param [A q0] (B q1) (.sort (S q1))
+        (.pi (outP q2) (.pi (.pi (A q0) (.pi (.bvar 2) (.bvar 2)))
+          (.app (.app (.app (F q0 q1 q2) (A q0)) (.bvar 2)) (.bvar 1)))) _
+        (.proj_cursor_param [] (A q0) (.sort (S q0))
+          (.pi (.sort (S q1)) (.pi (outP q2) (.pi (.pi (.bvar 2) (.pi (.bvar 2) (.bvar 2)))
+            (.app (.app (.app (F q0 q1 q2) (.bvar 3)) (.bvar 2)) (.bvar 1))))) _
+          .proj_cursor_nil (by decide) (plugCorrect [A q0] rfl _ 0 (by decide)))
+        (by decide) (plugCorrect [B q1] rfl _ 0 (by decide)))
+      (by decide) (plugCorrect [Cout q2] rfl _ 0 (by decide))
+
+
+private theorem typeAtOut {G : Context} (decl : G.1.constType 87 3 formerType 0) :
+    Core.Check G.1 G.2 (atOut q0 q1 q2) (.sort (mx q0 q1 q2)) := by
+  have hF : Core.Check G.1 G.2 (F q0 q1 q2) (formerAt q0 q1 q2) :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl decl instF0 ⟨rfl,rfl⟩)
+  have f1 := appCheck (Γ := G) (A := .sort (S q0)) (B := .pi (.sort (S q1)) (.pi (outP q2) (.sort (mx q0 q1 q2))))
+    hF (localA q0) rfl (by simp [Expr.lbr,A,F,outP,NatWitnessOutParam.outP]) ⟨rfl,rfl⟩
+  have f2 := appCheck (Γ := G) (A := .sort (S q1)) (B := .pi (outP q2) (.sort (mx q0 q1 q2))) f1 (localB q1) rfl
+    (by simp [Expr.lbr,A,F,outP,NatWitnessOutParam.outP]) ⟨rfl,rfl⟩
+  exact appCheck (Γ := G) (A := outP q2) (B := .sort (mx q0 q1 q2)) f2 (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl
+    (by simp [Expr.lbr,A,F,outP,NatWitnessOutParam.outP]) ⟨rfl,rfl⟩
+
+private theorem typeFieldOut {G : Context} (op : NatWitnessOutParam.Slots G) :
+    Core.Check G.1 G.2 (fieldOut q0 q1 q2) (.sort (NL q0 q1 q2)) := by
+  have cOut : Core.Check G.1 G.2 (Cout q2) (outP q2) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have inner := piAtR (Γ := G) (d := 3) (A := B q1) (B := Cout q2) (localB q1) cOut (.inr (NatWitnessOutParam.outRed op q2))
+    (k := .max (S q1) (S q2)) (by familyImaxFact) (by simp [Expr.fvb,Example.bind,A,B,Cout,fieldOut])
+    (by simp [Expr.lbr,Example.bind,A,B,Cout,fieldOut]) (by simp [Example.plug,Example.bind,A,B,Cout,fieldOut])
+    (by simp [Expr.lbr,Example.bind,A,B,Cout,fieldOut])
+  exact piAt (Γ := G) (d := 3) (A := A q0) (B := .pi (B q1) (Cout q2)) (localA q0) inner
+    (k := NL q0 q1 q2) (by familyImaxFact) (by simp [Expr.fvb,Example.bind,A,B,Cout,fieldOut])
+    (by simp [Expr.lbr,Example.bind,A,B,Cout,fieldOut]) (by simp [Example.plug,Example.bind,A,B,Cout,fieldOut])
+    (by simp [Expr.lbr,Example.bind,A,B,Cout,fieldOut])
+
+private theorem projFormed {G : Context} (op : NatWitnessOutParam.Slots G) (s : Slots G) :
+    ∃ w, HasSort G projType w := by
+  have p1 := piAt (Γ := G) (d := 3) (A := atOut q0 q1 q2) (B := fieldOut q0 q1 q2) (typeAtOut s.former)
+    (typeFieldOut op) (by familyImaxFact)
+    (by simp [Expr.fvb,Example.bind,A,B,Cout,fieldOut,atOut,F,apps,outP,NatWitnessOutParam.outP])
+    (by simp [Expr.lbr,Example.bind,A,B,Cout,fieldOut,atOut,F,apps,outP,NatWitnessOutParam.outP])
+    (by simp [Example.plug,Example.bind,A,B,Cout,fieldOut,atOut,F,apps,outP,NatWitnessOutParam.outP])
+    (by simp [Expr.lbr,Example.bind,A,B,Cout,fieldOut,atOut,F,apps,outP,NatWitnessOutParam.outP])
+  have p2 := piAt (Γ := G) (d := 2) (A := outP q2) (NatWitnessOutParam.outChecked op q2) p1
+    (by familyImaxFact)
+    (by simp [Expr.fvb,Example.bind,A,B,Cout,fieldOut,atOut,F,apps,outP,NatWitnessOutParam.outP])
+    (by simp [Expr.lbr,Example.bind,A,B,Cout,fieldOut,atOut,F,apps,outP,NatWitnessOutParam.outP])
+    (by simp [Example.plug,Example.bind,A,B,Cout,fieldOut,atOut,F,apps,outP,NatWitnessOutParam.outP])
+    (by simp [Expr.lbr,Example.bind,A,B,Cout,fieldOut,atOut,F,apps,outP,NatWitnessOutParam.outP])
+  have p3 := piAt (Γ := G) (d := 1) (A := .sort (S q1)) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) p2
+    (by familyImaxFact) (by decide) (by decide) rfl rfl
+  exact ⟨_,_,piAt (Γ := G) (d := 0) (A := .sort (S q0)) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) p3
+    (by familyImaxFact) (by decide) (by decide) rfl rfl,.inl rfl⟩
+
+
+local macro "hmLamScope" : tactic => `(tactic|
+  simp [Example.agrees,Example.bind,N,A,B,Cc,Cout,F,atOut,fieldOut,apps,outP,NatWitnessOutParam.outP,Expr.lbr,S])
+
+private theorem projChecked {G : Context} (op : NatWitnessOutParam.Slots G) (s : Slots G) :
+    Core.Check G.1 G.2 projValue projType := by
+  open EqualityElimination in
+  have l4 := lamCheck (Γ := G) (D := atOut q0 q1 q2) (d := 3) (b := .proj 87 0 (.bvar 0)) (T := fieldOut q0 q1 q2)
+    (l := mx q0 q1 q2) (typeAtOut s.former) (typeProjection s op s.former) (by decide) ⟨rfl,rfl⟩ (by hmLamScope) (by decide)
+  open EqualityElimination in
+  have l3 := lamCheck (Γ := G) (D := outP q2)
+    (b := .lam (.app (.app (.app (F q0 q1 q2) (A q0)) (B q1)) (.bvar 0)) (.proj 87 0 (.bvar 0)))
+    (T := .pi (atOut q0 q1 q2) (fieldOut q0 q1 q2)) (d := 2) (l := S (S q2))
+    (NatWitnessOutParam.outChecked op q2) l4 (by decide) ⟨rfl,rfl⟩ (by hmLamScope) (by decide)
+  open EqualityElimination in
+  have l2 := lamCheck (Γ := G) (D := .sort (S q1))
+    (b := .lam (outP q2) (.lam (.app (.app (.app (F q0 q1 q2) (A q0)) (.bvar 1)) (.bvar 0)) (.proj 87 0 (.bvar 0))))
+    (d := 1) (l := S (S q1)) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) l3 (by decide) ⟨rfl,rfl⟩ (by hmLamScope) (by decide)
+  exact EqualityElimination.lamCheck (Γ := G) (D := .sort (S q0))
+    (b := .lam (.sort (S q1)) (.lam (outP q2) (.lam (.app (.app (.app (F q0 q1 q2) (.bvar 2)) (.bvar 1)) (.bvar 0))
+      (.proj 87 0 (.bvar 0)))))
+    (d := 0) (l := S (S q0)) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) l2 (by decide) ⟨rfl,rfl⟩ (by hmLamScope) (by decide)
+
+theorem projStep {G : Context} {auth : Point → Prop} (op : NatWitnessOutParam.Slots G) (s : Slots G)
+    (fresh : Fresh G 90) (matched : auth projPoint) : PointStep auth G projPoint (publishPoint G projPoint) := by
+  obtain ⟨w,formed⟩ := projFormed op s
+  refine .admit fresh matched ⟨rfl,rfl,by decide⟩ w formed ?_ (fun _ h => nomatch h)
+  intro body h
+  obtain rfl := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by decide⟩,projType,projChecked op s,.inl rfl⟩
+
 end VLean.TermAdmission.NatWitnessHMul
