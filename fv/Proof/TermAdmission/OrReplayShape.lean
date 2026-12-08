@@ -102,6 +102,7 @@ end Read
 
 /-- The translated pins of Or at the slots of its admitted block. -/
 structure OrSource (b : Block) (m : Member) (inl inr : Constructor) (n : Names) (key : ConLeche.Name) : Prop where
+  members : b.members = [m]
   ctors : m.ctors = [inl,inr]
   arity : b.numUniverses = 0
   params : b.numParams = 2
@@ -514,8 +515,7 @@ theorem dropParams {xs ys : List Expr} {zs : List Expr} {n : Nat} (len : xs.leng
 
 /-- A recursive family certificate cannot admit Or: neither field mentions the family. -/
 theorem noRecursiveOr {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b : Block} {m : Member}
-    {inl inr : Constructor} (family : RecursiveMember roles ann before b m) (ident : OrIdentity b m inl inr)
-    (plain : ann m.former.index ≠ some 2) : False := by
+    {inl inr : Constructor} (family : RecursiveMember roles ann before b m) (ident : OrIdentity b m inl inr) : False := by
   obtain ⟨result,l,ps,is,pds,ids,minors,motiveDepth,majorDepth,shifted,terminal,motiveType,erasure,recursion,
     opening,elim,nm,ne,nr,anyEq,constructors,rec⟩ := family.shape
   have uni : universes b.numUniverses b.large.toNat = [] := by simp [universes,ident.universes]
@@ -564,5 +564,80 @@ theorem noRecursiveOr {roles : Roles} {ann : Nat → Option Nat} {before : Conte
   have := family.recursive
   rw [anyEq,flagL,flagR] at this
   exact Bool.noConfusion this
+
+/-! ## The translated shape -/
+
+/-- Everything an admitted canonical Or fixes, with the recursor and both equations translated. -/
+structure OrShape (b : Block) (m : Member) (inl inr : Constructor) (n : Names) (key : ConLeche.Name) : Prop where
+  recursor : m.recursor.name = m.former.name.str "rec"
+  recursive : b.recursive = false
+  large : b.large = false
+  indices : m.numIndices = 0
+  isK : m.isK = false
+  inlFields : inl.numFields = 1
+  inrFields : inr.numFields = 1
+  type : (m.recursor.translate n b.recFormals).type = recC key (n.constant inl.index) (n.constant inr.index)
+  inlBody : term (declarationNames n b.recFormals) id inl.rhs =
+    inlRuleC key (n.constant inl.index) (n.constant inr.index)
+  inrBody : term (declarationNames n b.recFormals) id inr.rhs =
+    inrRuleC key (n.constant inl.index) (n.constant inr.index)
+
+theorem translateRec (ps : List ConLeche.Name) (n : Names) (f l r : Nat) :
+    term (declarationNames n ps) id (recTypeAt f l r) = recC (n.constant f) (n.constant l) (n.constant r) ∧
+    term (declarationNames n ps) id (inlRhsAt f l r) = inlRuleC (n.constant f) (n.constant l) (n.constant r) ∧
+    term (declarationNames n ps) id (inrRhsAt f l r) = inrRuleC (n.constant f) (n.constant l) (n.constant r) := by
+  refine ⟨?_,?_,?_⟩ <;>
+    simp [recTypeAt,inlRhsAt,inrRhsAt,motTAt,inlMinorTAt,inrMinorTAt,orApp,prop,recC,inlRuleC,inrRuleC,
+      motC,inlMinorC,inrMinorC,corApp,cprop,term,level,declarationNames]
+
+theorem OrSource.finish {b m inl inr n key} (s : OrSource b m inl inr n key)
+    (recName : m.recursor.name = m.former.name.str "rec") (recursive : b.recursive = false)
+    {large : b.large = false} {indices : m.numIndices = 0} {isK : m.isK = false}
+    {fl : inl.numFields = 1} {fr : inr.numFields = 1}
+    (rt : m.recursor.type = recTypeAt m.former.index inl.index inr.index)
+    (rl : inl.rhs = inlRhsAt m.former.index inl.index inr.index)
+    (rr : inr.rhs = inrRhsAt m.former.index inl.index inr.index) : OrShape b m inl inr n key := by
+  obtain ⟨t,il,ir⟩ := translateRec (declarationNames n b.recFormals |> fun _ => b.recFormals) n m.former.index inl.index inr.index
+  rw [s.former] at t il ir
+  refine ⟨recName,recursive,large,indices,isK,fl,fr,?_,?_,?_⟩
+  · change term (declarationNames n b.recFormals) id m.recursor.type = _
+    rw [rt]; exact t
+  · rw [rl]; exact il
+  · rw [rr]; exact ir
+
+theorem orOfStep {roles : Roles} {ann : Nat → Option Nat} {before after : Context} {b : Block} {m : Member}
+    {inl inr : Constructor} {n : Names} {key : ConLeche.Name}
+    (step : FamilyStep roles ann before b after) (s : OrSource b m inl inr n key)
+    (inj : Function.Injective n.constant) : OrShape b m inl inr n key := by
+  have ident := s.identity inj
+  cases step with
+  | nonrecursive m' family _ _ recName _ _ =>
+    have same : m' = m := List.singleton_inj.mp (family.single.symm.trans s.members)
+    subst m'
+    obtain ⟨large,indices,isK,fl,fr,rt,rl,rr⟩ := orShape family ident
+    exact s.finish recName family.nonrecursive (large := large) (indices := indices) (isK := isK)
+      (fl := fl) (fr := fr) rt rl rr
+  | empty m' family _ _ _ _ =>
+    have same : m' = m := List.singleton_inj.mp (family.single.symm.trans s.members)
+    subst m'
+    have h := family.noConstructors
+    rw [s.ctors] at h
+    contradiction
+  | direct m' family _ _ _ _ =>
+    have h := family.noParams
+    rw [s.params] at h
+    contradiction
+  | directRecursive m' family _ _ _ _ =>
+    have h := family.noParams
+    rw [s.params] at h
+    contradiction
+  | «mutual» _ family _ _ _ _ _ =>
+    have h := family.several
+    rw [s.members] at h
+    simp at h
+  | recursive m' family _ _ _ _ _ =>
+    have same : m' = m := List.singleton_inj.mp (family.single.symm.trans s.members)
+    subst m'
+    exact (noRecursiveOr family ident).elim
 
 end VLean.TermAdmission.ReservedOrShape
