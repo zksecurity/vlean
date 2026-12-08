@@ -253,6 +253,177 @@ theorem seedsB_sound (E : Entries before.1 G)
     exact seedB_sound (walkCfg roles p src w G) E.nat E.str headsF (RelaxedRows roles src p w) hr
       (rowsGateB_sound roles p src w G E headsR this)
 
+/-! ## The generated family and the stream -/
+
+def generatedTypesB : Bool :=
+  (shape p w.sort).recs.zipIdx.all fun (rc, r) =>
+    match w.read.recCls[r]?, w.gtys[r]? with
+    | some c, some t =>
+      rc.tgt == (w.gen.cls.getD c default).member.getD (shape p w.sort).k &&
+      rc.rP == w.gen.nP + w.gen.slots.length &&
+      rc.mI == rc.rP + (w.gen.cls.getD c default).nIdx &&
+      (match ConLeche.classGenRecTy w.gen c with | some t' => t' == t | none => false) &&
+      t.looseBVarsBounded 0 && !t.hasFvar && t.allLevelParamsDefined rc.cvR.levelParams &&
+      sortB G (ctorRecBundle roles src p) 0 t &&
+      compareAtB (ctorRecBundle roles src p).stage (ctorRecBundle roles src p).view
+        (ctorRecBundle roles src p).formals 0 rc.cvR.type t
+    | _, _ => false
+
+theorem generatedTypesB_sound (E : Entries before.1 G)
+    (heads : HeadSupport (ctorRecBundle roles src p).stage (ctorRecBundle roles src p).view)
+    (h : generatedTypesB roles p src w G = true) :
+    ∀ (r : Nat) rc c t, (shape p w.sort).recs[r]? = some rc → w.read.recCls[r]? = some c →
+      w.gtys[r]? = some t →
+      (rc.tgt = (w.gen.cls.getD c default).member.getD (shape p w.sort).k ∧
+        rc.rP = w.gen.nP + w.gen.slots.length ∧ rc.mI = rc.rP + (w.gen.cls.getD c default).nIdx) ∧
+      ConLeche.classGenRecTy w.gen c = some t ∧
+      t.looseBVarsBounded 0 = true ∧ t.hasFvar = false ∧
+      t.allLevelParamsDefined rc.cvR.levelParams = true ∧
+      (∃ u, (ctorRecBundle roles src p).infer before.1 0 t (.sort u)) ∧
+      (ctorRecBundle roles src p).compare 0 rc.cvR.type t := by
+  intro r rc c t hrc hc ht
+  have mem : (rc, r) ∈ (shape p w.sort).recs.zipIdx := List.mk_mem_zipIdx_iff_getElem?.mpr hrc
+  have := List.all_eq_true.mp h (rc, r) mem
+  simp only [hc, ht, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at this
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨c1, c2⟩, c3⟩, c4⟩, c5⟩, c6⟩, c7⟩, c8⟩, c9⟩ := this
+  cases hg : ConLeche.classGenRecTy w.gen c with
+  | none => simp [hg] at c4
+  | some t' =>
+    simp only [hg, beq_iff_eq] at c4
+    subst c4
+    exact ⟨⟨c1, c2, c3⟩, rfl, c5, c6, c7, sortB_sound G E heads c8, compareAtB_sound heads c9⟩
+
+def generatedRulesB : Bool :=
+  (shape p w.sort).recs.zipIdx.all fun (rc, r) =>
+    match w.read.recCls[r]?, w.gens[r]? with
+    | some c, some gens =>
+      (w.gen.ctors.getD c []).length == gens.length &&
+      (w.gen.ctors.getD c []).zipIdx.all fun (x, j) =>
+        match gens[j]? with
+        | some g =>
+          (ConLeche.classGenRule w.gen
+              (ConLeche.classRecOf w.read.recCls (generatedConsts (shape p w.sort).recs w.gtys))
+              (rc.cvR.levelParams.map .param) c x == some g) &&
+          g.looseBVarsBounded 0 && !g.hasFvar && g.allLevelParamsDefined rc.cvR.levelParams &&
+          (match g.stripLams (w.gen.nP + w.gen.slots.length + x.nF) with
+            | some (rbs, _) => rbs.all (resolvesAtB G.natSlot G.strSlot (ctorView src p))
+            | none => false) &&
+          (inferAtTypeG G.natSlot G.strSlot (rulesBundle roles src p w).stage (rulesBundle roles src p w).view
+            (rulesBundle roles src p w).formals G.nfuel G.ifuel 0 g).isSome
+        | none => false
+    | _, _ => false
+
+theorem generatedRulesB_sound (E : Entries before.1 G)
+    (heads : HeadSupport (rulesBundle roles src p w).stage (rulesBundle roles src p w).view)
+    (h : generatedRulesB roles p src w G = true) :
+    ∀ (r : Nat) rc c gens, (shape p w.sort).recs[r]? = some rc → w.read.recCls[r]? = some c →
+      w.gens[r]? = some gens →
+      (w.gen.ctors.getD c []).length = gens.length ∧
+      ∀ (j : Nat) x g, (w.gen.ctors.getD c [])[j]? = some x → gens[j]? = some g →
+        ConLeche.classGenRule w.gen
+            (ConLeche.classRecOf w.read.recCls (generatedConsts (shape p w.sort).recs w.gtys))
+            (rc.cvR.levelParams.map .param) c x = some g ∧
+        g.looseBVarsBounded 0 = true ∧ g.hasFvar = false ∧
+        g.allLevelParamsDefined rc.cvR.levelParams = true ∧
+        (∃ rbs body, g.stripLams (w.gen.nP + w.gen.slots.length + x.nF) = some (rbs, body) ∧
+          ∀ b ∈ rbs, ResolvesAt before.1 (ctorView src p) b) ∧
+        ∃ ty, (rulesBundle roles src p w).infer before.1 0 g ty := by
+  intro r rc c gens hrc hc hg
+  have mem : (rc, r) ∈ (shape p w.sort).recs.zipIdx := List.mk_mem_zipIdx_iff_getElem?.mpr hrc
+  have := List.all_eq_true.mp h (rc, r) mem
+  simp only [hc, hg, Bool.and_eq_true, beq_iff_eq] at this
+  refine ⟨this.1, fun j x g hx hgj => ?_⟩
+  have memx : (x, j) ∈ (w.gen.ctors.getD c []).zipIdx := List.mk_mem_zipIdx_iff_getElem?.mpr hx
+  have h2 := List.all_eq_true.mp this.2 (x, j) memx
+  simp only [hgj, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at h2
+  obtain ⟨⟨⟨⟨⟨e1, e2⟩, e3⟩, e4⟩, e5⟩, e6⟩ := h2
+  refine ⟨e1, e2, e3, e4, ?_, ?_⟩
+  · cases hs : g.stripLams (w.gen.nP + w.gen.slots.length + x.nF) with
+    | none => simp [hs] at e5
+    | some q =>
+      obtain ⟨rbs, body⟩ := q
+      simp only [hs] at e5
+      exact ⟨rbs, body, rfl, fun b hb => resolvesAtB_sound G.natSlot G.strSlot E.nat E.str _ b
+        (List.all_eq_true.mp e5 b hb)⟩
+  · cases hi : inferAtTypeG G.natSlot G.strSlot (rulesBundle roles src p w).stage (rulesBundle roles src p w).view
+        (rulesBundle roles src p w).formals G.nfuel G.ifuel 0 g with
+    | none => simp [hi] at e6
+    | some ty => exact ⟨ty, inferAtTypeG_sound G.natSlot G.strSlot E.nat E.str heads G.nfuel G.ifuel 0 g ty hi⟩
+
+def streamTypesB : Bool :=
+  (shape p w.sort).recs.zipIdx.all fun (rc, r) =>
+    match w.gtys[r]? with
+    | some t => rc.cvR.type == t ||
+        recTypeAtB G.natSlot G.strSlot (streamBundle roles src p w) G.nfuel G.tfuel rc.cvR.levelParams
+          (rc.mI + 1) rc.cvR.type t
+    | none => false
+
+theorem streamTypesB_sound (E : Entries before.1 G)
+    (heads : HeadSupport (streamBundle roles src p w).stage (streamBundle roles src p w).view)
+    (h : streamTypesB roles p src w G = true) :
+    ∀ (r : Nat) rc t, (shape p w.sort).recs[r]? = some rc → w.gtys[r]? = some t →
+      rc.cvR.type = t ∨
+        RecTypeAt before.1 (streamBundle roles src p w) rc.cvR.levelParams (rc.mI + 1) rc.cvR.type t := by
+  intro r rc t hrc ht
+  have mem : (rc, r) ∈ (shape p w.sort).recs.zipIdx := List.mk_mem_zipIdx_iff_getElem?.mpr hrc
+  have := List.all_eq_true.mp h (rc, r) mem
+  simp only [ht, Bool.or_eq_true, beq_iff_eq] at this
+  rcases this with e | e
+  · exact .inl e
+  · exact .inr (recTypeAtB_sound G.natSlot G.strSlot E.nat E.str heads G.nfuel G.tfuel e)
+
+def streamRulesB : Bool :=
+  (shape p w.sort).recs.zipIdx.all fun (rc, r) =>
+    match w.gens[r]? with
+    | some gens => rc.rules.length == gens.length && rc.rules.zipIdx.all fun (rule, j) =>
+        match gens[j]? with
+        | some g => rule.rhs == g ||
+            ruleAgreeAtB G.natSlot G.strSlot (streamBundle roles src p w) G.nfuel G.tfuel rc.cvR.levelParams rule.rhs g
+        | none => false
+    | none => false
+
+theorem streamRulesB_sound (E : Entries before.1 G)
+    (heads : HeadSupport (streamBundle roles src p w).stage (streamBundle roles src p w).view)
+    (h : streamRulesB roles p src w G = true) :
+    ∀ (r : Nat) rc gens, (shape p w.sort).recs[r]? = some rc → w.gens[r]? = some gens →
+      rc.rules.length = gens.length ∧
+      ∀ (j : Nat) rule g, rc.rules[j]? = some rule → gens[j]? = some g →
+        rule.rhs = g ∨ RuleAgreeAt before.1 (streamBundle roles src p w) rc.cvR.levelParams rule.rhs g := by
+  intro r rc gens hrc hg
+  have mem : (rc, r) ∈ (shape p w.sort).recs.zipIdx := List.mk_mem_zipIdx_iff_getElem?.mpr hrc
+  have := List.all_eq_true.mp h (rc, r) mem
+  simp only [hg, Bool.and_eq_true, beq_iff_eq] at this
+  refine ⟨this.1, fun j rule g hr hgj => ?_⟩
+  have memr : (rule, j) ∈ rc.rules.zipIdx := List.mk_mem_zipIdx_iff_getElem?.mpr hr
+  have h2 := List.all_eq_true.mp this.2 (rule, j) memr
+  simp only [hgj, Bool.or_eq_true, beq_iff_eq] at h2
+  rcases h2 with e | e
+  · exact .inl e
+  · exact .inr (ruleAgreeAtB_sound G.natSlot G.strSlot E.nat E.str heads G.nfuel G.tfuel e)
+
+def projectionsB : Bool := w.tables.all (projectionAtB G.natSlot G.strSlot (ctorView src p))
+
+theorem projectionsB_sound (E : Entries before.1 G) (h : projectionsB p src w G = true) :
+    ∀ t ∈ w.tables, ProjectionAt before.1 (ctorView src p) t :=
+  fun t ht => projectionAtB_sound G.natSlot G.strSlot E.nat E.str (List.all_eq_true.mp h t ht)
+
+variable (annotations : Nat → Option Nat)
+
+def iotaB : Bool :=
+  (shape p w.sort).recs.all fun rc => rc.rules.zipIdx.all fun (rl, i) =>
+    rulePartsAtB annotations G.iotaFuel
+      ((src.environment.pushDelta (ConLeche.blockConstants (shape p w.sort)) w.tables).find?)
+      rc.cvR rc.mI rc.rP i { rl with fire := ConLeche.recFire (shape p w.sort) rc }
+
+theorem iotaB_sound (h : iotaB p src w G annotations = true) :
+    ∀ rc ∈ (shape p w.sort).recs, ∀ (i : Nat) rl, rc.rules[i]? = some rl →
+      RulePartsAt annotations
+        ((src.environment.pushDelta (ConLeche.blockConstants (shape p w.sort)) w.tables).find?)
+        rc.cvR rc.mI rc.rP i { rl with fire := ConLeche.recFire (shape p w.sort) rc } := by
+  intro rc hrc i rl hi
+  have mem : (rl, i) ∈ rc.rules.zipIdx := List.mk_mem_zipIdx_iff_getElem?.mpr hi
+  exact rulePartsAtB_sound (List.all_eq_true.mp (List.all_eq_true.mp h rc hrc) (rl, i) mem)
+
 end Gates
 
 end VLean.FamilySoundness.NestedRelaxedGate
