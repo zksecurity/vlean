@@ -203,6 +203,40 @@ theorem bneCallChecked (s : BneSlots G) : Core.Check G.1 G.2 bneCall Bl := by
   exact appCheck (Γ := G) (A := Bl) (B := Bl) (fixedConst s.not rfl rfl rfl) c4 rfl (by decide)
     ⟨by decide,by decide⟩
 
+def bneInfer : Expr := .pi (.sort Su) (Example.bind 0 0 (.pi (NatWitnessBEq.atA u) (Example.bind 1 0
+  (.pi aα (Example.bind 2 0 (.pi aα (Example.bind 3 0 Bl)))))))
+
+theorem bneChecked (s : BneSlots G) : Core.Check G.1 G.2 dumpBneValue bneInfer := by
+  have b := bneCallChecked s
+  have l3 := lamBind (G := G) (d := 3) (D := aα) (e := bneCall) (T := Bl) (NatWitnessBEq.localA u) b (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,NatWitnessBEq.A,NatWitnessBEq.F,NatWitnessBEq.S,aα,Bl,NatWitnessBEq.atA,bneCall,Expr.fvb,Expr.lbr,aB,bB,iB,NatWitnessBoolOps.unaryType,BoolWitness.choice,apps]) (by simp [agrees,Example.bind,NatWitnessBEq.A,NatWitnessBEq.F,NatWitnessBEq.S,aα,Bl,NatWitnessBEq.atA,bneCall,Expr.fvb,Expr.lbr,aB,bB,iB,NatWitnessBoolOps.unaryType,BoolWitness.choice,apps]) rfl
+  have l2 := lamBind (G := G) (d := 2) (D := aα) (e := .lam aα (Example.bind 3 0 bneCall)) (T := .pi aα (Example.bind 3 0 Bl))
+    (NatWitnessBEq.localA u) l3 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,NatWitnessBEq.A,NatWitnessBEq.F,NatWitnessBEq.S,aα,Bl,NatWitnessBEq.atA,bneCall,Expr.fvb,Expr.lbr,aB,bB,iB,NatWitnessBoolOps.unaryType,BoolWitness.choice,apps]) (by simp [agrees,Example.bind,NatWitnessBEq.A,NatWitnessBEq.F,NatWitnessBEq.S,aα,Bl,NatWitnessBEq.atA,bneCall,Expr.fvb,Expr.lbr,aB,bB,iB,NatWitnessBoolOps.unaryType,BoolWitness.choice,apps]) rfl
+  have l1 := lamBind (G := G) (d := 1) (D := NatWitnessBEq.atA u) (e := .lam aα (Example.bind 2 0 (.lam aα (Example.bind 3 0 bneCall))))
+    (T := .pi aα (Example.bind 2 0 (.pi aα (Example.bind 3 0 Bl)))) (NatWitnessBEq.typeAtA s.beq.former u) l2 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,NatWitnessBEq.A,NatWitnessBEq.F,NatWitnessBEq.S,aα,Bl,NatWitnessBEq.atA,bneCall,Expr.fvb,Expr.lbr,aB,bB,iB,NatWitnessBoolOps.unaryType,BoolWitness.choice,apps]) (by simp [agrees,Example.bind,NatWitnessBEq.A,NatWitnessBEq.F,NatWitnessBEq.S,aα,Bl,NatWitnessBEq.atA,bneCall,Expr.fvb,Expr.lbr,aB,bB,iB,NatWitnessBoolOps.unaryType,BoolWitness.choice,apps]) rfl
+  exact lamBind (G := G) (d := 0) (D := .sort Su)
+    (e := .lam (NatWitnessBEq.atA u) (Example.bind 1 0 (.lam aα (Example.bind 2 0 (.lam aα (Example.bind 3 0 bneCall))))))
+    (T := .pi (NatWitnessBEq.atA u) (Example.bind 1 0 (.pi aα (Example.bind 2 0 (.pi aα (Example.bind 3 0 Bl))))))
+    (baseFull (.check_sort _ ⟨rfl,rfl⟩)) l1 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,NatWitnessBEq.A,NatWitnessBEq.F,NatWitnessBEq.S,aα,Bl,NatWitnessBEq.atA,bneCall,Expr.fvb,Expr.lbr,aB,bB,iB,NatWitnessBoolOps.unaryType,BoolWitness.choice,apps]) (by simp [agrees,Example.bind,NatWitnessBEq.A,NatWitnessBEq.F,NatWitnessBEq.S,aα,Bl,NatWitnessBEq.atA,bneCall,Expr.fvb,Expr.lbr,aB,bB,iB,NatWitnessBoolOps.unaryType,BoolWitness.choice,apps]) rfl
+
+theorem bneFormed (s : BneSlots G) : ∃ k, HasSort G dumpBneType k := by
+  have bool : Core.Check G.1 G.2 Bl (.sort Natural.L) := fixedConst s.beq.bool rfl rfl rfl
+  have c3 := piAt (Γ := G) (d := 3) (A := aα) (B := Bl) (NatWitnessBEq.localA u) bool (by familyImaxFact)
+    (by decide) (by decide) rfl rfl
+  have c2 := piAt (Γ := G) (d := 2) (A := aα) (B := .pi aα Bl) (NatWitnessBEq.localA u) c3 (by familyImaxFact)
+    (by decide) (by decide) rfl rfl
+  have c1 := piAt (Γ := G) (d := 1) (A := NatWitnessBEq.atA u) (B := .pi aα (.pi aα Bl))
+    (NatWitnessBEq.typeAtA s.beq.former u) c2 (by familyImaxFact) (by decide) (by decide) rfl rfl
+  exact ⟨_,_,piAt (Γ := G) (d := 0) (A := .sort Su) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) c1 (by familyImaxFact)
+    (by decide) (by decide) rfl rfl,.inl rfl⟩
+
 end BneTyping
+
+theorem bneStep {G : Context} {auth : Point → Prop} (s : BneSlots G) (fresh : Fresh G 265)
+    (authentic : auth bnePoint) : PointStep auth G bnePoint (publishPoint G bnePoint) := by
+  obtain ⟨k,hk⟩ := bneFormed s
+  refine .admit fresh authentic ⟨rfl,rfl,by decide⟩ k hk ?_ (fun _ h => nomatch h)
+  intro v h
+  obtain rfl := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by decide⟩,_,bneChecked s,.inl rfl⟩
 
 end VLean.TermAdmission.NatWitnessBEqOps
