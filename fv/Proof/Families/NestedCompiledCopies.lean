@@ -1,4 +1,4 @@
-import Spec.Rules.Families.Nested
+import Proof.Legacy.Nested
 
 /-!
 Readback of `Certificate.compiled`. For the final auxiliary list `aux` of a nested certificate,

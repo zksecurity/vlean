@@ -1,3 +1,4 @@
+import Proof.Families.NestedRelaxedBounds
 import Proof.TermAdmission.PublicHistoryModel
 
 /-!
@@ -141,12 +142,13 @@ private theorem nestedBounds {ds Γ p} (h : Admits ds Γ) (seen : Declaration.ne
     exact ih ((List.mem_cons.mp seen).resolve_left (by intro eq; cases eq))
   | family _ _ _ _ _ ih =>
     exact ih ((List.mem_cons.mp seen).resolve_left (by intro eq; cases eq))
-  | nested _ _ _ _ _ step ih =>
+  | nested _ _ _ step ih =>
     rcases List.mem_cons.mp seen with eq | earlier
     · obtain rfl := Declaration.nested.inj eq
-      exact ⟨fun m hm => (step.formers m hm).2.1.2.2.1,
-        fun k hk => (step.constructors k hk).1.2.2.1,
-        fun r hr => ⟨(step.recursors r hr).1.2.2.1,fun item hi => ((step.recursors r hr).2.2 item hi).1.2.2.1⟩⟩
+      exact ⟨fun m hm => (FamilySoundness.NestedRelaxedBounds.formerSyntax step hm).2.2,
+        fun k hk => (FamilySoundness.NestedRelaxedBounds.constructorSyntax step hk).2.2,
+        fun r hr => ⟨(FamilySoundness.NestedRelaxedBounds.recursorSyntax step hr).1.2.2,
+          fun item hi => ((FamilySoundness.NestedRelaxedBounds.recursorSyntax step hr).2 item hi).2.2⟩⟩
     · exact ih earlier
 
 private theorem nestedTerm_rename {ds Γ} (h : Admits ds Γ) (n : Names)

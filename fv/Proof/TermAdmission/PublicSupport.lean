@@ -148,7 +148,7 @@ theorem pointSupported {ds Γ} (run : Admits ds Γ) {d : Point} (mem : Declarati
     · exact carry (ih old)
   | quotient _ _ _ ih => exact carry (ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h)))
   | family _ _ _ _ _ ih => exact carry (ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h)))
-  | nested _ _ _ _ _ _ ih => exact carry (ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h)))
+  | nested _ _ _ _ ih => exact carry (ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h)))
 
 theorem pointTypePublished {ds Γ} (run : Admits ds Γ) {p : Point}
     (mem : Declaration.point p ∈ ds) : ∃ q, Γ.1.constType p.index p.universes p.type q := by
@@ -171,7 +171,7 @@ theorem pointTypePublished {ds Γ} (run : Admits ds Γ) {p : Point}
     obtain ⟨q,h⟩ := ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h))
     rw [familyResult step]
     exact ⟨q,.inl h⟩
-  | nested _ _ _ _ _ step ih =>
+  | nested _ _ _ step ih =>
     obtain ⟨q,h⟩ := ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h))
     rw [step.publication]
     exact ⟨q,.inl (.inl h)⟩
@@ -195,7 +195,7 @@ theorem pointOrigin {ds Γ} (run : Admits ds Γ) {p : Point}
   | family _ _ _ _ _ ih =>
     obtain ⟨ps,g,g',suf,history,point⟩ := ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h))
     exact ⟨ps,g,g',suf.trans (List.suffix_cons _ _),history,point⟩
-  | nested _ _ _ _ _ _ ih =>
+  | nested _ _ _ _ ih =>
     obtain ⟨ps,g,g',suf,history,point⟩ := ih ((List.mem_cons.mp mem).resolve_left (by intro h; cases h))
     exact ⟨ps,g,g',suf.trans (List.suffix_cons _ _),history,point⟩
 

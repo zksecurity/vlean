@@ -1,3 +1,4 @@
+import Proof.Legacy.Nested
 import Proof.Families.NestedPublicHeads
 import Proof.Families.NestedPublicLookups
 

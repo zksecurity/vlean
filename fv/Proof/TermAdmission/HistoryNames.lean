@@ -25,9 +25,9 @@ theorem namesDistinct {xs Γ} (h : Admits xs Γ) : ((historyEntries xs).map Prod
   | family _ _ names _ step ih =>
     exact cons names
       (by simpa [Declaration.constants,List.map_map,Function.comp_def] using familyNamesDistinct step) ih
-  | nested _ _ names _ _ step ih =>
+  | nested _ names _ step ih =>
     exact cons names (by simpa [Declaration.constants,List.map_map,Function.comp_def]
-      using step.publicNamesDistinct) ih
+      using step.names) ih
 
 private theorem typeAtPublish {Γ : Context} {j ar t v k prim eager elim sp qp i} :
     HasType (publish Γ j ar t v k prim eager elim sp qp) i ↔ HasType Γ i ∨ i = j := by
@@ -71,7 +71,7 @@ theorem typeInHistory {xs Γ} (h : Admits xs Γ) (i : Nat) :
     simp only [typeAtFamily,join,ih]
     simp only [Declaration.constants,List.mem_map,Prod.mk.injEq]
     grind
-  | @nested prior after p c shadow layout aux _ _ _ _ _ step ih =>
+  | @nested prior before after p src w _ _ _ step ih =>
     rw [step.publication,nestedType,join]
     refine or_congr ih ?_
     simp only [Declaration.constants,List.mem_map,Prod.mk.injEq]
@@ -112,12 +112,9 @@ theorem indicesDistinct {xs Γ} (h : Admits xs Γ) : ((historyEntries xs).map Pr
     simp only [Declaration.constants,List.map_map,Function.comp_def]
     cases step <;> assumption
 
-  | @nested prior after p c shadow layout aux prev _ _ _ _ step ih =>
+  | @nested prior before after p src w prev _ _ step ih =>
     apply cons prev (by rintro _ h; obtain ⟨v,hv,rfl⟩ := List.mem_map.mp h; exact nestedFresh step hv) _ ih
-    have ids : ((p.original.entries.map (·.constant.index) ++ p.auxiliary.map (·.constant.index)) ++
-        c.hidden).Nodup := by simpa only [List.append_assoc] using step.fresh.1
-    simpa only [Declaration.constants,Nested.PublicBlock.constants,List.map_append,List.map_map,Function.comp_def]
-      using (List.nodup_append.mp ids).1
+    simpa only [Declaration.constants,List.map_map,Function.comp_def] using step.fresh.1
 
 theorem lookupOfMem {K X : Type} [BEq K] [LawfulBEq K]
     {entries : List (K × X)} (distinct : (entries.map Prod.fst).Nodup)
@@ -279,7 +276,7 @@ theorem canonicalProtected {xs Γ} (h : Admits xs Γ) {i key}
       rintro _ m
       obtain ⟨entry,he,rfl⟩ := List.mem_map.mp m
       exact fresh entry he
-  | @nested prior after p c shadow layout aux prev _ _ _ _ step ih =>
+  | @nested prior before after p src w prev _ _ step ih =>
     intro unprotected mem
     rcases List.mem_append.mp mem with now | old
     · obtain ⟨v,hv,eq⟩ := List.mem_map.mp now
@@ -340,7 +337,7 @@ theorem canonicalSuffix {xs past Γ} (h : Admits xs Γ) (suffix : past <:+ xs)
       rintro _ h
       obtain ⟨e,he,rfl⟩ := List.mem_map.mp h
       exact fresh e he
-  | nested prev _ _ _ _ step ih =>
+  | nested prev _ _ step ih =>
     rcases List.suffix_cons_iff.mp suffix with rfl | earlier
     · exact hit
     · apply canonicalEarlier prev _ (ih earlier)
@@ -380,7 +377,7 @@ theorem canonicalAtPublished {xs past Γ} (h : Admits xs Γ) (suffix : past <:+ 
     · rfl
     · refine (one prev earlier ?_).trans (ih earlier)
       rintro _ h; obtain ⟨e,he,rfl⟩ := List.mem_map.mp h; exact fresh e he
-  | nested prev _ _ _ _ step ih =>
+  | nested prev _ _ step ih =>
     rcases List.suffix_cons_iff.mp suffix with rfl | earlier
     · rfl
     · refine (one prev earlier ?_).trans (ih earlier)

@@ -1,4 +1,4 @@
-import Spec.Rules.Families.NestedAgreement
+import Proof.Legacy.NestedAgreement
 import Spec.CoreSoundness.Translation
 import Proof.Families.NestedClassAgreement
 

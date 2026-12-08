@@ -68,12 +68,12 @@ theorem family_entries_nodup {roles ann before b after} (step : FamilyStep roles
     (b.entries.map (·.constant.index)).Nodup := by
   cases step <;> assumption
 
-theorem nested_entries_nodup {roles ann c p shadow layout aux after}
-    (step : Certificate roles ann c p shadow layout aux after) :
+theorem nested_entries_nodup {roles ann groups before p src w after}
+    (step : PublicCheck.RelaxedCertificate roles ann groups before p src w after) :
     (p.original.entries.map (·.constant.index)).Nodup := by
-  have ids : ((p.original.entries.map (·.constant.index) ++ p.auxiliary.map (·.constant.index)) ++
-      c.hidden).Nodup := by simpa only [List.append_assoc] using step.fresh.1
-  exact (List.nodup_append.mp (List.nodup_append.mp ids).1).1
+  have ids : (p.original.entries.map (·.constant.index) ++ p.auxiliary.map (·.constant.index)).Nodup := by
+    simpa only [PublicBlock.constants,List.map_append,List.map_map,Function.comp_def] using step.fresh.1
+  exact (List.nodup_append.mp ids).1
 
 /-- What a reachable context says about constructor data. -/
 def CtorOK (xs : List Declaration) (Γ : Context) : Prop :=
@@ -145,14 +145,13 @@ theorem ctorOK_of_admits {xs : List Declaration} {Γ : Context} (h : Admits xs �
       rcases List.mem_cons.mp hp with he | hp
       · exact nomatch he
       · exact hold _ _ _ _ (ih.2.2 p hp m hm d hd q)
-  | @nested prior after p c shadow layout aux prev sources names priv auth step ih =>
+  | @nested prior before after p src w prev names unprotected step ih =>
     have own := (owned prev).1
     have hres := step.publication
     subst hres
-    obtain ⟨hf, hb, hold⟩ := ctorOK_block (Γ' := p.published (markPrivate c.before c.hidden)
+    obtain ⟨hf, hb, hold⟩ := ctorOK_block (Γ' := p.published before
       (Reserved.roles (canonical prior))) p.original ih own
-      (fun e he => (step.fresh.2 _ (by simp only [List.mem_append]; exact .inl (.inl
-        (List.mem_map_of_mem he)))).2)
+      (fun e he => nestedFresh step (List.mem_append_left _ (List.mem_map_of_mem he)))
       (nested_entries_nodup step) (fun k np nf q => Iff.rfl)
     refine ⟨hf, ?_, ?_⟩
     · intro b' hb' m hm d hd q

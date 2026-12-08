@@ -55,7 +55,7 @@ private theorem familyBounds {ds Γ b} (h : Admits ds Γ) (seen : Declaration.fa
     · obtain rfl := Declaration.family.inj eq
       exact familyBoundsOfStep step
     · exact ih earlier
-  | nested _ _ _ _ _ _ ih =>
+  | nested _ _ _ _ ih =>
     exact ih ((List.mem_cons.mp seen).resolve_left (by intro eq; cases eq))
 
 private theorem familyEntryName {ds Γ b} (h : Admits ds Γ) (n : Names)

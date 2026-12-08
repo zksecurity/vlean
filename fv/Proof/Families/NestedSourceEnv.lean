@@ -1,3 +1,4 @@
+import Proof.Families.NestedRelaxedBounds
 import Proof.Families.NestedSourceView
 import Proof.Families.NestedWalkContexts
 import Proof.Families.NestedPublicLookups
@@ -272,7 +273,7 @@ theorem history_ok (n0 : Names) {ds : List Declaration} {Γ : Context} (h : Admi
       have cl := familyTypes step e he
       exact entryRecord_ok n0 b ⟨⟨0, published_entry he⟩, cl.2.2, cl.1⟩
     · exact (ih ci old).mono (fun _ _ _ _ h => published_le _ _ _ _ h)
-  | @nested prior after p c shadow layout aux previous sources names priv auth step ih =>
+  | @nested prior before after p src w previous names unprotected step ih =>
     intro ci hci
     have hci : ci ∈ declRecords n0 (.nested p) ++ sourceRecords n0 prior := by
       simpa [sourceRecords, List.flatMap_cons] using hci
@@ -284,23 +285,12 @@ theorem history_ok (n0 : Names) {ds : List Declaration} {Γ : Context} (h : Admi
         refine entryRecord_ok n0 p.original ⟨⟨0, ?_⟩, ?_⟩
         · exact (FamilySoundness.NestedPublicLookups.published_constType p _ _ _ _ _ _).mpr
             (Or.inr (Or.inl ⟨e, he, rfl, rfl, rfl⟩))
-        · have hb : ∀ e ∈ p.original.entries,
-              exprLpb e.constant.type ≤ e.universes ∧ e.constant.type.fvb = 0 := by
-            intro e he
-            rcases entry_cases he with ⟨i, m, hm, rfl⟩ | ⟨i, j, m, k, hm, hk, rfl⟩ | ⟨i, m, hm, rfl⟩
-            · have := (step.formers m (List.mem_of_getElem? hm)).2.1
-              exact ⟨this.2.2.1, this.2.1⟩
-            · have := (step.constructors _ (ctor_constructors hm hk)).1
-              exact ⟨this.2.2.1, this.2.1⟩
-            · have := (step.recursors ⟨m.recursor, m.numIndices, m.ctors.map fun k => ⟨k.index, k.numFields, k.rhs⟩⟩
-                (List.mem_append_left _ (List.mem_map.mpr ⟨m, List.mem_of_getElem? hm, rfl⟩))).1
-              exact ⟨this.2.2.1, this.2.1⟩
-          exact hb e he
+        · exact NestedRelaxedBounds.entryBounds step he
       · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp aux'
-        have syn := ((step.recursors a (List.mem_append_right _ ha)).1)
+        have syn := (step.bounds.2 a (List.mem_append_right _ ha)).1
         exact ⟨a.constant.index, _, a.constant.type, 0, rfl,
           (FamilySoundness.NestedPublicLookups.published_constType p _ _ _ _ _ _).mpr
-            (Or.inr (Or.inr ⟨a, ha, rfl, rfl, rfl⟩)), syn.2.2.1, syn.2.1⟩
+            (Or.inr (Or.inr ⟨a, ha, rfl, rfl, rfl⟩)), syn.2.2, syn.2.1⟩
     · exact (ih ci old).mono fun c u t q h =>
         (FamilySoundness.NestedPublicLookups.published_constType p _ _ _ _ _ _).mpr (Or.inl h)
 

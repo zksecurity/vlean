@@ -1,4 +1,5 @@
 import Spec.TermAdmission.Admitted
+import Proof.Legacy.Nested
 import Proof.TermAdmission.OwnershipBase
 import Proof.TermAdmission.RelaxedOwnership
 
@@ -77,18 +78,11 @@ private theorem pointPins {Γ : Context} (prev : FreshPins Γ) {i ar t v k prim 
     FreshPins (publish Γ i ar t v k prim eager elim sp qp) :=
   fun c h => prev c (fun _ _ _ old => h _ _ _ (.inl old))
 
-theorem nestedFresh {roles ann c p shadow layout aux after}
-    (step : Certificate roles ann c p shadow layout aux after)
-    {v : Constant} (hv : v ∈ p.constants) : Fresh c.before v.index := by
-  have hit : v.index ∈ (p.original.entries.map (·.constant.index) ++
-      p.auxiliary.map (·.constant.index)) ++ c.hidden := by
-    rcases List.mem_append.mp hv with h | h
-    · obtain ⟨e,he,rfl⟩ := List.mem_map.mp h
-      exact List.mem_append_left _ (List.mem_append_left _ (List.mem_map_of_mem he))
-    · obtain ⟨r,hr,rfl⟩ := List.mem_map.mp h
-      exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hr))
+theorem nestedFresh {roles ann groups before p src w after}
+    (step : PublicCheck.RelaxedCertificate roles ann groups before p src w after)
+    {v : Constant} (hv : v ∈ p.constants) : Fresh before v.index := by
   intro u t q
-  exact (step.fresh.2 _ (by simpa only [List.append_assoc] using hit)).2 u t q
+  exact (step.fresh.2 v hv).2 u t q
 
 private theorem nestedOwners {roles ann c p shadow layout aux after}
     (step : Certificate roles ann c p shadow layout aux after)
@@ -168,7 +162,7 @@ theorem owned {xs : List Declaration} {Γ : Context} (h : Admits xs Γ) : Owners
   | family _ _ _ _ step ih =>
     rw [familyResult step]
     exact ⟨familyOwners ih.1 _ _,familyPins ih.2⟩
-  | nested _ _ _ _ _ step ih =>
-    exact ⟨nestedOwners step ih.1, step.publication.symm ▸ nestedPins ih.2⟩
+  | nested _ _ _ step ih =>
+    exact RelaxedOwnership.relaxedOwned step ih
 
 end VLean.TermAdmission

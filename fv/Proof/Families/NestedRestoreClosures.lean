@@ -1,6 +1,6 @@
 import Proof.Families.NestedGeneratedRule
 import Proof.Families.Binders
-import Spec.Rules.Families.Nested
+import Proof.Legacy.Nested
 import Proof.Families.RuleBinders
 import Proof.Families.Close
 import Proof.Families.NestedCompilerHeads

@@ -1,4 +1,4 @@
-import Spec.Rules.Families.NestedAgreement
+import Proof.Legacy.NestedAgreement
 import Proof.CoreSoundness.Substitution
 import Proof.Families.RuleBinders
 import ConLeche.Verify.InstList

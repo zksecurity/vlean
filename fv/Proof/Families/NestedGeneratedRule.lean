@@ -1,6 +1,6 @@
 import Proof.Families.NestedErasure
 import Proof.CoreSoundness.Substitution
-import Spec.Rules.Families.Nested
+import Proof.Legacy.Nested
 import ConLeche.Kernel.Inductives.GenRec
 import ConLeche.Model.Inductives.GenRuleSyn
 

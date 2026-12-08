@@ -1,4 +1,4 @@
-import Spec.Rules.Families.NestedAgreement
+import Proof.Legacy.NestedAgreement
 import Proof.Families.NestedK53
 
 set_option autoImplicit false
