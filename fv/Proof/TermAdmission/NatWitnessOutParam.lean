@@ -98,4 +98,15 @@ theorem outChecked {G : Context} (s : Slots G) (w : Level) :
   exact appCheck (Γ := G) (A := .sort (.succ (.succ w))) (B := .sort (.succ (.succ w))) hc
     (baseFull (.check_sort _ ⟨rfl,rfl⟩)) rfl (by simp [Expr.lbr]) ⟨rfl,rfl⟩
 
+
+theorem Slots.point {G : Context} (s : Slots G) {p : Point} (off : p.index ≠ 81) :
+    Slots (publishPoint G p) := by
+  refine ⟨.inl s.type,.inl s.value,?_,?_⟩
+  · simp only [publishPoint,publish]
+    rw [if_neg (Ne.symm off)]
+    exact s.cls
+  · simp only [publishPoint,publish]
+    rw [if_neg (Ne.symm off)]
+    exact s.elim
+
 end VLean.TermAdmission.NatWitnessOutParam
