@@ -2,7 +2,7 @@
    subtraction history with canonical Boolean reflection and the exported
    dependent conditional. The only object-language axiom in this prefix
    supplies the proof of Decidable.reflects_decide. -/
-import Proof.TermAdmission.NatSubWitness
+import Proof.TermAdmission.NatDivisionAddPrefix
 import Proof.TermAdmission.NatReflectsReduction
 import Proof.TermAdmission.NatReflectsDecideWitness
 import Proof.TermAdmission.NatWitnessTrueFamily
@@ -20,8 +20,8 @@ open NatReflectsReduction (BoolColumns DeltaReads)
 local macro "keepRead" : tactic => `(tactic| repeat' first | assumption | apply Or.inl)
 private abbrev boolBlock := NatBleWitness.boolBlock
 private abbrev boolEntries := boolBlock.entries
-abbrev boolPrior := .family boolBlock :: NatSubWitness.subPrior
-abbrev boolContext := published (Reserved.roles (canonical NatSubWitness.subPrior)) NatSubWitness.subContext boolBlock
+abbrev boolPrior := .family boolBlock :: NatDivAddPrefix.addPrior
+abbrev boolContext := published (Reserved.roles (canonical NatDivAddPrefix.addPrior)) NatDivAddPrefix.addContext boolBlock
 private abbrev bs := BoolWitness.exampleMember true
 private abbrev low := BoolWitness.exampleLeft true
 private abbrev high := BoolWitness.exampleRight true
@@ -29,12 +29,12 @@ private abbrev entries₁ : List Entry :=
   [⟨bs.former,.former 0,0⟩,⟨low.toConstant,.ctor 0 0,0⟩,⟨high.toConstant,.ctor 0 1,0⟩,⟨bs.recursor,.recursor 0,1⟩]
 
 theorem reachesBool : Admits boolPrior boolContext := by
-  refine .family NatSubWitness.reachesSub ?_ ?_ (fun _ _ _ => by decide)
+  refine .family NatDivAddPrefix.reachesAdd ?_ ?_ (fun _ _ _ => by decide)
     (BoolWitness.exampleDirectAdmission true _ _ _)
   · intro e he
     change e ∈ entries₁ at he
     simp only [List.mem_cons,List.mem_nil_iff,or_false] at he
-    rcases he with rfl | rfl | rfl | rfl <;> exact freshIndex NatSubWitness.reachesSub (by decide)
+    rcases he with rfl | rfl | rfl | rfl <;> exact freshIndex NatDivAddPrefix.reachesAdd (by decide)
   · apply freshFamilyNames
     intro e he
     change e ∈ entries₁ at he
