@@ -2,15 +2,12 @@ import Proof.Families.NestedRoseShadowCheck
 import Proof.Families.NestedRoseRestore
 import Proof.Families.NestedRosePublicModel
 import Proof.Families.NestedPublicBridge
+import Proof.Families.NestedRoseBase
 
 set_option autoImplicit false
 namespace VLean.FamilySoundness.NestedRose
 open Core Core.Families Core.Families.Nested Core.Admission
 
-abbrev listBlock := VLean.TermAdmission.UserListElimination.block
-abbrev history := [Declaration.family listBlock]
-abbrev actualRoles := Reserved.roles (canonical history)
-abbrev actualAnnotations := Reserved.annotations (canonical history)
 def after : Context := block.published (markPrivate compiler.before compiler.hidden) actualRoles
 abbrev typedStage := block.staged (shadowChecking compiler shadow) actualRoles
 

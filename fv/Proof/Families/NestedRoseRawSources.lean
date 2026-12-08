@@ -1,4 +1,5 @@
-import Proof.Families.NestedRoseAdmission
+import Proof.Families.NestedRoseBase
+import Proof.Families.NestedRoseData
 import Spec.Rules.Families.NestedPublicRelaxedCertificate
 
 /-!
