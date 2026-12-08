@@ -11,6 +11,13 @@ audited `whnf` recording the calls whose input head is not a constant and whose 
 constant (possible container exposures), with the normal form's head looked up as a family.
 -/
 import Lean
+import Lake
+import Mathlib.Tactic.Primality.Cert
+import Mathlib.Tactic.Translate.Reorder
+import ProofWidgets.Data.Html.Basic
+import Aesop.Index.Basic
+import Aesop.Frontend.RuleExpr
+import Aesop.Script.UScriptToSScript
 import ConLeche.Kernel.CheckDecl
 import ConLeche.Kernel.Inductives.BlockTail
 
@@ -411,11 +418,129 @@ def kernelPilot (lenv : Lean.Environment) : IO Unit := do
                 IO.println s!"  audited whnf: calls {st.total}; changed {st.changed}; exposures {st.exposures}"
                 for line in st.events do IO.println s!"     {line}"
 
+/-! ## Phase `audit42`: a classified census of the changed `whnf` pairs -/
+
+structure ClassSt where
+  total : Nat := 0
+  changed : Nat := 0
+  /-- (input tag, normal-form tag, count, first example) -/
+  keys : List (String × String × Nat × String) := []
+
+abbrev ClassM := StateT ClassSt ConLeche.CheckM
+
+open ConLeche in
+def headKind (env : Env) (c : ConLeche.Name) : String :=
+  match env.find? c with
+  | some (.indInfo ..) => "family"
+  | some (.ctorInfo ..) => "ctor"
+  | some (.defnInfo ..) => "def"
+  | some (.recInfo ..) => "rec"
+  | some _ => "other"
+  | none => "unknown"
+
+open ConLeche in
+/-- Does the term mention one of the block's members anywhere (a recursive occurrence candidate)? -/
+def mentionsMember (members : List ConLeche.Name) : ConLeche.Expr → Bool
+  | .const c _ => members.contains c
+  | .app f a => mentionsMember members f || mentionsMember members a
+  | .lam t b | .forallE t b => mentionsMember members t || mentionsMember members b
+  | .letE t v b => mentionsMember members t || mentionsMember members v || mentionsMember members b
+  | .proj c _ e => members.contains c || mentionsMember members e
+  | .fvar _ t => mentionsMember members t
+  | _ => false
+
+open ConLeche in
+/-- Does the term mention a hole variable (the walk replaces the block's members by the free variables
+`lo ≤ i < hi`)? -/
+def mentionsHole (lo hi : Nat) : ConLeche.Expr → Bool
+  | .fvar i t => (lo ≤ i && i < hi) || mentionsHole lo hi t
+  | .app f a => mentionsHole lo hi f || mentionsHole lo hi a
+  | .lam t b | .forallE t b => mentionsHole lo hi t || mentionsHole lo hi b
+  | .letE t v b => mentionsHole lo hi t || mentionsHole lo hi v || mentionsHole lo hi b
+  | .proj _ _ e => mentionsHole lo hi e
+  | _ => false
+
+open ConLeche in
+def inTag (env : Env) (e : ConLeche.Expr) : String :=
+  match e with
+  | .forallE .. => "forall"
+  | _ =>
+    match e.getAppFn with
+    | .lam .. => "lambda"
+    | .letE .. => "let"
+    | .const c _ => s!"const-{headKind env c}"
+    | .fvar .. => "fvar"
+    | .proj .. => "proj"
+    | .sort .. => "sort"
+    | .lit .. => "lit"
+    | .forallE .. => "forall"
+    | _ => "other"
+
+open ConLeche in
+def nfTag (env : Env) (members : List ConLeche.Name) (e : ConLeche.Expr) : String :=
+  match e with
+  | .forallE .. => "forall"
+  | _ =>
+    match e.getAppFn with
+    | .const c _ => s!"const-{headKind env c}{if members.contains c then "-member" else ""}"
+    | .fvar .. => "fvar"
+    | .lam .. => "lambda"
+    | .sort .. => "sort"
+    | .lit .. => "lit"
+    | .proj .. => "proj"
+    | _ => "other"
+
+open ConLeche in
+def classOps (members : List ConLeche.Name) (lo hi : Nat) : CheckerOps ClassM where
+  inferType env d e := liftM ((pureOps .verified).inferType env d e)
+  whnf env d e := do
+    let nf ← liftM ((pureOps .verified).whnf env d e)
+    let chg := !(e == nf)
+    modify fun st => { st with total := st.total + 1, changed := st.changed + chg.toNat }
+    if chg then
+      let a := inTag env e ++ (if mentionsMember members e then "+member" else "") ++
+        (if mentionsHole lo hi e then "+hole" else "")
+      let b := nfTag env members nf ++ (if mentionsMember members nf then "+member" else "") ++
+        (if mentionsHole lo hi nf then "+hole" else "")
+      let ex := s!"depth {d}: {Scratch.short (Scratch.showE e) 200} => {Scratch.short (Scratch.showE nf) 160}"
+      modify fun st =>
+        match st.keys.find? (fun k => k.1 == a && k.2.1 == b) with
+        | some _ => { st with keys := st.keys.map fun k => if k.1 == a && k.2.1 == b then (k.1, k.2.1, k.2.2.1 + 1, k.2.2.2) else k }
+        | none => { st with keys := st.keys ++ [(a, b, 1, ex)] }
+    pure nf
+  ensureSort env d e := liftM ((pureOps .verified).ensureSort env d e)
+  isDefEq env d a b := liftM ((pureOps .verified).isDefEq env d a b)
+
+open ConLeche in
+def audit42 (lenv : Lean.Environment) (root : Lean.Name) : IO Unit := do
+  let (env, declaration) ← Scratch.prepare lenv root
+  let .indDecl block _ := declaration | throw (IO.userError "not an inductive block")
+  let members := block.filterMap fun ci => match ci with
+    | .indInfo cv _ => some cv.name
+    | _ => none
+  let verdict := match checkDecl .verified (pureOps .verified) [] env declaration with
+    | .ok _ => "accept"
+    | .error _ => "reject"
+  let .indDecl _ nP := declaration | throw (IO.userError "not an inductive block")
+  -- hole variables of the root walk: the block's members are the free variables nP ≤ i < nP + members
+  match (checkDecl .verified (classOps members nP (nP + members.length)) [] env declaration).run {} with
+  | .error e => IO.println s!"FAILED\t{root}\t{repr e}"
+  | .ok (_, st) =>
+    IO.println s!"SUMMARY\t{root}\t{verdict}\t{st.total}\t{st.changed}"
+    for (a, b, n, ex) in st.keys do
+      IO.println s!"KEY\t{root}\t{a}\t{b}\t{n}\t{ex}"
+
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let lenv ← getEnv
   match (← IO.getEnv "VLEAN_PILOT_PHASE") with
   | some "kernel" => kernelPilot lenv
+  | some "audit42" =>
+    let some rootText ← IO.getEnv "VLEAN_NESTED_DIAGNOSTIC_TARGET"
+      | throwError "set VLEAN_NESTED_DIAGNOSTIC_TARGET"
+    let some (root, _) := lenv.constants.toList.find? (fun entry => entry.1.toString == rootText)
+      | throwError "target {rootText} was not imported"
+    audit42 lenv root
   | _ =>
     let some rootText ← IO.getEnv "VLEAN_NESTED_DIAGNOSTIC_TARGET"
       | throwError "set VLEAN_NESTED_DIAGNOSTIC_TARGET"

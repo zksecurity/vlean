@@ -634,3 +634,49 @@ walk and selection components. Under the coordinator's instruction it
 is recorded here instead of delaying the soundness milestone. The
 protected-name guard above separately prevents surplus presentations
 from creating native roles under scoped names.
+
+## Containers hidden behind β, `let` and definitions
+
+A container whose constructor field hides its payload behind a β-redex, a `let` or a stored definition
+(`C α` with `mk : (fun X => List X) α → C α`, `let X := α; List X`, or `Wrap α` with `Wrap α := List α`),
+and a type `T` with `mk : C T → T`, were built as raw kernel declarations (no frontend
+normalization; `KernelParityPilot.lean`, phase `kernel`). Each container is accepted by the Lean
+kernel. The plain `List α` control is accepted for `T`, but **the kernel rejects `T` in all three hidden
+forms** ("arg #1 of '_nested.C_1.mk' contains a non valid occurrence of the datatypes being
+declared"): its nested-occurrence discovery is syntactic, and its positivity check then meets
+`List T` as a non-block inductive application. Con-leche's positivity walk normalizes each field
+with `ops.whnf`, so it exposes the container: `checkBlockPass` accepts all three, and `checkDecl` accepts
+each block with con-leche's own generated recursor records (`consBlockRecsT`'s). The divergence is on the
+accepting side and the field types are definitionally `List T`; whether the acceptance is
+semantically sound is not argued here. The same exposure is reported by the audited `whnf` (phase
+`kernel`): one pair per variant, `(fun X => List X) x0 ⇒ List x0`, `let X := x0; List X ⇒ List x0`,
+`Wrap x0 ⇒ List x0`.
+
+## All 42 blocks: which `whnf` calls change
+
+`KernelParityAudit42.ndjson` (`RunKernelParityAudit42.py`, phase `audit42`) runs the actual
+`checkDecl` of each of the 42 unchanged exports with an audited `whnf` and records every call whose
+normal form differs from its input, classified by the input head and the normal-form head, and whether
+either mentions a block member constant or a hole variable (`nP ≤ i < nP + members`). The count
+over-approximates the walk: it includes every `ops.whnf` call of the whole check (the walk's field
+normalization, `Positivity.lean:915`, is one of them). All 42 blocks are accepted; 744 calls, 31 change:
+
+* **2 β to a hole**: `Lean.Json` `(fun _ : String => x0) x3 ⇒ x0` and `Lean.PrefixTreeNode`
+  `(fun _ : x0 => x3) x6 ⇒ x3`. Input and normal form mention the hole; this is the `hole` rule's head
+  reduction.
+* **29 unfoldings of a stored definition** (input head a definition constant), none mentioning a block
+  member or a hole: 28 to a family application (aliases and wrappers such as
+  `Lean.SyntaxNodeKind ⇒ Lean.Name`, `Int.Internal.Linear.Var ⇒ Nat`, `Lake.MTime ⇒ IO.FS.SystemTime`,
+  `autoParam … ⇒ Eq …`, and the container-hiding `Lean.Widget.CodeWithInfos ⇒ TaggedText SubexprInfo`,
+  `Lean.Syntax.Term ⇒ TSyntax […]`, `Mathlib.Tactic.Translate.Permutation ⇒ List (Subtype …)`;
+  `LCNF.Alt` 10, `Cutsat.EqCnstr` 13, one each in `Syntax`, `MsgEmbed`, `RCasesPatt`, `ArgReorder`,
+  `BuildTrace`) and 1 to a `∀` (`ProofWidgets.Html`: `LazyEncodable Json ⇒ Π _ : RpcObjectStore, Id (Prod Json
+  RpcObjectStore)`). All are ordinary fields without a recursive occurrence.
+* **No β or `let` reduction exposes a container or a `∀`** (zero `lambda`/`let` ⇒ family or `∀` pairs in
+  the 42), and no unfolding yields a container or a `∀` that mentions the block.
+
+So over the 42, requiring the literal pre-head for `cont` (the field's own head is the container) and a
+syntactic `∀` for `pi`, with β/ζ for `hole`/`frameHole` and the definition chain only for ordinary
+leaves, discards none of the 42. Frame holes of nested classes lie beyond the hole range tested, so
+the evidence for an unfolding inside a frame is the absence of member and container mentions in the
+example inputs, not a range test.
