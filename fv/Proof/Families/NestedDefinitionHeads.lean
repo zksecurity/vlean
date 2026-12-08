@@ -1,4 +1,5 @@
 import Proof.Families.NestedSourceAvoid
+import Proof.Families.NestedGeneratedRecords
 
 /-!
 # The target names of the source table's definitions
@@ -171,9 +172,41 @@ theorem reserved_name_safe {name : ConLeche.Name}
       simp [ConLeche.natName, ConLeche.eagerReduceName, ConLeche.quotSoundName, ConLeche.quotName] at e
     · simp [ConLeche.natZeroName, ConLeche.natName, ConLeche.eagerReduceName, ConLeche.quotSoundName, ConLeche.quotName]
 
-/-- **A point's slot has a safe internal name.** -/
+/-- A `Nat` operation name is `Nat.succ` or one of the fourteen binary primitive names. -/
+theorem natOp_cases {c : ConLeche.Name} (h : NatOpName c) :
+    c = ConLeche.natSuccName ∨ binaryNames.idxOf? c ≠ none := by
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact Or.inl rfl
+  all_goals exact Or.inr (by decide)
+
+/-- **A generated point's name is safe** when its primitive class is zero: not a `Nat` operation
+(the binary primitives have a nonzero class, `Nat.succ` is no generated point) and not `Nat.zero`. -/
+theorem generated_name_safe {p : Point} {ty : ConLeche.ConstantVal → Bool} {h : Reserved.History}
+    (matched : Reserved.generatedPointMatches p ty h = true)
+    (nat : ((binaryNames.idxOf? p.name).map (· + 1)).getD 0 = 0) :
+    ¬ NatOpName p.name ∧ p.name ≠ ConLeche.natZeroName := by
+  have found : Reserved.generatedPoints.lookup p.name ≠ none := by
+    intro none
+    simp [Reserved.generatedPointMatches, none] at matched
+  have idx : binaryNames.idxOf? p.name = none := by
+    cases hi : binaryNames.idxOf? p.name with
+    | none => rfl
+    | some k => simp [hi] at nat
+  refine ⟨fun hn => ?_, fun hz => ?_⟩
+  · rcases natOp_cases hn with e | e
+    · apply found
+      have := VLean.FamilySoundness.NestedGeneratedRecords.generatedPoints_succ
+      rw [e]; simpa using this
+    · exact e idx
+  · apply found
+    have := VLean.FamilySoundness.NestedGeneratedRecords.generatedPoints_zero
+    rw [hz]; simpa using this
+
+/-- **A point's slot has a safe internal name**, for a point that is not a primitive: its published
+primitive class is zero. -/
 theorem point_name_safe {xs : List Declaration} {Γ₀ : Context} (full : Admits xs Γ₀)
-    {p : Point} (mem : Declaration.point p ∈ xs) (base : ConLeche.Env) :
+    {p : Point} (mem : Declaration.point p ∈ xs) (base : ConLeche.Env)
+    (nat : ((binaryNames.idxOf? p.name).map (· + 1)).getD 0 = 0) :
     ¬ NatOpName ((historyNames xs (base.consts.map (·.name))).constant p.index) ∧
       (historyNames xs (base.consts.map (·.name))).constant p.index ≠ ConLeche.natZeroName := by
   obtain ⟨s, t, eq⟩ := List.mem_iff_append.mp mem
@@ -185,23 +218,24 @@ theorem point_name_safe {xs : List Declaration} {Γ₀ : Context} (full : Admits
     simp only [canonical, Declaration.constants, List.lookup_cons_self] at hit
     simp only [Option.ite_none_right_eq_some, Option.some.injEq] at hit
     obtain ⟨matched, rfl⟩ := hit
-    obtain ⟨d', hd'⟩ : ∃ d', Reserved.record p.name = some d' := by
+    cases hr : Reserved.record p.name with
+    | some d' => exact reserved_name_safe (record_name_cases hr)
+    | none =>
       unfold Reserved.pointMatches at matched
-      cases hr : Reserved.record p.name with
-      | none => simp [hr] at matched
-      | some d' => exact ⟨d', rfl⟩
-    exact reserved_name_safe (record_name_cases hd')
+      simp only [hr] at matched
+      exact generated_name_safe matched nat
   · rw [eqn]
     exact ⟨not_natOp_num _ _, by simp [ConLeche.natZeroName, ConLeche.natName]⟩
 
-/-- **A `definition` slot of the prior history has a safe internal name** at the full history. -/
+/-- **A `definition` slot of the prior history has a safe internal name** at the full history, for a slot
+whose `natOpClass` column is zero (the guard of every source definition and alias entry). -/
 theorem definition_name_safe {xs prior : List Declaration} {Γ₀ Γ : Context} (full : Admits xs Γ₀)
     (suffix : prior <:+ xs) (previous : Admits prior Γ) (base : ConLeche.Env) {i : Nat}
-    (hk : Γ.1.kind i = .definition) :
+    (hk : Γ.1.kind i = .definition) (nat : Γ.1.natOpClass i = 0) :
     ¬ NatOpName ((historyNames xs (base.consts.map (·.name))).constant i) ∧
       (historyNames xs (base.consts.map (·.name))).constant i ≠ ConLeche.natZeroName := by
-  obtain ⟨p, mem, rfl⟩ := kind_definition_origin previous hk
-  exact point_name_safe full (suffix.subset mem) base
+  obtain ⟨p, mem, rfl, column⟩ := natOp_definition_origin previous hk
+  exact point_name_safe full (suffix.subset mem) base (column.symm.trans nat)
 
 section Source
 variable {xs prior : List Declaration} {Γ₀ before : Context} {groups : List SourceGroup}
@@ -216,8 +250,8 @@ theorem source_definition_names {e : PublicCheck.SourceEntry} (he : e ∈ src.en
       (historyNames xs (base.consts.map (·.name))).constant e.index ≠ ConLeche.natZeroName := by
   have valid := (src.valid e he).2.2
   rcases isDef with ⟨i, a, t, b, rfl⟩ | ⟨i, t, u, rfl⟩
-  · exact definition_name_safe full suffix previous base valid.2.1
-  · exact definition_name_safe full suffix previous base valid.1
+  · exact definition_name_safe full suffix previous base valid.2.1 valid.2.2.1
+  · exact definition_name_safe full suffix previous base valid.1 valid.2.1
 
 include full suffix previous in
 /-- **Every definition stored in the source table's environment is renamed to a safe name**: not a
