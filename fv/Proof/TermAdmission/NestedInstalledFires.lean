@@ -115,31 +115,31 @@ theorem rec_of_mem {n E₀ E p shape} (h : Installed n E₀ E p shape) {x : Recu
 
 /-- **The major-domain agreement of the published context**, from the old agreement, the install's
 reads and firing, and the exact plain major reading. The nested rules close from the accepted reads. -/
-theorem domain_agreement {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
+theorem domain_agreement {roles before hidden p after} {n : Names} {E₀ E : ConLeche.Env}
     {shape : ConLeche.BlockShape}
-    (cert : Certificate roles ann c p shadow layout aux after)
-    (old : Agreements c.before.1 c.before.2 n E₀) (owners : OwnersTyped c.before)
+    (cert : NestedPublication roles before hidden p after)
+    (old : Agreements before.1 before.2 n E₀) (owners : OwnersTyped before)
     (keep : Keeps E₀ E) (inst : Installed n E₀ E p shape) (plain : PlainMajor n E p) :
-    RecursorDomainAgreement (p.published (markPrivate c.before c.hidden) roles).1
-      (p.published (markPrivate c.before c.hidden) roles).2 n E := by
-  let B := markPrivate c.before c.hidden
+    RecursorDomainAgreement (p.published (markPrivate before hidden) roles).1
+      (p.published (markPrivate before hidden) roles).2 n E := by
+  let B := markPrivate before hidden
   refine ⟨?_⟩
   intro r k j nf rhs c' ord np fields q rp i rank cv ik rules cc count rl data item link ctor hr hc hrl
     us args major dom body lvls hus hlen hcl hres hfn
   rcases (FamilySoundness.NestedPublicLookups.published_recItem p B roles r j nf k rhs).mp item with
     item | ⟨x,hx,it,hit,hxr,-,hkk,-⟩
   · obtain ⟨hr0,hk0⟩ := owners.recItem r j nf k rhs item
-    have data' : c.before.1.recData r rp i rank := by
+    have data' : before.1.recData r rp i rank := by
       rcases (FamilySoundness.NestedPublicLookups.published_recData p B roles r rp i rank).mp data with
         h | ⟨x,hx,hidx,_⟩
       · exact h
       · exact absurd (hidx ▸ recursor_newIdx hx) (old_not_new cert hr0)
-    have link' : c.before.2.ctorOf k c' ord := by
+    have link' : before.2.ctorOf k c' ord := by
       rcases (FamilySoundness.NestedPublicLookups.published_ctorOf p B roles k c' ord).mp link with
         h | ⟨m,hm,d,hd,-,rfl⟩
       · exact h
       · exact absurd (ctor_newIdx hm (List.mem_of_getElem? hd)) (old_not_new cert hk0)
-    have ctor' : c.before.2.ctorData k np fields q := by
+    have ctor' : before.2.ctorData k np fields q := by
       rcases (FamilySoundness.NestedPublicLookups.published_ctorData p B roles k np fields q).mp ctor with
         h | ⟨m,hm,d,hd,hidx,_⟩
       · exact h
@@ -256,9 +256,9 @@ theorem universes_term (n : Names) (b : Block) :
       Nat.add_comm 1 i]
 
 /-- **The plain major reading**, from the literal majors of the public recursor types. -/
-theorem plain_of_majors {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
+theorem plain_of_majors {roles before hidden p after} {n : Names} {E₀ E : ConLeche.Env}
     {shape : ConLeche.BlockShape}
-    (cert : Certificate roles ann c p shadow layout aux after)
+    (cert : NestedPublication roles before hidden p after)
     (inst : Installed n E₀ E p shape) (majors : PublicMajors p) : PlainMajor n E p := by
   intro x hx cv mi rp ik rs hfind rl hrl hplain cvC np nf T hctor
   obtain ⟨rc, hrc, hcv, hmI, hrP, hrules, hfind'⟩ := rec_data inst hx

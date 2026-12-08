@@ -47,20 +47,20 @@ private theorem findDeltaOutside {E : Env} {L : List ConstantInfo} {key : ConLec
     exact fun eq => outside (eq ▸ List.mem_map_of_mem (List.mem_reverse.mp hc))
   simp [none,ConLeche.Env.find?]
 
-private theorem nestedUnpublished {prior Γ after p n} {E F : Env} {shape : BlockShape}
-    (prev : Admits prior Γ) (step : Admits (.nested p :: prior) after)
+private theorem nestedUnpublished {roles before hidden after p n} {E F : Env} {shape : BlockShape}
+    (pub : NestedAgreements.NestedPublication roles before hidden p after)
     (inj : ∀ i j, n.constant i = n.constant j → i = j)
     (hread : ConLeche.readBlock p.original.numParams (records p n) = .ok shape)
     (pushes : F = E.pushDelta (ConLeche.blockConstants shape)
       ((ConLeche.blockTables shape shape.members).getD [])) :
-    ∀ i, Fresh after i → Fresh Γ i ∧ F.find? (n.constant i) = E.find? (n.constant i) := by
+    ∀ i, Fresh after i → Fresh before i ∧ F.find? (n.constant i) = E.find? (n.constant i) := by
   intro i fresh
-  have old : Fresh Γ i := by
+  have look := FamilySoundness.NestedPublicLookups.published_constType p (markPrivate before hidden) roles i
+  have old : Fresh before i := by
     intro u t q typed
-    obtain ⟨nm,mem⟩ := (typeInHistory prev i).mp ⟨u,t,q,typed⟩
-    obtain ⟨v,A,r,has⟩ := (typeInHistory step i).mpr
-      ⟨nm,List.mem_append_right _ mem⟩
-    exact fresh v A r has
+    apply fresh u t q
+    rw [pub.publication]
+    exact (look u t q).mpr (.inl typed)
   refine ⟨old,?_⟩
   rw [pushes]
   apply findDeltaOutside
@@ -70,10 +70,17 @@ private theorem nestedUnpublished {prior Γ after p n} {E F : Env} {shape : Bloc
   rw [nestedRecordNames] at named
   obtain ⟨d,hd,dn⟩ := List.mem_map.mp named
   have ix := inj _ _ dn
-  have de : (d.index,d.name) ∈ (Declaration.nested p).constants := List.mem_map_of_mem hd
-  obtain ⟨v,A,r,has⟩ := (typeInHistory step i).mpr
-    ⟨d.name,List.mem_append_left _ (ix ▸ de)⟩
-  exact fresh v A r has
+  rcases List.mem_append.mp hd with hd | hd
+  · obtain ⟨e,he,rfl⟩ := List.mem_map.mp hd
+    subst ix
+    apply fresh e.universes e.constant.type 0
+    rw [pub.publication]
+    exact (look _ _ 0).mpr (.inr (.inl ⟨e,he,rfl,rfl,rfl⟩))
+  · obtain ⟨a,ha,rfl⟩ := List.mem_map.mp hd
+    subst ix
+    apply fresh _ a.constant.type 0
+    rw [pub.publication]
+    exact (look _ _ 0).mpr (.inr (.inr ⟨a,ha,rfl,rfl,rfl⟩))
 
 /-- A nested block with no protected names has no reserved roles. -/
 theorem rolesNone_of_unprotected {h : Reserved.History} {p : PublicBlock}
@@ -82,15 +89,23 @@ theorem rolesNone_of_unprotected {h : Reserved.History} {p : PublicBlock}
   fun _ _ => noReservedRoles (fun e' he' => unprotected e'.constant
     (List.mem_append_left _ (List.mem_map_of_mem he'))) _
 
+theorem formers_nodup {roles before hidden p after}
+    (pub : NestedAgreements.NestedPublication roles before hidden p after) :
+    (p.original.members.map (·.former.index)).Nodup := by
+  have h1 := (List.nodup_append.mp pub.indices).1
+  unfold Block.entries at h1
+  simp only [List.map_append] at h1
+  have := (List.nodup_append.mp (List.nodup_append.mp h1).1).1
+  rwa [VLean.Core.Families.Nested.formers_index] at this
+
 /-- Extend the complete history invariant by an accepted nested installation: its agreements are
-derived from the old agreements, the certificate, the installation, the public syntax readings
-of the block's metadata and majors, and the absence of reserved roles. -/
-theorem HistoryModel.nestedExtensionOfAccepted {V : Type _} [ConLeche.SetTheory V]
-    {prior after p n a base shape E roles ann c shadow layout aux}
-    (s : HistoryModel V prior c.before n a base)
-    (prev : Admits prior c.before) (step : Admits (.nested p :: prior) after)
-    (sources : c.sources = sourceGroups prior)
-    (cert : Certificate roles ann c p shadow layout aux after)
+derived from the old agreements, the public facts of the publication, the installation, the public
+syntax readings of the block's metadata and majors, and the absence of reserved roles. -/
+theorem HistoryModel.nestedExtensionOfPublication {V : Type _} [ConLeche.SetTheory V]
+    {prior after p n a base shape E roles before hidden}
+    (s : HistoryModel V prior before n a base)
+    (owners : OwnersTyped before) (arity : NestedAgreements.CtorArity before)
+    (pub : NestedAgreements.NestedPublication roles before hidden p after)
     (hread : ConLeche.readBlock p.original.numParams (records p n) = .ok shape)
     (parsed : ParsedNested p n shape)
     (accepted : ConLeche.checkDecl .verified (ConLeche.pureOps .verified) [] s.env
@@ -105,23 +120,23 @@ theorem HistoryModel.nestedExtensionOfAccepted {V : Type _} [ConLeche.SetTheory 
   have pushes := ConLeche.Cached.checkDecl_pushes accepted
   have fresh := ConLeche.Cached.checkDecl_fresh accepted
   simp only [ConLeche.declConstants,ConLeche.declTables,hread] at pushes fresh
-  have outside := nestedUnpublished prev step s.interprets.2.1 hread pushes
+  have outside := nestedUnpublished pub s.interprets.2.1 hread pushes
   obtain ⟨run,keep,stored,reads,fires,m,agree,_,cover,_⟩ :=
     nestedCompletion V accepted hread parsed s.model s.cover nat unreserved
   have tables := NestedAgreements.blockRun_tables (ConLeche.readBlock_declared hread) run
   have inst : NestedAgreements.Installed n s.env E p shape :=
     ⟨hread,VLean.FamilySoundness.NestedCheckedInstall.aligned hread parsed,pushes,tables,
-      s.interprets.2.1,cert.indices_nodup.1,
+      s.interprets.2.1,formers_nodup pub,
       VLean.FamilySoundness.NestedSyntacticReadings.parsed_nIdx hread readings,
       VLean.FamilySoundness.NestedSyntacticReadings.parsed_recursive hread parsed s.interprets.2.1 readings,
       fresh.1,
       ConLeche.Semantics.blockRun_envWF s.model.wf run,run,fires,
       VLean.FamilySoundness.NestedFireComparands.recReads_of_accepted accepted hread⟩
   have ag : Agreements after.1 after.2 n E :=
-    NestedAgreements.nested_agreements cert rolesNone s.agreements (owned prev).1
-      (NestedAgreements.ctorArity_admits prev) keep stored inst (NestedAgreements.rule_keys cert prev sources)
-      (NestedFires.fire_levels inst keep) (NestedFires.domain_agreement cert s.agreements (owned prev).1 keep inst
-        (NestedFires.plain_of_majors cert inst majors))
+    NestedAgreements.nested_agreements pub rolesNone s.agreements owners arity keep stored inst
+      pub.ruleKeys (NestedFires.fire_levels inst keep)
+      (NestedFires.domain_agreement pub s.agreements owners keep inst
+        (NestedFires.plain_of_majors pub inst majors))
   have old := keep.interprets agree s.references s.interprets
   refine ⟨⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,keep,agree⟩,
     stored,reads m.normalize⟩
@@ -153,13 +168,12 @@ theorem nestedRecordsUnreserved {xs final p} (hist : Admits xs final)
 
 /-- At the small basis the prefix supplies all three Nat records, and the
 common scoped allocator supplies the unreserved and pinned name facts. -/
-theorem SmallBasis.nestedExtensionOfAccepted {V : Type _} [ConLeche.SetTheory V]
-    {xs final prior after p a shape E roles ann c shadow layout aux}
+theorem SmallBasis.nestedExtensionOfPublication {V : Type _} [ConLeche.SetTheory V]
+    {xs final prior after p a shape E roles before hidden}
     (hist : Admits xs final) (suffix : (.nested p :: prior) <:+ xs)
-    (s : HistoryModel V prior c.before (basisNames xs) a SmallBasis.env)
-    (prev : Admits prior c.before) (step : Admits (.nested p :: prior) after)
-    (sources : c.sources = sourceGroups prior)
-    (cert : Certificate roles ann c p shadow layout aux after)
+    (s : HistoryModel V prior before (basisNames xs) a SmallBasis.env)
+    (owners : OwnersTyped before) (arity : NestedAgreements.CtorArity before)
+    (pub : NestedAgreements.NestedPublication roles before hidden p after)
     (basis : Keeps SmallBasis.env s.env)
     (hread : ConLeche.readBlock p.original.numParams
       (VLean.FamilySoundness.NestedPublicBridge.records p (basisNames xs)) = .ok shape)
@@ -170,7 +184,7 @@ theorem SmallBasis.nestedExtensionOfAccepted {V : Type _} [ConLeche.SetTheory V]
     (rolesNone : ∀ e ∈ p.original.entries, roles p.original e.position = none) :
     ∃ ex : s.Extension (.nested p :: prior) after,
       StoredNested (basisNames xs) ex.after.env p ∧ NestedIotaReads ex.after.model.normalize (basisNames xs) p :=
-  s.nestedExtensionOfAccepted prev step sources cert hread parsed accepted (natFactsOfKeeps basis)
+  s.nestedExtensionOfPublication owners arity pub hread parsed accepted (natFactsOfKeeps basis)
     (nestedRecordsUnreserved hist (suffix.subset (.head _)) _) readings majors rolesNone
     (fun _ _ found protectedName =>
       historyNamesOnPrefix hist suffix _ found (List.mem_append_left _ protectedName))

@@ -8,14 +8,11 @@ import Proof.TermAdmission.Ownership
 import Proof.Families.NestedCompilerHeads
 import Proof.Families.FinishTables
 import Proof.Families.StoredField
+import Proof.TermAdmission.NestedPublication
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.NestedAgreements
 open Core Core.Admission Core.Families Core.Families.Nested CoreSoundness
-
-/-- An index of an entry or an auxiliary recursor published by the block. -/
-def NewIdx (p : PublicBlock) (i : Nat) : Prop :=
-  (∃ e ∈ p.original.entries, e.constant.index = i) ∨ ∃ a ∈ p.auxiliary, a.constant.index = i
 
 theorem published_old_columns (p : PublicBlock) (B : Context) (roles : Roles) {i : Nat}
     (h : ¬NewIdx p i) :
@@ -83,14 +80,12 @@ theorem unique_of_nodup_map {α β : Type} (f : α → β) :
       exact absurd (by rw [← h]; exact List.mem_map_of_mem (f := f) hxL) nd.1
     · exact unique_of_nodup_map f L nd.2 x hxL y hyL h
 
-theorem id_facts {roles ann c p shadow layout aux after}
-    (cert : Certificate roles ann c p shadow layout aux after) :
+theorem id_facts {roles before hidden p after}
+    (cert : NestedPublication roles before hidden p after) :
     (p.original.entries.map (·.constant.index)).Nodup ∧
     (∀ a ∈ p.auxiliary, ∀ e ∈ p.original.entries, a.constant.index ≠ e.constant.index) ∧
     (p.auxiliary.map (·.constant.index)).Nodup := by
-  have ids := cert.fresh.1
-  have h1 := (List.nodup_append.mp ids).1
-  obtain ⟨nd1,nd2,disj⟩ := List.nodup_append.mp h1
+  obtain ⟨nd1,nd2,disj⟩ := List.nodup_append.mp cert.indices
   refine ⟨nd1,?_,nd2⟩
   intro a ha e he eq
   exact disj _ (List.mem_map_of_mem (f := fun x : Entry => x.constant.index) he)
@@ -125,31 +120,24 @@ theorem published_kind_aux (p : PublicBlock) (B : Context) (roles : Roles) {a : 
   simp [hr']
 
 
-theorem newIdx_fresh {roles ann c p shadow layout aux after}
-    (cert : Certificate roles ann c p shadow layout aux after) {i : Nat} (h : NewIdx p i) :
-    Fresh c.before i := by
-  have hit : i ∈ (p.original.entries.map (·.constant.index) ++
-      p.auxiliary.map (·.constant.index)) ++ c.hidden := by
-    rcases h with ⟨e,he,rfl⟩ | ⟨a,ha,rfl⟩
-    · exact List.mem_append_left _ (List.mem_append_left _ (List.mem_map_of_mem he))
-    · exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem ha))
-  intro u t q ht
-  exact (cert.fresh.2 _ (by simpa only [List.append_assoc] using hit)).2 u t q ht
+theorem newIdx_fresh {roles before hidden p after}
+    (cert : NestedPublication roles before hidden p after) {i : Nat} (h : NewIdx p i) :
+    Fresh before i := cert.fresh i h
 
-theorem old_not_new {roles ann c p shadow layout aux after}
-    (cert : Certificate roles ann c p shadow layout aux after) {i : Nat}
-    (old : HasType c.before i) : ¬NewIdx p i := by
+theorem old_not_new {roles before hidden p after}
+    (cert : NestedPublication roles before hidden p after) {i : Nat}
+    (old : HasType before i) : ¬NewIdx p i := by
   intro hn
   obtain ⟨u,t,q,ht⟩ := old
   exact newIdx_fresh cert hn u t q ht
 
 /-- A published type fact is an old one at an old index, or the index is new. -/
-theorem published_type_split {roles ann c p shadow layout aux after}
-    (cert : Certificate roles ann c p shadow layout aux after) (roles' : Roles)
+theorem published_type_split {roles before hidden p after}
+    (cert : NestedPublication roles before hidden p after) (roles' : Roles)
     {i m : Nat} {t : Expr} {q : Nat}
-    (h : (p.published (markPrivate c.before c.hidden) roles').1.constType i m t q) :
-    (c.before.1.constType i m t q ∧ ¬NewIdx p i) ∨ NewIdx p i := by
-  rcases (FamilySoundness.NestedPublicLookups.published_constType p (markPrivate c.before c.hidden)
+    (h : (p.published (markPrivate before hidden) roles').1.constType i m t q) :
+    (before.1.constType i m t q ∧ ¬NewIdx p i) ∨ NewIdx p i := by
+  rcases (FamilySoundness.NestedPublicLookups.published_constType p (markPrivate before hidden)
     roles' i m t q).mp h with h | h | h
   · exact .inl ⟨h,old_not_new cert ⟨m,t,q,h⟩⟩
   · obtain ⟨e,he,hi,_⟩ := h
@@ -159,13 +147,13 @@ theorem published_type_split {roles ann c p shadow layout aux after}
 
 
 /-- The environment half of the published agreements. -/
-theorem environment_agreement {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
-    (cert : Certificate roles ann c p shadow layout aux after)
+theorem environment_agreement {roles before hidden p after} {n : Names} {E₀ E : ConLeche.Env}
+    (cert : NestedPublication roles before hidden p after)
     (rolesNone : ∀ e ∈ p.original.entries, roles p.original e.position = none)
-    (old : Agreements c.before.1 c.before.2 n E₀) (owners : OwnersTyped c.before)
+    (old : Agreements before.1 before.2 n E₀) (owners : OwnersTyped before)
     (keep : Keeps E₀ E) (stored : StoredNested n E p) :
-    EnvironmentAgreement (p.published (markPrivate c.before c.hidden) roles).1 n E := by
-  let B := markPrivate c.before c.hidden
+    EnvironmentAgreement (p.published (markPrivate before hidden) roles).1 n E := by
+  let B := markPrivate before hidden
   refine ⟨?_,?_,?_,?_,?_,?_,?_,?_⟩
   · intro i prov t k hk hpos hle ht
     rcases published_type_split cert roles ht with ⟨hold,hnn⟩ | hn
@@ -210,7 +198,7 @@ theorem environment_agreement {roles ann c p shadow layout aux after} {n : Names
         obtain ⟨ci,hit,rest⟩ := old.environment.typeLookup i m q t h
         exact ⟨ci,hit,rest⟩) i m q t h
   · intro i m prov t v ht hv elig
-    have hold : HasType c.before i := owners.constValue i v prov hv
+    have hold : HasType before i := owners.constValue i v prov hv
     have hnn := old_not_new cert hold
     have cols := published_old_columns p B roles hnn
     rcases published_type_split cert roles ht with ⟨hty,_⟩ | hn
@@ -238,13 +226,13 @@ theorem recursor_newIdx {p : PublicBlock} {x : RecursorRecord} (hx : x ∈ p.rec
       List.mem_append_right _ (List.mem_map.mpr ⟨(m,i),List.mk_mem_zipIdx_iff_getElem?.mpr hi,rfl⟩),rfl⟩
   · exact .inr ⟨x,hx,rfl⟩
 
-theorem quotient_agreements {roles ann c p shadow layout aux after} {n : Names} {E₀ : ConLeche.Env}
-    (cert : Certificate roles ann c p shadow layout aux after)
+theorem quotient_agreements {roles before hidden p after} {n : Names} {E₀ : ConLeche.Env}
+    (cert : NestedPublication roles before hidden p after)
     (rolesNone : ∀ e ∈ p.original.entries, roles p.original e.position = none)
-    (old : Agreements c.before.1 c.before.2 n E₀) :
-    QuotientLiftAgreement (p.published (markPrivate c.before c.hidden) roles).1 n ∧
-    QuotientIndAgreement (p.published (markPrivate c.before c.hidden) roles).1 n := by
-  let B := markPrivate c.before c.hidden
+    (old : Agreements before.1 before.2 n E₀) :
+    QuotientLiftAgreement (p.published (markPrivate before hidden) roles).1 n ∧
+    QuotientIndAgreement (p.published (markPrivate before hidden) roles).1 n := by
+  let B := markPrivate before hidden
   refine ⟨⟨?_,?_⟩,⟨?_⟩⟩
   · rintro i prov ⟨hk,hq,ht⟩
     rcases published_type_split cert roles ht with ⟨hold,hnn⟩ | hn
@@ -279,16 +267,16 @@ theorem published_recK (p : PublicBlock) (before : Context) (roles : Roles) (r n
       before.2.recK r np q ∨
       ∃ m ∈ p.original.members, m.recursor.index = r ∧ m.isK = true ∧ np = p.original.numParams := Iff.rfl
 
-theorem recursorK_agreement {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
-    (cert : Certificate roles ann c p shadow layout aux after)
-    (old : Agreements c.before.1 c.before.2 n E₀) (owners : OwnersTyped c.before) (keep : Keeps E₀ E) :
-    RecursorKAgreement (p.published (markPrivate c.before c.hidden) roles).1
-      (p.published (markPrivate c.before c.hidden) roles).2 n E := by
+theorem recursorK_agreement {roles before hidden p after} {n : Names} {E₀ E : ConLeche.Env}
+    (cert : NestedPublication roles before hidden p after)
+    (old : Agreements before.1 before.2 n E₀) (owners : OwnersTyped before) (keep : Keeps E₀ E) :
+    RecursorKAgreement (p.published (markPrivate before hidden) roles).1
+      (p.published (markPrivate before hidden) roles).2 n E := by
   intro r pre i q np data hk cv ik rules hit
-  rcases (published_recK p (markPrivate c.before c.hidden) roles r np q).mp hk with hk | ⟨m,hm,_,hK,_⟩
-  · have hold : HasType c.before r := owners.recK r np q hk
+  rcases (published_recK p (markPrivate before hidden) roles r np q).mp hk with hk | ⟨m,hm,_,hK,_⟩
+  · have hold : HasType before r := owners.recK r np q hk
     have hnn := old_not_new cert hold
-    rcases (FamilySoundness.NestedPublicLookups.published_recData p (markPrivate c.before c.hidden) roles
+    rcases (FamilySoundness.NestedPublicLookups.published_recData p (markPrivate before hidden) roles
       r pre i q).mp data with data | ⟨x,hx,hidx,_⟩
     · rw [kept_of_hasType old.environment keep hold] at hit
       exact old.recursorK r pre i q np data hk cv ik rules hit
@@ -315,13 +303,13 @@ theorem ctor_newIdx {p : PublicBlock} {m : Member} {d : Constructor} (hm : m ∈
         ⟨(d,j),List.mk_mem_zipIdx_iff_getElem?.mpr hj,rfl⟩⟩)),rfl⟩
 
 /-- The published constructor facts come only from the block when they concern its constructors. -/
-theorem recursor_lookups {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
-    (cert : Certificate roles ann c p shadow layout aux after)
-    (old : Agreements c.before.1 c.before.2 n E₀) (owners : OwnersTyped c.before)
+theorem recursor_lookups {roles before hidden p after} {n : Names} {E₀ E : ConLeche.Env}
+    (cert : NestedPublication roles before hidden p after)
+    (old : Agreements before.1 before.2 n E₀) (owners : OwnersTyped before)
     (keep : Keeps E₀ E) (stored : StoredNested n E p)
     (unique : ∀ m ∈ p.original.members, ∀ d ∈ m.ctors, ∀ m' ∈ p.original.members, ∀ d' ∈ m'.ctors,
       d.index = d'.index → d = d') :
-    let A := p.published (markPrivate c.before c.hidden) roles
+    let A := p.published (markPrivate before hidden) roles
     (∀ r pre i q, A.1.kind r = .recursorSlot → A.1.recData r pre i q →
       ∃ cv isK rules, E.find? (n.constant r) = some (.recInfo cv (pre + i) pre isK rules)) ∧
     (∀ k c' j np nf q, A.1.kind k = .ctorSlot → A.2.toDeclarations.ctorOf k c' j →
@@ -330,12 +318,12 @@ theorem recursor_lookups {roles ann c p shadow layout aux after} {n : Names} {E�
     (∀ k c' j, A.2.toDeclarations.ctorOf k c' j →
       ∃ cv caps, E.find? (n.constant c') = some (.indInfo cv caps)) := by
   intro A
-  let B := markPrivate c.before c.hidden
+  let B := markPrivate before hidden
   refine ⟨?_,?_,?_⟩
   · intro r pre i q hk data
     rcases (FamilySoundness.NestedPublicLookups.published_recData p B roles r pre i q).mp data with
       data | data
-    · have hold : HasType c.before r := owners.recData r pre i q data
+    · have hold : HasType before r := owners.recData r pre i q data
       have cols := published_old_columns p B roles (old_not_new cert hold)
       obtain ⟨cv,isK,rules,hit⟩ := old.recursor.recLookup r pre i q (cols.1 ▸ hk) data
       exact ⟨cv,isK,rules,keep _ _ hit⟩
@@ -343,7 +331,7 @@ theorem recursor_lookups {roles ann c p shadow layout aux after} {n : Names} {E�
   · intro k c' j np nf q hk link data
     rcases (FamilySoundness.NestedPublicLookups.published_ctorOf p B roles k c' j).mp link with
       link | ⟨m,hm,d,hd,rfl,rfl⟩
-    · have hold : HasType c.before k := (owners.ctorOf k c' j link).1
+    · have hold : HasType before k := (owners.ctorOf k c' j link).1
       have cols := published_old_columns p B roles (old_not_new cert hold)
       rcases (FamilySoundness.NestedPublicLookups.published_ctorData p B roles k np nf q).mp data with
         data | ⟨m,hm,d,hd,hidx,_⟩
@@ -402,41 +390,25 @@ theorem ctorArity_family {Γ : Context} (old : CtorArity Γ) (roles : Roles) (b 
   · obtain ⟨⟨e₁,he₁,i₁,u₁,t₁⟩,⟨e₂,he₂,i₂,u₂,t₂⟩⟩ := block_ctorArity b hm (List.mem_of_getElem? hd)
     exact ⟨b.numUniverses,_,_,0,0,.inr ⟨e₁,he₁,i₁,u₁,t₁⟩,.inr ⟨e₂,he₂,i₂,u₂,t₂⟩⟩
 
-theorem ctorArity_nested {roles ann c p shadow layout aux after}
-    (cert : Certificate roles ann c p shadow layout aux after) (old : CtorArity c.before) :
+theorem ctorArity_nested {roles before hidden p after}
+    (cert : NestedPublication roles before hidden p after) (old : CtorArity before) :
     CtorArity after := by
   rw [cert.publication]
   intro k c' j h
-  rcases (FamilySoundness.NestedPublicLookups.published_ctorOf p (markPrivate c.before c.hidden) roles
+  rcases (FamilySoundness.NestedPublicLookups.published_ctorOf p (markPrivate before hidden) roles
     k c' j).mp h with h | ⟨m,hm,d,hd,rfl,rfl⟩
   · obtain ⟨m,t₁,t₂,q₁,q₂,h₁,h₂⟩ := old k c' j h
     exact ⟨m,t₁,t₂,q₁,q₂,
-      (FamilySoundness.NestedPublicLookups.published_constType p (markPrivate c.before c.hidden) roles
+      (FamilySoundness.NestedPublicLookups.published_constType p (markPrivate before hidden) roles
         _ _ _ _).mpr (.inl h₁),
-      (FamilySoundness.NestedPublicLookups.published_constType p (markPrivate c.before c.hidden) roles
+      (FamilySoundness.NestedPublicLookups.published_constType p (markPrivate before hidden) roles
         _ _ _ _).mpr (.inl h₂)⟩
   · obtain ⟨⟨e₁,he₁,i₁,u₁,t₁⟩,⟨e₂,he₂,i₂,u₂,t₂⟩⟩ := block_ctorArity p.original hm (List.mem_of_getElem? hd)
     exact ⟨p.original.numUniverses,_,_,0,0,
-      (FamilySoundness.NestedPublicLookups.published_constType p (markPrivate c.before c.hidden) roles
+      (FamilySoundness.NestedPublicLookups.published_constType p (markPrivate before hidden) roles
         _ _ _ _).mpr (.inr (.inl ⟨e₁,he₁,i₁,u₁,t₁⟩)),
-      (FamilySoundness.NestedPublicLookups.published_constType p (markPrivate c.before c.hidden) roles
+      (FamilySoundness.NestedPublicLookups.published_constType p (markPrivate before hidden) roles
         _ _ _ _).mpr (.inr (.inl ⟨e₂,he₂,i₂,u₂,t₂⟩))⟩
-
-theorem ctorArity_admits {xs : List Declaration} {Γ : Context} (h : Admits xs Γ) : CtorArity Γ := by
-  induction h with
-  | empty => intro k c j h; exact h.elim
-  | point _ _ step ih =>
-    cases step
-    exact ctorArity_publish ih _ _ _ _ _ _ _ _ _ _
-  | @quotient _ _ _ d _ _ step ih =>
-    cases step
-    rcases d with ⟨i,k,e,q,ctor⟩
-    cases k <;> exact ctorArity_publish ih _ _ _ _ _ _ _ _ _ _
-  | family _ _ _ _ step ih =>
-    rw [familyResult step]
-    exact ctorArity_family ih _ _
-  | nested _ _ _ _ _ step ih => exact ctorArity_nested step ih
-
 
 /-- Every non-plain rule of an installed recursor of the block records as many levels as the family
 its constructor concludes in: the constructor stored at the rule's key has that family as parent. -/
@@ -447,16 +419,16 @@ def FireLevels (n : Names) (E : ConLeche.Env) (p : PublicBlock) : Prop :=
       ∀ cvC np nf C, E.find? rl.ctor = some (.ctorInfo cvC np nf C) →
         ∀ cvT caps, E.find? C = some (.indInfo cvT caps) → lvls.length = cvT.levelParams.length
 
-theorem ctorOf_levels {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
-    (cert : Certificate roles ann c p shadow layout aux after)
-    (old : Agreements c.before.1 c.before.2 n E₀) (keep : Keeps E₀ E) (stored : StoredNested n E p)
-    (arity : CtorArity c.before) {k c' ord : Nat}
-    (link : (p.published (markPrivate c.before c.hidden) roles).2.ctorOf k c' ord)
+theorem ctorOf_levels {roles before hidden p after} {n : Names} {E₀ E : ConLeche.Env}
+    (cert : NestedPublication roles before hidden p after)
+    (old : Agreements before.1 before.2 n E₀) (keep : Keeps E₀ E) (stored : StoredNested n E p)
+    (arity : CtorArity before) {k c' ord : Nat}
+    (link : (p.published (markPrivate before hidden) roles).2.ctorOf k c' ord)
     {cvC cvT : ConLeche.ConstantVal} {np nf : Nat} {par : ConLeche.Name} {caps : ConLeche.IndCaps}
     (hC : E.find? (n.constant k) = some (.ctorInfo cvC np nf par))
     (hT : E.find? (n.constant c') = some (.indInfo cvT caps)) :
     cvC.levelParams.length = cvT.levelParams.length := by
-  have arityA : CtorArity (p.published (markPrivate c.before c.hidden) roles) :=
+  have arityA : CtorArity (p.published (markPrivate before hidden) roles) :=
     cert.publication ▸ ctorArity_nested cert arity
   obtain ⟨m,t₁,t₂,q₁,q₂,h₁,h₂⟩ := arityA k c' ord link
   have lookup := FamilySoundness.NestedPublicLookups.published_typeLookup (roles := roles) keep stored
@@ -470,13 +442,13 @@ theorem ctorOf_levels {roles ann c p shadow layout aux after} {n : Names} {E₀ 
   exact len₁.trans len₂.symm
 
 
-theorem item_agreement {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
-    (cert : Certificate roles ann c p shadow layout aux after)
-    (old : Agreements c.before.1 c.before.2 n E₀) (owners : OwnersTyped c.before)
-    (keep : Keeps E₀ E) (stored : StoredNested n E p) (arity : CtorArity c.before)
+theorem item_agreement {roles before hidden p after} {n : Names} {E₀ E : ConLeche.Env}
+    (cert : NestedPublication roles before hidden p after)
+    (old : Agreements before.1 before.2 n E₀) (owners : OwnersTyped before)
+    (keep : Keeps E₀ E) (stored : StoredNested n E p) (arity : CtorArity before)
     (inj : ∀ i j, n.constant i = n.constant j → i = j)
     (keys : ∀ x ∈ p.recursors, (x.rules.map (·.ctor)).Nodup) (fire : FireLevels n E p) :
-    let A := p.published (markPrivate c.before c.hidden) roles
+    let A := p.published (markPrivate before hidden) roles
     ∀ r j f k rhs cv mi rp ik rs, A.2.recItem r j f k rhs →
       E.find? (n.constant r) = some (.recInfo cv mi rp ik rs) →
       ∃ rl, rs.find? (fun item => item.ctor == n.constant k) = some rl ∧ rl.nfields = f ∧
@@ -487,7 +459,7 @@ theorem item_agreement {roles ann c p shadow layout aux after} {n : Names} {E₀
           ∀ us args, (ConLeche.recFireComparands rl np cv.levelParams us cvC.levelParams args rp).1.length =
             cvT.levelParams.length := by
   intro A r j f k rhs cv mi rp ik rs h hit
-  let B := markPrivate c.before c.hidden
+  let B := markPrivate before hidden
   rcases (FamilySoundness.NestedPublicLookups.published_recItem p B roles r j f k rhs).mp h with
     h | h
   · obtain ⟨hr,hk⟩ := owners.recItem r j f k rhs h
@@ -497,7 +469,7 @@ theorem item_agreement {roles ann c p shadow layout aux after} {n : Names} {E₀
     intro c' ord cvC np nf cvT caps link hC hT
     rcases (FamilySoundness.NestedPublicLookups.published_ctorOf p B roles k c' ord).mp link with
       link | ⟨m,hm,d,hd,-,rfl⟩
-    · have hc' : HasType c.before c' := (owners.ctorOf k c' ord link).2
+    · have hc' : HasType before c' := (owners.ctorOf k c' ord link).2
       rw [kept_of_hasType old.environment keep hk] at hC
       rw [kept_of_hasType old.environment keep hc'] at hT
       exact levels c' ord cvC np nf cvT caps link hC hT
@@ -753,8 +725,8 @@ theorem Installed.table_kept {n E₀ E p shape} (h : Installed n E₀ E p shape)
   · rw [ite_eq_right some,ite_eq_right some]
 
 
-theorem ctor_unique {roles ann c p shadow layout aux after}
-    (cert : Certificate roles ann c p shadow layout aux after) :
+theorem ctor_unique {roles before hidden p after}
+    (cert : NestedPublication roles before hidden p after) :
     ∀ m ∈ p.original.members, ∀ d ∈ m.ctors, ∀ m' ∈ p.original.members, ∀ d' ∈ m'.ctors,
       d.index = d'.index → d = d' ∧ m = m' := by
   intro m hm d hd m' hm' d' hd' eq
@@ -844,17 +816,17 @@ theorem blockCapsAt_eta {shape : ConLeche.BlockShape} {i : Nat} {ms : ConLeche.M
 
 /-- A new unindexed single-constructor published family is a member of the block with that
 constructor. -/
-theorem new_proj_providers {roles ann c p shadow layout aux after}
-    (cert : Certificate roles ann c p shadow layout aux after) (owners : OwnersTyped c.before)
+theorem new_proj_providers {roles before hidden p after}
+    (cert : NestedPublication roles before hidden p after) (owners : OwnersTyped before)
     (formerNodup : (p.original.members.map (·.former.index)).Nodup)
     {c' k np nf q rf : Nat}
-    (ind : (p.published (markPrivate c.before c.hidden) roles).2.indData c' np 0 1 rf)
-    (link : (p.published (markPrivate c.before c.hidden) roles).2.ctorOf k c' 0)
-    (data : (p.published (markPrivate c.before c.hidden) roles).2.ctorData k np nf q)
-    (fresh : ¬HasType c.before c') :
+    (ind : (p.published (markPrivate before hidden) roles).2.indData c' np 0 1 rf)
+    (link : (p.published (markPrivate before hidden) roles).2.ctorOf k c' 0)
+    (data : (p.published (markPrivate before hidden) roles).2.ctorData k np nf q)
+    (fresh : ¬HasType before c') :
     ∃ m ∈ p.original.members, ∃ d, m.ctors = [d] ∧ c' = m.former.index ∧ k = d.index ∧
       np = p.original.numParams ∧ nf = d.numFields ∧ rf = p.original.recursive.toNat ∧ m.numIndices = 0 := by
-  let B := markPrivate c.before c.hidden
+  let B := markPrivate before hidden
   rcases (published_indData p B roles c' np 0 1 rf).mp ind with ind | ⟨m,hm,rfl,rfl,zero,one,rflag⟩
   · exact absurd (owners.indData _ _ _ _ _ ind) fresh
   obtain ⟨d,list⟩ := List.length_eq_one_iff.mp one.symm
@@ -885,14 +857,14 @@ theorem former_entry {p : PublicBlock} {m : Member} (hm : m ∈ p.original.membe
   exact ⟨⟨m.former,.former i,p.original.numUniverses⟩,List.mem_append_left _ (List.mem_append_left _
     (List.mem_map.mpr ⟨(m,i),List.mk_mem_zipIdx_iff_getElem?.mpr hi,rfl⟩)),rfl,rfl⟩
 
-theorem spine_of_cert {roles ann c p shadow layout aux after} {n : Names}
-    (cert : Certificate roles ann c p shadow layout aux after) {m : Member} {d : Constructor}
+theorem spine_of_cert {roles before hidden p after} {n : Names}
+    (cert : NestedPublication roles before hidden p after) {m : Member} {d : Constructor}
     (hm : m ∈ p.original.members) (hd : d ∈ m.ctors) :
     ((d.toConstant.translate n (familyFormals p.original.numUniverses)).type.stripPis
       (p.original.numParams + d.numFields)).isSome = true := by
   obtain ⟨i,hi⟩ := List.getElem?_of_mem hm
   obtain ⟨j,hj⟩ := List.getElem?_of_mem hd
-  have head := cert.originalCtor_head hi hj
+  obtain ⟨levels,head⟩ := cert.ctorHead i j m d hi hj
   obtain ⟨T,hT,-⟩ := Option.bind_eq_some_iff.mp head
   obtain ⟨bs,hbs⟩ := stripPis_term (declarationNames n (familyFormals p.original.numUniverses)) _ _ _ hT
   change (ConLeche.Expr.stripPis (p.original.numParams + d.numFields)
@@ -900,26 +872,26 @@ theorem spine_of_cert {roles ann c p shadow layout aux after} {n : Names}
   rw [hbs]; rfl
 
 /-- The old facts behind an old index of a published constructor family. -/
-theorem old_proj_facts {roles ann c p shadow layout aux after}
-    (cert : Certificate roles ann c p shadow layout aux after) (owners : OwnersTyped c.before)
-    {c' k np nf q rf : Nat} (hold : HasType c.before c')
-    (ind : (p.published (markPrivate c.before c.hidden) roles).2.indData c' np 0 1 rf)
-    (link : (p.published (markPrivate c.before c.hidden) roles).2.ctorOf k c' 0)
-    (data : (p.published (markPrivate c.before c.hidden) roles).2.ctorData k np nf q) :
-    c.before.2.indData c' np 0 1 rf ∧ c.before.2.ctorOf k c' 0 ∧ c.before.2.ctorData k np nf q := by
-  let B := markPrivate c.before c.hidden
+theorem old_proj_facts {roles before hidden p after}
+    (cert : NestedPublication roles before hidden p after) (owners : OwnersTyped before)
+    {c' k np nf q rf : Nat} (hold : HasType before c')
+    (ind : (p.published (markPrivate before hidden) roles).2.indData c' np 0 1 rf)
+    (link : (p.published (markPrivate before hidden) roles).2.ctorOf k c' 0)
+    (data : (p.published (markPrivate before hidden) roles).2.ctorData k np nf q) :
+    before.2.indData c' np 0 1 rf ∧ before.2.ctorOf k c' 0 ∧ before.2.ctorData k np nf q := by
+  let B := markPrivate before hidden
   have hnn := old_not_new cert hold
-  have ind' : c.before.2.indData c' np 0 1 rf := by
+  have ind' : before.2.indData c' np 0 1 rf := by
     rcases (published_indData p B roles c' np 0 1 rf).mp ind with h | ⟨m,hm,rfl,_⟩
     · exact h
     · exact absurd (former_newIdx hm) hnn
-  have link' : c.before.2.ctorOf k c' 0 := by
+  have link' : before.2.ctorOf k c' 0 := by
     rcases (FamilySoundness.NestedPublicLookups.published_ctorOf p B roles k c' 0).mp link with
       h | ⟨m,hm,d,hd,rfl,_⟩
     · exact h
     · exact absurd (former_newIdx hm) hnn
-  have hk : HasType c.before k := (owners.ctorOf k c' 0 link').1
-  have data' : c.before.2.ctorData k np nf q := by
+  have hk : HasType before k := (owners.ctorOf k c' 0 link').1
+  have data' : before.2.ctorData k np nf q := by
     rcases (FamilySoundness.NestedPublicLookups.published_ctorData p B roles k np nf q).mp data with
       h | ⟨m,hm,d,hd,hidx,_⟩
     · exact h
@@ -928,16 +900,16 @@ theorem old_proj_facts {roles ann c p shadow layout aux after}
 
 
 /-- The projection, projection-body and structure-eta agreements of the published context. -/
-theorem projection_agreements {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
+theorem projection_agreements {roles before hidden p after} {n : Names} {E₀ E : ConLeche.Env}
     {shape : ConLeche.BlockShape}
-    (cert : Certificate roles ann c p shadow layout aux after)
-    (old : Agreements c.before.1 c.before.2 n E₀) (owners : OwnersTyped c.before)
+    (cert : NestedPublication roles before hidden p after)
+    (old : Agreements before.1 before.2 n E₀) (owners : OwnersTyped before)
     (keep : Keeps E₀ E) (stored : StoredNested n E p) (inst : Installed n E₀ E p shape) :
-    let A := p.published (markPrivate c.before c.hidden) roles
+    let A := p.published (markPrivate before hidden) roles
     ProjectionAgreement A.2.toDeclarations n E ∧ ProjectionBodiesAgree A.2.toDeclarations n E ∧
       StructureAgreement A.2.toDeclarations n E := by
   intro A
-  let B := markPrivate c.before c.hidden
+  let B := markPrivate before hidden
   obtain ⟨entryNd,disj,-⟩ := id_facts cert
   have formerUniv {m : Member} (hm : m ∈ p.original.members) :
       A.2.universeCount m.former.index = p.original.numUniverses := by
@@ -947,7 +919,7 @@ theorem projection_agreements {roles ann c p shadow layout aux after} {n : Names
     exact this.trans hu
   refine ⟨⟨?_⟩,?_,⟨?_⟩⟩
   · intro c' k np nf q rf ind link data
-    by_cases hold : HasType c.before c'
+    by_cases hold : HasType before c'
     · obtain ⟨ind',link',data'⟩ := old_proj_facts cert owners hold ind link data
       obtain ⟨tbl,hit,rest⟩ := old.projection.tableLookup c' k np nf q rf ind' link' data'
       refine ⟨tbl,?_,rest.1,rest.2.1,rest.2.2.1,?_⟩
@@ -962,9 +934,9 @@ theorem projection_agreements {roles ann c p shadow layout aux after} {n : Names
       change t.levelParams.length = A.2.universeCount m.former.index
       rw [formerUniv hm,lps,VLean.FamilySoundness.NestedCheckedInstall.familyFormals_length]
   · intro c' k np nf q rf link ind data tbl cv p' f T hit ct i hi us ps x len size cx cp a b res
-    by_cases hold : HasType c.before c'
+    by_cases hold : HasType before c'
     · obtain ⟨ind',link',data'⟩ := old_proj_facts cert owners hold ind link data
-      have hk : HasType c.before k := (owners.ctorOf k c' 0 link').1
+      have hk : HasType before k := (owners.ctorOf k c' 0 link').1
       rw [inst.table_kept (old_not_new cert hold) (kept_of_hasType old.environment keep hold)] at hit
       rw [kept_of_hasType old.environment keep hk] at ct
       exact old.projectionBodies c' k np nf q rf link' ind' data' tbl cv p' f T hit ct i hi us ps x len size
@@ -981,9 +953,9 @@ theorem projection_agreements {roles ann c p shadow layout aux after} {n : Names
       · rw [lps,sn]; exact res
       · rw [np',nf']; exact raw
   · intro c' np ind cv caps hit
-    by_cases hold : HasType c.before c'
+    by_cases hold : HasType before c'
     · have hnn := old_not_new cert hold
-      have ind' : c.before.2.indData c' np 0 1 0 := by
+      have ind' : before.2.indData c' np 0 1 0 := by
         rcases (published_indData p B roles c' np 0 1 0).mp ind with h | ⟨m,hm,rfl,_⟩
         · exact h
         · exact absurd (former_newIdx hm) hnn
@@ -1010,16 +982,16 @@ installation's shape and the three named residuals produce the agreements of the
 context at the pushed environment. The residuals are exactly:
 `keys` (the rule keys of one recursor are distinct), `fire` (`FireLevels`: the level count of a
 non-plain rule) and `domain` (the major-domain agreement). -/
-theorem nested_agreements {roles ann c p shadow layout aux after} {n : Names} {E₀ E : ConLeche.Env}
+theorem nested_agreements {roles before hidden p after} {n : Names} {E₀ E : ConLeche.Env}
     {shape : ConLeche.BlockShape}
-    (cert : Certificate roles ann c p shadow layout aux after)
+    (cert : NestedPublication roles before hidden p after)
     (rolesNone : ∀ e ∈ p.original.entries, roles p.original e.position = none)
-    (old : Agreements c.before.1 c.before.2 n E₀) (owners : OwnersTyped c.before)
-    (arity : CtorArity c.before) (keep : Keeps E₀ E) (stored : StoredNested n E p)
+    (old : Agreements before.1 before.2 n E₀) (owners : OwnersTyped before)
+    (arity : CtorArity before) (keep : Keeps E₀ E) (stored : StoredNested n E p)
     (inst : Installed n E₀ E p shape)
     (keys : ∀ x ∈ p.recursors, (x.rules.map (·.ctor)).Nodup) (fire : FireLevels n E p)
-    (domain : RecursorDomainAgreement (p.published (markPrivate c.before c.hidden) roles).1
-      (p.published (markPrivate c.before c.hidden) roles).2 n E) :
+    (domain : RecursorDomainAgreement (p.published (markPrivate before hidden) roles).1
+      (p.published (markPrivate before hidden) roles).2 n E) :
     Agreements after.1 after.2 n E := by
   rw [cert.publication]
   obtain ⟨proj,bodies,eta⟩ := projection_agreements cert old owners keep stored inst
@@ -1030,134 +1002,5 @@ theorem nested_agreements {roles ann c p shadow layout aux after} {n : Names} {E
     ⟨recData,ctorL,familyL,item_agreement cert old owners keep stored arity inst.inj keys fire⟩,
     domain,recursorK_agreement cert old owners keep,lift,ind⟩
 
-
-/-! ## Distinct rule keys -/
-
-theorem nodup_of_inj_at {α β : Type} (f : α → β) :
-    ∀ (l : List α), (∀ (j j' : Nat) (x y : α), l[j]? = some x → l[j']? = some y → f x = f y → j = j') →
-      (l.map f).Nodup
-  | [], _ => List.nodup_nil
-  | a :: l, h => by
-    simp only [List.map_cons,List.nodup_cons]
-    refine ⟨?_,nodup_of_inj_at f l fun j j' x y hx hy e => ?_⟩
-    · intro mem
-      obtain ⟨y,hy,e⟩ := List.mem_map.mp mem
-      obtain ⟨j,hj⟩ := List.getElem?_of_mem hy
-      have := h 0 (j + 1) a y rfl (by simpa using hj) e.symm
-      omega
-    · have := h (j + 1) (j' + 1) x y (by simpa using hx) (by simpa using hy) e
-      omega
-
-theorem block_ctor_nodup (b : Block) (nd : (b.entries.map (·.constant.index)).Nodup)
-    {m : Member} (hm : m ∈ b.members) : (m.ctors.map (·.index)).Nodup := by
-  obtain ⟨i,hi⟩ := List.getElem?_of_mem hm
-  apply nodup_of_inj_at
-  intro j j' x y hx hy e
-  have mem {d : Constructor} {j : Nat} (hj : m.ctors[j]? = some d) :
-      (⟨d.toConstant,.ctor i j,b.numUniverses⟩ : Entry) ∈ b.entries :=
-    List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.mpr
-      ⟨(m,i),List.mk_mem_zipIdx_iff_getElem?.mpr hi,List.mem_map.mpr
-        ⟨(d,j),List.mk_mem_zipIdx_iff_getElem?.mpr hj,rfl⟩⟩))
-  have same := unique_of_nodup_map (·.constant.index) _ nd _ (mem hx) _ (mem hy) e
-  have pos := congrArg Entry.position same
-  simp only [Position.ctor.injEq] at pos
-  exact pos.2
-
-theorem sublist_flatMap {α β : Type} (f : α → List β) :
-    ∀ (l : List α) {x : α}, x ∈ l → (f x).Sublist (l.flatMap f)
-  | [], _, h => nomatch h
-  | a :: l, x, h => by
-    rcases List.mem_cons.mp h with rfl | h
-    · exact List.sublist_append_left _ _
-    · exact (sublist_flatMap f l h).trans (List.sublist_append_right _ _)
-
-
-/-- The constructors of every member of an earlier source group have distinct indices. -/
-theorem source_ctors_nodup {prior : List Declaration} {Γ : Context} (prev : Admits prior Γ) :
-    ∀ g ∈ sourceGroups prior, ∀ m ∈ g.members, (m.ctors.map (·.index)).Nodup := by
-  have idx := indicesDistinct prev
-  have comp : ∀ d ∈ prior, (d.constants.map Prod.fst).Nodup := by
-    intro d hd
-    have : (historyEntries prior).map Prod.fst = prior.flatMap fun d => d.constants.map Prod.fst := by
-      simp [historyEntries,List.map_flatMap]
-    rw [this] at idx
-    exact (sublist_flatMap (fun d : Declaration => d.constants.map Prod.fst) prior hd).nodup idx
-  intro g hg m hm
-  obtain ⟨d,hd,hdg⟩ := List.mem_filterMap.mp hg
-  have viaBlock (b : Block) (nd : (b.entries.map (·.constant.index)).Nodup) (hgb : g = SourceGroup.ofBlock b) :
-      (m.ctors.map (·.index)).Nodup := by
-    subst hgb
-    obtain ⟨mm,hmm,rfl⟩ := List.mem_map.mp hm
-    simpa [List.map_map,Function.comp_def] using block_ctor_nodup b nd hmm
-  cases d with
-  | point _ => simp at hdg
-  | quotient _ => simp at hdg
-  | family b =>
-    have hgb : g = SourceGroup.ofBlock b := (Option.some.inj hdg).symm
-    apply viaBlock b _ hgb
-    have := comp _ hd
-    simpa [Declaration.constants,List.map_map,Function.comp_def] using this
-  | nested p' =>
-    have hgb : g = SourceGroup.ofBlock p'.original := (Option.some.inj hdg).symm
-    apply viaBlock p'.original _ hgb
-    have := comp _ hd
-    simp only [Declaration.constants,List.map_map,Function.comp_def,PublicBlock.constants,List.map_append] at this
-    exact (List.nodup_append.mp this).1
-
-
-/-- **The rule keys of a published recursor are distinct.** Original rules are the member's
-constructors; an auxiliary's rules read the constructor keys of its source member in order. -/
-theorem rule_keys {roles ann c p shadow layout aux after} {prior : List Declaration}
-    (cert : Certificate roles ann c p shadow layout aux after)
-    (prev : Admits prior c.before) (sources : c.sources = sourceGroups prior) :
-    ∀ x ∈ p.recursors, (x.rules.map (·.ctor)).Nodup := by
-  intro x hx
-  unfold PublicBlock.recursors at hx
-  rcases List.mem_append.mp hx with hx | hx
-  · obtain ⟨m,hm,rfl⟩ := List.mem_map.mp hx
-    have := block_ctor_nodup p.original (id_facts cert).1 hm
-    simpa [List.map_map,Function.comp_def] using this
-  · obtain ⟨t,ht⟩ := List.getElem?_of_mem hx
-    have tBound : t < aux.length := cert.count.1 ▸ (List.getElem?_eq_some_iff.mp ht).1
-    let a := aux[t]
-    have aAt : aux[t]? = some a := List.getElem?_eq_getElem tBound
-    obtain ⟨seen,origScan,copyScan⟩ := cert.compiled
-    obtain ⟨group,levels,args,params,copies,pre,post,j,s,eq,hk,hgroup,avail,hl,hargs,hloc,hcount,hs,hcopy,copyOne⟩ :=
-      (Compiled.origin ⟨seen,origScan,copyScan⟩ aAt).copyGroup
-    have src : a.source = s := copyOne.source
-    have shLen : a.shadow.ctors.length = s.ctors.length := copyOne.ctorCounts.2
-    have nd := source_ctors_nodup prev group (sources ▸ hgroup) s (List.mem_of_getElem? hs)
-    -- positions of the auxiliary recursor
-    have lenEq : c.originalShadows.length = p.original.members.length := by
-      have := origScan.length_eq
-      rw [cert.original] at this
-      exact this.symm
-    have recAt : p.recursors[p.original.members.length + t]? = some x := by
-      unfold PublicBlock.recursors
-      rw [List.getElem?_append_right (by simp),List.length_map]
-      simpa using ht
-    have sAt : shadow.members[p.original.members.length + t]? = some a.shadow := by
-      rw [cert.shadowMembers,List.getElem?_append_right (by omega),lenEq]
-      simp [aAt]
-    have keyAt : (ctorKeys p aux)[p.original.members.length + t]? = some (s.ctors.map (·.index)) := by
-      unfold ctorKeys
-      rw [List.getElem?_append_right (by simp),List.length_map]
-      simp [aAt,src]
-    have rd := cert.restored _ a.shadow x _ sAt recAt keyAt
-    have lenRules : x.rules.length = s.ctors.length := rd.count.trans shLen
-    have same : x.rules.map (·.ctor) = s.ctors.map (·.index) := by
-      apply List.ext_getElem?
-      intro j'
-      by_cases lt : j' < x.rules.length
-      · obtain ⟨item,hitem⟩ : ∃ item, x.rules[j']? = some item := ⟨_,List.getElem?_eq_getElem lt⟩
-        have ctorLt : j' < a.shadow.ctors.length := by omega
-        obtain ⟨k',hk'⟩ : ∃ k', a.shadow.ctors[j']? = some k' := ⟨_,List.getElem?_eq_getElem ctorLt⟩
-        have key := (rd.rules j' k' item hk' hitem).1
-        simpa [hitem] using key.symm
-      · have a1 : (x.rules.map (·.ctor))[j']? = none := by simp; omega
-        have a2 : (s.ctors.map (·.index))[j']? = none := by simp; omega
-        rw [a1,a2]
-    rw [same]
-    simpa using nd
 
 end VLean.TermAdmission.NestedAgreements

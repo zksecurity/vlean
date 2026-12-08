@@ -12,6 +12,7 @@ set_option autoImplicit false
 namespace VLean.TermAdmission.NestedPins
 open Core Core.Admission Core.Families Core.Families.Nested CoreSoundness
 open VLean.FamilySoundness.NestedPublicBridge (records)
+open VLean.TermAdmission.NestedAgreements (NestedPublication)
 open VLean.FamilySoundness.NestedCheckedInstall (ParsedNested aligned split_records)
 
 /-- What `readBlock` reads as the eliminator: the large one when the first recursor's level parameters
@@ -217,10 +218,10 @@ theorem recursors_index (b : Block) :
   calc _ = (b.members.zipIdx.map Prod.fst).map (·.recursor.index) := by rw [List.map_map]; rfl
     _ = _ := by rw [h]
 
-theorem recursor_indices_nodup {roles ann c p shadow layout aux after}
-    (cert : Certificate roles ann c p shadow layout aux after) :
+theorem recursor_indices_nodup {roles before hidden p after}
+    (cert : NestedPublication roles before hidden p after) :
     (p.recursors.map (·.constant.index)).Nodup := by
-  have ids := cert.fresh.1
+  have ids := cert.indices
   simp only [Block.entries, List.map_append] at ids
   have hR : p.recursors.map (·.constant.index) =
       p.original.recursors.map (·.constant.index) ++ p.auxiliary.map (·.constant.index) := by
@@ -229,16 +230,11 @@ theorem recursor_indices_nodup {roles ann c p shadow layout aux after}
     simp [List.map_map, Function.comp_def]
   rw [hR]
   refine ids.sublist ?_
-  have h1 := List.sublist_append_left (p.original.recursors.map (·.constant.index) ++
-    p.auxiliary.map (·.constant.index)) c.hidden
-  have h2 := List.sublist_append_right (p.original.formers.map (·.constant.index) ++
-    p.original.constructors.map (·.constant.index))
-    ((p.original.recursors.map (·.constant.index) ++ p.auxiliary.map (·.constant.index)) ++ c.hidden)
-  simpa [List.append_assoc] using h1.trans h2
+  simp [List.append_assoc]
 
-theorem targetRecPins_of_records {roles ann c p shadow layout aux after} {n : Names}
+theorem targetRecPins_of_records {roles before hidden p after} {n : Names}
     {shape : ConLeche.BlockShape}
-    (cert : Certificate roles ann c p shadow layout aux after)
+    (cert : NestedPublication roles before hidden p after)
     (read : ConLeche.readBlock p.original.numParams (records p n) = .ok shape)
     (parsed : ParsedNested p n shape) (inj : ∀ i j, n.constant i = n.constant j → i = j)
     (majors : PublicMajors p)
@@ -429,19 +425,59 @@ theorem targetRecPins_of_records {roles ann c p shadow layout aux after} {n : Na
   simp [hk, hlenR, hc]
   rfl
 
+private theorem formerNameEntry {p : PublicBlock} {m : Member} (mem : m ∈ p.original.members) :
+    (m.former.index,m.former.name) ∈ (Declaration.nested p).constants := by
+  obtain ⟨i,hit⟩ := List.getElem?_of_mem mem
+  have entry : (⟨m.former,.former i,p.original.numUniverses⟩ : Entry) ∈ p.original.entries :=
+    List.mem_append_left _ (List.mem_append_left _
+      (List.mem_map.mpr ⟨(m,i),List.mk_mem_zipIdx_iff_getElem?.mpr hit,rfl⟩))
+  exact List.mem_map_of_mem (List.mem_append_left _ (List.mem_map_of_mem entry))
+
+private theorem recursorNameEntry {p : PublicBlock} {m : Member} (mem : m ∈ p.original.members) :
+    (m.recursor.index,m.recursor.name) ∈ (Declaration.nested p).constants := by
+  obtain ⟨i,hit⟩ := List.getElem?_of_mem mem
+  have entry : (⟨m.recursor,.recursor i,p.original.numUniverses+p.original.large.toNat⟩ : Entry) ∈
+      p.original.entries :=
+    List.mem_append_right _ (List.mem_map.mpr ⟨(m,i),List.mk_mem_zipIdx_iff_getElem?.mpr hit,rfl⟩)
+  exact List.mem_map_of_mem (List.mem_append_left _ (List.mem_map_of_mem entry))
+
+theorem historyNamesOriginalRec' {xs Γ p roles before hidden after}
+    (h : Admits xs Γ) (seen : Declaration.nested p ∈ xs)
+    (step : NestedPublication roles before hidden p after) (extra : List ConLeche.Name)
+    {m : Member} (mem : m ∈ p.original.members) :
+    (historyNames xs extra).constant m.recursor.index =
+      ((historyNames xs extra).constant m.former.index).str "rec" := by
+  rw [historyNamesNested h seen (recursorNameEntry mem) extra,
+    historyNamesNested h seen (formerNameEntry mem) extra,(step.originalNames m mem).1]
+  rfl
+
+theorem historyNamesAuxRec' {xs Γ p roles before hidden after}
+    (h : Admits xs Γ) (seen : Declaration.nested p ∈ xs)
+    (step : NestedPublication roles before hidden p after) (extra : List ConLeche.Name)
+    {i : Nat} {r : RecursorRecord} {first : Member}
+    (auxAt : p.auxiliary[i]? = some r) (firstAt : p.original.members.head? = some first) :
+    (historyNames xs extra).constant r.constant.index =
+      ((historyNames xs extra).constant first.former.index).str ("rec_" ++ toString (i+1)) := by
+  have here : (r.constant.index,r.constant.name) ∈ (Declaration.nested p).constants :=
+    List.mem_map_of_mem (List.mem_append_right _ (List.mem_map_of_mem (List.mem_of_getElem? auxAt)))
+  have firstMem := List.mem_of_getElem? (List.head?_eq_getElem?.symm.trans firstAt)
+  rw [historyNamesNested h seen here extra,
+    historyNamesNested h seen (formerNameEntry firstMem) extra,step.auxNames i r first auxAt firstAt]
+  rfl
+
 /-- **The recursor pins at the history's canonical names.** The original recursors are named after their
 formers, the auxiliary ones after the first former and their position, and none takes a reserved name. -/
-theorem targetRecPins_historyNames {xs : List Declaration} {Γ : Context} {roles ann c p shadow layout aux after}
+theorem targetRecPins_historyNames {xs : List Declaration} {Γ : Context} {roles before hidden p after}
     {extra : List ConLeche.Name} {shape : ConLeche.BlockShape}
     (history : Admits xs Γ) (seen : Declaration.nested p ∈ xs)
-    (cert : Certificate roles ann c p shadow layout aux after)
+    (cert : NestedPublication roles before hidden p after)
     (read : ConLeche.readBlock p.original.numParams (records p (historyNames xs extra)) = .ok shape)
     (parsed : ParsedNested p (historyNames xs extra) shape) (majors : PublicMajors p) :
     ConLeche.targetRecPins (m := ConLeche.CheckM) shape (records p (historyNames xs extra)) = .ok () := by
   refine targetRecPins_of_records cert read parsed
     (fun i j e => historyNamesInjective history extra e) majors
-    (fun m mem => historyNamesOriginalRec history seen cert extra mem)
-    (fun i a first ha hf => historyNamesAuxRec history seen cert extra ha hf) ?_
+    (fun m mem => historyNamesOriginalRec' history seen cert extra mem)
+    (fun i a first ha hf => historyNamesAuxRec' history seen cert extra ha hf) ?_
   intro x hx
   have present : (x.constant.index, x.constant.name) ∈ (Declaration.nested p).constants := by
     rcases List.mem_append.mp hx with hx | hx
