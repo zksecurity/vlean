@@ -12,6 +12,10 @@ set_option autoImplicit false
 namespace VLean.Core.Families.Nested.PublicCheck
 open ConLeche VLean.FamilySoundness.NestedLiteralInference
   VLean.FamilySoundness.NestedLiteralWalkLift
+  VLean.TermAdmission.PublicRename VLean.FamilySoundness.NestedWalkContexts
+  VLean.FamilySoundness.NestedLiteralRename VLean.FamilySoundness.NestedLiteralWalkRename
+  VLean.Families.NestedLiteralWalk VLean.Families.NestedLiteralWhnf
+  VLean.Families.NestedLiteralWalkRows
 
 theorem Infer.toLiteral {env : Env} {d : Nat} {e ty : ConLeche.Expr}
     (h : Infer env d e ty) : LiteralInfer env d e ty := by
@@ -41,9 +45,12 @@ theorem FamilyKeyLit.toLiteral {ctx : NestCtx} {env : Env} {d : Nat} {c : Name}
   obtain ⟨cv, caps, found, arity, shows, typed⟩ := h
   exact ⟨cv, caps, found, arity, shows, typed.toSpineTyped⟩
 
+def ContainerInert (inert : ConLeche.Expr → Prop) (e : ConLeche.Expr) : Prop :=
+  inert e ∧ ∃ c us, e.getAppFn = .const c us
+
 theorem Walk.toQ {inert : ConLeche.Expr → Prop} {P : NestCtorNf → Prop}
     {env : Env} {ctx : NestCtx} {n : Nat} {J : PosJR}
-    (h : Walk inert P env ctx n J) : LiteralWalkQ inert inert P env ctx n J := by
+    (h : Walk inert P env ctx n J) : LiteralWalkQ inert (ContainerInert inert) P env ctx n J := by
   induction h with
   | const hlit hocc => exact .const hlit hocc
   | pi hocc ha hm _ ih => exact .pi hocc ha hm ih
@@ -52,7 +59,7 @@ theorem Walk.toQ {inert : ConLeche.Expr → Prop} {P : NestCtorNf → Prop}
   | frameHole hlit hocc hfn hlo hhi hk hfree har =>
       exact .frameHole hlit hocc hfn hlo hhi hk hfree har
   | cont hlit hocc hfn hnm hC hlen hquot hidx hds hdsw hsc hnI hact hhead hm _ ih =>
-      exact .cont hlit hocc hfn hnm hC hlen hquot hidx hds hdsw hsc hnI.toNestInstLit
+      exact .cont ⟨hlit, _, _, hfn⟩ hocc hfn hnm hC hlen hquot hidx hds hdsw hsc hnI.toNestInstLit
         hact hhead hm ih
   | frame hne hhd hhdC hnd hinst hblk hgrp hctors hkty hm _ ih =>
       exact .frame hne hhd hhdC hnd
@@ -63,5 +70,23 @@ theorem Walk.toQ {inert : ConLeche.Expr → Prop} {P : NestCtorNf → Prop}
       exact .ctorsCons hnd hcrest hinfer.toLiteral hrow hm₁ ihtele hu4 hres hidx hm₂ ihrest
   | teleNil => exact .teleNil
   | teleCons hm₁ _ hm₃ _ iha ihb => exact .teleCons hm₁ iha hm₃ ihb
+
+theorem Walk.rename {inert : ConLeche.Expr → Prop} {P P' : NestCtorNf → Prop}
+    {env env' : Env} {ctx : NestCtx} {find' : Name → Option ConstantInfo}
+    (c : Name → Name) (inj : Function.Injective c) (hanon : c .anonymous = .anonymous)
+    (hquot : QuotAvoid c ctx.find?) (hI : InstRenamedLookups c env env')
+    (hF : FamilyLookups c ctx.find? find') (hR : ConstructorsResolve ctx.find?)
+    (hInert : ∀ e, inert e → WalkWhnf env' (renameExpr c id e))
+    (hrow : ∀ e, P e → P' (renameNf c e)) {n : Nat} {J : PosJR}
+    (h : Walk inert P env ctx n J) :
+    LiteralWalkP P' env' (renameCtx c find' ctx) n (renameJR c J) := by
+  apply LiteralWalkQ.rename inj hanon hquot hI hInert ?_ hF hR hrow h.toQ
+  intro e he
+  obtain ⟨he, k, us, head⟩ := he
+  rcases hInert e he with lit | free
+  · exact lit
+  · obtain ⟨i, ty, hf⟩ := free.head
+    rw [renameExpr_getAppFn, head] at hf
+    cases hf
 
 end VLean.Core.Families.Nested.PublicCheck

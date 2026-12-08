@@ -167,13 +167,17 @@ def SourceView (source : Environment) (n0 : Names) (E0 : ConLeche.Env) : Prop :=
 /-- **The old environment's lookups are the target's, renamed**, at the specialized types:
 the two environments read the same raw types, and a renaming of constants maps the old names to the
 target's. -/
-theorem instRenamedLookups_of_agreement {source : Environment} {n0 n : Names}
-    {E0 E : ConLeche.Env} (view : SourceView source n0 E0) (agree : EnvironmentAgreement source n E)
+theorem instRenamedLookups_of_typeLookup {source : Environment} {n0 n : Names}
+    {E0 E : ConLeche.Env} (view : SourceView source n0 E0)
+    (lookup : ∀ c arity q t, source.constType c arity t q →
+      ∃ ci, E.find? (n.constant c) = some ci ∧ ci.toConstantVal.levelParams.length = arity ∧
+        ci.toConstantVal.levelParams.Nodup ∧
+        ci.toConstantVal.type = term (declarationNames n ci.toConstantVal.levelParams) id t)
     (r : ConLeche.Name → ConLeche.Name) (hr : ∀ c, r (n0.constant c) = n.constant c) :
     InstRenamedLookups r E0 E := by
   intro key ci hfind
   obtain ⟨c, arity, q, t, hkey, hct, nd0, len0, ty0, hlpb, -⟩ := view key ci hfind
-  obtain ⟨ci', hfind', len', nd', ty'⟩ := agree.typeLookup c arity q t hct
+  obtain ⟨ci', hfind', len', nd', ty'⟩ := lookup c arity q t hct
   subst hkey
   rw [hr c]
   refine ⟨ci', hfind', by rw [len', len0], ?_⟩
@@ -189,5 +193,11 @@ theorem instRenamedLookups_of_agreement {source : Environment} {n0 n : Names}
     rw [ty']
     exact instantiate_term n _ us nd' hl' t (by rw [len']; exact hlpb)
   rw [e0, e', rename_termI r n0 n hr us t]
+
+theorem instRenamedLookups_of_agreement {source : Environment} {n0 n : Names}
+    {E0 E : ConLeche.Env} (view : SourceView source n0 E0) (agree : EnvironmentAgreement source n E)
+    (r : ConLeche.Name → ConLeche.Name) (hr : ∀ c, r (n0.constant c) = n.constant c) :
+    InstRenamedLookups r E0 E :=
+  instRenamedLookups_of_typeLookup view agree.typeLookup r hr
 
 end VLean.FamilySoundness.NestedSourceView
