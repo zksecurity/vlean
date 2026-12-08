@@ -2,6 +2,7 @@ import Proof.TermAdmission.StringInstallation
 import Proof.TermAdmission.PublicAxiomCorollaries
 import Proof.TermAdmission.StringWitnessCharCompletion
 import Proof.TermAdmission.StringWitnessFinal
+import Proof.TermAdmission.CharStandard
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -20,6 +21,18 @@ theorem soundnessStringsStandard (V : Type _) [ConLeche.SetTheory V]
     (standard : StandardAxiomsOnly h.declarations) (accepted : StringCertificate.Accepted) :
     ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) :=
   soundnessStrings V Γ h coverage (standardAxiomsOnly_hypothesis V standard) accepted
+
+theorem reservedCharStandardWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member),
+      Declaration.family b ∈ h.declarations ∧ b.members = [m] ∧
+      m.former.name = ConLeche.charName ∧
+      canonical h.declarations m.former.index = some ConLeche.charName ∧
+      Γ.1.stringAddress m.former.index = some .charType ∧
+      ¬ ArithmeticCovered (.family b) ∧ (∀ d ∈ h.declarations, StringCovered d) ∧
+      StandardAxiomsOnly h.declarations ∧
+      (StringCertificate.Accepted →
+        ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations))) :=
+  CharStandard.witness V
 
 set_option maxRecDepth 100000 in
 theorem reservedCharWitness :
