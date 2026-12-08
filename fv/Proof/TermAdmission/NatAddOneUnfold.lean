@@ -400,6 +400,33 @@ theorem redZeroPart (s : Slots G) : Core.Red G.1 G.2 (.app (.proj 7 0 IH) (nv 0)
   rw [e6] at r₆
   exact redTrans r₁ (redTrans r₂ (redTrans r₃ (redTrans r₄ (redTrans r₅ r₆ (by decide) (by decide)) (by decide) (by decide)) (by decide) (by decide)) (by decide) (by decide)) (by decide) (by decide)
 
+
+theorem redAdd (s : Slots G) : Core.Red G.1 G.2 (Primitive.app₂ 50 (nv 0) one1) (O2 0) :=
+  redTrans (step1 s 0) (redTrans (step2 (G := G) 0) (redTrans (step34 s 0) (redToS0 s) rfl (by decide)) rfl (by decide)) rfl (by decide)
+
+theorem addOneZero (s : Slots G) :
+    Core.DefEq G.1 G.2 (.app S (nv 0)) (Primitive.app₂ 50 (nv 0) one1) true := by
+  have shapeLocal : Core.Shape G.1 (nv 0) := .shape_other _ _ [] (.spine_head _ (fun _ _ h => nomatch h)) trivial
+  have argEq : Core.DefEq G.1 G.2 (.app (.proj 7 0 IH) (nv 0)) (nv 0) true :=
+    baseFull (.defeq_red _ _ _ true true false (redZeroPart s) (fun h => nomatch h) (fun _ => rfl)
+      (fun _ => shapeLocal) ⟨by decide,by decide,.inr rfl⟩)
+  have heads : Core.DefEq G.1 G.2 (O2 0) (.app S (nv 0)) true := by
+    have e : O2 0 = .app S (.app (.proj 7 0 IH) (nv 0)) := by rfl
+    rw [e]
+    refine baseFull (.defeq_app_ev S (.app (.proj 7 0 IH) (nv 0)) S (nv 0) (.app S (.app (.proj 7 0 IH) (nv 0))) (.app S (nv 0)) true true (fun h => (h rfl).elim)
+      (fun _ => argEq) ?_ ⟨by decide,by decide,.inr rfl⟩)
+    have hk : ∀ x, primitiveClass G.1 (.app S x) = 15 := by
+      intro x; simp [primitiveClass,S,Core.Families.Example.Natural.S,s.recf.succClass]
+    refine ⟨.inr ⟨rfl,?_⟩,.inr ⟨rfl,?_⟩,?_,?_⟩
+    · intro h; exact h.2.1 ⟨hk _,hk _⟩
+    · intro h; exact h.2.1 ⟨hk _,hk _⟩
+    · intro h; rw [hk] at h; omega
+    · intro h; rw [hk] at h; omega
+  have forward : Core.DefEq G.1 G.2 (Primitive.app₂ 50 (nv 0) one1) (.app S (nv 0)) true :=
+    baseFull (.defeq_red _ _ _ true true true (redAdd s) (fun _ => heads) (fun h => nomatch h) (fun h => nomatch h)
+      ⟨by decide,by decide,.inr rfl⟩)
+  exact baseFull (.defeq_symm _ _ true true forward ⟨by decide,by decide,.inr rfl⟩)
+
 end Product
 
 end VLean.TermAdmission.NatAddOne
