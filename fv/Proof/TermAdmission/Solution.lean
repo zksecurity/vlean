@@ -8,6 +8,7 @@ import Proof.TermAdmission.AccLargeEliminationExample
 import Proof.TermAdmission.BinaryTreeElimination
 import Proof.TermAdmission.NaturalLiteralExample
 import Proof.TermAdmission.NatAddWitnessCompletion
+import Proof.TermAdmission.NatBleWitness
 import Proof.TermAdmission.ReservedList
 import Proof.TermAdmission.PeanoLEExample
 import Proof.TermAdmission.FunctionFieldElimination
@@ -414,6 +415,20 @@ theorem reservedNatAddWitness (V : Type _) [ConLeche.SetTheory V] :
     ⟨NatAddWitness.addPrior,NatAddWitness.reachesAdd NatAddWitness.goStep⟩
   exact ⟨_,h,NatAddPoint.addPoint,.head _,rfl,by decide,rfl,NatAddWitness.addCovered,
     NatAddPoint.reducesOneOne NatAddWitness.helperContext,NatAddWitness.addModel NatAddWitness.goStep⟩
+
+/-- An admitted source history containing the protected Nat.ble, with literal reductions to both
+Bool constructors and a model of its constants. -/
+theorem reservedNatBleWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natBleName ∧
+      canonical h.declarations p.index = some ConLeche.natBleName ∧
+      Γ.1.natOpClass p.index = 9 ∧ Γ.1.boolCtorAddress 17 = some true ∧
+      Γ.1.boolCtorAddress 16 = some false ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 2)) (.const 17 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 0) (.natLit 0)) (.const 17 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 2) (.natLit 1)) (.const 16 []) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) :=
+  NatBleWitness.reservedNatBleWitness V
 
 theorem reservedNatLiteralWitness :
     let N : Expr := .const 0 []
