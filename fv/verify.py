@@ -379,21 +379,175 @@ def main (args : List String) : IO Unit := do
             f"{path}: theorem_names differ from the theorems in {module}")
 
 def check_proof_theorems():
-    # These are controls and witnesses, not comparator statement holes.
+    # Former challenge theorems, the coverage totality, controls and witnesses. They are ordinary
+    # proof-side theorems, not comparator statement holes: each must exist, build and use only the
+    # permitted axioms.
     theorems = {
-        "Proof.ArithmeticStandardWitness.Witness": ["VLean.TermAdmission.reservedNatDivStandardWitness"],
-        "Proof.StringStandardWitness.Witness": ["VLean.TermAdmission.reservedStringStandardWitness"],
-        "Proof.TermAdmission.CharStandard": ["VLean.TermAdmission.CharStandard.witness"],
+        "Proof.ArithmeticCertificate.Witnesses": [
+            "VLean.TermAdmission.soundnessCertified",
+            "VLean.TermAdmission.soundnessCertifiedStandard",
+            "VLean.TermAdmission.reservedNatDivWitness",
+            "VLean.TermAdmission.reservedNatModWitness",
+            "VLean.TermAdmission.reservedNatShiftRightWitness",
+            "VLean.TermAdmission.reservedNatGcdWitness",
+            "VLean.TermAdmission.reservedNatLandWitness",
+            "VLean.TermAdmission.reservedNatLorWitness",
+            "VLean.TermAdmission.reservedNatXorWitness",
+        ],
+        "Proof.ArithmeticStandardWitness.Witness": [
+            "VLean.TermAdmission.reservedNatDivStandardWitness",
+        ],
+        "Proof.CoreLocality.Theorems": [
+            "VLean.CoreSoundness.baseLocality",
+            "VLean.CoreSoundness.coreLocality",
+            "VLean.CoreSoundness.pinLocality",
+            "VLean.CoreSoundness.localityWitness",
+            "VLean.CoreSoundness.literalLocalityCounterexample",
+            "VLean.CoreSoundness.pinLocalityWitness",
+            "VLean.CoreSoundness.recursorLocalityWitness",
+        ],
+        "Proof.Families.NestedDiscoveryControls": [
+            "VLean.FamilySoundness.NestedDiscoveryControls.direct_literal",
+            "VLean.FamilySoundness.NestedDiscoveryControls.beta_hidden",
+            "VLean.FamilySoundness.NestedDiscoveryControls.zeta_hidden",
+            "VLean.FamilySoundness.NestedDiscoveryControls.delta_hidden",
+            "VLean.FamilySoundness.NestedDiscoveryControls.letIdentity_literal",
+            "VLean.FamilySoundness.NestedDiscoveryControls.letIdentityOpaque_hidden",
+        ],
+        "Proof.Families.NestedLayersAdmission": [
+            "VLean.FamilySoundness.NestedLayers.layersAdmitted",
+        ],
+        "Proof.Families.NestedRejectionHidden": [
+            "VLean.FamilySoundness.NestedRejection.betaHiddenRejected",
+            "VLean.FamilySoundness.NestedRejection.letHiddenRejected",
+            "VLean.FamilySoundness.NestedRejection.deltaHiddenRejected",
+        ],
+        "Proof.Families.NestedRejectionPriors": [
+            "VLean.FamilySoundness.NestedRejection.listPrior_admitted",
+            "VLean.FamilySoundness.NestedRejection.aliasPrior_admitted",
+        ],
+        "Proof.Families.NestedRejectionWNat": [
+            "VLean.FamilySoundness.NestedRejection.wNatRejected",
+        ],
+        "Proof.Families.NestedRejectionWNatPrior": [
+            "VLean.FamilySoundness.NestedRejection.wnatPrior_admitted",
+        ],
+        "Proof.Families.SwitchedTelescopes": [
+            "VLean.Core.Families.Opens.toWith",
+            "VLean.Core.Families.OpensWith.toOpens",
+        ],
+        "Proof.FamilySoundness.Witnesses": [
+            "VLean.FamilySoundness.indexedWitness",
+            "VLean.FamilySoundness.emptyWitness",
+            "VLean.FamilySoundness.directEnumerationWitness",
+            "VLean.FamilySoundness.directRecursiveWitness",
+            "VLean.FamilySoundness.recursiveListWitness",
+            "VLean.FamilySoundness.recursiveFunctionFieldWitness",
+            "VLean.FamilySoundness.mutualCertificateWitness",
+            "VLean.FamilySoundness.mutualPropWitness",
+        ],
+        "Proof.NestedAdmission.Witnesses": [
+            "VLean.TermAdmission.nestedRoseWitness",
+            "VLean.TermAdmission.nestedRosePublicCertificate",
+            "VLean.TermAdmission.nestedNatRejected",
+            "VLean.TermAdmission.nestedRoseCoveredModel",
+            "VLean.TermAdmission.nestedMutualCoveredModel",
+            "VLean.TermAdmission.nestedThroughNestedCoveredModel",
+            "VLean.TermAdmission.autoParamOrdinaryFamilyCoveredModel",
+        ],
+        "Proof.StringCertificate.Witnesses": [
+            "VLean.TermAdmission.soundnessStrings",
+            "VLean.TermAdmission.soundnessStringsStandard",
+            "VLean.TermAdmission.reservedCharWitness",
+            "VLean.TermAdmission.reservedStringLiteralWitness",
+        ],
+        "Proof.StringStandardWitness.Witness": [
+            "VLean.TermAdmission.reservedStringStandardWitness",
+        ],
         "Proof.TermAdmission.CertificateAcceptancePrefix": [
             "VLean.TermAdmission.StringCertificate.acceptedArithmetic",
         ],
-        "Proof.CoreLocality.Theorems": [
-            "VLean.CoreSoundness.baseLocality", "VLean.CoreSoundness.coreLocality",
-            "VLean.CoreSoundness.pinLocality", "VLean.CoreSoundness.localityWitness",
-            "VLean.CoreSoundness.literalLocalityCounterexample", "VLean.CoreSoundness.pinLocalityWitness",
-            "VLean.CoreSoundness.recursorLocalityWitness",
+        "Proof.TermAdmission.CharStandard": [
+            "VLean.TermAdmission.CharStandard.witness",
         ],
-        "Proof.TermAdmission.LegacySoundness": ["VLean.TermAdmission.internalSoundness"],
+        "Proof.TermAdmission.ClassicalChoiceWitness": [
+            "VLean.TermAdmission.allStandardAxiomsWitness",
+        ],
+        "Proof.TermAdmission.CoverageTotality": [
+            "VLean.TermAdmission.admits_stringCovered",
+        ],
+        "Proof.TermAdmission.EnumerationElimination": [
+            "VLean.TermAdmission.familyEliminationWitness",
+            "VLean.TermAdmission.familyAxiomWitness",
+        ],
+        "Proof.TermAdmission.FalseWitness": [
+            "VLean.TermAdmission.coveredNoFalseType",
+            "VLean.TermAdmission.falseDeclarationWitness",
+        ],
+        "Proof.TermAdmission.IndexedExample": [
+            "VLean.TermAdmission.indexedFamilyWitness",
+        ],
+        "Proof.TermAdmission.LegacySoundness": [
+            "VLean.TermAdmission.internalSoundness",
+        ],
+        "Proof.TermAdmission.NatDivisionStandard": [
+            "VLean.TermAdmission.NatDivisionStandard.exportedTheoremBodies",
+        ],
+        "Proof.TermAdmission.PropFamily": [
+            "VLean.TermAdmission.propFamilyWitness",
+        ],
+        "Proof.TermAdmission.PublicIotaWitness": [
+            "VLean.TermAdmission.PublicIotaWitness.publicIotaWitness",
+        ],
+        "Proof.TermAdmission.PublicModelWitnesses": [
+            "VLean.TermAdmission.mutualFamilyWitness",
+        ],
+        "Proof.TermAdmission.PublicSoundnessBridge": [
+            "VLean.TermAdmission.coveredSoundness",
+            "VLean.TermAdmission.coveredSoundnessStandard",
+            "VLean.TermAdmission.noUniversalType",
+        ],
+        "Proof.TermAdmission.ReservedEquality": [
+            "VLean.TermAdmission.reservedEqWitness",
+        ],
+        "Proof.TermAdmission.ReservedNatural": [
+            "VLean.TermAdmission.reservedNatWitness",
+        ],
+        "Proof.TermAdmission.StringRealStandard": [
+            "VLean.TermAdmission.StringRealStandard.exportedTheoremBodies",
+        ],
+        "Proof.TermAdmission.Witnesses": [
+            "VLean.TermAdmission.dependentAxiomsModelWitness",
+            "VLean.TermAdmission.universalAxiomCounterexample",
+            "VLean.TermAdmission.quotientSoundWitness",
+            "VLean.TermAdmission.protectedPointWitness",
+            "VLean.TermAdmission.quotientWitness",
+            "VLean.TermAdmission.quotientLiftHistoryWitness",
+            "VLean.TermAdmission.familyWitness",
+            "VLean.TermAdmission.reservedBoolWitness",
+            "VLean.TermAdmission.reservedEqEliminationWitness",
+            "VLean.TermAdmission.reservedEqKWitness",
+            "VLean.TermAdmission.reservedBoolEliminationWitness",
+            "VLean.TermAdmission.reservedBoolBothArmsWitness",
+            "VLean.TermAdmission.userRecursiveEliminationWitness",
+            "VLean.TermAdmission.mixedDirectRecursiveWitness",
+            "VLean.TermAdmission.userListEliminationWitness",
+            "VLean.TermAdmission.functionFieldEliminationWitness",
+            "VLean.TermAdmission.userRecursiveIndexedWitness",
+            "VLean.TermAdmission.reservedListWitness",
+            "VLean.TermAdmission.reservedNatAddWitness",
+            "VLean.TermAdmission.reservedNatBleWitness",
+            "VLean.TermAdmission.reservedNatBeqWitness",
+            "VLean.TermAdmission.reservedNatMulWitness",
+            "VLean.TermAdmission.reservedNatPowWitness",
+            "VLean.TermAdmission.reservedNatSubWitness",
+            "VLean.TermAdmission.reservedNatShiftLeftWitness",
+            "VLean.TermAdmission.reservedNatLiteralWitness",
+            "VLean.TermAdmission.nonLiteralSuccessorIotaWitness",
+            "VLean.TermAdmission.naturalAxiomWitness",
+            "VLean.TermAdmission.recursivePropLargeEliminationWitness",
+            "VLean.TermAdmission.binaryTreeEliminationWitness",
+        ],
     }
     imports = "\n".join(f"import {module}" for module in theorems)
     checks = ",\n    ".join(f"({json.dumps(module)}, #[{', '.join(map(json.dumps, names))}])"
