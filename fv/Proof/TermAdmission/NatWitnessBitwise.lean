@@ -93,4 +93,82 @@ def unaryValue : Expr := .lam opT (Example.bind 0 0 (fixCall (worker op)))
 theorem typeIdentity : unaryType = dumpUnaryType := rfl
 theorem valueIdentity : unaryValue = dumpUnaryValue := rfl
 
+/-! ## Typing the branch -/
+
+structure Slots (G : Context) : Prop where
+  base : NatWitnessPairRecursion.Slots G
+  add : NatWitnessBinary.Slots G NatDivFuel.addPin 92 97 81
+  one : Core.Check G.1 G.2 oneTerm N
+  bool : G.1.constType 15 0 (.sort L) 0
+  falseTy : G.1.constType 16 0 Bl 0
+  trueTy : G.1.constType 17 0 Bl 0
+  decBool : G.1.constType 195 0 (NatWitnessDecEqAlias.instanceType true) 0
+  decSlotsB : NatWitnessDecEqAlias.InstanceSlots true G
+  decide : G.1.constType 165 0 DecidableClass.projType 0
+  proof : G.1.constType 249 0 (NatWitnessPairRecursion.proofType true) 0
+
+section Typing
+variable {G : Context}
+
+theorem typeBool (s : Slots G) : Core.Check G.1 G.2 Bl (.sort L) := fixedConst s.bool rfl rfl rfl
+theorem typeFalse (s : Slots G) : Core.Check G.1 G.2 ff Bl := fixedConst s.falseTy rfl rfl rfl
+theorem typeTrue (s : Slots G) : Core.Check G.1 G.2 tt Bl := fixedConst s.trueTy rfl rfl rfl
+theorem typeOp : Core.Check G.1 G.2 op opT := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+
+theorem typeLocal (i : Nat) : Core.Check G.1 G.2 (.fvar i N) N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+
+theorem typeOpAp (s : Slots G) {o a b : Expr} (to : Core.Check G.1 G.2 o opT) (ta : Core.Check G.1 G.2 a Bl)
+    (tb : Core.Check G.1 G.2 b Bl) (lo : o.lbr = 0) (la : a.lbr = 0) (lb : b.lbr = 0) :
+    Core.Check G.1 G.2 (opAp o a b) Bl := by
+  have h1 := appCheck (Γ := G) (A := Bl) (B := .pi Bl Bl) to ta la (by decide) ⟨by simp [Expr.lbr,lo,la,opT,Bl],rfl⟩
+  exact appCheck (Γ := G) (A := Bl) (B := Bl) h1 tb lb (by decide) ⟨by simp [Expr.lbr,lo,la,lb,opAp,Bl],rfl⟩
+
+theorem typeEqB (s : Slots G) {a b : Expr} (ta : Core.Check G.1 G.2 a Bl) (tb : Core.Check G.1 G.2 b Bl)
+    (la : a.lbr = 0) (lb : b.lbr = 0) : Core.Check G.1 G.2 (eqB a b) P :=
+  NatModuloNamedPattern.typedEq s.base.eq L (typeBool s) ta tb rfl la lb
+
+theorem typedDecB (s : Slots G) {a b : Expr} (ta : Core.Check G.1 G.2 a Bl) (tb : Core.Check G.1 G.2 b Bl)
+    (ca : a.lbr = 0) (cb : b.lbr = 0) : Core.Check G.1 G.2 (decB a b) (dec (eqB a b)) := by
+  have c := fixedConst s.decBool rfl rfl rfl
+  have f := NatDivMatch.appCheckR (Γ := G) (A := Bl) (A' := Bl) (B := .pi Bl (dec (eqB (.bvar 1) (.bvar 0))))
+    c (NatWitnessDecEqAlias.instanceRed s.decSlotsB) ta (fun h => (h rfl).elim) ca (by decide)
+    ⟨ca,by simp [Expr.lbr,eqB,NatModuloNamedPattern.eq,apps,Bl,plug,ca,dec]⟩
+  have f' : Core.Check G.1 G.2 (.app (.const 195 []) a) (.pi Bl (dec (eqB a (.bvar 0)))) := f
+  have g := appCheck (Γ := G) (A := Bl) (B := dec (eqB a (.bvar 0))) f' tb cb
+    (by simp [Expr.lbr,eqB,NatModuloNamedPattern.eq,apps,Bl,ca,dec])
+    ⟨by simp [Expr.lbr,ca,cb],by
+      simp [Expr.lbr,eqB,NatModuloNamedPattern.eq,apps,Bl,plug,ca,cb,dec,NatAddGo.plugClosed _ ca]⟩
+  simpa [apps,decB,eqB,NatModuloNamedPattern.eq,dec,plug,Bl,NatAddGo.plugClosed _ ca] using g
+
+/-- A closed hypothesis lambda over a closed natural body. -/
+theorem lamConst (d : Nat) {D e : Expr} {l : Level} (dom : Core.Check G.1 G.2 D (.sort l))
+    (val : Core.Check G.1 G.2 e N) (le : e.lbr = 0) (ld : D.lbr = 0) (hd : (Expr.lam D e).fvb ≤ d) :
+    Core.Check G.1 G.2 (.lam D e) (.pi D N) := by
+  have h := lamCheck (Γ := G) (d := d) (D := D) (b := e) (T := N) (l := l) dom
+    (by rw [NatDivMatch.plugSelf _ e 0 (by omega)]; exact val) hd
+    ⟨by simp [Expr.lbr,le,ld],by simp [Expr.lbr,ld,N,Example.bind]⟩ (by simp [agrees,N]) (by simp [Example.bind,N,Expr.fvb])
+  exact h
+
+
+
+theorem typeBranchX (s : Slots G) : Core.Check G.1 G.2 (branchX op yl) N := by
+  have a1 : Core.Check G.1 G.2 (opAp op ff tt) Bl := typeOpAp s typeOp (typeFalse s) (typeTrue s) rfl rfl rfl
+  have tp : Core.Check G.1 G.2 (T1 op) P := typeEqB s a1 (typeTrue s) (by decide) rfl
+  have td : Core.Check G.1 G.2 (decB (opAp op ff tt) tt) (dec (T1 op)) := typedDecB s a1 (typeTrue s) (by decide) rfl
+  have ta := lamConst 20 tp (typeLocal 2) rfl (by decide) (by decide)
+  have tn := NatWitnessPairRecursion.notTyped s.base tp (by decide)
+  have tb := lamConst 20 tn s.base.zero rfl (by decide) (by decide)
+  exact typedDite s.base tp td ta tb (by decide) (by decide) (by decide) (by decide)
+
+theorem typeBranchY (s : Slots G) : Core.Check G.1 G.2 (branchY op xl) N := by
+  have a1 : Core.Check G.1 G.2 (opAp op tt ff) Bl := typeOpAp s typeOp (typeTrue s) (typeFalse s) rfl rfl rfl
+  have tp : Core.Check G.1 G.2 (T2 op) P := typeEqB s a1 (typeTrue s) (by decide) rfl
+  have td : Core.Check G.1 G.2 (decB (opAp op tt ff) tt) (dec (T2 op)) := typedDecB s a1 (typeTrue s) (by decide) rfl
+  have ta := lamConst 20 tp (typeLocal 1) rfl (by decide) (by decide)
+  have tn := NatWitnessPairRecursion.notTyped s.base tp (by decide)
+  have tb := lamConst 20 tn s.base.zero rfl (by decide) (by decide)
+  exact typedDite s.base tp td ta tb (by decide) (by decide) (by decide) (by decide)
+
+end Typing
+
 end VLean.TermAdmission.NatWitnessBitwise
