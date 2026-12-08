@@ -24,7 +24,7 @@ import ConLeche.Kernel.CheckDecl
 import ConLeche.Kernel.Inductives.BlockTail
 import Proof.Families.NestedPublicInferCertificate
 import Spec.TermAdmission.PointDeclarations
-import Proof.Families.NestedStreamComparison
+import Proof.Families.NestedPublicStreamCertificate
 
 namespace Scratch
 open Lean
@@ -326,7 +326,7 @@ def pilot (lenv : Lean.Environment) (root : Lean.Name) : IO Unit := do
   let mut gtRun : Run := {}   -- unequal generated type: compareAtB (stream type) (generated type)
   let mut guRun : Run := {}   -- unequal rules: the inferred types compared
   let mut gwRun : Run := {}   -- unequal rules: the right-hand sides compared (public compare: no λ case)
-  let mut gsRun : Run := {}   -- the same with the stream comparison `streamCmpB` (λ telescopes), name-based `inertB`
+  let mut gsRun : Run := {}   -- the same by `streamCompareAtB` (the finite producer of the public `StreamCompareAt`)
   let mut genNote := ""
   match ConLeche.readBlock nP block with
   | .error _ => genNote := "readBlock failed"
@@ -342,34 +342,39 @@ def pilot (lenv : Lean.Environment) (root : Lean.Name) : IO Unit := do
         match ConLeche.checkBlockRec ops envC p (ConLeche.blockNestedBit p q.kinds) q.params q.tbl.toList q.rd q.cls block with
         | .error _ => genNote := "checkBlockRec failed"
         | .ok out =>
+          -- the stage's view: the recursors typed by the GENERATED (computed) types, type-only
+          let view3 : ConLeche.Env :=
+            ⟨view.consts ++ out.map (fun g => ConLeche.ConstantInfo.thmInfo (renameCV rn g.1)), view.tables⟩
+          let inferR3 := fun (ps' : List ConLeche.Name) (d : Nat) (e : ConLeche.Expr) =>
+            VLean.FamilySoundness.NestedPublicInferCertificate.inferAtTypeG natSlot strSlot stage view3 ps' 4096 4096 d e
           for (rc, g) in p.recs.zip out do
             let ps' := formals g.1.levelParams.length
             if rc.cvR.type == g.1.type then pure () else
               let st := ren rc.cvR rc.cvR.type
               let gt := ren g.1 g.1.type
               gtRun := gtRun.record
-                (VLean.FamilySoundness.NestedPublicCompareCertificate.compareAtB stage view2 ps' 0 st gt)
+                (VLean.FamilySoundness.NestedPublicCompareCertificate.compareAtB stage view3 ps' 0 st gt)
                 fun _ => s!"recursor {rc.cvR.name}: {Scratch.short (Scratch.showE st) 200} VS {Scratch.short (Scratch.showE gt) 200}"
             for (rule, gen) in rc.rules.zip g.2.2 do
               if rule.rhs == gen then pure () else
                 let sr := ren rc.cvR rule.rhs
                 let gr := ren g.1 gen
-                let ts := inferR ps' 0 sr
-                let tg := inferR ps' 0 gr
+                let ts := inferR3 ps' 0 sr
+                let tg := inferR3 ps' 0 gr
                 guRun := guRun.record
                   (match ts, tg with
-                    | some a, some b => VLean.FamilySoundness.NestedPublicCompareCertificate.compareAtB stage view2 ps' 0 a b
+                    | some a, some b => VLean.FamilySoundness.NestedPublicCompareCertificate.compareAtB stage view3 ps' 0 a b
                     | _, _ => false)
                   fun _ => s!"rule {rule.ctor}: types {ts.isSome} {tg.isSome}"
                 gsRun := gsRun.record
-                  (VLean.FamilySoundness.NestedStreamComparison.streamCmpB view2 0 sr gr)
-                  fun _ => s!"rule {rule.ctor} (streamCmpB)"
+                  (VLean.FamilySoundness.NestedPublicStreamCertificate.streamCompareAtB natSlot strSlot stage view3 ps' 4096 4096 0 sr gr)
+                  fun _ => s!"rule {rule.ctor} (streamCompareAtB)"
                 gwRun := gwRun.record
-                  (VLean.FamilySoundness.NestedPublicCompareCertificate.compareAtB stage view2 ps' 0 sr gr)
+                  (VLean.FamilySoundness.NestedPublicCompareCertificate.compareAtB stage view3 ps' 0 sr gr)
                   fun _ => s!"rule {rule.ctor}: {Scratch.short (Scratch.showE sr) 160} VS {Scratch.short (Scratch.showE gr) 160}"
   IO.println s!"## {root}: slots {n}; view {view.consts.length} constants; inductive slots {inds.length}"
   IO.println s!"   stream recursor types inferred as sorts {rtRun.ok}/{rtRun.total}; stream rule right-hand sides inferred {ruRun.ok}/{ruRun.total}"
-  IO.println s!"   generated vs stream (unequal only): recursor types compared {gtRun.ok}/{gtRun.total}; rule types compared {guRun.ok}/{guRun.total}; rule right-hand sides compared {gwRun.ok}/{gwRun.total}; same by streamCmpB {gsRun.ok}/{gsRun.total} {genNote}"
+  IO.println s!"   generated vs stream (unequal only): recursor types compared {gtRun.ok}/{gtRun.total}; rule types compared {guRun.ok}/{guRun.total}; rule right-hand sides compared {gwRun.ok}/{gwRun.total}; same by streamCompareAtB {gsRun.ok}/{gsRun.total} {genNote}"
   for l in rtRun.fails ++ ruRun.fails ++ gtRun.fails ++ guRun.fails ++ gwRun.fails do IO.println s!"   FAIL {l}"
   IO.println s!"   former types inferred as sorts {fRun.ok}/{fRun.total}; constructor types {cRun.ok}/{cRun.total}; constructor field normalizations {nRun.ok}/{nRun.total}"
   for l in fRun.fails ++ cRun.fails ++ nRun.fails do IO.println s!"   FAIL {l}"

@@ -1,0 +1,213 @@
+=== Lean.Syntax
+## Lean.Syntax: slots 268; view 224 constants; inductive slots 42
+   stream recursor types inferred as sorts 3/3; stream rule right-hand sides inferred 7/7
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 4/4; constructor field normalizations 9/9
+=== Lean.IR.IRType
+## Lean.IR.IRType: slots 265; view 224 constants; inductive slots 39
+   stream recursor types inferred as sorts 3/3; stream rule right-hand sides inferred 17/17
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 14/14; constructor field normalizations 4/4
+=== Lean.PersistentHashMap.Node
+## Lean.PersistentHashMap.Node: slots 66; view 52 constants; inductive slots 11
+   stream recursor types inferred as sorts 4/4; stream rule right-hand sides inferred 8/8
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 2/2; constructor field normalizations 4/4
+=== Lean.PersistentArrayNode
+## Lean.PersistentArrayNode: slots 13; view 8 constants; inductive slots 3
+   stream recursor types inferred as sorts 3/3; stream rule right-hand sides inferred 5/5
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 2/2; constructor field normalizations 2/2
+=== Lean.PrefixTreeNode
+## Lean.PrefixTreeNode: slots 324; view 271 constants; inductive slots 48
+   stream recursor types inferred as sorts 4/4; stream rule right-hand sides inferred 5/5
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 1/1; constructor field normalizations 2/2
+=== Lean.Json
+## Lean.Json: slots 395; view 337 constants; inductive slots 51
+   stream recursor types inferred as sorts 6/6; stream rule right-hand sides inferred 13/13
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 6/6; constructor field normalizations 5/5
+=== Lean.MessageData
+## Lean.MessageData: slots 1959; view 1694 constants; inductive slots 248
+   stream recursor types inferred as sorts 3/3; stream rule right-hand sides inferred 15/15
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 12/12; constructor field normalizations 22/22
+=== Lean.Elab.InfoTree
+## Lean.Elab.InfoTree: slots 1857; view 1602 constants; inductive slots 234
+   stream recursor types inferred as sorts 7/7; stream rule right-hand sides inferred 12/12
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 3/3; constructor field normalizations 5/5
+=== Lean.Language.SnapshotTree
+## Lean.Language.SnapshotTree: slots 2039; view 1745 constants; inductive slots 267
+   stream recursor types inferred as sorts 5/5; stream rule right-hand sides inferred 6/6
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 1/1; constructor field normalizations 2/2
+=== Lean.Meta.DiscrTree.Trie
+## Lean.Meta.DiscrTree.Trie: slots 269; view 224 constants; inductive slots 42
+   stream recursor types inferred as sorts 4/4; stream rule right-hand sides inferred 6/6
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 2/2; constructor field normalizations 4/4
+=== Lean.Doc.Inline
+## Lean.Doc.Inline: slots 257; view 217 constants; inductive slots 38
+   stream recursor types inferred as sorts 3/3; stream rule right-hand sides inferred 14/14
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 11/11; constructor field normalizations 16/16
+=== Lean.Doc.Block
+## Lean.Doc.Block: slots 285; view 233 constants; inductive slots 42
+   stream recursor types inferred as sorts 9/9; stream rule right-hand sides inferred 19/19
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 8/8; constructor field normalizations 10/10
+=== Lean.Doc.Part
+## Lean.Doc.Part: slots 294; view 238 constants; inductive slots 44
+   stream recursor types inferred as sorts 3/3; stream rule right-hand sides inferred 4/4
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 1/1; constructor field normalizations 5/5
+=== Mathlib.Tactic.Primality.Cert
+## Mathlib.Tactic.Primality.Cert: slots 19; view 12 constants; inductive slots 4
+   stream recursor types inferred as sorts 4/4; stream rule right-hand sides inferred 7/7
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 3/3; constructor field normalizations 2/2
+=== Lean.Compiler.LCNF.Alt
+## Lean.Compiler.LCNF.Alt: slots 457; view 386 constants; inductive slots 67
+   stream recursor types inferred as sorts 6/6; stream rule right-hand sides inferred 22/22
+   generated vs stream (unequal only): recursor types compared 6/6; rule types compared 22/22; rule right-hand sides compared 0/22; same by streamCompareAtB 22/22 
+   FAIL rule Lean.Compiler.LCNF.Alt.alt: (fun _:427.{} => (fun _:(Π _:(428.{} #0), Sort 0) => (fun _:(Π _:(429.{} #1), Sort 0) => (fun _:(Π _:(430.{} #2), Sort 0) => (fun _:(Π _:(431.{} #3), Sort 0) =>… VS (fun _:427.{} => (fun _:(Π _:(428.{} #0), Sort 0) => (fun _:(Π _:(429.{} #1), Sort 0) => (fun _:(Π _:(430.{} #2), Sort 0) => (fun _:(Π _:(431.{} #3), Sort 0) =>…
+   FAIL rule Lean.Compiler.LCNF.Alt.ctorAlt: (fun _:427.{} => (fun _:(Π _:(428.{} #0), Sort 0) => (fun _:(Π _:(429.{} #1), Sort 0) => (fun _:(Π _:(430.{} #2), Sort 0) => (fun _:(Π _:(431.{} #3), Sort 0) =>… VS (fun _:427.{} => (fun _:(Π _:(428.{} #0), Sort 0) => (fun _:(Π _:(429.{} #1), Sort 0) => (fun _:(Π _:(430.{} #2), Sort 0) => (fun _:(Π _:(431.{} #3), Sort 0) =>…
+   FAIL rule Lean.Compiler.LCNF.Alt.default: (fun _:427.{} => (fun _:(Π _:(428.{} #0), Sort 0) => (fun _:(Π _:(429.{} #1), Sort 0) => (fun _:(Π _:(430.{} #2), Sort 0) => (fun _:(Π _:(431.{} #3), Sort 0) =>… VS (fun _:427.{} => (fun _:(Π _:(428.{} #0), Sort 0) => (fun _:(Π _:(429.{} #1), Sort 0) => (fun _:(Π _:(430.{} #2), Sort 0) => (fun _:(Π _:(431.{} #3), Sort 0) =>…
+   former types inferred as sorts 4/4; constructor types 19/19; constructor field normalizations 66/66
+=== Lean.Data.Trie
+## Lean.Data.Trie: slots 86; view 67 constants; inductive slots 17
+   stream recursor types inferred as sorts 3/3; stream rule right-hand sides inferred 6/6
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 3/3; constructor field normalizations 7/7
+=== ProofWidgets.Html
+## ProofWidgets.Html: slots 654; view 554 constants; inductive slots 88
+   stream recursor types inferred as sorts 3/3; stream rule right-hand sides inferred 6/6
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 3/3; constructor field normalizations 8/8
+=== Lean.Meta.Grind.Arith.Cutsat.EqCnstr
+## Lean.Meta.Grind.Arith.Cutsat.EqCnstr: slots 475; view 392 constants; inductive slots 72
+   stream recursor types inferred as sorts 21/21; stream rule right-hand sides inferred 84/84
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 12/12; constructor types 71/71; constructor field normalizations 159/159
+=== Lean.Lsp.DocumentSymbol
+## Lean.Lsp.DocumentSymbol: slots 286; view 240 constants; inductive slots 42
+   stream recursor types inferred as sorts 5/5; stream rule right-hand sides inferred 7/7
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 1/1; constructor field normalizations 1/1
+=== Lean.AsyncList
+## Lean.AsyncList: slots 18; view 11 constants; inductive slots 4
+   stream recursor types inferred as sorts 4/4; stream rule right-hand sides inferred 7/7
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 3/3; constructor field normalizations 3/3
+=== Lean.Compiler.LCNF.UnreachableBranches.Value
+## Lean.Compiler.LCNF.UnreachableBranches.Value: slots 251; view 211 constants; inductive slots 38
+   stream recursor types inferred as sorts 3/3; stream rule right-hand sides inferred 7/7
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 4/4; constructor field normalizations 3/3
+=== Mathlib.Tactic.Translate.ArgReorder
+## Mathlib.Tactic.Translate.ArgReorder: slots 71; view 55 constants; inductive slots 13
+   stream recursor types inferred as sorts 4/4; stream rule right-hand sides inferred 5/5
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 1/1; constructor field normalizations 2/2
+=== Lean.Language.Lean.CommandParsedSnapshot
+## Lean.Language.Lean.CommandParsedSnapshot: slots 2097; view 1784 constants; inductive slots 283
+   stream recursor types inferred as sorts 4/4; stream rule right-hand sides inferred 5/5
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 1/1; constructor field normalizations 5/5
+=== Lean.Widget.TaggedText
+## Lean.Widget.TaggedText: slots 245; view 206 constants; inductive slots 37
+   stream recursor types inferred as sorts 3/3; stream rule right-hand sides inferred 6/6
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 3/3; constructor field normalizations 4/4
+=== Lean.Widget.MsgEmbed
+## Lean.Widget.MsgEmbed: slots 2039; view 1745 constants; inductive slots 265
+   stream recursor types inferred as sorts 5/5; stream rule right-hand sides inferred 12/12
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 4/4; constructor field normalizations 9/9
+=== Lean.Elab.Tactic.TacticParsedSnapshot
+## Lean.Elab.Tactic.TacticParsedSnapshot: slots 2485; view 2122 constants; inductive slots 329
+   stream recursor types inferred as sorts 8/8; stream rule right-hand sides inferred 10/10
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 1/1; constructor field normalizations 2/2
+=== Lean.IR.Alt
+## Lean.IR.Alt: slots 323; view 271 constants; inductive slots 48
+   stream recursor types inferred as sorts 4/4; stream rule right-hand sides inferred 18/18
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 2/2; constructor types 15/15; constructor field normalizations 47/47
+=== Lean.Elab.Term.Do.Code
+## Lean.Elab.Term.Do.Code: slots 302; view 247 constants; inductive slots 47
+   stream recursor types inferred as sorts 7/7; stream rule right-hand sides inferred 20/20
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 12/12; constructor field normalizations 36/36
+=== Aesop.IndexingMode
+## Aesop.IndexingMode: slots 267; view 224 constants; inductive slots 41
+   stream recursor types inferred as sorts 3/3; stream rule right-hand sides inferred 7/7
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 4/4; constructor field normalizations 3/3
+=== Aesop.Frontend.RuleExpr
+## Aesop.Frontend.RuleExpr: slots 563; view 473 constants; inductive slots 84
+   stream recursor types inferred as sorts 3/3; stream rule right-hand sides inferred 4/4
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 1/1; constructor field normalizations 2/2
+=== Lean.Meta.Match.Pattern
+## Lean.Meta.Match.Pattern: slots 338; view 281 constants; inductive slots 54
+   stream recursor types inferred as sorts 2/2; stream rule right-hand sides inferred 8/8
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 6/6; constructor field normalizations 12/12
+=== Lean.Level.PP.Result
+## Lean.Level.PP.Result: slots 251; view 212 constants; inductive slots 38
+   stream recursor types inferred as sorts 2/2; stream rule right-hand sides inferred 7/7
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 5/5; constructor field normalizations 6/6
+=== Lean.Elab.Tactic.RCases.RCasesPatt
+## Lean.Elab.Tactic.RCases.RCasesPatt: slots 300; view 253 constants; inductive slots 44
+   stream recursor types inferred as sorts 2/2; stream rule right-hand sides inferred 9/9
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 7/7; constructor field normalizations 14/14
+=== Lean.Parser.Tactic.MRefinePat
+## Lean.Parser.Tactic.MRefinePat: slots 298; view 251 constants; inductive slots 44
+   stream recursor types inferred as sorts 2/2; stream rule right-hand sides inferred 7/7
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 5/5; constructor field normalizations 5/5
+=== Lean.Parser.Tactic.MCasesPat
+## Lean.Parser.Tactic.MCasesPat: slots 298; view 251 constants; inductive slots 44
+   stream recursor types inferred as sorts 2/2; stream rule right-hand sides inferred 8/8
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 6/6; constructor field normalizations 5/5
+=== Lean.Meta.Match.Example
+## Lean.Meta.Match.Example: slots 337; view 280 constants; inductive slots 54
+   stream recursor types inferred as sorts 2/2; stream rule right-hand sides inferred 7/7
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 5/5; constructor field normalizations 5/5
+=== Aesop.Script.StepTree
+## Aesop.Script.StepTree: slots 2317; view 1992 constants; inductive slots 296
+   stream recursor types inferred as sorts 3/3; stream rule right-hand sides inferred 5/5
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 2/2; constructor field normalizations 3/3
+=== Lean.Lsp.Ipc.CallHierarchy
+## Lean.Lsp.Ipc.CallHierarchy: slots 445; view 378 constants; inductive slots 58
+   stream recursor types inferred as sorts 3/3; stream rule right-hand sides inferred 4/4
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 1/1; constructor field normalizations 3/3
+=== Lean.Html
+## Lean.Html: slots 249; view 209 constants; inductive slots 38
+   stream recursor types inferred as sorts 3/3; stream rule right-hand sides inferred 7/7
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 4/4; constructor field normalizations 6/6
+=== Lake.BuildTrace
+## Lake.BuildTrace: slots 257; view 214 constants; inductive slots 41
+   stream recursor types inferred as sorts 3/3; stream rule right-hand sides inferred 4/4
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 1/1; constructor field normalizations 4/4
+=== Lean.Lsp.Ipc.ModuleHierarchy
+## Lean.Lsp.Ipc.ModuleHierarchy: slots 419; view 353 constants; inductive slots 57
+   stream recursor types inferred as sorts 3/3; stream rule right-hand sides inferred 4/4
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 1/1; constructor field normalizations 2/2
+=== _private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie
+## _private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie: slots 310; view 257 constants; inductive slots 48
+   stream recursor types inferred as sorts 4/4; stream rule right-hand sides inferred 5/5
+   generated vs stream (unequal only): recursor types compared 0/0; rule types compared 0/0; rule right-hand sides compared 0/0; same by streamCompareAtB 0/0 
+   former types inferred as sorts 1/1; constructor types 1/1; constructor field normalizations 5/5
