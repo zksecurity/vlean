@@ -1,0 +1,1197 @@
+{
+  "kind": "explicit pure checker operation audit against positive finite typing and bounded definition-chain normalization producers; not full public certificate acceptance",
+  "blocks": [
+    {
+      "root": "Lean.Syntax",
+      "members": [
+        "Lean.Syntax"
+      ],
+      "exit": 0,
+      "seconds": 8.27,
+      "log": "00.log",
+      "runner_output": "Lean.Syntax: exit=0 seconds=6.88",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 49,
+        "infer": 49,
+        "normal_ok": 12,
+        "normal": 12,
+        "sort_ok": 36,
+        "sort": 36
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.IR.IRType",
+      "members": [
+        "Lean.IR.IRType"
+      ],
+      "exit": 0,
+      "seconds": 8.07,
+      "log": "01.log",
+      "runner_output": "Lean.IR.IRType: exit=0 seconds=6.58",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 69,
+        "infer": 69,
+        "normal_ok": 7,
+        "normal": 7,
+        "sort_ok": 46,
+        "sort": 46
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.PersistentHashMap.Node",
+      "members": [
+        "Lean.PersistentHashMap.Node"
+      ],
+      "exit": 0,
+      "seconds": 7.74,
+      "log": "02.log",
+      "runner_output": "Lean.PersistentHashMap.Node: exit=0 seconds=6.33",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 50,
+        "infer": 50,
+        "normal_ok": 10,
+        "normal": 10,
+        "sort_ok": 27,
+        "sort": 27
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.PersistentArrayNode",
+      "members": [
+        "Lean.PersistentArrayNode"
+      ],
+      "exit": 0,
+      "seconds": 7.58,
+      "log": "03.log",
+      "runner_output": "Lean.PersistentArrayNode: exit=0 seconds=6.23",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 29,
+        "infer": 29,
+        "normal_ok": 5,
+        "normal": 5,
+        "sort_ok": 18,
+        "sort": 18
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.PrefixTreeNode",
+      "members": [
+        "Lean.PrefixTreeNode"
+      ],
+      "exit": 0,
+      "seconds": 8.68,
+      "log": "04.log",
+      "runner_output": "Lean.PrefixTreeNode: exit=0 seconds=7.34",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 48,
+        "infer": 48,
+        "normal_ok": 9,
+        "normal": 9,
+        "sort_ok": 19,
+        "sort": 19
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Json",
+      "members": [
+        "Lean.Json"
+      ],
+      "exit": 0,
+      "seconds": 9.22,
+      "log": "05.log",
+      "runner_output": "Lean.Json: exit=0 seconds=7.94",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 85,
+        "infer": 85,
+        "normal_ok": 15,
+        "normal": 15,
+        "sort_ok": 42,
+        "sort": 42
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.MessageData",
+      "members": [
+        "Lean.MessageData"
+      ],
+      "exit": 0,
+      "seconds": 11.6,
+      "log": "06.log",
+      "runner_output": "Lean.MessageData: exit=0 seconds=10.25",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 99,
+        "infer": 99,
+        "normal_ok": 25,
+        "normal": 25,
+        "sort_ok": 78,
+        "sort": 78
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Elab.InfoTree",
+      "members": [
+        "Lean.Elab.InfoTree"
+      ],
+      "exit": 0,
+      "seconds": 12.33,
+      "log": "07.log",
+      "runner_output": "Lean.Elab.InfoTree: exit=0 seconds=11.00",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 93,
+        "infer": 93,
+        "normal_ok": 21,
+        "normal": 21,
+        "sort_ok": 43,
+        "sort": 43
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Language.SnapshotTree",
+      "members": [
+        "Lean.Language.SnapshotTree"
+      ],
+      "exit": 0,
+      "seconds": 10.36,
+      "log": "08.log",
+      "runner_output": "Lean.Language.SnapshotTree: exit=0 seconds=8.99",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 40,
+        "infer": 40,
+        "normal_ok": 10,
+        "normal": 10,
+        "sort_ok": 22,
+        "sort": 22
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Meta.DiscrTree.Trie",
+      "members": [
+        "Lean.Meta.DiscrTree.Trie"
+      ],
+      "exit": 0,
+      "seconds": 7.89,
+      "log": "09.log",
+      "runner_output": "Lean.Meta.DiscrTree.Trie: exit=0 seconds=6.48",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 43,
+        "infer": 43,
+        "normal_ok": 9,
+        "normal": 9,
+        "sort_ok": 25,
+        "sort": 25
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Doc.Inline",
+      "members": [
+        "Lean.Doc.Inline"
+      ],
+      "exit": 0,
+      "seconds": 8.04,
+      "log": "10.log",
+      "runner_output": "Lean.Doc.Inline: exit=0 seconds=6.78",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 84,
+        "infer": 84,
+        "normal_ok": 19,
+        "normal": 19,
+        "sort_ok": 64,
+        "sort": 64
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Doc.Block",
+      "members": [
+        "Lean.Doc.Block"
+      ],
+      "exit": 0,
+      "seconds": 12.99,
+      "log": "11.log",
+      "runner_output": "Lean.Doc.Block: exit=0 seconds=11.65",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 148,
+        "infer": 148,
+        "normal_ok": 22,
+        "normal": 22,
+        "sort_ok": 66,
+        "sort": 66
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Doc.Part",
+      "members": [
+        "Lean.Doc.Part"
+      ],
+      "exit": 0,
+      "seconds": 8.13,
+      "log": "12.log",
+      "runner_output": "Lean.Doc.Part: exit=0 seconds=6.54",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 32,
+        "infer": 32,
+        "normal_ok": 8,
+        "normal": 8,
+        "sort_ok": 22,
+        "sort": 22
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Mathlib.Tactic.Primality.Cert",
+      "members": [
+        "Mathlib.Tactic.Primality.Cert"
+      ],
+      "exit": 0,
+      "seconds": 7.92,
+      "log": "13.log",
+      "runner_output": "Mathlib.Tactic.Primality.Cert: exit=0 seconds=6.53",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 49,
+        "infer": 49,
+        "normal_ok": 8,
+        "normal": 8,
+        "sort_ok": 23,
+        "sort": 23
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Compiler.LCNF.Alt",
+      "members": [
+        "Lean.Compiler.LCNF.Alt",
+        "Lean.Compiler.LCNF.FunDecl",
+        "Lean.Compiler.LCNF.Cases",
+        "Lean.Compiler.LCNF.Code"
+      ],
+      "exit": 0,
+      "seconds": 27.1,
+      "log": "14.log",
+      "runner_output": "Lean.Compiler.LCNF.Alt: exit=0 seconds=25.75",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 267,
+        "infer": 267,
+        "normal_ok": 69,
+        "normal": 69,
+        "sort_ok": 195,
+        "sort": 195
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Data.Trie",
+      "members": [
+        "Lean.Data.Trie"
+      ],
+      "exit": 0,
+      "seconds": 7.54,
+      "log": "15.log",
+      "runner_output": "Lean.Data.Trie: exit=0 seconds=6.18",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 42,
+        "infer": 42,
+        "normal_ok": 10,
+        "normal": 10,
+        "sort_ok": 30,
+        "sort": 30
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "ProofWidgets.Html",
+      "members": [
+        "ProofWidgets.Html"
+      ],
+      "exit": 0,
+      "seconds": 8.16,
+      "log": "16.log",
+      "runner_output": "ProofWidgets.Html: exit=0 seconds=6.83",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 44,
+        "infer": 44,
+        "normal_ok": 11,
+        "normal": 11,
+        "sort_ok": 32,
+        "sort": 32
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Meta.Grind.Arith.Cutsat.EqCnstr",
+      "members": [
+        "Lean.Meta.Grind.Arith.Cutsat.EqCnstr",
+        "Lean.Meta.Grind.Arith.Cutsat.EqCnstrProof",
+        "Lean.Meta.Grind.Arith.Cutsat.DvdCnstr",
+        "Lean.Meta.Grind.Arith.Cutsat.CooperSplitPred",
+        "Lean.Meta.Grind.Arith.Cutsat.CooperSplit",
+        "Lean.Meta.Grind.Arith.Cutsat.CooperSplitProof",
+        "Lean.Meta.Grind.Arith.Cutsat.DvdCnstrProof",
+        "Lean.Meta.Grind.Arith.Cutsat.LeCnstr",
+        "Lean.Meta.Grind.Arith.Cutsat.LeCnstrProof",
+        "Lean.Meta.Grind.Arith.Cutsat.DiseqCnstr",
+        "Lean.Meta.Grind.Arith.Cutsat.DiseqCnstrProof",
+        "Lean.Meta.Grind.Arith.Cutsat.UnsatProof"
+      ],
+      "exit": 0,
+      "seconds": 152.19,
+      "log": "17.log",
+      "runner_output": "Lean.Meta.Grind.Arith.Cutsat.EqCnstr: exit=0 seconds=150.62",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 679,
+        "infer": 679,
+        "normal_ok": 173,
+        "normal": 173,
+        "sort_ok": 527,
+        "sort": 527
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Lsp.DocumentSymbol",
+      "members": [
+        "Lean.Lsp.DocumentSymbol"
+      ],
+      "exit": 0,
+      "seconds": 9.07,
+      "log": "18.log",
+      "runner_output": "Lean.Lsp.DocumentSymbol: exit=0 seconds=7.59",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 40,
+        "infer": 40,
+        "normal_ok": 11,
+        "normal": 11,
+        "sort_ok": 21,
+        "sort": 21
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.AsyncList",
+      "members": [
+        "Lean.AsyncList"
+      ],
+      "exit": 0,
+      "seconds": 8.26,
+      "log": "19.log",
+      "runner_output": "Lean.AsyncList: exit=0 seconds=6.83",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 44,
+        "infer": 44,
+        "normal_ok": 7,
+        "normal": 7,
+        "sort_ok": 25,
+        "sort": 25
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Compiler.LCNF.UnreachableBranches.Value",
+      "members": [
+        "Lean.Compiler.LCNF.UnreachableBranches.Value"
+      ],
+      "exit": 0,
+      "seconds": 8.04,
+      "log": "20.log",
+      "runner_output": "Lean.Compiler.LCNF.UnreachableBranches.Value: exit=0 seconds=6.63",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 37,
+        "infer": 37,
+        "normal_ok": 6,
+        "normal": 6,
+        "sort_ok": 24,
+        "sort": 24
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Mathlib.Tactic.Translate.ArgReorder",
+      "members": [
+        "Mathlib.Tactic.Translate.ArgReorder"
+      ],
+      "exit": 0,
+      "seconds": 7.95,
+      "log": "21.log",
+      "runner_output": "Mathlib.Tactic.Translate.ArgReorder: exit=0 seconds=6.59",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 36,
+        "infer": 36,
+        "normal_ok": 7,
+        "normal": 7,
+        "sort_ok": 19,
+        "sort": 19
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Language.Lean.CommandParsedSnapshot",
+      "members": [
+        "Lean.Language.Lean.CommandParsedSnapshot"
+      ],
+      "exit": 0,
+      "seconds": 11.04,
+      "log": "22.log",
+      "runner_output": "Lean.Language.Lean.CommandParsedSnapshot: exit=0 seconds=9.64",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 39,
+        "infer": 39,
+        "normal_ok": 11,
+        "normal": 11,
+        "sort_ok": 25,
+        "sort": 25
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Widget.TaggedText",
+      "members": [
+        "Lean.Widget.TaggedText"
+      ],
+      "exit": 0,
+      "seconds": 7.53,
+      "log": "23.log",
+      "runner_output": "Lean.Widget.TaggedText: exit=0 seconds=6.18",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 36,
+        "infer": 36,
+        "normal_ok": 7,
+        "normal": 7,
+        "sort_ok": 24,
+        "sort": 24
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Widget.MsgEmbed",
+      "members": [
+        "Lean.Widget.MsgEmbed"
+      ],
+      "exit": 0,
+      "seconds": 13.11,
+      "log": "24.log",
+      "runner_output": "Lean.Widget.MsgEmbed: exit=0 seconds=11.65",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 77,
+        "infer": 77,
+        "normal_ok": 21,
+        "normal": 21,
+        "sort_ok": 48,
+        "sort": 48
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Elab.Tactic.TacticParsedSnapshot",
+      "members": [
+        "Lean.Elab.Tactic.TacticParsedSnapshot"
+      ],
+      "exit": 0,
+      "seconds": 12.91,
+      "log": "25.log",
+      "runner_output": "Lean.Elab.Tactic.TacticParsedSnapshot: exit=0 seconds=11.65",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 63,
+        "infer": 63,
+        "normal_ok": 17,
+        "normal": 17,
+        "sort_ok": 32,
+        "sort": 32
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.IR.Alt",
+      "members": [
+        "Lean.IR.Alt",
+        "Lean.IR.FnBody"
+      ],
+      "exit": 0,
+      "seconds": 9.66,
+      "log": "26.log",
+      "runner_output": "Lean.IR.Alt: exit=0 seconds=8.34",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 161,
+        "infer": 161,
+        "normal_ok": 50,
+        "normal": 50,
+        "sort_ok": 137,
+        "sort": 137
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Elab.Term.Do.Code",
+      "members": [
+        "Lean.Elab.Term.Do.Code"
+      ],
+      "exit": 0,
+      "seconds": 11.67,
+      "log": "27.log",
+      "runner_output": "Lean.Elab.Term.Do.Code: exit=0 seconds=10.14",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 169,
+        "infer": 169,
+        "normal_ok": 51,
+        "normal": 51,
+        "sort_ok": 119,
+        "sort": 119
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Aesop.IndexingMode",
+      "members": [
+        "Aesop.IndexingMode"
+      ],
+      "exit": 0,
+      "seconds": 7.67,
+      "log": "28.log",
+      "runner_output": "Aesop.IndexingMode: exit=0 seconds=6.33",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 37,
+        "infer": 37,
+        "normal_ok": 6,
+        "normal": 6,
+        "sort_ok": 24,
+        "sort": 24
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Aesop.Frontend.RuleExpr",
+      "members": [
+        "Aesop.Frontend.RuleExpr"
+      ],
+      "exit": 0,
+      "seconds": 7.33,
+      "log": "29.log",
+      "runner_output": "Aesop.Frontend.RuleExpr: exit=0 seconds=5.83",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 26,
+        "infer": 26,
+        "normal_ok": 5,
+        "normal": 5,
+        "sort_ok": 16,
+        "sort": 16
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Meta.Match.Pattern",
+      "members": [
+        "Lean.Meta.Match.Pattern"
+      ],
+      "exit": 0,
+      "seconds": 7.64,
+      "log": "30.log",
+      "runner_output": "Lean.Meta.Match.Pattern: exit=0 seconds=6.23",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 54,
+        "infer": 54,
+        "normal_ok": 14,
+        "normal": 14,
+        "sort_ok": 43,
+        "sort": 43
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Level.PP.Result",
+      "members": [
+        "Lean.Level.PP.Result"
+      ],
+      "exit": 0,
+      "seconds": 7.74,
+      "log": "31.log",
+      "runner_output": "Lean.Level.PP.Result: exit=0 seconds=6.33",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 39,
+        "infer": 39,
+        "normal_ok": 8,
+        "normal": 8,
+        "sort_ok": 29,
+        "sort": 29
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Elab.Tactic.RCases.RCasesPatt",
+      "members": [
+        "Lean.Elab.Tactic.RCases.RCasesPatt"
+      ],
+      "exit": 0,
+      "seconds": 7.65,
+      "log": "32.log",
+      "runner_output": "Lean.Elab.Tactic.RCases.RCasesPatt: exit=0 seconds=6.28",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 61,
+        "infer": 61,
+        "normal_ok": 16,
+        "normal": 16,
+        "sort_ok": 49,
+        "sort": 49
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Parser.Tactic.MRefinePat",
+      "members": [
+        "Lean.Parser.Tactic.MRefinePat"
+      ],
+      "exit": 0,
+      "seconds": 8.2,
+      "log": "33.log",
+      "runner_output": "Lean.Parser.Tactic.MRefinePat: exit=0 seconds=6.83",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 37,
+        "infer": 37,
+        "normal_ok": 7,
+        "normal": 7,
+        "sort_ok": 27,
+        "sort": 27
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Parser.Tactic.MCasesPat",
+      "members": [
+        "Lean.Parser.Tactic.MCasesPat"
+      ],
+      "exit": 0,
+      "seconds": 7.84,
+      "log": "34.log",
+      "runner_output": "Lean.Parser.Tactic.MCasesPat: exit=0 seconds=6.48",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 40,
+        "infer": 40,
+        "normal_ok": 7,
+        "normal": 7,
+        "sort_ok": 29,
+        "sort": 29
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Meta.Match.Example",
+      "members": [
+        "Lean.Meta.Match.Example"
+      ],
+      "exit": 0,
+      "seconds": 7.84,
+      "log": "35.log",
+      "runner_output": "Lean.Meta.Match.Example: exit=0 seconds=6.43",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 37,
+        "infer": 37,
+        "normal_ok": 7,
+        "normal": 7,
+        "sort_ok": 27,
+        "sort": 27
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Aesop.Script.StepTree",
+      "members": [
+        "Aesop.Script.StepTree"
+      ],
+      "exit": 0,
+      "seconds": 10.7,
+      "log": "36.log",
+      "runner_output": "Aesop.Script.StepTree: exit=0 seconds=9.34",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 31,
+        "infer": 31,
+        "normal_ok": 6,
+        "normal": 6,
+        "sort_ok": 20,
+        "sort": 20
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Lsp.Ipc.CallHierarchy",
+      "members": [
+        "Lean.Lsp.Ipc.CallHierarchy"
+      ],
+      "exit": 0,
+      "seconds": 7.89,
+      "log": "37.log",
+      "runner_output": "Lean.Lsp.Ipc.CallHierarchy: exit=0 seconds=6.53",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 28,
+        "infer": 28,
+        "normal_ok": 6,
+        "normal": 6,
+        "sort_ok": 18,
+        "sort": 18
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Html",
+      "members": [
+        "Lean.Html"
+      ],
+      "exit": 0,
+      "seconds": 7.24,
+      "log": "38.log",
+      "runner_output": "Lean.Html: exit=0 seconds=5.88",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 43,
+        "infer": 43,
+        "normal_ok": 9,
+        "normal": 9,
+        "sort_ok": 30,
+        "sort": 30
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lake.BuildTrace",
+      "members": [
+        "Lake.BuildTrace"
+      ],
+      "exit": 0,
+      "seconds": 9.09,
+      "log": "39.log",
+      "runner_output": "Lake.BuildTrace: exit=0 seconds=7.78",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 30,
+        "infer": 30,
+        "normal_ok": 7,
+        "normal": 7,
+        "sort_ok": 20,
+        "sort": 20
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Lsp.Ipc.ModuleHierarchy",
+      "members": [
+        "Lean.Lsp.Ipc.ModuleHierarchy"
+      ],
+      "exit": 0,
+      "seconds": 10.32,
+      "log": "40.log",
+      "runner_output": "Lean.Lsp.Ipc.ModuleHierarchy: exit=0 seconds=8.45",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 26,
+        "infer": 26,
+        "normal_ok": 5,
+        "normal": 5,
+        "sort_ok": 16,
+        "sort": 16
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    },
+    {
+      "root": "_private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie",
+      "members": [
+        "_private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie"
+      ],
+      "exit": 0,
+      "seconds": 8.33,
+      "log": "41.log",
+      "runner_output": "_private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie: exit=0 seconds=6.93",
+      "checker": null,
+      "typing": {},
+      "generator": null,
+      "rows": null,
+      "selection": null,
+      "terms": null,
+      "walked": null,
+      "row_cert": null,
+      "leaves": {
+        "infer_ok": 42,
+        "infer": 42,
+        "normal_ok": 10,
+        "normal": 10,
+        "sort_ok": 25,
+        "sort": 25
+      },
+      "sites": null,
+      "diagnostic_complete": true
+    }
+  ],
+  "producer_revision": "123751b8 (termTypeExtendedV),188004c9 (chainNorm); includes baseline headNorm/headNormD branches"
+}

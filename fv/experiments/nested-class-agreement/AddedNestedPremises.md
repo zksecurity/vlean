@@ -379,15 +379,13 @@ and excludes it from `Covered`; this is an existing prefix limitation,
 separate from public nested certificate completeness. It has been reported
 to the coordinator. No role column, protected authentication change,
 `Admits` change or coverage extension has been introduced for it.
-`scopeNestedName` preserves string suffixes, so the scoped
-`Lean.Syntax.missing` name remains the scoped former name followed by
-`.str "missing"` if both are scoped. The current allocator scopes only
-entries owned by a nested declaration; an ordinary unpinned point such
-as `Lean.Syntax.missing` instead receives a numeric fallback. Consequently
-the required relationship between those two allocated names is still a
-proof-side naming obligation. The suffix-preservation lemma alone does
-not discharge `annWitness`. A naming assignment that also scopes the
-required points can address this without putting internal names in Spec.
+`scopeNestedName` preserves string suffixes. The local Lean 4.36
+environment confirms that `Lean.Syntax.missing` is a constructor of
+`Lean.Syntax` (zero parameters and fields), and that the former has two
+nested families. Both are owned by the same nested declaration, so the
+scoped constructor name is the scoped former followed by `.str "missing"`.
+An earlier claim that this entry was a point with a numeric fallback was
+incorrect. No extra name assignment is required for this witness.
 
 ## Concrete typing and walked-generator components
 
@@ -429,6 +427,85 @@ one-sided alias unfolding from a constant target to a rigid application
 is in progress. This run also checks the exact Spec `literalSite`
 function: all 42 blocks still pass, with 519/519 fields. These are
 component counts, not acceptance counts for the assembled certificate.
+
+## Explicit checker-operation audit
+
+`MathlibLeafDiagnostic.json` records a further complete run, which
+instruments every explicit `CheckerOps.inferType`, `whnf` and
+`ensureSort` call in the real declaration check. Each reference result
+is compared with a positive finite producer at that exact environment
+and depth. This uses the reference run to collect candidate data; it is
+not a certificate field or a proof of a complete certificate.
+
+Before adding the applied value alias and stored-definition normalization,
+the producers cover 3,132/3,183 inference calls, 715/744 normalization
+calls and 2,162/2,162 sort checks. All 51 inference misses are in the two
+parser blocks. The 29 normalization misses are in eight blocks:
+
+| Block | Missing normalizations | Required finite step |
+| --- | ---: | --- |
+| `Lean.Syntax` | 1 | `SyntaxNodeKind` to `Name` |
+| `Lean.Compiler.LCNF.Alt` and mutual mates | 10 | authenticated `autoParam` unfolding |
+| `ProofWidgets.Html` | 1 | `LazyEncodable Json`, through the stored definition chain |
+| `Lean.Meta.Grind.Arith.Cutsat.EqCnstr` and mutual mates | 13 | ordinary nullary aliases, including `Var` and `RingExpr` |
+| `Mathlib.Tactic.Translate.ArgReorder` | 1 | `Permutation` to its List/Subtype value |
+| `Lean.Widget.MsgEmbed` | 1 | `CodeWithInfos` to `TaggedText SubexprInfo` |
+| `Lean.Elab.Tactic.RCases.RCasesPatt` | 1 | `Syntax.Term` to `TSyntax …` |
+| `Lake.BuildTrace` | 1 | `MTime` to `IO.FS.SystemTime` |
+
+These are ordinary field types, not definition heads exposing a member's
+nested container. `RootSites` remains a pre-normalization check. The new
+`NestedValueAliasComparison` producer closes the parser inference pilot
+(37/37 calls). A single unfolding still leaves `LazyEncodable` at another
+definition head; `NestedDefinitionChain` supplies a positive finite chain
+with an explicit bound below the actual whnf loop fuel. The updated
+all-block operation audit is recorded below.
+
+`MathlibLeafChainDiagnostic.json` reruns all 42 blocks with
+`termTypeExtendedV` and the bounded definition-chain producer. Every
+explicit operation now has a positive certificate: **3,183/3,183**
+inferences, **744/744** normalizations and **2,162/2,162** sort checks.
+This is at the real named environments and exact operation depths.
+It does not yet measure the numeric circuit views or the final raw
+certificate. The source-view transport and staged raw rigidity still
+have to be assembled before the trusted nested rule can change.
+
+`MathlibRowDiagnostic.json` runs `NestedRowCertificate.rowCertB` over
+each selected row against its public walked datum. All **445/445** rows
+in the 42 blocks pass the constructor, erased telescope, kinds and
+recursive leaf/key readings. All **439/439** public constructors have a
+selected own row. The producer's soundness theorem gives `RowRef` and
+`RowMatchLiteral` from these finite checks. The reference pass and class
+selection supply candidate data in this diagnostic; the finite walk
+certificate and its row provenance are still part of the final rule.
+
+## Generated-versus-stream comparison
+
+`LambdaRuleMeasure.txt` measures the lambda comparison against the walked
+public generator in its ruleless generated-recursors environment: 439/439
+rules pass. An earlier unrecorded report of 586 rules was a counting error.
+Only LCNF has differing binder domains (230 differences across 22 rules).
+
+`StreamComparisonMeasure.txt` is the separately corrected stream-stage
+run over all 42 blocks. It uses `consBlockRecsT p 0 out envC`, containing
+generated recursors **with rules**, as `checkBlockTail` does. Of 178
+recursor types, 172 are equal and skipped; all six unequal LCNF types pass
+the finite `convB` at the constructor environment and the positive
+separately opened domain/residue comparisons at the stream environment.
+Of 439 rules, 417 are equal and skipped; the remaining 22 LCNF rules have
+positive typing on both sides, positive comparison of inferred types,
+and positive comparison of the whole right-hand sides. Equality skips
+are not counted as tested conversions. The initial stream experiment
+used the ruleless environment; it was rerun in the correct environment
+before recording these claims.
+
+`NestedStreamComparison.streamCmp_sound` proves the concrete comparison
+sound at both eagernesses. `NestedConvertedRecTypes`,
+`NestedConvertedStream` and `NestedConvertedGenRec` use the computed
+generated types and rules, separately from the stream's records. These
+are proof-side stage interfaces and component measurements; promotion
+of the relaxed raw certificate and the final all-42 certificate census
+are still required.
 
 ## Kernel parity at occurrence discovery
 

@@ -23,6 +23,7 @@ def parse_log(text):
     key_pairs = re.search(r"certified key pairs: (\d+); match (\d+); apart (\d+); missing (\d+)", text)
     term = re.search(r"finite term certificate (\d+)/(\d+)", text)
     walked = re.search(r"walked generator: types (\d+)/(\d+); rules (\d+)/(\d+); generated types typed (\d+)/(\d+)", text)
+    row_cert = re.search(r"row certificate (\d+)/(\d+); constructors with own rows (\d+)/(\d+)", text)
     leaves = re.search(r"checker-leaf certificate infer (\d+)/(\d+); normal (\d+)/(\d+); sort (\d+)/(\d+)", text)
     sites = re.search(r"literal root sites (\d+)/(\d+)", text)
     return {
@@ -35,9 +36,10 @@ def parse_log(text):
                       **dict(zip(("pairs", "match", "apart", "missing"), map(int, key_pairs.groups())))} if selection and key_pairs else None,
         "terms": dict(zip(("typed", "total"), map(int, term.groups()))) if term else None,
         "walked": dict(zip(("types_equal", "types", "rules_equal", "rules", "types_typed", "types_total"), map(int, walked.groups()))) if walked else None,
+        "row_cert": dict(zip(("certified", "total", "own", "ctors"), map(int, row_cert.groups()))) if row_cert else None,
         "leaves": dict(zip(("infer_ok", "infer", "normal_ok", "normal", "sort_ok", "sort"), map(int, leaves.groups()))) if leaves else None,
         "sites": dict(zip(("literal", "total"), map(int, sites.groups()))) if sites else None,
-        "diagnostic_complete": bool((verdict and typing and generator and rows) or (selection and key_pairs) or (term and walked) or sites or leaves),
+        "diagnostic_complete": bool((verdict and typing and generator and rows) or (selection and key_pairs) or (term and walked) or sites or leaves or row_cert),
     }
 
 
@@ -47,7 +49,7 @@ def main():
     parser.add_argument("--inventory", type=Path, default=Path(__file__).with_name("MathlibNestedInventory.json"))
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--limit", type=int)
-    parser.add_argument("--phase", choices=("baseline", "selection", "terms", "extended", "sites", "leaves"), default="baseline")
+    parser.add_argument("--phase", choices=("baseline", "selection", "terms", "extended", "sites", "leaves", "rows"), default="baseline")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     result_path = args.output / "results.json"

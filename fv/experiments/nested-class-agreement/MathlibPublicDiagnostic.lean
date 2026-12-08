@@ -19,6 +19,10 @@ import Proof.Families.NestedLevelCompare
 import Proof.Families.NestedKeySelectionCertificate
 import Proof.Families.NestedTermCertificate
 import Proof.Families.NestedExtendedComparison
+import Proof.Families.NestedValueAliasComparison
+import Proof.Families.NestedDefinitionNormalization
+import Proof.Families.NestedDefinitionChain
+import Proof.Families.NestedRowCertificate
 import Spec.Rules.Families.NestedPublicSites
 import Proof.Families.NestedWalkedGenerator
 namespace Scratch
@@ -923,7 +927,7 @@ open ConLeche VLean.FamilySoundness.NestedExtendedComparison
 def Scratch.leafOps : CheckerOps Scratch.LeafM where
   inferType env d e := do
     let ty ← liftM ((pureOps .verified).inferType env d e)
-    let good := termTypeExtended env 4096 d e == some ty
+    let good := VLean.FamilySoundness.NestedValueAliasComparison.termTypeExtendedV env 4096 d e == some ty
     modify fun st => { st with
       inferOk := st.inferOk + good.toNat
       inferTotal := st.inferTotal + 1
@@ -932,7 +936,10 @@ def Scratch.leafOps : CheckerOps Scratch.LeafM where
     pure ty
   whnf env d e := do
     let nf ← liftM ((pureOps .verified).whnf env d e)
-    let good := VLean.FamilySoundness.NestedTermCertificate.headNorm env 4096 e == some nf
+    let produced := (VLean.FamilySoundness.NestedTermCertificate.headNorm env 4096 e).orElse
+      (fun _ => VLean.FamilySoundness.NestedDefinitionNormalization.headNormD env 4096 e)
+      |>.orElse (fun _ => VLean.FamilySoundness.NestedDefinitionChain.chainNorm env 4096 e)
+    let good := produced == some nf
     modify fun st => { st with
       normOk := st.normOk + good.toNat
       normTotal := st.normTotal + 1
@@ -941,7 +948,10 @@ def Scratch.leafOps : CheckerOps Scratch.LeafM where
     pure nf
   ensureSort env d e := do
     let u ← liftM ((pureOps .verified).ensureSort env d e)
-    let good := VLean.FamilySoundness.NestedTermCertificate.headNorm env 4096 e == some (.sort u)
+    let produced := (VLean.FamilySoundness.NestedTermCertificate.headNorm env 4096 e).orElse
+      (fun _ => VLean.FamilySoundness.NestedDefinitionNormalization.headNormD env 4096 e)
+      |>.orElse (fun _ => VLean.FamilySoundness.NestedDefinitionChain.chainNorm env 4096 e)
+    let good := produced == some (.sort u)
     modify fun st => { st with
       sortOk := st.sortOk + good.toNat
       sortTotal := st.sortTotal + 1
@@ -958,6 +968,44 @@ def Scratch.leafSummary (lenv : Lean.Environment) (root : Lean.Name) : IO Unit :
   | .ok (_, st) =>
     IO.println s!"## {root}: checker-leaf certificate infer {st.inferOk}/{st.inferTotal}; normal {st.normOk}/{st.normTotal}; sort {st.sortOk}/{st.sortTotal}"
     for line in st.missing do IO.println s!"   {line}"
+
+open ConLeche VLean.FamilySoundness.NestedWalkedGenerator
+  VLean.FamilySoundness.NestedRowCertificate in
+def Scratch.rowSummary (lenv : Lean.Environment) (root : Lean.Name) : IO Unit := do
+  let (env, declaration) ← Scratch.prepare lenv root
+  let .indDecl block nP := declaration | throw (IO.userError "not an inductive block")
+  let ops := pureOps .verified
+  let .ok p0 := readBlock nP block | throw (IO.userError "readBlock failed")
+  let .ok ms := reduceMembers ops env p0.nP p0.members | throw (IO.userError "reduceMembers failed")
+  let .ok q := checkBlockPass ops env { p0 with members := ms } (blockIsRec p0)
+    | throw (IO.userError "checkBlockPass failed")
+  let p := q.p
+  let envC := consBlockCtors p.nP p.ctorGroups q.env₁
+  let .ok Ms := classesNfs ops envC p (p.formers.map (·.type)) q.tbl.toList q.cls
+    | throw (IO.userError "classesNfs failed")
+  let some data := walkedData Ms | throw (IO.userError "walked data missing")
+  let some g := pubGenWithData (mkFEnv envC) p q.params q.rd data
+    | throw (IO.userError "walked public generator missing")
+  let mut accepted := 0
+  let mut total := 0
+  let mut own := 0
+  let mut ctors := 0
+  let mut missing : List String := []
+  for (xs, c) in g.ctors.zipIdx do
+    let M := Ms.getD c default
+    for x in xs do
+      ctors := ctors + 1
+      let es := M.nfs.filter (·.ctor == x.cv.name)
+      if !es.isEmpty then own := own + 1
+      for e in es do
+        total := total + 1
+        if rowCertB envC p (p.formers.map (·.type)) g q.rd c x x.tyN e then
+          accepted := accepted + 1
+        else
+          let d := VLean.FamilySoundness.NestedRowCertificate.rowDiag envC p (p.formers.map (·.type)) g q.rd c x x.tyN e
+          missing := missing ++ [s!"{x.cv.name} class {c}: ctor {d.1}, tele {d.2.1}, kinds {d.2.2.1}, leaf {d.2.2.2}"]
+  IO.println s!"## {root}: row certificate {accepted}/{total}; constructors with own rows {own}/{ctors}"
+  for line in missing.take 8 do IO.println s!"   {line}"
 
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
@@ -977,4 +1025,6 @@ open Lean Elab Command in
     Scratch.siteSummary lenv root
   else if (← IO.getEnv "VLEAN_NESTED_DIAGNOSTIC_PHASE") == some "leaves" then
     Scratch.leafSummary lenv root
+  else if (← IO.getEnv "VLEAN_NESTED_DIAGNOSTIC_PHASE") == some "rows" then
+    Scratch.rowSummary lenv root
   else Scratch.summary lenv root
