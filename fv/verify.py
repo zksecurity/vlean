@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -32,15 +33,24 @@ parser = argparse.ArgumentParser(
                 "check, including lake comparator: the highest level of assurance, run locally.")
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--quick", action="store_true",
-                  help="for development and CI: the shared checks, lake build of Spec and Proof, and the "
-                       "axiom check of the solution's and the registered proof-side theorems. It does not "
-                       "establish that the solution's statements are the challenge's statements, nor the "
-                       "comparator's own kernel replay")
+                  help="for development and CI: the shared checks, lake build of Spec and Proof, the "
+                       "axiom check of the solution's and the registered proof-side theorems, and a "
+                       "comparison of each challenge theorem's elaborated statement with the solution's. "
+                       "That comparison is not the comparator: it does not check the definitions the "
+                       "statements use in an isolated environment, and there is no kernel replay")
 mode.add_argument("--challenge", choices=challenge_names,
                   help="run one comparator after all shared checks")
 mode.add_argument("--proof-side", action="store_true",
                   help="check the registered proof-side theorems after all shared checks")
 args = parser.parse_args()
+
+# Record the sandbox and parallelism settings so a log shows which sandbox the checks used.
+sandbox_name = os.environ.get("COMPARATOR_BWRAP", "bwrap")
+print(json.dumps({"mode": "quick" if args.quick else "proof-side" if args.proof_side else
+                  f"challenge {args.challenge}" if args.challenge else "full",
+                  "COMPARATOR_BWRAP": os.environ.get("COMPARATOR_BWRAP"),
+                  "sandbox": shutil.which(sandbox_name),
+                  "LEAN_NUM_THREADS": os.environ.get("LEAN_NUM_THREADS")}), flush=True)
 
 # Skip comments but retain strings and quotations. The string alternatives
 # prevent comment markers inside a string from hiding the rest of the line.
@@ -495,6 +505,9 @@ def check_proof_theorems(extra, sandboxed):
         "Proof.TermAdmission.NatDivisionStandard": [
             "VLean.TermAdmission.NatDivisionStandard.exportedTheoremBodies",
         ],
+        "Proof.TermAdmission.OpaqueWitness": [
+            "VLean.TermAdmission.OpaqueWitness.opaqueWitness",
+        ],
         "Proof.TermAdmission.PropFamily": [
             "VLean.TermAdmission.propFamilyWitness",
         ],
@@ -551,7 +564,10 @@ def check_proof_theorems(extra, sandboxed):
             "VLean.TermAdmission.binaryTreeEliminationWitness",
         ],
     }
-    theorems = {**theorems, **extra}
+    for module, names in extra.items():
+        theorems[module] = theorems.get(module, []) + names
+    listed = [name for names in theorems.values() for name in names]
+    require(len(listed) == len(set(listed)), "A theorem is listed twice in the proof-side check")
     imports = "\n".join(f"import {module}" for module in theorems)
     checks = ",\n    ".join(f"({json.dumps(module)}, #[{', '.join(map(json.dumps, names))}])"
                            for module, names in theorems.items())
@@ -605,10 +621,48 @@ run_cmd do
     check_checkout()
 
 
+def elaborated_statements(module, names):
+    # One Lean process per module: the challenge and the solution declare the same names.
+    output = subprocess.check_output(["lake", "env", "lean", "--run", "/dev/stdin", module, *names],
+                                     text=True, input="""
+import Lean
+open Lean
+-- Binder names are not part of a statement; hygienic ones embed the module name.
+partial def erase : Expr → Expr
+  | .forallE _ t b bi => .forallE .anonymous (erase t) (erase b) bi
+  | .lam _ t b bi => .lam .anonymous (erase t) (erase b) bi
+  | .letE _ t v b nd => .letE .anonymous (erase t) (erase v) (erase b) nd
+  | .app f a => .app (erase f) (erase a)
+  | .mdata m e => .mdata m (erase e)
+  | .proj s i e => .proj s i (erase e)
+  | e => e
+def main (args : List String) : IO Unit := do
+  initSearchPath (← findSysroot)
+  let mod := args.head!.toName
+  let env ← importModules #[{module := mod}] {} (level := .private)
+  let some idx := env.getModuleIdx? mod | throw <| IO.userError s!"missing module {mod}"
+  let mut out : Array Json := #[]
+  for n in args.tail do
+    let some info := env.find? n.toName | throw <| IO.userError s!"missing theorem {n}"
+    unless info.isTheorem && env.getModuleIdxFor? n.toName == some idx do
+      throw <| IO.userError s!"{n} is not a theorem declared by {mod}"
+    out := out.push (Json.mkObj [("name", n), ("levels", toJson (info.levelParams.map toString)),
+      ("type", toString (repr (erase info.type)))])
+  IO.println (toJson out).compress
+""")
+    return json.loads(output)
+
+
 if args.quick:
     # A build also passes with `sorry`: the axiom check covers every solution theorem as well.
     subprocess.run(["lake", "build"], check=True)
     check_checkout()
+    for path, cfg in configs.items():
+        names = cfg["theorem_names"]
+        require(elaborated_statements(cfg["challenge_module"], names) ==
+                elaborated_statements(cfg["solution_module"], names),
+                f"{path}: a solution statement differs from the challenge's")
+    print("Solution statements equal the challenge statements", flush=True)
     check_proof_theorems({cfg["solution_module"]: cfg["theorem_names"] for cfg in configs.values()},
                          sandboxed=False)
 else:
