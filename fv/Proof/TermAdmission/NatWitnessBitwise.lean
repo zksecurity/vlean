@@ -400,6 +400,42 @@ theorem workerConv (s : Slots G) :
     exact NatWitnessPairFix.toM s.base.fix (.fvar 3 pairs) rfl
   · exact NatWitnessPairFix.toM s.base.fix pl rfl
 
+private theorem fixLevels : LInstS (NatWitnessFixTypes.fixTypeAt (.param 0) (.param 1)) [L,L]
+    (NatWitnessFixTypes.fixTypeAt L L) := by
+  unfold NatWitnessFixTypes.fixTypeAt NatWitnessFixTypes.result NatWitnessFixTypes.measure
+    NatWitnessFixTypes.workerBody NatWitnessFixTypes.inv apps
+  repeat' first
+  | exact .linsts_skip _ _ rfl rfl
+  | exact .lget_prev [_] _ _ 0 (by decide) (.lget_last [] _ _ rfl)
+  | exact .lget_last [_] _ _ rfl
+  | exact .linstls_skip _ _ rfl
+  | refine LInstAS.linstas_snoc [] [] _ _ _ (.linstas_nil _) ?_
+  | refine LInstAS.linstas_snoc [_] [_] _ _ _ ?_ ?_
+  | apply LInstS.linsts_pi <;> try rfl
+  | apply LInstS.linsts_app <;> try rfl
+  | apply LInstS.linsts_sort <;> try rfl
+  | apply LInstS.linsts_const <;> try rfl
+  | apply LInstLS.linstls_param
+
+/-- The fixpoint applied to a worker whose binders mention `Nat` instead of the measure's fibre. -/
+theorem typedFixC (s : Slots G) {f Tf : Expr} (tf : Core.Check G.1 G.2 f Tf)
+    (conv : Tf ≠ NatWitnessPairFix.workerType → Core.DefEq G.1 G.2 Tf NatWitnessPairFix.workerType true)
+    (cf : f.lbr = 0) :
+    Core.Check G.1 G.2 (fixCall f) (.pi pairs (NatWitnessPairFix.namedM (.bvar 0))) := by
+  have c : Core.Check G.1 G.2 (.const 243 [L,L]) (NatWitnessFixTypes.fixTypeAt L L) :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.base.fix.fix fixLevels ⟨rfl,rfl⟩)
+  have p := appCheck (Γ := G) (A := .sort L) (B := _) c (NatWitnessPSigmaNat.typePairs s.base.fix.pairs)
+    rfl (by decide) ⟨rfl,rfl⟩
+  have q := appCheck (Γ := G) (A := NatWitnessFixTypes.result pairs L) (B := _) p (NatWitnessPairFix.typedMI s.base.fix)
+    rfl (by decide) ⟨rfl,rfl⟩
+  have r := appCheckC (Γ := G) (A := NatWitnessFixTypes.measure pairs) (A' := .pi pairs (NatWitnessPairFix.namedM (.bvar 0)))
+    (B := .pi (NatWitnessFixTypes.worker L pairs M (.bvar 2)) (.pi pairs (NatWitnessPairFix.namedM (.bvar 0)))) q
+    (NatWitnessPairFix.sizeTyped s.base.fix) (fun _ => NatWitnessPairFix.sizeConv s.base.fix) rfl (by decide) ⟨rfl,rfl⟩
+  exact appCheckC (Γ := G) (A := NatWitnessPairFix.workerType) (A' := Tf) (B := .pi pairs (NatWitnessPairFix.namedM (.bvar 0)))
+    r tf conv cf (by decide)
+    ⟨by simp [Expr.lbr,cf,pairs,M,size,apps,N,NatWitnessPSigmaNat.fibers,NatWitnessPSigmaNat.cases,NatWitnessPairFix.pick],
+     by simp [Expr.lbr,plug,pairs,NatWitnessPSigmaNat.fibers,apps,N,M,NatWitnessPairFix.namedM,cf]⟩
+
 end Typing
 
 end VLean.TermAdmission.NatWitnessBitwise
