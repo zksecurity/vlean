@@ -99,6 +99,7 @@ theorem source_former_origin {before : Context} {groups : List SourceGroup} {pri
   cases e with
   | typeOnly i a t => simp [PublicCheck.SourceEntry.record] at hrec
   | alias i t u => simp [PublicCheck.SourceEntry.record] at hrec
+  | definition i arity type body => simp [PublicCheck.SourceEntry.record] at hrec
   | ctor g m c j nf => simp [PublicCheck.SourceEntry.record] at hrec
   | former g m =>
     obtain ⟨hgm, hmm, -⟩ := valid

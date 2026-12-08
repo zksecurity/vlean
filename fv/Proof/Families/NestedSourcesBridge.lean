@@ -257,6 +257,7 @@ theorem sources_constructorsResolve {before : Context} {groups : List SourceGrou
   cases e with
   | typeOnly i a t => simp [SourceEntry.record] at hrec
   | alias i t u => simp [SourceEntry.record] at hrec
+  | definition i arity type body => simp [SourceEntry.record] at hrec
   | ctor g m c j nf => simp [SourceEntry.record] at hrec
   | former g m =>
     simp only [SourceEntry.record, ConLeche.ConstantInfo.indInfo.injEq] at hrec
@@ -410,6 +411,7 @@ theorem sources_familyLookups {before : Context} {groups : List SourceGroup}
     cases e with
     | typeOnly i a t => simp [SourceEntry.record] at hrec
     | alias i t u => simp [SourceEntry.record] at hrec
+    | definition i arity type body => simp [SourceEntry.record] at hrec
     | ctor g m c j nf => simp [SourceEntry.record] at hrec
     | former g m =>
       simp only [SourceEntry.record, ConLeche.ConstantInfo.indInfo.injEq] at hrec
@@ -432,6 +434,7 @@ theorem sources_familyLookups {before : Context} {groups : List SourceGroup}
     cases e with
     | typeOnly i a t => simp [SourceEntry.record] at hrec
     | alias i t u => simp [SourceEntry.record] at hrec
+    | definition i arity type body => simp [SourceEntry.record] at hrec
     | former g m => simp [SourceEntry.record] at hrec
     | ctor g m c j nf0 =>
       simp only [SourceEntry.record, ConLeche.ConstantInfo.ctorInfo.injEq] at hrec

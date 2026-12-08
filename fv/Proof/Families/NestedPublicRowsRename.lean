@@ -258,11 +258,11 @@ end Readings
 
 /-! ## Aliases and literal class matches -/
 
-/-- The lookups the literal parameter pairs consume of the environment: a stored definition and a
-stored family have target counterparts of the same universe parameters and the renamed type;
-a definition's counterpart has the renamed value. -/
+/-- The lookups the literal parameter pairs consume: monomorphic definitions and
+stored families have counterparts with the renamed type and value. Polymorphic
+definition values are transported after specialization in the separate source bridge. -/
 def AliasLookups (c : Name → Name) (env env' : Env) : Prop :=
-  (∀ N cv e h, env.find? N = some (.defnInfo cv e h) →
+  (∀ N cv e h, env.find? N = some (.defnInfo cv e h) → cv.levelParams = [] →
     ∃ cv' h', env'.find? (c N) = some (.defnInfo cv' (renameExpr c id e) h') ∧
       cv'.levelParams = cv.levelParams ∧ cv'.type = renameExpr c id cv.type) ∧
   (∀ C cv caps, env.find? C = some (.indInfo cv caps) →
@@ -283,7 +283,7 @@ theorem aliasPair_rename (c : Name → Name) (inj : Function.Injective c)
     {N C : Name} (h : AliasPair env N C) : AliasPair env' (c N) (c C) := by
   obtain ⟨cvN, hint, s, hN, hlN, htN⟩ := h.alias
   obtain ⟨cvC, caps, t, hC, hlC, htC⟩ := h.family
-  obtain ⟨cvN', hint', hN', hlN', htN'⟩ := hA.1 N cvN _ hint hN
+  obtain ⟨cvN', hint', hN', hlN', htN'⟩ := hA.1 N cvN _ hint hN hlN
   obtain ⟨cvC', caps', hC', hlC', htC'⟩ := hA.2 C cvC caps hC
   have hst := h.sameSort cvN cvC hint caps s t hN htN hC htC
   refine ⟨fun e => h.ne (inj e), fun e => hnat C cvC caps hC h.notZero e, ?_, ?_, ?_⟩

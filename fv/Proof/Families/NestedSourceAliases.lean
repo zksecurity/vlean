@@ -1,4 +1,5 @@
 import Proof.Families.NestedStageViews
+import Proof.Families.NestedSourceDefinitions
 import Proof.Families.NestedPublicRowsRename
 import ConLeche.Model.Copies
 
@@ -21,7 +22,7 @@ theorem sources_aliasLookups {before : Context} {groups : List SourceGroup}
     (families : FamilyLookups r source.environment.find? env.find?) :
     AliasLookups r source.environment env := by
   constructor
-  · intro N cv val hint found
+  · intro N cv val hint found monomorphic
     obtain ⟨entry, he, same, named⟩ := env_find_entry source found
     cases entry with
     | typeOnly => cases same
@@ -46,6 +47,25 @@ theorem sources_aliasLookups {before : Context} {groups : List SourceGroup}
       · rw [ty]
         rw [nilParams]
         exact (rename_term_decl r n hr [] (.sort u)).symm
+    | definition i arity type body =>
+      simp only [SourceEntry.record, ConLeche.ConstantInfo.defnInfo.injEq] at same
+      obtain ⟨rfl, rfl, rfl⟩ := same
+      have zero : arity = 0 := by
+        change formals arity = [] at monomorphic
+        have lengths := congrArg List.length monomorphic
+        simpa only [formals_length, List.length_nil] using lengths
+      subst arity
+      obtain ⟨cv', hint', hit, arity, nd, ty⟩ :=
+        VLean.FamilySoundness.NestedSourceDefinitions.definition_stored source agree he
+      have nilParams : cv'.levelParams = [] := List.length_eq_zero_iff.mp arity
+      rw [named, SourceEntry.index, hr i]
+      refine ⟨cv', hint', ?_, ?_, ?_⟩
+      · rw [nilParams] at hit
+        simpa only [encode, formals, List.range_zero, List.map_nil,
+          rename_term_decl r n hr [] body] using hit
+      · simpa [SourceEntry.value, SourceEntry.arity, formals] using nilParams
+      · rw [ty, nilParams]
+        exact (rename_term_decl r n hr [] type).symm
   · intro C cv caps found
     obtain ⟨caps', hit, _, _, _⟩ := families.former C cv caps found
     exact ⟨_, caps', hit, by simp [renameConstantVal], rfl⟩
