@@ -22,20 +22,20 @@ theorem matchedBasisPointProtected {h : Reserved.History} {p : Point}
     simp only [Reserved.record,ne (.str .anonymous "optParam") (by decide),ne (.str .anonymous "outParam") (by decide),
       ne (.str .anonymous "semiOutParam") (by decide),ne ConLeche.eagerReduceName (by decide),
       ne ConLeche.quotSoundName (by decide),or_self,ite_false]
-  have keys : (env.consts.map (·.name)).all (fun n => (Reserved.NatData.points.lookup n).isNone) = true := by decide
+  have keys : (env.consts.map (·.name)).all (fun n => (Reserved.generatedPoints.lookup n).isNone) = true := by decide
   have absent := Option.isNone_iff_eq_none.mp (List.all_eq_true.mp keys p.name basis)
-  cases value : p.value <;> simp [Reserved.pointMatches,noWrapper,Reserved.arithmeticPointMatches,absent,value] at ok
+  cases value : p.value <;> simp [Reserved.pointMatches,noWrapper,Reserved.generatedPointMatches,absent,value] at ok
 
 def familyKeys (key : ConLeche.Name) (id : Reserved.FamilyIdentity) : List ConLeche.Name :=
   id.former.1 :: (id.constructors.map Prod.fst ++ [key.str "rec"])
 
 private theorem newFamiliesDisjoint (key : ConLeche.Name) (id : Reserved.FamilyIdentity)
-    (hand : Reserved.familyRecord key = none) (generated : Reserved.NatData.families.lookup key = some id) :
+    (hand : Reserved.familyRecord key = none) (generated : Reserved.generatedFamilies.lookup key = some id) :
     ∀ n ∈ familyKeys key id, n ∉ pinNames := by
-  have table : Reserved.NatData.families.all (fun e =>
+  have table : Reserved.generatedFamilies.all (fun e =>
       (Reserved.familyRecord e.1).isSome || (familyKeys e.1 e.2).all (fun n => !pinNames.contains n)) = true := by decide
   obtain ⟨l,r,eq,_⟩ := List.lookup_eq_some_iff.mp generated
-  have mem : (key,id) ∈ Reserved.NatData.families := eq ▸ List.mem_append_right l (.head r)
+  have mem : (key,id) ∈ Reserved.generatedFamilies := eq ▸ List.mem_append_right l (.head r)
   have disjoint := List.all_eq_true.mp table (key,id) mem
   simp only [hand,Option.isSome_none,Bool.false_or] at disjoint
   intro n hn hp
@@ -43,7 +43,7 @@ private theorem newFamiliesDisjoint (key : ConLeche.Name) (id : Reserved.FamilyI
   rw [List.contains_iff_mem.mpr hp] at this
   contradiction
 
-private theorem stepRecursorName {b : Block} {m : Member} {roles annotations Γ Δ}
+theorem stepRecursorName {b : Block} {m : Member} {roles annotations Γ Δ}
     (step : FamilyStep roles annotations Γ b Δ) (mem : m ∈ b.members) :
     m.recursor.name = m.former.name.str "rec" := by
   cases step with
@@ -79,7 +79,7 @@ any auxiliary key in the small basis. -/
 theorem matchedFamilyKeysWith {b : Block} {h : Reserved.History} {roles annotations Γ Δ}
     (occupied : List ConLeche.Name)
     (generatedKeys : ∀ m, b.members = [m] → ∀ id, Reserved.familyRecord m.former.name = none →
-      Reserved.NatData.families.lookup m.former.name = some id → ∀ n ∈ familyKeys m.former.name id, n ∉ occupied)
+      Reserved.generatedFamilies.lookup m.former.name = some id → ∀ n ∈ familyKeys m.former.name id, n ∉ occupied)
     (step : FamilyStep roles annotations Γ b Δ) (matchOk : Reserved.blockMatches h b = true) :
     (∃ e ∈ b.entries, e.constant.name ∈ Reserved.protectedNames) ∨
       ∀ e ∈ b.entries, e.constant.name ∉ occupied := by
@@ -91,7 +91,7 @@ theorem matchedFamilyKeysWith {b : Block} {h : Reserved.History} {roles annotati
     | nil =>
       cases info : Reserved.familyRecord m.former.name with
       | none =>
-        cases generated : Reserved.NatData.families.lookup m.former.name with
+        cases generated : Reserved.generatedFamilies.lookup m.former.name with
         | none => simp [Reserved.blockMatches,members,info,generated] at matchOk
         | some id =>
           simp [Reserved.blockMatches,members,info,generated,Reserved.matchesType] at matchOk

@@ -69,7 +69,7 @@ theorem SingletonTemplate.raw {s : SingletonTemplate} {prior : List Declaration}
     {b : Block} {m : Member} (history : Admits prior Γ) (one : b.members = [m])
     (key : m.former.name = s.name) (new : NewNames prior (.family b))
     (matched : Reserved.blockMatches (canonical prior) b = true)
-    (record : (Reserved.familyRecord s.name).orElse (fun _ => Reserved.NatData.families.lookup s.name) =
+    (record : (Reserved.familyRecord s.name).orElse (fun _ => Reserved.generatedFamilies.lookup s.name) =
       some s.identity)
     (notAnon : s.name ≠ .anonymous)
     (depDistinct : ∀ k, s.dependency = some k → k ≠ s.name ∧ k ≠ .anonymous)

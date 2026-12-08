@@ -16,7 +16,7 @@ def PointRecordAt (k : ConLeche.Name) (ci : ConLeche.ConstantInfo) : Prop :=
       (cv.type = ConLeche.propextA.type ∨ cv.type = ConLeche.quotSoundA.toConstantVal.type)
   | some (.opaqueDecl ..) => False
   | none =>
-    match Reserved.NatData.points.lookup k with
+    match Reserved.generatedPoints.lookup k with
     | some (.definitionRecord cv rhs) =>
       match ci with
       | .defnInfo cv' rhs' _ => cv' = cv ∧ rhs' = rhs
@@ -104,9 +104,9 @@ theorem CanonicalAuxiliary.storedPointExtension {V : Type _} [ConLeche.SetTheory
   have resolved := (base.model.wf.consts _ (ConLeche.Env.find?_mem hit)).2.2.1
   cases fixture : Reserved.record p.name with
   | none =>
-    cases generated : Reserved.NatData.points.lookup p.name with
+    cases generated : Reserved.generatedPoints.lookup p.name with
     | none =>
-      cases v : p.value <;> simp [Reserved.pointMatches,Reserved.arithmeticPointMatches,fixture,generated,v] at matched
+      cases v : p.value <;> simp [Reserved.pointMatches,Reserved.generatedPointMatches,fixture,generated,v] at matched
     | some record =>
       cases record with
       | axiomRecord _ | opaqueRecord _ _ => simp [PointRecordAt,fixture,generated] at data
@@ -114,8 +114,8 @@ theorem CanonicalAuxiliary.storedPointExtension {V : Type _} [ConLeche.SetTheory
         have same : ci.toConstantVal = cv := by simpa [PointRecordAt,fixture,generated] using data
         subst cv
         cases v : p.value <;> try (solve |
-          simp [Reserved.pointMatches,Reserved.arithmeticPointMatches,fixture,generated,v] at matched)
-        simp only [Reserved.pointMatches,Reserved.arithmeticPointMatches,fixture,generated,v] at matched
+          simp [Reserved.pointMatches,Reserved.generatedPointMatches,fixture,generated,v] at matched)
+        simp only [Reserved.pointMatches,Reserved.generatedPointMatches,fixture,generated,v] at matched
         obtain ⟨len,ty⟩ := matchedTypeReading base.emptyName names resolved matched
         exact s.reuseTheoremExtension prev step v pinned (fun _ => member) found len nd ty
       | definitionRecord cv rhs =>
@@ -123,8 +123,8 @@ theorem CanonicalAuxiliary.storedPointExtension {V : Type _} [ConLeche.SetTheory
         case defnInfo cv' rhs' hint =>
           obtain ⟨rfl,rfl⟩ := data
           cases v : p.value <;> try (solve |
-            simp [Reserved.pointMatches,Reserved.arithmeticPointMatches,fixture,generated,v] at matched)
-          simp only [Reserved.pointMatches,Reserved.arithmeticPointMatches,fixture,generated,v,Bool.and_eq_true] at matched
+            simp [Reserved.pointMatches,Reserved.generatedPointMatches,fixture,generated,v] at matched)
+          simp only [Reserved.pointMatches,Reserved.generatedPointMatches,fixture,generated,v,Bool.and_eq_true] at matched
           obtain ⟨ag,val⟩ := reuseMatchedDefinitionFields prev step s.model s.agreements v member matched.1
             (beq_iff_eq.mp matched.2) nd base.model base.emptyName names hit kept
           apply s.reuseExtension step pinned ag

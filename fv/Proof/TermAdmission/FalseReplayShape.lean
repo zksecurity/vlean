@@ -19,7 +19,7 @@ theorem identity {b : Block} {m : Member} {prior : List Declaration} (one : b.me
     (key : m.former.name = falseName) (matched : Reserved.blockMatches (canonical prior) b = true) :
     Identity b m := by
   let iden : Reserved.FamilyIdentity := ⟨[],0,(falseName,.sort .zero),[]⟩
-  have lookup : (Reserved.familyRecord falseName).orElse (fun _ => Reserved.NatData.families.lookup falseName) =
+  have lookup : (Reserved.familyRecord falseName).orElse (fun _ => Reserved.generatedFamilies.lookup falseName) =
       some iden := rfl
   simp only [Reserved.blockMatches,one,key,lookup,iden,Reserved.matchesType,Id.run_pure,List.length_nil,
     Bool.and_eq_true,beq_iff_eq] at matched

@@ -57,7 +57,7 @@ def formerC : ConLeche.Expr :=
 def reflC : ConLeche.Expr :=
   .forallE sortUC (.forallE (.bvar 0) (heqAppC (.bvar 1) (.bvar 0) (.bvar 1) (.bvar 0)))
 
-theorem heqFamilyRecord : Reserved.NatData.families.lookup heqName =
+theorem heqFamilyRecord : Reserved.generatedFamilies.lookup heqName =
     some ⟨[heqLevel],2,(heqName,formerC),[(heqReflName,reflC)]⟩ := rfl
 
 theorem heqFamilyRecordNone : Reserved.familyRecord heqName = none := by

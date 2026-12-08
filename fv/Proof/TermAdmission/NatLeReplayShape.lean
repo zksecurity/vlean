@@ -96,7 +96,7 @@ def leStepC : ConLeche.Expr :=
   .forallE natC (.forallE natC (.forallE (leAppC (.bvar 1) (.bvar 0))
     (leAppC (.bvar 2) (.app (.const ConLeche.natSuccName []) (.bvar 1)))))
 
-theorem leFamilyRecord : Reserved.NatData.families.lookup leName =
+theorem leFamilyRecord : Reserved.generatedFamilies.lookup leName =
     some ⟨[],1,(leName,leFormerC),[(leReflName,leReflC),(leStepName,leStepC)]⟩ := rfl
 
 theorem leFamilyRecordNone : Reserved.familyRecord leName = none := by

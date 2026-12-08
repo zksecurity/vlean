@@ -9,10 +9,10 @@ open SmallBasis (FamilyReads replayFormer replayShape)
 open StructuralShape
 
 /- The arithmetic typeclasses have only two shapes, independently of
-their spelling. The same source readback works for all ten records. -/
+their spelling. The same source readback also works for HPow. -/
 inductive ArithmeticClassPin where
   | mul | add | sub | div | mod
-  | hmul | hadd | hsub | hdiv | hmod
+  | hmul | hadd | hsub | hdiv | hmod | hpow
   deriving DecidableEq
 
 def ArithmeticClassPin.name : ArithmeticClassPin → Name
@@ -26,10 +26,11 @@ def ArithmeticClassPin.name : ArithmeticClassPin → Name
   | .hsub => .str .anonymous "HSub"
   | .hdiv => .str .anonymous "HDiv"
   | .hmod => .str .anonymous "HMod"
+  | .hpow => .str .anonymous "HPow"
 
 def ArithmeticClassPin.heterogeneous : ArithmeticClassPin → Bool
   | .mul | .add | .sub | .div | .mod => false
-  | .hmul | .hadd | .hsub | .hdiv | .hmod => true
+  | .hmul | .hadd | .hsub | .hdiv | .hmod | .hpow => true
 
 private def outParamName : Name := .str .anonymous "outParam"
 
@@ -122,6 +123,15 @@ records and projection table of this class. -/
 structure ArithmeticClassPin.Reads (pin : ArithmeticClassPin) (E : Env) : Prop where
   family : FamilyReads pin.refBlock pin.refMember pin.refNames E
   structureTable : HasStructureTable pin.refNames E pin.refBlock pin.refMember
+
+theorem ArithmeticClassPin.Reads.extend {pin : ArithmeticClassPin} {E F : Env}
+    (read : pin.Reads E) (keep : Keeps E F) (tables : KeepsTables E F) : pin.Reads F := by
+  refine ⟨⟨keep _ _ read.family.former,fun j => keep _ _ (read.family.ctors j),
+    keep _ _ read.family.recursor⟩,?_⟩
+  intro c cs
+  obtain ⟨tbl,stored,rest⟩ := read.structureTable c cs
+  have hit := Option.isSome_iff_exists.mpr ⟨_,read.family.former⟩
+  exact ⟨tbl,(tables _ hit).trans stored,rest⟩
 
 theorem ArithmeticClassPin.Reads.ctor {pin : ArithmeticClassPin} {E : Env} (read : pin.Reads E) :
     E.find? (pin.name.str "mk") = some pin.ctorInfo := by

@@ -486,7 +486,7 @@ theorem pointMatches_congr {h h' : Reserved.History} {d : Point} {v : Expr} (hv 
       Reserved.matchesType h' ⟨d.index,d.name,d.type⟩ d.universes cv := by
     intro cv; simp [Reserved.matchesType,namedTerm_congr _ _ hty]
   have vv : ∀ ps, Reserved.namedTerm h ps v = Reserved.namedTerm h' ps v := fun ps => namedTerm_congr ps v hval
-  simp only [Reserved.pointMatches,Reserved.arithmeticPointMatches,hv,ty]
+  simp only [Reserved.pointMatches,Reserved.generatedPointMatches,hv,ty]
   split <;> first | rfl | (split <;> simp_all [vv]) | simp_all [vv]
 
 

@@ -119,6 +119,35 @@ private theorem basisMemberName {xs prior final Γ Δ b m base} (keepCore : Keep
   have named := historyNamesAtStored hist suffix base authentic (extendedBasisName keepCore live)
   exact ⟨shape.1,by simpa only [named] using pin⟩
 
+/-- Install one protected family from the original checked basis.
+An extended prelude can dispatch its additional protected families before calling this. -/
+theorem publicBasisFamilyStep {V : Type _} [SetTheory V] {xs prior final Γ Δ b a base}
+    (keepCore : Keeps env base) (hist : Admits xs final)
+    (suffix : (.family b :: prior) <:+ xs) (earlier : Admits prior Γ)
+    (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
+    (names : NewNames prior (.family b))
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (matched : Reserved.blockMatches (canonical prior) b = true)
+    (plain : ¬ ∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames)
+    (coverage : Covered (.family b))
+    (s : HistoryModel V prior Γ (auxiliaryNames xs base) a base) (keeps : Keeps base s.env) :
+    ∃ ex : s.Extension (.family b :: prior) Δ, FamilyIotaReads ex.after.model.normalize (auxiliaryNames xs base) b := by
+  have finish {m : Member} (member : m ∈ b.members)
+      (name : m.former.name = eqName ∨ m.former.name = boolName ∨ m.former.name = natName ∨
+        m.former.name = listName)
+      (next : Nonempty (s.Extension (.family b :: prior) Δ)) :
+      ∃ ex : s.Extension (.family b :: prior) Δ, FamilyIotaReads ex.after.model.normalize (auxiliaryNames xs base) b := by
+    obtain ⟨ex⟩ := next
+    obtain ⟨one,key⟩ := basisMemberName keepCore hist suffix step matched member name
+    exact ⟨ex,basisFamilyIotaReads ex.after.model.normalize one
+      (fun key ci atBase => ex.keep key ci (keeps key ci (keepCore key ci atBase))) key⟩
+  rcases coverage with ordinary | ⟨noRec,m,hm,eq | bool⟩ | ⟨isRec,m,hm,nat | list⟩
+  · exact (plain ordinary).elim
+  · exact finish hm (.inl eq) (replayEqAtExtension keepCore hist suffix s earlier fresh names step noRec hm eq matched)
+  · exact finish hm (.inr (.inl bool)) (replayBoolAtExtension keepCore hist suffix s earlier fresh names step hm bool noRec matched)
+  · exact finish hm (.inr (.inr (.inl nat))) (replayNatAtExtension keepCore hist suffix s earlier fresh names step isRec hm nat matched)
+  · exact finish hm (.inr (.inr (.inr list))) (replayListAtExtension keepCore hist suffix s earlier fresh names step isRec hm list matched)
+
 /-- Install every covered family with the readings needed by the public model. -/
 theorem publicFamilyExtensionsThroughBasis {V : Type _} [SetTheory V] {xs final base}
     (keepCore : Keeps env base)
@@ -138,21 +167,7 @@ theorem publicFamilyExtensionsThroughBasis {V : Type _} [SetTheory V] {xs final 
   obtain ⟨e,he,hp⟩ : ∃ e ∈ b.entries, e.constant.name ∈ Reserved.protectedNames :=
     Classical.byContradiction fun no => plain fun e he p => no ⟨e,he,p⟩
   have matched := auth e he hp
-  have finish {m : Member} (member : m ∈ b.members)
-      (name : m.former.name = eqName ∨ m.former.name = boolName ∨ m.former.name = natName ∨
-        m.former.name = listName)
-      (next : Nonempty (s.Extension (.family b :: prior) Δ)) :
-      ∃ ex : s.Extension (.family b :: prior) Δ, FamilyIotaReads ex.after.model.normalize (auxiliaryNames xs base) b := by
-    obtain ⟨ex⟩ := next
-    obtain ⟨one,key⟩ := basisMemberName keepCore hist suffix step matched member name
-    exact ⟨ex,basisFamilyIotaReads ex.after.model.normalize one
-      (fun key ci atBase => ex.keep key ci (keeps key ci (keepCore key ci atBase))) key⟩
-  rcases coverage b mem with ordinary | ⟨noRec,m,hm,eq | bool⟩ | ⟨isRec,m,hm,nat | list⟩
-  · exact (plain ordinary).elim
-  · exact finish hm (.inl eq) (replayEqAtExtension keepCore hist suffix s earlier fresh names step noRec hm eq matched)
-  · exact finish hm (.inr (.inl bool)) (replayBoolAtExtension keepCore hist suffix s earlier fresh names step hm bool noRec matched)
-  · exact finish hm (.inr (.inr (.inl nat))) (replayNatAtExtension keepCore hist suffix s earlier fresh names step isRec hm nat matched)
-  · exact finish hm (.inr (.inr (.inr list))) (replayListAtExtension keepCore hist suffix s earlier fresh names step isRec hm list matched)
+  exact publicBasisFamilyStep keepCore hist suffix earlier fresh names step matched plain (coverage b mem) s keeps
 
 /-- Install families over the original basis when the auxiliary is unchanged. -/
 theorem publicFamilyExtensions {V : Type _} [SetTheory V] {xs final}

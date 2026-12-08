@@ -202,12 +202,12 @@ theorem authenticates {h : Reserved.History} (n : h 0 = canonicalKeys 0)
     simp [Reserved.namedTerm,body,motiveTy,N,motive,branch,punit,pprod,carrier,resultLevel,U,L,term,level,n,r,p,q]
   have noRecord : Reserved.record (ConLeche.natName.str "below") = none := by decide
   obtain ⟨cv,rhs,stored⟩ : ∃ cv rhs,
-      Reserved.NatData.points.lookup (ConLeche.natName.str "below") = some (.definitionRecord cv rhs) :=
+      Reserved.generatedPoints.lookup (ConLeche.natName.str "below") = some (.definitionRecord cv rhs) :=
     ⟨_,_,rfl⟩
   have matcher (keys : Reserved.History) : Reserved.pointMatches keys point =
       (Reserved.matchesType keys ⟨point.index,point.name,declType⟩ point.universes cv &&
         Reserved.namedTerm keys cv.levelParams body == rhs) := by
-    simp only [Reserved.pointMatches,noRecord,Reserved.arithmeticPointMatches,stored,point,Reserved.matchesType]
+    simp only [Reserved.pointMatches,noRecord,Reserved.generatedPointMatches,stored,point,Reserved.matchesType]
   rw [matcher,Reserved.matchesType,namedTypes,namedBody,← Reserved.matchesType,← matcher]
   exact ref
 

@@ -76,7 +76,8 @@ theorem keepsShift : Keeps NatShiftLeftPrelude.environment environment ∧
     obtain ⟨ci,found⟩ := Option.isSome_iff_exists.mp hit
     exact beq_iff_eq.mp (Bool.and_eq_true_iff.mp (data found)).2
 
-theorem classReads (pin : ArithmeticClassPin) : pin.Reads environment := by
-  cases pin <;> exact ArithmeticClassPin.reads_of_OK (by decide)
+theorem classReads (pin : ArithmeticClassPin) (arithmetic : pin ≠ .hpow) :
+    pin.Reads environment := by
+  cases pin <;> first | contradiction | exact ArithmeticClassPin.reads_of_OK (by decide)
 
 end VLean.TermAdmission.CertificatePrelude

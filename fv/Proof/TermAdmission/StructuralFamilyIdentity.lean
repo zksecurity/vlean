@@ -45,7 +45,7 @@ private def StructurePin.lookup (pin : StructurePin) (f nt : Nat) (k : ConLeche.
   if k = pin.name then some f else if pin = .classNat ∧ k = natName then some nt else none
 
 theorem StructurePin.familyRecord (pin : StructurePin) :
-    (Reserved.familyRecord pin.name).orElse (fun _ => Reserved.NatData.families.lookup pin.name) =
+    (Reserved.familyRecord pin.name).orElse (fun _ => Reserved.generatedFamilies.lookup pin.name) =
       some ⟨familyFormals pin.arity,pin.params,
         (pin.name,Reserved.namedTerm pin.reference (familyFormals pin.arity) (pin.formerType 1)),
         [(pin.ctor,Reserved.namedTerm pin.reference (familyFormals pin.arity) (pin.ctorType 1 0))]⟩ := by

@@ -14,17 +14,17 @@ def structureKeys : List Name := [.punit, .pprod, .classNat].map StructurePin.na
 claim a key already stored by the auxiliary. Handwritten reserved blocks
 are dispatched separately. -/
 def noOtherFamilyCollisions (base : Env) (replayKeys : List Name) : Bool :=
-  Reserved.NatData.families.all (fun e =>
+  Reserved.generatedFamilies.all (fun e =>
     (Reserved.familyRecord e.1).isSome || replayKeys.contains e.1 ||
       (familyKeys e.1 e.2).all (fun n => !(base.consts.map (·.name)).contains n))
 
 private theorem generatedDisjoint {base : Env} {replayKeys : List Name}
     (check : noOtherFamilyCollisions base replayKeys = true) (k : Name) (id : Reserved.FamilyIdentity)
-    (hand : Reserved.familyRecord k = none) (generated : Reserved.NatData.families.lookup k = some id)
+    (hand : Reserved.familyRecord k = none) (generated : Reserved.generatedFamilies.lookup k = some id)
     (off : k ∉ replayKeys) :
     ∀ n ∈ familyKeys k id, n ∉ base.consts.map (·.name) := by
   obtain ⟨l,r,eq,_⟩ := List.lookup_eq_some_iff.mp generated
-  have mem : (k,id) ∈ Reserved.NatData.families := eq ▸ List.mem_append_right l (.head r)
+  have mem : (k,id) ∈ Reserved.generatedFamilies := eq ▸ List.mem_append_right l (.head r)
   have th := List.all_eq_true.mp check _ mem
   have absent : replayKeys.contains k = false := Bool.eq_false_iff.mpr (off ∘ List.contains_iff_mem.mp)
   simp only [hand,Option.isSome_none,absent,Bool.false_or] at th
