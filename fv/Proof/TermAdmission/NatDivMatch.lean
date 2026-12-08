@@ -347,10 +347,11 @@ private theorem checkRefMot (s : Slots tr bq G) :
     ⟨by simp [Expr.lbr,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr],by simp [Expr.lbr,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr]⟩ (by simp [agrees,Example.bind,Expr.fvb,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr]) (by simp [Expr.fvb,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr])
 
 /-- The matcher's slots plus the one conversion that needs the arithmetic reductions:
-`noConfusion_of_Nat` at `Nat.ctorIdx`, zero and a successor yields `False`. -/
+`noConfusion_of_Nat` at `Nat.ctorIdx`, zero and the successor of a local yields `False`. It needs
+the `Nat.ctorIdx` and `Nat.casesOn` deltas, the `Nat.rec` and `Bool.rec` iota rows and `red_nat_beq_less`. -/
 structure Refute (tr bq : Nat) (G : Context) : Prop where
   base : Slots tr bq G
-  ncFalse : ∀ x : Expr, x.lbr = 0 → Core.DefEq G.1 G.2 (ncResult tr bq Z (.app S x)) FalseC true
+  ncFalse : ∀ i : Nat, Core.DefEq G.1 G.2 (ncResult tr bq Z (.app S (.fvar i N))) FalseC true
 
 theorem typeFEc (s : Slots tr bq G) (w : Level) {C p A' : Expr} (cC : Core.Check G.1 G.2 C (.sort w))
     (cp : Core.Check G.1 G.2 p A') (conv : Core.DefEq G.1 G.2 A' FalseC true) (lC : C.lbr = 0) (lp : p.lbr = 0) :
@@ -386,7 +387,7 @@ private theorem checkReflCase (m : Refute tr bq G) :
   let s := m.base
   have ce : Core.Check G.1 G.2 e6 (eqN Z (.app S y0)) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
   have nc := typeNc s 0 ce rfl
-  have fe := typeFEc s .zero (checkReflGoal s) nc (m.ncFalse y0 rfl) (by simp [Expr.lbr,reflGoalP,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by simp [Expr.lbr,e6,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,ncE])
+  have fe := typeFEc s .zero (checkReflGoal s) nc (m.ncFalse 0) (by simp [Expr.lbr,reflGoalP,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by simp [Expr.lbr,e6,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,ncE])
   open EqualityElimination in
   exact lamCheck (Γ := G) (D := eqN Z (.app S y0)) (b := feE .zero reflGoalP (ncE Z (.app S y0) (.bvar 0)))
     (T := reflGoalP) (d := 6) (l := .zero) (typeEq s (typeZ s) (typeSy s) rfl rfl) fe
@@ -433,7 +434,7 @@ private theorem checkStepCase (m : Refute tr bq G) :
   have cm : Core.Check G.1 G.2 mm N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
   have ce : Core.Check G.1 G.2 e8 (eqN Z (.app S mm)) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
   have nc := typeNc s 6 ce rfl
-  have fe := typeFEc s .zero (checkStepGoal s) nc (m.ncFalse mm rfl) (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z])
+  have fe := typeFEc s .zero (checkStepGoal s) nc (m.ncFalse 6) (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z])
   have l2 := lamCheck (Γ := G) (D := eqN Z (.app S mm))
     (b := feE .zero stepGoalP (ncE Z (.app S mm) (.bvar 0)))
     (T := stepGoalP) (d := 8) (l := .zero) (typeEq s (typeZ s) (typeSucc s cm rfl) rfl rfl) fe
