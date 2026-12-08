@@ -13,8 +13,8 @@ open NatAddGo (RecFacts BelowFacts goPoint)
 open NatBeqUnit (unitPoint unitCtorPoint)
 open NatWitnessOfNat (projPoint instPoint)
 
-abbrev mulPrior : List Declaration := .point NatMulMatch.matchPoint :: predPrior
-abbrev mulContext : Context := publishPoint predContext NatMulMatch.matchPoint
+abbrev mulPrior : List Declaration := .point NatSubMatch.matchPoint :: predPrior
+abbrev mulContext : Context := publishPoint predContext NatSubMatch.matchPoint
 abbrev helperSubPrior : List Declaration := .point NatSubHelper.point :: mulPrior
 abbrev helperSubContext : Context := publishPoint mulContext NatSubHelper.point
 abbrev subPrior : List Declaration := .point NatSubPoint.subPoint :: helperSubPrior
@@ -30,15 +30,15 @@ theorem predBase : NatPredMatch.Slots predContext := by
 
 theorem mulBase : NatPredMatch.Slots mulContext := by
   have b := predBase
-  refine ⟨b.nat.point NatMulMatch.matchPoint,⟨.inl b.units.ty,.inl b.units.unit⟩,?_,.inl b.cases,?_,?_,?_,?_⟩
-  · exact ⟨b.numerals.basis.point (p := NatMulMatch.matchPoint) (by decide),
+  refine ⟨b.nat.point NatSubMatch.matchPoint,⟨.inl b.units.ty,.inl b.units.unit⟩,?_,.inl b.cases,?_,?_,?_,?_⟩
+  · exact ⟨b.numerals.basis.point (p := NatSubMatch.matchPoint) (by decide),
       .inl b.numerals.projTypeAt,.inl b.numerals.instTypeAt,.inl b.numerals.projValueAt,
       .inl b.numerals.instValueAt,rfl,rfl,rfl,rfl⟩
   all_goals decide
 
 theorem reachesMul : Admits mulPrior mulContext :=
   .point reachesPred (freshName (by decide))
-    (NatMulMatch.matchStepFor predPrior predBase (freshIndex reachesPred (by decide)))
+    (NatSubMatch.matchStepFor predPrior predBase (freshIndex reachesPred (by decide)))
 
 
 theorem recFactsPublished {G : Context} (h : RecFacts G) (roles : Roles) :
@@ -67,7 +67,7 @@ theorem subRecFacts : RecFacts mulContext := by
   have r3 := recFactsPublished r2 (Reserved.roles (canonical unitCtorPrior))
   have r4 := (r3.point projPoint (by decide) (by decide)).point instPoint (by decide) (by decide)
   exact (((r4.point NatPredMatch.matchPoint (by decide) (by decide)).point NatPredPoint.predPoint
-    (by decide) (by decide)).point NatMulMatch.matchPoint (by decide) (by decide))
+    (by decide) (by decide)).point NatSubMatch.matchPoint (by decide) (by decide))
 
 theorem subBelowFacts : BelowFacts mulContext := by
   have r1 := (matchBelowFacts.point goPoint (by decide)).point NatAddBrecOn.point (by decide)
@@ -75,14 +75,14 @@ theorem subBelowFacts : BelowFacts mulContext := by
   have r3 := belowFactsPublished r2 (Reserved.roles (canonical unitCtorPrior))
   have r4 := (r3.point projPoint (by decide)).point instPoint (by decide)
   exact (((r4.point NatPredMatch.matchPoint (by decide)).point NatPredPoint.predPoint
-    (by decide)).point NatMulMatch.matchPoint (by decide))
+    (by decide)).point NatSubMatch.matchPoint (by decide))
 
 theorem helperBelowSucc : NatSubHelper.BelowSuccAt mulContext :=
   ⟨NatAddGo.residualAt L L NatAddPoint.motive NatSubHelper.predecessor,rfl,
     NatAddGo.belowSuccFvar subBelowFacts subRecFacts L L belowLevelOne (p := NatAddPoint.motive) rfl 1 N⟩
 
 theorem helperSlots : NatSubHelper.Slots mulContext := by
-  refine ⟨mulBase,.inl (.inr ⟨rfl,rfl,rfl⟩),?_,NatMulMatch.matchAfter predContext,?_,?_,rfl,?_,?_,?_⟩
+  refine ⟨mulBase,.inl (.inr ⟨rfl,rfl,rfl⟩),?_,NatSubMatch.matchAfter predContext,?_,?_,rfl,?_,?_,?_⟩
   · iterate 10 refine Or.inl ?_
     exact matchBelowFacts.declared
   · iterate 9 refine Or.inl ?_

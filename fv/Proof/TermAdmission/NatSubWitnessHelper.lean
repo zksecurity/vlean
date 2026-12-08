@@ -15,7 +15,7 @@ open NatAddPoint (helperType belowAt motive result)
 open NatAddWitnessCases (NatSlots checkN checkZ checkS)
 open NatAddWitnessCases.MatchOne (appCheckC piDefEq)
 open NatPredMatch (zeroNum checkZeroNum)
-open NatMulMatch (matchType)
+open NatSubMatch (matchType)
 open CoreSoundness.IotaWitness (spine)
 
 def matchMotive := Expr.lam N (.lam N (.pi (belowAt (.bvar 0)) N))
@@ -190,12 +190,13 @@ private theorem typeSucc {G : Context} (s : Slots G) (red : BelowSuccAt G) :
 
 private def matchAt :=
   Expr.pi (.pi N (.pi N (.sort L))) (.pi N (.pi N
-    (.pi NatMulMatch.h1T (.pi NatMulMatch.h2T
+    (.pi NatSubMatch.h1T (.pi NatSubMatch.h2T
       (.app (.app (.bvar 4) (.bvar 3)) (.bvar 2))))))
 
 private theorem matchLevels : LInstS matchType [L] matchAt := by
-  unfold matchAt matchType NatAddWitnessCases.MatchOne.moTy NatMulMatch.h1T NatMulMatch.h2T NatPredMatch.zeroNum
-    NatWitnessOfNat.numeral
+  unfold matchAt NatSubMatch.matchType NatMulMatch.matchType NatAddWitnessCases.MatchOne.moTy
+    NatSubMatch.h1T NatSubMatch.h2T NatMulMatch.h1T NatAddWitnessCases.MatchOne.h2T
+    NatMulMatch.numZero NatWitnessOfNat.numeral
   levelsAtOne
 
 private def motiveAt (a k : Expr) := Expr.app (.app matchMotive a) k
@@ -231,7 +232,7 @@ private theorem checkedMatch {G : Context} (s : Slots G) (red : BelowSuccAt G) :
   have hc : Core.Check G.1 G.2 (.const 40 [L]) matchAt :=
     baseFull (.check_const _ _ 0 _ _ _ rfl s.matchTy matchLevels ⟨rfl,rfl⟩)
   have f := appCheck (Γ := G) (B := .pi N (.pi N
-    (.pi NatMulMatch.h1T (.pi NatMulMatch.h2T
+    (.pi NatSubMatch.h1T (.pi NatSubMatch.h2T
       (.app (.app (.bvar 4) (.bvar 3)) (.bvar 2)))))) hc
     (typeMatchMotive s) rfl (by decide) ⟨rfl,rfl⟩
   have g := appCheck (Γ := G) (B := .pi N (.pi zeroExpected (.pi succExpected (motiveAt (.bvar 3) (.bvar 2)))))

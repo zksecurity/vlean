@@ -161,15 +161,20 @@ theorem matchFormed (s : Slots Γ) : ∃ k, HasSort Γ matchType k := by
     (by familyImaxFact) rfl,.inl rfl⟩
 
 def matchName : ConLeche.Name := (ConLeche.natName.str "mul").str "match_1"
-def point : Point := ⟨33,matchName,1,matchType,.definition matchValue⟩
+def pointAt (i : Nat) : Point := ⟨i,matchName,1,matchType,.definition matchValue⟩
+def point : Point := pointAt 33
 
-theorem step {G : Context} {auth : Point → Prop} (s : Slots G) (fresh : Fresh G 33)
-    (matched : auth point) : PointStep auth G point (publishPoint G point) := by
+theorem stepAt {G : Context} {auth : Point → Prop} (s : Slots G) {i : Nat} (fresh : Fresh G i)
+    (matched : auth (pointAt i)) : PointStep auth G (pointAt i) (publishPoint G (pointAt i)) := by
   obtain ⟨k,formed⟩ := matchFormed s
   obtain ⟨inferred,check,conv⟩ := matchChecked s
-  refine .admit fresh matched ⟨rfl,rfl,by decide⟩ k formed ?_ (fun _ h => nomatch h)
+  refine .admit fresh matched ⟨rfl,rfl,by change exprLpb matchType ≤ 1; decide⟩ k formed ?_ (fun _ h => nomatch h)
   intro body h
   obtain rfl := Option.some.inj h
-  exact ⟨⟨rfl,rfl,by decide⟩,inferred,check,conv⟩
+  exact ⟨⟨rfl,rfl,by change exprLpb matchValue ≤ 1; decide⟩,inferred,check,conv⟩
+
+theorem step {G : Context} {auth : Point → Prop} (s : Slots G) (fresh : Fresh G 33)
+    (matched : auth point) : PointStep auth G point (publishPoint G point) :=
+  stepAt s fresh matched
 
 end VLean.TermAdmission.NatMulMatch
