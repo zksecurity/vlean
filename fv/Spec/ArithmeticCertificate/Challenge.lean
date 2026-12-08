@@ -19,8 +19,8 @@ input from tests/lean/NatArithmetic.ndjson and tests/lean/LiteralAdmission.ndjso
 using the pinned con-leche certificate terms. fv/verify.py checks that input
 by regenerating Data.lean byte for byte before evaluating Accepted.
 
-The three admitted-history witnesses do not assume Accepted. They include
-Nat.div, Nat.mod and Nat.shiftRight, respectively, and exhibit literal rows.
+The seven admitted-history witnesses do not assume Accepted. Each includes
+one of the seven additional operations and exercises its literal row.
 A few source theorem bodies use separate object-language axiom declarations.
 The Rust importer hashes theorem types and omits the proofs
 (crates/vlean-import/src/lib.rs:803–811), so this retains the pinned identities.
@@ -72,5 +72,37 @@ theorem reservedNatShiftRightWitness :
       Γ.1.natOpClass p.index = 14 ∧ (∀ d ∈ h.declarations, ArithmeticCovered d) ∧
       ¬ Covered (.point p) ∧
       Core.Red Γ.1 Γ.2 (app₂ p.index (.natLit 2) (.natLit 1)) (.natLit 1) := by sorry
+
+theorem reservedNatGcdWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natGcdName ∧
+      canonical h.declarations p.index = some ConLeche.natGcdName ∧
+      Γ.1.natOpClass p.index = 6 ∧ (∀ d ∈ h.declarations, ArithmeticCovered d) ∧
+      ¬ Covered (.point p) ∧
+      Core.Red Γ.1 Γ.2 (app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 1) := by sorry
+
+theorem reservedNatLandWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natLandName ∧
+      canonical h.declarations p.index = some ConLeche.natLandName ∧
+      Γ.1.natOpClass p.index = 10 ∧ (∀ d ∈ h.declarations, ArithmeticCovered d) ∧
+      ¬ Covered (.point p) ∧
+      Core.Red Γ.1 Γ.2 (app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 1) := by sorry
+
+theorem reservedNatLorWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natLorName ∧
+      canonical h.declarations p.index = some ConLeche.natLorName ∧
+      Γ.1.natOpClass p.index = 11 ∧ (∀ d ∈ h.declarations, ArithmeticCovered d) ∧
+      ¬ Covered (.point p) ∧
+      Core.Red Γ.1 Γ.2 (app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 1) := by sorry
+
+theorem reservedNatXorWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natXorName ∧
+      canonical h.declarations p.index = some ConLeche.natXorName ∧
+      Γ.1.natOpClass p.index = 12 ∧ (∀ d ∈ h.declarations, ArithmeticCovered d) ∧
+      ¬ Covered (.point p) ∧
+      Core.Red Γ.1 Γ.2 (app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 0) := by sorry
 
 end VLean.TermAdmission

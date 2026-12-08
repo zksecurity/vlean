@@ -6,7 +6,11 @@
     "VLean.TermAdmission.soundnessCertifiedStandard",
     "VLean.TermAdmission.reservedNatDivWitness",
     "VLean.TermAdmission.reservedNatModWitness",
-    "VLean.TermAdmission.reservedNatShiftRightWitness"
+    "VLean.TermAdmission.reservedNatShiftRightWitness",
+    "VLean.TermAdmission.reservedNatGcdWitness",
+    "VLean.TermAdmission.reservedNatLandWitness",
+    "VLean.TermAdmission.reservedNatLorWitness",
+    "VLean.TermAdmission.reservedNatXorWitness"
   ],
   "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
 }
