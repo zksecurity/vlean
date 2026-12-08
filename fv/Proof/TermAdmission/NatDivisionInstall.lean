@@ -158,7 +158,7 @@ theorem HistoryModel.certifiedDivisionExtension {V : Type _} [SetTheory V]
       have eq : v = w := Option.some.inj (by simpa only [body,PointValue.published?] using hw)
       rw [← eq]
       exact ⟨_,.abbrev,seen⟩
-  refine ⟨⟨⟨E,m',cover,age,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,keep,keepsTablesCons keep,
+  refine ⟨⟨⟨E,m',cover,age,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_,?_⟩,keep,keepsTablesCons keep,
     fun k hk => (s.model.normalize_agree k hk).trans (agree k hk)⟩⟩
   · intro b mem; exact old.2.2.1 b ((List.mem_cons.mp mem).resolve_left (by intro h; contradiction))
   · intro q mem; exact old.2.2.2.1 q ((List.mem_cons.mp mem).resolve_left (by intro h; contradiction))
@@ -180,5 +180,11 @@ theorem HistoryModel.certifiedDivisionExtension {V : Type _} [SetTheory V]
     · exact s.references d hd w hw levels
   · cases step
     exact scopePublish s.scope (scopeCons rfl s.interprets.2.1)
+  · intro d hd k
+    rcases List.mem_cons.mp hd with he | hd
+    · obtain rfl := Core.Admission.Declaration.point.inj he
+      simp [body,PointValue.kind] at k
+    · obtain ⟨cv,hit⟩ := s.pointKinds d hd k
+      exact ⟨cv,keep _ _ hit⟩
 
 end VLean.TermAdmission

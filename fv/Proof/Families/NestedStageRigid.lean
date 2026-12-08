@@ -57,6 +57,12 @@ def StageFormers (stage : Context) (env : ConLeche.Env) (nm : Names) : Prop :=
     (∃ cv caps, env.find? (nm.constant i) = some (.indInfo cv caps)) ∧
       ¬ NatOpName (nm.constant i) ∧ nm.constant i ≠ ConLeche.natZeroName
 
+/-- **The axiom callback**: every axiom or opaque slot of the stage is stored as an axiom entry of the target
+environment whose name is no `Nat` operation. -/
+def StageAxioms (stage : Context) (env : ConLeche.Env) (nm : Names) : Prop :=
+  ∀ i, (stage.1.kind i = .axiomSlot ∨ stage.1.kind i = .opaqueSlot) →
+    (∃ cv, env.find? (nm.constant i) = some (.axiomInfo cv)) ∧ ¬ NatOpName (nm.constant i)
+
 /-- **A rigid raw term translates to a target rigid type.** -/
 theorem RawRigid.tRigid {stage : Context} {env : ConLeche.Env} {nm : Names}
     (formers : StageFormers stage env nm) {e : Expr} (h : RawRigid stage e)

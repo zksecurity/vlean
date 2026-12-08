@@ -1,6 +1,7 @@
 import Proof.Families.NestedRoseBase
 import Proof.Families.NestedRoseData
 import Spec.Rules.Families.NestedPublicRelaxedCertificate
+import Proof.Families.NestedInertBridge
 
 /-!
 # The finite source table of the `UserList` / `Rose` witness
@@ -29,6 +30,13 @@ def uMember : SourceMember :=
 theorem source_eq : source = ⟨1,1,[uMember],true⟩ := rfl
 
 abbrev userBefore : Context := VLean.TermAdmission.UserListElimination.before
+
+/-- The `UserList` context has no axiom or opaque slot. -/
+theorem userBefore_no_axiom {i : Nat}
+    (h : userBefore.1.kind i = .axiomSlot ∨ userBefore.1.kind i = .opaqueSlot) : False := by
+  rcases VLean.FamilySoundness.NestedInertBridge.kind_published h with h | h
+  · exact absurd h (by intro e; cases e)
+  · exact absurd h (by intro e; cases e)
 
 def roseGroups : List SourceGroup := [source]
 

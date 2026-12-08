@@ -227,6 +227,27 @@ theorem formers_ctor (ready : s.NestedReady) (sort : ConLeche.Level) (ps : List 
   stageFormers_ctorStage full suffix previous seen base s ready roles ps
     (keeps_ctor cert full seen base s sort) (ctor_kinds cert full base s sort)
 
+/-! ## The stage axioms -/
+
+include full suffix previous in
+theorem axioms_before {ps : List ConLeche.Name} :
+    StageAxioms before s.env (declarationNames (HN xs base) ps) :=
+  stageAxioms_of_keep full suffix previous base s (fun _ _ h => h) ps (fun _ k => k)
+
+include cert full suffix previous seen in
+theorem axioms_former (sort : ConLeche.Level) (isRec : Bool) (ps : List ConLeche.Name) :
+    StageAxioms (PublicCheck.formerStage before p roles)
+      (formerEnv s.env (shapeAt (HN xs base) p w.sort) sort isRec) (declarationNames (HN xs base) ps) :=
+  stageAxioms_of_keep full suffix previous base s (keeps_former cert full seen base s sort isRec) ps
+    (fun _ k => kind_formerStage k)
+
+include cert full suffix previous seen in
+theorem axioms_ctor (sort : ConLeche.Level) (ps : List ConLeche.Name) :
+    StageAxioms (PublicCheck.ctorStage before p roles)
+      (ctorEnv s.env (shapeAt (HN xs base) p w.sort) sort) (declarationNames (HN xs base) ps) :=
+  stageAxioms_of_keep full suffix previous base s (keeps_ctor cert full seen base s sort) ps
+    (fun _ k => kind_ctorStage k)
+
 /-! ## Pushes of recursor-named constants -/
 
 include cert full seen in
@@ -306,6 +327,39 @@ theorem formers_rules (ready : s.NestedReady) (sort : ConLeche.Level)
     (fun _ h => isInd_ruleStage h)
 
 
+include cert full suffix previous seen in
+theorem axioms_bare (sort : ConLeche.Level) (Ms : List ConLeche.TargetMajor)
+    (recCls : List Nat) {cvGs : List ConLeche.ConstantVal}
+    (hRc : ∀ cv ∈ cvGs, ∃ c ∈ Rc p, cv.name = (HN xs base).constant c.index) (ps : List ConLeche.Name) :
+    StageAxioms (PublicCheck.ruleStage before p roles)
+      (ConLeche.classFeR ((shapeAt (HN xs base) p w.sort).withSort sort) Ms cvGs recCls
+        (ConLeche.mkFEnv (ctorEnv s.env (shapeAt (HN xs base) p w.sort) sort))).env
+      (declarationNames (HN xs base) ps) :=
+  stageAxioms_bareEnv full suffix previous base s
+    ((shapeAt (HN xs base) p w.sort).withSort sort) 0
+    ((cvGs.zip recCls).map fun (cv, c) => (cv, (Ms.getD c default).nIdx))
+    (keeps_ctor cert full seen base s sort)
+    (fun k ci hk x hx => by
+      obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+      exact apart_kept_gen cert full seen base s hRc k ci hk y.1 (List.of_mem_zip hy).1)
+    ps (fun _ k => kind_ruleStage k)
+
+include cert full suffix previous seen in
+theorem axioms_rules (sort : ConLeche.Level)
+    (L : List (ConLeche.ConstantVal × ConLeche.TargetMajor × List ConLeche.Expr))
+    (hRc : ∀ g ∈ L, ∃ c ∈ Rc p, g.1.name = (HN xs base).constant c.index) (ps : List ConLeche.Name) :
+    StageAxioms (PublicCheck.ruleStage before p roles)
+      (ConLeche.consBlockRecsT ((shapeAt (HN xs base) p w.sort).withSort sort) 0 L
+        (ctorEnv s.env (shapeAt (HN xs base) p w.sort) sort)) (declarationNames (HN xs base) ps) :=
+  stageAxioms_generatedEnv full suffix previous base s
+    ((shapeAt (HN xs base) p w.sort).withSort sort) 0 L
+    (keeps_ctor cert full seen base s sort)
+    (fun k ci hk g hg =>
+      apart_kept_gen cert full seen base s (cvs := L.map (·.1))
+        (fun cv hcv => by obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hcv; exact hRc g hg) k ci hk g.1
+        (List.mem_map_of_mem hg))
+    ps (fun _ k => kind_ruleStage k)
+
 /-! ## Definition lookups -/
 
 theorem specializedDefs_sub {r : ConLeche.Name → ConLeche.Name} {view view0 target : ConLeche.Env}
@@ -363,6 +417,7 @@ theorem agreement_before (ready : s.NestedReady) (r : ConLeche.Name → ConLeche
   definitions := defs_before full suffix previous base s r hr
   notZero := notZero_src full suffix previous base r hr
   formers := formers_before full suffix previous base s ready
+  axioms := axioms_before full suffix previous base s
 
 include cert full suffix previous seen in
 /-- **The former bundle** at the former environment. -/
@@ -378,6 +433,7 @@ theorem agreement_former (ready : s.NestedReady) (r : ConLeche.Name → ConLeche
       (keeps_former cert full seen base s sort isRec))
   notZero := fun _ _ _ _ h => notZero_src full suffix previous base r hr _ _ _ _ (extendView_find_defn h)
   formers := formers_former cert full suffix previous seen base s ready sort isRec ps
+  axioms := axioms_former cert full suffix previous seen base s sort isRec ps
 
 include cert full suffix previous seen in
 /-- **The constructor bundles** (`ctorRowBundle` and `ctorRecBundle`, one stage and one view) at the
@@ -394,6 +450,7 @@ theorem agreement_ctor (ready : s.NestedReady) (r : ConLeche.Name → ConLeche.N
       (keeps_ctor cert full seen base s sort))
   notZero := fun _ _ _ _ h => notZero_src full suffix previous base r hr _ _ _ _ (extendView_find_defn h)
   formers := formers_ctor cert full suffix previous seen base s ready sort ps
+  axioms := axioms_ctor cert full suffix previous seen base s sort ps
 
 
 /-! ## The generated bundles -/
@@ -448,6 +505,8 @@ theorem agreement_generated_bare (ready : s.NestedReady) (r : ConLeche.Name → 
           · exact fccv_names base cv h)))
   notZero := fun _ _ _ _ h => notZero_src full suffix previous base r hr _ _ _ _
     (extendView_find_defn (generatedView_find_defn h))
+  axioms := axioms_bare cert full suffix previous seen base s sort Ms recCls
+    (generated_names (HN xs base) w.sort _) (recursorFormals p.original)
   formers := formers_bare cert full suffix previous seen base s ready sort Ms recCls
     (generated_names (HN xs base) w.sort _) (recursorFormals p.original)
 
@@ -486,6 +545,9 @@ theorem agreement_generated_rules (ready : s.NestedReady) (r : ConLeche.Name →
           · exact fccv_names base cv h)))
   notZero := fun _ _ _ _ h => notZero_src full suffix previous base r hr _ _ _ _
     (extendView_find_defn (generatedView_find_defn h))
+  axioms := axioms_rules cert full suffix previous seen base s sort L
+    (fun g hg => generated_names (HN xs base) w.sort _ g.1 (by rw [← hL]; exact List.mem_map_of_mem hg))
+    (recursorFormals p.original)
   formers := formers_rules cert full suffix previous seen base s ready sort L
     (fun g hg => generated_names (HN xs base) w.sort _ g.1 (by rw [← hL]; exact List.mem_map_of_mem hg))
     (recursorFormals p.original)

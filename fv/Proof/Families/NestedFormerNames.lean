@@ -72,6 +72,33 @@ theorem constants_nodup {xs Γ} (h : Admits xs Γ) {d : Declaration} (hd : d ∈
   rw [this] at idx
   exact (sublist_flatMap' (fun d : Declaration => d.constants.map Prod.fst) xs hd).nodup idx
 
+/-- The reserved point records name no `Nat` operation. -/
+theorem record_natOp {k : ConLeche.Name} (h : NatOpName k) : Reserved.record k = none := by
+  unfold NatOpName at h
+  rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide
+
+/-- No generated point record for a `Nat` operation is an axiom or opaque record. -/
+theorem generatedPoints_natOp_not_axiom {k : ConLeche.Name} (h : NatOpName k) :
+    (match Reserved.generatedPoints.lookup k with
+      | some (.axiomRecord _) | some (.opaqueRecord ..) => false
+      | _ => true) = true := by
+  unfold NatOpName at h
+  rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide
+
+/-- **An authenticated axiom or opaque point is not named after a `Nat` operation.** -/
+theorem pointMatches_axiomLike_not_natOp {h : Reserved.History} {p : Point}
+    (matched : Reserved.pointMatches h p = true)
+    (k : p.value.kind = .axiomSlot ∨ p.value.kind = .opaqueSlot) : ¬ NatOpName p.name := by
+  intro nat
+  have hr := record_natOp nat
+  have hg := generatedPoints_natOp_not_axiom nat
+  unfold Reserved.pointMatches at matched
+  rw [hr] at matched
+  simp only [Reserved.generatedPointMatches] at matched
+  cases hv : p.value <;> cases hl : Reserved.generatedPoints.lookup p.name <;>
+    simp [hv, hl, PointValue.kind] at matched hg k <;>
+    (rename_i r; cases r <;> simp_all)
+
 /-- **No inductive former slot of a history is named after a `Nat` operation.** -/
 theorem formerName_not_natOp {xs prior : List Declaration} {Γ₀ Γ : Context} (h : Admits xs Γ₀)
     (suffix : prior <:+ xs) (hp : Admits prior Γ) (base : ConLeche.Env) {i : Nat}
@@ -102,6 +129,27 @@ theorem formerName_not_natOp {xs prior : List Declaration} {Γ₀ Γ : Context} 
     rw [historyNamesNested h (suffix.subset nest) present]
     exact not_natOp_scoped _ _
 
+/-- **No axiom or opaque slot of a history is named after a `Nat` operation.** -/
+theorem axiomName_not_natOp {xs prior : List Declaration} {Γ₀ Γ : Context} (h : Admits xs Γ₀)
+    (suffix : prior <:+ xs) (hp : Admits prior Γ) (base : ConLeche.Env) {i : Nat}
+    (k : Γ.1.kind i = .axiomSlot ∨ Γ.1.kind i = .opaqueSlot) :
+    ¬ NatOpName ((historyNames xs (base.consts.map (·.name))).constant i) := by
+  obtain ⟨p, mem, rfl, kd⟩ := kind_origin hp k
+  have famX : Declaration.point p ∈ xs := suffix.subset mem
+  have present : (p.index, p.name) ∈ (Declaration.point p).constants := by simp [Declaration.constants]
+  obtain ⟨s, t, eq⟩ := List.mem_iff_append.mp famX
+  have suf : Declaration.point p :: t <:+ xs := ⟨s, eq.symm⟩
+  rcases historyNameCases h suf present (fun q => by intro e; cases e) base with
+    ⟨name, hit, -, eqn⟩ | ⟨j, eqn, -⟩
+  · rw [eqn]
+    have nd := constants_nodup h famX
+    have look := lookupOfMem nd present
+    simp only [canonical, look] at hit
+    simp only [Option.ite_none_right_eq_some, Option.some.injEq] at hit
+    obtain ⟨matched, rfl⟩ := hit
+    exact pointMatches_axiomLike_not_natOp matched kd
+  · rw [eqn]; exact not_natOp_num _ _
+
 /-- **Inert raw terms of a history model at the common naming translate to weak-head normal
 forms of its environment.** -/
 theorem Inert.translate_historyNames {V : Type _} [ConLeche.SetTheory V] {xs prior : List Declaration}
@@ -113,6 +161,7 @@ theorem Inert.translate_historyNames {V : Type _} [ConLeche.SetTheory V] {xs pri
     VLean.Families.NestedLiteralWalk.WalkWhnf s.env
       (term (declarationNames (historyNames xs (base.consts.map (·.name))) ps) id e) :=
   Inert.translate_history s ready hp ps
-    (fun _ ind => formerName_not_natOp full suffix hp base ind) inert
+    (fun _ ind => formerName_not_natOp full suffix hp base ind)
+    (fun _ k => axiomName_not_natOp full suffix hp base k) inert
 
 end VLean.FamilySoundness.NestedFormerNames

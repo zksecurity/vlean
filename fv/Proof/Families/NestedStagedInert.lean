@@ -46,12 +46,16 @@ theorem Inert.translate_staged {V : Type _} [ConLeche.SetTheory V]
     (roles : Roles) (ps : List ConLeche.Name) {e : Expr}
     (h : PublicCheck.Inert (PublicCheck.formerStage before p roles) e) :
     WalkWhnf env (term (declarationNames (historyNames xs (base.consts.map (·.name))) ps) id e) := by
-  apply VLean.FamilySoundness.NestedInertBridge.Inert.translate _ ?_ h
-  intro i ind
-  rcases isInd_formerStage ind with old | ⟨m, hm, rfl⟩
-  · obtain ⟨cv, caps, hit⟩ := isInd_stored s ready previous old
-    exact ⟨⟨cv, caps, keep _ _ hit⟩, formerName_not_natOp full suffix previous base old⟩
-  · exact ⟨new m hm, former_name_not_natOp full seen base hm⟩
+  apply VLean.FamilySoundness.NestedInertBridge.Inert.translate _ ?_ ?_ h
+  · intro i ind
+    rcases isInd_formerStage ind with old | ⟨m, hm, rfl⟩
+    · obtain ⟨cv, caps, hit⟩ := isInd_stored s ready previous old
+      exact ⟨⟨cv, caps, keep _ _ hit⟩, formerName_not_natOp full suffix previous base old⟩
+    · exact ⟨new m hm, former_name_not_natOp full seen base hm⟩
+  · intro i k
+    have old := kind_withTypes k
+    obtain ⟨cv, hit⟩ := axiom_stored s previous old
+    exact ⟨⟨cv, keep _ _ hit⟩, axiomName_not_natOp full suffix previous base old⟩
 
 theorem RawInert.rename_staged {V : Type _} [ConLeche.SetTheory V]
     {xs prior : List Declaration} {Γ₀ before : Context} {p : PublicBlock}

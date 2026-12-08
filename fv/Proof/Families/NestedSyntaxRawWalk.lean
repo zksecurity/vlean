@@ -394,6 +394,10 @@ theorem majors_eq' : pubMajors (ConLeche.mkFEnv renv) rshape [] rread = some rMs
 /-- Head support at the former bundle: the inductive slots are `UserList` (slot `0`) and `Rose` (slot `4`). -/
 theorem formerHeads : HeadSupport rcfg.stage rcfg.view := by
   intro i ci hind _
+  by_cases k : rcfg.stage.1.kind i = .axiomSlot ∨ rcfg.stage.1.kind i = .opaqueSlot
+  · exact (VLean.FamilySoundness.NestedRose.userBefore_no_axiom
+      (VLean.FamilySoundness.NestedInertBridge.kind_withTypes k)).elim
+  replace hind := hind.resolve_right k
   rcases VLean.FamilySoundness.NestedStagedInert.isInd_formerStage hind with old | ⟨m, hm, hi⟩
   · rcases VLean.FamilySoundness.NestedInertBridge.isInd_published old with e | ⟨m, hm, hi⟩
     · have h : empty.2.isInd i = false := rfl

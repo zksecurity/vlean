@@ -23,6 +23,7 @@ structure LeafAgreement (source : VLean.Core.Environment) (stage : VLean.Core.Fa
   definitions : SpecializedDefs r view target
   notZero : ∀ c cv value hint, view.find? c = some (.defnInfo cv value hint) → r c ≠ natZeroName
   formers : StageFormers stage target (declarationNames n ps)
+  axioms : StageAxioms stage target (declarationNames n ps)
 
 variable {source : VLean.Core.Environment} {stage : VLean.Core.Families.Context}
   {ps : List ConLeche.Name} {view target : ConLeche.Env} {r : ConLeche.Name → ConLeche.Name} {n : Names}
@@ -42,6 +43,9 @@ theorem LeafAgreement.inert (A : LeafAgreement source stage ps view r n target) 
   | fvar e i ty args spine => exact .inr (spine_fvar (declarationNames n ps) spine)
   | family e i arity provider us args template spine typed ind =>
     obtain ⟨⟨cv, caps, hit⟩, safe, _⟩ := A.formers i arity template provider typed ind
+    exact .inl (.spine (spine_const (declarationNames n ps) spine hit trivial safe))
+  | constant e i arity provider us args template spine typed stuck noEliminator noNatOp =>
+    obtain ⟨⟨cv, hit⟩, safe⟩ := A.axioms i stuck
     exact .inl (.spine (spine_const (declarationNames n ps) spine hit trivial safe))
 
 theorem LeafAgreement.compare (A : LeafAgreement source stage ps view r n target)

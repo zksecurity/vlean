@@ -173,7 +173,7 @@ theorem HistoryModel.nestedExtensionOfPublication {V : Type _} [ConLeche.SetTheo
       (NestedFires.domain_agreement pub s.agreements owners keep inst
         (NestedFires.plain_of_majors pub inst majors))
   have old := keep.interprets agree s.references s.interprets
-  refine ⟨⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,keep,tablesKeep,agree⟩,
+  refine ⟨⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_,?_⟩,keep,tablesKeep,agree⟩,
     stored,reads m.normalize⟩
   · intro b h; exact old.2.2.1 b ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
   · intro q h; exact old.2.2.2.1 q ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
@@ -183,6 +183,9 @@ theorem HistoryModel.nestedExtensionOfPublication {V : Type _} [ConLeche.SetTheo
   · intro i fresh
     obtain ⟨vacant,eq⟩ := outside i fresh
     exact eq.trans (s.scope i vacant)
+  · intro d h k
+    obtain ⟨cv,hit⟩ := s.pointKinds d ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction)) k
+    exact ⟨cv,keep _ _ hit⟩
 
 theorem SmallBasis.natFactsOfKeeps {E : Env} (keeps : Keeps SmallBasis.env E) : NatFacts E := by
   exact ⟨fun _ => by

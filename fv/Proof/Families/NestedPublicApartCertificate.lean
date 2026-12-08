@@ -131,7 +131,7 @@ theorem apartInertB_sound : ∀ {e : ConLeche.Expr}, apartInertB stage view e = 
       obtain ⟨ind, ci, hci⟩ := h
       have hn := decodeConst_sound hd
       subst hn
-      obtain ⟨arity, t, q, hct⟩ := hv i ci ind hci
+      obtain ⟨arity, t, q, hct⟩ := hv i ci (Or.inl ind) hci
       exact .family i arity q t us hct ind
   | .bvar _, h | .sort _, h | .lam _ _, h | .forallE _ _, h | .letE _ _ _, h | .lit _, h
   | .proj _ _ _, h => by simp [apartInertB] at h

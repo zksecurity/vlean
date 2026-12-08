@@ -98,6 +98,40 @@ theorem stageFormers_of_cover {V : Type _} [ConLeche.SetTheory V]
   · exact ⟨new m hm, former_name_not_natOp full seen base hm,
       formerHead_ne_natZero (formerHead_cases full (.inr ⟨p, seen, rfl⟩) hm base)⟩
 
+/-- **`StageAxioms` at the history naming** at any environment keeping the model's lookups, for any
+stage whose axiom and opaque slots are old. -/
+theorem stageAxioms_of_keep {V : Type _} [ConLeche.SetTheory V]
+    {xs prior : List Declaration} {Γ₀ before : Context}
+    (full : Admits xs Γ₀) (suffix : prior <:+ xs) (previous : Admits prior before)
+    (base : ConLeche.Env) {a : Nat → List Nat → V}
+    (s : HistoryModel V prior before (historyNames xs (base.consts.map (·.name))) a base)
+    {env : ConLeche.Env} (keep : Keeps s.env env) (ps : List ConLeche.Name) {S : Context}
+    (cover : ∀ i, (S.1.kind i = .axiomSlot ∨ S.1.kind i = .opaqueSlot) →
+      before.1.kind i = .axiomSlot ∨ before.1.kind i = .opaqueSlot) :
+    StageAxioms S env (declarationNames (historyNames xs (base.consts.map (·.name))) ps) := by
+  intro i k
+  have old := cover i k
+  obtain ⟨cv, hit⟩ := axiom_stored s previous old
+  exact ⟨⟨cv, keep _ _ hit⟩, axiomName_not_natOp full suffix previous base old⟩
+
+theorem kind_ctorStage {before : Context} {p : PublicBlock} {roles : Roles} {i : Nat}
+    (h : (PublicCheck.ctorStage before p roles).1.kind i = .axiomSlot ∨
+      (PublicCheck.ctorStage before p roles).1.kind i = .opaqueSlot) :
+    before.1.kind i = .axiomSlot ∨ before.1.kind i = .opaqueSlot :=
+  kind_withTypes h
+
+theorem kind_formerStage {before : Context} {p : PublicBlock} {roles : Roles} {i : Nat}
+    (h : (PublicCheck.formerStage before p roles).1.kind i = .axiomSlot ∨
+      (PublicCheck.formerStage before p roles).1.kind i = .opaqueSlot) :
+    before.1.kind i = .axiomSlot ∨ before.1.kind i = .opaqueSlot :=
+  kind_withTypes h
+
+theorem kind_ruleStage {before : Context} {p : PublicBlock} {roles : Roles} {i : Nat}
+    (h : (PublicCheck.ruleStage before p roles).1.kind i = .axiomSlot ∨
+      (PublicCheck.ruleStage before p roles).1.kind i = .opaqueSlot) :
+    before.1.kind i = .axiomSlot ∨ before.1.kind i = .opaqueSlot :=
+  kind_withTypes (kind_auxTypes h)
+
 /-! ## Lookups through the pushes -/
 
 /-- Pushing constants whose names avoid every kept name keeps the kept lookups. -/
@@ -272,5 +306,45 @@ theorem stageFormers_bareEnv {fe : ConLeche.FEnv} (bp : ConLeche.BlockShape) (m�
       exact apartNew m hm x hx) cover
 
 end Later
+
+/-- **`StageAxioms` at the rule-less generated environment.** -/
+theorem stageAxioms_bareEnv {V : Type _} [ConLeche.SetTheory V]
+    {xs prior : List Declaration} {Γ₀ before : Context}
+    (full : Admits xs Γ₀) (suffix : prior <:+ xs) (previous : Admits prior before)
+    (base : ConLeche.Env) {a : Nat → List Nat → V}
+    (s : HistoryModel V prior before (historyNames xs (base.consts.map (·.name))) a base)
+    {fe : ConLeche.FEnv} (bp : ConLeche.BlockShape) (m₀ : Nat)
+    (L : List (ConLeche.ConstantVal × Nat)) (keep : Keeps s.env fe.env)
+    (apartKept : ∀ k ci, s.env.find? k = some ci → ∀ x ∈ L, x.1.name ≠ k)
+    (ps : List ConLeche.Name) {S : Context}
+    (cover : ∀ i, (S.1.kind i = .axiomSlot ∨ S.1.kind i = .opaqueSlot) →
+      before.1.kind i = .axiomSlot ∨ before.1.kind i = .opaqueSlot) :
+    StageAxioms S (ConLeche.consBlockRecsBareF bp m₀ L fe).env
+      (declarationNames (historyNames xs (base.consts.map (·.name))) ps) :=
+  stageAxioms_of_keep full suffix previous base s
+    (pushed_keeps (pushed_recs bp L m₀ fe) keep (fun k ci hk cv hcv => by
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hcv
+      exact apartKept k ci hk x hx)) ps cover
+
+/-- **`StageAxioms` at the generated environment with its rules.** -/
+theorem stageAxioms_generatedEnv {V : Type _} [ConLeche.SetTheory V]
+    {xs prior : List Declaration} {Γ₀ before : Context}
+    (full : Admits xs Γ₀) (suffix : prior <:+ xs) (previous : Admits prior before)
+    (base : ConLeche.Env) {a : Nat → List Nat → V}
+    (s : HistoryModel V prior before (historyNames xs (base.consts.map (·.name))) a base)
+    {env₀ : ConLeche.Env} (bp : ConLeche.BlockShape) (m₀ : Nat)
+    (out : List (ConLeche.ConstantVal × ConLeche.TargetMajor × List ConLeche.Expr))
+    (keep : Keeps s.env env₀) (apartKept : ∀ k ci, s.env.find? k = some ci → ∀ g ∈ out, g.1.name ≠ k)
+    (ps : List ConLeche.Name) {S : Context}
+    (cover : ∀ i, (S.1.kind i = .axiomSlot ∨ S.1.kind i = .opaqueSlot) →
+      before.1.kind i = .axiomSlot ∨ before.1.kind i = .opaqueSlot) :
+    StageAxioms S (ConLeche.consBlockRecsT bp m₀ out env₀)
+      (declarationNames (historyNames xs (base.consts.map (·.name))) ps) :=
+  stageAxioms_of_keep full suffix previous base s
+    (pushed_keeps (pushed_recsT bp m₀ out env₀) keep (fun k ci hk cv hcv => by
+      obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hcv
+      exact apartKept k ci hk g hg)) ps cover
+
+
 
 end VLean.FamilySoundness.NestedLaterStageRigid

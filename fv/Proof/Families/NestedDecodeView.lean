@@ -169,7 +169,8 @@ theorem decodeExpr_sound (ps : List ConLeche.Name) :
 it; a view of computed entries (the generated recursors, whose types are not published at the stage)
 need only supply it for the formers. -/
 def HeadSupport (stage : Context) (view : ConLeche.Env) : Prop :=
-  ∀ (i : Nat) (ci : ConLeche.ConstantInfo), stage.2.isInd i = true →
+  ∀ (i : Nat) (ci : ConLeche.ConstantInfo),
+    (stage.2.isInd i = true ∨ stage.1.kind i = .axiomSlot ∨ stage.1.kind i = .opaqueSlot) →
     view.find? (indexNames.constant i) = some ci → ∃ (arity : Nat) (t : Expr) (q : Nat),
       stage.1.constType i arity t q
 
@@ -225,8 +226,35 @@ theorem headB_cases {stage : Context} {view : ConLeche.Env} (hv : HeadSupport st
     rw [hh] at sp h
     simp only [Bool.and_eq_true, Option.isSome_iff_exists] at h
     obtain ⟨ind, ci, hci⟩ := h
-    obtain ⟨arity, t, q, hct⟩ := hv i ci ind hci
+    obtain ⟨arity, t, q, hct⟩ := hv i ci (Or.inl ind) hci
     exact Or.inr ⟨i, arity, q, us, args, t, sp, hct, ind⟩
+  | _ => rw [hh] at h; simp at h
+
+/-- A spine head that is an axiom or opaque slot without eliminator or `Nat` class, stored in the view. -/
+def constHeadB (stage : Context) (view : ConLeche.Env) (e : Expr) : Bool :=
+  match rawHead e with
+  | .const i _ =>
+    (match stage.1.kind i with | .axiomSlot | .opaqueSlot => true | _ => false) &&
+      stage.1.eliminator i == false && stage.1.natOpClass i == 0 &&
+      (view.find? (indexNames.constant i)).isSome
+  | _ => false
+
+theorem constHeadB_cases {stage : Context} {view : ConLeche.Env} (hv : HeadSupport stage view)
+    {e : Expr} (h : constHeadB stage view e = true) :
+    ∃ i arity q us args t, Spine e (.const i us) args ∧ stage.1.constType i arity t q ∧
+      (stage.1.kind i = .axiomSlot ∨ stage.1.kind i = .opaqueSlot) ∧ stage.1.eliminator i = false ∧
+      stage.1.natOpClass i = 0 := by
+  obtain ⟨args, sp⟩ := spine_rawHead e
+  unfold constHeadB at h
+  cases hh : rawHead e with
+  | const i us =>
+    rw [hh] at sp h
+    simp only [Bool.and_eq_true, Option.isSome_iff_exists, beq_iff_eq] at h
+    obtain ⟨⟨⟨hk, he⟩, hn⟩, ci, hci⟩ := h
+    have kind : stage.1.kind i = .axiomSlot ∨ stage.1.kind i = .opaqueSlot := by
+      cases hkk : stage.1.kind i <;> simp [hkk] at hk <;> simp
+    obtain ⟨arity, t, q, hct⟩ := hv i ci (Or.inr kind) hci
+    exact ⟨i, arity, q, us, args, t, sp, hct, kind, he, hn⟩
   | _ => rw [hh] at h; simp at h
 
 /-! ## Rigid and inert readings -/
@@ -239,7 +267,7 @@ def rawRigidB (stage : Context) (view : ConLeche.Env) : Expr → Bool
 /-- The same together with sorts and `λ`s. -/
 def rawInertB (stage : Context) (view : ConLeche.Env) : Expr → Bool
   | .sort _ | .pi _ _ | .lam _ _ => true
-  | e => headB stage view e
+  | e => headB stage view e || constHeadB stage view e
 
 theorem rawRigidB_sound {stage : Context} {view : ConLeche.Env} (hv : HeadSupport stage view)
     {e : Expr} (h : rawRigidB stage view e = true) : RigidTerm stage e := by
@@ -258,10 +286,14 @@ theorem rawInertB_sound {stage : Context} {view : ConLeche.Env} (hv : HeadSuppor
   | pi a b => exact .pi a b
   | lam a b => exact .lam a b
   | _ =>
-    rcases headB_cases hv (by simpa [rawInertB] using h) with ⟨i, ty, args, sp⟩ |
-      ⟨i, arity, q, us, args, t, sp, ct, ind⟩
-    · exact .fvar _ i ty args sp
-    · exact .family _ i arity q us args t sp ct ind
+    have h' := h
+    simp only [rawInertB, Bool.or_eq_true] at h'
+    rcases h' with hh | hc
+    · rcases headB_cases hv hh with ⟨i, ty, args, sp⟩ | ⟨i, arity, q, us, args, t, sp, ct, ind⟩
+      · exact .fvar _ i ty args sp
+      · exact .family _ i arity q us args t sp ct ind
+    · obtain ⟨i, arity, q, us, args, t, sp, ct, kind, he, hn⟩ := constHeadB_cases hv hc
+      exact .constant _ i arity q us args t sp ct kind he hn
 
 /-- **A closed encoded rigid term, decided**: the decoding of the term is rigid at the stage. -/
 def encodedRigidB (stage : Context) (view : ConLeche.Env) (ps : List ConLeche.Name)
