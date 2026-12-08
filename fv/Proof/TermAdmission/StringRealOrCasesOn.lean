@@ -7,6 +7,7 @@ import Proof.TermAdmission.RecordedAndProjection
 import Spec.StringCertificate.Data
 import Spec.ArithmeticCertificate.Data
 import Proof.TermAdmission.NatWitnessMul
+import Proof.TermAdmission.DecidableWitness
 import Proof.TermAdmission.NatWitnessHMul
 import Proof.TermAdmission.NatWitnessPow
 import Proof.TermAdmission.NatWitnessHPow
@@ -66,7 +67,7 @@ private abbrev e9 : Expr := (Expr.sort Level.zero)
 private abbrev e123 : Expr := (Expr.pi e9 e9)
 private abbrev e466 : Expr := (Expr.pi e9 e123)
 private abbrev e7 : Expr := (Expr.bvar 1)
-private abbrev e467 : Expr := (Expr.const 1111 [])
+private abbrev e467 : Expr := (Expr.const 337 [])
 private abbrev e8 : Expr := (Expr.bvar 2)
 private abbrev e471 : Expr := (Expr.app e467 e8)
 private abbrev e472 : Expr := (Expr.app e471 e7)
@@ -80,14 +81,14 @@ private abbrev e484 : Expr := (Expr.pi e9 e483)
 private abbrev e468 : Expr := (Expr.app e467 e7)
 private abbrev e469 : Expr := (Expr.app e468 e5)
 private abbrev e470 : Expr := (Expr.pi e469 e9)
-private abbrev e476 : Expr := (Expr.const 1112 [])
+private abbrev e476 : Expr := (Expr.const 338 [])
 private abbrev e127 : Expr := (Expr.bvar 3)
 private abbrev e497 : Expr := (Expr.app e476 e127)
 private abbrev e498 : Expr := (Expr.app e497 e8)
 private abbrev e499 : Expr := (Expr.app e498 e5)
 private abbrev e500 : Expr := (Expr.app e7 e499)
 private abbrev e501 : Expr := (Expr.pi e8 e500)
-private abbrev e485 : Expr := (Expr.const 1113 [])
+private abbrev e485 : Expr := (Expr.const 339 [])
 private abbrev e132 : Expr := (Expr.bvar 4)
 private abbrev e502 : Expr := (Expr.app e485 e132)
 private abbrev e503 : Expr := (Expr.app e502 e127)
@@ -185,7 +186,7 @@ private abbrev e493 : Expr := (Expr.pi e472 e492)
 private abbrev e494 : Expr := (Expr.pi e470 e493)
 private abbrev e495 : Expr := (Expr.pi e9 e494)
 private abbrev e496 : Expr := (Expr.pi e9 e495)
-private abbrev e515 : Expr := (Expr.const 1114 [])
+private abbrev e515 : Expr := (Expr.const 340 [])
 private abbrev e5784 : Expr := (Expr.app e5683 e8)
 private abbrev e5785 : Expr := (Expr.app e5784 e5)
 private abbrev e5786 : Expr := (Expr.app e7 e5785)
@@ -281,10 +282,10 @@ private abbrev e529 : Expr := (Expr.lam e9 e528)
 private abbrev e530 : Expr := (Expr.lam e9 e529)
 
 structure Reads (G : Context) : Prop where
-  c39 : G.1.constType 1111 0 e466 0
-  c40 : G.1.constType 1112 0 e475 0
-  c41 : G.1.constType 1113 0 e484 0
-  c42 : G.1.constType 1114 0 e514 0
+  c39 : G.1.constType 337 0 e466 0
+  c40 : G.1.constType 338 0 e475 0
+  c41 : G.1.constType 339 0 e484 0
+  c42 : G.1.constType 340 0 e514 0
 
 private theorem h221 (s : Reads G) : Core.Check G.1 G.2 e9 e0 :=
   baseFull (.check_sort Level.zero ⟨by decide, by decide⟩)
@@ -293,7 +294,7 @@ private theorem h252 (s : Reads G) : Core.Check G.1 G.2 e4413 e9 :=
   baseFull (.check_fvar 0 e9 ⟨by decide, by decide⟩)
 
 private theorem h3971 (s : Reads G) : Core.Check G.1 G.2 e467 e466 :=
-  baseFull (.check_const 1111 0 0 [] e466 e466 rfl s.c39 (by lv) ⟨by decide, by decide⟩)
+  baseFull (.check_const 337 0 0 [] e466 e466 rfl s.c39 (by lv) ⟨by decide, by decide⟩)
 
 private theorem h3973 (s : Reads G) : Core.Check G.1 G.2 e5679 e123 :=
   baseFull (.check_app e467 e4413 e466 e9 e123 e9 e123 (h3971 s) (.inl rfl) (h252 s) (fun h => (h rfl).elim) (by exact plugCorrect [e4413] rfl e123 0 (by decide)) ⟨by decide, by decide⟩)
@@ -311,7 +312,7 @@ private theorem h4010 (s : Reads G) : Core.Check G.1 G.2 e5714 e5700 :=
   baseFull (.check_fvar 2 e5700 ⟨by decide, by decide⟩)
 
 private theorem h4012 (s : Reads G) : Core.Check G.1 G.2 e476 e475 :=
-  baseFull (.check_const 1112 0 0 [] e475 e475 rfl s.c40 (by lv) ⟨by decide, by decide⟩)
+  baseFull (.check_const 338 0 0 [] e475 e475 rfl s.c40 (by lv) ⟨by decide, by decide⟩)
 
 private theorem h4015 (s : Reads G) : Core.Check G.1 G.2 e5683 e5731 :=
   baseFull (.check_app e476 e4413 e475 e9 e474 e9 e5731 (h4012 s) (.inl rfl) (h252 s) (fun h => (h rfl).elim) (by exact plugCorrect [e4413] rfl e474 0 (by decide)) ⟨by decide, by decide⟩)
@@ -332,7 +333,7 @@ private theorem h4024 (s : Reads G) : Core.Check G.1 G.2 e5716 e9 :=
   baseFull (.check_pi e4413 e5715 e5729 e9 e9 3 Level.zero Level.zero Level.zero (by decide) (by exact plugCorrect [e5727] rfl e5715 0 (by decide)) (h252 s) (.inl rfl) (h4023 s) (.inl rfl) (by familyImaxFact) ⟨by decide, by decide⟩)
 
 private theorem h4033 (s : Reads G) : Core.Check G.1 G.2 e485 e484 :=
-  baseFull (.check_const 1113 0 0 [] e484 e484 rfl s.c41 (by lv) ⟨by decide, by decide⟩)
+  baseFull (.check_const 339 0 0 [] e484 e484 rfl s.c41 (by lv) ⟨by decide, by decide⟩)
 
 private theorem h4036 (s : Reads G) : Core.Check G.1 G.2 e5688 e5738 :=
   baseFull (.check_app e485 e4413 e484 e9 e483 e9 e5738 (h4033 s) (.inl rfl) (h252 s) (fun h => (h rfl).elim) (by exact plugCorrect [e4413] rfl e483 0 (by decide)) ⟨by decide, by decide⟩)
@@ -377,7 +378,7 @@ private theorem h4054 (s : Reads G) : Core.Check G.1 G.2 e496 e9 :=
   baseFull (.check_pi e9 e495 e5697 e0 e9 0 (Level.succ Level.zero) Level.zero Level.zero (by decide) (by exact plugCorrect [e4413] rfl e495 0 (by decide)) (h221 s) (.inl rfl) (h4053 s) (.inl rfl) (by familyImaxFact) ⟨by decide, by decide⟩)
 
 private theorem h4124 (s : Reads G) : Core.Check G.1 G.2 e515 e514 :=
-  baseFull (.check_const 1114 0 0 [] e514 e514 rfl s.c42 (by lv) ⟨by decide, by decide⟩)
+  baseFull (.check_const 340 0 0 [] e514 e514 rfl s.c42 (by lv) ⟨by decide, by decide⟩)
 
 private theorem h4146 (s : Reads G) : Core.Check G.1 G.2 e5741 e5797 :=
   baseFull (.check_app e515 e4413 e514 e9 e513 e9 e5797 (h4124 s) (.inl rfl) (h252 s) (fun h => (h rfl).elim) (by exact plugCorrect [e4413] rfl e513 0 (by decide)) ⟨by decide, by decide⟩)
@@ -452,10 +453,10 @@ theorem step {i : Nat} {auth : Point → Prop} (s : Reads G) (fresh : Fresh G i)
 
 
 private def sourceNames : Names := ⟨fun i => match i with
-  | 1111 => (ConLeche.Name.str .anonymous "Or")
-  | 1112 => (ConLeche.Name.str (ConLeche.Name.str .anonymous "Or") "inl")
-  | 1113 => (ConLeche.Name.str (ConLeche.Name.str .anonymous "Or") "inr")
-  | 1114 => (ConLeche.Name.str (ConLeche.Name.str .anonymous "Or") "rec")
+  | 337 => (ConLeche.Name.str .anonymous "Or")
+  | 338 => (ConLeche.Name.str (ConLeche.Name.str .anonymous "Or") "inl")
+  | 339 => (ConLeche.Name.str (ConLeche.Name.str .anonymous "Or") "inr")
+  | 340 => (ConLeche.Name.str (ConLeche.Name.str .anonymous "Or") "rec")
   | _ => .num .anonymous i,.num .anonymous⟩
 
 private def signatureAndValue : ConLeche.Declaration → Option (ConLeche.ConstantVal × ConLeche.Expr)

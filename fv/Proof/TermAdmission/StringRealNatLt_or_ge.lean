@@ -7,6 +7,7 @@ import Proof.TermAdmission.RecordedAndProjection
 import Spec.StringCertificate.Data
 import Spec.ArithmeticCertificate.Data
 import Proof.TermAdmission.NatWitnessMul
+import Proof.TermAdmission.DecidableWitness
 import Proof.TermAdmission.NatWitnessHMul
 import Proof.TermAdmission.NatWitnessPow
 import Proof.TermAdmission.NatWitnessHPow
@@ -99,7 +100,7 @@ private abbrev e1185 : Expr := (Expr.pi e1184 e216)
 private abbrev e1186 : Expr := (Expr.pi e1 e1185)
 private abbrev e1187 : Expr := (Expr.pi e621 e1186)
 private abbrev e958 : Expr := (Expr.const 10 [Level.zero])
-private abbrev e467 : Expr := (Expr.const 1111 [])
+private abbrev e467 : Expr := (Expr.const 337 [])
 private abbrev e17 : Expr := (Expr.const 79 [Level.zero])
 private abbrev e18 : Expr := (Expr.app e17 e1)
 private abbrev e40 : Expr := (Expr.const 80 [])
@@ -208,12 +209,12 @@ structure Reads (G : Context) : Prop where
   c2 : G.1.constType 79 1 e13 0
   c4 : G.1.constType 80 0 e20 0
   c16 : G.1.constType 75 0 e89 0
-  c39 : G.1.constType 1111 0 e466 0
+  c39 : G.1.constType 337 0 e466 0
   c48 : G.1.constType 1117 1 e82 0
   c80 : G.1.constType 14 1 e1187 0
   c87 : G.1.constType 1130 0 e1357 0
-  plain39 : G.1.natOpClass 1111 = 0
-  elim39 : G.1.eliminator 1111 = false
+  plain39 : G.1.natOpClass 337 = 0
+  elim39 : G.1.eliminator 337 = false
 
 private theorem h1 (s : Reads G) : Core.Check G.1 G.2 e1 e0 :=
   baseFull (.check_const 0 0 0 [] e0 e0 rfl s.c1 (by lv) ⟨by decide, by decide⟩)
@@ -243,7 +244,7 @@ private theorem h2722 (s : Reads G) : Core.Check G.1 G.2 e5229 e28 :=
   baseFull (.check_app e41 e4352 e29 e1 e28 e1 e28 (h35 s) (.inl rfl) (h71 s) (fun h => (h rfl).elim) (by exact plugCorrect [e4352] rfl e28 0 (by decide)) ⟨by decide, by decide⟩)
 
 private theorem h3971 (s : Reads G) : Core.Check G.1 G.2 e467 e466 :=
-  baseFull (.check_const 1111 0 0 [] e466 e466 rfl s.c39 (by lv) ⟨by decide, by decide⟩)
+  baseFull (.check_const 337 0 0 [] e466 e466 rfl s.c39 (by lv) ⟨by decide, by decide⟩)
 
 private theorem h5340 (s : Reads G) : Core.Check G.1 G.2 e6180 e9 :=
   baseFull (.check_app e5229 e4522 e28 e1 e9 e1 e9 (h2722 s) (.inl rfl) (h659 s) (fun h => (h rfl).elim) (by exact plugCorrect [e4522] rfl e9 0 (by decide)) ⟨by decide, by decide⟩)
@@ -279,7 +280,7 @@ private theorem h11601 (s : Reads G) : Core.Red G.1 G.2 e8508 e6183 :=
   baseFull (.red_beta e1 e6154 e4522 e6183 (by exact plugCorrect [e4522] rfl e6154 0 (by decide)) ⟨by decide, by decide⟩)
 
 private theorem h11605 (s : Reads G) : Core.DefEq G.1 G.2 e8508 e6183 true :=
-  baseFull (.defeq_red e8508 e6183 e6183 true true false (h11601 s) (fun h => nomatch h) (fun _ => rfl) (fun _ => NatAddGo.shapeConst (IotaWitness.spine 1111 [] [e6180,e6182]) s.elim39 s.plain39) ⟨by decide, by decide,.inr rfl⟩)
+  baseFull (.defeq_red e8508 e6183 e6183 true true false (h11601 s) (fun h => nomatch h) (fun _ => rfl) (fun _ => NatAddGo.shapeConst (IotaWitness.spine 337 [] [e6180,e6182]) s.elim39 s.plain39) ⟨by decide, by decide,.inr rfl⟩)
 
 private theorem h12106 (s : Reads G) : Core.Check G.1 G.2 e8662 e9 :=
   baseFull (.check_pi e1 e6154 e6183 e0 e9 1 (Level.succ Level.zero) Level.zero Level.zero (by decide) (by exact plugCorrect [e4522] rfl e6154 0 (by decide)) (h1 s) (.inl rfl) (h5349 s) (.inl rfl) (by familyImaxFact) ⟨by decide, by decide⟩)
@@ -341,7 +342,7 @@ private def sourceNames : Names := ⟨fun i => match i with
   | 0 => (ConLeche.Name.str .anonymous "Nat")
   | 14 => (ConLeche.Name.str (ConLeche.Name.str .anonymous "Nat") "brecOn")
   | 1130 => (ConLeche.Name.str (ConLeche.Name.str (ConLeche.Name.str .anonymous "Nat") "lt_or_ge") "_f")
-  | 1111 => (ConLeche.Name.str .anonymous "Or")
+  | 337 => (ConLeche.Name.str .anonymous "Or")
   | 75 => (ConLeche.Name.str .anonymous "instLENat")
   | 80 => (ConLeche.Name.str .anonymous "instLTNat")
   | _ => .num .anonymous i,.num .anonymous⟩

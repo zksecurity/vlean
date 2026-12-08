@@ -7,6 +7,7 @@ import Proof.TermAdmission.RecordedAndProjection
 import Spec.StringCertificate.Data
 import Spec.ArithmeticCertificate.Data
 import Proof.TermAdmission.NatWitnessMul
+import Proof.TermAdmission.DecidableWitness
 import Proof.TermAdmission.NatWitnessHMul
 import Proof.TermAdmission.NatWitnessPow
 import Proof.TermAdmission.NatWitnessHPow

@@ -7,6 +7,7 @@ import Proof.TermAdmission.RecordedAndProjection
 import Spec.StringCertificate.Data
 import Spec.ArithmeticCertificate.Data
 import Proof.TermAdmission.NatWitnessMul
+import Proof.TermAdmission.DecidableWitness
 import Proof.TermAdmission.NatWitnessHMul
 import Proof.TermAdmission.NatWitnessPow
 import Proof.TermAdmission.NatWitnessHPow
@@ -128,7 +129,7 @@ private abbrev e190 : Expr := (Expr.const 153 [])
 private abbrev e394 : Expr := (Expr.pi e393 e190)
 private abbrev e395 : Expr := (Expr.pi e1 e394)
 private abbrev e466 : Expr := (Expr.pi e9 e123)
-private abbrev e467 : Expr := (Expr.const 1111 [])
+private abbrev e467 : Expr := (Expr.const 337 [])
 private abbrev e471 : Expr := (Expr.app e467 e8)
 private abbrev e472 : Expr := (Expr.app e471 e7)
 private abbrev e473 : Expr := (Expr.pi e7 e472)
@@ -224,7 +225,7 @@ private abbrev e669 : Expr := (Expr.app e668 e7)
 private abbrev e898 : Expr := (Expr.app e897 e669)
 private abbrev e751 : Expr := (Expr.app e737 e127)
 private abbrev e899 : Expr := (Expr.app e751 e8)
-private abbrev e476 : Expr := (Expr.const 1112 [])
+private abbrev e476 : Expr := (Expr.const 338 [])
 private abbrev e759 : Expr := (Expr.app e737 e132)
 private abbrev e900 : Expr := (Expr.app e759 e127)
 private abbrev e901 : Expr := (Expr.app e476 e900)
@@ -234,7 +235,7 @@ private abbrev e902 : Expr := (Expr.app e901 e677)
 private abbrev e903 : Expr := (Expr.app e902 e5)
 private abbrev e904 : Expr := (Expr.app e8 e903)
 private abbrev e905 : Expr := (Expr.pi e899 e904)
-private abbrev e485 : Expr := (Expr.const 1113 [])
+private abbrev e485 : Expr := (Expr.const 339 [])
 private abbrev e906 : Expr := (Expr.app e737 e169)
 private abbrev e907 : Expr := (Expr.app e906 e132)
 private abbrev e908 : Expr := (Expr.app e485 e907)
@@ -1962,9 +1963,9 @@ structure Reads (G : Context) : Prop where
   c18 : G.1.constType 945 0 e111 0
   c28 : G.1.constType 155 0 e123 0
   c35 : G.1.constType 990 0 e395 0
-  c39 : G.1.constType 1111 0 e466 0
-  c40 : G.1.constType 1112 0 e475 0
-  c41 : G.1.constType 1113 0 e484 0
+  c39 : G.1.constType 337 0 e466 0
+  c40 : G.1.constType 338 0 e475 0
+  c41 : G.1.constType 339 0 e484 0
   c47 : G.1.constType 978 1 e590 0
   c51 : G.1.constType 1 0 e1 0
   c52 : G.1.constType 11 1 e625 0
@@ -2023,8 +2024,8 @@ structure Reads (G : Context) : Prop where
   elim16 : G.1.eliminator 75 = false
   plain28 : G.1.natOpClass 155 = 0
   elim28 : G.1.eliminator 155 = false
-  plain39 : G.1.natOpClass 1111 = 0
-  elim39 : G.1.eliminator 1111 = false
+  plain39 : G.1.natOpClass 337 = 0
+  elim39 : G.1.eliminator 337 = false
   plain51 : G.1.natOpClass 1 = 0
   elim51 : G.1.eliminator 1 = false
   plain52 : G.1.natOpClass 11 = 0
@@ -2236,13 +2237,13 @@ private theorem h2867 (s : Reads G) : Core.Check G.1 G.2 e5281 e9 :=
   baseFull (.check_app e5256 e4522 e28 e1 e9 e1 e9 (h2865 s) (.inl rfl) (h659 s) (fun h => (h rfl).elim) (by exact plugCorrect [e4522] rfl e9 0 (by decide)) ⟨by decide, by decide⟩)
 
 private theorem h3971 (s : Reads G) : Core.Check G.1 G.2 e467 e466 :=
-  baseFull (.check_const 1111 0 0 [] e466 e466 rfl s.c39 (by lv) ⟨by decide, by decide⟩)
+  baseFull (.check_const 337 0 0 [] e466 e466 rfl s.c39 (by lv) ⟨by decide, by decide⟩)
 
 private theorem h4012 (s : Reads G) : Core.Check G.1 G.2 e476 e475 :=
-  baseFull (.check_const 1112 0 0 [] e475 e475 rfl s.c40 (by lv) ⟨by decide, by decide⟩)
+  baseFull (.check_const 338 0 0 [] e475 e475 rfl s.c40 (by lv) ⟨by decide, by decide⟩)
 
 private theorem h4033 (s : Reads G) : Core.Check G.1 G.2 e485 e484 :=
-  baseFull (.check_const 1113 0 0 [] e484 e484 rfl s.c41 (by lv) ⟨by decide, by decide⟩)
+  baseFull (.check_const 339 0 0 [] e484 e484 rfl s.c41 (by lv) ⟨by decide, by decide⟩)
 
 private theorem h4887 (s : Reads G) : Core.Check G.1 G.2 e591 e6052 :=
   baseFull (.check_const 978 1 0 [Level.zero] e590 e6052 rfl s.c47 (by lv) ⟨by decide, by decide⟩)
@@ -3080,7 +3081,7 @@ private theorem h9503 (s : Reads G) : Core.Red G.1 G.2 e7644 e7433 :=
   baseFull (.red_beta e6970 e7433 e7643 e7433 (by exact plugCorrect [e7643] rfl e7433 0 (by decide)) ⟨by decide, by decide⟩)
 
 private theorem h9508 (s : Reads G) : Core.DefEq G.1 G.2 e7644 e7433 true :=
-  baseFull (.defeq_red e7644 e7433 e7433 true true false (h9503 s) (fun h => nomatch h) (fun _ => rfl) (fun _ => NatAddGo.shapeConst (IotaWitness.spine 1111 [] [e7430,e7432]) s.elim39 s.plain39) ⟨by decide, by decide,.inr rfl⟩)
+  baseFull (.defeq_red e7644 e7433 e7433 true true false (h9503 s) (fun h => nomatch h) (fun _ => rfl) (fun _ => NatAddGo.shapeConst (IotaWitness.spine 337 [] [e7430,e7432]) s.elim39 s.plain39) ⟨by decide, by decide,.inr rfl⟩)
 
 private theorem h9509 (s : Reads G) : Core.DefEq G.1 G.2 e7433 e7644 true :=
   baseFull (.defeq_symm e7433 e7644 true true (h9508 s) ⟨by decide, by decide,.inr rfl⟩)
@@ -4207,7 +4208,7 @@ private theorem h10825 (s : Reads G) : Core.Red G.1 G.2 e8229 e7433 :=
   baseFull (.red_beta e6970 e7433 e8228 e7433 (by exact plugCorrect [e8228] rfl e7433 0 (by decide)) ⟨by decide, by decide⟩)
 
 private theorem h10826 (s : Reads G) : Core.DefEq G.1 G.2 e8229 e7433 true :=
-  baseFull (.defeq_red e8229 e7433 e7433 true true false (h10825 s) (fun h => nomatch h) (fun _ => rfl) (fun _ => NatAddGo.shapeConst (IotaWitness.spine 1111 [] [e7430,e7432]) s.elim39 s.plain39) ⟨by decide, by decide,.inr rfl⟩)
+  baseFull (.defeq_red e8229 e7433 e7433 true true false (h10825 s) (fun h => nomatch h) (fun _ => rfl) (fun _ => NatAddGo.shapeConst (IotaWitness.spine 337 [] [e7430,e7432]) s.elim39 s.plain39) ⟨by decide, by decide,.inr rfl⟩)
 
 private theorem h10827 (s : Reads G) : Core.DefEq G.1 G.2 e7433 e8229 true :=
   baseFull (.defeq_symm e7433 e8229 true true (h10826 s) ⟨by decide, by decide,.inr rfl⟩)
@@ -4255,7 +4256,7 @@ private theorem h10985 (s : Reads G) : Core.Red G.1 G.2 e7578 e7433 :=
   baseFull (.red_beta e6970 e7433 e7471 e7433 (by exact plugCorrect [e7471] rfl e7433 0 (by decide)) ⟨by decide, by decide⟩)
 
 private theorem h10986 (s : Reads G) : Core.DefEq G.1 G.2 e7578 e7433 true :=
-  baseFull (.defeq_red e7578 e7433 e7433 true true false (h10985 s) (fun h => nomatch h) (fun _ => rfl) (fun _ => NatAddGo.shapeConst (IotaWitness.spine 1111 [] [e7430,e7432]) s.elim39 s.plain39) ⟨by decide, by decide,.inr rfl⟩)
+  baseFull (.defeq_red e7578 e7433 e7433 true true false (h10985 s) (fun h => nomatch h) (fun _ => rfl) (fun _ => NatAddGo.shapeConst (IotaWitness.spine 337 [] [e7430,e7432]) s.elim39 s.plain39) ⟨by decide, by decide,.inr rfl⟩)
 
 private theorem h10987 (s : Reads G) : Core.DefEq G.1 G.2 e7433 e7578 true :=
   baseFull (.defeq_symm e7433 e7578 true true (h10986 s) ⟨by decide, by decide,.inr rfl⟩)
@@ -4347,9 +4348,9 @@ private def sourceNames : Names := ⟨fun i => match i with
   | 1 => (ConLeche.Name.str (ConLeche.Name.str .anonymous "Nat") "zero")
   | 945 => (ConLeche.Name.str (ConLeche.Name.str .anonymous "Nat") "zero_le")
   | 31 => (ConLeche.Name.str (ConLeche.Name.str .anonymous "OfNat") "ofNat")
-  | 1111 => (ConLeche.Name.str .anonymous "Or")
-  | 1112 => (ConLeche.Name.str (ConLeche.Name.str .anonymous "Or") "inl")
-  | 1113 => (ConLeche.Name.str (ConLeche.Name.str .anonymous "Or") "inr")
+  | 337 => (ConLeche.Name.str .anonymous "Or")
+  | 338 => (ConLeche.Name.str (ConLeche.Name.str .anonymous "Or") "inl")
+  | 339 => (ConLeche.Name.str (ConLeche.Name.str .anonymous "Or") "inr")
   | 7 => (ConLeche.Name.str .anonymous "PProd")
   | 1125 => (ConLeche.Name.str (ConLeche.Name.str (ConLeche.Name.str (ConLeche.Name.num (ConLeche.Name.str (ConLeche.Name.str (ConLeche.Name.str .anonymous "_private") "Init") "Prelude") 0) "Nat") "eq_or_lt_of_le") "match_1_1")
   | 1126 => (ConLeche.Name.str (ConLeche.Name.str (ConLeche.Name.str (ConLeche.Name.num (ConLeche.Name.str (ConLeche.Name.str (ConLeche.Name.str .anonymous "_private") "Init") "Prelude") 0) "Nat") "eq_or_lt_of_le") "match_1_3")

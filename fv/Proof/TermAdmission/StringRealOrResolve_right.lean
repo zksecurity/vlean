@@ -7,6 +7,7 @@ import Proof.TermAdmission.RecordedAndProjection
 import Spec.StringCertificate.Data
 import Spec.ArithmeticCertificate.Data
 import Proof.TermAdmission.NatWitnessMul
+import Proof.TermAdmission.DecidableWitness
 import Proof.TermAdmission.NatWitnessHMul
 import Proof.TermAdmission.NatWitnessPow
 import Proof.TermAdmission.NatWitnessHPow
@@ -65,7 +66,7 @@ private theorem relax {a b : Expr} (h : Core.DefEq G.1 G.2 a b true)
 private abbrev e9 : Expr := (Expr.sort Level.zero)
 private abbrev e123 : Expr := (Expr.pi e9 e9)
 private abbrev e466 : Expr := (Expr.pi e9 e123)
-private abbrev e467 : Expr := (Expr.const 1111 [])
+private abbrev e467 : Expr := (Expr.const 337 [])
 private abbrev e8 : Expr := (Expr.bvar 2)
 private abbrev e471 : Expr := (Expr.app e467 e8)
 private abbrev e7 : Expr := (Expr.bvar 1)
@@ -193,7 +194,7 @@ private abbrev e601 : Expr := (Expr.lam e9 e600)
 
 structure Reads (G : Context) : Prop where
   c28 : G.1.constType 155 0 e123 0
-  c39 : G.1.constType 1111 0 e466 0
+  c39 : G.1.constType 337 0 e466 0
   c44 : G.1.constType 1119 0 e554 0
   c45 : G.1.constType 1116 1 e570 0
   c47 : G.1.constType 978 1 e590 0
@@ -208,7 +209,7 @@ private theorem h1028 (s : Reads G) : Core.Check G.1 G.2 e193 e123 :=
   baseFull (.check_const 155 0 0 [] e123 e123 rfl s.c28 (by lv) ⟨by decide, by decide⟩)
 
 private theorem h3971 (s : Reads G) : Core.Check G.1 G.2 e467 e466 :=
-  baseFull (.check_const 1111 0 0 [] e466 e466 rfl s.c39 (by lv) ⟨by decide, by decide⟩)
+  baseFull (.check_const 337 0 0 [] e466 e466 rfl s.c39 (by lv) ⟨by decide, by decide⟩)
 
 private theorem h3973 (s : Reads G) : Core.Check G.1 G.2 e5679 e123 :=
   baseFull (.check_app e467 e4413 e466 e9 e123 e9 e123 (h3971 s) (.inl rfl) (h252 s) (fun h => (h rfl).elim) (by exact plugCorrect [e4413] rfl e123 0 (by decide)) ⟨by decide, by decide⟩)
@@ -314,7 +315,7 @@ theorem step {i : Nat} {auth : Point → Prop} (s : Reads G) (fresh : Fresh G i)
 
 private def sourceNames : Names := ⟨fun i => match i with
   | 155 => (ConLeche.Name.str .anonymous "Not")
-  | 1111 => (ConLeche.Name.str .anonymous "Or")
+  | 337 => (ConLeche.Name.str .anonymous "Or")
   | 1119 => (ConLeche.Name.str (ConLeche.Name.str .anonymous "Or") "elim")
   | 978 => (ConLeche.Name.str .anonymous "absurd")
   | 1116 => (ConLeche.Name.str .anonymous "id")

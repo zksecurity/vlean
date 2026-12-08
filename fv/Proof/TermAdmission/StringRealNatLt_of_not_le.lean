@@ -7,6 +7,7 @@ import Proof.TermAdmission.RecordedAndProjection
 import Spec.StringCertificate.Data
 import Spec.ArithmeticCertificate.Data
 import Proof.TermAdmission.NatWitnessMul
+import Proof.TermAdmission.DecidableWitness
 import Proof.TermAdmission.NatWitnessHMul
 import Proof.TermAdmission.NatWitnessPow
 import Proof.TermAdmission.NatWitnessHPow
@@ -84,7 +85,7 @@ private abbrev e82 : Expr := (Expr.pi e2 e81)
 private abbrev e88 : Expr := (Expr.const 71 [Level.zero])
 private abbrev e89 : Expr := (Expr.app e88 e1)
 private abbrev e123 : Expr := (Expr.pi e9 e9)
-private abbrev e467 : Expr := (Expr.const 1111 [])
+private abbrev e467 : Expr := (Expr.const 337 [])
 private abbrev e468 : Expr := (Expr.app e467 e7)
 private abbrev e469 : Expr := (Expr.app e468 e5)
 private abbrev e193 : Expr := (Expr.const 155 [])
