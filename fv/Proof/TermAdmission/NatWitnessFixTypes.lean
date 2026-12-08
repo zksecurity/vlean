@@ -25,7 +25,8 @@ def inv (w : Level) (T f a b : Expr) : Expr :=
 def recur (w : Level) (T M f x : Expr) : Expr :=
   .pi T (.pi (inv w T f (.bvar 0) x) (.app M (.bvar 1)))
 def worker (w : Level) (T M f : Expr) : Expr :=
-  .pi T (.pi (recur w T M f (.bvar 0)) (.app M (.bvar 1)))
+  .pi T (.pi (.pi T (.pi (inv w T f (.bvar 0) (.bvar 1)) (.app M (.bvar 1))))
+    (.app M (.bvar 1)))
 
 -- Use explicit de Bruijn shifts only for the open template used as the
 -- declaration type. The checking lemmas use closed locals instead.
