@@ -127,4 +127,87 @@ theorem typeIdentity : matchType = dumpType := rfl
 theorem valueIdentity : matchValue = dumpValue := rfl
 end Identity
 
+/-! ## Typing of the applied constants -/
+
+section Typing
+variable {tr bq : Nat} {G : Context}
+
+local macro "divLevels" : tactic => `(tactic|
+  repeat' first
+  | exact .linsts_skip _ _ rfl rfl
+  | exact .lget_last [] _ _ rfl
+  | apply LInstS.linsts_pi <;> try rfl
+  | apply LInstS.linsts_app <;> try rfl
+  | apply LInstS.linsts_const <;> try rfl
+  | apply LInstS.linsts_sort <;> try rfl
+  | refine LInstAS.linstas_snoc [] [] _ _ _ (.linstas_nil _) ?_
+  | apply LInstLS.linstls_succ
+  | apply LInstLS.linstls_param)
+
+def eqAt (w : Level) : Expr := .pi (.sort w) (.pi (.bvar 0) (.pi (.bvar 1) Pr))
+def heqAt (w : Level) : Expr := .pi (.sort w) (.pi (.bvar 0) (.pi (.sort w) (.pi (.bvar 0) Pr)))
+def feAt (w : Level) : Expr := .pi (.sort w) (.pi FalseC (.bvar 1))
+
+private theorem eqLevels (w : Level) : LInstS eqType [w] (eqAt w) := by unfold eqType eqAt Pr; divLevels
+private theorem heqLevels (w : Level) : LInstS heqType [w] (heqAt w) := by unfold heqType heqAt Pr; divLevels
+private theorem feLevels (w : Level) : LInstS feType [w] (feAt w) := by unfold feType feAt FalseC; divLevels
+
+private theorem typeN (s : Slots tr bq G) : Core.Check G.1 G.2 N (.sort L) := constAt s.nat rfl rfl rfl
+private theorem typeZ (s : Slots tr bq G) : Core.Check G.1 G.2 Z N := constAt s.zeroTy rfl rfl rfl
+private theorem typeSucc (s : Slots tr bq G) {x : Expr} (cx : Core.Check G.1 G.2 x N) (lx : x.lbr = 0) :
+    Core.Check G.1 G.2 (.app S x) N := NatLeFamily.succChecked s.succTy cx lx
+
+private def projAtZeroT : Expr :=
+  .pi (.sort L) (.pi (.app (.const 76 [.zero]) (.bvar 0)) (.pi (.bvar 1) (.pi (.bvar 2) Pr)))
+
+private theorem projLevelsT : LInstS NatWitnessLT.projType [.zero] projAtZeroT := by
+  unfold NatWitnessLT.projType projAtZeroT Pr; divLevels
+
+theorem typeLt (s : Slots tr bq G) {x y : Expr} (cx : Core.Check G.1 G.2 x N) (cy : Core.Check G.1 G.2 y N)
+    (lx : x.lbr = 0) (ly : y.lbr = 0) : Core.Check G.1 G.2 (ltApp x y) Pr := by
+  have hc : Core.Check G.1 G.2 (.const 79 [.zero]) projAtZeroT :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.ltFormer projLevelsT ⟨rfl,rfl⟩)
+  have h1 := appCheck (Γ := G) (A := .sort L)
+    (B := .pi (.app (.const 76 [.zero]) (.bvar 0)) (.pi (.bvar 1) (.pi (.bvar 2) Pr))) hc (typeN s) rfl
+    (by decide) ⟨rfl,rfl⟩
+  have h2 := appCheck (Γ := G) (A := .app (.const 76 [.zero]) N) (B := .pi N (.pi N Pr)) h1
+    (constAt s.ltInst rfl rfl rfl) rfl (by decide) ⟨rfl,rfl⟩
+  have h3 := appCheck (Γ := G) (A := N) (B := .pi N Pr) h2 cx lx (by decide)
+    ⟨by simp [Expr.lbr,lx,Core.Families.Example.Natural.N],rfl⟩
+  exact appCheck (Γ := G) (A := N) (B := Pr) h3 cy ly (by decide)
+    ⟨by simp [Expr.lbr,lx,ly,Core.Families.Example.Natural.N],rfl⟩
+
+theorem typeNatLe (s : Slots tr bq G) {x y : Expr} (cx : Core.Check G.1 G.2 x N) (cy : Core.Check G.1 G.2 y N)
+    (lx : x.lbr = 0) (ly : y.lbr = 0) : Core.Check G.1 G.2 (natLe x y) Pr := by
+  have h1 := appCheck (Γ := G) (A := N) (B := .pi N Pr) (constAt s.leFormer rfl rfl rfl) cx lx (by decide)
+    ⟨by simp [Expr.lbr,lx,Core.Families.Example.Natural.N],rfl⟩
+  exact appCheck (Γ := G) (A := N) (B := Pr) h1 cy ly (by decide)
+    ⟨by simp [Expr.lbr,lx,ly,Core.Families.Example.Natural.N],rfl⟩
+
+theorem typeEq (s : Slots tr bq G) {a b : Expr} (ca : Core.Check G.1 G.2 a N) (cb : Core.Check G.1 G.2 b N)
+    (la : a.lbr = 0) (lb : b.lbr = 0) : Core.Check G.1 G.2 (eqN a b) Pr := by
+  have hc : Core.Check G.1 G.2 (.const 170 [one]) (eqAt one) :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.eqF (eqLevels one) ⟨rfl,rfl⟩)
+  have h1 := appCheck (Γ := G) (A := .sort one) (B := .pi (.bvar 0) (.pi (.bvar 1) Pr)) hc (typeN s) rfl
+    (by decide) ⟨rfl,rfl⟩
+  have h2 := appCheck (Γ := G) (A := N) (B := .pi N Pr) h1 ca la (by decide)
+    ⟨by simp [Expr.lbr,la,Core.Families.Example.Natural.N],rfl⟩
+  exact appCheck (Γ := G) (A := N) (B := Pr) h2 cb lb (by decide)
+    ⟨by simp [Expr.lbr,la,lb,Core.Families.Example.Natural.N],rfl⟩
+
+theorem typeHeq (s : Slots tr bq G) {A a B b : Expr} (cA : Core.Check G.1 G.2 A Pr) (ca : Core.Check G.1 G.2 a A)
+    (cB : Core.Check G.1 G.2 B Pr) (cb : Core.Check G.1 G.2 b B) (lA : A.lbr = 0) (la : a.lbr = 0)
+    (lB : B.lbr = 0) (lb : b.lbr = 0) : Core.Check G.1 G.2 (heqE A a B b) Pr := by
+  have hc : Core.Check G.1 G.2 (.const 173 [.zero]) (heqAt .zero) :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.heqF (heqLevels .zero) ⟨rfl,rfl⟩)
+  have h1 := appCheck (Γ := G) (A := Pr) (B := .pi (.bvar 0) (.pi Pr (.pi (.bvar 0) Pr))) hc cA lA (by decide)
+    ⟨by simp [Expr.lbr,lA],by simp [Example.plug,Expr.lbr,lA,Pr]⟩
+  have h2 := appCheck (Γ := G) (A := A) (B := .pi Pr (.pi (.bvar 0) Pr)) h1 ca la (by decide)
+    ⟨by simp [Expr.lbr,lA,la],by simp [Example.plug,Expr.lbr,lA,la,Pr]⟩
+  have h3 := appCheck (Γ := G) (A := Pr) (B := .pi (.bvar 0) Pr) h2 cB lB (by decide)
+    ⟨by simp [Expr.lbr,lA,la,lB],by simp [Example.plug,Expr.lbr,lA,la,lB,Pr]⟩
+  exact appCheck (Γ := G) (A := B) (B := Pr) h3 cb lb (by decide) ⟨by simp [Expr.lbr,lA,la,lB,lb],by simp [Example.plug,Expr.lbr,Pr]⟩
+
+end Typing
+
 end VLean.TermAdmission.NatDivMatch
