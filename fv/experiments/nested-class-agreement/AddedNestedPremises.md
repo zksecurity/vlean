@@ -7,9 +7,13 @@ is a specification of planned circuit work, not a faithful transcription of the
 current nested rows. The migration and general soundness proof are in progress;
 `Covered` has not yet been extended.
 
-The owner has authorised conservative restrictions, including the loss of
-`Layers`. These restrictions have not been implemented in Rust here.
-Measurements of exports do not construct private Lean certificates.
+The final replacement must admit every nested block in the existing Mathlib
+export, including its Lean core and Init dependencies. The strict public
+certificate is proof groundwork; it is not acceptable as the final nested rule
+while the core blocks in the sample below fail. `Admits` and `Covered` are
+unchanged. The earlier allowance for restrictions applies to exotic controls,
+not declarations in Mathlib. Measurements of projections do not construct
+complete certificate witnesses.
 
 ## Checks currently required by the strengthened relation
 
@@ -99,7 +103,87 @@ it is not an additional admission premise. The final certificate uses public
 `RowOK` rather than the prototype `uniformB`, own-landing or self-or-refl gates.
 
 The first Mathlib-specific nested block in the same existing export is
-`Mathlib.Tactic.Primality.Cert`, at line 12,770,224 (byte 689,814,031). A scan of
+`Mathlib.Tactic.Primality.Cert`, at line 12,770,224 (header starts at byte 689,812,517). A scan of
 the unchanged prefix through that block reached its 14-minute cap while
 loading the prefix, before producing a gate verdict. No verdict is claimed for
 that block, and no longer scan was attempted.
+
+
+## Full nested-block inventory and bounded measurement plan
+
+`MathlibNestedInventory.py` completed a single streaming pass of the unchanged
+existing export in 80.71 seconds, with a 14-minute command cap. It decoded name
+records and inductive headers while skipping the expression DAG. There are
+**42 nested blocks** (57 original members), across 112,121,231 lines and
+6,328,498,566 bytes (SHA-256
+`e1b400ff20d16bd0146455dc09a1c984e4c6de7b9507e2a500fcca5f80e4fdfd`).
+`MathlibNestedInventory.json` records every block's name,
+header byte span, line and declared nested count. These are inventory results,
+not acceptance results.
+
+| # | Original members | Declared nested count(s) |
+| --- | --- | --- |
+| 1 | `Lean.Syntax` | 2 |
+| 2 | `Lean.IR.IRType` | 2 |
+| 3 | `Lean.PersistentHashMap.Node` | 3 |
+| 4 | `Lean.PersistentArrayNode` | 2 |
+| 5 | `Lean.PrefixTreeNode` | 3 |
+| 6 | `Lean.Json` | 5 |
+| 7 | `Lean.MessageData` | 2 |
+| 8 | `Lean.Elab.InfoTree` | 6 |
+| 9 | `Lean.Language.SnapshotTree` | 4 |
+| 10 | `Lean.Meta.DiscrTree.Trie` | 3 |
+| 11 | `Lean.Doc.Inline` | 2 |
+| 12 | `Lean.Doc.Block` | 8 |
+| 13 | `Lean.Doc.Part` | 2 |
+| 14 | `Mathlib.Tactic.Primality.Cert` | 3 |
+| 15 | `Lean.Compiler.LCNF.Alt`, `Lean.Compiler.LCNF.FunDecl`, `Lean.Compiler.LCNF.Cases`, `Lean.Compiler.LCNF.Code` | 2, 2, 2, 2 |
+| 16 | `Lean.Data.Trie` | 2 |
+| 17 | `ProofWidgets.Html` | 2 |
+| 18 | `Lean.Meta.Grind.Arith.Cutsat.EqCnstr`, `Lean.Meta.Grind.Arith.Cutsat.EqCnstrProof`, `Lean.Meta.Grind.Arith.Cutsat.DvdCnstr`, `Lean.Meta.Grind.Arith.Cutsat.CooperSplitPred`, `Lean.Meta.Grind.Arith.Cutsat.CooperSplit`, `Lean.Meta.Grind.Arith.Cutsat.CooperSplitProof`, `Lean.Meta.Grind.Arith.Cutsat.DvdCnstrProof`, `Lean.Meta.Grind.Arith.Cutsat.LeCnstr`, `Lean.Meta.Grind.Arith.Cutsat.LeCnstrProof`, `Lean.Meta.Grind.Arith.Cutsat.DiseqCnstr`, `Lean.Meta.Grind.Arith.Cutsat.DiseqCnstrProof`, `Lean.Meta.Grind.Arith.Cutsat.UnsatProof` | 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9 |
+| 19 | `Lean.Lsp.DocumentSymbol` | 4 |
+| 20 | `Lean.AsyncList` | 3 |
+| 21 | `Lean.Compiler.LCNF.UnreachableBranches.Value` | 2 |
+| 22 | `Mathlib.Tactic.Translate.ArgReorder` | 3 |
+| 23 | `Lean.Language.Lean.CommandParsedSnapshot` | 3 |
+| 24 | `Lean.Widget.TaggedText` | 2 |
+| 25 | `Lean.Widget.MsgEmbed` | 4 |
+| 26 | `Lean.Elab.Tactic.TacticParsedSnapshot` | 7 |
+| 27 | `Lean.IR.Alt`, `Lean.IR.FnBody` | 2, 2 |
+| 28 | `Lean.Elab.Term.Do.Code` | 6 |
+| 29 | `Aesop.IndexingMode` | 2 |
+| 30 | `Aesop.Frontend.RuleExpr` | 2 |
+| 31 | `Lean.Meta.Match.Pattern` | 1 |
+| 32 | `Lean.Level.PP.Result` | 1 |
+| 33 | `Lean.Elab.Tactic.RCases.RCasesPatt` | 1 |
+| 34 | `Lean.Parser.Tactic.MRefinePat` | 1 |
+| 35 | `Lean.Parser.Tactic.MCasesPat` | 1 |
+| 36 | `Lean.Meta.Match.Example` | 1 |
+| 37 | `Aesop.Script.StepTree` | 2 |
+| 38 | `Lean.Lsp.Ipc.CallHierarchy` | 2 |
+| 39 | `Lean.Html` | 2 |
+| 40 | `Lake.BuildTrace` | 2 |
+| 41 | `Lean.Lsp.Ipc.ModuleHierarchy` | 2 |
+| 42 | `_private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie` | 3 |
+
+The planned full measurement has three bounded stages:
+
+1. Build dense, disk-backed offsets for name, level and expression records,
+   plus a name-to-declaration-offset index. Each pass has a 14-minute cap and
+   does not construct all Lean expressions in memory.
+2. For each of the 42 target blocks, follow expression/level/name references
+   and constant declarations to a transitive dependency closure. Keep each
+   whole inductive group, every original header and every selected line in
+   original order. Check that every referenced ID and declaration resolves;
+   byte-compare retained lines with the existing export. Emit no synthesized
+   declaration and perform no normalization during extraction.
+3. Evaluate the final relaxed certificate on each closure, with separate
+   per-block timing and a 15-minute maximum. Report each component's result
+   and the pure checker verdict separately; a projection or a data-loaded
+   prefix is not a full certificate witness. Check all 42 blocks, including
+   mutual blocks and the private-named handler trie.
+
+No multi-hour checking run has been started. Closure sizes and pilot timings
+will determine the cost of the full run, and that estimate will be reported
+before scheduling it. The strict gate census remains diagnostic while the
+mismatch investigation determines the required relaxations.

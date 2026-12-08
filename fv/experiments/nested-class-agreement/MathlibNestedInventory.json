@@ -1,0 +1,770 @@
+{
+  "source": "/root/vlean-ext/exports/mathlib.ndjson",
+  "size": 6328498566,
+  "lines": 112121231,
+  "source_mtime_ns": 1795052167926548141,
+  "elapsed_seconds": 80.71097612008452,
+  "complete": true,
+  "nested_blocks": 42,
+  "blocks": [
+    {
+      "ordinal": 0,
+      "names": [
+        "Lean.Syntax"
+      ],
+      "name_ids": [
+        1715
+      ],
+      "numNested": [
+        2
+      ],
+      "constructors": 4,
+      "recursors": 3,
+      "line": 10165,
+      "offset": 569399,
+      "length": 1376
+    },
+    {
+      "ordinal": 1,
+      "names": [
+        "Lean.IR.IRType"
+      ],
+      "name_ids": [
+        43722
+      ],
+      "numNested": [
+        2
+      ],
+      "constructors": 14,
+      "recursors": 3,
+      "line": 606321,
+      "offset": 32129419,
+      "length": 3045
+    },
+    {
+      "ordinal": 2,
+      "names": [
+        "Lean.PersistentHashMap.Node"
+      ],
+      "name_ids": [
+        130436
+      ],
+      "numNested": [
+        3
+      ],
+      "constructors": 2,
+      "recursors": 4,
+      "line": 2129938,
+      "offset": 114283368,
+      "length": 1457
+    },
+    {
+      "ordinal": 3,
+      "names": [
+        "Lean.PersistentArrayNode"
+      ],
+      "name_ids": [
+        130853
+      ],
+      "numNested": [
+        2
+      ],
+      "constructors": 2,
+      "recursors": 3,
+      "line": 2132896,
+      "offset": 114483577,
+      "length": 1142
+    },
+    {
+      "ordinal": 4,
+      "names": [
+        "Lean.PrefixTreeNode"
+      ],
+      "name_ids": [
+        133788
+      ],
+      "numNested": [
+        3
+      ],
+      "constructors": 1,
+      "recursors": 4,
+      "line": 2178090,
+      "offset": 117119747,
+      "length": 1214
+    },
+    {
+      "ordinal": 5,
+      "names": [
+        "Lean.Json"
+      ],
+      "name_ids": [
+        134817
+      ],
+      "numNested": [
+        5
+      ],
+      "constructors": 6,
+      "recursors": 6,
+      "line": 2185515,
+      "offset": 117594911,
+      "length": 2451
+    },
+    {
+      "ordinal": 6,
+      "names": [
+        "Lean.MessageData"
+      ],
+      "name_ids": [
+        135156
+      ],
+      "numNested": [
+        2
+      ],
+      "constructors": 12,
+      "recursors": 3,
+      "line": 2188977,
+      "offset": 117868316,
+      "length": 2807
+    },
+    {
+      "ordinal": 7,
+      "names": [
+        "Lean.Elab.InfoTree"
+      ],
+      "name_ids": [
+        135242
+      ],
+      "numNested": [
+        6
+      ],
+      "constructors": 3,
+      "recursors": 7,
+      "line": 2190057,
+      "offset": 117952968,
+      "length": 2182
+    },
+    {
+      "ordinal": 8,
+      "names": [
+        "Lean.Language.SnapshotTree"
+      ],
+      "name_ids": [
+        135301
+      ],
+      "numNested": [
+        4
+      ],
+      "constructors": 1,
+      "recursors": 5,
+      "line": 2190585,
+      "offset": 117994426,
+      "length": 1367
+    },
+    {
+      "ordinal": 9,
+      "names": [
+        "Lean.Meta.DiscrTree.Trie"
+      ],
+      "name_ids": [
+        345502
+      ],
+      "numNested": [
+        3
+      ],
+      "constructors": 2,
+      "recursors": 4,
+      "line": 6978276,
+      "offset": 376510305,
+      "length": 1335
+    },
+    {
+      "ordinal": 10,
+      "names": [
+        "Lean.Doc.Inline"
+      ],
+      "name_ids": [
+        443598
+      ],
+      "numNested": [
+        2
+      ],
+      "constructors": 11,
+      "recursors": 3,
+      "line": 9723462,
+      "offset": 523725647,
+      "length": 2658
+    },
+    {
+      "ordinal": 11,
+      "names": [
+        "Lean.Doc.Block"
+      ],
+      "name_ids": [
+        443634
+      ],
+      "numNested": [
+        8
+      ],
+      "constructors": 8,
+      "recursors": 9,
+      "line": 9725177,
+      "offset": 523851046,
+      "length": 3503
+    },
+    {
+      "ordinal": 12,
+      "names": [
+        "Lean.Doc.Part"
+      ],
+      "name_ids": [
+        443662
+      ],
+      "numNested": [
+        2
+      ],
+      "constructors": 1,
+      "recursors": 3,
+      "line": 9725415,
+      "offset": 523870054,
+      "length": 1010
+    },
+    {
+      "ordinal": 13,
+      "names": [
+        "Mathlib.Tactic.Primality.Cert"
+      ],
+      "name_ids": [
+        548047
+      ],
+      "numNested": [
+        3
+      ],
+      "constructors": 3,
+      "recursors": 4,
+      "line": 12770224,
+      "offset": 689812517,
+      "length": 1514
+    },
+    {
+      "ordinal": 14,
+      "names": [
+        "Lean.Compiler.LCNF.Alt",
+        "Lean.Compiler.LCNF.FunDecl",
+        "Lean.Compiler.LCNF.Cases",
+        "Lean.Compiler.LCNF.Code"
+      ],
+      "name_ids": [
+        549278,
+        549289,
+        549290,
+        549291
+      ],
+      "numNested": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "constructors": 19,
+      "recursors": 6,
+      "line": 12799522,
+      "offset": 691541586,
+      "length": 5221
+    },
+    {
+      "ordinal": 15,
+      "names": [
+        "Lean.Data.Trie"
+      ],
+      "name_ids": [
+        557190
+      ],
+      "numNested": [
+        2
+      ],
+      "constructors": 3,
+      "recursors": 3,
+      "line": 12947871,
+      "offset": 700000649,
+      "length": 1315
+    },
+    {
+      "ordinal": 16,
+      "names": [
+        "ProofWidgets.Html"
+      ],
+      "name_ids": [
+        705091
+      ],
+      "numNested": [
+        2
+      ],
+      "constructors": 3,
+      "recursors": 3,
+      "line": 17287499,
+      "offset": 942532286,
+      "length": 1311
+    },
+    {
+      "ordinal": 17,
+      "names": [
+        "Lean.Meta.Grind.Arith.Cutsat.EqCnstr",
+        "Lean.Meta.Grind.Arith.Cutsat.EqCnstrProof",
+        "Lean.Meta.Grind.Arith.Cutsat.DvdCnstr",
+        "Lean.Meta.Grind.Arith.Cutsat.CooperSplitPred",
+        "Lean.Meta.Grind.Arith.Cutsat.CooperSplit",
+        "Lean.Meta.Grind.Arith.Cutsat.CooperSplitProof",
+        "Lean.Meta.Grind.Arith.Cutsat.DvdCnstrProof",
+        "Lean.Meta.Grind.Arith.Cutsat.LeCnstr",
+        "Lean.Meta.Grind.Arith.Cutsat.LeCnstrProof",
+        "Lean.Meta.Grind.Arith.Cutsat.DiseqCnstr",
+        "Lean.Meta.Grind.Arith.Cutsat.DiseqCnstrProof",
+        "Lean.Meta.Grind.Arith.Cutsat.UnsatProof"
+      ],
+      "name_ids": [
+        712923,
+        712924,
+        712925,
+        712926,
+        712927,
+        712928,
+        712929,
+        712930,
+        712931,
+        712932,
+        712933,
+        712934
+      ],
+      "numNested": [
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9
+      ],
+      "constructors": 71,
+      "recursors": 21,
+      "line": 17460105,
+      "offset": 952772241,
+      "length": 20471
+    },
+    {
+      "ordinal": 18,
+      "names": [
+        "Lean.Lsp.DocumentSymbol"
+      ],
+      "name_ids": [
+        718875
+      ],
+      "numNested": [
+        4
+      ],
+      "constructors": 1,
+      "recursors": 5,
+      "line": 17649920,
+      "offset": 963343909,
+      "length": 1418
+    },
+    {
+      "ordinal": 19,
+      "names": [
+        "Lean.AsyncList"
+      ],
+      "name_ids": [
+        731924
+      ],
+      "numNested": [
+        3
+      ],
+      "constructors": 3,
+      "recursors": 4,
+      "line": 18019698,
+      "offset": 984006234,
+      "length": 1570
+    },
+    {
+      "ordinal": 20,
+      "names": [
+        "Lean.Compiler.LCNF.UnreachableBranches.Value"
+      ],
+      "name_ids": [
+        761713
+      ],
+      "numNested": [
+        2
+      ],
+      "constructors": 4,
+      "recursors": 3,
+      "line": 19006698,
+      "offset": 1038682161,
+      "length": 1480
+    },
+    {
+      "ordinal": 21,
+      "names": [
+        "Mathlib.Tactic.Translate.ArgReorder"
+      ],
+      "name_ids": [
+        763112
+      ],
+      "numNested": [
+        3
+      ],
+      "constructors": 1,
+      "recursors": 4,
+      "line": 19034569,
+      "offset": 1040270796,
+      "length": 1174
+    },
+    {
+      "ordinal": 22,
+      "names": [
+        "Lean.Language.Lean.CommandParsedSnapshot"
+      ],
+      "name_ids": [
+        775944
+      ],
+      "numNested": [
+        3
+      ],
+      "constructors": 1,
+      "recursors": 4,
+      "line": 19355947,
+      "offset": 1058456833,
+      "length": 1184
+    },
+    {
+      "ordinal": 23,
+      "names": [
+        "Lean.Widget.TaggedText"
+      ],
+      "name_ids": [
+        776014
+      ],
+      "numNested": [
+        2
+      ],
+      "constructors": 3,
+      "recursors": 3,
+      "line": 19356543,
+      "offset": 1058507887,
+      "length": 1322
+    },
+    {
+      "ordinal": 24,
+      "names": [
+        "Lean.Widget.MsgEmbed"
+      ],
+      "name_ids": [
+        776072
+      ],
+      "numNested": [
+        4
+      ],
+      "constructors": 4,
+      "recursors": 5,
+      "line": 19357438,
+      "offset": 1058581445,
+      "length": 2020
+    },
+    {
+      "ordinal": 25,
+      "names": [
+        "Lean.Elab.Tactic.TacticParsedSnapshot"
+      ],
+      "name_ids": [
+        777743
+      ],
+      "numNested": [
+        7
+      ],
+      "constructors": 1,
+      "recursors": 8,
+      "line": 19378389,
+      "offset": 1059875619,
+      "length": 2035
+    },
+    {
+      "ordinal": 26,
+      "names": [
+        "Lean.IR.Alt",
+        "Lean.IR.FnBody"
+      ],
+      "name_ids": [
+        837335,
+        837336
+      ],
+      "numNested": [
+        2,
+        2
+      ],
+      "constructors": 15,
+      "recursors": 4,
+      "line": 20855648,
+      "offset": 1143262221,
+      "length": 3710
+    },
+    {
+      "ordinal": 27,
+      "names": [
+        "Lean.Elab.Term.Do.Code"
+      ],
+      "name_ids": [
+        869448
+      ],
+      "numNested": [
+        6
+      ],
+      "constructors": 12,
+      "recursors": 7,
+      "line": 21783507,
+      "offset": 1195170130,
+      "length": 3684
+    },
+    {
+      "ordinal": 28,
+      "names": [
+        "Aesop.IndexingMode"
+      ],
+      "name_ids": [
+        887138
+      ],
+      "numNested": [
+        2
+      ],
+      "constructors": 4,
+      "recursors": 3,
+      "line": 22301075,
+      "offset": 1224104028,
+      "length": 1480
+    },
+    {
+      "ordinal": 29,
+      "names": [
+        "Aesop.Frontend.RuleExpr"
+      ],
+      "name_ids": [
+        887178
+      ],
+      "numNested": [
+        2
+      ],
+      "constructors": 1,
+      "recursors": 3,
+      "line": 22301418,
+      "offset": 1224134101,
+      "length": 973
+    },
+    {
+      "ordinal": 30,
+      "names": [
+        "Lean.Meta.Match.Pattern"
+      ],
+      "name_ids": [
+        936239
+      ],
+      "numNested": [
+        1
+      ],
+      "constructors": 6,
+      "recursors": 2,
+      "line": 23767048,
+      "offset": 1306169764,
+      "length": 1619
+    },
+    {
+      "ordinal": 31,
+      "names": [
+        "Lean.Level.PP.Result"
+      ],
+      "name_ids": [
+        982004
+      ],
+      "numNested": [
+        1
+      ],
+      "constructors": 5,
+      "recursors": 2,
+      "line": 24909950,
+      "offset": 1370218962,
+      "length": 1450
+    },
+    {
+      "ordinal": 32,
+      "names": [
+        "Lean.Elab.Tactic.RCases.RCasesPatt"
+      ],
+      "name_ids": [
+        1150079
+      ],
+      "numNested": [
+        1
+      ],
+      "constructors": 7,
+      "recursors": 2,
+      "line": 30325737,
+      "offset": 1671595041,
+      "length": 1822
+    },
+    {
+      "ordinal": 33,
+      "names": [
+        "Lean.Parser.Tactic.MRefinePat"
+      ],
+      "name_ids": [
+        1245270
+      ],
+      "numNested": [
+        1
+      ],
+      "constructors": 5,
+      "recursors": 2,
+      "line": 33888955,
+      "offset": 1868224562,
+      "length": 1476
+    },
+    {
+      "ordinal": 34,
+      "names": [
+        "Lean.Parser.Tactic.MCasesPat"
+      ],
+      "name_ids": [
+        1273514
+      ],
+      "numNested": [
+        1
+      ],
+      "constructors": 6,
+      "recursors": 2,
+      "line": 34729445,
+      "offset": 1915453280,
+      "length": 1649
+    },
+    {
+      "ordinal": 35,
+      "names": [
+        "Lean.Meta.Match.Example"
+      ],
+      "name_ids": [
+        1317734
+      ],
+      "numNested": [
+        1
+      ],
+      "constructors": 5,
+      "recursors": 2,
+      "line": 35886000,
+      "offset": 1980548915,
+      "length": 1476
+    },
+    {
+      "ordinal": 36,
+      "names": [
+        "Aesop.Script.StepTree"
+      ],
+      "name_ids": [
+        1337971
+      ],
+      "numNested": [
+        2
+      ],
+      "constructors": 2,
+      "recursors": 3,
+      "line": 36946171,
+      "offset": 2038714264,
+      "length": 1158
+    },
+    {
+      "ordinal": 37,
+      "names": [
+        "Lean.Lsp.Ipc.CallHierarchy"
+      ],
+      "name_ids": [
+        1374148
+      ],
+      "numNested": [
+        2
+      ],
+      "constructors": 1,
+      "recursors": 3,
+      "line": 38049307,
+      "offset": 2100581891,
+      "length": 985
+    },
+    {
+      "ordinal": 38,
+      "names": [
+        "Lean.Html"
+      ],
+      "name_ids": [
+        1333098
+      ],
+      "numNested": [
+        2
+      ],
+      "constructors": 4,
+      "recursors": 3,
+      "line": 42695113,
+      "offset": 2360011400,
+      "length": 1504
+    },
+    {
+      "ordinal": 39,
+      "names": [
+        "Lake.BuildTrace"
+      ],
+      "name_ids": [
+        1856531
+      ],
+      "numNested": [
+        2
+      ],
+      "constructors": 1,
+      "recursors": 3,
+      "line": 52637603,
+      "offset": 2916763104,
+      "length": 985
+    },
+    {
+      "ordinal": 40,
+      "names": [
+        "Lean.Lsp.Ipc.ModuleHierarchy"
+      ],
+      "name_ids": [
+        2073633
+      ],
+      "numNested": [
+        2
+      ],
+      "constructors": 1,
+      "recursors": 3,
+      "line": 59104624,
+      "offset": 3281696169,
+      "length": 985
+    },
+    {
+      "ordinal": 41,
+      "names": [
+        "_private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie"
+      ],
+      "name_ids": [
+        1707996
+      ],
+      "numNested": [
+        3
+      ],
+      "constructors": 1,
+      "recursors": 4,
+      "line": 110170237,
+      "offset": 6210335393,
+      "length": 1198
+    }
+  ]
+}
