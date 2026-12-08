@@ -30,9 +30,10 @@ inductive SourceEntry where
   | ctor (group : SourceGroup) (member : SourceMember) (constructor : Constant)
       (position numFields : Nat)
   | alias (index target : Nat) (sort : Level)
+  | definition (index arity : Nat) (type body : Expr)
 
 def SourceEntry.index : SourceEntry → Nat
-  | .typeOnly i _ _ | .alias i _ _ => i
+  | .typeOnly i _ _ | .alias i _ _ | .definition i _ _ _ => i
   | .former _ m => m.former.index
   | .ctor _ _ c _ _ => c.index
 
@@ -40,12 +41,14 @@ def SourceEntry.arity : SourceEntry → Nat
   | .typeOnly _ u _ => u
   | .former g _ | .ctor g _ _ _ _ => g.numUniverses
   | .alias _ _ _ => 0
+  | .definition _ u _ _ => u
 
 def SourceEntry.type : SourceEntry → Expr
   | .typeOnly _ _ t => t
   | .former _ m => m.former.type
   | .ctor _ _ c _ _ => c.type
   | .alias _ _ u => .sort u
+  | .definition _ _ type _ => type
 
 def SourceEntry.value (e : SourceEntry) : ConLeche.ConstantVal :=
   ⟨indexNames.constant e.index,formals e.arity,encode (formals e.arity) e.type⟩
@@ -59,6 +62,7 @@ def SourceEntry.record (e : SourceEntry) : ConLeche.ConstantInfo :=
         ctors := m.ctors.map (fun x => indexNames.constant x.index) }
   | .ctor g m _ _ nf => .ctorInfo e.value g.numParams nf (indexNames.constant m.former.index)
   | .alias _ target _ => .defnInfo e.value (.const (indexNames.constant target) []) .abbrev
+  | .definition _ arity _ body => .defnInfo e.value (encode (formals arity) body) .abbrev
 
 def SourceEntry.valid (before : Context) (groups : List SourceGroup) (e : SourceEntry) : Prop :=
   (∃ q, before.1.constType e.index e.arity e.type q) ∧ Syntax e.arity e.type ∧
@@ -71,6 +75,10 @@ def SourceEntry.valid (before : Context) (groups : List SourceGroup) (e : Source
     | .alias i target _ => before.1.kind i = .definition ∧ before.1.natOpClass i = 0 ∧
         before.1.eliminator i = false ∧
         ∃ q, before.1.constType i 0 e.type q ∧ before.1.constValue i (.const target []) q
+    | .definition i arity type body => Syntax arity body ∧
+        before.1.kind i = .definition ∧ before.1.natOpClass i = 0 ∧
+        before.1.eliminator i = false ∧
+        ∃ q, before.1.constType i arity type q ∧ before.1.constValue i body q
 
 structure Sources (before : Context) (groups : List SourceGroup) where
   entries : List SourceEntry
