@@ -109,7 +109,7 @@ theorem replayFrom {V : Type _} [SetTheory V] {xs prior final Γ Δ b a m} {p : 
     (special : ∀ c, Source p b m c (auxiliaryNames xs base) →
       (auxiliaryNames xs base).constant m.former.index = p.key →
       IndexedMember (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior))
-        (withColumns Γ b (Reserved.roles (canonical prior))) b m →
+        (withColumns Γ b (Reserved.roles (canonical prior))) b m → m.numIndices = 0 →
       (p = .andProp ∨ p = .utf8) → b.large = p.large) :
     ∃ ex : s.Extension (.family b :: prior) Δ,
       FamilyIotaReads ex.after.model.normalize (auxiliaryNames xs base) b := by
@@ -201,7 +201,7 @@ theorem replayAt {V : Type _} [SetTheory V] {xs prior final Γ Δ b a m} {p : Pi
     ∃ ex : s.Extension (.family b :: prior) Δ,
       FamilyIotaReads ex.after.model.normalize (auxiliaryNames xs base) b :=
   replayFrom copies copiedTables (p.checkedArithmetic mem) (by decide) hist suffix s history fresh new
-    step one key matched keeps keptTables (fun _ _ _ _ h => by rcases h with rfl | rfl <;> simp [arithmeticPins] at mem)
+    step one key matched keeps keptTables (fun _ _ _ _ _ h => by rcases h with rfl | rfl <;> simp [arithmeticPins] at mem)
 
 theorem replay {V : Type _} [SetTheory V] {xs prior final Γ Δ b a m} {p : Pin}
     (mem : p ∈ arithmeticPins)

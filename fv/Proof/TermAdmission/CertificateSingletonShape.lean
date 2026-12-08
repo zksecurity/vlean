@@ -147,7 +147,7 @@ theorem Source.indexedShape {p b m c n} (s : Source p b m c n) {roles ann Γ}
     (family : IndexedMember roles ann Γ b m)
     (former : n.constant m.former.index = p.key) (ctor : n.constant c.index = p.ctor)
     (wrappers : ∀ i j, n.constant i = p.rawNames.constant j → ann i = none)
-    (special : (p = .andProp ∨ p = .utf8) → b.large = p.large)
+    (special : m.numIndices = 0 → (p = .andProp ∨ p = .utf8) → b.large = p.large)
     (rc : m.recursor.type.fvb = 0) (rr : c.rhs.fvb = 0) : Shape p b m c n := by
   obtain ⟨a⟩ := family.frame
   obtain ⟨u,spine⟩ := s.formerSpine
@@ -169,7 +169,7 @@ theorem Source.indexedShape {p b m c n} (s : Source p b m c n) {roles ann Γ}
     · subst p
       exact family.singletonNullaryLarge s.ctors fCount
     · by_cases prop : p = .andProp ∨ p = .utf8
-      · exact special prop
+      · exact special indices prop
       have value : 0 < (level (declarationNames n b.recFormals) a.blockLevel).eval (fun _ => 0) := by
         rw [s.result a 0]
         cases p <;> first | decide | exact (prop (.inl rfl)).elim | exact (prop (.inr rfl)).elim | contradiction
@@ -300,7 +300,7 @@ theorem Source.shapeOfStep {p b m c n} (s : Source p b m c n) {roles ann Γ Δ}
     (former : n.constant m.former.index = p.key) (ctor : n.constant c.index = p.ctor)
     (inj : Function.Injective n.constant)
     (wrappers : ∀ i j, n.constant i = p.rawNames.constant j → ann i = none)
-    (special : IndexedMember roles ann (withColumns Γ b roles) b m → (p = .andProp ∨ p = .utf8) → b.large = p.large) :
+    (special : IndexedMember roles ann (withColumns Γ b roles) b m → m.numIndices = 0 → (p = .andProp ∨ p = .utf8) → b.large = p.large) :
     Shape p b m c n ∧ MajorReplay b m n := by
   cases step with
   | nonrecursive m' shape _ _ _ closed bodies =>

@@ -22,7 +22,7 @@ def allKeys : List Name := StructuralPrelude.structureKeys ++ classPins.map Arit
   (CertificateSingleton.Pin.andProp :: CertificateSingleton.arithmeticPins).map CertificateSingleton.Pin.key ++ indexedKeys
 
 set_option maxRecDepth 100000 in
-private theorem onlyThese : StructuralPrelude.noOtherFamilyCollisions environment allKeys = true := by decide
+theorem onlyThese : StructuralPrelude.noOtherFamilyCollisions environment allKeys = true := by decide
 
 theorem keepsStructural : Keeps StructuralPrelude.environment environment ∧
     KeepsTables StructuralPrelude.environment environment := by
