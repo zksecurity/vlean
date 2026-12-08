@@ -1,4 +1,5 @@
 import Proof.Families.NestedRigidCompare
+import Proof.Families.NestedRigidHeads
 import Proof.Families.NestedLiteralMatching
 import Proof.Families.NestedLiteralInference
 
@@ -41,6 +42,8 @@ inductive RigidApart (env : Env) (d : Nat) : Expr → Expr → Prop
       (hlen : us.length = cv.levelParams.length) (hty : cv.type = .forallE dom (.sort r0))
       (ha : a.hasFvar = true) (hb : b.hasFvar = true) (h : RigidApart env d a b) :
       RigidApart env d (.app (.const C us) a) (.app (.const C us) b)
+  | general {a b : Expr} (h : VLean.FamilySoundness.NestedRigidHeads.Apart env d a b) :
+      RigidApart env d a b
 
 /-- **A rigid inequality is the checker's answer**: `isDefEqCore` returns `false`. -/
 theorem RigidApart.run {env : Env} {d : Nat} {a b : Expr} (h : RigidApart env d a b) :
@@ -54,6 +57,7 @@ theorem RigidApart.run {env : Env} {d : Nat} {a b : Expr} (h : RigidApart env d 
     exact (isDefEqCore_fvar_app_ind_arg env d i hi s rr C us hx hC hne hio).2
   | peel C us a b cv caps dom r0 hC hne hlen hty ha hb h ih =>
     exact isDefEqCore_ind_peel_former env d C us hC hne hlen hty ha hb ih
+  | general h => exact h.run .verified false
 
 /-! ## One parameter pair, matched or apart -/
 
