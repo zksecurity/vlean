@@ -256,6 +256,25 @@ theorem typeFinish (s : Slots G) (hx : Core.Check G.1 G.2 hxl (neg (eqN xl zeroT
   have tb' := lamConst 20 tn r2 (by decide) (by decide) (by decide)
   exact typedDite s.base tp td ta tb' (by decide) (by decide) (by decide) (by decide)
 
+theorem typeP (s : Slots G) {a : Expr} (ta : Core.Check G.1 G.2 a N) (ca : a.lbr = 0) :
+    Core.Check G.1 G.2 (P1 a) P :=
+  NatWitnessPairRecursion.eqTyped s.base (typeModulo s ta ca) s.one (lbrMod ca) lbrOne
+
+theorem typeLets (s : Slots G) (hx : Core.Check G.1 G.2 hxl (neg (eqN xl zeroTerm))) :
+    Core.Check G.1 G.2 (lets op xl yl ihl hxl) N := by
+  have sortP : Core.Check G.1 G.2 P (.sort (.succ .zero)) := baseFull (.check_sort _ ⟨rfl,rfl⟩)
+  refine checkLet (a := N) (v := divide xl twoTerm) (t := N) (s' := .sort L) (u := L)
+    (checkN s.base.fix.pairs.nat) rfl (typeDivide s (typeLocal 1) rfl) ?_ (lbrDiv rfl) (by decide) ⟨by decide,by decide⟩
+  refine checkLet (a := N) (v := divide yl twoTerm) (t := N) (s' := .sort L) (u := L)
+    (checkN s.base.fix.pairs.nat) rfl (typeDivide s (typeLocal 2) rfl) ?_ (lbrDiv rfl) (by decide) ⟨by decide,by decide⟩
+  refine checkLet (a := P) (v := P1 xl) (t := N) (s' := .sort (.succ .zero)) (u := .succ .zero)
+    sortP rfl (typeP s (typeLocal 1) rfl) ?_ (by decide) (by decide) ⟨by decide,by decide⟩
+  refine checkLet (a := P) (v := P2 yl) (t := N) (s' := .sort (.succ .zero)) (u := .succ .zero)
+    sortP rfl (typeP s (typeLocal 2) rfl) ?_ (by decide) (by decide) ⟨by decide,by decide⟩
+  refine checkLet (a := N) (v := rv) (t := N) (s' := .sort L) (u := L)
+    (checkN s.base.fix.pairs.nat) rfl (typeRv s hx) ?_ (by decide) (by decide) ⟨by decide,by decide⟩
+  exact typeFinish s hx
+
 end Typing
 
 end VLean.TermAdmission.NatWitnessBitwise
