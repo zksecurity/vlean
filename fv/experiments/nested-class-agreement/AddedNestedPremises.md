@@ -912,7 +912,9 @@ seven constructor types with string literals that the earlier name-derived
 basis had hidden. The publication-fold factory census below confirms that the
 merged reserved records close that gap.
 
-## Full factory over publication-fold facts: all 42 Mathlib blocks
+## Full factory over publication-fold facts: all 42 Mathlib blocks (pre-activation)
+
+This section is the historical pre-activation run, kept with its timings; the activated census is below.
 
 `NumericFullFoldAll42.txt` records the full `factsCheck` factory at
 `Fact.context (foldFacts decodedPrerequisites)`, using the memoized fold
@@ -939,8 +941,10 @@ This establishes factory acceptance on publication-derived facts, with
 protected identities checked. It does not validate the term-typing steps
 of every prerequisite or prove `Admits` for the decoded Mathlib prefixes.
 The small Rose and toy Syntax certificates separately have kernel-checked
-proofs over the actual admitted UserList prefix; the model chain helpers
-still take the complete history as a parameter until activation.
+proofs over the actual admitted UserList prefix; at the time of this run the model chain helpers
+still took the complete history as a parameter. Historical: the closed witness histories are now built from the
+empty history (0f1b2039); the main model theorems and the Rose, mutual and through-Box model witnesses compile, and
+the optional `autoParam` case is still pending.
 
 ## Repository nested exports through the full factory
 
@@ -956,8 +960,9 @@ is read through a root field that is the identity `let` over a literal container
 with a literal container `v`); a `let` anywhere else, or one that is not the identity, stays rejected.
 `NestedAxiom` (`Prod Element NestedAxiom` with `axiom Element`) is read through an inert axiom or opaque head
 (`Inert.constant`: stored kind axiom or opaque, primitive class 0, no eliminator, typed). Its soundness takes the
-stored `axiomInfo` from the history model (`PointKinds`, preserved by every point installer) and a name that is
-neither a `Nat` operation nor the `autoParam` slot's; the whnf guards are the same as for a family head.
+stored `axiomInfo` from the history model (`PointKinds`, preserved by every point installer), which makes the head
+stuck, and a name that is no `Nat` operation; the whnf guards are the same as for a family head. The Spec adds no
+`autoParam` exclusion: an authenticated `autoParam` point is definition-kind and cannot enter `Inert.constant`.
 
 Controls: the protected-name presentation `Nat` with a surplus auxiliary class is rejected (guard and
 builder); a container `C` hiding `List` behind a β-redex, a `let` or a stored definition, with `T` nested
