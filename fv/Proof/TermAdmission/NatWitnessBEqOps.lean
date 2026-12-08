@@ -154,4 +154,55 @@ theorem instFormed (s : InstSlots G) : ∃ k, HasSort G dumpInstType k := by
 
 end Typing
 
+theorem instStep {G : Context} {auth : Point → Prop} (s : InstSlots G) (fresh : Fresh G 264)
+    (authentic : auth instPoint) : PointStep auth G instPoint (publishPoint G instPoint) := by
+  obtain ⟨k,hk⟩ := instFormed s
+  refine .admit fresh authentic ⟨rfl,rfl,by decide⟩ k hk ?_ (fun _ h => nomatch h)
+  intro v h
+  obtain rfl := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by decide⟩,_,instChecked s,.inl rfl⟩
+
+/-! ## `bne` -/
+
+structure BneSlots (G : Context) : Prop where
+  beq : NatWitnessBEq.Slots G
+  proj : G.1.constType 263 1 NatWitnessBEq.projType 0
+  not : G.1.constType 196 0 NatWitnessBoolOps.unaryType 0
+
+def iB : Expr := .fvar 1 (NatWitnessBEq.atA u)
+def aB : Expr := .fvar 2 aα
+def bB : Expr := .fvar 3 aα
+def bneCall : Expr := .app (.const 196 []) (apps (.const 263 [u]) [aα,iB,aB,bB])
+
+local macro "projLevels" : tactic => `(tactic|
+  repeat' first
+  | exact .linsts_skip _ _ rfl rfl
+  | exact .lget_last [] _ _ rfl
+  | apply LInstS.linsts_pi <;> try rfl
+  | apply LInstS.linsts_app <;> try rfl
+  | apply LInstS.linsts_const <;> try rfl
+  | apply LInstS.linsts_sort <;> try rfl
+  | refine LInstAS.linstas_snoc [] [] _ _ _ (.linstas_nil _) ?_
+  | apply LInstLS.linstls_succ
+  | apply LInstLS.linstls_param)
+
+theorem projLevelsId : LInstS NatWitnessBEq.projType [u] NatWitnessBEq.projType := by
+  unfold NatWitnessBEq.projType NatWitnessBEq.F NatWitnessBEq.Pr
+  projLevels
+
+section BneTyping
+variable {G : Context}
+
+theorem bneCallChecked (s : BneSlots G) : Core.Check G.1 G.2 bneCall Bl := by
+  have c : Core.Check G.1 G.2 (.const 263 [u]) NatWitnessBEq.projType :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.proj projLevelsId ⟨rfl,rfl⟩)
+  have c1 := appCheck (Γ := G) (A := .sort Su) (B := _) c (NatWitnessBEq.localA u) rfl (by decide) ⟨by decide,by decide⟩
+  have c2 := appCheck (Γ := G) (A := _) (B := _) c1 (baseFull (.check_fvar 1 _ ⟨rfl,rfl⟩)) rfl (by decide) ⟨by decide,by decide⟩
+  have c3 := appCheck (Γ := G) (A := _) (B := _) c2 (baseFull (.check_fvar 2 aα ⟨rfl,rfl⟩)) rfl (by decide) ⟨by decide,by decide⟩
+  have c4 := appCheck (Γ := G) (A := _) (B := _) c3 (baseFull (.check_fvar 3 aα ⟨rfl,rfl⟩)) rfl (by decide) ⟨by decide,by decide⟩
+  exact appCheck (Γ := G) (A := Bl) (B := Bl) (fixedConst s.not rfl rfl rfl) c4 rfl (by decide)
+    ⟨by decide,by decide⟩
+
+end BneTyping
+
 end VLean.TermAdmission.NatWitnessBEqOps
