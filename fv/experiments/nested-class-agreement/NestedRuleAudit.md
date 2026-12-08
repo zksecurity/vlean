@@ -190,9 +190,9 @@ proposed gate, its corpus failures, and the remaining semantic bridge.
 
 ## Rose admission witness
 
-`Spec/NestedAdmission/Challenge.lean` asks for a history of exactly two
+`nestedRoseWitness` (proof side, `Proof/NestedAdmission/Witnesses.lean`) asks for a history of exactly two
 steps from empty. It names the earlier `UserList` and fixes the complete
-public Rose block from `Spec/NestedAdmission/Rose.lean`, including all
+public Rose block from `Proof/NestedAdmission/Rose.lean`, including all
 types, rule RHSs and constructor keys. It requires the public entries of
 all three rules, and checks that the fixed motives and minors make the
 auxiliary recursor on the old list's nil return the selected nonempty

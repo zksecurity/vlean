@@ -6,8 +6,8 @@ over-approximates the Rust pin and supplies the inhabitant needed for
 annotation consumption. `canonical` and `Admits.point` pass exactly the
 preceding nested declarations, never a caller-chosen witness list.
 
-Covered includes points authenticated through this dispatcher. It is kept
-separate from Reserved.lean so generated reserved records can evolve
+`Admits.point` authenticates protected points through this dispatcher. It is
+kept separate from Reserved.lean so generated reserved records can evolve
 independently. The reference-export link is checked by fv/verify.py. -/
 import Spec.TermAdmission.Reserved
 import Spec.TermAdmission.ReservedAutoParam

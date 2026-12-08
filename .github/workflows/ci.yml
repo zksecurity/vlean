@@ -101,7 +101,8 @@ jobs:
     name: Formal verification (${{ matrix.proof_side && 'proof-side' || matrix.challenge }})
     needs: formal-challenges
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    # A cold build of the proof closure and its kernel replay take hours on a hosted runner.
+    timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:

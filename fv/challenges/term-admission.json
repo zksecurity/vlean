@@ -8,6 +8,7 @@
     "VLean.TermAdmission.standardAxiomsWitness",
     "VLean.TermAdmission.nestedAutoParamWitness",
     "VLean.TermAdmission.libraryWitness",
+    "VLean.TermAdmission.dependentAxiomsWitness",
     "VLean.TermAdmission.falseWitness"
   ],
   "permitted_axioms": [

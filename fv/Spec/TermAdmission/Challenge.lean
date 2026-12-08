@@ -10,17 +10,23 @@ con-leche declarations, has a model in every set theory `V`
 (`ConLeche.IsModel`, the form of con-leche's own main theorem): one set per
 constant and universe instance such that every declared constant, in
 particular every admitted theorem, is an element of what its type denotes,
-every definition equals what its value denotes, and every recursor computes
-by its rules. It has two hypotheses. `ax` asks nothing when the only axioms
-are the three standard ones (propext, Classical.choice and Quot.sound at their
-exact types, with their canonical prerequisites); for every other axiom it asks
-for a value of the axiom's type in every model of the earlier declarations
-(PublicAxioms.lean). `accepted` is a closed computation: con-leche's checker
-accepts the generated Lean v4.36 prelude of Nat, Char and String declarations
-(Spec/StringCertificate/Accepted.lean). fv/verify.py establishes it by compiled
-evaluation, not by the kernel, so it also trusts the Lean compiler and runtime
-and con-leche's runtime escapes (its tests/trust-surface.sh and
-native/nat_hash.c). The gaps to the circuit as it stands on main:
+every definition equals what its value denotes, and every recursor rule's
+equation, read through Eq, holds; it says the recursor computes when the
+history declares the prelude's Eq (ConLeche.DeclaresEq). `ConLeche.SetTheory`
+is ZF⁻ with an ω-chain of Grothendieck universes. The theorem has two
+hypotheses. `ax` asks nothing when the only axioms are the three standard ones
+(propext, Classical.choice and Quot.sound at their exact types, with their
+canonical prerequisites). For every other axiom it asks for a value of the
+axiom's type in every model of the earlier declarations that agrees with the
+values chosen for earlier axioms, and the choice must allow the later choices
+(Spec/TermAdmission/PublicAxioms.lean). `accepted` is a closed computation:
+con-leche's checker accepts the generated Lean v4.36 prelude of Nat, Char and
+String declarations (Spec/StringCertificate/Accepted.lean). fv/verify.py
+establishes it by compiled evaluation, not by the kernel, so it also trusts the
+Lean compiler and runtime and con-leche's runtime escapes (its
+tests/trust-surface.sh and native/nat_hash.c). If `accepted` were false, the
+three theorems below would say nothing. The gaps to the circuit as it stands
+on main:
 
 * The nested arm of `Admits` states the planned replacement of the circuit's
   nested rule, a public certificate. Rust still runs the private
@@ -43,21 +49,27 @@ standard. `noFalseType` is consistency in con-leche's sense: such a history
 that declares the canonical False (its recursor at its prelude type) has no
 declared constant of type False.
 
-The translation (Spec/TermAdmission/Translation.lean) keeps the declared names
-and uses positional universe names. The model reads declarations as con-leche
-does: theorems and opaque declarations contribute their types, not their
-values. sorryAx is not protected; an axiom with that name still requires a
-choice although con-leche's reader omits its record, and a definition whose
-value mentions it is read only at its type.
+The conclusion is about declarations, not about individual Check, Infer,
+DefEq or Red derivations on open terms, and the model need not interpret
+families as least fixed points. The translation
+(Spec/TermAdmission/Translation.lean) keeps the declared names and uses
+positional universe names. The model reads declarations as con-leche does:
+theorems and opaque declarations contribute their types, not their values.
+sorryAx is not protected; an axiom with that name still requires a choice
+although con-leche's reader omits its record, and a definition whose value
+mentions it is read only at its type.
 
-The four witnesses below show the hypotheses holding together, with standard
-axioms only, on admitted histories from the empty context that use every arm
-of `Admits`: the three standard axioms with Eq, Iff, Nonempty and the four
-quotient entries; a nested block over a preceding family, the authenticated
-autoParam over it, and an ordinary family whose constructor consumes the
-wrapper; the exact library declarations Nat.div, Char, String and
-String.ofList with their exported dependencies and real proofs, no axiom at
-all; and the canonical False followed by a theorem and a definition.
+The five witnesses below are admitted histories from the empty context on
+which `ax` holds; `accepted` is established only by fv/verify.py, as above.
+Four have standard axioms only and together use every arm of `Admits`: the
+three standard axioms with Eq, Iff, Nonempty and the four quotient entries; a
+nested block over a preceding family, the authenticated autoParam over it, and
+an ordinary family whose constructor consumes the wrapper; the exact library
+declarations Nat.div, Char, String and String.ofList with their exported
+dependencies and real proofs, no axiom at all; and the canonical False followed
+by a theorem and a definition whose translated records are in the history. The
+fifth, an axiom P : Prop followed by an axiom of type P, satisfies the branch
+of `ax` for nonstandard axioms with a choice that allows the later one.
 
 Admission premise not yet implemented in Rust on main    Rule
 Read canonical Quot.mk                            QuotientStep for Quot.lift
@@ -76,7 +88,9 @@ store.rs::slot_air in crates/vlean-circuit by inspection at
 e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. The direct and empty paths are the
 cases in rule/inductive.rs; its field axiom-set checks are outside the
 term-level abstraction. fv/nested-rule-sources.json pins the Rust nested and
-shared rule sources; a change to them fails fv/verify.py until re-inspected.
+shared rule sources; a change to them fails fv/verify.py until the proof-side
+audit of the private pipeline is re-inspected. The pins are not a mirror link
+for the nested arm.
 
 Trusted files outside fv/: crates/vlean-hash/src/reserved_pins.rs supplies the
 protected spellings. fv/verify.py compares the explicit point records and
@@ -124,19 +138,24 @@ theorem standardAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
         Declaration.quotient q ∈ h.declarations ∧ q.part = k := by sorry
 
 /-- A nested block `Syntax` over a preceding `UserList` family (`missing : Syntax` and
-`node : UserList Syntax → Syntax`), the authenticated autoParam over it, and an ordinary family
-whose constructor field is a saturated autoParam, stripped to Syntax. -/
+`node : UserList Syntax → Syntax`, with one auxiliary recursor for `UserList Syntax`), the
+authenticated autoParam over it, and an ordinary family whose constructor field is a saturated
+autoParam, stripped to Syntax. -/
 theorem nestedAutoParamWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (list b : Families.Block) (syn : Families.Nested.PublicBlock)
       (wrapper : Point),
       let xs : List Declaration := [.family b,.point wrapper,.nested syn,.family list]
       let wrapped : Expr := Families.apps (.const 9 [.succ .zero]) [.const 4 [],.const 5 []]
       Admits xs Γ ∧ StandardAxiomsOnly xs ∧ AxiomHypothesis V xs ∧
-      list.members.map (fun m => (m.former.index,m.former.name)) =
-        [(0,.str .anonymous "UserList")] ∧
+      let parameter : Expr := .sort (.succ (.param 0))
+      let listAt (i : Nat) : Expr := .app (.const 0 [.param 0]) (.bvar i)
+      list.members.map (fun m => (m.former.index,m.former.name,m.former.type,m.ctors.map (·.type))) =
+        [(0,.str .anonymous "UserList",.pi parameter parameter,
+          [.pi parameter (listAt 0),.pi parameter (.pi (.bvar 0) (.pi (listAt 1) (listAt 2)))])] ∧
       syn.original.members.map (fun m => (m.former.index,m.former.type,m.ctors.map (·.type))) =
         [(4,.sort (.succ .zero),[.const 4 [],
           .pi (.app (.const 0 [.zero]) (.const 4 [])) (.const 4 [])])] ∧
+      syn.auxiliary.length = 1 ∧
       wrapper = ⟨9,ConLeche.autoParamName,1,Reserved.autoParamType 4,
         .definition (Reserved.autoParamBody 4)⟩ ∧
       canonical xs 9 = some ConLeche.autoParamName ∧
@@ -163,8 +182,15 @@ theorem libraryWitness (V : Type _) [ConLeche.SetTheory V] :
       canonical h.declarations ofList.index = some ConLeche.stringOfListName ∧
       Γ.1.stringAddress ofList.index = some .ofList := by sorry
 
+/-- An axiom `P : Prop` and then an axiom of type `P`: the choice for `P` must allow the later one. -/
+theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
+    let P : Point := ⟨0,.str .anonymous "P",0,.sort .zero,.axiomDecl⟩
+    let h : Point := ⟨1,.str .anonymous "h",0,.const 0 [],.axiomDecl⟩
+    ∃ (Γ : Families.Context) (run : Admitted Γ), run.declarations = [.point h,.point P] ∧
+      AxiomHypothesis V run.declarations := by sorry
+
 /-- The empty family named False at `Prop` reaches canonical False; a theorem `False → False` and
-a definition follow. -/
+a definition `Prop : Sort 1` follow, and their records are in the translated history. -/
 theorem falseWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member) (thm dfn : Point),
       h.declarations = [.point dfn,.point thm,.family b] ∧ b.members = [m] ∧
@@ -173,6 +199,11 @@ theorem falseWitness (V : Type _) [ConLeche.SetTheory V] :
       thm.type = .pi (.const m.former.index []) (.const m.former.index []) ∧
       dfn.value = .definition (.sort .zero) ∧ dfn.type = .sort (.succ .zero) ∧
       StandardAxiomsOnly h.declarations ∧ AxiomHypothesis V h.declarations ∧
-      ConLeche.DeclaresFalse (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+      let C (c : ConLeche.ConstantInfo) := c ∈ ConLeche.constantsOf (translate h.declarations)
+      ConLeche.DeclaresFalse C ∧
+      (∃ cv : ConLeche.ConstantVal, C (.thmInfo cv) ∧ cv.name = thm.name ∧
+        cv.type = .forallE (.const ConLeche.falseName []) (.const ConLeche.falseName [])) ∧
+      ∃ (cv : ConLeche.ConstantVal) (v : ConLeche.Expr) (hint : ConLeche.ReducibilityHint),
+        C (.defnInfo cv v hint) ∧ cv.name = dfn.name ∧ cv.type = .sort (.succ .zero) ∧ v = .sort .zero := by sorry
 
 end VLean.TermAdmission
