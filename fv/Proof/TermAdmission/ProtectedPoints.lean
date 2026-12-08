@@ -1,3 +1,4 @@
+import Proof.TermAdmission.ReservedPointMatches
 import Proof.Families.ExampleTyping
 import Proof.Families.ExampleLevels
 import Proof.TermAdmission.Semantics
@@ -109,7 +110,7 @@ theorem witness (k : ConLeche.Name)
     · simp [NewNames]
     apply PointStep.admit (u := formerLevel f)
     · exact fun _ _ _ h => h.elim
-    · exact fun _ => matchKey
+    · exact fun _ => ReservedPointMatches.of_old matchKey
     · exact typeClosed
     · exact formed empty f
     · intro v hv
@@ -132,8 +133,9 @@ theorem witness (k : ConLeche.Name)
         (.inr ⟨rfl,rfl,rfl⟩) (sameLevels f) ⟨rfl,typeClosed.2.1⟩),.inl rfl⟩
     · intro _ h; contradiction
   refine ⟨w,_,⟨_,second⟩,rfl,rfl,rfl,rfl,?_,?_,0,.inr ⟨rfl,rfl⟩⟩
-  · change (if Reserved.pointMatches (canonical []) w then some k else none) = some k
-    simp [show Reserved.pointMatches (canonical []) w = true from matchKey]
+  · change (if Reserved.pointMatchesWithAutoParam (nestedBlocks []) (canonical []) w then some k else none) = some k
+    simp [show Reserved.pointMatchesWithAutoParam (nestedBlocks []) (canonical []) w = true from
+      ReservedPointMatches.of_old matchKey]
   · change (k == ConLeche.eagerReduceName) = decide (k = ConLeche.eagerReduceName)
     by_cases h : k = ConLeche.eagerReduceName <;> simp [h]
 

@@ -1,3 +1,4 @@
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.QuotientHistoryExample
 import Proof.TermAdmission.PublicAxiomCorollaries
 
@@ -151,7 +152,7 @@ private theorem soundStep : PointStep
 abbrev h6 : List Declaration := .point sound :: h4
 abbrev c6 : Context := publishPoint c4 sound
 
-theorem history : Admits h6 c6 := .point quotientHistory (by unfold NewNames; decide) soundStep
+theorem history : Admits h6 c6 := .point quotientHistory (by unfold NewNames; decide) soundStep.dispatch
 
 theorem covered : ∀ x ∈ h6, Covered x := by
   intro x mem

@@ -1,4 +1,5 @@
 /- Append the exact order class prefix to the arithmetic history. -/
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NatDivisionBoolPrefix
 import Proof.TermAdmission.NatOrderWitness
 import Proof.TermAdmission.NatLeWitness
@@ -48,15 +49,15 @@ abbrev casesContext := publishPoint leContext NatLeFamily.casesPoint
 
 theorem reachesCases : Admits casesPrior casesContext :=
   .point reachesLe (freshName (by decide))
-    (NatLeFamily.casesStepFor lePrior leSlots (freshIndex reachesLe (by decide)))
+    (VLean.Core.Admission.PointStep.dispatch (NatLeFamily.casesStepFor lePrior leSlots (freshIndex reachesLe (by decide))))
 
 abbrev ltPrior := .point NatLt.ltPoint :: casesPrior
 abbrev ltContext := publishPoint casesContext NatLt.ltPoint
 
 theorem reachesLt : Admits ltPrior ltContext :=
   .point reachesCases (freshName (by decide))
-    (NatLt.step ⟨.inl leSlots.nat,.inl leSlots.succ,.inl leSlots.le⟩
-      (freshIndex reachesCases (by decide)) (fun h => ((by decide : NatLt.ltPoint.name ∉ Reserved.protectedNames) h).elim))
+    (VLean.Core.Admission.PointStep.dispatch (NatLt.step ⟨.inl leSlots.nat,.inl leSlots.succ,.inl leSlots.le⟩
+      (freshIndex reachesCases (by decide)) (fun h => ((by decide : NatLt.ltPoint.name ∉ Reserved.protectedNames) h).elim)))
 
 theorem ltTy : ltContext.1.constType 70 0 NatLt.ltType 0 := .inr ⟨rfl,rfl,rfl⟩
 
@@ -90,7 +91,7 @@ theorem leProjMatched : Reserved.pointMatches (canonical leClassPrior) NatWitnes
 
 theorem reachesLeProj : Admits leProjPrior leProjContext :=
   .point reachesLeClass (freshName (by decide))
-    (NatWitnessLE.projStep leClassSlots (freshIndex reachesLeClass (by decide)) (fun _ => leProjMatched))
+    (VLean.Core.Admission.PointStep.dispatch (NatWitnessLE.projStep leClassSlots (freshIndex reachesLeClass (by decide)) (fun _ => leProjMatched)))
 
 theorem leInstMatched : Reserved.pointMatches (canonical leProjPrior) NatWitnessLE.instPoint = true := by decide
 
@@ -103,7 +104,7 @@ theorem leInstSlots : NatWitnessLE.InstSlots leProjContext := by
 
 theorem reachesLeInst : Admits leInstPrior leInstContext :=
   .point reachesLeProj (freshName (by decide))
-    (NatWitnessLE.instStep leInstSlots (freshIndex reachesLeProj (by decide)) (fun _ => leInstMatched))
+    (VLean.Core.Admission.PointStep.dispatch (NatWitnessLE.instStep leInstSlots (freshIndex reachesLeProj (by decide)) (fun _ => leInstMatched)))
 
 
 abbrev ltClassPrior : List Declaration := .family NatWitnessLT.block :: leInstPrior
@@ -135,7 +136,7 @@ theorem ltProjMatched : Reserved.pointMatches (canonical ltClassPrior) NatWitnes
 
 theorem reachesLtProj : Admits ltProjPrior ltProjContext :=
   .point reachesLtClass (freshName (by decide))
-    (NatWitnessLT.projStep ltClassSlots (freshIndex reachesLtClass (by decide)) (fun _ => ltProjMatched))
+    (VLean.Core.Admission.PointStep.dispatch (NatWitnessLT.projStep ltClassSlots (freshIndex reachesLtClass (by decide)) (fun _ => ltProjMatched)))
 
 theorem ltInstMatched : Reserved.pointMatches (canonical ltProjPrior) NatWitnessLT.instPoint = true := by decide
 
@@ -148,7 +149,7 @@ theorem ltInstSlots : NatWitnessLT.InstSlots ltProjContext := by
 
 theorem reachesLtInst : Admits ltInstPrior ltInstContext :=
   .point reachesLtProj (freshName (by decide))
-    (NatWitnessLT.instStep ltInstSlots (freshIndex reachesLtProj (by decide)) (fun _ => ltInstMatched))
+    (VLean.Core.Admission.PointStep.dispatch (NatWitnessLT.instStep ltInstSlots (freshIndex reachesLtProj (by decide)) (fun _ => ltInstMatched)))
 
 
 end VLean.TermAdmission.NatDivOrderPrefix

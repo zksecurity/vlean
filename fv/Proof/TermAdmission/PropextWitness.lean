@@ -1,3 +1,4 @@
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.QuotientSoundWitness
 import Proof.TermAdmission.PublicSoundnessBridge
 import Proof.Families.Equality
@@ -417,7 +418,7 @@ private theorem propextStep : PointStep
   · intro v bad; cases bad
 
 theorem history : Admits h8 c8 :=
-  .point familyHistory (by unfold NewNames; decide) propextStep
+  .point familyHistory (by unfold NewNames; decide) propextStep.dispatch
 
 theorem covered : ∀ x ∈ h8, Covered x := by
   intro x mem

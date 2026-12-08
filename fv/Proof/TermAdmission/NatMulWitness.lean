@@ -1,5 +1,6 @@
 /- An admitted Nat.mul history. Add and OfNat are the real exported
 dependencies, not axioms at their types. -/
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NatAddWitnessCompletion
 import Proof.TermAdmission.NatMulHelper
 
@@ -130,7 +131,7 @@ private theorem belowAtMatch : NatAddHelper.BelowSuccAt mulMatchContext :=
 
 theorem reachesHelper : Admits mulHelperPrior mulHelperContext :=
   .point reachesMatch (freshName (by decide))
-    (NatMulHelper.step mulHelperSlots belowAtMatch (freshIndex reachesMatch (by decide)))
+    (NatMulHelper.step mulHelperSlots belowAtMatch (freshIndex reachesMatch (by decide))).dispatch
 
 theorem mulAuthenticated : Reserved.pointMatches (canonical mulHelperPrior) mulPoint = true := by decide
 

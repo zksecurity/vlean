@@ -2,6 +2,7 @@
 Quot, Quot.mk, Quot.lift and Quot.ind occupy slots 3 to 6, and a definition at
 slot 7 is checked through Quot.ind. The template typing below is the one in
 QuotientTyping with Quot and Quot.mk read at slots 3 and 4. -/
+import Proof.TermAdmission.PointStepLift
 import Proof.CoreSoundness.FamilyEmbedding
 import Spec.TermAdmission.QuotientDeclarations
 import Proof.TermAdmission.ReservedEquality
@@ -758,7 +759,7 @@ private theorem byIndStep : PointStep
     exact ⟨⟨rfl,rfl,by decide⟩,_,checkBody,bodyConverts⟩
   · intro v bad; cases bad
 
-theorem history : Admits h5 c5 := .point quotientHistory (by unfold NewNames; decide) byIndStep
+theorem history : Admits h5 c5 := .point quotientHistory (by unfold NewNames; decide) byIndStep.dispatch
 
 /-- Quot.ind fires on the constructor and beta yields Eq.refl at the representative. -/
 theorem reduces : Core.Red c5.1 c5.2 body reflexivity := by

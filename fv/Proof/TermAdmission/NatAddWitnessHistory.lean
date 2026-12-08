@@ -1,3 +1,4 @@
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NatAddWitnessPrefix
 import Proof.TermAdmission.NatAddWitnessBelow
 import Proof.TermAdmission.NatAddWitnessCases
@@ -38,7 +39,7 @@ abbrev belowPrior : List Declaration := .point NatAddBelow.point :: pprodPrior
 abbrev belowContext : Context := publishPoint pprodContext NatAddBelow.point
 
 theorem reachesBelow : Admits belowPrior belowContext :=
-  .point reachesPProd (freshName (by decide)) (NatAddBelow.step belowSlots (freshIndex reachesPProd (by decide)))
+  .point reachesPProd (freshName (by decide)) (NatAddBelow.step belowSlots (freshIndex reachesPProd (by decide))).dispatch
 
 theorem belowCanonical : canonical belowPrior NatAddBelow.point.index = some NatAddBelow.point.name := by decide
 
@@ -55,14 +56,14 @@ abbrev casesContext : Context := publishPoint belowContext casesPoint
 
 theorem reachesCases : Admits casesPrior casesContext :=
   .point reachesBelow (freshName (by decide)) (casesStepFor belowPrior natSlotsBelow
-    (freshIndex reachesBelow (by decide)))
+    (freshIndex reachesBelow (by decide))).dispatch
 
 abbrev matchPrior : List Declaration := .point matchPoint :: casesPrior
 abbrev matchContext : Context := publishPoint casesContext matchPoint
 
 theorem reachesMatch : Admits matchPrior matchContext :=
   .point reachesCases (freshName (by decide)) (matchStepFor casesPrior (natSlotsBelow.point casesPoint)
-    (casesAfter belowContext) (freshIndex reachesCases (by decide)))
+    (casesAfter belowContext) (freshIndex reachesCases (by decide))).dispatch
 
 theorem casesCanonical : canonical matchPrior casesPoint.index = some casesPoint.name := by decide
 theorem matchCanonical : canonical matchPrior matchPoint.index = some matchPoint.name := by decide

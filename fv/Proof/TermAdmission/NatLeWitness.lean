@@ -1,4 +1,5 @@
 /- The exact Nat.le family at slots 65 to 68 admitted after the canonical Nat block at 0 to 3. -/
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NatLeFamily
 import Proof.TermAdmission.NatLeCasesOn
 import Proof.TermAdmission.NatBleWitnessBool
@@ -93,7 +94,7 @@ theorem leSlots : NatLeFamily.Slots leContext :=
 
 theorem reachesCases : Admits casesPrior casesContext :=
   .point reachesLe (freshName (by decide))
-    (NatLeFamily.casesStepFor lePrior leSlots (freshIndex reachesLe (by decide)))
+    (NatLeFamily.casesStepFor lePrior leSlots (freshIndex reachesLe (by decide))).dispatch
 
 
 theorem casesCovered : ∀ d ∈ casesPrior, Covered d := by

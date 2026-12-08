@@ -1,5 +1,6 @@
 /- A source history that reaches the exact exported Nat.pow point, reusing
 the authenticated product and numeral histories. -/
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NatPowPoint
 import Proof.TermAdmission.NatMulWitness
 import Proof.TermAdmission.NatBeqWitnessUnit
@@ -47,7 +48,7 @@ private theorem matchSlots : NatPredMatch.Slots unitCtorContext :=
 
 theorem reachesMatch : Admits matchPrior matchContext :=
   .point reachesUnitCtor (freshName (by decide))
-    (NatPredMatch.matchStepFor _ matchSlots (freshIndex reachesUnitCtor (by decide)))
+    (NatPredMatch.matchStepFor _ matchSlots (freshIndex reachesUnitCtor (by decide))).dispatch
 
 private theorem matchNumerals : NatWitnessOfNat.NumeralSlots matchContext :=
   ⟨unitNumerals.basis.point (by decide),.inl unitNumerals.projTypeAt,.inl unitNumerals.instTypeAt,
@@ -78,7 +79,7 @@ private theorem belowSucc : NatPowHelper.BelowSuccAt matchContext := by
 
 theorem reachesHelper : Admits helperPrior helperContext :=
   .point reachesMatch (freshName (by decide))
-    (NatPowHelper.step helperSlots belowSucc (freshIndex reachesMatch (by decide)))
+    (NatPowHelper.step helperSlots belowSucc (freshIndex reachesMatch (by decide))).dispatch
 
 theorem powAuthenticated :
     Reserved.pointMatches (canonical helperPrior) NatPowPoint.point = true := by decide
@@ -87,7 +88,7 @@ theorem reachesPow : Admits powPrior powContext :=
   .point reachesHelper (freshName (by decide))
     (NatPowPoint.step (matchNumerals.basis.nat.point NatPowHelper.point)
       (.inl (keepMulType (keepBrecType (.inr ⟨rfl,rfl,rfl⟩)))) (.inr ⟨rfl,rfl,rfl⟩)
-      powAuthenticated (freshIndex reachesHelper (by decide)))
+      powAuthenticated (freshIndex reachesHelper (by decide))).dispatch
 
 theorem powCanonical : canonical powPrior 44 = some ConLeche.natPowName := by decide
 

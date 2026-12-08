@@ -1,5 +1,6 @@
 /- A concrete admitted history of the exact String.ofList identity and the
    four literal rules for a Unicode entry. -/
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.StringWitnessMapPrefix
 import Proof.TermAdmission.StringWitnessSuffix
 import Proof.TermAdmission.StringWitnessFlatMap
@@ -90,7 +91,7 @@ theorem reachesOfList : Admits finalPrior finalContext := by
       by have := encoded.utf8; keepWitnessRead,.inr ⟨rfl,rfl,rfl⟩⟩
   -- String.ofList uses the authenticated match explicitly.
   exact .point reachesProof (NatAddWitness.freshName (by decide))
-    (StringWitness.ofListStep s (NatAddWitness.freshIndex reachesProof (by decide)) (by decide))
+    (VLean.Core.Admission.PointStep.dispatch (StringWitness.ofListStep s (NatAddWitness.freshIndex reachesProof (by decide)) (by decide)))
 
 theorem names : canonical finalPrior 202 = some ConLeche.stringName ∧
     canonical finalPrior 208 = some ConLeche.stringOfListName := by decide

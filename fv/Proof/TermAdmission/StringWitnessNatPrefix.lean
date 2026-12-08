@@ -1,5 +1,6 @@
 /- A common exact arithmetic prefix for the character and string export.
    Multiplication reads the addition slot of the division witness. -/
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NatWitnessXorAssembly
 import Proof.TermAdmission.NatPowWitness
 
@@ -80,8 +81,8 @@ theorem reachesMulHelper : Admits mulHelperPrior mulHelperContext := by
     ⟨by readAddHelper,by have := matchMulTy; keepWitnessRead,by have := addTy; keepWitnessRead,
       numeralTyped num rfl rfl rfl 0 (by unfold natBounded; decide)⟩
   have red := NatAddWitness.helperBelowSucc (G := xorContext) (by readRec) (by readBelow)
-  refine .point r (freshName (by decide)) (.admit (freshIndex r (by decide)) (fun _ => by decide)
-    ⟨rfl,rfl,by decide⟩ L (NatAddHelper.formed slots.basis) ?_ (fun _ h => nomatch h))
+  refine .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (.admit (freshIndex r (by decide)) (fun _ => by decide)
+    ⟨rfl,rfl,by decide⟩ L (NatAddHelper.formed slots.basis) ?_ (fun _ h => nomatch h)))
   intro w h
   obtain rfl := Option.some.inj h
   exact ⟨⟨rfl,rfl,by decide⟩,_,NatMulHelper.checkedBodyAt slots red,.inl rfl⟩
@@ -89,8 +90,8 @@ theorem reachesMulHelper : Admits mulHelperPrior mulHelperContext := by
 theorem reachesMul : Admits mulPrior mulContext := by
   let r := reachesMulHelper
   have nat : NatAddWitnessCases.NatSlots mulHelperContext := by readWitnessNat
-  refine .point r (freshName (by decide)) (.admit (freshIndex r (by decide)) (fun _ => by decide)
-    ⟨rfl,rfl,by decide⟩ L (NatAddPoint.formed nat) ?_ (fun _ h => nomatch h))
+  refine .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (.admit (freshIndex r (by decide)) (fun _ => by decide)
+    ⟨rfl,rfl,by decide⟩ L (NatAddPoint.formed nat) ?_ (fun _ h => nomatch h)))
   intro w h
   obtain rfl := Option.some.inj h
   exact ⟨⟨rfl,rfl,by decide⟩,_,NatAddPoint.checkedBinaryBrec nat
@@ -111,13 +112,13 @@ theorem reachesPowHelper : Admits powHelperPrior powHelperContext := by
   have below : NatPowHelper.BelowSuccAt mulContext :=
     ⟨NatAddGo.residualAt L L NatPowHelper.motive NatPowHelper.predecessor,rfl,
       NatAddGo.belowSuccFvar bs rs L L NatAddWitness.belowLevelOne (p := NatPowHelper.motive) rfl 1 N⟩
-  exact .point r (freshName (by decide)) (NatPowHelper.step powSlots below (freshIndex r (by decide)))
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatPowHelper.step powSlots below (freshIndex r (by decide))))
 
 theorem reachesPow : Admits powPrior powContext := by
   let r := reachesPowHelper
-  exact .point r (freshName (by decide)) (NatPowPoint.step (by readWitnessNat)
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatPowPoint.step (by readWitnessNat)
     (by have := brecTy; keepWitnessRead) (.inr ⟨rfl,rfl,rfl⟩)
-    (by decide) (freshIndex r (by decide)))
+    (by decide) (freshIndex r (by decide))))
 
 theorem mulPowNames : canonical powPrior 35 = some ConLeche.natMulName ∧
     canonical powPrior 44 = some ConLeche.natPowName := by decide

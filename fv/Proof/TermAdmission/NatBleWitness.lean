@@ -1,5 +1,6 @@
 /- Assembly of an admitted Nat.ble history and a literal result. Bool sits at slots 15 to 18,
 then Nat.ble.match_1, Nat.ble._f and Nat.ble at 19, 20 and 21. -/
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NatBleWitnessBool
 import Proof.TermAdmission.NatBleWitnessMatch
 import Proof.TermAdmission.NatBleWitnessHelper
@@ -49,7 +50,7 @@ theorem casesBool : boolContext.1.constType 11 1 NatAddWitnessCases.casesType 0 
 
 theorem reachesBleMatch : Admits matchBlePrior matchBleContext :=
   .point (reachesBool goStep) (freshName (by decide))
-    (NatBleMatch.matchStepFor boolPrior natBool casesBool (freshIndex (reachesBool goStep) (by decide)))
+    (NatBleMatch.matchStepFor boolPrior natBool casesBool (freshIndex (reachesBool goStep) (by decide))).dispatch
 
 theorem boolFormerType : boolContext.1.constType 15 0 (.sort (.succ .zero)) 0 :=
   .inr ⟨⟨(BoolWitness.exampleMember true).former,.former 0,0⟩,by rw [boolBlockEntries]; exact .head _,rfl,rfl,rfl⟩
@@ -94,7 +95,7 @@ theorem helperBelowSucc : NatBleHelper.BelowSuccAt matchBleContext :=
 
 theorem reachesBleHelper : Admits helperBlePrior helperBleContext :=
   .point reachesBleMatch (freshName (by decide))
-    (NatBleHelper.step helperSlots helperBelowSucc (freshIndex reachesBleMatch (by decide)))
+    (NatBleHelper.step helperSlots helperBelowSucc (freshIndex reachesBleMatch (by decide))).dispatch
 
 theorem bleAuthenticated :
     Reserved.pointMatches (canonical helperBlePrior) NatBlePoint.blePoint = true := by decide
@@ -107,7 +108,7 @@ theorem bleSlots : NatBlePoint.Slots helperBleContext :=
 
 theorem reachesBle : Admits blePrior bleContext :=
   .point reachesBleHelper (freshName (by decide))
-    (NatBlePoint.step bleSlots bleAuthenticated (freshIndex reachesBleHelper (by decide)))
+    (NatBlePoint.step bleSlots bleAuthenticated (freshIndex reachesBleHelper (by decide))).dispatch
 
 section Results
 open Core.Recursive (baseFull)

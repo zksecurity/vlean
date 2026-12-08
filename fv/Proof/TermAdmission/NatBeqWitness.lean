@@ -1,6 +1,7 @@
 /- Assembly of an admitted Nat.beq history and literal results. After the Bool block at slots 15
 to 18 come Unit and Unit.unit at 22 and 23, then Nat.beq.match_1, Nat.beq._f and Nat.beq at 24,
 25 and 26. -/
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NatBleWitness
 import Proof.TermAdmission.NatBeqWitnessUnit
 import Proof.TermAdmission.NatBeqWitnessMatch
@@ -45,7 +46,7 @@ theorem natUnit : NatAddWitnessCases.NatSlots unitCtorContext :=
 theorem reachesBeqMatch : Admits matchBeqPrior matchBeqContext :=
   .point reachesUnitCtor (freshName (by decide))
     (NatBeqMatch.matchStepFor unitCtorPrior natUnit (NatBeqUnit.unitSlots boolContext) (.inl (.inl casesBool))
-      (freshIndex reachesUnitCtor (by decide)))
+      (freshIndex reachesUnitCtor (by decide))).dispatch
 
 
 theorem beqRecFacts : RecFacts matchBeqContext :=
@@ -76,7 +77,7 @@ theorem helperBelowSucc : NatBleHelper.BelowSuccAt matchBeqContext :=
 
 theorem reachesBeqHelper : Admits helperBeqPrior helperBeqContext :=
   .point reachesBeqMatch (freshName (by decide))
-    (NatBeqHelper.step helperSlots helperBelowSucc (freshIndex reachesBeqMatch (by decide)))
+    (NatBeqHelper.step helperSlots helperBelowSucc (freshIndex reachesBeqMatch (by decide))).dispatch
 
 theorem beqAuthenticated :
     Reserved.pointMatches (canonical helperBeqPrior) NatBeqPoint.beqPoint = true := by decide
@@ -89,7 +90,7 @@ theorem beqSlots : NatBeqPoint.Slots helperBeqContext :=
 
 theorem reachesBeq : Admits beqPrior beqContext :=
   .point reachesBeqHelper (freshName (by decide))
-    (NatBeqPoint.step beqSlots beqAuthenticated (freshIndex reachesBeqHelper (by decide)))
+    (NatBeqPoint.step beqSlots beqAuthenticated (freshIndex reachesBeqHelper (by decide))).dispatch
 
 
 section Results

@@ -1,5 +1,6 @@
 /- A common admitted history containing both division and modulus.
    Later certificate-backed operations use both exported definitions. -/
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NatCertificateWitnesses
 
 set_option autoImplicit false
@@ -174,37 +175,37 @@ abbrev modContext := publishPoint modMatchContext NatModuloPoint.point
 
 theorem reachesModHelper : Admits modHelperPrior modHelperContext := by
   have r := divAdmitted
-  exact .point r (freshName (by decide)) (NatDivHelper.modStep modHelperReads
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatDivHelper.modStep modHelperReads
     (freshIndex r (by decide))
-    (fun h => ((by decide : NatDivHelper.modPoint.name ∉ Reserved.protectedNames) h).elim))
+    (fun h => ((by decide : NatDivHelper.modPoint.name ∉ Reserved.protectedNames) h).elim)))
 
 private theorem modHelperNat : NatAddWitnessCases.NatSlots modHelperContext := divNat.point NatDivHelper.modPoint
 
 theorem reachesModGo : Admits modGoPrior modGoContext := by
   have r := reachesModHelper
-  exact .point r (freshName (by decide)) (NatDivGo.modStep (bl := 21)
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatDivGo.modStep (bl := 21)
     ⟨modHelperNat,by orderReads,numeralTyped (by numeralReads modHelperNat) rfl rfl rfl 0 (by unfold natBounded; decide),
       .inr ⟨rfl,rfl,rfl⟩,.inl matchBrec⟩ (freshIndex r (by decide))
-    (fun h => ((by decide : NatDivGo.modPoint.name ∉ Reserved.protectedNames) h).elim))
+    (fun h => ((by decide : NatDivGo.modPoint.name ∉ Reserved.protectedNames) h).elim)))
 
 theorem reachesModCore : Admits modCorePrior modCoreContext := by
   have r := reachesModGo
   have n := modHelperNat.point NatDivGo.modPoint
   have succ : NatDivTheoremPrefix.ltContext.1.constType 188 0 NatDivPoint.ltSuccType 0 := .inr ⟨rfl,rfl,rfl⟩
   have decLt : NatDivDeciderPrefix.decLtContext.1.constType 178 0 NatDec.decLtType 0 := .inr ⟨rfl,rfl,rfl⟩
-  exact .point r (freshName (by decide)) (NatDivPoint.modCoreStep (bl := 21)
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatDivPoint.modCoreStep (bl := 21)
     ⟨n,by orderReads,numeralTyped (by numeralReads n) rfl rfl rfl 0 (by unfold natBounded; decide),
       .inl (.inl matchCond),.inl (.inl matchNot),.inr ⟨rfl,rfl,rfl⟩,by keepRead,by keepRead⟩
     (freshIndex r (by decide))
-    (fun h => ((by decide : NatDivPoint.modCore.name ∉ Reserved.protectedNames) h).elim))
+    (fun h => ((by decide : NatDivPoint.modCore.name ∉ Reserved.protectedNames) h).elim)))
 
 theorem reachesIte : Admits itePrior iteContext := by
   have r := reachesModCore
   have h := NatDivTheoremPrefix.fuelSupportAt.order.dec.decF
-  exact .point r (freshName (by decide)) (NatModuloBranch.iteStep
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatModuloBranch.iteStep
     ⟨by keepRead,by have := matchNot; keepRead,by have := matchCond; keepRead⟩
     (freshIndex r (by decide))
-    (fun h => ((by decide : NatModuloBranch.itePoint.name ∉ Reserved.protectedNames) h).elim))
+    (fun h => ((by decide : NatModuloBranch.itePoint.name ∉ Reserved.protectedNames) h).elim)))
 
 private theorem eqType : NatDivTheoremPrefix.eqContext.1.constType 170 1 QuotientPackage.eqType 0 :=
   .inr ⟨_,.head _,rfl,rfl,rfl⟩
@@ -213,9 +214,9 @@ private theorem eqRefl : NatDivTheoremPrefix.eqContext.1.constType 171 1 (NatDiv
 
 theorem reachesNamed : Admits namedPrior namedContext := by
   have r := reachesIte
-  exact .point r (freshName (by decide)) (NatModuloNamedPattern.step
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatModuloNamedPattern.step
     (by have := eqType; keepRead) (freshIndex r (by decide))
-    (fun h => ((by decide : NatModuloNamedPattern.point.name ∉ Reserved.protectedNames) h).elim))
+    (fun h => ((by decide : NatModuloNamedPattern.point.name ∉ Reserved.protectedNames) h).elim)))
 
 private theorem namedRec : NatAddGo.RecFacts namedContext := by
   let r := divReads.recf
@@ -229,22 +230,22 @@ theorem reachesModMatch : Admits modMatchPrior modMatchContext := by
   have r := reachesNamed
   have caseTy := NatAddWitnessCases.casesAfter NatAddWitness.belowContext
   have num : NatWitnessOfNat.NumeralSlots namedContext := by numeralReads namedRec.nat
-  exact .point r (freshName (by decide)) (NatModuloMatch.step
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatModuloMatch.step
     ⟨namedRec.nat,namedRec,num,numeralTyped num rfl rfl rfl 0 (by unfold natBounded; decide),
       by have := eqType; keepRead,by have := eqRefl; keepRead,by keepRead,
       ⟨.inr ⟨rfl,rfl,rfl⟩,.inr ⟨rfl,rfl⟩,rfl,rfl⟩,rfl,rfl⟩
     (freshIndex r (by decide))
-    (fun h => ((by decide : NatModuloMatch.point.name ∉ Reserved.protectedNames) h).elim))
+    (fun h => ((by decide : NatModuloMatch.point.name ∉ Reserved.protectedNames) h).elim)))
 
 theorem reachesMod : Admits modPrior modContext := by
   have r := reachesModMatch
   have n := namedRec.nat.point NatModuloMatch.point
   have ite : iteContext.1.constType 132 1 NatModuloBranch.iteType 0 := .inr ⟨rfl,rfl,rfl⟩
   have core : modCoreContext.1.constType 136 0 NatDivPoint.divType 0 := .inr ⟨rfl,rfl,rfl⟩
-  exact .point r (freshName (by decide)) (NatModuloPoint.step (prior := modMatchPrior)
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatModuloPoint.step (prior := modMatchPrior)
     ⟨n,by orderReads,numeralTyped (by numeralReads n) rfl rfl rfl 0 (by unfold natBounded; decide),
       by have := eqType; keepRead,by keepRead,by keepRead,.inr ⟨rfl,rfl,rfl⟩,rfl,rfl⟩
-    (freshIndex r (by decide)) (by decide))
+    (freshIndex r (by decide)) (by decide)))
 
 private local instance (d : Declaration) : Decidable (Covered d) := by
   cases d <;> unfold Covered <;> infer_instance

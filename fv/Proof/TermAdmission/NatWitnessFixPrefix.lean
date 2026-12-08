@@ -1,5 +1,6 @@
 /- The admitted prelude through the theorem dependencies of Nat.fix.go.
    The witness copies proof types, not proof terms, at theorem addresses. -/
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NatWitnessDeciderPrefix
 import Proof.TermAdmission.NatWitnessFixProofs
 import Proof.TermAdmission.NatWitnessGcd
@@ -45,7 +46,7 @@ theorem pairRec : pairContext.1.constType 232 3 PSigmaBlock.recTy 0 :=
 
 theorem reachesCases : Admits casesPrior casesContext :=
   .point reachesPair (freshName (by decide))
-    (PSigmaCasesOn.casesStepFor pairPrior pairFormer pairCtor pairRec (freshIndex reachesPair (by decide)))
+    (VLean.Core.Admission.PointStep.dispatch (PSigmaCasesOn.casesStepFor pairPrior pairFormer pairCtor pairRec (freshIndex reachesPair (by decide))))
 
 scoped macro "orderReads" : tactic => `(tactic|
   (let s := NatDivTheoremPrefix.fuelSupportAt.order
@@ -124,9 +125,9 @@ abbrev zeroProxyContext := publishPoint casesContext zeroProxy
 theorem reachesZeroProxy : Admits zeroProxyPrior zeroProxyContext := by
   let r := reachesCases
   have slots : NatWitnessFixProofs.Slots casesContext := by fixReads casesContext
-  exact .point r (freshName (by decide)) (WitnessTheoremProxy.assumptionStep
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (WitnessTheoremProxy.assumptionStep
     (freshIndex r (by decide)) ⟨rfl,rfl,by decide⟩ (NatWitnessFixProofs.zeroFormed slots)
-    (fun h => ((by decide : zeroProxy.name ∉ Reserved.protectedNames) h).elim))
+    (fun h => ((by decide : zeroProxy.name ∉ Reserved.protectedNames) h).elim)))
 
 abbrev zeroProofPrior := .point zeroProof :: zeroProxyPrior
 abbrev zeroProofContext := publishPoint zeroProxyContext zeroProof
@@ -134,9 +135,9 @@ abbrev zeroProofContext := publishPoint zeroProxyContext zeroProof
 theorem reachesZeroProof : Admits zeroProofPrior zeroProofContext := by
   let r := reachesZeroProxy
   have slots : NatWitnessFixProofs.Slots zeroProxyContext := by fixReads zeroProxyContext
-  exact .point r (freshName (by decide)) (WitnessTheoremProxy.theoremStep
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (WitnessTheoremProxy.theoremStep
     (freshIndex r (by decide)) ⟨rfl,rfl,by decide⟩ (NatWitnessFixProofs.zeroFormed slots) rfl (.inr ⟨rfl,rfl,rfl⟩) NatWitnessFixProofs.zeroLevels ⟨rfl,rfl,by decide⟩
-    (fun h => ((by decide : zeroProof.name ∉ Reserved.protectedNames) h).elim))
+    (fun h => ((by decide : zeroProof.name ∉ Reserved.protectedNames) h).elim)))
 
 abbrev stepProxyPrior := .point stepProxy :: zeroProofPrior
 abbrev stepProxyContext := publishPoint zeroProofContext stepProxy
@@ -144,9 +145,9 @@ abbrev stepProxyContext := publishPoint zeroProofContext stepProxy
 theorem reachesStepProxy : Admits stepProxyPrior stepProxyContext := by
   let r := reachesZeroProof
   have slots : NatWitnessFixProofs.Slots zeroProofContext := by fixReads zeroProofContext
-  exact .point r (freshName (by decide)) (WitnessTheoremProxy.assumptionStep
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (WitnessTheoremProxy.assumptionStep
     (freshIndex r (by decide)) ⟨rfl,rfl,by decide⟩ (NatWitnessFixProofs.stepFormed slots)
-    (fun h => ((by decide : stepProxy.name ∉ Reserved.protectedNames) h).elim))
+    (fun h => ((by decide : stepProxy.name ∉ Reserved.protectedNames) h).elim)))
 
 abbrev stepProofPrior := .point stepProof :: stepProxyPrior
 abbrev stepProofContext := publishPoint stepProxyContext stepProof
@@ -154,9 +155,9 @@ abbrev stepProofContext := publishPoint stepProxyContext stepProof
 theorem reachesStepProof : Admits stepProofPrior stepProofContext := by
   let r := reachesStepProxy
   have slots : NatWitnessFixProofs.Slots stepProxyContext := by fixReads stepProxyContext
-  exact .point r (freshName (by decide)) (WitnessTheoremProxy.theoremStep
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (WitnessTheoremProxy.theoremStep
     (freshIndex r (by decide)) ⟨rfl,rfl,by decide⟩ (NatWitnessFixProofs.stepFormed slots) rfl (.inr ⟨rfl,rfl,rfl⟩) NatWitnessFixProofs.stepLevels ⟨rfl,rfl,by decide⟩
-    (fun h => ((by decide : stepProof.name ∉ Reserved.protectedNames) h).elim))
+    (fun h => ((by decide : stepProof.name ∉ Reserved.protectedNames) h).elim)))
 
 abbrev startProxyPrior := .point startProxy :: stepProofPrior
 abbrev startProxyContext := publishPoint stepProofContext startProxy
@@ -164,9 +165,9 @@ abbrev startProxyContext := publishPoint stepProofContext startProxy
 theorem reachesStartProxy : Admits startProxyPrior startProxyContext := by
   let r := reachesStepProof
   have slots : NatWitnessFixProofs.Slots stepProofContext := by fixReads stepProofContext
-  exact .point r (freshName (by decide)) (WitnessTheoremProxy.assumptionStep
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (WitnessTheoremProxy.assumptionStep
     (freshIndex r (by decide)) ⟨rfl,rfl,by decide⟩ (NatWitnessFixProofs.startFormed slots)
-    (fun h => ((by decide : startProxy.name ∉ Reserved.protectedNames) h).elim))
+    (fun h => ((by decide : startProxy.name ∉ Reserved.protectedNames) h).elim)))
 
 abbrev startProofPrior := .point startProof :: startProxyPrior
 abbrev startProofContext := publishPoint startProxyContext startProof
@@ -174,9 +175,9 @@ abbrev startProofContext := publishPoint startProxyContext startProof
 theorem reachesStartProof : Admits startProofPrior startProofContext := by
   let r := reachesStartProxy
   have slots : NatWitnessFixProofs.Slots startProxyContext := by fixReads startProxyContext
-  exact .point r (freshName (by decide)) (WitnessTheoremProxy.theoremStep
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (WitnessTheoremProxy.theoremStep
     (freshIndex r (by decide)) ⟨rfl,rfl,by decide⟩ (NatWitnessFixProofs.startFormed slots) rfl (.inr ⟨rfl,rfl,rfl⟩) NatWitnessFixProofs.startLevels ⟨rfl,rfl,by decide⟩
-    (fun h => ((by decide : startProof.name ∉ Reserved.protectedNames) h).elim))
+    (fun h => ((by decide : startProof.name ∉ Reserved.protectedNames) h).elim)))
 
 theorem finalReads : NatWitnessFixProofs.Slots startProofContext := by fixReads startProofContext
 
@@ -205,15 +206,15 @@ theorem reachesGo : Admits goPrior goContext := by
   have slots : NatWitnessFixGo.Slots startProofContext :=
     ⟨finalReads.basis,by have := falseElimTy; keepRead,by have := zeroProofTy; keepRead,
       by have := stepProofTy; keepRead⟩
-  exact .point r (freshName (by decide)) (NatWitnessFixGo.goStep slots (freshIndex r (by decide))
-    (fun h => ((by decide : NatWitnessFixGo.goPoint.name ∉ Reserved.protectedNames) h).elim))
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatWitnessFixGo.goStep slots (freshIndex r (by decide))
+    (fun h => ((by decide : NatWitnessFixGo.goPoint.name ∉ Reserved.protectedNames) h).elim)))
 
 theorem reachesFix : Admits fixPrior fixContext := by
   let r := reachesGo
   have slots : NatWitnessFixPoint.Slots goContext :=
     ⟨by fixReads goContext,.inr ⟨rfl,rfl,rfl⟩,.inl startProofTy⟩
-  exact .point r (freshName (by decide)) (NatWitnessFixPoint.step slots (freshIndex r (by decide))
-    (fun h => ((by decide : NatWitnessFixPoint.point.name ∉ Reserved.protectedNames) h).elim))
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatWitnessFixPoint.step slots (freshIndex r (by decide))
+    (fun h => ((by decide : NatWitnessFixPoint.point.name ∉ Reserved.protectedNames) h).elim)))
 
 theorem fixNames : canonical fixPrior 242 = some NatWitnessFixGo.goPoint.name ∧
     canonical fixPrior 243 = some NatWitnessFixPoint.point.name := by decide
@@ -326,28 +327,28 @@ abbrev gcdContext := publishPoint gcdWorkerContext NatWitnessGcd.point
 theorem reachesGcdProxy : Admits gcdProxyPrior gcdProxyContext := by
   let r := reachesFix
   have slots : NatWitnessPairRecursion.Slots fixContext := by readRecursion fixContext
-  exact .point r (freshName (by decide)) (WitnessTheoremProxy.assumptionStep
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (WitnessTheoremProxy.assumptionStep
     (freshIndex r (by decide)) ⟨rfl,rfl,by decide⟩ (proofFormed slots false)
-    (fun h => ((by decide : (proxyPoint false).name ∉ Reserved.protectedNames) h).elim))
+    (fun h => ((by decide : (proxyPoint false).name ∉ Reserved.protectedNames) h).elim)))
 
 theorem reachesGcdProof : Admits gcdProofPrior gcdProofContext := by
   let r := reachesGcdProxy
   have slots : NatWitnessPairRecursion.Slots gcdProxyContext := by readRecursion gcdProxyContext
-  exact .point r (freshName (by decide)) (WitnessTheoremProxy.theoremStep
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (WitnessTheoremProxy.theoremStep
     (freshIndex r (by decide)) ⟨rfl,rfl,by decide⟩ (proofFormed slots false) rfl (.inr ⟨rfl,rfl,rfl⟩)
     (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl,by decide⟩
-    (fun h => ((by decide : (proofPoint false).name ∉ Reserved.protectedNames) h).elim))
+    (fun h => ((by decide : (proofPoint false).name ∉ Reserved.protectedNames) h).elim)))
 
 theorem reachesGcdWorker : Admits gcdWorkerPrior gcdWorkerContext := by
   let r := reachesGcdProof
   have slots : NatWitnessGcd.Slots gcdProofContext := ⟨by readRecursion gcdProofContext,.inr ⟨rfl,rfl,rfl⟩⟩
-  exact .point r (freshName (by decide)) (NatWitnessGcd.unaryStep slots (freshIndex r (by decide))
-    (fun _ => by decide))
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatWitnessGcd.unaryStep slots (freshIndex r (by decide))
+    (fun _ => by decide)))
 
 theorem reachesGcd : Admits gcdPrior gcdContext := by
   let r := reachesGcdWorker
-  exact .point r (freshName (by decide)) (NatWitnessGcd.step (by readPair) (.inr ⟨rfl,rfl,rfl⟩)
-    (freshIndex r (by decide)) (fun _ => by decide))
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatWitnessGcd.step (by readPair) (.inr ⟨rfl,rfl,rfl⟩)
+    (freshIndex r (by decide)) (fun _ => by decide)))
 
 theorem gcdName : canonical gcdPrior 247 = some ConLeche.natGcdName := by decide
 theorem gcdCovered : ∀ d ∈ gcdPrior, ArithmeticCovered d := by decide
@@ -368,17 +369,17 @@ abbrev lorContext := publishPoint landContext (NatWitnessLogic.logic true)
 theorem reachesBitProxy : Admits bitProxyPrior bitProxyContext := by
   let r := reachesGcd
   have slots : NatWitnessPairRecursion.Slots gcdContext := by readRecursion gcdContext
-  exact .point r (freshName (by decide)) (WitnessTheoremProxy.assumptionStep
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (WitnessTheoremProxy.assumptionStep
     (freshIndex r (by decide)) ⟨rfl,rfl,by decide⟩ (proofFormed slots true)
-    (fun h => ((by decide : (proxyPoint true).name ∉ Reserved.protectedNames) h).elim))
+    (fun h => ((by decide : (proxyPoint true).name ∉ Reserved.protectedNames) h).elim)))
 
 theorem reachesBitProof : Admits bitProofPrior bitProofContext := by
   let r := reachesBitProxy
   have slots : NatWitnessPairRecursion.Slots bitProxyContext := by readRecursion bitProxyContext
-  exact .point r (freshName (by decide)) (WitnessTheoremProxy.theoremStep
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (WitnessTheoremProxy.theoremStep
     (freshIndex r (by decide)) ⟨rfl,rfl,by decide⟩ (proofFormed slots true) rfl (.inr ⟨rfl,rfl,rfl⟩)
     (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl,by decide⟩
-    (fun h => ((by decide : (proofPoint true).name ∉ Reserved.protectedNames) h).elim))
+    (fun h => ((by decide : (proofPoint true).name ∉ Reserved.protectedNames) h).elim)))
 
 private theorem bitSlots : NatWitnessBitwise.Slots bitProofContext := by
   have recs : NatWitnessPairRecursion.Slots bitProofContext := by readRecursion bitProofContext
@@ -405,29 +406,29 @@ private theorem bitSlots : NatWitnessBitwise.Slots bitProofContext := by
 
 theorem reachesBitWorker : Admits bitWorkerPrior bitWorkerContext := by
   let r := reachesBitProof
-  exact .point r (freshName (by decide)) (NatWitnessBitwise.unaryStep bitSlots (freshIndex r (by decide))
-    (fun _ => by decide))
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatWitnessBitwise.unaryStep bitSlots (freshIndex r (by decide))
+    (fun _ => by decide)))
 
 theorem reachesBit : Admits bitPrior bitContext := by
   let r := reachesBitWorker
-  exact .point r (freshName (by decide)) (NatWitnessLogic.bitwiseStep (by readPair) (.inl bitSlots.bool)
-    (.inr ⟨rfl,rfl,rfl⟩) (freshIndex r (by decide)) (fun _ => by decide))
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatWitnessLogic.bitwiseStep (by readPair) (.inl bitSlots.bool)
+    (.inr ⟨rfl,rfl,rfl⟩) (freshIndex r (by decide)) (fun _ => by decide)))
 
 theorem reachesLand : Admits landPrior landContext := by
   let r := reachesBit
   have p : NatWitnessPSigmaNat.Slots bitContext := by readPair
   have b : NatWitnessDeciderPrefix.AndContext.1.constType 199 0 NatWitnessBitwise.opT 0 :=
     .inr ⟨rfl,rfl,rfl⟩
-  exact .point r (freshName (by decide)) (NatWitnessLogic.logicStep false p.nat (by keepRead)
-    (.inr ⟨rfl,rfl,rfl⟩) (freshIndex r (by decide)) (fun _ => by decide))
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatWitnessLogic.logicStep false p.nat (by keepRead)
+    (.inr ⟨rfl,rfl,rfl⟩) (freshIndex r (by decide)) (fun _ => by decide)))
 
 theorem reachesLor : Admits lorPrior lorContext := by
   let r := reachesLand
   have p : NatWitnessPSigmaNat.Slots landContext := by readPair
   have b : NatWitnessDeciderPrefix.OrContext.1.constType 220 0 NatWitnessBitwise.opT 0 :=
     .inr ⟨rfl,rfl,rfl⟩
-  exact .point r (freshName (by decide)) (NatWitnessLogic.logicStep true p.nat (by keepRead)
-    (.inl (.inr ⟨rfl,rfl,rfl⟩)) (freshIndex r (by decide)) (fun _ => by decide))
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatWitnessLogic.logicStep true p.nat (by keepRead)
+    (.inl (.inr ⟨rfl,rfl,rfl⟩)) (freshIndex r (by decide)) (fun _ => by decide)))
 
 theorem landName : canonical landPrior 253 = some ConLeche.natLandName := by decide
 theorem lorName : canonical lorPrior 254 = some ConLeche.natLorName := by decide

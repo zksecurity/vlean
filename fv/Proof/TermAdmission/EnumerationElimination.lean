@@ -1,3 +1,4 @@
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.Enumeration
 import Proof.Families.ExampleTyping
 import Proof.TermAdmission.Semantics
@@ -176,10 +177,10 @@ private theorem newNames (p : Point) (h : p.name = .str .anonymous "select" ∨
   rcases h with name | name <;> rw [name] <;> rcases ho with rfl | rfl | rfl | rfl <;> (dsimp only [Prod.snd]; decide)
 
 theorem reachesSelect : Admits [.point selectPoint,.family block] afterCall :=
-  .point reachesChoice (newNames _ (.inl rfl)) selectStep
+  .point reachesChoice (newNames _ (.inl rfl)) selectStep.dispatch
 
 theorem reachesAxiom : Admits [.point axialPoint,.family block] (publishPoint before axialPoint) :=
-  .point reachesChoice (newNames _ (.inr rfl)) axiomStep
+  .point reachesChoice (newNames _ (.inr rfl)) axiomStep.dispatch
 
 theorem covered (p : Point) (ordinary : p.name ∉ Reserved.protectedNames) :
     ∀ x ∈ [.point p,.family block], Covered x := by

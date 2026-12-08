@@ -1,3 +1,4 @@
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.EqualityElimination
 import Proof.TermAdmission.PublicAxiomMajors
 
@@ -55,7 +56,7 @@ private theorem axiomNames : NewNames [.family block] (.point axiomPoint) := by
   rcases ho with rfl | rfl | rfl <;> decide
 
 theorem reachesAxiom : Admits [.point axiomPoint,.family block] middle :=
-  .point ReservedEquality.reaches axiomNames axiomStep
+  .point ReservedEquality.reaches axiomNames axiomStep.dispatch
 
 theorem typedMajor : middle.1.constType 3 0 statement 0 := .inr ⟨rfl,rfl,rfl⟩
 
@@ -96,7 +97,7 @@ private theorem kNames : NewNames [.point axiomPoint,.family block] (.point kPoi
     rcases ho with rfl | rfl | rfl <;> decide
 
 theorem reaches : Admits [.point kPoint,.point axiomPoint,.family block] after :=
-  .point reachesAxiom kNames kStep
+  .point reachesAxiom kNames kStep.dispatch
 
 /-! The K row at the root of the reduction, with the axiom as major premise. -/
 

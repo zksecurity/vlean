@@ -2,6 +2,7 @@
 Nat.pow.match_1 at slot 36 and the protected Nat.pred at slot 37. It extends the exact
 Nat.brecOn history with Unit and Unit.unit at 22 and 23, OfNat at 28 to 30 and its numeral
 helpers at 31 and 32. -/
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NatBleWitnessBool
 import Proof.TermAdmission.NatBeqWitnessUnit
 import Proof.TermAdmission.NatWitnessOfNat
@@ -102,7 +103,7 @@ theorem matchSlots : NatPredMatch.Slots instContext := by
 
 theorem reachesMatch : Admits matchPrior' matchContext' :=
   .point reachesInst (freshName (by decide))
-    (NatPredMatch.matchStepFor instPrior matchSlots (freshIndex reachesInst (by decide)))
+    (NatPredMatch.matchStepFor instPrior matchSlots (freshIndex reachesInst (by decide))).dispatch
 
 theorem predAuthenticated :
     Reserved.pointMatches (canonical matchPrior') NatPredPoint.predPoint = true := by decide
@@ -118,7 +119,7 @@ theorem predSlots : NatPredPoint.PredSlots matchContext' := by
 
 theorem reachesPred : Admits predPrior predContext :=
   .point reachesMatch (freshName (by decide))
-    (NatPredPoint.step predSlots predAuthenticated (freshIndex reachesMatch (by decide)))
+    (NatPredPoint.step predSlots predAuthenticated (freshIndex reachesMatch (by decide))).dispatch
 
 theorem predDeclared : predContext.1.constType 37 0 NatPredPoint.predType 0 := .inr ⟨rfl,rfl,rfl⟩
 theorem matchDeclared : predContext.1.constType 36 1 NatPredMatch.matchType 0 :=

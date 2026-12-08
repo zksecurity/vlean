@@ -35,7 +35,7 @@ theorem rejected (Γ : Families.Context) : ¬ Admits history Γ := by
       cases step with
       | admit _ auth _ _ _ _ _ =>
         have hit := auth (by decide : p.name ∈ Reserved.protectedNames)
-        have miss : Reserved.pointMatches (canonical []) p = false := by decide
+        have miss : Reserved.pointMatchesWithAutoParam (nestedBlocks []) (canonical []) p = false := by decide
         rw [miss] at hit
         cases hit
 

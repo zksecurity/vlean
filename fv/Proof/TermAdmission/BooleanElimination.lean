@@ -1,3 +1,4 @@
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.Enumeration
 import Proof.Families.ExampleTyping
 import Proof.TermAdmission.Semantics
@@ -143,7 +144,7 @@ theorem reachesBool : Admits [.family block] before :=
     (Core.Families.Example.Enumeration.exampleDirectAdmission true _ _ _)
 
 theorem reachesSelect : Admits [.point selectPoint,.family block] afterCall := by
-  apply Admits.point reachesBool _ selectStep
+  apply Admits.point reachesBool _ selectStep.dispatch
   intro c hc d hd old ho
   obtain rfl : c = (selectPoint.index,selectPoint.name) := List.mem_singleton.mp hc
   obtain rfl : d = .family block := List.mem_singleton.mp hd

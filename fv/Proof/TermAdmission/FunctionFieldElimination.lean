@@ -1,3 +1,4 @@
+import Proof.TermAdmission.PointStepLift
 import Proof.Families.RecursiveTreeStepWitness
 import Proof.TermAdmission.Enumeration
 import Proof.CoreSoundness.RecursorConversion
@@ -342,7 +343,7 @@ theorem pointStep : PointStep
   · intro v bad; cases bad
 
 theorem reachesPoint : Admits [.point point,.family block,.family tagBlock] after :=
-  .point reachesTree newNamesPoint pointStep
+  .point reachesTree newNamesPoint pointStep.dispatch
 
 private theorem fireAfter :
     Core.Red after.1 after.2 (compute f0) (apps rhsTwo [motiveE,minorE,f0,leftE]) := by

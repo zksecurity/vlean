@@ -1,5 +1,6 @@
 /- The right-shift admission extends the division history with the
    exported division class instances and the shared shift matcher. -/
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NatDivisionWitnessAssembly
 import Proof.TermAdmission.NatWitnessHDiv
 import Proof.TermAdmission.NatShiftRightWitnessHelper
@@ -70,16 +71,16 @@ private theorem cls : NatWitnessDiv.Slots divClassContext := NatWitnessDiv.publi
 theorem reachesProj (cert : HEqStep) (add : MatchSuccAdd) : Admits projPrior projContext :=
   let r := reachesClass cert add
   .point r (freshName (by decide))
-    (NatWitnessDiv.projStep cls (freshIndex r (by decide))
-      (fun h => ((by decide : NatWitnessDiv.projPoint.name ∉ Reserved.protectedNames) h).elim))
+    (VLean.Core.Admission.PointStep.dispatch (NatWitnessDiv.projStep cls (freshIndex r (by decide))
+      (fun h => ((by decide : NatWitnessDiv.projPoint.name ∉ Reserved.protectedNames) h).elim)))
 
 theorem reachesInst (cert : HEqStep) (add : MatchSuccAdd) : Admits instDivPrior instDivContext := by
   have r := reachesProj cert add
   have n := NatDivisionWitness.matchNat.former
   have d : divContext.1.constType 187 0 NatAddPoint.addType 0 := .inr ⟨rfl,rfl,rfl⟩
   exact .point r (freshName (by decide))
-    (NatWitnessDiv.instStep ⟨cls.point (by decide),by keepRead,by keepRead⟩ (freshIndex r (by decide))
-      (fun h => ((by decide : instDiv.name ∉ Reserved.protectedNames) h).elim))
+    (VLean.Core.Admission.PointStep.dispatch (NatWitnessDiv.instStep ⟨cls.point (by decide),by keepRead,by keepRead⟩ (freshIndex r (by decide))
+      (fun h => ((by decide : instDiv.name ∉ Reserved.protectedNames) h).elim)))
 
 private theorem opBefore : NatWitnessOutParam.Slots instDivContext := by
   let s := NatWitnessOutParam.publishedSlots NatDivDeciderPrefix.decLtContext
@@ -105,17 +106,17 @@ private theorem opAt : NatWitnessOutParam.Slots hdivContext := ⟨.inl opBefore.
 theorem reachesHProj (cert : HEqStep) (add : MatchSuccAdd) : Admits hprojPrior hprojContext :=
   let r := reachesHDiv cert add
   .point r (freshName (by decide))
-    (NatWitnessHDiv.projStep opAt hcls (freshIndex r (by decide))
-      (fun h => ((by decide : NatWitnessHDiv.projPoint.name ∉ Reserved.protectedNames) h).elim))
+    (VLean.Core.Admission.PointStep.dispatch (NatWitnessHDiv.projStep opAt hcls (freshIndex r (by decide))
+      (fun h => ((by decide : NatWitnessHDiv.projPoint.name ∉ Reserved.protectedNames) h).elim)))
 
 theorem reachesHInst (cert : HEqStep) (add : MatchSuccAdd) : Admits hinstPrior hinstContext := by
   have r := reachesHProj cert add
   have a := cls.former
   have b : projContext.1.constType 143 1 NatWitnessDiv.projType 0 := .inr ⟨rfl,rfl,rfl⟩
   exact .point r (freshName (by decide))
-    (NatWitnessHDiv.instStep ⟨hcls.point (by decide),opAt.point (by decide),by keepRead,by keepRead⟩
+    (VLean.Core.Admission.PointStep.dispatch (NatWitnessHDiv.instStep ⟨hcls.point (by decide),opAt.point (by decide),by keepRead,by keepRead⟩
       (freshIndex r (by decide))
-      (fun h => ((by decide : NatWitnessHDiv.instPoint.name ∉ Reserved.protectedNames) h).elim))
+      (fun h => ((by decide : NatWitnessHDiv.instPoint.name ∉ Reserved.protectedNames) h).elim)))
 
 private theorem beforeNat : NatAddWitnessCases.NatSlots hinstContext := by
   let s := NatDivisionWitness.matchNat
@@ -132,9 +133,9 @@ private theorem beforeNumerals : NatWitnessOfNat.NumeralSlots hinstContext := by
 theorem reachesMatch (cert : HEqStep) (add : MatchSuccAdd) : Admits matchPrior matchContext := by
   have r := reachesHInst cert add
   have t := NatAddWitnessCases.casesAfter NatAddWitness.belowContext
-  exact .point r (freshName (by decide)) (NatShiftWitness.matchStep
+  exact .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatShiftWitness.matchStep
     ⟨beforeNat,by keepRead,beforeNumerals,rfl,⟨⟨1,0,_,rfl,beforeNat.zero⟩,⟨2,0,_,rfl,beforeNat.succ⟩⟩,rfl,rfl⟩
-    (freshIndex r (by decide)))
+    (freshIndex r (by decide))))
 
 private theorem nat : NatAddWitnessCases.NatSlots matchContext := beforeNat.point matchPoint
 private theorem numerals : NatWitnessOfNat.NumeralSlots matchContext :=
@@ -196,16 +197,16 @@ private theorem helperSlots : NatShiftRightHelper.Slots matchContext := by
 
 theorem reachesHelper (cert : HEqStep) (add : MatchSuccAdd) : Admits helperPrior helperContext :=
   let r := reachesMatch cert add
-  .point r (freshName (by decide)) (NatShiftRightHelper.step helperSlots
-    (NatAddWitness.helperBelowSucc recReads belowReads) (freshIndex r (by decide)))
+  .point r (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatShiftRightHelper.step helperSlots
+    (NatAddWitness.helperBelowSucc recReads belowReads) (freshIndex r (by decide))))
 
 theorem reaches (cert : HEqStep) (add : MatchSuccAdd) : Admits prior context := by
   have r := reachesHelper cert add
   have brecTy : NatAddWitness.brecContext.1.constType 14 1 NatAddBrecOn.brecType 0 := .inr ⟨rfl,rfl,rfl⟩
   have hit : Reserved.pointMatches (canonical helperPrior) point = true := by decide
   refine .point r (freshName (by decide))
-    (.admit (freshIndex r (by decide)) (fun _ => hit) ⟨rfl,rfl,by decide⟩ L
-      (NatAddPoint.formed (nat.point NatShiftRightHelper.point)) ?_ (fun _ h => nomatch h))
+    (VLean.Core.Admission.PointStep.dispatch (.admit (freshIndex r (by decide)) (fun _ => hit) ⟨rfl,rfl,by decide⟩ L
+      (NatAddPoint.formed (nat.point NatShiftRightHelper.point)) ?_ (fun _ h => nomatch h)))
   intro value hs
   obtain rfl : NatAddPoint.binaryBrecValue 123 = value := Option.some.inj hs
   exact ⟨⟨rfl,rfl,by decide⟩,_,NatAddPoint.checkedBinaryBrec (nat.point NatShiftRightHelper.point)

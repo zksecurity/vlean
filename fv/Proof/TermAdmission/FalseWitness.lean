@@ -105,7 +105,8 @@ private theorem freshProp : Fresh c2 3 := by
   · exact absurd eq (by decide)
 
 private theorem idStep : PointStep
-    (fun p => p.name ∈ Reserved.protectedNames → Reserved.pointMatches (canonical [.family block]) p = true)
+    (fun p => p.name ∈ Reserved.protectedNames →
+      Reserved.pointMatchesWithAutoParam (nestedBlocks [.family block]) (canonical [.family block]) p = true)
     c1 idPoint c2 :=
   .admit freshId (fun h => absurd h (by decide)) ⟨rfl,rfl,by decide⟩ .zero ⟨_,idChecked,.inl rfl⟩
     (fun v hv => by
@@ -115,7 +116,8 @@ private theorem idStep : PointStep
 
 private theorem propStep : PointStep
     (fun p => p.name ∈ Reserved.protectedNames →
-      Reserved.pointMatches (canonical [.point idPoint,.family block]) p = true)
+      Reserved.pointMatchesWithAutoParam (nestedBlocks [.point idPoint,.family block])
+        (canonical [.point idPoint,.family block]) p = true)
     c2 propPoint c3 :=
   .admit freshProp (fun h => absurd h (by decide)) ⟨rfl,rfl,by decide⟩ (.succ (.succ .zero))
     ⟨_,baseFull (.check_sort _ ⟨rfl,rfl⟩),.inl rfl⟩

@@ -1,5 +1,6 @@
 /- Reuse the checked Nat.ble and Nat.beq bodies in the division history,
    whose Bool, Unit and recursor slots are already present. -/
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NatDivisionOrderPrefix
 import Proof.TermAdmission.NatBeqWitness
 import Proof.TermAdmission.NatDecExactness
@@ -42,8 +43,8 @@ abbrev blePrior := .point NatBlePoint.blePoint :: bleHelperPrior
 abbrev bleContext := publishPoint bleHelperContext NatBlePoint.blePoint
 
 theorem reachesBleMatch : Admits bleMatchPrior bleMatchContext :=
-  .point reachesLtInst (freshName (by decide)) (NatBleMatch.matchStepFor ltInstPrior natAtOrder
-    casesAtOrder (freshIndex reachesLtInst (by decide)))
+  .point reachesLtInst (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatBleMatch.matchStepFor ltInstPrior natAtOrder
+    casesAtOrder (freshIndex reachesLtInst (by decide))))
 
 private theorem bleHelperSlots : NatBleHelper.Slots bleMatchContext := by
   refine ⟨natAtOrder.point NatBleMatch.matchPoint,.inl belowAtOrder.declared,NatBleMatch.matchAfter ltInstContext,
@@ -61,7 +62,7 @@ private theorem bleBelowSucc : NatBleHelper.BelowSuccAt bleMatchContext :=
 
 theorem reachesBleHelper : Admits bleHelperPrior bleHelperContext :=
   .point reachesBleMatch (freshName (by decide))
-    (NatBleHelper.step bleHelperSlots bleBelowSucc (freshIndex reachesBleMatch (by decide)))
+    (VLean.Core.Admission.PointStep.dispatch (NatBleHelper.step bleHelperSlots bleBelowSucc (freshIndex reachesBleMatch (by decide))))
 
 private theorem brecAtOrder : ltInstContext.1.constType 14 1 NatAddBrecOn.brecType 0 := by
   have : NatAddWitness.brecContext.1.constType 14 1 NatAddBrecOn.brecType 0 := .inr ⟨rfl,rfl,rfl⟩
@@ -69,8 +70,8 @@ private theorem brecAtOrder : ltInstContext.1.constType 14 1 NatAddBrecOn.brecTy
 
 theorem reachesBle : Admits blePrior bleContext :=
   .point reachesBleHelper (freshName (by decide))
-    (NatBlePoint.step ⟨bleHelperSlots.nat.point _, .inl (.inl boolAtOrder.choiceType),
-      .inl (.inl brecAtOrder),.inr ⟨rfl,rfl,rfl⟩⟩ (by decide) (freshIndex reachesBleHelper (by decide)))
+    (VLean.Core.Admission.PointStep.dispatch (NatBlePoint.step ⟨bleHelperSlots.nat.point _, .inl (.inl boolAtOrder.choiceType),
+      .inl (.inl brecAtOrder),.inr ⟨rfl,rfl,rfl⟩⟩ (by decide) (freshIndex reachesBleHelper (by decide))))
 
 private theorem natAtBle : NatAddWitnessCases.NatSlots bleContext :=
   (bleHelperSlots.nat.point NatBleHelper.point).point NatBlePoint.blePoint
@@ -93,8 +94,8 @@ abbrev beqContext := publishPoint beqHelperContext NatBeqPoint.beqPoint
 
 theorem reachesBeqMatch : Admits beqMatchPrior beqMatchContext :=
   .point reachesBle (freshName (by decide))
-    (NatBeqMatch.matchStepFor blePrior natAtBle unitAtBle (.inl (.inl (.inl casesAtOrder)))
-      (freshIndex reachesBle (by decide)))
+    (VLean.Core.Admission.PointStep.dispatch (NatBeqMatch.matchStepFor blePrior natAtBle unitAtBle (.inl (.inl (.inl casesAtOrder)))
+      (freshIndex reachesBle (by decide))))
 
 private theorem beqHelperSlots : NatBeqHelper.Slots beqMatchContext := by
   refine ⟨natAtBle.point _,.inl belowAtBle.declared,NatBeqMatch.matchAfter bleContext,?_,?_,rfl,?_,?_,?_,
@@ -115,14 +116,14 @@ private theorem beqBelowSucc : NatBleHelper.BelowSuccAt beqMatchContext :=
 
 theorem reachesBeqHelper : Admits beqHelperPrior beqHelperContext :=
   .point reachesBeqMatch (freshName (by decide))
-    (NatBeqHelper.step beqHelperSlots beqBelowSucc (freshIndex reachesBeqMatch (by decide)))
+    (VLean.Core.Admission.PointStep.dispatch (NatBeqHelper.step beqHelperSlots beqBelowSucc (freshIndex reachesBeqMatch (by decide))))
 
 theorem reachesBeq : Admits beqPrior beqContext := by
   let s : NatBeqPoint.Slots beqHelperContext :=
     ⟨beqHelperSlots.nat.point _,.inl beqHelperSlots.boolTy,
       by have := brecAtOrder; keepRead,.inr ⟨rfl,rfl,rfl⟩⟩
   exact .point reachesBeqHelper (freshName (by decide))
-    (NatBeqPoint.step s (by decide) (freshIndex reachesBeqHelper (by decide)))
+    (VLean.Core.Admission.PointStep.dispatch (NatBeqPoint.step s (by decide) (freshIndex reachesBeqHelper (by decide))))
 
 theorem natAtBeq : NatAddWitnessCases.NatSlots beqContext :=
   (beqHelperSlots.nat.point NatBeqHelper.point).point NatBeqPoint.beqPoint

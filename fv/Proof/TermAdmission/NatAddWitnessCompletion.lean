@@ -1,5 +1,6 @@
 /- Assembly of the exact source Nat.add history. The sequence publishes
 each helper as a transparent definition at the index used by its readers. -/
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NatAddWitnessEvidence
 import Proof.TermAdmission.NatAddWitnessRow
 import Proof.TermAdmission.PublicSoundnessBridge
@@ -44,7 +45,7 @@ theorem goSlots : NatAddGo.GoSlots matchContext := by
 theorem goStep : GoStep := NatAddGo.goStep goSlots (freshIndex reachesMatch (by decide))
 
 theorem reachesGo (step : GoStep) : Admits goPrior goContext :=
-  .point reachesMatch (freshName (by decide)) step
+  .point reachesMatch (freshName (by decide)) step.dispatch
 
 theorem brecSlots : NatAddBrecOn.Slots goContext := by
   refine ⟨⟨?_,?_,?_,?_⟩,?_,?_,?_,rfl,pprodParent,pprodFields,pprodIndData⟩
@@ -58,7 +59,7 @@ theorem brecSlots : NatAddBrecOn.Slots goContext := by
 
 theorem reachesBrec (step : GoStep) : Admits brecPrior brecContext :=
   .point (reachesGo step) (freshName (by decide))
-    (NatAddBrecOn.step brecSlots (freshIndex (reachesGo step) (by decide)))
+    (NatAddBrecOn.step brecSlots (freshIndex (reachesGo step) (by decide))).dispatch
 
 theorem helperSlots : NatAddHelper.Slots brecContext := by
   refine ⟨(matchRecFacts.nat.point goPoint).point NatAddBrecOn.point,?_,?_,?_,?_,rfl,
@@ -74,14 +75,14 @@ theorem reachesHelper (step : GoStep) : Admits helperPrior helperContext := by
   have below := (matchBelowFacts.point goPoint (by decide)).point NatAddBrecOn.point (by decide)
   exact .point (reachesBrec step) (freshName (by decide))
     (NatAddHelper.step helperSlots (helperBelowSucc reads below)
-      (freshIndex (reachesBrec step) (by decide)))
+      (freshIndex (reachesBrec step) (by decide))).dispatch
 
 theorem reachesAdd (step : GoStep) : Admits addPrior addContext := by
   have nat := helperSlots.nat.point NatAddHelper.point
   have brecTy : helperContext.1.constType 14 1 NatAddBrecOn.brecType 0 := .inl (.inr ⟨rfl,rfl,rfl⟩)
   have helperTy : helperContext.1.constType 15 0 helperType 0 := .inr ⟨rfl,rfl,rfl⟩
   exact .point (reachesHelper step) (freshName (by decide))
-    (NatAddPoint.step nat brecTy helperTy addAuthenticated (freshIndex (reachesHelper step) (by decide)))
+    (NatAddPoint.step nat brecTy helperTy addAuthenticated (freshIndex (reachesHelper step) (by decide))).dispatch
 
 theorem addCovered : ∀ d ∈ addPrior, Covered d := by
   intro d mem

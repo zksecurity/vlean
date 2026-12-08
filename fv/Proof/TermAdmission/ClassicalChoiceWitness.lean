@@ -1,3 +1,4 @@
+import Proof.TermAdmission.PointStepLift
 import Proof.Families.EquationClosure
 import Proof.Families.Equality
 import Proof.TermAdmission.PublicSoundnessBridge
@@ -339,7 +340,7 @@ private theorem choiceStep : PointStep
     ⟨_,checkChoice,.inl rfl⟩ (fun _ bad => by cases bad) (fun _ bad => by cases bad)
 
 theorem history : Admits h2 c2 :=
-  .point familyHistory (by unfold NewNames; decide) choiceStep
+  .point familyHistory (by unfold NewNames; decide) choiceStep.dispatch
 
 theorem covered : ∀ x ∈ h2, Covered x := by
   intro x mem

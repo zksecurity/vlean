@@ -1,3 +1,4 @@
+import Proof.TermAdmission.PointStepLift
 import Proof.Families.NaturalExample
 import Spec.TermAdmission.Admitted
 
@@ -231,7 +232,7 @@ private theorem newNames : NewNames [.family block] (.point predPoint) := by
   rcases ho with rfl | rfl | rfl | rfl <;> decide
 
 theorem reachesPred : Admits [.point predPoint,.family block] afterPred :=
-  .point reachesFamily newNames predStep
+  .point reachesFamily newNames predStep.dispatch
 
 /-! ## Reduction after admission -/
 

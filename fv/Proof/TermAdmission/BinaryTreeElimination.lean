@@ -1,3 +1,4 @@
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.BinaryTreeEliminationFamily
 import Proof.CoreSoundness.IotaWitness
 import Proof.TermAdmission.Semantics
@@ -325,7 +326,7 @@ theorem newNames : NewNames [.family block] (.point declaration) := by
   rcases ho with rfl | rfl | rfl | rfl <;> decide
 
 theorem reaches : Admits [.point declaration,.family block] after :=
-  .point reachesFamily newNames pointStep
+  .point reachesFamily newNames pointStep.dispatch
 
 /-! The same reductions after the definition. -/
 

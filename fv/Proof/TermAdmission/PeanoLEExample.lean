@@ -1,3 +1,4 @@
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.PeanoLEBlock
 import Proof.TermAdmission.Semantics
 
@@ -169,7 +170,7 @@ theorem pointNames : NewNames [.family block,.family UserRecursive.block] (.poin
     rcases ho with rfl | rfl | rfl | rfl <;> decide
 
 theorem reachesPoint : Admits [.point point,.family block,.family UserRecursive.block] afterPoint :=
-  .point reaches pointNames pointStep
+  .point reaches pointNames pointStep.dispatch
 
 /-! The step equation fires at the root, then the refl equation. -/
 

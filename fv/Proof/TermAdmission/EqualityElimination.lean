@@ -1,3 +1,4 @@
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.ReservedEquality
 import Proof.Families.ExampleTyping
 import Proof.CoreSoundness.IotaWitness
@@ -224,7 +225,7 @@ theorem newNames : NewNames [.family block] (.point eqPoint) := by
   rcases ho with rfl | rfl | rfl <;> decide
 
 theorem reaches : Admits [.point eqPoint,.family block] after :=
-  .point ReservedEquality.reaches newNames eqStep
+  .point ReservedEquality.reaches newNames eqStep.dispatch
 
 /-! Reduction by K in the context after the theorem. -/
 

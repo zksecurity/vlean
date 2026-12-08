@@ -1,6 +1,7 @@
 /- An admitted history containing the exact exported shift-left definition.
 The only new slots after Nat.mul are the authenticated typeclass records,
 the compiler's match and fold helper, and the protected operation itself. -/
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NatClassWitness
 import Proof.TermAdmission.NatMulWitness
 import Proof.TermAdmission.NatShiftLeftWitnessRows
@@ -129,7 +130,7 @@ private theorem matchSlots : NatMulMatch.Slots instContext :=
     instNumerals,rfl,support,rfl,rfl⟩
 
 private theorem reachesMatch : Admits matchPrior matchContext :=
-  .point reachesInst (freshName (by decide)) (matchStep matchSlots (freshIndex reachesInst (by decide)))
+  .point reachesInst (freshName (by decide)) (matchStep matchSlots (freshIndex reachesInst (by decide))).dispatch
 
 private theorem natAfterMatch : NatAddWitnessCases.NatSlots matchContext := instNatSlots.point matchPoint
 
@@ -203,7 +204,7 @@ private theorem helperSlots : NatShiftHelper.Slots matchContext classSlots := by
 
 private theorem reachesHelper : Admits helperPrior helperContext :=
   .point reachesMatch (freshName (by decide))
-    (NatShiftHelper.step helperSlots (helperBelowSucc matchRec matchBelow) (freshIndex reachesMatch (by decide)))
+    (NatShiftHelper.step helperSlots (helperBelowSucc matchRec matchBelow) (freshIndex reachesMatch (by decide))).dispatch
 
 set_option maxRecDepth 100000 in
 private theorem shiftAuthenticated : Reserved.pointMatches (canonical helperPrior) shiftPoint = true := by decide
@@ -212,7 +213,7 @@ private theorem reachesShift : Admits shiftPrior shiftContext :=
   .point reachesHelper (freshName (by decide))
     (shiftStep (natAfterMatch.point fPoint)
       (.inl (.inl (keepMul (NatMulWitness.keepBrecType (.inr ⟨rfl,rfl,rfl⟩)))))
-      (.inr ⟨rfl,rfl,rfl⟩) (freshIndex reachesHelper (by decide)) shiftAuthenticated)
+      (.inr ⟨rfl,rfl,rfl⟩) (freshIndex reachesHelper (by decide)) shiftAuthenticated).dispatch
 
 private theorem covered : ∀ d ∈ shiftPrior, Covered d := by
   intro d mem

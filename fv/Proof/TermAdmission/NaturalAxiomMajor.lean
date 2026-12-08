@@ -8,6 +8,7 @@ setup of `before` as the context after direct recursive admission of Nat.
    history. Nat.zero's typed availability realises the axiom value in every
    prefix interpretation.
 -/
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NaturalLiteralExample
 import Proof.TermAdmission.Semantics
 import Proof.TermAdmission.PublicAxiomMajors
@@ -157,7 +158,7 @@ private theorem newNamesNL : NewNames [.family block] (.point predNLPoint) := by
   rcases ho with rfl | rfl | rfl | rfl <;> decide
 
 theorem reachesNL : Admits [.point predNLPoint,.family block] afterNL :=
-  .point reachesFamily newNamesNL stepNL
+  .point reachesFamily newNamesNL stepNL.dispatch
 
 /-! ## Witness 2: Nat axiom realised by Nat.zero -/
 
@@ -181,7 +182,7 @@ private theorem newNamesAxiom : NewNames [.family block] (.point axiomPoint) := 
   rcases ho with rfl | rfl | rfl | rfl <;> decide
 
 theorem reachesAxiom : Admits [.point axiomPoint,.family block] afterAxiom :=
-  .point reachesFamily newNamesAxiom axiomStep
+  .point reachesFamily newNamesAxiom axiomStep.dispatch
 
 /-- Nat.zero's typed availability realises the axiom in every prefix interpretation. -/
 theorem axiomSequential (V : Type _) [ConLeche.SetTheory V] :

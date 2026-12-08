@@ -1,5 +1,6 @@
 /- Assembly of an admitted Nat.sub history and literal subtractions. It extends the Nat.pred
 history with Nat.mul.match_1 at 40, Nat.sub._f at 38 and Nat.sub at 39. -/
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NatPredWitness
 import Proof.TermAdmission.NatSubWitnessHelper
 import Proof.TermAdmission.NatSubWitnessPoint
@@ -38,7 +39,7 @@ theorem mulBase : NatPredMatch.Slots mulContext := by
 
 theorem reachesMul : Admits mulPrior mulContext :=
   .point reachesPred (freshName (by decide))
-    (NatSubMatch.matchStepFor predPrior predBase (freshIndex reachesPred (by decide)))
+    (NatSubMatch.matchStepFor predPrior predBase (freshIndex reachesPred (by decide))).dispatch
 
 
 theorem recFactsPublished {G : Context} (h : RecFacts G) (roles : Roles) :
@@ -96,7 +97,7 @@ theorem helperSlots : NatSubHelper.Slots mulContext := by
 
 theorem reachesSubHelper : Admits helperSubPrior helperSubContext :=
   .point reachesMul (freshName (by decide))
-    (NatSubHelper.step helperSlots helperBelowSucc (freshIndex reachesMul (by decide)))
+    (NatSubHelper.step helperSlots helperBelowSucc (freshIndex reachesMul (by decide))).dispatch
 
 theorem subAuthenticated :
     Reserved.pointMatches (canonical helperSubPrior) NatSubPoint.subPoint = true := by decide
@@ -108,7 +109,7 @@ theorem subBrecTy : helperSubContext.1.constType 14 1 NatAddBrecOn.brecType 0 :=
 theorem reachesSub : Admits subPrior subContext :=
   .point reachesSubHelper (freshName (by decide))
     (NatSubPoint.step (helperSlots.base.nat.point NatSubHelper.point) subBrecTy (.inr ⟨rfl,rfl,rfl⟩)
-      subAuthenticated (freshIndex reachesSubHelper (by decide)))
+      subAuthenticated (freshIndex reachesSubHelper (by decide))).dispatch
 
 section Results
 open Core.Recursive (baseFull)
