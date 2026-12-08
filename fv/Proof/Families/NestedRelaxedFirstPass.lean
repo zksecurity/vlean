@@ -273,4 +273,56 @@ theorem relaxed_classesTyped (rinj : Function.Injective r) (T : ConLeche.Env)
 
 end ClassesBlock
 
+/-! ## The seeds -/
+
+section Seeds
+open VLean.FamilySoundness.NestedWalkNames (replaceApps_rename canonSub_rename replaceFVars_rename)
+open VLean.FamilySoundness.NestedWalkContexts (renameCtx renameKey)
+
+/-- **A class's seed renames**: the seed of the renamed class at the renamed context is the renamed
+seed. -/
+theorem nestSeedOf_rename (c : ConLeche.Name → ConLeche.Name) (inj : Function.Injective c)
+    (find' : ConLeche.Name → Option ConLeche.ConstantInfo) (ctx : ConLeche.NestCtx)
+    (holes : List ConLeche.Expr) (I : ConLeche.Name) (us : List ConLeche.Level)
+    (ds : List ConLeche.Expr) (nPc : Nat) :
+    ConLeche.nestSeedOf (renameCtx c find' ctx) (holes.map (renameExpr c id)) (c I) us
+        (ds.map (renameExpr c id)) nPc =
+      (renameKey c (ConLeche.nestSeedOf ctx holes I us ds nPc).1,
+        (ConLeche.nestSeedOf ctx holes I us ds nPc).2) := by
+  simp only [ConLeche.nestSeedOf, renameKey, renameCtx, List.map_map, Function.comp_def, Prod.mk.injEq,
+    true_and, and_true]
+  congr 1
+  apply List.map_congr_left
+  intro x _
+  have hx := replaceApps_rename c (ConLeche.nestCanonSub ctx.names (ctx.lps.map .param) ctx.nP)
+    (ConLeche.nestCanonSub (ctx.names.map c) (ctx.lps.map .param) ctx.nP)
+    (canonSub_rename c inj ctx.names (ctx.lps.map .param) ctx.nP) 0 ctx.nP x
+  rw [replaceFVars_rename, ← hx]
+  congr 1
+  funext i
+  simp [ConLeche.nestKeyMap]
+  split <;> rfl
+
+/-- **The class seeds rename**: the seeds of the renamed classes at the renamed context are the
+renamed seeds, in order. -/
+theorem classSeeds_rename (c : ConLeche.Name → ConLeche.Name) (inj : Function.Injective c)
+    (find' : ConLeche.Name → Option ConLeche.ConstantInfo) (ctx : ConLeche.NestCtx)
+    (holes : List ConLeche.Expr) :
+    ∀ Ms : List ConLeche.TargetMajor,
+      ConLeche.classSeeds (renameCtx c find' ctx) (holes.map (renameExpr c id))
+          (Ms.map (renameTargetMajor c id)) =
+        (ConLeche.classSeeds ctx holes Ms).map fun sd => (renameKey c sd.1, sd.2)
+  | [] => rfl
+  | M :: Ms => by
+    have ih := classSeeds_rename c inj find' ctx holes Ms
+    simp only [List.map_cons, ConLeche.classSeeds, List.filterMap_cons] at ih ⊢
+    rw [ih]
+    cases hm : M.member with
+    | some t => simp [renameTargetMajor, hm]
+    | none =>
+      simp only [renameTargetMajor, hm, Option.isNone_none, ite_true, List.map_cons, renameLevels_id]
+      rw [nestSeedOf_rename c inj find' ctx holes M.ind M.lvls M.ds M.nPc]
+
+end Seeds
+
 end VLean.FamilySoundness.NestedRelaxedFirstPass
