@@ -1,5 +1,12 @@
 # Formal verification
 
+The nested arm states the planned replacement of circuit admission. Rust at
+the pinned revision still implements the kernel-style private pipeline. Pins
+on those Rust files trigger re-inspection of proof-side audit material; they
+do not establish a mirror link for the replacement. The nested part of the
+theorem says nothing about the circuit until the replacement is implemented.
+The owner requires the replacement's soundness proof before that Rust change.
+
 Term admission proves that a covered admitted history has a con-leche set
 model of `constantsOf (translate h.declarations)`. The translation uses the
 names carried by the declarations and positional universe parameter names.

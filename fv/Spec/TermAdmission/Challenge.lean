@@ -1,4 +1,10 @@
 /-
+The nested arm states the planned replacement of circuit admission. Rust at
+the pinned revision still implements the kernel-style private pipeline. Pins
+on those sources trigger re-inspection of proof-side audit material, not a
+mirror check for this replacement. The nested part of the theorem says
+nothing about the circuit until the replacement is implemented.
+
 Soundness gives a model of con-leche's constantsOf for a covered admitted
 history. The translation preserves declared names and uses positional universe
 names. Each published theorem is a constant whose type has an inhabitant.

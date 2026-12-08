@@ -1,4 +1,10 @@
-/- Public nested admission witnesses. Rose is admitted after one unprotected
+/- The nested arm states the planned replacement of circuit admission. Rust at
+the pinned revision still implements the kernel-style private pipeline. Its
+source pins trigger re-inspection of proof-side audit material; they do not
+link this replacement rule to current Rust acceptance. The nested claims say
+nothing about the circuit until that replacement is implemented.
+
+Public nested admission witnesses. Rose is admitted after one unprotected
 UserList family by the complete public certificate. Its original and auxiliary
 recursors have the literal public types and rule bodies in Rose.lean, and the
 auxiliary iota step selects the list nil minor.
