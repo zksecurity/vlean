@@ -576,6 +576,61 @@ pins `autoParam` and recognizes its two-argument annotation. The Lean
 helper deliberately accepts more Syntax structures than that pin; the
 body ignores that structure, and the proof uses only the stored
 inhabitant. The scoped-name suffix needed by con-leche is proved from
-the two nested-owned slots. Activation, the reference-export link check
-and the ordinary-arm annotation witness remain required before the
-milestone can be reported complete.
+the two nested-owned slots. The fail-closed reference-export link is now
+in `verify.py` and has passed on the existing exports, including a
+negative test with a corrupted identity body. Activation and the
+ordinary-arm annotation witness remain required before the milestone
+can be reported complete.
+
+## Protected names at activation
+
+The replacement nested arm will require every constant of the public
+block to have an unprotected declared name:
+`∀ v ∈ p.constants, v.name ∉ Reserved.protectedNames`. This premise
+belongs to `Admits.nested` itself, with its roles and annotation function
+fixed from the preceding history. It replaces the old protected-family
+exception in that arm; ordinary family admission retains its own
+authenticated reserved records. Rust's corresponding name/address gate
+is `crates/vlean-circuit/src/store.rs:507–527`: a reserved declared name
+must have the pinned address, and cannot be private.
+
+Without the guard, a literal `Nat` original with a surplus auxiliary
+class `UserList Nat` can satisfy the relaxed readings by supplying the
+generator's two-motive recursors. The publication would then mark native
+Nat roles, but nested-owned names are scoped and the target name would
+not be native `Nat`. The private discovery certificate excludes this
+presentation, so the existing live theorem is unaffected. The new guard
+closes the gap before the replacement can be activated.
+
+`NestedProtectedNameGate.py` evaluates the exact Spec protected-name
+list and reads every former, constructor and recursor name from the 42
+unchanged export headers. `MathlibProtectedNameGate.json` records
+**42/42** passing, with no protected constants. The presentation control
+`Nat`, `Nat.zero`, `Nat.succ`, `Nat.rec`, `Nat.rec_1` is an expected
+rejection and fails on the first three names. This is a measurement of
+the added name guard, not a final certificate or a satisfiability proof
+for the control. The check is a finite list lookup in the existing
+name/slot table group, with no new judgment or child table.
+
+## Surplus auxiliary presentations
+
+The relaxed certificate does not require each outside class to be
+reachable from a root-constructor occurrence. Each declared outside
+class is positively certified by its seed, and selected rows and
+generated recursors must still agree. Thus its auxiliary set is not
+certified to be the exact set produced by Lean's syntactic discovery.
+The smallest presentation illustrating the distinction is a fresh
+unprotected type `T` with `mk : T`, a prior `UserList`, and a surplus
+`UserList T` class with generator-produced recursors. This is a
+presentation divergence: it publishes auxiliary recursors the kernel's
+discovery would not generate. The block-check soundness proof covers
+every admitted presentation; this does not assert that a full concrete
+certificate for the example has been constructed.
+
+Excluding surplus classes would need a provenance or reachability
+predicate connecting the independently certified seeds to the root walk,
+and a transport proof. That condition does not follow from the current
+walk and selection components. Under the coordinator's instruction it
+is recorded here instead of delaying the soundness milestone. The
+protected-name guard above separately prevents surplus presentations
+from creating native roles under scoped names.
