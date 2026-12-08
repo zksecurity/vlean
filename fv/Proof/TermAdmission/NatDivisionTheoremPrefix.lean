@@ -1,9 +1,11 @@
-/- The admitted theorem-type dependencies of Nat.div. Each theorem
-   point reuses a separately named user axiom of the same proposition.
-   There is no global Lean axiom and no standard-axiom claim. -/
+/- The admitted theorem dependencies of Nat.div. The successor inequality
+   uses the exported proof chain. The no-confusion and division-fuel proofs
+   still use separately named object-language axioms. -/
 import Proof.TermAdmission.NatDivisionClassPrefix
 import Proof.TermAdmission.NatDivisionFuel
 import Proof.TermAdmission.NatDivisionNoConfusion
+import Proof.TermAdmission.NatDivisionLtSuccReal
+import Proof.TermAdmission.NatAddOneUnfold
 
 set_option autoImplicit false
 set_option maxRecDepth 100000
@@ -259,25 +261,93 @@ local macro "fuelSupport" g:ident : tactic => `(tactic|
      typedSubAt (by have := hSubTy; keepRead) (by have := hSubInstTy; keepRead)
        (by have := subInstTy; keepRead) op⟩))
 
-def ltProxy := WitnessTheoremProxy.assumption 190 (.str .anonymous "witness_lt_succ_self") 0 NatDivPoint.ltSuccType
-def ltPoint := WitnessTheoremProxy.proved 188 (ConLeche.natName.str "lt_succ_self") 0 NatDivPoint.ltSuccType 190
-abbrev ltProxyPrior := .point ltProxy :: noConfPrior
-abbrev ltProxyContext := publishPoint noConfContext ltProxy
+private theorem leReflexiveCtor : NatDivOrderPrefix.leContext.1.constType 66 0 NatLeFamily.reflType 0 :=
+  .inr ⟨_,.tail _ (.head _),rfl,rfl,rfl⟩
 
-theorem reachesLtProxy : Admits ltProxyPrior ltProxyContext :=
-  .point reachesNoConf (freshName (by decide)) (WitnessTheoremProxy.assumptionStep
-    (freshIndex reachesNoConf (by decide)) ⟨rfl,rfl,by decide⟩ (NatDivPoint.formedLtSucc order natAfter)
-    (fun h => ((by decide : ltProxy.name ∉ Reserved.protectedNames) h).elim))
+private theorem addClassSlots : NatWitnessAdd.Slots NatDivClassPrefix.addContext :=
+  NatWitnessAdd.publishedSlots _ _
+private theorem hAddClassSlots : NatWitnessHAdd.Slots NatDivClassPrefix.haddContext :=
+  NatWitnessHAdd.publishedSlots _ _
 
-abbrev ltPrior := .point ltPoint :: ltProxyPrior
-abbrev ltContext := publishPoint ltProxyContext ltPoint
+local macro "keepPlain" "(" g:term "," i:term "," n:term "," v:term "," t:term ")" : tactic => `(tactic|
+  (have hv : ($g).1.constValue $i $v 0 := .inr ⟨rfl,rfl⟩
+   have ht : ($g).1.constType $i $n $t 0 := .inr ⟨rfl,rfl,rfl⟩
+   exact ⟨rfl,rfl,by keepRead,by keepRead⟩))
 
-theorem reachesLt : Admits ltPrior ltContext :=
-  .point reachesLtProxy (freshName (by decide)) (WitnessTheoremProxy.theoremStep
-    (freshIndex reachesLtProxy (by decide)) ⟨rfl,rfl,by decide⟩
-    (NatDivPoint.formedLtSucc (bl := 21) (by keepOrder) (by keepNat)) rfl (.inr ⟨rfl,rfl,rfl⟩)
-    (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl,by decide⟩
-    (fun h => ((by decide : ltPoint.name ∉ Reserved.protectedNames) h).elim))
+local macro "realLtReads" g:ident : tactic => `(tactic|
+  (have nat : NatAddWitnessCases.NatSlots $g := by keepNat
+   have lit : NaturalLiteral.NatColumns ($g).1 := ⟨rfl,nat.former,rfl,nat.zero,rfl,nat.succ⟩
+   let r := NatAddWitness.matchRecFacts
+   let z := NatAddWitness.matchZeroFacts
+   have recf : NatAddGo.RecFacts $g :=
+     ⟨nat,rfl,rfl,rfl,rfl,rfl,rfl,by have := r.recData; keepRead,
+       by have := r.recItem; keepRead,by have := r.ctorOf; keepRead,by have := r.ctorData; keepRead,rfl,rfl⟩
+   have zerof : NatAddGo.ZeroFacts $g :=
+     ⟨rfl,rfl,rfl,by have := z.recItem; keepRead,by have := z.ctorOf; keepRead,
+       by have := z.ctorData; keepRead,by decide⟩
+   have ps : WitnessPProd.Slots $g := ⟨by have := NatAddWitness.helperSlots.prodTy; keepRead,
+     by have := NatAddWitness.pprodMkType; keepRead,rfl,
+     by have := NatAddWitness.pprodParent; keepRead,by have := NatAddWitness.pprodFields; keepRead,
+     by have := NatAddWitness.pprodIndData; keepRead⟩
+   have addV : NatDivAddPrefix.addContext.1.constValue 50 (NatAddPoint.binaryBrecValue 49) 0 :=
+     .inr ⟨rfl,rfl⟩
+   have addT : NatDivAddPrefix.addContext.1.constType 50 0 NatAddPoint.addType 0 :=
+     .inr ⟨rfl,rfl,rfl⟩
+   have fv : NatDivAddPrefix.addContext.1.constValue 49 NatAddHelper.helperValue 0 :=
+     .inl (.inr ⟨rfl,rfl⟩)
+   have ft : NatDivAddPrefix.addContext.1.constType 49 0 NatAddPoint.helperType 0 :=
+     .inl (.inr ⟨rfl,rfl,rfl⟩)
+   have u : NatAddOne.Slots $g :=
+     ⟨lit,by keepNumeral nat,recf,zerof,ps,rfl,by keepRead,by keepRead,
+       ⟨rfl,rfl,by keepRead,by keepRead⟩,
+       by keepPlain (NatAddWitness.brecContext,14,1,NatAddBrecOn.brecVal,NatAddBrecOn.brecType),
+       by keepPlain (NatAddWitness.goContext,13,1,NatAddGo.goValue,NatAddGo.goType),
+       by keepPlain (NatAddWitness.matchContext,12,1,NatAddWitnessCases.MatchOne.matchValue,NatAddWitnessCases.MatchOne.matchType),
+       by keepPlain (NatAddWitness.casesContext,11,1,NatAddWitnessCases.casesValue,NatAddWitnessCases.casesType)⟩
+   let a := addClassSlots
+   let h := hAddClassSlots
+   have ca : NatWitnessAdd.Slots $g := ⟨by have := a.data; keepRead,by have := a.parent; keepRead,
+     by have := a.fields; keepRead,rfl,by have := a.former; keepRead,by have := a.ctor; keepRead⟩
+   have ch : NatWitnessHAdd.Slots $g := ⟨by have := h.data; keepRead,by have := h.parent; keepRead,
+     by have := h.fields; keepRead,rfl,by have := h.former; keepRead,by have := h.ctor; keepRead⟩
+   let prop := (show NatAddOne.Plain $g 95 1 NatWitnessAdd.projValue NatWitnessAdd.projType from
+     by keepPlain (NatDivClassPrefix.addProjContext,95,1,NatWitnessAdd.projValue,NatWitnessAdd.projType))
+   let inst := (show NatAddOne.Plain $g 96 0 (NatWitnessAdd.instValue 50) NatWitnessAdd.instType from
+     by keepPlain (NatDivClassPrefix.addInstContext,96,0,(NatWitnessAdd.instValue 50),NatWitnessAdd.instType))
+   let hprop := (show NatAddOne.Plain $g 100 3 NatWitnessHAdd.projValue NatWitnessHAdd.projType from
+     by keepPlain (NatDivClassPrefix.haddProjContext,100,3,NatWitnessHAdd.projValue,NatWitnessHAdd.projType))
+   let hinst := (show NatAddOne.Plain $g 101 1 NatWitnessHAdd.instValue NatWitnessHAdd.instType from
+     by keepPlain (NatDivClassPrefix.haddInstContext,101,1,NatWitnessHAdd.instValue,NatWitnessHAdd.instType))
+   exact ⟨by fuelSupport $g,by have := leReflexiveCtor; keepRead,
+     ⟨ca,ch,prop.decl,prop.value,inst.decl,inst.value,hprop.decl,hprop.value,hinst.decl,hinst.value,
+       rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,NatAddOne.addOne u⟩))
+
+def leReflPoint := NatDivLtSucc.leReflPoint 190
+abbrev leReflPrior := .point leReflPoint :: noConfPrior
+abbrev leReflContext := publishPoint noConfContext leReflPoint
+
+theorem reachesLeRefl : Admits leReflPrior leReflContext := by
+  have s : NatDivLtSucc.Reads noConfContext := by realLtReads noConfContext
+  exact .point reachesNoConf (freshName (by decide)) (NatDivLtSucc.leReflStep s
+    (freshIndex reachesNoConf (by decide)) (by decide))
+
+def ltAddPoint := NatDivLtSucc.ltAddPoint 930 190
+abbrev ltAddPrior := .point ltAddPoint :: leReflPrior
+abbrev ltAddContext := publishPoint leReflContext ltAddPoint
+
+theorem reachesLtAdd : Admits ltAddPrior ltAddContext := by
+  have s : NatDivLtSucc.Reads leReflContext := by realLtReads leReflContext
+  exact .point reachesLeRefl (freshName (by decide)) (NatDivLtSucc.ltAddStep s
+    (freshIndex reachesLeRefl (by decide)) (.inr ⟨rfl,rfl,rfl⟩) (by decide))
+
+def ltPoint := NatDivLtSucc.ltSuccPoint 188 930
+abbrev ltPrior := .point ltPoint :: ltAddPrior
+abbrev ltContext := publishPoint ltAddContext ltPoint
+
+theorem reachesLt : Admits ltPrior ltContext := by
+  have s : NatDivLtSucc.Reads ltAddContext := by realLtReads ltAddContext
+  exact .point reachesLtAdd (freshName (by decide)) (NatDivLtSucc.ltSuccStep s
+    (freshIndex reachesLtAdd (by decide)) (.inr ⟨rfl,rfl,rfl⟩) (by decide))
 
 abbrev fuelProxyPrior := .point NatDivFuel.proxy :: ltPrior
 abbrev fuelProxyContext := publishPoint ltContext NatDivFuel.proxy

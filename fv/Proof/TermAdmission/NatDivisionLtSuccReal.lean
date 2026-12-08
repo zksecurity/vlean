@@ -4,7 +4,6 @@
    class slots of the history and the equation `succ n = n + 1` for a local `n`. -/
 import Proof.TermAdmission.NatDivisionFuel
 import Proof.TermAdmission.NatAddClassReduction
-import Proof.TermAdmission.NatWitnessBitwise
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -16,7 +15,6 @@ open Core.Families.Example.Natural (N S L)
 open Core.Primitive (app₂)
 open NatAddWitness.PUnitBlock (piAt)
 open NatAddWitnessCases (checkN checkS)
-open VLean.TermAdmission.NatWitnessBitwise (lamBind)
 open Core.Families.Example (piCheck appCheck plug plugCorrect close)
 open NatAddWitnessCases.MatchOne (piDefEq)
 open NatDec (ltApp leApp)
@@ -46,6 +44,16 @@ structure Reads (G : Context) : Prop where
   plain : ∀ i : Nat, Core.DefEq G.1 G.2 (.app S (.fvar i N)) (app₂ 50 (.fvar i N) NatDivFuel.oneTerm) true
 
 variable {G : Context}
+
+private theorem lamBind {d : Nat} {D e T : Expr} {k : Level}
+    (dom : Core.Check G.1 G.2 D (.sort k)) (val : Core.Check G.1 G.2 e T)
+    (fresh : (Expr.lam D (Example.bind d 0 e)).fvb ≤ d)
+    (closed : closedPair (.lam D (Example.bind d 0 e)) (.pi D (Example.bind d 0 T)))
+    (scope : Example.agrees d D T) (small : (Example.bind d 0 T).fvb ≤ d)
+    (opened : plug [.fvar d D] 0 (Example.bind d 0 e) = e) :
+    Core.Check G.1 G.2 (.lam D (Example.bind d 0 e)) (.pi D (Example.bind d 0 T)) :=
+  EqualityElimination.lamCheck (b := Example.bind d 0 e) dom
+    (by rw [opened]; exact val) fresh closed scope small
 
 theorem shapeNatLe (s : NatDec.LtSlots 21 G) (x y : Expr) : Core.Shape G.1 (natLeApp x y) :=
   .shape_const _ 65 [] [x,y] (IotaWitness.spine 65 [] [x,y]) s.leElim (fun h => (h s.leClass).elim)
