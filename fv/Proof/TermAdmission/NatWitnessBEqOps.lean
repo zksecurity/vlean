@@ -38,4 +38,38 @@ def instPoint : Point := ⟨264,instName,1,dumpInstType,.definition dumpInstValu
 def bnePoint : Point := ⟨265,bneName,1,dumpBneType,.definition dumpBneValue⟩
 def xorPoint : Point := ⟨266,xorName,0,dumpXorType,.definition dumpXorValue⟩
 
+/-! ## `instBEqOfDecidableEq` -/
+
+open NatWitnessDecEqAlias (typeAt valueAt)
+
+structure InstSlots (G : Context) : Prop where
+  beq : NatWitnessBEq.Slots G
+  eq : G.1.constType 170 1 QuotientPackage.eqType 0
+  dec : G.1.constType 162 0 DecidableClass.formerType 0
+  alias : G.1.constType 131 1 (typeAt u) 0
+  aliasValue : G.1.constValue 131 (valueAt u) 0
+  aliasPlain : G.1.natOpClass 131 = 0
+  aliasNoElim : G.1.eliminator 131 = false
+  decide : G.1.constType 165 0 DecidableClass.projType 0
+
+private theorem lget0 (w : Level) : LGet [w] 0 w := .lget_last [] _ _ rfl
+
+private theorem aliasTypeLevels : LInstS (typeAt u) [Su] (typeAt Su) :=
+  .linsts_pi _ _ _ _ _ rfl (.linsts_sort _ _ _ rfl (.linstls_param 0 _ _ (lget0 Su)))
+    (.linsts_sort _ _ _ rfl (.linstls_max _ _ Natural.L Su (.max Natural.L Su) _ (by decide)
+      (.linstls_skip _ _ rfl) (.linstls_param 0 _ _ (lget0 Su)) (by familyMaxFact)))
+
+private theorem aliasValueLevels : LInstS (valueAt u) [Su] (valueAt Su) := by
+  unfold valueAt
+  repeat' first
+  | exact .linsts_skip _ _ rfl rfl
+  | exact .lget_last [] _ _ rfl
+  | refine LInstAS.linstas_snoc [] [] _ _ _ (.linstas_nil _) ?_
+  | apply LInstS.linsts_pi <;> try rfl
+  | apply LInstS.linsts_lam <;> try rfl
+  | apply LInstS.linsts_app <;> try rfl
+  | apply LInstS.linsts_sort <;> try rfl
+  | apply LInstS.linsts_const <;> try rfl
+  | apply LInstLS.linstls_param
+
 end VLean.TermAdmission.NatWitnessBEqOps

@@ -16,14 +16,14 @@ def key : ConLeche.Name := .str .anonymous "BEq"
 
 private abbrev u : Level := .param 0
 private abbrev v : Level := .param 1
-private abbrev S (w : Level) : Level := .succ w
-private def Pr : Expr := .const 15 []
-private def F (w : Level) : Expr := .const 260 [w]
-private def C (w : Level) : Expr := .const 261 [w]
-private def A (w : Level) : Expr := .fvar 0 (.sort (S w))
-private def fieldTy (w : Level) : Expr := .pi (A w) (.pi (A w) Pr)
-private def x (w : Level) : Expr := .fvar 3 (fieldTy w)
-private def atA (w : Level) : Expr := .app (F w) (A w)
+abbrev S (w : Level) : Level := .succ w
+def Pr : Expr := .const 15 []
+def F (w : Level) : Expr := .const 260 [w]
+def C (w : Level) : Expr := .const 261 [w]
+def A (w : Level) : Expr := .fvar 0 (.sort (S w))
+def fieldTy (w : Level) : Expr := .pi (A w) (.pi (A w) Pr)
+def x (w : Level) : Expr := .fvar 3 (fieldTy w)
+def atA (w : Level) : Expr := .app (F w) (A w)
 private def value (w : Level) : Expr := apps (C w) [A w,x w]
 private def motTy : Expr := .pi (atA v) (.sort u)
 private def mot : Expr := .fvar 1 motTy
@@ -44,8 +44,8 @@ private def fe : Entry := ⟨member.former,.former 0,1⟩
 private def ce : Entry := ⟨ctor.toConstant,.ctor 0 0,1⟩
 private def re : Entry := ⟨member.recursor,.recursor 0,2⟩
 
-private def formerAt (w : Level) : Expr := .pi (.sort (S w)) (.sort (S w))
-private def ctorAt (w : Level) : Expr :=
+def formerAt (w : Level) : Expr := .pi (.sort (S w)) (.sort (S w))
+def ctorAt (w : Level) : Expr :=
   .pi (.sort (S w)) (.pi (.pi (.bvar 0) (.pi (.bvar 1) Pr)) (.app (F w) (.bvar 1)))
 
 local macro "leLevels" : tactic => `(tactic|
@@ -63,20 +63,20 @@ local macro "leLevels" : tactic => `(tactic|
   | apply LInstLS.linstls_succ
   | apply LInstLS.linstls_param)
 
-private theorem instF (w : Level) : LInstS formerType [w] (formerAt w) := by leLevels
-private theorem instC (w : Level) : LInstS ctorType [w] (ctorAt w) := by leLevels
+theorem instF (w : Level) : LInstS formerType [w] (formerAt w) := by leLevels
+theorem instC (w : Level) : LInstS ctorType [w] (ctorAt w) := by leLevels
 
 
 private abbrev ML (w : Level) : Level := .max (S w) (S .zero)
 
-private theorem typeF {G : Context} (decl : G.1.constType 260 1 formerType 0) (w : Level) :
+theorem typeF {G : Context} (decl : G.1.constType 260 1 formerType 0) (w : Level) :
     Core.Check G.1 G.2 (F w) (formerAt w) :=
   baseFull (.check_const _ _ 0 _ _ _ rfl decl (instF w) ⟨rfl,rfl⟩)
 
-private theorem localA {G : Context} (w : Level) : Core.Check G.1 G.2 (A w) (.sort (S w)) :=
+theorem localA {G : Context} (w : Level) : Core.Check G.1 G.2 (A w) (.sort (S w)) :=
   baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
 
-private theorem typeAtA {G : Context} (decl : G.1.constType 260 1 formerType 0) (w : Level) :
+theorem typeAtA {G : Context} (decl : G.1.constType 260 1 formerType 0) (w : Level) :
     Core.Check G.1 G.2 (atA w) (.sort (S w)) :=
   appCheck (Γ := G) (A := .sort (S w)) (B := .sort (S w)) (typeF decl w) (localA w) rfl
     (by simp [Expr.lbr,A,F,atA]) ⟨rfl,rfl⟩
@@ -170,11 +170,11 @@ private theorem equation (G : Context) :
     appInfer (Γ := R) (x := x v) im rfl (by decide) ⟨rfl,rfl⟩⟩
 
 
-private theorem instFP : LInst formerType [v] (formerAt v) := by
+theorem instFP : LInst formerType [v] (formerAt v) := by
   apply LInst.linst_pi <;> try rfl
   · exact .linst_sort _ _ _ rfl (.linstl_succ _ _ _ (.linstl_param 0 _ _ (.lget_last [] _ _ rfl)))
   · exact .linst_sort _ _ _ rfl (.linstl_succ _ _ _ (.linstl_param 0 _ _ (.lget_last [] _ _ rfl)))
-private theorem instCP : LInst ctorType [v] (ctorAt v) := by
+theorem instCP : LInst ctorType [v] (ctorAt v) := by
   repeat' first
   | exact .linst_skip _ _ rfl rfl
   | exact .lget_last [] _ _ rfl
