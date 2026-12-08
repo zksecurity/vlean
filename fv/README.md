@@ -49,8 +49,12 @@ rules. The string challenge witnesses the exact `Char` and `Char.ofNat`
 declarations. A history containing the exact `String` and `String.ofList`
 then checks, infers, expands and compares the Unicode literal `"λ"`.
 All three coverage predicates include authenticated `autoParam` and the public
-nested replacement rule. A separate challenge witnesses Rose after UserList
-and an auxiliary iota step. See the [nested rule map and experiments](experiments/nested-class-agreement/NestedRuleAudit.md).
+nested replacement rule. The nested challenge gives covered models for Rose
+after UserList, a mutual block with two distinct outside keys, a block nested
+through an earlier nested Box, and an ordinary family that consumes autoParam
+after a toy nested Syntax declaration. It also pins an auxiliary iota step,
+the exact-arity annotation controls, and rejection of nested declarations named
+Nat. See the [nested rule map and experiments](experiments/nested-class-agreement/NestedRuleAudit.md).
 
 The two extensions each require a closed, decidable statement that
 con-leche's checker accepts the corresponding generated prelude.
