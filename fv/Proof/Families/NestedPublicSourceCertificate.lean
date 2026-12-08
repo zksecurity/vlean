@@ -78,6 +78,120 @@ def Fact.holds (before : Context) : Fact → Prop
 /-- **The conditional context assumption**: the preceding context contains these facts. -/
 def Holds (before : Context) (F : List Fact) : Prop := ∀ f ∈ F, f.holds before
 
+
+/-! ## The assumption is satisfiable
+
+`Fact.context F` is the least context containing the facts, its columns read from the first fact at
+each slot. When the facts never give one column two values at a slot (`Functional`), it satisfies
+`Holds`, so the conditional assumption is consistent and the conclusions above are not vacuous. -/
+
+/-- The first value a column fact gives at a slot. -/
+def column {α : Type} (F : List Fact) (ext : Fact → Option α) (default : α) : α :=
+  (F.findSome? ext).getD default
+
+def Fact.context (F : List Fact) : Context :=
+  ({ kind := fun i => column F (fun | .kind j k => if j == i then some k else none | _ => none) .other
+     natOpClass := fun i => column F (fun | .natOp j n => if j == i then some n else none | _ => none) 0
+     eliminator := fun i => column F (fun | .elim j b => if j == i then some b else none | _ => none) false
+     eagerReduce := fun _ => false
+     constType := fun i a t q => Fact.type i a t q ∈ F
+     constValue := fun i b q => Fact.value i b q ∈ F
+     natAddress := fun i => F.any fun | .natAddr j => j == i | _ => false
+     natCtorAddress := fun i => column F (fun | .natCtor j s => if j == i then some (some s) else none | _ => none) none
+     boolCtorAddress := fun _ => none
+     stringAddress := fun i => column F (fun | .strAddr j p => if j == i then some (some p) else none | _ => none) none
+     quotAddress := fun _ => none
+     slotType := fun i => column F (fun | .slotType j t => if j == i then some t else none | _ => none) (.sort .zero)
+     slotPrivate := fun _ => false
+     recData := fun _ _ _ _ => False },
+   { universeCount := fun _ => 0
+     ctorOf := fun k c j => Fact.ctorOf k c j ∈ F
+     indData := fun i a b c r => Fact.indData i a b c r ∈ F
+     ctorData := fun k a b q => Fact.ctorData k a b q ∈ F
+     isInd := fun i => F.any fun | .isInd j => j == i | _ => false
+     exprPrivate := fun _ => false
+     recK := fun _ _ _ => False
+     recItem := fun _ _ _ _ _ => False })
+
+/-- No column takes two values at a slot. -/
+def Fact.agree : Fact → Fact → Prop
+  | .kind i k, .kind j l => i = j → k = l
+  | .natOp i n, .natOp j m => i = j → n = m
+  | .elim i b, .elim j c => i = j → b = c
+  | .slotType i t, .slotType j u => i = j → t = u
+  | .natCtor i s, .natCtor j r => i = j → s = r
+  | .strAddr i p, .strAddr j r => i = j → p = r
+  | _, _ => True
+
+def Functional (F : List Fact) : Prop := ∀ f ∈ F, ∀ g ∈ F, f.agree g
+
+theorem column_of_mem {α : Type} {F : List Fact} {ext : Fact → Option α} {d a : α} {f : Fact}
+    (hf : f ∈ F) (h : ext f = some a) (uniq : ∀ g ∈ F, ∀ b, ext g = some b → b = a) :
+    column F ext d = a := by
+  unfold column
+  cases hc : F.findSome? ext with
+  | none =>
+    have := List.findSome?_eq_none_iff.mp hc f hf
+    rw [h] at this
+    cases this
+  | some b =>
+    obtain ⟨l₁, g, l₂, hl, hg, -⟩ := List.findSome?_eq_some_iff.mp hc
+    have hgF : g ∈ F := by rw [hl]; simp
+    simp [uniq g hgF b hg]
+
+theorem holds_context {F : List Fact} (fn : Functional F) : Holds (Fact.context F) F := by
+  intro f hf
+  cases f with
+  | type i a t p => exact hf
+  | value i b p => exact hf
+  | kind i k =>
+    refine column_of_mem (f := .kind i k) hf (by simp) ?_
+    intro g hg b hgb
+    cases g <;> simp at hgb
+    rename_i j l
+    obtain ⟨rfl, rfl⟩ := hgb
+    exact (fn _ hg _ hf rfl)
+  | natOp i n =>
+    refine column_of_mem (f := .natOp i n) hf (by simp) ?_
+    intro g hg b hgb
+    cases g <;> simp at hgb
+    rename_i j m
+    obtain ⟨rfl, rfl⟩ := hgb
+    exact (fn _ hg _ hf rfl)
+  | elim i b =>
+    refine column_of_mem (f := .elim i b) hf (by simp) ?_
+    intro g hg c hgb
+    cases g <;> simp at hgb
+    rename_i j m
+    obtain ⟨rfl, rfl⟩ := hgb
+    exact (fn _ hg _ hf rfl)
+  | slotType i t =>
+    refine column_of_mem (f := .slotType i t) hf (by simp) ?_
+    intro g hg c hgb
+    cases g <;> simp at hgb
+    rename_i j m
+    obtain ⟨rfl, rfl⟩ := hgb
+    exact (fn _ hg _ hf rfl)
+  | indData i a b c r => exact hf
+  | ctorOf k c j => exact hf
+  | ctorData k a b q => exact hf
+  | natAddr i => simp only [Fact.holds, Fact.context]; exact List.any_eq_true.mpr ⟨_, hf, by simp⟩
+  | natCtor i s =>
+    refine column_of_mem (f := .natCtor i s) hf (by simp) ?_
+    intro g hg c hgb
+    cases g <;> simp at hgb
+    rename_i j m
+    obtain ⟨rfl, rfl⟩ := hgb
+    rw [fn _ hg _ hf rfl]
+  | strAddr i p =>
+    refine column_of_mem (f := .strAddr i p) hf (by simp) ?_
+    intro g hg c hgb
+    cases g <;> simp at hgb
+    rename_i j m
+    obtain ⟨rfl, rfl⟩ := hgb
+    rw [fn _ hg _ hf rfl]
+  | isInd i => simp only [Fact.holds, Fact.context]; exact List.any_eq_true.mpr ⟨_, hf, by simp⟩
+
 /-! ## Reading the facts -/
 
 def hasType (F : List Fact) (i a : Nat) (t : Expr) : Bool :=
