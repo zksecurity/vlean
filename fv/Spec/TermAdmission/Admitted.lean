@@ -2,12 +2,12 @@
 name is available exactly through a preceding declaration of the matching
 value. Rule order gives each type and body access to its predecessors. -/
 import Spec.TermAdmission.Reserved
-import Spec.Rules.Families.Nested
+import Spec.Rules.Families.NestedPublicRelaxedCertificate
 
 set_option autoImplicit false
 namespace VLean.Core.Admission
 open Families (Context Block FamilyStep)
-open Families.Nested (SourceGroup PublicBlock Compiler Auxiliary Certificate)
+open Families.Nested (SourceGroup PublicBlock)
 open VLean.Core.Admission.QuotientPackage (memberName)
 
 inductive Declaration where
@@ -61,14 +61,17 @@ inductive Admits : List Declaration → Context → Prop
         Reserved.blockMatches (canonical prior) b = true)
       (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) before b after) :
       Admits (.family b :: prior) after
-  | nested {prior after p c shadow layout aux} (previous : Admits prior c.before)
-      (sources : c.sources = sourceGroups prior)
+  | nested {prior before after p}
+      {src : Families.Nested.PublicCheck.Sources before (sourceGroups prior)}
+      {w : Families.Nested.PublicCheck.RelaxedWitness}
+      (previous : Admits prior before)
       (names : NewNames prior (.nested p))
-      (privateNames : ∀ e ∈ shadow.entries, e.constant.name ∉ Reserved.protectedNames)
-      (authentic : ∀ v ∈ p.constants, v.name ∈ Reserved.protectedNames →
-        (∃ e ∈ p.original.entries, e.constant = v) ∧ Reserved.blockMatches (canonical prior) p.original = true)
-      (step : Certificate (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior))
-        c p shadow layout aux after) :
+      -- crates/vlean-circuit/src/store.rs:507–527: a reserved declared name
+      -- must carry its pinned address; a nested member cannot claim that pin.
+      (unprotected : ∀ c ∈ p.constants, c.name ∉ Reserved.protectedNames)
+      (step : Families.Nested.PublicCheck.RelaxedCertificate
+        (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior))
+        (sourceGroups prior) before p src w after) :
       Admits (.nested p :: prior) after
 
 /-- A history of declarations reaching Γ. Keeping the history lets a realizer

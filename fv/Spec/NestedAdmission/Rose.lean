@@ -1,6 +1,7 @@
 /- The complete public Rose interface and the closed iota test in
 Spec.NestedAdmission.Challenge. Slot indices refer to its preceding UserList. -/
-import Spec.Rules.Families.Nested
+import Spec.Rules.Families.NestedPublicData
+import Spec.Rules.Families.Opening
 
 set_option autoImplicit false
 namespace VLean.FamilySoundness.NestedRose

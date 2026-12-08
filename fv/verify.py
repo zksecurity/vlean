@@ -23,9 +23,10 @@ def read_json(path):
 os.chdir(Path(__file__).resolve().parent)
 root = Path.cwd()
 
-# The nested rules are a term-level mirror, reviewed independently of the
-# semantic coverage. Pin the rule bodies, including the shared typing and
-# reduction rules read by nested stages, and the slot and interface checks.
+# Pin the Rust bodies inspected for the nested publication and slot interfaces,
+# including shared typing and reduction rules. The live Lean arm checks a public
+# certificate; the private compile/check/restore transcription is proof-side
+# audit material, outside the trusted admission model.
 nested_sources = {
     *(f"crates/vlean-circuit/src/rule/nested/{name}.rs" for name in
       ("scan", "expand", "group", "map", "restore", "recursor", "publish")),

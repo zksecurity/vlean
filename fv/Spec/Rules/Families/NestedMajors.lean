@@ -2,7 +2,8 @@
    original major keeps the former's levels and leading parameters;
    an auxiliary major has an outside head. These are positive Pi and
    application-spine walks, separate from the raw circuit mirror. -/
-import Spec.Rules.Families.Nested
+import Spec.Rules.Families.NestedPublicData
+import Spec.Rules.Families.Opening
 
 set_option autoImplicit false
 namespace VLean.Core.Families.Nested

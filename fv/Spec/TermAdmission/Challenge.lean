@@ -27,8 +27,9 @@ It includes authenticated
 Eq, Bool, Nat and List, the four quotient steps, and families without protected entries,
 including the indexed, empty, direct, direct recursive and general recursive
 single-member cases and mutual blocks. Mutual admission is witnessed in
-FamilySoundness.mutualCertificateWitness. Nested.lean and NestedCompile.lean
-add a raw nested arm, not included in Covered. For a general recursive family the model
+FamilySoundness.mutualCertificateWitness. The nested arm uses the positive public
+certificate in NestedPublicRelaxedCertificate.lean; it is not yet included in
+Covered. The private compile/check/restore audit is outside Spec. For a general recursive family the model
 gives sets at the indices, closed under constructors. Recursor equations
 are read by con-leche through Eq; without a canonical Eq declaration the
 conclusion does not pin the interpretation of that name. It does not assert

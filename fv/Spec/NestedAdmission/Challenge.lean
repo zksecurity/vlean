@@ -1,23 +1,19 @@
-/- This witness reaches a nested declaration through the strengthened
-admission history, after one unprotected list family. It publishes the original recursor
-and the auxiliary recursor at the exact public types and rule bodies in
-Spec.NestedAdmission.Rose. It fires the latter on the earlier list's nil with
-fixed motives and minors, selecting the nonempty list in its nil minor.
+/- Public nested admission witnesses. Rose is admitted after one unprotected
+UserList family by the complete public certificate. Its original and auxiliary
+recursors have the literal public types and rule bodies in Rose.lean, and the
+auxiliary iota step selects the list nil minor.
 
-This tests the raw mirror of crates/vlean-circuit/src/rule/nested.rs and
-rule/nested/*.rs at 0e63d942 and the shared Rust source pinned by
-fv/nested-rule-sources.json. The strengthened history additionally checks
-literal former counts, the syntactic recursive flag, and literal recursor
-major binders. These checks are separate from the raw circuit mirror.
-The copied-field comparison has no pair to
-check for this witness's single copy. It neither extends Covered nor asserts general
-nested soundness.
+The second theorem independently witnesses the certificate with the preceding
+history's source groups, roles and annotation identities. No private compiler,
+shadow, restoration or accepted-checker premise is an input to admission.
+The name-guard theorem rejects every nested presentation claiming Nat, including
+one with surplus auxiliary classes (store.rs:507–527).
 
-`nestedRosePublicCertificate` additionally witnesses the complete raw public
-certificate over an admitted, unprotected UserList prefix. Its source groups,
-roles and annotation identities are fixed by that prefix. No private compiler,
-shadow or accepted-checker premise is an input to this certificate. -/
-import Spec.TermAdmission.Strengthened
+The relevant Rust source interfaces are pinned in fv/nested-rule-sources.json;
+verify.py checks those pins and the reserved identities against the export.
+The private compile/check/restore transcription is proof-side audit material.
+-/
+import Spec.TermAdmission.Admitted
 import Spec.NestedAdmission.Rose
 import Spec.Rules.Families.NestedPublicRelaxedCertificate
 
@@ -28,7 +24,7 @@ open VLean.FamilySoundness.NestedRose
 
 theorem nestedRoseWitness :
     ∃ (Γ : Context) (list : Block),
-      StrengthenedAdmits [.nested block,.family list] Γ ∧
+      Admits [.nested block,.family list] Γ ∧
       list.members.map (fun m => (m.former.index,m.former.name)) = [(0,listName)] ∧
       Γ.2.ctorOf 1 0 0 ∧
       Γ.2.recItem 6 0 1 5 nodeRhs ∧ Γ.2.recItem 7 0 0 1 nilRhs ∧ Γ.2.recItem 7 1 2 2 consRhs ∧
@@ -45,5 +41,9 @@ theorem nestedRosePublicCertificate :
       PublicCheck.RelaxedCertificate (Reserved.roles (canonical [.family list]))
         (Reserved.annotations (canonical [.family list])) (sourceGroups [.family list])
         before block src w after := by sorry
+
+theorem nestedNatRejected (xs : List Declaration) (Γ : Context) (p : PublicBlock)
+    (admitted : Admits xs Γ) (seen : Declaration.nested p ∈ xs)
+    (named : ∃ c ∈ p.constants, c.name = ConLeche.natName) : False := by sorry
 
 end VLean.TermAdmission
