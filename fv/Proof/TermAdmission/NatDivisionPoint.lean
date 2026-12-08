@@ -31,26 +31,32 @@ private def not (p : Expr) := Expr.app (.const 155 []) p
 private def condTypeAt : Expr :=
   .pi T (.pi P (.pi (.app (.const 162 []) (.bvar 0))
     (.pi (.pi (.bvar 1) (.bvar 3)) (.pi (.pi (not (.bvar 2)) (.bvar 4)) (.bvar 4)))))
-private def yesBody : Expr := apps (.const 186 []) [k,.bvar 0,.app S n,n,.app (.const 188 []) n]
-private def yesBranch : Expr := .lam (positive k) yesBody
-private def noBranch : Expr := .lam (not (positive k)) zeroTerm
+private def yesBody (goId : Nat) : Expr :=
+  apps (.const goId []) [k,.bvar 0,.app S n,n,.app (.const 188 []) n]
+private def yesBranch (goId : Nat) : Expr := .lam (positive k) (yesBody goId)
+private def fallback (remainder : Bool) (x : Expr) := if remainder then x else zeroTerm
+private def noBranch (remainder : Bool) : Expr := .lam (not (positive k)) (fallback remainder n)
 
 def divType := NatAddPoint.addType
-def divValue : Expr :=
+def bodyAt (goId : Nat) (remainder : Bool) : Expr :=
   .lam N (.lam N (apps (.const 166 [L]) [N,positive (.bvar 0),apps (.const 178 []) [zeroTerm,.bvar 0],
-    .lam (positive (.bvar 0)) (apps (.const 186 []) [.bvar 1,.bvar 0,.app S (.bvar 2),.bvar 2,
-      .app (.const 188 []) (.bvar 2)]),.lam (not (positive (.bvar 0))) zeroTerm]))
+    .lam (positive (.bvar 0)) (apps (.const goId []) [.bvar 1,.bvar 0,.app S (.bvar 2),.bvar 2,
+      .app (.const 188 []) (.bvar 2)]),.lam (not (positive (.bvar 0))) (fallback remainder (.bvar 2))]))
+abbrev divValue := bodyAt 186 false
 def point : Point := ⟨187,ConLeche.natDivName,0,divType,.definition divValue⟩
+def modCore : Point := ⟨136,ConLeche.natName.str "modCore",0,divType,.definition (bodyAt 135 true)⟩
 
-structure Slots (bl : Nat) (G : Context) : Prop where
+structure OpSlots (goId bl : Nat) (G : Context) : Prop where
   nat : NatSlots G
   order : NatDec.LtSlots bl G
   zeroTyped : Core.Check G.1 G.2 zeroTerm N
   cond : G.1.constType 166 1 (DiteWitness.diteType 155) 0
   not : G.1.constType 155 0 (.pi P P) 0
-  go : G.1.constType 186 0 goType 0
+  go : G.1.constType goId 0 goType 0
   ltSucc : G.1.constType 188 0 ltSuccType 0
   decLt : G.1.constType 178 0 NatDec.decLtType 0
+
+abbrev Slots := OpSlots 186
 
 private theorem condLevels : LInstS (DiteWitness.diteType 155) [L] condTypeAt := by
   repeat' first
@@ -67,57 +73,67 @@ theorem formedLtSucc {G : Context} {bl : Nat} (s : NatDec.LtSlots bl G) (ns : Na
   exact ⟨_,piCheck (Γ := G) (B := ltApp (.bvar 0) (.app S (.bvar 0))) (checkN ns)
     (NatDec.typeLt s hn ss rfl rfl) (.limax_zero_r _) rfl,.inl rfl⟩
 
-private theorem yesTyped {G : Context} {bl : Nat} (s : Slots bl G)
+private theorem yesTyped {G : Context} {goId bl : Nat} (s : OpSlots goId bl G)
     (hk : Core.Check G.1 G.2 k N) (hn : Core.Check G.1 G.2 n N)
     (pos : Core.Check G.1 G.2 (positive k) P) :
-    Core.Check G.1 G.2 yesBranch (.pi (positive k) N) := by
+    Core.Check G.1 G.2 (yesBranch goId) (.pi (positive k) N) := by
   have g₁ := appCheck (Γ := G) (B := .pi (positive (.bvar 0))
     (.pi N (.pi N (.pi (ltApp (.bvar 0) (.bvar 1)) N)))) (fixedConst s.go rfl rfl rfl) hk
-    rfl (by decide) ⟨rfl,rfl⟩
+    rfl (of_decide_eq_true rfl) ⟨rfl,rfl⟩
   have g₂ := appCheck (Γ := G) (B := .pi N (.pi N (.pi (ltApp (.bvar 0) (.bvar 1)) N)))
-    g₁ (baseFull (.check_fvar 2 (positive k) ⟨rfl,rfl⟩)) rfl (by decide) ⟨rfl,rfl⟩
+    g₁ (baseFull (.check_fvar 2 (positive k) ⟨rfl,rfl⟩)) rfl (of_decide_eq_true rfl) ⟨rfl,rfl⟩
   let sn := Expr.app S n
-  have hs : Core.Check G.1 G.2 sn N := appCheck (Γ := G) (B := N) (checkS s.nat) hn rfl (by decide) ⟨rfl,rfl⟩
+  have hs : Core.Check G.1 G.2 sn N := appCheck (Γ := G) (B := N) (checkS s.nat) hn rfl (of_decide_eq_true rfl) ⟨rfl,rfl⟩
   have g₃ := appCheck (Γ := G) (B := .pi N (.pi (ltApp (.bvar 0) (.bvar 1)) N)) g₂ hs
-    rfl (by decide) ⟨rfl,rfl⟩
-  have g₄ := appCheck (Γ := G) (B := .pi (ltApp (.bvar 0) sn) N) g₃ hn rfl (by decide) ⟨rfl,rfl⟩
+    rfl (of_decide_eq_true rfl) ⟨rfl,rfl⟩
+  have g₄ := appCheck (Γ := G) (B := .pi (ltApp (.bvar 0) sn) N) g₃ hn rfl (of_decide_eq_true rfl) ⟨rfl,rfl⟩
   have p := appCheck (Γ := G) (B := ltApp (.bvar 0) (.app S (.bvar 0)))
-    (fixedConst s.ltSucc rfl rfl rfl) hn rfl (by decide) ⟨rfl,rfl⟩
-  have body : Core.Check G.1 G.2 (apps (.const 186 []) [k,yes,sn,n,.app (.const 188 []) n]) N :=
-    appCheck (Γ := G) (B := N) g₄ p rfl (by decide) ⟨rfl,rfl⟩
-  exact lamCheck (Γ := G) (d := 2) (D := positive k) (b := yesBody) pos body (by decide) ⟨rfl,rfl⟩
-    (by simp [agrees,N]) (by decide)
+    (fixedConst s.ltSucc rfl rfl rfl) hn rfl (of_decide_eq_true rfl) ⟨rfl,rfl⟩
+  have body : Core.Check G.1 G.2 (apps (.const goId []) [k,yes,sn,n,.app (.const 188 []) n]) N :=
+    appCheck (Γ := G) (B := N) g₄ p rfl (of_decide_eq_true rfl) ⟨rfl,rfl⟩
+  exact lamCheck (Γ := G) (d := 2) (D := positive k) (b := yesBody goId) pos body (of_decide_eq_true rfl) ⟨rfl,rfl⟩
+    (by simp [agrees,N]) (of_decide_eq_true rfl)
 
-theorem checked {G : Context} {bl : Nat} (s : Slots bl G) : Core.Check G.1 G.2 divValue divType := by
+local macro "closeBody" G:ident goId:ident s:ident hit:ident noTyped:ident r:term : tactic => `(tactic|
+  (
+    let body := apps (.const 166 [L]) [N,positive k,apps (.const 178 []) [zeroTerm,k],yesBranch $goId,noBranch $r]
+    have result : Core.Check ($G).1 ($G).2 body N :=
+      appCheck (Γ := $G) (B := N) $hit $noTyped rfl (of_decide_eq_true rfl) ⟨rfl,rfl⟩
+    have second := lamCheck (Γ := $G) (d := 1) (D := N) (b := Example.bind 1 0 body) (checkN ($s).nat)
+      (by exact result) (of_decide_eq_true rfl) ⟨rfl,rfl⟩ (by simp [agrees,N]) (of_decide_eq_true rfl)
+    exact lamCheck (Γ := $G) (d := 0) (D := N) (b := Example.bind 0 0 (.lam N (Example.bind 1 0 body)))
+      (checkN ($s).nat) (by exact second) (of_decide_eq_true rfl) ⟨rfl,rfl⟩ (by simp [agrees,Example.bind,N]) (of_decide_eq_true rfl)))
+
+theorem checkedAt {G : Context} {goId bl : Nat} (s : OpSlots goId bl G) (remainder : Bool) :
+    Core.Check G.1 G.2 (bodyAt goId remainder) divType := by
   have hn : Core.Check G.1 G.2 n N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
   have hk : Core.Check G.1 G.2 k N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
   have pos := NatDec.typeLt s.order s.zeroTyped hk rfl rfl
-  have givenNot := appCheck (Γ := G) (B := P) (fixedConst s.not rfl rfl rfl) pos rfl (by decide) ⟨rfl,rfl⟩
-  have noTyped : Core.Check G.1 G.2 noBranch (.pi (not (positive k)) N) :=
-    lamCheck (Γ := G) (d := 2) (D := not (positive k)) (b := zeroTerm) givenNot
-      s.zeroTyped (by decide) ⟨rfl,rfl⟩ (by simp [agrees,N]) (by decide)
+  have givenNot := appCheck (Γ := G) (B := P) (fixedConst s.not rfl rfl rfl) pos rfl (of_decide_eq_true rfl) ⟨rfl,rfl⟩
+  have noTyped : Core.Check G.1 G.2 (noBranch remainder) (.pi (not (positive k)) N) := by
+    cases remainder
+    · exact lamCheck (Γ := G) (d := 2) (D := not (positive k)) (b := zeroTerm) givenNot
+        s.zeroTyped (of_decide_eq_true rfl) ⟨rfl,rfl⟩ (by simp [agrees,N]) (of_decide_eq_true rfl)
+    · exact lamCheck (Γ := G) (d := 2) (D := not (positive k)) (b := n) givenNot
+        hn (of_decide_eq_true rfl) ⟨rfl,rfl⟩ (by simp [agrees,N]) (of_decide_eq_true rfl)
   have dec₁ := appCheck (Γ := G) (B := .pi N (.app (.const 162 []) (ltApp (.bvar 1) (.bvar 0))))
-    (fixedConst s.decLt rfl rfl rfl) s.zeroTyped rfl (by decide) ⟨rfl,rfl⟩
+    (fixedConst s.decLt rfl rfl rfl) s.zeroTyped rfl (of_decide_eq_true rfl) ⟨rfl,rfl⟩
   have dec₂ := appCheck (Γ := G) (B := .app (.const 162 []) (ltApp zeroTerm (.bvar 0))) dec₁ hk
-    rfl (by decide) ⟨rfl,rfl⟩
+    rfl (of_decide_eq_true rfl) ⟨rfl,rfl⟩
   have call : Core.Check G.1 G.2 (.const 166 [L]) condTypeAt :=
     baseFull (.check_const _ _ 0 _ _ _ rfl s.cond condLevels ⟨rfl,rfl⟩)
   have f := appCheck (Γ := G) (B := .pi P (.pi (.app (.const 162 []) (.bvar 0))
     (.pi (.pi (.bvar 1) (.bvar 3)) (.pi (.pi (not (.bvar 2)) (.bvar 4)) (.bvar 4)))))
-    call (checkN s.nat) rfl (by decide) ⟨rfl,rfl⟩
+    call (checkN s.nat) rfl (of_decide_eq_true rfl) ⟨rfl,rfl⟩
   have g := appCheck (Γ := G) (B := .pi (.app (.const 162 []) (.bvar 0))
-    (.pi (.pi (.bvar 1) N) (.pi (.pi (not (.bvar 2)) N) N))) f pos rfl (by decide) ⟨rfl,rfl⟩
+    (.pi (.pi (.bvar 1) N) (.pi (.pi (not (.bvar 2)) N) N))) f pos rfl (of_decide_eq_true rfl) ⟨rfl,rfl⟩
   have h := appCheck (Γ := G) (B := .pi (.pi (positive k) N) (.pi (.pi (not (positive k)) N) N))
-    g dec₂ rfl (by decide) ⟨rfl,rfl⟩
+    g dec₂ rfl (of_decide_eq_true rfl) ⟨rfl,rfl⟩
   have hit := appCheck (Γ := G) (B := .pi (.pi (not (positive k)) N) N) h (yesTyped s hk hn pos)
-    rfl (by decide) ⟨rfl,rfl⟩
-  let body := apps (.const 166 [L]) [N,positive k,apps (.const 178 []) [zeroTerm,k],yesBranch,noBranch]
-  have result : Core.Check G.1 G.2 body N :=
-    appCheck (Γ := G) (B := N) hit noTyped rfl (by decide) ⟨rfl,rfl⟩
-  have second := lamCheck (Γ := G) (d := 1) (D := N) (b := Example.bind 1 0 body) (checkN s.nat)
-    (by exact result) (by decide) ⟨rfl,rfl⟩ (by simp [agrees,N]) (by decide)
-  exact lamCheck (Γ := G) (d := 0) (D := N) (b := Example.bind 0 0 (.lam N (Example.bind 1 0 body)))
-    (checkN s.nat) (by exact second) (by decide) ⟨rfl,rfl⟩ (by simp [agrees,Example.bind,N]) (by decide)
+    rfl (of_decide_eq_true rfl) ⟨rfl,rfl⟩
+  cases remainder
+  · closeBody G goId s hit noTyped false
+  · closeBody G goId s hit noTyped true
 
 theorem step {G : Context} {prior : List Declaration} {bl : Nat} (s : Slots bl G)
     (fresh : Fresh G 187) (auth : Reserved.pointMatches (canonical prior) point = true) :
@@ -127,7 +143,14 @@ theorem step {G : Context} {prior : List Declaration} {bl : Nat} (s : Slots bl G
     (fun _ h => nomatch h)
   intro body h
   obtain rfl : divValue = body := Option.some.inj h
-  exact ⟨⟨rfl,rfl,by decide⟩,divType,checked s,.inl rfl⟩
+  exact ⟨⟨rfl,rfl,by decide⟩,divType,checkedAt s false,.inl rfl⟩
+
+theorem modCoreStep {G : Context} {auth : Point → Prop} {bl : Nat} (s : OpSlots 135 bl G)
+    (fresh : Fresh G 136) (authentic : auth modCore) : PointStep auth G modCore (publishPoint G modCore) := by
+  refine .admit fresh authentic ⟨rfl,rfl,by decide⟩ L (NatAddPoint.formed s.nat) ?_ (fun _ h => nomatch h)
+  intro body h
+  obtain rfl : bodyAt 135 true = body := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by decide⟩,divType,checkedAt s true,.inl rfl⟩
 
 private def reads : ReadFlags := ⟨false,false⟩
 
@@ -178,5 +201,10 @@ private def reference : Reserved.History := fun i =>
 
 set_option maxRecDepth 100000 in
 theorem authenticated : Reserved.pointMatches reference point = true := by decide
+
+set_option maxRecDepth 100000 in
+theorem modCoreAuthenticated : Reserved.pointMatches
+    (fun i => if i = 135 then some ((ConLeche.natName.str "modCore").str "go") else reference i)
+    modCore = true := by decide
 
 end VLean.TermAdmission.NatDivPoint

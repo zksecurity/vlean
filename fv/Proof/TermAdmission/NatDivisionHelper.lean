@@ -31,25 +31,33 @@ def mot : Expr := NatDivGo.motive
 /-- The motive of the `Nat.div.go.match_1` application. -/
 def matchMotive : Expr := .lam N (.lam (ltApp (.bvar 2) (.bvar 0)) (.pi (bl (.bvar 1)) N))
 
-def yesBranch : Expr :=
+def update (remainder : Bool) (x : Expr) : Expr :=
+  if remainder then x else add x oneTerm
+
+def fallback (remainder : Bool) (x : Expr) : Expr :=
+  if remainder then x else zeroTerm
+
+def yesBranch (remainder : Bool) : Expr :=
   .lam (leApp (.bvar 8) (.bvar 4))
-    (add (.app (.app (.proj 7 0 (.bvar 1)) (sub (.bvar 5) (.bvar 9)))
-      (apps (.const 189 []) [.bvar 5,.bvar 9,.bvar 3,.bvar 8,.bvar 0,.bvar 2])) oneTerm)
-def noBranch : Expr := .lam (not (leApp (.bvar 8) (.bvar 4))) zeroTerm
+    (update remainder (.app (.app (.proj 7 0 (.bvar 1)) (sub (.bvar 5) (.bvar 9)))
+      (apps (.const 189 []) [.bvar 5,.bvar 9,.bvar 3,.bvar 8,.bvar 0,.bvar 2])))
+def noBranch (remainder : Bool) : Expr :=
+  .lam (not (leApp (.bvar 8) (.bvar 4))) (fallback remainder (.bvar 5))
 
-def alt : Expr :=
+def alt (remainder : Bool) : Expr :=
   .lam N (.lam (ltApp (.bvar 2) (.app S (.bvar 0))) (.lam (bl (.app S (.bvar 1)))
-    (apps (.const 166 [L]) [N,leApp (.bvar 8) (.bvar 4),apps (.const 177 []) [.bvar 8,.bvar 4],yesBranch,noBranch])))
+    (apps (.const 166 [L]) [N,leApp (.bvar 8) (.bvar 4),apps (.const 177 []) [.bvar 8,.bvar 4],
+      yesBranch remainder,noBranch remainder])))
 
-def helperValue : Expr :=
+def helperValueFor (remainder : Bool) : Expr :=
   .lam N (.lam (positive (.bvar 0)) (.lam N (.lam (bl (.bvar 0)) (.lam N (.lam (ltApp (.bvar 0) (.bvar 2))
-    (.app (apps (.const 184 [L]) [.bvar 1,matchMotive,.bvar 3,.bvar 0,alt]) (.bvar 2)))))))
+    (.app (apps (.const 184 [L]) [.bvar 1,matchMotive,.bvar 3,.bvar 0,alt remainder]) (.bvar 2)))))))
 
 def helperName : ConLeche.Name := (ConLeche.natDivName.str "go").str "_f"
-def point : Point := ⟨185,helperName,0,NatDivGo.helperType,.definition helperValue⟩
-
-
-example : NatDec.ltApp = NatOrderUnfold.ltApp := rfl
+def point : Point := ⟨185,helperName,0,NatDivGo.helperType,.definition (helperValueFor false)⟩
+def modCore : ConLeche.Name := ConLeche.natName.str "modCore"
+def modName : ConLeche.Name := (modCore.str "go").str "_f"
+def modPoint : Point := ⟨134,modName,0,NatDivGo.helperType,.definition (helperValueFor true)⟩
 
 structure Slots (G : Context) : Prop where
   fuel : NatDivFuel.Slots G
@@ -123,11 +131,11 @@ def h1v : Expr := .fvar 9 (leApp yv zv)
 
 def lemmaApp (h1 : Expr) : Expr := apps (.const 189 []) [zv,yv,nv,hyv,h1,hpv]
 def callApp (h1 : Expr) : Expr := .app (.app (.proj 7 0 bwv) (sub zv yv)) (lemmaApp h1)
-def yesBody (h1 : Expr) : Expr := add (callApp h1) oneTerm
-def yesF : Expr := .lam (leApp yv zv) (Example.bind 9 0 (yesBody h1v))
-def noF : Expr := .lam (not (leApp yv zv)) zeroTerm
-def diteF : Expr :=
-  apps (.const 166 [L]) [N,leApp yv zv,apps (.const 177 []) [yv,zv],yesF,noF]
+def yesBody (remainder : Bool) (h1 : Expr) : Expr := update remainder (callApp h1)
+def yesF (remainder : Bool) : Expr := .lam (leApp yv zv) (Example.bind 9 0 (yesBody remainder h1v))
+def noF (remainder : Bool) : Expr := .lam (not (leApp yv zv)) (fallback remainder zv)
+def diteF (remainder : Bool) : Expr :=
+  apps (.const 166 [L]) [N,leApp yv zv,apps (.const 177 []) [yv,zv],yesF remainder,noF remainder]
 
 theorem convLt {G : Context} (s : Slots G) :
     Core.DefEq G.1 G.2 (ltApp zv (.app S nv)) (ltApp zv (add nv oneTerm)) true := by
@@ -167,13 +175,17 @@ theorem typeCall {G : Context} (s : Slots G) :
     ⟨by decide,by decide⟩
   exact appCheck (Γ := G) (A := ltApp (sub zv yv) nv) (B := N) c1 (typeLemma s) (by decide) (by decide) ⟨by decide,by decide⟩
 
-theorem typeYes {G : Context} (s : Slots G) :
-    Core.Check G.1 G.2 yesF (.pi (leApp yv zv) N) := by
-  have sum : Core.Check G.1 G.2 (yesBody h1v) N :=
-    NatWitnessBinary.checked s.fuel.nat s.fuel.add (typeCall s) s.fuel.one (by decide) (by decide)
-  exact lamCheck (Γ := G) (D := leApp yv zv) (b := Example.bind 9 0 (yesBody h1v)) (T := N) (d := 9) (l := .zero)
-    (NatDec.typeLe s.fuel.order.dec.le (typeNat G 0) (typeNat G 4) rfl rfl) (by exact sum)
-    (by decide) ⟨by decide,by decide⟩ (by simp [agrees,N]) (by decide)
+theorem typeYes {G : Context} (s : Slots G) (remainder : Bool) :
+    Core.Check G.1 G.2 (yesF remainder) (.pi (leApp yv zv) N) := by
+  have sum : Core.Check G.1 G.2 (yesBody remainder h1v) N := by
+    cases remainder
+    · exact NatWitnessBinary.checked s.fuel.nat s.fuel.add (typeCall s) s.fuel.one (by decide) (by decide)
+    · exact typeCall s
+  cases remainder <;>
+    exact lamCheck (Γ := G) (D := leApp yv zv) (b := Example.bind 9 0 (yesBody _ h1v))
+      (T := N) (d := 9) (l := .zero)
+      (NatDec.typeLe s.fuel.order.dec.le (typeNat G 0) (typeNat G 4) rfl rfl) (by exact sum)
+      (by decide) ⟨by decide,by decide⟩ (by simp [agrees,N]) (by decide)
 
 private def condTypeAt : Expr :=
   .pi (.sort L) (.pi P (.pi (.app (.const 162 []) (.bvar 0))
@@ -187,13 +199,16 @@ private theorem condLevels : LInstS (DiteWitness.diteType 155) [L] condTypeAt :=
   | apply LInstS.linsts_sort <;> try rfl
   | apply LInstLS.linstls_param
 
-theorem typeDite {G : Context} (s : Slots G) : Core.Check G.1 G.2 diteF N := by
+theorem typeDite {G : Context} (s : Slots G) (remainder : Bool) : Core.Check G.1 G.2 (diteF remainder) N := by
   have le := NatDec.typeLe s.fuel.order.dec.le (typeNat G 0) (typeNat G 4) rfl rfl
   have givenNot := appCheck (Γ := G) (B := P) (fixedConst s.notTy rfl rfl rfl) le (by decide) (by decide)
     ⟨by decide,by decide⟩
-  have noTyped : Core.Check G.1 G.2 noF (.pi (not (leApp yv zv)) N) :=
-    lamCheck (Γ := G) (d := 9) (D := not (leApp yv zv)) (b := zeroTerm) (l := .zero) givenNot
-      s.fuel.zero (by decide) ⟨by decide,by decide⟩ (by simp [agrees,N]) (by decide)
+  have noTyped : Core.Check G.1 G.2 (noF remainder) (.pi (not (leApp yv zv)) N) := by
+    cases remainder
+    · exact lamCheck (Γ := G) (d := 9) (D := not (leApp yv zv)) (b := zeroTerm) (l := .zero) givenNot
+        s.fuel.zero (by decide) ⟨by decide,by decide⟩ (by simp [agrees,N]) (by decide)
+    · exact lamCheck (Γ := G) (d := 9) (D := not (leApp yv zv)) (b := zv) (l := .zero) givenNot
+        (typeNat G 4) (by decide) ⟨by decide,by decide⟩ (by simp [agrees,N]) (by decide)
   have dec₁ := appCheck (Γ := G) (B := .pi N (.app (.const 162 []) (leApp (.bvar 1) (.bvar 0))))
     (fixedConst s.fuel.order.decLe rfl rfl rfl) (typeNat G 0) (by decide) (by decide) ⟨by decide,by decide⟩
   have dec₂ := appCheck (Γ := G) (B := .app (.const 162 []) (leApp yv (.bvar 0))) dec₁ (typeNat G 4)
@@ -203,8 +218,11 @@ theorem typeDite {G : Context} (s : Slots G) : Core.Check G.1 G.2 diteF N := by
   have f := appCheck (Γ := G) (A := _) (B := _) call (checkN s.fuel.nat) rfl (by decide) ⟨by decide,by decide⟩
   have g := appCheck (Γ := G) (A := _) (B := _) f le (by decide) (by decide) ⟨by decide,by decide⟩
   have h := appCheck (Γ := G) (A := _) (B := _) g dec₂ (by decide) (by decide) ⟨by decide,by decide⟩
-  have hit := appCheck (Γ := G) (A := _) (B := _) h (typeYes s) (by decide) (by decide) ⟨by decide,by decide⟩
-  exact appCheck (Γ := G) (A := _) (B := N) hit noTyped (by decide) (by decide) ⟨by decide,by decide⟩
+  cases remainder
+  · have hit := appCheck (Γ := G) (A := _) (B := _) h (typeYes s false) (by decide) (by decide) ⟨by decide,by decide⟩
+    exact appCheck (Γ := G) (A := _) (B := N) hit noTyped (by decide) (by decide) ⟨by decide,by decide⟩
+  · have hit := appCheck (Γ := G) (A := _) (B := _) h (typeYes s true) (by decide) (by decide) ⟨by decide,by decide⟩
+    exact appCheck (Γ := G) (A := _) (B := N) hit noTyped (by decide) (by decide) ⟨by decide,by decide⟩
 
 private theorem lamBind {G : Context} {d : Nat} {D e T : Expr} {k : Level}
     (dom : Core.Check G.1 G.2 D (.sort k)) (val : Core.Check G.1 G.2 e T)
@@ -215,23 +233,27 @@ private theorem lamBind {G : Context} {d : Nat} {D e T : Expr} {k : Level}
     Core.Check G.1 G.2 (.lam D (Example.bind d 0 e)) (.pi D (Example.bind d 0 T)) :=
   lamCheck (b := Example.bind d 0 e) dom (by rw [opened]; exact val) fresh closed scope small
 
-def altE : Expr :=
+def altE (remainder : Bool) : Expr :=
   .lam N (Example.bind 6 0 (.lam (ltApp zv (.app S nv)) (Example.bind 7 0 (.lam (bl (.app S nv))
-    (Example.bind 8 0 diteF)))))
+    (Example.bind 8 0 (diteF remainder))))))
 def altTy : Expr := .pi N (.pi (ltApp zv (.app S (.bvar 0))) (.pi (bl (.app S (.bvar 1))) N))
 
-theorem typeAlt {G : Context} (s : Slots G) : Core.Check G.1 G.2 altE altTy := by
-  have sn := appCheck (Γ := G) (B := N) (checkS s.fuel.nat) (typeNat G 6) rfl (by decide) ⟨rfl,rfl⟩
-  have l8 := lamBind (G := G) (d := 8) (D := bl (.app S nv)) (e := diteF) (T := N) (typeBl s sn rfl) (typeDite s)
-    (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
-  have l7 := lamBind (G := G) (d := 7) (D := ltApp zv (.app S nv)) (e := .lam (bl (.app S nv)) (Example.bind 8 0 diteF))
-    (T := .pi (bl (.app S nv)) N) (NatDec.typeLt s.fuel.order (typeNat G 4) sn rfl rfl) l8
-    (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
-  exact lamBind (G := G) (d := 6) (D := N) (e := .lam (ltApp zv (.app S nv)) (Example.bind 7 0 (.lam (bl (.app S nv)) (Example.bind 8 0 diteF))))
-    (T := .pi (ltApp zv (.app S nv)) (.pi (bl (.app S nv)) N)) (checkN s.fuel.nat) l7
-    (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
+local macro "typeAltBranch" G:ident s:ident r:term : tactic => `(tactic|
+  (
+    have sn := appCheck (Γ := $G) (B := N) (checkS ($s).fuel.nat) (typeNat $G 6) rfl (by decide) ⟨rfl,rfl⟩
+    have l8 := lamBind (G := $G) (d := 8) (D := bl (.app S nv)) (e := (diteF $r)) (T := N) (typeBl $s sn rfl) (typeDite $s $r)
+      (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
+    have l7 := lamBind (G := $G) (d := 7) (D := ltApp zv (.app S nv)) (e := .lam (bl (.app S nv)) (Example.bind 8 0 (diteF $r)))
+      (T := .pi (bl (.app S nv)) N) (NatDec.typeLt ($s).fuel.order (typeNat $G 4) sn rfl rfl) l8
+      (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
+    exact lamBind (G := $G) (d := 6) (D := N) (e := .lam (ltApp zv (.app S nv)) (Example.bind 7 0 (.lam (bl (.app S nv)) (Example.bind 8 0 (diteF $r)))))
+      (T := .pi (ltApp zv (.app S nv)) (.pi (bl (.app S nv)) N)) (checkN ($s).fuel.nat) l7
+      (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl))
 
-/-! ## The matcher application -/
+theorem typeAlt {G : Context} (s : Slots G) (remainder : Bool) : Core.Check G.1 G.2 (altE remainder) altTy := by
+  cases remainder
+  · typeAltBranch G s false
+  · typeAltBranch G s true
 
 def matchAtL : Expr :=
   .pi N (.pi (.pi N (.pi (ltApp (.bvar 1) (.bvar 0)) (.sort L)))
@@ -270,53 +292,74 @@ theorem convAlt {G : Context} :
   apply piDefEq (d := 7) (by decide) (by decide) (by decide) (by decide) rfl rfl
   exact piOfRed' (NatDivMatch.redMot2 rfl rfl) (by decide) (by decide)
 
-def matchCall : Expr := .app (apps (.const 184 [L]) [zv,mmotF,xv,hv,altE]) bv
+def matchCall (remainder : Bool) : Expr := .app (apps (.const 184 [L]) [zv,mmotF,xv,hv,altE remainder]) bv
 
-theorem typeMatchCall {G : Context} (s : Slots G) : Core.Check G.1 G.2 matchCall N := by
-  have c0 : Core.Check G.1 G.2 (.const 184 [L]) matchAtL :=
-    baseFull (.check_const _ _ 0 _ _ _ rfl s.matcher matchLevels ⟨rfl,rfl⟩)
-  have m1 := appCheck (Γ := G) (A := _) (B := _) c0 (typeNat G 4) rfl (by decide) ⟨by decide,by decide⟩
-  have m2 := appCheck (Γ := G) (A := _) (B := _) m1 (typeMatchMotive s) rfl (by decide) ⟨by decide,by decide⟩
-  have m3 := appCheck (Γ := G) (A := _) (B := _) m2 (typeNat G 2) rfl (by decide) ⟨by decide,by decide⟩
-  have m4 := appCheck (Γ := G) (A := _) (B := _) m3 (baseFull (.check_fvar 5 (ltApp zv xv) ⟨rfl,rfl⟩)) rfl
-    (by decide) ⟨by decide,by decide⟩
-  have m5 := appCheckC (Γ := G) (A := _) (A' := altTy) (B := _) m4 (typeAlt s) (fun _ => convAlt) rfl
-    (by decide) ⟨by decide,by decide⟩
-  exact NatDivMatch.appCheckR (Γ := G) (A := bl xv) (A' := bl xv) (B := N) m5
-    (NatDivMatch.redMot2 (t := .pi (bl xv) N) rfl rfl) (baseFull (.check_fvar 3 (bl xv) ⟨rfl,rfl⟩))
-    (fun h => (h rfl).elim) rfl (by decide) ⟨by decide,by decide⟩
+local macro "typeMatchCallBranch" G:ident s:ident r:term : tactic => `(tactic|
+  (
+      have c0 : Core.Check ($G).1 ($G).2 (.const 184 [L]) matchAtL :=
+        baseFull (.check_const _ _ 0 _ _ _ rfl ($s).matcher matchLevels ⟨rfl,rfl⟩)
+      have m1 := appCheck (Γ := $G) (A := _) (B := _) c0 (typeNat $G 4) rfl (by decide) ⟨by decide,by decide⟩
+      have m2 := appCheck (Γ := $G) (A := _) (B := _) m1 (typeMatchMotive $s) rfl (by decide) ⟨by decide,by decide⟩
+      have m3 := appCheck (Γ := $G) (A := _) (B := _) m2 (typeNat $G 2) rfl (by decide) ⟨by decide,by decide⟩
+      have m4 := appCheck (Γ := $G) (A := _) (B := _) m3 (baseFull (.check_fvar 5 (ltApp zv xv) ⟨rfl,rfl⟩)) rfl
+        (by decide) ⟨by decide,by decide⟩
+      have m5 := appCheckC (Γ := $G) (A := _) (A' := altTy) (B := _) m4 (typeAlt $s $r) (fun _ => convAlt) rfl
+        (by decide) ⟨by decide,by decide⟩
+      exact NatDivMatch.appCheckR (Γ := $G) (A := bl xv) (A' := bl xv) (B := N) m5
+        (NatDivMatch.redMot2 (t := .pi (bl xv) N) rfl rfl) (baseFull (.check_fvar 3 (bl xv) ⟨rfl,rfl⟩))
+        (fun h => (h rfl).elim) rfl (by decide) ⟨by decide,by decide⟩))
+
+theorem typeMatchCall {G : Context} (s : Slots G) (remainder : Bool) :
+    Core.Check G.1 G.2 (matchCall remainder) N := by
+  cases remainder
+  · typeMatchCallBranch G s false
+  · typeMatchCallBranch G s true
 
 /-! ## The helper -/
 
-def v5 : Expr := .lam (ltApp zv xv) (Example.bind 5 0 matchCall)
-def v4 : Expr := .lam N (Example.bind 4 0 v5)
-def v3 : Expr := .lam (bl xv) (Example.bind 3 0 v4)
-def v2 : Expr := .lam N (Example.bind 2 0 v3)
-def v1 : Expr := .lam (positive yv) (Example.bind 1 0 v2)
-def v0 : Expr := .lam N (Example.bind 0 0 v1)
+def v5 (remainder : Bool) : Expr := .lam (ltApp zv xv) (Example.bind 5 0 (matchCall remainder))
+def v4 (remainder : Bool) : Expr := .lam N (Example.bind 4 0 (v5 remainder))
+def v3 (remainder : Bool) : Expr := .lam (bl xv) (Example.bind 3 0 (v4 remainder))
+def v2 (remainder : Bool) : Expr := .lam N (Example.bind 2 0 (v3 remainder))
+def v1 (remainder : Bool) : Expr := .lam (positive yv) (Example.bind 1 0 (v2 remainder))
+def v0 (remainder : Bool) : Expr := .lam N (Example.bind 0 0 (v1 remainder))
 
-example : v0 = helperValue := rfl
+example (remainder : Bool) : v0 remainder = helperValueFor remainder := by cases remainder <;> rfl
 
-theorem checked {G : Context} (s : Slots G) : Core.Check G.1 G.2 helperValue NatDivGo.helperType := by
-  have pos := NatDec.typeLt s.fuel.order s.fuel.zero (typeNat G 0) rfl rfl
-  have lt5 := NatDec.typeLt s.fuel.order (typeNat G 4) (typeNat G 2) rfl rfl
-  have l5 := lamBind (G := G) (d := 5) (D := ltApp zv xv) (e := matchCall) (T := N) lt5 (typeMatchCall s) (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
-  have l4 := lamBind (G := G) (d := 4) (D := N) (e := v5) (T := .pi (ltApp zv xv) N) (checkN s.fuel.nat) l5 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
-  have l3 := lamBind (G := G) (d := 3) (D := bl xv) (e := v4) (T := .pi N (.pi (ltApp (.bvar 0) xv) N))
-    (typeBl s (typeNat G 2) rfl) l4 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
-  have l2 := lamBind (G := G) (d := 2) (D := N) (e := v3) (T := .pi (bl xv) (.pi N (.pi (ltApp (.bvar 0) xv) N)))
-    (checkN s.fuel.nat) l3 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
-  have l1 := lamBind (G := G) (d := 1) (D := positive yv) (e := v2)
-    (T := .pi N (.pi (bl (.bvar 0)) (.pi N (.pi (ltApp (.bvar 0) (.bvar 2)) N)))) pos l2 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
-  exact lamBind (G := G) (d := 0) (D := N) (e := v1)
-    (T := .pi (positive yv) (.pi N (.pi (bl (.bvar 0)) (.pi N (.pi (ltApp (.bvar 0) (.bvar 2)) N))))) (checkN s.fuel.nat) l1 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
+local macro "checkWorkerBranch" G:ident s:ident r:term : tactic => `(tactic|
+  (
+     have pos := NatDec.typeLt ($s).fuel.order ($s).fuel.zero (typeNat $G 0) rfl rfl
+     have lt5 := NatDec.typeLt ($s).fuel.order (typeNat $G 4) (typeNat $G 2) rfl rfl
+     have l5 := lamBind (G := $G) (d := 5) (D := ltApp zv xv) (e := (matchCall $r)) (T := N) lt5 (typeMatchCall $s $r) (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
+     have l4 := lamBind (G := $G) (d := 4) (D := N) (e := (v5 $r)) (T := .pi (ltApp zv xv) N) (checkN ($s).fuel.nat) l5 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
+     have l3 := lamBind (G := $G) (d := 3) (D := bl xv) (e := (v4 $r)) (T := .pi N (.pi (ltApp (.bvar 0) xv) N))
+       (typeBl $s (typeNat $G 2) rfl) l4 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
+     have l2 := lamBind (G := $G) (d := 2) (D := N) (e := (v3 $r)) (T := .pi (bl xv) (.pi N (.pi (ltApp (.bvar 0) xv) N)))
+       (checkN ($s).fuel.nat) l3 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
+     have l1 := lamBind (G := $G) (d := 1) (D := positive yv) (e := (v2 $r))
+       (T := .pi N (.pi (bl (.bvar 0)) (.pi N (.pi (ltApp (.bvar 0) (.bvar 2)) N)))) pos l2 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
+     exact lamBind (G := $G) (d := 0) (D := N) (e := (v1 $r))
+       (T := .pi (positive yv) (.pi N (.pi (bl (.bvar 0)) (.pi N (.pi (ltApp (.bvar 0) (.bvar 2)) N))))) (checkN ($s).fuel.nat) l1 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl))
+
+theorem checked {G : Context} (s : Slots G) (remainder : Bool) :
+    Core.Check G.1 G.2 (helperValueFor remainder) NatDivGo.helperType := by
+  cases remainder
+  · checkWorkerBranch G s false
+  · checkWorkerBranch G s true
 
 theorem step {G : Context} {auth : Point → Prop} (s : Slots G) (fresh : Fresh G 185) (authentic : auth point) :
     PointStep auth G point (publishPoint G point) := by
   refine .admit fresh authentic ⟨rfl,rfl,by decide⟩ L (formed s) ?_ (fun _ h => nomatch h)
   intro body h
-  obtain rfl : helperValue = body := Option.some.inj h
-  exact ⟨⟨rfl,rfl,by decide⟩,NatDivGo.helperType,checked s,.inl rfl⟩
+  obtain rfl : helperValueFor false = body := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by decide⟩,NatDivGo.helperType,checked s false,.inl rfl⟩
+
+theorem modStep {G : Context} {auth : Point → Prop} (s : Slots G)
+    (fresh : Fresh G 134) (authentic : auth modPoint) : PointStep auth G modPoint (publishPoint G modPoint) := by
+  refine .admit fresh authentic ⟨rfl,rfl,by decide⟩ L (formed s) ?_ (fun _ h => nomatch h)
+  intro body h
+  obtain rfl : helperValueFor true = body := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by decide⟩,NatDivGo.helperType,checked s true,.inl rfl⟩
 
 private def reference : Reserved.History := fun i =>
   match i with
@@ -345,5 +388,8 @@ private def reference : Reserved.History := fun i =>
 
 set_option maxRecDepth 100000 in
 theorem authenticated : Reserved.pointMatches reference point = true := by decide
+
+set_option maxRecDepth 100000 in
+theorem modAuthenticated : Reserved.pointMatches reference modPoint = true := by decide
 
 end VLean.TermAdmission.NatDivHelper
