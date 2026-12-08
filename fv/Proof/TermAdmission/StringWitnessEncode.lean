@@ -1,5 +1,5 @@
-/- Join the checked character encoder and byte fold. The validation theorem
-   uses an exact typed object-language proof proxy for its non-vacuity witness. -/
+/- Join the checked character encoder and byte fold, and form the exact
+   proposition of the validation theorem. -/
 import Proof.TermAdmission.StringWitnessArrayEmpty
 import Proof.TermAdmission.StringWitnessValidity
 
@@ -11,7 +11,6 @@ open Core.Families.Example.Natural (L)
 open NatAddWitnessCases (fixedConst)
 open NatAddWitness.PUnitBlock (piAt)
 open EqualityElimination (lamCheck)
-open NatWitnessCharThms (witnessPointOf thmPointOf witnessStepOf thmStepOf)
 open StringWitnessUtf8Char (B LB)
 open StringWitness (charType chars valid encode)
 open StringWitnessArrayEmpty (BA)
@@ -31,8 +30,6 @@ def point : Point := ⟨363,name,0,type,.definition value⟩
 
 def proofType : Expr := .pi chars (valid (encode (.bvar 0)))
 def proofName : ConLeche.Name := ConLeche.stringOfListName.str "_proof_1"
-def proxy := witnessPointOf 397 proofName proofType
-def proof := thmPointOf 396 397 proofName proofType
 
 structure Slots (G : Context) : Prop where
   list : G.1.constType 200 1 ListStringSlots.formerType 0
@@ -111,14 +108,6 @@ theorem proofFormed (s : Validation G) : HasSort G proofType .zero := by
   exact ⟨_,piAt (d := 0) (Γ := G) (typeChars s.list s.char) q (.limax_zero_r _)
     (by decide) (by decide) rfl (by decide),.inl rfl⟩
 
-theorem proxyStep {auth : Point → Prop} (s : Validation G) (f : Fresh G 397) (a : auth proxy) :
-    PointStep auth G proxy (publishPoint G proxy) :=
-  witnessStepOf ⟨rfl,rfl,by decide⟩ (proofFormed s) f a
-
-theorem proofStep {auth : Point → Prop} (s : Validation G) (r : G.1.constType 397 0 proofType 0)
-    (f : Fresh G 396) (a : auth proof) : PointStep auth G proof (publishPoint G proof) :=
-  thmStepOf ⟨rfl,rfl,by decide⟩ (proofFormed s) r f a
-
 end
 
 private def ref : Reserved.History := fun i =>
@@ -135,6 +124,6 @@ private def ref : Reserved.History := fun i =>
   | 399 => some (ConLeche.listName.str "flatMap")
   | _ => none
 
-theorem matched : Reserved.pointMatches ref point = true ∧ Reserved.pointMatches ref proof = true := by decide
+theorem matched : Reserved.pointMatches ref point = true := by decide
 
 end VLean.TermAdmission.StringWitnessEncode

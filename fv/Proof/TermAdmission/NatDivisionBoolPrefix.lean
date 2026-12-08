@@ -1,7 +1,7 @@
 /- A common admitted prefix for the division family. It extends the
    subtraction history with canonical Boolean reflection and the exported
-   dependent conditional. The only object-language axiom in this prefix
-   supplies the proof of Decidable.reflects_decide. -/
+   dependent conditional. Decidable.reflects_decide uses its exported
+   projection proof. -/
 import Proof.TermAdmission.NatDivisionAddPrefix
 import Proof.TermAdmission.NatReflectsReduction
 import Proof.TermAdmission.NatReflectsDecideWitness
@@ -169,21 +169,14 @@ theorem reachesDecide : Admits decidePrior decideContext :=
 private theorem decideTy : decideContext.1.constType 165 0 DecidableClass.projType 0 := .inr ⟨rfl,rfl,rfl⟩
 private theorem decFormation : NatReflectsDecide.Needs decideContext :=
   ⟨.inl decSlots.former,decideTy,.inl decNeeds.refl⟩
-abbrev proxyPrior := .point NatReflectsDecide.proxy :: decidePrior
-abbrev proxyContext := publishPoint decideContext NatReflectsDecide.proxy
-
-theorem reachesProxy : Admits proxyPrior proxyContext :=
-  .point reachesDecide (freshName (by decide))
-    (NatReflectsDecide.proxyStep decFormation (freshIndex reachesDecide (by decide))
-      (fun h => ((by decide : NatReflectsDecide.proxy.name ∉ Reserved.protectedNames) h).elim))
-
-abbrev theoremPrior := .point NatReflectsDecide.point :: proxyPrior
-abbrev theoremContext := publishPoint proxyContext NatReflectsDecide.point
+abbrev theoremPrior := .point NatReflectsDecide.point :: decidePrior
+abbrev theoremContext := publishPoint decideContext NatReflectsDecide.point
 
 theorem reachesProof : Admits theoremPrior theoremContext :=
-  .point reachesProxy (freshName (by decide))
-    (NatReflectsDecide.step ⟨.inl decFormation.dec,.inl decFormation.decides,.inl decFormation.reflects⟩
-      (freshIndex reachesProxy (by decide)) (.inr ⟨rfl,rfl,rfl⟩)
+  .point reachesDecide (freshName (by decide))
+    (NatReflectsDecide.step ⟨decFormation,decSlots.point (by decide),.inr ⟨rfl,rfl⟩,
+        rfl,rfl,rfl,rfl⟩
+      (freshIndex reachesDecide (by decide))
       (fun h => ((by decide : NatReflectsDecide.point.name ∉ Reserved.protectedNames) h).elim))
 
 theorem boolColumns : BoolColumns theoremContext := by
@@ -210,11 +203,11 @@ theorem boolColumns : BoolColumns theoremContext := by
 
 private theorem reflectDelta : DeltaReads theoremContext := by
   refine ⟨?_,?_,?_,?_,?_,?_,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
-  · exact .inl (.inl (.inl (.inr ⟨rfl,rfl⟩)))
+  · exact .inl (.inl (.inr ⟨rfl,rfl⟩))
   · have := reflectsTy; keepRead
-  · exact .inl (.inl (.inl (.inl (.inr ⟨rfl,rfl⟩))))
+  · exact .inl (.inl (.inl (.inr ⟨rfl,rfl⟩)))
   · have := matchTy; keepRead
-  · exact .inl (.inl (.inl (.inl (.inl (.inr ⟨rfl,rfl⟩)))))
+  · exact .inl (.inl (.inl (.inl (.inr ⟨rfl,rfl⟩))))
   · have := casesTy; keepRead
 
 def ditePoint := DiteWitness.ditePoint 157 155 182

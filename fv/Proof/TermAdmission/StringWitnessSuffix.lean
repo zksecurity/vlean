@@ -8,7 +8,6 @@ namespace VLean.TermAdmission.StringWitnessSuffix
 open Core Core.Admission Core.Families
 open Core.Families.Example.Natural (L)
 open StringWitness (ofListPoint)
-open StringWitnessEncode (proxy proof)
 
 structure FinalTypes (G : Context) : Prop where
   char : G.1.constType 201 0 (.sort L) 0

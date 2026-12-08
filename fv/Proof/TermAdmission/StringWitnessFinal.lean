@@ -3,6 +3,7 @@
 import Proof.TermAdmission.StringWitnessMapPrefix
 import Proof.TermAdmission.StringWitnessSuffix
 import Proof.TermAdmission.StringWitnessFlatMap
+import Proof.TermAdmission.StringWitnessRealProof
 
 set_option autoImplicit false
 set_option maxRecDepth 100000
@@ -12,7 +13,7 @@ open Core Core.Admission Core.Families
 open Core.Families.Example.Natural (L)
 open StringWitnessMapPrefix (mapPrior mapContext reachesMap)
 open StringWitnessSuffix (vf sf)
-open StringWitnessEncode (proxy proof)
+open StringWitnessRealProof (rflPoint rflSlot point)
 open StringWitness (ofListPoint)
 open scoped StringWitnessNatPrefix StringWitnessFinPrefix StringWitnessListPrefix
 
@@ -24,10 +25,10 @@ abbrev validPrior := .family vf :: encodePrior
 abbrev validContext := published (Reserved.roles (canonical encodePrior)) encodeContext vf
 abbrev stringPrior := .family sf :: validPrior
 abbrev stringContext := published (Reserved.roles (canonical validPrior)) validContext sf
-abbrev proxyPrior := .point proxy :: stringPrior
-abbrev proxyContext := publishPoint stringContext proxy
-abbrev proofPrior := .point proof :: proxyPrior
-abbrev proofContext := publishPoint proxyContext proof
+abbrev rflPrior := .point rflPoint :: stringPrior
+abbrev rflContext := publishPoint stringContext rflPoint
+abbrev proofPrior := .point point :: rflPrior
+abbrev proofContext := publishPoint rflContext point
 abbrev finalPrior := .point ofListPoint :: proofPrior
 abbrev finalContext := publishPoint proofContext ofListPoint
 
@@ -52,6 +53,9 @@ theorem reachesEncode : Admits encodePrior encodeContext := by
 private theorem eqTy : NatDivTheoremPrefix.eqContext.1.constType 170 1 QuotientPackage.eqType 0 :=
   .inr ⟨_,.head _,rfl,rfl,rfl⟩
 
+private theorem eqReflTy : NatDivTheoremPrefix.eqContext.1.constType 171 1 (ExportedRfl.type (.param 0)) 0 :=
+  .inr ⟨_,.tail _ (.head _),rfl,rfl,rfl⟩
+
 private theorem encoded : StringWitnessSuffix.FinalTypes encodeContext := ⟨
   by have := StringWitnessUtf8Prefix.charTy; keepWitnessRead,
   by have := StringWitnessListPrefix.listFormer; keepWitnessRead,
@@ -63,6 +67,8 @@ theorem reachesValid : Admits validPrior validContext := by
 
 private theorem validTy : validContext.1.constType 204 0 StringWitnessValidity.formerType 0 :=
   .inr ⟨_,.head _,rfl,rfl,rfl⟩
+private theorem validCtor : validContext.1.constType 205 0 StringWitnessValidity.ctorType 0 :=
+  .inr ⟨_,.tail _ (.head _),rfl,rfl,rfl⟩
 
 theorem reachesString : Admits stringPrior stringContext := by
   have byTy : validContext.1.constType 203 0 (.sort L) 0 := .inl encoded.bytes
@@ -77,11 +83,18 @@ local macro "readValidation" : tactic => `(tactic|
   exact ⟨by have := encoded.list; keepWitnessRead,by have := encoded.char; keepWitnessRead,
     by have := encoded.utf8; keepWitnessRead,by have := validTy; keepWitnessRead⟩)
 
-theorem reachesProxy : Admits proxyPrior proxyContext := by
-  witnessPoint reachesString (StringWitnessEncode.proxyStep (by readValidation))
+theorem reachesRfl : Admits rflPrior rflContext := by
+  have et : stringContext.1.constType 170 1 QuotientPackage.eqType 0 := by
+    have := eqTy; keepWitnessRead
+  have er : stringContext.1.constType 171 1 (ExportedRfl.type (.param 0)) 0 := by
+    have := eqReflTy; keepWitnessRead
+  witnessPoint reachesString (ExportedRfl.step et er)
+
 theorem reachesProof : Admits proofPrior proofContext := by
-  have src : proxyContext.1.constType 397 0 StringWitnessEncode.proofType 0 := .inr ⟨rfl,rfl,rfl⟩
-  witnessPoint reachesProxy (StringWitnessEncode.proofStep (by readValidation) src)
+  have s : StringWitnessRealProof.Reads rflContext :=
+    ⟨by readValidation,by have := encoded.bytes; keepWitnessRead,
+      by have := validCtor; keepWitnessRead,.inr ⟨rfl,rfl,rfl⟩⟩
+  witnessPoint reachesRfl (StringWitnessRealProof.step s)
 
 theorem reachesOfList : Admits finalPrior finalContext := by
   have s : StringWitness.Slots proofContext :=
