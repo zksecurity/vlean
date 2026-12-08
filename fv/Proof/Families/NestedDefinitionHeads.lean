@@ -1,3 +1,4 @@
+import Proof.TermAdmission.ReservedPointMatches
 import Proof.Families.NestedSourceAvoid
 import Proof.Families.NestedGeneratedRecords
 
@@ -172,6 +173,14 @@ theorem reserved_name_safe {name : ConLeche.Name}
       simp [ConLeche.natName, ConLeche.eagerReduceName, ConLeche.quotSoundName, ConLeche.quotName] at e
     · simp [ConLeche.natZeroName, ConLeche.natName, ConLeche.eagerReduceName, ConLeche.quotSoundName, ConLeche.quotName]
 
+/-- The `autoParam` slot's name is safe too. -/
+theorem auto_name_safe : ¬ NatOpName ConLeche.autoParamName ∧ ConLeche.autoParamName ≠ ConLeche.natZeroName := by
+  constructor
+  · intro nat
+    obtain ⟨t, e⟩ := natOpName_str nat
+    simp [ConLeche.natName, ConLeche.autoParamName] at e
+  · simp [ConLeche.natZeroName, ConLeche.natName, ConLeche.autoParamName]
+
 /-- A `Nat` operation name is `Nat.succ` or one of the fourteen binary primitive names. -/
 theorem natOp_cases {c : ConLeche.Name} (h : NatOpName c) :
     c = ConLeche.natSuccName ∨ binaryNames.idxOf? c ≠ none := by
@@ -218,12 +227,15 @@ theorem point_name_safe {xs : List Declaration} {Γ₀ : Context} (full : Admits
     simp only [canonical, Declaration.constants, List.lookup_cons_self] at hit
     simp only [Option.ite_none_right_eq_some, Option.some.injEq] at hit
     obtain ⟨matched, rfl⟩ := hit
-    cases hr : Reserved.record p.name with
-    | some d' => exact reserved_name_safe (record_name_cases hr)
-    | none =>
-      unfold Reserved.pointMatches at matched
-      simp only [hr] at matched
-      exact generated_name_safe matched nat
+    rcases VLean.TermAdmission.ReservedPointMatches.cases_of_matches matched with matched | auto
+    · cases hr : Reserved.record p.name with
+      | some d' => exact reserved_name_safe (record_name_cases hr)
+      | none =>
+        unfold Reserved.pointMatches at matched
+        simp only [hr] at matched
+        exact generated_name_safe matched nat
+    · rw [VLean.TermAdmission.ReservedPointMatches.auto_name auto]
+      exact auto_name_safe
   · rw [eqn]
     exact ⟨not_natOp_num _ _, by simp [ConLeche.natZeroName, ConLeche.natName]⟩
 
