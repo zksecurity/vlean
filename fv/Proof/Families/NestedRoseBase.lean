@@ -1,4 +1,4 @@
-import Spec.NestedAdmission.Rose
+import Proof.NestedAdmission.Rose
 import Proof.TermAdmission.UserListElimination
 
 /-!

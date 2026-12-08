@@ -1,5 +1,6 @@
 import Proof.Families.NestedTypedBlock
 import Proof.Families.NestedTermComparison
+import Proof.Families.NestedLiteralRules
 
 /-!
 # The strict certificates embed into the typed ones

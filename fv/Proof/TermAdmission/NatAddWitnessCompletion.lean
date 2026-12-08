@@ -108,6 +108,6 @@ theorem addModel {V : Type _} [ConLeche.SetTheory V] (step : GoStep) :
       punitPrior,natPrior,List.mem_cons,List.mem_nil_iff,or_false] at mem
     rcases mem with eq | eq | eq | eq | eq | eq | eq | eq | eq | eq
     all_goals cases eq <;> intro impossible <;> cases impossible)
-  exact soundness V addContext ⟨addPrior,reachesAdd step⟩ addCovered ax
+  exact coveredSoundness V addContext ⟨addPrior,reachesAdd step⟩ addCovered ax
 
 end VLean.TermAdmission.NatAddWitness

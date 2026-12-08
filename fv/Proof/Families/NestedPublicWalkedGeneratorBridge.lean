@@ -1,6 +1,7 @@
 import Spec.Rules.Families.NestedPublicWalkedGenerator
 import Proof.Families.NestedWalkedGenerator
 import Proof.Families.NestedPublicGeneratorBridge
+import Proof.Families.NestedLiteralRules
 
 /-!
 # The public walked generator is the proof-side one

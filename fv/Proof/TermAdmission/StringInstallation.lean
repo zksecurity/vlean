@@ -1,7 +1,7 @@
 import Proof.TermAdmission.NestedRelaxedAuxiliary
 /- The string auxiliary uses the arithmetic model induction. Only the new
 singleton records and their actual source roles need a separate dispatch. -/
-import Spec.StringCertificate.Coverage
+import Proof.StringCertificate.Coverage
 import Proof.TermAdmission.CertificateInstallation
 import Proof.TermAdmission.UTF8Elimination
 

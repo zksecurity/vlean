@@ -2,6 +2,7 @@ import Proof.TermAdmission.PublicModelWitnesses
 import Proof.TermAdmission.ReservedEquality
 import Proof.Families.Enumeration
 import ConLeche.Semantics.IsModelBasis
+import Proof.Families.NestedLiteralRules
 
 /- A closed recursor application of a user enum declared after canonical Eq, read
 through every public model.
@@ -519,7 +520,7 @@ theorem publicIotaWitness (V : Type _) [ConLeche.SetTheory V] :
               ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ lf := by
   intro name ch lf rt recExpr call
   refine ⟨afterChoice,⟨history,reaches⟩,eqBlock,choiceBlock,rfl,covered,standard,
-    declaresEq,?_,?_,?_,?_,soundnessStandard V _ ⟨history,reaches⟩ covered standard,?_⟩
+    declaresEq,?_,?_,?_,?_,coveredSoundnessStandard V _ ⟨history,reaches⟩ covered standard,?_⟩
   · exact ⟨_,List.mem_of_getElem? (i := 3) rfl⟩
   · exact List.mem_of_getElem? (i := 4) rfl
   · exact List.mem_of_getElem? (i := 5) rfl

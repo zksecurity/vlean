@@ -2,6 +2,7 @@ import Spec.Rules.Families.NestedLiteral
 import Proof.Families.NestedLiteralInference
 import Proof.CoreSoundness.Substitution
 import Proof.CoreSoundness.UniverseSubstitution
+import Proof.Families.NestedLiteralRules
 
 /- A term-level version of the literal-inference candidate. It uses only
    the existing positive constant-type, substitution and abstraction

@@ -192,7 +192,7 @@ theorem beqModel {V : Type _} [ConLeche.SetTheory V] :
       or_false] at mem
     rcases mem with eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq
     all_goals cases eq <;> intro impossible <;> cases impossible)
-  exact soundness V beqContext ⟨beqPrior,reachesBeq⟩ beqCovered ax
+  exact coveredSoundness V beqContext ⟨beqPrior,reachesBeq⟩ beqCovered ax
 
 /-- An admitted source history containing the protected Nat.beq, with literal reductions to both
 Bool constructors and a model of its constants. -/

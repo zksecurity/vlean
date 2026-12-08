@@ -2,6 +2,7 @@ import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.QuotientSoundWitness
 import Proof.TermAdmission.PublicSoundnessBridge
 import Proof.Families.Equality
+import Proof.Families.NestedLiteralRules
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.PropextWitness
@@ -487,7 +488,7 @@ theorem propextWitness (V : Type _) [ConLeche.SetTheory V] :
       ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) :=
   ⟨_,⟨PropextWitness.h8,PropextWitness.history⟩,PropextWitness.h7,PropextWitness.propext,rfl,rfl,rfl,
     PropextWitness.covered,PropextWitness.standardAxiomsOnly,
-    soundnessStandard V _ ⟨PropextWitness.h8,PropextWitness.history⟩ PropextWitness.covered
+    coveredSoundnessStandard V _ ⟨PropextWitness.h8,PropextWitness.history⟩ PropextWitness.covered
       PropextWitness.standardAxiomsOnly⟩
 
 end VLean.TermAdmission

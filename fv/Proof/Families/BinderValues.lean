@@ -21,7 +21,7 @@ theorem readAtWorld (w : World) (n : Names) (raw compact : Nat → V)
 
 /-- Every variable in the raw constructor spine belongs to its carried
 annotation, including after stripping a wrapper or reusing a parameter. -/
-theorem OpensWith.rawMembers {ann Γ p t z vars ds} (op : Opens ann Γ true p t vars ds z)
+theorem Opens.rawMembers {ann Γ p t z vars ds} (op : Opens ann Γ true p t vars ds z)
     {E : ConLeche.Env} (m : EnvModel V E) {n : Names} (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     {w : World} {σ : Nat → V} (formed : FormedAt m.M φ n w σ t)
     (shared : SharedLocals m.M φ n w σ (vars.take p))

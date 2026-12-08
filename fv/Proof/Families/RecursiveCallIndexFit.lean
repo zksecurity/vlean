@@ -253,7 +253,7 @@ theorem RecursiveOpening.callIndexFit {b member ctor Γ params level names}
     have depthCurrent : current.depth = 0 + vars.length := openedWorldDepth vars emptyWorld allF
     have varsLength : params.length ≤ vars.length := by
       have total : (opening.paramDomains ++ opening.fieldDomains).length = (params ++ opening.fields).length :=
-        OpensWith.domainLength opening.rawTelescope
+        Opens.domainLength opening.rawTelescope
       have := (List.getElem?_eq_some_iff.mp atAll).1
       simp only [vars,List.length_take]
       omega

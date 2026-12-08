@@ -1,6 +1,7 @@
 import Proof.Families.NestedPublicInferenceRun
 import Proof.Families.NestedPublicPositiveWalkEmbed
 import Proof.Families.NestedTypedWalkRename
+import Proof.Families.NestedLiteralRules
 
 /-!
 # The public positive walk, renamed and run

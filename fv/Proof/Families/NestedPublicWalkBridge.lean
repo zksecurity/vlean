@@ -1,5 +1,6 @@
 import Spec.Rules.Families.NestedPublicWalk
 import Proof.Families.NestedLiteralWalkLift
+import Proof.Families.NestedLiteralRules
 
 /-!
 The index-based public walk uses positive inference and inertness leaves.

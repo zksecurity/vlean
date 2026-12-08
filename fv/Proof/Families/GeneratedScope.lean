@@ -23,7 +23,7 @@ theorem closePiKept {K : Nat → Prop} {e out : Expr} {xs : List Expr}
 
 /-- Opening a telescope introduces no reference outside the inputs
 of the opening. The initial shared parameters may supply their annotations. -/
-theorem OpensWith.references {Γ : Context} {ann : Nat → Option Nat} {raw : Bool} {K : Nat → Prop}
+theorem Opens.references {Γ : Context} {ann : Nat → Option Nat} {raw : Bool} {K : Nat → Prop}
     (cl : Locality.Closed Γ.1 Γ.2 K) {t z : Expr} {xs ds : List Expr} {shared : Nat}
     (h : Opens ann Γ raw shared t xs ds z) (ht : Kept K t)
     (previous : ∀ x ∈ xs.take shared, Kept K x) :
@@ -50,7 +50,7 @@ theorem OpensWith.references {Γ : Context} {ann : Nat → Option Nat} {raw : Bo
 
 /-- Replaying the former's telescope drops staged types outside its
 references and retains exactly the same opened variables and domains. -/
-theorem OpensWith.replayFresh {Γ : Context} {ann : Nat → Option Nat} {raw : Bool} {K : Nat → Prop}
+theorem Opens.replayFresh {Γ : Context} {ann : Nat → Option Nat} {raw : Bool} {K : Nat → Prop}
     (cl : Locality.Closed Γ.1 Γ.2 K) {t z : Expr} {xs ds : List Expr}
     (h : Opens ann Γ raw 0 t xs ds z) (ht : Kept K t) :
     Opens ann (source Γ.1 K,tables Γ.2 K) raw 0 t xs ds z ∧ Kept K z := by

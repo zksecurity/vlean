@@ -1,4 +1,4 @@
-import Spec.NestedAdmission.Rose
+import Proof.NestedAdmission.Rose
 
 set_option autoImplicit false
 namespace VLean.FamilySoundness.NestedRose

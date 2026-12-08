@@ -9,7 +9,7 @@ open CoreSoundness ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetThe
 /-- Read the checked raw and selected walked field at the same fitting
 prefix of the full constructor telescope. The local-depth permutation
 can be chosen independently of the values in that prefix. -/
-theorem OpensWith.fieldWalkValue {ann Γ p t z vars domains}
+theorem Opens.fieldWalkValue {ann Γ p t z vars domains}
     (opening : Opens ann Γ true p t vars domains z)
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
     {n : Names} (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) {φ : ConLeche.Name → Nat}
@@ -28,7 +28,7 @@ theorem OpensWith.fieldWalkValue {ann Γ p t z vars domains}
   let current := openedWorld emptyWorld (vars.take k)
   let compact := openedValues ConLeche.σ₀ 0 values
   have atField := opening.fieldFormed m ag formed shared k D hit values fit
-  have lengths : domains.length = vars.length := OpensWith.domainLength opening
+  have lengths : domains.length = vars.length := Opens.domainLength opening
   have valid : k < vars.length := lengths ▸ (List.getElem?_eq_some_iff.mp hit).1
   have selectedCount : (vars.take k).length = k := by simp [Nat.min_eq_left (Nat.le_of_lt valid)]
   have same : ∀ d, current.available d → compact (current.index d) = source d := by

@@ -47,14 +47,14 @@ private theorem getSnoc {α : Type _} {xs : List α} {last x : α} {i : Nat}
     subst i
     exact Or.inr ⟨rfl,by simpa using hit.symm⟩
 
-theorem MutualFieldsWith.domainLength {ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit}
+theorem MutualFields.domainLength {ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit}
     (fold : MutualFields ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit) :
     domains.length = fields.length := by
   induction fold <;> simp_all
 
 /-- Every actual constructor field has exactly the walk recorded by the
 mutual fold, with field, domain and walked positions kept aligned. -/
-theorem MutualFieldsWith.fieldWalkAt {ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit}
+theorem MutualFields.fieldWalkAt {ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit}
     (fold : MutualFields ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit) :
     ∀ (i : Nat) (x D W : Expr), fields[i]? = some x → domains[i]? = some D → walked[i]? = some W →
       Nonempty (MutualFieldWalk ann Γ b params depth recursiveFields x D W) := by
@@ -173,7 +173,7 @@ theorem MutualFieldWalk.supportInvariant {b L i member c cl G names}
 
 /-- Read the checked raw and selected walked field at the same fitting
 prefix of the full constructor telescope. -/
-theorem OpensWith.mutualFieldWalkValue {ann Γ p t z vars domains}
+theorem Opens.mutualFieldWalkValue {ann Γ p t z vars domains}
     (opening : Opens ann Γ true p t vars domains z)
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
     {n : Names} (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) {φ : ConLeche.Name → Nat}
@@ -192,7 +192,7 @@ theorem OpensWith.mutualFieldWalkValue {ann Γ p t z vars domains}
   let current := openedWorld emptyWorld (vars.take k)
   let compact := openedValues ConLeche.σ₀ 0 values
   have atField := opening.fieldFormed m ag formed shared k D hit values fit
-  have lengths : domains.length = vars.length := OpensWith.domainLength opening
+  have lengths : domains.length = vars.length := Opens.domainLength opening
   have valid : k < vars.length := lengths ▸ (List.getElem?_eq_some_iff.mp hit).1
   have selectedCount : (vars.take k).length = k := by simp [Nat.min_eq_left (Nat.le_of_lt valid)]
   have same : ∀ d, current.available d → compact (current.index d) = source d := by

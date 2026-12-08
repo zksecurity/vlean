@@ -1,5 +1,6 @@
 import Proof.Families.NestedRelaxedInference
 import Proof.Families.NestedLiteralRename
+import Proof.Families.NestedLiteralRules
 
 /-!
 # Renaming a relaxed derivation

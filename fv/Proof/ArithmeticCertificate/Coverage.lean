@@ -1,4 +1,4 @@
-import Spec.TermAdmission.Coverage
+import Proof.TermAdmission.Coverage
 
 set_option autoImplicit false
 namespace VLean.TermAdmission

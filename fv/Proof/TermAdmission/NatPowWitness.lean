@@ -128,7 +128,7 @@ theorem powModel (V : Type _) [ConLeche.SetTheory V] :
     rcases mem with eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq |
       eq | eq | eq | eq | eq | eq | eq | eq | eq
     all_goals cases eq <;> intro impossible <;> cases impossible)
-  exact soundness V powContext ⟨powPrior,reachesPow⟩ powCovered ax
+  exact coveredSoundness V powContext ⟨powPrior,reachesPow⟩ powCovered ax
 
 theorem reservedNatPowWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),

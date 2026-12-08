@@ -4,6 +4,7 @@ import Proof.Families.NestedTypedRoot
 import Proof.Families.NestedTypedSeeds
 import Proof.Families.NestedPublicPositiveWalkEmbed
 import Proof.Families.NestedPublicInferenceRun
+import Proof.Families.NestedLiteralRules
 
 /-!
 # The raw root and seed certificates, transported to a typed certificate of the target

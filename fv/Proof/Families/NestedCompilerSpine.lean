@@ -1,5 +1,6 @@
 import Proof.Families.NestedCompiledCopies
 import Proof.CoreSoundness.Substitution
+import Proof.Families.SwitchedTelescopes
 
 set_option autoImplicit false
 namespace VLean.Core.Families.Nested
@@ -96,7 +97,7 @@ theorem ScanConstructors.rawPiCount_at {c original raws ctors before after}
       exact ih rawAt ctorAt
 
 private theorem mutualCtor_piCount {ann G m b params pre cl added}
-    {c : Constructor} (h : MutualConstructorOpening ann G b m c params pre cl added) :
+    {c : Constructor} (h : MutualConstructorOpeningWith ann G b m c params pre cl added) :
     rawPiCount c.type = params.length + c.numFields := by
   have read := rawOpens_piCount h.telescope
   have shifted := levelInst_piCount h.shift

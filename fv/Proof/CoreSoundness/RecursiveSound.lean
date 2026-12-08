@@ -1,5 +1,6 @@
 import Proof.CoreSoundness.RecursiveStructure
 import Proof.CoreSoundness.RecursiveReduction
+import Proof.CoreSoundness.RuleObservations
 
 set_option autoImplicit false
 namespace VLean.Core.Recursive

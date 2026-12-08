@@ -22,6 +22,8 @@ class reading by `classRead`, its classes by `MajorLiteral`, its generator
 input by `pubGen` and its projection tables by `blockTables`.
 -/
 import Spec.Rules.Families.NestedPublicLayout
+import Proof.Families.NestedLiteralRules
+import Proof.CoreSoundness.RuleObservations
 
 set_option autoImplicit false
 namespace VLean.Core.Families.Nested.PublicCheck

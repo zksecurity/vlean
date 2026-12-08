@@ -61,7 +61,7 @@ private theorem redScope {a b : Expr} (red : Reduces Γ a b) (m : EnvModel V env
       ag.quotientLift ag.quotientInd hr).scope P sa
 
 /-- The binder context of an opening whose shared prefix already has one. -/
-theorem OpensWith.sharedBinderContext {shared : Nat} (h : Opens annotations Γ raw shared t xs ds z)
+theorem Opens.sharedBinderContext {shared : Nat} (h : Opens annotations Γ raw shared t xs ds z)
     (m : EnvModel V env) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env)
     (w : World) (sc : Scoped w.available t) (fr : Frame w.depth (term n w.index t))
     (prior : BinderContext n w (xs.take shared)) : BinderContext n w xs := by
@@ -88,20 +88,20 @@ theorem OpensWith.sharedBinderContext {shared : Nat} (h : Opens annotations Γ r
       rw [bodyEq]; exact Frame.open x.2.1 wb bb lb
     exact ⟨x.1,x.2.1,ih (w.bind d) bodyScope bodyFrame x.2.2⟩
 
-theorem OpensWith.binderContext (h : Opens annotations Γ raw 0 t xs ds z)
+theorem Opens.binderContext (h : Opens annotations Γ raw 0 t xs ds z)
     (m : EnvModel V env) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env)
     (w : World) (sc : Scoped w.available t) (fr : Frame w.depth (term n w.index t)) :
     BinderContext n w xs :=
   h.sharedBinderContext m ag w sc fr (by simp; trivial)
 
-theorem OpensWith.domainFramesShared {shared : Nat} (h : Opens annotations Γ raw shared t xs ds z)
+theorem Opens.domainFramesShared {shared : Nat} (h : Opens annotations Γ raw shared t xs ds z)
     (m : EnvModel V env) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env)
     (w : World) (sc : Scoped w.available t) (fr : Frame w.depth (term n w.index t))
     (prior : BinderContext n w (xs.take shared)) :
     ∀ k a, (binderDomains n w xs)[k]? = some a → Frame (w.depth + k) a :=
   (h.sharedBinderContext m ag w sc fr prior).domainFrames
 
-theorem OpensWith.formerValueShared {shared : Nat} (h : Opens annotations Γ raw shared t xs ds z)
+theorem Opens.formerValueShared {shared : Nat} (h : Opens annotations Γ raw shared t xs ds z)
     (endSort : Reduces Γ z (.sort u))
     (m : EnvModel V env) (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env)
     (φ : ConLeche.Name → Nat) (w : World) (σ : Nat → V)

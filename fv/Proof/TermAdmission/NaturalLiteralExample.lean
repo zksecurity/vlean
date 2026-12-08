@@ -1,6 +1,7 @@
 import Proof.TermAdmission.PointStepLift
 import Proof.Families.NaturalExample
 import Spec.TermAdmission.Admitted
+import Proof.CoreSoundness.RuleObservations
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.NaturalLiteral

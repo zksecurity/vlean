@@ -1,6 +1,7 @@
 import Spec.Rules.Families.NestedPublicRelaxedCertificate
 import Proof.Families.NestedStagedTypes
 import Proof.Families.NestedRelaxedMetadata
+import Proof.CoreSoundness.RuleObservations
 
 /-!
 # The relaxed certificate's stage views read the actual stage environments

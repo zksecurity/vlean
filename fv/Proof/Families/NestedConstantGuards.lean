@@ -2,6 +2,7 @@ import Proof.Families.NestedStagedTypes
 import Proof.Families.NestedLiteralConstant
 import Proof.Families.NestedPublicWalkBridge
 import Proof.TermAdmission.PublicPointModel
+import Proof.Families.NestedLiteralRules
 
 /-!
 # The declaration guards of the block's constants

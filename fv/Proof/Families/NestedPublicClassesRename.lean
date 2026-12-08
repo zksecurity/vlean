@@ -2,6 +2,7 @@ import Proof.Families.NestedPublicGeneratorRename
 import Proof.Families.NestedPublicWalkBridge
 import Proof.Families.NestedLiteralMajors
 import Proof.Legacy.NestedPublicCertificate
+import Proof.Families.NestedLiteralRules
 
 /-!
 # The public class certificates, transported to the actual environment

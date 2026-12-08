@@ -5,6 +5,7 @@ import Proof.TermAdmission.PublicSoundnessBridge
 import Proof.TermAdmission.PublicAxiomCorollaries
 import Proof.TermAdmission.HistoryNames
 import Proof.TermAdmission.PropextWitness
+import Proof.Families.NestedLiteralRules
 
 /- Non-vacuity of the standard `Classical.choice` axiom. The history admits the
 user-visible family `Nonempty` at slots 20 to 22 through the nonrecursive indexed
@@ -400,7 +401,7 @@ theorem allStandardAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
         Declaration.quotient q ∈ h.declarations ∧ q.part = k) ∧
       (∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations))) := by
   refine ⟨c2,⟨h2,history⟩,covered,standardAxiomsOnly,?_,?_,
-    soundnessStandard V c2 ⟨h2,history⟩ covered standardAxiomsOnly⟩
+    coveredSoundnessStandard V c2 ⟨h2,history⟩ covered standardAxiomsOnly⟩
   · intro name mem
     simp only [List.mem_cons,List.mem_nil_iff,or_false] at mem
     rcases mem with rfl | rfl | rfl

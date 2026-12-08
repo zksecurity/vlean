@@ -7,7 +7,7 @@ open CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem
 
 /-- The nonrecursive argument domains of a recursive field remain free
 of the family after stripping carried annotations and renumbering. -/
-theorem OpensWith.clearBinderDomains {ann Γ raw t xs ds z} (op : Opens ann Γ raw 0 t xs ds z)
+theorem Opens.clearBinderDomains {ann Γ raw t xs ds z} (op : Opens ann Γ raw 0 t xs ds z)
     {block : List Expr} (absent : ∀ a ∈ ds, Occurs a block false)
     (n : Names) (inj : Function.Injective n.constant) (w : World) :
     ∀ a ∈ binderDomains n w xs, a.nestOcc (memberNames n block) 0 0 = false := by

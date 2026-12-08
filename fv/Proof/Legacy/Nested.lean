@@ -17,6 +17,7 @@ include the additional premises used by the ordinary mutual model proof.
 import Proof.Legacy.NestedCompile
 import Spec.Rules.Families.NestedPublicData
 import Proof.Legacy.PrivateMutual
+import Proof.Families.SwitchedTelescopes
 
 set_option autoImplicit false
 namespace VLean.Core.Families.Nested

@@ -3,6 +3,7 @@ import Proof.CoreSoundness.Substitution
 import Proof.Legacy.Nested
 import ConLeche.Kernel.Inductives.GenRec
 import ConLeche.Model.Inductives.GenRuleSyn
+import Proof.Families.SwitchedTelescopes
 
 /-!
 # The restored constructor equation against `ConLeche.classGenRule`

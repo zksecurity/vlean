@@ -14,7 +14,7 @@ private theorem coveredPointSupported {k : ConLeche.Name}
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals first | exact (off rfl).elim | exact .inl (.wrapper (by decide)) | exact .inr rfl
 
-theorem soundness (V : Type _) [SetTheory V] (Γ : Families.Context)
+theorem coveredSoundness (V : Type _) [SetTheory V] (Γ : Families.Context)
     (h : Admitted Γ) (coverage : ∀ d ∈ h.declarations, Covered d)
     (ax : AxiomHypothesis V h.declarations) :
     ∃ model, IsModel V model (· ∈ constantsOf (translate h.declarations)) := by
@@ -24,18 +24,18 @@ theorem soundness (V : Type _) [SetTheory V] (Γ : Families.Context)
     (fun b hb => coverage (.family b) hb) unprotected
   exact ⟨_,s.toPublicNested V h.reaches unprotected read (fun p hp => (nread p hp).1) (fun p hp => (nread p hp).2)⟩
 
-theorem soundnessStandard (V : Type _) [SetTheory V] (Γ : Families.Context)
+theorem coveredSoundnessStandard (V : Type _) [SetTheory V] (Γ : Families.Context)
     (h : Admitted Γ) (coverage : ∀ d ∈ h.declarations, Covered d)
     (standard : StandardAxiomsOnly h.declarations) :
     ∃ model, IsModel V model (· ∈ constantsOf (translate h.declarations)) :=
-  soundness V Γ h coverage (standardAxiomsOnly_hypothesis V standard)
+  coveredSoundness V Γ h coverage (standardAxiomsOnly_hypothesis V standard)
 
 theorem noUniversalType (V : Type _) [SetTheory V] (Γ : Families.Context)
     (h : Admitted Γ) (coverage : ∀ d ∈ h.declarations, Covered d)
     (standard : StandardAxiomsOnly h.declarations)
     {c : ConLeche.ConstantInfo} (declared : c ∈ constantsOf (translate h.declarations)) :
     c.type ≠ .forallE (.sort .zero) (.bvar 0) := by
-  obtain ⟨_,valid⟩ := soundnessStandard V Γ h coverage standard
+  obtain ⟨_,valid⟩ := coveredSoundnessStandard V Γ h coverage standard
   exact noUniversalRecord V valid declared
 
 end VLean.TermAdmission

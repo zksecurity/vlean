@@ -1,5 +1,6 @@
 import Proof.Families.NestedLiteralGenRec
 import Proof.Families.NestedWalkedGenerator
+import Proof.Families.NestedLiteralRules
 
 /-!
 # The generated recursor stage over a walked datum

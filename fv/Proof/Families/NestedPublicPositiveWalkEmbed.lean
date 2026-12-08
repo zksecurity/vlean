@@ -1,5 +1,6 @@
 import Spec.Rules.Families.NestedPublicPositiveWalk
 import Proof.Families.NestedTypedBlock
+import Proof.Families.NestedLiteralRules
 
 /-!
 # The positive public walk embeds into the generic typed walk

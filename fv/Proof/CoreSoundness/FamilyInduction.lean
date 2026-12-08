@@ -1,6 +1,7 @@
 import Proof.CoreSoundness.RowViews
 import Proof.CoreSoundness.BaseInduction
 import Proof.CoreSoundness.Claims
+import Proof.CoreSoundness.RuleObservations
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness

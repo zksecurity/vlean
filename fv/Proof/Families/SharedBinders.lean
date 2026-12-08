@@ -78,7 +78,7 @@ def SharedLocals (M : ConLeche.Name → List Nat → V) (φ : ConLeche.Name → 
         SharedLocals M φ n (w.bind d) (setF σ w.depth v) xs
   | _, _, _ :: _ => False
 
-theorem OpensWith.sharedLocals {ann : Nat → Option Nat} {raw : Bool} {t z : Expr} {xs ds : List Expr}
+theorem Opens.sharedLocals {ann : Nat → Option Nat} {raw : Bool} {t z : Expr} {xs ds : List Expr}
     (h : Opens ann Γ raw 0 t xs ds z) (m : EnvModel V env)
     (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) (formed : FormedAt m.M φ n w σ t) :
     SharedLocals m.M φ n w σ xs := by
@@ -92,7 +92,7 @@ theorem OpensWith.sharedLocals {ann : Nat → Option Nat} {raw : Bool} {t z : Ex
     have push := pi.openBody m ag x cv fresh.2 scope.2.2.1 inst
     exact ⟨x,fun v hv => ih (push.2 v hv) rfl⟩
 
-theorem OpensWith.rawSpine {ann : Nat → Option Nat} {shared : Nat} {t z : Expr} {xs ds : List Expr}
+theorem Opens.rawSpine {ann : Nat → Option Nat} {shared : Nat} {t z : Expr} {xs ds : List Expr}
     (h : Opens ann Γ true shared t xs ds z) (n : Names) (index : Nat → Nat) :
     ((term n index t).stripPis xs.length).isSome = true := by
   induction h with
@@ -122,7 +122,7 @@ def BoundedFields (u : Nat) : {k : Nat} → Nat → TeleS V k → Prop
   | _, _+1, .nil => False
   | _, p+1, .cons A rest => ∀ x, x ∈ˢ A → BoundedFields u p (rest x)
 
-theorem OpensWith.fieldUniverse {ann : Nat → Option Nat} {t z : Expr} {vars ds : List Expr}
+theorem Opens.fieldUniverse {ann : Nat → Option Nat} {t z : Expr} {vars ds : List Expr}
     {p : Nat} (h : Opens ann Γ true p t vars ds z) (m : EnvModel V env)
     (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) (u : Nat)
     (formed : FormedAt m.M φ n w σ t) (params : SharedLocals m.M φ n w σ (vars.take p))
@@ -157,7 +157,7 @@ theorem OpensWith.fieldUniverse {ann : Nat → Option Nat} {t z : Expr} {vars ds
         exact ih (next v (eq ▸ hv)) (rest v (eq ▸ hv)) bounds
     · contradiction
 
-theorem OpensWith.fieldBounds {ann : Nat → Option Nat} {t z : Expr} {vars ds : List Expr}
+theorem Opens.fieldBounds {ann : Nat → Option Nat} {t z : Expr} {vars ds : List Expr}
     {p : Nat} (h : Opens ann Γ true p t vars ds z) (m : EnvModel V env)
     (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) (result : Level)
     (nonprop : ∃ ψ, (level n result).eval ψ ≠ 0)

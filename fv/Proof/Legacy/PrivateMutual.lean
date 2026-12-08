@@ -1,6 +1,7 @@
 /- The historical nested shadow stage, kept solely for proof-side audits.
 The ordinary mutual admission model does not expose a private-stage mode. -/
 import Spec.Rules.Families.Mutual
+import Proof.Families.SwitchedTelescopes
 
 set_option autoImplicit false
 namespace VLean.Core.Families
@@ -20,7 +21,7 @@ structure PrivateMutualFamily (roles : Roles) (annotations : Nat → Option Nat)
   -- rule/family.rs:328–331,484 (one motive and one recursor per member)
   memberCount : L.members.length = b.members.length
   members : ∀ (i : Nat) m ml, b.members[i]? = some m → L.members[i]? = some ml →
-    MutualMemberCheck annotations (privateMutualStage before b roles b.formers)
+    MutualMemberCheckWith annotations (privateMutualStage before b roles b.formers)
       (privateMutualStage before b roles b.entries) b L i m ml added
   -- rule/family.rs:558–561,594–598,687,722
   recursive : b.recursive = L.members.any fun ml => ml.ctors.any (·.recursive)

@@ -7,7 +7,7 @@ open CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem
 
 /-- The extra fold outputs stay aligned with the actual constructor
 fields; erased occurrences do not become recursive field positions. -/
-theorem MutualFieldsWith.walkedLength {ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit}
+theorem MutualFields.walkedLength {ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit}
     (fold : MutualFields ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit) :
     walked.length = fields.length ∧ hyps.length = calls.length ∧ ∀ x ∈ recursiveFields, x ∈ fields := by
   induction fold with
@@ -38,7 +38,7 @@ private theorem getSnoc {α : Type _} {xs : List α} {last x : α} {i : Nat}
 
 /-- Every field marked ordinary by the mutual fold has a walked form free
 of every member former, including an erased recursive occurrence. -/
-theorem MutualFieldsWith.ordinaryAbsent {ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit}
+theorem MutualFields.ordinaryAbsent {ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit}
     (fold : MutualFields ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit) :
     ∀ (i : Nat) (x W : Expr), fields[i]? = some x → walked[i]? = some W → x ∉ recursiveFields →
       Occurs W (blockHeads b) false := by

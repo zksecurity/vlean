@@ -196,7 +196,7 @@ theorem bleModel {V : Type _} [ConLeche.SetTheory V] :
       belowPrior,pprodPrior,punitPrior,natPrior,List.mem_cons,List.mem_nil_iff,or_false] at mem
     rcases mem with eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq
     all_goals cases eq <;> intro impossible <;> cases impossible)
-  exact soundness V bleContext ⟨blePrior,reachesBle⟩ bleCovered ax
+  exact coveredSoundness V bleContext ⟨blePrior,reachesBle⟩ bleCovered ax
 
 /-- An admitted source history containing the protected Nat.ble, with literal reductions to both
 Bool constructors and a model of its constants. -/

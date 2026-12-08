@@ -1,5 +1,5 @@
 import Proof.TermAdmission.PublicAxiomCorollaries
-import Spec.TermAdmission.Coverage
+import Proof.TermAdmission.Coverage
 import Proof.CoreSoundness.RecursorConversion
 
 set_option autoImplicit false

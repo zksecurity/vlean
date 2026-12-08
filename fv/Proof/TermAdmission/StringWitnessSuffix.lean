@@ -1,7 +1,8 @@
 /- The final String declarations and literal rows of the exact admitted history.
    The preceding map and flatMap stages are joined by the concrete history. -/
 import Proof.TermAdmission.StringWitnessEncode
-import Spec.StringCertificate.Coverage
+import Proof.StringCertificate.Coverage
+import Proof.Families.NestedLiteralRules
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.StringWitnessSuffix

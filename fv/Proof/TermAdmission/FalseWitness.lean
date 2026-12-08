@@ -175,20 +175,20 @@ theorem falseDeclarationWitness (V : Type _) [ConLeche.SetTheory V] :
         C (.defnInfo cv v hint) ∧ cv.name = dfn.name ∧ cv.type = .sort (.succ .zero) ∧ v = .sort .zero) ∧
       (∃ model, ConLeche.IsModel V model C) := by
   refine ⟨_,run3,block,member,idPoint,propPoint,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,covered3,standard3,
-    falseDeclared3,?_,?_,soundnessStandard V _ run3 covered3 standard3⟩
+    falseDeclared3,?_,?_,coveredSoundnessStandard V _ run3 covered3 standard3⟩
   · exact ⟨⟨idPoint.name,[],.forallE (.const ConLeche.falseName []) (.const ConLeche.falseName [])⟩,
       List.mem_iff_getElem.mpr ⟨2,by decide,rfl⟩,rfl,rfl⟩
   · exact ⟨⟨propPoint.name,[],.sort (.succ .zero)⟩,.sort .zero,.abbrev,
       List.mem_iff_getElem.mpr ⟨3,by decide,rfl⟩,rfl,rfl,rfl⟩
 
-theorem noFalseType (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
+theorem coveredNoFalseType (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
     (coverage : ∀ d ∈ h.declarations, Covered d)
     (standard : StandardAxiomsOnly h.declarations)
     (hasFalse : ConLeche.DeclaresFalse (· ∈ ConLeche.constantsOf (translate h.declarations)))
     {c : ConLeche.ConstantInfo} (declared : c ∈ ConLeche.constantsOf (translate h.declarations)) :
     c.type ≠ .const ConLeche.falseName [] := by
   intro eq
-  obtain ⟨_,valid⟩ := soundnessStandard V Γ h coverage standard
+  obtain ⟨_,valid⟩ := coveredSoundnessStandard V Γ h coverage standard
   apply valid.no_false_record hasFalse (t := c.name) (ps := c.toConstantVal.levelParams)
   refine ⟨c,declared,?_⟩
   rw [← eq]

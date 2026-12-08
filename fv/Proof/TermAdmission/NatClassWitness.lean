@@ -142,7 +142,7 @@ theorem classModel {V : Type _} [ConLeche.SetTheory V] :
     simp only [hmInstPrior,hmProjPrior,hmClassPrior,mulProjPrior,mulClassPrior,opPrior,natPrior,
       List.mem_cons,List.mem_nil_iff,or_false] at mem
     rcases mem with eq | eq | eq | eq | eq | eq | eq <;> cases eq <;> intro impossible <;> cases impossible)
-  exact soundness V hmInstContext ⟨hmInstPrior,reachesHmInst⟩ classCovered ax
+  exact coveredSoundness V hmInstContext ⟨hmInstPrior,reachesHmInst⟩ classCovered ax
 
 /-- The Mul and HMul classes with `outParam`, their projections and `instHMul`, over the canonical
 Nat block, with a model. `instMulNat` is a generic step over any Nat.mul slot. -/

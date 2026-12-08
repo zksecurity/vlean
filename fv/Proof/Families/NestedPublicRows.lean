@@ -3,6 +3,7 @@ import Proof.Families.NestedPublicGenerator
 import Proof.Families.NestedLiteralMatching
 import ConLeche.Verify.Inductives.ClassMatchRun
 import ConLeche.Verify.Inductives.NestCallSyn
+import Proof.Families.NestedLiteralRules
 
 /-!
 # Public rows and the datum agreement they give

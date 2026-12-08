@@ -1,6 +1,7 @@
 import Proof.Families.NestedLiteralWalkRows
 import Proof.Families.NestedWalkContexts
 import ConLeche.Verify.LooseBVar
+import Proof.Families.NestedLiteralRules
 
 /-!
 # The literal walk with rows, transported along a constant renaming

@@ -10,7 +10,7 @@ variable {V : Type _} [ConLeche.SetTheory V]
 /-- At a fitting constructor spine, an argument with a Prop-valued raw
 domain is the proof point. The carried annotation may differ from the
 raw domain, and the shared parameters need not be propositions. -/
-theorem OpensWith.rawArgumentIsProof {ann Γ p t z vars ds} (op : Opens ann Γ true p t vars ds z)
+theorem Opens.rawArgumentIsProof {ann Γ p t z vars ds} (op : Opens ann Γ true p t vars ds z)
     {E : ConLeche.Env} (m : EnvModel V E) {n : Names} (ag : Agreements Γ.1 Γ.2 n E)
     {φ : ConLeche.Name → Nat} {w : World} {σ : Nat → V} (formed : FormedAt m.M φ n w σ t)
     (shared : SharedLocals m.M φ n w σ (vars.take p))
@@ -81,7 +81,7 @@ theorem IndexedFrame.propElimination {roles ann Γ b member} (o : IndexedFrame r
     have truth := List.all_eq_true.mp allProof flag (List.mem_of_getElem? hit)
     exact truth ▸ hit
 
-theorem OpensWith.domainCount {ann Γ r p t xs ds z} (op : Opens ann Γ r p t xs ds z) :
+theorem Opens.domainCount {ann Γ r p t xs ds z} (op : Opens ann Γ r p t xs ds z) :
     ds.length = xs.length := by
   induction op <;> simp_all
 

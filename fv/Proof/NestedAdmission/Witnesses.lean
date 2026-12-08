@@ -90,7 +90,7 @@ theorem nestedRoseCoveredModel (V : Type _) [ConLeche.SetTheory V] :
       exact List.mem_append_right _ (.head _)
     simp [xs] at mem
   exact ⟨RawAdmission.after,listBlock,RawAdmission.reaches,coverage,standard,rfl,
-    soundnessStandard V RawAdmission.after ⟨xs,RawAdmission.reaches⟩ coverage standard⟩
+    coveredSoundnessStandard V RawAdmission.after ⟨xs,RawAdmission.reaches⟩ coverage standard⟩
 
 theorem nestedMutualCoveredModel (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Context) (list : Block) (p : PublicBlock),
@@ -113,7 +113,7 @@ theorem nestedMutualCoveredModel (V : Type _) [ConLeche.SetTheory V] :
   obtain ⟨hu,hp,signature,aux⟩ := NestedPublicWitnessHistories.mut_signature
   exact ⟨_,listBlock,NestedMutual.block,NestedPublicWitnessHistories.mut_reaches,coverage,
     NestedPublicWitnessHistories.mut_standard,NestedPublicWitnessHistories.list_member,hu,hp,signature,aux,
-    soundnessStandard V _ ⟨xs,NestedPublicWitnessHistories.mut_reaches⟩ coverage
+    coveredSoundnessStandard V _ ⟨xs,NestedPublicWitnessHistories.mut_reaches⟩ coverage
       NestedPublicWitnessHistories.mut_standard⟩
 
 theorem nestedThroughNestedCoveredModel (V : Type _) [ConLeche.SetTheory V] :
@@ -146,7 +146,7 @@ theorem nestedThroughNestedCoveredModel (V : Type _) [ConLeche.SetTheory V] :
   exact ⟨_,listBlock,NestedBox.block,NestedThroughBox.block,NestedPublicWitnessHistories.thr_reaches,
     coverage,NestedPublicWitnessHistories.thr_standard,NestedPublicWitnessHistories.list_member,
     bu,bp,bs,ba,tu,tp,ts,ta,
-    soundnessStandard V _ ⟨xs,NestedPublicWitnessHistories.thr_reaches⟩ coverage
+    coveredSoundnessStandard V _ ⟨xs,NestedPublicWitnessHistories.thr_reaches⟩ coverage
       NestedPublicWitnessHistories.thr_standard⟩
 
 theorem autoParamOrdinaryFamilyCoveredModel (V : Type _) [ConLeche.SetTheory V] :
@@ -176,6 +176,6 @@ theorem autoParamOrdinaryFamilyCoveredModel (V : Type _) [ConLeche.SetTheory V] 
     AutoParamCovered.autoParamOrdinaryFamilyClosed
   exact ⟨Γ,list,b,syn,wrapper,admitted,coverage,standard,listMember,syntaxWitness,syntaxSignature,
     wrapperShape,familySignature,canonicalSlot,annSlot,saturated,under,over,
-    soundnessStandard V Γ ⟨[.family b,.point wrapper,.nested syn,.family list],admitted⟩ coverage standard⟩
+    coveredSoundnessStandard V Γ ⟨[.family b,.point wrapper,.nested syn,.family list],admitted⟩ coverage standard⟩
 
 end VLean.TermAdmission

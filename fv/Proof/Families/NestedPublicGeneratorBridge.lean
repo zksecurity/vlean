@@ -2,6 +2,7 @@ import Spec.Rules.Families.NestedPublicGenerator
 import Proof.Families.NestedLiteralMajors
 import Proof.Families.NestedPublicWalkBridge
 import Proof.Families.NestedPublicGeneratorRename
+import Proof.Families.NestedLiteralRules
 
 /-!
 The public certificate's class, key and row readings imply the proof-side

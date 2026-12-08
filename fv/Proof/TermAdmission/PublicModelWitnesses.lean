@@ -14,7 +14,7 @@ theorem dependentAxiomPublicModel (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (run : Admitted Γ), run.declarations = [.point h,.point P] ∧
       ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate run.declarations)) := by
   obtain ⟨Γ,h,eq,coverage,ax⟩ := dependentAxiomHistory V
-  exact ⟨Γ,h,eq,soundness V Γ h coverage ax⟩
+  exact ⟨Γ,h,eq,coveredSoundness V Γ h coverage ax⟩
 
 theorem mutualFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
@@ -35,7 +35,7 @@ theorem mutualFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
     rcases he with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
   have ax : AxiomHypothesis V run.declarations :=
     noAxioms_hypothesis V (by intro p mem; cases List.mem_singleton.mp mem)
-  exact ⟨_,run,b,rfl,rfl,rfl,coverage,soundness V _ run coverage ax⟩
+  exact ⟨_,run,b,rfl,rfl,rfl,coverage,coveredSoundness V _ run coverage ax⟩
 
 namespace QuotientSoundWitness
 
@@ -43,7 +43,7 @@ namespace QuotientSoundWitness
 choice. Its one family is the preinstalled equality basis. -/
 theorem publicModel (V : Type _) [ConLeche.SetTheory V] :
     ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h6)) := by
-  exact soundnessStandard V _ ⟨h6,history⟩ covered standardAxiomsOnly
+  exact coveredSoundnessStandard V _ ⟨h6,history⟩ covered standardAxiomsOnly
 
 end QuotientSoundWitness
 end VLean.TermAdmission

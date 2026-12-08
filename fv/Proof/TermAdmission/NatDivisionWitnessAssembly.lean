@@ -5,7 +5,7 @@ import Proof.TermAdmission.NatDivisionMatcherPrefix
 import Proof.TermAdmission.NatDivisionHelper
 import Proof.TermAdmission.NatAddClassReduction
 import Proof.TermAdmission.NatModuloPoint
-import Spec.ArithmeticCertificate.Coverage
+import Proof.ArithmeticCertificate.Coverage
 
 set_option autoImplicit false
 set_option maxRecDepth 100000

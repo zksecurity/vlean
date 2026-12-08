@@ -141,7 +141,7 @@ theorem orderModel {V : Type _} [ConLeche.SetTheory V] :
     simp only [ltInstPrior,ltProjPrior,ltClassPrior,leInstPrior,leProjPrior,leClassPrior,ltPrior,NatLeWitness.lePrior,
       natPrior,List.mem_cons,List.mem_nil_iff,or_false] at mem
     rcases mem with eq | eq | eq | eq | eq | eq | eq | eq | eq <;> cases eq <;> intro impossible <;> cases impossible)
-  exact soundness V ltInstContext ⟨ltInstPrior,reachesLtInst⟩ orderCovered ax
+  exact coveredSoundness V ltInstContext ⟨ltInstPrior,reachesLtInst⟩ orderCovered ax
 
 /-- The order classes with their Nat instances over the exact Nat.le prefix, with a model. -/
 theorem reservedOrderWitness (V : Type _) [ConLeche.SetTheory V] :

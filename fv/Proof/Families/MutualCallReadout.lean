@@ -57,7 +57,7 @@ theorem MutualCallsAligned.extend {ann Γ b params prefixVars motives depth fiel
 /-- Reify the recursive rows of a mutual constructor in field order. The
 lists of hypotheses and calls are exactly those read by the minor and
 equation; each row keeps its own target member. -/
-theorem MutualFieldsWith.callReadout {ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit}
+theorem MutualFields.callReadout {ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit}
     (fold : MutualFields ann Γ b params prefixVars motives depth fields domains hyps calls walked recursiveFields bit) :
     ∃ infos : List (MutualCallInfo ann Γ b params prefixVars motives depth),
       infos.map MutualCallInfo.hypothesis = hyps ∧ infos.map MutualCallInfo.call = calls ∧

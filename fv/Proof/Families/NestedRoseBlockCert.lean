@@ -1,5 +1,6 @@
 import Proof.Families.NestedRoseLiteralPass
 import Proof.Families.NestedLiteralOwn
+import Proof.Families.NestedLiteralRules
 
 /-!
 # The Rose block's finite certificate, and the declaration check from it

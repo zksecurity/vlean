@@ -116,7 +116,7 @@ theorem MutualOpening.targetSpine {b L i member c cl G names}
     change depth ≤ d at later
     exact localClearAbove p d (Nat.le_trans (memberFvbBound parameter) (Nat.le_trans earlier later))
   obtain ⟨endpoint,spine,application⟩ := closeArgumentsTarget args domains locals
-    (OpensWith.domainLength view.opens) target parameters
+    (Opens.domainLength view.opens) target parameters
   obtain ⟨ds,strip⟩ := PiTail.translated spine ns idx
   have transformed := replaceRawFields
     (f := ConLeche.nestCanonSub (blockFormerNames b names)

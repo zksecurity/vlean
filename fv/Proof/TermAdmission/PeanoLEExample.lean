@@ -1,6 +1,7 @@
 import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.PeanoLEBlock
 import Proof.TermAdmission.Semantics
+import Proof.CoreSoundness.RuleObservations
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

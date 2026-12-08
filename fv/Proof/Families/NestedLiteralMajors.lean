@@ -1,6 +1,7 @@
 import Proof.Families.NestedLiteralKeys
 import Proof.Families.NestedLiteralStream
 import ConLeche.Kernel.Inductives.GenRec
+import Proof.Families.NestedLiteralRules
 
 /-!
 Literal public class resolution. These finite certificates use stored

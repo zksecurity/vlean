@@ -66,7 +66,7 @@ theorem leModel {V : Type _} [ConLeche.SetTheory V] :
     intro p mem
     simp only [lePrior,natPrior,List.mem_cons,List.mem_nil_iff,or_false] at mem
     rcases mem with eq | eq <;> cases eq)
-  exact soundness V leContext ⟨lePrior,reachesLe⟩ leCovered ax
+  exact coveredSoundness V leContext ⟨lePrior,reachesLe⟩ leCovered ax
 
 /-- The exact `Nat.le` family at slots 65 to 68 over the canonical Nat block, with a model. -/
 theorem reservedNatLeWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -110,7 +110,7 @@ theorem casesModel {V : Type _} [ConLeche.SetTheory V] :
     intro p mem
     simp only [casesPrior,lePrior,natPrior,List.mem_cons,List.mem_nil_iff,or_false] at mem
     rcases mem with eq | eq | eq <;> cases eq <;> intro impossible <;> cases impossible)
-  exact soundness V casesContext ⟨casesPrior,reachesCases⟩ casesCovered ax
+  exact coveredSoundness V casesContext ⟨casesPrior,reachesCases⟩ casesCovered ax
 
 /-- The exact `Nat.le` family and its `casesOn` at slots 65 to 69, with a model. -/
 theorem reservedNatLeCasesWitness (V : Type _) [ConLeche.SetTheory V] :

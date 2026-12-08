@@ -1,5 +1,6 @@
 import Proof.Families.NestedActualGenerator
 import Proof.Families.NestedInferredStages
+import Proof.Families.NestedLiteralRules
 
 /-!
 # The generated recursor stage from a positive typing judgment

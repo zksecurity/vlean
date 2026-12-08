@@ -2,6 +2,7 @@ import Proof.CoreSoundness.ErasedRows
 import Spec.Rules.JudgmentRules
 import Proof.CoreSoundness.ProjectionTyping
 import Proof.CoreSoundness.ProjectionReduction
+import Proof.CoreSoundness.RuleObservations
 
 set_option autoImplicit false
 namespace VLean.Core.Recursive

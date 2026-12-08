@@ -103,7 +103,7 @@ theorem closeLamValue (ns : Names) (M : ConLeche.Name → List Nat → V) (φ : 
 /-- (b) At a formed cursor, the opened reading over the carried
 annotations equals the reading over the actual domains, for any
 endpoint. -/
-theorem OpensWith.annotatedLambdaValue {ann Γ mode t cursor args domains}
+theorem Opens.annotatedLambdaValue {ann Γ mode t cursor args domains}
     (opening : Opens ann Γ mode 0 t args domains cursor)
     {env : ConLeche.Env} (m : EnvModel V env)
     {n : Names} (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) {φ : ConLeche.Name → Nat}
@@ -342,7 +342,7 @@ theorem RecursiveCallInfo.callValue {ann Γ b member params depth motive recAppl
   have atField := opening.rawTelescope.fieldFormed m (agreementsAtFormals (Γ := Γ) ag b.recFormals) formed
     (by simpa using shared) k info.domain atAll values fit
   have lengths : (opening.paramDomains ++ opening.fieldDomains).length = (params ++ opening.fields).length :=
-    OpensWith.domainLength opening.rawTelescope
+    Opens.domainLength opening.rawTelescope
   have selectedCount : ((params ++ opening.fields).take k).length = k := by
     simp only [List.length_take,List.length_append]; omega
   have same := openedValuesSame ((params ++ opening.fields).take k) values emptyWorld ConLeche.σ₀ σ

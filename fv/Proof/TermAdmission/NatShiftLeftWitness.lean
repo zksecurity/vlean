@@ -258,7 +258,7 @@ private theorem modeled (V : Type _) [ConLeche.SetTheory V] :
     rcases mem with eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq |
       eq | eq | eq | eq | eq | eq | eq | eq | eq | eq
     all_goals cases eq <;> intro impossible <;> cases impossible)
-  exact soundness V shiftContext ⟨shiftPrior,reachesShift⟩ covered ax
+  exact coveredSoundness V shiftContext ⟨shiftPrior,reachesShift⟩ covered ax
 
 theorem reservedNatShiftLeftWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),

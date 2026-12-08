@@ -108,6 +108,7 @@ import Proof.CoreSoundness.ReindexDerivations
 import Proof.CoreSoundness.Witness
 import Proof.CoreSoundness.LiteralWitness
 import Proof.CoreSoundness.StringWitness
+import Proof.CoreSoundness.RuleObservations
 
 set_option autoImplicit false
 

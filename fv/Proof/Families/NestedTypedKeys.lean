@@ -1,5 +1,6 @@
 import Proof.Families.NestedTypedWalk
 import Proof.Families.NestedRelaxedInference
+import Proof.Families.NestedLiteralRules
 
 /-!
 # Family keys from a positive typing judgment

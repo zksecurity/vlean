@@ -78,7 +78,7 @@ theorem IndexedFrame.nullaryDeterminism {roles ann Γ b m roles' ann' Γ' b' m'}
     have sh : term ns r shifted = term ns' r' shifted' :=
       (translatedShift b n r shift).trans (ctorType.trans (translatedShift b' n' r' shift').symm)
     have np : a.params.length = b₁.params.length := a.former.paramCount.trans (p.trans b₁.former.paramCount.symm)
-    obtain ⟨_,_,endTy⟩ := OpensWith.translateUnique (n := ns) (n' := ns') wrappers oa
+    obtain ⟨_,_,endTy⟩ := Opens.translateUnique (n := ns) (n' := ns') wrappers oa
       (by simpa only [np] using ob) sh (ap.trans (p ▸ bp).symm)
       (by rw [List.take_length,np,List.take_length]; exact pars)
     have result : is.map (term ns r) = is'.map (term ns' r') := by

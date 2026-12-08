@@ -1,7 +1,7 @@
 /- A complete admitted history of the exact Char and Char.ofNat records. -/
 import Proof.TermAdmission.StringWitnessCharTheoremPrefix
 import Proof.TermAdmission.NatWitnessCharSize
-import Spec.StringCertificate.Coverage
+import Proof.StringCertificate.Coverage
 
 set_option autoImplicit false
 set_option maxRecDepth 100000

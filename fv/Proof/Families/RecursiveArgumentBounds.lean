@@ -25,7 +25,7 @@ theorem PiDomainsAbsent.abstracted {block count e} (clear : PiDomainsAbsent bloc
 
 /-- A field view closes its actual domains into a Pi spine whose
 argument domains remain family-free. -/
-theorem OpensWith.walkedArgumentDomains {ann Γ raw shared t args domains cursor block terminal}
+theorem Opens.walkedArgumentDomains {ann Γ raw shared t args domains cursor block terminal}
     (opening : Opens ann Γ raw shared t args domains cursor)
     (absent : ∀ a ∈ domains, Occurs a block false) :
     PiDomainsAbsent block args.length (closeArguments args domains terminal) := by

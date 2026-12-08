@@ -1,5 +1,6 @@
 import Proof.CoreSoundness.LocalDataWitness
 import Proof.CoreSoundness.LocalWitness
+import Proof.CoreSoundness.RuleObservations
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness

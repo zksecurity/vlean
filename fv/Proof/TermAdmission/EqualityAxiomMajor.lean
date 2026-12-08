@@ -1,6 +1,7 @@
 import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.EqualityElimination
 import Proof.TermAdmission.PublicAxiomMajors
+import Proof.CoreSoundness.RuleObservations
 
 /- A theorem after canonical Eq and an axiom of type `Eq Prop point point`.
 Its proof applies Eq.rec to the axiom, which reduces by the K rule. Slots:

@@ -177,7 +177,7 @@ theorem subModel {V : Type _} [ConLeche.SetTheory V] :
       List.mem_nil_iff,or_false] at mem
     rcases mem with eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq
     all_goals cases eq <;> intro impossible <;> cases impossible)
-  exact soundness V subContext ⟨subPrior,reachesSub⟩ subCovered ax
+  exact coveredSoundness V subContext ⟨subPrior,reachesSub⟩ subCovered ax
 
 /-- An admitted source history containing the protected Nat.sub, with literal subtractions that
 do and do not truncate, and a model of its constants. -/

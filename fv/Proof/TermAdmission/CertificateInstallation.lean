@@ -1,6 +1,6 @@
 import Proof.TermAdmission.NestedRelaxedAuxiliary
 /- Complete the arithmetic history induction with the authenticated family replay. -/
-import Spec.ArithmeticCertificate.Coverage
+import Proof.ArithmeticCertificate.Coverage
 import Proof.TermAdmission.CertificateDispatch
 import Proof.TermAdmission.CertificateAndReplay
 

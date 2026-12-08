@@ -1,7 +1,7 @@
 /- The accepted stream determines its records. Quote that stream's
 installed data for efficient proof-side lookups, and check the quotation
 against the pure installation fold. -/
-import Spec.ArithmeticCertificate.Accepted
+import Proof.ArithmeticCertificate.Accepted
 import Proof.TermAdmission.NatShiftLeftPrelude
 import Proof.TermAdmission.ArithmeticClassReplay
 import ConLeche.Verify.Cached.MainC

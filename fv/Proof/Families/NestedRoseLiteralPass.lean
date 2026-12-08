@@ -2,6 +2,7 @@ import Proof.Families.NestedRoseLiteralTyping
 import Proof.Families.NestedLiteralRoot
 import Proof.Families.NestedLiteralSeeds
 import Proof.Families.NestedLiteralPass
+import Proof.Families.NestedLiteralRules
 
 /-!
 # The Rose positivity stage, from a finite literal certificate

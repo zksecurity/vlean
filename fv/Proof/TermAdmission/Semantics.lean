@@ -5,7 +5,7 @@ Sequential asks for an axiom value in each interpretation of the prefix that
 respects earlier choices, with a satisfiable continuation for that value.
 PublishedTypes expresses membership for each type published by the context.
 -/
-import Spec.TermAdmission.Coverage
+import Proof.TermAdmission.Coverage
 import Proof.CoreSoundness.Agreements.Environment
 import Proof.Families.FamilyFormals
 import ConLeche.Model.Env.EnvModel

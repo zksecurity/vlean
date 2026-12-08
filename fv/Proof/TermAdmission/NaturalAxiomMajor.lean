@@ -12,6 +12,7 @@ import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NaturalLiteralExample
 import Proof.TermAdmission.Semantics
 import Proof.TermAdmission.PublicAxiomMajors
+import Proof.CoreSoundness.RuleObservations
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.NaturalAxiomMajor

@@ -34,6 +34,6 @@ theorem indexedFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
   have ax : AxiomHypothesis V [.family indexedBlock] :=
     noAxioms_hypothesis V (by intro p any; cases List.mem_singleton.mp any)
   refine ⟨_,⟨_,reaches⟩,indexedBlock,indexedMember,rfl,rfl,rfl,covered,ax,?_⟩
-  exact soundness V _ ⟨_,reaches⟩ covered ax
+  exact coveredSoundness V _ ⟨_,reaches⟩ covered ax
 
 end VLean.TermAdmission

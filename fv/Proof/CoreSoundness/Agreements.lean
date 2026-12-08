@@ -6,6 +6,7 @@ import Proof.CoreSoundness.KWitness
 import Proof.CoreSoundness.EtaWitness
 import Proof.CoreSoundness.QuotientConversion
 import Proof.CoreSoundness.ConversionWitness
+import Proof.CoreSoundness.RuleObservations
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness

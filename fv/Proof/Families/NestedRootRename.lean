@@ -3,6 +3,7 @@ import Proof.Families.NestedPublicGeneratorRename
 import Proof.Families.NestedLiteralRoot
 import Proof.Families.NestedLiteralSeeds
 import Proof.Families.NestedLiteralPass
+import Proof.Families.NestedLiteralRules
 
 /-!
 Structural transport at the root of the public walk. These facts concern

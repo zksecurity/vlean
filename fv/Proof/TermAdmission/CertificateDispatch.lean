@@ -1,6 +1,6 @@
 /- Install the arithmetic auxiliary independently of history order.
 Only exact authenticated family and point records may reuse its names. -/
-import Spec.ArithmeticCertificate.Coverage
+import Proof.ArithmeticCertificate.Coverage
 import Proof.TermAdmission.CertificateSingletonReplay
 import Proof.TermAdmission.CertificateIndexedReplay
 import Proof.TermAdmission.CertificateOrReplay

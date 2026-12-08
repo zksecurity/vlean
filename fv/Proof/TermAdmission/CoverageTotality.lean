@@ -5,7 +5,7 @@ import Proof.TermAdmission.BooleanReuse
 import Proof.Families.DeterministicOpening
 import Proof.Families.DeterministicNullary
 import Proof.TermAdmission.ReservedPointMatches
-import Spec.StringCertificate.Coverage
+import Proof.StringCertificate.Coverage
 
 set_option autoImplicit false
 namespace VLean.TermAdmission

@@ -37,6 +37,7 @@ import Proof.TermAdmission.UserRecursiveExample
 import Proof.TermAdmission.Semantics
 import Proof.CoreSoundness.RecursorConversion
 import ConLeche.SetTheory.Derive.Univ
+import Proof.CoreSoundness.RuleObservations
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -63,7 +64,7 @@ theorem universalAxiomCounterexample (V : Type _) [ConLeche.SetTheory V] :
       ¬ AxiomHypothesis V run.declarations :=
   impossibleAxiomHistory V
 
-theorem standardAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem quotientSoundWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (run : Admitted Γ),
       (∀ d ∈ run.declarations, Covered d) ∧ StandardAxiomsOnly run.declarations ∧
       AxiomHypothesis V run.declarations ∧
@@ -127,7 +128,7 @@ theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
     rcases mem with h | h | h | h | h | h <;> cases h
     exact fun impossible => PointValue.noConfusion impossible)
   exact ⟨_,h,_,rfl,rfl,rfl,rfl,rfl,rfl,covers,ax,QuotientHistoryExample.reduces,
-    soundness V _ h covers ax⟩
+    coveredSoundness V _ h covers ax⟩
 
 theorem familyWitness :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member) (l r : Families.Constructor),
@@ -407,7 +408,7 @@ theorem reservedListWitness (V : Type _) [ConLeche.SetTheory V] :
     rw [decls] at mem
     cases List.mem_singleton.mp mem
   exact ⟨Γ,h,b,m,nil,cons,decls,members,ctors,params,universes,recursive,former,low,high,nilPin,consPin,
-    covered,soundnessStandard V Γ h covered standard⟩
+    covered,coveredSoundnessStandard V Γ h covered standard⟩
 
 theorem reservedNatAddWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),

@@ -9,9 +9,9 @@ open CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem ConLeche.SetM
 
 variable {V : Type _} [ConLeche.SetTheory V]
 
-/-- `OpensWith.sharedLocals` for an opening with a shared prefix: the shared
+/-- `Opens.sharedLocals` for an opening with a shared prefix: the shared
 binders carry their facts from the opening that introduced them. -/
-theorem OpensWith.sharedLocalsShared {ann : Nat → Option Nat} {Γ : Context} {raw : Bool} {shared : Nat}
+theorem Opens.sharedLocalsShared {ann : Nat → Option Nat} {Γ : Context} {raw : Bool} {shared : Nat}
     {t z : Expr} {xs ds : List Expr} (h : Opens ann Γ raw shared t xs ds z)
     {n : Names} {env : ConLeche.Env} (m : EnvModel V env)
     (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env) {φ : ConLeche.Name → Nat} {w : World} {σ : Nat → V}

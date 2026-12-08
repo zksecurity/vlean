@@ -215,7 +215,7 @@ theorem mulModel (V : Type _) [ConLeche.SetTheory V] :
       List.mem_cons,List.mem_nil_iff,or_false] at mem
     rcases mem with eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq
     all_goals cases eq <;> intro impossible <;> cases impossible)
-  exact soundness V mulContext ⟨mulPrior,reachesMul⟩ mulCovered ax
+  exact coveredSoundness V mulContext ⟨mulPrior,reachesMul⟩ mulCovered ax
 
 theorem reservedNatMulWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),

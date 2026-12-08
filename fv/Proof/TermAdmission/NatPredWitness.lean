@@ -148,7 +148,7 @@ theorem predModel {V : Type _} [ConLeche.SetTheory V] :
       or_false] at mem
     rcases mem with eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq
     all_goals cases eq <;> intro impossible <;> cases impossible)
-  exact soundness V predContext ⟨predPrior,reachesPred⟩ predCovered ax
+  exact coveredSoundness V predContext ⟨predPrior,reachesPred⟩ predCovered ax
 
 /-- An admitted source history containing the protected Nat.pred and the exported
 Nat.pow.match_1 it calls, with a model of its constants. -/

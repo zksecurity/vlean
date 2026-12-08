@@ -2,6 +2,8 @@ import Proof.Families.NestedRoseCompilerProof
 import Proof.Families.MutualTreeForestSyntax
 import Spec.Rules.Families.Mutual
 import Spec.TermAdmission.Reserved
+import Proof.Families.NestedLiteralRules
+import Proof.Families.SwitchedTelescopes
 
 set_option autoImplicit false
 namespace VLean.FamilySoundness.NestedRose.Shadow
@@ -569,9 +571,9 @@ theorem childIndApp : IndApp C heads 1 [] [] 0 :=
 theorem roseUniform : Uniform R heads [] [] := .uniform_target _ _ _ _ 0 roseIndApp
 theorem childUniform : Uniform C heads [] [] := .uniform_target _ _ _ _ 1 childIndApp
 
-theorem roseView (d : Nat) : MutualFieldView ann (ΓF Γ roles) shadow [] d R R [] [] R false :=
+theorem roseView (d : Nat) : MutualFieldViewWith ann (ΓF Γ roles) shadow [] d R R [] [] R false :=
   ⟨roseOccurs,roseUniform,.locals_after_nil _,.nil _ rfl,.inl rfl,by simp⟩
-theorem childView (d : Nat) : MutualFieldView ann (ΓF Γ roles) shadow [] d C C [] [] C false :=
+theorem childView (d : Nat) : MutualFieldViewWith ann (ΓF Γ roles) shadow [] d C C [] [] C false :=
   ⟨childOccurs,childUniform,.locals_after_nil _,.nil _ rfl,.inl rfl,by simp⟩
 
 theorem roseHypShape : ClosePi Abs (.app (apps mR []) (apps r [])) [] (.app mR r) := .close_pi_nil _ rfl
@@ -606,21 +608,21 @@ theorem consFold :
 /-! ## Constructors -/
 
 theorem nodeCheck (h : ∀ i, ann i ≠ some 0) :
-    MutualConstructor ann (ΓF Γ roles) (ΓR Γ roles) shadow layout sRose mR nodeCtor nodeLayout false :=
+    MutualConstructorWith ann (ΓF Γ roles) (ΓR Γ roles) shadow layout sRose mR nodeCtor nodeLayout false :=
   ⟨⟨_,formedNode⟩,
    ⟨shiftNode,openNode h,rfl,rfl,rfl,nodeOrder,nodeFieldOrder,by simp [nodeLayout],by simp [nodeLayout]⟩,
    nodeSorts,nodeFold,trivial,
    ⟨rfl,nodeHypOrder,nodeMinorShape,nodeBodyShape⟩,nodeEquation⟩
 
 theorem nilCheck :
-    MutualConstructor ann (ΓF Γ roles) (ΓR Γ roles) shadow layout sChildren mC nilCtor nilLayout false :=
+    MutualConstructorWith ann (ΓF Γ roles) (ΓR Γ roles) shadow layout sChildren mC nilCtor nilLayout false :=
   ⟨⟨_,formedNil⟩,
    ⟨shiftNil,openNil,rfl,rfl,rfl,.locals_after_nil _,.locals_after_nil _,by simp [nilLayout],by simp [nilLayout]⟩,
    nilSorts,nilFold,trivial,
    ⟨rfl,.locals_after_nil _,nilMinorShape,nilBodyShape⟩,nilEquation⟩
 
 theorem consCheck (h : ∀ i, ann i ≠ some 0) :
-    MutualConstructor ann (ΓF Γ roles) (ΓR Γ roles) shadow layout sChildren mC consCtor consLayout false :=
+    MutualConstructorWith ann (ΓF Γ roles) (ΓR Γ roles) shadow layout sChildren mC consCtor consLayout false :=
   ⟨⟨_,formedCons⟩,
    ⟨shiftCons,openCons h,rfl,rfl,rfl,consOrder,consFieldOrder,by simp [consLayout],by simp [consLayout]⟩,
    consSorts,consFold,trivial,
@@ -629,15 +631,15 @@ theorem consCheck (h : ∀ i, ann i ≠ some 0) :
 /-! ## Members -/
 
 theorem roseFormerOpening :
-    MutualFormerOpening ann (ΓF Γ roles) shadow 0 sRose [] one roseLayout false :=
+    MutualFormerOpeningWith ann (ΓF Γ roles) shadow 0 sRose [] one roseLayout false :=
   ⟨rfl,rfl,rfl,shiftFormer,openRoseFormer,fun h => (h rfl).elim,by simp,.inl rfl,.inl rfl⟩
 
 theorem childrenFormerOpening :
-    MutualFormerOpening ann (ΓF Γ roles) shadow 1 sChildren [] one childrenLayout false :=
+    MutualFormerOpeningWith ann (ΓF Γ roles) shadow 1 sChildren [] one childrenLayout false :=
   ⟨rfl,rfl,rfl,shiftFormer,openRoseFormer,fun _ a ha => by simp [childrenLayout] at ha,by simp,.inl rfl,.inl rfl⟩
 
 theorem roseCheck (h : ∀ i, ann i ≠ some 0) :
-    MutualMemberCheck ann (ΓF Γ roles) (ΓR Γ roles) shadow layout 0 sRose roseLayout false := by
+    MutualMemberCheckWith ann (ΓF Γ roles) (ΓR Γ roles) shadow layout 0 sRose roseLayout false := by
   refine ⟨roseFormerOpening,rfl,?_,⟨prefixOrderR,roseMotiveShape,roseRecShape,sortRoseRec⟩,rfl⟩
   intro j k kl hk hkl
   match j, hk, hkl with
@@ -647,7 +649,7 @@ theorem roseCheck (h : ∀ i, ann i ≠ some 0) :
     exact nodeCheck h
 
 theorem childrenCheck (h : ∀ i, ann i ≠ some 0) :
-    MutualMemberCheck ann (ΓF Γ roles) (ΓR Γ roles) shadow layout 1 sChildren childrenLayout false := by
+    MutualMemberCheckWith ann (ΓF Γ roles) (ΓR Γ roles) shadow layout 1 sChildren childrenLayout false := by
   refine ⟨childrenFormerOpening,rfl,?_,⟨prefixOrderC,childrenMotiveShape,childrenRecShape,sortChildrenRec⟩,rfl⟩
   intro j k kl hk hkl
   match j, hk, hkl with

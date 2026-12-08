@@ -1,4 +1,5 @@
 import Proof.Families.NestedPublicRows
+import Proof.Families.NestedLiteralRules
 
 /-!
 # The public generator over a walked datum

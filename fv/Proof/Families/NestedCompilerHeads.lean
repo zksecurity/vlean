@@ -1,5 +1,6 @@
 import Proof.Families.NestedCompilerSpine
 import Proof.Families.NestedPublicHeads
+import Proof.Families.SwitchedTelescopes
 
 /-!
 Constant heads of the compiled constructor telescopes. For a raw original constructor, the head

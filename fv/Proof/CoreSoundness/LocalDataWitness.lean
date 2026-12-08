@@ -1,6 +1,7 @@
 import Proof.CoreSoundness.ErasedRows
 import Proof.CoreSoundness.LocalPinWitness
 import Proof.CoreSoundness.LocalData
+import Proof.CoreSoundness.RuleObservations
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness.Locality

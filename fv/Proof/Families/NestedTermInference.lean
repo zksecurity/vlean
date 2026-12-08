@@ -1,5 +1,6 @@
 import Proof.Families.NestedInferredStages
 import Proof.Families.NestedHeadReduction
+import Proof.Families.NestedLiteralRules
 
 /-!
 # A finite inference judgment with head normalization, `let` and literals

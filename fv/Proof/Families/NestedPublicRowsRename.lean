@@ -1,6 +1,7 @@
 import Proof.Families.NestedPublicRows
 import Proof.Families.NestedLiteralWalkRename
 import Proof.Families.NestedGeneratorRename
+import Proof.Families.NestedLiteralRules
 
 /-!
 # Public rows and literal class matches, transported along a constant renaming

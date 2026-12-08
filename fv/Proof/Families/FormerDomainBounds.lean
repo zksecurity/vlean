@@ -5,7 +5,7 @@ set_option autoImplicit false
 namespace VLean.Core.Families
 open CoreSoundness ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
-theorem OpensWith.sharePrefix {ann Γ raw t xs ds z} (opening : Opens ann Γ raw 0 t xs ds z)
+theorem Opens.sharePrefix {ann Γ raw t xs ds z} (opening : Opens ann Γ raw 0 t xs ds z)
     (p : Nat) (size : p ≤ xs.length) : Opens ann Γ raw p t xs ds z := by
   generalize eq : 0 = shared at opening
   induction opening generalizing p with
@@ -20,11 +20,11 @@ theorem OpensWith.sharePrefix {ann Γ raw t xs ds z} (opening : Opens ann Γ raw
       exact .pi (shared := p+1) head (fun h => nomatch h) cv ty fresh scope closed inst
         (ih p (Nat.le_of_succ_le_succ size) rfl)
 
-theorem OpensWith.takePrefix {ann Γ raw t xs ds z} (opening : Opens ann Γ raw 0 t xs ds z)
+theorem Opens.takePrefix {ann Γ raw t xs ds z} (opening : Opens ann Γ raw 0 t xs ds z)
     (k : Nat) : ∃ tail, Opens ann Γ raw 0 t (xs.take k) (ds.take k) tail := by
   generalize eq : 0 = shared at opening
   induction opening generalizing k with
-  | nil t closed => exact ⟨t,by simpa only [List.take_nil] using OpensWith.nil (annotations := ann) (Γ := Γ) (raw := raw) (typedBinder := true) t closed⟩
+  | nil t closed => exact ⟨t,by simpa only [List.take_nil] using Opens.nil (annotations := ann) (Γ := Γ) (raw := raw) (typedBinder := true) t closed⟩
   | @pi t A X B body z d shared xs ds head strip cv ty fresh scope closed inst tail ih =>
     subst shared
     cases k with
@@ -46,7 +46,7 @@ theorem SharedLocals.take {V : Type _} [ConLeche.SetTheory V]
       cases x <;> try contradiction
       case fvar d A => exact ⟨loc.1,fun v hv => ih (loc.2 v hv)⟩
 
-theorem OpensWith.rawDomainBounds {ann Γ t xs ds z} (opening : Opens ann Γ true 0 t xs ds z)
+theorem Opens.rawDomainBounds {ann Γ t xs ds z} (opening : Opens ann Γ true 0 t xs ds z)
     {V : Type _} [ConLeche.SetTheory V] {n E} (m : EnvModel V E)
     (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) (φ : ConLeche.Name → Nat)
     (p bound : Nat) (size : p ≤ xs.length) {w : World} {σ : Nat → V}
@@ -58,7 +58,7 @@ theorem OpensWith.rawDomainBounds {ann Γ t xs ds z} (opening : Opens ann Γ tru
 
 -- An empty downstream index can collapse a whole telescope to a truth
 -- value. Bounds for partial fits therefore come from each domain's check.
-theorem OpensWith.openDomainBounds {ann Γ raw t xs ds z} (opening : Opens ann Γ raw 0 t xs ds z)
+theorem Opens.openDomainBounds {ann Γ raw t xs ds z} (opening : Opens ann Γ raw 0 t xs ds z)
     {V : Type _} [ConLeche.SetTheory V] {n E} (m : EnvModel V E)
     (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E) (φ : ConLeche.Name → Nat)
     (p bound : Nat) (size : p ≤ xs.length) {w : World} {σ : Nat → V}

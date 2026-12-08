@@ -3,6 +3,7 @@ import Proof.Families.NestedRigidHeads
 import Proof.Families.NestedRigidIOCore
 import Proof.Families.NestedLiteralMatching
 import Proof.Families.NestedLiteralInference
+import Proof.Families.NestedLiteralRules
 
 /-!
 # Class selection by positive match or positive apartness

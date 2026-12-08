@@ -1,4 +1,4 @@
-import Spec.ArithmeticCertificate.Coverage
+import Proof.ArithmeticCertificate.Coverage
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
