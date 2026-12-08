@@ -449,6 +449,59 @@ private theorem checkStepCase (m : Refute tr bq G) :
     (T := .pi (natLe (.app S y0) mm) (.pi (eqN Z (.app S mm)) (stepGoalB mm (.bvar 1)))) (d := 6) (l := L) (typeN s) l1
     (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) ⟨by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z],by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]⟩ (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z])
 
+
+def eqReflAt (w : Level) : Expr :=
+  .pi (.sort w) (.pi (.bvar 0) (.app (.app (.app (.const 170 [w]) (.bvar 1)) (.bvar 0)) (.bvar 0)))
+def heqReflAt (w : Level) : Expr :=
+  .pi (.sort w) (.pi (.bvar 0) (.app (.app (.app (.app (.const 173 [w]) (.bvar 1)) (.bvar 0)) (.bvar 1)) (.bvar 0)))
+private theorem eqReflLevels (w : Level) : LInstS eqReflType [w] (eqReflAt w) := by
+  unfold eqReflType eqReflAt; divLevels
+private theorem heqReflLevels (w : Level) : LInstS heqReflType [w] (heqReflAt w) := by
+  unfold heqReflType heqReflAt; divLevels
+
+theorem appCheckR {f x A A' B T : Expr} {Γ : Context} (fn : Core.Check Γ.1 Γ.2 f T) (hr : Core.Red Γ.1 Γ.2 T (.pi A B))
+    (arg : Core.Check Γ.1 Γ.2 x A') (conv : A' ≠ A → Core.DefEq Γ.1 Γ.2 A' A true) (bx : x.lbr = 0) (bb : B.lbr ≤ 1)
+    (cl : closedPair (.app f x) (plug [x] 0 B)) : Core.Check Γ.1 Γ.2 (.app f x) (plug [x] 0 B) :=
+  baseFull (.check_app _ _ _ _ _ _ _ fn (.inr hr) arg conv (plugCorrect _ (by simp [arrayLbr,bx]) _ _ bb) cl)
+
+theorem redMot2 {e t : Expr} (h : Recursive.betaChain 2 e = some t) (hl : t.lbr = 0) :
+    Core.Red G.1 G.2 e t := Recursive.betaChainRow (s := G.1) (ds := G.2) (k := 1) h hl
+
+theorem typeEqRefl (s : Slots tr bq G) :
+    Core.Check G.1 G.2 (.app (.app (.const 171 [one]) N) Z) (eqN Z Z) := by
+  have hc : Core.Check G.1 G.2 (.const 171 [one]) (eqReflAt one) :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.eqR (eqReflLevels one) ⟨rfl,rfl⟩)
+  have h1 := appCheck (Γ := G) (A := .sort one) (B := .pi (.bvar 0) (.app (.app (.app (.const 170 [one]) (.bvar 1)) (.bvar 0)) (.bvar 0))) hc (typeN s) rfl
+    (by decide) ⟨rfl,rfl⟩
+  exact appCheck (Γ := G) (A := N) (B := eqN (.bvar 0) (.bvar 0)) h1 (typeZ s) rfl
+    (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,reflGoalP,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) ⟨by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,reflGoalP,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z],by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,reflGoalP,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]⟩
+
+theorem typeHeqRefl (s : Slots tr bq G) :
+    Core.Check G.1 G.2 (.app (.app (.const 174 [.zero]) hzT) hz) (heqE hzT hz hzT hz) := by
+  have hc : Core.Check G.1 G.2 (.const 174 [.zero]) (heqReflAt .zero) :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.heqR (heqReflLevels .zero) ⟨rfl,rfl⟩)
+  have h1 := appCheck (Γ := G) (A := Pr) (B := .pi (.bvar 0) (.app (.app (.app (.app (.const 173 [.zero]) (.bvar 1)) (.bvar 0)) (.bvar 1)) (.bvar 0))) hc (typeHzT s) rfl
+    (by decide) ⟨by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,reflGoalP,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z],by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,reflGoalP,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]⟩
+  exact appCheck (Γ := G) (A := hzT) (B := heqE hzT (.bvar 0) hzT (.bvar 0)) h1 (typeHz s) rfl
+    (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,reflGoalP,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) ⟨by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,reflGoalP,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z],by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,reflGoalP,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]⟩
+
+private theorem shapeHeq (s : Slots tr bq G) (xs : List Expr) : Core.Shape G.1 (apps (.const 173 [.zero]) xs) :=
+  .shape_const _ 173 [.zero] xs (IotaWitness.spine 173 [.zero] xs) s.heqElim (fun h => (h s.heqClass).elim)
+    (fun h => by rw [s.heqClass] at h; cases h)
+
+theorem convHeq (s : Slots tr bq G) :
+    Core.DefEq G.1 G.2 (heqE hzT hz hzT hz) (heqE hzT hz (natLe (.app S y0) Z) hz) true := by
+  have inner : Core.DefEq G.1 G.2 (apps (.const 173 [.zero]) [hzT,hz,hzT]) (apps (.const 173 [.zero]) [hzT,hz,natLe (.app S y0) Z]) true :=
+    baseFull (.defeq_app _ _ _ _ true true (fun h => (h rfl).elim) (fun _ => ltEqLe s 0 (y := Z) rfl)
+      (shapeHeq s [hzT,hz,hzT]) (shapeHeq s [hzT,hz,natLe (.app S y0) Z]) ⟨by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,reflGoalP,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z],by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,reflGoalP,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z],.inr rfl⟩)
+  exact baseFull (.defeq_app _ _ _ _ true true (fun _ => inner) (fun h => (h rfl).elim)
+    (shapeHeq s [hzT,hz,hzT,hz]) (shapeHeq s [hzT,hz,natLe (.app S y0) Z,hz]) ⟨by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,reflGoalP,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z],by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,stepGoalP,stepGoalB,feE,ncE,reflGoalP,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z],.inr rfl⟩)
+
+theorem convRefl (s : Slots tr bq G) :
+    Core.DefEq G.1 G.2 (.pi (eqN Z (.app S y0)) reflGoalP)
+      (.app (.app refMotP (.app S y0)) (.app (.const 66 []) (.app S y0))) true :=
+  piOfRed s (redMot2 rfl rfl) rfl rfl
+
 end Typing
 
 end VLean.TermAdmission.NatDivMatch
