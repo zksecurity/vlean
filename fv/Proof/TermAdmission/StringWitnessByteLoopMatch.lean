@@ -84,14 +84,20 @@ theorem tNil (s : Slots G) : Core.Check G.1 G.2 nil LB := by
     baseFull (.check_const _ _ 0 _ _ _ rfl s.nil (by unfold ListStringSlots.nilDeclType ListStringSlots.v; lv) ⟨rfl,rfl⟩)
   exact ap(f,tB s)
 
-theorem tCons (s : Slots G) : Core.Check G.1 G.2 (cons x ys) LB := by
+theorem tConsAt (s : Slots G) {h t : Expr} (tx : Core.Check G.1 G.2 h B)
+    (ts : Core.Check G.1 G.2 t LB) (hx : h.lbr = 0) (ht : t.lbr = 0) :
+    Core.Check G.1 G.2 (cons h t) LB := by
   let ll := Expr.const 200 [.zero]
   have f : Core.Check G.1 G.2 (.const 210 [.zero])
       (.pi TL (.pi (.bvar 0) (.pi (.app ll (.bvar 1)) (.app ll (.bvar 2))))) :=
     baseFull (.check_const _ _ 0 _ _ _ rfl s.cons (by unfold ListStringSlots.consDeclType ListStringSlots.v ll; lv) ⟨rfl,rfl⟩)
-  have tx : Core.Check G.1 G.2 x B := vtype
-  have ts : Core.Check G.1 G.2 ys LB := vtype
-  exact ap(ap(ap(f,tB s),tx),ts)
+  have g : Core.Check G.1 G.2 (.app (.const 210 [.zero]) B) (.pi B (.pi LB LB)) := ap(f,tB s)
+  have out := appCheck (Γ := G) (B := .pi LB LB) g tx hx (by decide)
+    ⟨by simp [Expr.lbr,B,hx],rfl⟩
+  exact appCheck (Γ := G) (B := LB) out ts ht (by decide) ⟨by simp [Expr.lbr,B,hx,ht],rfl⟩
+
+theorem tCons (s : Slots G) : Core.Check G.1 G.2 (cons x ys) LB :=
+  tConsAt s vtype vtype rfl rfl
 
 private abbrev mbSort := Level.max L (.succ u)
 private theorem imOne : LIMaxS L u u := .limax_one_l _ rfl
