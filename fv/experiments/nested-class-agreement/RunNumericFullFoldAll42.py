@@ -4,13 +4,14 @@ python3 RunNumericFullFoldAll42.py [OUT]
 
 This checks the entire RelaxedCertificate, including source, literal, freshness
 and stage support at Fact.context (foldFacts hist), the facts the Spec publications give the
-decoded prerequisite history. That the prefix itself is admitted (its term-typing
-steps and the authenticity of protected names) is a separate, unvalidated premise. Each invocation has a 14-minute budget.
-Only successful blocks from the same harness are skipped when resuming.
+decoded prerequisite history. Prefix term typing remains unvalidated; protected
+identities must authenticate. Each invocation has a 14-minute budget. Resuming
+skips successful blocks only when the harness and its local Lean imports match.
 """
 import hashlib
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -21,8 +22,28 @@ here = Path(__file__).resolve().parent
 out = Path(sys.argv[1]) if len(sys.argv) > 1 else here / "NumericFullFoldAll42.txt"
 roots = [b["names"][0] for b in json.loads((here / "MathlibNestedInventory.json").read_text())["blocks"]]
 digest = hashlib.sha256()
-for source in ("NumericFullFoldPilot.lean", "RunNumericFullFoldPilot.py", Path(__file__).name):
-    digest.update((here / source).read_bytes())
+project = here.parents[1]
+sources = {here / "RunNumericFullFoldPilot.py", Path(__file__).resolve(),
+           here / "MathlibNestedInventory.json", project / "lake-manifest.json",
+           project / "lean-toolchain"}
+pending = [here / "NumericFullFoldPilot.lean"]
+while pending:
+    source = pending.pop()
+    if source in sources:
+        continue
+    sources.add(source)
+    for imports in re.findall(r"^import\s+([^\n]+)", source.read_text(), re.MULTILINE):
+        for module in imports.split():
+            dependency = project / (module.replace(".", "/") + ".lean")
+            if dependency.is_file():
+                pending.append(dependency)
+for source in sorted(sources):
+    digest.update(str(source.relative_to(project)).encode())
+    digest.update(b"\0")
+    digest.update(source.read_bytes())
+    digest.update(b"\0")
+mathlib = Path("/root/vlean-ext/mathlib4")
+digest.update(subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=mathlib))
 signature = f"HARNESS SHA256 {digest.hexdigest()}"
 done = set()
 if out.exists():
