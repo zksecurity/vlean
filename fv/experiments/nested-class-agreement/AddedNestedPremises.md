@@ -66,3 +66,40 @@ shadow-closure check; no new closure premise was added from this scan.
 The obsolete literal equality check for outside result sorts rejects nine
 repository occurrences (listed in `ClassAgreement.md`) and is not an added
 premise. Positive level comparison is the working route instead.
+
+## Bounded sample of the existing Mathlib export
+
+The source was the existing 6.3 GB export at
+`/root/vlean-ext/exports/mathlib.ndjson`; no export was generated. The completed
+sample is its unchanged first 117,995,793 bytes (2,190,585 lines). Its nine
+nested blocks are imported Lean declarations, so this is not a measurement of
+Mathlib-specific declarations. The same generator/typing/key/row projections
+used for the repository census pass on five blocks. This is not a search for
+complete `PublicCertificate` or `BlockCert` witnesses, and prior declarations
+were loaded as data rather than proved accepted.
+
+| Block | Projection result | Failing gates and their classification |
+| --- | --- | --- |
+| `Lean.Syntax` | pass | — |
+| `Lean.IR.IRType` | pass | — |
+| `Lean.PersistentHashMap.Node` | fail | Literal typing: 0/4 recursor types and 0/8 rules. **Stricter syntactic stand-in**: con-leche can infer using conversion; failure here does not establish that con-leche rejects the block. |
+| `Lean.PersistentArrayNode` | pass | — |
+| `Lean.PrefixTreeNode` | fail | Literal typing: 0/4 types, 0/5 rules; recursive telescope reading: 4/5 rows. These are **stricter syntactic stand-ins** (literal inference and comparison with the declared specialization). Prototype own-landing and self-or-refl diagnostics also fail; those prototype gates are **not fields of the replacement certificate**. No con-leche rejection was established. |
+| `Lean.Json` | fail | Exact generated equality: 0/6 types and 0/13 rules; literal typing: 0/6 types and 0/13 rules; recursive telescope reading: 12/13 rows. These are **stricter syntactic stand-ins**. con-leche requires agreement with its generated recursors, but permits conversion in the stream comparison and uses walked field data; our literal output comparison is stronger. Prototype own/self-or-refl diagnostics fail as well. No con-leche rejection was established. |
+| `Lean.MessageData` | pass | — |
+| `Lean.Elab.InfoTree` | fail | All same-constructor positive key matches: 15/24; row telescope and leaf readings: 21/24; recursive-leaf matches: 18/24. These are **stricter syntactic stand-ins**: con-leche selects matching keys and compares only the selected walked rows, whereas this certificate requires positive matches across every row with the same constructor. Prototype uniform/self-or-refl diagnostics also fail. No con-leche rejection was established. |
+| `Lean.Language.SnapshotTree` | pass | — |
+
+All recorded failures above are in our sufficient syntactic conditions or
+prototype diagnostics. None independently demonstrates failure of a necessary
+con-leche check. In particular, the sample did not run a full, accepted-prefix
+con-leche comparison, so it cannot classify these four blocks as rejected by
+con-leche. Own-row existence is now derived from the finite root/seed walks;
+it is not an additional admission premise. The final certificate uses public
+`RowOK` rather than the prototype `uniformB`, own-landing or self-or-refl gates.
+
+The first Mathlib-specific nested block in the same existing export is
+`Mathlib.Tactic.Primality.Cert`, at line 12,770,224 (byte 689,814,031). A scan of
+the unchanged prefix through that block reached its 14-minute cap while
+loading the prefix, before producing a gate verdict. No verdict is claimed for
+that block, and no longer scan was attempted.
