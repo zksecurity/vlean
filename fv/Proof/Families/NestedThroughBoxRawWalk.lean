@@ -873,6 +873,11 @@ theorem majors_eq' : pubMajors (ConLeche.mkFEnv renv) rshape rparams rread = som
 /-- Head support at the former bundle. -/
 theorem formerHeads : HeadSupport rcfg.stage rcfg.view := by
   intro i ci hind _
+  by_cases k : rcfg.stage.1.kind i = .axiomSlot ∨ rcfg.stage.1.kind i = .opaqueSlot
+  · exact (VLean.FamilySoundness.NestedRose.userBefore_no_axiom
+      (VLean.FamilySoundness.NestedInertBridge.kind_nested
+        (VLean.FamilySoundness.NestedInertBridge.kind_withTypes k))).elim
+  replace hind := hind.resolve_right k
   rcases VLean.FamilySoundness.NestedStagedInert.isInd_formerStage hind with old | ⟨m, hm, hi⟩
   · -- an inductive slot of the preceding context: `UserList` or `Box`
     rcases VLean.FamilySoundness.NestedInertBridge.isInd_nested old with e | ⟨m, hm, hi⟩
