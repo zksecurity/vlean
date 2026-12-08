@@ -13,6 +13,7 @@ import Proof.TermAdmission.NatBeqWitness
 import Proof.TermAdmission.NatMulWitness
 import Proof.TermAdmission.NatPowWitness
 import Proof.TermAdmission.NatSubWitness
+import Proof.TermAdmission.NatShiftLeftWitness
 import Proof.TermAdmission.ReservedList
 import Proof.TermAdmission.PeanoLEExample
 import Proof.TermAdmission.FunctionFieldElimination
@@ -601,5 +602,15 @@ theorem binaryTreeEliminationWitness :
       Core.Red Γ.1 Γ.2 computed (.pi (call leaf) (call right)) ∧
       Core.Red Γ.1 Γ.2 (call leaf) prop ∧
       Core.Red Γ.1 Γ.2 (call right) (.pi (call leaf) (call leaf)) := BinaryTreeElimination.witness
+
+theorem reservedNatShiftLeftWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natShiftLeftName ∧
+      canonical h.declarations p.index = some ConLeche.natShiftLeftName ∧
+      Γ.1.natOpClass p.index = 13 ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 2) ∧
+      Core.Red Γ.1 Γ.2 (Primitive.app₂ p.index (.natLit 0) (.natLit 1)) (.natLit 0) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) :=
+  NatShiftWitness.reservedNatShiftLeftWitness V
 
 end VLean.TermAdmission
