@@ -296,7 +296,7 @@ of admission.
 | `NestedSelectedBlock.lean:BlockCertSel`, `NestedSelectedOwn.lean:checkDecl_of_select_prefixWF` | Same public stage/generator rules, but public-row readings only for selected matching rows. Own matching rows follow from root/seed provenance and are not a new circuit premise. | Rose has a complete finite selected certificate and `roseDeclSel`, with only prior `EnvWF`, the read and pins outside it. | Actual declaration-check proof under selection, preserving the public model route. |
 | `NestedHeadReduction.lean:HeadSteps`, `HeadNormal`; `NestedTermInference.lean:TermInfer` | Existing beta/let instantiation and literal-basis lookup judgments, with positive derivations for each step. New inference variants select these operations. Literal support must be expressed using authenticated public slots before transport to native names. | Head beta/let normalization and the inference run are proved; a full census of these concrete certificate producers is pending. | Removes the inert-input and six-constructor typing restrictions; needed for Json and parser patterns. |
 | `NestedInferredStages.lean:CtorTyped`, `FieldsTyped`; `NestedTypedWalk.lean:TypedWalk`; `NestedTypedRoot.lean:RootCertTyped`; `NestedTypedSeeds.lean:SeedCertTyped` | Same field-sort, occurrence, key and list walks. Typing and normalization use the concrete positive judgments above, with explicit fuel bounds on the public walk. | Actual stage, root, seed and table-row preservation theorems build. | Keeps every subsequent deterministic relaxation local to its leaves. |
-| `NestedWrapperCompare.lean:WrapperDef`, `TRigid` | Authenticate the stored wrapper body through `constValue`; instantiate its one universe and contract two beta steps. Reuses value lookup, instantiation, abstraction and positive syntax checks. Wrapper comparison needs a new finite conversion variant. | Actual default-eagerness wrapper comparison proved; the all-eagerness comparison interface and full W census are pending. | Needed for PrefixTreeNode and LCNF; no arbitrary definition-unfolding gate is introduced. |
+| `NestedWrapperCompare.lean:WrapperDef`, `TRigid` | Authenticate the stored wrapper body through `constValue`; instantiate its one universe and contract two beta steps. Reuses value lookup, instantiation, abstraction and positive syntax checks. Wrapper comparison needs a new finite conversion variant. | Actual wrapper comparison is proved at both eagernesses, as required by argument inference. The concrete wrapper/typing census is below; complete-certificate coverage is pending. | Needed for PrefixTreeNode and LCNF; no arbitrary definition-unfolding gate is introduced. |
 
 A first tentative packing is: (1) source/stage metadata and inference
 nodes, (2) public positivity, row pairs and key selection, (3) public
@@ -378,4 +378,73 @@ to the coordinator. No role column, protected authentication change,
 `Admits` change or coverage extension has been introduced for it.
 `scopeNestedName` preserves string suffixes, so the scoped
 `Lean.Syntax.missing` name remains the scoped former name followed by
-`.str "missing"`; that naming suffix is not itself a blocker.
+`.str "missing"` if both are scoped. The current allocator scopes only
+entries owned by a nested declaration; an ordinary unpinned point such
+as `Lean.Syntax.missing` instead receives a numeric fallback. Consequently
+the required relationship between those two allocated names is still a
+proof-side naming obligation. The suffix-preservation lemma alone does
+not discharge `annWitness`. A naming assignment that also scopes the
+required points can address this without putting internal names in Spec.
+
+## Concrete typing and walked-generator components
+
+`MathlibTermDiagnostic.json` records all 42 blocks at the finite
+`NestedTermCertificate.termType` producer, before adding head-beta/zeta
+comparison and the alias/Pi comparison extension. It covers formers,
+constructors, published recursor types and rule bodies, and outside keys
+at their actual checking stages. Generated rule bodies are typed in the
+environment containing the computed generated recursor types. Implicit
+Nat/String support is loaded when literal nodes require it.
+
+At that revision, **37/42** blocks pass every measured typing leaf. The
+five failures are `Lean.PrefixTreeNode` and `Lean.Json` (argument types
+that head-beta-reduce), `Lean.Compiler.LCNF.Alt` and its mutual mates
+(wrapper differences inside minor-premise Pi types), and
+`Lean.Parser.Tactic.MRefinePat` / `MCasesPat` (the nullary
+`Lean.SyntaxNodeKind` alias against `Lean.Name`). Positive head-step,
+alias and Pi-telescope comparison proofs are now available; their
+producer measurements are a separate subsequent run.
+
+Feeding the generator a certified walked datum removes the Json and
+PrefixTreeNode syntactic-output mismatch: **41/42** blocks have exact
+generated/published types and right-hand sides. The sole remaining block
+is the LCNF mutual block, with 0/6 types and 0/22 right-hand sides equal.
+Its generated types themselves are typed by the finite producer (6/6).
+Conversion and annotation-consumption certificates remain necessary
+there. The diagnostic obtains selected rows from the reference checker
+to isolate this generator component; it does not certify their
+provenance or establish a complete public certificate.
+
+## Kernel parity at occurrence discovery
+
+The policy is to recognise a nested container literally at its occurrence
+in a constructor of the block being declared. Beta, zeta and delta must
+not expose that container. Beta/zeta steps inside specialised copied
+container constructors, and in typing, are separate permitted uses.
+
+`KernelHeadControls.lean` calls Lean's kernel admission directly. A field
+`List T` is accepted with one nested family. The otherwise identical
+fields `(fun X => List X) T`, `let X := T; List X`, and a named
+definition `Container T` are all rejected for an invalid recursive
+occurrence. `Proof/Families/NestedDiscoveryControls.lean` proves that the
+literal-discovery gate rejects each hidden form at every site fuel, while
+accepting the literal form in its toy context. These are component
+theorems; no complete toy history is claimed.
+
+The `sites` diagnostic checks the declared constructors' opened field
+types before any head reduction: a field containing a member occurrence
+must be a literal family/free-variable spine, or a Pi with a member-free
+domain and a recursively literal residue. All **42/42** blocks and
+**519/519** declared fields pass (member-free fields pass trivially).
+`MathlibSiteDiagnostic.json` records that first run. The same restriction
+is now in `Spec/Rules/Families/NestedPublicSites.lean:literalSite` and
+`RootSites`, required by `PublicCertificate.rootSites`. The subsequent
+extended-typing run also evaluates this exact Spec function. Container
+recognition at the site uses a positive family lookup; a definition head
+cannot pass. No Mathlib loss requires a more permissive discovery policy.
+
+This adds a finite expression/list walk, a member-occurrence test and a
+family-kind lookup to the root walk's table group. It reuses the already
+needed constructor crest, syntactic telescope opening and occurrence
+operations. It does not require general normalization or a new
+conversion judgment.

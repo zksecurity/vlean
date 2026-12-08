@@ -18,6 +18,8 @@ import ConLeche.Kernel.Inductives.BlockTail
 import Proof.Families.NestedLevelCompare
 import Proof.Families.NestedKeySelectionCertificate
 import Proof.Families.NestedTermCertificate
+import Proof.Families.NestedExtendedComparison
+import Spec.Rules.Families.NestedPublicSites
 import Proof.Families.NestedWalkedGenerator
 namespace Scratch
 open Lean
@@ -816,7 +818,8 @@ def Scratch.selectionSummary (lenv : Lean.Environment) (root : Lean.Name) : IO U
 
 open ConLeche VLean.FamilySoundness.NestedTermCertificate
   VLean.FamilySoundness.NestedWalkedGenerator in
-def Scratch.termSummary (lenv : Lean.Environment) (root : Lean.Name) : IO Unit := do
+def Scratch.termSummary (lenv : Lean.Environment) (root : Lean.Name) (extended : Bool := false) : IO Unit := do
+  let produce := if extended then VLean.FamilySoundness.NestedExtendedComparison.termTypeExtended else termType
   let (env, declaration) ← Scratch.prepare lenv root
   let .indDecl block nP := declaration | throw (IO.userError "not an inductive block")
   let ops := pureOps .verified
@@ -845,7 +848,7 @@ def Scratch.termSummary (lenv : Lean.Environment) (root : Lean.Name) : IO Unit :
   let mut typed := 0
   let mut missing : List String := []
   for (label, stage, depth, expression, isType) in items do
-    match termType stage 4096 depth expression with
+    match produce stage 4096 depth expression with
     | some inferred =>
       let good := !isType || (match inferred with | .sort _ => true | _ => false)
       if good then typed := typed + 1
@@ -861,7 +864,7 @@ def Scratch.termSummary (lenv : Lean.Environment) (root : Lean.Name) : IO Unit :
   let mut ruleTotal := 0
   for (rc, c) in p.recs.zip q.rd.recCls do
     if classGenRecTy g c == some rc.cvR.type then genTypes := genTypes + 1
-    if (termType envC 4096 0 ((classGenRecTy g c).getD rc.cvR.type)).isSome then
+    if (produce envC 4096 0 ((classGenRecTy g c).getD rc.cvR.type)).isSome then
       genTyped := genTyped + 1
     for (rule, j) in rc.rules.zipIdx do
       ruleTotal := ruleTotal + 1
@@ -872,6 +875,35 @@ def Scratch.termSummary (lenv : Lean.Environment) (root : Lean.Name) : IO Unit :
   IO.println s!"## {root}: finite term certificate {typed}/{items.length}"
   IO.println s!"  walked generator: types {genTypes}/{p.recs.length}; rules {genRules}/{ruleTotal}; generated types typed {genTyped}/{p.recs.length}"
   for line in missing.take 5 do IO.println s!"   {line}"
+
+open ConLeche in
+def Scratch.siteSummary (lenv : Lean.Environment) (root : Lean.Name) : IO Unit := do
+  let (env, declaration) ← Scratch.prepare lenv root
+  let .indDecl block nP := declaration | throw (IO.userError "not an inductive block")
+  let ops := pureOps .verified
+  let .ok p0 := readBlock nP block | throw (IO.userError "readBlock failed")
+  let .ok ms := reduceMembers ops env p0.nP p0.members | throw (IO.userError "reduceMembers failed")
+  let .ok q := checkBlockPass ops env { p0 with members := ms } (blockIsRec p0)
+    | throw (IO.userError "checkBlockPass failed")
+  let ctx := q.p.nestCtx q.params q.env₁.find?
+  let some holes := nestHoles ctx | throw (IO.userError "holes missing")
+  let mut total := 0
+  let mut accepted := 0
+  let mut failures : List String := []
+  for cs in q.p.memberCtors do
+    for (cv, nF) in cs do
+      let some crest := nestCrest ctx.names (ctx.lps.map .param) ctx.params holes
+          (cv.type.instantiateLevelParams cv.levelParams (ctx.lps.map .param))
+        | throw (IO.userError "constructor crest missing")
+      let some (fields, _) := openPisAtFvars nF crest (ctx.hiAt 0)
+        | throw (IO.userError "constructor fields missing")
+      for (field, i) in fields.zipIdx do
+        total := total + 1
+        if VLean.Core.Families.Nested.PublicCheck.literalSite ctx 4096 (ctx.hiAt 0 + i) field.fvarTypeD then
+          accepted := accepted + 1
+        else failures := failures ++ [s!"{cv.name} field {i}: {Scratch.showE field.fvarTypeD}"]
+  IO.println s!"## {root}: literal root sites {accepted}/{total}"
+  for failure in failures do IO.println s!"   {failure}"
 
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
@@ -884,4 +916,9 @@ open Lean Elab Command in
     Scratch.selectionSummary lenv root
   else if (← IO.getEnv "VLEAN_NESTED_DIAGNOSTIC_PHASE") == some "terms" then
     Scratch.termSummary lenv root
+  else if (← IO.getEnv "VLEAN_NESTED_DIAGNOSTIC_PHASE") == some "extended" then
+    Scratch.termSummary lenv root true
+    Scratch.siteSummary lenv root
+  else if (← IO.getEnv "VLEAN_NESTED_DIAGNOSTIC_PHASE") == some "sites" then
+    Scratch.siteSummary lenv root
   else Scratch.summary lenv root

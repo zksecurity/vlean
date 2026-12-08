@@ -22,7 +22,7 @@ def main():
     parser.add_argument("target")
     parser.add_argument("output", type=Path)
     parser.add_argument("--mathlib", type=Path, default=Path("/root/vlean-ext/mathlib4"))
-    parser.add_argument("--phase", choices=("baseline", "selection", "terms"), default="baseline")
+    parser.add_argument("--phase", choices=("baseline", "selection", "terms", "extended", "sites"), default="baseline")
     args = parser.parse_args()
     project = Path(__file__).resolve().parents[2]
     paths = list(dict.fromkeys(lake_paths(project) + lake_paths(args.mathlib)))
