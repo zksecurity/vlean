@@ -13,6 +13,14 @@ The literal prefix witnesses use the Nat and String formers before
 their support declarations. The typing rule for a named constant does
 not consult the corresponding package of literal pins.
 
+The core statements below still take agreement hypotheses for arbitrary
+contexts. The admission proofs establish arithmetic agreement for the
+structural operations and shift-left in Covered histories, and for the
+other seven operations in ArithmeticCovered histories under checker
+acceptance. The string certificate challenge likewise supplies string
+typing, expansion and equality agreement under acceptance of the
+extended prelude. No reserved rule for autoParam is added.
+
 Cost of the extra checks
 On 19,635 Init certificates the recorder measured 181,266 firings. Extra rows
 were 2.85% of emitted rows overall. All measured premises succeeded on Init and
