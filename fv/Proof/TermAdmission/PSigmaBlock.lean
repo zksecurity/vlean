@@ -309,4 +309,74 @@ theorem constructorFormed {G : Context} (hF : G.1.constType 230 2 psigmaFormer 0
   exact ⟨_,_,piAt (Γ := G) (d := 0) (A := .sort v0) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) p1
     (by familyImaxFact) (by decide) (by decide) rfl rfl,.inl rfl⟩
 
+theorem constructorAdmission (Γ : Context) :
+    PlainConstructor ann (withTypes Γ block roles block.formers) (withTypes Γ block roles block.entries)
+      block member ctor [A,B] pre mot minor S false := by
+  have declF : (withTypes Γ block roles block.formers).1.constType 230 2 psigmaFormer 0 :=
+    publishedType roles Γ block.formers fe (.head _)
+  have fieldOk : HasSort (withTypes Γ block roles block.formers) A v1 :=
+    ⟨.sort v1,baseFull (.check_fvar _ _ ⟨rfl,rfl⟩),.inl rfl⟩
+  have fieldOk2 : HasSort (withTypes Γ block roles block.formers) (.app B x) v2 :=
+    ⟨.sort v2,checkBx,.inl rfl⟩
+  refine ⟨constructorFormed declF,?_⟩
+  refine ⟨shiftedCtor,[x,y],[.sort v1,BT],[A,.app B x],3,minorTy,[v1,v2],instCtorP,ctorOpen ann,rfl,rfl,
+    fieldOrder,?_,rfl,?_,rfl,rfl,minorClosed,ruleClosed,
+    rhs,.app (.app (.bvar 2) (.bvar 1)) (.bvar 0),apps minor [x,y],.app mot value,.app mot value,
+    rhsLevels,?_,?_,(equation roles Γ).1,(equation roles Γ).2,.inl rfl⟩
+  · intro t ht
+    change t ∈ [.sort v1,BT,A,.app B x] at ht
+    simp only [List.mem_cons,List.mem_nil_iff,or_false] at ht
+    rcases ht with rfl | rfl | rfl | rfl
+    · exact .occurs_leaf _ _ rfl
+    · exact .occurs_pi _ _ _ false false (.occurs_leaf _ _ rfl) (.occurs_leaf _ _ rfl)
+    · exact .occurs_leaf _ _ rfl
+    · exact .occurs_app _ _ _ false false (.occurs_leaf _ _ rfl) (.occurs_leaf _ _ rfl)
+  · intro i t l ht hl
+    cases i with
+    | zero =>
+      obtain rfl := Option.some.inj ht
+      obtain rfl := Option.some.inj hl
+      exact ⟨fieldOk,.inr leqS1⟩
+    | succ i =>
+      cases i with
+      | zero =>
+        obtain rfl := Option.some.inj ht
+        obtain rfl := Option.some.inj hl
+        exact ⟨fieldOk2,.inr leqS2⟩
+      | succ i => cases ht
+  · repeat' first | apply LamTail.lam_tail_step | exact .lam_tail_nil _
+  · exact plugCorrect _ rfl (.app (.app (.bvar 2) (.bvar 1)) (.bvar 0)) 0 (by decide)
+
+theorem plainMember : PlainMember roles ann (withColumns base block roles) block member := by
+  refine ⟨rfl,rfl,rfl,formedFormer _,?_,?_⟩
+  · exact .occurs_pi _ _ _ false false (.occurs_leaf _ _ rfl)
+      (.occurs_pi _ _ _ false false
+        (.occurs_pi _ _ _ false false (.occurs_leaf _ _ rfl) (.occurs_leaf _ _ rfl)) (.occurs_leaf _ _ rfl))
+  refine ⟨S,S,[A,B],[.sort v1,BT],[minor],2,4,shiftedFormer,.sort S,[false],rfl,?_,instFormerP,
+    formerOpen ann,.inl rfl,.inl rfl,rfl,rfl,rfl,rfl,?_,?_,?_⟩
+  · exact ordered
+  · intro i c z flag hc hz hf
+    cases i with
+    | zero =>
+      obtain rfl := Option.some.inj hc
+      obtain rfl := Option.some.inj hz
+      obtain rfl := Option.some.inj hf
+      exact constructorAdmission roles ann (withColumns base block roles)
+    | succ i => cases hc
+  · exact recClosed
+  · exact recursorFormed roles (withColumns base block roles)
+
+theorem familyStep : FamilyStep roles ann base block (published roles base block) :=
+  FamilyStep.plain member (plainMember roles ann base) (by decide) (by decide) rfl
+    (by
+      intro e he
+      change e ∈ [fe,ce,re] at he
+      simp only [List.mem_cons,List.mem_nil_iff,or_false] at he
+      rcases he with rfl | rfl | rfl <;> exact ⟨rfl,rfl,by decide⟩)
+    (by
+      intro c hc
+      change c ∈ [ctor] at hc
+      obtain rfl := List.mem_singleton.mp hc
+      exact ⟨rfl,rfl,by decide⟩)
+
 end VLean.TermAdmission.PSigmaBlock
