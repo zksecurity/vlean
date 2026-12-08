@@ -3,7 +3,8 @@
   "solution_module": "Proof.StringCertificate.Solution",
   "theorem_names": [
     "VLean.TermAdmission.soundnessStrings",
-    "VLean.TermAdmission.soundnessStringsStandard"
+    "VLean.TermAdmission.soundnessStringsStandard",
+    "VLean.TermAdmission.reservedCharWitness"
   ],
   "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
 }

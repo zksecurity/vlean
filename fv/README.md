@@ -36,7 +36,9 @@ include `Nat.div`, `Nat.mod`, `Nat.gcd`, `Nat.land`, `Nat.lor`, `Nat.xor`
 and `Nat.shiftRight`. The `soundnessStrings` and `soundnessStringsStandard`
 theorems also apply to admitted histories containing `String`,
 `String.ofList`, `Char` and `Char.ofNat` whose steps use the string literal
-rules. Full admitted-history witnesses remain open for the String and Char declarations.
+rules. The string challenge witnesses the exact `Char` and `Char.ofNat`
+declarations in one admitted history. The full string literal history with
+`String` and `String.ofList` remains open.
 Only `autoParam` remains outside the union of reserved-declaration coverage.
 Nested admission is still out of scope.
 
@@ -58,8 +60,9 @@ to exceed the ordinary row's two-limb limit. These witnesses do not use
 either acceptance premise.
 The arithmetic challenge separately witnesses admitted histories and literal
 rows for all seven certificate-backed operations that are outside `Covered`.
-Division and modulus exercise both ordinary and zero-divisor rows. A few object-language axioms provide the
-proofs of dependency theorems, whose pins bind their types, not their proofs.
+Division and modulus exercise both ordinary and zero-divisor rows. In these
+histories and the Char witness, object-language axioms supply proofs of
+dependency theorems, whose pins bind their types, not their proofs.
 These are admission witnesses, not claims that the histories have only
 standard axioms.
 The List witness reads both constructor pins and exhibits a model.

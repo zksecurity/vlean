@@ -21,6 +21,10 @@ tests/lean/LiteralAdmission.ndjson. The Rust pin test
 fv/GenerateCertificatePrelude.lean selects the checked reference stream.
 fv/verify.py regenerates both data files byte for byte before running
 the acceptance check.
+
+The character witness uses neither acceptance premise. Exact typed
+object-language axioms supply proofs for dependency theorems whose pins
+bind only their types. The witness does not claim standard axioms or a model.
 -/
 import Spec.StringCertificate.Accepted
 import Spec.StringCertificate.Coverage
@@ -41,5 +45,15 @@ theorem soundnessStringsStandard (V : Type _) [ConLeche.SetTheory V]
     (coverage : ∀ d ∈ h.declarations, StringCovered d)
     (standard : StandardAxiomsOnly h.declarations) (accepted : StringCertificate.Accepted) :
     ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+
+theorem reservedCharWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member) (p : Point),
+      Declaration.family b ∈ h.declarations ∧ Declaration.point p ∈ h.declarations ∧
+      b.members = [m] ∧ m.former.name = ConLeche.charName ∧ p.name = ConLeche.charOfNatName ∧
+      canonical h.declarations m.former.index = some ConLeche.charName ∧
+      canonical h.declarations p.index = some ConLeche.charOfNatName ∧
+      Γ.1.stringAddress m.former.index = some .charType ∧
+      Γ.1.stringAddress p.index = some .charOfNat ∧
+      (∀ d ∈ h.declarations, StringCovered d) := by sorry
 
 end VLean.TermAdmission
