@@ -81,4 +81,73 @@ theorem ctorOpen : Opens ann Γ true 2 shiftedCtor [A,B,x,y] [.sort v1,BT,A,.app
     (by simp [Core.TermScoped,A,B,BT,x,Expr.lbr,Expr.fvb]) rfl
     (.inst_skip _ _ _ rfl (by decide)) (.nil _ rfl)
 
+def fe : Entry := ⟨member.former,.former 0,2⟩
+def ce : Entry := ⟨ctor.toConstant,.ctor 0 0,2⟩
+def re : Entry := ⟨member.recursor,.recursor 0,3⟩
+
+local macro "levelsAt3" : tactic => `(tactic|
+  repeat' first
+  | exact .linsts_skip _ _ rfl rfl
+  | exact .lget_last [] _ _ rfl
+  | exact .lget_last [_] _ _ rfl
+  | exact .lget_last [_,_] _ _ rfl
+  | exact .lget_prev [_] _ _ _ (by decide) (.lget_last [] _ _ rfl)
+  | exact .lget_prev [_,_] _ _ _ (by decide) (.lget_last [_] _ _ rfl)
+  | exact .lget_prev [_,_] _ _ _ (by decide) (.lget_prev [_] _ _ _ (by decide) (.lget_last [] _ _ rfl))
+  | apply LInstS.linsts_pi <;> try rfl
+  | apply LInstS.linsts_lam <;> try rfl
+  | apply LInstS.linsts_app <;> try rfl
+  | apply LInstS.linsts_const <;> try rfl
+  | apply LInstS.linsts_sort <;> try rfl
+  | refine LInstAS.linstas_snoc [_] [_] _ _ _ ?_ ?_
+  | refine LInstAS.linstas_snoc [_,_] [_,_] _ _ _ ?_ ?_
+  | refine LInstAS.linstas_snoc [] [] _ _ _ (.linstas_nil _) ?_
+  | apply LInstLS.linstls_succ
+  | apply LInstLS.linstls_param)
+
+theorem recLevels : LInstS recTy [v0,v1,v2] recTy := by levelsAt3
+theorem rhsLevels : LInstS rhs [v0,v1,v2] rhs := by levelsAt3
+
+theorem instFormer : LInstS psigmaFormer [v1,v2] shiftedFormer :=
+  .linsts_pi _ _ _ _ _ rfl
+    (.linsts_sort _ _ _ rfl (.linstls_param 0 _ _ lget1))
+    (.linsts_pi _ _ _ _ _ rfl
+      (.linsts_pi _ _ _ _ _ rfl (.linsts_skip _ _ rfl rfl)
+        (.linsts_sort _ _ _ rfl (.linstls_param 1 _ _ lget2)))
+      (.linsts_sort _ _ _ rfl instLevels))
+
+theorem instFormerP : LInst psigmaFormer [v1,v2] shiftedFormer :=
+  .linst_pi _ _ _ _ _ rfl (.linst_sort _ _ _ rfl (.linstl_param 0 _ _ lget1))
+    (.linst_pi _ _ _ _ _ rfl
+      (.linst_pi _ _ _ _ _ rfl (.linst_skip _ _ rfl rfl) (.linst_sort _ _ _ rfl (.linstl_param 1 _ _ lget2)))
+      (.linst_sort _ _ _ rfl instLevelsL))
+
+theorem instCtorP : LInst (psigmaCtor 230) [v1,v2] shiftedCtor :=
+  .linst_pi _ _ _ _ _ rfl (.linst_sort _ _ _ rfl (.linstl_param 0 _ _ lget1))
+    (.linst_pi _ _ _ _ _ rfl
+      (.linst_pi _ _ _ _ _ rfl (.linst_skip _ _ rfl rfl) (.linst_sort _ _ _ rfl (.linstl_param 1 _ _ lget2)))
+      (.linst_pi _ _ _ _ _ rfl (.linst_skip _ _ rfl rfl)
+        (.linst_pi _ _ _ _ _ rfl (.linst_skip _ _ rfl rfl)
+          (.linst_app _ _ _ _ _ rfl
+            (.linst_app _ _ _ _ _ rfl
+              (.linst_const _ _ _ _ rfl
+                (.linsta_snoc [.param 0] [v1] _ _ _
+                  (.linsta_snoc [] [] _ _ _ (.linsta_nil _) (.linstl_param 0 _ _ lget1))
+                  (.linstl_param 1 _ _ lget2)))
+              (.linst_skip _ _ rfl rfl))
+            (.linst_skip _ _ rfl rfl)))))
+
+theorem instCtorS : LInstS (psigmaCtor 230) [v1,v2] shiftedCtor := by
+  repeat' first
+  | exact .linsts_skip _ _ rfl rfl
+  | exact .linsts_sort _ _ _ rfl (.linstls_param 0 _ _ lget1)
+  | exact .linsts_sort _ _ _ rfl (.linstls_param 1 _ _ lget2)
+  | apply LInstS.linsts_pi <;> try rfl
+  | apply LInstS.linsts_app <;> try rfl
+  | apply LInstS.linsts_const <;> try rfl
+  | refine LInstAS.linstas_snoc [_] [_] _ _ _ ?_ ?_
+  | refine LInstAS.linstas_snoc [] [] _ _ _ (.linstas_nil _) ?_
+  | exact .linstls_param 0 _ _ lget1
+  | exact .linstls_param 1 _ _ lget2
+
 end VLean.TermAdmission.PSigmaBlock
