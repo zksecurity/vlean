@@ -260,4 +260,53 @@ theorem recClosed : ClosePi Abs (.app mot major) (pre ++ [major]) recTy := by
 theorem ruleClosed : CloseLam Abs (apps minor [x,y]) (pre ++ [x,y]) rhs := by
   exact closeLams [y,x,minor,mot,B,A] _ (by psigmaBinders)
 
+/-! The raw (unshifted) former and constructor types are well-formed. -/
+
+open NatAddWitness.PProdBlock (Sraw instRaw)
+
+theorem instFormerRaw : LInstS psigmaFormer [v0,v1] psigmaFormer :=
+  .linsts_pi _ _ _ _ _ rfl
+    (.linsts_sort _ _ _ rfl (.linstls_param 0 _ _ (.lget_prev [v0] _ _ 0 (by decide) (.lget_last [] _ _ rfl))))
+    (.linsts_pi _ _ _ _ _ rfl
+      (.linsts_pi _ _ _ _ _ rfl (.linsts_skip _ _ rfl rfl)
+        (.linsts_sort _ _ _ rfl (.linstls_param 1 _ _ (.lget_last [v0] _ _ rfl))))
+      (.linsts_sort _ _ _ rfl instRaw))
+
+def a0 : Expr := .fvar 0 (.sort v0)
+def b0 : Expr := .fvar 1 (.pi a0 (.sort v1))
+def F0 : Expr := .const 230 [v0,v1]
+def x0 : Expr := .fvar 2 a0
+def y0 : Expr := .fvar 3 (.app b0 x0)
+
+theorem formedFormer (Γ : Context) : ∃ u, HasSort Γ psigmaFormer u := by
+  have a0c : Core.Check Γ.1 Γ.2 a0 (.sort v0) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have inner := piCheck (Γ := Γ) (A := a0) (B := .sort v1) a0c (baseFull (.check_sort _ ⟨rfl,rfl⟩))
+    (by familyImaxFact) rfl
+  have mid := piAt (Γ := Γ) (d := 1) (A := .pi a0 (.sort v1)) (B := .sort Sraw) inner
+    (baseFull (.check_sort _ ⟨rfl,rfl⟩)) (by familyImaxFact) (by decide) (by decide) rfl rfl
+  exact ⟨_,_,piAt (Γ := Γ) (d := 0) (A := .sort v0) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) mid
+    (by familyImaxFact) (by decide) (by decide) rfl rfl,.inl rfl⟩
+
+theorem constructorFormed {G : Context} (hF : G.1.constType 230 2 psigmaFormer 0) :
+    ∃ u, HasSort G (psigmaCtor 230) u := by
+  have fc : Core.Check G.1 G.2 F0 psigmaFormer :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl hF instFormerRaw ⟨rfl,rfl⟩)
+  have a0c : Core.Check G.1 G.2 a0 (.sort v0) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have b0c : Core.Check G.1 G.2 b0 (.pi a0 (.sort v1)) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have x0c : Core.Check G.1 G.2 x0 a0 := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have c1 := appCheck (Γ := G) (A := .sort v0) (B := .pi (.pi (.bvar 0) (.sort v1)) (.sort Sraw)) fc a0c rfl
+    (by decide) ⟨rfl,rfl⟩
+  have c2 := appCheck (Γ := G) (A := .pi a0 (.sort v1)) (B := .sort Sraw) c1 b0c rfl (by decide) ⟨rfl,rfl⟩
+  have bx := appCheck (Γ := G) (A := a0) (B := .sort v1) b0c x0c rfl (by decide) ⟨rfl,rfl⟩
+  have p3 := piAt (Γ := G) (d := 3) (A := .app b0 x0) (B := .app (.app F0 a0) b0) bx c2
+    (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have p2 := piAt (Γ := G) (d := 2) (A := a0) (B := .pi (.app b0 x0) (.app (.app F0 a0) b0)) a0c p3
+    (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have bt := piCheck (Γ := G) (A := a0) (B := .sort v1) a0c (baseFull (.check_sort _ ⟨rfl,rfl⟩))
+    (by familyImaxFact) rfl
+  have p1 := piAt (Γ := G) (d := 1) (A := .pi a0 (.sort v1)) bt p2
+    (by familyImaxFact) (by decide) (by decide) rfl rfl
+  exact ⟨_,_,piAt (Γ := G) (d := 0) (A := .sort v0) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) p1
+    (by familyImaxFact) (by decide) (by decide) rfl rfl,.inl rfl⟩
+
 end VLean.TermAdmission.PSigmaBlock
