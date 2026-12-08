@@ -134,12 +134,56 @@ theorem viewInfer_translate_cb {source : VLean.Core.Environment} {n : Names} {ps
     simpa [renameExpr] using this
   | literalAt d rawE rawTy hlit => exact lit d rawE rawTy hlit
 
-/-! ## The literal leaves, from the old model and agreement -/
+/-! ## The literal leaves of a numeric view -/
 
-/-- **The literal callback from the old environment model and agreement**: the view environment is
+/-- **The literal callback of a numeric view.** The view is encoded by `n0` (positional names); the
+source is agreed with the *target's* actual names `n` at an old environment `oldEnv` that has a model;
+the target stage `env'` keeps `oldEnv`'s lookups; and the renaming sends the view's name of every slot
+to the target's (`hr`). The renaming need not fix the native `Nat`/`String` names: a `Nat` slot's view
+name is sent to `n`'s name for it, which the agreement's pin identifies with `natName`. -/
+theorem literalCallback_of_numeric_agreement {V : Type _} [ConLeche.SetTheory V]
+    {source : VLean.Core.Environment} {n0 n : Names} {ps : List ConLeche.Name} {idx : Nat → Nat}
+    {r : ConLeche.Name → ConLeche.Name} {cmp' : Cmp} {oldEnv env' : Env}
+    (model : ConLeche.Model.EnvModel V oldEnv)
+    (agree : VLean.CoreSoundness.EnvironmentAgreement source n oldEnv)
+    (keep : ∀ name ci, oldEnv.find? name = some ci → env'.find? name = some ci)
+    (hr : ∀ i, r (n0.constant i) = n.constant i) :
+    LiteralCallback source n0 ps idx r cmp' env' := by
+  intro d rawE rawTy h
+  have base := LiteralAt.translate model agree keep h cmp' d ps idx
+  cases h with
+  | nat value slot provider type address stored support =>
+    have pin := agree.natLookup slot provider type address stored
+    simpa [term, declarationNames, pin, renameExpr, hr] using base
+  | string value slot provider type address stored support =>
+    have pin := agree.stringLookup slot provider type address stored
+    simpa [term, declarationNames, pin, renameExpr, hr] using base
+
+/-- **The translation of a numeric-view derivation.** The view environment `env0` (positional names
+`n0`), the old environment `oldEnv` modelled and agreed with the source at the target's names `n`, and
+the target stage `env'`. The renamed lookups, the comparison and the normalization transports are
+between `env0` and `env'` and independent of `oldEnv`; only the literal leaves use the model and the
+agreement. Output: a `TermInfer` derivation at the target of the renamed term and type. -/
+theorem viewInfer_translate {V : Type _} [ConLeche.SetTheory V]
+    {source : VLean.Core.Environment} {n0 n : Names} {ps : List ConLeche.Name} {idx : Nat → Nat}
+    {r : ConLeche.Name → ConLeche.Name} {cmp cmp' : Cmp} {NF : Normalization} {env0 oldEnv env' : Env}
+    (model : ConLeche.Model.EnvModel V oldEnv)
+    (agree : VLean.CoreSoundness.EnvironmentAgreement source n oldEnv)
+    (keep : ∀ name ci, oldEnv.find? name = some ci → env'.find? name = some ci)
+    (hr : ∀ i, r (n0.constant i) = n.constant i)
+    (hl : InstRenamedLookups r env0 env') (hc : CmpRenamed r cmp env0 cmp' env')
+    (hn : NFRenamed r NF env0 env')
+    {d : Nat} {e ty : ConLeche.Expr} (h : ViewInfer source n0 ps idx cmp NF env0 d e ty) :
+    TermInfer cmp' env' d (renameExpr r id e) (renameExpr r id ty) :=
+  viewInfer_translate_cb hl hc hn (literalCallback_of_numeric_agreement model agree keep hr) h
+
+/-! ## The literal leaves, when the view is named like the target -/
+
+/-- **The native-named case**: the view is named by the target's own names and agreed with the source,
+the view environment is
 agreed with the source's names and modelled, the target keeps the view's lookups, and the renaming
 fixes the `Nat` and `String` names. -/
-theorem literalCallback_of_agreement {V : Type _} [ConLeche.SetTheory V]
+theorem literalCallback_of_native_agreement {V : Type _} [ConLeche.SetTheory V]
     {source : VLean.Core.Environment} {n : Names} {ps : List ConLeche.Name} {idx : Nat → Nat}
     {r : ConLeche.Name → ConLeche.Name} {cmp' : Cmp} {env env' : Env}
     (model : ConLeche.Model.EnvModel V env) (agree : VLean.CoreSoundness.EnvironmentAgreement source n env)
@@ -159,7 +203,7 @@ theorem literalCallback_of_agreement {V : Type _} [ConLeche.SetTheory V]
 /-- **The translation of a view derivation**, the literal leaves discharged by the old model,
 agreement and the target's keeping the view's lookups. Output: a `TermInfer` derivation at the
 target of the renamed term and type. -/
-theorem viewInfer_translate {V : Type _} [ConLeche.SetTheory V]
+theorem viewInfer_translate_native {V : Type _} [ConLeche.SetTheory V]
     {source : VLean.Core.Environment} {n : Names} {ps : List ConLeche.Name} {idx : Nat → Nat}
     {r : ConLeche.Name → ConLeche.Name} {cmp cmp' : Cmp} {NF : Normalization} {env env' : Env}
     (model : ConLeche.Model.EnvModel V env) (agree : VLean.CoreSoundness.EnvironmentAgreement source n env)
@@ -169,6 +213,6 @@ theorem viewInfer_translate {V : Type _} [ConLeche.SetTheory V]
     (hn : NFRenamed r NF env env')
     {d : Nat} {e ty : ConLeche.Expr} (h : ViewInfer source n ps idx cmp NF env d e ty) :
     TermInfer cmp' env' d (renameExpr r id e) (renameExpr r id ty) :=
-  viewInfer_translate_cb hl hc hn (literalCallback_of_agreement model agree keep hr) h
+  viewInfer_translate_cb hl hc hn (literalCallback_of_native_agreement model agree keep hr) h
 
 end VLean.FamilySoundness.NestedViewInference
