@@ -110,9 +110,10 @@ theorem casesLevels (w : Level) : LInstS PSigmaCasesOn.casesType [w,L,L] (casesA
 
 def minorType (m : Expr) : Expr := .pi N (.pi (.app fibers (.bvar 0)) (.app m (pair (.bvar 1) (.bvar 0))))
 
-theorem typedCases {G : Context} (s : Slots G) {w : Level} {m x f : Expr}
+theorem typedCasesC {G : Context} (s : Slots G) {w : Level} {m x f Tf : Expr}
     (tm : Core.Check G.1 G.2 m (.pi pairs (.sort w))) (tx : Core.Check G.1 G.2 x pairs)
-    (tf : Core.Check G.1 G.2 f (minorType m)) (cm : m.lbr = 0) (cx : x.lbr = 0) (cf : f.lbr = 0) :
+    (tf : Core.Check G.1 G.2 f Tf)
+    (conv : Tf ≠ minorType m → Core.DefEq G.1 G.2 Tf (minorType m) true) (cm : m.lbr = 0) (cx : x.lbr = 0) (cf : f.lbr = 0) :
     Core.Check G.1 G.2 (cases w m x f) (.app m x) := by
   have c : Core.Check G.1 G.2 (.const 233 [w,L,L]) (casesAtOne w) :=
     baseFull (.check_const _ _ 0 _ _ _ rfl s.cases (casesLevels w) ⟨rfl,rfl⟩)
@@ -128,9 +129,15 @@ theorem typedCases {G : Context} (s : Slots G) {w : Level} {m x f : Expr}
     ⟨by simp [apps,Expr.lbr,N,fibers,cm,cx],by simp [Expr.lbr,plug,minorType,pair,apps,N,fibers,cm,cx,NatAddGo.plugClosed _ cm]⟩
   have t₄ : Core.Check G.1 G.2 (apps (.const 233 [w,L,L]) [N,fibers,m,x])
       (.pi (minorType m) (.app m x)) := by simpa [apps,plug,minorType,cm,N,fibers,pair,NatAddGo.plugClosed _ cm] using g₄
-  have g₅ := appCheck (Γ := G) (A := minorType m) (B := .app m x) t₄ tf cf
+  have g₅ := appCheckC (Γ := G) (A := minorType m) (A' := Tf) (B := .app m x) t₄ tf conv cf
     (by simp [Expr.lbr,cm,cx])
     ⟨by simp [apps,Expr.lbr,N,fibers,cm,cx,cf],by simp [Expr.lbr,plug,NatAddGo.plugClosed _ cm,NatAddGo.plugClosed _ cx,cm,cx]⟩
   simpa [cases,apps,plug,NatAddGo.plugClosed _ cm,NatAddGo.plugClosed _ cx] using g₅
+
+theorem typedCases {G : Context} (s : Slots G) {w : Level} {m x f : Expr}
+    (tm : Core.Check G.1 G.2 m (.pi pairs (.sort w))) (tx : Core.Check G.1 G.2 x pairs)
+    (tf : Core.Check G.1 G.2 f (minorType m)) (cm : m.lbr = 0) (cx : x.lbr = 0) (cf : f.lbr = 0) :
+    Core.Check G.1 G.2 (cases w m x f) (.app m x) :=
+  typedCasesC s tm tx tf (fun h => (h rfl).elim) cm cx cf
 
 end VLean.TermAdmission.NatWitnessPSigmaNat

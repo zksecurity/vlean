@@ -68,8 +68,9 @@ private theorem invLevels (w : Level) :
   | apply LInstS.linsts_sort <;> try rfl
   | apply LInstLS.linstls_param
 
-theorem invTyped {G : Context} (s : Slots G) (w : Level) {T f a b : Expr}
-    (tt : Core.Check G.1 G.2 T (.sort w)) (tf : Core.Check G.1 G.2 f (measure T))
+theorem invTypedC {G : Context} (s : Slots G) (w : Level) {T f a b Tf : Expr}
+    (tt : Core.Check G.1 G.2 T (.sort w)) (tf : Core.Check G.1 G.2 f Tf)
+    (eq : Tf ≠ measure T → Core.DefEq G.1 G.2 Tf (measure T) true)
     (ta : Core.Check G.1 G.2 a T) (tb : Core.Check G.1 G.2 b T)
     (ct : T.lbr = 0) (cf : f.lbr = 0) (ca : a.lbr = 0) (cb : b.lbr = 0) :
     Core.Check G.1 G.2 (inv w T f a b) P := by
@@ -93,7 +94,8 @@ theorem invTyped {G : Context} (s : Slots G) (w : Level) {T f a b : Expr}
     ⟨by simp [apps,Expr.lbr,ct,N,order,ltApp],by simp [Expr.lbr,measure,N,plug,ct,NatAddGo.plugClosed _ ct]⟩
   have f₃' : Core.Check G.1 G.2 (apps (.const 234 [w,L]) [T,N,order])
       (.pi (measure T) (.pi T (.pi T P))) := by simpa [apps,measure,N,plug,NatAddGo.plugClosed _ ct] using f₃
-  have f₄ := appCheck (Γ := G) (A := measure T) (B := .pi T (.pi T P)) f₃' tf cf
+  have f₄ := NatAddWitnessCases.MatchOne.appCheckC (Γ := G) (A := measure T) (A' := Tf)
+    (B := .pi T (.pi T P)) f₃' tf eq cf
     (by simp [Expr.lbr,ct])
     ⟨by simp [apps,Expr.lbr,ct,N,order,ltApp,cf],by simp [Expr.lbr,plug,ct,NatAddGo.plugClosed _ ct]⟩
   have f₄' : Core.Check G.1 G.2 (apps (.const 234 [w,L]) [T,N,order,f]) (.pi T (.pi T P)) := by
@@ -105,5 +107,12 @@ theorem invTyped {G : Context} (s : Slots G) (w : Level) {T f a b : Expr}
     simpa [apps,plug,NatAddGo.plugClosed _ ct] using f₅
   exact appCheck (Γ := G) (A := T) (B := P) f₅' tb cb (by decide)
     ⟨by simp [apps,Expr.lbr,ct,N,order,ltApp,cf,ca,cb],rfl⟩
+
+theorem invTyped {G : Context} (s : Slots G) (w : Level) {T f a b : Expr}
+    (tt : Core.Check G.1 G.2 T (.sort w)) (tf : Core.Check G.1 G.2 f (measure T))
+    (ta : Core.Check G.1 G.2 a T) (tb : Core.Check G.1 G.2 b T)
+    (ct : T.lbr = 0) (cf : f.lbr = 0) (ca : a.lbr = 0) (cb : b.lbr = 0) :
+    Core.Check G.1 G.2 (inv w T f a b) P :=
+  invTypedC s w tt tf (fun h => (h rfl).elim) ta tb ct cf ca cb
 
 end VLean.TermAdmission.NatWitnessFixTypes
