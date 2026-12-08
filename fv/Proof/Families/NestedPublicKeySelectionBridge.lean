@@ -109,7 +109,7 @@ theorem keyApartAt_keyApart (R : ApartRenaming source stage ps view r n env' cmp
       (ds.map (renameExpr r id)) := by
   rcases h with hl | ⟨hl, hp⟩
   · left
-    simpa [renameTargetMajor, renameLevels_id] using hl
+    simp [renameTargetMajor, renameLevels_id, hl]
   · right
     refine ⟨by simpa [renameTargetMajor, renameLevels_id] using hl, ?_⟩
     have hs := shapeNames_rename r p
