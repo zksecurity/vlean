@@ -755,4 +755,41 @@ theorem stringEntry_of_B {before : Context} {F : List Fact} (hold : Holds before
   exact ⟨⟨i', p, t, hold _ hf, hq, ⟨natSlots_sound hold hn, strConst_sound hold h1,
     strConst_sound hold h2, strConst_sound hold h3, strConst_sound hold h4⟩⟩, rfl⟩
 
+
+/-! ## Freshness and constructor-data lookups over the constructed context -/
+
+/-- No type fact is listed at slot `i`. -/
+def typeFreeB (F : List Fact) (i : Nat) : Bool :=
+  !(F.any fun | .type j _ _ _ => j == i | _ => false)
+
+theorem typeFreeB_sound {F : List Fact} {i : Nat} (h : typeFreeB F i = true) :
+    ∀ a t q, Fact.type i a t q ∉ F := by
+  intro a t q hm
+  unfold typeFreeB at h
+  simp only [Bool.not_eq_true', Bool.eq_false_iff, ne_eq, List.any_eq_true, not_exists, not_and] at h
+  exact h _ hm (by simp)
+
+/-- The slots of a public block carry no type fact. -/
+def blockFreeB (F : List Fact) (p : PublicBlock) : Bool := p.constants.all fun c => typeFreeB F c.index
+
+/-- **Freshness over the constructed context**, exact: its type relation is membership. -/
+theorem fresh_context {F : List Fact} {i : Nat} (h : typeFreeB F i = true) :
+    (Fact.context F).1.slotPrivate i = false ∧ ∀ u t q, ¬ (Fact.context F).1.constType i u t q :=
+  ⟨rfl, fun u t q hq => typeFreeB_sound h u t q hq⟩
+
+theorem blockFresh_context {F : List Fact} {p : PublicBlock} (h : blockFreeB F p = true) :
+    ∀ c ∈ p.constants, (Fact.context F).1.slotPrivate c.index = false ∧
+      ∀ u t q, ¬ (Fact.context F).1.constType c.index u t q :=
+  fun c hc => fresh_context (List.all_eq_true.mp h c hc)
+
+/-- **A constructor-data lookup over the constructed context.** -/
+theorem ctorData_context {F : List Fact} {i np nf : Nat} (h : hasCtorData F i np nf = true) :
+    ∃ q, (Fact.context F).2.ctorData i np nf q := by
+  unfold hasCtorData at h
+  obtain ⟨f, hf, hh⟩ := List.any_eq_true.mp h
+  cases f <;> simp at hh
+  rename_i k' a b q
+  obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hh
+  exact ⟨q, hf⟩
+
 end VLean.FamilySoundness.NestedPublicSourceCertificate

@@ -447,6 +447,80 @@ theorem admits_inv : ∀ {decls : List Declaration} {Γ : Context}, Admits decls
       (fun i hi u t q => (hall i (List.mem_append.mpr (Or.inl hi))).2 u t q)
 
 
+/-! ## Absence of other rows: the published type relation is exact -/
+
+/-- Every type of a reached context is a published type fact. -/
+def TypeExact (Γ : Context) (F : List Fact) : Prop :=
+  ∀ i a t q, Γ.1.constType i a t q → Fact.type i a t 0 ∈ F
+
+theorem typeExact_mono {Γ : Context} {F G : List Fact} (h : TypeExact Γ F) (hs : ∀ f ∈ F, f ∈ G) :
+    TypeExact Γ G := fun i a t q hq => hs _ (h i a t q hq)
+
+theorem admits_typeExact : ∀ {decls : List Declaration} {Γ : Context}, Admits decls Γ →
+    TypeExact Γ (foldFacts decls)
+  | _, _, .empty => fun i a t q h => h.elim
+  | _, _, .point previous names step => by
+    cases step with
+    | admit fresh authentic closed u formation body prop =>
+      intro i a t q h
+      rcases h with h | ⟨rfl, rfl, rfl⟩
+      · exact List.mem_append_right _ (admits_typeExact previous i a t q h)
+      · refine List.mem_append_left _ ?_
+        simp [declFacts, pointFacts, publishFacts]
+  | _, _, @Admits.quotient prior before after d previous names step => by
+    cases step with
+    | admit fresh inductiveType eqName eqTypeRead former ctor typeChecks liftCtor =>
+      intro i a t q h
+      cases hp : d.part <;> simp only [publishQuotient, hp, publish] at h <;>
+        rcases h with h | ⟨rfl, rfl, rfl⟩ <;>
+        first
+        | exact List.mem_append_right _ (admits_typeExact previous i a t q h)
+        | (refine List.mem_append_left _ ?_; simp [declFacts, quotFacts, hp, publishFacts])
+  | _, _, .family previous fresh names authentic step => by
+    obtain ⟨rfl, hnd⟩ := familyStep_published step
+    intro i a t q h
+    rcases h with h | ⟨e, he, rfl, rfl, rfl⟩
+    · exact List.mem_append_right _ (admits_typeExact previous i a t q h)
+    · refine List.mem_append_left _ ?_
+      simp only [declFacts, familyFacts, List.mem_append, List.mem_flatMap]
+      exact Or.inl ⟨e, he, by simp [entryFacts]⟩
+  | _, _, @Admits.nested prior after p c shadow layout aux previous sources names privateNames authentic step => by
+    have hpub := step.publication
+    subst hpub
+    intro i a t q h
+    rcases h with (h | ⟨e, he, rfl, rfl, rfl⟩) | ⟨-, a', ha, rfl, rfl, rfl⟩
+    · exact List.mem_append_right _ (admits_typeExact previous i a t q h)
+    · refine List.mem_append_left _ ?_
+      simp only [declFacts, nestedFacts, List.mem_append]
+      refine Or.inr ?_
+      simp only [familyFacts, List.mem_append, List.mem_flatMap]
+      exact Or.inl ⟨e, he, by simp [entryFacts]⟩
+    · refine List.mem_append_left _ ?_
+      simp only [declFacts, nestedFacts, auxFacts, List.mem_append, List.mem_flatMap]
+      exact Or.inl ⟨a', ha, by simp⟩
+
+open VLean.FamilySoundness.NestedPublicSourceCertificate in
+theorem fresh_of_admits {decls : List Declaration} {Γ : Context} (h : Admits decls Γ) {i : Nat}
+    (hi : typeFreeB (foldFacts decls) i = true) : ∀ u t q, ¬ Γ.1.constType i u t q :=
+  fun u t q hq => typeFreeB_sound hi u t 0 (admits_typeExact h i u t q hq)
+
+open VLean.FamilySoundness.NestedPublicSourceCertificate in
+/-- **Freshness of a public block's slots over an admission history.** The type relation is exact, so
+absence from the published type facts gives `¬ constType`. The private marking is the one part the
+public history does not determine: the hidden slots of prior nested steps live in their certificates,
+so `slotPrivate = false` at the block's slots stays the explicit premise `hpriv`. -/
+theorem blockFresh_of_admits {decls : List Declaration} {Γ : Context} (h : Admits decls Γ)
+    {p : PublicBlock} (hb : blockFreeB (foldFacts decls) p = true)
+    (hpriv : ∀ c ∈ p.constants, Γ.1.slotPrivate c.index = false) :
+    ∀ c ∈ p.constants, Γ.1.slotPrivate c.index = false ∧ ∀ u t q, ¬ Γ.1.constType c.index u t q :=
+  fun c hc => ⟨hpriv c hc, fresh_of_admits h (List.all_eq_true.mp hb c hc)⟩
+
+open VLean.FamilySoundness.NestedPublicSourceCertificate in
+/-- **A constructor-data lookup over an admission history** (positive only). -/
+theorem ctorData_of_admits {decls : List Declaration} {Γ : Context} (h : Admits decls Γ) {i np nf : Nat}
+    (hc : hasCtorData (foldFacts decls) i np nf = true) : ∃ q, Γ.2.ctorData i np nf q :=
+  hasCtorData_sound (admits_inv h).1 hc
+
 open VLean.Core.Families.Nested.PublicCheck (SourceEntry Sources)
 open VLean.FamilySoundness.NestedPublicSourceCertificate in
 /-- **The sources, unconditionally over an admission history.** The entries are valid against the facts
