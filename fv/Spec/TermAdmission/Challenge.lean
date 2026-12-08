@@ -594,6 +594,15 @@ theorem reservedNatBeqWitness (V : Type _) [ConLeche.SetTheory V] :
       Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 2) (.natLit 1)) (.const 16 []) ∧
       ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
 
+/-- The exact Nat.mul point in a covered history, reducing 1 * 1. -/
+theorem reservedNatMulWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natMulName ∧
+      canonical h.declarations p.index = some ConLeche.natMulName ∧
+      Γ.1.natOpClass p.index = 3 ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 1) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+
 /-- A definition checked on a Nat literal exercises the successor iota row.
 The same covered history witnesses literal typing and both directions of
 literal/constructor conversion. -/
