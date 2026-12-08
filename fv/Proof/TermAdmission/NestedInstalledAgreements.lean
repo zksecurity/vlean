@@ -5,7 +5,7 @@ import Proof.TermAdmission.HistoryNames
 import Proof.Families.NestedPublicLookups
 import Proof.Families.NestedFireComparands
 import Proof.TermAdmission.Ownership
-import Proof.Families.NestedCompilerHeads
+import Proof.Families.NestedPublicHeads
 import Proof.Families.FinishTables
 import Proof.Families.StoredField
 import Proof.TermAdmission.NestedPublication

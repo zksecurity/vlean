@@ -1,4 +1,4 @@
-import Proof.Families.NestedCompilerHeads
+import Proof.Families.NestedPublicHeads
 import Proof.Families.NestedPublicLookups
 
 /-!
