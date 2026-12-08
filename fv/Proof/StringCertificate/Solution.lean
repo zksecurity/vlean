@@ -1,6 +1,7 @@
 import Proof.TermAdmission.StringInstallation
 import Proof.TermAdmission.PublicAxiomCorollaries
 import Proof.TermAdmission.StringWitnessCharCompletion
+import Proof.TermAdmission.StringWitnessFinal
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -34,5 +35,27 @@ theorem reservedCharWitness :
   exact ⟨_,⟨charOfNatPrior,reachesCharOfNat⟩,WitnessStringFamilies.block true,
     WitnessStringFamilies.member true,NatWitnessCharOfNat.ofNatPoint,(by repeat' first | exact .head _ | apply List.Mem.tail),.head _,
     rfl,rfl,rfl,names.1,names.2,rfl,rfl,covered⟩
+
+set_option maxRecDepth 100000 in
+theorem reservedStringLiteralWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block)
+      (m : Families.Member) (p : Point) (expanded : Expr),
+      Declaration.family b ∈ h.declarations ∧ Declaration.point p ∈ h.declarations ∧
+      b.members = [m] ∧ m.former.name = ConLeche.stringName ∧ p.name = ConLeche.stringOfListName ∧
+      canonical h.declarations m.former.index = some ConLeche.stringName ∧
+      canonical h.declarations p.index = some ConLeche.stringOfListName ∧
+      Γ.1.stringAddress m.former.index = some .stringType ∧
+      Γ.1.stringAddress p.index = some .ofList ∧
+      (∀ d ∈ h.declarations, StringCovered d) ∧ ¬ ArithmeticCovered (.point p) ∧
+      Core.Check Γ.1 Γ.2 (.strLit "λ") (.const m.former.index []) ∧
+      Core.Infer Γ.1 Γ.2 (.strLit "λ") (.const m.former.index []) ∧
+      Core.Recursive.StringExpansion (Core.Recursive.Full Γ.1 Γ.2) "λ" expanded ∧
+      Core.DefEq Γ.1 Γ.2 (.strLit "λ") expanded true := by
+  open StringWitnessFinal in
+  have lit := StringWitnessSuffix.literalRows literals
+  exact ⟨_,⟨finalPrior,reachesOfList⟩,StringWitnessSuffix.sf,
+    WitnessStringFamilies.member false,StringWitness.ofListPoint,StringWitness.expanded,
+    .tail _ (.tail _ (.tail _ (.head _))),.head _,
+    rfl,rfl,rfl,names.1,names.2,rfl,rfl,covered,outside,lit⟩
 
 end VLean.TermAdmission
