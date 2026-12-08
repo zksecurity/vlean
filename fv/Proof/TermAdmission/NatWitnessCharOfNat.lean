@@ -125,7 +125,7 @@ theorem tNum (s : Needs G) (k : Nat) (b : natBounded k) : Core.Check G.1 G.2 (nu
 
 theorem typeN0 : Core.Check G.1 G.2 n0 N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
 
-private theorem numLbr (k : Nat) : (numeral k).lbr = 0 := by simp [numeral,apps,Expr.lbr,N]
+theorem numLbr (k : Nat) : (numeral k).lbr = 0 := by simp [numeral,apps,Expr.lbr,N]
 
 theorem tPA (s : Needs G) : Core.Check G.1 G.2 (pA n0) pr :=
   NatWitnessFin.typeLt s.lt typeN0 (tNum s _ (by unfold natBounded; decide)) rfl (numLbr _)
