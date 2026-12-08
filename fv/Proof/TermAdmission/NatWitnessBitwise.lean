@@ -382,6 +382,24 @@ theorem bodyChecked (s : Slots G) : Core.Check G.1 G.2 (.app (cases L motive pl 
     (Recursive.betaChainRow (k := 0) (t := .pi recP N) rfl rfl) ih (fun h => (h rfl).elim) (by decide) (by decide)
     ⟨by decide,by decide⟩
 
+def workerInferT : Expr := .pi pairs (Example.bind 1 0 (.pi recP (Example.bind 2 0 N)))
+
+theorem workerChecked (s : Slots G) : Core.Check G.1 G.2 (worker op) workerInferT := by
+  have l2 := lamBind (G := G) (d := 2) (D := recP) (e := .app (cases L motive pl (minorE op)) ihW) (T := N)
+    (recSort s) (bodyChecked s) (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,xl,yl,pl,recP,ihW,pairs,inv,size,N,apps,NatWitnessFixTypes.inv,NatWitnessFixTypes.order,NatWitnessPSigmaNat.fibers,NatWitnessPSigmaNat.pairs,NatWitnessPSigmaNat.pair,NatWitnessPairFix.size,NatWitnessPairFix.M,NatWitnessPairFix.pick,NatWitnessPSigmaNat.cases,Expr.fvb,Expr.lbr,motive,minorE,branch,lets,lam,NatDec.ltApp,recTy,NatWitnessPairFix.workerType,NatWitnessFixTypes.worker]) (by simp [agrees,Example.bind,xl,yl,pl,recP,ihW,pairs,inv,size,N,apps,NatWitnessFixTypes.inv,NatWitnessFixTypes.order,NatWitnessPSigmaNat.fibers,NatWitnessPSigmaNat.pairs,NatWitnessPSigmaNat.pair,NatWitnessPairFix.size,NatWitnessPairFix.M,NatWitnessPairFix.pick,NatWitnessPSigmaNat.cases,Expr.fvb,Expr.lbr,motive,minorE,branch,lets,lam,NatDec.ltApp,recTy,NatWitnessPairFix.workerType,NatWitnessFixTypes.worker]) rfl
+  exact lamBind (G := G) (d := 1) (D := pairs)
+    (e := .lam recP (Example.bind 2 0 (.app (cases L motive pl (minorE op)) ihW)))
+    (T := .pi recP (Example.bind 2 0 N)) (NatWitnessPSigmaNat.typePairs s.base.fix.pairs) l2 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,xl,yl,pl,recP,ihW,pairs,inv,size,N,apps,NatWitnessFixTypes.inv,NatWitnessFixTypes.order,NatWitnessPSigmaNat.fibers,NatWitnessPSigmaNat.pairs,NatWitnessPSigmaNat.pair,NatWitnessPairFix.size,NatWitnessPairFix.M,NatWitnessPairFix.pick,NatWitnessPSigmaNat.cases,Expr.fvb,Expr.lbr,motive,minorE,branch,lets,lam,NatDec.ltApp,recTy,NatWitnessPairFix.workerType,NatWitnessFixTypes.worker]) (by simp [agrees,Example.bind,xl,yl,pl,recP,ihW,pairs,inv,size,N,apps,NatWitnessFixTypes.inv,NatWitnessFixTypes.order,NatWitnessPSigmaNat.fibers,NatWitnessPSigmaNat.pairs,NatWitnessPSigmaNat.pair,NatWitnessPairFix.size,NatWitnessPairFix.M,NatWitnessPairFix.pick,NatWitnessPSigmaNat.cases,Expr.fvb,Expr.lbr,motive,minorE,branch,lets,lam,NatDec.ltApp,recTy,NatWitnessPairFix.workerType,NatWitnessFixTypes.worker]) rfl
+
+theorem workerConv (s : Slots G) :
+    Core.DefEq G.1 G.2 workerInferT NatWitnessPairFix.workerType true := by
+  apply piDefEq (d := 1) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  refine piDefEq2 (d := 2) ?_ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) ?_
+  · apply piDefEq (d := 3) (by decide) (by decide) (by decide) (by decide) rfl rfl
+    apply piDefEq (d := 4) (by decide) (by decide) (by decide) (by decide) rfl rfl
+    exact NatWitnessPairFix.toM s.base.fix (.fvar 3 pairs) rfl
+  · exact NatWitnessPairFix.toM s.base.fix pl rfl
+
 end Typing
 
 end VLean.TermAdmission.NatWitnessBitwise
