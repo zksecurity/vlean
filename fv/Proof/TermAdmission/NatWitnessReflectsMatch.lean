@@ -34,12 +34,13 @@ def matchTypeAt (v : Level) : Expr :=
     (.pi (.pi P (apps (.bvar 3) [left,.bvar 0]))
       (.pi (.pi P (apps (.bvar 4) [right,.bvar 0])) (apps (.bvar 4) [.bvar 3,.bvar 2])))))
 def matchType : Expr := matchTypeAt u
-def matchValue : Expr :=
-  .lam moTy (.lam choice (.lam P
+def matchValueAt (v : Level) : Expr :=
+  .lam (.pi choice (.pi P (.sort v))) (.lam choice (.lam P
     (.lam (.pi P (apps (.bvar 3) [left,.bvar 0]))
       (.lam (.pi P (apps (.bvar 4) [right,.bvar 0]))
-        (apps (.const 157 [u]) [.lam choice (apps (.bvar 5) [.bvar 0,.bvar 3]),.bvar 3,
+        (apps (.const 157 [v]) [.lam choice (apps (.bvar 5) [.bvar 0,.bvar 3]),.bvar 3,
           .app (.bvar 1) (.bvar 2),.app (.bvar 0) (.bvar 2)])))))
+def matchValue : Expr := matchValueAt u
 def point : Point := ⟨158,reflectsName.str "match_1",1,matchType,.definition matchValue⟩
 
 private theorem typeP (G : Context) : Core.Check G.1 G.2 P (.sort one) :=
@@ -86,6 +87,10 @@ local macro "levelsReflects" : tactic => `(tactic|
   | exact .linsts_skip _ _ rfl rfl
   | exact .lget_last [] _ _ rfl
   | apply LInstS.linsts_pi <;> try rfl
+  | apply LInstS.linsts_lam <;> try rfl
+  | apply LInstS.linsts_app <;> try rfl
+  | apply LInstS.linsts_const <;> try rfl
+  | refine LInstAS.linstas_snoc [] [] _ _ _ (.linstas_nil _) ?_
   | apply LInstS.linsts_sort <;> try rfl
   | apply LInstLS.linstls_param)
 
@@ -93,6 +98,9 @@ private theorem casesLevels : LInstS NatBoolCases.casesType [u] NatBoolCases.cas
   levelsReflects
 
 theorem levelsOne : LInstS matchType [one] (matchTypeAt one) := by
+  levelsReflects
+
+theorem valueLevelsOne : LInstS matchValue [one] (matchValueAt one) := by
   levelsReflects
 
 private theorem typedSlice {G : Context} (s : NatBoolCases.Slots G) :

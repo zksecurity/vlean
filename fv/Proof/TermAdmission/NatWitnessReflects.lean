@@ -19,9 +19,9 @@ def declType : Expr := .pi choice (.pi P P)
 private def b : Expr := .fvar 0 choice
 private def p : Expr := .fvar 1 P
 private def no : Expr := .const 155 []
-private def motive : Expr := .lam choice (.lam P P)
-private def altF : Expr := .lam P (.app no (.bvar 0))
-private def altT : Expr := .lam P (.bvar 0)
+def motive : Expr := .lam choice (.lam P P)
+def altF : Expr := .lam P (.app no (.bvar 0))
+def altT : Expr := .lam P (.bvar 0)
 private abbrev ret (x y : Expr) := apps motive [x,y]
 def declValue : Expr :=
   .lam choice (.lam P (apps (.const 158 [one]) [motive,.bvar 1,.bvar 0,altF,altT]))

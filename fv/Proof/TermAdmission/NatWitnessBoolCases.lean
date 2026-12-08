@@ -19,8 +19,9 @@ private def high := Expr.fvar 3 rightTy
 
 def casesType : Expr := .pi motiveType (.pi choice (.pi (.app (.bvar 1) left)
   (.pi (.app (.bvar 2) right) (.app (.bvar 3) (.bvar 2)))))
-def casesValue : Expr := .lam motiveType (.lam choice (.lam (.app (.bvar 1) left)
-  (.lam (.app (.bvar 2) right) (apps (.const 18 [u]) [.bvar 3,.bvar 1,.bvar 0,.bvar 2]))))
+def casesValueAt (v : Level) : Expr := .lam (.pi choice (.sort v)) (.lam choice (.lam (.app (.bvar 1) left)
+  (.lam (.app (.bvar 2) right) (apps (.const 18 [v]) [.bvar 3,.bvar 1,.bvar 0,.bvar 2]))))
+def casesValue : Expr := casesValueAt u
 def point : Point := ⟨157,ConLeche.boolName.str "casesOn",1,casesType,.definition casesValue⟩
 
 structure Slots (G : Context) : Prop where

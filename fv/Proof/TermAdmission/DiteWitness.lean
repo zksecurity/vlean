@@ -55,8 +55,8 @@ structure Needs (bc nt rd : Nat) (G : Context) : Prop where
   cases : G.1.constType bc 1 casesTypeB 0
   not : G.1.constType nt 0 (.pi Pr Pr) 0
   reflects : G.1.constType rd 0 reflectsType 0
-  unfoldFalse : ∀ x : Expr, x.lbr = 0 → Core.DefEq G.1 G.2 (NotE nt x) (Refl falseC x) true
-  unfoldTrue : ∀ x : Expr, x.lbr = 0 → Core.DefEq G.1 G.2 x (Refl trueC x) true
+  unfoldFalse : Core.DefEq G.1 G.2 (NotE nt (.fvar 1 Pr)) (Refl falseC (.fvar 1 Pr)) true
+  unfoldTrue : Core.DefEq G.1 G.2 (.fvar 1 Pr) (Refl trueC (.fvar 1 Pr)) true
 
 
 section Checking
@@ -183,12 +183,12 @@ private theorem checkedBody (n : Needs bc nt rd G) : Core.Check G.1 G.2 (diteVal
   have g3 := appCheckC (Γ := G) (A := .app Mot falseC) (A' := .pi (NotE nt cc) al)
     (B := .pi (.app Mot trueC) (.app Mot (.app (.app decideC cc) hd))) g2 ce
     (fun _ => convMot n (x := falseC) rfl (a := NotE nt cc) (by simp [Expr.lbr,NotE,cc])
-      (n.unfoldFalse cc rfl) (by simp [Expr.fvb,NotE,cc,al,Refl,falseC]) (by simp [Expr.fvb,NotE,cc,al,Refl,falseC]))
+      n.unfoldFalse (by simp [Expr.fvb,NotE,cc,al,Refl,falseC]) (by simp [Expr.fvb,NotE,cc,al,Refl,falseC]))
     rfl (by simp [Expr.lbr,Mot,Bl,Refl,cc,al,falseC,trueC,decideC,hd,D]) ⟨rfl,rfl⟩
   have g4 := appCheckC (Γ := G) (A := .app Mot trueC) (A' := .pi cc al)
     (B := .app Mot (.app (.app decideC cc) hd)) g3 ct
     (fun _ => convMot n (x := trueC) rfl (a := cc) rfl
-      (n.unfoldTrue cc rfl) (by simp [Expr.fvb,cc,al,Refl,trueC]) (by simp [Expr.fvb,cc,al,Refl,trueC]))
+      n.unfoldTrue (by simp [Expr.fvb,cc,al,Refl,trueC]) (by simp [Expr.fvb,cc,al,Refl,trueC]))
     rfl (by simp [Expr.lbr,Mot,Bl,Refl,cc,al,trueC,decideC,hd,D]) ⟨rfl,rfl⟩
   have e4 : Example.plug [tt] 0 (Mot.app ((decideC.app cc).app hd)) = Mot.app ((decideC.app cc).app hd) := by
     simp [Example.plug,Mot,Bl,Refl,cc,al,decideC,hd,D,Expr.lbr]
