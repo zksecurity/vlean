@@ -115,6 +115,12 @@ generated = subprocess.check_output([
 ])
 require(generated == Path("Spec/TermAdmission/ReservedNatData.lean").read_bytes(),
         "Arithmetic identity records differ from the reference export")
+string_identities = subprocess.check_output([
+    "lake", "env", "lean", "--load-dynlib=" + native, "--run", "GenerateReserved.lean",
+    "--strings", fixtures / "NatArithmetic.ndjson", fixtures / "LiteralAdmission.ndjson",
+])
+require(string_identities == Path("Spec/TermAdmission/ReservedStringData.lean").read_bytes(),
+        "String identity records differ from the reference export")
 certificate_data = subprocess.check_output([
     "lake", "env", "lean", "--load-dynlib=" + native, "--run", "GenerateCertificatePrelude.lean",
     fixtures / "NatArithmetic.ndjson", fixtures / "LiteralAdmission.ndjson",

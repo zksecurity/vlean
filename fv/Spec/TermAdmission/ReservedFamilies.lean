@@ -20,8 +20,7 @@ structure FamilyIdentity where
 /-- Eq, Nat, Bool and List have no external references in their identity.
 Char depends directly on UInt32 and UInt32.isValidChar. String depends on
 ByteArray and ByteArray.IsValidUTF8. Matching those last two blocks requires
-authenticating the external dependencies first. The table does not supply
-records for that closure. -/
+authenticating the external dependencies first using the generated records. -/
 def familyRecord (name : ConLeche.Name) : Option FamilyIdentity :=
   let root := ConLeche.Name.str .anonymous
   let u := root "u"

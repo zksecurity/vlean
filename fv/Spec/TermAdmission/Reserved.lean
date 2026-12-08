@@ -1,7 +1,8 @@
 /- The protected point records are four wrapper definitions and the
 canonical quotient axiom. verify.py checks the wrappers against the reference
 exports and the axiom against con-leche's prelude and pin. Universe parameters are positional.
-Arithmetic addresses cover the declarations referenced by their types and bodies.
+Arithmetic and string addresses cover the declarations referenced by their
+types and bodies. Theorems commit only to their types, not their proofs.
 The generator follows those edges (vlean-import/src/lib.rs:563–603,798–814)
 and stores the full identity fields instead of hashes. A reference can match
 only through a prior index whose declaration identity already matched.
@@ -9,6 +10,7 @@ The reserved slot gate is vlean-circuit/src/store.rs:513–526. -/
 import Spec.TermAdmission.QuotientAdmission
 import Spec.CoreSoundness.Translation
 import Spec.TermAdmission.ReservedNatData
+import Spec.TermAdmission.ReservedStringData
 import ConLeche.Kernel.Basis.Quot
 
 set_option autoImplicit false
@@ -66,9 +68,15 @@ def namedTerm (h : History) (ps : List ConLeche.Name) (e : Expr) :=
 def matchesType (h : History) (d : Constant) (u : Nat) (cv : ConLeche.ConstantVal) :=
   d.name == cv.name && u == cv.levelParams.length && namedTerm h cv.levelParams d.type == cv.type
 
-def arithmeticPointMatches (d : Point) (ty : ConLeche.ConstantVal → Bool)
+def generatedPoints : List (ConLeche.Name × PointIdentity) :=
+  NatData.points ++ StringData.points
+
+def generatedFamilies : List (ConLeche.Name × FamilyIdentity) :=
+  NatData.families ++ StringData.families
+
+def generatedPointMatches (d : Point) (ty : ConLeche.ConstantVal → Bool)
     (h : History) : Bool :=
-  match NatData.points.lookup d.name, d.value with
+  match generatedPoints.lookup d.name, d.value with
   | some (.axiomRecord cv), .axiomDecl | some (.theoremRecord cv), .theoremDecl _ => ty cv
   | some (.definitionRecord cv rhs), .definition v | some (.opaqueRecord cv rhs), .opaqueDecl v =>
     ty cv && namedTerm h cv.levelParams v == rhs
@@ -80,7 +88,7 @@ def pointMatches (h : History) (d : Point) : Bool :=
   | some (.axiomDecl cv), .axiomDecl | some (.thmDecl cv _), .theoremDecl _ => ty cv
   | some (.defnDecl cv rhs _), .definition v | some (.opaqueDecl cv rhs), .opaqueDecl v =>
     ty cv && namedTerm h cv.levelParams v == rhs
-  | none, _ => arithmeticPointMatches d ty h
+  | none, _ => generatedPointMatches d ty h
   | _, _ => false
 
 /-- The block identity in vlean-hash/src/lib.rs::block_address consists of its
@@ -90,7 +98,7 @@ A member's position selects its role and ordinals. Admission checks the
 recursor type and its equations separately. -/
 def blockMatches (h : History) (b : Block) : Bool := Id.run do
   let [m] := b.members | return false
-  let some id := (familyRecord m.former.name).orElse (fun _ => NatData.families.lookup m.former.name)
+  let some id := (familyRecord m.former.name).orElse (fun _ => generatedFamilies.lookup m.former.name)
     | return false
   -- Only the former is a block-local reference. Dependencies outside the
   -- block must already have authenticated names, including non-role entries.

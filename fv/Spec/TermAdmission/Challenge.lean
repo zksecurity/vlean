@@ -135,7 +135,7 @@ List's structural identity is authenticated by the List.nil and List.cons
 address pins (vlean-circuit/src/store.rs:513–526 and
 vlean-hash/src/lib.rs:384–404). General recursive admission checks its
 recursor and assigns the listNil and listCons roles.
-Char and String require authenticated dependencies not modelled here.
+Char and String require authenticated dependencies and remain outside Covered.
 AutoParam refers to Lean.Syntax and is not one of the four point records.
 -/
 import Spec.TermAdmission.Coverage
