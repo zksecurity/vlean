@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -84,18 +85,26 @@ require(all(p.resolve().is_relative_to(root / "Spec") for p in modules.values())
         "Expected trusted sources under Spec/")
 pending = [modules[module] for module in sorted(covered)]
 seen = set()
-while pending:
-    source = pending.pop().resolve()
-    if source in seen:
-        continue
-    seen.add(source)
-    require(source != dep / "ConLeche/Frontend/ExportC.lean",
-            "Export parsing belongs in the link check outside the trusted specification")
-    require(any(source.is_relative_to(base) for base in (toolchain / "src/lean", root / "Spec", dep / "ConLeche")),
-            f"Untrusted source in import closure: {source}")
+
+def source_imports(source):
     imports = subprocess.check_output(["lean", "--src-deps", source], text=True,
                                       env={**os.environ, "LEAN_SRC_PATH": src_path})
-    pending.extend(Path(line) for line in imports.splitlines())
+    return imports.splitlines()
+
+# Source inspection is read-only. Validate each frontier before launching Lean,
+# and keep Lake builds sequential since they write to the same build directory.
+with ThreadPoolExecutor(max_workers=6) as executor:
+    while pending:
+        frontier = sorted({path.resolve() for path in pending} - seen)
+        for source in frontier:
+            require(source != dep / "ConLeche/Frontend/ExportC.lean",
+                    "Export parsing belongs in the link check outside the trusted specification")
+            require(any(source.is_relative_to(base) for base in
+                        (toolchain / "src/lean", root / "Spec", dep / "ConLeche")),
+                    f"Untrusted source in import closure: {source}")
+        seen.update(frontier)
+        pending = [Path(line) for imports in executor.map(source_imports, frontier)
+                   for line in imports]
 
 unreachable = sorted(str(path) for path in modules.values() if path.resolve() not in seen)
 require(not unreachable, f"Trusted sources outside the challenge import closure: {', '.join(unreachable)}")
