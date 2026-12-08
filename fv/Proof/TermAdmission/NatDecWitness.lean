@@ -2,6 +2,7 @@
 witness axiom (180), `Nat.decLe` (177), `Nat.decLt` (178) and `Nat.ctorIdx` (179). Every step is
 generic over the Nat, order, Decidable and Nat.ble slots it reads. -/
 import Proof.TermAdmission.DiteWitness
+import Proof.TermAdmission.NatWitnessLE
 import Proof.TermAdmission.NatWitnessLT
 import Proof.TermAdmission.NatPredWitnessMatch
 
@@ -17,6 +18,7 @@ open EqualityElimination (lamCheck)
 open NatAddWitnessCases (NatSlots checkN checkZ checkS casesType mTy sBody)
 open NatAddWitnessCases.MatchOne (appCheckC piDefEq)
 open NatLeFamily (constAt fvarChecked sortChecked)
+open NatAddWitness.PProdBlock (piAt)
 
 variable {G : Context}
 
@@ -118,5 +120,107 @@ theorem ctorIdxStep {auth : Point → Prop} (s : CtorSlots G) (fresh : Fresh G 1
   intro v h
   obtain rfl := Option.some.inj h
   exact ⟨⟨rfl,rfl,by decide⟩,_,checkedIdx s,convIdx⟩
+
+
+/-! ## `Nat.decLe._proof_1` at slot 176 and its witness axiom at 180 -/
+
+private def Pr : Expr := .sort .zero
+private def Bl : Expr := .const 15 []
+private def Refl (b p : Expr) : Expr := .app (.app (.const 159 []) b) p
+private def leApp (x y : Expr) : Expr := apps (.const 74 [.zero]) [N,.const 75 [],x,y]
+private def bleApp (bl : Nat) (x y : Expr) : Expr := apps (.const bl []) [x,y]
+
+/-- `∀ n m, Bool.Reflects (Nat.ble n m) (n ≤ m)`. -/
+def thmType (bl : Nat) : Expr :=
+  .pi N (.pi N (Refl (bleApp bl (.bvar 1) (.bvar 0)) (leApp (.bvar 1) (.bvar 0))))
+
+def thmName : ConLeche.Name := (ConLeche.natName.str "decLe").str "_proof_1"
+def witnessName : ConLeche.Name := thmName.str "witness"
+def witnessPoint (bl : Nat) : Point := ⟨180,witnessName,0,thmType bl,.axiomDecl⟩
+def thmPoint (bl : Nat) : Point := ⟨176,thmName,0,thmType bl,.theoremDecl (.const 180 [])⟩
+
+/-- What `Nat.decLe` and its proof read from the history. -/
+structure LeSlots (bl : Nat) (G : Context) : Prop where
+  nat : G.1.constType 0 0 (.sort L) 0
+  bool : G.1.constType 15 0 (.sort (.succ .zero)) 0
+  refl : G.1.constType 159 0 (.pi Bl (.pi Pr Pr)) 0
+  ble : G.1.constType bl 0 (.pi N (.pi N Bl)) 0
+  leFormer : G.1.constType 74 1 NatWitnessLE.projType 0
+  leInst : G.1.constType 75 0 NatWitnessLE.instType 0
+
+private def projAtZero : Expr :=
+  .pi (.sort L) (.pi (.app (.const 71 [.zero]) (.bvar 0)) (.pi (.bvar 1) (.pi (.bvar 2) Pr)))
+
+private theorem projLevels : LInstS NatWitnessLE.projType [.zero] projAtZero := by
+  unfold NatWitnessLE.projType projAtZero Pr
+  repeat' first
+  | exact .linsts_skip _ _ rfl rfl
+  | exact .lget_last [] _ _ rfl
+  | apply LInstS.linsts_pi <;> try rfl
+  | apply LInstS.linsts_app <;> try rfl
+  | apply LInstS.linsts_const <;> try rfl
+  | apply LInstS.linsts_sort <;> try rfl
+  | refine LInstAS.linstas_snoc [] [] _ _ _ (.linstas_nil _) ?_
+  | apply LInstLS.linstls_succ
+  | apply LInstLS.linstls_param
+
+variable {bl : Nat}
+
+private theorem typeN (s : LeSlots bl G) : Core.Check G.1 G.2 N (.sort L) := constAt s.nat rfl rfl rfl
+
+private theorem typeLe (s : LeSlots bl G) {x y : Expr} (cx : Core.Check G.1 G.2 x N) (cy : Core.Check G.1 G.2 y N)
+    (lx : x.lbr = 0) (ly : y.lbr = 0) : Core.Check G.1 G.2 (leApp x y) Pr := by
+  have hc : Core.Check G.1 G.2 (.const 74 [.zero]) projAtZero :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.leFormer projLevels ⟨rfl,rfl⟩)
+  have h1 := appCheck (Γ := G) (A := .sort L)
+    (B := .pi (.app (.const 71 [.zero]) (.bvar 0)) (.pi (.bvar 1) (.pi (.bvar 2) Pr))) hc (typeN s) rfl
+    (by decide) ⟨rfl,rfl⟩
+  have h2 := appCheck (Γ := G) (A := .app (.const 71 [.zero]) N) (B := .pi N (.pi N Pr)) h1
+    (constAt s.leInst rfl rfl rfl) rfl (by decide) ⟨rfl,rfl⟩
+  have h3 := appCheck (Γ := G) (A := N) (B := .pi N Pr) h2 cx lx (by decide) ⟨by simp [Expr.lbr,lx,Core.Families.Example.Natural.N],rfl⟩
+  exact appCheck (Γ := G) (A := N) (B := Pr) h3 cy ly (by decide) ⟨by simp [Expr.lbr,lx,ly,Core.Families.Example.Natural.N],rfl⟩
+
+private theorem typeBle (s : LeSlots bl G) {x y : Expr} (cx : Core.Check G.1 G.2 x N) (cy : Core.Check G.1 G.2 y N)
+    (lx : x.lbr = 0) (ly : y.lbr = 0) : Core.Check G.1 G.2 (bleApp bl x y) Bl := by
+  have h1 := appCheck (Γ := G) (A := N) (B := .pi N Bl) (constAt s.ble rfl rfl rfl) cx lx (by decide)
+    ⟨by simp [Expr.lbr,lx,Core.Families.Example.Natural.N],rfl⟩
+  exact appCheck (Γ := G) (A := N) (B := Bl) h1 cy ly (by decide) ⟨by simp [Expr.lbr,lx,ly,Core.Families.Example.Natural.N],rfl⟩
+
+private theorem typeRefl (s : LeSlots bl G) {b p : Expr} (cb : Core.Check G.1 G.2 b Bl) (cp : Core.Check G.1 G.2 p Pr)
+    (lb : b.lbr = 0) (lp : p.lbr = 0) : Core.Check G.1 G.2 (Refl b p) Pr := by
+  have h1 := appCheck (Γ := G) (A := Bl) (B := .pi Pr Pr) (constAt s.refl rfl rfl rfl) cb lb (by decide)
+    ⟨by simp [Expr.lbr,lb],rfl⟩
+  exact appCheck (Γ := G) (A := Pr) (B := Pr) h1 cp lp (by decide) ⟨by simp [Expr.lbr,lb,lp],rfl⟩
+
+private theorem formedThm (s : LeSlots bl G) : HasSort G (thmType bl) .zero := by
+  have c0 : Core.Check G.1 G.2 (Expr.fvar 0 N) N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have c1 : Core.Check G.1 G.2 (Expr.fvar 1 N) N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have body := typeRefl s (typeBle s c0 c1 rfl rfl) (typeLe s c0 c1 rfl rfl) (by simp [bleApp,apps,Expr.lbr,Core.Families.Example.Natural.N])
+    (by simp [leApp,apps,Expr.lbr,Core.Families.Example.Natural.N])
+  have i1 := piAt (Γ := G) (d := 1) (A := N)
+    (B := Refl (bleApp bl (.fvar 0 N) (.fvar 1 N)) (leApp (.fvar 0 N) (.fvar 1 N))) (typeN s) body
+    (.limax_zero_r _) (by simp [Expr.fvb,Example.bind,Refl,bleApp,leApp,apps,N]) (by simp [Expr.lbr,Example.bind,Refl,bleApp,leApp,apps,N])
+    (by simp [Example.plug,Example.bind,Refl,bleApp,leApp,apps,N]) (by simp [Expr.lbr,Example.bind,Refl,bleApp,leApp,apps,N])
+  exact ⟨_,piAt (Γ := G) (d := 0) (A := N) (typeN s) i1 (.limax_zero_r _)
+    (by simp [Expr.fvb,Example.bind,Refl,bleApp,leApp,apps,N]) (by simp [Expr.lbr,Example.bind,Refl,bleApp,leApp,apps,N])
+    (by simp [Example.plug,Example.bind,Refl,bleApp,leApp,apps,N]) (by simp [Expr.lbr,Example.bind,Refl,bleApp,leApp,apps,N]),.inl rfl⟩
+
+
+private theorem closedThm : Closed 0 (thmType bl) := ⟨rfl,rfl,by simp [thmType,Refl,bleApp,leApp,apps,exprLpb,lpb,Core.Families.Example.Natural.N]⟩
+
+/-- The witness axiom at slot 180 carries the exact type of `Nat.decLe._proof_1`. -/
+theorem witnessStep {auth : Point → Prop} (s : LeSlots bl G) (fresh : Fresh G 180) (matched : auth (witnessPoint bl)) :
+    PointStep auth G (witnessPoint bl) (publishPoint G (witnessPoint bl)) :=
+  .admit fresh matched closedThm .zero (formedThm s) (fun _ h => nomatch h) (fun _ h => nomatch h)
+
+/-- `Nat.decLe._proof_1` at slot 176, with the witness axiom as its body. -/
+theorem thmStep {auth : Point → Prop} (s : LeSlots bl G) (witness : G.1.constType 180 0 (thmType bl) 0)
+    (fresh : Fresh G 176) (matched : auth (thmPoint bl)) :
+    PointStep auth G (thmPoint bl) (publishPoint G (thmPoint bl)) := by
+  refine .admit fresh matched closedThm .zero (formedThm s) ?_ (fun _ _ => rfl)
+  intro v h
+  obtain rfl := Option.some.inj h
+  refine ⟨⟨rfl,rfl,by simp [exprLpb]⟩,thmType bl,?_,.inl rfl⟩
+  exact constAt witness rfl (by simp [thmType,Refl,bleApp,leApp,apps,exprLpb,lpb,Core.Families.Example.Natural.N]) rfl
 
 end VLean.TermAdmission.NatDec
