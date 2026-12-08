@@ -37,15 +37,42 @@ if args.list_challenges:
     print(json.dumps(challenge_names))
     sys.exit(0)
 
-# Reject common elaboration-time I/O and path escapes before consulting any
-# build outputs. Scan source text even in quotations, since a macro can emit
-# the forbidden command. The cold comparator sandbox remains the isolation
-# boundary for arbitrary metaprograms.
+# Skip comments but retain strings and quotations. The string alternatives
+# prevent comment markers inside a string from hiding the rest of the line.
+lexical = re.compile(r'--[^\n]*|/-|«[^»]*»|\br(?P<hashes>#{0,})"[\s\S]*?"(?P=hashes)|"(?:\\.|[^"\\])*"')
+block_comment = re.compile(r"/-|-/")
+
+def source_without_comments(source):
+    offset = 0
+    kept = []
+    while token := lexical.search(source, offset):
+        kept.append(source[offset:token.start()])
+        if token[0].startswith("--"):
+            offset = token.end()
+            kept.append(" " * len(token[0]))
+        elif token[0] == "/-":
+            depth, offset = 1, token.end()
+            while depth and (marker := block_comment.search(source, offset)):
+                depth += 1 if marker[0] == "/-" else -1
+                offset = marker.end()
+            # Keep malformed comment contents visible to the guard as well.
+            if depth:
+                return source
+            kept.append(re.sub(r"[^\n]", " ", source[token.start():offset]))
+        else:
+            kept.append(token[0])
+            offset = token.end()
+    kept.append(source[offset:])
+    return "".join(kept)
+
+# Reject common forms of elaboration-time I/O and path escapes before using
+# build outputs. This is a tripwire, not a sandbox for arbitrary metaprograms.
 forbidden = re.compile(
-    r"\b(?:include_str|include_bytes|readFile|readBinFile|run_cmd|"
-    r"(?:builtin_)?initialize)\b"
-    r"|#\s*eval\b|\b(?:FS|Process)\s*\."
-    r"|\bIO\s*\.\s*(?:FS|Process)\b"
+    r"\b(?:include_str|include_bytes|readFile|readBinFile|writeFile|writeBinFile|"
+    r"writeModule|saveModuleData|run_cmd|run_elab|run_meta|run_tac|"
+    r"unsafeBaseIO|native_decide|evalExpr|currentDir|appDir|(?:builtin_)?initialize)\b"
+    r"|#\s*eval\b|\b(?:FS|Process)\s*\.|\[\s*init\b"
+    r"|\bIO\s*\.\s*(?:FS|Process)\b|\x22\.lake[/\\]"
     r"|(?<!\.)\.\.[/\\]|[\"']\.\.[\"']|\x22(?:/|~[/\\]|[A-Za-z]:[/\\])"
 )
 for directory in (Path("Spec"), Path("Proof")):
@@ -56,7 +83,8 @@ for directory in (Path("Spec"), Path("Proof")):
             continue
         require(path.resolve().is_relative_to(root / directory), f"Source outside {directory}/: {path}")
         source = path.read_text()
-        match = forbidden.search(source)
+        # A quoted qualified identifier spells the same API as an ordinary one.
+        match = forbidden.search(source_without_comments(source).translate(str.maketrans("«»", "  ")))
         if match:
             line = source.count("\n", 0, match.start()) + 1
             sys.exit(f"{path}:{line}: forbidden elaboration-time I/O, command or path: {match.group()}")

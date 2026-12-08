@@ -90,8 +90,10 @@ Run the checks from the repository root.
 Use `python3 fv/verify.py --list-challenges` to list the challenge names,
 and `python3 fv/verify.py --challenge <name>` to run one comparator with
 all the shared checks. CI runs one job per challenge on every pull request.
-The source checks reject elaboration-time file I/O, path escapes and
-effectful commands such as `#eval` in Spec and Proof before any build.
+The source checks catch common forms of elaboration-time file I/O, path
+escapes and effectful commands such as `#eval` in Spec and Proof before any
+build. They are a regression tripwire. The cold comparator sandbox provides
+isolation in CI.
 
 The script checks trusted imports, compares the reserved records with Lean
 reference exports and con-leche pins, and runs the comparator. The arithmetic

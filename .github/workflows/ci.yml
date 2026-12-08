@@ -87,6 +87,7 @@ jobs:
 
   formal-challenges:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       challenges: ${{ steps.list.outputs.challenges }}
     steps:
