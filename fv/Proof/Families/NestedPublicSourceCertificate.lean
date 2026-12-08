@@ -60,6 +60,22 @@ inductive Fact where
   | isInd (index : Nat)
   deriving DecidableEq
 
+/-- The slot a fact concerns. -/
+def Fact.slot : Fact → Nat
+  | .type i .. => i
+  | .value i .. => i
+  | .kind i _ => i
+  | .natOp i _ => i
+  | .elim i _ => i
+  | .slotType i _ => i
+  | .indData i .. => i
+  | .ctorOf k .. => k
+  | .ctorData k .. => k
+  | .natAddr i => i
+  | .natCtor i _ => i
+  | .strAddr i _ => i
+  | .isInd i => i
+
 def Fact.holds (before : Context) : Fact → Prop
   | .type i a t p => before.1.constType i a t p
   | .value i b p => before.1.constValue i b p
