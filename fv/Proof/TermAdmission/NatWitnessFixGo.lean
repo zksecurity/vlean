@@ -100,6 +100,48 @@ theorem motiveChecked (s : Slots G) : Core.Check G.1 G.2 motF (.pi N (.sort (.im
     (T := .sort (.imax u0 u1)) (l := L) (checkN s.basis.nat) body (by decide) ⟨rfl,rfl⟩
     (by simp [agrees,Example.bind,N,Tl,fl,Ml,ltApp,apps]) (by decide)
 
+theorem piOfRed' {e a b : Expr} {mode : Bool} (r : Core.Red G.1 G.2 e (.pi a b)) (le : e.lbr = 0)
+    (lt : (Expr.pi a b).lbr = 0) : Core.DefEq G.1 G.2 (.pi a b) e mode :=
+  baseFull (.defeq_symm _ _ true mode
+    (baseFull (.defeq_red _ _ _ true true false r (fun h => nomatch h) (fun _ => rfl)
+      (fun _ => .shape_other _ _ [] (.spine_head _ (fun _ _ h => nomatch h)) trivial) ⟨le,lt,.inr rfl⟩))
+    ⟨lt,le,.inr rfl⟩)
+
+private theorem feLevels : LInstS (.pi (.sort (.param 0)) (.pi (.const 153 []) (.bvar 1))) [u1] feAt :=
+  .linsts_pi _ _ _ _ _ rfl (.linsts_sort _ _ _ rfl (.linstls_param 0 _ _ (.lget_last [] _ _ rfl)))
+    (.linsts_skip _ _ rfl rfl)
+
+theorem zeroChecked (s : Slots G) :
+    Core.Check G.1 G.2 zeroF (.pi Tl (.pi (ltApp (.app fl (.bvar 0)) Z) (.app Ml (.bvar 1)))) := by
+  let x5 : Expr := .fvar 5 Tl
+  let h6 : Expr := .fvar 6 (ltApp (.app fl x5) Z)
+  have fe : Core.Check G.1 G.2 (.const 156 [u1]) feAt :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.falseElim feLevels ⟨rfl,rfl⟩)
+  have e1 := appCheck (Γ := G) (A := .sort u1) (B := .pi (.const 153 []) (.bvar 1)) fe (mApp (fvarT 5) rfl) rfl
+    (by decide) ⟨by simp [Expr.lbr,Ml,result,Tl],by simp [Expr.lbr,plug,Ml,result,Tl]⟩
+  have pr : Core.Check G.1 G.2 (.const 236 [u0]) NatWitnessFixProofs.zeroType :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.zeroProof NatWitnessFixProofs.zeroLevels ⟨rfl,rfl⟩)
+  have p1 := appCheck (Γ := G) (A := _) (B := _) pr tT rfl (by decide) ⟨by decide,by decide⟩
+  have p2 := appCheck (Γ := G) (A := _) (B := _) p1 tf rfl (by decide) ⟨by decide,by decide⟩
+  have p3 := appCheck (Γ := G) (A := _) (B := _) p2 (fvarT 5) rfl (by decide) ⟨by decide,by decide⟩
+  have p4 := appCheck (Γ := G) (A := _) (B := _) p3 (baseFull (.check_fvar 6 (ltApp (.app fl x5) Z) ⟨rfl,rfl⟩)) rfl
+    (by decide) ⟨by decide,by decide⟩
+  have e2 := appCheck (Γ := G) (A := .const 153 []) (B := .app Ml x5) e1 p4 rfl (by decide)
+    ⟨by decide,by decide⟩
+  have lt := NatDec.typeLt s.basis.order (fApp (fvarT 5) rfl) (checkZ s.basis.nat) rfl rfl
+  have l2 := lamCheck (Γ := G) (d := 6) (D := ltApp (.app fl x5) Z)
+    (b := apps (.const 156 [u1]) [.app Ml x5,apps (.const 236 [u0]) [Tl,fl,x5,.bvar 0]]) (T := .app Ml x5) (l := .zero)
+    lt e2 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Tl,fl,Ml,x5,ltApp,apps,N,Z]) (by decide)
+  exact lamCheck (Γ := G) (d := 5) (D := Tl)
+    (b := .lam (ltApp (.app fl (.bvar 0)) Z)
+      (apps (.const 156 [u1]) [.app Ml (.bvar 1),apps (.const 236 [u0]) [Tl,fl,.bvar 1,.bvar 0]]))
+    (T := .pi (ltApp (.app fl x5) Z) (.app Ml x5)) (l := u0) tT l2 (by decide) ⟨by decide,by decide⟩
+    (by simp [agrees,Example.bind,Tl,fl,Ml,x5,ltApp,apps,N,Z]) (by decide)
+
+theorem zeroConv :
+    Core.DefEq G.1 G.2 (.pi Tl (.pi (ltApp (.app fl (.bvar 0)) Z) (.app Ml (.bvar 1)))) (.app motF Z) true :=
+  piOfRed' (e := .app motF Z) (a := Tl) (b := .pi (ltApp (.app fl (.bvar 0)) Z) (.app Ml (.bvar 1))) (Recursive.betaChainRow (k := 0) rfl rfl) (by decide) (by decide)
+
 end Typing
 
 end VLean.TermAdmission.NatWitnessFixGo
