@@ -721,3 +721,30 @@ certificate's own generator. The raw walk, row selection and all other
 certificate fields must be validated together before this can be called
 the final certificate census. No `Admits` or `Covered` activation follows
 from this artifact alone.
+
+
+## Numeric apartness and recorded-row census
+
+The raw `keyApartAtB` producer validates all 51 apart class-row pairs
+(`NumericApartAll42.txt`), alongside 445 literal matches, with no missing
+pair among 496. Its universe-apart branch requires `isEquivList = some
+false`; no measured pair uses that branch. These are positive
+`KeyApartAt` derivations. Failure of the literal-match producer is never
+used as an apartness premise.
+
+`NumericRowAll42.txt` runs the raw `rowSelectB` producer on all 445
+recorded rows. Every row passes `RowSelectAt`; all 496 relevant class-row
+pairs pass its match-or-apart clause, and all 445 matching public
+constructors pass the row relation against their walked datum `x.tyN`.
+The literal-match decision has a proved equivalence with the Spec's
+`KeyMatch`, so the producer checks every class which matches. The 445
+matches equal the checker's selected-row count; this comparison is by
+count, not yet by row identity.
+
+The row harness computes the generated family with the public
+`pubGenWithData`, using proposed classes, class readings and walked data
+obtained from the checker's pass. It still assumes the source, stage,
+`HeadSupport` and literal-basis facts listed above. The finite walk,
+root and seed producers now have soundness proofs, but their success on
+these blocks and their exact outputs remain separate validation work.
+Neither census establishes a complete `RelaxedCertificate`.
