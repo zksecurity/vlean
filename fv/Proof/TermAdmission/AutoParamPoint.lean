@@ -107,8 +107,7 @@ theorem syntaxWitness_of {s : Nat} {p : PublicBlock} (h0 : p.original.numUnivers
 `xs`, with a witnessed `Lean.Syntax` at `s`. -/
 theorem autoParam_matches {xs : List Declaration} {i s : Nat}
     (w : VLean.FamilySoundness.NestedRelaxedAutoSlots.SyntaxWitnessAt xs s) :
-    Reserved.autoParamMatches (VLean.FamilySoundness.NestedRelaxedAutoSlots.nestedBlocks xs)
-      (point i s) = true := by
+    Reserved.autoParamMatches (nestedBlocks xs) (point i s) = true := by
   obtain ⟨p, hp, h0, h1, m, hm, hi, hn, c, hc, hcn, hf, ht⟩ := w
   have := syntaxWitness_of h0 h1 hm hi hn hc hcn hf ht
   simp only [Reserved.autoParamMatches, point, Reserved.autoParamType, Reserved.autoParamBody,
