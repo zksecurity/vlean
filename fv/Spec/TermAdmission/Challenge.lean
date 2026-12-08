@@ -44,7 +44,8 @@ their literal result rows and primitive delta fallbacks. The other seven
 certificate-backed Nat definitions and the protected String and Char
 declarations are outside this statement. The separate arithmetic and
 string certificate challenges cover those cases under their explicit
-acceptance hypotheses. Neither extends coverage to autoParam.
+acceptance hypotheses. Full admitted-history witnesses for those
+extensions are not included here. Neither extends coverage to autoParam.
 Core rule soundness is proof-internal.
 
 familyWitness reaches a block from empty and reads both equations.
@@ -780,14 +781,16 @@ theorem publicIotaWitness (V : Type _) [ConLeche.SetTheory V] :
 
 end PublicIotaWitness
 
-/-- The exact shift-left point reduces a positive and a zero operand in a covered history. -/
+/-- The exact shift-left point reduces 1 shifted by 1, and 0 shifted by 2^48.
+The latter shift exceeds the two-limb count of the ordinary row
+(vlean-circuit/src/rule/shift.rs:26–30,45–65). -/
 theorem reservedNatShiftLeftWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
       Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natShiftLeftName ∧
       canonical h.declarations p.index = some ConLeche.natShiftLeftName ∧
       Γ.1.natOpClass p.index = 13 ∧ (∀ d ∈ h.declarations, Covered d) ∧
       Core.Red Γ.1 Γ.2 (Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 2) ∧
-      Core.Red Γ.1 Γ.2 (Primitive.app₂ p.index (.natLit 0) (.natLit 1)) (.natLit 0) ∧
+      Core.Red Γ.1 Γ.2 (Primitive.app₂ p.index (.natLit 0) (.natLit (2^48))) (.natLit 0) ∧
       ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
 
 end VLean.TermAdmission

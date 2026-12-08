@@ -8,7 +8,7 @@ the model.
 
 The public theorem does not interpret individual `Check`, `Infer`,
 `DefEq` or `Red` derivations on open terms. It makes no claim about rules
-that require declarations outside `Covered`.
+that require declarations outside the coverage predicate of the applicable theorem.
 
 The standard axiom predicate exempts the exact signatures of `propext`,
 `Classical.choice` and `Quot.sound` with their canonical prerequisites.
@@ -34,9 +34,9 @@ in the reference export but use con-leche's certificate path.
 The separate `soundnessCertified` and `soundnessCertifiedStandard` theorems
 include `Nat.div`, `Nat.mod`, `Nat.gcd`, `Nat.land`, `Nat.lor`, `Nat.xor`
 and `Nat.shiftRight`. The `soundnessStrings` and `soundnessStringsStandard`
-theorems additionally cover `String`, `String.ofList`, `Char` and
-`Char.ofNat`, including checking, inferring, expanding and comparing
-string literals. Only `autoParam` remains outside the union of the
+theorems also apply to admitted histories containing `String`,
+`String.ofList`, `Char` and `Char.ofNat` whose steps use the string literal
+rules. Full admitted-history witnesses for the two extensions remain open. Only `autoParam` remains outside the union of the
 reserved-declaration coverage, and nested admission is still out of scope.
 
 The two extensions each require a closed, decidable statement that
@@ -52,8 +52,9 @@ then reduces `Nat.add 1 1` to `2`. Separate histories authenticate `Nat.sub`,
 `Nat.mul`, `Nat.pow`, `Nat.beq` and `Nat.ble` and exercise their literal
 rows, including subtraction truncated to zero and both Boolean results.
 A covered history also admits `Nat.shiftLeft` and exercises its ordinary
-literal row and the zero-left row. These witnesses do not use either
-acceptance premise.
+literal row and the zero-left row, with the latter shifting by `2^48`
+to exceed the ordinary row's two-limb limit. These witnesses do not use
+either acceptance premise.
 The List witness reads both constructor pins and exhibits a model.
 With canonical Eq and an unprotected enumeration, another witness shows
 that in every public model the constructors have distinct values and
