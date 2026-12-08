@@ -84,7 +84,7 @@ theorem formed {G : Context} (s : Slots G) : HasSort G helperType L := by
   exact ⟨_,piCheck (Γ := G) (B := .pi (belowAt (.bvar 0)) result)
     (checkN s.nat) inner (.limax_same _) rfl,.inl rfl⟩
 
-private theorem typeMatchMotive {G : Context} (s : Slots G) :
+theorem typeMatchMotive {G : Context} (s : Slots G) :
     Core.Check G.1 G.2 matchMotive (.pi N (.pi N (.sort L))) := by
   have k : Core.Check G.1 G.2 (.fvar 1 N) N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
   have rc := piCheck (Γ := G) (B := N) (typeBelow s k rfl) (checkN s.nat) (.limax_same _) rfl
@@ -133,7 +133,7 @@ private def predResult := Expr.app motive predecessor
 private def succBelow := belowAt (.app S predecessor)
 private def ih := Expr.fvar 2 succBelow
 
-private theorem typeProjection {G : Context} (s : Slots G) (red : BelowSuccAt G) :
+theorem typeProjection {G : Context} (s : Slots G) (red : BelowSuccAt G) :
     Core.Check G.1 G.2 (.proj 7 0 ih) predResult := by
   obtain ⟨rest,cl,r⟩ := red
   let family := prod predResult rest
