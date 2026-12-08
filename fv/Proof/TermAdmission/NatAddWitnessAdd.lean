@@ -22,8 +22,9 @@ def brecTypeAt : Expr :=
   .pi (.pi N (.sort L)) (.pi N (.pi
     (.pi N (.pi (.app (.app (.const 10 [L]) (.bvar 2)) (.bvar 0)) (.app (.bvar 3) (.bvar 1))))
     (.app (.bvar 2) (.bvar 1))))
-def addValue : Expr := .lam N (.lam N
-  (.app (.app (.app (.app (.const 14 [L]) motive) (.bvar 0)) (.const 15 [])) (.bvar 1)))
+def binaryBrecValue (f : Nat) : Expr := .lam N (.lam N
+  (.app (.app (.app (.app (.const 14 [L]) motive) (.bvar 0)) (.const f [])) (.bvar 1)))
+def addValue : Expr := binaryBrecValue 15
 def addPoint : Point := ⟨16,ConLeche.natAddName,0,addType,.definition addValue⟩
 
 private theorem brecLevels : LInstS NatAddBrecOn.brecType [L] brecTypeAt := by
@@ -69,15 +70,15 @@ private theorem checkMotive {G : Context} (s : NatSlots G) :
     (piCheck (Γ := G) (B := N) (checkN s) (checkN s) (.limax_same _) rfl)
     (by decide) ⟨rfl,rfl⟩ trivial (by decide)
 
-theorem checkedBody {G : Context} (s : NatSlots G)
+theorem checkedBinaryBrec {G : Context} {f : Nat} (s : NatSlots G)
     (brec : G.1.constType 14 1 NatAddBrecOn.brecType 0)
-    (helper : G.1.constType 15 0 helperType 0) :
-    Core.Check G.1 G.2 addValue addType := by
+    (helper : G.1.constType f 0 helperType 0) :
+    Core.Check G.1 G.2 (binaryBrecValue f) addType := by
   let a := Expr.fvar 0 N
   let b := Expr.fvar 1 N
   have bc : Core.Check G.1 G.2 (.const 14 [L]) brecTypeAt :=
     baseFull (.check_const _ _ 0 _ _ _ rfl brec brecLevels ⟨rfl,rfl⟩)
-  have hc : Core.Check G.1 G.2 (.const 15 []) helperType :=
+  have hc : Core.Check G.1 G.2 (.const f []) helperType :=
     NatAddWitnessCases.fixedConst helper rfl rfl rfl
   have h₁ := appCheck (Γ := G) (B := .pi N (.pi
     (.pi N (.pi (.app (.app (.const 10 [L]) (.bvar 2)) (.bvar 0)) (.app (.bvar 3) (.bvar 1))))
@@ -87,17 +88,22 @@ theorem checkedBody {G : Context} (s : NatSlots G)
     (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl (by decide) ⟨rfl,rfl⟩
   have h₃ := appCheckC (Γ := G) (B := .app motive b) h₂ hc (fun _ => helperConv) rfl
     (by decide) ⟨rfl,rfl⟩
-  let hd := Expr.app (.app (.app (.const 14 [L]) motive) b) (.const 15 [])
+  let hd := Expr.app (.app (.app (.const 14 [L]) motive) b) (.const f [])
   have h₄ : Core.Check G.1 G.2 (.app hd a) N :=
     baseFull (.check_app _ _ _ _ _ _ _ h₃ (.inr (Recursive.betaStepRow rfl ⟨rfl,rfl⟩))
       (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) (fun ne => (ne rfl).elim)
-      (.inst_skip _ _ _ rfl (by decide)) ⟨rfl,rfl⟩)
+      (.inst_skip N _ _ rfl (by decide)) ⟨rfl,rfl⟩)
   have h₅ := lamCheck (Γ := G) (d := 1) (D := N)
-    (b := .app (.app (.app (.app (.const 14 [L]) motive) (.bvar 0)) (.const 15 [])) a)
-    (checkN s) h₄ (by decide) ⟨rfl,rfl⟩ (by simp [agrees,N]) (by decide)
+    (b := .app (.app (.app (.app (.const 14 [L]) motive) (.bvar 0)) (.const f [])) a)
+    (checkN s) h₄ (by simp [a,Expr.fvb,N,motive,result]) ⟨rfl,rfl⟩ (by simp [agrees,N]) (by decide)
   exact lamCheck (Γ := G) (d := 0) (D := N) (b := .lam N
-    (.app (.app (.app (.app (.const 14 [L]) motive) (.bvar 0)) (.const 15 [])) (.bvar 1)))
-    (checkN s) h₅ (by decide) ⟨rfl,rfl⟩ (by simp [agrees,Example.bind,N]) (by decide)
+    (.app (.app (.app (.app (.const 14 [L]) motive) (.bvar 0)) (.const f [])) (.bvar 1)))
+    (checkN s) h₅ (by simp [Expr.fvb,N,motive,result]) ⟨rfl,rfl⟩ (by simp [agrees,Example.bind,N]) (by decide)
+
+theorem checkedBody {G : Context} (s : NatSlots G)
+    (brec : G.1.constType 14 1 NatAddBrecOn.brecType 0)
+    (helper : G.1.constType 15 0 helperType 0) : Core.Check G.1 G.2 addValue addType :=
+  checkedBinaryBrec s brec helper
 
 theorem step {G : Context} (s : NatSlots G)
     (brec : G.1.constType 14 1 NatAddBrecOn.brecType 0)
