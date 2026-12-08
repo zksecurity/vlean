@@ -1,0 +1,111 @@
+/- `Nat.div.go._f` at slot 185: the structural step of the course-of-values recursion. It matches
+on the fuel bound, and its successor alternative reads the first field of `Nat.below` at the
+predecessor, applied to `y - x` and the exported fuel inequality. -/
+import Proof.TermAdmission.NatDivMatch
+import Proof.TermAdmission.NatDivisionGo
+import Proof.TermAdmission.NatDivisionFuel
+import Proof.TermAdmission.WitnessPProd
+import Proof.TermAdmission.NatAddWitnessEvidence
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+namespace VLean.TermAdmission.NatDivHelper
+open Core Core.Admission Core.Families CoreSoundness
+open Core.Recursive (baseFull)
+open Core.Families.Example
+open Core.Families.Example.Natural (N Z S L)
+open EqualityElimination (lamCheck)
+open NatAddWitnessCases (NatSlots checkN checkS fixedConst)
+open NatAddWitnessCases.MatchOne (appCheckC piDefEq)
+open NatAddWitness.PUnitBlock (piAt)
+open NatDec (ltApp leApp)
+open NatDivPoint (positive zeroTerm)
+open NatDivFuel (add sub oneTerm)
+
+private abbrev P : Expr := .sort .zero
+private def not (p : Expr) : Expr := .app (.const 155 []) p
+def bl (t : Expr) : Expr := NatDivGo.below t
+def mot : Expr := NatDivGo.motive
+
+/-- The motive of the `Nat.div.go.match_1` application. -/
+def matchMotive : Expr := .lam N (.lam (ltApp (.bvar 2) (.bvar 0)) (.pi (bl (.bvar 1)) N))
+
+def yesBranch : Expr :=
+  .lam (leApp (.bvar 8) (.bvar 4))
+    (add (.app (.app (.proj 7 0 (.bvar 1)) (sub (.bvar 5) (.bvar 9)))
+      (apps (.const 189 []) [.bvar 5,.bvar 9,.bvar 3,.bvar 8,.bvar 0,.bvar 2])) oneTerm)
+def noBranch : Expr := .lam (not (leApp (.bvar 8) (.bvar 4))) zeroTerm
+
+def alt : Expr :=
+  .lam N (.lam (ltApp (.bvar 2) (.app S (.bvar 0))) (.lam (bl (.app S (.bvar 1)))
+    (apps (.const 166 [L]) [N,leApp (.bvar 8) (.bvar 4),apps (.const 177 []) [.bvar 8,.bvar 4],yesBranch,noBranch])))
+
+def helperValue : Expr :=
+  .lam N (.lam (positive (.bvar 0)) (.lam N (.lam (bl (.bvar 0)) (.lam N (.lam (ltApp (.bvar 0) (.bvar 2))
+    (.app (apps (.const 184 [L]) [.bvar 1,matchMotive,.bvar 3,.bvar 0,alt]) (.bvar 2)))))))
+
+def helperName : ConLeche.Name := (ConLeche.natDivName.str "go").str "_f"
+def point : Point := ⟨185,helperName,0,NatDivGo.helperType,.definition helperValue⟩
+
+
+example : NatDec.ltApp = NatOrderUnfold.ltApp := rfl
+
+structure Slots (G : Context) : Prop where
+  fuel : NatDivFuel.Slots G
+  below : NatAddGo.BelowFacts G
+  recf : NatAddGo.RecFacts G
+  pprod : WitnessPProd.Slots G
+  matcher : G.1.constType 184 1 NatDivMatch.matchType 0
+  fuelLemma : G.1.constType 189 0 NatDivFuel.declType 0
+  cond : G.1.constType 166 1 (DiteWitness.diteType 155) 0
+  notTy : G.1.constType 155 0 (.pi P P) 0
+  succAdd : ∀ i : Nat, Core.DefEq G.1 G.2 (.app S (.fvar i N)) (add (.fvar i N) oneTerm) true
+
+private theorem typeNat (G : Context) (i : Nat) : Core.Check G.1 G.2 (.fvar i N) N :=
+  baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+
+local macro "levelsAtOne" : tactic => `(tactic|
+  repeat' first
+  | exact .linsts_skip _ _ rfl rfl
+  | exact .lget_last [] _ _ rfl
+  | exact .lmax_same _
+  | exact .linstls_skip _ _ rfl
+  | apply LInstS.linsts_pi <;> try rfl
+  | apply LInstS.linsts_app <;> try rfl
+  | apply LInstS.linsts_sort <;> try rfl
+  | apply LInstLS.linstls_param
+  | apply LInstLS.linstls_max <;> first | rfl | decide | skip)
+
+private abbrev belowType := Expr.pi (.pi N (.sort L)) (.pi N (.sort L))
+
+private theorem belowLevels : LInstS NatAddBelow.declType [L] belowType := by
+  unfold NatAddBelow.declType NatAddBelow.motiveTy NatAddBelow.carrier NatAddBelow.resultLevel belowType
+  levelsAtOne
+
+theorem typeMot {G : Context} (s : Slots G) : Core.Check G.1 G.2 mot (.pi N (.sort L)) := by
+  have ty := NatDec.typeLt s.fuel.order (typeNat G 1) (typeNat G 0) rfl rfl
+  have j := piAt (Γ := G) (d := 2) ty (checkN s.fuel.nat) (.limax_zero_l _) (by decide) (by decide) rfl rfl
+  have k := piAt (Γ := G) (d := 1) (checkN s.fuel.nat) j (.limax_same _) (by decide) (by decide) rfl rfl
+  exact lamCheck (Γ := G) (d := 0) (D := N) (b := NatDivGo.result (.bvar 1)) (checkN s.fuel.nat) k
+    (by decide) ⟨rfl,rfl⟩ True.intro (by decide)
+
+theorem typeBl {G : Context} (s : Slots G) {k : Expr} (hk : Core.Check G.1 G.2 k N) (cl : k.lbr = 0) :
+    Core.Check G.1 G.2 (bl k) (.sort L) := by
+  have hc : Core.Check G.1 G.2 (.const 10 [L]) belowType :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.below.declared belowLevels ⟨rfl,rfl⟩)
+  have h := appCheck (Γ := G) (B := .pi N (.sort L)) hc (typeMot s) rfl (by decide) ⟨rfl,rfl⟩
+  exact appCheck (Γ := G) (B := .sort L) h hk cl (by decide)
+    ⟨by change max 0 k.lbr = 0; simp [cl],rfl⟩
+
+theorem formed {G : Context} (s : Slots G) : HasSort G NatDivGo.helperType L := by
+  have pos := NatDec.typeLt s.fuel.order s.fuel.zero (typeNat G 0) rfl rfl
+  have lt5 := NatDec.typeLt s.fuel.order (typeNat G 4) (typeNat G 2) rfl rfl
+  have p5 := piAt (Γ := G) (d := 5) lt5 (checkN s.fuel.nat) (.limax_zero_l _) (by decide) (by decide) rfl rfl
+  have p4 := piAt (Γ := G) (d := 4) (checkN s.fuel.nat) p5 (.limax_same _) (by decide) (by decide) rfl rfl
+  have p3 := piAt (Γ := G) (d := 3) (typeBl s (typeNat G 2) rfl) p4 (.limax_same _) (by decide) (by decide) rfl rfl
+  have p2 := piAt (Γ := G) (d := 2) (checkN s.fuel.nat) p3 (.limax_same _) (by decide) (by decide) rfl rfl
+  have p1 := piAt (Γ := G) (d := 1) pos p2 (.limax_zero_l _) (by decide) (by decide) rfl rfl
+  exact ⟨_,piAt (Γ := G) (d := 0) (checkN s.fuel.nat) p1 (.limax_same _) (by decide) (by decide) rfl rfl,.inl rfl⟩
+
+end VLean.TermAdmission.NatDivHelper
