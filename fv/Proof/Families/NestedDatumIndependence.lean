@@ -1,4 +1,5 @@
-import Proof.Families.NestedGeneratedRule
+import Proof.Families.NestedErasure
+import ConLeche.Model.Inductives.GenRuleSyn
 
 /-!
 # Datum independence of the generated recursor family

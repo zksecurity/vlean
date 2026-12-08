@@ -1,4 +1,4 @@
-import Proof.Families.NestedPublicBridge
+import Proof.Families.NestedPublicRecords
 import Proof.TermAdmission.PublicNestedModel
 import ConLeche.Model.IndTier
 import ConLeche.Verify.Inductives.BlockShapeInv
