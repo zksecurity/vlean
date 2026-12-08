@@ -39,7 +39,7 @@ theorem newFamily {prior : List Declaration} {b : Block} (ok :
 scoped macro "witnessFamily" r:ident step:term : tactic => `(tactic|
   exact .family $r (freshFamily $r (by decide)) (newFamily (by decide)) (fun _ _ _ => by decide) $step)
 scoped macro "witnessPoint" r:ident step:term : tactic => `(tactic|
-  exact .point $r (freshName (by decide)) ($step (freshIndex $r (by decide)) (fun _ => by decide)))
+  exact .point $r (freshName (by decide)) ($step (freshIndex $r (by decide)) (by decide)))
 
 scoped macro "readWitnessOut" : tactic => `(tactic|
   (let a := NatWitnessOutParam.publishedSlots NatDivDeciderPrefix.decLtContext
