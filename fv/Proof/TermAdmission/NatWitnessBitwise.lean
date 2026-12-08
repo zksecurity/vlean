@@ -93,6 +93,9 @@ def unaryValue : Expr := .lam opT (Example.bind 0 0 (fixCall (worker op)))
 theorem typeIdentity : unaryType = dumpUnaryType := rfl
 theorem valueIdentity : unaryValue = dumpUnaryValue := rfl
 
+def minorInferT : Expr :=
+  .pi N (Example.bind 1 0 (.pi N (Example.bind 2 0 (.pi (ihTy xl yl) (Example.bind 3 0 N)))))
+
 /-! ## Typing the branch -/
 
 structure Slots (G : Context) : Prop where
@@ -313,6 +316,16 @@ theorem ihSort (s : Slots G) : Core.Check G.1 G.2 (ihTy xl yl) (.sort L) := by
     (.limax_zero_l _) (by decide) (by decide) rfl rfl
   exact piAt (Γ := G) (d := 5) (A := pairs) (NatWitnessPSigmaNat.typePairs s.base.fix.pairs) c (.limax_same _)
     (by decide) (by decide) rfl rfl
+
+theorem minorChecked (s : Slots G) : Core.Check G.1 G.2 (minorE op) minorInferT := by
+  have b := typeBranch s
+  have l3 := lamBind (G := G) (d := 3) (D := ihTy xl yl) (e := branch op xl yl ihl) (T := N) (ihSort s) b (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,xl,yl,ihl,hxl,ihTy,pairs,pair,inv,size,N,apps,NatWitnessFixTypes.inv,NatWitnessFixTypes.order,NatWitnessPSigmaNat.fibers,NatWitnessPSigmaNat.pairs,NatWitnessPSigmaNat.pair,NatWitnessPairFix.size,NatWitnessPairFix.M,NatWitnessPairFix.pick,NatWitnessPSigmaNat.cases,Expr.fvb,Expr.lbr,branch,lets,lam,NatDec.ltApp]) (by simp [agrees,Example.bind,xl,yl,ihl,hxl,ihTy,pairs,pair,inv,size,N,apps,NatWitnessFixTypes.inv,NatWitnessFixTypes.order,NatWitnessPSigmaNat.fibers,NatWitnessPSigmaNat.pairs,NatWitnessPSigmaNat.pair,NatWitnessPairFix.size,NatWitnessPairFix.M,NatWitnessPairFix.pick,NatWitnessPSigmaNat.cases,Expr.fvb,Expr.lbr,branch,lets,lam,NatDec.ltApp]) rfl
+  have l2 := lamBind (G := G) (d := 2) (D := N) (e := .lam (ihTy xl yl) (Example.bind 3 0 (branch op xl yl ihl)))
+    (T := .pi (ihTy xl yl) (Example.bind 3 0 N)) (checkN s.base.fix.pairs.nat) l3 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,xl,yl,ihl,hxl,ihTy,pairs,pair,inv,size,N,apps,NatWitnessFixTypes.inv,NatWitnessFixTypes.order,NatWitnessPSigmaNat.fibers,NatWitnessPSigmaNat.pairs,NatWitnessPSigmaNat.pair,NatWitnessPairFix.size,NatWitnessPairFix.M,NatWitnessPairFix.pick,NatWitnessPSigmaNat.cases,Expr.fvb,Expr.lbr,branch,lets,lam,NatDec.ltApp]) (by simp [agrees,Example.bind,xl,yl,ihl,hxl,ihTy,pairs,pair,inv,size,N,apps,NatWitnessFixTypes.inv,NatWitnessFixTypes.order,NatWitnessPSigmaNat.fibers,NatWitnessPSigmaNat.pairs,NatWitnessPSigmaNat.pair,NatWitnessPairFix.size,NatWitnessPairFix.M,NatWitnessPairFix.pick,NatWitnessPSigmaNat.cases,Expr.fvb,Expr.lbr,branch,lets,lam,NatDec.ltApp]) rfl
+  have l1 := lamBind (G := G) (d := 1) (D := N)
+    (e := .lam N (Example.bind 2 0 (.lam (ihTy xl yl) (Example.bind 3 0 (branch op xl yl ihl)))))
+    (T := .pi N (Example.bind 2 0 (.pi (ihTy xl yl) (Example.bind 3 0 N)))) (checkN s.base.fix.pairs.nat) l2 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,xl,yl,ihl,hxl,ihTy,pairs,pair,inv,size,N,apps,NatWitnessFixTypes.inv,NatWitnessFixTypes.order,NatWitnessPSigmaNat.fibers,NatWitnessPSigmaNat.pairs,NatWitnessPSigmaNat.pair,NatWitnessPairFix.size,NatWitnessPairFix.M,NatWitnessPairFix.pick,NatWitnessPSigmaNat.cases,Expr.fvb,Expr.lbr,branch,lets,lam,NatDec.ltApp]) (by simp [agrees,Example.bind,xl,yl,ihl,hxl,ihTy,pairs,pair,inv,size,N,apps,NatWitnessFixTypes.inv,NatWitnessFixTypes.order,NatWitnessPSigmaNat.fibers,NatWitnessPSigmaNat.pairs,NatWitnessPSigmaNat.pair,NatWitnessPairFix.size,NatWitnessPairFix.M,NatWitnessPairFix.pick,NatWitnessPSigmaNat.cases,Expr.fvb,Expr.lbr,branch,lets,lam,NatDec.ltApp]) rfl
+  exact l1
 
 end Typing
 
