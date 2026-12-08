@@ -19,13 +19,21 @@ def parse_log(text):
     typing = re.search(r"^  typing:(.*)$", text, re.M)
     generator = re.search(r"pubGen types equal: (\d+)/(\d+); literal-vs-walked datum diffs: (\d+)", text)
     rows = re.search(r"same-ctor \(row,class\) pairs: (\d+); literal match (\d+); con-leche match needing defeq (\d+); con-leche apart (\d+) \(of which unary fvar-vs-C\(fvar\) shape (\d+)\)", text)
+    selection = re.search(r"selection certificate (true|false); agrees with actual (true|false)", text)
+    key_pairs = re.search(r"certified key pairs: (\d+); match (\d+); apart (\d+); missing (\d+)", text)
+    term = re.search(r"finite term certificate (\d+)/(\d+)", text)
+    walked = re.search(r"walked generator: types (\d+)/(\d+); rules (\d+)/(\d+); generated types typed (\d+)/(\d+)", text)
     return {
         "checker": verdict.group(1) if verdict else None,
         "typing": {name: {"pass": int(passed), "total": int(total)}
                    for name, passed, total in re.findall(r"([\w+-]+) (\d+)/(\d+)", typing.group(1) if typing else "")},
         "generator": dict(zip(("equal", "total", "walked_differences"), map(int, generator.groups()))) if generator else None,
         "rows": dict(zip(("pairs", "literal_match", "conversion_match", "apart", "unary_shape"), map(int, rows.groups()))) if rows else None,
-        "diagnostic_complete": bool(verdict and typing and generator and rows),
+        "selection": {"certified": selection.group(1) == "true", "agrees": selection.group(2) == "true",
+                      **dict(zip(("pairs", "match", "apart", "missing"), map(int, key_pairs.groups())))} if selection and key_pairs else None,
+        "terms": dict(zip(("typed", "total"), map(int, term.groups()))) if term else None,
+        "walked": dict(zip(("types_equal", "types", "rules_equal", "rules", "types_typed", "types_total"), map(int, walked.groups()))) if walked else None,
+        "diagnostic_complete": bool((verdict and typing and generator and rows) or (selection and key_pairs) or (term and walked)),
     }
 
 
@@ -35,6 +43,7 @@ def main():
     parser.add_argument("--inventory", type=Path, default=Path(__file__).with_name("MathlibNestedInventory.json"))
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--phase", choices=("baseline", "selection", "terms"), default="baseline")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     result_path = args.output / "results.json"
@@ -51,7 +60,7 @@ def main():
             continue
         log = args.output / f"{block['ordinal']:02d}.log"
         started = time.monotonic()
-        process = subprocess.run([sys.executable, str(runner), root, str(log)],
+        process = subprocess.run([sys.executable, str(runner), root, str(log), "--phase", args.phase],
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=870)
         text = log.read_text() if log.exists() else ""
         item = {"root": root, "members": block["names"], "exit": process.returncode,

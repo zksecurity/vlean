@@ -307,3 +307,75 @@ suffice**. All three groups need new rule families. Removing roughly 54
 private `nested-*` rules may free more layout space; no packing claim is
 made before that layout is designed. The present certificate cannot be
 implemented merely by adding premises to the old private mutual check.
+
+
+## Finite key-selection component measurement
+
+The next run evaluates the proved producer
+`Proof/Families/NestedKeySelectionCertificate.lean:selectionCheck`, at
+inference fuel 4096 and apartness fuel 128. It uses no `targetClassMatch`,
+`isDefEq` or `whnf` call as its acceptance condition; its soundness theorem
+constructs `SelectsTable` from positive lookup, type, scope, level and
+rigid-head facts. The reference `classesNfs` call is used only to compare
+outputs after the certificate producer has run.
+
+This component passes **41/42** blocks. Across all blocks there are 496
+relevant row/class pairs: 445 certified matches, 45 certified apart pairs,
+and six missing certificates. Every successful component result has
+exactly the same selected rows as con-leche. `MathlibKeyDiagnostic.json`
+contains the per-block counts. This is a measurement of one actual finite
+certificate component, not the assembled public certificate.
+
+All six missing pairs are in the Cutsat mutual block. They compare keys
+containing `Prod Expr (Prod Int EqCnstr)` and `Prod FVarId UnsatProof`, in
+both directions, in Array and List classes. The apartness producer still
+requires literal typing of these parameter terms; nested Prod types need
+the same positive level equivalence already proved for the main typing
+judgment. The integration of level typing into these apartness leaves is
+in progress. No false conversion verdict is assumed to fill the gap.
+
+The selected-block proof now derives matching own rows from the finite
+root/seed walks. `NestedSelectedOwn.checkDecl_of_select_prefixWF` needs
+only the finite certificate, public reader equation, recursor pins and
+prior `EnvWF`. `NestedTypedBlock.checkDecl_of_typed_prefixWF` extends that
+proof to an arbitrary concrete positive typing and normalization judgment.
+
+## Lowering review follow-ups
+
+An independent read-only review of the relaxed design confirmed these
+remaining source-view obligations before the trusted draft can be wired:
+
+- Literal leaves must use authenticated prior-context Nat/String slots.
+  Numeric positional names cannot satisfy native-name `natLitStored` or
+  `strLitStored`. `NestedNativeLeaves.LiteralAt.translate` proves the
+  direct translation from existing address/type/support facts, using the
+  old model and keeping its support through the stage.
+- General definition entries need positive type/body bounds, definition
+  kind, non-operation/non-eliminator facts, and a same-provider
+  `constType`/`constValue` pair. `NestedGeneralSources` proves the target
+  lookup, specialized body correspondence and wrapper shape. The current
+  trusted source table still has only nullary aliases.
+- View-level `constsResolve` checks on constructor domains, projection
+  bodies and rule binders must become literal-aware positive resolution
+  or follow from the corresponding inference certificate. In particular,
+  native literal lookups cannot be evaluated in the numeric view.
+- If generated recursor types differ from stream types, generated rules
+  must be typed in a view containing the computed generated types, as
+  `classFeR` does. Both stream/generated types need their own typing and
+  finite conversion certificates. Stream rule comparison uses generated
+  recursors with their rules; publication still installs the stream
+  records.
+- Annotation-consuming iota readings need an authenticated positional
+  reading of the annotation roles and the inhabited second-argument
+  witness, or a separately measured exclusion. The current numeric-view
+  iota gate only covers the plain level-equality branch. This is a real
+  lowering obligation for the LCNF wrapper case.
+
+The current admission fragment also lacks a reserved `autoParam` record
+and excludes it from `Covered`; this is an existing prefix limitation,
+separate from public nested certificate completeness. It has been reported
+to the coordinator. No role column, protected authentication change,
+`Admits` change or coverage extension has been introduced for it.
+`scopeNestedName` preserves string suffixes, so the scoped
+`Lean.Syntax.missing` name remains the scoped former name followed by
+`.str "missing"`; that naming suffix is not itself a blocker.

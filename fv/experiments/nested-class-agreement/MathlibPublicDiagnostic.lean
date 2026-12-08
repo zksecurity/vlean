@@ -16,6 +16,9 @@ import Aesop.Script.UScriptToSScript
 import ConLeche.Kernel.CheckDecl
 import ConLeche.Kernel.Inductives.BlockTail
 import Proof.Families.NestedLevelCompare
+import Proof.Families.NestedKeySelectionCertificate
+import Proof.Families.NestedTermCertificate
+import Proof.Families.NestedWalkedGenerator
 namespace Scratch
 open Lean
 
@@ -239,6 +242,7 @@ open ConLeche
 structure Flags where
   lvl : Bool := false    -- sorts/const levels up to Level.isEquiv
   skel : Bool := false   -- proved comparison: equality, sort levels, and Pi telescopes
+  certified : Bool := false -- diagnostic trace using the concrete proved term leaves
   wrap : Bool := false   -- strip optParam/autoParam/outParam/semiOutParam heads
   beta : Bool := false
   zeta : Bool := false
@@ -283,11 +287,13 @@ def conv (fl : Flags) (env : Env) (d : Nat) (a b : ConLeche.Expr) : Bool :=
     match isDefEqCore .verified false env d a b with
     | .ok r => r
     | .error _ => false
+  else if fl.certified then VLean.FamilySoundness.NestedTermCertificate.cmpB env a b
   else if fl.skel then VLean.FamilySoundness.NestedLevelCompare.skelCheck a b
   else eqX fl a b
 
 def toPi (fl : Flags) (env : Env) (d : Nat) (t : ConLeche.Expr) : ConLeche.Expr :=
-  if fl.full then
+  if fl.certified then (VLean.FamilySoundness.NestedTermCertificate.headNorm env 4096 t).getD t
+  else if fl.full then
     match ConLeche.whnf .verified false env d t with
     | .ok r => r
     | .error _ => t
@@ -331,7 +337,10 @@ def litTyX (fl : Flags) (env : Env) : Nat → Nat → ConLeche.Expr → Except S
         litTyX fl env fuel d (b.instantiate1 v)
       else .error s!"LET node: {short (showE e) 200}"
     | .proj .. => .error "PROJ node"
-    | .lit .. => .error "LIT node"
+    | .lit (.natVal _) =>
+      if fl.certified && natLitStored env then pure (.const natName []) else .error "LIT node"
+    | .lit (.strVal _) =>
+      if fl.certified && strLitStored env then pure (.const stringName []) else .error "LIT node"
     | .bvar _ => .error "loose bvar"
 
 end Scratch
@@ -771,6 +780,99 @@ def Scratch.summary (lenv : Lean.Environment) (root : Lean.Name) : IO Unit := do
   IO.println s!"  same-ctor (row,class) pairs: {tot}; literal match {litOk}; con-leche match needing defeq {posDefeq}; con-leche apart {apartCl} (of which unary fvar-vs-C(fvar) shape {rigid})"
 
 
+open ConLeche VLean.FamilySoundness.NestedKeySelectionCertificate in
+def Scratch.selectionSummary (lenv : Lean.Environment) (root : Lean.Name) : IO Unit := do
+  let (env, declaration) ← Scratch.prepare lenv root
+  let .indDecl block nP := declaration | throw (IO.userError "not an inductive block")
+  let ops := pureOps .verified
+  let .ok p0 := readBlock nP block | throw (IO.userError "readBlock failed")
+  let .ok ms := reduceMembers ops env p0.nP p0.members | throw (IO.userError "reduceMembers failed")
+  let .ok q := checkBlockPass ops env { p0 with members := ms } (blockIsRec p0)
+    | throw (IO.userError "checkBlockPass failed")
+  let p := q.p
+  let env₂ := consBlockCtors p.nP p.ctorGroups q.env₁
+  let formerTys := p.formers.map (·.type)
+  let certified := selectionCheck env₂ p formerTys 4096 128 q.tbl.toList q.cls
+  let actual := (classesNfs ops env₂ p formerTys q.tbl.toList q.cls).toOption
+  let rowsOf := fun (Ms : List TargetMajor) => Ms.map fun M =>
+    M.nfs.map fun e => (e.ctor, e.lvls, e.ds, e.ty)
+  IO.println s!"## {root}: selection certificate {certified.isSome}; agrees with actual {certified.isSome && certified.map rowsOf == actual.map rowsOf}"
+  let mut pairs := 0
+  let mut matched := 0
+  let mut apart := 0
+  let mut missing : List String := []
+  for M in q.cls do
+    for e in q.tbl.toList do
+      if M.ctors.any (·.1.name == e.ctor) then
+        pairs := pairs + 1
+        if keyMatchLiteralB env₂ p formerTys M e.lvls e.ds then
+          matched := matched + 1
+        else if keyApartB env₂ p formerTys M 4096 128 e.lvls e.ds then
+          apart := apart + 1
+        else
+          missing := missing ++ [s!"{e.ctor} / class {M.ind}: {M.ds.map Scratch.showE} versus {e.ds.map Scratch.showE}"]
+  IO.println s!"  certified key pairs: {pairs}; match {matched}; apart {apart}; missing {missing.length}"
+  for line in missing.take 4 do IO.println s!"   {line}"
+
+open ConLeche VLean.FamilySoundness.NestedTermCertificate
+  VLean.FamilySoundness.NestedWalkedGenerator in
+def Scratch.termSummary (lenv : Lean.Environment) (root : Lean.Name) : IO Unit := do
+  let (env, declaration) ← Scratch.prepare lenv root
+  let .indDecl block nP := declaration | throw (IO.userError "not an inductive block")
+  let ops := pureOps .verified
+  let .ok p0 := readBlock nP block | throw (IO.userError "readBlock failed")
+  let .ok ms := reduceMembers ops env p0.nP p0.members | throw (IO.userError "reduceMembers failed")
+  let .ok q := checkBlockPass ops env { p0 with members := ms } (blockIsRec p0)
+    | throw (IO.userError "checkBlockPass failed")
+  let p := q.p
+  let envF := q.env₁
+  let envC := consBlockCtors p.nP p.ctorGroups envF
+  let .ok Ms := classesNfs ops envC p (p.formers.map (·.type)) q.tbl.toList q.cls
+    | throw (IO.userError "classesNfs failed")
+  let some data := walkedData Ms | throw (IO.userError "walked data missing")
+  let some g := pubGenWithData (mkFEnv envC) p q.params q.rd data
+    | throw (IO.userError "walked public generator missing")
+  let cvGs := (p.recs.zip q.rd.recCls).map fun (rc, c) =>
+    { rc.cvR with type := (classGenRecTy g c).getD rc.cvR.type }
+  let envR := (classFeR p g.cls cvGs q.rd.recCls (mkFEnv envC)).env
+  let items : List (String × Env × Nat × Expr × Bool) :=
+    (p.formers.map fun cv => (s!"{cv.name} former", env, 0, cv.type, true)) ++
+    (p.members.flatMap fun m => m.ctors.map fun (cv, _) => (s!"{cv.name} constructor", envF, 0, cv.type, true)) ++
+    (p.recs.flatMap fun rc => (s!"{rc.cvR.name} recursor", envC, 0, rc.cvR.type, true) ::
+      rc.rules.map fun rule => (s!"{rc.cvR.name} rule for {rule.ctor}", envR, 0, rule.rhs, false)) ++
+    ((q.cls.filter (·.member.isNone)).map fun M =>
+      (s!"{M.ind} key", envF, p.nP, Expr.mkAppN (.const M.ind M.lvls) M.ds, false))
+  let mut typed := 0
+  let mut missing : List String := []
+  for (label, stage, depth, expression, isType) in items do
+    match termType stage 4096 depth expression with
+    | some inferred =>
+      let good := !isType || (match inferred with | .sort _ => true | _ => false)
+      if good then typed := typed + 1
+      else missing := missing ++ [s!"{label}: inferred result is not a literal sort"]
+    | none =>
+      let trace := match Scratch.litTyX {certified := true, zeta := true} stage 4096 depth expression with
+        | .error message => message
+        | .ok _ => "certificate producer rejected; diagnostic trace found no typing mismatch"
+      missing := missing ++ [s!"{label}: {trace}"]
+  let mut genTypes := 0
+  let mut genTyped := 0
+  let mut genRules := 0
+  let mut ruleTotal := 0
+  for (rc, c) in p.recs.zip q.rd.recCls do
+    if classGenRecTy g c == some rc.cvR.type then genTypes := genTypes + 1
+    if (termType envC 4096 0 ((classGenRecTy g c).getD rc.cvR.type)).isSome then
+      genTyped := genTyped + 1
+    for (rule, j) in rc.rules.zipIdx do
+      ruleTotal := ruleTotal + 1
+      if let some x := (g.ctors.getD c [])[j]? then
+        if x.cv.name == rule.ctor &&
+            classGenRule g (classRecOf q.rd.recCls cvGs) (rc.cvR.levelParams.map .param) c x == some rule.rhs then
+          genRules := genRules + 1
+  IO.println s!"## {root}: finite term certificate {typed}/{items.length}"
+  IO.println s!"  walked generator: types {genTypes}/{p.recs.length}; rules {genRules}/{ruleTotal}; generated types typed {genTyped}/{p.recs.length}"
+  for line in missing.take 5 do IO.println s!"   {line}"
+
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let lenv ← getEnv
@@ -778,4 +880,8 @@ open Lean Elab Command in
     | throwError "set VLEAN_NESTED_DIAGNOSTIC_TARGET to an inventoried name"
   let some (root, _) := lenv.constants.toList.find? (fun entry => entry.1.toString == rootText)
     | throwError "target {rootText} was not imported"
-  Scratch.summary lenv root
+  if (← IO.getEnv "VLEAN_NESTED_DIAGNOSTIC_PHASE") == some "selection" then
+    Scratch.selectionSummary lenv root
+  else if (← IO.getEnv "VLEAN_NESTED_DIAGNOSTIC_PHASE") == some "terms" then
+    Scratch.termSummary lenv root
+  else Scratch.summary lenv root
