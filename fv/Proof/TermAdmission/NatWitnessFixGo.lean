@@ -299,6 +299,49 @@ theorem inferConv : Core.DefEq G.1 G.2 inferT goType false := by
   exact redToPi (e := .app motF nl) (a := Tl) (b := .pi (ltApp (.app fl (.bvar 0)) nl) (.app Ml (.bvar 1)))
     (Recursive.betaChainRow (k := 0) rfl rfl) (by decide) (by decide)
 
+theorem goFormed (s : Slots G) : ∃ k, HasSort G goType k := by
+  have lt := NatDec.typeLt s.basis.order (fApp (fvarT 5) rfl) (fvarN 4) rfl rfl
+  have c6 := piAt (Γ := G) (d := 6) (A := ltApp (.app fl (.fvar 5 Tl)) (.fvar 4 N)) (B := .app Ml (.fvar 5 Tl))
+    lt (mApp (fvarT 5) rfl) (.limax_zero_l _) (by decide) (by decide) rfl rfl
+  have c5 := piAt (Γ := G) (d := 5) (A := Tl) tT c6 (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have c4 := piAt (Γ := G) (d := 4) (A := N) (checkN s.basis.nat) c5 (.limax_one_l _ rfl) (by decide) (by decide) rfl rfl
+  have c3 := piAt (Γ := G) (d := 3) (A := worker u0 Tl Ml fl) (workerSort s) c4 (by familyImaxFact)
+    (by decide) (by decide) rfl rfl
+  have c2 := piAt (Γ := G) (d := 2) (A := measure Tl) (measureSort s) c3 (by familyImaxFact)
+    (by decide) (by decide) rfl rfl
+  have c1 := piAt (Γ := G) (d := 1) (A := result Tl u1) resultSort c2 (by familyImaxFact)
+    (by decide) (by decide) rfl rfl
+  exact ⟨_,_,piAt (Γ := G) (d := 0) (A := .sort u0) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) c1 (by familyImaxFact)
+    (by decide) (by decide) rfl rfl,.inl rfl⟩
+
 end Typing
+
+theorem goClosedType : Closed 2 goType := ⟨rfl,rfl,by decide⟩
+theorem goClosedValue : Closed 2 goValue := ⟨rfl,rfl,by decide⟩
+
+theorem goStep {G : Context} {auth : Point → Prop} (s : Slots G) (fresh : Fresh G 242) (authentic : auth goPoint) :
+    PointStep auth G goPoint (publishPoint G goPoint) := by
+  obtain ⟨k,hk⟩ := goFormed s
+  refine .admit fresh authentic goClosedType k hk ?_ (fun _ h => nomatch h)
+  intro v h
+  obtain rfl := Option.some.inj h
+  exact ⟨goClosedValue,inferT,valueChecked s,.inr inferConv⟩
+
+private def hist : Reserved.History := fun i =>
+  match i with
+  | 0 => some ConLeche.natName
+  | 1 => some ConLeche.natZeroName
+  | 2 => some ConLeche.natSuccName
+  | 3 => some (ConLeche.natName.str "rec")
+  | 79 => some (.str (.str .anonymous "LT") "lt")
+  | 80 => some (.str .anonymous "instLTNat")
+  | 156 => some (.str (.str .anonymous "False") "elim")
+  | 234 => some (.str .anonymous "InvImage")
+  | 236 => some NatWitnessFixProofs.zeroKey
+  | 238 => some NatWitnessFixProofs.stepKey
+  | _ => none
+
+set_option maxRecDepth 100000 in
+theorem authenticated : Reserved.pointMatches hist goPoint = true := by decide
 
 end VLean.TermAdmission.NatWitnessFixGo
