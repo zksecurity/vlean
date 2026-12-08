@@ -680,3 +680,16 @@ syntactic `∀` for `pi`, with β/ζ for `hole`/`frameHole` and the definition c
 leaves, discards none of the 42. Frame holes of nested classes lie beyond the hole range tested, so
 the evidence for an unfolding inside a frame is the absence of member and container mentions in the
 example inputs, not a range test.
+
+This restriction is now explicit at `NestedPublicPositiveWalk.WalkAt.cont.literal`
+(`e.getAppFn = .const c us`) and `.pi.literal` (`e = .forallE a b`),
+including copied frame fields. The two hole rules retain head beta/let
+normalization. `NestedPositiveWalkControls.walk_visible` proves that a
+field classified as nested has a syntactic Pi or a literal container
+head with a positive `nestContainer` reading. Its `beta_no_nested`,
+`zeta_no_nested` and `definition_no_nested` theorems reject the three
+hidden-container field shapes at every walk fuel. They are component
+rejections; the final certificate census must retain the corresponding
+controls as expected rejections. These are syntax/lookup clauses in the
+existing expression and walk table group, with no additional child table
+or conversion judgment.
