@@ -882,3 +882,22 @@ factory run must use the publication fold's facts and report prerequisite
 authentication separately. In particular, the publication-fold census found
 seven constructor types with string literals that the earlier name-derived
 basis had hidden; the new reserved records must close that gap before activation.
+
+## Repository nested exports through the full factory
+
+`ExportFullFoldPilot.lean` reads a lean4export file with con-leche's parser, folds its declarations into the
+context facts (`foldFactsTab`), authenticates every protected record, and runs the full certificate factory on
+each nested declaration against the history before it. Recursor records are put in public order first (the
+export lists `T.rec_1` before `T.rec`). `RepositoryNestedFullFold.txt` records the run: 18 of the 20 nested
+blocks of `NestedAdmission.ndjson` and all 8 nested blocks of the five related exports produce a full
+certificate. Prefix term typing stays pending.
+
+Two repository cases are rejected at the root walk (`rootCertB`), though the kernel accepts them:
+`NestedAxiom` (`Prod Element NestedAxiom` with `axiom Element`) and `LetRose` (`children : let T := List LetRose; T`).
+The same shape with `Element` an inductive family is accepted, so an outside class parameter headed by an
+axiom constant is what rejects the first. The second reads the `let` at the head of the field.
+
+Controls: the protected-name presentation `Nat` with a surplus auxiliary class is rejected (guard and
+builder); a container `C` hiding `List` behind a β-redex, a `let` or a stored definition, with `T` nested
+through `C T`, is rejected at the root walk in all three forms, as the kernel does, and the plain form is
+accepted.

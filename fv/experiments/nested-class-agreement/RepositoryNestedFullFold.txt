@@ -1,0 +1,75 @@
+HARNESS ExportFullFoldPilot.lean (history fold of the export prefix; prefix Admits and term typing PENDING)
+## tests/lean/NestedAdmission.ndjson
+FILE tests/lean/NestedAdmission.ndjson: declarations 41; decoded 41; undecodable []; nested targets 20
+TARGET Rose RESULT PASS full certificate produced in 164 ms; classes 2; data 4; types 2; rules 4; prefix Admits and term typing PENDING
+TARGET ArrayRose RESULT PASS full certificate produced in 167 ms; classes 3; data 4; types 3; rules 4; prefix Admits and term typing PENDING
+TARGET Layers RESULT PASS full certificate produced in 232 ms; classes 3; data 5; types 3; rules 5; prefix Admits and term typing PENDING
+TARGET Repeated RESULT PASS full certificate produced in 84 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+TARGET RankedRose RESULT PASS full certificate produced in 103 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+TARGET LeftNested RESULT PASS full certificate produced in 459 ms; classes 5; data 7; types 5; rules 7; prefix Admits and term typing PENDING
+TARGET ReflexiveRose RESULT PASS full certificate produced in 96 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+TARGET NestedProp RESULT PASS full certificate produced in 73 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET TwoParameters RESULT PASS full certificate produced in 149 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET NestedAxiom RESULT FAIL witness builder rejected (36 ms)
+TARGET LevelZero RESULT PASS full certificate produced in 120 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET LevelSame RESULT PASS full certificate produced in 135 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET LevelUnit RESULT PASS full certificate produced in 134 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET LevelAbsorb RESULT PASS full certificate produced in 155 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET LevelOffset RESULT PASS full certificate produced in 169 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET LevelZeroMax RESULT PASS full certificate produced in 154 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET LevelZeroRight RESULT PASS full certificate produced in 150 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET SiteRose RESULT PASS full certificate produced in 306 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+TARGET LetRose RESULT FAIL witness builder rejected (118 ms)
+TARGET SpecialRose RESULT PASS full certificate produced in 262 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+SUMMARY tests/lean/NestedAdmission.ndjson: 18/20 nested targets passed (targets 0..20)
+## NestedAdmission targets with the failing stage (rerun with diagnostics)
+TARGET NestedAxiom RESULT FAIL witness builder rejected (37 ms): root walk (rootCertB) rejects; classes 2
+TARGET LetRose RESULT FAIL witness builder rejected (132 ms): root walk (rootCertB) rejects; classes 2
+## related exports
+=== NestedConstructorNames
+FILE tests/lean/NestedConstructorNames.ndjson: declarations 2; decoded 2; undecodable []; nested targets 1
+TARGET T RESULT PASS full certificate produced in 49 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+SUMMARY tests/lean/NestedConstructorNames.ndjson: 1/1 nested targets passed (targets 0..1)
+=== NestedNames
+FILE tests/lean/NestedNames.ndjson: declarations 4; decoded 4; undecodable []; nested targets 0
+SUMMARY tests/lean/NestedNames.ndjson: 0/0 nested targets passed (targets 0..0)
+=== NestedShadowCapture
+FILE tests/lean/NestedShadowCapture.ndjson: declarations 11; decoded 11; undecodable []; nested targets 2
+TARGET CapT RESULT PASS full certificate produced in 69 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+TARGET CapT2 RESULT PASS full certificate produced in 48 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+SUMMARY tests/lean/NestedShadowCapture.ndjson: 2/2 nested targets passed (targets 0..2)
+=== NestedSharedFamily
+FILE tests/lean/NestedSharedFamily.ndjson: declarations 3; decoded 3; undecodable []; nested targets 2
+TARGET ShT1 RESULT PASS full certificate produced in 61 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+TARGET ShT2 RESULT PASS full certificate produced in 57 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+SUMMARY tests/lean/NestedSharedFamily.ndjson: 2/2 nested targets passed (targets 0..2)
+=== NestedTwins
+FILE tests/lean/NestedTwins.ndjson: declarations 6; decoded 6; undecodable []; nested targets 5
+TARGET Rose RESULT PASS full certificate produced in 122 ms; classes 2; data 4; types 2; rules 4; prefix Admits and term typing PENDING
+TARGET TwinA RESULT PASS full certificate produced in 78 ms; classes 2; data 4; types 2; rules 4; prefix Admits and term typing PENDING
+TARGET TwinB RESULT PASS full certificate produced in 75 ms; classes 2; data 4; types 2; rules 4; prefix Admits and term typing PENDING
+TARGET Outer RESULT PASS full certificate produced in 71 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+TARGET UsesRose RESULT PASS full certificate produced in 251 ms; classes 3; data 5; types 3; rules 5; prefix Admits and term typing PENDING
+SUMMARY tests/lean/NestedTwins.ndjson: 5/5 nested targets passed (targets 0..5)
+## controls
+CONTROL axiomElem: kernel ACCEPT; prefix declarations 2; undecodable []; nested targets 1
+TARGET KernelPilot.NA RESULT FAIL witness builder rejected (4 ms): root walk (rootCertB) rejects; classes 2
+CONTROL axiomElem OUTCOME REJECTED (kernel ACCEPT)
+CONTROL familyElem: kernel ACCEPT; prefix declarations 2; undecodable []; nested targets 1
+TARGET KernelPilot.NA RESULT PASS full certificate produced in 50 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+CONTROL familyElem OUTCOME ACCEPTED (kernel ACCEPT)
+CONTROL plain: kernel on T ACCEPT; prefix declarations 2; undecodable []; nested targets 1
+TARGET KernelPilot.T RESULT PASS full certificate produced in 124 ms; classes 3; data 4; types 3; rules 4; prefix Admits and term typing PENDING
+CONTROL plain OUTCOME ACCEPTED (kernel ACCEPT)
+CONTROL beta: kernel on T REJECT; prefix declarations 2; undecodable []; nested targets 1
+TARGET KernelPilot.T RESULT FAIL witness builder rejected (9 ms): root walk (rootCertB) rejects; classes 3
+CONTROL beta OUTCOME REJECTED (kernel REJECT)
+CONTROL zeta: kernel on T REJECT; prefix declarations 2; undecodable []; nested targets 1
+TARGET KernelPilot.T RESULT FAIL witness builder rejected (8 ms): root walk (rootCertB) rejects; classes 3
+CONTROL zeta OUTCOME REJECTED (kernel REJECT)
+CONTROL delta: kernel on T REJECT; prefix declarations 3; undecodable []; nested targets 1
+TARGET KernelPilot.T RESULT FAIL witness builder rejected (10 ms): root walk (rootCertB) rejects; classes 3
+CONTROL delta OUTCOME REJECTED (kernel REJECT)
+CONTROL natSurplus: prefix declarations 2; undecodable []; nested targets 1
+TARGET Nat RESULT FAIL witness builder rejected (0 ms): classRead rejects
+CONTROL natSurplus OUTCOME REJECTED
