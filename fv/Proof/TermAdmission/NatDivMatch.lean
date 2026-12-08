@@ -664,6 +664,31 @@ theorem checkBody (m : Refute tr bq G) :
     (redMot1 (t := .pi (ltApp y0 xx) (.app (.app Mf xx) (.bvar 0))) rfl rfl) chh (fun h => (h rfl).elim) rfl
     (by decide) ⟨by decide,by decide⟩
 
+
+def unlam : Expr → Expr | .lam _ b => b | e => e
+def undom : Expr → Expr | .lam a _ => a | e => e
+def unpi : Expr → Expr | .pi _ b => b | e => e
+def undpi : Expr → Expr | .pi a _ => a | e => e
+
+def V1 : Expr := plug [.fvar 0 (undom matchValue)] 0 (unlam matchValue)
+def V2 : Expr := plug [.fvar 1 (undom V1)] 0 (unlam V1)
+def V3 : Expr := plug [.fvar 2 (undom V2)] 0 (unlam V2)
+def V4 : Expr := plug [.fvar 3 (undom V3)] 0 (unlam V3)
+def V5 : Expr := plug [.fvar 4 (undom V4)] 0 (unlam V4)
+def W1 : Expr := plug [.fvar 0 (undpi matchType)] 0 (unpi matchType)
+def W2 : Expr := plug [.fvar 1 (undpi W1)] 0 (unpi W1)
+def W3 : Expr := plug [.fvar 2 (undpi W2)] 0 (unpi W2)
+def W4 : Expr := plug [.fvar 3 (undpi W3)] 0 (unpi W3)
+def W5 : Expr := plug [.fvar 4 (undpi W4)] 0 (unpi W4)
+
+example : undom matchValue = N := rfl
+example : undom V1 = MT := rfl
+example : undom V2 = N := rfl
+example : undom V3 = ltApp y0 xx := rfl
+example : undom V4 = AT := rfl
+example : V5 = .app (casesE caseMotiveP xx zeroCaseP succCaseP) hh := rfl
+example : W5 = .app (.app Mf xx) hh := rfl
+
 end Typing
 
 end VLean.TermAdmission.NatDivMatch
