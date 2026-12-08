@@ -239,4 +239,78 @@ theorem bneStep {G : Context} {auth : Point → Prop} (s : BneSlots G) (fresh : 
   obtain rfl := Option.some.inj h
   exact ⟨⟨rfl,rfl,by decide⟩,_,bneChecked s,.inl rfl⟩
 
+/-! ## `Nat.xor` -/
+
+/-- Level parameter zero instantiated at zero. -/
+def lvZ : Level → Level
+  | .zero => .zero
+  | .succ a => .succ (lvZ a)
+  | .max a b => .max (lvZ a) (lvZ b)
+  | .imax a b => .imax (lvZ a) (lvZ b)
+  | .param 0 => .zero
+  | .param i => .param i
+
+def instZ : Expr → Expr
+  | .sort l => .sort (lvZ l)
+  | .const c us => .const c (us.map lvZ)
+  | .app a b => .app (instZ a) (instZ b)
+  | .lam a b => .lam (instZ a) (instZ b)
+  | .pi a b => .pi (instZ a) (instZ b)
+  | .proj c i x => .proj c i (instZ x)
+  | e => e
+
+local macro "instLevelsZ" : tactic => `(tactic|
+  repeat' first
+  | exact .linsts_skip _ _ rfl rfl
+  | exact .lget_last [] _ _ rfl
+  | apply LInstS.linsts_pi <;> try rfl
+  | apply LInstS.linsts_app <;> try rfl
+  | apply LInstS.linsts_lam <;> try rfl
+  | apply LInstS.linsts_sort <;> try rfl
+  | exact .linsts_const _ _ _ _ rfl (.linstas_snoc [] [] _ _ _ (.linstas_nil _) (.linstls_param 0 _ _ (.lget_last [] _ _ rfl)))
+  | exact .linsts_const _ _ _ _ rfl (.linstas_snoc [] [] _ _ _ (.linstas_nil _) (.linstls_succ _ _ _ (.linstls_param 0 _ _ (.lget_last [] _ _ rfl))))
+  | apply LInstS.linsts_const <;> try rfl
+  | apply LInstLS.linstls_succ
+  | apply LInstLS.linstls_param)
+
+theorem bneLevelsZero : LInstS dumpBneType [.zero] (instZ dumpBneType) := by
+  unfold dumpBneType
+  instLevelsZ
+
+theorem instLevelsZero : LInstS dumpInstType [.zero] (instZ dumpInstType) := by
+  unfold dumpInstType
+  instLevelsZ
+
+def bitwiseType : Expr := .pi NatWitnessBitwise.opT (.pi N (.pi N N))
+
+structure XorSlots (G : Context) : Prop where
+  nat : NatAddWitnessCases.NatSlots G
+  bool : G.1.constType 15 0 (.sort Natural.L) 0
+  decBool : G.1.constType 195 0 (NatWitnessDecEqAlias.instanceType true) 0
+  inst : G.1.constType 264 1 dumpInstType 0
+  bne : G.1.constType 265 1 dumpBneType 0
+  bitwise : G.1.constType 252 0 bitwiseType 0
+
+section XorTyping
+variable {G : Context}
+
+def boolOp : Expr :=
+  apps (.const 265 [.zero]) [Bl,apps (.const 264 [.zero]) [Bl,.const 195 []]]
+
+theorem boolOpChecked (s : XorSlots G) : Core.Check G.1 G.2 boolOp NatWitnessBitwise.opT := by
+  have bool : Core.Check G.1 G.2 Bl (.sort Natural.L) := fixedConst s.bool rfl rfl rfl
+  have ci : Core.Check G.1 G.2 (.const 264 [.zero]) (instZ dumpInstType) :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.inst instLevelsZero ⟨rfl,rfl⟩)
+  have i1 := appCheck (Γ := G) (A := .sort Natural.L) (B := _) ci bool rfl (by decide) ⟨by decide,by decide⟩
+  have i2 := appCheck (Γ := G) (A := _) (B := _) i1 (fixedConst s.decBool rfl rfl rfl) rfl (by decide)
+    ⟨by decide,by decide⟩
+  have cb : Core.Check G.1 G.2 (.const 265 [.zero]) (instZ dumpBneType) :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.bne bneLevelsZero ⟨rfl,rfl⟩)
+  have b1 := appCheck (Γ := G) (A := .sort Natural.L) (B := _) cb bool rfl (by decide) ⟨by decide,by decide⟩
+  have b2 := appCheck (Γ := G) (A := _) (B := _) b1 i2 (by decide) (by decide)
+    ⟨by decide,by decide⟩
+  exact b2
+
+end XorTyping
+
 end VLean.TermAdmission.NatWitnessBEqOps
