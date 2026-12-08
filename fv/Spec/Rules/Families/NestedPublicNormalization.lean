@@ -60,12 +60,16 @@ inductive DefinitionPath (stage : Context) (ps : List ConLeche.Name) (view : Con
         (ConLeche.Expr.mkAppN (value.instantiateLevelParams cv.levelParams us) args) nf) :
       DefinitionPath stage ps view (n + 1) e nf
 
-/-- Walk normalization allows a bounded chain for ordinary field types.
-`RootSites` checks declared nested occurrence sites before this relation. -/
+/-- The circuit's explicit limit on stored-definition unfoldings. -/
+def normalizationLimit : Nat := 4096
+
+/-- A bounded normalization relation. The walk uses its definition-chain
+branch only for ordinary leaves; recursive leaves use `HeadNormalAt`.
+`RootSites` additionally checks declared occurrence sites before reduction. -/
 def NormalAt (stage : Context) (ps : List ConLeche.Name) (view : ConLeche.Env)
     (e nf : ConLeche.Expr) : Prop :=
   HeadNormalAt stage ps e nf ∨
-    ∃ n, n + 1 ≤ ConLeche.whnfLoopFuel ∧ DefinitionPath stage ps view n e nf
+    ∃ n, n ≤ normalizationLimit ∧ DefinitionPath stage ps view n e nf
 
 /-- A telescope ending in a sort, independently of its universe expression. -/
 def endsInSort : ConLeche.Expr → Bool
