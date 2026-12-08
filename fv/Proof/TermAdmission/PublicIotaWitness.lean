@@ -536,3 +536,65 @@ theorem publicIotaWitness (V : Type _) [ConLeche.SetTheory V] :
     · simpa [call,ch,lf,rt,recExpr,name,ConLeche.Expr.eval,ConLeche.Level.eval,recN,leftN,rightN,choiceN] using right
 
 end VLean.TermAdmission.PublicIotaWitness
+
+namespace VLean.TermAdmission.PublicIotaWitness
+open Core Core.Admission Core.Families CoreSoundness
+open Core.Families.Example
+
+/-- Both rules of the stored recursor are read by con-leche. -/
+theorem choiceRules_read (i : Nat) (rl : ConLeche.RecRule)
+    (hit : [(⟨leftN,0,.plain,rhsLeft⟩ : ConLeche.RecRule),⟨rightN,0,.plain,rhsRight⟩][i]? = some rl) :
+    ∃ e, ConLeche.iotaEqOf ⟨recN,[.num .anonymous 0],recType⟩ 3 3 i rl = some e := by
+  rcases i with _ | _ | i
+  · cases (Option.some.inj hit); exact ⟨_,iotaLeft⟩
+  · cases (Option.some.inj hit); exact ⟨_,iotaRight⟩
+  · simp at hit
+
+open ConLeche.SetTheory ConLeche.SetModel in
+/-- `publicIotaWitness` as the trusted recursor witness states it: no coverage conjunct, and both
+stored rules read by `iotaEqOf`. -/
+theorem recursorReadWitness (V : Type _) [ConLeche.SetTheory V] :
+    let name : ConLeche.Name := .str .anonymous "Choice"
+    let ch : ConLeche.Expr := .const name []
+    let lf : ConLeche.Expr := .const (name.str "left") []
+    let rt : ConLeche.Expr := .const (name.str "right") []
+    let recExpr : ConLeche.Expr := .const (name.str "rec") [.succ .zero]
+    let call (major : ConLeche.Expr) : ConLeche.Expr := .app (.app (.app (.app recExpr (.lam ch ch)) rt) lf) major
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (eqB choiceB : Families.Block),
+      h.declarations = [.family choiceB,.family eqB] ∧
+      let C (c : ConLeche.ConstantInfo) := c ∈ ConLeche.constantsOf (translate h.declarations)
+      ConLeche.DeclaresEq C ∧
+      (∃ caps, C (.indInfo ⟨name,[],.sort (.succ .zero)⟩ caps)) ∧
+      C (.ctorInfo ⟨name.str "left",[],ch⟩ 0 0 name) ∧
+      C (.ctorInfo ⟨name.str "right",[],ch⟩ 0 0 name) ∧
+      (∃ type k rules, rules.length = 2 ∧
+        C (.recInfo ⟨name.str "rec",[.num .anonymous 0],type⟩ 3 3 k rules) ∧
+        ∀ i rl, rules[i]? = some rl →
+          ∃ e, ConLeche.iotaEqOf ⟨name.str "rec",[.num .anonymous 0],type⟩ 3 3 i rl = some e) ∧
+      (∃ model, ConLeche.IsModel V model C) ∧
+      ∀ model, ConLeche.IsModel V model C →
+        ∀ φ, ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ lf ≠
+              ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ rt ∧
+            ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ (call lf) =
+              ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ rt ∧
+            ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ (call rt) =
+              ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ lf := by
+  intro name ch lf rt recExpr call
+  refine ⟨afterChoice,⟨history,reaches⟩,eqBlock,choiceBlock,rfl,declaresEq,?_,?_,?_,?_,
+    coveredSoundnessStandard V _ ⟨history,reaches⟩ covered standard,?_⟩
+  · exact ⟨_,List.mem_of_getElem? (i := 3) rfl⟩
+  · exact List.mem_of_getElem? (i := 4) rfl
+  · exact List.mem_of_getElem? (i := 5) rfl
+  · exact ⟨_,_,_,rfl,List.mem_of_getElem? (i := 6) rfl,choiceRules_read⟩
+  · intro model hm φ
+    obtain ⟨F,L,R⟩ := choiceFacts V hm
+    have ne := constructors_ne V hm
+    have left := recGen V hm 1 (model choiceN []) (model rightN []) (model leftN []) F R L 0 leftN rhsLeft
+      (model rightN []) (.inl ⟨rfl,rfl,rfl,rfl⟩) L
+    have right := recGen V hm 1 (model choiceN []) (model rightN []) (model leftN []) F R L 1 rightN rhsRight
+      (model leftN []) (.inr ⟨rfl,rfl,rfl,rfl⟩) R
+    refine ⟨by simpa [ch,lf,rt,ConLeche.Expr.eval,leftN,rightN,choiceN] using ne,?_,?_⟩
+    · simpa [call,ch,lf,rt,recExpr,name,ConLeche.Expr.eval,ConLeche.Level.eval,recN,leftN,rightN,choiceN] using left
+    · simpa [call,ch,lf,rt,recExpr,name,ConLeche.Expr.eval,ConLeche.Level.eval,recN,leftN,rightN,choiceN] using right
+
+end VLean.TermAdmission.PublicIotaWitness

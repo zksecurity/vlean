@@ -6,6 +6,7 @@ import Proof.TermAdmission.FalseWitness
 import Proof.TermAdmission.AutoParamCovered
 import Proof.TermAdmission.LibraryWitness
 import Proof.TermAdmission.PublicAxiomWitnesses
+import Proof.TermAdmission.PublicIotaWitness
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -109,5 +110,33 @@ theorem falseWitness (V : Type _) [ConLeche.SetTheory V] :
     declaresFalse,theoremRecord,definitionRecord,_⟩ := falseDeclarationWitness V
   exact ⟨Γ,h,b,m,thm,dfn,decls,members,name,type,ctors,thmValue,thmType,dfnValue,dfnType,standard,
     standardAxiomsOnly_hypothesis V standard,declaresFalse,theoremRecord,definitionRecord⟩
+
+theorem recursorWitness (V : Type _) [ConLeche.SetTheory V] :
+    let name : ConLeche.Name := .str .anonymous "Choice"
+    let ch : ConLeche.Expr := .const name []
+    let lf : ConLeche.Expr := .const (name.str "left") []
+    let rt : ConLeche.Expr := .const (name.str "right") []
+    let recExpr : ConLeche.Expr := .const (name.str "rec") [.succ .zero]
+    let call (major : ConLeche.Expr) : ConLeche.Expr := .app (.app (.app (.app recExpr (.lam ch ch)) rt) lf) major
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (eqB choiceB : Families.Block),
+      h.declarations = [.family choiceB,.family eqB] ∧
+      let C (c : ConLeche.ConstantInfo) := c ∈ ConLeche.constantsOf (translate h.declarations)
+      ConLeche.DeclaresEq C ∧
+      (∃ caps, C (.indInfo ⟨name,[],.sort (.succ .zero)⟩ caps)) ∧
+      C (.ctorInfo ⟨name.str "left",[],ch⟩ 0 0 name) ∧
+      C (.ctorInfo ⟨name.str "right",[],ch⟩ 0 0 name) ∧
+      (∃ type k rules, rules.length = 2 ∧
+        C (.recInfo ⟨name.str "rec",[.num .anonymous 0],type⟩ 3 3 k rules) ∧
+        ∀ i rl, rules[i]? = some rl →
+          ∃ e, ConLeche.iotaEqOf ⟨name.str "rec",[.num .anonymous 0],type⟩ 3 3 i rl = some e) ∧
+      (∃ model, ConLeche.IsModel V model C) ∧
+      ∀ model, ConLeche.IsModel V model C →
+        ∀ φ, ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ lf ≠
+              ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ rt ∧
+            ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ (call lf) =
+              ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ rt ∧
+            ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ (call rt) =
+              ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ lf :=
+  PublicIotaWitness.recursorReadWitness V
 
 end VLean.TermAdmission
