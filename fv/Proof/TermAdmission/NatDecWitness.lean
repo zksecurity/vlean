@@ -396,7 +396,7 @@ private theorem argEq (s : LtSlots bl G) :
   have lSx : (Expr.app S x0).lbr = 0 := rfl
   have redL := NatOrderUnfold.redLe s.leUnfold (x := .app S x0) (y := y1) lSx rfl
   have redR := baseFull (.red_trans _ _ _ (NatOrderUnfold.redLt s.ltUnfold (x := x0) (y := y1) rfl rfl)
-    (NatOrderUnfold.redNatLt s.natLtValue s.natLtType s.natLtClass s.natLtElim 0 1) ⟨rfl,rfl⟩)
+    (NatOrderUnfold.redNatLt s.natLtValue s.natLtType s.natLtClass s.natLtElim 0 (y := .fvar 1 N) rfl) ⟨rfl,rfl⟩)
   have tailEq : Core.DefEq G.1 G.2 (natLeApp (.app S x0) y1) (ltApp x0 y1) true :=
     baseFull (.defeq_symm _ _ true true
       (baseFull (.defeq_red _ _ _ true true false redR (fun h => nomatch h) (fun _ => rfl)

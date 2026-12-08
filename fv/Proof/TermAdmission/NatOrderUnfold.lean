@@ -136,12 +136,10 @@ def natLeApp' (x y : Expr) : Expr := natLeApp x y
 
 /-- `Nat.lt a b` unfolds to `Nat.le (a+1) b`. -/
 theorem redNatLt (nl : G.1.constValue 70 NatLt.ltValue 0) (nt : G.1.constType 70 0 NatLt.ltType 0)
-    (cl : G.1.natOpClass 70 = 0) (el : G.1.eliminator 70 = false) (a b : Nat) :
-    Core.Red G.1 G.2 (natLtApp (.fvar a N) (.fvar b N)) (natLeApp (.app S (.fvar a N)) (.fvar b N)) := by
+    (cl : G.1.natOpClass 70 = 0) (el : G.1.eliminator 70 = false) (a : Nat) {y : Expr} (ly : y.lbr = 0) :
+    Core.Red G.1 G.2 (natLtApp (.fvar a N) y) (natLeApp (.app S (.fvar a N)) y) := by
   let x := Expr.fvar a N
-  let y := Expr.fvar b N
   have lx : x.lbr = 0 := rfl
-  have ly : y.lbr = 0 := rfl
   have delta : Core.Red G.1 G.2 (.const 70 []) NatLt.ltValue :=
     baseFull (.red_delta _ _ 0 _ _ _ _ rfl cl el nl nt (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)
   have a1 := baseFull (.red_app _ _ x delta ⟨by simp [Expr.lbr,lx,NatLt.ltValue,N,Core.Families.Example.Natural.N],by simp [Expr.lbr,lx,NatLt.ltValue,NatLeFamily.leAt,NatLeFamily.F,S,N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.N]⟩)
