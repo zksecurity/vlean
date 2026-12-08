@@ -15,8 +15,8 @@ intentionally wider: it consults no structure of `Lean.Syntax` beyond its name a
 `missing` constructor. Unfolding needs only the identity body, which ignores the second argument.
 Consuming the annotation additionally needs an inhabitant named by the second domain's name
 suffixed `missing`, at that domain's type and with no universe parameters. The helper supplies
-exactly that witness. Nothing here extends `Reserved`; it is a standalone boolean helper over
-a list of prior nested public blocks and a point. -/
+exactly that witness. The standalone Boolean helper below is used by
+`pointMatchesWithAutoParam` over exactly the nested blocks preceding the point. -/
 import Spec.TermAdmission.PointDeclarations
 import Spec.Rules.Families.NestedPublicData
 import ConLeche.Kernel.Name

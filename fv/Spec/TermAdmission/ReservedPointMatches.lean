@@ -1,13 +1,13 @@
-/- Proposed point authentication with the prior nested Syntax witness.
+/- Point authentication with the prior nested Syntax witness.
 
 The ordinary records still use Reserved.pointMatches. The additional
 autoParam identity is the positive reading in ReservedAutoParam, which
 over-approximates the Rust pin and supplies the inhabitant needed for
-annotation consumption. At activation the caller must supply exactly the
+annotation consumption. `canonical` and `Admits.point` pass exactly the
 preceding nested declarations, never a caller-chosen witness list.
 
-This dispatcher is not used by canonical, Admits or Covered yet. It is
-kept separate from Reserved.lean so generated reserved records can evolve
+Covered includes points authenticated through this dispatcher. It is kept
+separate from Reserved.lean so generated reserved records can evolve
 independently. The reference-export link is checked by fv/verify.py. -/
 import Spec.TermAdmission.Reserved
 import Spec.TermAdmission.ReservedAutoParam

@@ -21,7 +21,8 @@ authenticates nonrecursive Eq and Bool and recursive Nat and List. For List,
 the constructor addresses in vlean-hash/src/reserved_pins.rs (List.nil and
 List.cons) commit to the entire block (vlean-hash/src/lib.rs:384–404).
 Quotient steps require canonical Eq. Nested blocks use the planned public
-certificate rule and carry only unprotected names. This nested rule has not
+certificate rule and carry only unprotected names, so all admitted nested
+blocks are covered. This nested rule has not
 yet replaced Rust's private pipeline; coverage concerns the Spec rule. -/
 def Covered : Declaration → Prop
   | .point p => p.name ∈ Reserved.protectedNames →
