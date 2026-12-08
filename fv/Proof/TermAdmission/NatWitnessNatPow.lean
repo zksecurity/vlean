@@ -421,6 +421,11 @@ def names : Reserved.History := fun i =>
 theorem blockIdentity : Reserved.blockMatches names block = true := by decide
 theorem instMatched : Reserved.pointMatches names (instPoint 44) = true := by decide
 
+theorem projMatched (p : Nat) : Reserved.pointMatches names (projPoint p) = true := by
+  have : ∀ p : Nat, Reserved.pointMatches names (projPoint p) = Reserved.pointMatches names (projPoint 0) := by
+    intro p; rfl
+  rw [this]; decide
+
 theorem unprotected : ∀ e ∈ block.entries, e.constant.name ∉ Reserved.protectedNames := by
   intro e he
   change e ∈ [fe,ce,re] at he
