@@ -119,7 +119,6 @@ while pending:
 unreachable = sorted(str(path) for path in modules.values() if path.resolve() not in seen)
 require(not unreachable, f"Trusted sources outside the challenge import closure: {', '.join(unreachable)}")
 subprocess.run(["lake", "build", "Spec"], check=True)
-# autoParam is absent from the records: it depends on the unsupported Lean.Syntax family.
 # Only this external comparison reads the export format. Large literals use
 # con-leche's native parser dependency, which Lake resolves for the platform.
 subprocess.run(["lake", "build", "+ConLeche.Frontend.ExportC:olean"], check=True)
@@ -128,6 +127,7 @@ exports = sorted((root.parent / "tests/lean").glob("*.ndjson"))
 prelude = dep / "pins/leanprover-lean4-v4.36.0.prelude.ndjson"
 subprocess.run(["lake", "env", "lean", "--load-dynlib=" + native, "--run", "/dev/stdin", prelude, *exports], text=True, check=True, input="""
 import Spec.TermAdmission.Reserved
+import Spec.TermAdmission.ReservedAutoParam
 import ConLeche.Frontend.ExportC
 import ConLeche.Kernel.Basis.Eq
 import ConLeche.Kernel.Basis.Nat
@@ -163,6 +163,29 @@ def readExport (path : String) : IO (List Declaration) := do
     | throw <| IO.userError s!"could not parse {path}"
   return parsed.decls.toList
 
+def compareAutoParam (label : String) (d : Declaration) : IO Unit := do
+  let .defnDecl cv body _ := d
+    | throw <| IO.userError s!"{label}: autoParam is not a definition"
+  let [u] := cv.levelParams
+    | throw <| IO.userError s!"{label}: autoParam does not have one universe"
+  let slots := fun i => if i == 0 then some leanSyntaxName else none
+  unless cv.name == autoParamName &&
+      cv.type == namedTerm slots [u] (autoParamType 0) &&
+      body == namedTerm slots [u] (autoParamBody 0) do
+    throw <| IO.userError s!"{label}: autoParam differs from its complete reserved identity"
+
+def syntaxMissingWitness (d : Declaration) : Bool := Id.run do
+  let .indDecl cs np := d | return false
+  if np != 0 then return false
+  let some (.indInfo cv caps) := cs.find? (fun ci => ci.name == leanSyntaxName)
+    | return false
+  let some (.ctorInfo missing nP nF owner) :=
+      cs.find? (fun ci => ci.name == leanSyntaxName.str "missing") | return false
+  return cv.levelParams.isEmpty && caps.nparams == 0 && missing.levelParams.isEmpty &&
+    nP == 0 && nF == 0 && owner == leanSyntaxName && missing.type == .const leanSyntaxName [] &&
+    (cs.filter (fun ci => match ci with | .recInfo .. => true | _ => false)).length >
+      (cs.filter (fun ci => match ci with | .indInfo .. => true | _ => false)).length
+
 def main (paths : List String) : IO Unit := do
   let prelude :: paths := paths | throw <| IO.userError "missing con-leche prelude"
   let names := ["optParam", "outParam", "semiOutParam", "eagerReduce"]
@@ -180,8 +203,14 @@ def main (paths : List String) : IO Unit := do
       | throw <| IO.userError s!"{prelude}: missing {key}"
     compareBlock prelude key d
   let mut seen := #[]
+  let mut seenAutoParam := false
+  let mut seenSyntaxWitness := false
   for path in paths do
     for d in ← readExport path do
+      if d.names.contains autoParamName then
+        compareAutoParam path d
+        seenAutoParam := true
+      if syntaxMissingWitness d then seenSyntaxWitness := true
       for key in names do
         if d.names.contains (.str .anonymous key) then
           unless record (.str .anonymous key) == some d do
@@ -193,6 +222,9 @@ def main (paths : List String) : IO Unit := do
           seen := seen.push key
   for key in names ++ families do
     unless seen.contains key do throw <| IO.userError s!"no export contains {key}"
+  unless seenAutoParam do throw <| IO.userError "no export contains autoParam"
+  unless seenSyntaxWitness do
+    throw <| IO.userError "no export contains the nested Syntax.missing witness"
 """)
 
 # Read theorem constants owned by the compiled challenge module, including private
