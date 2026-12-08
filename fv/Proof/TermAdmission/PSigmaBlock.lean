@@ -219,4 +219,45 @@ theorem recursorFormed (Γ : Context) :
     (by familyImaxFact) (by decide) (by decide) rfl rfl
   exact ⟨_,top⟩
 
+theorem equation (Γ : Context) :
+    let R := withTypes Γ block roles block.entries
+    Core.Infer R.1 R.2 (.app (apps (.const 232 [v0,v1,v2]) pre) value) (.app mot value) ∧
+    Core.Infer R.1 R.2 (apps minor [x,y]) (.app mot value) := by
+  let R := withTypes Γ block roles block.entries
+  have head : Core.Infer R.1 R.2 (.const 232 [v0,v1,v2]) recTy :=
+    baseFull (.infer_const _ _ 0 _ _ _ rfl (publishedType roles Γ block.entries re (.tail _ (.tail _ (.head _))))
+      recLevels ⟨rfl,rfl⟩)
+  have f := appInfer (Γ := R) (x := A) head rfl (by decide) ⟨rfl,rfl⟩
+  have f2 := appInfer (Γ := R) (x := B) f rfl (by decide) ⟨rfl,rfl⟩
+  have g := appInfer (Γ := R) (x := mot) f2 rfl (by decide) ⟨rfl,rfl⟩
+  have h := appInfer (Γ := R) (x := minor) g rfl (by decide) ⟨rfl,rfl⟩
+  have ih : Core.Infer R.1 R.2 minor minorTy := baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩)
+  have ix := appInfer (Γ := R) (x := x) ih rfl (by decide) ⟨rfl,rfl⟩
+  exact ⟨appInfer (Γ := R) (x := value) h rfl (by decide) ⟨rfl,rfl⟩,
+    appInfer (Γ := R) (x := y) ix rfl (by decide) ⟨rfl,rfl⟩⟩
+
+theorem ordered : LocalsAfter (pre ++ [major]) 0 :=
+  .locals_after_snoc pre _ _ _ (by decide) (by decide)
+    (.locals_after_snoc [A,B,mot] _ _ _ (by decide) (by decide)
+      (.locals_after_snoc [A,B] _ _ _ (by decide) (by decide)
+        (.locals_after_snoc [A] _ _ _ (by decide) (by decide)
+          (.locals_after_snoc [] _ _ _ (by decide) (by decide) (.locals_after_nil _)))))
+
+theorem fieldOrder : LocalsAfter [x,y] (arrayFvb pre) :=
+  .locals_after_snoc [x] _ _ _ (by decide) (by decide)
+    (.locals_after_snoc [] _ _ _ (by decide) (by decide) (.locals_after_nil _))
+
+local macro "psigmaBinders" : tactic => `(tactic|
+  simp [Example.closable,Example.agrees,Example.close,Example.bind,apps,value,pre,minor,minorTy,mot,motTy,
+    major,x,y,A,B,BT,atAB,F,C,Expr.fvb,Expr.lbr])
+
+theorem minorClosed : ClosePi Abs (.app mot value) [x,y] minorTy :=
+  closePis [y,x] _ (by psigmaBinders)
+
+theorem recClosed : ClosePi Abs (.app mot major) (pre ++ [major]) recTy := by
+  exact closePis [major,minor,mot,B,A] _ (by psigmaBinders)
+
+theorem ruleClosed : CloseLam Abs (apps minor [x,y]) (pre ++ [x,y]) rhs := by
+  exact closeLams [y,x,minor,mot,B,A] _ (by psigmaBinders)
+
 end VLean.TermAdmission.PSigmaBlock
