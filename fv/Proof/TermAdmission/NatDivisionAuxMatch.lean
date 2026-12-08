@@ -1,6 +1,7 @@
 /- The exported matcher of `noConfusion_of_Nat.aux`: one `Nat.casesOn.{0}` whose zero alternative takes a
    `Unit`, over the motive `Nat → Prop`. It reads the `Nat`, `Unit` and `Nat.casesOn` slots. -/
 import Proof.TermAdmission.NatBeqWitnessMatch
+import Spec.ArithmeticCertificate.Data
 import Proof.TermAdmission.NatPredWitnessMatch
 
 set_option autoImplicit false
@@ -163,7 +164,10 @@ theorem matchFormed (s : Slots Γ) : ∃ k, HasSort Γ matchType k := by
   exact ⟨_,_,piCheck (Γ := Γ) (A := mTy) (B := .pi N (.pi h1T (.pi h2T (.app (.bvar 3) (.bvar 2)))))
     moS' c2 (.limax_zero_r _) rfl,.inl rfl⟩
 
-def matchName : ConLeche.Name := (ConLeche.Name.str .anonymous "noConfusion_of_Nat.aux").str "match_1_1"
+def auxName : ConLeche.Name :=
+  (((((ConLeche.Name.str .anonymous "_private").str "Init").str "Prelude").num 0).str
+    "noConfusion_of_Nat").str "aux"
+def matchName : ConLeche.Name := auxName.str "match_1_1"
 def matchPoint (i : Nat) : Point := ⟨i,matchName,0,matchType,.definition matchValue⟩
 
 theorem matchClosedType : Closed 0 matchType := ⟨rfl,rfl,by decide⟩
@@ -182,5 +186,19 @@ theorem matchStep {reserved : Point → Prop} {before : Context} (s : Slots befo
 
 theorem matchAfter (before : Context) (i : Nat) :
     (publishPoint before (matchPoint i)).1.constType i 0 matchType 0 := .inr ⟨rfl,rfl,rfl⟩
+
+private def sourceNames : CoreSoundness.Names := ⟨fun i => match i with
+  | 0 => ConLeche.natName
+  | 1 => ConLeche.natZeroName
+  | 2 => ConLeche.natSuccName
+  | 11 => ConLeche.natName.str "casesOn"
+  | 22 => .str .anonymous "Unit"
+  | 23 => (ConLeche.Name.str .anonymous "Unit").str "unit"
+  | _ => .num .anonymous i,.num .anonymous⟩
+
+set_option maxRecDepth 100000 in
+example :
+    ArithmeticCertificateData.declarations.find? (fun d => d.names.contains matchName) =
+      some (inputPoint sourceNames (matchPoint 943)) := by decide
 
 end VLean.TermAdmission.NatAuxMatch
