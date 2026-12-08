@@ -393,6 +393,32 @@ private theorem checkReflCase (m : Refute tr bq G) :
     (by simp [Expr.fvb,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,feE,ncE,reflGoalP,apps]) ⟨by simp [Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,feE,ncE,reflGoalP,apps],by simp [Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,feE,ncE,reflGoalP,apps,Example.bind]⟩
     (by simp [agrees,Example.bind,Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,feE,ncE,reflGoalP,apps]) (by simp [Expr.fvb,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,feE,ncE,reflGoalP,apps,Example.bind])
 
+
+def stepGoalP : Expr :=
+  .pi (heqE hzT hz (natLe (.app S y0) (.app S mm)) (apps (.const 67 []) [.app S y0,mm,tt])) FalseC
+def e8 : Expr := .fvar 8 (eqN Z (.app S mm))
+
+private theorem typeStepRef (s : Slots tr bq G) :
+    Core.Check G.1 G.2 (apps (.const 67 []) [.app S y0,mm,tt]) (natLe (.app S y0) (.app S mm)) := by
+  have cm : Core.Check G.1 G.2 mm N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have ct : Core.Check G.1 G.2 tt (natLe (.app S y0) mm) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have h1 := appCheck (Γ := G) (A := N) (B := .pi N (.pi (NatLeFamily.leAt (.bvar 1) (.bvar 0))
+    (NatLeFamily.leAt (.bvar 2) (.app S (.bvar 1))))) (constAt s.leStep rfl rfl rfl) (typeSy s) rfl
+    (by simp [NatLeFamily.leAt,NatLeFamily.F,Expr.lbr,N,S,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S]) ⟨by simp [Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z],by simp [Example.plug,Example.bind,Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,NatLeFamily.leAt,NatLeFamily.F]⟩
+  have h2 := appCheck (Γ := G) (A := N) (B := .pi (NatLeFamily.leAt (.app S y0) (.bvar 0))
+    (NatLeFamily.leAt (.app S y0) (.app S (.bvar 1)))) h1 cm rfl
+    (by simp [NatLeFamily.leAt,NatLeFamily.F,Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) ⟨by simp [Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z],by simp [Example.plug,Example.bind,Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,NatLeFamily.leAt,NatLeFamily.F]⟩
+  exact appCheck (Γ := G) (A := NatLeFamily.leAt (.app S y0) mm) (B := NatLeFamily.leAt (.app S y0) (.app S mm)) h2 ct rfl
+    (by simp [NatLeFamily.leAt,NatLeFamily.F,Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) ⟨by simp [Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,NatLeFamily.leAt,NatLeFamily.F],by simp [Example.plug,Example.bind,Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,NatLeFamily.leAt,NatLeFamily.F]⟩
+
+private theorem checkStepGoal (s : Slots tr bq G) : Core.Check G.1 G.2 stepGoalP Pr := by
+  have cm : Core.Check G.1 G.2 mm N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have heq := typeHeq s (typeHzT s) (typeHz s) (typeNatLe s (typeSy s) (typeSucc s cm rfl) rfl rfl) (typeStepRef s) rfl rfl
+    (by simp [Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by simp [Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z])
+  exact piAt (Γ := G) (d := 8) (A := heqE hzT hz (natLe (.app S y0) (.app S mm)) (apps (.const 67 []) [.app S y0,mm,tt]))
+    (B := FalseC) heq (typeFalse s) (.limax_same _) (by simp [Expr.fvb,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Example.bind]) (by simp [Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Example.bind])
+    (by simp [Example.plug,Example.bind,Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by simp [Expr.lbr,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Pr,e8,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Example.bind])
+
 end Typing
 
 end VLean.TermAdmission.NatDivMatch
