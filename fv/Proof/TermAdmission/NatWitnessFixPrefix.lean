@@ -17,7 +17,7 @@ open NatAddWitness (freshIndex freshName)
 open NatDivisionWitness (numeralTyped)
 open NatWitnessDeciderPrefix (EagerPrior EagerContext reachesEager)
 
-local macro "keepRead" : tactic => `(tactic| repeat' first | assumption | apply Or.inl)
+scoped macro "keepRead" : tactic => `(tactic| repeat' first | assumption | apply Or.inl)
 
 abbrev pairPrior := .family PSigmaBlock.block :: EagerPrior
 abbrev pairContext := published (Reserved.roles (canonical EagerPrior)) EagerContext PSigmaBlock.block
@@ -47,7 +47,7 @@ theorem reachesCases : Admits casesPrior casesContext :=
   .point reachesPair (freshName (by decide))
     (PSigmaCasesOn.casesStepFor pairPrior pairFormer pairCtor pairRec (freshIndex reachesPair (by decide)))
 
-local macro "orderReads" : tactic => `(tactic|
+scoped macro "orderReads" : tactic => `(tactic|
   (let s := NatDivTheoremPrefix.fuelSupportAt.order
    let leS := s.leUnfold
    let ltS := s.ltUnfold
@@ -246,11 +246,11 @@ private theorem modOpLevels :
 private theorem modInstLevels :
     LInstS NatWitnessHMod.instType [.zero] (NatShiftHelper.adapterType 300 305) := by levelZero
 
-local macro "readClass" : tactic => `(tactic| (
+scoped macro "readClass" : tactic => `(tactic| (
   let t := NatWitnessOutParam.publishedSlots NatDivDeciderPrefix.decLtContext
   exact ⟨by have := t.type; keepRead,by have := t.value; keepRead,rfl,rfl⟩))
 
-local macro "readDiv" : tactic => `(tactic| (
+scoped macro "readDiv" : tactic => `(tactic| (
   have op : NatWitnessModDivClasses.Div.hprojContext.1.constType 148 3 NatWitnessHDiv.projType 0 :=
     .inr ⟨rfl,rfl,rfl⟩
   have adapt : NatWitnessModDivClasses.Div.hinstContext.1.constType 149 1 NatWitnessHDiv.instType 0 :=
@@ -261,7 +261,7 @@ local macro "readDiv" : tactic => `(tactic| (
     baseFull (.check_const _ _ 0 _ _ _ rfl (by keepRead) divInstLevels ⟨rfl,rfl⟩),
     NatAddWitnessCases.fixedConst (by keepRead) rfl rfl rfl,NatWitnessOutParam.outConv (by readClass) .zero⟩))
 
-local macro "readMod" : tactic => `(tactic| (
+scoped macro "readMod" : tactic => `(tactic| (
   have op : NatWitnessModDivClasses.hprojContext.1.constType 308 3 NatWitnessHMod.projType 0 :=
     .inr ⟨rfl,rfl,rfl⟩
   have adapt : NatWitnessModDivClasses.hinstContext.1.constType 309 1 NatWitnessHMod.instType 0 :=
