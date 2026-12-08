@@ -29,7 +29,9 @@ challenge_names = [path.stem for path in challenge_paths]
 parser = argparse.ArgumentParser(description="Check the FV links and Lean comparator challenges.")
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--challenge", choices=challenge_names,
-                  help="run one comparator after all shared checks (default: all)")
+                  help="run one comparator after all shared checks")
+mode.add_argument("--proof-side", action="store_true",
+                  help="check the registered proof-side theorems after all shared checks")
 mode.add_argument("--list-challenges", action="store_true",
                   help="print the challenge names as JSON without running Lean")
 args = parser.parse_args()
@@ -325,7 +327,78 @@ def main (args : List String) : IO Unit := do
     require(isinstance(cfg["theorem_names"], list) and set(cfg["theorem_names"]) == set(json.loads(names)),
             f"{path}: theorem_names differ from the theorems in {module}")
 
-for path in configs:
-    if args.challenge is None or path.stem == args.challenge:
-        subprocess.run(["lake", "comparator", "--config", path], check=True)
-        check_checkout()
+def check_proof_theorems():
+    # These are controls and witnesses, not comparator statement holes.
+    theorems = {
+        "Proof.ArithmeticStandardWitness.Witness": ["VLean.TermAdmission.reservedNatDivStandardWitness"],
+        "Proof.StringStandardWitness.Witness": ["VLean.TermAdmission.reservedStringStandardWitness"],
+        "Proof.TermAdmission.CharStandard": ["VLean.TermAdmission.CharStandard.witness"],
+        "Proof.TermAdmission.CertificateAcceptancePrefix": [
+            "VLean.TermAdmission.StringCertificate.acceptedArithmetic",
+        ],
+        "Proof.CoreLocality.Theorems": [
+            "VLean.CoreSoundness.baseLocality", "VLean.CoreSoundness.coreLocality",
+            "VLean.CoreSoundness.pinLocality", "VLean.CoreSoundness.localityWitness",
+            "VLean.CoreSoundness.literalLocalityCounterexample", "VLean.CoreSoundness.pinLocalityWitness",
+            "VLean.CoreSoundness.recursorLocalityWitness",
+        ],
+        "Proof.TermAdmission.LegacySoundness": ["VLean.TermAdmission.internalSoundness"],
+    }
+    imports = "\n".join(f"import {module}" for module in theorems)
+    checks = ",\n    ".join(f"({json.dumps(module)}, #[{', '.join(map(json.dumps, names))}])"
+                           for module, names in theorems.items())
+    script = f"import Lean\n{imports}\n\n" + """
+open Lean Elab Command
+
+run_cmd do
+  let env ← getEnv
+  let allowed := #[``propext, ``Quot.sound, ``Classical.choice]
+  let checks : Array (String × Array String) := #[
+""" + checks + """
+  ]
+  for (module, names) in checks do
+    let some idx := env.getModuleIdx? module.toName
+      | throwError "Missing proof module {module}"
+    for theoremName in names do
+      let name := theoremName.toName
+      let some info := env.find? name | throwError "Missing proof theorem {name}"
+      unless info.isTheorem && env.getModuleIdxFor? name == some idx do
+        throwError "{name} is not a theorem declared by {module}"
+      let unexpected := (← collectAxioms name).filter (fun ax => !allowed.contains ax)
+      unless unexpected.isEmpty do
+        throwError "{name} depends on unpermitted axioms {unexpected}"
+  liftIO (IO.println "Proof-side theorem checks passed")
+"""
+    # Build and inspect proof code with the same filesystem and network
+    # isolation as the comparator. Only Lake's build area is writable.
+    lake = toolchain / "bin/lake"
+    sandbox = [os.environ.get("COMPARATOR_BWRAP", "bwrap"), "--ro-bind", "/", "/"]
+    for path in ("/home", "/root", "/run", "/tmp", "/var"):
+        sandbox += ["--tmpfs", path]
+    sandbox += [
+        "--dir", "/tmp/home", "--dev", "/dev", "--proc", "/proc", "--clearenv",
+        "--ro-bind", toolchain, toolchain, "--ro-bind", root, root,
+        "--bind", root / ".lake", root / ".lake",
+        "--setenv", "PATH", f"{toolchain / 'bin'}:/usr/bin:/bin",
+        "--setenv", "HOME", "/tmp/home", "--setenv", "LEAN_ABORT_ON_PANIC", "1",
+        "--unshare-all", "--die-with-parent", "--new-session", "--chdir", root, "--",
+    ]
+    subprocess.run([*sandbox, lake, "build", *(f"+{module}:olean" for module in theorems)], check=True)
+    result = subprocess.run([*sandbox, lake, "env", "lean", "--stdin"], text=True, input=script,
+                            capture_output=True)
+    if result.stdout:
+        print(result.stdout, end="", flush=True)
+    if result.stderr:
+        print(result.stderr, end="", file=sys.stderr, flush=True)
+    result.check_returncode()
+    require(result.stdout == "Proof-side theorem checks passed\n", "Unexpected proof-side check output")
+    check_checkout()
+
+
+if not args.proof_side:
+    for path in configs:
+        if args.challenge is None or path.stem == args.challenge:
+            subprocess.run(["lake", "comparator", "--config", path], check=True)
+            check_checkout()
+if args.challenge is None:
+    check_proof_theorems()
