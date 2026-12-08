@@ -1,5 +1,6 @@
 import Proof.Families.NestedLiteralGenRec
 import Proof.Families.NestedUnarySelection
+import Proof.Families.NestedLiteralBlock
 
 /-!
 # The generated recursor stage under the selection gate
@@ -24,6 +25,11 @@ open VLean.FamilySoundness.NestedLiteralInference
 open VLean.FamilySoundness.NestedLiteralMatching
 open VLean.FamilySoundness.NestedLiteralGenRec
 open VLean.FamilySoundness.NestedUnarySelection
+open VLean.FamilySoundness.NestedLiteralCtors VLean.FamilySoundness.NestedLiteralFormers
+  VLean.FamilySoundness.NestedLiteralMajors VLean.FamilySoundness.NestedLiteralStream
+  VLean.FamilySoundness.NestedLiteralPass VLean.FamilySoundness.NestedLiteralFinish
+  VLean.FamilySoundness.NestedLiteralBlock VLean.FamilySoundness.NestedLiteralMatching
+  VLean.FamilySoundness.NestedPublicRows
 
 open Classical in
 theorem keyRows_default (env : Env) (p : BlockShape) (formerTys : List Expr) (tbl : List NestCtorNf) :
@@ -206,5 +212,104 @@ theorem genRecCheck_ok_select {env : Env} {p : BlockShape} {nestedBit : Bool}
   rw [hg0', h2]
   simp only
   exact h3
+
+
+theorem selectedByKey_ctors (env : Env) (p : BlockShape) (formerTys : List Expr) (tbl : List NestCtorNf)
+    (Ms : List TargetMajor) (c : Nat) :
+    ((selectedByKey env p formerTys tbl Ms).getD c default).ctors = (Ms.getD c default).ctors := by
+  rw [getD_selectedByKey]
+
+set_option maxHeartbeats 2000000 in
+/-- **The block tail under the selection gate**: the index sorts, the generated stage at the selected
+classes, the stream comparison and the projections, from the certificate's finite readings and a
+table that selects (`SelectsTable`), whose selected rows are public rows and every public
+constructor has a matching row. -/
+theorem tail_of_select {env : Env} {block : List ConstantInfo} {p : BlockShape}
+    {s : ConLeche.Level} {params : List ConLeche.Expr} {rd : ClassRead} {Ms : List TargetMajor}
+    {g : ClassGen} {Q : List ProjTable}
+    (members : p.members ≠ [])
+    (indices : ∀ m ∈ p.members, ∃ tfvs trest,
+      openPisAtFvars ((p.withSort s).nP + m.nIdx) m.cvT.type 0 = some (tfvs, trest) ∧
+        IndicesLiteral (formerEnv env p s (blockIsRec p)) (p.withSort s).nP tfvs)
+    (generator : GenCert env p s params rd Ms g) (stream : StreamCert p s rd Ms)
+    (projections : ∀ t ∈ Q, ProjectionLiteral (ctorEnv env p s) t)
+    (pins : targetRecPins (m := CheckM) (p.withSort s) block = .ok ())
+    (kinds : List (List (List NestFieldKind))) (tbl : Array NestCtorNf)
+    (hsel : SelectsTable (ctorEnv env p s) (p.withSort s) ((p.withSort s).formers.map (·.type)) Ms tbl.toList)
+    (hrows : ∀ (c : Nat) (x : ClassCtor), x ∈ g.ctors.getD c [] →
+      ∀ e ∈ keyRows (ctorEnv env p s) (p.withSort s) ((p.withSort s).formers.map (·.type)) (Ms.getD c default) tbl.toList,
+        e.ctor = x.cv.name → RowP (p.withSort s) g rd c x e ∧
+          RowMatchLiteral (ctorEnv env p s) (p.withSort s) ((p.withSort s).formers.map (·.type)) g x e)
+    (hown : ∀ (c : Nat) (x : ClassCtor), x ∈ g.ctors.getD c [] → ∃ e ∈ tbl.toList, e.ctor = x.cv.name ∧
+      KeyMatchLiteral (ctorEnv env p s) (p.withSort s) ((p.withSort s).formers.map (·.type)) (Ms.getD c default) e.lvls e.ds) :
+    checkBlockTail (pureOps .verified) block
+      ⟨formerEnv env p s (blockIsRec p), p.withSort s, kinds, params, rd, Ms, tbl⟩ Q = .ok () := by
+  have idx := checkBlockIdxSorts_of_literal (env₁ := formerEnv env p s (blockIsRec p))
+    (p := p.withSort s) (p.withSort s).members indices
+  have hk : 0 < (p.withSort s).k := by
+    have := members
+    show 0 < p.members.length
+    exact List.length_pos_iff.mpr this
+  have hlarge : ((p.withSort s).large && !blockLargeElimAllowed (p.withSort s)
+      (blockNestedBit (p.withSort s) kinds || Ms.any (·.member.isNone))) = false := by
+    have hn : blockNestedBit (p.withSort s) kinds = true := by
+      simp only [blockNestedBit, generator.nested, Bool.or_true]
+    rw [hn]
+    rcases generator.large with h | h
+    · simp only [h, Bool.false_and]
+    · simp only [Bool.true_or, h, Bool.not_true, Bool.and_false]
+  have gen := genRecCheck_ok_select (env := ctorEnv env p s) (p := p.withSort s)
+    (nestedBit := blockNestedBit (p.withSort s) kinds) (params := params) (tbl := tbl.toList)
+    (rd := rd) (Ms0 := Ms) (block := block) (g := g) generator.gen pins hk hlarge
+    generator.classes hsel hrows hown generator.slot generator.kinds
+    generator.minors generator.records generator.consts generator.types
+    generator.rules
+  have hpair : ∀ (r : Nat) (rc : RecShape) (c : Nat), (p.withSort s).recs[r]? = some rc →
+      rd.recCls[r]? = some c →
+      (rc.cvR, (selectedByKey (ctorEnv env p s) (p.withSort s) ((p.withSort s).formers.map (·.type)) tbl.toList Ms).getD c default, rc.rules.map (·.rhs)).2.1 =
+        (selectedByKey (ctorEnv env p s) (p.withSort s) ((p.withSort s).formers.map (·.type)) tbl.toList Ms).getD c default := fun _ _ _ _ _ => rfl
+  have hK : streamKCheck (m := CheckM) (p.withSort s) (p.withSort s).recs
+      ((((p.withSort s).recs).zip rd.recCls).map fun q =>
+        (q.1.cvR, (selectedByKey (ctorEnv env p s) (p.withSort s) ((p.withSort s).formers.map (·.type)) tbl.toList Ms).getD q.2 default, q.1.rules.map (·.rhs))) = .ok () := by
+    refine streamKCheck_of_literal (pairs_zip (R := fun rc g => rc.isK = recKExpected (p.withSort s) g.2.1)
+      (fun rc c => (rc.cvR, (selectedByKey (ctorEnv env p s) (p.withSort s) ((p.withSort s).formers.map (·.type)) tbl.toList Ms).getD c default, rc.rules.map (·.rhs)))
+      (p.withSort s).recs rd.recCls generator.records ?_)
+    intro r rc c hr hc
+    show rc.isK = recKExpected (p.withSort s) ((selectedByKey (ctorEnv env p s) (p.withSort s) ((p.withSort s).formers.map (·.type)) tbl.toList Ms).getD c default)
+    rw [getD_selectedByKey]
+    exact stream.isK r rc c hr hc
+  have hS : ∀ fe : FEnv, streamRecsCheck (m := CheckM) (pureOps .verified) fe (p.withSort s).recs
+      ((((p.withSort s).recs).zip rd.recCls).map fun q =>
+        (q.1.cvR, (selectedByKey (ctorEnv env p s) (p.withSort s) ((p.withSort s).formers.map (·.type)) tbl.toList Ms).getD q.2 default, q.1.rules.map (·.rhs))) = .ok () := by
+    intro fe
+    refine streamRecsCheck_of_literal (pairs_zip (R := RecLiteral)
+      (fun rc c => (rc.cvR, (selectedByKey (ctorEnv env p s) (p.withSort s) ((p.withSort s).formers.map (·.type)) tbl.toList Ms).getD c default, rc.rules.map (·.rhs)))
+      (p.withSort s).recs rd.recCls generator.records ?_)
+    intro r rc c hr hc
+    refine ⟨rfl, ?_, ?_, ?_⟩
+    · show rc.rules.map (fun r => (r.ctor, r.nfields)) =
+        ((selectedByKey (ctorEnv env p s) (p.withSort s) ((p.withSort s).formers.map (·.type)) tbl.toList Ms).getD c default).ctors.map (fun x => (x.1.name, x.2))
+      rw [selectedByKey_ctors]
+      exact stream.shape r rc c hr hc
+    · show streamNestedOk rc.cvR.type rc.mI rc.rP
+        (generatedFire ((selectedByKey (ctorEnv env p s) (p.withSort s) ((p.withSort s).formers.map (·.type)) tbl.toList Ms).getD c default) rc.rP) = true
+      rw [getD_selectedByKey]
+      exact stream.major r rc c hr hc
+    · refine pairs_map (R := RuleLiteral rc.rP) (fun r => r.rhs) rc.rules (fun r hr' => ⟨rfl, ?_⟩)
+      exact stream.binders rc (List.mem_of_getElem? hr) r hr'
+  have hT : checkBlockTables (m := CheckM) (ctorEnv env p s) Q = .ok () :=
+    tables_of_literal Q projections
+  unfold checkBlockTail
+  simp only [idx, bind, Except.bind, pure, Except.pure]
+  change (do
+    let out ← genRecCheck (pureOps .verified) (mkFEnv (ctorEnv env p s)) (p.withSort s)
+      (blockNestedBit (p.withSort s) kinds) params tbl.toList rd Ms block
+    streamKCheck (m := CheckM) (p.withSort s) (p.withSort s).recs out
+    streamRecsCheck (pureOps .verified) (mkFEnv (consBlockRecsT (p.withSort s) 0 out (ctorEnv env p s)))
+      (p.withSort s).recs out
+    checkBlockTables (ctorEnv env p s) Q) = _
+  rw [gen]
+  simp only [bind, Except.bind, hK, hS, hT, pure, Except.pure]
+
 
 end VLean.FamilySoundness.NestedSelectedGenRec
