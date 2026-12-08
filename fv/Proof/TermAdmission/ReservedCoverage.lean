@@ -139,9 +139,7 @@ theorem plainNameCases {xs prior final Γ Δ b}
       (basisNames xs).constant e.constant.index = .num .anonymous j ∧
       env.find? ((basisNames xs).constant e.constant.index) = none := by
   have mem : (e.constant.index,e.constant.name) ∈ (Declaration.family b).constants := List.mem_map_of_mem he
-  have live : (e.constant.index,e.constant.name) ∈ historyEntries (.family b :: prior) :=
-    List.mem_append_left _ mem
-  rcases historyNameCases hist suffix live env with ⟨key,hit,keep,_⟩ | off
+  rcases historyNameCases hist suffix mem (by intro _ eq; cases eq) env with ⟨key,hit,keep,_⟩ | off
   · have nd : ((Declaration.family b).constants.map Prod.fst).Nodup := by
       simp only [Declaration.constants,List.map_map,Function.comp_def]
       cases step <;> assumption
