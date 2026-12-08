@@ -286,4 +286,64 @@ theorem typeMatchCall {G : Context} (s : Slots G) : Core.Check G.1 G.2 matchCall
     (NatDivMatch.redMot2 (t := .pi (bl xv) N) rfl rfl) (baseFull (.check_fvar 3 (bl xv) ⟨rfl,rfl⟩))
     (fun h => (h rfl).elim) rfl (by decide) ⟨by decide,by decide⟩
 
+/-! ## The helper -/
+
+def v5 : Expr := .lam (ltApp zv xv) (Example.bind 5 0 matchCall)
+def v4 : Expr := .lam N (Example.bind 4 0 v5)
+def v3 : Expr := .lam (bl xv) (Example.bind 3 0 v4)
+def v2 : Expr := .lam N (Example.bind 2 0 v3)
+def v1 : Expr := .lam (positive yv) (Example.bind 1 0 v2)
+def v0 : Expr := .lam N (Example.bind 0 0 v1)
+
+example : v0 = helperValue := rfl
+
+theorem checked {G : Context} (s : Slots G) : Core.Check G.1 G.2 helperValue NatDivGo.helperType := by
+  have pos := NatDec.typeLt s.fuel.order s.fuel.zero (typeNat G 0) rfl rfl
+  have lt5 := NatDec.typeLt s.fuel.order (typeNat G 4) (typeNat G 2) rfl rfl
+  have l5 := lamBind (G := G) (d := 5) (D := ltApp zv xv) (e := matchCall) (T := N) lt5 (typeMatchCall s) (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
+  have l4 := lamBind (G := G) (d := 4) (D := N) (e := v5) (T := .pi (ltApp zv xv) N) (checkN s.fuel.nat) l5 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
+  have l3 := lamBind (G := G) (d := 3) (D := bl xv) (e := v4) (T := .pi N (.pi (ltApp (.bvar 0) xv) N))
+    (typeBl s (typeNat G 2) rfl) l4 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
+  have l2 := lamBind (G := G) (d := 2) (D := N) (e := v3) (T := .pi (bl xv) (.pi N (.pi (ltApp (.bvar 0) xv) N)))
+    (checkN s.fuel.nat) l3 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
+  have l1 := lamBind (G := G) (d := 1) (D := positive yv) (e := v2)
+    (T := .pi N (.pi (bl (.bvar 0)) (.pi N (.pi (ltApp (.bvar 0) (.bvar 2)) N)))) pos l2 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
+  exact lamBind (G := G) (d := 0) (D := N) (e := v1)
+    (T := .pi (positive yv) (.pi N (.pi (bl (.bvar 0)) (.pi N (.pi (ltApp (.bvar 0) (.bvar 2)) N))))) (checkN s.fuel.nat) l1 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
+
+theorem step {G : Context} {auth : Point → Prop} (s : Slots G) (fresh : Fresh G 185) (authentic : auth point) :
+    PointStep auth G point (publishPoint G point) := by
+  refine .admit fresh authentic ⟨rfl,rfl,by decide⟩ L (formed s) ?_ (fun _ h => nomatch h)
+  intro body h
+  obtain rfl : helperValue = body := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by decide⟩,NatDivGo.helperType,checked s,.inl rfl⟩
+
+private def reference : Reserved.History := fun i =>
+  match i with
+  | 0 => some ConLeche.natName
+  | 2 => some ConLeche.natSuccName
+  | 7 => some (.str .anonymous "PProd")
+  | 10 => some (ConLeche.natName.str "below")
+  | 31 => some (.str (.str .anonymous "OfNat") "ofNat")
+  | 32 => some (.str .anonymous "instOfNatNat")
+  | 74 => some (.str (.str .anonymous "LE") "le")
+  | 75 => some (.str .anonymous "instLENat")
+  | 79 => some (.str (.str .anonymous "LT") "lt")
+  | 80 => some (.str .anonymous "instLTNat")
+  | 96 => some (.str .anonymous "instAddNat")
+  | 100 => some (.str (.str .anonymous "HAdd") "hAdd")
+  | 101 => some (.str .anonymous "instHAdd")
+  | 106 => some (.str .anonymous "instSubNat")
+  | 110 => some (.str (.str .anonymous "HSub") "hSub")
+  | 111 => some (.str .anonymous "instHSub")
+  | 155 => some (.str .anonymous "Not")
+  | 166 => some (.str .anonymous "dite")
+  | 177 => some NatDec.decLeName
+  | 184 => some NatDivMatch.matchName
+  | 189 => some NatDivFuel.key
+  | _ => none
+
+set_option maxRecDepth 100000 in
+theorem authenticated : Reserved.pointMatches reference point = true := by decide
+
 end VLean.TermAdmission.NatDivHelper
