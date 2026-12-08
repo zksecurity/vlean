@@ -20,11 +20,14 @@ def CertificateBackedNatNames : List ConLeche.Name := [ConLeche.natShiftLeftName
 authenticates nonrecursive Eq and Bool and recursive Nat and List. For List,
 the constructor addresses in vlean-hash/src/reserved_pins.rs (List.nil and
 List.cons) commit to the entire block (vlean-hash/src/lib.rs:384–404).
-Quotient steps require canonical Eq. Nested admission is not yet covered. -/
+Quotient steps require canonical Eq. Nested blocks use the planned public
+certificate rule and carry only unprotected names. This nested rule has not
+yet replaced Rust's private pipeline; coverage concerns the Spec rule. -/
 def Covered : Declaration → Prop
   | .point p => p.name ∈ Reserved.protectedNames →
       p.name ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
-        .str .anonymous "semiOutParam", ConLeche.eagerReduceName, ConLeche.quotSoundName] ++ StructuralNatNames ++ CertificateBackedNatNames
+        .str .anonymous "semiOutParam", ConLeche.eagerReduceName, ConLeche.quotSoundName,
+        ConLeche.autoParamName] ++ StructuralNatNames ++ CertificateBackedNatNames
   | .quotient _ => True
   | .family b =>
       (∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames) ∨
@@ -33,6 +36,6 @@ def Covered : Declaration → Prop
       (b.recursive = true ∧ ∃ m ∈ b.members,
         m.former.name = ConLeche.natName ∨ m.former.name = ConLeche.listName)
 
-  | .nested _ => False
+  | .nested p => ∀ c ∈ p.constants, c.name ∉ Reserved.protectedNames
 
 end VLean.TermAdmission
