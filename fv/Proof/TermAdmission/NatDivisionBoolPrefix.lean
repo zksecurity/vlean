@@ -186,7 +186,7 @@ theorem reachesProof : Admits theoremPrior theoremContext :=
       (freshIndex reachesProxy (by decide)) (.inr ⟨rfl,rfl,rfl⟩)
       (fun h => ((by decide : NatReflectsDecide.point.name ∉ Reserved.protectedNames) h).elim))
 
-private theorem boolColumns : BoolColumns theoremContext := by
+theorem boolColumns : BoolColumns theoremContext := by
   refine ⟨rfl,rfl,?_,?_,?_,?_,rfl,?_,?_,?_,?_,?_,?_⟩
   · intro b; cases b <;> rfl
   · intro b; cases b <;> rfl
