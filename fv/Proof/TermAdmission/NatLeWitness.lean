@@ -1,5 +1,6 @@
 /- The exact Nat.le family at slots 65 to 68 admitted after the canonical Nat block at 0 to 3. -/
 import Proof.TermAdmission.NatLeFamily
+import Proof.TermAdmission.NatLeCasesOn
 import Proof.TermAdmission.NatBleWitnessBool
 import Proof.TermAdmission.NatAddWitnessCases
 import Proof.TermAdmission.PublicSoundnessBridge
@@ -81,5 +82,46 @@ theorem reservedNatLeWitness (V : Type _) [ConLeche.SetTheory V] :
       ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) :=
   ⟨_,⟨lePrior,reachesLe⟩,.head _,by decide,by decide,by decide,by decide,by decide,
     leFormerAt,leReflAt,leStepAt,leRecAt,leCovered,leModel⟩
+
+
+abbrev casesPrior : List Declaration := .point NatLeFamily.casesPoint :: lePrior
+abbrev casesContext : Context := publishPoint leContext NatLeFamily.casesPoint
+
+theorem leSlots : NatLeFamily.Slots leContext :=
+  ⟨.inl NatAddWitnessCases.natSlotsBefore.former,.inl NatAddWitnessCases.natSlotsBefore.succ,
+    leFormerAt,leReflAt,leStepAt,leRecAt⟩
+
+theorem reachesCases : Admits casesPrior casesContext :=
+  .point reachesLe (freshName (by decide))
+    (NatLeFamily.casesStepFor lePrior leSlots (freshIndex reachesLe (by decide)))
+
+
+theorem casesCovered : ∀ d ∈ casesPrior, Covered d := by
+  intro d mem
+  change d ∈ Declaration.point NatLeFamily.casesPoint :: lePrior at mem
+  rcases List.mem_cons.mp mem with rfl | mem
+  · intro h; exact ((by decide : NatLeFamily.casesPoint.name ∉ Reserved.protectedNames) h).elim
+  · exact leCovered d mem
+
+theorem casesModel {V : Type _} [ConLeche.SetTheory V] :
+    ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate casesPrior)) := by
+  have ax : AxiomHypothesis V casesPrior := noAxioms_hypothesis V (by
+    intro p mem
+    simp only [casesPrior,lePrior,natPrior,List.mem_cons,List.mem_nil_iff,or_false] at mem
+    rcases mem with eq | eq | eq <;> cases eq <;> intro impossible <;> cases impossible)
+  exact soundness V casesContext ⟨casesPrior,reachesCases⟩ casesCovered ax
+
+/-- The exact `Nat.le` family and its `casesOn` at slots 65 to 69, with a model. -/
+theorem reservedNatLeCasesWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ),
+      Declaration.family block ∈ h.declarations ∧
+      Declaration.point NatLeFamily.casesPoint ∈ h.declarations ∧
+      canonical h.declarations 65 = some NatLeFamily.root ∧
+      canonical h.declarations 69 = some NatLeFamily.casesName ∧
+      Γ.1.constType 69 0 NatLeFamily.casesType 0 ∧
+      (∀ d ∈ h.declarations, Covered d) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) :=
+  ⟨_,⟨casesPrior,reachesCases⟩,.tail _ (.head _),.head _,by decide,by decide,.inr ⟨rfl,rfl,rfl⟩,
+    casesCovered,casesModel⟩
 
 end VLean.TermAdmission.NatLeWitness
