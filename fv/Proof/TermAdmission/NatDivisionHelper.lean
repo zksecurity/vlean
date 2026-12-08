@@ -175,4 +175,35 @@ theorem typeYes {G : Context} (s : Slots G) :
     (NatDec.typeLe s.fuel.order.dec.le (typeNat G 0) (typeNat G 4) rfl rfl) (by exact sum)
     (by decide) ⟨by decide,by decide⟩ (by simp [agrees,N]) (by decide)
 
+private def condTypeAt : Expr :=
+  .pi (.sort L) (.pi P (.pi (.app (.const 162 []) (.bvar 0))
+    (.pi (.pi (.bvar 1) (.bvar 3)) (.pi (.pi (not (.bvar 2)) (.bvar 4)) (.bvar 4)))))
+
+private theorem condLevels : LInstS (DiteWitness.diteType 155) [L] condTypeAt := by
+  repeat' first
+  | exact .linsts_skip _ _ rfl rfl
+  | exact .lget_last [] _ _ rfl
+  | apply LInstS.linsts_pi <;> try rfl
+  | apply LInstS.linsts_sort <;> try rfl
+  | apply LInstLS.linstls_param
+
+theorem typeDite {G : Context} (s : Slots G) : Core.Check G.1 G.2 diteF N := by
+  have le := NatDec.typeLe s.fuel.order.dec.le (typeNat G 0) (typeNat G 4) rfl rfl
+  have givenNot := appCheck (Γ := G) (B := P) (fixedConst s.notTy rfl rfl rfl) le (by decide) (by decide)
+    ⟨by decide,by decide⟩
+  have noTyped : Core.Check G.1 G.2 noF (.pi (not (leApp yv zv)) N) :=
+    lamCheck (Γ := G) (d := 9) (D := not (leApp yv zv)) (b := zeroTerm) (l := .zero) givenNot
+      s.fuel.zero (by decide) ⟨by decide,by decide⟩ (by simp [agrees,N]) (by decide)
+  have dec₁ := appCheck (Γ := G) (B := .pi N (.app (.const 162 []) (leApp (.bvar 1) (.bvar 0))))
+    (fixedConst s.fuel.order.decLe rfl rfl rfl) (typeNat G 0) (by decide) (by decide) ⟨by decide,by decide⟩
+  have dec₂ := appCheck (Γ := G) (B := .app (.const 162 []) (leApp yv (.bvar 0))) dec₁ (typeNat G 4)
+    (by decide) (by decide) ⟨by decide,by decide⟩
+  have call : Core.Check G.1 G.2 (.const 166 [L]) condTypeAt :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.cond condLevels ⟨rfl,rfl⟩)
+  have f := appCheck (Γ := G) (A := _) (B := _) call (checkN s.fuel.nat) rfl (by decide) ⟨by decide,by decide⟩
+  have g := appCheck (Γ := G) (A := _) (B := _) f le (by decide) (by decide) ⟨by decide,by decide⟩
+  have h := appCheck (Γ := G) (A := _) (B := _) g dec₂ (by decide) (by decide) ⟨by decide,by decide⟩
+  have hit := appCheck (Γ := G) (A := _) (B := _) h (typeYes s) (by decide) (by decide) ⟨by decide,by decide⟩
+  exact appCheck (Γ := G) (A := _) (B := N) hit noTyped (by decide) (by decide) ⟨by decide,by decide⟩
+
 end VLean.TermAdmission.NatDivHelper
