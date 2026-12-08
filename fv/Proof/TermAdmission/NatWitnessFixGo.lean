@@ -250,6 +250,21 @@ theorem bodyChecked (s : Slots G) : Core.Check G.1 G.2 body (.app motF nl) := by
     (by decide) ⟨by decide,by decide⟩
   exact appCheck (Γ := G) (A := N) (B := _) c3 tn rfl (by decide) ⟨by decide,by decide⟩
 
+theorem redToPi {e a b : Expr} {mode : Bool} (r : Core.Red G.1 G.2 e (.pi a b)) (le : e.lbr = 0)
+    (lt : (Expr.pi a b).lbr = 0) : Core.DefEq G.1 G.2 e (.pi a b) mode :=
+  baseFull (.defeq_red _ _ _ true mode false r (fun h => nomatch h) (fun _ => rfl)
+    (fun _ => .shape_other _ _ [] (.spine_head _ (fun _ _ h => nomatch h)) trivial) ⟨le,lt,.inr rfl⟩)
+
+theorem workerSort (s : Slots G) :
+    Core.Check G.1 G.2 (worker u0 Tl Ml fl) (.sort (.imax u0 (.imax (.imax u0 u1) u1))) := by
+  have invT := NatWitnessFixTypes.invTyped s.basis u0 tT tf (fvarT 6) (fvarT 5) rfl rfl rfl rfl
+  have c7 := piAt (Γ := G) (d := 7) (A := inv u0 Tl fl (.fvar 6 Tl) (.fvar 5 Tl)) (B := .app Ml (.fvar 6 Tl))
+    invT (mApp (fvarT 6) rfl) (.limax_zero_l _) (by decide) (by decide) rfl rfl
+  have c6 := piAt (Γ := G) (d := 6) (A := Tl) tT c7 (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have c5 := piAt (Γ := G) (d := 6) (A := .pi Tl (.pi (inv u0 Tl fl (.bvar 0) (.fvar 5 Tl)) (.app Ml (.bvar 1))))
+    (B := .app Ml (.fvar 5 Tl)) c6 (mApp (fvarT 5) rfl) (by familyImaxFact) (by decide) (by decide) rfl rfl
+  exact piAt (Γ := G) (d := 5) (A := Tl) tT c5 (by familyImaxFact) (by decide) (by decide) rfl rfl
+
 end Typing
 
 end VLean.TermAdmission.NatWitnessFixGo
