@@ -515,13 +515,12 @@ theorem frame_rename (inj : Function.Injective c) (hquot : QuotAvoid c ctx.find?
     exact familyKeyLit_rename' c hF hI (hkty q hq)
 
 theorem cont_rename (inj : Function.Injective c) (hanon : c .anonymous = .anonymous)
-    (hquot : QuotAvoid c ctx.find?) {env env' : Env} {P' : NestCtorNf → Prop}
-    (hK : KindRenamedLookups c env env') (hN : AvoidsNatOps c env)
+    (hquot : QuotAvoid c ctx.find?) {env' : Env} {P' : NestCtorNf → Prop}
     (hF : FamilyLookups c ctx.find? find') (hR : ConstructorsResolve ctx.find?)
     {n m : Nat} {act : List NestKey} {prog : List NestHole} {dep kb : Nat} {e : Expr}
     {c0 : Name} {us : List Level} {L : List (ConstantVal × Nat)} {nPc nI : Nat} {cty : Expr}
     {grp : List (Name × Expr)}
-    (hlit : LiteralWhnf env e)
+    (hlit : LiteralWhnf env' (renameExpr c id e))
     (hocc : e.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = true)
     (hfn : e.getAppFn = .const c0 us) (hnm : ctx.names.contains c0 = false)
     (hC : nestContainer ctx c0 = some (nPc, L)) (hlen : e.getAppArgs.length = nPc + nI)
@@ -548,7 +547,7 @@ theorem cont_rename (inj : Function.Injective c) (hanon : c .anonymous = .anonym
         ((renameExpr c id e).getAppArgs.take nPc) (renameGrp c grp)) := by
     rw [htake, nestWalkStack_rename]; exact ihfr
   refine .cont (c := c c0) (us := us) (L := L.map (renameCtor c)) (nPc := nPc) (nI := nI)
-    (cty := renameExpr c id cty) (grp := renameGrp c grp) (literalWhnfK_rename hK hN hlit)
+    (cty := renameExpr c id cty) (grp := renameGrp c grp) hlit
     (by rw [occ_rename c find' ctx inj]; exact hocc)
     (by rw [renameExpr_getAppFn, hfn]; simp [renameExpr, renameLevels_id])
     (by rw [renameCtx_names, contains_map_injective c inj]; exact hnm)
@@ -636,7 +635,7 @@ theorem LiteralWalkP.rename (inj : Function.Injective c) (hanon : c .anonymous =
         rw [occ_rename c find' ctx inj]; exact hfree y hy)
       (by rw [renameExpr_getAppArgs, List.length_map]; exact har)
   | cont hlit hocc hfn hnm hC hlen hq hidx hds hdsw hsc hnI hact hhead hm hfr ihfr =>
-    exact cont_rename c find' ctx inj hanon hquot hK hN hF hR hlit hocc hfn hnm hC hlen hq hidx hds hdsw hsc
+    exact cont_rename c find' ctx inj hanon hquot hF hR (literalWhnfK_rename hK hN hlit) hocc hfn hnm hC hlen hq hidx hds hdsw hsc
       hnI hact hhead hm ihfr
   | frame hne hhd hhdC hnd hinst hblk hgrp hctors hkty hm hwalk ihwalk =>
     exact frame_rename c find' ctx inj hquot hI hF hR hne hhd hhdC hnd hinst hblk hgrp hctors hkty hm ihwalk
