@@ -61,7 +61,7 @@ def rctx : ConLeche.NestCtx := rshape.nestCtx [] renv.find?
 /-- The former bundle's walk configuration: no literal slots, the former stage and view. -/
 def rcfg : Cfg :=
   ⟨none, none, PublicCheck.formerStage userBefore block actualRoles, PublicCheck.formerView roseSources block,
-    [], 8, 8, 8, rctx⟩
+    [], 16, 16, 8, rctx⟩
 
 /-! ## The literals the walk meets -/
 
