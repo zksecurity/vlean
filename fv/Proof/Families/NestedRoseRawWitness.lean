@@ -478,4 +478,12 @@ theorem rose_certificate_prior :
       (block.published userBefore actualRoles) :=
   rose_certificate
 
+/-- The certificate in the shape `SmallBasis.extendPublicNested` takes: the roles and annotation
+identities are the canonical ones of the preceding history `rprior`. -/
+theorem rose_certificate_extension :
+    RelaxedCertificate (Reserved.roles (canonical rprior)) (Reserved.annotations (canonical rprior))
+      (sourceGroups rprior) userBefore block (roseSources : Sources userBefore (sourceGroups rprior)) rw
+      (block.published userBefore (Reserved.roles (canonical rprior))) :=
+  rose_certificate
+
 end VLean.FamilySoundness.NestedRose
