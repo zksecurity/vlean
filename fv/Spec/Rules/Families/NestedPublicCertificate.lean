@@ -20,6 +20,7 @@ class reading by `classRead`, its classes by `MajorLiteral`, its generator
 input by `pubGen` and its projection tables by `blockTables`.
 -/
 import Spec.Rules.Families.NestedPublicGenerator
+import Spec.Rules.Families.NestedPublicSites
 import Spec.Rules.Families.Opening
 
 set_option autoImplicit false
@@ -214,6 +215,10 @@ structure PublicCertificate (roles : Roles) (groups : List SourceGroup) (before 
     PinsLiteral (ConLeche.mkFEnv src.environment) (formerView src p) (shape p w.sort).nP M
   memberClasses : (List.range (shape p w.sort).k).all
     (fun t => (w.classes.filter (·.member == some t)).length == 1) = true
+  -- declared occurrence sites stay literal; copied container fields may use
+  -- the separately certified normalization judgment
+  rootSites : RootSites (shape p w.sort)
+    ((shape p w.sort).nestCtx w.params src.environment.find?) w.holes
   -- positivity: the root frame and every outside class's seed
   root : RootCert (RawInert (formerStage before p roles) (formals p.original.numUniverses))
     (RowOK src.environment (shape p w.sort) w.gen w.read w.classes) (formerView src p) (shape p w.sort)
