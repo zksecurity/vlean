@@ -948,8 +948,8 @@ still take the complete history as a parameter until activation.
 context facts (`foldFactsTab`), authenticates every protected record, and runs the full certificate factory on
 each nested declaration against the history before it. Recursor records are put in public order first (the
 export lists `T.rec_1` before `T.rec`). `RepositoryNestedFullFold.txt` records the run: all 20 nested
-blocks of `NestedAdmission.ndjson` and all 10 nested blocks of the five related exports produce a full
-certificate. Prefix term typing stays pending.
+blocks of `NestedAdmission.ndjson`, all 10 nested blocks of the five related exports and the `Lean.Syntax`
+block of `KernelNames.ndjson` produce a full certificate: 31 occurrences. Prefix `Admits` and term typing stay pending.
 
 The two cases the root walk first rejected are repaired in the public rule. `LetRose` (`children : let T := List LetRose; T`)
 is read through a root field that is the identity `let` over a literal container (`act = []`, `letE _ v (bvar 0)`
@@ -963,3 +963,15 @@ Controls: the protected-name presentation `Nat` with a surplus auxiliary class i
 builder); a container `C` hiding `List` behind a β-redex, a `let` or a stored definition, with `T` nested
 through `C T`, is rejected at the root walk in all three forms, as the kernel does, and the plain form is
 accepted; the `axiomElem` and `familyElem` controls are both accepted, as the kernel does.
+The `natSurplus` rejection is the guard and builder only; it makes no claim that a full surplus presentation is
+satisfiable or that the kernel produces such an auxiliary.
+
+### The activated census over all 42 Mathlib nested blocks
+
+`RunNumericFullFoldAll42.py` ran `NumericFullFoldPilot.lean` serially over the 42 inventoried blocks, at the
+activated dispatcher (`pointMatchesWithAutoParam` over exactly the prior nested blocks) and the repaired factory.
+`NumericActivatedFullFoldAll42.txt` records it under `HARNESS SHA256 153f3721…` (local source closure of the pilot,
+the manifest, toolchain and mathlib revision). All 42 produce the full certificate at `Fact.context (foldFacts)`;
+every protected point, protected family and `autoParam` helper authenticates, with no failed authentication.
+One block was cut by the invocation budget and rerun from scratch; its timeout record stays in the file. Prefix
+`Admits` and term typing are not validated by this run.

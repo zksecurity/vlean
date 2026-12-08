@@ -1,0 +1,980 @@
+HARNESS SHA256 153f3721aa0f7a54938fb7e7400e048e16ca001d87cb96d2270f32ff5c44a061
+PROOF REVISION 0db2bd75bf907af520167ab207b0a5e0098cc496
+CONTEXT Fact.context (foldFacts decoded prerequisite history); prefix Admits and term typing PENDING
+=== Lean.Syntax
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 169
+  full certificate produced true in 1736 ms; classes 3; data 7; types 3; rules 7; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Syntax
+  source input (declaration fold): declarations 169; entries 219; groups 41; facts 1610
+  authentication: protected points 10/10; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Syntax: constructed context; entries 219; facts 1610; Nat (some 252); String none; authenticated annotation slots [(235, 1), (15, 2)]; unprotected true
+
+RESULT PASS (9.05 s)
+=== Lean.IR.IRType
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 164
+  full certificate produced true in 2774 ms; classes 3; data 17; types 3; rules 17; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.IR.IRType
+  source input (declaration fold): declarations 164; entries 209; groups 38; facts 1527
+  authentication: protected points 9/9; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.IR.IRType: constructed context; entries 209; facts 1527; Nat (some 235); String none; authenticated annotation slots [(218, 1)]; unprotected true
+
+RESULT PASS (9.37 s)
+=== Lean.PersistentHashMap.Node
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 35
+  full certificate produced true in 1299 ms; classes 4; data 8; types 4; rules 8; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.PersistentHashMap.Node
+  source input (declaration fold): declarations 35; entries 49; groups 10; facts 373
+  authentication: protected points 2/2; protected families 3/3; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.PersistentHashMap.Node: constructed context; entries 49; facts 373; Nat (some 43); String none; authenticated annotation slots [(21, 1)]; unprotected true
+
+RESULT PASS (7.28 s)
+=== Lean.PersistentArrayNode
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 2
+  full certificate produced true in 233 ms; classes 3; data 5; types 3; rules 5; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.PersistentArrayNode
+  source input (declaration fold): declarations 2; entries 5; groups 2; facts 47
+  authentication: protected points 0/0; protected families 1/1; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.PersistentArrayNode: constructed context; entries 5; facts 47; Nat none; String none; authenticated annotation slots []; unprotected true
+
+RESULT PASS (6.79 s)
+=== Lean.PrefixTreeNode
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 206
+  full certificate produced true in 2935 ms; classes 4; data 5; types 4; rules 5; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.PrefixTreeNode
+  source input (declaration fold): declarations 206; entries 269; groups 47; facts 1965
+  authentication: protected points 13/13; protected families 6/6; autoParam helper 1/1; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.PrefixTreeNode: constructed context; entries 269; facts 1965; Nat (some 301); String (some 73); authenticated annotation slots [(284, 1), (64, 2), (40, 2)]; unprotected true
+
+RESULT PASS (10.72 s)
+=== Lean.Json
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 264
+  full certificate produced true in 6091 ms; classes 6; data 13; types 6; rules 13; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Json
+  source input (declaration fold): declarations 264; entries 330; groups 50; facts 2339
+  authentication: protected points 13/13; protected families 6/6; autoParam helper 1/1; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Json: constructed context; entries 330; facts 2339; Nat (some 377); String (some 139); authenticated annotation slots [(346, 1), (130, 2), (106, 2)]; unprotected true
+
+RESULT PASS (14.77 s)
+=== Lean.MessageData
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 1261
+  full certificate produced true in 57639 ms; classes 3; data 15; types 3; rules 15; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.MessageData
+  source input (declaration fold): declarations 1261; entries 1681; groups 247; facts 11797
+  authentication: protected points 18/18; protected families 6/6; autoParam helper 1/1; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.MessageData: constructed context; entries 1681; facts 11797; Nat (some 1931); String (some 1707); authenticated annotation slots [(1914, 1), (1700, 2), (1656, 2)]; unprotected true
+
+RESULT PASS (94.96 s)
+=== Lean.Elab.InfoTree
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 1201
+  full certificate produced true in 69157 ms; classes 7; data 12; types 7; rules 12; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Elab.InfoTree
+  source input (declaration fold): declarations 1201; entries 1598; groups 233; facts 11199
+  authentication: protected points 16/16; protected families 6/6; autoParam helper 1/1; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Elab.InfoTree: constructed context; entries 1598; facts 11199; Nat (some 1835); String (some 1377); authenticated annotation slots [(1818, 1), (1453, 2), (1345, 2)]; unprotected true
+
+RESULT PASS (103.68 s)
+=== Lean.Language.SnapshotTree
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 1285
+  full certificate produced true in 59969 ms; classes 5; data 6; types 5; rules 6; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Language.SnapshotTree
+  source input (declaration fold): declarations 1285; entries 1743; groups 266; facts 12360
+  authentication: protected points 18/18; protected families 6/6; autoParam helper 1/1; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Language.SnapshotTree: constructed context; entries 1743; facts 12360; Nat (some 2024); String (some 1796); authenticated annotation slots [(2007, 1), (1787, 2), (1763, 2)]; unprotected true
+
+RESULT PASS (104.43 s)
+=== Lean.Meta.DiscrTree.Trie
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 167
+  full certificate produced true in 2205 ms; classes 4; data 6; types 4; rules 6; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Meta.DiscrTree.Trie
+  source input (declaration fold): declarations 167; entries 221; groups 41; facts 1626
+  authentication: protected points 9/9; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Meta.DiscrTree.Trie: constructed context; entries 221; facts 1626; Nat (some 261); String none; authenticated annotation slots [(237, 1)]; unprotected true
+
+RESULT PASS (22.98 s)
+=== Lean.Doc.Inline
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 163
+  full certificate produced true in 3085 ms; classes 3; data 14; types 3; rules 14; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Doc.Inline
+  source input (declaration fold): declarations 163; entries 205; groups 37; facts 1494
+  authentication: protected points 9/9; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Doc.Inline: constructed context; entries 205; facts 1494; Nat (some 234); String none; authenticated annotation slots [(217, 1)]; unprotected true
+
+RESULT PASS (11.49 s)
+=== Lean.Doc.Block
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 167
+  full certificate produced true in 12091 ms; classes 9; data 19; types 9; rules 19; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Doc.Block
+  source input (declaration fold): declarations 167; entries 224; groups 41; facts 1657
+  authentication: protected points 9/9; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Doc.Block: constructed context; entries 224; facts 1657; Nat (some 259); String none; authenticated annotation slots [(242, 1)]; unprotected true
+
+RESULT PASS (21.07 s)
+=== Lean.Doc.Part
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 169
+  full certificate produced true in 1810 ms; classes 3; data 4; types 3; rules 4; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Doc.Part
+  source input (declaration fold): declarations 169; entries 236; groups 43; facts 1791
+  authentication: protected points 9/9; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Doc.Part: constructed context; entries 236; facts 1791; Nat (some 281); String none; authenticated annotation slots [(264, 1)]; unprotected true
+
+RESULT PASS (10.95 s)
+=== Mathlib.Tactic.Primality.Cert
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 3
+  full certificate produced true in 545 ms; classes 4; data 7; types 4; rules 7; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Mathlib.Tactic.Primality.Cert
+  source input (declaration fold): declarations 3; entries 8; groups 3; facts 76
+  authentication: protected points 0/0; protected families 2/2; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Mathlib.Tactic.Primality.Cert: constructed context; entries 8; facts 76; Nat (some 10); String none; authenticated annotation slots []; unprotected true
+
+RESULT PASS (9.19 s)
+=== Lean.Compiler.LCNF.Alt
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 237
+  full certificate produced true in 21609 ms; classes 6; data 22; types 6; rules 22; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Compiler.LCNF.Alt
+  source input (declaration fold): declarations 237; entries 363; groups 63; facts 2688
+  authentication: protected points 13/13; protected families 6/6; autoParam helper 1/1; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Compiler.LCNF.Alt: constructed context; entries 363; facts 2688; Nat (some 416); String (some 188); authenticated annotation slots [(399, 1), (139, 2), (91, 2)]; unprotected true
+
+RESULT PASS (31.94 s)
+=== Lean.Data.Trie
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 43
+  full certificate produced true in 551 ms; classes 3; data 6; types 3; rules 6; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Data.Trie
+  source input (declaration fold): declarations 43; entries 63; groups 16; facts 499
+  authentication: protected points 4/4; protected families 2/2; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Data.Trie: constructed context; entries 63; facts 499; Nat (some 74); String none; authenticated annotation slots [(57, 1)]; unprotected true
+
+RESULT PASS (9.35 s)
+=== ProofWidgets.Html
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 438
+  full certificate produced true in 6541 ms; classes 3; data 6; types 3; rules 6; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing ProofWidgets.Html
+  source input (declaration fold): declarations 438; entries 550; groups 87; facts 3937
+  authentication: protected points 15/15; protected families 6/6; autoParam helper 1/1; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## ProofWidgets.Html: constructed context; entries 550; facts 3937; Nat (some 639); String (some 411); authenticated annotation slots [(622, 1), (392, 2), (368, 2)]; unprotected true
+
+RESULT PASS (19.5 s)
+=== Lean.Meta.Grind.Arith.Cutsat.EqCnstr
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 193
+  full certificate produced true in 174290 ms; classes 21; data 84; types 21; rules 84; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Meta.Grind.Arith.Cutsat.EqCnstr
+  source input (declaration fold): declarations 193; entries 309; groups 60; facts 2340
+  authentication: protected points 10/10; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Meta.Grind.Arith.Cutsat.EqCnstr: constructed context; entries 309; facts 2340; Nat (some 370); String none; authenticated annotation slots [(337, 1), (81, 2)]; unprotected true
+
+RESULT PASS (187.37 s)
+=== Lean.Lsp.DocumentSymbol
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 167
+  full certificate produced true in 2509 ms; classes 5; data 7; types 5; rules 7; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Lsp.DocumentSymbol
+  source input (declaration fold): declarations 167; entries 238; groups 41; facts 1745
+  authentication: protected points 9/9; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Lsp.DocumentSymbol: constructed context; entries 238; facts 1745; Nat (some 271); String none; authenticated annotation slots [(254, 1)]; unprotected true
+
+RESULT PASS (15.85 s)
+=== Lean.AsyncList
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 3
+  full certificate produced true in 736 ms; classes 4; data 7; types 4; rules 7; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.AsyncList
+  source input (declaration fold): declarations 3; entries 7; groups 3; facts 64
+  authentication: protected points 0/0; protected families 0/0; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.AsyncList: constructed context; entries 7; facts 64; Nat none; String none; authenticated annotation slots []; unprotected true
+
+RESULT PASS (10.01 s)
+=== Lean.Compiler.LCNF.UnreachableBranches.Value
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 163
+  full certificate produced true in 1794 ms; classes 3; data 7; types 3; rules 7; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Compiler.LCNF.UnreachableBranches.Value
+  source input (declaration fold): declarations 163; entries 206; groups 37; facts 1501
+  authentication: protected points 9/9; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Compiler.LCNF.UnreachableBranches.Value: constructed context; entries 206; facts 1501; Nat (some 235); String none; authenticated annotation slots [(218, 1)]; unprotected true
+
+RESULT PASS (11.49 s)
+=== Mathlib.Tactic.Translate.ArgReorder
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 38
+  full certificate produced true in 659 ms; classes 4; data 5; types 4; rules 5; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Mathlib.Tactic.Translate.ArgReorder
+  source input (declaration fold): declarations 38; entries 53; groups 12; facts 410
+  authentication: protected points 2/2; protected families 2/2; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Mathlib.Tactic.Translate.ArgReorder: constructed context; entries 53; facts 410; Nat (some 57); String none; authenticated annotation slots [(26, 1)]; unprotected true
+
+RESULT PASS (9.17 s)
+=== Lean.Language.Lean.CommandParsedSnapshot
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Language.Lean.CommandParsedSnapshot
+  source input (declaration fold): declarations 1306; entries 1782; groups 282; facts 12727
+  authentication: protected points 18/18; protected families 6/6; autoParam helper 1/1; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Language.Lean.CommandParsedSnapshot: constructed context; entries 1782; facts 12727; Nat (some 2083); String (some 1855); authenticated annotation slots [(2066, 1), (1846, 2), (1822, 2)]; unprotected true
+
+TIMEOUT
+
+RESULT FAIL (93.7 s)
+=== Lean.Language.Lean.CommandParsedSnapshot
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 1306
+  full certificate produced true in 52424 ms; classes 4; data 5; types 4; rules 5; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Language.Lean.CommandParsedSnapshot
+  source input (declaration fold): declarations 1306; entries 1782; groups 282; facts 12727
+  authentication: protected points 18/18; protected families 6/6; autoParam helper 1/1; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Language.Lean.CommandParsedSnapshot: constructed context; entries 1782; facts 12727; Nat (some 2083); String (some 1855); authenticated annotation slots [(2066, 1), (1846, 2), (1822, 2)]; unprotected true
+
+RESULT PASS (111.56 s)
+=== Lean.Widget.TaggedText
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 162
+  full certificate produced true in 1550 ms; classes 3; data 6; types 3; rules 6; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Widget.TaggedText
+  source input (declaration fold): declarations 162; entries 202; groups 36; facts 1468
+  authentication: protected points 9/9; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Widget.TaggedText: constructed context; entries 202; facts 1468; Nat (some 230); String none; authenticated annotation slots [(213, 1)]; unprotected true
+
+RESULT PASS (9.48 s)
+=== Lean.Widget.MsgEmbed
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 1280
+  full certificate produced true in 61453 ms; classes 5; data 12; types 5; rules 12; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Widget.MsgEmbed
+  source input (declaration fold): declarations 1280; entries 1740; groups 264; facts 12343
+  authentication: protected points 18/18; protected families 6/6; autoParam helper 1/1; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Widget.MsgEmbed: constructed context; entries 1740; facts 12343; Nat (some 2021); String (some 1793); authenticated annotation slots [(2004, 1), (1582, 2), (1518, 2)]; unprotected true
+
+RESULT PASS (101.77 s)
+=== Lean.Elab.Tactic.TacticParsedSnapshot
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 1578
+  full certificate produced true in 89748 ms; classes 8; data 10; types 8; rules 10; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Elab.Tactic.TacticParsedSnapshot
+  source input (declaration fold): declarations 1578; entries 2120; groups 328; facts 15061
+  authentication: protected points 18/18; protected families 6/6; autoParam helper 1/1; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Elab.Tactic.TacticParsedSnapshot: constructed context; entries 2120; facts 15061; Nat (some 2467); String (some 2239); authenticated annotation slots [(2450, 1), (2224, 2), (2200, 2)]; unprotected true
+
+RESULT PASS (143.65 s)
+=== Lean.IR.Alt
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 174
+  full certificate produced true in 4940 ms; classes 4; data 18; types 4; rules 18; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.IR.Alt
+  source input (declaration fold): declarations 174; entries 254; groups 46; facts 1890
+  authentication: protected points 9/9; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.IR.Alt: constructed context; entries 254; facts 1890; Nat (some 294); String none; authenticated annotation slots [(277, 1)]; unprotected true
+
+RESULT PASS (13.91 s)
+=== Lean.Elab.Term.Do.Code
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 175
+  full certificate produced true in 8016 ms; classes 7; data 20; types 7; rules 20; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Elab.Term.Do.Code
+  source input (declaration fold): declarations 175; entries 234; groups 46; facts 1749
+  authentication: protected points 10/10; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Elab.Term.Do.Code: constructed context; entries 234; facts 1749; Nat (some 274); String none; authenticated annotation slots [(257, 1), (37, 2)]; unprotected true
+
+RESULT PASS (16.42 s)
+=== Aesop.IndexingMode
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 166
+  full certificate produced true in 1748 ms; classes 3; data 7; types 3; rules 7; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Aesop.IndexingMode
+  source input (declaration fold): declarations 166; entries 219; groups 40; facts 1607
+  authentication: protected points 9/9; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Aesop.IndexingMode: constructed context; entries 219; facts 1607; Nat (some 251); String none; authenticated annotation slots [(234, 1)]; unprotected true
+
+RESULT PASS (9.1 s)
+=== Aesop.Frontend.RuleExpr
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 315
+  full certificate produced true in 3570 ms; classes 3; data 4; types 3; rules 4; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Aesop.Frontend.RuleExpr
+  source input (declaration fold): declarations 315; entries 471; groups 83; facts 3483
+  authentication: protected points 16/16; protected families 6/6; autoParam helper 1/1; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Aesop.Frontend.RuleExpr: constructed context; entries 471; facts 3483; Nat (some 552); String (some 310); authenticated annotation slots [(531, 1), (301, 2), (277, 2)]; unprotected true
+
+RESULT PASS (13.33 s)
+=== Lean.Meta.Match.Pattern
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 183
+  full certificate produced true in 2019 ms; classes 2; data 8; types 2; rules 8; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Meta.Match.Pattern
+  source input (declaration fold): declarations 183; entries 274; groups 53; facts 2063
+  authentication: protected points 10/10; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Meta.Match.Pattern: constructed context; entries 274; facts 2063; Nat (some 328); String none; authenticated annotation slots [(304, 1), (44, 2)]; unprotected true
+
+RESULT PASS (10.28 s)
+=== Lean.Level.PP.Result
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 163
+  full certificate produced true in 1412 ms; classes 2; data 7; types 2; rules 7; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Level.PP.Result
+  source input (declaration fold): declarations 163; entries 206; groups 37; facts 1501
+  authentication: protected points 9/9; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Level.PP.Result: constructed context; entries 206; facts 1501; Nat (some 235); String none; authenticated annotation slots [(218, 1)]; unprotected true
+
+RESULT PASS (9.9 s)
+=== Lean.Elab.Tactic.RCases.RCasesPatt
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 190
+  full certificate produced true in 2045 ms; classes 2; data 9; types 2; rules 9; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Elab.Tactic.RCases.RCasesPatt
+  source input (declaration fold): declarations 190; entries 245; groups 43; facts 1789
+  authentication: protected points 12/12; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Elab.Tactic.RCases.RCasesPatt: constructed context; entries 245; facts 1789; Nat (some 282); String (some 54); authenticated annotation slots [(265, 1), (45, 2)]; unprotected true
+
+RESULT PASS (11.17 s)
+=== Lean.Parser.Tactic.MRefinePat
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 190
+  full certificate produced true in 1866 ms; classes 2; data 7; types 2; rules 7; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Parser.Tactic.MRefinePat
+  source input (declaration fold): declarations 190; entries 245; groups 43; facts 1789
+  authentication: protected points 12/12; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Parser.Tactic.MRefinePat: constructed context; entries 245; facts 1789; Nat (some 282); String (some 54); authenticated annotation slots [(265, 1), (38, 2)]; unprotected true
+
+RESULT PASS (9.8 s)
+=== Lean.Parser.Tactic.MCasesPat
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 189
+  full certificate produced true in 1910 ms; classes 2; data 8; types 2; rules 8; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Parser.Tactic.MCasesPat
+  source input (declaration fold): declarations 189; entries 244; groups 43; facts 1783
+  authentication: protected points 12/12; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Parser.Tactic.MCasesPat: constructed context; entries 244; facts 1783; Nat (some 281); String (some 53); authenticated annotation slots [(264, 1), (37, 2)]; unprotected true
+
+RESULT PASS (10.23 s)
+=== Lean.Meta.Match.Example
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 183
+  full certificate produced true in 1680 ms; classes 2; data 7; types 2; rules 7; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Meta.Match.Example
+  source input (declaration fold): declarations 183; entries 274; groups 53; facts 2063
+  authentication: protected points 10/10; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Meta.Match.Example: constructed context; entries 274; facts 2063; Nat (some 321); String none; authenticated annotation slots [(304, 1), (44, 2)]; unprotected true
+
+RESULT PASS (10.56 s)
+=== Aesop.Script.StepTree
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 1502
+  full certificate produced true in 53913 ms; classes 3; data 5; types 3; rules 5; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Aesop.Script.StepTree
+  source input (declaration fold): declarations 1502; entries 1989; groups 295; facts 14024
+  authentication: protected points 18/18; protected families 6/6; autoParam helper 1/1; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Aesop.Script.StepTree: constructed context; entries 1989; facts 14024; Nat (some 2300); String (some 1842); authenticated annotation slots [(2283, 1), (1918, 2), (1810, 2)]; unprotected true
+
+RESULT PASS (103.6 s)
+=== Lean.Lsp.Ipc.CallHierarchy
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 272
+  full certificate produced true in 2460 ms; classes 3; data 4; types 3; rules 4; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Lsp.Ipc.CallHierarchy
+  source input (declaration fold): declarations 272; entries 376; groups 57; facts 2720
+  authentication: protected points 13/13; protected families 6/6; autoParam helper 1/1; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Lsp.Ipc.CallHierarchy: constructed context; entries 376; facts 2720; Nat (some 432); String (some 204); authenticated annotation slots [(415, 1), (146, 2), (122, 2)]; unprotected true
+
+RESULT PASS (10.01 s)
+=== Lean.Html
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 163
+  full certificate produced true in 1560 ms; classes 3; data 7; types 3; rules 7; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Html
+  source input (declaration fold): declarations 163; entries 204; groups 37; facts 1487
+  authentication: protected points 9/9; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Html: constructed context; entries 204; facts 1487; Nat (some 233); String none; authenticated annotation slots [(216, 1)]; unprotected true
+
+RESULT PASS (7.54 s)
+=== Lake.BuildTrace
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 167
+  full certificate produced true in 1283 ms; classes 3; data 4; types 3; rules 4; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lake.BuildTrace
+  source input (declaration fold): declarations 167; entries 212; groups 40; facts 1557
+  authentication: protected points 9/9; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lake.BuildTrace: constructed context; entries 212; facts 1557; Nat (some 244); String none; authenticated annotation slots [(227, 1)]; unprotected true
+
+RESULT PASS (7.79 s)
+=== Lean.Lsp.Ipc.ModuleHierarchy
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 271
+  full certificate produced true in 2356 ms; classes 3; data 4; types 3; rules 4; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing Lean.Lsp.Ipc.ModuleHierarchy
+  source input (declaration fold): declarations 271; entries 351; groups 56; facts 2540
+  authentication: protected points 13/13; protected families 6/6; autoParam helper 1/1; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## Lean.Lsp.Ipc.ModuleHierarchy: constructed context; entries 351; facts 2540; Nat (some 406); String (some 178); authenticated annotation slots [(389, 1), (157, 2), (133, 2)]; unprotected true
+
+RESULT PASS (9.91 s)
+=== _private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:308:60: warning: Variable name `env` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _env
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+/root/.t3/worktrees/vlean/444ebc2c-afbf5f850833f92f/fv/experiments/nested-class-agreement/NumericFullFoldPilot.lean:358:11: warning: Variable name `ci` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _ci
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+prereq units loaded as data: 194
+  full certificate produced true in 2057 ms; classes 4; data 5; types 4; rules 5; prefix Admits and term typing PENDING
+full pilot: imports loaded
+full pilot: decoding and source helpers elaborated
+full pilot: preparing _private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie
+  source input (declaration fold): declarations 194; entries 255; groups 47; facts 1879
+  authentication: protected points 12/12; protected families 6/6; autoParam helper 0/0; failed authentication is reported, not admitted: []; prefix Admits (term typing) PENDING
+## _private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie: constructed context; entries 255; facts 1879; Nat (some 292); String (some 64); authenticated annotation slots [(275, 1), (55, 2)]; unprotected true
+
+RESULT PASS (8.45 s)

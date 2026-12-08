@@ -2,50 +2,50 @@ HARNESS ExportFullFoldPilot.lean (history fold of the export prefix; prefix Admi
 ## tests/lean/NestedAdmission.ndjson
 FILE tests/lean/NestedAdmission.ndjson: declarations 41; decoded 41; undecodable []; nested targets 20
 TARGET Rose: prior declarations 1; entries 3; facts 28; Nat none; String none; annotation slots []; protected points 0/0, families 1/1, failed authentication []; unprotected true
-TARGET Rose RESULT PASS full certificate produced in 116 ms; classes 2; data 4; types 2; rules 4; prefix Admits and term typing PENDING
+TARGET Rose RESULT PASS full certificate produced in 125 ms; classes 2; data 4; types 2; rules 4; prefix Admits and term typing PENDING
 TARGET ArrayRose: prior declarations 3; entries 8; facts 78; Nat none; String none; annotation slots []; protected points 0/0, families 1/1, failed authentication []; unprotected true
-TARGET ArrayRose RESULT PASS full certificate produced in 116 ms; classes 3; data 4; types 3; rules 4; prefix Admits and term typing PENDING
+TARGET ArrayRose RESULT PASS full certificate produced in 138 ms; classes 3; data 4; types 3; rules 4; prefix Admits and term typing PENDING
 TARGET Layers: prior declarations 4; entries 10; facts 107; Nat none; String none; annotation slots []; protected points 0/0, families 1/1, failed authentication []; unprotected true
-TARGET Layers RESULT PASS full certificate produced in 176 ms; classes 3; data 5; types 3; rules 5; prefix Admits and term typing PENDING
+TARGET Layers RESULT PASS full certificate produced in 213 ms; classes 3; data 5; types 3; rules 5; prefix Admits and term typing PENDING
 TARGET Repeated: prior declarations 5; entries 12; facts 136; Nat none; String none; annotation slots []; protected points 0/0, families 1/1, failed authentication []; unprotected true
-TARGET Repeated RESULT PASS full certificate produced in 87 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+TARGET Repeated RESULT PASS full certificate produced in 92 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
 TARGET RankedRose: prior declarations 8; entries 20; facts 215; Nat (some 26); String none; annotation slots []; protected points 0/0, families 2/2, failed authentication []; unprotected true
-TARGET RankedRose RESULT PASS full certificate produced in 106 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+TARGET RankedRose RESULT PASS full certificate produced in 112 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
 TARGET LeftNested: prior declarations 10; entries 27; facts 284; Nat (some 26); String none; annotation slots []; protected points 0/0, families 2/2, failed authentication []; unprotected true
-TARGET LeftNested RESULT PASS full certificate produced in 426 ms; classes 5; data 7; types 5; rules 7; prefix Admits and term typing PENDING
+TARGET LeftNested RESULT PASS full certificate produced in 434 ms; classes 5; data 7; types 5; rules 7; prefix Admits and term typing PENDING
 TARGET ReflexiveRose: prior declarations 11; entries 31; facts 337; Nat (some 26); String none; annotation slots []; protected points 0/0, families 2/2, failed authentication []; unprotected true
-TARGET ReflexiveRose RESULT PASS full certificate produced in 94 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+TARGET ReflexiveRose RESULT PASS full certificate produced in 95 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
 TARGET NestedProp: prior declarations 13; entries 35; facts 380; Nat (some 26); String none; annotation slots []; protected points 0/0, families 2/2, failed authentication []; unprotected true
-TARGET NestedProp RESULT PASS full certificate produced in 70 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET NestedProp RESULT PASS full certificate produced in 69 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
 TARGET TwoParameters: prior declarations 15; entries 39; facts 423; Nat (some 26); String none; annotation slots []; protected points 0/0, families 2/2, failed authentication []; unprotected true
-TARGET TwoParameters RESULT PASS full certificate produced in 150 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET TwoParameters RESULT PASS full certificate produced in 151 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
 TARGET NestedAxiom: prior declarations 17; entries 42; facts 452; Nat (some 26); String none; annotation slots []; protected points 0/0, families 2/2, failed authentication []; unprotected true
-TARGET NestedAxiom RESULT PASS full certificate produced in 110 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET NestedAxiom RESULT PASS full certificate produced in 107 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
 TARGET LevelZero: prior declarations 20; entries 48; facts 514; Nat (some 26); String none; annotation slots []; protected points 0/0, families 2/2, failed authentication []; unprotected true
-TARGET LevelZero RESULT PASS full certificate produced in 106 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET LevelZero RESULT PASS full certificate produced in 132 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
 TARGET LevelSame: prior declarations 21; entries 50; facts 538; Nat (some 26); String none; annotation slots []; protected points 0/0, families 2/2, failed authentication []; unprotected true
-TARGET LevelSame RESULT PASS full certificate produced in 136 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET LevelSame RESULT PASS full certificate produced in 149 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
 TARGET LevelUnit: prior declarations 22; entries 52; facts 562; Nat (some 26); String none; annotation slots []; protected points 0/0, families 2/2, failed authentication []; unprotected true
-TARGET LevelUnit RESULT PASS full certificate produced in 123 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET LevelUnit RESULT PASS full certificate produced in 145 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
 TARGET LevelAbsorb: prior declarations 23; entries 54; facts 586; Nat (some 26); String none; annotation slots []; protected points 0/0, families 2/2, failed authentication []; unprotected true
-TARGET LevelAbsorb RESULT PASS full certificate produced in 139 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET LevelAbsorb RESULT PASS full certificate produced in 166 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
 TARGET LevelOffset: prior declarations 25; entries 58; facts 629; Nat (some 26); String none; annotation slots []; protected points 0/0, families 2/2, failed authentication []; unprotected true
-TARGET LevelOffset RESULT PASS full certificate produced in 139 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET LevelOffset RESULT PASS full certificate produced in 151 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
 TARGET LevelZeroMax: prior declarations 26; entries 60; facts 653; Nat (some 26); String none; annotation slots []; protected points 0/0, families 2/2, failed authentication []; unprotected true
-TARGET LevelZeroMax RESULT PASS full certificate produced in 138 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET LevelZeroMax RESULT PASS full certificate produced in 154 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
 TARGET LevelZeroRight: prior declarations 27; entries 62; facts 677; Nat (some 26); String none; annotation slots []; protected points 0/0, families 2/2, failed authentication []; unprotected true
-TARGET LevelZeroRight RESULT PASS full certificate produced in 153 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET LevelZeroRight RESULT PASS full certificate produced in 174 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
 TARGET SiteRose: prior declarations 37; entries 78; facts 812; Nat (some 26); String none; annotation slots []; protected points 0/0, families 4/4, failed authentication []; unprotected true
-TARGET SiteRose RESULT PASS full certificate produced in 299 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+TARGET SiteRose RESULT PASS full certificate produced in 305 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
 TARGET LetRose: prior declarations 38; entries 80; facts 836; Nat (some 26); String none; annotation slots []; protected points 0/0, families 4/4, failed authentication []; unprotected true
-TARGET LetRose RESULT PASS full certificate produced in 253 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+TARGET LetRose RESULT PASS full certificate produced in 222 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
 TARGET SpecialRose: prior declarations 40; entries 84; facts 879; Nat (some 26); String none; annotation slots []; protected points 0/0, families 4/4, failed authentication []; unprotected true
-TARGET SpecialRose RESULT PASS full certificate produced in 253 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET SpecialRose RESULT PASS full certificate produced in 234 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
 SUMMARY tests/lean/NestedAdmission.ndjson: 20/20 nested targets passed (targets 0..20)
 === NestedConstructorNames
 FILE tests/lean/NestedConstructorNames.ndjson: declarations 2; decoded 2; undecodable []; nested targets 1
 TARGET T: prior declarations 1; entries 2; facts 19; Nat none; String none; annotation slots []; protected points 0/0, families 0/0, failed authentication []; unprotected true
-TARGET T RESULT PASS full certificate produced in 40 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET T RESULT PASS full certificate produced in 42 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
 SUMMARY tests/lean/NestedConstructorNames.ndjson: 1/1 nested targets passed (targets 0..1)
 === NestedNames
 FILE tests/lean/NestedNames.ndjson: declarations 4; decoded 4; undecodable []; nested targets 0
@@ -53,42 +53,47 @@ SUMMARY tests/lean/NestedNames.ndjson: 0/0 nested targets passed (targets 0..0)
 === NestedShadowCapture
 FILE tests/lean/NestedShadowCapture.ndjson: declarations 11; decoded 11; undecodable []; nested targets 2
 TARGET CapT: prior declarations 2; entries 7; facts 64; Nat none; String none; annotation slots []; protected points 0/0, families 0/0, failed authentication []; unprotected true
-TARGET CapT RESULT PASS full certificate produced in 52 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+TARGET CapT RESULT PASS full certificate produced in 41 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
 TARGET CapT2: prior declarations 4; entries 12; facts 114; Nat none; String none; annotation slots []; protected points 0/0, families 0/0, failed authentication []; unprotected true
-TARGET CapT2 RESULT PASS full certificate produced in 63 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+TARGET CapT2 RESULT PASS full certificate produced in 46 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
 SUMMARY tests/lean/NestedShadowCapture.ndjson: 2/2 nested targets passed (targets 0..2)
 === NestedSharedFamily
 FILE tests/lean/NestedSharedFamily.ndjson: declarations 3; decoded 3; undecodable []; nested targets 2
 TARGET ShT1: prior declarations 1; entries 2; facts 19; Nat none; String none; annotation slots []; protected points 0/0, families 0/0, failed authentication []; unprotected true
-TARGET ShT1 RESULT PASS full certificate produced in 61 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+TARGET ShT1 RESULT PASS full certificate produced in 60 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
 TARGET ShT2: prior declarations 2; entries 5; facts 50; Nat none; String none; annotation slots []; protected points 0/0, families 0/0, failed authentication []; unprotected true
-TARGET ShT2 RESULT PASS full certificate produced in 50 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+TARGET ShT2 RESULT PASS full certificate produced in 51 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
 SUMMARY tests/lean/NestedSharedFamily.ndjson: 2/2 nested targets passed (targets 0..2)
 === NestedTwins
 FILE tests/lean/NestedTwins.ndjson: declarations 6; decoded 6; undecodable []; nested targets 5
 TARGET Rose: prior declarations 1; entries 3; facts 28; Nat none; String none; annotation slots []; protected points 0/0, families 1/1, failed authentication []; unprotected true
-TARGET Rose RESULT PASS full certificate produced in 114 ms; classes 2; data 4; types 2; rules 4; prefix Admits and term typing PENDING
+TARGET Rose RESULT PASS full certificate produced in 128 ms; classes 2; data 4; types 2; rules 4; prefix Admits and term typing PENDING
 TARGET TwinA: prior declarations 2; entries 6; facts 59; Nat none; String none; annotation slots []; protected points 0/0, families 1/1, failed authentication []; unprotected true
-TARGET TwinA RESULT PASS full certificate produced in 75 ms; classes 2; data 4; types 2; rules 4; prefix Admits and term typing PENDING
+TARGET TwinA RESULT PASS full certificate produced in 73 ms; classes 2; data 4; types 2; rules 4; prefix Admits and term typing PENDING
 TARGET TwinB: prior declarations 3; entries 9; facts 90; Nat none; String none; annotation slots []; protected points 0/0, families 1/1, failed authentication []; unprotected true
-TARGET TwinB RESULT PASS full certificate produced in 75 ms; classes 2; data 4; types 2; rules 4; prefix Admits and term typing PENDING
+TARGET TwinB RESULT PASS full certificate produced in 70 ms; classes 2; data 4; types 2; rules 4; prefix Admits and term typing PENDING
 TARGET Outer: prior declarations 4; entries 12; facts 121; Nat none; String none; annotation slots []; protected points 0/0, families 1/1, failed authentication []; unprotected true
-TARGET Outer RESULT PASS full certificate produced in 76 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
+TARGET Outer RESULT PASS full certificate produced in 64 ms; classes 2; data 3; types 2; rules 3; prefix Admits and term typing PENDING
 TARGET UsesRose: prior declarations 5; entries 14; facts 145; Nat none; String none; annotation slots []; protected points 0/0, families 1/1, failed authentication []; unprotected true
-TARGET UsesRose RESULT PASS full certificate produced in 196 ms; classes 3; data 5; types 3; rules 5; prefix Admits and term typing PENDING
+TARGET UsesRose RESULT PASS full certificate produced in 216 ms; classes 3; data 5; types 3; rules 5; prefix Admits and term typing PENDING
 SUMMARY tests/lean/NestedTwins.ndjson: 5/5 nested targets passed (targets 0..5)
+=== KernelNames
+FILE tests/lean/KernelNames.ndjson: declarations 276; decoded 276; undecodable []; nested targets 1
+TARGET Lean.Syntax: prior declarations 272; entries 326; facts 2232; Nat (some 8); String none; annotation slots [(25, 1), (0, 2)]; protected points 10/10, families 6/6, failed authentication []; unprotected true
+TARGET Lean.Syntax RESULT PASS full certificate produced in 3931 ms; classes 3; data 7; types 3; rules 7; prefix Admits and term typing PENDING
+SUMMARY tests/lean/KernelNames.ndjson: 1/1 nested targets passed (targets 0..1)
 ## controls
 CONTROL axiomElem: kernel ACCEPT; prefix declarations 2; undecodable []; nested targets 1
 TARGET KernelPilot.NA: prior declarations 2; entries 3; facts 24; Nat none; String none; annotation slots []; protected points 0/0, families 0/0, failed authentication []; unprotected true
-TARGET KernelPilot.NA RESULT PASS full certificate produced in 48 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET KernelPilot.NA RESULT PASS full certificate produced in 56 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
 CONTROL axiomElem OUTCOME ACCEPTED (kernel ACCEPT)
 CONTROL familyElem: kernel ACCEPT; prefix declarations 2; undecodable []; nested targets 1
 TARGET KernelPilot.NA: prior declarations 2; entries 4; facts 38; Nat none; String none; annotation slots []; protected points 0/0, families 0/0, failed authentication []; unprotected true
-TARGET KernelPilot.NA RESULT PASS full certificate produced in 54 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
+TARGET KernelPilot.NA RESULT PASS full certificate produced in 47 ms; classes 2; data 2; types 2; rules 2; prefix Admits and term typing PENDING
 CONTROL familyElem OUTCOME ACCEPTED (kernel ACCEPT)
 CONTROL plain: kernel on T ACCEPT; prefix declarations 2; undecodable []; nested targets 1
 TARGET KernelPilot.T: prior declarations 2; entries 5; facts 47; Nat none; String none; annotation slots []; protected points 0/0, families 1/1, failed authentication []; unprotected true
-TARGET KernelPilot.T RESULT PASS full certificate produced in 128 ms; classes 3; data 4; types 3; rules 4; prefix Admits and term typing PENDING
+TARGET KernelPilot.T RESULT PASS full certificate produced in 117 ms; classes 3; data 4; types 3; rules 4; prefix Admits and term typing PENDING
 CONTROL plain OUTCOME ACCEPTED (kernel ACCEPT)
 CONTROL beta: kernel on T REJECT; prefix declarations 2; undecodable []; nested targets 1
 TARGET KernelPilot.T: prior declarations 2; entries 5; facts 47; Nat none; String none; annotation slots []; protected points 0/0, families 1/1, failed authentication []; unprotected true
@@ -104,5 +109,5 @@ TARGET KernelPilot.T RESULT FAIL witness builder rejected (9 ms): root walk (roo
 CONTROL delta OUTCOME REJECTED (kernel REJECT)
 CONTROL natSurplus: prefix declarations 2; undecodable []; nested targets 1
 TARGET Nat: prior declarations 2; entries 6; facts 57; Nat (some 26); String none; annotation slots []; protected points 0/0, families 2/2, failed authentication []; unprotected false
-TARGET Nat RESULT FAIL witness builder rejected (1 ms): classRead rejects
+TARGET Nat RESULT FAIL witness builder rejected (0 ms): classRead rejects
 CONTROL natSurplus OUTCOME REJECTED
