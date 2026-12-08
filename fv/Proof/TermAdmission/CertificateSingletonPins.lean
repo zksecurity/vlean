@@ -12,6 +12,7 @@ open NamedReplay
 
 inductive Pin where
   | le | lt | beq | decidable | psigma | trueProp
+  | andProp | array | fin | pow | natPow | bitVec | uint8 | uint32 | byteArray | char | string | utf8
   deriving DecidableEq
 
 def Pin.key : Pin → Name
@@ -21,29 +22,45 @@ def Pin.key : Pin → Name
   | .decidable => .str .anonymous "Decidable"
   | .psigma => .str .anonymous "PSigma"
   | .trueProp => .str .anonymous "True"
+  | .andProp => .str .anonymous "And"
+  | .array => .str .anonymous "Array"
+  | .fin => .str .anonymous "Fin"
+  | .pow => .str .anonymous "Pow"
+  | .natPow => .str .anonymous "NatPow"
+  | .bitVec => .str .anonymous "BitVec"
+  | .uint8 => .str .anonymous "UInt8"
+  | .uint32 => .str .anonymous "UInt32"
+  | .byteArray => .str .anonymous "ByteArray"
+  | .char => ConLeche.charName
+  | .string => ConLeche.stringName
+  | .utf8 => (Name.str .anonymous "ByteArray").str "IsValidUTF8"
 
 def Pin.ctor (p : Pin) : Name :=
   p.key.str (match p with
-    | .decidable | .trueProp => "intro"
+    | .decidable | .trueProp | .andProp | .utf8 => "intro"
+    | .bitVec => "ofFin"
+    | .uint8 | .uint32 => "ofBitVec"
+    | .string => "ofByteArray"
     | _ => "mk")
 
 def Pin.arity : Pin → Nat
-  | .le | .lt | .beq => 1
-  | .psigma => 2
+  | .le | .lt | .beq | .array | .natPow => 1
+  | .psigma | .pow => 2
   | _ => 0
 
 def Pin.params : Pin → Nat
-  | .le | .lt | .beq | .decidable => 1
-  | .psigma => 2
-  | .trueProp => 0
+  | .le | .lt | .beq | .decidable | .array | .fin | .natPow | .bitVec | .utf8 => 1
+  | .psigma | .andProp | .pow => 2
+  | _ => 0
 
 def Pin.fields : Pin → Nat
   | .trueProp => 0
-  | .decidable | .psigma => 2
+  | .decidable | .psigma | .andProp | .fin | .char | .string | .utf8 => 2
   | _ => 1
 
 def Pin.family (p : Pin) : Reserved.FamilyIdentity :=
-  (Reserved.NatData.families.lookup p.key).getD ⟨[],0,(.anonymous,.sort .zero),[]⟩
+  ((Reserved.familyRecord p.key).orElse (fun _ => Reserved.generatedFamilies.lookup p.key)).getD
+    ⟨[],0,(.anonymous,.sort .zero),[]⟩
 
 def Pin.formerType (p : Pin) : ConLeche.Expr := p.family.former.2
 
@@ -51,11 +68,19 @@ def Pin.ctorType (p : Pin) : ConLeche.Expr :=
   (p.family.constructors.headD (.anonymous,.sort .zero)).2
 
 theorem Pin.record (p : Pin) :
-    (Reserved.familyRecord p.key).orElse (fun _ => Reserved.NatData.families.lookup p.key) =
+    (Reserved.familyRecord p.key).orElse (fun _ => Reserved.generatedFamilies.lookup p.key) =
     some ⟨familyFormals p.arity,p.params,(p.key,p.formerType),[(p.ctor,p.ctorType)]⟩ := by cases p <;> rfl
 
+private def keysIn : ConLeche.Expr → List Name
+  | .const k _ => [k]
+  | .proj k _ s => k :: keysIn s
+  | .fvar _ t => keysIn t
+  | .app a b | .lam a b | .forallE a b => keysIn a ++ keysIn b
+  | .letE t a b => keysIn t ++ keysIn a ++ keysIn b
+  | _ => []
+
 private def Pin.keys (p : Pin) : List Name :=
-  [p.key, ConLeche.boolName, ConLeche.boolName.str "Reflects"]
+  (keysIn p.formerType ++ keysIn p.ctorType).eraseDups
 
 private def Pin.readIndex (p : Pin) (n : Name) : Option Nat :=
   if n ∈ p.keys then some (p.keys.idxOf n) else none
@@ -74,10 +99,19 @@ theorem Pin.rawCode (p : Pin) :
   cases p <;> exact ⟨rfl,rfl⟩
 
 theorem Pin.locals (p : Pin) (i : Nat) :
-    p.rawNames.constant i ∉ ["optParam","autoParam","outParam","semiOutParam"].map (.str .anonymous ·) := by
-  rcases i with _ | _ | _ | i
-  all_goals cases p
-  all_goals first | decide | change Name.anonymous ∉ _; decide
+    p.rawNames.constant i ∉ ["optParam","autoParam","outParam","semiOutParam"].map (Name.str .anonymous ·) := by
+  let banned : List Name := ["optParam","autoParam","outParam","semiOutParam"].map (Name.str .anonymous ·)
+  have ok : p.keys.all (fun k => !banned.contains k) = true := by cases p <;> decide
+  change p.keys[i]?.getD .anonymous ∉ banned
+  cases h : p.keys[i]? with
+  | none => exact (by decide : Name.anonymous ∉ banned)
+  | some k =>
+    have mem : k ∈ p.keys := List.mem_iff_getElem?.mpr ⟨i,h⟩
+    exact fun bad => by
+      change k ∈ banned at bad
+      have checked := List.all_eq_true.mp ok _ mem
+      rw [List.contains_iff_mem.mpr bad] at checked
+      contradiction
 
 private def Pin.openFormer (p : Pin) : ReferenceOpening :=
   (referenceOpen some p.params 0 [] p.rawFormer).getD ⟨[],[],p.rawFormer⟩
@@ -120,8 +154,10 @@ theorem Pin.fieldsIndependent (p : Pin) {d : Expr} (mem : d ∈ p.fieldDomains) 
   cases eq : (term p.rawNames id d).nestOcc [p.key] 0 0 <;> simp_all
 
 
+def Pin.large (p : Pin) : Bool := p != .utf8
+
 def Pin.motive (p : Pin) : ConLeche.Expr :=
-  singletonMotive p.key p.arity (p.ps.map (term p.rawNames id)) true
+  singletonMotive p.key p.arity (p.ps.map (term p.rawNames id)) p.large
 
 def Pin.minor (p : Pin) : ConLeche.Expr :=
   singletonMinor p.ctor p.arity (p.ps.map (term p.rawNames id)) (p.fs.map (term p.rawNames id)) p.motive
@@ -144,7 +180,7 @@ def Pin.cvCtor (p : Pin) : ConLeche.ConstantVal :=
   ⟨p.ctor,familyFormals p.arity,p.ctorType⟩
 
 def Pin.cvRec (p : Pin) : ConLeche.ConstantVal :=
-  ⟨p.key.str "rec",motiveFormal :: familyFormals p.arity,p.recType⟩
+  ⟨p.key.str "rec",if p.large then motiveFormal :: familyFormals p.arity else familyFormals p.arity,p.recType⟩
 
 def Pin.rule (p : Pin) : ConLeche.RecRule :=
   ⟨p.ctor,p.fields,.plain,p.equation⟩

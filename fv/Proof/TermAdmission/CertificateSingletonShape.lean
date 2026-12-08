@@ -5,6 +5,7 @@ import Proof.TermAdmission.CertificateSingletonPins
 import Proof.TermAdmission.CertificatePrelude
 import Proof.TermAdmission.CanonicalDefinition
 import Proof.TermAdmission.StructuralFamilyReplay
+import Proof.Families.DirectOneFieldNamed
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.CertificateSingleton
@@ -32,25 +33,21 @@ theorem Pin.ctorNames {p : Pin} {prior : List Declaration} {b : Block} {m : Memb
   simp [beq_iff_eq] at ct
   exact ⟨ctor,cs,ct.1.1⟩
 
-private theorem Pin.resolved (p : Pin) :
-    p.formerType.constsResolve CertificatePrelude.environment = true ∧
-    p.ctorType.constsResolve CertificatePrelude.environment = true := by
-  cases p <;> exact ⟨by decide,by decide⟩
-
-theorem Pin.source (p : Pin) {prior : List Declaration} {b : Block} {m : Member} {n : Names}
+theorem Pin.source (p : Pin) {prior : List Declaration} {b : Block} {m : Member} {n : Names} {base : Env}
+    (vacant : base.find? .anonymous = none)
+    (resolved : p.formerType.constsResolve base = true ∧ p.ctorType.constsResolve base = true)
     (one : b.members = [m]) (key : m.former.name = p.key)
     (matched : Reserved.blockMatches (canonical prior) b = true)
     (self : n.constant m.former.index = p.key)
-    (names : ∀ i k, canonical prior i = some k → (CertificatePrelude.environment.find? k).isSome = true → n.constant i = k) :
+    (names : ∀ i k, canonical prior i = some k → (base.find? k).isSome = true → n.constant i = k) :
     ∃ c, Source p b m c n := by
   let h : Reserved.History := fun i => if i = m.former.index then some p.key else canonical prior i
-  have seen (i : Nat) (k : Name) (hit : h i = some k) (live : (CertificatePrelude.environment.find? k).isSome = true) :
+  have seen (i : Nat) (k : Name) (hit : h i = some k) (live : (base.find? k).isSome = true) :
       n.constant i = k := by
     by_cases test : i = m.former.index
     · subst i
       exact self.trans (Option.some.inj (by simpa only [h,ite_true] using hit))
     · exact names i k (by simpa only [h,ite_eq_right test] using hit) live
-  have vacant : CertificatePrelude.environment.find? .anonymous = none := by decide
   obtain ⟨c,cs,ctor⟩ := p.ctorNames one key matched
   simp only [Reserved.blockMatches,one,key,p.record,Reserved.matchesType,Id.run_pure,List.length_cons,
     List.length_nil,Nat.zero_add,Bool.and_eq_true,beq_iff_eq,cs] at matched
@@ -60,13 +57,13 @@ theorem Pin.source (p : Pin) {prior : List Declaration} {b : Block} {m : Member}
   have ct := matched.2
   simp [beq_iff_eq] at ct
   have same (e : Expr) (T : ConLeche.Expr) (identity : Reserved.namedTerm h (familyFormals p.arity) e = T)
-      (resolved : T.constsResolve CertificatePrelude.environment = true) :
+      (resolved : T.constsResolve base = true) :
       term (declarationNames n (familyFormals b.numUniverses)) id e = T := by
     rw [u]
-    have live : (Reserved.namedTerm h (familyFormals p.arity) e).constsResolve CertificatePrelude.environment = true := by
+    have live : (Reserved.namedTerm h (familyFormals p.arity) e).constsResolve base = true := by
       rw [identity]; exact resolved
     exact (sameTemplate vacant seen _ e live).symm.trans identity
-  exact ⟨c,cs,u,np,ctor,same _ _ ft p.resolved.1,same _ _ ct.2 p.resolved.2⟩
+  exact ⟨c,cs,u,np,ctor,same _ _ ft resolved.1,same _ _ ct.2 resolved.2⟩
 
 theorem Source.formerSpine {p b m c n} (s : Source p b m c n) :
     ∃ u, PiTail m.former.type b.numParams (.sort u) := by
@@ -112,7 +109,7 @@ theorem Source.notRecursive {p b m c n} (s : Source p b m c n) {roles ann Γ}
 
 structure Shape (p : Pin) (b : Block) (m : Member) (c : Constructor) (n : Names) : Prop where
   recursive : b.recursive = false
-  large : b.large = true
+  large : b.large = p.large
   indices : m.numIndices = 0
   isK : m.isK = p.isK
   fields : c.numFields = p.fields
@@ -134,7 +131,7 @@ private theorem fixedSort {e : ConLeche.Expr} {k : Nat} {ds : List ConLeche.Expr
     change ConLeche.formerResSort B = some u
     exact ih rest
 
-private theorem Source.result {p b m c n} (s : Source p b m c n) {roles ann Γ}
+theorem Source.result {p b m c n} (s : Source p b m c n) {roles ann Γ}
     (a : IndexedFrame roles ann Γ b m) (q : Nat) :
     (level (declarationNames n b.recFormals) a.blockLevel).eval (fun _ => q) =
       ((ConLeche.formerResSort p.formerType).getD .zero).eval (fun _ => q) := by
@@ -150,6 +147,7 @@ theorem Source.indexedShape {p b m c n} (s : Source p b m c n) {roles ann Γ}
     (family : IndexedMember roles ann Γ b m)
     (former : n.constant m.former.index = p.key) (ctor : n.constant c.index = p.ctor)
     (wrappers : ∀ i j, n.constant i = p.rawNames.constant j → ann i = none)
+    (special : (p = .andProp ∨ p = .utf8) → b.large = p.large)
     (rc : m.recursor.type.fvb = 0) (rr : c.rhs.fvb = 0) : Shape p b m c n := by
   obtain ⟨a⟩ := family.frame
   obtain ⟨u,spine⟩ := s.formerSpine
@@ -166,17 +164,20 @@ theorem Source.indexedShape {p b m c n} (s : Source p b m c n) {roles ann Γ}
     have h := cert.fieldCount raw last
     rw [a.former.paramCount] at h
     omega
-  have lg : b.large = true := by
+  have lg : b.large = p.large := by
     by_cases h : p = .trueProp
     · subst p
       exact family.singletonNullaryLarge s.ctors fCount
-    · have value : 0 < (level (declarationNames n b.recFormals) a.blockLevel).eval (fun _ => 0) := by
+    · by_cases prop : p = .andProp ∨ p = .utf8
+      · exact special prop
+      have value : 0 < (level (declarationNames n b.recFormals) a.blockLevel).eval (fun _ => 0) := by
         rw [s.result a 0]
-        cases p <;> first | contradiction | decide
+        cases p <;> first | decide | exact (prop (.inl rfl)).elim | exact (prop (.inr rfl)).elim | contradiction
       have positive := positiveOfValue (.inl rfl : BlockLevel a.blockLevel a.blockLevel)
         (by rwa [readLevel] at value)
       rw [a.eliminates.large,positive]
-      rfl
+      have h : p.large = true := by cases p <;> first | exact (prop (.inr rfl)).elim | rfl
+      exact h.symm
   have kval : m.isK = p.isK := by
     rw [a.eliminates.isK,s.ctors]
     change (a.blockLevel.isZero && true && ((c.numFields == 0) && true)) = p.isK
@@ -195,14 +196,14 @@ theorem Source.indexedShape {p b m c n} (s : Source p b m c n) {roles ann Γ}
   rw [former,ctor,s.arity,lg] at type body
   exact ⟨family.nonrecursive,lg,indices,kval,fCount,type,body⟩
 
-private theorem Source.directPin {p b m c n} (s : Source p b m c n) (zero : b.numParams = 0) :
-    p = .trueProp := by
-  have eq := s.params.symm.trans zero
+private theorem Pin.directArity {p : Pin} (zero : p.params = 0) : p.arity = 0 := by
   cases p <;> first | contradiction | rfl
 
 theorem Source.noDirectRecursive {p b m c n} (s : Source p b m c n) {roles ann Γ}
-    (family : DirectRecursiveMember roles ann Γ b m) : False := by
-  obtain rfl : p = .trueProp := s.directPin family.noParams
+    (family : DirectRecursiveMember roles ann Γ b m)
+    (former : n.constant m.former.index = p.key) : False := by
+  have pZero := s.params.symm.trans family.noParams
+  have zero := s.arity.trans (Pin.directArity pZero)
   obtain ⟨l,minors,flags,_,_,rec,fCount,any,rows⟩ := family.shape
   obtain ⟨minor,hm⟩ := List.length_eq_one_iff.mp (rec.minorCount.trans (by simp [s.ctors]))
   obtain ⟨flag,hf⟩ := List.length_eq_one_iff.mp (fCount.trans (by simp [s.ctors]))
@@ -213,7 +214,9 @@ theorem Source.noDirectRecursive {p b m c n} (s : Source p b m c n) {roles ann �
   | recursive _ type _ _ _ =>
     have ct := s.ctorType
     rw [type] at ct
-    contradiction
+    simp only [zero,universes,List.range_zero,List.map_nil,term,Constant.translate,declarationNames,former] at ct
+    have noSelf : p.ctorType ≠ .forallE (.const p.key []) (.const p.key []) := by cases p <;> decide
+    exact noSelf ct.symm
 
 private theorem closeTwo {A B C rhs : Expr}
     (h : LamPrefix (.pi A (.pi B C)) rhs 2 (.bvar 0)) :
@@ -224,10 +227,11 @@ private theorem closeTwo {A B C rhs : Expr}
     | lam_prefix_step _ _ _ _ _ stop =>
       cases stop; rfl
 
-theorem Source.directShape {p b m c n} (s : Source p b m c n) {roles ann Γ}
+private theorem Source.directTrueShape {p b m c n} (s : Source p b m c n) {roles ann Γ}
     (family : DirectMember roles ann Γ b m)
-    (former : n.constant m.former.index = p.key) (ctor : n.constant c.index = p.ctor) : Shape p b m c n := by
-  obtain rfl : p = .trueProp := s.directPin family.noParams
+    (former : n.constant m.former.index = p.key) (ctor : n.constant c.index = p.ctor)
+    (pIsTrue : p = .trueProp) : Shape p b m c n := by
+  subst p
   obtain ⟨l,minors,raw,elim,rec,rows⟩ := family.shape
   have sort := s.formerType
   rw [raw] at sort
@@ -264,18 +268,46 @@ theorem Source.directShape {p b m c n} (s : Source p b m c n) {roles ann Γ}
       simp only [Block.recFormals,lg,s.arity,term,declarationNames,former,ctor,level]
       rfl
 
+private theorem Source.directShape {p b m c n} (s : Source p b m c n) {roles ann Γ}
+    (family : DirectMember roles ann Γ b m)
+    (former : n.constant m.former.index = p.key) (ctor : n.constant c.index = p.ctor) : Shape p b m c n := by
+  have zero := s.params.symm.trans family.noParams
+  have arity := s.arity.trans (Pin.directArity zero)
+  cases p with
+  | trueProp => exact s.directTrueShape family former ctor rfl
+  | uint8 | uint32 | byteArray =>
+    obtain ⟨lg,k,fields,ty,body⟩ := family.oneFieldNamed n s.ctors arity s.formerType
+      (s.ctorType.trans (show _ = ConLeche.Expr.forallE _ (.const (n.constant m.former.index) []) by rw [former]; rfl))
+    rw [former,ctor] at ty body
+    exact ⟨family.nonrecursive,lg,family.noIndices,k,fields,ty,body⟩
+  | char | string =>
+    obtain ⟨_,minors,_,_,rec,rows⟩ := family.shape
+    obtain ⟨minor,hm⟩ := List.length_eq_one_iff.mp (rec.minorCount.trans (by simp [s.ctors]))
+    obtain ⟨_,form,_,_⟩ := (rows 0 c minor (by simp [s.ctors]) (by simp [hm])).shape
+    cases form with
+    | nullary _ eq => have ty := s.ctorType; rw [eq] at ty; contradiction
+    | field _ _ _ eq _ _ _ _ _ =>
+      have ty := s.ctorType
+      rw [eq] at ty
+      simp only [arity,universes,List.range_zero,List.map_nil,term,Constant.translate,declarationNames,former] at ty
+      have clash := (ConLeche.Expr.forallE.inj ty).2
+      change ConLeche.Expr.const _ _ = ConLeche.Expr.forallE _ _ at clash
+      contradiction
+  | _ => contradiction
+
 theorem Source.shapeOfStep {p b m c n} (s : Source p b m c n) {roles ann Γ Δ}
     (step : FamilyStep roles ann Γ b Δ) (one : b.members = [m])
     (former : n.constant m.former.index = p.key) (ctor : n.constant c.index = p.ctor)
     (inj : Function.Injective n.constant)
-    (wrappers : ∀ i j, n.constant i = p.rawNames.constant j → ann i = none) :
+    (wrappers : ∀ i j, n.constant i = p.rawNames.constant j → ann i = none)
+    (special : IndexedMember roles ann (withColumns Γ b roles) b m → (p = .andProp ∨ p = .utf8) → b.large = p.large) :
     Shape p b m c n ∧ MajorReplay b m n := by
   cases step with
   | nonrecursive m' shape _ _ _ closed bodies =>
     have eq := List.singleton_inj.mp (shape.single.symm.trans one)
     subst m'
     obtain ⟨a⟩ := shape.frame
-    exact ⟨s.indexedShape shape former ctor wrappers (closed _ (recEntry one)).1
+    exact ⟨s.indexedShape shape former ctor wrappers (special shape) (closed _ (recEntry one)).1
       (bodies _ (by simp [s.ctors])).1,a.comparands one n⟩
   | recursive m' family =>
     have eq := List.singleton_inj.mp (family.single.symm.trans one)
@@ -290,7 +322,7 @@ theorem Source.shapeOfStep {p b m c n} (s : Source p b m c n) {roles ann Γ Δ}
   | directRecursive m' family =>
     have eq := List.singleton_inj.mp (family.single.symm.trans one)
     subst m'
-    exact (s.noDirectRecursive family).elim
+    exact (s.noDirectRecursive family former).elim
   | empty m' family =>
     have eq := List.singleton_inj.mp (family.single.symm.trans one)
     subst m'
