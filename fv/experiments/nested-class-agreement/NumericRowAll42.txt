@@ -1,0 +1,127 @@
+=== Lean.Syntax
+## Lean.Syntax: rows 7; RowSelectAt certified 7/7; class-row first clause 7/7; matching class-row pairs 7 (checker-selected rows 7); public-constructor rows on matching classes 7/7
+   (wall 21 s)
+=== Lean.IR.IRType
+## Lean.IR.IRType: rows 17; RowSelectAt certified 17/17; class-row first clause 17/17; matching class-row pairs 17 (checker-selected rows 17); public-constructor rows on matching classes 17/17
+   (wall 10 s)
+=== Lean.PersistentHashMap.Node
+## Lean.PersistentHashMap.Node: rows 8; RowSelectAt certified 8/8; class-row first clause 8/8; matching class-row pairs 8 (checker-selected rows 8); public-constructor rows on matching classes 8/8
+   (wall 10 s)
+=== Lean.PersistentArrayNode
+## Lean.PersistentArrayNode: rows 5; RowSelectAt certified 5/5; class-row first clause 5/5; matching class-row pairs 5 (checker-selected rows 5); public-constructor rows on matching classes 5/5
+   (wall 12 s)
+=== Lean.PrefixTreeNode
+## Lean.PrefixTreeNode: rows 5; RowSelectAt certified 5/5; class-row first clause 5/5; matching class-row pairs 5 (checker-selected rows 5); public-constructor rows on matching classes 5/5
+   (wall 12 s)
+=== Lean.Json
+## Lean.Json: rows 13; RowSelectAt certified 13/13; class-row first clause 13/13; matching class-row pairs 13 (checker-selected rows 13); public-constructor rows on matching classes 13/13
+   (wall 12 s)
+=== Lean.MessageData
+## Lean.MessageData: rows 15; RowSelectAt certified 15/15; class-row first clause 15/15; matching class-row pairs 15 (checker-selected rows 15); public-constructor rows on matching classes 15/15
+   (wall 16 s)
+=== Lean.Elab.InfoTree
+## Lean.Elab.InfoTree: rows 15; RowSelectAt certified 15/15; class-row first clause 24/24; matching class-row pairs 15 (checker-selected rows 15); public-constructor rows on matching classes 15/15
+   (wall 20 s)
+=== Lean.Language.SnapshotTree
+## Lean.Language.SnapshotTree: rows 6; RowSelectAt certified 6/6; class-row first clause 6/6; matching class-row pairs 6 (checker-selected rows 6); public-constructor rows on matching classes 6/6
+   (wall 20 s)
+=== Lean.Meta.DiscrTree.Trie
+## Lean.Meta.DiscrTree.Trie: rows 6; RowSelectAt certified 6/6; class-row first clause 6/6; matching class-row pairs 6 (checker-selected rows 6); public-constructor rows on matching classes 6/6
+   (wall 14 s)
+=== Lean.Doc.Inline
+## Lean.Doc.Inline: rows 14; RowSelectAt certified 14/14; class-row first clause 14/14; matching class-row pairs 14 (checker-selected rows 14); public-constructor rows on matching classes 14/14
+   (wall 13 s)
+=== Lean.Doc.Block
+## Lean.Doc.Block: rows 19; RowSelectAt certified 19/19; class-row first clause 37/37; matching class-row pairs 19 (checker-selected rows 19); public-constructor rows on matching classes 19/19
+   (wall 8 s)
+=== Lean.Doc.Part
+## Lean.Doc.Part: rows 4; RowSelectAt certified 4/4; class-row first clause 4/4; matching class-row pairs 4 (checker-selected rows 4); public-constructor rows on matching classes 4/4
+   (wall 16 s)
+=== Mathlib.Tactic.Primality.Cert
+## Mathlib.Tactic.Primality.Cert: rows 7; RowSelectAt certified 7/7; class-row first clause 9/9; matching class-row pairs 7 (checker-selected rows 7); public-constructor rows on matching classes 7/7
+   (wall 13 s)
+=== Lean.Compiler.LCNF.Alt
+## Lean.Compiler.LCNF.Alt: rows 22; RowSelectAt certified 22/22; class-row first clause 22/22; matching class-row pairs 22 (checker-selected rows 22); public-constructor rows on matching classes 22/22
+   (wall 8 s)
+=== Lean.Data.Trie
+## Lean.Data.Trie: rows 6; RowSelectAt certified 6/6; class-row first clause 6/6; matching class-row pairs 6 (checker-selected rows 6); public-constructor rows on matching classes 6/6
+   (wall 8 s)
+=== ProofWidgets.Html
+## ProofWidgets.Html: rows 6; RowSelectAt certified 6/6; class-row first clause 6/6; matching class-row pairs 6 (checker-selected rows 6); public-constructor rows on matching classes 6/6
+   (wall 16 s)
+=== Lean.Meta.Grind.Arith.Cutsat.EqCnstr
+## Lean.Meta.Grind.Arith.Cutsat.EqCnstr: rows 84; RowSelectAt certified 84/84; class-row first clause 100/100; matching class-row pairs 84 (checker-selected rows 84); public-constructor rows on matching classes 84/84
+   (wall 17 s)
+=== Lean.Lsp.DocumentSymbol
+## Lean.Lsp.DocumentSymbol: rows 7; RowSelectAt certified 7/7; class-row first clause 7/7; matching class-row pairs 7 (checker-selected rows 7); public-constructor rows on matching classes 7/7
+   (wall 8 s)
+=== Lean.AsyncList
+## Lean.AsyncList: rows 7; RowSelectAt certified 7/7; class-row first clause 7/7; matching class-row pairs 7 (checker-selected rows 7); public-constructor rows on matching classes 7/7
+   (wall 6 s)
+=== Lean.Compiler.LCNF.UnreachableBranches.Value
+## Lean.Compiler.LCNF.UnreachableBranches.Value: rows 7; RowSelectAt certified 7/7; class-row first clause 7/7; matching class-row pairs 7 (checker-selected rows 7); public-constructor rows on matching classes 7/7
+   (wall 7 s)
+=== Mathlib.Tactic.Translate.ArgReorder
+## Mathlib.Tactic.Translate.ArgReorder: rows 5; RowSelectAt certified 5/5; class-row first clause 5/5; matching class-row pairs 5 (checker-selected rows 5); public-constructor rows on matching classes 5/5
+   (wall 6 s)
+=== Lean.Language.Lean.CommandParsedSnapshot
+## Lean.Language.Lean.CommandParsedSnapshot: rows 5; RowSelectAt certified 5/5; class-row first clause 5/5; matching class-row pairs 5 (checker-selected rows 5); public-constructor rows on matching classes 5/5
+   (wall 11 s)
+=== Lean.Widget.TaggedText
+## Lean.Widget.TaggedText: rows 6; RowSelectAt certified 6/6; class-row first clause 6/6; matching class-row pairs 6 (checker-selected rows 6); public-constructor rows on matching classes 6/6
+   (wall 7 s)
+=== Lean.Widget.MsgEmbed
+## Lean.Widget.MsgEmbed: rows 15; RowSelectAt certified 15/15; class-row first clause 15/15; matching class-row pairs 15 (checker-selected rows 15); public-constructor rows on matching classes 15/15
+   (wall 12 s)
+=== Lean.Elab.Tactic.TacticParsedSnapshot
+## Lean.Elab.Tactic.TacticParsedSnapshot: rows 10; RowSelectAt certified 10/10; class-row first clause 10/10; matching class-row pairs 10 (checker-selected rows 10); public-constructor rows on matching classes 10/10
+   (wall 12 s)
+=== Lean.IR.Alt
+## Lean.IR.Alt: rows 18; RowSelectAt certified 18/18; class-row first clause 18/18; matching class-row pairs 18 (checker-selected rows 18); public-constructor rows on matching classes 18/18
+   (wall 6 s)
+=== Lean.Elab.Term.Do.Code
+## Lean.Elab.Term.Do.Code: rows 20; RowSelectAt certified 20/20; class-row first clause 26/26; matching class-row pairs 20 (checker-selected rows 20); public-constructor rows on matching classes 20/20
+   (wall 9 s)
+=== Aesop.IndexingMode
+## Aesop.IndexingMode: rows 7; RowSelectAt certified 7/7; class-row first clause 7/7; matching class-row pairs 7 (checker-selected rows 7); public-constructor rows on matching classes 7/7
+   (wall 8 s)
+=== Aesop.Frontend.RuleExpr
+## Aesop.Frontend.RuleExpr: rows 4; RowSelectAt certified 4/4; class-row first clause 4/4; matching class-row pairs 4 (checker-selected rows 4); public-constructor rows on matching classes 4/4
+   (wall 8 s)
+=== Lean.Meta.Match.Pattern
+## Lean.Meta.Match.Pattern: rows 8; RowSelectAt certified 8/8; class-row first clause 8/8; matching class-row pairs 8 (checker-selected rows 8); public-constructor rows on matching classes 8/8
+   (wall 7 s)
+=== Lean.Level.PP.Result
+## Lean.Level.PP.Result: rows 7; RowSelectAt certified 7/7; class-row first clause 7/7; matching class-row pairs 7 (checker-selected rows 7); public-constructor rows on matching classes 7/7
+   (wall 6 s)
+=== Lean.Elab.Tactic.RCases.RCasesPatt
+## Lean.Elab.Tactic.RCases.RCasesPatt: rows 9; RowSelectAt certified 9/9; class-row first clause 9/9; matching class-row pairs 9 (checker-selected rows 9); public-constructor rows on matching classes 9/9
+   (wall 5 s)
+=== Lean.Parser.Tactic.MRefinePat
+## Lean.Parser.Tactic.MRefinePat: rows 7; RowSelectAt certified 7/7; class-row first clause 7/7; matching class-row pairs 7 (checker-selected rows 7); public-constructor rows on matching classes 7/7
+   (wall 7 s)
+=== Lean.Parser.Tactic.MCasesPat
+## Lean.Parser.Tactic.MCasesPat: rows 8; RowSelectAt certified 8/8; class-row first clause 8/8; matching class-row pairs 8 (checker-selected rows 8); public-constructor rows on matching classes 8/8
+   (wall 6 s)
+=== Lean.Meta.Match.Example
+## Lean.Meta.Match.Example: rows 7; RowSelectAt certified 7/7; class-row first clause 7/7; matching class-row pairs 7 (checker-selected rows 7); public-constructor rows on matching classes 7/7
+   (wall 7 s)
+=== Aesop.Script.StepTree
+## Aesop.Script.StepTree: rows 5; RowSelectAt certified 5/5; class-row first clause 5/5; matching class-row pairs 5 (checker-selected rows 5); public-constructor rows on matching classes 5/5
+   (wall 12 s)
+=== Lean.Lsp.Ipc.CallHierarchy
+## Lean.Lsp.Ipc.CallHierarchy: rows 4; RowSelectAt certified 4/4; class-row first clause 4/4; matching class-row pairs 4 (checker-selected rows 4); public-constructor rows on matching classes 4/4
+   (wall 8 s)
+=== Lean.Html
+## Lean.Html: rows 7; RowSelectAt certified 7/7; class-row first clause 7/7; matching class-row pairs 7 (checker-selected rows 7); public-constructor rows on matching classes 7/7
+   (wall 6 s)
+=== Lake.BuildTrace
+## Lake.BuildTrace: rows 4; RowSelectAt certified 4/4; class-row first clause 4/4; matching class-row pairs 4 (checker-selected rows 4); public-constructor rows on matching classes 4/4
+   (wall 8 s)
+=== Lean.Lsp.Ipc.ModuleHierarchy
+## Lean.Lsp.Ipc.ModuleHierarchy: rows 4; RowSelectAt certified 4/4; class-row first clause 4/4; matching class-row pairs 4 (checker-selected rows 4); public-constructor rows on matching classes 4/4
+   (wall 8 s)
+=== _private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie
+## _private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie: rows 5; RowSelectAt certified 5/5; class-row first clause 5/5; matching class-row pairs 5 (checker-selected rows 5); public-constructor rows on matching classes 5/5
+   (wall 7 s)
+TOTAL wall 434 s
