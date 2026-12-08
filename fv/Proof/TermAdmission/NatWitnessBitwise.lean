@@ -350,6 +350,38 @@ theorem minorConv (s : Slots G) :
   · exact piOfRed' (e := .app motive (pair xl yl)) (a := ihTy xl yl)
       (b := N) (Recursive.betaChainRow (k := 0) rfl rfl) (by decide) (by decide)
 
+def pl : Expr := .fvar 1 pairs
+def recP : Expr := .pi pairs (.pi (inv L pairs size (.bvar 0) pl) N)
+def ihW : Expr := .fvar 2 recP
+
+theorem recSort (s : Slots G) : Core.Check G.1 G.2 recP (.sort L) := by
+  have pp : Core.Check G.1 G.2 pl pairs := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have iv := NatWitnessFixTypes.invTypedC s.base.inv L (NatWitnessPSigmaNat.typePairs s.base.fix.pairs)
+    (NatWitnessPairFix.sizeTyped s.base.fix) (fun _ => NatWitnessPairFix.sizeConv s.base.fix)
+    (baseFull (.check_fvar 5 pairs ⟨rfl,rfl⟩) : Core.Check G.1 G.2 (.fvar 5 pairs) pairs) pp rfl rfl rfl rfl
+  have c := piAt (Γ := G) (d := 6) (A := inv L pairs size (.fvar 5 pairs) pl) (B := N) iv (checkN s.base.fix.pairs.nat)
+    (.limax_zero_l _) (by decide) (by decide) rfl rfl
+  exact piAt (Γ := G) (d := 5) (A := pairs) (NatWitnessPSigmaNat.typePairs s.base.fix.pairs) c (.limax_same _)
+    (by decide) (by decide) rfl rfl
+
+theorem motiveChecked (s : Slots G) : Core.Check G.1 G.2 motive (.pi pairs (.sort L)) := by
+  have c := piAt (Γ := G) (d := 2) (A := recP) (B := N) (recSort s) (checkN s.base.fix.pairs.nat) (.limax_same _)
+    (by decide) (by decide) rfl rfl
+  exact lamCheck (Γ := G) (d := 1) (D := pairs) (b := .pi recTy N) (T := .sort L) (l := L)
+    (NatWitnessPSigmaNat.typePairs s.base.fix.pairs) c (by decide) ⟨by decide,by decide⟩
+    (by simp [agrees,Example.bind,N,recP,recTy,pairs,inv,apps,NatWitnessFixTypes.inv,NatWitnessFixTypes.order,pl]) (by decide)
+
+theorem casesChecked (s : Slots G) :
+    Core.Check G.1 G.2 (cases L motive pl (minorE op)) (.app motive pl) :=
+  NatWitnessPSigmaNat.typedCasesC s.base.fix.pairs (motiveChecked s) (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩))
+    (minorChecked s) (fun _ => minorConv s) (by decide) (by decide) (by decide)
+
+theorem bodyChecked (s : Slots G) : Core.Check G.1 G.2 (.app (cases L motive pl (minorE op)) ihW) N := by
+  have ih : Core.Check G.1 G.2 ihW recP := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  exact NatDivMatch.appCheckR (Γ := G) (A := recP) (A' := recP) (B := N) (casesChecked s)
+    (Recursive.betaChainRow (k := 0) (t := .pi recP N) rfl rfl) ih (fun h => (h rfl).elim) (by decide) (by decide)
+    ⟨by decide,by decide⟩
+
 end Typing
 
 end VLean.TermAdmission.NatWitnessBitwise
