@@ -150,4 +150,73 @@ theorem instCtorS : LInstS (psigmaCtor 230) [v1,v2] shiftedCtor := by
   | exact .linstls_param 0 _ _ lget1
   | exact .linstls_param 1 _ _ lget2
 
+theorem publishedType (Γ : Context) (es : List Entry) (e : Entry) (mem : e ∈ es) :
+    (withTypes Γ block roles es).1.constType e.constant.index e.universes e.constant.type 0 :=
+  Or.inr ⟨e,mem,rfl,rfl,rfl⟩
+
+section Typing
+variable {G : Context}
+
+theorem checkA : Core.Check G.1 G.2 A (.sort v1) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+theorem checkB : Core.Check G.1 G.2 B BT := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+
+theorem checkF (hF : G.1.constType 230 2 psigmaFormer 0) : Core.Check G.1 G.2 F shiftedFormer :=
+  baseFull (.check_const _ _ 0 _ _ _ rfl hF instFormer ⟨rfl,rfl⟩)
+
+theorem checkAtAB (hF : G.1.constType 230 2 psigmaFormer 0) : Core.Check G.1 G.2 atAB (.sort S) := by
+  have h1 := appCheck (Γ := G) (A := .sort v1) (B := .pi (.pi (.bvar 0) (.sort v2)) (.sort S)) (checkF hF) checkA rfl
+    (by decide) ⟨rfl,rfl⟩
+  exact appCheck (Γ := G) (A := BT) (B := .sort S) h1 checkB rfl (by decide) ⟨rfl,rfl⟩
+
+theorem checkC (hC : G.1.constType 231 2 (psigmaCtor 230) 0) : Core.Check G.1 G.2 C shiftedCtor :=
+  baseFull (.check_const _ _ 0 _ _ _ rfl hC instCtorS ⟨rfl,rfl⟩)
+
+theorem checkX : Core.Check G.1 G.2 x A := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+theorem checkY : Core.Check G.1 G.2 y (.app B x) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+
+theorem checkBx : Core.Check G.1 G.2 (.app B x) (.sort v2) :=
+  appCheck (Γ := G) (A := A) (B := .sort v2) checkB checkX rfl (by decide) ⟨rfl,rfl⟩
+
+theorem checkValue (hC : G.1.constType 231 2 (psigmaCtor 230) 0) : Core.Check G.1 G.2 value atAB := by
+  have p := appCheck (Γ := G) (A := .sort v1)
+    (B := .pi (.pi (.bvar 0) (.sort v2)) (.pi (.bvar 1) (.pi (.app (.bvar 1) (.bvar 0)) (.app (.app F (.bvar 3)) (.bvar 2)))))
+    (checkC hC) checkA rfl (by decide) ⟨rfl,rfl⟩
+  have q := appCheck (Γ := G) (A := BT) (B := .pi A (.pi (.app (.bvar 1) (.bvar 0)) (.app (.app F A) (.bvar 2)))) p
+    checkB rfl (by decide) ⟨rfl,rfl⟩
+  have r := appCheck (Γ := G) (A := A) (B := .pi (.app B (.bvar 0)) atAB) q checkX rfl (by decide) ⟨rfl,rfl⟩
+  exact appCheck (Γ := G) (A := .app B x) (B := atAB) r checkY rfl (by decide) ⟨rfl,rfl⟩
+
+end Typing
+
+theorem recursorFormed (Γ : Context) :
+    ∃ u, Core.Check (withTypes Γ block roles block.entries).1 (withTypes Γ block roles block.entries).2
+      member.recursor.type (.sort u) := by
+  let R := withTypes Γ block roles block.entries
+  have declF : R.1.constType 230 2 psigmaFormer 0 := publishedType roles Γ block.entries fe (.head _)
+  have declC : R.1.constType 231 2 (psigmaCtor 230) 0 :=
+    publishedType roles Γ block.entries ce (.tail _ (.head _))
+  have cAB := checkAtAB (G := R) declF
+  have motCheck : Core.Check R.1 R.2 mot motTy := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have mv : Core.Check R.1 R.2 (.app mot major) (.sort v0) :=
+    appCheck (Γ := R) (A := atAB) (B := .sort v0) motCheck (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl
+      (by decide) ⟨by simp [Expr.lbr,mot,major,motTy,atAB,F,A,B,BT],rfl⟩
+  have mval : Core.Check R.1 R.2 (.app mot value) (.sort v0) :=
+    appCheck (Γ := R) (A := atAB) (B := .sort v0) motCheck (checkValue declC) rfl (by decide)
+      ⟨by simp [Expr.lbr,mot,motTy,value,atAB,F,A,B,BT,C,x,y,apps],rfl⟩
+  have motSort : Core.Check R.1 R.2 motTy (.sort _) :=
+    piCheck (Γ := R) (A := atAB) (B := .sort v0) cAB (baseFull (.check_sort _ ⟨rfl,rfl⟩)) (by familyImaxFact) rfl
+  have majorPi := piAt (Γ := R) (d := 4) cAB mv (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have fieldY := piAt (Γ := R) (d := 5) (checkBx (G := R)) mval (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have minorSort := piAt (Γ := R) (d := 4) (checkA (G := R)) fieldY (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have minorPi := piAt (Γ := R) (d := 3) minorSort majorPi (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have motPi := piAt (Γ := R) (d := 2) motSort minorPi (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have btSort : Core.Check R.1 R.2 BT (.sort _) :=
+    piCheck (Γ := R) (A := A) (B := .sort v2) (checkA (G := R)) (baseFull (.check_sort _ ⟨rfl,rfl⟩))
+      (by familyImaxFact) rfl
+  have bPi := piAt (Γ := R) (d := 1) (A := BT) btSort motPi
+    (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have top := piAt (Γ := R) (d := 0) (A := .sort v1) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) bPi
+    (by familyImaxFact) (by decide) (by decide) rfl rfl
+  exact ⟨_,top⟩
+
 end VLean.TermAdmission.PSigmaBlock
