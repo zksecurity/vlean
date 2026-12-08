@@ -61,10 +61,11 @@ either acceptance premise.
 The arithmetic challenge separately witnesses admitted histories and literal
 rows for all seven certificate-backed operations that are outside `Covered`.
 Division and modulus exercise both ordinary and zero-divisor rows. In these
-histories and the two string challenge witnesses, object-language axioms supply proofs of
-dependency theorems, whose pins bind their types, not their proofs.
-These are admission witnesses, not claims that the histories have only
-standard axioms.
+histories and the witnesses for `Char.ofNat` and the Unicode literal,
+object-language axioms supply some dependency proofs. The theorem pins bind
+their types, not their proofs. A separate witness admits the exact `Char`
+block with no object-language axioms and gives a model under the string
+acceptance premise. It stops before `Char.ofNat` and `String`.
 The List witness reads both constructor pins and exhibits a model.
 With canonical Eq and an unprotected enumeration, another witness shows
 that in every public model the constructors have distinct values and
