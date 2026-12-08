@@ -833,3 +833,29 @@ side gives the exact two-way case split and equality with the old
 matcher for every non-`autoParam` point. Activation must pass exactly the
 nested declarations preceding the point, update annotation identities
 for ordinary families, and activate alongside proved nested admission.
+
+## Full factory pilots at the constructed context
+
+`NumericFullPilot.lean` decodes the target public block and runs `factsCheck`.
+The factory computes the complete witness, including classes, walked data,
+generated types and rules, and returns a full `RelaxedCertificate` at
+`Fact.context F`. Its soundness derives the source, stage, literal support,
+freshness and constructor-data premises at that context. The harness selects
+literal slots only when their entry validators succeed. It authenticates
+annotation identities with the preview dispatcher, including the prior
+`Lean.Syntax.missing` witness for `autoParam`.
+
+`NumericFullConstructedPilots.txt` records successful full certificates for
+Json, LCNF.Alt and Cutsat.EqCnstr. The single-pass Cutsat factory took 171848 ms.
+The earlier diagnostic path evaluated the gate repeatedly and hit its
+14-minute bound; an isolated run passed all 43 field checks. Sharing fixed
+block readings in the literal-site and generated-rule gates preserves their
+soundness proofs and avoids rebuilding those readings for every field or rule.
+
+The facts in these three pilots still come from names and metadata. They are
+consistent constructed contexts, but this does not authenticate the real
+preceding history. These pilots are not the final 42-block gate. The final
+factory run must use the publication fold's facts and report prerequisite
+authentication separately. In particular, the publication-fold census found
+seven constructor types with string literals that the earlier name-derived
+basis had hidden; the new reserved records must close that gap before activation.
