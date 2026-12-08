@@ -31,7 +31,8 @@ open VLean.FamilySoundness.NestedLiteralInference (ConstantSyntax)
 open VLean.FamilySoundness.NestedTermInference (TermInfer)
 open VLean.FamilySoundness.NestedInferredStages (CtorTyped FieldsTyped)
 open VLean.FamilySoundness.NestedRelaxedConstantGuards VLean.FamilySoundness.NestedStagedTypes
-open VLean.TermAdmission (rootNumber)
+open VLean.TermAdmission (rootNumber HistoryModel)
+open VLean.Core.Admission (Declaration)
 open VLean.FamilySoundness.NestedPublicWalkRun (RunNF)
 open VLean.FamilySoundness.NestedPublicInferenceRun (RunCmp)
 open VLean.FamilySoundness.NestedGeneratorRename (renameExpr_openPisAtFvars)
@@ -324,5 +325,75 @@ theorem classSeeds_rename (c : ConLeche.Name → ConLeche.Name) (inj : Function.
       rw [nestSeedOf_rename c inj find' ctx holes M.ind M.lvls M.ds M.nPc]
 
 end Seeds
+
+/-! ## The formers -/
+
+section Formers
+open VLean.FamilySoundness.NestedTypedPass (FormerCertTyped)
+open VLean.FamilySoundness.NestedLiteralWalkRename (QuotAvoid)
+variable {before : Context} {groups : List SourceGroup} {p : PublicBlock}
+  {roles : Roles} {annotations : Nat → Option Nat} {src : PublicCheck.Sources before groups}
+  {w : PublicCheck.RelaxedWitness} {after : Context}
+  (cert : PublicCheck.RelaxedCertificate roles annotations groups before p src w after)
+  (n : Names) (inj : ∀ i j, n.constant i = n.constant j → i = j)
+  {V : Type _} [ConLeche.SetTheory V] {prior : List Declaration}
+  {a : Nat → List Nat → V} {base : ConLeche.Env}
+  (s : HistoryModel V prior before n a base) (r : ConLeche.Name → ConLeche.Name)
+  (hr : ∀ i, r (PublicCheck.indexNames.constant i) = n.constant i)
+
+include cert inj hr in
+/-- **The formers' certificate at the target**: the guards and typing at the history's environment,
+the sort telescopes, the parameters and their opening, at the renamed shape. -/
+theorem relaxed_formersTyped
+    (vacant : ∀ c ∈ p.constants, s.env.find? (n.constant c.index) = none)
+    (root : ∀ c ∈ p.constants, rootNumber (n.constant c.index) ≠ 0)
+    (cb : BundleCallback before.1 (PublicCheck.beforeBundle src p) RunCmp s.env r) :
+    FormerCertTyped (TermInfer RunCmp) s.env (renameBlockShape r (PublicCheck.shape p w.sort)) w.sort
+      (w.params.map (renameExpr r id)) := by
+  have gd := relaxed_formers_guards cert n inj s r hr vacant root cb
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp only [renameBlockShape, PublicCheck.shape, ne_eq, List.map_eq_nil_iff]
+    exact cert.originals
+  · intro m hm
+    obtain ⟨m0, hm0, rfl⟩ := List.mem_map.mp hm
+    simp only [PublicCheck.shape] at hm0
+    obtain ⟨mp, hmp, rfl⟩ := List.mem_map.mp hm0
+    have mem : mp.former ∈ Fc p := by
+      unfold Fc; rw [formers_const]; exact List.mem_map.mpr ⟨mp, hmp, rfl⟩
+    have := (gd _ mem).1
+    show ConstantSyntax s.env (renameConstantVal r id
+      (PublicCheck.encodeConstant (PublicCheck.formals p.original.numUniverses) mp.former))
+    rw [renameConstantVal_encode r n hr]
+    exact this
+  · intro m hm
+    obtain ⟨m0, hm0, rfl⟩ := List.mem_map.mp hm
+    simp only [PublicCheck.shape] at hm0
+    obtain ⟨mp, hmp, rfl⟩ := List.mem_map.mp hm0
+    have mem : mp.former ∈ Fc p := by
+      unfold Fc; rw [formers_const]; exact List.mem_map.mpr ⟨mp, hmp, rfl⟩
+    obtain ⟨u, hu⟩ := (gd _ mem).2
+    refine ⟨u, ?_⟩
+    show TermInfer RunCmp s.env 0 (renameConstantVal r id
+      (PublicCheck.encodeConstant (PublicCheck.formals p.original.numUniverses) mp.former)).type _
+    rw [renameConstantVal_encode r n hr]
+    exact hu
+  · intro m hm
+    obtain ⟨m0, hm0, rfl⟩ := List.mem_map.mp hm
+    obtain ⟨ds, hds⟩ := cert.formersSort m0 hm0
+    refine ⟨ds.map (renameExpr r id), ?_⟩
+    have h2 : (renameExpr r id m0.cvT.type).stripPis ((PublicCheck.shape p w.sort).nP + m0.nIdx) =
+        some (ds.map (renameExpr r id), .sort w.sort) := by
+      rw [renameExpr_stripPis, hds]
+      simp [renameExpr, renameLevel_id]
+    exact h2
+  · simpa [renameBlockShape] using cert.parameters
+  · intro m hm
+    obtain ⟨m0, hm0, rfl⟩ := List.mem_map.mp hm
+    obtain ⟨body, hb⟩ := cert.opened m0 hm0
+    refine ⟨renameExpr r id body, ?_⟩
+    show ConLeche.openPisAtFvars (PublicCheck.shape p w.sort).nP (renameExpr r id m0.cvT.type) 0 = _
+    rw [← renameExpr_openPisAtFvars, hb]; rfl
+
+end Formers
 
 end VLean.FamilySoundness.NestedRelaxedFirstPass
