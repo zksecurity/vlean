@@ -26,23 +26,36 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h
 (`fv/Spec/Rules`) accept one after another: axioms, definitions, theorems,
 opaque declarations, the quotient entries, inductive families and nested
 blocks. The conclusion is con-leche's model statement for the translated
-history: in every set theory, every admitted theorem's statement is inhabited,
-every definition equals its value, and every recursor rule's equation holds
-(read through Eq, so the recursor computes when the history declares the
-prelude's Eq).
+history, in every `V` satisfying con-leche's `SetTheory` interface (ZF⁻ with an
+ω-chain of Grothendieck universes; neither con-leche nor this project
+constructs an instance). Every admitted theorem's statement is inhabited and
+every definition equals its value; theorems and opaque declarations contribute
+only their types, and the model need not interpret inductive types as least
+fixed points. A recursor rule holds where con-leche's reader produces its
+equation (it is vacuous otherwise), read through Eq, so the recursor computes
+when the history declares the prelude's Eq; `recursorWitness` exhibits rules
+that are read and compute. `sorryAx` is not protected: an axiom with that name
+still needs a choice, and a definition whose value mentions it is read only at
+its type.
 
 `ax` asks nothing when the only axioms are propext, Classical.choice and
 Quot.sound at their exact types; for any other axiom it asks for a value of its
 type in every model of the earlier declarations that agrees with the earlier
-choices. `accepted` says that con-leche's checker accepts the generated Lean
+choices. That is stronger than consistency: after an opaque `o : Bool`, the
+consistent axiom `o = true` has no value in the models where `o` is false. `accepted` says that con-leche's checker accepts the generated Lean
 v4.36 prelude of Nat, Char and String declarations. It is a closed computation
 that `fv/verify.py` evaluates with the compiled checker, not the kernel; if it
 were false the theorem would say nothing.
 
 Beside it: `soundnessStandard` (only standard axioms), `noFalseType`
-(consistency in con-leche's sense) and five witnesses: admitted histories from
-the empty context on which `ax` holds. Four have standard axioms only and
-together use every admission arm; the fifth chains two nonstandard axioms.
+(consistency in con-leche's sense) and six witnesses. Five are admitted
+histories from the empty context on which `ax` holds: four have standard axioms
+only and together use every admission arm, and the fifth chains two
+nonstandard axioms. The library witness pins the exact Nat.div, Char, String
+and String.ofList declarations, the history and the absence of axioms, but not
+the proofs (a theorem's identity binds only its type). The sixth,
+`recursorWitness`, exhibits recursor rules that are read and compute in every
+model.
 
 Gaps to the circuit on main: the nested arm (above); the premises marked
 `-- added:` in `fv/Spec`, which draft
@@ -74,18 +87,28 @@ certificate data files from `tests/lean/*.ndjson` and compare them byte for
 byte, and evaluate `StringCertificate.Accepted`. The full check then runs
 `lake comparator` on the challenge and builds and axiom-checks the registered
 proof-side theorems in the comparator's sandbox. The quick mode instead builds
-`Spec` and `Proof` and checks that the solution's theorems and the registered
+`Spec` and `Proof`, compares each challenge theorem's elaborated statement with
+the solution's, and checks that the solution's theorems and the registered
 proof-side theorems depend only on propext, Quot.sound and Classical.choice.
-It does not establish that the solution's statements are the challenge's
-statements, nor the comparator's own kernel replay; CI runs it, and the full
-check runs locally, at least once on every change to the trusted text. The
+The comparison of statements is not the comparator: it does not check the
+definitions the statements use in an isolated environment, and there is no
+kernel replay. CI runs the quick mode; the full check runs locally, at least
+once on every change to the trusted text. The
 Rust test `cli_hash_matches_all_reserved_pins` hashes the same exports against
 the circuit's pin table.
 
 Read the trusted text in this order: `Spec/Rules/Term.lean`,
 `Environment.lean`, `JudgmentRules.lean`, `Judgments.lean`; then
 `Spec/Rules/Families.lean` and `Spec/TermAdmission/PointDeclarations.lean`;
-then `Spec/TermAdmission/Admitted.lean` with `Reserved.lean`; then
+then `Spec/TermAdmission/Admitted.lean` with `Reserved.lean`; the nested arm in
+`Spec/Rules/Families/NestedPublicRelaxedCertificate.lean` and the files it
+imports (`NestedPublicData`, `NestedSources`, `NestedLiteral`,
+`NestedPublicLayout`, `NestedPublicSites`, `NestedPublicWalk`,
+`NestedPublicPositiveWalk`, `NestedPublicNormalization`,
+`NestedPublicComparison`, `NestedPublicInference`, `NestedPublicReadings`,
+`NestedPublicApartness`, `NestedPublicSelection`, `NestedPublicGenerator`,
+`NestedPublicWalkedGenerator`, `NestedPublicStreamComparison`), with
+`Spec/TermAdmission/ReservedAutoParam.lean`; then
 `Spec/TermAdmission/Translation.lean`, `PublicAxioms.lean` and `Challenge.lean`.
 The nested rule map and experiments are in
 [experiments/nested-class-agreement](experiments/nested-class-agreement/NestedRuleAudit.md).
