@@ -15,11 +15,11 @@ open NatReflects (declValue declType motive altF altT)
 private abbrev one : Level := .succ .zero
 private abbrev P : Expr := .sort .zero
 private def q : Expr := .fvar 1 P
-private def isTrue (b : Bool) : Expr := if b then right else left
+def isTrue (b : Bool) : Expr := if b then right else left
 private def index (b : Bool) : Nat := if b then 17 else 16
 private def ordinal (b : Bool) : Nat := if b then 1 else 0
-private def branch (b : Bool) : Nat := if b then 0 else 1
-private def shifted (i : Nat) : Expr :=
+def branch (b : Bool) : Nat := if b then 0 else 1
+def shifted (i : Nat) : Expr :=
   .lam (.pi choice (.sort one)) (.lam (.app (.bvar 0) left) (.lam (.app (.bvar 1) right) (.bvar i)))
 
 structure BoolColumns (G : Context) : Prop where
@@ -42,16 +42,17 @@ private theorem rhsLevels (i : Nat) : LInstS (rhs i) [one] (shifted i) :=
     (.linsts_sort _ _ _ rfl (.linstls_param _ _ _ (.lget_last [] _ _ rfl))))
     (.linsts_skip _ _ rfl rfl)
 
-private theorem dispatch {G : Context} (s : BoolColumns G) (b : Bool) {f l r : Expr}
-    (cf : f.lbr = 0) (cl : l.lbr = 0) (cr : r.lbr = 0) :
-    Core.Red G.1 G.2 (apps (.const 18 [one]) [f,l,r,isTrue b]) (apps (shifted (branch b)) [f,l,r]) := by
+theorem dispatchReduced {G : Context} (s : BoolColumns G) (b : Bool) {f l r major : Expr}
+    (step : major = isTrue b ∨ Core.Red G.1 G.2 major (isTrue b))
+    (cm : major.lbr = 0) (cf : f.lbr = 0) (cl : l.lbr = 0) (cr : r.lbr = 0) :
+    Core.Red G.1 G.2 (apps (.const 18 [one]) [f,l,r,major]) (apps (shifted (branch b)) [f,l,r]) := by
   let row : RecursorRows.Row :=
-    ⟨18,index b,0,ordinal b,[one],[],[f,l,r],[],[],isTrue b,isTrue b,[],[],rhs (branch b),shifted (branch b)⟩
+    ⟨18,index b,0,ordinal b,[one],[],[f,l,r],[],[],major,isTrue b,[],[],rhs (branch b),shifted (branch b)⟩
   apply Recursive.deriveFull
   apply Recursive.FullRow.iota
   apply Recursive.IotaStep.red_iota _ _ row
-  · exact ⟨s.kindR,s.arity.symm,spine 18 [one] [f,l,r,isTrue b],s.data⟩
-  · exact .inl rfl
+  · exact ⟨s.kindR,s.arity.symm,spine 18 [one] [f,l,r,major],s.data⟩
+  · exact step
   · exact ⟨s.kindB b,s.privR,s.privB b,s.privRhs b⟩
   · exact fun h => (s.natClass b h).elim
   · cases b <;> exact spine _ [] []
@@ -61,8 +62,13 @@ private theorem dispatch {G : Context} (s : BoolColumns G) (b : Bool) {f l r : E
     refine ⟨15,ordinal b,0,0,0,0,recTy,.app (.bvar 3) (.bvar 0),.sort one,one,
       s.parent b,s.fields b,s.recursor,?_,s.former,.pi_tail_nil _,.lp_succ _⟩
     repeat' first | apply PiTail.pi_tail_step | exact .pi_tail_nil _
-  · cases b <;> exact ⟨by simp [apps,Expr.lbr,isTrue,left,right,cf,cl,cr],
-      by simp [apps,Expr.lbr,shifted,branch,choice,left,right,cf,cl,cr]⟩
+  · cases b <;> exact ⟨by simp [apps,Expr.lbr,isTrue,left,right,cf,cl,cr,cm],
+      by simp [apps,Expr.lbr,shifted,branch,choice,left,right,cf,cl,cr,cm]⟩
+
+private theorem dispatch {G : Context} (s : BoolColumns G) (b : Bool) {f l r : Expr}
+    (cf : f.lbr = 0) (cl : l.lbr = 0) (cr : r.lbr = 0) :
+    Core.Red G.1 G.2 (apps (.const 18 [one]) [f,l,r,isTrue b]) (apps (shifted (branch b)) [f,l,r]) :=
+  dispatchReduced s b (.inl rfl) (by cases b <;> rfl) cf cl cr
 
 structure DeltaReads (G : Context) : Prop where
   reflectV : G.1.constValue 159 declValue 0
