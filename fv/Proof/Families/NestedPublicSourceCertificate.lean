@@ -139,6 +139,32 @@ theorem column_of_mem {α : Type} {F : List Fact} {ext : Fact → Option α} {d 
     have hgF : g ∈ F := by rw [hl]; simp
     simp [uniq g hgF b hg]
 
+
+def Fact.agreeB : Fact → Fact → Bool
+  | .kind i k, .kind j l => i != j || decide (k = l)
+  | .natOp i n, .natOp j m => i != j || n == m
+  | .elim i b, .elim j c => i != j || b == c
+  | .slotType i t, .slotType j u => i != j || decide (t = u)
+  | .natCtor i s, .natCtor j r => i != j || s == r
+  | .strAddr i p, .strAddr j r => i != j || decide (p = r)
+  | _, _ => true
+
+theorem Fact.agreeB_sound {f g : Fact} (h : f.agreeB g = true) : f.agree g := by
+  cases f <;> cases g <;>
+    first
+    | exact trivial
+    | (simp only [Fact.agreeB, Bool.or_eq_true, bne_iff_ne, ne_eq, beq_iff_eq, decide_eq_true_eq] at h
+       intro e
+       rcases h with h | h
+       · exact absurd e h
+       · exact h)
+
+/-- The facts' functionality, decided. -/
+def functionalB (F : List Fact) : Bool := F.all fun f => F.all fun g => f.agreeB g
+
+theorem functionalB_sound {F : List Fact} (h : functionalB F = true) : Functional F :=
+  fun f hf g hg => Fact.agreeB_sound (List.all_eq_true.mp (List.all_eq_true.mp h f hf) g hg)
+
 theorem holds_context {F : List Fact} (fn : Functional F) : Holds (Fact.context F) F := by
   intro f hf
   cases f with
