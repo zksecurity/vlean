@@ -1,6 +1,7 @@
 /- The exported HMul class at slots 87 to 89: a one-field structure over `Type u`, `Type v` and the
 `outParam` result `Type w`, whose field is `α → β → γ` with `γ` the stripped parameter. -/
 import Proof.TermAdmission.NatWitnessOutParam
+import Proof.TermAdmission.NatWitnessMul
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -662,5 +663,138 @@ theorem projStep {G : Context} {auth : Point → Prop} (op : NatWitnessOutParam.
   intro body h
   obtain rfl := Option.some.inj h
   exact ⟨⟨rfl,rfl,by decide⟩,projType,projChecked op s,.inl rfl⟩
+
+
+/-! The instance `instHMul` at slot 91, built from a homogeneous `Mul` instance. -/
+
+abbrev uu : Level := .param 0
+def instType : Expr :=
+  .pi (.sort (S uu)) (.pi (.app (.const 82 [uu]) (.bvar 0))
+    (.app (.app (.app (.const 87 [uu,uu,uu]) (.bvar 1)) (.bvar 1)) (.bvar 1)))
+def instValue : Expr :=
+  .lam (.sort (S uu)) (.lam (.app (.const 82 [uu]) (.bvar 0))
+    (.app (.app (.app (.app (.const 88 [uu,uu,uu]) (.bvar 1)) (.bvar 1)) (.bvar 1))
+      (.lam (.bvar 1) (.lam (.bvar 2)
+        (.app (.app (.app (.app (.const 85 [uu]) (.bvar 3)) (.bvar 2)) (.bvar 1)) (.bvar 0))))))
+def instName : ConLeche.Name := .str .anonymous "instHMul"
+def instPoint : Point := ⟨91,instName,1,instType,.definition instValue⟩
+
+/-- What `instHMul` reads besides the heterogeneous class. -/
+structure InstSlots (G : Context) : Prop where
+  base : Slots G
+  op : NatWitnessOutParam.Slots G
+  mulFormer : G.1.constType 82 1 NatWitnessMul.formerType 0
+  mulProj : G.1.constType 85 1 NatWitnessMul.projType 0
+
+private def hmuu : Expr := .const 87 [uu,uu,uu]
+private def formerUU : Expr := .pi (.sort (S uu)) (.pi (.sort (S uu)) (.pi (outP uu) (.sort (S uu))))
+
+private theorem instFUU : LInstS formerType [uu,uu,uu] formerUU := by
+  unfold formerType formerAt formerUU NatWitnessOutParam.outP; hmLevels
+
+
+private def ctorUU : Expr :=
+  .pi (.sort (S uu)) (.pi (.sort (S uu)) (.pi (outP uu) (.pi (.pi (.bvar 2) (.pi (.bvar 2) (.bvar 2)))
+    (.app (.app (.app hmuu (.bvar 3)) (.bvar 2)) (.bvar 1)))))
+
+private theorem instCUU : LInstS ctorType [uu,uu,uu] ctorUU := by
+  unfold ctorType ctorAt ctorUU hmuu NatWitnessOutParam.outP; hmLevels
+
+private theorem mulFormerInst : LInstS NatWitnessMul.formerType [uu] (.pi (.sort (S uu)) (.sort (S uu))) := by
+  unfold NatWitnessMul.formerType; hmLevels
+
+private theorem mulProjInst : LInstS NatWitnessMul.projType [uu] NatWitnessMul.projType := by
+  unfold NatWitnessMul.projType; hmLevels
+
+private def al : Expr := .fvar 0 (.sort (S uu))
+private def mulAt : Expr := .app (.const 82 [uu]) al
+private def inst0 : Expr := .fvar 1 mulAt
+private def hmApp : Expr := .app (.app (.app hmuu al) al) al
+
+private theorem typeMulAt {G : Context} (s : InstSlots G) : Core.Check G.1 G.2 mulAt (.sort (S uu)) :=
+  appCheck (Γ := G) (A := .sort (S uu)) (B := .sort (S uu))
+    (baseFull (.check_const _ _ 0 _ _ _ rfl s.mulFormer mulFormerInst ⟨rfl,rfl⟩))
+    (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl (by simp [Expr.lbr,al]) ⟨rfl,rfl⟩
+
+private theorem typeHmApp {G : Context} (s : InstSlots G) : Core.Check G.1 G.2 hmApp (.sort (S uu)) := by
+  have hF : Core.Check G.1 G.2 hmuu formerUU := baseFull (.check_const _ _ 0 _ _ _ rfl s.base.former instFUU ⟨rfl,rfl⟩)
+  have a : Core.Check G.1 G.2 al (.sort (S uu)) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have f1 := appCheck (Γ := G) (A := .sort (S uu)) (B := .pi (.sort (S uu)) (.pi (outP uu) (.sort (S uu)))) hF a rfl
+    (by simp [Expr.lbr,hmuu,outP,NatWitnessOutParam.outP]) ⟨rfl,rfl⟩
+  have f2 := appCheck (Γ := G) (A := .sort (S uu)) (B := .pi (outP uu) (.sort (S uu))) f1 a rfl
+    (by simp [Expr.lbr,hmuu,outP,NatWitnessOutParam.outP]) ⟨rfl,rfl⟩
+  exact appCheckC (Γ := G) (A := outP uu) (A' := .sort (S uu)) (B := .sort (S uu)) f2 a
+    (fun _ => NatWitnessOutParam.outConv s.op uu) rfl (by simp [Expr.lbr,hmuu,outP,NatWitnessOutParam.outP]) ⟨rfl,rfl⟩
+
+private theorem instFormed {G : Context} (s : InstSlots G) : ∃ w, HasSort G instType w := by
+  have inner := piAt (Γ := G) (d := 1) (A := mulAt) (B := hmApp) (typeMulAt s) (typeHmApp s) (by familyImaxFact)
+    (by simp [Expr.fvb,Example.bind,mulAt,hmApp,al,hmuu])
+    (by simp [Expr.lbr,Example.bind,mulAt,hmApp,al,hmuu]) (by simp [Example.plug,Example.bind,mulAt,hmApp,al,hmuu])
+    (by simp [Expr.lbr,Example.bind,mulAt,hmApp,al,hmuu])
+  exact ⟨_,_,piAt (Γ := G) (d := 0) (A := .sort (S uu)) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) inner
+    (by familyImaxFact) (by decide) (by decide) rfl rfl,.inl rfl⟩
+
+
+
+private def xl : Expr := .fvar 2 al
+private def yl : Expr := .fvar 3 al
+
+local macro "hmInstScope" : tactic => `(tactic|
+  simp [Example.agrees,Example.bind,al,mulAt,inst0,xl,yl,hmApp,hmuu,Expr.lbr,S])
+
+private theorem instChecked {G : Context} (s : InstSlots G) : Core.Check G.1 G.2 instValue instType := by
+  have a : Core.Check G.1 G.2 al (.sort (S uu)) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have hc : Core.Check G.1 G.2 (.const 88 [uu,uu,uu]) ctorUU :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.base.ctor instCUU ⟨rfl,rfl⟩)
+  have h1 := appCheck (Γ := G) (A := .sort (S uu))
+    (B := .pi (.sort (S uu)) (.pi (outP uu) (.pi (.pi (.bvar 2) (.pi (.bvar 2) (.bvar 2)))
+      (.app (.app (.app hmuu (.bvar 3)) (.bvar 2)) (.bvar 1))))) hc a rfl
+    (by simp [Expr.lbr,hmuu,outP,NatWitnessOutParam.outP]) ⟨rfl,rfl⟩
+  have h2 := appCheck (Γ := G) (A := .sort (S uu))
+    (B := .pi (outP uu) (.pi (.pi al (.pi (.bvar 2) (.bvar 2))) (.app (.app (.app hmuu al) (.bvar 2)) (.bvar 1))))
+    h1 a rfl (by simp [Expr.lbr,hmuu,al,outP,NatWitnessOutParam.outP]) ⟨rfl,rfl⟩
+  have h3 := appCheckC (Γ := G) (A := outP uu) (A' := .sort (S uu))
+    (B := .pi (.pi al (.pi al (.bvar 2))) (.app (.app (.app hmuu al) al) (.bvar 1))) h2 a
+    (fun _ => NatWitnessOutParam.outConv s.op uu) rfl
+    (by simp [Expr.lbr,hmuu,al,outP,NatWitnessOutParam.outP]) ⟨rfl,rfl⟩
+  have mulHead : Core.Check G.1 G.2 (.const 85 [uu]) NatWitnessMul.projType :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.mulProj mulProjInst ⟨rfl,rfl⟩)
+  have m1 := appCheck (Γ := G) (A := .sort (S uu))
+    (B := .pi (.app (.const 82 [uu]) (.bvar 0)) (.pi (.bvar 1) (.pi (.bvar 2) (.bvar 3)))) mulHead a rfl
+    (by simp [Expr.lbr,NatWitnessMul.projType]) ⟨rfl,rfl⟩
+  have i0 : Core.Check G.1 G.2 inst0 mulAt := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have m2 := appCheck (Γ := G) (A := mulAt) (B := .pi al (.pi al al)) m1 i0 rfl
+    (by simp [Expr.lbr,al]) ⟨rfl,rfl⟩
+  have xc : Core.Check G.1 G.2 xl al := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have yc : Core.Check G.1 G.2 yl al := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have m3 := appCheck (Γ := G) (A := al) (B := .pi al al) m2 xc rfl (by simp [Expr.lbr,al]) ⟨rfl,rfl⟩
+  have m4 := appCheck (Γ := G) (A := al) (B := al) m3 yc rfl (by simp [Expr.lbr,al]) ⟨rfl,rfl⟩
+  open EqualityElimination in
+  have yBody := lamCheck (Γ := G) (D := al)
+    (b := .app (.app (.app (.app (.const 85 [uu]) al) inst0) xl) (.bvar 0)) (T := al) (d := 3) (l := S uu)
+    a m4 (by decide) ⟨rfl,rfl⟩ (by hmInstScope) (by decide)
+  open EqualityElimination in
+  have xBody := lamCheck (Γ := G) (D := al)
+    (b := .lam al (.app (.app (.app (.app (.const 85 [uu]) al) inst0) (.bvar 1)) (.bvar 0))) (T := .pi al al)
+    (d := 2) (l := S uu) a yBody (by decide) ⟨rfl,rfl⟩ (by hmInstScope) (by decide)
+  have h4 := appCheck (Γ := G) (A := .pi al (.pi al al)) (B := hmApp) h3 xBody rfl
+    (by simp [Expr.lbr,al,hmApp,hmuu]) ⟨rfl,rfl⟩
+  open EqualityElimination in
+  have l1 := lamCheck (Γ := G) (D := mulAt)
+    (b := .app (.app (.app (.app (.const 88 [uu,uu,uu]) al) al) al)
+      (.lam al (.lam al (.app (.app (.app (.app (.const 85 [uu]) al) (.bvar 2)) (.bvar 1)) (.bvar 0)))))
+    (T := hmApp) (d := 1) (l := S uu) (typeMulAt s) h4 (by decide) ⟨rfl,rfl⟩ (by hmInstScope) (by decide)
+  exact EqualityElimination.lamCheck (Γ := G) (D := .sort (S uu)) (d := 0) (l := S (S uu))
+    (b := .lam (.app (.const 82 [uu]) (.bvar 0)) (.app (.app (.app (.app (.const 88 [uu,uu,uu]) (.bvar 1)) (.bvar 1)) (.bvar 1))
+      (.lam (.bvar 1) (.lam (.bvar 2) (.app (.app (.app (.app (.const 85 [uu]) (.bvar 3)) (.bvar 2)) (.bvar 1)) (.bvar 0))))))
+    (T := .pi mulAt hmApp) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) l1 (by decide) ⟨rfl,rfl⟩ (by hmInstScope) (by decide)
+
+theorem instStep {G : Context} {auth : Point → Prop} (s : InstSlots G) (fresh : Fresh G 91)
+    (matched : auth instPoint) : PointStep auth G instPoint (publishPoint G instPoint) := by
+  obtain ⟨w,formed⟩ := instFormed s
+  refine .admit fresh matched ⟨rfl,rfl,by decide⟩ w formed ?_ (fun _ h => nomatch h)
+  intro body h
+  obtain rfl := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by decide⟩,instType,instChecked s,.inl rfl⟩
 
 end VLean.TermAdmission.NatWitnessHMul
