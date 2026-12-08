@@ -31,8 +31,9 @@ open VLean.Core VLean.Core.Families VLean.Core.Families.Nested.PublicCheck VLean
 instance natBoundedDecidable (n : Nat) : Decidable (natBounded n) :=
   inferInstanceAs (Decidable (Primitive.literalWordCount n ≤ Arithmetic.base))
 
-/-- **The inference producer.** -/
-def inferAtType {source : Environment} (basis : LiteralBasis source) (stage : Context)
+/-- **The inference producer over data-only literal slots**: the numeric slots of `Nat` and `String`
+(the algorithm reads nothing else of a literal basis). -/
+def inferAtTypeG (natSlot strSlot : Option Nat) (stage : Context)
     (view : ConLeche.Env) (ps : List ConLeche.Name) (nfuel : Nat) :
     Nat → Nat → ConLeche.Expr → Option ConLeche.Expr
   | 0, _, _ => none
@@ -46,57 +47,66 @@ def inferAtType {source : Environment} (basis : LiteralBasis source) (stage : Co
         some (ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams us)
       else none
     | .lit (.natVal v) =>
-      match basis.nat with
-      | some x => if natBounded v then some (.const (indexNames.constant x.slot) []) else none
+      match natSlot with
+      | some x => if natBounded v then some (.const (indexNames.constant x) []) else none
       | none => none
-    | .lit (.strVal _) => basis.str.map fun x => .const (indexNames.constant x.slot) []
+    | .lit (.strVal _) => strSlot.map fun x => .const (indexNames.constant x) []
     | .app f a => do
-      let tf ← inferAtType basis stage view ps nfuel fuel d f
+      let tf ← inferAtTypeG natSlot strSlot stage view ps nfuel fuel d f
       let .forallE dom body ← headNormAt stage view ps nfuel tf | none
-      let ta ← inferAtType basis stage view ps nfuel fuel d a
+      let ta ← inferAtTypeG natSlot strSlot stage view ps nfuel fuel d a
       if compareAtB stage view ps d ta dom then some (body.instantiate1 a) else none
     | .forallE dom body => do
-      let td ← inferAtType basis stage view ps nfuel fuel d dom
+      let td ← inferAtTypeG natSlot strSlot stage view ps nfuel fuel d dom
       let .sort u ← headNormAt stage view ps nfuel td | none
-      let tr ← inferAtType basis stage view ps nfuel fuel (d + 1) (body.instantiate1 (.fvar d dom))
+      let tr ← inferAtTypeG natSlot strSlot stage view ps nfuel fuel (d + 1) (body.instantiate1 (.fvar d dom))
       let .sort v ← headNormAt stage view ps nfuel tr | none
       some (.sort (.imax u v))
     | .lam dom body => do
-      let td ← inferAtType basis stage view ps nfuel fuel d dom
+      let td ← inferAtTypeG natSlot strSlot stage view ps nfuel fuel d dom
       let .sort _ ← headNormAt stage view ps nfuel td | none
-      let ty ← inferAtType basis stage view ps nfuel fuel (d + 1) (body.instantiate1 (.fvar d dom))
+      let ty ← inferAtTypeG natSlot strSlot stage view ps nfuel fuel (d + 1) (body.instantiate1 (.fvar d dom))
       some (.forallE dom (ty.abstract1 d))
     | .letE ty v b => do
-      let tty ← inferAtType basis stage view ps nfuel fuel d ty
+      let tty ← inferAtTypeG natSlot strSlot stage view ps nfuel fuel d ty
       let .sort _ ← headNormAt stage view ps nfuel tty | none
-      let tv ← inferAtType basis stage view ps nfuel fuel d v
+      let tv ← inferAtTypeG natSlot strSlot stage view ps nfuel fuel d v
       if compareAtB stage view ps d tv ty then
-        inferAtType basis stage view ps nfuel fuel d (b.instantiate1 v)
+        inferAtTypeG natSlot strSlot stage view ps nfuel fuel d (b.instantiate1 v)
       else none
     | _ => none
 
-theorem inferAtType_sound {source : Environment} (basis : LiteralBasis source) {stage : Context}
+/-- **The inference producer** over a literal basis: `inferAtTypeG` at the basis's slots. -/
+def inferAtType {source : Environment} (basis : LiteralBasis source) (stage : Context)
+    (view : ConLeche.Env) (ps : List ConLeche.Name) (nfuel : Nat) :
+    Nat → Nat → ConLeche.Expr → Option ConLeche.Expr :=
+  inferAtTypeG (basis.nat.map fun x : NatEntry source => x.slot)
+    (basis.str.map fun x : StringEntry source => x.slot) stage view ps nfuel
+
+theorem inferAtTypeG_sound {source : Environment} (natSlot strSlot : Option Nat)
+    (hNatE : ∀ s, natSlot = some s → ∃ x : NatEntry source, x.slot = s)
+    (hStrE : ∀ s, strSlot = some s → ∃ x : StringEntry source, x.slot = s) {stage : Context}
     {view : ConLeche.Env} (hv : HeadSupport stage view) {ps : List ConLeche.Name}
     (nfuel : Nat) :
-    ∀ (fuel d : Nat) (e ty : ConLeche.Expr), inferAtType basis stage view ps nfuel fuel d e = some ty →
+    ∀ (fuel d : Nat) (e ty : ConLeche.Expr), inferAtTypeG natSlot strSlot stage view ps nfuel fuel d e = some ty →
       InferAt source stage ps view d e ty
-  | 0, d, e, ty, h => by simp [inferAtType] at h
+  | 0, d, e, ty, h => by simp [inferAtTypeG] at h
   | fuel + 1, d, e, ty, h => by
     cases e with
     | sort u =>
       obtain rfl := Option.some.inj h
       exact .sort d u
     | fvar i A =>
-      simp only [inferAtType] at h
+      simp only [inferAtTypeG] at h
       split at h
       · obtain rfl := Option.some.inj h
         exact .fvar d i A ‹_›
       · contradiction
     | const c us =>
       cases hs : view.find? c with
-      | none => simp [inferAtType, hs] at h
+      | none => simp [inferAtTypeG, hs] at h
       | some ci =>
-        simp only [inferAtType, hs, bind, Option.bind] at h
+        simp only [inferAtTypeG, hs, bind, Option.bind] at h
         split at h
         · obtain rfl := Option.some.inj h
           exact .const d c us ci hs ‹_›
@@ -104,56 +114,58 @@ theorem inferAtType_sound {source : Environment} (basis : LiteralBasis source) {
     | lit l =>
       cases l with
       | natVal k =>
-        simp only [inferAtType] at h
-        cases hb : basis.nat with
+        simp only [inferAtTypeG] at h
+        cases hb : natSlot with
         | none => simp [hb] at h
-        | some x =>
+        | some sl =>
           simp only [hb] at h
           split at h
           · rename_i hbd
             obtain rfl := Option.some.inj h
+            obtain ⟨x, rfl⟩ := hNatE sl hb
             exact .nat d k x.slot x.provider x.type x.address x.stored x.support hbd
           · contradiction
       | strVal str =>
-        simp only [inferAtType] at h
-        cases hb : basis.str with
+        simp only [inferAtTypeG] at h
+        cases hb : strSlot with
         | none => simp [hb] at h
-        | some x =>
+        | some sl =>
           simp only [hb, Option.map_some] at h
           obtain rfl := Option.some.inj h
+          obtain ⟨x, rfl⟩ := hStrE sl hb
           exact .string d str x.slot x.provider x.type x.address x.stored x.support
     | app f a =>
-      cases hf : inferAtType basis stage view ps nfuel fuel d f with
-      | none => simp [inferAtType, hf] at h
+      cases hf : inferAtTypeG natSlot strSlot stage view ps nfuel fuel d f with
+      | none => simp [inferAtTypeG, hf] at h
       | some tf =>
-        simp only [inferAtType, hf, bind, Option.bind] at h
+        simp only [inferAtTypeG, hf, bind, Option.bind] at h
         cases hn : headNormAt stage view ps nfuel tf with
         | none => simp [hn] at h
         | some nf =>
           cases nf <;> simp only [hn] at h <;> try contradiction
           case forallE A B =>
-            cases ha : inferAtType basis stage view ps nfuel fuel d a with
+            cases ha : inferAtTypeG natSlot strSlot stage view ps nfuel fuel d a with
             | none => simp [ha] at h
             | some ta =>
               simp only [ha] at h
               split at h
               · rename_i ok
                 obtain rfl := Option.some.inj h
-                exact .app d f a tf A B ta (inferAtType_sound basis hv nfuel fuel d f tf hf)
-                  (headNormAt_sound hv hn) (inferAtType_sound basis hv nfuel fuel d a ta ha)
+                exact .app d f a tf A B ta (inferAtTypeG_sound natSlot strSlot hNatE hStrE hv nfuel fuel d f tf hf)
+                  (headNormAt_sound hv hn) (inferAtTypeG_sound natSlot strSlot hNatE hStrE hv nfuel fuel d a ta ha)
                   (compareAtB_sound hv ok)
               · contradiction
     | forallE A B =>
-      cases hd : inferAtType basis stage view ps nfuel fuel d A with
-      | none => simp [inferAtType, hd] at h
+      cases hd : inferAtTypeG natSlot strSlot stage view ps nfuel fuel d A with
+      | none => simp [inferAtTypeG, hd] at h
       | some td =>
-        simp only [inferAtType, hd, bind, Option.bind] at h
+        simp only [inferAtTypeG, hd, bind, Option.bind] at h
         cases hn : headNormAt stage view ps nfuel td with
         | none => simp [hn] at h
         | some nf =>
           cases nf <;> simp only [hn] at h <;> try contradiction
           case sort u =>
-            cases hr : inferAtType basis stage view ps nfuel fuel (d + 1) (B.instantiate1 (.fvar d A)) with
+            cases hr : inferAtTypeG natSlot strSlot stage view ps nfuel fuel (d + 1) (B.instantiate1 (.fvar d A)) with
             | none => simp [hr] at h
             | some tr =>
               simp only [hr] at h
@@ -163,47 +175,68 @@ theorem inferAtType_sound {source : Environment} (basis : LiteralBasis source) {
                 cases nf2 <;> simp only [hn2] at h <;> try contradiction
                 case sort v =>
                   obtain rfl := Option.some.inj h
-                  exact .pi d A B td tr u v (inferAtType_sound basis hv nfuel fuel d A td hd)
-                    (headNormAt_sound hv hn) (inferAtType_sound basis hv nfuel fuel (d + 1) _ tr hr)
+                  exact .pi d A B td tr u v (inferAtTypeG_sound natSlot strSlot hNatE hStrE hv nfuel fuel d A td hd)
+                    (headNormAt_sound hv hn) (inferAtTypeG_sound natSlot strSlot hNatE hStrE hv nfuel fuel (d + 1) _ tr hr)
                     (headNormAt_sound hv hn2)
     | lam A B =>
-      cases hd : inferAtType basis stage view ps nfuel fuel d A with
-      | none => simp [inferAtType, hd] at h
+      cases hd : inferAtTypeG natSlot strSlot stage view ps nfuel fuel d A with
+      | none => simp [inferAtTypeG, hd] at h
       | some td =>
-        simp only [inferAtType, hd, bind, Option.bind] at h
+        simp only [inferAtTypeG, hd, bind, Option.bind] at h
         cases hn : headNormAt stage view ps nfuel td with
         | none => simp [hn] at h
         | some nf =>
           cases nf <;> simp only [hn] at h <;> try contradiction
           case sort u =>
-            cases hr : inferAtType basis stage view ps nfuel fuel (d + 1) (B.instantiate1 (.fvar d A)) with
+            cases hr : inferAtTypeG natSlot strSlot stage view ps nfuel fuel (d + 1) (B.instantiate1 (.fvar d A)) with
             | none => simp [hr] at h
             | some body =>
               simp only [hr] at h
               obtain rfl := Option.some.inj h
-              exact .lam d A B td body u (inferAtType_sound basis hv nfuel fuel d A td hd)
-                (headNormAt_sound hv hn) (inferAtType_sound basis hv nfuel fuel (d + 1) _ body hr)
+              exact .lam d A B td body u (inferAtTypeG_sound natSlot strSlot hNatE hStrE hv nfuel fuel d A td hd)
+                (headNormAt_sound hv hn) (inferAtTypeG_sound natSlot strSlot hNatE hStrE hv nfuel fuel (d + 1) _ body hr)
     | letE A V B =>
-      cases hd : inferAtType basis stage view ps nfuel fuel d A with
-      | none => simp [inferAtType, hd] at h
+      cases hd : inferAtTypeG natSlot strSlot stage view ps nfuel fuel d A with
+      | none => simp [inferAtTypeG, hd] at h
       | some tty =>
-        simp only [inferAtType, hd, bind, Option.bind] at h
+        simp only [inferAtTypeG, hd, bind, Option.bind] at h
         cases hn : headNormAt stage view ps nfuel tty with
         | none => simp [hn] at h
         | some nf =>
           cases nf <;> simp only [hn] at h <;> try contradiction
           case sort u =>
-            cases hvv : inferAtType basis stage view ps nfuel fuel d V with
+            cases hvv : inferAtTypeG natSlot strSlot stage view ps nfuel fuel d V with
             | none => simp [hvv] at h
             | some tv =>
               simp only [hvv] at h
               split at h
               · rename_i ok
-                exact .letE d A V B tty tv ty u (inferAtType_sound basis hv nfuel fuel d A tty hd)
-                  (headNormAt_sound hv hn) (inferAtType_sound basis hv nfuel fuel d V tv hvv)
-                  (compareAtB_sound hv ok) (inferAtType_sound basis hv nfuel fuel d _ ty h)
+                exact .letE d A V B tty tv ty u (inferAtTypeG_sound natSlot strSlot hNatE hStrE hv nfuel fuel d A tty hd)
+                  (headNormAt_sound hv hn) (inferAtTypeG_sound natSlot strSlot hNatE hStrE hv nfuel fuel d V tv hvv)
+                  (compareAtB_sound hv ok) (inferAtTypeG_sound natSlot strSlot hNatE hStrE hv nfuel fuel d _ ty h)
               · contradiction
-    | bvar _ | proj _ _ _ => simp [inferAtType] at h
+    | bvar _ | proj _ _ _ => simp [inferAtTypeG] at h
+
+theorem inferAtType_sound {source : Environment} (basis : LiteralBasis source) {stage : Context}
+    {view : ConLeche.Env} (hv : HeadSupport stage view) {ps : List ConLeche.Name}
+    (nfuel : Nat) :
+    ∀ (fuel d : Nat) (e ty : ConLeche.Expr), inferAtType basis stage view ps nfuel fuel d e = some ty →
+      InferAt source stage ps view d e ty := by
+  intro fuel d e ty hh
+  have hN : ∀ s, basis.nat.map (fun x : NatEntry source => x.slot) = some s →
+      ∃ x : NatEntry source, x.slot = s := by
+    intro s h
+    cases hb : basis.nat with
+    | none => simp [hb] at h
+    | some x => simp only [hb, Option.map_some, Option.some.injEq] at h; exact ⟨x, h⟩
+  have hS : ∀ s, basis.str.map (fun x : StringEntry source => x.slot) = some s →
+      ∃ x : StringEntry source, x.slot = s := by
+    intro s h
+    cases hb : basis.str with
+    | none => simp [hb] at h
+    | some x => simp only [hb, Option.map_some, Option.some.injEq] at h; exact ⟨x, h⟩
+  exact inferAtTypeG_sound (basis.nat.map fun x : NatEntry source => x.slot)
+    (basis.str.map fun x : StringEntry source => x.slot) hN hS hv nfuel fuel d e ty hh
 
 /-! ## Spines -/
 
