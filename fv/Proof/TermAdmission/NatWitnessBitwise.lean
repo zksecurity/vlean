@@ -436,6 +436,43 @@ theorem typedFixC (s : Slots G) {f Tf : Expr} (tf : Core.Check G.1 G.2 f Tf)
     ⟨by simp [Expr.lbr,cf,pairs,M,size,apps,N,NatWitnessPSigmaNat.fibers,NatWitnessPSigmaNat.cases,NatWitnessPairFix.pick],
      by simp [Expr.lbr,plug,pairs,NatWitnessPSigmaNat.fibers,apps,N,M,NatWitnessPairFix.namedM,cf]⟩
 
+def inferT : Expr := .pi opT (Example.bind 0 0 (.pi pairs (NatWitnessPairFix.namedM (.bvar 0))))
+
+theorem valueChecked (s : Slots G) : Core.Check G.1 G.2 unaryValue inferT := by
+  have fx := typedFixC s (workerChecked s) (fun _ => workerConv s) (by decide)
+  have opS' : Core.Check G.1 G.2 opT (.sort L) := by
+    have c := piAt (Γ := G) (d := 2) (A := Bl) (B := Bl) (typeBool s) (typeBool s) (.limax_same _) (by decide) (by decide) rfl rfl
+    exact piAt (Γ := G) (d := 1) (A := Bl) (B := .pi Bl Bl) (typeBool s) c (.limax_same _) (by decide) (by decide) rfl rfl
+  exact lamBind (G := G) (d := 0) (D := opT) (e := fixCall (worker op)) (T := .pi pairs (NatWitnessPairFix.namedM (.bvar 0)))
+    opS' fx (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,pairs,N,apps,NatWitnessPSigmaNat.fibers,NatWitnessPSigmaNat.pairs,NatWitnessPairFix.namedM,NatWitnessPairFix.M,NatWitnessPairFix.size,NatWitnessPairFix.pick,NatWitnessPairFix.fixCall,worker,opT,Bl,op,recP,pl,motive,recTy,Expr.fvb,Expr.lbr,inv,size]) (by simp [agrees,Example.bind,pairs,N,apps,NatWitnessPSigmaNat.fibers,NatWitnessPSigmaNat.pairs,NatWitnessPairFix.namedM,NatWitnessPairFix.M,NatWitnessPairFix.size,NatWitnessPairFix.pick,NatWitnessPairFix.fixCall,worker,opT,Bl,op,recP,pl,motive,recTy,Expr.fvb,Expr.lbr,inv,size]) rfl
+
+theorem inferConv (s : Slots G) : Core.DefEq G.1 G.2 inferT unaryType false := by
+  apply piDefEq (d := 0) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  apply piDefEq (d := 1) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  exact NatWitnessPairFix.fromM s.base.fix (.fvar 1 pairs) rfl
+
+theorem unaryFormed (s : Slots G) : ∃ k, HasSort G unaryType k := by
+  have c := piAt (Γ := G) (d := 2) (A := Bl) (B := Bl) (typeBool s) (typeBool s) (.limax_same _) (by decide) (by decide) rfl rfl
+  have opS : Core.Check G.1 G.2 opT (.sort L) :=
+    piAt (Γ := G) (d := 1) (A := Bl) (B := .pi Bl Bl) (typeBool s) c (.limax_same _) (by decide) (by decide) rfl rfl
+  have d := piAt (Γ := G) (d := 1) (A := pairs) (NatWitnessPSigmaNat.typePairs s.base.fix.pairs)
+    (checkN s.base.fix.pairs.nat) (.limax_same _) (by decide) (by decide) rfl rfl
+  exact ⟨_,_,piAt (Γ := G) (d := 0) (A := opT) opS d (.limax_same _) (by decide) (by decide) rfl rfl,.inl rfl⟩
+
 end Typing
+
+def unaryName : ConLeche.Name := (ConLeche.natName.str "bitwise").str "_unary"
+def unaryPoint : Point := ⟨251,unaryName,0,unaryType,.definition unaryValue⟩
+
+theorem unaryClosedType : Closed 0 unaryType := ⟨rfl,rfl,by decide⟩
+theorem unaryClosedValue : Closed 0 unaryValue := ⟨rfl,rfl,by decide⟩
+
+theorem unaryStep {G : Context} {auth : Point → Prop} (s : Slots G) (fresh : Fresh G 251)
+    (authentic : auth unaryPoint) : PointStep auth G unaryPoint (publishPoint G unaryPoint) := by
+  obtain ⟨k,hk⟩ := unaryFormed s
+  refine .admit fresh authentic unaryClosedType k hk ?_ (fun _ h => nomatch h)
+  intro v h
+  obtain rfl := Option.some.inj h
+  exact ⟨unaryClosedValue,inferT,valueChecked s,.inr (inferConv s)⟩
 
 end VLean.TermAdmission.NatWitnessBitwise
