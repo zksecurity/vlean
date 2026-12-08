@@ -296,6 +296,56 @@ theorem ltEqLe (s : Slots tr bq G) (a : Nat) {y : Expr} (ly : y.lbr = 0) :
     ⟨by simp [Expr.lbr,ltApp,apps,ly,N,Core.Families.Example.Natural.N],
      by simp [Expr.lbr,natLe,ly,S,Core.Families.Example.Natural.S],.inr rfl⟩)
 
+
+
+/-! ## The refutation of `y < 0` -/
+
+def y0 : Expr := .fvar 0 N
+def hzT : Expr := ltApp y0 Z
+def hz : Expr := .fvar 5 hzT
+def mm : Expr := .fvar 6 N
+def tt : Expr := .fvar 7 (natLe (.app S y0) mm)
+
+def refMotP : Expr :=
+  .lam N (.lam (natLe (.app S y0) (.bvar 0))
+    (.pi (eqN Z (.bvar 1)) (.pi (heqE hzT hz (natLe (.app S y0) (.bvar 2)) (.bvar 1)) FalseC)))
+
+private theorem lbrY : y0.lbr = 0 := rfl
+
+private theorem typeFalse (s : Slots tr bq G) : Core.Check G.1 G.2 FalseC Pr := constAt s.falseTy rfl rfl rfl
+
+private theorem typeSy (s : Slots tr bq G) : Core.Check G.1 G.2 (.app S y0) N :=
+  typeSucc s (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl
+
+private theorem typeHz (s : Slots tr bq G) : Core.Check G.1 G.2 hz hzT := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+
+private theorem typeHzT (s : Slots tr bq G) : Core.Check G.1 G.2 hzT Pr :=
+  typeLt s (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) (typeZ s) rfl rfl
+
+private theorem checkRefMot (s : Slots tr bq G) :
+    Core.Check G.1 G.2 refMotP (.pi N (.pi (natLe (.app S y0) (.bvar 0)) Pr)) := by
+  have cm : Core.Check G.1 G.2 mm N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have ct : Core.Check G.1 G.2 tt (natLe (.app S y0) mm) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have heq := typeHeq s (typeHzT s) (typeHz s) (typeNatLe s (typeSy s) cm rfl rfl) ct rfl rfl
+    (by simp [natLe,Expr.lbr,S,mm,y0,Core.Families.Example.Natural.S]) rfl
+  have inner := piAt (Γ := G) (d := 8) (A := heqE hzT hz (natLe (.app S y0) mm) tt) (B := FalseC) heq (typeFalse s)
+    (.limax_same _) (by simp [Expr.fvb,Example.bind,heqE,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr])
+    (by simp [Expr.lbr,Example.bind,heqE,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr])
+    (by simp [Example.plug,Example.bind,heqE,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr])
+    (by simp [Expr.lbr,Example.bind,heqE,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr])
+  have outer := piAt (Γ := G) (d := 8) (A := eqN Z mm)
+    (B := .pi (heqE hzT hz (natLe (.app S y0) mm) tt) FalseC) (typeEq s (typeZ s) cm rfl rfl) inner
+    (.limax_same _) (by simp [Expr.fvb,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr]) (by simp [Expr.lbr,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr]) (by simp [Example.plug,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr]) (by simp [Expr.lbr,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr])
+  open EqualityElimination in
+  have l1 := lamCheck (Γ := G) (D := natLe (.app S y0) mm)
+    (b := .pi (eqN Z mm) (.pi (heqE hzT hz (natLe (.app S y0) mm) (.bvar 1)) FalseC)) (T := Pr) (d := 7) (l := .zero)
+    (typeNatLe s (typeSy s) cm rfl rfl) outer (by simp [Expr.fvb,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr]) ⟨by simp [Expr.lbr,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr],by simp [Expr.lbr,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr]⟩
+    (by simp [agrees,Example.bind,Expr.fvb,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr]) (by simp [Expr.fvb,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr])
+  exact lamCheck (Γ := G) (D := N)
+    (b := .lam (natLe (.app S y0) (.bvar 0)) (.pi (eqN Z (.bvar 1)) (.pi (heqE hzT hz (natLe (.app S y0) (.bvar 2)) (.bvar 1)) FalseC)))
+    (T := .pi (natLe (.app S y0) mm) Pr) (d := 6) (l := L) (typeN s) l1 (by simp [Expr.fvb,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr])
+    ⟨by simp [Expr.lbr,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr],by simp [Expr.lbr,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr]⟩ (by simp [agrees,Example.bind,Expr.fvb,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr]) (by simp [Expr.fvb,Example.bind,heqE,eqN,hzT,hz,ltApp,apps,natLe,S,mm,tt,y0,FalseC,N,Z,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,Pr])
+
 end Typing
 
 end VLean.TermAdmission.NatDivMatch
