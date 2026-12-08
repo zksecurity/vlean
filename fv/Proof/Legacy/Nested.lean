@@ -16,7 +16,7 @@ include the additional premises used by the ordinary mutual model proof.
 -/
 import Proof.Legacy.NestedCompile
 import Spec.Rules.Families.NestedPublicData
-import Spec.Rules.Families.Mutual
+import Proof.Legacy.PrivateMutual
 
 set_option autoImplicit false
 namespace VLean.Core.Families.Nested
@@ -162,9 +162,9 @@ structure Certificate (roles : Roles) (ann : Nat → Option Nat) (c : Compiler)
   headers : shadow.numUniverses = p.original.numUniverses ∧ shadow.numParams = p.original.numParams ∧
     shadow.recursive = p.original.recursive ∧ shadow.large = p.original.large
   compiled : ∃ seen, ScanOriginals c c.publicBlock.members c.originalShadows [] seen ∧ ScanCopies c 0 seen aux
-  shadowCheck : MutualFamily (fun _ _ => none) ann
+  shadowCheck : PrivateMutualFamily (fun _ _ => none) ann
     (markPrivate (withColumns (p.columns c.before roles) shadow (fun _ _ => none)) c.hidden)
-      shadow layout false true
+      shadow layout false
   shadowTypes : ∀ e ∈ shadow.entries, Closed e.universes e.constant.type
   shadowRecNames : ∀ m ∈ shadow.members, m.recursor.name = m.former.name.str "rec"
   prefixOrder : LocalsAfter layout.motives (arrayFvb layout.params) ∧

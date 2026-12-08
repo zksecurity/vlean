@@ -153,8 +153,8 @@ theorem entriesEq : shadow.entries =
 theorem formersEq : shadow.formers =
     [⟨sRose.former,.former 0,0⟩,⟨sChildren.former,.former 1,0⟩] := rfl
 
-abbrev ΓF (Γ : Context) (roles : Roles) := mutualStage Γ shadow roles shadow.formers true
-abbrev ΓR (Γ : Context) (roles : Roles) := mutualStage Γ shadow roles shadow.entries true
+abbrev ΓF (Γ : Context) (roles : Roles) := privateMutualStage Γ shadow roles shadow.formers
+abbrev ΓR (Γ : Context) (roles : Roles) := privateMutualStage Γ shadow roles shadow.entries
 
 variable {Γ : Context} {roles : Roles} {ann : Nat → Option Nat}
 
@@ -665,7 +665,7 @@ theorem childrenCheck (h : ∀ i, ann i ≠ some 0) :
 /-- The private Rose/Children shadow block satisfies the mutual family relation over any
 preceding context, provided no wrapper annotation has arity zero. -/
 theorem shadowCheck (h : ∀ i, ann i ≠ some 0) :
-    MutualFamily roles ann Γ shadow layout false true := by
+    PrivateMutualFamily roles ann Γ shadow layout false := by
   refine ⟨by decide,?_,?_,rfl,?_,rfl,rfl⟩
   · intro m hm
     change m ∈ [sRose,sChildren] at hm
