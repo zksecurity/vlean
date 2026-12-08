@@ -1,0 +1,210 @@
+=== Lean.Syntax
+## Lean.Syntax: root producer ok (0.0 s); seeds 2/2 (0.0 s)
+   rows: returned 15 (root 10, seeds 5), distinct 7; checker table 7, distinct 7; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (7/7 rows)
+   (wall 68 s)
+=== Lean.IR.IRType
+## Lean.IR.IRType: root producer ok (0.0 s); seeds 2/2 (0.0 s)
+   rows: returned 31 (root 26, seeds 5), distinct 17; checker table 17, distinct 17; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (17/17 rows)
+   (wall 6 s)
+=== Lean.PersistentHashMap.Node
+## Lean.PersistentHashMap.Node: root producer ok (0.0 s); seeds 3/3 (0.0 s)
+   rows: returned 28 (root 14, seeds 14), distinct 8; checker table 8, distinct 8; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (8/8 rows)
+   (wall 6 s)
+=== Lean.PersistentArrayNode
+## Lean.PersistentArrayNode: root producer ok (0.0 s); seeds 2/2 (0.0 s)
+   rows: returned 13 (root 8, seeds 5), distinct 5; checker table 5, distinct 5; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (5/5 rows)
+   (wall 5 s)
+=== Lean.PrefixTreeNode
+## Lean.PrefixTreeNode: root producer ok (0.0 s); seeds 3/3 (0.0 s)
+   rows: returned 18 (root 9, seeds 9), distinct 5; checker table 5, distinct 5; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (5/5 rows)
+   (wall 6 s)
+=== Lean.Json
+## Lean.Json: root producer ok (0.0 s); seeds 5/5 (0.0 s)
+   rows: returned 34 (root 20, seeds 14), distinct 13; checker table 13, distinct 13; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (13/13 rows)
+   (wall 6 s)
+=== Lean.MessageData
+## Lean.MessageData: root producer ok (0.0 s); seeds 2/2 (0.0 s)
+   rows: returned 23 (root 18, seeds 5), distinct 15; checker table 15, distinct 15; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (15/15 rows)
+   (wall 12 s)
+=== Lean.Elab.InfoTree
+## Lean.Elab.InfoTree: root producer ok (0.2 s); seeds 6/6 (0.5 s)
+   rows: returned 73 (root 27, seeds 46), distinct 12; checker table 15, distinct 12; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (12/12 rows)
+   (wall 14 s)
+=== Lean.Language.SnapshotTree
+## Lean.Language.SnapshotTree: root producer ok (0.1 s); seeds 4/4 (0.0 s)
+   rows: returned 23 (root 11, seeds 12), distinct 6; checker table 6, distinct 6; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (6/6 rows)
+   (wall 15 s)
+=== Lean.Meta.DiscrTree.Trie
+## Lean.Meta.DiscrTree.Trie: root producer ok (0.0 s); seeds 3/3 (0.0 s)
+   rows: returned 18 (root 10, seeds 8), distinct 6; checker table 6, distinct 6; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (6/6 rows)
+   (wall 8 s)
+=== Lean.Doc.Inline
+## Lean.Doc.Inline: root producer ok (0.0 s); seeds 2/2 (0.0 s)
+   rows: returned 52 (root 47, seeds 5), distinct 14; checker table 14, distinct 14; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (14/14 rows)
+   (wall 7 s)
+=== Lean.Doc.Block
+## Lean.Doc.Block: root producer ok (0.1 s); seeds 8/8 (0.0 s)
+   rows: returned 107 (root 68, seeds 39), distinct 19; checker table 19, distinct 19; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (19/19 rows)
+   (wall 11 s)
+=== Lean.Doc.Part
+## Lean.Doc.Part: root producer ok (0.0 s); seeds 2/2 (0.0 s)
+   rows: returned 12 (root 7, seeds 5), distinct 4; checker table 4, distinct 4; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (4/4 rows)
+   (wall 8 s)
+=== Mathlib.Tactic.Primality.Cert
+## Mathlib.Tactic.Primality.Cert: root producer ok (0.0 s); seeds 3/3 (0.0 s)
+   rows: returned 18 (root 11, seeds 7), distinct 7; checker table 7, distinct 7; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (7/7 rows)
+   (wall 7 s)
+=== Lean.Compiler.LCNF.Alt
+## Lean.Compiler.LCNF.Alt: root producer ok (0.1 s); seeds 2/2 (0.0 s)
+   rows: returned 30 (root 25, seeds 5), distinct 22; checker table 22, distinct 22; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (22/22 rows)
+   (wall 7 s)
+=== Lean.Data.Trie
+## Lean.Data.Trie: root producer ok (0.0 s); seeds 2/2 (0.0 s)
+   rows: returned 14 (root 9, seeds 5), distinct 6; checker table 6, distinct 6; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (6/6 rows)
+   (wall 6 s)
+=== ProofWidgets.Html
+## ProofWidgets.Html: root producer ok (0.0 s); seeds 2/2 (0.0 s)
+   rows: returned 20 (root 15, seeds 5), distinct 6; checker table 6, distinct 6; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (6/6 rows)
+   (wall 7 s)
+=== Lean.Meta.Grind.Arith.Cutsat.EqCnstr
+## Lean.Meta.Grind.Arith.Cutsat.EqCnstr: root producer ok (0.1 s); seeds 9/9 (0.0 s)
+   rows: returned 125 (root 101, seeds 24), distinct 84; checker table 84, distinct 84; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (84/84 rows)
+   (wall 13 s)
+=== Lean.Lsp.DocumentSymbol
+## Lean.Lsp.DocumentSymbol: root producer ok (0.0 s); seeds 4/4 (0.0 s)
+   rows: returned 29 (root 13, seeds 16), distinct 7; checker table 7, distinct 7; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (7/7 rows)
+   (wall 7 s)
+=== Lean.AsyncList
+## Lean.AsyncList: root producer ok (0.0 s); seeds 3/3 (0.0 s)
+   rows: returned 20 (root 11, seeds 9), distinct 7; checker table 7, distinct 7; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (7/7 rows)
+   (wall 6 s)
+=== Lean.Compiler.LCNF.UnreachableBranches.Value
+## Lean.Compiler.LCNF.UnreachableBranches.Value: root producer ok (0.0 s); seeds 2/2 (0.0 s)
+   rows: returned 19 (root 14, seeds 5), distinct 7; checker table 7, distinct 7; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (7/7 rows)
+   (wall 7 s)
+=== Mathlib.Tactic.Translate.ArgReorder
+## Mathlib.Tactic.Translate.ArgReorder: root producer ok (0.0 s); seeds 3/3 (0.0 s)
+   rows: returned 17 (root 9, seeds 8), distinct 5; checker table 5, distinct 5; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (5/5 rows)
+   (wall 6 s)
+=== Lean.Language.Lean.CommandParsedSnapshot
+## Lean.Language.Lean.CommandParsedSnapshot: root producer ok (0.0 s); seeds 3/3 (0.0 s)
+   rows: returned 16 (root 9, seeds 7), distinct 5; checker table 5, distinct 5; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (5/5 rows)
+   (wall 13 s)
+=== Lean.Widget.TaggedText
+## Lean.Widget.TaggedText: root producer ok (0.0 s); seeds 2/2 (0.0 s)
+   rows: returned 14 (root 9, seeds 5), distinct 6; checker table 6, distinct 6; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (6/6 rows)
+   (wall 5 s)
+=== Lean.Widget.MsgEmbed
+## Lean.Widget.MsgEmbed: root producer ok (0.4 s); seeds 4/4 (0.3 s)
+   rows: returned 84 (root 50, seeds 34), distinct 12; checker table 15, distinct 12; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (12/12 rows)
+   (wall 13 s)
+=== Lean.Elab.Tactic.TacticParsedSnapshot
+## Lean.Elab.Tactic.TacticParsedSnapshot: root producer ok (0.2 s); seeds 7/7 (0.2 s)
+   rows: returned 50 (root 23, seeds 27), distinct 10; checker table 10, distinct 10; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (10/10 rows)
+   (wall 16 s)
+=== Lean.IR.Alt
+## Lean.IR.Alt: root producer ok (0.0 s); seeds 2/2 (0.0 s)
+   rows: returned 26 (root 21, seeds 5), distinct 18; checker table 18, distinct 18; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (18/18 rows)
+   (wall 7 s)
+=== Lean.Elab.Term.Do.Code
+## Lean.Elab.Term.Do.Code: root producer ok (0.0 s); seeds 6/6 (0.0 s)
+   rows: returned 44 (root 28, seeds 16), distinct 20; checker table 20, distinct 20; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (20/20 rows)
+   (wall 7 s)
+=== Aesop.IndexingMode
+## Aesop.IndexingMode: root producer ok (0.0 s); seeds 2/2 (0.0 s)
+   rows: returned 15 (root 10, seeds 5), distinct 7; checker table 7, distinct 7; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (7/7 rows)
+   (wall 7 s)
+=== Aesop.Frontend.RuleExpr
+## Aesop.Frontend.RuleExpr: root producer ok (0.0 s); seeds 2/2 (0.0 s)
+   rows: returned 12 (root 7, seeds 5), distinct 4; checker table 4, distinct 4; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (4/4 rows)
+   (wall 7 s)
+=== Lean.Meta.Match.Pattern
+## Lean.Meta.Match.Pattern: root producer ok (0.0 s); seeds 1/1 (0.0 s)
+   rows: returned 16 (root 14, seeds 2), distinct 8; checker table 8, distinct 8; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (8/8 rows)
+   (wall 6 s)
+=== Lean.Level.PP.Result
+## Lean.Level.PP.Result: root producer ok (0.0 s); seeds 1/1 (0.0 s)
+   rows: returned 15 (root 13, seeds 2), distinct 7; checker table 7, distinct 7; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (7/7 rows)
+   (wall 6 s)
+=== Lean.Elab.Tactic.RCases.RCasesPatt
+## Lean.Elab.Tactic.RCases.RCasesPatt: root producer ok (0.0 s); seeds 1/1 (0.0 s)
+   rows: returned 17 (root 15, seeds 2), distinct 9; checker table 9, distinct 9; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (9/9 rows)
+   (wall 6 s)
+=== Lean.Parser.Tactic.MRefinePat
+## Lean.Parser.Tactic.MRefinePat: root producer ok (0.0 s); seeds 1/1 (0.0 s)
+   rows: returned 11 (root 9, seeds 2), distinct 7; checker table 7, distinct 7; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (7/7 rows)
+   (wall 7 s)
+=== Lean.Parser.Tactic.MCasesPat
+## Lean.Parser.Tactic.MCasesPat: root producer ok (0.0 s); seeds 1/1 (0.0 s)
+   rows: returned 16 (root 14, seeds 2), distinct 8; checker table 8, distinct 8; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (8/8 rows)
+   (wall 5 s)
+=== Lean.Meta.Match.Example
+## Lean.Meta.Match.Example: root producer ok (0.0 s); seeds 1/1 (0.0 s)
+   rows: returned 15 (root 13, seeds 2), distinct 7; checker table 7, distinct 7; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (7/7 rows)
+   (wall 5 s)
+=== Aesop.Script.StepTree
+## Aesop.Script.StepTree: root producer ok (0.0 s); seeds 2/2 (0.0 s)
+   rows: returned 13 (root 8, seeds 5), distinct 5; checker table 5, distinct 5; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (5/5 rows)
+   (wall 12 s)
+=== Lean.Lsp.Ipc.CallHierarchy
+## Lean.Lsp.Ipc.CallHierarchy: root producer ok (0.0 s); seeds 2/2 (0.0 s)
+   rows: returned 12 (root 7, seeds 5), distinct 4; checker table 4, distinct 4; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (4/4 rows)
+   (wall 6 s)
+=== Lean.Html
+## Lean.Html: root producer ok (0.0 s); seeds 2/2 (0.0 s)
+   rows: returned 15 (root 10, seeds 5), distinct 7; checker table 7, distinct 7; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (7/7 rows)
+   (wall 5 s)
+=== Lake.BuildTrace
+## Lake.BuildTrace: root producer ok (0.0 s); seeds 2/2 (0.0 s)
+   rows: returned 12 (root 7, seeds 5), distinct 4; checker table 4, distinct 4; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (4/4 rows)
+   (wall 6 s)
+=== Lean.Lsp.Ipc.ModuleHierarchy
+## Lean.Lsp.Ipc.ModuleHierarchy: root producer ok (0.0 s); seeds 2/2 (0.0 s)
+   rows: returned 12 (root 7, seeds 5), distinct 4; checker table 4, distinct 4; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (4/4 rows)
+   (wall 7 s)
+=== _private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie
+## _private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie: root producer ok (0.0 s); seeds 3/3 (0.0 s)
+   rows: returned 17 (root 9, seeds 8), distinct 5; checker table 5, distinct 5; missing from producer 0; extra 0; same order true
+   class nfs identical to the checker's (duplicates removed): true; generator constructors identical to the renamed checker's: true (tyN/tyD/kinds true); rowsSelectB over returned distinct rows: true (5/5 rows)
+   (wall 6 s)

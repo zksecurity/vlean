@@ -417,21 +417,21 @@ def walkPilot (lenv : Lean.Environment) (root : Lean.Name) (gas : Nat) : IO Unit
   let Ms'' := Ms'.map fun M =>
     { M with nfs := retD.filter fun e => M.ctors.any (·.1.name == e.ctor) &&
         VLean.FamilySoundness.NestedPublicRowCertificate.keyMatchAtB viewC p' formerTys' M e.lvls e.ds }
-  let nfsSame := (Ms''.zip Ms').all fun (a, b) => rowsEq a.nfs b.nfs
+  let nfsSame := (Ms''.zip Ms').all fun (a, b) => rowsEq a.nfs (dedup b.nfs)
   let some data'' := VLean.FamilySoundness.NestedWalkedGenerator.walkedData Ms''
     | throw (IO.userError "walked data from returned rows missing")
   -- the public generator over the returned rows, in the numeric environment
   let envCn : ConLeche.Env := ⟨envC.consts.filterMap (renameCI rn), env.tables⟩
   let g'' := VLean.FamilySoundness.NestedWalkedGenerator.pubGenWithData (ConLeche.mkFEnv envCn) p' params' rd' data''
   match g'' with
-  | none => IO.println s!"   public generator over returned rows: MISSING (class nfs identical to checker's: {nfsSame})"
+  | none => IO.println s!"   public generator over returned rows: MISSING (class nfs identical to the checker's (duplicates removed): {nfsSame})"
   | some g2 =>
     let ctorsSame := g2.ctors.length == g'.ctors.length && (g2.ctors.zip g'.ctors).all fun (xs, ys) =>
       xs.length == ys.length && (xs.zip ys).all fun (x, y) => ctorEq x y
     let tyNSame := (g2.ctors.zip g'.ctors).all fun (xs, ys) => (xs.zip ys).all fun (x, y) => x.tyN == y.tyN
     let selected := VLean.FamilySoundness.NestedPublicRowCertificate.rowsSelectB natSlot strSlot stage viewC fs 4096 4096 128 p' g2 rd' Ms'' retD
     let each := retD.filter fun e => VLean.FamilySoundness.NestedPublicRowCertificate.rowSelectB natSlot strSlot stage viewC fs 4096 4096 128 p' g2 rd' Ms'' e
-    IO.println s!"   class nfs identical to checker's: {nfsSame}; generator constructors identical to the renamed checker's: {ctorsSame} (tyN/tyD/kinds {tyNSame}); rowsSelectB over returned distinct rows: {selected} ({each.length}/{retD.length} rows)"
+    IO.println s!"   class nfs identical to the checker's (duplicates removed): {nfsSame}; generator constructors identical to the renamed checker's: {ctorsSame} (tyN/tyD/kinds {tyNSame}); rowsSelectB over returned distinct rows: {selected} ({each.length}/{retD.length} rows)"
 
 end WalkPilot
 
