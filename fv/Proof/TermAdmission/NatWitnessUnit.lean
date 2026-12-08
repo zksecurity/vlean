@@ -4,6 +4,7 @@ set_option autoImplicit false
 namespace VLean.TermAdmission.NatWitnessUnit
 open Core Core.Admission Core.Families CoreSoundness
 open Core.Recursive (baseFull)
+open CoreSoundness.IotaWitness (spine)
 open VLean.TermAdmission.NatAddWitness
 
 private def root : String → ConLeche.Name := .str .anonymous
@@ -48,5 +49,46 @@ theorem unitStep : PointStep (fun p => p.name ∈ Reserved.protectedNames →
 
 theorem reachesUnit : Admits unitPrior unitContext :=
   .point (reachesAdd goStep) (freshName (by decide)) unitStep
+
+private theorem unitCtorFresh : Fresh unitContext unitCtorPoint.index :=
+  freshIndex reachesUnit (by decide)
+
+private theorem unitCtorValueRed :
+    Core.Red unitContext.1 unitContext.2 (.const 22 []) (.const 4 [one]) := by
+  exact baseFull (Core.Recursive.BaseRow.red_delta 22 0 0 [] (.const 4 [one])
+    (.sort one) (.const 4 [one]) rfl (by decide) (by decide)
+    (.inr ⟨rfl,rfl⟩) (.inr ⟨rfl,rfl,rfl⟩) (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)
+
+private theorem unitCtorValueConversion :
+    Converts unitContext (.const 4 [one]) (.const 22 []) := by
+  have reductionShape : Shape unitContext.1 (.const 4 [one]) :=
+    NatAddGo.shapeConst (spine 4 [one] []) (by decide) (by decide)
+  have forward : Core.DefEq unitContext.1 unitContext.2 (.const 22 []) (.const 4 [one]) false :=
+    baseFull (.defeq_red _ _ _ false false false unitCtorValueRed (fun h => nomatch h)
+      (fun _ => rfl) (fun _ => reductionShape) ⟨rfl,rfl,.inl rfl⟩)
+  exact .inr (baseFull (.defeq_symm _ _ false false forward ⟨rfl,rfl,.inl rfl⟩))
+
+theorem unitCtorStep : PointStep
+    (fun p => p.name ∈ Reserved.protectedNames → Reserved.pointMatches (canonical unitPrior) p = true)
+    unitContext unitCtorPoint unitCtorContext := by
+  apply PointStep.admit (u := .succ .zero) unitCtorFresh (fun _ => unitCtorAuthenticated)
+  · exact ⟨rfl,rfl,by decide⟩
+  · have aliasType : unitContext.1.constType 22 0 (.sort one) 0 := .inr ⟨rfl,rfl,rfl⟩
+    exact ⟨.sort one,baseFull (.check_const 22 0 0 [] _ _ rfl aliasType
+      (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩),.inl rfl⟩
+  · intro v hit
+    have eq : v = .const 5 [one] := Option.some.inj hit |>.symm
+    subst v
+    refine ⟨⟨rfl,rfl,by decide⟩,⟨.const 4 [one],?_,unitCtorValueConversion⟩⟩
+    have ctorType : unitContext.1.constType 5 1 (.const 4 [PUnitBlock.u0]) 0 :=
+      .inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl NatAddWitness.punitUnit)))))))
+    exact baseFull (.check_const 5 1 0 [one] _ _ rfl ctorType
+      (.linsts_const _ _ _ _ rfl (.linstas_snoc [] [] _ _ _ (.linstas_nil _)
+        (.linstls_param 0 _ _ (.lget_last [] _ _ rfl)))) ⟨rfl,rfl⟩)
+  · intro proof h
+    simp [unitCtorPoint] at h
+
+theorem reachesUnitCtor : Admits unitCtorPrior unitCtorContext :=
+  .point reachesUnit (freshName (by decide)) unitCtorStep
 
 end VLean.TermAdmission.NatWitnessUnit
