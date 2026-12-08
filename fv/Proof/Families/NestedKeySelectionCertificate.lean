@@ -10,7 +10,7 @@ term or an alias of its target), and `keyApartB` decides the apartness (`KeyApar
 not positively equivalent, or the parameters agree literally up to one that is out of scope or
 rigidly unequal, or the lists differ in length). `selectionCheck` certifies every row of a class's
 constructors as one or the other and returns the selected classes. Neither check runs a conversion
-function of the checker to accept: only lookups, `literalType` walks, `Level.isEquiv` readings and
+function of the checker to accept: only lookups, `levelType` walks (literal typing with the arguments compared up to sort levels), `Level.isEquiv` readings and
 syntactic comparisons. Aliases are decided by `aliasPairB` (the `AliasPair` facts).
 -/
 
@@ -19,6 +19,12 @@ namespace VLean.FamilySoundness.NestedKeySelectionCertificate
 open ConLeche VLean.FamilySoundness.NestedAliasCompare VLean.FamilySoundness.NestedLiteralMatching
   VLean.FamilySoundness.NestedUnarySelection VLean.FamilySoundness.NestedRigidCertificate
   VLean.FamilySoundness.NestedLiteralInference
+open VLean.FamilySoundness.NestedLevelInference (levelType levelType_sound)
+
+/-- The checker's terms, names and levels (the enclosing namespaces also bind these). -/
+private abbrev Expr := ConLeche.Expr
+private abbrev Name := ConLeche.Name
+private abbrev Level := ConLeche.Level
 
 /-! ## Aliases -/
 
@@ -126,8 +132,8 @@ def paramApartB (fuel n d : Nat) (a b : Expr) : Bool :=
       decide (b.fvarB ≤ pfvs.length)) ||
     (scopeB pfvs a && scopeB pfvs b &&
       !(absM (targetCanonParams pfvs a) == absM (targetCanonParams pfvs b)) &&
-      (literalType env fuel d (absM (targetCanonParams pfvs a))).isSome &&
-      (literalType env fuel d (absM (targetCanonParams pfvs b))).isSome &&
+      (levelType env fuel d (absM (targetCanonParams pfvs a))).isSome &&
+      (levelType env fuel d (absM (targetCanonParams pfvs b))).isSome &&
       apartCheck env fuel d n (absM (targetCanonParams pfvs a)) (absM (targetCanonParams pfvs b)))
 
 theorem paramApartB_sound {fuel n d : Nat} {a b : Expr}
@@ -140,7 +146,7 @@ theorem paramApartB_sound {fuel n d : Nat} {a b : Expr}
     obtain ⟨hb1, hb2⟩ := scopeB_sound pfvs sb
     obtain ⟨tya, hta⟩ := Option.isSome_iff_exists.mp ta
     obtain ⟨tyb, htb⟩ := Option.isSome_iff_exists.mp tb
-    exact .rigid ha1 hb1 ha2 hb2 ne (literalType_sound hta) (literalType_sound htb)
+    exact .rigidTy lvlTy_ok ha1 hb1 ha2 hb2 ne (levelType_sound hta) (levelType_sound htb)
       (rigidApart_of_check ap)
 
 /-- **The parameter lists apart, decided**: pairs matched literally up to one apart pair, or of

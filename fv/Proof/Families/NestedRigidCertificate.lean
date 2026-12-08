@@ -1,10 +1,11 @@
 import Proof.Families.NestedRigidHeads
 import Proof.Families.NestedUnarySelection
+import Proof.Families.NestedLevelInference
 
 /-!
 # A finite check for rigid inequality
 
-`apartCheck` is a computable check on two terms: lookups, spine shapes, `literalType` walks and
+`apartCheck` is a computable check on two terms: lookups, spine shapes, `levelType` walks and
 `Level.isEquiv` readings only. Its soundness (`apart_of_check`) produces the `Apart` derivation of
 `NestedRigidHeads`, and so the checker's `false`, without running the checker to accept anything.
 -/
@@ -13,6 +14,61 @@ set_option autoImplicit false
 namespace VLean.FamilySoundness.NestedRigidCertificate
 open ConLeche VLean.FamilySoundness.NestedRigidHeads VLean.FamilySoundness.NestedLiteralInference
   VLean.FamilySoundness.NestedLevelCompare
+open VLean.FamilySoundness.NestedRelaxedInference (InferWith)
+open VLean.FamilySoundness.NestedLevelInference (levelCmp levelCmp_refl levelCmp_sound levelType
+  levelType_sound)
+
+/-- The checker's terms, names and levels (the enclosing namespaces also bind these). -/
+private abbrev Expr := ConLeche.Expr
+private abbrev Name := ConLeche.Name
+private abbrev Level := ConLeche.Level
+
+/-- **The typing the apartness is checked at**: literal typing with the arguments compared up to
+the levels of their sorts. -/
+abbrev LvlTy : Typing := fun env d e ty => InferWith levelCmp env d e ty
+
+theorem inferWith_runIO' {cmp : VLean.FamilySoundness.NestedRelaxedInference.Cmp} {env : Env}
+    {d : Nat} {e ty : Expr} (h : InferWith cmp env d e ty) (mode : CheckMode) (eager : Bool) :
+    inferTypeIO mode eager env d e = .ok ty := by
+  induction h with
+  | sort d u => rw [inferTypeIO_unfold]; rfl
+  | fvar d i ty scope =>
+    rw [inferTypeIO_unfold]
+    simp [inferBodyIO, scope, pure, Except.pure]
+  | const d n us ci stored arity =>
+    rw [inferTypeIO_unfold]
+    simp [inferBodyIO, stored, arity, pure, Except.pure]
+  | app d f a dom body ta fn arg agree ihf iha =>
+    rw [inferTypeIO_unfold]
+    simp only [inferBodyIO, CoreFns.ioView]
+    have h1 : (pureFns mode eager env).inferIO d f = .ok (.forallE dom body) := ihf
+    have h2 : (pureFns mode eager env).whnf d (.forallE dom body) = .ok (.forallE dom body) :=
+      whnf_forallE d _ _
+    simp [h1, h2, bind, Except.bind, pure, Except.pure]
+  | pi d dom body u v domain range ihd ihr =>
+    rw [inferTypeIO_unfold]
+    simp only [inferBodyIO, CoreFns.ioView]
+    have h1 : (pureFns mode eager env).inferIO d dom = .ok (.sort u) := ihd
+    have h2 : (pureFns mode eager env).inferIO (d + 1) (body.instantiate1 (.fvar d dom)) =
+      .ok (.sort v) := ihr
+    have h3 : ∀ w, (pureFns mode eager env).whnf d (.sort w) = .ok (.sort w) :=
+      fun w => whnf_sort env d w
+    have h4 : (pureFns mode eager env).whnf (d + 1) (.sort v) = .ok (.sort v) :=
+      whnf_sort env (d + 1) v
+    simp [h1, h2, h3, h4, ensureSort, bind, Except.bind, pure, Except.pure]
+  | lam d dom body ty u domain range ihd ihr =>
+    rw [inferTypeIO_unfold]
+    simp only [inferBodyIO, CoreFns.ioView]
+    have h2 : (pureFns mode eager env).inferIO (d + 1) (body.instantiate1 (.fvar d dom)) =
+      .ok ty := ihr
+    simp [h2, bind, Except.bind, pure, Except.pure]
+
+/-- **The level-compared judgment is such a typing**: run by the checker's inference at both
+grades, and the strict judgment embeds. -/
+theorem lvlTy_ok : TyOK LvlTy :=
+  ⟨fun _ _ _ _ h => InferWith.ofLiteral levelCmp_refl h,
+    fun _ _ _ _ h mode eager => h.run (levelCmp_sound mode) eager,
+    fun _ _ _ _ h mode eager => inferWith_runIO' h mode eager⟩
 
 /-! ## The leaf checks -/
 
@@ -100,16 +156,16 @@ theorem headSortB_sound {env : Env} {x : Expr} (h : headSortB env x = true) : He
 
 /-- Is the term literally typed by a sort? -/
 def sortTypedB (env : Env) (fuel d : Nat) (x : Expr) : Bool :=
-  match literalType env fuel d x with
+  match levelType env fuel d x with
   | some (.sort _) => true
   | _ => false
 
 theorem sortTypedB_sound {env : Env} {fuel d : Nat} {x : Expr} (h : sortTypedB env fuel d x = true) :
-    ∃ p, LiteralInfer env d x (.sort p) := by
+    ∃ p, LvlTy env d x (.sort p) := by
   unfold sortTypedB at h
   split at h
   · rename_i p e
-    exact ⟨p, literalType_sound e⟩
+    exact ⟨p, levelType_sound e⟩
   · contradiction
 
 /-- The shapes at which the stuck comparison goes straight to the fallbacks. -/
@@ -122,7 +178,7 @@ def directB : Expr → Expr → Bool
   | .app _ _, .fvar _ _ => true
   | .const _ _, .app _ _ => true
   | .app _ _, .const _ _ => true
-  | .app f a, .app g b => (Expr.app f a).getAppArgs.length != (Expr.app g b).getAppArgs.length
+  | .app f a, .app g b => (ConLeche.Expr.app f a).getAppArgs.length != (ConLeche.Expr.app g b).getAppArgs.length
   | _, _ => false
 
 theorem directB_sound {x y : Expr} (h : directB x y = true) : Direct x y := by
@@ -143,7 +199,7 @@ def pairB (env : Env) (fuel d : Nat) (x y : Expr) : Bool :=
     (headSortB env x || headSortB env y)
 
 theorem pairB_sound {env : Env} {fuel d : Nat} {x y : Expr} (h : pairB env fuel d x y = true) :
-    Pair env d x y := by
+    Pair LvlTy env d x y := by
   unfold pairB at h
   simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true] at h
   obtain ⟨⟨⟨⟨⟨ix, iy⟩, ne⟩, tx⟩, ty⟩, hs⟩ := h
@@ -154,16 +210,16 @@ theorem pairB_sound {env : Env} {fuel d : Nat} {x y : Expr} (h : pairB env fuel 
 
 /-- The data of one atomic head: a telescope into a sort, its own sort decided nonzero. -/
 def headDataB (env : Env) (fuel d : Nat) (h : Expr) : Bool :=
-  match literalType env fuel d h with
+  match levelType env fuel d h with
   | some T =>
     endsInSortB T &&
-      match literalType env fuel d T with
+      match levelType env fuel d T with
       | some (.sort u) => Level.isEquiv u .zero == some false
       | _ => false
   | none => false
 
 theorem headDataB_sound {env : Env} {fuel d : Nat} {h : Expr} (hd : headDataB env fuel d h = true) :
-    ∃ T u, LiteralInfer env d h T ∧ EndsInSort T ∧ LiteralInfer env d T (.sort u) ∧
+    ∃ T u, LvlTy env d h T ∧ EndsInSort T ∧ LvlTy env d T (.sort u) ∧
       Level.isEquiv u .zero = some false := by
   unfold headDataB at hd
   split at hd
@@ -173,7 +229,7 @@ theorem headDataB_sound {env : Env} {fuel d : Nat} {h : Expr} (hd : headDataB en
     split at hd2
     · rename_i u e2
       simp only [beq_iff_eq] at hd2
-      exact ⟨T, u, literalType_sound e, endsInSortB_sound hd1, literalType_sound e2, hd2⟩
+      exact ⟨T, u, levelType_sound e, endsInSortB_sound hd1, levelType_sound e2, hd2⟩
     · simp at hd2
   · contradiction
 
@@ -183,7 +239,7 @@ def headsApartB (env : Env) (fuel d : Nat) (h1 h2 : Expr) : Bool :=
     headDataB env fuel d h1 && headDataB env fuel d h2
 
 theorem headsApartB_sound {env : Env} {fuel d : Nat} {h1 h2 : Expr}
-    (h : headsApartB env fuel d h1 h2 = true) : HeadsApart env d h1 h2 := by
+    (h : headsApartB env fuel d h1 h2 = true) : HeadsApart LvlTy env d h1 h2 := by
   unfold headsApartB at h
   simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true] at h
   obtain ⟨⟨⟨⟨⟨⟨i1, i2⟩, ne⟩, D⟩, hs⟩, d1⟩, d2⟩ := h
@@ -201,8 +257,8 @@ def apartCheck (env : Env) (fuel d : Nat) : Nat → Expr → Expr → Bool
     (match x, y with
       | .app f a, .app g b =>
         pairB env fuel d x y &&
-          (Expr.app f a).getAppArgs.length == (Expr.app g b).getAppArgs.length &&
-          headsApartB env fuel d (Expr.app f a).getAppFn (Expr.app g b).getAppFn
+          (ConLeche.Expr.app f a).getAppArgs.length == (ConLeche.Expr.app g b).getAppArgs.length &&
+          headsApartB env fuel d (ConLeche.Expr.app f a).getAppFn (ConLeche.Expr.app g b).getAppFn
       | _, _ => false) ||
     (pairB env fuel d x y && x.getAppFn == y.getAppFn &&
       x.getAppArgs.length == y.getAppArgs.length &&
@@ -218,8 +274,8 @@ end
 
 /-- **Soundness of the check**: a successful check is an `Apart` derivation. -/
 theorem apartCheck_sound (env : Env) (fuel d : Nat) : ∀ n : Nat,
-    (∀ x y, apartCheck env fuel d n x y = true → Apart env d x y) ∧
-    (∀ as bs, argsApartCheck env fuel d n as bs = true → ArgsApart env d as bs) := by
+    (∀ x y, apartCheck env fuel d n x y = true → Apart LvlTy env d x y) ∧
+    (∀ as bs, argsApartCheck env fuel d n as bs = true → ArgsApart LvlTy env d as bs) := by
   intro n
   induction n with
   | zero =>
@@ -253,13 +309,13 @@ theorem apartCheck_sound (env : Env) (fuel d : Nat) : ∀ n : Nat,
 theorem isDefEqCore_false_of_check {env : Env} {fuel d n : Nat} {x y : Expr}
     (h : apartCheck env fuel d n x y = true) (mode : CheckMode) (eager : Bool) :
     isDefEqCore mode eager env d x y = .ok false :=
-  ((apartCheck_sound env fuel d n).1 x y h).run mode eager
+  ((apartCheck_sound env fuel d n).1 x y h).run lvlTy_ok mode eager
 
 /-- A successful check is a `RigidApart` of the class selection. -/
 theorem rigidApart_of_check {env : Env} {fuel d n : Nat} {x y : Expr}
     (h : apartCheck env fuel d n x y = true) :
     VLean.FamilySoundness.NestedUnarySelection.RigidApart env d x y :=
-  .general ((apartCheck_sound env fuel d n).1 x y h)
+  .general lvlTy_ok ((apartCheck_sound env fuel d n).1 x y h)
 
 /-! ## A worked toy: `Prod Expr _` against `Prod FVarId _`, and a hole -/
 
