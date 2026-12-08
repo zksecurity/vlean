@@ -128,7 +128,7 @@ theorem ctorIdxStep {auth : Point → Prop} (s : CtorSlots G) (fresh : Fresh G 1
 private def Pr : Expr := .sort .zero
 private def Bl : Expr := .const 15 []
 private def Refl (b p : Expr) : Expr := .app (.app (.const 159 []) b) p
-private def leApp (x y : Expr) : Expr := apps (.const 74 [.zero]) [N,.const 75 [],x,y]
+def leApp (x y : Expr) : Expr := apps (.const 74 [.zero]) [N,.const 75 [],x,y]
 private def bleApp (bl : Nat) (x y : Expr) : Expr := apps (.const bl []) [x,y]
 
 /-- `∀ n m, Bool.Reflects (Nat.ble n m) (n ≤ m)`. -/
@@ -169,7 +169,7 @@ variable {bl : Nat}
 
 private theorem typeN (s : LeSlots bl G) : Core.Check G.1 G.2 N (.sort L) := constAt s.nat rfl rfl rfl
 
-private theorem typeLe (s : LeSlots bl G) {x y : Expr} (cx : Core.Check G.1 G.2 x N) (cy : Core.Check G.1 G.2 y N)
+theorem typeLe (s : LeSlots bl G) {x y : Expr} (cx : Core.Check G.1 G.2 x N) (cy : Core.Check G.1 G.2 y N)
     (lx : x.lbr = 0) (ly : y.lbr = 0) : Core.Check G.1 G.2 (leApp x y) Pr := by
   have hc : Core.Check G.1 G.2 (.const 74 [.zero]) projAtZero :=
     baseFull (.check_const _ _ 0 _ _ _ rfl s.leFormer projLevels ⟨rfl,rfl⟩)
@@ -309,7 +309,7 @@ theorem decLeStep {auth : Point → Prop} (s : DecSlots bl G) (fresh : Fresh G 1
 
 open NatOrderUnfold (LeUnfold LtUnfold natLeApp natLtApp)
 
-private def ltApp (x y : Expr) : Expr := apps (.const 79 [.zero]) [N,.const 80 [],x,y]
+def ltApp (x y : Expr) : Expr := apps (.const 79 [.zero]) [N,.const 80 [],x,y]
 
 /-- What `Nat.decLt` reads besides `Nat.decLe`. -/
 structure LtSlots (bl : Nat) (G : Context) : Prop where
@@ -351,7 +351,7 @@ private theorem projLevelsT : LInstS NatWitnessLT.projType [.zero] projAtZeroT :
   | apply LInstLS.linstls_succ
   | apply LInstLS.linstls_param
 
-private theorem typeLt (s : LtSlots bl G) {x y : Expr} (cx : Core.Check G.1 G.2 x N) (cy : Core.Check G.1 G.2 y N)
+theorem typeLt (s : LtSlots bl G) {x y : Expr} (cx : Core.Check G.1 G.2 x N) (cy : Core.Check G.1 G.2 y N)
     (lx : x.lbr = 0) (ly : y.lbr = 0) : Core.Check G.1 G.2 (ltApp x y) Pr := by
   have hc : Core.Check G.1 G.2 (.const 79 [.zero]) projAtZeroT :=
     baseFull (.check_const _ _ 0 _ _ _ rfl s.ltFormer projLevelsT ⟨rfl,rfl⟩)
