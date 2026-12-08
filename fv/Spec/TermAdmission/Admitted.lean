@@ -2,6 +2,7 @@
 name is available exactly through a preceding declaration of the matching
 value. Rule order gives each type and body access to its predecessors. -/
 import Spec.TermAdmission.Reserved
+import Spec.TermAdmission.ReservedPointMatches
 import Spec.Rules.Families.NestedPublicRelaxedCertificate
 
 set_option autoImplicit false
@@ -28,12 +29,18 @@ def sourceGroups (prior : List Declaration) : List SourceGroup :=
     | .nested p => some (SourceGroup.ofBlock p.original)
     | _ => none
 
+/-- The nested blocks among the preceding declarations: the only witnesses an `autoParam` point may use. -/
+def nestedBlocks (xs : List Declaration) : List PublicBlock :=
+  xs.filterMap fun d => match d with
+    | .nested p => some p
+    | _ => none
+
 def canonical : List Declaration → Reserved.History
   | [] => fun _ => none
   | d :: prior =>
     let h := canonical prior
     let matched := match d with
-      | .point p => Reserved.pointMatches h p
+      | .point p => Reserved.pointMatchesWithAutoParam (nestedBlocks prior) h p
       | .quotient _ => true
       | .family b => Reserved.blockMatches h b
       | .nested _ => false
@@ -49,7 +56,7 @@ inductive Admits : List Declaration → Context → Prop
   | point {prior before after d} (previous : Admits prior before)
       (names : NewNames prior (.point d))
       (step : PointStep (fun p => p.name ∈ Reserved.protectedNames →
-        Reserved.pointMatches (canonical prior) p = true) before d after) :
+        Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) p = true) before d after) :
       Admits (.point d :: prior) after
   | quotient {prior before after d} (previous : Admits prior before)
       (names : NewNames prior (.quotient d)) (step : QuotientStep (canonical prior) before d after) :
