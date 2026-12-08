@@ -1,7 +1,7 @@
 /- Rules and guards for projection reduction and typing. These mirror
 rule/projection.rs in the core rule set of Rust PR #62. -/
 import Spec.Rules.ProjectionRows
-import Spec.Rules.PiTail
+import Spec.Rules.InductiveStructural
 
 set_option autoImplicit false
 namespace VLean.Core
@@ -83,7 +83,3 @@ inductive Reduction (ds : Declarations) (red : Expr → Expr → Prop) (expansio
       (closed : closedPair (.proj c i x) out) : Reduction ds red expansion .string (.proj c i x) out
 
 end VLean.Core.ProjectionRows
-
-namespace VLean.Core
-abbrev ProjectionType := ProjectionRows.TypeRow
-end VLean.Core

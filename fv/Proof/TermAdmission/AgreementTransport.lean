@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.Claims
+import Proof.CoreSoundness.Claims
 
 set_option autoImplicit false
 namespace VLean.TermAdmission

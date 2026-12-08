@@ -1,4 +1,4 @@
-import Spec.TermAdmission.Admitted
+import Spec.TermAdmission.PointDeclarations
 import Proof.TermAdmission.Formation
 import Proof.TermAdmission.CheckedReferences
 import ConLeche.Model.Inductives.BlockFormers
@@ -29,7 +29,7 @@ private theorem templateLevels (n : Names) (ps : List ConLeche.Name) (e : Expr) 
       · exact (Nat.max_le.mp h).1
       · exact ih ((Nat.max_le.mp h).2) mem
 
-private theorem bounds {n : Names} {ps : List ConLeche.Name} {e : Expr} (closed : Closed ps.length e) :
+private theorem bounds {n : Names} {ps : List ConLeche.Name} {e : Expr} (closed : Families.Closed ps.length e) :
     let t := term (declarationNames n ps) id e
     t.hasFvar = false ∧ t.looseBVarsBounded 0 = true ∧ t.allLevelParamsDefined ps = true := by
   obtain ⟨fv,lb,h⟩ := closed
@@ -63,8 +63,8 @@ theorem PointInstallName.wrapper {n : ConLeche.Name}
   simp only [List.mem_cons, List.not_mem_nil, or_false] at h
   rcases h with rfl | rfl | rfl | rfl | rfl <;> constructor <;> decide
 
-theorem installPoint {V : Type _} [ConLeche.SetTheory V] {Γ after : Context}
-    {d : Point} (step : PointStep Γ d after)
+theorem installPoint {V : Type _} [ConLeche.SetTheory V] {Γ after : Families.Context}
+    {d : Point} {authentic : Point → Prop} (step : PointStep authentic Γ d after)
     (n : Names) (ps : List ConLeche.Name) (arity : ps.length = d.universes)
     (name : PointInstallName (n.constant d.index))
     {E : ConLeche.Env} (m : EnvModel V E)

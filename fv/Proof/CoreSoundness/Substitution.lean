@@ -1,5 +1,5 @@
 import Proof.CoreSoundness.BaseInduction
-import Spec.CoreSoundness.Agreements.Environment
+import Proof.CoreSoundness.Agreements.Environment
 import Proof.CoreSoundness.Binders
 
 set_option autoImplicit false

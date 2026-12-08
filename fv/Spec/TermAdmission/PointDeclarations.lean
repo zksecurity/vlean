@@ -2,20 +2,12 @@
 preceding context. Only a transparent definition publishes its body.
 The adm-axiom, adm-def, adm-thm and adm-opaque cases mirror the term
 premises of Rule::admission in rule.rs at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. -/
-import Spec.Rules.Judgments
-import Spec.CoreSoundness.ReservedNames
+import Spec.Rules.Families
+import Spec.Rules.ReservedNames
 
 set_option autoImplicit false
 namespace VLean.Core.Admission
-abbrev Context := Environment × RecursorRows.Declarations
-
-def Closed (n : Nat) (t : Expr) : Prop := t.fvb = 0 ∧ t.lbr = 0 ∧ exprLpb t ≤ n
-
-def Converts (Γ : Context) (a b : Expr) : Prop :=
-  a = b ∨ DefEq Γ.1 Γ.2 a b false
-
-def HasSort (Γ : Context) (t : Expr) (u : Level) : Prop :=
-  ∃ a, Check Γ.1 Γ.2 t a ∧ (a = .sort u ∨ Red Γ.1 Γ.2 a (.sort u))
+open VLean.Core.Families (Context Closed HasSort Converts)
 
 inductive PointValue where
   | axiomDecl
@@ -44,7 +36,7 @@ def PointValue.kind : PointValue → SlotKind
   | .theoremDecl _ => .theoremSlot
   | .opaqueDecl _ => .opaqueSlot
 
-/-- Each admission step publishes a type for every index whose slot fields it sets.
+/-- Each admission step publishes a type for every index whose observations it sets.
 Starting from the empty context, absence of that type makes the index fresh. -/
 def Fresh (Γ : Context) (i : Nat) : Prop := ∀ n t q, ¬Γ.1.constType i n t q
 
@@ -64,21 +56,39 @@ def empty : Context := ({
   slotPrivate := fun _ => false
   recData := fun _ _ _ _ => False }, RecursorRows.emptyDeclarations)
 
-/-- Publish the type at every provider and the body only for a definition.
-No admitted point sets an arithmetic class, string pin or eliminator flag.
-The reserved-name premise rejects all spellings that would set those fields. -/
-def publishPoint (Γ : Context) (d : Point) : Context :=
-  let update {α : Type} (x : α) (old : Nat → α) := fun c => if c = d.index then x else old c
+/-- The core interfaces accept every provider argument for a published term. -/
+def publish (Γ : Context) (i n : Nat) (type : Expr) (value : Option Expr) (kind : SlotKind)
+    (primitive : Nat) (eager elim : Bool) (stringPin : Option StringPin) (quotPin : Option QuotPin) : Context :=
+  let update {α : Type} (x : α) (old : Nat → α) := fun c => if c = i then x else old c
   ({ Γ.1 with
-    kind := update d.value.kind Γ.1.kind
-    natOpClass := update 0 Γ.1.natOpClass
-    eagerReduce := update (d.name == ConLeche.eagerReduceName) Γ.1.eagerReduce
-    eliminator := update false Γ.1.eliminator
-    stringAddress := update none Γ.1.stringAddress
-    quotAddress := update none Γ.1.quotAddress
-    slotType := update d.type Γ.1.slotType
-    constType := fun c ar t p => Γ.1.constType c ar t p ∨ (c = d.index ∧ ar = d.universes ∧ t = d.type)
-    constValue := fun c v p => Γ.1.constValue c v p ∨ (c = d.index ∧ d.value.published? = some v) },
-   { Γ.2 with universeCount := update d.universes Γ.2.universeCount })
+    kind := update kind Γ.1.kind
+    natOpClass := update primitive Γ.1.natOpClass
+    eagerReduce := update eager Γ.1.eagerReduce
+    eliminator := update elim Γ.1.eliminator
+    stringAddress := update stringPin Γ.1.stringAddress
+    quotAddress := update quotPin Γ.1.quotAddress
+    slotType := update type Γ.1.slotType
+    constType := fun c ar t p => Γ.1.constType c ar t p ∨ (c = i ∧ ar = n ∧ t = type)
+    constValue := fun c v p => Γ.1.constValue c v p ∨ (c = i ∧ value = some v) },
+   { Γ.2 with universeCount := update n Γ.2.universeCount })
+
+-- The reserved binary primitive names in class order, starting at class 1.
+def binaryNames : List ConLeche.Name := (List.range 14).map fun i => primitiveName (i+1)
+
+def publishPoint (Γ : Context) (d : Point) : Context :=
+  let primitive := (binaryNames.idxOf? d.name).map (·+1)
+  let pin := if d.name = ConLeche.stringOfListName then some StringPin.ofList
+    else if d.name = ConLeche.charOfNatName then some StringPin.charOfNat else none
+  publish Γ d.index d.universes d.type d.value.published? d.value.kind
+    (primitive.getD 0) (d.name == ConLeche.eagerReduceName) false pin none
+
+/-- The caller resolves the complete reserved declaration against the history. -/
+inductive PointStep (reserved : Point → Prop) (before : Context) (d : Point) : Context → Prop
+  | admit (fresh : Fresh before d.index) (authentic : reserved d) (closed : Closed d.universes d.type)
+      (u : Level) (formation : HasSort before d.type u)
+      (body : ∀ v, d.value.body? = some v → Closed d.universes v ∧
+        ∃ inferred, Check before.1 before.2 v inferred ∧ Converts before inferred d.type)
+      (prop : ∀ proof, d.value = .theoremDecl proof → u.isZero = true) :
+      PointStep reserved before d (publishPoint before d)
 
 end VLean.Core.Admission

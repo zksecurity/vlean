@@ -1,5 +1,6 @@
-import Proof.CoreSoundness.TermScope
+import Proof.CoreSoundness.SharedWitness
 import Proof.CoreSoundness.ErasedRows
+import Proof.CoreLocality.Theorems
 /-
 The proof of soundness follows the finite strengthened derivation. The
 projection and structure cases use the installed table and its field
@@ -11,6 +12,14 @@ denotation and frame facts as the base rules.
 The literal prefix witnesses use the Nat and String formers before
 their support declarations. The typing rule for a named constant does
 not consult the corresponding package of literal pins.
+
+The core statements below still take agreement hypotheses for arbitrary
+contexts. The admission proofs establish arithmetic agreement for the
+structural operations and shift-left in Covered histories, and for the
+other seven operations in ArithmeticCovered histories under checker
+acceptance. The string certificate challenge likewise supplies string
+typing, expansion and equality agreement under acceptance of the
+extended prelude. No reserved rule for autoParam is added.
 
 Cost of the extra checks
 On 19,635 Init certificates the recorder measured 181,266 firings. Extra rows
@@ -41,6 +50,26 @@ ConstType reads, using the slot already selected by the address lookup.
   successor head, the explicit ofList operand in defeq-string and ordinary reads
   of a named constant already obtain their support from the operand.
 All these reads have arity zero except List.nil and List.cons at arity one.
+
+Catalog accounting. Core reachability counts shared premises once.
+The 81 semantic conclusions comprise 34 Red, 14 DefEq and ten each of
+Check and Infer from BaseRow, four projection rules, two structure comparisons,
+five iota rules and two quotient reductions. The independent level comparison
+covers the eight geq cases.
+
+PointStep represents adm-{axiom,def,thm,opaque}. QuotientStep represents
+adm-quot-{type,mk,lift,ind}. The 37 names reached only through the family witness
+include five open-tele and annotation cases and 17 cases of IndMember, Occurs,
+LocalsAfter, ClosePi, CloseLam and LamTail. The other 15 plain-family term cases
+correspond to adm-empty, adm-direct, adm-direct-prop, adm-family-type, adm-family,
+family-ctor, ctor-parent, ctor-field, the three family-fields cases,
+family-hyps-{nil,plain} and recursor-{rule,direct-rule}. This count treats the
+combined term checks and publications as coverage only within FamilyStep's scope.
+
+The 70 remaining names have no Lean rule. They are the 54 nested-* names,
+adm-nested-block, block-type, template-absent-{nil,step}, adm-family-block,
+family-hyps-{rec,erased}, inductive-interfaces, admission-span, contains-{nil,snoc},
+scope-clear, and digest, ldigest, bldigest and ladigest.
 
 -/
 import Proof.CoreSoundness.LargeElimination
@@ -79,8 +108,7 @@ import Proof.CoreSoundness.ReindexDerivations
 import Proof.CoreSoundness.Witness
 import Proof.CoreSoundness.LiteralWitness
 import Proof.CoreSoundness.StringWitness
-
-import Proof.CoreSoundness.SharedWitness
+import Proof.CoreSoundness.RuleObservations
 
 set_option autoImplicit false
 
@@ -609,6 +637,7 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment)
     CoreSoundness.FullClaims V source declarations names target model levels reindexing := Recursive.fullClaims model agreements.environment agreements.projection agreements.projectionBodies agreements.structureEta
     agreements.recursor agreements.recursorDomain agreements.recursorK agreements.quotientLift agreements.quotientInd reindexing
 
+
 theorem soundnessAtDepth (V : Type _) [ConLeche.SetTheory V] (source : Environment)
     (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
     (φ : ConLeche.Name → Nat) (facts : CoreSoundness.Agreements source ds names env) (depth : Nat) :
@@ -715,7 +744,7 @@ theorem naturalLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       CoreSoundness.Agreements source RecursorRows.emptyDeclarations names env ∧
       (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
-      Core.Check source RecursorRows.emptyDeclarations (.natLit 16777216) (.const 0 []) ∧ Recursive.Full source RecursorRows.emptyDeclarations (.infer (.natLit 0) (.const 0 [])) ∧
+      Core.Check source RecursorRows.emptyDeclarations (.natLit 16777216) (.const 0 []) ∧ Core.Infer source RecursorRows.emptyDeclarations (.natLit 0) (.const 0 []) ∧
       Core.Red source RecursorRows.emptyDeclarations (.natLit 0) (.const 1 []) ∧ Core.Red source RecursorRows.emptyDeclarations (.app (.const 2 []) (.natLit 1)) (.natLit 2) := by
   obtain ⟨s,n,e,m,ag,ops,c,i,r,z⟩ := LiteralWitness.modelWithLiterals V
   exact ⟨s,

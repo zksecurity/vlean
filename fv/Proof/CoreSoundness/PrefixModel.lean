@@ -1,5 +1,5 @@
 import Proof.CoreSoundness.AgreementConstruction
-import Proof.CoreSoundness.WitnessData.Basics
+import Proof.CoreLocality.Examples
 import ConLeche.Model.Fold
 import ConLeche.Model.Inductives.BlockFormers
 

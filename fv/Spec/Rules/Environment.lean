@@ -1,4 +1,4 @@
-/- Environment observations and head tests shared by the recursive circuit rows. -/
+/- Environment lookups and head tests shared by the recursive circuit rows. -/
 import Spec.Rules.Substitution
 import Spec.Rules.Guards
 import Spec.Rules.NatLiteral

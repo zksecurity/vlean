@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
+import argparse
+import hashlib
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -20,6 +25,103 @@ def read_json(path):
 
 os.chdir(Path(__file__).resolve().parent)
 root = Path.cwd()
+challenge_paths = sorted(Path("challenges").glob("*.json"))
+require(challenge_paths, "No comparator challenges found")
+challenge_names = [path.stem for path in challenge_paths]
+parser = argparse.ArgumentParser(
+    description="Check the FV links and the Lean comparator challenges. Without a flag, run every "
+                "check, including lake comparator: the highest level of assurance, run locally.")
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--quick", action="store_true",
+                  help="for development and CI: the shared checks, lake build of Spec and Proof, the "
+                       "axiom check of the solution's and the registered proof-side theorems, and a "
+                       "comparison of each challenge theorem's elaborated statement with the solution's. "
+                       "That comparison is not the comparator: it does not check the definitions the "
+                       "statements use in an isolated environment, and there is no kernel replay")
+mode.add_argument("--challenge", choices=challenge_names,
+                  help="run one comparator after all shared checks")
+mode.add_argument("--proof-side", action="store_true",
+                  help="check the registered proof-side theorems after all shared checks")
+args = parser.parse_args()
+
+# Record the sandbox and parallelism settings so a log shows which sandbox the checks used.
+sandbox_name = os.environ.get("COMPARATOR_BWRAP", "bwrap")
+print(json.dumps({"mode": "quick" if args.quick else "proof-side" if args.proof_side else
+                  f"challenge {args.challenge}" if args.challenge else "full",
+                  "COMPARATOR_BWRAP": os.environ.get("COMPARATOR_BWRAP"),
+                  "sandbox": shutil.which(sandbox_name),
+                  "LEAN_NUM_THREADS": os.environ.get("LEAN_NUM_THREADS")}), flush=True)
+
+# Skip comments but retain strings and quotations. The string alternatives
+# prevent comment markers inside a string from hiding the rest of the line.
+lexical = re.compile(r'--[^\n]*|/-|«[^»]*»|\br(?P<hashes>#{0,})"[\s\S]*?"(?P=hashes)|"(?:\\.|[^"\\])*"')
+block_comment = re.compile(r"/-|-/")
+
+def source_without_comments(source):
+    offset = 0
+    kept = []
+    while token := lexical.search(source, offset):
+        kept.append(source[offset:token.start()])
+        if token[0].startswith("--"):
+            offset = token.end()
+            kept.append(" " * len(token[0]))
+        elif token[0] == "/-":
+            depth, offset = 1, token.end()
+            while depth and (marker := block_comment.search(source, offset)):
+                depth += 1 if marker[0] == "/-" else -1
+                offset = marker.end()
+            # Keep malformed comment contents visible to the guard as well.
+            if depth:
+                return source
+            kept.append(re.sub(r"[^\n]", " ", source[token.start():offset]))
+        else:
+            kept.append(token[0])
+            offset = token.end()
+    kept.append(source[offset:])
+    return "".join(kept)
+
+# Reject common forms of elaboration-time I/O and path escapes before using
+# build outputs. This is a tripwire, not a sandbox for arbitrary metaprograms.
+forbidden = re.compile(
+    r"\b(?:include_str|include_bytes|readFile|readBinFile|writeFile|writeBinFile|"
+    r"writeModule|saveModuleData|run_cmd|run_elab|run_meta|run_tac|"
+    r"unsafeBaseIO|native_decide|evalExpr|currentDir|appDir|(?:builtin_)?initialize)\b"
+    r"|#\s*eval\b|\b(?:FS|Process)\s*\.|\[\s*init\b"
+    r"|\bIO\s*\.\s*(?:FS|Process)\b|\x22\.lake[/\\]"
+    r"|(?<!\.)\.\.[/\\]|[\"']\.\.[\"']|\x22(?:/|~[/\\]|[A-Za-z]:[/\\])"
+)
+for directory in (Path("Spec"), Path("Proof")):
+    require(not directory.is_symlink() and directory.is_dir(), f"Expected a local {directory}/")
+    for path in sorted(directory.rglob("*")):
+        require(not (path.is_symlink() and path.is_dir()), f"Symlinked directory under {directory}/: {path}")
+        if path.suffix != ".lean":
+            continue
+        require(path.resolve().is_relative_to(root / directory), f"Source outside {directory}/: {path}")
+        source = path.read_text()
+        # A quoted qualified identifier spells the same API as an ordinary one.
+        match = forbidden.search(source_without_comments(source).translate(str.maketrans("«»", "  ")))
+        if match:
+            line = source.count("\n", 0, match.start()) + 1
+            sys.exit(f"{path}:{line}: forbidden elaboration-time I/O, command or path: {match.group()}")
+
+# Pin the Rust bodies inspected for the nested publication and slot interfaces,
+# including shared typing and reduction rules. The live Lean arm checks a public
+# certificate; the private compile/check/restore transcription is proof-side
+# audit material, outside the trusted admission model.
+nested_sources = {
+    *(f"crates/vlean-circuit/src/rule/nested/{name}.rs" for name in
+      ("scan", "expand", "group", "map", "restore", "recursor", "publish")),
+    *(f"crates/vlean-circuit/src/rule/{name}.rs" for name in
+      ("constructor", "family", "guard", "inductive", "natural", "nested", "order", "power",
+       "product", "projection", "quotient", "shift", "simplify", "string", "structure")),
+    *(f"crates/vlean-circuit/src/{name}.rs" for name in ("interface", "names", "rule", "store")),
+}
+pins = read_json(root / "nested-rule-sources.json")
+require(set(pins) == nested_sources, "Unexpected nested rule source pin members")
+for source, digest in pins.items():
+    actual = hashlib.sha256((root.parent / source).read_bytes()).hexdigest()
+    require(actual == digest, f"Nested rule source changed and needs review: {source}")
+
 require(list(root.glob("lakefile.*")) == [root / "lakefile.toml"], "Expected only lakefile.toml")
 require(Path("lean-toolchain").read_bytes() == b"leanprover/lean4:v4.36.0\n", "Unexpected lean-toolchain")
 url = "https://github.com/leanprover/con-leche"
@@ -61,12 +163,8 @@ allowed = {root, dep, dep / "tests", dep / "whitepaper", toolchain / "src/lean/l
 require(all(p and Path(p).resolve() in allowed for p in src_path.split(os.pathsep)),
         "Unexpected directory in LEAN_SRC_PATH")
 
-configs = {p: read_json(p) for p in sorted(Path("challenges").glob("*.json"))}
-require(configs, "No comparator challenges found")
-require(not any(p.is_symlink() and p.is_dir() for p in Path("Spec").rglob("*")),
-        "Symlinked directory under Spec/")
-pending = list(Path("Spec").rglob("*.lean"))
-modules = {".".join(p.with_suffix("").parts): p for p in pending}
+configs = {p: read_json(p) for p in challenge_paths}
+modules = {".".join(p.with_suffix("").parts): p for p in Path("Spec").rglob("*.lean")}
 for path, cfg in configs.items():
     require(set(cfg) == {"challenge_module", "solution_module", "theorem_names", "permitted_axioms"},
             f"{path}: unexpected challenge configuration keys")
@@ -81,48 +179,195 @@ for module, source in modules.items():
     if source.name == "Challenge.lean":
         require(module in covered, f"Missing comparator configuration for {module}")
 
-require(all(p.resolve().is_relative_to(root / "Spec") for p in pending), "Expected trusted sources under Spec/")
+require(all(p.resolve().is_relative_to(root / "Spec") for p in modules.values()),
+        "Expected trusted sources under Spec/")
+pending = [modules[module] for module in sorted(covered)]
 seen = set()
-while pending:
-    source = pending.pop().resolve()
-    if source in seen:
-        continue
-    seen.add(source)
-    require(source != dep / "ConLeche/Frontend/ExportC.lean",
-            "Export parsing belongs in the link check outside the trusted specification")
-    require(any(source.is_relative_to(base) for base in (toolchain / "src/lean", root / "Spec", dep / "ConLeche")),
-            f"Untrusted source in import closure: {source}")
+
+def source_imports(source):
     imports = subprocess.check_output(["lean", "--src-deps", source], text=True,
                                       env={**os.environ, "LEAN_SRC_PATH": src_path})
-    pending.extend(Path(line) for line in imports.splitlines())
+    return imports.splitlines()
 
+# Source inspection is read-only. Validate each frontier before launching Lean,
+# and keep Lake builds sequential since they write to the same build directory.
+with ThreadPoolExecutor(max_workers=6) as executor:
+    while pending:
+        frontier = sorted({path.resolve() for path in pending} - seen)
+        for source in frontier:
+            require(source != dep / "ConLeche/Frontend/ExportC.lean",
+                    "Export parsing belongs in the link check outside the trusted specification")
+            require(any(source.is_relative_to(base) for base in
+                        (toolchain / "src/lean", root / "Spec", dep / "ConLeche")),
+                    f"Untrusted source in import closure: {source}")
+        seen.update(frontier)
+        pending = [Path(line) for imports in executor.map(source_imports, frontier)
+                   for line in imports]
+
+unreachable = sorted(str(path) for path in modules.values() if path.resolve() not in seen)
+require(not unreachable, f"Trusted sources outside the challenge import closure: {', '.join(unreachable)}")
 subprocess.run(["lake", "build", "Spec"], check=True)
-# autoParam is absent from the records: it depends on the unsupported Lean.Syntax family.
 # Only this external comparison reads the export format. Large literals use
 # con-leche's native parser dependency, which Lake resolves for the platform.
-subprocess.run(["lake", "build", "+ConLeche.Frontend.ExportC:olean"], check=True)
+subprocess.run(["lake", "build", "+ConLeche.Frontend.ExportC:olean",
+                "+ConLeche.Frontend.NatOpGround:olean"], check=True)
 native = subprocess.check_output(["lake", "query", "con-leche/ConLecheNative:shared"], text=True).strip()
 exports = sorted((root.parent / "tests/lean").glob("*.ndjson"))
-subprocess.run(["lake", "env", "lean", "--load-dynlib=" + native, "--run", "/dev/stdin", *exports], text=True, check=True, input="""
+prelude = dep / "pins/leanprover-lean4-v4.36.0.prelude.ndjson"
+fixtures = root.parent / "tests/lean"
+generated = subprocess.check_output([
+    "lake", "env", "lean", "--load-dynlib=" + native, "--run", "GenerateReserved.lean",
+    fixtures / "NatArithmetic.ndjson", fixtures / "LiteralAdmission.ndjson",
+])
+require(generated == Path("Spec/TermAdmission/ReservedNatData.lean").read_bytes(),
+        "Arithmetic identity records differ from the reference export")
+string_identities = subprocess.check_output([
+    "lake", "env", "lean", "--load-dynlib=" + native, "--run", "GenerateReserved.lean",
+    "--strings", fixtures / "NatArithmetic.ndjson", fixtures / "LiteralAdmission.ndjson",
+])
+require(string_identities == Path("Spec/TermAdmission/ReservedStringData.lean").read_bytes(),
+        "String identity records differ from the reference export")
+certificate_data = subprocess.check_output([
+    "lake", "env", "lean", "--load-dynlib=" + native, "--run", "GenerateCertificatePrelude.lean",
+    fixtures / "NatArithmetic.ndjson", fixtures / "LiteralAdmission.ndjson",
+])
+require(certificate_data == Path("Spec/ArithmeticCertificate/Data.lean").read_bytes(),
+        "Arithmetic certificate prelude differs from the reference exports")
+string_data = subprocess.check_output([
+    "lake", "env", "lean", "--load-dynlib=" + native, "--run", "GenerateCertificatePrelude.lean",
+    "--strings", fixtures / "NatArithmetic.ndjson", fixtures / "LiteralAdmission.ndjson",
+])
+require(string_data == Path("Spec/StringCertificate/Data.lean").read_bytes(),
+        "String certificate prelude differs from the reference exports")
+# The headline's `accepted` hypothesis, evaluated by the compiler, not the kernel.
+marker = "string certificate prelude accepted"
+certificate_check = subprocess.check_output(
+    ["lake", "env", "lean", "--load-dynlib=" + native, "--run", "/dev/stdin"], text=True, input=f"""
+import Spec.StringCertificate.Accepted
+open VLean.TermAdmission.StringCertificate
+
+def main : IO Unit := do
+  unless @decide Accepted (inferInstanceAs (Decidable (run.isOk = true))) do
+    throw (IO.userError "con-leche rejected the string certificate prelude")
+  IO.println "{marker}"
+""")
+require(certificate_check == marker + "\n", "Unexpected string certificate check output")
+subprocess.run(["lake", "env", "lean", "--load-dynlib=" + native, "--run", "/dev/stdin", prelude, *exports], text=True, check=True, input="""
 import Spec.TermAdmission.Reserved
+import Spec.TermAdmission.ReservedAutoParam
 import ConLeche.Frontend.ExportC
+import ConLeche.Kernel.Basis.Eq
+import ConLeche.Kernel.Basis.Nat
 open VLean.Core.Admission.Reserved
+open ConLeche
+
+def blockIdentity (ps : List Name) (d : Declaration) : Option FamilyIdentity := do
+  let .indDecl cs np := d | none
+  let [cv] := cs.filterMap (fun ci => match ci with
+    | .indInfo cv _ => some cv
+    | _ => none) | none
+  let entry (v : ConstantVal) : Option (Name × Expr) := do
+    if v.levelParams.length != ps.length then none else
+      some (v.name, v.type.instantiateLevelParams v.levelParams (ps.map .param))
+  -- The export decoder keeps constructor order. Field counts and recursor
+  -- records are checked by admission rather than compared as identity fields.
+  let ctors := cs.filterMap fun ci => match ci with
+    | .ctorInfo c n _ owner => some (c, n, owner)
+    | _ => none
+  let fields ← ctors.mapM fun (c, n, owner) =>
+    if owner != cv.name || n != np then none else entry c
+  return ⟨ps, np, ← entry cv, fields⟩
+
+def compareBlock (label : String) (key : String) (d : Declaration) : IO Unit := do
+  let some identity := familyRecord (.str .anonymous key)
+    | throw <| IO.userError s!"no explicit identity for {key}"
+  unless blockIdentity identity.levelParams d == some identity do
+    throw <| IO.userError s!"{label}: {key} differs from its reserved family identity"
+  -- The handwritten basis takes precedence over any copy in the generated cone.
+  for tab in [NatData.families, StringData.families] do
+    if let some generated := tab.lookup (.str .anonymous key) then
+      unless blockIdentity generated.levelParams d == some generated do
+        throw <| IO.userError s!"{label}: {key} differs from its generated family identity"
+
+def readExport (path : String) : IO (List Declaration) := do
+  let text ← IO.FS.readFile path
+  let .ok parsed := Frontend.parseExportD text
+    | throw <| IO.userError s!"could not parse {path}"
+  return parsed.decls.toList
+
+def compareAutoParam (label : String) (d : Declaration) : IO Unit := do
+  let .defnDecl cv body _ := d
+    | throw <| IO.userError s!"{label}: autoParam is not a definition"
+  let [u] := cv.levelParams
+    | throw <| IO.userError s!"{label}: autoParam does not have one universe"
+  let slots := fun i => if i == 0 then some leanSyntaxName else none
+  unless cv.name == autoParamName &&
+      cv.type == namedTerm slots [u] (autoParamType 0) &&
+      body == namedTerm slots [u] (autoParamBody 0) do
+    throw <| IO.userError s!"{label}: autoParam differs from its complete reserved identity"
+
+def syntaxMissingWitness (d : Declaration) : Bool := Id.run do
+  let .indDecl cs np := d | return false
+  if np != 0 then return false
+  let some (.indInfo cv caps) := cs.find? (fun ci => ci.name == leanSyntaxName)
+    | return false
+  let some (.ctorInfo missing nP nF owner) :=
+      cs.find? (fun ci => ci.name == leanSyntaxName.str "missing") | return false
+  return cv.levelParams.isEmpty && caps.nparams == 0 && missing.levelParams.isEmpty &&
+    nP == 0 && nF == 0 && owner == leanSyntaxName && missing.type == .const leanSyntaxName [] &&
+    (cs.filter (fun ci => match ci with | .recInfo .. => true | _ => false)).length >
+      (cs.filter (fun ci => match ci with | .indInfo .. => true | _ => false)).length
+
 def main (paths : List String) : IO Unit := do
+  let prelude :: paths := paths | throw <| IO.userError "missing con-leche prelude"
   let names := ["optParam", "outParam", "semiOutParam", "eagerReduce"]
+  let families := ["Eq", "Nat", "Bool", "List", "Char", "String"]
+  compareBlock "con-leche kernel pins" "Eq" (.indDecl [eqA, eqReflA] 2)
+  compareBlock "con-leche kernel pins" "Nat" (.indDecl [natA, natZeroA, natSuccA] 0)
+  let base ← readExport prelude
+  let some (.axiomDecl qSound) := base.find? (fun d => d.names.contains quotSoundName)
+    | throw <| IO.userError s!"{prelude}: missing Quot.sound axiom"
+  unless quotPinHit .sound qSound &&
+      record quotSoundName == some (.axiomDecl (quotPin .sound).toConstantVal) do
+    throw <| IO.userError s!"{prelude}: Quot.sound differs from its reserved axiom record"
+  for key in ["Eq", "Nat", "Bool"] do
+    let some d := base.find? (fun d => d.names.contains (.str .anonymous key))
+      | throw <| IO.userError s!"{prelude}: missing {key}"
+    compareBlock prelude key d
   let mut seen := #[]
+  let mut seenAutoParam := false
+  let mut seenSyntaxWitness := false
   for path in paths do
-    let text ← IO.FS.readFile path
-    let .ok parsed := ConLeche.Frontend.parseExportD text
-      | throw <| IO.userError s!"could not parse {path}"
-    for d in parsed.decls do
+    for d in ← readExport path do
+      if d.names.contains autoParamName then
+        compareAutoParam path d
+        seenAutoParam := true
+      if syntaxMissingWitness d then seenSyntaxWitness := true
       for key in names do
-        let n := ConLeche.Name.str .anonymous key
-        if d.names.contains n then
-          unless record n == some d do
+        if d.names.contains (.str .anonymous key) then
+          unless record (.str .anonymous key) == some d do
             throw <| IO.userError s!"{path}: {key} differs from its reserved record"
+          for tab in [NatData.points, StringData.points] do
+            if let some generated := tab.lookup (.str .anonymous key) then
+              let .definitionRecord cv rhs := generated
+                | throw <| IO.userError s!"{path}: generated {key} is not a definition"
+              let .defnDecl original value _ := d
+                | throw <| IO.userError s!"{path}: exported {key} is not a definition"
+              let us := cv.levelParams.map Level.param
+              unless original.levelParams.length == us.length &&
+                  original.atLps cv.levelParams == cv &&
+                  value.instantiateLevelParams original.levelParams us == rhs do
+                throw <| IO.userError s!"{path}: {key} differs from its generated point identity"
           seen := seen.push key
-  for key in names do
+      for key in families do
+        if d.names.contains (.str .anonymous key) then
+          compareBlock path key d
+          seen := seen.push key
+  for key in names ++ families do
     unless seen.contains key do throw <| IO.userError s!"no export contains {key}"
+  unless seenAutoParam do throw <| IO.userError "no export contains autoParam"
+  unless seenSyntaxWitness do
+    throw <| IO.userError "no export contains the nested Syntax.missing witness"
 """)
 
 # Read theorem constants owned by the compiled challenge module, including private
@@ -145,6 +390,286 @@ def main (args : List String) : IO Unit := do
     require(isinstance(cfg["theorem_names"], list) and set(cfg["theorem_names"]) == set(json.loads(names)),
             f"{path}: theorem_names differ from the theorems in {module}")
 
-for path in configs:
-    subprocess.run(["lake", "comparator", "--config", path], check=True)
+def check_proof_theorems(extra, sandboxed):
+    # Former challenge theorems, the coverage totality, controls and witnesses. They are ordinary
+    # proof-side theorems, not comparator statement holes: each must exist, build and use only the
+    # permitted axioms.
+    theorems = {
+        "Proof.ArithmeticCertificate.Witnesses": [
+            "VLean.TermAdmission.soundnessCertified",
+            "VLean.TermAdmission.soundnessCertifiedStandard",
+            "VLean.TermAdmission.reservedNatDivWitness",
+            "VLean.TermAdmission.reservedNatModWitness",
+            "VLean.TermAdmission.reservedNatShiftRightWitness",
+            "VLean.TermAdmission.reservedNatGcdWitness",
+            "VLean.TermAdmission.reservedNatLandWitness",
+            "VLean.TermAdmission.reservedNatLorWitness",
+            "VLean.TermAdmission.reservedNatXorWitness",
+        ],
+        "Proof.ArithmeticStandardWitness.Witness": [
+            "VLean.TermAdmission.reservedNatDivStandardWitness",
+        ],
+        "Proof.CoreLocality.Theorems": [
+            "VLean.CoreSoundness.baseLocality",
+            "VLean.CoreSoundness.coreLocality",
+            "VLean.CoreSoundness.pinLocality",
+            "VLean.CoreSoundness.localityWitness",
+            "VLean.CoreSoundness.literalLocalityCounterexample",
+            "VLean.CoreSoundness.pinLocalityWitness",
+            "VLean.CoreSoundness.recursorLocalityWitness",
+        ],
+        "Proof.Families.NestedDiscoveryControls": [
+            "VLean.FamilySoundness.NestedDiscoveryControls.direct_literal",
+            "VLean.FamilySoundness.NestedDiscoveryControls.beta_hidden",
+            "VLean.FamilySoundness.NestedDiscoveryControls.zeta_hidden",
+            "VLean.FamilySoundness.NestedDiscoveryControls.delta_hidden",
+            "VLean.FamilySoundness.NestedDiscoveryControls.letIdentity_literal",
+            "VLean.FamilySoundness.NestedDiscoveryControls.letIdentityOpaque_hidden",
+        ],
+        "Proof.Families.NestedLayersAdmission": [
+            "VLean.FamilySoundness.NestedLayers.layersAdmitted",
+        ],
+        "Proof.Families.NestedRejectionHidden": [
+            "VLean.FamilySoundness.NestedRejection.betaHiddenRejected",
+            "VLean.FamilySoundness.NestedRejection.letHiddenRejected",
+            "VLean.FamilySoundness.NestedRejection.deltaHiddenRejected",
+        ],
+        "Proof.Families.NestedRejectionPriors": [
+            "VLean.FamilySoundness.NestedRejection.listPrior_admitted",
+            "VLean.FamilySoundness.NestedRejection.aliasPrior_admitted",
+        ],
+        "Proof.Families.NestedRejectionWNat": [
+            "VLean.FamilySoundness.NestedRejection.wNatRejected",
+        ],
+        "Proof.Families.NestedRejectionWNatPrior": [
+            "VLean.FamilySoundness.NestedRejection.wnatPrior_admitted",
+        ],
+        "Proof.Families.SwitchedTelescopes": [
+            "VLean.Core.Families.Opens.toWith",
+            "VLean.Core.Families.OpensWith.toOpens",
+        ],
+        "Proof.FamilySoundness.Witnesses": [
+            "VLean.FamilySoundness.indexedWitness",
+            "VLean.FamilySoundness.emptyWitness",
+            "VLean.FamilySoundness.directEnumerationWitness",
+            "VLean.FamilySoundness.directRecursiveWitness",
+            "VLean.FamilySoundness.recursiveListWitness",
+            "VLean.FamilySoundness.recursiveFunctionFieldWitness",
+            "VLean.FamilySoundness.mutualCertificateWitness",
+            "VLean.FamilySoundness.mutualPropWitness",
+        ],
+        "Proof.NestedAdmission.Witnesses": [
+            "VLean.TermAdmission.nestedRoseWitness",
+            "VLean.TermAdmission.nestedRosePublicCertificate",
+            "VLean.TermAdmission.nestedNatRejected",
+            "VLean.TermAdmission.nestedRoseCoveredModel",
+            "VLean.TermAdmission.nestedMutualCoveredModel",
+            "VLean.TermAdmission.nestedThroughNestedCoveredModel",
+            "VLean.TermAdmission.autoParamOrdinaryFamilyCoveredModel",
+        ],
+        "Proof.StringCertificate.Witnesses": [
+            "VLean.TermAdmission.soundnessStrings",
+            "VLean.TermAdmission.soundnessStringsStandard",
+            "VLean.TermAdmission.reservedCharWitness",
+            "VLean.TermAdmission.reservedStringLiteralWitness",
+        ],
+        "Proof.StringStandardWitness.Witness": [
+            "VLean.TermAdmission.reservedStringStandardWitness",
+        ],
+        "Proof.TermAdmission.CertificateAcceptancePrefix": [
+            "VLean.TermAdmission.StringCertificate.acceptedArithmetic",
+        ],
+        "Proof.TermAdmission.CharStandard": [
+            "VLean.TermAdmission.CharStandard.witness",
+        ],
+        "Proof.TermAdmission.ClassicalChoiceWitness": [
+            "VLean.TermAdmission.allStandardAxiomsWitness",
+        ],
+        "Proof.TermAdmission.CoverageTotality": [
+            "VLean.TermAdmission.admits_stringCovered",
+        ],
+        "Proof.TermAdmission.EnumerationElimination": [
+            "VLean.TermAdmission.familyEliminationWitness",
+            "VLean.TermAdmission.familyAxiomWitness",
+        ],
+        "Proof.TermAdmission.FalseWitness": [
+            "VLean.TermAdmission.coveredNoFalseType",
+            "VLean.TermAdmission.falseDeclarationWitness",
+        ],
+        "Proof.TermAdmission.IndexedExample": [
+            "VLean.TermAdmission.indexedFamilyWitness",
+        ],
+        "Proof.TermAdmission.LegacySoundness": [
+            "VLean.TermAdmission.internalSoundness",
+        ],
+        "Proof.TermAdmission.NatDivisionStandard": [
+            "VLean.TermAdmission.NatDivisionStandard.exportedTheoremBodies",
+        ],
+        "Proof.TermAdmission.OpaqueWitness": [
+            "VLean.TermAdmission.OpaqueWitness.opaqueWitness",
+        ],
+        "Proof.TermAdmission.PropFamily": [
+            "VLean.TermAdmission.propFamilyWitness",
+        ],
+        "Proof.TermAdmission.PublicIotaWitness": [
+            "VLean.TermAdmission.PublicIotaWitness.publicIotaWitness",
+        ],
+        "Proof.TermAdmission.PublicModelWitnesses": [
+            "VLean.TermAdmission.mutualFamilyWitness",
+        ],
+        "Proof.TermAdmission.PublicSoundnessBridge": [
+            "VLean.TermAdmission.coveredSoundness",
+            "VLean.TermAdmission.coveredSoundnessStandard",
+            "VLean.TermAdmission.noUniversalType",
+        ],
+        "Proof.TermAdmission.ReservedEquality": [
+            "VLean.TermAdmission.reservedEqWitness",
+        ],
+        "Proof.TermAdmission.ReservedNatural": [
+            "VLean.TermAdmission.reservedNatWitness",
+        ],
+        "Proof.TermAdmission.StringRealStandard": [
+            "VLean.TermAdmission.StringRealStandard.exportedTheoremBodies",
+        ],
+        "Proof.TermAdmission.Witnesses": [
+            "VLean.TermAdmission.dependentAxiomsModelWitness",
+            "VLean.TermAdmission.universalAxiomCounterexample",
+            "VLean.TermAdmission.quotientSoundWitness",
+            "VLean.TermAdmission.protectedPointWitness",
+            "VLean.TermAdmission.quotientWitness",
+            "VLean.TermAdmission.quotientLiftHistoryWitness",
+            "VLean.TermAdmission.familyWitness",
+            "VLean.TermAdmission.reservedBoolWitness",
+            "VLean.TermAdmission.reservedEqEliminationWitness",
+            "VLean.TermAdmission.reservedEqKWitness",
+            "VLean.TermAdmission.reservedBoolEliminationWitness",
+            "VLean.TermAdmission.reservedBoolBothArmsWitness",
+            "VLean.TermAdmission.userRecursiveEliminationWitness",
+            "VLean.TermAdmission.mixedDirectRecursiveWitness",
+            "VLean.TermAdmission.userListEliminationWitness",
+            "VLean.TermAdmission.functionFieldEliminationWitness",
+            "VLean.TermAdmission.userRecursiveIndexedWitness",
+            "VLean.TermAdmission.reservedListWitness",
+            "VLean.TermAdmission.reservedNatAddWitness",
+            "VLean.TermAdmission.reservedNatBleWitness",
+            "VLean.TermAdmission.reservedNatBeqWitness",
+            "VLean.TermAdmission.reservedNatMulWitness",
+            "VLean.TermAdmission.reservedNatPowWitness",
+            "VLean.TermAdmission.reservedNatSubWitness",
+            "VLean.TermAdmission.reservedNatShiftLeftWitness",
+            "VLean.TermAdmission.reservedNatLiteralWitness",
+            "VLean.TermAdmission.nonLiteralSuccessorIotaWitness",
+            "VLean.TermAdmission.naturalAxiomWitness",
+            "VLean.TermAdmission.recursivePropLargeEliminationWitness",
+            "VLean.TermAdmission.binaryTreeEliminationWitness",
+        ],
+    }
+    for module, names in extra.items():
+        theorems[module] = theorems.get(module, []) + names
+    listed = [name for names in theorems.values() for name in names]
+    require(len(listed) == len(set(listed)), "A theorem is listed twice in the proof-side check")
+    imports = "\n".join(f"import {module}" for module in theorems)
+    checks = ",\n    ".join(f"({json.dumps(module)}, #[{', '.join(map(json.dumps, names))}])"
+                           for module, names in theorems.items())
+    script = f"import Lean\n{imports}\n\n" + """
+open Lean Elab Command
+
+run_cmd do
+  let env ← getEnv
+  let allowed := #[``propext, ``Quot.sound, ``Classical.choice]
+  let checks : Array (String × Array String) := #[
+""" + checks + """
+  ]
+  for (module, names) in checks do
+    let some idx := env.getModuleIdx? module.toName
+      | throwError "Missing proof module {module}"
+    for theoremName in names do
+      let name := theoremName.toName
+      let some info := env.find? name | throwError "Missing proof theorem {name}"
+      unless info.isTheorem && env.getModuleIdxFor? name == some idx do
+        throwError "{name} is not a theorem declared by {module}"
+      let unexpected := (← collectAxioms name).filter (fun ax => !allowed.contains ax)
+      unless unexpected.isEmpty do
+        throwError "{name} depends on unpermitted axioms {unexpected}"
+  liftIO (IO.println "Proof-side theorem checks passed")
+"""
+    # Build and inspect proof code with the same filesystem and network
+    # isolation as the comparator. Only Lake's build area is writable.
+    lake = toolchain / "bin/lake"
+    sandbox = [os.environ.get("COMPARATOR_BWRAP", "bwrap"), "--ro-bind", "/", "/"]
+    for path in ("/home", "/root", "/run", "/tmp", "/var"):
+        sandbox += ["--tmpfs", path]
+    sandbox += [
+        "--dir", "/tmp/home", "--dev", "/dev", "--proc", "/proc", "--clearenv",
+        "--ro-bind", toolchain, toolchain, "--ro-bind", root, root,
+        "--bind", root / ".lake", root / ".lake",
+        "--setenv", "PATH", f"{toolchain / 'bin'}:/usr/bin:/bin",
+        "--setenv", "HOME", "/tmp/home", "--setenv", "LEAN_ABORT_ON_PANIC", "1",
+        "--unshare-all", "--die-with-parent", "--new-session", "--chdir", root, "--",
+    ]
+    if not sandboxed:
+        sandbox = []
+    subprocess.run([*sandbox, lake, "build", *(f"+{module}:olean" for module in theorems)], check=True)
+    result = subprocess.run([*sandbox, lake, "env", "lean", "--stdin"], text=True, input=script,
+                            capture_output=True)
+    if result.stdout:
+        print(result.stdout, end="", flush=True)
+    if result.stderr:
+        print(result.stderr, end="", file=sys.stderr, flush=True)
+    result.check_returncode()
+    require(result.stdout == "Proof-side theorem checks passed\n", "Unexpected proof-side check output")
     check_checkout()
+
+
+def elaborated_statements(module, names):
+    # One Lean process per module: the challenge and the solution declare the same names.
+    output = subprocess.check_output(["lake", "env", "lean", "--run", "/dev/stdin", module, *names],
+                                     text=True, input="""
+import Lean
+open Lean
+-- Binder names are not part of a statement; hygienic ones embed the module name.
+partial def erase : Expr → Expr
+  | .forallE _ t b bi => .forallE .anonymous (erase t) (erase b) bi
+  | .lam _ t b bi => .lam .anonymous (erase t) (erase b) bi
+  | .letE _ t v b nd => .letE .anonymous (erase t) (erase v) (erase b) nd
+  | .app f a => .app (erase f) (erase a)
+  | .mdata m e => .mdata m (erase e)
+  | .proj s i e => .proj s i (erase e)
+  | e => e
+def main (args : List String) : IO Unit := do
+  initSearchPath (← findSysroot)
+  let mod := args.head!.toName
+  let env ← importModules #[{module := mod}] {} (level := .private)
+  let some idx := env.getModuleIdx? mod | throw <| IO.userError s!"missing module {mod}"
+  let mut out : Array Json := #[]
+  for n in args.tail do
+    let some info := env.find? n.toName | throw <| IO.userError s!"missing theorem {n}"
+    unless info.isTheorem && env.getModuleIdxFor? n.toName == some idx do
+      throw <| IO.userError s!"{n} is not a theorem declared by {mod}"
+    out := out.push (Json.mkObj [("name", n), ("levels", toJson (info.levelParams.map toString)),
+      ("type", toString (repr (erase info.type)))])
+  IO.println (toJson out).compress
+""")
+    return json.loads(output)
+
+
+if args.quick:
+    # A build also passes with `sorry`: the axiom check covers every solution theorem as well.
+    subprocess.run(["lake", "build"], check=True)
+    check_checkout()
+    for path, cfg in configs.items():
+        names = cfg["theorem_names"]
+        require(elaborated_statements(cfg["challenge_module"], names) ==
+                elaborated_statements(cfg["solution_module"], names),
+                f"{path}: a solution statement differs from the challenge's")
+    print("Solution statements equal the challenge statements", flush=True)
+    check_proof_theorems({cfg["solution_module"]: cfg["theorem_names"] for cfg in configs.values()},
+                         sandboxed=False)
+else:
+    if not args.proof_side:
+        for path in configs:
+            if args.challenge is None or path.stem == args.challenge:
+                subprocess.run(["lake", "comparator", "--config", path], check=True)
+                check_checkout()
+    if args.challenge is None:
+        check_proof_theorems({}, sandboxed=True)

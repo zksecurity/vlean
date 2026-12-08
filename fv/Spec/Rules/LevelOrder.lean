@@ -9,7 +9,7 @@ and Leq are erased for finite derivations.
 All local rows of these judgments are present. The relation excludes Leq facts
 imported from a previous batch by judgment.rs, which may have nonzero offsets.
 Soundness includes normalization, equality and comparison at every assignment,
-and the semantic interpretation of Pos.
+and the semantic interpretation of Zero and Pos.
 -/
 
 import Spec.Rules.LevelConstruction
@@ -86,6 +86,14 @@ inductive LevelEqArray : List Level → List Level → Prop where
   -- rule.rs Rule::ranked("lvleqa-snoc")
   | lvleqa_snoc (p q : List Level) (u v n : Level) (tail : LevelEqArray p q)
       (entry : u = v ∨ (LNorm u n ∧ LNorm v n)) : LevelEqArray (p ++ [u]) (q ++ [v])
+
+inductive Zero : Level → Prop where
+  -- rule.rs Rule::structural("lz-zero")
+  | lz_zero : Zero .zero
+  -- rule.rs Rule::structural("lz-max")
+  | lz_max (a b : Level) (left : Zero a) (right : Zero b) : Zero (.max a b)
+  -- rule.rs Rule::structural("lz-imax")
+  | lz_imax (a b : Level) (right : Zero b) : Zero (.imax a b)
 
 inductive Pos : Level → Prop where
   -- rule.rs Rule::structural("lp-succ")

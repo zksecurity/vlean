@@ -1,11 +1,12 @@
 import Proof.CoreSoundness.FamilyInduction
-import Spec.CoreSoundness.Agreements.ProjectionBodies
+import Proof.CoreSoundness.Agreements.ProjectionBodies
 import Proof.CoreSoundness.Projection
 import Proof.CoreSoundness.ProjectionGuard
 import Proof.CoreSoundness.ProjectionLevels
 import Proof.CoreSoundness.Iota
 import Proof.CoreSoundness.StructureEquality
 import ConLeche.Model.Rules.InferSoundG
+import Proof.CoreSoundness.RuleObservations
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness

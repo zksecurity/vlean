@@ -159,6 +159,11 @@ theorem substituteArray {xs ys us : List Level} (h : LInstAS xs us ys)
   | linstas_nil => rfl
   | linstas_snoc _ _ _ _ _ _ e ih => simp [ih lookup, substituteLevel ρ e τ lookup]
 
+theorem zeroEval (n : Names) (φ : ConLeche.Name → Nat) {u : Level} (h : Zero u) :
+    (level n u).eval φ = 0 := by
+  rw [readLevel]
+  induction h <;> simp_all [value]
+
 theorem positiveEval (n : Names) (φ : ConLeche.Name → Nat) {u : Level} (h : Pos u) :
     0 < (level n u).eval φ := by
   rw [readLevel]

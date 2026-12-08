@@ -1,7 +1,6 @@
-import Proof.CoreSoundness.TermScope
 import Proof.CoreSoundness.FamilyInduction
 import Proof.CoreSoundness.RecursorConversion
-import Spec.CoreSoundness.Agreements.RecursorK
+import Proof.CoreSoundness.Agreements.RecursorK
 import Proof.CoreSoundness.IotaWitness
 import ConLeche.Model.BasisEq
 import ConLeche.Model.Fold

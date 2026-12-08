@@ -40,6 +40,9 @@ def carrier : Expr := .fvar 0 propSort
 def relation : Expr := .lam carrier (.lam carrier carrier)
 def fn : Expr := .lam carrier carrier
 def proofArg : Expr := .fvar 1 carrier
+def major : Expr := [carrier, relation, propSort].foldl Expr.app (.const 1 [.zero])
+def call : Expr :=
+  [carrier, relation, propSort, fn, proofArg, major].foldl Expr.app (.const 0 [.zero, .succ .zero])
 def reduct : Expr := .app fn propSort
 
 -- The same call with the in-scope proof p : P as its representative.

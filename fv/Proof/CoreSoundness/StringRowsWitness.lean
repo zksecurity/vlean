@@ -1,4 +1,5 @@
 import Proof.CoreSoundness.LargeEliminationEnv
+import Proof.CoreSoundness.RuleObservations
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness.DataWitness

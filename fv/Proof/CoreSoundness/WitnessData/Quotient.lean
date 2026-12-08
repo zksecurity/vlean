@@ -4,7 +4,7 @@ facts have the corresponding positional type templates from vlean-hash/src/quoti
 Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 This environment exercises the quotient reduction rule before admission.
 -/
-import Proof.CoreSoundness.WitnessData.Basics
+import Proof.CoreLocality.Examples
 import Spec.Rules.QuotientRows
 set_option autoImplicit false
 namespace VLean.Core.Examples

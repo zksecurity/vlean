@@ -2,7 +2,7 @@ import Proof.CoreSoundness.ErasedRows
 import Lean.Elab.Tactic
 import Proof.CoreSoundness.RecursiveEmbedding
 import Proof.CoreSoundness.RecursiveProjection
-import Spec.CoreSoundness.Claims
+import Proof.CoreSoundness.Claims
 
 set_option autoImplicit false
 namespace VLean.Core.Recursive

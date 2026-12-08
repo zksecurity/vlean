@@ -1,44 +1,18 @@
-import Spec.TermAdmission.PointDeclarations
+import Spec.TermAdmission.QuotientAdmission
 import Proof.TermAdmission.AgreementTransport
 import ConLeche.Model.BasisCons
-
-set_option autoImplicit false
-
-namespace VLean.Core.Admission
-/-- The core interfaces accept every provider argument for a published term. -/
-def publish (Γ : Context) (i n : Nat) (type : Expr) (value : Option Expr) (kind : SlotKind)
-    (primitive : Nat) (eager elim : Bool) (stringPin : Option StringPin) (quotPin : Option QuotPin) : Context :=
-  let update {α : Type} (x : α) (old : Nat → α) := fun c => if c = i then x else old c
-  ({ Γ.1 with
-    kind := update kind Γ.1.kind
-    natOpClass := update primitive Γ.1.natOpClass
-    eagerReduce := update eager Γ.1.eagerReduce
-    eliminator := update elim Γ.1.eliminator
-    stringAddress := update stringPin Γ.1.stringAddress
-    quotAddress := update quotPin Γ.1.quotAddress
-    slotType := update type Γ.1.slotType
-    constType := fun c ar t p => Γ.1.constType c ar t p ∨ (c = i ∧ ar = n ∧ t = type)
-    constValue := fun c v p => Γ.1.constValue c v p ∨ (c = i ∧ value = some v) },
-   { Γ.2 with universeCount := update n Γ.2.universeCount })
-
-theorem publishPoint_eq (Γ : Context) (p : Point) :
-    publishPoint Γ p =
-      publish Γ p.index p.universes p.type p.value.published? p.value.kind
-        0 (p.name == ConLeche.eagerReduceName) false none none := rfl
-
-end VLean.Core.Admission
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
 open Core Core.Admission CoreSoundness
 
-abbrev HasType (Γ : Context) (c : Nat) := ∃ u t q, Γ.1.constType c u t q
+abbrev HasType (Γ : Families.Context) (c : Nat) := ∃ u t q, Γ.1.constType c u t q
 
 /-- On an admitted prefix the declarations which own family facts also publish
 their types. In particular a fresh point or quotient index owns no old fact. -/
-abbrev OwnersTyped (Γ : Context) := PublicationScope Γ.1 Γ.2 (HasType Γ)
+abbrev OwnersTyped (Γ : Families.Context) := PublicationScope Γ.1 Γ.2 (HasType Γ)
 
-theorem publishOwners {Γ : Context} (old : OwnersTyped Γ)
+theorem publishOwners {Γ : Families.Context} (old : OwnersTyped Γ)
     (i ar : Nat) (t : Expr) (value : Option Expr) (k : SlotKind)
     (op : Nat) (eager elim : Bool) (sp : Option StringPin) (qp : Option QuotPin) :
     OwnersTyped (publish Γ i ar t value k op eager elim sp qp) := by
@@ -55,7 +29,7 @@ theorem publishOwners {Γ : Context} (old : OwnersTyped Γ)
   · exact lift (old.constValue _ _ _ prev)
   · exact newType
 
-theorem transportCons {Γ : Context} {n : Names} {E : ConLeche.Env} {ci : ConLeche.ConstantInfo}
+theorem transportCons {Γ : Families.Context} {n : Names} {E : ConLeche.Env} {ci : ConLeche.ConstantInfo}
     (old : CoreSoundness.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
     (fresh : E.find? ci.name = none) : CoreSoundness.Agreements Γ.1 Γ.2 n (E.consC ci) := by
   have stored {c} (ht : HasType Γ c) : (E.find? (n.constant c)).isSome = true := by
@@ -86,7 +60,7 @@ structure EntryLookups (n : Names) (E : ConLeche.Env) (i ar : Nat) (t : Expr)
   quotientName : ∀ pin, qp = some pin → n.constant i =
     match pin with | .mk => ConLeche.quotMkName | .lift => ConLeche.quotLiftName | .ind => ConLeche.quotIndName
 
-theorem publishAgreements {Γ : Context} {n : Names} {E : ConLeche.Env}
+theorem publishAgreements {Γ : Families.Context} {n : Names} {E : ConLeche.Env}
     (old : CoreSoundness.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
     {i ar primitive : Nat} {t : Expr} {value : Option Expr} {kind : SlotKind} {eager elim : Bool}
     {sp : Option StringPin} {qp : Option QuotPin}

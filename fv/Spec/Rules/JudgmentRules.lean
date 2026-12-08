@@ -10,7 +10,8 @@ strictness. Shape and Normal permit nonzero lbr. Lists run from prefix to last.
 Finite derivations erase rank bounds but preserve equality of shared providers.
 Batch-imported judgments are outside the transcription. Slot kind .other includes
 IND and the Quot type. The validated successor pin has class 15. Literal lengths
-and operand bounds here have the limitations stated in the soundness challenge.
+and operand bounds here are described by natBounded in Environment and the
+canonical literal relations in NatLiteral.
 -/
 import Spec.Rules.RecursorRows
 import Spec.Rules.StructureRows
@@ -49,10 +50,6 @@ abbrev StringExpansion (facts : Fact → Prop) : String → Expr → Prop :=
 inductive Derivation (row : (Fact → Prop) → Fact → Prop) : Fact → Prop where
   | step {f : Fact} (inputs : Fact → Prop) (rule : row inputs f)
       (premises : ∀ i, inputs i → Derivation row i) : Derivation row f
-
--- A particular final row together with derivations of all the inputs it reads.
-def Rooted (row : (Fact → Prop) → Fact → Prop) (step : (Fact → Prop) → Prop) : Prop :=
-  ∃ inputs, step inputs ∧ ∀ f, inputs f → Derivation row f
 
 open Arithmetic Primitive
 

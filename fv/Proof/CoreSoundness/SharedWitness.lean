@@ -6,6 +6,7 @@ import Proof.CoreSoundness.StringWitness
 import Proof.CoreSoundness.QuotientConversion
 import Proof.CoreSoundness.FamilyEmbedding
 import Proof.TermAdmission.AgreementTransport
+import Proof.CoreSoundness.RuleObservations
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness.SharedWitness

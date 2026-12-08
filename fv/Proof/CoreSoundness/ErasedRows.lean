@@ -162,7 +162,6 @@ end VLean.Core.StructureRows
 namespace VLean.Core.Recursive
 open VLean.Core
 
-abbrev Base (s : Environment) := Derivation (BaseRow s)
 
 open Arithmetic Primitive
 
@@ -911,7 +910,7 @@ inductive FullRowWith (conditions : FullConditions) (s : Environment) (ds : Recu
       FullRowWith conditions s ds inputs (.red e t)
   | lift {e t : Expr} (row : QuotientRows.ReductionWith conditions.representative s (Red inputs) (DefEq inputs) .lift e t) :
       FullRowWith conditions s ds inputs (.red e t)
-  | ind {e t : Expr} (row : QuotientRows.Induction s (Red inputs) (DefEq inputs) e t) :
+  | ind {e t : Expr} (row : QuotientRows.ReductionWith (fun _ _ => True) s (Red inputs) (DefEq inputs) .ind e t) :
       FullRowWith conditions s ds inputs (.red e t)
   | guard {w : Expr} {flag : Bool} (row : RecursorRows.Guard s ds (buses inputs) w flag) :
       FullRowWith conditions s ds inputs (.stuck w flag)
@@ -925,6 +924,82 @@ local elab "concreteConstructor" : tactic => do
 theorem concreteBaseRow {s : Environment} {facts : Fact → Prop} {f : Fact}
     (row : BaseRowSchema s basePremises facts f) : BaseRow s facts f := by
   cases row <;> concreteConstructor <;> assumption
+
+def corePremises (s : Environment) (ds : ProjectionRows.Declarations) (inputs : Fact → Prop) : CoreConditions :=
+  ⟨basePremises, projectionFieldCondition ds, projectionTypeCondition s (Infer inputs) (Red inputs),
+    structureHeadCondition ds inputs, unitCondition inputs⟩
+
+def fullPremises (s : Environment) (ds : RecursorRows.Declarations) (inputs : Fact → Prop) : FullConditions :=
+  ⟨corePremises s ds.toDeclarations inputs, etaArity ds.toDeclarations, FiringCase s ds inputs,
+    kCondition s ds inputs, representativeCondition inputs⟩
+
+open Lean Elab Tactic Meta in
+local elab "schemaConstructor" : tactic => withMainContext do
+  let target ← whnf (← getMainTarget)
+  let .const relation _ := target.getAppFn | throwError "expected a row"
+  let ctor := mkIdent (relation.str (← getMainTag).getString!)
+  evalTactic (← `(tactic| apply $ctor:ident))
+
+theorem schemaBaseRow {s : Environment} {inputs : Fact → Prop} {f : Fact}
+    (row : BaseRow s inputs f) : BaseRowSchema s basePremises inputs f := by
+  cases row <;> schemaConstructor <;> assumption
+
+theorem concreteCoreRow {s : Environment} {ds : ProjectionRows.Declarations} {inputs : Fact → Prop} {f : Fact}
+    (row : RowWith (corePremises s ds inputs) s ds inputs f) : CoreRow s ds inputs f := by
+  cases row with
+  | base h => exact .base (concreteBaseRow h)
+  | @structureEq kind a b mode h => refine CoreRow.structureEq (kind := kind) ?_; cases h <;> schemaConstructor <;> assumption
+  | @reduce kind a b h => refine CoreRow.reduce (kind := kind) ?_; cases h <;> schemaConstructor <;> assumption
+  | check_proj => apply CoreRow.check_proj <;> assumption
+  | infer_proj => apply CoreRow.infer_proj <;> assumption
+
+theorem schemaCoreRow {s : Environment} {ds : ProjectionRows.Declarations} {inputs : Fact → Prop} {f : Fact}
+    (row : CoreRow s ds inputs f) : RowWith (corePremises s ds inputs) s ds inputs f := by
+  cases row with
+  | base h => exact .base (schemaBaseRow h)
+  | @structureEq kind a b mode h => refine RowWith.structureEq (kind := kind) ?_; cases h <;> schemaConstructor <;> assumption
+  | @reduce kind a b h => refine RowWith.reduce (kind := kind) ?_; cases h <;> schemaConstructor <;> assumption
+  | check_proj => apply RowWith.check_proj <;> assumption
+  | infer_proj => apply RowWith.infer_proj <;> assumption
+
+theorem concreteEta {ds : RecursorRows.Declarations} {inputs : Fact → Prop} {a b : Expr}
+    (h : (iotaBuses ds inputs (etaArity ds.toDeclarations)).etaMajor a b) :
+    StructureRows.EtaExpansion ds.toDeclarations (DefEq inputs) (Infer inputs) (Red inputs) a b := by
+  cases h
+  apply StructureRows.EtaExpansion.eta_major <;> assumption
+
+theorem schemaEta {ds : RecursorRows.Declarations} {inputs : Fact → Prop} {a b : Expr}
+    (h : StructureRows.EtaExpansion ds.toDeclarations (DefEq inputs) (Infer inputs) (Red inputs) a b) :
+    (iotaBuses ds inputs (etaArity ds.toDeclarations)).etaMajor a b := by
+  cases h
+  apply StructureRows.EtaMajorWith.eta_major <;> assumption
+
+theorem concreteFullRow {s : Environment} {ds : RecursorRows.Declarations} {inputs : Fact → Prop} {f : Fact}
+    (row : FullRowWith (fullPremises s ds inputs) s ds inputs f) : FullRow s ds inputs f := by
+  cases row with
+  | core h => exact .core (concreteCoreRow h)
+  | @iota kind e out h =>
+    refine FullRow.iota (branch := kind) ?_
+    cases h <;> schemaConstructor <;> first | assumption | (apply concreteEta; assumption)
+  | lift h => apply FullRow.lift; cases h; apply LiftStep.red_quot_lift <;> assumption
+  | ind h => apply FullRow.ind; cases h; apply QuotientRows.Induction.red_quot_ind <;> assumption
+  | guard h => exact .guard h
+
+theorem schemaFullRow {s : Environment} {ds : RecursorRows.Declarations} {inputs : Fact → Prop} {f : Fact}
+    (row : FullRow s ds inputs f) : FullRowWith (fullPremises s ds inputs) s ds inputs f := by
+  cases row with
+  | core h => exact .core (schemaCoreRow h)
+  | @iota kind e out h =>
+    refine FullRowWith.iota (k := kind) ?_
+    cases h <;> schemaConstructor <;> first | assumption | (apply schemaEta; assumption)
+  | lift h => apply FullRowWith.lift; cases h; apply QuotientRows.ReductionWith.red_quot_lift <;> assumption
+  | ind h => apply FullRowWith.ind; cases h; apply QuotientRows.ReductionWith.red_quot_ind <;> assumption
+  | guard h => exact .guard h
+
+theorem Derivation.mapRows {a b : (Fact → Prop) → Fact → Prop} {f : Fact}
+    (tree : Derivation a f) (map : ∀ {i q}, a i q → b i q) : Derivation b f := by
+  induction tree with
+  | step inputs row premises ih => exact .step inputs (map row) ih
 
 def transcribedBase : BaseConditions where
   packing _ := True

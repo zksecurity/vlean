@@ -1,7 +1,6 @@
-import Proof.CoreSoundness.TermScope
 import Proof.CoreSoundness.AgreementConstruction
 import Proof.CoreSoundness.BaseInduction
-import Spec.CoreSoundness.Agreements.Environment
+import Proof.CoreSoundness.Agreements.Environment
 import ConLeche.Model.Fold
 
 set_option autoImplicit false

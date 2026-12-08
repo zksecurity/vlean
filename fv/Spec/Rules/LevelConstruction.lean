@@ -1,5 +1,5 @@
 /-
-Array lookup, offsets, strict order, simplifying
+Array lookup, consecutive universe parameters, offsets, strict order, simplifying
 max/imax and plain and simplifying universe substitution on levels and arrays.
 Rust: rule.rs Rule::structural; rule/order.rs Rule::level_order; rule/simplify.rs
 Rule::level_simplification, Rule::simplifying_max and Rule::simplifying_imax;

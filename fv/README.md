@@ -1,35 +1,112 @@
 # Formal verification
 
-Core soundness interprets scoped checking, inference, reduction and equality
-in a con-leche set model under explicit lookup agreements. Term admission
-constructs such a model, including its lookup agreements, for any admitted
-point history whose axioms are satisfiable in sequence. The table in
-Spec/CoreSoundness/Challenge.lean lists what applies to these histories.
-Special literal, primitive, projection typing and reduction, iota, quotient
-and structure rules need declaration facts these histories cannot supply.
+The nested arm of the admission rules states the planned replacement of the
+circuit's nested rule, a public certificate. Rust at the pinned revision still
+implements the kernel-style private pipeline, so for nested blocks the theorem
+below says nothing about the circuit until the replacement is implemented. Pins
+on the Rust nested sources only trigger re-inspection; they are not a mirror
+link for the replacement. The owner requires this soundness proof before that
+Rust change. The nested premises are in part equations on pure functions of
+con-leche (its class reader, recursor type and rule generators,
+large-elimination and K checks, firing data and positivity-walk helpers), so
+the trusted meaning of the nested rule includes those functions and the
+replacement must reproduce them.
 
-These are results about rules on terms, not about circuit execution, hashing
-or batch verification. The Rust mirror was inspected at PR #62. Family and
-quotient admission are not part of the term-admission soundness claim.
+## The claim
 
-Run the checks from the repository root:
+`fv/Spec/TermAdmission/Challenge.lean` states one theorem:
 
-    python3 fv/verify.py
+```lean
+theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
+    (ax : AxiomHypothesis V h.declarations) (accepted : StringCertificate.Accepted) :
+    ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations))
+```
 
-The script checks trusted imports, compares the four explicit reserved
-definitions against the Lean reference exports, and checks each challenge
-against its solution. The autoParam definition depends on Lean.Syntax and
-is outside the admitted fragment.
+`Admitted Γ` is a history of declarations that the circuit's term rules
+(`fv/Spec/Rules`) accept one after another: axioms, definitions, theorems,
+opaque declarations, the quotient entries, inductive families and nested
+blocks. The conclusion is con-leche's model statement for the translated
+history, in every `V` satisfying con-leche's `SetTheory` interface (ZF⁻ with an
+ω-chain of Grothendieck universes; neither con-leche nor this project
+constructs an instance). Every admitted theorem's statement is inhabited and
+every definition equals its value; theorems and opaque declarations contribute
+only their types, and the model need not interpret inductive types as least
+fixed points. A recursor rule holds where con-leche's reader produces its
+equation (it is vacuous otherwise), read through Eq, so the recursor computes
+when the history declares the prelude's Eq; `recursorWitness` exhibits rules
+that are read and compute. `sorryAx` is not protected: an axiom with that name
+still needs a choice, and a definition whose value mentions it is read only at
+its type.
 
-Read the trusted files in this order:
+`ax` asks nothing when the only axioms are propext, Classical.choice and
+Quot.sound at their exact types; for any other axiom it asks for a value of its
+type in every model of the earlier declarations that agrees with the earlier
+choices. That is stronger than consistency: after an opaque `o : Bool`, the
+consistent axiom `o = true` has no value in the models where `o` is false. `accepted` says that con-leche's checker accepts the generated Lean
+v4.36 prelude of Nat, Char and String declarations. It is a closed computation
+that `fv/verify.py` evaluates with the compiled checker, not the kernel; if it
+were false the theorem would say nothing.
 
-1. Spec/Rules/ contains the rules and reserved-declaration identity data. Start with
-   Spec/Rules/Term.lean and Spec/Rules/Environment.lean for terms and
-   declaration lookups, then JudgmentRules.lean and Judgments.lean for the rules. The reserved records use
-   the translation in step 2.
-2. Spec/CoreSoundness/Translation.lean and Spec/CoreSoundness/Agreements/ for
-   the translation and its interface with the model.
-3. Spec/CoreSoundness/Claims.lean and Spec/CoreSoundness/Challenge.lean
-   for the semantic conclusions.
-4. Spec/TermAdmission/PointDeclarations.lean, Spec/TermAdmission/Admitted.lean and
-   Spec/TermAdmission/Challenge.lean for admitted histories.
+Beside it: `soundnessStandard` (only standard axioms), `noFalseType`
+(consistency in con-leche's sense) and six witnesses. Five are admitted
+histories from the empty context on which `ax` holds: four have standard axioms
+only and together use every admission arm, and the fifth chains two
+nonstandard axioms. The library witness pins the exact Nat.div, Char, String
+and String.ofList declarations, the history and the absence of axioms, but not
+the proofs (a theorem's identity binds only its type). The sixth,
+`recursorWitness`, exhibits recursor rules that are read and compute in every
+model.
+
+Gaps to the circuit on main: the nested arm (above); the premises marked
+`-- added:` in `fv/Spec`, which draft
+[PR #66](https://github.com/zksecurity/vlean/pull/66) implements and is not
+merged; and the Lean rules mirror the Rust by inspection at the pinned
+revision, without a differential test. The claim concerns term-level rules,
+not circuit execution, hashing or batch verification.
+
+## Trusted and untrusted
+
+`fv/Spec` is trusted: the rules, the admission relation, the translation, the
+reserved records and the generated data files. `fv/Proof` is untrusted and
+checked by the kernel. The proof derives the headline from three tiered
+model constructions and a proof that every admitted declaration lies in the
+widest of their coverage fragments. Those fragments, the tiered theorems and
+all other witnesses and controls (per-operation arithmetic and string
+histories, family and nested witnesses, rejection controls) are ordinary
+theorems in `fv/Proof`.
+
+## Checks
+
+    python3 fv/verify.py            # full check, the highest level of assurance
+    python3 fv/verify.py --quick    # development and CI
+
+Both check the trusted import closure and a static guard against file access,
+compare the reserved records with the Lean reference exports and con-leche's
+pins, regenerate `ReservedNatData.lean`, `ReservedStringData.lean` and the two
+certificate data files from `tests/lean/*.ndjson` and compare them byte for
+byte, and evaluate `StringCertificate.Accepted`. The full check then runs
+`lake comparator` on the challenge and builds and axiom-checks the registered
+proof-side theorems in the comparator's sandbox. The quick mode instead builds
+`Spec` and `Proof`, compares each challenge theorem's elaborated statement with
+the solution's, and checks that the solution's theorems and the registered
+proof-side theorems depend only on propext, Quot.sound and Classical.choice.
+The comparison of statements is not the comparator: it does not check the
+definitions the statements use in an isolated environment, and there is no
+kernel replay. CI runs the quick mode; the full check runs locally, at least
+once on every change to the trusted text. The
+Rust test `cli_hash_matches_all_reserved_pins` hashes the same exports against
+the circuit's pin table.
+
+Read the trusted text in this order: `Spec/Rules/Term.lean`,
+`Environment.lean`, `JudgmentRules.lean`, `Judgments.lean`; then
+`Spec/Rules/Families.lean` and `Spec/TermAdmission/PointDeclarations.lean`;
+then `Spec/TermAdmission/Admitted.lean` with `Reserved.lean`; the nested arm in
+`Spec/Rules/Families/NestedPublicRelaxedCertificate.lean` and the files it
+imports (`NestedPublicData`, `NestedSources`, `NestedLiteral`,
+`NestedPublicLayout`, `NestedPublicSites`, `NestedPublicWalk`,
+`NestedPublicPositiveWalk`, `NestedPublicNormalization`,
+`NestedPublicComparison`, `NestedPublicInference`, `NestedPublicReadings`,
+`NestedPublicApartness`, `NestedPublicSelection`, `NestedPublicGenerator`,
+`NestedPublicWalkedGenerator`, `NestedPublicStreamComparison`), with
+`Spec/TermAdmission/ReservedAutoParam.lean`; then
+`Spec/TermAdmission/Translation.lean`, `PublicAxioms.lean` and `Challenge.lean`.

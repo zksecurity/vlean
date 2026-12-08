@@ -8,9 +8,10 @@ Each limb is in range. Missing limbs read as zero and flags are Boolean. The hel
 equations work even with leading zero limbs. Lean leaves indices and literal sizes
 unbounded where the circuit range-checks natural fields and the literal word count.
 All limb-helper rows are here. NatLiteral handles canonical operands. JudgmentRules
-contains their consuming rules. Core soundness uses their decoded arithmetic laws
-as proof lemmas for natural reduction. Those reductions need declarations outside
-the point fragment.
+contains their consuming rules. The internal core soundness proof uses their decoded
+arithmetic laws. Literal successor and packing use NatAdd. Binary primitive
+reductions and their delta fallbacks use authenticated definitions of all
+fourteen operations.
 -/
 set_option autoImplicit false
 

@@ -82,7 +82,6 @@ inductive CoreRow (env : Environment) (ds : ProjectionRows.Declarations)
       (row : ProjectionRows.TypeRow env ds (Infer facts) (Infer facts) (Red facts) c i x out)
       (closed : closedPair (.proj c i x) out) : CoreRow env ds facts (.infer (.proj c i x) out)
 
-
 -- rule/constructor.rs::Rule::peel_args, peel-start, peel-step and peel-checked.
 inductive PeelArgs (cert : Expr → Expr → Prop) : Expr → List Expr → Expr → Prop where
   | nil (t : Expr) : PeelArgs cert t [] t
@@ -180,7 +179,6 @@ inductive IotaStep (s : Environment) (ds : RecursorRows.Declarations) (inputs : 
       (checked : kCondition s ds inputs w ty)
       (closed : closedPair e out) : IotaStep s ds inputs .k e out
 
-
 open VLean.Core.QuotientRows (Row Head Parameters Fire) in
 inductive LiftStep (source : Environment) (inputs : Fact → Prop) : Expr → Expr → Prop where
   -- rule/quotient.rs Rule::quotient_reduction(true) for "quot-lift", rule.rs Rule::conclusion
@@ -203,35 +201,11 @@ inductive FullRow (s : Environment) (ds : RecursorRows.Declarations)
 
 abbrev Full (s : Environment) (ds : RecursorRows.Declarations) := Derivation (FullRow s ds)
 
--- A witness names the row at the root and supplies derivations for its input facts.
-def UsesIota (s : Environment) (ds : RecursorRows.Declarations) (branch : IotaKind) (e t : Expr) : Prop :=
-  Core.Recursive.Rooted (FullRow s ds) fun inputs => IotaStep s ds inputs branch e t
-
-def UsesGuard (s : Environment) (ds : RecursorRows.Declarations) (k : RecursorRows.GuardKind)
-    (e : Expr) (flag : Bool) : Prop :=
-  Core.Recursive.Rooted (FullRow s ds) fun inputs => RecursorRows.GuardAt s ds (Core.Recursive.buses inputs) k e flag
-
--- Select the indicated constructor at the root of a derivation.
-def UsesProjection (s : Environment) (ds : RecursorRows.Declarations)
-    (kind : ProjectionRows.ReductionKind) (e t : Expr) : Prop :=
-  Rooted (FullRow s ds) fun inputs =>
-    ProjectionRows.Reduction ds.toDeclarations
-      (Red inputs) (StringExpansion inputs) kind e t
-
-def UsesStructure (s : Environment) (ds : RecursorRows.Declarations)
-    (kind : StructureRows.EqualityKind) (a b : Expr) (mode : Bool) : Prop :=
-  Rooted (FullRow s ds) fun inputs =>
-    StructureStep s ds.toDeclarations inputs kind a b mode
-
-def UsesProjectionTyping (s : Environment) (ds : RecursorRows.Declarations) (full : Bool) (c i : Nat) (x out : Expr) : Prop :=
-  Core.Recursive.Rooted (FullRow s ds) fun inputs =>
-    ProjectionType s ds.toDeclarations (if full then Core.Recursive.Check inputs else Core.Recursive.Infer inputs)
-      (Core.Recursive.Infer inputs) (Core.Recursive.Red inputs) c i x out ∧ closedPair (.proj c i x) out
-
 end VLean.Core.Recursive
 
 namespace VLean.Core
 abbrev Red (s : Environment) (ds : RecursorRows.Declarations) := Recursive.Red (Recursive.Full s ds)
 abbrev Check (s : Environment) (ds : RecursorRows.Declarations) := Recursive.Check (Recursive.Full s ds)
+abbrev Infer (s : Environment) (ds : RecursorRows.Declarations) := Recursive.Infer (Recursive.Full s ds)
 abbrev DefEq (s : Environment) (ds : RecursorRows.Declarations) := Recursive.DefEq (Recursive.Full s ds)
 end VLean.Core

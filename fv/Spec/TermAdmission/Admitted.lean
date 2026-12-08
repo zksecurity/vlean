@@ -1,41 +1,95 @@
-/- A declaration history lists the newest step first. At any use, a reserved
+/- The nested arm is the planned replacement of circuit admission. Rust at the
+pinned revision still implements the private pipeline. Its source pins trigger
+re-inspection of proof-side audit material, not a mirror check for this rule.
+The nested claims say nothing about circuit acceptance until replacement.
+
+A declaration history lists the newest step first. At any use, a reserved
 name is available exactly through a preceding declaration of the matching
 value. Rule order gives each type and body access to its predecessors. -/
 import Spec.TermAdmission.Reserved
+import Spec.TermAdmission.ReservedPointMatches
+import Spec.Rules.Families.NestedPublicRelaxedCertificate
 
 set_option autoImplicit false
 namespace VLean.Core.Admission
+open Families (Context Block FamilyStep)
+open Families.Nested (SourceGroup PublicBlock)
+open VLean.Core.Admission.QuotientPackage (memberName)
 
-def canonical : List Point → Nat → Option ConLeche.Name
+inductive Declaration where
+  | point (d : Point)
+  | quotient (d : QuotientEntry)
+  | family (b : Block)
+  | nested (p : PublicBlock)
+
+def Declaration.constants : Declaration → List (Nat × ConLeche.Name)
+  | .point d => [(d.index,d.name)]
+  | .quotient d => [(d.index,memberName d.part)]
+  | .family b => b.entries.map fun e => (e.constant.index,e.constant.name)
+  | .nested p => p.constants.map fun c => (c.index,c.name)
+
+def sourceGroups (prior : List Declaration) : List SourceGroup :=
+  prior.filterMap fun d => match d with
+    | .family b => some (SourceGroup.ofBlock b)
+    | .nested p => some (SourceGroup.ofBlock p.original)
+    | _ => none
+
+/-- The nested blocks among the preceding declarations: the only witnesses an `autoParam` point may use. -/
+def nestedBlocks (xs : List Declaration) : List PublicBlock :=
+  xs.filterMap fun d => match d with
+    | .nested p => some p
+    | _ => none
+
+def canonical : List Declaration → Reserved.History
   | [] => fun _ => none
-  | d :: prior => fun i =>
-    if i = d.index then
-      if Reserved.pointMatches d then some d.name else none
-    else canonical prior i
+  | d :: prior =>
+    let h := canonical prior
+    let matched := match d with
+      | .point p => Reserved.pointMatchesWithAutoParam (nestedBlocks prior) h p
+      | .quotient _ => true
+      | .family b => Reserved.blockMatches h b
+      | .nested _ => false
+    fun i => match d.constants.lookup i with
+      | some n => if matched then some n else none
+      | none => h i
 
-def NewNames (prior : List Point) (d : Point) : Prop :=
-  ∀ old ∈ prior, d.name ≠ old.name
+def NewNames (prior : List Declaration) (d : Declaration) : Prop :=
+  ∀ c ∈ d.constants, ∀ prev ∈ prior, ∀ old ∈ prev.constants, c.2 ≠ old.2
 
-/-- Check formation, optional body and protected identity before publishing. -/
-inductive PointStep (before : Context) (d : Point) : Context → Prop
-  | admit (fresh : Fresh before d.index) (authentic : d.name ∈ Reserved.protectedNames → Reserved.pointMatches d = true) (closed : Closed d.universes d.type)
-      (u : Level) (formation : HasSort before d.type u)
-      (body : ∀ v, d.value.body? = some v → Closed d.universes v ∧
-        ∃ inferred, Check before.1 before.2 v inferred ∧ Converts before inferred d.type)
-      (prop : ∀ proof, d.value = .theoremDecl proof → u.isZero = true) :
-      PointStep before d (publishPoint before d)
-
-inductive Admits : List Point → Context → Prop
+inductive Admits : List Declaration → Context → Prop
   | empty : Admits [] empty
   | point {prior before after d} (previous : Admits prior before)
-      (names : NewNames prior d)
-      (step : PointStep before d after) :
-      Admits (d :: prior) after
+      (names : NewNames prior (.point d))
+      (step : PointStep (fun p => p.name ∈ Reserved.protectedNames →
+        Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) p = true) before d after) :
+      Admits (.point d :: prior) after
+  | quotient {prior before after d} (previous : Admits prior before)
+      (names : NewNames prior (.quotient d)) (step : QuotientStep (canonical prior) before d after) :
+      Admits (.quotient d :: prior) after
+  | family {prior before after b} (previous : Admits prior before)
+      (fresh : ∀ e ∈ b.entries, Fresh before e.constant.index)
+      (names : NewNames prior (.family b))
+      (authentic : ∀ e ∈ b.entries, e.constant.name ∈ Reserved.protectedNames →
+        Reserved.blockMatches (canonical prior) b = true)
+      (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) before b after) :
+      Admits (.family b :: prior) after
+  | nested {prior before after p}
+      {src : Families.Nested.PublicCheck.Sources before (sourceGroups prior)}
+      {w : Families.Nested.PublicCheck.RelaxedWitness}
+      (previous : Admits prior before)
+      (names : NewNames prior (.nested p))
+      -- crates/vlean-circuit/src/store.rs:507–527: a reserved declared name
+      -- must carry its pinned address; a nested member cannot claim that pin.
+      (unprotected : ∀ c ∈ p.constants, c.name ∉ Reserved.protectedNames)
+      (step : Families.Nested.PublicCheck.RelaxedCertificate
+        (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior))
+        (sourceGroups prior) before p src w after) :
+      Admits (.nested p :: prior) after
 
 /-- A history of declarations reaching Γ. Keeping the history lets a realizer
 refer to the prefix before each of its axioms, including opaque predecessors. -/
 structure Admitted (Γ : Context) where
-  declarations : List Point
+  declarations : List Declaration
   reaches : Admits declarations Γ
 
 end VLean.Core.Admission

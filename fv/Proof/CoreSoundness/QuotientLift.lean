@@ -1,8 +1,7 @@
-import Proof.CoreSoundness.TermScope
 import Proof.CoreSoundness.ErasedRows
 import Proof.CoreSoundness.FamilyInduction
-import Spec.CoreSoundness.Agreements.Quotient
-import Proof.CoreSoundness.WitnessData.UncheckedQuotientLift
+import Proof.CoreSoundness.Agreements.Quotient
+import Proof.CoreSoundness.WitnessData.QuotientLift
 import Proof.CoreSoundness.QuotientWitness
 import Proof.CoreSoundness.Frame
 import Proof.CoreSoundness.Derivations

@@ -1,4 +1,5 @@
-import Spec.CoreSoundness.Agreements.Environment
+import Proof.CoreSoundness.Agreements.Environment
+import Proof.CoreSoundness.ScopeDef
 
 set_option autoImplicit false
 

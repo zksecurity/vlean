@@ -2,6 +2,7 @@ import Proof.CoreSoundness.ErasedRows
 import Proof.CoreSoundness.BaseEquivalence
 import Proof.CoreSoundness.RecursorConversion
 import Proof.CoreSoundness.ConversionWitness
+import Proof.CoreSoundness.RuleObservations
 
 set_option autoImplicit false
 namespace VLean.Core.Recursive

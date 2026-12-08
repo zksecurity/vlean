@@ -1,4 +1,3 @@
-import Proof.CoreSoundness.TermScope
 import Proof.CoreSoundness.AgreementConstruction
 import Proof.CoreSoundness.FamilyInduction
 import Proof.CoreSoundness.IotaWitness

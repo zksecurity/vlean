@@ -1,62 +1,255 @@
 /-
-soundness models every admitted point history whose axioms are satisfiable
-in sequence. Each choice can depend on the preceding model and must allow
-the later choices. The model realizes the resulting valuation and every
-published type. It supplies the core agreements and hence FullClaims.
-The consistency corollary excludes a closed check at ∀ p : Prop, p.
+Everything the circuit's term rules admit has a model in set theory.
 
-Only the four explicit protected records can be admitted under protected
-names. Point publication supplies no inductive, literal, arithmetic or
-quotient declarations. Their specialized rules have conditional core
-soundness only. Projection congruence, unlike projection typing and
-reduction, needs no declaration. The witnesses exercise dependent and
-impossible axiom choices and a use of each supported protected definition.
+`Admitted Γ` (Spec/TermAdmission/Admitted.lean) is a history of declarations
+that the term-level rules of the proof-checking circuit (crates/vlean-circuit)
+accept one after another, from the empty context to Γ: axioms, definitions,
+theorems and opaque declarations, the four quotient entries, inductive families
+and nested inductive blocks. `soundness` says that the history, translated to
+con-leche declarations, has a model in every `V` satisfying con-leche's
+`SetTheory` interface (ZF⁻ with an ω-chain of Grothendieck universes; neither
+con-leche nor this project constructs an instance). The model
+(`ConLeche.IsModel`, the form of con-leche's own main theorem) gives one set per
+constant and universe instance such that every declared constant, in
+particular every admitted theorem, is an element of what its type denotes and
+every definition equals what its value denotes. A recursor rule holds where
+con-leche's reader produces its equation (`ConLeche.iotaEqOf`; `RuleHolds` is
+vacuous otherwise), and the equation is read through Eq, so the recursor
+computes when the history declares the prelude's Eq (ConLeche.DeclaresEq).
+The proof reads each stored rule's parts for every admitted family and nested
+block (`FamilyIotaReads` in Proof/TermAdmission/PublicFamilyModel.lean,
+`NestedIotaReads` in PublicNestedModel.lean), but this theorem does not itself
+state that every rule is readable; `recursorWitness` below exhibits rules that
+are read and compute.
 
-The point rule and reserved-name premise mirror Rule::admission and slot_air
-in PR #62 (e26f0ca3) by inspection, with no differential CI check.
-crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
-verify.py checks the explicit protected point values against tests/lean/*.ndjson
-and checks the statements with comparator. AutoParam refers to Lean.Syntax
-and is not one of the explicit records.
+The theorem has two hypotheses. `ax` asks nothing when the only axioms are the
+three standard ones (propext, Classical.choice and Quot.sound at their exact
+types, with their canonical prerequisites). For every other axiom it asks for a
+value of the axiom's type in every model of the earlier declarations that
+agrees with the values chosen for earlier axioms, and the choice must allow the
+later choices (Spec/TermAdmission/PublicAxioms.lean). This is stronger than
+consistency: after an opaque `o : Bool`, an axiom `o = true` is consistent but
+has no value in the models where `o` denotes false. `accepted` is a closed
+computation: con-leche's checker accepts the generated Lean v4.36 prelude of
+Nat, Char and String declarations (Spec/StringCertificate/Accepted.lean).
+fv/verify.py establishes it by compiled evaluation, not by the kernel, so it
+also trusts the Lean compiler and runtime and con-leche's runtime escapes (its
+tests/trust-surface.sh and native/nat_hash.c). If `accepted` were false, the
+three theorems below would say nothing. The gaps to the circuit as it stands
+on main:
+
+* The nested arm of `Admits` states the planned replacement of the circuit's
+  nested rule, a public certificate. Rust still runs the private
+  compile/check/restore pipeline, so for nested blocks the theorem says nothing
+  about the current circuit until the replacement is implemented.
+* The premises marked `-- added:` in Spec are not enforced by the Rust on main
+  (table below). Draft PR #66 implements them and is not merged.
+* The Lean rules mirror the Rust by inspection at the pinned revision, without
+  a differential test.
+
+The nested arm's premises are in part equations on pure functions of con-leche:
+its class reader, recursor type and rule generators, large-elimination and K
+checks, recursor firing data and positivity-walk helpers. For those steps the
+rule is what con-leche computes, so the trusted meaning of the nested rule
+includes those con-leche functions, and the circuit replacement will have to
+reproduce them.
+
+`soundnessStandard` is the same conclusion for a history whose only axioms are
+standard. `noFalseType` is consistency in con-leche's sense: such a history
+that declares the canonical False (its recursor at its prelude type) has no
+declared constant of type False.
+
+The conclusion is about declarations, not about individual Check, Infer,
+DefEq or Red derivations on open terms, and the model need not interpret
+families as least fixed points. The translation
+(Spec/TermAdmission/Translation.lean) keeps the declared names and uses
+positional universe names. The model reads declarations as con-leche does:
+theorems and opaque declarations contribute their types, not their values.
+sorryAx is not protected; an axiom with that name still requires a choice
+although con-leche's reader omits its record, and a definition whose value
+mentions it is read only at its type.
+
+The first five witnesses below are admitted histories from the empty context
+on which `ax` holds; `accepted` is established only by fv/verify.py, as above.
+Four have standard axioms only and together use every arm of `Admits`: the
+three standard axioms with Eq, Iff, Nonempty and the four quotient entries; a
+nested block over a preceding family, the authenticated autoParam over it, and
+an ordinary family whose constructor consumes the wrapper; the exact library
+declarations Nat.div, Char, String and String.ofList with their exported
+dependencies, no axiom point at all (the statement pins the declarations'
+names, the history and the absence of axioms; a theorem's identity binds only
+its type, so it does not pin the proofs); and the canonical False followed by
+a theorem and a definition whose translated records are in the history. The
+fifth, an axiom P : Prop followed by an axiom of type P, satisfies the branch
+of `ax` for nonstandard axioms with a choice that allows the later one.
+`recursorWitness` admits canonical Eq and a two-constructor enumeration; both
+rules of its translated recursor are read by `iotaEqOf`, its translated
+history has a model, and in every model the recursor applied to a constructor
+evaluates to the corresponding minor.
+
+Admission premise not yet implemented in Rust on main    Rule
+Read canonical Quot.mk                            QuotientStep for Quot.lift
+Authenticate the full standard Quot.sound axiom   Admits.point through Reserved.pointMatches
+Check the stripped annotation is a type           Opens.pi.typed, when changed
+Check opened index domains are types               IndexedFormerOpening.indexDomainSorts
+Separate recursive fields from later domains and indices  RecursiveConstructor.shape (RecursiveSeparation)
+
+The mutual arm has the same opened-index and recursive-separation premises,
+in MutualFormerOpening.indexDomainSorts and MutualConstructor.separation.
+Equation closure is already enforced by the constructor's CloseLam and
+RecursorRuleCheck reads (rule/family.rs:917–928,1095–1101).
+
+The term rules mirror rule.rs, rule/{family,inductive,quotient}.rs and
+store.rs::slot_air in crates/vlean-circuit by inspection at
+e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. The direct and empty paths are the
+cases in rule/inductive.rs; its field axiom-set checks are outside the
+term-level abstraction. fv/nested-rule-sources.json pins the Rust nested and
+shared rule sources; a change to them fails fv/verify.py until the proof-side
+audit of the private pipeline is re-inspected. The pins are not a mirror link
+for the nested arm.
+
+Trusted files outside fv/: crates/vlean-hash/src/reserved_pins.rs supplies the
+protected spellings. fv/verify.py compares the explicit point records and
+family identities against tests/lean/*.ndjson and checks Eq, Nat and
+Quot.sound against con-leche's kernel pins. fv/GenerateReserved.lean renders
+the arithmetic and string identity closures (ReservedNatData.lean,
+ReservedStringData.lean) and fv/GenerateCertificatePrelude.lean the checked
+prelude (ArithmeticCertificate/Data.lean, StringCertificate/Data.lean) from
+tests/lean/NatArithmetic.ndjson and LiteralAdmission.ndjson; verify.py
+regenerates all four and compares them byte for byte. The Rust test
+cli_hash_matches_all_reserved_pins (vlean-cli/tests/workflow.rs) hashes the
+same exports against the circuit's pin table. Theorem identities bind their
+types, not their proofs (vlean-hash/src/lib.rs:346–349). autoParam is
+authenticated separately over exactly the preceding nested blocks: its
+identity body and a nullary Lean.Syntax.missing inhabitant must match.
 -/
-import Spec.TermAdmission.Semantics
-import Spec.CoreSoundness.Claims
+import Spec.TermAdmission.PublicAxioms
+import Spec.StringCertificate.Accepted
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
-open Core Core.Admission CoreSoundness
+open Core Core.Admission
 
-theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Context) (h : Admitted Γ)
-    (ax : Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty)) :
-    ∃ (a : Nat → List Nat → V) (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
-      Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
-      CoreSoundness.Agreements Γ.1 Γ.2 n E ∧
-      (∀ φ r, CoreSoundness.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
-      ∀ e : Expr, e.fvb = 0 → ¬Core.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by sorry
+theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
+    (ax : AxiomHypothesis V h.declarations) (accepted : StringCertificate.Accepted) :
+    ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
 
-/-- The choice for P allows a later choice at the dependent axiom h. -/
+theorem soundnessStandard (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
+    (standard : StandardAxiomsOnly h.declarations) (accepted : StringCertificate.Accepted) :
+    ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+
+theorem noFalseType (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
+    (standard : StandardAxiomsOnly h.declarations) (accepted : StringCertificate.Accepted)
+    (hasFalse : ConLeche.DeclaresFalse (· ∈ ConLeche.constantsOf (translate h.declarations)))
+    {c : ConLeche.ConstantInfo} (declared : c ∈ ConLeche.constantsOf (translate h.declarations)) :
+    c.type ≠ .const ConLeche.falseName [] := by sorry
+
+/-- The three standard axioms, the four quotient entries and their prerequisites. -/
+theorem standardAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ),
+      StandardAxiomsOnly h.declarations ∧ AxiomHypothesis V h.declarations ∧
+      (∀ name ∈ [ConLeche.propextName, ConLeche.choiceName, ConLeche.quotSoundName],
+        ∃ p : Point, Declaration.point p ∈ h.declarations ∧ p.name = name ∧ p.value = .axiomDecl) ∧
+      ∀ k : QuotientPackage.Part, ∃ q : QuotientEntry,
+        Declaration.quotient q ∈ h.declarations ∧ q.part = k := by sorry
+
+/-- A nested block `Syntax` over a preceding `UserList` family (`missing : Syntax` and
+`node : UserList Syntax → Syntax`, with one auxiliary recursor for `UserList Syntax`), the
+authenticated autoParam over it, and an ordinary family whose constructor field is a saturated
+autoParam, stripped to Syntax. -/
+theorem nestedAutoParamWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (list b : Families.Block) (syn : Families.Nested.PublicBlock)
+      (wrapper : Point),
+      let xs : List Declaration := [.family b,.point wrapper,.nested syn,.family list]
+      let wrapped : Expr := Families.apps (.const 9 [.succ .zero]) [.const 4 [],.const 5 []]
+      Admits xs Γ ∧ StandardAxiomsOnly xs ∧ AxiomHypothesis V xs ∧
+      let parameter : Expr := .sort (.succ (.param 0))
+      let listAt (i : Nat) : Expr := .app (.const 0 [.param 0]) (.bvar i)
+      list.members.map (fun m => (m.former.index,m.former.name,m.former.type,m.ctors.map (·.type))) =
+        [(0,.str .anonymous "UserList",.pi parameter parameter,
+          [.pi parameter (listAt 0),.pi parameter (.pi (.bvar 0) (.pi (listAt 1) (listAt 2)))])] ∧
+      syn.original.members.map (fun m => (m.former.index,m.former.type,m.ctors.map (·.type))) =
+        [(4,.sort (.succ .zero),[.const 4 [],
+          .pi (.app (.const 0 [.zero]) (.const 4 [])) (.const 4 [])])] ∧
+      syn.auxiliary.length = 1 ∧
+      wrapper = ⟨9,ConLeche.autoParamName,1,Reserved.autoParamType 4,
+        .definition (Reserved.autoParamBody 4)⟩ ∧
+      canonical xs 9 = some ConLeche.autoParamName ∧
+      b.members.map (fun m => (m.former.index,m.former.type,m.ctors.map (·.type))) =
+        [(10,.sort (.succ .zero),[.pi wrapped (.const 10 [])])] ∧
+      Families.Strips (Reserved.annotations (canonical [.point wrapper,.nested syn,.family list]))
+        wrapped (.const 4 []) := by sorry
+
+/-- The exact library declarations Nat.div, Char, String and String.ofList with their exported
+dependencies and no axiom point. Their reserved names are authenticated. The statement pins
+names, the history and the absence of axioms, not the proofs. -/
+theorem libraryWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (div ofList : Point) (s c : Families.Block)
+      (sm cm : Families.Member),
+      StandardAxiomsOnly h.declarations ∧ AxiomHypothesis V h.declarations ∧
+      (∀ p : Point, Declaration.point p ∈ h.declarations → p.value ≠ .axiomDecl) ∧
+      Declaration.point div ∈ h.declarations ∧ div.name = ConLeche.natDivName ∧
+      canonical h.declarations div.index = some ConLeche.natDivName ∧
+      Declaration.family c ∈ h.declarations ∧ c.members = [cm] ∧ cm.former.name = ConLeche.charName ∧
+      canonical h.declarations cm.former.index = some ConLeche.charName ∧
+      Declaration.family s ∈ h.declarations ∧ s.members = [sm] ∧ sm.former.name = ConLeche.stringName ∧
+      canonical h.declarations sm.former.index = some ConLeche.stringName ∧
+      Declaration.point ofList ∈ h.declarations ∧ ofList.name = ConLeche.stringOfListName ∧
+      canonical h.declarations ofList.index = some ConLeche.stringOfListName := by sorry
+
+/-- An axiom `P : Prop` and then an axiom of type `P`: the choice for `P` must allow the later one. -/
 theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
     let P : Point := ⟨0,.str .anonymous "P",0,.sort .zero,.axiomDecl⟩
     let h : Point := ⟨1,.str .anonymous "h",0,.const 0 [],.axiomDecl⟩
-    ∃ (Γ : Context) (run : Admitted Γ), run.declarations = [h,P] ∧
-      Sequential V run.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
+    ∃ (Γ : Families.Context) (run : Admitted Γ), run.declarations = [.point h,.point P] ∧
+      AxiomHypothesis V run.declarations := by sorry
 
-/-- A type can pass admission as an axiom while having no possible value. -/
-theorem universalAxiomCounterexample (V : Type _) [ConLeche.SetTheory V] :
-    let bad : Point := ⟨0,.str .anonymous "Bad",0,.pi (.sort .zero) (.bvar 0),.axiomDecl⟩
-    ∃ (Γ : Context) (run : Admitted Γ), run.declarations = [bad] ∧
-      ¬ Sequential V run.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
+/-- The empty family named False at `Prop` reaches canonical False; a theorem `False → False` and
+a definition `Prop : Sort 1` follow, and their records are in the translated history. -/
+theorem falseWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member) (thm dfn : Point),
+      h.declarations = [.point dfn,.point thm,.family b] ∧ b.members = [m] ∧
+      m.former.name = ConLeche.falseName ∧ m.former.type = .sort .zero ∧ m.ctors = [] ∧
+      thm.value = .theoremDecl (.lam (.const m.former.index []) (.bvar 0)) ∧
+      thm.type = .pi (.const m.former.index []) (.const m.former.index []) ∧
+      dfn.value = .definition (.sort .zero) ∧ dfn.type = .sort (.succ .zero) ∧
+      StandardAxiomsOnly h.declarations ∧ AxiomHypothesis V h.declarations ∧
+      let C (c : ConLeche.ConstantInfo) := c ∈ ConLeche.constantsOf (translate h.declarations)
+      ConLeche.DeclaresFalse C ∧
+      (∃ cv : ConLeche.ConstantVal, C (.thmInfo cv) ∧ cv.name = thm.name ∧
+        cv.type = .forallE (.const ConLeche.falseName []) (.const ConLeche.falseName [])) ∧
+      ∃ (cv : ConLeche.ConstantVal) (v : ConLeche.Expr) (hint : ConLeche.ReducibilityHint),
+        C (.defnInfo cv v hint) ∧ cv.name = dfn.name ∧ cv.type = .sort (.succ .zero) ∧ v = .sort .zero := by sorry
 
-/-- Each supported protected definition can be the first admission and supply
-the polymorphic body of a second declaration. The eager flag follows its name. -/
-theorem protectedPointWitness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.Name)
-    (supported : k ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
-      .str .anonymous "semiOutParam", ConLeche.eagerReduceName]) :
-    ∃ (w : Point) (Γ : Context) (h : Admitted Γ),
-      let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
-      h.declarations = [alias,w] ∧ w.index = 0 ∧ w.name = k ∧ w.universes = 1 ∧
-      canonical h.declarations 0 = some k ∧ Γ.1.eagerReduce 0 = decide (k = ConLeche.eagerReduceName) ∧
-      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
-      ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := by sorry
+/-- After canonical Eq, a user enumeration `Choice` with constructors `left` and `right`. Both rules of
+its translated recursor are read by `iotaEqOf`; its history has a model; and in every model the two
+constructors differ and `Choice.rec (fun _ => Choice) right left` sends each constructor to the
+minor of its rule. -/
+theorem recursorWitness (V : Type _) [ConLeche.SetTheory V] :
+    let name : ConLeche.Name := .str .anonymous "Choice"
+    let ch : ConLeche.Expr := .const name []
+    let lf : ConLeche.Expr := .const (name.str "left") []
+    let rt : ConLeche.Expr := .const (name.str "right") []
+    let recExpr : ConLeche.Expr := .const (name.str "rec") [.succ .zero]
+    let call (major : ConLeche.Expr) : ConLeche.Expr := .app (.app (.app (.app recExpr (.lam ch ch)) rt) lf) major
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (eqB choiceB : Families.Block),
+      h.declarations = [.family choiceB,.family eqB] ∧
+      let C (c : ConLeche.ConstantInfo) := c ∈ ConLeche.constantsOf (translate h.declarations)
+      ConLeche.DeclaresEq C ∧
+      (∃ caps, C (.indInfo ⟨name,[],.sort (.succ .zero)⟩ caps)) ∧
+      C (.ctorInfo ⟨name.str "left",[],ch⟩ 0 0 name) ∧
+      C (.ctorInfo ⟨name.str "right",[],ch⟩ 0 0 name) ∧
+      (∃ type k rules, rules.length = 2 ∧
+        C (.recInfo ⟨name.str "rec",[.num .anonymous 0],type⟩ 3 3 k rules) ∧
+        ∀ i rl, rules[i]? = some rl →
+          ∃ e, ConLeche.iotaEqOf ⟨name.str "rec",[.num .anonymous 0],type⟩ 3 3 i rl = some e) ∧
+      (∃ model, ConLeche.IsModel V model C) ∧
+      ∀ model, ConLeche.IsModel V model C →
+        ∀ φ, ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ lf ≠
+              ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ rt ∧
+            ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ (call lf) =
+              ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ rt ∧
+            ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ (call rt) =
+              ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ lf := by sorry
 
 end VLean.TermAdmission
