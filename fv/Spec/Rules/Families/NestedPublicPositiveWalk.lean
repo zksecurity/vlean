@@ -50,6 +50,7 @@ inductive WalkAt (source : Environment) (stage : Context) (ps : List ConLeche.Na
           (if e.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) then w else e))
   | pi {n m : Nat} {act : List NestKey} {prog : List NestHole} {dep kb : Nat}
       {e a b : ConLeche.Expr} {k : NestFieldKind} {nb : ConLeche.Expr}
+      (literal : e = .forallE a b)
       (hw : HeadNormalAt stage ps e (.forallE a b))
       (hocc : (ConLeche.Expr.forallE a b).nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = true)
       (ha : a.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false)
@@ -81,6 +82,7 @@ inductive WalkAt (source : Environment) (stage : Context) (ps : List ConLeche.Na
       {e w : ConLeche.Expr} {c : ConLeche.Name} {us : List ConLeche.Level}
       {L : List (ConLeche.ConstantVal × Nat)} {nPc nI : Nat} {cty : ConLeche.Expr}
       {grp : List (ConLeche.Name × ConLeche.Expr)}
+      (literal : e.getAppFn = .const c us)
       (hw : HeadNormalAt stage ps e w)
       (hocc : w.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = true)
       (hfn : w.getAppFn = .const c us) (hnm : ctx.names.contains c = false)
