@@ -332,4 +332,139 @@ theorem reachesOfNat : Admits prior context := by
 theorem ofNatMatched : Reserved.blockMatches (canonical NatAddWitness.natPrior) block = true := by decide
 theorem ofNatCanonical : canonical prior 28 = some key := by decide
 
+/-! The two literal instance helpers at slots 31 and 32. -/
+
+structure Slots (G : Context) : Prop where
+  nat : NatSlots G
+  data : G.2.indData 28 2 0 1 0
+  parent : G.2.ctorOf 29 28 0
+  fields : G.2.ctorData 29 2 1 0
+  universes : G.2.universeCount 28 = 1
+  former : G.1.constType 28 1 formerType 0
+  ctor : G.1.constType 29 1 ctorType 0
+
+theorem publishedSlots {G : Context} (nat : NatSlots G) : Slots (published roles G block) :=
+  ⟨nat.published roles block,.inr ⟨member,.head _,rfl,rfl,rfl,rfl,rfl⟩,
+    .inr ⟨member,.head _,ctor,rfl,rfl,rfl⟩,.inr ⟨member,.head _,ctor,.head _,rfl,rfl,rfl⟩,rfl,
+    publishedType roles G block.entries fe (.head _),publishedType roles G block.entries ce (.tail _ (.head _))⟩
+
+private def fieldTy (w : Level) : Expr := .pi (apps (F w) [.bvar 1,.bvar 0]) (.bvar 2)
+
+def projType : Expr := .pi (.sort (S u)) (.pi N (fieldTy u))
+def projValue : Expr := .lam (.sort (S u)) (.lam N (.lam (apps (F u) [.bvar 1,.bvar 0]) (.proj 28 0 (.bvar 0))))
+def projName : ConLeche.Name := key.str "ofNat"
+def projPoint : Point := ⟨31,projName,1,projType,.definition projValue⟩
+
+private def instType : Expr := .pi N (apps (F .zero) [N,.bvar 0])
+private def instValue : Expr := .lam N (apps (C .zero) [N,.bvar 0,.bvar 0])
+private def instName : ConLeche.Name := .str .anonymous "instOfNatNat"
+def instPoint : Point := ⟨32,instName,0,instType,.definition instValue⟩
+
+private theorem typeProjection {G : Context} (s : Slots G) :
+    Core.Check G.1 G.2 (.proj 28 0 (.fvar 2 (atAN u))) (A u) := by
+  let major := Expr.fvar 2 (atAN u)
+  have f : Core.Infer G.1 G.2 (F u) (formerAt u) :=
+    baseFull (.infer_const _ _ 0 _ _ _ rfl s.former (instF u) ⟨rfl,rfl⟩)
+  have a := appInfer (Γ := G) (x := A u) (A := .sort (S u)) (B := .pi N (.sort (S u))) f
+    rfl (by decide) ⟨rfl,rfl⟩
+  have n : Core.Infer G.1 G.2 (atAN u) (.sort (S u)) :=
+    appInfer (Γ := G) (x := num) (A := N) (B := .sort (S u)) a rfl (by decide) ⟨rfl,rfl⟩
+  refine Recursive.deriveFull (.core (.check_proj _ _ _ _ ?_ ⟨rfl,rfl⟩))
+  refine ⟨atAN u,atAN u,ctorType,ctorAt u,29,1,0,0,[u],[A u,num],[],[],s.universes.symm,by decide,
+    s.parent,IotaWitness.spine 28 [u] [A u,num],rfl,instC u,
+    baseFull (.check_fvar _ _ ⟨rfl,rfl⟩),.inl rfl,s.data,s.fields,s.ctor,?_,
+    rfl,formerType,0,2,S u,s.former,.inl ⟨.pi_tail_step _ _ _ _ (.pi_tail_step _ _ _ _ (.pi_tail_nil _)),rfl⟩⟩
+  apply ProjectionRows.Result.proj_result_data (A u) (atAN u)
+  · exact ⟨_,S u,n,.inl rfl,rfl⟩
+  · refine .proj_cursor_param [A u] num N _ _ ?_ (by decide)
+      (plugCorrect [num] rfl (.pi (A u) (apps (F u) [A u,.bvar 1])) 0 (by decide))
+    exact .proj_cursor_param [] (A u) (.sort (S u)) _ _ .proj_cursor_nil (by decide)
+      (plugCorrect [A u] rfl _ 0 (by decide))
+
+local macro "ofNatLamScope" : tactic => `(tactic|
+  simp [Example.agrees,Example.bind,N,A,F,atAN,num,apps,Expr.lbr])
+
+private theorem projFormed {G : Context} (s : Slots G) : ∃ w, HasSort G projType w := by
+  have field := piAt (Γ := G) (d := 2) (typeAtAN s.former u) (localA u)
+    (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have numeric := piAt (Γ := G) (d := 1) (checkN s.nat) field (by familyImaxFact)
+    (by decide) (by decide) rfl rfl
+  exact ⟨_,_,piAt (Γ := G) (d := 0) (A := .sort (S u)) (baseFull (.check_sort _ ⟨rfl,rfl⟩))
+    numeric (by familyImaxFact) (by decide) (by decide) rfl rfl,.inl rfl⟩
+
+private theorem projChecked {G : Context} (s : Slots G) : Core.Check G.1 G.2 projValue projType := by
+  open EqualityElimination in
+  have body := lamCheck (Γ := G) (D := atAN u) (d := 2) (b := .proj 28 0 (.bvar 0)) (T := A u)
+    (typeAtAN s.former u) (typeProjection s) (by decide) ⟨rfl,rfl⟩ (by ofNatLamScope) (by decide)
+  open EqualityElimination in
+  have numeric := lamCheck (Γ := G) (D := N) (d := 1)
+    (b := .lam (apps (F u) [A u,.bvar 0]) (.proj 28 0 (.bvar 0))) (T := .pi (atAN u) (A u))
+    (checkN s.nat) body (by decide) ⟨rfl,rfl⟩ (by ofNatLamScope) (by decide)
+  exact EqualityElimination.lamCheck (Γ := G) (D := .sort (S u)) (d := 0)
+    (b := .lam N (.lam (apps (F u) [.bvar 1,.bvar 0]) (.proj 28 0 (.bvar 0))))
+    (T := .pi N (.pi (apps (F u) [A u,.bvar 0]) (A u)))
+    (baseFull (.check_sort _ ⟨rfl,rfl⟩)) numeric
+    (by decide) ⟨rfl,rfl⟩ (by ofNatLamScope) (by decide)
+
+private def atNat (t : Expr) : Expr := apps (F .zero) [N,t]
+
+private theorem instFormed {G : Context} (s : Slots G) : ∃ w, HasSort G instType w := by
+  have a := appCheck (Γ := G) (A := .sort L) (B := .pi N (.sort L)) (typeF s.former .zero)
+    (checkN s.nat) rfl (by decide) ⟨rfl,rfl⟩
+  have n : Core.Check G.1 G.2 (atNat (.fvar 0 N)) (.sort L) :=
+    appCheck (Γ := G) (A := N) (B := .sort L) a (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl (by decide) ⟨rfl,rfl⟩
+  exact ⟨_,_,piCheck (Γ := G) (A := N) (B := atNat (.bvar 0)) (checkN s.nat) n (by familyImaxFact) rfl,.inl rfl⟩
+
+private theorem instChecked {G : Context} (s : Slots G) : Core.Check G.1 G.2 instValue instType := by
+  have c : Core.Check G.1 G.2 (C .zero) (ctorAt .zero) :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.ctor (instC .zero) ⟨rfl,rfl⟩)
+  have f := appCheck (Γ := G) (A := .sort L) (B := .pi N (.pi (.bvar 1) (apps (F .zero) [.bvar 2,.bvar 1]))) c
+    (checkN s.nat) rfl (by decide) ⟨rfl,rfl⟩
+  have h : Core.Check G.1 G.2 (.fvar 0 N) N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have g := appCheck (Γ := G) (A := N) (B := .pi N (atNat (.bvar 1))) f h rfl (by decide) ⟨rfl,rfl⟩
+  have payload := appCheck (Γ := G) (A := N) (B := atNat (.fvar 0 N)) g h rfl (by decide) ⟨rfl,rfl⟩
+  exact EqualityElimination.lamCheck (Γ := G) (D := N) (d := 0)
+    (b := apps (C .zero) [N,.bvar 0,.bvar 0]) (T := atNat (.fvar 0 N)) (checkN s.nat) payload (by decide) ⟨rfl,rfl⟩ (by simp [Example.agrees,atNat,N,F,apps]) (by decide)
+
+theorem projStep {G : Context} {auth : Point → Prop} (s : Slots G) (fresh : Fresh G 31)
+    (matched : auth projPoint) : PointStep auth G projPoint (publishPoint G projPoint) := by
+  obtain ⟨w,formed⟩ := projFormed s
+  refine .admit fresh matched ⟨rfl,rfl,by decide⟩ w formed ?_ (fun _ h => nomatch h)
+  intro body h
+  obtain rfl := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by decide⟩,projType,projChecked s,.inl rfl⟩
+
+theorem instStep {G : Context} {auth : Point → Prop} (s : Slots G) (fresh : Fresh G 32)
+    (matched : auth instPoint) : PointStep auth G instPoint (publishPoint G instPoint) := by
+  obtain ⟨w,formed⟩ := instFormed s
+  refine .admit fresh matched ⟨rfl,rfl,by decide⟩ w formed ?_ (fun _ h => nomatch h)
+  intro body h
+  obtain rfl := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by decide⟩,instType,instChecked s,.inl rfl⟩
+
+theorem Slots.point {G : Context} (s : Slots G) {p : Point} (off : p.index ≠ 28) :
+    Slots (publishPoint G p) := by
+  refine ⟨s.nat.point p,s.data,s.parent,s.fields,?_,.inl s.former,.inl s.ctor⟩
+  change (if 28 = p.index then p.universes else G.2.universeCount 28) = 1
+  rw [if_neg (Ne.symm off),s.universes]
+
+abbrev projPrior := Declaration.point projPoint :: prior
+abbrev projContext := publishPoint context projPoint
+abbrev instPrior := Declaration.point instPoint :: projPrior
+abbrev instContext := publishPoint projContext instPoint
+
+theorem reachesProj : Admits projPrior projContext :=
+  .point reachesOfNat (NatAddWitness.freshName (by decide)) (projStep (publishedSlots _ NatAddWitnessCases.natSlotsBefore)
+    (NatAddWitness.freshIndex reachesOfNat (by decide))
+    (fun h => ((by decide : projName ∉ Reserved.protectedNames) h).elim))
+
+theorem reachesInst : Admits instPrior instContext :=
+  .point reachesProj (NatAddWitness.freshName (by decide))
+    (instStep ((publishedSlots _ NatAddWitnessCases.natSlotsBefore).point (by decide))
+      (NatAddWitness.freshIndex reachesProj (by decide))
+      (fun h => ((by decide : instName ∉ Reserved.protectedNames) h).elim))
+
+theorem projMatched : Reserved.pointMatches (canonical prior) projPoint = true := by decide
+theorem instMatched : Reserved.pointMatches (canonical projPrior) instPoint = true := by decide
+
 end VLean.TermAdmission.NatWitnessOfNat
