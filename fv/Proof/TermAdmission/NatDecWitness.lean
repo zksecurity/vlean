@@ -223,4 +223,84 @@ theorem thmStep {auth : Point → Prop} (s : LeSlots bl G) (witness : G.1.constT
   refine ⟨⟨rfl,rfl,by simp [exprLpb]⟩,thmType bl,?_,.inl rfl⟩
   exact constAt witness rfl (by simp [thmType,Refl,bleApp,leApp,apps,exprLpb,lpb,Core.Families.Example.Natural.N]) rfl
 
+
+/-! ## `Nat.decLe` at slot 177 -/
+
+private def Dec : Expr := .const 162 []
+private def Intro : Expr := .const 163 []
+
+/-- What `Nat.decLe` reads besides the order slots. -/
+structure DecSlots (bl : Nat) (G : Context) : Prop where
+  le : LeSlots bl G
+  decF : G.1.constType 162 0 DecidableClass.formerType 0
+  decC : G.1.constType 163 0 DecidableClass.ctorType 0
+  proof : G.1.constType 176 0 (thmType bl) 0
+
+def decLeType : Expr := .pi N (.pi N (.app Dec (leApp (.bvar 1) (.bvar 0))))
+def decLeValue (bl : Nat) : Expr :=
+  .lam N (.lam N (apps Intro [leApp (.bvar 1) (.bvar 0),bleApp bl (.bvar 1) (.bvar 0),
+    apps (.const 176 []) [.bvar 1,.bvar 0]]))
+def decLeName : ConLeche.Name := ConLeche.natName.str "decLe"
+def decLePoint (bl : Nat) : Point := ⟨177,decLeName,0,decLeType,.definition (decLeValue bl)⟩
+
+private theorem typeDec (s : DecSlots bl G) {p : Expr} (cp : Core.Check G.1 G.2 p Pr) (lp : p.lbr = 0) :
+    Core.Check G.1 G.2 (.app Dec p) (.sort (.succ .zero)) :=
+  appCheck (Γ := G) (A := Pr) (B := .sort (.succ .zero)) (constAt s.decF rfl rfl rfl) cp lp (by decide) ⟨by simp [Expr.lbr,Dec,lp],rfl⟩
+
+private theorem formedDecLe (s : DecSlots bl G) : HasSort G decLeType L := by
+  have c0 : Core.Check G.1 G.2 (Expr.fvar 0 N) N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have c1 : Core.Check G.1 G.2 (Expr.fvar 1 N) N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have body := typeDec s (typeLe s.le c0 c1 rfl rfl) (by simp [leApp,apps,Expr.lbr,Core.Families.Example.Natural.N])
+  have i1 := piAt (Γ := G) (d := 1) (A := N) (B := .app Dec (leApp (.fvar 0 N) (.fvar 1 N))) (typeN s.le) body
+    (.limax_same _) (by simp [Expr.fvb,Example.bind,Dec,leApp,apps,N]) (by simp [Expr.lbr,Example.bind,Dec,leApp,apps,N])
+    (by simp [Example.plug,Example.bind,Dec,leApp,apps,N]) (by simp [Expr.lbr,Example.bind,Dec,leApp,apps,N])
+  exact ⟨_,piAt (Γ := G) (d := 0) (A := N) (typeN s.le) i1 (.limax_same _)
+    (by simp [Expr.fvb,Example.bind,Dec,leApp,apps,N]) (by simp [Expr.lbr,Example.bind,Dec,leApp,apps,N])
+    (by simp [Example.plug,Example.bind,Dec,leApp,apps,N]) (by simp [Expr.lbr,Example.bind,Dec,leApp,apps,N]),.inl rfl⟩
+
+
+private theorem checkedDecLe (s : DecSlots bl G) : Core.Check G.1 G.2 (decLeValue bl) decLeType := by
+  let x0 := Expr.fvar 0 N
+  let y1 := Expr.fvar 1 N
+  have c0 : Core.Check G.1 G.2 x0 N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have c1 : Core.Check G.1 G.2 y1 N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have lp : (leApp x0 y1).lbr = 0 := by simp [leApp,apps,Expr.lbr,x0,y1,Core.Families.Example.Natural.N]
+  have lb : (bleApp bl x0 y1).lbr = 0 := by simp [bleApp,apps,Expr.lbr,x0,y1,Core.Families.Example.Natural.N]
+  have i0 : Core.Check G.1 G.2 Intro DecidableClass.ctorType := constAt s.decC rfl rfl rfl
+  have i1 := appCheck (Γ := G) (A := Pr) (B := .pi Bl (.pi (Refl (.bvar 0) (.bvar 1)) (.app Dec (.bvar 2)))) i0
+    (typeLe s.le c0 c1 rfl rfl) lp (by decide) ⟨by simp [Expr.lbr,lp,Intro],rfl⟩
+  have i2 := appCheck (Γ := G) (A := Bl) (B := .pi (Refl (.bvar 0) (leApp x0 y1)) (.app Dec (leApp x0 y1))) i1
+    (typeBle s.le c0 c1 rfl rfl) lb (by simp [Expr.lbr,Refl,Dec,leApp,apps,x0,y1,Core.Families.Example.Natural.N])
+    ⟨by simp [Expr.lbr,lp,lb,Intro],rfl⟩
+  have pr : Core.Check G.1 G.2 (apps (.const 176 []) [x0,y1]) (Refl (bleApp bl x0 y1) (leApp x0 y1)) := by
+    have p1 := appCheck (Γ := G) (A := N) (B := .pi N (Refl (bleApp bl (.bvar 1) (.bvar 0)) (leApp (.bvar 1) (.bvar 0))))
+      (constAt s.proof rfl (by simp [thmType,Refl,bleApp,leApp,apps,exprLpb,lpb,Core.Families.Example.Natural.N]) rfl) c0 rfl
+      (by simp [Expr.lbr,Refl,bleApp,leApp,apps,Core.Families.Example.Natural.N]) ⟨by simp [Expr.lbr,x0],rfl⟩
+    exact appCheck (Γ := G) (A := N) (B := Refl (bleApp bl x0 (.bvar 0)) (leApp x0 (.bvar 0))) p1 c1 rfl
+      (by simp [Expr.lbr,Refl,bleApp,leApp,apps,x0,Core.Families.Example.Natural.N]) ⟨by simp [Expr.lbr,x0,y1],rfl⟩
+  have i3 := appCheck (Γ := G) (A := Refl (bleApp bl x0 y1) (leApp x0 y1)) (B := .app Dec (leApp x0 y1)) i2 pr
+    (by simp [Expr.lbr,Refl,bleApp,leApp,apps,x0,y1,Core.Families.Example.Natural.N])
+    (by simp [Expr.lbr,Dec,leApp,apps,x0,y1,Core.Families.Example.Natural.N])
+    ⟨by simp [Expr.lbr,Refl,bleApp,leApp,apps,x0,y1,Dec,Intro,Core.Families.Example.Natural.N],rfl⟩
+  open EqualityElimination in
+  have l1 := lamCheck (Γ := G) (D := N) (b := apps Intro [leApp x0 (.bvar 0),bleApp bl x0 (.bvar 0),apps (.const 176 []) [x0,.bvar 0]])
+    (T := .app Dec (leApp x0 y1)) (d := 1) (l := L) (typeN s.le) i3
+    (by simp [Expr.fvb,leApp,bleApp,apps,Intro,N,x0,y1,Core.Families.Example.Natural.N]) ⟨by simp [Expr.lbr,leApp,bleApp,apps,Intro,N,x0,Core.Families.Example.Natural.N],rfl⟩
+    (by simp [agrees,Example.bind,Dec,leApp,apps,N,x0,y1]) (by decide)
+  exact lamCheck (Γ := G) (D := N)
+    (b := .lam N (apps Intro [leApp (.bvar 1) (.bvar 0),bleApp bl (.bvar 1) (.bvar 0),apps (.const 176 []) [.bvar 1,.bvar 0]]))
+    (T := .pi N (.app Dec (leApp x0 (.bvar 0)))) (d := 0) (l := L) (typeN s.le) l1
+    (by simp [Expr.fvb,leApp,bleApp,apps,Intro,N,x0,Core.Families.Example.Natural.N]) ⟨by simp [Expr.lbr,leApp,bleApp,apps,Intro,N,Core.Families.Example.Natural.N],by simp [Expr.lbr,Dec,leApp,apps,N,x0,Example.bind,Core.Families.Example.Natural.N]⟩
+    (by simp [agrees,Example.bind,Dec,leApp,apps,N,x0]) (by decide)
+
+
+theorem decLeStep {auth : Point → Prop} (s : DecSlots bl G) (fresh : Fresh G 177) (matched : auth (decLePoint bl)) :
+    PointStep auth G (decLePoint bl) (publishPoint G (decLePoint bl)) := by
+  refine .admit fresh matched ⟨rfl,rfl,by simp [decLePoint,decLeType,Dec,leApp,apps,exprLpb,lpb,Core.Families.Example.Natural.N]⟩
+    L (formedDecLe s) ?_ (fun _ h => nomatch h)
+  intro v h
+  obtain rfl := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by simp [decLePoint,decLeValue,Dec,Intro,leApp,bleApp,apps,exprLpb,lpb,Core.Families.Example.Natural.N]⟩,
+    decLeType,checkedDecLe s,.inl rfl⟩
+
 end VLean.TermAdmission.NatDec
