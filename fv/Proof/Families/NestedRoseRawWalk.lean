@@ -238,7 +238,7 @@ theorem node_cond : (((List.range rnode.2).any fun i => [rk].getD i .ordinary !=
   cbv
 
 theorem node_a : ctorsP rcfg 10 1024 [] [] (rcfg.ctx.hiAt 0) (rshape.lps.map .param) [] rshape.memberNames rholes
-    [rnode] = some (rootRow :: (((rN_a ++ rK_a) ++ []) ++ [])) := by
+    [rnode] = some (((rN_a ++ rK_a) ++ []) ++ rootRow :: []) := by
   have h := ctorsP_one_g rcfg 10 8 1024 (by decide) [] [] (rcfg.ctx.hiAt 0) (rshape.lps.map .param) []
     rshape.memberNames rholes rnode.1 rnode.2 _ _ [rk] [rdom] rrose ((rN_a ++ rK_a) ++ [])
     node_nodup node_crest node_infer tele_a node_cond
@@ -274,11 +274,11 @@ theorem root_cond : rop.1 = [] ∧ ConLeche.nestHoles rcfg.ctx = some rholes ∧
   refine ⟨by cbv, holes_eq, by cbv, by cbv⟩
 
 @[irreducible] def rrootRows : List ConLeche.NestCtorNf :=
-  ((rootRow :: (((rN_a ++ rK_a) ++ []) ++ [])) ++ []) ++ ((((rN_b ++ rK_b) ++ []) ++ []) ++ [])
+  ((((rN_a ++ rK_a) ++ []) ++ rootRow :: []) ++ []) ++ ((((rN_b ++ rK_b) ++ []) ++ []) ++ [])
 
 theorem root_h4 : collect (fun cs => ctorsP rcfg 10 (nselOf rshape [] rholes cs) [] [] (rcfg.ctx.hiAt 0)
     (rshape.lps.map .param) [] rshape.memberNames rholes cs) rshape.memberCtors =
-    some ((rootRow :: (((rN_a ++ rK_a) ++ []) ++ [])) ++ []) := by
+    some ((((rN_a ++ rK_a) ++ []) ++ rootRow :: []) ++ []) := by
   rw [mc, collect_single, node_n]
   simp only [node_a]
   rfl

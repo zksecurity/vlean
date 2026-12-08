@@ -83,10 +83,10 @@ theorem ctorsP_one (g n : Nat) (act : List NestKey) (prog : List NestHole) (hi :
                 ConLeche.nestResHead cur = true ∧
                 (cur.getAppArgs.all fun x => !x.nestOcc C.ctx.names C.ctx.nP hi) = true)) :
     ctorsP C (g + 2) n act prog hi us ds names holes [(cv, nF)] =
-      some (ConLeche.nestCtorNf C.ctx prog hi us ds cv nds cur :: (r1 ++ [])) := by
+      some (r1 ++ ConLeche.nestCtorNf C.ctx prog hi us ds cv nds cur :: []) := by
   simp only [ctorsP, h0, h1, h2, h3, ↓reduceIte]
   obtain ⟨a, b, c⟩ := h4
-  simp only [a, b, c, and_self, ↓reduceIte, List.append_nil]
+  simp only [a, b, c, and_self, ↓reduceIte]
 
 /-! ## The same steps over a gas given as a numeral -/
 
@@ -115,7 +115,7 @@ theorem ctorsP_one_g (G g n : Nat) (hG : G = g + 2) (act : List NestKey) (prog :
                 ConLeche.nestResHead cur = true ∧
                 (cur.getAppArgs.all fun x => !x.nestOcc C.ctx.names C.ctx.nP hi) = true)) :
     ctorsP C G n act prog hi us ds names holes [(cv, nF)] =
-      some (ConLeche.nestCtorNf C.ctx prog hi us ds cv nds cur :: (r1 ++ [])) := by
+      some (r1 ++ ConLeche.nestCtorNf C.ctx prog hi us ds cv nds cur :: []) := by
   subst hG; exact ctorsP_one C g n act prog hi us ds names holes cv nF crest u ks nds cur r1 h0 h1 h2 h3 h4
 
 theorem fieldP_cont_g (G g N n : Nat) (hG : G = g + 1) (hN : N = n + 1) (act : List NestKey)
