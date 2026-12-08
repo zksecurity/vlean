@@ -50,8 +50,10 @@ def ctorStage (before : Context) (p : PublicBlock) (roles : Roles) : Context :=
 def ruleStage (before : Context) (p : PublicBlock) (roles : Roles) : Context :=
   p.staged before roles
 
-/-- Only families are constant heads of literal field types. A type fact is
-required as well as the fixed `isInd` column: unstaged slots supply no head. -/
+/-- Constant heads of literal field types are families, or axiom and opaque constants. A type fact is
+required as well as the fixed `isInd` or `kind` column: unstaged slots supply no head. An axiom or opaque
+slot is a stuck head (no unfolding, no recursor, no `Nat` operation); `RigidTerm` and apartness do not
+read it. -/
 inductive Inert (stage : Context) : Expr → Prop where
   | sort (u : Level) : Inert stage (.sort u)
   | pi (a b : Expr) : Inert stage (.pi a b)
@@ -62,5 +64,11 @@ inductive Inert (stage : Context) : Expr → Prop where
       (spine : Spine e (.const i us) args)
       (typed : stage.1.constType i arity template provider)
       (inductiveSlot : stage.2.isInd i = true) : Inert stage e
+  | constant (e : Expr) (i arity provider : Nat) (us : List Level) (args : List Expr) (template : Expr)
+      (spine : Spine e (.const i us) args)
+      (typed : stage.1.constType i arity template provider)
+      (stuck : stage.1.kind i = .axiomSlot ∨ stage.1.kind i = .opaqueSlot)
+      (noEliminator : stage.1.eliminator i = false)
+      (noNatOp : stage.1.natOpClass i = 0) : Inert stage e
 
 end VLean.Core.Families.Nested.PublicCheck
