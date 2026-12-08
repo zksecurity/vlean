@@ -29,11 +29,13 @@ either. A witness admits the empty `False` family and its generated recursor,
 then admits a theorem and a definition. Both records appear in the
 translated history.
 
-Coverage includes ordinary points, four protected definitions, unprotected
+Coverage includes ordinary points, five protected definitions, unprotected
 single-member and mutual families, canonical Eq, Bool, Nat and List, the four
 quotient declarations and canonical `Quot.sound`. It also covers the six
 structural Nat definitions `Nat.add`, `Nat.sub`, `Nat.mul`, `Nat.pow`,
-`Nat.beq` and `Nat.ble`, plus `Nat.shiftLeft`. It excludes nested admission,
+`Nat.beq` and `Nat.ble`, plus `Nat.shiftLeft`. It includes public nested
+certificates with unprotected names and authenticated `autoParam` over a
+preceding nested `Lean.Syntax.missing` witness. The base theorem excludes
 the protected String and Char declarations, and the seven additional
 certificate-backed Nat definitions. The shifts are compiled structurally
 in the reference export but use con-leche's certificate path.
@@ -46,8 +48,9 @@ theorems also apply to admitted histories containing `String`,
 rules. The string challenge witnesses the exact `Char` and `Char.ofNat`
 declarations. A history containing the exact `String` and `String.ofList`
 then checks, infers, expands and compares the Unicode literal `"λ"`.
-Only `autoParam` remains outside the union of reserved-declaration coverage.
-Nested admission is still out of semantic coverage. Raw admission includes nested blocks, and a separate challenge witnesses the public Rose block and an auxiliary iota step. See the [nested rule map and experiments](experiments/nested-class-agreement/NestedRuleAudit.md).
+All three coverage predicates include authenticated `autoParam` and the public
+nested replacement rule. A separate challenge witnesses Rose after UserList
+and an auxiliary iota step. See the [nested rule map and experiments](experiments/nested-class-agreement/NestedRuleAudit.md).
 
 The two extensions each require a closed, decidable statement that
 con-leche's checker accepts the corresponding generated prelude.

@@ -27,15 +27,15 @@ An axiom with that name still requires a choice even though its record is
 omitted. A definition whose value mentions any constant with that name is
 read only at its type, as are theorems and opaque declarations.
 
-Coverage includes ordinary points, the four supported protected definitions
-optParam, outParam, semiOutParam and eagerReduce, and canonical Quot.sound.
+Coverage includes ordinary points, the five supported protected definitions
+optParam, outParam, semiOutParam, eagerReduce and autoParam, and canonical Quot.sound.
 It includes authenticated
 Eq, Bool, Nat and List, the four quotient steps, and families without protected entries,
 including the indexed, empty, direct, direct recursive and general recursive
 single-member cases and mutual blocks. Mutual admission is witnessed in
 FamilySoundness.mutualCertificateWitness. The nested arm uses the positive public
-certificate in NestedPublicRelaxedCertificate.lean; it is not yet included in
-Covered. The private compile/check/restore audit is outside Spec. For a general recursive family the model
+certificate in NestedPublicRelaxedCertificate.lean and requires unprotected
+declared names. It is included in Covered under the planned replacement rule. The private compile/check/restore audit is outside Spec. For a general recursive family the model
 gives sets at the indices, closed under constructors. Recursor equations
 are read by con-leche through Eq; without a canonical Eq declaration the
 conclusion does not pin the interpretation of that name. It does not assert
@@ -51,8 +51,8 @@ their literal result rows and primitive delta fallbacks. The other seven
 certificate-backed Nat definitions and the protected String and Char
 declarations are outside this statement. The separate arithmetic and
 string certificate challenges cover those cases under their explicit
-acceptance hypotheses and witness their admitted operations. Neither
-extends coverage to autoParam.
+acceptance hypotheses and witness their admitted operations. All three
+coverage predicates include authenticated autoParam and public nested blocks.
 Core rule soundness is proof-internal.
 
 familyWitness reaches a block from empty and reads both equations.
@@ -128,8 +128,9 @@ axiom-set checks are outside the term-level abstraction.
 The term rules mirror rule.rs, rule/{family,inductive,quotient}.rs and
 store.rs::slot_air in crates/vlean-circuit by inspection at
 e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845, without a differential CI check.
-The nested mirror instead uses rule/nested.rs and rule/nested/*.rs at
-0e63d942, pinned with its shared rule sources by nested-rule-sources.json.
+The retired nested mirror uses rule/nested.rs and rule/nested/*.rs at
+0e63d942. Those pins and shared rule sources in nested-rule-sources.json now
+serve only to trigger re-inspection of the proof-side private-pipeline audit.
 crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
 verify.py compares the explicit point records and family identities against
 tests/lean/*.ndjson, checks Eq, Nat and Quot.sound against con-leche's kernel pins, and
@@ -148,7 +149,9 @@ address pins (vlean-circuit/src/store.rs:513–526 and
 vlean-hash/src/lib.rs:384–404). General recursive admission checks its
 recursor and assigns the listNil and listCons roles.
 Char and String require authenticated dependencies and remain outside Covered.
-AutoParam refers to Lean.Syntax and is not one of the four point records.
+AutoParam is authenticated separately over exactly the preceding nested
+blocks: its identity body and a nullary Lean.Syntax.missing inhabitant must
+match. It is not one of the four ordinary point records.
 -/
 import Spec.TermAdmission.Coverage
 import Spec.TermAdmission.PublicAxioms

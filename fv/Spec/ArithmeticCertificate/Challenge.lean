@@ -1,4 +1,10 @@
 /-
+The nested arm is the planned replacement of circuit admission. Rust at the
+pinned revision still implements the private pipeline. Its pins trigger
+re-inspection of proof-side audit material, not a mirror check for this rule.
+The nested part of this theorem says nothing about circuit acceptance until
+the replacement is implemented.
+
 The term-admission soundness theorem extends to all fourteen protected Nat
 operations, including the seven previously outside Covered. The existing
 soundness and soundnessStandard statements for Covered are unchanged, so

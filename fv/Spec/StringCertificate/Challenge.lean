@@ -1,4 +1,10 @@
 /-
+The nested arm is the planned replacement of circuit admission. Rust at the
+pinned revision still implements the private pipeline. Its pins trigger
+re-inspection of proof-side audit material, not a mirror check for this rule.
+The nested part of this theorem says nothing about circuit acceptance until
+the replacement is implemented.
+
 Term-admission soundness includes the authenticated String and Char blocks
 and String.ofList and Char.ofNat, so the string literal rules can read
 the actual pinned library declarations. The existing arithmetic and
