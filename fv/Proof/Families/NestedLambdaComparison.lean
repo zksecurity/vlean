@@ -164,7 +164,7 @@ end
 /-! ## The `λ` telescope -/
 
 section Tele
-variable (Dom Rb Rt : Cmp) (Ty : Typing) (env : Env)
+variable (Dom Rb Rt : Cmp) (Ty : VLean.FamilySoundness.NestedInferredStages.Typing) (env : Env)
 
 /-- **The finite derivation of the checker's `λ` telescope loop** (`defeqBinders` with `lam = true`):
 `n` levels are peeled, each with its domains related syntactically or by `Dom` (the first opened
