@@ -327,6 +327,29 @@ theorem minorChecked (s : Slots G) : Core.Check G.1 G.2 (minorE op) minorInferT 
     (T := .pi N (Example.bind 2 0 (.pi (ihTy xl yl) (Example.bind 3 0 N)))) (checkN s.base.fix.pairs.nat) l2 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,xl,yl,ihl,hxl,ihTy,pairs,pair,inv,size,N,apps,NatWitnessFixTypes.inv,NatWitnessFixTypes.order,NatWitnessPSigmaNat.fibers,NatWitnessPSigmaNat.pairs,NatWitnessPSigmaNat.pair,NatWitnessPairFix.size,NatWitnessPairFix.M,NatWitnessPairFix.pick,NatWitnessPSigmaNat.cases,Expr.fvb,Expr.lbr,branch,lets,lam,NatDec.ltApp]) (by simp [agrees,Example.bind,xl,yl,ihl,hxl,ihTy,pairs,pair,inv,size,N,apps,NatWitnessFixTypes.inv,NatWitnessFixTypes.order,NatWitnessPSigmaNat.fibers,NatWitnessPSigmaNat.pairs,NatWitnessPSigmaNat.pair,NatWitnessPairFix.size,NatWitnessPairFix.M,NatWitnessPairFix.pick,NatWitnessPSigmaNat.cases,Expr.fvb,Expr.lbr,branch,lets,lam,NatDec.ltApp]) rfl
   exact l1
 
+theorem piOfRed' {e a b : Expr} {mode : Bool} (r : Core.Red G.1 G.2 e (.pi a b)) (le : e.lbr = 0)
+    (lt : (Expr.pi a b).lbr = 0) : Core.DefEq G.1 G.2 (.pi a b) e mode :=
+  baseFull (.defeq_symm _ _ true mode
+    (baseFull (.defeq_red _ _ _ true true false r (fun h => nomatch h) (fun _ => rfl)
+      (fun _ => .shape_other _ _ [] (.spine_head _ (fun _ _ h => nomatch h)) trivial) ⟨le,lt,.inr rfl⟩))
+    ⟨lt,le,.inr rfl⟩)
+
+theorem piDefEq2 {A A' S T : Expr} {d : Nat} {mode : Bool} (dom : Core.DefEq G.1 G.2 A A' true)
+    (f1 : (Expr.pi A S).fvb ≤ d) (f2 : (Expr.pi A' T).fvb ≤ d) (b1 : S.lbr ≤ 1) (b2 : T.lbr ≤ 1)
+    (cl1 : (Expr.pi A S).lbr = 0) (cl2 : (Expr.pi A' T).lbr = 0)
+    (body : Core.DefEq G.1 G.2 (plug [.fvar d A] 0 S) (plug [.fvar d A] 0 T) true) :
+    Core.DefEq G.1 G.2 (.pi A S) (.pi A' T) mode :=
+  baseFull (.defeq_pi _ _ _ _ _ _ d true mode (fun _ => dom) f1 f2
+    (plugCorrect [.fvar d A] rfl S 0 b1) (plugCorrect [.fvar d A] rfl T 0 b2) (fun _ => body) ⟨cl1,cl2,Or.inr rfl⟩)
+
+theorem minorConv (s : Slots G) :
+    Core.DefEq G.1 G.2 minorInferT (NatWitnessPSigmaNat.minorType motive) true := by
+  apply NatAddWitnessCases.MatchOne.piDefEq (d := 1) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  refine piDefEq2 (d := 2) ?_ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) ?_
+  · exact NatWitnessPSigmaNat.toFiber s.base.fix.pairs xl rfl
+  · exact piOfRed' (e := .app motive (pair xl yl)) (a := ihTy xl yl)
+      (b := N) (Recursive.betaChainRow (k := 0) rfl rfl) (by decide) (by decide)
+
 end Typing
 
 end VLean.TermAdmission.NatWitnessBitwise
