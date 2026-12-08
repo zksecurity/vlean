@@ -130,7 +130,8 @@ private theorem instHPowLevels : LInstS instHPowType [.zero,.zero] instHPowAt :=
 private theorem hPowLevels : LInstS hPowType [.zero,.zero,.zero] hPowAt := by
   unfold hPowType NatWitnessHPow.projType hPowAt NatWitnessOutParam.outP; powLevels
 
-theorem powTyped {H : Context} (s : PowSlots H) : PowTyped H := by
+theorem powTypedAt {H : Context} (s : PowSlots H) {y : Expr} (cy : Core.Check H.1 H.2 y N) (ly : y.lbr = 0) :
+    Core.Check H.1 H.2 (powTwo y) N := by
   have natC := typeNatAt s.nat
   have cNP : Core.Check H.1 H.2 (.const instNatPowSlot []) natPowNatType := constAt s.instNatPow rfl rfl rfl
   have cIP : Core.Check H.1 H.2 (.const instPowSlot [.zero]) instPowAt :=
@@ -151,7 +152,9 @@ theorem powTyped {H : Context} (s : PowSlots H) : PowTyped H := by
   have c4 := appCheck (Γ := H) (A := .app (.app (.app (.const hPowClass [.zero,.zero,.zero]) N) N) N) c3 b3 rfl
     (by decide) ⟨rfl,rfl⟩
   have c5 := appCheck (Γ := H) (A := N) c4 s.two (by simp [Expr.lbr,apps,N]) (by decide) ⟨rfl,rfl⟩
-  exact appCheck (Γ := H) (A := N) c5 typeN0 rfl (by decide) ⟨rfl,rfl⟩
+  exact appCheck (Γ := H) (A := N) c5 cy ly (by decide) ⟨by simp [Expr.lbr,powTwo,apps,N,ly],rfl⟩
+
+theorem powTyped {H : Context} (s : PowSlots H) : PowTyped H := powTypedAt s typeN0 rfl
 
 variable (roles : Roles) (ann : Nat → Option Nat)
 
