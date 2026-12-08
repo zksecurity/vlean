@@ -2,6 +2,7 @@ import Proof.Families.NestedPublicWalkBridge
 import Proof.Families.NestedPublicGeneratorRename
 import Proof.Families.NestedLiteralRoot
 import Proof.Families.NestedLiteralSeeds
+import Proof.Families.NestedLiteralPass
 
 /-!
 Structural transport at the root of the public walk. These facts concern
@@ -166,5 +167,68 @@ theorem seedCert_rename {env env' : Env} {inert : ConLeche.Expr → Prop}
       exact hc
     | cons a rest => simpa [renameGrp, renameKey] using congrArg c head
   · simpa only [renameKey, List.foldl_map, Function.comp_def, fuel_rename] using fuel
+
+theorem formers_rename (c : Name → Name) (p : BlockShape) :
+    (renameBlockShape c p).formers = p.formers.map (renameConstantVal c id) := by
+  simp [BlockShape.formers, renameBlockShape, renameMemberShape, List.map_map, Function.comp_def]
+
+theorem memberCtors_rename (c : Name → Name) (p : BlockShape) :
+    (renameBlockShape c p).memberCtors = p.memberCtors.map (List.map (renameCtor c)) := by
+  simp [BlockShape.memberCtors, renameBlockShape, renameMemberShape, renameCtor,
+    List.map_map, Function.comp_def]
+
+theorem rootCert_rename {env env' : Env} {inert : ConLeche.Expr → Prop}
+    {P P' : NestCtorNf → Prop} (c : Name → Name) (inj : Function.Injective c)
+    (hanon : c .anonymous = .anonymous) {p : BlockShape} {params holes : List ConLeche.Expr}
+    (find : Name → Option ConstantInfo) (hquot : QuotAvoid c find)
+    (hI : InstRenamedLookups c env env') (hF : FamilyLookups c find env'.find?)
+    (hR : ConstructorsResolve find)
+    (hInert : ∀ e, inert e → VLean.Families.NestedLiteralWalk.WalkWhnf env' (renameExpr c id e))
+    (hrow : ∀ e, P e → P' (renameNf c e))
+    (h : PublicCheck.RootCert inert P env p (p.nestCtx params find) params holes) :
+    VLean.FamilySoundness.NestedLiteralPass.RootCert P' env' (renameBlockShape c p)
+      (params.map (renameExpr c id)) (holes.map (renameExpr c id)) := by
+  constructor
+  · obtain ⟨cv, body, head, opened⟩ := h.head
+    refine ⟨renameConstantVal c id cv, renameExpr c id body, ?_, ?_⟩
+    · rw [formers_rename, List.head?_map, head]
+      rfl
+    · have hp := renameExpr_openPisAtFvars c id p.nP cv.type 0
+      rw [opened] at hp
+      exact hp.symm
+  · rw [nestCtx_rename c p params find env'.find?, nestHoles_rename, h.holesRead]
+    rfl
+  · intro cs hcs ctor hc
+    rw [memberCtors_rename] at hcs
+    obtain ⟨oldcs, oldMem, rfl⟩ := List.mem_map.mp hcs
+    obtain ⟨oldctor, oldAt, rfl⟩ := List.mem_map.mp hc
+    rw [nestCtx_rename c p params find env'.find?]
+    change nestUniformOk (renameCtx c env'.find? (p.nestCtx params find))
+      (renameConstantVal c id oldctor.1) = true
+    rw [uniform_rename c inj]
+    exact h.uniform oldcs oldMem oldctor oldAt
+  · intro cs hcs
+    rw [memberCtors_rename] at hcs
+    obtain ⟨oldcs, oldMem, rfl⟩ := List.mem_map.mp hcs
+    obtain ⟨n, bound, walk⟩ := h.walk oldcs oldMem
+    refine ⟨n, ?_, ?_⟩
+    · intro ctor hc crest hcrest
+      obtain ⟨oldctor, oldAt, rfl⟩ := List.mem_map.mp hc
+      simp only [renameBlockShape_memberNames, renameBlockShape_lps, renameCtor,
+        renameConstantVal, List.map_id] at hcrest
+      rw [← renameExpr_instantiateLevelParams, crest_rename c inj] at hcrest
+      obtain ⟨oldcrest, oldRead, rfl⟩ := Option.map_eq_some_iff.mp hcrest
+      rw [fuel_rename]
+      exact bound oldctor oldAt oldcrest oldRead
+    · rw [nestCtx_rename c p params find env'.find?]
+      simpa only [renameJR, List.map_nil, renameBlockShape_lps, renameBlockShape_memberNames,
+        renameCtx_hiAt] using walk.rename c inj hanon hquot hI hF hR hInert hrow
+  · intro cs hcs ctor hc
+    rw [memberCtors_rename] at hcs
+    obtain ⟨oldcs, oldMem, rfl⟩ := List.mem_map.mp hcs
+    obtain ⟨oldctor, oldAt, rfl⟩ := List.mem_map.mp hc
+    rw [nestCtx_rename c p params find env'.find?]
+    exact rootTele_rename c inj hanon env'.find? hquot hI hF hR hInert hrow
+      (h.fields oldcs oldMem oldctor oldAt)
 
 end VLean.FamilySoundness.NestedRootRename
