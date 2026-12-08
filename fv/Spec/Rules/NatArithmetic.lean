@@ -10,7 +10,10 @@ unbounded where the circuit range-checks natural fields and the literal word cou
 All limb-helper rows are here. NatLiteral handles canonical operands. JudgmentRules
 contains their consuming rules. The internal core soundness proof uses their decoded
 arithmetic laws. Literal successor and packing use NatAdd in covered histories.
-The binary primitive reductions require declarations outside those histories.
+Binary primitive reductions and their delta fallbacks use authenticated
+definitions. The unconditional covered fragment includes the six structural
+Nat operations and shift-left. The separate arithmetic acceptance theorem
+also includes the seven remaining operations.
 -/
 set_option autoImplicit false
 

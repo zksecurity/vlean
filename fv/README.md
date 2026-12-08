@@ -36,8 +36,10 @@ include `Nat.div`, `Nat.mod`, `Nat.gcd`, `Nat.land`, `Nat.lor`, `Nat.xor`
 and `Nat.shiftRight`. The `soundnessStrings` and `soundnessStringsStandard`
 theorems also apply to admitted histories containing `String`,
 `String.ofList`, `Char` and `Char.ofNat` whose steps use the string literal
-rules. Full admitted-history witnesses for the two extensions remain open. Only `autoParam` remains outside the union of the
-reserved-declaration coverage, and nested admission is still out of scope.
+rules. Full admitted-history witnesses remain open for `Nat.gcd`,
+`Nat.land`, `Nat.lor`, `Nat.xor` and the String and Char declarations.
+Only `autoParam` remains outside the union of reserved-declaration coverage.
+Nested admission is still out of scope.
 
 The two extensions each require a closed, decidable statement that
 con-leche's checker accepts the corresponding generated prelude.
@@ -55,6 +57,12 @@ A covered history also admits `Nat.shiftLeft` and exercises its ordinary
 literal row and the zero-left row, with the latter shifting by `2^48`
 to exceed the ordinary row's two-limb limit. These witnesses do not use
 either acceptance premise.
+The arithmetic challenge separately witnesses admitted histories for
+`Nat.div`, `Nat.mod` and `Nat.shiftRight`. The first two exercise both
+ordinary and zero-divisor rows. A few object-language axioms provide the
+proofs of dependency theorems, whose pins bind their types, not their proofs.
+These are admission witnesses, not claims that the histories have only
+standard axioms.
 The List witness reads both constructor pins and exhibits a model.
 With canonical Eq and an unprotected enumeration, another witness shows
 that in every public model the constructors have distinct values and
