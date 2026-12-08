@@ -2,6 +2,7 @@
    Multiplication reads the addition slot of the division witness. -/
 import Proof.TermAdmission.NatModuloRealClasses
 import Proof.TermAdmission.NatPowWitness
+import Proof.TermAdmission.PointStepLift
 
 set_option autoImplicit false
 set_option maxRecDepth 100000
@@ -118,13 +119,14 @@ theorem reachesPowHelper : Admits powHelperPrior powHelperContext := by
   have below : NatPowHelper.BelowSuccAt mulContext :=
     ⟨NatAddGo.residualAt L L NatPowHelper.motive NatPowHelper.predecessor,rfl,
       NatAddGo.belowSuccFvar bs rs L L NatAddWitness.belowLevelOne (p := NatPowHelper.motive) rfl 1 N⟩
-  exact .point r (freshName (by decide)) (NatPowHelper.step powSlots below (freshIndex r (by decide)))
+  exact .point r (freshName (by decide))
+    (PointStep.dispatch (NatPowHelper.step powSlots below (freshIndex r (by decide))))
 
 theorem reachesPow : Admits powPrior powContext := by
   let r := reachesPowHelper
-  exact .point r (freshName (by decide)) (NatPowPoint.step (by readWitnessNat)
+  exact .point r (freshName (by decide)) (PointStep.dispatch (NatPowPoint.step (by readWitnessNat)
     (by have := brecTy; keepWitnessRead) (.inr ⟨rfl,rfl,rfl⟩)
-    (by decide) (freshIndex r (by decide)))
+    (by decide) (freshIndex r (by decide))))
 
 theorem mulPowNames : canonical powPrior 35 = some ConLeche.natMulName ∧
     canonical powPrior 44 = some ConLeche.natPowName := by decide
