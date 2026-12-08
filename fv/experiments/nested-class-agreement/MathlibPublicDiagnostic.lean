@@ -242,6 +242,7 @@ namespace Scratch
 open ConLeche
 
 structure Flags where
+  extended : Bool := false
   lvl : Bool := false    -- sorts/const levels up to Level.isEquiv
   skel : Bool := false   -- proved comparison: equality, sort levels, and Pi telescopes
   certified : Bool := false -- diagnostic trace using the concrete proved term leaves
@@ -289,6 +290,7 @@ def conv (fl : Flags) (env : Env) (d : Nat) (a b : ConLeche.Expr) : Bool :=
     match isDefEqCore .verified false env d a b with
     | .ok r => r
     | .error _ => false
+  else if fl.extended then VLean.FamilySoundness.NestedExtendedComparison.cmpExtendedB env d a b
   else if fl.certified then VLean.FamilySoundness.NestedTermCertificate.cmpB env a b
   else if fl.skel then VLean.FamilySoundness.NestedLevelCompare.skelCheck a b
   else eqX fl a b
@@ -854,7 +856,7 @@ def Scratch.termSummary (lenv : Lean.Environment) (root : Lean.Name) (extended :
       if good then typed := typed + 1
       else missing := missing ++ [s!"{label}: inferred result is not a literal sort"]
     | none =>
-      let trace := match Scratch.litTyX {certified := true, zeta := true} stage 4096 depth expression with
+      let trace := match Scratch.litTyX {certified := true, zeta := true, extended := extended} stage 4096 depth expression with
         | .error message => message
         | .ok _ => "certificate producer rejected; diagnostic trace found no typing mismatch"
       missing := missing ++ [s!"{label}: {trace}"]
@@ -905,6 +907,58 @@ def Scratch.siteSummary (lenv : Lean.Environment) (root : Lean.Name) : IO Unit :
   IO.println s!"## {root}: literal root sites {accepted}/{total}"
   for failure in failures do IO.println s!"   {failure}"
 
+structure Scratch.LeafStats where
+  inferOk : Nat := 0
+  inferTotal : Nat := 0
+  normOk : Nat := 0
+  normTotal : Nat := 0
+  sortOk : Nat := 0
+  sortTotal : Nat := 0
+  missing : List String := []
+
+abbrev Scratch.LeafM := StateT Scratch.LeafStats ConLeche.CheckM
+
+open ConLeche VLean.FamilySoundness.NestedExtendedComparison
+  VLean.FamilySoundness.NestedTermCertificate in
+def Scratch.leafOps : CheckerOps Scratch.LeafM where
+  inferType env d e := do
+    let ty ← liftM ((pureOps .verified).inferType env d e)
+    let good := termTypeExtended env 4096 d e == some ty
+    modify fun st => { st with
+      inferOk := st.inferOk + good.toNat
+      inferTotal := st.inferTotal + 1
+      missing := if good || st.missing.length ≥ 8 then st.missing
+        else st.missing ++ [s!"infer depth {d}: {Scratch.short (Scratch.showE e) 500}"] }
+    pure ty
+  whnf env d e := do
+    let nf ← liftM ((pureOps .verified).whnf env d e)
+    let good := VLean.FamilySoundness.NestedTermCertificate.headNorm env 4096 e == some nf
+    modify fun st => { st with
+      normOk := st.normOk + good.toNat
+      normTotal := st.normTotal + 1
+      missing := if good || st.missing.length ≥ 8 then st.missing
+        else st.missing ++ [s!"normal depth {d}: {Scratch.short (Scratch.showE e) 500} => {Scratch.short (Scratch.showE nf) 300}"] }
+    pure nf
+  ensureSort env d e := do
+    let u ← liftM ((pureOps .verified).ensureSort env d e)
+    let good := VLean.FamilySoundness.NestedTermCertificate.headNorm env 4096 e == some (.sort u)
+    modify fun st => { st with
+      sortOk := st.sortOk + good.toNat
+      sortTotal := st.sortTotal + 1
+      missing := if good || st.missing.length ≥ 8 then st.missing
+        else st.missing ++ [s!"sort depth {d}: {Scratch.short (Scratch.showE e) 500}"] }
+    pure u
+  isDefEq env d a b := liftM ((pureOps .verified).isDefEq env d a b)
+
+open ConLeche in
+def Scratch.leafSummary (lenv : Lean.Environment) (root : Lean.Name) : IO Unit := do
+  let (env, declaration) ← Scratch.prepare lenv root
+  match (checkDecl .verified Scratch.leafOps [] env declaration).run {} with
+  | .error error => throw (IO.userError s!"audited checker failed: {error}")
+  | .ok (_, st) =>
+    IO.println s!"## {root}: checker-leaf certificate infer {st.inferOk}/{st.inferTotal}; normal {st.normOk}/{st.normTotal}; sort {st.sortOk}/{st.sortTotal}"
+    for line in st.missing do IO.println s!"   {line}"
+
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let lenv ← getEnv
@@ -921,4 +975,6 @@ open Lean Elab Command in
     Scratch.siteSummary lenv root
   else if (← IO.getEnv "VLEAN_NESTED_DIAGNOSTIC_PHASE") == some "sites" then
     Scratch.siteSummary lenv root
+  else if (← IO.getEnv "VLEAN_NESTED_DIAGNOSTIC_PHASE") == some "leaves" then
+    Scratch.leafSummary lenv root
   else Scratch.summary lenv root

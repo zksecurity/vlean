@@ -319,20 +319,23 @@ constructs `SelectsTable` from positive lookup, type, scope, level and
 rigid-head facts. The reference `classesNfs` call is used only to compare
 outputs after the certificate producer has run.
 
-This component passes **41/42** blocks. Across all blocks there are 496
-relevant row/class pairs: 445 certified matches, 45 certified apart pairs,
-and six missing certificates. Every successful component result has
+This component now passes **42/42** blocks. Across all blocks there are 496
+relevant row/class pairs: 445 certified matches, 51 certified apart pairs,
+and no missing certificates. Every successful component result has
 exactly the same selected rows as con-leche. `MathlibKeyDiagnostic.json`
 contains the per-block counts. This is a measurement of one actual finite
 certificate component, not the assembled public certificate.
 
-All six missing pairs are in the Cutsat mutual block. They compare keys
+The first run missed six pairs in the Cutsat mutual block. They compare keys
 containing `Prod Expr (Prod Int EqCnstr)` and `Prod FVarId UnsatProof`, in
-both directions, in Array and List classes. The apartness producer still
-requires literal typing of these parameter terms; nested Prod types need
-the same positive level equivalence already proved for the main typing
-judgment. The integration of level typing into these apartness leaves is
-in progress. No false conversion verdict is assumed to fill the gap.
+both directions, in Array and List classes. Nested Prod types need the
+same positive level equivalence already proved for the main typing
+judgment. `NestedRigidHeads` now takes a positive typing interface and
+the finite apartness producer instantiates it with `InferWith levelCmp`
+and `levelType`. All sixteen Cutsat apart pairs certify. No false
+conversion verdict is assumed to fill the gap. Four subprocesses in the
+second run hit missing artifacts during a dependency rebuild; rerunning
+those four after the build finished completed all 42 successfully.
 
 The selected-block proof now derives matching own rows from the finite
 root/seed walks. `NestedSelectedOwn.checkDecl_of_select_prefixWF` needs
@@ -414,6 +417,18 @@ Conversion and annotation-consumption certificates remain necessary
 there. The diagnostic obtains selected rows from the reference checker
 to isolate this generator component; it does not certify their
 provenance or establish a complete public certificate.
+
+`MathlibExtendedDiagnostic.json` is the next complete component run at
+`NestedExtendedComparison.termTypeExtended`: **40/42** blocks pass every
+typing leaf. PrefixTreeNode, Json and LCNF now pass, the latter with 53/53
+typed items. Both parser blocks still fail. The simple `SyntaxNodeKind`
+alias against `Name` is accepted; the next mismatch is `List
+SyntaxNodeKind` against the nullary definition `SyntaxNodeKinds`, whose
+value is that applied family type. Extending the same authenticated
+one-sided alias unfolding from a constant target to a rigid application
+is in progress. This run also checks the exact Spec `literalSite`
+function: all 42 blocks still pass, with 519/519 fields. These are
+component counts, not acceptance counts for the assembled certificate.
 
 ## Kernel parity at occurrence discovery
 
