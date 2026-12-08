@@ -502,6 +502,21 @@ theorem convRefl (s : Slots tr bq G) :
       (.app (.app refMotP (.app S y0)) (.app (.const 66 []) (.app S y0))) true :=
   piOfRed s (redMot2 rfl rfl) rfl rfl
 
+
+theorem convStep (s : Slots tr bq G) :
+    Core.DefEq G.1 G.2
+      (.pi N (.pi (natLe (.app S y0) (.bvar 0)) (.pi (eqN Z (.app S (.bvar 1))) (stepGoalB (.bvar 2) (.bvar 1)))))
+      (.pi N (.pi (natLe (.app S y0) (.bvar 0))
+        (.app (.app refMotP (.app S (.bvar 1))) (apps (.const 67 []) [.app S y0,.bvar 1,.bvar 0])))) true := by
+  apply piDefEq (d := 6) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  apply piDefEq (d := 7) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  exact piOfRed s (redMot2 rfl rfl) rfl rfl
+
+theorem convFin (s : Slots tr bq G) :
+    Core.DefEq G.1 G.2 (.pi (eqN Z Z) (.pi (heqE hzT hz (natLe (.app S y0) Z) hz) FalseC))
+      (.app (.app refMotP Z) hz) true :=
+  piOfRed s (redMot2 rfl rfl) rfl rfl
+
 end Typing
 
 end VLean.TermAdmission.NatDivMatch
