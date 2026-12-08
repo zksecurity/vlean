@@ -252,4 +252,104 @@ theorem opensInr {ann : Nat → Option Nat} {Γ : Context} {f : Nat} {xs ds : Li
         · cases bad
     · cases bad
 
+/-! ## The opened locals of the certificate, at arbitrary depths -/
+
+def pV (dP : Nat) : Expr := .fvar dP prop
+def qV (dQ : Nat) : Expr := .fvar dQ prop
+def motTy (f dP dQ : Nat) : Expr := .pi (orApp f (pV dP) (qV dQ)) prop
+def motV (f dP dQ dM : Nat) : Expr := .fvar dM (motTy f dP dQ)
+def inlMinorTy (f l dP dQ dM dX : Nat) : Expr :=
+  closePiRaw [.fvar dX (pV dP)] (.app (motV f dP dQ dM) (apps (.const l []) [pV dP,qV dQ,.fvar dX (pV dP)]))
+def inrMinorTy (f r dP dQ dM dY : Nat) : Expr :=
+  closePiRaw [.fvar dY (qV dQ)] (.app (motV f dP dQ dM) (apps (.const r []) [pV dP,qV dQ,.fvar dY (qV dQ)]))
+def lV (f l dP dQ dM dL dX : Nat) : Expr := .fvar dL (inlMinorTy f l dP dQ dM dX)
+def rV (f r dP dQ dM dR dY : Nat) : Expr := .fvar dR (inrMinorTy f r dP dQ dM dY)
+def majV (f dP dQ dJ : Nat) : Expr := .fvar dJ (orApp f (pV dP) (qV dQ))
+
+theorem recClose (f l r dP dQ dM dL dR dJ dX dY : Nat)
+    (h1 : dP < dQ) (h2 : dQ < dM) (h3 : dM < dL) (h4 : dL < dR) (h5 : dR < dJ) (h6 : dR < dX) (h7 : dR < dY) :
+    closePiRaw [pV dP,qV dQ,motV f dP dQ dM,lV f l dP dQ dM dL dX,rV f r dP dQ dM dR dY,majV f dP dQ dJ]
+      (.app (motV f dP dQ dM) (majV f dP dQ dJ)) = recTypeAt f l r := by
+  have edPdQ : dP ≠ dQ := by omega
+  have edPdM : dP ≠ dM := by omega
+  have edPdL : dP ≠ dL := by omega
+  have edPdR : dP ≠ dR := by omega
+  have edPdJ : dP ≠ dJ := by omega
+  have edQdM : dQ ≠ dM := by omega
+  have edQdL : dQ ≠ dL := by omega
+  have edQdR : dQ ≠ dR := by omega
+  have edQdJ : dQ ≠ dJ := by omega
+  have edMdL : dM ≠ dL := by omega
+  have edMdR : dM ≠ dR := by omega
+  have edMdJ : dM ≠ dJ := by omega
+  have edLdR : dL ≠ dR := by omega
+  have edLdJ : dL ≠ dJ := by omega
+  have edRdJ : dR ≠ dJ := by omega
+  have edPdX : dP ≠ dX := by omega
+  have edQdX : dQ ≠ dX := by omega
+  have edMdX : dM ≠ dX := by omega
+  have edLdX : dL ≠ dX := by omega
+  have edRdX : dR ≠ dX := by omega
+  have edPdY : dP ≠ dY := by omega
+  have edQdY : dQ ≠ dY := by omega
+  have edMdY : dM ≠ dY := by omega
+  have edLdY : dL ≠ dY := by omega
+  have edRdY : dR ≠ dY := by omega
+  simp [closePiRaw,abstractLocal,pV,qV,motV,motTy,lV,rV,majV,inlMinorTy,inrMinorTy,apps,orApp,
+    recTypeAt,motTAt,inlMinorTAt,inrMinorTAt,prop,edPdQ, Ne.symm edPdQ, edPdM, Ne.symm edPdM, edPdL, Ne.symm edPdL, edPdR, Ne.symm edPdR, edPdJ, Ne.symm edPdJ, edQdM, Ne.symm edQdM, edQdL, Ne.symm edQdL, edQdR, Ne.symm edQdR, edQdJ, Ne.symm edQdJ, edMdL, Ne.symm edMdL, edMdR, Ne.symm edMdR, edMdJ, Ne.symm edMdJ, edLdR, Ne.symm edLdR, edLdJ, Ne.symm edLdJ, edRdJ, Ne.symm edRdJ, edPdX, Ne.symm edPdX, edQdX, Ne.symm edQdX, edMdX, Ne.symm edMdX, edLdX, Ne.symm edLdX, edRdX, Ne.symm edRdX, edPdY, Ne.symm edPdY, edQdY, Ne.symm edQdY, edMdY, Ne.symm edMdY, edLdY, Ne.symm edLdY, edRdY, Ne.symm edRdY]
+
+theorem inlClose (f l r dP dQ dM dL dR dX dY : Nat)
+    (h1 : dP < dQ) (h2 : dQ < dM) (h3 : dM < dL) (h4 : dL < dR) (h6 : dR < dX) (h7 : dR < dY) :
+    closeLamRaw [pV dP,qV dQ,motV f dP dQ dM,lV f l dP dQ dM dL dX,rV f r dP dQ dM dR dY,.fvar dX (pV dP)]
+      (.app (lV f l dP dQ dM dL dX) (.fvar dX (pV dP))) = inlRhsAt f l r := by
+  have edPdQ : dP ≠ dQ := by omega
+  have edPdM : dP ≠ dM := by omega
+  have edPdL : dP ≠ dL := by omega
+  have edPdR : dP ≠ dR := by omega
+  have edQdM : dQ ≠ dM := by omega
+  have edQdL : dQ ≠ dL := by omega
+  have edQdR : dQ ≠ dR := by omega
+  have edMdL : dM ≠ dL := by omega
+  have edMdR : dM ≠ dR := by omega
+  have edLdR : dL ≠ dR := by omega
+  have edPdX : dP ≠ dX := by omega
+  have edQdX : dQ ≠ dX := by omega
+  have edMdX : dM ≠ dX := by omega
+  have edLdX : dL ≠ dX := by omega
+  have edRdX : dR ≠ dX := by omega
+  have edPdY : dP ≠ dY := by omega
+  have edQdY : dQ ≠ dY := by omega
+  have edMdY : dM ≠ dY := by omega
+  have edLdY : dL ≠ dY := by omega
+  have edRdY : dR ≠ dY := by omega
+  simp [closeLamRaw,closePiRaw,abstractLocal,pV,qV,motV,motTy,lV,rV,inlMinorTy,inrMinorTy,apps,orApp,
+    inlRhsAt,motTAt,inlMinorTAt,inrMinorTAt,prop,edPdQ, Ne.symm edPdQ, edPdM, Ne.symm edPdM, edPdL, Ne.symm edPdL, edPdR, Ne.symm edPdR, edQdM, Ne.symm edQdM, edQdL, Ne.symm edQdL, edQdR, Ne.symm edQdR, edMdL, Ne.symm edMdL, edMdR, Ne.symm edMdR, edLdR, Ne.symm edLdR, edPdX, Ne.symm edPdX, edQdX, Ne.symm edQdX, edMdX, Ne.symm edMdX, edLdX, Ne.symm edLdX, edRdX, Ne.symm edRdX, edPdY, Ne.symm edPdY, edQdY, Ne.symm edQdY, edMdY, Ne.symm edMdY, edLdY, Ne.symm edLdY, edRdY, Ne.symm edRdY]
+
+theorem inrClose (f l r dP dQ dM dL dR dX dY : Nat)
+    (h1 : dP < dQ) (h2 : dQ < dM) (h3 : dM < dL) (h4 : dL < dR) (h6 : dR < dX) (h7 : dR < dY) :
+    closeLamRaw [pV dP,qV dQ,motV f dP dQ dM,lV f l dP dQ dM dL dX,rV f r dP dQ dM dR dY,.fvar dY (qV dQ)]
+      (.app (rV f r dP dQ dM dR dY) (.fvar dY (qV dQ))) = inrRhsAt f l r := by
+  have edPdQ : dP ≠ dQ := by omega
+  have edPdM : dP ≠ dM := by omega
+  have edPdL : dP ≠ dL := by omega
+  have edPdR : dP ≠ dR := by omega
+  have edQdM : dQ ≠ dM := by omega
+  have edQdL : dQ ≠ dL := by omega
+  have edQdR : dQ ≠ dR := by omega
+  have edMdL : dM ≠ dL := by omega
+  have edMdR : dM ≠ dR := by omega
+  have edLdR : dL ≠ dR := by omega
+  have edPdX : dP ≠ dX := by omega
+  have edQdX : dQ ≠ dX := by omega
+  have edMdX : dM ≠ dX := by omega
+  have edLdX : dL ≠ dX := by omega
+  have edRdX : dR ≠ dX := by omega
+  have edPdY : dP ≠ dY := by omega
+  have edQdY : dQ ≠ dY := by omega
+  have edMdY : dM ≠ dY := by omega
+  have edLdY : dL ≠ dY := by omega
+  have edRdY : dR ≠ dY := by omega
+  simp [closeLamRaw,closePiRaw,abstractLocal,pV,qV,motV,motTy,lV,rV,inlMinorTy,inrMinorTy,apps,orApp,
+    inrRhsAt,motTAt,inlMinorTAt,inrMinorTAt,prop,edPdQ, Ne.symm edPdQ, edPdM, Ne.symm edPdM, edPdL, Ne.symm edPdL, edPdR, Ne.symm edPdR, edQdM, Ne.symm edQdM, edQdL, Ne.symm edQdL, edQdR, Ne.symm edQdR, edMdL, Ne.symm edMdL, edMdR, Ne.symm edMdR, edLdR, Ne.symm edLdR, edPdX, Ne.symm edPdX, edQdX, Ne.symm edQdX, edMdX, Ne.symm edMdX, edLdX, Ne.symm edLdX, edRdX, Ne.symm edRdX, edPdY, Ne.symm edPdY, edQdY, Ne.symm edQdY, edMdY, Ne.symm edMdY, edLdY, Ne.symm edLdY, edRdY, Ne.symm edRdY]
+
 end VLean.TermAdmission.ReservedOrShape
