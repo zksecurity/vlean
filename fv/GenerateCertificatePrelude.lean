@@ -199,15 +199,43 @@ private def render (ds : List Declaration) (pins : NatOpPinSet) : String :=
     "namespace VLean.TermAdmission.ArithmeticCertificateData",
     ""] ++ state.definitions.toList ++ [""] ++ tail ++ ["", "end VLean.TermAdmission.ArithmeticCertificateData", ""])
 
+private def stringDeclarations (literal : Array Declaration) (basis : List Declaration) :
+    Except String (List Declaration) := do
+  let roots := [stringName, stringOfListName, charName, charOfNatName]
+  let selected := addClosure literal roots basis
+  let keys := selected.flatMap Declaration.names
+  for k in roots do
+    unless keys.contains k do throw s!"missing string certificate root {k}"
+  return selected.drop basis.length
+
+private def renderStrings (ds : List Declaration) : String :=
+  let (records,state) := (ds.mapM emitDecl).run {}
+  String.intercalate "\n" ([
+    "/- Generated from LiteralAdmission.ndjson above the arithmetic prelude.",
+    "Do not edit. fv/verify.py checks regeneration. -/",
+    "import ConLeche.Cached.Decls",
+    "",
+    "set_option autoImplicit false",
+    "set_option maxRecDepth 100000",
+    "namespace VLean.TermAdmission.StringCertificateData",
+    ""] ++ state.definitions.toList ++ ["",
+    "def declarations : Array ConLeche.Declaration := #" ++ rows records,
+    "", "end VLean.TermAdmission.StringCertificateData", ""])
+
 private def readExport (path : String) : IO (Array Declaration) := do
   let .ok parsed := parseExportD (← IO.FS.readFile path) | throw (IO.userError s!"could not parse {path}")
   return parsed.decls
 
 def main (args : List String) : IO Unit := do
-  let [arithPath,litPath] := args | throw (IO.userError "expected the arithmetic and literal exports")
+  let strings := args.head? == some "--strings"
+  let [arithPath,litPath] := if strings then args.drop 1 else args
+    | throw (IO.userError "expected the arithmetic and literal exports")
   let arithmetic ← readExport arithPath
   let literal ← readExport litPath
   let ds ← IO.ofExcept (declarations arithmetic literal)
+  if strings then
+    IO.print (renderStrings (← IO.ofExcept (stringDeclarations literal ds)))
+    return
   let pin := withTypes natOpPinSet_v1
     (alignedTypePins (arithmetic.toList.flatMap declConstants) (ds.flatMap declConstants))
   IO.print (render ds pin)

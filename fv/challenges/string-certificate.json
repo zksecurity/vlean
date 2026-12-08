@@ -1,0 +1,9 @@
+{
+  "challenge_module": "Spec.StringCertificate.Challenge",
+  "solution_module": "Proof.StringCertificate.Solution",
+  "theorem_names": [
+    "VLean.TermAdmission.soundnessStrings",
+    "VLean.TermAdmission.soundnessStringsStandard"
+  ],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}
