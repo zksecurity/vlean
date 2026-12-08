@@ -540,3 +540,42 @@ family-kind lookup to the root walk's table group. It reuses the already
 needed constructor crest, syntactic telescope opening and occurrence
 operations. It does not require general normalization or a new
 conversion judgment.
+
+## Raw scalar interfaces under integration
+
+The draft modules `NestedPublicNormalization`, `NestedPublicComparison`
+and `NestedPublicInference` now state the relaxed leaves over positional
+slot names. They are not yet used by `Admits` or `Covered`.
+
+`RigidTerm` reads `isInd` and a positive `constType` fact at its exact
+stage. It does not infer a new former's kind from its type-only view
+entry. `HeadReduction` records beta and let steps. `DefinitionPath`
+records stored-body specializations and has an explicit limit of 4096
+unfoldings; the proof establishes that 4097 iterations fit con-leche's
+loop fuel. The walk being integrated permits definition paths only for
+ordinary leaves. Recursive leaves use head beta/let steps only, and
+declared occurrence discovery additionally retains `RootSites`.
+
+`ScalarCompare` contains positive level/Pi shape, identity-wrapper,
+closed monomorphic value-alias and shared-head-reduct cases. A shared
+reduct needs the positive end-in-sort head probe before reduction.
+`CompareDerivation` opens Pi telescopes using the second domain's local
+on both sides, with an explicit bound of 4096. Target scalar and Pi
+comparison success is proved from source lookup agreements, specialized
+stored bodies and the stage-derived rigid leaves, at both eager flags.
+
+`InferAt` and `SpineAt` use these comparisons consistently. Literal
+leaves read authenticated Nat/String slots and their support facts;
+they do not look up native basis names in the numeric view. The natural
+literal leaf includes the circuit's existing `natBounded` condition.
+
+The new `ReservedAutoParam` helper is also preparatory. It checks the
+exact one-universe identity type and body, with a prior nested member
+declared `Lean.Syntax` and its nullary `missing` constructor. Rust already
+pins `autoParam` and recognizes its two-argument annotation. The Lean
+helper deliberately accepts more Syntax structures than that pin; the
+body ignores that structure, and the proof uses only the stored
+inhabitant. The scoped-name suffix needed by con-leche is proved from
+the two nested-owned slots. Activation, the reference-export link check
+and the ordinary-arm annotation witness remain required before the
+milestone can be reported complete.
