@@ -61,4 +61,45 @@ theorem valueIdentity : goValue = dumpGoValue := rfl
 def goName : ConLeche.Name := ((((ConLeche.Name.str .anonymous "WellFounded").str "Nat").str "fix").str "go")
 def goPoint : Point := ⟨242,goName,2,goType,.definition goValue⟩
 
+/-! ## Typing -/
+
+def feAt : Expr := .pi (.sort u1) (.pi (.const 153 []) (.bvar 1))
+
+structure Slots (G : Context) : Prop where
+  basis : NatWitnessFixTypes.Slots G
+  falseElim : G.1.constType 156 1 (.pi (.sort (.param 0)) (.pi (.const 153 []) (.bvar 1))) 0
+  zeroProof : G.1.constType 236 1 NatWitnessFixProofs.zeroType 0
+  stepProof : G.1.constType 238 1 NatWitnessFixProofs.stepType 0
+
+section Typing
+variable {G : Context}
+
+theorem tT : Core.Check G.1 G.2 Tl (.sort u0) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+theorem tM : Core.Check G.1 G.2 Ml (result Tl u1) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+theorem tf : Core.Check G.1 G.2 fl (measure Tl) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+theorem tF : Core.Check G.1 G.2 Fl (worker u0 Tl Ml fl) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+theorem tn : Core.Check G.1 G.2 nl N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+
+theorem fApp {x : Expr} (hx : Core.Check G.1 G.2 x Tl) (lx : x.lbr = 0) :
+    Core.Check G.1 G.2 (.app fl x) N :=
+  appCheck (Γ := G) (A := Tl) (B := N) tf hx lx (by decide) ⟨by simp [Expr.lbr,fl,NatWitnessFixTypes.measure,Tl,lx],rfl⟩
+
+theorem mApp {x : Expr} (hx : Core.Check G.1 G.2 x Tl) (lx : x.lbr = 0) :
+    Core.Check G.1 G.2 (.app Ml x) (.sort u1) :=
+  appCheck (Γ := G) (A := Tl) (B := .sort u1) tM hx lx (by decide) ⟨by simp [Expr.lbr,Ml,result,Tl,lx],rfl⟩
+
+private theorem fvarN (i : Nat) : Core.Check G.1 G.2 (.fvar i N) N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+private theorem fvarT (i : Nat) : Core.Check G.1 G.2 (.fvar i Tl) Tl := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+
+theorem motiveChecked (s : Slots G) : Core.Check G.1 G.2 motF (.pi N (.sort (.imax u0 u1))) := by
+  have lt := NatDec.typeLt s.basis.order (fApp (fvarT 6) rfl) (fvarN 5) rfl rfl
+  have cod := piAt (Γ := G) (d := 7) (A := ltApp (.app fl (.fvar 6 Tl)) (.fvar 5 N)) (B := .app Ml (.fvar 6 Tl))
+    lt (mApp (fvarT 6) rfl) (.limax_zero_l _) (by decide) (by decide) rfl rfl
+  have body := piAt (Γ := G) (d := 6) (A := Tl) tT cod (by familyImaxFact) (by decide) (by decide) rfl rfl
+  exact lamCheck (Γ := G) (d := 5) (D := N) (b := .pi Tl (.pi (ltApp (.app fl (.bvar 0)) (.bvar 1)) (.app Ml (.bvar 1))))
+    (T := .sort (.imax u0 u1)) (l := L) (checkN s.basis.nat) body (by decide) ⟨rfl,rfl⟩
+    (by simp [agrees,Example.bind,N,Tl,fl,Ml,ltApp,apps]) (by decide)
+
+end Typing
+
 end VLean.TermAdmission.NatWitnessFixGo
