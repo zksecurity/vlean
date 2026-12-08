@@ -191,4 +191,29 @@ private def hist : Reserved.History := fun i =>
 theorem authenticated : Reserved.pointMatches hist unary = true ∧ Reserved.pointMatches hist point = true := by
   decide
 
+open NaturalLiteral (oneLiteral zeroLiteral boundedOne)
+
+private def reads : ReadFlags := ⟨false,false⟩
+private theorem steps (G : Context) :
+    reads.steps (Core.Red G.1 G.2) oneLiteral.expr oneLiteral.expr oneLiteral.expr := by
+  intro b yes; cases b <;> contradiction
+private theorem skips : reads.skips oneLiteral.expr oneLiteral.expr oneLiteral.expr := by
+  intro b _; cases b <;> rfl
+private theorem oneProduct : NatProduct oneLiteral.digits oneLiteral.digits oneLiteral.digits := by
+  refine .nat_product_small (by decide) (by decide) (by decide) ?_
+  exact ⟨1,0,1,0,0,0,0,by decide,by decide,by decide,by decide,by decide,by decide,by decide,
+    by decide,by decide,rfl,rfl,rfl,rfl,rfl⟩
+private theorem zeroProduct : NatProduct zeroLiteral.digits oneLiteral.digits zeroLiteral.digits :=
+  .nat_product_complete false (fun _ => .nat_product_start _ _ rfl rfl) (by intro h; contradiction)
+private theorem sumZeroOne : Sum zeroLiteral oneLiteral oneLiteral :=
+  .nat_add_snoc 0 false false .nat_add_nil (by decide)
+
+/-- Nonzero operands and result use the left Bézout row with coefficients one and zero. -/
+theorem reduces (G : Context) :
+    Core.Red (publishPoint G point).1 (publishPoint G point).2 (app₂ 247 (.natLit 1) (.natLit 1)) (.natLit 1) :=
+  baseFull (.red_nat_gcd_left 247 0 point.type oneLiteral.expr oneLiteral.expr oneLiteral.expr oneLiteral.expr
+    oneLiteral oneLiteral oneLiteral oneLiteral oneLiteral oneLiteral zeroLiteral oneLiteral zeroLiteral
+    boundedOne rfl (.inr ⟨rfl,rfl,rfl⟩) reads reads (steps _) skips (steps _) skips
+    oneProduct oneProduct oneProduct zeroProduct sumZeroOne ⟨rfl,rfl⟩)
+
 end VLean.TermAdmission.NatWitnessGcd

@@ -2,12 +2,15 @@
    The witness copies proof types, not proof terms, at theorem addresses. -/
 import Proof.TermAdmission.NatWitnessDeciderPrefix
 import Proof.TermAdmission.NatWitnessFixProofs
-import Proof.TermAdmission.NatWitnessPSigmaNat
+import Proof.TermAdmission.NatWitnessGcd
+import Proof.TermAdmission.NatWitnessFixGo
 
 set_option autoImplicit false
 set_option maxRecDepth 100000
+set_option maxHeartbeats 2000000
 namespace VLean.TermAdmission.NatWitnessFixPrefix
 open Core Core.Admission Core.Families
+open Core.Recursive (baseFull)
 open Core.Families.Example.Natural (N L)
 open NatAddWitness (freshIndex freshName)
 open NatDivisionWitness (numeralTyped)
@@ -181,5 +184,171 @@ theorem proofNames :
     canonical startProofPrior 238 = some NatWitnessFixProofs.stepKey ∧
     canonical startProofPrior 240 = some NatWitnessFixProofs.startKey ∧
     canonical startProofPrior 233 = some PSigmaCasesOn.casesName := by decide
+
+abbrev goPrior := .point NatWitnessFixGo.goPoint :: startProofPrior
+abbrev goContext := publishPoint startProofContext NatWitnessFixGo.goPoint
+abbrev fixPrior := .point NatWitnessFixPoint.point :: goPrior
+abbrev fixContext := publishPoint goContext NatWitnessFixPoint.point
+
+private theorem falseElimTy : NatDivPrefix.elimContext.1.constType 156 1 NatDivMatch.feType 0 :=
+  .inr ⟨rfl,rfl,rfl⟩
+private theorem zeroProofTy : zeroProofContext.1.constType 236 1 NatWitnessFixProofs.zeroType 0 :=
+  .inr ⟨rfl,rfl,rfl⟩
+private theorem stepProofTy : stepProofContext.1.constType 238 1 NatWitnessFixProofs.stepType 0 :=
+  .inr ⟨rfl,rfl,rfl⟩
+private theorem startProofTy : startProofContext.1.constType 240 1 NatWitnessFixProofs.startType 0 :=
+  .inr ⟨rfl,rfl,rfl⟩
+
+theorem reachesGo : Admits goPrior goContext := by
+  let r := reachesStartProof
+  have slots : NatWitnessFixGo.Slots startProofContext :=
+    ⟨finalReads.basis,by have := falseElimTy; keepRead,by have := zeroProofTy; keepRead,
+      by have := stepProofTy; keepRead⟩
+  exact .point r (freshName (by decide)) (NatWitnessFixGo.goStep slots (freshIndex r (by decide))
+    (fun h => ((by decide : NatWitnessFixGo.goPoint.name ∉ Reserved.protectedNames) h).elim))
+
+theorem reachesFix : Admits fixPrior fixContext := by
+  let r := reachesGo
+  have slots : NatWitnessFixPoint.Slots goContext :=
+    ⟨by fixReads goContext,.inr ⟨rfl,rfl,rfl⟩,.inl startProofTy⟩
+  exact .point r (freshName (by decide)) (NatWitnessFixPoint.step slots (freshIndex r (by decide))
+    (fun h => ((by decide : NatWitnessFixPoint.point.name ∉ Reserved.protectedNames) h).elim))
+
+theorem fixNames : canonical fixPrior 242 = some NatWitnessFixGo.goPoint.name ∧
+    canonical fixPrior 243 = some NatWitnessFixPoint.point.name := by decide
+
+local macro "levelZero" : tactic => `(tactic|
+  repeat' first
+  | exact .linsts_skip _ _ rfl rfl
+  | exact .lget_last [] _ _ rfl
+  | exact .lget_last [_] _ _ rfl
+  | exact .lget_last [_,_] _ _ rfl
+  | exact .lget_prev [_] _ _ 0 (by decide) (.lget_last [] _ _ rfl)
+  | exact .lget_prev [_,_] _ _ 0 (by decide) (.lget_prev [_] _ _ 0 (by decide) (.lget_last [] _ _ rfl))
+  | exact .lget_prev [_,_] _ _ 1 (by decide) (.lget_last [_] _ _ rfl)
+  | apply LInstS.linsts_pi <;> try rfl
+  | apply LInstS.linsts_sort <;> try rfl
+  | apply LInstS.linsts_app <;> try rfl
+  | apply LInstS.linsts_const <;> try rfl
+  | refine LInstAS.linstas_snoc [] [] _ _ _ (.linstas_nil _) ?_
+  | refine LInstAS.linstas_snoc [_] [_] _ _ _ ?_ ?_
+  | refine LInstAS.linstas_snoc [_,_] [_,_] _ _ _ ?_ ?_
+  | apply LInstLS.linstls_succ
+  | apply LInstLS.linstls_param)
+
+private theorem divOpLevels :
+    LInstS NatWitnessHDiv.projType [.zero,.zero,.zero] (NatShiftHelper.operatorType 145 81) := by levelZero
+private theorem divInstLevels :
+    LInstS NatWitnessHDiv.instType [.zero] (NatShiftHelper.adapterType 140 145) := by levelZero
+private theorem modOpLevels :
+    LInstS NatWitnessHMod.projType [.zero,.zero,.zero] (NatShiftHelper.operatorType 305 81) := by levelZero
+private theorem modInstLevels :
+    LInstS NatWitnessHMod.instType [.zero] (NatShiftHelper.adapterType 300 305) := by levelZero
+
+local macro "readClass" : tactic => `(tactic| (
+  let t := NatWitnessOutParam.publishedSlots NatDivDeciderPrefix.decLtContext
+  exact ⟨by have := t.type; keepRead,by have := t.value; keepRead,rfl,rfl⟩))
+
+local macro "readDiv" : tactic => `(tactic| (
+  have op : NatWitnessModDivClasses.Div.hprojContext.1.constType 148 3 NatWitnessHDiv.projType 0 :=
+    .inr ⟨rfl,rfl,rfl⟩
+  have adapt : NatWitnessModDivClasses.Div.hinstContext.1.constType 149 1 NatWitnessHDiv.instType 0 :=
+    .inr ⟨rfl,rfl,rfl⟩
+  have inst : NatWitnessModDivClasses.Div.instDivContext.1.constType 144 0 NatWitnessDiv.instType 0 :=
+    .inr ⟨rfl,rfl,rfl⟩
+  exact ⟨baseFull (.check_const _ _ 0 _ _ _ rfl (by keepRead) divOpLevels ⟨rfl,rfl⟩),
+    baseFull (.check_const _ _ 0 _ _ _ rfl (by keepRead) divInstLevels ⟨rfl,rfl⟩),
+    NatAddWitnessCases.fixedConst (by keepRead) rfl rfl rfl,NatWitnessOutParam.outConv (by readClass) .zero⟩))
+
+local macro "readMod" : tactic => `(tactic| (
+  have op : NatWitnessModDivClasses.hprojContext.1.constType 308 3 NatWitnessHMod.projType 0 :=
+    .inr ⟨rfl,rfl,rfl⟩
+  have adapt : NatWitnessModDivClasses.hinstContext.1.constType 309 1 NatWitnessHMod.instType 0 :=
+    .inr ⟨rfl,rfl,rfl⟩
+  have inst : NatWitnessModDivClasses.instModContext.1.constType 304 0 NatWitnessMod.instType 0 :=
+    .inr ⟨rfl,rfl,rfl⟩
+  exact ⟨baseFull (.check_const _ _ 0 _ _ _ rfl (by keepRead) modOpLevels ⟨rfl,rfl⟩),
+    baseFull (.check_const _ _ 0 _ _ _ rfl (by keepRead) modInstLevels ⟨rfl,rfl⟩),
+    NatAddWitnessCases.fixedConst (by keepRead) rfl rfl rfl,NatWitnessOutParam.outConv (by readClass) .zero⟩))
+
+local macro "readPair" : tactic => `(tactic| exact
+  ⟨by
+    let r := NatDivisionWitness.matchNat
+    exact ⟨by have := r.former; keepRead,by have := r.zero; keepRead,by have := r.succ; keepRead,
+      by have := r.recursor; keepRead⟩,
+    by have := pairFormer; keepRead,by have := pairCtor; keepRead,
+    by
+      have : casesContext.1.constType 233 3 PSigmaCasesOn.casesType 0 := .inr ⟨rfl,rfl,rfl⟩
+      keepRead,
+    rfl,rfl⟩)
+
+local macro "readRecursion" g:ident : tactic => `(tactic| (
+  have f : NatWitnessFixProofs.Slots $g := by fixReads $g
+  have pair : NatWitnessPSigmaNat.Slots $g := by readPair
+  have num : NatWitnessOfNat.NumeralSlots $g := by numeralReads pair.nat
+  have fixTy : fixContext.1.constType 243 2 (NatWitnessFixTypes.fixTypeAt (.param 0) (.param 1)) 0 := .inr ⟨rfl,rfl,rfl⟩
+  have eq : NatDivTheoremPrefix.eqContext.1.constType 170 1 QuotientPackage.eqType 0 := .inr ⟨_,.head _,rfl,rfl,rfl⟩
+  have nt : NatDivPrefix.notContext.1.constType 155 0 (.pi (.sort .zero) (.sort .zero)) 0 := .inr ⟨rfl,rfl,rfl⟩
+  have dt : NatDivPrefix.diteContext.1.constType 166 1 (DiteWitness.diteType 155) 0 :=
+    .inr ⟨rfl,rfl,rfl⟩
+  have dn : NatWitnessDeciderPrefix.NatInstContext.1.constType 194 0
+      (NatWitnessDecEqAlias.instanceType false) 0 := .inr ⟨rfl,rfl,rfl⟩
+  have read : NatWitnessDecEqAlias.InstanceSlots false $g := by
+    have aty : NatWitnessDeciderPrefix.AliasContext.1.constType 131 1
+        (NatWitnessDecEqAlias.typeAt (.param 0)) 0 := .inr ⟨rfl,rfl,rfl⟩
+    have aval : NatWitnessDeciderPrefix.AliasContext.1.constValue 131
+        (NatWitnessDecEqAlias.valueAt (.param 0)) 0 := .inr ⟨rfl,rfl⟩
+    have dnTy : NatWitnessDeciderPrefix.NatDecContext.1.constType 127 0 (NatWitnessDecEq.decType false) 0 :=
+      .inr ⟨rfl,rfl,rfl⟩
+    exact ⟨by keepRead,by keepRead,rfl,rfl,pair.nat.former,by keepRead⟩
+  exact ⟨⟨pair,by keepRead⟩,f.basis,by readDiv,by readMod,
+    numeralTyped num rfl rfl rfl 0 (by unfold natBounded; decide),
+    numeralTyped num rfl rfl rfl 2 NaturalLiteral.boundedTwo,
+    by keepRead,by keepRead,by keepRead,read,by keepRead⟩))
+
+open NatWitnessPairRecursion (proofPoint proxyPoint proofType proofFormed)
+
+private local instance (d : Declaration) : Decidable (Covered d) := by
+  cases d <;> unfold Covered <;> infer_instance
+private local instance (d : Declaration) : Decidable (ArithmeticCovered d) := by
+  cases d <;> unfold ArithmeticCovered <;> infer_instance
+
+abbrev gcdProxyPrior := .point (proxyPoint false) :: fixPrior
+abbrev gcdProxyContext := publishPoint fixContext (proxyPoint false)
+abbrev gcdProofPrior := .point (proofPoint false) :: gcdProxyPrior
+abbrev gcdProofContext := publishPoint gcdProxyContext (proofPoint false)
+abbrev gcdWorkerPrior := .point NatWitnessGcd.unary :: gcdProofPrior
+abbrev gcdWorkerContext := publishPoint gcdProofContext NatWitnessGcd.unary
+abbrev gcdPrior := .point NatWitnessGcd.point :: gcdWorkerPrior
+abbrev gcdContext := publishPoint gcdWorkerContext NatWitnessGcd.point
+
+theorem reachesGcdProxy : Admits gcdProxyPrior gcdProxyContext := by
+  let r := reachesFix
+  have slots : NatWitnessPairRecursion.Slots fixContext := by readRecursion fixContext
+  exact .point r (freshName (by decide)) (WitnessTheoremProxy.assumptionStep
+    (freshIndex r (by decide)) ⟨rfl,rfl,by decide⟩ (proofFormed slots false)
+    (fun h => ((by decide : (proxyPoint false).name ∉ Reserved.protectedNames) h).elim))
+
+theorem reachesGcdProof : Admits gcdProofPrior gcdProofContext := by
+  let r := reachesGcdProxy
+  have slots : NatWitnessPairRecursion.Slots gcdProxyContext := by readRecursion gcdProxyContext
+  exact .point r (freshName (by decide)) (WitnessTheoremProxy.theoremStep
+    (freshIndex r (by decide)) ⟨rfl,rfl,by decide⟩ (proofFormed slots false) rfl (.inr ⟨rfl,rfl,rfl⟩)
+    (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl,by decide⟩
+    (fun h => ((by decide : (proofPoint false).name ∉ Reserved.protectedNames) h).elim))
+
+theorem reachesGcdWorker : Admits gcdWorkerPrior gcdWorkerContext := by
+  let r := reachesGcdProof
+  have slots : NatWitnessGcd.Slots gcdProofContext := ⟨by readRecursion gcdProofContext,.inr ⟨rfl,rfl,rfl⟩⟩
+  exact .point r (freshName (by decide)) (NatWitnessGcd.unaryStep slots (freshIndex r (by decide))
+    (fun _ => by decide))
+
+theorem reachesGcd : Admits gcdPrior gcdContext := by
+  let r := reachesGcdWorker
+  exact .point r (freshName (by decide)) (NatWitnessGcd.step (by readPair) (.inr ⟨rfl,rfl,rfl⟩)
+    (freshIndex r (by decide)) (fun _ => by decide))
+
+theorem gcdName : canonical gcdPrior 247 = some ConLeche.natGcdName := by decide
+theorem gcdCovered : ∀ d ∈ gcdPrior, ArithmeticCovered d := by decide
 
 end VLean.TermAdmission.NatWitnessFixPrefix
