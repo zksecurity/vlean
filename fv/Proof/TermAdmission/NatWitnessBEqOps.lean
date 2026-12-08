@@ -98,6 +98,36 @@ theorem aliasRed (s : InstSlots G) :
   have f : Core.Red G.1 G.2 dα (.app (valueAt Su) aα) := baseFull (.red_app _ _ _ d ⟨rfl,rfl⟩)
   exact NatAddGo.redTrans f (Recursive.betaStepRow rfl ⟨rfl,rfl⟩) ⟨rfl,rfl⟩
 
+theorem lamBind {d : Nat} {D e T : Expr} {k : Level}
+    (dom : Core.Check G.1 G.2 D (.sort k)) (val : Core.Check G.1 G.2 e T)
+    (fresh : (Expr.lam D (Example.bind d 0 e)).fvb ≤ d)
+    (closed : closedPair (.lam D (Example.bind d 0 e)) (.pi D (Example.bind d 0 T)))
+    (scope : agrees d D T) (small : (Example.bind d 0 T).fvb ≤ d)
+    (opened : plug [.fvar d D] 0 (Example.bind d 0 e) = e) :
+    Core.Check G.1 G.2 (.lam D (Example.bind d 0 e)) (.pi D (Example.bind d 0 T)) :=
+  lamCheck (b := Example.bind d 0 e) dom (by rw [opened]; exact val) fresh closed scope small
+
+def instBody : Expr :=
+  .app (.app (.const 261 [u]) aα) (.lam aα (Example.bind 2 0 (.lam aα (Example.bind 3 0
+    (apps (.const 165 []) [eqS aL bL,.app (.app instL aL) bL])))))
+
+theorem typeBodyEq (s : InstSlots G) :
+    Core.Check G.1 G.2 (apps (.const 165 []) [eqS aL bL,.app (.app instL aL) bL]) Bl := by
+  have ha : Core.Check G.1 G.2 aL aα := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have hb : Core.Check G.1 G.2 bL aα := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have inst : Core.Check G.1 G.2 instL dα := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have eq := NatModuloNamedPattern.typedEq s.eq Su (NatWitnessBEq.localA u) ha hb rfl rfl rfl
+  have i1 := NatDivMatch.appCheckR (Γ := G) (A := aα) (A' := aα) (B := .pi aα (decA (eqS (.bvar 1) (.bvar 0)))) inst
+    (aliasRed s) ha (fun h => (h rfl).elim) rfl (by decide) ⟨by decide,by decide⟩
+  have i2 := appCheck (Γ := G) (A := aα) (B := decA (eqS aL (.bvar 0))) (by simpa [plug,decA,eqS,NatModuloNamedPattern.eq,apps,NatDivMatch.plugSelf _ aα 0 (by decide),NatDivMatch.plugSelf _ aα 1 (by decide)] using i1) hb rfl
+    (by decide) ⟨by decide,by decide⟩
+  have dc := appCheck (Γ := G) (A := P) (B := .pi (.app (.const 162 []) (.bvar 0)) Bl) (fixedConst s.decide rfl rfl rfl)
+    eq (by decide) (by decide) ⟨by decide,by decide⟩
+  have dc' : Core.Check G.1 G.2 (.app (.const 165 []) (eqS aL bL)) (.pi (decA (eqS aL bL)) Bl) := by
+    simpa [plug,decA,Bl,eqS,aα,NatAddGo.plugClosed _ (show (eqS aL bL).lbr = 0 by decide)] using dc
+  have g := appCheck (Γ := G) (A := decA (eqS aL bL)) (B := Bl) dc' i2 (by decide) (by decide) ⟨by decide,by decide⟩
+  simpa [apps,plug,Bl] using g
+
 end Typing
 
 end VLean.TermAdmission.NatWitnessBEqOps
