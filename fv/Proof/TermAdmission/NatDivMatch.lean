@@ -266,6 +266,36 @@ theorem typeNc (s : Slots tr bq G) (d : Nat) {e : Expr}
      by simp [Example.plug,Expr.lbr,le,N,S,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Z,Core.Families.Example.Natural.Z]⟩
   exact h5
 
+
+
+/-! ## Conversions -/
+
+theorem shapePi (s : Slots tr bq G) (a b : Expr) : Core.Shape G.1 (.pi a b) :=
+  .shape_other _ _ [] (.spine_head _ (fun _ _ h => nomatch h)) trivial
+
+theorem shapeNatLe (s : Slots tr bq G) (x y : Expr) : Core.Shape G.1 (natLe x y) :=
+  .shape_const _ 65 [] [x,y] (IotaWitness.spine 65 [] [x,y]) s.leElim (fun h => (h s.leClass).elim)
+    (fun h => by rw [s.leClass] at h; cases h)
+
+/-- A reduct that is a pi converts back to its redex. -/
+theorem piOfRed (s : Slots tr bq G) {e a b : Expr} (r : Core.Red G.1 G.2 e (.pi a b)) (le : e.lbr = 0)
+    (lt : (Expr.pi a b).lbr = 0) : Core.DefEq G.1 G.2 (.pi a b) e true :=
+  baseFull (.defeq_symm _ _ true true
+    (baseFull (.defeq_red _ _ _ true true false r (fun h => nomatch h) (fun _ => rfl)
+      (fun _ => shapePi s a b) ⟨le,lt,.inr rfl⟩)) ⟨lt,le,.inr rfl⟩)
+
+/-- `x < y` and `x + 1 ≤ y` agree for a local `x`. -/
+theorem ltEqLe (s : Slots tr bq G) (a : Nat) {y : Expr} (ly : y.lbr = 0) :
+    Core.DefEq G.1 G.2 (ltApp (.fvar a N) y) (natLe (.app S (.fvar a N)) y) true := by
+  have red := baseFull (.red_trans _ _ _ (NatOrderUnfold.redLt s.ltUnfold (x := .fvar a N) (y := y) rfl ly)
+    (NatOrderUnfold.redNatLt s.natLtValue s.natLtType s.natLtClass s.natLtElim a ly)
+    ⟨by simp [Expr.lbr,ltApp,apps,ly,N,Core.Families.Example.Natural.N],
+     by simp [Expr.lbr,NatOrderUnfold.natLeApp,ly,S,Core.Families.Example.Natural.S]⟩)
+  exact baseFull (.defeq_red _ _ _ true true false red (fun h => nomatch h) (fun _ => rfl)
+    (fun _ => shapeNatLe s _ _)
+    ⟨by simp [Expr.lbr,ltApp,apps,ly,N,Core.Families.Example.Natural.N],
+     by simp [Expr.lbr,natLe,ly,S,Core.Families.Example.Natural.S],.inr rfl⟩)
+
 end Typing
 
 end VLean.TermAdmission.NatDivMatch
