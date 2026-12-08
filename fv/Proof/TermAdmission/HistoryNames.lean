@@ -414,10 +414,10 @@ def scopeNestedName (root : Nat) : ConLeche.Name → ConLeche.Name
   | .str p s => .str (scopeNestedName root p) s
   | .num p k => .num (scopeNestedName root p) k
 
-private theorem scopeNestedName_ne_anon (root : Nat) (k : ConLeche.Name) :
+theorem scopeNestedName_ne_anon (root : Nat) (k : ConLeche.Name) :
     scopeNestedName root k ≠ .anonymous := by cases k <;> simp [scopeNestedName]
 
-private theorem scopeNestedName_injective (root : Nat) {a b : ConLeche.Name}
+theorem scopeNestedName_injective (root : Nat) {a b : ConLeche.Name}
     (same : scopeNestedName root a = scopeNestedName root b) : a = b := by
   induction a generalizing b with
   | anonymous =>
@@ -436,7 +436,7 @@ private theorem scopeNestedName_injective (root : Nat) {a b : ConLeche.Name}
       obtain ⟨pq,nj⟩ := ConLeche.Name.num.inj same
       rw [ih pq,nj]
 
-private theorem rootNumber_scoped (root : Nat) (k : ConLeche.Name) :
+theorem rootNumber_scoped (root : Nat) (k : ConLeche.Name) :
     rootNumber (scopeNestedName root k) = root := by
   induction k with
   | anonymous => rfl
@@ -527,6 +527,42 @@ private theorem fallbackRoot (xs : List Declaration) (aux : List ConLeche.Name) 
   split
   · simp only [rootNumber]; omega
   · simp only [rootNumber_scoped, Nat.le_refl]
+
+/-- Internal names are either top-level numerals or have the common finite root bound. -/
+theorem historyNames_rootBound (xs : List Declaration) (aux : List ConLeche.Name) (i : Nat) :
+    (∃ j, (historyNames xs aux).constant i = .num .anonymous j) ∨
+      rootNumber ((historyNames xs aux).constant i) ≤ nestedNameRoot xs aux := by
+  cases h : assigned xs aux i with
+  | some name =>
+    have mem : name ∈ (historyEntries xs).map Prod.snd ++ aux :=
+      List.mem_append_left _ (List.mem_map_of_mem (f := Prod.snd) (assignedEntry h))
+    have bound := rootBound mem
+    simp only [historyNames,h,Option.getD_some]
+    exact .inr (Nat.le_of_lt bound)
+  | none =>
+    simp only [historyNames,h,Option.getD_none,fallbackName]
+    cases hn : nestedSource xs i with
+    | none => exact .inl ⟨_,rfl⟩
+    | some name => exact .inr (by rw [rootNumber_scoped]; exact Nat.le_refl _)
+
+/-- The allocated names never use the anonymous name when the base does not. -/
+theorem historyNames_ne_anonymous (xs : List Declaration) (aux : List ConLeche.Name)
+    (base : ∀ name ∈ aux, name ≠ .anonymous) (i : Nat) :
+    (historyNames xs aux).constant i ≠ .anonymous := by
+  cases h : assigned xs aux i with
+  | some name =>
+    have mem := List.contains_iff_mem.mp (Option.filter_eq_some_iff.mp h).2
+    have ne : name ≠ .anonymous := by
+      rcases List.mem_append.mp mem with hp | ha
+      · have checked : Reserved.protectedNames.all (fun n => n != .anonymous) = true := by decide
+        exact bne_iff_ne.mp (List.all_eq_true.mp checked name hp)
+      · exact base name ha
+    simpa only [historyNames,h,Option.getD_some] using ne
+  | none =>
+    simp only [historyNames,h,Option.getD_none,fallbackName]
+    cases hn : nestedSource xs i with
+    | none => simp
+    | some name => exact scopeNestedName_ne_anon _ _
 
 private theorem fallbackInjective {xs Γ} (h : Admits xs Γ) (aux : List ConLeche.Name)
     {i j : Nat} (same : fallbackName xs aux i = fallbackName xs aux j) : i = j := by
