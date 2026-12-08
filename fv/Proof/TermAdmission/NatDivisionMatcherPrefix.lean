@@ -38,13 +38,13 @@ theorem reachesHEq (cert : HEqStep) : Admits heqPrior heqContext := by
     simp only [heqEntries,List.mem_cons,List.mem_nil_iff,or_false] at he
     rcases he with rfl | rfl | rfl <;> decide
 
-private theorem nat : NatAddWitnessCases.NatSlots heqContext := fuelSupportAt.nat.published _ _
+theorem nat : NatAddWitnessCases.NatSlots heqContext := fuelSupportAt.nat.published _ _
 
-private theorem recFacts : NatAddGo.RecFacts heqContext := by
+theorem recFacts : NatAddGo.RecFacts heqContext := by
   let r := NatAddWitness.matchRecFacts
   exact ⟨nat,rfl,rfl,rfl,rfl,rfl,rfl,by have := r.recData; keepRead,
     by have := r.recItem; keepRead,by have := r.ctorOf; keepRead,by have := r.ctorData; keepRead,rfl,rfl⟩
-private theorem zeroFacts : NatAddGo.ZeroFacts heqContext := by
+theorem zeroFacts : NatAddGo.ZeroFacts heqContext := by
   let z := NatAddWitness.matchZeroFacts
   exact ⟨rfl,rfl,rfl,by have := z.recItem; keepRead,by have := z.ctorOf; keepRead,
     by have := z.ctorData; keepRead,by decide⟩
