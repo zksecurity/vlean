@@ -609,7 +609,7 @@ theorem reservedNatShiftLeftWitness (V : Type _) [ConLeche.SetTheory V] :
       canonical h.declarations p.index = some ConLeche.natShiftLeftName ∧
       Γ.1.natOpClass p.index = 13 ∧ (∀ d ∈ h.declarations, Covered d) ∧
       Core.Red Γ.1 Γ.2 (Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 2) ∧
-      Core.Red Γ.1 Γ.2 (Primitive.app₂ p.index (.natLit 0) (.natLit 1)) (.natLit 0) ∧
+      Core.Red Γ.1 Γ.2 (Primitive.app₂ p.index (.natLit 0) (.natLit (2^48))) (.natLit 0) ∧
       ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) :=
   NatShiftWitness.reservedNatShiftLeftWitness V
 

@@ -49,12 +49,16 @@ private theorem noSkips (l : Literal) : absent.skips l.expr l.expr l.expr := by
   intro bit _
   cases bit <;> rfl
 
+-- Three limbs prevent the ordinary shift row, whose shift count has
+-- at most two limbs. The zero-left row does not read that bound.
+private def longShift : Literal := ⟨[0,0,1],by decide⟩
+
 theorem zeroRow (G : Context) :
     Core.Red (publishPoint G shiftPoint).1 (publishPoint G shiftPoint).2
-      (app₂ 122 (.natLit 0) (.natLit 1)) (.natLit 0) := by
+      (app₂ 122 (.natLit 0) (.natLit (2^48))) (.natLit 0) := by
   let next := publishPoint G shiftPoint
-  exact baseFull (.red_nat_shift_left_zero 122 0 shiftPoint.type zeroLiteral.expr oneLiteral.expr
-    zeroLiteral.expr oneLiteral.expr zeroLiteral oneLiteral zeroLiteral (by unfold natBounded; decide) rfl
+  exact baseFull (.red_nat_shift_left_zero 122 0 shiftPoint.type zeroLiteral.expr longShift.expr
+    zeroLiteral.expr longShift.expr zeroLiteral longShift zeroLiteral (by unfold natBounded; decide) rfl
     (.inr ⟨rfl,rfl,rfl⟩) absent absent (noSteps next _) (noSkips _)
     (noSteps next _) (noSkips _) rfl rfl ⟨rfl,rfl⟩)
 
