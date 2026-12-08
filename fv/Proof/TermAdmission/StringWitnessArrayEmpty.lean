@@ -21,7 +21,7 @@ private def Ay (w : Level) (a : Expr) := Expr.app (F w) a
 def arrayCtor : Expr := .pi T (.pi (La u (.bvar 0)) (Ay u (.bvar 1)))
 def arrayFormer : Expr := .pi T T
 def BA : Expr := .const 203 []
-def AT := Ay .zero B
+def AT : Expr := .app (.const 281 [.zero]) B
 def Z := numeral 0
 
 def capType : Expr := .pi T (.pi N (Ay u (.bvar 1)))
