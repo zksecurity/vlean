@@ -35,23 +35,20 @@ inductive Strips (annotations : Nat → Option Nat) : Expr → Expr → Prop
 -- telescopes expose each Pi syntactically. Former telescopes
 -- may first reduce the cursor to a Pi. Keep the actual domain for the
 -- universe comparison and the carried annotation for the opened body.
-inductive OpensWith (annotations : Nat → Option Nat) (Γ : Context) (raw typedBinder : Bool) :
+inductive Opens (annotations : Nat → Option Nat) (Γ : Context) (raw : Bool) :
     Nat → Expr → List Expr → List Expr → Expr → Prop
-  | nil (t : Expr) (closed : t.lbr = 0) : OpensWith annotations Γ raw typedBinder 0 t [] [] t
+  | nil (t : Expr) (closed : t.lbr = 0) : Opens annotations Γ raw 0 t [] [] t
   | pi {t A X B body z : Expr} {d shared : Nat} {xs ds : List Expr}
       (head : t = .pi A B ∨ (raw = false ∧ Red Γ.1 Γ.2 t (.pi A B)))
       (stripped : shared = 0 → Strips annotations A X)
       (annotation : Converts Γ A X)
       -- added: the carried binder annotation is itself a type in the current context.
-      (typed : if typedBinder then A = X ∨ ∃ u, HasSort Γ X u else True)
+      (typed : A = X ∨ ∃ u, HasSort Γ X u)
       (fresh : t.fvb ≤ d ∧ (Expr.pi A B).fvb ≤ d)
       (variableScope : Core.TermScoped (fun _ => True) (.fvar d X))
       (closed : t.lbr = 0)
-      (inst : Inst B [.fvar d X] 0 body) (tail : OpensWith annotations Γ raw typedBinder (shared-1) body xs ds z) :
-      OpensWith annotations Γ raw typedBinder shared t (.fvar d X :: xs) (A :: ds) z
-
-abbrev Opens (annotations : Nat → Option Nat) (Γ : Context) (raw : Bool) :=
-  OpensWith annotations Γ raw true
+      (inst : Inst B [.fvar d X] 0 body) (tail : Opens annotations Γ raw (shared-1) body xs ds z) :
+      Opens annotations Γ raw shared t (.fvar d X :: xs) (A :: ds) z
 
 def apps (head : Expr) (xs : List Expr) : Expr := xs.foldl .app head
 

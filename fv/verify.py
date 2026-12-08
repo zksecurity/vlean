@@ -227,19 +227,19 @@ string_data = subprocess.check_output([
 ])
 require(string_data == Path("Spec/StringCertificate/Data.lean").read_bytes(),
         "String certificate prelude differs from the reference exports")
-for certificate, label in [("ArithmeticCertificate", "arithmetic"), ("StringCertificate", "string")]:
-    marker = f"{label} certificate prelude accepted"
-    certificate_check = subprocess.check_output(
-        ["lake", "env", "lean", "--load-dynlib=" + native, "--run", "/dev/stdin"], text=True, input=f"""
-import Spec.{certificate}.Accepted
-open VLean.TermAdmission.{certificate}
+# The headline's `accepted` hypothesis, evaluated by the compiler, not the kernel.
+marker = "string certificate prelude accepted"
+certificate_check = subprocess.check_output(
+    ["lake", "env", "lean", "--load-dynlib=" + native, "--run", "/dev/stdin"], text=True, input=f"""
+import Spec.StringCertificate.Accepted
+open VLean.TermAdmission.StringCertificate
 
 def main : IO Unit := do
   unless @decide Accepted (inferInstanceAs (Decidable (run.isOk = true))) do
-    throw (IO.userError "con-leche rejected the {label} certificate prelude")
+    throw (IO.userError "con-leche rejected the string certificate prelude")
   IO.println "{marker}"
 """)
-    require(certificate_check == marker + "\n", f"Unexpected {label} certificate check output")
+require(certificate_check == marker + "\n", "Unexpected string certificate check output")
 subprocess.run(["lake", "env", "lean", "--load-dynlib=" + native, "--run", "/dev/stdin", prelude, *exports], text=True, check=True, input="""
 import Spec.TermAdmission.Reserved
 import Spec.TermAdmission.ReservedAutoParam

@@ -1,18 +1,15 @@
 /-
 Planned public nested admission: the generator input over walked data.
 
-`pubCtor` reads a class's constructor with the class's own literal specialization as both the declared
-and the walked telescope. The checker's constructor stage opens the first RECORDED normal form of the
-constructor, the walked datum, for the field kinds, and reads the declared specialization separately.
-They can differ: a recursive field whose type, instantiated at the class's parameters, contains a
-beta-redex has a reduced walked form.
-
-`pubGenWithData` takes one walked datum per class and constructor as an explicit matrix and reads the
-field kinds off the datum's opening, keeping the declared telescope the class's literal
-specialization. The datum is not constrained here to equal the declared one; the certificate relates it
-to the recorded rows. The functions run no checker operation: the outside lookups are finite reads of
-the view `fe`, the rest is con-leche's pure syntax functions, as in `pubGen`. `NestedPublicGenerator`
-is not changed.
+`pubGenWithData` computes con-leche's recursor-generator input (`ClassGen`)
+from the encoded block, its canonical parameters, the class reading, a
+finite view `fe` of the outside families and one walked datum per class and
+constructor. A constructor's field kinds are read off the opening of its
+walked datum, as the checker's constructor stage reads the first recorded
+normal form; its declared telescope is the class's literal specialization.
+The two can differ: a recursive field whose specialized type contains a
+beta-redex has a reduced walked form. The data are not constrained here; the
+certificate relates them to the recorded rows. No checker operation runs.
 -/
 import Spec.Rules.Families.NestedPublicGenerator
 
@@ -43,8 +40,8 @@ def pubCtorsWith (p : ConLeche.BlockShape) (rd : ConLeche.ClassRead)
       (M.ctors.zip ds).mapM fun q => pubCtorWith p rd M c q.1 q.2
     else none
 
-/-- **The generator input over walked data**: the same function of the encoded block, its canonical
-parameters, the outside view and the class reading as `pubGen`, plus the data matrix. -/
+/-- **The generator input over walked data**, a function of the encoded block, its canonical
+parameters, the outside view, the class reading and the data matrix. -/
 def pubGenWithData (fe : ConLeche.FEnv) (p : ConLeche.BlockShape) (params : List ConLeche.Expr)
     (rd : ConLeche.ClassRead) (data : List (List ConLeche.Expr)) : Option ConLeche.ClassGen := do
   let Ms ← pubMajors fe p params rd

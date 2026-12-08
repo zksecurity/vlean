@@ -1,8 +1,7 @@
 /-
 The public records and publication of a nested block. The planned public
-certificate validates these records directly. The current Rust nested
-implementation reaches the same interface through a private mutual block;
-that private compilation is not part of this data definition.
+certificate (NestedPublicRelaxedCertificate.lean) validates these records
+directly.
 -/
 import Spec.Rules.Families.Block
 
@@ -49,8 +48,8 @@ def PublicBlock.recPrefix (p : PublicBlock) : Nat :=
 def PublicBlock.constants (p : PublicBlock) : List Constant :=
   p.original.entries.map (·.constant) ++ p.auxiliary.map (·.constant)
 
--- rule/nested/publish.rs:251–264,330–416. Auxiliaries contribute only
--- recursors. The earlier stage sets their slot observations but gives no type.
+-- Auxiliaries contribute only recursors: slot observations, and with `typed`
+-- their types. The columns stage sets the observations without a type.
 def PublicBlock.auxTypes (p : PublicBlock) (Γ : Context) (typed : Bool) : Context :=
   let find (i : Nat) := p.auxiliary.find? fun r => r.constant.index == i
   let column {A : Type} (old : Nat → A) (field : RecursorRecord → A) (i : Nat) :=
@@ -80,8 +79,8 @@ def PublicBlock.columns (p : PublicBlock) (before : Context) (roles : Roles) : C
 def PublicBlock.staged (p : PublicBlock) (before : Context) (roles : Roles) : Context :=
   p.auxTypes (withTypes before p.original roles p.original.entries) true
 
--- rule/nested/publish.rs:265–521. Keep the ordinary public former and
--- constructor facts, but replace the ordinary block's recursor prefix.
+-- Publication keeps the original block's public former and constructor facts
+-- and replaces its recursor data by the public block's recursors and rules.
 def PublicBlock.published (p : PublicBlock) (before : Context) (roles : Roles) : Context :=
   let Γ := p.auxTypes (Families.published roles before p.original) true
   ({ Γ.1 with recData := fun i pre ni q => before.1.recData i pre ni q ∨

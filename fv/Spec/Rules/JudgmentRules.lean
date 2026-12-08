@@ -51,10 +51,6 @@ inductive Derivation (row : (Fact → Prop) → Fact → Prop) : Fact → Prop w
   | step {f : Fact} (inputs : Fact → Prop) (rule : row inputs f)
       (premises : ∀ i, inputs i → Derivation row i) : Derivation row f
 
--- A particular final row together with derivations of all the inputs it reads.
-def Rooted (row : (Fact → Prop) → Fact → Prop) (step : (Fact → Prop) → Prop) : Prop :=
-  ∃ inputs, step inputs ∧ ∀ f, inputs f → Derivation row f
-
 open Arithmetic Primitive
 
 inductive BaseRow (env : Environment) (facts : Fact → Prop) : Fact → Prop where

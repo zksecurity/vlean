@@ -1,10 +1,8 @@
 /-
-The positive positivity walk of the planned public nested rule, over the final inference and
-normalization.
+The positivity walk of the planned public nested rule.
 
 `WalkAt` is con-leche's positivity derivation (`PosJR`) with every checker call replaced by a positive
-finite judgment over an explicit stage and view, as in `NestedPublicWalk.Walk` except for the three
-leaves of a field and the frame's family key:
+finite judgment over an explicit stage and view:
 
 * a field that is not a recursive occurrence (`const`) is normalized by `NormalAt`, which may unfold
   stored definitions along a bounded chain ending in a rigid term; the field is recorded as its normal
@@ -17,12 +15,12 @@ leaves of a field and the frame's family key:
   whose value is the literal container, as the kernel's closed-value discovery reads it;
 * a constructor's remainder is typed by `InferAt`; a frame's family key (`KeyAt`) is the stored family
   at its declared level count, with the spine typed by `SpineAt` and compared up to `CompareAt`;
-* the container reading `InstLit` is the existing literal one.
+* the container reading is the literal `InstLit` of NestedPublicWalk.lean.
 
-`FieldsAt`, `AbsCtorAt`, `RootTeleAt`, `RootCertAt` and `SeedCertAt` are the root and the seeds of
-`NestedPublicWalk`, with `InferAt` for `Infer` and `WalkAt` for `Walk`. The fuel of each walk is
-bounded by con-leche's `whnfWalkFuel`, exactly as the checker's, not by the unfolding limit. Nothing
-here runs a checker, and no definition of `NestedPublicWalk` or `NestedPublicCertificate` is changed.
+`FieldsAt`, `AbsCtorAt`, `RootTeleAt`, `RootCertAt` and `SeedCertAt` check the field sorts, the root
+frame over the block's constructors and the frame of each outside class's seed. The fuel of each walk
+is bounded by con-leche's `whnfWalkFuel`, exactly as the checker's, not by the unfolding limit.
+Nothing here runs a checker.
 -/
 import Spec.Rules.Families.NestedPublicInference
 

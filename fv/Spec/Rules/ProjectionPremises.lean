@@ -83,7 +83,3 @@ inductive Reduction (ds : Declarations) (red : Expr → Expr → Prop) (expansio
       (closed : closedPair (.proj c i x) out) : Reduction ds red expansion .string (.proj c i x) out
 
 end VLean.Core.ProjectionRows
-
-namespace VLean.Core
-abbrev ProjectionType := ProjectionRows.TypeRow
-end VLean.Core

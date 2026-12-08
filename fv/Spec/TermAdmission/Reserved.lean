@@ -32,7 +32,8 @@ def protectedNames : List ConLeche.Name :=
 
 /-- The wrapper identity selects the arity in reserved.rs::binder_annotations.
 The telescope strips argument zero only at that exact arity (rule/family.rs::Rule::annotation).
-The autoParam arity mirrors Rust. Its declaration depends on Lean.Syntax, which is not supported here. -/
+The autoParam arity mirrors Rust. Its identity, which mentions Lean.Syntax, is matched in
+ReservedAutoParam.lean over the preceding nested blocks. -/
 def annotations (h : History) (i : Nat) : Option Nat := do
   let n ← h i
   let root := ConLeche.Name.str .anonymous

@@ -59,10 +59,6 @@ def ctorView {before : Context} {groups : List SourceGroup} (src : Sources befor
   extendView src.environment (formals p.original.numUniverses)
     ((p.original.formers ++ p.original.constructors).map (·.constant))
 
-def ruleView {before : Context} {groups : List SourceGroup} (src : Sources before groups)
-    (p : PublicBlock) : ConLeche.Env :=
-  extendView (ctorView src p) (recursorFormals p.original) (p.recursors.map (·.constant))
-
 /-! ## Public syntax readings -/
 
 def mentionsAny (slots : List Nat) : Expr → Bool

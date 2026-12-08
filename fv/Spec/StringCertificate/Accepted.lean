@@ -1,4 +1,4 @@
-import Spec.ArithmeticCertificate.Accepted
+import Spec.ArithmeticCertificate.Data
 import Spec.StringCertificate.Data
 
 set_option autoImplicit false

@@ -1,18 +1,12 @@
 /-
-Planned public nested admission: the generator input and the row checks.
+Planned public nested admission: the classes' majors, literal key matching and
+the per-row readings used by the row selection (NestedPublicSelection.lean)
+and the generator input over walked data (NestedPublicWalkedGenerator.lean).
 Rust has not implemented this replacement.
 
-`pubGen` computes con-leche's recursor-generator input (`ClassGen`) from the
-encoded block, its canonical parameters, the class reading and a finite view
-`fe` of the outside families. It runs no checker operation: the outside
-lookups are finite reads of the view, the rest is con-leche's pure syntax
-functions. The certificate fixes `g` as its result, so `g` is never chosen.
-
-A recorded row satisfies `RowOK`: its key matches, literally or through a
-transparent nullary alias, every class whose constructors share its
-constructor, and it is a public row of every generated constructor of that
-name. This is conservative: two classes of one outside family with keys
-that do not match literally are rejected (no negative conversion is used).
+The outside lookups are finite reads of the view `fe` of the preceding
+families; everything else is con-leche's pure syntax functions. Nothing here
+runs a checker operation.
 -/
 import Spec.Rules.Families.NestedPublicWalk
 
@@ -20,7 +14,7 @@ set_option autoImplicit false
 namespace VLean.Core.Families.Nested.PublicCheck
 open VLean.Core
 
-/-! ## The generator input -/
+/-! ## The classes' majors -/
 
 def pubOutsideFormer (fe : ConLeche.FEnv) (I : ConLeche.Name) (us : List ConLeche.Level) :
     Option (ConLeche.ConstantVal × ConLeche.Expr) :=
@@ -66,38 +60,11 @@ def pubFormerTy (fe : ConLeche.FEnv) (p : ConLeche.BlockShape) (M : ConLeche.Tar
   | some t => some (p.formers.getD t default).type
   | none => (pubOutsideFormer fe M.ind M.lvls).map (·.2)
 
-/-- A class's constructor: its literal specialization, and the field kinds read at the
-constructor's unique minor premise. -/
-def pubCtor (p : ConLeche.BlockShape) (rd : ConLeche.ClassRead) (M : ConLeche.TargetMajor) (c : Nat)
-    (ctor : ConLeche.ConstantVal × Nat) : Option ConLeche.ClassCtor := do
-  let tyD ← ConLeche.instPisWith M.ds (ConLeche.targetCtorAt M ctor.1)
-  let (_, ihs) ← (ConLeche.classMinorSlot (m := Except ConLeche.CheckError) rd c ctor.1.name).toOption
-  let (fvs, _) ← ConLeche.openPisAtFvars ctor.2 tyD (p.nP + p.k)
-  let kinds ← (ConLeche.classFieldsOf (m := Except ConLeche.CheckError) p ctor.1.name ihs 0 fvs).toOption
-  pure ⟨ctor.1, ctor.2, kinds, tyD, tyD⟩
-
 def pubMajors (fe : ConLeche.FEnv) (p : ConLeche.BlockShape) (params : List ConLeche.Expr)
     (rd : ConLeche.ClassRead) : Option (List ConLeche.TargetMajor) :=
   rd.classes.mapM fun k => do
     let key ← (ConLeche.classKeyOf (m := Except ConLeche.CheckError) p.nP params k).toOption
     pubMajor fe p params key
-
-def pubCtors (p : ConLeche.BlockShape) (rd : ConLeche.ClassRead) (Ms : List ConLeche.TargetMajor) :
-    Option (List (List ConLeche.ClassCtor)) :=
-  (List.range Ms.length).mapM fun c =>
-    (Ms.getD c default).ctors.mapM (pubCtor p rd (Ms.getD c default) c)
-
-/-- **The generator input**, a function of the encoded block, its canonical parameters, the
-outside view and the class reading. -/
-def pubGen (fe : ConLeche.FEnv) (p : ConLeche.BlockShape) (params : List ConLeche.Expr)
-    (rd : ConLeche.ClassRead) : Option ConLeche.ClassGen := do
-  let Ms ← pubMajors fe p params rd
-  let ctors ← pubCtors p rd Ms
-  let formerTys ← Ms.mapM (pubFormerTy fe p)
-  let g0 : ConLeche.ClassGen := ⟨p.nP, params, Ms, formerTys, rd.slots, ctors,
-    ConLeche.structElimLevel p.elim p.large, []⟩
-  let pre ← g0.prefixBinders
-  pure { g0 with pre := pre }
 
 /-! ## The classes -/
 
@@ -128,14 +95,6 @@ inductive MajorLiteral (fe : ConLeche.FEnv) (p : ConLeche.BlockShape) (params : 
       MajorLiteral fe p params ⟨I,us,args⟩
         { ind := I, lvls := us, ds := args.take np, nPc := np,
           nIdx := ty.piBinders.1.length, ctors := ctors, member := none, pfvs := params }
-
-/-- An outside class's parameters are literally typed against its family, at `env`. -/
-def PinsLiteral (fe : ConLeche.FEnv) (env : ConLeche.Env) (d : Nat) (M : ConLeche.TargetMajor) : Prop :=
-  M.member = none →
-    (∀ a ∈ M.ds, ∃ ty, Infer env d a ty) ∧
-    ∃ cv caps, fe.find? M.ind = some (.indInfo cv caps) ∧
-      M.lvls.length = cv.levelParams.length ∧ ConLeche.formerDefHeaded cv = false ∧
-      SpineInfer env d (cv.type.instantiateLevelParams cv.levelParams M.lvls) M.ds
 
 def stripM (M : ConLeche.TargetMajor) : ConLeche.TargetMajor := { M with nfs := [] }
 
@@ -207,20 +166,6 @@ def canonLeaf (d nF : Nat) (T : ConLeche.Expr) (i tele : Nat) :
   let ws ← ConLeche.targetPiDomsWith (cfvs d nF) T.eraseFVarTys
   (ws.getD i default).stripPis tele
 
-/-- A recorded row `e` is a public row of class `c`'s generated constructor `x`. -/
-structure RowP (p : ConLeche.BlockShape) (g : ConLeche.ClassGen) (rd : ConLeche.ClassRead) (c : Nat)
-    (x : ConLeche.ClassCtor) (e : ConLeche.NestCtorNf) : Prop where
-  ctor : e.ctor = x.cv.name
-  tele : teleRelB (specsOf g x) x.tyD.eraseFVarTys e.ty.eraseFVarTys = true
-  kinds : ∀ s ihs, ConLeche.classMinorSlot (m := ConLeche.CheckM) rd c x.cv.name = .ok (s, ihs) →
-    ∃ fvs r, ConLeche.openPisAtFvars x.nF e.ty (p.nP + p.k) = some (fvs, r) ∧
-      ConLeche.classFieldsOf (m := ConLeche.CheckM) p x.cv.name ihs 0 fvs = .ok x.kinds
-  leaf : ∀ (i t tele : Nat), x.kinds.getD i .ordinary = .recursive t tele →
-    ∃ bs l us, canonLeaf (p.nP + p.k) x.nF e.ty i tele = some (bs, l) ∧
-      l.getAppFn = .const (g.cls.getD t default).ind us ∧
-      (ConLeche.Expr.mkAppN (.const (g.cls.getD t default).ind us)
-        (l.getAppArgs.take (g.cls.getD t default).nPc)).nestOcc p.memberNames 0 0 = true
-
 /-- Each recursive field's leaf matches its callee class literally. -/
 def RowMatch (env : ConLeche.Env) (p : ConLeche.BlockShape) (formerTys : List ConLeche.Expr)
     (g : ConLeche.ClassGen) (x : ConLeche.ClassCtor) (e : ConLeche.NestCtorNf) : Prop :=
@@ -228,13 +173,5 @@ def RowMatch (env : ConLeche.Env) (p : ConLeche.BlockShape) (formerTys : List Co
     ∃ bs l us, canonLeaf (p.nP + p.k) x.nF e.ty i tele = some (bs, l) ∧
       l.getAppFn = .const (g.cls.getD t default).ind us ∧
       KeyMatch env p formerTys (g.cls.getD t default) us (l.getAppArgs.take (g.cls.getD t default).nPc)
-
-/-- **The row predicate.** -/
-def RowOK (env : ConLeche.Env) (p : ConLeche.BlockShape) (g : ConLeche.ClassGen)
-    (rd : ConLeche.ClassRead) (Ms : List ConLeche.TargetMajor) (e : ConLeche.NestCtorNf) : Prop :=
-  (∀ M ∈ Ms, M.ctors.any (·.1.name == e.ctor) = true →
-    KeyMatch env p (p.formers.map (·.type)) M e.lvls e.ds) ∧
-  ∀ (c : Nat) (x : ConLeche.ClassCtor), x ∈ g.ctors.getD c [] → e.ctor = x.cv.name →
-    RowP p g rd c x e ∧ RowMatch env p (p.formers.map (·.type)) g x e
 
 end VLean.Core.Families.Nested.PublicCheck
