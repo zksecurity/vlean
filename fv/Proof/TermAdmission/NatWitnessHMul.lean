@@ -1,0 +1,523 @@
+/- The exported HMul class at slots 87 to 89: a one-field structure over `Type u`, `Type v` and the
+`outParam` result `Type w`, whose field is `α → β → γ` with `γ` the stripped parameter. -/
+import Proof.TermAdmission.NatWitnessOutParam
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+namespace VLean.TermAdmission.NatWitnessHMul
+open Core Core.Admission Core.Families CoreSoundness
+open Core.Recursive (baseFull)
+open Core.Families.Example (plugCorrect appCheck appInfer piCheck bind close closable closePis closeLams)
+open Core.Families.Example.Natural (N L)
+open NatAddWitness.PProdBlock (piAt publishedType)
+open NatAddWitnessCases.MatchOne (appCheckC)
+open NatWitnessOutParam (outP outConv outConv')
+open NatAddWitness.PProdBlock (offParam)
+
+def key : ConLeche.Name := .str .anonymous "HMul"
+
+private abbrev S (w : Level) : Level := .succ w
+private abbrev mx (a b c : Level) : Level := .max (.max (S a) (S b)) (S c)
+private def F (a b c : Level) : Expr := .const 87 [a,b,c]
+private def Cm (a b c : Level) : Expr := .const 88 [a,b,c]
+private def A (a : Level) : Expr := .fvar 0 (.sort (S a))
+private def B (b : Level) : Expr := .fvar 1 (.sort (S b))
+private def Cc (c : Level) : Expr := .fvar 2 (.sort (S c))
+private def fieldTy (a b c : Level) : Expr := .pi (A a) (.pi (B b) (Cc c))
+private def x (a b c : Level) : Expr := .fvar 5 (fieldTy a b c)
+private def atA (a b c : Level) : Expr := apps (F a b c) [A a,B b,Cc c]
+private def value (a b c : Level) : Expr := apps (Cm a b c) [A a,B b,Cc c,x a b c]
+private abbrev u : Level := .param 0
+private abbrev l1 : Level := .param 1
+private abbrev l2 : Level := .param 2
+private abbrev l3 : Level := .param 3
+private def motTy : Expr := .pi (atA l1 l2 l3) (.sort u)
+private def mot : Expr := .fvar 3 motTy
+private def minorTy := close true [x l1 l2 l3] (.app mot (value l1 l2 l3))
+private def minor : Expr := .fvar 4 minorTy
+private def major : Expr := .fvar 5 (atA l1 l2 l3)
+private def pre : List Expr := [A l1,B l2,Cc l3,mot,minor]
+
+private def formerAt (a b c : Level) : Expr :=
+  .pi (.sort (S a)) (.pi (.sort (S b)) (.pi (outP c) (.sort (mx a b c))))
+private def ctorAt (a b c : Level) : Expr :=
+  .pi (.sort (S a)) (.pi (.sort (S b)) (.pi (outP c) (.pi (.pi (.bvar 2) (.pi (.bvar 2) (.bvar 2)))
+    (.app (.app (.app (F a b c) (.bvar 3)) (.bvar 2)) (.bvar 1)))))
+
+def formerType : Expr := formerAt (.param 0) (.param 1) (.param 2)
+def ctorType : Expr := ctorAt (.param 0) (.param 1) (.param 2)
+def recType : Expr := close true [major,minor,mot,Cc l3,B l2,A l1] (.app mot major)
+def rhs : Expr := close false [x l1 l2 l3,minor,mot,Cc l3,B l2,A l1] (apps minor [x l1 l2 l3])
+def ctor : Constructor := ⟨⟨88,key.str "mk",ctorType⟩,1,rhs⟩
+def member : Member := ⟨⟨87,key,formerType⟩,0,[ctor],⟨89,key.str "rec",recType⟩,false⟩
+def block : Block := ⟨3,3,[member],false,true⟩
+
+private def fe : Entry := ⟨member.former,.former 0,3⟩
+private def ce : Entry := ⟨ctor.toConstant,.ctor 0 0,3⟩
+private def re : Entry := ⟨member.recursor,.recursor 0,4⟩
+
+local macro "hmLevels" : tactic => `(tactic|
+  repeat' first
+  | exact .linsts_skip _ _ rfl rfl
+  | exact .lget_last [] _ _ rfl
+  | exact .lget_last [_] _ _ rfl
+  | exact .lget_last [_,_] _ _ rfl
+  | exact .lget_last [_,_,_] _ _ rfl
+  | exact .lget_prev [_] _ _ 0 (by decide) (.lget_last [] _ _ rfl)
+  | exact .lget_prev [_,_] _ _ 1 (by decide) (.lget_last [_] _ _ rfl)
+  | exact .lget_prev [_,_] _ _ 0 (by decide) (.lget_prev [_] _ _ 0 (by decide) (.lget_last [] _ _ rfl))
+  | exact .lget_prev [_,_,_] _ _ 2 (by decide) (.lget_last [_,_] _ _ rfl)
+  | exact .lget_prev [_,_,_] _ _ 1 (by decide) (.lget_prev [_,_] _ _ 1 (by decide) (.lget_last [_] _ _ rfl))
+  | exact .lget_prev [_,_,_] _ _ 0 (by decide) (.lget_prev [_,_] _ _ 0 (by decide) (.lget_prev [_] _ _ 0 (by decide) (.lget_last [] _ _ rfl)))
+  | apply LInstS.linsts_pi <;> try rfl
+  | apply LInstS.linsts_lam <;> try rfl
+  | apply LInstS.linsts_app <;> try rfl
+  | apply LInstS.linsts_const <;> try rfl
+  | apply LInstS.linsts_sort <;> try rfl
+  | refine LInstAS.linstas_snoc [] [] _ _ _ (.linstas_nil _) ?_
+  | refine LInstAS.linstas_snoc [_] [_] _ _ _ ?_ ?_
+  | refine LInstAS.linstas_snoc [_,_] [_,_] _ _ _ ?_ ?_
+  | apply LInstLS.linstls_succ
+  | apply LInstLS.linstls_max <;> first | decide | skip
+  | familyMaxFact
+  | apply LInstLS.linstls_param)
+
+private theorem instF : LInstS formerType [l1,l2,l3] (formerAt l1 l2 l3) := by
+  unfold formerType formerAt NatWitnessOutParam.outP; hmLevels
+
+
+private theorem instC : LInstS ctorType [l1,l2,l3] (ctorAt l1 l2 l3) := by
+  unfold ctorType ctorAt NatWitnessOutParam.outP; hmLevels
+
+private theorem opLift {G : Context} (s : NatWitnessOutParam.Slots G) (roles : Roles) (es : List Entry) :
+    NatWitnessOutParam.Slots (withTypes G block roles es) :=
+  ⟨.inl s.type,s.value,s.cls,s.elim⟩
+
+private theorem opLiftP {G : Context} (s : NatWitnessOutParam.Slots G) (roles : Roles) :
+    NatWitnessOutParam.Slots (published roles G block) :=
+  ⟨.inl s.type,s.value,s.cls,s.elim⟩
+
+private theorem typeF {G : Context} (decl : G.1.constType 87 3 formerType 0) :
+    Core.Check G.1 G.2 (F l1 l2 l3) (formerAt l1 l2 l3) :=
+  baseFull (.check_const _ _ 0 _ _ _ rfl decl instF ⟨rfl,rfl⟩)
+
+private theorem localA {G : Context} (a : Level) : Core.Check G.1 G.2 (A a) (.sort (S a)) :=
+  baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+private theorem localB {G : Context} (b : Level) : Core.Check G.1 G.2 (B b) (.sort (S b)) :=
+  baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+private theorem localC {G : Context} (c : Level) : Core.Check G.1 G.2 (Cc c) (.sort (S c)) :=
+  baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+
+private theorem typeAtA {G : Context} (op : NatWitnessOutParam.Slots G) (decl : G.1.constType 87 3 formerType 0) :
+    Core.Check G.1 G.2 (atA l1 l2 l3) (.sort (mx l1 l2 l3)) := by
+  have f1 := appCheck (Γ := G) (A := .sort (S l1)) (B := .pi (.sort (S l2)) (.pi (outP l3) (.sort (mx l1 l2 l3))))
+    (typeF decl) (localA l1) rfl (by simp [Expr.lbr,A,F,atA,outP]) ⟨rfl,rfl⟩
+  have f2 := appCheck (Γ := G) (A := .sort (S l2)) (B := .pi (outP l3) (.sort (mx l1 l2 l3))) f1 (localB l2) rfl
+    (by simp [Expr.lbr,A,F,atA,outP]) ⟨rfl,rfl⟩
+  exact appCheckC (Γ := G) (A := outP l3) (A' := .sort (S l3)) (B := .sort (mx l1 l2 l3)) f2 (localC l3)
+    (fun _ => NatWitnessOutParam.outConv op l3) rfl (by simp [Expr.lbr,A,F,atA,outP]) ⟨rfl,rfl⟩
+
+
+private abbrev NL (a b c : Level) : Level := .max (S a) (.max (S b) (S c))
+
+private theorem piAtR {Γ : Context} {d : Nat} {A B : Expr} {i j k : Level} {t : Expr}
+    (dom : Core.Check Γ.1 Γ.2 A (.sort i)) (cod : Core.Check Γ.1 Γ.2 B t)
+    (bs : t = .sort j ∨ Core.Red Γ.1 Γ.2 t (.sort j))
+    (imax : LIMaxS i j k) (fresh : (Expr.pi A (bind d 0 B)).fvb ≤ d)
+    (bound : (bind d 0 B).lbr ≤ 1) (restore : Example.plug [.fvar d A] 0 (bind d 0 B) = B)
+    (cl : (Expr.pi A (bind d 0 B)).lbr = 0) :
+    Core.Check Γ.1 Γ.2 (.pi A (bind d 0 B)) (.sort k) :=
+  baseFull (.check_pi _ _ _ _ _ _ _ _ _ fresh
+    (by have h := plugCorrect [.fvar d A] rfl (bind d 0 B) 0 bound; rwa [restore] at h)
+    dom (.inl rfl) cod bs imax ⟨cl,rfl⟩)
+
+private theorem typeFieldStripped {G : Context} :
+    Core.Check G.1 G.2 (fieldTy l1 l2 l3) (.sort (NL l1 l2 l3)) := by
+  have inner := piAt (Γ := G) (d := 3) (A := B l2) (B := Cc l3) (localB l2) (localC l3)
+    (k := .max (S l2) (S l3)) (by familyImaxFact) (by simp [Expr.fvb,Example.bind,A,B,Cc,fieldTy])
+    (by simp [Expr.lbr,Example.bind,A,B,Cc,fieldTy]) (by simp [Example.plug,Example.bind,A,B,Cc,fieldTy])
+    (by simp [Expr.lbr,Example.bind,A,B,Cc,fieldTy])
+  exact piAt (Γ := G) (d := 3) (A := A l1) (B := .pi (B l2) (Cc l3)) (localA l1) inner
+    (k := NL l1 l2 l3) (by familyImaxFact) (by simp [Expr.fvb,Example.bind,A,B,Cc,fieldTy])
+    (by simp [Expr.lbr,Example.bind,A,B,Cc,fieldTy]) (by simp [Example.plug,Example.bind,A,B,Cc,fieldTy])
+    (by simp [Expr.lbr,Example.bind,A,B,Cc,fieldTy])
+
+
+private theorem typeValue {G : Context} (op : NatWitnessOutParam.Slots G) (decl : G.1.constType 88 3 ctorType 0) :
+    Core.Check G.1 G.2 (value l1 l2 l3) (atA l1 l2 l3) := by
+  have hc : Core.Check G.1 G.2 (Cm l1 l2 l3) (ctorAt l1 l2 l3) :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl decl instC ⟨rfl,rfl⟩)
+  have h1 := appCheck (Γ := G) (A := .sort (S l1))
+    (B := .pi (.sort (S l2)) (.pi (outP l3) (.pi (.pi (.bvar 2) (.pi (.bvar 2) (.bvar 2)))
+      (.app (.app (.app (F l1 l2 l3) (.bvar 3)) (.bvar 2)) (.bvar 1))))) hc (localA l1) rfl
+    (by simp [Expr.lbr,A,F,outP,NatWitnessOutParam.outP]) ⟨rfl,rfl⟩
+  have h2 := appCheck (Γ := G) (A := .sort (S l2))
+    (B := .pi (outP l3) (.pi (.pi (A l1) (.pi (.bvar 2) (.bvar 2)))
+      (.app (.app (.app (F l1 l2 l3) (A l1)) (.bvar 2)) (.bvar 1)))) h1 (localB l2) rfl
+    (by simp [Expr.lbr,A,F,outP,NatWitnessOutParam.outP]) ⟨rfl,rfl⟩
+  have h3 := appCheckC (Γ := G) (A := outP l3) (A' := .sort (S l3))
+    (B := .pi (.pi (A l1) (.pi (B l2) (.bvar 2))) (.app (.app (.app (F l1 l2 l3) (A l1)) (B l2)) (.bvar 1))) h2
+    (localC l3) (fun _ => NatWitnessOutParam.outConv op l3) rfl
+    (by simp [Expr.lbr,A,B,F,outP,NatWitnessOutParam.outP]) ⟨rfl,rfl⟩
+  exact appCheck (Γ := G) (A := fieldTy l1 l2 l3) (B := atA l1 l2 l3) h3
+    (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl (by simp [Expr.lbr,A,B,Cc,F,fieldTy,atA,apps]) ⟨rfl,rfl⟩
+
+
+private abbrev q0 : Level := .param 0
+private abbrev q1 : Level := .param 1
+private abbrev q2 : Level := .param 2
+
+private theorem formedFormer {G : Context} (op : NatWitnessOutParam.Slots G) : ∃ w, HasSort G formerType w := by
+  have inner := piAt (Γ := G) (d := 2) (A := outP q2) (B := .sort (mx q0 q1 q2)) (NatWitnessOutParam.outChecked op q2)
+    (baseFull (.check_sort _ ⟨rfl,rfl⟩)) (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have mid := piAt (Γ := G) (d := 1) (A := .sort (S q1)) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) inner
+    (by familyImaxFact) (by decide) (by decide) rfl rfl
+  exact ⟨_,_,piAt (Γ := G) (d := 0) (A := .sort (S q0)) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) mid
+    (by familyImaxFact) (by decide) (by decide) rfl rfl,.inl rfl⟩
+
+
+private def Cout (c : Level) : Expr := .fvar 2 (outP c)
+private def fieldOut (a b c : Level) : Expr := .pi (A a) (.pi (B b) (Cout c))
+private def atOut (a b c : Level) : Expr := apps (F a b c) [A a,B b,Cout c]
+
+private theorem instF0 : LInstS formerType [q0,q1,q2] (formerAt q0 q1 q2) := by
+  unfold formerType formerAt NatWitnessOutParam.outP; hmLevels
+
+private theorem formedCtor {G : Context} (op : NatWitnessOutParam.Slots G) (decl : G.1.constType 87 3 formerType 0) :
+    ∃ w, HasSort G ctorType w := by
+  have hF : Core.Check G.1 G.2 (F q0 q1 q2) (formerAt q0 q1 q2) :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl decl instF0 ⟨rfl,rfl⟩)
+  have f1 := appCheck (Γ := G) (A := .sort (S q0)) (B := .pi (.sort (S q1)) (.pi (outP q2) (.sort (mx q0 q1 q2))))
+    hF (localA q0) rfl (by simp [Expr.lbr,A,F,outP,NatWitnessOutParam.outP]) ⟨rfl,rfl⟩
+  have f2 := appCheck (Γ := G) (A := .sort (S q1)) (B := .pi (outP q2) (.sort (mx q0 q1 q2))) f1 (localB q1) rfl
+    (by simp [Expr.lbr,A,F,outP,NatWitnessOutParam.outP]) ⟨rfl,rfl⟩
+  have f3 : Core.Check G.1 G.2 (atOut q0 q1 q2) (.sort (mx q0 q1 q2)) :=
+    appCheck (Γ := G) (A := outP q2) (B := .sort (mx q0 q1 q2)) f2 (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl
+      (by simp [Expr.lbr,A,F,outP,NatWitnessOutParam.outP]) ⟨rfl,rfl⟩
+  have cOut : Core.Check G.1 G.2 (Cout q2) (outP q2) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have inner := piAtR (Γ := G) (d := 3) (A := B q1) (B := Cout q2) (localB q1) cOut (.inr (NatWitnessOutParam.outRed op q2))
+    (k := .max (S q1) (S q2)) (by familyImaxFact) (by simp [Expr.fvb,Example.bind,A,B,Cout,fieldOut])
+    (by simp [Expr.lbr,Example.bind,A,B,Cout,fieldOut]) (by simp [Example.plug,Example.bind,A,B,Cout,fieldOut])
+    (by simp [Expr.lbr,Example.bind,A,B,Cout,fieldOut])
+  have field := piAt (Γ := G) (d := 3) (A := A q0) (B := .pi (B q1) (Cout q2)) (localA q0) inner
+    (k := NL q0 q1 q2) (by familyImaxFact) (by simp [Expr.fvb,Example.bind,A,B,Cout,fieldOut])
+    (by simp [Expr.lbr,Example.bind,A,B,Cout,fieldOut]) (by simp [Example.plug,Example.bind,A,B,Cout,fieldOut])
+    (by simp [Expr.lbr,Example.bind,A,B,Cout,fieldOut])
+  have res := piAt (Γ := G) (d := 3) (A := fieldOut q0 q1 q2) (B := atOut q0 q1 q2) field f3
+    (by familyImaxFact) (by simp [Expr.fvb,Example.bind,A,B,Cout,fieldOut,atOut,F,apps])
+    (by simp [Expr.lbr,Example.bind,A,B,Cout,fieldOut,atOut,F,apps]) (by simp [Example.plug,Example.bind,A,B,Cout,fieldOut,atOut,F,apps])
+    (by simp [Expr.lbr,Example.bind,A,B,Cout,fieldOut,atOut,F,apps])
+  have c3 := piAt (Γ := G) (d := 2) (A := outP q2) (NatWitnessOutParam.outChecked op q2) res
+    (by familyImaxFact) (by simp [Expr.fvb,Example.bind,A,B,Cout,fieldOut,atOut,F,apps,outP,NatWitnessOutParam.outP])
+    (by simp [Expr.lbr,Example.bind,A,B,Cout,fieldOut,atOut,F,apps,outP,NatWitnessOutParam.outP])
+    (by simp [Example.plug,Example.bind,A,B,Cout,fieldOut,atOut,F,apps,outP,NatWitnessOutParam.outP])
+    (by simp [Expr.lbr,Example.bind,A,B,Cout,fieldOut,atOut,F,apps,outP,NatWitnessOutParam.outP])
+  have c2 := piAt (Γ := G) (d := 1) (A := .sort (S q1)) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) c3
+    (by familyImaxFact) (by decide) (by decide) rfl rfl
+  exact ⟨_,_,piAt (Γ := G) (d := 0) (A := .sort (S q0)) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) c2
+    (by familyImaxFact) (by decide) (by decide) rfl rfl,.inl rfl⟩
+
+
+private theorem recTy_eq : recType = close true [major,minor,mot,Cc l3,B l2,A l1] (.app mot major) := rfl
+private theorem rhs_eq : rhs = close false [x l1 l2 l3,minor,mot,Cc l3,B l2,A l1] (apps minor [x l1 l2 l3]) := rfl
+
+variable (roles : Roles) (ann : Nat → Option Nat)
+
+private theorem recursorFormed (G : Context) (op : NatWitnessOutParam.Slots G) :
+    let R := withTypes G block roles block.entries
+    ∃ w, Core.Check R.1 R.2 recType (.sort w) := by
+  let R := withTypes G block roles block.entries
+  have opR : NatWitnessOutParam.Slots R := opLift op roles block.entries
+  have f : R.1.constType 87 3 formerType 0 := publishedType roles G block.entries fe (.head _)
+  have c : R.1.constType 88 3 ctorType 0 := publishedType roles G block.entries ce (.tail _ (.head _))
+  have an := typeAtA opR f
+  have mc : Core.Check R.1 R.2 mot motTy := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have mj : Core.Check R.1 R.2 (.app mot major) (.sort u) :=
+    appCheck (Γ := R) (A := atA l1 l2 l3) (B := .sort u) mc (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl
+      (by decide) ⟨rfl,rfl⟩
+  have mv : Core.Check R.1 R.2 (.app mot (value l1 l2 l3)) (.sort u) :=
+    appCheck (Γ := R) (A := atA l1 l2 l3) (B := .sort u) mc (typeValue opR c) rfl (by decide) ⟨rfl,rfl⟩
+  have mt : Core.Check R.1 R.2 motTy (.sort _) :=
+    piCheck (Γ := R) (A := atA l1 l2 l3) (B := .sort u) an (baseFull (.check_sort _ ⟨rfl,rfl⟩))
+      (by familyImaxFact) rfl
+  have tail := piAt (Γ := R) (d := 5) an mj (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have field := piAt (Γ := R) (d := 5) (typeFieldStripped (G := R)) mv (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have mi := piAt (Γ := R) (d := 4) field tail (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have m := piAt (Γ := R) (d := 3) mt mi (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have cc := piAt (Γ := R) (d := 2) (A := .sort (S l3)) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) m
+    (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have bb := piAt (Γ := R) (d := 1) (A := .sort (S l2)) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) cc
+    (by familyImaxFact) (by decide) (by decide) rfl rfl
+  have top := piAt (Γ := R) (d := 0) (A := .sort (S l1)) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) bb
+    (by familyImaxFact) (by decide) (by decide) rfl rfl
+  exact ⟨_,top⟩
+
+private theorem recLevels : LInstS recType [u,l1,l2,l3] recType := by
+  unfold recType close
+  hmLevels
+private theorem rhsLevels : LInstS rhs [u,l1,l2,l3] rhs := by
+  unfold rhs close
+  hmLevels
+
+
+private theorem equation (G : Context) :
+    let R := withTypes G block roles block.entries
+    Core.Infer R.1 R.2 (.app (apps (.const 89 [u,l1,l2,l3]) pre) (value l1 l2 l3)) (.app mot (value l1 l2 l3)) ∧
+    Core.Infer R.1 R.2 (apps minor [x l1 l2 l3]) (.app mot (value l1 l2 l3)) := by
+  let R := withTypes G block roles block.entries
+  have head : Core.Infer R.1 R.2 (.const 89 [u,l1,l2,l3]) recType :=
+    baseFull (.infer_const _ _ 0 _ _ _ rfl (publishedType roles G block.entries re (.tail _ (.tail _ (.head _))))
+      recLevels ⟨rfl,rfl⟩)
+  have a := appInfer (Γ := R) (x := A l1) head rfl (by decide) ⟨rfl,rfl⟩
+  have b := appInfer (Γ := R) (x := B l2) a rfl (by decide) ⟨rfl,rfl⟩
+  have c := appInfer (Γ := R) (x := Cc l3) b rfl (by decide) ⟨rfl,rfl⟩
+  have m := appInfer (Γ := R) (x := mot) c rfl (by decide) ⟨rfl,rfl⟩
+  have i := appInfer (Γ := R) (x := minor) m rfl (by decide) ⟨rfl,rfl⟩
+  have im : Core.Infer R.1 R.2 minor minorTy := baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩)
+  exact ⟨appInfer (Γ := R) (x := value l1 l2 l3) i rfl (by decide) ⟨rfl,rfl⟩,
+    appInfer (Γ := R) (x := x l1 l2 l3) im rfl (by decide) ⟨rfl,rfl⟩⟩
+
+private theorem instFP : LInst formerType [l1,l2,l3] (formerAt l1 l2 l3) := by
+  unfold formerType formerAt NatWitnessOutParam.outP
+  repeat' first
+  | exact .linst_skip _ _ rfl rfl
+  | exact .lget_last [] _ _ rfl
+  | exact .lget_last [_,_] _ _ rfl
+  | exact .lget_prev [_,_] _ _ 1 (by decide) (.lget_last [_] _ _ rfl)
+  | exact .lget_prev [_,_] _ _ 0 (by decide) (.lget_prev [_] _ _ 0 (by decide) (.lget_last [] _ _ rfl))
+  | apply LInst.linst_pi <;> try rfl
+  | apply LInst.linst_app <;> try rfl
+  | apply LInst.linst_const <;> try rfl
+  | apply LInst.linst_sort <;> try rfl
+  | refine LInstA.linsta_snoc [] [] _ _ _ (.linsta_nil _) ?_
+  | apply LInstL.linstl_succ
+  | apply LInstL.linstl_max
+  | apply LInstL.linstl_param
+
+
+private theorem instCP : LInst ctorType [l1,l2,l3] (ctorAt l1 l2 l3) := by
+  unfold ctorType ctorAt NatWitnessOutParam.outP
+  repeat' first
+  | exact .linst_skip _ _ rfl rfl
+  | exact .lget_last [] _ _ rfl
+  | exact .lget_last [_,_] _ _ rfl
+  | exact .lget_prev [_,_] _ _ 1 (by decide) (.lget_last [_] _ _ rfl)
+  | exact .lget_prev [_,_] _ _ 0 (by decide) (.lget_prev [_] _ _ 0 (by decide) (.lget_last [] _ _ rfl))
+  | apply LInst.linst_pi <;> try rfl
+  | apply LInst.linst_app <;> try rfl
+  | apply LInst.linst_const <;> try rfl
+  | apply LInst.linst_sort <;> try rfl
+  | refine LInstA.linsta_snoc [] [] _ _ _ (.linsta_nil _) ?_
+  | refine LInstA.linsta_snoc [_] [_] _ _ _ ?_ ?_
+  | refine LInstA.linsta_snoc [_,_] [_,_] _ _ _ ?_ ?_
+  | apply LInstL.linstl_succ
+  | apply LInstL.linstl_max
+  | apply LInstL.linstl_param
+
+private theorem stripOut (hann : ann 81 = some 1) (w : Level) : Strips ann (outP w) (.sort (S w)) :=
+  .wrapper (IotaWitness.spine 81 [S (S w)] [.sort (S w)]) hann
+    (NatAddWitness.PProdBlock.sortKept ann _)
+
+private theorem sortTyped {G : Context} (w : Level) : ∃ k, HasSort G (.sort (S w)) k :=
+  ⟨_,_,baseFull (.check_sort _ ⟨rfl,rfl⟩),.inl rfl⟩
+
+private theorem formerOpen {G : Context} (op : NatWitnessOutParam.Slots G) (hann : ann 81 = some 1) :
+    Opens ann G false 0 (formerAt l1 l2 l3) [A l1,B l2,Cc l3] [.sort (S l1),.sort (S l2),outP l3]
+      (.sort (mx l1 l2 l3)) := by
+  refine .pi (A := .sort (S l1)) (X := .sort (S l1)) (B := .pi (.sort (S l2)) (.pi (outP l3) (.sort (mx l1 l2 l3))))
+    (.inl rfl) (fun _ => NatAddWitness.PProdBlock.sortKept ann _)
+    (.inl rfl) (.inl rfl) ⟨by decide,by decide⟩ ⟨trivial,rfl,by decide,trivial⟩ rfl
+    (.inst_skip _ _ _ rfl (by decide)) ?_
+  refine .pi (A := .sort (S l2)) (X := .sort (S l2)) (B := .pi (outP l3) (.sort (mx l1 l2 l3)))
+    (.inl rfl) (fun _ => NatAddWitness.PProdBlock.sortKept ann _)
+    (.inl rfl) (.inl rfl) ⟨by decide,by decide⟩ ⟨trivial,rfl,by decide,trivial⟩ rfl
+    (.inst_skip _ _ _ rfl (by decide)) ?_
+  exact .pi (A := outP l3) (X := .sort (S l3)) (B := .sort (mx l1 l2 l3)) (.inl rfl) (fun _ => stripOut ann hann l3)
+    (.inr (NatWitnessOutParam.outConv' op l3)) (.inr (sortTyped l3)) ⟨by decide,by decide⟩
+    ⟨trivial,rfl,by decide,trivial⟩ rfl (.inst_skip _ _ _ rfl (by decide)) (.nil _ rfl)
+
+
+/-! Level facts: `max u' (max v' w')` and `max (max u' v') w'` share a normal form. -/
+private def p1 : Level := .param 1
+private def p2 : Level := .param 2
+private def p3 : Level := .param 3
+private def L1 : Level := S p1
+private def L2 : Level := S p2
+private def L3 : Level := S p3
+private def N3 : Level := .max L1 (.max L2 L3)
+
+private theorem offS (i : Nat) : LOffset (S (.param i)) (.param i) 1 := .loffset_succ _ _ _ (offParam i)
+private theorem nonMaxS (i : Nat) : nonMax (S (.param i)) := fun _ _ h => nomatch h
+private theorem normS' (i : Nat) : LNorm (S (.param i)) (S (.param i)) := .lnorm_atom _ _ _ (offS i) (.inr ⟨i,rfl⟩)
+private theorem lt12 : LLt p1 p2 := .llt_param _ _ 0 0 1 2 (offParam 1) (offParam 2) (by decide)
+private theorem lt23 : LLt p2 p3 := .llt_param _ _ 0 0 2 3 (offParam 2) (offParam 3) (by decide)
+
+private theorem normGen {a b : Level} (a1 : LArg (.max a b) L1) (a2 : LArg (.max a b) L2) (a3 : LArg (.max a b) L3)
+    (dom : LDom (.max a b) [L3,L2,L1]) : LNorm (.max a b) N3 := by
+  refine .lnorm_max _ a b _ L1 0 1 [L3,L2,L1] (.loffset_base _ (fun _ h => nomatch h)) ?_ dom
+  refine .lnlist_snoc _ L1 p1 (.max L2 L3) L2 p2 L1 N3 0 1 1 1 1 [L3,L2] a1 (offS 1) (by simp) ?_ (offS 2) lt12
+    (offS 1) ?_ rfl (fun h => nomatch h)
+  · exact .lnlist_snoc _ L2 p2 L3 L3 p3 L2 (.max L2 L3) 0 1 1 1 1 [L3] a2 (offS 2) (by simp)
+      (.lnlist_one _ L3 p3 L3 0 1 a3 (offS 3) (offS 3)) (offS 3) lt23 (offS 2) (by show LMaxS (S (.param 2)) (S (.param 3)) (.max (S (.param 2)) (S (.param 3))); familyMaxFact) rfl
+      (fun h => nomatch h)
+  · show LMaxS (S (.param 1)) (.max (S (.param 2)) (S (.param 3))) (.max (S (.param 1)) (.max (S (.param 2)) (S (.param 3))))
+    familyMaxFact
+
+
+private theorem domLeaf1 : LDom L1 [L3,L2,L1] :=
+  .ldom_leaf _ _ _ (nonMaxS 1) (normS' 1)
+    (.ldomn_leaf _ L1 p1 p1 _ 2 1 1 (nonMaxS 1) (.lget_last [L3,L2] _ _ rfl) (offS 1) (offS 1) (Nat.le_refl _) (.inr rfl))
+private theorem domLeaf2 : LDom L2 [L3,L2,L1] :=
+  .ldom_leaf _ _ _ (nonMaxS 2) (normS' 2)
+    (.ldomn_leaf _ L2 p2 p2 _ 1 1 1 (nonMaxS 2) (.lget_prev [L3,L2] _ _ 1 (by decide) (.lget_last [L3] _ _ rfl))
+      (offS 2) (offS 2) (Nat.le_refl _) (.inr rfl))
+private theorem domLeaf3 : LDom L3 [L3,L2,L1] :=
+  .ldom_leaf _ _ _ (nonMaxS 3) (normS' 3)
+    (.ldomn_leaf _ L3 p3 p3 _ 0 1 1 (nonMaxS 3)
+      (.lget_prev [L3,L2] _ _ 0 (by decide) (.lget_prev [L3] _ _ 0 (by decide) (.lget_last [] _ _ rfl)))
+      (offS 3) (offS 3) (Nat.le_refl _) (.inr rfl))
+
+/-- The right-nested sorted form is normal. -/
+private theorem normN3 : LNorm N3 N3 :=
+  normGen (a := L1) (b := .max L2 L3)
+    (.lnorm_arg _ _ L1 L1 L1 (.lflat_l _ _ _ (.lflat_leaf _ (nonMaxS 1))) (normS' 1) (.lflat_leaf _ (nonMaxS 1)))
+    (.lnorm_arg _ _ L2 L2 L2 (.lflat_r _ _ _ (.lflat_l _ _ _ (.lflat_leaf _ (nonMaxS 2)))) (normS' 2) (.lflat_leaf _ (nonMaxS 2)))
+    (.lnorm_arg _ _ L3 L3 L3 (.lflat_r _ _ _ (.lflat_r _ _ _ (.lflat_leaf _ (nonMaxS 3)))) (normS' 3) (.lflat_leaf _ (nonMaxS 3)))
+    (.ldom_max _ _ _ domLeaf1 (.ldom_max _ _ _ domLeaf2 domLeaf3))
+
+/-- The left-nested form normalizes to it. -/
+private theorem normLeft : LNorm (.max (.max L1 L2) L3) N3 :=
+  normGen (a := .max L1 L2) (b := L3)
+    (.lnorm_arg _ _ L1 L1 L1 (.lflat_l _ _ _ (.lflat_l _ _ _ (.lflat_leaf _ (nonMaxS 1)))) (normS' 1) (.lflat_leaf _ (nonMaxS 1)))
+    (.lnorm_arg _ _ L2 L2 L2 (.lflat_l _ _ _ (.lflat_r _ _ _ (.lflat_leaf _ (nonMaxS 2)))) (normS' 2) (.lflat_leaf _ (nonMaxS 2)))
+    (.lnorm_arg _ _ L3 L3 L3 (.lflat_r _ _ _ (.lflat_leaf _ (nonMaxS 3))) (normS' 3) (.lflat_leaf _ (nonMaxS 3)))
+    (.ldom_max _ _ _ (.ldom_max _ _ _ domLeaf1 domLeaf2) domLeaf3)
+
+private theorem leqFieldGeneral : Leq N3 (.max (.max L1 L2) L3) := .geq_eq _ _ _ normLeft normN3
+
+
+private theorem leqField : Leq (NL l1 l2 l3) (mx l1 l2 l3) := leqFieldGeneral
+
+
+private theorem fieldScoped : Core.TermScoped (fun _ => True) (.fvar 5 (fieldTy l1 l2 l3)) := by
+  simp [Core.TermScoped,fieldTy,A,B,Cc,S,Expr.lbr,Expr.fvb]
+
+private theorem ctorOpen {G : Context} (op : NatWitnessOutParam.Slots G) :
+    Opens ann G true 3 (ctorAt l1 l2 l3) [A l1,B l2,Cc l3,x l1 l2 l3]
+      [.sort (S l1),.sort (S l2),outP l3,fieldTy l1 l2 l3] (atA l1 l2 l3) := by
+  refine .pi (A := .sort (S l1)) (X := .sort (S l1))
+    (B := .pi (.sort (S l2)) (.pi (outP l3) (.pi (.pi (.bvar 2) (.pi (.bvar 2) (.bvar 2)))
+      (.app (.app (.app (F l1 l2 l3) (.bvar 3)) (.bvar 2)) (.bvar 1)))))
+    (.inl rfl) (fun h => nomatch h) (.inl rfl) (.inl rfl) ⟨by decide,by decide⟩
+    ⟨trivial,rfl,by decide,trivial⟩ rfl (plugCorrect [A l1] rfl _ 0 (by decide)) ?_
+  refine .pi (A := .sort (S l2)) (X := .sort (S l2))
+    (B := .pi (outP l3) (.pi (.pi (A l1) (.pi (.bvar 2) (.bvar 2)))
+      (.app (.app (.app (F l1 l2 l3) (A l1)) (.bvar 2)) (.bvar 1))))
+    (.inl rfl) (fun h => nomatch h) (.inl rfl) (.inl rfl) ⟨by decide,by decide⟩
+    ⟨trivial,rfl,by decide,trivial⟩ rfl (plugCorrect [B l2] rfl _ 0 (by decide)) ?_
+  refine .pi (A := outP l3) (X := .sort (S l3))
+    (B := .pi (.pi (A l1) (.pi (B l2) (.bvar 2))) (.app (.app (.app (F l1 l2 l3) (A l1)) (B l2)) (.bvar 1)))
+    (.inl rfl) (fun h => nomatch h) (.inr (NatWitnessOutParam.outConv' op l3)) (.inr (sortTyped l3))
+    ⟨by decide,by decide⟩ ⟨trivial,rfl,by decide,trivial⟩ rfl (plugCorrect [Cc l3] rfl _ 0 (by decide)) ?_
+  exact .pi (A := fieldTy l1 l2 l3) (X := fieldTy l1 l2 l3) (B := atA l1 l2 l3) (.inl rfl)
+    (fun _ => .keep (.spine_head _ (fun _ _ h => nomatch h)) (fun _ _ h => nomatch h)) (.inl rfl) (.inl rfl) ⟨by decide,by decide⟩ fieldScoped rfl
+    (.inst_skip _ _ _ rfl (by decide)) (.nil _ rfl)
+
+private theorem ordered : LocalsAfter (pre ++ [major]) 0 :=
+  .locals_after_snoc pre _ _ _ (by decide) (by decide)
+    (.locals_after_snoc [A l1,B l2,Cc l3,mot] _ _ _ (by decide) (by decide)
+      (.locals_after_snoc [A l1,B l2,Cc l3] _ _ _ (by decide) (by decide)
+        (.locals_after_snoc [A l1,B l2] _ _ _ (by decide) (by decide)
+          (.locals_after_snoc [A l1] _ _ _ (by decide) (by decide)
+            (.locals_after_snoc [] _ _ _ (by decide) (by decide) (.locals_after_nil _))))))
+
+private theorem fieldOrder : LocalsAfter [x l1 l2 l3] (arrayFvb pre) :=
+  .locals_after_snoc [] _ _ _ (by decide) (by decide) (.locals_after_nil _)
+
+local macro "hmBinders" : tactic => `(tactic|
+  simp [Example.closable,Example.agrees,Example.close,Example.bind,apps,value,pre,minor,minorTy,mot,motTy,
+    major,x,A,B,Cc,atA,fieldTy,F,Cm,N,Expr.fvb,Expr.lbr])
+
+private theorem minorClosed : ClosePi Abs (.app mot (value l1 l2 l3)) [x l1 l2 l3] minorTy :=
+  closePis [x l1 l2 l3] _ (by hmBinders)
+
+private theorem recClosed : ClosePi Abs (.app mot major) (pre ++ [major]) recType := by
+  rw [recTy_eq]
+  exact closePis [major,minor,mot,Cc l3,B l2,A l1] _ (by hmBinders)
+
+private theorem ruleClosed : CloseLam Abs (apps minor [x l1 l2 l3]) (pre ++ [x l1 l2 l3]) rhs := by
+  rw [rhs_eq]
+  exact closeLams [x l1 l2 l3,minor,mot,Cc l3,B l2,A l1] _ (by hmBinders)
+
+
+private theorem constructorAdmission {G : Context} (op : NatWitnessOutParam.Slots G) (hann : ann 81 = some 1) :
+    PlainConstructor ann (withTypes G block roles block.formers) (withTypes G block roles block.entries)
+      block member ctor [A l1,B l2,Cc l3] pre mot minor (mx l1 l2 l3) false := by
+  let T := withTypes G block roles block.formers
+  have declared : T.1.constType 87 3 formerType 0 := publishedType roles G block.formers fe (.head _)
+  have opT : NatWitnessOutParam.Slots T := opLift op roles block.formers
+  refine ⟨formedCtor opT declared,?_⟩
+  refine ⟨ctorAt l1 l2 l3,[x l1 l2 l3],[.sort (S l1),.sort (S l2),outP l3],[fieldTy l1 l2 l3],4,minorTy,
+    [NL l1 l2 l3],instCP,ctorOpen ann opT,rfl,rfl,fieldOrder,?_,rfl,?_,rfl,rfl,minorClosed,ruleClosed,
+    rhs,.app (.bvar 1) (.bvar 0),apps minor [x l1 l2 l3],.app mot (value l1 l2 l3),.app mot (value l1 l2 l3),
+    rhsLevels,?_,?_,(equation roles G).1,(equation roles G).2,.inl rfl⟩
+  · intro t h
+    change t ∈ [.sort (S l1),.sort (S l2),outP l3,fieldTy l1 l2 l3] at h
+    simp only [List.mem_cons,List.mem_nil_iff,or_false] at h
+    rcases h with rfl | rfl | rfl | rfl
+    · exact .occurs_leaf _ _ rfl
+    · exact .occurs_leaf _ _ rfl
+    · exact .occurs_app _ _ _ false false
+        (.occurs_const 81 [S (S l3)] _ false (.ind_member_snoc 81 87 [] [] false (.ind_member_nil _)))
+        (.occurs_leaf _ _ rfl)
+    · exact .occurs_pi _ _ _ false false (.occurs_leaf _ _ rfl)
+        (.occurs_pi _ _ _ false false (.occurs_leaf _ _ rfl) (.occurs_leaf _ _ rfl))
+  · intro i t l ht hl
+    cases i with
+    | zero =>
+      obtain rfl := Option.some.inj ht
+      obtain rfl := Option.some.inj hl
+      exact ⟨⟨_,typeFieldStripped,.inl rfl⟩,.inr leqField⟩
+    | succ i => cases ht
+  · repeat' first | apply LamTail.lam_tail_step | exact .lam_tail_nil _
+  · exact plugCorrect _ rfl (.app (.bvar 1) (.bvar 0)) 0 (by decide)
+
+private theorem plainMember {G : Context} (op : NatWitnessOutParam.Slots G) (hann : ann 81 = some 1) :
+    PlainMember roles ann (withColumns G block roles) block member := by
+  have opC : NatWitnessOutParam.Slots (withColumns G block roles) := ⟨op.type,op.value,op.cls,op.elim⟩
+  refine ⟨rfl,rfl,rfl,formedFormer opC,?_,?_⟩
+  · exact .occurs_pi _ _ _ false false (.occurs_leaf _ _ rfl)
+      (.occurs_pi _ _ _ false false (.occurs_leaf _ _ rfl)
+        (.occurs_pi _ _ _ false false
+          (.occurs_app _ _ _ false false
+            (.occurs_const 81 [S (S q2)] _ false (.ind_member_snoc 81 87 [] [] false (.ind_member_nil _)))
+            (.occurs_leaf _ _ rfl))
+          (.occurs_leaf _ _ rfl)))
+  refine ⟨mx l1 l2 l3,mx l1 l2 l3,[A l1,B l2,Cc l3],[.sort (S l1),.sort (S l2),outP l3],[minor],3,5,
+    formerAt l1 l2 l3,.sort (mx l1 l2 l3),[false],rfl,
+    ordered,instFP,formerOpen ann (opLift opC roles block.formers) hann,.inl rfl,.inl rfl,rfl,rfl,rfl,rfl,?_,recClosed,recursorFormed roles _ opC⟩
+  intro i c z flag hc hz hf
+  cases i with
+  | zero =>
+    obtain rfl := Option.some.inj hc
+    obtain rfl := Option.some.inj hz
+    obtain rfl := Option.some.inj hf
+    exact constructorAdmission roles ann opC hann
+  | succ i => cases hc
+
+theorem familyStep {G : Context} (op : NatWitnessOutParam.Slots G) (hann : ann 81 = some 1) :
+    FamilyStep roles ann G block (published roles G block) :=
+  FamilyStep.plain member (plainMember roles ann op hann) (by decide) (by decide) rfl
+    (by
+      intro e he
+      change e ∈ [fe,ce,re] at he
+      simp only [List.mem_cons,List.mem_nil_iff,or_false] at he
+      rcases he with rfl | rfl | rfl <;> exact ⟨rfl,rfl,by decide⟩)
+    (by
+      intro c hc
+      change c ∈ [ctor] at hc
+      obtain rfl := List.mem_singleton.mp hc
+      exact ⟨rfl,rfl,by decide⟩)
+
+end VLean.TermAdmission.NatWitnessHMul
