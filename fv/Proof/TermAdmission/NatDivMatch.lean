@@ -705,6 +705,33 @@ theorem checkMatchValue (m : Refute tr bq G) : Core.Check G.1 G.2 matchValue mat
   exact lamCheck (Γ := G) (D := undom matchValue) (b := unlam matchValue) (T := W1) (d := 0) (l := L) (typeN s) l2
     (by decide) ⟨by decide,by decide⟩ (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,ltApp,apps,y0,Mf,MT,xx,hh,AT,altF,N,Z,S,u,Pr,V1,V2,V3,V4,V5,W1,W2,W3,W4,W5,unlam,undom,unpi,undpi,matchValue,matchType,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by decide)
 
+
+/-- The sort `Nat.div.go.match_1`'s type lives in. -/
+def matchSort : Level := .imax (.max one (.succ u)) u
+
+theorem formedMatch (s : Slots tr bq G) : HasSort G matchType matchSort := by
+  have f5 : Core.Check G.1 G.2 W5 (.sort u) :=
+    typeMfAt s (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl
+  have p5 := piAt (Γ := G) (d := 4) (A := undpi W4) (B := W5) (checkAT s) f5 (.limax_same _)
+    (by decide) (by decide) rfl (by decide)
+  have p4 := piAt (Γ := G) (d := 3) (A := undpi W3) (B := W4)
+    (typeLt s (typeY s) (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl rfl) p5 (.limax_zero_l _)
+    (by decide) (by decide) rfl (by decide)
+  have p3 := piAt (Γ := G) (d := 2) (A := N) (B := W3) (typeN s) p4 (.limax_one_l _ rfl)
+    (by decide) (by decide) rfl (by decide)
+  have p2 := piAt (Γ := G) (d := 1) (A := undpi W1) (B := W2) (checkMT s) p3 (by familyImaxFact)
+    (by decide) (by decide) rfl (by decide)
+  have p1 := piAt (Γ := G) (d := 0) (A := N) (B := W1) (typeN s) p2 (.limax_one_l _ rfl)
+    (by decide) (by decide) rfl (by decide)
+  exact ⟨_,p1,.inl rfl⟩
+
+theorem matchStep {auth : Point → Prop} (m : Refute tr bq G) (fresh : Fresh G 184) (matched : auth matchPoint) :
+    PointStep auth G matchPoint (publishPoint G matchPoint) := by
+  refine .admit fresh matched ⟨rfl,rfl,by decide⟩ matchSort (formedMatch m.base) ?_ (fun _ h => nomatch h)
+  intro v h
+  obtain rfl := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by decide⟩,matchType,checkMatchValue m,.inl rfl⟩
+
 end Typing
 
 end VLean.TermAdmission.NatDivMatch
