@@ -287,4 +287,73 @@ theorem familyStep (n : Needs G) (h15 : ann 15 = none) (h159 : ann 159 = none) :
       obtain rfl := List.mem_singleton.mp hc
       exact ⟨rfl,rfl,by decide⟩)
 
+
+/-! The projection `Decidable.decide` at slot 165. -/
+
+structure Slots (G : Context) : Prop where
+  data : G.2.indData 162 1 0 1 0
+  parent : G.2.ctorOf 163 162 0
+  fields : G.2.ctorData 163 1 2 0
+  universes : G.2.universeCount 162 = 0
+  former : G.1.constType 162 0 formerType 0
+  ctor : G.1.constType 163 0 ctorType 0
+
+theorem publishedSlots (G : Context) : Slots (published roles G block) :=
+  ⟨.inr ⟨member,.head _,rfl,rfl,rfl,rfl,rfl⟩,
+    .inr ⟨member,.head _,ctor,rfl,rfl,rfl⟩,.inr ⟨member,.head _,ctor,.head _,rfl,rfl,rfl⟩,rfl,
+    publishedType roles G block.entries fe (.head _),publishedType roles G block.entries ce (.tail _ (.head _))⟩
+
+theorem Slots.point {G : Context} (s : Slots G) {p : Point} (off : p.index ≠ 162) :
+    Slots (publishPoint G p) := by
+  refine ⟨s.data,s.parent,s.fields,?_,.inl s.former,.inl s.ctor⟩
+  change (if 162 = p.index then p.universes else G.2.universeCount 162) = 0
+  rw [ite_eq_right (Ne.symm off),s.universes]
+
+def projType : Expr := .pi Pr (.pi (.app D (.bvar 0)) Bl)
+def projValue : Expr := .lam Pr (.lam (.app D (.bvar 0)) (.proj 162 0 (.bvar 0)))
+def projName : ConLeche.Name := key.str "decide"
+def projPoint : Point := ⟨165,projName,0,projType,.definition projValue⟩
+
+private theorem typeProjection (s : Slots G) :
+    Core.Check G.1 G.2 (.proj 162 0 (.fvar 1 atP)) Bl := by
+  have f : Core.Infer G.1 G.2 D formerType :=
+    baseFull (.infer_const _ _ 0 _ _ _ rfl s.former (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)
+  have a := appInfer (Γ := G) (x := p0) (A := Pr) (B := .sort one) f rfl (by decide) ⟨rfl,rfl⟩
+  refine Recursive.deriveFull (.core (.check_proj _ _ _ _ ?_ ⟨rfl,rfl⟩))
+  refine ⟨atP,atP,ctorType,ctorType,163,2,0,0,[],[p0],[],[],s.universes.symm,by decide,
+    s.parent,IotaWitness.spine 162 [] [p0],rfl,.linsts_skip _ _ rfl rfl,
+    baseFull (.check_fvar _ _ ⟨rfl,rfl⟩),.inl rfl,s.data,s.fields,s.ctor,?_,
+    rfl,formerType,0,1,one,s.former,.inl ⟨.pi_tail_step _ _ _ _ (.pi_tail_nil _),rfl⟩⟩
+  apply ProjectionRows.Result.proj_result_data Bl (.pi (Refl (.bvar 0) p0) atP)
+  · exact ⟨_,one,a,.inl rfl,rfl⟩
+  · exact .proj_cursor_param [] p0 Pr _ _ .proj_cursor_nil (by decide)
+      (plugCorrect [p0] rfl _ 0 (by decide))
+
+local macro "decLamScope" : tactic => `(tactic|
+  simp [Example.agrees,Example.bind,N,p0,atP,D,Pr,Bl,apps,Expr.lbr])
+
+private theorem projFormed (n : Needs G) (s : Slots G) : ∃ w, HasSort G projType w := by
+  have self := piAt (Γ := G) (d := 1) (A := atP) (B := Bl) (typeAtP s.former) (typeBl n)
+    (by familyImaxFact) (by simp [Expr.fvb,Example.bind,p0,Pr,atP,D,Bl]) (by simp [Expr.lbr,Example.bind,p0,Pr,atP,D,Bl])
+    (by simp [Example.plug,Example.bind,p0,Pr,atP,D,Bl]) (by simp [Expr.lbr,Example.bind,p0,Pr,atP,D,Bl])
+  exact ⟨_,_,piAt (Γ := G) (d := 0) (A := Pr) typePr self (by familyImaxFact)
+    (by simp [Expr.fvb,Example.bind,p0,Pr,atP,D,Bl]) (by simp [Expr.lbr,Example.bind,p0,Pr,atP,D,Bl])
+    (by simp [Example.plug,Example.bind,p0,Pr,atP,D,Bl]) (by simp [Expr.lbr,Example.bind,p0,Pr,atP,D,Bl]),.inl rfl⟩
+
+private theorem projChecked (n : Needs G) (s : Slots G) : Core.Check G.1 G.2 projValue projType := by
+  open EqualityElimination in
+  have body := lamCheck (Γ := G) (D := atP) (d := 1) (b := .proj 162 0 (.bvar 0)) (T := Bl)
+    (typeAtP s.former) (typeProjection s) (by decide) ⟨rfl,rfl⟩ (by decLamScope) (by decide)
+  exact EqualityElimination.lamCheck (Γ := G) (D := Pr) (d := 0)
+    (b := .lam (.app D (.bvar 0)) (.proj 162 0 (.bvar 0))) (T := .pi atP Bl)
+    typePr body (by decide) ⟨rfl,rfl⟩ (by decLamScope) (by decide)
+
+theorem projStep {G : Context} {auth : Point → Prop} (n : Needs G) (s : Slots G) (fresh : Fresh G 165)
+    (matched : auth projPoint) : PointStep auth G projPoint (publishPoint G projPoint) := by
+  obtain ⟨w,formed⟩ := projFormed n s
+  refine .admit fresh matched ⟨rfl,rfl,by decide⟩ w formed ?_ (fun _ h => nomatch h)
+  intro body h
+  obtain rfl := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by decide⟩,projType,projChecked n s,.inl rfl⟩
+
 end VLean.TermAdmission.DecidableClass
