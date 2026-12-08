@@ -1,6 +1,7 @@
 import Proof.TermAdmission.CertificateInstallation
 import Proof.TermAdmission.PublicAxiomCorollaries
 import Proof.TermAdmission.NatCertificateWitnesses
+import Proof.TermAdmission.NatRecursiveWitnesses
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -48,5 +49,41 @@ theorem reservedNatShiftRightWitness :
       ¬ Covered (.point p) ∧
       Core.Red Γ.1 Γ.2 (app₂ p.index (.natLit 2) (.natLit 1)) (.natLit 1) :=
   NatCertificateWitnesses.shiftWitness
+
+theorem reservedNatGcdWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natGcdName ∧
+      canonical h.declarations p.index = some ConLeche.natGcdName ∧
+      Γ.1.natOpClass p.index = 6 ∧ (∀ d ∈ h.declarations, ArithmeticCovered d) ∧
+      ¬ Covered (.point p) ∧
+      Core.Red Γ.1 Γ.2 (app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 1) :=
+  NatRecursiveWitnesses.gcdWitness
+
+theorem reservedNatLandWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natLandName ∧
+      canonical h.declarations p.index = some ConLeche.natLandName ∧
+      Γ.1.natOpClass p.index = 10 ∧ (∀ d ∈ h.declarations, ArithmeticCovered d) ∧
+      ¬ Covered (.point p) ∧
+      Core.Red Γ.1 Γ.2 (app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 1) :=
+  NatRecursiveWitnesses.landWitness
+
+theorem reservedNatLorWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natLorName ∧
+      canonical h.declarations p.index = some ConLeche.natLorName ∧
+      Γ.1.natOpClass p.index = 11 ∧ (∀ d ∈ h.declarations, ArithmeticCovered d) ∧
+      ¬ Covered (.point p) ∧
+      Core.Red Γ.1 Γ.2 (app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 1) :=
+  NatRecursiveWitnesses.lorWitness
+
+theorem reservedNatXorWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natXorName ∧
+      canonical h.declarations p.index = some ConLeche.natXorName ∧
+      Γ.1.natOpClass p.index = 12 ∧ (∀ d ∈ h.declarations, ArithmeticCovered d) ∧
+      ¬ Covered (.point p) ∧
+      Core.Red Γ.1 Γ.2 (app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 0) :=
+  NatRecursiveWitnesses.xorWitness
 
 end VLean.TermAdmission
