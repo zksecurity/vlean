@@ -3,6 +3,7 @@ common reductions: the delta of a closed constant, its lift through an applicati
 unfolds the head and beta-reduces. -/
 import Proof.TermAdmission.NatWitnessCharThms
 import Proof.TermAdmission.NatWitnessCharAux
+import Proof.TermAdmission.NatWitnessBitVecOps
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -116,6 +117,109 @@ theorem convProof (s : ProofReads G) :
   have rev : Core.DefEq G.1 G.2 (.app (.const 215 []) u32Zero) (orE NatWitnessCharThms.xx) true :=
     baseFull (.defeq_red _ _ _ true true false (redUInt32Valid s) (fun h => nomatch h) (fun _ => rfl)
       (fun _ => shapeConst 337 [pA NatWitnessCharThms.xx,andE NatWitnessCharThms.xx] s.valid.orE s.valid.orC)
+      ⟨by decide,by decide,.inr rfl⟩)
+  exact baseFull (.defeq_symm _ _ true true rev ⟨by decide,by decide,.inr rfl⟩)
+
+/-! ## `UInt32.toNat (UInt32.ofBitVec (BitVec.ofNatLT 32 n h))` reduces to `n` -/
+
+/-- The four slot reads of a delta. -/
+structure DeltaRead (G : Context) (c : Nat) (v T : Expr) : Prop where
+  cls : G.1.natOpClass c = 0
+  elim : G.1.eliminator c = false
+  value : G.1.constValue c v 0
+  type : G.1.constType c 0 T 0
+
+theorem redCallD {c : Nat} {v T : Expr} (d : DeltaRead G c v T) (args : List Expr) {k : Nat} {out : Expr}
+    (hv : v.fvb = 0 ∧ exprLpb v = 0 ∧ v.lbr = 0) (ha : ∀ a ∈ args, a.lbr = 0)
+    (hb : Recursive.betaChain (k+1) (apps v args) = some out) (endCl : out.lbr = 0) :
+    Core.Red G.1 G.2 (apps (.const c []) args) out :=
+  redCall d.cls d.elim d.value d.type hv.1 hv.2.1 hv.2.2 args ha hb endCl
+
+/-- A projection of a constructor application reduces to the field. -/
+theorem redProjCtor {c i k np nf q : Nat} {x major out : Expr} {args : List Expr} {flag : Nat}
+    (step : x = major ∨ Core.Red G.1 G.2 x major) (fields : G.2.ctorData k np nf q) (hi : i < nf)
+    (parent : G.2.ctorOf k c 0) (spine : Spine major (.const k []) args) (get : Get args (np + i) out)
+    (data : G.2.indData c np 0 1 flag) (hl : args.length = np + nf) (univ : G.2.universeCount c = 0)
+    (cl : closedPair (.proj c i x) out) : Core.Red G.1 G.2 (.proj c i x) out := by
+  apply Recursive.deriveFull
+  refine .core (.reduce (.red_proj c i x major out step ?_ cl))
+  exact ⟨k,np,nf,0,q,[],args,fields,hi,parent,spine,get,⟨rfl,⟨flag,data⟩,hl,univ.symm⟩⟩
+
+theorem redTrans {a b c : Expr} (h1 : Core.Red G.1 G.2 a b) (h2 : Core.Red G.1 G.2 b c) (la : a.lbr = 0)
+    (lc : c.lbr = 0) : Core.Red G.1 G.2 a c :=
+  baseFull (.red_trans _ _ _ h1 h2 ⟨la,lc⟩)
+
+/-- The structure slots of the three families the chain walks through. -/
+structure ChainReads (G : Context) : Prop where
+  valid : ProofReads G
+  toNat332 : DeltaRead G 332 NatWitnessBitVecOps.u32ToNatValue NatWitnessBitVecOps.u32ToNatType
+  toNat328 : DeltaRead G 328 NatWitnessBitVecOps.toNatValue NatWitnessBitVecOps.toNatType
+  finVal : DeltaRead G 292 NatWitnessFin.projValue NatWitnessFin.projType
+  toFin : DeltaRead G 327 NatWitnessBitVecOps.toFinValue NatWitnessBitVecOps.toFinType
+  toBitVec : DeltaRead G 331 NatWitnessBitVecOps.toBitVecValue NatWitnessBitVecOps.toBitVecType
+  ofNatLT : DeltaRead G 329 NatWitnessBitVecOps.ofNatLTValue NatWitnessBitVecOps.ofNatLTType
+  fin : NatWitnessFin.Slots G
+  bv : NatWitnessBitVecOps.BvSlots G
+  u32 : NatWitnessBitVecOps.U32Slots G
+
+def Bx : Expr := NatWitnessCharAux.built n0 NatWitnessCharAux.hh
+def bvx : Expr := NatWitnessCharAux.builtBv n0 NatWitnessCharAux.hh
+def tbv : Expr := .app (.const 331 []) Bx
+def tfin : Expr := apps (.const 327 []) [NatWitnessUInt32.num32,tbv]
+def privApp : Expr := apps (.const auxPrivateSlot []) [n0,NatWitnessCharAux.hh]
+def finMkE : Expr := apps (.const 290 []) [NatWitnessBitVec.powTwo (numeral 32),n0,privApp]
+def ofFinE : Expr := apps (.const 293 []) [numeral 32,finMkE]
+
+local macro "cl" : tactic => `(tactic|decide)
+
+theorem redToN0 (s : ChainReads G) : Core.Red G.1 G.2 (.app (.const 332 []) Bx) n0 := by
+  have r1 : Core.Red G.1 G.2 (apps (.const 332 []) [Bx]) (apps (.const 328 []) [NatWitnessUInt32.num32,tbv]) :=
+    redCallD s.toNat332 [Bx] (k := 0) (by decide) (by decide) rfl (by decide)
+  have r2 : Core.Red G.1 G.2 (apps (.const 328 []) [NatWitnessUInt32.num32,tbv])
+      (apps (.const 292 []) [NatWitnessBitVec.powTwo NatWitnessUInt32.num32,tfin]) :=
+    redCallD s.toNat328 [NatWitnessUInt32.num32,tbv] (k := 1) (by decide) (by decide) rfl (by decide)
+  have r3 : Core.Red G.1 G.2 (apps (.const 292 []) [NatWitnessBitVec.powTwo NatWitnessUInt32.num32,tfin])
+      (.proj 289 0 tfin) :=
+    redCallD s.finVal [NatWitnessBitVec.powTwo NatWitnessUInt32.num32,tfin] (k := 1) (by decide) (by decide) rfl
+      (by decide)
+  have r4a : Core.Red G.1 G.2 tfin (.proj 280 0 tbv) :=
+    redCallD s.toFin [NatWitnessUInt32.num32,tbv] (k := 1) (by decide) (by decide) rfl (by decide)
+  have r4b1 : Core.Red G.1 G.2 tbv (.proj 214 0 Bx) :=
+    redCallD s.toBitVec [Bx] (k := 0) (by decide) (by decide) rfl (by decide)
+  have r4b2 : Core.Red G.1 G.2 (.proj 214 0 Bx) bvx :=
+    redProjCtor (major := Bx) (args := [bvx]) (.inl rfl) s.u32.fields (by decide) s.u32.parent
+      (IotaWitness.spine 325 [] [bvx]) (getOfLookup rfl) s.u32.data rfl s.u32.universes ⟨by decide,by decide⟩
+  have r4b3 : Core.Red G.1 G.2 bvx ofFinE :=
+    redCallD s.ofNatLT [numeral 32,n0,privApp] (k := 2) (by decide) (by decide) rfl (by decide)
+  have r4b : Core.Red G.1 G.2 tbv ofFinE :=
+    redTrans (redTrans r4b1 r4b2 (by decide) (by decide)) r4b3 (by decide) (by decide)
+  have r4c : Core.Red G.1 G.2 (.proj 280 0 tbv) finMkE :=
+    redProjCtor (major := ofFinE) (args := [numeral 32,finMkE]) (.inr r4b) s.bv.fields (by decide) s.bv.parent
+      (IotaWitness.spine 293 [] [numeral 32,finMkE]) (getOfLookup rfl) s.bv.data rfl s.bv.universes ⟨by decide,by decide⟩
+  have r4 : Core.Red G.1 G.2 tfin finMkE := redTrans r4a r4c (by decide) (by decide)
+  have r5 : Core.Red G.1 G.2 (.proj 289 0 tfin) n0 :=
+    redProjCtor (major := finMkE) (args := [NatWitnessBitVec.powTwo (numeral 32),n0,privApp]) (.inr r4) s.fin.fields
+      (by decide) s.fin.parent (IotaWitness.spine 290 [] [NatWitnessBitVec.powTwo (numeral 32),n0,privApp])
+      (getOfLookup rfl) s.fin.data rfl s.fin.universes ⟨by decide,by decide⟩
+  exact redTrans r1 (redTrans r2 (redTrans r3 r5 (by decide) (by decide)) (by decide) (by decide)) (by decide)
+    (by decide)
+
+/-- `Nat.isValidChar n` converts to `UInt32.isValidChar` of the value built from `n`. -/
+theorem convValid (s : ChainReads G) :
+    Core.DefEq G.1 G.2 (valid n0) (.app (.const 215 []) Bx) true := by
+  have rA : Core.Red G.1 G.2 (.app (.const 215 []) Bx) (valid (.app (.const 332 []) Bx)) :=
+    redCall (args := [Bx]) (k := 0) s.valid.u32C s.valid.u32E s.valid.u32V s.valid.u32T (by decide) (by decide)
+      (by decide) (by decide) rfl (by decide)
+  have argEq : Core.DefEq G.1 G.2 (.app (.const 332 []) Bx) n0 true :=
+    baseFull (.defeq_red _ _ _ true true false (redToN0 s) (fun h => nomatch h) (fun _ => rfl)
+      (fun _ => .shape_other _ _ [] (.spine_head _ (fun _ _ h => nomatch h)) trivial)
+      ⟨by decide,by decide,.inr rfl⟩)
+  have tail : Core.DefEq G.1 G.2 (valid (.app (.const 332 []) Bx)) (valid n0) true :=
+    baseFull (.defeq_app (.const 333 []) (.app (.const 332 []) Bx) (.const 333 []) n0 true true
+      (fun h => (h rfl).elim) (fun _ => argEq) (shapeConst 333 [.app (.const 332 []) Bx] s.valid.valid.valE s.valid.valid.valC)
+      (shapeConst 333 [n0] s.valid.valid.valE s.valid.valid.valC) ⟨by decide,by decide,.inr rfl⟩)
+  have rev : Core.DefEq G.1 G.2 (.app (.const 215 []) Bx) (valid n0) true :=
+    baseFull (.defeq_red _ _ _ true true true rA (fun _ => tail) (fun h => nomatch h) (fun h => nomatch h)
       ⟨by decide,by decide,.inr rfl⟩)
   exact baseFull (.defeq_symm _ _ true true rev ⟨by decide,by decide,.inr rfl⟩)
 
