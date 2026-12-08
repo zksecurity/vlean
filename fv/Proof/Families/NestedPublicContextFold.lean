@@ -417,6 +417,84 @@ def foldFacts : List Declaration → List Fact
   | [] => []
   | d :: prior => declFacts (Reserved.roles (canonical prior)) d ++ foldFacts prior
 
+/-- Whether a declaration matches its reserved identity. -/
+def matchedOf (h : Reserved.History) (d : Declaration) : Bool :=
+  match d with
+  | .point p => Reserved.pointMatches h p
+  | .quotient _ => true
+  | .family b => Reserved.blockMatches h b
+  | .nested _ => false
+
+/-- The canonical history as a table of data, newest first: each declaration's matched flag is decided
+once and stored, so a lookup never re-runs a declaration's identity check (the closure `canonical`
+builds re-decides it at every lookup, once per later declaration). -/
+abbrev HistTab := List (Nat × Option ConLeche.Name)
+
+def HistTab.hist (t : HistTab) : Reserved.History := fun i => (t.lookup i).getD none
+
+def tabStep (t : HistTab) (d : Declaration) : HistTab :=
+  let m := matchedOf t.hist d
+  d.constants.map (fun c => (c.1, if m then some c.2 else none)) ++ t
+
+theorem lookup_map_pair {α : Type} (cs : List (Nat × ConLeche.Name)) (f : ConLeche.Name → Option α) (i : Nat) :
+    (cs.map fun c => (c.1, f c.2)).lookup i = (cs.lookup i).map f := by
+  induction cs with
+  | nil => rfl
+  | cons c cs ih =>
+    obtain ⟨k, n⟩ := c
+    simp only [List.map_cons, List.lookup]
+    cases h : (i == k) <;> simp [ih]
+
+theorem lookup_append' {α : Type} (a b : List (Nat × α)) (i : Nat) :
+    (a ++ b).lookup i = (a.lookup i).or (b.lookup i) := by
+  induction a with
+  | nil => rfl
+  | cons c a ih =>
+    obtain ⟨k, n⟩ := c
+    simp only [List.cons_append, List.lookup]
+    cases h : (i == k) <;> simp [ih]
+
+theorem tabStep_hist (t : HistTab) (d : Declaration) :
+    (tabStep t d).hist = fun i => match d.constants.lookup i with
+      | some n => if matchedOf t.hist d then some n else none
+      | none => t.hist i := by
+  funext i
+  have hm := lookup_map_pair d.constants (fun n => if matchedOf t.hist d then some n else none) i
+  unfold tabStep HistTab.hist
+  rw [lookup_append']
+  unfold HistTab.hist at hm
+  rw [hm]
+  cases d.constants.lookup i <;> simp [HistTab.hist]
+
+theorem canonical_cons' (d : Declaration) (prior : List Declaration) :
+    canonical (d :: prior) = fun i => match d.constants.lookup i with
+      | some n => if matchedOf (canonical prior) d then some n else none
+      | none => canonical prior i := by
+  funext i
+  cases d <;> rfl
+
+/-- `foldFacts` with the canonical history carried as a table, decided once per declaration; the third
+component lists each declaration's identity-match flag, newest first. -/
+def foldFactsTab : List Declaration → HistTab × List Fact × List Bool
+  | [] => ([], [], [])
+  | d :: prior =>
+    let r := foldFactsTab prior
+    let m := matchedOf r.1.hist d
+    (d.constants.map (fun c => (c.1, if m then some c.2 else none)) ++ r.1,
+      declFacts (Reserved.roles r.1.hist) d ++ r.2.1, m :: r.2.2)
+
+theorem foldFactsTab_eq : ∀ decls : List Declaration,
+    (foldFactsTab decls).1.hist = canonical decls ∧ (foldFactsTab decls).2.1 = foldFacts decls
+  | [] => ⟨rfl, rfl⟩
+  | d :: prior => by
+    obtain ⟨h1, h2⟩ := foldFactsTab_eq prior
+    refine ⟨?_, ?_⟩
+    · have := tabStep_hist (foldFactsTab prior).1 d
+      simp only [foldFactsTab]
+      unfold tabStep at this
+      rw [this, canonical_cons', h1]
+    · simp only [foldFactsTab, foldFacts, h1, h2]
+
 theorem inv_markPrivate {Γ : Context} {F : List Fact} (h : Inv Γ F) (hidden : List Nat) :
     Inv (markPrivate Γ hidden) F := by
   refine ⟨fun f hf => ?_, fun f hf => h.2 f hf⟩

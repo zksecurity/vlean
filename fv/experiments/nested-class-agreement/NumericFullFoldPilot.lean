@@ -301,6 +301,7 @@ structure FoldInput where
   authFamilies : Nat × Nat
   authAutoParam : Nat × Nat
   unhandled : List String
+  canon : VLean.Core.Admission.Reserved.History
 
 /-- Decode the prerequisites into `Declaration` values and fold them (`foldFacts`, `sourceGroups`). Nothing
 here is read from a name except to find the protected identities; the facts are the Spec publications. -/
@@ -361,23 +362,18 @@ def buildFold (lenv : Lean.Environment) (root : Lean.Name) (env : ConLeche.Env)
         | some body => decls := decls ++ [.point ⟨c.index, c.name, cv.levelParams.length, c.type, .definition body⟩]
         | none => undecodable := undecodable ++ [s!"body {k}"]
       | none => undecodable := undecodable ++ [s!"type {k}"]
-    | some (.thmInfo v) =>
+    | some (.thmInfo _) =>
+      -- the proof is not decoded: it lies outside the prerequisite closure and no publication reads it
       match constantOf k with
-      | some (c, cv) =>
-        match bodyOf cv v.value with
-        | some body => decls := decls ++ [.point ⟨c.index, c.name, cv.levelParams.length, c.type, .theoremDecl body⟩]
-        | none => undecodable := undecodable ++ [s!"proof {k}"]
+      | some (c, cv) => decls := decls ++ [.point ⟨c.index, c.name, cv.levelParams.length, c.type, .theoremDecl (.bvar 0)⟩]
       | none => undecodable := undecodable ++ [s!"type {k}"]
     | some (.axiomInfo _) =>
       match constantOf k with
       | some (c, cv) => decls := decls ++ [.point ⟨c.index, c.name, cv.levelParams.length, c.type, .axiomDecl⟩]
       | none => undecodable := undecodable ++ [s!"type {k}"]
-    | some (.opaqueInfo v) =>
+    | some (.opaqueInfo _) =>
       match constantOf k with
-      | some (c, cv) =>
-        match bodyOf cv v.value with
-        | some body => decls := decls ++ [.point ⟨c.index, c.name, cv.levelParams.length, c.type, .opaqueDecl body⟩]
-        | none => undecodable := undecodable ++ [s!"opaque body {k}"]
+      | some (c, cv) => decls := decls ++ [.point ⟨c.index, c.name, cv.levelParams.length, c.type, .opaqueDecl (.bvar 0)⟩]
       | none => undecodable := undecodable ++ [s!"type {k}"]
     | some (.quotInfo v) =>
       match constantOf k with
@@ -391,7 +387,8 @@ def buildFold (lenv : Lean.Environment) (root : Lean.Name) (env : ConLeche.Env)
     | _ => pure ()
   let hist : List Declaration := decls.reverse   -- newest first, as `Admits` reads it
   let groups := sourceGroups hist
-  let facts := foldFacts hist
+  let shared := foldFactsTab hist
+  let facts := shared.2.1
   -- entries, from the declarations
   let primitives := binaryNames
   let mut entries : List SourceEntry := []
@@ -429,28 +426,28 @@ def buildFold (lenv : Lean.Environment) (root : Lean.Name) (env : ConLeche.Env)
   let mut autoParamsOk := 0
   let nestedBlocks := decls.filterMap fun d => match d with | .nested p => some p | _ => none
   let mut prior : List Declaration := []
-  for d in decls do
-    let h := canonical prior
+  for (d, m) in decls.zip shared.2.2.reverse do
     match d with
     | .point p =>
+      let viaHelper := Reserved.autoParamMatches (prior.filterMap fun d => match d with | .nested q => some q | _ => none) p
       if Reserved.protectedNames.contains p.name then
         protectedPoints := protectedPoints + 1
-        if Reserved.pointMatchesWithAutoParam (prior.filterMap fun d => match d with | .nested q => some q | _ => none) h p then protectedPointsOk := protectedPointsOk + 1
+        if m || viaHelper then protectedPointsOk := protectedPointsOk + 1
         else unhandled := unhandled ++ [s!"point {p.name}"]
       if p.name == Reserved.autoParamName then
         autoParams := autoParams + 1
-        if Reserved.autoParamMatches (prior.filterMap fun d => match d with | .nested q => some q | _ => none) p then autoParamsOk := autoParamsOk + 1
+        if viaHelper then autoParamsOk := autoParamsOk + 1
     | .family b =>
       if b.entries.any (fun e => Reserved.protectedNames.contains e.constant.name) then
         protectedBlocks := protectedBlocks + 1
-        if Reserved.blockMatches h b then protectedBlocksOk := protectedBlocksOk + 1
+        if m then protectedBlocksOk := protectedBlocksOk + 1
         else unhandled := unhandled ++ [s!"family {b.members.map (·.former.name)}"]
     | _ => pure ()
     prior := d :: prior
   return { hist := hist, groups := groups, entries := entries, facts := facts, nested := nestedBlocks,
            undecodable := undecodable, authPoints := (protectedPointsOk, protectedPoints),
            authFamilies := (protectedBlocksOk, protectedBlocks), authAutoParam := (autoParamsOk, autoParams),
-           unhandled := unhandled }
+           unhandled := unhandled, canon := shared.1.hist }
 
 end Fold
 
@@ -546,7 +543,7 @@ def fullPilot (lenv : Lean.Environment) (root : Lean.Name) : IO Unit := do
     let some ty := decodeExpr (formals cv.levelParams.length) (renameCV rn cv).type | return false
     let some val := decodeExpr (formals cv.levelParams.length) (renameValue rn cv value) | return false
     let point : VLean.Core.Admission.Point := ⟨slot name, name, cv.levelParams.length, ty, .definition val⟩
-    return VLean.Core.Admission.Reserved.pointMatchesWithAutoParam fi.nested (VLean.Core.Admission.canonical fi.hist) point
+    return VLean.Core.Admission.Reserved.pointMatchesWithAutoParam fi.nested fi.canon point
   let annotationNames : List (ConLeche.Name × Nat) :=
     [(.str .anonymous "outParam", 1), (.str .anonymous "semiOutParam", 1),
      (.str .anonymous "optParam", 2), (.str .anonymous "autoParam", 2)]
