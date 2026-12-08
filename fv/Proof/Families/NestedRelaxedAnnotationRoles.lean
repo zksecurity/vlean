@@ -28,11 +28,10 @@ domain's type named by the domain's name followed by `missing`. This module prep
   neither a primitive nor an eliminator), the environment agreement, and the `autoParam` identity;
 * `annotationRoles_keeps`: the roles survive later pushes.
 
-What is not derived here is the slot facts themselves, that is, that an authenticated `optParam`,
-`outParam` or `semiOutParam` index of the prefix is a matched point of the history with a published value
-and untouched columns. That needs the classification of the canonical entry (a point; a matched family block
-carries no such name, by its reserved identity and its recursor name `former.rec`) and the persistence of the
-slot's columns through later steps.
+The slot facts themselves (that an authenticated `optParam`, `outParam` or `semiOutParam` index of the prefix
+is a matched point with a published identity value and untouched columns) are derived from `Admits` in
+`NestedRelaxedRoleSlots`, which closes the roles for the current dispatcher (`annotationRoles_prefix`); this
+module keeps the generic assembly and the `autoParam` helper for activation.
 -/
 
 set_option autoImplicit false
