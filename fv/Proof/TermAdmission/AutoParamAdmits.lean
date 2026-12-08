@@ -35,20 +35,23 @@ theorem fresh_publish {before : Context} {i s f : Nat} (fresh : Fresh before f) 
   · exact fresh n t q h
   · exact ne e
 
+/-- The wrapper point is canonical as `autoParam` at its own slot. -/
+theorem canonical_auto {prior : List Declaration} {i s : Nat} (w : SyntaxWitnessAt prior s) :
+    canonical (.point (point i s) :: prior) i = some Reserved.autoParamName := by
+  have matched : Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) (point i s) = true :=
+    ReservedPointMatches.of_auto (autoParam_matches (i := i) w)
+  have e : (i == (point i s).index) = true := beq_self_eq_true i
+  unfold canonical
+  simp only [Declaration.constants, List.lookup, e]
+  simp only [matched]
+  rfl
+
 /-- The role column the new point populates: it reads `autoParam` at the point's slot. -/
 theorem annotation_auto {prior : List Declaration} {i s : Nat}
     (w : SyntaxWitnessAt prior s) :
     Reserved.annotations (canonical (.point (point i s) :: prior)) i = some 2 := by
-  have matched : Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) (point i s) = true :=
-    ReservedPointMatches.of_auto (autoParam_matches (i := i) w)
-  have hc : canonical (.point (point i s) :: prior) i = some Reserved.autoParamName := by
-    have e : (i == (point i s).index) = true := beq_self_eq_true i
-    unfold canonical
-    simp only [Declaration.constants, List.lookup, e]
-    simp only [matched]
-    rfl
   unfold Reserved.annotations
-  rw [hc]
+  rw [canonical_auto w]
   simp [Reserved.autoParamName]
 
 theorem annotation_not_zero (h : Reserved.History) (s : Nat) : Reserved.annotations h s ≠ some 0 := by
