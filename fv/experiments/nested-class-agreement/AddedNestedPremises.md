@@ -1,5 +1,28 @@
 # Added nested checks and circuit work
 
+## Public-rule activation
+
+The activation branch replaces `Admits.nested` with the complete finite public
+certificate. It removes the private compile/check/restore definitions and the
+strengthened private-history relation from `fv/Spec`, and replaces the old Rose
+challenge with a history over the public rule. The copied-field agreement was
+a premise of the removed private rule and is no longer an admission premise.
+Copies of the private pipeline under `Proof.Legacy` serve only as audit data;
+they do not define a trusted admission relation.
+
+Nested admission requires every declared constant name to be unprotected,
+matching the reserved-name address gate in `vlean-circuit/src/store.rs:507–527`.
+The guard passes all 42 Mathlib targets. It rejects a presentation named `Nat`
+with a surplus `UserList Nat` auxiliary class. The executable control tests
+this guard with a placeholder auxiliary record; it does not claim that a full
+surplus certificate has been constructed.
+
+The sections below retain the earlier investigation and measurements. In
+particular, statements about the strengthened relation or an unwired public
+rule describe earlier stages, not the activated rule.
+
+## Historical private-rule investigation
+
 The owner has selected the finite public certificate as the planned replacement
 for the circuit's nested admission. Rust still implements the private
 compile/check/restore path. Until that replacement lands, the public certificate
