@@ -23,6 +23,7 @@ namespace VLean.FamilySoundness.NestedPublicWalkProducer
 open VLean.Core VLean.Core.Families VLean.Core.Families.Nested.PublicCheck
 open VLean.FamilySoundness.NestedPublicWalkDecide VLean.FamilySoundness.NestedPublicNormalCertificate
   VLean.FamilySoundness.NestedPublicStageCertificate VLean.FamilySoundness.NestedDecodeView
+  VLean.FamilySoundness.NestedPublicInferCertificate VLean.FamilySoundness.NestedViewCertificate
 
 /-- The walk's configuration: the literal slots, the stage and its view, the stage's universe names,
 the producers' fuels and the positivity context. -/
@@ -284,5 +285,275 @@ theorem contPre_sound {source : Environment} (heads : HeadSupport C.stage C.view
                 (progScopedB_sound c9) (instLitOf_sound hi) c10 hhead hm hfr
           · simp at h
   | _ => simp [hf] at h
+
+/-! ## The walk -/
+
+open ConLeche (NestKey NestHole NestFieldKind NestCtorNf) in
+mutual
+
+/-- **A field's walk**: its kind, normal form and the constructor rows its container frames record. -/
+def fieldP : Nat → Nat → List NestKey → List NestHole → Nat → Nat → ConLeche.Expr →
+    Option (NestFieldKind × ConLeche.Expr × List NestCtorNf)
+  | 0, _, _, _, _, _, _ => none
+  | _ + 1, 0, _, _, _, _, _ => none
+  | g + 1, n + 1, act, prog, dep, kb, e =>
+    match fieldConst C prog e with
+    | some (k, nb) => some (k, nb, [])
+    | none =>
+    match piPre C prog e with
+    | some (a, b) =>
+      (fieldP g n act prog (dep + 1) (kb + 1) (b.instantiate1 (.fvar dep a))).map
+        fun q => (q.1, .forallE a (q.2.1.abstract1 dep), q.2.2)
+    | none =>
+    match holePre C kb prog e with
+    | some (k, nb) => some (k, nb, [])
+    | none =>
+    match frameHolePre C prog e with
+    | some (k, nb) => some (k, nb, [])
+    | none =>
+    match contPre C act prog e with
+    | some (w, us, ds, grp) =>
+      (frameP g n act (ConLeche.nestWalkStack C.ctx prog ds) us ds grp).map
+        fun rows => (.nested (kb != 0), w, rows)
+    | none => none
+
+/-- **A constructor's field telescope**: the fields' kinds, walked forms, the result and the rows. -/
+def teleP : Nat → Nat → List NestKey → List NestHole → Nat → Nat → Nat → ConLeche.Expr →
+    Option (List NestFieldKind × List ConLeche.Expr × ConLeche.Expr × List NestCtorNf)
+  | 0, _, _, _, _, _, _, _ => none
+  | _ + 1, _, _, _, _, 0, _, cur => some ([], [], cur, [])
+  | g + 1, n, act, prog, base, nF + 1, j, .forallE a b =>
+    match fieldP g n act prog (base + j) 0 a with
+    | some (k, nd, r1) =>
+      match teleP g n act prog base nF (j + 1) (b.instantiate1 (.fvar (base + j) a)) with
+      | some (ks, nds, res, r2) => some (k :: ks, nd :: nds, res, r1 ++ r2)
+      | none => none
+    | none => none
+  | _ + 1, _, _, _, _, _ + 1, _, _ => none
+
+/-- **A frame's constructors**: every constructor's crest typed, its fields walked, its row. -/
+def ctorsP : Nat → Nat → List NestKey → List NestHole → Nat → List ConLeche.Level →
+    List ConLeche.Expr → List ConLeche.Name → List ConLeche.Expr →
+    List (ConLeche.ConstantVal × Nat) → Option (List NestCtorNf)
+  | 0, _, _, _, _, _, _, _, _, _ => none
+  | _ + 1, _, _, _, _, _, _, _, _, [] => some []
+  | g + 1, n, act, prog, hi, us, ds, names, holes, (cv, nF) :: cs =>
+    if ConLeche.Name.nodup cv.levelParams = true then
+      match ConLeche.nestCrest names us ds holes (cv.type.instantiateLevelParams cv.levelParams us) with
+      | some crest =>
+        match inferAtTypeG C.natSlot C.strSlot C.stage C.view C.ps C.nfuel C.ifuel hi crest with
+        | some (.sort _) =>
+          match teleP g n act prog hi nF 0 crest with
+          | some (ks, nds, cur, r1) =>
+            if ((List.range nF).any fun i => ks.getD i .ordinary != .ordinary &&
+                  ConLeche.structUsedLater (ConLeche.closeTelescope nds hi cur) 0 i) = false ∧
+                ConLeche.nestResHead cur = true ∧
+                (cur.getAppArgs.all fun x => !x.nestOcc C.ctx.names C.ctx.nP hi) = true then
+              match ctorsP g n act prog hi us ds names holes cs with
+              | some r2 => some (ConLeche.nestCtorNf C.ctx prog hi us ds cv nds cur :: (r1 ++ r2))
+              | none => none
+            else none
+          | none => none
+        | _ => none
+      | none => none
+    else none
+
+/-- **A frame's walk**: the group's conditions, every member's family key, the constructors. -/
+def frameP : Nat → Nat → List NestKey → List NestHole → List ConLeche.Level → List ConLeche.Expr →
+    List (ConLeche.Name × ConLeche.Expr) → Option (List NestCtorNf)
+  | 0, _, _, _, _, _, _ => none
+  | g + 1, n, act, prog, us, ds, grp =>
+    match frameCtorsOf C.ctx (C.ctx.hiAt prog.length) us ds grp with
+    | some ctors =>
+      if (grp.all fun p => keyAtB C.natSlot C.strSlot C.stage C.view C.ps C.nfuel C.ifuel C.ctx
+          (C.ctx.hiAt prog.length) p.1 us ds) = true then
+        ctorsP g n (ConLeche.grpKeys us ds grp ++ act)
+          ((ConLeche.grpNews us ds (C.ctx.hiAt prog.length) grp).reverse ++ prog)
+          (C.ctx.hiAt prog.length + grp.length) us ds (grp.map (·.1))
+          (ConLeche.grpHoles (C.ctx.hiAt prog.length) grp) ctors
+      else none
+    | none => none
+
+end
+
+/-! ## Soundness -/
+
+section Sound
+variable {source : Environment}
+  (natEntry : ∀ s, C.natSlot = some s → ∃ x : NatEntry source, x.slot = s)
+  (strEntry : ∀ s, C.strSlot = some s → ∃ x : StringEntry source, x.slot = s)
+  (heads : HeadSupport C.stage C.view) (P : ConLeche.NestCtorNf → Prop)
+
+include natEntry strEntry heads in
+theorem walkP_sound : ∀ g : Nat,
+    (∀ n act prog dep kb e k nb rows, fieldP C g n act prog dep kb e = some (k, nb, rows) →
+      (∀ r ∈ rows, P r) →
+      WalkAt source C.stage C.ps C.view P C.ctx n (.field act prog dep kb e k nb)) ∧
+    (∀ n act prog base nF j cur ks nds res rows,
+      teleP C g n act prog base nF j cur = some (ks, nds, res, rows) → (∀ r ∈ rows, P r) →
+      WalkAt source C.stage C.ps C.view P C.ctx n (.tele act prog base nF j cur ks nds res)) ∧
+    (∀ n act prog hi us ds names holes cs rows,
+      ctorsP C g n act prog hi us ds names holes cs = some rows → (∀ r ∈ rows, P r) →
+      WalkAt source C.stage C.ps C.view P C.ctx n (.ctors act prog hi us ds names holes cs)) ∧
+    (∀ n act prog us ds grp rows, frameP C g n act prog us ds grp = some rows → (∀ r ∈ rows, P r) →
+      WalkAt source C.stage C.ps C.view P C.ctx n (.frame act prog us ds grp)) := by
+  intro g
+  induction g with
+  | zero =>
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro n act prog dep kb e k nb rows h; simp [fieldP] at h
+    · intro n act prog base nF j cur ks nds res rows h; simp [teleP] at h
+    · intro n act prog hi us ds names holes cs rows h; simp [ctorsP] at h
+    · intro n act prog us ds grp rows h; simp [frameP] at h
+  | succ g ih =>
+    obtain ⟨ihf, iht, ihc, ihr⟩ := ih
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro n act prog dep kb e k nb rows h hr
+      cases n with
+      | zero => simp [fieldP] at h
+      | succ n =>
+        simp only [fieldP] at h
+        cases hc : fieldConst C prog e with
+        | some q =>
+          obtain ⟨k0, nb0⟩ := q
+          simp only [hc, Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl, rfl⟩ := h
+          exact fieldConst_sound C heads P hc n act dep kb
+        | none =>
+          simp only [hc] at h
+          cases hp : piPre C prog e with
+          | some q =>
+            obtain ⟨a, b⟩ := q
+            simp only [hp] at h
+            cases hf : fieldP C g n act prog (dep + 1) (kb + 1) (b.instantiate1 (.fvar dep a)) with
+            | none => simp [hf] at h
+            | some q2 =>
+              obtain ⟨k2, nb2, rows2⟩ := q2
+              simp only [hf, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+              obtain ⟨rfl, rfl, rfl⟩ := h
+              obtain ⟨lit, hw, hocc, ha⟩ := piPre_sound C heads hp
+              exact .pi lit hw hocc ha (Nat.lt_succ_self n)
+                (ihf n act prog (dep + 1) (kb + 1) _ k2 nb2 rows2 hf hr)
+          | none =>
+            simp only [hp] at h
+            cases hh : holePre C kb prog e with
+            | some q =>
+              obtain ⟨k0, nb0⟩ := q
+              simp only [hh, Option.some.injEq, Prod.mk.injEq] at h
+              obtain ⟨rfl, rfl, rfl⟩ := h
+              exact holePre_sound C heads P hh n act dep
+            | none =>
+              simp only [hh] at h
+              cases hfh : frameHolePre C prog e with
+              | some q =>
+                obtain ⟨k0, nb0⟩ := q
+                simp only [hfh, Option.some.injEq, Prod.mk.injEq] at h
+                obtain ⟨rfl, rfl, rfl⟩ := h
+                exact frameHolePre_sound C heads P hfh n act dep kb
+              | none =>
+                simp only [hfh] at h
+                cases hct : contPre C act prog e with
+                | none => simp [hct] at h
+                | some q =>
+                  obtain ⟨w, us, ds, grp⟩ := q
+                  simp only [hct] at h
+                  cases hfr : frameP C g n act (ConLeche.nestWalkStack C.ctx prog ds) us ds grp with
+                  | none => simp [hfr] at h
+                  | some rows2 =>
+                    simp only [hfr, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+                    obtain ⟨rfl, rfl, rfl⟩ := h
+                    exact contPre_sound C heads P hct dep kb (Nat.lt_succ_self n)
+                      (ihr n act _ us ds grp rows2 hfr hr)
+    · intro n act prog base nF j cur ks nds res rows h hr
+      cases nF with
+      | zero =>
+        simp only [teleP, Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := h
+        exact .teleNil
+      | succ nF =>
+        cases cur with
+        | forallE a b =>
+          simp only [teleP] at h
+          cases hf : fieldP C g n act prog (base + j) 0 a with
+          | none => simp [hf] at h
+          | some q =>
+            obtain ⟨k, nd, r1⟩ := q
+            simp only [hf] at h
+            cases ht : teleP C g n act prog base nF (j + 1) (b.instantiate1 (.fvar (base + j) a)) with
+            | none => simp [ht] at h
+            | some q2 =>
+              obtain ⟨ks', nds', res', r2⟩ := q2
+              simp only [ht, Option.some.injEq, Prod.mk.injEq] at h
+              obtain ⟨rfl, rfl, rfl, rfl⟩ := h
+              exact .teleCons (Nat.le_refl n)
+                (ihf n act prog (base + j) 0 a k nd r1 hf
+                  (fun r hr1 => hr r (List.mem_append_left _ hr1)))
+                (Nat.le_refl n)
+                (iht n act prog base nF (j + 1) _ ks' nds' res' r2 ht
+                  (fun r hr1 => hr r (List.mem_append_right _ hr1)))
+        | _ => simp [teleP] at h
+    · intro n act prog hi us ds names holes cs rows h hr
+      cases cs with
+      | nil =>
+        simp only [ctorsP, Option.some.injEq] at h
+        subst h
+        exact .ctorsNil
+      | cons q cs' =>
+        obtain ⟨cv, nF⟩ := q
+        simp only [ctorsP] at h
+        split at h
+        · rename_i hnd
+          cases hcr : ConLeche.nestCrest names us ds holes
+              (cv.type.instantiateLevelParams cv.levelParams us) with
+          | none => simp [hcr] at h
+          | some crest =>
+            simp only [hcr] at h
+            cases hty : inferAtTypeG C.natSlot C.strSlot C.stage C.view C.ps C.nfuel C.ifuel hi crest with
+            | none => simp [hty] at h
+            | some ty =>
+              cases ty with
+              | sort sv =>
+                simp only [hty] at h
+                cases ht : teleP C g n act prog hi nF 0 crest with
+                | none => simp [ht] at h
+                | some q =>
+                  obtain ⟨ks, nds, cur, r1⟩ := q
+                  simp only [ht] at h
+                  split at h
+                  · rename_i hc3
+                    obtain ⟨u4, res, idx⟩ := hc3
+                    cases hr2 : ctorsP C g n act prog hi us ds names holes cs' with
+                    | none => simp [hr2] at h
+                    | some r2 =>
+                      simp only [hr2, Option.some.injEq] at h
+                      subst h
+                      exact .ctorsCons hnd hcr
+                        (inferAtTypeG_sound C.natSlot C.strSlot natEntry strEntry heads C.nfuel C.ifuel
+                          _ _ _ hty)
+                        (hr _ (List.mem_cons_self ..)) (Nat.le_refl n)
+                        (iht n act prog hi nF 0 crest ks nds cur r1 ht
+                          (fun r hr1 => hr r (List.mem_cons_of_mem _ (List.mem_append_left _ hr1))))
+                        u4 res idx (Nat.le_refl n)
+                        (ihc n act prog hi us ds names holes cs' r2 hr2
+                          (fun r hr1 => hr r (List.mem_cons_of_mem _ (List.mem_append_right _ hr1))))
+                  · simp at h
+              | _ => simp [hty] at h
+        · simp at h
+    · intro n act prog us ds grp rows h hr
+      simp only [frameP] at h
+      cases hfc : frameCtorsOf C.ctx (C.ctx.hiAt prog.length) us ds grp with
+      | none => simp [hfc] at h
+      | some ctors =>
+        simp only [hfc] at h
+        split at h
+        · rename_i hk
+          obtain ⟨hne, hhd, hhdC, hnd, hinst, hblk, hgrp, hctors⟩ := frameCtorsOf_sound hfc
+          exact .frame hne hhd hhdC hnd hinst hblk hgrp hctors
+            (fun p hp => keyAtB_sound C.natSlot C.strSlot natEntry strEntry heads C.nfuel C.ifuel
+              (List.all_eq_true.mp hk p hp)) (Nat.le_refl n)
+            (ihc n _ _ _ _ _ _ _ ctors rows h hr)
+        · simp at h
+
+end Sound
 
 end VLean.FamilySoundness.NestedPublicWalkProducer
