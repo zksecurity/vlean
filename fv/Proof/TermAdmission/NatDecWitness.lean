@@ -5,6 +5,7 @@ import Proof.TermAdmission.DiteWitness
 import Proof.TermAdmission.NatWitnessLE
 import Proof.TermAdmission.NatWitnessLT
 import Proof.TermAdmission.NatPredWitnessMatch
+import Proof.TermAdmission.NatOrderUnfold
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -302,5 +303,149 @@ theorem decLeStep {auth : Point → Prop} (s : DecSlots bl G) (fresh : Fresh G 1
   obtain rfl := Option.some.inj h
   exact ⟨⟨rfl,rfl,by simp [decLePoint,decLeValue,Dec,Intro,leApp,bleApp,apps,exprLpb,lpb,Core.Families.Example.Natural.N]⟩,
     decLeType,checkedDecLe s,.inl rfl⟩
+
+
+/-! ## `Nat.decLt` at slot 178 -/
+
+open NatOrderUnfold (LeUnfold LtUnfold natLeApp natLtApp)
+
+private def ltApp (x y : Expr) : Expr := apps (.const 79 [.zero]) [N,.const 80 [],x,y]
+
+/-- What `Nat.decLt` reads besides `Nat.decLe`. -/
+structure LtSlots (bl : Nat) (G : Context) : Prop where
+  dec : DecSlots bl G
+  decLe : G.1.constType 177 0 decLeType 0
+  ltFormer : G.1.constType 79 1 NatWitnessLT.projType 0
+  ltInst : G.1.constType 80 0 NatWitnessLT.instType 0
+  leUnfold : LeUnfold G
+  ltUnfold : LtUnfold G
+  natLtValue : G.1.constValue 70 NatLt.ltValue 0
+  natLtType : G.1.constType 70 0 NatLt.ltType 0
+  natLtClass : G.1.natOpClass 70 = 0
+  natLtElim : G.1.eliminator 70 = false
+  leClass : G.1.natOpClass 65 = 0
+  leElim : G.1.eliminator 65 = false
+  decClass : G.1.natOpClass 162 = 0
+  decElim : G.1.eliminator 162 = false
+  succTy : G.1.constType 2 0 (.pi N N) 0
+
+def decLtType : Expr := .pi N (.pi N (.app Dec (ltApp (.bvar 1) (.bvar 0))))
+def decLtValue : Expr := .lam N (.lam N (apps (.const 177 []) [.app S (.bvar 1),.bvar 0]))
+def decLtName : ConLeche.Name := ConLeche.natName.str "decLt"
+def decLtPoint : Point := ⟨178,decLtName,0,decLtType,.definition decLtValue⟩
+
+
+private def projAtZeroT : Expr :=
+  .pi (.sort L) (.pi (.app (.const 76 [.zero]) (.bvar 0)) (.pi (.bvar 1) (.pi (.bvar 2) Pr)))
+
+private theorem projLevelsT : LInstS NatWitnessLT.projType [.zero] projAtZeroT := by
+  unfold NatWitnessLT.projType projAtZeroT Pr
+  repeat' first
+  | exact .linsts_skip _ _ rfl rfl
+  | exact .lget_last [] _ _ rfl
+  | apply LInstS.linsts_pi <;> try rfl
+  | apply LInstS.linsts_app <;> try rfl
+  | apply LInstS.linsts_const <;> try rfl
+  | apply LInstS.linsts_sort <;> try rfl
+  | refine LInstAS.linstas_snoc [] [] _ _ _ (.linstas_nil _) ?_
+  | apply LInstLS.linstls_succ
+  | apply LInstLS.linstls_param
+
+private theorem typeLt (s : LtSlots bl G) {x y : Expr} (cx : Core.Check G.1 G.2 x N) (cy : Core.Check G.1 G.2 y N)
+    (lx : x.lbr = 0) (ly : y.lbr = 0) : Core.Check G.1 G.2 (ltApp x y) Pr := by
+  have hc : Core.Check G.1 G.2 (.const 79 [.zero]) projAtZeroT :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.ltFormer projLevelsT ⟨rfl,rfl⟩)
+  have h1 := appCheck (Γ := G) (A := .sort L)
+    (B := .pi (.app (.const 76 [.zero]) (.bvar 0)) (.pi (.bvar 1) (.pi (.bvar 2) Pr))) hc (typeN s.dec.le) rfl
+    (by decide) ⟨rfl,rfl⟩
+  have h2 := appCheck (Γ := G) (A := .app (.const 76 [.zero]) N) (B := .pi N (.pi N Pr)) h1
+    (constAt s.ltInst rfl rfl rfl) rfl (by decide) ⟨rfl,rfl⟩
+  have h3 := appCheck (Γ := G) (A := N) (B := .pi N Pr) h2 cx lx (by decide)
+    ⟨by simp [Expr.lbr,lx,Core.Families.Example.Natural.N],rfl⟩
+  exact appCheck (Γ := G) (A := N) (B := Pr) h3 cy ly (by decide)
+    ⟨by simp [Expr.lbr,lx,ly,Core.Families.Example.Natural.N],rfl⟩
+
+private theorem formedDecLt (s : LtSlots bl G) : HasSort G decLtType L := by
+  have c0 : Core.Check G.1 G.2 (Expr.fvar 0 N) N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have c1 : Core.Check G.1 G.2 (Expr.fvar 1 N) N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have body : Core.Check G.1 G.2 (.app Dec (ltApp (.fvar 0 N) (.fvar 1 N))) (.sort (.succ .zero)) :=
+    appCheck (Γ := G) (A := Pr) (B := .sort (.succ .zero)) (constAt s.dec.decF rfl rfl rfl) (typeLt s c0 c1 rfl rfl)
+      (by simp [ltApp,apps,Expr.lbr,Core.Families.Example.Natural.N]) (by decide)
+      ⟨by simp [Expr.lbr,Dec,ltApp,apps,Core.Families.Example.Natural.N],rfl⟩
+  have i1 := piAt (Γ := G) (d := 1) (A := N) (B := .app Dec (ltApp (.fvar 0 N) (.fvar 1 N))) (typeN s.dec.le) body
+    (.limax_same _) (by simp [Expr.fvb,Example.bind,Dec,ltApp,apps,N]) (by simp [Expr.lbr,Example.bind,Dec,ltApp,apps,N])
+    (by simp [Example.plug,Example.bind,Dec,ltApp,apps,N]) (by simp [Expr.lbr,Example.bind,Dec,ltApp,apps,N])
+  exact ⟨_,piAt (Γ := G) (d := 0) (A := N) (typeN s.dec.le) i1 (.limax_same _)
+    (by simp [Expr.fvb,Example.bind,Dec,ltApp,apps,N]) (by simp [Expr.lbr,Example.bind,Dec,ltApp,apps,N])
+    (by simp [Example.plug,Example.bind,Dec,ltApp,apps,N]) (by simp [Expr.lbr,Example.bind,Dec,ltApp,apps,N]),.inl rfl⟩
+
+
+private theorem shapeDec (s : LtSlots bl G) (p : Expr) : Core.Shape G.1 (.app Dec p) :=
+  .shape_const _ 162 [] [p] (IotaWitness.spine 162 [] [p]) s.decElim (fun h => (h s.decClass).elim)
+    (fun h => by rw [s.decClass] at h; cases h)
+
+private theorem shapeNatLe (s : LtSlots bl G) (x y : Expr) : Core.Shape G.1 (natLeApp x y) :=
+  .shape_const _ 65 [] [x,y] (IotaWitness.spine 65 [] [x,y]) s.leElim (fun h => (h s.leClass).elim)
+    (fun h => by rw [s.leClass] at h; cases h)
+
+/-- `x ≤ y` at `x+1` and `x < y` agree. -/
+private theorem argEq (s : LtSlots bl G) :
+    Core.DefEq G.1 G.2 (NatOrderUnfold.leApp (.app S (.fvar 0 N)) (.fvar 1 N)) (ltApp (.fvar 0 N) (.fvar 1 N)) true := by
+  let x0 := Expr.fvar 0 N
+  let y1 := Expr.fvar 1 N
+  have lSx : (Expr.app S x0).lbr = 0 := rfl
+  have redL := NatOrderUnfold.redLe s.leUnfold (x := .app S x0) (y := y1) lSx rfl
+  have redR := baseFull (.red_trans _ _ _ (NatOrderUnfold.redLt s.ltUnfold (x := x0) (y := y1) rfl rfl)
+    (NatOrderUnfold.redNatLt s.natLtValue s.natLtType s.natLtClass s.natLtElim 0 1) ⟨rfl,rfl⟩)
+  have tailEq : Core.DefEq G.1 G.2 (natLeApp (.app S x0) y1) (ltApp x0 y1) true :=
+    baseFull (.defeq_symm _ _ true true
+      (baseFull (.defeq_red _ _ _ true true false redR (fun h => nomatch h) (fun _ => rfl)
+        (fun _ => shapeNatLe s _ _) ⟨rfl,rfl,.inr rfl⟩)) ⟨rfl,rfl,.inr rfl⟩)
+  exact baseFull (.defeq_red _ _ _ true true true redL (fun _ => tailEq) (fun h => nomatch h) (fun h => nomatch h)
+    ⟨rfl,rfl,.inr rfl⟩)
+
+private theorem bodyEq (s : LtSlots bl G) :
+    Core.DefEq G.1 G.2 (.app Dec (NatOrderUnfold.leApp (.app S (.fvar 0 N)) (.fvar 1 N)))
+      (.app Dec (ltApp (.fvar 0 N) (.fvar 1 N))) true :=
+  baseFull (.defeq_app _ _ _ _ true true (fun h => (h rfl).elim) (fun _ => argEq s) (shapeDec s _) (shapeDec s _)
+    ⟨rfl,rfl,.inr rfl⟩)
+
+
+private theorem checkedDecLt (s : LtSlots bl G) :
+    Core.Check G.1 G.2 decLtValue (.pi N (.pi N (.app Dec (leApp (.app S (.bvar 1)) (.bvar 0))))) := by
+  let x0 := Expr.fvar 0 N
+  let y1 := Expr.fvar 1 N
+  have c0 : Core.Check G.1 G.2 x0 N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have c1 : Core.Check G.1 G.2 y1 N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have sx : Core.Check G.1 G.2 (.app S x0) N :=
+    NatLeFamily.succChecked s.succTy c0 rfl
+  have h0 : Core.Check G.1 G.2 (.const 177 []) decLeType := constAt s.decLe rfl rfl rfl
+  have e1 := appCheck (Γ := G) (A := N) (B := .pi N (.app Dec (leApp (.bvar 1) (.bvar 0)))) h0 sx rfl
+    (by decide) ⟨by simp [Expr.lbr,S,x0,Core.Families.Example.Natural.S,N,Core.Families.Example.Natural.N],rfl⟩
+  have e2 := appCheck (Γ := G) (A := N) (B := .app Dec (leApp (.app S x0) (.bvar 0))) e1 c1 rfl
+    (by simp [Expr.lbr,Dec,leApp,apps,S,x0,Core.Families.Example.Natural.S,Core.Families.Example.Natural.N])
+    ⟨by simp [Expr.lbr,S,x0,y1,Core.Families.Example.Natural.S,N,Core.Families.Example.Natural.N],rfl⟩
+  open EqualityElimination in
+  have l1 := lamCheck (Γ := G) (D := N) (b := apps (.const 177 []) [.app S x0,.bvar 0])
+    (T := .app Dec (leApp (.app S x0) y1)) (d := 1) (l := L) (typeN s.dec.le) e2
+    (by simp [Expr.fvb,apps,S,x0,Core.Families.Example.Natural.S,N,Core.Families.Example.Natural.N]) ⟨by simp [Expr.lbr,apps,S,x0,Core.Families.Example.Natural.S,N,Core.Families.Example.Natural.N],rfl⟩
+    (by simp [agrees,Example.bind,Dec,leApp,apps,N,S,x0,y1]) (by decide)
+  exact lamCheck (Γ := G) (D := N) (b := .lam N (apps (.const 177 []) [.app S (.bvar 1),.bvar 0]))
+    (T := .pi N (.app Dec (leApp (.app S x0) (.bvar 0)))) (d := 0) (l := L) (typeN s.dec.le) l1
+    (by simp [Expr.fvb,apps,S,x0,Core.Families.Example.Natural.S,N,Core.Families.Example.Natural.N]) ⟨by simp [Expr.lbr,apps,S,Core.Families.Example.Natural.S,N,Core.Families.Example.Natural.N],by simp [Expr.lbr,Dec,leApp,apps,S,N,x0,Example.bind,Core.Families.Example.Natural.S,Core.Families.Example.Natural.N]⟩
+    (by simp [agrees,Example.bind,Dec,leApp,apps,N,S,x0]) (by decide)
+
+
+private theorem convDecLt (s : LtSlots bl G) :
+    Converts G (.pi N (.pi N (.app Dec (leApp (.app S (.bvar 1)) (.bvar 0))))) decLtType :=
+  .inr (piDefEq (d := 0) (mode := false) (by decide) (by decide) (by decide) (by decide) rfl rfl
+    (piDefEq (d := 1) (by decide) (by decide) (by decide) (by decide) rfl rfl (bodyEq s)))
+
+theorem decLtStep {auth : Point → Prop} (s : LtSlots bl G) (fresh : Fresh G 178) (matched : auth decLtPoint) :
+    PointStep auth G decLtPoint (publishPoint G decLtPoint) := by
+  refine .admit fresh matched ⟨rfl,rfl,by decide⟩ L (formedDecLt s) ?_ (fun _ h => nomatch h)
+  intro v h
+  obtain rfl := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by decide⟩,_,checkedDecLt s,convDecLt s⟩
 
 end VLean.TermAdmission.NatDec
