@@ -4,6 +4,7 @@ import Proof.TermAdmission.StringRealMapPrefix
 import Proof.TermAdmission.StringWitnessSuffix
 import Proof.TermAdmission.StringWitnessFlatMap
 import Proof.TermAdmission.StringWitnessRealProof
+import Proof.TermAdmission.PointStepLift
 
 set_option autoImplicit false
 set_option maxRecDepth 100000
@@ -95,6 +96,7 @@ theorem reachesOfList : Admits finalPrior finalContext := by
       by have := encoded.utf8; keepWitnessRead,.inr ⟨rfl,rfl,rfl⟩⟩
   -- String.ofList uses the authenticated match explicitly.
   exact .point reachesProof (NatAddWitness.freshName (by decide))
-    (StringWitness.ofListStep s (NatAddWitness.freshIndex reachesProof (by decide)) (by decide))
+    (PointStep.dispatch
+      (StringWitness.ofListStep s (NatAddWitness.freshIndex reachesProof (by decide)) (by decide)))
 
 end VLean.TermAdmission.StringRealFinal
