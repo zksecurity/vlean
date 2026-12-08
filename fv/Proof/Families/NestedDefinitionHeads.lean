@@ -78,6 +78,67 @@ theorem kind_definition_origin {ds : List Declaration} {Γ : Context} (h : Admit
     obtain ⟨q, mem, idx⟩ := ih (kind_nested (Γ := markPrivate c.before c.hidden) hk)
     exact ⟨q, List.mem_cons_of_mem _ mem, idx⟩
 
+/-! ## The `natOpClass` column of a `definition` slot -/
+
+theorem natOp_published {roles : Roles} {Γ : Context} {b : Block} {i : Nat}
+    (h : (published roles Γ b).1.kind i = .definition) :
+    (published roles Γ b).1.natOpClass i = Γ.1.natOpClass i := by
+  have hk := h
+  unfold published withTypes at h ⊢
+  simp only at h ⊢
+  cases hf : b.entries.find? (fun e => e.constant.index == i) with
+  | none => simp
+  | some e =>
+    rw [hf] at h
+    simp only [Option.map_some, Option.getD_some] at h
+    cases hp : e.position <;> simp [Entry.kind, hp] at h
+
+theorem natOp_nested {roles : Roles} {Γ : Context} {p : PublicBlock} {i : Nat}
+    (h : (p.published Γ roles).1.kind i = .definition) :
+    (p.published Γ roles).1.natOpClass i = Γ.1.natOpClass i := by
+  have hΓ := kind_nested h
+  unfold PublicBlock.published PublicBlock.auxTypes at h ⊢
+  simp only at h ⊢
+  cases hf : p.auxiliary.find? (fun r => r.constant.index == i) with
+  | none =>
+    rw [hf] at h
+    simp only [Option.map_none, Option.getD_none] at h ⊢
+    exact natOp_published h
+  | some a => rw [hf] at h; simp at h
+
+/-- **A `definition` slot's `natOpClass` is its point's published primitive class.** -/
+theorem natOp_definition_origin {ds : List Declaration} {Γ : Context} (h : Admits ds Γ) {i : Nat}
+    (hk : Γ.1.kind i = .definition) :
+    ∃ p : Point, Declaration.point p ∈ ds ∧ p.index = i ∧
+      Γ.1.natOpClass i = ((binaryNames.idxOf? p.name).map (· + 1)).getD 0 := by
+  induction h with
+  | empty => simp [Admission.empty] at hk
+  | @point prior before after d _ _ step ih =>
+    cases step
+    by_cases hi : i = d.index
+    · subst hi
+      exact ⟨d, List.mem_cons_self .., rfl, by simp [publishPoint, publish]⟩
+    · simp only [publishPoint, publish, hi, ↓reduceIte] at hk
+      obtain ⟨q, mem, idx, nat⟩ := ih hk
+      refine ⟨q, List.mem_cons_of_mem _ mem, idx, ?_⟩
+      simpa [publishPoint, publish, hi] using nat
+  | @quotient prior before after d _ _ step ih =>
+    cases step
+    by_cases hi : i = d.index
+    · cases hp : d.part <;> simp [publishQuotient, publish, hi, hp] at hk
+    · simp only [publishQuotient, publish, hi, ↓reduceIte] at hk
+      obtain ⟨q, mem, idx, nat⟩ := ih hk
+      refine ⟨q, List.mem_cons_of_mem _ mem, idx, ?_⟩
+      simpa [publishQuotient, publish, hi] using nat
+  | @family prior before after b' _ _ _ _ step ih =>
+    rw [familyResult step] at hk ⊢
+    obtain ⟨q, mem, idx, nat⟩ := ih (kind_published hk)
+    exact ⟨q, List.mem_cons_of_mem _ mem, idx, (natOp_published hk).trans nat⟩
+  | @nested prior after p c shadow layout aux _ _ _ _ _ step ih =>
+    rw [step.publication] at hk ⊢
+    obtain ⟨q, mem, idx, nat⟩ := ih (kind_nested (Γ := markPrivate c.before c.hidden) hk)
+    exact ⟨q, List.mem_cons_of_mem _ mem, idx, (natOp_nested (Γ := markPrivate c.before c.hidden) hk).trans nat⟩
+
 /-! ## The internal names of a point's slot -/
 
 theorem record_name_cases {name : ConLeche.Name} {d : ConLeche.Declaration}
