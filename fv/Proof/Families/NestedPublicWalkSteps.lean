@@ -191,6 +191,48 @@ theorem fieldP_const_g (G g N n : Nat) (hG : G = g + 1) (hN : N = n + 1) (act : 
     fieldP C G N act prog dep kb e = some (k, nb, []) := by
   subst hG hN; simp [fieldP, h]
 
+theorem fieldP_hole_g (G g N n : Nat) (hG : G = g + 1) (hN : N = n + 1) (act : List NestKey)
+    (prog : List NestHole) (dep kb : Nat) (e nb : ConLeche.Expr) (k : NestFieldKind)
+    (h1 : fieldConst C prog e = none) (h2 : piPre C prog e = none)
+    (h3 : holePre C kb prog e = some (k, nb)) :
+    fieldP C G N act prog dep kb e = some (k, nb, []) := by
+  subst hG hN; simp [fieldP, h1, h2, h3]
+
+theorem fieldP_frameHole_g (G g N n : Nat) (hG : G = g + 1) (hN : N = n + 1) (act : List NestKey)
+    (prog : List NestHole) (dep kb : Nat) (e nb : ConLeche.Expr) (k : NestFieldKind)
+    (h1 : fieldConst C prog e = none) (h2 : piPre C prog e = none)
+    (h3 : holePre C kb prog e = none) (h4 : frameHolePre C prog e = some (k, nb)) :
+    fieldP C G N act prog dep kb e = some (k, nb, []) := by
+  subst hG hN; simp [fieldP, h1, h2, h3, h4]
+
+/-- A frame of two constructors, each walked on its own; the frame's fresh-hole index is given as a number. -/
+theorem frameP_two (G gc g2 g1 n : Nat) (hG : G = gc + 1) (hgc : gc = g2 + 2) (hg1 : g1 = g2 + 1)
+    (act : List NestKey) (prog : List NestHole) (us : List ConLeche.Level) (ds : List ConLeche.Expr)
+    (grp : List (ConLeche.Name × ConLeche.Expr)) (ctors : List (ConLeche.ConstantVal × Nat))
+    (c0 c1 : ConLeche.ConstantVal × Nat) (R0 R1 : List NestCtorNf) (hi : Nat)
+    (hhi : hi = C.ctx.hiAt prog.length + grp.length)
+    (h1 : frameCtorsOf C.ctx (C.ctx.hiAt prog.length) us ds grp = some ctors) (hc : ctors = [c0, c1])
+    (h2 : (grp.all fun p => keyAtB C.natSlot C.strSlot C.stage C.view C.ps C.nfuel C.ifuel C.ctx
+          (C.ctx.hiAt prog.length) p.1 us ds) = true)
+    (e0 : ctorsP C gc n (ConLeche.grpKeys us ds grp ++ act)
+          ((ConLeche.grpNews us ds (C.ctx.hiAt prog.length) grp).reverse ++ prog)
+          hi us ds (grp.map (·.1))
+          (ConLeche.grpHoles (C.ctx.hiAt prog.length) grp) [c0] = some R0)
+    (e1 : ctorsP C g1 n (ConLeche.grpKeys us ds grp ++ act)
+          ((ConLeche.grpNews us ds (C.ctx.hiAt prog.length) grp).reverse ++ prog)
+          hi us ds (grp.map (·.1))
+          (ConLeche.grpHoles (C.ctx.hiAt prog.length) grp) [c1] = some R1) :
+    frameP C G n act prog us ds grp = some (R0 ++ R1) := by
+  subst hhi
+  have h := frameP_step_g C G gc n hG act prog us ds grp ctors h1 h2
+  have e := ctorsP_split_g C gc g2 g1 n hgc hg1 (ConLeche.grpKeys us ds grp ++ act)
+    ((ConLeche.grpNews us ds (C.ctx.hiAt prog.length) grp).reverse ++ prog)
+    (C.ctx.hiAt prog.length + grp.length) us ds (grp.map (·.1))
+    (ConLeche.grpHoles (C.ctx.hiAt prog.length) grp) c0 [c1]
+  rw [e0, e1] at e
+  rw [h, hc]
+  exact e
+
 theorem collect_nil {α : Type} (f : α → Option (List NestCtorNf)) :
     NestedPublicRootProducer.collect f [] = some [] := by
   simp [NestedPublicRootProducer.collect]
