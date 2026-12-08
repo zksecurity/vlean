@@ -24,8 +24,8 @@ open VLean.FamilySoundness.NestedPublicRowsRename (NatAvoid)
 
 /-- The shapes the internal name of an earlier former can take. -/
 def FormerHead (name : ConLeche.Name) : Prop :=
-  (∃ id, Reserved.familyRecord name = some id) ∨ (∃ j, name = .num .anonymous j) ∨
-    rootNumber name ≠ 0
+  (∃ id, Reserved.familyRecord name = some id) ∨ (∃ id, Reserved.generatedFamilies.lookup name = some id) ∨
+    (∃ j, name = .num .anonymous j) ∨ rootNumber name ≠ 0
 
 theorem formerHead_cases {xs : List Declaration} {Γ₀ : Context} (h : Admits xs Γ₀) {b : Block}
     (o : Origin xs b) {m : Member} (hm : m ∈ b.members) (base : ConLeche.Env) :
@@ -45,23 +45,26 @@ theorem formerHead_cases {xs : List Declaration} {Γ₀ : Context} (h : Admits x
       simp only [canonical, look] at hit
       simp only [Option.ite_none_right_eq_some, Option.some.injEq] at hit
       obtain ⟨matched, rfl⟩ := hit
-      obtain ⟨id, hid⟩ := blockMatches_former matched hm
-      exact Or.inl ⟨id, hid⟩
-    · rw [eqn]; exact Or.inr (Or.inl ⟨k, rfl⟩)
+      rcases blockMatches_former matched hm with ⟨id, hid⟩ | ⟨id, hid⟩
+      · exact Or.inl ⟨id, hid⟩
+      · exact Or.inr (Or.inl ⟨id, hid⟩)
+    · rw [eqn]; exact Or.inr (Or.inr (Or.inl ⟨k, rfl⟩))
   · have present : (m.former.index, m.former.name) ∈ (Declaration.nested p).constants := by
       have e : (⟨m.former, .former j, p.original.numUniverses⟩ : Entry) ∈ p.original.entries := entry
       exact List.mem_map_of_mem (List.mem_append_left _ (List.mem_map_of_mem e))
     rw [historyNamesNested h nest present]
-    refine Or.inr (Or.inr ?_)
+    refine Or.inr (Or.inr (Or.inr ?_))
     rw [rootNumber_scoped]
     simp [nestedNameRoot]
 
 theorem FormerHead.ne {name target : ConLeche.Name} (hd : FormerHead name)
     (family : ∀ id, Reserved.familyRecord target ≠ some id)
+    (generated : ∀ id, Reserved.generatedFamilies.lookup target ≠ some id)
     (notNum : ∀ j, target ≠ .num .anonymous j) (zero : rootNumber target = 0) : name ≠ target := by
   rintro rfl
-  rcases hd with ⟨id, hid⟩ | ⟨j, hj⟩ | root
+  rcases hd with ⟨id, hid⟩ | ⟨id, hid⟩ | ⟨j, hj⟩ | root
   · exact family id hid
+  · exact generated id hid
   · exact notNum j hj
   · exact root zero
 
@@ -70,6 +73,9 @@ theorem formerHead_ne_quot {name : ConLeche.Name} (hd : FormerHead name) : name 
     unfold Reserved.familyRecord
     simp [ConLeche.eqName, ConLeche.natName, ConLeche.boolName, ConLeche.listName, ConLeche.charName,
       ConLeche.stringName, ConLeche.quotName])
+    (fun id h => by
+      have := VLean.FamilySoundness.NestedGeneratedRecords.generatedFamilies_quot
+      rw [h] at this; cases this)
     (fun j => by simp [ConLeche.quotName]) (by decide)
 
 theorem formerHead_ne_natZero {name : ConLeche.Name} (hd : FormerHead name) :
@@ -78,6 +84,9 @@ theorem formerHead_ne_natZero {name : ConLeche.Name} (hd : FormerHead name) :
     unfold Reserved.familyRecord
     simp [ConLeche.eqName, ConLeche.natName, ConLeche.boolName, ConLeche.listName, ConLeche.charName,
       ConLeche.stringName, ConLeche.natZeroName])
+    (fun id h => by
+      have := VLean.FamilySoundness.NestedGeneratedRecords.generatedFamilies_natZero
+      rw [h] at this; cases this)
     (fun j => by simp [ConLeche.natZeroName]) (by decide)
 
 theorem origin_suffix {xs prior : List Declaration} (suffix : prior <:+ xs) {b : Block}

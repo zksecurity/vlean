@@ -1,4 +1,5 @@
 import Proof.Families.NestedInertBridge
+import Proof.Families.NestedGeneratedRecords
 
 /-!
 # No former of the history has a `Nat` operation's internal name
@@ -16,7 +17,9 @@ open VLean.FamilySoundness.NestedSourceEnv VLean.FamilySoundness.NestedInertBrid
 open VLean.Families.NestedLiteralWhnf
 
 theorem blockMatches_former {h : Reserved.History} {b : Block} (matched : Reserved.blockMatches h b = true)
-    {m : Member} (hm : m ∈ b.members) : ∃ id, Reserved.familyRecord m.former.name = some id := by
+    {m : Member} (hm : m ∈ b.members) :
+    (∃ id, Reserved.familyRecord m.former.name = some id) ∨
+      ∃ id, Reserved.generatedFamilies.lookup m.former.name = some id := by
   unfold Reserved.blockMatches at matched
   rcases hb : b.members with _ | ⟨m0, rest⟩
   · rw [hb] at hm; simp at hm
@@ -24,8 +27,11 @@ theorem blockMatches_former {h : Reserved.History} {b : Block} (matched : Reserv
   · rw [hb] at hm
     obtain rfl : m = m0 := by simpa using hm
     cases hf : Reserved.familyRecord m.former.name with
-    | some id => exact ⟨id, rfl⟩
-    | none => simp [hb, hf, Id.run] at matched
+    | some id => exact Or.inl ⟨id, rfl⟩
+    | none =>
+      cases hg : Reserved.generatedFamilies.lookup m.former.name with
+      | some id => exact Or.inr ⟨id, rfl⟩
+      | none => simp [hb, hf, hg, Id.run] at matched
   · simp [hb, Id.run] at matched
 
 theorem familyRecord_not_natOp {name : ConLeche.Name} {id : Reserved.FamilyIdentity}
@@ -35,6 +41,20 @@ theorem familyRecord_not_natOp {name : ConLeche.Name} {id : Reserved.FamilyIdent
   unfold Reserved.familyRecord at h
   simp [ConLeche.eqName, ConLeche.natName, ConLeche.boolName, ConLeche.listName, ConLeche.charName,
     ConLeche.stringName] at h
+
+theorem generatedFamily_not_natOp {name : ConLeche.Name} {id : Reserved.FamilyIdentity}
+    (h : Reserved.generatedFamilies.lookup name = some id) : ¬ NatOpName name := by
+  intro nat
+  rw [VLean.FamilySoundness.NestedGeneratedRecords.generatedFamilies_natOp nat] at h
+  cases h
+
+/-- A matched block's former is not named by a `Nat` operation. -/
+theorem blockMatches_former_not_natOp {h : Reserved.History} {b : Block}
+    (matched : Reserved.blockMatches h b = true) {m : Member} (hm : m ∈ b.members) :
+    ¬ NatOpName m.former.name := by
+  rcases blockMatches_former matched hm with ⟨id, hid⟩ | ⟨id, hid⟩
+  · exact familyRecord_not_natOp hid
+  · exact generatedFamily_not_natOp hid
 
 theorem sublist_flatMap' {α β : Type} (f : α → List β) :
     ∀ (l : List α) {x : α}, x ∈ l → (f x).Sublist (l.flatMap f)
@@ -74,8 +94,7 @@ theorem formerName_not_natOp {xs prior : List Declaration} {Γ₀ Γ : Context} 
       simp only [canonical, look] at hit
       simp only [Option.ite_none_right_eq_some, Option.some.injEq] at hit
       obtain ⟨matched, rfl⟩ := hit
-      obtain ⟨id, hid⟩ := blockMatches_former matched (List.mem_of_getElem? hj)
-      exact familyRecord_not_natOp hid
+      exact blockMatches_former_not_natOp matched (List.mem_of_getElem? hj)
     · rw [eqn]; exact not_natOp_num _ _
   · have present : (m.former.index, m.former.name) ∈ (Declaration.nested p).constants := by
       have e : (⟨m.former, .former j, p.original.numUniverses⟩ : Entry) ∈ p.original.entries := entry
