@@ -1,5 +1,6 @@
 import Proof.TermAdmission.NatDivisionLtSuccReal
 import Spec.ArithmeticCertificate.Data
+import Proof.TermAdmission.NatDivisionLeReads
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.NatRealLeSucc
@@ -11,7 +12,8 @@ open NatAddWitnessCases.MatchOne (piDefEq)
 open EqualityElimination (lamCheck)
 open NatDec (leApp)
 open NatLeFamily (leAt)
-open NatDivLtSucc (leEqLe symm)
+open NatDivLtSucc (symm)
+open NatDivisionLeReads (leEqLe)
 
 def name : ConLeche.Name := ConLeche.natName.str "le_succ"
 def declType : Expr := .pi N (leApp (.bvar 0) (.app S (.bvar 0)))
@@ -21,7 +23,7 @@ def point (i : Nat) : Point := ⟨i,name,0,declType,.theoremDecl declValue⟩
 
 structure Reads (G : Context) : Prop where
   nat : NatAddWitnessCases.NatSlots G
-  order : NatDec.LtSlots 21 G
+  order : NatDivisionLeReads.Reads G
   refl : G.1.constType 66 0 NatLeFamily.reflType 0
   next : G.1.constType 67 0 NatLeFamily.stepType 0
 
@@ -34,7 +36,7 @@ private theorem typeX : Core.Check G.1 G.2 x N := baseFull (.check_fvar _ _ ⟨r
 theorem formed (s : Reads G) : HasSort G declType .zero := by
   have tyS : Core.Check G.1 G.2 sx N := NatLeFamily.succChecked s.nat.succ typeX rfl
   exact ⟨_,piCheck (Γ := G) (A := N) (B := leApp (.bvar 0) (.app S (.bvar 0)))
-    (checkN s.nat) (NatDec.typeLe s.order.dec.le typeX tyS rfl rfl) (.limax_zero_r _) rfl,.inl rfl⟩
+    (checkN s.nat) (NatDec.typeLe s.order.typing typeX tyS rfl rfl) (.limax_zero_r _) rfl,.inl rfl⟩
 
 theorem checked (s : Reads G) :
     ∃ T, Core.Check G.1 G.2 declValue T ∧ Converts G T declType := by

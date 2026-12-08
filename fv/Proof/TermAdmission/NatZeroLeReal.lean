@@ -3,6 +3,7 @@
 import Proof.TermAdmission.NatDivisionLtSuccReal
 import Proof.TermAdmission.NatPropMatcher
 import Proof.TermAdmission.StringWitnessListBelowAt
+import Proof.TermAdmission.NatDivisionLeReads
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -40,7 +41,7 @@ def theoremPoint (i helper : Nat) : Point := ⟨i,name,0,theoremType,.theoremDec
 
 structure Reads (G : Context) : Prop where
   basis : NatPredMatch.Slots G
-  order : NatDec.LtSlots 21 G
+  order : NatDivisionLeReads.Reads G
   refl : G.1.constType 66 0 NatLeFamily.reflType 0
   next : G.1.constType 67 0 NatLeFamily.stepType 0
   below : NatAddGo.BelowFacts G
@@ -55,7 +56,7 @@ private theorem xTy (i : Nat) : Core.Check G.1 G.2 (x i) N := baseFull (.check_f
 
 theorem propTy (s : Reads G) {e : Expr} (he : Core.Check G.1 G.2 e N) (cl : e.lbr = 0) :
     Core.Check G.1 G.2 (proofTy e) (.sort .zero) :=
-  NatDec.typeLe s.order.dec.le (NatPredMatch.checkZeroNum s.basis) he rfl cl
+  NatDec.typeLe s.order.typing (NatPredMatch.checkZeroNum s.basis) he rfl cl
 
 theorem motiveTy (s : Reads G) : Core.Check G.1 G.2 motive NatPropMatch.mTy :=
   lamCheck (Γ := G) (d := 0) (D := N) (b := proofTy (.bvar 0)) (T := .sort .zero)
@@ -141,15 +142,15 @@ private theorem eqZero (s : Reads G) : Core.DefEq G.1 G.2 (leAt zeroNum zeroNum)
   let f := Expr.app (.const 65 []) zeroNum
   have cmp : Core.DefEq G.1 G.2 (leAt zeroNum zeroNum) (leAt zeroNum Z) true :=
     baseFull (.defeq_app f zeroNum f Z true true (fun h => (h rfl).elim) (fun _ => numEqZero s)
-      (NatDivLtSucc.shapeNatLe s.order zeroNum zeroNum)
-      (NatDivLtSucc.shapeNatLe s.order zeroNum Z) ⟨rfl,rfl,.inr rfl⟩)
+      (NatDivisionLeReads.shapeNatLe s.order zeroNum zeroNum)
+      (NatDivisionLeReads.shapeNatLe s.order zeroNum Z) ⟨rfl,rfl,.inr rfl⟩)
   have tail : Core.DefEq G.1 G.2 (leAt zeroNum Z) (leAt zeroNum zeroNum) true :=
     NatDivLtSucc.symm cmp rfl rfl
-  exact NatDivLtSucc.symm (NatDivLtSucc.leTo s.order rfl rfl rfl tail) rfl rfl
+  exact NatDivLtSucc.symm (NatDivisionLeReads.leTo s.order rfl rfl rfl tail) rfl rfl
 
 private theorem eqSucc (s : Reads G) :
     Core.DefEq G.1 G.2 (leAt zeroNum (sx 3)) (proofTy (sx 3)) true :=
-  NatDivLtSucc.symm (NatDivLtSucc.leEqLe s.order (x := zeroNum) (y := sx 3) rfl rfl) rfl rfl
+  NatDivLtSucc.symm (NatDivisionLeReads.leEqLe s.order (x := zeroNum) (y := sx 3) rfl rfl) rfl rfl
 
 local macro "agreesZeroLe" : tactic => `(tactic|
   simp [agrees,bel,belowAt,leAt,NatLeFamily.F,motive,proofTy,leApp,NatOrderUnfold.leApp,
@@ -180,7 +181,7 @@ private theorem succChecked (s : Reads G) :
     (B := .pi (leAt zeroNum (.bvar 0)) (leAt zeroNum (.app S (.bvar 1))))
     a (xTy 3) rfl (by decide) ⟨rfl,rfl⟩
   have conv : Core.DefEq G.1 G.2 (pprodProof 3) (leAt zeroNum (x 3)) true := by
-    refine baseFull (.defeq_red _ _ _ true true true ?_ (fun _ => NatDivLtSucc.leEqLe s.order rfl rfl)
+    refine baseFull (.defeq_red _ _ _ true true true ?_ (fun _ => NatDivisionLeReads.leEqLe s.order rfl rfl)
       (fun h => nomatch h) (fun h => nomatch h) ⟨rfl,rfl,.inr rfl⟩)
     exact Recursive.beta (s := G.1) (ds := G.2) (a := N) (b := proofTy (.bvar 0))
       rfl (by decide) ⟨rfl,rfl⟩
