@@ -429,4 +429,88 @@ theorem addOneZero (s : Slots G) :
 
 end Product
 
+/-! ## Renaming the local -/
+
+section Renaming
+open Renaming (closed)
+
+theorem rnApps (r : Nat → Nat) : ∀ (xs : List Expr) (v : Expr),
+    reindex r (apps v xs) = apps (reindex r v) (xs.map (reindex r))
+  | [], _ => rfl
+  | x :: xs, v => by simp only [apps,List.foldl_cons,List.map_cons]; exact rnApps r xs (.app v x)
+
+theorem rnSp (r : Nat → Nat) : ∀ e : Expr, spArgs (reindex r e) = (spArgs e).map (reindex r)
+  | .app f a => by simp [reindex,spArgs,rnSp r f]
+  | .bvar _ => rfl
+  | .fvar _ _ => rfl
+  | .sort _ => rfl
+  | .const _ _ => rfl
+  | .lam _ _ => rfl
+  | .pi _ _ => rfl
+  | .letE _ _ _ => rfl
+  | .proj _ _ _ => rfl
+  | .natLit _ => rfl
+  | .strLit _ => rfl
+
+theorem rnOpen (r : Nat → Nat) (v : Expr) (k : Nat) : ∀ e : Expr,
+    reindex r (Recursive.openOne v k e) = Recursive.openOne (reindex r v) k (reindex r e)
+  | .bvar i => by by_cases h : i = k <;> simp [Recursive.openOne,reindex,h]
+  | .fvar _ _ => rfl
+  | .sort _ => rfl
+  | .const _ _ => rfl
+  | .app a b => by simp [Recursive.openOne,reindex,rnOpen r v k a,rnOpen r v k b]
+  | .lam a b => by simp [Recursive.openOne,reindex,rnOpen r v k a,rnOpen r v (k+1) b]
+  | .pi a b => by simp [Recursive.openOne,reindex,rnOpen r v k a,rnOpen r v (k+1) b]
+  | .letE t a b => by simp [Recursive.openOne,reindex,rnOpen r v k t,rnOpen r v k a,rnOpen r v (k+1) b]
+  | .proj c i x => by simp [Recursive.openOne,reindex,rnOpen r v k x]
+  | .natLit _ => rfl
+  | .strLit _ => rfl
+
+theorem bsApp {f x : Expr} (h : ∀ a b, f ≠ .lam a b) :
+    Recursive.betaStep (.app f x) = (Recursive.betaStep f).map (fun g => .app g x) := by
+  cases f <;> first | rfl | exact absurd rfl (h _ _)
+
+theorem rnNonLam (r : Nat → Nat) {f : Expr} (h : ∀ a b, f ≠ .lam a b) : ∀ a b, reindex r f ≠ .lam a b := by
+  cases f <;> simp [reindex] at * 
+
+theorem rnBetaStep (r : Nat → Nat) : ∀ e : Expr,
+    Recursive.betaStep (reindex r e) = (Recursive.betaStep e).map (reindex r)
+  | .app f x => by
+    by_cases hf : ∃ a b, f = .lam a b
+    · obtain ⟨a,b,rfl⟩ := hf
+      simp [Recursive.betaStep,reindex,rnOpen]
+    · have hf' : ∀ a b, f ≠ .lam a b := fun a b h => hf ⟨a,b,h⟩
+      rw [reindex,bsApp (rnNonLam r hf'),bsApp hf',rnBetaStep r f,Option.map_map,Option.map_map]
+      rfl
+  | .bvar _ => rfl
+  | .fvar _ _ => rfl
+  | .sort _ => rfl
+  | .const _ _ => rfl
+  | .lam _ _ => rfl
+  | .pi _ _ => rfl
+  | .letE _ _ _ => rfl
+  | .proj _ _ _ => rfl
+  | .natLit _ => rfl
+  | .strLit _ => rfl
+
+theorem rnBetaChain (r : Nat → Nat) : ∀ (k : Nat) (e : Expr),
+    Recursive.betaChain k (reindex r e) = (Recursive.betaChain k e).map (reindex r)
+  | 0, e => rfl
+  | k+1, e => by
+    simp only [Recursive.betaChain,rnBetaStep]
+    cases h : Recursive.betaStep e with
+    | none => rfl
+    | some mid =>
+      simp only [Option.map_some,Option.bind_some,Renaming.lbr]
+      by_cases hc : e.lbr = 0 ∧ mid.lbr = 0
+      · simp [hc,rnBetaChain r k mid]
+      · simp [hc]
+
+theorem rnBc (r : Nat → Nat) (k : Nat) (e : Expr) : bc k (reindex r e) = reindex r (bc k e) := by
+  unfold bc
+  rw [rnBetaChain]
+  cases Recursive.betaChain k e <;> rfl
+
+end Renaming
+
 end VLean.TermAdmission.NatAddOne
