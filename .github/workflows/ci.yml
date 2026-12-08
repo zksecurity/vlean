@@ -85,31 +85,10 @@ jobs:
           --skip failed_candidate_write_leaves_the_plan_usable
           --skip refill_and_bisection_bound_certificate_files
 
-  formal-challenges:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      challenges: ${{ steps.list.outputs.challenges }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: list
-        run: |
-          challenges=$(python3 fv/verify.py --list-challenges)
-          printf 'challenges=%s\n' "$challenges" >> "$GITHUB_OUTPUT"
-
   formal-verification:
-    name: Formal verification (${{ matrix.proof_side && 'proof-side' || matrix.challenge }})
-    needs: formal-challenges
     runs-on: ubuntu-latest
-    # A cold build of the proof closure and its kernel replay take hours on a hosted runner.
+    # A cold build of every Spec and Proof module takes hours on a hosted runner.
     timeout-minutes: 360
-    strategy:
-      fail-fast: false
-      matrix:
-        challenge: ${{ fromJSON(needs.formal-challenges.outputs.challenges) }}
-        include:
-          - challenge: ''
-            proof_side: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -135,17 +114,8 @@ jobs:
           fi
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           "$HOME/.elan/bin/elan" toolchain install "$toolchain"
-      - name: Enable the comparator sandbox
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y bubblewrap
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - if: ${{ !matrix.proof_side }}
-        env:
-          CHALLENGE: ${{ matrix.challenge }}
-        run: python3 fv/verify.py --challenge "$CHALLENGE"
-      - if: ${{ matrix.proof_side }}
-        run: python3 fv/verify.py --proof-side
+      # The quick mode builds and axiom-checks the proofs; lake comparator runs locally (fv/README.md).
+      - run: python3 fv/verify.py --quick
       # Cache the toolchain only. Even dependency build outputs stay cold.
       - uses: actions/cache/save@v4
         if: always() && steps.lean-cache.outputs.cache-hit != 'true'

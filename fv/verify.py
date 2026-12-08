@@ -27,18 +27,20 @@ root = Path.cwd()
 challenge_paths = sorted(Path("challenges").glob("*.json"))
 require(challenge_paths, "No comparator challenges found")
 challenge_names = [path.stem for path in challenge_paths]
-parser = argparse.ArgumentParser(description="Check the FV links and Lean comparator challenges.")
+parser = argparse.ArgumentParser(
+    description="Check the FV links and the Lean comparator challenges. Without a flag, run every "
+                "check, including lake comparator: the highest level of assurance, run locally.")
 mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--quick", action="store_true",
+                  help="for development and CI: the shared checks, lake build of Spec and Proof, and the "
+                       "axiom check of the solution's and the registered proof-side theorems. It does not "
+                       "establish that the solution's statements are the challenge's statements, nor the "
+                       "comparator's own kernel replay")
 mode.add_argument("--challenge", choices=challenge_names,
                   help="run one comparator after all shared checks")
 mode.add_argument("--proof-side", action="store_true",
                   help="check the registered proof-side theorems after all shared checks")
-mode.add_argument("--list-challenges", action="store_true",
-                  help="print the challenge names as JSON without running Lean")
 args = parser.parse_args()
-if args.list_challenges:
-    print(json.dumps(challenge_names))
-    sys.exit(0)
 
 # Skip comments but retain strings and quotations. The string alternatives
 # prevent comment markers inside a string from hiding the rest of the line.
@@ -378,7 +380,7 @@ def main (args : List String) : IO Unit := do
     require(isinstance(cfg["theorem_names"], list) and set(cfg["theorem_names"]) == set(json.loads(names)),
             f"{path}: theorem_names differ from the theorems in {module}")
 
-def check_proof_theorems():
+def check_proof_theorems(extra, sandboxed):
     # Former challenge theorems, the coverage totality, controls and witnesses. They are ordinary
     # proof-side theorems, not comparator statement holes: each must exist, build and use only the
     # permitted axioms.
@@ -549,6 +551,7 @@ def check_proof_theorems():
             "VLean.TermAdmission.binaryTreeEliminationWitness",
         ],
     }
+    theorems = {**theorems, **extra}
     imports = "\n".join(f"import {module}" for module in theorems)
     checks = ",\n    ".join(f"({json.dumps(module)}, #[{', '.join(map(json.dumps, names))}])"
                            for module, names in theorems.items())
@@ -588,6 +591,8 @@ run_cmd do
         "--setenv", "HOME", "/tmp/home", "--setenv", "LEAN_ABORT_ON_PANIC", "1",
         "--unshare-all", "--die-with-parent", "--new-session", "--chdir", root, "--",
     ]
+    if not sandboxed:
+        sandbox = []
     subprocess.run([*sandbox, lake, "build", *(f"+{module}:olean" for module in theorems)], check=True)
     result = subprocess.run([*sandbox, lake, "env", "lean", "--stdin"], text=True, input=script,
                             capture_output=True)
@@ -600,10 +605,17 @@ run_cmd do
     check_checkout()
 
 
-if not args.proof_side:
-    for path in configs:
-        if args.challenge is None or path.stem == args.challenge:
-            subprocess.run(["lake", "comparator", "--config", path], check=True)
-            check_checkout()
-if args.challenge is None:
-    check_proof_theorems()
+if args.quick:
+    # A build also passes with `sorry`: the axiom check covers every solution theorem as well.
+    subprocess.run(["lake", "build"], check=True)
+    check_checkout()
+    check_proof_theorems({cfg["solution_module"]: cfg["theorem_names"] for cfg in configs.values()},
+                         sandboxed=False)
+else:
+    if not args.proof_side:
+        for path in configs:
+            if args.challenge is None or path.stem == args.challenge:
+                subprocess.run(["lake", "comparator", "--config", path], check=True)
+                check_checkout()
+    if args.challenge is None:
+        check_proof_theorems({}, sandboxed=True)

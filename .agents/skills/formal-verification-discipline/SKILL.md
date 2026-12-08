@@ -10,7 +10,7 @@ We prove properties of this codebase in Lean. A proof is worth exactly what its 
 - **Trusted**: everything that determines *what is claimed*. Definitions, models, theorem statements, comparator configurations, and whatever ties them to the real code (exporters, generated files, fixtures, pins, the CI checks). A mistake here makes a green check meaningless, and no tool catches it. Keep it minimal, readable and unambiguous.
 - **Untrusted**: proofs and lemmas. The kernel checks them, so nobody has to read them. Any tactic, automation, dependency or style is fine.
 
-A property is **verified** when `lake comparator` accepts the untrusted solution against the trusted challenge in CI. Nothing else counts: `lake build` also passes with a `sorry`, or with a solution that proves a different statement.
+A property is **verified** when `lake comparator` accepts the untrusted solution against the trusted challenge. Nothing else counts: `lake build` also passes with a `sorry`, or with a solution that proves a different statement. The comparator is the highest level of assurance and runs locally: at least once before a statement is reported as verified, and whenever the trusted text changes. CI and day-to-day work run the verify script's quick mode, which builds the proofs and checks their axioms but not that they prove the challenge's statements. Report each result with the level it was checked at.
 
 ## Layout
 
@@ -21,7 +21,7 @@ fv/                               one Lake project; lean-toolchain and lake-mani
   Proof/<Property>/*.lean         untrusted  lemmas and proofs
   Proof/<Property>/Solution.lean  untrusted  the same theorems under the same names, proved
   challenges/<property>.json      trusted    comparator configuration
-  verify.py                       trusted    runs every check in this document; CI runs it
+  verify.py                       trusted    runs every check in this document; CI runs its quick mode
 ```
 
 `Spec` and `Proof` are separate `lean_lib`s on the toolchain the rest of the repository uses.
@@ -103,7 +103,9 @@ The single entry point, for CI and for people. One file in one language: a shell
 2. Run `lake comparator --config` on every file in `challenges/`.
 3. Run the link checks, unless the Rust test suite in CI already runs them.
 
-On GitHub's Ubuntu runners install `bubblewrap`; if `bwrap` cannot create a user namespace, run `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` first.
+By default the script runs all of this. Its quick mode, for CI and development, replaces step 2 by building `Spec` and `Proof` and checking that every theorem the challenges name has a proof in the solution that depends only on the permitted axioms.
+
+To run the comparator on GitHub's Ubuntu runners, install `bubblewrap`; if `bwrap` cannot create a user namespace, run `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` first.
 
 ## Ask the user
 

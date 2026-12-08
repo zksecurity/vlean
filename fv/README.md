@@ -64,17 +64,23 @@ theorems in `fv/Proof`.
 
 ## Checks
 
-    python3 fv/verify.py
+    python3 fv/verify.py            # full check, the highest level of assurance
+    python3 fv/verify.py --quick    # development and CI
 
-The script checks the trusted import closure and a static guard against file
-access, compares the reserved records with the Lean reference exports and
-con-leche's pins, regenerates `ReservedNatData.lean`, `ReservedStringData.lean`
-and the two certificate data files from `tests/lean/*.ndjson` and compares them
-byte for byte, evaluates `StringCertificate.Accepted`, runs `lake comparator`
-on the challenge, and builds and axiom-checks the registered proof-side
-theorems. `--challenge term-admission` and `--proof-side` run the two halves
-separately, as CI does. The Rust test `cli_hash_matches_all_reserved_pins`
-hashes the same exports against the circuit's pin table.
+Both check the trusted import closure and a static guard against file access,
+compare the reserved records with the Lean reference exports and con-leche's
+pins, regenerate `ReservedNatData.lean`, `ReservedStringData.lean` and the two
+certificate data files from `tests/lean/*.ndjson` and compare them byte for
+byte, and evaluate `StringCertificate.Accepted`. The full check then runs
+`lake comparator` on the challenge and builds and axiom-checks the registered
+proof-side theorems in the comparator's sandbox. The quick mode instead builds
+`Spec` and `Proof` and checks that the solution's theorems and the registered
+proof-side theorems depend only on propext, Quot.sound and Classical.choice.
+It does not establish that the solution's statements are the challenge's
+statements, nor the comparator's own kernel replay; CI runs it, and the full
+check runs locally, at least once on every change to the trusted text. The
+Rust test `cli_hash_matches_all_reserved_pins` hashes the same exports against
+the circuit's pin table.
 
 Read the trusted text in this order: `Spec/Rules/Term.lean`,
 `Environment.lean`, `JudgmentRules.lean`, `Judgments.lean`; then
