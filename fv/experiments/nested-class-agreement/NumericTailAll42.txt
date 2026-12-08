@@ -1,0 +1,210 @@
+=== Lean.Syntax
+prereq units loaded as data: 169
+## Lean.Syntax: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 7/7
+RESULT PASS (10.9 s)
+=== Lean.IR.IRType
+prereq units loaded as data: 164
+## Lean.IR.IRType: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 17/17
+RESULT PASS (6.62 s)
+=== Lean.PersistentHashMap.Node
+prereq units loaded as data: 35
+## Lean.PersistentHashMap.Node: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 8/8
+RESULT PASS (6.39 s)
+=== Lean.PersistentArrayNode
+prereq units loaded as data: 2
+## Lean.PersistentArrayNode: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 5/5
+RESULT PASS (6.29 s)
+=== Lean.PrefixTreeNode
+prereq units loaded as data: 206
+## Lean.PrefixTreeNode: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 1/1; RulePartsAt 5/5
+RESULT PASS (6.86 s)
+=== Lean.Json
+prereq units loaded as data: 264
+## Lean.Json: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 13/13
+RESULT PASS (8.14 s)
+=== Lean.MessageData
+prereq units loaded as data: 1261
+## Lean.MessageData: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 15/15
+RESULT PASS (15.08 s)
+=== Lean.Elab.InfoTree
+prereq units loaded as data: 1201
+## Lean.Elab.InfoTree: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 12/12
+RESULT PASS (15.06 s)
+=== Lean.Language.SnapshotTree
+prereq units loaded as data: 1285
+## Lean.Language.SnapshotTree: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 1/1; RulePartsAt 6/6
+RESULT PASS (14.86 s)
+=== Lean.Meta.DiscrTree.Trie
+prereq units loaded as data: 167
+## Lean.Meta.DiscrTree.Trie: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 6/6
+RESULT PASS (6.78 s)
+=== Lean.Doc.Inline
+prereq units loaded as data: 163
+## Lean.Doc.Inline: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 14/14
+RESULT PASS (7.01 s)
+=== Lean.Doc.Block
+prereq units loaded as data: 167
+## Lean.Doc.Block: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 19/19
+RESULT PASS (8.73 s)
+=== Lean.Doc.Part
+prereq units loaded as data: 169
+## Lean.Doc.Part: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 1/1; RulePartsAt 4/4
+RESULT PASS (7.02 s)
+=== Mathlib.Tactic.Primality.Cert
+prereq units loaded as data: 3
+## Mathlib.Tactic.Primality.Cert: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 7/7
+RESULT PASS (6.63 s)
+=== Lean.Compiler.LCNF.Alt
+prereq units loaded as data: 237
+## Lean.Compiler.LCNF.Alt: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 6/6; RuleAgreeAt 22/22; ProjectionAt 2/2; RulePartsAt 22/22
+RESULT PASS (17.39 s)
+=== Lean.Data.Trie
+prereq units loaded as data: 43
+## Lean.Data.Trie: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 6/6
+RESULT PASS (5.8 s)
+=== ProofWidgets.Html
+prereq units loaded as data: 438
+## ProofWidgets.Html: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 6/6
+RESULT PASS (8.08 s)
+=== Lean.Meta.Grind.Arith.Cutsat.EqCnstr
+prereq units loaded as data: 193
+## Lean.Meta.Grind.Arith.Cutsat.EqCnstr: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 6/6; RulePartsAt 84/84
+RESULT PASS (98.83 s)
+=== Lean.Lsp.DocumentSymbol
+prereq units loaded as data: 167
+## Lean.Lsp.DocumentSymbol: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 1/1; RulePartsAt 7/7
+RESULT PASS (20.66 s)
+=== Lean.AsyncList
+prereq units loaded as data: 3
+## Lean.AsyncList: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 7/7
+RESULT PASS (7.88 s)
+=== Lean.Compiler.LCNF.UnreachableBranches.Value
+prereq units loaded as data: 163
+## Lean.Compiler.LCNF.UnreachableBranches.Value: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 7/7
+RESULT PASS (6.28 s)
+=== Mathlib.Tactic.Translate.ArgReorder
+prereq units loaded as data: 38
+## Mathlib.Tactic.Translate.ArgReorder: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 1/1; RulePartsAt 5/5
+RESULT PASS (5.91 s)
+=== Lean.Language.Lean.CommandParsedSnapshot
+prereq units loaded as data: 1306
+## Lean.Language.Lean.CommandParsedSnapshot: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 1/1; RulePartsAt 5/5
+RESULT PASS (14.49 s)
+=== Lean.Widget.TaggedText
+prereq units loaded as data: 162
+## Lean.Widget.TaggedText: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 6/6
+RESULT PASS (6.63 s)
+=== Lean.Widget.MsgEmbed
+prereq units loaded as data: 1280
+## Lean.Widget.MsgEmbed: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 12/12
+RESULT PASS (16.49 s)
+=== Lean.Elab.Tactic.TacticParsedSnapshot
+prereq units loaded as data: 1578
+## Lean.Elab.Tactic.TacticParsedSnapshot: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 1/1; RulePartsAt 10/10
+RESULT PASS (17.61 s)
+=== Lean.IR.Alt
+prereq units loaded as data: 174
+## Lean.IR.Alt: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 18/18
+RESULT PASS (8.47 s)
+=== Lean.Elab.Term.Do.Code
+prereq units loaded as data: 175
+## Lean.Elab.Term.Do.Code: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 20/20
+RESULT PASS (7.86 s)
+=== Aesop.IndexingMode
+prereq units loaded as data: 166
+## Aesop.IndexingMode: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 7/7
+RESULT PASS (5.34 s)
+=== Aesop.Frontend.RuleExpr
+prereq units loaded as data: 315
+## Aesop.Frontend.RuleExpr: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 1/1; RulePartsAt 4/4
+RESULT PASS (8.58 s)
+=== Lean.Meta.Match.Pattern
+prereq units loaded as data: 183
+## Lean.Meta.Match.Pattern: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 8/8
+RESULT PASS (8.79 s)
+=== Lean.Level.PP.Result
+prereq units loaded as data: 163
+## Lean.Level.PP.Result: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 7/7
+RESULT PASS (8.78 s)
+=== Lean.Elab.Tactic.RCases.RCasesPatt
+prereq units loaded as data: 190
+## Lean.Elab.Tactic.RCases.RCasesPatt: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 9/9
+RESULT PASS (8.44 s)
+=== Lean.Parser.Tactic.MRefinePat
+prereq units loaded as data: 190
+## Lean.Parser.Tactic.MRefinePat: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 7/7
+RESULT PASS (7.59 s)
+=== Lean.Parser.Tactic.MCasesPat
+prereq units loaded as data: 189
+## Lean.Parser.Tactic.MCasesPat: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 8/8
+RESULT PASS (6.87 s)
+=== Lean.Meta.Match.Example
+prereq units loaded as data: 183
+## Lean.Meta.Match.Example: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 7/7
+RESULT PASS (7.11 s)
+=== Aesop.Script.StepTree
+prereq units loaded as data: 1502
+## Aesop.Script.StepTree: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 5/5
+RESULT PASS (15.71 s)
+=== Lean.Lsp.Ipc.CallHierarchy
+prereq units loaded as data: 272
+## Lean.Lsp.Ipc.CallHierarchy: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 1/1; RulePartsAt 4/4
+RESULT PASS (7.69 s)
+=== Lean.Html
+prereq units loaded as data: 163
+## Lean.Html: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 0/0; RulePartsAt 7/7
+RESULT PASS (6.68 s)
+=== Lake.BuildTrace
+prereq units loaded as data: 167
+## Lake.BuildTrace: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 1/1; RulePartsAt 4/4
+RESULT PASS (6.68 s)
+=== Lean.Lsp.Ipc.ModuleHierarchy
+prereq units loaded as data: 271
+## Lean.Lsp.Ipc.ModuleHierarchy: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 1/1; RulePartsAt 4/4
+RESULT PASS (6.54 s)
+=== _private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie
+prereq units loaded as data: 194
+## _private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie: exact raw tail components; source/stage/basis/authentication conditional
+  RecTypeAt 0/0; RuleAgreeAt 0/0; ProjectionAt 1/1; RulePartsAt 5/5
+RESULT PASS (6.12 s)

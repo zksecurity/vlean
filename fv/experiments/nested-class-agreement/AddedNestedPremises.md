@@ -774,3 +774,49 @@ pins and the `isInd` column, are read from names and metadata and assumed,
 not established. Definitions named as Nat primitives become type-only
 entries because their `natOpClass` is nonzero. A string-literal basis is
 present only where the prerequisites contain `String.ofList` and `Char.ofNat`.
+
+
+## Numeric walk, root and seeds
+
+`NumericWalkAll42.txt` measures the exact finite `rootCertB` and `seedB`
+producers. All 42 roots and 121 seeds succeed. They return 1171 rows,
+with 439 distinct rows; the checker's tables also contain 439 distinct
+rows. In every block the distinct rows are syntactically equal, in the
+same order, including free-variable annotations. There is no missing or
+extra row. The additional repetitions come from the producer's lack of
+a frame cache.
+
+The row-selection producer accepts the returned distinct rows in every
+block. Their selected class rows reconstruct the public generator:
+`pubGenWithData` succeeds, and its constructor data (`tyN`, `tyD` and
+kinds included) agrees with the renamed checker proposal on all 42.
+The producer uses gas 2000, telescope index 100000, the least member
+crest bound for the common member index, and each seed's own walk bound.
+Every block finishes in at most 68 seconds.
+
+The shape, parameters, class majors and class reading remain proposals
+from the checker. The rows, holes and walked generator data are computed
+by the new producers. The source and literal-basis validation is still
+separate; these results alone are not complete certificates.
+
+## Numeric stream, projection and iota components
+
+`NumericTailAll42.txt` runs the exact `recTypeAtB`, `ruleAgreeAtB`,
+`projectionAtB` and `rulePartsAtB` producers over all 42 blocks, serially
+in 479.67 seconds. All pass: 6/6 unequal recursor types and 22/22 unequal
+rules (all LCNF), 20/20 projection tables and 439/439 iota readings.
+Equal stream types and rule bodies take the certificate's equality arm
+and are not counted as conversion tests.
+
+The recursors use the Spec's universe list: the motive name followed by
+the block formals when large. Recorded firing levels and parameters are
+renamed with the recursor type and rule body. The initial LCNF pilot
+omitted that firing-data renaming and rejected three auxiliary iota
+readings; correcting the harness gives 22/22.
+
+This component harness still uses metadata proposals for its context,
+literal slots and annotation roles, and obtains generated terms from
+`checkBlockRec`. It neither proves that the names authenticate those
+roles nor constructs a complete certificate. The final gate must use
+validated source entries, optional literal support, fixed bundles and
+the public generator together.
