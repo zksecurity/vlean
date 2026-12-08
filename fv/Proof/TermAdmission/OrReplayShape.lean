@@ -352,4 +352,97 @@ theorem inrClose (f l r dP dQ dM dL dR dX dY : Nat)
   simp [closeLamRaw,closePiRaw,abstractLocal,pV,qV,motV,motTy,lV,rV,inlMinorTy,inrMinorTy,apps,orApp,
     inrRhsAt,motTAt,inlMinorTAt,inrMinorTAt,prop,edPdQ, Ne.symm edPdQ, edPdM, Ne.symm edPdM, edPdL, Ne.symm edPdL, edPdR, Ne.symm edPdR, edQdM, Ne.symm edQdM, edQdL, Ne.symm edQdL, edQdR, Ne.symm edQdR, edMdL, Ne.symm edMdL, edMdR, Ne.symm edMdR, edLdR, Ne.symm edLdR, edPdX, Ne.symm edPdX, edQdX, Ne.symm edQdX, edMdX, Ne.symm edMdX, edLdX, Ne.symm edLdX, edRdX, Ne.symm edRdX, edPdY, Ne.symm edPdY, edQdY, Ne.symm edQdY, edMdY, Ne.symm edMdY, edLdY, Ne.symm edLdY, edRdY, Ne.symm edRdY]
 
+/-! ## The shape theorem -/
+
+open ReservedNatLeShape (PlainLevels linstId notPositiveOfZero) in
+theorem formerPlain : PlainLevels formerType := by simp [formerType,prop,PlainLevels]
+open ReservedNatLeShape (PlainLevels linstId notPositiveOfZero) in
+theorem inlPlain (f : Nat) : PlainLevels (inlTypeAt f) := by simp [inlTypeAt,orApp,prop,PlainLevels]
+open ReservedNatLeShape (PlainLevels linstId notPositiveOfZero) in
+theorem inrPlain (f : Nat) : PlainLevels (inrTypeAt f) := by simp [inrTypeAt,orApp,prop,PlainLevels]
+
+open ReservedNatLeShape (PlainLevels linstId notPositiveOfZero) in
+theorem orShape {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b : Block} {m : Member}
+    {inl inr : Constructor} (family : IndexedMember roles ann before b m) (ident : OrIdentity b m inl inr) :
+    b.large = false ∧ m.numIndices = 0 ∧ m.isK = false ∧ inl.numFields = 1 ∧ inr.numFields = 1 ∧
+      m.recursor.type = recTypeAt m.former.index inl.index inr.index ∧
+      inl.rhs = inlRhsAt m.former.index inl.index inr.index ∧
+      inr.rhs = inrRhsAt m.former.index inl.index inr.index := by
+  obtain ⟨result,l,ps,is,pds,ids,minors,motiveDepth,majorDepth,shifted,terminal,motiveType,erasure,
+    opening,elim,nm,ne,constructors,rec⟩ := family.shape
+  have uni : universes b.numUniverses b.large.toNat = [] := by simp [universes,ident.universes]
+  have shift := opening.shift
+  rw [ident.former,uni] at shift
+  have shiftEq := linstId shift formerPlain
+  have tele := opening.telescope
+  rw [shiftEq] at tele
+  obtain ⟨dP,dQ,hxs,_,hterm⟩ := opensFormer tele opening.resultSort
+  have ps2 : ps.length = 2 := opening.paramCount.trans ident.params
+  obtain ⟨p1,p2,rfl⟩ : ∃ a c, ps = [a,c] := by
+    match ps, ps2 with
+    | [a,c], _ => exact ⟨a,c,rfl⟩
+  simp only [List.cons_append,List.nil_append,List.cons.injEq] at hxs
+  obtain ⟨rfl,rfl,his⟩ := hxs
+  subst his
+  have numIdx : m.numIndices = 0 := opening.indexCount.symm
+  have resultEq : result = .zero := by
+    have r := opening.resultSort
+    rw [hterm] at r
+    rcases r with r | r
+    · exact (Expr.sort.inj r).symm
+    · exact (Core.Examples.Inversion.noSort r).elim
+  have two : m.ctors.length = 2 := by rw [ident.ctors]; rfl
+  have positive' : positive l = false := notPositiveOfZero (resultEq ▸ opening.sameLevel)
+  have large : b.large = false := by
+    rw [elim.large]; simp [positive',ident.ctors]
+  have isK : m.isK = false := by
+    rw [elim.isK]; simp [ident.ctors]
+  have k : b.large.toNat = 0 := by simp [large]
+  obtain ⟨mL,mR,rfl⟩ : ∃ a c, minors = [a,c] := by
+    match minors, nm.trans two with
+    | [a,c], _ => exact ⟨a,c,rfl⟩
+  obtain ⟨eL,eR,rfl⟩ : ∃ a c, erasure = [a,c] := by
+    match erasure, ne.trans two with
+    | [a,c], _ => exact ⟨a,c,rfl⟩
+  have certL := constructors 0 inl mL eL (by simp [ident.ctors]) rfl rfl
+  have certR := constructors 1 inr mR eR (by simp [ident.ctors]) rfl rfl
+  clear constructors
+  -- inl
+  obtain ⟨_,shL,fieldsL,pdsL,domsL,riL,minorDL,minorTL,sortsL,openL,fsL,minorL,_⟩ := certL
+  have shiftL := openL.shift
+  rw [ident.inlType,uni] at shiftL
+  have shEqL := linstId shiftL (inlPlain m.former.index)
+  have teleL := openL.telescope
+  rw [shEqL,uni] at teleL
+  obtain ⟨d1,X1,d2,X2,d3,hxsL,_,hzL⟩ := opensInl teleL (Core.Families.appsNotPi (by rfl) _)
+  simp only [List.cons_append,List.nil_append,List.cons.injEq] at hxsL
+  obtain ⟨⟨rfl,rfl⟩,⟨rfl,rfl⟩,hfL⟩ := hxsL
+  subst hfL
+  have inlFields : inl.numFields = 1 := openL.fieldCount.symm
+  have riLeq : riL = [] := List.eq_nil_of_length_eq_zero (openL.indexCount.trans numIdx)
+  subst riLeq
+  have mnTypeL := NaturalGeneral.ClosePi.raw minorL.typeShape
+  have rhsRawL := NaturalGeneral.CloseLam.raw minorL.equationBody
+  have mEqL := minorL.localExpr
+  subst mEqL
+  -- inr
+  obtain ⟨_,shR,fieldsR,pdsR,domsR,riR,minorDR,minorTR,sortsR,openR,fsR,minorR,_⟩ := certR
+  have shiftR := openR.shift
+  rw [ident.inrType,uni] at shiftR
+  have shEqR := linstId shiftR (inrPlain m.former.index)
+  have teleR := openR.telescope
+  rw [shEqR,uni] at teleR
+  obtain ⟨e1,Y1,e2,Y2,e3,hxsR,_,hzR⟩ := opensInr teleR (Core.Families.appsNotPi (by rfl) _)
+  simp only [List.cons_append,List.nil_append,List.cons.injEq] at hxsR
+  obtain ⟨⟨rfl,rfl⟩,⟨rfl,rfl⟩,hfR⟩ := hxsR
+  subst hfR
+  have inrFields : inr.numFields = 1 := openR.fieldCount.symm
+  have riReq : riR = [] := List.eq_nil_of_length_eq_zero (openR.indexCount.trans numIdx)
+  subst riReq
+  have mnTypeR := NaturalGeneral.ClosePi.raw minorR.typeShape
+  have rhsRawR := NaturalGeneral.CloseLam.raw minorR.equationBody
+  have mEqR := minorR.localExpr
+  subst mEqR
+  sorry
+
 end VLean.TermAdmission.ReservedOrShape
