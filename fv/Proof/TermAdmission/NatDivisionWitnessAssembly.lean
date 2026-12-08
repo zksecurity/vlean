@@ -3,6 +3,7 @@
 import Proof.TermAdmission.NatDivisionMatcherPrefix
 import Proof.TermAdmission.NatDivisionHelper
 import Proof.TermAdmission.NatAddClassReduction
+import Proof.TermAdmission.NatModuloPoint
 import Spec.ArithmeticCertificate.Coverage
 
 set_option autoImplicit false
@@ -157,13 +158,15 @@ theorem matchSuccAdd
 def MatchSuccAdd : Prop := ∀ i : Nat, Core.DefEq matchContext.1 matchContext.2
   (.app S (.fvar i N)) (app₂ 50 (.fvar i N) NatDivFuel.oneTerm) true
 
-theorem reachesHelper (cert : HEqStep) (add : MatchSuccAdd) : Admits helperPrior helperContext := by
-  have r := reachesMatch cert
+theorem helperReads (add : MatchSuccAdd) : NatDivHelper.Slots matchContext := by
   have fuel : matchContext.1.constType 189 0 NatDivFuel.declType 0 :=
     .inl (.inl (.inr ⟨rfl,rfl,rfl⟩))
-  exact .point r (freshName (by decide)) (NatDivHelper.step
-    ⟨matchFuel,matchBelow,NatDivMatcherPrefix.recFacts.point NatDivMatch.matchPoint (by decide) (by decide),
-      pprodReads,.inr ⟨rfl,rfl,rfl⟩,fuel,matchCond,matchNot,matchSuccAdd add⟩
+  exact ⟨matchFuel,matchBelow,NatDivMatcherPrefix.recFacts.point NatDivMatch.matchPoint (by decide) (by decide),
+    pprodReads,.inr ⟨rfl,rfl,rfl⟩,fuel,matchCond,matchNot,matchSuccAdd add⟩
+
+theorem reachesHelper (cert : HEqStep) (add : MatchSuccAdd) : Admits helperPrior helperContext := by
+  have r := reachesMatch cert
+  exact .point r (freshName (by decide)) (NatDivHelper.step (helperReads add)
     (freshIndex r (by decide))
     (fun h => ((by decide : NatDivHelper.point.name ∉ Reserved.protectedNames) h).elim))
 
@@ -186,5 +189,110 @@ theorem reachesDiv (cert : HEqStep) (add : MatchSuccAdd) : Admits divPrior divCo
     ⟨n,by orderReads,numeralTyped (by numeralReads n) rfl rfl rfl 0 (by unfold natBounded; decide),
       .inl (.inl matchCond),.inl (.inl matchNot),.inr ⟨rfl,rfl,rfl⟩,by keepRead,by keepRead⟩
     (freshIndex r (by decide)) (by decide))
+
+private local instance (d : Declaration) : Decidable (Covered d) := by
+  cases d <;> unfold Covered <;> infer_instance
+private local instance (d : Declaration) : Decidable (ArithmeticCovered d) := by
+  cases d <;> unfold ArithmeticCovered <;> infer_instance
+
+theorem divCovered : ∀ d ∈ divPrior, ArithmeticCovered d := by decide
+theorem divOutside : ¬ Covered (.point NatDivPoint.point) := by decide
+theorem divAuthenticated : canonical divPrior 187 = some ConLeche.natDivName := by decide
+
+/- The modulus history shares the matcher prefix with division, but does
+   not need to publish the Nat.div point. -/
+abbrev modHelperPrior := .point NatDivHelper.modPoint :: matchPrior
+abbrev modHelperContext := publishPoint matchContext NatDivHelper.modPoint
+abbrev modGoPrior := .point NatDivGo.modPoint :: modHelperPrior
+abbrev modGoContext := publishPoint modHelperContext NatDivGo.modPoint
+abbrev modCorePrior := .point NatDivPoint.modCore :: modGoPrior
+abbrev modCoreContext := publishPoint modGoContext NatDivPoint.modCore
+abbrev itePrior := .point NatModuloBranch.itePoint :: modCorePrior
+abbrev iteContext := publishPoint modCoreContext NatModuloBranch.itePoint
+abbrev namedPrior := .point NatModuloNamedPattern.point :: itePrior
+abbrev namedContext := publishPoint iteContext NatModuloNamedPattern.point
+abbrev modMatchPrior := .point NatModuloMatch.point :: namedPrior
+abbrev modMatchContext := publishPoint namedContext NatModuloMatch.point
+abbrev modPrior := .point NatModuloPoint.point :: modMatchPrior
+abbrev modContext := publishPoint modMatchContext NatModuloPoint.point
+
+theorem reachesModHelper (cert : HEqStep) (add : MatchSuccAdd) : Admits modHelperPrior modHelperContext := by
+  have r := reachesMatch cert
+  exact .point r (freshName (by decide)) (NatDivHelper.modStep (helperReads add)
+    (freshIndex r (by decide))
+    (fun h => ((by decide : NatDivHelper.modPoint.name ∉ Reserved.protectedNames) h).elim))
+
+private theorem modHelperNat : NatAddWitnessCases.NatSlots modHelperContext := matchNat.point NatDivHelper.modPoint
+
+theorem reachesModGo (cert : HEqStep) (add : MatchSuccAdd) : Admits modGoPrior modGoContext := by
+  have r := reachesModHelper cert add
+  exact .point r (freshName (by decide)) (NatDivGo.modStep (bl := 21)
+    ⟨modHelperNat,by orderReads,numeralTyped (by numeralReads modHelperNat) rfl rfl rfl 0 (by unfold natBounded; decide),
+      .inr ⟨rfl,rfl,rfl⟩,.inl matchBrec⟩ (freshIndex r (by decide))
+    (fun h => ((by decide : NatDivGo.modPoint.name ∉ Reserved.protectedNames) h).elim))
+
+theorem reachesModCore (cert : HEqStep) (add : MatchSuccAdd) : Admits modCorePrior modCoreContext := by
+  have r := reachesModGo cert add
+  have n := modHelperNat.point NatDivGo.modPoint
+  have succ : NatDivTheoremPrefix.ltContext.1.constType 188 0 NatDivPoint.ltSuccType 0 := .inr ⟨rfl,rfl,rfl⟩
+  have decLt : NatDivDeciderPrefix.decLtContext.1.constType 178 0 NatDec.decLtType 0 := .inr ⟨rfl,rfl,rfl⟩
+  exact .point r (freshName (by decide)) (NatDivPoint.modCoreStep (bl := 21)
+    ⟨n,by orderReads,numeralTyped (by numeralReads n) rfl rfl rfl 0 (by unfold natBounded; decide),
+      .inl (.inl matchCond),.inl (.inl matchNot),.inr ⟨rfl,rfl,rfl⟩,by keepRead,by keepRead⟩
+    (freshIndex r (by decide))
+    (fun h => ((by decide : NatDivPoint.modCore.name ∉ Reserved.protectedNames) h).elim))
+
+theorem reachesIte (cert : HEqStep) (add : MatchSuccAdd) : Admits itePrior iteContext := by
+  have r := reachesModCore cert add
+  have h := NatDivTheoremPrefix.fuelSupportAt.order.dec.decF
+  exact .point r (freshName (by decide)) (NatModuloBranch.iteStep
+    ⟨by keepRead,by have := matchNot; keepRead,by have := matchCond; keepRead⟩
+    (freshIndex r (by decide))
+    (fun h => ((by decide : NatModuloBranch.itePoint.name ∉ Reserved.protectedNames) h).elim))
+
+private theorem eqType : NatDivTheoremPrefix.eqContext.1.constType 170 1 QuotientPackage.eqType 0 :=
+  .inr ⟨_,.head _,rfl,rfl,rfl⟩
+private theorem eqRefl : NatDivTheoremPrefix.eqContext.1.constType 171 1 (NatDivMatch.eqReflAt (.param 0)) 0 :=
+  .inr ⟨_,.tail _ (.head _),rfl,rfl,rfl⟩
+
+theorem reachesNamed (cert : HEqStep) (add : MatchSuccAdd) : Admits namedPrior namedContext := by
+  have r := reachesIte cert add
+  exact .point r (freshName (by decide)) (NatModuloNamedPattern.step
+    (by have := eqType; keepRead) (freshIndex r (by decide))
+    (fun h => ((by decide : NatModuloNamedPattern.point.name ∉ Reserved.protectedNames) h).elim))
+
+private theorem namedRec : NatAddGo.RecFacts namedContext := by
+  let r := NatDivMatcherPrefix.recFacts
+  apply r.point NatDivMatch.matchPoint (by decide) (by decide)
+    |>.point NatDivHelper.modPoint (by decide) (by decide)
+    |>.point NatDivGo.modPoint (by decide) (by decide)
+    |>.point NatDivPoint.modCore (by decide) (by decide)
+    |>.point NatModuloBranch.itePoint (by decide) (by decide)
+    |>.point NatModuloNamedPattern.point (by decide) (by decide)
+
+theorem reachesModMatch (cert : HEqStep) (add : MatchSuccAdd) : Admits modMatchPrior modMatchContext := by
+  have r := reachesNamed cert add
+  have caseTy := NatAddWitnessCases.casesAfter NatAddWitness.belowContext
+  have num : NatWitnessOfNat.NumeralSlots namedContext := by numeralReads namedRec.nat
+  exact .point r (freshName (by decide)) (NatModuloMatch.step
+    ⟨namedRec.nat,namedRec,num,numeralTyped num rfl rfl rfl 0 (by unfold natBounded; decide),
+      by have := eqType; keepRead,by have := eqRefl; keepRead,by keepRead,
+      ⟨.inr ⟨rfl,rfl,rfl⟩,.inr ⟨rfl,rfl⟩,rfl,rfl⟩,rfl,rfl⟩
+    (freshIndex r (by decide))
+    (fun h => ((by decide : NatModuloMatch.point.name ∉ Reserved.protectedNames) h).elim))
+
+theorem reachesMod (cert : HEqStep) (add : MatchSuccAdd) : Admits modPrior modContext := by
+  have r := reachesModMatch cert add
+  have n := namedRec.nat.point NatModuloMatch.point
+  have ite : iteContext.1.constType 132 1 NatModuloBranch.iteType 0 := .inr ⟨rfl,rfl,rfl⟩
+  have core : modCoreContext.1.constType 136 0 NatDivPoint.divType 0 := .inr ⟨rfl,rfl,rfl⟩
+  exact .point r (freshName (by decide)) (NatModuloPoint.step (prior := modMatchPrior)
+    ⟨n,by orderReads,numeralTyped (by numeralReads n) rfl rfl rfl 0 (by unfold natBounded; decide),
+      by have := eqType; keepRead,by keepRead,by keepRead,.inr ⟨rfl,rfl,rfl⟩,rfl,rfl⟩
+    (freshIndex r (by decide)) (by decide))
+
+theorem modCovered : ∀ d ∈ modPrior, ArithmeticCovered d := by decide
+theorem modOutside : ¬ Covered (.point NatModuloPoint.point) := by decide
+theorem modAuthenticated : canonical modPrior 138 = some ConLeche.natModName := by decide
 
 end VLean.TermAdmission.NatDivisionWitness
