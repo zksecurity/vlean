@@ -722,6 +722,46 @@ certificate fields must be validated together before this can be called
 the final certificate census. No `Admits` or `Covered` activation follows
 from this artifact alone.
 
+## Source, basis and stage validation (conditional on the admission history)
+
+`Proof/Families/NestedPublicSourceCertificate.lean` decides `SourceEntry.valid`
+and the `Sources` structure (`sourcesB`, `sourcesOf`) from a finite list of
+facts of the preceding context, and builds `NatEntry` and `StringEntry`
+(`natEntryB`, `stringEntryB`). `HeadSupport` at the six fixed bundles is a
+theorem from `Sources` alone (`headSupport_beforeBundle` through
+`headSupport_streamBundle`): a view entry is either a stored source entry,
+whose validity gives a type fact, or a block constant that the stage types.
+
+`Proof/Families/NestedPublicContextFold.lean` derives those facts from the
+history. `foldFacts decls` lists what `publishPoint`, `publishQuotient`,
+`Families.published` and `PublicBlock.published` publish, with the roles
+`Reserved.roles (canonical prior)`, and `admits_inv` shows every context
+reached by `Admits decls Γ` satisfies them. `sourcesOfAdmits`,
+`natEntry_of_admits` and `stringEntry_of_admits` are unconditional given that
+history; no fact is read from a name. The one remaining premise is the
+history itself: its term-typing steps (the checks of each prefix declaration)
+and the `authentic` premises of protected names are not validated by the
+numeric run. `NumericFoldAll42.txt` evaluates the authentic premises
+finitely (`pointMatches`, `blockMatches`, the `autoParamMatches` helper) and
+lists the protected declarations that fail them; for those the history
+cannot be admitted as the Spec stands, so they are unhandled cases, not
+facts. A string-literal basis exists only where `String` itself matches its
+reserved identity, which needs its external dependencies authenticated.
+
+The type and value providers are arbitrary in the Spec (`publish`,
+`withTypes` and the `ctorData` rows leave them unconstrained), so the `0` in
+`Fact.type … 0` is a canonical witness, not a premise. `admits_typeExact`
+shows the published type relation is exactly the `type` facts of `foldFacts`;
+with `blockFreeB` this gives the `constType` half of a public block's
+freshness over a history (`blockFresh_of_admits`). `slotPrivate = false` at
+the block's slots is not determined by the public history, because the hidden
+slots of prior nested steps live in their certificates; it stays the explicit
+premise `hpriv`. A constructor-data lookup is positive only
+(`ctorData_of_admits`). Over the constructed context `Fact.context F` both
+are exact and finite (`blockFresh_context`, `ctorData_context`).
+
+The earlier name-derived pilot (`NumericSourceAll42.txt`) assumed the facts as
+`Holds before F`; the fold replaces it, and its facts used the slot as provider.
 
 ## Numeric apartness and recorded-row census
 
@@ -748,35 +788,6 @@ obtained from the checker's pass. It still assumes the source, stage,
 root and seed producers now have soundness proofs, but their success on
 these blocks and their exact outputs remain separate validation work.
 Neither census establishes a complete `RelaxedCertificate`.
-## Source, basis and stage validation (conditional on listed facts)
-
-`Proof/Families/NestedPublicSourceCertificate.lean` decides `SourceEntry.valid`
-and the `Sources` structure (`sourcesB`, `sourcesOf`) from a finite list of
-facts of the preceding context, and builds `NatEntry` and `StringEntry`
-(`natEntryB`, `stringEntryB`). `HeadSupport` at the six fixed bundles is a
-theorem from `Sources` alone (`headSupport_beforeBundle` through
-`headSupport_streamBundle`): a view entry is either a stored source entry,
-whose validity gives a type fact, or a block constant that the stage types.
-
-The source-producer lemma takes `Holds before F`: the real preceding context contains
-the facts `F` (type and value rows with providers, slot kinds,
-`natOpClass`/`eliminator` columns, `slotType`, `indData`, `ctorOf`,
-`ctorData`, the Nat, String and list address pins, and the `isInd` column).
-This is an untrusted helper's input, not a new field of the Spec certificate.
-It is not derived from an `Admits` history here. `Fact.context` is a model of
-`Holds` when no column takes two values at a slot (`holds_context`,
-`functionalB_sound`), so the assumption is consistent.
-
-`NumericSourceAll42.txt` builds the entries from prerequisite metadata (the
-original public groups, never auxiliary recursors), lists the facts from names and
-Lean metadata, runs `sourcesB`, and reruns the row selection on the view
-`entries.map record` extended by the block. The facts, including the address
-pins and the `isInd` column, are read from names and metadata and assumed,
-not established. Definitions named as Nat primitives become type-only
-entries because their `natOpClass` is nonzero. A string-literal basis is
-present only where the prerequisites contain `String.ofList` and `Char.ofNat`.
-
-
 ## Numeric walk, root and seeds
 
 `NumericWalkAll42.txt` measures the exact finite `rootCertB` and `seedB`
