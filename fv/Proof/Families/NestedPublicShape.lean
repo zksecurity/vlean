@@ -2,6 +2,7 @@ import Proof.Families.NestedPublicHeads
 import Proof.Families.NestedPublicRowsRename
 import Spec.Rules.Families.NestedPublicCertificate
 import Proof.Families.NestedCheckedInstall
+import Proof.Families.NestedSourceEnv
 
 /-!
 # The public records read as the declared public shape
@@ -482,5 +483,152 @@ theorem readBlock_public (p : PublicBlock) (n : Names)
     refine ⟨H1, H2, trivial, trivial, ?_, trivial, ?_⟩
     · simp only [List.headD_cons, hds]
     · simp only [List.headD_cons, hds]
+
+/-! ## From the public certificate -/
+
+/-- A field's `Π` spine translates to a `∀` telescope of the same length. -/
+theorem stripPis_spine (nm : Names) :
+    ∀ (e : Expr) {tele : List Expr} {leaf : Expr}, fieldPiSpine e = (tele, leaf) →
+      (term nm id e).stripPis tele.length = some (tele.map (term nm id), term nm id leaf)
+  | .pi A B, tele, leaf, h => by
+    simp only [fieldPiSpine, Prod.mk.injEq] at h
+    cases hB : fieldPiSpine B with
+    | mk ds r =>
+      rw [hB] at h
+      simp only [Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      have := stripPis_spine nm B hB
+      simp [term, ConLeche.Expr.stripPis, this]
+  | .bvar _, tele, leaf, h | .fvar _ _, tele, leaf, h | .sort _, tele, leaf, h
+  | .const _ _, tele, leaf, h | .app _ _, tele, leaf, h | .lam _ _, tele, leaf, h
+  | .letE _ _ _, tele, leaf, h | .proj _ _ _, tele, leaf, h | .natLit _, tele, leaf, h
+  | .strLit _, tele, leaf, h => by
+    simp only [fieldPiSpine, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    simp [ConLeche.Expr.stripPis]
+
+theorem stripP_of_piTail {t : Expr} {k : Nat} {body : Expr} (h : PiTail t k body) :
+    stripP k t = some body := by
+  induction h with
+  | pi_tail_nil t => rfl
+  | pi_tail_step a b tail n prev ih => simpa [stripP] using ih
+
+theorem level_names (a b : Names) (h : ∀ i, a.levelParam i = b.levelParam i) (u : Level) :
+    level a u = level b u := by
+  induction u <;> simp_all [level]
+
+theorem formerNodup {roles groups before p src w after}
+    (cert : PublicCheck.PublicCertificate roles groups before p src w after) :
+    (p.original.members.map (·.former.index)).Nodup := by
+  have h1 := (List.nodup_append.mp (by
+    have := cert.fresh.1
+    simpa only [PublicBlock.constants, List.map_append, List.map_map, Function.comp_def] using this)).1
+  unfold Block.entries at h1
+  simp only [List.map_append, List.map_map, Function.comp_def] at h1
+  have := (List.nodup_append.mp (List.nodup_append.mp h1).1).1
+  rwa [show (p.original.formers.map fun x => x.constant.index) =
+    p.original.members.map (·.former.index) from formers_index p.original] at this
+
+/-- **The public records read as the declared shape**, at any injective naming. -/
+theorem readBlock_certificate {roles groups before p src w after}
+    (cert : PublicCheck.PublicCertificate roles groups before p src w after) (n : Names)
+    (inj : ∀ i j, n.constant i = n.constant j → i = j) :
+    ConLeche.readBlock p.original.numParams (records p n) = .ok (shapeAt n p w.sort) := by
+  obtain ⟨m0, ms, hm⟩ : ∃ m0 ms, p.original.members = m0 :: ms := by
+    cases h : p.original.members with
+    | nil => exact absurd h cert.originals
+    | cons a b => exact ⟨a, b, rfl⟩
+  have m0mem : m0 ∈ p.original.members := by rw [hm]; exact List.mem_cons_self ..
+  refine readBlock_public p n inj w.sort (formerNodup cert) m0 ms hm cert.formerTelescopes ?_ ?_ ?_ ?_
+  · -- the result sort
+    obtain ⟨ds, u, hs, hl⟩ := cert.formerTelescopes m0 m0mem
+    have inShape : (⟨(PublicCheck.encodeConstant (PublicCheck.formals p.original.numUniverses) m0.former),
+        PublicCheck.encodeConstant (PublicCheck.formals p.original.numUniverses) m0.former, m0.numIndices,
+        m0.ctors.map fun k => (PublicCheck.encodeConstant (PublicCheck.formals p.original.numUniverses) k.toConstant,
+          k.numFields)⟩ : ConLeche.MemberShape) ∈ (PublicCheck.shape p w.sort).members := by
+      simp only [PublicCheck.shape, hm, List.map_cons]
+      exact List.mem_cons_self ..
+    obtain ⟨ds', hds'⟩ := cert.formersSort _ inShape
+    have pos := stripPis_spine (declarationNames PublicCheck.indexNames (PublicCheck.formals p.original.numUniverses))
+      m0.former.type hs
+    have hds'' : ConLeche.Expr.stripPis (p.original.numParams + m0.numIndices)
+        (PublicCheck.encodeConstant (PublicCheck.formals p.original.numUniverses) m0.former).type =
+        some (ds', .sort w.sort) := hds'
+    have e1 : (PublicCheck.encodeConstant (PublicCheck.formals p.original.numUniverses) m0.former).type =
+        term (declarationNames PublicCheck.indexNames (PublicCheck.formals p.original.numUniverses)) id m0.former.type := rfl
+    rw [e1, ← hl, pos] at hds''
+    simp only [Option.some.injEq, Prod.mk.injEq] at hds''
+    have sortEq : w.sort = level (declarationNames n (familyFormals p.original.numUniverses)) u := by
+      have := hds''.2
+      simp only [term, ConLeche.Expr.sort.injEq] at this
+      rw [← this]
+      exact level_names (declarationNames PublicCheck.indexNames (PublicCheck.formals p.original.numUniverses))
+        (declarationNames n (familyFormals p.original.numUniverses)) (fun i => rfl) u
+    have mine := stripPis_spine (declarationNames n (familyFormals p.original.numUniverses)) m0.former.type hs
+    refine ⟨ds.map (term (declarationNames n (familyFormals p.original.numUniverses)) id), ?_⟩
+    rw [sortEq, ← hl]
+    exact mine
+  · intro i j m d hi hj
+    obtain ⟨body, args, hp, hsp⟩ := cert.ctorHeads m (List.mem_of_getElem? hi) d (List.mem_of_getElem? hj)
+    have strip := stripP_of_piTail hp
+    unfold hdC
+    rw [strip]
+    exact headC_of_spine hsp rfl
+  · intro i m hi
+    obtain ⟨dom, body, args, hp, hsp, -⟩ := cert.originalMajors m (List.mem_of_getElem? hi)
+    exact ⟨dom, body, _, stripP_of_piTail hp, headC_of_spine hsp rfl⟩
+  · intro a ha
+    obtain ⟨g, -, m, -, dom, body, us, args, hp, hsp, out, -⟩ := cert.auxRules a ha
+    exact ⟨dom, body, m.former.index, us, stripP_of_piTail hp, headC_of_spine hsp rfl, out⟩
+
+/-- The positional reading: the public records at `indexNames` read as the certificate's shape. -/
+theorem readBlock_positional {roles groups before p src w after}
+    (cert : PublicCheck.PublicCertificate roles groups before p src w after) :
+    ConLeche.readBlock p.original.numParams (records p PublicCheck.indexNames) =
+      .ok (PublicCheck.shape p w.sort) := by
+  rw [shape_eq]
+  exact readBlock_certificate cert PublicCheck.indexNames (fun i j h => by
+    simpa [PublicCheck.indexNames] using h)
+
+/-- The shape at a naming is the positional shape renamed by any map sending each raw slot's
+positional name to the slot's name there. -/
+theorem shapeAt_rename (p : PublicBlock) (n : Names) (s : ConLeche.Level)
+    (r : ConLeche.Name → ConLeche.Name)
+    (hr : ∀ c, r (PublicCheck.indexNames.constant c) = n.constant c) :
+    VLean.FamilySoundness.NestedPublicRowsRename.renameBlockShape r (PublicCheck.shape p s) =
+      shapeAt n p s := by
+  have rt := fun (ps : List ConLeche.Name) (t : Expr) =>
+    VLean.FamilySoundness.NestedSourceEnv.rename_term r PublicCheck.indexNames n hr ps t
+  simp only [PublicCheck.shape, VLean.FamilySoundness.NestedPublicRowsRename.renameBlockShape,
+    VLean.FamilySoundness.NestedPublicRowsRename.renameMemberShape,
+    VLean.FamilySoundness.NestedPublicRowsRename.renameRecShape, shapeAt, List.map_map,
+    Function.comp_def]
+  have c1 : ∀ (ps : List ConLeche.Name) (c : Constant),
+      VLean.TermAdmission.PublicRename.renameConstantVal r id (PublicCheck.encodeConstant ps c) =
+        c.translate n ps := by
+    intro ps c
+    simp [VLean.TermAdmission.PublicRename.renameConstantVal, PublicCheck.encodeConstant,
+      PublicCheck.encode, Constant.translate, hr, rt]
+  have c2 : ∀ (ps : List ConLeche.Name) (row : RuleRecord),
+      VLean.TermAdmission.PublicRename.renameRecRule r id
+        { ctor := PublicCheck.indexNames.constant row.ctor, nfields := row.numFields,
+          fire := ConLeche.RecRuleFire.plain, rhs := PublicCheck.encode ps row.rhs } =
+        { ctor := n.constant row.ctor, nfields := row.numFields, fire := ConLeche.RecRuleFire.plain,
+          rhs := term (declarationNames n ps) id row.rhs } := by
+    intro ps row
+    simp [VLean.TermAdmission.PublicRename.renameRecRule, VLean.TermAdmission.PublicRename.renameRecRuleFire,
+      PublicCheck.encode, hr, rt]
+  simp only [c1, c2]
+  rfl
+
+/-- **The public records at any injective naming read as the renamed declared shape.** -/
+theorem readBlock_renamed {roles groups before p src w after}
+    (cert : PublicCheck.PublicCertificate roles groups before p src w after) (n : Names)
+    (inj : ∀ i j, n.constant i = n.constant j → i = j) (r : ConLeche.Name → ConLeche.Name)
+    (hr : ∀ c, r (PublicCheck.indexNames.constant c) = n.constant c) :
+    ConLeche.readBlock p.original.numParams (records p n) =
+      .ok (VLean.FamilySoundness.NestedPublicRowsRename.renameBlockShape r (PublicCheck.shape p w.sort)) := by
+  rw [shapeAt_rename p n w.sort r hr]
+  exact readBlock_certificate cert n inj
 
 end VLean.FamilySoundness.NestedPublicShape
