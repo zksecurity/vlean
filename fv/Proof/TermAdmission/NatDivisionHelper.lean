@@ -108,4 +108,48 @@ theorem formed {G : Context} (s : Slots G) : HasSort G NatDivGo.helperType L := 
   have p1 := piAt (Γ := G) (d := 1) pos p2 (.limax_zero_l _) (by decide) (by decide) rfl rfl
   exact ⟨_,piAt (Γ := G) (d := 0) (checkN s.fuel.nat) p1 (.limax_same _) (by decide) (by decide) rfl rfl,.inl rfl⟩
 
+/-! ## The successor alternative -/
+
+def yv : Expr := .fvar 0 N
+def hyv : Expr := .fvar 1 (positive yv)
+def xv : Expr := .fvar 2 N
+def bv : Expr := .fvar 3 (bl xv)
+def zv : Expr := .fvar 4 N
+def hv : Expr := .fvar 5 (ltApp zv xv)
+def nv : Expr := .fvar 6 N
+def hpv : Expr := .fvar 7 (ltApp zv (.app S nv))
+def bwv : Expr := .fvar 8 (bl (.app S nv))
+def h1v : Expr := .fvar 9 (leApp yv zv)
+
+def lemmaApp (h1 : Expr) : Expr := apps (.const 189 []) [zv,yv,nv,hyv,h1,hpv]
+def callApp (h1 : Expr) : Expr := .app (.app (.proj 7 0 bwv) (sub zv yv)) (lemmaApp h1)
+def yesBody (h1 : Expr) : Expr := add (callApp h1) oneTerm
+def yesF : Expr := .lam (leApp yv zv) (Example.bind 9 0 (yesBody h1v))
+def noF : Expr := .lam (not (leApp yv zv)) zeroTerm
+def diteF : Expr :=
+  apps (.const 166 [L]) [N,leApp yv zv,apps (.const 177 []) [yv,zv],yesF,noF]
+
+theorem convLt {G : Context} (s : Slots G) :
+    Core.DefEq G.1 G.2 (ltApp zv (.app S nv)) (ltApp zv (add nv oneTerm)) true := by
+  have u := s.fuel.order.ltUnfold
+  have sh : ∀ xs : List Expr, Core.Shape G.1 (apps (.const 79 [.zero]) xs) := fun xs =>
+    .shape_const _ 79 [.zero] xs (IotaWitness.spine 79 [.zero] xs) u.projElim (fun h => (h u.projClass).elim)
+      (fun h => by rw [u.projClass] at h; cases h)
+  exact baseFull (.defeq_app _ _ _ _ true true (fun h => (h rfl).elim) (fun _ => s.succAdd 6)
+    (sh [N,.const 80 [],zv,.app S nv]) (sh [N,.const 80 [],zv,add nv oneTerm])
+    ⟨by decide,by decide,.inr rfl⟩)
+
+theorem typeLemma {G : Context} (s : Slots G) :
+    Core.Check G.1 G.2 (lemmaApp h1v) (ltApp (sub zv yv) nv) := by
+  have c0 : Core.Check G.1 G.2 (.const 189 []) NatDivFuel.declType := fixedConst s.fuelLemma rfl rfl rfl
+  have a1 := appCheck (Γ := G) (A := _) (B := _) c0 (typeNat G 4) rfl (by decide) ⟨by decide,by decide⟩
+  have a2 := appCheck (Γ := G) (A := _) (B := _) a1 (typeNat G 0) rfl (by decide) ⟨by decide,by decide⟩
+  have a3 := appCheck (Γ := G) (A := _) (B := _) a2 (typeNat G 6) rfl (by decide) ⟨by decide,by decide⟩
+  have a4 := appCheck (Γ := G) (A := _) (B := _) a3 (baseFull (.check_fvar 1 (positive yv) ⟨rfl,rfl⟩)) rfl
+    (by decide) ⟨by decide,by decide⟩
+  have a5 := appCheck (Γ := G) (A := _) (B := _) a4 (baseFull (.check_fvar 9 (leApp yv zv) ⟨rfl,rfl⟩)) rfl
+    (by decide) ⟨by decide,by decide⟩
+  exact appCheckC (Γ := G) (A := _) (A' := ltApp zv (.app S nv)) (B := _) a5
+    (baseFull (.check_fvar 7 (ltApp zv (.app S nv)) ⟨rfl,rfl⟩)) (fun _ => convLt s) rfl (by decide) ⟨by decide,by decide⟩
+
 end VLean.TermAdmission.NatDivHelper
