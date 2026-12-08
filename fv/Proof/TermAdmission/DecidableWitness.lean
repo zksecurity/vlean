@@ -356,4 +356,24 @@ theorem projStep {G : Context} {auth : Point → Prop} (n : Needs G) (s : Slots 
   obtain rfl := Option.some.inj h
   exact ⟨⟨rfl,rfl,by decide⟩,projType,projChecked n s,.inl rfl⟩
 
+
+/-! Admission steps over any admitted prefix. -/
+
+theorem entries : block.entries = [⟨member.former,.former 0,0⟩,⟨ctor.toConstant,.ctor 0 0,0⟩,⟨member.recursor,.recursor 0,1⟩] := rfl
+
+theorem Needs.published {G : Context} (n : Needs G) (roles : Roles) : Needs (published roles G block) :=
+  ⟨.inl n.bool,.inl n.refl⟩
+
+theorem Needs.point {G : Context} (n : Needs G) {p : Point} (off15 : p.index ≠ 15) :
+    Needs (publishPoint G p) := ⟨.inl n.bool,.inl n.refl⟩
+
+/-- The family is admitted after any prefix whose history carries the Bool and `Bool.Reflects`
+slots and in which the block's names and indices are new and authenticated. -/
+theorem reached {prior : List Declaration} {G : Context} (prev : Admits prior G) (n : Needs G)
+    (h15 : Reserved.annotations (canonical prior) 15 = none) (h159 : Reserved.annotations (canonical prior) 159 = none)
+    (fresh : ∀ e ∈ block.entries, Fresh G e.constant.index) (new : NewNames prior (.family block))
+    (auth : Reserved.blockMatches (canonical prior) block = true) :
+    Admits (.family block :: prior) (published (Reserved.roles (canonical prior)) G block) :=
+  .family prev fresh new (fun _ _ _ => auth) (familyStep _ _ n h15 h159)
+
 end VLean.TermAdmission.DecidableClass
