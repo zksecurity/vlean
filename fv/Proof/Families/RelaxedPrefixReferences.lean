@@ -1,6 +1,7 @@
-import Proof.Families.NestedPublicSourceCertificate
-import Proof.Families.PrefixReferences
-import Proof.TermAdmission.Ownership
+import Proof.Families.NestedPublicLookup
+import Proof.CoreSoundness.LocalFull
+import Proof.TermAdmission.Publication
+import Spec.TermAdmission.Translation
 
 /-!
 # The relaxed certificate's rule references are typed constants

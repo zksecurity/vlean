@@ -1,5 +1,5 @@
 import Spec.Rules.Families.NestedPublicRelaxedCertificate
-import Proof.TermAdmission.Ownership
+import Proof.TermAdmission.OwnershipBase
 
 /-!
 # The relaxed certificate preserves the owners and the fresh pins
