@@ -202,11 +202,56 @@ theorem grpTypes_names {ctx : ConLeche.NestCtx} {hi : Nat} {us : List ConLeche.L
         subst h
         simp [grpTypes_names hr]
 
+/-- The container head a field exposes literally, or at a root constructor (`act = []`) through the identity
+`let` whose value has a literal container head. -/
+def contHead (act : List ConLeche.NestKey) (e : ConLeche.Expr) : Option (ConLeche.Name × List ConLeche.Level) :=
+  match e.getAppFn with
+  | .const c us => some (c, us)
+  | _ =>
+    match act, e with
+    | [], .letE _ v (.bvar 0) =>
+      match v.getAppFn with
+      | .const c us => some (c, us)
+      | _ => none
+    | _, _ => none
+
+theorem contHead_spec {act : List ConLeche.NestKey} {e : ConLeche.Expr} {c : ConLeche.Name}
+    {us : List ConLeche.Level} (h : contHead act e = some (c, us)) :
+    e.getAppFn = .const c us ∨
+      (act = [] ∧ ∃ ty v, e = .letE ty v (.bvar 0) ∧ v.getAppFn = .const c us) := by
+  unfold contHead at h
+  cases hf : e.getAppFn with
+  | const c' us' =>
+    rw [hf] at h
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact Or.inl rfl
+  | _ =>
+    rw [hf] at h
+    right
+    cases act with
+    | cons a as => simp at h
+    | nil =>
+      cases e with
+      | letE ty v b =>
+        cases b with
+        | bvar i =>
+          cases i with
+          | zero =>
+            simp only at h
+            cases hv : v.getAppFn <;> simp [hv] at h
+            rename_i c' us'
+            obtain ⟨rfl, rfl⟩ := h
+            exact ⟨rfl, ty, v, rfl, hv⟩
+          | succ _ => simp at h
+        | _ => simp at h
+      | _ => simp at h
+
 def contPre (act : List ConLeche.NestKey) (prog : List ConLeche.NestHole) (e : ConLeche.Expr) :
     Option (ConLeche.Expr × List ConLeche.Level × List ConLeche.Expr ×
       List (ConLeche.Name × ConLeche.Expr)) :=
-  match e.getAppFn with
-  | .const c us =>
+  match contHead act e with
+  | some (c, us) =>
     match headNormAt C.stage C.view C.ps C.wfuel e with
     | some w =>
       match ConLeche.nestContainer C.ctx c with
@@ -233,7 +278,7 @@ def contPre (act : List ConLeche.NestKey) (prog : List ConLeche.NestHole) (e : C
         | none => none
       | none => none
     | none => none
-  | _ => none
+  | none => none
 
 theorem contPre_sound {source : Environment} (heads : HeadSupport C.stage C.view)
     (P : ConLeche.NestCtorNf → Prop) {act : List ConLeche.NestKey} {prog : List ConLeche.NestHole}
@@ -244,8 +289,9 @@ theorem contPre_sound {source : Environment} (heads : HeadSupport C.stage C.view
       (.frame act (ConLeche.nestWalkStack C.ctx prog ds) us ds grp)) :
     WalkAt source C.stage C.ps C.view P C.ctx n (.field act prog dep kb e (.nested (kb != 0)) w) := by
   unfold contPre at h
-  cases hf : e.getAppFn with
-  | const c us' =>
+  cases hf : contHead act e with
+  | some q0 =>
+    obtain ⟨c, us'⟩ := q0
     simp only [hf] at h
     cases hn : headNormAt C.stage C.view C.ps C.wfuel e with
     | none => simp [hn] at h
@@ -278,13 +324,13 @@ theorem contPre_sound {source : Environment} (heads : HeadSupport C.stage C.view
                 | nil => simp at names
                 | cons a r => simpa using (List.cons.inj names).1
               exact .cont (c := c) (us := us') (L := L) (nPc := nPc) (nI := nI) (cty := cty) (grp := g0)
-                (by rw [hf]) (headNormAt_sound heads hn) c2 c1 c3 hc c5 c4
+                (contHead_spec hf) (headNormAt_sound heads hn) c2 c1 c3 hc c5 c4
                 (fun x hx => by simpa using List.all_eq_true.mp c6 x hx)
                 (fun x hx => by simpa using List.all_eq_true.mp c7 x hx)
                 (fun x hx => wScopedB_sound x _ (List.all_eq_true.mp c8 x hx))
                 (progScopedB_sound c9) (instLitOf_sound hi) c10 hhead hm hfr
           · simp at h
-  | _ => simp [hf] at h
+  | none => simp [hf] at h
 
 /-! ## The walk -/
 

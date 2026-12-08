@@ -31,6 +31,10 @@ def direct : ConLeche.Expr := .app (.const familyName []) hole
 def beta : ConLeche.Expr := .app (.lam typeOne listBody) hole
 def zeta : ConLeche.Expr := .letE typeOne hole listBody
 def delta : ConLeche.Expr := .app (.const aliasName []) hole
+/-- `let T := ControlList hole; T`: the closed container value under the identity `let`. -/
+def letIdentity : ConLeche.Expr := .letE typeOne direct (.bvar 0)
+/-- The identity `let` over a value that is not a container is not literal. -/
+def letIdentityOpaque : ConLeche.Expr := .letE typeOne hole (.bvar 0)
 
 theorem direct_literal : literalSite ctx 4 1 direct = true := by decide
 
@@ -41,6 +45,11 @@ theorem zeta_hidden (fuel depth : Nat) : literalSite ctx fuel depth zeta = false
   cases fuel <;> rfl
 
 theorem delta_hidden (fuel depth : Nat) : literalSite ctx fuel depth delta = false := by
+  cases fuel <;> rfl
+
+theorem letIdentity_literal : literalSite ctx 4 1 letIdentity = true := by decide
+
+theorem letIdentityOpaque_hidden (fuel depth : Nat) : literalSite ctx fuel depth letIdentityOpaque = false := by
   cases fuel <;> rfl
 
 end VLean.FamilySoundness.NestedDiscoveryControls
