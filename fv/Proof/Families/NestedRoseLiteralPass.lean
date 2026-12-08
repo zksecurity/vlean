@@ -44,8 +44,9 @@ set_option maxRecDepth 10000
 set_option maxHeartbeats 6000000
 set_option cbv.maxSteps 8000000
 
-abbrev T : NestCtorNf → Prop := fun _ => True
-abbrev W (n : Nat) (J : PosJR) : Prop := LiteralWalkP T env1 ctx1 n J
+abbrev W (P : NestCtorNf → Prop) (n : Nat) (J : PosJR) : Prop := LiteralWalkP P env1 ctx1 n J
+
+variable {P : NestCtorNf → Prop}
 
 theorem ctorsEq : groupCtors ctx1 1 [uName] = some ctorsL := by cbv
 theorem ctorsLEq : ctorsL.map (fun c => c.2) = [0, 2] := by cbv
@@ -57,22 +58,22 @@ def progF : List NestHole := (grpNews [.zero] [X] 1 grp1).reverse ++ []
 theorem argsX : X.getAppArgs = [] := by cbv
 theorem argsY : Y.getAppArgs = [] := by cbv
 
-theorem holeX (dep : Nat) : W 1 (.field actF progF dep 0 X (.recursive 0) X) := by
+theorem holeX (dep : Nat) : W P 1 (.field actF progF dep 0 X (.recursive 0) X) := by
   have free : ∀ x ∈ X.getAppArgs, x.nestOcc ctx1.names ctx1.nP (ctx1.hiAt progF.length) = false := by
     intro x hx
     rw [argsX] at hx
     simp at hx
-  have := LiteralWalkP.hole (P := T) (env := env1) (ctx := ctx1) (n := 0) (act := actF) (prog := progF)
+  have := LiteralWalkP.hole (P := P) (env := env1) (ctx := ctx1) (n := 0) (act := actF) (prog := progF)
     (dep := dep) (kb := 0) (e := X) (i := 0) (ty := .sort s1) (Or.inr (.fvar 0 _)) (by cbv) rfl (by cbv)
     (by cbv) (by cbv) free
   simpa using this
 
-theorem frameY (dep : Nat) : W 1 (.field actF progF dep 0 Y .inProgress Y) := by
+theorem frameY (dep : Nat) : W P 1 (.field actF progF dep 0 Y .inProgress Y) := by
   have free : ∀ x ∈ Y.getAppArgs, x.nestOcc ctx1.names ctx1.nP (ctx1.hiAt progF.length) = false := by
     intro x hx
     rw [argsY] at hx
     simp at hx
-  exact LiteralWalkP.frameHole (P := T) (env := env1) (ctx := ctx1) (n := 0) (act := actF) (prog := progF)
+  exact LiteralWalkP.frameHole (P := P) (env := env1) (ctx := ctx1) (n := 0) (act := actF) (prog := progF)
     (dep := dep) (kb := 0) (e := Y) (i := 1) (ty := .sort s1) (h := (grpNews [.zero] [X] 1 grp1).head!)
     (Or.inr (.fvar 1 _)) (by cbv) rfl (by cbv) (by cbv) (by cbv) free (by cbv)
 
@@ -94,30 +95,41 @@ theorem inferCons : LiteralInfer env1 2 consCrest (.sort sCons) := literalType_s
 def hiF : Nat := 2
 
 
-theorem teleCons2 : W 2 (.tele actF progF 2 1 1 (.forallE Y Y) [.inProgress] [Y] Y) := by
+theorem teleCons2 : W P 2 (.tele actF progF 2 1 1 (.forallE Y Y) [.inProgress] [Y] Y) := by
   have e : Y.instantiate1 (.fvar (2 + 1) Y) = Y := by cbv
-  have hb : W 2 (.tele actF progF 2 0 (1 + 1) (Y.instantiate1 (.fvar (2 + 1) Y)) [] [] Y) := by
+  have hb : W P 2 (.tele actF progF 2 0 (1 + 1) (Y.instantiate1 (.fvar (2 + 1) Y)) [] [] Y) := by
     rw [e]; exact .teleNil
   exact .teleCons (m₁ := 1) (a := Y) (b := Y) (by omega) (frameY (2 + 1)) (Nat.le_refl _) hb
 
-theorem consTele : W 2 (.tele actF progF 2 2 0 consCrest [.recursive 0, .inProgress] [X, Y] Y) := by
+theorem consTele : W P 2 (.tele actF progF 2 2 0 consCrest [.recursive 0, .inProgress] [X, Y] Y) := by
   have e : (ConLeche.Expr.forallE Y Y).instantiate1 (.fvar (2 + 0) X) = .forallE Y Y := by cbv
-  have hb : W 2 (.tele actF progF 2 1 (0 + 1) ((ConLeche.Expr.forallE Y Y).instantiate1 (.fvar (2 + 0) X))
+  have hb : W P 2 (.tele actF progF 2 1 (0 + 1) ((ConLeche.Expr.forallE Y Y).instantiate1 (.fvar (2 + 0) X))
       [.inProgress] [Y] Y) := by
     rw [e]; exact teleCons2
   exact .teleCons (m₁ := 1) (a := X) (b := .forallE Y Y) (by omega) (holeX (2 + 0)) (Nat.le_refl _) hb
 
-theorem consCtor : W 2 (.ctors actF progF 2 [.zero] [X] [uName] [Y] [(consCV, 2)]) := by
+def rowNil : NestCtorNf := nestCtorNf ctx1 progF 2 [.zero] [X] nilCV [] Y
+def rowCons : NestCtorNf := nestCtorNf ctx1 progF 2 [.zero] [X] consCV [X, Y] Y
+def rowNode : NestCtorNf :=
+  nestCtorNf ctx1 [] (ctx1.hiAt 0) (ctx1.lps.map .param) ctx1.params nodeC.1 [aTy] X
+
+/-- The three rows the walk records: the root constructor and the container's two. -/
+structure Rows (P : NestCtorNf → Prop) : Prop where
+  nil : P rowNil
+  cons : P rowCons
+  node : P rowNode
+
+theorem consCtor (R : Rows P) : W P 2 (.ctors actF progF 2 [.zero] [X] [uName] [Y] [(consCV, 2)]) := by
   refine .ctorsCons (m₁ := 2) (m₂ := 2) (crest := consCrest) (sv := sCons) (ks := [.recursive 0, .inProgress])
     (nds := [X, Y]) (cur := Y)
-    (by cbv) consCrestEq inferCons trivial (Nat.le_refl _) consTele (by cbv) (by cbv) (by cbv) (Nat.le_refl _) .ctorsNil
+    (by cbv) consCrestEq inferCons R.cons (Nat.le_refl _) consTele (by cbv) (by cbv) (by cbv) (Nat.le_refl _) .ctorsNil
 
 theorem ctorsLEq2 : ctorsL = [(nilCV, 0), (consCV, 2)] := by cbv
 
-theorem ctorsAll : W 2 (.ctors actF progF 2 [.zero] [X] [uName] [Y] ctorsL) := by
+theorem ctorsAll (R : Rows P) : W P 2 (.ctors actF progF 2 [.zero] [X] [uName] [Y] ctorsL) := by
   rw [ctorsLEq2]
   exact .ctorsCons (m₁ := 2) (m₂ := 2) (crest := Y) (sv := s1) (ks := []) (nds := []) (cur := Y)
-    (by cbv) nilCrest inferY trivial (Nat.le_refl _) .teleNil (by cbv) (by cbv) (by cbv) (Nat.le_refl _) consCtor
+    (by cbv) nilCrest inferY R.nil (Nat.le_refl _) .teleNil (by cbv) (by cbv) (by cbv) (Nat.le_refl _) (consCtor R)
 
 def listInd : ConstantVal × IndCaps :=
   match ctx1.find? uName with
@@ -140,7 +152,7 @@ theorem keyU : FamilyKeyLit ctx1 env1 (ctx1.hiAt 0) uName [.zero] [X] := by
   rw [ty]
   exact .cons _ _ _ _ arg (.nil _)
 
-theorem frameWalk : W 3 (.frame [] [] [.zero] [X] grp1) := by
+theorem frameWalk (R : Rows P) : W P 3 (.frame [] [] [.zero] [X] grp1) := by
   have hg : grpHoles (ctx1.hiAt ([] : List NestHole).length) grp1 = [Y] := by cbv
   have hh : ctx1.hiAt ([] : List NestHole).length = 1 := hiAt0
   refine .frame (m := 2) (ctors := ctorsL) (by simp [grp1]) ⟨by cbv, by decide⟩ ⟨listL, by cbv⟩ (by simp [grp1]) ?_ (by simp [grp1]) (by cbv) ctorsEq ?_ (by omega) ?_
@@ -155,7 +167,7 @@ theorem frameWalk : W 3 (.frame [] [] [.zero] [X] grp1) := by
     rw [hh]
     exact keyU
   · rw [hg, hh]
-    exact ctorsAll
+    exact ctorsAll R
 
 theorem argsA : aTy.getAppArgs = [X] := by cbv
 theorem stackA : nestWalkStack ctx1 [] [X] = [] := by cbv
@@ -164,8 +176,8 @@ theorem whnfA : LiteralWhnf env1 aTy := by
   have found : env1.find? uName = some (.indInfo listInd.1 listInd.2) := listFound
   exact LiteralWhnf.indApp (args := [X]) found (by unfold NatOpName; decide) [.zero]
 
-theorem contWalk : W 4 (.field [] [] 1 0 aTy (.nested false) aTy) := by
-  have := LiteralWalkP.cont (P := T) (env := env1) (ctx := ctx1) (n := 4) (m := 3) (act := []) (prog := [])
+theorem contWalk (R : Rows P) : W P 4 (.field [] [] 1 0 aTy (.nested false) aTy) := by
+  have := LiteralWalkP.cont (P := P) (env := env1) (ctx := ctx1) (n := 4) (m := 3) (act := []) (prog := [])
     (dep := 1) (kb := 0) (e := aTy) (c := uName) (us := [.zero]) (L := listL) (nPc := 1) (nI := 0)
     (cty := cty1) (grp := grp1) whnfA (by cbv) rfl (by cbv) (by cbv) (by cbv) (by decide) ?_ ?_ ?_
     (by intro i hk h; simp at h) ?_ (by simp) rfl (by omega) ?_
@@ -176,24 +188,24 @@ theorem contWalk : W 4 (.field [] [] 1 0 aTy (.nested false) aTy) := by
     have h0 : ctx1.hiAt ([] : List NestHole).length = 1 := hiAt0
     rw [h0]; simp [X, Expr.WScoped]
   · rw [argsA]; exact instU
-  · rw [argsA]; simp only [List.take_succ_cons, List.take_zero]; rw [stackA]; exact frameWalk
+  · rw [argsA]; simp only [List.take_succ_cons, List.take_zero]; rw [stackA]; exact frameWalk R
 
 theorem memCtors : p1.memberCtors = [[nodeC]] := by cbv
 
 def sNode : ConLeche.Level := .imax s1 s1
 theorem inferNode : LiteralInfer env1 1 nodeCrest (.sort sNode) := literalType_sound (fuel := 128) (by cbv)
 
-theorem rootTeleWalk : W 4 (.tele [] [] 1 1 0 nodeCrest [.nested false] [aTy] X) := by
+theorem rootTeleWalk (R : Rows P) : W P 4 (.tele [] [] 1 1 0 nodeCrest [.nested false] [aTy] X) := by
   have e : X.instantiate1 (.fvar (1 + 0) aTy) = X := by cbv
-  have hb : W 4 (.tele [] [] 1 0 (0 + 1) (X.instantiate1 (.fvar (1 + 0) aTy)) [] [] X) := by
+  have hb : W P 4 (.tele [] [] 1 0 (0 + 1) (X.instantiate1 (.fvar (1 + 0) aTy)) [] [] X) := by
     rw [e]; exact .teleNil
-  exact .teleCons (a := aTy) (b := X) (Nat.le_refl _) contWalk (Nat.le_refl _) hb
+  exact .teleCons (a := aTy) (b := X) (Nat.le_refl _) (contWalk R) (Nat.le_refl _) hb
 
-theorem rootCtors : W 5 (.ctors [] [] (ctx1.hiAt 0) (ctx1.lps.map .param) ctx1.params ctx1.names holes1 [nodeC]) := by
+theorem rootCtors (R : Rows P) : W P 5 (.ctors [] [] (ctx1.hiAt 0) (ctx1.lps.map .param) ctx1.params ctx1.names holes1 [nodeC]) := by
   refine .ctorsCons (m₁ := 4) (m₂ := 4) (crest := nodeCrest) (sv := sNode) (ks := [.nested false])
-    (nds := [aTy]) (cur := X) (by cbv) nodeCrestEq ?_ trivial (by omega) ?_ (by cbv) (by cbv) (by cbv) (by omega) .ctorsNil
+    (nds := [aTy]) (cur := X) (by cbv) nodeCrestEq ?_ R.node (by omega) ?_ (by cbv) (by cbv) (by cbv) (by omega) .ctorsNil
   · rw [hiAt0]; exact inferNode
-  · rw [hiAt0]; exact rootTeleWalk
+  · rw [hiAt0]; exact rootTeleWalk R
 
 theorem inferA : LiteralInfer env1 (1 + 0) aTy (.sort s1) := literalType_sound (fuel := 128) (by cbv)
 
@@ -210,14 +222,14 @@ theorem rootAbs : AbsCtorLiteral env1 ctx1 nodeC (closeTelescope [aTy] (ctx1.hiA
     · intro hp; revert hp; cbv; simp
   | succ k => simp at h
 
-theorem rootTele : RootTele T env1 ctx1 holes1 nodeC := by
+theorem rootTele (R : Rows P) : RootTele P env1 ctx1 holes1 nodeC := by
   refine ⟨nodeCrest, 4, [.nested false], [aTy], X, nodeCrestEq, ?_, ?_⟩
-  · rw [hiAt0]; exact rootTeleWalk
+  · rw [hiAt0]; exact rootTeleWalk R
   · exact rootAbs
 
 theorem nodeUniform : nestUniformOk ctx1 nodeC.1 = true := by cbv
 
-theorem rootCert : RootCert T env1 p1 [] holes1 where
+theorem rootCert (R : Rows P) : RootCert P env1 p1 [] holes1 where
   head := ⟨p1.formers.head!, p1.formers.head!.type, by cbv, by cbv⟩
   holesRead := by cbv
   uniform := by
@@ -244,7 +256,7 @@ theorem rootCert : RootCert T env1 p1 [] holes1 where
       obtain rfl := Option.some.inj hcr
       unfold whnfWalkFuel fuelSlack
       omega
-    · exact rootCtors
+    · exact rootCtors R
   fields := by
     intro cs hcs ctor hctor
     rw [memCtors] at hcs
@@ -252,10 +264,10 @@ theorem rootCert : RootCert T env1 p1 [] holes1 where
     subst hcs
     simp at hctor
     subst hctor
-    exact rootTele
+    exact rootTele R
 
-theorem rootRun : ∃ outs pos, checkBlockPositivity (pureOps .verified) env1 env1.find? p1 = .ok (outs, pos) ∧
-    RInvP T pos [] := rootCert.run
+theorem rootRun (R : Rows P) : ∃ outs pos, checkBlockPositivity (pureOps .verified) env1 env1.find? p1 = .ok (outs, pos) ∧
+    RInvP P pos [] := (rootCert R).run
 
 def m0 : MemberShape := roseShape.members.head!
 theorem mem0 : roseShape.members = [m0] := by cbv
@@ -363,25 +375,31 @@ theorem classesCert : ClassesCert (formerEnv listEnv roseShape s1 true) (roseSha
 theorem seedsEq : classSeeds ((roseShape.withSort s1).nestCtx [] (formerEnv listEnv roseShape s1 true).find?) holes1
     [MRose, MList] = [(⟨uName, [.zero], [X]⟩, 1)] := by cbv
 
-theorem seedCert : ∀ seed ∈ classSeeds ((roseShape.withSort s1).nestCtx [] (formerEnv listEnv roseShape s1 true).find?)
+theorem seedCert (R : Rows P) : ∀ seed ∈ classSeeds ((roseShape.withSort s1).nestCtx [] (formerEnv listEnv roseShape s1 true).find?)
       holes1 [MRose, MList],
-    SeedCert T (formerEnv listEnv roseShape s1 true)
+    SeedCert P (formerEnv listEnv roseShape s1 true)
       ((roseShape.withSort s1).nestCtx [] (formerEnv listEnv roseShape s1 true).find?) seed := by
   intro seed hs
   rw [seedsEq] at hs
   simp at hs
   subst hs
-  refine ⟨0, cty1, 3, grp1, instU, rfl, frameWalk, rfl, ?_⟩
+  refine ⟨0, cty1, 3, grp1, instU, rfl, frameWalk R, rfl, ?_⟩
   show 3 ≤ [X].foldl (fun a d => max a (whnfWalkFuel d)) fuelSlack
   unfold fuelSlack
   decide
 
 /-- **The whole first pass of the Rose block**, from the finite certificates: the actual
 `checkBlockPass` succeeds with the formers' environment, the sorted block, the parameters, and the
-classes read and resolved, and every row of its table satisfies the (trivial) row predicate. -/
+classes read and resolved, and every row of its table satisfies any row predicate that the three
+recorded rows satisfy. -/
+theorem rosePassP (R : Rows P) : ∃ q, checkBlockPass (pureOps .verified) listEnv roseShape true = .ok q ∧
+    q.env₁ = formerEnv listEnv roseShape s1 true ∧ q.p = roseShape.withSort s1 ∧ q.params = [] ∧
+    q.rd = rd1 ∧ q.cls = [MRose, MList] ∧ ∀ e ∈ q.tbl.toList, P e :=
+  pass_of_literal (P := P) (holes := holes1) true formerCert ctorLit classesCert (rootCert R) (seedCert R)
+
 theorem rosePass : ∃ q, checkBlockPass (pureOps .verified) listEnv roseShape true = .ok q ∧
     q.env₁ = formerEnv listEnv roseShape s1 true ∧ q.p = roseShape.withSort s1 ∧ q.params = [] ∧
-    q.rd = rd1 ∧ q.cls = [MRose, MList] ∧ ∀ e ∈ q.tbl.toList, T e :=
-  pass_of_literal (P := T) (holes := holes1) true formerCert ctorLit classesCert rootCert seedCert
+    q.rd = rd1 ∧ q.cls = [MRose, MList] ∧ ∀ e ∈ q.tbl.toList, True :=
+  rosePassP (P := fun _ => True) ⟨trivial, trivial, trivial⟩
 
 end VLean.FamilySoundness.NestedRoseLiteralPass
