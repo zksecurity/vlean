@@ -10,6 +10,7 @@ import Proof.TermAdmission.NaturalLiteralExample
 import Proof.TermAdmission.NatAddWitnessCompletion
 import Proof.TermAdmission.NatBleWitness
 import Proof.TermAdmission.NatBeqWitness
+import Proof.TermAdmission.NatMulWitness
 import Proof.TermAdmission.ReservedList
 import Proof.TermAdmission.PeanoLEExample
 import Proof.TermAdmission.FunctionFieldElimination
@@ -444,6 +445,16 @@ theorem reservedNatBeqWitness (V : Type _) [ConLeche.SetTheory V] :
       Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 2) (.natLit 1)) (.const 16 []) ∧
       ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) :=
   NatBeqWitness.reservedNatBeqWitness V
+
+/-- The exact Nat.mul point in a covered history, reducing 1 * 1. -/
+theorem reservedNatMulWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natMulName ∧
+      canonical h.declarations p.index = some ConLeche.natMulName ∧
+      Γ.1.natOpClass p.index = 3 ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 1) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) :=
+  NatMulWitness.reservedNatMulWitness V
 
 theorem reservedNatLiteralWitness :
     let N : Expr := .const 0 []
