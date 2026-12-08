@@ -5,6 +5,7 @@ import Proof.Families.NestedPublicSelectionBridge
 import Proof.Families.NestedPublicClassesRename
 import Proof.Families.NestedPublicRootRename
 import Proof.Families.NestedWalkedTypedBlock
+import Proof.Families.NestedRootRename
 
 /-!
 # The relaxed certificate's first pass, at the target's typed judgments
@@ -395,5 +396,120 @@ theorem relaxed_formersTyped
     rw [← renameExpr_openPisAtFvars, hb]; rfl
 
 end Formers
+
+/-! ## The first pass -/
+
+section Pass
+open VLean.FamilySoundness.NestedWalkedTypedBlock (PassCertWalkedTyped RowSelectOKWalked class_ctor_mem_walked)
+open VLean.FamilySoundness.NestedPublicSelectionBridge (rowSelectAt_okWalked)
+open VLean.FamilySoundness.NestedPublicRootRename (rootCertAt_typed seedCertAt_typed)
+open VLean.FamilySoundness.NestedRootRename (nestCtx_rename)
+open VLean.FamilySoundness.NestedGeneratorRename (renameClassGen)
+open VLean.FamilySoundness.NestedLiteralPass (formerEnv)
+open VLean.FamilySoundness.NestedLiteralBlock (ctorEnv)
+open VLean.FamilySoundness.NestedPublicRowsRename (NatAvoid AliasLookups)
+open VLean.FamilySoundness.NestedPublicInferenceRun (runCmp_sound)
+open VLean.FamilySoundness.NestedPublicShape (shapeAt)
+open VLean.FamilySoundness.NestedLiteralWalkRename (renameNf)
+open VLean.FamilySoundness.NestedWalkContexts (renameCtx)
+
+variable {before : Context} {groups : List SourceGroup} {p : PublicBlock}
+  {roles : Roles} {annotations : Nat → Option Nat} {src : PublicCheck.Sources before groups}
+  {w : PublicCheck.RelaxedWitness} {after : Context}
+  (cert : PublicCheck.RelaxedCertificate roles annotations groups before p src w after)
+  (n : Names) (inj : ∀ i j, n.constant i = n.constant j → i = j)
+  {V : Type _} [ConLeche.SetTheory V] {prior : List Declaration}
+  {a : Nat → List Nat → V} {base : ConLeche.Env}
+  (s : HistoryModel V prior before n a base) (r : ConLeche.Name → ConLeche.Name)
+  (hr : ∀ i, r (PublicCheck.indexNames.constant i) = n.constant i)
+
+private theorem mk_find (e : ConLeche.Env) : (ConLeche.mkFEnv e).find? = e.find? :=
+  funext (ConLeche.mkFEnv_find? e)
+
+include cert inj hr in
+/-- **The relaxed certificate's first pass, at the target's typed judgments.** The renamed shape,
+parameters, holes, class reading, classes and generator are the certificate's, renamed; the leaves
+are `TermInfer RunCmp`, `RunNF` and `FamilyKeyTyped`, produced from the raw derivations through
+the per-bundle environment agreements `A0` (preceding view, at the history's environment), `A1` (former
+bundle, at the former environment) and `A2` (constructor-row bundle, at the constructor environment)
+and the old models and keeps behind them. The family lookups of the source view into the target
+former environment (`hF`, `hR`, `hQ`), and the alias and numeric avoidances at the row view, are
+structural premises; the vacancy and root facts are the history's. -/
+theorem relaxed_firstPass (rinj : Function.Injective r) (hanon : r .anonymous = .anonymous)
+    (vacant : ∀ c ∈ p.constants, s.env.find? (n.constant c.index) = none)
+    (root : ∀ c ∈ p.constants, rootNumber (n.constant c.index) ≠ 0)
+    {o0 o1 o2 : ConLeche.Env}
+    (A0 : LeafAgreement before.1 (PublicCheck.beforeBundle src p).stage
+      (PublicCheck.beforeBundle src p).formals (PublicCheck.beforeBundle src p).view r n s.env)
+    (m0 : ConLeche.Model.EnvModel V o0) (g0 : EnvironmentAgreement before.1 n o0)
+    (k0 : ∀ c ci, o0.find? c = some ci → s.env.find? c = some ci)
+    (A1 : LeafAgreement before.1 (PublicCheck.formerBundle roles src p).stage
+      (PublicCheck.formerBundle roles src p).formals (PublicCheck.formerBundle roles src p).view r n
+      (formerEnv s.env (renameBlockShape r (PublicCheck.shape p w.sort)) w.sort
+        (ConLeche.blockIsRec (renameBlockShape r (PublicCheck.shape p w.sort)))))
+    (m1 : ConLeche.Model.EnvModel V o1) (g1 : EnvironmentAgreement before.1 n o1)
+    (k1 : ∀ c ci, o1.find? c = some ci →
+      (formerEnv s.env (renameBlockShape r (PublicCheck.shape p w.sort)) w.sort
+        (ConLeche.blockIsRec (renameBlockShape r (PublicCheck.shape p w.sort)))).find? c = some ci)
+    (A2 : LeafAgreement before.1 (PublicCheck.ctorRowBundle roles src p).stage
+      (PublicCheck.ctorRowBundle roles src p).formals (PublicCheck.ctorRowBundle roles src p).view r n
+      (ctorEnv s.env (renameBlockShape r (PublicCheck.shape p w.sort)) w.sort))
+    (m2 : ConLeche.Model.EnvModel V o2) (g2 : EnvironmentAgreement before.1 n o2)
+    (k2 : ∀ c ci, o2.find? c = some ci →
+      (ctorEnv s.env (renameBlockShape r (PublicCheck.shape p w.sort)) w.sort).find? c = some ci)
+    (hnat : NatAvoid r (PublicCheck.ctorRowBundle roles src p).view)
+    (hA : AliasLookups r (PublicCheck.ctorRowBundle roles src p).view
+      (ctorEnv s.env (renameBlockShape r (PublicCheck.shape p w.sort)) w.sort))
+    (hF : FamilyLookups r src.environment.find?
+      (formerEnv s.env (renameBlockShape r (PublicCheck.shape p w.sort)) w.sort
+        (ConLeche.blockIsRec (renameBlockShape r (PublicCheck.shape p w.sort)))).find?)
+    (hR : ConstructorsResolve src.environment.find?) (hQ : QuotAvoid r src.environment.find?) :
+    PassCertWalkedTyped (TermInfer RunCmp) RunNF RunCmp s.env
+      (renameBlockShape r (PublicCheck.shape p w.sort)) w.sort (w.params.map (renameExpr r id))
+      (w.holes.map (renameExpr r id)) (renameClassRead r w.read)
+      (w.classes.map (renameTargetMajor r id)) (renameClassGen r id w.gen) := by
+  have hsh := VLean.FamilySoundness.NestedPublicShape.shapeAt_rename p n w.sort r hr
+  have cb0 : BundleCallback before.1 (PublicCheck.beforeBundle src p) RunCmp s.env r :=
+    fun _ _ _ h => A0.termInfer m0 g0 k0 h
+  have cb1 : BundleCallback before.1 (PublicCheck.formerBundle roles src p) RunCmp
+      (formerEnv s.env (renameBlockShape r (PublicCheck.shape p w.sort)) w.sort
+        (ConLeche.blockIsRec (renameBlockShape r (PublicCheck.shape p w.sort)))) r :=
+    fun _ _ _ h => A1.termInfer m1 g1 k1 h
+  have hfind : ∀ c ∈ Cc p, (formerEnv s.env (renameBlockShape r (PublicCheck.shape p w.sort)) w.sort
+      (ConLeche.blockIsRec (renameBlockShape r (PublicCheck.shape p w.sort)))).find?
+        (n.constant c.index) = none := by
+    intro c hc
+    rw [hsh]
+    rw [(VLean.FamilySoundness.NestedStagedTypes.former_pushed n s (p := p) (w := w.toWitness) w.sort
+      (ConLeche.blockIsRec (shapeAt n p w.sort))).old
+      (relaxed_idx_disjoint_FC cert n inj c hc)]
+    exact vacant _ (Cc_mem hc)
+  have hrow : ∀ e, PublicCheck.RelaxedRows roles src p w e →
+      RowSelectOKWalked s.env (renameBlockShape r (PublicCheck.shape p w.sort)) w.sort
+        (renameClassGen r id w.gen) (renameClassRead r w.read) (w.classes.map (renameTargetMajor r id))
+        (renameNf r e) := by
+    intro e h
+    exact rowSelectAt_okWalked (A2.apart m2 g2 k2 rinj) runCmp_sound hnat hA hanon rfl rfl
+      (fun c x hx => class_ctor_mem_walked cert.generated cert.agree hx) h
+  refine ⟨relaxed_formersTyped cert n inj s r hr vacant root cb0,
+    relaxed_ctorsTyped cert n inj r hr rinj _ cb1 root hfind,
+    relaxed_classesTyped cert rinj _ A1 m1 g1 k1 (by rw [mk_find, mk_find]; exact hF)
+      (by rw [mk_find]; exact hR) (by rw [mk_find]; exact hQ),
+    rootCertAt_typed m1 g1 k1 A1.names rinj hanon src.environment.find? hQ A1.types A1.definitions A1.notZero
+      (fun _ h d => A1.rigid h d) A1.inert hF hR hrow cert.root, ?_⟩
+  intro seed hseed
+  have e1 : ((renameBlockShape r (PublicCheck.shape p w.sort)).withSort w.sort).nestCtx
+      (w.params.map (renameExpr r id))
+      (formerEnv s.env (renameBlockShape r (PublicCheck.shape p w.sort)) w.sort
+        (ConLeche.blockIsRec (renameBlockShape r (PublicCheck.shape p w.sort)))).find? =
+      renameCtx r _ (PublicCheck.relaxedCtx src p w) :=
+    nestCtx_rename r (PublicCheck.shape p w.sort) w.params src.environment.find? _
+  rw [e1, classSeeds_rename r rinj _ _ w.holes w.classes] at hseed
+  obtain ⟨sd, hsd, rfl⟩ := List.mem_map.mp hseed
+  rw [e1]
+  exact seedCertAt_typed m1 g1 k1 A1.names rinj hanon hQ A1.types A1.definitions A1.notZero
+    (fun _ h d => A1.rigid h d) A1.inert hF hR hrow (cert.seeds sd hsd)
+
+end Pass
 
 end VLean.FamilySoundness.NestedRelaxedFirstPass
