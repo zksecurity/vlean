@@ -110,5 +110,3 @@ imports (`NestedPublicData`, `NestedSources`, `NestedLiteral`,
 `NestedPublicWalkedGenerator`, `NestedPublicStreamComparison`), with
 `Spec/TermAdmission/ReservedAutoParam.lean`; then
 `Spec/TermAdmission/Translation.lean`, `PublicAxioms.lean` and `Challenge.lean`.
-The nested rule map and experiments are in
-[experiments/nested-class-agreement](experiments/nested-class-agreement/NestedRuleAudit.md).

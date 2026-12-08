@@ -4,7 +4,6 @@ import Spec.Rules.Families.NestedPublicPositiveWalk
 The positive public walk cannot discover a nested container through beta,
 let or a stored definition, including in a copied container's fields.
 These are component rejection theorems, not complete toy-history certificates.
-The matching kernel experiments are in KernelParityPilot.lean.
 -/
 
 set_option autoImplicit false

@@ -5,7 +5,7 @@ import Proof.Families.NestedRejectionBlocks
 /-!
 # The `W`/`Nat` data of the class-agreement control
 
-The Lean source (`experiments/nested-class-agreement/Counterexample.lean`):
+The Lean source:
 
 ```lean
 inductive W (α β : Type) : Type
@@ -17,7 +17,7 @@ inductive T : Type
 
 The preceding history is the canonical `Nat` family (`Example.Natural.block`, slots 0–3), the
 ordinary recursive family `W` (slots 4–6) and the definition `N` (slot 7). `T` is the public nested
-block at slots 8–12, transcribed from the Lean 4.36.0 export (`Counterexample.ndjson`): `T.rec_1`
+block at slots 8–12, transcribed from the Lean 4.36.0 kernel's export of that source: `T.rec_1`
 eliminates `W T Nat` and `T.rec_2` eliminates `W T N`.
 -/
 

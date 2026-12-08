@@ -3,8 +3,8 @@ import Spec.Rules.Families.NestedPublicSites
 /-!
 The literal-discovery gate rejects a container hidden by beta, let or a
 definition. These are component controls; they do not assert admission of
-the toy environment. Kernel parity is exercised separately by the direct
-kernel tests in experiments/nested-class-agreement/KernelHeadControls.lean.
+the toy environment. The arm-level rejections of such blocks are in
+NestedRejectionHidden.lean.
 -/
 
 set_option autoImplicit false
