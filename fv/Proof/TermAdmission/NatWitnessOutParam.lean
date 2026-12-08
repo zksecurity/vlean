@@ -79,4 +79,23 @@ theorem outConv' {G : Context} (s : Slots G) (w : Level) :
     (fun _ => .shape_other _ _ [] (.spine_head _ (fun _ _ h => nomatch h)) trivial)
     ⟨rfl,rfl,.inl rfl⟩)
 
+
+private theorem opTypeLevels (w : Level) :
+    LInstS opType [.succ (.succ w)] (.pi (.sort (.succ (.succ w))) (.sort (.succ (.succ w)))) := by
+  repeat' first
+  | exact .linsts_skip _ _ rfl rfl
+  | exact .lget_last [] _ _ rfl
+  | apply LInstS.linsts_pi <;> try rfl
+  | apply LInstS.linsts_sort <;> try rfl
+  | apply LInstLS.linstls_param
+
+/-- The wrapped sort is a type. -/
+theorem outChecked {G : Context} (s : Slots G) (w : Level) :
+    Core.Check G.1 G.2 (outP w) (.sort (.succ (.succ w))) := by
+  have hc : Core.Check G.1 G.2 (.const 81 [.succ (.succ w)])
+      (.pi (.sort (.succ (.succ w))) (.sort (.succ (.succ w)))) :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.type (opTypeLevels w) ⟨rfl,rfl⟩)
+  exact appCheck (Γ := G) (A := .sort (.succ (.succ w))) (B := .sort (.succ (.succ w))) hc
+    (baseFull (.check_sort _ ⟨rfl,rfl⟩)) rfl (by simp [Expr.lbr]) ⟨rfl,rfl⟩
+
 end VLean.TermAdmission.NatWitnessOutParam
