@@ -16,8 +16,8 @@ import Proof.Families.NestedDefinitionChain
 * `normAt`: the bounded normalization (`fuel ≤ normalizationLimit`): the head-only producer, else the
   chain producer; `normAt_sound` gives `NormalAt`.
 
-All soundness theorems assume the view is a source view of the stage's source environment, which
-supplies the type fact of every constant the readings look up. No `whnf`, `inferType` or `isDefEq` is
+All soundness theorems assume `HeadSupport stage view` (the stage's inductive slots that the view
+stores have type facts; a source view gives it). No `whnf`, `inferType` or `isDefEq` is
 called and no checker verdict is a premise.
 -/
 
@@ -45,7 +45,7 @@ def headNormAt (stage : Context) (view : ConLeche.Env) (ps : List ConLeche.Name)
   | none => none
 
 theorem headNormAt_sound {stage : Context} {view : ConLeche.Env}
-    (hv : SourceView stage.1 indexNames view) {ps : List ConLeche.Name} {fuel : Nat}
+    (hv : HeadSupport stage view) {ps : List ConLeche.Name} {fuel : Nat}
     {e nf : ConLeche.Expr} (h : headNormAt stage view ps fuel e = some nf) :
     HeadNormalAt stage ps e nf := by
   unfold headNormAt at h
@@ -82,7 +82,7 @@ def chainNormAt (stage : Context) (view : ConLeche.Env) (ps : List ConLeche.Name
       | _ => none
 
 theorem chainNormAt_sound {stage : Context} {view : ConLeche.Env}
-    (hv : SourceView stage.1 indexNames view) {ps : List ConLeche.Name} :
+    (hv : HeadSupport stage view) {ps : List ConLeche.Name} :
     ∀ (fuel : Nat) (e nf : ConLeche.Expr), chainNormAt stage view ps fuel e = some nf →
       ∃ n, n ≤ fuel ∧ DefinitionPath stage ps view n e nf
   | 0, e, nf, h => by simp [chainNormAt] at h
@@ -134,7 +134,7 @@ def normAt (stage : Context) (view : ConLeche.Env) (ps : List ConLeche.Name) (fu
   else none
 
 theorem normAt_sound {stage : Context} {view : ConLeche.Env}
-    (hv : SourceView stage.1 indexNames view) {ps : List ConLeche.Name} {fuel : Nat}
+    (hv : HeadSupport stage view) {ps : List ConLeche.Name} {fuel : Nat}
     {e nf : ConLeche.Expr} (h : normAt stage view ps fuel e = some nf) :
     NormalAt stage ps view e nf := by
   unfold normAt at h

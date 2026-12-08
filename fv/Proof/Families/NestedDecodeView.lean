@@ -162,6 +162,26 @@ theorem decodeExpr_sound (ps : List ConLeche.Name) :
     simp only [term]
     rw [show (declarationNames indexNames ps).constant c = s from decodeConst_sound hc, h1]
 
+/-! ## Head support -/
+
+/-- **What the head readings need of a view**: every inductive slot of the stage that the view stores
+(at any kind) has a type fact in the stage's source environment. A source view of the stage supplies
+it; a view of computed entries (the generated recursors, whose types are not published at the stage)
+need only supply it for the formers. -/
+def HeadSupport (stage : Context) (view : ConLeche.Env) : Prop :=
+  ∀ (i : Nat) (ci : ConLeche.ConstantInfo), stage.2.isInd i = true →
+    view.find? (indexNames.constant i) = some ci → ∃ (arity : Nat) (t : Expr) (q : Nat),
+      stage.1.constType i arity t q
+
+/-- A source view of the stage's source environment has head support. -/
+theorem headSupport_of_sourceView {stage : Context} {view : ConLeche.Env}
+    (hv : SourceView stage.1 indexNames view) : HeadSupport stage view := by
+  intro i ci _ hci
+  obtain ⟨c, arity, q, t, hkey, hct, -⟩ := hv _ ci hci
+  have hc : c = i := by simpa [indexNames] using hkey.symm
+  subst hc
+  exact ⟨arity, t, q, hct⟩
+
 /-! ## Heads -/
 
 /-- The head of a raw application spine. -/
@@ -192,7 +212,7 @@ def headB (stage : Context) (view : ConLeche.Env) (e : Expr) : Bool :=
   | .const i _ => stage.2.isInd i && (view.find? (indexNames.constant i)).isSome
   | _ => false
 
-theorem headB_cases {stage : Context} {view : ConLeche.Env} (hv : SourceView stage.1 indexNames view)
+theorem headB_cases {stage : Context} {view : ConLeche.Env} (hv : HeadSupport stage view)
     {e : Expr} (h : headB stage view e = true) :
     (∃ i ty args, Spine e (.fvar i ty) args) ∨
       ∃ i arity q us args t, Spine e (.const i us) args ∧ stage.1.constType i arity t q ∧
@@ -205,10 +225,8 @@ theorem headB_cases {stage : Context} {view : ConLeche.Env} (hv : SourceView sta
     rw [hh] at sp h
     simp only [Bool.and_eq_true, Option.isSome_iff_exists] at h
     obtain ⟨ind, ci, hci⟩ := h
-    obtain ⟨c, arity, q, t, hkey, hct, -⟩ := hv _ ci hci
-    have hc : c = i := by simpa [indexNames] using hkey.symm
-    subst hc
-    exact Or.inr ⟨c, arity, q, us, args, t, sp, hct, ind⟩
+    obtain ⟨arity, t, q, hct⟩ := hv i ci ind hci
+    exact Or.inr ⟨i, arity, q, us, args, t, sp, hct, ind⟩
   | _ => rw [hh] at h; simp at h
 
 /-! ## Rigid and inert readings -/
@@ -223,7 +241,7 @@ def rawInertB (stage : Context) (view : ConLeche.Env) : Expr → Bool
   | .sort _ | .pi _ _ | .lam _ _ => true
   | e => headB stage view e
 
-theorem rawRigidB_sound {stage : Context} {view : ConLeche.Env} (hv : SourceView stage.1 indexNames view)
+theorem rawRigidB_sound {stage : Context} {view : ConLeche.Env} (hv : HeadSupport stage view)
     {e : Expr} (h : rawRigidB stage view e = true) : RigidTerm stage e := by
   cases e with
   | pi a b => exact .pi a b
@@ -233,7 +251,7 @@ theorem rawRigidB_sound {stage : Context} {view : ConLeche.Env} (hv : SourceView
     · exact .fvar _ i ty args sp
     · exact .family _ i arity q us args t sp ct ind
 
-theorem rawInertB_sound {stage : Context} {view : ConLeche.Env} (hv : SourceView stage.1 indexNames view)
+theorem rawInertB_sound {stage : Context} {view : ConLeche.Env} (hv : HeadSupport stage view)
     {e : Expr} (h : rawInertB stage view e = true) : Inert stage e := by
   cases e with
   | sort u => exact .sort u
@@ -254,7 +272,7 @@ def encodedRigidB (stage : Context) (view : ConLeche.Env) (ps : List ConLeche.Na
     | none => false
 
 theorem encodedRigidB_sound {stage : Context} {view : ConLeche.Env}
-    (hv : SourceView stage.1 indexNames view) {ps : List ConLeche.Name} {e : ConLeche.Expr}
+    (hv : HeadSupport stage view) {ps : List ConLeche.Name} {e : ConLeche.Expr}
     (h : encodedRigidB stage view ps e = true) : EncodedRigid stage ps e := by
   unfold encodedRigidB at h
   simp only [Bool.and_eq_true] at h
@@ -273,7 +291,7 @@ def encodedInertB (stage : Context) (view : ConLeche.Env) (ps : List ConLeche.Na
   | none => false
 
 theorem encodedInertB_sound {stage : Context} {view : ConLeche.Env}
-    (hv : SourceView stage.1 indexNames view) {ps : List ConLeche.Name} {e : ConLeche.Expr}
+    (hv : HeadSupport stage view) {ps : List ConLeche.Name} {e : ConLeche.Expr}
     (h : encodedInertB stage view ps e = true) : RawInert stage ps e := by
   unfold encodedInertB at h
   cases hr : decodeExpr ps e with

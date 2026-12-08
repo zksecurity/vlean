@@ -14,8 +14,8 @@ telescopes are opened in the checker's order, the right domain's fresh variable 
 Every domain is a `CompareDerivation`, even a syntactically equal one (a level-reflexive scalar).
 
 `compareB_sound` and `telescopeB_sound` give the Spec derivations; `compareAtB_sound` gives `CompareAt`
-at the circuit's limit. They assume the view is a source view of the stage's source environment, which
-supplies the type facts of the constants the leaves look up. No checker operation is run.
+at the circuit's limit. They assume `HeadSupport stage view` (the stage's inductive slots that the view stores have type
+facts; a source view gives it). No checker operation is run.
 -/
 
 set_option autoImplicit false
@@ -81,7 +81,7 @@ def scalarB (stage : Context) (view : ConLeche.Env) (ps : List ConLeche.Name)
     aliasSideB stage view ps a b || aliasSideB stage view ps b a || headSideB stage view ps a b
 
 theorem wrapperSideB_sound {stage : Context} {view : ConLeche.Env}
-    (hv : SourceView stage.1 indexNames view) {ps : List ConLeche.Name} {T W : ConLeche.Expr}
+    (hv : HeadSupport stage view) {ps : List ConLeche.Name} {T W : ConLeche.Expr}
     (h : wrapperSideB stage view ps T W = true) : ScalarCompare stage ps view T W := by
   unfold wrapperSideB at h
   split at h
@@ -93,7 +93,7 @@ theorem wrapperSideB_sound {stage : Context} {view : ConLeche.Env}
   · contradiction
 
 theorem aliasSideB_sound {stage : Context} {view : ConLeche.Env}
-    (hv : SourceView stage.1 indexNames view) {ps : List ConLeche.Name} {a b : ConLeche.Expr}
+    (hv : HeadSupport stage view) {ps : List ConLeche.Name} {a b : ConLeche.Expr}
     (h : aliasSideB stage view ps a b = true) :
     ScalarCompare stage ps view a b ∧ ScalarCompare stage ps view b a := by
   unfold aliasSideB at h
@@ -106,7 +106,7 @@ theorem aliasSideB_sound {stage : Context} {view : ConLeche.Env}
   · contradiction
 
 theorem headSideB_sound {stage : Context} {view : ConLeche.Env}
-    (hv : SourceView stage.1 indexNames view) {ps : List ConLeche.Name} {a b : ConLeche.Expr}
+    (hv : HeadSupport stage view) {ps : List ConLeche.Name} {a b : ConLeche.Expr}
     (h : headSideB stage view ps a b = true) : ScalarCompare stage ps view a b := by
   unfold headSideB at h
   cases ha : headReduce scalarFuel a with
@@ -121,7 +121,7 @@ theorem headSideB_sound {stage : Context} {view : ConLeche.Env}
         (headSteps_toReduction (headReduce_sound _ _ _ hb)) hn
 
 theorem scalarB_sound {stage : Context} {view : ConLeche.Env}
-    (hv : SourceView stage.1 indexNames view) {ps : List ConLeche.Name} {a b : ConLeche.Expr}
+    (hv : HeadSupport stage view) {ps : List ConLeche.Name} {a b : ConLeche.Expr}
     (h : scalarB stage view ps a b = true) : ScalarCompare stage ps view a b := by
   unfold scalarB at h
   simp only [Bool.or_eq_true] at h
@@ -217,7 +217,7 @@ theorem telescopeB_last (stage : Context) (view : ConLeche.Env) (ps : List ConLe
     | (intros; simp_all))
 
 theorem compare_telescope_sound {stage : Context} {view : ConLeche.Env}
-    (hv : SourceView stage.1 indexNames view) {ps : List ConLeche.Name} :
+    (hv : HeadSupport stage view) {ps : List ConLeche.Name} :
     ∀ f : Nat,
       (∀ d a b, compareB stage view ps f d a b = true → CompareDerivation stage ps view f d a b) ∧
       (∀ depth fvs a b a' b', telescopeB stage view ps f depth fvs a b a' b' = true →
@@ -265,13 +265,13 @@ theorem compare_telescope_sound {stage : Context} {view : ConLeche.Env}
         cases b <;> cases b' <;> first | rfl | exact (hp ⟨_, _, _, _, rfl, rfl⟩).elim) (hc _ _ _ h.2)
 
 theorem compareB_sound {stage : Context} {view : ConLeche.Env}
-    (hv : SourceView stage.1 indexNames view) {ps : List ConLeche.Name} {fuel d : Nat}
+    (hv : HeadSupport stage view) {ps : List ConLeche.Name} {fuel d : Nat}
     {a b : ConLeche.Expr} (h : compareB stage view ps fuel d a b = true) :
     CompareDerivation stage ps view fuel d a b :=
   (compare_telescope_sound hv fuel).1 d a b h
 
 theorem telescopeB_sound {stage : Context} {view : ConLeche.Env}
-    (hv : SourceView stage.1 indexNames view) {ps : List ConLeche.Name} {fuel depth : Nat}
+    (hv : HeadSupport stage view) {ps : List ConLeche.Name} {fuel depth : Nat}
     {fvs : List ConLeche.Expr} {a b a' b' : ConLeche.Expr}
     (h : telescopeB stage view ps fuel depth fvs a b a' b' = true) :
     TelescopeComparison stage ps view fuel depth fvs a b a' b' :=
@@ -283,7 +283,7 @@ def compareAtB (stage : Context) (view : ConLeche.Env) (ps : List ConLeche.Name)
   compareB stage view ps comparisonLimit depth a b
 
 theorem compareAtB_sound {stage : Context} {view : ConLeche.Env}
-    (hv : SourceView stage.1 indexNames view) {ps : List ConLeche.Name} {depth : Nat}
+    (hv : HeadSupport stage view) {ps : List ConLeche.Name} {depth : Nat}
     {a b : ConLeche.Expr} (h : compareAtB stage view ps depth a b = true) :
     CompareAt stage ps view depth a b :=
   ⟨comparisonLimit, Nat.le_refl _, compareB_sound hv h⟩
