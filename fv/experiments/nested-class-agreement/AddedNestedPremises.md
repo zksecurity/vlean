@@ -748,3 +748,29 @@ obtained from the checker's pass. It still assumes the source, stage,
 root and seed producers now have soundness proofs, but their success on
 these blocks and their exact outputs remain separate validation work.
 Neither census establishes a complete `RelaxedCertificate`.
+## Source, basis and stage validation (conditional on listed facts)
+
+`Proof/Families/NestedPublicSourceCertificate.lean` decides `SourceEntry.valid`
+and the `Sources` structure (`sourcesB`, `sourcesOf`) from a finite list of
+facts of the preceding context, and builds `NatEntry` and `StringEntry`
+(`natEntryB`, `stringEntryB`). `HeadSupport` at the six fixed bundles is a
+theorem from `Sources` alone (`headSupport_beforeBundle` through
+`headSupport_streamBundle`): a view entry is either a stored source entry,
+whose validity gives a type fact, or a block constant that the stage types.
+
+The one new premise is `Holds before F`: the real preceding context contains
+the facts `F` (type and value rows with providers, slot kinds,
+`natOpClass`/`eliminator` columns, `slotType`, `indData`, `ctorOf`,
+`ctorData`, the Nat, String and list address pins, and the `isInd` column).
+It is not derived from an `Admits` history here. `Fact.context` is a model of
+`Holds` when no column takes two values at a slot (`holds_context`,
+`functionalB_sound`), so the assumption is consistent.
+
+`NumericSourceAll42.txt` builds the entries from prerequisite metadata (the
+original public groups, never auxiliary recursors), lists the facts from names and
+Lean metadata, runs `sourcesB`, and reruns the row selection on the view
+`entries.map record` extended by the block. The facts, including the address
+pins and the `isInd` column, are read from names and metadata and assumed,
+not established. Definitions named as Nat primitives become type-only
+entries because their `natOpClass` is nonzero. A string-literal basis is
+present only where the prerequisites contain `String.ofList` and `Char.ofNat`.

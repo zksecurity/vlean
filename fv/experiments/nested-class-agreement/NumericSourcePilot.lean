@@ -375,7 +375,7 @@ def sourcePilot (lenv : Lean.Environment) (root : Lean.Name) : IO Unit := do
   let natOk := (slots.get? "Nat").map (natEntryB allFacts) 
   let strOk := (slots.get? "String").map (stringEntryB allFacts)
   let kindsText := ", ".intercalate (kinds.toList.map fun (k, c) => s!"{k} {c}")
-  IO.println s!"## {root}: entries {entries.length} ({kindsText}); public groups {groups.length}; facts {allFacts.length} (isInd {(allFacts.filter fun | .isInd _ => true | _ => false).length}); sourcesB {ok}; invalid entries {valid.length}; undecodable {undecodable.length}; NatEntry {natOk}; StringEntry {strOk}; basis missing {basisMissing}"
+  IO.println s!"## {root}: entries {entries.length} ({kindsText}); public groups {groups.length}; facts {allFacts.length} (isInd {(allFacts.filter fun | .isInd _ => true | _ => false).length}); sourcesB {ok}; functional columns {functionalB allFacts}; invalid entries {valid.length}; undecodable {undecodable.length}; NatEntry {natOk}; StringEntry {strOk}; basis missing {basisMissing}"
   for e in valid.take 4 do
     IO.println s!"   INVALID entry slot {e.index}"
   for u in undecodable.take 4 do IO.println s!"   UNDECODABLE {u}"
