@@ -483,4 +483,86 @@ theorem orShape {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b
   · rw [rhsRawR]
     exact inrClose m.former.index inl.index inr.index dP dQ motiveDepth minorDL minorDR d3 e3 h1 h2 h3 h4 h6 h7
 
+/-! ## Nonrecursion: the fields are local propositions -/
+
+theorem recFieldsLocal {ann : Nat → Option Nat} {ΓF : Context} {b : Block} {m : Member}
+    {params : List Expr} {minDepth : Nat} {motive recApplied x : Expr} {a : Nat} {t : Expr}
+    {hs cs ws rs : List Expr} {flag : Bool}
+    (h : RecursiveFields ann ΓF b m params minDepth motive recApplied [x] [.fvar a t] hs cs ws rs flag) :
+    flag = false := by
+  generalize ef : [x] = fs at h
+  generalize ed : [Expr.fvar a t] = ds at h
+  cases h with
+  | nil => simp at ef
+  | plain fields domains hyps calls walked recursiveFields x' domain _ step absent =>
+    obtain ⟨hf,_⟩ := snocInj (show fields ++ [x'] = [] ++ [x] from ef.symm)
+    subst hf
+    exact ReservedHEqShape.recursiveFieldsNil step
+  | erased fields domains hyps calls walked recursiveFields args argumentDomains x' domain terminal cursor _ step view absent =>
+    obtain ⟨_,hd⟩ := snocInj (show domains ++ [domain] = [] ++ [Expr.fvar a t] from ed.symm)
+    subst hd
+    exact (occursFvar view.occurs).elim
+  | recursive fields domains hyps calls walked recursiveFields args argumentDomains indices
+      x' domain terminal cursor hypType call hypDepth _ step view target _ hyp recur =>
+    obtain ⟨_,hd⟩ := snocInj (show domains ++ [domain] = [] ++ [Expr.fvar a t] from ed.symm)
+    subst hd
+    exact (occursFvar view.occurs).elim
+
+theorem dropParams {xs ys : List Expr} {zs : List Expr} {n : Nat} (len : xs.length = n)
+    (h : xs ++ ys = zs) : ys = zs.drop n := by
+  rw [← h]; exact (List.drop_left' len).symm
+
+/-- A recursive family certificate cannot admit Or: neither field mentions the family. -/
+theorem noRecursiveOr {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b : Block} {m : Member}
+    {inl inr : Constructor} (family : RecursiveMember roles ann before b m) (ident : OrIdentity b m inl inr)
+    (plain : ann m.former.index ≠ some 2) : False := by
+  obtain ⟨result,l,ps,is,pds,ids,minors,motiveDepth,majorDepth,shifted,terminal,motiveType,erasure,recursion,
+    opening,elim,nm,ne,nr,anyEq,constructors,rec⟩ := family.shape
+  have uni : universes b.numUniverses b.large.toNat = [] := by simp [universes,ident.universes]
+  have ps2 : ps.length = 2 := opening.paramCount.trans ident.params
+  have two : m.ctors.length = 2 := by rw [ident.ctors]; rfl
+  obtain ⟨mL,mR,rfl⟩ : ∃ a c, minors = [a,c] := by
+    match minors, nm.trans two with
+    | [a,c], _ => exact ⟨a,c,rfl⟩
+  obtain ⟨eL,eR,rfl⟩ : ∃ a c, erasure = [a,c] := by
+    match erasure, ne.trans two with
+    | [a,c], _ => exact ⟨a,c,rfl⟩
+  obtain ⟨rL,rR,rfl⟩ : ∃ a c, recursion = [a,c] := by
+    match recursion, nr.trans two with
+    | [a,c], _ => exact ⟨a,c,rfl⟩
+  have certL := constructors 0 inl mL eL rL (by simp [ident.ctors]) rfl rfl rfl
+  have certR := constructors 1 inr mR eR rR (by simp [ident.ctors]) rfl rfl rfl
+  clear constructors
+  obtain ⟨_,shL,fieldsL,pdsL,domsL,riL,hypsL,callsL,walkedL,rfL,minorDL,minorTL,sortsL,openL,_,fieldsRL,_,
+    minorL,_⟩ := certL
+  have shiftL := openL.shift
+  rw [ident.inlType,uni] at shiftL
+  have shEqL := ReservedNatLeShape.linstId shiftL (inlPlain m.former.index)
+  have teleL := openL.telescope
+  rw [shEqL,ps2] at teleL
+  obtain ⟨d1,X1,d2,X2,d3,hxsL,hdsL,_⟩ := opensInl teleL (Core.Families.appsNotPi (by rfl) _)
+  have fL : fieldsL = [.fvar d3 (.fvar d1 X1)] := by
+    rw [dropParams ps2 hxsL]; rfl
+  have dL : domsL = [.fvar d1 X1] := by
+    rw [dropParams (openL.paramCount.trans ps2) hdsL]; rfl
+  subst fL; subst dL
+  have flagL := recFieldsLocal fieldsRL
+  obtain ⟨_,shR,fieldsR,pdsR,domsR,riR,hypsR,callsR,walkedR,rfR,minorDR,minorTR,sortsR,openR,_,fieldsRR,_,
+    minorR,_⟩ := certR
+  have shiftR := openR.shift
+  rw [ident.inrType,uni] at shiftR
+  have shEqR := ReservedNatLeShape.linstId shiftR (inrPlain m.former.index)
+  have teleR := openR.telescope
+  rw [shEqR,ps2] at teleR
+  obtain ⟨e1,Y1,e2,Y2,e3,hxsR,hdsR,_⟩ := opensInr teleR (Core.Families.appsNotPi (by rfl) _)
+  have fR : fieldsR = [.fvar e3 (.fvar e2 Y2)] := by
+    rw [dropParams ps2 hxsR]; rfl
+  have dR : domsR = [.fvar e2 Y2] := by
+    rw [dropParams (openR.paramCount.trans ps2) hdsR]; rfl
+  subst fR; subst dR
+  have flagR := recFieldsLocal fieldsRR
+  have := family.recursive
+  rw [anyEq,flagL,flagR] at this
+  exact Bool.noConfusion this
+
 end VLean.TermAdmission.ReservedOrShape
