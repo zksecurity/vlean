@@ -112,4 +112,37 @@ theorem RowOK.publicRows {env : Env} {p : BlockShape} {g : ClassGen} {rd : Class
   obtain ⟨row, leaf⟩ := h.2 c x hx he
   exact ⟨row.toLiteral, leaf.toLiteral⟩
 
+open VLean.TermAdmission.PublicRename VLean.FamilySoundness.NestedGeneratorRename
+  VLean.FamilySoundness.NestedPublicRowsRename VLean.FamilySoundness.NestedLiteralWalkRename
+  VLean.FamilySoundness.NestedLiteralMatching in
+theorem RowOK.renameLiteral {env env' : Env} {p : BlockShape} {g : ClassGen} {rd : ClassRead}
+    {Ms : List TargetMajor} {e : NestCtorNf} (h : RowOK env p g rd Ms e)
+    (c : Name → Name) (inj : Function.Injective c) (hanon : c .anonymous = .anonymous)
+    (hnat : NatAvoid c env) (aliases : AliasLookups c env env') :
+    (∀ M ∈ Ms.map (renameTargetMajor c id), M.ctors.any (·.1.name == (renameNf c e).ctor) = true →
+      KeyMatchLiteral env' (renameBlockShape c p) ((renameBlockShape c p).formers.map (·.type))
+        M (renameNf c e).lvls (renameNf c e).ds) ∧
+    VLean.FamilySoundness.NestedPublicRowsRename.RowOK env' (renameBlockShape c p)
+      ((renameBlockShape c p).formers.map (·.type)) (renameClassGen c id g)
+      (renameClassRead c rd) (renameNf c e) := by
+  have formers : (renameBlockShape c p).formers.map (·.type) =
+      (p.formers.map (·.type)).map (renameExpr c id) := by
+    simp [BlockShape.formers, renameBlockShape, renameMemberShape, renameConstantVal,
+      List.map_map, Function.comp_def]
+  have eqNames (a b : Name) : (c a == c b) = (a == b) :=
+    Bool.eq_iff_iff.mpr (by simp only [beq_iff_eq, inj.eq_iff])
+  constructor
+  · intro M mapped has
+    obtain ⟨M, mem, rfl⟩ := List.mem_map.mp mapped
+    have has' : M.ctors.any (·.1.name == e.ctor) = true := by
+      simpa only [renameTargetMajor, renameNf, List.any_map, renameConstantVal,
+        Function.comp_def, eqNames] using has
+    have key := keyMatchLiteral_rename c inj hnat aliases (shapeNames_rename c p)
+      (h.1 M mem has').toLiteral
+    rw [formers]
+    exact key
+  · rw [formers]
+    exact VLean.FamilySoundness.NestedPublicRowsRename.rowOK_rename c inj hanon hnat aliases
+      (shapeNames_rename c p) h.publicRows
+
 end VLean.Core.Families.Nested.PublicCheck
