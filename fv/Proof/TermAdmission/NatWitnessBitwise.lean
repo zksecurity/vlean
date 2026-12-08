@@ -304,6 +304,16 @@ theorem typeBranch (s : Slots G) : Core.Check G.1 G.2 (branch op xl yl ihl) N :=
     (k := .zero) nx inner (by decide) ⟨by decide,by decide⟩ (by simp [agrees,N]) (by simp [Example.bind,N,Expr.fvb]) rfl
   exact typedDite s.base px dx ta tb (by decide) (by decide) (by decide) (by decide)
 
+theorem ihSort (s : Slots G) : Core.Check G.1 G.2 (ihTy xl yl) (.sort L) := by
+  have iv := NatWitnessFixTypes.invTypedC s.base.inv L (NatWitnessPSigmaNat.typePairs s.base.fix.pairs)
+    (NatWitnessPairFix.sizeTyped s.base.fix) (fun _ => NatWitnessPairFix.sizeConv s.base.fix)
+    (typeLocal (G := G) 5 |> fun _ => (baseFull (.check_fvar 5 pairs ⟨rfl,rfl⟩) : Core.Check G.1 G.2 (.fvar 5 pairs) pairs))
+    (NatWitnessPSigmaNat.typedPair s.base.fix.pairs (typeLocal 1) (typeLocal 2) rfl rfl) rfl rfl (by decide) rfl
+  have c := piAt (Γ := G) (d := 6) (A := inv L pairs size (.fvar 5 pairs) (pair xl yl)) (B := N) iv (checkN s.base.fix.pairs.nat)
+    (.limax_zero_l _) (by decide) (by decide) rfl rfl
+  exact piAt (Γ := G) (d := 5) (A := pairs) (NatWitnessPSigmaNat.typePairs s.base.fix.pairs) c (.limax_same _)
+    (by decide) (by decide) rfl rfl
+
 end Typing
 
 end VLean.TermAdmission.NatWitnessBitwise
