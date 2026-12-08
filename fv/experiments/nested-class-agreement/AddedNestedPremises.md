@@ -947,16 +947,19 @@ still take the complete history as a parameter until activation.
 `ExportFullFoldPilot.lean` reads a lean4export file with con-leche's parser, folds its declarations into the
 context facts (`foldFactsTab`), authenticates every protected record, and runs the full certificate factory on
 each nested declaration against the history before it. Recursor records are put in public order first (the
-export lists `T.rec_1` before `T.rec`). `RepositoryNestedFullFold.txt` records the run: 18 of the 20 nested
-blocks of `NestedAdmission.ndjson` and all 8 nested blocks of the five related exports produce a full
+export lists `T.rec_1` before `T.rec`). `RepositoryNestedFullFold.txt` records the run: all 20 nested
+blocks of `NestedAdmission.ndjson` and all 10 nested blocks of the five related exports produce a full
 certificate. Prefix term typing stays pending.
 
-Two repository cases are rejected at the root walk (`rootCertB`), though the kernel accepts them:
-`NestedAxiom` (`Prod Element NestedAxiom` with `axiom Element`) and `LetRose` (`children : let T := List LetRose; T`).
-The same shape with `Element` an inductive family is accepted, so an outside class parameter headed by an
-axiom constant is what rejects the first. The second reads the `let` at the head of the field.
+The two cases the root walk first rejected are repaired in the public rule. `LetRose` (`children : let T := List LetRose; T`)
+is read through a root field that is the identity `let` over a literal container (`act = []`, `letE _ v (bvar 0)`
+with a literal container `v`); a `let` anywhere else, or one that is not the identity, stays rejected.
+`NestedAxiom` (`Prod Element NestedAxiom` with `axiom Element`) is read through an inert axiom or opaque head
+(`Inert.constant`: stored kind axiom or opaque, primitive class 0, no eliminator, typed). Its soundness takes the
+stored `axiomInfo` from the history model (`PointKinds`, preserved by every point installer) and a name that is
+neither a `Nat` operation nor the `autoParam` slot's; the whnf guards are the same as for a family head.
 
 Controls: the protected-name presentation `Nat` with a surplus auxiliary class is rejected (guard and
 builder); a container `C` hiding `List` behind a β-redex, a `let` or a stored definition, with `T` nested
 through `C T`, is rejected at the root walk in all three forms, as the kernel does, and the plain form is
-accepted.
+accepted; the `axiomElem` and `familyElem` controls are both accepted, as the kernel does.
