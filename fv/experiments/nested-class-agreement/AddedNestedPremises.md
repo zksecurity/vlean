@@ -187,3 +187,123 @@ No multi-hour checking run has been started. Closure sizes and pilot timings
 will determine the cost of the full run, and that estimate will be reported
 before scheduling it. The strict gate census remains diagnostic while the
 mismatch investigation determines the required relaxations.
+
+
+## Proved level relaxation and complete runtime inventory diagnostic
+
+`MathlibPublicDiagnostic.lean`, driven by `RunMathlibPublicDiagnostic.py`
+and `BatchMathlibPublicDiagnostic.py`, now evaluates all **42** inventoried
+nested blocks from the existing Lean/Mathlib build. All six external roots
+have existing oleans; no new Mathlib export was generated. Its toolchain is
+Lean 4.36.0 at `611c117`, matching the export. Dependencies are translated
+and loaded **as data**. This measures the target's actual con-leche check,
+not an accepted-prefix model or a full finite certificate witness.
+`MathlibLevelDiagnostic.json` records every result and the harness hash.
+
+All **42/42 actual target `checkDecl` calls accept** with the required
+literal support declarations present. The first run omitted implicit
+String dependencies, which Lean's `getUsedConstants` does not report.
+`MRefinePat` and `MCasesPat` were rerun after fixing that harness defect;
+both accept. The complete serial run was under the 14-minute outer cap;
+the largest block, Cutsat, took 274.7 seconds. Every block had its own
+840-second cap in a scope with `MemoryMax=12G` and `MemorySwapMax=0`.
+
+The `proved-level` diagnostic uses exactly
+`Proof/Families/NestedLevelCompare.lean:skelCheck`: equality, positively
+equivalent sort levels, and recursively related Pi domains and bodies.
+`isDefEqCore_skelCheck` proves its actual comparison at every mode,
+environment, depth and eagerness. It does not claim that arbitrary
+`Expr.lvlEq` implies successful conversion. `NestedLevelInference.lean`
+provides the finite inference/spine producers and their soundness.
+
+For the 36 Lean/Lake blocks, the combined **diagnostic projections**
+(typing, exact generated recursor type, and all same-constructor positive
+key matches) rise from **21/36 to 27/36** with this level comparison.
+For all 42, they rise from **24/42 to 32/42**. Typing alone passes **37/42**
+with the proved level comparison. These counts do not test generated RHS
+equality, `RowP`, complete walk derivations, declaration guards, or the
+assembled certificate; **they are not final-certificate pass counts**.
+The broader `lvl` probe agrees with the proved sort/Pi fragment on all 42,
+so no additional level-comparison fragment is indicated by this run.
+
+`L` below means level equivalence; `K` means filtering rows at distinct
+keys instead of requiring them all to match; `W/B` means authenticated
+parameter wrappers and head beta; `LIT` means literal typing. These are
+restrictions of the current sufficient certificate. Con-leche itself
+accepts these blocks. The Json generator must use the walked datum;
+the LCNF mutual block also needs wrapper conversion between generated and
+published output. K pair counts are actual non-matches, not yet proved
+positive apartness certificates. The generated column compares types only.
+Mutual blocks are labeled by their first member; all member names are in
+the inventory.
+
+| Block | Literal typing | Proved-level typing | Exact generated types | Apart row/class pairs | Needed relaxation |
+| --- | --- | --- | --- | --- | --- |
+| `Lean.Syntax` | 16/16 | 16/16 | 3/3 | 0 | — |
+| `Lean.IR.IRType` | 36/36 | 36/36 | 3/3 | 0 | — |
+| `Lean.PersistentHashMap.Node` | 2/17 | 17/17 | 4/4 | 0 | L |
+| `Lean.PersistentArrayNode` | 12/12 | 12/12 | 3/3 | 0 | — |
+| `Lean.PrefixTreeNode` | 1/13 | 1/13 | 4/4 | 0 | W/B |
+| `Lean.Json` | 8/30 | 8/30 | 0/6 | 0 | W/B, walked datum |
+| `Lean.MessageData` | 32/32 | 32/32 | 3/3 | 0 | — |
+| `Lean.Elab.InfoTree` | 28/28 | 28/28 | 7/7 | 9 | K |
+| `Lean.Language.SnapshotTree` | 16/16 | 16/16 | 5/5 | 0 | — |
+| `Lean.Meta.DiscrTree.Trie` | 2/15 | 15/15 | 4/4 | 0 | L |
+| `Lean.Doc.Inline` | 30/30 | 30/30 | 3/3 | 0 | — |
+| `Lean.Doc.Block` | 13/44 | 44/44 | 9/9 | 18 | L, K |
+| `Lean.Doc.Part` | 0/10 | 10/10 | 3/3 | 0 | L |
+| `Mathlib.Tactic.Primality.Cert` | 3/17 | 17/17 | 4/4 | 2 | L, K |
+| `Lean.Compiler.LCNF.Alt` | 21/49 | 21/49 | 0/6 | 0 | wrapper output |
+| `Lean.Data.Trie` | 14/14 | 14/14 | 3/3 | 0 | — |
+| `ProofWidgets.Html` | 4/14 | 14/14 | 3/3 | 0 | L |
+| `Lean.Meta.Grind.Arith.Cutsat.EqCnstr` | 73/185 | 185/185 | 21/21 | 16 | L, K |
+| `Lean.Lsp.DocumentSymbol` | 17/17 | 17/17 | 5/5 | 0 | — |
+| `Lean.AsyncList` | 3/17 | 17/17 | 4/4 | 0 | L |
+| `Lean.Compiler.LCNF.UnreachableBranches.Value` | 16/16 | 16/16 | 3/3 | 0 | — |
+| `Mathlib.Tactic.Translate.ArgReorder` | 1/13 | 13/13 | 4/4 | 0 | L |
+| `Lean.Language.Lean.CommandParsedSnapshot` | 13/13 | 13/13 | 4/4 | 0 | — |
+| `Lean.Widget.TaggedText` | 14/14 | 14/14 | 3/3 | 0 | — |
+| `Lean.Widget.MsgEmbed` | 25/25 | 25/25 | 5/5 | 0 | — |
+| `Lean.Elab.Tactic.TacticParsedSnapshot` | 26/26 | 26/26 | 8/8 | 0 | — |
+| `Lean.IR.Alt` | 39/39 | 39/39 | 4/4 | 0 | — |
+| `Lean.Elab.Term.Do.Code` | 17/45 | 45/45 | 7/7 | 6 | L, K |
+| `Aesop.IndexingMode` | 16/16 | 16/16 | 3/3 | 0 | — |
+| `Aesop.Frontend.RuleExpr` | 10/10 | 10/10 | 3/3 | 0 | — |
+| `Lean.Meta.Match.Pattern` | 17/17 | 17/17 | 2/2 | 0 | — |
+| `Lean.Level.PP.Result` | 15/15 | 15/15 | 2/2 | 0 | — |
+| `Lean.Elab.Tactic.RCases.RCasesPatt` | 19/19 | 19/19 | 2/2 | 0 | — |
+| `Lean.Parser.Tactic.MRefinePat` | 2/15 | 2/15 | 2/2 | 0 | LIT |
+| `Lean.Parser.Tactic.MCasesPat` | 4/17 | 4/17 | 2/2 | 0 | LIT |
+| `Lean.Meta.Match.Example` | 15/15 | 15/15 | 2/2 | 0 | — |
+| `Aesop.Script.StepTree` | 12/12 | 12/12 | 3/3 | 0 | — |
+| `Lean.Lsp.Ipc.CallHierarchy` | 10/10 | 10/10 | 3/3 | 0 | — |
+| `Lean.Html` | 5/16 | 16/16 | 3/3 | 0 | L |
+| `Lake.BuildTrace` | 10/10 | 10/10 | 3/3 | 0 | — |
+| `Lean.Lsp.Ipc.ModuleHierarchy` | 10/10 | 10/10 | 3/3 | 0 | — |
+| `_private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie` | 1/13 | 13/13 | 4/4 | 0 | L |
+
+## Interfaces isolating the remaining relaxations
+
+These are proof-side interfaces, not additional trusted assumptions. A
+`TypingRun`, `NormalizationRun`, `KeyTypingRun` or `CmpSound` theorem is
+proved once for the concrete finite judgment; none may become a premise
+of admission.
+
+| Component and exact Lean location | Circuit judgments and new rules | Evidence | Reason |
+| --- | --- | --- | --- |
+| `Proof/Families/NestedLevelCompare.lean:Skel`, `skelCheck`; `NestedLevelInference.lean:levelType`, `levelSpine` | Positive level equivalence at sort leaves; Pi/list syntax walks. Reuse plain level instantiation, substitution and abstraction. New comparison/inference variants must enforce this particular finite equivalence computation; no claim that an arbitrary existing conversion row already proves it. | Proved-level typing 37/42; full projection counts above. Repository final-certificate census pending. | Required for real Mathlib typing, not more exact grouping. |
+| `NestedUnarySelection.lean:KeyApart`, `SelectsTable`; `NestedRigidHeads.lean:Apart`; `NestedRigidCertificate.lean:apartCheck` | Positive rigid-head, scope, type and level facts certify non-matching keys; a list walk selects rows. New rigid-apartness and selection rules are needed. No negative conversion judgment is a leaf. | InfoTree has 9 apart pairs, Doc.Block 18, Cutsat 16, Do.Code 6, Primality.Cert 2. Concrete `apartCheck` coverage of these pairs is still being measured. | Replaces the overly strict all-pairs-positive match condition; needed for Mathlib. |
+| `NestedSelectedBlock.lean:BlockCertSel`, `NestedSelectedOwn.lean:checkDecl_of_select_prefixWF` | Same public stage/generator rules, but public-row readings only for selected matching rows. Own matching rows follow from root/seed provenance and are not a new circuit premise. | Rose has a complete finite selected certificate and `roseDeclSel`, with only prior `EnvWF`, the read and pins outside it. | Actual declaration-check proof under selection, preserving the public model route. |
+| `NestedHeadReduction.lean:HeadSteps`, `HeadNormal`; `NestedTermInference.lean:TermInfer` | Existing beta/let instantiation and literal-basis lookup judgments, with positive derivations for each step. New inference variants select these operations. Literal support must be expressed using authenticated public slots before transport to native names. | Head beta/let normalization and the inference run are proved; a full census of these concrete certificate producers is pending. | Removes the inert-input and six-constructor typing restrictions; needed for Json and parser patterns. |
+| `NestedInferredStages.lean:CtorTyped`, `FieldsTyped`; `NestedTypedWalk.lean:TypedWalk`; `NestedTypedRoot.lean:RootCertTyped`; `NestedTypedSeeds.lean:SeedCertTyped` | Same field-sort, occurrence, key and list walks. Typing and normalization use the concrete positive judgments above, with explicit fuel bounds on the public walk. | Actual stage, root, seed and table-row preservation theorems build. | Keeps every subsequent deterministic relaxation local to its leaves. |
+| `NestedWrapperCompare.lean:WrapperDef`, `TRigid` | Authenticate the stored wrapper body through `constValue`; instantiate its one universe and contract two beta steps. Reuses value lookup, instantiation, abstraction and positive syntax checks. Wrapper comparison needs a new finite conversion variant. | Actual default-eagerness wrapper comparison proved; the all-eagerness comparison interface and full W census are pending. | Needed for PrefixTreeNode and LCNF; no arbitrary definition-unfolding gate is introduced. |
+
+A first tentative packing is: (1) source/stage metadata and inference
+nodes, (2) public positivity, row pairs and key selection, (3) public
+generator and output/stream checks. Existing substitution, abstraction,
+level and declaration-table judgments remain shared. This is only a
+logical grouping, **not an AIR layout or a proof that three child tables
+suffice**. All three groups need new rule families. Removing roughly 54
+private `nested-*` rules may free more layout space; no packing claim is
+made before that layout is designed. The present certificate cannot be
+implemented merely by adding premises to the old private mutual check.

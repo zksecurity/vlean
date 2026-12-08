@@ -1,0 +1,2041 @@
+{
+  "kind": "Runtime Mathlib diagnostics over data-loaded dependencies; not final certificate witnesses",
+  "blocks": [
+    {
+      "root": "Lean.Syntax",
+      "members": [
+        "Lean.Syntax"
+      ],
+      "exit": 0,
+      "seconds": 8.36,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 16,
+          "total": 16
+        },
+        "proved-level": {
+          "pass": 16,
+          "total": 16
+        },
+        "lvl": {
+          "pass": 16,
+          "total": 16
+        },
+        "wrap+beta": {
+          "pass": 16,
+          "total": 16
+        },
+        "zeta": {
+          "pass": 16,
+          "total": 16
+        },
+        "all4": {
+          "pass": 16,
+          "total": 16
+        }
+      },
+      "generator": {
+        "equal": 3,
+        "total": 3,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 7,
+        "literal_match": 7,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.IR.IRType",
+      "members": [
+        "Lean.IR.IRType"
+      ],
+      "exit": 0,
+      "seconds": 7.52,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 36,
+          "total": 36
+        },
+        "proved-level": {
+          "pass": 36,
+          "total": 36
+        },
+        "lvl": {
+          "pass": 36,
+          "total": 36
+        },
+        "wrap+beta": {
+          "pass": 36,
+          "total": 36
+        },
+        "zeta": {
+          "pass": 36,
+          "total": 36
+        },
+        "all4": {
+          "pass": 36,
+          "total": 36
+        }
+      },
+      "generator": {
+        "equal": 3,
+        "total": 3,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 17,
+        "literal_match": 17,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.PersistentHashMap.Node",
+      "members": [
+        "Lean.PersistentHashMap.Node"
+      ],
+      "exit": 0,
+      "seconds": 7.1,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 2,
+          "total": 17
+        },
+        "proved-level": {
+          "pass": 17,
+          "total": 17
+        },
+        "lvl": {
+          "pass": 17,
+          "total": 17
+        },
+        "wrap+beta": {
+          "pass": 2,
+          "total": 17
+        },
+        "zeta": {
+          "pass": 2,
+          "total": 17
+        },
+        "all4": {
+          "pass": 17,
+          "total": 17
+        }
+      },
+      "generator": {
+        "equal": 4,
+        "total": 4,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 8,
+        "literal_match": 8,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.PersistentArrayNode",
+      "members": [
+        "Lean.PersistentArrayNode"
+      ],
+      "exit": 0,
+      "seconds": 5.83,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 12,
+          "total": 12
+        },
+        "proved-level": {
+          "pass": 12,
+          "total": 12
+        },
+        "lvl": {
+          "pass": 12,
+          "total": 12
+        },
+        "wrap+beta": {
+          "pass": 12,
+          "total": 12
+        },
+        "zeta": {
+          "pass": 12,
+          "total": 12
+        },
+        "all4": {
+          "pass": 12,
+          "total": 12
+        }
+      },
+      "generator": {
+        "equal": 3,
+        "total": 3,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 5,
+        "literal_match": 5,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.PrefixTreeNode",
+      "members": [
+        "Lean.PrefixTreeNode"
+      ],
+      "exit": 0,
+      "seconds": 6.54,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 1,
+          "total": 13
+        },
+        "proved-level": {
+          "pass": 1,
+          "total": 13
+        },
+        "lvl": {
+          "pass": 1,
+          "total": 13
+        },
+        "wrap+beta": {
+          "pass": 13,
+          "total": 13
+        },
+        "zeta": {
+          "pass": 1,
+          "total": 13
+        },
+        "all4": {
+          "pass": 13,
+          "total": 13
+        }
+      },
+      "generator": {
+        "equal": 4,
+        "total": 4,
+        "walked_differences": 1
+      },
+      "rows": {
+        "pairs": 5,
+        "literal_match": 5,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Json",
+      "members": [
+        "Lean.Json"
+      ],
+      "exit": 0,
+      "seconds": 8.99,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 8,
+          "total": 30
+        },
+        "proved-level": {
+          "pass": 8,
+          "total": 30
+        },
+        "lvl": {
+          "pass": 8,
+          "total": 30
+        },
+        "wrap+beta": {
+          "pass": 30,
+          "total": 30
+        },
+        "zeta": {
+          "pass": 8,
+          "total": 30
+        },
+        "all4": {
+          "pass": 30,
+          "total": 30
+        }
+      },
+      "generator": {
+        "equal": 0,
+        "total": 6,
+        "walked_differences": 1
+      },
+      "rows": {
+        "pairs": 13,
+        "literal_match": 13,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.MessageData",
+      "members": [
+        "Lean.MessageData"
+      ],
+      "exit": 0,
+      "seconds": 13.0,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 32,
+          "total": 32
+        },
+        "proved-level": {
+          "pass": 32,
+          "total": 32
+        },
+        "lvl": {
+          "pass": 32,
+          "total": 32
+        },
+        "wrap+beta": {
+          "pass": 32,
+          "total": 32
+        },
+        "zeta": {
+          "pass": 32,
+          "total": 32
+        },
+        "all4": {
+          "pass": 32,
+          "total": 32
+        }
+      },
+      "generator": {
+        "equal": 3,
+        "total": 3,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 15,
+        "literal_match": 15,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Elab.InfoTree",
+      "members": [
+        "Lean.Elab.InfoTree"
+      ],
+      "exit": 0,
+      "seconds": 15.29,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 28,
+          "total": 28
+        },
+        "proved-level": {
+          "pass": 28,
+          "total": 28
+        },
+        "lvl": {
+          "pass": 28,
+          "total": 28
+        },
+        "wrap+beta": {
+          "pass": 28,
+          "total": 28
+        },
+        "zeta": {
+          "pass": 28,
+          "total": 28
+        },
+        "all4": {
+          "pass": 28,
+          "total": 28
+        }
+      },
+      "generator": {
+        "equal": 7,
+        "total": 7,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 24,
+        "literal_match": 15,
+        "conversion_match": 0,
+        "apart": 9,
+        "unary_shape": 9
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Language.SnapshotTree",
+      "members": [
+        "Lean.Language.SnapshotTree"
+      ],
+      "exit": 0,
+      "seconds": 9.84,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 16,
+          "total": 16
+        },
+        "proved-level": {
+          "pass": 16,
+          "total": 16
+        },
+        "lvl": {
+          "pass": 16,
+          "total": 16
+        },
+        "wrap+beta": {
+          "pass": 16,
+          "total": 16
+        },
+        "zeta": {
+          "pass": 16,
+          "total": 16
+        },
+        "all4": {
+          "pass": 16,
+          "total": 16
+        }
+      },
+      "generator": {
+        "equal": 5,
+        "total": 5,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 6,
+        "literal_match": 6,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Meta.DiscrTree.Trie",
+      "members": [
+        "Lean.Meta.DiscrTree.Trie"
+      ],
+      "exit": 0,
+      "seconds": 6.88,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 2,
+          "total": 15
+        },
+        "proved-level": {
+          "pass": 15,
+          "total": 15
+        },
+        "lvl": {
+          "pass": 15,
+          "total": 15
+        },
+        "wrap+beta": {
+          "pass": 2,
+          "total": 15
+        },
+        "zeta": {
+          "pass": 2,
+          "total": 15
+        },
+        "all4": {
+          "pass": 15,
+          "total": 15
+        }
+      },
+      "generator": {
+        "equal": 4,
+        "total": 4,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 6,
+        "literal_match": 6,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Doc.Inline",
+      "members": [
+        "Lean.Doc.Inline"
+      ],
+      "exit": 0,
+      "seconds": 9.07,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 30,
+          "total": 30
+        },
+        "proved-level": {
+          "pass": 30,
+          "total": 30
+        },
+        "lvl": {
+          "pass": 30,
+          "total": 30
+        },
+        "wrap+beta": {
+          "pass": 30,
+          "total": 30
+        },
+        "zeta": {
+          "pass": 30,
+          "total": 30
+        },
+        "all4": {
+          "pass": 30,
+          "total": 30
+        }
+      },
+      "generator": {
+        "equal": 3,
+        "total": 3,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 14,
+        "literal_match": 14,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Doc.Block",
+      "members": [
+        "Lean.Doc.Block"
+      ],
+      "exit": 0,
+      "seconds": 16.48,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 13,
+          "total": 44
+        },
+        "proved-level": {
+          "pass": 44,
+          "total": 44
+        },
+        "lvl": {
+          "pass": 44,
+          "total": 44
+        },
+        "wrap+beta": {
+          "pass": 13,
+          "total": 44
+        },
+        "zeta": {
+          "pass": 13,
+          "total": 44
+        },
+        "all4": {
+          "pass": 44,
+          "total": 44
+        }
+      },
+      "generator": {
+        "equal": 9,
+        "total": 9,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 37,
+        "literal_match": 19,
+        "conversion_match": 0,
+        "apart": 18,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Doc.Part",
+      "members": [
+        "Lean.Doc.Part"
+      ],
+      "exit": 0,
+      "seconds": 6.93,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 0,
+          "total": 10
+        },
+        "proved-level": {
+          "pass": 10,
+          "total": 10
+        },
+        "lvl": {
+          "pass": 10,
+          "total": 10
+        },
+        "wrap+beta": {
+          "pass": 0,
+          "total": 10
+        },
+        "zeta": {
+          "pass": 0,
+          "total": 10
+        },
+        "all4": {
+          "pass": 10,
+          "total": 10
+        }
+      },
+      "generator": {
+        "equal": 3,
+        "total": 3,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 4,
+        "literal_match": 4,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Mathlib.Tactic.Primality.Cert",
+      "members": [
+        "Mathlib.Tactic.Primality.Cert"
+      ],
+      "exit": 0,
+      "seconds": 6.08,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 3,
+          "total": 17
+        },
+        "proved-level": {
+          "pass": 17,
+          "total": 17
+        },
+        "lvl": {
+          "pass": 17,
+          "total": 17
+        },
+        "wrap+beta": {
+          "pass": 3,
+          "total": 17
+        },
+        "zeta": {
+          "pass": 3,
+          "total": 17
+        },
+        "all4": {
+          "pass": 17,
+          "total": 17
+        }
+      },
+      "generator": {
+        "equal": 4,
+        "total": 4,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 9,
+        "literal_match": 7,
+        "conversion_match": 0,
+        "apart": 2,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Compiler.LCNF.Alt",
+      "members": [
+        "Lean.Compiler.LCNF.Alt",
+        "Lean.Compiler.LCNF.FunDecl",
+        "Lean.Compiler.LCNF.Cases",
+        "Lean.Compiler.LCNF.Code"
+      ],
+      "exit": 0,
+      "seconds": 24.45,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 21,
+          "total": 49
+        },
+        "proved-level": {
+          "pass": 21,
+          "total": 49
+        },
+        "lvl": {
+          "pass": 21,
+          "total": 49
+        },
+        "wrap+beta": {
+          "pass": 49,
+          "total": 49
+        },
+        "zeta": {
+          "pass": 21,
+          "total": 49
+        },
+        "all4": {
+          "pass": 49,
+          "total": 49
+        }
+      },
+      "generator": {
+        "equal": 0,
+        "total": 6,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 22,
+        "literal_match": 22,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Data.Trie",
+      "members": [
+        "Lean.Data.Trie"
+      ],
+      "exit": 0,
+      "seconds": 6.39,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 14,
+          "total": 14
+        },
+        "proved-level": {
+          "pass": 14,
+          "total": 14
+        },
+        "lvl": {
+          "pass": 14,
+          "total": 14
+        },
+        "wrap+beta": {
+          "pass": 14,
+          "total": 14
+        },
+        "zeta": {
+          "pass": 14,
+          "total": 14
+        },
+        "all4": {
+          "pass": 14,
+          "total": 14
+        }
+      },
+      "generator": {
+        "equal": 3,
+        "total": 3,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 6,
+        "literal_match": 6,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "ProofWidgets.Html",
+      "members": [
+        "ProofWidgets.Html"
+      ],
+      "exit": 0,
+      "seconds": 6.66,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 4,
+          "total": 14
+        },
+        "proved-level": {
+          "pass": 14,
+          "total": 14
+        },
+        "lvl": {
+          "pass": 14,
+          "total": 14
+        },
+        "wrap+beta": {
+          "pass": 4,
+          "total": 14
+        },
+        "zeta": {
+          "pass": 4,
+          "total": 14
+        },
+        "all4": {
+          "pass": 14,
+          "total": 14
+        }
+      },
+      "generator": {
+        "equal": 3,
+        "total": 3,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 6,
+        "literal_match": 6,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Meta.Grind.Arith.Cutsat.EqCnstr",
+      "members": [
+        "Lean.Meta.Grind.Arith.Cutsat.EqCnstr",
+        "Lean.Meta.Grind.Arith.Cutsat.EqCnstrProof",
+        "Lean.Meta.Grind.Arith.Cutsat.DvdCnstr",
+        "Lean.Meta.Grind.Arith.Cutsat.CooperSplitPred",
+        "Lean.Meta.Grind.Arith.Cutsat.CooperSplit",
+        "Lean.Meta.Grind.Arith.Cutsat.CooperSplitProof",
+        "Lean.Meta.Grind.Arith.Cutsat.DvdCnstrProof",
+        "Lean.Meta.Grind.Arith.Cutsat.LeCnstr",
+        "Lean.Meta.Grind.Arith.Cutsat.LeCnstrProof",
+        "Lean.Meta.Grind.Arith.Cutsat.DiseqCnstr",
+        "Lean.Meta.Grind.Arith.Cutsat.DiseqCnstrProof",
+        "Lean.Meta.Grind.Arith.Cutsat.UnsatProof"
+      ],
+      "exit": 0,
+      "seconds": 274.7,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 73,
+          "total": 185
+        },
+        "proved-level": {
+          "pass": 185,
+          "total": 185
+        },
+        "lvl": {
+          "pass": 185,
+          "total": 185
+        },
+        "wrap+beta": {
+          "pass": 73,
+          "total": 185
+        },
+        "zeta": {
+          "pass": 73,
+          "total": 185
+        },
+        "all4": {
+          "pass": 185,
+          "total": 185
+        }
+      },
+      "generator": {
+        "equal": 21,
+        "total": 21,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 100,
+        "literal_match": 84,
+        "conversion_match": 0,
+        "apart": 16,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Lsp.DocumentSymbol",
+      "members": [
+        "Lean.Lsp.DocumentSymbol"
+      ],
+      "exit": 0,
+      "seconds": 6.56,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 17,
+          "total": 17
+        },
+        "proved-level": {
+          "pass": 17,
+          "total": 17
+        },
+        "lvl": {
+          "pass": 17,
+          "total": 17
+        },
+        "wrap+beta": {
+          "pass": 17,
+          "total": 17
+        },
+        "zeta": {
+          "pass": 17,
+          "total": 17
+        },
+        "all4": {
+          "pass": 17,
+          "total": 17
+        }
+      },
+      "generator": {
+        "equal": 5,
+        "total": 5,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 7,
+        "literal_match": 7,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.AsyncList",
+      "members": [
+        "Lean.AsyncList"
+      ],
+      "exit": 0,
+      "seconds": 6.3,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 3,
+          "total": 17
+        },
+        "proved-level": {
+          "pass": 17,
+          "total": 17
+        },
+        "lvl": {
+          "pass": 17,
+          "total": 17
+        },
+        "wrap+beta": {
+          "pass": 3,
+          "total": 17
+        },
+        "zeta": {
+          "pass": 3,
+          "total": 17
+        },
+        "all4": {
+          "pass": 17,
+          "total": 17
+        }
+      },
+      "generator": {
+        "equal": 4,
+        "total": 4,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 7,
+        "literal_match": 7,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Compiler.LCNF.UnreachableBranches.Value",
+      "members": [
+        "Lean.Compiler.LCNF.UnreachableBranches.Value"
+      ],
+      "exit": 0,
+      "seconds": 6.55,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 16,
+          "total": 16
+        },
+        "proved-level": {
+          "pass": 16,
+          "total": 16
+        },
+        "lvl": {
+          "pass": 16,
+          "total": 16
+        },
+        "wrap+beta": {
+          "pass": 16,
+          "total": 16
+        },
+        "zeta": {
+          "pass": 16,
+          "total": 16
+        },
+        "all4": {
+          "pass": 16,
+          "total": 16
+        }
+      },
+      "generator": {
+        "equal": 3,
+        "total": 3,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 7,
+        "literal_match": 7,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Mathlib.Tactic.Translate.ArgReorder",
+      "members": [
+        "Mathlib.Tactic.Translate.ArgReorder"
+      ],
+      "exit": 0,
+      "seconds": 6.21,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 1,
+          "total": 13
+        },
+        "proved-level": {
+          "pass": 13,
+          "total": 13
+        },
+        "lvl": {
+          "pass": 13,
+          "total": 13
+        },
+        "wrap+beta": {
+          "pass": 1,
+          "total": 13
+        },
+        "zeta": {
+          "pass": 1,
+          "total": 13
+        },
+        "all4": {
+          "pass": 13,
+          "total": 13
+        }
+      },
+      "generator": {
+        "equal": 4,
+        "total": 4,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 5,
+        "literal_match": 5,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Language.Lean.CommandParsedSnapshot",
+      "members": [
+        "Lean.Language.Lean.CommandParsedSnapshot"
+      ],
+      "exit": 0,
+      "seconds": 9.44,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 13,
+          "total": 13
+        },
+        "proved-level": {
+          "pass": 13,
+          "total": 13
+        },
+        "lvl": {
+          "pass": 13,
+          "total": 13
+        },
+        "wrap+beta": {
+          "pass": 13,
+          "total": 13
+        },
+        "zeta": {
+          "pass": 13,
+          "total": 13
+        },
+        "all4": {
+          "pass": 13,
+          "total": 13
+        }
+      },
+      "generator": {
+        "equal": 4,
+        "total": 4,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 5,
+        "literal_match": 5,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Widget.TaggedText",
+      "members": [
+        "Lean.Widget.TaggedText"
+      ],
+      "exit": 0,
+      "seconds": 6.08,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 14,
+          "total": 14
+        },
+        "proved-level": {
+          "pass": 14,
+          "total": 14
+        },
+        "lvl": {
+          "pass": 14,
+          "total": 14
+        },
+        "wrap+beta": {
+          "pass": 14,
+          "total": 14
+        },
+        "zeta": {
+          "pass": 14,
+          "total": 14
+        },
+        "all4": {
+          "pass": 14,
+          "total": 14
+        }
+      },
+      "generator": {
+        "equal": 3,
+        "total": 3,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 6,
+        "literal_match": 6,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Widget.MsgEmbed",
+      "members": [
+        "Lean.Widget.MsgEmbed"
+      ],
+      "exit": 0,
+      "seconds": 17.26,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 25,
+          "total": 25
+        },
+        "proved-level": {
+          "pass": 25,
+          "total": 25
+        },
+        "lvl": {
+          "pass": 25,
+          "total": 25
+        },
+        "wrap+beta": {
+          "pass": 25,
+          "total": 25
+        },
+        "zeta": {
+          "pass": 25,
+          "total": 25
+        },
+        "all4": {
+          "pass": 25,
+          "total": 25
+        }
+      },
+      "generator": {
+        "equal": 5,
+        "total": 5,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 15,
+        "literal_match": 15,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Elab.Tactic.TacticParsedSnapshot",
+      "members": [
+        "Lean.Elab.Tactic.TacticParsedSnapshot"
+      ],
+      "exit": 0,
+      "seconds": 16.56,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 26,
+          "total": 26
+        },
+        "proved-level": {
+          "pass": 26,
+          "total": 26
+        },
+        "lvl": {
+          "pass": 26,
+          "total": 26
+        },
+        "wrap+beta": {
+          "pass": 26,
+          "total": 26
+        },
+        "zeta": {
+          "pass": 26,
+          "total": 26
+        },
+        "all4": {
+          "pass": 26,
+          "total": 26
+        }
+      },
+      "generator": {
+        "equal": 8,
+        "total": 8,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 10,
+        "literal_match": 10,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.IR.Alt",
+      "members": [
+        "Lean.IR.Alt",
+        "Lean.IR.FnBody"
+      ],
+      "exit": 0,
+      "seconds": 11.71,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 39,
+          "total": 39
+        },
+        "proved-level": {
+          "pass": 39,
+          "total": 39
+        },
+        "lvl": {
+          "pass": 39,
+          "total": 39
+        },
+        "wrap+beta": {
+          "pass": 39,
+          "total": 39
+        },
+        "zeta": {
+          "pass": 39,
+          "total": 39
+        },
+        "all4": {
+          "pass": 39,
+          "total": 39
+        }
+      },
+      "generator": {
+        "equal": 4,
+        "total": 4,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 18,
+        "literal_match": 18,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Elab.Term.Do.Code",
+      "members": [
+        "Lean.Elab.Term.Do.Code"
+      ],
+      "exit": 0,
+      "seconds": 13.33,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 17,
+          "total": 45
+        },
+        "proved-level": {
+          "pass": 45,
+          "total": 45
+        },
+        "lvl": {
+          "pass": 45,
+          "total": 45
+        },
+        "wrap+beta": {
+          "pass": 17,
+          "total": 45
+        },
+        "zeta": {
+          "pass": 17,
+          "total": 45
+        },
+        "all4": {
+          "pass": 45,
+          "total": 45
+        }
+      },
+      "generator": {
+        "equal": 7,
+        "total": 7,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 26,
+        "literal_match": 20,
+        "conversion_match": 0,
+        "apart": 6,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Aesop.IndexingMode",
+      "members": [
+        "Aesop.IndexingMode"
+      ],
+      "exit": 0,
+      "seconds": 5.93,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 16,
+          "total": 16
+        },
+        "proved-level": {
+          "pass": 16,
+          "total": 16
+        },
+        "lvl": {
+          "pass": 16,
+          "total": 16
+        },
+        "wrap+beta": {
+          "pass": 16,
+          "total": 16
+        },
+        "zeta": {
+          "pass": 16,
+          "total": 16
+        },
+        "all4": {
+          "pass": 16,
+          "total": 16
+        }
+      },
+      "generator": {
+        "equal": 3,
+        "total": 3,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 7,
+        "literal_match": 7,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Aesop.Frontend.RuleExpr",
+      "members": [
+        "Aesop.Frontend.RuleExpr"
+      ],
+      "exit": 0,
+      "seconds": 5.97,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 10,
+          "total": 10
+        },
+        "proved-level": {
+          "pass": 10,
+          "total": 10
+        },
+        "lvl": {
+          "pass": 10,
+          "total": 10
+        },
+        "wrap+beta": {
+          "pass": 10,
+          "total": 10
+        },
+        "zeta": {
+          "pass": 10,
+          "total": 10
+        },
+        "all4": {
+          "pass": 10,
+          "total": 10
+        }
+      },
+      "generator": {
+        "equal": 3,
+        "total": 3,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 4,
+        "literal_match": 4,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Meta.Match.Pattern",
+      "members": [
+        "Lean.Meta.Match.Pattern"
+      ],
+      "exit": 0,
+      "seconds": 6.48,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 17,
+          "total": 17
+        },
+        "proved-level": {
+          "pass": 17,
+          "total": 17
+        },
+        "lvl": {
+          "pass": 17,
+          "total": 17
+        },
+        "wrap+beta": {
+          "pass": 17,
+          "total": 17
+        },
+        "zeta": {
+          "pass": 17,
+          "total": 17
+        },
+        "all4": {
+          "pass": 17,
+          "total": 17
+        }
+      },
+      "generator": {
+        "equal": 2,
+        "total": 2,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 8,
+        "literal_match": 8,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Level.PP.Result",
+      "members": [
+        "Lean.Level.PP.Result"
+      ],
+      "exit": 0,
+      "seconds": 6.09,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 15,
+          "total": 15
+        },
+        "proved-level": {
+          "pass": 15,
+          "total": 15
+        },
+        "lvl": {
+          "pass": 15,
+          "total": 15
+        },
+        "wrap+beta": {
+          "pass": 15,
+          "total": 15
+        },
+        "zeta": {
+          "pass": 15,
+          "total": 15
+        },
+        "all4": {
+          "pass": 15,
+          "total": 15
+        }
+      },
+      "generator": {
+        "equal": 2,
+        "total": 2,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 7,
+        "literal_match": 7,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Elab.Tactic.RCases.RCasesPatt",
+      "members": [
+        "Lean.Elab.Tactic.RCases.RCasesPatt"
+      ],
+      "exit": 0,
+      "seconds": 6.85,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 19,
+          "total": 19
+        },
+        "proved-level": {
+          "pass": 19,
+          "total": 19
+        },
+        "lvl": {
+          "pass": 19,
+          "total": 19
+        },
+        "wrap+beta": {
+          "pass": 19,
+          "total": 19
+        },
+        "zeta": {
+          "pass": 19,
+          "total": 19
+        },
+        "all4": {
+          "pass": 19,
+          "total": 19
+        }
+      },
+      "generator": {
+        "equal": 2,
+        "total": 2,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 9,
+        "literal_match": 9,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Parser.Tactic.MRefinePat",
+      "members": [
+        "Lean.Parser.Tactic.MRefinePat"
+      ],
+      "exit": 0,
+      "seconds": 7.31,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 2,
+          "total": 15
+        },
+        "proved-level": {
+          "pass": 2,
+          "total": 15
+        },
+        "lvl": {
+          "pass": 2,
+          "total": 15
+        },
+        "wrap+beta": {
+          "pass": 2,
+          "total": 15
+        },
+        "zeta": {
+          "pass": 2,
+          "total": 15
+        },
+        "all4": {
+          "pass": 2,
+          "total": 15
+        }
+      },
+      "generator": {
+        "equal": 2,
+        "total": 2,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 7,
+        "literal_match": 7,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Parser.Tactic.MCasesPat",
+      "members": [
+        "Lean.Parser.Tactic.MCasesPat"
+      ],
+      "exit": 0,
+      "seconds": 9.04,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 4,
+          "total": 17
+        },
+        "proved-level": {
+          "pass": 4,
+          "total": 17
+        },
+        "lvl": {
+          "pass": 4,
+          "total": 17
+        },
+        "wrap+beta": {
+          "pass": 4,
+          "total": 17
+        },
+        "zeta": {
+          "pass": 4,
+          "total": 17
+        },
+        "all4": {
+          "pass": 4,
+          "total": 17
+        }
+      },
+      "generator": {
+        "equal": 2,
+        "total": 2,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 8,
+        "literal_match": 8,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Meta.Match.Example",
+      "members": [
+        "Lean.Meta.Match.Example"
+      ],
+      "exit": 0,
+      "seconds": 5.91,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 15,
+          "total": 15
+        },
+        "proved-level": {
+          "pass": 15,
+          "total": 15
+        },
+        "lvl": {
+          "pass": 15,
+          "total": 15
+        },
+        "wrap+beta": {
+          "pass": 15,
+          "total": 15
+        },
+        "zeta": {
+          "pass": 15,
+          "total": 15
+        },
+        "all4": {
+          "pass": 15,
+          "total": 15
+        }
+      },
+      "generator": {
+        "equal": 2,
+        "total": 2,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 7,
+        "literal_match": 7,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Aesop.Script.StepTree",
+      "members": [
+        "Aesop.Script.StepTree"
+      ],
+      "exit": 0,
+      "seconds": 9.28,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 12,
+          "total": 12
+        },
+        "proved-level": {
+          "pass": 12,
+          "total": 12
+        },
+        "lvl": {
+          "pass": 12,
+          "total": 12
+        },
+        "wrap+beta": {
+          "pass": 12,
+          "total": 12
+        },
+        "zeta": {
+          "pass": 12,
+          "total": 12
+        },
+        "all4": {
+          "pass": 12,
+          "total": 12
+        }
+      },
+      "generator": {
+        "equal": 3,
+        "total": 3,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 5,
+        "literal_match": 5,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Lsp.Ipc.CallHierarchy",
+      "members": [
+        "Lean.Lsp.Ipc.CallHierarchy"
+      ],
+      "exit": 0,
+      "seconds": 6.7,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 10,
+          "total": 10
+        },
+        "proved-level": {
+          "pass": 10,
+          "total": 10
+        },
+        "lvl": {
+          "pass": 10,
+          "total": 10
+        },
+        "wrap+beta": {
+          "pass": 10,
+          "total": 10
+        },
+        "zeta": {
+          "pass": 10,
+          "total": 10
+        },
+        "all4": {
+          "pass": 10,
+          "total": 10
+        }
+      },
+      "generator": {
+        "equal": 3,
+        "total": 3,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 4,
+        "literal_match": 4,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Html",
+      "members": [
+        "Lean.Html"
+      ],
+      "exit": 0,
+      "seconds": 6.07,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 5,
+          "total": 16
+        },
+        "proved-level": {
+          "pass": 16,
+          "total": 16
+        },
+        "lvl": {
+          "pass": 16,
+          "total": 16
+        },
+        "wrap+beta": {
+          "pass": 5,
+          "total": 16
+        },
+        "zeta": {
+          "pass": 5,
+          "total": 16
+        },
+        "all4": {
+          "pass": 16,
+          "total": 16
+        }
+      },
+      "generator": {
+        "equal": 3,
+        "total": 3,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 7,
+        "literal_match": 7,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lake.BuildTrace",
+      "members": [
+        "Lake.BuildTrace"
+      ],
+      "exit": 0,
+      "seconds": 6.12,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 10,
+          "total": 10
+        },
+        "proved-level": {
+          "pass": 10,
+          "total": 10
+        },
+        "lvl": {
+          "pass": 10,
+          "total": 10
+        },
+        "wrap+beta": {
+          "pass": 10,
+          "total": 10
+        },
+        "zeta": {
+          "pass": 10,
+          "total": 10
+        },
+        "all4": {
+          "pass": 10,
+          "total": 10
+        }
+      },
+      "generator": {
+        "equal": 3,
+        "total": 3,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 4,
+        "literal_match": 4,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "Lean.Lsp.Ipc.ModuleHierarchy",
+      "members": [
+        "Lean.Lsp.Ipc.ModuleHierarchy"
+      ],
+      "exit": 0,
+      "seconds": 6.29,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 10,
+          "total": 10
+        },
+        "proved-level": {
+          "pass": 10,
+          "total": 10
+        },
+        "lvl": {
+          "pass": 10,
+          "total": 10
+        },
+        "wrap+beta": {
+          "pass": 10,
+          "total": 10
+        },
+        "zeta": {
+          "pass": 10,
+          "total": 10
+        },
+        "all4": {
+          "pass": 10,
+          "total": 10
+        }
+      },
+      "generator": {
+        "equal": 3,
+        "total": 3,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 4,
+        "literal_match": 4,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    },
+    {
+      "root": "_private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie",
+      "members": [
+        "_private.Lean.Elab.ConfigEval.DeriveEvalConfigItem.0.Lean.Elab.ConfigEval.HandlerTrie"
+      ],
+      "exit": 0,
+      "seconds": 6.01,
+      "checker": "ACCEPT",
+      "typing": {
+        "literal": {
+          "pass": 1,
+          "total": 13
+        },
+        "proved-level": {
+          "pass": 13,
+          "total": 13
+        },
+        "lvl": {
+          "pass": 13,
+          "total": 13
+        },
+        "wrap+beta": {
+          "pass": 1,
+          "total": 13
+        },
+        "zeta": {
+          "pass": 1,
+          "total": 13
+        },
+        "all4": {
+          "pass": 13,
+          "total": 13
+        }
+      },
+      "generator": {
+        "equal": 4,
+        "total": 4,
+        "walked_differences": 0
+      },
+      "rows": {
+        "pairs": 5,
+        "literal_match": 5,
+        "conversion_match": 0,
+        "apart": 0,
+        "unary_shape": 0
+      },
+      "diagnostic_complete": true
+    }
+  ],
+  "lean_toolchain": "leanprover/lean4:v4.36.0 (611c117)",
+  "export_inventory": "MathlibNestedInventory.json",
+  "implicit_literals": "The two parser blocks were rerun with Nat/String implicit support dependencies; the initial missing-support declines were harness defects and are not retained as checker verdicts.",
+  "measurement_scope": "Typing covers constructor types, recursor types and RHSs, and outside class keys; generated equality below compares recursor types only. Row counts compare real targetClassMatch with canonical syntactic matching; they do not prove apartness certificates or RowP.",
+  "harness_sha256": "94ebd8b7b3a016a7efc1ecf136ffa50f14c359a2281bab9025090ae525c60f23"
+}
