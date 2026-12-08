@@ -2,9 +2,11 @@
 Diagnostic harness copied from the independent nested-rule investigation (MathlibPublicDiagnostic.lean).
 Phases: `lambda` measures, per generated-versus-stream rule, the stripped lambda telescopes, the terminal
 bodies and `lamB`; `stream` (default) measures the recursor-type conversion (`convB` at the constructor
-environment, the opened domains and residue with `streamCmpB` at the generated-with-rules environment) and,
+environment, the opened domains and residue with `streamCmpB`) and,
 for each rule whose right-hand side is not syntactically the generated one, the finite typing of both
-sides, `streamCmpB` of the inferred types and of the whole right-hand sides.
+sides, `streamCmpB` of the inferred types and of the whole right-hand sides. The generated family `out` is
+the actual `checkBlockRec` output and the stage environment is the actual `streamRecsCheck` one,
+`consBlockRecsT p 0 out envC` (BlockTail); equal types and right-hand sides are SKIPPED, as the checker does.
 It translates the running Lean 4.36 environment, loads dependencies as data,
 then calls the actual public checker and measures sufficient typing and row
 conditions. It does not construct an admission-history or certificate proof.
@@ -834,19 +836,16 @@ def Scratch.streamSummary (lenv : Lean.Environment) (root : Lean.Name) : IO Unit
   let .ok q := checkBlockPass ops env { p0 with members := ms } (blockIsRec p0)
     | throw (IO.userError "checkBlockPass failed")
   let p := q.p
-  let envF := q.env₁
-  let envC := consBlockCtors p.nP p.ctorGroups envF
-  let .ok Ms := classesNfs ops envC p (p.formers.map (·.type)) q.tbl.toList q.cls
-    | throw (IO.userError "classesNfs failed")
-  let some data := walkedData Ms | throw (IO.userError "walked data missing")
-  let some g := pubGenWithData (mkFEnv envC) p q.params q.rd data
-    | throw (IO.userError "walked public generator missing")
-  let cvGs := (p.recs.zip q.rd.recCls).map fun (rc, c) =>
-    { rc.cvR with type := (classGenRecTy g c).getD rc.cvR.type }
-  let envR := (classFeR p g.cls cvGs q.rd.recCls (mkFEnv envC)).env
+  let envC := consBlockCtors p.nP p.ctorGroups q.env₁
+  -- the actual generated family and the actual environment of `streamRecsCheck`
+  let out ← match checkBlockRec ops envC p (blockNestedBit p q.kinds) q.params q.tbl.toList q.rd q.cls block with
+    | .ok out => pure out
+    | .error e => throw (IO.userError s!"checkBlockRec failed: {repr e}")
+  let envS := consBlockRecsT p 0 out envC
   let mut recs := 0
   let mut tyEq := 0
   let mut convOk := 0
+  let mut openedTested := 0
   let mut openedOk := 0
   let mut openedBad : List String := []
   let mut rules := 0
@@ -855,14 +854,14 @@ def Scratch.streamSummary (lenv : Lean.Environment) (root : Lean.Name) : IO Unit
   let mut typesCmp := 0
   let mut wholeCmp := 0
   let mut bad : List String := []
-  for (rc, c) in p.recs.zip q.rd.recCls do
+  for (rc, g) in p.recs.zip out do
     recs := recs + 1
-    let gty := (classGenRecTy g c).getD rc.cvR.type
+    let gty := g.1.type
     if rc.cvR.type == gty then
-      tyEq := tyEq + 1
-      openedOk := openedOk + 1
+      tyEq := tyEq + 1   -- SKIPPED by the checker: no opened certificate is tested
     else
       if convB envC 4096 0 rc.cvR.type gty then convOk := convOk + 1
+      openedTested := openedTested + 1
       let n := rc.mI + 1
       match openPisAtFvars n rc.cvR.type 0, openPisAtFvars n gty 0 with
       | some (sfvs, srest), some (gfvs, grest) =>
@@ -870,28 +869,26 @@ def Scratch.streamSummary (lenv : Lean.Environment) (root : Lean.Name) : IO Unit
         for j in List.range n do
           match sfvs[j]?, gfvs[j]? with
           | some a, some b =>
-            if !(a.fvarTypeD == b.fvarTypeD || streamCmpB envR j a.fvarTypeD b.fvarTypeD) then ok := false
+            if !(a.fvarTypeD == b.fvarTypeD || streamCmpB envS j a.fvarTypeD b.fvarTypeD) then ok := false
           | _, _ => ok := false
-        if !(srest == grest || streamCmpB envR n srest grest) then ok := false
+        if !(srest == grest || streamCmpB envS n srest grest) then ok := false
         if ok then openedOk := openedOk + 1
         else openedBad := openedBad ++ [s!"{rc.cvR.name}"]
       | _, _ => openedBad := openedBad ++ [s!"{rc.cvR.name} (open)"]
-    for (rule, j) in rc.rules.zipIdx do
+    for (rule, gen) in rc.rules.zip g.2.2 do
       rules := rules + 1
-      if let some x := (g.ctors.getD c [])[j]? then
-        if let some gen := classGenRule g (classRecOf q.rd.recCls cvGs) (rc.cvR.levelParams.map .param) c x then
-          if rule.rhs == gen then ruleEq := ruleEq + 1
-          else
-            match termTypeExtended envR 4096 0 rule.rhs, termTypeExtended envR 4096 0 gen with
-            | some ts, some tg =>
-              typedBoth := typedBoth + 1
-              let tc := streamCmpB envR 0 ts tg
-              let wc := streamCmpB envR 0 rule.rhs gen
-              if tc then typesCmp := typesCmp + 1
-              if wc then wholeCmp := wholeCmp + 1
-              if !(tc && wc) then bad := bad ++ [s!"{rule.ctor}: types {tc}, whole {wc}"]
-            | _, _ => bad := bad ++ [s!"{rule.ctor}: not typed"]
-  IO.println s!"## {root}: recs {recs} (type equal {tyEq}; convB(stream,gen) {convOk}); opened domains+residue {openedOk}/{recs}; rules {rules} (equal {ruleEq}; typed both {typedBoth}; types compared {typesCmp}; whole compared {wholeCmp})"
+      if rule.rhs == gen then ruleEq := ruleEq + 1   -- SKIPPED by the checker
+      else
+        match termTypeExtended envS 4096 0 rule.rhs, termTypeExtended envS 4096 0 gen with
+        | some ts, some tg =>
+          typedBoth := typedBoth + 1
+          let tc := streamCmpB envS 0 ts tg
+          let wc := streamCmpB envS 0 rule.rhs gen
+          if tc then typesCmp := typesCmp + 1
+          if wc then wholeCmp := wholeCmp + 1
+          if !(tc && wc) then bad := bad ++ [s!"{rule.ctor}: types {tc}, whole {wc}"]
+        | a, b => bad := bad ++ [s!"{rule.ctor}: not typed (stream {a.isSome}, generated {b.isSome})"]
+  IO.println s!"## {root}: recs {recs} (type equal, SKIPPED {tyEq}; unequal {recs - tyEq}: convB(stream,gen) at ctor env {convOk}); opened domains+residue tested {openedTested}, positive {openedOk}; rules {rules} (equal, SKIPPED {ruleEq}; unequal {rules - ruleEq}: typed both {typedBoth}; types compared {typesCmp}; whole compared {wholeCmp})"
   for l in (openedBad ++ bad).take 4 do IO.println s!"   {l}"
 
 open ConLeche VLean.FamilySoundness.NestedTermCertificate VLean.FamilySoundness.NestedWalkedGenerator
