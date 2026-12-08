@@ -4,23 +4,21 @@ import Proof.TermAdmission.ReservedPointMatches
 /-!
 # The positive `autoParam` role route
 
-`NestedRelaxedRoleSlots.autoParam_not_canonical` is true only at the current dispatcher, where no point
-named `autoParam` matches. The planned dispatcher authenticates `autoParam` by the positive reading
-`pointMatchesWithAutoParam` over the preceding nested declarations. This module is the route that replaces
-it; nothing here is activated and no old file changes.
+The dispatcher authenticates an `autoParam` point by the positive reading `pointMatchesWithAutoParam` over
+the preceding nested declarations (`nestedBlocks`). So the `autoParam` slot of a history is canonical, and
+this module is its role route:
 
-* `canonicalAuto`: the planned dispatcher (`canonical` with `pointMatchesWithAutoParam (nestedBlocks prior)`
-  for a point), a preview defined here only so the route is stated and proved now;
 * `AutoFacts xs Γ i`: the slot `i` is a published point of arity one valued `fun α _ => α` over a slot `s` of a
   `Lean.Syntax` with a nullary `missing` constructor in a nested block of `xs`, neither a primitive nor an
   eliminator (`RoleFacts` at `autoBody s`);
 * `autoFacts_point`: the facts of a matched `autoParam` point, from `autoParamMatches`;
   `autoFacts_publish`, `autoFacts_published`, `autoFacts_nested`: they survive every later fresh publication;
-* `auto_slots`: every `canonicalAuto` slot named `autoParam` has `AutoFacts` at the context of its history
+* `auto_slots`: every canonical slot named `autoParam` has `AutoFacts` at the context of its history
   (the role slots of the other three wrappers are those of `role_slots`);
 * `autoIdentity_of_facts`, `autoIdentity_prefix`: the inhabited `IdentityAt` of `autoParam` at the history
-  naming, from the facts, the environment agreement, the stored groups of the nested blocks
-  (`GroupStored`, the `NestedReady` callback) and the pinned name.
+  naming, from the facts, the environment agreement, the stored groups of the nested blocks of the prefix
+  (`GroupStored`, from `NestedReady` of the prefix model) and the pinned name;
+* `annotationRoles_prefix`: the annotation roles of the preceding history, all four wrappers.
 -/
 
 set_option autoImplicit false
@@ -33,13 +31,6 @@ open VLean.FamilySoundness.NestedAnnotationReadings (IdentityAt)
 open VLean.FamilySoundness.NestedSourcesBridge (GroupStored)
 open VLean.TermAdmission (historyNames scoped_slots autoParamMatches_extract)
 
-/-! ## The planned dispatcher -/
-
-def nestedBlocks (xs : List Declaration) : List PublicBlock :=
-  xs.filterMap fun d => match d with
-    | .nested p => some p
-    | _ => none
-
 theorem mem_nestedBlocks {xs : List Declaration} {p : PublicBlock} :
     p ∈ nestedBlocks xs ↔ Declaration.nested p ∈ xs := by
   unfold nestedBlocks
@@ -49,43 +40,6 @@ theorem mem_nestedBlocks {xs : List Declaration} {p : PublicBlock} :
     cases d <;> simp at e
     case nested q => rw [← e]; exact hd
   · intro h; exact List.mem_filterMap.mpr ⟨_, h, rfl⟩
-
-/-- **The planned dispatcher**: `canonical`, a point matching by `pointMatchesWithAutoParam` over the
-preceding nested declarations. -/
-def canonicalAuto : List Declaration → Reserved.History
-  | [] => fun _ => none
-  | d :: prior =>
-    let h := canonicalAuto prior
-    let matched := match d with
-      | .point p => Reserved.pointMatchesWithAutoParam (nestedBlocks prior) h p
-      | .quotient _ => true
-      | .family b => Reserved.blockMatches h b
-      | .nested _ => false
-    fun i => match d.constants.lookup i with
-      | some n => if matched then some n else none
-      | none => h i
-
-def MatchedAuto (prior : List Declaration) (h : Reserved.History) : Declaration → Bool
-  | .point p => Reserved.pointMatchesWithAutoParam (nestedBlocks prior) h p
-  | .quotient _ => true
-  | .family b => Reserved.blockMatches h b
-  | .nested _ => false
-
-theorem canonicalAuto_cons {d : Declaration} {prior : List Declaration} {i : Nat} {k : ConLeche.Name}
-    (hit : canonicalAuto (d :: prior) i = some k) :
-    (d.constants.lookup i = some k ∧ MatchedAuto prior (canonicalAuto prior) d = true) ∨
-      (d.constants.lookup i = none ∧ canonicalAuto prior i = some k) := by
-  unfold canonicalAuto at hit
-  cases hl : d.constants.lookup i with
-  | none => simp only [hl] at hit; exact Or.inr ⟨rfl, hit⟩
-  | some n =>
-    simp only [hl] at hit
-    change (if MatchedAuto prior (canonicalAuto prior) d = true then some n else none) = some k at hit
-    by_cases hm : MatchedAuto prior (canonicalAuto prior) d = true
-    · simp only [hm, ite_true] at hit
-      exact Or.inl ⟨by rw [hit], hm⟩
-    · simp only [hm, ite_false] at hit
-      cases hit
 
 /-! ## The facts of a matched `autoParam` point -/
 
@@ -141,13 +95,13 @@ theorem autoFacts_nested {xs : List Declaration} {d : Declaration} {p : PublicBl
 
 /-- **The `autoParam` slots of an admitted history.** -/
 theorem auto_slots {xs : List Declaration} {Γ : Context} (hist : Admits xs Γ) :
-    ∀ i, canonicalAuto xs i = some ConLeche.autoParamName → AutoFacts xs Γ i := by
+    ∀ i, canonical xs i = some ConLeche.autoParamName → AutoFacts xs Γ i := by
   induction hist with
-  | empty => intro i hit; simp [canonicalAuto] at hit
+  | empty => intro i hit; simp [canonical] at hit
   | @point prior before after d prev names step ih =>
     intro i hit
     cases step
-    rcases canonicalAuto_cons hit with ⟨hl, hm⟩ | ⟨hl, hold⟩
+    rcases canonical_cons hit with ⟨hl, hm⟩ | ⟨hl, hold⟩
     · simp only [Declaration.constants, List.lookup, Option.some.injEq] at hl
       have hl' : (i == d.index) = true ∧ d.name = ConLeche.autoParamName := by
         by_cases e : (i == d.index) = true
@@ -156,9 +110,9 @@ theorem auto_slots {xs : List Declaration} {Γ : Context} (hist : Admits xs Γ) 
       obtain ⟨hi, hname⟩ := hl'
       have hi' : i = d.index := beq_iff_eq.mp hi
       subst hi'
-      have hm' : Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonicalAuto prior) d = true := hm
+      have hm' : Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) d = true := hm
       rcases VLean.TermAdmission.ReservedPointMatches.cases_of_matches hm' with old | auto
-      · have := auto_not_matched (h := canonicalAuto prior) (d := d) hname
+      · have := auto_not_matched (h := canonical prior) (d := d) hname
         rw [this] at old; cases old
       · exact autoFacts_point auto
     · obtain ⟨s, f, w⟩ := ih i hold
@@ -170,7 +124,7 @@ theorem auto_slots {xs : List Declaration} {Γ : Context} (hist : Admits xs Γ) 
   | @quotient prior before after d prev names step ih =>
     intro i hit
     cases step
-    rcases canonicalAuto_cons hit with ⟨hl, hm⟩ | ⟨hl, hold⟩
+    rcases canonical_cons hit with ⟨hl, hm⟩ | ⟨hl, hold⟩
     · exfalso
       simp only [Declaration.constants, List.lookup] at hl
       by_cases e : (i == d.index) = true
@@ -186,7 +140,7 @@ theorem auto_slots {xs : List Declaration} {Γ : Context} (hist : Admits xs Γ) 
       exact autoFacts_publish (ih i hold) away
   | @family prior before after b prev fresh names authentic step ih =>
     intro i hit
-    rcases canonicalAuto_cons hit with ⟨hl, hm⟩ | ⟨hl, hold⟩
+    rcases canonical_cons hit with ⟨hl, hm⟩ | ⟨hl, hold⟩
     · exfalso
       obtain ⟨l, r, eq, -⟩ := List.lookup_eq_some_iff.mp hl
       have mem : (i, ConLeche.autoParamName) ∈ (Declaration.family b).constants := by rw [eq]; simp
@@ -205,7 +159,7 @@ theorem auto_slots {xs : List Declaration} {Γ : Context} (hist : Admits xs Γ) 
       exact autoFacts_published (ih i hold) away
   | @nested prior before after p src w prev names unprotected step ih =>
     intro i hit
-    rcases canonicalAuto_cons hit with ⟨hl, hm⟩ | ⟨hl, hold⟩
+    rcases canonical_cons hit with ⟨hl, hm⟩ | ⟨hl, hold⟩
     · exfalso
       cases hm
     · have away : ¬ VLean.TermAdmission.NestedAgreements.NewIdx p i := by
@@ -266,17 +220,17 @@ theorem autoIdentity_of_facts {source : Environment} {n : Names} {env : ConLeche
   rw [hP] at hit'
   simpa [autoBody, term, declarationNames, level] using hit'
 
-/-- **The `autoParam` identity of the preceding history**: the planned dispatcher's `autoParam` slot of the
+/-- **The `autoParam` identity of the preceding history**: the dispatcher's `autoParam` slot of the
 prefix has the inhabited identity at the history naming, from the admission of the prefix, the environment
-agreement, the stored groups of the history's nested blocks (the `NestedReady` callback) and the pinned
-name (`annotation_pinned` at the planned dispatcher). -/
+agreement, the stored groups of the nested blocks of the prefix only (the `NestedReady` callback of the
+prefix model; the witnessing `Syntax` of the slot is in `prior`) and the pinned name (`annotation_pinned`). -/
 theorem autoIdentity_prefix {xs prior : List Declaration} {Γ₀ before : Context}
     (full : Admits xs Γ₀) (suffix : prior <:+ xs) (previous : Admits prior before)
     (aux : List ConLeche.Name) {env : ConLeche.Env}
     (agree : EnvironmentAgreement before.1 (historyNames xs aux) env)
-    (stored : ∀ p, Declaration.nested p ∈ xs →
+    (stored : ∀ p, Declaration.nested p ∈ prior →
       GroupStored (historyNames xs aux) env before (SourceGroup.ofBlock p.original))
-    {i : Nat} (hit : canonicalAuto prior i = some ConLeche.autoParamName)
+    {i : Nat} (hit : canonical prior i = some ConLeche.autoParamName)
     (pinned : (historyNames xs aux).constant i = ConLeche.autoParamName) :
     IdentityAt env.find? ConLeche.autoParamName 2 := by
   obtain ⟨s, ⟨t, q, hty, hv, e1, e2⟩, p, hp, hu0, -, m, hm, hi, -, c, hc, hcn, -, hct⟩ :=
@@ -286,6 +240,29 @@ theorem autoIdentity_prefix {xs prior : List Declaration} {Γ₀ before : Contex
   have named : (historyNames xs aux).constant c.index =
       ((historyNames xs aux).constant m.former.index).str "missing" := by
     rw [hk, hf, hcn]; rfl
-  exact autoIdentity_of_facts agree hty hv ⟨e1, e2⟩ (stored p hpx) hu0 hm hi hc hct named pinned
+  exact autoIdentity_of_facts agree hty hv ⟨e1, e2⟩ (stored p hp) hu0 hm hi hc hct named pinned
+
+open VLean.FamilySoundness.NestedRelaxedAnnotationRoles (annotationRoles_of_slots annotation_pinned)
+open VLean.FamilySoundness.NestedPublicIota (AnnotationRoles)
+open VLean.Core.Families.Nested.PublicCheck (indexNames)
+
+/-- **The annotation roles of the preceding history**, from the admission of the prefix and the stored
+groups of its nested blocks: the `outParam`, `semiOutParam` and `optParam` slots are the published identities
+of the matched points (`role_slots`), the `autoParam` slots are inhabited (`autoIdentity_prefix`), and the
+names are pinned. -/
+theorem annotationRoles_prefix {xs prior : List Declaration} {Γ₀ before : Context}
+    (full : Admits xs Γ₀) (suffix : prior <:+ xs) (previous : Admits prior before)
+    (aux : List ConLeche.Name) {env : ConLeche.Env}
+    (agree : EnvironmentAgreement before.1 (historyNames xs aux) env)
+    (stored : ∀ p, Declaration.nested p ∈ prior →
+      GroupStored (historyNames xs aux) env before (SourceGroup.ofBlock p.original))
+    {r : ConLeche.Name → ConLeche.Name}
+    (hr : ∀ i, r (indexNames.constant i) = (historyNames xs aux).constant i) :
+    AnnotationRoles (Reserved.annotations (canonical prior)) r env.find? :=
+  annotationRoles_of_slots full suffix aux agree hr
+    (fun _ _ hk hrole => unarySlot_of_admits previous hk hrole)
+    (fun _ hk => parameterSlot_of_admits previous hk)
+    (fun i hk => autoIdentity_prefix full suffix previous aux agree stored hk
+      (annotation_pinned full suffix aux i _ hk (by simp)))
 
 end VLean.FamilySoundness.NestedRelaxedAutoSlots

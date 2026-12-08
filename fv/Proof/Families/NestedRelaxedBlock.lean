@@ -173,7 +173,7 @@ theorem checkDecl_of_canonical_relaxed
         Except.ok (s.env.pushDelta (blockConstants (shapeAt (HN xs base) p w.sort))
           (w.tables.map (renameTable r))) := by
   have identities := VLean.FamilySoundness.NestedRelaxedInstalledRoles.annotationRoles_installed_tables
-    cert full suffix previous seen base s r hr
+    cert full suffix previous seen base s ready r hr
   exact checkDecl_of_relaxed cert full suffix previous seen rfl base s r hr inj hanon ready identities
 
 end VLean.FamilySoundness.NestedRelaxedBlock

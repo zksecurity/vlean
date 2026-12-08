@@ -1,4 +1,5 @@
 import Proof.Families.NestedRelaxedAnnotationRoles
+import Proof.TermAdmission.ReservedPointMatches
 import Proof.Families.NestedGeneratedRecords
 import Proof.TermAdmission.NestedInstalledAgreements
 import Proof.TermAdmission.ReservedCoverage
@@ -15,8 +16,7 @@ module derives them by induction on `Admits`:
   reserved block's former and constructors are named by `familyRecord`, its recursor `former.rec` by the
   family step; a quotient member has its own name; a nested declaration is never canonical). A matched
   `outParam`, `semiOutParam` or `optParam` point has the identity value of its record
-  (`unary_decode`, `param_decode`); no `autoParam` point matches (`auto_not_matched`), so the `autoParam`
-  slot is never canonical at the current dispatcher (`autoParam_not_canonical`);
+  (`unary_decode`, `param_decode`); the `autoParam` slots are those of `NestedRelaxedAutoSlots`;
 * the facts hold at the published context of the point, and are preserved by every later step, each of which
   publishes only fresh slots (`roleFacts_publish`, `roleFacts_published`, `roleFacts_nested`).
 -/
@@ -297,24 +297,24 @@ theorem roleFacts_point {Γ : Context} {d : Point} {v : Expr} (hu : d.universes 
 
 /-! ## The canonical entries -/
 
-/-- The declaration's match, as `canonical` reads it. -/
-def Matched (h : Reserved.History) : Declaration → Bool
-  | .point p => Reserved.pointMatches h p
+/-- The declaration's match, as `canonical` reads it over the preceding declarations `prior`. -/
+def Matched (prior : List Declaration) (h : Reserved.History) : Declaration → Bool
+  | .point p => Reserved.pointMatchesWithAutoParam (nestedBlocks prior) h p
   | .quotient _ => true
   | .family b => Reserved.blockMatches h b
   | .nested _ => false
 
 theorem canonical_cons {d : Declaration} {prior : List Declaration} {i : Nat} {k : ConLeche.Name}
     (hit : canonical (d :: prior) i = some k) :
-    (d.constants.lookup i = some k ∧ Matched (canonical prior) d = true) ∨
+    (d.constants.lookup i = some k ∧ Matched prior (canonical prior) d = true) ∨
       (d.constants.lookup i = none ∧ canonical prior i = some k) := by
   unfold canonical at hit
   cases hl : d.constants.lookup i with
   | none => simp only [hl] at hit; exact Or.inr ⟨rfl, hit⟩
   | some n =>
     simp only [hl] at hit
-    change (if Matched (canonical prior) d = true then some n else none) = some k at hit
-    by_cases hm : Matched (canonical prior) d = true
+    change (if Matched prior (canonical prior) d = true then some n else none) = some k at hit
+    by_cases hm : Matched prior (canonical prior) d = true
     · simp only [hm, if_true] at hit
       exact Or.inl ⟨by rw [hit], hm⟩
     · simp only [hm, if_false] at hit
@@ -325,9 +325,10 @@ def unaryBody : Expr := .lam (.sort (.param 0)) (.bvar 0)
 def paramBody : Expr := .lam (.sort (.param 0)) (.lam (.bvar 0) (.bvar 1))
 
 /-- **The role slots of an admitted history.** Every authenticated `outParam`, `semiOutParam` or `optParam`
-index is a published identity at the history's context; no `autoParam` index is authenticated. -/
+index is a published identity at the history's context. (The `autoParam` slots are those of
+`NestedRelaxedAutoSlots.auto_slots`.) -/
 theorem role_slots {xs : List Declaration} {Γ : Context} (hist : Admits xs Γ) :
-    ∀ i k, canonical xs i = some k → k ∈ roleNames → k ≠ ConLeche.autoParamName ∧
+    ∀ i k, canonical xs i = some k → k ∈ roleNames →
       ((k = ConLeche.outParamName ∨ k = ConLeche.semiOutParamName) → RoleFacts Γ i unaryBody) ∧
       (k = ConLeche.optParamName → RoleFacts Γ i paramBody) := by
   induction hist with
@@ -344,23 +345,27 @@ theorem role_slots {xs : List Declaration} {Γ : Context} (hist : Admits xs Γ) 
       obtain ⟨hi, hname⟩ := hl'
       have hi' : i = d.index := beq_iff_eq.mp hi
       subst hi'
-      have hm' : Reserved.pointMatches (canonical prior) d = true := hm
-      have hne : k ≠ ConLeche.autoParamName := by
-        intro e
-        have := auto_not_matched (h := canonical prior) (d := d) (hname.trans e)
-        rw [this] at hm'; cases hm'
-      refine ⟨hne, fun hu => ?_, fun ho => ?_⟩
-      · obtain ⟨hun, hval⟩ := unary_decode hu hname hm'
+      have hm0 : Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) d = true := hm
+      refine ⟨fun hu => ?_, fun ho => ?_⟩
+      · have hne : d.name ≠ Reserved.autoParamName := by
+          rw [hname]; rcases hu with rfl | rfl <;> decide
+        have hm' : Reserved.pointMatches (canonical prior) d = true := by
+          rwa [VLean.TermAdmission.ReservedPointMatches.non_auto hne] at hm0
+        obtain ⟨hun, hval⟩ := unary_decode hu hname hm'
         exact roleFacts_point hun hval (hname ▸ hk)
       · subst ho
+        have hne : d.name ≠ Reserved.autoParamName := by
+          rw [hname]; decide
+        have hm' : Reserved.pointMatches (canonical prior) d = true := by
+          rwa [VLean.TermAdmission.ReservedPointMatches.non_auto hne] at hm0
         obtain ⟨hun, hval⟩ := param_decode hname hm'
         exact roleFacts_point hun hval (hname ▸ hk)
-    · obtain ⟨hne, hu, ho⟩ := ih i k hold hk
+    · obtain ⟨hu, ho⟩ := ih i k hold hk
       have away : i ≠ d.index := by
         intro e
         have := List.lookup_eq_none_iff.mp hl (d.index, d.name) (by simp [Declaration.constants])
         simp [e] at this
-      exact ⟨hne, fun h => roleFacts_publish (hu h) away, fun h => roleFacts_publish (ho h) away⟩
+      exact ⟨fun h => roleFacts_publish (hu h) away, fun h => roleFacts_publish (ho h) away⟩
   | @quotient prior before after d prev names step ih =>
     intro i k hit hk
     cases step
@@ -374,13 +379,13 @@ theorem role_slots {xs : List Declaration} {Γ : Context} (hist : Admits xs Γ) 
         cases part <;> simp [QuotientPackage.memberName, roleNames, ConLeche.outParamName,
           ConLeche.semiOutParamName, ConLeche.optParamName, ConLeche.autoParamName] at hk
       · simp [e] at hl
-    · obtain ⟨hne, hu, ho⟩ := ih i k hold hk
+    · obtain ⟨hu, ho⟩ := ih i k hold hk
       have away : i ≠ d.index := by
         intro e
         have := List.lookup_eq_none_iff.mp hl (d.index, QuotientPackage.memberName d.part)
           (by simp [Declaration.constants])
         simp [e] at this
-      exact ⟨hne, fun h => roleFacts_publish (hu h) away, fun h => roleFacts_publish (ho h) away⟩
+      exact ⟨fun h => roleFacts_publish (hu h) away, fun h => roleFacts_publish (ho h) away⟩
   | @family prior before after b prev fresh names authentic step ih =>
     intro i k hit hk
     rcases canonical_cons hit with ⟨hl, hm⟩ | ⟨hl, hold⟩
@@ -392,7 +397,7 @@ theorem role_slots {xs : List Declaration} {Γ : Context} (hist : Admits xs Γ) 
       apply this
       have : e.constant.name = k := congrArg Prod.snd hek
       rw [this]; exact hk
-    · obtain ⟨hne, hu, ho⟩ := ih i k hold hk
+    · obtain ⟨hu, ho⟩ := ih i k hold hk
       have away : ∀ e ∈ b.entries, e.constant.index ≠ i := by
         intro e he eq
         have := List.lookup_eq_none_iff.mp hl (e.constant.index, e.constant.name)
@@ -400,13 +405,13 @@ theorem role_slots {xs : List Declaration} {Γ : Context} (hist : Admits xs Γ) 
         simp [eq] at this
       have after_eq := VLean.TermAdmission.familyResult step
       subst after_eq
-      exact ⟨hne, fun h => roleFacts_published (hu h) away, fun h => roleFacts_published (ho h) away⟩
+      exact ⟨fun h => roleFacts_published (hu h) away, fun h => roleFacts_published (ho h) away⟩
   | @nested prior before after p src w prev names unprotected step ih =>
     intro i k hit hk
     rcases canonical_cons hit with ⟨hl, hm⟩ | ⟨hl, hold⟩
     · exfalso
       cases hm
-    · obtain ⟨hne, hu, ho⟩ := ih i k hold hk
+    · obtain ⟨hu, ho⟩ := ih i k hold hk
       have away : ¬ VLean.TermAdmission.NestedAgreements.NewIdx p i := by
         rintro (⟨e, he, eq⟩ | ⟨a, ha, eq⟩)
         · have := List.lookup_eq_none_iff.mp hl (e.constant.index, e.constant.name)
@@ -418,13 +423,10 @@ theorem role_slots {xs : List Declaration} {Γ : Context} (hist : Admits xs Γ) 
               List.mem_map]; exact Or.inr ⟨a.constant, ⟨a, ha, rfl⟩, rfl⟩)
           simp [eq] at this
       rw [step.publication]
-      exact ⟨hne, fun h => roleFacts_nested (hu h) away, fun h => roleFacts_nested (ho h) away⟩
+      exact ⟨fun h => roleFacts_nested (hu h) away, fun h => roleFacts_nested (ho h) away⟩
 
 
-open VLean.FamilySoundness.NestedRelaxedAnnotationRoles (UnarySlot ParameterSlot annotationRoles_of_slots)
-open VLean.FamilySoundness.NestedPublicIota (AnnotationRoles)
-open VLean.Core.Families.Nested.PublicCheck (indexNames)
-open VLean.TermAdmission (historyNames)
+open VLean.FamilySoundness.NestedRelaxedAnnotationRoles (UnarySlot ParameterSlot)
 
 theorem roleNames_of_unary {k : ConLeche.Name} (hk : k = ConLeche.outParamName ∨ k = ConLeche.semiOutParamName) :
     k ∈ roleNames := by
@@ -433,31 +435,10 @@ theorem roleNames_of_unary {k : ConLeche.Name} (hk : k = ConLeche.outParamName �
 theorem unarySlot_of_admits {xs : List Declaration} {Γ : Context} (hist : Admits xs Γ) {i : Nat}
     {k : ConLeche.Name} (hit : canonical xs i = some k)
     (hk : k = ConLeche.outParamName ∨ k = ConLeche.semiOutParamName) : UnarySlot Γ i :=
-  (role_slots hist i k hit (roleNames_of_unary hk)).2.1 hk
+  (role_slots hist i k hit (roleNames_of_unary hk)).1 hk
 
 theorem parameterSlot_of_admits {xs : List Declaration} {Γ : Context} (hist : Admits xs Γ) {i : Nat}
     (hit : canonical xs i = some ConLeche.optParamName) : ParameterSlot Γ i :=
-  (role_slots hist i _ hit (by decide)).2.2 rfl
-
-/-- **No `autoParam` index is canonical** at the current dispatcher: a matched point is one of the four
-reserved wrappers, and `autoParam`'s declaration has no record. -/
-theorem autoParam_not_canonical {xs : List Declaration} {Γ : Context} (hist : Admits xs Γ) {i : Nat} :
-    canonical xs i ≠ some ConLeche.autoParamName :=
-  fun hit => (role_slots hist i _ hit (by decide)).1 rfl
-
-/-- **The annotation roles of the preceding history**, from the admission of the prefix alone: the role
-slots are the published identities of the matched points (`role_slots`), the names are pinned, and the
-`autoParam` role is vacant. -/
-theorem annotationRoles_prefix {xs prior : List Declaration} {Γ₀ before : Context}
-    (full : Admits xs Γ₀) (suffix : prior <:+ xs) (previous : Admits prior before)
-    (aux : List ConLeche.Name) {env : ConLeche.Env}
-    (agree : EnvironmentAgreement before.1 (historyNames xs aux) env)
-    {r : ConLeche.Name → ConLeche.Name}
-    (hr : ∀ i, r (indexNames.constant i) = (historyNames xs aux).constant i) :
-    AnnotationRoles (Reserved.annotations (canonical prior)) r env.find? :=
-  annotationRoles_of_slots full suffix aux agree hr
-    (fun _ _ hk hrole => unarySlot_of_admits previous hk hrole)
-    (fun _ hk => parameterSlot_of_admits previous hk)
-    (fun _ hk => absurd hk (autoParam_not_canonical previous))
+  (role_slots hist i _ hit (by decide)).2 rfl
 
 end VLean.FamilySoundness.NestedRelaxedRoleSlots

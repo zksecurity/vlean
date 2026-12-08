@@ -1,4 +1,5 @@
 import Proof.Families.NestedRelaxedRoleSlots
+import Proof.Families.NestedRelaxedAutoSlots
 import Proof.Families.NestedRelaxedBundleAgreements
 import Proof.Families.NestedRelaxedMetadata
 import Proof.TermAdmission.NestedHistoryInstall
@@ -24,7 +25,7 @@ open VLean.Core VLean.Core.Admission VLean.Core.Families VLean.Core.Families.Nes
 open VLean.Core.Families.Nested.PublicCheck (indexNames)
 open VLean.FamilySoundness.NestedPublicShape (shapeAt)
 open VLean.FamilySoundness.NestedRelaxedBundleAgreements
-open VLean.FamilySoundness.NestedRelaxedRoleSlots (annotationRoles_prefix)
+open VLean.FamilySoundness.NestedRelaxedAutoSlots (annotationRoles_prefix)
 open VLean.FamilySoundness.NestedRelaxedAnnotationRoles (annotationRoles_keeps)
 open VLean.FamilySoundness.NestedPublicIota (AnnotationRoles)
 open VLean.FamilySoundness.NestedPublicBridge (records)
@@ -37,7 +38,7 @@ variable {V : Type _} [ConLeche.SetTheory V]
   (cert : PublicCheck.RelaxedCertificate roles annotations groups before p src w after)
   (full : Admits xs Γ₀) (suffix : prior <:+ xs) (previous : Admits prior before)
   (seen : Declaration.nested p ∈ xs) (base : ConLeche.Env) {a : Nat → List Nat → V}
-  (s : HistoryModel V prior before (HN xs base) a base)
+  (s : HistoryModel V prior before (HN xs base) a base) (ready : s.NestedReady)
 
 include cert full seen in
 /-- **The block's constants are fresh in the prefix environment.** -/
@@ -59,9 +60,9 @@ theorem keeps_installed (Q : List ConLeche.ProjTable) :
     Keeps s.env (s.env.pushDelta (ConLeche.blockConstants (shapeAt (HN xs base) p w.sort)) Q) :=
   VLean.FamilySoundness.NestedCheckedInstall.keeps_pushDelta (blockConstants_fresh cert full seen base s)
 
-include cert full suffix previous seen in
+include cert full suffix previous seen ready in
 /-- **The annotation roles of the preceding history at the installed environment**, for any installed
-projection tables. -/
+projection tables. The `autoParam` witnesses are stored in the prefix model (`NestedReady`). -/
 theorem annotationRoles_installed (r : ConLeche.Name → ConLeche.Name)
     (hr : ∀ i, r (indexNames.constant i) = (HN xs base).constant i)
     (Q : List ConLeche.ProjTable) :
@@ -69,21 +70,26 @@ theorem annotationRoles_installed (r : ConLeche.Name → ConLeche.Name)
       (s.env.pushDelta (ConLeche.blockConstants (shapeAt (HN xs base) p w.sort)) Q).find? :=
   by
   have agree := s.agreements.environment
+  have stored : ∀ q, Declaration.nested q ∈ prior →
+      VLean.FamilySoundness.NestedSourcesBridge.GroupStored (HN xs base) s.env before
+        (SourceGroup.ofBlock q.original) := fun q hq =>
+    VLean.FamilySoundness.NestedSourcesBridge.groupStored_of_history previous s ready
+      (List.mem_filterMap.mpr ⟨.nested q, hq, rfl⟩)
   have roles : AnnotationRoles (Reserved.annotations (canonical prior)) r s.env.find? :=
-    annotationRoles_prefix full suffix previous _ agree hr
+    annotationRoles_prefix full suffix previous _ agree stored hr
   have keep := keeps_installed cert full seen base s Q
   refine annotationRoles_keeps roles ?_
   intro x ci h
   exact keep x ci h
 
-include cert full suffix previous seen in
+include cert full suffix previous seen ready in
 /-- **The same at the renamed tables** of the witness. -/
 theorem annotationRoles_installed_tables (r : ConLeche.Name → ConLeche.Name)
     (hr : ∀ i, r (indexNames.constant i) = (HN xs base).constant i) :
     AnnotationRoles (Reserved.annotations (canonical prior)) r
       (s.env.pushDelta (ConLeche.blockConstants (shapeAt (HN xs base) p w.sort))
         (w.tables.map (VLean.FamilySoundness.NestedFinishRename.renameTable r))).find? :=
-  annotationRoles_installed cert full suffix previous seen base s r hr _
+  annotationRoles_installed cert full suffix previous seen base s ready r hr _
 
 end Block
 
