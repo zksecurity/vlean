@@ -300,4 +300,113 @@ theorem familyStep {G : Context} :
       obtain rfl := List.mem_singleton.mp hc
       exact ⟨rfl,rfl,by decide⟩)
 
+
+/-! The projection `LE.le` at slot 74 and the instance `instLENat` at slot 75. -/
+
+structure Slots (G : Context) : Prop where
+  data : G.2.indData 71 1 0 1 0
+  parent : G.2.ctorOf 72 71 0
+  fields : G.2.ctorData 72 1 1 0
+  universes : G.2.universeCount 71 = 1
+  former : G.1.constType 71 1 formerType 0
+  ctor : G.1.constType 72 1 ctorType 0
+
+theorem publishedSlots (G : Context) : Slots (published roles G block) :=
+  ⟨.inr ⟨member,.head _,rfl,rfl,rfl,rfl,rfl⟩,
+    .inr ⟨member,.head _,ctor,rfl,rfl,rfl⟩,.inr ⟨member,.head _,ctor,.head _,rfl,rfl,rfl⟩,rfl,
+    publishedType roles G block.entries fe (.head _),publishedType roles G block.entries ce (.tail _ (.head _))⟩
+
+theorem Slots.point {G : Context} (s : Slots G) {p : Point} (off : p.index ≠ 71) :
+    Slots (publishPoint G p) := by
+  refine ⟨s.data,s.parent,s.fields,?_,.inl s.former,.inl s.ctor⟩
+  change (if 71 = p.index then p.universes else G.2.universeCount 71) = 1
+  rw [ite_eq_right (Ne.symm off),s.universes]
+
+def projType : Expr := .pi (.sort (S u)) (.pi (.app (F u) (.bvar 0)) (.pi (.bvar 1) (.pi (.bvar 2) Pr)))
+def projValue : Expr := .lam (.sort (S u)) (.lam (.app (F u) (.bvar 0)) (.proj 71 0 (.bvar 0)))
+def projName : ConLeche.Name := key.str "le"
+def projPoint : Point := ⟨74,projName,1,projType,.definition projValue⟩
+
+def instType : Expr := .app (F .zero) N
+def instValue : Expr := apps (C .zero) [N,.const 65 []]
+def instName : ConLeche.Name := .str .anonymous "instLENat"
+def instPoint : Point := ⟨75,instName,0,instType,.definition instValue⟩
+
+private theorem typeProjection {G : Context} (s : Slots G) :
+    Core.Check G.1 G.2 (.proj 71 0 (.fvar 1 (atA u))) (fieldTy u) := by
+  have f : Core.Infer G.1 G.2 (F u) (formerAt u) :=
+    baseFull (.infer_const _ _ 0 _ _ _ rfl s.former (instF u) ⟨rfl,rfl⟩)
+  have a := appInfer (Γ := G) (x := A u) (A := .sort (S u)) (B := .sort (S u)) f
+    rfl (by decide) ⟨rfl,rfl⟩
+  refine Recursive.deriveFull (.core (.check_proj _ _ _ _ ?_ ⟨rfl,rfl⟩))
+  refine ⟨atA u,atA u,ctorType,ctorAt u,72,1,0,0,[u],[A u],[],[],s.universes.symm,by decide,
+    s.parent,IotaWitness.spine 71 [u] [A u],rfl,instC u,
+    baseFull (.check_fvar _ _ ⟨rfl,rfl⟩),.inl rfl,s.data,s.fields,s.ctor,?_,
+    rfl,formerType,0,1,S u,s.former,.inl ⟨.pi_tail_step _ _ _ _ (.pi_tail_nil _),rfl⟩⟩
+  apply ProjectionRows.Result.proj_result_data (fieldTy u) (atA u)
+  · exact ⟨_,S u,a,.inl rfl,rfl⟩
+  · exact .proj_cursor_param [] (A u) (.sort (S u)) _ _ .proj_cursor_nil (by decide)
+      (plugCorrect [A u] rfl _ 0 (by decide))
+
+
+local macro "leLamScope" : tactic => `(tactic|
+  simp [Example.agrees,Example.bind,N,A,F,atA,fieldTy,Pr,apps,Expr.lbr])
+
+private theorem projFormed {G : Context} (s : Slots G) : ∃ w, HasSort G projType w := by
+  have self := piAt (Γ := G) (d := 1) (A := atA u) (B := fieldTy u) (typeAtA s.former u) (typeField 0)
+    (by familyImaxFact) (by simp [Expr.fvb,Example.bind,A,Pr,fieldTy,atA,F]) (by simp [Expr.lbr,Example.bind,A,Pr,fieldTy,atA,F])
+    (by simp [Example.plug,Example.bind,A,Pr,fieldTy,atA,F]) (by simp [Expr.lbr,Example.bind,A,Pr,fieldTy,atA,F])
+  exact ⟨_,_,piAt (Γ := G) (d := 0) (A := .sort (S u)) (baseFull (.check_sort _ ⟨rfl,rfl⟩))
+    self (by familyImaxFact) (by simp [Expr.fvb,Example.bind,A,Pr,fieldTy,atA,F]) (by simp [Expr.lbr,Example.bind,A,Pr,fieldTy,atA,F])
+    (by simp [Example.plug,Example.bind,A,Pr,fieldTy,atA,F]) (by simp [Expr.lbr,Example.bind,A,Pr,fieldTy,atA,F]),.inl rfl⟩
+
+private theorem projChecked {G : Context} (s : Slots G) : Core.Check G.1 G.2 projValue projType := by
+  open EqualityElimination in
+  have body := lamCheck (Γ := G) (D := atA u) (d := 1) (b := .proj 71 0 (.bvar 0)) (T := fieldTy u)
+    (typeAtA s.former u) (typeProjection s) (by decide) ⟨rfl,rfl⟩ (by leLamScope) (by decide)
+  exact EqualityElimination.lamCheck (Γ := G) (D := .sort (S u)) (d := 0)
+    (b := .lam (.app (F u) (.bvar 0)) (.proj 71 0 (.bvar 0)))
+    (T := .pi (atA u) (fieldTy u))
+    (baseFull (.check_sort _ ⟨rfl,rfl⟩)) body
+    (by decide) ⟨rfl,rfl⟩ (by leLamScope) (by decide)
+
+theorem projStep {G : Context} {auth : Point → Prop} (s : Slots G) (fresh : Fresh G 74)
+    (matched : auth projPoint) : PointStep auth G projPoint (publishPoint G projPoint) := by
+  obtain ⟨w,formed⟩ := projFormed s
+  refine .admit fresh matched ⟨rfl,rfl,by decide⟩ w formed ?_ (fun _ h => nomatch h)
+  intro body h
+  obtain rfl := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by decide⟩,projType,projChecked s,.inl rfl⟩
+
+
+/-- What `instLENat` reads besides the class itself. -/
+structure InstSlots (G : Context) : Prop where
+  base : Slots G
+  nat : G.1.constType 0 0 (.sort L) 0
+  le : G.1.constType 65 0 NatLeFamily.formerType 0
+
+private theorem instFormed {G : Context} (s : InstSlots G) : ∃ w, HasSort G instType w := by
+  have n : Core.Check G.1 G.2 N (.sort L) := NatLeFamily.constAt s.nat rfl rfl rfl
+  have a : Core.Check G.1 G.2 instType (.sort (S .zero)) :=
+    appCheck (Γ := G) (A := .sort (S .zero)) (B := .sort (S .zero)) (typeF s.base.former .zero) n rfl
+      (by decide) ⟨rfl,rfl⟩
+  exact ⟨_,_,a,.inl rfl⟩
+
+private theorem instChecked {G : Context} (s : InstSlots G) : Core.Check G.1 G.2 instValue instType := by
+  have n : Core.Check G.1 G.2 N (.sort L) := NatLeFamily.constAt s.nat rfl rfl rfl
+  have c : Core.Check G.1 G.2 (C .zero) (ctorAt .zero) :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.base.ctor (instC .zero) ⟨rfl,rfl⟩)
+  have f := appCheck (Γ := G) (A := .sort (S .zero))
+    (B := .pi (.pi (.bvar 0) (.pi (.bvar 1) Pr)) (.app (F .zero) (.bvar 1))) c n rfl (by decide) ⟨rfl,rfl⟩
+  exact appCheck (Γ := G) (A := .pi N (.pi N Pr)) (B := .app (F .zero) N) f
+    (NatLeFamily.constAt s.le rfl rfl rfl) rfl (by decide) ⟨rfl,rfl⟩
+
+theorem instStep {G : Context} {auth : Point → Prop} (s : InstSlots G) (fresh : Fresh G 75)
+    (matched : auth instPoint) : PointStep auth G instPoint (publishPoint G instPoint) := by
+  obtain ⟨w,formed⟩ := instFormed s
+  refine .admit fresh matched ⟨rfl,rfl,by decide⟩ w formed ?_ (fun _ h => nomatch h)
+  intro body h
+  obtain rfl := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by decide⟩,instType,instChecked s,.inl rfl⟩
+
 end VLean.TermAdmission.NatWitnessLE
