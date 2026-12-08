@@ -206,4 +206,29 @@ theorem typeDite {G : Context} (s : Slots G) : Core.Check G.1 G.2 diteF N := by
   have hit := appCheck (Γ := G) (A := _) (B := _) h (typeYes s) (by decide) (by decide) ⟨by decide,by decide⟩
   exact appCheck (Γ := G) (A := _) (B := N) hit noTyped (by decide) (by decide) ⟨by decide,by decide⟩
 
+private theorem lamBind {G : Context} {d : Nat} {D e T : Expr} {k : Level}
+    (dom : Core.Check G.1 G.2 D (.sort k)) (val : Core.Check G.1 G.2 e T)
+    (fresh : (Expr.lam D (Example.bind d 0 e)).fvb ≤ d)
+    (closed : closedPair (.lam D (Example.bind d 0 e)) (.pi D (Example.bind d 0 T)))
+    (scope : agrees d D T) (small : (Example.bind d 0 T).fvb ≤ d)
+    (opened : plug [.fvar d D] 0 (Example.bind d 0 e) = e) :
+    Core.Check G.1 G.2 (.lam D (Example.bind d 0 e)) (.pi D (Example.bind d 0 T)) :=
+  lamCheck (b := Example.bind d 0 e) dom (by rw [opened]; exact val) fresh closed scope small
+
+def altE : Expr :=
+  .lam N (Example.bind 6 0 (.lam (ltApp zv (.app S nv)) (Example.bind 7 0 (.lam (bl (.app S nv))
+    (Example.bind 8 0 diteF)))))
+def altTy : Expr := .pi N (.pi (ltApp zv (.app S (.bvar 0))) (.pi (bl (.app S (.bvar 1))) N))
+
+theorem typeAlt {G : Context} (s : Slots G) : Core.Check G.1 G.2 altE altTy := by
+  have sn := appCheck (Γ := G) (B := N) (checkS s.fuel.nat) (typeNat G 6) rfl (by decide) ⟨rfl,rfl⟩
+  have l8 := lamBind (G := G) (d := 8) (D := bl (.app S nv)) (e := diteF) (T := N) (typeBl s sn rfl) (typeDite s)
+    (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
+  have l7 := lamBind (G := G) (d := 7) (D := ltApp zv (.app S nv)) (e := .lam (bl (.app S nv)) (Example.bind 8 0 diteF))
+    (T := .pi (bl (.app S nv)) N) (NatDec.typeLt s.fuel.order (typeNat G 4) sn rfl rfl) l8
+    (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
+  exact lamBind (G := G) (d := 6) (D := N) (e := .lam (ltApp zv (.app S nv)) (Example.bind 7 0 (.lam (bl (.app S nv)) (Example.bind 8 0 diteF))))
+    (T := .pi (ltApp zv (.app S nv)) (.pi (bl (.app S nv)) N)) (checkN s.fuel.nat) l7
+    (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,N,S,hyv,xv,bv,zv,hv,nv,hpv,bwv,h1v,yv,bl,mot,ltApp,leApp,NatDivPoint.positive,zeroTerm,apps,NatDivGo.below,NatDivGo.motive,NatDivGo.result,NatWitnessOfNat.numeral]) (by decide) rfl
+
 end VLean.TermAdmission.NatDivHelper
