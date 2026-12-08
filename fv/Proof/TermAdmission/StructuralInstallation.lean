@@ -51,9 +51,7 @@ theorem structureCasesAt {xs prior final Γ Δ b base replayKeys}
   intro e he
   have mem : (e.constant.index,e.constant.name) ∈ (Core.Admission.Declaration.family b).constants :=
     List.mem_map_of_mem he
-  have live : (e.constant.index,e.constant.name) ∈ historyEntries (.family b :: prior) :=
-    List.mem_append_left _ mem
-  rcases historyNameCases hist suffix live base with ⟨key,hit,keep,_⟩ | off
+  rcases historyNameCases hist suffix mem (by intro _ eq; cases eq) base with ⟨key,hit,keep,_⟩ | off
   · have nd : ((Core.Admission.Declaration.family b).constants.map Prod.fst).Nodup := by
       simp only [Core.Admission.Declaration.constants,List.map_map,Function.comp_def]
       cases step <;> assumption
