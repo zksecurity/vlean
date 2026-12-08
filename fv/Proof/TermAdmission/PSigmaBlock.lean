@@ -379,4 +379,17 @@ theorem familyStep : FamilyStep roles ann base block (published roles base block
       obtain rfl := List.mem_singleton.mp hc
       exact ⟨rfl,rfl,by decide⟩)
 
+/-- The block's former and constructor agree with the reserved PSigma identity. The block mentions no
+external constant, so any history gives the same answer. -/
+theorem matched (h : Reserved.History) : Reserved.blockMatches h block = true := by
+  have : ∀ h' : Reserved.History, Reserved.blockMatches h' block = Reserved.blockMatches (fun _ => none) block := by
+    intro h'; rfl
+  rw [this]; decide
+
+theorem unprotected : ∀ e ∈ block.entries, e.constant.name ∉ Reserved.protectedNames := by
+  intro e he
+  change e ∈ [fe,ce,re] at he
+  simp only [List.mem_cons,List.mem_nil_iff,or_false] at he
+  rcases he with rfl | rfl | rfl <;> decide
+
 end VLean.TermAdmission.PSigmaBlock
