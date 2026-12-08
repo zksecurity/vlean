@@ -529,6 +529,8 @@ def fullPilot (lenv : Lean.Environment) (root : Lean.Name) : IO Unit := do
   IO.eprintln s!"  source input (declaration fold): declarations {fi.hist.length}; entries {entries.length}; groups {groups.length}; facts {allFacts.length}"
   IO.eprintln s!"  authentication: protected points {fi.authPoints.1}/{fi.authPoints.2}; protected families {fi.authFamilies.1}/{fi.authFamilies.2}; autoParam helper {fi.authAutoParam.1}/{fi.authAutoParam.2}; failed authentication is reported, not admitted: {fi.unhandled}; prefix Admits (term typing) PENDING"
   (← IO.getStderr).flush
+  unless fi.unhandled.isEmpty do
+    throw (IO.userError s!"prerequisite protected-record authentication failed: {fi.unhandled}")
   unless undecodable.isEmpty do throw (IO.userError s!"undecodable {undecodable.take 3}")
   let some src := sourceSnapshot allFacts groups entries
     | throw (IO.userError "source snapshot rejected")
