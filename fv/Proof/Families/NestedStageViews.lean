@@ -1,4 +1,4 @@
-import Spec.Rules.Families.NestedPublicCertificate
+import Proof.Legacy.NestedPublicCertificate
 import Proof.Families.NestedSourcesBridge
 
 /-!

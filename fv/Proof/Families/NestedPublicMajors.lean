@@ -1,5 +1,5 @@
 import Proof.Families.NestedCheckedInstall
-import Spec.Rules.Families.NestedMajors
+import Proof.Legacy.NestedMajors
 
 set_option autoImplicit false
 namespace VLean.FamilySoundness.NestedPublicMajors

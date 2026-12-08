@@ -1,5 +1,5 @@
-import Spec.Rules.Families.NestedReadings
-import Spec.Rules.Families.NestedMajors
+import Proof.Legacy.NestedReadings
+import Proof.Legacy.NestedMajors
 import Proof.Families.NestedRoseData
 
 set_option autoImplicit false

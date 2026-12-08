@@ -1,4 +1,4 @@
-import Spec.Rules.Families.NestedPublicCertificate
+import Proof.Legacy.NestedPublicCertificate
 import Proof.TermAdmission.NestedPublication
 import Proof.Families.NestedPublicMajors
 import Proof.Families.NestedSyntacticReadings

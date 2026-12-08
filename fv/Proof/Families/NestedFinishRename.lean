@@ -1,6 +1,6 @@
 import Proof.Families.NestedPublicClassesRename
 import Proof.Families.NestedLiteralFinish
-import Spec.Rules.Families.NestedPublicCertificate
+import Proof.Legacy.NestedPublicCertificate
 
 /-!
 # The final public guards, transported to the actual naming and environment

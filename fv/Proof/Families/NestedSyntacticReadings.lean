@@ -1,5 +1,5 @@
 import Proof.Families.NestedCheckedInstall
-import Spec.Rules.Families.NestedReadings
+import Proof.Legacy.NestedReadings
 
 set_option autoImplicit false
 namespace VLean.FamilySoundness.NestedSyntacticReadings

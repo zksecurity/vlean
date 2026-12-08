@@ -1,6 +1,6 @@
 import Proof.Families.NestedPublicHeads
 import Proof.Families.NestedPublicRowsRename
-import Spec.Rules.Families.NestedPublicCertificate
+import Proof.Legacy.NestedPublicCertificate
 import Proof.Families.NestedCheckedInstall
 import Proof.Families.NestedSourceEnv
 
