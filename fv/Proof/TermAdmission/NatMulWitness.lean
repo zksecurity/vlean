@@ -110,17 +110,23 @@ private theorem recFactsOfNat (h : RecFacts addContext) : RecFacts ofNatContext 
 private theorem belowFactsOfNat (h : BelowFacts addContext) : BelowFacts ofNatContext :=
   ⟨.inl h.declared,h.value,h.plain,h.noElim⟩
 
-private theorem belowAtMatch : NatAddHelper.BelowSuccAt mulMatchContext := by
-  have a := (matchRecFacts.point goPoint (by decide) (by decide)).point NatAddBrecOn.point (by decide) (by decide)
+theorem matchRecFacts : RecFacts mulMatchContext := by
+  have a := (NatAddWitness.matchRecFacts.point goPoint (by decide) (by decide)).point NatAddBrecOn.point
+    (by decide) (by decide)
   have b := a.point NatAddHelper.point (by decide) (by decide)
   have c := recFactsOfNat (b.point NatAddPoint.addPoint (by decide) (by decide))
   have p := c.point NatWitnessOfNat.projPoint (by decide) (by decide)
   have i := p.point NatWitnessOfNat.instPoint (by decide) (by decide)
-  have m := i.point NatMulMatch.point (by decide) (by decide)
-  have x := (matchBelowFacts.point goPoint (by decide)).point NatAddBrecOn.point (by decide)
+  exact i.point NatMulMatch.point (by decide) (by decide)
+
+theorem matchBelowFacts : BelowFacts mulMatchContext := by
+  have x := (NatAddWitness.matchBelowFacts.point goPoint (by decide)).point NatAddBrecOn.point (by decide)
   have y := belowFactsOfNat ((x.point NatAddHelper.point (by decide)).point NatAddPoint.addPoint (by decide))
   have q := (y.point NatWitnessOfNat.projPoint (by decide)).point NatWitnessOfNat.instPoint (by decide)
-  exact helperBelowSucc m (q.point NatMulMatch.point (by decide))
+  exact q.point NatMulMatch.point (by decide)
+
+private theorem belowAtMatch : NatAddHelper.BelowSuccAt mulMatchContext :=
+  helperBelowSucc matchRecFacts matchBelowFacts
 
 theorem reachesHelper : Admits mulHelperPrior mulHelperContext :=
   .point reachesMatch (freshName (by decide))
@@ -143,6 +149,25 @@ theorem reachesMul : Admits mulPrior mulContext := by
     exact ⟨⟨rfl,rfl,by decide⟩,_,mulBody,.inl rfl⟩
   · intro _ h
     cases h
+
+theorem mulRecFacts : RecFacts mulContext :=
+  (matchRecFacts.point NatMulHelper.point (by decide) (by decide)).point mulPoint (by decide) (by decide)
+
+theorem mulBelowFacts : BelowFacts mulContext :=
+  (matchBelowFacts.point NatMulHelper.point (by decide)).point mulPoint (by decide)
+
+theorem keepAddType {i n : Nat} {t : Expr} {q : Nat}
+    (h : addContext.1.constType i n t q) : mulContext.1.constType i n t q :=
+  .inl (.inl (.inl (.inl (.inl (.inl h)))))
+
+theorem keepBrecType {i n : Nat} {t : Expr} {q : Nat}
+    (h : brecContext.1.constType i n t q) : mulContext.1.constType i n t q :=
+  .inl (.inl (keepsType h))
+
+theorem mulNumeralSlots : NatWitnessOfNat.NumeralSlots mulContext :=
+  ⟨((instSlots.point (by decide)).point (by decide)).point (by decide),
+    .inl (.inl (.inl numeralSlots.projTypeAt)),.inl (.inl (.inl numeralSlots.instTypeAt)),
+    .inl (.inl (.inl numeralSlots.projValueAt)),.inl (.inl (.inl numeralSlots.instValueAt)),rfl,rfl,rfl,rfl⟩
 
 theorem mulCanonical : canonical mulPrior 35 = some ConLeche.natMulName := by decide
 

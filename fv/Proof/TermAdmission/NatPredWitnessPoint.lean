@@ -38,10 +38,10 @@ local macro "levelsAtOne" : tactic => `(tactic|
   | apply LInstLS.linstls_param
   | apply LInstLS.linstls_max <;> first | rfl | decide | skip)
 
-private def matchAt : Expr :=
+def matchAt : Expr :=
   .pi (.pi N (.sort L)) (.pi N (.pi NatPredMatch.h1T (.pi NatPredMatch.h2T (.app (.bvar 3) (.bvar 2)))))
 
-private theorem matchLevels : LInstS matchType [L] matchAt := by
+theorem matchLevels : LInstS matchType [L] matchAt := by
   unfold matchAt matchType NatAddWitnessCases.mTy NatPredMatch.h1T NatPredMatch.h2T NatBeqMatch.Un
     NatPredMatch.zeroNum NatWitnessOfNat.numeral
   levelsAtOne
@@ -49,7 +49,7 @@ private theorem matchLevels : LInstS matchType [L] matchAt := by
 private def h1E : Expr := .pi Un (.app constMotive zeroNum)
 private def h2E : Expr := .pi N (.app constMotive (.app S (.bvar 0)))
 
-private theorem betaFrom {G : Context} {k : Expr} (cl : k.lbr = 0) :
+theorem betaFrom {G : Context} {k : Expr} (cl : k.lbr = 0) :
     Core.DefEq G.1 G.2 (.app constMotive k) N true := by
   have step : Core.Red G.1 G.2 (.app constMotive k) N :=
     Recursive.beta (s := G.1) (ds := G.2) (a := N) (b := N) cl (by decide)
@@ -59,7 +59,7 @@ private theorem betaFrom {G : Context} {k : Expr} (cl : k.lbr = 0) :
     (fun h => nomatch h) (fun h => nomatch h)
     ⟨by simp [Expr.lbr,constMotive,N,cl],rfl,.inr rfl⟩)
 
-private theorem betaN {G : Context} {k : Expr} (cl : k.lbr = 0) :
+theorem betaN {G : Context} {k : Expr} (cl : k.lbr = 0) :
     Core.DefEq G.1 G.2 N (.app constMotive k) true :=
   baseFull (.defeq_symm _ _ true true (betaFrom cl) ⟨rfl,by simp [Expr.lbr,constMotive,N,cl],.inr rfl⟩)
 

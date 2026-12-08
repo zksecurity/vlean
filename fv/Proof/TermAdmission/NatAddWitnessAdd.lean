@@ -27,7 +27,7 @@ def binaryBrecValue (f : Nat) : Expr := .lam N (.lam N
 def addValue : Expr := binaryBrecValue 15
 def addPoint : Point := ⟨16,ConLeche.natAddName,0,addType,.definition addValue⟩
 
-private theorem brecLevels : LInstS NatAddBrecOn.brecType [L] brecTypeAt := by
+theorem brecLevels : LInstS NatAddBrecOn.brecType [L] brecTypeAt := by
   unfold NatAddBrecOn.brecType NatAddBrecOn.stepType NatAddBrecOn.below
     NatAddBelow.motiveTy brecTypeAt
   repeat' first
