@@ -760,6 +760,18 @@ premise `hpriv`. A constructor-data lookup is positive only
 (`ctorData_of_admits`). Over the constructed context `Fact.context F` both
 are exact and finite (`blockFresh_context`, `ctorData_context`).
 
+`NumericFoldAll42.txt` reruns the leaf, walk and row gates on the folded view
+with the literal basis taken only from validated `natEntryB`/`stringEntryB`.
+All 42 blocks pass except where a string literal occurs: `String` is never
+authentic under the current `Reserved` (its identity names `ByteArray` and
+`UInt32`, which have no records), so `StringEntry` is absent and a literal
+string cannot be typed. This costs `Lean.Parser.Tactic.MRefinePat` and
+`MCasesPat` 7 constructor types, 4 stream recursor types and 15 stream rule
+right-hand sides (253/260, 174/178, 424/439 overall); the former types
+(57/57), field normalizations (519/519), generated-versus-stream comparisons
+and all 445 recorded rows still pass. The name-based pilot reached 260/260
+only by pinning `String` by name.
+
 The earlier name-derived pilot (`NumericSourceAll42.txt`) assumed the facts as
 `Holds before F`; the fold replaces it, and its facts used the slot as provider.
 
