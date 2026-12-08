@@ -72,4 +72,32 @@ private theorem aliasValueLevels : LInstS (valueAt u) [Su] (valueAt Su) := by
   | apply LInstS.linsts_const <;> try rfl
   | apply LInstLS.linstls_param
 
+def aα : Expr := NatWitnessBEq.A u
+def dα : Expr := .app (.const 131 [Su]) aα
+def instL : Expr := .fvar 1 dα
+def aL : Expr := .fvar 2 aα
+def bL : Expr := .fvar 3 aα
+def decA (e : Expr) : Expr := .app (.const 162 []) e
+def eqS (a b : Expr) : Expr := NatModuloNamedPattern.eq Su aα a b
+
+section Typing
+variable {G : Context}
+
+theorem typeAlias (s : InstSlots G) : Core.Check G.1 G.2 (.const 131 [Su]) (typeAt Su) :=
+  baseFull (.check_const _ _ 0 _ _ _ rfl s.alias aliasTypeLevels ⟨rfl,rfl⟩)
+
+theorem typeDα (s : InstSlots G) : Core.Check G.1 G.2 dα (.sort (.max Natural.L Su)) :=
+  appCheck (Γ := G) (A := .sort Su) (B := .sort (.max Natural.L Su)) (typeAlias s) (NatWitnessBEq.localA u) rfl
+    (by decide) ⟨rfl,rfl⟩
+
+theorem aliasRed (s : InstSlots G) :
+    Core.Red G.1 G.2 dα (.pi aα (.pi aα (decA (eqS (.bvar 1) (.bvar 0))))) := by
+  have d : Core.Red G.1 G.2 (.const 131 [Su]) (valueAt Su) :=
+    baseFull (.red_delta 131 1 0 [Su] (valueAt u) (typeAt u) (valueAt Su) rfl s.aliasPlain s.aliasNoElim
+      s.aliasValue s.alias aliasValueLevels ⟨rfl,rfl⟩)
+  have f : Core.Red G.1 G.2 dα (.app (valueAt Su) aα) := baseFull (.red_app _ _ _ d ⟨rfl,rfl⟩)
+  exact NatAddGo.redTrans f (Recursive.betaStepRow rfl ⟨rfl,rfl⟩) ⟨rfl,rfl⟩
+
+end Typing
+
 end VLean.TermAdmission.NatWitnessBEqOps
