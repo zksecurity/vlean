@@ -42,7 +42,7 @@ inductive ParamsApartAt (source : Environment) (stage : Context) (ps : List ConL
 def KeyApartAt (source : Environment) (stage : Context) (ps : List ConLeche.Name)
     (view : ConLeche.Env) (p : ConLeche.BlockShape) (formerTys : List ConLeche.Expr)
     (M : ConLeche.TargetMajor) (us : List ConLeche.Level) (ds : List ConLeche.Expr) : Prop :=
-  (ConLeche.Level.isEquivList M.lvls us == some true) = false ∨
+  ConLeche.Level.isEquivList M.lvls us = some false ∨
     (ConLeche.Level.isEquivList M.lvls us = some true ∧
       ParamsApartAt source stage ps view
         (ConLeche.targetAbs p.memberNames (p.lps.map .param)

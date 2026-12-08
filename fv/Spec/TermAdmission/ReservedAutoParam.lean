@@ -5,7 +5,7 @@ at one universe, with `Lean.Syntax` itself identified by its block address). The
 checks a weaker, purely declared reading of that identity:
 
 * the point is named `autoParam`, at one universe, typed
-  `(α : Sort 0) → (s : Syntax) → Sort 0` for a slot `s` and valued `fun α _ => α` with the same `s`;
+  `(α : Sort u) → (s : Syntax) → Sort u` for a slot `s` and valued `fun α _ => α` with the same `s`;
 * `s` is the former of a member of some PRIOR nested public block of zero universes and zero
   parameters, named `Lean.Syntax`, one of whose constructors is that former's name suffixed `missing`
   with type `const s []` and no fields.
