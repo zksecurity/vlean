@@ -185,6 +185,15 @@ theorem rootCertB_of (gas m : Nat) (nsel : List (ConLeche.ConstantVal × Nat) �
   simp only [NestedPublicRootProducer.rootCertB, h1, h2]
   simp only [h3, and_self, ↓reduceIte, h4, h5]
 
+theorem collect_nil {α : Type} (f : α → Option (List NestCtorNf)) :
+    NestedPublicRootProducer.collect f [] = some [] := by
+  simp [NestedPublicRootProducer.collect]
+
+theorem collect_cons {α : Type} (f : α → Option (List NestCtorNf)) (a : α) (l : List α)
+    (r1 r2 : List NestCtorNf) (h1 : f a = some r1) (h2 : NestedPublicRootProducer.collect f l = some r2) :
+    NestedPublicRootProducer.collect f (a :: l) = some (r1 ++ r2) := by
+  simp [NestedPublicRootProducer.collect, h1, h2]
+
 theorem seedB_of (gas n : Nat) (s : ConLeche.NestKey × Nat) (q : Nat × ConLeche.Expr)
     (grp : List (ConLeche.Name × ConLeche.Expr)) (rows : List NestCtorNf)
     (h1 : instLitOf C.ctx (C.ctx.hiAt 0) s.1 = some q)
