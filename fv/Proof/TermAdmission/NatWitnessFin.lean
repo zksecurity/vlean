@@ -299,4 +299,92 @@ def names : Reserved.History := fun i =>
 
 theorem blockIdentity : Reserved.blockMatches names block = true := by decide
 
+
+/-! The projection `Fin.val` at slot 292. -/
+
+structure Slots (G : Context) : Prop where
+  nat : G.1.constType 0 0 (.sort one) 0
+  data : G.2.indData 289 1 0 1 0
+  parent : G.2.ctorOf 290 289 0
+  fields : G.2.ctorData 290 1 2 0
+  universes : G.2.universeCount 289 = 0
+  former : G.1.constType 289 0 formerType 0
+  ctor : G.1.constType 290 0 ctorType 0
+
+theorem publishedSlots (G : Context) (hn : G.1.constType 0 0 (.sort one) 0) : Slots (published roles G block) :=
+  ⟨.inl hn,.inr ⟨member,.head _,rfl,rfl,rfl,rfl,rfl⟩,
+    .inr ⟨member,.head _,ctor,rfl,rfl,rfl⟩,.inr ⟨member,.head _,ctor,.head _,rfl,rfl,rfl⟩,rfl,
+    publishedType roles G block.entries fe (.head _),publishedType roles G block.entries ce (.tail _ (.head _))⟩
+
+theorem Slots.point (s : Slots G) {p : Point} (off : p.index ≠ 289) : Slots (publishPoint G p) := by
+  refine ⟨.inl s.nat,s.data,s.parent,s.fields,?_,.inl s.former,.inl s.ctor⟩
+  change (if 289 = p.index then p.universes else G.2.universeCount 289) = 0
+  rw [ite_eq_right (Ne.symm off),s.universes]
+
+def projType : Expr := .pi N (.pi (.app F (.bvar 0)) N)
+def projValue : Expr := .lam N (.lam (.app F (.bvar 0)) (.proj 289 0 (.bvar 0)))
+def projName : ConLeche.Name := name.str "val"
+def projPoint : Point := ⟨292,projName,0,projType,.definition projValue⟩
+
+theorem typeAtN (s : Slots G) : Core.Check G.1 G.2 atN (.sort one) :=
+  appCheck (Γ := G) (A := N) (B := .sort one) (constAt s.former rfl rfl rfl) typeN0 rfl (by decide) ⟨rfl,rfl⟩
+
+theorem typeProjection (s : Slots G) : Core.Check G.1 G.2 (.proj 289 0 (.fvar 1 atN)) N := by
+  have f : Core.Infer G.1 G.2 F formerType :=
+    baseFull (.infer_const _ _ 0 _ _ _ rfl s.former (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)
+  have a := appInfer (Γ := G) (x := n0) (A := N) (B := .sort one) f rfl (by decide) ⟨rfl,rfl⟩
+  refine Recursive.deriveFull (.core (.check_proj _ _ _ _ ?_ ⟨rfl,rfl⟩))
+  refine ⟨atN,atN,ctorType,ctorType,290,2,0,0,[],[n0],[],[],s.universes.symm,by decide,
+    s.parent,IotaWitness.spine 289 [] [n0],rfl,.linsts_skip _ _ rfl rfl,
+    baseFull (.check_fvar _ _ ⟨rfl,rfl⟩),.inl rfl,s.data,s.fields,s.ctor,?_,
+    rfl,formerType,0,1,one,s.former,.inl ⟨.pi_tail_step _ _ _ _ (.pi_tail_nil _),rfl⟩⟩
+  apply ProjectionRows.Result.proj_result_data N (.pi (ltApp (.bvar 0) n0) atN)
+  · exact ⟨_,one,a,.inl rfl,rfl⟩
+  · exact .proj_cursor_param [] n0 N (.pi N (.pi (ltApp (.bvar 0) (.bvar 1)) (.app F (.bvar 2))))
+      (.pi N (.pi (ltApp (.bvar 0) n0) atN)) .proj_cursor_nil (show ([] : List Expr).length < 1 from Nat.one_pos)
+      (plugCorrect [n0] rfl (.pi N (.pi (ltApp (.bvar 0) (.bvar 1)) (.app F (.bvar 2)))) 0 (by decide))
+
+local macro "finLamScope" : tactic => `(tactic|
+  simp [Example.agrees,Example.bind,N,n0,F,atN,apps,Expr.lbr])
+
+theorem projFormed (s : Slots G) : ∃ w, HasSort G projType w := by
+  have self := piAt (Γ := G) (d := 1) (A := atN) (B := N) (k := one) (typeAtN s) (constAt s.nat rfl rfl rfl)
+    (.limax_same _) (by simp [Expr.fvb,Example.bind,n0,N,atN,F]) (by simp [Expr.lbr,Example.bind,n0,N,atN,F])
+    (by simp [Example.plug,Example.bind,n0,N,atN,F]) (by simp [Expr.lbr,Example.bind,n0,N,atN,F])
+  exact ⟨_,_,piAt (Γ := G) (d := 0) (A := N) (k := one) (constAt s.nat rfl rfl rfl)
+    self (.limax_same _) (by simp [Expr.fvb,Example.bind,n0,N,atN,F]) (by simp [Expr.lbr,Example.bind,n0,N,atN,F])
+    (by simp [Example.plug,Example.bind,n0,N,atN,F]) (by simp [Expr.lbr,Example.bind,n0,N,atN,F]),.inl rfl⟩
+
+
+theorem projChecked (s : Slots G) : Core.Check G.1 G.2 projValue projType := by
+  open EqualityElimination in
+  have body := lamCheck (Γ := G) (D := atN) (d := 1) (b := .proj 289 0 (.bvar 0)) (T := N)
+    (typeAtN s) (typeProjection s) (by decide) ⟨rfl,rfl⟩ (by finLamScope) (by decide)
+  exact EqualityElimination.lamCheck (Γ := G) (D := N) (d := 0)
+    (b := .lam (.app F (.bvar 0)) (.proj 289 0 (.bvar 0)))
+    (T := .pi atN N)
+    (constAt s.nat rfl rfl rfl) body
+    (by decide) ⟨rfl,rfl⟩ (by finLamScope) (by decide)
+
+theorem projStep {auth : Point → Prop} (s : Slots G) (fresh : Fresh G 292)
+    (matched : auth projPoint) : PointStep auth G projPoint (publishPoint G projPoint) := by
+  obtain ⟨w,formed⟩ := projFormed s
+  refine .admit fresh matched ⟨rfl,rfl,by decide⟩ w formed ?_ (fun _ h => nomatch h)
+  intro body h
+  obtain rfl := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by decide⟩,projType,projChecked s,.inl rfl⟩
+
+/-- The reserved identity of the block and of the projection, with the Nat slot named. -/
+def reference : Reserved.History := fun i =>
+  if i = 0 then some (.str .anonymous "Nat") else if i = 289 then some name
+  else if i = 290 then some (name.str "mk") else none
+
+theorem projMatched : Reserved.pointMatches reference projPoint = true := by decide
+
+theorem unprotected : ∀ e ∈ block.entries, e.constant.name ∉ Reserved.protectedNames := by
+  intro e he
+  change e ∈ [fe,ce,re] at he
+  simp only [List.mem_cons,List.mem_nil_iff,or_false] at he
+  rcases he with rfl | rfl | rfl <;> decide
+
 end VLean.TermAdmission.NatWitnessFin
