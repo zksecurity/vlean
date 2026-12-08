@@ -4,7 +4,8 @@
   "theorem_names": [
     "VLean.TermAdmission.soundnessStrings",
     "VLean.TermAdmission.soundnessStringsStandard",
-    "VLean.TermAdmission.reservedCharWitness"
+    "VLean.TermAdmission.reservedCharWitness",
+    "VLean.TermAdmission.reservedStringLiteralWitness"
   ],
   "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
 }

@@ -22,9 +22,11 @@ fv/GenerateCertificatePrelude.lean selects the checked reference stream.
 fv/verify.py regenerates both data files byte for byte before running
 the acceptance check.
 
-The character witness uses neither acceptance premise. Exact typed
-object-language axioms supply proofs for dependency theorems whose pins
-bind only their types. The witness does not claim standard axioms or a model.
+The character and string witnesses use neither acceptance premise. The
+string witness checks, infers, expands and compares the Unicode literal λ
+in an admitted history. Exact typed object-language axioms supply proofs
+for dependency theorems whose pins bind only their types. The witnesses
+do not claim standard axioms or a model.
 -/
 import Spec.StringCertificate.Accepted
 import Spec.StringCertificate.Coverage
@@ -55,5 +57,20 @@ theorem reservedCharWitness :
       Γ.1.stringAddress m.former.index = some .charType ∧
       Γ.1.stringAddress p.index = some .charOfNat ∧
       (∀ d ∈ h.declarations, StringCovered d) := by sorry
+
+theorem reservedStringLiteralWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block)
+      (m : Families.Member) (p : Point) (expanded : Expr),
+      Declaration.family b ∈ h.declarations ∧ Declaration.point p ∈ h.declarations ∧
+      b.members = [m] ∧ m.former.name = ConLeche.stringName ∧ p.name = ConLeche.stringOfListName ∧
+      canonical h.declarations m.former.index = some ConLeche.stringName ∧
+      canonical h.declarations p.index = some ConLeche.stringOfListName ∧
+      Γ.1.stringAddress m.former.index = some .stringType ∧
+      Γ.1.stringAddress p.index = some .ofList ∧
+      (∀ d ∈ h.declarations, StringCovered d) ∧ ¬ ArithmeticCovered (.point p) ∧
+      Core.Check Γ.1 Γ.2 (.strLit "λ") (.const m.former.index []) ∧
+      Core.Infer Γ.1 Γ.2 (.strLit "λ") (.const m.former.index []) ∧
+      Core.Recursive.StringExpansion (Core.Recursive.Full Γ.1 Γ.2) "λ" expanded ∧
+      Core.DefEq Γ.1 Γ.2 (.strLit "λ") expanded true := by sorry
 
 end VLean.TermAdmission

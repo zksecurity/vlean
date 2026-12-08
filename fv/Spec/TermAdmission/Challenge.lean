@@ -44,8 +44,8 @@ their literal result rows and primitive delta fallbacks. The other seven
 certificate-backed Nat definitions and the protected String and Char
 declarations are outside this statement. The separate arithmetic and
 string certificate challenges cover those cases under their explicit
-acceptance hypotheses. Full admitted-history witnesses for those
-extensions are not included here. Neither extends coverage to autoParam.
+acceptance hypotheses and witness their admitted operations. Neither
+extends coverage to autoParam.
 Core rule soundness is proof-internal.
 
 familyWitness reaches a block from empty and reads both equations.
