@@ -2,6 +2,7 @@
    subtraction history with canonical Boolean reflection and the exported
    dependent conditional. Decidable.reflects_decide uses its exported
    projection proof. -/
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.NatDivisionAddPrefix
 import Proof.TermAdmission.NatReflectsReduction
 import Proof.TermAdmission.NatReflectsDecideWitness
@@ -92,14 +93,14 @@ abbrev notPrior := .point NatFalseFamily.notPoint :: truePrior
 abbrev notContext := publishPoint trueContext NatFalseFamily.notPoint
 
 theorem reachesNot : Admits notPrior notContext :=
-  .point reachesTrue (freshName (by decide)) (NatFalseFamily.notStep (freshIndex reachesTrue (by decide)) (.inl typeFalse))
+  .point reachesTrue (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatFalseFamily.notStep (freshIndex reachesTrue (by decide)) (.inl typeFalse)))
 
 abbrev elimPrior := .point NatFalseElim.point :: notPrior
 abbrev elimContext := publishPoint notContext NatFalseElim.point
 
 theorem reachesElim : Admits elimPrior elimContext :=
-  .point reachesNot (freshName (by decide)) (NatFalseElim.step (.inl (.inl typeFalse))
-    (.inl (.inl falseRec)) (freshIndex reachesNot (by decide)))
+  .point reachesNot (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (NatFalseElim.step (.inl (.inl typeFalse))
+    (.inl (.inl falseRec)) (freshIndex reachesNot (by decide))))
 
 private theorem boolReadsAt {G : Context}
     (keep : ∀ {i u t q}, boolContext.1.constType i u t q → G.1.constType i u t q) :
@@ -110,15 +111,15 @@ abbrev casesContext := publishPoint elimContext NatBoolCases.point
 
 theorem reachesCases : Admits casesPrior casesContext :=
   .point reachesElim (freshName (by decide))
-    (NatBoolCases.step (boolReadsAt (by intro i u t q h; keepRead)) (freshIndex reachesElim (by decide)))
+    (VLean.Core.Admission.PointStep.dispatch (NatBoolCases.step (boolReadsAt (by intro i u t q h; keepRead)) (freshIndex reachesElim (by decide))))
 
 abbrev matchPrior := .point NatReflectsMatch.point :: casesPrior
 abbrev matchContext := publishPoint casesContext NatReflectsMatch.point
 
 theorem reachesMatch : Admits matchPrior matchContext :=
   .point reachesCases (freshName (by decide))
-    (NatReflectsMatch.step (boolReadsAt (by intro i u t q h; keepRead)) (.inr ⟨rfl,rfl,rfl⟩)
-      (freshIndex reachesCases (by decide)))
+    (VLean.Core.Admission.PointStep.dispatch (NatReflectsMatch.step (boolReadsAt (by intro i u t q h; keepRead)) (.inr ⟨rfl,rfl,rfl⟩)
+      (freshIndex reachesCases (by decide))))
 
 private theorem notTy : notContext.1.constType 155 0 (.pi (.sort .zero) (.sort .zero)) 0 :=
   .inr ⟨rfl,rfl,rfl⟩
@@ -129,8 +130,8 @@ abbrev reflectsContext := publishPoint matchContext NatReflects.point
 
 theorem reachesReflects : Admits reflectsPrior reflectsContext :=
   .point reachesMatch (freshName (by decide))
-    (NatReflects.step (boolReadsAt (by intro i u t q h; keepRead)) matchTy
-      (by have := notTy; keepRead) (freshIndex reachesMatch (by decide)))
+    (VLean.Core.Admission.PointStep.dispatch (NatReflects.step (boolReadsAt (by intro i u t q h; keepRead)) matchTy
+      (by have := notTy; keepRead) (freshIndex reachesMatch (by decide))))
 
 theorem reflectsTy : reflectsContext.1.constType 159 0 NatReflects.declType 0 := .inr ⟨rfl,rfl,rfl⟩
 private abbrev decidableBlock := DecidableClass.block
@@ -163,8 +164,8 @@ abbrev decideContext := publishPoint decContext DecidableClass.projPoint
 
 theorem reachesDecide : Admits decidePrior decideContext :=
   .point reachesDec (freshName (by decide))
-    (DecidableClass.projStep decNeeds decSlots (freshIndex reachesDec (by decide))
-      (fun h => ((by decide : DecidableClass.projPoint.name ∉ Reserved.protectedNames) h).elim))
+    (VLean.Core.Admission.PointStep.dispatch (DecidableClass.projStep decNeeds decSlots (freshIndex reachesDec (by decide))
+      (fun h => ((by decide : DecidableClass.projPoint.name ∉ Reserved.protectedNames) h).elim)))
 
 private theorem decideTy : decideContext.1.constType 165 0 DecidableClass.projType 0 := .inr ⟨rfl,rfl,rfl⟩
 private theorem decFormation : NatReflectsDecide.Needs decideContext :=
@@ -174,10 +175,10 @@ abbrev theoremContext := publishPoint decideContext NatReflectsDecide.point
 
 theorem reachesProof : Admits theoremPrior theoremContext :=
   .point reachesDecide (freshName (by decide))
-    (NatReflectsDecide.step ⟨decFormation,decSlots.point (by decide),.inr ⟨rfl,rfl⟩,
+    (VLean.Core.Admission.PointStep.dispatch (NatReflectsDecide.step ⟨decFormation,decSlots.point (by decide),.inr ⟨rfl,rfl⟩,
         rfl,rfl,rfl,rfl⟩
       (freshIndex reachesDecide (by decide))
-      (fun h => ((by decide : NatReflectsDecide.point.name ∉ Reserved.protectedNames) h).elim))
+      (fun h => ((by decide : NatReflectsDecide.point.name ∉ Reserved.protectedNames) h).elim)))
 
 theorem boolColumns : BoolColumns theoremContext := by
   refine ⟨rfl,rfl,?_,?_,?_,?_,rfl,?_,?_,?_,?_,?_,?_⟩
@@ -225,8 +226,8 @@ theorem reachesDite : Admits ditePrior diteContext := by
     · have := decideTy; keepRead
     · exact reflectDelta.casesT
     · have := notTy; keepRead
-  exact .point reachesProof (freshName (by decide)) (DiteWitness.step facts (freshIndex reachesProof (by decide))
-    (fun h => ((by decide : ditePoint.name ∉ Reserved.protectedNames) h).elim))
+  exact .point reachesProof (freshName (by decide)) (VLean.Core.Admission.PointStep.dispatch (DiteWitness.step facts (freshIndex reachesProof (by decide))
+    (fun h => ((by decide : ditePoint.name ∉ Reserved.protectedNames) h).elim)))
 
 theorem authenticated :
     canonical ditePrior 166 = some (.str .anonymous "dite") ∧

@@ -11,6 +11,7 @@ def typesOf : Declaration → List (Nat × Nat × Expr)
   | .point p => [(p.index,p.universes,p.type)]
   | .family b => b.entries.map fun e => (e.constant.index,e.universes,e.constant.type)
   | .quotient _ => []
+  | .nested _ => []
 
 def valuesOf : Declaration → List (Nat × Expr)
   | .point p => (p.value.published?).toList.map (fun v => (p.index,v))
@@ -35,6 +36,11 @@ theorem typeRead {xs : List Declaration} {G : Context} (h : Admits xs G)
     rcases mem with ⟨e,inEntries,hi,hu,ht⟩ | prev
     · exact .inr ⟨e,inEntries,hi,hu,ht⟩
     · exact .inl (ih prev)
+  | @nested prior before after p src w earlier new unprotected step ih =>
+    simp only [List.flatMap_cons,typesOf,List.nil_append] at mem
+    rw [step.publication]
+    unfold Nested.PublicBlock.published Nested.PublicBlock.auxTypes Families.published withTypes
+    exact .inl (.inl (ih mem))
 
 theorem valueRead {xs : List Declaration} {G : Context} (h : Admits xs G)
     {i : Nat} {v : Expr} (mem : (i,v) ∈ xs.flatMap valuesOf) : G.1.constValue i v 0 := by
@@ -54,6 +60,10 @@ theorem valueRead {xs : List Declaration} {G : Context} (h : Admits xs G)
   | @family prior before after b earlier fresh new auth step ih =>
     rw [familyResult step]
     simp only [List.flatMap_cons,valuesOf,List.nil_append] at mem
+    exact ih mem
+  | @nested prior before after p src w earlier new unprotected step ih =>
+    simp only [List.flatMap_cons,valuesOf,List.nil_append] at mem
+    rw [step.publication]
     exact ih mem
 
 private theorem lookupMem {α : Type} {entries : List (Nat × α)} {i : Nat} {data : α}
