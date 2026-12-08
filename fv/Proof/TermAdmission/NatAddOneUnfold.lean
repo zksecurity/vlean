@@ -164,7 +164,11 @@ def T2 (i : Nat) : Expr := apps (.const 14 [L]) [motA,one1,.const 49 [],nv i]
 def Xgo : Expr := apps (.const 13 [L]) [motA,one1,.const 49 []]
 def T4 (i : Nat) : Expr := .app (.proj 7 0 Xgo) (nv i)
 
-local macro "closedArgs" : tactic => `(tactic|
+macro "closedArgs3" : tactic => `(tactic|
+  (intro a ha; simp only [List.mem_cons,List.not_mem_nil,or_false] at ha
+   rcases ha with h | h | h <;> (rw [h]; first | decide | rfl)))
+
+macro "closedArgs" : tactic => `(tactic|
   (intro a ha; simp only [List.mem_cons,List.not_mem_nil,or_false] at ha
    rcases ha with h | h | h | h <;> (rw [h]; first | decide | rfl)))
 
@@ -241,5 +245,46 @@ theorem iotaZero (f : RecFacts G) (zf : ZeroFacts G) (l : Level) {m z s mj : Exp
       lbrApps _ lbrShifted (by intro a ha; simp at ha; rcases ha with rfl | rfl | rfl | h <;> first | assumption | exact cts a h)⟩
 
 end Iota
+
+/-! ## Evaluated terms -/
+
+def bc (k : Nat) (e : Expr) : Expr := (Recursive.betaChain k e).getD e
+def spArgs : Expr → List Expr
+  | .app f a => spArgs f ++ [a]
+  | _ => []
+def nth (e : Expr) (k : Nat) : Expr := (spArgs e).getD k (.bvar 0)
+
+def Xv : Expr := apps (inst NatAddGo.goValue) [motA,one1,.const 49 []]
+def X2 : Expr := bc 3 Xv
+def X3 : Expr := apps (NaturalLiteral.shiftedRhsAt L) ((spArgs X2).take 3 ++ [.natLit 0])
+def X4 : Expr := bc 6 X3
+def Cx : Expr := nth X4 2
+def IH : Expr := nth X4 3
+
+section Product
+variable {G : Context}
+open NaturalLiteral (shiftedRhsAt)
+open CoreSoundness.IotaWitness (spine)
+
+theorem redNumeral (s : Slots G) : Core.Red G.1 G.2 one1 (.app S (.natLit 0)) :=
+  redTrans (NatWitnessOfNat.numeralRed s.num 1) (NaturalLiteral.succLawOne s.lit) (by decide) (by decide)
+
+theorem safeOne (s : Slots G) :
+    Core.Recursive.NatSafe (Core.Recursive.Full G.1 G.2) (.app S (.natLit 0)) (.natLit 1) :=
+  baseFull (.nat_safe_red _ _ (NaturalLiteral.packOne s.lit) ⟨by decide,by decide⟩)
+
+/-- `Nat.brecOn.go` at the numeral one reaches the pair holding the step's application. -/
+theorem redGo (s : Slots G) : Core.Red G.1 G.2 Xgo X4 := by
+  have d := delta s.go (us := [L]) (out := inst NatAddGo.goValue) rfl goLevels (by decide) (by decide)
+  have r₁ : Core.Red G.1 G.2 Xgo X2 := redUnfold (k := 2) d (by decide) (by closedArgs3) rfl (by decide)
+  have r₂ : Core.Red G.1 G.2 X2 X3 := by
+    have := iotaSucc s.recf L (m := nth X2 0) (z := nth X2 1) (s := nth X2 2) (mj := one1) (x := .natLit 0)
+      (safe := .natLit 1) (ts := []) (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by simp) (.inr (redNumeral s)) (safeOne s)
+    exact this
+  have r₃ : Core.Red G.1 G.2 X3 X4 := Recursive.betaChainRow (k := 5) rfl (by decide)
+  exact redTrans r₁ (redTrans r₂ r₃ (by decide) (by decide)) (by decide) (by decide)
+
+end Product
 
 end VLean.TermAdmission.NatAddOne
