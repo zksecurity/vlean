@@ -1,5 +1,6 @@
 /- The List certificate at the disjoint slots of the literal-export witness. -/
 import Proof.Families.ExampleTyping
+import Proof.TermAdmission.NatWitnessBitwise
 import Proof.Families.ExampleLevels
 import Spec.Rules.Families.Recursive
 import Spec.TermAdmission.Reserved
@@ -491,5 +492,168 @@ theorem typeBounds : ∀ e ∈ block.entries, Closed e.universes e.constant.type
 theorem ruleBounds : ∀ c ∈ member.ctors, Closed 2 c.rhs := ruleBoundsAt ConLeche.listName
 
 
+
+namespace CasesOn
+local macro "listLevels" : tactic => `(tactic|
+  repeat' first
+  | exact .linst_skip _ _ rfl rfl
+  | exact .linsts_skip _ _ rfl rfl
+  | exact .linstl_skip _ _ rfl
+  | exact .linstls_skip _ _ rfl
+  | exact .linsta_nil _
+  | exact .linstas_nil _
+  | exact .lget_last [] _ _ rfl
+  | exact .lget_last [_] _ _ rfl
+  | exact .lget_prev [_] _ _ _ (by decide) (.lget_last [] _ _ rfl)
+  | apply LInst.linst_pi <;> try rfl
+  | apply LInst.linst_app <;> try rfl
+  | apply LInst.linst_const <;> try rfl
+  | apply LInst.linst_sort <;> try rfl
+  | refine LInstA.linsta_snoc [] [] _ _ _ (.linsta_nil _) ?_
+  | apply LInstL.linstl_succ
+  | apply LInstL.linstl_param
+  | apply LInstS.linsts_pi <;> try rfl
+  | apply LInstS.linsts_lam <;> try rfl
+  | apply LInstS.linsts_app <;> try rfl
+  | apply LInstS.linsts_const <;> try rfl
+  | apply LInstS.linsts_sort <;> try rfl
+  | refine LInstAS.linstas_snoc [_] [_] _ _ _ ?_ ?_
+  | refine LInstAS.linstas_snoc [] [] _ _ _ (.linstas_nil _) ?_
+  | apply LInstLS.linstls_succ
+  | apply LInstLS.linstls_param)
+
+local macro "listImax" : tactic => `(tactic|
+  apply LIMaxS.limax_plain <;> first | rfl | (intro h; simp_all [l,u,v]) | familyDistinctFact)
+
+
+open VLean.TermAdmission.NatWitnessBitwise (lamBind)
+open VLean.TermAdmission.NatAddWitness.PUnitBlock (piAt)
+open Core.Admission
+
+def m := Expr.fvar 1 motType
+def z := Expr.fvar 2 L
+def nn := Expr.fvar 3 (.app m (nilAt A))
+def hh := Expr.fvar 5 A
+def tt := Expr.fvar 6 L
+def rr := Expr.fvar 7 (.app m tt)
+def hit := Expr.app m (consAt A hh tt)
+def cDom := close true [tt,hh] hit
+def cc := Expr.fvar 4 cDom
+def cm := close false [rr,tt,hh] (apps cc [hh,tt])
+def result := Expr.app m z
+def cTy := close true [cc,nn,z,m,A] result
+def cVal := close false [cc,nn,z,m,A] (apps R [A,m,nn,cm,z])
+def point : Point := ⟨360,ConLeche.listName.str "casesOn",2,cTy,.definition cVal⟩
+
+structure Slots (G : Context) : Prop where
+  former : G.1.constType 200 1 formerType 0
+  nil : G.1.constType 209 1 nilDeclType 0
+  cons : G.1.constType 210 1 consDeclType 0
+  recursor : G.1.constType 218 2 recursorType 0
+
+theorem typeA (G : Context) : Core.Check G.1 G.2 A T :=
+  baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+theorem typeL {G : Context} (s : Slots G) : Core.Check G.1 G.2 L (.sort l) :=
+  checkFormer s.former u (typeA G) rfl
+theorem typeMot {G : Context} (s : Slots G) : Core.Check G.1 G.2 motType (.sort (.max l (.succ v))) :=
+  piCheck (Γ := G) (B := .sort v) (typeL s) (baseFull (.check_sort _ ⟨rfl,rfl⟩))
+    (by familyImaxFact) rfl
+theorem typeM {G : Context} {x : Expr} (tx : Core.Check G.1 G.2 x L) (cx : x.lbr = 0) :
+    Core.Check G.1 G.2 (.app m x) (.sort v) :=
+  appCheck (Γ := G) (A := L) (B := .sort v)
+    (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) tx cx (by decide)
+    ⟨by simp [Expr.lbr,m,motType,L,familyAt,F,A,T,cx],rfl⟩
+private theorem nilT {G : Context} (s : Slots G) : Core.Check G.1 G.2 (nilAt A) L :=
+  appCheck (Γ := G) (B := .app F (.bvar 0))
+    (baseFull (.check_const _ _ 0 _ _ _ rfl s.nil (substNil u) ⟨rfl,rfl⟩))
+    (typeA G) rfl (by decide) ⟨rfl,rfl⟩
+private theorem consT {G : Context} (s : Slots G) : Core.Check G.1 G.2 (consAt A hh tt) L := by
+  have t : Core.Check G.1 G.2 C (consAtType u) :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.cons (substCons u) ⟨rfl,rfl⟩)
+  have f := appCheck (Γ := G) (x := A) t (typeA G) rfl (by decide) ⟨rfl,rfl⟩
+  have y := appCheck (Γ := G) (x := hh) f (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩))
+    rfl (by decide) ⟨rfl,rfl⟩
+  exact appCheck (Γ := G) (x := tt) y (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩))
+    rfl (by decide) ⟨rfl,rfl⟩
+
+private theorem typeConsDom {G : Context} (s : Slots G) :
+    Core.Check G.1 G.2 cDom (.sort (.imax l (.imax l v))) :=
+  piAt (Γ := G) (d := 5) (typeA G)
+    (piAt (d := 6) (typeL s) (typeM (consT s) rfl) (by listImax) (by decide) (by decide) rfl rfl)
+    (by listImax) (by decide) (by decide) rfl rfl
+
+private theorem formed {G : Context} (s : Slots G) : ∃ k, HasSort G cTy k := by
+  have tyA : Core.Check G.1 G.2 T (.sort (.succ l)) := baseFull (.check_sort _ ⟨rfl,rfl⟩)
+  have tz : Core.Check G.1 G.2 z L := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have body : Core.Check G.1 G.2 result (.sort v) := typeM tz rfl
+  have pc := piAt (Γ := G) (d := 4) (typeConsDom s) body (by listImax)
+    (by decide) (by decide) rfl rfl
+  have pn := piAt (Γ := G) (d := 3) (typeM (nilT s) rfl) pc (by listImax)
+    (by decide) (by decide) rfl rfl
+  have pz := piAt (Γ := G) (d := 2) (typeL s) pn (by listImax) (by decide) (by decide) rfl rfl
+  have pm := piAt (Γ := G) (d := 1) (typeMot s) pz (by listImax) (by decide) (by decide) rfl rfl
+  exact ⟨_,_,piAt (Γ := G) (d := 0) tyA pm (by listImax) (by decide) (by decide) rfl rfl,.inl rfl⟩
+
+local macro "casesScope" : tactic => `(tactic|
+  simp [agrees,Example.bind,close,hh,tt,rr,cc,hit,cDom,cTy,cVal,cm,result,
+    A,T,L,m,motType,z,nn,nilAt,consAt,familyAt,F,N,C,R,apps,Expr.lbr])
+
+private theorem checkedCons {G : Context} (s : Slots G) :
+    Core.Check G.1 G.2 cm (close true [rr,tt,hh] hit) := by
+  have ch : Core.Check G.1 G.2 hh A := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have ct : Core.Check G.1 G.2 tt L := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have f : Core.Check G.1 G.2 cc cDom := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have g := appCheck (Γ := G) (x := hh) f ch rfl (by decide) ⟨rfl,rfl⟩
+  have body : Core.Check G.1 G.2 (apps cc [hh,tt]) hit :=
+    appCheck (Γ := G) (x := tt) g ct rfl (by decide) ⟨rfl,rfl⟩
+  have l7 := lamBind (d := 7) (typeM ct rfl) body (by decide) ⟨rfl,rfl⟩
+    (by casesScope) (by decide) rfl
+  have l6 := lamBind (d := 6) (typeL s) l7 (by decide) ⟨rfl,rfl⟩
+    (by casesScope) (by decide) rfl
+  exact lamBind (d := 5) (typeA G) l6 (by decide) ⟨rfl,rfl⟩ (by casesScope) (by decide) rfl
+
+private theorem checkedBody {G : Context} (s : Slots G) :
+    Core.Check G.1 G.2 (apps R [A,m,nn,cm,z]) result := by
+  have r : Core.Check G.1 G.2 R recursorType :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.recursor (by listLevels) ⟨rfl,rfl⟩)
+  have p := appCheck (Γ := G) (x := A) r (typeA G) rfl (by decide) ⟨rfl,rfl⟩
+  have q := appCheck (Γ := G) (x := m) p (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩))
+    rfl (by decide) ⟨rfl,rfl⟩
+  have a := appCheck (Γ := G) (x := nn) q (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩))
+    rfl (by decide) ⟨rfl,rfl⟩
+  have b := appCheck (Γ := G) (x := cm) a (checkedCons s) rfl (by decide) ⟨rfl,rfl⟩
+  exact appCheck (Γ := G) (x := z) b (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩))
+    rfl (by decide) ⟨rfl,rfl⟩
+
+private theorem checked {G : Context} (s : Slots G) : Core.Check G.1 G.2 cVal cTy := by
+  have a := lamBind (G := G) (d := 4) (typeConsDom s) (checkedBody s)
+    (by decide) ⟨rfl,rfl⟩ (by casesScope) (by decide) rfl
+  have b := lamBind (G := G) (d := 3) (typeM (nilT s) rfl) a
+    (by decide) ⟨rfl,rfl⟩ (by casesScope) (by decide) rfl
+  have c := lamBind (G := G) (d := 2) (typeL s) b
+    (by decide) ⟨rfl,rfl⟩ (by casesScope) (by decide) rfl
+  have d := lamBind (G := G) (d := 1) (typeMot s) c
+    (by decide) ⟨rfl,rfl⟩ (by casesScope) (by decide) rfl
+  exact lamBind (G := G) (d := 0) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) d
+    (by decide) ⟨rfl,rfl⟩ (by casesScope) (by decide) rfl
+
+theorem step {G : Context} {auth : Point → Prop} (s : Slots G) (fresh : Fresh G 360)
+    (matched : auth point) : PointStep auth G point (publishPoint G point) := by
+  obtain ⟨k,form⟩ := formed s
+  refine .admit fresh matched ⟨rfl,rfl,by decide⟩ k form ?_ (fun _ h => nomatch h)
+  intro w h
+  obtain rfl := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by decide⟩,_,checked s,.inl rfl⟩
+
+private def reference : Reserved.History := fun
+  | 200 => some ConLeche.listName
+  | 209 => some ConLeche.listNilName
+  | 210 => some ConLeche.listConsName
+  | 218 => some (ConLeche.listName.str "rec")
+  | _ => none
+
+theorem exactRecord : Reserved.pointMatches reference point = true := by decide
+
+end CasesOn
 
 end VLean.Core.Families.Example.ListStringSlots
