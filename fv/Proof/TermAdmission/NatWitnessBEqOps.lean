@@ -311,6 +311,44 @@ theorem boolOpChecked (s : XorSlots G) : Core.Check G.1 G.2 boolOp NatWitnessBit
     ⟨by decide,by decide⟩
   exact b2
 
+theorem xorChecked (s : XorSlots G) : Core.Check G.1 G.2 dumpXorValue dumpXorType := by
+  exact appCheck (Γ := G) (A := NatWitnessBitwise.opT) (B := .pi N (.pi N N)) (fixedConst s.bitwise rfl rfl rfl)
+    (boolOpChecked s) (by decide) (by decide) ⟨by decide,by decide⟩
+
+theorem xorFormed (s : XorSlots G) : ∃ k, HasSort G dumpXorType k := by
+  have n := checkN s.nat
+  have c1 := piAt (Γ := G) (d := 1) (A := N) (B := N) n n (.limax_same _) (by decide) (by decide) rfl rfl
+  exact ⟨_,_,piAt (Γ := G) (d := 0) (A := N) n c1 (.limax_same _) (by decide) (by decide) rfl rfl,.inl rfl⟩
+
 end XorTyping
+
+theorem xorStep {G : Context} {auth : Point → Prop} (s : XorSlots G) (fresh : Fresh G 266)
+    (authentic : auth xorPoint) : PointStep auth G xorPoint (publishPoint G xorPoint) := by
+  obtain ⟨k,hk⟩ := xorFormed s
+  refine .admit fresh authentic ⟨rfl,rfl,by decide⟩ k hk ?_ (fun _ h => nomatch h)
+  intro v h
+  obtain rfl := Option.some.inj h
+  exact ⟨⟨rfl,rfl,by decide⟩,_,xorChecked s,.inl rfl⟩
+
+private def hist : Reserved.History := fun i =>
+  match i with
+  | 0 => some ConLeche.natName
+  | 15 => some ConLeche.boolName
+  | 131 => some (.str .anonymous "DecidableEq")
+  | 165 => some ((ConLeche.Name.str .anonymous "Decidable").str "decide")
+  | 170 => some ConLeche.eqName
+  | 195 => some (.str .anonymous "instDecidableEqBool")
+  | 196 => some (ConLeche.boolName.str "not")
+  | 252 => some ((ConLeche.natName.str "bitwise"))
+  | 260 => some (.str .anonymous "BEq")
+  | 261 => some ((ConLeche.Name.str .anonymous "BEq").str "mk")
+  | 263 => some ((ConLeche.Name.str .anonymous "BEq").str "beq")
+  | 264 => some instName
+  | 265 => some bneName
+  | _ => none
+
+set_option maxRecDepth 100000 in
+theorem authenticated : Reserved.pointMatches hist instPoint = true ∧ Reserved.pointMatches hist bnePoint = true ∧
+    Reserved.pointMatches hist xorPoint = true := by decide
 
 end VLean.TermAdmission.NatWitnessBEqOps
