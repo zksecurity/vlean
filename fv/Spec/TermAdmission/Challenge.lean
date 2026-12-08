@@ -568,6 +568,19 @@ theorem reservedNatAddWitness (V : Type _) [ConLeche.SetTheory V] :
       Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.natLit 2) ∧
       ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
 
+/-- An admitted source history containing the protected Nat.ble, with literal reductions to both
+Bool constructors and a model of its constants. -/
+theorem reservedNatBleWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natBleName ∧
+      canonical h.declarations p.index = some ConLeche.natBleName ∧
+      Γ.1.natOpClass p.index = 9 ∧ Γ.1.boolCtorAddress 17 = some true ∧
+      Γ.1.boolCtorAddress 16 = some false ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 2)) (.const 17 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 0) (.natLit 0)) (.const 17 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 2) (.natLit 1)) (.const 16 []) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
+
 /-- A definition checked on a Nat literal exercises the successor iota row.
 The same covered history witnesses literal typing and both directions of
 literal/constructor conversion. -/
