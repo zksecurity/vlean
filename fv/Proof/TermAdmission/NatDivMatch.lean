@@ -517,6 +517,32 @@ theorem convFin (s : Slots tr bq G) :
       (.app (.app refMotP Z) hz) true :=
   piOfRed s (redMot2 rfl rfl) rfl rfl
 
+
+def refuteP : Expr :=
+  apps (.const 69 []) [.app S y0,refMotP,Z,hz,reflCaseP,stepCaseP,
+    .app (.app (.const 171 [one]) N) Z,.app (.app (.const 174 [.zero]) hzT) hz]
+
+theorem checkRefute (m : Refute tr bq G) : Core.Check G.1 G.2 refuteP FalseC := by
+  let s := m.base
+  have c0 : Core.Check G.1 G.2 (.const 69 []) NatLeFamily.casesType := constAt s.leCases rfl rfl rfl
+  have c1 := appCheck (Γ := G) (A := _) (B := _) c0 (typeSy s) rfl (by decide) ⟨by decide,by decide⟩
+  have c2 := appCheck (Γ := G) (A := _) (B := _) c1 (checkRefMot s) rfl (by decide) ⟨by decide,by decide⟩
+  have c3 := appCheck (Γ := G) (A := _) (B := _) c2 (typeZ s) rfl (by decide) ⟨by decide,by decide⟩
+  have c4 := appCheckC (Γ := G) (A := _) (A' := hzT) (B := _) c3 (typeHz s) (fun _ => ltEqLe s 0 (y := Z) rfl) rfl
+    (by decide) ⟨by decide,by decide⟩
+  have c5 := appCheckC (Γ := G) (A := _) (A' := _) (B := _) c4 (checkReflCase m) (fun _ => convRefl s) rfl
+    (by decide) ⟨by decide,by decide⟩
+  have c6 := appCheckC (Γ := G) (A := _) (A' := _) (B := _) c5 (checkStepCase m) (fun _ => convStep s) rfl
+    (by decide) ⟨by decide,by decide⟩
+  have c7 := appCheckR (Γ := G) (A := eqN Z Z) (A' := eqN Z Z)
+    (B := .pi (heqE hzT hz (natLe (.app S y0) Z) hz) FalseC) c6
+    (redMot2 (t := .pi (eqN Z Z) (.pi (heqE hzT hz (natLe (.app S y0) Z) hz) FalseC)) rfl rfl)
+    (typeEqRefl s) (fun h => (h rfl).elim) rfl
+    (by decide) ⟨by decide,by decide⟩
+  have c8 := appCheckC (Γ := G) (A := _) (A' := _) (B := FalseC) c7 (typeHeqRefl s) (fun _ => convHeq s) rfl
+    (by decide) ⟨by decide,by decide⟩
+  rwa [plugSelf _ _ _ (by decide)] at c8
+
 end Typing
 
 end VLean.TermAdmission.NatDivMatch
