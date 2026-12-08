@@ -1,9 +1,10 @@
 /- The exported `BitVec` family at slots 280 (former), 293 (`BitVec.ofFin`) and 294 (`BitVec.rec`). `BitVec w` is data
 in `Type` with one data field `Fin (2 ^ w)`. The field type is a call of `HPow.hPow` on `Nat`; its four constants
 sit at slots `hPowSlot` to `instNatPowSlot`, and the typing of the call is a premise of the family step
-(`Needs.pow`). Changing the four slot numbers retargets the whole file. -/
+(`Needs.pow`). The slots are those of the exported Pow, NatPow and HPow families and their instances. -/
 import Proof.TermAdmission.NatWitnessFin
 import Proof.TermAdmission.NatWitnessOutParam
+import Proof.TermAdmission.NatWitnessHPow
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -21,10 +22,10 @@ private abbrev one : Level := .succ .zero
 private abbrev u : Level := .param 0
 
 /-- The slots of `HPow.hPow`, `instHPow`, `instPowNat` and `instNatPowNat` read by the field type. -/
-def hPowSlot : Nat := 281
-def instHPowSlot : Nat := 282
-def instPowSlot : Nat := 283
-def instNatPowSlot : Nat := 284
+def hPowSlot : Nat := 321
+def instHPowSlot : Nat := 322
+def instPowSlot : Nat := 317
+def instNatPowSlot : Nat := 313
 
 /-- `2 ^ x` on `Nat`, exactly as exported. -/
 def powTwo (x : Expr) : Expr :=
@@ -62,25 +63,15 @@ def ce : Entry := ⟨ctor.toConstant,.ctor 0 0,0⟩
 def re : Entry := ⟨member.recursor,.recursor 0,1⟩
 
 /-- The slots of the classes `HPow`, `Pow` and `NatPow` that the four constants' types mention. -/
-def hPowClass : Nat := 285
-def powClass : Nat := 286
-def natPowClass : Nat := 287
+def hPowClass : Nat := 318
+def powClass : Nat := 314
+def natPowClass : Nat := 310
 
-private abbrev p0 : Level := .param 0
-private abbrev p1 : Level := .param 1
-private abbrev p2 : Level := .param 2
-
-def natPowNatType : Expr := .app (.const natPowClass [.zero]) N
-def instPowType : Expr :=
-  .pi (.sort (.succ p0)) (.pi (.app (.const natPowClass [p0]) (.bvar 0))
-    (.app (.app (.const powClass [p0,.zero]) (.bvar 1)) N))
-def instHPowType : Expr :=
-  .pi (.sort (.succ p0)) (.pi (.sort (.succ p1)) (.pi (.app (.app (.const powClass [p0,p1]) (.bvar 1)) (.bvar 0))
-    (.app (.app (.app (.const hPowClass [p0,p1,p0]) (.bvar 2)) (.bvar 1)) (.bvar 2))))
-def hPowType : Expr :=
-  .pi (.sort (.succ p0)) (.pi (.sort (.succ p1)) (.pi (NatWitnessOutParam.outP p2)
-    (.pi (.app (.app (.app (.const hPowClass [p0,p1,p2]) (.bvar 2)) (.bvar 1)) (.bvar 0))
-      (.pi (.bvar 3) (.pi (.bvar 3) (.bvar 3))))))
+/-- The exported types of `instNatPowNat`, `instPowNat`, `instHPow` and `HPow.hPow`. -/
+def natPowNatType : Expr := NatWitnessNatPow.instType
+def instPowType : Expr := NatWitnessPow.instType
+def instHPowType : Expr := NatWitnessHPow.instType
+def hPowType : Expr := NatWitnessHPow.projType
 
 /-- The typed slots from which the call `2 ^ n0` is checked in one context. -/
 structure PowSlots (H : Context) : Prop where
@@ -133,11 +124,11 @@ private def hPowAt : Expr :=
       (.pi (.bvar 3) (.pi (.bvar 3) (.bvar 3))))))
 
 private theorem instPowLevels : LInstS instPowType [.zero] instPowAt := by
-  unfold instPowType instPowAt N; powLevels
+  unfold instPowType NatWitnessPow.instType instPowAt N; powLevels
 private theorem instHPowLevels : LInstS instHPowType [.zero,.zero] instHPowAt := by
-  unfold instHPowType instHPowAt; powLevels
+  unfold instHPowType NatWitnessHPow.instType instHPowAt; powLevels
 private theorem hPowLevels : LInstS hPowType [.zero,.zero,.zero] hPowAt := by
-  unfold hPowType hPowAt NatWitnessOutParam.outP; powLevels
+  unfold hPowType NatWitnessHPow.projType hPowAt NatWitnessOutParam.outP; powLevels
 
 theorem powTyped {H : Context} (s : PowSlots H) : PowTyped H := by
   have natC := typeNatAt s.nat
