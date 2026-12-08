@@ -152,4 +152,27 @@ theorem typeLemma {G : Context} (s : Slots G) :
   exact appCheckC (Γ := G) (A := _) (A' := ltApp zv (.app S nv)) (B := _) a5
     (baseFull (.check_fvar 7 (ltApp zv (.app S nv)) ⟨rfl,rfl⟩)) (fun _ => convLt s) rfl (by decide) ⟨by decide,by decide⟩
 
+theorem typeProj {G : Context} (s : Slots G) :
+    Core.Check G.1 G.2 (.proj 7 0 bwv) (.app mot nv) :=
+  WitnessPProd.firstField s.pprod (baseFull (.check_fvar 8 (bl (.app S nv)) ⟨rfl,rfl⟩))
+    (.inr (NatAddGo.belowSuccFvar s.below s.recf L L NatAddWitness.belowLevelOne (p := mot) rfl 6 N))
+    (by decide) (by decide) (by decide)
+
+theorem typeCall {G : Context} (s : Slots G) :
+    Core.Check G.1 G.2 (callApp h1v) N := by
+  have sb : Core.Check G.1 G.2 (sub zv yv) N :=
+    NatWitnessBinary.checked s.fuel.nat s.fuel.sub (typeNat G 4) (typeNat G 0) rfl rfl
+  have c1 := NatDivMatch.appCheckR (Γ := G) (A := N) (A' := N) (B := .pi (ltApp (.bvar 0) nv) N)
+    (typeProj s) (Recursive.betaStepRow rfl ⟨by decide,by decide⟩) sb (fun h => (h rfl).elim) (by decide) (by decide)
+    ⟨by decide,by decide⟩
+  exact appCheck (Γ := G) (A := ltApp (sub zv yv) nv) (B := N) c1 (typeLemma s) (by decide) (by decide) ⟨by decide,by decide⟩
+
+theorem typeYes {G : Context} (s : Slots G) :
+    Core.Check G.1 G.2 yesF (.pi (leApp yv zv) N) := by
+  have sum : Core.Check G.1 G.2 (yesBody h1v) N :=
+    NatWitnessBinary.checked s.fuel.nat s.fuel.add (typeCall s) s.fuel.one (by decide) (by decide)
+  exact lamCheck (Γ := G) (D := leApp yv zv) (b := Example.bind 9 0 (yesBody h1v)) (T := N) (d := 9) (l := .zero)
+    (NatDec.typeLe s.fuel.order.dec.le (typeNat G 0) (typeNat G 4) rfl rfl) (by exact sum)
+    (by decide) ⟨by decide,by decide⟩ (by simp [agrees,N]) (by decide)
+
 end VLean.TermAdmission.NatDivHelper
