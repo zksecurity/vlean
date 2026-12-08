@@ -223,6 +223,39 @@ theorem typeBit (s : Slots G) {a : Expr} (ta : Core.Check G.1 G.2 a N) (ca : a.l
     ⟨by simp [Expr.lbr,lbrEqN (lbrMod ca) lbrOne,lbrDecN (lbrMod ca) lbrOne],rfl⟩
   simpa [bit,P1,decide,decN,apps,plug,Bl] using g
 
+theorem typeRv (s : Slots G) (hx : Core.Check G.1 G.2 hxl (neg (eqN xl zeroTerm))) :
+    Core.Check G.1 G.2 rv N := by
+  have ih : Core.Check G.1 G.2 ihl (ihTy xl yl) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have qx := typeDivide s (typeLocal (G := G) 1) rfl
+  have qy := typeDivide s (typeLocal (G := G) 2) rfl
+  have pq := NatWitnessPSigmaNat.typedPair s.base.fix.pairs qx qy (lbrDiv rfl) (lbrDiv rfl)
+  have c1 := appCheck (Γ := G) (A := pairs) (B := .pi (inv L pairs size (.bvar 0) (pair xl yl)) N) ih pq
+    (lbrPair (lbrDiv rfl) (lbrDiv rfl)) (by decide) ⟨by decide,by decide⟩
+  have pc : Core.Check G.1 G.2 (.const 249 []) (NatWitnessPairRecursion.proofType true) := fixedConst s.proof rfl rfl rfl
+  have pa := appCheck (Γ := G) (A := N) (B := _) pc (typeLocal 1) rfl (by decide) ⟨by decide,by decide⟩
+  have pb := appCheck (Γ := G) (A := N) (B := _) pa (typeLocal 2) rfl (by decide) ⟨by decide,by decide⟩
+  have pd := appCheck (Γ := G) (A := _) (B := _) pb hx rfl (by decide) ⟨by decide,by decide⟩
+  exact appCheck (Γ := G) (A := inv L pairs size (pair qxv qyv) (pair xl yl)) (B := N) c1 pd (by decide)
+    (by decide) ⟨by decide,by decide⟩
+
+theorem typeFinish (s : Slots G) (hx : Core.Check G.1 G.2 hxl (neg (eqN xl zeroTerm))) :
+    Core.Check G.1 G.2 finishC N := by
+  have b1 := typeBit s (typeLocal (G := G) 1) rfl
+  have b2 := typeBit s (typeLocal (G := G) 2) rfl
+  have tb : Core.Check G.1 G.2 (both op xl yl (P1 xl) (P2 yl)) Bl :=
+    typeOpAp s typeOp b1 b2 rfl (by decide) (by decide)
+  have tp := typeEqB s tb (typeTrue s) (by decide) rfl
+  have td := typedDecB s tb (typeTrue s) (by decide) rfl
+  have r := typeRv s hx
+  have r2 : Core.Check G.1 G.2 (add rv rv) N :=
+    NatWitnessBinary.checked s.base.fix.pairs.nat s.add r r (by decide) (by decide)
+  have r3 : Core.Check G.1 G.2 (add (add rv rv) oneTerm) N :=
+    NatWitnessBinary.checked s.base.fix.pairs.nat s.add r2 s.one (by decide) lbrOne
+  have ta := lamConst 20 tp r3 (by decide) (by decide) (by decide)
+  have tn := NatWitnessPairRecursion.notTyped s.base tp (by decide)
+  have tb' := lamConst 20 tn r2 (by decide) (by decide) (by decide)
+  exact typedDite s.base tp td ta tb' (by decide) (by decide) (by decide) (by decide)
+
 end Typing
 
 end VLean.TermAdmission.NatWitnessBitwise
