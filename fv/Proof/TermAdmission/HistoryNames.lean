@@ -234,7 +234,7 @@ theorem canonicalProtected {xs Γ} (h : Admits xs Γ) {i key}
   have hit {xs} {d : Declaration} (mem : (i,key) ∈ d.constants)
       (nd : (d.constants.map Prod.fst).Nodup)
       (matched : (match d with
-        | .point p => Reserved.pointMatches (canonical xs) p
+        | .point p => Reserved.pointMatchesWithAutoParam (nestedBlocks xs) (canonical xs) p
         | .quotient _ => true
         | .family b => Reserved.blockMatches (canonical xs) b
         | .nested _ => false) = true) :

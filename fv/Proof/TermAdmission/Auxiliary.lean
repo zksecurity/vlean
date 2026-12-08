@@ -1,5 +1,6 @@
 import Proof.TermAdmission.HistoryInduction
 import Proof.TermAdmission.ProofReuse
+import Proof.TermAdmission.ReservedPointMatches
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -23,7 +24,7 @@ def PointRecordAt (k : ConLeche.Name) (ci : ConLeche.ConstantInfo) : Prop :=
       | _ => False
     | some (.theoremRecord cv) => ci.toConstantVal = cv
     | some (.axiomRecord _) | some (.opaqueRecord ..) => False
-    | none => True
+    | none => k ≠ Reserved.autoParamName
   | _ => True
 
 instance (k : ConLeche.Name) (ci : ConLeche.ConstantInfo) : Decidable (PointRecordAt k ci) := by
@@ -94,7 +95,9 @@ theorem CanonicalAuxiliary.storedPointExtension {V : Type _} [ConLeche.SetTheory
   have pinned : PinnedNames (.point p :: prior) n := fun _ _ h hk =>
     historyNamesOnPrefix hist suffix _ h (List.mem_append_left _ hk)
   have member : n.constant p.index = p.name :=
-    historyNamesOnPrefix hist suffix _ (by simp [canonical,Declaration.constants,List.lookup,matched]) retain
+    historyNamesOnPrefix hist suffix _ (by
+      have m' := ReservedPointMatches.of_old (prior := nestedBlocks prior) matched
+      simp [canonical,Declaration.constants,List.lookup,m']) retain
   have fresh : Fresh Γ p.index := by cases step; assumption
   have kept : s.env.find? p.name = base.env.find? p.name := member ▸ s.scope p.index fresh
   have found : s.env.find? (n.constant p.index) = some ci := member ▸ kept.trans hit
@@ -185,7 +188,15 @@ theorem CanonicalAuxiliary.history {V : Type _} [ConLeche.SetTheory V] (base : C
     intro pre p post hp
     exact real (later ++ pre) p post (by rw [← eq,hp,List.append_assoc])
   cases hit : base.env.find? p.name with
-  | some ci => exact base.storedPoint hist suffix prev step prefixReal s matched retain hit
+  | some ci =>
+    rcases ReservedPointMatches.cases_of_matches matched with old | auto
+    · exact base.storedPoint hist suffix prev step prefixReal s old retain hit
+    · -- an `autoParam` point has no stored record: the auxiliary holds none under that name
+      exfalso
+      have named := ReservedPointMatches.auto_name auto
+      have record := (base.records _ ci hit).2
+      simp [PointRecordAt, named, ReservedPointMatches.record_auto,
+        ReservedPointMatches.generated_auto] at record
   | none =>
     have prot : p.name ∈ Reserved.protectedNames := by
       rcases List.mem_append.mp retain with h | h

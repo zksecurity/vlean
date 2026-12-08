@@ -180,7 +180,7 @@ theorem pointOrigin {ds Γ} (run : Admits ds Γ) {p : Point}
     (mem : Declaration.point p ∈ ds) :
     ∃ prior before after, prior <:+ ds ∧ Admits prior before ∧
       PointStep (fun d => d.name ∈ Reserved.protectedNames →
-        Reserved.pointMatches (canonical prior) d = true) before p after := by
+        Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) d = true) before p after := by
   induction run with
   | empty => contradiction
   | @point prior before after d prev _ step ih =>

@@ -1,3 +1,5 @@
+import Proof.TermAdmission.PointStepLift
+import Proof.TermAdmission.ReservedPointMatches
 import Proof.TermAdmission.BasisHistory
 import Proof.TermAdmission.PublicTermModel
 import Proof.TermAdmission.PublicHistoryModel
@@ -102,7 +104,8 @@ axiom values and preserves their readings in each subsequent public prefix. -/
 def PublicPointExtensions (V : Type _) [ConLeche.SetTheory V] (xs : List Declaration)
     (base : ConLeche.Env) : Prop :=
   ∀ {prior before after p a}, (.point p :: prior) <:+ xs → Admits prior before →
-    PointStep (fun d => d.name ∈ Reserved.protectedNames → Reserved.pointMatches (canonical prior) d = true)
+    PointStep (fun d => d.name ∈ Reserved.protectedNames →
+      Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) d = true)
       before p after →
     ∀ s : HistoryModel V prior before (auxiliaryNames xs base) a base,
       (p.name ≠ ConLeche.quotSoundName → p.value = .axiomDecl →
@@ -197,7 +200,9 @@ theorem buildPublicOnAuxiliaryWithNested {V : Type _} [ConLeche.SetTheory V] {xs
         apply nonstandard.2
         have protectedName : p.name ∈ Reserved.protectedNames := by rw [sound]; decide
         have matched : Reserved.pointMatches (canonical prior) p = true := by
-          cases step with | admit _ auth => exact auth protectedName
+          cases step with
+          | admit _ auth =>
+            exact ReservedPointMatches.old_of_non_auto (by rw [sound]; decide) (auth protectedName)
         exact ⟨nonstandard.1,.inr (.inr ⟨sound,matched⟩)⟩
       obtain ⟨v,typed,remaining⟩ := next _ (publicModel) (chosenAgrees s prev track)
       obtain ⟨a',same,here,installed,reads,nreads,keeps,tables⟩ := install v (fun _ _ => choiceMembership prev step _ priorUnprotected pinnedPrior _ v typed)
@@ -229,7 +234,7 @@ theorem buildPublicOnAuxiliaryWithNested {V : Type _} [ConLeche.SetTheory V] {xs
           obtain ⟨q,mem,ax,name,len,eq⟩ := track c hc
           exact ⟨q,List.mem_cons_of_mem _ mem,ax,name,len,eq.trans (same q mem).symm⟩
       · obtain ⟨a',same,_,installed,reads,nreads,keeps,tables⟩ := install (a p.index) (fun _ h => (isAxiom h).elim)
-          (fun sound => (isAxiom (s.quotSoundRecord step sound).1).elim)
+          (fun sound => (isAxiom (s.quotSoundRecord (step.nonAuto (by rw [sound]; decide)) sound).1).elim)
         refine ⟨a',chosen,installed,?_,next',reads,nreads,keeps,tables⟩
         intro c hc
         obtain ⟨q,mem,ax,name,len,eq⟩ := track c hc
@@ -309,7 +314,7 @@ theorem buildPublicSequentialWithNested {V : Type _} [ConLeche.SetTheory V] {xs 
   · have pinned : PinnedNames (.point p :: prior) (basisNames xs) := fun _ _ hit keep =>
       historyNamesOnPrefix hist suffix _ hit (List.mem_append_left _ keep)
     have protectedName : p.name ∈ Reserved.protectedNames := by rw [sound]; decide
-    have matched : Reserved.pointMatches (canonical prior) p = true := by
+    have matched : Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) p = true := by
       cases step with | admit _ auth => exact auth protectedName
     have hit : canonical (.point p :: prior) p.index = some p.name := by
       simp [canonical,Declaration.constants,List.lookup,matched]
@@ -317,10 +322,13 @@ theorem buildPublicSequentialWithNested {V : Type _} [ConLeche.SetTheory V] {xs 
     have fresh : Fresh before p.index := by cases step; assumption
     have vacant := (m.scope p.index fresh).trans
       (show env.find? ((basisNames xs).constant p.index) = none by rw [member,sound]; rfl)
-    exact m.quotSoundExtension prev step sound member pinned vacant (soundPt sound)
+    exact m.quotSoundExtension prev (step.nonAuto (by rw [sound]; decide)) sound member pinned vacant (soundPt sound)
   · apply pointOnHistoryExtension (base := env) hist suffix m step prev (real sound)
     intro matched retained blocked
-    have protectedName := matchedBasisPointProtected matched retained
+    have protectedName : p.name ∈ Reserved.protectedNames := by
+      rcases ReservedPointMatches.cases_of_matches matched with old | auto
+      · exact matchedBasisPointProtected old retained
+      · rw [ReservedPointMatches.auto_name auto]; decide
     have present : Declaration.point p ∈ xs := by
       obtain ⟨older,eq⟩ := suffix
       exact eq ▸ List.mem_append_right _ (.head _)

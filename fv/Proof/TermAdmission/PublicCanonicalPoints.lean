@@ -17,7 +17,7 @@ theorem CanonicalAuxiliary.publicPoints {V : Type _} [SetTheory V] (base : Canon
   · have pinned : PinnedNames (.point p :: prior) (SmallBasis.auxiliaryNames xs base.env) := fun _ _ hit keep =>
       historyNamesOnPrefix hist suffix _ hit (List.mem_append_left _ keep)
     have protectedName : p.name ∈ Reserved.protectedNames := by rw [sound]; decide
-    have matched : Reserved.pointMatches (canonical prior) p = true := by
+    have matched : Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) p = true := by
       cases step with | admit _ auth => exact auth protectedName
     have hit : canonical (.point p :: prior) p.index = some p.name := by
       simp [canonical,Core.Admission.Declaration.constants,List.lookup,matched]
@@ -26,7 +26,7 @@ theorem CanonicalAuxiliary.publicPoints {V : Type _} [SetTheory V] (base : Canon
     have vacant := (s.scope p.index fresh).trans
       (show base.env.find? ((SmallBasis.auxiliaryNames xs base.env).constant p.index) = none by
         rw [member,sound]; exact soundVacant)
-    exact s.quotSoundExtension prev step sound member pinned vacant (soundPt sound)
+    exact s.quotSoundExtension prev (step.nonAuto (by rw [sound]; decide)) sound member pinned vacant (soundPt sound)
   · apply pointOnHistoryExtension hist suffix s step prev (real sound)
     intro matched retain blocked
     cases hit : base.env.find? p.name with
@@ -47,14 +47,21 @@ theorem CanonicalAuxiliary.publicPoints {V : Type _} [SetTheory V] (base : Canon
         rw [hit] at live
         contradiction
     | some ci =>
-      apply base.storedPointExtension hist suffix prev step s _ matched retain hit
-      intro ax ps vs nd len hv
-      have resolved : (term (declarationNames (SmallBasis.auxiliaryNames xs base.env) ps) id p.type).constsResolve s.env := by
-        cases step with
-        | admit _ _ closed _ formed =>
-          exact TermAdmission.closedCheckResolves s.model (bindParameters s.agreements ps).environment
-            formed.choose_spec.1 closed.1
-      rw [evaluate, eval_congr_M s.model.normalize_agree _ resolved]
-      exact real sound ax ps vs nd len hv
+      rcases ReservedPointMatches.cases_of_matches matched with old | auto
+      · apply base.storedPointExtension hist suffix prev step s _ old retain hit
+        intro ax ps vs nd len hv
+        have resolved : (term (declarationNames (SmallBasis.auxiliaryNames xs base.env) ps) id p.type).constsResolve s.env := by
+          cases step with
+          | admit _ _ closed _ formed =>
+            exact TermAdmission.closedCheckResolves s.model (bindParameters s.agreements ps).environment
+              formed.choose_spec.1 closed.1
+        rw [evaluate, eval_congr_M s.model.normalize_agree _ resolved]
+        exact real sound ax ps vs nd len hv
+      · -- an `autoParam` point has no stored record: the auxiliary holds none under that name
+        exfalso
+        have named := ReservedPointMatches.auto_name auto
+        have record := (base.records _ ci hit).2
+        simp [PointRecordAt, named, ReservedPointMatches.record_auto,
+          ReservedPointMatches.generated_auto] at record
 
 end VLean.TermAdmission

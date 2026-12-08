@@ -1,3 +1,5 @@
+import Proof.TermAdmission.ReservedPointMatches
+import Proof.TermAdmission.PointStepLift
 import Proof.TermAdmission.ReservedCoverage
 import Proof.TermAdmission.QuotientSound
 import Proof.TermAdmission.ProofReuse
@@ -67,7 +69,7 @@ theorem buildSequentialOnBasis {V : Type _} [ConLeche.SetTheory V] {xs : List De
       · have pinned : PinnedNames (.point p :: prior) (basisNames xs) := fun _ _ hit keep =>
           historyNamesOnPrefix hist suffix _ hit (List.mem_append_left _ keep)
         have protectedName : p.name ∈ Reserved.protectedNames := by rw [sound]; decide
-        have matched : Reserved.pointMatches (canonical prior) p = true := by
+        have matched : Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) p = true := by
           cases step with | admit _ auth => exact auth protectedName
         have hit : canonical (.point p :: prior) p.index = some p.name := by
           simp [canonical,Declaration.constants,List.lookup,matched]
@@ -75,9 +77,9 @@ theorem buildSequentialOnBasis {V : Type _} [ConLeche.SetTheory V] {xs : List De
         have fresh : Fresh before p.index := by cases step; assumption
         have vacant := (m.scope p.index fresh).trans
           (show env.find? ((basisNames xs).constant p.index) = none by rw [member,sound]; rfl)
-        obtain ⟨ax,len,ty,pre⟩ := m.quotSoundRecord step sound
+        obtain ⟨ax,len,ty,pre⟩ := m.quotSoundRecord (step.nonAuto (by rw [sound]; decide)) sound
         simp only [ConLeche.quotPredsOk,Bool.and_eq_true] at pre
-        refine m.quotSound prev step sound member pinned vacant ?_
+        refine m.quotSound prev (step.nonAuto (by rw [sound]; decide)) sound member pinned vacant ?_
         intro vs hv
         have value := real ax [ConLeche.BasisDSL.uN] vs (by decide) (by simpa using len.symm) hv
         change v p.index vs ∈ˢ evalS m.model.normalize.M
@@ -88,7 +90,10 @@ theorem buildSequentialOnBasis {V : Type _} [ConLeche.SetTheory V] {xs : List De
           (quotSoundInProp m.model.normalize pre.1.1 pre.1.2 pre.2 _) value
       · apply pointOnHistory (base := env) hist suffix m step prev real
         intro matched retained blocked
-        have protectedName := matchedBasisPointProtected matched retained
+        have protectedName : p.name ∈ Reserved.protectedNames := by
+          rcases ReservedPointMatches.cases_of_matches matched with old | auto
+          · exact matchedBasisPointProtected old retained
+          · rw [ReservedPointMatches.auto_name auto]; decide
         have present : Declaration.point p ∈ xs := by
           obtain ⟨older,eq⟩ := suffix
           exact eq ▸ List.mem_append_right _ (.head _)

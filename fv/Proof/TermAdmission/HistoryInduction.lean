@@ -9,11 +9,11 @@ private abbrev naming (xs : List Declaration) (base : ConLeche.Env) :=
   historyNames xs (base.consts.map (·.name))
 
 private abbrev Authenticated (prior : List Declaration) (p : Point) :=
-  p.name ∈ Reserved.protectedNames → Reserved.pointMatches (canonical prior) p = true
+  p.name ∈ Reserved.protectedNames → Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) p = true
 
 private theorem currentPoint (prior : List Declaration) (p : Point) :
     canonical (.point p :: prior) p.index =
-      if Reserved.pointMatches (canonical prior) p then some p.name else none := by
+      if Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) p then some p.name else none := by
   simp [canonical,Declaration.constants,List.lookup]
 
 /-- The noncanonical case is fresh for the model by construction. A canonical
@@ -26,7 +26,7 @@ theorem pointOnHistoryWith {V : Type _} [ConLeche.SetTheory V] {xs prior final �
     (step : PointStep (Authenticated prior) Γ p after) (prev : Admits prior Γ)
     (real : p.value = .axiomDecl → AxiomMembership s.model.normalize.M (naming xs base) p (a p.index))
     (fromFresh : Nonempty (s.Extension (.point p :: prior) after) → R)
-    (special : Reserved.pointMatches (canonical prior) p = true →
+    (special : Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) p = true →
       p.name ∈ Reserved.protectedNames ++ base.consts.map (·.name) →
       (base.find? p.name ≠ none ∨ ¬PointInstallName p.name) → R) : R := by
   have auth : Authenticated prior p := by cases step; assumption
@@ -62,7 +62,7 @@ theorem pointOnHistoryExtension {V : Type _} [ConLeche.SetTheory V] {xs prior fi
     (s : HistoryModel V prior Γ (naming xs base) a base)
     (step : PointStep (Authenticated prior) Γ p after) (prev : Admits prior Γ)
     (real : p.value = .axiomDecl → AxiomMembership s.model.normalize.M (naming xs base) p (a p.index))
-    (special : Reserved.pointMatches (canonical prior) p = true →
+    (special : Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) p = true →
       p.name ∈ Reserved.protectedNames ++ base.consts.map (·.name) →
       (base.find? p.name ≠ none ∨ ¬PointInstallName p.name) →
       Nonempty (s.Extension (.point p :: prior) after)) :
@@ -74,7 +74,7 @@ theorem pointOnHistory {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ af
     (s : HistoryModel V prior Γ (naming xs base) a base)
     (step : PointStep (Authenticated prior) Γ p after) (prev : Admits prior Γ)
     (real : p.value = .axiomDecl → AxiomMembership s.model.normalize.M (naming xs base) p (a p.index))
-    (special : Reserved.pointMatches (canonical prior) p = true →
+    (special : Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) p = true →
       p.name ∈ Reserved.protectedNames ++ base.consts.map (·.name) →
       (base.find? p.name ≠ none ∨ ¬PointInstallName p.name) →
       Nonempty (HistoryModel V (.point p :: prior) after (naming xs base) a base)) :
@@ -113,7 +113,7 @@ theorem buildHistory {V : Type _} [ConLeche.SetTheory V] {xs final a base}
     (points : ∀ {prior before after p}, (.point p :: prior) <:+ xs → Admits prior before →
       PointStep (Authenticated prior) before p after →
       HistoryModel V prior before (naming xs base) a base →
-      Reserved.pointMatches (canonical prior) p = true →
+      Reserved.pointMatchesWithAutoParam (nestedBlocks prior) (canonical prior) p = true →
       p.name ∈ Reserved.protectedNames ++ base.consts.map (·.name) →
       (base.find? p.name ≠ none ∨ ¬PointInstallName p.name) →
       Nonempty (HistoryModel V (.point p :: prior) after (naming xs base) a base))

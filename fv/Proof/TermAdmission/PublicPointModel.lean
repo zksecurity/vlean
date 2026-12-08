@@ -1,4 +1,5 @@
 import Proof.TermAdmission.PublicTermModel
+import Proof.TermAdmission.ReservedPointMatches
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -35,7 +36,9 @@ theorem quotientSoundInputPinned {ds Γ} (h : Admits ds Γ) {d : Point} (mem : D
     (ConLeche.quotAt .sound cv).toConstantVal = cv := by
   obtain ⟨prior,_,_,suf,_,step⟩ := pointOrigin h mem
   have hit : Reserved.pointMatches (canonical prior) d = true := by
-    cases step with | admit _ auth => exact auth (by rw [name]; decide)
+    cases step with
+    | admit _ auth =>
+      exact ReservedPointMatches.old_of_non_auto (by rw [name]; decide) (auth (by rw [name]; decide))
   have lookup : ∀ i k, canonical prior i = some k →
       k ∈ [ConLeche.eqName,ConLeche.quotName,ConLeche.quotMkName] → (inputNames ds).constant i = k := by
     intro i k authentic _
