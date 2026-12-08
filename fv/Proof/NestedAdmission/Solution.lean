@@ -1,4 +1,5 @@
 import Proof.Families.NestedRoseRawAdmission
+import Proof.Families.NestedPublicWitnessHistories
 import Proof.TermAdmission.PublicSoundnessBridge
 
 set_option autoImplicit false
@@ -6,6 +7,7 @@ namespace VLean.TermAdmission
 open Core Core.Admission Core.Families Core.Families.Nested
 
 open VLean.FamilySoundness.NestedRose
+open VLean.FamilySoundness
 
 theorem nestedRoseWitness :
     ∃ (Γ : Context) (list : Block),
@@ -88,5 +90,62 @@ theorem nestedRoseCoveredModel (V : Type _) [ConLeche.SetTheory V] :
     simp [xs] at mem
   exact ⟨RawAdmission.after,listBlock,RawAdmission.reaches,coverage,standard,rfl,
     soundnessStandard V RawAdmission.after ⟨xs,RawAdmission.reaches⟩ coverage standard⟩
+
+theorem nestedMutualCoveredModel (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Context) (list : Block) (p : PublicBlock),
+      let xs : List Declaration := [.nested p,.family list]
+      Admits xs Γ ∧ (∀ d ∈ xs, Covered d) ∧ StandardAxiomsOnly xs ∧
+      list.members.map (fun m => (m.former.index,m.former.name)) = [(0,listName)] ∧
+      p.original.numUniverses = 0 ∧ p.original.numParams = 0 ∧
+      p.original.members.map (fun m => (m.former.index,m.former.type,m.ctors.map (·.type))) =
+        [(4,.sort (.succ .zero),[.pi (.app (.const 0 [.zero]) (.const 5 [])) (.const 4 [])]),
+         (5,.sort (.succ .zero),[.pi (.app (.const 0 [.zero]) (.const 4 [])) (.const 5 [])])] ∧
+      p.auxiliary.length = 2 ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate xs)) := by
+  let xs : List Declaration := [.nested NestedMutual.block,.family listBlock]
+  have coverage : ∀ d ∈ xs, Covered d := by
+    intro d hd
+    rcases List.mem_cons.mp hd with rfl | hd
+    · exact NestedRawChain.mut_unprotected
+    · obtain rfl := List.mem_singleton.mp hd
+      exact .inl (by decide)
+  obtain ⟨hu,hp,signature,aux⟩ := NestedPublicWitnessHistories.mut_signature
+  exact ⟨_,listBlock,NestedMutual.block,NestedPublicWitnessHistories.mut_reaches,coverage,
+    NestedPublicWitnessHistories.mut_standard,NestedPublicWitnessHistories.list_member,hu,hp,signature,aux,
+    soundnessStandard V _ ⟨xs,NestedPublicWitnessHistories.mut_reaches⟩ coverage
+      NestedPublicWitnessHistories.mut_standard⟩
+
+theorem nestedThroughNestedCoveredModel (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Context) (list : Block) (box p : PublicBlock),
+      let xs : List Declaration := [.nested p,.nested box,.family list]
+      Admits xs Γ ∧ (∀ d ∈ xs, Covered d) ∧ StandardAxiomsOnly xs ∧
+      list.members.map (fun m => (m.former.index,m.former.name)) = [(0,listName)] ∧
+      box.original.numUniverses = 0 ∧ box.original.numParams = 1 ∧
+      box.original.members.map (fun m => (m.former.index,m.former.type,m.ctors.map (·.type))) =
+        [(4,.pi (.sort (.succ .zero)) (.sort (.succ .zero)),
+          [.pi (.sort (.succ .zero)) (.pi (.bvar 0) (.app (.const 4 []) (.bvar 1))),
+           .pi (.sort (.succ .zero)) (.pi (.app (.const 0 [.zero]) (.app (.const 4 []) (.bvar 0)))
+             (.app (.const 4 []) (.bvar 1)))])] ∧
+      box.auxiliary.length = 1 ∧ p.original.numUniverses = 0 ∧ p.original.numParams = 0 ∧
+      p.original.members.map (fun m => (m.former.index,m.former.type,m.ctors.map (·.type))) =
+        [(9,.sort (.succ .zero),[.pi (.app (.const 4 []) (.const 9 [])) (.const 9 [])])] ∧
+      p.auxiliary.length = 2 ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate xs)) := by
+  let xs : List Declaration := [.nested NestedThroughBox.block,.nested NestedBox.block,.family listBlock]
+  have coverage : ∀ d ∈ xs, Covered d := by
+    intro d hd
+    rcases List.mem_cons.mp hd with rfl | hd
+    · exact NestedRawChain.thr_unprotected
+    · rcases List.mem_cons.mp hd with rfl | hd
+      · exact NestedRawChain.box_unprotected
+      · obtain rfl := List.mem_singleton.mp hd
+        exact .inl (by decide)
+  obtain ⟨bu,bp,bs,ba⟩ := NestedPublicWitnessHistories.box_signature
+  obtain ⟨tu,tp,ts,ta⟩ := NestedPublicWitnessHistories.thr_signature
+  exact ⟨_,listBlock,NestedBox.block,NestedThroughBox.block,NestedPublicWitnessHistories.thr_reaches,
+    coverage,NestedPublicWitnessHistories.thr_standard,NestedPublicWitnessHistories.list_member,
+    bu,bp,bs,ba,tu,tp,ts,ta,
+    soundnessStandard V _ ⟨xs,NestedPublicWitnessHistories.thr_reaches⟩ coverage
+      NestedPublicWitnessHistories.thr_standard⟩
 
 end VLean.TermAdmission
