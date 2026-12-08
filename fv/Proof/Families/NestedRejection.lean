@@ -1,12 +1,14 @@
 import Proof.Families.NestedRejectionHidden
 import Proof.Families.NestedRejectionPriors
 import Proof.Families.NestedRejectionWNat
+import Proof.Families.NestedRejectionWNatPrior
 
 /-!
 # Rejection controls for the nested admission arm
 
-The relaxed public nested certificate admits none of these blocks, each rejected by the Lean kernel,
-after a history that is itself admitted:
+The relaxed public nested certificate admits none of these blocks after a history that is itself
+admitted (`listPrior_admitted`, `aliasPrior_admitted`, `wnatPrior_admitted`). The first three are
+rejected by the Lean kernel, the last by con-leche's class agreement (K.53′):
 
 * `betaHiddenRejected`: `inductive T | mk : (fun X => UserList X) T → T` after `UserList`;
 * `letHiddenRejected`: `inductive T | mk : (let X := T; UserList X) → T` after `UserList`;
