@@ -102,8 +102,6 @@ theorem soundnessWithCheckedPrelude (V : Type _) [SetTheory V] (Γ : Context)
     (h : Admitted Γ) (coverage : ∀ d ∈ h.declarations, StringCovered d)
     (ax : AxiomHypothesis V h.declarations) (accepted : Accepted) :
     ∃ model, ConLeche.IsModel V model (· ∈ constantsOf (translate h.declarations)) := by
-  obtain ⟨m,cover⟩ := modeled V accepted
-  let base := CanonicalAuxiliary.ofChecks m cover authenticated
   have points (p : Point) (mem : Core.Admission.Declaration.point p ∈ h.declarations)
       (prot : p.name ∈ Reserved.protectedNames) (off : p.name ≠ quotSoundName) :
       PointInstallName p.name ∨ (environment.find? p.name).isSome := by
@@ -118,11 +116,10 @@ theorem soundnessWithCheckedPrelude (V : Type _) [SetTheory V] (Γ : Context)
     · exact oldCopy (CertificatePrelude.supports (.inl (old prot)) off)
     · exact oldCopy (CertificatePrelude.supports (.inr cert) off)
     · rcases extra with eq | eq <;> rw [eq] <;> exact .inr rfl
-  have noNested : NoNested h.declarations := fun p hp => by
+  have unprotected : NestedUnprotected h.declarations := fun p hp => by
     simpa [StringCovered,ArithmeticCovered,Covered] using coverage (.nested p) hp
-  obtain ⟨_,s,read⟩ := buildPublicOnAuxiliary h.reaches ax m cover
-    (base.publicPoints h.reaches points (show environment.find? quotSoundName = none from rfl))
-    (familyExtensions h.reaches (fun b hb => coverage (.family b) hb)) noNested
-  exact ⟨_,s.toPublic V h.reaches noNested read⟩
+  obtain ⟨_,s,read,nread⟩ := buildPublicWithNested h.reaches ax accepted points
+    (fun b hb => coverage (.family b) hb) unprotected
+  exact ⟨_,s.toPublicNested V h.reaches unprotected read (fun p hp => (nread p hp).1) (fun p hp => (nread p hp).2)⟩
 
 end VLean.TermAdmission.StringCertificate

@@ -5,7 +5,7 @@ namespace VLean.TermAdmission
 open Core Core.Admission CoreSoundness
 
 theorem internalSoundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
-    (coverage : ∀ d ∈ h.declarations, Covered d)
+    (coverage : ∀ d ∈ h.declarations, Covered d) (noNested : NoNested h.declarations)
     (points : ∀ p, Declaration.point p ∈ h.declarations → p.name ∈ Reserved.protectedNames →
       p.name ∈ SmallBasis.PointNames)
     (ax : Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty)) :
@@ -16,7 +16,7 @@ theorem internalSoundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Con
       ∀ e : Expr, e.fvb = 0 → ¬Core.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
   obtain ⟨a,⟨s⟩⟩ := SmallBasis.buildSequentialOnBasis h.reaches ax points
     (SmallBasis.familyExtensions h.reaches (fun b mem => coverage (.family b) mem))
-    (fun p mem => coverage (.nested p) mem)
+    noNested
   obtain ⟨types,full,consistent⟩ := s.claims
   exact ⟨a,_,s.env,s.model,s.interprets,types,s.agreements,full,consistent⟩
 

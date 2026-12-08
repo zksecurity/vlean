@@ -58,11 +58,11 @@ theorem buildPublic {V : Type _} [SetTheory V] {xs final} (hist : Admits xs fina
 
 set_option maxRecDepth 100000 in
 theorem supports {k : Name}
-    (h : k ∈ SmallBasis.PointNames ++ StructuralNatNames ++ CertificateBackedNatNames ∨ k ∈ natDivModNames)
+    (h : k ∈ SmallBasis.PointNames ++ [ConLeche.autoParamName] ++ StructuralNatNames ++ CertificateBackedNatNames ∨ k ∈ natDivModNames)
     (off : k ≠ quotSoundName) : PointInstallName k ∨ (environment.find? k).isSome := by
   simp only [SmallBasis.PointNames,StructuralNatNames,CertificateBackedNatNames,natDivModNames,List.cons_append,
     List.nil_append,List.mem_cons,List.mem_nil_iff,or_false] at h
-  rcases h with (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl)
+  rcases h with (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl)
     | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals first | exact (off rfl).elim | exact .inl (.wrapper (by decide)) | exact .inr rfl
 
@@ -70,13 +70,13 @@ theorem soundnessWithCheckedPrelude (V : Type _) [SetTheory V] (Γ : Context)
     (h : Admitted Γ) (coverage : ∀ d ∈ h.declarations, ArithmeticCovered d)
     (ax : AxiomHypothesis V h.declarations) (accepted : ArithmeticCertificate.Accepted) :
     ∃ model, ConLeche.IsModel V model (· ∈ constantsOf (translate h.declarations)) := by
-  have noNested : NoNested h.declarations := fun p hp => by
+  have unprotected : NestedUnprotected h.declarations := fun p hp => by
     simpa [ArithmeticCovered,Covered] using coverage (.nested p) hp
-  obtain ⟨_,s,read⟩ := buildPublic h.reaches ax accepted (fun p hp prot off => by
+  obtain ⟨_,s,read,nread⟩ := buildPublicWithNested h.reaches ax accepted (fun p hp prot off => by
     rcases coverage (.point p) hp with covered | cert
     · exact supports (.inl (covered prot)) off
     · exact supports (.inr cert) off)
-    (fun b hb => (coverage (.family b) hb).elim id False.elim) noNested
-  exact ⟨_,s.toPublic V h.reaches noNested read⟩
+    (fun b hb => (coverage (.family b) hb).elim id False.elim) unprotected
+  exact ⟨_,s.toPublicNested V h.reaches unprotected read (fun p hp => (nread p hp).1) (fun p hp => (nread p hp).2)⟩
 
 end VLean.TermAdmission.CertificatePrelude
