@@ -40,10 +40,11 @@ Class 15 enables stuck-succ and the unary natural safety checks, and
 ordinary red-iota then requires a literal major for Nat.succ.
 The six structural arithmetic definitions (Nat.add, Nat.sub, Nat.mul,
 Nat.pow, Nat.beq and Nat.ble) and Nat.shiftLeft are covered, including
-their literal result rows and primitive delta fallbacks. Reserved String
-and Char are not covered. The other seven certificate-backed Nat
-definitions are outside this statement and covered by the separate
-arithmetic certificate challenge under its explicit acceptance hypothesis.
+their literal result rows and primitive delta fallbacks. The other seven
+certificate-backed Nat definitions and the protected String and Char
+declarations are outside this statement. The separate arithmetic and
+string certificate challenges cover those cases under their explicit
+acceptance hypotheses. Neither extends coverage to autoParam.
 Core rule soundness is proof-internal.
 
 familyWitness reaches a block from empty and reads both equations.

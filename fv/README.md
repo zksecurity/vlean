@@ -33,11 +33,17 @@ in the reference export but use con-leche's certificate path.
 
 The separate `soundnessCertified` and `soundnessCertifiedStandard` theorems
 include `Nat.div`, `Nat.mod`, `Nat.gcd`, `Nat.land`, `Nat.lor`, `Nat.xor`
-and `Nat.shiftRight`. They are conditional on a closed, decidable
-statement about con-leche accepting a generated reference prelude.
-`fv/verify.py` establishes this statement by compiled evaluation, not by
-the kernel, and the three permitted axioms are unchanged. The original
-theorems require no such hypothesis.
+and `Nat.shiftRight`. The `soundnessStrings` and `soundnessStringsStandard`
+theorems additionally cover `String`, `String.ofList`, `Char` and
+`Char.ofNat`, including checking, inferring, expanding and comparing
+string literals. Only `autoParam` remains outside the union of the
+reserved-declaration coverage, and nested admission is still out of scope.
+
+The two extensions each require a closed, decidable statement that
+con-leche's checker accepts the corresponding generated prelude.
+`fv/verify.py` evaluates each acceptance check using Lean's IR interpreter
+and runtime rather than the kernel. The three permitted axioms are unchanged,
+and the original theorems require neither acceptance premise.
 
 Canonical Nat enables literal typing, reduction between literals and
 constructors, and the successor iota row with its natural-safety guard. A
@@ -45,6 +51,9 @@ covered history admits the exact exported Nat.add and its dependencies,
 then reduces `Nat.add 1 1` to `2`. Separate histories authenticate `Nat.sub`,
 `Nat.mul`, `Nat.pow`, `Nat.beq` and `Nat.ble` and exercise their literal
 rows, including subtraction truncated to zero and both Boolean results.
+A covered history also admits `Nat.shiftLeft` and exercises its ordinary
+literal row and the zero-left row. These witnesses do not use either
+acceptance premise.
 The List witness reads both constructor pins and exhibits a model.
 With canonical Eq and an unprotected enumeration, another witness shows
 that in every public model the constructors have distinct values and
@@ -78,8 +87,12 @@ of each pinned identity. The auxiliary supplies any guard dependencies
 that are not already required by that identity. A ten-declaration
 extension checks the pinned `Nat.shiftLeft` value and its two certificates
 and reuses the authenticated Mul and HMul records. The script also
-regenerates the certified prelude from NatArithmetic.ndjson and
-LiteralAdmission.ndjson and checks its acceptance.
+regenerates the certified preludes from `NatArithmetic.ndjson` and
+`LiteralAdmission.ndjson` and checks their acceptance. The string closure is
+generated from `LiteralAdmission.ndjson`, with shared identities compared
+against `NatArithmetic.ndjson`. The Rust test
+`cli_hash_matches_all_reserved_pins` compares the hashes of those exports
+with the circuit's pin table.
 The core rule
 soundness and locality results, and the internal model interfaces used to
 prove admission soundness, are under `Proof/`. They are not separate
