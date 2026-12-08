@@ -1,4 +1,5 @@
 import Proof.Families.NestedRelaxedAnnotationRoles
+import Proof.Families.NestedGeneratedRecords
 import Proof.TermAdmission.NestedInstalledAgreements
 import Proof.TermAdmission.ReservedCoverage
 import Proof.TermAdmission.PublicSupport
@@ -105,7 +106,9 @@ theorem auto_not_matched {h : Reserved.History} {d : Point} (hname : d.name = Co
     Reserved.pointMatches h d = false := by
   rcases d with ⟨i, nm, un, ty, val⟩
   simp only at hname; subst hname
-  cases val <;> simp [Reserved.pointMatches, rec_auto]
+  have hl : Reserved.generatedPoints.lookup ConLeche.autoParamName = none := by
+    simpa using VLean.FamilySoundness.NestedGeneratedRecords.generatedPoints_auto
+  cases val <;> simp [Reserved.pointMatches, rec_auto, Reserved.generatedPointMatches, hl]
 
 
 
@@ -174,9 +177,26 @@ theorem familyRecord_not_role {name : ConLeche.Name} {id : Reserved.FamilyIdenti
        exact ⟨by decide, by decide⟩)
     | (simp at found)
 
+theorem generatedFamily_not_role {k : ConLeche.Name} {id : Reserved.FamilyIdentity}
+    (h : Reserved.generatedFamilies.lookup k = some id) :
+    id.former.1 ∉ roleNames ∧ ∀ ct ∈ id.constructors, ct.1 ∉ roleNames := by
+  obtain ⟨l, r, eq, -⟩ := List.lookup_eq_some_iff.mp h
+  have mem : (k, id) ∈ Reserved.generatedFamilies := by rw [eq]; simp
+  have := List.all_eq_true.mp VLean.FamilySoundness.NestedGeneratedRecords.generatedFamilies_formers
+    (k, id) mem
+  simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, List.all_eq_true] at this
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨-, -⟩, -⟩, -⟩, f1⟩, f2⟩, f3⟩, f4⟩, cs⟩ := this
+  refine ⟨?_, fun ct hct => ?_⟩
+  · simp only [roleNames, List.mem_cons, List.not_mem_nil, or_false, not_or]
+    exact ⟨f1, f2, f3, f4⟩
+  · obtain ⟨⟨⟨c1, c2⟩, c3⟩, c4⟩ := cs ct hct
+    simp only [roleNames, List.mem_cons, List.not_mem_nil, or_false, not_or]
+    exact ⟨c1, c2, c3, c4⟩
+
 theorem blockMatches_decode {h : Reserved.History} {b : Block} (matched : Reserved.blockMatches h b = true) :
     ∃ (m : Member) (id : Reserved.FamilyIdentity), b.members = [m] ∧
-      Reserved.familyRecord m.former.name = some id ∧ m.former.name = id.former.1 ∧
+      (Reserved.familyRecord m.former.name = some id ∨
+        Reserved.generatedFamilies.lookup m.former.name = some id) ∧ m.former.name = id.former.1 ∧
       id.constructors.length = m.ctors.length ∧
       ∀ (j : Nat) (c : Constructor) (ct : ConLeche.Name × ConLeche.Expr), m.ctors[j]? = some c →
         id.constructors[j]? = some ct → c.name = ct.1 := by
@@ -187,10 +207,19 @@ theorem blockMatches_decode {h : Reserved.History} {b : Block} (matched : Reserv
     | cons => simp [Reserved.blockMatches, members] at matched
     | nil =>
       cases info : Reserved.familyRecord m.former.name with
-      | none => simp [Reserved.blockMatches, members, info] at matched
+      | none =>
+        cases gen : Reserved.generatedFamilies.lookup m.former.name with
+        | none => simp [Reserved.blockMatches, members, info, gen] at matched
+        | some id =>
+          simp [Reserved.blockMatches, members, info, gen, Reserved.matchesType] at matched
+          refine ⟨m, id, rfl, Or.inr gen, matched.1.1.2.1.1, matched.1.2, ?_⟩
+          intro j c ct hc hct
+          have mem : (c, ct) ∈ m.ctors.zip id.constructors :=
+            List.mem_of_getElem? (List.getElem?_zip_eq_some.mpr ⟨hc, hct⟩)
+          exact (matched.2 c ct.1 ct.2 mem).1.1
       | some id =>
         simp [Reserved.blockMatches, members, info, Reserved.matchesType] at matched
-        refine ⟨m, id, rfl, info, matched.1.1.2.1.1, matched.1.2, ?_⟩
+        refine ⟨m, id, rfl, Or.inl info, matched.1.1.2.1.1, matched.1.2, ?_⟩
         intro j c ct hc hct
         have mem : (c, ct) ∈ m.ctors.zip id.constructors :=
           List.mem_of_getElem? (List.getElem?_zip_eq_some.mpr ⟨hc, hct⟩)
@@ -218,7 +247,10 @@ theorem family_entries_not_role {h : Reserved.History} {b : Block} {roles : Role
     ∀ e ∈ b.entries, e.constant.name ∉ roleNames := by
   obtain ⟨m, id, hmem, info, hform, hlen, hctor⟩ := blockMatches_decode matched
   have hrec := recNames_of_step step m (by rw [hmem]; exact List.mem_singleton_self m)
-  obtain ⟨hf, hcs⟩ := familyRecord_not_role info
+  obtain ⟨hf, hcs⟩ : id.former.1 ∉ roleNames ∧ ∀ ct ∈ id.constructors, ct.1 ∉ roleNames := by
+    rcases info with info | info
+    · exact familyRecord_not_role info
+    · exact generatedFamily_not_role info
   intro e he
   simp only [Block.entries, Block.formers, Block.constructors, Block.recursors, hmem, List.mem_append,
     List.mem_map, List.mem_flatMap] at he
