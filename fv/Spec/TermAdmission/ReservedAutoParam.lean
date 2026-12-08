@@ -12,10 +12,11 @@ checks a weaker, purely declared reading of that identity:
 
 The pinned identity implies this reading, so no authentic `autoParam` is rejected. The reading is
 intentionally wider: it consults no structure of `Lean.Syntax` beyond its name and its nullary
-`missing` constructor. That is sound because the identity of `autoParam` as a transparent wrapper
-depends only on the slot the second binder mentions being a family: the wrapper's body ignores that
-argument, and every later use compares only the `Sort u` result. Nothing here extends `Reserved`;
-it is a standalone boolean helper over a list of prior nested public blocks and a point. -/
+`missing` constructor. Unfolding needs only the identity body, which ignores the second argument.
+Consuming the annotation additionally needs an inhabitant named by the second domain's name
+suffixed `missing`, at that domain's type and with no universe parameters. The helper supplies
+exactly that witness. Nothing here extends `Reserved`; it is a standalone boolean helper over
+a list of prior nested public blocks and a point. -/
 import Spec.TermAdmission.PointDeclarations
 import Spec.Rules.Families.NestedPublicData
 import ConLeche.Kernel.Name
