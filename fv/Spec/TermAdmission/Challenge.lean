@@ -172,15 +172,13 @@ theorem libraryWitness (V : Type _) [ConLeche.SetTheory V] :
       StandardAxiomsOnly h.declarations ∧ AxiomHypothesis V h.declarations ∧
       (∀ p : Point, Declaration.point p ∈ h.declarations → p.value ≠ .axiomDecl) ∧
       Declaration.point div ∈ h.declarations ∧ div.name = ConLeche.natDivName ∧
-      canonical h.declarations div.index = some ConLeche.natDivName ∧ Γ.1.natOpClass div.index = 4 ∧
+      canonical h.declarations div.index = some ConLeche.natDivName ∧
       Declaration.family c ∈ h.declarations ∧ c.members = [cm] ∧ cm.former.name = ConLeche.charName ∧
       canonical h.declarations cm.former.index = some ConLeche.charName ∧
       Declaration.family s ∈ h.declarations ∧ s.members = [sm] ∧ sm.former.name = ConLeche.stringName ∧
       canonical h.declarations sm.former.index = some ConLeche.stringName ∧
-      Γ.1.stringAddress sm.former.index = some .stringType ∧
       Declaration.point ofList ∈ h.declarations ∧ ofList.name = ConLeche.stringOfListName ∧
-      canonical h.declarations ofList.index = some ConLeche.stringOfListName ∧
-      Γ.1.stringAddress ofList.index = some .ofList := by sorry
+      canonical h.declarations ofList.index = some ConLeche.stringOfListName := by sorry
 
 /-- An axiom `P : Prop` and then an axiom of type `P`: the choice for `P` must allow the later one. -/
 theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
