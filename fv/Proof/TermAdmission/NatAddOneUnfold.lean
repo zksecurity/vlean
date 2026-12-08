@@ -591,6 +591,48 @@ theorem iotaZeroRn (f : RecFacts G) (zf : ZeroFacts G) (i : Nat) (l : Level) {e0
   simp only [List.map_cons,List.map_nil,List.map_append,e1,e3,List.cons_append,List.nil_append]
   simpa [reindex] using h
 
+
+theorem eT4 (i : Nat) : T4 i = rn i (T4 0) := by
+  have : rn i Xgo = Xgo := rn_closed i (by decide)
+  simp only [T4,rn,reindex] at this ⊢
+  rw [this]; rfl
+
+theorem eCx (i : Nat) : Expr.app Cx (nv i) = rn i (.app Cx (nv 0)) := by
+  have : rn i Cx = Cx := rn_closed i (by decide)
+  simp only [rn,reindex] at this ⊢
+  rw [this]; rfl
+
+theorem eO2 (i : Nat) : rn i (O2 0) = .app S (.app (.proj 7 0 IH) (nv i)) := by
+  have h : O2 0 = .app S (.app (.proj 7 0 IH) (nv 0)) := by rfl
+  have : rn i IH = IH := rn_closed i (by decide)
+  rw [h]
+  simp only [rn,reindex] at this ⊢
+  rw [this]; rfl
+
+theorem redToSGen (s : Slots G) (i : Nat) : Core.Red G.1 G.2 (T4 i) (rn i (O2 0)) := by
+  have r₁ : Core.Red G.1 G.2 (T4 i) (.app Cx (nv i)) :=
+    baseFull (.red_app _ _ _ (redProjGo s) ⟨rfl,rfl⟩)
+  have r₂ : Core.Red G.1 G.2 (rn i (.app Cx (nv 0))) (rn i (H2 0)) := by
+    have d := delta s.helper (us := []) (out := NatAddHelper.helperValue) rfl (.linsts_skip _ _ rfl rfl) (by decide) (by decide)
+    exact redUnfoldRn i (k := 2) d (by decide) (by decide) rfl (by decide) rfl (by decide)
+  have r₃ : Core.Red G.1 G.2 (rn i (H2 0)) (rn i (H3 0)) := by
+    have d := delta s.matcher (us := [L]) (out := inst NatAddWitnessCases.MatchOne.matchValue) rfl matchLevels
+      (by decide) (by decide)
+    exact redUnfoldRn i (k := 4) d (by decide) (by decide) rfl (by decide) rfl (by decide)
+  have r₄ : Core.Red G.1 G.2 (rn i (H3 0)) (rn i (H4 0)) := by
+    have d := delta s.cases (us := [L]) (out := inst NatAddWitnessCases.casesValue) rfl casesLevels
+      (by decide) (by decide)
+    exact redUnfoldRn i (k := 3) d (by decide) (by decide) rfl (by decide) rfl (by decide)
+  have r₅ : Core.Red G.1 G.2 (rn i (H4 0)) (rn i (O1 0)) :=
+    iotaSuccRn s.recf i L (m := nth (H4 0) 0) (z := nth (H4 0) 1) (s := nth (H4 0) 2) (mj := .app S (.natLit 0))
+      (x := .natLit 0) (safe := .natLit 1) (ts := [nth (H4 0) 4]) rfl rfl (by decide) (by decide) (by decide)
+      (by decide) (by decide) (by simp; decide) (by decide) (by decide) (by decide) (.inl rfl) (safeOne s)
+  have r₆ : Core.Red G.1 G.2 (rn i (O1 0)) (rn i (O2 0)) := redBetaRn i (k := 9) rfl (by decide)
+  rw [eCx] at r₁
+  have c : ∀ e : Expr, e.lbr = 0 → (rn i e).lbr = 0 := fun e h => by rw [lbr_rn]; exact h
+  refine redTrans r₁ (redTrans r₂ (redTrans r₃ (redTrans r₄ (redTrans r₅ r₆ (c _ (by decide)) (c _ (by decide)))
+    (c _ (by decide)) (c _ (by decide))) (c _ (by decide)) (c _ (by decide))) (c _ (by decide)) (c _ (by decide))) rfl (c _ (by decide))
+
 end General
 
 end VLean.TermAdmission.NatAddOne
