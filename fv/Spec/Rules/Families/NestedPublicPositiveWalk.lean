@@ -11,7 +11,10 @@ leaves of a field and the frame's family key:
   form `w` when it mentions a block member and unchanged otherwise;
 * a field that is a `∀`, a recursive or in-progress occurrence, or a container (`pi`, `hole`,
   `frameHole`, `cont`) is normalized by `HeadNormalAt` only (head beta and let reduction to an inert
-  stage term): a definition is never unfolded where recursion must be read;
+  stage term): a definition is never unfolded where recursion must be read. A container field must
+  have a literal container head, except that a root constructor's field (`act = []`: every frame,
+  seed or copied, walks its constructors under its nonempty key list) may be the identity `let`
+  whose value is the literal container, as the kernel's closed-value discovery reads it;
 * a constructor's remainder is typed by `InferAt`; a frame's family key (`KeyAt`) is the stored family
   at its declared level count, with the spine typed by `SpineAt` and compared up to `CompareAt`;
 * the container reading `InstLit` is the existing literal one.
@@ -82,7 +85,8 @@ inductive WalkAt (source : Environment) (stage : Context) (ps : List ConLeche.Na
       {e w : ConLeche.Expr} {c : ConLeche.Name} {us : List ConLeche.Level}
       {L : List (ConLeche.ConstantVal × Nat)} {nPc nI : Nat} {cty : ConLeche.Expr}
       {grp : List (ConLeche.Name × ConLeche.Expr)}
-      (literal : e.getAppFn = .const c us)
+      (literal : e.getAppFn = .const c us ∨
+        (act = [] ∧ ∃ ty v, e = .letE ty v (.bvar 0) ∧ v.getAppFn = .const c us))
       (hw : HeadNormalAt stage ps e w)
       (hocc : w.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = true)
       (hfn : w.getAppFn = .const c us) (hnm : ctx.names.contains c = false)
