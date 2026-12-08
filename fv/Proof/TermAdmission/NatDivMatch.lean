@@ -543,6 +543,87 @@ theorem checkRefute (m : Refute tr bq G) : Core.Check G.1 G.2 refuteP FalseC := 
     (by decide) ⟨by decide,by decide⟩
   rwa [plugSelf _ _ _ (by decide)] at c8
 
+
+/-! ## The matcher body -/
+
+def MT : Expr := .pi N (.pi (ltApp y0 (.bvar 0)) (.sort u))
+def Mf : Expr := .fvar 1 MT
+def xx : Expr := .fvar 2 N
+def hh : Expr := .fvar 3 (ltApp y0 xx)
+def AT : Expr := .pi N (.pi (ltApp y0 (.app S (.bvar 0))) (.app (.app Mf (.app S (.bvar 1))) (.bvar 0)))
+def altF : Expr := .fvar 4 AT
+
+def caseMotiveP : Expr := .lam N (.pi (ltApp y0 (.bvar 0)) (.app (.app Mf (.bvar 1)) (.bvar 0)))
+def refuteO : Expr := plug [y0] 5 refute
+def zeroCaseP : Expr := .lam (ltApp y0 Z) (feE u (.app (.app Mf Z) (.bvar 0)) refuteO)
+def succCaseP : Expr :=
+  .lam N (.lam (ltApp y0 (.app S (.bvar 0))) (.app (.app altF (.bvar 1)) (.bvar 0)))
+
+example : plug [hz] 0 refuteO = refuteP := rfl
+example : plug [hz] 0 (feE u (.app (.app Mf Z) (.bvar 0)) refuteO) = feE u (.app (.app Mf Z) hz) refuteP := rfl
+
+
+private theorem typeY (s : Slots tr bq G) : Core.Check G.1 G.2 y0 N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+private theorem typeMf : Core.Check G.1 G.2 Mf MT := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+
+theorem redMot1 {e t : Expr} (h : Recursive.betaChain 1 e = some t) (hl : t.lbr = 0) :
+    Core.Red G.1 G.2 e t := Recursive.betaChainRow (s := G.1) (ds := G.2) (k := 0) h hl
+
+theorem typeMfAt (s : Slots tr bq G) {n h : Expr} (cn : Core.Check G.1 G.2 n N) (ln : n.lbr = 0)
+    (ch : Core.Check G.1 G.2 h (ltApp y0 n)) (lh : h.lbr = 0) :
+    Core.Check G.1 G.2 (.app (.app Mf n) h) (.sort u) := by
+  have h1 := appCheck (Γ := G) (A := N) (B := .pi (ltApp y0 (.bvar 0)) (.sort u)) typeMf cn ln (by decide)
+    ⟨by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,ltApp,apps,y0,Mf,MT,xx,hh,AT,altF,N,Z,S,u,Pr,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,ln],by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,ltApp,apps,y0,Mf,MT,xx,hh,AT,altF,N,Z,S,u,Pr,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,ln]⟩
+  exact appCheck (Γ := G) (A := ltApp y0 n) (B := .sort u) h1 ch lh (by decide)
+    ⟨by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,ltApp,apps,y0,Mf,MT,xx,hh,AT,altF,N,Z,S,u,Pr,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,ln,lh],by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,ltApp,apps,y0,Mf,MT,xx,hh,AT,altF,N,Z,S,u,Pr,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,ln,lh]⟩
+
+private theorem checkCaseMotive (s : Slots tr bq G) : Core.Check G.1 G.2 caseMotiveP (.pi N (.sort u)) := by
+  have cn : Core.Check G.1 G.2 (.fvar 6 N) N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have chh : Core.Check G.1 G.2 (.fvar 7 (ltApp y0 (.fvar 6 N))) (ltApp y0 (.fvar 6 N)) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have cod := typeMfAt s cn rfl chh rfl
+  have dom := typeLt s (typeY s) cn rfl rfl
+  have pi1 := piAt (Γ := G) (d := 7) (A := ltApp y0 (.fvar 6 N)) (B := .app (.app Mf (.fvar 6 N)) (.fvar 7 (ltApp y0 (.fvar 6 N))))
+    dom cod (.limax_zero_l _) (by decide) (by decide) rfl (by decide)
+  exact lamCheck (Γ := G) (D := N) (b := .pi (ltApp y0 (.bvar 0)) (.app (.app Mf (.bvar 1)) (.bvar 0)))
+    (T := .sort u) (d := 6) (l := L) (typeN s) pi1 (by decide) ⟨by decide,by decide⟩ (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,ltApp,apps,y0,Mf,MT,xx,hh,AT,altF,N,Z,S,u,Pr,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by decide)
+
+private theorem convZero (s : Slots tr bq G) :
+    Core.DefEq G.1 G.2 (.pi (ltApp y0 Z) (.app (.app Mf Z) (.bvar 0))) (.app caseMotiveP Z) true :=
+  piOfRed s (redMot1 rfl rfl) rfl rfl
+
+private theorem convSucc (s : Slots tr bq G) :
+    Core.DefEq G.1 G.2 (.pi N (.pi (ltApp y0 (.app S (.bvar 0))) (.app (.app Mf (.app S (.bvar 1))) (.bvar 0))))
+      (.pi N (.app caseMotiveP (.app S (.bvar 0)))) true := by
+  apply piDefEq (d := 6) (by decide) (by decide) (by decide) (by decide) rfl rfl
+  exact piOfRed s (redMot1 rfl rfl) rfl rfl
+
+private theorem checkZero (m : Refute tr bq G) :
+    Core.Check G.1 G.2 zeroCaseP (.pi (ltApp y0 Z) (.app (.app Mf Z) (.bvar 0))) := by
+  let s := m.base
+  have cC := typeMfAt s (typeZ s) rfl (typeHz s) rfl
+  have body := typeFE s u cC (checkRefute m) rfl rfl
+  exact lamCheck (Γ := G) (D := ltApp y0 Z) (b := feE u (.app (.app Mf Z) (.bvar 0)) refuteO)
+    (T := .app (.app Mf Z) hz) (d := 5) (l := .zero) (typeLt s (typeY s) (typeZ s) rfl rfl) body
+    (by decide) ⟨by decide,by decide⟩ (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,ltApp,apps,y0,Mf,MT,xx,hh,AT,altF,N,Z,S,u,Pr,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z,hz,hzT]) (by decide)
+
+private theorem checkSucc (s : Slots tr bq G) :
+    Core.Check G.1 G.2 succCaseP
+      (.pi N (.pi (ltApp y0 (.app S (.bvar 0))) (.app (.app Mf (.app S (.bvar 1))) (.bvar 0)))) := by
+  have cn : Core.Check G.1 G.2 (.fvar 6 N) N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have cSn := typeSucc s cn rfl
+  have chh : Core.Check G.1 G.2 (.fvar 7 (ltApp y0 (.app S (.fvar 6 N)))) (ltApp y0 (.app S (.fvar 6 N))) :=
+    baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have a1 := appCheck (Γ := G) (A := N) (B := .pi (ltApp y0 (.app S (.bvar 0))) (.app (.app Mf (.app S (.bvar 1))) (.bvar 0)))
+    (baseFull (.check_fvar 4 AT ⟨rfl,rfl⟩)) cn rfl (by decide) ⟨by decide,by decide⟩
+  have a2 := appCheck (Γ := G) (A := ltApp y0 (.app S (.fvar 6 N))) (B := .app (.app Mf (.app S (.fvar 6 N))) (.bvar 0))
+    a1 chh rfl (by decide) ⟨by decide,by decide⟩
+  have l2 := lamCheck (Γ := G) (D := ltApp y0 (.app S (.fvar 6 N)))
+    (b := .app (.app altF (.fvar 6 N)) (.bvar 0)) (T := .app (.app Mf (.app S (.fvar 6 N))) (.fvar 7 (ltApp y0 (.app S (.fvar 6 N)))))
+    (d := 7) (l := .zero) (typeLt s (typeY s) cSn rfl rfl) a2 (by decide) ⟨by decide,by decide⟩ (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,ltApp,apps,y0,Mf,MT,xx,hh,AT,altF,N,Z,S,u,Pr,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by decide)
+  exact lamCheck (Γ := G) (D := N) (b := .lam (ltApp y0 (.app S (.bvar 0))) (.app (.app altF (.bvar 1)) (.bvar 0)))
+    (T := .pi (ltApp y0 (.app S (.fvar 6 N))) (.app (.app Mf (.app S (.fvar 6 N))) (.bvar 0))) (d := 6) (l := L)
+    (typeN s) l2 (by decide) ⟨by decide,by decide⟩ (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,ltApp,apps,y0,Mf,MT,xx,hh,AT,altF,N,Z,S,u,Pr,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by decide)
+
 end Typing
 
 end VLean.TermAdmission.NatDivMatch
