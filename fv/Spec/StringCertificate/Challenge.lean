@@ -22,14 +22,13 @@ fv/GenerateCertificatePrelude.lean selects the checked reference stream.
 fv/verify.py regenerates both data files byte for byte before running
 the acceptance check.
 
-The standard-axiom character witness admits the exact Char block with no
-nonstandard axioms and gives a model under the string acceptance premise.
-It stops before Char.ofNat. The two literal-admission witnesses below use
-neither acceptance premise. The
-string witness checks, infers, expands and compares the Unicode literal λ
-in an admitted history. The histories may contain unprotected object-language
-axioms. Theorem identities bind their types, not their proofs. Those two
-witnesses do not claim standard axioms or a model.
+The standard-axiom witness admits the exact Char block with no nonstandard
+axioms and gives a model under the string acceptance premise. It stops
+before Char.ofNat and String. The witnesses for Char.ofNat and the Unicode
+literal λ use neither acceptance premise. The latter checks, infers, expands
+and compares the literal in an admitted history. These two histories may
+contain unprotected object-language axioms and make no standard-axiom or
+model claim. Theorem identities bind their types, not their proofs.
 -/
 import Spec.StringCertificate.Accepted
 import Spec.StringCertificate.Coverage

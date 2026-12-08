@@ -64,7 +64,7 @@ Division and modulus exercise both ordinary and zero-divisor rows. In these
 histories and the witnesses for `Char.ofNat` and the Unicode literal,
 object-language axioms supply some dependency proofs. The theorem pins bind
 their types, not their proofs. A separate witness admits the exact `Char`
-block with no object-language axioms and gives a model under the string
+block with only standard axioms and gives a model under the string
 acceptance premise. It stops before `Char.ofNat` and `String`.
 The List witness reads both constructor pins and exhibits a model.
 With canonical Eq and an unprotected enumeration, another witness shows
