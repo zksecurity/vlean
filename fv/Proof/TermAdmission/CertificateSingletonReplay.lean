@@ -77,38 +77,47 @@ private theorem Pin.annotations {p : Pin} {prior : List Core.Admission.Declarati
         rcases h with rfl | rfl <;> exact (off (by decide)).elim
       · rfl
 
-theorem replay {V : Type _} [SetTheory V] {xs prior final Γ Δ b a m} {p : Pin}
+theorem replayAt {V : Type _} [SetTheory V] {xs prior final Γ Δ b a m} {p : Pin} {base : Env}
+    (copies : Keeps CertificatePrelude.environment base)
+    (copiedTables : KeepsTables CertificatePrelude.environment base)
     (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
-    (s : HistoryModel V prior Γ (auxiliaryNames xs CertificatePrelude.environment) a CertificatePrelude.environment)
+    (s : HistoryModel V prior Γ (auxiliaryNames xs base) a base)
     (history : Admits prior Γ) (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
     (new : NewNames prior (.family b))
     (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
     (ordinary : ∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames)
     (one : b.members = [m]) (key : m.former.name = p.key)
     (matched : Reserved.blockMatches (canonical prior) b = true)
-    (keep : Keeps CertificatePrelude.environment s.env)
-    (tablesKeep : KeepsTables CertificatePrelude.environment s.env) :
+    (keeps : Keeps base s.env)
+    (keptTables : KeepsTables base s.env) :
     ∃ ex : s.Extension (.family b :: prior) Δ,
-      FamilyIotaReads ex.after.model.normalize (auxiliaryNames xs CertificatePrelude.environment) b := by
-  let base := CertificatePrelude.environment
+      FamilyIotaReads ex.after.model.normalize (auxiliaryNames xs base) b := by
   let n := auxiliaryNames xs base
+  have presentBase {k : Name} (hit : (CertificatePrelude.environment.find? k).isSome = true) :
+      (base.find? k).isSome = true := by
+    obtain ⟨ci,loc⟩ := Option.isSome_iff_exists.mp hit
+    exact Option.isSome_iff_exists.mpr ⟨ci,copies k ci loc⟩
+  have keep : Keeps CertificatePrelude.environment s.env := fun k ci hit => keeps k ci (copies k ci hit)
+  have tablesKeep : KeepsTables CertificatePrelude.environment s.env := fun k hit =>
+    (keptTables k (presentBase hit)).trans (copiedTables k hit)
   have smem : m ∈ b.members := by simp [one]
   have rName : m.recursor.name = p.key.str "rec" := (stepRecName step smem).trans (congrArg (·.str "rec") key)
   obtain ⟨c₀,cs₀,cn₀⟩ := Pin.ctorNames (p := p) one key matched
   have present (e : Entry) (mem : e ∈ b.entries) : (base.find? e.constant.name).isSome = true := by
+    apply presentBase
     rcases singleEntries one mem with rfl | ⟨j,rfl⟩ | rfl
-    · change (base.find? m.former.name).isSome = true
+    · change (CertificatePrelude.environment.find? m.former.name).isSome = true
       rw [key,p.checked.1]; rfl
     · have eq : m.ctors[j] = c₀ := by simp [cs₀]
-      change (base.find? m.ctors[j].name).isSome = true
+      change (CertificatePrelude.environment.find? m.ctors[j].name).isSome = true
       rw [eq,cn₀,p.checked.2.1]; rfl
-    · change (base.find? m.recursor.name).isSome = true
+    · change (CertificatePrelude.environment.find? m.recursor.name).isSome = true
       rw [rName,p.checked.2.2]; rfl
   have named := reservedFamilyNames hist suffix step matched base present
   have fk := (named _ (formerEntry one)).trans key
   have rr := (named _ (recEntry one)).trans rName
   have earlier : prior <:+ xs := (List.suffix_cons _ _).trans suffix
-  obtain ⟨c,src⟩ := p.source one key matched fk (fun _ _ h live => historyNamesAtStored hist earlier base h live)
+  obtain ⟨c,src⟩ := p.source one key matched fk (fun _ _ h live => historyNamesAtStored hist earlier base h (presentBase live))
   have cMem : c ∈ m.ctors := by simp [src.ctors]
   obtain ⟨j,cAt⟩ := List.mem_iff_getElem?.mp cMem
   have inEntries := List.mem_append_left b.recursors
@@ -138,7 +147,7 @@ theorem replay {V : Type _} [SetTheory V] {xs prior final Γ Δ b a m} {p : Pin}
     obtain ⟨stored,fn,cn,np,nf,us,body⟩ := p.table
     refine ⟨p.checkedTable,?_,fn.trans fk.symm,cn.trans ck.symm,np.trans src.params.symm,
       nf.trans shape.fields.symm,us.trans (congrArg familyFormals src.arity).symm,?_⟩
-    · have live : (base.find? p.key).isSome = true := by change _; rw [p.checked.1]; rfl
+    · have live : (CertificatePrelude.environment.find? p.key).isSome = true := by change _; rw [p.checked.1]; rfl
       rw [fk,tablesKeep _ live]
       exact stored
     · rw [ty]
@@ -153,5 +162,21 @@ theorem replay {V : Type _} [SetTheory V] {xs prior final Γ Δ b a m} {p : Pin}
   intro F hF
   rw [rt]
   exact p.reads (fun k ci hit => hF k ci (keep _ _ hit))
+
+theorem replay {V : Type _} [SetTheory V] {xs prior final Γ Δ b a m} {p : Pin}
+    (hist : Admits xs final) (suffix : (.family b :: prior) <:+ xs)
+    (s : HistoryModel V prior Γ (auxiliaryNames xs CertificatePrelude.environment) a CertificatePrelude.environment)
+    (history : Admits prior Γ) (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
+    (new : NewNames prior (.family b))
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (ordinary : ∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames)
+    (one : b.members = [m]) (key : m.former.name = p.key)
+    (matched : Reserved.blockMatches (canonical prior) b = true)
+    (keep : Keeps CertificatePrelude.environment s.env)
+    (tablesKeep : KeepsTables CertificatePrelude.environment s.env) :
+    ∃ ex : s.Extension (.family b :: prior) Δ,
+      FamilyIotaReads ex.after.model.normalize (auxiliaryNames xs CertificatePrelude.environment) b :=
+  replayAt (fun _ _ h => h) (fun _ _ => rfl) hist suffix s history fresh new step ordinary one
+    key matched keep tablesKeep
 
 end VLean.TermAdmission.CertificateSingleton

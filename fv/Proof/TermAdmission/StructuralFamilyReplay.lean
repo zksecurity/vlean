@@ -196,14 +196,16 @@ private theorem StructureIdentity.majors {pin prior b m c nt} (i : StructureIden
     | pprod => have h := family.noParams; rw [i.params] at h; contradiction
     | classNat => have h := family.noParams; rw [i.params] at h; contradiction
 
-/-- Reuse an ordinary singleton block once its constructor and recursor
+/-- Reuse an singleton block once its constructor and recursor
 records, and any projection table, match the actual step. -/
-theorem finishFamilyReplay {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m base}
+theorem finishFamilyReplayWithRoles {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m base}
     (s : HistoryModel V prior Γ n a base)
     (history : Admits prior Γ) (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
     (new : NewNames prior (.family b))
     (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
-    (ordinary : ∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames)
+    (matched : ∀ e ∈ b.entries, e.constant.name ∈ Reserved.protectedNames →
+      Reserved.blockMatches (canonical prior) b = true)
+    (allowed : ∀ e ∈ b.entries, StageRole n e (Reserved.roles (canonical prior) b e.position))
     (one : b.members = [m]) (reads : FamilyReads b m n s.env)
     (projections : m.numIndices = 0 ∧ HasStructureTable n s.env b m ∧
       (∀ j : Fin m.ctors.length,
@@ -218,8 +220,8 @@ theorem finishFamilyReplay {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n 
   let after := published roles Γ b
   have owners := (owned history).1
   have stored := reads.stores one
-  have staged := stagedAgreements (roles := roles) (es := b.entries) s.agreements owners
-    (fun _ => id) fresh (fun e _ => noReservedRoles ordinary e.position) (fun e mem => by
+  have staged := stagedAgreementsWithPins (roles := roles) (es := b.entries) s.agreements owners
+    (fun _ => id) fresh allowed (fun e mem => by
       obtain ⟨ci,hit,nd,len,ty,_⟩ := stored e mem
       exact ⟨ci,hit,len,nd,ty⟩)
   have source : SingleSource Γ b m := ⟨one,fresh,owners⟩
@@ -237,11 +239,32 @@ theorem finishFamilyReplay {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n 
   have ag : Agreements after.1 after.2 n s.env :=
     ⟨envAg,proj,bodiesAgree,eta,rec,domain,K,⟨staged.quotientLift.liftLookup,staged.quotientLift.mkLookup⟩,
      ⟨staged.quotientInd.indLookup⟩⟩
-  obtain ⟨ex⟩ := s.reuseFamilyExtension history fresh new (fun e mem p => (ordinary e mem p).elim) step
+  obtain ⟨ex⟩ := s.reuseFamilyExtension history fresh new matched step
     ⟨s.env,(familyResult step).symm ▸ ag,stored,fun _ _ => ⟨rfl,rfl⟩,fun _ _ => ⟨rfl,rfl⟩⟩ pinned
   refine ⟨ex,FamilyIotaReads.ofSingle ex.after.model.normalize one
     (ex.keep _ _ reads.recursor) ?_⟩
   exact iota _ ex.keep
+
+/-- Reuse an ordinary singleton block once its constructor and recursor
+records, and any projection table, match the actual step. -/
+theorem finishFamilyReplay {V : Type _} [ConLeche.SetTheory V] {prior Γ Δ b n a m base}
+    (s : HistoryModel V prior Γ n a base)
+    (history : Admits prior Γ) (fresh : ∀ e ∈ b.entries, Fresh Γ e.constant.index)
+    (new : NewNames prior (.family b))
+    (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) Γ b Δ)
+    (ordinary : ∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames)
+    (one : b.members = [m]) (reads : FamilyReads b m n s.env)
+    (projections : m.numIndices = 0 ∧ HasStructureTable n s.env b m ∧
+      (∀ j : Fin m.ctors.length,
+        ((m.ctors[j].translate n (familyFormals b.numUniverses)).type.stripPis
+          (b.numParams + m.ctors[j].numFields)).isSome = true) ∨
+      0 < m.numIndices ∨ m.ctors.length ≠ 1)
+    (majors : MajorReplay b m n) (pinned : PinnedNames (.family b :: prior) n)
+    (iota : ∀ F, Keeps s.env F → RecReads F.find? (indexedRecursorInfo b m n)) :
+    ∃ ex : s.Extension (.family b :: prior) Δ, FamilyIotaReads ex.after.model.normalize n b :=
+  finishFamilyReplayWithRoles s history fresh new step (fun e mem p => (ordinary e mem p).elim)
+    (fun e _ _ hit => by rw [noReservedRoles ordinary e.position] at hit; contradiction)
+    one reads projections majors pinned iota
 
 /-- Reuse an ordinary structure once its constructor, recursor and
 projection records have been matched against the actual step. -/
