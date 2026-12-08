@@ -208,6 +208,64 @@ theorem typeHeq (s : Slots tr bq G) {A a B b : Expr} (cA : Core.Check G.1 G.2 A 
     ⟨by simp [Expr.lbr,lA,la,lB],by simp [Example.plug,Expr.lbr,lA,la,lB,Pr]⟩
   exact appCheck (Γ := G) (A := B) (B := Pr) h3 cb lb (by decide) ⟨by simp [Expr.lbr,lA,la,lB,lb],by simp [Example.plug,Expr.lbr,Pr]⟩
 
+
+theorem plugSelf (xs : List Expr) : ∀ (e : Expr) (k : Nat), e.lbr ≤ k → Example.plug xs k e = e := by
+  intro e
+  induction e with
+  | bvar i => intro k h; simp only [Expr.lbr] at h; simp [Example.plug,show i < k by omega]
+  | app f a ihf iha =>
+    intro k h; simp only [Expr.lbr] at h; have h' := Nat.max_le.mp h
+    simp [Example.plug,ihf k h'.1,iha k h'.2]
+  | lam a b iha ihb =>
+    intro k h; simp only [Expr.lbr] at h; have h' := Nat.max_le.mp h
+    simp [Example.plug,iha k h'.1,ihb (k+1) (by omega)]
+  | pi a b iha ihb =>
+    intro k h; simp only [Expr.lbr] at h; have h' := Nat.max_le.mp h
+    simp [Example.plug,iha k h'.1,ihb (k+1) (by omega)]
+  | letE t a b iht iha ihb =>
+    intro k h; simp only [Expr.lbr] at h; have h' := Nat.max_le.mp h; have h'' := Nat.max_le.mp h'.2
+    simp [Example.plug,iht k h'.1,iha k h''.1,ihb (k+1) (by omega)]
+  | proj c i x ih => intro k h; simp only [Expr.lbr] at h; simp [Example.plug,ih k h]
+  | _ => intros; simp [Example.plug]
+
+theorem typeFE (s : Slots tr bq G) (w : Level) {C p : Expr} (cC : Core.Check G.1 G.2 C (.sort w))
+    (cp : Core.Check G.1 G.2 p FalseC) (lC : C.lbr = 0) (lp : p.lbr = 0) :
+    Core.Check G.1 G.2 (feE w C p) C := by
+  have hc : Core.Check G.1 G.2 (.const 156 [w]) (feAt w) :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.falseElim (feLevels w) ⟨rfl,rfl⟩)
+  have h1 := appCheck (Γ := G) (A := .sort w) (B := .pi FalseC (.bvar 1)) hc cC lC (by decide)
+    ⟨by simp [Expr.lbr,lC],by simp [Example.plug,Expr.lbr,lC,FalseC]⟩
+  have h2 := appCheck (Γ := G) (A := FalseC) (B := C) h1 cp lp (by omega) ⟨by simp [Expr.lbr,lC,lp,FalseC],by rw [plugSelf _ _ _ (by omega)]; omega⟩
+  rwa [plugSelf _ _ _ (by omega)] at h2
+
+/-- `noConfusion_of_Nat` at `Nat`, `Nat.ctorIdx` and two naturals with an equation. -/
+def ncResult (tr bq : Nat) (a b : Expr) : Expr :=
+  apps (.const 18 [one]) [.lam (.const 15 []) Pr,FalseC,.const tr [],
+    apps (.const bq []) [.app (.const 179 []) a,.app (.const 179 []) b]]
+
+def ncAt (tr bq : Nat) : Expr := (.pi (.sort one) (.pi (.pi (.bvar 0) (.const 0 [])) (.pi (.bvar 1) (.pi (.bvar 2) (.pi (.app (.app (.app (.const 170 [one]) (.bvar 3)) (.bvar 1)) (.bvar 0)) (.app (.app (.app (.app (.const 18 [(.succ .zero)]) (.lam (.const 15 []) (.sort .zero))) (.const 153 [])) (.const tr [])) (.app (.app (.const bq []) (.app (.bvar 3) (.bvar 2))) (.app (.bvar 3) (.bvar 1)))))))))
+
+private theorem ncLevels (tr bq : Nat) : LInstS (ncType tr bq) [one] (ncAt tr bq) := by
+  unfold ncType ncAt; divLevels
+
+theorem typeNc (s : Slots tr bq G) (d : Nat) {e : Expr}
+    (ce : Core.Check G.1 G.2 e (eqN Z (.app S (.fvar d N)))) (le : e.lbr = 0) :
+    Core.Check G.1 G.2 (ncE Z (.app S (.fvar d N)) e) (ncResult tr bq Z (.app S (.fvar d N))) := by
+  have hc : Core.Check G.1 G.2 (.const 192 [one]) (ncAt tr bq) :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.noConf (ncLevels tr bq) ⟨rfl,rfl⟩)
+  have h1 := appCheck (Γ := G) (A := _) (B := _) hc (typeN s) rfl (by simp [Expr.lbr,Example.plug,N,Core.Families.Example.Natural.N,Z,Core.Families.Example.Natural.Z]) ⟨rfl,rfl⟩
+  have h2 := appCheck (Γ := G) (A := _) (B := _) h1 (constAt s.ctorIdx rfl rfl rfl) rfl
+    (by simp [Expr.lbr,Example.plug,N,Core.Families.Example.Natural.N,Z,Core.Families.Example.Natural.Z]) ⟨rfl,rfl⟩
+  have h3 := appCheck (Γ := G) (A := _) (B := _) h2 (typeZ s) rfl
+    (by simp [Expr.lbr,Example.plug,N,Core.Families.Example.Natural.N,Z,Core.Families.Example.Natural.Z]) ⟨rfl,rfl⟩
+  have h4 := appCheck (Γ := G) (A := _) (B := _) h3 (typeSucc s (baseFull (.check_fvar d N ⟨rfl,rfl⟩)) rfl) rfl
+    (by simp [Expr.lbr,Example.plug,N,S,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Z,Core.Families.Example.Natural.Z]) ⟨rfl,rfl⟩
+  have h5 := appCheck (Γ := G) (A := _) (B := _) h4 ce le
+    (by simp [Expr.lbr,Example.plug,N,S,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Z,Core.Families.Example.Natural.Z])
+    ⟨by simp [Expr.lbr,le,N,S,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Z,Core.Families.Example.Natural.Z],
+     by simp [Example.plug,Expr.lbr,le,N,S,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Z,Core.Families.Example.Natural.Z]⟩
+  exact h5
+
 end Typing
 
 end VLean.TermAdmission.NatDivMatch
