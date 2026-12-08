@@ -1,3 +1,4 @@
+import Proof.TermAdmission.NestedRelaxedAuxiliary
 /- The string auxiliary uses the arithmetic model induction. Only the new
 singleton records and their actual source roles need a separate dispatch. -/
 import Spec.StringCertificate.Coverage
@@ -77,6 +78,24 @@ theorem familyExtensions {V : Type _} [SetTheory V] {xs final}
         (protectedType mem matched) st matched keeps tables
     · exact replaySingleton (p := .char) (by decide) hist suffix s priorAdmits fresh new step
         (protectedType mem matched) ch matched keeps tables
+
+set_option maxRecDepth 100000 in
+theorem buildPublicWithNested {V : Type _} [SetTheory V] {xs final} (hist : Admits xs final)
+    (ax : AxiomHypothesis V xs) (accepted : Accepted)
+    (points : ∀ p, Core.Admission.Declaration.point p ∈ xs → p.name ∈ Reserved.protectedNames →
+      p.name ≠ quotSoundName → PointInstallName p.name ∨ (environment.find? p.name).isSome)
+    (families : ∀ b, Core.Admission.Declaration.family b ∈ xs → StringCovered (.family b))
+    (unprotected : NestedUnprotected xs) :
+    ∃ (a : Nat → List Nat → V)
+      (s : HistoryModel V xs final (auxiliaryNames xs environment) a environment),
+      s.Ready ∧ s.NestedReady := by
+  obtain ⟨m,cover⟩ := modeled V accepted
+  let base := CanonicalAuxiliary.ofChecks m cover authenticated
+  exact buildPublicOnAuxiliaryWithNested hist ax m cover
+    (base.publicPoints hist points (show environment.find? quotSoundName = none from rfl))
+    (familyExtensions hist families)
+    (fun a => publicNestedExtensionsAtThroughBasis hist unprotected environment (by decide) keepsBasis a)
+    unprotected
 
 set_option maxRecDepth 100000 in
 theorem soundnessWithCheckedPrelude (V : Type _) [SetTheory V] (Γ : Context)

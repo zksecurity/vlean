@@ -1,3 +1,4 @@
+import Proof.TermAdmission.NestedRelaxedAuxiliary
 import Proof.TermAdmission.NatShiftLeftFamilyReplay
 import Proof.TermAdmission.StructuralInstallation
 
@@ -30,6 +31,24 @@ theorem familyExtensions {V : Type _} [SetTheory V] {xs final}
       exact replayArithmeticClass (shiftClassRead mem) hist suffix s priorAdmits fresh new step
         plain one eq.symm matched keeps tables
   · exact finishStage s (ordinaryStageAt hist suffix s priorAdmits fresh step plain fallback)
+
+set_option maxRecDepth 100000 in
+theorem buildPublicWithNested {V : Type _} [SetTheory V] {xs final} (hist : Admits xs final)
+    (ax : AxiomHypothesis V xs)
+    (points : ∀ p, Core.Admission.Declaration.point p ∈ xs → p.name ∈ Reserved.protectedNames →
+      p.name ≠ quotSoundName → PointInstallName p.name ∨ (environment.find? p.name).isSome)
+    (families : ∀ b, Core.Admission.Declaration.family b ∈ xs → Covered (.family b))
+    (unprotected : NestedUnprotected xs) :
+    ∃ (a : Nat → List Nat → V)
+      (s : HistoryModel V xs final (auxiliaryNames xs environment) a environment),
+      s.Ready ∧ s.NestedReady := by
+  obtain ⟨m,cover⟩ := modeled V
+  let base := CanonicalAuxiliary.ofChecks m cover authenticated
+  exact buildPublicOnAuxiliaryWithNested hist ax m cover
+    (base.publicPoints hist points (show environment.find? quotSoundName = none from rfl))
+    (familyExtensions hist families)
+    (fun a => publicNestedExtensionsAtThroughBasis hist unprotected environment (by decide) keepsBasis a)
+    unprotected
 
 theorem buildPublic {V : Type _} [SetTheory V] {xs final} (hist : Admits xs final)
     (ax : AxiomHypothesis V xs)

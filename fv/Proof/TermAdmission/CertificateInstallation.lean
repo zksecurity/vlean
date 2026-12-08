@@ -1,3 +1,4 @@
+import Proof.TermAdmission.NestedRelaxedAuxiliary
 /- Complete the arithmetic history induction with the authenticated family replay. -/
 import Spec.ArithmeticCertificate.Coverage
 import Proof.TermAdmission.CertificateDispatch
@@ -21,6 +22,24 @@ theorem familyExtensions {V : Type _} [SetTheory V] {xs final}
       · exact replayAndAt (fun _ _ h => h) (fun _ _ => rfl) hist suffix s priorAdmits fresh new step one andKey matched keeps tables
       · contradiction)
     suffix priorAdmits fresh new step plain s keeps tables
+
+set_option maxRecDepth 100000 in
+theorem buildPublicWithNested {V : Type _} [SetTheory V] {xs final} (hist : Admits xs final)
+    (ax : AxiomHypothesis V xs) (accepted : ArithmeticCertificate.Accepted)
+    (points : ∀ p, Core.Admission.Declaration.point p ∈ xs → p.name ∈ Reserved.protectedNames →
+      p.name ≠ quotSoundName → PointInstallName p.name ∨ (environment.find? p.name).isSome)
+    (families : ∀ b, Core.Admission.Declaration.family b ∈ xs → Covered (.family b))
+    (unprotected : NestedUnprotected xs) :
+    ∃ (a : Nat → List Nat → V)
+      (s : HistoryModel V xs final (auxiliaryNames xs environment) a environment),
+      s.Ready ∧ s.NestedReady := by
+  obtain ⟨m,cover⟩ := modeled V accepted
+  let base := CanonicalAuxiliary.ofChecks m cover authenticated
+  exact buildPublicOnAuxiliaryWithNested hist ax m cover
+    (base.publicPoints hist points (show environment.find? quotSoundName = none from rfl))
+    (familyExtensions hist families)
+    (fun a => publicNestedExtensionsAtThroughBasis hist unprotected environment (by decide) keepsBasis a)
+    unprotected
 
 set_option maxRecDepth 100000 in
 theorem buildPublic {V : Type _} [SetTheory V] {xs final} (hist : Admits xs final)
