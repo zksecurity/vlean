@@ -9,7 +9,8 @@
     "VLean.TermAdmission.nestedAutoParamWitness",
     "VLean.TermAdmission.libraryWitness",
     "VLean.TermAdmission.dependentAxiomsWitness",
-    "VLean.TermAdmission.falseWitness"
+    "VLean.TermAdmission.falseWitness",
+    "VLean.TermAdmission.recursorWitness"
   ],
   "permitted_axioms": [
     "propext",

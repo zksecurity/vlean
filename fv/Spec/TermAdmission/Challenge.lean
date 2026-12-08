@@ -6,24 +6,34 @@ that the term-level rules of the proof-checking circuit (crates/vlean-circuit)
 accept one after another, from the empty context to Γ: axioms, definitions,
 theorems and opaque declarations, the four quotient entries, inductive families
 and nested inductive blocks. `soundness` says that the history, translated to
-con-leche declarations, has a model in every set theory `V`
-(`ConLeche.IsModel`, the form of con-leche's own main theorem): one set per
+con-leche declarations, has a model in every `V` satisfying con-leche's
+`SetTheory` interface (ZF⁻ with an ω-chain of Grothendieck universes; neither
+con-leche nor this project constructs an instance). The model
+(`ConLeche.IsModel`, the form of con-leche's own main theorem) gives one set per
 constant and universe instance such that every declared constant, in
-particular every admitted theorem, is an element of what its type denotes,
-every definition equals what its value denotes, and every recursor rule's
-equation, read through Eq, holds; it says the recursor computes when the
-history declares the prelude's Eq (ConLeche.DeclaresEq). `ConLeche.SetTheory`
-is ZF⁻ with an ω-chain of Grothendieck universes. The theorem has two
-hypotheses. `ax` asks nothing when the only axioms are the three standard ones
-(propext, Classical.choice and Quot.sound at their exact types, with their
-canonical prerequisites). For every other axiom it asks for a value of the
-axiom's type in every model of the earlier declarations that agrees with the
-values chosen for earlier axioms, and the choice must allow the later choices
-(Spec/TermAdmission/PublicAxioms.lean). `accepted` is a closed computation:
-con-leche's checker accepts the generated Lean v4.36 prelude of Nat, Char and
-String declarations (Spec/StringCertificate/Accepted.lean). fv/verify.py
-establishes it by compiled evaluation, not by the kernel, so it also trusts the
-Lean compiler and runtime and con-leche's runtime escapes (its
+particular every admitted theorem, is an element of what its type denotes and
+every definition equals what its value denotes. A recursor rule holds where
+con-leche's reader produces its equation (`ConLeche.iotaEqOf`; `RuleHolds` is
+vacuous otherwise), and the equation is read through Eq, so the recursor
+computes when the history declares the prelude's Eq (ConLeche.DeclaresEq).
+The proof reads each stored rule's parts for every admitted family and nested
+block (`FamilyIotaReads` in Proof/TermAdmission/PublicFamilyModel.lean,
+`NestedIotaReads` in PublicNestedModel.lean), but this theorem does not itself
+state that every rule is readable; `recursorWitness` below exhibits rules that
+are read and compute.
+
+The theorem has two hypotheses. `ax` asks nothing when the only axioms are the
+three standard ones (propext, Classical.choice and Quot.sound at their exact
+types, with their canonical prerequisites). For every other axiom it asks for a
+value of the axiom's type in every model of the earlier declarations that
+agrees with the values chosen for earlier axioms, and the choice must allow the
+later choices (Spec/TermAdmission/PublicAxioms.lean). This is stronger than
+consistency: after an opaque `o : Bool`, an axiom `o = true` is consistent but
+has no value in the models where `o` denotes false. `accepted` is a closed
+computation: con-leche's checker accepts the generated Lean v4.36 prelude of
+Nat, Char and String declarations (Spec/StringCertificate/Accepted.lean).
+fv/verify.py establishes it by compiled evaluation, not by the kernel, so it
+also trusts the Lean compiler and runtime and con-leche's runtime escapes (its
 tests/trust-surface.sh and native/nat_hash.c). If `accepted` were false, the
 three theorems below would say nothing. The gaps to the circuit as it stands
 on main:
@@ -59,17 +69,23 @@ sorryAx is not protected; an axiom with that name still requires a choice
 although con-leche's reader omits its record, and a definition whose value
 mentions it is read only at its type.
 
-The five witnesses below are admitted histories from the empty context on
-which `ax` holds; `accepted` is established only by fv/verify.py, as above.
+The first five witnesses below are admitted histories from the empty context
+on which `ax` holds; `accepted` is established only by fv/verify.py, as above.
 Four have standard axioms only and together use every arm of `Admits`: the
 three standard axioms with Eq, Iff, Nonempty and the four quotient entries; a
 nested block over a preceding family, the authenticated autoParam over it, and
 an ordinary family whose constructor consumes the wrapper; the exact library
 declarations Nat.div, Char, String and String.ofList with their exported
-dependencies and real proofs, no axiom at all; and the canonical False followed
-by a theorem and a definition whose translated records are in the history. The
+dependencies, no axiom point at all (the statement pins the declarations'
+names, the history and the absence of axioms; a theorem's identity binds only
+its type, so it does not pin the proofs); and the canonical False followed by
+a theorem and a definition whose translated records are in the history. The
 fifth, an axiom P : Prop followed by an axiom of type P, satisfies the branch
 of `ax` for nonstandard axioms with a choice that allows the later one.
+`recursorWitness` admits canonical Eq and a two-constructor enumeration; both
+rules of its translated recursor are read by `iotaEqOf`, its translated
+history has a model, and in every model the recursor applied to a constructor
+evaluates to the corresponding minor.
 
 Admission premise not yet implemented in Rust on main    Rule
 Read canonical Quot.mk                            QuotientStep for Quot.lift
@@ -165,7 +181,8 @@ theorem nestedAutoParamWitness (V : Type _) [ConLeche.SetTheory V] :
         wrapped (.const 4 []) := by sorry
 
 /-- The exact library declarations Nat.div, Char, String and String.ofList with their exported
-dependencies and proofs, no axiom at all. Their reserved names and roles are authenticated. -/
+dependencies and no axiom point. Their reserved names are authenticated. The statement pins
+names, the history and the absence of axioms, not the proofs. -/
 theorem libraryWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (div ofList : Point) (s c : Families.Block)
       (sm cm : Families.Member),
@@ -203,5 +220,36 @@ theorem falseWitness (V : Type _) [ConLeche.SetTheory V] :
         cv.type = .forallE (.const ConLeche.falseName []) (.const ConLeche.falseName [])) ∧
       ∃ (cv : ConLeche.ConstantVal) (v : ConLeche.Expr) (hint : ConLeche.ReducibilityHint),
         C (.defnInfo cv v hint) ∧ cv.name = dfn.name ∧ cv.type = .sort (.succ .zero) ∧ v = .sort .zero := by sorry
+
+/-- After canonical Eq, a user enumeration `Choice` with constructors `left` and `right`. Both rules of
+its translated recursor are read by `iotaEqOf`; its history has a model; and in every model the two
+constructors differ and `Choice.rec (fun _ => Choice) right left` sends each constructor to the
+minor of its rule. -/
+theorem recursorWitness (V : Type _) [ConLeche.SetTheory V] :
+    let name : ConLeche.Name := .str .anonymous "Choice"
+    let ch : ConLeche.Expr := .const name []
+    let lf : ConLeche.Expr := .const (name.str "left") []
+    let rt : ConLeche.Expr := .const (name.str "right") []
+    let recExpr : ConLeche.Expr := .const (name.str "rec") [.succ .zero]
+    let call (major : ConLeche.Expr) : ConLeche.Expr := .app (.app (.app (.app recExpr (.lam ch ch)) rt) lf) major
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (eqB choiceB : Families.Block),
+      h.declarations = [.family choiceB,.family eqB] ∧
+      let C (c : ConLeche.ConstantInfo) := c ∈ ConLeche.constantsOf (translate h.declarations)
+      ConLeche.DeclaresEq C ∧
+      (∃ caps, C (.indInfo ⟨name,[],.sort (.succ .zero)⟩ caps)) ∧
+      C (.ctorInfo ⟨name.str "left",[],ch⟩ 0 0 name) ∧
+      C (.ctorInfo ⟨name.str "right",[],ch⟩ 0 0 name) ∧
+      (∃ type k rules, rules.length = 2 ∧
+        C (.recInfo ⟨name.str "rec",[.num .anonymous 0],type⟩ 3 3 k rules) ∧
+        ∀ i rl, rules[i]? = some rl →
+          ∃ e, ConLeche.iotaEqOf ⟨name.str "rec",[.num .anonymous 0],type⟩ 3 3 i rl = some e) ∧
+      (∃ model, ConLeche.IsModel V model C) ∧
+      ∀ model, ConLeche.IsModel V model C →
+        ∀ φ, ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ lf ≠
+              ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ rt ∧
+            ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ (call lf) =
+              ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ rt ∧
+            ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ (call rt) =
+              ConLeche.Expr.eval model φ ConLeche.σ₀ ConLeche.ρ₀ lf := by sorry
 
 end VLean.TermAdmission
