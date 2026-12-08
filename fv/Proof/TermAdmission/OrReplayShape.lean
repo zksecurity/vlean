@@ -2,6 +2,7 @@
 step and the translated former and constructor types determine the translated recursor and both
 equations; no recursion and no elimination into larger sorts are assumed. -/
 import Proof.TermAdmission.HEqReplayShape
+import Proof.TermAdmission.NatLeReplayShape
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -146,5 +147,109 @@ theorem OrSource.identity {b m inl inr n key} (s : OrSource b m inl inr n key)
     obtain ⟨c,rfl,cn⟩ := readConst rx2
     rw [hm,readSort ra,readSort ra2,readBvar ra3,readBvar ry2,readBvar ry1,conv c cn]
     rfl
+
+/-! ## Telescopes -/
+
+open Core.Families.Example (plug) in
+theorem opensFormer {ann : Nat → Option Nat} {Γ : Context} {r : Level} {xs ds : List Expr} {z : Expr}
+    (h : Opens ann Γ false 0 formerType xs ds z) (reach : Reduces Γ z (.sort r)) :
+    ∃ a b, xs = [.fvar a prop,.fvar b prop] ∧ ds = [prop,prop] ∧ z = prop := by
+  cases h with
+  | nil =>
+    rcases reach with h | h
+    · cases h
+    · exact (noPiRed h).elim
+  | pi head stripped _ _ _ _ _ inst tail =>
+    rcases head with h | ⟨_,red⟩
+    · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+      rw [stripsSort (stripped rfl)] at inst ⊢
+      rw [instPlug inst] at tail
+      simp only [plug] at tail
+      cases tail with
+      | nil =>
+        rcases reach with h | h
+        · cases h
+        · exact (noPiRed h).elim
+      | pi head2 stripped2 _ _ _ _ _ inst2 tail2 =>
+        rcases head2 with h | ⟨_,red⟩
+        · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+          rw [stripsSort (stripped2 rfl)] at inst2 ⊢
+          rw [instPlug inst2] at tail2
+          obtain ⟨rfl,rfl,rfl⟩ := NaturalGeneral.opensSort tail2
+          exact ⟨_,_,rfl,rfl,rfl⟩
+        · exact (noPiRed red).elim
+    · exact (noPiRed red).elim
+
+open Core.Families.Example (plug) in
+/-- The inl telescope under the two shared parameters: its field is the first parameter. -/
+theorem opensInl {ann : Nat → Option Nat} {Γ : Context} {f : Nat} {xs ds : List Expr} {z : Expr}
+    (h : Opens ann Γ true 2 (inlTypeAt f) xs ds z) (ends : z.isPi = false) :
+    ∃ d1 X1 d2 X2 d3, xs = [.fvar d1 X1,.fvar d2 X2,.fvar d3 (.fvar d1 X1)] ∧
+      ds = [prop,prop,.fvar d1 X1] ∧ z = orApp f (.fvar d1 X1) (.fvar d2 X2) := by
+  cases h with
+  | pi head stripped annotation _ _ _ _ inst tail =>
+    rcases head with h | ⟨bad,_⟩
+    · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+      rw [instPlug inst] at tail
+      simp only [plug,orApp] at tail
+      cases tail with
+      | pi head2 stripped2 _ _ _ _ _ inst2 tail2 =>
+        rcases head2 with h | ⟨bad,_⟩
+        · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+          rw [instPlug inst2] at tail2
+          simp only [plug,orApp] at tail2
+          cases tail2 with
+          | nil => simp [Expr.isPi] at ends
+          | pi head3 stripped3 _ _ _ _ _ inst3 tail3 =>
+            rcases head3 with h | ⟨bad,_⟩
+            · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+              rw [stripsFvar (stripped3 rfl)] at inst3 ⊢
+              rw [instPlug inst3] at tail3
+              simp only [plug,orApp] at tail3
+              cases tail3 with
+              | nil => exact ⟨_,_,_,_,_,rfl,rfl,rfl⟩
+              | pi head4 =>
+                rcases head4 with h | ⟨bad,_⟩
+                · cases h
+                · cases bad
+            · cases bad
+        · cases bad
+    · cases bad
+
+open Core.Families.Example (plug) in
+/-- The inr telescope: its field is the second parameter. -/
+theorem opensInr {ann : Nat → Option Nat} {Γ : Context} {f : Nat} {xs ds : List Expr} {z : Expr}
+    (h : Opens ann Γ true 2 (inrTypeAt f) xs ds z) (ends : z.isPi = false) :
+    ∃ d1 X1 d2 X2 d3, xs = [.fvar d1 X1,.fvar d2 X2,.fvar d3 (.fvar d2 X2)] ∧
+      ds = [prop,prop,.fvar d2 X2] ∧ z = orApp f (.fvar d1 X1) (.fvar d2 X2) := by
+  cases h with
+  | pi head stripped annotation _ _ _ _ inst tail =>
+    rcases head with h | ⟨bad,_⟩
+    · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+      rw [instPlug inst] at tail
+      simp only [plug,orApp] at tail
+      cases tail with
+      | pi head2 stripped2 _ _ _ _ _ inst2 tail2 =>
+        rcases head2 with h | ⟨bad,_⟩
+        · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+          rw [instPlug inst2] at tail2
+          simp only [plug,orApp] at tail2
+          cases tail2 with
+          | nil => simp [Expr.isPi] at ends
+          | pi head3 stripped3 _ _ _ _ _ inst3 tail3 =>
+            rcases head3 with h | ⟨bad,_⟩
+            · obtain ⟨rfl,rfl⟩ := Expr.pi.inj h
+              rw [stripsFvar (stripped3 rfl)] at inst3 ⊢
+              rw [instPlug inst3] at tail3
+              simp only [plug,orApp] at tail3
+              cases tail3 with
+              | nil => exact ⟨_,_,_,_,_,rfl,rfl,rfl⟩
+              | pi head4 =>
+                rcases head4 with h | ⟨bad,_⟩
+                · cases h
+                · cases bad
+            · cases bad
+        · cases bad
+    · cases bad
 
 end VLean.TermAdmission.ReservedOrShape
