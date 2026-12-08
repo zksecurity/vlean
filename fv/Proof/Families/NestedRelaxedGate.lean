@@ -154,7 +154,23 @@ theorem classesB_sound {source : Environment} (E : Entries source G)
 /-! ## The root, the seeds and the row gate -/
 
 def rootSitesB : Bool :=
-  (shape p w.sort).memberCtors.all fun cs => cs.all fun ctor =>
+  let sh := shape p w.sort
+  let ctx := sh.nestCtx w.params src.environment.find?
+  let levels := ctx.lps.map ConLeche.Level.param
+  let hi := ctx.hiAt 0
+  sh.memberCtors.all fun cs => cs.all fun ctor =>
+    match ConLeche.nestCrest ctx.names levels ctx.params w.holes
+        (ctor.1.type.instantiateLevelParams ctor.1.levelParams levels) with
+    | some crest =>
+      match ConLeche.openPisAtFvars ctor.2 crest hi with
+      | some (fields, _) => fields.zipIdx.all fun (f, i) =>
+          literalSite ctx G.siteFuel (hi + i) f.fvarTypeD
+      | none => false
+    | none => false
+
+theorem rootSitesB_sound (h : rootSitesB p src w G = true) :
+    RootSites (shape p w.sort) (relaxedCtx src p w) w.holes := by
+  change ((shape p w.sort).memberCtors.all fun cs => cs.all fun ctor =>
     match ConLeche.nestCrest (relaxedCtx src p w).names ((relaxedCtx src p w).lps.map .param)
         (relaxedCtx src p w).params w.holes
         (ctor.1.type.instantiateLevelParams ctor.1.levelParams ((relaxedCtx src p w).lps.map .param)) with
@@ -163,10 +179,7 @@ def rootSitesB : Bool :=
       | some (fields, _) => fields.zipIdx.all fun (f, i) =>
           literalSite (relaxedCtx src p w) G.siteFuel ((relaxedCtx src p w).hiAt 0 + i) f.fvarTypeD
       | none => false
-    | none => false
-
-theorem rootSitesB_sound (h : rootSitesB p src w G = true) :
-    RootSites (shape p w.sort) (relaxedCtx src p w) w.holes := by
+    | none => false) = true at h
   intro cs hcs ctor hct
   have := List.all_eq_true.mp (List.all_eq_true.mp h cs hcs) ctor hct
   cases hc : ConLeche.nestCrest (relaxedCtx src p w).names ((relaxedCtx src p w).lps.map .param)
@@ -294,22 +307,24 @@ theorem generatedTypesB_sound (E : Entries before.1 G)
     exact ⟨⟨c1, c2, c3⟩, rfl, c5, c6, c7, sortB_sound G E heads c8, compareAtB_sound heads c9⟩
 
 def generatedRulesB : Bool :=
-  (shape p w.sort).recs.zipIdx.all fun (rc, r) =>
+  let sh := shape p w.sort
+  let recOf := ConLeche.classRecOf w.read.recCls (generatedConsts sh.recs w.gtys)
+  let ctorV := ctorView src p
+  let b := rulesBundle roles src p w
+  sh.recs.zipIdx.all fun (rc, r) =>
     match w.read.recCls[r]?, w.gens[r]? with
     | some c, some gens =>
       (w.gen.ctors.getD c []).length == gens.length &&
       (w.gen.ctors.getD c []).zipIdx.all fun (x, j) =>
         match gens[j]? with
         | some g =>
-          (ConLeche.classGenRule w.gen
-              (ConLeche.classRecOf w.read.recCls (generatedConsts (shape p w.sort).recs w.gtys))
+          (ConLeche.classGenRule w.gen recOf
               (rc.cvR.levelParams.map .param) c x == some g) &&
           g.looseBVarsBounded 0 && !g.hasFvar && g.allLevelParamsDefined rc.cvR.levelParams &&
           (match g.stripLams (w.gen.nP + w.gen.slots.length + x.nF) with
-            | some (rbs, _) => rbs.all (resolvesAtB G.natSlot G.strSlot (ctorView src p))
+            | some (rbs, _) => rbs.all (resolvesAtB G.natSlot G.strSlot ctorV)
             | none => false) &&
-          (inferAtTypeG G.natSlot G.strSlot (rulesBundle roles src p w).stage (rulesBundle roles src p w).view
-            (rulesBundle roles src p w).formals G.nfuel G.ifuel 0 g).isSome
+          (inferAtTypeG G.natSlot G.strSlot b.stage b.view b.formals G.nfuel G.ifuel 0 g).isSome
         | none => false
     | _, _ => false
 
