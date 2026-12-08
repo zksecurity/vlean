@@ -136,15 +136,19 @@ theorem instanceFormed {G : Context} {k : Bool} (s : InstanceSlots k G) : HasSor
   exact ⟨_,appCheck (Γ := G) (A := .sort L) (B := .sort L) f
     (fixedConst s.former rfl rfl rfl) rfl (by decide) ⟨rfl,rfl⟩,.inl rfl⟩
 
-private theorem instanceConverts {G : Context} {k : Bool} (s : InstanceSlots k G) :
-    Converts G (NatWitnessDecEq.decType k) (instanceType k) := by
+theorem instanceRed {G : Context} {k : Bool} (s : InstanceSlots k G) :
+    Core.Red G.1 G.2 (instanceType k) (NatWitnessDecEq.decType k) := by
   have d : Core.Red G.1 G.2 (.const 131 [L]) (valueAt L) :=
     baseFull (.red_delta _ _ _ _ _ _ _ rfl s.plain s.noElim s.value s.alias valueLevels ⟨rfl,rfl⟩)
   have f : Core.Red G.1 G.2 (instanceType k) (.app (valueAt L) (data k)) :=
     baseFull (.red_app _ _ _ d ⟨rfl,rfl⟩)
   have b : Core.Red G.1 G.2 (.app (valueAt L) (data k)) (NatWitnessDecEq.decType k) :=
     Recursive.betaStepRow rfl ⟨rfl,rfl⟩
-  have r := NatAddGo.redTrans f b ⟨rfl,rfl⟩
+  exact NatAddGo.redTrans f b ⟨rfl,rfl⟩
+
+private theorem instanceConverts {G : Context} {k : Bool} (s : InstanceSlots k G) :
+    Converts G (NatWitnessDecEq.decType k) (instanceType k) := by
+  have r := instanceRed s
   exact .inr (baseFull (.defeq_symm _ _ true false
     (baseFull (.defeq_red _ _ _ true true false r (fun h => nomatch h) (fun _ => rfl)
       (fun _ => .shape_other _ _ [] (.spine_head _ (fun _ _ h => nomatch h)) trivial)
