@@ -84,6 +84,78 @@ private theorem formerOpen {ann : Nat → Option Nat} {Γ : Context} :
     ⟨by decide,by decide⟩ (by simp [Core.TermScoped,BOpen,bOpen,Expr.fvb,Expr.lbr]) rfl
     (Core.Families.Example.plugCorrect [bOpen] rfl _ 0 (by decide)) (.nil _ rfl)
 
+private theorem constructorOpen {ann : Nat → Option Nat} {Γ : Context} :
+    Opens ann Γ true 2
+      (.pi (.sort (.param 1)) (.pi (.bvar 0) (heqApp 173 (.param 1) (.bvar 1) (.bvar 0) (.bvar 1) (.bvar 0))))
+      [AOpen,aOpen]
+      [.sort (.param 1),AOpen]
+      (heqApp 173 (.param 1) AOpen aOpen AOpen aOpen) := by
+  refine .pi (.inl rfl) (fun _ => sortStrips _) (.inl rfl) (.inl rfl)
+    ⟨by decide,by decide⟩ (by simp [Core.TermScoped,AOpen,Expr.fvb,Expr.lbr]) rfl
+    (Core.Families.Example.plugCorrect [AOpen] rfl _ 0 (by decide)) ?_
+  exact .pi (.inl rfl) (fun _ => atomicStrips rfl) (.inl rfl) (.inl rfl)
+    ⟨by decide,by decide⟩ (by simp [Core.TermScoped,AOpen,aOpen,Expr.fvb,Expr.lbr]) rfl
+    (Core.Families.Example.plugCorrect [aOpen] rfl _ 0 (by decide)) (.nil _ rfl)
+
+private def rawHEq (f : Nat) (u : Level) (α a β b : Expr) : Expr :=
+  heqApp f u α a β b
+
+private def ctorA : Expr := .fvar 0 sortU0
+private def ctora : Expr := .fvar 1 ctorA
+private def ctorResult : Expr := rawHEq 173 (.param 0) ctorA ctora ctorA ctora
+
+private theorem constructorFormed {Γ : Context}
+    (formerHit : Γ.1.constType 173 1 formerTypeAt 0) : HasSort Γ (reflTypeAt 173) .zero := by
+  have αty : Core.Check Γ.1 Γ.2 ctorA sortU0 := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have aval : Core.Check Γ.1 Γ.2 ctora ctorA := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have family : Core.Check Γ.1 Γ.2 (.const 173 [.param 0])
+      (.pi sortU0 (.pi (.bvar 0) (.pi sortU0 (.pi (.bvar 0) prop)))) := by
+    apply baseFull
+    exact .check_const _ _ 0 _ _ _ rfl formerHit (by
+      change LInstS (.pi sortU0 (.pi (.bvar 0) (.pi sortU0 (.pi (.bvar 0) prop))))
+        [.param 0] (.pi sortU0 (.pi (.bvar 0) (.pi sortU0 (.pi (.bvar 0) prop))))
+      repeat' first
+      | exact .linsts_skip _ _ rfl rfl
+      | exact .lget_last [] _ _ rfl
+      | apply LInstS.linsts_pi <;> try rfl
+      | apply LInstS.linsts_app <;> try rfl
+      | apply LInstS.linsts_const <;> try rfl
+      | apply LInstS.linsts_sort <;> try rfl
+      | refine LInstAS.linstas_snoc [] [] _ _ _ (.linstas_nil _) ?_
+      | apply LInstLS.linstls_param) ⟨rfl,rfl⟩
+  have app1 := Core.Families.Example.appCheck (Γ := Γ)
+    (B := .pi (.bvar 0) (.pi sortU0 (.pi (.bvar 0) prop))) family αty rfl (by decide) ⟨rfl,rfl⟩
+  have app2 := Core.Families.Example.appCheck (Γ := Γ) (A := ctorA)
+    (B := .pi sortU0 (.pi (.bvar 0) prop)) app1 aval rfl (by decide) ⟨rfl,rfl⟩
+  have app3 := Core.Families.Example.appCheck (Γ := Γ) (A := sortU0)
+    (B := .pi (.bvar 0) prop) app2 αty rfl (by decide) ⟨rfl,rfl⟩
+  have app4 := Core.Families.Example.appCheck (Γ := Γ) (A := ctorA) (B := prop)
+    app3 aval rfl (by decide) ⟨rfl,rfl⟩
+  have app4' : Core.Check Γ.1 Γ.2
+      (.app (.app (.app (.app (.const 173 [.param 0]) ctorA) ctora) ctorA) ctora) prop := by
+    simpa [Core.Families.Example.plug, prop] using app4
+  have bodyField : Core.Check Γ.1 Γ.2
+      (Core.Families.Example.plug
+        [.fvar (Expr.pi ctorA (rawHEq 173 (.param 0) ctorA (.bvar 0) ctorA (.bvar 0))).fvb ctorA] 0
+        (rawHEq 173 (.param 0) ctorA (.bvar 0) ctorA (.bvar 0))) (.sort .zero) := by
+    simpa [Core.Families.Example.plug,Expr.fvb,rawHEq,heqApp,ctorA,ctora,prop] using app4'
+  have field : Core.Check Γ.1 Γ.2
+      (.pi ctorA (rawHEq 173 (.param 0) ctorA (.bvar 0) ctorA (.bvar 0))) (.sort .zero) :=
+    Core.Families.Example.piCheck (Γ := Γ) (A := ctorA)
+      (B := rawHEq 173 (.param 0) ctorA (.bvar 0) ctorA (.bvar 0)) αty bodyField (.limax_zero_r _) rfl
+  have outerBody : Core.Check Γ.1 Γ.2
+      (Core.Families.Example.plug
+        [.fvar (Expr.pi sortU0 (Expr.pi (.bvar 0) (rawHEq 173 (.param 0) (.bvar 1) (.bvar 0) (.bvar 1) (.bvar 0)))).fvb sortU0] 0
+        (.pi (.bvar 0) (rawHEq 173 (.param 0) (.bvar 1) (.bvar 0) (.bvar 1) (.bvar 0))))
+      (.sort .zero) := by
+    simpa [Core.Families.Example.plug,Expr.fvb,sortU0,rawHEq,heqApp,ctorA,ctora,prop] using field
+  have full : Core.Check Γ.1 Γ.2 (reflTypeAt 173) (.sort .zero) := by
+    simpa [reflTypeAt,sortU,sortU0,rawHEq,heqApp,Core.Families.Example.plug,prop] using
+      (Core.Families.Example.piCheck (Γ := Γ) (A := sortU0)
+        (B := .pi (.bvar 0) (rawHEq 173 (.param 0) (.bvar 1) (.bvar 0) (.bvar 1) (.bvar 0)))
+        (sortChecked (.param 0)) outerBody (.limax_zero_r _) rfl)
+  exact ⟨.sort .zero,full,.inl rfl⟩
+
 /-- The relocated HEq former, constructor, and recursor occupy slots 173–175. -/
 def ctor : Constructor :=
   ⟨⟨174,heqReflName,reflTypeAt 173⟩,0,reflRhsAt 173 174⟩
