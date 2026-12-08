@@ -3,6 +3,7 @@
 import Proof.TermAdmission.NatWitnessDeciderPrefix
 import Proof.TermAdmission.NatWitnessFixProofs
 import Proof.TermAdmission.NatWitnessGcd
+import Proof.TermAdmission.NatWitnessLogic
 import Proof.TermAdmission.NatWitnessFixGo
 
 set_option autoImplicit false
@@ -350,5 +351,87 @@ theorem reachesGcd : Admits gcdPrior gcdContext := by
 
 theorem gcdName : canonical gcdPrior 247 = some ConLeche.natGcdName := by decide
 theorem gcdCovered : ∀ d ∈ gcdPrior, ArithmeticCovered d := by decide
+
+abbrev bitProxyPrior := .point (proxyPoint true) :: gcdPrior
+abbrev bitProxyContext := publishPoint gcdContext (proxyPoint true)
+abbrev bitProofPrior := .point (proofPoint true) :: bitProxyPrior
+abbrev bitProofContext := publishPoint bitProxyContext (proofPoint true)
+abbrev bitWorkerPrior := .point NatWitnessBitwise.unaryPoint :: bitProofPrior
+abbrev bitWorkerContext := publishPoint bitProofContext NatWitnessBitwise.unaryPoint
+abbrev bitPrior := .point NatWitnessLogic.bitwise :: bitWorkerPrior
+abbrev bitContext := publishPoint bitWorkerContext NatWitnessLogic.bitwise
+abbrev landPrior := .point (NatWitnessLogic.logic false) :: bitPrior
+abbrev landContext := publishPoint bitContext (NatWitnessLogic.logic false)
+abbrev lorPrior := .point (NatWitnessLogic.logic true) :: landPrior
+abbrev lorContext := publishPoint landContext (NatWitnessLogic.logic true)
+
+theorem reachesBitProxy : Admits bitProxyPrior bitProxyContext := by
+  let r := reachesGcd
+  have slots : NatWitnessPairRecursion.Slots gcdContext := by readRecursion gcdContext
+  exact .point r (freshName (by decide)) (WitnessTheoremProxy.assumptionStep
+    (freshIndex r (by decide)) ⟨rfl,rfl,by decide⟩ (proofFormed slots true)
+    (fun h => ((by decide : (proxyPoint true).name ∉ Reserved.protectedNames) h).elim))
+
+theorem reachesBitProof : Admits bitProofPrior bitProofContext := by
+  let r := reachesBitProxy
+  have slots : NatWitnessPairRecursion.Slots bitProxyContext := by readRecursion bitProxyContext
+  exact .point r (freshName (by decide)) (WitnessTheoremProxy.theoremStep
+    (freshIndex r (by decide)) ⟨rfl,rfl,by decide⟩ (proofFormed slots true) rfl (.inr ⟨rfl,rfl,rfl⟩)
+    (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl,by decide⟩
+    (fun h => ((by decide : (proofPoint true).name ∉ Reserved.protectedNames) h).elim))
+
+private theorem bitSlots : NatWitnessBitwise.Slots bitProofContext := by
+  have recs : NatWitnessPairRecursion.Slots bitProofContext := by readRecursion bitProofContext
+  have num : NatWitnessOfNat.NumeralSlots bitProofContext := by numeralReads recs.fix.pairs.nat
+  let b := NatDivPrefix.boolReads
+  let cls := NatDivisionWitness.matchAdd
+  have decB : NatWitnessDeciderPrefix.BoolInstContext.1.constType 195 0
+      (NatWitnessDecEqAlias.instanceType true) 0 := .inr ⟨rfl,rfl,rfl⟩
+  have d : NatDivPrefix.decideContext.1.constType 165 0 DecidableClass.projType 0 :=
+    .inr ⟨rfl,rfl,rfl⟩
+  have read : NatWitnessDecEqAlias.InstanceSlots true bitProofContext := by
+    have aty : NatWitnessDeciderPrefix.AliasContext.1.constType 131 1
+        (NatWitnessDecEqAlias.typeAt (.param 0)) 0 := .inr ⟨rfl,rfl,rfl⟩
+    have aval : NatWitnessDeciderPrefix.AliasContext.1.constValue 131
+        (NatWitnessDecEqAlias.valueAt (.param 0)) 0 := .inr ⟨rfl,rfl⟩
+    have dbTy : NatWitnessDeciderPrefix.BoolDecContext.1.constType 130 0 (NatWitnessDecEq.decType true) 0 :=
+      .inr ⟨rfl,rfl,rfl⟩
+    exact ⟨by keepRead,by keepRead,rfl,rfl,by have := b.choiceType; keepRead,by keepRead⟩
+  exact ⟨recs,NatDivTheoremPrefix.typedAddAt (by have := cls.hProjType; keepRead)
+      (by have := cls.hInstType; keepRead) (by have := cls.instType; keepRead) (by readClass),
+    numeralTyped num rfl rfl rfl 1 NaturalLiteral.boundedOne,
+    by have := b.choiceType; keepRead,by have := b.low; keepRead,by have := b.high; keepRead,
+    by keepRead,read,by keepRead,.inr ⟨rfl,rfl,rfl⟩⟩
+
+theorem reachesBitWorker : Admits bitWorkerPrior bitWorkerContext := by
+  let r := reachesBitProof
+  exact .point r (freshName (by decide)) (NatWitnessBitwise.unaryStep bitSlots (freshIndex r (by decide))
+    (fun _ => by decide))
+
+theorem reachesBit : Admits bitPrior bitContext := by
+  let r := reachesBitWorker
+  exact .point r (freshName (by decide)) (NatWitnessLogic.bitwiseStep (by readPair) (.inl bitSlots.bool)
+    (.inr ⟨rfl,rfl,rfl⟩) (freshIndex r (by decide)) (fun _ => by decide))
+
+theorem reachesLand : Admits landPrior landContext := by
+  let r := reachesBit
+  have p : NatWitnessPSigmaNat.Slots bitContext := by readPair
+  have b : NatWitnessDeciderPrefix.AndContext.1.constType 199 0 NatWitnessBitwise.opT 0 :=
+    .inr ⟨rfl,rfl,rfl⟩
+  exact .point r (freshName (by decide)) (NatWitnessLogic.logicStep false p.nat (by keepRead)
+    (.inr ⟨rfl,rfl,rfl⟩) (freshIndex r (by decide)) (fun _ => by decide))
+
+theorem reachesLor : Admits lorPrior lorContext := by
+  let r := reachesLand
+  have p : NatWitnessPSigmaNat.Slots landContext := by readPair
+  have b : NatWitnessDeciderPrefix.OrContext.1.constType 220 0 NatWitnessBitwise.opT 0 :=
+    .inr ⟨rfl,rfl,rfl⟩
+  exact .point r (freshName (by decide)) (NatWitnessLogic.logicStep true p.nat (by keepRead)
+    (.inl (.inr ⟨rfl,rfl,rfl⟩)) (freshIndex r (by decide)) (fun _ => by decide))
+
+theorem landName : canonical landPrior 253 = some ConLeche.natLandName := by decide
+theorem lorName : canonical lorPrior 254 = some ConLeche.natLorName := by decide
+theorem landCovered : ∀ d ∈ landPrior, ArithmeticCovered d := by decide
+theorem lorCovered : ∀ d ∈ lorPrior, ArithmeticCovered d := by decide
 
 end VLean.TermAdmission.NatWitnessFixPrefix
