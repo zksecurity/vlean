@@ -42,6 +42,10 @@ def mn : Expr := .fvar 4 minorTy
 def x5 : Expr := .fvar 5 A
 def y6 : Expr := .fvar 6 (.app B x5)
 
+def ml : Expr := .lam A (Example.bind 5 0 (.lam (.app B x5) (Example.bind 6 0 (.app (.app mn x5) y6))))
+def recBody : Expr :=
+  .app (.app (.app (.app (.app (.const 232 [v0,v1,v2]) A) B) mot) ml) tv
+
 section Typing
 variable {G : Context}
 
@@ -84,6 +88,86 @@ theorem formedCases (hF : G.1.constType 230 2 psigmaFormer 0) (hC : G.1.constTyp
   exact ⟨_,_,piAt (Γ := G) (d := 0) (A := .sort v1) (baseFull (.check_sort _ ⟨rfl,rfl⟩)) bPi
     (by familyImaxFact) (by decide) (by decide) rfl rfl,.inl rfl⟩
 
+theorem checkedCases (hF : G.1.constType 230 2 psigmaFormer 0) (hC : G.1.constType 231 2 (psigmaCtor 230) 0)
+    (hR : G.1.constType 232 3 recTy 0) : Core.Check G.1 G.2 casesValue casesType := by
+  have cAB := checkAtAB (G := G) hF
+  have motC : Core.Check G.1 G.2 mot motTy := checkMot
+  have mval : Core.Check G.1 G.2 (.app mot PSigmaBlock.value) (.sort v0) :=
+    appCheck (Γ := G) (A := atAB) (B := .sort v0) motC (checkValue hC) rfl (by decide)
+      ⟨by simp [Expr.lbr,mot,motTy,PSigmaBlock.value,atAB,F,A,B,BT,C,x,y,apps],rfl⟩
+  have mt : Core.Check G.1 G.2 (.app mot tv) (.sort v0) :=
+    appCheck (Γ := G) (A := atAB) (B := .sort v0) checkMot checkT rfl (by decide) ⟨by simp [Expr.lbr,mot,motTy,tv,atAB,F,A,B,BT],rfl⟩
+  have motSort : Core.Check G.1 G.2 motTy (.sort _) :=
+    piCheck (Γ := G) (A := atAB) (B := .sort v0) cAB (baseFull (.check_sort _ ⟨rfl,rfl⟩)) (by familyImaxFact) rfl
+  have mnC : Core.Check G.1 G.2 mn minorTy := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have x5C : Core.Check G.1 G.2 x5 A := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have y6C : Core.Check G.1 G.2 y6 (.app B x5) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have bx5 : Core.Check G.1 G.2 (.app B x5) (.sort v2) :=
+    appCheck (Γ := G) (A := A) (B := .sort v2) checkB x5C rfl (by decide) ⟨rfl,rfl⟩
+  have e1 := appCheck (Γ := G) (A := A) (B := .pi (.app B (.bvar 0)) (.app mot (apps C [A,B,.bvar 1,.bvar 0])))
+    mnC x5C rfl (by decide) ⟨rfl,rfl⟩
+  have e2 := appCheck (Γ := G) (A := .app B x5) (B := .app mot (apps C [A,B,x5,.bvar 0])) e1 y6C rfl (by decide)
+    ⟨rfl,rfl⟩
+  have l2 := lamBind (G := G) (d := 6) (D := .app B x5) (e := .app (.app mn x5) y6)
+    (T := .app mot (apps C [A,B,x5,y6])) bx5 e2 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,A,B,BT,mot,motTy,atAB,F,C,PSigmaBlock.value,minorTy,tv,mn,x5,y6,apps,Expr.fvb,Expr.lbr]) (by decide) rfl
+  have l1 := lamBind (G := G) (d := 5) (D := A) (e := .lam (.app B x5) (Example.bind 6 0 (.app (.app mn x5) y6)))
+    (T := .pi (.app B x5) (.app mot (apps C [A,B,x5,.bvar 0]))) checkA l2 (by decide) ⟨by decide,by decide⟩
+    (by simp [agrees,Example.bind,A,B,BT,mot,motTy,atAB,F,C,PSigmaBlock.value,minorTy,tv,mn,x5,y6,apps,Expr.fvb,Expr.lbr]) (by decide) rfl
+  have c0 : Core.Check G.1 G.2 (.const 232 [v0,v1,v2]) recTy :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl hR recLevels ⟨rfl,rfl⟩)
+  have c1 := appCheck (Γ := G) (A := _) (B := _) c0 (checkA (G := G)) rfl (by decide) ⟨by decide,by decide⟩
+  have c2 := appCheck (Γ := G) (A := _) (B := _) c1 (checkB (G := G)) rfl (by decide) ⟨by decide,by decide⟩
+  have c3 := appCheck (Γ := G) (A := _) (B := _) c2 motC rfl (by decide) ⟨by decide,by decide⟩
+  have c4 := appCheck (Γ := G) (A := _) (B := _) c3 l1 rfl (by decide) ⟨by decide,by decide⟩
+  have c5 := appCheck (Γ := G) (A := _) (B := _) c4 (checkT (G := G)) rfl (by decide) ⟨by decide,by decide⟩
+  have m4 := lamBind (G := G) (d := 4) (D := minorTy) (e := recBody) (T := .app mot tv) (minorSort hF hC) c5
+    (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Example.close,A,B,BT,mot,motTy,atAB,F,C,PSigmaBlock.value,minorTy,x,y,tv,mn,x5,y6,apps,Expr.fvb,Expr.lbr,recBody,ml]) (by decide) rfl
+  have m3 := lamBind (G := G) (d := 3) (D := atAB) (e := .lam minorTy (Example.bind 4 0 recBody))
+    (T := .pi minorTy (Example.bind 4 0 (.app mot tv))) cAB m4
+    (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Example.close,A,B,BT,mot,motTy,atAB,F,C,PSigmaBlock.value,minorTy,x,y,tv,mn,x5,y6,apps,Expr.fvb,Expr.lbr,recBody,ml]) (by decide) rfl
+  have m2 := lamBind (G := G) (d := 2) (D := motTy) (e := .lam atAB (Example.bind 3 0 (.lam minorTy (Example.bind 4 0 recBody))))
+    (T := .pi atAB (Example.bind 3 0 (.pi minorTy (Example.bind 4 0 (.app mot tv))))) motSort m3
+    (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Example.close,A,B,BT,mot,motTy,atAB,F,C,PSigmaBlock.value,minorTy,x,y,tv,mn,x5,y6,apps,Expr.fvb,Expr.lbr,recBody,ml]) (by decide) rfl
+  have m1 := lamBind (G := G) (d := 1) (D := BT)
+    (e := .lam motTy (Example.bind 2 0 (.lam atAB (Example.bind 3 0 (.lam minorTy (Example.bind 4 0 recBody))))))
+    (T := .pi motTy (Example.bind 2 0 (.pi atAB (Example.bind 3 0 (.pi minorTy (Example.bind 4 0 (.app mot tv))))))) btSort m2
+    (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Example.close,A,B,BT,mot,motTy,atAB,F,C,PSigmaBlock.value,minorTy,x,y,tv,mn,x5,y6,apps,Expr.fvb,Expr.lbr,recBody,ml]) (by decide) rfl
+  exact lamBind (G := G) (d := 0) (D := .sort v1)
+    (e := .lam BT (Example.bind 1 0 (.lam motTy (Example.bind 2 0 (.lam atAB (Example.bind 3 0 (.lam minorTy (Example.bind 4 0 recBody))))))))
+    (T := .pi BT (Example.bind 1 0 (.pi motTy (Example.bind 2 0 (.pi atAB (Example.bind 3 0 (.pi minorTy (Example.bind 4 0 (.app mot tv))))))))) 
+    (baseFull (.check_sort _ ⟨rfl,rfl⟩)) m1 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Example.close,A,B,BT,mot,motTy,atAB,F,C,PSigmaBlock.value,minorTy,x,y,tv,mn,x5,y6,apps,Expr.fvb,Expr.lbr,recBody,ml]) (by decide) rfl
+
 end Typing
+
+/-- The point step at any context carrying the PSigma block's three slots. -/
+theorem casesStep {reserved : Point → Prop} {before : Context}
+    (hF : before.1.constType 230 2 psigmaFormer 0) (hC : before.1.constType 231 2 (psigmaCtor 230) 0)
+    (hR : before.1.constType 232 3 recTy 0) (fresh : Fresh before 233) (authentic : reserved casesPoint) :
+    PointStep reserved before casesPoint (publishPoint before casesPoint) := by
+  obtain ⟨k,hk⟩ := formedCases hF hC
+  refine .admit fresh authentic casesClosedType k hk ?_ ?_
+  · intro v h
+    obtain rfl := Option.some.inj h
+    exact ⟨casesClosedValue,casesType,checkedCases hF hC hR,.inl rfl⟩
+  · intro proof bad; cases bad
+
+theorem casesUnprotected : casesName ∉ Reserved.protectedNames := by decide
+
+/-- The step under a history's own reserved predicate. -/
+theorem casesStepFor {before : Context} (prior : List Declaration)
+    (hF : before.1.constType 230 2 psigmaFormer 0) (hC : before.1.constType 231 2 (psigmaCtor 230) 0)
+    (hR : before.1.constType 232 3 recTy 0) (fresh : Fresh before 233) :
+    PointStep (fun p => p.name ∈ Reserved.protectedNames → Reserved.pointMatches (canonical prior) p = true)
+      before casesPoint (publishPoint before casesPoint) :=
+  casesStep hF hC hR fresh (fun h => absurd h casesUnprotected)
+
+/-- A history naming the three block slots. -/
+def reference : Reserved.History := fun i =>
+  if i = 230 then some name
+  else if i = 231 then some (name.str "mk")
+  else if i = 232 then some (name.str "rec")
+  else none
+
+theorem casesMatched : Reserved.pointMatches reference casesPoint = true := by decide
 
 end VLean.TermAdmission.PSigmaCasesOn
