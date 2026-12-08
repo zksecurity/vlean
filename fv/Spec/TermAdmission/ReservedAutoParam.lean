@@ -28,6 +28,15 @@ def autoParamName : ConLeche.Name := .str .anonymous "autoParam"
 
 def leanSyntaxName : ConLeche.Name := .str (.str .anonymous "Lean") "Syntax"
 
+/-- The complete raw type and body, with the prior Syntax slot explicit.
+`verify.py` renders these at the declared Syntax name and compares the
+result with the reference export. -/
+def autoParamType (syntaxSlot : Nat) : Expr :=
+  .pi (.sort (.param 0)) (.pi (.const syntaxSlot []) (.sort (.param 0)))
+
+def autoParamBody (syntaxSlot : Nat) : Expr :=
+  .lam (.sort (.param 0)) (.lam (.const syntaxSlot []) (.bvar 1))
+
 /-- A prior nested block declares `Lean.Syntax` at slot `s`, with a nullary `missing` constructor. -/
 def syntaxWitness (s : Nat) (p : PublicBlock) : Bool :=
   p.original.numUniverses == 0 && p.original.numParams == 0 &&
