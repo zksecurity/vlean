@@ -12,6 +12,38 @@ open ConLeche.Model ConLeche.Sem
 open VLean.FamilySoundness.NestedPublicBridge (records)
 open VLean.FamilySoundness.NestedCheckedInstall (ParsedNested nestedCompletion)
 
+/-- **A pushed record keeps the tables of every existing name**: its tables are at its own names,
+which are fresh. -/
+theorem keepsTables_pushDelta {env : Env} {d : ConLeche.Declaration}
+    (fresh : ∀ c ∈ ConLeche.declConstants d, env.find? c.name = none)
+    (names : ∀ t ∈ ConLeche.declTables d, t.structName ∈ (ConLeche.declConstants d).map (·.toConstantVal.name)) :
+    KeepsTables env (env.pushDelta (ConLeche.declConstants d) (ConLeche.declTables d)) := by
+  intro k hk
+  have hk' := hk
+  obtain ⟨ci, hit⟩ := Option.isSome_iff_exists.mp hk
+  have constsNone : (ConLeche.declConstants d).reverse.find? (fun c => c.name == k) = none := by
+    rw [List.find?_eq_none]
+    intro c hc eq
+    have hck : c.name = k := beq_iff_eq.mp eq
+    have := fresh c (List.mem_reverse.mp hc)
+    rw [hck, hit] at this
+    cases this
+  have hnew : (env.pushDelta (ConLeche.declConstants d) (ConLeche.declTables d)).find? k = some ci := by
+    unfold ConLeche.Env.find? at hit ⊢
+    simp only [ConLeche.Env.pushDelta, List.find?_append, constsNone, hit, Option.none_or]
+  have none : (ConLeche.declTables d).reverse.find? (fun t => t.structName == k) = none := by
+    rw [List.find?_eq_none]
+    intro t ht eq
+    have mem := names t (List.mem_reverse.mp ht)
+    have eqk : t.structName = k := beq_iff_eq.mp eq
+    obtain ⟨c, hc, hn⟩ := List.mem_map.mp mem
+    have := fresh c hc
+    have hck : c.name = k := by rw [ConLeche.ConstantInfo.name]; exact hn.trans eqk
+    rw [hck, hit] at this
+    cases this
+  simp only [ConLeche.Env.findTable?, hk', hnew, Option.isSome_some, ite_true]
+  simp only [ConLeche.Env.pushDelta, List.find?_append, none, Option.none_or]
+
 theorem nestedRecordNames (p : PublicBlock) (n : Names) :
     (records p n).map (·.name) = p.constants.map (fun d => n.constant d.index) := by
   have mapFst {α β : Type} (f : α → β) (xs : List α) (i : Nat) :
@@ -119,6 +151,9 @@ theorem HistoryModel.nestedExtensionOfPublication {V : Type _} [ConLeche.SetTheo
       StoredNested n ex.after.env p ∧ NestedIotaReads ex.after.model.normalize n p := by
   have pushes := ConLeche.Cached.checkDecl_pushes accepted
   have fresh := ConLeche.Cached.checkDecl_fresh accepted
+  have tablesKeep : KeepsTables s.env E := by
+    rw [pushes]
+    exact keepsTables_pushDelta fresh.2 (fun t ht => ConLeche.Driver.declTables_names ht)
   simp only [ConLeche.declConstants,ConLeche.declTables,hread] at pushes fresh
   have outside := nestedUnpublished pub s.interprets.2.1 hread pushes
   obtain ⟨run,keep,stored,reads,fires,m,agree,_,cover,_⟩ :=
@@ -138,7 +173,7 @@ theorem HistoryModel.nestedExtensionOfPublication {V : Type _} [ConLeche.SetTheo
       (NestedFires.domain_agreement pub s.agreements owners keep inst
         (NestedFires.plain_of_majors pub inst majors))
   have old := keep.interprets agree s.references s.interprets
-  refine ⟨⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,keep,agree⟩,
+  refine ⟨⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩,keep,tablesKeep,agree⟩,
     stored,reads m.normalize⟩
   · intro b h; exact old.2.2.1 b ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
   · intro q h; exact old.2.2.2.1 q ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
