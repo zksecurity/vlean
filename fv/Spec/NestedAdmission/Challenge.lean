@@ -22,6 +22,8 @@ The private compile/check/restore transcription is proof-side audit material.
 import Spec.TermAdmission.Admitted
 import Spec.NestedAdmission.Rose
 import Spec.Rules.Families.NestedPublicRelaxedCertificate
+import Spec.TermAdmission.Coverage
+import Spec.TermAdmission.PublicAxioms
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -51,5 +53,64 @@ theorem nestedRosePublicCertificate :
 theorem nestedNatRejected (xs : List Declaration) (Γ : Context) (p : PublicBlock)
     (admitted : Admits xs Γ) (seen : Declaration.nested p ∈ xs)
     (named : ∃ c ∈ p.constants, c.name = ConLeche.natName) : False := by sorry
+
+theorem nestedRoseCoveredModel (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Context) (list : Block),
+      let xs : List Declaration := [.nested block,.family list]
+      Admits xs Γ ∧ (∀ d ∈ xs, Covered d) ∧ StandardAxiomsOnly xs ∧
+      list.members.map (fun m => (m.former.index,m.former.name)) = [(0,listName)] ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate xs)) := by sorry
+
+theorem nestedMutualCoveredModel (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Context) (list : Block) (p : PublicBlock),
+      let xs : List Declaration := [.nested p,.family list]
+      Admits xs Γ ∧ (∀ d ∈ xs, Covered d) ∧ StandardAxiomsOnly xs ∧
+      list.members.map (fun m => (m.former.index,m.former.name)) = [(0,listName)] ∧
+      p.original.numUniverses = 0 ∧ p.original.numParams = 0 ∧
+      p.original.members.map (fun m => (m.former.index,m.former.type,m.ctors.map (·.type))) =
+        [(4,.sort (.succ .zero),[.pi (.app (.const 0 [.zero]) (.const 5 [])) (.const 4 [])]),
+         (5,.sort (.succ .zero),[.pi (.app (.const 0 [.zero]) (.const 4 [])) (.const 5 [])])] ∧
+      p.auxiliary.length = 2 ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate xs)) := by sorry
+
+theorem nestedThroughNestedCoveredModel (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Context) (list : Block) (box p : PublicBlock),
+      let xs : List Declaration := [.nested p,.nested box,.family list]
+      Admits xs Γ ∧ (∀ d ∈ xs, Covered d) ∧ StandardAxiomsOnly xs ∧
+      list.members.map (fun m => (m.former.index,m.former.name)) = [(0,listName)] ∧
+      box.original.numUniverses = 0 ∧ box.original.numParams = 1 ∧
+      box.original.members.map (fun m => (m.former.index,m.former.type,m.ctors.map (·.type))) =
+        [(4,.pi (.sort (.succ .zero)) (.sort (.succ .zero)),
+          [.pi (.sort (.succ .zero)) (.pi (.bvar 0) (.app (.const 4 []) (.bvar 1))),
+           .pi (.sort (.succ .zero)) (.pi (.app (.const 0 [.zero]) (.app (.const 4 []) (.bvar 0)))
+             (.app (.const 4 []) (.bvar 1)))])] ∧
+      box.auxiliary.length = 1 ∧ p.original.numUniverses = 0 ∧ p.original.numParams = 0 ∧
+      p.original.members.map (fun m => (m.former.index,m.former.type,m.ctors.map (·.type))) =
+        [(9,.sort (.succ .zero),[.pi (.app (.const 4 []) (.const 9 [])) (.const 9 [])])] ∧
+      p.auxiliary.length = 2 ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate xs)) := by sorry
+
+theorem autoParamOrdinaryFamilyCoveredModel (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Context) (list b : Block) (syn : PublicBlock) (wrapper : Point),
+      let xs : List Declaration := [.family b,.point wrapper,.nested syn,.family list]
+      let ann := Reserved.annotations (canonical [.point wrapper,.nested syn,.family list])
+      let wrapped : Expr := apps (.const 9 [.succ .zero]) [.const 4 [],.const 5 []]
+      let under : Expr := apps (.const 9 [.succ .zero]) [.const 4 []]
+      let over : Expr := apps (.const 9 [.succ .zero]) [.const 4 [],.const 5 [],.const 5 []]
+      Admits xs Γ ∧ (∀ d ∈ xs, Covered d) ∧ StandardAxiomsOnly xs ∧
+      list.members.map (fun m => (m.former.index,m.former.name)) = [(0,listName)] ∧
+      Reserved.syntaxWitness 4 syn = true ∧
+      syn.original.members.map (fun m => (m.former.index,m.former.type,m.ctors.map (·.type))) =
+        [(4,.sort (.succ .zero),[.const 4 [],
+          .pi (.app (.const 0 [.zero]) (.const 4 [])) (.const 4 [])])] ∧
+      wrapper = ⟨9,ConLeche.autoParamName,1,Reserved.autoParamType 4,
+        .definition (Reserved.autoParamBody 4)⟩ ∧
+      b.members.map (fun m => (m.former.index,m.former.type,m.ctors.map (·.type))) =
+        [(10,.sort (.succ .zero),[.pi wrapped (.const 10 [])])] ∧
+      canonical xs 9 = some ConLeche.autoParamName ∧ ann 9 = some 2 ∧
+      Strips ann wrapped (.const 4 []) ∧
+      (∀ out, Strips ann under out → out = under) ∧
+      (∀ out, Strips ann over out → out = over) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate xs)) := by sorry
 
 end VLean.TermAdmission
