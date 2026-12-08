@@ -689,6 +689,22 @@ example : undom V4 = AT := rfl
 example : V5 = .app (casesE caseMotiveP xx zeroCaseP succCaseP) hh := rfl
 example : W5 = .app (.app Mf xx) hh := rfl
 
+
+theorem checkMatchValue (m : Refute tr bq G) : Core.Check G.1 G.2 matchValue matchType := by
+  let s := m.base
+  have body : Core.Check G.1 G.2 V5 W5 := checkBody m
+  have l5 := lamCheck (Γ := G) (D := undom V4) (b := unlam V4) (T := W5) (d := 4) (l := u) (checkAT s) body
+    (by decide) ⟨by decide,by decide⟩ (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,ltApp,apps,y0,Mf,MT,xx,hh,AT,altF,N,Z,S,u,Pr,V1,V2,V3,V4,V5,W1,W2,W3,W4,W5,unlam,undom,unpi,undpi,matchValue,matchType,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by decide)
+  have l4 := lamCheck (Γ := G) (D := undom V3) (b := unlam V3) (T := W4) (d := 3) (l := .zero)
+    (typeLt s (typeY s) (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) rfl rfl) l5
+    (by decide) ⟨by decide,by decide⟩ (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,ltApp,apps,y0,Mf,MT,xx,hh,AT,altF,N,Z,S,u,Pr,V1,V2,V3,V4,V5,W1,W2,W3,W4,W5,unlam,undom,unpi,undpi,matchValue,matchType,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by decide)
+  have l3 := lamCheck (Γ := G) (D := undom V2) (b := unlam V2) (T := W3) (d := 2) (l := L) (typeN s) l4
+    (by decide) ⟨by decide,by decide⟩ (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,ltApp,apps,y0,Mf,MT,xx,hh,AT,altF,N,Z,S,u,Pr,V1,V2,V3,V4,V5,W1,W2,W3,W4,W5,unlam,undom,unpi,undpi,matchValue,matchType,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by decide)
+  have l2 := lamCheck (Γ := G) (D := undom V1) (b := unlam V1) (T := W2) (d := 1) (l := .max one (.succ u)) (checkMT s) l3
+    (by decide) ⟨by decide,by decide⟩ (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,ltApp,apps,y0,Mf,MT,xx,hh,AT,altF,N,Z,S,u,Pr,V1,V2,V3,V4,V5,W1,W2,W3,W4,W5,unlam,undom,unpi,undpi,matchValue,matchType,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by decide)
+  exact lamCheck (Γ := G) (D := undom matchValue) (b := unlam matchValue) (T := W1) (d := 0) (l := L) (typeN s) l2
+    (by decide) ⟨by decide,by decide⟩ (by simp [Expr.lbr,Expr.fvb,Example.bind,Example.plug,agrees,ltApp,apps,y0,Mf,MT,xx,hh,AT,altF,N,Z,S,u,Pr,V1,V2,V3,V4,V5,W1,W2,W3,W4,W5,unlam,undom,unpi,undpi,matchValue,matchType,Core.Families.Example.Natural.N,Core.Families.Example.Natural.S,Core.Families.Example.Natural.Z]) (by decide)
+
 end Typing
 
 end VLean.TermAdmission.NatDivMatch
