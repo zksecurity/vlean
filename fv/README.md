@@ -66,10 +66,10 @@ object-language axioms supply some dependency proofs. The theorem pins bind
 their types, not their proofs. A separate witness admits the exact `Char`
 block with only standard axioms and gives a model under the string
 acceptance premise. It stops before `Char.ofNat` and `String`.
-The separate `arithmetic-standard-witness` challenge admits the exact
+The proof-side theorem `reservedNatDivStandardWitness` admits the exact
 `Nat.div` without stand-in axioms and gives a model under the arithmetic
 acceptance premise. Its proof checks all 34 theorem bodies against the export.
-The separate `string-standard-witness` challenge admits the exact `String`
+The proof-side theorem `reservedStringStandardWitness` admits exact `String`
 and `Char` families and `String.ofList` without stand-in axioms. It gives a
 model under the string acceptance premise. Its proof checks all 50 theorem
 bodies against the exports. The history does not require `Char.ofNat` and

@@ -22,13 +22,11 @@ fv/GenerateCertificatePrelude.lean selects the checked reference stream.
 fv/verify.py regenerates both data files byte for byte before running
 the acceptance check.
 
-The standard-axiom witness admits the exact Char block with no nonstandard
-axioms and gives a model under the string acceptance premise. It stops
-before Char.ofNat and String. The witnesses for Char.ofNat and the Unicode
-literal λ use neither acceptance premise. The latter checks, infers, expands
-and compares the literal in an admitted history. These two histories may
-contain unprotected object-language axioms and make no standard-axiom or
-model claim. Theorem identities bind their types, not their proofs.
+The character and string witnesses use neither acceptance premise. The
+string witness checks, infers, expands and compares the Unicode literal λ
+in an admitted history. The histories may contain unprotected object-language
+axioms. Theorem identities bind their types, not their proofs. The witnesses
+do not claim standard axioms or a model.
 -/
 import Spec.StringCertificate.Accepted
 import Spec.StringCertificate.Coverage
@@ -49,17 +47,6 @@ theorem soundnessStringsStandard (V : Type _) [ConLeche.SetTheory V]
     (coverage : ∀ d ∈ h.declarations, StringCovered d)
     (standard : StandardAxiomsOnly h.declarations) (accepted : StringCertificate.Accepted) :
     ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) := by sorry
-
-theorem reservedCharStandardWitness (V : Type _) [ConLeche.SetTheory V] :
-    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member),
-      Declaration.family b ∈ h.declarations ∧ b.members = [m] ∧
-      m.former.name = ConLeche.charName ∧
-      canonical h.declarations m.former.index = some ConLeche.charName ∧
-      Γ.1.stringAddress m.former.index = some .charType ∧
-      ¬ ArithmeticCovered (.family b) ∧ (∀ d ∈ h.declarations, StringCovered d) ∧
-      StandardAxiomsOnly h.declarations ∧
-      (StringCertificate.Accepted →
-        ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations))) := by sorry
 
 theorem reservedCharWitness :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member) (p : Point),

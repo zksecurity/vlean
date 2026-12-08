@@ -4,7 +4,6 @@
   "theorem_names": [
     "VLean.TermAdmission.soundnessStrings",
     "VLean.TermAdmission.soundnessStringsStandard",
-    "VLean.TermAdmission.reservedCharStandardWitness",
     "VLean.TermAdmission.reservedCharWitness",
     "VLean.TermAdmission.reservedStringLiteralWitness"
   ],

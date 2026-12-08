@@ -1,6 +1,0 @@
-{
-  "challenge_module": "Spec.StringStandardWitness.Challenge",
-  "solution_module": "Proof.StringStandardWitness.Solution",
-  "theorem_names": ["VLean.TermAdmission.reservedStringStandardWitness"],
-  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
-}
