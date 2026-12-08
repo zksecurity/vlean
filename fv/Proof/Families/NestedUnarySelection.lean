@@ -1,5 +1,6 @@
 import Proof.Families.NestedRigidCompare
 import Proof.Families.NestedRigidHeads
+import Proof.Families.NestedRigidIOCore
 import Proof.Families.NestedLiteralMatching
 import Proof.Families.NestedLiteralInference
 
@@ -20,6 +21,10 @@ set_option autoImplicit false
 namespace VLean.FamilySoundness.NestedUnarySelection
 open ConLeche VLean.FamilySoundness.NestedRigidCompare VLean.FamilySoundness.NestedAliasCompare
   VLean.FamilySoundness.NestedLiteralInference VLean.FamilySoundness.NestedLiteralMatching
+
+private abbrev Expr := ConLeche.Expr
+private abbrev Level := ConLeche.Level
+private abbrev Name := ConLeche.Name
 
 /-! ## Rigid inequality of two terms -/
 
@@ -45,6 +50,9 @@ inductive RigidApart (env : Env) (d : Nat) : Expr → Expr → Prop
   | general {Ty : VLean.FamilySoundness.NestedRigidHeads.Typing}
       (hT : VLean.FamilySoundness.NestedRigidHeads.TyOK Ty) {a b : Expr}
       (h : VLean.FamilySoundness.NestedRigidHeads.Apart Ty env d a b) : RigidApart env d a b
+  | generalIO {Ty : VLean.FamilySoundness.NestedRigidHeads.Typing}
+      (io : VLean.FamilySoundness.NestedRigidIORun.IOGrade Ty) {a b : Expr}
+      (h : VLean.FamilySoundness.NestedRigidHeads.Apart Ty env d a b) : RigidApart env d a b
 
 /-- **A rigid inequality is the checker's answer**: `isDefEqCore` returns `false`. -/
 theorem RigidApart.run {env : Env} {d : Nat} {a b : Expr} (h : RigidApart env d a b) :
@@ -59,6 +67,7 @@ theorem RigidApart.run {env : Env} {d : Nat} {a b : Expr} (h : RigidApart env d 
   | peel C us a b cv caps dom r0 hC hne hlen hty ha hb h ih =>
     exact isDefEqCore_ind_peel_former env d C us hC hne hlen hty ha hb ih
   | general hT h => exact h.run hT .verified false
+  | generalIO io h => exact VLean.FamilySoundness.NestedRigidIORun.Apart.run_io io h .verified false
 
 /-! ## One parameter pair, matched or apart -/
 
@@ -126,6 +135,15 @@ inductive ParamApart (env : Env) (absM : Expr → Expr) (pfvs : List Expr) (d : 
       (ib : Ty env d (absM (targetCanonParams pfvs b)) tb)
       (r : RigidApart env d (absM (targetCanonParams pfvs a)) (absM (targetCanonParams pfvs b))) :
       ParamApart env absM pfvs d a b
+  | typed {Ty : VLean.FamilySoundness.NestedRigidHeads.Typing}
+      (typed : ∀ env d e ty, Ty env d e ty → inferTypeCore .verified false env d e = .ok ty) {a b : Expr} {ta tb : Expr}
+      (ha : a.bvarB = 0) (hb : b.bvarB = 0) (hfa : a.fvarB ≤ pfvs.length)
+      (hfb : b.fvarB ≤ pfvs.length)
+      (hne : (absM (targetCanonParams pfvs a) == absM (targetCanonParams pfvs b)) = false)
+      (ia : Ty env d (absM (targetCanonParams pfvs a)) ta)
+      (ib : Ty env d (absM (targetCanonParams pfvs b)) tb)
+      (r : RigidApart env d (absM (targetCanonParams pfvs a)) (absM (targetCanonParams pfvs b))) :
+      ParamApart env absM pfvs d a b
 
 /-- The parameter lists, matched up to one rigidly unequal component, or of different lengths. -/
 inductive ParamsApart (env : Env) (absM : Expr → Expr) (pfvs : List Expr) (d : Nat) :
@@ -161,6 +179,16 @@ theorem targetParamsDefEq_of_apart {env : Env} {d : Nat} {absM : Expr → Expr} 
       hT.core _ _ _ _ ia .verified false
     have j2 : (pureOps .verified).inferType env d (absM (targetCanonParams pfvs b)) = .ok _ :=
       hT.core _ _ _ _ ib .verified false
+    have hd : (pureOps .verified).isDefEq env d (absM (targetCanonParams pfvs a))
+        (absM (targetCanonParams pfvs b)) = .ok false := r.run
+    unfold targetParamsDefEq
+    simp only [ha, hb, hfa, hfb, beq_self_eq_true, Bool.true_and, decide_true, ite_true, hne,
+      Bool.false_eq_true, ite_false, j1, j2, hd, bind, Except.bind, pure, Except.pure]
+  | _, _, @ParamsApart.here _ _ _ _ a b as bs (.typed typed ha hb hfa hfb hne ia ib r) => by
+    have j1 : (pureOps .verified).inferType env d (absM (targetCanonParams pfvs a)) = .ok _ :=
+      typed _ _ _ _ ia
+    have j2 : (pureOps .verified).inferType env d (absM (targetCanonParams pfvs b)) = .ok _ :=
+      typed _ _ _ _ ib
     have hd : (pureOps .verified).isDefEq env d (absM (targetCanonParams pfvs a))
         (absM (targetCanonParams pfvs b)) = .ok false := r.run
     unfold targetParamsDefEq
