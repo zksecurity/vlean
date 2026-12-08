@@ -121,38 +121,10 @@ def wrapSideB (env : Env) (T W : ConLeche.Expr) : Bool :=
   | .app (.app (.const c [_]) T') _ => T' == T && wrapperB env c && rigidB env T
   | _ => false
 
-/-- The positive comparison of two types, decided. -/
-def cmpB (env : Env) (a b : ConLeche.Expr) : Bool :=
-  skelCheck a b || wrapSideB env a b || wrapSideB env b a
-
-theorem cmpB_sound {env : Env} {a b : ConLeche.Expr} (h : cmpB env a b = true) (d : Nat) :
-    termCmp env d a b := by
-  unfold cmpB at h
-  simp only [Bool.or_eq_true] at h
-  rcases h with (h | h) | h
-  · exact Or.inl h
-  · right
-    unfold wrapSideB at h
-    split at h
-    · rename_i c ℓ T' x
-      simp only [Bool.and_eq_true, beq_iff_eq] at h
-      obtain ⟨⟨h1, hw⟩, hr⟩ := h
-      obtain ⟨u, S, wd⟩ := wrapperB_sound hw
-      subst h1
-      exact ⟨c, u, S, ℓ, T', x, wd, rigidB_sound hr d, .inl ⟨rfl, rfl⟩⟩
-    · contradiction
-  · right
-    unfold wrapSideB at h
-    split at h
-    · rename_i c ℓ T' x
-      simp only [Bool.and_eq_true, beq_iff_eq] at h
-      obtain ⟨⟨h1, hw⟩, hr⟩ := h
-      obtain ⟨u, S, wd⟩ := wrapperB_sound hw
-      subst h1
-      exact ⟨c, u, S, ℓ, T', x, wd, rigidB_sound hr d, .inr ⟨rfl, rfl⟩⟩
-    · contradiction
-
 /-! ## Head normalization by beta and zeta steps -/
+
+/-- Fuel for the head normalizations inside a comparison. -/
+def headFuel : Nat := 256
 
 /-- Beta and zeta steps at the head, ending in a finite weak-head normal-form check. -/
 def headNorm (env : Env) : Nat → ConLeche.Expr → Option ConLeche.Expr
@@ -202,6 +174,60 @@ theorem headNorm_sound {env : Env} : ∀ (fuel : Nat) (e nf : ConLeche.Expr),
         obtain rfl := Option.some.inj h
         exact ⟨.refl _, walkWhnfB_sound ok⟩
       · contradiction
+
+/-- Both sides head-normalize (beta, zeta) to the same rigid type, one read as a non-proof. -/
+def headB (env : Env) (a b : ConLeche.Expr) : Bool :=
+  match headNorm env headFuel a, headNorm env headFuel b with
+  | some na, some nb =>
+    na == nb && rigidB env na &&
+      (notProofFast env.find? env.findTable? a || notProofFast env.find? env.findTable? b)
+  | _, _ => false
+
+theorem headB_sound {env : Env} {a b : ConLeche.Expr} (h : headB env a b = true) (d : Nat) :
+    headCmp env d a b := by
+  unfold headB at h
+  cases ha : headNorm env headFuel a with
+  | none => simp [ha] at h
+  | some na =>
+    cases hb : headNorm env headFuel b with
+    | none => simp [ha, hb] at h
+    | some nb =>
+      simp only [ha, hb, Bool.and_eq_true, beq_iff_eq] at h
+      obtain ⟨⟨hn, hr⟩, hp⟩ := h
+      subst hn
+      exact ⟨na, rigidB_sound hr d, (headNorm_sound _ _ _ ha).1, (headNorm_sound _ _ _ hb).1, hp⟩
+
+/-- The positive comparison of two types, decided. -/
+def cmpB (env : Env) (a b : ConLeche.Expr) : Bool :=
+  skelCheck a b || wrapSideB env a b || wrapSideB env b a || headB env a b
+
+theorem cmpB_sound {env : Env} {a b : ConLeche.Expr} (h : cmpB env a b = true) (d : Nat) :
+    termCmp env d a b := by
+  unfold cmpB at h
+  simp only [Bool.or_eq_true] at h
+  rcases h with ((h | h) | h) | h
+  · exact Or.inl (Or.inl h)
+  · left; right
+    unfold wrapSideB at h
+    split at h
+    · rename_i c ℓ T' x
+      simp only [Bool.and_eq_true, beq_iff_eq] at h
+      obtain ⟨⟨h1, hw⟩, hr⟩ := h
+      obtain ⟨u, S, wd⟩ := wrapperB_sound hw
+      subst h1
+      exact ⟨c, u, S, ℓ, T', x, wd, rigidB_sound hr d, .inl ⟨rfl, rfl⟩⟩
+    · contradiction
+  · left; right
+    unfold wrapSideB at h
+    split at h
+    · rename_i c ℓ T' x
+      simp only [Bool.and_eq_true, beq_iff_eq] at h
+      obtain ⟨⟨h1, hw⟩, hr⟩ := h
+      obtain ⟨u, S, wd⟩ := wrapperB_sound hw
+      subst h1
+      exact ⟨c, u, S, ℓ, T', x, wd, rigidB_sound hr d, .inr ⟨rfl, rfl⟩⟩
+    · contradiction
+  · exact Or.inr (headB_sound h d)
 
 /-! ## The inference producer -/
 
@@ -435,5 +461,28 @@ example : termType Env.empty 8 0
 example : termType Env.empty 8 0
     (.letE (.sort (.succ .zero)) (.sort .zero) (.bvar 0)) = some (.sort (.succ .zero)) := by
   decide
+
+/-! ## A smoke test: a type against its beta-redex -/
+
+/-- A stored family `J : Type` and `P : Type → Type`. -/
+private def smokeEnv : Env :=
+  ⟨[.indInfo ⟨.str .anonymous "J", [], .sort (.succ .zero)⟩ {},
+    .indInfo ⟨.str .anonymous "P", [], .forallE (.sort (.succ .zero)) (.sort (.succ .zero))⟩ {}], []⟩
+
+private def smokeJ : ConLeche.Expr := .const (.str .anonymous "J") []
+
+private def smokeP : ConLeche.Expr := .const (.str .anonymous "P") []
+
+example : cmpB smokeEnv (.app (.lam (.const (.str .anonymous "String") []) smokeJ) (.fvar 0 smokeJ)) smokeJ
+    = true := by
+  decide +kernel
+
+example : cmpB smokeEnv (.app (.lam (.sort (.succ .zero)) (.app smokeP (.bvar 0))) (.fvar 3 smokeJ))
+    (.app smokeP (.fvar 3 smokeJ)) = true := by
+  decide +kernel
+
+example : cmpB smokeEnv smokeJ (.letE (.sort (.succ .zero)) smokeJ (.app (.lam (.sort (.succ .zero)) smokeJ) (.bvar 0)))
+    = true := by
+  decide +kernel
 
 end VLean.FamilySoundness.NestedTermCertificate

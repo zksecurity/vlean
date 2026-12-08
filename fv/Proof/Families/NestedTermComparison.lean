@@ -1,4 +1,5 @@
 import Proof.Families.NestedWrapperCompare
+import Proof.Families.NestedHeadCompare
 import Proof.Families.NestedTermInference
 
 /-!
@@ -24,18 +25,26 @@ def wrapCmp : Cmp := fun env d a b =>
     WrapperDef env c u S ∧ TRigid env d T ∧
       ((a = T ∧ b = wrap c ℓ T x) ∨ (a = wrap c ℓ T x ∧ b = T))
 
-/-- Level equivalence or a wrapper pair. -/
-def termCmp : Cmp := fun env d a b => levelCmp env d a b ∨ wrapCmp env d a b
+/-- Two terms that head-reduce (beta, zeta, under an application spine) to one rigid type, one of
+them read as a non-proof by the head data. -/
+def headCmp : Cmp := fun env d a b =>
+  ∃ T : ConLeche.Expr, TRigid env d T ∧
+    VLean.FamilySoundness.NestedHeadReduction.HeadSteps a T ∧
+    VLean.FamilySoundness.NestedHeadReduction.HeadSteps b T ∧
+    (notProofFast env.find? env.findTable? a || notProofFast env.find? env.findTable? b) = true
+
+/-- Level equivalence, a wrapper pair, or a shared head-reduct. -/
+def termCmp : Cmp := fun env d a b => (levelCmp env d a b ∨ wrapCmp env d a b) ∨ headCmp env d a b
 
 theorem termCmp_refl (env : ConLeche.Env) (d : Nat) (x : ConLeche.Expr) : termCmp env d x x :=
-  Or.inl (levelCmp_refl env d x)
+  Or.inl (Or.inl (levelCmp_refl env d x))
 
 theorem levelCmp_le_termCmp (env : ConLeche.Env) (d : Nat) (a b : ConLeche.Expr)
-    (h : levelCmp env d a b) : termCmp env d a b := Or.inl h
+    (h : levelCmp env d a b) : termCmp env d a b := Or.inl (Or.inl h)
 
 theorem strictCmp_le_termCmp (env : ConLeche.Env) (d : Nat) (a b : ConLeche.Expr)
     (h : strictCmp env d a b) : termCmp env d a b :=
-  Or.inl (strictCmp_le_levelCmp env d a b h)
+  Or.inl (Or.inl (strictCmp_le_levelCmp env d a b h))
 
 theorem wrapCmp_sound : CmpSound .verified wrapCmp := by
   intro env d a b ⟨c, u, S, ℓ, T, x, wd, hT, h⟩ eager
@@ -46,9 +55,10 @@ theorem wrapCmp_sound : CmpSound .verified wrapCmp := by
 /-- **The comparison is sound for the verified checker**, at either eagerness. -/
 theorem termCmp_sound : CmpSound .verified termCmp := by
   intro env d a b h eager
-  rcases h with h | h
+  rcases h with (h | h) | ⟨T, hT, ha, hb, hnp⟩
   · exact levelCmp_sound .verified env d a b h eager
   · exact wrapCmp_sound env d a b h eager
+  · exact VLean.FamilySoundness.NestedHeadCompare.isDefEqCore_headSteps eager hT ha hb hnp
 
 /-- **The finite judgment with this comparison is run by the verified checker.** -/
 theorem termInfer_termCmp_run :
