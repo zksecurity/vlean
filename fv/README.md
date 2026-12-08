@@ -42,8 +42,10 @@ theorems require no such hypothesis.
 Canonical Nat enables literal typing, reduction between literals and
 constructors, and the successor iota row with its natural-safety guard. A
 covered history admits the exact exported Nat.add and its dependencies,
-then reduces `Nat.add 1 1` to `2`. A separate witness admits canonical List, reads both constructor pins and
-exhibits a model of its declarations.
+then reduces `Nat.add 1 1` to `2`. Separate histories authenticate `Nat.sub`,
+`Nat.mul`, `Nat.pow`, `Nat.beq` and `Nat.ble` and exercise their literal
+rows, including subtraction truncated to zero and both Boolean results.
+The List witness reads both constructor pins and exhibits a model.
 With canonical Eq and an unprotected enumeration, another witness shows
 that in every public model the constructors have distinct values and
 the recursor on either constructor computes its data-valued minor.
