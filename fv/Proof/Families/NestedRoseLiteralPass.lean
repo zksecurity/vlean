@@ -11,13 +11,17 @@ sort `Sort 1`, no parameters): the root `LiteralWalkP` for `Rose.node : UserList
 `UserList` container's frame (`nil`, `cons`) walked explicitly, and the field sort check, assembled
 into the parent's `RootCert`. No `checkBlock`, `PositivityRun` or accepted-run premise is used, and no
 literal typing is obtained by inverting an acceptance: every `LiteralInfer` comes from `literalType_sound`.
-`rootRun` is the actual `checkBlockPositivity` run, with the table invariant.
+`rootRun` is the actual `checkBlockPositivity` run, with the table invariant. The former, constructor,
+class and seed certificates complete it: `rosePass` is the whole first pass (`checkBlockPass`) through
+`pass_of_literal`.
 -/
 
 set_option autoImplicit false
 namespace VLean.FamilySoundness.NestedRoseLiteralPass
 open ConLeche VLean.FamilySoundness.NestedRose VLean.FamilySoundness.NestedLiteralCtors VLean.Families.NestedLiteralRoot VLean.FamilySoundness.NestedLiteralPass VLean.Families.NestedLiteralWalk VLean.Families.NestedLiteralWalkRows
   VLean.Families.NestedLiteralWhnf VLean.FamilySoundness.NestedLiteralInference
+  VLean.FamilySoundness.NestedLiteralFormers VLean.FamilySoundness.NestedLiteralMajors
+  VLean.Families.NestedLiteralKeys VLean.Families.NestedLiteralSeeds
 
 def s1 : ConLeche.Level := .succ .zero
 def p1 : BlockShape := roseShape.withSort s1
@@ -252,5 +256,132 @@ theorem rootCert : RootCert T env1 p1 [] holes1 where
 
 theorem rootRun : ∃ outs pos, checkBlockPositivity (pureOps .verified) env1 env1.find? p1 = .ok (outs, pos) ∧
     RInvP T pos [] := rootCert.run
+
+def m0 : MemberShape := roseShape.members.head!
+theorem mem0 : roseShape.members = [m0] := by cbv
+theorem m0ctors : m0.ctors = [nodeC] := by cbv
+theorem env1Eq : env1 = formerEnv listEnv roseShape s1 true := rfl
+theorem p1Eq : p1 = roseShape.withSort s1 := rfl
+
+theorem formerCert : FormerCert listEnv roseShape s1 [] where
+  nonempty := by rw [mem0]; simp
+  guards := by
+    intro m hm; rw [mem0] at hm; simp at hm; subst hm
+    refine ⟨by cbv, by cbv, by cbv, by cbv, by cbv, by cbv <;> simp, by cbv, by cbv, by cbv, by cbv⟩
+  typed := by
+    intro m hm; rw [mem0] at hm; simp at hm; subst hm
+    exact ⟨_, literalType_sound (fuel := 128) (by cbv)⟩
+  telescopes := by
+    intro m hm; rw [mem0] at hm; simp at hm; subst hm
+    exact ⟨[], by cbv⟩
+  parameters := by cbv
+  opened := by
+    intro m hm; rw [mem0] at hm; simp at hm; subst hm
+    exact ⟨_, by cbv⟩
+
+def roseN : Name := Name.str .anonymous "Rose"
+def aTy0 : ConLeche.Expr := .app (.const uName [.zero]) (.const roseN [])
+
+theorem inferA0 : LiteralInfer env1 (0 + 0) aTy0 (.sort s1) := literalType_sound (fuel := 128) (by cbv)
+
+theorem ctorLit : ∀ m ∈ roseShape.members, ∀ c ∈ m.ctors,
+    CtorLiteral (formerEnv listEnv roseShape s1 true) (formerEnv listEnv roseShape s1 true) m.cvT.name
+      roseShape.lps roseShape.nP m.nIdx s1 (roseShape.withSort s1).isProp roseShape.large m.cvT c.1 c.2 := by
+  intro m hm c hc
+  rw [mem0] at hm; simp at hm; subst hm
+  rw [m0ctors] at hc; simp at hc; subst hc
+  rw [← env1Eq]
+  refine ⟨?_, ⟨_, literalType_sound (fuel := 128) (by cbv)⟩, ⟨[aTy0], .const roseN [], by cbv, by cbv, by cbv, by cbv⟩,
+    ⟨[], nodeC.1.type, m0.cvT.type, [.fvar 0 aTy0], .const roseN [], by cbv, by cbv, by cbv, by cbv, by cbv, by cbv,
+      ?_, ?_, ?_⟩⟩
+  · refine ⟨by cbv, by cbv, by cbv, by cbv, by cbv, by cbv <;> simp, by cbv, by cbv, by cbv, by cbv⟩
+  · intro x hx; simp at hx; subst hx; cbv
+  · intro e he
+    have d : (ConLeche.Expr.const roseN []).getAppArgs.drop roseShape.nP = [] := by cbv
+    rw [d] at he; simp at he
+  · intro k fv h
+    cases k with
+    | zero =>
+      simp at h; subst h
+      refine ⟨s1, inferA0, ?_, ?_⟩
+      · intro _; cbv
+      · intro hp
+        have hF : (roseShape.withSort s1).isProp = false := by cbv
+        rw [hF] at hp; exact absurd hp (by decide)
+    | succ k => simp at h
+
+def rd1 : ClassRead := (classRead p1.nP (classNPcOf p1 (mkFEnv env1)) p1.recs).getD default
+theorem rdRead : classRead p1.nP (classNPcOf p1 (mkFEnv env1)) p1.recs = some rd1 := by cbv
+def keyRose : ClassKey := ⟨roseN, [], []⟩
+def keyList : ClassKey := ⟨uName, [.zero], [.const roseN []]⟩
+theorem rdClasses : rd1.classes = [keyRose, keyList] := by cbv
+theorem canonClasses : rd1.classes.map (classKeyCanon ([] : List ConLeche.Expr)) = [keyRose, keyList] := by
+  rw [rdClasses]; cbv
+
+def MRose : TargetMajor :=
+  { ind := roseN, lvls := p1.lps.map .param, ds := ([] : List ConLeche.Expr).take p1.nP, nPc := p1.nP,
+    nIdx := m0.nIdx, ctors := m0.ctors, member := some 0, pfvs := [] }
+def MList : TargetMajor :=
+  { ind := uName, lvls := [.zero], ds := [.const roseN []], nPc := 1, nIdx := 0, ctors := ctorsL,
+    member := none, pfvs := [] }
+
+theorem majorRose : MajorLiteral (mkFEnv env1) p1 [] keyRose MRose := by
+  exact .member roseN [] [] 0 m0 (by cbv) (by cbv) (by cbv) (by cbv)
+
+theorem majorList : MajorLiteral (mkFEnv env1) p1 [] keyList MList := by
+  have found : (mkFEnv env1).find? uName = some (.indInfo listInd.1 listInd.2) := by cbv
+  exact .outside uName [.zero] [.const roseN []] 1 ctorsL listInd.1 listInd.2 cty1 s1 (by cbv) (by decide)
+    (by cbv) (by cbv) (by cbv) (by cbv) found (by cbv) (by cbv) (by cbv) (by cbv)
+
+theorem pinsRose : PinsLiteral (mkFEnv env1) p1.nP MRose := by
+  intro h; simp [MRose] at h
+
+theorem pinsList : PinsLiteral (mkFEnv env1) p1.nP MList := by
+  intro _
+  have found : (mkFEnv env1).find? uName = some (.indInfo listInd.1 listInd.2) := by cbv
+  have d0 : p1.nP = 0 := by cbv
+  have arg : LiteralInfer (mkFEnv env1).env p1.nP (.const roseN []) (.sort s1) := by
+    rw [d0]; have := literalType_sound (env := env1) (fuel := 128) (d := 0) (e := .const roseN []) (by cbv)
+    exact this
+  refine ⟨?_, listInd.1, listInd.2, found, by cbv, by cbv, ?_⟩
+  · intro a ha; simp [MList] at ha; subst ha; exact ⟨_, arg⟩
+  · have ty : listInd.1.type.instantiateLevelParams listInd.1.levelParams MList.lvls = .forallE (.sort s1) (.sort s1) := by
+      cbv
+    rw [ty]
+    exact .cons _ _ _ _ arg (.nil _)
+
+theorem classesCert : ClassesCert (formerEnv listEnv roseShape s1 true) (roseShape.withSort s1) [] rd1 [MRose, MList] where
+  read := rdRead
+  scopeKeys := by
+    intro key hk; rw [rdClasses] at hk; simp at hk
+    rcases hk with rfl | rfl <;> cbv
+  majors := by
+    rw [canonClasses]
+    exact .cons ⟨majorRose, pinsRose⟩ (.cons ⟨majorList, pinsList⟩ .nil)
+  members := by cbv
+
+theorem seedsEq : classSeeds ((roseShape.withSort s1).nestCtx [] (formerEnv listEnv roseShape s1 true).find?) holes1
+    [MRose, MList] = [(⟨uName, [.zero], [X]⟩, 1)] := by cbv
+
+theorem seedCert : ∀ seed ∈ classSeeds ((roseShape.withSort s1).nestCtx [] (formerEnv listEnv roseShape s1 true).find?)
+      holes1 [MRose, MList],
+    SeedCert T (formerEnv listEnv roseShape s1 true)
+      ((roseShape.withSort s1).nestCtx [] (formerEnv listEnv roseShape s1 true).find?) seed := by
+  intro seed hs
+  rw [seedsEq] at hs
+  simp at hs
+  subst hs
+  refine ⟨0, cty1, 3, grp1, instU, rfl, frameWalk, rfl, ?_⟩
+  show 3 ≤ [X].foldl (fun a d => max a (whnfWalkFuel d)) fuelSlack
+  unfold fuelSlack
+  decide
+
+/-- **The whole first pass of the Rose block**, from the finite certificates: the actual
+`checkBlockPass` succeeds with the formers' environment, the sorted block, the parameters, and the
+classes read and resolved, and every row of its table satisfies the (trivial) row predicate. -/
+theorem rosePass : ∃ q, checkBlockPass (pureOps .verified) listEnv roseShape true = .ok q ∧
+    q.env₁ = formerEnv listEnv roseShape s1 true ∧ q.p = roseShape.withSort s1 ∧ q.params = [] ∧
+    q.rd = rd1 ∧ q.cls = [MRose, MList] ∧ ∀ e ∈ q.tbl.toList, T e :=
+  pass_of_literal (P := T) (holes := holes1) true formerCert ctorLit classesCert rootCert seedCert
 
 end VLean.FamilySoundness.NestedRoseLiteralPass
