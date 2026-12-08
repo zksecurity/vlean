@@ -9,6 +9,7 @@ import Proof.TermAdmission.BinaryTreeElimination
 import Proof.TermAdmission.NaturalLiteralExample
 import Proof.TermAdmission.NatAddWitnessCompletion
 import Proof.TermAdmission.NatBleWitness
+import Proof.TermAdmission.NatBeqWitness
 import Proof.TermAdmission.ReservedList
 import Proof.TermAdmission.PeanoLEExample
 import Proof.TermAdmission.FunctionFieldElimination
@@ -429,6 +430,20 @@ theorem reservedNatBleWitness (V : Type _) [ConLeche.SetTheory V] :
       Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 2) (.natLit 1)) (.const 16 []) ∧
       ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) :=
   NatBleWitness.reservedNatBleWitness V
+
+/-- The exact Nat.beq point in a covered history, with both Boolean results. -/
+theorem reservedNatBeqWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (p : Point),
+      Declaration.point p ∈ h.declarations ∧ p.name = ConLeche.natBeqName ∧
+      canonical h.declarations p.index = some ConLeche.natBeqName ∧
+      Γ.1.natOpClass p.index = 8 ∧ Γ.1.boolCtorAddress 17 = some true ∧
+      Γ.1.boolCtorAddress 16 = some false ∧ (∀ d ∈ h.declarations, Covered d) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 1)) (.const 17 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 0) (.natLit 0)) (.const 17 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 1) (.natLit 2)) (.const 16 []) ∧
+      Core.Red Γ.1 Γ.2 (Core.Primitive.app₂ p.index (.natLit 2) (.natLit 1)) (.const 16 []) ∧
+      ∃ model, ConLeche.IsModel V model (· ∈ ConLeche.constantsOf (translate h.declarations)) :=
+  NatBeqWitness.reservedNatBeqWitness V
 
 theorem reservedNatLiteralWitness :
     let N : Expr := .const 0 []
