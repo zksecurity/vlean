@@ -275,6 +275,35 @@ theorem typeLets (s : Slots G) (hx : Core.Check G.1 G.2 hxl (neg (eqN xl zeroTer
     (checkN s.base.fix.pairs.nat) rfl (typeRv s hx) ?_ (by decide) (by decide) ⟨by decide,by decide⟩
   exact typeFinish s hx
 
+theorem lamBind {d : Nat} {D e T : Expr} {k : Level}
+    (dom : Core.Check G.1 G.2 D (.sort k)) (val : Core.Check G.1 G.2 e T)
+    (fresh : (Expr.lam D (Example.bind d 0 e)).fvb ≤ d)
+    (closed : closedPair (.lam D (Example.bind d 0 e)) (.pi D (Example.bind d 0 T)))
+    (scope : agrees d D T) (small : (Example.bind d 0 T).fvb ≤ d)
+    (opened : plug [.fvar d D] 0 (Example.bind d 0 e) = e) :
+    Core.Check G.1 G.2 (.lam D (Example.bind d 0 e)) (.pi D (Example.bind d 0 T)) :=
+  lamCheck (b := Example.bind d 0 e) dom (by rw [opened]; exact val) fresh closed scope small
+
+/-- The exported branch, over the operator `op`, the pair `x y` and the induction hypothesis `ih`. -/
+theorem typeBranch (s : Slots G) : Core.Check G.1 G.2 (branch op xl yl ihl) N := by
+  have hx : Core.Check G.1 G.2 hxl (neg (eqN xl zeroTerm)) := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have px := NatWitnessPairRecursion.eqTyped s.base (typeLocal (G := G) 1) s.base.zero rfl lbrZero
+  have py := NatWitnessPairRecursion.eqTyped s.base (typeLocal (G := G) 2) s.base.zero rfl lbrZero
+  have dx := typedDecNat s.base (typeLocal (G := G) 1) s.base.zero rfl lbrZero
+  have dy := typedDecNat s.base (typeLocal (G := G) 2) s.base.zero rfl lbrZero
+  have nx := NatWitnessPairRecursion.notTyped s.base px (by decide)
+  have ny := NatWitnessPairRecursion.notTyped s.base py (by decide)
+  have inner : Core.Check G.1 G.2
+      (dite (eqN yl zeroTerm) (decN yl zeroTerm) (lam (eqN yl zeroTerm) (branchY op xl))
+        (lam (neg (eqN yl zeroTerm)) (lets op xl yl ihl hxl))) N :=
+    typedDite s.base py dy (lamConst 20 py (typeBranchY s) (by decide) (by decide) (by decide))
+      (lamConst 20 ny (typeLets s hx) (by decide) (by decide) (by decide)) (by decide) (by decide) (by decide) (by decide)
+  have ta := lamConst 20 px (typeBranchX s) (by decide) (by decide) (by decide)
+  have tb := lamBind (G := G) (d := 4) (D := neg (eqN xl zeroTerm)) (e := dite (eqN yl zeroTerm) (decN yl zeroTerm)
+      (lam (eqN yl zeroTerm) (branchY op xl)) (lam (neg (eqN yl zeroTerm)) (lets op xl yl ihl hxl))) (T := N)
+    (k := .zero) nx inner (by decide) ⟨by decide,by decide⟩ (by simp [agrees,N]) (by simp [Example.bind,N,Expr.fvb]) rfl
+  exact typedDite s.base px dx ta tb (by decide) (by decide) (by decide) (by decide)
+
 end Typing
 
 end VLean.TermAdmission.NatWitnessBitwise
