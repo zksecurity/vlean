@@ -443,6 +443,44 @@ theorem orShape {roles : Roles} {ann : Nat → Option Nat} {before : Context} {b
   have rhsRawR := NaturalGeneral.CloseLam.raw minorR.equationBody
   have mEqR := minorR.localExpr
   subst mEqR
-  sorry
+  have uni2 : universes (b.numUniverses + b.large.toNat) 0 = [] := by simp [universes,ident.universes,large]
+  simp only [uni,uni2] at mnTypeL rhsRawL mnTypeR rhsRawR rec
+  have order := rec.localOrder
+  obtain ⟨_,_,e1,o1,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [_,_,_,_,_]) order
+  obtain ⟨_,_,e2,o2,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [_,_,_,_]) order
+  obtain ⟨_,_,e3,o3,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [_,_,_]) order
+  obtain ⟨_,_,e4,o4,_,order⟩ := NaturalGeneral.LocalsAfter.snoc (p := [_,_]) order
+  obtain ⟨_,_,e5,o5,_,_⟩ := NaturalGeneral.LocalsAfter.snoc (p := [_]) order
+  obtain ⟨_,_,eL,oL,lL,_⟩ := NaturalGeneral.LocalsAfter.snoc (p := []) openL.fieldOrder
+  obtain ⟨_,_,eR,oR,lR,_⟩ := NaturalGeneral.LocalsAfter.snoc (p := []) openR.fieldOrder
+  cases e1; cases e2; cases e3; cases e4; cases e5; cases eL; cases eR
+  simp only [arrayFvb,Expr.fvb,List.foldr_cons,List.foldr_nil,List.cons_append,List.nil_append,List.foldr_append] at o1 o2 o3 o4 o5 oL lL oR lR
+  have h1 : dP < dQ := by omega
+  have h2 : dQ < motiveDepth := by omega
+  have h3 : motiveDepth < minorDL := by omega
+  have h4 : minorDL < minorDR := by omega
+  have h5 : minorDR < majorDepth := by omega
+  have h6 : minorDR < d3 := by omega
+  have h7 : minorDR < e3 := by omega
+  have motEq : motiveType = motTy m.former.index dP dQ := by
+    have h := NaturalGeneral.ClosePi.raw rec.motiveShape
+    simp only [large] at h
+    rw [h]
+    simp [closePiRaw,apps,motTy,orApp,pV,qV,prop]
+  subst motEq
+  have mnL : minorTL = inlMinorTy m.former.index inl.index dP dQ motiveDepth d3 := by
+    rw [mnTypeL]; simp [inlMinorTy,closePiRaw,apps,motV,pV,qV,prop]
+  have mnR : minorTR = inrMinorTy m.former.index inr.index dP dQ motiveDepth e3 := by
+    rw [mnTypeR]; simp [inrMinorTy,closePiRaw,apps,motV,pV,qV,prop]
+  subst mnL; subst mnR
+  refine ⟨large,numIdx,isK,inlFields,inrFields,?_,?_,?_⟩
+  · have raw := NaturalGeneral.ClosePi.raw rec.typeShape
+    rw [raw]
+    exact recClose m.former.index inl.index inr.index dP dQ motiveDepth minorDL minorDR majorDepth d3 e3
+      h1 h2 h3 h4 h5 h6 h7
+  · rw [rhsRawL]
+    exact inlClose m.former.index inl.index inr.index dP dQ motiveDepth minorDL minorDR d3 e3 h1 h2 h3 h4 h6 h7
+  · rw [rhsRawR]
+    exact inrClose m.former.index inl.index inr.index dP dQ motiveDepth minorDL minorDR d3 e3 h1 h2 h3 h4 h6 h7
 
 end VLean.TermAdmission.ReservedOrShape
