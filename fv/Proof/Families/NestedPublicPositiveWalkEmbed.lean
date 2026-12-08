@@ -38,11 +38,11 @@ theorem WalkAt.toTyped {source : Environment} {stage : Context} {ps : List ConLe
     TypedWalk (tyAt source stage ps) (nfAt stage ps) (ktAt source stage ps) P view ctx n J := by
   induction h with
   | const hw hocc => exact .const hw hocc
-  | pi hw hocc ha hm _ ih => exact .pi (Or.inl hw) hocc ha hm ih
+  | pi _ hw hocc ha hm _ ih => exact .pi (Or.inl hw) hocc ha hm ih
   | hole hw hocc hfn hlo hhi hlen hfree => exact .hole (Or.inl hw) hocc hfn hlo hhi hlen hfree
   | frameHole hw hocc hfn hlo hhi hk hfree har =>
     exact .frameHole (Or.inl hw) hocc hfn hlo hhi hk hfree har
-  | cont hw hocc hfn hnm hC hlen hquot hidx hds hdsw hsc hnI hact hhead hm _ ih =>
+  | cont _ hw hocc hfn hnm hC hlen hquot hidx hds hdsw hsc hnI hact hhead hm _ ih =>
     exact .cont (Or.inl hw) hocc hfn hnm hC hlen hquot hidx hds hdsw hsc hnI hact hhead hm ih
   | frame hne hhd hhdC hnd hinst hblk hgrp hctors hkty hm _ ih =>
     exact .frame hne hhd hhdC hnd hinst hblk hgrp hctors hkty hm ih
