@@ -82,7 +82,7 @@ theorem tn : Core.Check G.1 G.2 nl N := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
 
 theorem fApp {x : Expr} (hx : Core.Check G.1 G.2 x Tl) (lx : x.lbr = 0) :
     Core.Check G.1 G.2 (.app fl x) N :=
-  appCheck (Γ := G) (A := Tl) (B := N) tf hx lx (by decide) ⟨by simp [Expr.lbr,fl,NatWitnessFixTypes.measure,Tl,lx],rfl⟩
+  appCheck (Γ := G) (A := Tl) (B := N) tf hx lx (by decide) ⟨by simp [Expr.lbr,fl,NatWitnessFixTypes.measure,NatWitnessFixTypes.order,Tl,lx],rfl⟩
 
 theorem mApp {x : Expr} (hx : Core.Check G.1 G.2 x Tl) (lx : x.lbr = 0) :
     Core.Check G.1 G.2 (.app Ml x) (.sort u1) :=
@@ -141,6 +141,90 @@ theorem zeroChecked (s : Slots G) :
 theorem zeroConv :
     Core.DefEq G.1 G.2 (.pi Tl (.pi (ltApp (.app fl (.bvar 0)) Z) (.app Ml (.bvar 1)))) (.app motF Z) true :=
   piOfRed' (e := .app motF Z) (a := Tl) (b := .pi (ltApp (.app fl (.bvar 0)) Z) (.app Ml (.bvar 1))) (Recursive.betaChainRow (k := 0) rfl rfl) (by decide) (by decide)
+
+private theorem lamBind {d : Nat} {D e T : Expr} {k : Level}
+    (dom : Core.Check G.1 G.2 D (.sort k)) (val : Core.Check G.1 G.2 e T)
+    (fresh : (Expr.lam D (Example.bind d 0 e)).fvb ≤ d)
+    (closed : closedPair (.lam D (Example.bind d 0 e)) (.pi D (Example.bind d 0 T)))
+    (scope : agrees d D T) (small : (Example.bind d 0 T).fvb ≤ d)
+    (opened : plug [.fvar d D] 0 (Example.bind d 0 e) = e) :
+    Core.Check G.1 G.2 (.lam D (Example.bind d 0 e)) (.pi D (Example.bind d 0 T)) :=
+  lamCheck (b := Example.bind d 0 e) dom (by rw [opened]; exact val) fresh closed scope small
+
+theorem piDefEq2 {A A' S T : Expr} {d : Nat} {mode : Bool} (dom : Core.DefEq G.1 G.2 A A' true)
+    (f1 : (Expr.pi A S).fvb ≤ d) (f2 : (Expr.pi A' T).fvb ≤ d) (b1 : S.lbr ≤ 1) (b2 : T.lbr ≤ 1)
+    (cl1 : (Expr.pi A S).lbr = 0) (cl2 : (Expr.pi A' T).lbr = 0)
+    (body : Core.DefEq G.1 G.2 (plug [.fvar d A] 0 S) (plug [.fvar d A] 0 T) true) :
+    Core.DefEq G.1 G.2 (.pi A S) (.pi A' T) mode :=
+  baseFull (.defeq_pi _ _ _ _ _ _ d true mode (fun _ => dom) f1 f2
+    (plugCorrect [.fvar d A] rfl S 0 b1) (plugCorrect [.fvar d A] rfl T 0 b2) (fun _ => body) ⟨cl1,cl2,Or.inr rfl⟩)
+
+def x7 : Expr := .fvar 7 Tl
+def n5 : Expr := .fvar 5 N
+def ih6 : Expr := .fvar 6 (.pi Tl (.pi (ltApp (.app fl (.bvar 0)) n5) (.app Ml (.bvar 1))))
+def h8 : Expr := .fvar 8 (ltApp (.app fl x7) (.app S n5))
+def y9 : Expr := .fvar 9 Tl
+def hy10 : Expr := .fvar 10 (inv u0 Tl fl y9 x7)
+
+theorem ihSort (s : Slots G) :
+    Core.Check G.1 G.2 (.pi Tl (.pi (ltApp (.app fl (.bvar 0)) n5) (.app Ml (.bvar 1)))) (.sort (.imax u0 u1)) := by
+  have lt := NatDec.typeLt s.basis.order (fApp (fvarT 11) rfl) (fvarN 5) rfl rfl
+  have cod := piAt (Γ := G) (d := 12) (A := ltApp (.app fl (.fvar 11 Tl)) n5) (B := .app Ml (.fvar 11 Tl))
+    lt (mApp (fvarT 11) rfl) (.limax_zero_l _) (by decide) (by decide) rfl rfl
+  exact piAt (Γ := G) (d := 11) (A := Tl) tT cod (by familyImaxFact) (by decide) (by decide) rfl rfl
+
+theorem checkS_succ (s : Slots G) : Core.Check G.1 G.2 (.app S n5) N :=
+  appCheck (Γ := G) (A := N) (B := N) (checkS s.basis.nat) (fvarN 5) rfl (by decide) ⟨rfl,rfl⟩
+
+theorem succChecked (s : Slots G) :
+    Core.Check G.1 G.2 succF
+      (.pi N (.pi (.pi Tl (.pi (ltApp (.app fl (.bvar 0)) (.bvar 1)) (.app Ml (.bvar 1)))) (.pi Tl
+        (.pi (ltApp (.app fl (.bvar 0)) (.app S (.bvar 2))) (.app Ml (.bvar 1)))))) := by
+  have invT := NatWitnessFixTypes.invTyped s.basis u0 (tT) (tf) (fvarT 9) (fvarT 7) rfl rfl rfl rfl
+  have pr : Core.Check G.1 G.2 (.const 238 [u0]) NatWitnessFixProofs.stepType :=
+    baseFull (.check_const _ _ 0 _ _ _ rfl s.stepProof NatWitnessFixProofs.stepLevels ⟨rfl,rfl⟩)
+  have p1 := appCheck (Γ := G) (A := _) (B := _) pr tT rfl (by decide) ⟨by decide,by decide⟩
+  have p2 := appCheck (Γ := G) (A := _) (B := _) p1 tf rfl (by decide) ⟨by decide,by decide⟩
+  have p3 := appCheck (Γ := G) (A := _) (B := _) p2 (fvarN 5) rfl (by decide) ⟨by decide,by decide⟩
+  have p4 := appCheck (Γ := G) (A := _) (B := _) p3 (fvarT 7) rfl (by decide) ⟨by decide,by decide⟩
+  have p5 := appCheck (Γ := G) (A := _) (B := _) p4 (baseFull (.check_fvar 8 _ ⟨rfl,rfl⟩)) rfl (by decide)
+    ⟨by decide,by decide⟩
+  have p6 := appCheck (Γ := G) (A := _) (B := _) p5 (fvarT 9) rfl (by decide) ⟨by decide,by decide⟩
+  have p7 := appCheck (Γ := G) (A := _) (B := _) p6 (baseFull (.check_fvar 10 _ ⟨rfl,rfl⟩)) rfl (by decide)
+    ⟨by decide,by decide⟩
+  have ihC : Core.Check G.1 G.2 ih6 (.pi Tl (.pi (ltApp (.app fl (.bvar 0)) n5) (.app Ml (.bvar 1)))) :=
+    baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
+  have c1 := appCheck (Γ := G) (A := Tl) (B := .pi (ltApp (.app fl (.bvar 0)) n5) (.app Ml (.bvar 1))) ihC
+    (fvarT 9) rfl (by decide) ⟨by decide,by decide⟩
+  have c2 := appCheck (Γ := G) (A := ltApp (.app fl y9) n5) (B := .app Ml y9) c1 p7 rfl (by decide)
+    ⟨by decide,by decide⟩
+  let proof := apps (.const 238 [u0]) [Tl,fl,n5,x7,h8,y9,hy10]
+  have l10 := lamBind (G := G) (d := 10) (D := inv u0 Tl fl y9 x7) (e := .app (.app ih6 y9) proof) (T := .app Ml y9)
+    invT c2 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Tl,fl,Ml,Fl,x7,n5,h8,y9,ih6,hy10,ltApp,apps,N,Z,S,NatWitnessFixTypes.measure,NatWitnessFixTypes.order,NatWitnessFixTypes.result,NatWitnessFixTypes.inv,NatWitnessFixTypes.worker,Expr.lbr,Expr.fvb]) (by decide) rfl
+  have l9 := lamBind (G := G) (d := 9) (D := Tl)
+    (e := .lam (inv u0 Tl fl y9 x7) (Example.bind 10 0 (.app (.app ih6 y9) proof)))
+    (T := .pi (inv u0 Tl fl y9 x7) (Example.bind 10 0 (.app Ml y9))) tT l10 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Tl,fl,Ml,Fl,x7,n5,h8,y9,ih6,hy10,ltApp,apps,N,Z,S,NatWitnessFixTypes.measure,NatWitnessFixTypes.order,NatWitnessFixTypes.result,NatWitnessFixTypes.inv,NatWitnessFixTypes.worker,Expr.lbr,Expr.fvb]) (by decide) rfl
+  have f1 := appCheck (Γ := G) (A := Tl) (B := _) tF (fvarT 7) rfl (by decide) ⟨by decide,by decide⟩
+  have f2 := appCheck (Γ := G) (A := _) (B := _) f1 l9 rfl (by decide) ⟨by decide,by decide⟩
+  have lt8 := NatDec.typeLt s.basis.order (fApp (fvarT 7) rfl) (checkS_succ s) rfl rfl
+  have l8 := lamBind (G := G) (d := 8) (D := ltApp (.app fl x7) (.app S n5))
+    (e := .app (.app Fl x7) (.lam Tl (Example.bind 9 0 (.lam (inv u0 Tl fl y9 x7) (Example.bind 10 0 (.app (.app ih6 y9) proof))))))
+    (T := .app Ml x7) lt8 f2 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Tl,fl,Ml,Fl,x7,n5,h8,y9,ih6,hy10,ltApp,apps,N,Z,S,NatWitnessFixTypes.measure,NatWitnessFixTypes.order,NatWitnessFixTypes.result,NatWitnessFixTypes.inv,NatWitnessFixTypes.worker,Expr.lbr,Expr.fvb]) (by decide) rfl
+  have l7 := lamBind (G := G) (d := 7) (D := Tl)
+    (e := .lam (ltApp (.app fl x7) (.app S n5)) (Example.bind 8 0 (.app (.app Fl x7) (.lam Tl (Example.bind 9 0
+      (.lam (inv u0 Tl fl y9 x7) (Example.bind 10 0 (.app (.app ih6 y9) proof))))))))
+    (T := .pi (ltApp (.app fl x7) (.app S n5)) (Example.bind 8 0 (.app Ml x7))) tT l8 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Tl,fl,Ml,Fl,x7,n5,h8,y9,ih6,hy10,ltApp,apps,N,Z,S,NatWitnessFixTypes.measure,NatWitnessFixTypes.order,NatWitnessFixTypes.result,NatWitnessFixTypes.inv,NatWitnessFixTypes.worker,Expr.lbr,Expr.fvb]) (by decide) rfl
+  have l6 := lamBind (G := G) (d := 6) (D := .pi Tl (.pi (ltApp (.app fl (.bvar 0)) n5) (.app Ml (.bvar 1))))
+    (e := .lam Tl (Example.bind 7 0 (.lam (ltApp (.app fl x7) (.app S n5)) (Example.bind 8 0 (.app (.app Fl x7)
+      (.lam Tl (Example.bind 9 0 (.lam (inv u0 Tl fl y9 x7) (Example.bind 10 0 (.app (.app ih6 y9) proof))))))))))
+    (T := .pi Tl (Example.bind 7 0 (.pi (ltApp (.app fl x7) (.app S n5)) (Example.bind 8 0 (.app Ml x7))))) (ihSort s) l7 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Tl,fl,Ml,Fl,x7,n5,h8,y9,ih6,hy10,ltApp,apps,N,Z,S,NatWitnessFixTypes.measure,NatWitnessFixTypes.order,NatWitnessFixTypes.result,NatWitnessFixTypes.inv,NatWitnessFixTypes.worker,Expr.lbr,Expr.fvb]) (by decide) rfl
+  exact lamBind (G := G) (d := 5) (D := N)
+    (e := .lam (.pi Tl (.pi (ltApp (.app fl (.bvar 0)) n5) (.app Ml (.bvar 1)))) (Example.bind 6 0 (.lam Tl (Example.bind 7 0
+      (.lam (ltApp (.app fl x7) (.app S n5)) (Example.bind 8 0 (.app (.app Fl x7)
+        (.lam Tl (Example.bind 9 0 (.lam (inv u0 Tl fl y9 x7) (Example.bind 10 0 (.app (.app ih6 y9) proof))))))))))))
+    (T := .pi (.pi Tl (.pi (ltApp (.app fl (.bvar 0)) n5) (.app Ml (.bvar 1))))
+      (Example.bind 6 0 (.pi Tl (Example.bind 7 0 (.pi (ltApp (.app fl x7) (.app S n5)) (Example.bind 8 0 (.app Ml x7)))))))
+    (checkN s.basis.nat) l6 (by decide) ⟨by decide,by decide⟩ (by simp [agrees,Example.bind,Tl,fl,Ml,Fl,x7,n5,h8,y9,ih6,hy10,ltApp,apps,N,Z,S,NatWitnessFixTypes.measure,NatWitnessFixTypes.order,NatWitnessFixTypes.result,NatWitnessFixTypes.inv,NatWitnessFixTypes.worker,Expr.lbr,Expr.fvb]) (by decide) rfl
 
 end Typing
 
