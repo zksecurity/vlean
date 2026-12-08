@@ -1,0 +1,150 @@
+/- The canonical Or: two unindexed Prop constructors with one local Prop field each. The admitted
+step and the translated former and constructor types determine the translated recursor and both
+equations; no recursion and no elimination into larger sorts are assumed. -/
+import Proof.TermAdmission.HEqReplayShape
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+namespace VLean.TermAdmission.ReservedOrShape
+open Core Core.Admission Core.Families CoreSoundness
+open ReservedListShape
+open NaturalGeneral (closePiRaw closeLamRaw)
+
+/-! ## The raw terms of Or at arbitrary slots -/
+
+def prop : Expr := .sort .zero
+def orApp (f : Nat) (x y : Expr) : Expr := .app (.app (.const f []) x) y
+
+def formerType : Expr := .pi prop (.pi prop prop)
+def inlTypeAt (f : Nat) : Expr := .pi prop (.pi prop (.pi (.bvar 1) (orApp f (.bvar 2) (.bvar 1))))
+def inrTypeAt (f : Nat) : Expr := .pi prop (.pi prop (.pi (.bvar 0) (orApp f (.bvar 2) (.bvar 1))))
+
+def motTAt (f : Nat) : Expr := .pi (orApp f (.bvar 1) (.bvar 0)) prop
+def inlMinorTAt (c : Nat) : Expr :=
+  .pi (.bvar 2) (.app (.bvar 1) (.app (.app (.app (.const c []) (.bvar 3)) (.bvar 2)) (.bvar 0)))
+def inrMinorTAt (c : Nat) : Expr :=
+  .pi (.bvar 2) (.app (.bvar 2) (.app (.app (.app (.const c []) (.bvar 4)) (.bvar 3)) (.bvar 0)))
+
+/-- The Or recursor type, with the former at `f` and its constructors at `l` and `r`. -/
+def recTypeAt (f l r : Nat) : Expr :=
+  .pi prop (.pi prop (.pi (motTAt f) (.pi (inlMinorTAt l) (.pi (inrMinorTAt r)
+    (.pi (orApp f (.bvar 4) (.bvar 3)) (.app (.bvar 3) (.bvar 0)))))))
+
+def inlRhsAt (f l r : Nat) : Expr :=
+  .lam prop (.lam prop (.lam (motTAt f) (.lam (inlMinorTAt l) (.lam (inrMinorTAt r)
+    (.lam (.bvar 4) (.app (.bvar 2) (.bvar 0)))))))
+def inrRhsAt (f l r : Nat) : Expr :=
+  .lam prop (.lam prop (.lam (motTAt f) (.lam (inlMinorTAt l) (.lam (inrMinorTAt r)
+    (.lam (.bvar 3) (.app (.bvar 1) (.bvar 0)))))))
+
+/-! ## The translated terms -/
+
+abbrev CE := ConLeche.Expr
+def cprop : CE := .sort .zero
+def corApp (k : ConLeche.Name) (x y : CE) : CE := .app (.app (.const k []) x) y
+
+def formerC : CE := .forallE cprop (.forallE cprop cprop)
+def inlC (k : ConLeche.Name) : CE :=
+  .forallE cprop (.forallE cprop (.forallE (.bvar 1) (corApp k (.bvar 2) (.bvar 1))))
+def inrC (k : ConLeche.Name) : CE :=
+  .forallE cprop (.forallE cprop (.forallE (.bvar 0) (corApp k (.bvar 2) (.bvar 1))))
+
+def motC (k : ConLeche.Name) : CE := .forallE (corApp k (.bvar 1) (.bvar 0)) cprop
+def inlMinorC (l : ConLeche.Name) : CE :=
+  .forallE (.bvar 2) (.app (.bvar 1) (.app (.app (.app (.const l []) (.bvar 3)) (.bvar 2)) (.bvar 0)))
+def inrMinorC (r : ConLeche.Name) : CE :=
+  .forallE (.bvar 2) (.app (.bvar 2) (.app (.app (.app (.const r []) (.bvar 4)) (.bvar 3)) (.bvar 0)))
+
+def recC (k l r : ConLeche.Name) : CE :=
+  .forallE cprop (.forallE cprop (.forallE (motC k) (.forallE (inlMinorC l) (.forallE (inrMinorC r)
+    (.forallE (corApp k (.bvar 4) (.bvar 3)) (.app (.bvar 3) (.bvar 0)))))))
+def inlRuleC (k l r : ConLeche.Name) : CE :=
+  .lam cprop (.lam cprop (.lam (motC k) (.lam (inlMinorC l) (.lam (inrMinorC r)
+    (.lam (.bvar 4) (.app (.bvar 2) (.bvar 0)))))))
+def inrRuleC (k l r : ConLeche.Name) : CE :=
+  .lam cprop (.lam cprop (.lam (motC k) (.lam (inlMinorC l) (.lam (inrMinorC r)
+    (.lam (.bvar 3) (.app (.bvar 1) (.bvar 0)))))))
+
+/-! ## Reading the raw types back from their translations -/
+
+section Read
+variable {ns : Names}
+
+theorem readSort {e : Expr} (h : term ns id e = cprop) : e = prop := by
+  cases e <;> simp [term,cprop] at h
+  case sort l =>
+    cases l <;> simp [level] at h ⊢
+    all_goals rfl
+
+theorem readBvar {e : Expr} {i : Nat} (h : term ns id e = .bvar i) : e = .bvar i := by
+  cases e <;> simp [term] at h ⊢
+  all_goals exact h
+
+theorem readPi {e : Expr} {a b : CE} (h : term ns id e = .forallE a b) :
+    ∃ x y, e = .pi x y ∧ term ns id x = a ∧ term ns id y = b := by
+  cases e <;> simp [term] at h
+  case pi x y => exact ⟨x,y,rfl,h.1,h.2⟩
+
+theorem readApp {e : Expr} {a b : CE} (h : term ns id e = .app a b) :
+    ∃ x y, e = .app x y ∧ term ns id x = a ∧ term ns id y = b := by
+  cases e <;> simp [term] at h
+  case app x y => exact ⟨x,y,rfl,h.1,h.2⟩
+
+theorem readConst {e : Expr} {k : ConLeche.Name} (h : term ns id e = .const k []) :
+    ∃ c, e = .const c [] ∧ ns.constant c = k := by
+  cases e <;> simp [term] at h
+  case const c us =>
+    exact ⟨c,by rw [h.2],h.1⟩
+
+end Read
+
+/-- The translated pins of Or at the slots of its admitted block. -/
+structure OrSource (b : Block) (m : Member) (inl inr : Constructor) (n : Names) (key : ConLeche.Name) : Prop where
+  ctors : m.ctors = [inl,inr]
+  arity : b.numUniverses = 0
+  params : b.numParams = 2
+  former : n.constant m.former.index = key
+  formerType : term (declarationNames n (familyFormals b.numUniverses)) id m.former.type = formerC
+  inlType : term (declarationNames n (familyFormals b.numUniverses)) id inl.type = inlC key
+  inrType : term (declarationNames n (familyFormals b.numUniverses)) id inr.type = inrC key
+
+/-- The raw types of an admitted Or. -/
+structure OrIdentity (b : Block) (m : Member) (inl inr : Constructor) : Prop where
+  ctors : m.ctors = [inl,inr]
+  universes : b.numUniverses = 0
+  params : b.numParams = 2
+  former : m.former.type = formerType
+  inlType : inl.type = inlTypeAt m.former.index
+  inrType : inr.type = inrTypeAt m.former.index
+
+theorem OrSource.identity {b m inl inr n key} (s : OrSource b m inl inr n key)
+    (inj : Function.Injective n.constant) : OrIdentity b m inl inr := by
+  have f := s.formerType
+  have l := s.inlType
+  have r := s.inrType
+  rw [s.arity] at f l r
+  have conv (c : Nat) (h : (declarationNames n (familyFormals 0)).constant c = key) : c = m.former.index :=
+    inj (h.trans s.former.symm)
+  refine ⟨s.ctors,s.arity,s.params,?_,?_,?_⟩
+  · obtain ⟨a,d,hm,ra,rd⟩ := readPi f
+    obtain ⟨a2,d2,rfl,ra2,rd2⟩ := readPi rd
+    rw [hm,readSort ra,readSort ra2,readSort rd2]; rfl
+  · obtain ⟨a,d,hm,ra,rd⟩ := readPi l
+    obtain ⟨a2,d2,rfl,ra2,rd2⟩ := readPi rd
+    obtain ⟨a3,d3,rfl,ra3,rd3⟩ := readPi rd2
+    obtain ⟨x1,y1,rfl,rx1,ry1⟩ := readApp rd3
+    obtain ⟨x2,y2,rfl,rx2,ry2⟩ := readApp rx1
+    obtain ⟨c,rfl,cn⟩ := readConst rx2
+    rw [hm,readSort ra,readSort ra2,readBvar ra3,readBvar ry2,readBvar ry1,conv c cn]
+    rfl
+  · obtain ⟨a,d,hm,ra,rd⟩ := readPi r
+    obtain ⟨a2,d2,rfl,ra2,rd2⟩ := readPi rd
+    obtain ⟨a3,d3,rfl,ra3,rd3⟩ := readPi rd2
+    obtain ⟨x1,y1,rfl,rx1,ry1⟩ := readApp rd3
+    obtain ⟨x2,y2,rfl,rx2,ry2⟩ := readApp rx1
+    obtain ⟨c,rfl,cn⟩ := readConst rx2
+    rw [hm,readSort ra,readSort ra2,readBvar ra3,readBvar ry2,readBvar ry1,conv c cn]
+    rfl
+
+end VLean.TermAdmission.ReservedOrShape
