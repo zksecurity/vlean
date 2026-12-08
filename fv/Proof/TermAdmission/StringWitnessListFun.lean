@@ -4,6 +4,7 @@
 the recursive call read from `proj PProd 0 b`. The projection of `List.below` at a cons is a typed slot premise. -/
 import Proof.TermAdmission.StringWitnessListMatch
 import Proof.TermAdmission.StringWitnessListBrecOn
+import Proof.TermAdmission.StringWitnessListBelowAt
 import Proof.TermAdmission.NatAddWitnessGo
 
 set_option autoImplicit false
@@ -12,12 +13,9 @@ set_option linter.unusedVariables false
 namespace VLean.TermAdmission.StringListFun
 open Core Core.Admission Core.Families Core.Families.Example CoreSoundness
 open Core.Recursive (baseFull)
+open VLean.TermAdmission.StringListBelowAt (bel Fm)
 open VLean.TermAdmission.StringListMatch (a lv T A Ls Lc nilE consE Y)
 
-/-- `List.below.{S a, a} A F x`. -/
-def bel (F x : Expr) : Expr := apps (.const 361 [lv,a]) [A,F,x]
-/-- The motive of the below package: `fun _ => Y → List α`. -/
-def Fm (lst : Bool) : Expr := .lam (Ls A) (.pi (Y lst A) (Ls A))
 /-- The motive of the matcher: `fun xs _ => below xs → List α`. -/
 def Mf (lst : Bool) : Expr := .lam (Ls A) (.lam (Y lst A) (.pi (bel (Fm lst) (.bvar 1)) (Ls A)))
 
@@ -149,10 +147,15 @@ variable {G : Context}
 structure FunSlots (lst : Bool) (G : Context) : Prop where
   base : Slots G
   matchC : G.1.constType (mslot lst) 2 (StringListMatch.matchType lst) 0
-  belowC : G.1.constType 361 2 StringWitnessListBelow.declaredType 0
-  projOk : Core.Check G.1 G.2
+  red : StringWitnessListBelowReduction.Slots G
+  prod : StringListBelowAt.ProdSlots G
+
+theorem FunSlots.belowC {lst : Bool} (s : FunSlots lst G) : G.1.constType 361 2 StringWitnessListBelow.declaredType 0 :=
+  s.red.declType
+theorem FunSlots.projOk {lst : Bool} (s : FunSlots lst G) : Core.Check G.1 G.2
     (.proj 7 0 (.fvar 7 (bel (Fm lst) (consE A (.fvar 4 A) (.fvar 5 (Ls A))))))
-    (.app (Fm lst) (.fvar 5 (Ls A)))
+    (.app (Fm lst) (.fvar 5 (Ls A))) :=
+  StringListBelowAt.projChecked s.red s.prod lst
 
 theorem tFm (lst : Bool) (s : Slots G) :
     Core.Check G.1 G.2 (Fm lst) (.pi (Ls A) (.sort lv)) := by

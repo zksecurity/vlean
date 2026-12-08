@@ -22,7 +22,7 @@ def reduceAt (x : Expr) := apps rec [A,fixedMot,baseUnit,stepAt,x]
 def residual := reduceAt t
 def product := pairType m t residual
 
-private def rhsHeader (r : Level) (body : Expr) : Expr :=
+def rhsHeader (r : Level) (body : Expr) : Expr :=
   let motiveType := Expr.pi (.app F (.bvar 0)) (.sort r)
   let zeroType := Expr.app (.bvar 0) (nilAt (.bvar 1))
   let stepType := Expr.pi (.bvar 2) (.pi (.app F (.bvar 3))
