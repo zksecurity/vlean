@@ -18,3 +18,9 @@ that the two agree.
 | `np-tele-stripl-step` | E: `b, body, e, ty`; EA: `bs, ds, nil, single`; N: `k` | `NpStripL(e,k+1)=(ds,body)` | — |
 | `np-tele-piall-step` | E: `b, e, res, ty`; EA: `bs, ds, nil, single`; N: `k` | `NpPiAll(e)=(k+1,ds,res)` | — |
 | `np-tele-piall-stop` | E: `e`; EA: `ds` | `NpPiAll(e)=(0,ds,e)` | — |
+| `np-tele-open-zero` | E: `e`; EA: `fvs`; N: `i` | `NpOpen(e,0,i)=(fvs,e)` | — |
+| `np-tele-open-step` | E: `b, b_prime, body, dom, e, fv`; EA: `fvs, nil, rest, single`; N: `i, k` | `NpOpen(e,k+1,i)=(fvs,body)` | — |
+| `np-tele-instpis-nil` | E: `e`; EA: `xs` | `NpInstPis(xs,e)=e` | — |
+| `np-tele-instpis-step` | E: `a, b, b_prime, e, out`; EA: `nil, single, tail, xs` | `NpInstPis(xs,e)=out` | — |
+| `np-tele-pdw-nil` | E: `e`; EA: `ds, xs` | `NpPiDomsWith(xs,e)=(ds,e)` | — |
+| `np-tele-pdw-step` | E: `b, b_prime, d, e, rest, x`; EA: `d_single, ds, nil, single, tail, ws, xs` | `NpPiDomsWith(xs,e)=(ds,rest)` | — |

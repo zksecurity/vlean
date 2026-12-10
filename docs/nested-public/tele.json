@@ -152,6 +152,96 @@
       "ranked": false,
       "conclusion": "NpPiAll(e)=(0,ds,e)",
       "premises": []
+    },
+    {
+      "rule": "np-tele-open-zero",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "fvs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpOpen(e,0,i)=(fvs,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-open-step",
+      "fields": {
+        "e": "expression",
+        "k": "natural",
+        "i": "natural",
+        "dom": "expression",
+        "b": "expression",
+        "fv": "expression",
+        "b_prime": "expression",
+        "rest": "expression_array",
+        "body": "expression",
+        "nil": "expression_array",
+        "single": "expression_array",
+        "fvs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpOpen(e,k+1,i)=(fvs,body)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-instpis-nil",
+      "fields": {
+        "xs": "expression_array",
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInstPis(xs,e)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-instpis-step",
+      "fields": {
+        "xs": "expression_array",
+        "a": "expression",
+        "tail": "expression_array",
+        "nil": "expression_array",
+        "single": "expression_array",
+        "e": "expression",
+        "b": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInstPis(xs,e)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-pdw-nil",
+      "fields": {
+        "xs": "expression_array",
+        "e": "expression",
+        "ds": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpPiDomsWith(xs,e)=(ds,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-pdw-step",
+      "fields": {
+        "xs": "expression_array",
+        "x": "expression",
+        "tail": "expression_array",
+        "nil": "expression_array",
+        "single": "expression_array",
+        "e": "expression",
+        "d": "expression",
+        "b": "expression",
+        "b_prime": "expression",
+        "ws": "expression_array",
+        "rest": "expression",
+        "d_single": "expression_array",
+        "ds": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpPiDomsWith(xs,e)=(ds,rest)",
+      "premises": []
     }
   ]
 }

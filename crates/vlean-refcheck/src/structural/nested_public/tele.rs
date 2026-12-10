@@ -4,7 +4,7 @@ use vlean_cert::{ArrayNode, ExprNode, Id, RuleInstance};
 
 use super::NpFact;
 use crate::structural::{Fact, Structural};
-use crate::{number, require, Error, Result, Stores};
+use crate::{natural, number, require, Error, Result, Stores};
 
 /// The fact a `tele` row concludes.
 pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
@@ -20,6 +20,12 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-tele-stripl-step" => NpFact::NpStripL(n("e"), n("k") + 1, n("ds"), n("body")),
         "np-tele-piall-step" => NpFact::NpPiAll(n("e"), n("k") + 1, n("ds"), n("res")),
         "np-tele-piall-stop" => NpFact::NpPiAll(n("e"), 0, n("ds"), n("e")),
+        "np-tele-open-zero" => NpFact::NpOpen(n("e"), 0, n("i"), n("fvs"), n("e")),
+        "np-tele-open-step" => NpFact::NpOpen(n("e"), n("k") + 1, n("i"), n("fvs"), n("body")),
+        "np-tele-instpis-nil" => NpFact::NpInstPis(n("xs"), n("e"), n("e")),
+        "np-tele-instpis-step" => NpFact::NpInstPis(n("xs"), n("e"), n("out")),
+        "np-tele-pdw-nil" => NpFact::NpPiDomsWith(n("xs"), n("e"), n("ds"), n("e")),
+        "np-tele-pdw-step" => NpFact::NpPiDomsWith(n("xs"), n("e"), n("ds"), n("rest")),
         _ => return None,
     })
 }
@@ -115,6 +121,49 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             shape(*expr("e")? == node)?;
             s.np(fact)?;
             cons(s, stores, [nil_, single, ty, bs, ds], rule)
+        }
+        "np-tele-open-zero" => nil(stores, n("fvs"), rule),
+        "np-tele-open-step" => {
+            let [i, dom, b, fv, b2, rest, nil_, single, fvs] = [
+                "i", "dom", "b", "fv", "b_prime", "rest", "nil", "single", "fvs",
+            ]
+            .map(n);
+            shape(
+                *expr("e")?
+                    == ExprNode::Pi {
+                        domain: dom,
+                        body: b,
+                    },
+            )?;
+            shape(*expr("fv")? == ExprNode::Fvar { level: i, ty: dom })?;
+            s.np(NpFact::NpInst1(b, fv, 0, b2))?;
+            s.np(NpFact::NpOpen(b2, n("k"), natural(i + 1)?, rest, n("body")))?;
+            cons(s, stores, [nil_, single, fv, rest, fvs], rule)
+        }
+        "np-tele-instpis-nil" => nil(stores, n("xs"), rule),
+        "np-tele-instpis-step" => {
+            let [xs, a, tail, nil_, single, b, b2] =
+                ["xs", "a", "tail", "nil", "single", "b", "b_prime"].map(n);
+            cons(s, stores, [nil_, single, a, tail, xs], rule)?;
+            shape(matches!(*expr("e")?, ExprNode::Pi { body, .. } if body == b))?;
+            s.np(NpFact::NpInst1(b, a, 0, b2))?;
+            s.np(NpFact::NpInstPis(tail, b2, n("out")))
+        }
+        "np-tele-pdw-nil" => {
+            nil(stores, n("xs"), rule)?;
+            nil(stores, n("ds"), rule)
+        }
+        "np-tele-pdw-step" => {
+            let [xs, x, tail, nil_, single, d, b, b2, ws, rest, dsingle, ds] = [
+                "xs", "x", "tail", "nil", "single", "d", "b", "b_prime", "ws", "rest", "d_single",
+                "ds",
+            ]
+            .map(n);
+            cons(s, stores, [nil_, single, x, tail, xs], rule)?;
+            shape(*expr("e")? == ExprNode::Pi { domain: d, body: b })?;
+            s.np(NpFact::NpInst1(b, x, 0, b2))?;
+            s.np(NpFact::NpPiDomsWith(tail, b2, ws, rest))?;
+            cons(s, stores, [nil_, dsingle, d, ws, ds], rule)
         }
         _ => Err(Error(format!("unsupported tele rule {rule}"))),
     }

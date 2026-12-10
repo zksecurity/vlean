@@ -2,7 +2,10 @@
 //! and suffixes and the telescope functions of con-leche, one rule per case of the function
 //! (N2 §1.4). A list `a :: as` is the array `Concat([a], as)` (N2 §0).
 
-use super::contract::{np_drop_l, np_pi_all, np_strip, np_strip_l, np_take};
+use super::contract::{
+    np_drop_l, np_inst1, np_inst_pis, np_open, np_pi_all, np_pi_doms_with, np_strip, np_strip_l,
+    np_take,
+};
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
@@ -21,6 +24,12 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-tele-stripl-step" => strip_step(r, true),
         "np-tele-piall-step" => piall_step(r),
         "np-tele-piall-stop" => piall_stop(r),
+        "np-tele-open-zero" => open_zero(r),
+        "np-tele-open-step" => open_step(r),
+        "np-tele-instpis-nil" => instpis_nil(r),
+        "np-tele-instpis-step" => instpis_step(r),
+        "np-tele-pdw-nil" => pdw_nil(r),
+        "np-tele-pdw-step" => pdw_step(r),
         _ => unreachable!("{rule} has no tele implementation"),
     }
 }
@@ -138,4 +147,81 @@ fn piall_stop(r: &mut Rule<'_>) {
     r.eq(is_pi, c(0));
     nil(r, ds.clone());
     r.give_fact(np_pi_all(e.clone(), c(0), ds, e));
+}
+
+/// `openPisAtFvars` (K9, con-leche `Kernel/CoreDefs.lean:849`): `| 0, e, _ => some ([], e)`.
+fn open_zero(r: &mut Rule<'_>) {
+    let [e, i, fvs] = ["e", "i", "fvs"].map(|key| r.n(key));
+    nil(r, fvs.clone());
+    r.give_fact(np_open(e.clone(), c(0), i, fvs, e));
+}
+
+/// `openPisAtFvars`: `| n + 1, .forallE dom body, i => let fv : Expr := .fvar i dom;
+/// match openPisAtFvars n (body.instantiate1 fv) (i + 1) with | some (fvs, e) => some (fv :: fvs,
+/// e) | none => none`. The `none` result gives no fact (the bus holds only `some`).
+fn open_step(r: &mut Rule<'_>) {
+    let [e, k, i, dom, b, fv, b2, rest, body, nil_, single, fvs] = [
+        "e", "k", "i", "dom", "b", "fv", "b_prime", "rest", "body", "nil", "single", "fvs",
+    ]
+    .map(|key| r.n(key));
+    r.ex(e.clone(), PI, &[dom.clone(), b.clone()]);
+    r.ex(fv.clone(), FVAR, &[i.clone(), dom]);
+    r.need_fact(np_inst1(b, fv.clone(), c(0), b2.clone()));
+    r.need_fact(np_open(
+        b2,
+        k.clone(),
+        i.clone() + c(1),
+        rest.clone(),
+        body.clone(),
+    ));
+    cons(r, nil_, single, fv, rest, fvs.clone());
+    r.give_fact(np_open(e, k + c(1), i, fvs, body));
+}
+
+/// `instPisWith` (K27, con-leche `Kernel/Inductives/Positivity.lean:274`):
+/// `| [], e => some e`.
+fn instpis_nil(r: &mut Rule<'_>) {
+    let (xs, e) = (r.n("xs"), r.n("e"));
+    nil(r, xs.clone());
+    r.give_fact(np_inst_pis(xs, e.clone(), e));
+}
+
+/// `instPisWith`: `| a :: as, .forallE _ body => instPisWith as (body.instantiate1 a)`. The case
+/// `| _ :: _, _ => none` gives no fact (the bus holds only `some`).
+fn instpis_step(r: &mut Rule<'_>) {
+    let [xs, a, tail, nil_, single, e, b, b2, out] = [
+        "xs", "a", "tail", "nil", "single", "e", "b", "b_prime", "out",
+    ]
+    .map(|key| r.n(key));
+    cons(r, nil_, single, a.clone(), tail.clone(), xs.clone());
+    let [_, body, _] = r.ex(e.clone(), PI, &[]).fields;
+    r.eq(body, b.clone());
+    r.need_fact(np_inst1(b, a, c(0), b2.clone()));
+    r.need_fact(np_inst_pis(tail, b2, out.clone()));
+    r.give_fact(np_inst_pis(xs, e, out));
+}
+
+/// `targetPiDomsWith` (K28, con-leche `Kernel/Inductives/RecCheck.lean:412`):
+/// `| [], _ => some []`. The bus's `rest` is the term the list runs out on: here `e` itself.
+fn pdw_nil(r: &mut Rule<'_>) {
+    let [xs, e, ds] = ["xs", "e", "ds"].map(|key| r.n(key));
+    nil(r, xs.clone());
+    nil(r, ds.clone());
+    r.give_fact(np_pi_doms_with(xs, e.clone(), ds, e));
+}
+
+/// `targetPiDomsWith`: `| x :: xs, .forallE d b => (d :: ·) <$> targetPiDomsWith xs
+/// (b.instantiate1 x)`. The case `| _ :: _, _ => none` gives no fact (the bus holds only `some`).
+fn pdw_step(r: &mut Rule<'_>) {
+    let [xs, x, tail, nil_, single, e, d, b, b2, ws, rest, dsingle, ds] = [
+        "xs", "x", "tail", "nil", "single", "e", "d", "b", "b_prime", "ws", "rest", "d_single",
+        "ds",
+    ]
+    .map(|key| r.n(key));
+    cons(r, nil_.clone(), single, x.clone(), tail.clone(), xs.clone());
+    r.ex(e.clone(), PI, &[d.clone(), b.clone()]);
+    r.need_fact(np_inst1(b, x, c(0), b2.clone()));
+    r.need_fact(np_pi_doms_with(tail, b2, ws.clone(), rest.clone()));
+    cons(r, nil_, dsingle, d, ws, ds.clone());
+    r.give_fact(np_pi_doms_with(xs, e, ds, rest));
 }

@@ -24,6 +24,12 @@ pub(super) const COVERED: &[&str] = &[
     "np-tele-stripl-step",
     "np-tele-piall-step",
     "np-tele-piall-stop",
+    "np-tele-open-zero",
+    "np-tele-open-step",
+    "np-tele-instpis-nil",
+    "np-tele-instpis-step",
+    "np-tele-pdw-nil",
+    "np-tele-pdw-step",
 ];
 
 /// Add the rows deriving `Concat(a, b)` and return the array `a ++ b`.
@@ -576,5 +582,431 @@ fn strip_and_piall_agree_with_conleche() {
         assert_eq!(piall(&mut rows, e), (ds, res), "case {case}");
     }
     assert!(some > 40 && none > 40, "{some} some, {none} none");
+    rows.accept(&m);
+}
+
+/// Store `b.instantiate1 v` and state the `NpInst1` fact by hand (family `shift`); return the
+/// ids of `b`, `v` and the result.
+pub(super) fn inst1(rows: &mut Rows, b: &Cl, v: &Cl) -> [u64; 3] {
+    let out = cl::instantiate1(b, v, 0);
+    let ids = [store(rows, b), store(rows, v), store(rows, &out)];
+    rows.assume(Bus::NpInst1, &[ids[0], ids[1], 0, ids[2]]);
+    ids
+}
+
+/// Add the rows deriving `NpOpen(e, n, i)` (`openPisAtFvars`) and return `(fvs, body)`, or
+/// `None` where it fails (no fact). Every opened domain must be storable as the annotation of
+/// `fvar i` (closed, free variables below `i`).
+pub(super) fn open(rows: &mut Rows, e: &Cl, n: u64, i: u64) -> Option<(Vec<u64>, u64)> {
+    let id = store(rows, e);
+    if n == 0 {
+        let fvs = rows.exprs(&[]);
+        rows.row("np-tele-open-zero", &[("e", id), ("i", i), ("fvs", fvs)]);
+        return Some((vec![], id));
+    }
+    let Cl::ForallE(dom, b) = e else {
+        return None;
+    };
+    let d = store(rows, dom);
+    assert!(
+        rows.expr(d).lbr == 0 && rows.expr(d).fvb <= i,
+        "unstorable fvar {i}"
+    );
+    let fv = cl::fvar(i, (**dom).clone());
+    let b2 = cl::instantiate1(b, &fv, 0);
+    let (rest, body) = open(rows, &b2, n - 1, i + 1)?;
+    let [b, fv, b2] = inst1(rows, b, &fv);
+    let (head, fvs) = cons(rows, fv, &rest);
+    let rest_id = rows.exprs(&rest);
+    let fields = [
+        ("e", id),
+        ("k", n - 1),
+        ("i", i),
+        ("dom", d),
+        ("b", b),
+        ("fv", fv),
+    ];
+    let tail = [
+        ("b_prime", b2),
+        ("rest", rest_id),
+        ("body", body),
+        ("fvs", fvs),
+    ];
+    rows.row("np-tele-open-step", &[&head[..], &fields, &tail].concat());
+    Some(([&[fv][..], &rest].concat(), body))
+}
+
+/// Add the rows deriving `NpInstPis(xs, e)` (`instPisWith`) and return its result, or `None`
+/// where it fails (no fact).
+pub(super) fn instpis(rows: &mut Rows, xs: &[Cl], e: &Cl) -> Option<u64> {
+    let id = store(rows, e);
+    let ids: Vec<_> = xs.iter().map(|x| store(rows, x)).collect();
+    let Some((a, tail)) = xs.split_first() else {
+        let nil = rows.exprs(&[]);
+        rows.row("np-tele-instpis-nil", &[("xs", nil), ("e", id)]);
+        return Some(id);
+    };
+    let Cl::ForallE(_, b) = e else {
+        return None;
+    };
+    let b2 = cl::instantiate1(b, a, 0);
+    let out = instpis(rows, tail, &b2)?;
+    let [b, a, b2] = inst1(rows, b, a);
+    let (head, xs) = cons(rows, a, &ids[1..]);
+    let tail = rows.exprs(&ids[1..]);
+    let fields = [("xs", xs), ("a", a), ("tail", tail), ("e", id), ("b", b)];
+    let images = [("b_prime", b2), ("out", out)];
+    rows.row(
+        "np-tele-instpis-step",
+        &[&head[..], &fields, &images].concat(),
+    );
+    Some(out)
+}
+
+/// Add the rows deriving `NpPiDomsWith(xs, e)` (`targetPiDomsWith`) and return `(ds, rest)`, or
+/// `None` where it fails (no fact).
+pub(super) fn pdw(rows: &mut Rows, xs: &[Cl], e: &Cl) -> Option<(Vec<u64>, u64)> {
+    let id = store(rows, e);
+    let ids: Vec<_> = xs.iter().map(|x| store(rows, x)).collect();
+    let Some((x, tail)) = xs.split_first() else {
+        let nil = rows.exprs(&[]);
+        rows.row("np-tele-pdw-nil", &[("xs", nil), ("e", id), ("ds", nil)]);
+        return Some((vec![], id));
+    };
+    let Cl::ForallE(d, b) = e else {
+        return None;
+    };
+    let b2 = cl::instantiate1(b, x, 0);
+    let (ws, rest) = pdw(rows, tail, &b2)?;
+    let [b, x, b2] = inst1(rows, b, x);
+    let d = store(rows, d);
+    let (head, xs) = cons(rows, x, &ids[1..]);
+    let (dhead, ds) = cons(rows, d, &ws);
+    let (tail, ws_id) = (rows.exprs(&ids[1..]), rows.exprs(&ws));
+    let fields = [
+        ("xs", xs),
+        ("x", x),
+        ("tail", tail),
+        ("e", id),
+        ("d", d),
+        ("b", b),
+    ];
+    let images = [("b_prime", b2), ("ws", ws_id), ("rest", rest), ("ds", ds)];
+    let row = [&head[..], &[("d_single", dhead[1].1)], &fields, &images].concat();
+    rows.row("np-tele-pdw-step", &row);
+    Some(([&[d][..], &ws].concat(), rest))
+}
+
+/// `∀ (_ : Sort 0) (_ : Sort 1), bvar 1`.
+fn opened() -> Cl {
+    let one = cl::sort(vlean_conleche::level::succ(ClLevel::Zero));
+    cl::pi(cl::sort0(), cl::pi(one, cl::bvar(1)))
+}
+
+#[test]
+fn open_zero() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let e = store(&mut rows, &opened());
+    assert_eq!(open(&mut rows, &opened(), 0, 5), Some((vec![], e)));
+    rows.accept(&m);
+    // Rejected: no binder opened into a nonempty list.
+    let mut rows = Rows::new();
+    let e = store(&mut rows, &opened());
+    let fvs = rows.exprs(&[e]);
+    rows.row("np-tele-open-zero", &[("e", e), ("i", 0), ("fvs", fvs)]);
+    let air = air_of(&m, "np-tele-open-zero");
+    rows.reject(&m, EMPTY, Expect::Air(air), "open 0 gives a variable");
+}
+
+#[test]
+fn open_step() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (s0, s1) = (rows.sort_zero(), rows_one_sort(&mut rows));
+    let (x, y) = (rows.fvar(0, s0), rows.fvar(1, s1));
+    assert_eq!(open(&mut rows, &opened(), 2, 0), Some((vec![x, y], x)));
+    assert_eq!(open(&mut rows, &opened(), 3, 0), None);
+    rows.accept(&m);
+    // Rejected: the first binder opened at `fvar 7` by a step at `i = 0`, the rest consistent.
+    let mut rows = Rows::new();
+    let Cl::ForallE(dom, b) = opened() else {
+        unreachable!()
+    };
+    let fv = cl::fvar(7, (*dom).clone());
+    let (rest, body) = open(&mut rows, &cl::instantiate1(&b, &fv, 0), 1, 1).unwrap();
+    let (e, d) = (store(&mut rows, &opened()), store(&mut rows, &dom));
+    let [b, fv, b2] = inst1(&mut rows, &b, &fv);
+    let (head, fvs) = cons(&mut rows, fv, &rest);
+    let rest = rows.exprs(&rest);
+    let fields = [
+        ("e", e),
+        ("k", 1),
+        ("i", 0),
+        ("dom", d),
+        ("b", b),
+        ("fv", fv),
+    ];
+    let tail = [
+        ("b_prime", b2),
+        ("rest", rest),
+        ("body", body),
+        ("fvs", fvs),
+    ];
+    rows.row("np-tele-open-step", &[&head[..], &fields, &tail].concat());
+    let air = air_of(&m, "np-tele-open-step");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "fvar 7 at 0");
+    // Rejected: a body the recursive call does not give.
+    let mut rows = Rows::new();
+    open(&mut rows, &opened(), 2, 0);
+    let one = rows_one_sort(&mut rows);
+    rows.set("np-tele-open-step", 1, "body", one);
+    rows.reject(
+        &m,
+        "NestedPublic(NpOpen",
+        Expect::Bus(Bus::NpOpen),
+        "open changes the body",
+    );
+    // Rejected: the instantiation is not stated.
+    let mut rows = Rows::new();
+    let e = store(&mut rows, &opened());
+    let (s0, d) = (rows.sort_zero(), rows.sort_zero());
+    let ExprNode::Pi { body: b, .. } = rows.expr(e).node else {
+        unreachable!()
+    };
+    let fv = rows.fvar(0, s0);
+    open(&mut rows, &cl::sort0(), 0, 1);
+    let (head, fvs) = cons(&mut rows, fv, &[]);
+    let rest = rows.exprs(&[]);
+    let fields = [
+        ("e", e),
+        ("k", 0),
+        ("i", 0),
+        ("dom", d),
+        ("b", b),
+        ("fv", fv),
+    ];
+    let tail = [("b_prime", s0), ("rest", rest), ("body", s0), ("fvs", fvs)];
+    rows.row("np-tele-open-step", &[&head[..], &fields, &tail].concat());
+    rows.reject(
+        &m,
+        "NestedPublic(NpInst1",
+        Expect::Bus(Bus::NpInst1),
+        "open without inst1",
+    );
+}
+
+/// `Sort 1`'s level.
+fn rows_one(rows: &mut Rows) -> u64 {
+    let zero = rows.zero();
+    rows.succ(zero)
+}
+
+/// `Sort 1`.
+fn rows_one_sort(rows: &mut Rows) -> u64 {
+    let one = rows_one(rows);
+    rows.sort(one)
+}
+
+/// Two closed arguments.
+fn args() -> [Cl; 2] {
+    [cl::fvar(0, cl::sort0()), cl::sort0()]
+}
+
+#[test]
+fn instpis_nil() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let e = store(&mut rows, &opened());
+    assert_eq!(instpis(&mut rows, &[], &opened()), Some(e));
+    rows.accept(&m);
+    // Rejected: the `[]` case on a nonempty list.
+    let mut rows = Rows::new();
+    let e = store(&mut rows, &opened());
+    let xs = rows.exprs(&[e]);
+    rows.row("np-tele-instpis-nil", &[("xs", xs), ("e", e)]);
+    let air = air_of(&m, "np-tele-instpis-nil");
+    rows.reject(&m, EMPTY, Expect::Air(air), "instpis nil on [e]");
+}
+
+#[test]
+fn instpis_step() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let [x, _] = args();
+    let x = store(&mut rows, &x);
+    assert_eq!(instpis(&mut rows, &args(), &opened()), Some(x));
+    assert_eq!(
+        instpis(&mut rows, &[args(), args()].concat(), &opened()),
+        None
+    );
+    rows.accept(&m);
+    // Rejected: the step on a `λ`.
+    let mut rows = Rows::new();
+    instpis(&mut rows, &args(), &opened());
+    let Cl::ForallE(_, inner) = opened() else {
+        unreachable!()
+    };
+    let lam = store(&mut rows, &cl::lam(cl::sort0(), (*inner).clone()));
+    let ExprNode::Lam { body, .. } = rows.expr(lam).node else {
+        unreachable!()
+    };
+    let pi_body = rows.nth("np-tele-instpis-step", 1).fields["b"].clone();
+    assert_eq!(pi_body, Field::Integer(body));
+    rows.set("np-tele-instpis-step", 1, "e", lam);
+    let air = air_of(&m, "np-tele-instpis-step");
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "instpis through a lambda",
+    );
+    // Rejected: a result the recursive call does not give.
+    let mut rows = Rows::new();
+    instpis(&mut rows, &args(), &opened());
+    let s0 = rows.sort_zero();
+    rows.set("np-tele-instpis-step", 1, "out", s0);
+    let bus = Expect::Bus(Bus::NpInstPis);
+    rows.reject(
+        &m,
+        "NestedPublic(NpInstPis",
+        bus,
+        "instpis changes the result",
+    );
+}
+
+#[test]
+fn pdw_nil() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let e = store(&mut rows, &opened());
+    assert_eq!(pdw(&mut rows, &[], &opened()), Some((vec![], e)));
+    rows.accept(&m);
+    // Rejected: no domain read into a nonempty list.
+    let mut rows = Rows::new();
+    let e = store(&mut rows, &opened());
+    let (nil, ds) = (rows.exprs(&[]), rows.exprs(&[e]));
+    rows.row("np-tele-pdw-nil", &[("xs", nil), ("e", e), ("ds", ds)]);
+    let air = air_of(&m, "np-tele-pdw-nil");
+    rows.reject(&m, EMPTY, Expect::Air(air), "pdw nil gives a domain");
+}
+
+#[test]
+fn pdw_step() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let [x, _] = args();
+    let (s0, s1, x) = (
+        rows.sort_zero(),
+        rows_one_sort(&mut rows),
+        store(&mut rows, &x),
+    );
+    assert_eq!(pdw(&mut rows, &args(), &opened()), Some((vec![s0, s1], x)));
+    assert_eq!(pdw(&mut rows, &[args(), args()].concat(), &opened()), None);
+    rows.accept(&m);
+    // Rejected: the domains in the wrong order.
+    let mut rows = Rows::new();
+    pdw(&mut rows, &args(), &opened());
+    let (s0, s1) = (rows.sort_zero(), rows_one_sort(&mut rows));
+    let swapped = concat(&mut rows, &[s1], &[s0]);
+    rows.set("np-tele-pdw-step", 1, "ds", swapped);
+    rows.reject(&m, MISSING_CONCAT, Expect::Bus(Bus::Concat), "pdw reorders");
+    // Rejected: a residual the recursive call does not give.
+    let mut rows = Rows::new();
+    pdw(&mut rows, &args(), &opened());
+    let s0 = rows.sort_zero();
+    rows.set("np-tele-pdw-step", 1, "rest", s0);
+    let bus = Expect::Bus(Bus::NpPiDomsWith);
+    rows.reject(
+        &m,
+        "NestedPublic(NpPiDomsWith",
+        bus,
+        "pdw changes the residual",
+    );
+}
+
+/// A term of depth at most `depth` whose loose bound variables are below `bound`.
+pub(super) fn scoped(seed: &mut u64, depth: u32, bound: u64) -> Cl {
+    let pick = next(seed) % if depth == 0 { 4 } else { 8 };
+    let child = |seed: &mut u64, bound| Rc::new(scoped(seed, depth - 1, bound));
+    match pick {
+        0 if bound > 0 => cl::bvar(next(seed) % bound),
+        0 | 2 => cl::sort0(),
+        1 => cl::fvar(next(seed) % 3, cl::sort0()),
+        3 => cl::sort(vlean_conleche::level::succ(ClLevel::Param(1))),
+        4 => Cl::App(child(seed, bound), child(seed, bound)),
+        5 => Cl::Lam(child(seed, bound), child(seed, bound + 1)),
+        6 => Cl::ForallE(child(seed, bound), child(seed, bound + 1)),
+        _ => Cl::LetE(
+            child(seed, bound),
+            child(seed, bound),
+            child(seed, bound + 1),
+        ),
+    }
+}
+
+/// A closed `∀` telescope of up to `n` binders (each domain scoped by the earlier binders) over
+/// a scoped body, sometimes ending early in a `λ`.
+pub(super) fn scoped_telescope(seed: &mut u64, n: u64) -> Cl {
+    let count = next(seed) % (n + 1);
+    let mut doms: Vec<_> = (0..count).map(|j| scoped(seed, 1, j)).collect();
+    let mut e = scoped(seed, 2, count);
+    if count > 0 && next(seed).is_multiple_of(5) {
+        let last = doms.pop().unwrap();
+        e = cl::lam(last, e);
+    }
+    for dom in doms.into_iter().rev() {
+        e = cl::pi(dom, e);
+    }
+    e
+}
+
+/// On 40 scoped telescopes, the rows derive exactly con-leche's `openPisAtFvars` (counts up to
+/// four, opened at 3), `instPisWith` and `targetPiDomsWith` (up to four closed arguments), with no
+/// fact where they fail, and both checkers accept.
+#[test]
+fn open_instpis_pdw_agree_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut seed = 5;
+    let pool = [
+        cl::fvar(0, cl::sort0()),
+        cl::sort0(),
+        cl::fvar(2, cl::sort0()),
+        cl::sort(vlean_conleche::level::succ(ClLevel::Zero)),
+    ];
+    let (mut some, mut none) = (0, 0);
+    let mut count = |ok: bool| if ok { some += 1 } else { none += 1 };
+    for case in 0..40 {
+        let t = scoped_telescope(&mut seed, 4);
+        for n in 0..=4 {
+            let expected = cl::open_pis_at_fvars(n, &t, 3).map(|(fvs, body)| {
+                let fvs: Vec<_> = fvs.iter().map(|x| store(&mut rows, x)).collect();
+                (fvs, store(&mut rows, &body))
+            });
+            count(expected.is_some());
+            assert_eq!(
+                open(&mut rows, &t, n, 3),
+                expected,
+                "open case {case} n {n}"
+            );
+            let xs = &pool[..n as usize];
+            let expected = cl::inst_pis_with(xs, &t).map(|out| store(&mut rows, &out));
+            count(expected.is_some());
+            assert_eq!(
+                instpis(&mut rows, xs, &t),
+                expected,
+                "instpis case {case} n {n}"
+            );
+            let expected = cl::target_pi_doms_with(xs, &t).map(|ds| {
+                let ds: Vec<_> = ds.iter().map(|d| store(&mut rows, d)).collect();
+                let rest = cl::inst_pis_with(xs, &t).unwrap();
+                (ds, store(&mut rows, &rest))
+            });
+            count(expected.is_some());
+            assert_eq!(pdw(&mut rows, xs, &t), expected, "pdw case {case} n {n}");
+        }
+    }
+    assert!(some > 100 && none > 100, "{some} some, {none} none");
     rows.accept(&m);
 }
