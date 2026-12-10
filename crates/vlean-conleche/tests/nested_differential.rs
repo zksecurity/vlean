@@ -375,6 +375,7 @@ fn run(d: &D, fun: &str, x: &[S]) -> S {
             a(&gate_first(d, id, name))
         }
         "gateRuleKeys" => a(&gate_first(d, d.atom(&x[0]), "ruleKeys")),
+        "gateRuleShapes" => a(&gate_first(d, d.atom(&x[0]), "ruleShapes")),
         _ => panic!("no case {fun}"),
     }
 }
@@ -492,7 +493,7 @@ fn gate_first(d: &D, id: &str, name: &str) -> String {
     let before = d.context(&def("ctx"));
     let src = d.sources(&def("src"));
     let mut h = h;
-    let (mut pb, wit) = if name == "ruleKeys" {
+    let (mut pb, wit) = if name == "ruleKeys" || name == "ruleShapes" {
         (d.public(&def("pb")), d.witness(&def("w")))
     } else {
         (
@@ -520,6 +521,25 @@ fn gate_first(d: &D, id: &str, name: &str) -> String {
         &wit,
         gate,
     );
+    let mut before = before;
+    if name == "ruleShapes" {
+        // The context of `Nested.lean`: the last rule's constructor also recorded with one more
+        // field, which the first auxiliary's rule for it claims.
+        let (gi, _) = t.aux_rules[0];
+        let np = h.groups[gi].num_params;
+        let last = pb.auxiliary[0].rules.last().unwrap().clone();
+        for r in &mut pb.auxiliary[0].rules {
+            if r.ctor == last.ctor {
+                r.num_fields += 1;
+            }
+        }
+        before.decls.ctor_data.push((
+            last.ctor,
+            np,
+            last.num_fields + 1,
+            vlean_conleche::context::Provider::At(0),
+        ));
+    }
     if name == "ruleKeys" {
         // The extra group of `Nested.lean`: the first auxiliary's member repeating its first
         // constructor, and that auxiliary's rules reading it.
@@ -553,7 +573,7 @@ fn gate_first(d: &D, id: &str, name: &str) -> String {
 }
 
 /// The V items: every one must have a case.
-const ITEMS: u32 = 41;
+const ITEMS: u32 = 42;
 
 #[test]
 fn the_models_agree_with_the_lean_definitions() {

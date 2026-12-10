@@ -718,6 +718,17 @@ def exampleCases {before : Context} {groups : List SourceGroup} (id : String) (g
           let a' := { a with rules := a.rules.map fun r => { r with ctor := k0.index, numFields := r0.numFields } }
           let p' := { p with auxiliary := a' :: p.auxiliary.tail }
           emit "V41" "gateRuleKeys" [id] (gateFirst ann cd G p' src w (groups ++ [g']))
+          -- `ruleShapes`: the context also records the last rule's constructor with one more
+          -- field, and that auxiliary rule claims it.
+          match a.rules.getLast?, m.ctors.getLast? with
+          | some rl, some kl =>
+            let a2 := { a with rules := a.rules.map fun r =>
+              if r.ctor == rl.ctor then { r with numFields := r.numFields + 1 } else r }
+            let cd' : Nat → Nat → Nat → Bool := fun i np nf =>
+              cd i np nf || (i == kl.index && np == g.numParams && nf == rl.numFields + 1)
+            emit "V42" "gateRuleShapes" [id]
+              (gateFirst ann cd' G { p with auxiliary := a2 :: p.auxiliary.tail } src w)
+          | _, _ => pure ()
       | _, _ => pure ()
     | none => pure ()
   | none => pure ()
