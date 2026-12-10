@@ -37,7 +37,7 @@ mode. Existing row premises and output flags retain their circuit modes.
   argument including proofs. The recorder emits ordinary iota for an Eq.refl
   major. Using red-iota-k for eligible K recursors can avoid those walks.
 
-The implicit pin checks in PR #62 require the empty set at the following
+When written (against PR #62), the implicit pin checks required the empty set at the following
 ConstType reads, using the slot already selected by the address lookup.
 * red-nat-zero and red-nat-succ: the output constructor. The Nat beq/ble rows:
   the Bool result constructor.
