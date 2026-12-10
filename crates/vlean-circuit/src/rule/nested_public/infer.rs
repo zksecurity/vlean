@@ -161,7 +161,9 @@ fn infer_fvar(r: &mut Rule<'_>) {
 }
 
 /// `InferAt.const`: `view.find? c = some ci`, `us.length = ci.levelParams.length`; the type is
-/// `ci.type.instantiateLevelParams ci.levelParams us`.
+/// `ci.type.instantiateLevelParams ci.levelParams us`. Representation (N1 A2, A4): `NpViewAny`'s
+/// `type` (and `NpViewDefn`'s `type` and `value`) is the raw positional term, level parameter `j`
+/// for `ci.levelParams[j]`, so the instantiation is the positional `NpLInst(type, us)`.
 fn infer_const(r: &mut Rule<'_>) {
     let (view, _) = bundle(r);
     let k = key(r);

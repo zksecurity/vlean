@@ -298,25 +298,40 @@ fn scalar_levels() {
 }
 
 /// `ScalarCompare.wrapper` (or `wrapperRev`) of `T = Sort 0 → Sort 0` against `Nat.{0} T v`,
-/// with the stated definition `Nat.{u} := λ _ : Sort u. λ _ : bvar 0. bvar 1` of arity `arity`
-/// and type `ctype`.
-fn wrapper_rows(rev: bool, arity: u64, double_pi: bool) -> Np {
+/// with the stated definition `Nat.{u} := λ _ : Sort u. λ _ : bvar 0. bvar 1` of arity 1 and
+/// type `Sort 0 → Sort 0 → Sort 0`, except for `flaw`.
+fn wrapper_rows(rev: bool, flaw: Flaw) -> Np {
     let (mut np, nat) = Np::with_nat();
     let (s0, ty) = sort0_and_pi(&mut np.rows);
-    np.head("np-infer-rigid-pi", 0, 0, ty, &[]);
+    if flaw != Flaw::NoRigid {
+        np.head("np-infer-rigid-pi", 0, 0, ty, &[]);
+    }
     let zero = np.rows.zero();
-    let (us, nil) = (np.rows.levels(&[zero]), np.rows.levels(&[]));
+    let levels: &[u64] = if flaw == Flaw::TwoLevels {
+        &[zero, zero]
+    } else {
+        &[zero]
+    };
+    let (us, nil) = (np.rows.levels(levels), np.rows.levels(&[]));
     let head = np.rows.cnst(nat, us);
     let partial = np.rows.app(head, ty);
     let value = np.rows.fvar(0, ty);
     let wrapped = np.rows.app(partial, value);
-    let pu = np.rows.param(0);
+    let pu = np.rows.param(u64::from(flaw == Flaw::Param1));
     let su = np.rows.sort(pu);
-    let (second, b1) = (np.rows.bvar(0), np.rows.bvar(1));
+    let (second, b1) = (
+        np.rows.bvar(0),
+        np.rows.bvar(u64::from(flaw != Flaw::Bvar0)),
+    );
     let inner = np.rows.lam(second, b1);
     let cvalue = np.rows.lam(su, inner);
     let pb = np.rows.pi(s0, s0);
-    let ctype = if double_pi { np.rows.pi(s0, pb) } else { pb };
+    let ctype = if flaw == Flaw::OnePi {
+        pb
+    } else {
+        np.rows.pi(s0, pb)
+    };
+    let arity = u64::from(flaw != Flaw::Arity0);
     np.assume_k(Bus::NpViewDefn, &[0, nat, arity, ctype, cvalue]);
     let fields = [
         ("h", 0),
@@ -356,29 +371,75 @@ fn wrapper_rows(rev: bool, arity: u64, double_pi: bool) -> Np {
     np
 }
 
+/// One departure of a wrapper control from `WrapperAt` and `EncodedRigid`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Flaw {
+    None,
+    /// The stored definition has no level parameter.
+    Arity0,
+    /// The stored type has one `∀`, not two.
+    OnePi,
+    /// The stored value's sort is `Sort (param 1)`, not `Sort (param 0)`.
+    Param1,
+    /// The stored value's body is `bvar 0`, not `bvar 1`.
+    Bvar0,
+    /// The constant is applied at two levels.
+    TwoLevels,
+    /// The compared type has no `EncodedRigid` fact.
+    NoRigid,
+}
+
 #[test]
 fn scalar_wrapper() {
     let m = Mutations::new();
-    wrapper_rows(false, 1, true).rows.accept(&m);
+    wrapper_rows(false, Flaw::None).rows.accept(&m);
     // Rejected: the stored definition has no level parameter.
-    wrapper_rows(false, 0, true).rows.reject(
+    wrapper_rows(false, Flaw::Arity0).rows.reject(
         &m,
         &missing("NpViewDefn"),
         Expect::Bus(Bus::NpViewDefn),
         "wrapper of arity 0",
+    );
+    // Rejected: the stored value's sort is not at the definition's level parameter.
+    wrapper_rows(false, Flaw::Param1).rows.reject(
+        &m,
+        SHAPE,
+        shape(&m, "np-compare-scalar-wrapper"),
+        "wrapper value at param 1",
+    );
+    // Rejected: the constant is applied at two levels.
+    wrapper_rows(false, Flaw::TwoLevels).rows.reject(
+        &m,
+        SHAPE,
+        shape(&m, "np-compare-scalar-wrapper"),
+        "wrapper at two levels",
     );
 }
 
 #[test]
 fn scalar_wrapper_rev() {
     let m = Mutations::new();
-    wrapper_rows(true, 1, true).rows.accept(&m);
+    wrapper_rows(true, Flaw::None).rows.accept(&m);
     // Rejected: the stored type has one `∀`, not two.
-    wrapper_rows(true, 1, false).rows.reject(
+    wrapper_rows(true, Flaw::OnePi).rows.reject(
         &m,
         SHAPE,
         shape(&m, "np-compare-scalar-wrapper-rev"),
         "wrapper of the wrong type shape",
+    );
+    // Rejected: the stored value returns its first argument (`bvar 0` under two binders).
+    wrapper_rows(true, Flaw::Bvar0).rows.reject(
+        &m,
+        SHAPE,
+        shape(&m, "np-compare-scalar-wrapper-rev"),
+        "wrapper value returning bvar 0",
+    );
+    // Rejected: the compared type is not shown rigid.
+    wrapper_rows(true, Flaw::NoRigid).rows.reject(
+        &m,
+        &missing("NpRigid"),
+        Expect::Bus(Bus::NpRigid),
+        "wrapper without rigidity",
     );
 }
 
@@ -439,21 +500,25 @@ fn scalar_alias_rev() {
 
 /// `ScalarCompare.head` of `(λ _ : Sort 0. bvar 0) a` against `a = fvar 0 (Sort 0)`, both
 /// reducing to the rigid `a`; the non-proof reading is on side `side`.
-fn head_rows(side: u64) -> Np {
+/// Without the rigid row when `rigid` is false; with `y = Sort 0` (which reduces only to itself)
+/// when `mismatched`.
+fn head_rows(side: u64, rigid: bool, mismatched: bool) -> Np {
     let mut np = Np::new();
     let s0 = np.rows.sort_zero();
     let a = np.rows.fvar(0, s0);
     let b0 = np.rows.bvar(0);
     let l = np.rows.lam(s0, b0);
     let x = np.rows.app(l, a);
-    let (head, _, args) = np.spine(a);
-    np.head(
-        "np-infer-rigid-fvar",
-        0,
-        0,
-        a,
-        &[("head", head), ("args", args)],
-    );
+    if rigid {
+        let (head, _, args) = np.spine(a);
+        np.head(
+            "np-infer-rigid-fvar",
+            0,
+            0,
+            a,
+            &[("head", head), ("args", args)],
+        );
+    }
     np.assume(Bus::NpInst1, &[b0, a, 0, a]);
     let beta = [
         ("h", 0),
@@ -470,7 +535,14 @@ fn head_rows(side: u64) -> Np {
         "np-infer-nph-fvar",
         &[("b", 0), ("e", a), ("i", 0), ("t", s0)],
     );
-    let fields = [("h", 1), ("x", x), ("y", a), ("type", a), ("side", side)];
+    let y = if mismatched {
+        np.refl(0, s0);
+        np.row_k("np-infer-nph-sort", &[("b", 0), ("e", s0)]);
+        s0
+    } else {
+        a
+    };
+    let fields = [("h", 1), ("x", x), ("y", y), ("type", a), ("side", side)];
     np.row_k(
         "np-compare-scalar-head",
         &[&bundle(0)[..], &fields, &[("h_x", 0), ("h_y", 0)]].concat(),
@@ -481,13 +553,27 @@ fn head_rows(side: u64) -> Np {
 #[test]
 fn scalar_head() {
     let m = Mutations::new();
-    head_rows(1).rows.accept(&m);
+    head_rows(1, true, false).rows.accept(&m);
     // Rejected: the redex's own head is a bound variable, which is no non-proof head.
-    head_rows(0).rows.reject(
+    head_rows(0, true, false).rows.reject(
         &m,
         &missing("NpNonProof"),
         Expect::Bus(Bus::NpNonProof),
         "head read on the proof side",
+    );
+    // Rejected: the common reduct is not shown rigid.
+    head_rows(1, false, false).rows.reject(
+        &m,
+        &missing("NpRigid"),
+        Expect::Bus(Bus::NpRigid),
+        "head without rigidity",
+    );
+    // Rejected: `Sort 0` does not reduce to the other side's reduct.
+    head_rows(1, true, true).rows.reject(
+        &m,
+        &missing("NpHR"),
+        Expect::Bus(Bus::NpHR),
+        "head with different reducts",
     );
 }
 
@@ -680,6 +766,31 @@ fn lam_stop() {
         &missing("NpInstL"),
         Expect::Bus(Bus::NpInstL),
         "stop with different bodies",
+    );
+    // Rejected: both bodies are `λ`s, so `peel` applies and `stop` does not (the opened body
+    // `λ _ : Sort 0. bvar 0` and its type are stated).
+    let mut np = Np::new();
+    let s0 = np.rows.sort_zero();
+    let b0 = np.rows.bvar(0);
+    let x = np.rows.lam(s0, b0);
+    let ty = np.rows.pi(s0, s0);
+    let (open, list) = np.open_cons(s0, &[], 0);
+    let list_id = np.rows.exprs(&list);
+    let nil = np.rows.exprs(&[]);
+    np.cmp_at_refl(0, 0, s0);
+    np.assume(Bus::NpInstL, &[x, list_id, 0, x]);
+    np.assume_k(Bus::NpInfer, &[0, 0, 1, x, ty]);
+    let fields = [("b", 0), ("h", 1), ("d", 0), ("fvs", nil), ("t1", s0)];
+    let sides = [("x", x), ("t2", s0), ("y", x), ("body", x), ("ty", ty)];
+    np.row_k(
+        "np-compare-lam-stop",
+        &[&fields[..], &sides, &open, &[("h_i", 0)]].concat(),
+    );
+    np.rows.reject(
+        &m,
+        "is not terminal",
+        shape(&m, "np-compare-lam-stop"),
+        "stop on two lambdas",
     );
 }
 

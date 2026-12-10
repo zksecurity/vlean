@@ -581,15 +581,16 @@ fn infer_let() {
 }
 
 /// `InferAt.nat` (`string = false`) or `InferAt.string` on a literal of the given kind, typed by
-/// `Nat`'s slot with literal support code `code`.
-fn infer_lit_rows(string: bool, literal_string: bool, code: u64) -> Np {
+/// `Nat`'s slot with literal support code `code`, the constant at `levels` levels.
+fn infer_lit_rows(string: bool, literal_string: bool, code: u64, levels: usize) -> Np {
     let (mut np, nat) = Np::with_nat();
     let e = if literal_string {
         np.rows.node(ExprNode::Str { value: "ab".into() })
     } else {
         np.rows.nat(7)
     };
-    let us = np.rows.levels(&[]);
+    let zero = np.rows.zero();
+    let us = np.rows.levels(&vec![zero; levels]);
     let ty = np.rows.cnst(nat, us);
     np.assume_k(Bus::NpLit, &[code, nat]);
     let fields = [("b", 0), ("h", 0), ("d", 0), ("e", e), ("ty", ty)];
@@ -605,22 +606,49 @@ fn infer_lit_rows(string: bool, literal_string: bool, code: u64) -> Np {
 #[test]
 fn infer_nat() {
     let m = Mutations::new();
-    infer_lit_rows(false, false, 0).rows.accept(&m);
+    infer_lit_rows(false, false, 0, 0).rows.accept(&m);
     // Rejected: the slot's literal support is the string package.
-    infer_lit_rows(false, false, 1).rows.reject(
+    infer_lit_rows(false, false, 1, 0).rows.reject(
         &m,
         &missing("NpLit"),
         Expect::Bus(Bus::NpLit),
         "nat with string support",
+    ); // Rejected: the numeral's type constant carries a level.
+    infer_lit_rows(false, false, 0, 1).rows.reject(
+        &m,
+        SHAPE,
+        shape(&m, "np-infer-nat"),
+        "nat typed at a level",
+    );
+}
+
+/// `natBounded value`: a numeral over the bound (`NAT_MAX_WORDS` = 2^24 words) is too large to
+/// build here, so this control checks the other half. The `np-infer-nat` row demands
+/// `NatBounded(e)`, which the literal AIR provides only for a numeral within the bound
+/// (`literal.rs:85–87`); without that provider the lookup is unbalanced.
+#[test]
+fn infer_nat_reads_the_literal_bound() {
+    let m = Mutations::new();
+    let rows = infer_lit_rows(false, false, 0, 0).rows;
+    let mut traces = rows.accept(&m);
+    let id = *super::harness::cell(&m, &mut traces, "np-infer-nat", 0, "e");
+    let (air, _) = m.circuit.locate("np-infer-nat").unwrap();
+    let mut only = vec![None; traces.len()];
+    only[air] = traces[air].take();
+    let lookups = vlean_prove::kernel::interactions::collect_lookups(&m.vk, &only);
+    let demand = lookups.get(&(Bus::NatBounded.index(), vec![id])).copied();
+    assert!(
+        demand.is_some_and(|count| count != F::ZERO),
+        "no NatBounded(e) lookup"
     );
 }
 
 #[test]
 fn infer_string() {
     let m = Mutations::new();
-    infer_lit_rows(true, true, 1).rows.accept(&m);
+    infer_lit_rows(true, true, 1, 0).rows.accept(&m);
     // Rejected: a numeral typed by the string rule.
-    infer_lit_rows(true, false, 1).rows.reject(
+    infer_lit_rows(true, false, 1, 0).rows.reject(
         &m,
         SHAPE,
         shape(&m, "np-infer-string"),
@@ -1315,7 +1343,8 @@ fn nph_fvar() {
 }
 
 /// `nonProofHead (Nat us)` with the stated entry of arity 0 and type `Sort 0`.
-fn nph_const_rows(levels: usize) -> Np {
+/// The row is in bundle `b` with `ps` as given.
+fn nph_const_rows(levels: usize, b: u64, ps: u64) -> Np {
     let (mut np, nat) = Np::with_nat();
     let zero = np.rows.zero();
     let us = np.rows.levels(&vec![zero; levels]);
@@ -1323,22 +1352,36 @@ fn nph_const_rows(levels: usize) -> Np {
     let s0 = np.rows.sort_zero();
     np.ends(s0);
     np.assume_k(Bus::NpViewAny, &[0, nat, 0, s0]);
-    let fields = [("ps", 0), ("c", nat), ("us", us), ("lvl", 0), ("arity", 0)];
-    nph(
-        &mut np,
-        "np-infer-nph-const",
-        e,
-        &[&fields[..], &[("type", s0)]].concat(),
-    );
+    let fields = [("b", b), ("ps", ps), ("e", e), ("c", nat), ("us", us)];
+    let view = [("lvl", 0), ("arity", 0), ("type", s0)];
+    np.row_k("np-infer-nph-const", &[&fields[..], &view].concat());
     np
+}
+
+/// The bundle mapping (N2 §0): `ps = ps(b)` and `stage(b) = view(b) = b − ps` for `b = 0, …, 4`,
+/// read by `nph-const` at view level 0. Every other `(b, ps)` is refused.
+#[test]
+fn bundle_mapping() {
+    let m = Mutations::new();
+    for b in 0..6 {
+        for ps in 0..2 {
+            let rows = nph_const_rows(0, b, ps).rows;
+            if b <= 4 && ps == u64::from(b >= 3) {
+                rows.accept(&m);
+            } else {
+                let label = format!("bundle {b} with ps {ps}");
+                rows.reject(&m, "no bundle", Expect::Bus(Bus::Range12), &label);
+            }
+        }
+    }
 }
 
 #[test]
 fn nph_const() {
     let m = Mutations::new();
-    nph_const_rows(0).rows.accept(&m);
+    nph_const_rows(0, 0, 0).rows.accept(&m);
     // Rejected: one level for an entry of no level parameters.
-    nph_const_rows(1).rows.reject(
+    nph_const_rows(1, 0, 0).rows.reject(
         &m,
         SHAPE,
         shape(&m, "np-infer-nph-const"),

@@ -151,6 +151,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             )?;
             require(i < n("d"), "np-infer-fvar has a variable out of scope")
         }
+        // The view's `type` is raw positional (N1 A2, A4): `NpLInst(type, us)` instantiates it.
         "np-infer-const" => {
             let view = bundle(row)?;
             let [slot, us, lvl, arity, ty_c] = ["c", "us", "lvl", "arity", "type"].map(n);
