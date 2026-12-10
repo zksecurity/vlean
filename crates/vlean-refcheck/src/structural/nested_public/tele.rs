@@ -1,6 +1,6 @@
 //! Replay of the `tele` rules of the nested public certificate (`docs/nested-public/tele.md`).
 
-use vlean_cert::{ArrayNode, Id, RuleInstance};
+use vlean_cert::{ArrayNode, ExprNode, Id, RuleInstance};
 
 use super::NpFact;
 use crate::structural::{Fact, Structural};
@@ -14,6 +14,12 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-tele-take-nil" | "np-tele-take-cons" => NpFact::NpTake(n("xs"), n("n") + 1, n("p")),
         "np-tele-dropl-zero" => NpFact::NpDropL(n("xs"), 0, n("xs")),
         "np-tele-dropl-nil" | "np-tele-dropl-cons" => NpFact::NpDropL(n("xs"), n("n") + 1, n("ys")),
+        "np-tele-strip-zero" => NpFact::NpStrip(n("e"), 0, n("ds"), n("e")),
+        "np-tele-strip-step" => NpFact::NpStrip(n("e"), n("k") + 1, n("ds"), n("body")),
+        "np-tele-stripl-zero" => NpFact::NpStripL(n("e"), 0, n("ds"), n("e")),
+        "np-tele-stripl-step" => NpFact::NpStripL(n("e"), n("k") + 1, n("ds"), n("body")),
+        "np-tele-piall-step" => NpFact::NpPiAll(n("e"), n("k") + 1, n("ds"), n("res")),
+        "np-tele-piall-stop" => NpFact::NpPiAll(n("e"), 0, n("ds"), n("e")),
         _ => return None,
     })
 }
@@ -50,6 +56,8 @@ pub(crate) fn cons(
 pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
     let n = |name| number(&row.fields, name);
     let rule = row.rule.as_str();
+    let expr = |name| stores.expressions.get(n(name)).map(|e| &e.node);
+    let shape = |ok: bool| require(ok, &format!("{rule} shape mismatch"));
     match rule {
         "np-tele-take-zero" => nil(stores, n("p"), rule),
         "np-tele-take-nil" => {
@@ -72,6 +80,41 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             let [xs, a, nil_, single, tail, ys] = ["xs", "a", "nil", "single", "tail", "ys"].map(n);
             cons(s, stores, [nil_, single, a, tail, xs], rule)?;
             s.np(NpFact::NpDropL(tail, n("n"), ys))
+        }
+        "np-tele-strip-zero" | "np-tele-stripl-zero" | "np-tele-piall-stop" => {
+            if rule == "np-tele-piall-stop" {
+                shape(!matches!(expr("e")?, ExprNode::Pi { .. }))?;
+            }
+            nil(stores, n("ds"), rule)
+        }
+        "np-tele-strip-step" | "np-tele-stripl-step" | "np-tele-piall-step" => {
+            let [ty, b, bs, nil_, single, ds] = ["ty", "b", "bs", "nil", "single", "ds"].map(n);
+            let (fact, node) = match rule {
+                "np-tele-strip-step" => (
+                    NpFact::NpStrip(b, n("k"), bs, n("body")),
+                    ExprNode::Pi {
+                        domain: ty,
+                        body: b,
+                    },
+                ),
+                "np-tele-stripl-step" => (
+                    NpFact::NpStripL(b, n("k"), bs, n("body")),
+                    ExprNode::Lam {
+                        domain: ty,
+                        body: b,
+                    },
+                ),
+                _ => (
+                    NpFact::NpPiAll(b, n("k"), bs, n("res")),
+                    ExprNode::Pi {
+                        domain: ty,
+                        body: b,
+                    },
+                ),
+            };
+            shape(*expr("e")? == node)?;
+            s.np(fact)?;
+            cons(s, stores, [nil_, single, ty, bs, ds], rule)
         }
         _ => Err(Error(format!("unsupported tele rule {rule}"))),
     }

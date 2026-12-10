@@ -12,3 +12,9 @@ that the two agree.
 | `np-tele-dropl-zero` | EA: `xs` | `NpDropL(xs,0)=xs` | — |
 | `np-tele-dropl-nil` | EA: `xs, ys`; N: `n` | `NpDropL(xs,n+1)=ys` | — |
 | `np-tele-dropl-cons` | E: `a`; EA: `nil, single, tail, xs, ys`; N: `n` | `NpDropL(xs,n+1)=ys` | — |
+| `np-tele-strip-zero` | E: `e`; EA: `ds` | `NpStrip(e,0)=(ds,e)` | — |
+| `np-tele-strip-step` | E: `b, body, e, ty`; EA: `bs, ds, nil, single`; N: `k` | `NpStrip(e,k+1)=(ds,body)` | — |
+| `np-tele-stripl-zero` | E: `e`; EA: `ds` | `NpStripL(e,0)=(ds,e)` | — |
+| `np-tele-stripl-step` | E: `b, body, e, ty`; EA: `bs, ds, nil, single`; N: `k` | `NpStripL(e,k+1)=(ds,body)` | — |
+| `np-tele-piall-step` | E: `b, e, res, ty`; EA: `bs, ds, nil, single`; N: `k` | `NpPiAll(e)=(k+1,ds,res)` | — |
+| `np-tele-piall-stop` | E: `e`; EA: `ds` | `NpPiAll(e)=(0,ds,e)` | — |
