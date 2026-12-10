@@ -1,0 +1,20 @@
+//! Rust mirrors of the con-leche pure functions that the Lean nested rule mentions.
+//!
+//! The Lean rule (`fv/Spec/Rules/Families/NestedPublicRelaxedCertificate.lean` and its imports)
+//! states its premises with con-leche functions. Each function here computes exactly what its
+//! con-leche counterpart computes, failure cases and case order included, and names the con-leche
+//! file and definition it mirrors in the comment above it. Paths in those comments are relative to
+//! con-leche's `ConLeche/` directory, at the revision pinned in `fv/lake-manifest.json`.
+//!
+//! Representation, fixed by the nested design: a constant name is its slot, a level parameter
+//! name is its position, and con-leche's `Nat` is `u64` (values never come near `2^64`; an
+//! overflow panics under the test profile).
+
+pub mod expr;
+pub mod level;
+
+/// A con-leche `Name`: a constant's slot or a level parameter's position.
+pub type Name = u64;
+
+/// A con-leche `Nat`.
+pub type Nat = u64;
