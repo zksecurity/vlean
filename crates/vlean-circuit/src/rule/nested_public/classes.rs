@@ -27,6 +27,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-classes-crslots-nil" | "np-classes-crslots-motive" | "np-classes-crslots-minor" => {
             crslots(r, rule)
         }
+        "np-classes-crrecall-nil" | "np-classes-crrecall-step" => crrecall(r, rule),
+        "np-classes-cread" => cread(r),
         _ => unreachable!("{rule} has no classes implementation"),
     }
 }
@@ -101,7 +103,9 @@ pub(super) const HDR: [&str; 16] = [
 
 /// Positions in [`HDR`].
 pub(super) const N_P: usize = 2;
+pub(super) const N_RECS: usize = 5;
 pub(super) const N_SLOTS: usize = 7;
+pub(super) const REC_PREFIX: usize = 12;
 
 /// The scalar header `NpHdr(K, …)` of the row's block, read from the row's header fields.
 pub(super) fn hdr(r: &mut Rule<'_>) -> [E; 16] {
@@ -444,4 +448,57 @@ fn crslots(r: &mut Rule<'_>, rule: &str) {
         s.clone() + c(1),
     ));
     r.give_fact(np_crslots(&k, n, mp, d, e, s));
+}
+
+/// ClassRead.lean classRead (`:136–142`), `recs.mapM fun rc => …` over the recursors in order:
+/// `nil`, and `step` reading recursor `r`'s class (`NpCRRec`).
+fn crrecall(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    if rule == "np-classes-crrecall-nil" {
+        r.give_fact(np_crrec_all(&k, c(0)));
+        return;
+    }
+    let rec = r.n("r");
+    r.need_fact(np_crrec_all(&k, rec.clone()));
+    r.need_fact(np_crrec(&k, rec.clone()));
+    r.give_fact(np_crrec_all(&k, rec + c(1)));
+}
+
+/// ClassRead.lean classRead (`:129–143`): `let rc0 ← recs.head?; let (_, body) ← openPisAtFvars
+/// nP rc0.cvR.type 0; let slots ← classReadSlots nPc nP (rc0.rP - nP) [] nP body`, then every
+/// recursor's class. `rc0.rP` is the header's `recPrefix`.
+fn cread(r: &mut Rule<'_>) {
+    let k = key(r);
+    let h = hdr(r);
+    let [rslot, r_n_idx, tgt, n_rules, ty, cls, gty, fvs, body, nil] = [
+        "rslot", "r_n_idx", "tgt", "n_rules", "ty", "cls", "gty", "fvs", "body", "nil",
+    ]
+    .map(|name| r.n(name));
+    r.need_fact(np_rec_e(
+        &k,
+        c(0),
+        rslot,
+        r_n_idx,
+        tgt,
+        n_rules,
+        ty.clone(),
+        cls,
+        gty,
+    ));
+    let n_p = h[N_P].clone();
+    r.need_fact(np_open(ty, n_p.clone(), c(0), fvs, body.clone()));
+    let [nonempty, ..] = r.ea(nil.clone());
+    r.eq(nonempty, c(0));
+    let rec_prefix = h[REC_PREFIX].clone();
+    r.le(n_p.clone(), rec_prefix.clone());
+    r.need_fact(np_crslots(
+        &k,
+        rec_prefix - n_p.clone(),
+        nil,
+        n_p,
+        body,
+        c(0),
+    ));
+    r.need_fact(np_crrec_all(&k, h[N_RECS].clone()));
+    r.give_fact(np_cread(&k));
 }

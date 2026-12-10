@@ -51,6 +51,9 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             n("e"),
             n("s"),
         ),
+        "np-classes-crrecall-nil" => NpFact::NpCRRecAll(n("block"), n("first"), 0),
+        "np-classes-crrecall-step" => NpFact::NpCRRecAll(n("block"), n("first"), n("r") + 1),
+        "np-classes-cread" => NpFact::NpCRead(n("block"), n("first")),
         _ => return None,
     })
 }
@@ -88,13 +91,18 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "np-classes-crminor" => crminor(s, row, stores),
         _ if rule.starts_with("np-classes-npc-") => npc(s, row, stores),
         _ if rule.starts_with("np-classes-crslots-") => crslots(s, row, stores),
+        "np-classes-crrecall-nil" | "np-classes-crrecall-step" | "np-classes-cread" => {
+            cread(s, row, stores)
+        }
         _ => Err(Error(format!("unsupported classes rule {rule}"))),
     }
 }
 
 /// Positions in the header returned by [`hdr`].
 pub(crate) const N_P: usize = 2;
+pub(crate) const N_RECS: usize = 5;
 pub(crate) const N_SLOTS: usize = 7;
+pub(crate) const REC_PREFIX: usize = 12;
 
 /// The header fields of a row (`hdr_*`), in `NpHdr` order, read as the premise `NpHdr(K, …)`.
 pub(crate) fn hdr(s: &Structural, row: &RuleInstance) -> Result<[u64; 16]> {
@@ -405,4 +413,52 @@ fn crslots(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()
         body2,
         natural(slot + 1)?,
     ))
+}
+
+/// `classRead` (`ClassRead.lean:129–143`) and its `recs.mapM`.
+fn cread(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (block, first) = (n("block"), n("first"));
+    match row.rule.as_str() {
+        "np-classes-crrecall-nil" => Ok(()),
+        "np-classes-crrecall-step" => {
+            s.np(NpFact::NpCRRecAll(block, first, n("r")))?;
+            s.np(NpFact::NpCRRec(block, first, n("r")))
+        }
+        _ => {
+            let h = hdr(s, row)?;
+            let (ty, fvs, body, nil) = (n("ty"), n("fvs"), n("body"), n("nil"));
+            s.np(NpFact::NpRecE(
+                block,
+                first,
+                0,
+                n("rslot"),
+                n("r_n_idx"),
+                n("tgt"),
+                n("n_rules"),
+                ty,
+                n("cls"),
+                n("gty"),
+            ))?;
+            s.np(NpFact::NpOpen(ty, h[N_P], 0, fvs, body))?;
+            require(
+                stores.expression_arrays.get(nil)?.node == ArrayNode::Nil,
+                "np-classes-cread: the motive positions do not start empty",
+            )?;
+            require(
+                h[N_P] <= h[REC_PREFIX],
+                "np-classes-cread: the prefix is shorter than the parameters",
+            )?;
+            s.np(NpFact::NpCRSlots(
+                block,
+                first,
+                h[REC_PREFIX] - h[N_P],
+                nil,
+                h[N_P],
+                body,
+                0,
+            ))?;
+            s.np(NpFact::NpCRRecAll(block, first, h[N_RECS]))
+        }
+    }
 }

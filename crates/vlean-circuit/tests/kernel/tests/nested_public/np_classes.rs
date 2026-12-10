@@ -31,6 +31,9 @@ pub(super) const COVERED: &[&str] = &[
     "np-classes-crslots-nil",
     "np-classes-crslots-motive",
     "np-classes-crslots-minor",
+    "np-classes-crrecall-nil",
+    "np-classes-crrecall-step",
+    "np-classes-cread",
 ];
 
 /// A pseudo-random number below `n` (a linear congruential generator).
@@ -1617,5 +1620,183 @@ fn crslots_agrees_with_conleche() {
         }
     }
     assert_eq!(readings, 28);
+    rows.accept(&m);
+}
+
+// classRead.
+
+/// Add the rows deriving `NpCRRecAll(K, n)`; `NpCRRec(K, r)` (its rule waits for a contract
+/// fix) is stated by hand for every `r < n` in `with`.
+pub(super) fn crrecall(rows: &mut Rows, blk: &Blk, n: u64, with: &[u64]) {
+    rows.row("np-classes-crrecall-nil", &blk.key());
+    for r in 0..n {
+        if with.contains(&r) {
+            blk.assume(rows, Bus::NpCRRec, &[r]);
+        }
+        let mut fields = blk.key();
+        fields.push(("r", r));
+        rows.row("np-classes-crrecall-step", &fields);
+    }
+}
+
+/// The recursor shapes of a fixture.
+pub(super) fn rec_shapes(fix: &Fix) -> Vec<cl::RecShape> {
+    fix.recs
+        .iter()
+        .enumerate()
+        .map(|(r, (ty, r_p, m_i))| cl::RecShape {
+            cv_r: cenv::ConstantVal {
+                name: r as u64,
+                level_params: vec![],
+                ty: ty.clone(),
+            },
+            r_p: *r_p,
+            m_i: *m_i,
+            tgt: 0,
+            rules: vec![],
+            is_k: false,
+        })
+        .collect()
+}
+
+/// con-leche's `classRead` on a fixture.
+pub(super) fn class_read(fix: &Fix) -> cl::ClassRead {
+    cl::class_read(fix.n_p, &|i| fix.npc(i), &rec_shapes(fix)).expect("classRead reads")
+}
+
+/// The fixture's block at `first` with its header (`nP`, `nRecs`, `nSlots`, `recPrefix` from
+/// the first recursor) and the first recursor's entry `NpRecE` (class `cls[0]`, slot `rslot`),
+/// stated by hand.
+pub(super) fn read_block(rows: &mut Rows, fix: &Fix, first: u64, cls: &[u64], rslot: u64) -> Blk {
+    let r_p = fix.recs[0].1;
+    let mut blk = fix_block(rows, fix, r_p - fix.n_p, first);
+    blk.hdr[5] = fix.recs.len() as u64;
+    blk.hdr[12] = r_p;
+    let (ty, r_p, m_i) = &fix.recs[0];
+    let ty = store(rows, ty);
+    let values = [0, rslot, m_i - r_p, 0, 0, ty, cls[0], ty];
+    blk.assume(rows, Bus::NpRecE, &values);
+    blk
+}
+
+/// Add the rows deriving `NpCRead(K)` over `fix` (`blk` from [`read_block`]); return the slots
+/// read.
+pub(super) fn cread(
+    rows: &mut Rows,
+    blk: &Blk,
+    fix: &Fix,
+    cls: &[u64],
+    rslot: u64,
+    unused: u64,
+) -> Vec<cl::ClassSlot> {
+    let (ty, r_p, m_i) = &fix.recs[0];
+    let (fvs, body) = ce::open_pis_at_fvars(fix.n_p, ty, 0).unwrap();
+    let (fvs, _) = store_all(rows, &fvs);
+    let (ty_id, body_id) = (store(rows, ty), store(rows, &body));
+    rows.assume(Bus::NpOpen, &[ty_id, fix.n_p, 0, fvs, body_id]);
+    let slots = crslots(
+        rows,
+        blk,
+        fix,
+        r_p - fix.n_p,
+        &[],
+        fix.n_p,
+        &body,
+        0,
+        unused,
+    );
+    let n_recs = fix.recs.len() as u64;
+    crrecall(rows, blk, n_recs, &(0..n_recs).collect::<Vec<_>>());
+    let nil = rows.exprs(&[]);
+    let mut fields = blk.with_hdr(rows);
+    fields.extend([
+        ("rslot", rslot),
+        ("r_n_idx", m_i - r_p),
+        ("tgt", 0),
+        ("n_rules", 0),
+        ("ty", ty_id),
+        ("cls", cls[0]),
+        ("gty", ty_id),
+        ("fvs", fvs),
+        ("body", body_id),
+        ("nil", nil),
+    ]);
+    rows.row("np-classes-cread", &fields);
+    slots
+}
+
+#[test]
+fn crrecall_nil() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 0);
+    crrecall(&mut rows, &blk, 2, &[0, 1]);
+    rows.accept(&m);
+    // Rejected: the recursors are walked without the start.
+    rows.remove("np-classes-crrecall-nil", 0);
+    rows.reject(
+        &m,
+        &format!("{MISSING}NpCRRecAll"),
+        Expect::Bus(Bus::NpCRRecAll),
+        "no start",
+    );
+}
+
+#[test]
+fn crrecall_step() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 0);
+    crrecall(&mut rows, &blk, 2, &[0, 1]);
+    rows.accept(&m);
+    // Rejected: recursor 1's class is not read.
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 0);
+    crrecall(&mut rows, &blk, 2, &[0]);
+    rows.reject(
+        &m,
+        &format!("{MISSING}NpCRRec"),
+        Expect::Bus(Bus::NpCRRec),
+        "recursor 1 unread",
+    );
+}
+
+#[test]
+fn cread_nat() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let x = names(&rows, &slots);
+    let fix = fixtures(&x).swap_remove(0);
+    let blk = read_block(&mut rows, &fix, 100, &[0], x[3]);
+    assert_eq!(cread(&mut rows, &blk, &fix, &[0], x[3], x[0]).len(), 3);
+    rows.accept(&m);
+    // Rejected: a header whose prefix has one binder more than the slots read.
+    let (mut rows, slots) = with_nat();
+    let mut blk = read_block(&mut rows, &fix, 100, &[0], x[3]);
+    blk.hdr[12] = 4;
+    let _ = slots;
+    cread(&mut rows, &blk, &fix, &[0], x[3], x[0]);
+    rows.reject(
+        &m,
+        &format!("{MISSING}NpCRSlots"),
+        Expect::Bus(Bus::NpCRSlots),
+        "prefix of 4",
+    );
+}
+
+/// On the six fixtures, `NpCRead` reads con-leche's `classRead` slots off the first recursor
+/// (the recursors' classes are stated by hand until `NpCRRec` has its rule).
+#[test]
+fn cread_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let x = names(&rows, &slots);
+    for (f, fix) in fixtures(&x).iter().enumerate() {
+        let expected = class_read(fix);
+        assert_eq!(expected.rec_cls.len(), fix.recs.len());
+        let blk = read_block(&mut rows, fix, 200 + f as u64, &expected.rec_cls, x[7]);
+        let read = cread(&mut rows, &blk, fix, &expected.rec_cls, x[7], x[0]);
+        assert_eq!(read, expected.slots, "{}", fix.name);
+    }
     rows.accept(&m);
 }
