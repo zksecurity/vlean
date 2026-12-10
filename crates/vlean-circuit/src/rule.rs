@@ -28,7 +28,13 @@ pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
     let rule = schema.rule.as_str();
     if matches!(
         rule,
-        "digest" | "ldigest" | "ladigest" | "bldigest" | "admission-span" | "inductive-interfaces"
+        "digest"
+            | "ldigest"
+            | "ladigest"
+            | "bldigest"
+            | "block-spec-prefix"
+            | "admission-span"
+            | "inductive-interfaces"
     ) {
         // These relations have dedicated AIRs.
         return None;
