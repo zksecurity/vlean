@@ -584,6 +584,162 @@
       "premises": []
     },
     {
+      "rule": "np-walk-grpcheck-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "hi_p": "natural",
+        "us": "level_array",
+        "ds": "expression_array",
+        "g_n": "expression_array",
+        "g_t": "expression_array",
+        "j": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpGrpCheck(block,first,hi_p,us,ds,g_n,g_t,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-grpcheck-step",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "hi_p": "natural",
+        "us": "level_array",
+        "ds": "expression_array",
+        "g_n": "expression_array",
+        "g_t": "expression_array",
+        "j": "natural",
+        "gj": "expression",
+        "cj": "slot",
+        "tj": "expression",
+        "n_i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpGrpCheck(block,first,hi_p,us,ds,g_n,g_t,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-grpnews-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "hi_p": "natural",
+        "us": "level_array",
+        "ds": "expression_array",
+        "g_n": "expression_array",
+        "g_t": "expression_array",
+        "j": "natural",
+        "keys": "expression_array",
+        "holes": "expression_array",
+        "bases": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpGrpNews(block,first,hi_p,us,ds,g_n,g_t,0,keys,holes,bases)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-grpnews-step",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "hi_p": "natural",
+        "us": "level_array",
+        "ds": "expression_array",
+        "g_n": "expression_array",
+        "g_t": "expression_array",
+        "j": "natural",
+        "keys": "expression_array",
+        "holes": "expression_array",
+        "bases": "expression_array",
+        "gj": "expression",
+        "cj": "slot",
+        "tj": "expression",
+        "cu": "expression",
+        "kt": "expression",
+        "hole": "expression",
+        "base": "expression",
+        "keys_prime": "expression_array",
+        "holes_prime": "expression_array",
+        "bases_prime": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpGrpNews(block,first,hi_p,us,ds,g_n,g_t,j+1,keys_prime,holes_prime,bases_prime)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-u4-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "hi": "natural",
+        "ks": "expression_array",
+        "nds": "expression_array",
+        "cur": "expression",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpU4(block,first,hi,ks,nds,cur,i)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-u4-ord",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "hi": "natural",
+        "ks": "expression_array",
+        "nds": "expression_array",
+        "cur": "expression",
+        "i": "natural",
+        "kc": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpU4(block,first,hi,ks,nds,cur,i)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-u4-rec",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "hi": "natural",
+        "ks": "expression_array",
+        "nds": "expression_array",
+        "cur": "expression",
+        "i": "natural",
+        "kc": "expression",
+        "code": "natural",
+        "ct": "expression",
+        "sds": "expression_array",
+        "sbody": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpU4(block,first,hi,ks,nds,cur,i)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-u4-rec-short",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "hi": "natural",
+        "ks": "expression_array",
+        "nds": "expression_array",
+        "cur": "expression",
+        "i": "natural",
+        "kc": "expression",
+        "code": "natural",
+        "ct": "expression",
+        "pn": "natural",
+        "pds": "expression_array",
+        "pres": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpU4(block,first,hi,ks,nds,cur,i)",
+      "premises": []
+    },
+    {
       "rule": "np-walk-entry-ok",
       "fields": {
         "block": "expression_array",

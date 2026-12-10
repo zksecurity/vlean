@@ -20,6 +20,11 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-walk-tele-nil" => walk_tele_nil(r),
         "np-walk-tele-cons" => walk_tele_cons(r),
         "np-walk-notin-nil" | "np-walk-notin-snoc" => notin(r, rule),
+        "np-walk-grpcheck-nil" | "np-walk-grpcheck-step" => grpcheck(r, rule),
+        "np-walk-grpnews-nil" | "np-walk-grpnews-step" => grpnews(r, rule),
+        "np-walk-u4-nil" | "np-walk-u4-ord" | "np-walk-u4-rec" | "np-walk-u4-rec-short" => {
+            u4(r, rule)
+        }
         "np-walk-progscoped-nil" | "np-walk-progscoped-snoc" => progscoped(r, rule),
         "np-walk-entry-ok"
         | "np-walk-entry-none-name"
@@ -939,4 +944,176 @@ fn progscoped(r: &mut Rule<'_>, rule: &str) {
         r.need_fact(np_prog_scoped(&k, p_k.clone(), d.clone(), j.clone() + c(1)));
     }
     r.give_fact(np_prog_scoped(&k, p_k, d, j));
+}
+
+/// The group fields `(hiP, us, ds, gN, gT, j)` of `NpGrpCheck` and `NpGrpNews`.
+fn grp_fields(r: &Rule<'_>) -> [E; 6] {
+    ["hi_p", "us", "ds", "g_n", "g_t", "j"].map(|f| r.n(f))
+}
+
+/// Member `j` of the group: `(gj, cj, tj)` with `gN[j] = const cj _` and `gT[j] = tj`.
+fn grp_member(r: &mut Rule<'_>, g_n: E, g_t: E, j: E) -> (E, E) {
+    let [gj, cj, tj] = ["gj", "cj", "tj"].map(|f| r.n(f));
+    r.need(Bus::Get, [g_n, j.clone(), gj.clone()]);
+    r.ex(gj, CONST, std::slice::from_ref(&cj));
+    r.need(Bus::Get, [g_t, j, tj.clone()]);
+    (cj, tj)
+}
+
+/// `WalkAt.frame`'s `hinst` and `hkty` (`NestedPublicPositiveWalk.lean:114, :119`) for the
+/// members `j…` of the group: `InstLit ctx hiP ⟨p.1, us, ds⟩ nI p.2` and `KeyAt … hiP p.1 us
+/// ds`.
+fn grpcheck(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [hi_p, us, ds, g_n, g_t, j] = grp_fields(r);
+    if rule == "np-walk-grpcheck-nil" {
+        let [_, _, _, len, ..] = r.ea(g_n.clone());
+        r.eq(j.clone(), len);
+    } else {
+        let (cj, tj) = grp_member(r, g_n.clone(), g_t.clone(), j.clone());
+        let n_i = r.n("n_i");
+        r.need_fact(np_inst_lit(
+            &k,
+            hi_p.clone(),
+            cj.clone(),
+            us.clone(),
+            ds.clone(),
+            n_i,
+            tj,
+        ));
+        r.need_fact(np_key_at(&k, hi_p.clone(), cj, us.clone(), ds.clone()));
+        r.need_fact(np_grp_check(
+            &k,
+            hi_p.clone(),
+            us.clone(),
+            ds.clone(),
+            g_n.clone(),
+            g_t.clone(),
+            j.clone() + c(1),
+        ));
+    }
+    r.give_fact(np_grp_check(&k, hi_p, us, ds, g_n, g_t, j));
+}
+
+/// `grpKeys us ds grp` (con-leche `Complete/PosDerivComplete.lean:53`), `grpNews us ds hi grp`
+/// (`Verify/Inductives/PosDeriv.lean:78`) and `grpHoles hi grp` (`:84`) of the first `j`
+/// members: the key terms `c.{us} ds`, the holes `fvar (hi + j) p.2` (whose type carries
+/// `nIdx = p.2.piBinders.1.length`) and the bases `bvar hi`.
+fn grpnews(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [hi_p, us, ds, g_n, g_t, j] = grp_fields(r);
+    let [keys, holes, bases] = ["keys", "holes", "bases"].map(|f| r.n(f));
+    if rule == "np-walk-grpnews-nil" {
+        for a in [&keys, &holes, &bases] {
+            let [snoc, ..] = r.ea(a.clone());
+            r.eq(snoc, c(0));
+        }
+        return r.give_fact(np_grp_news(
+            &k,
+            hi_p,
+            us,
+            ds,
+            g_n,
+            g_t,
+            c(0),
+            keys,
+            holes,
+            bases,
+        ));
+    }
+    r.need_fact(np_grp_news(
+        &k,
+        hi_p.clone(),
+        us.clone(),
+        ds.clone(),
+        g_n.clone(),
+        g_t.clone(),
+        j.clone(),
+        keys.clone(),
+        holes.clone(),
+        bases.clone(),
+    ));
+    let (cj, tj) = grp_member(r, g_n.clone(), g_t.clone(), j.clone());
+    let [cu, kt, hole, base, keys2, holes2, bases2] = [
+        "cu",
+        "kt",
+        "hole",
+        "base",
+        "keys_prime",
+        "holes_prime",
+        "bases_prime",
+    ]
+    .map(|f| r.n(f));
+    r.ex(cu.clone(), CONST, &[cj, us.clone()]);
+    r.need(Bus::Apps, [cu, ds.clone(), kt.clone()]);
+    r.ex(hole.clone(), FVAR, &[hi_p.clone() + j.clone(), tj]);
+    r.ex(base.clone(), BVAR, std::slice::from_ref(&hi_p));
+    r.array(false, keys2.clone(), keys, kt);
+    r.array(false, holes2.clone(), holes, hole);
+    r.array(false, bases2.clone(), bases, base);
+    r.give_fact(np_grp_news(
+        &k,
+        hi_p,
+        us,
+        ds,
+        g_n,
+        g_t,
+        j + c(1),
+        keys2,
+        holes2,
+        bases2,
+    ));
+}
+
+/// `WalkAt.ctorsCons`'s `hu4` (`NestedPublicPositiveWalk.lean:143–144`) for the fields `i…`:
+/// `ks.getD i .ordinary != .ordinary && structUsedLater (closeTelescope nds hi cur) 0 i` is
+/// false, one rule per case of `&&` and of `structUsedLater` (con-leche
+/// `Kernel/CoreDefs.lean:897–900`).
+fn u4(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [hi, ks, nds, cur, i] = ["hi", "ks", "nds", "cur", "i"].map(|f| r.n(f));
+    if rule == "np-walk-u4-nil" {
+        // `List.range nF` is exhausted (`ks` has the `nF` kinds of the telescope).
+        let [_, _, _, len, ..] = r.ea(ks.clone());
+        r.eq(i.clone(), len);
+        return r.give_fact(np_u4(&k, hi, ks, nds, cur, i));
+    }
+    let kc = r.n("kc");
+    r.need(Bus::Get, [ks.clone(), i.clone(), kc.clone()]);
+    if rule == "np-walk-u4-ord" {
+        // `ks.getD i .ordinary != .ordinary` is false.
+        r.ex(kc, BVAR, &[c(0)]);
+    } else {
+        let [code, ct] = ["code", "ct"].map(|f| r.n(f));
+        r.ex(kc, BVAR, std::slice::from_ref(&code));
+        let ordinary = r.s.is_zero(&r.g, code);
+        r.eq(ordinary, c(0));
+        r.need_fact(np_close_t(
+            nds.clone(),
+            c(0),
+            hi.clone(),
+            cur.clone(),
+            ct.clone(),
+        ));
+        if rule == "np-walk-u4-rec" {
+            // `| some (_, rest) => rest.hasLooseBVarB 0` is false.
+            let [sds, sbody] = ["sds", "sbody"].map(|f| r.n(f));
+            r.need_fact(np_strip(ct, i.clone() + c(1), sds, sbody.clone()));
+            r.need_fact(np_bocc(sbody, c(0), c(0)));
+        } else {
+            // `| none => false`: fewer than `i + 1` leading `Π`.
+            let [pn, pds, pres] = ["pn", "pds", "pres"].map(|f| r.n(f));
+            r.need_fact(np_pi_all(ct, pn.clone(), pds, pres));
+            r.lt(pn, i.clone() + c(1));
+        }
+    }
+    r.need_fact(np_u4(
+        &k,
+        hi.clone(),
+        ks.clone(),
+        nds.clone(),
+        cur.clone(),
+        i.clone() + c(1),
+    ));
+    r.give_fact(np_u4(&k, hi, ks, nds, cur, i));
 }

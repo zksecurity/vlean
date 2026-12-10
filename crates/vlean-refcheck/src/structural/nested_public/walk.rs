@@ -24,6 +24,45 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-walk-notin-nil" | "np-walk-notin-snoc" => {
             NpFact::NpNotIn(b, f, n("act"), n("key"), n("j"))
         }
+        "np-walk-grpcheck-nil" | "np-walk-grpcheck-step" => NpFact::NpGrpCheck(
+            b,
+            f,
+            n("hi_p"),
+            n("us"),
+            n("ds"),
+            n("g_n"),
+            n("g_t"),
+            n("j"),
+        ),
+        "np-walk-grpnews-nil" => NpFact::NpGrpNews(
+            b,
+            f,
+            n("hi_p"),
+            n("us"),
+            n("ds"),
+            n("g_n"),
+            n("g_t"),
+            0,
+            n("keys"),
+            n("holes"),
+            n("bases"),
+        ),
+        "np-walk-grpnews-step" => NpFact::NpGrpNews(
+            b,
+            f,
+            n("hi_p"),
+            n("us"),
+            n("ds"),
+            n("g_n"),
+            n("g_t"),
+            n("j") + 1,
+            n("keys_prime"),
+            n("holes_prime"),
+            n("bases_prime"),
+        ),
+        "np-walk-u4-nil" | "np-walk-u4-ord" | "np-walk-u4-rec" | "np-walk-u4-rec-short" => {
+            NpFact::NpU4(b, f, n("hi"), n("ks"), n("nds"), n("cur"), n("i"))
+        }
         "np-walk-progscoped-nil" | "np-walk-progscoped-snoc" => {
             NpFact::NpProgScoped(b, f, n("p_k"), n("d"), n("j"))
         }
@@ -136,6 +175,10 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         container(s, row, stores)
     } else if rule.starts_with("np-walk-notin-") || rule.starts_with("np-walk-progscoped-") {
         chains(s, row, stores)
+    } else if rule.starts_with("np-walk-grp") {
+        groups(s, row, stores)
+    } else if rule.starts_with("np-walk-u4-") {
+        u4(s, row, stores)
     } else if walk_conclusion(row).is_some() {
         walk(s, row, stores)
     } else {
@@ -782,4 +825,119 @@ fn chains(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()>
             s.np(NpFact::NpProgScoped(b, f, pk, d, natural(j + 1)?))
         }
     }
+}
+
+/// `NpGrpCheck` and `NpGrpNews` over the frame's group.
+fn groups(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    let [hi_p, us, ds, g_n, g_t, j] = ["hi_p", "us", "ds", "g_n", "g_t", "j"].map(n);
+    let member = || -> Result<(Id, Id)> {
+        let [gj, cj, tj] = ["gj", "cj", "tj"].map(n);
+        s.premise(Fact::Get(g_n, j, gj))?;
+        shape(row, const_slot(stores, gj)? == Some(cj))?;
+        s.premise(Fact::Get(g_t, j, tj))?;
+        Ok((cj, tj))
+    };
+    match row.rule.as_str() {
+        "np-walk-grpcheck-nil" => require(
+            j == len(stores, g_n)?,
+            "np-walk-grpcheck-nil has a member left",
+        ),
+        "np-walk-grpcheck-step" => {
+            let (cj, tj) = member()?;
+            s.np(NpFact::NpInstLit(b, f, hi_p, cj, us, ds, n("n_i"), tj))?;
+            s.np(NpFact::NpKeyAt(b, f, hi_p, cj, us, ds))?;
+            s.np(NpFact::NpGrpCheck(
+                b,
+                f,
+                hi_p,
+                us,
+                ds,
+                g_n,
+                g_t,
+                natural(j + 1)?,
+            ))
+        }
+        "np-walk-grpnews-nil" => {
+            for a in ["keys", "holes", "bases"] {
+                shape(row, snoc_of(stores, n(a))?.is_none())?;
+            }
+            Ok(())
+        }
+        _ => {
+            let [keys, holes, bases] = ["keys", "holes", "bases"].map(n);
+            s.np(NpFact::NpGrpNews(
+                b, f, hi_p, us, ds, g_n, g_t, j, keys, holes, bases,
+            ))?;
+            let (cj, tj) = member()?;
+            let [cu, kt, hole, base, keys2, holes2, bases2] = [
+                "cu",
+                "kt",
+                "hole",
+                "base",
+                "keys_prime",
+                "holes_prime",
+                "bases_prime",
+            ]
+            .map(n);
+            let node = |id| stores.expressions.get(id).map(|e| e.node.clone());
+            shape(
+                row,
+                node(cu)?
+                    == ExprNode::Const {
+                        slot: cj,
+                        levels: us,
+                    },
+            )?;
+            s.premise(Fact::Apps(cu, ds, kt))?;
+            shape(
+                row,
+                node(hole)?
+                    == ExprNode::Fvar {
+                        level: natural(hi_p + j)?,
+                        ty: tj,
+                    },
+            )?;
+            shape(row, node(base)? == ExprNode::Bvar { index: hi_p })?;
+            shape(row, snoc_of(stores, keys2)? == Some((keys, kt)))?;
+            shape(row, snoc_of(stores, holes2)? == Some((holes, hole)))?;
+            shape(row, snoc_of(stores, bases2)? == Some((bases, base)))
+        }
+    }
+}
+
+/// `hu4` of `WalkAt.ctorsCons` for the fields `i…`.
+fn u4(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    let [hi, ks, nds, cur, i] = ["hi", "ks", "nds", "cur", "i"].map(n);
+    if row.rule == "np-walk-u4-nil" {
+        return require(i == len(stores, ks)?, "np-walk-u4-nil has a field left");
+    }
+    let kc = n("kc");
+    s.premise(Fact::Get(ks, i, kc))?;
+    let code = match stores.expressions.get(kc)?.node {
+        ExprNode::Bvar { index } => index,
+        _ => return shape(row, false),
+    };
+    if row.rule == "np-walk-u4-ord" {
+        shape(row, code == 0)?;
+    } else {
+        shape(row, code == n("code"))?;
+        require(code != 0, &format!("{} at an ordinary field", row.rule))?;
+        let ct = n("ct");
+        s.np(NpFact::NpCloseT(nds, 0, hi, cur, ct))?;
+        let next = natural(i + 1)?;
+        if row.rule == "np-walk-u4-rec" {
+            let sbody = n("sbody");
+            s.np(NpFact::NpStrip(ct, next, n("sds"), sbody))?;
+            s.np(NpFact::NpBOcc(sbody, 0, 0))?;
+        } else {
+            let pn = n("pn");
+            s.np(NpFact::NpPiAll(ct, pn, n("pds"), n("pres")))?;
+            require(pn < next, "np-walk-u4-rec-short has enough binders")?;
+        }
+    }
+    s.np(NpFact::NpU4(b, f, hi, ks, nds, cur, natural(i + 1)?))
 }

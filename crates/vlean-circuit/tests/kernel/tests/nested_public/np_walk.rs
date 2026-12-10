@@ -28,6 +28,14 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-tele-cons",
     "np-walk-notin-nil",
     "np-walk-notin-snoc",
+    "np-walk-grpcheck-nil",
+    "np-walk-grpcheck-step",
+    "np-walk-grpnews-nil",
+    "np-walk-grpnews-step",
+    "np-walk-u4-nil",
+    "np-walk-u4-ord",
+    "np-walk-u4-rec",
+    "np-walk-u4-rec-short",
     "np-walk-progscoped-nil",
     "np-walk-progscoped-snoc",
     "np-walk-entry-ok",
@@ -1711,5 +1719,355 @@ fn progscoped_agrees_with_conleche() {
             "case {case}"
         );
     }
+    w.rows.accept(&m);
+}
+
+// `NpGrpCheck`, `NpGrpNews`.
+
+/// A group `[(c, ty)]` at the key `(us = [], ds)` and `hiP`: its stored `gN`, `gT` and the
+/// group fields of a row.
+fn group(w: &mut W, grp: &[(u64, Cl)], ds: &[Cl], hi_p: u64) -> Vec<(&'static str, u64)> {
+    let names: Vec<_> = grp.iter().map(|(c, _)| *c).collect();
+    let types: Vec<_> = grp.iter().map(|(_, t)| t.clone()).collect();
+    let (g_n, g_t, ds, us) = (
+        w.names(&names),
+        w.stores(&types),
+        w.stores(ds),
+        w.rows.levels(&[]),
+    );
+    vec![
+        ("hi_p", hi_p),
+        ("us", us),
+        ("ds", ds),
+        ("g_n", g_n),
+        ("g_t", g_t),
+    ]
+}
+
+/// Derive `NpGrpCheck(…, 0)`, stating `NpInstLit` and `NpKeyAt` of every member.
+fn grpcheck(w: &mut W, grp: &[(u64, Cl)], ds: &[Cl], hi_p: u64) {
+    let g = group(w, grp, ds, hi_p);
+    let names: Vec<_> = grp.iter().map(|(c, _)| w.name(*c)).collect();
+    let types: Vec<_> = grp.iter().map(|(_, t)| w.store(t)).collect();
+    w.row(
+        "np-walk-grpcheck-nil",
+        &[&g[..], &[("j", grp.len() as u64)]].concat(),
+    );
+    for (j, (cj, _)) in grp.iter().enumerate().rev() {
+        let (gj, tj) = (w.get(&names, j), w.get(&types, j));
+        let values = w.k(&[hi_p, *cj, g[1].1, g[2].1, 0, tj]);
+        w.assume(Bus::NpInstLit, &values);
+        let values = w.k(&[hi_p, *cj, g[1].1, g[2].1]);
+        w.assume(Bus::NpKeyAt, &values);
+        let step = [
+            ("j", j as u64),
+            ("gj", gj),
+            ("cj", *cj),
+            ("tj", tj),
+            ("n_i", 0),
+        ];
+        w.row("np-walk-grpcheck-step", &[&g[..], &step].concat());
+    }
+}
+
+#[test]
+fn grpcheck_nil_and_step() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    let grp = [(1, cl::sort0()), (2, cl::pi(cl::sort0(), cl::sort0()))];
+    grpcheck(&mut w, &grp, &[cl::bvar(0)], 2);
+    w.rows.accept(&m);
+    // Rejected: `nil` before the last member.
+    let mut w = W::new();
+    grpcheck(&mut w, &grp, &[cl::bvar(0)], 2);
+    w.rows.set("np-walk-grpcheck-nil", 0, "j", 1);
+    w.rows.remove("np-walk-grpcheck-step", 0);
+    w.rows.reject(
+        &m,
+        "has a member left",
+        Expect::Air(air_of(&m, "np-walk-grpcheck-nil")),
+        "grpcheck-nil early",
+    );
+}
+
+/// Derive `NpGrpNews(…, |grp|, keys, holes, bases)` and return the three arrays.
+fn grpnews(w: &mut W, grp: &[(u64, Cl)], ds: &[Cl], hi_p: u64) -> [u64; 3] {
+    let g = group(w, grp, ds, hi_p);
+    let names: Vec<_> = grp.iter().map(|(c, _)| w.name(*c)).collect();
+    let types: Vec<_> = grp.iter().map(|(_, t)| w.store(t)).collect();
+    let ds: Vec<_> = ds.iter().map(|d| w.store(d)).collect();
+    let (mut keys, mut holes, mut bases) = (vec![], vec![], vec![]);
+    let arrays = |w: &mut W, k: &[u64], h: &[u64], b: &[u64]| {
+        [w.rows.exprs(k), w.rows.exprs(h), w.rows.exprs(b)]
+    };
+    let [k0, h0, b0] = arrays(w, &keys, &holes, &bases);
+    w.row(
+        "np-walk-grpnews-nil",
+        &[
+            &g[..],
+            &[("j", 0), ("keys", k0), ("holes", h0), ("bases", b0)],
+        ]
+        .concat(),
+    );
+    for (j, (cj, _)) in grp.iter().enumerate() {
+        let (gj, tj) = (w.get(&names, j), w.get(&types, j));
+        let [k1, h1, b1] = arrays(w, &keys, &holes, &bases);
+        let us = w.rows.levels(&[]);
+        let cu = w.rows.cnst(*cj, us);
+        let kt = w.apps(cu, &ds);
+        let hole = w.rows.fvar(hi_p + j as u64, tj);
+        let base = w.rows.bvar(hi_p);
+        keys.push(kt);
+        holes.push(hole);
+        bases.push(base);
+        let [k2, h2, b2] = arrays(w, &keys, &holes, &bases);
+        let step = [
+            ("j", j as u64),
+            ("keys", k1),
+            ("holes", h1),
+            ("bases", b1),
+            ("gj", gj),
+            ("cj", *cj),
+            ("tj", tj),
+            ("cu", cu),
+            ("kt", kt),
+            ("hole", hole),
+            ("base", base),
+            ("keys_prime", k2),
+            ("holes_prime", h2),
+            ("bases_prime", b2),
+        ];
+        w.row("np-walk-grpnews-step", &[&g[..], &step].concat());
+    }
+    arrays(w, &keys, &holes, &bases)
+}
+
+#[test]
+fn grpnews_nil_and_step() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    let grp = [(1, cl::sort0()), (2, cl::pi(cl::sort0(), cl::sort0()))];
+    grpnews(&mut w, &grp, &[cl::bvar(0)], 2);
+    w.rows.accept(&m);
+    // Rejected: a hole's base is not `hiP`.
+    let mut w = W::new();
+    grpnews(&mut w, &grp, &[cl::bvar(0)], 2);
+    let wrong = w.rows.bvar(3);
+    w.rows.set("np-walk-grpnews-step", 1, "base", wrong);
+    w.rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air_of(&m, "np-walk-grpnews-step")),
+        "grpnews with another base",
+    );
+}
+
+/// On 24 generated groups, the arrays `NpGrpNews` derives are con-leche's `grpKeys` (as key
+/// terms), `grpHoles` and the bases of `grpNews` (whose `nIdx` is the holes' binder count).
+#[test]
+fn grpnews_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    let mut seed = 9;
+    for case in 0..24 {
+        w.first = case + 1;
+        let grp: Vec<(u64, Cl)> = (0..pick(&mut seed, 4))
+            .map(|_| (1 + pick(&mut seed, 3), pis(pick(&mut seed, 3), cl::sort0())))
+            .collect();
+        let ds: Vec<Cl> = (0..pick(&mut seed, 3))
+            .map(|i| cl::fvar(i, cl::sort0()))
+            .collect();
+        let hi = 2 + pick(&mut seed, 2);
+        let [keys, holes, bases] = grpnews(&mut w, &grp, &ds, hi);
+        let terms: Vec<Cl> = pos::grp_keys(&[], &ds, &grp)
+            .iter()
+            .map(|k| cl::mk_app_n(cl::cnst(k.cname, k.lvls.clone()), &k.ds))
+            .collect();
+        let news = pos::grp_news(&[], &ds, hi, &grp);
+        let expected_bases: Vec<Cl> = news.iter().map(|h| cl::bvar(h.base)).collect();
+        assert_eq!(keys, w.stores(&terms), "case {case} keys");
+        assert_eq!(
+            holes,
+            w.stores(&pos::grp_holes(hi, &grp)),
+            "case {case} holes"
+        );
+        assert_eq!(bases, w.stores(&expected_bases), "case {case} bases");
+        for (hole, new) in pos::grp_holes(hi, &grp).iter().zip(&news) {
+            let Cl::FVar(_, ty) = hole else {
+                unreachable!()
+            };
+            assert_eq!(cl::pi_binders(ty).0.len() as u64, new.n_idx);
+        }
+    }
+    w.rows.accept(&m);
+}
+
+// `NpU4`.
+
+/// Derive `NpU4(K, hi, ks, nds, cur, 0)` for the kind codes `ks` when U4 holds, stating
+/// `NpCloseT`, `NpStrip`, `NpPiAll` and `NpBOcc` (streams A1, A2); `false` when U4 fails.
+fn u4(w: &mut W, codes: &[u64], nds: &[Cl], hi: u64, cur: &Cl) -> bool {
+    let ct = cl::close_telescope(nds, hi, cur);
+    let used = |i: u64| cl::struct_used_later(&ct, 0, i);
+    if (0..codes.len() as u64).any(|i| codes[i as usize] != 0 && used(i)) {
+        return false;
+    }
+    let kcs: Vec<_> = codes.iter().map(|&code| w.rows.bvar(code)).collect();
+    let (ks, ndsid, curid, ctid) = (
+        w.rows.exprs(&kcs),
+        w.stores(nds),
+        w.store(cur),
+        w.store(&ct),
+    );
+    let base = [("hi", hi), ("ks", ks), ("nds", ndsid), ("cur", curid)];
+    w.row(
+        "np-walk-u4-nil",
+        &[&base[..], &[("i", codes.len() as u64)]].concat(),
+    );
+    for (i, &code) in codes.iter().enumerate() {
+        let kc = w.get(&kcs, i);
+        let at = [("i", i as u64), ("kc", kc)];
+        if code == 0 {
+            w.row("np-walk-u4-ord", &[&base[..], &at].concat());
+            continue;
+        }
+        w.assume(Bus::NpCloseT, &[ndsid, 0, hi, curid, ctid]);
+        let rec = [("code", code), ("ct", ctid)];
+        match cl::strip_pis(i as u64 + 1, &ct) {
+            Some((doms, body)) => {
+                let (sds, sbody) = (w.stores(&doms), w.store(&body));
+                w.assume(Bus::NpStrip, &[ctid, i as u64 + 1, sds, sbody]);
+                w.assume(Bus::NpBOcc, &[sbody, 0, 0]);
+                let fields = [&base[..], &at, &rec, &[("sds", sds), ("sbody", sbody)]].concat();
+                w.row("np-walk-u4-rec", &fields);
+            }
+            None => {
+                let (doms, res) = cl::pi_binders(&ct);
+                let (pds, pres) = (w.stores(&doms), w.store(&res));
+                let pn = doms.len() as u64;
+                w.assume(Bus::NpPiAll, &[ctid, pn, pds, pres]);
+                let fields = [
+                    &base[..],
+                    &at,
+                    &rec,
+                    &[("pn", pn), ("pds", pds), ("pres", pres)],
+                ]
+                .concat();
+                w.row("np-walk-u4-rec-short", &fields);
+            }
+        }
+    }
+    true
+}
+
+#[test]
+fn u4_rules() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    let sort = cl::sort0();
+    // Field 0 recursive and unused later, field 1 ordinary, field 2 beyond the telescope.
+    assert!(u4(
+        &mut w,
+        &[1, 0, 1],
+        &[sort.clone(), sort.clone()],
+        2,
+        &sort
+    ));
+    w.rows.accept(&m);
+    // Rejected: `ord` at a recursive field.
+    let mut w = W::new();
+    assert!(u4(&mut w, &[0], std::slice::from_ref(&sort), 2, &sort));
+    let kc = w.rows.bvar(1);
+    let ks = w.rows.exprs(&[kc]);
+    w.get(&[kc], 0);
+    for rule in ["np-walk-u4-nil", "np-walk-u4-ord"] {
+        w.rows.set(rule, 0, "ks", ks);
+    }
+    w.rows.set("np-walk-u4-ord", 0, "kc", kc);
+    w.rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air_of(&m, "np-walk-u4-ord")),
+        "u4-ord at a recursive field",
+    );
+    // Rejected: `rec-short` with enough binders.
+    let mut w = W::new();
+    assert!(u4(&mut w, &[0, 0], &[sort.clone(), sort.clone()], 2, &sort));
+    let ct = cl::close_telescope(&[sort.clone(), sort.clone()], 2, &sort);
+    let (doms, res) = cl::pi_binders(&ct);
+    let (ctid, pds, pres) = (w.store(&ct), w.stores(&doms), w.store(&res));
+    let (nds, cur) = (w.stores(&[sort.clone(), sort.clone()]), w.store(&sort));
+    w.assume(Bus::NpCloseT, &[nds, 0, 2, cur, ctid]);
+    w.assume(Bus::NpPiAll, &[ctid, 2, pds, pres]);
+    let kc = w.rows.bvar(1);
+    let kz = w.rows.bvar(0);
+    let ks = w.rows.exprs(&[kz, kc]);
+    w.get(&[kz, kc], 1);
+    w.get(&[kz, kc], 0);
+    for (rule, nth) in [
+        ("np-walk-u4-nil", 0),
+        ("np-walk-u4-ord", 0),
+        ("np-walk-u4-ord", 1),
+    ] {
+        w.rows.set(rule, nth, "ks", ks);
+    }
+    w.rows.remove("np-walk-u4-ord", 1);
+    let fields = [
+        ("hi", 2),
+        ("ks", ks),
+        ("nds", nds),
+        ("cur", cur),
+        ("i", 1),
+        ("kc", kc),
+        ("code", 1),
+        ("ct", ctid),
+        ("pn", 2),
+        ("pds", pds),
+        ("pres", pres),
+    ];
+    w.row("np-walk-u4-rec-short", &fields);
+    w.rows.reject(
+        &m,
+        "has enough binders",
+        Expect::Bus(Bus::Range12),
+        "u4-rec-short with enough binders",
+    );
+}
+
+/// On 32 generated telescopes, the rows derive U4 exactly when con-leche's
+/// `(List.range nF).any …` is false.
+#[test]
+fn u4_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    let mut seed = 21;
+    let mut derived = 0;
+    for case in 0..32 {
+        w.first = case + 1;
+        let n = pick(&mut seed, 3);
+        let nds: Vec<Cl> = (0..n)
+            .map(|_| match pick(&mut seed, 3) {
+                0 => cl::fvar(2, cl::sort0()),
+                1 => cl::fvar(3, cl::sort0()),
+                _ => cl::sort0(),
+            })
+            .collect();
+        let codes: Vec<u64> = (0..n + pick(&mut seed, 2))
+            .map(|_| [0, 1, 9][pick(&mut seed, 3) as usize])
+            .collect();
+        let cur = if pick(&mut seed, 2) == 0 {
+            cl::fvar(2, cl::sort0())
+        } else {
+            cl::sort0()
+        };
+        let ct = cl::close_telescope(&nds, 2, &cur);
+        let fails = (0..codes.len() as u64)
+            .any(|i| codes[i as usize] != 0 && cl::struct_used_later(&ct, 0, i));
+        let holds = u4(&mut w, &codes, &nds, 2, &cur);
+        assert_eq!(holds, !fails, "case {case}");
+        derived += u64::from(holds);
+    }
+    assert!(derived > 4 && derived < 28, "{derived} of 32 hold");
+    reaches(&w, "np-walk-u4-", 4);
     w.rows.accept(&m);
 }

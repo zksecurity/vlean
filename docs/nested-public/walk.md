@@ -20,6 +20,14 @@ that the two agree.
 | `np-walk-notin-snoc` | E: `key, x`; EA: `act, block`; N: `first, j` | `NpNotIn(block,first,act,key,j)` | — |
 | `np-walk-progscoped-nil` | EA: `block, p_k`; N: `d, first, j` | `NpProgScoped(block,first,p_k,d,j)` | — |
 | `np-walk-progscoped-snoc` | E: `head, kt`; EA: `args, block, p_k`; N: `d, first, j` | `NpProgScoped(block,first,p_k,d,j)` | — |
+| `np-walk-grpcheck-nil` | EA: `block, ds, g_n, g_t`; LA: `us`; N: `first, hi_p, j` | `NpGrpCheck(block,first,hi_p,us,ds,g_n,g_t,j)` | — |
+| `np-walk-grpcheck-step` | C: `cj`; E: `gj, tj`; EA: `block, ds, g_n, g_t`; LA: `us`; N: `first, hi_p, j, n_i` | `NpGrpCheck(block,first,hi_p,us,ds,g_n,g_t,j)` | — |
+| `np-walk-grpnews-nil` | EA: `bases, block, ds, g_n, g_t, holes, keys`; LA: `us`; N: `first, hi_p, j` | `NpGrpNews(block,first,hi_p,us,ds,g_n,g_t,0,keys,holes,bases)` | — |
+| `np-walk-grpnews-step` | C: `cj`; E: `base, cu, gj, hole, kt, tj`; EA: `bases, bases_prime, block, ds, g_n, g_t, holes, holes_prime, keys, keys_prime`; LA: `us`; N: `first, hi_p, j` | `NpGrpNews(block,first,hi_p,us,ds,g_n,g_t,j+1,keys_prime,holes_prime,bases_prime)` | — |
+| `np-walk-u4-nil` | E: `cur`; EA: `block, ks, nds`; N: `first, hi, i` | `NpU4(block,first,hi,ks,nds,cur,i)` | — |
+| `np-walk-u4-ord` | E: `cur, kc`; EA: `block, ks, nds`; N: `first, hi, i` | `NpU4(block,first,hi,ks,nds,cur,i)` | — |
+| `np-walk-u4-rec` | E: `ct, cur, kc, sbody`; EA: `block, ks, nds, sds`; N: `code, first, hi, i` | `NpU4(block,first,hi,ks,nds,cur,i)` | — |
+| `np-walk-u4-rec-short` | E: `ct, cur, kc, pres`; EA: `block, ks, nds, pds`; N: `code, first, hi, i, pn` | `NpU4(block,first,hi,ks,nds,cur,i)` | — |
 | `np-walk-entry-ok` | C: `container, k, parent`; E: `body, head, ty`; EA: `args, block, ds`; N: `arity, first, nf, np` | `NpCtorEntry(block,first,container,k,1,np,nf)` | — |
 | `np-walk-entry-none-name` | C: `container, k, parent`; E: `body, head, ty`; EA: `args, block, ds`; N: `arity, first, nf, np` | `NpCtorEntry(block,first,container,k,0,0,0)` | — |
 | `np-walk-entry-none-head` | C: `container, k, parent`; E: `body, head, ty`; EA: `args, block, ds`; N: `arity, first, nf, np` | `NpCtorEntry(block,first,container,k,0,0,0)` | — |
