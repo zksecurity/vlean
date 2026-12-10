@@ -2951,6 +2951,10 @@ The conclusion and premise strings use the paper notation for human reference. T
 parsed as a DSL; the inventory's field names/types and premise order/omission guards are consumed
 by the shared schema API. Validity checks implement sections 2 to 10.
 
+The rules of the nested public certificate (rule names `np-…`) are declared per family, in
+`docs/nested-public/<family>.json` for the schema and `docs/nested-public/<family>.md` for the
+inventory rows, in the format of the table below.
+
 | Rule | Required base fields by type | Conclusion | Ranked premises in index order |
 |---|---|---|---|
 | `get-last` | EA: `a, p`; E: `e`; N: `i` | `Get(a,i)=e` | — |

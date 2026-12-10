@@ -190,6 +190,41 @@ fn complete_inventory_is_consistent_and_every_field_shape_is_checked() {
         .is_err());
 }
 
+macro_rules! nested_public_inventories {
+    ($($family:literal),* $(,)?) => {
+        [$(($family, include_str!(concat!("../../../docs/nested-public/", $family, ".md")))),*]
+    };
+}
+
+/// The inventory fragment of each nested public family (`docs/nested-public/<family>.md`).
+fn nested_public_inventories() -> [(&'static str, &'static str); 18] {
+    let inventories = nested_public_inventories!(
+        "shift",
+        "apps",
+        "occur",
+        "tele",
+        "level",
+        "header",
+        "view",
+        "infer",
+        "compare",
+        "walk",
+        "classes",
+        "generator",
+        "select",
+        "apart",
+        "recursor",
+        "iota",
+        "tables",
+        "seal",
+    );
+    assert!(inventories
+        .iter()
+        .map(|(family, _)| family)
+        .eq(vlean_cert::schema::NESTED_PUBLIC_FAMILIES));
+    inventories
+}
+
 #[test]
 fn rendered_inventory_cannot_drift_from_shared_schema() {
     let doc = include_str!("../../../docs/rules.md");
@@ -200,8 +235,23 @@ fn rendered_inventory_cannot_drift_from_shared_schema() {
         .split("### 14.2")
         .next()
         .unwrap();
-    let lines: Vec<_> = table.lines().filter(|l| l.starts_with("| `")).collect();
+    let fragments = nested_public_inventories();
+    let lines: Vec<_> = std::iter::once(table)
+        .chain(fragments.iter().map(|(_, text)| *text))
+        .flat_map(str::lines)
+        .filter(|l| l.starts_with("| `"))
+        .collect();
     assert_eq!(lines.len(), catalog().rules.len());
+    for (family, text) in fragments {
+        for line in text.lines().filter(|l| l.starts_with("| `")) {
+            let rule = line.split('`').nth(1).unwrap();
+            assert_eq!(
+                catalog().rule(rule).and_then(|schema| schema.family),
+                Some(family),
+                "{rule} is listed in docs/nested-public/{family}.md"
+            );
+        }
+    }
     let code = |t| match t {
         FieldType::Expression => "E",
         FieldType::Level => "L",
