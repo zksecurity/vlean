@@ -19,7 +19,7 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-walk-ctors-cons" => walk_ctors_cons(r),
         "np-walk-tele-nil" => walk_tele_nil(r),
         "np-walk-tele-cons" => walk_tele_cons(r),
-        "np-walk-notin-nil" | "np-walk-notin-snoc" => notin(r, rule),
+        "np-walk-notin-nil" | "np-walk-notin-cons" => notin(r, rule),
         "np-walk-groupctors-nil" | "np-walk-groupctors-cons" => groupctors(r, rule),
         "np-walk-mates-nil" | "np-walk-mates-keep" | "np-walk-mates-dup" | "np-walk-mates-self" => {
             mates(r, rule)
@@ -35,7 +35,7 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-walk-u4-nil" | "np-walk-u4-ord" | "np-walk-u4-rec" | "np-walk-u4-rec-short" => {
             u4(r, rule)
         }
-        "np-walk-progscoped-nil" | "np-walk-progscoped-snoc" => progscoped(r, rule),
+        "np-walk-progscoped-nil" | "np-walk-progscoped-cons" => progscoped(r, rule),
         "np-walk-entry-ok"
         | "np-walk-entry-none-name"
         | "np-walk-entry-none-head"
@@ -718,9 +718,9 @@ fn walk_ctors_cons(r: &mut Rule<'_>) {
         "rds", "rty", "ks", "nds", "cur", "rhead", "rargs", "h1", "m1", "h2", "m2",
     ]
     .map(|f| r.n(f));
+    // `hnd : Name.nodup cv.levelParams` holds by construction (`formals`, NestedSources.lean:117–118).
     // The constructor `(cv, nF)` at `from`: `cv` is `k`'s record, `nF` its field count, read
-    // in the view holding the block's constructors (`NpFCtor`). `hnd : cv.levelParams` has no
-    // duplicate holds of the positional level names of every encoded constant.
+    // in the view holding the block's constructors (`NpFCtor`).
     r.need(Bus::Get, [cs.clone(), from.clone(), xe.clone()]);
     r.ex(xe, CONST, std::slice::from_ref(&kc));
     r.need_fact(np_fctor(
@@ -1184,15 +1184,15 @@ fn site(r: &mut Rule<'_>, rule: &str) {
             source_ind(r, cn);
         }
         // `| _ => match e.getAppFn with | .fvar _ _ => true` and `| .const name _ => match
-        // ctx.find? name with | some (.indInfo _ _) => true`. A term whose spine head is a
-        // variable or a constant is an application or that head, so neither a `Π` nor a `let`
-        // (the earlier arms).
+        // ctx.find? name with | some (.indInfo _ _) => true`.
         "np-walk-site-fvar" => {
+            site_wildcard(r, e.clone());
             let [hd, xargs, hi, hty] = ["hd", "xargs", "hi", "hty"].map(|f| r.n(f));
             r.need(Bus::Spine, [e.clone(), hd.clone(), xargs]);
             r.ex(hd, FVAR, &[hi, hty]);
         }
         _ => {
+            site_wildcard(r, e.clone());
             let [hd, xargs, cn, clv] = ["hd", "xargs", "cn", "clv"].map(|f| r.n(f));
             r.need(Bus::Spine, [e.clone(), hd.clone(), xargs]);
             r.ex(hd, CONST, &[cn.clone(), clv]);
@@ -1202,60 +1202,42 @@ fn site(r: &mut Rule<'_>, rule: &str) {
     r.give_fact(np_site(&k, fuel, depth, e));
 }
 
-/// The opened fields of the root constructor `(t, j)` (`RootSites`,
-/// `NestedPublicSites.lean:96–99`): `nestCrest ctx.names (ctx.lps.map .param) ctx.params holes
-/// (ctor.type.instantiateLevelParams …) = some crest` (the stored type in the representation,
-/// `typeR`, at `shLv`) and `openPisAtFvars ctor.2 crest (ctx.hiAt 0) = some (fields, rest)`.
-/// Returns `(t, j, fields)`.
-fn root_ctor_fields(r: &mut Rule<'_>, x: &Ctx) -> (E, E, E) {
-    let k = key(r);
-    let [t, j, slot, nf, cty, cty_r, crest, fields, rest] = [
-        "t", "j", "slot", "nf", "cty", "cty_r", "crest", "fields", "rest",
-    ]
-    .map(|f| r.n(f));
-    let [params, holes, shlv] = ["hparams", "hholes", "hshlv"].map(|f| r.n(f));
-    r.need_fact(np_ctor_e(
-        &k,
-        t.clone(),
-        j.clone(),
-        slot,
-        nf.clone(),
-        cty,
-        cty_r.clone(),
-    ));
-    r.need_fact(np_crest(
-        &k,
-        x.names.clone(),
-        shlv,
-        params,
-        holes,
-        cty_r,
-        crest.clone(),
-    ));
-    r.need_fact(np_open(crest, nf, x.hi0.clone(), fields.clone(), rest));
-    (t, j, fields)
+/// The `_` arm of `literalSite` (`NestedPublicSites.lean:84`): `e` is no `.forallE` and no
+/// `.letE _ _ (.bvar 0)` (`bz` is the body when `e` is a `let`).
+fn site_wildcard(r: &mut Rule<'_>, e: E) {
+    let bz = r.n("bz");
+    let node = expression(&mut r.s, &r.g, e);
+    let is_pi = r.s.is_zero(&r.g, node.kind.clone() - c(PI));
+    r.eq(is_pi, c(0));
+    let is_let = r.s.is_zero(&r.g, node.kind - c(LET));
+    let by_let = r.s.and(r.g.clone(), is_let);
+    r.s.eq(by_let.clone(), node.fields[2].clone(), bz.clone());
+    let body = expression(&mut r.s, &by_let, bz);
+    let is_bvar = r.s.is_zero(&by_let, body.kind - c(BVAR));
+    let at_zero = r.s.is_zero(&by_let, body.fields[0].clone());
+    let zero = r.s.and(is_bvar, at_zero);
+    r.s.eq(by_let, zero, c(0));
 }
 
-/// The `RootSites` clause of the root constructor `(t, j)` for its fields `i…`: `literalSite
-/// ctx fuel (ctx.hiAt 0 + i) field.fvarTypeD = true`. Each row reads the constructor's fields
-/// (`NpSites` names the constructor, not its fields). The clause's one `fuel` is read per field:
-/// `literalSite` is monotone in its fuel, so the largest serves every field.
+/// `RootSites`' `∀ i field, fields[i]? = some field → literalSite ctx fuel (ctx.hiAt 0 + i)
+/// field.fvarTypeD = true` (`NestedPublicSites.lean:100–101`) for the fields `i…` of `fvs`, at
+/// the constructor's one `fuel`.
 fn sites(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
-    let x = ctx(r);
-    let (t, j, fields) = root_ctor_fields(r, &x);
-    let i = r.n("i");
+    let [fvs, fuel, i] = ["fvs", "fuel", "i"].map(|f| r.n(f));
     if rule == "np-walk-sites-nil" {
-        let [_, _, _, len, ..] = r.ea(fields);
+        let [_, _, _, len, ..] = r.ea(fvs.clone());
         r.eq(i.clone(), len);
     } else {
-        let [fv, fidx, fty, fuel] = ["fv", "fidx", "fty", "fuel"].map(|f| r.n(f));
-        r.need(Bus::Get, [fields, i.clone(), fv.clone()]);
-        r.ex(fv, FVAR, &[fidx, fty.clone()]);
-        r.need_fact(np_site(&k, fuel, x.hi0.clone() + i.clone(), fty));
-        r.need_fact(np_sites(&k, t.clone(), j.clone(), i.clone() + c(1)));
+        let x = ctx(r);
+        let [fv, fty] = ["fv", "fty"].map(|f| r.n(f));
+        let depth = x.hi0 + i.clone();
+        r.need(Bus::Get, [fvs.clone(), i.clone(), fv.clone()]);
+        r.ex(fv, FVAR, &[depth.clone(), fty.clone()]);
+        r.need_fact(np_site(&k, fuel.clone(), depth, fty));
+        r.need_fact(np_sites(&k, fvs.clone(), fuel.clone(), i.clone() + c(1)));
     }
-    r.give_fact(np_sites(&k, t, j, i));
+    r.give_fact(np_sites(&k, fvs, fuel, i));
 }
 
 /// `ctx.find? c = some (.indInfo cv caps)` in the source view, `us.length =

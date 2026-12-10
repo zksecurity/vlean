@@ -21,7 +21,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         | "np-walk-entry-none-head"
         | "np-walk-entry-none-short"
         | "np-walk-entry-none-kind" => NpFact::NpCtorEntry(b, f, n("container"), n("k"), 0, 0, 0),
-        "np-walk-notin-nil" | "np-walk-notin-snoc" => {
+        "np-walk-notin-nil" | "np-walk-notin-cons" => {
             NpFact::NpNotIn(b, f, n("act"), n("key"), n("j"))
         }
         "np-walk-grpcheck-nil" | "np-walk-grpcheck-step" => NpFact::NpGrpCheck(
@@ -65,7 +65,9 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         }
         "np-walk-site-none" | "np-walk-site-pi" | "np-walk-site-let" | "np-walk-site-fvar"
         | "np-walk-site-ind" => NpFact::NpSite(b, f, n("fuel"), n("depth"), n("e")),
-        "np-walk-sites-nil" | "np-walk-sites-step" => NpFact::NpSites(b, f, n("t"), n("j"), n("i")),
+        "np-walk-sites-nil" | "np-walk-sites-step" => {
+            NpFact::NpSites(b, f, n("fvs"), n("fuel"), n("i"))
+        }
         "np-walk-instlit" => {
             NpFact::NpInstLit(b, f, n("hi"), n("c"), n("us"), n("ds"), n("n_i"), n("cty"))
         }
@@ -83,7 +85,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-walk-mates-dup" | "np-walk-mates-self" => {
             NpFact::NpFrameMates(b, f, n("container"), n("all"), n("i") + 1, n("acc"))
         }
-        "np-walk-progscoped-nil" | "np-walk-progscoped-snoc" => {
+        "np-walk-progscoped-nil" | "np-walk-progscoped-cons" => {
             NpFact::NpProgScoped(b, f, n("p_k"), n("d"), n("j"))
         }
         "np-walk-container-start" => NpFact::NpContainer(b, f, n("container"), 0, n("acc"), 0),
@@ -839,7 +841,7 @@ fn chains(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()>
             j == len(stores, n("act"))?,
             "np-walk-notin-nil has an entry left",
         ),
-        "np-walk-notin-snoc" => {
+        "np-walk-notin-cons" => {
             let (act, key, x) = (n("act"), n("key"), n("x"));
             s.premise(Fact::Get(act, j, x))?;
             s.np(NpFact::NpNeq(key, x))?;
@@ -1045,6 +1047,7 @@ fn site(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
             source_ind(s, row, cn)
         }
         "np-walk-site-fvar" => {
+            site_wildcard(row, stores)?;
             let (hd, xargs) = (n("hd"), n("xargs"));
             s.premise(Fact::Spine(e, hd, xargs))?;
             shape(
@@ -1057,6 +1060,7 @@ fn site(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
             )
         }
         _ => {
+            site_wildcard(row, stores)?;
             let [hd, xargs, cn] = ["hd", "xargs", "cn"].map(n);
             s.premise(Fact::Spine(e, hd, xargs))?;
             shape(
@@ -1072,45 +1076,41 @@ fn site(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
     }
 }
 
-/// The `RootSites` clause of the root constructor `(t, j)` for its fields `i…`.
+/// The `_` arm of `literalSite`: `e` is no `.forallE` and no `.letE _ _ (.bvar 0)`.
+fn site_wildcard(row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let wildcard = match stores.expressions.get(n("e"))?.node {
+        ExprNode::Pi { .. } => false,
+        ExprNode::Let { body, .. } => {
+            body == n("bz") && stores.expressions.get(body)?.node != ExprNode::Bvar { index: 0 }
+        }
+        _ => true,
+    };
+    require(wildcard, &format!("{} is an earlier arm", row.rule))
+}
+
+/// `RootSites`' sites of the fields `i…` of `fvs` at one `fuel`.
 fn sites(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
     let n = |name| number(&row.fields, name);
     let (b, f) = (n("block"), n("first"));
-    let (_, names, hi0) = ctx(s, row, stores)?;
-    let [t, j, slot, nf, cty, cty_r, crest, fields, rest, i] = [
-        "t", "j", "slot", "nf", "cty", "cty_r", "crest", "fields", "rest", "i",
-    ]
-    .map(n);
-    s.np(NpFact::NpCtorE(b, f, t, j, slot, nf, cty, cty_r))?;
-    s.np(NpFact::NpCrest(
-        b,
-        f,
-        names,
-        n("hshlv"),
-        n("hparams"),
-        n("hholes"),
-        cty_r,
-        crest,
-    ))?;
-    s.np(NpFact::NpOpen(crest, nf, hi0, fields, rest))?;
+    let [fvs, fuel, i] = ["fvs", "fuel", "i"].map(n);
     if row.rule == "np-walk-sites-nil" {
-        return require(
-            i == len(stores, fields)?,
-            "np-walk-sites-nil has a field left",
-        );
+        return require(i == len(stores, fvs)?, "np-walk-sites-nil has a field left");
     }
-    let [fv, fidx, fty, fuel] = ["fv", "fidx", "fty", "fuel"].map(n);
-    s.premise(Fact::Get(fields, i, fv))?;
+    let (_, _, hi0) = ctx(s, row, stores)?;
+    let depth = natural(hi0 + i)?;
+    let (fv, fty) = (n("fv"), n("fty"));
+    s.premise(Fact::Get(fvs, i, fv))?;
     shape(
         row,
         stores.expressions.get(fv)?.node
             == ExprNode::Fvar {
-                level: fidx,
+                level: depth,
                 ty: fty,
             },
     )?;
-    s.np(NpFact::NpSite(b, f, fuel, natural(hi0 + i)?, fty))?;
-    s.np(NpFact::NpSites(b, f, t, j, natural(i + 1)?))
+    s.np(NpFact::NpSite(b, f, fuel, depth, fty))?;
+    s.np(NpFact::NpSites(b, f, fvs, fuel, natural(i + 1)?))
 }
 
 /// `InstLit` and `KeyAt`: the family's record, level count and sort residue, then each one's

@@ -27,7 +27,7 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-tele-nil",
     "np-walk-tele-cons",
     "np-walk-notin-nil",
-    "np-walk-notin-snoc",
+    "np-walk-notin-cons",
     "np-walk-site-none",
     "np-walk-site-pi",
     "np-walk-site-let",
@@ -54,7 +54,7 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-u4-rec",
     "np-walk-u4-rec-short",
     "np-walk-progscoped-nil",
-    "np-walk-progscoped-snoc",
+    "np-walk-progscoped-cons",
     "np-walk-entry-ok",
     "np-walk-entry-none-name",
     "np-walk-entry-none-head",
@@ -1567,7 +1567,7 @@ fn notin(w: &mut W, act: &[u64], key: u64) -> bool {
         w.get(act, j);
         w.assume(Bus::NpNeq, &[key, x]);
         w.row(
-            "np-walk-notin-snoc",
+            "np-walk-notin-cons",
             &[("act", aid), ("key", key), ("j", j as u64), ("x", x)],
         );
     }
@@ -1599,7 +1599,7 @@ fn notin_nil_and_snoc() {
     w.row("np-walk-notin-nil", &[("act", aid), ("key", key), ("j", 1)]);
     w.get(&[key], 0);
     w.row(
-        "np-walk-notin-snoc",
+        "np-walk-notin-cons",
         &[("act", aid), ("key", key), ("j", 0), ("x", key)],
     );
     w.rows.reject(
@@ -1670,7 +1670,7 @@ fn progscoped(w: &mut W, keys: &[pos::NestKey], d: u64) -> bool {
             ("head", head),
             ("args", args),
         ];
-        w.row("np-walk-progscoped-snoc", &fields);
+        w.row("np-walk-progscoped-cons", &fields);
     }
     true
 }
@@ -1699,7 +1699,7 @@ fn progscoped_nil_and_snoc() {
     // Rejected: a key whose parameter is not scoped has no `NpWscA`.
     let mut w = W::new();
     assert!(progscoped(&mut w, &[key(1, 3)], 4));
-    w.rows.set("np-walk-progscoped-snoc", 0, "d", 2);
+    w.rows.set("np-walk-progscoped-cons", 0, "d", 2);
     w.rows.set("np-walk-progscoped-nil", 0, "d", 2);
     w.rows.reject(
         &m,
@@ -2212,7 +2212,13 @@ fn site_fvar() {
         let e = w.store(&cl::app(head, cl::sort0()));
         let (hd, xargs) = w.spine(e);
         let s0 = w.store(&cl::sort0());
-        let extra = [("hd", hd), ("xargs", xargs), ("hi", 1), ("hty", s0)];
+        let extra = [
+            ("bz", e),
+            ("hd", hd),
+            ("xargs", xargs),
+            ("hi", 1),
+            ("hty", s0),
+        ];
         site_row(&mut w, "np-walk-site-fvar", e, 1, &extra);
         w
     };
@@ -2247,7 +2253,13 @@ fn site_ind() {
             ]
         };
         let extra = fields(&[
-            &[("hd", hd), ("xargs", xargs), ("cn", 1), ("clv", us)],
+            &[
+                ("bz", e),
+                ("hd", hd),
+                ("xargs", xargs),
+                ("cn", 1),
+                ("clv", us),
+            ],
             &view,
         ]);
         site_row(&mut w, "np-walk-site-ind", e, 1, &extra);
@@ -2262,67 +2274,48 @@ fn site_ind() {
     );
 }
 
-/// The rows of the `RootSites` clause of the root constructor `(0, 0)` (slot 2) with the field
-/// types `tys`, stating `NpCtorE`, `NpCrest`, `NpOpen` and each field's `NpSite`.
-fn sites(w: &mut W, tys: &[Cl]) {
-    let h = hdr(w);
-    let crest_cl = tys
+/// Derive `NpSites(K, fvs, fuel, 0)` for the fields `fvs` opened at `ctx.hiAt 0 = 2`, stating
+/// each field's `NpSite`; returns `fvs`.
+fn sites(w: &mut W, tys: &[Cl], fuel: u64) -> u64 {
+    let ids: Vec<_> = tys
         .iter()
-        .rev()
-        .fold(cl::sort0(), |b, t| cl::pi(t.clone(), b));
-    let (cty, crest) = (w.store(&crest_cl), w.store(&crest_cl));
-    let nf = tys.len() as u64;
-    let (fvs, rest) = cl::open_pis_at_fvars(nf, &crest_cl, 2).unwrap();
-    let (fields_id, rest) = (w.stores(&fvs), w.store(&rest));
-    let values = w.k(&[0, 0, 2, nf, cty, cty]);
-    w.assume(Bus::NpCtorE, &values);
-    let names = w.names(&[0]);
-    let (nil, lnil) = (w.rows.exprs(&[]), w.rows.levels(&[]));
-    let values = w.k(&[names, lnil, nil, nil, cty, crest]);
-    w.assume(Bus::NpCrest, &values);
-    w.assume(Bus::NpOpen, &[crest, nf, 2, fields_id, rest]);
-    let ctor = [
-        ("t", 0),
-        ("j", 0),
-        ("slot", 2),
-        ("nf", nf),
-        ("cty", cty),
-        ("cty_r", cty),
-        ("crest", crest),
-        ("fields", fields_id),
-        ("rest", rest),
-    ];
-    w.row("np-walk-sites-nil", &fields(&[&h, &ctor, &[("i", nf)]]));
-    let ids: Vec<_> = fvs.iter().map(|x| w.store(x)).collect();
-    for (i, fv) in fvs.iter().enumerate().rev() {
-        let Cl::FVar(fidx, fty) = fv else {
-            unreachable!()
-        };
-        let fvid = w.get(&ids, i);
-        let fty = w.store(fty);
-        let values = w.k(&[1, 2 + i as u64, fty]);
+        .enumerate()
+        .map(|(i, t)| w.store(&cl::fvar(2 + i as u64, t.clone())))
+        .collect();
+    let fvs = w.rows.exprs(&ids);
+    let nil = [("fvs", fvs), ("fuel", fuel), ("i", tys.len() as u64)];
+    w.row("np-walk-sites-nil", &nil);
+    for (i, t) in tys.iter().enumerate().rev() {
+        let fv = w.get(&ids, i);
+        let fty = w.store(t);
+        let values = w.k(&[fuel, 2 + i as u64, fty]);
         w.assume(Bus::NpSite, &values);
         let step = [
+            ("fvs", fvs),
+            ("fuel", fuel),
             ("i", i as u64),
-            ("fv", fvid),
-            ("fidx", *fidx),
+            ("fv", fv),
             ("fty", fty),
-            ("fuel", 1),
         ];
-        w.row("np-walk-sites-step", &fields(&[&h, &ctor, &step]));
+        let row = fields(&[&hdr(w), &step]);
+        w.row("np-walk-sites-step", &row);
     }
+    fvs
 }
 
 #[test]
 fn sites_nil_and_step() {
     let m = Mutations::new();
-    let tys = [cl::sort0(), cl::app(cl::cnst(0, vec![]), cl::bvar(0))];
+    let tys = [
+        cl::sort0(),
+        cl::app(cl::cnst(0, vec![]), cl::fvar(1, cl::sort0())),
+    ];
     let mut w = W::new();
-    sites(&mut w, &tys);
+    sites(&mut w, &tys, 3);
     w.rows.accept(&m);
     // Rejected: `nil` before the last field.
     let mut w = W::new();
-    sites(&mut w, &tys);
+    sites(&mut w, &tys, 3);
     w.rows.set("np-walk-sites-nil", 0, "i", 1);
     w.rows.remove("np-walk-sites-step", 0);
     w.rows.reject(
@@ -2331,15 +2324,61 @@ fn sites_nil_and_step() {
         Expect::Air(air_of(&m, "np-walk-sites-nil")),
         "sites-nil early",
     );
-    // Rejected: a field read at another depth has no `literalSite`.
+    // Rejected: a field that is no variable at its depth.
     let mut w = W::new();
-    sites(&mut w, &tys);
-    w.rows.set("np-walk-sites-step", 1, "fuel", 2);
+    let fv = w.store(&cl::fvar(5, cl::sort0()));
+    let fty = w.store(&cl::sort0());
+    let fvs = w.rows.exprs(&[fv]);
+    w.row("np-walk-sites-nil", &[("fvs", fvs), ("fuel", 3), ("i", 1)]);
+    w.get(&[fv], 0);
+    let values = w.k(&[3, 2, fty]);
+    w.assume(Bus::NpSite, &values);
+    let step = [
+        ("fvs", fvs),
+        ("fuel", 3),
+        ("i", 0),
+        ("fv", fv),
+        ("fty", fty),
+    ];
+    let row = fields(&[&hdr(&mut w), &step]);
+    w.row("np-walk-sites-step", &row);
     w.rows.reject(
         &m,
-        &format!("{MISSING}NpSite"),
-        Expect::Bus(Bus::NpSite),
-        "sites-step without its site",
+        "shape mismatch",
+        Expect::Air(air_of(&m, "np-walk-sites-step")),
+        "sites-step at another depth",
+    );
+}
+
+#[test]
+fn site_wildcard_guard() {
+    let m = Mutations::new();
+    // Rejected: the identity `let` of an inductive is the `let` arm, not the wildcard.
+    let mut w = W::new();
+    let s0 = w.store(&cl::sort0());
+    let us = w.rows.levels(&[]);
+    let head = w.rows.cnst(1, us);
+    let v = w.rows.app(head, s0);
+    let bz = w.rows.bvar(0);
+    let e = w.rows.let_(s0, v, bz);
+    let (hd, xargs) = w.spine(e);
+    let view = view_fields(&mut w, 1);
+    let extra = fields(&[
+        &[
+            ("bz", bz),
+            ("hd", hd),
+            ("xargs", xargs),
+            ("cn", 1),
+            ("clv", us),
+        ],
+        &view,
+    ]);
+    site_row(&mut w, "np-walk-site-ind", e, 1, &extra);
+    w.rows.reject(
+        &m,
+        "is an earlier arm",
+        Expect::Air(air_of(&m, "np-walk-site-ind")),
+        "site-ind at an identity let",
     );
 }
 
