@@ -1,7 +1,7 @@
 //! The `shift` rules of the nested public certificate (`docs/nested-public/shift.md`): con-leche's
 //! bound-variable operations, one rule per case of the function (N2 §1.1).
 
-use super::contract::{np_inst1, np_inst_l, np_take, Fact};
+use super::contract::{np_inst1, np_inst_l, np_lift, np_take, Fact};
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
@@ -30,6 +30,18 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-shift-instl-pi" => congruence(r, PI, at_depth(r, "vs", "d", np_inst_l)),
         "np-shift-instl-let" => congruence(r, LET, at_depth(r, "vs", "d", np_inst_l)),
         "np-shift-instl-proj" => congruence(r, PROJ, at_depth(r, "vs", "d", np_inst_l)),
+        // `Kernel/ExprOps.lean` `liftLooseBVars`, `| c, .bvar i => … else .bvar i` and every other
+        // case on a term without a loose `bvar` at or above the cutoff `c`.
+        "np-shift-lift-skip" => skip(r, "c", |r, e, out| np_lift(e, r.n("n"), r.n("c"), out)),
+        // `liftLooseBVars`, `| c, .bvar i => if i ≥ c then .bvar (i + amount)`.
+        "np-shift-lift-var" => lift_var(r),
+        // `liftLooseBVars`, `| c, .app a b`, `| c, .lam ty body`, `| c, .forallE ty body`,
+        // `| c, .letE ty v body` and `| c, .proj s i e`: `c + 1` under a binder.
+        "np-shift-lift-app" => congruence(r, APP, at_depth(r, "n", "c", np_lift)),
+        "np-shift-lift-lam" => congruence(r, LAM, at_depth(r, "n", "c", np_lift)),
+        "np-shift-lift-pi" => congruence(r, PI, at_depth(r, "n", "c", np_lift)),
+        "np-shift-lift-let" => congruence(r, LET, at_depth(r, "n", "c", np_lift)),
+        "np-shift-lift-proj" => congruence(r, PROJ, at_depth(r, "n", "c", np_lift)),
         _ => unreachable!("{rule} has no shift implementation"),
     }
 }
@@ -196,4 +208,13 @@ fn list_high(r: &mut Rule<'_>, bus: fn(E, E, E, E) -> Fact<4>) {
     r.le(len.clone(), j.clone() - d.clone());
     r.ex(out.clone(), BVAR, &[j - len]);
     r.give_fact(bus(e, vs, d, out));
+}
+
+/// `liftLooseBVars n c (.bvar i)` with `i ≥ c`: `.bvar (i + n)`.
+fn lift_var(r: &mut Rule<'_>) {
+    let [e, n, cutoff, i, out] = ["e", "n", "c", "i", "out"].map(|key| r.n(key));
+    r.ex(e.clone(), BVAR, std::slice::from_ref(&i));
+    r.le(cutoff.clone(), i.clone());
+    r.ex(out.clone(), BVAR, &[i + n.clone()]);
+    r.give_fact(np_lift(e, n, cutoff, out));
 }

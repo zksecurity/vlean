@@ -22,6 +22,10 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         rule if rule.starts_with("np-shift-instl-") => {
             NpFact::NpInstL(n("e"), n("vs"), n("d"), n("out"))
         }
+        "np-shift-lift-skip" => NpFact::NpLift(n("e"), n("n"), n("c"), n("e")),
+        rule if rule.starts_with("np-shift-lift-") => {
+            NpFact::NpLift(n("e"), n("n"), n("c"), n("out"))
+        }
         _ => return None,
     })
 }
@@ -31,6 +35,9 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
 pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
     if let Some(case) = row.rule.strip_prefix("np-shift-instl-") {
         return instl(s, row, stores, case);
+    }
+    if let Some(case) = row.rule.strip_prefix("np-shift-lift-") {
+        return lift(s, row, stores, case);
     }
     let n = |name| number(&row.fields, name);
     let expr = |name| stores.expressions.get(n(name)).map(|e| &e.node);
@@ -289,6 +296,28 @@ fn instl(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) ->
         "high" => r.list_high(),
         _ => r.congruence(s, case, |x, under, y| {
             Ok(NpFact::NpInstL(x, vs, natural(d + under)?, y))
+        }),
+    }
+}
+
+/// Check a row of `Expr.liftLooseBVars` (con-leche `Kernel/ExprOps.lean:678`).
+fn lift(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> Result<()> {
+    let r = Row { row, stores };
+    let (n, cutoff) = (r.n("n"), r.n("c"));
+    match case {
+        "skip" => r.skip("c"),
+        "var" => {
+            let i = r.n("i");
+            r.shape(*r.expr("e")? == ExprNode::Bvar { index: i } && cutoff <= i)?;
+            r.shape(
+                *r.expr("out")?
+                    == ExprNode::Bvar {
+                        index: natural(i + n)?,
+                    },
+            )
+        }
+        _ => r.congruence(s, case, |x, under, y| {
+            Ok(NpFact::NpLift(x, n, natural(cutoff + under)?, y))
         }),
     }
 }

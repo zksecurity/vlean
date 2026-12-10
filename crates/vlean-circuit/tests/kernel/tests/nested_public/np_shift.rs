@@ -28,6 +28,13 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-instl-pi",
     "np-shift-instl-let",
     "np-shift-instl-proj",
+    "np-shift-lift-skip",
+    "np-shift-lift-var",
+    "np-shift-lift-app",
+    "np-shift-lift-lam",
+    "np-shift-lift-pi",
+    "np-shift-lift-let",
+    "np-shift-lift-proj",
 ];
 
 /// Add the rows deriving `NpInst1(e, v, d) = out` and return `out`. The rule is chosen by the
@@ -676,6 +683,97 @@ fn instl_agrees_with_conleche() {
         let e = store(&mut rows, &e);
         let vs: Vec<_> = vs.iter().map(|v| store(&mut rows, v)).collect();
         let out = instl(&mut rows, e, &vs, d);
+        assert_eq!(out, store(&mut rows, &expected), "case {case}");
+    }
+    rows.accept(&m);
+}
+
+/// Add the rows deriving `NpLift(e, n, c) = out` and return `out`, preferring `skip`.
+fn lift(rows: &mut Rows, e: u64, n: u64, cutoff: u64) -> u64 {
+    let base = [("e", e), ("n", n), ("c", cutoff)];
+    if rows.expr(e).lbr <= cutoff {
+        rows.row("np-shift-lift-skip", &base);
+        return e;
+    }
+    match rows.expr(e).node.clone() {
+        ExprNode::Bvar { index } => {
+            let out = rows.bvar(index + n);
+            let fields = [("i", index), ("out", out)];
+            rows.row("np-shift-lift-var", &[&base[..], &fields].concat());
+            out
+        }
+        _ => congruence(rows, "np-shift-lift", &base, e, &mut |rows, x, under| {
+            lift(rows, x, n, cutoff + under)
+        }),
+    }
+}
+
+#[test]
+fn lift_skip() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let b = rows.bvar(1);
+    let e = rows.lam(ty, b);
+    assert_eq!(lift(&mut rows, e, 2, 1), e);
+    rows.accept(&m);
+    // Rejected: `bvar 1` is at the cutoff `1`.
+    let mut rows = Rows::new();
+    let e = rows.bvar(1);
+    rows.row("np-shift-lift-skip", &[("e", e), ("n", 2), ("c", 1)]);
+    rows.reject(
+        &m,
+        "at or above c",
+        Expect::Bus(Bus::Range12),
+        "skip at the cutoff",
+    );
+}
+
+#[test]
+fn lift_var() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let e = rows.bvar(1);
+    let out = lift(&mut rows, e, 2, 1);
+    assert_eq!(out, rows.bvar(3));
+    rows.accept(&m);
+    // Rejected: `bvar 0` is below the cutoff `1`.
+    let mut rows = Rows::new();
+    let (e, out) = (rows.bvar(0), rows.bvar(2));
+    let fields = [("e", e), ("n", 2), ("c", 1), ("i", 0), ("out", out)];
+    rows.row("np-shift-lift-var", &fields);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Bus(Bus::Range12),
+        "var below the cutoff",
+    );
+}
+
+#[test]
+fn lift_congruence() {
+    congruence_controls(
+        "np-shift-lift",
+        Bus::NpLift,
+        "np-shift-lift-var",
+        |rows, under| rows.bvar(under),
+        |rows, e| lift(rows, e, 2, 0),
+    );
+}
+
+/// On 48 small terms, the circuit derives `NpLift(e, n, c) = out` exactly for con-leche's
+/// `liftLooseBVars n c e`, and both checkers accept the derivations.
+#[test]
+fn lift_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut seed = 13;
+    for case in 0..48 {
+        let e = term(&mut seed, 3);
+        let (n, cutoff) = ((case % 3) as u64, (case / 3 % 3) as u64);
+        let expected = cl::lift_loose_bvars(n, cutoff, &e);
+        let e = store(&mut rows, &e);
+        let out = lift(&mut rows, e, n, cutoff);
         assert_eq!(out, store(&mut rows, &expected), "case {case}");
     }
     rows.accept(&m);

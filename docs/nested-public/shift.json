@@ -233,6 +233,110 @@
       "ranked": false,
       "conclusion": "NpInstL(e,vs,d)=out",
       "premises": []
+    },
+    {
+      "rule": "np-shift-lift-skip",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "c": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLift(e,n,c)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-lift-var",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "c": "natural",
+        "i": "natural",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLift(e,n,c)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-lift-app",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "c": "natural",
+        "f": "expression",
+        "a": "expression",
+        "f_prime": "expression",
+        "a_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLift(e,n,c)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-lift-lam",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "c": "natural",
+        "t": "expression",
+        "b": "expression",
+        "t_prime": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLift(e,n,c)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-lift-pi",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "c": "natural",
+        "t": "expression",
+        "b": "expression",
+        "t_prime": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLift(e,n,c)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-lift-let",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "c": "natural",
+        "t": "expression",
+        "x": "expression",
+        "b": "expression",
+        "t_prime": "expression",
+        "x_prime": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLift(e,n,c)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-lift-proj",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "c": "natural",
+        "t": "expression",
+        "t_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLift(e,n,c)=out",
+      "premises": []
     }
   ]
 }

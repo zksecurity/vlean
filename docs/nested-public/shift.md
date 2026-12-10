@@ -22,3 +22,10 @@ that the two agree.
 | `np-shift-instl-pi` | E: `b, b_prime, e, out, t, t_prime`; EA: `vs`; N: `d` | `NpInstL(e,vs,d)=out` | — |
 | `np-shift-instl-let` | E: `b, b_prime, e, out, t, t_prime, x, x_prime`; EA: `vs`; N: `d` | `NpInstL(e,vs,d)=out` | — |
 | `np-shift-instl-proj` | E: `e, out, t, t_prime`; EA: `vs`; N: `d` | `NpInstL(e,vs,d)=out` | — |
+| `np-shift-lift-skip` | E: `e`; N: `c, n` | `NpLift(e,n,c)=e` | — |
+| `np-shift-lift-var` | E: `e, out`; N: `c, i, n` | `NpLift(e,n,c)=out` | — |
+| `np-shift-lift-app` | E: `a, a_prime, e, f, f_prime, out`; N: `c, n` | `NpLift(e,n,c)=out` | — |
+| `np-shift-lift-lam` | E: `b, b_prime, e, out, t, t_prime`; N: `c, n` | `NpLift(e,n,c)=out` | — |
+| `np-shift-lift-pi` | E: `b, b_prime, e, out, t, t_prime`; N: `c, n` | `NpLift(e,n,c)=out` | — |
+| `np-shift-lift-let` | E: `b, b_prime, e, out, t, t_prime, x, x_prime`; N: `c, n` | `NpLift(e,n,c)=out` | — |
+| `np-shift-lift-proj` | E: `e, out, t, t_prime`; N: `c, n` | `NpLift(e,n,c)=out` | — |
