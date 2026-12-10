@@ -302,6 +302,11 @@ pub(crate) fn np_lvl_eq(a: E, b: E) -> Fact<2> {
     Fact(Bus::NpLvlEq, [a, b])
 }
 
+/// `ClByCases(f:N, p:N, l:L, r:L, diff:N, res:N)`: `byCases f p l r diff = res` (`res` coded as in `ClLeq`; Tier 2), `CL:Kernel/Level.lean:128–135` (v2.2)
+pub(crate) fn cl_by_cases(f: E, p: E, l: E, r: E, diff: E, res: E) -> Fact<6> {
+    Fact(Bus::ClByCases, [f, p, l, r, diff, res])
+}
+
 /// `NpHdr(block:EA, first:N, q:N, nu:N, n_p:N, large:N, k:N, n_recs:N, n_aux:N, n_slots:N, n_cls:N, n_minors:N, n_rules_tot:N, n_tbls:N, rec_prefix:N, sort:L, is_prop:N, recursive:N)`: scalar header
 pub(crate) fn np_hdr(
     cert: &Key,
@@ -1118,9 +1123,12 @@ pub(crate) fn np_site(cert: &Key, fuel: E, depth: E, e: E) -> Fact<5> {
     )
 }
 
-/// `NpSites(block:EA, first:N, t:N, j:N, i:N)`: the RootSites clause, fields `≥ i`
-pub(crate) fn np_sites(cert: &Key, t: E, j: E, i: E) -> Fact<5> {
-    Fact(Bus::NpSites, [cert[0].clone(), cert[1].clone(), t, j, i])
+/// `NpSites(block:EA, first:N, fvs:EA, fuel:N, i:N)`: `literalSite ctx fuel (hiAt 0 + i') (fvs[i'].fvarTypeD)` for every `i' ≥ i` (one `fuel` per constructor; v2.3)
+pub(crate) fn np_sites(cert: &Key, fvs: E, fuel: E, i: E) -> Fact<5> {
+    Fact(
+        Bus::NpSites,
+        [cert[0].clone(), cert[1].clone(), fvs, fuel, i],
+    )
 }
 
 /// `NpInstLit(block:EA, first:N, hi:N, c:C, us:LA, ds:EA, n_i:N, cty:E)`: `InstLit`
@@ -1627,6 +1635,11 @@ pub(crate) fn np_classes(cert: &Key) -> Fact<2> {
 /// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', nCls, 1)` for every member `t' < t`
 pub(crate) fn np_mem_scan_all(cert: &Key, t: E) -> Fact<3> {
     Fact(Bus::NpMemScanAll, [cert[0].clone(), cert[1].clone(), t])
+}
+
+/// `NpMotPos(block:EA, first:N, s:N, mp:EA)`: `mp` = `(List.range s).filter (slots[·]? is .motive)` as bvar codes, `ClassRead.lean:136–137` (v2.2)
+pub(crate) fn np_mot_pos(cert: &Key, s: E, mp: E) -> Fact<4> {
+    Fact(Bus::NpMotPos, [cert[0].clone(), cert[1].clone(), s, mp])
 }
 
 /// `NpMinorScan(block:EA, first:N, c:N, ctor:C, s:N, hits:N, at:N)`: slots `< s` matching `(c, C)`
@@ -2495,6 +2508,19 @@ pub const DECLS: &[Decl] = &[
         fields: &[("a", Ty::E), ("b", Ty::E)],
     },
     Decl {
+        bus: Bus::ClByCases,
+        name: "ClByCases",
+        family: "level",
+        fields: &[
+            ("f", Ty::N),
+            ("p", Ty::N),
+            ("l", Ty::L),
+            ("r", Ty::L),
+            ("diff", Ty::N),
+            ("res", Ty::N),
+        ],
+    },
+    Decl {
         bus: Bus::NpHdr,
         name: "NpHdr",
         family: "header",
@@ -3318,8 +3344,8 @@ pub const DECLS: &[Decl] = &[
         fields: &[
             ("block", Ty::EA),
             ("first", Ty::N),
-            ("t", Ty::N),
-            ("j", Ty::N),
+            ("fvs", Ty::EA),
+            ("fuel", Ty::N),
             ("i", Ty::N),
         ],
     },
@@ -4052,6 +4078,17 @@ pub const DECLS: &[Decl] = &[
         name: "NpMemScanAll",
         family: "classes",
         fields: &[("block", Ty::EA), ("first", Ty::N), ("t", Ty::N)],
+    },
+    Decl {
+        bus: Bus::NpMotPos,
+        name: "NpMotPos",
+        family: "classes",
+        fields: &[
+            ("block", Ty::EA),
+            ("first", Ty::N),
+            ("s", Ty::N),
+            ("mp", Ty::EA),
+        ],
     },
     Decl {
         bus: Bus::NpMinorScan,

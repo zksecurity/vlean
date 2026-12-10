@@ -295,6 +295,8 @@ pub enum Bus {
     NpLvNeqA = 244,
     /// `NpLvlEq(a:E, b:E)`: `Expr.lvlEq a b = true` — K25 `IotaRead.lean:102`
     NpLvlEq = 245,
+    /// `ClByCases(f:N, p:N, l:L, r:L, diff:N, res:N)`: `byCases f p l r diff = res` (`res` coded as in `ClLeq`; Tier 2), `CL:Kernel/Level.lean:128–135` (v2.2)
+    ClByCases = 438,
     /// `NpHdr(block:EA, first:N, q:N, nu:N, n_p:N, large:N, k:N, n_recs:N, n_aux:N, n_slots:N, n_cls:N, n_minors:N, n_rules_tot:N, n_tbls:N, rec_prefix:N, sort:L, is_prop:N, recursive:N)`: scalar header
     NpHdr = 246,
     /// `NpHdrA(block:EA, first:N, params:EA, holes:EA, t_holes:EA, phs:EA, chs:EA, id_lv:LA, sh_lv:LA, rec_lv:LA, elim:L, names:EA, recs:EA, member_apps:EA)`: arrays
@@ -411,7 +413,7 @@ pub enum Bus {
     NpU4 = 301,
     /// `NpSite(block:EA, first:N, fuel:N, depth:N, e:E)`: `literalSite = true`
     NpSite = 302,
-    /// `NpSites(block:EA, first:N, t:N, j:N, i:N)`: the RootSites clause, fields `≥ i`
+    /// `NpSites(block:EA, first:N, fvs:EA, fuel:N, i:N)`: `literalSite ctx fuel (hiAt 0 + i') (fvs[i'].fvarTypeD)` for every `i' ≥ i` (one `fuel` per constructor; v2.3)
     NpSites = 303,
     /// `NpInstLit(block:EA, first:N, hi:N, c:C, us:LA, ds:EA, n_i:N, cty:E)`: `InstLit`
     NpInstLit = 304,
@@ -547,6 +549,8 @@ pub enum Bus {
     NpClasses = 368,
     /// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', nCls, 1)` for every member `t' < t`
     NpMemScanAll = 430,
+    /// `NpMotPos(block:EA, first:N, s:N, mp:EA)`: `mp` = `(List.range s).filter (slots[·]? is .motive)` as bvar codes, `ClassRead.lean:136–137` (v2.2)
+    NpMotPos = 439,
     /// `NpMinorScan(block:EA, first:N, c:N, ctor:C, s:N, hits:N, at:N)`: slots `< s` matching `(c, C)`
     NpMinorScan = 369,
     /// `NpMinorSlot(block:EA, first:N, c:N, ctor:C, s:N)`: `classMinorSlot = ok (s, ihs_s)`

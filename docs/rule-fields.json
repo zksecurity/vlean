@@ -6745,6 +6745,18 @@
       ]
     },
     {
+      "rule": "block-spec-prefix",
+      "fields": {
+        "u": "natural",
+        "params": "natural",
+        "count": "natural",
+        "specs": "digests"
+      },
+      "ranked": false,
+      "conclusion": "BlockSpecPrefix(u,params,count,i)",
+      "premises": []
+    },
+    {
       "rule": "bldigest",
       "fields": {
         "e": "expression",

@@ -113,6 +113,8 @@ pub(crate) enum NpFact {
     NpLvNeqA(Id, Id),
     /// `NpLvlEq(a:E, b:E)`: `Expr.lvlEq a b = true` — K25 `IotaRead.lean:102`
     NpLvlEq(Id, Id),
+    /// `ClByCases(f:N, p:N, l:L, r:L, diff:N, res:N)`: `byCases f p l r diff = res` (`res` coded as in `ClLeq`; Tier 2), `CL:Kernel/Level.lean:128–135` (v2.2)
+    ClByCases(u64, u64, Id, Id, u64, u64),
     /// `NpHdr(block:EA, first:N, q:N, nu:N, n_p:N, large:N, k:N, n_recs:N, n_aux:N, n_slots:N, n_cls:N, n_minors:N, n_rules_tot:N, n_tbls:N, rec_prefix:N, sort:L, is_prop:N, recursive:N)`: scalar header
     NpHdr(
         Id,
@@ -280,8 +282,8 @@ pub(crate) enum NpFact {
     NpU4(Id, u64, u64, Id, Id, Id, u64),
     /// `NpSite(block:EA, first:N, fuel:N, depth:N, e:E)`: `literalSite = true`
     NpSite(Id, u64, u64, u64, Id),
-    /// `NpSites(block:EA, first:N, t:N, j:N, i:N)`: the RootSites clause, fields `≥ i`
-    NpSites(Id, u64, u64, u64, u64),
+    /// `NpSites(block:EA, first:N, fvs:EA, fuel:N, i:N)`: `literalSite ctx fuel (hiAt 0 + i') (fvs[i'].fvarTypeD)` for every `i' ≥ i` (one `fuel` per constructor; v2.3)
+    NpSites(Id, u64, Id, u64, u64),
     /// `NpInstLit(block:EA, first:N, hi:N, c:C, us:LA, ds:EA, n_i:N, cty:E)`: `InstLit`
     NpInstLit(Id, u64, u64, Id, Id, Id, u64, Id),
     /// `NpInstBind(block:EA, first:N, hi:N, bs:EA, i:N)`: no binder `≥ i` has `occ`
@@ -416,6 +418,8 @@ pub(crate) enum NpFact {
     NpClasses(Id, u64),
     /// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', nCls, 1)` for every member `t' < t`
     NpMemScanAll(Id, u64, u64),
+    /// `NpMotPos(block:EA, first:N, s:N, mp:EA)`: `mp` = `(List.range s).filter (slots[·]? is .motive)` as bvar codes, `ClassRead.lean:136–137` (v2.2)
+    NpMotPos(Id, u64, u64, Id),
     /// `NpMinorScan(block:EA, first:N, c:N, ctor:C, s:N, hits:N, at:N)`: slots `< s` matching `(c, C)`
     NpMinorScan(Id, u64, u64, Id, u64, u64, u64),
     /// `NpMinorSlot(block:EA, first:N, c:N, ctor:C, s:N)`: `classMinorSlot = ok (s, ihs_s)`
@@ -616,6 +620,7 @@ impl NpFact {
             "ClNeq" if v.len() == 2 => Self::ClNeq(v[0], v[1]),
             "NpLvNeqA" if v.len() == 2 => Self::NpLvNeqA(v[0], v[1]),
             "NpLvlEq" if v.len() == 2 => Self::NpLvlEq(v[0], v[1]),
+            "ClByCases" if v.len() == 6 => Self::ClByCases(v[0], v[1], v[2], v[3], v[4], v[5]),
             "NpHdr" if v.len() == 18 => Self::NpHdr(
                 v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12],
                 v[13], v[14], v[15], v[16], v[17],
@@ -824,6 +829,7 @@ impl NpFact {
             "NpClassesStep" if v.len() == 3 => Self::NpClassesStep(v[0], v[1], v[2]),
             "NpClasses" if v.len() == 2 => Self::NpClasses(v[0], v[1]),
             "NpMemScanAll" if v.len() == 3 => Self::NpMemScanAll(v[0], v[1], v[2]),
+            "NpMotPos" if v.len() == 4 => Self::NpMotPos(v[0], v[1], v[2], v[3]),
             "NpMinorScan" if v.len() == 7 => {
                 Self::NpMinorScan(v[0], v[1], v[2], v[3], v[4], v[5], v[6])
             }

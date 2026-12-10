@@ -590,6 +590,26 @@ impl Witness {
         Ok(singletons)
     }
 
+    fn block_spec_prefix(&mut self, fields: [u64; 3], specs: &[[u32; 8]]) -> Result<Digest> {
+        let mut state = hash::hash_tagged(hash::tag::ADDR_BLOCK, &fields, &[])?;
+        let mut prefix = valid();
+        for (key, value) in ["u", "params", "count"].into_iter().zip(fields) {
+            field(&mut prefix, key, value)?;
+        }
+        limbs(&mut prefix, "state", state);
+        self.row("block-spec-prefix", prefix.clone());
+        for (i, words) in specs.iter().enumerate() {
+            let item = digest(*words)?;
+            limbs(&mut prefix, "previous", state);
+            state = hash::compress(&state, &item);
+            field(&mut prefix, "index", i as u64 + 1)?;
+            limbs(&mut prefix, "spec", item);
+            limbs(&mut prefix, "state", state);
+            self.row("block-spec-prefix", prefix.clone());
+        }
+        Ok(state)
+    }
+
     fn rules(
         &mut self,
         cert: &Certificate,
@@ -602,6 +622,15 @@ impl Witness {
         let mut spans = BTreeSet::new();
         for rule in &cert.rules {
             if rule.rule == vlean_cert::inductive::interfaces::CLAIM {
+                continue;
+            }
+            if rule.rule == "block-spec-prefix" {
+                // The `block-spec-prefix` AIR proves the whole prefix chain of these specs.
+                let fields = ["u", "params", "count"].map(|key| read_id(rule, key));
+                let Field::Digests(specs) = &rule.fields["specs"] else {
+                    return Err(eyre!("expected ordered block member specifications"));
+                };
+                let _root = self.block_spec_prefix(fields, specs)?;
                 continue;
             }
             if rule.rule == "admission-span" {
@@ -640,6 +669,26 @@ impl Witness {
                 "digest" => field(&mut row, "id", read_id(rule, "e"))?,
                 "ldigest" => field(&mut row, "id", read_id(rule, "l"))?,
                 "ladigest" => field(&mut row, "id", read_id(rule, "us"))?,
+                // A nested public publication row publishes these member slots; each needs its
+                // `family-member-name` row (`publish_family_member` reads `FamilyName`), as the
+                // restored `1c75dc83` `nested-publish-*` rows had.
+                "np-seal-publish-type" | "np-seal-publish-aux" | "np-seal-publish-ctor" => {
+                    let block = read_id(rule, "block");
+                    let slots: &[&str] = match rule.rule.as_str() {
+                        "np-seal-publish-type" => &["c", "rec_slot"],
+                        "np-seal-publish-aux" => &["rec_slot"],
+                        _ => &["ctor"],
+                    };
+                    for key in slots {
+                        let id = read_id(rule, key);
+                        let d = digest(cert.slots.rows[id as usize].node.name)?;
+                        let mut name = valid();
+                        field(&mut name, "block", block)?;
+                        field(&mut name, "member", id)?;
+                        limbs(&mut name, "name", d);
+                        family_names.push((block, hash::to_u32s(&d), name));
+                    }
+                }
                 "adm-family-block" | "adm-family" | "family-ctor" => {
                     let block = read_id(rule, "block");
                     let rank = rule.rank.expect("normalized family rank");
