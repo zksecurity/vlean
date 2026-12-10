@@ -39,6 +39,7 @@ inductive QuotientStep (canonical : Nat → Option ConLeche.Name) (before : Cont
       (ctor : d.part = .ind → canonical d.ctor = some ConLeche.quotMkName)
       (typeChecks : ∃ t, Check before.1 before.2 (template d.eqIndex d.former d.ctor d.part) t)
       -- added: con-leche's Quot.lift installation requires Quot.mk. Its type check alone cannot supply this read.
+      -- rule/quotient.rs:19–29
       (liftCtor : d.part = .lift → canonical d.ctor = some ConLeche.quotMkName ∧
         before.1.kind d.ctor = .quotMkSlot ∧ ∃ q, before.1.constType d.ctor 1 (before.1.slotType d.ctor) q) :
       QuotientStep canonical before d (publishQuotient before d)

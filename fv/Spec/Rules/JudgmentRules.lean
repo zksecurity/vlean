@@ -2,13 +2,18 @@
 A node certifies one row. Its input bus facts must themselves have finite derivations.
 Separating the row from its inputs lets cursor, result and guard rows consume the same
 recursive judgments as the ordinary typing rows. The base constructors follow rule.rs
-and rule/{guard,natural,product,power,shift,string}.rs at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
+and rule/{guard,natural,product,power,shift,string}.rs at 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4.
 The mirror assumes validated slots and ranged arithmetic. Distinct identifiers may
 decode to the same term. Presence flags record actual reads, including the tail lookup
-in defeq-red and defeq-red-ev and the optional reductions in stuck guards. Red-ev exposes the Infer reads of its guard. Mode false accepts either row
+in defeq-red and defeq-red-ev and the optional reductions in stuck guards. The defeq-red-ev
+row exposes the Infer reads of its guard. Mode false accepts either row
 strictness. Shape and Normal permit nonzero lbr. Lists run from prefix to last.
 Finite derivations erase rank bounds but preserve equality of shared providers.
-Batch-imported judgments are outside the transcription. Slot kind .other includes
+Judgments imported by judgment.rs (judgment-import-*) are outside the transcription.
+They exist only in a proof whose exports row sets judgment mode (judgment.rs:133,
+boundary.rs:252–253). Point and quotient admission rows do not exclude that mode, so the
+admission theorem covers such a proof only if every imported fact was itself derived by
+these rules (the import gap in TermAdmission/Challenge.lean). Slot kind .other includes
 IND and the Quot type. The validated successor pin has class 15. Literal lengths
 and operand bounds here are described by natBounded in Environment and the
 canonical literal relations in NatLiteral.

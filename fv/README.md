@@ -57,11 +57,21 @@ the proofs (a theorem's identity binds only its type). The sixth,
 `recursorWitness`, exhibits recursor rules that are read and compute in every
 model.
 
-Gaps to the circuit on main: the nested arm (above); the premises marked
-`-- added:` in `fv/Spec`, which draft
-[PR #66](https://github.com/zksecurity/vlean/pull/66) implements and is not
-merged; and the Lean rules mirror the Rust by inspection at the pinned
-revision, without a differential test. The claim concerns term-level rules,
+Gaps to the circuit: the nested arm (above); imports; and the Lean rules
+mirror the Rust by inspection, without a differential test. `Admitted` starts
+from the empty context and has no import step, while the circuit installs
+imported declarations at rank 0 without re-running any admission premise
+(`crates/vlean-circuit/src/boundary.rs`, `import_opening`) and, in judgment
+mode, provides imported Check, Infer, Red, DefEq and Leq facts with no
+derivation (`judgment.rs`, `judgment-import-*`), which point and quotient
+admission can read. So the theorem covers a proof's history only when every
+imported declaration and judgment was itself derived by these rules in an
+earlier proof and matched to its export by `vlean-link`; that composition is
+neither stated nor proved. The non-nested rules were re-inspected at
+`1c75dc83` by two independent audits per rule group; that is still
+inspection. The premises marked `-- added:` in `fv/Spec`, added to the Rust by
+[PR #66](https://github.com/zksecurity/vlean/pull/66), are enforced by the
+circuit; the Challenge header lists where. The claim concerns term-level rules,
 not circuit execution, hashing or batch verification.
 
 ## Trusted and untrusted

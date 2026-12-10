@@ -1,7 +1,9 @@
 /- The singleton block identities used by reserved family members in Lean 4.36.0.
 The ordered former and constructors determine the roles and ordinals. Recursor
-types, equations, field counts and elimination flags are not identity fields.
-verify.py compares the identity fields against the reference exports. -/
+types, equations, field counts and elimination flags are not fields of this
+identity; the circuit's member address binds them as well
+(rule/inductive.rs:319–335), so its pin is narrower. verify.py compares the
+identity fields against the reference exports. -/
 import ConLeche.Kernel.Basis.Names
 import ConLeche.Kernel.CoreDefs
 

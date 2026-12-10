@@ -35,17 +35,25 @@ Nat, Char and String declarations (Spec/StringCertificate/Accepted.lean).
 fv/verify.py establishes it by compiled evaluation, not by the kernel, so it
 also trusts the Lean compiler and runtime and con-leche's runtime escapes (its
 tests/trust-surface.sh and native/nat_hash.c). If `accepted` were false, the
-three theorems below would say nothing. The gaps to the circuit as it stands
-on main:
+three theorems below would say nothing. The gaps to the circuit as it stands:
 
 * The nested arm of `Admits` states the planned replacement of the circuit's
   nested rule, a public certificate. Rust still runs the private
   compile/check/restore pipeline, so for nested blocks the theorem says nothing
   about the current circuit until the replacement is implemented.
-* The premises marked `-- added:` in Spec are not enforced by the Rust on main
-  (table below). Draft PR #66 implements them and is not merged.
-* The Lean rules mirror the Rust by inspection at the pinned revision, without
-  a differential test.
+* `Admitted` starts from the empty context and has no import step. The
+  circuit installs an imported declaration at rank 0 without re-running any
+  admission premise (crates/vlean-circuit/src/boundary.rs, import_opening: its
+  type, value, inductive, constructor and recursor data and recursor rules).
+  In judgment mode it also provides imported Check, Infer, Red, DefEq and Leq
+  facts at rank 0 with no derivation (judgment.rs, judgment-import-*), and
+  point and quotient admission can read them; family and nested admission and
+  inductive slots require the other mode (rule.rs:38–40, store.rs:546–551).
+  So the theorem covers a proof's history only when every imported
+  declaration and judgment was itself derived by these rules in an earlier
+  proof and matched to that proof's export by vlean-link. That composition is
+  neither stated nor proved here.
+* The Lean rules mirror the Rust by inspection, without a differential test.
 
 The nested arm's premises are in part equations on pure functions of con-leche:
 its class reader, recursor type and rule generators, large-elimination and K
@@ -87,21 +95,34 @@ rules of its translated recursor are read by `iotaEqOf`, its translated
 history has a model, and in every model the recursor applied to a constructor
 evaluates to the corresponding minor.
 
-Admission premise not yet implemented in Rust on main    Rule
-Read canonical Quot.mk                            QuotientStep for Quot.lift
-Authenticate the full standard Quot.sound axiom   Admits.point through Reserved.pointMatches
-Check the stripped annotation is a type           Opens.pi.typed, when changed
-Check opened index domains are types               IndexedFormerOpening.indexDomainSorts
-Separate recursive fields from later domains and indices  RecursiveConstructor.shape (RecursiveSeparation)
+The premises marked `-- added:` in Spec were added to the Rust by pull
+request #66. Where each rule states it, and where the circuit enforces it:
+
+* Read canonical Quot.mk: QuotientStep for Quot.lift; rule/quotient.rs:19–29.
+* Authenticate the full standard Quot.sound axiom: Admits.point through
+  Reserved.pointMatches; the reserved-name address pin in store.rs:513–527,
+  with the address in crates/vlean-hash/src/reserved_pins.rs:220–226.
+* Check the stripped annotation is a type: Opens.pi.typed, when changed;
+  rule.rs:940–942,992–1000.
+* Check opened index domains are types: IndexedFormerOpening.indexDomainSorts;
+  rule.rs:943–950, with index_start set by the former caller,
+  rule/family.rs:537.
+* Separate recursive fields from later domains and indices:
+  RecursiveConstructor.shape (RecursiveSeparation); rule/family.rs:1070–1071
+  and 1112–1201, through LocalsArrayAbsent (rule/separation.rs).
 
 The mutual arm has the same opened-index and recursive-separation premises,
-in MutualFormerOpening.indexDomainSorts and MutualConstructor.separation.
+in MutualFormerOpening.indexDomainSorts and MutualConstructor.separation,
+enforced by the same rows.
 Equation closure is already enforced by the constructor's CloseLam and
-RecursorRuleCheck reads (rule/family.rs:917–928,1095–1101).
+RecursorRuleCheck reads (rule/family.rs:922–933,1103–1109).
 
-The term rules mirror rule.rs, rule/{family,inductive,quotient}.rs and
+The term rules mirror rule.rs, rule/{family,inductive,quotient,separation}.rs and
 store.rs::slot_air in crates/vlean-circuit by inspection at
-e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. The direct and empty paths are the
+1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4. Two independent audits per rule
+group (reduction and level rules, typing, declaration admission) re-inspected
+the non-nested rules at that revision; that is still inspection, not a
+differential test. The direct and empty paths are the
 cases in rule/inductive.rs; its field axiom-set checks are outside the
 term-level abstraction. fv/nested-rule-sources.json pins the Rust nested and
 shared rule sources; a change to them fails fv/verify.py until the proof-side

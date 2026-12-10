@@ -2,7 +2,8 @@
 Structure eta expansion and its field and constructor tests.
 Rust: rule/structure.rs Rule::eta_fields, Rule::structure_constructor, Rule::eta_data,
 Rule::eta_major and Rule::structure_equality; rule.rs Rule::equality("unit").
-Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
+Rule::parameter_pairs is mirrored by ParameterPairs in Judgments.lean.
+Inspected at commit 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4.
 Declaration lookups and recursive judgments are parameters. Fields decode in prefix
 order. Required and optional identifier equalities compare decoded terms: exact
 field comparison allows different identifiers for the same projection.

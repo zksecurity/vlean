@@ -13,7 +13,7 @@ inductive Part where | former | ctor | lift | ind deriving DecidableEq
 namespace TemplateSyntax
 
 -- Mirror of the de Bruijn expressions and positional universes in
--- crates/vlean-hash/src/quotient.rs::build at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
+-- crates/vlean-hash/src/quotient.rs::build at 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4.
 -- The templates use de Bruijn binders and positional universe parameters.
 -- The carrier has parameter 0 and the eliminator's target has parameter 1.
 def boundVar := Expr.bvar

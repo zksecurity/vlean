@@ -1,6 +1,6 @@
 /-
 The recursive constructor case (direct-unary) of the specialized direct
-rule, inspected at e26f0ca3. A recursive field has type C and the
+rule, inspected at 1c75dc83. A recursive field has type C and the
 constructor has type C → C. This path has no parameters or indices.
 
 The nonrecursive constructor forms, ordered cursor shape and independent
@@ -21,7 +21,7 @@ def directRecursiveMinor (major entry : Expr) (j : Nat) : Expr :=
   .pi major (.pi (.app (.bvar (j+1)) (.bvar 0))
     (.app (.bvar (j+2)) (.app entry (.bvar 1))))
 
-/-- rule.rs:353–369. The recursive call applies the same recursor to the
+/-- rule.rs:355–371. The recursive call applies the same recursor to the
 entire prefix and then the field, in binder order. -/
 def directRecursiveBody (major rec : Expr) (n j : Nat) : Expr :=
   let call := apps rec ((List.range (n+2)).reverse.map Expr.bvar)

@@ -8,19 +8,19 @@ The typing, conversion and reduction premises use the core rules in
 Spec.Rules.Judgments, including the premises of the Rust rule change
 (pull request #62). The family-only additions are marked below.
 
-Term rules from rule.rs:909–978 (telescope), rule/family.rs:187–244
+Term rules from rule.rs:911–1000 (telescope), rule/family.rs:187–244
 (field sorts), :362–363,374–384 (recursive and erasable block flags),
-:385–393 (large elimination), :486–543 (former telescope
-and block level), :617–624 (K), :745–803 (recursor shape), and :1033–1102
+:385–393 (large elimination), :486–544 (former telescope
+and block level), :618–625 (K), :746–804 (recursor shape), and :1038–1110
 (minors and equations), and rule/inductive.rs:107–146 (the generic arm of
 recursor_check, used by both paths), inspected at
-e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. The direct rules are in
+1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4. The direct rules are in
 Families/Direct.lean and Families/RecursiveDirect.lean. Recursive
 fields on the family path use Families/Recursive.lean, and those of a
 mutual block use MutualFields in Families/Mutual.lean
-(rule/family.rs:838–899,1033–1257). Families/Mutual.lean handles
+(rule/family.rs:839–901,1038–1300). Families/Mutual.lean handles
 blocks with two or more members: they share parameters, motives and minors
-(rule/family.rs:317–345,484–610,733–803). Nested blocks are outside this
+(rule/family.rs:317–345,484–611,734–804). Nested blocks are outside this
 relation. Every step publishes a public block.
 Fixed slot observations are available throughout every step
 (store.rs:316–350,451–556). The context can carry reserved observations
@@ -29,13 +29,13 @@ when the history assigns those roles. Only the type
 facts are staged. New constructor and recursor data are unavailable
 to the equation checks. Some circuit guards also require ranked
 RecData before reducing through, or treating as stuck, an application
-of the block's recursor (rule.rs:1253, rule/guard.rs:83–88,210,261). The term context
+of the block's recursor (rule.rs:1275, rule/guard.rs:83–88,210,261). The term context
 does not model this additional gate.
 Each former's type is checked before any block type is staged
 (rule/family.rs:21–42,485–488). The model makes every former type available
-to all former openings and constructor checks (rule/family.rs:539–543,915).
+to all former openings and constructor checks (rule/family.rs:540–544,917).
 The constructors' and recursors' staged type facts are strictly after the
-formation cutoff and before publication (rule/family.rs:635–636,915–928
+formation cutoff and before publication (rule/family.rs:636–637,917–933
 and rule/nested/publish.rs:250–258). The recursor type and equation checks
 see all these types. The step then publishes equations. Public members
 carry the publishing rule's rank in the circuit (rule/inductive.rs:296–305).
@@ -64,17 +64,18 @@ It supplies roles after resolving external references in the preceding
 declarations. The caller supplies annotation arities from the same
 history (vlean-hash/src/reserved.rs::binder_annotations). Fresh binders strip wrappers
 at exact arity. Shared parameters reuse the first former's variables
-(rule.rs:936–964). The opening relation counts those parameters and
+(rule.rs:939–976). The opening relation counts those parameters and
 its caller supplies them as the first variables in the result.
 
-Added premises on the family path. The direct paths add none.
-Draft PR #66 implements these premises in Rust and is not merged.
+Added premises on the family path, marked `-- added:` below. The direct paths
+add none. Pull request #66 added them to the Rust; the second column gives
+where the circuit enforces each, at 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4.
 
-| Premise | Circuit change | Why an honest proof satisfies it |
+| Premise | Where the circuit enforces it | Why an honest proof satisfies it |
 | --- | --- | --- |
-| The carried annotation is a type. | In rule.rs::Rule::telescope, when A differs from X, read Check(X, S) and read Red(S, Sort u) if S is not already that sort. Apply the same gate to fresh and shared binders. | The stripped wrapper argument is a type. Shared parameters carry the type from the former's binder. |
-| An opened index domain is a type. | Carry a Boolean former mode and the family's actual parameter count explicitly through OpenTele in rule.rs::Rule::telescope, its circuit callers, refcheck and trace emission. Only the family former caller sets the mode and binds the count to its parameter list length. The first former opening has an empty shared-parameter array, so it cannot supply this count. In former mode, constrain the position comparison in both directions. At positions at or beyond the count, read Check(A, S) and, when needed, Red(S, Sort u), gating the sort lookup as well. | The kernel forms the entire former type, including every domain of its index telescope. |
-| A recursive field is unused by every later walked domain and result index (general recursive and mutual certificates). | Carry earlier recursive positions through FamilyHyps at rule/family.rs:1127–1159. Test the domain entry of each later plain row; argument_domains (actual Pi domains A) and the chosen terminal of each later erased or recursive view; and result_indices. Do not test a view's raw domain or carried variable annotations. Mirror the checks in refcheck ranked/family/fields.rs and trace emission/family/hypotheses.rs. No closed telescope needs to be built. | Existing occurrence checks make walked forms block-free apart from recursive targets, whose indices are block-free. Occurs ignores a proj's structure index (InductiveStructural.lean:34), so this reasoning also uses the absence of the block's IndData and CtorData: projection typing out of the block is unavailable during admission. A well-typed walked term cannot consume a recursive value there. Dependencies the kernel accepts by reducing them away are absent from the walked form; the kernel has no separate U4 guard. |
+| The carried annotation is a type. | rule.rs::Rule::telescope (rule.rs:940–942,992–1000): when A differs from X, the row reads Check(X, S) and, unless S is already Sort u, Red(S, Sort u). Fresh and shared binders take the same gate. | The stripped wrapper argument is a type. Shared parameters carry the type from the former's binder. |
+| An opened index domain is a type. | OpenTele carries one field, index_start: the family's parameter count plus one from the former caller (rule/family.rs:537) and 0 from the constructor and walked-Pi callers (rule/family.rs:884,1234), which disables the check. At positions at or beyond the parameter count, rule.rs:943–950 reads Check(A, S) and, unless S is already Sort u, Red(S, Sort u). Refcheck (ranked.rs) and trace emission carry the same field. | The kernel forms the entire former type, including every domain of its index telescope. |
+| A recursive field is unused by every later walked domain and result index (general recursive and mutual certificates). | FamilyHyps carries the earlier recursive fields (rule/family.rs:1112–1201). Each later row tests, through LocalsArrayAbsent (rule/separation.rs), its plain domain, or for an erased or recursive view its argument_domains and its terminal; the minor tests result_indices (rule/family.rs:1070–1071). A view's raw domain and carried variable annotations are not tested. Refcheck (ranked/family.rs, structural/separation.rs) and trace emission (emission/family/hypotheses.rs) mirror the checks. | Existing occurrence checks make walked forms block-free apart from recursive targets, whose indices are block-free. Occurs ignores a proj's structure index (InductiveStructural.lean:34), so this reasoning also uses the absence of the block's IndData and CtorData: projection typing out of the block is unavailable during admission. A well-typed walked term cannot consume a recursive value there. Dependencies the kernel accepts by reducing them away are absent from the walked form; the kernel has no separate U4 guard. |
 
 Slot ranks, spans, seals, declaration commitments and axiom bookkeeping
 are omitted. So are the requirements that an inductive's name is not
@@ -96,11 +97,11 @@ inductive FamilyStep (roles : Roles) (annotations : Nat → Option Nat) (before 
       (indexNames : (b.entries.map (·.constant.index)).Nodup)
       -- Public names are unique in the slot table (store.rs::public_slot_names).
       (declNames : (b.entries.map (·.constant.name)).Nodup)
-      -- rule/family.rs:638–644
+      -- rule/family.rs:639–645
       (recName : m.recursor.name = .str m.former.name "rec")
       -- declaration_expr checks closed types and their universe arity (store.rs:123–127,476).
       (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
-      -- Already enforced by CloseLam and RecursorRuleCheck (rule/family.rs:917–928,1095–1101).
+      -- Already enforced by CloseLam and RecursorRuleCheck (rule/family.rs:922–933,1103–1109).
       -- LInstS reads the recursor's universe array (rule/inductive.rs:124–135).
       (bodies : ∀ c ∈ m.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs) :
       FamilyStep roles annotations before b (published roles before b)
@@ -112,11 +113,11 @@ inductive FamilyStep (roles : Roles) (annotations : Nat → Option Nat) (before 
       (indexNames : (b.entries.map (·.constant.index)).Nodup)
       -- Public names are unique in the slot table (store.rs::public_slot_names).
       (declNames : (b.entries.map (·.constant.name)).Nodup)
-      -- rule/family.rs:638–644
+      -- rule/family.rs:639–645
       (recName : m.recursor.name = .str m.former.name "rec")
       -- declaration_expr checks closed types and their universe arity (store.rs:123–127,476).
       (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
-      -- Already enforced by CloseLam and RecursorRuleCheck (rule/family.rs:917–928,1095–1101).
+      -- Already enforced by CloseLam and RecursorRuleCheck (rule/family.rs:922–933,1103–1109).
       -- LInstS reads the recursor's universe array (rule/inductive.rs:124–135).
       (bodies : ∀ c ∈ m.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs) :
       FamilyStep roles annotations before b (published roles before b)
@@ -128,11 +129,11 @@ inductive FamilyStep (roles : Roles) (annotations : Nat → Option Nat) (before 
       (indexNames : (b.entries.map (·.constant.index)).Nodup)
       -- Public names are unique in the slot table (store.rs::public_slot_names).
       (declNames : (b.entries.map (·.constant.name)).Nodup)
-      -- rule/family.rs:638–644, once per member.
+      -- rule/family.rs:639–645, once per member.
       (recNames : ∀ m ∈ b.members, m.recursor.name = .str m.former.name "rec")
       -- declaration_expr checks closed types and their universe arity (store.rs:123–127,476).
       (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
-      -- Already enforced by CloseLam and RecursorRuleCheck (rule/family.rs:917–928,1095–1101).
+      -- Already enforced by CloseLam and RecursorRuleCheck (rule/family.rs:922–933,1103–1109).
       -- LInstS reads the recursor's universe array (rule/inductive.rs:124–135).
       (bodies : ∀ m ∈ b.members, ∀ c ∈ m.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs) :
       FamilyStep roles annotations before b (published roles before b)

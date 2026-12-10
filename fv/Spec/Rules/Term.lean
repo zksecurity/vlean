@@ -3,10 +3,14 @@ Expression, level and array payloads and their store attributes.
 Rust: store.rs expression_air, composite, level_air, array_air, slot_air and
 nat_primitive_class; literal.rs literal_hash, literal_chunk and digits;
 crates/vlean-cert/src/lib.rs ExprNode, LevelNode and ArrayNode.
-Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
+Inspected at commit 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4.
 Assume validated store rows and range-checked indices. Distinct identifiers can
 decode to the same payload. Slot indices retain their identity. Natural literals
-decode from canonical 24-bit limbs and strings from Unicode scalars. A term alone
+decode from canonical 24-bit limbs and strings from Unicode scalars. The store does
+not force a NAT row to have a literal-hash row (its LiteralCommit is a free provide,
+store.rs:220–226); every value read goes through LiteralValid or NatDigit, which exist
+only for a row with one, and this abstraction decodes a row without one as any
+canonical literal with its limb count. A term alone
 does not certify store membership, projection ownership or annotation scope.
 This file supplies the level and term types for the rules and their soundness.
 It defines no catalog judgment.

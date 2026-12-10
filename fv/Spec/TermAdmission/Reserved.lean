@@ -28,6 +28,7 @@ def protectedNames : List ConLeche.Name :=
      root "outParam", root "semiOutParam", ConLeche.quotName, ConLeche.quotMkName,
      ConLeche.quotLiftName, ConLeche.quotIndName,
      -- added: the public model reader interprets this name only at its quotient pin.
+     -- Rust pins its address (store.rs:513–527, vlean-hash/src/reserved_pins.rs:220–226).
      ConLeche.quotSoundName]
 
 /-- The wrapper identity selects the arity in reserved.rs::binder_annotations.
@@ -96,7 +97,10 @@ def pointMatches (h : History) (d : Point) : Bool :=
 universe and parameter counts, ordered formers, and each former's ordered
 constructors. Former and constructor records supply their names and terms.
 A member's position selects its role and ordinals. Admission checks the
-recursor type and its equations separately. -/
+recursor type and its equations separately. The circuit's address of a public
+member also binds the block's interfaces, including recursor types, equations,
+field counts and elimination flags (rule/inductive.rs:319–335,
+vlean-hash/src/inductive.rs:35–38); this identity does not. -/
 def blockMatches (h : History) (b : Block) : Bool := Id.run do
   let [m] := b.members | return false
   let some id := (familyRecord m.former.name).orElse (fun _ => generatedFamilies.lookup m.former.name)

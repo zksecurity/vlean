@@ -2,7 +2,7 @@
 Structural judgments over terms and ordered lists for inductive families.
 PiTail exposes a telescope one binder at a time. ClosePi and CloseLam take
 the abstraction relation for the opened body. Rust paths in the comments
-are relative to crates/vlean-circuit/src, inspected at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. This
+are relative to crates/vlean-circuit/src, inspected at 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4. This
 correspondence is checked by inspection. There is no differential CI check.
 LamPrefix shares the domain because the Pi and lambda decomposition reads
 the same domain operand.

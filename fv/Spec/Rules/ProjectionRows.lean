@@ -3,7 +3,7 @@ Projection declarations, cursor and result rules.
 Rust: rule/projection.rs Rule::projection_cursor, Rule::projection_result,
 Rule::projection_type and Rule::projection_reduction; rule/string.rs Rule::string_major;
 rule.rs Rule::typing and Rule::reduction.
-Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
+Inspected at commit 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4.
 Assume validated rows, ranged arithmetic and prefix-ordered argument lists.
 Declaration and recursive buses are inputs. Provider equality preserves a required
 shared rank. Optional reads allow equality after decoding distinct identifiers.

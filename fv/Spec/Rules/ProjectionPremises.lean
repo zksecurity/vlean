@@ -1,5 +1,5 @@
 /- Rules and guards for projection reduction and typing. These mirror
-rule/projection.rs in the core rule set of Rust PR #62. -/
+rule/projection.rs at commit 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4. -/
 import Spec.Rules.ProjectionRows
 import Spec.Rules.InductiveStructural
 

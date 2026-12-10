@@ -1,7 +1,7 @@
 /- Ordinary admission compares the type and, when present, the body in the
 preceding context. Only a transparent definition publishes its body.
 The adm-axiom, adm-def, adm-thm and adm-opaque cases mirror the term
-premises of Rule::admission in rule.rs at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. -/
+premises of Rule::admission in rule.rs at 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4. -/
 import Spec.Rules.Families
 import Spec.Rules.ReservedNames
 

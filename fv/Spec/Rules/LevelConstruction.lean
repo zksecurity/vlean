@@ -1,10 +1,10 @@
 /-
-Array lookup, consecutive universe parameters, offsets, strict order, simplifying
+Array lookup, offsets, strict order, simplifying
 max/imax and plain and simplifying universe substitution on levels and arrays.
 Rust: rule.rs Rule::structural; rule/order.rs Rule::level_order; rule/simplify.rs
 Rule::level_simplification, Rule::simplifying_max and Rule::simplifying_imax;
 air.rs max_by (selects the left operand on ties).
-Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
+Inspected at commit 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4.
 Assume validated rows and ranged arithmetic. Lists are in prefix-to-last order;
 lookups recurse over array prefixes or level children. These rows are unranked.
 All rows of the listed judgments are present. Expression substitution is in Substitution.

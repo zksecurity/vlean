@@ -1,7 +1,7 @@
 /-
 The empty and nonrecursive direct family certificates, from
 rule/inductive.rs:11–46,62–66,69–146,149–227,229–261,348–686 at
-e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. Unlike the public family rule,
+1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4. Unlike the public family rule,
 these rules read a literal sort and a fixed, unindexed recursor shape.
 They do not ask for a typing judgment on the former or constructor type.
 The one-field rule checks the unshifted domain before staging any
