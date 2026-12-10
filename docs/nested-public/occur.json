@@ -515,6 +515,76 @@
       "premises": []
     },
     {
+      "rule": "np-occur-wsc-fvar",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-app",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-lam",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-pi",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-let",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-proj",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-leaf",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
       "rule": "np-occur-neq-bvar",
       "fields": {
         "x": "expression",

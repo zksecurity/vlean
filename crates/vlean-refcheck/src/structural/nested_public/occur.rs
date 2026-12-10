@@ -51,6 +51,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             NpFact::NpBOcc(n("e"), n("i"), bit)
         }
         "depth" => NpFact::NpDepth(n("e"), if case == "leaf" { 1 } else { n("n") }),
+        "wsc" => NpFact::NpWsc(n("e"), n("d")),
         "neq" => NpFact::NpNeq(n("x"), n("y")),
         _ => return None,
     })
@@ -70,6 +71,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "pdo" => pdo(s, row, case, stores),
         "bocc" => bocc(s, row, case, stores),
         "depth" => depth(s, row, case, stores),
+        "wsc" => wsc(s, row, case, stores),
         "neq" => neq(s, row, case, stores),
         _ => unsupported(),
     }
@@ -308,6 +310,33 @@ fn depth(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) ->
                 deepest = deepest.max(d);
             }
             shape(n("n") == deepest + 1)
+        }
+    }
+}
+
+/// `NpWsc`: con-leche `WScoped d e` (`Verify/Shift.lean:93`).
+fn wsc(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
+    let d = n("d");
+    let node = &stores.expressions.get(n("e"))?.node;
+    match *node {
+        ExprNode::Fvar { level, ty } if case == "fvar" => {
+            require(level < d, "np-occur-wsc-fvar: the variable is out of scope")?;
+            s.np(NpFact::NpWsc(ty, level))
+        }
+        ExprNode::Bvar { .. }
+        | ExprNode::Sort { .. }
+        | ExprNode::Const { .. }
+        | ExprNode::Nat { .. }
+        | ExprNode::Str { .. } => shape(case == "leaf"),
+        ExprNode::Fvar { .. } => shape(false),
+        _ => {
+            shape(case_of(node) == case)?;
+            for child in children(node).expect("a compound node") {
+                s.np(NpFact::NpWsc(child, d))?;
+            }
+            Ok(())
         }
     }
 }

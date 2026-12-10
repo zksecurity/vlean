@@ -47,6 +47,13 @@ that the two agree.
 | `np-occur-depth-let` | E: `e`; N: `n, n0, n1, n2` | `NpDepth(e)=n` | — |
 | `np-occur-depth-proj` | E: `e`; N: `n, n0` | `NpDepth(e)=n` | — |
 | `np-occur-depth-leaf` | E: `e` | `NpDepth(e)=1` | — |
+| `np-occur-wsc-fvar` | E: `e`; N: `d` | `NpWsc(e,d)` | — |
+| `np-occur-wsc-app` | E: `e`; N: `d` | `NpWsc(e,d)` | — |
+| `np-occur-wsc-lam` | E: `e`; N: `d` | `NpWsc(e,d)` | — |
+| `np-occur-wsc-pi` | E: `e`; N: `d` | `NpWsc(e,d)` | — |
+| `np-occur-wsc-let` | E: `e`; N: `d` | `NpWsc(e,d)` | — |
+| `np-occur-wsc-proj` | E: `e`; N: `d` | `NpWsc(e,d)` | — |
+| `np-occur-wsc-leaf` | E: `e`; N: `d` | `NpWsc(e,d)` | — |
 | `np-occur-neq-bvar` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-level` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-type` | E: `x, y` | `NpNeq(x,y)` | — |

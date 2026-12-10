@@ -54,6 +54,13 @@ pub(super) const COVERED: &[&str] = &[
     "np-occur-depth-let",
     "np-occur-depth-proj",
     "np-occur-depth-leaf",
+    "np-occur-wsc-fvar",
+    "np-occur-wsc-app",
+    "np-occur-wsc-lam",
+    "np-occur-wsc-pi",
+    "np-occur-wsc-let",
+    "np-occur-wsc-proj",
+    "np-occur-wsc-leaf",
     "np-occur-neq-bvar",
     "np-occur-neq-fvar-level",
     "np-occur-neq-fvar-type",
@@ -2385,5 +2392,174 @@ fn depth_agrees_with_conleche() {
         6,
         "every case of Expr.depth is reached: {used:?}"
     );
+    rows.accept(&m);
+}
+
+// `NpWsc`: con-leche `WScoped d e`.
+
+/// Add the rows of the structural derivation of `NpWsc(e, d)`, also where a variable is out of
+/// scope (its `fvar` row then fails); return whether `e` is well scoped.
+fn wsc(rows: &mut Rows, used: &mut BTreeSet<&'static str>, e: u64, d: u64) -> bool {
+    let node = rows.expr(e).node.clone();
+    let (case, ok) = match node {
+        ExprNode::Fvar { level, ty } => {
+            let annotation = wsc(rows, used, ty, level);
+            ("fvar", level < d && annotation)
+        }
+        ExprNode::App { .. }
+        | ExprNode::Lam { .. }
+        | ExprNode::Pi { .. }
+        | ExprNode::Let { .. }
+        | ExprNode::Proj { .. } => {
+            let mut ok = true;
+            for child in occ_children(&node) {
+                ok &= wsc(rows, used, child, d);
+            }
+            let case = match node {
+                ExprNode::App { .. } => "app",
+                ExprNode::Lam { .. } => "lam",
+                ExprNode::Pi { .. } => "pi",
+                ExprNode::Let { .. } => "let",
+                _ => "proj",
+            };
+            (case, ok)
+        }
+        _ => ("leaf", true),
+    };
+    used.insert(case);
+    rows.row(&format!("np-occur-wsc-{case}"), &[("e", e), ("d", d)]);
+    ok
+}
+
+/// Accept `NpWsc(e, 2)` for `e` built by `build`, which must use `case`; then refuse the same
+/// derivation at `d = 0`, where the term's `fvar 1` is out of scope.
+fn wsc_case(case: &str, build: fn(&mut Rows, u64) -> u64) {
+    let m = Mutations::new();
+    let (mut rows, [nat, _]) = with_inductives();
+    let e = build(&mut rows, nat);
+    let mut used = BTreeSet::new();
+    assert!(wsc(&mut rows, &mut used, e, 2));
+    assert!(used.contains(case), "{case}: {used:?}");
+    rows.accept(&m);
+    let (mut rows, [nat, _]) = with_inductives();
+    let e = build(&mut rows, nat);
+    assert!(!wsc(&mut rows, &mut BTreeSet::new(), e, 0));
+    rows.reject(
+        &m,
+        "out of scope",
+        Expect::Bus(Bus::Range12),
+        &format!("{case} at 0"),
+    );
+}
+
+#[test]
+fn wsc_fvar() {
+    wsc_case("fvar", |rows, _| rows_fvar(rows, 1));
+    // Rejected: the annotation is scoped at `d` only, not at the variable's index.
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let ty = rows_fvar(&mut rows, 0);
+    let e = rows.fvar(1, ty);
+    wsc(&mut rows, &mut BTreeSet::new(), ty, 2);
+    rows.row("np-occur-wsc-fvar", &[("e", e), ("d", 2)]);
+    rows.reject(&m, MISSING, Expect::Bus(Bus::NpWsc), "annotation at d");
+}
+
+#[test]
+fn wsc_app() {
+    wsc_case("app", |rows, _| {
+        let (f, a) = (rows.bvar(0), rows_fvar(rows, 1));
+        rows.app(f, a)
+    });
+}
+
+#[test]
+fn wsc_lam() {
+    wsc_case("lam", |rows, _| {
+        let (t, b) = (rows_fvar(rows, 1), rows.bvar(0));
+        rows.lam(t, b)
+    });
+}
+
+#[test]
+fn wsc_pi() {
+    wsc_case("pi", |rows, _| {
+        let (t, b) = (rows.bvar(0), rows_fvar(rows, 1));
+        rows.pi(t, b)
+    });
+}
+
+#[test]
+fn wsc_let() {
+    wsc_case("let", |rows, _| {
+        let (t, b) = (rows.bvar(0), rows_fvar(rows, 1));
+        rows.let_(t, b, t)
+    });
+}
+
+#[test]
+fn wsc_proj() {
+    wsc_case("proj", |rows, nat| {
+        let t = rows_fvar(rows, 1);
+        rows.proj(nat, 0, t)
+    });
+}
+
+#[test]
+fn wsc_leaf() {
+    let m = Mutations::new();
+    let (mut rows, [nat, _]) = with_inductives();
+    let mut used = BTreeSet::new();
+    for e in [
+        rows.bvar(3),
+        rows.sort_zero(),
+        rows_const(&mut rows, nat),
+        rows.nat(2),
+        string(&mut rows, "x"),
+    ] {
+        assert!(wsc(&mut rows, &mut used, e, 0));
+    }
+    rows.accept(&m);
+    // Rejected: `leaf` on a variable.
+    let mut rows = Rows::new();
+    let e = rows_fvar(&mut rows, 1);
+    rows.row("np-occur-wsc-leaf", &[("e", e), ("d", 0)]);
+    let air = air_of(&m, "np-occur-wsc-leaf");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "leaf on an fvar");
+}
+
+/// On generated terms and depths, `NpWsc(e, d)` is derivable exactly when con-leche's
+/// `wscopedB d e` (the `Bool` form of `WScoped`) holds: the true cases are accepted together,
+/// and each false case's structural derivation is refused at its out-of-scope variable.
+#[test]
+fn wsc_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let gen = Slots(slots);
+    let mut seed = 59;
+    let mut used = BTreeSet::new();
+    let mut hits = [0; 2];
+    for case in 0..48 {
+        let d = (case % 4) as u64;
+        let e = term(&mut seed, &gen, 3);
+        let expected = cl::wscoped_b(d, &e);
+        hits[usize::from(expected)] += 1;
+        if expected {
+            let id = store(&mut rows, &e);
+            assert!(wsc(&mut rows, &mut used, id, d), "case {case}: {e:?}");
+        } else {
+            let (mut bad, _) = with_inductives();
+            let id = store(&mut bad, &e);
+            assert!(!wsc(&mut bad, &mut used, id, d), "case {case}: {e:?}");
+            bad.reject(
+                &m,
+                "out of scope",
+                Expect::Bus(Bus::Range12),
+                &format!("case {case}"),
+            );
+        }
+    }
+    assert_eq!(used.len(), 7, "every case of WScoped is reached: {used:?}");
+    assert!(hits[0] > 8 && hits[1] > 8, "{hits:?}");
     rows.accept(&m);
 }

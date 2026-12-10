@@ -49,6 +49,13 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-occur-depth-let" => depth_children(r, LET),
         "np-occur-depth-proj" => depth_children(r, PROJ),
         "np-occur-depth-leaf" => depth_leaf(r),
+        "np-occur-wsc-fvar" => wsc_fvar(r),
+        "np-occur-wsc-app" => wsc_children(r, APP),
+        "np-occur-wsc-lam" => wsc_children(r, LAM),
+        "np-occur-wsc-pi" => wsc_children(r, PI),
+        "np-occur-wsc-let" => wsc_children(r, LET),
+        "np-occur-wsc-proj" => wsc_children(r, PROJ),
+        "np-occur-wsc-leaf" => wsc_leaf(r),
         "np-occur-neq-bvar" => neq_bvar(r),
         "np-occur-neq-fvar-level" => neq_fvar_level(r),
         "np-occur-neq-fvar-type" => neq_fvar_type(r),
@@ -402,6 +409,40 @@ fn depth_leaf(r: &mut Rule<'_>) {
         r.eq(is, c(0));
     }
     r.give_fact(np_depth(e, c(1)));
+}
+
+// `NpWsc`: con-leche `WScoped d e` (`Verify/Shift.lean:93`).
+
+/// `| d, .fvar idx ty => idx < d ∧ WScoped idx ty`.
+fn wsc_fvar(r: &mut Rule<'_>) {
+    let (e, d) = (r.n("e"), r.n("d"));
+    let [i, ty, _] = r.ex(e.clone(), FVAR, &[]).fields;
+    r.lt(i.clone(), d.clone());
+    r.need_fact(np_wsc(ty, i));
+    r.give_fact(np_wsc(e, d));
+}
+
+/// `| d, .app f a => WScoped d f ∧ WScoped d a`, `| d, .lam ty body | d, .forallE ty body =>
+/// WScoped d ty ∧ WScoped d body` (one rule per alternative), `| d, .letE ty val body => … ∧ … ∧
+/// …` and `| d, .proj _ _ e => WScoped d e`.
+fn wsc_children(r: &mut Rule<'_>, kind: u32) {
+    let (e, d) = (r.n("e"), r.n("d"));
+    let node = r.ex(e.clone(), kind, &[]);
+    for child in children(kind, node.fields) {
+        r.need_fact(np_wsc(child, d.clone()));
+    }
+    r.give_fact(np_wsc(e, d));
+}
+
+/// `| _, .bvar _ | _, .sort _ | _, .const .. | _, .lit _ => True`.
+fn wsc_leaf(r: &mut Rule<'_>) {
+    let (e, d) = (r.n("e"), r.n("d"));
+    let kind = expression(&mut r.s, &r.g, e.clone()).kind;
+    for other in [FVAR, APP, LAM, PI, LET, PROJ] {
+        let is = r.s.is_zero(&r.g, kind.clone() - c(other));
+        r.eq(is, c(0));
+    }
+    r.give_fact(np_wsc(e, d));
 }
 
 /// The length of the expression array `a`.
