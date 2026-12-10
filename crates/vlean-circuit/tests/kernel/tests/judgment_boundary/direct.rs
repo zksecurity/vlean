@@ -360,52 +360,6 @@ fn judgment_boundary_unsealed_family_stage_has_a_missing_completion_lookup() {
 }
 
 #[test]
-fn nested_constructor_suffixes_keep_generated_types_distinct() {
-    use p3_field::PrimeField32;
-    let circuit = KernelCircuit::new();
-    let (_, vk) = circuit.keygen(&engine());
-    for tail in [false, true] {
-        let spec = vlean_circuit::names::component(tail, true);
-        let dag = program(&circuit, &vk, &spec);
-        for (suffix, plain, allowed) in [
-            ("Bar_2", false, false),
-            ("Bar_2", true, false),
-            ("Bar2", true, true),
-            ("Bar_x", false, true),
-        ] {
-            let mut input = inputs(&[
-                ("valid", 1),
-                ("depth", 1),
-                ("remaining", suffix.len() as u32),
-                ("no-underscore", u32::from(plain)),
-            ]);
-            for (i, b) in suffix.bytes().enumerate() {
-                input.insert(format!("word{i}"), F::from_u8(b));
-            }
-            let row = row(&spec, &input, &Records::default());
-            let values = eval_all(&dag.constraints.nodes, &row, &row, &[], false, false);
-            let equations = dag
-                .constraints
-                .constraint_idx
-                .iter()
-                .all(|&i| values[i] == F::ZERO);
-            let low = failed_lookups(dag, &values, Bus::Range, |m| {
-                m[0].as_canonical_u32() <= u16::MAX.into()
-            });
-            let high = failed_lookups(dag, &values, Bus::Range12, |m| {
-                m[0].as_canonical_u32() < 1 << 12
-            });
-            assert_eq!(
-                equations && low.is_empty() && high.is_empty(),
-                allowed,
-                "{} {suffix} plain={plain}",
-                spec.name
-            );
-        }
-    }
-}
-
-#[test]
 fn anonymous_slot_openings_require_the_anonymous_digest_and_an_allowed_kind() {
     use vlean_circuit::store::{slot_air, AXIOM, IND};
     let circuit = KernelCircuit::new();
@@ -437,7 +391,7 @@ fn anonymous_slot_openings_require_the_anonymous_digest_and_an_allowed_kind() {
 fn name_components_bind_macro_scopes_to_the_last_string() {
     let circuit = KernelCircuit::new();
     let (_, vk) = circuit.keygen(&engine());
-    let spec = vlean_circuit::names::component(false, false);
+    let spec = vlean_circuit::names::component(false);
     let dag = program(&circuit, &vk, &spec);
     for (numeric, words, parent_scoped, expected) in [
         (false, b"_hyg".as_slice(), false, true),

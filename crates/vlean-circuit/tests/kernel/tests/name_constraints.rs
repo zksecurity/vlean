@@ -58,10 +58,7 @@ fn public_slot_kind_pairs_meet_the_name_order() {
                 "computedValue",
             ],
         ),
-        (
-            NESTED,
-            &["Rose", "Rose.rec_1", "Rose.isBare", "Rose.node_nil_isBare"],
-        ),
+        (NESTED, &["Rose.isBare", "Rose.node_nil_isBare"]),
         (NESTED, &["Rose.node_nil_isBare"]),
         (
             QUOTIENT,
@@ -108,7 +105,8 @@ fn public_slot_kind_pairs_meet_the_name_order() {
             }
         }
     }
-    assert!(covered.len() >= 199, "lost kind-pair coverage");
+    // Seven pairs occurred only next to an admitted nested block, which is no longer admitted.
+    assert!(covered.len() >= 192, "lost kind-pair coverage");
     let kinds: BTreeSet<_> = covered.keys().map(|(a, _)| a.clone()).collect();
     eprintln!("classes: {kinds:?}");
     eprintln!(
@@ -345,32 +343,6 @@ fn standalone_private_family_requires_nested_admission() {
     }
 }
 
-/// Names K gives the private auxiliary family of a nested block.
-#[test]
-fn private_auxiliary_names_can_overlap_public_names() {
-    let m = Mutations::new();
-    let cert = emit(NESTED, &["Rose", "Rose.rec_1", "Rose.isBare"]);
-    m.honest(&cert);
-    // A public definition takes the name of a private auxiliary slot.
-    let private = cert
-        .slots
-        .rows
-        .iter()
-        .position(|r| r.node.role.is_private())
-        .unwrap();
-    let public = cert
-        .slots
-        .rows
-        .iter()
-        .position(|r| {
-            r.node.kind == SlotKind::Definition && matches!(r.node.role, SlotRole::Admitted { .. })
-        })
-        .unwrap();
-    let mutated = rename(&cert, private, public);
-    vlean_refcheck::check(&mutated).unwrap();
-    m.honest(&mutated);
-}
-
 /// A public declaration cannot refer to a block the prover marked private.
 #[test]
 fn public_declaration_cannot_use_a_private_block() {
@@ -419,7 +391,7 @@ fn public_declaration_cannot_use_a_private_block() {
 fn name_air_cost_and_bus_inventory() {
     let circuit = KernelCircuit::new();
     let (_, vk) = circuit.keygen(&engine());
-    assert_eq!(vk.inner.per_air.len(), 253);
+    assert_eq!(vk.inner.per_air.len(), 238);
     eprintln!("K verifying key AIRs: {}", vk.inner.per_air.len());
     let mut total = (0, 0, 0);
     for (i, air) in vk.inner.per_air.iter().enumerate() {
@@ -558,10 +530,7 @@ fn reserved_pin_applies_to_every_exercised_slot_class() {
             INDUCTIVES,
             &["BranchPair", "BranchPair.node", "BranchPair.rec"],
         ),
-        (
-            NESTED,
-            &["Rose", "Rose.rec_1", "Rose.isBare", "Rose.node_nil_isBare"],
-        ),
+        (NESTED, &["Rose.isBare", "Rose.node_nil_isBare"]),
         (NESTED, &["Rose.node_nil_isBare"]),
         (
             QUOTIENT,
@@ -600,7 +569,9 @@ fn reserved_pin_applies_to_every_exercised_slot_class() {
             assert!(airs.contains("slot-store"), "{class:?}");
         }
     }
-    assert!(seen.len() >= 23, "lost slot-class coverage: {seen:?}");
+    // The private inductive, constructor and recursor classes came from the private families of
+    // nested blocks, which are no longer admitted.
+    assert!(seen.len() >= 20, "lost slot-class coverage: {seen:?}");
 }
 
 #[test]

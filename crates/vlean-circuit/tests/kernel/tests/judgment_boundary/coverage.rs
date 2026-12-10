@@ -11,12 +11,7 @@ fn boundary_air(name: &str) -> bool {
         || name.starts_with("judgment-")
         || matches!(
             name,
-            "imports"
-                | "exports"
-                | "export-leaf"
-                | "slot-store"
-                | "group-admission"
-                | "group-nested-seal"
+            "imports" | "exports" | "export-leaf" | "slot-store" | "group-admission"
         )
 }
 

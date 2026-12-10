@@ -11,13 +11,6 @@ use openvm_stark_backend::{keygen::types::MultiStarkVerifyingKey, StarkEngine};
 use vlean_circuit::KernelCircuit;
 use vlean_circuit::{Engine, SC};
 
-const NESTED: &str = include_str!("../../../../../tests/lean/NestedAdmission.ndjson");
-
-/// Rule families of the simplifying instantiation and the array lookups and level order it uses.
-const FAMILIES: &[&str] = &[
-    "linsts", "linstls", "linstas", "loffset", "lmax", "limax", "lget", "llt",
-];
-
 struct Checker {
     circuit: KernelCircuit,
     engine: Engine,
@@ -67,85 +60,6 @@ fn base() -> Certificate {
     emit(super::PHASE, &["baseP"])
 }
 
-/// Copy the level and level-array stores of `source` into `target` after its own entries, and
-/// the rows of the level-side simplification relations of `source` with their identifiers
-/// moved accordingly. The expression-side rows (`linsts-*`) are left out because they refer to
-/// slots, which are only meaningful with their admissions.
-fn transplant_levels(target: &mut Certificate, source: &Certificate) {
-    use vlean_cert::{schema::FieldType, ArrayNode};
-    let (levels, arrays) = (
-        target.stores.levels.rows.len() as u64,
-        target.stores.level_arrays.rows.len() as u64,
-    );
-    for store in [
-        &target.stores.levels.providers,
-        &source.stores.levels.providers,
-    ] {
-        assert_eq!(*store, 1);
-    }
-    for store in [
-        &target.stores.level_arrays.providers,
-        &source.stores.level_arrays.providers,
-    ] {
-        assert_eq!(*store, 1);
-    }
-    for row in &source.stores.levels.rows {
-        let node = match row.node.node.clone() {
-            LevelNode::Succ { level } => LevelNode::Succ {
-                level: level + levels,
-            },
-            LevelNode::Max { left, right } => LevelNode::Max {
-                left: left + levels,
-                right: right + levels,
-            },
-            LevelNode::Imax { left, right } => LevelNode::Imax {
-                left: left + levels,
-                right: right + levels,
-            },
-            node => node,
-        };
-        target.stores.levels.rows.push(Row {
-            seq: row.seq + levels,
-            tag: 0,
-            node: Level { node, ..row.node },
-        });
-    }
-    for row in &source.stores.level_arrays.rows {
-        let mut node = row.node.clone();
-        if let ArrayNode::Snoc { prefix, entry } = node.node {
-            node.node = ArrayNode::Snoc {
-                prefix: prefix + arrays,
-                entry: entry + levels,
-            };
-        }
-        target.stores.level_arrays.rows.push(Row {
-            seq: row.seq + arrays,
-            tag: 0,
-            node,
-        });
-    }
-    let catalog = vlean_cert::schema::catalog();
-    for row in &source.rules {
-        let family = row.rule.split_once('-').map_or("", |(family, _)| family);
-        if !FAMILIES.contains(&family) || family == "linsts" {
-            continue;
-        }
-        let mut row = row.clone();
-        for (name, kind) in &catalog.rule(&row.rule).unwrap().fields {
-            let shift = match kind {
-                FieldType::Level => levels,
-                FieldType::LevelArray => arrays,
-                _ => continue,
-            };
-            let Field::Integer(id) = row.fields[name] else {
-                unreachable!()
-            };
-            row.fields.insert(name.clone(), Field::Integer(id + shift));
-        }
-        target.rules.push(row);
-    }
-}
-
 fn push_level(cert: &mut Certificate, node: LevelNode) -> u64 {
     let levels = &mut cert.stores.levels;
     assert_eq!(levels.providers, 1);
@@ -170,66 +84,6 @@ fn push_level(cert: &mut Certificate, node: LevelNode) -> u64 {
         node: Level { node, lpb },
     });
     seq
-}
-
-#[test]
-fn honest_nested_specializations_simplify_universes_in_the_airs() {
-    let names = [
-        "TwoParameters",
-        "NestedAxiom",
-        "LevelZero",
-        "LevelSame",
-        "LevelUnit",
-        "LevelAbsorb",
-        "LevelOffset",
-        "LevelZeroMax",
-        "LevelZeroRight",
-    ];
-    let mut cert = base();
-    transplant_levels(&mut cert, &emit(NESTED, &names));
-    let cases: std::collections::BTreeSet<_> = cert
-        .rules
-        .iter()
-        .map(|row| row.rule.as_str())
-        .filter(|rule| rule.starts_with("lmax-") || rule.starts_with("limax-"))
-        .collect();
-    // Every branch of `mk_max` and `mk_imax`: the typing premises of the restored members reach
-    // the `mk_imax` branches that specialization does not.
-    assert_eq!(cases.len(), 14, "{cases:?}");
-    let checker = Checker::new();
-    checker.accept(&cert);
-
-    // Each honest simplification, with its conclusion changed to the other argument.
-    for case in [
-        "lmax-absorb-l",
-        "lmax-absorb-r",
-        "lmax-offset",
-        "lmax-explicit",
-    ] {
-        let mut bad = cert.clone();
-        let row = bad
-            .rules
-            .iter_mut()
-            .find(|row| row.rule == case && row.fields["a"] != row.fields["b"])
-            .unwrap();
-        let swapped = match case {
-            "lmax-absorb-l" => "lmax-absorb-r",
-            "lmax-absorb-r" => "lmax-absorb-l",
-            _ => "",
-        };
-        if swapped.is_empty() {
-            let [a, b, out] = ["a", "b", "out"].map(|key| row.fields[key].clone());
-            row.fields
-                .insert("out".into(), if out == a { b } else { a });
-            checker.reject(&bad, "maximum of offsets must be the larger offset");
-        } else {
-            row.rule = swapped.into();
-            checker.reject(
-                &bad,
-                "absorbed argument is not a child of the other maximum",
-            );
-        }
-    }
 }
 
 #[test]
