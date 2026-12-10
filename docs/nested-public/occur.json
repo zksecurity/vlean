@@ -289,6 +289,47 @@
       "premises": []
     },
     {
+      "rule": "np-occur-pdo-zero",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPiDomsOcc(e,names,lo,hi,0)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-pdo-pi",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "n": "natural",
+        "b0": "natural",
+        "b1": "natural",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPiDomsOcc(e,names,lo,hi,n)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-pdo-short",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "n": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPiDomsOcc(e,names,lo,hi,n)=0",
+      "premises": []
+    },
+    {
       "rule": "np-occur-neq-bvar",
       "fields": {
         "x": "expression",

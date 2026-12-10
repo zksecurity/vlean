@@ -35,6 +35,9 @@ pub(super) const COVERED: &[&str] = &[
     "np-occur-ment-leaf",
     "np-occur-pdm-pi",
     "np-occur-pdm-other",
+    "np-occur-pdo-zero",
+    "np-occur-pdo-pi",
+    "np-occur-pdo-short",
     "np-occur-neq-bvar",
     "np-occur-neq-fvar-level",
     "np-occur-neq-fvar-type",
@@ -1797,6 +1800,153 @@ fn pdm_agrees_with_conleche() {
         let id = store(&mut rows, &e);
         let mut ment = Ment::new(&mut rows, names);
         let bit = pdm(&mut rows, &mut ment, id);
+        assert_eq!(bit, u64::from(expected), "case {case}: {e:?}");
+        hits[bit as usize] += 1;
+    }
+    assert!(hits[0] > 4 && hits[1] > 4, "{hits:?}");
+    rows.accept(&m);
+}
+
+// `NpPiDomsOcc`: con-leche `Expr.piDomsOcc names lo hi n`.
+
+/// Add the rows deriving `NpPiDomsOcc(e, names, lo, hi, n)` by the case that applies; return the
+/// bit.
+fn pdo(rows: &mut Rows, occ: &mut Occ, n: u64, e: u64) -> u64 {
+    let base = occ.fields(e);
+    match (n, rows.expr(e).node.clone()) {
+        (0, _) => {
+            rows.row("np-occur-pdo-zero", &base);
+            0
+        }
+        (_, ExprNode::Pi { domain, body }) => {
+            let b0 = occ.derive(rows, domain);
+            let b1 = pdo(rows, occ, n - 1, body);
+            let bits = [("n", n), ("b0", b0), ("b1", b1), ("bit", b0 | b1)];
+            rows.row("np-occur-pdo-pi", &[&base[..], &bits].concat());
+            b0 | b1
+        }
+        _ => {
+            rows.row("np-occur-pdo-short", &[&base[..], &[("n", n)]].concat());
+            0
+        }
+    }
+}
+
+/// `Π _ : fvar 1, Π _ : bvar 0, bvar 0`, with an occurrence in its first domain at `[1, 3)`.
+fn pdo_term(rows: &mut Rows) -> u64 {
+    let (f, b) = (rows_fvar(rows, 1), rows.bvar(0));
+    let inner = rows.pi(b, b);
+    rows.pi(f, inner)
+}
+
+#[test]
+fn pdo_zero() {
+    let m = Mutations::new();
+    let (mut rows, [nat, _]) = with_inductives();
+    let mut occ = Occ::new(&mut rows, &[nat], 1, 3);
+    let e = pdo_term(&mut rows);
+    assert_eq!(pdo(&mut rows, &mut occ, 0, e), 0);
+    rows.accept(&m);
+    // Rejected: the zero case's conclusion read at `n = 1`, where the domain occurs.
+    let (mut rows, [nat, _]) = with_inductives();
+    let mut occ = Occ::new(&mut rows, &[nat], 1, 3);
+    let e = pdo_term(&mut rows);
+    let outer = rows.expr(e).node.clone();
+    let ExprNode::Pi { domain, body } = outer else {
+        unreachable!()
+    };
+    occ.derive(&mut rows, domain);
+    rows.row("np-occur-pdo-zero", &occ.fields(body));
+    let fields = [("n", 2), ("b0", 1), ("b1", 0), ("bit", 1)];
+    rows.row("np-occur-pdo-pi", &[&occ.fields(e)[..], &fields].concat());
+    rows.reject(&m, MISSING, Expect::Bus(Bus::NpPiDomsOcc), "zero at n = 1");
+}
+
+#[test]
+fn pdo_pi() {
+    let m = Mutations::new();
+    let (mut rows, [nat, _]) = with_inductives();
+    let mut occ = Occ::new(&mut rows, &[nat], 1, 3);
+    let e = pdo_term(&mut rows);
+    assert_eq!(pdo(&mut rows, &mut occ, 3, e), 1);
+    rows.accept(&m);
+    // Rejected: the outermost row's bit flipped.
+    let last = 1;
+    rows.set("np-occur-pdo-pi", last, "bit", 0);
+    let air = air_of(&m, "np-occur-pdo-pi");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "pi bit flipped");
+    // Rejected: `pi` at `n = 0`.
+    let (mut rows, [nat, _]) = with_inductives();
+    let mut occ = Occ::new(&mut rows, &[nat], 1, 3);
+    let b = rows.bvar(0);
+    let e = rows.pi(b, b);
+    occ.derive(&mut rows, b);
+    pdo(&mut rows, &mut occ, 0, b);
+    // The body's fact at `n - 1` wraps around in the field; claim it at `n = 0` directly.
+    let fields = [("n", 0), ("b0", 0), ("b1", 0), ("bit", 0)];
+    rows.row("np-occur-pdo-pi", &[&occ.fields(e)[..], &fields].concat());
+    rows.assume(Bus::NpPiDomsOcc, &[b, occ.names, 1, 3, 15 << 27, 0]);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Bus(Bus::Range12),
+        "pi at n = 0",
+    );
+}
+
+#[test]
+fn pdo_short() {
+    let m = Mutations::new();
+    let (mut rows, [nat, _]) = with_inductives();
+    let mut occ = Occ::new(&mut rows, &[nat], 1, 3);
+    let e = pdo_term(&mut rows);
+    assert_eq!(pdo(&mut rows, &mut occ, 4, e), 1);
+    rows.accept(&m);
+    // Rejected: `short` on a `pi`.
+    let (mut rows, [nat, _]) = with_inductives();
+    let occ = Occ::new(&mut rows, &[nat], 1, 3);
+    let e = pdo_term(&mut rows);
+    rows.row(
+        "np-occur-pdo-short",
+        &[&occ.fields(e)[..], &[("n", 1)]].concat(),
+    );
+    let air = air_of(&m, "np-occur-pdo-short");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "short on a pi");
+    // Rejected: `short` at `n = 0`.
+    let (mut rows, [nat, _]) = with_inductives();
+    let occ = Occ::new(&mut rows, &[nat], 1, 3);
+    let b = rows.bvar(0);
+    rows.row(
+        "np-occur-pdo-short",
+        &[&occ.fields(b)[..], &[("n", 0)]].concat(),
+    );
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Bus(Bus::Range12),
+        "short at n = 0",
+    );
+}
+
+/// On generated telescopes and counts, `NpPiDomsOcc` is con-leche's `piDomsOcc`.
+#[test]
+fn pdo_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let gen = Slots(slots);
+    let mut seed = 43;
+    let mut hits = [0; 2];
+    for case in 0..32 {
+        let (lo, hi) = [(0, 1), (1, 3)][case % 2];
+        let mut e = term(&mut seed, &gen, 1);
+        for _ in 0..case % 4 {
+            e = cl::pi(term(&mut seed, &gen, 2), e);
+        }
+        let count = (case / 4 % 5) as u64;
+        let expected = vlean_conleche::positivity::pi_doms_occ(&slots[..1], lo, hi, count, &e);
+        let id = store(&mut rows, &e);
+        let mut occ = Occ::new(&mut rows, &slots[..1], lo, hi);
+        let bit = pdo(&mut rows, &mut occ, count, id);
         assert_eq!(bit, u64::from(expected), "case {case}: {e:?}");
         hits[bit as usize] += 1;
     }

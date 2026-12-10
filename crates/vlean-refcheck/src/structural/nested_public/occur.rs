@@ -35,6 +35,14 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             let bit = if case == "other" { 0 } else { n("bit") };
             NpFact::NpPiDomMent(n("e"), n("slots"), bit)
         }
+        "pdo" => {
+            let (count, bit) = match case {
+                "zero" => (0, 0),
+                "short" => (n("n"), 0),
+                _ => (n("n"), n("bit")),
+            };
+            NpFact::NpPiDomsOcc(n("e"), n("names"), n("lo"), n("hi"), count, bit)
+        }
         "neq" => NpFact::NpNeq(n("x"), n("y")),
         _ => return None,
     })
@@ -51,6 +59,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "occany" => occany(s, row, case, stores),
         "ment" => ment(s, row, case, stores),
         "pdm" => pdm(s, row, case, stores),
+        "pdo" => pdo(s, row, case, stores),
         "neq" => neq(s, row, case, stores),
         _ => unsupported(),
     }
@@ -217,6 +226,27 @@ fn pdm(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> R
             shape(n("bit") == any)
         }
         ("other", node) => shape(!matches!(node, ExprNode::Pi { .. })),
+        _ => shape(false),
+    }
+}
+
+/// `NpPiDomsOcc`: con-leche `Expr.piDomsOcc names lo hi n` (`Kernel/Inductives/Positivity.lean:1000`).
+fn pdo(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
+    let (names, lo, hi) = (n("names"), n("lo"), n("hi"));
+    let node = &stores.expressions.get(n("e"))?.node;
+    match (case, node) {
+        ("zero", _) => Ok(()),
+        ("pi", &ExprNode::Pi { domain, body }) => {
+            let count = n("n");
+            shape(count >= 1)?;
+            let (bits, any) = any_bit(row, 2)?;
+            s.np(NpFact::NpOcc(domain, names, lo, hi, bits[0]))?;
+            s.np(NpFact::NpPiDomsOcc(body, names, lo, hi, count - 1, bits[1]))?;
+            shape(n("bit") == any)
+        }
+        ("short", node) => shape(n("n") >= 1 && !matches!(node, ExprNode::Pi { .. })),
         _ => shape(false),
     }
 }

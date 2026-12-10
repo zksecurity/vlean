@@ -1,7 +1,7 @@
 //! The `occur` rules of the nested public certificate (`docs/nested-public/occur.md`): scans of a
 //! term and structural disequality (N2 §1.3).
 
-use super::contract::{cl_neq, np_lv_neq_a, np_ment, np_neq, np_occ, np_occ_any, np_pi_dom_ment};
+use super::contract::*;
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
@@ -30,6 +30,9 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-occur-ment-leaf" => ment_leaf(r),
         "np-occur-pdm-pi" => pdm_pi(r),
         "np-occur-pdm-other" => pdm_other(r),
+        "np-occur-pdo-zero" => pdo_zero(r),
+        "np-occur-pdo-pi" => pdo_pi(r),
+        "np-occur-pdo-short" => pdo_short(r),
         "np-occur-neq-bvar" => neq_bvar(r),
         "np-occur-neq-fvar-level" => neq_fvar_level(r),
         "np-occur-neq-fvar-type" => neq_fvar_type(r),
@@ -96,7 +99,7 @@ fn literal(r: &mut Rule<'_>, e: E) {
 // `NpOcc`: con-leche `Expr.nestOcc names lo hi` (`Kernel/Inductives/Positivity.lean:259`).
 
 /// The key `e, names, lo, hi` of an `NpOcc` row and its fact with `bit`.
-fn occ_fact(r: &Rule<'_>, bit: E) -> super::contract::Fact<5> {
+fn occ_fact(r: &Rule<'_>, bit: E) -> Fact<5> {
     let [e, names, lo, hi] = ["e", "names", "lo", "hi"].map(|key| r.n(key));
     np_occ(e, names, lo, hi, bit)
 }
@@ -154,7 +157,7 @@ fn occ_children(r: &mut Rule<'_>, kind: u32) {
 // `NpOccAny`: `List.any` of `nestOcc names lo hi` over `xs.drop j`.
 
 /// The key `xs, names, lo, hi` of an `NpOccAny` row with index `j` and `bit`.
-fn occany_fact(r: &Rule<'_>, j: E, bit: E) -> super::contract::Fact<6> {
+fn occany_fact(r: &Rule<'_>, j: E, bit: E) -> Fact<6> {
     let [xs, names, lo, hi] = ["xs", "names", "lo", "hi"].map(|key| r.n(key));
     np_occ_any(xs, names, lo, hi, j, bit)
 }
@@ -259,6 +262,46 @@ fn pdm_other(r: &mut Rule<'_>) {
     let is = r.s.is_zero(&r.g, kind - c(PI));
     r.eq(is, c(0));
     let fact = np_pi_dom_ment(e, r.n("slots"), c(0));
+    r.give_fact(fact);
+}
+
+// `NpPiDomsOcc`: con-leche `Expr.piDomsOcc names lo hi n` (`Kernel/Inductives/Positivity.lean:1000`).
+
+/// The key `e, names, lo, hi` of an `NpPiDomsOcc` row with count `n` and `bit`.
+fn pdo_fact(r: &Rule<'_>, e: E, n: E, bit: E) -> Fact<6> {
+    let [names, lo, hi] = ["names", "lo", "hi"].map(|key| r.n(key));
+    np_pi_doms_occ(e, names, lo, hi, n, bit)
+}
+
+/// `| 0, _ => false`.
+fn pdo_zero(r: &mut Rule<'_>) {
+    let fact = pdo_fact(r, r.n("e"), c(0), c(0));
+    r.give_fact(fact);
+}
+
+/// `| n + 1, .forallE d b => d.nestOcc names lo hi || piDomsOcc names lo hi n b`.
+fn pdo_pi(r: &mut Rule<'_>) {
+    let [e, names, lo, hi, n, b0, b1, bit] =
+        ["e", "names", "lo", "hi", "n", "b0", "b1", "bit"].map(|key| r.n(key));
+    r.le(c(1), n.clone());
+    let [dom, body, _] = r.ex(e.clone(), PI, &[]).fields;
+    r.need_fact(np_occ(dom, names, lo, hi, b0.clone()));
+    let rest = pdo_fact(r, body, n.clone() - c(1), b1.clone());
+    r.need_fact(rest);
+    let any = r.bit_or(b0, b1);
+    r.eq(any, bit.clone());
+    let fact = pdo_fact(r, e, n, bit);
+    r.give_fact(fact);
+}
+
+/// `| _ + 1, _ => false`: `n ≥ 1` and `e` is not a `forallE`.
+fn pdo_short(r: &mut Rule<'_>) {
+    let (e, n) = (r.n("e"), r.n("n"));
+    r.le(c(1), n.clone());
+    let kind = expression(&mut r.s, &r.g, e.clone()).kind;
+    let is = r.s.is_zero(&r.g, kind - c(PI));
+    r.eq(is, c(0));
+    let fact = pdo_fact(r, e, n, c(0));
     r.give_fact(fact);
 }
 

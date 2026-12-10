@@ -28,6 +28,9 @@ that the two agree.
 | `np-occur-ment-leaf` | EA: `slots`; E: `e` | `NpMent(e,slots)=0` | — |
 | `np-occur-pdm-pi` | EA: `slots`; E: `e`; N: `b0, b1, bit` | `NpPiDomMent(e,slots)=bit` | — |
 | `np-occur-pdm-other` | EA: `slots`; E: `e` | `NpPiDomMent(e,slots)=0` | — |
+| `np-occur-pdo-zero` | EA: `names`; E: `e`; N: `hi, lo` | `NpPiDomsOcc(e,names,lo,hi,0)=0` | — |
+| `np-occur-pdo-pi` | EA: `names`; E: `e`; N: `b0, b1, bit, hi, lo, n` | `NpPiDomsOcc(e,names,lo,hi,n)=bit` | — |
+| `np-occur-pdo-short` | EA: `names`; E: `e`; N: `hi, lo, n` | `NpPiDomsOcc(e,names,lo,hi,n)=0` | — |
 | `np-occur-neq-bvar` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-level` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-type` | E: `x, y` | `NpNeq(x,y)` | — |
