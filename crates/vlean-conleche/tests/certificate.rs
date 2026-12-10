@@ -811,3 +811,31 @@ fn the_lean_shapes_are_accepted_and_reach_their_feature() {
         }
     }
 }
+
+#[test]
+fn rule_shapes_reject_an_auxiliary_rule_claiming_a_second_recorded_field_count() {
+    // The context records the last rule's constructor with a second field count (the context
+    // relation admits it), and the first auxiliary's rule claims it: `auxRules` holds, the rule's
+    // shape disagrees with its class's constructor.
+    let defs = defs();
+    for id in EXAMPLES {
+        let mut x = example(&defs, id);
+        let t = search(&x);
+        let (gi, _) = t.aux_rules[0];
+        let np = x.h.groups[gi].num_params;
+        let last = x.p.auxiliary[0].rules.last().unwrap().clone();
+        for r in &mut x.p.auxiliary[0].rules {
+            if r.ctor == last.ctor {
+                r.num_fields += 1;
+            }
+        }
+        x.before.decls.ctor_data.push((
+            last.ctor,
+            np,
+            last.num_fields + 1,
+            vlean_conleche::context::Provider::At(0),
+        ));
+        let k = x.p.original.members.len();
+        assert_eq!(field_of(run(&x, &t)), format!("ruleShapes[{k}]"), "{id}");
+    }
+}
