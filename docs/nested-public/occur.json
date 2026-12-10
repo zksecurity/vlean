@@ -138,6 +138,36 @@
       "premises": []
     },
     {
+      "rule": "np-occur-occany-end",
+      "fields": {
+        "xs": "expression_array",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "j": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOccAny(xs,names,lo,hi,j)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occany-step",
+      "fields": {
+        "xs": "expression_array",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "j": "natural",
+        "e": "expression",
+        "b0": "natural",
+        "b1": "natural",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOccAny(xs,names,lo,hi,j)=bit",
+      "premises": []
+    },
+    {
       "rule": "np-occur-neq-bvar",
       "fields": {
         "x": "expression",

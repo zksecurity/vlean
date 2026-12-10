@@ -23,6 +23,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-occur-occ-pi",
     "np-occur-occ-let",
     "np-occur-occ-proj",
+    "np-occur-occany-end",
+    "np-occur-occany-step",
     "np-occur-neq-bvar",
     "np-occur-neq-fvar-level",
     "np-occur-neq-fvar-type",
@@ -1282,5 +1284,143 @@ fn occ_agrees_with_conleche() {
     }
     assert_eq!(used.len(), 10, "every case of nestOcc is reached: {used:?}");
     assert!(hits[0] > 8 && hits[1] > 8, "{hits:?}");
+    rows.accept(&m);
+}
+
+// `NpOccAny`: `List.any` of `nestOcc` over `xs.drop j`.
+
+/// The rows giving `Get(xs, i) = entries[i]` for every `i`, built front to back; returns `xs`.
+fn array_with_gets(rows: &mut Rows, entries: &[u64]) -> u64 {
+    let mut prefix = rows.exprs(&[]);
+    for (len, &entry) in entries.iter().enumerate() {
+        let array = rows.exprs(&entries[..=len]);
+        rows.row(
+            "get-last",
+            &[("a", array), ("p", prefix), ("i", len as u64), ("e", entry)],
+        );
+        for (i, &e) in entries[..len].iter().enumerate() {
+            let fields = [
+                ("a", array),
+                ("p", prefix),
+                ("i", i as u64),
+                ("e", e),
+                ("tail", entry),
+            ];
+            rows.row("get-prev", &fields);
+        }
+        prefix = array;
+    }
+    prefix
+}
+
+/// Add the rows deriving `NpOccAny(xs, names, lo, hi, 0)` for `xs = entries` (and every `j`
+/// after 0); return the bit.
+fn occ_any(rows: &mut Rows, occ: &mut Occ, entries: &[u64]) -> u64 {
+    let xs = array_with_gets(rows, entries);
+    let base = [
+        ("xs", xs),
+        ("names", occ.names),
+        ("lo", occ.lo),
+        ("hi", occ.hi),
+    ];
+    let end = [("j", entries.len() as u64)];
+    rows.row("np-occur-occany-end", &[&base[..], &end].concat());
+    let mut bit = 0;
+    for (j, &e) in entries.iter().enumerate().rev() {
+        let b0 = occ.derive(rows, e);
+        let b1 = bit;
+        bit = b0 | b1;
+        let step = [
+            ("j", j as u64),
+            ("e", e),
+            ("b0", b0),
+            ("b1", b1),
+            ("bit", bit),
+        ];
+        rows.row("np-occur-occany-step", &[&base[..], &step].concat());
+    }
+    bit
+}
+
+#[test]
+fn occany_end() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let mut occ = Occ::new(&mut rows, &slots[..1], 0, 1);
+    assert_eq!(occ_any(&mut rows, &mut occ, &[]), 0);
+    rows.accept(&m);
+    // Rejected: `end` claimed at `j = 0` of a one-entry list.
+    let (mut rows, slots) = with_inductives();
+    let occ = Occ::new(&mut rows, &slots[..1], 0, 1);
+    let e = rows_fvar(&mut rows, 0);
+    let xs = rows.exprs(&[e]);
+    let fields = [
+        ("xs", xs),
+        ("names", occ.names),
+        ("lo", 0),
+        ("hi", 1),
+        ("j", 0),
+    ];
+    rows.row("np-occur-occany-end", &fields);
+    let air = air_of(&m, "np-occur-occany-end");
+    rows.reject(
+        &m,
+        "before the end",
+        Expect::Air(air),
+        "end inside the list",
+    );
+}
+
+#[test]
+fn occany_step() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let mut occ = Occ::new(&mut rows, &slots[..1], 0, 1);
+    let (a, b) = (rows.bvar(0), rows_fvar(&mut rows, 0));
+    assert_eq!(occ_any(&mut rows, &mut occ, &[a, b]), 1);
+    rows.accept(&m);
+    // Rejected: the first step reads entry 1 as entry 0.
+    rows.set("np-occur-occany-step", 1, "e", b);
+    rows.set("np-occur-occany-step", 1, "b0", 1);
+    rows.reject(
+        &m,
+        MISSING,
+        Expect::Bus(Bus::Get),
+        "step at the wrong entry",
+    );
+    // Rejected: the rest of the list claimed free of occurrences.
+    let (mut rows, slots) = with_inductives();
+    let mut occ = Occ::new(&mut rows, &slots[..1], 0, 1);
+    let (a, b) = (rows.bvar(0), rows_fvar(&mut rows, 0));
+    occ_any(&mut rows, &mut occ, &[a, b]);
+    rows.set("np-occur-occany-step", 1, "b1", 0);
+    rows.set("np-occur-occany-step", 1, "bit", 0);
+    rows.reject(
+        &m,
+        MISSING,
+        Expect::Bus(Bus::NpOccAny),
+        "step drops the rest",
+    );
+}
+
+/// On generated lists, `NpOccAny(xs, names, lo, hi, 0)` is `xs.any (nestOcc names lo hi)`.
+#[test]
+fn occany_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let gen = Slots(slots);
+    let mut seed = 23;
+    let mut hits = [0; 2];
+    for case in 0..24 {
+        let (lo, hi) = [(0, 1), (1, 3), (0, 0)][case % 3];
+        let terms: Vec<Cl> = (0..case % 4).map(|_| term(&mut seed, &gen, 2)).collect();
+        let expected = terms.iter().any(|e| cl::nest_occ(&slots[..1], lo, hi, e));
+        let ids: Vec<_> = terms.iter().map(|e| store(&mut rows, e)).collect();
+        let mut occ = Occ::new(&mut rows, &slots[..1], lo, hi);
+        let bit = occ_any(&mut rows, &mut occ, &ids);
+        assert_eq!(bit, u64::from(expected), "case {case}");
+        hits[bit as usize] += 1;
+    }
+    assert!(hits[0] > 4 && hits[1] > 4, "{hits:?}");
     rows.accept(&m);
 }

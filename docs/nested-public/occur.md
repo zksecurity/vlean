@@ -16,6 +16,8 @@ that the two agree.
 | `np-occur-occ-pi` | EA: `names`; E: `e`; N: `b0, b1, bit, hi, lo` | `NpOcc(e,names,lo,hi)=bit` | — |
 | `np-occur-occ-let` | EA: `names`; E: `e`; N: `b0, b1, b2, bit, hi, lo` | `NpOcc(e,names,lo,hi)=bit` | — |
 | `np-occur-occ-proj` | EA: `names`; E: `e`; N: `b0, bit, hi, lo` | `NpOcc(e,names,lo,hi)=bit` | — |
+| `np-occur-occany-end` | EA: `names, xs`; N: `hi, j, lo` | `NpOccAny(xs,names,lo,hi,j)=0` | — |
+| `np-occur-occany-step` | EA: `names, xs`; E: `e`; N: `b0, b1, bit, hi, j, lo` | `NpOccAny(xs,names,lo,hi,j)=bit` | — |
 | `np-occur-neq-bvar` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-level` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-type` | E: `x, y` | `NpNeq(x,y)` | — |

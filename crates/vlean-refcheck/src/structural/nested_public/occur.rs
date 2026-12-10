@@ -23,6 +23,10 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             };
             NpFact::NpOcc(n("e"), n("names"), n("lo"), n("hi"), bit)
         }
+        "occany" => {
+            let bit = if case == "end" { 0 } else { n("bit") };
+            NpFact::NpOccAny(n("xs"), n("names"), n("lo"), n("hi"), n("j"), bit)
+        }
         "neq" => NpFact::NpNeq(n("x"), n("y")),
         _ => return None,
     })
@@ -36,6 +40,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     };
     match relation {
         "occ" => occ(s, row, case, stores),
+        "occany" => occany(s, row, case, stores),
         "neq" => neq(s, row, case, stores),
         _ => unsupported(),
     }
@@ -129,6 +134,26 @@ fn literal_digest(node: &ExprNode) -> Result<hash::Digest> {
         _ => return Err(Error("not a literal".into())),
     };
     digest.map_err(|e| Error(format!("literal digest: {e:?}")))
+}
+
+/// `NpOccAny`: `List.any` of `nestOcc names lo hi` over `xs.drop j`.
+fn occany(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (xs, names, lo, hi, j) = (n("xs"), n("names"), n("lo"), n("hi"), n("j"));
+    match case {
+        "end" => require(
+            stores.expression_arrays.get(xs)?.len == j,
+            "np-occur-occany-end before the end of the list",
+        ),
+        "step" => {
+            let (bits, any) = any_bit(row, 2)?;
+            s.premise(Fact::Get(xs, j, n("e")))?;
+            s.np(NpFact::NpOcc(n("e"), names, lo, hi, bits[0]))?;
+            s.np(NpFact::NpOccAny(xs, names, lo, hi, j + 1, bits[1]))?;
+            require(n("bit") == any, "np-occur-occany-step shape mismatch")
+        }
+        _ => Err(Error(format!("unsupported occur rule {}", row.rule))),
+    }
 }
 
 /// `NpNeq`: the failing case of con-leche `Expr.decEq` (`Kernel/Expr.lean:884`) or

@@ -1,7 +1,7 @@
 //! The `occur` rules of the nested public certificate (`docs/nested-public/occur.md`): scans of a
 //! term and structural disequality (N2 §1.3).
 
-use super::contract::{cl_neq, np_lv_neq_a, np_neq, np_occ};
+use super::contract::{cl_neq, np_lv_neq_a, np_neq, np_occ, np_occ_any};
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
@@ -18,6 +18,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-occur-occ-pi" => occ_children(r, PI),
         "np-occur-occ-let" => occ_children(r, LET),
         "np-occur-occ-proj" => occ_children(r, PROJ),
+        "np-occur-occany-end" => occany_end(r),
+        "np-occur-occany-step" => occany_step(r),
         "np-occur-neq-bvar" => neq_bvar(r),
         "np-occur-neq-fvar-level" => neq_fvar_level(r),
         "np-occur-neq-fvar-type" => neq_fvar_type(r),
@@ -137,6 +139,42 @@ fn occ_children(r: &mut Rule<'_>, kind: u32) {
     r.eq(bit, r.n("bit"));
     let fact = occ_fact(r, r.n("bit"));
     r.give_fact(fact);
+}
+
+// `NpOccAny`: `List.any` of `nestOcc names lo hi` over `xs.drop j`.
+
+/// The key `xs, names, lo, hi` of an `NpOccAny` row with index `j` and `bit`.
+fn occany_fact(r: &Rule<'_>, j: E, bit: E) -> super::contract::Fact<6> {
+    let [xs, names, lo, hi] = ["xs", "names", "lo", "hi"].map(|key| r.n(key));
+    np_occ_any(xs, names, lo, hi, j, bit)
+}
+
+/// `List.any`, `| [], _ => false`: `xs.drop j` is empty at `j = |xs|`.
+fn occany_end(r: &mut Rule<'_>) {
+    let len = array_len(r, r.n("xs"));
+    r.eq(len, r.n("j"));
+    let fact = occany_fact(r, r.n("j"), c(0));
+    r.give_fact(fact);
+}
+
+/// `List.any`, `| h :: t, p => p h || any t p`: `h` is entry `j` of `xs`.
+fn occany_step(r: &mut Rule<'_>) {
+    let [xs, names, lo, hi, j, e, b0, b1] =
+        ["xs", "names", "lo", "hi", "j", "e", "b0", "b1"].map(|key| r.n(key));
+    r.need(Bus::Get, [xs, j.clone(), e.clone()]);
+    r.need_fact(np_occ(e, names, lo, hi, b0.clone()));
+    let rest = occany_fact(r, j.clone() + c(1), b1.clone());
+    r.need_fact(rest);
+    let bit = r.bit_or(b0, b1);
+    r.eq(bit, r.n("bit"));
+    let fact = occany_fact(r, j, r.n("bit"));
+    r.give_fact(fact);
+}
+
+/// The length of the expression array `a`.
+fn array_len(r: &mut Rule<'_>, a: E) -> E {
+    let [_, _, _, len, _, _] = r.ea(a);
+    len
 }
 
 /// `a ≠ b` for two field values (naturals, slot ids, kinds).
