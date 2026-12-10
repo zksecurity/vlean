@@ -31,6 +31,9 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             n("s"),
             n("l"),
         ),
+        "np-classes-crminor" => {
+            NpFact::NpCRMinor(n("block"), n("first"), n("mp"), n("d"), n("dom"), n("s"))
+        }
         _ => return None,
     })
 }
@@ -65,6 +68,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             s.np(NpFact::NpFindN(xs, v, natural(j + 1)?, n("idx")))
         }
         _ if rule.starts_with("np-classes-crih-") => crih(s, row, stores),
+        "np-classes-crminor" => crminor(s, row, stores),
         _ => Err(Error(format!("unsupported classes rule {rule}"))),
     }
 }
@@ -224,4 +228,44 @@ fn crih(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
             ))
         }
     }
+}
+
+/// `classReadMinor` (`ClassRead.lean:83–106`).
+fn crminor(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let rule = row.rule.as_str();
+    let (block, first) = (n("block"), n("first"));
+    let [mp, d, dom, slot, count, pds, res, fvs, concl, h, args, cls, h2, args2] = [
+        "mp", "d", "dom", "s", "n", "pds", "res", "fvs", "concl", "h", "args", "c", "h2", "args2",
+    ]
+    .map(n);
+    let fail = |what: &str| Err(Error(format!("{rule}: {what}")));
+    s.np(NpFact::NpPiAll(dom, count, pds, res))?;
+    s.np(NpFact::NpOpen(dom, count, d, fvs, concl))?;
+    s.premise(Fact::Spine(concl, h, args))?;
+    let Some(p) = fvar_index(stores, h)? else {
+        return fail("the conclusion's head is not a free variable");
+    };
+    let n_p = hdr(s, row)?[N_P];
+    require(
+        n_p <= p,
+        "np-classes-crminor: the head is below the parameters",
+    )?;
+    s.np(NpFact::NpFindN(mp, p - n_p, 0, cls))?;
+    require(
+        cls < stores.expression_arrays.get(mp)?.len,
+        "np-classes-crminor: the head is not a motive",
+    )?;
+    let ArrayNode::Snoc { entry: last, .. } = stores.expression_arrays.get(args)?.node else {
+        return fail("the conclusion has no argument");
+    };
+    s.premise(Fact::Spine(last, h2, args2))?;
+    let ExprNode::Const { slot: ctor, .. } = stores.expressions.get(h2)?.node else {
+        return fail("the last argument's head is not a constant");
+    };
+    let [ind, lvls, ds, n_ihs] = ["ind", "lvls", "ds", "n_ihs"].map(n);
+    s.np(NpFact::NpSlot(
+        block, first, slot, 0, ind, lvls, ds, cls, ctor, n_ihs,
+    ))?;
+    s.np(NpFact::NpCRIh(block, first, mp, d, fvs, 0, slot, 0))
 }

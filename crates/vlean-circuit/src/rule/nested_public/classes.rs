@@ -19,6 +19,7 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         | "np-classes-crih-skip-noargs"
         | "np-classes-crih-skip-lasthead"
         | "np-classes-crih-skip-below" => crih(r, rule),
+        "np-classes-crminor" => crminor(r),
         _ => unreachable!("{rule} has no classes implementation"),
     }
 }
@@ -256,4 +257,61 @@ fn crih(r: &mut Rule<'_>, rule: &str) {
         l.clone() + c(1),
     ));
     r.give_fact(done);
+}
+
+// ClassRead.lean classReadMinor (`:83–106`): the binders `n := dom.piBinders.1.length` opened at
+// `d`, the conclusion `motive_c … (C …)`, and the IHs.
+fn crminor(r: &mut Rule<'_>) {
+    let k = key(r);
+    let [mp, d, dom, s, n, pds, res, fvs, concl, h, args, cls, h2, args2] = [
+        "mp", "d", "dom", "s", "n", "pds", "res", "fvs", "concl", "h", "args", "c", "h2", "args2",
+    ]
+    .map(|name| r.n(name));
+    // `let n := dom.piBinders.1.length`
+    r.need_fact(np_pi_all(dom.clone(), n.clone(), pds, res));
+    // `let (fvs, concl) ← openPisAtFvars n dom d`
+    r.need_fact(np_open(
+        dom.clone(),
+        n,
+        d.clone(),
+        fvs.clone(),
+        concl.clone(),
+    ));
+    // `let .fvar p _ := concl.getAppFn | none`
+    r.need(Bus::Spine, [concl, h.clone(), args.clone()]);
+    let [p, ..] = r.ex(h, FVAR, &[]).fields;
+    // `let c ← classOfMotiveVar nP motPos p`
+    let n_p = hdr(r)[N_P].clone();
+    let [_, _, _, motives, _, _] = r.ea(mp.clone());
+    r.le(n_p.clone(), p.clone());
+    r.need_fact(np_find_n(mp.clone(), p - n_p, c(0), cls.clone()));
+    r.lt(cls.clone(), motives);
+    // `let .const C _ := (← concl.getAppArgs.getLast?).getAppFn | none`
+    let [nonempty, _, last, ..] = r.ea(args);
+    r.eq(nonempty, c(1));
+    r.need(Bus::Spine, [last, h2.clone(), args2]);
+    let [ctor, ..] = r.ex(h2, CONST, &[]).fields;
+    // `pure (.minor c C ihs)`: slot `s` is that minor, its IHs read from the binders.
+    let [ind, lvls, ds, n_ihs] = ["ind", "lvls", "ds", "n_ihs"].map(|name| r.n(name));
+    r.need_fact(np_slot(
+        &k,
+        s.clone(),
+        c(0),
+        ind,
+        lvls,
+        ds,
+        cls,
+        ctor,
+        n_ihs,
+    ));
+    r.need_fact(np_crih(
+        &k,
+        mp.clone(),
+        d.clone(),
+        fvs,
+        c(0),
+        s.clone(),
+        c(0),
+    ));
+    r.give_fact(np_crminor(&k, mp, d, dom, s));
 }

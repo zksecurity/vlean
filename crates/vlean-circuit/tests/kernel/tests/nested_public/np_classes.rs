@@ -22,6 +22,7 @@ pub(super) const COVERED: &[&str] = &[
     "np-classes-crih-skip-noargs",
     "np-classes-crih-skip-lasthead",
     "np-classes-crih-skip-below",
+    "np-classes-crminor",
 ];
 
 /// A pseudo-random number below `n` (a linear congruential generator).
@@ -731,4 +732,194 @@ fn crih_skip_below() {
         reason,
         Expect::Bus(Bus::Range12),
     );
+}
+
+// classReadMinor.
+
+/// Add the rows deriving `NpCRMinor(K, mp, d, dom, s)`, the slot entry stated by hand (its
+/// unused `ind` the slot `unused`, its constructor `claim` when given, else the one read); return
+/// the slot read, or `None` when `classReadMinor` is `none` (no row is added then).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn crminor(
+    rows: &mut Rows,
+    blk: &Blk,
+    mp: &[u64],
+    d: u64,
+    dom: &Cl,
+    s: u64,
+    unused: u64,
+    claim: Option<u64>,
+) -> Option<cl::ClassSlot> {
+    let (pis, _) = ce::pi_binders(dom);
+    let (fvs, concl) = ce::open_pis_at_fvars(pis.len() as u64, dom, d)?;
+    let Cl::FVar(p, _) = ce::get_app_fn(&concl) else {
+        return None;
+    };
+    let cls = cl::class_of_motive_var(blk.n_p(), mp, *p)?;
+    let last = ce::get_app_args(&concl).last()?.clone();
+    let Cl::Const(ctor, _) = ce::get_app_fn(&last) else {
+        return None;
+    };
+    let ctor = *ctor;
+    let mut fields = blk.with_hdr(rows);
+    let dom_id = store(rows, dom);
+    let coded = coded(rows, mp);
+    let mp_id = rows.exprs(&coded);
+    fields.extend([("mp", mp_id), ("d", d), ("dom", dom_id), ("s", s)]);
+    let (piall, _) = pi_all(rows, dom);
+    fields.extend(
+        piall
+            .into_iter()
+            .map(|(k, v)| (if k == "pn" { "n" } else { k }, v)),
+    );
+    let (fvs_id, _) = store_all(rows, &fvs);
+    let concl_id = store(rows, &concl);
+    rows.assume(
+        Bus::NpOpen,
+        &[dom_id, pis.len() as u64, d, fvs_id, concl_id],
+    );
+    let (h, args) = spine(rows, concl_id);
+    let args_id = rows.exprs(&args);
+    assert_eq!(findn(rows, mp, p - blk.n_p(), 0), cls);
+    let (h2, args2) = spine(rows, *args.last().unwrap());
+    let args2 = rows.exprs(&args2);
+    let slot = minor_slot(rows, unused, cls, claim.unwrap_or(ctor));
+    let minor = Minor {
+        blk,
+        mp: mp.to_vec(),
+        d,
+        fvs,
+        s,
+    };
+    let ihs = minor.crih(rows, 0, 0, &slot);
+    assume_slot(rows, blk, s, &slot, ihs.len() as u64);
+    fields.extend([
+        ("fvs", fvs_id),
+        ("concl", concl_id),
+        ("h", h),
+        ("args", args_id),
+        ("c", cls),
+        ("h2", h2),
+        ("args2", args2),
+    ]);
+    fields.extend(slot[1..4].iter().copied());
+    fields.push(("n_ihs", ihs.len() as u64));
+    rows.row("np-classes-crminor", &fields);
+    Some(cl::ClassSlot::Minor(cls, ctor, ihs))
+}
+
+/// The `succ` minor premise of `Nat.rec` at depth 1, under the motive `fvar 0`:
+/// `(n : Nat) → motive n → motive (succ n)`.
+fn succ_minor(slots: &[u64; 4]) -> Cl {
+    let n = ce::cnst(slots[0], vec![]);
+    let motive = ce::fvar(0, ce::pi(n.clone(), ce::sort(ClLevel::Param(0))));
+    ce::pi(
+        n,
+        ce::pi(
+            ce::app(motive.clone(), ce::bvar(0)),
+            ce::app(motive, ce::app(ce::cnst(slots[2], vec![]), ce::bvar(1))),
+        ),
+    )
+}
+
+#[test]
+fn crminor_succ() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 0);
+    let read = crminor(
+        &mut rows,
+        &blk,
+        &[0],
+        2,
+        &succ_minor(&slots),
+        2,
+        slots[0],
+        None,
+    );
+    assert_eq!(read, Some(cl::ClassSlot::Minor(0, slots[2], vec![(0, 0)])));
+    rows.accept(&m);
+    // Rejected: the slot entry is `zero`'s minor premise, the type concludes at `succ`.
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 0);
+    let claim = Some(slots[1]);
+    crminor(
+        &mut rows,
+        &blk,
+        &[0],
+        2,
+        &succ_minor(&slots),
+        2,
+        slots[0],
+        claim,
+    );
+    rows.reject(
+        &m,
+        &format!("{MISSING}NpSlot"),
+        Expect::Bus(Bus::NpSlot),
+        "succ read as zero",
+    );
+}
+
+/// A minor premise's type with `fields` binders over `nP = 1`, the motives at prefix positions 0
+/// and 2 (`fvar 1`, `fvar 3`) and the other prefix variable `fvar 2`; `pick` chooses each
+/// binder's shape (every case of the IH filterMap) and the conclusion (including the `none`
+/// cases of `classReadMinor`).
+fn random_minor(seed: &mut u64, slots: &[u64; 4]) -> Cl {
+    let n = ce::cnst(slots[0], vec![]);
+    let motive_ty = ce::pi(n.clone(), ce::sort(ClLevel::Param(0)));
+    let motive = |t: u64| ce::fvar(1 + 2 * t, motive_ty.clone());
+    let fields = pick(seed, 4);
+    let mut tys = Vec::new();
+    for i in 0..fields {
+        let t = pick(seed, 2);
+        let j = if i == 0 { None } else { Some(pick(seed, i)) };
+        tys.push(match (pick(seed, 8), j) {
+            (1, Some(j)) => ce::app(motive(t), ce::bvar(i - 1 - j)),
+            (2, Some(j)) => ce::pi(
+                n.clone(),
+                ce::app(motive(t), ce::app(ce::bvar(i - j), ce::bvar(0))),
+            ),
+            (3, _) => ce::app(ce::fvar(0, ce::sort0()), n.clone()),
+            (4, _) => ce::app(motive(t), n.clone()),
+            (5, _) => ce::app(motive(t), ce::fvar(0, ce::sort0())),
+            (6, _) => motive(t),
+            (7, _) => ce::app(ce::fvar(2, ce::sort0()), n.clone()),
+            _ => n.clone(),
+        });
+    }
+    let ctor = ce::cnst(slots[1 + pick(seed, 2) as usize], vec![]);
+    let c = motive(pick(seed, 2));
+    let mut concl = match (pick(seed, 14), fields) {
+        (0, _) => ce::app(n.clone(), ctor),
+        (1, f) if f > 0 => ce::app(c, ce::bvar(0)),
+        (2, _) => ce::app(ce::fvar(2, ce::sort0()), ctor),
+        (3, _) => c,
+        (4, f) if f > 0 => ce::app(c, ce::app(ctor, ce::bvar(0))),
+        _ => ce::app(c, ctor),
+    };
+    for ty in tys.into_iter().rev() {
+        concl = ce::pi(ty, concl);
+    }
+    concl
+}
+
+/// On 40 generated minor premises, `NpCRMinor` reads con-leche's `classReadMinor 1 [0, 2] 4 dom`
+/// (the IHs through `NpCRIh`), and both checkers accept the derivations.
+#[test]
+fn crminor_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 1);
+    let mut seed = 5;
+    let mut read = 0;
+    for case in 0..40 {
+        let dom = random_minor(&mut seed, &slots);
+        let expected = cl::class_read_minor(1, &[0, 2], 4, &dom);
+        let got = crminor(&mut rows, &blk, &[0, 2], 4, &dom, case, slots[0], None);
+        assert_eq!(got, expected, "case {case}");
+        read += usize::from(got.is_some());
+    }
+    assert!(read >= 20, "only {read} minor premises read");
+    rows.accept(&m);
 }
