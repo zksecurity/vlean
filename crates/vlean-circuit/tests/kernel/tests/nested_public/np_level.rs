@@ -69,6 +69,15 @@ pub(super) const COVERED: &[&str] = &[
     "np-level-leq-ir-rii",
     "np-level-leq-ir-rim",
     "np-level-leq-ir-none",
+    "np-level-leqtop",
+    "np-level-eq-id",
+    "np-level-eq-simp",
+    "np-level-eq-leq-t",
+    "np-level-eq-leq-f",
+    "np-level-eql-both-end",
+    "np-level-eql-one-end",
+    "np-level-eql-step-t",
+    "np-level-eql-step-stop",
 ];
 
 // Store access.
@@ -525,6 +534,69 @@ fn imax_rules(rows: &mut Rows, f: u64, l: u64, r: u64, diff: i64) -> Option<u64>
     Some(res)
 }
 
+/// Add the rows deriving `ClLeqTop(l, r) = res` and return `res` (`None` at `byCases`).
+fn leq_top(rows: &mut Rows, l: u64, r: u64) -> Option<u64> {
+    let (ls, rs) = (simp(rows, l), simp(rows, r));
+    let res = leq(rows, 10000, ls, rs, 0)?;
+    let fields = [("l", l), ("r", r), ("ls", ls), ("rs", rs), ("res", res)];
+    rows.row("np-level-leqtop", &fields);
+    Some(res)
+}
+
+/// Add the rows deriving `ClEq(l, r) = res` and return `res` (`None` at `byCases`).
+fn eq(rows: &mut Rows, l: u64, r: u64) -> Option<u64> {
+    if l == r {
+        rows.row("np-level-eq-id", &[("l", l), ("r", r)]);
+        return Some(2);
+    }
+    let (ls, rs) = (simp(rows, l), simp(rows, r));
+    if ls == rs {
+        rows.row("np-level-eq-simp", &[("l", l), ("r", r), ("s", ls)]);
+        return Some(2);
+    }
+    assert!(neq(rows, ls, rs));
+    let first = leq_top(rows, l, r)?;
+    let (rule, res) = if first == 2 {
+        ("np-level-eq-leq-t", leq_top(rows, r, l)?)
+    } else {
+        ("np-level-eq-leq-f", first)
+    };
+    let fields = [("l", l), ("r", r), ("ls", ls), ("rs", rs), ("res", res)];
+    rows.row(rule, &fields);
+    Some(res)
+}
+
+/// Add the rows deriving `ClEqL(us, vs, j) = res` and return `res` (`None` at `byCases`).
+fn eq_l(rows: &mut Rows, us: u64, vs: u64, j: u64) -> Option<u64> {
+    let (xs, ys) = (entries(rows, us), entries(rows, vs));
+    let base = [("us", us), ("vs", vs), ("j", j)];
+    match (xs.get(j as usize), ys.get(j as usize)) {
+        (None, None) => {
+            rows.row("np-level-eql-both-end", &base);
+            Some(2)
+        }
+        (Some(&a), Some(&b)) => {
+            lget(rows, us, j);
+            lget(rows, vs, j);
+            let first = eq(rows, a, b)?;
+            let (rule, res) = if first == 2 {
+                ("np-level-eql-step-t", eq_l(rows, us, vs, j + 1)?)
+            } else {
+                ("np-level-eql-step-stop", first)
+            };
+            let fields = [&base[..], &[("a", a), ("b", b), ("res", res)]].concat();
+            rows.row(rule, &fields);
+            Some(res)
+        }
+        (x, _) => {
+            let side = u64::from(x.is_some());
+            let fields = [&base[..], &[("side", side)]].concat();
+            rows.row("np-level-eql-one-end", &fields);
+            Some(1)
+        }
+    }
+}
+
 // Generated inputs.
 
 /// A small deterministic generator (xorshift), so that a failure reproduces.
@@ -547,6 +619,17 @@ impl Rng {
             2 => cl::succ(self.level(depth - 1, params)),
             3 => cl::max(self.level(depth - 1, params), self.level(depth - 1, params)),
             _ => cl::imax(self.level(depth - 1, params), self.level(depth - 1, params)),
+        }
+    }
+
+    /// A level of depth at most `depth` without `imax`, whose comparisons never reach
+    /// `byCases`.
+    fn plain(&mut self, depth: u32) -> Cl {
+        match self.below(if depth == 0 { 2 } else { 4 }) {
+            0 => Cl::Zero,
+            1 => cl::param(self.below(3)),
+            2 => cl::succ(self.plain(depth - 1)),
+            _ => cl::max(self.plain(depth - 1), self.plain(depth - 1)),
         }
     }
 
@@ -1893,5 +1976,290 @@ fn leq_agrees_with_conleche() {
         verdicts.iter().all(|&n| n >= 10),
         "{verdicts:?}, {skipped} skipped"
     );
+    rows.accept(&m);
+}
+
+// ClLeqTop.
+
+#[test]
+fn leqtop() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let p = rows.param(0);
+    let r = rows.succ(p);
+    assert_eq!(leq_top(&mut rows, p, r), Some(2));
+    rows.accept(&m);
+    // Rejected: `p ≤ succ p` claimed false.
+    let fields = [("l", p), ("r", r), ("ls", p), ("rs", r), ("res", 1)];
+    rows.row("np-level-leqtop", &fields);
+    rows.reject(&m, MISSING_LEQ, Expect::Bus(Bus::ClLeq), "leqtop false");
+}
+
+/// On generated pairs, `ClLeqTop` gives con-leche's `leq` whenever its derivation does not reach
+/// `byCases`.
+#[test]
+fn leqtop_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut rng = Rng(0x9b05_688c_2b3e_6c1f);
+    let mut verdicts = [0; 3];
+    for case in 0..48 {
+        let (a, b) = if case % 2 == 0 {
+            (rng.plain(3), rng.plain(3))
+        } else {
+            rng.pair(3)
+        };
+        let expected = code(cl::leq(&a, &b));
+        let (l, r) = (store(&mut rows, &a), store(&mut rows, &b));
+        if let Some(res) = leq_top(&mut rows, l, r) {
+            assert_eq!(res, expected, "case {case}: {a:?} {b:?}");
+            verdicts[res as usize] += 1;
+        }
+    }
+    assert!(verdicts[1] >= 8 && verdicts[2] >= 8, "{verdicts:?}");
+    rows.accept(&m);
+}
+
+// ClEq.
+
+#[test]
+fn eq_id() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let p = rows.param(0);
+    assert_eq!(eq(&mut rows, p, p), Some(2));
+    rows.accept(&m);
+    // Rejected: two stored copies are two ids; `l == r` is read as id equality.
+    let copy = duplicate(&mut rows, p);
+    rows.row("np-level-eq-id", &[("l", p), ("r", copy)]);
+    let air = air_of(&m, "np-level-eq-id");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "id on copies");
+}
+
+#[test]
+fn eq_simp() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (z, p, q) = (rows.zero(), rows.param(0), rows.param(1));
+    let l = rows.max(p, z);
+    assert_eq!(eq(&mut rows, l, p), Some(2));
+    assert_eq!(rows.nth("np-level-eq-simp", 0).rule, "np-level-eq-simp");
+    rows.accept(&m);
+    // Rejected: `q` does not simplify to `p`.
+    simp(&mut rows, q);
+    rows.row("np-level-eq-simp", &[("l", p), ("r", q), ("s", p)]);
+    rows.reject(
+        &m,
+        &missing("ClSimp"),
+        Expect::Bus(Bus::ClSimp),
+        "simp of another",
+    );
+}
+
+#[test]
+fn eq_leq_t() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (p, q) = (rows.param(0), rows.param(1));
+    let (l, r) = (rows.max(p, q), rows.max(q, p));
+    assert_eq!(eq(&mut rows, l, r), Some(2));
+    assert_eq!(rows.nth("np-level-eq-leq-t", 0).rule, "np-level-eq-leq-t");
+    rows.accept(&m);
+    // Rejected: `p ≤ q` does not hold.
+    assert!(neq(&mut rows, p, q));
+    let res = leq_top(&mut rows, q, p).unwrap();
+    let fields = [("l", p), ("r", q), ("ls", p), ("rs", q), ("res", res)];
+    rows.row("np-level-eq-leq-t", &fields);
+    let reason = "missing structural premise NestedPublic(ClLeqTop(";
+    rows.reject(&m, reason, Expect::Bus(Bus::ClLeqTop), "leq-t on p q");
+}
+
+#[test]
+fn eq_leq_f() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (p, q) = (rows.param(0), rows.param(1));
+    assert_eq!(eq(&mut rows, p, q), Some(1));
+    rows.accept(&m);
+    // Rejected: `leq` gives `some true`, which is not a stopping verdict.
+    let (l, r) = (rows.max(p, q), rows.max(q, p));
+    assert_eq!(eq(&mut rows, l, r), Some(2));
+    let fields = [("l", l), ("r", r), ("ls", l), ("rs", r), ("res", 2)];
+    rows.row("np-level-eq-leq-f", &fields);
+    let air = air_of(&m, "np-level-eq-leq-f");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "leq-f on true");
+}
+
+/// On generated pairs, `ClEq` gives con-leche's `isEquiv` whenever its derivation does not reach
+/// `byCases`.
+#[test]
+fn eq_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut rng = Rng(0x1f83_d9ab_fb41_bd6b);
+    let mut verdicts = [0; 3];
+    for case in 0..48 {
+        let (a, b) = if case % 2 == 0 {
+            let a = rng.plain(3);
+            let b = match rng.below(3) {
+                0 => cl::max(a.clone(), Cl::Zero),
+                1 => a.clone(),
+                _ => rng.plain(3),
+            };
+            (a, b)
+        } else {
+            rng.pair(3)
+        };
+        let expected = code(cl::is_equiv(&a, &b));
+        let (l, r) = (store(&mut rows, &a), store(&mut rows, &b));
+        if let Some(res) = eq(&mut rows, l, r) {
+            assert_eq!(res, expected, "case {case}: {a:?} {b:?}");
+            verdicts[res as usize] += 1;
+        }
+    }
+    assert!(verdicts[1] >= 8 && verdicts[2] >= 8, "{verdicts:?}");
+    rows.accept(&m);
+}
+
+// ClEqL.
+
+#[test]
+fn eql_both_end() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let p = rows.param(0);
+    let us = rows.levels(&[p]);
+    assert_eq!(eq_l(&mut rows, us, us, 1), Some(2));
+    rows.accept(&m);
+    // Rejected: at `j = 0` both lists still have an entry.
+    rows.row("np-level-eql-both-end", &[("us", us), ("vs", us), ("j", 0)]);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Bus(Bus::Range12),
+        "both-end early",
+    );
+}
+
+#[test]
+fn eql_one_end() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (p, q) = (rows.param(0), rows.param(1));
+    let (us, vs) = (rows.levels(&[p]), rows.levels(&[p, q]));
+    assert_eq!(eq_l(&mut rows, us, vs, 1), Some(1));
+    rows.accept(&m);
+    // Rejected: both lists end at `j = 1`.
+    let fields = [("us", us), ("vs", us), ("j", 1), ("side", 0)];
+    rows.row("np-level-eql-one-end", &fields);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Bus(Bus::Range12),
+        "one-end at both ends",
+    );
+}
+
+#[test]
+fn eql_step_t() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (p, q) = (rows.param(0), rows.param(1));
+    let us = rows.levels(&[p, q]);
+    assert_eq!(eq_l(&mut rows, us, us, 0), Some(2));
+    rows.accept(&m);
+    // Rejected: `p` and `q` are not equivalent.
+    let (us, vs) = (rows.levels(&[p]), rows.levels(&[q]));
+    assert_eq!(eq_l(&mut rows, us, vs, 1), Some(2));
+    lget(&mut rows, us, 0);
+    lget(&mut rows, vs, 0);
+    let fields = [
+        ("us", us),
+        ("vs", vs),
+        ("j", 0),
+        ("a", p),
+        ("b", q),
+        ("res", 2),
+    ];
+    rows.row("np-level-eql-step-t", &fields);
+    rows.reject(
+        &m,
+        &missing("ClEq"),
+        Expect::Bus(Bus::ClEq),
+        "step-t on p q",
+    );
+}
+
+#[test]
+fn eql_step_stop() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (p, q) = (rows.param(0), rows.param(1));
+    // The first non-true entry decides before the length mismatch is seen.
+    let (us, vs) = (rows.levels(&[p, q]), rows.levels(&[q]));
+    assert_eq!(eq_l(&mut rows, us, vs, 0), Some(1));
+    assert_eq!(
+        rows.nth("np-level-eql-step-stop", 0).rule,
+        "np-level-eql-step-stop"
+    );
+    rows.accept(&m);
+    // Rejected: `p` against itself does not stop.
+    let us = rows.levels(&[p]);
+    lget(&mut rows, us, 0);
+    let fields = [
+        ("us", us),
+        ("vs", us),
+        ("j", 0),
+        ("a", p),
+        ("b", p),
+        ("res", 1),
+    ];
+    rows.row("np-level-eql-step-stop", &fields);
+    rows.reject(
+        &m,
+        &missing("ClEq"),
+        Expect::Bus(Bus::ClEq),
+        "stop on equal entries",
+    );
+}
+
+/// On generated list pairs and every start `j`, `ClEqL` gives con-leche's `isEquivList` on the
+/// dropped lists whenever its derivation does not reach `byCases`.
+#[test]
+fn eql_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut rng = Rng(0x5be0_cd19_137e_2179);
+    let mut verdicts = [0; 3];
+    for case in 0..32 {
+        let n = rng.below(4) as usize;
+        let xs: Vec<_> = (0..n).map(|_| rng.plain(2)).collect();
+        let mut ys: Vec<_> = xs
+            .iter()
+            .map(|x| match rng.below(4) {
+                0 => rng.plain(2),
+                1 => cl::max(x.clone(), Cl::Zero),
+                _ => x.clone(),
+            })
+            .collect();
+        match rng.below(4) {
+            0 => ys.push(Cl::Zero),
+            1 => {
+                ys.pop();
+            }
+            _ => {}
+        }
+        let us: Vec<_> = xs.iter().map(|l| store(&mut rows, l)).collect();
+        let vs: Vec<_> = ys.iter().map(|l| store(&mut rows, l)).collect();
+        let (us, vs) = (rows.levels(&us), rows.levels(&vs));
+        for j in 0..=n + 1 {
+            let drop = |list: &[Cl]| list[j.min(list.len())..].to_vec();
+            let expected = code(cl::is_equiv_list(&drop(&xs), &drop(&ys)));
+            let res = eq_l(&mut rows, us, vs, j as u64).expect("no byCases without imax");
+            assert_eq!(res, expected, "case {case}, j = {j}: {xs:?} {ys:?}");
+            verdicts[res as usize] += 1;
+        }
+    }
+    assert!(verdicts[1] >= 8 && verdicts[2] >= 8, "{verdicts:?}");
     rows.accept(&m);
 }

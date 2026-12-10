@@ -28,6 +28,18 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         NpFact::ClComb(n("a"), n("b"), n("a"))
     } else if rule.starts_with("np-level-comb-") {
         NpFact::ClComb(n("a"), n("b"), n("out"))
+    } else if rule == "np-level-leqtop" {
+        NpFact::ClLeqTop(n("l"), n("r"), n("res"))
+    } else if rule == "np-level-eq-id" || rule == "np-level-eq-simp" {
+        NpFact::ClEq(n("l"), n("r"), 2)
+    } else if rule.starts_with("np-level-eq-") {
+        NpFact::ClEq(n("l"), n("r"), n("res"))
+    } else if rule == "np-level-eql-both-end" {
+        NpFact::ClEqL(n("us"), n("vs"), n("j"), 2)
+    } else if rule == "np-level-eql-one-end" {
+        NpFact::ClEqL(n("us"), n("vs"), n("j"), 1)
+    } else if rule.starts_with("np-level-eql-") {
+        NpFact::ClEqL(n("us"), n("vs"), n("j"), n("res"))
     } else if rule == "np-level-leq-fuel0" {
         NpFact::ClLeq(0, n("l"), n("r"), n("diff"), 0)
     } else if let Some(case) = rule.strip_prefix("np-level-leq-") {
@@ -302,6 +314,62 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     }
     if let Some(case) = rule.strip_prefix("np-level-leq-") {
         return leq(s, row, stores, case);
+    }
+    if rule == "np-level-leqtop" {
+        // `leq l r = leqCore defaultFuel (simplify l) (simplify r) 0` (`Kernel/Level.lean:146`).
+        let (ls, rs) = (n("ls"), n("rs"));
+        s.np(NpFact::ClSimp(n("l"), ls))?;
+        s.np(NpFact::ClSimp(n("r"), rs))?;
+        return s.np(NpFact::ClLeq(10000, ls, rs, BIAS, n("res")));
+    }
+    if let Some(case) = rule.strip_prefix("np-level-eq-") {
+        // `isEquiv` (`Kernel/Level.lean:164–167`).
+        let (l, r) = (n("l"), n("r"));
+        return match case {
+            "id" => shape(l == r),
+            "simp" => {
+                s.np(NpFact::ClSimp(l, n("s")))?;
+                s.np(NpFact::ClSimp(r, n("s")))
+            }
+            _ => {
+                let (ls, rs, res) = (n("ls"), n("rs"), n("res"));
+                s.np(NpFact::ClSimp(l, ls))?;
+                s.np(NpFact::ClSimp(r, rs))?;
+                s.np(NpFact::ClNeq(ls, rs))?;
+                if case == "leq-t" {
+                    s.np(NpFact::ClLeqTop(l, r, 2))?;
+                    s.np(NpFact::ClLeqTop(r, l, res))
+                } else {
+                    shape(res <= 1)?;
+                    s.np(NpFact::ClLeqTop(l, r, res))
+                }
+            }
+        };
+    }
+    if let Some(case) = rule.strip_prefix("np-level-eql-") {
+        // `isEquivList (us.drop j) (vs.drop j)` (`Kernel/Level.lean:171–175`).
+        let (us, vs, j) = (n("us"), n("vs"), n("j"));
+        let (m, k) = (array("us")?.len, array("vs")?.len);
+        return match case {
+            "both-end" => shape(m <= j && k <= j),
+            "one-end" => shape(match n("side") {
+                0 => m <= j && j < k,
+                1 => j < m && k <= j,
+                _ => false,
+            }),
+            _ => {
+                let (a, b, res) = (n("a"), n("b"), n("res"));
+                s.premise(Fact::LGet(us, j, a))?;
+                s.premise(Fact::LGet(vs, j, b))?;
+                if case == "step-t" {
+                    s.np(NpFact::ClEq(a, b, 2))?;
+                    s.np(NpFact::ClEqL(us, vs, j + 1, res))
+                } else {
+                    shape(res <= 1)?;
+                    s.np(NpFact::ClEq(a, b, res))
+                }
+            }
+        };
     }
     Err(Error(format!("unsupported level rule {rule}")))
 }

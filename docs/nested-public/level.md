@@ -65,3 +65,12 @@ that the two agree.
 | `np-level-leq-ir-rii` | L: `l, r, r2`; N: `diff, f, res, w` | `ClLeq(f,l,r,diff)=res` | — |
 | `np-level-leq-ir-rim` | L: `l, m, ms, r`; N: `diff, f, res, w` | `ClLeq(f,l,r,diff)=res` | — |
 | `np-level-leq-ir-none` | L: `l, r`; N: `diff, f, w` | `ClLeq(f,l,r,diff)=0` | — |
+| `np-level-leqtop` | L: `l, ls, r, rs`; N: `res` | `ClLeqTop(l,r)=res` | — |
+| `np-level-eq-id` | L: `l, r` | `ClEq(l,r)=2` | — |
+| `np-level-eq-simp` | L: `l, r, s` | `ClEq(l,r)=2` | — |
+| `np-level-eq-leq-t` | L: `l, ls, r, rs`; N: `res` | `ClEq(l,r)=res` | — |
+| `np-level-eq-leq-f` | L: `l, ls, r, rs`; N: `res` | `ClEq(l,r)=res` | — |
+| `np-level-eql-both-end` | LA: `us, vs`; N: `j` | `ClEqL(us,vs,j)=2` | — |
+| `np-level-eql-one-end` | LA: `us, vs`; N: `j, side` | `ClEqL(us,vs,j)=1` | — |
+| `np-level-eql-step-t` | L: `a, b`; LA: `us, vs`; N: `j, res` | `ClEqL(us,vs,j)=res` | — |
+| `np-level-eql-step-stop` | L: `a, b`; LA: `us, vs`; N: `j, res` | `ClEqL(us,vs,j)=res` | — |

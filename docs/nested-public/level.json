@@ -690,6 +690,117 @@
       "ranked": false,
       "conclusion": "ClLeq(f,l,r,diff)=0",
       "premises": []
+    },
+    {
+      "rule": "np-level-leqtop",
+      "fields": {
+        "l": "level",
+        "r": "level",
+        "ls": "level",
+        "rs": "level",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeqTop(l,r)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-eq-id",
+      "fields": {
+        "l": "level",
+        "r": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClEq(l,r)=2",
+      "premises": []
+    },
+    {
+      "rule": "np-level-eq-simp",
+      "fields": {
+        "l": "level",
+        "r": "level",
+        "s": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClEq(l,r)=2",
+      "premises": []
+    },
+    {
+      "rule": "np-level-eq-leq-t",
+      "fields": {
+        "l": "level",
+        "r": "level",
+        "ls": "level",
+        "rs": "level",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClEq(l,r)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-eq-leq-f",
+      "fields": {
+        "l": "level",
+        "r": "level",
+        "ls": "level",
+        "rs": "level",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClEq(l,r)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-eql-both-end",
+      "fields": {
+        "us": "level_array",
+        "vs": "level_array",
+        "j": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClEqL(us,vs,j)=2",
+      "premises": []
+    },
+    {
+      "rule": "np-level-eql-one-end",
+      "fields": {
+        "us": "level_array",
+        "vs": "level_array",
+        "j": "natural",
+        "side": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClEqL(us,vs,j)=1",
+      "premises": []
+    },
+    {
+      "rule": "np-level-eql-step-t",
+      "fields": {
+        "us": "level_array",
+        "vs": "level_array",
+        "j": "natural",
+        "a": "level",
+        "b": "level",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClEqL(us,vs,j)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-eql-step-stop",
+      "fields": {
+        "us": "level_array",
+        "vs": "level_array",
+        "j": "natural",
+        "a": "level",
+        "b": "level",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClEqL(us,vs,j)=res",
+      "premises": []
     }
   ]
 }

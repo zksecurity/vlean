@@ -3,7 +3,8 @@
 //! (N2 §1.5).
 
 use super::contract::{
-    cl_comb, cl_leq, cl_neq, cl_simp, np_lsubst, np_lsubst1, np_lsubst_a, np_lv_neq_a,
+    cl_comb, cl_eq, cl_eq_l, cl_leq, cl_leq_top, cl_neq, cl_simp, np_lsubst, np_lsubst1,
+    np_lsubst_a, np_lv_neq_a,
 };
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
@@ -45,6 +46,14 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         | "np-level-simp-imax-rsucc"
         | "np-level-simp-imax-keep" => simp(r, rule),
         _ if rule.starts_with("np-level-leq-") => leq(r, &rule["np-level-leq-".len()..]),
+        "np-level-leqtop" => leq_top(r),
+        "np-level-eq-id" | "np-level-eq-simp" | "np-level-eq-leq-t" | "np-level-eq-leq-f" => {
+            eq(r, rule)
+        }
+        "np-level-eql-both-end"
+        | "np-level-eql-one-end"
+        | "np-level-eql-step-t"
+        | "np-level-eql-step-stop" => eq_l(r, rule),
         _ => unreachable!("{rule} has no level implementation"),
     }
 }
@@ -669,4 +678,102 @@ fn imax_rules(
         }
         _ => unreachable!("np-level-leq-{case} has no level implementation"),
     }
+}
+
+/// `ClLeqTop(l, r, res)`: `leq l r = leqCore defaultFuel (simplify l) (simplify r) 0`
+/// (`Kernel/Level.lean:142–146`).
+fn leq_top(r: &mut Rule<'_>) {
+    let [l, rr, ls, rs, res] = ["l", "r", "ls", "rs", "res"].map(|key| r.n(key));
+    r.need_fact(cl_simp(l.clone(), ls.clone()));
+    r.need_fact(cl_simp(rr.clone(), rs.clone()));
+    r.need_fact(cl_leq(c(10000), ls, rs, c(BIAS), res.clone()));
+    r.give_fact(cl_leq_top(l, rr, res));
+}
+
+/// `ClEq(l, r, res)`: `isEquiv l r` (`Kernel/Level.lean:164–167`).
+fn eq(r: &mut Rule<'_>, rule: &str) {
+    let (l, rr) = (r.n("l"), r.n("r"));
+    let res = match rule {
+        // `if l == r then pure true`.
+        "np-level-eq-id" => {
+            r.eq(l.clone(), rr.clone());
+            c(2)
+        }
+        // `else if simplify l = simplify r then pure true`.
+        "np-level-eq-simp" => {
+            let s = r.n("s");
+            r.need_fact(cl_simp(l.clone(), s.clone()));
+            r.need_fact(cl_simp(rr.clone(), s));
+            c(2)
+        }
+        // `else if ← leq l r then leq r l else pure false`, after `simplify l ≠ simplify r`
+        // (which also fails `l == r`): `leq l r` gives `some true` (`-t`), or `some false` or
+        // `none`, which is the result (`-f`).
+        _ => {
+            let [ls, rs, res] = ["ls", "rs", "res"].map(|key| r.n(key));
+            r.need_fact(cl_simp(l.clone(), ls.clone()));
+            r.need_fact(cl_simp(rr.clone(), rs.clone()));
+            r.need_fact(cl_neq(ls, rs));
+            if rule == "np-level-eq-leq-t" {
+                r.need_fact(cl_leq_top(l.clone(), rr.clone(), c(2)));
+                r.need_fact(cl_leq_top(rr.clone(), l.clone(), res.clone()));
+            } else {
+                r.s.boolean(r.g.clone(), res.clone());
+                r.need_fact(cl_leq_top(l.clone(), rr.clone(), res.clone()));
+            }
+            res
+        }
+    };
+    r.give_fact(cl_eq(l, rr, res));
+}
+
+/// `ClEqL(us, vs, j, res)`: `isEquivList (us.drop j) (vs.drop j)` (`Kernel/Level.lean:171–175`).
+fn eq_l(r: &mut Rule<'_>, rule: &str) {
+    let [us, vs, j] = ["us", "vs", "j"].map(|key| r.n(key));
+    let res = match rule {
+        // `| [], [] => some true`: both lists end at `j`.
+        "np-level-eql-both-end" => {
+            let m = r.la(us.clone())[3].clone();
+            let n = r.la(vs.clone())[3].clone();
+            r.le(m, j.clone());
+            r.le(n, j.clone());
+            c(2)
+        }
+        // `| _, _ => some false`: exactly one list ends at `j` (`side` 0: `us`, 1: `vs`).
+        "np-level-eql-one-end" => {
+            let side = r.n("side");
+            r.s.boolean(r.g.clone(), side.clone());
+            let m = r.la(us.clone())[3].clone();
+            let n = r.la(vs.clone())[3].clone();
+            let first = r.s.and(r.g.clone(), c(1) - side.clone());
+            let second = r.s.and(r.g.clone(), side);
+            r.s.le(&first, m.clone(), j.clone());
+            r.s.lt(&first, j.clone(), n.clone());
+            r.s.lt(&second, j.clone(), m);
+            r.s.le(&second, n, j.clone());
+            c(1)
+        }
+        // `| l :: ls, r :: rs => do if ← isEquiv l r then isEquivList ls rs else pure false`:
+        // the heads are `us[j]`, `vs[j]`; `isEquiv` gives `some true` (`-t`), or `some false` or
+        // `none`, which is the result (`-stop`), whatever the lengths.
+        _ => {
+            let [a, b, res] = ["a", "b", "res"].map(|key| r.n(key));
+            r.need(Bus::LGet, [us.clone(), j.clone(), a.clone()]);
+            r.need(Bus::LGet, [vs.clone(), j.clone(), b.clone()]);
+            if rule == "np-level-eql-step-t" {
+                r.need_fact(cl_eq(a, b, c(2)));
+                r.need_fact(cl_eq_l(
+                    us.clone(),
+                    vs.clone(),
+                    j.clone() + c(1),
+                    res.clone(),
+                ));
+            } else {
+                r.s.boolean(r.g.clone(), res.clone());
+                r.need_fact(cl_eq(a, b, res.clone()));
+            }
+            res
+        }
+    };
+    r.give_fact(cl_eq_l(us, vs, j, res));
 }
