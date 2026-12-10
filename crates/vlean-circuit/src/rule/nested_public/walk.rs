@@ -20,6 +20,9 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-walk-tele-nil" => walk_tele_nil(r),
         "np-walk-tele-cons" => walk_tele_cons(r),
         "np-walk-notin-nil" | "np-walk-notin-snoc" => notin(r, rule),
+        "np-walk-site-none" | "np-walk-site-pi" | "np-walk-site-let" | "np-walk-site-fvar"
+        | "np-walk-site-ind" => site(r, rule),
+        "np-walk-sites-nil" | "np-walk-sites-step" => sites(r, rule),
         "np-walk-grpcheck-nil" | "np-walk-grpcheck-step" => grpcheck(r, rule),
         "np-walk-grpnews-nil" | "np-walk-grpnews-step" => grpnews(r, rule),
         "np-walk-u4-nil" | "np-walk-u4-ord" | "np-walk-u4-rec" | "np-walk-u4-rec-short" => {
@@ -1116,4 +1119,134 @@ fn u4(r: &mut Rule<'_>, rule: &str) {
         i.clone() + c(1),
     ));
     r.give_fact(np_u4(&k, hi, ks, nds, cur, i));
+}
+
+/// `ctx.find? name = some (.indInfo _ _)` in the source view, the record's fields named as in
+/// `container`.
+fn source_ind(r: &mut Rule<'_>, name: E) {
+    let k = key(r);
+    let [arity, ty, nparams, n_idx, all, ctors] =
+        ["arity", "ty", "nparams", "n_idx", "all", "ctors"].map(|f| r.n(f));
+    r.need_fact(np_view_ind(
+        &k,
+        c(SOURCE),
+        name,
+        arity,
+        ty,
+        nparams,
+        n_idx,
+        all,
+        ctors,
+    ));
+}
+
+/// `literalSite ctx (fuel + 1) depth e = true` (`NestedPublicSites.lean:71–89`), one rule per
+/// case that returns `true`. Every case but `none` is in the `else` branch, so it reads
+/// `e.nestOcc … = true`.
+fn site(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let x = ctx(r);
+    let [fuel, depth, e] = ["fuel", "depth", "e"].map(|f| r.n(f));
+    r.le(c(1), fuel.clone());
+    if rule == "np-walk-site-none" {
+        // `if !e.nestOcc ctx.names ctx.nP (ctx.hiAt 0) then true`.
+        x.occ(r, e.clone(), x.hi0.clone(), c(0));
+        return r.give_fact(np_site(&k, fuel, depth, e));
+    }
+    x.occ(r, e.clone(), x.hi0.clone(), c(1));
+    match rule {
+        // `| .forallE domain body => !domain.nestOcc … && literalSite ctx fuel (depth + 1)
+        // (body.instantiate1 (.fvar depth domain))`.
+        "np-walk-site-pi" => {
+            let [dom, body, fv, b2] = ["dom", "body", "fv", "b_prime"].map(|f| r.n(f));
+            r.ex(e.clone(), PI, &[dom.clone(), body.clone()]);
+            x.occ(r, dom.clone(), x.hi0.clone(), c(0));
+            r.ex(fv.clone(), FVAR, &[depth.clone(), dom]);
+            r.need_fact(np_inst1(body, fv, c(0), b2.clone()));
+            r.need_fact(np_site(&k, fuel.clone() - c(1), depth.clone() + c(1), b2));
+        }
+        // `| .letE _ value (.bvar 0) => match value.getAppFn with | .const name _ => match
+        // ctx.find? name with | some (.indInfo _ _) => true`.
+        "np-walk-site-let" => {
+            let [lty, v, bz, hd, xargs, cn, clv] =
+                ["lty", "v", "bz", "hd", "xargs", "cn", "clv"].map(|f| r.n(f));
+            r.ex(e.clone(), LET, &[lty, v.clone(), bz.clone()]);
+            r.ex(bz, BVAR, &[c(0)]);
+            r.need(Bus::Spine, [v, hd.clone(), xargs]);
+            r.ex(hd, CONST, &[cn.clone(), clv]);
+            source_ind(r, cn);
+        }
+        // `| _ => match e.getAppFn with | .fvar _ _ => true` and `| .const name _ => match
+        // ctx.find? name with | some (.indInfo _ _) => true`. A term whose spine head is a
+        // variable or a constant is an application or that head, so neither a `Π` nor a `let`
+        // (the earlier arms).
+        "np-walk-site-fvar" => {
+            let [hd, xargs, hi, hty] = ["hd", "xargs", "hi", "hty"].map(|f| r.n(f));
+            r.need(Bus::Spine, [e.clone(), hd.clone(), xargs]);
+            r.ex(hd, FVAR, &[hi, hty]);
+        }
+        _ => {
+            let [hd, xargs, cn, clv] = ["hd", "xargs", "cn", "clv"].map(|f| r.n(f));
+            r.need(Bus::Spine, [e.clone(), hd.clone(), xargs]);
+            r.ex(hd, CONST, &[cn.clone(), clv]);
+            source_ind(r, cn);
+        }
+    }
+    r.give_fact(np_site(&k, fuel, depth, e));
+}
+
+/// The opened fields of the root constructor `(t, j)` (`RootSites`,
+/// `NestedPublicSites.lean:96–99`): `nestCrest ctx.names (ctx.lps.map .param) ctx.params holes
+/// (ctor.type.instantiateLevelParams …) = some crest` (the stored type in the representation,
+/// `typeR`, at `shLv`) and `openPisAtFvars ctor.2 crest (ctx.hiAt 0) = some (fields, rest)`.
+/// Returns `(t, j, fields)`.
+fn root_ctor_fields(r: &mut Rule<'_>, x: &Ctx) -> (E, E, E) {
+    let k = key(r);
+    let [t, j, slot, nf, cty, cty_r, crest, fields, rest] = [
+        "t", "j", "slot", "nf", "cty", "cty_r", "crest", "fields", "rest",
+    ]
+    .map(|f| r.n(f));
+    let [params, holes, shlv] = ["hparams", "hholes", "hshlv"].map(|f| r.n(f));
+    r.need_fact(np_ctor_e(
+        &k,
+        t.clone(),
+        j.clone(),
+        slot,
+        nf.clone(),
+        cty,
+        cty_r.clone(),
+    ));
+    r.need_fact(np_crest(
+        &k,
+        x.names.clone(),
+        shlv,
+        params,
+        holes,
+        cty_r,
+        crest.clone(),
+    ));
+    r.need_fact(np_open(crest, nf, x.hi0.clone(), fields.clone(), rest));
+    (t, j, fields)
+}
+
+/// The `RootSites` clause of the root constructor `(t, j)` for its fields `i…`: `literalSite
+/// ctx fuel (ctx.hiAt 0 + i) field.fvarTypeD = true`. Each row reads the constructor's fields
+/// (`NpSites` names the constructor, not its fields). The clause's one `fuel` is read per field:
+/// `literalSite` is monotone in its fuel, so the largest serves every field.
+fn sites(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let x = ctx(r);
+    let (t, j, fields) = root_ctor_fields(r, &x);
+    let i = r.n("i");
+    if rule == "np-walk-sites-nil" {
+        let [_, _, _, len, ..] = r.ea(fields);
+        r.eq(i.clone(), len);
+    } else {
+        let [fv, fidx, fty, fuel] = ["fv", "fidx", "fty", "fuel"].map(|f| r.n(f));
+        r.need(Bus::Get, [fields, i.clone(), fv.clone()]);
+        r.ex(fv, FVAR, &[fidx, fty.clone()]);
+        r.need_fact(np_site(&k, fuel, x.hi0.clone() + i.clone(), fty));
+        r.need_fact(np_sites(&k, t.clone(), j.clone(), i.clone() + c(1)));
+    }
+    r.give_fact(np_sites(&k, t, j, i));
 }

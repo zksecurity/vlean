@@ -63,6 +63,9 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-walk-u4-nil" | "np-walk-u4-ord" | "np-walk-u4-rec" | "np-walk-u4-rec-short" => {
             NpFact::NpU4(b, f, n("hi"), n("ks"), n("nds"), n("cur"), n("i"))
         }
+        "np-walk-site-none" | "np-walk-site-pi" | "np-walk-site-let" | "np-walk-site-fvar"
+        | "np-walk-site-ind" => NpFact::NpSite(b, f, n("fuel"), n("depth"), n("e")),
+        "np-walk-sites-nil" | "np-walk-sites-step" => NpFact::NpSites(b, f, n("t"), n("j"), n("i")),
         "np-walk-progscoped-nil" | "np-walk-progscoped-snoc" => {
             NpFact::NpProgScoped(b, f, n("p_k"), n("d"), n("j"))
         }
@@ -179,6 +182,10 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         groups(s, row, stores)
     } else if rule.starts_with("np-walk-u4-") {
         u4(s, row, stores)
+    } else if rule.starts_with("np-walk-site-") {
+        site(s, row, stores)
+    } else if rule.starts_with("np-walk-sites-") {
+        sites(s, row, stores)
     } else if walk_conclusion(row).is_some() {
         walk(s, row, stores)
     } else {
@@ -940,4 +947,143 @@ fn u4(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
         }
     }
     s.np(NpFact::NpU4(b, f, hi, ks, nds, cur, natural(i + 1)?))
+}
+
+/// `ctx.find? name = some (.indInfo _ _)` in the source view.
+fn source_ind(s: &Structural, row: &RuleInstance, name: Id) -> Result<()> {
+    let n = |f| number(&row.fields, f);
+    let [arity, ty, nparams, n_idx, all, ctors] =
+        ["arity", "ty", "nparams", "n_idx", "all", "ctors"].map(n);
+    s.np(NpFact::NpViewInd(
+        n("block"),
+        n("first"),
+        SOURCE,
+        name,
+        arity,
+        ty,
+        nparams,
+        n_idx,
+        all,
+        ctors,
+    ))
+}
+
+/// `literalSite ctx (fuel + 1) depth e = true` (`NestedPublicSites.lean:71–89`).
+fn site(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let node = |name| stores.expressions.get(n(name)).map(|e| e.node.clone());
+    let (b, f, fuel, depth, e) = (n("block"), n("first"), n("fuel"), n("depth"), n("e"));
+    let (n_p, names, hi0) = ctx(s, row, stores)?;
+    let occ = |x, bit| s.np(NpFact::NpOcc(x, names, n_p, hi0, bit));
+    require(fuel >= 1, &format!("{} at fuel 0", row.rule))?;
+    if row.rule == "np-walk-site-none" {
+        return occ(e, 0);
+    }
+    occ(e, 1)?;
+    match row.rule.as_str() {
+        "np-walk-site-pi" => {
+            let [dom, body, fv, b2] = ["dom", "body", "fv", "b_prime"].map(n);
+            shape(row, node("e")? == ExprNode::Pi { domain: dom, body })?;
+            occ(dom, 0)?;
+            shape(
+                row,
+                node("fv")?
+                    == ExprNode::Fvar {
+                        level: depth,
+                        ty: dom,
+                    },
+            )?;
+            s.np(NpFact::NpInst1(body, fv, 0, b2))?;
+            s.np(NpFact::NpSite(b, f, fuel - 1, natural(depth + 1)?, b2))
+        }
+        "np-walk-site-let" => {
+            let [v, bz, hd, xargs, cn] = ["v", "bz", "hd", "xargs", "cn"].map(n);
+            shape(
+                row,
+                node("e")?
+                    == ExprNode::Let {
+                        ty: n("lty"),
+                        value: v,
+                        body: bz,
+                    },
+            )?;
+            shape(row, node("bz")? == ExprNode::Bvar { index: 0 })?;
+            s.premise(Fact::Spine(v, hd, xargs))?;
+            shape(
+                row,
+                node("hd")?
+                    == ExprNode::Const {
+                        slot: cn,
+                        levels: n("clv"),
+                    },
+            )?;
+            source_ind(s, row, cn)
+        }
+        "np-walk-site-fvar" => {
+            let (hd, xargs) = (n("hd"), n("xargs"));
+            s.premise(Fact::Spine(e, hd, xargs))?;
+            shape(
+                row,
+                node("hd")?
+                    == ExprNode::Fvar {
+                        level: n("hi"),
+                        ty: n("hty"),
+                    },
+            )
+        }
+        _ => {
+            let [hd, xargs, cn] = ["hd", "xargs", "cn"].map(n);
+            s.premise(Fact::Spine(e, hd, xargs))?;
+            shape(
+                row,
+                node("hd")?
+                    == ExprNode::Const {
+                        slot: cn,
+                        levels: n("clv"),
+                    },
+            )?;
+            source_ind(s, row, cn)
+        }
+    }
+}
+
+/// The `RootSites` clause of the root constructor `(t, j)` for its fields `i…`.
+fn sites(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    let (_, names, hi0) = ctx(s, row, stores)?;
+    let [t, j, slot, nf, cty, cty_r, crest, fields, rest, i] = [
+        "t", "j", "slot", "nf", "cty", "cty_r", "crest", "fields", "rest", "i",
+    ]
+    .map(n);
+    s.np(NpFact::NpCtorE(b, f, t, j, slot, nf, cty, cty_r))?;
+    s.np(NpFact::NpCrest(
+        b,
+        f,
+        names,
+        n("hshlv"),
+        n("hparams"),
+        n("hholes"),
+        cty_r,
+        crest,
+    ))?;
+    s.np(NpFact::NpOpen(crest, nf, hi0, fields, rest))?;
+    if row.rule == "np-walk-sites-nil" {
+        return require(
+            i == len(stores, fields)?,
+            "np-walk-sites-nil has a field left",
+        );
+    }
+    let [fv, fidx, fty, fuel] = ["fv", "fidx", "fty", "fuel"].map(n);
+    s.premise(Fact::Get(fields, i, fv))?;
+    shape(
+        row,
+        stores.expressions.get(fv)?.node
+            == ExprNode::Fvar {
+                level: fidx,
+                ty: fty,
+            },
+    )?;
+    s.np(NpFact::NpSite(b, f, fuel, natural(hi0 + i)?, fty))?;
+    s.np(NpFact::NpSites(b, f, t, j, natural(i + 1)?))
 }

@@ -28,6 +28,13 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-tele-cons",
     "np-walk-notin-nil",
     "np-walk-notin-snoc",
+    "np-walk-site-none",
+    "np-walk-site-pi",
+    "np-walk-site-let",
+    "np-walk-site-fvar",
+    "np-walk-site-ind",
+    "np-walk-sites-nil",
+    "np-walk-sites-step",
     "np-walk-grpcheck-nil",
     "np-walk-grpcheck-step",
     "np-walk-grpnews-nil",
@@ -2070,4 +2077,247 @@ fn u4_agrees_with_conleche() {
     assert!(derived > 4 && derived < 28, "{derived} of 32 hold");
     reaches(&w, "np-walk-u4-", 4);
     w.rows.accept(&m);
+}
+
+// `NpSite`, `NpSites`.
+
+/// `NpViewInd(K, 0, c, …)` of an inductive without constructors, and the row fields naming it.
+fn view_fields(w: &mut W, c: u64) -> Vec<(&'static str, u64)> {
+    let (ty, ctors) = view_ind(w, c, 0, &[]);
+    let all = w.rows.exprs(&[]);
+    vec![
+        ("arity", 0),
+        ("ty", ty),
+        ("nparams", 0),
+        ("n_idx", 0),
+        ("all", all),
+        ("ctors", ctors),
+    ]
+}
+
+/// A `site` row on `e` at fuel 1, depth 2, with `occ e = bit` stated.
+fn site_row(w: &mut W, rule: &str, e: u64, bit: u64, extra: &[(&'static str, u64)]) {
+    occ(w, e, 2, bit);
+    let row = fields(&[&hdr(w), &[("fuel", 1), ("depth", 2), ("e", e)], extra]);
+    w.row(rule, &row);
+}
+
+#[test]
+fn site_none() {
+    let m = Mutations::new();
+    let build = |fuel: u64| {
+        let mut w = W::new();
+        let e = w.store(&cl::sort0());
+        site_row(&mut w, "np-walk-site-none", e, 0, &[]);
+        w.rows.set("np-walk-site-none", 0, "fuel", fuel);
+        w
+    };
+    build(1).rows.accept(&m);
+    build(0)
+        .rows
+        .reject(&m, "at fuel 0", Expect::Bus(Bus::Range12), "site at fuel 0");
+}
+
+#[test]
+fn site_pi() {
+    let m = Mutations::new();
+    let build = |dom_occ: u64| {
+        let mut w = W::new();
+        let body_cl = cl::app(cl::cnst(0, vec![]), cl::bvar(0));
+        let (dom, body) = (w.store(&cl::sort0()), w.store(&body_cl));
+        let e = w.rows.pi(dom, body);
+        let fv_cl = cl::fvar(2, cl::sort0());
+        let fv = w.store(&fv_cl);
+        let b2 = w.store(&cl::instantiate1(&body_cl, &fv_cl, 0));
+        occ(&mut w, dom, 2, dom_occ);
+        w.assume(Bus::NpInst1, &[body, fv, 0, b2]);
+        let values = w.k(&[2, 3, b2]);
+        w.assume(Bus::NpSite, &values);
+        let extra = [("dom", dom), ("body", body), ("fv", fv), ("b_prime", b2)];
+        site_row(&mut w, "np-walk-site-pi", e, 1, &extra);
+        w.rows.set("np-walk-site-pi", 0, "fuel", 3);
+        w
+    };
+    build(0).rows.accept(&m);
+    build(1).rows.reject(
+        &m,
+        &format!("{MISSING}NpOcc"),
+        Expect::Bus(Bus::NpOcc),
+        "site-pi with an occurrence in the domain",
+    );
+}
+
+#[test]
+fn site_let() {
+    let m = Mutations::new();
+    let build = |index: u64| {
+        let mut w = W::new();
+        let s0 = w.store(&cl::sort0());
+        let us = w.rows.levels(&[]);
+        let head = w.rows.cnst(1, us);
+        let v = w.rows.app(head, s0);
+        let bz = w.rows.bvar(index);
+        let e = w.rows.let_(s0, v, bz);
+        let (hd, xargs) = w.spine(v);
+        let view = view_fields(&mut w, 1);
+        let extra = fields(&[
+            &[
+                ("lty", s0),
+                ("v", v),
+                ("bz", bz),
+                ("hd", hd),
+                ("xargs", xargs),
+            ],
+            &[("cn", 1), ("clv", us)],
+            &view,
+        ]);
+        site_row(&mut w, "np-walk-site-let", e, 1, &extra);
+        w
+    };
+    build(0).rows.accept(&m);
+    build(1).rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air_of(&m, "np-walk-site-let")),
+        "site-let whose body is not its variable",
+    );
+}
+
+#[test]
+fn site_fvar() {
+    let m = Mutations::new();
+    let build = |head: Cl| {
+        let mut w = W::new();
+        let e = w.store(&cl::app(head, cl::sort0()));
+        let (hd, xargs) = w.spine(e);
+        let s0 = w.store(&cl::sort0());
+        let extra = [("hd", hd), ("xargs", xargs), ("hi", 1), ("hty", s0)];
+        site_row(&mut w, "np-walk-site-fvar", e, 1, &extra);
+        w
+    };
+    build(cl::fvar(1, cl::sort0())).rows.accept(&m);
+    build(cl::cnst(1, vec![])).rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air_of(&m, "np-walk-site-fvar")),
+        "site-fvar at a constant head",
+    );
+}
+
+#[test]
+fn site_ind() {
+    let m = Mutations::new();
+    let build = |stated: bool| {
+        let mut w = W::new();
+        let e = w.store(&cl::app(cl::cnst(1, vec![]), cl::sort0()));
+        let (hd, xargs) = w.spine(e);
+        let us = w.rows.levels(&[]);
+        let view = if stated {
+            view_fields(&mut w, 1)
+        } else {
+            let (s0, nil) = (w.store(&cl::sort0()), w.rows.exprs(&[]));
+            vec![
+                ("arity", 0),
+                ("ty", s0),
+                ("nparams", 0),
+                ("n_idx", 0),
+                ("all", nil),
+                ("ctors", nil),
+            ]
+        };
+        let extra = fields(&[
+            &[("hd", hd), ("xargs", xargs), ("cn", 1), ("clv", us)],
+            &view,
+        ]);
+        site_row(&mut w, "np-walk-site-ind", e, 1, &extra);
+        w
+    };
+    build(true).rows.accept(&m);
+    build(false).rows.reject(
+        &m,
+        &format!("{MISSING}NpViewInd"),
+        Expect::Bus(Bus::NpViewInd),
+        "site-ind at no inductive",
+    );
+}
+
+/// The rows of the `RootSites` clause of the root constructor `(0, 0)` (slot 2) with the field
+/// types `tys`, stating `NpCtorE`, `NpCrest`, `NpOpen` and each field's `NpSite`.
+fn sites(w: &mut W, tys: &[Cl]) {
+    let h = hdr(w);
+    let crest_cl = tys
+        .iter()
+        .rev()
+        .fold(cl::sort0(), |b, t| cl::pi(t.clone(), b));
+    let (cty, crest) = (w.store(&crest_cl), w.store(&crest_cl));
+    let nf = tys.len() as u64;
+    let (fvs, rest) = cl::open_pis_at_fvars(nf, &crest_cl, 2).unwrap();
+    let (fields_id, rest) = (w.stores(&fvs), w.store(&rest));
+    let values = w.k(&[0, 0, 2, nf, cty, cty]);
+    w.assume(Bus::NpCtorE, &values);
+    let names = w.names(&[0]);
+    let (nil, lnil) = (w.rows.exprs(&[]), w.rows.levels(&[]));
+    let values = w.k(&[names, lnil, nil, nil, cty, crest]);
+    w.assume(Bus::NpCrest, &values);
+    w.assume(Bus::NpOpen, &[crest, nf, 2, fields_id, rest]);
+    let ctor = [
+        ("t", 0),
+        ("j", 0),
+        ("slot", 2),
+        ("nf", nf),
+        ("cty", cty),
+        ("cty_r", cty),
+        ("crest", crest),
+        ("fields", fields_id),
+        ("rest", rest),
+    ];
+    w.row("np-walk-sites-nil", &fields(&[&h, &ctor, &[("i", nf)]]));
+    let ids: Vec<_> = fvs.iter().map(|x| w.store(x)).collect();
+    for (i, fv) in fvs.iter().enumerate().rev() {
+        let Cl::FVar(fidx, fty) = fv else {
+            unreachable!()
+        };
+        let fvid = w.get(&ids, i);
+        let fty = w.store(fty);
+        let values = w.k(&[1, 2 + i as u64, fty]);
+        w.assume(Bus::NpSite, &values);
+        let step = [
+            ("i", i as u64),
+            ("fv", fvid),
+            ("fidx", *fidx),
+            ("fty", fty),
+            ("fuel", 1),
+        ];
+        w.row("np-walk-sites-step", &fields(&[&h, &ctor, &step]));
+    }
+}
+
+#[test]
+fn sites_nil_and_step() {
+    let m = Mutations::new();
+    let tys = [cl::sort0(), cl::app(cl::cnst(0, vec![]), cl::bvar(0))];
+    let mut w = W::new();
+    sites(&mut w, &tys);
+    w.rows.accept(&m);
+    // Rejected: `nil` before the last field.
+    let mut w = W::new();
+    sites(&mut w, &tys);
+    w.rows.set("np-walk-sites-nil", 0, "i", 1);
+    w.rows.remove("np-walk-sites-step", 0);
+    w.rows.reject(
+        &m,
+        "has a field left",
+        Expect::Air(air_of(&m, "np-walk-sites-nil")),
+        "sites-nil early",
+    );
+    // Rejected: a field read at another depth has no `literalSite`.
+    let mut w = W::new();
+    sites(&mut w, &tys);
+    w.rows.set("np-walk-sites-step", 1, "fuel", 2);
+    w.rows.reject(
+        &m,
+        &format!("{MISSING}NpSite"),
+        Expect::Bus(Bus::NpSite),
+        "sites-step without its site",
+    );
 }
