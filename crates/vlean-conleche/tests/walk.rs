@@ -530,3 +530,280 @@ fn seed_certificate_premises() {
     }
     let _ = level::max(Level::Zero, Level::Zero);
 }
+
+#[test]
+fn frame_group_guards_on_the_examples() {
+    let mut hgrp = false;
+    let mut hblk = false;
+    for id in ["rose", "syntax", "box", "mutual", "layers", "throughbox"] {
+        let x = example(id);
+        let base = root_of(&x);
+        // `hgrp`: a group without its frame mates.
+        let mut t = base.clone();
+        let hit = mutate(
+            &mut t,
+            &|w| matches!(w, WalkAt::Cont { grp, .. } if grp.len() >= 2),
+            &mut |w| {
+                if let WalkAt::Cont { grp, hfr, .. } = w {
+                    grp.pop();
+                    if let WalkAt::Frame { entries, .. } = &mut **hfr {
+                        entries.pop();
+                    }
+                }
+            },
+        );
+        if hit {
+            assert_eq!(check(&x, &x.ctx, &t), j("WalkAt", "frame", "hgrp"), "{id}");
+            hgrp = true;
+        }
+        // `hblk`: a group naming a second stored family outside the head's block. No example's
+        // view has one with the container's arity, so the lookup gains a copy of the container
+        // under a fresh slot.
+        let mut t = base.clone();
+        let mut container = None;
+        mutate(&mut t, &|w| matches!(w, WalkAt::Cont { .. }), &mut |w| {
+            if let WalkAt::Cont {
+                grp, hfr, n_i, cty, ..
+            } = w
+            {
+                container = Some(grp[0].0);
+                grp.push((7777, cty.clone()));
+                if let WalkAt::Frame { entries, .. } = &mut **hfr {
+                    let spine = entries[0].1.clone();
+                    entries.push((*n_i, spine));
+                }
+            }
+        });
+        if let Some(c) = container {
+            let find = x.ctx.find.clone();
+            let mut ctx = x.ctx.clone();
+            ctx.find = std::rc::Rc::new(move |n| {
+                if n == 7777 {
+                    find(c).map(|ci| match ci {
+                        vlean_conleche::env::ConstantInfo::IndInfo(cv, caps) => {
+                            vlean_conleche::env::ConstantInfo::IndInfo(
+                                vlean_conleche::env::ConstantVal { name: 7777, ..cv },
+                                caps,
+                            )
+                        }
+                        other => other,
+                    })
+                } else {
+                    find(n)
+                }
+            });
+            assert_eq!(check(&x, &ctx, &t), j("WalkAt", "frame", "hblk"), "{id}");
+            hblk = true;
+            // `hgrp`: the container's block lists the copy, so a group without it misses a mate.
+            let find = x.ctx.find.clone();
+            let mut ctx = x.ctx.clone();
+            ctx.find = std::rc::Rc::new(move |n| {
+                let at = if n == 7777 { c } else { n };
+                find(at).map(|ci| match ci {
+                    vlean_conleche::env::ConstantInfo::IndInfo(cv, mut caps) if at == c => {
+                        caps.all.push(7777);
+                        let name = n;
+                        vlean_conleche::env::ConstantInfo::IndInfo(
+                            vlean_conleche::env::ConstantVal { name, ..cv },
+                            caps,
+                        )
+                    }
+                    other => other,
+                })
+            });
+            if !hgrp {
+                assert_eq!(check(&x, &ctx, &base), j("WalkAt", "frame", "hgrp"), "{id}");
+                hgrp = true;
+            }
+        }
+    }
+    assert!(hblk, "no example has a second stored family for `hblk`");
+    assert!(
+        hgrp,
+        "no example has a container with frame mates for `hgrp`"
+    );
+}
+
+/// A hand-built `ctorsCons` over one constructor whose type is `ty`, with every row accepted.
+#[allow(clippy::too_many_arguments)]
+fn ctors_cons_guard(
+    hi: u64,
+    ty: Expr,
+    n_f: u64,
+    tele: WalkAt,
+    cur: Expr,
+    ks: Vec<vlean_conleche::positivity::NestFieldKind>,
+    nds: Vec<Expr>,
+) -> Result<(), PremiseId> {
+    use std::rc::Rc;
+    use vlean_conleche::env::{ConstantInfo, ConstantVal, Env};
+    use vlean_conleche::positivity::PosJR;
+    let ctx = NestCtx {
+        names: vec![9],
+        lps: vec![],
+        n_p: 0,
+        n_idxs: vec![0],
+        params: vec![],
+        sort: level::succ(Level::Zero),
+        find: Rc::new(|_| None),
+        formers: vec![],
+    };
+    let mut stage = Context::empty();
+    let vs1 = vlean_conleche::vlean::Expr::Sort(vlean_conleche::vlean::Level::Succ(Box::new(
+        vlean_conleche::vlean::Level::Zero,
+    )));
+    for c in [7, 9] {
+        stage.decls.is_ind.set(c, true);
+        stage
+            .env
+            .const_type
+            .push((c, 0, vs1.clone(), vlean_conleche::context::Provider::At(0)));
+    }
+    let sort1 = Expr::Sort(level::succ(Level::Zero));
+    let thm = |c, ty| {
+        ConstantInfo::ThmInfo(ConstantVal {
+            name: c,
+            level_params: vec![],
+            ty,
+        })
+    };
+    let view = Env {
+        consts: vec![
+            thm(9, sort1.clone()),
+            thm(7, expr::pi(expr::fvar(0, sort1.clone()), sort1.clone())),
+        ],
+        tables: vec![],
+    };
+    let at = At {
+        source: &stage.env,
+        stage: &stage,
+        ps: &[],
+        view: &view,
+    };
+    let crest = vlean_conleche::positivity::nest_crest(&[9], &[], &[], &[], &ty).expect("crest");
+    let (sv, hty) =
+        match vlean_conleche::search::core::infer(at, FUEL, 32, hi, &crest).expect("typed") {
+            (Expr::Sort(u), t) => (u, t),
+            _ => panic!("not a sort"),
+        };
+    let cv = ConstantVal {
+        name: 20,
+        level_params: vec![],
+        ty,
+    };
+    let j = PosJR::Ctors {
+        act: vec![],
+        prog: vec![],
+        hi,
+        us: vec![],
+        ds: vec![],
+        names: vec![9],
+        holes: vec![],
+        cs: vec![(cv, n_f)],
+    };
+    let accept = |_: &NestCtorNf, _: &RowSelectAt| Ok(());
+    let wk = Walk {
+        at,
+        rows: &accept,
+        ctx: &ctx,
+    };
+    let t = WalkAt::CtorsCons {
+        m1: 4,
+        m2: 4,
+        sv,
+        ks,
+        nds,
+        cur,
+        hty,
+        hrow: RowSelectAt { apart: vec![] },
+        htele: Box::new(tele),
+        hrest: Box::new(WalkAt::CtorsNil),
+    };
+    wk.check(4, &j, &t)
+}
+
+#[test]
+fn constructor_guards_on_hand_built_constructors() {
+    use vlean_conleche::judgment::norm::{
+        HeadNormal, HeadReduction, Inert, NormalAt, RawInert, Typed,
+    };
+    use vlean_conleche::positivity::NestFieldKind;
+    use vlean_conleche::vlean::{Expr as V, Level as VL};
+    let sort1 = Expr::Sort(level::succ(Level::Zero));
+    // `hres`: a constructor whose result is a sort, not a hole.
+    assert_eq!(
+        ctors_cons_guard(
+            1,
+            Expr::Sort(Level::Zero),
+            0,
+            WalkAt::TeleNil,
+            Expr::Sort(Level::Zero),
+            vec![],
+            vec![]
+        ),
+        j("WalkAt", "ctorsCons", "hres")
+    );
+    // `hidx`: a result hole applied to a variable of the walk's range.
+    let hole = expr::fvar(0, expr::pi(sort1.clone(), sort1.clone()));
+    let cur = expr::app(hole, expr::fvar(1, sort1.clone()));
+    assert_eq!(
+        ctors_cons_guard(2, cur.clone(), 0, WalkAt::TeleNil, cur, vec![], vec![]),
+        j("WalkAt", "ctorsCons", "hidx")
+    );
+    // `hu4`: a recursive field the next field's type depends on.
+    let h = expr::fvar(0, sort1.clone());
+    let f1 = expr::app(Expr::Const(7, vec![]), Expr::BVar(0));
+    let ty = expr::pi(h.clone(), expr::pi(f1, h.clone()));
+    let raw_h = V::FVar(0, std::rc::Rc::new(V::Sort(VL::Succ(Box::new(VL::Zero)))));
+    let w1 = expr::app(Expr::Const(7, vec![]), expr::fvar(1, h.clone()));
+    let raw_w1 = V::App(
+        std::rc::Rc::new(V::Const(7, vec![])),
+        std::rc::Rc::new(V::FVar(1, std::rc::Rc::new(raw_h.clone()))),
+    );
+    let tele = WalkAt::TeleCons {
+        m1: 4,
+        m3: 4,
+        ha: Box::new(WalkAt::Hole {
+            w: h.clone(),
+            hw: HeadNormal {
+                red: HeadReduction::Refl,
+                inert: RawInert {
+                    raw: raw_h,
+                    inert: Inert::Fvar,
+                },
+            },
+        }),
+        hb: Box::new(WalkAt::TeleCons {
+            m1: 4,
+            m3: 4,
+            ha: Box::new(WalkAt::Const {
+                w: w1.clone(),
+                hw: NormalAt::Head(HeadNormal {
+                    red: HeadReduction::Refl,
+                    inert: RawInert {
+                        raw: raw_w1,
+                        inert: Inert::Family(Typed {
+                            arity: 0,
+                            provider: 0,
+                            template: V::Sort(VL::Succ(Box::new(VL::Zero))),
+                        }),
+                    },
+                }),
+            }),
+            hb: Box::new(WalkAt::TeleNil),
+        }),
+    };
+    let nds = vec![h.clone(), w1];
+    assert_eq!(
+        ctors_cons_guard(
+            1,
+            ty,
+            2,
+            tele,
+            h,
+            vec![NestFieldKind::Recursive(0), NestFieldKind::Ordinary],
+            nds
+        ),
+        j("WalkAt", "ctorsCons", "hu4")
+    );
+}
