@@ -347,3 +347,223 @@ fn each_reachable_certificate_field_rejects_its_mutation() {
         format!("{:?}", PremiseId::InvalidInput)
     );
 }
+
+/// Applies `f` to the first node of an inference tree (preorder) satisfying `pred`.
+fn tamper_infer(
+    t: &mut vlean_conleche::judgment::infer::InferAt,
+    pred: &dyn Fn(&vlean_conleche::judgment::infer::InferAt) -> bool,
+    f: &mut dyn FnMut(&mut vlean_conleche::judgment::infer::InferAt),
+) -> bool {
+    use vlean_conleche::judgment::infer::InferAt as I;
+    if pred(t) {
+        f(t);
+        return true;
+    }
+    match t {
+        I::App { fun, arg, .. } => tamper_infer(fun, pred, f) || tamper_infer(arg, pred, f),
+        I::Pi { domain, range, .. } | I::Lam { domain, range, .. } => {
+            tamper_infer(domain, pred, f) || tamper_infer(range, pred, f)
+        }
+        I::LetE {
+            annot, value, body, ..
+        } => {
+            tamper_infer(annot, pred, f)
+                || tamper_infer(value, pred, f)
+                || tamper_infer(body, pred, f)
+        }
+        _ => false,
+    }
+}
+
+/// The judgment named by the innermost cause of a refusal.
+fn cause(r: Result<Context, PremiseId>) -> (String, &'static str, &'static str, &'static str) {
+    match r {
+        Err(PremiseId::C(f, _, Some(c))) => match *c {
+            PremiseId::J(a, b, p) => (f.to_string(), a, b, p),
+            e => panic!("{e:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn one_tampered_node_per_judgment_group_is_refused_by_the_checker_alone() {
+    use vlean_conleche::judgment::compare::{CompareDerivation, TelescopeComparison};
+    use vlean_conleche::judgment::infer::InferAt;
+    use vlean_conleche::judgment::norm::HeadReduction;
+    use vlean_conleche::judgment::readings::{IotaRelationAt, ResolvesAt};
+    use vlean_conleche::judgment::walk::WalkAt;
+    use vlean_conleche::level::{self, Level};
+    let defs = defs();
+    let mut groups = std::collections::BTreeSet::new();
+    for id in EXAMPLES {
+        let x = example(&defs, id);
+        let base = search(&x);
+        assert!(run(&x, &base).is_ok(), "{id}");
+        // Inference: a Pi node's domain sort.
+        let mut t = base.clone();
+        if tamper_infer(
+            &mut t.ctors[0][0].typed,
+            &|n| matches!(n, InferAt::Pi { .. }),
+            &mut |n| {
+                if let InferAt::Pi { u, .. } = n {
+                    *u = level::succ(u.clone());
+                }
+            },
+        ) {
+            assert_eq!(
+                cause(run(&x, &t)),
+                ("ctors".into(), "InferAt", "pi", "conclusion"),
+                "{id}"
+            );
+            groups.insert("inference");
+        }
+        // Normalization: an application's head normalization claims a beta step.
+        let mut t = base.clone();
+        let hit = t.generated_rules.iter_mut().flatten().any(|(_, _, inf)| {
+            tamper_infer(inf, &|n| matches!(n, InferAt::App { .. }), &mut |n| {
+                if let InferAt::App { norm, .. } = n {
+                    norm.red = HeadReduction::Beta;
+                }
+            })
+        });
+        if hit {
+            let (f, j, r, p) = cause(run(&x, &t));
+            assert_eq!(
+                (f.as_str(), j, r, p),
+                ("generatedRules", "HeadReduction", "beta", "conclusion"),
+                "{id}"
+            );
+            groups.insert("normalization");
+        }
+        // Comparison: an application's argument compared by a Pi telescope.
+        let mut t = base.clone();
+        let hit = t.ctors.iter_mut().flatten().any(|c| {
+            tamper_infer(
+                &mut c.typed,
+                &|n| matches!(n, InferAt::App { .. }),
+                &mut |n| {
+                    if let InferAt::App { agree, .. } = n {
+                        agree.deriv = CompareDerivation::Pi(Box::new(TelescopeComparison::Last(
+                            Box::new(agree.deriv.clone()),
+                            Box::new(agree.deriv.clone()),
+                        )));
+                    }
+                },
+            )
+        });
+        if hit {
+            assert_eq!(
+                cause(run(&x, &t)),
+                ("ctors".into(), "CompareDerivation", "pi", "conclusion"),
+                "{id}"
+            );
+            groups.insert("comparison");
+        }
+        // Readings: a rule binder's constant read as a sort.
+        let mut t = base.clone();
+        let hit = t
+            .generated_rules
+            .iter_mut()
+            .flatten()
+            .flat_map(|(rbs, _, _)| rbs.iter_mut())
+            .any(|r| {
+                fn go(r: &mut ResolvesAt) -> bool {
+                    match r {
+                        ResolvesAt::Const => {
+                            *r = ResolvesAt::Sort;
+                            true
+                        }
+                        ResolvesAt::App(a, b) | ResolvesAt::Pi(a, b) | ResolvesAt::Lam(a, b) => {
+                            go(a) || go(b)
+                        }
+                        _ => false,
+                    }
+                }
+                go(r)
+            });
+        if hit {
+            assert_eq!(
+                cause(run(&x, &t)),
+                ("generatedRules".into(), "ResolvesAt", "sort", "conclusion"),
+                "{id}"
+            );
+            groups.insert("readings");
+        }
+        // Iota: the annotated branch with no annotations, on a rule with fields (on a rule with no
+        // parameter and no field both lists are empty and the branch holds, in Lean as here).
+        let mut t = base.clone();
+        let sh = vlean_conleche::layout::shape(&x.p, &x.w.sort);
+        let (r, l) = sh
+            .recs
+            .iter()
+            .enumerate()
+            .find_map(|(r, rc)| {
+                rc.rules
+                    .iter()
+                    .position(|rl| rl.nfields > 0)
+                    .map(|l| (r, l))
+            })
+            .expect("a rule with fields");
+        t.iota[r][l] = IotaRelationAt::Annotated(vec![], vec![]);
+        let (f, j, ..) = cause(run(&x, &t));
+        assert_eq!(f, "iota", "{id}");
+        assert!(
+            ["IotaRelationAt", "ParamsAnnotationAt", "AnnotationListAt"].contains(&j),
+            "{id} {j}"
+        );
+        groups.insert("iota");
+        // Walk: a frame's recorded group count.
+        let mut t = base.clone();
+        fn first_frame(w: &mut WalkAt) -> bool {
+            match w {
+                WalkAt::Frame { entries, .. } => {
+                    entries.clear();
+                    true
+                }
+                WalkAt::Cont { hfr, .. } => first_frame(hfr),
+                WalkAt::CtorsCons { htele, hrest, .. } => first_frame(htele) || first_frame(hrest),
+                WalkAt::TeleCons { ha, hb, .. } => first_frame(ha) || first_frame(hb),
+                WalkAt::Pi { hb, .. } => first_frame(hb),
+                _ => false,
+            }
+        }
+        if t.root.walks.iter_mut().any(|(_, w)| first_frame(w)) {
+            assert_eq!(
+                cause(run(&x, &t)),
+                ("root".into(), "WalkAt", "frame", "hinst"),
+                "{id}"
+            );
+            groups.insert("walk");
+        }
+        // Selection: a class's major read as the other constructor.
+        let mut t = base.clone();
+        let k = 0;
+        t.classes[k].0 = match t.classes[k].0 {
+            vlean_conleche::judgment::select::MajorLiteral::Member => {
+                vlean_conleche::judgment::select::MajorLiteral::Outside
+            }
+            vlean_conleche::judgment::select::MajorLiteral::Outside => {
+                vlean_conleche::judgment::select::MajorLiteral::Member
+            }
+        };
+        let (f, j, ..) = cause(run(&x, &t));
+        assert_eq!((f.as_str(), j), ("classes", "MajorLiteral"), "{id}");
+        groups.insert("selection");
+        let _ = Level::Zero;
+    }
+    let all = [
+        "inference",
+        "normalization",
+        "comparison",
+        "readings",
+        "iota",
+        "walk",
+        "selection",
+    ];
+    let missing: Vec<_> = all.iter().filter(|g| !groups.contains(*g)).collect();
+    assert!(
+        missing.is_empty(),
+        "groups with no tampered node in any example: {missing:?}"
+    );
+}
