@@ -471,10 +471,11 @@ def bundles {before : Context} {groups : List SourceGroup} (id : String) (src : 
    (t "rules", rulesBundle noRoles src p w)]
 
 open VLean.FamilySoundness.NestedPublicInferCertificate VLean.FamilySoundness.NestedPublicCompareCertificate
-  VLean.FamilySoundness.NestedPublicNormalCertificate in
+  VLean.FamilySoundness.NestedPublicNormalCertificate VLean.FamilySoundness.NestedPublicStreamCertificate
+  VLean.FamilySoundness.NestedPublicTailCertificate VLean.FamilySoundness.NestedPublicIotaCertificate in
 /-- The group-1 producers on the example's stored and generated terms at every bundle. -/
 def producerCases {before : Context} {groups : List SourceGroup} (id : String)
-    (src : Sources before groups) (p : PublicBlock) (w : RelaxedWitness) (extra : List ConLeche.Expr) :
+    (prior : List VLean.Core.Admission.Declaration) (src : Sources before groups) (p : PublicBlock) (w : RelaxedWitness) (extra : List ConLeche.Expr) :
     IO Unit := do
   let sh := shape p w.sort
   let terms : List ConLeche.Expr :=
@@ -491,6 +492,33 @@ def producerCases {before : Context} {groups : List SourceGroup} (id : String)
       emit "V26" "nonProofHead" [bt, er] (bo (nonProofHead b.view e))
     for ((x, xr), (y, yr)) in gtys ++ named.zip named ++ named.zip named.reverse do
       emit "V28" "compareAtB" [bt, "0", xr, yr] (bo (compareAtB b.stage b.view b.formals 0 x y))
+  -- Group 2: readings at the constructors' view, stream comparisons at the rules bundle, iota.
+  let S := sp "ref" [s!"src-{id}"]
+  let P := sp "ref" [s!"pb-{id}"]
+  let W := sp "ref" [s!"w-{id}"]
+  let cview := ctorView src p
+  for (e, er) in named do
+    emit "V30" "resolvesAtB" [S, P, er] (bo (resolvesAtB none none cview e))
+  for t in w.tables ++ w.tables.map (fun t => { t with numFields := t.numFields + 1 }) ++
+      w.tables.map (fun t => { t with structName := .num .anonymous 99 }) do
+    emit "V31" "projectionAtB" [S, P, tbl t] (bo (projectionAtB none none cview t))
+  let rb := rulesBundle noRoles src p w
+  let rbt := sp "bundle" ["rules", P, S, sp "ref" [s!"ctx-{id}"], W]
+  let rhs := sh.recs.flatMap (·.rules.map (·.rhs))
+  let pairs := (sh.recs.map (·.cvR.type)).zip w.gtys ++ rhs.zip w.gens.flatten ++
+    rhs.zip rhs.reverse ++ w.gtys.zip (sh.recs.map (·.cvR.type)).reverse
+  for (x, y) in pairs do
+    emit "V32" "streamCompareAtB" [rbt, "16", "16", "0", ex x, ex y]
+      (bo (streamCompareAtB none none rb.stage rb.view rb.formals 16 16 0 x y))
+  let F := (src.environment.pushDelta (ConLeche.blockConstants sh) w.tables).find?
+  let ann := VLean.Core.Admission.Reserved.annotations (VLean.Core.Admission.canonical prior)
+  for rc in sh.recs do
+    for (rl, i) in rc.rules.zipIdx do
+      let rl' := { rl with fire := ConLeche.recFire sh rc }
+      for (an, atm) in [(ann, sp "ref" [s!"ann-{id}"]), ((fun _ => none : Nat → Option Nat), "[]")] do
+        for (j, r) in [(i, rl'), (i + 1, rl'), (i, { rl' with nfields := rl'.nfields + 1 })] do
+          emit "V33" "rulePartsAtB" [atm, S, P, W, cv rc.cvR, na rc.mI, na rc.rP, na j, rule r]
+            (bo (rulePartsAtB an 8 F rc.cvR rc.mI rc.rP j r))
 
 /-- The blocks of the examples' histories, whose facts the relation probes read. -/
 def hist : List Block :=
@@ -557,7 +585,7 @@ def exampleCases {before : Context} {groups : List SourceGroup} (id : String) (g
     probeRelations f s (p.original :: hist) (p.auxiliary ++ histAux) (p.recPrefix :: histPres)
   for c in List.range 16 do
     emit "V21" "columns" [g.term, na c] (columnsAt g.ctx c)
-  producerCases id src p w []
+  producerCases id prior src p w []
   probeRelations "before" g (p.original :: hist) (p.auxiliary ++ histAux) (p.recPrefix :: histPres)
 
 /-- Hand-built entries the examples lack: a type-only slot, an alias and a definition. -/

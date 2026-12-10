@@ -13,10 +13,12 @@ use common::*;
 use vlean_conleche::arm;
 use vlean_conleche::block::*;
 use vlean_conleche::context::{self, Context};
-use vlean_conleche::judgment::{compare, infer, norm, At};
+use vlean_conleche::install;
+use vlean_conleche::judgment::{compare, infer, norm, readings, stream, At};
 use vlean_conleche::layout;
 use vlean_conleche::layout::StageBundle;
 use vlean_conleche::search::core;
+use vlean_conleche::search::readings as rsearch;
 use vlean_conleche::vlean;
 
 /// One case: the model's result for `fun` on `x`.
@@ -181,6 +183,81 @@ fn run(d: &D, fun: &str, x: &[S]) -> S {
                 None => bo(false),
             }
         }
+        "resolvesAtB" => {
+            let (src, pb) = (src(0), p(1));
+            let view = layout::ctor_view(&src, &pb);
+            let e = d.expr(&x[2]);
+            // Literal leaves read the source; the examples' sources have no literal slot.
+            let source = Context::empty();
+            match rsearch::resolves(&source.env, &view, &e) {
+                Some(t) => {
+                    readings::resolves_at(&source.env, &view, &e, &t).expect("checker");
+                    bo(true)
+                }
+                None => bo(false),
+            }
+        }
+        "projectionAtB" => {
+            let (src, pb) = (src(0), p(1));
+            let view = layout::ctor_view(&src, &pb);
+            let t = d.table(&x[2]);
+            let source = Context::empty();
+            let ok = match rsearch::projection(&source.env, &view, &t.bodies) {
+                Some(rs) => readings::projection_at(&source.env, &view, &t, &rs).is_ok(),
+                None => false,
+            };
+            bo(ok)
+        }
+        "streamCompareAtB" => {
+            let (before, b) = bundle(d, &x[0]);
+            let at = at_of(&before, &b);
+            let fuel = core::Fuel {
+                norm: n(1),
+                infer: n(2),
+            };
+            let (l, r) = (d.expr(&x[4]), d.expr(&x[5]));
+            match rsearch::stream_compare(at, fuel, n(3), &l, &r) {
+                Some(t) => {
+                    stream::stream_compare_at(at, n(3), &l, &r, &t).expect("checker");
+                    bo(true)
+                }
+                None => bo(false),
+            }
+        }
+        "rulePartsAtB" => {
+            let ann: readings::Annotations = match d.r(&x[0]) {
+                S::L(_) => d
+                    .list(&x[0], |d, y| {
+                        let t = d.form(y, "t");
+                        let v = match d.r(&t[1]) {
+                            S::F(v) if v[0] == a("some") => Some(d.nat(&v[1])),
+                            _ => None,
+                        };
+                        (d.nat(&t[0]), v)
+                    })
+                    .into_iter()
+                    .filter_map(|(i, v)| v.map(|v| (i, v)))
+                    .collect(),
+                _ => panic!("annotations"),
+            };
+            let (src, pb, wit) = (src(1), p(2), w(3));
+            let sh = layout::shape(&pb, &wit.sort);
+            let env = install::push_delta(
+                &src.environment(),
+                &install::block_constants(&sh),
+                &wit.tables,
+            );
+            let find = |c| env.find(c);
+            let (cvr, rl) = (d.cv(&x[4]), d.rule(&x[8]));
+            match rsearch::rule_parts(&ann, 8, &find, &cvr, n(5), n(6), n(7), &rl) {
+                Some(t) => {
+                    readings::rule_parts_at(&ann, &find, &cvr, n(5), n(6), n(7), &rl, &t)
+                        .expect("checker");
+                    bo(true)
+                }
+                None => bo(false),
+            }
+        }
         _ => panic!("no case {fun}"),
     }
 }
@@ -216,7 +293,7 @@ fn at_of<'a>(before: &'a Context, b: &'a StageBundle) -> At<'a> {
 }
 
 /// The V items: every one must have a case.
-const ITEMS: u32 = 29;
+const ITEMS: u32 = 33;
 
 #[test]
 fn the_models_agree_with_the_lean_definitions() {

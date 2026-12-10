@@ -13,6 +13,8 @@
 pub mod compare;
 pub mod infer;
 pub mod norm;
+pub mod readings;
+pub mod stream;
 
 use crate::context::{Context, Environment};
 use crate::env::Env;
