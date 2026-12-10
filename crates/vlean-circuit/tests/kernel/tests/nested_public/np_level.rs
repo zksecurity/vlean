@@ -2638,3 +2638,24 @@ fn lvleq_agrees_with_conleche() {
     assert!(verdicts[0] >= 8 && verdicts[1] >= 8, "{verdicts:?}");
     rows.accept(&m);
 }
+
+/// On generated lists, `NpLSubstA` gives `vs.map (Level.subst ks us)` at the positional names.
+#[test]
+fn substa_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut rng = Rng(0xa54f_f53a_5f1d_36f1);
+    for case in 0..32 {
+        let xs: Vec<_> = (0..rng.below(4)).map(|_| rng.level(2, 4)).collect();
+        let vs: Vec<_> = (0..rng.below(4)).map(|_| rng.level(1, 2)).collect();
+        let ks: Vec<_> = (0..vs.len() as u64).collect();
+        let expected: Vec<_> = xs.iter().map(|x| cl::subst(&ks, &vs, x)).collect();
+        let xs: Vec<_> = xs.iter().map(|x| store(&mut rows, x)).collect();
+        let us: Vec<_> = vs.iter().map(|v| store(&mut rows, v)).collect();
+        let (xs, us) = (rows.levels(&xs), rows.levels(&us));
+        let out = subst_a(&mut rows, xs, us);
+        let expected: Vec<_> = expected.iter().map(|x| store(&mut rows, x)).collect();
+        assert_eq!(out, rows.levels(&expected), "case {case}");
+    }
+    rows.accept(&m);
+}
