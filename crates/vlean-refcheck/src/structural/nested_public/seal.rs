@@ -1,22 +1,447 @@
-//! Replay of the `seal` rules of the nested public certificate (`docs/nested-public/seal.md`).
-//! The hooks use the wide signatures: several facts per row and the digests.
+//! Replay of the `seal` rules of the nested public certificate (`docs/nested-public/seal.md`):
+//! the same checks as `vlean-circuit`'s `rule/nested_public/seal.rs`, rule by rule.
 
-use vlean_cert::RuleInstance;
+use vlean_cert::{ExprNode, Id, RuleInstance};
 
 use super::{Context, NpFact};
-use crate::structural::Structural;
-use crate::{Error, Result};
+use crate::structural::{Fact, Structural};
+use crate::{number, require, Error, Result, Stores};
 
-/// The facts a `seal` row concludes.
-pub(super) fn conclusion(_row: &RuleInstance) -> Vec<NpFact> {
-    Vec::new()
+/// The fact a `seal` row concludes.
+pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    Some(match row.rule.as_str() {
+        "np-seal-member" => NpFact::NpMemOk(b, f, n("t")),
+        "np-seal-memidx-nil" => NpFact::NpMemIdx(b, f, n("t"), 0),
+        "np-seal-memidx-step" => NpFact::NpMemIdx(b, f, n("t"), n("i") + 1),
+        "np-seal-ctor" => NpFact::NpCtorOk(b, f, n("t"), n("j")),
+        "np-seal-recflag-nil" => NpFact::NpRecFlag(b, f, 0, 0, 0),
+        "np-seal-recflag-step" => NpFact::NpRecFlag(b, f, n("t"), n("j") + 1, n("acc") | n("bit")),
+        "np-seal-recflag-next" | "np-seal-recflag-close" => {
+            NpFact::NpRecFlag(b, f, n("t") + 1, 0, n("acc"))
+        }
+        "np-seal-memokall-nil" => NpFact::NpMemOkAll(b, f, 0),
+        "np-seal-memokall-step" => NpFact::NpMemOkAll(b, f, n("t") + 1),
+        "np-seal-ctorokall-nil" => NpFact::NpCtorOkAll(b, f, 0, 0),
+        "np-seal-ctorokall-step" => NpFact::NpCtorOkAll(b, f, n("t"), n("j") + 1),
+        "np-seal-ctorokall-next" => NpFact::NpCtorOkAll(b, f, n("t") + 1, 0),
+        "np-seal-seedall-nil" => NpFact::NpSeedAll(b, f, 0),
+        "np-seal-seedall-member" | "np-seal-seedall-outside" => NpFact::NpSeedAll(b, f, n("c") + 1),
+        "np-seal-auxall-nil" => NpFact::NpAuxAll(b, f, 0),
+        "np-seal-auxall-step" => NpFact::NpAuxAll(b, f, n("a") + 1),
+        _ => return None,
+    })
+}
+
+/// The row's reads, with the stores and the structural facts.
+struct Row<'a, 'b> {
+    s: &'a Structural,
+    row: &'a RuleInstance,
+    stores: &'a Stores<'b>,
+}
+
+impl Row<'_, '_> {
+    fn n(&self, name: &str) -> u64 {
+        number(&self.row.fields, name)
+    }
+
+    fn key(&self) -> (Id, u64) {
+        (self.n("block"), self.n("first"))
+    }
+
+    fn fail(&self, what: &str) -> Error {
+        Error(format!("{}: {what}", self.row.rule))
+    }
+
+    fn node(&self, name: &str) -> Result<ExprNode> {
+        Ok(self.stores.expressions.get(self.n(name))?.node.clone())
+    }
+
+    /// The expression `name` is a sort.
+    fn sort(&self, name: &str) -> Result<Id> {
+        match self.node(name)? {
+            ExprNode::Sort { level } => Ok(level),
+            _ => Err(self.fail(&format!("{name} is not a sort"))),
+        }
+    }
+
+    /// The expression `name` is `const slot levels`.
+    fn constant(&self, name: &str, slot: Id, levels: Id) -> Result<()> {
+        require(
+            self.node(name)? == ExprNode::Const { slot, levels },
+            &format!("{}: {name} is not the expected constant", self.row.rule),
+        )
+    }
+
+    fn len(&self, name: &str) -> Result<u64> {
+        Ok(self.stores.expression_arrays.get(self.n(name))?.len)
+    }
+
+    fn np(&self, fact: NpFact) -> Result<()> {
+        self.s.np(fact)
+    }
+
+    fn fact(&self, fact: Fact) -> Result<()> {
+        self.s.premise(fact)
+    }
+
+    /// `NpHdr(K, …)` from the row's header fields.
+    fn hdr(&self) -> Result<()> {
+        let (b, f) = self.key();
+        let n = |name| self.n(name);
+        self.np(NpFact::NpHdr(
+            b,
+            f,
+            n("q"),
+            n("nu"),
+            n("np"),
+            n("large"),
+            n("k"),
+            n("nrecs"),
+            n("naux"),
+            n("nslots"),
+            n("ncls"),
+            n("nminors"),
+            n("nrulestot"),
+            n("ntbls"),
+            n("recprefix"),
+            n("sort"),
+            n("isprop"),
+            n("recursive"),
+        ))
+    }
+
+    fn hdr_a(&self) -> Result<()> {
+        let (b, f) = self.key();
+        let n = |name| self.n(name);
+        self.np(NpFact::NpHdrA(
+            b,
+            f,
+            n("params"),
+            n("holes"),
+            n("tholes"),
+            n("phs"),
+            n("chs"),
+            n("idlv"),
+            n("shlv"),
+            n("reclv"),
+            n("elim"),
+            n("names"),
+            n("recs"),
+            n("memberapps"),
+        ))
+    }
+
+    fn mem(&self) -> Result<()> {
+        let (b, f) = self.key();
+        let n = |name| self.n(name);
+        self.np(NpFact::NpMem(
+            b,
+            f,
+            n("t"),
+            n("slot"),
+            n("nidx"),
+            n("nctors"),
+            n("type"),
+            n("type_r"),
+        ))
+    }
+
+    fn ctor_e(&self) -> Result<()> {
+        let (b, f) = self.key();
+        let n = |name| self.n(name);
+        self.np(NpFact::NpCtorE(
+            b,
+            f,
+            n("t"),
+            n("j"),
+            n("ctor"),
+            n("nf"),
+            n("ctor_type"),
+            n("ctor_type_r"),
+        ))
+    }
+
+    /// `NpRecE(K, r, …)` from the row's `rec_*` fields.
+    fn rec_e(&self, r: u64) -> Result<()> {
+        let (b, f) = self.key();
+        let n = |name| self.n(name);
+        self.np(NpFact::NpRecE(
+            b,
+            f,
+            r,
+            n("rec_slot"),
+            n("rec_nidx"),
+            n("rec_tgt"),
+            n("rec_nrules"),
+            n("rec_type"),
+            n("rec_cls"),
+            n("rec_gty"),
+        ))
+    }
 }
 
 /// Check an unranked `seal` row.
 pub(super) fn validate(
-    _s: &Structural,
+    s: &Structural,
     row: &RuleInstance,
-    _cx: &mut Context<'_, '_, '_>,
+    cx: &mut Context<'_, '_, '_>,
 ) -> Result<()> {
-    Err(Error(format!("unsupported seal rule {}", row.rule)))
+    let stores: &Stores<'_> = cx.stores;
+    let r = Row { s, row, stores };
+    let n = |name| r.n(name);
+    let (b, f) = r.key();
+    match row.rule.as_str() {
+        "np-seal-member" => {
+            r.hdr()?;
+            r.hdr_a()?;
+            r.mem()?;
+            let (np, nidx, t) = (n("np"), n("nidx"), n("t"));
+            r.np(NpFact::NpPiAll(
+                n("type"),
+                np + nidx,
+                n("tele_ds"),
+                n("tele_res"),
+            ))?;
+            r.sort("tele_res")?;
+            r.rec_e(t)?;
+            let mi = n("recprefix") + nidx;
+            r.fact(Fact::PiTail(n("rec_type"), mi, n("major")))?;
+            match r.node("major")? {
+                ExprNode::Pi { domain, .. } if domain == n("major_dom") => {}
+                _ => return Err(r.fail("the major binder is not a pi over major_dom")),
+            }
+            r.fact(Fact::Spine(
+                n("major_dom"),
+                n("major_head"),
+                n("major_args"),
+            ))?;
+            r.constant("major_head", n("slot"), n("shlv"))?;
+            r.np(NpFact::NpTake(n("major_args"), np, n("major_lead")))?;
+            require(
+                r.len("major_lead")? == np,
+                "np-seal-member leading parameter count",
+            )?;
+            r.np(NpFact::NpBvarSeq(n("major_lead"), mi))?;
+            r.np(NpFact::NpInfer(
+                b,
+                f,
+                0,
+                n("typed_h"),
+                0,
+                n("type_r"),
+                n("typed_sort"),
+            ))?;
+            r.sort("typed_sort")?;
+            r.np(NpFact::NpStrip(
+                n("type_r"),
+                np + nidx,
+                n("strip_ds"),
+                n("strip_body"),
+            ))?;
+            require(
+                r.sort("strip_body")? == n("sort"),
+                "np-seal-member former does not end in the block sort",
+            )?;
+            r.np(NpFact::NpOpen(
+                n("type_r"),
+                np,
+                0,
+                n("params"),
+                n("open_body"),
+            ))?;
+            r.np(NpFact::NpMemIdx(b, f, t, nidx))
+        }
+        "np-seal-memidx-nil"
+        | "np-seal-recflag-nil"
+        | "np-seal-memokall-nil"
+        | "np-seal-ctorokall-nil"
+        | "np-seal-seedall-nil"
+        | "np-seal-auxall-nil" => Ok(()),
+        "np-seal-memidx-step" => {
+            r.hdr()?;
+            r.mem()?;
+            let (np, i, t) = (n("np"), n("i"), n("t"));
+            r.np(NpFact::NpMemIdx(b, f, t, i))?;
+            r.np(NpFact::NpOpen(
+                n("type_r"),
+                np + n("nidx"),
+                0,
+                n("tfvs"),
+                n("trest"),
+            ))?;
+            r.fact(Fact::Get(n("tfvs"), np + i, n("fv")))?;
+            match r.node("fv")? {
+                ExprNode::Fvar { ty, .. } if ty == n("fv_type") => {}
+                _ => return Err(r.fail("the index binder is not an fvar of type fv_type")),
+            }
+            r.np(NpFact::NpInfer(
+                b,
+                f,
+                1,
+                n("inf_h"),
+                np + i,
+                n("fv_type"),
+                n("inf_sort"),
+            ))?;
+            r.sort("inf_sort").map(drop)
+        }
+        "np-seal-ctor" => {
+            r.hdr()?;
+            r.hdr_a()?;
+            r.mem()?;
+            r.ctor_e()?;
+            let (np, nf, nidx, slot) = (n("np"), n("nf"), n("nidx"), n("slot"));
+            r.fact(Fact::PiTail(n("ctor_type"), np + nf, n("heads_body")))?;
+            r.fact(Fact::Spine(
+                n("heads_body"),
+                n("heads_head"),
+                n("heads_args"),
+            ))?;
+            r.constant("heads_head", slot, n("idlv"))?;
+            r.np(NpFact::NpInfer(
+                b,
+                f,
+                1,
+                n("typed_h"),
+                0,
+                n("ctor_type_r"),
+                n("typed_sort"),
+            ))?;
+            r.sort("typed_sort")?;
+            r.np(NpFact::NpStrip(
+                n("ctor_type_r"),
+                np + nf,
+                n("strip_pre"),
+                n("strip_body"),
+            ))?;
+            r.fact(Fact::Spine(
+                n("strip_body"),
+                n("strip_head"),
+                n("strip_args"),
+            ))?;
+            r.constant("strip_head", slot, n("shlv"))?;
+            require(
+                r.len("strip_args")? == np + nidx,
+                "np-seal-ctor result argument count",
+            )?;
+            r.np(NpFact::NpTake(n("strip_args"), np, n("strip_ps")))?;
+            r.np(NpFact::NpBvarSeq(n("strip_ps"), np + nf))?;
+            r.np(NpFact::NpOpen(
+                n("ctor_type_r"),
+                np,
+                0,
+                n("open_ps"),
+                n("open_rest"),
+            ))?;
+            r.np(NpFact::NpOpen(
+                n("type_r"),
+                np,
+                0,
+                n("open_ps"),
+                n("open_tbody"),
+            ))?;
+            r.np(NpFact::NpOpen(
+                n("open_rest"),
+                nf,
+                np,
+                n("open_xs"),
+                n("open_resid"),
+            ))?;
+            r.fact(Fact::Spine(n("open_resid"), n("open_head"), n("open_args")))?;
+            r.constant("open_head", slot, n("shlv"))?;
+            r.np(NpFact::NpTake(n("open_args"), np, n("open_ps")))?;
+            require(
+                r.len("open_args")? == np + nidx,
+                "np-seal-ctor opened argument count",
+            )?;
+            r.np(NpFact::NpDropL(n("open_args"), np, n("open_idx")))?;
+            r.np(NpFact::NpFields(
+                b,
+                f,
+                1,
+                n("isprop"),
+                n("large"),
+                n("sort"),
+                np,
+                n("open_xs"),
+                n("open_idx"),
+                0,
+            ))
+        }
+        "np-seal-recflag-step" => {
+            r.ctor_e()?;
+            let (t, j) = (n("t"), n("j"));
+            r.np(NpFact::NpRecFlag(b, f, t, j, n("acc")))?;
+            r.np(NpFact::NpPiDomMent(n("ctor_type"), b, n("bit")))
+        }
+        "np-seal-recflag-next" | "np-seal-recflag-close" => {
+            r.hdr()?;
+            r.mem()?;
+            let t = n("t");
+            r.np(NpFact::NpRecFlag(b, f, t, n("nctors"), n("acc")))?;
+            if row.rule == "np-seal-recflag-close" {
+                require(
+                    t + 1 == n("k"),
+                    "np-seal-recflag-close is not at the last member",
+                )?;
+                require(
+                    n("acc") == n("recursive"),
+                    "np-seal-recflag-close flag differs from the header's recursive",
+                )
+            } else {
+                require(t + 1 < n("k"), "np-seal-recflag-next past the last member")
+            }
+        }
+        "np-seal-memokall-step" => {
+            let t = n("t");
+            r.np(NpFact::NpMemOkAll(b, f, t))?;
+            r.np(NpFact::NpMemOk(b, f, t))
+        }
+        "np-seal-ctorokall-step" => {
+            let (t, j) = (n("t"), n("j"));
+            r.np(NpFact::NpCtorOkAll(b, f, t, j))?;
+            r.np(NpFact::NpCtorOk(b, f, t, j))
+        }
+        "np-seal-ctorokall-next" => {
+            r.mem()?;
+            r.np(NpFact::NpCtorOkAll(b, f, n("t"), n("nctors")))
+        }
+        "np-seal-seedall-member" => {
+            let cls = n("c");
+            r.np(NpFact::NpSeedAll(b, f, cls))?;
+            r.np(NpFact::NpCls(
+                b,
+                f,
+                cls,
+                n("ind"),
+                n("lvls"),
+                n("ds"),
+                n("npc"),
+                n("cls_nidx"),
+                n("member"),
+                n("cls_nctors"),
+                n("former_ty"),
+            ))?;
+            require(
+                n("member") != 0,
+                "np-seal-seedall-member skips an outside class",
+            )
+        }
+        "np-seal-seedall-outside" => {
+            let cls = n("c");
+            r.np(NpFact::NpSeedAll(b, f, cls))?;
+            r.np(NpFact::NpSeedOk(b, f, cls))
+        }
+        "np-seal-auxall-step" => {
+            r.hdr()?;
+            let a = n("a");
+            r.np(NpFact::NpAuxAll(b, f, a))?;
+            r.np(NpFact::NpAux(b, f, a, n("m"), n("gnp"), n("gnctors")))?;
+            r.rec_e(n("k") + a)?;
+            r.np(NpFact::NpAuxRule(b, f, a, n("rec_nrules")))
+        }
+        _ => Err(Error(format!("unsupported seal rule {}", row.rule))),
+    }
 }

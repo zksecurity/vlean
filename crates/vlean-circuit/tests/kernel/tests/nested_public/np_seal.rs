@@ -1,5 +1,748 @@
 //! Controls of the `seal` rules (`docs/nested-public/seal.md`): per rule, an accepted control and
-//! a rejected control built with `super::harness::Rows`.
+//! rejected controls built with `super::harness::Rows`. The facts of the other families are
+//! stated by hand.
+use vlean_circuit::air::Bus;
+
+use super::harness::{air_of, Rows};
+use super::*;
 
 /// The rules of `docs/nested-public/seal.json` that this module controls.
-pub(super) const COVERED: &[&str] = &[];
+pub(super) const COVERED: &[&str] = &[
+    "np-seal-member",
+    "np-seal-memidx-nil",
+    "np-seal-memidx-step",
+    "np-seal-ctor",
+    "np-seal-recflag-nil",
+    "np-seal-recflag-step",
+    "np-seal-recflag-next",
+    "np-seal-recflag-close",
+    "np-seal-memokall-nil",
+    "np-seal-memokall-step",
+    "np-seal-ctorokall-nil",
+    "np-seal-ctorokall-step",
+    "np-seal-ctorokall-next",
+    "np-seal-seedall-nil",
+    "np-seal-seedall-member",
+    "np-seal-seedall-outside",
+    "np-seal-auxall-nil",
+    "np-seal-auxall-step",
+];
+
+const FIRST: u64 = 5;
+const Q: u64 = 9;
+
+fn missing(bus: &str) -> String {
+    format!("missing structural premise NestedPublic({bus}(")
+}
+
+/// The header scalars in `NpHdr` order after the key, by schema field name.
+const HDR: [&str; 16] = [
+    "q",
+    "nu",
+    "np",
+    "large",
+    "k",
+    "nrecs",
+    "naux",
+    "nslots",
+    "ncls",
+    "nminors",
+    "nrulestot",
+    "ntbls",
+    "recprefix",
+    "sort",
+    "isprop",
+    "recursive",
+];
+
+/// A block over the slots of an emitted `Nat`: member 0 is the former `T : Sort 1` (slot `Nat`)
+/// with no parameters, indices or universes; its recursor (slot `Nat.rec`) has the type
+/// `T → (x : T) → T`, read with `recPrefix = 1`; its constructor `T.mk : T` (slot `Nat.zero`).
+struct Fx {
+    rows: Rows,
+    block: u64,
+    slot: u64,
+    rec_slot: u64,
+    ctor_slot: u64,
+    nil: u64,
+    lnil: u64,
+    /// `Sort 1`, the former's type, and its level.
+    ty: u64,
+    sort: u64,
+    /// `Sort 2`, the type of `ty`.
+    ty2: u64,
+    /// `const T []`, the constructor's type and the major binder's domain.
+    dom: u64,
+    major: u64,
+    rec_type: u64,
+    /// The header scalars (`HDR` order).
+    hdr: [u64; 16],
+}
+
+impl Fx {
+    fn new() -> Self {
+        let cert = emit(INDUCTIVES, &["Nat"]);
+        let [slot, rec_slot, ctor_slot] =
+            ["Nat", "Nat.rec", "Nat.zero"].map(|name| nested::slot_named(&cert, name) as u64);
+        let mut rows = Rows::from_certificate(cert);
+        let (nil, lnil) = (rows.exprs(&[]), rows.levels(&[]));
+        let zero = rows.zero();
+        let sort = rows.succ(zero);
+        let two = rows.succ(sort);
+        let (ty, ty2) = (rows.sort(sort), rows.sort(two));
+        let dom = rows.cnst(slot, lnil);
+        let major = rows.pi(dom, ty);
+        let rec_type = rows.pi(ty, major);
+        let block = rows.exprs(&[dom]);
+        let hdr = [Q, 0, 0, 0, 1, 2, 1, 2, 2, 1, 1, 0, 1, sort, 0, 0];
+        Self {
+            rows,
+            block,
+            slot,
+            rec_slot,
+            ctor_slot,
+            nil,
+            lnil,
+            ty,
+            sort,
+            ty2,
+            dom,
+            major,
+            rec_type,
+            hdr,
+        }
+    }
+
+    fn key(&self) -> [(&'static str, u64); 2] {
+        [("block", self.block), ("first", FIRST)]
+    }
+
+    fn set_hdr(&mut self, field: &str, value: u64) {
+        let i = HDR.iter().position(|name| *name == field).unwrap();
+        self.hdr[i] = value;
+    }
+
+    fn hdr_fields(&self) -> Vec<(&'static str, u64)> {
+        HDR.iter().copied().zip(self.hdr).collect()
+    }
+
+    fn assume(&mut self, bus: Bus, values: &[u64]) {
+        let values = [&[self.block, FIRST], values].concat();
+        self.rows.assume(bus, &values);
+    }
+
+    fn assume_hdr(&mut self) {
+        let hdr = self.hdr;
+        self.assume(Bus::NpHdr, &hdr);
+    }
+
+    /// `NpHdrA` with every array empty, `elim = zero` and `names = block`.
+    fn hdr_a_fields(&mut self) -> Vec<(&'static str, u64)> {
+        let (nil, lnil, zero) = (self.nil, self.lnil, self.rows.zero());
+        vec![
+            ("params", nil),
+            ("holes", nil),
+            ("tholes", nil),
+            ("phs", nil),
+            ("chs", nil),
+            ("idlv", lnil),
+            ("shlv", lnil),
+            ("reclv", lnil),
+            ("elim", zero),
+            ("names", self.block),
+            ("recs", nil),
+            ("memberapps", nil),
+        ]
+    }
+
+    fn assume_hdr_a(&mut self) {
+        let values: Vec<u64> = self.hdr_a_fields().iter().map(|&(_, v)| v).collect();
+        self.assume(Bus::NpHdrA, &values);
+    }
+
+    /// Member `t` with `nidx` indices and `nctors` constructors, typed `Sort 1`.
+    fn mem_fields(&self, t: u64, nidx: u64, nctors: u64) -> Vec<(&'static str, u64)> {
+        vec![
+            ("t", t),
+            ("slot", self.slot),
+            ("nidx", nidx),
+            ("nctors", nctors),
+            ("type", self.ty),
+            ("type_r", self.ty),
+        ]
+    }
+
+    fn assume_mem(&mut self, t: u64, nidx: u64, nctors: u64) {
+        let (slot, ty) = (self.slot, self.ty);
+        self.assume(Bus::NpMem, &[t, slot, nidx, nctors, ty, ty]);
+    }
+
+    /// Recursor `r` with `nrules` rules, typed `rec_type`.
+    fn rec_fields(&self, nrules: u64) -> Vec<(&'static str, u64)> {
+        vec![
+            ("rec_slot", self.rec_slot),
+            ("rec_nidx", 0),
+            ("rec_tgt", 0),
+            ("rec_nrules", nrules),
+            ("rec_type", self.rec_type),
+            ("rec_cls", 0),
+            ("rec_gty", self.rec_type),
+        ]
+    }
+
+    fn assume_rec(&mut self, r: u64, nrules: u64) {
+        let (slot, ty) = (self.rec_slot, self.rec_type);
+        self.assume(Bus::NpRecE, &[r, slot, 0, 0, nrules, ty, 0, ty]);
+    }
+
+    /// Constructor 0 of member `t`: `T.mk : const T []`, no fields.
+    fn ctor_fields(&self) -> Vec<(&'static str, u64)> {
+        vec![
+            ("j", 0),
+            ("ctor", self.ctor_slot),
+            ("nf", 0),
+            ("ctor_type", self.dom),
+            ("ctor_type_r", self.dom),
+        ]
+    }
+
+    fn assume_ctor(&mut self, t: u64) {
+        let (slot, dom) = (self.ctor_slot, self.dom);
+        self.assume(Bus::NpCtorE, &[t, 0, slot, 0, dom, dom]);
+    }
+
+    fn row(&mut self, rule: &str, groups: &[&[(&'static str, u64)]]) {
+        let fields = [&self.key()[..], &groups.concat()].concat();
+        self.rows.row(rule, &fields);
+    }
+}
+
+/// The member rows and facts of `Fx`: `PiTail` and `Spine` rows for the recursor's major binder,
+/// the closed (empty) index chain, and the facts of the other families by hand.
+fn member_rows(fx: &mut Fx) -> Vec<(&'static str, u64)> {
+    let (rec_type, major, dom, nil, ty, ty2) =
+        (fx.rec_type, fx.major, fx.dom, fx.nil, fx.ty, fx.ty2);
+    fx.rows.row("pi-tail-nil", &[("t", major)]);
+    let step = [("t", rec_type), ("body", major), ("tail", major), ("n", 1)];
+    fx.rows.row("pi-tail-step", &step);
+    fx.rows.row("spine-head", &[("e", dom), ("as", nil)]);
+    fx.row("np-seal-memidx-nil", &[&[("t", 0)]]);
+    fx.assume_hdr();
+    fx.assume_hdr_a();
+    fx.assume_mem(0, 0, 1);
+    fx.assume_rec(0, 1);
+    fx.rows.assume(Bus::NpPiAll, &[ty, 0, nil, ty]);
+    fx.rows.assume(Bus::NpTake, &[nil, 0, nil]);
+    fx.rows.assume(Bus::NpBvarSeq, &[nil, 1]);
+    fx.assume(Bus::NpInfer, &[0, 3, 0, ty, ty2]);
+    fx.rows.assume(Bus::NpOpen, &[ty, 0, 0, nil, ty]);
+    vec![
+        ("tele_ds", nil),
+        ("tele_res", ty),
+        ("major", major),
+        ("major_dom", dom),
+        ("major_head", dom),
+        ("major_args", nil),
+        ("major_lead", nil),
+        ("typed_h", 3),
+        ("typed_sort", ty2),
+        ("strip_ds", nil),
+        ("strip_body", ty),
+        ("open_body", ty),
+    ]
+}
+
+fn member_row(fx: &mut Fx, extra: &[(&'static str, u64)]) {
+    let (hdr, hdr_a) = (fx.hdr_fields(), fx.hdr_a_fields());
+    let (mem, rec) = (fx.mem_fields(0, 0, 1), fx.rec_fields(1));
+    fx.row("np-seal-member", &[&hdr, &hdr_a, &mem, &rec, extra]);
+}
+
+#[test]
+fn member() {
+    let m = Mutations::new();
+    let mut fx = Fx::new();
+    let extra = member_rows(&mut fx);
+    let (ty, nil) = (fx.ty, fx.nil);
+    fx.rows.assume(Bus::NpStrip, &[ty, 0, nil, ty]);
+    member_row(&mut fx, &extra);
+    fx.rows.accept(&m);
+    // Rejected: the former's type strips to `Sort 0`, not the block's sort `Sort 1`.
+    let mut fx = Fx::new();
+    let mut extra = member_rows(&mut fx);
+    let (ty, nil, zero) = (fx.ty, fx.nil, fx.rows.sort_zero());
+    fx.rows.assume(Bus::NpStrip, &[ty, 0, nil, zero]);
+    extra.retain(|(name, _)| *name != "strip_body");
+    extra.push(("strip_body", zero));
+    member_row(&mut fx, &extra);
+    let air = air_of(&m, "np-seal-member");
+    fx.rows
+        .reject(&m, "block sort", Expect::Air(air), "former ends in Sort 0");
+    // Rejected: the leading arguments of the major binder are one more than the parameters.
+    let mut fx = Fx::new();
+    let mut extra = member_rows(&mut fx);
+    let (ty, nil, bvar) = (fx.ty, fx.nil, fx.rows.bvar(0));
+    let one = fx.rows.exprs(&[bvar]);
+    fx.rows.assume(Bus::NpStrip, &[ty, 0, nil, ty]);
+    fx.rows.assume(Bus::NpTake, &[nil, 0, one]);
+    fx.rows.assume(Bus::NpBvarSeq, &[one, 1]);
+    extra.retain(|(name, _)| *name != "major_lead");
+    extra.push(("major_lead", one));
+    member_row(&mut fx, &extra);
+    let air = air_of(&m, "np-seal-member");
+    fx.rows.reject(
+        &m,
+        "leading parameter count",
+        Expect::Air(air),
+        "lead too long",
+    );
+    // Rejected: the index chain is not closed (no `memidx-nil`).
+    let mut fx = Fx::new();
+    let extra = member_rows(&mut fx);
+    let (ty, nil) = (fx.ty, fx.nil);
+    fx.rows.assume(Bus::NpStrip, &[ty, 0, nil, ty]);
+    fx.rows.remove("np-seal-memidx-nil", 0);
+    member_row(&mut fx, &extra);
+    fx.rows.reject(
+        &m,
+        &missing("NpMemIdx"),
+        Expect::Bus(Bus::NpMemIdx),
+        "no index chain",
+    );
+}
+
+/// Member 0 with one index binder `fvar 0 : Sort 1`: the nil row and the step at index 0, whose
+/// annotation is `fv_type`.
+fn memidx(fx: &mut Fx, fv_type: u64) {
+    let (ty, ty2) = (fx.ty, fx.ty2);
+    let fv = fx.rows.fvar(0, ty);
+    let (tfvs, nil) = (fx.rows.exprs(&[fv]), fx.nil);
+    fx.rows
+        .row("get-last", &[("a", tfvs), ("p", nil), ("e", fv), ("i", 0)]);
+    fx.row("np-seal-memidx-nil", &[&[("t", 0)]]);
+    fx.assume_hdr();
+    fx.assume_mem(0, 1, 1);
+    fx.rows.assume(Bus::NpOpen, &[ty, 1, 0, tfvs, ty]);
+    fx.assume(Bus::NpInfer, &[1, 4, 0, fv_type, ty2]);
+    let step = [
+        ("i", 0),
+        ("tfvs", tfvs),
+        ("trest", ty),
+        ("fv", fv),
+        ("fv_type", fv_type),
+        ("inf_h", 4),
+        ("inf_sort", ty2),
+    ];
+    let (hdr, mem) = (fx.hdr_fields(), fx.mem_fields(0, 1, 1));
+    fx.row("np-seal-memidx-step", &[&hdr, &mem, &step]);
+}
+
+#[test]
+fn memidx_nil() {
+    let m = Mutations::new();
+    let mut fx = Fx::new();
+    fx.row("np-seal-memidx-nil", &[&[("t", 0)]]);
+    fx.rows.accept(&m);
+    // Rejected: the chain of member 1 does not start member 0's.
+    let mut fx = Fx::new();
+    let ty = fx.ty;
+    memidx(&mut fx, ty);
+    fx.rows.set("np-seal-memidx-nil", 0, "t", 1);
+    fx.rows.reject(
+        &m,
+        &missing("NpMemIdx"),
+        Expect::Bus(Bus::NpMemIdx),
+        "chain of another member",
+    );
+}
+
+#[test]
+fn memidx_step() {
+    let m = Mutations::new();
+    let mut fx = Fx::new();
+    let ty = fx.ty;
+    memidx(&mut fx, ty);
+    fx.rows.accept(&m);
+    // Rejected: the typed term is not the index binder's annotation.
+    let mut fx = Fx::new();
+    let ty2 = fx.ty2;
+    memidx(&mut fx, ty2);
+    let air = air_of(&m, "np-seal-memidx-step");
+    fx.rows.reject(
+        &m,
+        "not an fvar of type",
+        Expect::Air(air),
+        "wrong annotation",
+    );
+    // Rejected: no `Get` row for the index binder.
+    let mut fx = Fx::new();
+    let ty = fx.ty;
+    memidx(&mut fx, ty);
+    fx.rows.remove("get-last", 0);
+    fx.rows.reject(
+        &m,
+        "missing structural premise Get(",
+        Expect::Bus(Bus::Get),
+        "no index binder",
+    );
+}
+
+/// The constructor rows and facts of `Fx` for constructor 0 of member 0, whose member has
+/// `nidx` indices.
+fn ctor_rows(fx: &mut Fx, nidx: u64, fields: bool) {
+    let (dom, nil, ty, ty2) = (fx.dom, fx.nil, fx.ty, fx.ty2);
+    fx.rows.row("pi-tail-nil", &[("t", dom)]);
+    fx.rows.row("spine-head", &[("e", dom), ("as", nil)]);
+    fx.assume_hdr();
+    fx.assume_hdr_a();
+    fx.assume_mem(0, nidx, 1);
+    fx.assume_ctor(0);
+    fx.assume(Bus::NpInfer, &[1, 3, 0, dom, ty2]);
+    fx.rows.assume(Bus::NpStrip, &[dom, 0, nil, dom]);
+    fx.rows.assume(Bus::NpTake, &[nil, 0, nil]);
+    fx.rows.assume(Bus::NpBvarSeq, &[nil, 0]);
+    fx.rows.assume(Bus::NpOpen, &[dom, 0, 0, nil, dom]);
+    fx.rows.assume(Bus::NpOpen, &[ty, 0, 0, nil, ty]);
+    fx.rows.assume(Bus::NpDropL, &[nil, 0, nil]);
+    if fields {
+        let sort = fx.sort;
+        fx.assume(Bus::NpFields, &[1, 0, 0, sort, 0, nil, nil, 0]);
+    }
+    let extra = [
+        ("heads_body", dom),
+        ("heads_head", dom),
+        ("heads_args", nil),
+        ("typed_h", 3),
+        ("typed_sort", ty2),
+        ("strip_pre", nil),
+        ("strip_body", dom),
+        ("strip_head", dom),
+        ("strip_args", nil),
+        ("strip_ps", nil),
+        ("open_ps", nil),
+        ("open_rest", dom),
+        ("open_tbody", ty),
+        ("open_xs", nil),
+        ("open_resid", dom),
+        ("open_head", dom),
+        ("open_args", nil),
+        ("open_idx", nil),
+    ];
+    let (hdr, hdr_a) = (fx.hdr_fields(), fx.hdr_a_fields());
+    let (mem, ctor) = (fx.mem_fields(0, nidx, 1), fx.ctor_fields());
+    fx.row("np-seal-ctor", &[&hdr, &hdr_a, &mem, &ctor, &extra]);
+}
+
+#[test]
+fn ctor() {
+    let m = Mutations::new();
+    let mut fx = Fx::new();
+    ctor_rows(&mut fx, 0, true);
+    fx.rows.accept(&m);
+    // Rejected: the constructor's result has fewer arguments than parameters and indices.
+    let mut fx = Fx::new();
+    ctor_rows(&mut fx, 1, true);
+    let air = air_of(&m, "np-seal-ctor");
+    fx.rows.reject(
+        &m,
+        "argument count",
+        Expect::Air(air),
+        "missing index argument",
+    );
+    // Rejected: the fields' universes are not checked (`FieldsAt` missing).
+    let mut fx = Fx::new();
+    ctor_rows(&mut fx, 0, false);
+    fx.rows.reject(
+        &m,
+        &missing("NpFields"),
+        Expect::Bus(Bus::NpFields),
+        "no fields",
+    );
+}
+
+/// Members `0 … k-1` with `nctors[t]` constructors each, all typed `Sort 1`.
+fn assume_members(fx: &mut Fx, nctors: &[u64]) {
+    for (t, &n) in nctors.iter().enumerate() {
+        fx.assume_mem(t as u64, 0, n);
+    }
+}
+
+fn recflag_step(fx: &mut Fx, t: u64, acc: u64, bit: u64) {
+    let (block, dom) = (fx.block, fx.dom);
+    fx.assume_ctor(t);
+    fx.rows.assume(Bus::NpPiDomMent, &[dom, block, bit]);
+    let ctor = fx.ctor_fields();
+    fx.row(
+        "np-seal-recflag-step",
+        &[&ctor, &[("t", t), ("acc", acc), ("bit", bit)]],
+    );
+}
+
+fn recflag_advance(fx: &mut Fx, rule: &str, t: u64, nctors: u64, acc: u64) {
+    let (hdr, mem) = (fx.hdr_fields(), fx.mem_fields(t, 0, nctors));
+    fx.row(rule, &[&hdr, &mem, &[("acc", acc)]]);
+}
+
+/// One member with one recursive constructor: nil, step, close, with `recursive = 1`.
+fn recflag_one(fx: &mut Fx, recursive: u64) {
+    fx.set_hdr("recursive", recursive);
+    fx.assume_hdr();
+    assume_members(fx, &[1]);
+    fx.row("np-seal-recflag-nil", &[]);
+    recflag_step(fx, 0, 0, 1);
+    recflag_advance(fx, "np-seal-recflag-close", 0, 1, 1);
+}
+
+#[test]
+fn recflag_nil() {
+    let m = Mutations::new();
+    let mut fx = Fx::new();
+    fx.row("np-seal-recflag-nil", &[]);
+    fx.rows.accept(&m);
+    // Rejected: the flag does not start true.
+    let mut fx = Fx::new();
+    fx.row("np-seal-recflag-nil", &[]);
+    recflag_step(&mut fx, 0, 1, 0);
+    fx.rows.reject(
+        &m,
+        &missing("NpRecFlag"),
+        Expect::Bus(Bus::NpRecFlag),
+        "starts true",
+    );
+}
+
+#[test]
+fn recflag_step_close() {
+    let m = Mutations::new();
+    let mut fx = Fx::new();
+    recflag_one(&mut fx, 1);
+    fx.rows.accept(&m);
+    // Rejected: the header says nonrecursive while a constructor domain mentions a former.
+    let mut fx = Fx::new();
+    recflag_one(&mut fx, 0);
+    let air = air_of(&m, "np-seal-recflag-close");
+    fx.rows.reject(
+        &m,
+        "differs from the header",
+        Expect::Air(air),
+        "flag mismatch",
+    );
+    // Rejected: the step drops the mentioning bit (`step` gives `1`, `close` reads `0`).
+    let mut fx = Fx::new();
+    fx.assume_hdr();
+    assume_members(&mut fx, &[1]);
+    fx.row("np-seal-recflag-nil", &[]);
+    recflag_step(&mut fx, 0, 0, 1);
+    recflag_advance(&mut fx, "np-seal-recflag-close", 0, 1, 0);
+    fx.rows.reject(
+        &m,
+        &missing("NpRecFlag"),
+        Expect::Bus(Bus::NpRecFlag),
+        "bit dropped",
+    );
+}
+
+#[test]
+fn recflag_next() {
+    let m = Mutations::new();
+    // Two members without constructors: nil, next past member 0, close after member 1.
+    let mut fx = Fx::new();
+    fx.set_hdr("k", 2);
+    fx.assume_hdr();
+    assume_members(&mut fx, &[0, 0]);
+    fx.row("np-seal-recflag-nil", &[]);
+    recflag_advance(&mut fx, "np-seal-recflag-next", 0, 0, 0);
+    recflag_advance(&mut fx, "np-seal-recflag-close", 1, 0, 0);
+    fx.rows.accept(&m);
+    // Rejected: `next` past the last member skips the header check of `close`.
+    let mut fx = Fx::new();
+    fx.assume_hdr();
+    assume_members(&mut fx, &[0]);
+    fx.row("np-seal-recflag-nil", &[]);
+    recflag_advance(&mut fx, "np-seal-recflag-next", 0, 0, 0);
+    fx.rows.reject(
+        &m,
+        "past the last member",
+        Expect::Bus(Bus::Range12),
+        "next at the last member",
+    );
+}
+
+#[test]
+fn memokall() {
+    let m = Mutations::new();
+    let mut fx = Fx::new();
+    fx.row("np-seal-memokall-nil", &[]);
+    fx.assume(Bus::NpMemOk, &[0]);
+    fx.row("np-seal-memokall-step", &[&[("t", 0)]]);
+    fx.rows.accept(&m);
+    // Rejected: the loop starts at member 0, so a step at member 1 reads nothing.
+    let mut fx = Fx::new();
+    fx.row("np-seal-memokall-nil", &[]);
+    fx.assume(Bus::NpMemOk, &[1]);
+    fx.row("np-seal-memokall-step", &[&[("t", 1)]]);
+    fx.rows.reject(
+        &m,
+        &missing("NpMemOkAll"),
+        Expect::Bus(Bus::NpMemOkAll),
+        "skips member 0",
+    );
+    // Rejected: member 0 is not certified.
+    let mut fx = Fx::new();
+    fx.row("np-seal-memokall-nil", &[]);
+    fx.row("np-seal-memokall-step", &[&[("t", 0)]]);
+    fx.rows.reject(
+        &m,
+        &missing("NpMemOk"),
+        Expect::Bus(Bus::NpMemOk),
+        "member 0 unchecked",
+    );
+}
+
+#[test]
+fn ctorokall() {
+    let m = Mutations::new();
+    let mut fx = Fx::new();
+    fx.row("np-seal-ctorokall-nil", &[]);
+    fx.assume(Bus::NpCtorOk, &[0, 0]);
+    fx.row("np-seal-ctorokall-step", &[&[("t", 0), ("j", 0)]]);
+    fx.assume_mem(0, 0, 1);
+    let mem = fx.mem_fields(0, 0, 1);
+    fx.row("np-seal-ctorokall-next", &[&mem]);
+    fx.rows.accept(&m);
+    // Rejected: `next` before the last constructor of member 0 (two constructors, one checked).
+    let mut fx = Fx::new();
+    fx.row("np-seal-ctorokall-nil", &[]);
+    fx.assume(Bus::NpCtorOk, &[0, 0]);
+    fx.row("np-seal-ctorokall-step", &[&[("t", 0), ("j", 0)]]);
+    fx.assume_mem(0, 0, 2);
+    let mem = fx.mem_fields(0, 0, 2);
+    fx.row("np-seal-ctorokall-next", &[&mem]);
+    fx.rows.reject(
+        &m,
+        &missing("NpCtorOkAll"),
+        Expect::Bus(Bus::NpCtorOkAll),
+        "constructor 1 skipped",
+    );
+    // Rejected: constructor 0 is not certified.
+    let mut fx = Fx::new();
+    fx.row("np-seal-ctorokall-nil", &[]);
+    fx.row("np-seal-ctorokall-step", &[&[("t", 0), ("j", 0)]]);
+    fx.rows.reject(
+        &m,
+        &missing("NpCtorOk"),
+        Expect::Bus(Bus::NpCtorOk),
+        "constructor 0 unchecked",
+    );
+}
+
+/// `NpCls(K, c, …)` with `member` (0 outside, else `t + 1`).
+fn cls_fields(fx: &mut Fx, c: u64, member: u64) -> Vec<(&'static str, u64)> {
+    let (slot, lnil, nil, ty) = (fx.slot, fx.lnil, fx.nil, fx.ty);
+    fx.assume(Bus::NpCls, &[c, slot, lnil, nil, 0, 0, member, 1, ty]);
+    vec![
+        ("c", c),
+        ("ind", slot),
+        ("lvls", lnil),
+        ("ds", nil),
+        ("npc", 0),
+        ("cls_nidx", 0),
+        ("member", member),
+        ("cls_nctors", 1),
+        ("former_ty", ty),
+    ]
+}
+
+#[test]
+fn seedall() {
+    let m = Mutations::new();
+    // Class 0 is member 0's, class 1 is outside with its seed certified.
+    let mut fx = Fx::new();
+    fx.row("np-seal-seedall-nil", &[]);
+    let cls = cls_fields(&mut fx, 0, 1);
+    fx.row("np-seal-seedall-member", &[&cls]);
+    fx.assume(Bus::NpSeedOk, &[1]);
+    fx.row("np-seal-seedall-outside", &[&[("c", 1)]]);
+    fx.rows.accept(&m);
+    // Rejected: an outside class skipped as a member class.
+    let mut fx = Fx::new();
+    fx.row("np-seal-seedall-nil", &[]);
+    let cls = cls_fields(&mut fx, 0, 0);
+    fx.row("np-seal-seedall-member", &[&cls]);
+    let air = air_of(&m, "np-seal-seedall-member");
+    fx.rows.reject(
+        &m,
+        "skips an outside class",
+        Expect::Air(air),
+        "outside skipped",
+    );
+    // Rejected: an outside class without its seed certificate.
+    let mut fx = Fx::new();
+    fx.row("np-seal-seedall-nil", &[]);
+    fx.row("np-seal-seedall-outside", &[&[("c", 0)]]);
+    fx.rows.reject(
+        &m,
+        &missing("NpSeedOk"),
+        Expect::Bus(Bus::NpSeedOk),
+        "seed unchecked",
+    );
+    // Rejected: the loop starts at class 0.
+    let mut fx = Fx::new();
+    fx.row("np-seal-seedall-nil", &[]);
+    fx.assume(Bus::NpSeedOk, &[1]);
+    fx.row("np-seal-seedall-outside", &[&[("c", 1)]]);
+    fx.rows.reject(
+        &m,
+        &missing("NpSeedAll"),
+        Expect::Bus(Bus::NpSeedAll),
+        "skips class 0",
+    );
+}
+
+/// Auxiliary 0 (recursor `k = 1`) with two rules, its rule chain closed at `closed`.
+fn auxall(fx: &mut Fx, closed: u64) {
+    fx.assume_hdr();
+    fx.row("np-seal-auxall-nil", &[]);
+    let slot = fx.slot;
+    fx.assume(Bus::NpAux, &[0, slot, 0, 2]);
+    fx.assume_rec(1, 2);
+    fx.assume(Bus::NpAuxRule, &[0, closed]);
+    let (hdr, rec) = (fx.hdr_fields(), fx.rec_fields(2));
+    let aux = [("a", 0), ("m", slot), ("gnp", 0), ("gnctors", 2)];
+    fx.row("np-seal-auxall-step", &[&hdr, &rec, &aux]);
+}
+
+#[test]
+fn auxall_nil() {
+    let m = Mutations::new();
+    let mut fx = Fx::new();
+    fx.row("np-seal-auxall-nil", &[]);
+    fx.rows.accept(&m);
+    // Rejected: without the start, auxiliary 0 reads nothing.
+    let mut fx = Fx::new();
+    auxall(&mut fx, 2);
+    fx.rows.remove("np-seal-auxall-nil", 0);
+    fx.rows.reject(
+        &m,
+        &missing("NpAuxAll"),
+        Expect::Bus(Bus::NpAuxAll),
+        "no start",
+    );
+}
+
+#[test]
+fn auxall_step() {
+    let m = Mutations::new();
+    let mut fx = Fx::new();
+    auxall(&mut fx, 2);
+    fx.rows.accept(&m);
+    // Rejected: the auxiliary's rule chain stops after one of its two rules.
+    let mut fx = Fx::new();
+    auxall(&mut fx, 1);
+    fx.rows.reject(
+        &m,
+        &missing("NpAuxRule"),
+        Expect::Bus(Bus::NpAuxRule),
+        "rule chain open",
+    );
+}

@@ -6,3 +6,21 @@ that the two agree.
 
 | Rule | Required base fields by type | Conclusion | Ranked premises in index order |
 |---|---|---|---|
+| `np-seal-member` | E: `major, major_dom, major_head, open_body, rec_gty, rec_type, strip_body, tele_res, type, type_r, typed_sort`; L: `elim, sort`; EA: `block, chs, holes, major_args, major_lead, memberapps, names, params, phs, recs, strip_ds, tele_ds, tholes`; LA: `idlv, reclv, shlv`; C: `rec_slot, slot`; N: `first, isprop, k, large, naux, ncls, nctors, nidx, nminors, np, nrecs, nrulestot, nslots, ntbls, nu, q, rec_cls, rec_nidx, rec_nrules, rec_tgt, recprefix, recursive, t, typed_h` | `NpMemOk(block,first,t)` | — |
+| `np-seal-memidx-nil` | EA: `block`; N: `first, t` | `NpMemIdx(block,first,t,0)` | — |
+| `np-seal-memidx-step` | E: `fv, fv_type, inf_sort, trest, type, type_r`; L: `sort`; EA: `block, tfvs`; C: `slot`; N: `first, i, inf_h, isprop, k, large, naux, ncls, nctors, nidx, nminors, np, nrecs, nrulestot, nslots, ntbls, nu, q, recprefix, recursive, t` | `NpMemIdx(block,first,t,i+1)` | — |
+| `np-seal-ctor` | E: `ctor_type, ctor_type_r, heads_body, heads_head, open_head, open_resid, open_rest, open_tbody, strip_body, strip_head, type, type_r, typed_sort`; L: `elim, sort`; EA: `block, chs, heads_args, holes, memberapps, names, open_args, open_idx, open_ps, open_xs, params, phs, recs, strip_args, strip_pre, strip_ps, tholes`; LA: `idlv, reclv, shlv`; C: `ctor, slot`; N: `first, isprop, j, k, large, naux, ncls, nctors, nf, nidx, nminors, np, nrecs, nrulestot, nslots, ntbls, nu, q, recprefix, recursive, t, typed_h` | `NpCtorOk(block,first,t,j)` | — |
+| `np-seal-recflag-nil` | EA: `block`; N: `first` | `NpRecFlag(block,first,0,0,0)` | — |
+| `np-seal-recflag-step` | E: `ctor_type, ctor_type_r`; EA: `block`; C: `ctor`; N: `acc, bit, first, j, nf, t` | `NpRecFlag(block,first,t,j+1,or(acc,bit))` | — |
+| `np-seal-recflag-next` | E: `type, type_r`; L: `sort`; EA: `block`; C: `slot`; N: `acc, first, isprop, k, large, naux, ncls, nctors, nidx, nminors, np, nrecs, nrulestot, nslots, ntbls, nu, q, recprefix, recursive, t` | `NpRecFlag(block,first,t+1,0,acc)` | — |
+| `np-seal-recflag-close` | E: `type, type_r`; L: `sort`; EA: `block`; C: `slot`; N: `acc, first, isprop, k, large, naux, ncls, nctors, nidx, nminors, np, nrecs, nrulestot, nslots, ntbls, nu, q, recprefix, recursive, t` | `NpRecFlag(block,first,k,0,recursive)` | — |
+| `np-seal-memokall-nil` | EA: `block`; N: `first` | `NpMemOkAll(block,first,0)` | — |
+| `np-seal-memokall-step` | EA: `block`; N: `first, t` | `NpMemOkAll(block,first,t+1)` | — |
+| `np-seal-ctorokall-nil` | EA: `block`; N: `first` | `NpCtorOkAll(block,first,0,0)` | — |
+| `np-seal-ctorokall-step` | EA: `block`; N: `first, j, t` | `NpCtorOkAll(block,first,t,j+1)` | — |
+| `np-seal-ctorokall-next` | E: `type, type_r`; EA: `block`; C: `slot`; N: `first, nctors, nidx, t` | `NpCtorOkAll(block,first,t+1,0)` | — |
+| `np-seal-seedall-nil` | EA: `block`; N: `first` | `NpSeedAll(block,first,0)` | — |
+| `np-seal-seedall-member` | E: `former_ty`; EA: `block, ds`; LA: `lvls`; C: `ind`; N: `c, cls_nctors, cls_nidx, first, member, npc` | `NpSeedAll(block,first,c+1)` | — |
+| `np-seal-seedall-outside` | EA: `block`; N: `c, first` | `NpSeedAll(block,first,c+1)` | — |
+| `np-seal-auxall-nil` | EA: `block`; N: `first` | `NpAuxAll(block,first,0)` | — |
+| `np-seal-auxall-step` | E: `rec_gty, rec_type`; L: `sort`; EA: `block`; C: `m, rec_slot`; N: `a, first, gnctors, gnp, isprop, k, large, naux, ncls, nminors, np, nrecs, nrulestot, nslots, ntbls, nu, q, rec_cls, rec_nidx, rec_nrules, rec_tgt, recprefix, recursive` | `NpAuxAll(block,first,a+1)` | — |
