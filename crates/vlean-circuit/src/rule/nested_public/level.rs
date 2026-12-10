@@ -736,12 +736,13 @@ fn leq_top(r: &mut Rule<'_>) {
 fn eq(r: &mut Rule<'_>, rule: &str) {
     let (l, rr) = (r.n("l"), r.n("r"));
     let res = match rule {
-        // `if l == r then pure true`.
+        // `if l == r then pure true` (`Kernel/Level.lean:165`): the definition tests `l == r` first.
         "np-level-eq-id" => {
             r.eq(l.clone(), rr.clone());
             c(2)
         }
-        // `else if simplify l = simplify r then pure true`.
+        // `else if simplify l = simplify r then pure true` (`Kernel/Level.lean:166`): the definition
+        // tests the simplified forms before comparing.
         "np-level-eq-simp" => {
             let s = r.n("s");
             r.need_fact(cl_simp(l.clone(), s.clone()));
@@ -834,7 +835,7 @@ fn never(r: &mut Rule<'_>) {
 fn lvl_eq(r: &mut Rule<'_>, rule: &str) {
     let (a, b) = (r.n("a"), r.n("b"));
     match rule {
-        // `a == b ||`.
+        // `a == b ||` (`Kernel/Inductives/IotaRead.lean:103`): the definition tests `a == b` first.
         "np-level-lvleq-id" => r.eq(a.clone(), b.clone()),
         // `| .sort u, .sort v => Level.isEquiv u v == some true`.
         "np-level-lvleq-sort" => {

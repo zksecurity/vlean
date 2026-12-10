@@ -329,6 +329,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     if let Some(case) = rule.strip_prefix("np-level-lvleq-") {
         // `Expr.lvlEq` (`Kernel/Inductives/IotaRead.lean:102–112`).
         let (a, b) = (n("a"), n("b"));
+        // `a == b ||` (`IotaRead.lean:103`): the definition tests `a == b` first.
         if case == "id" {
             return shape(a == b);
         }
@@ -446,6 +447,8 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         // `isEquiv` (`Kernel/Level.lean:164–167`).
         let (l, r) = (n("l"), n("r"));
         return match case {
+            // `if l == r then pure true` (`:165`) and `else if simplify l = simplify r` (`:166`):
+            // the definition tests both before comparing.
             "id" => shape(l == r),
             "simp" => {
                 s.np(NpFact::ClSimp(l, n("s")))?;
