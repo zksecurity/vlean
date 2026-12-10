@@ -26,6 +26,8 @@ that the two agree.
 | `np-occur-ment-let` | EA: `slots`; E: `e`; N: `b0, b1, b2, bit` | `NpMent(e,slots)=bit` | — |
 | `np-occur-ment-proj` | EA: `slots`; E: `e`; N: `b0, b1, bit` | `NpMent(e,slots)=bit` | — |
 | `np-occur-ment-leaf` | EA: `slots`; E: `e` | `NpMent(e,slots)=0` | — |
+| `np-occur-pdm-pi` | EA: `slots`; E: `e`; N: `b0, b1, bit` | `NpPiDomMent(e,slots)=bit` | — |
+| `np-occur-pdm-other` | EA: `slots`; E: `e` | `NpPiDomMent(e,slots)=0` | — |
 | `np-occur-neq-bvar` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-level` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-type` | E: `x, y` | `NpNeq(x,y)` | — |

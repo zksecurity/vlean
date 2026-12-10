@@ -266,6 +266,29 @@
       "premises": []
     },
     {
+      "rule": "np-occur-pdm-pi",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array",
+        "b0": "natural",
+        "b1": "natural",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPiDomMent(e,slots)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-pdm-other",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpPiDomMent(e,slots)=0",
+      "premises": []
+    },
+    {
       "rule": "np-occur-neq-bvar",
       "fields": {
         "x": "expression",

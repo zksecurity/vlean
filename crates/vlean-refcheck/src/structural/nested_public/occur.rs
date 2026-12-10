@@ -31,6 +31,10 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             let bit = if case == "leaf" { 0 } else { n("bit") };
             NpFact::NpMent(n("e"), n("slots"), bit)
         }
+        "pdm" => {
+            let bit = if case == "other" { 0 } else { n("bit") };
+            NpFact::NpPiDomMent(n("e"), n("slots"), bit)
+        }
         "neq" => NpFact::NpNeq(n("x"), n("y")),
         _ => return None,
     })
@@ -46,6 +50,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "occ" => occ(s, row, case, stores),
         "occany" => occany(s, row, case, stores),
         "ment" => ment(s, row, case, stores),
+        "pdm" => pdm(s, row, case, stores),
         "neq" => neq(s, row, case, stores),
         _ => unsupported(),
     }
@@ -195,6 +200,23 @@ fn ment(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> 
             }
             shape(n("bit") == any)
         }
+        _ => shape(false),
+    }
+}
+
+/// `NpPiDomMent`: `piDomainsMention slots` (`NestedPublicLayout.lean:72`).
+fn pdm(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
+    let slots = n("slots");
+    match (case, &stores.expressions.get(n("e"))?.node) {
+        ("pi", &ExprNode::Pi { domain, body }) => {
+            let (bits, any) = any_bit(row, 2)?;
+            s.np(NpFact::NpMent(domain, slots, bits[0]))?;
+            s.np(NpFact::NpPiDomMent(body, slots, bits[1]))?;
+            shape(n("bit") == any)
+        }
+        ("other", node) => shape(!matches!(node, ExprNode::Pi { .. })),
         _ => shape(false),
     }
 }

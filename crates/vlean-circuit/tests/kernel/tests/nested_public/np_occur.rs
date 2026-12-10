@@ -33,6 +33,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-occur-ment-let",
     "np-occur-ment-proj",
     "np-occur-ment-leaf",
+    "np-occur-pdm-pi",
+    "np-occur-pdm-other",
     "np-occur-neq-bvar",
     "np-occur-neq-fvar-level",
     "np-occur-neq-fvar-type",
@@ -1696,5 +1698,108 @@ fn ment_agrees_with_conleche() {
         "every case of mentionsAny is reached: {used:?}"
     );
     assert!(hits[0] > 8 && hits[1] > 8, "{hits:?}");
+    rows.accept(&m);
+}
+
+// `NpPiDomMent`: `piDomainsMention slots`.
+
+/// Add the rows deriving `NpPiDomMent(e, slots)` (and `NpMent` of each domain); return the bit.
+fn pdm(rows: &mut Rows, ment: &mut Ment, e: u64) -> u64 {
+    let base = [("e", e), ("slots", ment.array)];
+    match rows.expr(e).node {
+        ExprNode::Pi { domain, body } => {
+            let b0 = ment.derive(rows, domain);
+            let b1 = pdm(rows, ment, body);
+            let bits = [("b0", b0), ("b1", b1), ("bit", b0 | b1)];
+            rows.row("np-occur-pdm-pi", &[&base[..], &bits].concat());
+            b0 | b1
+        }
+        _ => {
+            rows.row("np-occur-pdm-other", &base);
+            0
+        }
+    }
+}
+
+#[test]
+fn pdm_pi() {
+    let m = Mutations::new();
+    let (mut rows, [nat, _]) = with_inductives();
+    let mut ment = Ment::new(&mut rows, &[nat]);
+    let (b, c) = (rows.bvar(0), rows_const(&mut rows, nat));
+    // `Π _ : bvar 0, Π _ : Nat, bvar 0`: the second domain mentions `Nat`.
+    let inner = rows.pi(c, b);
+    let e = rows.pi(b, inner);
+    assert_eq!(pdm(&mut rows, &mut ment, e), 1);
+    rows.accept(&m);
+    // Rejected: the outer row drops the body's mention.
+    rows.set("np-occur-pdm-pi", 1, "b1", 0);
+    rows.set("np-occur-pdm-pi", 1, "bit", 0);
+    rows.reject(
+        &m,
+        MISSING,
+        Expect::Bus(Bus::NpPiDomMent),
+        "pi drops the body",
+    );
+    // Rejected: the outer row's bit flipped.
+    let (mut rows, [nat, _]) = with_inductives();
+    let mut ment = Ment::new(&mut rows, &[nat]);
+    let (b, c) = (rows.bvar(0), rows_const(&mut rows, nat));
+    let e = rows.pi(c, b);
+    assert_eq!(pdm(&mut rows, &mut ment, e), 1);
+    rows.set("np-occur-pdm-pi", 0, "bit", 0);
+    let air = air_of(&m, "np-occur-pdm-pi");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "pi bit flipped");
+}
+
+#[test]
+fn pdm_other() {
+    let m = Mutations::new();
+    let (mut rows, [nat, _]) = with_inductives();
+    let mut ment = Ment::new(&mut rows, &[nat]);
+    // A constant mentioning `Nat` outside any domain: no mention.
+    let c = rows_const(&mut rows, nat);
+    let lam = rows.lam(c, c);
+    assert_eq!(pdm(&mut rows, &mut ment, c), 0);
+    assert_eq!(pdm(&mut rows, &mut ment, lam), 0);
+    rows.accept(&m);
+    // Rejected: `other` on a `pi`.
+    let (mut rows, [nat, _]) = with_inductives();
+    let ment = Ment::new(&mut rows, &[nat]);
+    let b = rows.bvar(0);
+    let e = rows.pi(b, b);
+    rows.row("np-occur-pdm-other", &[("e", e), ("slots", ment.array)]);
+    let air = air_of(&m, "np-occur-pdm-other");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "other on a pi");
+}
+
+/// On generated terms, `NpPiDomMent` is con-leche's `piDomsMentionAny` (the mirror of
+/// `piDomainsMention`).
+#[test]
+fn pdm_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let gen = Slots(slots);
+    let mut seed = 41;
+    let mut hits = [0; 2];
+    for case in 0..32 {
+        let names = if case % 2 == 0 {
+            &slots[..1]
+        } else {
+            &slots[1..]
+        };
+        // A `pi` telescope of up to three generated domains over a generated body.
+        let mut e = term(&mut seed, &gen, 1);
+        for _ in 0..case % 4 {
+            e = cl::pi(term(&mut seed, &gen, 2), e);
+        }
+        let expected = vlean_conleche::install::pi_doms_mention_any(names, &e);
+        let id = store(&mut rows, &e);
+        let mut ment = Ment::new(&mut rows, names);
+        let bit = pdm(&mut rows, &mut ment, id);
+        assert_eq!(bit, u64::from(expected), "case {case}: {e:?}");
+        hits[bit as usize] += 1;
+    }
+    assert!(hits[0] > 4 && hits[1] > 4, "{hits:?}");
     rows.accept(&m);
 }

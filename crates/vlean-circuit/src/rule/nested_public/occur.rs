@@ -1,7 +1,7 @@
 //! The `occur` rules of the nested public certificate (`docs/nested-public/occur.md`): scans of a
 //! term and structural disequality (N2 §1.3).
 
-use super::contract::{cl_neq, np_lv_neq_a, np_ment, np_neq, np_occ, np_occ_any};
+use super::contract::{cl_neq, np_lv_neq_a, np_ment, np_neq, np_occ, np_occ_any, np_pi_dom_ment};
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
@@ -28,6 +28,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-occur-ment-let" => ment_children(r, LET),
         "np-occur-ment-proj" => ment_proj(r),
         "np-occur-ment-leaf" => ment_leaf(r),
+        "np-occur-pdm-pi" => pdm_pi(r),
+        "np-occur-pdm-other" => pdm_other(r),
         "np-occur-neq-bvar" => neq_bvar(r),
         "np-occur-neq-fvar-level" => neq_fvar_level(r),
         "np-occur-neq-fvar-type" => neq_fvar_type(r),
@@ -235,6 +237,29 @@ fn ment_leaf(r: &mut Rule<'_>) {
         r.eq(is, c(0));
     }
     ment_give(r, c(0));
+}
+
+// `NpPiDomMent`: `piDomainsMention slots` (`NestedPublicLayout.lean:72`).
+
+/// `| .pi a b => mentionsAny slots a || piDomainsMention slots b`.
+fn pdm_pi(r: &mut Rule<'_>) {
+    let [e, slots, b0, b1, bit] = ["e", "slots", "b0", "b1", "bit"].map(|key| r.n(key));
+    let [dom, body, _] = r.ex(e.clone(), PI, &[]).fields;
+    r.need_fact(np_ment(dom, slots.clone(), b0.clone()));
+    r.need_fact(np_pi_dom_ment(body, slots.clone(), b1.clone()));
+    let any = r.bit_or(b0, b1);
+    r.eq(any, bit.clone());
+    r.give_fact(np_pi_dom_ment(e, slots, bit));
+}
+
+/// `| _ => false`: `e` is not a `pi`.
+fn pdm_other(r: &mut Rule<'_>) {
+    let e = r.n("e");
+    let kind = expression(&mut r.s, &r.g, e.clone()).kind;
+    let is = r.s.is_zero(&r.g, kind - c(PI));
+    r.eq(is, c(0));
+    let fact = np_pi_dom_ment(e, r.n("slots"), c(0));
+    r.give_fact(fact);
 }
 
 /// The length of the expression array `a`.
