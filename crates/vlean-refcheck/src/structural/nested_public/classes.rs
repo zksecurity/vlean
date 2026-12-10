@@ -39,6 +39,18 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-classes-npc-other-kind" | "np-classes-npc-other-block" => {
             NpFact::NpNPc(n("block"), n("first"), n("i"), 0)
         }
+        "np-classes-crslots-nil" => {
+            NpFact::NpCRSlots(n("block"), n("first"), 0, n("mp"), n("d"), n("e"), n("s"))
+        }
+        "np-classes-crslots-motive" | "np-classes-crslots-minor" => NpFact::NpCRSlots(
+            n("block"),
+            n("first"),
+            n("n"),
+            n("mp"),
+            n("d"),
+            n("e"),
+            n("s"),
+        ),
         _ => return None,
     })
 }
@@ -75,12 +87,14 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         _ if rule.starts_with("np-classes-crih-") => crih(s, row, stores),
         "np-classes-crminor" => crminor(s, row, stores),
         _ if rule.starts_with("np-classes-npc-") => npc(s, row, stores),
+        _ if rule.starts_with("np-classes-crslots-") => crslots(s, row, stores),
         _ => Err(Error(format!("unsupported classes rule {rule}"))),
     }
 }
 
 /// Positions in the header returned by [`hdr`].
 pub(crate) const N_P: usize = 2;
+pub(crate) const N_SLOTS: usize = 7;
 
 /// The header fields of a row (`hdr_*`), in `NpHdr` order, read as the premise `NpHdr(K, …)`.
 pub(crate) fn hdr(s: &Structural, row: &RuleInstance) -> Result<[u64; 16]> {
@@ -303,4 +317,92 @@ fn npc(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
             "np-classes-npc-other-block before the block",
         ),
     }
+}
+
+/// `classReadSlots` (`ClassRead.lean:111–125`).
+fn crslots(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let rule = row.rule.as_str();
+    let (block, first) = (n("block"), n("first"));
+    let [mp, d, e, slot] = ["mp", "d", "e", "s"].map(n);
+    let fail = |what: &str| Err(Error(format!("{rule}: {what}")));
+    if rule == "np-classes-crslots-nil" {
+        let h = hdr(s, row)?;
+        return require(
+            slot == h[N_SLOTS],
+            "np-classes-crslots-nil before the last slot",
+        );
+    }
+    let [count, dom, body, res, fv, body2] = ["n", "dom", "body", "res", "fv", "body2"].map(n);
+    require(count > 0, &format!("{rule} with no slot left"))?;
+    if stores.expressions.get(e)?.node != (ExprNode::Pi { domain: dom, body }) {
+        return fail("the term is not the binder");
+    }
+    s.np(NpFact::NpPiAll(dom, n("m"), n("bs"), res))?;
+    let sort = matches!(stores.expressions.get(res)?.node, ExprNode::Sort { .. });
+    let mp2 = if rule == "np-classes-crslots-motive" {
+        require(
+            sort,
+            "np-classes-crslots-motive: the binder does not end in a sort",
+        )?;
+        let ArrayNode::Snoc { entry: mdom, .. } = stores.expression_arrays.get(n("bs"))?.node
+        else {
+            return fail("the motive has no binder");
+        };
+        let (h, args) = (n("h"), n("args"));
+        s.premise(Fact::Spine(mdom, h, args))?;
+        let ExprNode::Const { slot: ind, levels } = stores.expressions.get(h)?.node else {
+            return fail("the major's head is not a constant");
+        };
+        let (npc, ds) = (n("npc"), n("ds"));
+        s.np(NpFact::NpNPc(block, first, ind, npc))?;
+        s.np(NpFact::NpTake(args, npc, ds))?;
+        let motives = stores.expression_arrays.get(mp)?.len;
+        s.np(NpFact::NpSlot(
+            block,
+            first,
+            slot,
+            1,
+            ind,
+            levels,
+            ds,
+            motives,
+            n("ctor"),
+            n("n_ihs"),
+        ))?;
+        let n_p = hdr(s, row)?[N_P];
+        require(n_p <= d, "np-classes-crslots-motive below the parameters")?;
+        let (mp2, x) = (n("mp2"), n("x"));
+        let node = &stores.expression_arrays.get(mp2)?.node;
+        if *node
+            != (ArrayNode::Snoc {
+                prefix: mp,
+                entry: x,
+            })
+        {
+            return fail("the motive positions do not grow by the motive");
+        }
+        require(
+            bvar_index(stores, x, rule)? == d - n_p,
+            "np-classes-crslots-motive: the motive's position is not d - nP",
+        )?;
+        mp2
+    } else {
+        require(!sort, "np-classes-crslots-minor: the binder ends in a sort")?;
+        s.np(NpFact::NpCRMinor(block, first, mp, d, dom, slot))?;
+        mp
+    };
+    if stores.expressions.get(fv)?.node != (ExprNode::Fvar { level: d, ty: dom }) {
+        return fail("the opened variable is not fvar d dom");
+    }
+    s.np(NpFact::NpInst1(body, fv, 0, body2))?;
+    s.np(NpFact::NpCRSlots(
+        block,
+        first,
+        count - 1,
+        mp2,
+        natural(d + 1)?,
+        body2,
+        natural(slot + 1)?,
+    ))
 }

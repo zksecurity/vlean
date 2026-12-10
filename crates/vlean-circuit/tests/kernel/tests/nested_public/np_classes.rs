@@ -28,6 +28,9 @@ pub(super) const COVERED: &[&str] = &[
     "np-classes-npc-ind",
     "np-classes-npc-other-kind",
     "np-classes-npc-other-block",
+    "np-classes-crslots-nil",
+    "np-classes-crslots-motive",
+    "np-classes-crslots-minor",
 ];
 
 /// A pseudo-random number below `n` (a linear congruential generator).
@@ -190,10 +193,10 @@ fn findn_agrees_with_conleche() {
 
 // The block context: certificate slots, the key and the header.
 
-/// A row set over a certificate with the slots of `Nat` (its former, constructors and recursor),
-/// and those slots.
+/// A row set over a certificate with the slots of `Nat` (its former, constructors and recursor)
+/// and of two other inductives, and `Nat`'s slots.
 pub(super) fn with_nat() -> (Rows, [u64; 4]) {
-    let cert = emit(INDUCTIVES, &["Nat"]);
+    let cert = emit(INDUCTIVES, &["Nat", "BranchPair", "VecLike"]);
     let slots = ["Nat", "Nat.zero", "Nat.succ", "Nat.rec"]
         .map(|name| nested::slot_named(&cert, name) as u64);
     (Rows::from_certificate(cert), slots)
@@ -1177,5 +1180,442 @@ fn npc_agrees_with_conleche() {
             );
         }
     }
+    rows.accept(&m);
+}
+
+// Recursor types of each block shape.
+
+/// A block read by the class reader: its parameter count, members, the source inductives outside
+/// it with their parameter counts, and its recursors `(type, rP, mI)`. Names are slot ids.
+#[derive(Clone)]
+pub(super) struct Fix {
+    pub name: &'static str,
+    pub n_p: u64,
+    pub members: Vec<u64>,
+    pub outside: Vec<(u64, u64)>,
+    pub recs: Vec<(Cl, u64, u64)>,
+}
+
+impl Fix {
+    /// The view's parameter count of a source inductive.
+    pub(super) fn ind(&self, i: u64) -> Option<u64> {
+        self.outside.iter().find(|(o, _)| *o == i).map(|(_, n)| *n)
+    }
+
+    /// con-leche's `classNPcOf` over this block.
+    pub(super) fn npc(&self, i: u64) -> u64 {
+        if self.members.contains(&i) {
+            self.n_p
+        } else {
+            self.ind(i).unwrap_or(0)
+        }
+    }
+}
+
+/// Eight slot ids with `Nat`'s (empty) axiom set: `Nat`, `Nat.zero`, `Nat.succ`, `Nat.rec`, then
+/// others of the certificate, used as names.
+pub(super) fn names(rows: &Rows, slots: &[u64; 4]) -> Vec<u64> {
+    let cert = rows.certificate();
+    let ax = cert.slots.rows[slots[0] as usize].node.ax;
+    let mut names = slots.to_vec();
+    names.extend(
+        (0..cert.slots.rows.len() as u64)
+            .filter(|id| !slots.contains(id) && cert.slots.rows[*id as usize].node.ax == ax),
+    );
+    assert!(names.len() >= 8, "only {} usable slots", names.len());
+    names.truncate(8);
+    names
+}
+
+/// The recursor types of six blocks over the names `x` (from [`names`]): `Nat`-like, with a
+/// parameter, with an index, mutual, reflexive, and nested.
+pub(super) fn fixtures(x: &[u64]) -> Vec<Fix> {
+    let k = |i: usize| ce::cnst(x[i], vec![]);
+    let b = ce::bvar;
+    let app = ce::app;
+    let apps = |f: Cl, args: &[Cl]| ce::mk_app_n(f, args);
+    let pi = ce::pi;
+    let u = || ce::sort(ClLevel::Param(0));
+    let (n, z, sc, l, e5, e6) = (k(0), k(1), k(2), k(3), k(4), k(5));
+    // Nat.rec: (m : N → Sort u) → m zero → ((n : N) → m n → m (succ n)) → (t : N) → m t.
+    let nat = pi(
+        pi(n.clone(), u()),
+        pi(
+            app(b(0), z.clone()),
+            pi(
+                pi(
+                    n.clone(),
+                    pi(app(b(2), b(0)), app(b(3), app(sc.clone(), b(1)))),
+                ),
+                pi(n.clone(), app(b(3), b(0))),
+            ),
+        ),
+    );
+    // List-like with a parameter α.
+    let param = pi(
+        ce::sort(ClLevel::Param(1)),
+        pi(
+            pi(app(n.clone(), b(0)), u()),
+            pi(
+                app(b(0), app(z.clone(), b(1))),
+                pi(
+                    pi(
+                        b(2),
+                        pi(
+                            app(n.clone(), b(3)),
+                            pi(
+                                app(b(3), b(0)),
+                                app(b(4), apps(sc.clone(), &[b(5), b(2), b(1)])),
+                            ),
+                        ),
+                    ),
+                    pi(app(n.clone(), b(3)), app(b(3), b(0))),
+                ),
+            ),
+        ),
+    );
+    // Vector-like with a parameter α and an index of type `l`.
+    let index = pi(
+        ce::sort(ClLevel::Param(1)),
+        pi(
+            pi(l.clone(), pi(apps(n.clone(), &[b(1), b(0)]), u())),
+            pi(
+                apps(b(0), &[l.clone(), app(z.clone(), b(1))]),
+                pi(
+                    pi(
+                        b(2),
+                        pi(
+                            l.clone(),
+                            pi(
+                                apps(n.clone(), &[b(4), b(0)]),
+                                pi(
+                                    apps(b(4), &[b(1), b(0)]),
+                                    apps(
+                                        b(5),
+                                        &[b(2), apps(sc.clone(), &[b(6), b(3), b(2), b(1)])],
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ),
+                    pi(
+                        l.clone(),
+                        pi(apps(n.clone(), &[b(4), b(0)]), apps(b(4), &[b(1), b(0)])),
+                    ),
+                ),
+            ),
+        ),
+    );
+    // Even (`n`) and Odd (`l`): zero, `sc : Odd → Even`, `e5 : Even → Odd`.
+    let mutual = |major: Cl| {
+        pi(
+            pi(n.clone(), u()),
+            pi(
+                pi(l.clone(), u()),
+                pi(
+                    app(b(1), z.clone()),
+                    pi(
+                        pi(
+                            l.clone(),
+                            pi(app(b(2), b(0)), app(b(4), app(sc.clone(), b(1)))),
+                        ),
+                        pi(
+                            pi(
+                                n.clone(),
+                                pi(app(b(4), b(0)), app(b(4), app(e5.clone(), b(1)))),
+                            ),
+                            major,
+                        ),
+                    ),
+                ),
+            ),
+        )
+    };
+    // Reflexive: leaf `z`, `sc : (l → N) → N`.
+    let reflexive = pi(
+        pi(n.clone(), u()),
+        pi(
+            app(b(0), z.clone()),
+            pi(
+                pi(
+                    pi(l.clone(), n.clone()),
+                    pi(
+                        pi(l.clone(), app(b(3), app(b(1), b(0)))),
+                        app(b(3), app(sc.clone(), b(1))),
+                    ),
+                ),
+                pi(n.clone(), app(b(3), b(0))),
+            ),
+        ),
+    );
+    // Nested: `n` with `sc : l n → n`, where `l` is a source inductive with one parameter and
+    // constructors `e5`, `e6`.
+    let ln = app(l.clone(), n.clone());
+    let nested = |major: Cl| {
+        pi(
+            pi(n.clone(), u()),
+            pi(
+                pi(ln.clone(), u()),
+                pi(
+                    pi(
+                        ln.clone(),
+                        pi(app(b(1), b(0)), app(b(3), app(sc.clone(), b(1)))),
+                    ),
+                    pi(
+                        app(b(1), app(e5.clone(), n.clone())),
+                        pi(
+                            pi(
+                                n.clone(),
+                                pi(
+                                    ln.clone(),
+                                    pi(
+                                        app(b(5), b(1)),
+                                        pi(
+                                            app(b(5), b(1)),
+                                            app(b(6), apps(e6.clone(), &[n.clone(), b(3), b(2)])),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                            major,
+                        ),
+                    ),
+                ),
+            ),
+        )
+    };
+    let fix = |name, n_p, members: &[usize], outside: Vec<(u64, u64)>, recs| Fix {
+        name,
+        n_p,
+        members: members.iter().map(|&i| x[i]).collect(),
+        outside,
+        recs,
+    };
+    vec![
+        fix("nat", 0, &[0], vec![], vec![(nat, 3, 3)]),
+        fix("param", 1, &[0], vec![], vec![(param, 4, 4)]),
+        fix("index", 1, &[0], vec![], vec![(index, 4, 5)]),
+        fix(
+            "mutual",
+            0,
+            &[0, 3],
+            vec![],
+            vec![
+                (mutual(pi(n.clone(), app(b(5), b(0)))), 5, 5),
+                (mutual(pi(l.clone(), app(b(4), b(0)))), 5, 5),
+            ],
+        ),
+        fix("reflexive", 0, &[0], vec![], vec![(reflexive, 3, 3)]),
+        fix(
+            "nested",
+            0,
+            &[0],
+            vec![(x[3], 1)],
+            vec![
+                (nested(pi(n.clone(), app(b(5), b(0)))), 5, 5),
+                (nested(pi(ln.clone(), app(b(4), b(0)))), 5, 5),
+            ],
+        ),
+    ]
+}
+
+// classReadSlots.
+
+/// Add the rows deriving `NpCRSlots(K, n, mp, d, e, s)` over the block `fix` (header `blk`,
+/// whose `nSlots` must be where the reading ends); motive slots get the constructor field
+/// `unused`. Return the slots read; con-leche must read them (`Some`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn crslots(
+    rows: &mut Rows,
+    blk: &Blk,
+    fix: &Fix,
+    n: u64,
+    mp: &[u64],
+    d: u64,
+    e: &Cl,
+    s: u64,
+    unused: u64,
+) -> Vec<cl::ClassSlot> {
+    let e_id = store(rows, e);
+    let coded_mp = coded(rows, mp);
+    let mp_id = rows.exprs(&coded_mp);
+    if n == 0 {
+        let mut fields = blk.with_hdr(rows);
+        fields.extend([("mp", mp_id), ("d", d), ("e", e_id), ("s", s)]);
+        rows.row("np-classes-crslots-nil", &fields);
+        return Vec::new();
+    }
+    let Cl::ForallE(dom, body) = e else {
+        panic!("classReadSlots is none at a term that is no binder");
+    };
+    let (dom, body) = ((**dom).clone(), (**body).clone());
+    let (dom_id, body_id) = (store(rows, &dom), store(rows, &body));
+    let (piall, res) = pi_all(rows, &dom);
+    let mut fields = blk.key();
+    fields.extend([
+        ("n", n),
+        ("mp", mp_id),
+        ("d", d),
+        ("e", e_id),
+        ("s", s),
+        ("dom", dom_id),
+        ("body", body_id),
+    ]);
+    fields.extend(piall.into_iter().map(|(k, v)| match k {
+        "pn" => ("m", v),
+        "pds" => ("bs", v),
+        _ => (k, v),
+    }));
+    let (slot, mp2, rule) = if let Cl::Sort(_) = res {
+        let (bs, _) = ce::pi_binders(&dom);
+        let mdom = bs.last().expect("a motive binder").clone();
+        let Cl::Const(ind, us) = ce::get_app_fn(&mdom).clone() else {
+            panic!("the motive's major is no constant");
+        };
+        let mdom_id = store(rows, &mdom);
+        let (h, args) = spine(rows, mdom_id);
+        let args_id = rows.exprs(&args);
+        let npc = npc(rows, blk, &fix.members, ind, fix.ind(ind));
+        let take = args.len().min(npc as usize);
+        let ds = rows.exprs(&args[..take]);
+        rows.assume(Bus::NpTake, &[args_id, npc, ds]);
+        let us_id = levels(rows, &us);
+        blk.assume(
+            rows,
+            Bus::NpSlot,
+            &[s, 1, ind, us_id, ds, mp.len() as u64, unused, 0],
+        );
+        let pos = d - blk.n_p();
+        let x = rows.bvar(pos);
+        let mut mp2 = mp.to_vec();
+        mp2.push(pos);
+        let coded2 = coded(rows, &mp2);
+        let mp2_id = rows.exprs(&coded2);
+        fields.extend(blk.with_hdr(rows).into_iter().skip(2));
+        fields.extend([
+            ("h", h),
+            ("args", args_id),
+            ("npc", npc),
+            ("ds", ds),
+            ("ctor", unused),
+            ("n_ihs", 0),
+            ("mp2", mp2_id),
+            ("x", x),
+        ]);
+        let args_cl = ce::get_app_args(&mdom);
+        let key = cl::ClassKey {
+            ind,
+            lvls: us,
+            ds: args_cl[..take].to_vec(),
+        };
+        (cl::ClassSlot::Motive(key), mp2, "np-classes-crslots-motive")
+    } else {
+        let slot = crminor(rows, blk, mp, d, &dom, s, unused, None).expect("a minor premise");
+        (slot, mp.to_vec(), "np-classes-crslots-minor")
+    };
+    let fv = ce::fvar(d, dom);
+    let body2 = ce::instantiate1(&body, &fv, 0);
+    let (fv_id, body2_id) = (store(rows, &fv), store(rows, &body2));
+    rows.assume(Bus::NpInst1, &[body_id, fv_id, 0, body2_id]);
+    fields.extend([("fv", fv_id), ("body2", body2_id)]);
+    rows.row(rule, &fields);
+    let mut rest = crslots(rows, blk, fix, n - 1, &mp2, d + 1, &body2, s + 1, unused);
+    rest.insert(0, slot);
+    rest
+}
+
+/// A fixture's block header with `nSlots = n_slots`, at `first`.
+pub(super) fn fix_block(rows: &mut Rows, fix: &Fix, n_slots: u64, first: u64) -> Blk {
+    let mut blk = Blk::new(rows, &fix.members, fix.n_p);
+    blk.first = first;
+    blk.hdr[7] = n_slots;
+    blk
+}
+
+/// `Nat.rec`'s slots, read from depth 0 (`nP = 0`), in a block whose header has `n_slots`.
+fn crslots_nat(n_slots: u64) -> (Rows, Vec<cl::ClassSlot>) {
+    let (mut rows, slots) = with_nat();
+    let x = names(&rows, &slots);
+    let fix = fixtures(&x).swap_remove(0);
+    let blk = fix_block(&mut rows, &fix, n_slots, 100);
+    let ty = fix.recs[0].0.clone();
+    let read = crslots(&mut rows, &blk, &fix, 3, &[], 0, &ty, 0, x[0]);
+    (rows, read)
+}
+
+#[test]
+fn crslots_nil() {
+    let m = Mutations::new();
+    let (rows, read) = crslots_nat(3);
+    assert_eq!(read.len(), 3);
+    rows.accept(&m);
+    // Rejected: three slots read where the header has two.
+    let (rows, _) = crslots_nat(2);
+    rows.reject(
+        &m,
+        "before the last slot",
+        Expect::Air(air_of(&m, "np-classes-crslots-nil")),
+        "three of two slots",
+    );
+}
+
+#[test]
+fn crslots_motive() {
+    let m = Mutations::new();
+    let (rows, read) = crslots_nat(3);
+    assert!(matches!(read[0], cl::ClassSlot::Motive(_)));
+    rows.accept(&m);
+    // Rejected: the motive's position is recorded as 1.
+    let (mut rows, _) = crslots_nat(3);
+    let one = rows.bvar(1);
+    rows.set("np-classes-crslots-motive", 0, "x", one);
+    rows.reject(
+        &m,
+        "do not grow by the motive",
+        Expect::Air(air_of(&m, "np-classes-crslots-motive")),
+        "motive at 1",
+    );
+}
+
+#[test]
+fn crslots_minor() {
+    let m = Mutations::new();
+    let (rows, read) = crslots_nat(3);
+    assert!(matches!(read[2], cl::ClassSlot::Minor(0, _, _)));
+    rows.accept(&m);
+    // Rejected: the `zero` minor premise is taken without its reading.
+    let (mut rows, _) = crslots_nat(3);
+    rows.remove("np-classes-crminor", 0);
+    rows.reject(
+        &m,
+        &format!("{MISSING}NpCRMinor"),
+        Expect::Bus(Bus::NpCRMinor),
+        "minor unread",
+    );
+}
+
+/// On every fixture and every number of slots read (prefixes included, 28 readings),
+/// `NpCRSlots` reads con-leche's `classReadSlots` from the opened first recursor type, and both
+/// checkers accept the derivations.
+#[test]
+fn crslots_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let x = names(&rows, &slots);
+    let mut readings = 0;
+    for (f, fix) in fixtures(&x).iter().enumerate() {
+        let (ty, r_p, _) = &fix.recs[0];
+        let (_, body) = ce::open_pis_at_fvars(fix.n_p, ty, 0).unwrap();
+        for n in 0..=r_p - fix.n_p {
+            let npc = |i| fix.npc(i);
+            let expected = cl::class_read_slots(&npc, fix.n_p, n, &[], fix.n_p, &body)
+                .unwrap_or_else(|| panic!("{} reads {n} slots", fix.name));
+            let blk = fix_block(&mut rows, fix, n, 100 + 10 * f as u64 + n);
+            let read = crslots(&mut rows, &blk, fix, n, &[], fix.n_p, &body, 0, x[0]);
+            assert_eq!(read, expected, "{} at {n}", fix.name);
+            readings += 1;
+        }
+    }
+    assert_eq!(readings, 28);
     rows.accept(&m);
 }

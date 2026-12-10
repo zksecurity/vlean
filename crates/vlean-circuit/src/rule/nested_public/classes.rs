@@ -24,6 +24,9 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         | "np-classes-npc-ind"
         | "np-classes-npc-other-kind"
         | "np-classes-npc-other-block" => npc(r, rule),
+        "np-classes-crslots-nil" | "np-classes-crslots-motive" | "np-classes-crslots-minor" => {
+            crslots(r, rule)
+        }
         _ => unreachable!("{rule} has no classes implementation"),
     }
 }
@@ -98,6 +101,7 @@ pub(super) const HDR: [&str; 16] = [
 
 /// Positions in [`HDR`].
 pub(super) const N_P: usize = 2;
+pub(super) const N_SLOTS: usize = 7;
 
 /// The scalar header `NpHdr(K, …)` of the row's block, read from the row's header fields.
 pub(super) fn hdr(r: &mut Rule<'_>) -> [E; 16] {
@@ -364,4 +368,80 @@ fn npc(r: &mut Rule<'_>, rule: &str) {
         }
     };
     r.give_fact(np_npc(&k, i, n));
+}
+
+/// ClassRead.lean classReadSlots (`:111–125`), one rule per case; the `none` cases (`n + 1` at a
+/// term that is no `∀`, and the `none`s of the motive reading and of `classReadMinor`) have none.
+fn crslots(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [mp, d, e, s] = ["mp", "d", "e", "s"].map(|name| r.n(name));
+    if rule == "np-classes-crslots-nil" {
+        // `| 0, _, _, _ => some []`: the slots end here.
+        let n_slots = hdr(r)[N_SLOTS].clone();
+        r.eq(s.clone(), n_slots);
+        r.give_fact(np_crslots(&k, c(0), mp, d, e, s));
+        return;
+    }
+    // `| n + 1, motPos, d, .forallE dom body => do`
+    let [n, dom, body, m, bs, res, fv, body2] =
+        ["n", "dom", "body", "m", "bs", "res", "fv", "body2"].map(|name| r.n(name));
+    r.lt(c(0), n.clone());
+    r.ex(e.clone(), PI, &[dom.clone(), body.clone()]);
+    r.need_fact(np_pi_all(dom.clone(), m, bs.clone(), res.clone()));
+    let mp2 = if rule == "np-classes-crslots-motive" {
+        // `| .sort _ => do let (bs, _) := dom.piBinders; let mdom ← bs.getLast?;
+        //   let .const I us := mdom.getAppFn | none;
+        //   pure (ClassSlot.motive ⟨I, us, mdom.getAppArgs.take (nPc I)⟩)`
+        r.ex(res, SORT, &[]);
+        let [nonempty, _, mdom, ..] = r.ea(bs);
+        r.eq(nonempty, c(1));
+        let [h, args, npc, ds, ctor, n_ihs, mp2, x] =
+            ["h", "args", "npc", "ds", "ctor", "n_ihs", "mp2", "x"].map(|name| r.n(name));
+        r.need(Bus::Spine, [mdom, h.clone(), args.clone()]);
+        let [ind, us, _] = r.ex(h, CONST, &[]).fields;
+        r.need_fact(np_npc(&k, ind.clone(), npc.clone()));
+        r.need_fact(np_take(args, npc, ds.clone()));
+        // The motive is class `|motPos|`.
+        let [_, _, _, motives, _, _] = r.ea(mp.clone());
+        r.need_fact(np_slot(
+            &k,
+            s.clone(),
+            c(1),
+            ind,
+            us,
+            ds,
+            motives,
+            ctor,
+            n_ihs,
+        ));
+        // `let motPos' := … motPos ++ [d - np]`
+        let n_p = hdr(r)[N_P].clone();
+        r.le(n_p.clone(), d.clone());
+        r.ex(x.clone(), BVAR, &[d.clone() - n_p]);
+        r.array(false, mp2.clone(), mp.clone(), x);
+        mp2
+    } else {
+        // `| _ => classReadMinor np motPos d dom`
+        not_kind(r, res, SORT);
+        r.need_fact(np_crminor(
+            &k,
+            mp.clone(),
+            d.clone(),
+            dom.clone(),
+            s.clone(),
+        ));
+        mp.clone()
+    };
+    // `let rest ← classReadSlots nPc np n motPos' (d + 1) (body.instantiate1 (.fvar d dom))`
+    r.ex(fv.clone(), FVAR, &[d.clone(), dom]);
+    r.need_fact(np_inst1(body, fv, c(0), body2.clone()));
+    r.need_fact(np_crslots(
+        &k,
+        n.clone() - c(1),
+        mp2,
+        d.clone() + c(1),
+        body2,
+        s.clone() + c(1),
+    ));
+    r.give_fact(np_crslots(&k, n, mp, d, e, s));
 }

@@ -21,3 +21,6 @@ that the two agree.
 | `np-classes-npc-ind` | E: `ty`; EA: `all, block, ctors`; C: `i`; N: `arity, first, n_idx, nparams` | `NpNPc(block,first,i)=nparams` | — |
 | `np-classes-npc-other-kind` | EA: `block`; C: `i`; N: `first` | `NpNPc(block,first,i)=0` | — |
 | `np-classes-npc-other-block` | EA: `block`; C: `i`; N: `first` | `NpNPc(block,first,i)=0` | — |
+| `np-classes-crslots-nil` | E: `e`; L: `hdr_sort`; EA: `block, mp`; N: `d, first, hdr_is_prop, hdr_k, hdr_large, hdr_n_aux, hdr_n_cls, hdr_n_minors, hdr_n_p, hdr_n_recs, hdr_n_rules_tot, hdr_n_slots, hdr_n_tbls, hdr_nu, hdr_q, hdr_rec_prefix, hdr_recursive, s` | `NpCRSlots(block,first,0,mp,d,e,s)` | — |
+| `np-classes-crslots-motive` | E: `body, body2, dom, e, fv, h, res, x`; L: `hdr_sort`; EA: `args, block, bs, ds, mp, mp2`; C: `ctor`; N: `d, first, hdr_is_prop, hdr_k, hdr_large, hdr_n_aux, hdr_n_cls, hdr_n_minors, hdr_n_p, hdr_n_recs, hdr_n_rules_tot, hdr_n_slots, hdr_n_tbls, hdr_nu, hdr_q, hdr_rec_prefix, hdr_recursive, m, n, n_ihs, npc, s` | `NpCRSlots(block,first,n,mp,d,e,s)` | — |
+| `np-classes-crslots-minor` | E: `body, body2, dom, e, fv, res`; EA: `block, bs, mp`; N: `d, first, m, n, s` | `NpCRSlots(block,first,n,mp,d,e,s)` | — |
