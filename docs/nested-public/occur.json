@@ -446,6 +446,75 @@
       "premises": []
     },
     {
+      "rule": "np-occur-depth-app",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "n0": "natural",
+        "n1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpDepth(e)=n",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-depth-lam",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "n0": "natural",
+        "n1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpDepth(e)=n",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-depth-pi",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "n0": "natural",
+        "n1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpDepth(e)=n",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-depth-let",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "n0": "natural",
+        "n1": "natural",
+        "n2": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpDepth(e)=n",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-depth-proj",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "n0": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpDepth(e)=n",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-depth-leaf",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpDepth(e)=1",
+      "premises": []
+    },
+    {
       "rule": "np-occur-neq-bvar",
       "fields": {
         "x": "expression",

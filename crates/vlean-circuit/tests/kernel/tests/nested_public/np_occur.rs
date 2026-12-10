@@ -48,6 +48,12 @@ pub(super) const COVERED: &[&str] = &[
     "np-occur-bocc-pi",
     "np-occur-bocc-let",
     "np-occur-bocc-proj",
+    "np-occur-depth-app",
+    "np-occur-depth-lam",
+    "np-occur-depth-pi",
+    "np-occur-depth-let",
+    "np-occur-depth-proj",
+    "np-occur-depth-leaf",
     "np-occur-neq-bvar",
     "np-occur-neq-fvar-level",
     "np-occur-neq-fvar-type",
@@ -2211,5 +2217,173 @@ fn bocc_agrees_with_conleche() {
         "every case of hasLooseBVar is reached: {used:?}"
     );
     assert!(hits[0] > 8 && hits[1] > 8, "{hits:?}");
+    rows.accept(&m);
+}
+
+// `NpDepth`: con-leche `Expr.depth`.
+
+/// Add the rows deriving `NpDepth(e)`; return the depth and record the case in `used`.
+fn depth(rows: &mut Rows, used: &mut BTreeSet<&'static str>, e: u64) -> u64 {
+    let node = rows.expr(e).node.clone();
+    let case = match node {
+        ExprNode::App { .. } => "app",
+        ExprNode::Lam { .. } => "lam",
+        ExprNode::Pi { .. } => "pi",
+        ExprNode::Let { .. } => "let",
+        ExprNode::Proj { .. } => "proj",
+        _ => {
+            used.insert("leaf");
+            rows.row("np-occur-depth-leaf", &[("e", e)]);
+            return 1;
+        }
+    };
+    let mut fields = vec![("e", e)];
+    let mut deepest = 0;
+    for (k, child) in occ_children(&node).into_iter().enumerate() {
+        let d = depth(rows, used, child);
+        fields.push((["n0", "n1", "n2"][k], d));
+        deepest = deepest.max(d);
+    }
+    fields.push(("n", deepest + 1));
+    used.insert(case);
+    rows.row(&format!("np-occur-depth-{case}"), &fields);
+    deepest + 1
+}
+
+/// Accept the derivation of `NpDepth(e)` for `e` built by `build`, which must use `case`; then
+/// reject it with the root's depth off by one (or, for `leaf`, on an application).
+fn depth_case(case: &str, build: fn(&mut Rows, [u64; 2]) -> u64) {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let e = build(&mut rows, slots);
+    let mut used = BTreeSet::new();
+    let n = depth(&mut rows, &mut used, e);
+    assert!(used.contains(case), "{case}: {used:?}");
+    rows.accept(&m);
+    let rule = format!("np-occur-depth-{case}");
+    let last = rows
+        .certificate()
+        .rules
+        .iter()
+        .filter(|row| row.rule == rule)
+        .count()
+        - 1;
+    if case == "leaf" {
+        let b = rows.bvar(0);
+        let other = rows.app(b, b);
+        rows.set(&rule, last, "e", other);
+    } else {
+        rows.set(&rule, last, "n", n + 1);
+    }
+    let air = air_of(&m, &rule);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        &format!("{case} off by one"),
+    );
+}
+
+/// `(λ _ : bvar 0, bvar 0) (bvar 0)`: the deeper child is the function.
+fn depth_unbalanced(rows: &mut Rows) -> u64 {
+    let b = rows.bvar(0);
+    let f = rows.lam(b, b);
+    rows.app(f, b)
+}
+
+#[test]
+fn depth_app() {
+    depth_case("app", |rows, _| depth_unbalanced(rows));
+    depth_case("app", |rows, _| {
+        let (b, f) = (rows.bvar(0), depth_unbalanced(rows));
+        rows.app(b, f)
+    });
+}
+
+#[test]
+fn depth_lam() {
+    depth_case("lam", |rows, _| {
+        let (b, f) = (rows.bvar(0), depth_unbalanced(rows));
+        rows.lam(f, b)
+    });
+}
+
+#[test]
+fn depth_pi() {
+    depth_case("pi", |rows, _| {
+        let (b, f) = (rows.bvar(0), depth_unbalanced(rows));
+        rows.pi(b, f)
+    });
+}
+
+#[test]
+fn depth_let() {
+    depth_case("let", |rows, _| {
+        let (b, f) = (rows.bvar(0), depth_unbalanced(rows));
+        rows.let_(b, f, b)
+    });
+}
+
+#[test]
+fn depth_proj() {
+    depth_case("proj", |rows, s| rows_wrap(rows, s, 4));
+}
+
+#[test]
+fn depth_leaf() {
+    // An `fvar`'s annotation is not descended.
+    depth_case("leaf", |rows, _| {
+        let ty = depth_unbalanced(rows);
+        let ty = rows.pi(ty, ty);
+        rows_fvar_typed(rows, ty)
+    });
+    depth_case("leaf", |rows, [nat, _]| rows_const(rows, nat));
+}
+
+/// `fvar 0 : ty` for a closed `ty` (bound variables are closed here by a `Π` over `Sort 0`).
+fn rows_fvar_typed(rows: &mut Rows, body: u64) -> u64 {
+    let s = rows.sort_zero();
+    let mut ty = body;
+    for _ in 0..rows.expr(body).lbr {
+        ty = rows.pi(s, ty);
+    }
+    rows.fvar(0, ty)
+}
+
+/// Rejected: a child depth no row derives.
+#[test]
+fn depth_reads_child_facts() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let e = depth_unbalanced(&mut rows);
+    depth(&mut rows, &mut BTreeSet::new(), e);
+    rows.set("np-occur-depth-app", 0, "n0", 1);
+    rows.set("np-occur-depth-app", 0, "n", 2);
+    rows.reject(&m, MISSING, Expect::Bus(Bus::NpDepth), "app child depth");
+}
+
+/// On generated terms, `NpDepth` is con-leche's `Expr.depth`.
+#[test]
+fn depth_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let gen = Slots(slots);
+    let mut seed = 53;
+    let mut used = BTreeSet::new();
+    for case in 0..32 {
+        let e = term(&mut seed, &gen, 4);
+        let expected = cl::depth(&e);
+        let id = store(&mut rows, &e);
+        assert_eq!(
+            depth(&mut rows, &mut used, id),
+            expected,
+            "case {case}: {e:?}"
+        );
+    }
+    assert_eq!(
+        used.len(),
+        6,
+        "every case of Expr.depth is reached: {used:?}"
+    );
     rows.accept(&m);
 }

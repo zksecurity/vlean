@@ -41,6 +41,12 @@ that the two agree.
 | `np-occur-bocc-pi` | E: `e`; N: `b0, b1, bit, i` | `NpBOcc(e,i)=bit` | — |
 | `np-occur-bocc-let` | E: `e`; N: `b0, b1, b2, bit, i` | `NpBOcc(e,i)=bit` | — |
 | `np-occur-bocc-proj` | E: `e`; N: `b0, bit, i` | `NpBOcc(e,i)=bit` | — |
+| `np-occur-depth-app` | E: `e`; N: `n, n0, n1` | `NpDepth(e)=n` | — |
+| `np-occur-depth-lam` | E: `e`; N: `n, n0, n1` | `NpDepth(e)=n` | — |
+| `np-occur-depth-pi` | E: `e`; N: `n, n0, n1` | `NpDepth(e)=n` | — |
+| `np-occur-depth-let` | E: `e`; N: `n, n0, n1, n2` | `NpDepth(e)=n` | — |
+| `np-occur-depth-proj` | E: `e`; N: `n, n0` | `NpDepth(e)=n` | — |
+| `np-occur-depth-leaf` | E: `e` | `NpDepth(e)=1` | — |
 | `np-occur-neq-bvar` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-level` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-type` | E: `x, y` | `NpNeq(x,y)` | — |

@@ -50,6 +50,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             };
             NpFact::NpBOcc(n("e"), n("i"), bit)
         }
+        "depth" => NpFact::NpDepth(n("e"), if case == "leaf" { 1 } else { n("n") }),
         "neq" => NpFact::NpNeq(n("x"), n("y")),
         _ => return None,
     })
@@ -68,6 +69,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "pdm" => pdm(s, row, case, stores),
         "pdo" => pdo(s, row, case, stores),
         "bocc" => bocc(s, row, case, stores),
+        "depth" => depth(s, row, case, stores),
         "neq" => neq(s, row, case, stores),
         _ => unsupported(),
     }
@@ -286,6 +288,26 @@ fn bocc(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> 
                 s.np(NpFact::NpBOcc(child, depth, bit))?;
             }
             shape(n("bit") == any)
+        }
+    }
+}
+
+/// `NpDepth`: con-leche `Expr.depth` (`Kernel/Inductives/Positivity.lean:319`).
+fn depth(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
+    let node = &stores.expressions.get(n("e"))?.node;
+    match children(node) {
+        None => shape(case == "leaf"),
+        Some(kids) => {
+            shape(case_of(node) == case)?;
+            let mut deepest = 0;
+            for (k, child) in kids.into_iter().enumerate() {
+                let d = number(&row.fields, &format!("n{k}"));
+                s.np(NpFact::NpDepth(child, d))?;
+                deepest = deepest.max(d);
+            }
+            shape(n("n") == deepest + 1)
         }
     }
 }

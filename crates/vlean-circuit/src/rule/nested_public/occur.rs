@@ -43,6 +43,12 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-occur-bocc-pi" => bocc_children(r, PI),
         "np-occur-bocc-let" => bocc_children(r, LET),
         "np-occur-bocc-proj" => bocc_children(r, PROJ),
+        "np-occur-depth-app" => depth_children(r, APP),
+        "np-occur-depth-lam" => depth_children(r, LAM),
+        "np-occur-depth-pi" => depth_children(r, PI),
+        "np-occur-depth-let" => depth_children(r, LET),
+        "np-occur-depth-proj" => depth_children(r, PROJ),
+        "np-occur-depth-leaf" => depth_leaf(r),
         "np-occur-neq-bvar" => neq_bvar(r),
         "np-occur-neq-fvar-level" => neq_fvar_level(r),
         "np-occur-neq-fvar-type" => neq_fvar_type(r),
@@ -359,6 +365,43 @@ fn bocc_children(r: &mut Rule<'_>, kind: u32) {
     r.eq(any, r.n("bit"));
     let fact = np_bocc(e, i, r.n("bit"));
     r.give_fact(fact);
+}
+
+// `NpDepth`: con-leche `Expr.depth` (`Kernel/Inductives/Positivity.lean:319`).
+
+/// `max a b` of two range-checked values.
+fn max(r: &mut Rule<'_>, a: E, b: E) -> E {
+    let below = r.s.less_than(&r.g, a.clone(), b.clone());
+    let lift = r.s.and(below, b - a.clone());
+    a + lift
+}
+
+/// `| .app f a => max f.depth a.depth + 1`, the same for `.lam` and `.forallE`, `| .letE ty v
+/// body => max (max ty.depth v.depth) body.depth + 1` and `| .proj _ _ x => x.depth + 1`.
+fn depth_children(r: &mut Rule<'_>, kind: u32) {
+    let (e, n) = (r.n("e"), r.n("n"));
+    let node = r.ex(e.clone(), kind, &[]);
+    let kids = children(kind, node.fields);
+    let depths: Vec<E> = (0..kids.len()).map(|k| r.n(&format!("n{k}"))).collect();
+    for (child, depth) in kids.into_iter().zip(depths.clone()) {
+        r.need_fact(np_depth(child, depth));
+    }
+    let mut depths = depths.into_iter();
+    let first = depths.next().expect("a child");
+    let deepest = depths.fold(first, |acc, d| max(r, acc, d));
+    r.eq(n.clone(), deepest + c(1));
+    r.give_fact(np_depth(e, n));
+}
+
+/// `| _ => 1`: a term of none of the kinds above.
+fn depth_leaf(r: &mut Rule<'_>) {
+    let e = r.n("e");
+    let kind = expression(&mut r.s, &r.g, e.clone()).kind;
+    for other in [APP, LAM, PI, LET, PROJ] {
+        let is = r.s.is_zero(&r.g, kind.clone() - c(other));
+        r.eq(is, c(0));
+    }
+    r.give_fact(np_depth(e, c(1)));
 }
 
 /// The length of the expression array `a`.
