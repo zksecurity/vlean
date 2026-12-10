@@ -6,3 +6,6 @@ that the two agree.
 
 | Rule | Required base fields by type | Conclusion | Ranked premises in index order |
 |---|---|---|---|
+| `np-classes-findn-miss-end` | EA: `xs`; N: `j, v` | `NpFindN(xs,v,j)=j` | — |
+| `np-classes-findn-hit` | E: `x`; EA: `xs`; N: `j, v` | `NpFindN(xs,v,j)=j` | — |
+| `np-classes-findn-step` | E: `x`; EA: `xs`; N: `idx, j, v` | `NpFindN(xs,v,j)=idx` | — |

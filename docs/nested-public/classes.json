@@ -1,3 +1,40 @@
 {
-  "rules": []
+  "rules": [
+    {
+      "rule": "np-classes-findn-miss-end",
+      "fields": {
+        "xs": "expression_array",
+        "v": "natural",
+        "j": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpFindN(xs,v,j)=j",
+      "premises": []
+    },
+    {
+      "rule": "np-classes-findn-hit",
+      "fields": {
+        "xs": "expression_array",
+        "v": "natural",
+        "j": "natural",
+        "x": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpFindN(xs,v,j)=j",
+      "premises": []
+    },
+    {
+      "rule": "np-classes-findn-step",
+      "fields": {
+        "xs": "expression_array",
+        "v": "natural",
+        "j": "natural",
+        "x": "expression",
+        "idx": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpFindN(xs,v,j)=idx",
+      "premises": []
+    }
+  ]
 }
