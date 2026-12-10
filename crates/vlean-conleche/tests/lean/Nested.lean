@@ -563,6 +563,72 @@ def selectionCases {before : Context} {groups : List SourceGroup} (id : String)
     emit "V36" "rowsGateB" [S, P, sp "ref" [s!"ctx-{id}"], W, na G.nfuel, na G.tfuel, na G.afuel, nf e]
       (bo (VLean.FamilySoundness.NestedRelaxedGate.rowsGateB noRoles p src w G [e]))
 
+open VLean.FamilySoundness.NestedRelaxedGeometry VLean.FamilySoundness.NestedRelaxedPure
+  VLean.FamilySoundness.NestedRelaxedGate in
+/-- The gate's items and its computable hypotheses, in the order of the certificate's fields; the
+first false one, or `ok`. Hypotheses compare by their printed values. -/
+def gateFirst {before : Context} {groups : List SourceGroup} (ann : Nat → Option Nat)
+    (cd : Nat → Nat → Nat → Bool) (G : GateCfg) (p : PublicBlock) (src : Sources before groups)
+    (w : RelaxedWitness) : String :=
+  let sh := shape p w.sort
+  let fe := ConLeche.mkFEnv src.environment
+  let hread := op cread (ConLeche.classRead sh.nP (ConLeche.classNPcOf sh fe) sh.recs) == op cread (some w.read)
+  let hgen := op gen (pubGenWithData fe sh w.params w.read w.data) == op gen (some w.gen)
+  let hagree := ls maj (w.classes.map stripM) == ls maj (w.gen.cls.map stripM)
+  let htab := op (ls tbl) (ConLeche.blockTables sh sh.members) == op (ls tbl) (some w.tables)
+  let items : List (String × (Unit → Bool)) :=
+    [("structure", fun _ => structureB p), ("indexNodup", fun _ => indexNodupB p),
+     ("names", fun _ => namesB p), ("originalNames", fun _ => originalNamesB p),
+     ("auxNames", fun _ => auxNamesB p), ("bounds", fun _ => boundsB p),
+     ("formerTelescopes", fun _ => formerTelescopesB p), ("recursiveFlag", fun _ => recursiveFlagB p),
+     ("ctorHeads", fun _ => ctorHeadsB p), ("originalMajors", fun _ => originalMajorsB p),
+     ("auxRules", fun _ => auxRulesB p groups cd), ("ruleKeys", fun _ => ruleKeysB p),
+     ("formersTyped", fun _ => formersTypedB p src w G), ("formersSort", fun _ => formersSortB p w),
+     ("parameters", fun _ => parametersB p w), ("opened", fun _ => openedB p w),
+     ("indices", fun _ => indicesB noRoles p src w G), ("ctors", fun _ => ctorsB noRoles p src w G),
+     ("classRead", fun _ => hread), ("classScopes", fun _ => classScopesB p w),
+     ("classCount", fun _ => classCountB w), ("classes", fun _ => classesB noRoles p src w G),
+     ("memberClasses", fun _ => memberClassesB p w), ("rootSites", fun _ => rootSitesB p src w G),
+     ("root", fun _ => rootB noRoles p src w G), ("seeds", fun _ => seedsB noRoles p src w G),
+     ("generated", fun _ => hgen), ("nestedClass", fun _ => nestedClassB p w),
+     ("largeAllowed", fun _ => largeAllowedB p w), ("agree", fun _ => hagree),
+     ("slots", fun _ => slotsB w), ("kinds", fun _ => kindsB w), ("minors", fun _ => minorsB w),
+     ("records", fun _ => recordsB p w), ("generatedLengths", fun _ => generatedLengthsB p w),
+     ("streamTyped", fun _ => streamTypedB noRoles p src w G),
+     ("generatedTypes", fun _ => generatedTypesB noRoles p src w G),
+     ("generatedRules", fun _ => generatedRulesB noRoles p src w G),
+     ("recursorK", fun _ => recursorKB p w), ("ruleShapes", fun _ => ruleShapesB p w),
+     ("majorsFire", fun _ => majorsFireB p w), ("ruleBinders", fun _ => ruleBindersB p w),
+     ("streamTypes", fun _ => streamTypesB noRoles p src w G),
+     ("streamRules", fun _ => streamRulesB noRoles p src w G), ("tables", fun _ => htab),
+     ("projections", fun _ => projectionsB p src w G), ("iota", fun _ => iotaB p src w G ann)]
+  match items.find? (fun x => !x.2 ()) with
+  | some (n, _) => n
+  | none => "ok"
+
+def mapFirst {α : Type} (f : α → α) : List α → List α
+  | [] => []
+  | x :: xs => f x :: xs
+
+/-- Mutations of an example's block and witness, each aimed at one field. -/
+def mutations (p : PublicBlock) (w : RelaxedWitness) : List (String × PublicBlock × RelaxedWitness) :=
+  let b := p.original
+  [("none", p, w),
+   ("noAux", { p with auxiliary := [] }, w),
+   ("auxName", { p with auxiliary := mapFirst (fun a => { a with constant := { a.constant with name := .str .anonymous "zz" } }) p.auxiliary }, w),
+   ("isK", { p with original := { b with members := mapFirst (fun m => { m with isK := true }) b.members } }, w),
+   ("recFlag", { p with original := { b with recursive := !b.recursive } }, w),
+   ("auxRhs", { p with auxiliary := mapFirst (fun a => { a with rules := mapFirst (fun r => { r with rhs := .bvar 7 }) a.rules }) p.auxiliary }, w),
+   ("ctorFields", { p with original := { b with members := mapFirst (fun m => { m with ctors := mapFirst (fun c => { c with numFields := c.numFields + 1 }) m.ctors }) b.members } }, w),
+   ("auxIdx", { p with auxiliary := mapFirst (fun a => { a with numIndices := a.numIndices + 1 }) p.auxiliary }, w),
+   ("params", p, { w with params := w.params ++ [.sort .zero] }),
+   ("sort", p, { w with sort := .zero }),
+   ("holes", p, { w with holes := w.holes.map fun _ => .sort .zero }),
+   ("gty", p, { w with gtys := mapFirst (fun _ => .sort .zero) w.gtys }),
+   ("gen", p, { w with gens := mapFirst (mapFirst fun _ => .sort .zero) w.gens }),
+   ("classMember", p, { w with classes := mapFirst (fun M => { M with nIdx := M.nIdx + 1 }) w.classes }),
+   ("readRecs", p, { w with read := { w.read with recCls := w.read.recCls.reverse ++ [0] } })]
+
 /-- The blocks of the examples' histories, whose facts the relation probes read. -/
 def hist : List Block :=
   [VLean.FamilySoundness.NestedRose.listBlock, VLean.FamilySoundness.NestedBox.block.original]
@@ -571,6 +637,7 @@ def histPres : List Nat := [VLean.FamilySoundness.NestedBox.block.recPrefix]
 
 def exampleCases {before : Context} {groups : List SourceGroup} (id : String) (g : DCtx)
     (prior : List VLean.Core.Admission.Declaration) (G : VLean.FamilySoundness.NestedRelaxedGate.GateCfg)
+    (cd : Nat → Nat → Nat → Bool)
     (p : PublicBlock) (src : Sources before groups) (w : RelaxedWitness) : IO Unit := do
   define s!"groups-{id}" (ls kgroup groups)
   define s!"prior-{id}" (ls (fun (x : Nat × ConLeche.Name) => sp "t" [na x.1, dn x.2])
@@ -630,6 +697,11 @@ def exampleCases {before : Context} {groups : List SourceGroup} (id : String) (g
     emit "V21" "columns" [g.term, na c] (columnsAt g.ctx c)
   producerCases id prior src p w []
   selectionCases id G src p w
+  let ann := VLean.Core.Admission.Reserved.annotations (VLean.Core.Admission.canonical prior)
+  for (name, p', w') in mutations p w do
+    define s!"mpb-{id}-{name}" (kpub p')
+    define s!"mw-{id}-{name}" (kwit w')
+    emit "V40" "gateFirst" [id, name] (gateFirst ann cd G p' src w')
   probeRelations "before" g (p.original :: hist) (p.auxiliary ++ histAux) (p.recPrefix :: histPres)
 
 /-- Hand-built entries the examples lack: a type-only slot, an alias and a definition. -/
@@ -651,9 +723,9 @@ def main : IO Unit := do
     members := NestedRose.listBlock.members.map fun m => { m with isK := true } }
   probeRelations "k" (dPublished dEmpty kb) [kb] [] []
   let box := dPubNested user NestedBox.block
-  exampleCases "rose" user NestedRose.rprior NestedRose.rG NestedRose.block NestedRose.roseSources NestedRose.rw
-  exampleCases "syntax" user NestedRose.rprior NestedSyntax.rG NestedSyntax.block NestedRose.roseSources NestedSyntax.rw
-  exampleCases "box" user NestedRose.rprior NestedBox.rG NestedBox.block NestedRose.roseSources NestedBox.rw
-  exampleCases "mutual" user NestedRose.rprior NestedMutual.rG NestedMutual.block NestedRose.roseSources NestedMutual.rw
-  exampleCases "layers" user NestedRose.rprior NestedLayers.rG NestedLayers.block NestedRose.roseSources NestedLayers.rw
-  exampleCases "throughbox" box NestedBox.hist2 NestedThroughBox.rG NestedThroughBox.block NestedBox.sources2 NestedThroughBox.rw
+  exampleCases "rose" user NestedRose.rprior NestedRose.rG NestedRose.rcd NestedRose.block NestedRose.roseSources NestedRose.rw
+  exampleCases "syntax" user NestedRose.rprior NestedSyntax.rG NestedRose.rcd NestedSyntax.block NestedRose.roseSources NestedSyntax.rw
+  exampleCases "box" user NestedRose.rprior NestedBox.rG NestedRose.rcd NestedBox.block NestedRose.roseSources NestedBox.rw
+  exampleCases "mutual" user NestedRose.rprior NestedMutual.rG NestedRose.rcd NestedMutual.block NestedRose.roseSources NestedMutual.rw
+  exampleCases "layers" user NestedRose.rprior NestedLayers.rG NestedRose.rcd NestedLayers.block NestedRose.roseSources NestedLayers.rw
+  exampleCases "throughbox" box NestedBox.hist2 NestedThroughBox.rG NestedThroughBox.rcd2 NestedThroughBox.block NestedBox.sources2 NestedThroughBox.rw

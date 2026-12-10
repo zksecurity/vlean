@@ -370,6 +370,10 @@ fn run(d: &D, fun: &str, x: &[S]) -> S {
             };
             bo(ok)
         }
+        "gateFirst" => {
+            let (id, name) = (d.atom(&x[0]), d.atom(&x[1]));
+            a(&gate_first(d, id, name))
+        }
         _ => panic!("no case {fun}"),
     }
 }
@@ -454,8 +458,67 @@ fn gen_s(g: &vlean_conleche::generator::ClassGen) -> S {
     )
 }
 
+/// The first certificate field `check_relaxed` refuses for a mutated example, named as the
+/// Lean gate names it (`structure` for `originals`/`nested`, `indexNodup` for the first part of
+/// `fresh`), or `ok`.
+fn gate_first(d: &D, id: &str, name: &str) -> String {
+    let def = |k: &str| d.defs[&format!("{k}-{id}")].clone();
+    let g = d.nats(&S::L(d.form(&def("G"), "gate").to_vec()));
+    let h = vlean_conleche::arm::History {
+        constants: d.list(&def("prior"), |d, y| {
+            let t = d.form(y, "t");
+            (d.nat(&t[0]), d.dname(&t[1]))
+        }),
+        groups: d.list(&def("groups"), |d, y| d.group(y)),
+        annotations: d
+            .list(&def("ann"), |d, y| {
+                let t = d.form(y, "t");
+                match d.r(&t[1]) {
+                    S::F(v) if v[0] == a("some") => Some((d.nat(&t[0]), d.nat(&v[1]))),
+                    _ => None,
+                }
+            })
+            .into_iter()
+            .flatten()
+            .collect(),
+    };
+    let before = d.context(&def("ctx"));
+    let src = d.sources(&def("src"));
+    let pb = d.public(&d.defs[&format!("mpb-{id}-{name}")]);
+    let wit = d.witness(&d.defs[&format!("mw-{id}-{name}")]);
+    let gate = vlean_conleche::search::cert::Gate {
+        nfuel: g[0],
+        ifuel: g[1],
+        wfuel: g[2],
+        tfuel: g[3],
+        afuel: g[4],
+        gas: g[5],
+        mfuel: g[6],
+        site_fuel: g[7],
+        iota_fuel: g[8],
+    };
+    let t = vlean_conleche::search::cert::certificate(
+        &context::no_roles,
+        &h,
+        &before,
+        &pb,
+        &src,
+        &wit,
+        gate,
+    );
+    match vlean_conleche::check::check_relaxed(&h, &before, &pb, &src, &wit, &t) {
+        Ok(_) => "ok".into(),
+        Err(vlean_conleche::premise::PremiseId::C(f, at, _)) => match f {
+            "originals" | "nested" => "structure".into(),
+            "fresh" if at.is_empty() => "indexNodup".into(),
+            f => f.into(),
+        },
+        Err(e) => format!("{e:?}"),
+    }
+}
+
 /// The V items: every one must have a case.
-const ITEMS: u32 = 39;
+const ITEMS: u32 = 40;
 
 #[test]
 fn the_models_agree_with_the_lean_definitions() {
