@@ -38,6 +38,16 @@ pub(super) const COVERED: &[&str] = &[
     "np-occur-pdo-zero",
     "np-occur-pdo-pi",
     "np-occur-pdo-short",
+    "np-occur-bocc-bvar",
+    "np-occur-bocc-fvar",
+    "np-occur-bocc-sort",
+    "np-occur-bocc-const",
+    "np-occur-bocc-lit",
+    "np-occur-bocc-app",
+    "np-occur-bocc-lam",
+    "np-occur-bocc-pi",
+    "np-occur-bocc-let",
+    "np-occur-bocc-proj",
     "np-occur-neq-bvar",
     "np-occur-neq-fvar-level",
     "np-occur-neq-fvar-type",
@@ -1951,5 +1961,255 @@ fn pdo_agrees_with_conleche() {
         hits[bit as usize] += 1;
     }
     assert!(hits[0] > 4 && hits[1] > 4, "{hits:?}");
+    rows.accept(&m);
+}
+
+// `NpBOcc`: con-leche `Expr.hasLooseBVar i e`.
+
+/// Add the rows deriving `NpBOcc(e, i)` by the case of `hasLooseBVar` that applies; return the
+/// bit and record the case in `used`.
+fn bocc(rows: &mut Rows, used: &mut BTreeSet<&'static str>, e: u64, i: u64) -> u64 {
+    let node = rows.expr(e).node.clone();
+    let mut fields = vec![("e", e), ("i", i)];
+    let (case, bit) = match node {
+        ExprNode::Bvar { index } => ("bvar", Some(u64::from(index == i))),
+        ExprNode::Fvar { .. } => ("fvar", None),
+        ExprNode::Sort { .. } => ("sort", None),
+        ExprNode::Const { .. } => ("const", None),
+        ExprNode::Nat { .. } | ExprNode::Str { .. } => ("lit", None),
+        ref compound => {
+            let kids = occ_children(compound);
+            let binder = matches!(
+                compound,
+                ExprNode::Lam { .. } | ExprNode::Pi { .. } | ExprNode::Let { .. }
+            );
+            let count = kids.len();
+            let mut any = 0;
+            for (k, child) in kids.into_iter().enumerate() {
+                let depth = if binder && k + 1 == count { i + 1 } else { i };
+                let b = bocc(rows, used, child, depth);
+                fields.push((["b0", "b1", "b2"][k], b));
+                any |= b;
+            }
+            let case = match compound {
+                ExprNode::App { .. } => "app",
+                ExprNode::Lam { .. } => "lam",
+                ExprNode::Pi { .. } => "pi",
+                ExprNode::Let { .. } => "let",
+                _ => "proj",
+            };
+            (case, Some(any))
+        }
+    };
+    if let Some(bit) = bit {
+        fields.push(("bit", bit));
+    }
+    used.insert(case);
+    rows.row(&format!("np-occur-bocc-{case}"), &fields);
+    bit.unwrap_or(0)
+}
+
+/// Accept the derivation of `NpBOcc(e, 1)` for `e` built by `build`, which must use `case`;
+/// then reject it with the root's bit flipped (or, for a leaf case, on `bvar 1`).
+fn bocc_case(case: &str, build: fn(&mut Rows, [u64; 2]) -> u64, refused: Expect, reason: &str) {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let e = build(&mut rows, slots);
+    let mut used = BTreeSet::new();
+    let bit = bocc(&mut rows, &mut used, e, 1);
+    assert!(used.contains(case), "{case}: {used:?}");
+    rows.accept(&m);
+    let rule = format!("np-occur-bocc-{case}");
+    let last = rows
+        .certificate()
+        .rules
+        .iter()
+        .filter(|row| row.rule == rule)
+        .count()
+        - 1;
+    if matches!(case, "fvar" | "sort" | "const" | "lit") {
+        let other = rows.bvar(1);
+        rows.set(&rule, last, "e", other);
+    } else {
+        rows.set(&rule, last, "bit", 1 - bit);
+    }
+    rows.reject(&m, reason, refused, &format!("{case} flipped"));
+}
+
+fn bocc_air(case: &str) -> Expect {
+    Expect::Air(air_of(&Mutations::new(), &format!("np-occur-bocc-{case}")))
+}
+
+#[test]
+fn bocc_bvar() {
+    bocc_case(
+        "bvar",
+        |rows, _| rows.bvar(1),
+        bocc_air("bvar"),
+        "shape mismatch",
+    );
+    bocc_case(
+        "bvar",
+        |rows, _| rows.bvar(0),
+        bocc_air("bvar"),
+        "shape mismatch",
+    );
+}
+
+#[test]
+fn bocc_fvar() {
+    bocc_case(
+        "fvar",
+        |rows, _| rows_fvar(rows, 1),
+        bocc_air("fvar"),
+        "shape mismatch",
+    );
+}
+
+#[test]
+fn bocc_sort() {
+    bocc_case(
+        "sort",
+        |rows, _| rows.sort_zero(),
+        bocc_air("sort"),
+        "shape mismatch",
+    );
+}
+
+#[test]
+fn bocc_const() {
+    bocc_case(
+        "const",
+        |rows, [nat, _]| rows_const(rows, nat),
+        bocc_air("const"),
+        "shape mismatch",
+    );
+}
+
+#[test]
+fn bocc_lit() {
+    bocc_case(
+        "lit",
+        |rows, _| rows.nat(1),
+        bocc_air("lit"),
+        "shape mismatch",
+    );
+    bocc_case(
+        "lit",
+        |rows, _| string(rows, "b"),
+        bocc_air("lit"),
+        "shape mismatch",
+    );
+}
+
+#[test]
+fn bocc_app() {
+    bocc_case(
+        "app",
+        |rows, s| rows_wrap(rows, s, 0),
+        bocc_air("app"),
+        "shape mismatch",
+    );
+    bocc_case(
+        "app",
+        |rows, _| {
+            let (f, a) = (rows.bvar(0), rows.bvar(1));
+            rows.app(f, a)
+        },
+        bocc_air("app"),
+        "shape mismatch",
+    );
+}
+
+/// `λ _ : bvar 0, bvar 2` (or `Π`, or `let _ : bvar 0 := bvar 0; bvar 2`): at `i = 1` only the
+/// body, read at `i + 1 = 2`, has the variable.
+fn bocc_binder(rows: &mut Rows, kind: u8) -> u64 {
+    let (t, b) = (rows.bvar(0), rows.bvar(2));
+    match kind {
+        1 => rows.lam(t, b),
+        2 => rows.pi(t, b),
+        _ => rows.let_(t, t, b),
+    }
+}
+
+#[test]
+fn bocc_lam() {
+    bocc_case(
+        "lam",
+        |rows, _| bocc_binder(rows, 1),
+        bocc_air("lam"),
+        "shape mismatch",
+    );
+    // Rejected: the body read at `i` instead of `i + 1`.
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let e = bocc_binder(&mut rows, 1);
+    let (t, b) = (rows.bvar(0), rows.bvar(2));
+    let mut used = BTreeSet::new();
+    bocc(&mut rows, &mut used, t, 1);
+    bocc(&mut rows, &mut used, b, 1);
+    let fields = [("e", e), ("i", 1), ("b0", 0), ("b1", 0), ("bit", 0)];
+    rows.row("np-occur-bocc-lam", &fields);
+    rows.reject(&m, MISSING, Expect::Bus(Bus::NpBOcc), "lam body at i");
+}
+
+#[test]
+fn bocc_pi() {
+    bocc_case(
+        "pi",
+        |rows, _| bocc_binder(rows, 2),
+        bocc_air("pi"),
+        "shape mismatch",
+    );
+}
+
+#[test]
+fn bocc_let() {
+    bocc_case(
+        "let",
+        |rows, _| bocc_binder(rows, 3),
+        bocc_air("let"),
+        "shape mismatch",
+    );
+}
+
+#[test]
+fn bocc_proj() {
+    bocc_case(
+        "proj",
+        |rows, [nat, _]| {
+            let t = rows.bvar(1);
+            rows.proj(nat, 0, t)
+        },
+        bocc_air("proj"),
+        "shape mismatch",
+    );
+}
+
+/// On generated terms and indices, `NpBOcc` is con-leche's `hasLooseBVarB` (equal to
+/// `hasLooseBVar`, `Expr.hasLooseBVarB_eq`).
+#[test]
+fn bocc_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let gen = Slots(slots);
+    let mut seed = 47;
+    let mut used = BTreeSet::new();
+    let mut hits = [0; 2];
+    for case in 0..48 {
+        let i = (case % 4) as u64;
+        let e = term(&mut seed, &gen, 3);
+        let expected = cl::has_loose_bvar_b(i, &e);
+        let id = store(&mut rows, &e);
+        let bit = bocc(&mut rows, &mut used, id, i);
+        assert_eq!(bit, u64::from(expected), "case {case}: {e:?}");
+        hits[bit as usize] += 1;
+    }
+    assert_eq!(
+        used.len(),
+        10,
+        "every case of hasLooseBVar is reached: {used:?}"
+    );
+    assert!(hits[0] > 8 && hits[1] > 8, "{hits:?}");
     rows.accept(&m);
 }

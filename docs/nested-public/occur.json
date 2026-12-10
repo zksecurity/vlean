@@ -330,6 +330,122 @@
       "premises": []
     },
     {
+      "rule": "np-occur-bocc-bvar",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-fvar",
+      "fields": {
+        "e": "expression",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-sort",
+      "fields": {
+        "e": "expression",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-const",
+      "fields": {
+        "e": "expression",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-lit",
+      "fields": {
+        "e": "expression",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-app",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-lam",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-pi",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-let",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural",
+        "b2": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-proj",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "bit": "natural",
+        "b0": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=bit",
+      "premises": []
+    },
+    {
       "rule": "np-occur-neq-bvar",
       "fields": {
         "x": "expression",

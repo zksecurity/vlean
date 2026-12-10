@@ -43,6 +43,13 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             };
             NpFact::NpPiDomsOcc(n("e"), n("names"), n("lo"), n("hi"), count, bit)
         }
+        "bocc" => {
+            let bit = match case {
+                "fvar" | "sort" | "const" | "lit" => 0,
+                _ => n("bit"),
+            };
+            NpFact::NpBOcc(n("e"), n("i"), bit)
+        }
         "neq" => NpFact::NpNeq(n("x"), n("y")),
         _ => return None,
     })
@@ -60,6 +67,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "ment" => ment(s, row, case, stores),
         "pdm" => pdm(s, row, case, stores),
         "pdo" => pdo(s, row, case, stores),
+        "bocc" => bocc(s, row, case, stores),
         "neq" => neq(s, row, case, stores),
         _ => unsupported(),
     }
@@ -248,6 +256,37 @@ fn pdo(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> R
         }
         ("short", node) => shape(n("n") >= 1 && !matches!(node, ExprNode::Pi { .. })),
         _ => shape(false),
+    }
+}
+
+/// `NpBOcc`: con-leche `Expr.hasLooseBVar i e` (`Kernel/CoreDefs.lean:860`).
+fn bocc(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
+    let i = n("i");
+    let node = &stores.expressions.get(n("e"))?.node;
+    shape(case_of(node) == case)?;
+    match *node {
+        ExprNode::Bvar { index } => shape(n("bit") == u64::from(i == index)),
+        ExprNode::Fvar { .. }
+        | ExprNode::Sort { .. }
+        | ExprNode::Const { .. }
+        | ExprNode::Nat { .. }
+        | ExprNode::Str { .. } => Ok(()),
+        _ => {
+            let kids = children(node).expect("a compound node");
+            let count = kids.len();
+            let binder = matches!(
+                node,
+                ExprNode::Lam { .. } | ExprNode::Pi { .. } | ExprNode::Let { .. }
+            );
+            let (bits, any) = any_bit(row, count)?;
+            for (k, (child, bit)) in kids.into_iter().zip(bits).enumerate() {
+                let depth = if binder && k + 1 == count { i + 1 } else { i };
+                s.np(NpFact::NpBOcc(child, depth, bit))?;
+            }
+            shape(n("bit") == any)
+        }
     }
 }
 

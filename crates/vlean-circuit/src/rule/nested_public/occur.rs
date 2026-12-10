@@ -33,6 +33,16 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-occur-pdo-zero" => pdo_zero(r),
         "np-occur-pdo-pi" => pdo_pi(r),
         "np-occur-pdo-short" => pdo_short(r),
+        "np-occur-bocc-bvar" => bocc_bvar(r),
+        "np-occur-bocc-fvar" => bocc_leaf(r, FVAR),
+        "np-occur-bocc-sort" => bocc_leaf(r, SORT),
+        "np-occur-bocc-const" => bocc_leaf(r, CONST),
+        "np-occur-bocc-lit" => bocc_lit(r),
+        "np-occur-bocc-app" => bocc_children(r, APP),
+        "np-occur-bocc-lam" => bocc_children(r, LAM),
+        "np-occur-bocc-pi" => bocc_children(r, PI),
+        "np-occur-bocc-let" => bocc_children(r, LET),
+        "np-occur-bocc-proj" => bocc_children(r, PROJ),
         "np-occur-neq-bvar" => neq_bvar(r),
         "np-occur-neq-fvar-level" => neq_fvar_level(r),
         "np-occur-neq-fvar-type" => neq_fvar_type(r),
@@ -302,6 +312,52 @@ fn pdo_short(r: &mut Rule<'_>) {
     let is = r.s.is_zero(&r.g, kind - c(PI));
     r.eq(is, c(0));
     let fact = pdo_fact(r, e, n, c(0));
+    r.give_fact(fact);
+}
+
+// `NpBOcc`: con-leche `Expr.hasLooseBVar i e` (`Kernel/CoreDefs.lean:860`).
+
+/// `| i, .bvar j => i == j`.
+fn bocc_bvar(r: &mut Rule<'_>) {
+    let [e, i, bit] = ["e", "i", "bit"].map(|key| r.n(key));
+    let [j, ..] = r.ex(e.clone(), BVAR, &[]).fields;
+    let same = r.s.is_zero(&r.g, i.clone() - j);
+    r.eq(same, bit.clone());
+    r.give_fact(np_bocc(e, i, bit));
+}
+
+/// `| _, .fvar .. => false`, `| _, .sort _ => false` and `| _, .const .. => false`.
+fn bocc_leaf(r: &mut Rule<'_>, kind: u32) {
+    let (e, i) = (r.n("e"), r.n("i"));
+    r.ex(e.clone(), kind, &[]);
+    r.give_fact(np_bocc(e, i, c(0)));
+}
+
+/// `| _, .lit _ => false`.
+fn bocc_lit(r: &mut Rule<'_>) {
+    let (e, i) = (r.n("e"), r.n("i"));
+    literal(r, e.clone());
+    r.give_fact(np_bocc(e, i, c(0)));
+}
+
+/// `| i, .app f a => hasLooseBVar i f || hasLooseBVar i a`, `| i, .lam ty b => hasLooseBVar i
+/// ty || hasLooseBVar (i + 1) b` and the same for `.forallE`, `| i, .letE t v b => … t || … v
+/// || hasLooseBVar (i + 1) b`, `| i, .proj _ _ e => hasLooseBVar i e`.
+fn bocc_children(r: &mut Rule<'_>, kind: u32) {
+    let (e, i) = (r.n("e"), r.n("i"));
+    let node = r.ex(e.clone(), kind, &[]);
+    let kids = children(kind, node.fields);
+    let count = kids.len();
+    let bits = child_bits(r, count);
+    for (k, (child, bit)) in kids.into_iter().zip(bits.clone()).enumerate() {
+        // The body of a binder or a `let` is read one binder deeper.
+        let under = matches!(kind, LAM | PI | LET) && k + 1 == count;
+        let depth = if under { i.clone() + c(1) } else { i.clone() };
+        r.need_fact(np_bocc(child, depth, bit));
+    }
+    let any = any(r, bits);
+    r.eq(any, r.n("bit"));
+    let fact = np_bocc(e, i, r.n("bit"));
     r.give_fact(fact);
 }
 
