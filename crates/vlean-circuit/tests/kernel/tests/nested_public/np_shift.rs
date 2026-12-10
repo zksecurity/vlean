@@ -80,6 +80,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-map-erase",
     "np-shift-closet-nil",
     "np-shift-closet-cons",
+    "np-shift-closel-nil",
+    "np-shift-closel-cons",
 ];
 
 /// Add the rows deriving `NpInst1(e, v, d) = out` and return `out`. The rule is chosen by the
@@ -1912,6 +1914,30 @@ fn closet_agrees_with_conleche() {
         let ds: Vec<_> = doms.iter().map(|d| store(&mut rows, d)).collect();
         let body = store(&mut rows, &body);
         let out = close(&mut rows, "closet", &ds, j, i, body);
+        assert_eq!(out, store(&mut rows, &expected), "case {case}");
+    }
+    rows.accept(&m);
+}
+
+#[test]
+fn closel() {
+    close_controls("closel");
+}
+
+/// On 48 small telescopes, the circuit derives `NpCloseL(ds, j, i, body) = out` exactly for
+/// con-leche's `closeLams (ds.drop j) (i + j) body`, and both checkers accept the derivations.
+#[test]
+fn closel_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut seed = 43;
+    for case in 0..48 {
+        let (doms, body, i) = telescope(&mut seed);
+        let j = (case % (doms.len() + 1)) as u64;
+        let expected = cl::close_lams(&doms[j as usize..], i + j, &body);
+        let ds: Vec<_> = doms.iter().map(|d| store(&mut rows, d)).collect();
+        let body = store(&mut rows, &body);
+        let out = close(&mut rows, "closel", &ds, j, i, body);
         assert_eq!(out, store(&mut rows, &expected), "case {case}");
     }
     rows.accept(&m);

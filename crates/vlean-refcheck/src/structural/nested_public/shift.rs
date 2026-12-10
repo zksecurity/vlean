@@ -64,6 +64,8 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         ),
         "np-shift-closet-nil" => NpFact::NpCloseT(n("ds"), n("j"), n("i"), n("body"), n("body")),
         "np-shift-closet-cons" => NpFact::NpCloseT(n("ds"), n("j"), n("i"), n("body"), n("out")),
+        "np-shift-closel-nil" => NpFact::NpCloseL(n("ds"), n("j"), n("i"), n("body"), n("body")),
+        "np-shift-closel-cons" => NpFact::NpCloseL(n("ds"), n("j"), n("i"), n("body"), n("out")),
         _ => return None,
     })
 }
@@ -97,6 +99,9 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     }
     if let Some(case) = row.rule.strip_prefix("np-shift-closet-") {
         return close(s, row, stores, case, NpFact::NpCloseT, true);
+    }
+    if let Some(case) = row.rule.strip_prefix("np-shift-closel-") {
+        return close(s, row, stores, case, NpFact::NpCloseL, false);
     }
     let n = |name| number(&row.fields, name);
     let expr = |name| stores.expressions.get(n(name)).map(|e| &e.node);

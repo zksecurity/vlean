@@ -2,8 +2,8 @@
 //! bound-variable operations, one rule per case of the function (N2 §1.1).
 
 use super::contract::{
-    np_abs1, np_abs_pre, np_close_t, np_drop, np_erase, np_inst1, np_inst_l, np_inst_lift, np_lift,
-    np_linst, np_lsubst, np_lsubst_a, np_map, np_rep_f, np_take, Fact,
+    np_abs1, np_abs_pre, np_close_l, np_close_t, np_drop, np_erase, np_inst1, np_inst_l,
+    np_inst_lift, np_lift, np_linst, np_lsubst, np_lsubst_a, np_map, np_rep_f, np_take, Fact,
 };
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
@@ -138,6 +138,12 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         // `closeTelescope`, `| dom :: bs, i, body => .forallE dom ((closeTelescope bs (i + 1)
         // body).abstract1 i 0)`, at `ds.drop j = dom :: bs` and the index `i + j`.
         "np-shift-closet-cons" => close_cons(r, PI, np_close_t),
+        // `Kernel/Inductives/GenRec.lean` `closeLams`, `| [], _, body => body`, at
+        // `ds.drop j = []`.
+        "np-shift-closel-nil" => close_nil(r, np_close_l),
+        // `closeLams`, `| dom :: bs, i, body => .lam dom ((closeLams bs (i + 1) body).abstract1
+        // i 0)`, at `ds.drop j = dom :: bs` and the index `i + j`.
+        "np-shift-closel-cons" => close_cons(r, LAM, np_close_l),
         _ => unreachable!("{rule} has no shift implementation"),
     }
 }
