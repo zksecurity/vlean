@@ -1,11 +1,10 @@
 //! Replay of the ranked `seal` rules of the nested public certificate: the admission row and
 //! the publication rows, ranked at the block's seal rank `q`.
 //!
-//! Not replayed here, because the nested public replay hook carries no digest state and returns
-//! at most one fact: the outer and inner publication chains (`NpOuter`, `NpInner`), the
-//! interface rows, the member addresses, `ExprHash` digests and axiom unions, and the ranked
-//! facts the publication rows conclude (`Admitted`, `ConstType`, `IndData`, `CtorData`,
-//! `RecData`). The circuit checks all of them.
+//! Not replayed here (the circuit checks them): the outer and inner publication chains
+//! (`NpOuter`, `NpInner`), the interface rows, the member addresses, the axiom sets of the
+//! published slots, and the several ranked facts a publication row concludes (`Admitted`,
+//! `ConstType`, `IndData`, `CtorData`, `RecData`), since the hook returns one.
 
 use vlean_cert::{ExprNode, SlotKind, SlotRole};
 use vlean_hash as hash;

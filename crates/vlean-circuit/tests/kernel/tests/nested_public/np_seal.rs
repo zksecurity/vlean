@@ -1219,7 +1219,13 @@ fn adm() {
     let m = Mutations::new();
     let mut fx = Fx::new();
     build_adm(&mut fx, FIRST, ROOT);
-    accept_modulo(&fx, &m, &ADMISSION);
+    // Accepted, the anchor waiting for its header: both checkers count it as provided once.
+    let error = replay(&fx).expect_err("the anchor has no header");
+    assert!(error.contains("provided 1 times, read 0 times"), "{error}");
+    assert_eq!(
+        verdict(&fx, &m, &ADMISSION),
+        (BTreeSet::new(), BTreeSet::new())
+    );
     // The anchor is provided exactly once (a fixed multiplicity, not a witness count): a
     // second header under `K` is one reader too many.
     let anchors = bus_sum(&fx, &m, Bus::NpAnchor);
@@ -1248,4 +1254,165 @@ fn adm() {
     build_adm(&mut fx, FIRST, ROOT);
     let air = air_of(&m, "np-seal-adm");
     reject_modulo(&fx, &m, "seal rank", Expect::Air(air), &ADMISSION);
+}
+
+const CTOR_SPEC: hash::Digest = [hash::F::TWO; 8];
+
+/// The admission and the publication of member 0 (`Nat`, its recursor `Nat.rec`, its
+/// constructor `Nat.zero` with rule 0), all at rank `Q`, the publication keyed by
+/// `(block, first)`. One recursor and one rule, so the outer chain closes at recursor 1.
+fn publication(fx: &mut Fx, first: u64, ctor: u64) {
+    fx.set_hdr("nrecs", 1);
+    let initial = hash::hash_tagged(hash::tag::ADDR_BLOCK, &[0, 0, 1], &[]).unwrap();
+    let root = hash::compress(&initial, &CTOR_SPEC);
+    let ax = slot_ax(fx, fx.slot);
+    let words = |d: &hash::Digest| hash::to_u32s(d).map(u64::from);
+    let (block, dom, nil, slot, rec_slot) = (fx.block, fx.dom, fx.nil, fx.slot, fx.rec_slot);
+    fx.assume_hdr();
+    fx.assume(Bus::NpCertified, &[]);
+    fx.assume(Bus::NpBlockRoot, &[&words(&root)[..], &[ax]].concat());
+    let hdr = fx.hdr_fields();
+    let fields = [
+        &fx.key()[..],
+        &hdr,
+        &[("block_axioms", ax), ("ax", ax), ("offset", 1)],
+    ]
+    .concat();
+    fx.rows.ranked("np-seal-adm", Q, &fields);
+    digest(&mut fx.rows, "np-seal-adm", 0, "root", root);
+    digest(&mut fx.rows, "np-seal-adm", 0, "chain", root);
+    // The publication rows' own key and facts.
+    let key = [("block", block), ("first", first)];
+    let stated = |fx: &mut Fx, bus: Bus, values: &[u64]| {
+        let values = [&[block, first], values].concat();
+        fx.rows.assume(bus, &values);
+        fx.facts.push((bus, values));
+    };
+    if first != FIRST {
+        let hdr = fx.hdr;
+        stated(fx, Bus::NpHdr, &hdr);
+        stated(fx, Bus::NpBlockRoot, &[&words(&root)[..], &[ax]].concat());
+    }
+    let rec_type = fx.rec_type;
+    stated(
+        fx,
+        Bus::NpRecE,
+        &[0, rec_slot, 0, 0, 1, rec_type, 0, rec_type],
+    );
+    stated(
+        fx,
+        Bus::NpCtorSpec,
+        &[&[0, 1][..], &words(&CTOR_SPEC), &[ax]].concat(),
+    );
+    stated(fx, Bus::NpRuleE, &[0, 0, ctor, 0, dom, dom]);
+    stated(fx, Bus::NpCtorE, &[0, 0, ctor, 0, dom, dom]);
+    fx.rows.row(
+        "get-last",
+        &[("a", block), ("p", nil), ("e", dom), ("i", 0)],
+    );
+    let (hdr, rec) = (fx.hdr_fields(), fx.rec_fields(1));
+    let common = [&key[..], &hdr, &rec, &[("i", 0), ("offset", 0), ("ax", ax)]].concat();
+    let type_fields = [
+        ("total", 0),
+        ("c", slot),
+        ("entry", dom),
+        ("ctor_axioms", ax),
+    ];
+    fx.rows.ranked(
+        "np-seal-publish-type",
+        Q,
+        &[&common[..], &type_fields].concat(),
+    );
+    let ctor_fields = [
+        ("j", 0),
+        ("ctor", ctor),
+        ("nf", 0),
+        ("ctor_type", dom),
+        ("ctor_type_r", dom),
+        ("nfields", 0),
+        ("rhs", dom),
+        ("gen", dom),
+    ];
+    fx.rows.ranked(
+        "np-seal-publish-ctor",
+        Q,
+        &[&common[..], &ctor_fields].concat(),
+    );
+    for (rule, field, d) in [
+        ("np-seal-publish-type", "root", root),
+        ("np-seal-publish-type", "spec", initial),
+        ("np-seal-publish-type", "ctor_spec", CTOR_SPEC),
+        ("np-seal-publish-type", "rules", hash::ZERO),
+        ("np-seal-publish-ctor", "root", root),
+        ("np-seal-publish-ctor", "previous", hash::ZERO),
+    ] {
+        digest(&mut fx.rows, rule, 0, field, d);
+    }
+}
+
+/// The unbalanced messages of `bus` in `fx`'s traces.
+fn unbalanced_on(fx: &Fx, m: &Mutations, bus: Bus) -> usize {
+    let traces = fx.rows.traces(m);
+    unbalanced_messages(m, &traces)
+        .into_iter()
+        .filter(|(b, _)| *b == bus.index())
+        .count()
+}
+
+/// The publication chain closes only under the admitted key: published slots under another key
+/// leave the admission's outer chain open (`NpOuter`). The rows' addresses are not the nested
+/// block's (the harness has no nested member slots), so the publication AIR fails in both runs;
+/// this control reads only the chain.
+#[test]
+fn publish_key() {
+    let m = Mutations::new();
+    let mut fx = Fx::new();
+    let ctor = fx.ctor_slot;
+    publication(&mut fx, FIRST, ctor);
+    let error = replay(&fx).expect_err("the anchor has no header");
+    assert!(error.contains("provided 1 times, read 0 times"), "{error}");
+    assert_eq!(unbalanced_on(&fx, &m, Bus::NpOuter), 0);
+    let mut fx = Fx::new();
+    publication(&mut fx, FIRST + 1, ctor);
+    assert_eq!(unbalanced_on(&fx, &m, Bus::NpOuter), 4);
+}
+
+/// The publication rows' own checks, as `vlean-refcheck` replays them.
+#[test]
+fn publish_fields() {
+    let reject = |fx: &mut Fx, reason: &str| {
+        let error = replay(fx).expect_err(reason);
+        assert!(error.contains(reason), "{reason}: {error}");
+    };
+    // The publication is at the header's seal rank.
+    let mut fx = Fx::new();
+    let ctor = fx.ctor_slot;
+    publication(&mut fx, FIRST, ctor);
+    fx.rows.nth("np-seal-publish-type", 0).rank = Some(Q + 1);
+    reject(&mut fx, "seal rank");
+    // The published constructor is a constructor.
+    let mut fx = Fx::new();
+    let slot = fx.slot;
+    publication(&mut fx, FIRST, slot);
+    reject(&mut fx, "is not a constructor");
+    // An auxiliary rule is not an original member's.
+    let mut fx = Fx::new();
+    publication(&mut fx, FIRST, ctor);
+    fx.rows.nth("np-seal-publish-ctor", 0).rule = "np-seal-publish-rule".into();
+    for field in ["nf", "ctor_type", "ctor_type_r"] {
+        fx.rows.nth("np-seal-publish-rule", 0).fields.remove(field);
+    }
+    reject(&mut fx, "wrong side");
+    // An auxiliary recursor comes after the original members.
+    let mut fx = Fx::new();
+    publication(&mut fx, FIRST, ctor);
+    let row = fx.rows.nth("np-seal-publish-type", 0);
+    row.rule = "np-seal-publish-aux".into();
+    for field in ["ctor_spec", "ctor_axioms"] {
+        row.fields.remove(field);
+    }
+    for (field, value) in [("rec_two_digits", 0), ("rec_tens", 0), ("rec_ones", 1)] {
+        row.fields.insert(field.into(), Field::Integer(value));
+    }
+    reject(&mut fx, "wrong side");
 }
