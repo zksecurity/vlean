@@ -26,6 +26,10 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         rule if rule.starts_with("np-shift-lift-") => {
             NpFact::NpLift(n("e"), n("n"), n("c"), n("out"))
         }
+        "np-shift-instlift-skip" => NpFact::NpInstLift(n("e"), n("vs"), n("d"), n("e")),
+        rule if rule.starts_with("np-shift-instlift-") => {
+            NpFact::NpInstLift(n("e"), n("vs"), n("d"), n("out"))
+        }
         _ => return None,
     })
 }
@@ -38,6 +42,9 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     }
     if let Some(case) = row.rule.strip_prefix("np-shift-lift-") {
         return lift(s, row, stores, case);
+    }
+    if let Some(case) = row.rule.strip_prefix("np-shift-instlift-") {
+        return instlift(s, row, stores, case);
     }
     let n = |name| number(&row.fields, name);
     let expr = |name| stores.expressions.get(n(name)).map(|e| &e.node);
@@ -318,6 +325,25 @@ fn lift(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> 
         }
         _ => r.congruence(s, case, |x, under, y| {
             Ok(NpFact::NpLift(x, n, natural(cutoff + under)?, y))
+        }),
+    }
+}
+
+/// Check a row of `Expr.instantiateLift` (con-leche `Kernel/ExprOps.lean:943–961`).
+fn instlift(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> Result<()> {
+    let r = Row { row, stores };
+    let (vs, d) = (r.n("vs"), r.n("d"));
+    match case {
+        "skip" => r.skip("d"),
+        "hit" => {
+            let (len, j, x) = (r.list_var()?, r.n("j"), r.n("x"));
+            r.shape(j - d < len)?;
+            s.premise(Fact::Get(vs, j - d, x))?;
+            s.np(NpFact::NpLift(x, d, 0, r.n("out")))
+        }
+        "high" => r.list_high(),
+        _ => r.congruence(s, case, |x, under, y| {
+            Ok(NpFact::NpInstLift(x, vs, natural(d + under)?, y))
         }),
     }
 }

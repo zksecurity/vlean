@@ -1,7 +1,7 @@
 //! The `shift` rules of the nested public certificate (`docs/nested-public/shift.md`): con-leche's
 //! bound-variable operations, one rule per case of the function (N2 §1.1).
 
-use super::contract::{np_inst1, np_inst_l, np_lift, np_take, Fact};
+use super::contract::{np_inst1, np_inst_l, np_inst_lift, np_lift, np_take, Fact};
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
@@ -42,6 +42,23 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-shift-lift-pi" => congruence(r, PI, at_depth(r, "n", "c", np_lift)),
         "np-shift-lift-let" => congruence(r, LET, at_depth(r, "n", "c", np_lift)),
         "np-shift-lift-proj" => congruence(r, PROJ, at_depth(r, "n", "c", np_lift)),
+        // `Kernel/ExprOps.lean` `instantiateLift`, `| .bvar j => if j < d then .bvar j` and every
+        // other case on a term without a loose `bvar` at or above `d`.
+        "np-shift-instlift-skip" => skip(r, "d", |r, e, out| {
+            np_inst_lift(e, r.n("vs"), r.n("d"), out)
+        }),
+        // `instantiateLift`, `… else if h : j - d < vs.length then Expr.liftLooseBVars d 0
+        // vs[j - d]`.
+        "np-shift-instlift-hit" => instlift_hit(r),
+        // `instantiateLift`, `… else .bvar (j - vs.length)`.
+        "np-shift-instlift-high" => list_high(r, np_inst_lift),
+        // `instantiateLift`, `| .app f a`, `| .lam ty body`, `| .forallE ty body`,
+        // `| .letE ty val body` and `| .proj s i e`: `d + 1` under a binder.
+        "np-shift-instlift-app" => congruence(r, APP, at_depth(r, "vs", "d", np_inst_lift)),
+        "np-shift-instlift-lam" => congruence(r, LAM, at_depth(r, "vs", "d", np_inst_lift)),
+        "np-shift-instlift-pi" => congruence(r, PI, at_depth(r, "vs", "d", np_inst_lift)),
+        "np-shift-instlift-let" => congruence(r, LET, at_depth(r, "vs", "d", np_inst_lift)),
+        "np-shift-instlift-proj" => congruence(r, PROJ, at_depth(r, "vs", "d", np_inst_lift)),
         _ => unreachable!("{rule} has no shift implementation"),
     }
 }
@@ -217,4 +234,17 @@ fn lift_var(r: &mut Rule<'_>) {
     r.le(cutoff.clone(), i.clone());
     r.ex(out.clone(), BVAR, &[i + n.clone()]);
     r.give_fact(np_lift(e, n, cutoff, out));
+}
+
+/// `instantiateLift` at `bvar j` with `d <= j` and `j - d < vs.length`: the result is
+/// `liftLooseBVars d 0 vs[j - d]`.
+fn instlift_hit(r: &mut Rule<'_>) {
+    let [e, vs, d, j, x, out] = ["e", "vs", "d", "j", "x", "out"].map(|key| r.n(key));
+    r.ex(e.clone(), BVAR, std::slice::from_ref(&j));
+    let [_, _, _, len, _, _] = r.ea(vs.clone());
+    r.le(d.clone(), j.clone());
+    r.lt(j.clone() - d.clone(), len);
+    r.need(Bus::Get, [vs.clone(), j - d.clone(), x.clone()]);
+    r.need_fact(np_lift(x, d.clone(), c(0), out.clone()));
+    r.give_fact(np_inst_lift(e, vs, d, out));
 }

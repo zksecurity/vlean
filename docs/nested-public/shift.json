@@ -337,6 +337,124 @@
       "ranked": false,
       "conclusion": "NpLift(e,n,c)=out",
       "premises": []
+    },
+    {
+      "rule": "np-shift-instlift-skip",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInstLift(e,vs,d)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instlift-hit",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural",
+        "j": "natural",
+        "x": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInstLift(e,vs,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instlift-high",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural",
+        "j": "natural",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInstLift(e,vs,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instlift-app",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural",
+        "f": "expression",
+        "a": "expression",
+        "f_prime": "expression",
+        "a_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInstLift(e,vs,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instlift-lam",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural",
+        "t": "expression",
+        "b": "expression",
+        "t_prime": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInstLift(e,vs,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instlift-pi",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural",
+        "t": "expression",
+        "b": "expression",
+        "t_prime": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInstLift(e,vs,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instlift-let",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural",
+        "t": "expression",
+        "x": "expression",
+        "b": "expression",
+        "t_prime": "expression",
+        "x_prime": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInstLift(e,vs,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instlift-proj",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural",
+        "t": "expression",
+        "t_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInstLift(e,vs,d)=out",
+      "premises": []
     }
   ]
 }

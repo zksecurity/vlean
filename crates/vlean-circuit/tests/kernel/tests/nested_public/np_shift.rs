@@ -35,6 +35,14 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-lift-pi",
     "np-shift-lift-let",
     "np-shift-lift-proj",
+    "np-shift-instlift-skip",
+    "np-shift-instlift-hit",
+    "np-shift-instlift-high",
+    "np-shift-instlift-app",
+    "np-shift-instlift-lam",
+    "np-shift-instlift-pi",
+    "np-shift-instlift-let",
+    "np-shift-instlift-proj",
 ];
 
 /// Add the rows deriving `NpInst1(e, v, d) = out` and return `out`. The rule is chosen by the
@@ -774,6 +782,143 @@ fn lift_agrees_with_conleche() {
         let expected = cl::lift_loose_bvars(n, cutoff, &e);
         let e = store(&mut rows, &e);
         let out = lift(&mut rows, e, n, cutoff);
+        assert_eq!(out, store(&mut rows, &expected), "case {case}");
+    }
+    rows.accept(&m);
+}
+
+/// Add the rows deriving `NpInstLift(e, [vs…], d) = out` and return `out`, preferring `skip`.
+fn instlift(rows: &mut Rows, e: u64, vs: &[u64], d: u64) -> u64 {
+    let a = rows.exprs(vs);
+    let base = [("e", e), ("vs", a), ("d", d)];
+    if rows.expr(e).lbr <= d {
+        rows.row("np-shift-instlift-skip", &base);
+        return e;
+    }
+    match rows.expr(e).node.clone() {
+        ExprNode::Bvar { index: j } if ((j - d) as usize) < vs.len() => {
+            let x = get(rows, vs, (j - d) as usize);
+            let out = lift(rows, x, d, 0);
+            let fields = [("j", j), ("x", x), ("out", out)];
+            rows.row("np-shift-instlift-hit", &[&base[..], &fields].concat());
+            out
+        }
+        ExprNode::Bvar { index: j } => {
+            let out = rows.bvar(j - vs.len() as u64);
+            let fields = [("j", j), ("out", out)];
+            rows.row("np-shift-instlift-high", &[&base[..], &fields].concat());
+            out
+        }
+        _ => congruence(
+            rows,
+            "np-shift-instlift",
+            &base,
+            e,
+            &mut |rows, x, under| instlift(rows, x, vs, d + under),
+        ),
+    }
+}
+
+#[test]
+fn instlift_skip() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (e, v) = (rows.bvar(0), rows.bvar(0));
+    assert_eq!(instlift(&mut rows, e, &[v], 1), e);
+    rows.accept(&m);
+    // Rejected: `bvar 1` at `d = 1` is replaced, not kept.
+    let mut rows = Rows::new();
+    let (e, v) = (rows.bvar(1), rows.bvar(0));
+    let vs = rows.exprs(&[v]);
+    rows.row("np-shift-instlift-skip", &[("e", e), ("vs", vs), ("d", 1)]);
+    rows.reject(
+        &m,
+        "at or above d",
+        Expect::Bus(Bus::Range12),
+        "skip at bvar d",
+    );
+}
+
+#[test]
+fn instlift_hit() {
+    let m = Mutations::new();
+    // Accepted: `bvar 3` at `[bvar 0, bvar 1]`, `d = 2`, is `bvar 1` lifted by 2.
+    let mut rows = Rows::new();
+    let (e, x, y) = (rows.bvar(3), rows.bvar(0), rows.bvar(1));
+    let out = instlift(&mut rows, e, &[x, y], 2);
+    assert_eq!(out, rows.bvar(3));
+    rows.accept(&m);
+    // Rejected: the value is not lifted past the binders crossed.
+    let a = rows.exprs(&[x, y]);
+    let fields = [
+        ("e", e),
+        ("vs", a),
+        ("d", 2),
+        ("j", 3),
+        ("x", y),
+        ("out", y),
+    ];
+    rows.row("np-shift-instlift-hit", &fields);
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpLift",
+        Expect::Bus(Bus::NpLift),
+        "hit without the lift",
+    );
+}
+
+#[test]
+fn instlift_high() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (e, v) = (rows.bvar(3), rows.bvar(0));
+    let out = instlift(&mut rows, e, &[v], 1);
+    assert_eq!(out, rows.bvar(2));
+    rows.accept(&m);
+    // Rejected: `bvar 2` at `d = 1` is in the range of a two-entry list.
+    let mut rows = Rows::new();
+    let (e, out, v) = (rows.bvar(2), rows.bvar(0), rows.bvar(0));
+    let vs = rows.exprs(&[v, v]);
+    let fields = [("e", e), ("vs", vs), ("d", 1), ("j", 2), ("out", out)];
+    rows.row("np-shift-instlift-high", &fields);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Bus(Bus::Range12),
+        "high in range",
+    );
+}
+
+#[test]
+fn instlift_congruence() {
+    congruence_controls(
+        "np-shift-instlift",
+        Bus::NpInstLift,
+        "np-shift-instlift-hit",
+        |rows, under| rows.bvar(under),
+        |rows, e| {
+            let ty = rows.sort_zero();
+            let v = rows.fvar(0, ty);
+            instlift(rows, e, &[v], 0)
+        },
+    );
+}
+
+/// On 48 small terms and open value lists, the circuit derives `NpInstLift(e, vs, d) = out`
+/// exactly for con-leche's `instantiateLift e vs d`, and both checkers accept the derivations.
+#[test]
+fn instlift_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut seed = 17;
+    for case in 0..48 {
+        let e = term(&mut seed, 3);
+        let vs = values(&mut seed);
+        let d = (case % 3) as u64;
+        let expected = cl::instantiate_lift(&e, &vs, d);
+        let e = store(&mut rows, &e);
+        let vs: Vec<_> = vs.iter().map(|v| store(&mut rows, v)).collect();
+        let out = instlift(&mut rows, e, &vs, d);
         assert_eq!(out, store(&mut rows, &expected), "case {case}");
     }
     rows.accept(&m);
