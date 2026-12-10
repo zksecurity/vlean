@@ -1310,9 +1310,15 @@ fn record_inductive(
         .iter()
         .any(|ty| matches!(ty.kind, ConstKind::Induct { num_nested, .. } if num_nested > 0))
     {
-        // The circuit has no nested admission rule: the Lean nested rule is a public
-        // certificate that it does not implement yet, so a nested block is never recorded.
-        return Err(KernelError::not_applicable(NESTED_DECLINED));
+        // The circuit's nested public rows are not emitted yet, so a nested block is never
+        // recorded; the diagnostic says whether the Lean rule's certificate exists.
+        let verdict = match crate::nested_public::produce(env, types, ctors, recs) {
+            Ok(_) => "its certificate is accepted, its rows are not emitted yet".to_string(),
+            Err(e) => format!("nested certificate unavailable: {e}"),
+        };
+        return Err(KernelError::not_applicable(format!(
+            "{NESTED_DECLINED}; {verdict}"
+        )));
     }
     if let ([ind], [rec]) = (types, recs) {
         let direct = axioms.is_some_and(Vec::is_empty)

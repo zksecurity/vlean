@@ -690,10 +690,12 @@ fn repository_admission_units_replay() {
             });
             let result = emit_unit(&mut env, &mut boundary, &unit, usize::MAX);
             if nested {
-                // The circuit has no nested admission rule; later units import the block.
+                // The nested rows are not emitted yet; later units import the block. Every
+                // repository block has a certificate the Lean rule accepts.
                 let (error, _) = result.expect_err(&name);
                 assert!(
-                    error.to_string().contains(NESTED_DECLINED),
+                    error.to_string().contains(NESTED_DECLINED)
+                        && error.to_string().contains("its certificate is accepted"),
                     "{} {name}: {error}",
                     path.display()
                 );
