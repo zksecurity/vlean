@@ -3,8 +3,8 @@
 //! (N2 §1.5).
 
 use super::contract::{
-    cl_comb, cl_eq, cl_eq_l, cl_leq, cl_leq_top, cl_neq, cl_never, cl_simp, np_lsubst, np_lsubst1,
-    np_lsubst_a, np_lv_neq_a, np_lvl_eq,
+    cl_by_cases, cl_comb, cl_eq, cl_eq_l, cl_leq, cl_leq_top, cl_neq, cl_never, cl_simp, np_lsubst,
+    np_lsubst1, np_lsubst_a, np_lv_neq_a, np_lvl_eq,
 };
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
@@ -47,6 +47,7 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         | "np-level-simp-imax-keep" => simp(r, rule),
         _ if rule.starts_with("np-level-leq-") => leq(r, &rule["np-level-leq-".len()..]),
         "np-level-leqtop" => leq_top(r),
+        "np-level-bc-first-stop" | "np-level-bc-second" => by_cases(r, rule),
         "np-level-eq-id" | "np-level-eq-simp" | "np-level-eq-leq-t" | "np-level-eq-leq-f" => {
             eq(r, rule)
         }
@@ -575,7 +576,7 @@ fn leq(r: &mut Rule<'_>, case: &str) {
             c(2)
         }
         // `… else imaxRules fuel l r diff` and `| _, _ => imaxRules fuel l r diff`.
-        _ => imax_rules(r, case, &l, &rr, &d, &call),
+        _ => imax_rules(r, case, &l, &rr, &d, fuel.clone(), &call),
     };
     r.give_fact(cl_leq(f, l, rr, d, res));
 }
@@ -588,6 +589,7 @@ fn imax_rules(
     l: &E,
     rr: &E,
     d: &E,
+    fuel: E,
     call: &dyn Fn(&E, &E, E, E) -> super::contract::Fact<5>,
 ) -> E {
     let left = shape(r, l.clone());
@@ -620,13 +622,44 @@ fn imax_rules(
     r.need_fact_when(cl_neq(a.clone(), x.clone()), w1);
     r.need_fact_when(cl_neq(b.clone(), y.clone()), w2);
     r.s.lt(&w3, d.clone(), c(BIAS));
-    let [_, left_imax, left_max] = left.right.clone();
+    let [left_param, left_imax, left_max] = left.right.clone();
     let [right_param, right_imax, right_max] = right.right.clone();
     let left_any = left.right.iter().fold(c(0), |sum, bit| sum + bit.clone());
     let right_any = right.right.iter().fold(c(0), |sum, bit| sum + bit.clone());
     match case {
         // `| .imax a (.imax x y), _ => leqCore fuel (.max (.imax a y) (.imax x y)) r diff`
         // (not the second case: `r` is no `imax _ (.param p)`).
+        // `| .imax _ (.param p), _ => byCases fuel p l r diff`.
+        "ir-pl" => {
+            let res = r.n("res");
+            r.eq(left_param, c(1));
+            let p = level(&mut r.s, &r.g, b).fields[0].clone();
+            r.need_fact(cl_by_cases(
+                fuel.clone(),
+                p,
+                l.clone(),
+                rr.clone(),
+                d.clone(),
+                res.clone(),
+            ));
+            res
+        }
+        // `| _, .imax _ (.param p) => byCases fuel p l r diff` (not the first case).
+        "ir-pr" => {
+            let res = r.n("res");
+            r.eq(left_param, c(0));
+            r.eq(right_param, c(1));
+            let p = level(&mut r.s, &r.g, y).fields[0].clone();
+            r.need_fact(cl_by_cases(
+                fuel.clone(),
+                p,
+                l.clone(),
+                rr.clone(),
+                d.clone(),
+                res.clone(),
+            ));
+            res
+        }
         "ir-ii" => {
             let (res, l2) = (r.n("res"), r.n("l2"));
             r.eq(left_imax, c(1));
@@ -838,4 +871,35 @@ fn lvl_eq(r: &mut Rule<'_>, rule: &str) {
         }
     }
     r.give_fact(np_lvl_eq(a, b));
+}
+
+/// `ClByCases(f, p, l, r, diff, res)`: `byCases f p l r diff` (`Kernel/Level.lean:128–135`), whose
+/// two calls run at the same fuel `f`.
+fn by_cases(r: &mut Rule<'_>, rule: &str) {
+    let [f, p, l, rr, d, res] = ["f", "p", "l", "r", "diff", "res"].map(|key| r.n(key));
+    // `let l0 := simplify (subst [p] [.zero] l)`, `let r0 := simplify (subst [p] [.zero] r)`.
+    let [z, l0, r0, ls0, rs0] = ["z", "l0", "r0", "ls0", "rs0"].map(|key| r.n(key));
+    r.lev(z.clone(), ZERO, &[]);
+    r.need_fact(np_lsubst1(l.clone(), p.clone(), z.clone(), l0.clone()));
+    r.need_fact(np_lsubst1(rr.clone(), p.clone(), z, r0.clone()));
+    r.need_fact(cl_simp(l0, ls0.clone()));
+    r.need_fact(cl_simp(r0, rs0.clone()));
+    if rule == "np-level-bc-first-stop" {
+        // `if ← leqCore fuel l0 r0 diff then … else pure false`: `none` or `some false` is the
+        // result.
+        r.s.boolean(r.g.clone(), res.clone());
+        r.need_fact(cl_leq(f.clone(), ls0, rs0, d.clone(), res.clone()));
+    } else {
+        // `then let ls := simplify (subst [p] [.succ (.param p)] l); …; leqCore fuel ls rs diff`.
+        let [sp, l1, r1, ls1, rs1] = ["sp", "l1", "r1", "ls1", "rs1"].map(|key| r.n(key));
+        r.need_fact(cl_leq(f.clone(), ls0, rs0, d.clone(), c(2)));
+        let [q, _] = r.lev(sp.clone(), SUCC, &[]).fields;
+        r.lev(q, PARAM, std::slice::from_ref(&p));
+        r.need_fact(np_lsubst1(l.clone(), p.clone(), sp.clone(), l1.clone()));
+        r.need_fact(np_lsubst1(rr.clone(), p.clone(), sp, r1.clone()));
+        r.need_fact(cl_simp(l1, ls1.clone()));
+        r.need_fact(cl_simp(r1, rs1.clone()));
+        r.need_fact(cl_leq(f.clone(), ls1, rs1, d.clone(), res.clone()));
+    }
+    r.give_fact(cl_by_cases(f, p, l, rr, d, res));
 }

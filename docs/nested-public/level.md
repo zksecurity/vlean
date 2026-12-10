@@ -60,11 +60,15 @@ that the two agree.
 | `np-level-leq-zmax-f` | L: `l, r`; N: `diff, f, res` | `ClLeq(f,l,r,diff)=res` | — |
 | `np-level-leq-zmax-n` | L: `l, r`; N: `diff, f` | `ClLeq(f,l,r,diff)=0` | — |
 | `np-level-leq-imaxeq` | L: `l, r`; N: `diff, f` | `ClLeq(f,l,r,diff)=2` | — |
+| `np-level-leq-ir-pl` | L: `l, r`; N: `diff, f, res, w` | `ClLeq(f,l,r,diff)=res` | — |
+| `np-level-leq-ir-pr` | L: `l, r`; N: `diff, f, res, w` | `ClLeq(f,l,r,diff)=res` | — |
 | `np-level-leq-ir-ii` | L: `l, l2, r`; N: `diff, f, res, w` | `ClLeq(f,l,r,diff)=res` | — |
 | `np-level-leq-ir-im` | L: `l, m, ms, r`; N: `diff, f, res, w` | `ClLeq(f,l,r,diff)=res` | — |
 | `np-level-leq-ir-rii` | L: `l, r, r2`; N: `diff, f, res, w` | `ClLeq(f,l,r,diff)=res` | — |
 | `np-level-leq-ir-rim` | L: `l, m, ms, r`; N: `diff, f, res, w` | `ClLeq(f,l,r,diff)=res` | — |
 | `np-level-leq-ir-none` | L: `l, r`; N: `diff, f, w` | `ClLeq(f,l,r,diff)=0` | — |
+| `np-level-bc-first-stop` | L: `l, l0, ls0, r, r0, rs0, z`; N: `diff, f, p, res` | `ClByCases(f,p,l,r,diff)=res` | — |
+| `np-level-bc-second` | L: `l, l0, l1, ls0, ls1, r, r0, r1, rs0, rs1, sp, z`; N: `diff, f, p, res` | `ClByCases(f,p,l,r,diff)=res` | — |
 | `np-level-leqtop` | L: `l, ls, r, rs`; N: `res` | `ClLeqTop(l,r)=res` | — |
 | `np-level-eq-id` | L: `l, r` | `ClEq(l,r)=2` | — |
 | `np-level-eq-simp` | L: `l, r, s` | `ClEq(l,r)=2` | — |

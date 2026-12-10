@@ -28,6 +28,8 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         NpFact::ClComb(n("a"), n("b"), n("a"))
     } else if rule.starts_with("np-level-comb-") {
         NpFact::ClComb(n("a"), n("b"), n("out"))
+    } else if rule.starts_with("np-level-bc-") {
+        NpFact::ClByCases(n("f"), n("p"), n("l"), n("r"), n("diff"), n("res"))
     } else if rule == "np-level-leqtop" {
         NpFact::ClLeqTop(n("l"), n("r"), n("res"))
     } else if rule == "np-level-eq-id" || rule == "np-level-eq-simp" {
@@ -408,6 +410,31 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             _ => shape(false),
         };
     }
+    if let Some(case) = rule.strip_prefix("np-level-bc-") {
+        // `byCases` (`Kernel/Level.lean:128–135`): both calls at the row's fuel `f`.
+        let [f, p, l, r, d, res] = ["f", "p", "l", "r", "diff", "res"].map(n);
+        let [z, l0, r0, ls0, rs0] = ["z", "l0", "r0", "ls0", "rs0"].map(n);
+        shape(*level("z")? == LevelNode::Zero)?;
+        s.np(NpFact::NpLSubst1(l, p, z, l0))?;
+        s.np(NpFact::NpLSubst1(r, p, z, r0))?;
+        s.np(NpFact::ClSimp(l0, ls0))?;
+        s.np(NpFact::ClSimp(r0, rs0))?;
+        if case == "first-stop" {
+            shape(res <= 1)?;
+            return s.np(NpFact::ClLeq(f, ls0, rs0, d, res));
+        }
+        let [sp, l1, r1, ls1, rs1] = ["sp", "l1", "r1", "ls1", "rs1"].map(n);
+        s.np(NpFact::ClLeq(f, ls0, rs0, d, 2))?;
+        let LevelNode::Succ { level: q } = *level("sp")? else {
+            return shape(false);
+        };
+        shape(stores.levels.get(q)?.node == LevelNode::Param { index: p })?;
+        s.np(NpFact::NpLSubst1(l, p, sp, l1))?;
+        s.np(NpFact::NpLSubst1(r, p, sp, r1))?;
+        s.np(NpFact::ClSimp(l1, ls1))?;
+        s.np(NpFact::ClSimp(r1, rs1))?;
+        return s.np(NpFact::ClLeq(f, ls1, rs1, d, res));
+    }
     if rule == "np-level-leqtop" {
         // `leq l r = leqCore defaultFuel (simplify l) (simplify r) 0` (`Kernel/Level.lean:146`).
         let (ls, rs) = (n("ls"), n("rs"));
@@ -623,6 +650,27 @@ fn leq(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> R
                 shape(*node(right)? == LevelNode::Imax { left: t, right: u })
             };
             match case {
+                // `| .imax _ (.param p), _ => byCases fuel p l r diff`, and the same on the right
+                // when the first case does not apply.
+                "ir-pl" | "ir-pr" => {
+                    let param = |side: &Option<(u64, u64, &vlean_cert::Level)>| match side {
+                        Some((_, _, child)) => match child.node {
+                            LevelNode::Param { index } => Some(index),
+                            _ => None,
+                        },
+                        None => None,
+                    };
+                    let p = if case == "ir-pl" {
+                        param(&lr)
+                    } else {
+                        guard(param(&lr).is_none())?;
+                        param(&rr)
+                    };
+                    let Some(p) = p else {
+                        return shape(false);
+                    };
+                    s.np(NpFact::ClByCases(f - 1, p, lid, rid, d, n("res")))
+                }
                 "ir-ii" | "ir-im" => {
                     let Some((a, _, child)) = lr else {
                         return shape(false);
