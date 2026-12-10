@@ -47,3 +47,5 @@ that the two agree.
 | `np-shift-abs1-pi` | E: `b, b_prime, e, out, t, t_prime`; N: `i, k` | `NpAbs1(e,i,k)=out` | — |
 | `np-shift-abs1-let` | E: `b, b_prime, e, out, t, t_prime, x, x_prime`; N: `i, k` | `NpAbs1(e,i,k)=out` | — |
 | `np-shift-abs1-proj` | E: `e, out, t, t_prime`; N: `i, k` | `NpAbs1(e,i,k)=out` | — |
+| `np-shift-abspre-zero` | E: `e`; N: `c` | `NpAbsPre(0,c,e)=e` | — |
+| `np-shift-abspre-step` | E: `e, e_prime, out`; N: `c, n` | `NpAbsPre(n,c,e)=out` | — |

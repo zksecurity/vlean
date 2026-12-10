@@ -592,6 +592,29 @@
       "ranked": false,
       "conclusion": "NpAbs1(e,i,k)=out",
       "premises": []
+    },
+    {
+      "rule": "np-shift-abspre-zero",
+      "fields": {
+        "c": "natural",
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpAbsPre(0,c,e)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-abspre-step",
+      "fields": {
+        "n": "natural",
+        "c": "natural",
+        "e": "expression",
+        "e_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpAbsPre(n,c,e)=out",
+      "premises": []
     }
   ]
 }

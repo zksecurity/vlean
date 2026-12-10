@@ -53,6 +53,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-abs1-pi",
     "np-shift-abs1-let",
     "np-shift-abs1-proj",
+    "np-shift-abspre-zero",
+    "np-shift-abspre-step",
 ];
 
 /// Add the rows deriving `NpInst1(e, v, d) = out` and return `out`. The rule is chosen by the
@@ -1128,6 +1130,91 @@ fn abs1_agrees_with_conleche() {
         let expected = cl::abstract1(&e, i, k);
         let e = store(&mut rows, &e);
         let out = abs1(&mut rows, e, i, k);
+        assert_eq!(out, store(&mut rows, &expected), "case {case}");
+    }
+    rows.accept(&m);
+}
+
+/// Add the rows deriving `NpAbsPre(n, c, e) = out` and return `out`.
+fn abspre(rows: &mut Rows, n: u64, cursor: u64, e: u64) -> u64 {
+    if n == 0 {
+        rows.row("np-shift-abspre-zero", &[("c", cursor), ("e", e)]);
+        return e;
+    }
+    let e2 = abs1(rows, e, n - 1, cursor);
+    let out = abspre(rows, n - 1, cursor + 1, e2);
+    let fields = [
+        ("n", n),
+        ("c", cursor),
+        ("e", e),
+        ("e_prime", e2),
+        ("out", out),
+    ];
+    rows.row("np-shift-abspre-step", &fields);
+    out
+}
+
+#[test]
+fn abspre_zero() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let e = rows.fvar(0, ty);
+    assert_eq!(abspre(&mut rows, 0, 0, e), e);
+    rows.accept(&m);
+    // Rejected: `abstractPrefix 0` is claimed to change its input; no `zero` row gives that.
+    let e2 = abs1(&mut rows, e, 0, 0);
+    let fields = [("n", 1), ("c", 0), ("e", e), ("e_prime", e2), ("out", e)];
+    rows.row("np-shift-abspre-step", &fields);
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpAbsPre",
+        Expect::Bus(Bus::NpAbsPre),
+        "zero changes its input",
+    );
+}
+
+#[test]
+fn abspre_step() {
+    let m = Mutations::new();
+    // Accepted: closing `fvar 0` and `fvar 1` at cursor 0 gives `bvar 1` and `bvar 0`.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let (x, y) = (rows.fvar(0, ty), rows.fvar(1, ty));
+    let e = rows.app(x, y);
+    let out = abspre(&mut rows, 2, 0, e);
+    let (b1, b0) = (rows.bvar(1), rows.bvar(0));
+    assert_eq!(out, rows.app(b1, b0));
+    rows.accept(&m);
+    // Rejected: the next step is read at the same cursor.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let e = rows.fvar(0, ty);
+    let e2 = abs1(&mut rows, e, 0, 0);
+    let out = abspre(&mut rows, 0, 0, e2);
+    let fields = [("n", 1), ("c", 0), ("e", e), ("e_prime", e2), ("out", out)];
+    rows.row("np-shift-abspre-step", &fields);
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpAbsPre",
+        Expect::Bus(Bus::NpAbsPre),
+        "step without the cursor bump",
+    );
+}
+
+/// On 48 small terms, the circuit derives `NpAbsPre(n, c, e) = out` exactly for con-leche's
+/// `Expr.abstractPrefix n c e`, and both checkers accept the derivations.
+#[test]
+fn abspre_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut seed = 29;
+    for case in 0..48 {
+        let e = term(&mut seed, 3);
+        let (n, cursor) = ((case % 4) as u64, (case / 4 % 2) as u64);
+        let expected = cl::abstract_prefix(n, cursor, &e);
+        let e = store(&mut rows, &e);
+        let out = abspre(&mut rows, n, cursor, e);
         assert_eq!(out, store(&mut rows, &expected), "case {case}");
     }
     rows.accept(&m);

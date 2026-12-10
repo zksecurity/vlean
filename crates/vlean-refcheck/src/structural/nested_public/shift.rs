@@ -38,6 +38,8 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         rule if rule.starts_with("np-shift-abs1-") => {
             NpFact::NpAbs1(n("e"), n("i"), n("k"), n("out"))
         }
+        "np-shift-abspre-zero" => NpFact::NpAbsPre(0, n("c"), n("e"), n("e")),
+        "np-shift-abspre-step" => NpFact::NpAbsPre(n("n"), n("c"), n("e"), n("out")),
         _ => return None,
     })
 }
@@ -59,6 +61,9 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     }
     if let Some(case) = row.rule.strip_prefix("np-shift-abs1-") {
         return abs1(s, row, stores, case);
+    }
+    if let Some(case) = row.rule.strip_prefix("np-shift-abspre-") {
+        return abspre(s, row, stores, case);
     }
     let n = |name| number(&row.fields, name);
     let expr = |name| stores.expressions.get(n(name)).map(|e| &e.node);
@@ -404,5 +409,25 @@ fn abs1(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> 
         _ => r.congruence(s, case, |x, under, y| {
             Ok(NpFact::NpAbs1(x, i, natural(k + under)?, y))
         }),
+    }
+}
+
+/// Check a row of `Expr.abstractPrefix` (con-leche `Kernel/Inductives/RecCheck.lean:431`).
+fn abspre(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> Result<()> {
+    let r = Row { row, stores };
+    match case {
+        "zero" => Ok(()),
+        "step" => {
+            let (n, cursor, e, e2) = (r.n("n"), r.n("c"), r.n("e"), r.n("e_prime"));
+            r.shape(n >= 1)?;
+            s.np(NpFact::NpAbs1(e, n - 1, cursor, e2))?;
+            s.np(NpFact::NpAbsPre(
+                n - 1,
+                natural(cursor + 1)?,
+                e2,
+                r.n("out"),
+            ))
+        }
+        _ => Err(Error(format!("unsupported shift rule {}", row.rule))),
     }
 }

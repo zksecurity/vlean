@@ -2,7 +2,7 @@
 //! bound-variable operations, one rule per case of the function (N2 §1.1).
 
 use super::contract::{
-    np_abs1, np_drop, np_inst1, np_inst_l, np_inst_lift, np_lift, np_take, Fact,
+    np_abs1, np_abs_pre, np_drop, np_inst1, np_inst_l, np_inst_lift, np_lift, np_take, Fact,
 };
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
@@ -83,6 +83,13 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-shift-abs1-pi" => congruence(r, PI, at_depth(r, "i", "k", np_abs1)),
         "np-shift-abs1-let" => congruence(r, LET, at_depth(r, "i", "k", np_abs1)),
         "np-shift-abs1-proj" => congruence(r, PROJ, at_depth(r, "i", "k", np_abs1)),
+        // `Kernel/Inductives/RecCheck.lean` `Expr.abstractPrefix`, `| 0, _, e => e`.
+        "np-shift-abspre-zero" => {
+            let (cursor, e) = (r.n("c"), r.n("e"));
+            r.give_fact(np_abs_pre(c(0), cursor, e.clone(), e));
+        }
+        // `abstractPrefix`, `| k + 1, c, e => abstractPrefix k (c + 1) (e.abstract1 k c)`.
+        "np-shift-abspre-step" => abspre_step(r),
         _ => unreachable!("{rule} has no shift implementation"),
     }
 }
@@ -307,4 +314,14 @@ fn abs1_keep(r: &mut Rule<'_>) {
     let same = r.s.is_zero(&r.g, idx - i.clone());
     r.eq(same, c(0));
     r.give_fact(np_abs1(e.clone(), i, k, e));
+}
+
+/// `abstractPrefix n c e` with `n ≥ 1`: `abstractPrefix (n - 1) (c + 1) (e.abstract1 (n - 1) c)`.
+fn abspre_step(r: &mut Rule<'_>) {
+    let [n, cursor, e, e2, out] = ["n", "c", "e", "e_prime", "out"].map(|key| r.n(key));
+    r.lt(c(0), n.clone());
+    let k = n.clone() - c(1);
+    r.need_fact(np_abs1(e.clone(), k.clone(), cursor.clone(), e2.clone()));
+    r.need_fact(np_abs_pre(k, cursor.clone() + c(1), e2, out.clone()));
+    r.give_fact(np_abs_pre(n, cursor, e, out));
 }
