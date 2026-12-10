@@ -1,17 +1,17 @@
-//! Replay of the unranked `level` rules of the nested public certificate.
+//! Replay of the `level` rules of the nested public certificate (`docs/nested-public/level.md`).
 
 use vlean_cert::RuleInstance;
 
+use super::NpFact;
 use crate::structural::Structural;
 use crate::{Error, Result, Stores};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum Fact {}
-
-pub(super) fn conclusion(_row: &RuleInstance) -> Option<Fact> {
+/// The fact a `level` row concludes.
+pub(super) fn conclusion(_row: &RuleInstance) -> Option<NpFact> {
     None
 }
 
+/// Check an unranked `level` row.
 pub(super) fn validate(_s: &Structural, row: &RuleInstance, _stores: &Stores<'_>) -> Result<()> {
     Err(Error(format!("unsupported level rule {}", row.rule)))
 }

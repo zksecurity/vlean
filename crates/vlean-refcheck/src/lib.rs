@@ -121,6 +121,32 @@ pub fn check(certificate: &Certificate) -> Result<CheckedBatch> {
 
 /// Replay with ranks in `[0, 2^rank_bits)`. Zero is exclusive to imports.
 pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result<CheckedBatch> {
+    replay(certificate, rank_bits, &[])
+}
+
+/// Replay as `check`, with the nested public facts `assumed` given without a row. Each fact is
+/// a contract bus name and its field values in contract order (digests as eight words). For
+/// tests only: it states by hand the facts of rules that are not written yet.
+#[doc(hidden)]
+pub fn check_assuming(
+    certificate: &Certificate,
+    assumed: &[(&str, Vec<u64>)],
+) -> Result<CheckedBatch> {
+    let facts = assumed
+        .iter()
+        .map(|(bus, values)| {
+            structural::NpFact::from_parts(bus, values)
+                .ok_or_else(|| Error(format!("unknown nested public fact {bus}{values:?}")))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    replay(certificate, DEFAULT_RANK_BITS, &facts)
+}
+
+fn replay(
+    certificate: &Certificate,
+    rank_bits: u32,
+    assumed: &[structural::NpFact],
+) -> Result<CheckedBatch> {
     require(
         (1..=DEFAULT_RANK_BITS).contains(&rank_bits),
         "rank width must be between 1 and 28 bits",
@@ -133,6 +159,9 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
     let groups = vlean_cert::inductive::interfaces::groups(certificate, &interface_stores)?;
     let mut hashes = digest::Digests::new(&boundary.addresses, &groups);
     let mut structural = structural::Structural::default();
+    for &fact in assumed {
+        structural.insert(fact.into());
+    }
     let mut ranked = Vec::new();
     let mut unranked = Vec::new();
     let mut blocks = Vec::new();
@@ -185,6 +214,12 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
                     }
                     "adm-direct" | "adm-direct-prop" => blocks.push((rank, index, row)),
                     _ => (),
+                }
+                // A nested public row ranked at `first` also gives an unranked fact.
+                if structural::nested_public_family(&row.rule).is_some() {
+                    if let Some(fact) = structural::conclusion(row) {
+                        structural.insert(fact);
+                    }
                 }
                 ranked.push((rank, index, row));
             } else {

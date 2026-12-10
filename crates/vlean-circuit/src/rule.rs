@@ -11,7 +11,7 @@ mod family;
 mod guard;
 mod inductive;
 mod natural;
-mod nested_public;
+pub mod nested_public;
 mod order;
 mod power;
 mod product;

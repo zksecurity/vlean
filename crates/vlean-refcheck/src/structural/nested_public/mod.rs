@@ -1,11 +1,14 @@
-//! Replay of the unranked rules of the nested public certificate, one file per family
-//! (`docs/nested-public/<family>.json`). A family's facts are its own `Fact` enum; they reach the
-//! shared structural fact set through `structural::Fact::NestedPublic`.
+//! Replay of the nested public certificate, one file per family (`docs/nested-public/<family>.json`).
+//! Every family concludes facts of the one contract enum [`NpFact`] (`contract.rs`, generated
+//! with the circuit's bus contract), which reaches the shared structural fact set through
+//! `structural::Fact::NestedPublic`. A rule ranked at `first` (N2 §0, R@first) concludes an
+//! unranked fact too: `conclusion` is read for every row of the family, ranked or not.
 
 mod apart;
 mod apps;
 mod classes;
 mod compare;
+pub(crate) mod contract;
 mod generator;
 mod header;
 mod infer;
@@ -21,6 +24,7 @@ mod tele;
 mod view;
 mod walk;
 
+pub(crate) use contract::NpFact;
 use vlean_cert::RuleInstance;
 
 use super::Structural;
@@ -36,80 +40,33 @@ pub(crate) fn family(rule: &str) -> Option<&'static str> {
         .and_then(|schema| schema.family)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum Fact {
-    Shift(shift::Fact),
-    Apps(apps::Fact),
-    Occur(occur::Fact),
-    Tele(tele::Fact),
-    Level(level::Fact),
-    Header(header::Fact),
-    View(view::Fact),
-    Infer(infer::Fact),
-    Compare(compare::Fact),
-    Walk(walk::Fact),
-    Classes(classes::Fact),
-    Generator(generator::Fact),
-    Select(select::Fact),
-    Apart(apart::Fact),
-    Recursor(recursor::Fact),
-    Iota(iota::Fact),
-    Tables(tables::Fact),
-    Seal(seal::Fact),
+impl From<NpFact> for super::Fact {
+    fn from(fact: NpFact) -> Self {
+        super::Fact::NestedPublic(fact)
+    }
 }
 
-macro_rules! lift_facts {
-    ($($variant:ident: $family:ident,)*) => {
-        $(impl From<$family::Fact> for super::Fact {
-            fn from(fact: $family::Fact) -> Self {
-                super::Fact::NestedPublic(Fact::$variant(fact))
-            }
-        })*
-    };
-}
-
-lift_facts! {
-    Shift: shift,
-    Apps: apps,
-    Occur: occur,
-    Tele: tele,
-    Level: level,
-    Header: header,
-    View: view,
-    Infer: infer,
-    Compare: compare,
-    Walk: walk,
-    Classes: classes,
-    Generator: generator,
-    Select: select,
-    Apart: apart,
-    Recursor: recursor,
-    Iota: iota,
-    Tables: tables,
-    Seal: seal,
-}
-
-/// The fact an unranked `family` row concludes.
-pub(crate) fn conclusion(family: &str, row: &RuleInstance) -> Option<Fact> {
+/// The unranked fact a `family` row concludes, ranked or not.
+pub(crate) fn conclusion(family: &str, row: &RuleInstance) -> Option<NpFact> {
     match family {
-        "shift" => shift::conclusion(row).map(Fact::Shift),
-        "apps" => apps::conclusion(row).map(Fact::Apps),
-        "occur" => occur::conclusion(row).map(Fact::Occur),
-        "tele" => tele::conclusion(row).map(Fact::Tele),
-        "level" => level::conclusion(row).map(Fact::Level),
-        "header" => header::conclusion(row).map(Fact::Header),
-        "view" => view::conclusion(row).map(Fact::View),
-        "infer" => infer::conclusion(row).map(Fact::Infer),
-        "compare" => compare::conclusion(row).map(Fact::Compare),
-        "walk" => walk::conclusion(row).map(Fact::Walk),
-        "classes" => classes::conclusion(row).map(Fact::Classes),
-        "generator" => generator::conclusion(row).map(Fact::Generator),
-        "select" => select::conclusion(row).map(Fact::Select),
-        "apart" => apart::conclusion(row).map(Fact::Apart),
-        "recursor" => recursor::conclusion(row).map(Fact::Recursor),
-        "iota" => iota::conclusion(row).map(Fact::Iota),
-        "tables" => tables::conclusion(row).map(Fact::Tables),
-        "seal" => seal::conclusion(row).map(Fact::Seal),
+        "shift" => shift::conclusion(row),
+        "apps" => apps::conclusion(row),
+        "occur" => occur::conclusion(row),
+        "tele" => tele::conclusion(row),
+        "level" => level::conclusion(row),
+        "header" => header::conclusion(row),
+        "view" => view::conclusion(row),
+        "infer" => infer::conclusion(row),
+        "compare" => compare::conclusion(row),
+        "walk" => walk::conclusion(row),
+        "classes" => classes::conclusion(row),
+        "generator" => generator::conclusion(row),
+        "select" => select::conclusion(row),
+        "apart" => apart::conclusion(row),
+        "recursor" => recursor::conclusion(row),
+        "iota" => iota::conclusion(row),
+        "tables" => tables::conclusion(row),
+        "seal" => seal::conclusion(row),
         _ => None,
     }
 }
@@ -143,5 +100,10 @@ impl Structural {
             "seal" => seal::validate(self, row, stores),
             _ => unreachable!("unknown nested public family {family}"),
         }
+    }
+
+    /// Read the nested public premise `fact`.
+    pub(crate) fn np(&self, fact: NpFact) -> Result<()> {
+        self.premise(fact.into())
     }
 }

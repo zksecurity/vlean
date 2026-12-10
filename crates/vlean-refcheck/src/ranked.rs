@@ -55,7 +55,6 @@ pub(crate) enum Fact {
     Stuck(Id, u64),
     NatSafe(Id, Id),
     Normal(Id, u64),
-    NestedPublic(nested_public::Fact),
 }
 
 #[derive(Default)]
@@ -222,7 +221,10 @@ impl Facts {
         };
         let name = row.rule.as_str();
         let conclusion = if let Some(family) = crate::structural::nested_public_family(name) {
-            replay.nested_public(family)?
+            match replay.nested_public(family)? {
+                Some(fact) => fact,
+                None => return Ok(()),
+            }
         } else if name.starts_with("lvleqa-") {
             replay.levels()?
         } else if let Some(form) = name.strip_prefix("geq-") {

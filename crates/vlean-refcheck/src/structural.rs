@@ -7,6 +7,7 @@ mod shift;
 mod simplify;
 pub(crate) use family::target_key;
 pub(crate) use nested_public::family as nested_public_family;
+pub(crate) use nested_public::NpFact;
 
 use rustc_hash::FxHashSet;
 use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance};
@@ -72,7 +73,7 @@ pub(crate) enum Fact {
     Pos(Id),
     /// `whnf_core` leaves `e` unchanged by its head and `reduce_nat(e)` reads no argument.
     Shape(Id),
-    NestedPublic(nested_public::Fact),
+    NestedPublic(nested_public::NpFact),
 }
 
 #[derive(Default)]

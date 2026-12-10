@@ -1,12 +1,10 @@
 //! Replay of the ranked `select` rules of the nested public certificate.
 
-use crate::ranked::{Fact as RankedFact, Replay};
+use crate::ranked::{Fact, Replay};
 use crate::{Error, Result};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum Fact {}
-
-pub(super) fn replay(r: &Replay<'_, '_>) -> Result<RankedFact> {
+/// Check a ranked `select` row; return the ranked fact it concludes, if any.
+pub(super) fn replay(r: &Replay<'_, '_>) -> Result<Option<Fact>> {
     Err(Error(format!(
         "unsupported ranked select rule {}",
         r.row.rule

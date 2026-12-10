@@ -7,6 +7,7 @@ mod apart;
 mod apps;
 mod classes;
 mod compare;
+pub mod contract;
 mod generator;
 mod header;
 mod infer;
@@ -22,8 +23,12 @@ mod tele;
 mod view;
 mod walk;
 
+use self::contract::Fact;
 use super::Rule;
+use crate::air::E;
 
+// The fact helpers are used as the families' rules arrive.
+#[allow(dead_code)]
 impl Rule<'_> {
     /// Constrain the row of the `family` rule `rule`. The common columns (store records of the
     /// typed fields, the range check of naturals and of the rank) are already in place.
@@ -49,5 +54,30 @@ impl Rule<'_> {
             "seal" => seal::build(self, rule),
             _ => unreachable!("unknown nested public family {family}"),
         }
+    }
+
+    /// Look up `fact` on a valid row (an unranked premise).
+    pub(super) fn need_fact<const N: usize>(&mut self, fact: Fact<N>) {
+        self.need(fact.0, fact.1);
+    }
+
+    /// Look up `fact` where `gate` is 1 (a premise of one case of the row).
+    pub(super) fn need_fact_when<const N: usize>(&mut self, fact: Fact<N>, gate: E) {
+        self.s.lookup(fact.0, fact.1, gate);
+    }
+
+    /// Provide `fact` on a valid row, for any number of readers.
+    pub(super) fn give_fact<const N: usize>(&mut self, fact: Fact<N>) {
+        self.give(fact.0, fact.1);
+    }
+
+    /// Provide `fact` for exactly one reader (a counted chain, N1 A3).
+    pub(super) fn give_fact_once<const N: usize>(&mut self, fact: Fact<N>) {
+        self.s.provide_once(fact.0, fact.1, self.g.clone());
+    }
+
+    /// Read `fact` as ranked premise `index` (rank below the row's rank; R@first rows).
+    pub(super) fn premise_fact<const N: usize>(&mut self, index: usize, fact: Fact<N>) -> E {
+        self.premise(index, fact.0, fact.1)
     }
 }
