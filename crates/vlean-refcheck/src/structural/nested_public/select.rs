@@ -329,8 +329,10 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         }
         "pairsno-len" => {
             let (la, lb, j) = (len(n("as"))?, len(n("bs"))?, n("j"));
-            shape(j <= la && j <= lb)?;
-            require(la != lb, &format!("{rule}: equal lengths"))
+            require(
+                la.saturating_sub(j) != lb.saturating_sub(j),
+                &format!("{rule}: equal lengths"),
+            )
         }
         "pairsno-at" => {
             let [as_, bs, j, i, a, b] = ["as", "bs", "j", "i", "a", "b"].map(n);

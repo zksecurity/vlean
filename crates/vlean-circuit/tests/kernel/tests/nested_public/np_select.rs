@@ -255,6 +255,11 @@ fn keys_and_pairs() {
         "np-select-pairsno-len",
         &[("as", one), ("bs", x.nil), ("j", 0)],
     );
+    // and `[p0]` against `[p0, Nat.zero]` from 1, past the end of the first.
+    t.krow(
+        "np-select-pairsno-len",
+        &[("as", one), ("bs", xs), ("j", 1)],
+    );
     let other = t.rows.exprs(&[x.nat]);
     let (a, b) = (t.get(&[x.p0], 0), t.get(&[x.nat], 0));
     let fields = [
@@ -335,6 +340,27 @@ fn keys_and_pairs() {
         Expect::Bus(Bus::NpAliasNo),
         "one orientation",
     );
+    // `pairno-neq` without the structural disequality.
+    let (mut t, x, hdr) = fresh();
+    t.skip.push(Bus::NpNeq);
+    pair_no_neq(&mut t, &hdr, x.p0, x.nat);
+    t.rows.reject(
+        &m,
+        &missing("NpNeq"),
+        Expect::Bus(Bus::NpNeq),
+        "neq unstated",
+    );
+    // `pairsno-len` past both ends, where both drops are empty.
+    let (mut t, x, _) = fresh();
+    let two = t.rows.exprs(&[x.p0, x.nat]);
+    let one = t.rows.exprs(&[x.p0]);
+    t.krow(
+        "np-select-pairsno-len",
+        &[("as", two), ("bs", one), ("j", 2)],
+    );
+    let air = air_of(&m, "np-select-pairsno-len");
+    t.rows
+        .reject(&m, "equal lengths", Expect::Air(air), "len past the ends");
     // `pairs-cons` without the pair, `pairs-nil` before the end.
     let (mut t, x, _) = fresh();
     pairs(&mut t, &[x.p0], &[x.nat]);
@@ -577,6 +603,96 @@ fn aliases() {
     let air = air_of(&m, "np-select-aliasno-arity");
     t.rows
         .reject(&m, "named check holds", Expect::Air(air), "arity zero");
+    // `arity` on the type branch, whose type is a sort.
+    let mut t = Apart::new();
+    let x = terms(&mut t);
+    let (b, f, nz, nat) = (t.block, t.first, t.nat_zero, t.nat);
+    t.assume(Bus::NpViewInd, &[b, f, 1, nat, 0, x.s0, 0, 0, x.nil, x.nil]);
+    let fields = [
+        ("n", nz),
+        ("c", nat),
+        ("side", 1),
+        ("w", 1),
+        ("lvl", 1),
+        ("arity", 0),
+        ("ty", x.s0),
+        ("value", x.nat),
+        ("nparams", 0),
+        ("n_idx", 0),
+        ("all", x.nil),
+        ("ctors", x.nil),
+    ];
+    t.krow("np-select-aliasno-arity", &fields);
+    let air = air_of(&m, "np-select-aliasno-arity");
+    t.rows.reject(
+        &m,
+        "named check holds",
+        Expect::Air(air),
+        "arity type is a sort",
+    );
+    // `alias` with `N = C`, a non-zero arity, a different sort, no inductive view, a view at
+    // level 3.
+    let alias_case = |edit: &dyn Fn(&mut Apart, &Terms, &mut Fields)| {
+        let mut t = Apart::new();
+        let x = terms(&mut t);
+        let z = t.rows.zero();
+        let mut views = alias_views(&mut t, &x, x.nat, x.s0);
+        views.push(("s", z));
+        edit(&mut t, &x, &mut views);
+        t.krow("np-select-alias", &views);
+        t
+    };
+    let set = |views: &mut Fields, name: &str, value: u64| {
+        views.iter_mut().find(|(n, _)| *n == name).unwrap().1 = value;
+    };
+    let air = air_of(&m, "np-select-alias");
+    let t = alias_case(&|t, x, views| {
+        let (b, f, nat) = (t.block, t.first, t.nat);
+        t.assume(Bus::NpViewDefn, &[b, f, 2, nat, 0, x.s0, x.nat]);
+        set(views, "n", nat);
+    });
+    t.rows
+        .reject(&m, "names are equal", Expect::Air(air), "alias N = C");
+    let t = alias_case(&|t, x, views| {
+        let (b, f, nz) = (t.block, t.first, t.nat_zero);
+        t.assume(Bus::NpViewDefn, &[b, f, 2, nz, 1, x.s0, x.nat]);
+        set(views, "n_arity", 1);
+    });
+    t.rows
+        .reject(&m, "shape mismatch", Expect::Air(air), "alias arity 1");
+    let t = alias_case(&|t, x, views| {
+        let (b, f, nat) = (t.block, t.first, t.nat);
+        let one = t.rows.zero();
+        let one = t.rows.succ(one);
+        let s1 = t.rows.sort(one);
+        t.assume(Bus::NpViewInd, &[b, f, 1, nat, 0, s1, 0, 0, x.nil, x.nil]);
+        set(views, "c_ty", s1);
+    });
+    t.rows
+        .reject(&m, "shape mismatch", Expect::Air(air), "alias sorts differ");
+    let mut t = Apart::new();
+    t.skip.push(Bus::NpViewInd);
+    let x = terms(&mut t);
+    let z = t.rows.zero();
+    let views = alias_views(&mut t, &x, x.nat, x.s0);
+    t.krow("np-select-alias", &with(&views, &[("s", z)]));
+    t.rows.reject(
+        &m,
+        &missing("NpViewInd"),
+        Expect::Bus(Bus::NpViewInd),
+        "alias no ind",
+    );
+    let t = alias_case(&|t, x, views| {
+        let (b, f, nz) = (t.block, t.first, t.nat_zero);
+        t.assume(Bus::NpViewDefn, &[b, f, 3, nz, 0, x.s0, x.nat]);
+        set(views, "n_lvl", 3);
+    });
+    t.rows.reject(
+        &m,
+        "view above C2",
+        Expect::Bus(Bus::Range12),
+        "alias view 3",
+    );
     // `sort` without the structural disequality.
     let mut t = Apart::new();
     let x = terms(&mut t);
@@ -669,8 +785,15 @@ fn rows() {
         Expect::Bus(Bus::NpRowCls),
         "row past the classes",
     );
-    // `rowcls-match` without the row reference; `rowcls-apart` without the apartness.
-    for (bus, name) in [(Bus::NpRowRef, "NpRowRef"), (Bus::NpKeyApart, "NpKeyApart")] {
+    // `rowcls-match` without the key match, row reference or row match; `rowcls-apart` without
+    // the key mismatch or the apartness.
+    for (bus, name) in [
+        (Bus::NpKeyMatch, "NpKeyMatch"),
+        (Bus::NpRowRef, "NpRowRef"),
+        (Bus::NpRowMatch, "NpRowMatch"),
+        (Bus::NpKeyMatchNo, "NpKeyMatchNo"),
+        (Bus::NpKeyApart, "NpKeyApart"),
+    ] {
         let mut t = Apart::new();
         t.skip.push(bus);
         let x = terms(&mut t);
@@ -1046,6 +1169,9 @@ fn leaves_and_references() {
         (Bus::NpOcc, "NpOcc"),
         (Bus::NpKeyMatch, "NpKeyMatch"),
         (Bus::NpStrip, "NpStrip"),
+        (Bus::NpTeleRel, "NpTeleRel"),
+        (Bus::NpOpen, "NpOpen"),
+        (Bus::NpErase, "NpErase"),
     ] {
         let mut t = Apart::new();
         t.skip.push(bus);

@@ -297,15 +297,16 @@ fn pairs_cons(r: &mut Rule<'_>) {
     r.give_fact(np_pairs(&k, as_, bs, j));
 }
 
-/// `¬PairsLit` over `drop j`: `(as.drop j).length ≠ (bs.drop j).length`, with `j ≤ |as|`, `j ≤
-/// |bs|`.
+/// `¬PairsLit` over `drop j`: `(as.drop j).length ≠ (bs.drop j).length`, with `(xs.drop
+/// j).length = max(|xs|, j) − j`, so the lengths differ iff `max(|as|, j) ≠ max(|bs|, j)`.
 fn pairsno_len(r: &mut Rule<'_>) {
     let k = key(r);
     let [as_, bs, j] = ["as", "bs", "j"].map(|key| r.n(key));
     let (la, lb) = (len(r, as_.clone()), len(r, bs.clone()));
-    r.le(j.clone(), la.clone());
-    r.le(j.clone(), lb.clone());
-    differ(r, la, lb);
+    let g = r.g.clone();
+    let da = r.s.maximum(&g, la, j.clone());
+    let db = r.s.maximum(&g, lb, j.clone());
+    differ(r, da, db);
     r.give_fact(np_pairs_no(&k, as_, bs, j));
 }
 
@@ -466,6 +467,8 @@ fn aliasno_same(r: &mut Rule<'_>) {
 
 /// `¬AliasPair N C` because `find? N` is no `defnInfo` (`tag = 3`, `alias` fails) or `find? C` is
 /// no `indInfo` (`tag = 0`, `family` fails).
+/// `notind` relies on no admitted source definition having a block member as its value, so a
+/// source `indInfo` absence (`NpViewNot`) is an absence at view C2.
 fn aliasno_not(r: &mut Rule<'_>, side: &str, tag: u32) {
     let k = key(r);
     let (n_, c_) = (r.n("n"), r.n("c"));
@@ -565,6 +568,8 @@ fn aliasno_sort(r: &mut Rule<'_>) {
 /// matched); `tele : teleRelB (specsOf g x) T.eraseFVarTys e.ty.eraseFVarTys = true`; `kinds`:
 /// `openPisAtFvars x.nF e.ty (nP + k) = some (fvs, r)` and `classFieldsOf … ihs 0 fvs = .ok
 /// x.kinds` at `x`'s minor slot; `leaf`. `e.ty` and `x.tyN` are related only by `teleRelB`.
+/// `NpRowRef` omits the `ctor` clause: it is discharged by `rowcls-match`, whose scan hit is
+/// `Ms[c].ctors[at] = e.ctor`, with this row's `NpGenCtor`/`NpClsCtor` slot shared.
 fn rowref(r: &mut Rule<'_>) {
     let k = key(r);
     let [c_, j, ty, a, b, fvs, body] =

@@ -443,6 +443,18 @@ fn head_data_and_heads() {
     let (f0, f1) = (t.rows.fvar(0, s0), t.rows.fvar(1, s0));
     t.heads_at(2, f0, f1);
     t.rows.accept(&m);
+    // Rejected: the type does not end in a sort.
+    let mut t = Apart::new();
+    t.skip.push(Bus::NpEndsSort);
+    let s0 = t.rows.sort_zero();
+    let f0 = t.rows.fvar(0, s0);
+    t.head_data(2, f0);
+    t.rows.reject(
+        &m,
+        &missing("NpEndsSort"),
+        Expect::Bus(Bus::NpEndsSort),
+        "headdata ends",
+    );
     // Rejected: the sort of the type is not separated from zero.
     let mut t = Apart::new();
     t.skip.push(Bus::ClEq);
@@ -508,6 +520,20 @@ fn pair() {
     let n = t.rows.cnst(t.nat, lnil);
     t.pair(3, f0, n);
     t.rows.accept(&m);
+    // Rejected: a side is not typed.
+    let mut t = Apart::new();
+    t.skip.push(Bus::NpInfer);
+    let s0 = t.rows.sort_zero();
+    let f0 = t.rows.fvar(0, s0);
+    let lnil = t.rows.levels(&[]);
+    let n = t.rows.cnst(t.nat, lnil);
+    t.pair(3, f0, n);
+    t.rows.reject(
+        &m,
+        &missing("NpInfer"),
+        Expect::Bus(Bus::NpInfer),
+        "pair untyped",
+    );
     // Rejected: the sides are not structurally different.
     let mut t = Apart::new();
     t.skip.push(Bus::NpNeq);
