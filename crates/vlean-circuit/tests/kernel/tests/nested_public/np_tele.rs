@@ -30,6 +30,10 @@ pub(super) const COVERED: &[&str] = &[
     "np-tele-instpis-step",
     "np-tele-pdw-nil",
     "np-tele-pdw-step",
+    "np-tele-bvarseq-nil",
+    "np-tele-bvarseq-snoc",
+    "np-tele-fvarseq-nil",
+    "np-tele-fvarseq-snoc",
 ];
 
 /// Add the rows deriving `Concat(a, b)` and return the array `a ++ b`.
@@ -1008,5 +1012,220 @@ fn open_instpis_pdw_agree_with_conleche() {
         }
     }
     assert!(some > 100 && none > 100, "{some} some, {none} none");
+    rows.accept(&m);
+}
+
+/// Add the rows deriving `NpBvarSeq(xs, top)` for `xs = [bvar(top-1), …, bvar(top-n)]` and
+/// return `xs`.
+pub(super) fn bvarseq(rows: &mut Rows, top: u64, n: u64) -> u64 {
+    let nil = rows.exprs(&[]);
+    rows.row("np-tele-bvarseq-nil", &[("xs", nil), ("top", top)]);
+    let mut entries = Vec::new();
+    for k in 0..n {
+        let p = rows.exprs(&entries);
+        let x = rows.bvar(top - 1 - k);
+        entries.push(x);
+        let xs = rows.exprs(&entries);
+        rows.row(
+            "np-tele-bvarseq-snoc",
+            &[("xs", xs), ("p", p), ("x", x), ("top", top)],
+        );
+    }
+    rows.exprs(&entries)
+}
+
+/// Add the rows deriving `NpFvarSeq(xs, base)` for `xs = [fvar(base, sort zero), …,
+/// fvar(base+n-1, sort zero)]` and return `xs`.
+pub(super) fn fvarseq(rows: &mut Rows, base: u64, n: u64) -> u64 {
+    let nil = rows.exprs(&[]);
+    rows.row("np-tele-fvarseq-nil", &[("xs", nil), ("base", base)]);
+    let (l, s) = (rows.zero(), rows.sort_zero());
+    let mut entries = Vec::new();
+    for k in 0..n {
+        let p = rows.exprs(&entries);
+        let x = rows.fvar(base + k, s);
+        entries.push(x);
+        let xs = rows.exprs(&entries);
+        let fields = [
+            ("xs", xs),
+            ("p", p),
+            ("x", x),
+            ("base", base),
+            ("s", s),
+            ("l", l),
+        ];
+        rows.row("np-tele-fvarseq-snoc", &fields);
+    }
+    rows.exprs(&entries)
+}
+
+fn seq_nil_control(fvars: bool) {
+    let m = Mutations::new();
+    let (rule, count) = if fvars {
+        ("np-tele-fvarseq-nil", "base")
+    } else {
+        ("np-tele-bvarseq-nil", "top")
+    };
+    let mut rows = Rows::new();
+    let nil = rows.exprs(&[]);
+    let xs = if fvars {
+        fvarseq(&mut rows, 2, 0)
+    } else {
+        bvarseq(&mut rows, 2, 0)
+    };
+    assert_eq!(xs, nil);
+    rows.accept(&m);
+    // Rejected: the `[]` case on a nonempty list.
+    let mut rows = Rows::new();
+    let x = rows.bvar(1);
+    let xs = rows.exprs(&[x]);
+    rows.row(rule, &[("xs", xs), (count, 2)]);
+    rows.reject(&m, EMPTY, Expect::Air(air_of(&m, rule)), "seq nil on [x]");
+}
+
+#[test]
+fn bvarseq_nil() {
+    seq_nil_control(false);
+}
+
+#[test]
+fn fvarseq_nil() {
+    seq_nil_control(true);
+}
+
+#[test]
+fn bvarseq_snoc() {
+    let m = Mutations::new();
+    let rule = "np-tele-bvarseq-snoc";
+    let mut rows = Rows::new();
+    let entries = [rows.bvar(4), rows.bvar(3), rows.bvar(2)];
+    assert_eq!(bvarseq(&mut rows, 5, 3), rows.exprs(&entries));
+    rows.accept(&m);
+    // Rejected: the second entry repeats the first.
+    let mut rows = Rows::new();
+    bvarseq(&mut rows, 5, 2);
+    let x = rows.bvar(4);
+    let xs = rows.exprs(&[x, x]);
+    rows.set(rule, 1, "x", x);
+    rows.set(rule, 1, "xs", xs);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air_of(&m, rule)),
+        "bvar 4 twice",
+    );
+    // Rejected: the prefix's sequence is at another top.
+    let mut rows = Rows::new();
+    bvarseq(&mut rows, 5, 0);
+    let (x, nil) = (rows.bvar(2), rows.exprs(&[]));
+    let xs = rows.exprs(&[x]);
+    rows.row(rule, &[("xs", xs), ("p", nil), ("x", x), ("top", 3)]);
+    let bus = Expect::Bus(Bus::NpBvarSeq);
+    rows.reject(&m, "NestedPublic(NpBvarSeq", bus, "prefix at top 5");
+}
+
+#[test]
+fn fvarseq_snoc() {
+    let m = Mutations::new();
+    let rule = "np-tele-fvarseq-snoc";
+    let mut rows = Rows::new();
+    let s = rows.sort_zero();
+    let entries = [rows.fvar(2, s), rows.fvar(3, s)];
+    assert_eq!(fvarseq(&mut rows, 2, 2), rows.exprs(&entries));
+    rows.accept(&m);
+    let air = air_of(&m, rule);
+    // Rejected: the entry is annotated `Sort 1`.
+    let mut rows = Rows::new();
+    fvarseq(&mut rows, 2, 1);
+    let (one, nil) = (rows_one(&mut rows), rows.exprs(&[]));
+    let s1 = rows.sort(one);
+    let x = rows.fvar(2, s1);
+    let xs = rows.exprs(&[x]);
+    let fields = [
+        ("xs", xs),
+        ("p", nil),
+        ("x", x),
+        ("base", 2),
+        ("s", s1),
+        ("l", one),
+    ];
+    rows.row(rule, &fields);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "fvar annotated Sort 1",
+    );
+    // Rejected: the entries skip an index.
+    let mut rows = Rows::new();
+    fvarseq(&mut rows, 2, 1);
+    let (l, s) = (rows.zero(), rows.sort_zero());
+    let (x, y) = (rows.fvar(2, s), rows.fvar(4, s));
+    let (p, xs) = (rows.exprs(&[x]), rows.exprs(&[x, y]));
+    let fields = [
+        ("xs", xs),
+        ("p", p),
+        ("x", y),
+        ("base", 2),
+        ("s", s),
+        ("l", l),
+    ];
+    rows.row(rule, &fields);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "fvar 4 after fvar 2",
+    );
+    // Rejected: `[fvar 2, fvar 2]` at base 1, whose prefix is a sequence at base 2 only.
+    let mut rows = Rows::new();
+    fvarseq(&mut rows, 2, 1);
+    let (l, s) = (rows.zero(), rows.sort_zero());
+    let x = rows.fvar(2, s);
+    let (p, xs) = (rows.exprs(&[x]), rows.exprs(&[x, x]));
+    let fields = [
+        ("xs", xs),
+        ("p", p),
+        ("x", x),
+        ("base", 1),
+        ("s", s),
+        ("l", l),
+    ];
+    rows.row(rule, &fields);
+    let bus = Expect::Bus(Bus::NpFvarSeq);
+    rows.reject(&m, "NestedPublic(NpFvarSeq", bus, "prefix at base 2");
+}
+
+/// For lengths up to five, `NpFvarSeq(xs, 0)` derives con-leche's `nestPhs` (and the shifted
+/// sequences at bases 1 and 3), `NpBvarSeq(xs, o + nP)` derives `structPsAt o nP`
+/// (`Kernel/Inductives/StructParts.lean:40`, `p_k = bvar (o + nP - 1 - k)`), and both checkers
+/// accept.
+#[test]
+fn seqs_agree_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    for n in 0..=5 {
+        let phs: Vec<_> = vlean_conleche::positivity::nest_phs(n)
+            .iter()
+            .map(|x| store(&mut rows, x))
+            .collect();
+        assert_eq!(fvarseq(&mut rows, 0, n), rows.exprs(&phs), "nestPhs {n}");
+        for base in [1, 3] {
+            let xs: Vec<_> = (0..n)
+                .map(|i| store(&mut rows, &cl::fvar(base + i, cl::sort0())))
+                .collect();
+            assert_eq!(fvarseq(&mut rows, base, n), rows.exprs(&xs), "base {base}");
+        }
+        for o in 0..3 {
+            let ps: Vec<_> = (0..n)
+                .map(|k| store(&mut rows, &cl::bvar(o + n - 1 - k)))
+                .collect();
+            assert_eq!(
+                bvarseq(&mut rows, o + n, n),
+                rows.exprs(&ps),
+                "structPsAt {o} {n}"
+            );
+        }
+    }
     rows.accept(&m);
 }

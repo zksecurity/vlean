@@ -24,3 +24,7 @@ that the two agree.
 | `np-tele-instpis-step` | E: `a, b, b_prime, e, out`; EA: `nil, single, tail, xs` | `NpInstPis(xs,e)=out` | — |
 | `np-tele-pdw-nil` | E: `e`; EA: `ds, xs` | `NpPiDomsWith(xs,e)=(ds,e)` | — |
 | `np-tele-pdw-step` | E: `b, b_prime, d, e, rest, x`; EA: `d_single, ds, nil, single, tail, ws, xs` | `NpPiDomsWith(xs,e)=(ds,rest)` | — |
+| `np-tele-bvarseq-nil` | EA: `xs`; N: `top` | `NpBvarSeq(xs,top)` | — |
+| `np-tele-bvarseq-snoc` | E: `x`; EA: `p, xs`; N: `top` | `NpBvarSeq(xs,top)` | — |
+| `np-tele-fvarseq-nil` | EA: `xs`; N: `base` | `NpFvarSeq(xs,base)` | — |
+| `np-tele-fvarseq-snoc` | E: `s, x`; L: `l`; EA: `p, xs`; N: `base` | `NpFvarSeq(xs,base)` | — |

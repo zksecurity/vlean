@@ -242,6 +242,52 @@
       "ranked": false,
       "conclusion": "NpPiDomsWith(xs,e)=(ds,rest)",
       "premises": []
+    },
+    {
+      "rule": "np-tele-bvarseq-nil",
+      "fields": {
+        "xs": "expression_array",
+        "top": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBvarSeq(xs,top)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-bvarseq-snoc",
+      "fields": {
+        "xs": "expression_array",
+        "p": "expression_array",
+        "x": "expression",
+        "top": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBvarSeq(xs,top)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-fvarseq-nil",
+      "fields": {
+        "xs": "expression_array",
+        "base": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpFvarSeq(xs,base)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-fvarseq-snoc",
+      "fields": {
+        "xs": "expression_array",
+        "p": "expression_array",
+        "x": "expression",
+        "base": "natural",
+        "s": "expression",
+        "l": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpFvarSeq(xs,base)",
+      "premises": []
     }
   ]
 }

@@ -1,6 +1,6 @@
 //! Replay of the `tele` rules of the nested public certificate (`docs/nested-public/tele.md`).
 
-use vlean_cert::{ArrayNode, ExprNode, Id, RuleInstance};
+use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance};
 
 use super::NpFact;
 use crate::structural::{Fact, Structural};
@@ -26,6 +26,8 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-tele-instpis-step" => NpFact::NpInstPis(n("xs"), n("e"), n("out")),
         "np-tele-pdw-nil" => NpFact::NpPiDomsWith(n("xs"), n("e"), n("ds"), n("e")),
         "np-tele-pdw-step" => NpFact::NpPiDomsWith(n("xs"), n("e"), n("ds"), n("rest")),
+        "np-tele-bvarseq-nil" | "np-tele-bvarseq-snoc" => NpFact::NpBvarSeq(n("xs"), n("top")),
+        "np-tele-fvarseq-nil" | "np-tele-fvarseq-snoc" => NpFact::NpFvarSeq(n("xs"), n("base")),
         _ => return None,
     })
 }
@@ -164,6 +166,36 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             s.np(NpFact::NpInst1(b, x, 0, b2))?;
             s.np(NpFact::NpPiDomsWith(tail, b2, ws, rest))?;
             cons(s, stores, [nil_, dsingle, d, ws, ds], rule)
+        }
+        "np-tele-bvarseq-nil" | "np-tele-fvarseq-nil" => nil(stores, n("xs"), rule),
+        "np-tele-bvarseq-snoc" | "np-tele-fvarseq-snoc" => {
+            let [xs, p, x] = ["xs", "p", "x"].map(n);
+            let array = stores.expression_arrays.get(xs)?;
+            shape(
+                array.node
+                    == ArrayNode::Snoc {
+                        prefix: p,
+                        entry: x,
+                    },
+            )?;
+            if rule == "np-tele-bvarseq-snoc" {
+                let top = n("top");
+                shape(array.len <= top)?;
+                shape(
+                    *expr("x")?
+                        == ExprNode::Bvar {
+                            index: top - array.len,
+                        },
+                )?;
+                s.np(NpFact::NpBvarSeq(p, top))
+            } else {
+                let [base, sort, l] = ["base", "s", "l"].map(n);
+                let level = natural(base + array.len - 1)?;
+                shape(*expr("x")? == ExprNode::Fvar { level, ty: sort })?;
+                shape(*expr("s")? == ExprNode::Sort { level: l })?;
+                shape(stores.levels.get(l)?.node == LevelNode::Zero)?;
+                s.np(NpFact::NpFvarSeq(p, base))
+            }
         }
         _ => Err(Error(format!("unsupported tele rule {rule}"))),
     }

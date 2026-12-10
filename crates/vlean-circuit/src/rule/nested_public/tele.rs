@@ -3,8 +3,8 @@
 //! (N2 §1.4). A list `a :: as` is the array `Concat([a], as)` (N2 §0).
 
 use super::contract::{
-    np_drop_l, np_inst1, np_inst_pis, np_open, np_pi_all, np_pi_doms_with, np_strip, np_strip_l,
-    np_take,
+    np_bvar_seq, np_drop_l, np_fvar_seq, np_inst1, np_inst_pis, np_open, np_pi_all,
+    np_pi_doms_with, np_strip, np_strip_l, np_take,
 };
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
@@ -30,6 +30,9 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-tele-instpis-step" => instpis_step(r),
         "np-tele-pdw-nil" => pdw_nil(r),
         "np-tele-pdw-step" => pdw_step(r),
+        "np-tele-bvarseq-nil" | "np-tele-fvarseq-nil" => seq_nil(r, rule),
+        "np-tele-bvarseq-snoc" => bvarseq_snoc(r),
+        "np-tele-fvarseq-snoc" => fvarseq_snoc(r),
         _ => unreachable!("{rule} has no tele implementation"),
     }
 }
@@ -224,4 +227,39 @@ fn pdw_step(r: &mut Rule<'_>) {
     r.need_fact(np_pi_doms_with(tail, b2, ws.clone(), rest.clone()));
     cons(r, nil_, dsingle, d, ws, ds.clone());
     r.give_fact(np_pi_doms_with(xs, e, ds, rest));
+}
+
+/// `NpBvarSeq(xs, top)` and `NpFvarSeq(xs, base)` (N2 §1.4) at `xs = []`.
+fn seq_nil(r: &mut Rule<'_>, rule: &str) {
+    let xs = r.n("xs");
+    nil(r, xs.clone());
+    if rule == "np-tele-bvarseq-nil" {
+        r.give_fact(np_bvar_seq(xs, r.n("top")));
+    } else {
+        r.give_fact(np_fvar_seq(xs, r.n("base")));
+    }
+}
+
+/// `NpBvarSeq(xs, top)`, `xs = [bvar(top-1), …, bvar(top-|xs|)]` (N2 §1.4): the last entry of
+/// `xs = snoc(p, x)` is `bvar(top - |xs|)`, with `|xs| ≤ top`.
+fn bvarseq_snoc(r: &mut Rule<'_>) {
+    let [xs, p, x, top] = ["xs", "p", "x", "top"].map(|key| r.n(key));
+    let len = r.array(false, xs.clone(), p.clone(), x.clone());
+    r.le(len.clone(), top.clone());
+    r.ex(x, BVAR, &[top.clone() - len]);
+    r.need_fact(np_bvar_seq(p, top.clone()));
+    r.give_fact(np_bvar_seq(xs, top));
+}
+
+/// `NpFvarSeq(xs, base)`, `xs = [fvar(base, sort zero), …, fvar(base+|xs|-1, sort zero)]`
+/// (N2 §1.4): the last entry of `xs = snoc(p, x)` is, by record, `fvar(base + |xs| - 1, s)` with
+/// `s = sort l` and `l = zero`.
+fn fvarseq_snoc(r: &mut Rule<'_>) {
+    let [xs, p, x, base, s, l] = ["xs", "p", "x", "base", "s", "l"].map(|key| r.n(key));
+    let len = r.array(false, xs.clone(), p.clone(), x.clone());
+    r.ex(x, FVAR, &[base.clone() + len - c(1), s.clone()]);
+    r.ex(s, SORT, std::slice::from_ref(&l));
+    r.lev(l, ZERO, &[]);
+    r.need_fact(np_fvar_seq(p, base.clone()));
+    r.give_fact(np_fvar_seq(xs, base));
 }
