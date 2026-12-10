@@ -215,15 +215,15 @@ fn replay(
                     "adm-direct" | "adm-direct-prop" => blocks.push((rank, index, row)),
                     _ => (),
                 }
-                // A nested public row ranked at `first` also gives an unranked fact.
+                // A nested public row ranked at `first` also gives unranked facts.
                 if structural::nested_public_family(&row.rule).is_some() {
-                    if let Some(fact) = structural::conclusion(row) {
+                    for fact in structural::conclusions(row)? {
                         structural.insert(fact);
                     }
                 }
                 ranked.push((rank, index, row));
             } else {
-                if let Some(fact) = structural::conclusion(row) {
+                for fact in structural::conclusions(row)? {
                     structural.insert(fact);
                 }
                 unranked.push((index, row));
@@ -272,6 +272,7 @@ fn replay(
             .map_err(|error| rule_error(index, row, error))?;
     }
     facts.finish()?;
+    structural.finish()?;
     let checked = boundary.finish(certificate, &stores, &mut hashes, &facts, judgment_imports)?;
     hashes.check_interfaces(&interface_stores, &stores)?;
     Ok(checked)

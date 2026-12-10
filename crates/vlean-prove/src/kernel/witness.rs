@@ -590,6 +590,26 @@ impl Witness {
         Ok(singletons)
     }
 
+    fn block_spec_prefix(&mut self, fields: [u64; 3], specs: &[[u32; 8]]) -> Result<Digest> {
+        let mut state = hash::hash_tagged(hash::tag::ADDR_BLOCK, &fields, &[])?;
+        let mut prefix = valid();
+        for (key, value) in ["u", "params", "count"].into_iter().zip(fields) {
+            field(&mut prefix, key, value)?;
+        }
+        limbs(&mut prefix, "state", state);
+        self.row("block-spec-prefix", prefix.clone());
+        for (i, words) in specs.iter().enumerate() {
+            let item = digest(*words)?;
+            limbs(&mut prefix, "previous", state);
+            state = hash::compress(&state, &item);
+            field(&mut prefix, "index", i as u64 + 1)?;
+            limbs(&mut prefix, "spec", item);
+            limbs(&mut prefix, "state", state);
+            self.row("block-spec-prefix", prefix.clone());
+        }
+        Ok(state)
+    }
+
     fn rules(
         &mut self,
         cert: &Certificate,
@@ -602,6 +622,15 @@ impl Witness {
         let mut spans = BTreeSet::new();
         for rule in &cert.rules {
             if rule.rule == vlean_cert::inductive::interfaces::CLAIM {
+                continue;
+            }
+            if rule.rule == "block-spec-prefix" {
+                // The `block-spec-prefix` AIR proves the whole prefix chain of these specs.
+                let fields = ["u", "params", "count"].map(|key| read_id(rule, key));
+                let Field::Digests(specs) = &rule.fields["specs"] else {
+                    return Err(eyre!("expected ordered block member specifications"));
+                };
+                let _root = self.block_spec_prefix(fields, specs)?;
                 continue;
             }
             if rule.rule == "admission-span" {
