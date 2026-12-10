@@ -37,3 +37,5 @@ that the two agree.
 | `np-shift-instlift-pi` | E: `b, b_prime, e, out, t, t_prime`; EA: `vs`; N: `d` | `NpInstLift(e,vs,d)=out` | — |
 | `np-shift-instlift-let` | E: `b, b_prime, e, out, t, t_prime, x, x_prime`; EA: `vs`; N: `d` | `NpInstLift(e,vs,d)=out` | — |
 | `np-shift-instlift-proj` | E: `e, out, t, t_prime`; EA: `vs`; N: `d` | `NpInstLift(e,vs,d)=out` | — |
+| `np-shift-drop-zero` | E: `e` | `NpDrop(e,0)=e` | — |
+| `np-shift-drop-step` | E: `e, e_prime, out, z`; N: `n` | `NpDrop(e,n)=out` | — |

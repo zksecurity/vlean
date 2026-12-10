@@ -1,6 +1,6 @@
 //! Replay of the `shift` rules of the nested public certificate (`docs/nested-public/shift.md`).
 
-use vlean_cert::{ExprNode, Id, RuleInstance};
+use vlean_cert::{ExprNode, Id, LevelNode, RuleInstance};
 
 use super::NpFact;
 use crate::structural::{Fact, Structural};
@@ -30,6 +30,8 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         rule if rule.starts_with("np-shift-instlift-") => {
             NpFact::NpInstLift(n("e"), n("vs"), n("d"), n("out"))
         }
+        "np-shift-drop-zero" => NpFact::NpDrop(n("e"), 0, n("e")),
+        "np-shift-drop-step" => NpFact::NpDrop(n("e"), n("n"), n("out")),
         _ => return None,
     })
 }
@@ -45,6 +47,9 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     }
     if let Some(case) = row.rule.strip_prefix("np-shift-instlift-") {
         return instlift(s, row, stores, case);
+    }
+    if let Some(case) = row.rule.strip_prefix("np-shift-drop-") {
+        return drop(s, row, stores, case);
     }
     let n = |name| number(&row.fields, name);
     let expr = |name| stores.expressions.get(n(name)).map(|e| &e.node);
@@ -345,5 +350,23 @@ fn instlift(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str)
         _ => r.congruence(s, case, |x, under, y| {
             Ok(NpFact::NpInstLift(x, vs, natural(d + under)?, y))
         }),
+    }
+}
+
+/// Check a row of `Expr.dropVars` (con-leche `Kernel/ExprOps.lean:1161`).
+fn drop(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> Result<()> {
+    let r = Row { row, stores };
+    match case {
+        "zero" => Ok(()),
+        "step" => {
+            let (e, n, z, e2) = (r.n("e"), r.n("n"), r.n("z"), r.n("e_prime"));
+            let ExprNode::Sort { level } = *r.expr("z")? else {
+                return r.shape(false);
+            };
+            r.shape(n >= 1 && stores.levels.get(level)?.node == LevelNode::Zero)?;
+            s.np(NpFact::NpInst1(e, z, 0, e2))?;
+            s.np(NpFact::NpDrop(e2, n - 1, r.n("out")))
+        }
+        _ => Err(Error(format!("unsupported shift rule {}", row.rule))),
     }
 }

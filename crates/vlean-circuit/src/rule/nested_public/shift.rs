@@ -1,7 +1,7 @@
 //! The `shift` rules of the nested public certificate (`docs/nested-public/shift.md`): con-leche's
 //! bound-variable operations, one rule per case of the function (N2 §1.1).
 
-use super::contract::{np_inst1, np_inst_l, np_inst_lift, np_lift, np_take, Fact};
+use super::contract::{np_drop, np_inst1, np_inst_l, np_inst_lift, np_lift, np_take, Fact};
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
@@ -59,6 +59,13 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-shift-instlift-pi" => congruence(r, PI, at_depth(r, "vs", "d", np_inst_lift)),
         "np-shift-instlift-let" => congruence(r, LET, at_depth(r, "vs", "d", np_inst_lift)),
         "np-shift-instlift-proj" => congruence(r, PROJ, at_depth(r, "vs", "d", np_inst_lift)),
+        // `Kernel/ExprOps.lean` `dropVars`, `| 0, e => e`.
+        "np-shift-drop-zero" => {
+            let e = r.n("e");
+            r.give_fact(np_drop(e.clone(), c(0), e));
+        }
+        // `dropVars`, `| n + 1, e => dropVars n (e.instantiate1 (.sort .zero))`.
+        "np-shift-drop-step" => drop_step(r),
         _ => unreachable!("{rule} has no shift implementation"),
     }
 }
@@ -247,4 +254,15 @@ fn instlift_hit(r: &mut Rule<'_>) {
     r.need(Bus::Get, [vs.clone(), j - d.clone(), x.clone()]);
     r.need_fact(np_lift(x, d.clone(), c(0), out.clone()));
     r.give_fact(np_inst_lift(e, vs, d, out));
+}
+
+/// `dropVars n e` with `n ≥ 1`: `dropVars (n - 1) (e.instantiate1 (.sort .zero))`.
+fn drop_step(r: &mut Rule<'_>) {
+    let [e, n, z, e2, out] = ["e", "n", "z", "e_prime", "out"].map(|key| r.n(key));
+    r.lt(c(0), n.clone());
+    let [level, _, _] = r.ex(z.clone(), SORT, &[]).fields;
+    r.lev(level, ZERO, &[]);
+    r.need_fact(np_inst1(e.clone(), z, c(0), e2.clone()));
+    r.need_fact(np_drop(e2, n.clone() - c(1), out.clone()));
+    r.give_fact(np_drop(e, n, out));
 }

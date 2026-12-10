@@ -43,6 +43,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-instlift-pi",
     "np-shift-instlift-let",
     "np-shift-instlift-proj",
+    "np-shift-drop-zero",
+    "np-shift-drop-step",
 ];
 
 /// Add the rows deriving `NpInst1(e, v, d) = out` and return `out`. The rule is chosen by the
@@ -919,6 +921,79 @@ fn instlift_agrees_with_conleche() {
         let e = store(&mut rows, &e);
         let vs: Vec<_> = vs.iter().map(|v| store(&mut rows, v)).collect();
         let out = instlift(&mut rows, e, &vs, d);
+        assert_eq!(out, store(&mut rows, &expected), "case {case}");
+    }
+    rows.accept(&m);
+}
+
+/// Add the rows deriving `NpDrop(e, n) = out` and return `out`.
+fn drop(rows: &mut Rows, e: u64, n: u64) -> u64 {
+    if n == 0 {
+        rows.row("np-shift-drop-zero", &[("e", e)]);
+        return e;
+    }
+    let z = rows.sort_zero();
+    let e2 = inst1(rows, e, z, 0);
+    let out = drop(rows, e2, n - 1);
+    let fields = [("e", e), ("n", n), ("z", z), ("e_prime", e2), ("out", out)];
+    rows.row("np-shift-drop-step", &fields);
+    out
+}
+
+#[test]
+fn drop_zero() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let e = rows.bvar(2);
+    assert_eq!(drop(&mut rows, e, 0), e);
+    rows.accept(&m);
+    // Rejected: `dropVars 0` is claimed to change its input; no `zero` row gives that.
+    let (out, z) = (rows.bvar(0), rows.sort_zero());
+    let e2 = inst1(&mut rows, e, z, 0);
+    let fields = [("e", e), ("n", 1), ("z", z), ("e_prime", e2), ("out", out)];
+    rows.row("np-shift-drop-step", &fields);
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpDrop",
+        Expect::Bus(Bus::NpDrop),
+        "zero changes its input",
+    );
+}
+
+#[test]
+fn drop_step() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let e = rows.bvar(2);
+    let out = drop(&mut rows, e, 2);
+    assert_eq!(out, rows.bvar(0));
+    rows.accept(&m);
+    // Rejected: the dropped variable is replaced by a sort other than `Sort 0`.
+    let mut rows = Rows::new();
+    let (zero, e) = (rows.zero(), rows.bvar(1));
+    let one = rows.succ(zero);
+    let z = rows.sort(one);
+    let e2 = inst1(&mut rows, e, z, 0);
+    let out = drop(&mut rows, e2, 0);
+    let fields = [("e", e), ("n", 1), ("z", z), ("e_prime", e2), ("out", out)];
+    rows.row("np-shift-drop-step", &fields);
+    let air = air_of(&m, "np-shift-drop-step");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "drop at Sort 1");
+}
+
+/// On 48 small terms, the circuit derives `NpDrop(e, n) = out` exactly for con-leche's
+/// `dropVars n e`, and both checkers accept the derivations.
+#[test]
+fn drop_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut seed = 19;
+    for case in 0..48 {
+        let e = term(&mut seed, 3);
+        let n = (case % 4) as u64;
+        let expected = cl::drop_vars(n, &e);
+        let e = store(&mut rows, &e);
+        let out = drop(&mut rows, e, n);
         assert_eq!(out, store(&mut rows, &expected), "case {case}");
     }
     rows.accept(&m);

@@ -455,6 +455,28 @@
       "ranked": false,
       "conclusion": "NpInstLift(e,vs,d)=out",
       "premises": []
+    },
+    {
+      "rule": "np-shift-drop-zero",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpDrop(e,0)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-drop-step",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "z": "expression",
+        "e_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpDrop(e,n)=out",
+      "premises": []
     }
   ]
 }
