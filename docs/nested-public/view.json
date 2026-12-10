@@ -24,6 +24,52 @@
       "ranked": false,
       "conclusion": "NpCtorList(c,j+1,cs)",
       "premises": []
+    },
+    {
+      "rule": "np-view-blocktype",
+      "fields": {
+        "c": "slot",
+        "u": "natural",
+        "params": "natural",
+        "count": "natural",
+        "i": "natural",
+        "root": "digest",
+        "interfaces": "digest"
+      },
+      "ranked": false,
+      "conclusion": "BlockType(root,u,params,count,i,c)",
+      "premises": []
+    },
+    {
+      "rule": "np-view-all-nil",
+      "fields": {
+        "root": "digest",
+        "count": "natural",
+        "first": "natural",
+        "all": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpAll(root,count,first,0,all)",
+      "premises": []
+    },
+    {
+      "rule": "np-view-all-step",
+      "fields": {
+        "root": "digest",
+        "count": "natural",
+        "first": "natural",
+        "j": "natural",
+        "u": "natural",
+        "np": "natural",
+        "p": "expression_array",
+        "c": "slot",
+        "lnil": "level_array",
+        "x": "expression",
+        "all": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpAll(root,count,first,j+1,all)",
+      "premises": []
     }
   ]
 }
