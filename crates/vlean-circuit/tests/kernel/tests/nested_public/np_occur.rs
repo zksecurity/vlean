@@ -67,6 +67,11 @@ pub(super) const COVERED: &[&str] = &[
     "np-occur-wsc-lit",
     "np-occur-wsca-end",
     "np-occur-wsca-step",
+    "np-occur-lvlow-zero",
+    "np-occur-lvlow-succ",
+    "np-occur-lvlow-max",
+    "np-occur-lvlow-imax",
+    "np-occur-lvlow-param",
     "np-occur-neq-bvar",
     "np-occur-neq-fvar-level",
     "np-occur-neq-fvar-type",
@@ -2697,5 +2702,151 @@ fn wsca_agrees_with_conleche() {
         }
     }
     assert!(hits[0] > 4 && hits[1] > 4, "{hits:?}");
+    rows.accept(&m);
+}
+
+// `NpLvLow`: con-leche `Level.allParamsDefined` at the formals from `lo`.
+
+/// Store `l` and add the rows of the structural derivation of `NpLvLow(l, lo)`, also where a
+/// parameter is below `lo` (its `param` row then fails); return the id and whether every
+/// parameter is at least `lo`.
+fn lv_low(rows: &mut Rows, used: &mut BTreeSet<&'static str>, l: &ClLevel, lo: u64) -> (u64, bool) {
+    let (case, ok) = match l {
+        ClLevel::Zero => ("zero", true),
+        ClLevel::Succ(x) => ("succ", lv_low(rows, used, x, lo).1),
+        ClLevel::Max(x, y) | ClLevel::IMax(x, y) => {
+            let (a, b) = (lv_low(rows, used, x, lo).1, lv_low(rows, used, y, lo).1);
+            let case = if matches!(l, ClLevel::Max(..)) {
+                "max"
+            } else {
+                "imax"
+            };
+            (case, a && b)
+        }
+        ClLevel::Param(i) => ("param", *i >= lo),
+    };
+    let id = store_level(rows, l);
+    used.insert(case);
+    rows.row(&format!("np-occur-lvlow-{case}"), &[("l", id), ("lo", lo)]);
+    (id, ok)
+}
+
+/// Accept `NpLvLow(l, 1)` for `l` (which must use `case`); then refuse it at `lo = 2`, where
+/// `l`'s parameter 1 is below the formals.
+fn lvlow_case(case: &str, l: ClLevel) {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut used = BTreeSet::new();
+    assert!(lv_low(&mut rows, &mut used, &l, 1).1);
+    assert!(used.contains(case), "{case}: {used:?}");
+    rows.accept(&m);
+    let mut rows = Rows::new();
+    assert!(!lv_low(&mut rows, &mut BTreeSet::new(), &l, 2).1);
+    let label = format!("{case} at lo = 2");
+    rows.reject(&m, "below lo", Expect::Bus(Bus::Range12), &label);
+}
+
+fn p1() -> ClLevel {
+    ClLevel::Param(1)
+}
+
+#[test]
+fn lvlow_zero() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    assert!(lv_low(&mut rows, &mut BTreeSet::new(), &ClLevel::Zero, 5).1);
+    rows.accept(&m);
+    // Rejected: `zero` on `param 1`.
+    let mut rows = Rows::new();
+    let l = rows.param(1);
+    rows.row("np-occur-lvlow-zero", &[("l", l), ("lo", 0)]);
+    let air = air_of(&m, "np-occur-lvlow-zero");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "zero on a param");
+}
+
+#[test]
+fn lvlow_succ() {
+    lvlow_case("succ", vlean_conleche::level::succ(p1()));
+}
+
+#[test]
+fn lvlow_max() {
+    lvlow_case("max", ClLevel::Max(Box::new(ClLevel::Zero), Box::new(p1())));
+    lvlow_case(
+        "max",
+        ClLevel::Max(Box::new(p1()), Box::new(ClLevel::Param(3))),
+    );
+}
+
+#[test]
+fn lvlow_imax() {
+    lvlow_case(
+        "imax",
+        ClLevel::IMax(Box::new(p1()), Box::new(ClLevel::Zero)),
+    );
+}
+
+#[test]
+fn lvlow_param() {
+    lvlow_case("param", p1());
+    // Rejected: `param` read on a `succ`.
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let p = rows.param(1);
+    let l = rows.succ(p);
+    rows.row("np-occur-lvlow-param", &[("l", l), ("lo", 0)]);
+    let air = air_of(&m, "np-occur-lvlow-param");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "param on a succ");
+}
+
+/// A small level from the seed.
+fn gen_level(seed: &mut u64, depth: u32) -> ClLevel {
+    let r = next(seed);
+    let pick = if depth == 0 { r % 2 } else { r % 5 };
+    let child = |seed: &mut u64| Box::new(gen_level(seed, depth - 1));
+    match pick {
+        0 => ClLevel::Zero,
+        1 => ClLevel::Param((r >> 8) % 3),
+        2 => ClLevel::Succ(child(seed)),
+        3 => ClLevel::Max(child(seed), child(seed)),
+        _ => ClLevel::IMax(child(seed), child(seed)),
+    }
+}
+
+/// On generated levels, `NpLvLow(l, lo)` is derivable exactly when con-leche's
+/// `allParamsDefined` holds at the formals `[lo, …, 9]`: the true cases are accepted together,
+/// each false case is refused at a parameter below `lo`.
+#[test]
+fn lvlow_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut seed = 67;
+    let mut used = BTreeSet::new();
+    let mut hits = [0; 2];
+    for case in 0..40 {
+        let lo = (case % 3) as u64;
+        let l = gen_level(&mut seed, 3);
+        let formals: Vec<u64> = (lo..10).collect();
+        let expected = vlean_conleche::level::all_params_defined(&formals, &l);
+        hits[usize::from(expected)] += 1;
+        if expected {
+            assert!(lv_low(&mut rows, &mut used, &l, lo).1, "case {case}: {l:?}");
+        } else {
+            let mut bad = Rows::new();
+            assert!(!lv_low(&mut bad, &mut used, &l, lo).1, "case {case}: {l:?}");
+            bad.reject(
+                &m,
+                "below lo",
+                Expect::Bus(Bus::Range12),
+                &format!("case {case}"),
+            );
+        }
+    }
+    assert_eq!(
+        used.len(),
+        5,
+        "every case of allParamsDefined is reached: {used:?}"
+    );
+    assert!(hits[0] > 6 && hits[1] > 6, "{hits:?}");
     rows.accept(&m);
 }

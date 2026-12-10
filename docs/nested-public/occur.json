@@ -648,6 +648,56 @@
       "premises": []
     },
     {
+      "rule": "np-occur-lvlow-zero",
+      "fields": {
+        "l": "level",
+        "lo": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLvLow(l,lo)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lvlow-succ",
+      "fields": {
+        "l": "level",
+        "lo": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLvLow(l,lo)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lvlow-max",
+      "fields": {
+        "l": "level",
+        "lo": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLvLow(l,lo)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lvlow-imax",
+      "fields": {
+        "l": "level",
+        "lo": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLvLow(l,lo)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lvlow-param",
+      "fields": {
+        "l": "level",
+        "lo": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLvLow(l,lo)",
+      "premises": []
+    },
+    {
       "rule": "np-occur-neq-bvar",
       "fields": {
         "x": "expression",

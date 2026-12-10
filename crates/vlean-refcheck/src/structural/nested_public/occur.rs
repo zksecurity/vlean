@@ -1,6 +1,6 @@
 //! Replay of the `occur` rules of the nested public certificate (`docs/nested-public/occur.md`).
 
-use vlean_cert::{ExprNode, RuleInstance};
+use vlean_cert::{ExprNode, LevelNode, RuleInstance};
 
 use super::NpFact;
 use crate::structural::{Fact, Structural};
@@ -53,6 +53,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "depth" => NpFact::NpDepth(n("e"), if case == "leaf" { 1 } else { n("n") }),
         "wsc" => NpFact::NpWsc(n("e"), n("d")),
         "wsca" => NpFact::NpWscA(n("xs"), n("d"), n("j")),
+        "lvlow" => NpFact::NpLvLow(n("l"), n("lo")),
         "neq" => NpFact::NpNeq(n("x"), n("y")),
         _ => return None,
     })
@@ -74,6 +75,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "depth" => depth(s, row, case, stores),
         "wsc" => wsc(s, row, case, stores),
         "wsca" => wsca(s, row, case, stores),
+        "lvlow" => lvlow(s, row, case, stores),
         "neq" => neq(s, row, case, stores),
         _ => unsupported(),
     }
@@ -369,6 +371,26 @@ fn wsca(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> 
             s.np(NpFact::NpWscA(xs, d, j + 1))
         }
         _ => Err(Error(format!("unsupported occur rule {}", row.rule))),
+    }
+}
+
+/// `NpLvLow`: con-leche `Level.allParamsDefined` (`Kernel/Level.lean:45–49`) at the formals
+/// from `lo`.
+fn lvlow(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
+    let lo = n("lo");
+    match (case, &stores.levels.get(n("l"))?.node) {
+        ("zero", LevelNode::Zero) => Ok(()),
+        ("succ", &LevelNode::Succ { level }) => s.np(NpFact::NpLvLow(level, lo)),
+        ("max", &LevelNode::Max { left, right }) | ("imax", &LevelNode::Imax { left, right }) => {
+            s.np(NpFact::NpLvLow(left, lo))?;
+            s.np(NpFact::NpLvLow(right, lo))
+        }
+        ("param", &LevelNode::Param { index }) => {
+            require(lo <= index, "np-occur-lvlow-param: a parameter below lo")
+        }
+        _ => shape(false),
     }
 }
 

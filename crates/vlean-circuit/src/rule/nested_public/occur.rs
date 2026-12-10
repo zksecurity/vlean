@@ -62,6 +62,11 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-occur-wsc-lit" => wsc_lit(r),
         "np-occur-wsca-end" => wsca_end(r),
         "np-occur-wsca-step" => wsca_step(r),
+        "np-occur-lvlow-zero" => lvlow_zero(r),
+        "np-occur-lvlow-succ" => lvlow_children(r, SUCC),
+        "np-occur-lvlow-max" => lvlow_children(r, MAX),
+        "np-occur-lvlow-imax" => lvlow_children(r, IMAX),
+        "np-occur-lvlow-param" => lvlow_param(r),
         "np-occur-neq-bvar" => neq_bvar(r),
         "np-occur-neq-fvar-level" => neq_fvar_level(r),
         "np-occur-neq-fvar-type" => neq_fvar_type(r),
@@ -493,6 +498,43 @@ fn wsca_step(r: &mut Rule<'_>) {
     r.need_fact(np_wsc(e, d.clone()));
     r.need_fact(np_wsc_a(xs.clone(), d.clone(), j.clone() + c(1)));
     r.give_fact(np_wsc_a(xs, d, j));
+}
+
+// `NpLvLow`: con-leche `Level.allParamsDefined params` (`Kernel/Level.lean:45–49`) at the
+// formals `params = [lo, …)`: every parameter's raw index is at least `lo`.
+
+/// The fields of level `l`, of kind `kind`.
+fn lv(r: &mut Rule<'_>, l: E, kind: u32) -> [E; 2] {
+    let node = level(&mut r.s, &r.g, l);
+    r.eq(node.kind, c(kind));
+    node.fields
+}
+
+/// `| .zero => true`.
+fn lvlow_zero(r: &mut Rule<'_>) {
+    let (l, lo) = (r.n("l"), r.n("lo"));
+    lv(r, l.clone(), ZERO);
+    r.give_fact(np_lv_low(l, lo));
+}
+
+/// `| .succ l => allParamsDefined params l` and `| .max l r | .imax l r => allParamsDefined
+/// params l && allParamsDefined params r` (one rule per alternative).
+fn lvlow_children(r: &mut Rule<'_>, kind: u32) {
+    let (l, lo) = (r.n("l"), r.n("lo"));
+    let [x, y] = lv(r, l.clone(), kind);
+    r.need_fact(np_lv_low(x, lo.clone()));
+    if kind != SUCC {
+        r.need_fact(np_lv_low(y, lo.clone()));
+    }
+    r.give_fact(np_lv_low(l, lo));
+}
+
+/// `| .param n => params.contains n`: `n` is a formal, `lo ≤ n`.
+fn lvlow_param(r: &mut Rule<'_>) {
+    let (l, lo) = (r.n("l"), r.n("lo"));
+    let [index, _] = lv(r, l.clone(), PARAM);
+    r.le(lo.clone(), index);
+    r.give_fact(np_lv_low(l, lo));
 }
 
 /// The length of the expression array `a`.

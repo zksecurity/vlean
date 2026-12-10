@@ -60,6 +60,11 @@ that the two agree.
 | `np-occur-wsc-lit` | E: `e`; N: `d` | `NpWsc(e,d)` | — |
 | `np-occur-wsca-end` | EA: `xs`; N: `d, j` | `NpWscA(xs,d,j)` | — |
 | `np-occur-wsca-step` | EA: `xs`; E: `e`; N: `d, j` | `NpWscA(xs,d,j)` | — |
+| `np-occur-lvlow-zero` | L: `l`; N: `lo` | `NpLvLow(l,lo)` | — |
+| `np-occur-lvlow-succ` | L: `l`; N: `lo` | `NpLvLow(l,lo)` | — |
+| `np-occur-lvlow-max` | L: `l`; N: `lo` | `NpLvLow(l,lo)` | — |
+| `np-occur-lvlow-imax` | L: `l`; N: `lo` | `NpLvLow(l,lo)` | — |
+| `np-occur-lvlow-param` | L: `l`; N: `lo` | `NpLvLow(l,lo)` | — |
 | `np-occur-neq-bvar` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-level` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-type` | E: `x, y` | `NpNeq(x,y)` | — |
