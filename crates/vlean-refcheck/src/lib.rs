@@ -217,13 +217,13 @@ fn replay(
                 }
                 // A nested public row ranked at `first` also gives unranked facts.
                 if structural::nested_public_family(&row.rule).is_some() {
-                    for fact in structural::conclusions(row)? {
+                    for fact in structural::conclusions(row, &stores, &mut hashes)? {
                         structural.insert(fact);
                     }
                 }
                 ranked.push((rank, index, row));
             } else {
-                for fact in structural::conclusions(row)? {
+                for fact in structural::conclusions(row, &stores, &mut hashes)? {
                     structural.insert(fact);
                 }
                 unranked.push((index, row));

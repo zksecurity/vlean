@@ -297,6 +297,8 @@ pub enum Bus {
     NpLvlEq = 245,
     /// `ClByCases(f:N, p:N, l:L, r:L, diff:N, res:N)`: `byCases f p l r diff = res` (`res` coded as in `ClLeq`; Tier 2), `CL:Kernel/Level.lean:128–135` (v2.2)
     ClByCases = 438,
+    /// `LConcat(a:LA, b:LA, out:LA)`: `out = a ++ b` on level arrays (unranked; rules `np-level-lconcat-nil`/`-snoc` as for `Concat`; v2.4)
+    LConcat = 440,
     /// `NpHdr(block:EA, first:N, q:N, nu:N, n_p:N, large:N, k:N, n_recs:N, n_aux:N, n_slots:N, n_cls:N, n_minors:N, n_rules_tot:N, n_tbls:N, rec_prefix:N, sort:L, is_prop:N, recursive:N)`: scalar header
     NpHdr = 246,
     /// `NpHdrA(block:EA, first:N, params:EA, holes:EA, t_holes:EA, phs:EA, chs:EA, id_lv:LA, sh_lv:LA, rec_lv:LA, elim:L, names:EA, recs:EA, member_apps:EA)`: arrays
@@ -413,7 +415,7 @@ pub enum Bus {
     NpU4 = 301,
     /// `NpSite(block:EA, first:N, fuel:N, depth:N, e:E)`: `literalSite = true`
     NpSite = 302,
-    /// `NpSites(block:EA, first:N, t:N, j:N, i:N)`: the RootSites clause, fields `≥ i`
+    /// `NpSites(block:EA, first:N, fvs:EA, fuel:N, i:N)`: `literalSite ctx fuel (hiAt 0 + i') (fvs[i'].fvarTypeD)` for every `i' ≥ i` (one `fuel` per constructor; v2.3)
     NpSites = 303,
     /// `NpInstLit(block:EA, first:N, hi:N, c:C, us:LA, ds:EA, n_i:N, cty:E)`: `InstLit`
     NpInstLit = 304,

@@ -569,7 +569,7 @@ open VLean.FamilySoundness.NestedRelaxedGeometry VLean.FamilySoundness.NestedRel
 first false one, or `ok`. Hypotheses compare by their printed values. -/
 def gateFirst {before : Context} {groups : List SourceGroup} (ann : Nat → Option Nat)
     (cd : Nat → Nat → Nat → Bool) (G : GateCfg) (p : PublicBlock) (src : Sources before groups)
-    (w : RelaxedWitness) : String :=
+    (w : RelaxedWitness) (gs : List SourceGroup := groups) : String :=
   let sh := shape p w.sort
   let fe := ConLeche.mkFEnv src.environment
   let hread := op cread (ConLeche.classRead sh.nP (ConLeche.classNPcOf sh fe) sh.recs) == op cread (some w.read)
@@ -582,7 +582,7 @@ def gateFirst {before : Context} {groups : List SourceGroup} (ann : Nat → Opti
      ("auxNames", fun _ => auxNamesB p), ("bounds", fun _ => boundsB p),
      ("formerTelescopes", fun _ => formerTelescopesB p), ("recursiveFlag", fun _ => recursiveFlagB p),
      ("ctorHeads", fun _ => ctorHeadsB p), ("originalMajors", fun _ => originalMajorsB p),
-     ("auxRules", fun _ => auxRulesB p groups cd), ("ruleKeys", fun _ => ruleKeysB p),
+     ("auxRules", fun _ => auxRulesB p gs cd), ("ruleKeys", fun _ => ruleKeysB p),
      ("formersTyped", fun _ => formersTypedB p src w G), ("formersSort", fun _ => formersSortB p w),
      ("parameters", fun _ => parametersB p w), ("opened", fun _ => openedB p w),
      ("indices", fun _ => indicesB noRoles p src w G), ("ctors", fun _ => ctorsB noRoles p src w G),
@@ -702,6 +702,25 @@ def exampleCases {before : Context} {groups : List SourceGroup} (id : String) (g
     define s!"mpb-{id}-{name}" (kpub p')
     define s!"mw-{id}-{name}" (kwit w')
     emit "V40" "gateFirst" [id, name] (gateFirst ann cd G p' src w')
+  -- `ruleKeys`: an extra group whose member repeats its first constructor, read by the first
+  -- auxiliary's rules (the sources are unchanged; their proofs do not run).
+  match p.auxiliary.head? with
+  | some a =>
+    let hit := groups.findSome? fun g => (g.members.find? fun m =>
+      m.ctors.map (·.index) == a.rules.map (·.ctor)).map (g, ·)
+    match hit with
+    | some (g, m) =>
+      match m.ctors.head?, a.rules.head? with
+      | some k0, some r0 =>
+        if m.ctors.length ≥ 2 then
+          let m' : SourceMember := { m with ctors := m.ctors.map fun _ => k0 }
+          let g' : SourceGroup := { g with members := g.members.map fun x => if x == m then m' else x }
+          let a' := { a with rules := a.rules.map fun r => { r with ctor := k0.index, numFields := r0.numFields } }
+          let p' := { p with auxiliary := a' :: p.auxiliary.tail }
+          emit "V41" "gateRuleKeys" [id] (gateFirst ann cd G p' src w (groups ++ [g']))
+      | _, _ => pure ()
+    | none => pure ()
+  | none => pure ()
   probeRelations "before" g (p.original :: hist) (p.auxiliary ++ histAux) (p.recPrefix :: histPres)
 
 /-- Hand-built entries the examples lack: a type-only slot, an alias and a definition. -/
@@ -710,10 +729,286 @@ def extraEntries : List SourceEntry :=
    .alias 8 3 (.succ .zero),
    .definition 9 1 (.sort (.succ (.param 0))) (.sort (.param 0))]
 
+
+/-! ## Block shapes the six examples do not reach
+
+The shapes are Lean declarations elaborated here; each kernel block (formers, constructors,
+recursors and their rules) is read as a vlean block over a history of families and definitions,
+the witness is computed by the Lean functions and producers the gate uses, and the gate decides. -/
+
+def shapesSrc : String := "
+set_option genSizeOfSpec false
+inductive MyUnit : Type where
+  | star : MyUnit
+inductive MyList (α : Type u) : Type u where
+  | nil : MyList α
+  | cons : α → MyList α → MyList α
+inductive MyPair (α β : Type) : Type where
+  | mk : α → β → MyPair α β
+inductive MyPBox (p : Prop) : Prop where
+  | mk : p → MyPBox p
+def MyU : Type := MyUnit
+def MyOpt (α : Sort u) (d : α) : Sort u := α
+inductive SIdx : MyUnit → Type where
+  | mk : MyList (SIdx MyUnit.star) → SIdx MyUnit.star
+inductive SProp : Prop where
+  | a : SProp
+  | b : MyPBox SProp → SProp
+inductive SFields : Type where
+  | mk : MyUnit → (MyUnit → SFields) → MyList SFields → SFields
+inductive SApart : Type where
+  | mk : MyList SApart → MyList (MyList SApart) → SApart
+inductive SAlias : Type where
+  | mk : MyList (MyPair MyUnit SAlias) → MyList (MyPair MyU SAlias) → SAlias
+inductive SAnn : Type where
+  | mk : MyOpt MyUnit MyUnit.star → MyList SAnn → SAnn
+inductive SOpt : Type where
+  | mk : optParam MyUnit MyUnit.star → MyList SOpt → SOpt
+"
+
+/-- The history: its families and definitions in order. -/
+def shapeHistory : List (Lean.Name × Bool) :=
+  [(`MyUnit, true), (`MyList, true), (`MyPair, true), (`MyPBox, true), (`MyU, false), (`MyOpt, false), (`optParam, false)]
+
+def shapeHeads : List Lean.Name := [`SIdx, `SProp, `SFields, `SApart, `SAlias, `SAnn, `SOpt]
+
+def lnm : Lean.Name → ConLeche.Name
+  | .anonymous => .anonymous
+  | .str p s => .str (lnm p) s
+  | .num p k => .num (lnm p) k
+
+structure Slots where
+  map : Std.HashMap Lean.Name Nat := {}
+
+def Slots.slot (s : Slots) (n : Lean.Name) : Except String Nat :=
+  match s.map[n]? with
+  | some k => .ok k
+  | none => .error s!"no slot for {n}"
+
+def vlev (lps : List Lean.Name) : Lean.Level → Except String VLean.Level
+  | .zero => .ok .zero
+  | .succ u => return .succ (← vlev lps u)
+  | .max a b => return .max (← vlev lps a) (← vlev lps b)
+  | .imax a b => return .imax (← vlev lps a) (← vlev lps b)
+  | .param n => match lps.idxOf? n with
+    | some i => .ok (.param i)
+    | none => .error s!"level {n}"
+  | _ => .error "level mvar"
+
+def vexp (s : Slots) (lps : List Lean.Name) : Lean.Expr → Except String VLean.Expr
+  | .bvar i => .ok (.bvar i)
+  | .sort u => return .sort (← vlev lps u)
+  | .const n us => return .const (← s.slot n) (← us.mapM (vlev lps))
+  | .app f a => return .app (← vexp s lps f) (← vexp s lps a)
+  | .lam _ t b _ => return .lam (← vexp s lps t) (← vexp s lps b)
+  | .forallE _ t b _ => return .pi (← vexp s lps t) (← vexp s lps b)
+  | .letE _ t v b _ => return .letE (← vexp s lps t) (← vexp s lps v) (← vexp s lps b)
+  | .lit (.natVal n) => .ok (.natLit n)
+  | .lit (.strVal x) => .ok (.strLit x)
+  | .mdata _ e => vexp s lps e
+  | .proj n i e => return .proj (← s.slot n) i (← vexp s lps e)
+  | e => .error s!"unexpected {e}"
+
+def vconst (env : Lean.Environment) (s : Slots) (n : Lean.Name) : Except String Constant := do
+  let some c := env.find? n | .error s!"missing {n}"
+  return ⟨← s.slot n, lnm n, ← vexp s c.levelParams c.type⟩
+
+/-- A kernel inductive block as a vlean block, with its auxiliary recursors. -/
+def vblock (env : Lean.Environment) (s : Slots) (head : Lean.Name) :
+    Except String (Block × List RecursorRecord) := do
+  let some (.inductInfo iv) := env.find? head | .error s!"no block {head}"
+  let mut members : List Member := []
+  let mut large := false
+  for m in iv.all do
+    let some (.inductInfo mv) := env.find? m | .error "member"
+    let some (.recInfo rv) := env.find? (m ++ `rec) | .error "rec"
+    large := rv.levelParams.length > iv.levelParams.length
+    let mut ctors : List Constructor := []
+    for c in mv.ctors do
+      let some (.ctorInfo cv) := env.find? c | .error "ctor"
+      let some rule := rv.rules.find? (·.ctor == c) | .error "rule"
+      ctors := ctors ++ [⟨← vconst env s c, cv.numFields, ← vexp s rv.levelParams rule.rhs⟩]
+    members := members ++ [⟨← vconst env s m, mv.numIndices, ctors, ← vconst env s (m ++ `rec), rv.k⟩]
+  let b : Block := ⟨iv.levelParams.length, iv.numParams, members, iv.isRec, large⟩
+  let mut aux : List RecursorRecord := []
+  for i in [0:iv.numNested] do
+    let n := iv.all.head! ++ Lean.Name.mkSimple s!"rec_{i + 1}"
+    let some (.recInfo rv) := env.find? n | .error s!"no {n}"
+    let rules ← rv.rules.mapM fun r => do
+      return (⟨← s.slot r.ctor, r.nfields, ← vexp s rv.levelParams r.rhs⟩ : RuleRecord)
+    aux := aux ++ [⟨← vconst env s n, rv.numIndices, rules⟩]
+  return (b, aux)
+
+/-- The names a block declares, in slot order. -/
+def blockNames (env : Lean.Environment) (head : Lean.Name) : List Lean.Name :=
+  match env.find? head with
+  | some (.inductInfo iv) =>
+    let ctors := iv.all.flatMap fun m => match env.find? m with
+      | some (.inductInfo mv) => mv.ctors
+      | _ => []
+    iv.all ++ ctors ++ iv.all.map (· ++ `rec) ++
+      (List.range iv.numNested).map fun i => iv.all.head! ++ Lean.Name.mkSimple s!"rec_{i + 1}"
+  | _ => [head]
+
+def dPoint (g : DCtx) (i n : Nat) (t v : VLean.Expr) : DCtx where
+  ctx := VLean.Core.Admission.publish g.ctx i n t (some v) .definition 0 false false none none
+  term := sp "ctx-point" [na i, na n, vex t, vex v, g.term]
+  ct c n' t' q := by
+    haveI := g.ct c n' t' q; dsimp only [VLean.Core.Admission.publish]; infer_instance
+  cvl c v' q := by
+    haveI := g.cvl c v' q; dsimp only [VLean.Core.Admission.publish]; infer_instance
+  rd := g.rd
+  co := g.co
+  idt := g.idt
+  cd := g.cd
+  rk := g.rk
+  ri := g.ri
+
+def shapeGate : VLean.FamilySoundness.NestedRelaxedGate.GateCfg :=
+  ⟨none, none, 32, 32, 16, 16, 8, 16, 1024, 16, 8⟩
+
+open VLean.FamilySoundness.NestedRelaxedGate VLean.FamilySoundness.NestedPublicRootProducer in
+/-- The witness the gate's producers compute for a block, or the first step that fails. -/
+def buildWitness {before : Context} {groups : List SourceGroup} (G : GateCfg) (p : PublicBlock)
+    (src : Sources before groups) : Except String RelaxedWitness := do
+  let b := p.original
+  let some m0 := b.members.head? | .error "members"
+  let some (_, res) := ConLeche.Expr.stripPis (b.numParams + m0.numIndices)
+    (encode (formals b.numUniverses) m0.former.type) | .error "former telescope"
+  let .sort sort := res | .error "former sort"
+  let sh0 := shape p sort
+  let some cv0 := sh0.formers.head? | .error "former"
+  let some (params, _) := ConLeche.openPisAtFvars sh0.nP cv0.type 0 | .error "params"
+  let fe := ConLeche.mkFEnv src.environment
+  let some read := ConLeche.classRead sh0.nP (ConLeche.classNPcOf sh0 fe) sh0.recs | .error "classRead"
+  let some classes := pubMajors fe sh0 params read | .error "pubMajors"
+  let w0 : RelaxedWitness := ⟨⟨sort, params, [], read, classes, ⟨0, [], [], [], [], [], .zero, []⟩, []⟩, [], [], []⟩
+  let ctx := relaxedCtx src p w0
+  let some holes := ConLeche.nestHoles ctx | .error "nestHoles"
+  let w1 := { w0 with holes := holes }
+  let cfg := walkCfg noRoles p src w1 G
+  let some rootRows := rootCertB cfg G.gas G.mfuel (nselOf sh0 params holes) sh0 params holes
+    | .error "root walk"
+  let seedRows ← (ConLeche.classSeeds ctx holes classes).mapM fun s =>
+    match seedB cfg G.gas (seedFuelOf s) s with
+    | some rows => .ok rows
+    | none => .error "seed walk"
+  let rows := rootRows ++ seedRows.flatten
+  let data := classes.map fun M => M.ctors.map fun c =>
+    ((rows.find? fun e => e.ctor == c.1.name && e.ds == M.ds && e.lvls == M.lvls).map (·.ty)).getD default
+  let some gen := pubGenWithData fe sh0 params read data | .error "generator"
+  let gtys ← read.recCls.mapM fun c => match ConLeche.classGenRecTy gen c with
+    | some t => .ok t
+    | none => .error "classGenRecTy"
+  let cvs := generatedConsts sh0.recs gtys
+  let gens ← (sh0.recs.zip read.recCls).mapM fun (rc, c) =>
+    (gen.ctors.getD c []).mapM fun x =>
+      match ConLeche.classGenRule gen (ConLeche.classRecOf read.recCls cvs)
+          (rc.cvR.levelParams.map .param) c x with
+      | some g => .ok g
+      | none => .error "classGenRule"
+  let tables := (ConLeche.blockTables sh0 sh0.members).getD []
+  return ⟨⟨sort, params, holes, read, classes, gen, tables⟩, data, gtys, gens⟩
+
+/-- A shape's cases: its definitions, the gate's verdict on it and on its aimed mutations. -/
+def shapeCases {before : Context} {groups : List SourceGroup} (id : String) (g : DCtx)
+    (priorConsts : List (Nat × ConLeche.Name)) (ann : Nat → Option Nat)
+    (cd : Nat → Nat → Nat → Bool) (p : PublicBlock) (src : Sources before groups)
+    (muts : RelaxedWitness → List (String × PublicBlock × RelaxedWitness × (Nat → Option Nat))) :
+    IO Unit := do
+  let G := shapeGate
+  define s!"pb-{id}" (kpub p)
+  match buildWitness G p src with
+  | .error step => define s!"built-{id}" (sp "failed" [step])
+  | .ok w =>
+    define s!"built-{id}" "built"
+    define s!"groups-{id}" (ls kgroup groups)
+    define s!"prior-{id}" (ls (fun (x : Nat × ConLeche.Name) => sp "t" [na x.1, dn x.2]) priorConsts)
+    define s!"ann-{id}" (ls (fun (i : Nat) => sp "t" [na i, op na (ann i)]) (List.range 32))
+    define s!"src-{id}" (ls kentry src.entries)
+    define s!"w-{id}" (kwit w)
+    define s!"ctx-{id}" g.term
+    define s!"G-{id}" (sp "gate" [na G.nfuel, na G.ifuel, na G.wfuel, na G.tfuel, na G.afuel, na G.gas,
+      na G.mfuel, na G.siteFuel, na G.iotaFuel])
+    for (name, p', w', ann') in ("none", p, w, ann) :: muts w do
+      define s!"mpb-{id}-{name}" (kpub p')
+      define s!"mw-{id}-{name}" (kwit w')
+      define s!"mann-{id}-{name}" (ls (fun (i : Nat) => sp "t" [na i, op na (ann' i)]) (List.range 32))
+      emit "V40" "gateFirst" [id, name] (gateFirst ann' cd G p' src w')
+
+open VLean.FamilySoundness.NestedRelaxedGate in
+unsafe def shapes : IO Unit := do
+  Lean.enableInitializersExecution
+  Lean.initSearchPath (← Lean.findSysroot)
+  let inputCtx := Lean.Parser.mkInputContext ("import Init\n" ++ shapesSrc) "<shapes>"
+  let (header, parserState, messages) ← Lean.Parser.parseHeader inputCtx
+  let (lenv, messages) ← Lean.Elab.processHeader header {} messages inputCtx
+  let st ← Lean.Elab.IO.processCommands inputCtx parserState (Lean.Elab.Command.mkState lenv messages {})
+  for m in st.commandState.messages.toList do
+    if m.severity == .error then throw (IO.userError (← m.toString))
+  let env := st.commandState.env
+  -- Slots: the history's names, then each shape's.
+  let names := shapeHistory.flatMap (fun (n, fam) => if fam then blockNames env n else [n]) ++
+    shapeHeads.flatMap (blockNames env)
+  let slots : Slots := ⟨names.zipIdx.foldl (fun m (n, i) => m.insert n i) {}⟩
+  let ok {α} (x : Except String α) : IO α := match x with
+    | .ok a => pure a
+    | .error e => throw (IO.userError e)
+  -- The history's context, sources, groups and constants.
+  let mut g := dEmpty
+  let mut entries : List SourceEntry := []
+  let mut groups : List SourceGroup := []
+  let mut consts : List (Nat × ConLeche.Name) := []
+  let mut ctorData : List (Nat × Nat × Nat) := []
+  for (n, fam) in shapeHistory do
+    if fam then
+      let (b, _) ← ok (vblock env slots n)
+      g := dPublished g b
+      let grp := SourceGroup.ofBlock b
+      groups := grp :: groups
+      for m in grp.members do
+        entries := entries ++ [.former grp m]
+      for (m, sm) in b.members.zip grp.members do
+        for (c, j) in m.ctors.zipIdx do
+          entries := entries ++ [.ctor grp sm c.toConstant j c.numFields]
+          ctorData := ctorData ++ [(c.index, b.numParams, c.numFields)]
+      consts := consts ++ b.entries.map fun e => (e.constant.index, e.constant.name)
+    else
+      let some (.defnInfo dv) := env.find? n | throw (IO.userError s!"no def {n}")
+      let i ← ok (slots.slot n)
+      let t ← ok (vexp slots dv.levelParams dv.type)
+      let v ← ok (vexp slots dv.levelParams dv.value)
+      g := dPoint g i dv.levelParams.length t v
+      entries := entries ++ (match t, v with
+        | .sort s, .const tgt [] => if dv.levelParams.isEmpty then [.alias i tgt s] else [.definition i dv.levelParams.length t v]
+        | _, _ => [.definition i dv.levelParams.length t v])
+      consts := consts ++ [(i, lnm n)]
+  let src : Sources g.ctx groups := ⟨entries, unsafeCast (), unsafeCast (), unsafeCast ()⟩
+  let cd : Nat → Nat → Nat → Bool := fun i np nf => ctorData.contains (i, np, nf)
+  let optSlot ← ok (slots.slot `MyOpt)
+  let optParamSlot ← ok (slots.slot `optParam)
+  let ann : Nat → Option Nat := fun i => if i == optSlot || i == optParamSlot then some 2 else none
+  let none' : Nat → Option Nat := fun _ => none
+  for head in shapeHeads do
+    let (b, aux) ← ok (vblock env slots head)
+    let p : PublicBlock := ⟨b, aux⟩
+    let id := s!"s-{head}"
+    let muts : RelaxedWitness → List (String × PublicBlock × RelaxedWitness × (Nat → Option Nat)) :=
+      fun w =>
+        [("noAnn", p, w, none'),
+         ("large", { p with original := { p.original with large := !p.original.large } },
+            match pubGenWithData (ConLeche.mkFEnv src.environment)
+                (shape { p with original := { p.original with large := !p.original.large } } w.sort)
+                w.params w.read w.data with
+            | some gen => { w with gen := gen }
+            | none => w, ann)]
+    shapeCases id g consts ann cd p src muts
+
 end NFx
 
 open NFx VLean.Core.Families VLean.Core.Families.Nested.PublicCheck VLean.FamilySoundness in
-def main : IO Unit := do
+unsafe def main : IO Unit := do
+  shapes
   let _ ← (randomCases 400).run 20261210
   entryCases extraEntries
   emit "V22" "protectedNames" [] (ls dn VLean.Core.Admission.Reserved.protectedNames)

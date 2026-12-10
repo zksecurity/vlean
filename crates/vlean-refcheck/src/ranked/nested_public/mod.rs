@@ -3,7 +3,8 @@
 //! the family's `structural::nested_public` conclusion. A seal row ranked at `q` (R@q) may
 //! return a ranked fact.
 //!
-//! A family's `replay(r)` takes `r: &Replay<'_, '_>`, or `cx: &mut Context<'_, '_, '_, '_>` for the
+//! A family's `replay` returns `Option<Fact>` or `Vec<Fact>` (several ranked facts, as a
+//! publication row gives). It takes `r: &Replay<'_, '_>`, or `cx: &mut Context<'_, '_, '_, '_>` for the
 //! digests as well; a `Context` derefs to the `Replay`, so the narrower signature still compiles.
 
 mod apart;
@@ -46,36 +47,53 @@ impl<'a, 'c> std::ops::Deref for Context<'_, 'a, 'c, '_> {
     }
 }
 
+/// The ranked facts a family's `replay` gives: one optional fact or several.
+trait IntoRanked {
+    fn into_ranked(self) -> Vec<Fact>;
+}
+
+impl IntoRanked for Option<Fact> {
+    fn into_ranked(self) -> Vec<Fact> {
+        self.into_iter().collect()
+    }
+}
+
+impl IntoRanked for Vec<Fact> {
+    fn into_ranked(self) -> Vec<Fact> {
+        self
+    }
+}
+
 impl Replay<'_, '_> {
-    /// Check a ranked `family` row; return the ranked fact it concludes, if any.
+    /// Check a ranked `family` row; return the ranked facts it concludes.
     pub(super) fn nested_public(
         &self,
         family: &str,
         hashes: &mut Digests<'_>,
-    ) -> Result<Option<Fact>> {
+    ) -> Result<Vec<Fact>> {
         let cx = &mut Context {
             replay: self,
             hashes,
         };
         match family {
-            "shift" => shift::replay(cx),
-            "apps" => apps::replay(cx),
-            "occur" => occur::replay(cx),
-            "tele" => tele::replay(cx),
-            "level" => level::replay(cx),
-            "header" => header::replay(cx),
-            "view" => view::replay(cx),
-            "infer" => infer::replay(cx),
-            "compare" => compare::replay(cx),
-            "walk" => walk::replay(cx),
-            "classes" => classes::replay(cx),
-            "generator" => generator::replay(cx),
-            "select" => select::replay(cx),
-            "apart" => apart::replay(cx),
-            "recursor" => recursor::replay(cx),
-            "iota" => iota::replay(cx),
-            "tables" => tables::replay(cx),
-            "seal" => seal::replay(cx),
+            "shift" => shift::replay(cx).map(IntoRanked::into_ranked),
+            "apps" => apps::replay(cx).map(IntoRanked::into_ranked),
+            "occur" => occur::replay(cx).map(IntoRanked::into_ranked),
+            "tele" => tele::replay(cx).map(IntoRanked::into_ranked),
+            "level" => level::replay(cx).map(IntoRanked::into_ranked),
+            "header" => header::replay(cx).map(IntoRanked::into_ranked),
+            "view" => view::replay(cx).map(IntoRanked::into_ranked),
+            "infer" => infer::replay(cx).map(IntoRanked::into_ranked),
+            "compare" => compare::replay(cx).map(IntoRanked::into_ranked),
+            "walk" => walk::replay(cx).map(IntoRanked::into_ranked),
+            "classes" => classes::replay(cx).map(IntoRanked::into_ranked),
+            "generator" => generator::replay(cx).map(IntoRanked::into_ranked),
+            "select" => select::replay(cx).map(IntoRanked::into_ranked),
+            "apart" => apart::replay(cx).map(IntoRanked::into_ranked),
+            "recursor" => recursor::replay(cx).map(IntoRanked::into_ranked),
+            "iota" => iota::replay(cx).map(IntoRanked::into_ranked),
+            "tables" => tables::replay(cx).map(IntoRanked::into_ranked),
+            "seal" => seal::replay(cx).map(IntoRanked::into_ranked),
             _ => unreachable!("unknown nested public family {family}"),
         }
     }

@@ -87,9 +87,13 @@ pub(crate) struct Structural {
 
 /// Every unranked fact a row concludes: one per ordinary structural rule, any number for a
 /// nested public row (ranked or not) or a `block-spec-prefix` row.
-pub(crate) fn conclusions(row: &RuleInstance) -> Result<Vec<Fact>> {
+pub(crate) fn conclusions(
+    row: &RuleInstance,
+    stores: &Stores<'_>,
+    hashes: &mut Digests<'_>,
+) -> Result<Vec<Fact>> {
     if let Some(family) = nested_public::family(&row.rule) {
-        return Ok(nested_public::conclusions(family, row)
+        return Ok(nested_public::conclusions(family, row, stores, hashes)
             .into_iter()
             .map(Fact::NestedPublic)
             .collect());
