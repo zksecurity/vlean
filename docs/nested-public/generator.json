@@ -108,10 +108,16 @@
         "block": "expression_array",
         "first": "natural",
         "s": "natural",
-        "i": "natural"
+        "i": "natural",
+        "cls": "natural",
+        "sctor": "slot",
+        "ind": "slot",
+        "lvls": "level_array",
+        "ds": "expression_array",
+        "n_ihs": "natural"
       },
       "ranked": false,
-      "conclusion": "NpIhScan(block,first,s,i,0,0,0)",
+      "conclusion": "NpIhScan(block,first,s,i,n_ihs,0,0)",
       "premises": []
     },
     {
@@ -128,7 +134,7 @@
         "cls": "natural"
       },
       "ranked": false,
-      "conclusion": "NpIhScan(block,first,s,i,l+1,hits+1,cls)",
+      "conclusion": "NpIhScan(block,first,s,i,l,hits+1,cls)",
       "premises": []
     },
     {
@@ -145,7 +151,64 @@
         "cls": "natural"
       },
       "ranked": false,
-      "conclusion": "NpIhScan(block,first,s,i,l+1,hits,t)",
+      "conclusion": "NpIhScan(block,first,s,i,l,hits,t)",
+      "premises": []
+    },
+    {
+      "rule": "np-generator-fields-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "natural",
+        "j": "natural",
+        "s": "natural",
+        "fvs": "expression_array",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpFieldsOf(block,first,c,j,s,fvs,i)",
+      "premises": []
+    },
+    {
+      "rule": "np-generator-fields-ord",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "natural",
+        "j": "natural",
+        "s": "natural",
+        "fvs": "expression_array",
+        "i": "natural",
+        "f": "expression",
+        "fidx": "natural",
+        "w": "expression",
+        "kt": "natural",
+        "ktele": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpFieldsOf(block,first,c,j,s,fvs,i)",
+      "premises": []
+    },
+    {
+      "rule": "np-generator-fields-rec",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "natural",
+        "j": "natural",
+        "s": "natural",
+        "fvs": "expression_array",
+        "i": "natural",
+        "f": "expression",
+        "fidx": "natural",
+        "w": "expression",
+        "t": "natural",
+        "tele": "natural",
+        "pds": "expression_array",
+        "pres": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpFieldsOf(block,first,c,j,s,fvs,i)",
       "premises": []
     }
   ]

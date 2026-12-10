@@ -4,8 +4,9 @@
 //! case (N2 §1.14).
 
 use super::contract::*;
-use crate::air::{c, E};
+use crate::air::{c, Bus, E};
 use crate::rule::Rule;
+use crate::store::*;
 
 pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
     match rule {
@@ -16,6 +17,9 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-generator-minorslot" => minorslot(r),
         "np-generator-ihscan-nil" | "np-generator-ihscan-hit" | "np-generator-ihscan-miss" => {
             ihscan(r, rule)
+        }
+        "np-generator-fields-nil" | "np-generator-fields-ord" | "np-generator-fields-rec" => {
+            fields_of(r, rule)
         }
         _ => unreachable!("{rule} has no generator implementation"),
     }
@@ -168,34 +172,97 @@ fn minorslot(r: &mut Rule<'_>) {
     r.give_fact(np_minor_slot(&k, cls, ctor, s));
 }
 
-/// `classFieldsOf`'s `ihs.filter (·.1 == i)` (`GenRec.lean:243`) over the IHs `< l` of slot `s`
-/// (`List.filter`), counted (`hits`, with the last hit's class `t`).
+/// `classFieldsOf`'s `ihs.filter (·.1 == i)` (`GenRec.lean:243`) by `List.filter`'s equations,
+/// on `ihs.drop l` (the IHs `NpIh(K, s, l', …)` of slot `s` with `l' ≥ l`): `hits` are kept, `t`
+/// is the first kept IH's class (0 if none).
 fn ihscan(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     let [s, i] = fields(r, ["s", "i"]);
     if rule == "np-generator-ihscan-nil" {
-        // `filter p [] = []`.
-        r.give_fact(np_ih_scan(&k, s, i, c(0), c(0), c(0)));
+        // `filter p [] = []`, at `ihs.drop nIhs`.
+        let [cls, sctor] = fields(r, ["cls", "sctor"]);
+        let n_ihs = slot_entry(r, "", s.clone(), c(0), cls, sctor);
+        r.give_fact(np_ih_scan(&k, s, i, n_ihs, c(0), c(0)));
         return;
     }
     let [l, hits, t, field, cls] = fields(r, ["l", "hits", "t", "field", "cls"]);
+    r.need_fact(np_ih(&k, s.clone(), l.clone(), field.clone(), cls.clone()));
     r.need_fact(np_ih_scan(
         &k,
         s.clone(),
         i.clone(),
-        l.clone(),
+        l.clone() + c(1),
         hits.clone(),
         t.clone(),
     ));
-    r.need_fact(np_ih(&k, s.clone(), l.clone(), field.clone(), cls.clone()));
     let (hits2, t2) = if rule == "np-generator-ihscan-hit" {
-        // `| a :: l => if p a then a :: filter p l`.
+        // `filter p (a :: l) = match p a with | true => a :: filter p l`.
         r.eq(field, i.clone());
         (hits + c(1), cls)
     } else {
-        // `… else filter p l`.
+        // `| false => filter p l`.
         differ(r, field, i.clone());
         (hits, t)
     };
-    r.give_fact(np_ih_scan(&k, s, i, l + c(1), hits2, t2));
+    r.give_fact(np_ih_scan(&k, s, i, l, hits2, t2));
+}
+
+/// `classFieldsOf p ctor ihs i fs` (`GenRec.lean:238–250`) on `fs = fvs.drop i`, the kinds the
+/// header's `NpKind(K, c, j, ·)` entries; `ihs` are those of the minor slot `s` (`NpIhScan` from
+/// IH 0).
+fn fields_of(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [cls, j, s, fvs, i] = fields(r, ["c", "j", "s", "fvs", "i"]);
+    if rule == "np-generator-fields-nil" {
+        // `| _, [] => pure []`: `fvs.drop i` is empty.
+        let [_, _, _, len, _, _] = r.ea(fvs.clone());
+        r.le(len, i.clone());
+        r.give_fact(np_fields_of(&k, cls, j, s, fvs, i));
+        return;
+    }
+    // `| i, f :: fs => do let w := f.fvarTypeD` (`.fvar _ ty => ty`: `f` is opened).
+    let [f, fidx, w] = fields(r, ["f", "fidx", "w"]);
+    r.need(Bus::Get, [fvs.clone(), i.clone(), f.clone()]);
+    r.ex(f, FVAR, &[fidx, w.clone()]);
+    let names = k[0].clone();
+    if rule == "np-generator-fields-ord" {
+        // `| false, [] => pure ClassField.ordinary`.
+        let [kt, ktele] = fields(r, ["kt", "ktele"]);
+        r.need_fact(np_occ(w, names, c(0), c(0), c(0)));
+        r.need_fact(np_ih_scan(&k, s.clone(), i.clone(), c(0), c(0), c(0)));
+        r.need_fact(np_kind(
+            &k,
+            cls.clone(),
+            j.clone(),
+            i.clone(),
+            c(0),
+            kt,
+            ktele,
+        ));
+    } else {
+        // `| true, [(_, t)] => pure (.recursive t w.piBinders.1.length)`.
+        let [t, tele, pds, pres] = fields(r, ["t", "tele", "pds", "pres"]);
+        r.need_fact(np_occ(w.clone(), names, c(0), c(0), c(1)));
+        r.need_fact(np_ih_scan(&k, s.clone(), i.clone(), c(0), c(1), t.clone()));
+        r.need_fact(np_pi_all(w, tele.clone(), pds, pres));
+        r.need_fact(np_kind(
+            &k,
+            cls.clone(),
+            j.clone(),
+            i.clone(),
+            c(1),
+            t,
+            tele,
+        ));
+    }
+    // `let ks' ← classFieldsOf p ctor ihs (i + 1) fs; pure (k' :: ks')`.
+    r.need_fact(np_fields_of(
+        &k,
+        cls.clone(),
+        j.clone(),
+        s.clone(),
+        fvs.clone(),
+        i.clone() + c(1),
+    ));
+    r.give_fact(np_fields_of(&k, cls, j, s, fvs, i));
 }
