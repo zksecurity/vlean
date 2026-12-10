@@ -363,7 +363,8 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// The selector group of each nested public family (design N1 section 3.5), in
+/// The selector group of each nested public family (contract N2 section 2: 15 groups, so the
+/// production key ends at 238 + 15 = 253 AIRs, below the recursion cap of 256), in
 /// `vlean_cert::schema::NESTED_PUBLIC_FAMILIES` order. A group's members are the non-reference
 /// rules of its families, in catalog order, so a family adds a rule to its group by declaring it
 /// in `docs/nested-public/<family>.json`. A group whose families declare no rule is omitted: each
@@ -375,7 +376,7 @@ pub const NESTED_PUBLIC_GROUPS: &[(&str, &str)] = &[
     ("tele", "group-np-tele"),
     ("level", "group-np-level"),
     ("header", "group-np-seal"),
-    ("view", "group-np-infer"),
+    ("view", "group-np-view"),
     ("infer", "group-np-infer"),
     ("compare", "group-np-compare"),
     ("walk", "group-np-walk"),
@@ -384,8 +385,8 @@ pub const NESTED_PUBLIC_GROUPS: &[(&str, &str)] = &[
     ("select", "group-np-select"),
     ("apart", "group-np-apart"),
     ("recursor", "group-np-recursor"),
-    ("iota", "group-np-recursor"),
-    ("tables", "group-np-recursor"),
+    ("iota", "group-np-iota"),
+    ("tables", "group-np-iota"),
     ("seal", "group-np-seal"),
 ];
 
