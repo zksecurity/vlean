@@ -1062,6 +1062,16 @@ const UNCOVERABLE: [u32; 3] = [37, 57, 58];
 
 #[test]
 fn the_mirror_agrees_with_con_leche_on_the_corpus() {
+    // The corpus holds a level 10001 successors deep (fuel exhaustion); recursion needs room.
+    std::thread::Builder::new()
+        .stack_size(1 << 30)
+        .spawn(replay)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn replay() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/corpus.sexp");
     let text = std::fs::read_to_string(path).unwrap();
     let mut defs = HashMap::new();

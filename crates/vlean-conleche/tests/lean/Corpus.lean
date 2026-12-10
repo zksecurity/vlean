@@ -265,12 +265,28 @@ def fvTableS (xs : List (Nat × Expr)) : String := ls (t2 na ex) xs
 end Fx
 
 namespace Fx
+/-- A case's coarse shape: the function, the leading characters of each input and of the result,
+with numbers erased. -/
+def shapeOf (f : String) (args : List String) (res : String) : String :=
+  let coarse (n : Nat) (x : String) : String :=
+    String.ofList ((x.toList.map fun ch => if ch.isDigit then '#' else ch).take n)
+  " ".intercalate (f :: coarse 8 res :: args.map (coarse 4))
+
 open Expr in
-/-- The expression, level and term-helper functions on random inputs. -/
-def randomCases (n : Nat) : M Unit := do
-  let out (k f : String) (args : List String) (res : String) : M Unit := emit k f args res
+/-- The expression, level and term-helper functions on random inputs. Per function the first
+`base` cases are kept, then up to `extra` more that each show a new shape, so that the corpus
+stays small and varied. -/
+def randomCases (n base extra : Nat) (seen : IO.Ref (Std.HashMap String Nat)) : M Unit := do
+  let out (k f : String) (args : List String) (res : String) : M Unit := do
+    let key := shapeOf f args res
+    let m ← seen.get
+    let total := m.getD f 0
+    let fresh := !m.contains key
+    if total < base || (fresh && total < base + extra) then
+      seen.modify fun m => (m.insert key 1).insert f (total + 1)
+      emit k f args res
   for _ in [0:n] do
-    let e ← gExpr 3
+    let e ← gExpr 2
     let v ← gExpr 1
     let d ← rnd 4
     out "K1" "instantiate1" [ex e, ex v, na d] (ex (e.instantiate1 v d))
@@ -325,6 +341,11 @@ def randomCases (n : Nat) : M Unit := do
     out "K24" "nodup" [ls nm (lps ++ names)] (bo (Name.nodup (lps ++ names)))
     let e2 ← if (← rnd 3) == 0 then gExpr 3 else bump e
     out "K25" "lvlEq" [ex e, ex e2] (bo (e.lvlEq e2))
+    -- fvar annotations that differ only by equivalent levels are different terms
+    let (u1, u2) ← gLevelPair
+    let fa : Expr := .fvar d (.sort u1)
+    let fb : Expr := .fvar d (.sort u2)
+    out "K25" "lvlEq" [ex fa, ex fb] (bo (fa.lvlEq fb))
     let xs ← gList (gExpr 2) 2
     let ys ← if (← rnd 3) == 0 then gList (gExpr 2) 2 else xs.mapM bump
     out "K26" "listRel" [ls ex xs, ls ex ys] (bo (listRel Expr.lvlEq xs ys))
@@ -449,6 +470,9 @@ inductive TB where
   | one : TA → TB
   | two : TA → TB → TB
 end
+structure Fs (α : Type) where
+  f : Nat → α
+  g : (n : Nat) → List α
 inductive Wt where
   | leaf : Wt
   | node : (Nat → Wt) → Wt
@@ -461,7 +485,7 @@ inductive T2 where
 
 /-- The blocks, by their first member. -/
 def blockHeads : List Lean.Name :=
-  [`N, `L, `V, `POr, `PAnd, `PEq, `Pr, `Sg, `Ev, `TA, `Wt, `Rose, `T2]
+  [`N, `L, `V, `POr, `PAnd, `PEq, `Pr, `Sg, `Fs, `Ev, `TA, `Wt, `Rose, `T2]
 
 /-- Outside constants every environment carries. -/
 def outside : List Lean.Name :=
@@ -559,7 +583,8 @@ def exc {α} (x : Except CheckError α) : Except CheckError α := x
 
 /-- The environment-level functions on one block, installed over `env0` (the outside
 constants). -/
-def blockCases (bid : String) (env0 : Env) (p : BlockShape) : IO Unit := do
+def blockCases (bid : String) (env0 : Env) (outIds : List (ConstantInfo × String))
+    (p : BlockShape) : IO Unit := do
   let isRec := blockIsRec p
   let consts := blockConstants p
   let tables := (blockTables p p.members).getD []
@@ -567,13 +592,18 @@ def blockCases (bid : String) (env0 : Env) (p : BlockShape) : IO Unit := do
   let fe := mkFEnv env
   let envR := sp "ref" ["env_" ++ bid]
   let blkR := sp "ref" ["block_" ++ bid]
-  define ("env_" ++ bid) (envS env)
+  let ciRef (c : ConstantInfo) : String :=
+    match outIds.find? (·.1 == c) with
+    | some (_, id) => sp "ref" [id]
+    | none => ci c
+  define ("env_" ++ bid) (sp "env" [sl (env.consts.map ciRef), ls tbl env.tables])
   define ("block_" ++ bid) (blk p)
   let names := p.memberNames
   let allNames := env.consts.map (·.name)
   -- install
-  emit "K88" "pushDelta" [envS Env.empty, ls ci consts, ls tbl tables]
-    (envS (Env.empty.pushDelta consts tables))
+  if !tables.isEmpty || bid == "N" then
+    emit "K88" "pushDelta" [envS Env.empty, ls ci consts, ls tbl tables]
+      (envS (Env.empty.pushDelta consts tables))
   emit "K87" "blockConstants" [blkR] (ls ci consts)
   emit "K87" "blockCtors" [blkR] (ls ci (blockCtors p))
   emit "K87" "blockRecs" [blkR] (ls ci (blockRecs p p.recs))
@@ -588,10 +618,12 @@ def blockCases (bid : String) (env0 : Env) (p : BlockShape) : IO Unit := do
     for (c, _) in ms.ctors do
       emit "K86" "piDomsMentionAny" [ls nm names, ex c.type] (bo (c.type.piDomsMentionAny names))
   emit "K89" "blockTables" [blkR] (op (ls tbl) (blockTables p p.members))
-  for rc in p.recs do
-    emit "K85" "recFire" [blkR, recS rc] (fire (recFire p rc))
+  for rc in p.recs, ri in [0:p.recs.length] do
+    define s!"{bid}_rs{ri}" (recS rc)
+    define s!"{bid}_ty{ri}" (ex rc.cvR.type)
+    emit "K85" "recFire" [blkR, sp "ref" [s!"{bid}_rs{ri}"]] (fire (recFire p rc))
   -- lookups
-  for n in allNames ++ [cn 99] do
+  for n in names.take 2 ++ (allNames.take 1) ++ [cn 99] do
     emit "K97" "find" [envR, nm n] (op ci (env.find? n))
     emit "K97" "fenvFind" [envR, nm n] (op ci (fe.find? n))
   -- the walk's context
@@ -603,7 +635,8 @@ def blockCases (bid : String) (env0 : Env) (p : BlockShape) : IO Unit := do
     (exc (blockNestCtx wide env.find?)))
   let .ok (ctx, holes) := r | return
   emit "K96" "nestCtx" [blkR, ls ex ctx.params, envR] (ctxS (p.nestCtx ctx.params env.find?))
-  let cx := [ctxS ctx, envR]
+  define s!"{bid}_ctx" (ctxS ctx)
+  let cx := [sp "ref" [s!"{bid}_ctx"], envR]
   for nf in [0:3] do emit "K38" "hiAt" (cx ++ [na nf]) (na (ctx.hiAt nf))
   emit "K53" "nestHoles" cx (op (ls ex) (nestHoles ctx))
   for c in allNames ++ [cn 99] do
@@ -611,15 +644,25 @@ def blockCases (bid : String) (env0 : Env) (p : BlockShape) : IO Unit := do
     emit "K41" "targetCtorsOf" [envR, nm c] (op (t2 na (ls (t2 cv na))) (targetCtorsOf fe c))
     emit "K42" "nestBlockOf" (cx ++ [nm c]) (ls nm (nestBlockOf ctx c))
     emit "K42" "nestFrameMates" (cx ++ [nm c]) (ls nm (nestFrameMates ctx c))
-  for x in env.consts do
-    for c in [x.name] ++ names ++ [cn 99] do
-      emit "K39" "nestCtorEntry" [nm c, ci x] (op (t3 cv na na) (nestCtorEntry c x))
+  for x in env.consts, k in [0:env.consts.length] do
+    let own := match x with | .ctorInfo _ _ _ i => [i] | _ => []
+    let xid := s!"{bid}_c{k}"
+    define xid (ci x)
+    for c in own ++ names.take 1 ++ [cn 99] do
+      emit "K39" "nestCtorEntry" [nm c, sp "ref" [xid]] (op (t3 cv na na) (nestCtorEntry c x))
   for ms in p.members do
     for (c, _) in ms.ctors do
       emit "K54" "nestRootCanon" (cx ++ [cv c]) (op ex (nestRootCanon ctx c))
       emit "K54" "nestUniformOk" (cx ++ [cv c]) (bo (nestUniformOk ctx c))
       emit "K54" "piDomsOcc" [ls nm names, na ctx.nP, na (ctx.hiAt 0), na ctx.nP, ex c.type]
         (bo (c.type.piDomsOcc names ctx.nP (ctx.hiAt 0) ctx.nP))
+      -- the constructor stored at level-parameter names other than the block's
+      let renamed := c.levelParams.map fun n => match n with
+        | .num .anonymous k => cn (k + 50) | n => n
+      let c' : ConstantVal :=
+        ConstantVal.mk c.name renamed (c.type.instantiateLevelParams c.levelParams (renamed.map .param))
+      emit "K54" "nestRootCanon" (cx ++ [cv c']) (op ex (nestRootCanon ctx c'))
+      emit "K54" "nestUniformOk" (cx ++ [cv c']) (bo (nestUniformOk ctx c'))
       -- a constructor whose member occurrence is not at the parameters
       let bad : ConstantVal := { c with type := c.type.instantiate1 (.sort .zero) }
       emit "K54" "nestUniformOk" (cx ++ [cv bad]) (bo (nestUniformOk ctx bad))
@@ -633,10 +676,12 @@ def blockCases (bid : String) (env0 : Env) (p : BlockShape) : IO Unit := do
   let npc := classNPcOf p fe
   for n in allNames ++ [cn 99] do emit "K64" "classNPcOf" [blkR, envR, nm n] (na (npc n))
   let rdO := classRead p.nP npc p.recs
-  emit "K63" "classRead" [na p.nP, npcR, ls recS p.recs] (op cread rdO)
+  define s!"{bid}_recs" (ls recS p.recs)
+  let recsR := sp "ref" [s!"{bid}_recs"]
+  emit "K63" "classRead" [na p.nP, npcR, recsR] (op cread rdO)
   emit "K63" "classRead" [na p.nP, npcR, ls recS (p.recs.map fun rc => { rc with rP := rc.rP + 1 })]
     (op cread (classRead p.nP npc (p.recs.map fun rc => { rc with rP := rc.rP + 1 })))
-  emit "K63" "classRead" [na (p.nP + 1), npcR, ls recS p.recs]
+  emit "K63" "classRead" [na (p.nP + 1), npcR, recsR]
     (op cread (classRead (p.nP + 1) npc p.recs))
   emit "K63" "classRead" [na p.nP, npcR, "[]"] (op cread (classRead p.nP npc []))
   let some rd := rdO | return
@@ -697,7 +742,7 @@ def blockCases (bid : String) (env0 : Env) (p : BlockShape) : IO Unit := do
   for rc in p.recs, i in [0:p.recs.length] do
     let m := ms.getD (rd.recCls.getD i 0) default
     for f in [generatedFire m rc.rP, .plain, auxRuleFire m (rc.rP + 1)] do
-      emit "K83" "streamNestedOk" [ex rc.cvR.type, na rc.mI, na rc.rP, fire f]
+      emit "K83" "streamNestedOk" [sp "ref" [s!"{bid}_ty{i}"], na rc.mI, na rc.rP, fire f]
         (bo (streamNestedOk rc.cvR.type rc.mI rc.rP f))
   let nested := ms.any (·.member.isNone)
   for b in [nested, !nested] do
@@ -744,19 +789,24 @@ def blockCases (bid : String) (env0 : Env) (p : BlockShape) : IO Unit := do
     emit "K75" "classGenRecTy" [gR, na c] (op ex (classGenRecTy g c))
   let cvGs := p.recs.map (·.cvR)
   let recOf := classRecOf rd.recCls cvGs
-  let recOfS := sp "recof" [ls na rd.recCls, ls cv cvGs]
+  define s!"{bid}_cvgs" (ls cv cvGs)
+  let cvGsR := sp "ref" [s!"{bid}_cvgs"]
+  let recOfS := sp "recof" [ls na rd.recCls, cvGsR]
   for t in [0:ms.length + 1] do
-    emit "K79" "classRecOf" [ls na rd.recCls, ls cv cvGs, na t] (op nm (recOf t))
+    emit "K79" "classRecOf" [ls na rd.recCls, cvGsR, na t] (op nm (recOf t))
   let rlvls := (p.recs.head?.map (·.cvR.levelParams)).getD [] |>.map Level.param
   for cs in ctorss, c in [0:ctorss.length] do
-    for x in cs do
+    for x in cs, xi in [0:cs.length] do
+      let xid := s!"{bid}_x{c}_{xi}"
+      define xid (cctor x)
+      let xR := sp "ref" [xid]
       emit "K69" "binder" [gR, ex x.tyD] (ex (g.binder x.tyD))
       emit "K69" "classBinder" [ex (.fvar 0 x.tyD)] (ex (classBinder (.fvar 0 x.tyD)))
       for d in [rP, rP + 2] do
-        emit "K73" "minorTy" [gR, na c, cctor x, na d] (op ex (g.minorTy c x d))
-      emit "K76" "classGenRule" [gR, recOfS, ls lv rlvls, na c, cctor x]
+        emit "K73" "minorTy" [gR, na c, xR, na d] (op ex (g.minorTy c x d))
+      emit "K76" "classGenRule" [gR, recOfS, ls lv rlvls, na c, xR]
         (op ex (classGenRule g recOf rlvls c x))
-      emit "K76" "classGenRule" [gR, sp "recof" ["[]", "[]"], ls lv rlvls, na c, cctor x]
+      emit "K76" "classGenRule" [gR, sp "recof" ["[]", "[]"], ls lv rlvls, na c, xR]
         (op ex (classGenRule g (classRecOf [] []) rlvls c x))
       for k in x.kinds, i in [0:x.kinds.length] do
         match k with
@@ -770,30 +820,39 @@ def blockCases (bid : String) (env0 : Env) (p : BlockShape) : IO Unit := do
   for sl in rd.slots do emit "K77" "isMinor" [slot sl] (bo sl.isMinor)
   -- iota
   let installed := blockRecs p p.recs
-  for rc in p.recs, inst in installed do
+  for rc in p.recs, inst in installed, ri in [0:p.recs.length] do
     let rules := match inst with | .recInfo _ _ _ _ rs => rs | _ => []
     let fr := iotaFrame rc.cvR rc.mI rc.rP
+    let rid := s!"{bid}_r{ri}"
+    define rid (cv rc.cvR)
+    let rcR := sp "ref" [rid]
     for (mi, rp) in [(rc.mI, rc.rP), (rc.mI + 1, rc.rP), (rc.mI, rc.rP + 1)] do
-      emit "K91" "iotaFrame" [cv rc.cvR, na mi, na rp]
+      emit "K91" "iotaFrame" [rcR, na mi, na rp]
         (op (fun (a, b, c, d) => sp "t" [ls ex a, ls ex b, ex c, lv d]) (iotaFrame rc.cvR mi rp))
     match fr with
     | some (pre, _, body, _) =>
+      define (rid ++ "_pre") (ls ex pre)
+      let preR := sp "ref" [rid ++ "_pre"]
       for j in [0:2] do
-        emit "K91" "motiveLevel" [ls ex pre, na (rc.mI - rc.rP + j), ex body]
+        emit "K91" "motiveLevel" [preR, na (rc.mI - rc.rP + j), ex body]
           (op lv (motiveLevel? pre (rc.mI - rc.rP + j) body))
-      for mot in [0:rc.rP] do emit "K92" "minorsOf" [ls ex pre, na mot] (ls na (minorsOf pre mot))
+      for mot in [0:rc.rP] do emit "K92" "minorsOf" [preR, na mot] (ls na (minorsOf pre mot))
       for x in pre do emit "K92" "piTele" [ex x] (t2 na ex x.piTele)
     | none => pure ()
     for rl in rules ++ rc.rules, i in [0:rules.length + rc.rules.length] do
+      let lid := s!"{rid}_l{i}"
+      define lid (rule rl)
+      let rlR := sp "ref" [lid]
       let i := i % (rules.length + 1)
-      emit "K93" "iotaPartsOf" [cv rc.cvR, na rc.mI, na rc.rP, na i, rule rl]
+      emit "K93" "iotaPartsOf" [rcR, na rc.mI, na rc.rP, na i, rlR]
         (op parts (iotaPartsOf rc.cvR rc.mI rc.rP i rl))
       let cvj := match env.find? rl.ctor with | some x => x.toConstantVal | none => default
       let cnP := match env.find? rl.ctor with | some (.ctorInfo _ np _ _) => np | _ => 0
-      emit "K94" "ctorLevels" [rule rl, ls nm cvj.levelParams] (ls lv (rl.ctorLevels cvj.levelParams))
-      emit "K94" "iotaParams" [rule rl, na rc.rP, na cnP] (ls ex (rl.iotaParams rc.rP cnP))
+      emit "K94" "ctorLevels" [rlR, ls nm cvj.levelParams] (ls lv (rl.ctorLevels cvj.levelParams))
+      emit "K94" "iotaParams" [rlR, na rc.rP, na cnP] (ls ex (rl.iotaParams rc.rP cnP))
+      define (lid ++ "_ctor") (cv cvj)
       for (cp, mi) in [(cnP, rc.mI), (cnP + 1, rc.mI), (cnP, rc.mI + 1)] do
-        emit "K95" "iotaPartsAt" [cv cvj, na cp, na mi, na rc.rP, rule rl]
+        emit "K95" "iotaPartsAt" [sp "ref" [lid ++ "_ctor"], na cp, na mi, na rc.rP, rlR]
           (op parts (iotaPartsAt cvj cp mi rc.rP rl))
   -- frames over the outside classes (the nested blocks)
   let seeds := classSeeds ctx holes ms
@@ -836,6 +895,38 @@ def blockCases (bid : String) (env0 : Env) (p : BlockShape) : IO Unit := do
 
 end Fx
 
+namespace Fx
+
+/-- Cases the random part does not reach: fuel exhaustion propagated as `none` through the
+level comparisons, and a lookup in an environment with a shadowed name. -/
+def edgeCases : IO Unit := do
+  let deep : Level := (List.range 10001).foldl (fun l _ => .succ l) (.param (cn 0))
+  let p0 : Level := .param (cn 0)
+  define "deep" (lv deep)
+  let d := sp "ref" ["deep"]
+  emit "K34" "isEquiv" [d, lv p0] (op bo (Level.isEquiv deep p0))
+  emit "K35" "isEquivList" [sl [lv p0, d], ls lv [p0, p0]]
+    (op bo (Level.isEquivList [p0, deep] [p0, p0]))
+  define "deepSort" (sp "sort" [d])
+  emit "K25" "lvlEq" [sp "ref" ["deepSort"], ex (.sort p0)]
+    (bo (Expr.lvlEq (.sort deep) (.sort p0)))
+  -- the case order of `rest` and the overlapping `imaxRules` arms
+  let q (k : Nat) : Level := .param (cn k)
+  let ls' : List Level := [.imax (q 0) (q 1), .imax (q 2) (.imax (q 0) (q 1)),
+    .imax (q 0) (.max (q 1) (q 2)), .max (q 0) (.succ (q 1)), .succ (.imax (q 0) (q 1)),
+    .imax (.succ (q 0)) (q 1), .max (.imax (q 0) (q 1)) (q 2), .zero]
+  for l in ls' do
+    for r in ls' do
+      for diff in [(-1 : Int), 0, 1] do
+        emit "K32" "rest" ["40", lv l, lv r, it diff] (op bo (Level.rest 40 l r diff))
+        emit "K32" "imaxRules" ["40", lv l, lv r, it diff] (op bo (Level.imaxRules 40 l r diff))
+  let a (t : Expr) : ConstantInfo := .axiomInfo ⟨cn 7, [], t⟩
+  let shadow : Env := ⟨[a (.sort .zero), a (.sort (.succ .zero))], []⟩
+  emit "K97" "find" [envS shadow, nm (cn 7)] (op ci (shadow.find? (cn 7)))
+  emit "K97" "fenvFind" [envS shadow, nm (cn 7)] (op ci ((mkFEnv shadow).find? (cn 7)))
+
+end Fx
+
 open Fx in
 unsafe def main : IO Unit := do
   Lean.enableInitializersExecution
@@ -847,12 +938,15 @@ unsafe def main : IO Unit := do
   for m in s.commandState.messages.toList do
     if m.severity == .error then throw (IO.userError (← m.toString))
   let lenv := s.commandState.env
-  let _ ← (randomCases 250).run 20261210
+  let _ ← (randomCases 300 12 18 (← IO.mkRef {})).run 20261210
+  edgeCases
   let go : C Unit := do
     let env0 : Env := ⟨← outside.mapM (cInfo lenv) |>.map List.reverse, []⟩
+    let outIds := env0.consts.mapIdx fun k c => (c, s!"out{k}")
+    for (c, id) in outIds do define id (ci c)
     for h in blockHeads do
       let (records, nP) ← blockRecords lenv h
       match readBlock nP records with
-      | .ok p => blockCases (toString h) env0 p
+      | .ok p => blockCases (toString h) env0 outIds p
       | .error _ => throw (IO.userError s!"readBlock {h}")
   let _ ← go.run {}
