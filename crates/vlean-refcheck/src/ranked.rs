@@ -7,8 +7,6 @@ mod constructor;
 mod family;
 mod guard;
 mod natural;
-mod nested;
-pub(crate) use nested::{seed_publication, Seeds};
 mod projection;
 mod quotient;
 mod string;
@@ -49,47 +47,13 @@ pub(crate) enum Fact {
     FamilyFields(Id, Id, Id, Id, Id, u64),
     FamilyHyps([u64; 7], Id, Id, Id, Id, Id, u64),
     OpenTele(Id, Id, Id, u64, u64, Id, Id, Id),
-    NestedCopy([u64; 6]),
-    NestedSite([u64; 6]),
-    NestedMiss(Id, Id),
-    NestedExpand([u64; 5], Id, Id, u64, u64),
-    NestedTypeGroup([u64; 10], vlean_cert::Digest, u64),
-    NestedCtorCopies([u64; 6], u64),
-    NestedCtorList(Id, Id, Id),
-    NestedVisit([u64; 9], [u64; 10]),
-    NestedScan([u64; 9], [u64; 4]),
-    NestedCompiled([u64; 9]),
-    NestedRestore([u64; 8], Id, Id, Id),
-    NestedRestored([u64; 8], u64, Id, Id),
     FamilySeal([u64; 9]),
     RecursorRuleCheck([Id; 6]),
     DirectRuleCheck([Id; 5]),
     PrivateRecItem([u64; 5]),
-    NestedMaps([u64; 9], [u64; 8], [u64; 7], u64, Id),
-    NestedTemplatesChecked(Id, Id),
-    NestedRecType([u64; 9], [u64; 8], [u64; 9], [u64; 4]),
-    NestedRecRule([u64; 9], [u64; 8], [u64; 9], [u64; 6]),
-    NestedCtorSpec([u64; 9], [u64; 4], vlean_cert::Digest),
-    NestedBlockSpec([u64; 9], [u64; 2], vlean_cert::Digest),
-    NestedRoot([u64; 9], vlean_cert::Digest),
     Stuck(Id, u64),
     NatSafe(Id, Id),
     Normal(Id, u64),
-}
-
-/// The seal that completed an admission interval `(block, last rank)`. Family and nested
-/// seals carry different fields; each consumer requires the kind it reads.
-pub(crate) enum Completion {
-    Family(RuleInstance),
-    Nested(RuleInstance),
-}
-
-impl Completion {
-    fn first(&self) -> u64 {
-        match self {
-            Self::Family(row) | Self::Nested(row) => number(&row.fields, "first"),
-        }
-    }
 }
 
 #[derive(Default)]
@@ -97,18 +61,14 @@ pub(crate) struct Facts {
     judgments: FxHashSet<(Fact, u64)>,
     fields: FxHashMap<(Id, Id, Id), u64>,
     spans: FxHashSet<(Id, u64, u64)>,
-    completed: FxHashMap<(Id, u64), Completion>,
+    /// The `adm-family-block` seal that completed an admission interval `(block, last rank)`.
+    completed: FxHashMap<(Id, u64), RuleInstance>,
     family_members: FxHashMap<(Id, u64, u64), RuleInstance>,
     family_ctors: FxHashMap<(Id, u64, u64, u64), family::Constructor>,
     rec_items: FxHashSet<(Id, u64, hash::Digest)>,
     recursive_blocks: FxHashSet<(Id, u64)>,
     private_families: FxHashSet<(Id, u64)>,
-    /// The accumulated block axiom set of each nested specification fact.
-    spec_axioms: FxHashMap<Fact, nested::AxiomList>,
-    /// Balance of the same-rank nested publication chain links (`nested::Link`).
-    links: FxHashMap<nested::Link, i64>,
-    nested_names: FxHashMap<(Id, vlean_cert::Digest), Id>,
-    /// Provisional constant types are discharged by the nested publication chain.
+    /// Provisional constant types are discharged by the admission that staged them.
     stage_uses: FxHashSet<[u64; 4]>,
     stage_slots: FxHashSet<[u64; 4]>,
 }
@@ -121,27 +81,21 @@ impl Facts {
     // Indexed before replay. Every indexed completion still has to pass replay.
     pub fn mark_completion(&mut self, row: &RuleInstance, last: u64) -> Result<()> {
         let owner = number(&row.fields, "block");
-        let completion = match row.rule.as_str() {
-            "adm-family-block" => Completion::Family(row.clone()),
-            "adm-nested-block" => Completion::Nested(row.clone()),
-            _ => return Err(Error("row is not an inductive completion".into())),
-        };
         require(
-            self.completed.insert((owner, last), completion).is_none(),
+            row.rule == "adm-family-block",
+            "row is not an inductive completion",
+        )?;
+        require(
+            self.completed.insert((owner, last), row.clone()).is_none(),
             "duplicate inductive completion",
         )
     }
 
-    /// The `adm-family-block` row sealing `(block, last)`. A nested seal does not complete a
-    /// family member or constructor.
+    /// The `adm-family-block` row sealing `(block, last)`.
     fn family_seal(&self, block: Id, last: u64) -> Result<&RuleInstance> {
-        match self.completed.get(&(block, last)) {
-            Some(Completion::Family(row)) => Ok(row),
-            Some(Completion::Nested(_)) => Err(Error(
-                "inductive member is sealed by a nested block, not a family block".into(),
-            )),
-            None => Err(Error("missing completion for inductive member".into())),
-        }
+        self.completed
+            .get(&(block, last))
+            .ok_or_else(|| Error("missing completion for inductive member".into()))
     }
 
     pub fn register_family_member(&mut self, row: &RuleInstance, rank: u64) -> Result<()> {
@@ -236,6 +190,19 @@ impl Facts {
         )
     }
 
+    /// Every staged slot is discharged by its admission, and no private family is admitted:
+    /// in the circuit nothing consumes a private family's `PrivateFamilyUse`.
+    pub fn finish(&self) -> Result<()> {
+        require(
+            self.private_families.is_empty(),
+            "private family has no consuming nested admission",
+        )?;
+        require(
+            self.stage_uses.is_subset(&self.stage_slots),
+            "staged inductive slot has no matching publication",
+        )
+    }
+
     pub fn validate(
         &mut self,
         row: &RuleInstance,
@@ -292,38 +259,6 @@ impl Facts {
             replay.eta_major()?
         } else if name == "eta-data" {
             replay.eta_data()?
-        } else if name.starts_with("nested-copy-") {
-            replay.nested_copy(name.ends_with("-ctor"))?
-        } else if name.starts_with("nested-miss-") {
-            replay.nested_miss(name == "nested-miss-constant")?
-        } else if let Some(form) = name.strip_prefix("nested-expand-") {
-            replay.nested_expand(form, hashes)?
-        } else if name.starts_with("nested-group-") {
-            replay.nested_type_group(name == "nested-group-step")?
-        } else if let Some(form) = name.strip_prefix("nested-ctors-") {
-            replay.nested_ctor_list(form)?
-        } else if let Some(form) = name.strip_prefix("nested-visit-") {
-            replay.nested_visit(form)?
-        } else if let Some(form) = name.strip_prefix("nested-scan-") {
-            replay.nested_scan(form)?
-        } else if let Some(form) = name.strip_prefix("nested-restore-") {
-            replay.nested_restore(form)?
-        } else if name == "nested-map-seal" {
-            replay.nested_map()?
-        } else if name.starts_with("nested-template-") {
-            replay.nested_check_templates(name == "nested-template-snoc")?
-        } else if name.starts_with("nested-recursor-") {
-            replay.nested_recursor(name == "nested-recursor-rule", hashes)?
-        } else if let Some(form) = name.strip_prefix("nested-spec-") {
-            let (fact, axioms) = replay.nested_spec(form, hashes)?;
-            let previous = self.spec_axioms.insert(fact, axioms.clone());
-            require(
-                previous.is_none_or(|previous| previous == axioms),
-                "nested specification fact with two different axiom sets",
-            )?;
-            fact
-        } else if name.starts_with("nested-site-") {
-            replay.nested_site(name)?
         } else if matches!(name, "open-tele-nil" | "open-tele-snoc") {
             replay.telescope()?
         } else if name == "ctor-field" {
@@ -481,17 +416,6 @@ impl Facts {
             let (fact, key) = replay.nested_stage()?;
             self.stage_uses.insert(key);
             fact
-        } else if name == "adm-nested-block" {
-            let publication = replay.nested_seal()?;
-            let (shadows, private_rank) = (replay.n("shadows"), replay.n("private_rank"));
-            require(
-                self.private_families.remove(&(shadows, private_rank)),
-                "nested admission must consume one private family",
-            )?;
-            return self.finish_publication(publication, rank, stores, hashes);
-        } else if let Some(form) = name.strip_prefix("nested-publish-") {
-            let publication = replay.nested_publish(form, hashes)?;
-            return self.finish_publication(publication, rank, stores, hashes);
         } else if let Some(form) = name.strip_prefix("adm-quot-") {
             let index = match form {
                 "type" => 0,

@@ -136,7 +136,6 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
     let mut ranked = Vec::new();
     let mut unranked = Vec::new();
     let mut blocks = Vec::new();
-    let mut nested = std::collections::BTreeMap::new();
     let mut facts = ranked::Facts::default();
     let mut spans = BTreeSet::new();
     for (index, row) in certificate.rules.iter().enumerate() {
@@ -184,21 +183,6 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
                         facts.mark_completion(row, rank)?;
                         blocks.push((rank, index, row));
                     }
-                    "adm-nested-block" => facts.mark_completion(row, rank)?,
-
-                    "nested-spec-member" | "nested-spec-root" | "nested-map-seal" => {
-                        let n = |key| number(&row.fields, key);
-                        let seeds: &mut ranked::Seeds = nested.entry(n("block")).or_default();
-                        match row.rule.as_str() {
-                            "nested-spec-member" => {
-                                seeds.segments.push((n("i"), n("offset"), n("nctors")))
-                            }
-                            "nested-spec-root" => {
-                                seeds.root = Some(digest_field(&row.fields, "chain")?);
-                            }
-                            _ => seeds.arrays = Some((n("public_ctors"), n("public_recs"))),
-                        }
-                    }
                     "adm-direct" | "adm-direct-prop" => blocks.push((rank, index, row)),
                     _ => (),
                 }
@@ -217,11 +201,6 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
     for (first, last, _) in spans {
         require(previous < first, "overlapping admission spans")?;
         previous = last;
-    }
-    // A later family can hash an earlier nested type. Its address is a claim
-    // checked by its publication row in ranked replay, as in the K witness.
-    for (block, seeds) in &nested {
-        ranked::seed_publication(&stores, &mut hashes, *block, seeds)?;
     }
     blocks.sort_unstable_by_key(|&(rank, index, _)| (rank, index));
     let families = vlean_cert::inductive::Families::new(&certificate.rules)?;
@@ -257,7 +236,7 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
             .validate(row, rank, &mut stores, &structural, &mut hashes)
             .map_err(|error| rule_error(index, row, error))?;
     }
-    facts.finish_links()?;
+    facts.finish()?;
     let checked = boundary.finish(certificate, &stores, &mut hashes, &facts, judgment_imports)?;
     hashes.check_interfaces(&interface_stores, &stores)?;
     Ok(checked)
