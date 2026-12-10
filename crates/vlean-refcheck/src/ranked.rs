@@ -221,7 +221,7 @@ impl Facts {
         };
         let name = row.rule.as_str();
         let conclusion = if let Some(family) = crate::structural::nested_public_family(name) {
-            match replay.nested_public(family)? {
+            match replay.nested_public(family, hashes)? {
                 Some(fact) => fact,
                 None => return Ok(()),
             }
