@@ -187,11 +187,6 @@ pub(crate) fn np_neq(x: E, y: E) -> Fact<2> {
     Fact(Bus::NpNeq, [x, y])
 }
 
-/// `NpNeqA(xs:EA, ys:EA)`: the lists differ — decision 1
-pub(crate) fn np_neq_a(xs: E, ys: E) -> Fact<2> {
-    Fact(Bus::NpNeqA, [xs, ys])
-}
-
 /// `NpTake(xs:EA, m:N, p:EA)`: `p = xs.take m` (total) — `List.take`
 pub(crate) fn np_take(xs: E, m: E, p: E) -> Fact<3> {
     Fact(Bus::NpTake, [xs, m, p])
@@ -235,6 +230,11 @@ pub(crate) fn np_pi_doms_with(xs: E, e: E, ds: E, rest: E) -> Fact<4> {
 /// `NpBvarSeq(xs:EA, top:N)`: `xs = [bvar(top-1), …, bvar(top-|xs|)]` — leadingParams, structPsAt, iotaParams
 pub(crate) fn np_bvar_seq(xs: E, top: E) -> Fact<2> {
     Fact(Bus::NpBvarSeq, [xs, top])
+}
+
+/// `NpFvarSeq(xs:EA, base:N)`: `xs = [fvar(base, sort zero), …, fvar(base+|xs|-1, sort zero)]`, each entry checked by record
+pub(crate) fn np_fvar_seq(xs: E, base: E) -> Fact<2> {
+    Fact(Bus::NpFvarSeq, [xs, base])
 }
 
 /// `NpLSubst(l:L, us:LA, out:L)`: positional `Level.subst` — K30 `Level.lean:33`
@@ -384,7 +384,7 @@ pub(crate) fn np_hdr_a(
     )
 }
 
-/// `NpGenHdr(block:EA, first:N, pre:EA, pvars:EA)`: `w.gen.pre`; `pvars` = params ++ `[fvar(nP+s, sort zero)]` for `s < nSlots`
+/// `NpGenHdr(block:EA, first:N, pre:EA, pvars:EA)`: `w.gen.pre`; `pvars` = params ++ `[fvar(nP+s, sort zero)]` for `s < nSlots` (provided only by `np-header-hdr`)
 pub(crate) fn np_gen_hdr(cert: &Key, pre: E, pvars: E) -> Fact<4> {
     Fact(
         Bus::NpGenHdr,
@@ -392,11 +392,11 @@ pub(crate) fn np_gen_hdr(cert: &Key, pre: E, pvars: E) -> Fact<4> {
     )
 }
 
-/// `NpChain(block:EA, first:N, tab:N, parent:N, i:N, a1:N, a2:N)`: provide-once chain token with running sums
-pub(crate) fn np_chain(cert: &Key, tab: E, parent: E, i: E, a1: E, a2: E) -> Fact<7> {
+/// `NpChain(block:EA, first:N, tab:N, p1:N, p2:N, i:N, a1:N, a2:N)`: provide-once chain token with running sums
+pub(crate) fn np_chain(cert: &Key, tab: E, p1: E, p2: E, i: E, a1: E, a2: E) -> Fact<8> {
     Fact(
         Bus::NpChain,
-        [cert[0].clone(), cert[1].clone(), tab, parent, i, a1, a2],
+        [cert[0].clone(), cert[1].clone(), tab, p1, p2, i, a1, a2],
     )
 }
 
@@ -701,11 +701,6 @@ pub(crate) fn np_stage(cert: &Key, s: E, c: E, fam: E) -> Fact<5> {
     Fact(Bus::NpStage, [cert[0].clone(), cert[1].clone(), s, c, fam])
 }
 
-/// `NpKindOf(block:EA, first:N, c:C, code:N)`: prior slot `c`'s kind column
-pub(crate) fn np_kind_of(cert: &Key, c: E, code: E) -> Fact<4> {
-    Fact(Bus::NpKindOf, [cert[0].clone(), cert[1].clone(), c, code])
-}
-
 /// `NpAnnRole(block:EA, first:N, c:C, arity:N)`: `annotations c = some arity`: `rank(c) < first` and `Address(c)` is the pinned `outParam`/`semiOutParam` (1) or `optParam`/`autoParam` (2) address
 pub(crate) fn np_ann_role(cert: &Key, c: E, arity: E) -> Fact<4> {
     Fact(Bus::NpAnnRole, [cert[0].clone(), cert[1].clone(), c, arity])
@@ -734,9 +729,9 @@ pub(crate) fn block_spec_prefix(u: E, params: E, count: E, index: E, state: D) -
     )
 }
 
-/// `NpAll(root:D, count:N, j:N, all:EA)`: `all` = the first `j` member consts of that block
-pub(crate) fn np_all(root: D, count: E, j: E, all: E) -> Fact<11> {
-    let fields: Vec<E> = root.into_iter().chain([count, j, all]).collect();
+/// `NpAll(root:D, count:N, first:N, j:N, all:EA)`: `all` = the first `j` member consts of that block
+pub(crate) fn np_all(root: D, count: E, first: E, j: E, all: E) -> Fact<12> {
+    let fields: Vec<E> = root.into_iter().chain([count, first, j, all]).collect();
     Fact(
         Bus::NpAll,
         fields.try_into().unwrap_or_else(|_| unreachable!()),
@@ -1352,6 +1347,11 @@ pub(crate) fn np_seed_ok(cert: &Key, c: E) -> Fact<3> {
     Fact(Bus::NpSeedOk, [cert[0].clone(), cert[1].clone(), c])
 }
 
+/// `NpRootWalkAll(block:EA, first:N, t:N)`: `NpRootWalk` for members `< t`
+pub(crate) fn np_root_walk_all(cert: &Key, t: E) -> Fact<3> {
+    Fact(Bus::NpRootWalkAll, [cert[0].clone(), cert[1].clone(), t])
+}
+
 /// `NpRow(block:EA, first:N, ctor:C, lvls:LA, ds:EA, ty:E)`: `RelaxedRows e`
 pub(crate) fn np_row(cert: &Key, ctor: E, lvls: E, ds: E, ty: E) -> Fact<6> {
     Fact(
@@ -1624,6 +1624,11 @@ pub(crate) fn np_classes(cert: &Key) -> Fact<2> {
     Fact(Bus::NpClasses, [cert[0].clone(), cert[1].clone()])
 }
 
+/// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', nCls, 1)` for every member `t' < t`
+pub(crate) fn np_mem_scan_all(cert: &Key, t: E) -> Fact<3> {
+    Fact(Bus::NpMemScanAll, [cert[0].clone(), cert[1].clone(), t])
+}
+
 /// `NpMinorScan(block:EA, first:N, c:N, ctor:C, s:N, hits:N, at:N)`: slots `< s` matching `(c, C)`
 pub(crate) fn np_minor_scan(cert: &Key, c: E, ctor: E, s: E, hits: E, at: E) -> Fact<7> {
     Fact(
@@ -1781,6 +1786,16 @@ pub(crate) fn np_gen(cert: &Key) -> Fact<2> {
     Fact(Bus::NpGen, [cert[0].clone(), cert[1].clone()])
 }
 
+/// `NpPreAll(block:EA, first:N, i:N)`: `NpPreOk` for every entry `< i`
+pub(crate) fn np_pre_all(cert: &Key, i: E) -> Fact<3> {
+    Fact(Bus::NpPreAll, [cert[0].clone(), cert[1].clone(), i])
+}
+
+/// `NpCtorGenAll(block:EA, first:N, c:N, j:N)`: `NpCtorGen(K, c, j')` for `j' < j`
+pub(crate) fn np_ctor_gen_all(cert: &Key, c: E, j: E) -> Fact<4> {
+    Fact(Bus::NpCtorGenAll, [cert[0].clone(), cert[1].clone(), c, j])
+}
+
 /// `NpRecOk(block:EA, first:N, r:N)`: C37, C38, C40–C42, C44
 pub(crate) fn np_rec_ok(cert: &Key, r: E) -> Fact<3> {
     Fact(Bus::NpRecOk, [cert[0].clone(), cert[1].clone(), r])
@@ -1829,9 +1844,9 @@ pub(crate) fn np_res_all(cert: &Key, r: E, j: E, rbs: E, i: E) -> Fact<6> {
     )
 }
 
-/// `NpRecsStep(block:EA, first:N, r:N)`: all recursors and rules
-pub(crate) fn np_recs_step(cert: &Key, r: E) -> Fact<3> {
-    Fact(Bus::NpRecsStep, [cert[0].clone(), cert[1].clone(), r])
+/// `NpRecsStep(block:EA, first:N, r:N, j:N)`: all recursors and rules
+pub(crate) fn np_recs_step(cert: &Key, r: E, j: E) -> Fact<4> {
+    Fact(Bus::NpRecsStep, [cert[0].clone(), cert[1].clone(), r, j])
 }
 
 /// `NpRecsDone(block:EA, first:N)`: all recursors and rules
@@ -1957,6 +1972,11 @@ pub(crate) fn np_tables_done(cert: &Key) -> Fact<2> {
     Fact(Bus::NpTablesDone, [cert[0].clone(), cert[1].clone()])
 }
 
+/// `NpProjAll(block:EA, first:N, tb:N)`: `NpProj` for tables `< tb`
+pub(crate) fn np_proj_all(cert: &Key, tb: E) -> Fact<3> {
+    Fact(Bus::NpProjAll, [cert[0].clone(), cert[1].clone(), tb])
+}
+
 /// `NpAnchor(block:EA, first:N, q:N)`: `provide_once` by `np-seal-adm` (decision 3)
 pub(crate) fn np_anchor(cert: &Key, q: E) -> Fact<3> {
     Fact(Bus::NpAnchor, [cert[0].clone(), cert[1].clone(), q])
@@ -2060,6 +2080,26 @@ pub(crate) fn np_inner(cert: &Key, i: E, j: E, offset: E, chain: D) -> Fact<13> 
         Bus::NpInner,
         fields.try_into().unwrap_or_else(|_| unreachable!()),
     )
+}
+
+/// `NpMemOkAll(block:EA, first:N, t:N)`: `NpMemOk` for members `< t`
+pub(crate) fn np_mem_ok_all(cert: &Key, t: E) -> Fact<3> {
+    Fact(Bus::NpMemOkAll, [cert[0].clone(), cert[1].clone(), t])
+}
+
+/// `NpCtorOkAll(block:EA, first:N, t:N, j:N)`: `NpCtorOk` for all constructors before `(t, j)`
+pub(crate) fn np_ctor_ok_all(cert: &Key, t: E, j: E) -> Fact<4> {
+    Fact(Bus::NpCtorOkAll, [cert[0].clone(), cert[1].clone(), t, j])
+}
+
+/// `NpSeedAll(block:EA, first:N, c:N)`: `NpSeedOk` for every outside class `< c`
+pub(crate) fn np_seed_all(cert: &Key, c: E) -> Fact<3> {
+    Fact(Bus::NpSeedAll, [cert[0].clone(), cert[1].clone(), c])
+}
+
+/// `NpAuxAll(block:EA, first:N, a:N)`: `NpAux` and its closed `NpAuxRule` chain for aux `< a`
+pub(crate) fn np_aux_all(cert: &Key, a: E) -> Fact<3> {
+    Fact(Bus::NpAuxAll, [cert[0].clone(), cert[1].clone(), a])
 }
 
 /// Every bus of the contract, in table order.
@@ -2300,12 +2340,6 @@ pub const DECLS: &[Decl] = &[
         fields: &[("x", Ty::E), ("y", Ty::E)],
     },
     Decl {
-        bus: Bus::NpNeqA,
-        name: "NpNeqA",
-        family: "occur",
-        fields: &[("xs", Ty::EA), ("ys", Ty::EA)],
-    },
-    Decl {
         bus: Bus::NpTake,
         name: "NpTake",
         family: "tele",
@@ -2369,6 +2403,12 @@ pub const DECLS: &[Decl] = &[
         name: "NpBvarSeq",
         family: "tele",
         fields: &[("xs", Ty::EA), ("top", Ty::N)],
+    },
+    Decl {
+        bus: Bus::NpFvarSeq,
+        name: "NpFvarSeq",
+        family: "tele",
+        fields: &[("xs", Ty::EA), ("base", Ty::N)],
     },
     Decl {
         bus: Bus::NpLSubst,
@@ -2519,7 +2559,8 @@ pub const DECLS: &[Decl] = &[
             ("block", Ty::EA),
             ("first", Ty::N),
             ("tab", Ty::N),
-            ("parent", Ty::N),
+            ("p1", Ty::N),
+            ("p2", Ty::N),
             ("i", Ty::N),
             ("a1", Ty::N),
             ("a2", Ty::N),
@@ -2826,17 +2867,6 @@ pub const DECLS: &[Decl] = &[
         ],
     },
     Decl {
-        bus: Bus::NpKindOf,
-        name: "NpKindOf",
-        family: "view",
-        fields: &[
-            ("block", Ty::EA),
-            ("first", Ty::N),
-            ("c", Ty::C),
-            ("code", Ty::N),
-        ],
-    },
-    Decl {
         bus: Bus::NpAnnRole,
         name: "NpAnnRole",
         family: "view",
@@ -2890,6 +2920,7 @@ pub const DECLS: &[Decl] = &[
         fields: &[
             ("root", Ty::D),
             ("count", Ty::N),
+            ("first", Ty::N),
             ("j", Ty::N),
             ("all", Ty::EA),
         ],
@@ -3552,6 +3583,12 @@ pub const DECLS: &[Decl] = &[
         fields: &[("block", Ty::EA), ("first", Ty::N), ("c", Ty::N)],
     },
     Decl {
+        bus: Bus::NpRootWalkAll,
+        name: "NpRootWalkAll",
+        family: "walk",
+        fields: &[("block", Ty::EA), ("first", Ty::N), ("t", Ty::N)],
+    },
+    Decl {
         bus: Bus::NpRow,
         name: "NpRow",
         family: "select",
@@ -4011,6 +4048,12 @@ pub const DECLS: &[Decl] = &[
         fields: &[("block", Ty::EA), ("first", Ty::N)],
     },
     Decl {
+        bus: Bus::NpMemScanAll,
+        name: "NpMemScanAll",
+        family: "classes",
+        fields: &[("block", Ty::EA), ("first", Ty::N), ("t", Ty::N)],
+    },
+    Decl {
         bus: Bus::NpMinorScan,
         name: "NpMinorScan",
         family: "generator",
@@ -4245,6 +4288,23 @@ pub const DECLS: &[Decl] = &[
         fields: &[("block", Ty::EA), ("first", Ty::N)],
     },
     Decl {
+        bus: Bus::NpPreAll,
+        name: "NpPreAll",
+        family: "generator",
+        fields: &[("block", Ty::EA), ("first", Ty::N), ("i", Ty::N)],
+    },
+    Decl {
+        bus: Bus::NpCtorGenAll,
+        name: "NpCtorGenAll",
+        family: "generator",
+        fields: &[
+            ("block", Ty::EA),
+            ("first", Ty::N),
+            ("c", Ty::N),
+            ("j", Ty::N),
+        ],
+    },
+    Decl {
         bus: Bus::NpRecOk,
         name: "NpRecOk",
         family: "recursor",
@@ -4335,7 +4395,12 @@ pub const DECLS: &[Decl] = &[
         bus: Bus::NpRecsStep,
         name: "NpRecsStep",
         family: "recursor",
-        fields: &[("block", Ty::EA), ("first", Ty::N), ("r", Ty::N)],
+        fields: &[
+            ("block", Ty::EA),
+            ("first", Ty::N),
+            ("r", Ty::N),
+            ("j", Ty::N),
+        ],
     },
     Decl {
         bus: Bus::NpRecsDone,
@@ -4532,6 +4597,12 @@ pub const DECLS: &[Decl] = &[
         fields: &[("block", Ty::EA), ("first", Ty::N)],
     },
     Decl {
+        bus: Bus::NpProjAll,
+        name: "NpProjAll",
+        family: "tables",
+        fields: &[("block", Ty::EA), ("first", Ty::N), ("tb", Ty::N)],
+    },
+    Decl {
         bus: Bus::NpAnchor,
         name: "NpAnchor",
         family: "seal",
@@ -4651,5 +4722,34 @@ pub const DECLS: &[Decl] = &[
             ("offset", Ty::N),
             ("chain", Ty::D),
         ],
+    },
+    Decl {
+        bus: Bus::NpMemOkAll,
+        name: "NpMemOkAll",
+        family: "seal",
+        fields: &[("block", Ty::EA), ("first", Ty::N), ("t", Ty::N)],
+    },
+    Decl {
+        bus: Bus::NpCtorOkAll,
+        name: "NpCtorOkAll",
+        family: "seal",
+        fields: &[
+            ("block", Ty::EA),
+            ("first", Ty::N),
+            ("t", Ty::N),
+            ("j", Ty::N),
+        ],
+    },
+    Decl {
+        bus: Bus::NpSeedAll,
+        name: "NpSeedAll",
+        family: "seal",
+        fields: &[("block", Ty::EA), ("first", Ty::N), ("c", Ty::N)],
+    },
+    Decl {
+        bus: Bus::NpAuxAll,
+        name: "NpAuxAll",
+        family: "seal",
+        fields: &[("block", Ty::EA), ("first", Ty::N), ("a", Ty::N)],
     },
 ];
