@@ -470,7 +470,8 @@ impl Rows {
     /// The assumed facts as the `(bus, message)` pairs the traces carry. The prover repacks the
     /// stores before building traces (`vlean_prove::kernel::normalize`): rows sorted by id, the
     /// new id is the position times the provider count plus the provider tag (four expression
-    /// providers tagged by arity, one provider elsewhere). Store ids are mapped the same way.
+    /// providers tagged by arity, one provider elsewhere; axiom sets by id from 1). Store ids are
+    /// mapped the same way.
     fn assumed_messages(&self) -> BTreeSet<(u16, Vec<u32>)> {
         fn packed<T>(
             store: &Store<T>,
@@ -501,6 +502,12 @@ impl Rows {
             (Ty::EA, packed(&s.expression_arrays, |_| 0, 1)),
             (Ty::LA, packed(&s.level_arrays, |_| 0, 1)),
             (Ty::C, packed(&self.cert.slots, |_| 0, 1)),
+            // Axiom sets are sorted by id and renumbered from 1 (the circuit keeps 0).
+            (Ty::AX, {
+                let mut ids: Vec<_> = s.axiom_sets.iter().map(|set| set.id).collect();
+                ids.sort_unstable();
+                ids.into_iter().zip(1..).collect()
+            }),
         ];
         self.assumed
             .iter()
