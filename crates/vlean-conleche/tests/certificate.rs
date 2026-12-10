@@ -628,3 +628,186 @@ fn rule_keys_reject_a_repeated_constructor_of_an_extra_source_group() {
         assert_eq!(field_of(run(&x, &t)), format!("ruleKeys[{k}]"), "{id}");
     }
 }
+
+/// The Lean shapes (`Nested.lean` `shapesSrc`) the gate accepts.
+const SHAPES: [&str; 6] = [
+    "s-SIdx",
+    "s-SProp",
+    "s-SFields",
+    "s-SApart",
+    "s-SAnn",
+    "s-SOpt",
+];
+
+fn walk_nodes(
+    w: &vlean_conleche::judgment::walk::WalkAt,
+    out: &mut Vec<vlean_conleche::judgment::walk::WalkAt>,
+) {
+    use vlean_conleche::judgment::walk::WalkAt as W;
+    out.push(w.clone());
+    match w {
+        W::Pi { hb, .. } => walk_nodes(hb, out),
+        W::Cont { hfr, .. } => walk_nodes(hfr, out),
+        W::Frame { hwalk, .. } => walk_nodes(hwalk, out),
+        W::CtorsCons { htele, hrest, .. } => {
+            walk_nodes(htele, out);
+            walk_nodes(hrest, out)
+        }
+        W::TeleCons { ha, hb, .. } => {
+            walk_nodes(ha, out);
+            walk_nodes(hb, out)
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn the_lean_shapes_are_accepted_and_reach_their_feature() {
+    use vlean_conleche::judgment::readings::{AnnotationEqAt, IotaRelationAt};
+    use vlean_conleche::judgment::walk::WalkAt;
+    let defs = defs();
+    assert_eq!(defs["built-s-SAlias"], a("built"));
+    for id in SHAPES {
+        let x = example(&defs, id);
+        let t = search(&x);
+        let after = run(&x, &t).unwrap_or_else(|e| panic!("{id}: {e:?}"));
+        assert_eq!(after, x.p.published(&x.before, &context::no_roles), "{id}");
+        let mut nodes = vec![];
+        for (_, w) in &t.root.walks {
+            walk_nodes(w, &mut nodes);
+        }
+        for s in &t.seeds {
+            walk_nodes(&s.walk, &mut nodes);
+        }
+        match id {
+            "s-SIdx" => {
+                assert!(x.p.original.members[0].num_indices > 0);
+                let mut t2 = t.clone();
+                t2.indices[0][0].0 = vlean_conleche::level::Level::Param(77);
+                assert!(field_of(run(&x, &t2)).starts_with("indices[0, 0]"), "{id}");
+            }
+            "s-SProp" => {
+                let sh = vlean_conleche::layout::shape(&x.p, &x.w.sort);
+                assert!(sh.is_prop && !sh.large, "{id}");
+            }
+            "s-SFields" => {
+                assert!(
+                    nodes.iter().any(|n| matches!(n, WalkAt::Const { .. })),
+                    "{id}: no ordinary field"
+                );
+                assert!(
+                    nodes.iter().any(|n| matches!(n, WalkAt::Pi { .. })),
+                    "{id}: no Pi field"
+                );
+                // `WalkAt.pi` `hm`: the body walked at the conclusion's own fuel.
+                let mut t2 = t.clone();
+                fn bump(w: &mut WalkAt) -> bool {
+                    match w {
+                        WalkAt::Pi { m, .. } => {
+                            *m += 1 << 20;
+                            true
+                        }
+                        WalkAt::Cont { hfr, .. } => bump(hfr),
+                        WalkAt::Frame { hwalk, .. } => bump(hwalk),
+                        WalkAt::CtorsCons { htele, hrest, .. } => bump(htele) || bump(hrest),
+                        WalkAt::TeleCons { ha, hb, .. } => bump(ha) || bump(hb),
+                        _ => false,
+                    }
+                }
+                assert!(t2.root.walks.iter_mut().any(|(_, w)| bump(w)));
+                assert_eq!(
+                    cause(run(&x, &t2)),
+                    ("root".into(), "WalkAt", "pi", "hm"),
+                    "{id}"
+                );
+            }
+            "s-SApart" => {
+                // A row whose key does not match a class carrying its constructor: drop the
+                // apartness and the selection refuses.
+                let mut t2 = t.clone();
+                fn drop_apart(w: &mut WalkAt) -> bool {
+                    match w {
+                        WalkAt::CtorsCons {
+                            hrow, htele, hrest, ..
+                        } => {
+                            if hrow.apart.iter().any(|a| a.is_some()) {
+                                hrow.apart.iter_mut().for_each(|a| *a = None);
+                                return true;
+                            }
+                            drop_apart(htele) || drop_apart(hrest)
+                        }
+                        WalkAt::Pi { hb, .. } => drop_apart(hb),
+                        WalkAt::Cont { hfr, .. } => drop_apart(hfr),
+                        WalkAt::Frame { hwalk, .. } => drop_apart(hwalk),
+                        WalkAt::TeleCons { ha, hb, .. } => drop_apart(ha) || drop_apart(hb),
+                        _ => false,
+                    }
+                }
+                let hit = t2.root.walks.iter_mut().any(|(_, w)| drop_apart(w))
+                    || t2.seeds.iter_mut().any(|s| drop_apart(&mut s.walk));
+                assert!(hit, "{id}: no row needs apartness");
+                let (f, j, r, p) = cause(run(&x, &t2));
+                assert!(f == "root" || f == "seeds", "{id} {f}");
+                assert_eq!((j, r, p), ("RowSelectAt", "", "keys"), "{id}");
+            }
+            "s-SOpt" => {
+                // The binary annotation reading of `optParam`: read as plain levels, refused.
+                let binary = |r: &IotaRelationAt| {
+                    matches!(r, IotaRelationAt::Annotated(ps, fs)
+                        if ps.iter().chain(fs).any(|a| matches!(a, AnnotationEqAt::Binary(_))))
+                };
+                let (r, l) = t
+                    .iota
+                    .iter()
+                    .enumerate()
+                    .find_map(|(r, xs)| xs.iter().position(binary).map(|l| (r, l)))
+                    .expect("a binary annotation reading");
+                let mut t2 = t.clone();
+                if let IotaRelationAt::Annotated(ps, fs) = &mut t2.iota[r][l] {
+                    for a in ps.iter_mut().chain(fs.iter_mut()) {
+                        if matches!(a, AnnotationEqAt::Binary(_)) {
+                            *a = AnnotationEqAt::Levels;
+                        }
+                    }
+                }
+                assert_eq!(
+                    cause(run(&x, &t2)),
+                    ("iota".into(), "AnnotationEqAt", "levels", "same"),
+                    "{id}"
+                );
+            }
+            _ => {}
+        }
+    }
+    // The gate's verdicts on the aimed shape mutations, at their exact fields.
+    let d = D { defs: &defs };
+    for (id, name, want) in [
+        ("s-SProp", "large", "largeAllowed[]"),
+        ("s-SOpt", "noAnn", "iota[0, 0]"),
+        ("s-SAlias", "none", "root[]"),
+    ] {
+        let mut x = example(&defs, id);
+        x.p = d.public(&defs[&format!("mpb-{id}-{name}")]);
+        x.w = d.witness(&defs[&format!("mw-{id}-{name}")]);
+        x.h.annotations = d
+            .list(&defs[&format!("mann-{id}-{name}")], |d, y| {
+                let t = d.form(y, "t");
+                match d.r(&t[1]) {
+                    S::F(v) if v[0] == a("some") => Some((d.nat(&t[0]), d.nat(&v[1]))),
+                    _ => None,
+                }
+            })
+            .into_iter()
+            .flatten()
+            .collect();
+        let t = search(&x);
+        let got = field_of(run(&x, &t));
+        assert!(
+            got.starts_with(want.split('[').next().unwrap()),
+            "{id} {name}: {got}"
+        );
+        if name != "noAnn" {
+            assert_eq!(got, want, "{id} {name}");
+        }
+    }
+}

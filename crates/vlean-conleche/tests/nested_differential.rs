@@ -472,13 +472,19 @@ fn gate_first(d: &D, id: &str, name: &str) -> String {
         }),
         groups: d.list(&def("groups"), |d, y| d.group(y)),
         annotations: d
-            .list(&def("ann"), |d, y| {
-                let t = d.form(y, "t");
-                match d.r(&t[1]) {
-                    S::F(v) if v[0] == a("some") => Some((d.nat(&t[0]), d.nat(&v[1]))),
-                    _ => None,
-                }
-            })
+            .list(
+                &d.defs
+                    .get(&format!("mann-{id}-{name}"))
+                    .cloned()
+                    .unwrap_or_else(|| def("ann")),
+                |d, y| {
+                    let t = d.form(y, "t");
+                    match d.r(&t[1]) {
+                        S::F(v) if v[0] == a("some") => Some((d.nat(&t[0]), d.nat(&v[1]))),
+                        _ => None,
+                    }
+                },
+            )
             .into_iter()
             .flatten()
             .collect(),
