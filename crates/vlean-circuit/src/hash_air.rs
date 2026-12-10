@@ -90,6 +90,41 @@ pub(crate) fn level_hash(kind: u32) -> Spec {
     s
 }
 
+/// A prefix is meaningful only under its original block header. A decreasing
+/// range-checked index grounds the terminal lookup at that header.
+pub(crate) fn block_spec_prefix() -> Spec {
+    let mut s = Spec::new("block-spec-prefix", 0);
+    let g = s.valid.clone();
+    let fields = ["u", "params", "count"].map(|name| s.input(name));
+    let index = s.input("index");
+    s.range(&g, index.clone());
+    let base = s.is_zero(&g, index.clone());
+    let base = s.and(g.clone(), base);
+    let step = g.clone() - base.clone();
+    let state = s.digest("state");
+    let initial = s.tagged(&base, tag::ADDR_BLOCK, &fields, &[]);
+    s.digest_eq(&base, &state, &initial);
+    let previous = s.digest("previous");
+    s.lookup(
+        Bus::BlockSpecPrefix,
+        fields
+            .clone()
+            .into_iter()
+            .chain([index.clone() - c(1)])
+            .chain(previous.clone()),
+        step.clone(),
+    );
+    let item = s.digest("spec");
+    let next = s.compress(&step, previous, item);
+    s.digest_eq(&step, &next, &state);
+    s.provide(
+        Bus::BlockSpecPrefix,
+        fields.into_iter().chain([index]).chain(state),
+        g,
+    );
+    s
+}
+
 pub(crate) fn level_list() -> Spec {
     let mut s = Spec::new("digest-level-list", 0);
     let g = s.valid.clone();

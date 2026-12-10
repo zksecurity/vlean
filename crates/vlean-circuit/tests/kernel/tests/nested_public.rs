@@ -166,15 +166,47 @@ fn hand_built_traces_are_rejected_after_a_cell_mutation() {
     );
 }
 
-/// The contract is declared once: names and buses are unique, every name is the bus's own, the
-/// new buses follow the existing ones, and `vlean-refcheck` knows every bus at its width.
+/// The contract is declared once: the generated declarations follow the table
+/// (`rule/nested_public/contract.tsv`, regenerate with `scripts/nested-public-contract.py`),
+/// names and buses are unique, every name is the bus's own, the new buses follow the existing
+/// ones, and `vlean-refcheck` knows every bus at its width.
 #[test]
 fn the_bus_contract_is_declared_consistently() {
     use vlean_circuit::rule::nested_public::contract::{Ty, DECLS};
+    let table: Vec<_> = include_str!("../../../src/rule/nested_public/contract.tsv")
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| line.split('\t').collect::<Vec<_>>())
+        .collect();
+    assert_eq!(table.len(), DECLS.len(), "regenerate the contract");
+    for (row, decl) in table.iter().zip(DECLS) {
+        assert_eq!(
+            (row[0], row[1]),
+            (decl.family, decl.name),
+            "regenerate the contract"
+        );
+        let types: Vec<_> = row[3]
+            .split(' ')
+            .flat_map(|field| match field.split_once(':') {
+                Some((_, ty)) => vec![ty],
+                None => vec!["EA", "N"],
+            })
+            .collect();
+        let declared: Vec<_> = decl
+            .fields
+            .iter()
+            .map(|(_, ty)| format!("{ty:?}"))
+            .collect();
+        assert_eq!(types, declared, "{}: regenerate the contract", decl.name);
+        if let Ok(index) = row[2].parse::<u16>() {
+            assert_eq!(decl.bus.index(), index, "{}", decl.name);
+        }
+    }
     let names: std::collections::BTreeSet<_> = DECLS.iter().map(|decl| decl.name).collect();
     let buses: std::collections::BTreeSet<_> = DECLS.iter().map(|decl| decl.bus.index()).collect();
     assert_eq!((names.len(), buses.len()), (DECLS.len(), DECLS.len()));
-    let restored = [106, 135, 136, 137, 138, 139];
+    // `BlockSpecPrefix` and `BlockType` are restored at their `1c75dc83` indices.
+    let restored = [57, 106];
     let rows = Rows::new();
     for decl in DECLS {
         assert_eq!(format!("{:?}", decl.bus), decl.name);
@@ -200,8 +232,8 @@ fn the_bus_contract_is_declared_consistently() {
     }
 }
 
-/// With every nested public group present, the key stays within the recursion verifier's 256
-/// child AIRs (238 today + 15 groups = 253).
+/// With every nested public group present, the key has 254 AIRs, within the recursion
+/// verifier's 256: 238 before the port, the restored `block-spec-prefix` and 15 groups.
 #[test]
 fn the_nested_public_groups_fit_the_air_cap() {
     let groups: std::collections::BTreeSet<_> = vlean_circuit::groups::NESTED_PUBLIC_GROUPS
@@ -216,7 +248,7 @@ fn the_nested_public_groups_fit_the_air_cap() {
         .count();
     // The two range tables and Poseidon2 are AIRs besides the tables.
     let airs = circuit.tables().len() + 3;
-    assert!(airs + groups.len() - present <= 256, "{airs} AIRs");
+    assert_eq!(airs + groups.len() - present, 254, "{airs} AIRs now");
 }
 
 /// A premise stated by hand with `Rows::assume` stands in for a fact that another family's rows
