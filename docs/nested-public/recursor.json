@@ -37,7 +37,7 @@
         "c_member": "natural",
         "c_n_ctors": "natural",
         "c_former_ty": "expression",
-        "k0_slot": "natural",
+        "k0_slot": "slot",
         "k0_nf": "natural",
         "inf_h": "natural",
         "inf_ty": "expression",
