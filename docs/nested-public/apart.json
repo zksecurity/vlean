@@ -1,3 +1,446 @@
 {
-  "rules": []
+  "rules": [
+    {
+      "rule": "np-apart-key-lv",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "natural",
+        "n_pc": "natural",
+        "n_idx": "natural",
+        "member": "natural",
+        "n_ctors": "natural",
+        "ind": "slot",
+        "m_lvls": "level_array",
+        "m_ds": "expression_array",
+        "former_ty": "expression",
+        "us": "level_array",
+        "ds": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpKeyApart(block,first,c,us,ds)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-key-params",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "natural",
+        "n_pc": "natural",
+        "n_idx": "natural",
+        "member": "natural",
+        "n_ctors": "natural",
+        "ind": "slot",
+        "m_lvls": "level_array",
+        "m_ds": "expression_array",
+        "former_ty": "expression",
+        "us": "level_array",
+        "ds": "expression_array",
+        "params": "expression_array",
+        "holes": "expression_array",
+        "t_holes": "expression_array",
+        "phs": "expression_array",
+        "chs": "expression_array",
+        "names": "expression_array",
+        "recs": "expression_array",
+        "member_apps": "expression_array",
+        "id_lv": "level_array",
+        "sh_lv": "level_array",
+        "rec_lv": "level_array",
+        "elim": "level",
+        "h": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpKeyApart(block,first,c,us,ds)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-params-here",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "h": "natural",
+        "h_prime": "natural",
+        "d": "natural",
+        "j": "natural",
+        "as": "expression_array",
+        "bs": "expression_array",
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpParamsApart(block,first,h,d,as,bs,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-params-skip",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "h": "natural",
+        "h_prime": "natural",
+        "d": "natural",
+        "j": "natural",
+        "as": "expression_array",
+        "bs": "expression_array",
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpParamsApart(block,first,h,d,as,bs,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-params-shortl",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "h": "natural",
+        "d": "natural",
+        "j": "natural",
+        "as": "expression_array",
+        "bs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpParamsApart(block,first,h,d,as,bs,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-params-shortr",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "h": "natural",
+        "d": "natural",
+        "j": "natural",
+        "as": "expression_array",
+        "bs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpParamsApart(block,first,h,d,as,bs,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-param-open",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "h": "natural",
+        "d": "natural",
+        "w": "natural",
+        "a": "expression",
+        "b": "expression",
+        "params": "expression_array",
+        "holes": "expression_array",
+        "t_holes": "expression_array",
+        "phs": "expression_array",
+        "chs": "expression_array",
+        "names": "expression_array",
+        "recs": "expression_array",
+        "member_apps": "expression_array",
+        "id_lv": "level_array",
+        "sh_lv": "level_array",
+        "rec_lv": "level_array",
+        "elim": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpParamApart(block,first,h,d,a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-param-rigid",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "h": "natural",
+        "h_prime": "natural",
+        "d": "natural",
+        "a": "expression",
+        "b": "expression",
+        "ca": "expression",
+        "cb": "expression",
+        "xa": "expression",
+        "xb": "expression",
+        "params": "expression_array",
+        "holes": "expression_array",
+        "t_holes": "expression_array",
+        "phs": "expression_array",
+        "chs": "expression_array",
+        "names": "expression_array",
+        "recs": "expression_array",
+        "member_apps": "expression_array",
+        "id_lv": "level_array",
+        "sh_lv": "level_array",
+        "rec_lv": "level_array",
+        "elim": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpParamApart(block,first,h,d,a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-at-direct",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "h": "natural",
+        "d": "natural",
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpApart(block,first,h,d,x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-at-spine",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "h": "natural",
+        "h_prime": "natural",
+        "d": "natural",
+        "x": "expression",
+        "y": "expression",
+        "f": "expression",
+        "xs": "expression_array",
+        "ys": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpApart(block,first,h,d,x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-at-heads",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "h": "natural",
+        "d": "natural",
+        "x": "expression",
+        "y": "expression",
+        "f": "expression",
+        "g": "expression",
+        "xs": "expression_array",
+        "ys": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpApart(block,first,h,d,x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-args-here",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "h": "natural",
+        "h_prime": "natural",
+        "d": "natural",
+        "j": "natural",
+        "as": "expression_array",
+        "bs": "expression_array",
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpApartArgs(block,first,h,d,as,bs,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-args-skip",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "h": "natural",
+        "h_prime": "natural",
+        "d": "natural",
+        "j": "natural",
+        "as": "expression_array",
+        "bs": "expression_array",
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpApartArgs(block,first,h,d,as,bs,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-pair",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "d": "natural",
+        "hx": "natural",
+        "hy": "natural",
+        "x": "expression",
+        "y": "expression",
+        "tx": "expression",
+        "ty": "expression",
+        "p": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpApartPair(block,first,d,x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-headsat",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "d": "natural",
+        "x": "expression",
+        "y": "expression",
+        "p": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpApartHeads(block,first,d,x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-headdata",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "d": "natural",
+        "h1": "natural",
+        "h2": "natural",
+        "x": "expression",
+        "t": "expression",
+        "s": "expression",
+        "u": "level",
+        "z": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpHeadData(block,first,d,x)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-direct-fvars",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpDirect(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-direct-consts",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpDirect(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-direct-fvar-const",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpDirect(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-direct-const-fvar",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpDirect(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-direct-fvar-app",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpDirect(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-direct-app-fvar",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpDirect(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-direct-const-app",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpDirect(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-direct-app-const",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpDirect(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-direct-lengths",
+      "fields": {
+        "x": "expression",
+        "y": "expression",
+        "f": "expression",
+        "g": "expression",
+        "xs": "expression_array",
+        "ys": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpDirect(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-inert-fvar",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "x": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpApartInert(block,first,x)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-inert-family",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "x": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpApartInert(block,first,x)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-inert-app",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "x": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpApartInert(block,first,x)",
+      "premises": []
+    }
+  ]
 }
