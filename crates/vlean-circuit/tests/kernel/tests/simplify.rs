@@ -1,5 +1,5 @@
 //! The kernel's universe instantiation and level constructors (`docs/rules.md` section 3.10):
-//! the honest rows of the nested fixtures, and every combination case with its side condition,
+//! the honest rows of ordinary fixtures, and every combination case with its side condition,
 //! in both the reference checker and the AIR debugger.
 
 use vlean_cert::{Certificate, Field, Level, LevelNode, Row, RuleInstance};
@@ -84,6 +84,77 @@ fn push_level(cert: &mut Certificate, node: LevelNode) -> u64 {
         node: Level { node, lpb },
     });
     seq
+}
+
+/// Honest certificates of ordinary declarations reach every branch of `mk_max` and `mk_imax`
+/// except `lmax-zero-r`, which only nested specialization reached (the combination cases below
+/// cover it).
+#[test]
+fn honest_certificates_simplify_universes_in_the_airs() {
+    let sources: [(&str, &[&str]); 3] = [
+        (super::INDUCTIVES, &["Acc", "Exists", "AnnotatedIndex"]),
+        (
+            include_str!("../../../../../tests/lean/AnnotatedDirect.ndjson"),
+            &["DefaultNat", "List"],
+        ),
+        (super::EXISTS_TRUE_LEFT, &["Exists"]),
+    ];
+    let checker = Checker::new();
+    let certs: Vec<Certificate> = sources
+        .iter()
+        .map(|(source, names)| emit(source, names))
+        .collect();
+    for cert in &certs {
+        checker.accept(cert);
+    }
+    let cases: std::collections::BTreeSet<_> = certs
+        .iter()
+        .flat_map(|cert| cert.rules.iter())
+        .map(|row| row.rule.as_str())
+        .filter(|rule| rule.starts_with("lmax-") || rule.starts_with("limax-"))
+        .collect();
+    assert_eq!(cases.len(), 13, "{cases:?}");
+    assert!(!cases.contains("lmax-zero-r"));
+
+    // Each honest simplification, with its conclusion changed to the other argument.
+    for case in [
+        "lmax-absorb-l",
+        "lmax-absorb-r",
+        "lmax-offset",
+        "lmax-explicit",
+    ] {
+        let mut bad = certs
+            .iter()
+            .find(|cert| {
+                cert.rules
+                    .iter()
+                    .any(|row| row.rule == case && row.fields["a"] != row.fields["b"])
+            })
+            .unwrap_or_else(|| panic!("no honest {case} row"))
+            .clone();
+        let row = bad
+            .rules
+            .iter_mut()
+            .find(|row| row.rule == case && row.fields["a"] != row.fields["b"])
+            .unwrap();
+        let swapped = match case {
+            "lmax-absorb-l" => "lmax-absorb-r",
+            "lmax-absorb-r" => "lmax-absorb-l",
+            _ => "",
+        };
+        if swapped.is_empty() {
+            let [a, b, out] = ["a", "b", "out"].map(|key| row.fields[key].clone());
+            row.fields
+                .insert("out".into(), if out == a { b } else { a });
+            checker.reject(&bad, "maximum of offsets must be the larger offset");
+        } else {
+            row.rule = swapped.into();
+            checker.reject(
+                &bad,
+                "absorbed argument is not a child of the other maximum",
+            );
+        }
+    }
 }
 
 #[test]

@@ -90,8 +90,6 @@ pub(crate) fn level_hash(kind: u32) -> Spec {
     s
 }
 
-/// A prefix is meaningful only under its original block header. A decreasing
-/// range-checked index grounds the terminal lookup at that header.
 pub(crate) fn level_list() -> Spec {
     let mut s = Spec::new("digest-level-list", 0);
     let g = s.valid.clone();

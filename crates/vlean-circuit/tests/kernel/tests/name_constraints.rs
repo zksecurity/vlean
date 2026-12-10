@@ -18,6 +18,32 @@ fn class(slot: &vlean_cert::Slot) -> SlotClass {
     (format!("{:?}", slot.kind), role)
 }
 
+/// The certificate with every admitted inductive, constructor and recursor slot marked private,
+/// as a private family of an ordinary block, and those slots. Such a family is never balanced:
+/// its seal's `PrivateFamilyUse` message has no consumer.
+fn hide_block(cert: &Certificate) -> (Certificate, Vec<usize>) {
+    let members: Vec<usize> = (0..cert.slots.rows.len())
+        .filter(|&i| {
+            let slot = &cert.slots.rows[i].node;
+            matches!(slot.role, SlotRole::Admitted { .. })
+                && matches!(
+                    slot.kind,
+                    SlotKind::Inductive | SlotKind::Constructor | SlotKind::Recursor
+                )
+        })
+        .collect();
+    let mut hidden = cert.clone();
+    for &i in &members {
+        let SlotRole::Admitted { rank } = hidden.slots.rows[i].node.role else {
+            unreachable!()
+        };
+        hidden.slots.rows[i].node.role = SlotRole::Private { rank };
+    }
+    hidden.exports.retain(|e| !members.contains(&(*e as usize)));
+    hidden.rules.retain(|row| row.rule != "digest");
+    (hidden, members)
+}
+
 /// Give slot `b` the name of slot `a`, as a prover reusing a taken name would.
 fn rename(cert: &Certificate, a: usize, b: usize) -> Certificate {
     let mut cert = cert.clone();
@@ -60,6 +86,22 @@ fn public_slot_kind_pairs_meet_the_name_order() {
         ),
         (NESTED, &["Rose.isBare", "Rose.node_nil_isBare"]),
         (NESTED, &["Rose.node_nil_isBare"]),
+        // A mutual block (two admitted inductives and recursors) next to an admitted theorem
+        // and definition. The pairs among these classes came from the nested `Rose` block.
+        (
+            INDUCTIVES,
+            &[
+                "LeftTree",
+                "RightTree",
+                "LeftTree.leaf",
+                "LeftTree.branch",
+                "RightTree.branch",
+                "LeftTree.rec",
+                "RightTree.rec",
+                "UniverseAlias",
+                "ProofPackage.witness",
+            ],
+        ),
         (
             QUOTIENT,
             &["quotIndMajor", "wrappedQuot", "quotLiftTail", "wrongQuot"],
@@ -105,8 +147,6 @@ fn public_slot_kind_pairs_meet_the_name_order() {
             }
         }
     }
-    // Seven pairs occurred only next to an admitted nested block, which is no longer admitted.
-    assert!(covered.len() >= 192, "lost kind-pair coverage");
     let kinds: BTreeSet<_> = covered.keys().map(|(a, _)| a.clone()).collect();
     eprintln!("classes: {kinds:?}");
     eprintln!(
@@ -120,6 +160,7 @@ fn public_slot_kind_pairs_meet_the_name_order() {
             }
         }
     }
+    assert!(covered.len() >= 200, "lost kind-pair coverage");
 }
 
 fn names_rows(
@@ -280,7 +321,7 @@ fn admitted_declaration_cannot_reuse_an_imported_dependency_name() {
 
 /// What a whole family marked private buys the prover.
 #[test]
-fn standalone_private_family_requires_nested_admission() {
+fn a_consistently_private_ordinary_family_is_refused() {
     let m = Mutations::new();
     let cert = emit(
         INDUCTIVES,
@@ -292,25 +333,7 @@ fn standalone_private_family_requires_nested_admission() {
         ],
     );
     m.honest(&cert);
-    let members: Vec<usize> = (0..cert.slots.rows.len())
-        .filter(|&i| {
-            let slot = &cert.slots.rows[i].node;
-            matches!(slot.role, SlotRole::Admitted { .. })
-                && matches!(
-                    slot.kind,
-                    SlotKind::Inductive | SlotKind::Constructor | SlotKind::Recursor
-                )
-        })
-        .collect();
-    let mut hidden = cert.clone();
-    for &i in &members {
-        let SlotRole::Admitted { rank } = hidden.slots.rows[i].node.role else {
-            unreachable!()
-        };
-        hidden.slots.rows[i].node.role = SlotRole::Private { rank };
-    }
-    hidden.exports.retain(|e| !members.contains(&(*e as usize)));
-    hidden.rules.retain(|row| row.rule != "digest");
+    let (hidden, members) = hide_block(&cert);
     let ind = members
         .iter()
         .copied()
@@ -540,9 +563,20 @@ fn reserved_pin_applies_to_every_exercised_slot_class() {
         (NESTED_NAMES, &["NestedNameField.mk", "NestedNameSource"]),
         (NESTED_NAMES, &["NestedNameField.mk"]),
     ];
+    let mut certs: Vec<Certificate> = sources
+        .iter()
+        .map(|(source, selected)| emit(source, selected))
+        .collect();
+    // The private classes, from an ordinary block marked private.
+    certs.push(
+        hide_block(&emit(
+            INDUCTIVES,
+            &["BranchPair", "BranchPair.node", "BranchPair.rec"],
+        ))
+        .0,
+    );
     let mut seen = BTreeSet::new();
-    for (source, selected) in sources {
-        let cert = emit(source, selected);
+    for cert in certs {
         for i in 0..cert.slots.rows.len() {
             let class = class(&cert.slots.rows[i].node);
             if cert.slots.rows[i].node.name == hash::to_u32s(&pin.name)
@@ -569,9 +603,7 @@ fn reserved_pin_applies_to_every_exercised_slot_class() {
             assert!(airs.contains("slot-store"), "{class:?}");
         }
     }
-    // The private inductive, constructor and recursor classes came from the private families of
-    // nested blocks, which are no longer admitted.
-    assert!(seen.len() >= 20, "lost slot-class coverage: {seen:?}");
+    assert!(seen.len() >= 23, "lost slot-class coverage: {seen:?}");
 }
 
 #[test]

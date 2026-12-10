@@ -1603,10 +1603,12 @@ fn partial_recursor_fact(cert: &Certificate, admission: &RuleInstance) -> Certif
 }
 
 /// The merged Nat guard rules read recursor data of public members only. A partial
-/// application of a public recursor is `Normal`. (The private recursors this guard refuses came
-/// from the private families of nested blocks, which can no longer be admitted.)
+/// application of a public recursor is `Normal`; the same row about the recursor of a private
+/// family is refused by the `SlotPrivate` lookup and by the reference checker. Private families
+/// came from nested blocks; the private family here is the same block with its slots marked
+/// private, whose own seal message `PrivateFamilyUse` is unconsumed in any case.
 #[test]
-fn partial_recursor_guard_accepts_public_recursors() {
+fn partial_recursor_guard_rejects_private_recursors() {
     let m = Mutations::new();
     let (cert, _, _) = honest_block(vec![
         ("I", "Type", vec![("I.mk", "J → I")]),
@@ -1622,4 +1624,47 @@ fn partial_recursor_guard_accepts_public_recursors() {
         .role
         .is_private());
     verdict(&m, &partial_recursor_fact(&cert, admission)).unwrap();
+
+    let mut hidden = cert.clone();
+    let mut members = Vec::new();
+    for (i, row) in hidden.slots.rows.iter_mut().enumerate() {
+        if let vlean_cert::SlotRole::Admitted { rank } = row.node.role {
+            if matches!(
+                row.node.kind,
+                SlotKind::Inductive | SlotKind::Constructor | SlotKind::Recursor
+            ) {
+                row.node.role = vlean_cert::SlotRole::Private { rank };
+                members.push(i as u64);
+            }
+        }
+    }
+    hidden.exports.retain(|e| !members.contains(e));
+    hidden.rules.retain(|row| row.rule != "digest");
+    let admission = hidden
+        .rules
+        .iter()
+        .find(|row| row.rule == "adm-family")
+        .unwrap();
+    assert!(hidden.slots.rows[number(admission, "r") as usize]
+        .node
+        .role
+        .is_private());
+    let unforged = vlean_prove::kernel::witness::build(&m.circuit, &hidden, &m.vk)
+        .unwrap()
+        .0;
+    assert_eq!(
+        m.unbalanced_buses(&unforged),
+        [Bus::PrivateFamilyUse as u16].into()
+    );
+    let forged = partial_recursor_fact(&hidden, admission);
+    let traces = vlean_prove::kernel::witness::build(&m.circuit, &forged, &m.vk)
+        .unwrap()
+        .0;
+    assert!(m.failing_airs(&traces).is_empty());
+    assert_eq!(
+        m.unbalanced_buses(&traces),
+        [Bus::SlotPrivate as u16, Bus::PrivateFamilyUse as u16].into()
+    );
+    let error = vlean_refcheck::check(&forged).unwrap_err().to_string();
+    assert!(error.contains("expected a public recursor head"), "{error}");
 }
