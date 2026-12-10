@@ -44,11 +44,6 @@ struct Addressed {
 pub(crate) struct BlockOpening {
     pub address: c::Digest,
     pub interfaces: Option<c::Digest>,
-    pub specifications: std::sync::Arc<[Vec<c::Digest>]>,
-    pub specs: std::sync::Arc<[c::Digest]>,
-    pub universes: u64,
-    pub params: u64,
-    pub count: u64,
 }
 /// Frozen export interfaces. Later Env mutations cannot silently change an import.
 #[derive(Default)]
@@ -80,15 +75,6 @@ impl Boundary {
             .map(|block| BlockOpening {
                 address: h::to_u32s(&block.address),
                 interfaces: Some(h::to_u32s(&block.interfaces)),
-                specifications: block
-                    .specifications
-                    .iter()
-                    .map(h::IndSpec::opening)
-                    .collect(),
-                specs: block.member_specs.iter().map(h::to_u32s).collect(),
-                universes: block.universes,
-                params: block.params,
-                count: block.types as u64,
             })
             .collect();
         let mut entries = BTreeMap::new();
@@ -127,141 +113,6 @@ impl Boundary {
             ));
         }
         Ok(entry)
-    }
-    pub(crate) fn block_opening(&self, name: N) -> R<BlockOpening> {
-        self.get(name)?
-            .block
-            .clone()
-            .ok_or_else(|| KernelError::operational("expected an inductive block address".into()))
-    }
-    pub(crate) fn digest_name(&self, name: N) -> R<h::Digest> {
-        Ok(h::from_u32s(self.get(name)?.name))
-    }
-    pub(crate) fn address(&self, name: N) -> R<h::Digest> {
-        Ok(h::from_u32s(self.get(name)?.address))
-    }
-    pub(crate) fn digest_expression(
-        &self,
-        env: &Env,
-        e: E,
-        scope: &[N],
-        block: &[N],
-    ) -> R<h::Digest> {
-        let r = Recording::new();
-        let mut materializer = Materializer::new(env, &r, self);
-        materializer.relative = block
-            .iter()
-            .enumerate()
-            .map(|(i, &n)| (n, i as u64))
-            .collect();
-        materializer.digest(e, scope)
-    }
-
-    fn register_shadow(
-        &mut self,
-        env: &Env,
-        copy: &crate::inductive::nested::NestedCompilation,
-    ) -> R<()> {
-        fn name_digest(env: &Env, n: N) -> R<h::Digest> {
-            use vlean_import::NameNode;
-            Ok(match &env.names[n as usize] {
-                NameNode::Anon => h::name_anon(),
-                NameNode::Str(parent, text) => h::name_str(&name_digest(env, *parent)?, text)?,
-                NameNode::Num(parent, text) => h::name_num(&name_digest(env, *parent)?, text)?,
-            })
-        }
-
-        let names: Vec<_> = copy.types.iter().map(|ty| ty.name).collect();
-        let r = Recording::new();
-        let mut mat = Materializer::new(env, &r, self);
-        mat.relative = names
-            .iter()
-            .enumerate()
-            .map(|(i, &n)| (n, i as u64))
-            .collect();
-        let ctors: HashMap<_, _> = copy.ctors.iter().map(|c| (c.name, c)).collect();
-        let mut specs = Vec::new();
-        let mut slots = Vec::new();
-        let mut deps = HashSet::new();
-        let mut params = 0;
-        for (i, ty) in copy.types.iter().enumerate() {
-            let ConstKind::Induct {
-                ctors: ordered,
-                num_params,
-                ..
-            } = &ty.kind
-            else {
-                unreachable!()
-            };
-            params = u64::from(*num_params);
-            let name = name_digest(env, ty.name)?;
-            let mut spec = h::IndSpec {
-                name,
-                ty: mat.digest(ty.ty, &ty.lparams)?,
-                ctors: Vec::new(),
-            };
-            slots.push((ty, h::role::INDUCTIVE, i as u64, 0, name));
-            for (j, ctor) in ordered.iter().map(|n| ctors[n]).enumerate() {
-                let name = name_digest(env, ctor.name)?;
-                spec.ctors.push((name, mat.digest(ctor.ty, &ctor.lparams)?));
-                slots.push((ctor, h::role::CONSTRUCTOR, i as u64, j as u64, name));
-            }
-            let rec = &copy.recs[i];
-            slots.push((
-                rec,
-                h::role::RECURSOR,
-                i as u64,
-                0,
-                name_digest(env, rec.name)?,
-            ));
-            specs.push(spec);
-            for term in std::iter::once(ty.ty).chain(ordered.iter().map(|n| ctors[n].ty)) {
-                env.store.any_subterm(term, |node| {
-                    if let KExpr::Const(n, _) = node {
-                        if !names.contains(&n) {
-                            deps.insert(n);
-                        }
-                    }
-                    false
-                });
-            }
-        }
-        let u = copy.types[0].lparams.len() as u64;
-        let members = specs
-            .iter()
-            .map(h::ind_spec)
-            .collect::<h::Result<Vec<_>>>()?;
-        let count = specs.len() as u64;
-        let root = h::block_address_from_specs(u, params, &members)?;
-        let block = BlockOpening {
-            address: h::to_u32s(&root),
-            interfaces: None,
-            specifications: specs.iter().map(h::IndSpec::opening).collect(),
-            specs: members.iter().map(h::to_u32s).collect(),
-            universes: u,
-            params,
-            count,
-        };
-        let mut axioms = Vec::new();
-        for dep in deps {
-            axioms.extend(&self.get(dep)?.axioms);
-        }
-        axioms.sort_unstable();
-        axioms.dedup();
-        for (member, role, i, j, name) in slots {
-            let record = Addressed {
-                interface: member.clone(),
-                name: h::to_u32s(&name),
-                address: h::to_u32s(&h::member_address(&root, role, i, j)?),
-                block: Some(block.clone()),
-                info: None,
-                axioms: axioms.clone(),
-            };
-            if self.entries.insert(member.name, record).is_some() {
-                return error("temporary inductive member conflicts with an export interface");
-            }
-        }
-        Ok(())
     }
 }
 /// Imports are the explicitly unselected dependencies.
@@ -361,13 +212,12 @@ pub(crate) fn unfolds(rule: &str) -> bool {
 
 pub(crate) fn parent_field(rule: &str) -> Option<&'static str> {
     match rule {
-        "nested-visit-step" | "nested-recursor-rule" => Some("parent"),
         "red-iota" | "red-iota-succ" | "red-iota-string" | "red-iota-eta" | "red-iota-k" => {
             Some("family_slot")
         }
         "stuck-rec-one" => Some("I"),
         "defeq-unit" | "check-proj" | "infer-proj" | "red-proj" | "red-proj-string"
-        | "defeq-struct" | "eta-major" | "nested-copy-ctor" | "nested-ctors-step" => Some("c"),
+        | "defeq-struct" | "eta-major" => Some("c"),
         _ => None,
     }
 }
@@ -1430,6 +1280,10 @@ fn emit_selected_with_iota_choice(
     batch.materialize(&env)
 }
 
+/// The diagnostic of a declined nested inductive block.
+pub const NESTED_DECLINED: &str =
+    "nested inductive blocks are not admitted: the circuit has no nested admission rule";
+
 fn record_inductive(
     r: &mut Recording,
     env: &mut Env,
@@ -1456,9 +1310,9 @@ fn record_inductive(
         .iter()
         .any(|ty| matches!(ty.kind, ConstKind::Induct { num_nested, .. } if num_nested > 0))
     {
-        let copy = r.compile_nested(env, types, ctors, recs, opts)?;
-        boundary.register_shadow(env, &copy)?;
-        return r.admit_nested(env, boundary, &copy, types, ctors, opts);
+        // The circuit has no nested admission rule: the Lean nested rule is a public
+        // certificate that it does not implement yet, so a nested block is never recorded.
+        return Err(KernelError::not_applicable(NESTED_DECLINED));
     }
     if let ([ind], [rec]) = (types, recs) {
         let direct = axioms.is_some_and(Vec::is_empty)

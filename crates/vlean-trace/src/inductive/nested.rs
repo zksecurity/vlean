@@ -9,8 +9,6 @@ struct Auxiliary {
     /// The original container applied to its parameters, in the shared local context.
     nested: E,
     name: N,
-    recipe: E,
-    source_ctors: Vec<N>,
 }
 
 struct ExpandedBlock {
@@ -18,7 +16,6 @@ struct ExpandedBlock {
     ctors: Vec<ConstInfo>,
     auxiliary: Vec<Auxiliary>,
     params: Vec<E>,
-    raw_ctors: Vec<E>,
 }
 
 struct Expansion<'a> {
@@ -26,135 +23,12 @@ struct Expansion<'a> {
     names: &'a mut Vec<NameNode>,
     types: Vec<ConstInfo>,
     ctors: Vec<ConstInfo>,
-    raw_ctors: Vec<E>,
     ctor_positions: HashMap<N, usize>,
     auxiliary: Vec<Auxiliary>,
     params: Vec<E>,
     lparams: Vec<N>,
     levels: Vec<L>,
     next_suffix: usize,
-}
-
-pub(crate) struct NestedCompilation {
-    pub types: Vec<ConstInfo>,
-    pub ctors: Vec<ConstInfo>,
-    pub recs: Vec<ConstInfo>,
-    pub public_recs: Vec<ConstInfo>,
-    /// Unexpanded constructor types, in the private constructor array's order.
-    pub raw_ctors: Vec<E>,
-    pub recipes: Vec<(E, Vec<N>)>,
-}
-
-pub(crate) fn compile_for_recording(
-    env: &mut Env,
-    opts: Options,
-    types: &[ConstInfo],
-    ctors: &[ConstInfo],
-    recs: &[ConstInfo],
-) -> R<NestedCompilation> {
-    let np = super::check_block_layout(types, ctors)?;
-    let ExpandedBlock {
-        types: mut expanded_types,
-        ctors: mut expanded_ctors,
-        auxiliary,
-        raw_ctors,
-        ..
-    } = expand(env, types, ctors, np)?;
-    check_nested_count(types, auxiliary.len())?;
-    if auxiliary.is_empty() {
-        return err("expected a nested inductive block");
-    }
-    let mut public_names: Vec<_> = types
-        .iter()
-        .map(|ty| intern(&mut env.names, NameNode::Str(ty.name, "rec".into())))
-        .collect();
-    for i in 1..=auxiliary.len() {
-        public_names.push(intern(
-            &mut env.names,
-            NameNode::Str(types[0].name, format!("rec_{i}")),
-        ));
-    }
-    let public_recs: Vec<_> = super::order_recursors(recs, &public_names)?
-        .into_iter()
-        .cloned()
-        .collect();
-    // Use a namespace absent from the entire exported name table, including later declarations.
-    let mut suffix = env.names.len();
-    let root = loop {
-        let len = env.names.len();
-        let root = intern(
-            &mut env.names,
-            NameNode::Str(0, format!("_vlean_nested_{suffix}")),
-        );
-        if env.names.len() != len {
-            break root;
-        }
-        suffix += 1;
-    };
-    let mut names = HashMap::new();
-    for (i, ty) in expanded_types.iter().enumerate() {
-        let parent = intern(&mut env.names, NameNode::Num(root, i.to_string()));
-        names.insert(ty.name, parent);
-        let ConstKind::Induct { ctors, .. } = &ty.kind else {
-            unreachable!()
-        };
-        for (j, &ctor) in ctors.iter().enumerate() {
-            names.insert(
-                ctor,
-                intern(&mut env.names, NameNode::Num(parent, j.to_string())),
-            );
-        }
-    }
-    for c in expanded_types.iter_mut().chain(&mut expanded_ctors) {
-        c.ty = env.store.replace_subterms(c.ty, |store, e| {
-            let ExprNode::Const(name, levels) = store.node(e) else {
-                return Ok(None);
-            };
-            Ok(names
-                .get(&name)
-                .map(|&new| store.mk(ExprNode::Const(new, levels))))
-        })?;
-        c.name = names[&c.name];
-        match &mut c.kind {
-            ConstKind::Induct { ctors, .. } => {
-                for ctor in ctors {
-                    *ctor = names[ctor];
-                }
-            }
-            ConstKind::Ctor { induct, .. } => *induct = names[induct],
-            _ => unreachable!(),
-        }
-    }
-    let rec_names: Vec<_> = expanded_types
-        .iter()
-        .map(|ty| intern(&mut env.names, NameNode::Str(ty.name, "rec".into())))
-        .collect();
-    let generated = super::derive_members(
-        env,
-        opts,
-        &expanded_types,
-        &expanded_ctors,
-        &rec_names,
-        public_recs[0].lparams.first().copied(),
-        0,
-    );
-    for name in names.values().chain(&rec_names) {
-        env.consts.remove(name);
-    }
-    let mut generated = generated?;
-    let recs = generated.split_off(expanded_types.len() + expanded_ctors.len());
-    let ctors = generated.split_off(expanded_types.len());
-    Ok(NestedCompilation {
-        types: generated,
-        ctors,
-        recs,
-        public_recs,
-        raw_ctors,
-        recipes: auxiliary
-            .into_iter()
-            .map(|a| (a.recipe, a.source_ctors))
-            .collect(),
-    })
 }
 
 pub(super) fn check(
@@ -235,7 +109,6 @@ fn expand(
         names: &mut env.names,
         types: types.to_vec(),
         ctors: ctors.to_vec(),
-        raw_ctors: ctors.iter().map(|c| c.ty).collect(),
         ctor_positions: ctors.iter().enumerate().map(|(i, c)| (c.name, i)).collect(),
         auxiliary: Vec::new(),
         params,
@@ -249,7 +122,6 @@ fn expand(
         ctors: expansion.ctors,
         auxiliary: expansion.auxiliary,
         params: expansion.params,
-        raw_ctors: expansion.raw_ctors,
     })
 }
 
@@ -507,7 +379,6 @@ impl Expansion<'_> {
         }
         let template = store.cnst(name, levels);
         let template = store.apps(template, container_params);
-        let recipe = bind(store, params, template, false);
         let nested = rebind(store, template, params, &self.params);
         let prefix = intern(self.names, NameNode::Str(0, "_nested".into()));
         let base = replace_prefix(self.names, name, 0, prefix);
@@ -546,7 +417,6 @@ impl Expansion<'_> {
             let ty = specialize(store, c, levels, params, container_params)?;
             ctor_names.push(name);
             self.ctor_positions.insert(name, self.ctors.len());
-            self.raw_ctors.push(ty);
             self.ctors.push(ConstInfo {
                 name,
                 lparams: self.lparams.clone(),
@@ -559,12 +429,7 @@ impl Expansion<'_> {
                 },
             });
         }
-        self.auxiliary.push(Auxiliary {
-            name: aux,
-            nested,
-            recipe,
-            source_ctors: ctors.clone(),
-        });
+        self.auxiliary.push(Auxiliary { name: aux, nested });
         self.types.push(ConstInfo {
             name: aux,
             lparams: self.lparams.clone(),
