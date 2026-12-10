@@ -27,6 +27,12 @@ pub(super) const COVERED: &[&str] = &[
     "np-level-subst-keep",
     "np-level-substa-nil",
     "np-level-substa-snoc",
+    "np-level-subst1-zero",
+    "np-level-subst1-succ",
+    "np-level-subst1-max",
+    "np-level-subst1-imax",
+    "np-level-subst1-hit",
+    "np-level-subst1-keep",
 ];
 
 // Store access.
@@ -227,6 +233,32 @@ fn subst_a(rows: &mut Rows, vs: u64, us: u64) -> u64 {
         "np-level-substa-snoc",
         &[("vs", vs), ("us", us), ("out", out)],
     );
+    out
+}
+
+/// Add the rows deriving `NpLSubst1(l, p, v) = out` and return `out`.
+fn subst1(rows: &mut Rows, l: u64, p: u64, v: u64) -> u64 {
+    let (rule, out) = match node(rows, l) {
+        LevelNode::Zero => ("np-level-subst1-zero", rows.zero()),
+        LevelNode::Succ { level } => {
+            let x = subst1(rows, level, p, v);
+            ("np-level-subst1-succ", rows.succ(x))
+        }
+        LevelNode::Max { left, right } => {
+            let (x, y) = (subst1(rows, left, p, v), subst1(rows, right, p, v));
+            ("np-level-subst1-max", rows.max(x, y))
+        }
+        LevelNode::Imax { left, right } => {
+            let (x, y) = (subst1(rows, left, p, v), subst1(rows, right, p, v));
+            ("np-level-subst1-imax", rows.imax(x, y))
+        }
+        LevelNode::Param { index } if index == p => {
+            rows.row("np-level-subst1-hit", &[("l", l), ("p", p), ("v", v)]);
+            return v;
+        }
+        LevelNode::Param { index } => ("np-level-subst1-keep", rows.param(index)),
+    };
+    rows.row(rule, &[("l", l), ("p", p), ("v", v), ("out", out)]);
     out
 }
 
@@ -634,4 +666,132 @@ fn substa_snoc() {
         Expect::Bus(Bus::NpLSubst),
         "snoc keeps entry",
     );
+}
+
+// NpLSubst1.
+
+#[test]
+fn subst1_zero() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (z, p) = (rows.zero(), rows.param(0));
+    assert_eq!(subst1(&mut rows, z, 0, p), z);
+    rows.accept(&m);
+    // Rejected: `zero` is sent to the value.
+    let fields = [("l", z), ("p", 0), ("v", p), ("out", p)];
+    rows.row("np-level-subst1-zero", &fields);
+    let air = air_of(&m, "np-level-subst1-zero");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "zero to the value");
+}
+
+#[test]
+fn subst1_succ() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (z, p) = (rows.zero(), rows.param(2));
+    let l = rows.succ(p);
+    assert_eq!(subst1(&mut rows, l, 2, z), rows.succ(z));
+    rows.accept(&m);
+    // Rejected: the parameter under `succ` is kept.
+    let fields = [("l", l), ("p", 2), ("v", z), ("out", l)];
+    rows.row("np-level-subst1-succ", &fields);
+    rows.reject(
+        &m,
+        &missing("NpLSubst1"),
+        Expect::Bus(Bus::NpLSubst1),
+        "succ keeps p",
+    );
+}
+
+fn subst1_binary(max: bool) {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (p, q) = (rows.param(0), rows.param(1));
+    let one = rows.succ(p);
+    let build = |rows: &mut Rows, a, b| if max { rows.max(a, b) } else { rows.imax(a, b) };
+    let l = build(&mut rows, p, q);
+    let expected = build(&mut rows, p, one);
+    assert_eq!(subst1(&mut rows, l, 1, one), expected);
+    rows.accept(&m);
+    // Rejected: the left side is substituted too, although it is another parameter.
+    let rule = if max {
+        "np-level-subst1-max"
+    } else {
+        "np-level-subst1-imax"
+    };
+    let out = build(&mut rows, one, one);
+    rows.row(rule, &[("l", l), ("p", 1), ("v", one), ("out", out)]);
+    rows.reject(&m, &missing("NpLSubst1"), Expect::Bus(Bus::NpLSubst1), rule);
+}
+
+#[test]
+fn subst1_max() {
+    subst1_binary(true);
+}
+
+#[test]
+fn subst1_imax() {
+    subst1_binary(false);
+}
+
+#[test]
+fn subst1_hit() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (z, p) = (rows.zero(), rows.param(3));
+    assert_eq!(subst1(&mut rows, p, 3, z), z);
+    rows.accept(&m);
+    // Rejected: `param 3` is not the parameter 2.
+    rows.row("np-level-subst1-hit", &[("l", p), ("p", 2), ("v", z)]);
+    let air = air_of(&m, "np-level-subst1-hit");
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "hit another parameter",
+    );
+}
+
+#[test]
+fn subst1_keep() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (z, p) = (rows.zero(), rows.param(3));
+    assert_eq!(subst1(&mut rows, p, 2, z), p);
+    rows.accept(&m);
+    // Rejected: `param 3` kept at `p = 3`.
+    rows.row(
+        "np-level-subst1-keep",
+        &[("l", p), ("p", 3), ("v", z), ("out", p)],
+    );
+    let air = air_of(&m, "np-level-subst1-keep");
+    rows.reject(
+        &m,
+        "at the substituted parameter",
+        Expect::Air(air),
+        "keep p",
+    );
+}
+
+/// On generated levels, `NpLSubst1` gives con-leche's `subst [p] [v]`, at the two values
+/// `byCases` substitutes.
+#[test]
+fn subst1_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut rng = Rng(0x6a09_e667_f3bc_c908);
+    for case in 0..48 {
+        let l = rng.level(3, 3);
+        let p = rng.below(3);
+        let v = if case % 2 == 0 {
+            Cl::Zero
+        } else {
+            cl::succ(cl::param(p))
+        };
+        let expected = cl::subst(&[p], std::slice::from_ref(&v), &l);
+        let (l, v) = (store(&mut rows, &l), store(&mut rows, &v));
+        let out = subst1(&mut rows, l, p, v);
+        assert_eq!(out, store(&mut rows, &expected), "case {case}");
+    }
+    rows.accept(&m);
 }

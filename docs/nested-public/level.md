@@ -23,3 +23,9 @@ that the two agree.
 | `np-level-subst-keep` | L: `l, out`; LA: `us` | `NpLSubst(l,us)=out` | — |
 | `np-level-substa-nil` | LA: `out, us, vs` | `NpLSubstA(vs,us)=out` | — |
 | `np-level-substa-snoc` | LA: `out, us, vs` | `NpLSubstA(vs,us)=out` | — |
+| `np-level-subst1-zero` | L: `l, out, v`; N: `p` | `NpLSubst1(l,p,v)=out` | — |
+| `np-level-subst1-succ` | L: `l, out, v`; N: `p` | `NpLSubst1(l,p,v)=out` | — |
+| `np-level-subst1-max` | L: `l, out, v`; N: `p` | `NpLSubst1(l,p,v)=out` | — |
+| `np-level-subst1-imax` | L: `l, out, v`; N: `p` | `NpLSubst1(l,p,v)=out` | — |
+| `np-level-subst1-hit` | L: `l, v`; N: `p` | `NpLSubst1(l,p,v)=v` | — |
+| `np-level-subst1-keep` | L: `l, out, v`; N: `p` | `NpLSubst1(l,p,v)=out` | — |

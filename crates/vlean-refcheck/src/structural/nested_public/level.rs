@@ -18,6 +18,10 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         NpFact::NpLSubst(n("l"), n("us"), n("out"))
     } else if rule.starts_with("np-level-substa-") {
         NpFact::NpLSubstA(n("vs"), n("us"), n("out"))
+    } else if rule == "np-level-subst1-hit" {
+        NpFact::NpLSubst1(n("l"), n("p"), n("v"), n("v"))
+    } else if rule.starts_with("np-level-subst1-") {
+        NpFact::NpLSubst1(n("l"), n("p"), n("v"), n("out"))
     } else {
         return None;
     })
@@ -135,6 +139,37 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                 s.np(NpFact::NpLSubst(*entry, us, *entry2))
             }
             _ => shape(false),
+        };
+    }
+    if rule.starts_with("np-level-subst1-") {
+        // `Level.subst [param p] [v]` (`Kernel/Level.lean:33–42`).
+        let (p, v) = (n("p"), n("v"));
+        let subst1 = |l, out| s.np(NpFact::NpLSubst1(l, p, v, out));
+        let l = level("l")?;
+        return match case {
+            "hit" => shape(*l == LevelNode::Param { index: p }),
+            "keep" => {
+                let LevelNode::Param { index } = *l else {
+                    return shape(false);
+                };
+                require(
+                    index != p,
+                    "np-level-subst1-keep at the substituted parameter",
+                )?;
+                shape(*level("out")? == LevelNode::Param { index })
+            }
+            "zero" => shape(*l == LevelNode::Zero && *level("out")? == LevelNode::Zero),
+            _ => {
+                let (Some(x), Some(y)) = (children(l, case), children(level("out")?, case)) else {
+                    return shape(false);
+                };
+                subst1(x[0], y[0])?;
+                if case == "succ" {
+                    Ok(())
+                } else {
+                    subst1(x[1], y[1])
+                }
+            }
         };
     }
     Err(Error(format!("unsupported level rule {rule}")))

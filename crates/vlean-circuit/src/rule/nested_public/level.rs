@@ -2,7 +2,7 @@
 //! level functions (`Kernel/Level.lean`) and structural level disequality, one rule per case
 //! (N2 §1.5).
 
-use super::contract::{cl_neq, np_lsubst, np_lsubst_a, np_lv_neq_a};
+use super::contract::{cl_neq, np_lsubst, np_lsubst1, np_lsubst_a, np_lv_neq_a};
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
@@ -24,6 +24,12 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         | "np-level-subst-hit"
         | "np-level-subst-keep" => subst(r, rule),
         "np-level-substa-nil" | "np-level-substa-snoc" => subst_a(r, rule),
+        "np-level-subst1-zero"
+        | "np-level-subst1-succ"
+        | "np-level-subst1-max"
+        | "np-level-subst1-imax"
+        | "np-level-subst1-hit"
+        | "np-level-subst1-keep" => subst1(r, rule),
         _ => unreachable!("{rule} has no level implementation"),
     }
 }
@@ -151,4 +157,53 @@ fn subst_a(r: &mut Rule<'_>, rule: &str) {
         r.need_fact(np_lsubst(x, us.clone(), x2));
     }
     r.give_fact(np_lsubst_a(vs, us, out));
+}
+
+/// `NpLSubst1(l, p, v, out)`: `Level.subst [param p] [v] l` (`Kernel/Level.lean:33–42`), the
+/// substitution of `byCases` (`:129–133`).
+fn subst1(r: &mut Rule<'_>, rule: &str) {
+    let [l, p, v] = ["l", "p", "v"].map(|key| r.n(key));
+    let fact = |l: &E, out: &E| np_lsubst1(l.clone(), p.clone(), v.clone(), out.clone());
+    // `go [p] [v] n`: `if k = n then v`, the only rule whose result is not the `out` field.
+    let out = if rule == "np-level-subst1-hit" {
+        v.clone()
+    } else {
+        r.n("out")
+    };
+    match rule {
+        // `| .zero => .zero`.
+        "np-level-subst1-zero" => {
+            r.lev(l.clone(), ZERO, &[]);
+            r.lev(out.clone(), ZERO, &[]);
+        }
+        // `| .succ l => .succ (subst ks vs l)`.
+        "np-level-subst1-succ" => {
+            let [x, _] = r.lev(l.clone(), SUCC, &[]).fields;
+            let [y, _] = r.lev(out.clone(), SUCC, &[]).fields;
+            r.need_fact(fact(&x, &y));
+        }
+        // `| .max l r => .max (subst ks vs l) (subst ks vs r)`, and `| .imax l r => .imax …`.
+        "np-level-subst1-max" | "np-level-subst1-imax" => {
+            let kind = if rule == "np-level-subst1-max" {
+                MAX
+            } else {
+                IMAX
+            };
+            let [x, y] = r.lev(l.clone(), kind, &[]).fields;
+            let [x2, y2] = r.lev(out.clone(), kind, &[]).fields;
+            r.need_fact(fact(&x, &x2));
+            r.need_fact(fact(&y, &y2));
+        }
+        // `| .param n => go [p] [v] n`, `| k :: ks, v :: vs, n => if k = n then v`.
+        "np-level-subst1-hit" => {
+            r.lev(l.clone(), PARAM, std::slice::from_ref(&p));
+        }
+        // `… else go [] [] n`, then `| _, _, n => .param n`.
+        _ => {
+            let [i, _] = r.lev(l.clone(), PARAM, &[]).fields;
+            differ(r, i.clone(), p.clone());
+            r.lev(out.clone(), PARAM, &[i]);
+        }
+    }
+    r.give_fact(fact(&l, &out));
 }
