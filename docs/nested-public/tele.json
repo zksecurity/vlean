@@ -1,3 +1,76 @@
 {
-  "rules": []
+  "rules": [
+    {
+      "rule": "np-tele-take-zero",
+      "fields": {
+        "xs": "expression_array",
+        "p": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpTake(xs,0)=p",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-take-nil",
+      "fields": {
+        "xs": "expression_array",
+        "n": "natural",
+        "p": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpTake(xs,n+1)=p",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-take-cons",
+      "fields": {
+        "xs": "expression_array",
+        "n": "natural",
+        "a": "expression",
+        "nil": "expression_array",
+        "single": "expression_array",
+        "tail": "expression_array",
+        "q": "expression_array",
+        "p": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpTake(xs,n+1)=p",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-dropl-zero",
+      "fields": {
+        "xs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpDropL(xs,0)=xs",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-dropl-nil",
+      "fields": {
+        "xs": "expression_array",
+        "n": "natural",
+        "ys": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpDropL(xs,n+1)=ys",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-dropl-cons",
+      "fields": {
+        "xs": "expression_array",
+        "n": "natural",
+        "a": "expression",
+        "nil": "expression_array",
+        "single": "expression_array",
+        "tail": "expression_array",
+        "ys": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpDropL(xs,n+1)=ys",
+      "premises": []
+    }
+  ]
 }
