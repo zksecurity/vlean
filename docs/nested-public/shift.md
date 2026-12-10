@@ -58,3 +58,16 @@ that the two agree.
 | `np-shift-linst-pi` | E: `b, b_prime, e, out, t, t_prime`; LA: `us` | `NpLInst(e,us)=out` | — |
 | `np-shift-linst-let` | E: `b, b_prime, e, out, t, t_prime, x, x_prime`; LA: `us` | `NpLInst(e,us)=out` | — |
 | `np-shift-linst-proj` | E: `e, out, t, t_prime`; LA: `us` | `NpLInst(e,us)=out` | — |
+| `np-shift-map-nil` | EA: `ea, xs, ys`; LA: `la`; N: `n1, n2, n3, op` | `NpMap(op,n1,n2,n3,ea,la,xs)=ys` | — |
+| `np-shift-map-inst1` | E: `v, x, y`; EA: `ea, xp, xs, yp, ys`; LA: `la`; N: `n1, n2, n3` | `NpMap(1,n1,n2,n3,ea,la,xs)=ys` | — |
+| `np-shift-map-lift` | E: `x, y`; EA: `ea, xp, xs, yp, ys`; LA: `la`; N: `n1, n2, n3` | `NpMap(2,n1,n2,n3,ea,la,xs)=ys` | — |
+| `np-shift-map-liftj` | E: `x, y`; EA: `ea, xp, xs, yp, ys`; LA: `la`; N: `n1, n2, n3` | `NpMap(3,n1,n2,n3,ea,la,xs)=ys` | — |
+| `np-shift-map-drop` | E: `x, y`; EA: `ea, xp, xs, yp, ys`; LA: `la`; N: `n1, n2, n3` | `NpMap(4,n1,n2,n3,ea,la,xs)=ys` | — |
+| `np-shift-map-droplift` | E: `x, y, z`; EA: `ea, xp, xs, yp, ys`; LA: `la`; N: `n1, n2, n3` | `NpMap(5,n1,n2,n3,ea,la,xs)=ys` | — |
+| `np-shift-map-abspre` | E: `x, y`; EA: `ea, xp, xs, yp, ys`; LA: `la`; N: `n1, n2, n3` | `NpMap(6,n1,n2,n3,ea,la,xs)=ys` | — |
+| `np-shift-map-repf` | E: `x, y`; EA: `ea, xp, xs, yp, ys`; LA: `la`; N: `n1, n2, n3` | `NpMap(7,n1,n2,n3,ea,la,xs)=ys` | — |
+| `np-shift-map-linst` | E: `x, y`; EA: `ea, xp, xs, yp, ys`; LA: `la`; N: `n1, n2, n3` | `NpMap(8,n1,n2,n3,ea,la,xs)=ys` | — |
+| `np-shift-map-fvtype-fvar` | E: `x, y`; EA: `ea, xp, xs, yp, ys`; LA: `la`; N: `n1, n2, n3` | `NpMap(9,n1,n2,n3,ea,la,xs)=ys` | — |
+| `np-shift-map-fvtype-other` | E: `x, y`; EA: `ea, xp, xs, yp, ys`; LA: `la`; N: `n1, n2, n3` | `NpMap(9,n1,n2,n3,ea,la,xs)=ys` | — |
+| `np-shift-map-instlift` | E: `x, y`; EA: `ea, xp, xs, yp, ys`; LA: `la`; N: `n1, n2, n3` | `NpMap(10,n1,n2,n3,ea,la,xs)=ys` | — |
+| `np-shift-map-erase` | E: `x, y`; EA: `ea, xp, xs, yp, ys`; LA: `la`; N: `n1, n2, n3` | `NpMap(11,n1,n2,n3,ea,la,xs)=ys` | — |

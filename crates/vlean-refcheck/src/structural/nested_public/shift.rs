@@ -1,6 +1,6 @@
 //! Replay of the `shift` rules of the nested public certificate (`docs/nested-public/shift.md`).
 
-use vlean_cert::{ExprNode, Id, LevelNode, RuleInstance};
+use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance};
 
 use super::NpFact;
 use crate::structural::{Fact, Structural};
@@ -42,6 +42,26 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-shift-abspre-step" => NpFact::NpAbsPre(n("n"), n("c"), n("e"), n("out")),
         "np-shift-linst-skip" => NpFact::NpLInst(n("e"), n("us"), n("e")),
         rule if rule.starts_with("np-shift-linst-") => NpFact::NpLInst(n("e"), n("us"), n("out")),
+        "np-shift-map-nil" => NpFact::NpMap(
+            n("op"),
+            n("n1"),
+            n("n2"),
+            n("n3"),
+            n("ea"),
+            n("la"),
+            n("xs"),
+            n("ys"),
+        ),
+        rule if rule.starts_with("np-shift-map-") => NpFact::NpMap(
+            map_code(rule.strip_prefix("np-shift-map-")?)?,
+            n("n1"),
+            n("n2"),
+            n("n3"),
+            n("ea"),
+            n("la"),
+            n("xs"),
+            n("ys"),
+        ),
         _ => return None,
     })
 }
@@ -69,6 +89,9 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     }
     if let Some(case) = row.rule.strip_prefix("np-shift-linst-") {
         return linst(s, row, stores, case);
+    }
+    if let Some(case) = row.rule.strip_prefix("np-shift-map-") {
+        return map(s, row, stores, case);
     }
     let n = |name| number(&row.fields, name);
     let expr = |name| stores.expressions.get(n(name)).map(|e| &e.node);
@@ -470,5 +493,75 @@ fn linst(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) ->
             s.np(NpFact::NpLSubstA(ls, us, ls2))
         }
         _ => r.congruence(s, case, |x, _, y| Ok(NpFact::NpLInst(x, us, y))),
+    }
+}
+
+/// The `NpMap` operation of a snoc rule.
+fn map_code(case: &str) -> Option<u64> {
+    Some(match case {
+        "inst1" => 1,
+        "lift" => 2,
+        "liftj" => 3,
+        "drop" => 4,
+        "droplift" => 5,
+        "abspre" => 6,
+        "repf" => 7,
+        "linst" => 8,
+        "fvtype-fvar" | "fvtype-other" => 9,
+        "instlift" => 10,
+        "erase" => 11,
+        _ => return None,
+    })
+}
+
+/// Check a row of `List.map` at an operation of `NpMap` (N2 §1.1).
+fn map(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> Result<()> {
+    let r = Row { row, stores };
+    let [n1, n2, n3, ea, la, xs, ys] = ["n1", "n2", "n3", "ea", "la", "xs", "ys"].map(|k| r.n(k));
+    let array = |id| stores.expression_arrays.get(id).map(|a| &a.node);
+    if case == "nil" {
+        return r.shape(*array(xs)? == ArrayNode::Nil && *array(ys)? == ArrayNode::Nil);
+    }
+    let Some(op) = map_code(case) else {
+        return Err(Error(format!("unsupported shift rule {}", row.rule)));
+    };
+    let [xp, yp, x, y] = ["xp", "yp", "x", "y"].map(|k| r.n(k));
+    r.shape(
+        *array(xs)?
+            == ArrayNode::Snoc {
+                prefix: xp,
+                entry: x,
+            }
+            && *array(ys)?
+                == ArrayNode::Snoc {
+                    prefix: yp,
+                    entry: y,
+                },
+    )?;
+    s.np(NpFact::NpMap(op, n1, n2, n3, ea, la, xp, yp))?;
+    match case {
+        "inst1" => {
+            let v = r.n("v");
+            s.premise(Fact::Get(ea, 0, v))?;
+            s.np(NpFact::NpInst1(x, v, n1, y))
+        }
+        "lift" => s.np(NpFact::NpLift(x, n1, n2, y)),
+        "liftj" => {
+            let j = stores.expression_arrays.get(xp)?.len;
+            s.np(NpFact::NpLift(x, n1, natural(n2 + j)?, y))
+        }
+        "drop" => s.np(NpFact::NpDrop(x, n1, y)),
+        "droplift" => {
+            let z = r.n("z");
+            s.np(NpFact::NpDrop(x, n1, z))?;
+            s.np(NpFact::NpLift(z, n2, n3, y))
+        }
+        "abspre" => s.np(NpFact::NpAbsPre(n1, n2, x, y)),
+        "repf" => s.np(NpFact::NpRepF(x, ea, y)),
+        "linst" => s.np(NpFact::NpLInst(x, la, y)),
+        "fvtype-fvar" => r.shape(matches!(*r.expr("x")?, ExprNode::Fvar { ty, .. } if ty == y)),
+        "fvtype-other" => r.shape(!matches!(*r.expr("x")?, ExprNode::Fvar { .. }) && y == x),
+        "instlift" => s.np(NpFact::NpInstLift(x, ea, n1, y)),
+        _ => s.np(NpFact::NpErase(x, y)),
     }
 }

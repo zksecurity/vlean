@@ -65,6 +65,19 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-linst-pi",
     "np-shift-linst-let",
     "np-shift-linst-proj",
+    "np-shift-map-nil",
+    "np-shift-map-inst1",
+    "np-shift-map-lift",
+    "np-shift-map-liftj",
+    "np-shift-map-drop",
+    "np-shift-map-droplift",
+    "np-shift-map-abspre",
+    "np-shift-map-repf",
+    "np-shift-map-linst",
+    "np-shift-map-fvtype-fvar",
+    "np-shift-map-fvtype-other",
+    "np-shift-map-instlift",
+    "np-shift-map-erase",
 ];
 
 /// Add the rows deriving `NpInst1(e, v, d) = out` and return `out`. The rule is chosen by the
@@ -1470,6 +1483,316 @@ fn linst_agrees_with_conleche() {
         let us: Vec<_> = us.iter().map(|u| store_level(&mut rows, u)).collect();
         let out = linst(&mut rows, e, &us);
         assert_eq!(out, store(&mut rows, &expected), "case {case}");
+    }
+    rows.accept(&m);
+}
+
+/// The operation and arguments of an `NpMap` fact: `ea` and `la` as entry lists.
+#[derive(Clone)]
+struct MapArgs {
+    op: u64,
+    n: [u64; 3],
+    ea: Vec<u64>,
+    la: Vec<u64>,
+}
+
+/// The snoc rules of `NpMap`, by operation (operation 9 has one per case of `fvarTypeD`).
+const MAP_RULES: [(u64, &str); 12] = [
+    (1, "inst1"),
+    (2, "lift"),
+    (3, "liftj"),
+    (4, "drop"),
+    (5, "droplift"),
+    (6, "abspre"),
+    (7, "repf"),
+    (8, "linst"),
+    (9, "fvtype-fvar"),
+    (9, "fvtype-other"),
+    (10, "instlift"),
+    (11, "erase"),
+];
+
+/// The stored term `x` with every `fvar` leaf replaced where `f(rows, level)` gives a term
+/// (con-leche `Expr.replaceFVars`; annotations are not descended into).
+fn replace_fvars(rows: &mut Rows, x: u64, f: &dyn Fn(&mut Rows, u64) -> Option<u64>) -> u64 {
+    match rows.expr(x).node.clone() {
+        ExprNode::Fvar { level, .. } => f(rows, level).unwrap_or(x),
+        ExprNode::App { function, argument } => {
+            let (f2, a2) = (
+                replace_fvars(rows, function, f),
+                replace_fvars(rows, argument, f),
+            );
+            rows.app(f2, a2)
+        }
+        ExprNode::Lam { domain, body } => {
+            let (t2, b2) = (replace_fvars(rows, domain, f), replace_fvars(rows, body, f));
+            rows.lam(t2, b2)
+        }
+        ExprNode::Pi { domain, body } => {
+            let (t2, b2) = (replace_fvars(rows, domain, f), replace_fvars(rows, body, f));
+            rows.pi(t2, b2)
+        }
+        ExprNode::Let { ty, value, body } => {
+            let t2 = replace_fvars(rows, ty, f);
+            let x2 = replace_fvars(rows, value, f);
+            let b2 = replace_fvars(rows, body, f);
+            rows.let_(t2, x2, b2)
+        }
+        ExprNode::Proj {
+            structure,
+            index,
+            target,
+        } => {
+            let t2 = replace_fvars(rows, target, f);
+            rows.proj(structure, index, t2)
+        }
+        _ => x,
+    }
+}
+
+/// Add the rows deriving the image of entry `j`, `x`, under the operation of `a`; return the
+/// image, the snoc rule's name and its operation-specific fields. The `NpRepF` and `NpErase`
+/// facts (family `apps`) are stated by hand.
+fn map_entry(
+    rows: &mut Rows,
+    a: &MapArgs,
+    x: u64,
+    j: u64,
+) -> (u64, &'static str, Vec<(&'static str, u64)>) {
+    let [n1, n2, n3] = a.n;
+    let ea = rows.exprs(&a.ea);
+    match a.op {
+        1 => {
+            let v = get(rows, &a.ea, 0);
+            (inst1(rows, x, v, n1), "inst1", vec![("v", v)])
+        }
+        2 => (lift(rows, x, n1, n2), "lift", vec![]),
+        3 => (lift(rows, x, n1, n2 + j), "liftj", vec![]),
+        4 => (drop(rows, x, n1), "drop", vec![]),
+        5 => {
+            let z = drop(rows, x, n1);
+            (lift(rows, z, n2, n3), "droplift", vec![("z", z)])
+        }
+        6 => (abspre(rows, n1, n2, x), "abspre", vec![]),
+        7 => {
+            let entries = a.ea.clone();
+            let y = replace_fvars(rows, x, &|rows, level| {
+                let v = *entries.get(level as usize)?;
+                (rows.expr(v).node != ExprNode::Bvar { index: 0 }).then_some(v)
+            });
+            rows.assume(Bus::NpRepF, &[x, ea, y]);
+            (y, "repf", vec![])
+        }
+        8 => (linst(rows, x, &a.la), "linst", vec![]),
+        9 => match rows.expr(x).node {
+            ExprNode::Fvar { ty, .. } => (ty, "fvtype-fvar", vec![]),
+            _ => (x, "fvtype-other", vec![]),
+        },
+        10 => (instlift(rows, x, &a.ea, n1), "instlift", vec![]),
+        _ => {
+            let y = replace_fvars(rows, x, &|rows, level| {
+                let ty = rows.sort_zero();
+                Some(rows.fvar(level, ty))
+            });
+            rows.assume(Bus::NpErase, &[x, y]);
+            (y, "erase", vec![])
+        }
+    }
+}
+
+/// The fields every `NpMap` row has besides its arrays' entries.
+fn map_base(rows: &mut Rows, a: &MapArgs) -> Vec<(&'static str, u64)> {
+    let (ea, la) = (rows.exprs(&a.ea), rows.levels(&a.la));
+    let [n1, n2, n3] = a.n;
+    vec![("n1", n1), ("n2", n2), ("n3", n3), ("ea", ea), ("la", la)]
+}
+
+/// Add the rows deriving `NpMap(a, [xs…]) = ys` and return the entries of `ys`.
+fn map(rows: &mut Rows, a: &MapArgs, xs: &[u64]) -> Vec<u64> {
+    let base = map_base(rows, a);
+    let xs_id = rows.exprs(xs);
+    let Some((&x, xp)) = xs.split_last() else {
+        let fields = [("op", a.op), ("xs", xs_id), ("ys", xs_id)];
+        rows.row("np-shift-map-nil", &[&base[..], &fields].concat());
+        return Vec::new();
+    };
+    let mut ys = map(rows, a, xp);
+    let (y, rule, extra) = map_entry(rows, a, x, xp.len() as u64);
+    let (xp, yp) = (rows.exprs(xp), rows.exprs(&ys));
+    ys.push(y);
+    let ys_id = rows.exprs(&ys);
+    let arrays = [
+        ("xs", xs_id),
+        ("ys", ys_id),
+        ("xp", xp),
+        ("yp", yp),
+        ("x", x),
+        ("y", y),
+    ];
+    let fields = [&base[..], &arrays, &extra].concat();
+    rows.row(&format!("np-shift-map-{rule}"), &fields);
+    ys
+}
+
+/// The arguments of the map controls at operation `op`.
+fn map_args(rows: &mut Rows, op: u64) -> MapArgs {
+    let ty = rows.sort_zero();
+    let v = rows.fvar(0, ty);
+    let zero = rows.zero();
+    let one = rows.succ(zero);
+    MapArgs {
+        op,
+        n: [1, 2, 0],
+        ea: vec![v],
+        la: vec![one],
+    }
+}
+
+#[test]
+fn map_nil() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let a = map_args(&mut rows, 2);
+    assert_eq!(map(&mut rows, &a, &[]), Vec::<u64>::new());
+    rows.accept(&m);
+    // Rejected: a one-entry list mapped to itself by the `nil` rule.
+    let mut rows = Rows::new();
+    let a = map_args(&mut rows, 2);
+    let base = map_base(&mut rows, &a);
+    let x = rows.bvar(0);
+    let xs = rows.exprs(&[x]);
+    let fields = [("op", 2), ("xs", xs), ("ys", xs)];
+    rows.row("np-shift-map-nil", &[&base[..], &fields].concat());
+    let air = air_of(&m, "np-shift-map-nil");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "nil at a snoc");
+}
+
+/// The entry of the map controls of `rule`: a term its operation changes.
+fn map_control_entry(rows: &mut Rows, rule: &str) -> u64 {
+    let ty = rows.sort_zero();
+    match rule {
+        "abspre" | "repf" | "erase" | "fvtype-fvar" => {
+            let u = rows.param(0);
+            let ty = rows.sort(u);
+            rows.fvar(0, ty)
+        }
+        "linst" => {
+            let u = rows.param(0);
+            rows.sort(u)
+        }
+        "fvtype-other" => rows.lam(ty, ty),
+        _ => rows.bvar(3),
+    }
+}
+
+/// Per snoc rule: a two-entry map accepted, and a one-entry row claiming the entry is its own
+/// image rejected at the operation's premise (or, for `fvarTypeD`, at the row's equations: its
+/// first case at a free variable whose annotation differs from it, its second at a free
+/// variable).
+#[test]
+fn map_snoc() {
+    let m = Mutations::new();
+    for (op, rule) in MAP_RULES {
+        let mut rows = Rows::new();
+        let a = map_args(&mut rows, op);
+        let x = map_control_entry(&mut rows, rule);
+        let ty = rows.sort_zero();
+        let other = rows.lam(ty, x);
+        let ys = map(&mut rows, &a, &[other, x]);
+        assert!(
+            ys[1] != x || rule == "fvtype-other",
+            "{rule}: the control changes its entry"
+        );
+        rows.nth(&format!("np-shift-map-{rule}"), 0);
+        rows.accept(&m);
+        let mut rows = Rows::new();
+        let a = map_args(&mut rows, op);
+        // `fvarTypeD`'s second case is rejected at a free variable.
+        let x = map_control_entry(&mut rows, rule.replace("other", "fvar").as_str());
+        map(&mut rows, &a, &[]);
+        let (_, _, extra) = map_entry(&mut rows, &a, x, 0);
+        let base = map_base(&mut rows, &a);
+        let (xs, nil) = (rows.exprs(&[x]), rows.exprs(&[]));
+        let arrays = [
+            ("xs", xs),
+            ("ys", xs),
+            ("xp", nil),
+            ("yp", nil),
+            ("x", x),
+            ("y", x),
+        ];
+        let name = format!("np-shift-map-{rule}");
+        rows.row(&name, &[&base[..], &arrays, &extra].concat());
+        let (reason, expected) = match rule {
+            "inst1" => ("NpInst1", Expect::Bus(Bus::NpInst1)),
+            "lift" | "liftj" | "droplift" => ("NpLift", Expect::Bus(Bus::NpLift)),
+            "drop" => ("NpDrop", Expect::Bus(Bus::NpDrop)),
+            "abspre" => ("NpAbsPre", Expect::Bus(Bus::NpAbsPre)),
+            "repf" => ("NpRepF", Expect::Bus(Bus::NpRepF)),
+            "linst" => ("NpLInst", Expect::Bus(Bus::NpLInst)),
+            "instlift" => ("NpInstLift", Expect::Bus(Bus::NpInstLift)),
+            "erase" => ("NpErase", Expect::Bus(Bus::NpErase)),
+            _ => ("shape mismatch", Expect::Air(air_of(&m, &name))),
+        };
+        rows.reject(&m, reason, expected, &name);
+    }
+}
+
+/// Per operation, on 4 lists of small terms, the circuit derives `NpMap(op, …, xs) = ys`
+/// exactly for `xs.map f` with con-leche's `f`, and both checkers accept the derivations.
+#[test]
+fn map_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut seed = 37;
+    let levels = [
+        vlean_conleche::level::succ(ClLevel::Zero),
+        ClLevel::Param(0),
+    ];
+    for op in 1..=11 {
+        for case in 0..4 {
+            let count = (seed >> 24) % 4;
+            let xs: Vec<_> = (0..count).map(|_| term(&mut seed, 2)).collect();
+            let mut ea = values(&mut seed);
+            if op == 1 {
+                ea.insert(0, cl::fvar(2, cl::sort0()));
+            }
+            if op == 7 && case % 2 == 0 {
+                ea.push(cl::bvar(0));
+            }
+            let la = &levels[..case % 3];
+            let n: [u64; 3] = [case as u64 % 3, (case as u64 + 1) % 3, case as u64 / 2];
+            let ks: Vec<u64> = (0..la.len() as u64).collect();
+            let f = |j: usize, x: &Cl| -> Cl {
+                match op {
+                    1 => cl::instantiate1(x, &ea[0], n[0]),
+                    2 => cl::lift_loose_bvars(n[0], n[1], x),
+                    3 => cl::lift_loose_bvars(n[0], n[1] + j as u64, x),
+                    4 => cl::drop_vars(n[0], x),
+                    5 => cl::lift_loose_bvars(n[1], n[2], &cl::drop_vars(n[0], x)),
+                    6 => cl::abstract_prefix(n[0], n[1], x),
+                    7 => cl::replace_fvars(
+                        &|i| ea.get(i as usize).filter(|v| **v != cl::bvar(0)).cloned(),
+                        x,
+                    ),
+                    8 => cl::instantiate_level_params(&ks, la, x),
+                    9 => cl::fvar_type_d(x),
+                    10 => cl::instantiate_lift(x, &ea, n[0]),
+                    _ => cl::erase_fvar_tys(x),
+                }
+            };
+            let expected: Vec<_> = xs.iter().enumerate().map(|(j, x)| f(j, x)).collect();
+            let a = MapArgs {
+                op,
+                n,
+                ea: ea.iter().map(|v| store(&mut rows, v)).collect(),
+                la: la.iter().map(|l| store_level(&mut rows, l)).collect(),
+            };
+            let xs: Vec<_> = xs.iter().map(|x| store(&mut rows, x)).collect();
+            let ys = map(&mut rows, &a, &xs);
+            let expected: Vec<_> = expected.iter().map(|y| store(&mut rows, y)).collect();
+            assert_eq!(ys, expected, "op {op} case {case}");
+        }
     }
     rows.accept(&m);
 }

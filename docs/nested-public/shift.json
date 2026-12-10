@@ -739,6 +739,252 @@
       "ranked": false,
       "conclusion": "NpLInst(e,us)=out",
       "premises": []
+    },
+    {
+      "rule": "np-shift-map-nil",
+      "fields": {
+        "op": "natural",
+        "n1": "natural",
+        "n2": "natural",
+        "n3": "natural",
+        "ea": "expression_array",
+        "la": "level_array",
+        "xs": "expression_array",
+        "ys": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpMap(op,n1,n2,n3,ea,la,xs)=ys",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-map-inst1",
+      "fields": {
+        "n1": "natural",
+        "n2": "natural",
+        "n3": "natural",
+        "ea": "expression_array",
+        "la": "level_array",
+        "xs": "expression_array",
+        "ys": "expression_array",
+        "xp": "expression_array",
+        "yp": "expression_array",
+        "x": "expression",
+        "y": "expression",
+        "v": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpMap(1,n1,n2,n3,ea,la,xs)=ys",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-map-lift",
+      "fields": {
+        "n1": "natural",
+        "n2": "natural",
+        "n3": "natural",
+        "ea": "expression_array",
+        "la": "level_array",
+        "xs": "expression_array",
+        "ys": "expression_array",
+        "xp": "expression_array",
+        "yp": "expression_array",
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpMap(2,n1,n2,n3,ea,la,xs)=ys",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-map-liftj",
+      "fields": {
+        "n1": "natural",
+        "n2": "natural",
+        "n3": "natural",
+        "ea": "expression_array",
+        "la": "level_array",
+        "xs": "expression_array",
+        "ys": "expression_array",
+        "xp": "expression_array",
+        "yp": "expression_array",
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpMap(3,n1,n2,n3,ea,la,xs)=ys",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-map-drop",
+      "fields": {
+        "n1": "natural",
+        "n2": "natural",
+        "n3": "natural",
+        "ea": "expression_array",
+        "la": "level_array",
+        "xs": "expression_array",
+        "ys": "expression_array",
+        "xp": "expression_array",
+        "yp": "expression_array",
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpMap(4,n1,n2,n3,ea,la,xs)=ys",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-map-droplift",
+      "fields": {
+        "n1": "natural",
+        "n2": "natural",
+        "n3": "natural",
+        "ea": "expression_array",
+        "la": "level_array",
+        "xs": "expression_array",
+        "ys": "expression_array",
+        "xp": "expression_array",
+        "yp": "expression_array",
+        "x": "expression",
+        "y": "expression",
+        "z": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpMap(5,n1,n2,n3,ea,la,xs)=ys",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-map-abspre",
+      "fields": {
+        "n1": "natural",
+        "n2": "natural",
+        "n3": "natural",
+        "ea": "expression_array",
+        "la": "level_array",
+        "xs": "expression_array",
+        "ys": "expression_array",
+        "xp": "expression_array",
+        "yp": "expression_array",
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpMap(6,n1,n2,n3,ea,la,xs)=ys",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-map-repf",
+      "fields": {
+        "n1": "natural",
+        "n2": "natural",
+        "n3": "natural",
+        "ea": "expression_array",
+        "la": "level_array",
+        "xs": "expression_array",
+        "ys": "expression_array",
+        "xp": "expression_array",
+        "yp": "expression_array",
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpMap(7,n1,n2,n3,ea,la,xs)=ys",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-map-linst",
+      "fields": {
+        "n1": "natural",
+        "n2": "natural",
+        "n3": "natural",
+        "ea": "expression_array",
+        "la": "level_array",
+        "xs": "expression_array",
+        "ys": "expression_array",
+        "xp": "expression_array",
+        "yp": "expression_array",
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpMap(8,n1,n2,n3,ea,la,xs)=ys",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-map-fvtype-fvar",
+      "fields": {
+        "n1": "natural",
+        "n2": "natural",
+        "n3": "natural",
+        "ea": "expression_array",
+        "la": "level_array",
+        "xs": "expression_array",
+        "ys": "expression_array",
+        "xp": "expression_array",
+        "yp": "expression_array",
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpMap(9,n1,n2,n3,ea,la,xs)=ys",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-map-fvtype-other",
+      "fields": {
+        "n1": "natural",
+        "n2": "natural",
+        "n3": "natural",
+        "ea": "expression_array",
+        "la": "level_array",
+        "xs": "expression_array",
+        "ys": "expression_array",
+        "xp": "expression_array",
+        "yp": "expression_array",
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpMap(9,n1,n2,n3,ea,la,xs)=ys",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-map-instlift",
+      "fields": {
+        "n1": "natural",
+        "n2": "natural",
+        "n3": "natural",
+        "ea": "expression_array",
+        "la": "level_array",
+        "xs": "expression_array",
+        "ys": "expression_array",
+        "xp": "expression_array",
+        "yp": "expression_array",
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpMap(10,n1,n2,n3,ea,la,xs)=ys",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-map-erase",
+      "fields": {
+        "n1": "natural",
+        "n2": "natural",
+        "n3": "natural",
+        "ea": "expression_array",
+        "la": "level_array",
+        "xs": "expression_array",
+        "ys": "expression_array",
+        "xp": "expression_array",
+        "yp": "expression_array",
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpMap(11,n1,n2,n3,ea,la,xs)=ys",
+      "premises": []
     }
   ]
 }

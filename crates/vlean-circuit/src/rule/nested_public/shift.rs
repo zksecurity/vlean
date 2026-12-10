@@ -2,8 +2,8 @@
 //! bound-variable operations, one rule per case of the function (N2 §1.1).
 
 use super::contract::{
-    np_abs1, np_abs_pre, np_drop, np_inst1, np_inst_l, np_inst_lift, np_lift, np_linst, np_lsubst,
-    np_lsubst_a, np_take, Fact,
+    np_abs1, np_abs_pre, np_drop, np_erase, np_inst1, np_inst_l, np_inst_lift, np_lift, np_linst,
+    np_lsubst, np_lsubst_a, np_map, np_rep_f, np_take, Fact,
 };
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
@@ -114,6 +114,24 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-shift-linst-pi" => congruence(r, PI, linst_at(r)),
         "np-shift-linst-let" => congruence(r, LET, linst_at(r)),
         "np-shift-linst-proj" => congruence(r, PROJ, linst_at(r)),
+        // `List.map`, `| [] => []`, at any operation.
+        "np-shift-map-nil" => map_nil(r),
+        // `List.map`, `| a :: as => f a :: map f as`, at each operation `f` of `NpMap` (on
+        // snoc arrays, the last entry), and at each case of `fvarTypeD` for operation 9.
+        "np-shift-map-inst1" => map_snoc(r, 1),
+        "np-shift-map-lift" => map_snoc(r, 2),
+        "np-shift-map-liftj" => map_snoc(r, 3),
+        "np-shift-map-drop" => map_snoc(r, 4),
+        "np-shift-map-droplift" => map_snoc(r, 5),
+        "np-shift-map-abspre" => map_snoc(r, 6),
+        "np-shift-map-repf" => map_snoc(r, 7),
+        "np-shift-map-linst" => map_snoc(r, 8),
+        // `Kernel/ExprOps.lean` `fvarTypeD`, `| .fvar _ ty => ty`.
+        "np-shift-map-fvtype-fvar" => map_snoc(r, 9),
+        // `fvarTypeD`, `| e => e`.
+        "np-shift-map-fvtype-other" => map_snoc(r, 90),
+        "np-shift-map-instlift" => map_snoc(r, 10),
+        "np-shift-map-erase" => map_snoc(r, 11),
         _ => unreachable!("{rule} has no shift implementation"),
     }
 }
@@ -383,4 +401,83 @@ fn linst_const(r: &mut Rule<'_>) {
     r.ex(out.clone(), CONST, &[slot, ls2.clone()]);
     r.need_fact(np_lsubst_a(ls, us.clone(), ls2));
     r.give_fact(np_linst(e, us, out));
+}
+
+/// `[].map f = []`, for any operation and arguments.
+fn map_nil(r: &mut Rule<'_>) {
+    let [op, n1, n2, n3, ea, la, xs, ys] =
+        ["op", "n1", "n2", "n3", "ea", "la", "xs", "ys"].map(|key| r.n(key));
+    for array in [&xs, &ys] {
+        let [snoc, ..] = r.ea(array.clone());
+        r.eq(snoc, c(0));
+    }
+    r.give_fact(np_map(op, n1, n2, n3, ea, la, xs, ys));
+}
+
+/// `(xp ++ [x]).map f = xp.map f ++ [f x]` for operation `op` of `NpMap` (N2 §1.1); `90` is
+/// operation 9 at a term that is not a free variable.
+fn map_snoc(r: &mut Rule<'_>, op: u32) {
+    let [n1, n2, n3, ea, la, xs, ys, xp, yp, x, y] = [
+        "n1", "n2", "n3", "ea", "la", "xs", "ys", "xp", "yp", "x", "y",
+    ]
+    .map(|key| r.n(key));
+    let len = r.array(false, xs.clone(), xp.clone(), x.clone());
+    r.array(false, ys.clone(), yp.clone(), y.clone());
+    let code = c(if op == 90 { 9 } else { op });
+    let fact = |xs, ys| {
+        np_map(
+            code.clone(),
+            n1.clone(),
+            n2.clone(),
+            n3.clone(),
+            ea.clone(),
+            la.clone(),
+            xs,
+            ys,
+        )
+    };
+    r.need_fact(fact(xp, yp));
+    match op {
+        // `instantiate1 · v n1` with `v = ea[0]`.
+        1 => {
+            let v = r.n("v");
+            r.need(Bus::Get, [ea.clone(), c(0), v.clone()]);
+            r.need_fact(np_inst1(x, v, n1.clone(), y));
+        }
+        // `liftLooseBVars n1 n2`.
+        2 => r.need_fact(np_lift(x, n1.clone(), n2.clone(), y)),
+        // Entry `j` lifted by `n1` at cutoff `n2 + j`, with `j = len(xp) = len(xs) - 1`.
+        3 => r.need_fact(np_lift(x, n1.clone(), n2.clone() + len - c(1), y)),
+        // `dropVars n1`.
+        4 => r.need_fact(np_drop(x, n1.clone(), y)),
+        // `dropVars n1`, then `liftLooseBVars n2 n3`.
+        5 => {
+            let z = r.n("z");
+            r.need_fact(np_drop(x, n1.clone(), z.clone()));
+            r.need_fact(np_lift(z, n2.clone(), n3.clone(), y));
+        }
+        // `Expr.abstractPrefix n1 n2`.
+        6 => r.need_fact(np_abs_pre(n1.clone(), n2.clone(), x, y)),
+        // `replaceFVars` at `ea`.
+        7 => r.need_fact(np_rep_f(x, ea.clone(), y)),
+        // `instantiateLevelParams` at `la`.
+        8 => r.need_fact(np_linst(x, la.clone(), y)),
+        // `fvarTypeD (.fvar _ ty) = ty`.
+        9 => {
+            let [_, ty, _] = r.ex(x, FVAR, &[]).fields;
+            r.eq(ty, y);
+        }
+        // `fvarTypeD e = e` at any other term.
+        90 => {
+            let node = expression(&mut r.s, &r.g, x.clone());
+            let is_fvar = r.s.is_zero(&r.g, node.kind - c(FVAR));
+            r.eq(is_fvar, c(0));
+            r.eq(y, x);
+        }
+        // `instantiateLift · ea n1`.
+        10 => r.need_fact(np_inst_lift(x, ea.clone(), n1.clone(), y)),
+        // `eraseFVarTys`.
+        _ => r.need_fact(np_erase(x, y)),
+    }
+    r.give_fact(fact(xs, ys));
 }
