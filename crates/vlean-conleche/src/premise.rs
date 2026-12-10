@@ -49,4 +49,8 @@ pub enum PremiseId {
     /// judgment that is a definition) and the premise's binder name, or `conclusion` when the
     /// judged values do not have the constructor's conclusion form.
     J(&'static str, &'static str, &'static str),
+    /// A field of `RelaxedCertificate` (its Lean name), the positions it quantifies over (member,
+    /// constructor, class, recursor, rule, … in the Lean order), and the failing premise of the
+    /// auxiliary judgment the field reads, if any.
+    C(&'static str, Vec<Nat>, Option<Box<PremiseId>>),
 }

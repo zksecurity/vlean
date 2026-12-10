@@ -259,6 +259,45 @@ impl Names for TargetMajor {
     }
 }
 
+impl Names for crate::generator::ClassField {
+    fn names(&self, _: &mut dyn FnMut(Name)) {}
+}
+
+impl Names for crate::generator::ClassCtor {
+    fn names(&self, f: &mut dyn FnMut(Name)) {
+        self.cv.names(f);
+        self.ty_d.names(f);
+        self.ty_n.names(f);
+    }
+}
+
+impl Names for crate::generator::ClassGen {
+    fn names(&self, f: &mut dyn FnMut(Name)) {
+        self.params.names(f);
+        self.cls.names(f);
+        self.former_tys.names(f);
+        self.slots.names(f);
+        self.ctors.names(f);
+        self.elim.names(f);
+        self.pre.names(f);
+    }
+}
+
+impl Names for crate::layout::RelaxedWitness {
+    fn names(&self, f: &mut dyn FnMut(Name)) {
+        self.sort.names(f);
+        self.params.names(f);
+        self.holes.names(f);
+        self.read.names(f);
+        self.classes.names(f);
+        self.gen.names(f);
+        self.tables.names(f);
+        self.data.names(f);
+        self.gtys.names(f);
+        self.gens.names(f);
+    }
+}
+
 /// The slots a vlean term names (constants and projection owners).
 fn vlean_slots(e: &crate::vlean::Expr, f: &mut dyn FnMut(Name)) {
     use crate::vlean::Expr as V;

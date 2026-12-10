@@ -6,6 +6,7 @@
 //! it returns is accepted only after the checker has checked it. A search that fails returns
 //! `None`; it never decides a premise.
 
+pub mod cert;
 pub mod core;
 pub mod readings;
 pub mod select;

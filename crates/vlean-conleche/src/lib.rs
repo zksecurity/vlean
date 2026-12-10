@@ -15,6 +15,8 @@
 
 pub mod arm;
 pub mod block;
+pub mod cert;
+pub mod check;
 pub mod classes;
 pub mod context;
 pub mod env;
