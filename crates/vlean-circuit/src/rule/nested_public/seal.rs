@@ -4,7 +4,9 @@
 //! certified fact, and the admission and publication rows (N2 §1.18).
 
 use super::contract::*;
-use crate::air::{c, Bus, E};
+use vlean_hash::tag;
+
+use crate::air::{c, Bus, D, E};
 use crate::rule::Rule;
 use crate::store::*;
 
@@ -27,6 +29,13 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-seal-auxall-nil" => all_nil(r, np_aux_all),
         "np-seal-auxall-step" => auxall_step(r),
         "np-seal-certified" => certified(r),
+        "np-seal-spec-nil" => spec_nil(r),
+        "np-seal-spec-ctor-nil" | "np-seal-spec-ctor-step" => spec_ctor(r, rule),
+        "np-seal-spec-member" => spec_member(r),
+        "np-seal-spec-root" => spec_root(r),
+        "np-seal-adm" => adm(r),
+        "np-seal-publish-type" | "np-seal-publish-aux" => publish_type(r, rule),
+        "np-seal-publish-ctor" | "np-seal-publish-rule" => publish_rule(r, rule),
         _ if rule.starts_with("np-seal-ok-") => ok(r, &rule["np-seal-ok-".len()..]),
         _ => unreachable!("{rule} has no seal implementation"),
     }
@@ -38,8 +47,8 @@ fn key(r: &Rule<'_>) -> Key {
 }
 
 /// The fields of `NpHdr(K, …)` a row reads, by their schema names.
-#[allow(dead_code)]
 struct Hdr {
+    q: E,
     nu: E,
     np: E,
     large: E,
@@ -47,6 +56,7 @@ struct Hdr {
     nrecs: E,
     naux: E,
     ncls: E,
+    nrulestot: E,
     recprefix: E,
     sort: E,
     isprop: E,
@@ -74,7 +84,7 @@ fn hdr(r: &mut Rule<'_>, k: &Key) -> Hdr {
         ["recprefix", "sort", "isprop", "recursive"].map(|key| r.n(key));
     r.need_fact(np_hdr(
         k,
-        q,
+        q.clone(),
         nu.clone(),
         np.clone(),
         large.clone(),
@@ -84,7 +94,7 @@ fn hdr(r: &mut Rule<'_>, k: &Key) -> Hdr {
         nslots,
         ncls.clone(),
         nminors,
-        nrulestot,
+        nrulestot.clone(),
         ntbls,
         recprefix.clone(),
         sort.clone(),
@@ -92,6 +102,7 @@ fn hdr(r: &mut Rule<'_>, k: &Key) -> Hdr {
         recursive.clone(),
     ));
     Hdr {
+        q: q.clone(),
         nu,
         np,
         large,
@@ -99,6 +110,7 @@ fn hdr(r: &mut Rule<'_>, k: &Key) -> Hdr {
         nrecs,
         naux,
         ncls,
+        nrulestot,
         recprefix,
         sort,
         isprop,
@@ -629,4 +641,454 @@ fn certified(r: &mut Rule<'_>) {
         r.need_fact(np_ok(&k, c(g as u32)));
     }
     r.give_fact(np_certified(&k));
+}
+
+// The specification fold, admission and publication rows restored from `1c75dc83`
+// (`crates/vlean-circuit/src/rule/nested/publish.rs`), keyed by `K`. The fold hashes the block
+// address that every published member's address is bound to (`docs/rules.md` section 9.3); the
+// member and constructor positions come from the header's entry tables (`NpMem`, `NpCtorE`,
+// `NpRecE`, `NpRuleE`) in place of the removed `NestedScan`, `NestedCompiled`,
+// `NestedRecType`, `NestedRecRule` and `public_ctors` reads.
+
+/// `ADDR_BLOCK [nu, nP, k]`: the initial block specification.
+fn block_header(r: &mut Rule<'_>, h: &Hdr) -> D {
+    let [_, _, _, count, ..] = r.ea(r.n("block"));
+    r.s.tagged(
+        &r.g,
+        tag::ADDR_BLOCK,
+        &[h.nu.clone(), h.np.clone(), count],
+        &[],
+    )
+}
+
+/// `1c75dc83:publish.rs` `nested_spec("nil")`: the fold starts at the block header with no
+/// axioms. The digest is also the row's `chain` field, which the reference checker reads.
+fn spec_nil(r: &mut Rule<'_>) {
+    let k = key(r);
+    let h = hdr(r, &k);
+    let initial = block_header(r, &h);
+    let chain = r.s.digest("chain");
+    r.s.digest_eq(&r.g, &chain, &initial);
+    r.give_fact(np_spec(&k, c(0), c(0), chain, c(0)));
+}
+
+/// `1c75dc83:publish.rs` `nested_spec("ctor-nil" | "ctor-step")`: member `t`'s own entry
+/// (`IND_SPEC [nctors]; name, relative type`), then one constructor more per step, each with the
+/// block-relative digest and the external axioms of its type. The new fold is also the row's
+/// `chain` field, which the reference checker reads.
+fn spec_ctor(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let block = k[0].clone();
+    let [t, entry, parent] = ["t", "entry", "parent"].map(|key| r.n(key));
+    r.need(Bus::Get, [block.clone(), t.clone(), entry.clone()]);
+    r.ex(entry, CONST, std::slice::from_ref(&parent));
+    let member = if rule == "np-seal-spec-ctor-nil" {
+        r.n("slot")
+    } else {
+        r.n("ctor")
+    };
+    let entry_slot = slot(&mut r.s, &r.g, member.clone());
+    r.lt(c(0), entry_slot.rank.clone());
+    let relative = r.s.digest("relative");
+    r.need(
+        Bus::BlockHash,
+        [block.clone(), entry_slot.ty.clone()]
+            .into_iter()
+            .chain(relative.clone()),
+    );
+    let own = r.n("type_axioms");
+    r.need(Bus::BlockAxioms, [block, entry_slot.ty, own.clone()]);
+    if rule == "np-seal-spec-ctor-nil" {
+        let m = mem(r, &k);
+        r.eq(parent, member);
+        r.eq(entry_slot.kind, c(IND));
+        let chain = r.s.tagged(
+            &r.g,
+            tag::IND_SPEC,
+            &[m.nctors],
+            &[entry_slot.name, relative],
+        );
+        let out = r.s.digest("chain");
+        r.s.digest_eq(&r.g, &out, &chain);
+        r.give_fact(np_ctor_spec(&k, t, c(0), out, own));
+    } else {
+        let x = ctor_e(r, &k, t.clone());
+        let previous = r.s.digest("previous");
+        let prior = r.n("prior_axioms");
+        r.need_fact(np_ctor_spec(
+            &k,
+            t.clone(),
+            x.j.clone(),
+            previous.clone(),
+            prior.clone(),
+        ));
+        r.eq(entry_slot.kind, c(CTOR));
+        let next = r.n("next_axioms");
+        r.need(Bus::AxiomUnion, [next.clone(), prior, own, c(0)]);
+        let chain = r.s.compress(&r.g, previous, entry_slot.name);
+        let chain = r.s.compress(&r.g, chain, relative);
+        let out = r.s.digest("chain");
+        r.s.digest_eq(&r.g, &out, &chain);
+        r.give_fact(np_ctor_spec(&k, t, x.j + c(1), out, next));
+    }
+}
+
+/// `1c75dc83:publish.rs` `nested_spec("member")`: member `t`'s constructor fold appended to
+/// the block fold, the axiom sets joined.
+fn spec_member(r: &mut Rule<'_>) {
+    let k = key(r);
+    let m = mem(r, &k);
+    let offset = r.n("offset");
+    let [_, _, _, count, ..] = r.ea(k[0].clone());
+    r.lt(m.t.clone(), count);
+    let [previous, ctor_spec] = ["previous", "ctor_spec"].map(|key| r.s.digest(key));
+    let [prior, member_ax, next_ax] =
+        ["prior_axioms", "member_axioms", "next_axioms"].map(|key| r.n(key));
+    r.need_fact(np_spec(
+        &k,
+        m.t.clone(),
+        offset.clone(),
+        previous.clone(),
+        prior.clone(),
+    ));
+    r.need_fact(np_ctor_spec(
+        &k,
+        m.t.clone(),
+        m.nctors.clone(),
+        ctor_spec.clone(),
+        member_ax.clone(),
+    ));
+    let chain = r.s.compress(&r.g, previous, ctor_spec);
+    r.need(Bus::AxiomUnion, [next_ax.clone(), prior, member_ax, c(0)]);
+    r.give_fact(np_spec(&k, m.t + c(1), offset + m.nctors, chain, next_ax));
+}
+
+/// `1c75dc83:publish.rs` `nested_spec("root")`: the fold over every member is the block root,
+/// with the block's axiom set.
+fn spec_root(r: &mut Rule<'_>) {
+    let k = key(r);
+    let [offset, ax] = ["offset", "ax"].map(|key| r.n(key));
+    let chain = r.s.digest("chain");
+    let [_, _, _, count, ..] = r.ea(k[0].clone());
+    r.need_fact(np_spec(&k, count, offset, chain.clone(), ax.clone()));
+    r.give_fact(np_block_root(&k, chain, ax));
+}
+
+/// `Admits.nested` (`fv/Spec/TermAdmission/Admitted.lean:76–87`) as `1c75dc83:publish.rs`
+/// `nested_seal` admits it, at rank `q`: the admission span `[first, q]`, the certified fact,
+/// the block root with its axiom set (the claimed set equal to it), and the publication outer
+/// chain from the block header to the block root. The row is unique per rank (it consumes the
+/// rank's `InterfaceAdmission`), so `NpAnchor(K, q)` is provided once.
+fn adm(r: &mut Rule<'_>) {
+    let k = key(r);
+    r.s.lookup(Bus::BatchMode, [c(0)], r.g.clone());
+    r.interface_admission(r.g.clone());
+    let (block, first, q) = (k[0].clone(), k[1].clone(), r.rank.clone());
+    r.need(
+        Bus::AdmissionSpan,
+        [c(1), block.clone(), first.clone(), q.clone()],
+    );
+    let h = hdr(r, &k);
+    r.eq(h.q.clone(), q.clone());
+    r.need_fact(np_certified(&k));
+    let root = r.s.digest("root");
+    let block_ax = r.n("block_axioms");
+    r.need_fact(np_block_root(&k, root.clone(), block_ax.clone()));
+    let claimed_set = r.n("ax");
+    let (_, _, accumulated) = crate::axiom::set(&mut r.s, block_ax, &r.g);
+    let (_, _, claimed) = crate::axiom::set(&mut r.s, claimed_set, &r.g);
+    r.s.digest_eq(&r.g, &accumulated, &claimed);
+    let initial = block_header(r, &h);
+    r.give_fact_once(np_outer(&k, c(0), c(0), c(0), initial));
+    let chain = r.s.digest("chain");
+    r.s.digest_eq(&r.g, &chain, &root);
+    r.need_fact(np_outer(&k, h.nrecs, r.n("offset"), h.nrulestot, chain));
+    r.give_fact_once(np_anchor(&k, q.clone()));
+    r.give(Bus::BlockDone, [block, first, q, c(1)]);
+}
+
+/// Characters of `rec` and `rec_`, as Lean names spell the generated recursors.
+const REC: [u32; 3] = ['r' as u32, 'e' as u32, 'c' as u32];
+const DIGIT: u32 = '0' as u32;
+
+/// The entry of `array` at `index` is the constant `slot` at the empty universe array.
+fn nested_entry(r: &mut Rule<'_>, array: E, index: E, entry: E, slot: E) {
+    r.need(Bus::Get, [array, index, entry.clone()]);
+    let [_, levels, _] = r.ex(entry, CONST, &[slot]).fields;
+    let [_, _, _, len, _] = r.la(levels);
+    r.eq(len, c(0));
+}
+
+/// The block root and axiom set the published members are bound to, and the row at rank `q`.
+fn publication(r: &mut Rule<'_>, k: &Key, h: &Hdr) -> D {
+    r.eq(r.rank.clone(), h.q.clone());
+    let root = r.s.digest("root");
+    r.need_fact(np_block_root(k, root.clone(), r.n("ax")));
+    root
+}
+
+/// `PublicBlock.published` (`NestedPublicData.lean:84–90`; `publication`, :311) as
+/// `1c75dc83:publish.rs` `nested_publish("type" | "aux")` publishes recursor `i`: original
+/// member `i` with its recursor (`type`, `i < k`), or auxiliary recursor `i - k` (`aux`). The
+/// row advances the outer chain (the type's constructor specification folded in) and starts the
+/// recursor's rule chain.
+fn publish_type(r: &mut Rule<'_>, rule: &str) {
+    let original = rule == "np-seal-publish-type";
+    let k = key(r);
+    let h = hdr(r, &k);
+    let root = publication(r, &k, &h);
+    let block = k[0].clone();
+    let [i, offset, total, ind, entry] = ["i", "offset", "total", "c", "entry"].map(|key| r.n(key));
+    let [_, _, _, original_types, ..] = r.ea(block.clone());
+    if original {
+        r.lt(i.clone(), original_types.clone());
+        nested_entry(r, block.clone(), i.clone(), entry, ind.clone());
+    } else {
+        r.le(original_types.clone(), i.clone());
+        nested_entry(r, block.clone(), c(0), entry, ind.clone());
+    }
+    let [rec_id, ni, tgt, nctors, rec_type, cls, gty] = [
+        "rec_slot",
+        "rec_nidx",
+        "rec_tgt",
+        "rec_nrules",
+        "rec_type",
+        "rec_cls",
+        "rec_gty",
+    ]
+    .map(|key| r.n(key));
+    r.need_fact(np_rec_e(
+        &k,
+        i.clone(),
+        rec_id.clone(),
+        ni.clone(),
+        tgt,
+        nctors.clone(),
+        rec_type,
+        cls,
+        gty,
+    ));
+    let spec = r.s.digest("spec");
+    r.need_fact(np_outer(
+        &k,
+        i.clone(),
+        offset.clone(),
+        total.clone(),
+        spec.clone(),
+    ));
+    let (next_offset, next_spec) = if original {
+        // Type `i`'s constructors are the specification's.
+        let ctor_spec = r.s.digest("ctor_spec");
+        let ctor_ax = r.n("ctor_axioms");
+        r.need_fact(np_ctor_spec(
+            &k,
+            i.clone(),
+            nctors.clone(),
+            ctor_spec.clone(),
+            ctor_ax,
+        ));
+        let next = r.s.compress(&r.g, spec, ctor_spec);
+        (offset.clone() + nctors.clone(), next)
+    } else {
+        (offset.clone(), spec)
+    };
+    r.give_fact_once(np_outer(
+        &k,
+        i.clone() + c(1),
+        next_offset,
+        total + nctors.clone(),
+        next_spec,
+    ));
+    r.need(Bus::SlotPrivate, [rec_id.clone(), c(0)]);
+    let rec = slot(&mut r.s, &r.g, rec_id.clone());
+    let rec_fields = [
+        rec.u.clone(),
+        h.np.clone(),
+        ni.clone(),
+        h.nrecs.clone(),
+        h.nrulestot.clone(),
+        c(0),
+        nctors.clone(),
+    ];
+    r.interface_fields(rec_id.clone(), [c(2), i.clone(), c(0)], &rec_fields, c(0));
+    let rec_ty: D = r.s.record(Bus::ExprHash, rec.ty.clone(), &r.g);
+    let seed = r.s.tagged(
+        &r.g,
+        tag::INFO_REC,
+        &rec_fields,
+        &[rec.name.clone(), rec_ty],
+    );
+    r.give_fact_once(np_inner(&k, i.clone(), c(0), offset.clone(), seed));
+    let rules = r.s.digest("rules");
+    r.need_fact(np_inner(
+        &k,
+        i.clone(),
+        nctors.clone(),
+        offset,
+        rules.clone(),
+    ));
+    let source = slot(&mut r.s, &r.g, ind.clone());
+    r.lt(c(0), source.rank.clone());
+    let name = if original {
+        r.s.tagged(
+            &r.g,
+            tag::NAME_STR,
+            &[c(3), c(REC[0]), c(REC[1]), c(REC[2])],
+            std::slice::from_ref(&source.name),
+        )
+    } else {
+        auxiliary_recursor_name(r, i.clone() - original_types + c(1), &source.name)
+    };
+    r.s.digest_eq(&r.g, &rec.name, &name);
+    r.conclusion(
+        Bus::RecData,
+        [
+            rec_id.clone(),
+            h.np.clone() + h.nrecs + h.nrulestot,
+            ni.clone(),
+        ],
+    );
+    r.publish_family_member(rec_id, rec, 2, c(0), &root, rules);
+    if original {
+        r.need(Bus::SlotPrivate, [ind.clone(), c(0)]);
+        r.eq(source.kind.clone(), c(IND));
+        r.eq(source.u.clone(), h.nu.clone());
+        let ind_fields = [h.nu, h.np.clone(), ni.clone(), nctors.clone(), h.recursive];
+        r.interface_fields(ind.clone(), [c(0), i, c(0)], &ind_fields, c(0));
+        let ty = r.s.record(Bus::ExprHash, source.ty.clone(), &r.g);
+        let info =
+            r.s.tagged(&r.g, tag::INFO_IND, &ind_fields, &[source.name.clone(), ty]);
+        let [_, np, ni, nctors, is_rec] = ind_fields;
+        r.conclusion(Bus::IndData, [ind.clone(), np, ni, nctors, is_rec]);
+        r.publish_family_member(ind, source, 0, c(0), &root, info);
+    }
+}
+
+/// `PublicBlock.published` as `1c75dc83:publish.rs` `nested_publish("ctor" | "rule")`
+/// publishes rule `j` of recursor `i` (`RecItem`) and advances the recursor's rule chain; for an
+/// original member (`ctor`, `i < k`) the rule's constructor is published with it.
+fn publish_rule(r: &mut Rule<'_>, rule: &str) {
+    let is_ctor = rule == "np-seal-publish-ctor";
+    let k = key(r);
+    let h = hdr(r, &k);
+    let root = publication(r, &k, &h);
+    let [i, offset, j, ctor_id, nfields, rhs, gen] =
+        ["i", "offset", "j", "ctor", "nfields", "rhs", "gen"].map(|key| r.n(key));
+    let [rec_id, rec_nidx, rec_tgt, rec_nrules, rec_type, rec_cls, rec_gty] = [
+        "rec_slot",
+        "rec_nidx",
+        "rec_tgt",
+        "rec_nrules",
+        "rec_type",
+        "rec_cls",
+        "rec_gty",
+    ]
+    .map(|key| r.n(key));
+    r.need_fact(np_rec_e(
+        &k,
+        i.clone(),
+        rec_id.clone(),
+        rec_nidx,
+        rec_tgt,
+        rec_nrules,
+        rec_type,
+        rec_cls,
+        rec_gty,
+    ));
+    r.need_fact(np_rule_e(
+        &k,
+        i.clone(),
+        j.clone(),
+        ctor_id.clone(),
+        nfields.clone(),
+        rhs.clone(),
+        gen,
+    ));
+    let [_, _, _, original_types, ..] = r.ea(k[0].clone());
+    if is_ctor {
+        r.lt(i.clone(), original_types);
+        ctor_e(r, &k, i.clone());
+    } else {
+        r.le(original_types, i.clone());
+    }
+    let address = r.s.record(Bus::Address, ctor_id.clone(), &r.g);
+    r.interface_rule(
+        [
+            rec_id.clone(),
+            j.clone(),
+            ctor_id.clone(),
+            nfields.clone(),
+            rhs.clone(),
+        ],
+        c(0),
+    );
+    r.need(Bus::ExprPrivate, [rhs.clone(), c(0)]);
+    let rhs_digest = r.s.record(Bus::ExprHash, rhs.clone(), &r.g);
+    let item = r.s.tagged(
+        &r.g,
+        tag::REC_RULE,
+        std::slice::from_ref(&nfields),
+        &[address, rhs_digest],
+    );
+    r.give(
+        Bus::RecItem,
+        [rec_id, j.clone()].into_iter().chain(item.clone()),
+    );
+    r.family_expression_axioms(rhs);
+    let previous = r.s.digest("previous");
+    r.need_fact(np_inner(
+        &k,
+        i.clone(),
+        j.clone(),
+        offset.clone(),
+        previous.clone(),
+    ));
+    let next = r.s.compress(&r.g, previous, item);
+    r.give_fact_once(np_inner(&k, i.clone(), j.clone() + c(1), offset, next));
+    if is_ctor {
+        r.need(Bus::SlotPrivate, [ctor_id.clone(), c(0)]);
+        let ctor = slot(&mut r.s, &r.g, ctor_id.clone());
+        r.eq(ctor.kind.clone(), c(CTOR));
+        r.eq(ctor.u.clone(), h.nu.clone());
+        let ty = r.s.record(Bus::ExprHash, ctor.ty.clone(), &r.g);
+        let ctor_fields = [h.nu, h.np.clone(), nfields.clone()];
+        r.interface_fields(ctor_id.clone(), [c(1), i, j.clone()], &ctor_fields, c(0));
+        let info =
+            r.s.tagged(&r.g, tag::INFO_CTOR, &ctor_fields, &[ctor.name.clone(), ty]);
+        r.conclusion(Bus::CtorData, [ctor_id.clone(), h.np, nfields]);
+        r.publish_family_member(ctor_id, ctor, 1, j, &root, info);
+    }
+}
+
+/// `NAME_STR [5 or 6; r, e, c, _, digits]; prefix`: the name `prefix.rec_k` of the k-th
+/// auxiliary recursor for `1 <= k <= 99` (`docs/hashing.md` section 8). The decimal digits
+/// are witness columns, each range-checked to `0..=9`, without a leading zero.
+fn auxiliary_recursor_name(r: &mut Rule<'_>, k: E, prefix: &D) -> D {
+    let two = r.s.flag(&r.g, "rec_two_digits");
+    let [tens, ones] = ["rec_tens", "rec_ones"].map(|key| r.n(key));
+    for digit in [tens.clone(), ones.clone()] {
+        r.s.lookup(Bus::Range, [digit.clone()], r.g.clone());
+        r.s.lookup(Bus::Range, [digit + c((1 << 16) - 10)], r.g.clone());
+    }
+    // One digit: `tens = 0`. Two digits: `tens >= 1`, so the spelling has no leading zero.
+    r.s.eq(r.g.clone() - two.clone(), tens.clone(), c(0));
+    let leading = r.s.and(two.clone(), tens.clone() - c(1));
+    r.s.lookup(Bus::Range, [leading], r.g.clone());
+    r.eq(k, tens.clone().scale(10) + ones.clone());
+    let first = c(DIGIT) + ones.clone() + r.s.and(two.clone(), tens - ones.clone());
+    let second = r.s.and(two.clone(), ones + c(DIGIT));
+    r.s.tagged(
+        &r.g,
+        tag::NAME_STR,
+        &[
+            c(5) + two,
+            c(REC[0]),
+            c(REC[1]),
+            c(REC[2]),
+            c('_' as u32),
+            first,
+            second,
+        ],
+        std::slice::from_ref(prefix),
+    )
 }

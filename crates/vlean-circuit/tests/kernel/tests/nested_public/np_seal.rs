@@ -1,9 +1,13 @@
 //! Controls of the `seal` rules (`docs/nested-public/seal.md`): per rule, an accepted control and
 //! rejected controls built with `super::harness::Rows`. The facts of the other families are
 //! stated by hand.
-use vlean_circuit::air::Bus;
+use std::collections::{BTreeSet, HashMap};
 
-use super::harness::{air_of, Rows};
+use p3_field::PrimeField32;
+use vlean_circuit::air::Bus;
+use vlean_circuit::rule::nested_public::contract::DECLS;
+
+use super::harness::{air_of, unbalanced_messages, Rows};
 use super::*;
 
 /// The rules of `docs/nested-public/seal.json` that this module controls.
@@ -37,6 +41,16 @@ pub(super) const COVERED: &[&str] = &[
     "np-seal-ok-iota",
     "np-seal-ok-aux",
     "np-seal-certified",
+    "np-seal-spec-nil",
+    "np-seal-spec-ctor-nil",
+    "np-seal-spec-ctor-step",
+    "np-seal-spec-member",
+    "np-seal-spec-root",
+    "np-seal-adm",
+    "np-seal-publish-type",
+    "np-seal-publish-aux",
+    "np-seal-publish-ctor",
+    "np-seal-publish-rule",
 ];
 
 const FIRST: u64 = 5;
@@ -88,6 +102,8 @@ struct Fx {
     rec_type: u64,
     /// The header scalars (`HDR` order).
     hdr: [u64; 16],
+    /// The facts stated by hand through [`Fx::assume`], with the key.
+    facts: Vec<(Bus, Vec<u64>)>,
 }
 
 impl Fx {
@@ -121,6 +137,7 @@ impl Fx {
             major,
             rec_type,
             hdr,
+            facts: Vec::new(),
         }
     }
 
@@ -140,6 +157,7 @@ impl Fx {
     fn assume(&mut self, bus: Bus, values: &[u64]) {
         let values = [&[self.block, FIRST], values].concat();
         self.rows.assume(bus, &values);
+        self.facts.push((bus, values));
     }
 
     fn assume_hdr(&mut self) {
@@ -866,4 +884,368 @@ fn certified() {
                 .reject(&m, &missing("NpOk"), Expect::Bus(Bus::NpOk), GROUPS[g]),
         }
     }
+}
+
+// The restored specification fold, admission and publication rows. Their honest traces also
+// read relations this harness cannot provide (`BlockHash`, `BlockAxioms` and `AxiomUnion` from
+// hashed block expressions; the interface fold, spans and batch mode from a boundary): the
+// controls name those buses as `infra` and check every other bus exactly.
+
+fn digest(rows: &mut Rows, rule: &str, nth: usize, field: &str, d: hash::Digest) {
+    let row = rows.nth(rule, nth);
+    row.fields
+        .insert(field.into(), Field::Digest(hash::to_u32s(&d)));
+}
+
+fn slot_name(fx: &Fx, slot: u64) -> hash::Digest {
+    hash::from_u32s(fx.rows.certificate().slots.rows[slot as usize].node.name)
+}
+
+fn slot_ax(fx: &Fx, slot: u64) -> u64 {
+    fx.rows.certificate().slots.rows[slot as usize].node.ax
+}
+
+/// `vlean-refcheck` on the rows with the facts of [`Fx::assume`].
+fn replay(fx: &Fx) -> Result<(), String> {
+    let named: Vec<(&str, Vec<u64>)> = fx
+        .facts
+        .iter()
+        .map(|(bus, values)| {
+            let decl = DECLS.iter().find(|decl| decl.bus == *bus).unwrap();
+            (decl.name, values.clone())
+        })
+        .collect();
+    vlean_refcheck::check_assuming(fx.rows.certificate(), &named)
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
+/// The failing AIRs, and the unbalanced buses besides the assumed facts' and `infra`.
+fn verdict(fx: &Fx, m: &Mutations, infra: &[Bus]) -> (BTreeSet<String>, BTreeSet<u16>) {
+    let traces = fx.rows.traces(m);
+    let known: BTreeSet<u16> = fx
+        .facts
+        .iter()
+        .map(|(bus, _)| bus.index())
+        .chain(infra.iter().map(|bus| bus.index()))
+        .collect();
+    let extra = unbalanced_messages(m, &traces)
+        .into_iter()
+        .map(|(bus, _)| bus)
+        .filter(|bus| !known.contains(bus))
+        .collect();
+    (m.failing_airs(&traces), extra)
+}
+
+fn accept_modulo(fx: &Fx, m: &Mutations, infra: &[Bus]) {
+    replay(fx).unwrap_or_else(|e| panic!("replay: {e}"));
+    assert_eq!(verdict(fx, m, infra), (BTreeSet::new(), BTreeSet::new()));
+}
+
+fn reject_modulo(fx: &Fx, m: &Mutations, reason: &str, expected: Expect, infra: &[Bus]) {
+    let error = replay(fx).expect_err(reason);
+    assert!(error.contains(reason), "{reason}: {error}");
+    let (airs, buses) = verdict(fx, m, infra);
+    match expected {
+        Expect::Air(air) => assert_eq!((airs, buses), ([air.to_string()].into(), BTreeSet::new())),
+        Expect::Bus(bus) => assert_eq!((airs, buses), (BTreeSet::new(), [bus.index()].into())),
+    }
+}
+
+const HASHED: [Bus; 3] = [Bus::BlockHash, Bus::BlockAxioms, Bus::AxiomUnion];
+
+#[test]
+fn spec_nil() {
+    let m = Mutations::new();
+    for wrong in [false, true] {
+        let mut fx = Fx::new();
+        fx.assume_hdr();
+        let hdr = fx.hdr_fields();
+        fx.row("np-seal-spec-nil", &[&hdr]);
+        let initial = hash::hash_tagged(hash::tag::ADDR_BLOCK, &[0, 0, 1], &[]).unwrap();
+        let chain = if wrong { hash::ZERO } else { initial };
+        digest(&mut fx.rows, "np-seal-spec-nil", 0, "chain", chain);
+        if wrong {
+            // Rejected: the fold does not start at the block header.
+            let air = air_of(&m, "np-seal-spec-nil");
+            fx.rows
+                .reject(&m, "wrong block header", Expect::Air(air), "spec-nil");
+        } else {
+            fx.rows.accept(&m);
+        }
+    }
+}
+
+const RELATIVE: hash::Digest = [hash::F::ONE; 8];
+
+/// `spec-ctor-nil` for member 0 (slot `Nat`, one constructor) with its `chain` digest, or a
+/// wrong one.
+fn build_spec_ctor_nil(fx: &mut Fx, wrong: bool) {
+    let (block, nil, dom, slot) = (fx.block, fx.nil, fx.dom, fx.slot);
+    fx.rows.row(
+        "get-last",
+        &[("a", block), ("p", nil), ("e", dom), ("i", 0)],
+    );
+    fx.assume_mem(0, 0, 1);
+    let mem = fx.mem_fields(0, 0, 1);
+    let ax = slot_ax(fx, slot);
+    let extra = [("entry", dom), ("parent", slot), ("type_axioms", ax)];
+    fx.row("np-seal-spec-ctor-nil", &[&mem, &extra]);
+    let name = slot_name(fx, slot);
+    let chain = hash::hash_tagged(hash::tag::IND_SPEC, &[1], &[name, RELATIVE]).unwrap();
+    digest(
+        &mut fx.rows,
+        "np-seal-spec-ctor-nil",
+        0,
+        "relative",
+        RELATIVE,
+    );
+    let chain = if wrong { RELATIVE } else { chain };
+    digest(&mut fx.rows, "np-seal-spec-ctor-nil", 0, "chain", chain);
+}
+
+#[test]
+fn spec_ctor_nil() {
+    let m = Mutations::new();
+    let mut fx = Fx::new();
+    build_spec_ctor_nil(&mut fx, false);
+    accept_modulo(&fx, &m, &HASHED);
+    // Rejected: the member's entry is not `IND_SPEC [nctors]; name, relative type`.
+    let mut fx = Fx::new();
+    build_spec_ctor_nil(&mut fx, true);
+    let air = air_of(&m, "np-seal-spec-ctor-nil");
+    reject_modulo(
+        &fx,
+        &m,
+        "wrong nested specification chain",
+        Expect::Air(air),
+        &HASHED,
+    );
+}
+
+/// `spec-ctor-step` for constructor 0 of member 0 with constructor slot `ctor`.
+fn build_spec_ctor_step(fx: &mut Fx, ctor: u64) {
+    let (block, nil, dom, slot) = (fx.block, fx.nil, fx.dom, fx.slot);
+    fx.rows.row(
+        "get-last",
+        &[("a", block), ("p", nil), ("e", dom), ("i", 0)],
+    );
+    fx.assume(Bus::NpCtorE, &[0, 0, ctor, 0, dom, dom]);
+    let previous = hash::hash_tagged(hash::tag::IND_SPEC, &[1], &[]).unwrap();
+    let (own, prior) = (slot_ax(fx, ctor), slot_ax(fx, slot));
+    fx.assume(
+        Bus::NpCtorSpec,
+        &[
+            &[0, 0][..],
+            &hash::to_u32s(&previous).map(u64::from),
+            &[prior],
+        ]
+        .concat(),
+    );
+    let fields = [
+        ("t", 0),
+        ("j", 0),
+        ("ctor", ctor),
+        ("nf", 0),
+        ("ctor_type", dom),
+        ("ctor_type_r", dom),
+        ("entry", dom),
+        ("parent", slot),
+        ("type_axioms", own),
+        ("prior_axioms", prior),
+        ("next_axioms", own),
+    ];
+    fx.row("np-seal-spec-ctor-step", &[&fields]);
+    let name = slot_name(fx, ctor);
+    let chain = hash::compress(&hash::compress(&previous, &name), &RELATIVE);
+    for (field, d) in [
+        ("relative", RELATIVE),
+        ("previous", previous),
+        ("chain", chain),
+    ] {
+        digest(&mut fx.rows, "np-seal-spec-ctor-step", 0, field, d);
+    }
+}
+
+#[test]
+fn spec_ctor_step() {
+    let m = Mutations::new();
+    let mut fx = Fx::new();
+    let ctor = fx.ctor_slot;
+    build_spec_ctor_step(&mut fx, ctor);
+    accept_modulo(&fx, &m, &HASHED);
+    // Rejected: the folded entry is the inductive, not a constructor.
+    let mut fx = Fx::new();
+    let slot = fx.slot;
+    build_spec_ctor_step(&mut fx, slot);
+    let air = air_of(&m, "np-seal-spec-ctor-step");
+    reject_modulo(
+        &fx,
+        &m,
+        "expected a public constructor",
+        Expect::Air(air),
+        &HASHED,
+    );
+}
+
+/// `spec-member` for member `t` of the one-member block.
+fn build_spec_member(fx: &mut Fx, t: u64) {
+    let slot = fx.slot;
+    let ax = slot_ax(fx, slot);
+    let (previous, ctor_spec) = ([hash::F::ONE; 8], [hash::F::ZERO; 8]);
+    let words = |d: &hash::Digest| hash::to_u32s(d).map(u64::from);
+    fx.assume_mem(t, 0, 1);
+    fx.assume(
+        Bus::NpSpec,
+        &[&[t, 0][..], &words(&previous), &[ax]].concat(),
+    );
+    fx.assume(
+        Bus::NpCtorSpec,
+        &[&[t, 1][..], &words(&ctor_spec), &[ax]].concat(),
+    );
+    let mem = fx.mem_fields(t, 0, 1);
+    let extra = [
+        ("offset", 0),
+        ("prior_axioms", ax),
+        ("member_axioms", ax),
+        ("next_axioms", ax),
+    ];
+    fx.row("np-seal-spec-member", &[&mem, &extra]);
+    digest(&mut fx.rows, "np-seal-spec-member", 0, "previous", previous);
+    digest(
+        &mut fx.rows,
+        "np-seal-spec-member",
+        0,
+        "ctor_spec",
+        ctor_spec,
+    );
+}
+
+#[test]
+fn spec_member() {
+    let m = Mutations::new();
+    let mut fx = Fx::new();
+    build_spec_member(&mut fx, 0);
+    accept_modulo(&fx, &m, &HASHED);
+    // Rejected: a member past the block's formers.
+    let mut fx = Fx::new();
+    build_spec_member(&mut fx, 1);
+    reject_modulo(&fx, &m, "out of range", Expect::Bus(Bus::Range12), &HASHED);
+}
+
+// The harness maps store ids of assumed facts through the prover's repacking, but not axiom-set
+// ids; facts with an `AX` field are checked by bus (`accept_modulo`, `reject_modulo`).
+#[test]
+fn spec_root() {
+    let m = Mutations::new();
+    for stated in [true, false] {
+        let mut fx = Fx::new();
+        let ax = slot_ax(&fx, fx.slot);
+        let chain = [hash::F::ONE; 8];
+        let words = hash::to_u32s(&chain).map(u64::from);
+        if stated {
+            fx.assume(Bus::NpSpec, &[&[1, 1][..], &words, &[ax]].concat());
+        }
+        fx.row("np-seal-spec-root", &[&[("offset", 1), ("ax", ax)]]);
+        digest(&mut fx.rows, "np-seal-spec-root", 0, "chain", chain);
+        if stated {
+            accept_modulo(&fx, &m, &[]);
+        } else {
+            // Rejected: no fold over the members.
+            reject_modulo(&fx, &m, &missing("NpSpec"), Expect::Bus(Bus::NpSpec), &[]);
+        }
+    }
+}
+
+/// The admission and publication buses the boundary and the header provide or consume.
+const ADMISSION: [Bus; 4] = [
+    Bus::InterfaceAdmission,
+    Bus::AdmissionSpan,
+    Bus::BatchMode,
+    Bus::NpAnchor,
+];
+
+const ROOT: hash::Digest = [hash::F::ONE; 8];
+
+/// The admission row at rank `Q` with its facts; `certified` keys the certified fact.
+fn build_adm(fx: &mut Fx, certified: u64, chain: hash::Digest) {
+    let ax = slot_ax(fx, fx.slot);
+    let root = hash::to_u32s(&ROOT).map(u64::from);
+    fx.assume_hdr();
+    let block = fx.block;
+    fx.rows.assume(Bus::NpCertified, &[block, certified]);
+    if certified == FIRST {
+        fx.facts.push((Bus::NpCertified, vec![block, certified]));
+    }
+    fx.assume(Bus::NpBlockRoot, &[&root[..], &[ax]].concat());
+    fx.assume(
+        Bus::NpOuter,
+        &[&[2, 1, 1][..], &hash::to_u32s(&chain).map(u64::from)].concat(),
+    );
+    let hdr = fx.hdr_fields();
+    let fields = [
+        &fx.key()[..],
+        &hdr,
+        &[("block_axioms", ax), ("ax", ax), ("offset", 1)],
+    ]
+    .concat();
+    fx.rows.ranked("np-seal-adm", Q, &fields);
+    digest(&mut fx.rows, "np-seal-adm", 0, "root", ROOT);
+    digest(&mut fx.rows, "np-seal-adm", 0, "chain", chain);
+}
+
+/// The sum of the counts of every `bus` message in `fx`'s traces.
+fn bus_sum(fx: &Fx, m: &Mutations, bus: Bus) -> HashMap<Vec<u32>, hash::F> {
+    let traces = fx.rows.traces(m);
+    let mut sums = HashMap::new();
+    m.each_row(&traces, |air, values| {
+        for interaction in &m.vk.inner.per_air[air].symbolic_constraints.interactions {
+            let count = values[interaction.count];
+            if interaction.bus_index == bus.index() && count != hash::F::ZERO {
+                let message = interaction
+                    .message
+                    .iter()
+                    .map(|&i| values[i].as_canonical_u32())
+                    .collect();
+                *sums.entry(message).or_insert(hash::F::ZERO) += count;
+            }
+        }
+    });
+    sums
+}
+
+#[test]
+fn adm() {
+    let m = Mutations::new();
+    let mut fx = Fx::new();
+    build_adm(&mut fx, FIRST, ROOT);
+    accept_modulo(&fx, &m, &ADMISSION);
+    // The anchor is provided exactly once (a fixed multiplicity, not a witness count): a
+    // second header under `K` is one reader too many.
+    let anchors = bus_sum(&fx, &m, Bus::NpAnchor);
+    assert_eq!(
+        anchors.values().copied().collect::<Vec<_>>(),
+        vec![hash::F::NEG_ONE]
+    );
+    // Rejected: the certified fact is another key's.
+    let mut fx = Fx::new();
+    build_adm(&mut fx, FIRST + 1, ROOT);
+    reject_modulo(
+        &fx,
+        &m,
+        &missing("NpCertified"),
+        Expect::Bus(Bus::NpCertified),
+        &ADMISSION,
+    );
+    // Rejected: the publication chain ends off the block root.
+    let mut fx = Fx::new();
+    build_adm(&mut fx, FIRST, hash::ZERO);
+    let air = air_of(&m, "np-seal-adm");
+    reject_modulo(&fx, &m, "ends off the root", Expect::Air(air), &ADMISSION);
+    // Rejected: the admission is not at the header's seal rank.
+    let mut fx = Fx::new();
+    fx.set_hdr("q", Q + 1);
+    build_adm(&mut fx, FIRST, ROOT);
+    let air = air_of(&m, "np-seal-adm");
+    reject_modulo(&fx, &m, "seal rank", Expect::Air(air), &ADMISSION);
 }

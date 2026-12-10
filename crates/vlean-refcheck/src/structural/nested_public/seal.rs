@@ -1,15 +1,18 @@
 //! Replay of the `seal` rules of the nested public certificate (`docs/nested-public/seal.md`):
 //! the same checks as `vlean-circuit`'s `rule/nested_public/seal.rs`, rule by rule.
 
-use vlean_cert::{ExprNode, Id, RuleInstance};
+use vlean_cert::{ExprNode, Id, RuleInstance, SlotKind, SlotRole};
+use vlean_hash as hash;
 
 use super::{Context, NpFact};
 use crate::structural::{Fact, Structural};
-use crate::{number, require, Error, Result, Stores};
+use crate::{canonical, digest_field, number, require, Error, Result, Stores};
 
 /// The fact a `seal` row concludes.
 pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let n = |name| number(&row.fields, name);
+    let dg = |name| digest_field(&row.fields, name).ok();
+    let d = |name| dg(name).map(|digest| hash::to_u32s(&digest));
     let (b, f) = (n("block"), n("first"));
     Some(match row.rule.as_str() {
         "np-seal-member" => NpFact::NpMemOk(b, f, n("t")),
@@ -31,6 +34,31 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-seal-auxall-nil" => NpFact::NpAuxAll(b, f, 0),
         "np-seal-auxall-step" => NpFact::NpAuxAll(b, f, n("a") + 1),
         "np-seal-certified" => NpFact::NpCertified(b, f),
+        "np-seal-spec-nil" => NpFact::NpSpec(b, f, 0, 0, d("chain")?, 0),
+        "np-seal-spec-ctor-nil" => {
+            NpFact::NpCtorSpec(b, f, n("t"), 0, d("chain")?, n("type_axioms"))
+        }
+        "np-seal-spec-ctor-step" => {
+            NpFact::NpCtorSpec(b, f, n("t"), n("j") + 1, d("chain")?, n("next_axioms"))
+        }
+        "np-seal-spec-member" => {
+            let chain = hash::compress(&dg("previous")?, &dg("ctor_spec")?);
+            let next = n("offset") + n("nctors");
+            NpFact::NpSpec(
+                b,
+                f,
+                n("t") + 1,
+                next,
+                hash::to_u32s(&chain),
+                n("next_axioms"),
+            )
+        }
+        "np-seal-spec-root" => NpFact::NpBlockRoot(b, f, d("chain")?, n("ax")),
+        "np-seal-adm" => NpFact::NpAnchor(b, f, row.rank?),
+        "np-seal-publish-type"
+        | "np-seal-publish-aux"
+        | "np-seal-publish-ctor"
+        | "np-seal-publish-rule" => return None,
         rule => NpFact::NpOk(b, f, group(rule.strip_prefix("np-seal-ok-")?)?),
     })
 }
@@ -82,6 +110,10 @@ impl Row<'_, '_> {
             self.node(name)? == ExprNode::Const { slot, levels },
             &format!("{}: {name} is not the expected constant", self.row.rule),
         )
+    }
+
+    fn digest(&self, name: &str) -> Result<hash::Digest> {
+        digest_field(&self.row.fields, name)
     }
 
     fn len(&self, name: &str) -> Result<u64> {
@@ -479,6 +511,101 @@ pub(super) fn validate(
                 }
             }
         },
+        "np-seal-spec-nil" => {
+            r.hdr()?;
+            let count = r.len("block")?;
+            let initial =
+                hash::hash_tagged(hash::tag::ADDR_BLOCK, &[n("nu"), n("np"), count], &[])?;
+            require(
+                r.digest("chain")? == initial,
+                "np-seal-spec-nil wrong block header",
+            )
+        }
+        "np-seal-spec-ctor-nil" | "np-seal-spec-ctor-step" => {
+            // Not replayed: the block-relative digest `relative` (`BlockHash`) and the axiom
+            // sets (`BlockAxioms`, `AxiomUnion`); the structural replay has no digest state.
+            let t = n("t");
+            r.fact(Fact::Get(b, t, n("entry")))?;
+            match r.node("entry")? {
+                ExprNode::Const { slot, .. } if slot == n("parent") => {}
+                _ => return Err(r.fail("the block entry is not the parent constant")),
+            }
+            let nil = row.rule == "np-seal-spec-ctor-nil";
+            let member = if nil { n("slot") } else { n("ctor") };
+            let slot = stores.slots.get(member)?;
+            require(
+                slot.role != SlotRole::Imported,
+                "nested block member must be admitted locally",
+            )?;
+            let name = canonical(slot.name)?;
+            let relative = r.digest("relative")?;
+            let chain = if nil {
+                r.mem()?;
+                require(
+                    n("parent") == member && slot.kind == SlotKind::Inductive,
+                    "wrong inductive in nested specification",
+                )?;
+                hash::hash_tagged(hash::tag::IND_SPEC, &[n("nctors")], &[name, relative])?
+            } else {
+                r.ctor_e()?;
+                let previous = r.digest("previous")?;
+                r.np(NpFact::NpCtorSpec(
+                    b,
+                    f,
+                    t,
+                    n("j"),
+                    hash::to_u32s(&previous),
+                    n("prior_axioms"),
+                ))?;
+                require(
+                    slot.kind == SlotKind::Constructor,
+                    "expected a public constructor in nested specification",
+                )?;
+                hash::compress(&hash::compress(&previous, &name), &relative)
+            };
+            require(
+                r.digest("chain")? == chain,
+                "wrong nested specification chain",
+            )
+        }
+        "np-seal-spec-member" => {
+            // Not replayed: the axiom union (`AxiomUnion`).
+            r.mem()?;
+            let t = n("t");
+            require(
+                t < r.len("block")?,
+                "nested specification member is out of range",
+            )?;
+            let previous = hash::to_u32s(&r.digest("previous")?);
+            r.np(NpFact::NpSpec(
+                b,
+                f,
+                t,
+                n("offset"),
+                previous,
+                n("prior_axioms"),
+            ))?;
+            let ctor_spec = hash::to_u32s(&r.digest("ctor_spec")?);
+            r.np(NpFact::NpCtorSpec(
+                b,
+                f,
+                t,
+                n("nctors"),
+                ctor_spec,
+                n("member_axioms"),
+            ))
+        }
+        "np-seal-spec-root" => {
+            let chain = hash::to_u32s(&r.digest("chain")?);
+            r.np(NpFact::NpSpec(
+                b,
+                f,
+                r.len("block")?,
+                n("offset"),
+                chain,
+                n("ax"),
+            ))
+        }
         _ => Err(Error(format!("unsupported seal rule {}", row.rule))),
     }
 }
