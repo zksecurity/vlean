@@ -3,12 +3,22 @@
 //! `NestedPublicSites.lean`, and the con-leche helpers they call (N2 §1.10).
 
 use super::contract::*;
-use crate::air::{c, Bus};
+use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
 
 pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
     match rule {
+        "np-walk-const" => walk_const(r),
+        "np-walk-pi" => walk_pi(r),
+        "np-walk-hole" => walk_hole(r),
+        "np-walk-frame-hole" => walk_frame_hole(r),
+        "np-walk-cont" => walk_cont(r),
+        "np-walk-frame" => walk_frame(r),
+        "np-walk-ctors-nil" => walk_ctors_nil(r),
+        "np-walk-ctors-cons" => walk_ctors_cons(r),
+        "np-walk-tele-nil" => walk_tele_nil(r),
+        "np-walk-tele-cons" => walk_tele_cons(r),
         "np-walk-entry-ok"
         | "np-walk-entry-none-name"
         | "np-walk-entry-none-head"
@@ -178,4 +188,715 @@ fn container(r: &mut Rule<'_>, rule: &str) {
             }
         }
     }
+}
+
+/// The fields of `NpHdr` and `NpHdrA` after the key.
+const HDR: [&str; 16] = [
+    "hq",
+    "hnu",
+    "n_p",
+    "hlarge",
+    "hk",
+    "hnrecs",
+    "hnaux",
+    "hnslots",
+    "hncls",
+    "hnminors",
+    "hnrules",
+    "hntbls",
+    "hrecpre",
+    "hsort",
+    "hisprop",
+    "hrecursive",
+];
+const HDRA: [&str; 12] = [
+    "hparams", "hholes", "hth", "hphs", "hchs", "hidlv", "hshlv", "hreclv", "helim", "names",
+    "hrecs", "hmapps",
+];
+
+/// The positivity context the walk reads: `ctx.nP`, `ctx.names` and `ctx.hiAt 0`, from the
+/// header (`NpHdr`, `NpHdrA`).
+struct Ctx {
+    n_p: E,
+    names: E,
+    hi0: E,
+}
+
+fn ctx(r: &mut Rule<'_>) -> Ctx {
+    let k = key(r);
+    let [q, nu, n_p, large, km, nrecs, naux, nslots, ncls, nminors, nrules, ntbls, recpre, sort, prop, rec] =
+        HDR.map(|f| r.n(f));
+    r.need_fact(np_hdr(
+        &k,
+        q,
+        nu,
+        n_p.clone(),
+        large,
+        km,
+        nrecs,
+        naux,
+        nslots,
+        ncls,
+        nminors,
+        nrules,
+        ntbls,
+        recpre,
+        sort,
+        prop,
+        rec,
+    ));
+    let [params, holes, th, phs, chs, idlv, shlv, reclv, elim, names, recs, mapps] =
+        HDRA.map(|f| r.n(f));
+    r.need_fact(np_hdr_a(
+        &k,
+        params,
+        holes,
+        th,
+        phs,
+        chs,
+        idlv,
+        shlv,
+        reclv,
+        elim,
+        names.clone(),
+        recs,
+        mapps,
+    ));
+    // `ctx.hiAt 0 = ctx.nP + ctx.names.length`.
+    let [_, _, _, len, ..] = r.ea(names.clone());
+    Ctx {
+        hi0: n_p.clone() + len,
+        n_p,
+        names,
+    }
+}
+
+/// The walk parameters `(h, n, act, pK, pH, pB)` of a row.
+fn wp(r: &Rule<'_>) -> [E; 6] {
+    ["h", "n", "act", "p_k", "p_h", "p_b"].map(|f| r.n(f))
+}
+
+impl Ctx {
+    /// `ctx.hiAt prog.length`, with `prog` read as `pK`.
+    fn hi_at(&self, r: &mut Rule<'_>, p_k: E) -> E {
+        let [_, _, _, len, ..] = r.ea(p_k);
+        self.hi0.clone() + len
+    }
+
+    /// `x.nestOcc ctx.names ctx.nP hi = bit`.
+    fn occ(&self, r: &mut Rule<'_>, x: E, hi: E, bit: E) {
+        r.need_fact(np_occ(x, self.names.clone(), self.n_p.clone(), hi, bit));
+    }
+
+    /// `∀ y ∈ xs, y.nestOcc ctx.names ctx.nP hi = false`.
+    fn occ_none(&self, r: &mut Rule<'_>, xs: E, hi: E) {
+        r.need_fact(np_occ_any(
+            xs,
+            self.names.clone(),
+            self.n_p.clone(),
+            hi,
+            c(0),
+            c(0),
+        ));
+    }
+}
+
+/// `WalkAt n (field act prog dep kb e code nf)` with the row's walk parameters.
+fn field_fact(r: &Rule<'_>, [h, n, act, p_k, p_h, p_b]: [E; 6], code: E, nf: E) -> Fact<13> {
+    let k = key(r);
+    let [dep, kb, e] = ["dep", "kb", "e"].map(|f| r.n(f));
+    np_walk_field(&k, h, n, act, p_k, p_h, p_b, dep, kb, e, code, nf)
+}
+
+/// `HeadNormalAt stage ps e w` at the former bundle (stage 1, `ps = formals`).
+fn head_normal(r: &mut Rule<'_>, e: E, w: E) {
+    let k = key(r);
+    let hh = r.n("hh");
+    r.need_fact(np_hn(&k, c(1), c(0), hh, e, w));
+}
+
+/// `WalkAt.const` (`NestedPublicPositiveWalk.lean:45–51`).
+fn walk_const(r: &mut Rule<'_>) {
+    let p = wp(r);
+    let x = ctx(r);
+    let hi = x.hi_at(r, p[3].clone());
+    let k = key(r);
+    let [e, w, hn, bit_e, nf] = ["e", "w", "hn", "bit_e", "nf"].map(|f| r.n(f));
+    // The conclusion is at fuel `n + 1`.
+    r.le(c(1), p[1].clone());
+    // `hw : NormalAt stage ps view e w`.
+    r.need_fact(np_norm(&k, c(1), hn, e.clone(), w.clone()));
+    // `hocc : w.nestOcc … = false`.
+    x.occ(r, w.clone(), hi.clone(), c(0));
+    // The recorded form: `if e.nestOcc … then w else e`.
+    x.occ(r, e.clone(), hi, bit_e.clone());
+    let change = r.s.and(bit_e, w - e.clone());
+    r.eq(nf.clone(), e + change);
+    let fact = field_fact(r, p, c(0), nf);
+    r.give_fact(fact);
+}
+
+/// `WalkAt.pi` (`NestedPublicPositiveWalk.lean:52–62`).
+fn walk_pi(r: &mut Rule<'_>) {
+    let p = wp(r);
+    let x = ctx(r);
+    let hi = x.hi_at(r, p[3].clone());
+    let k = key(r);
+    let [dep, kb, e, a, b, fv, b2, h2, m, code, nb, abs, nf] = [
+        "dep", "kb", "e", "a", "b", "fv", "b_prime", "h_prime", "m", "code", "nb", "abs", "nf",
+    ]
+    .map(|f| r.n(f));
+    // `literal : e = .forallE a b`.
+    r.ex(e.clone(), PI, &[a.clone(), b.clone()]);
+    // `hw : HeadNormalAt stage ps e (.forallE a b)`.
+    head_normal(r, e.clone(), e.clone());
+    // `hocc`, `ha`.
+    x.occ(r, e, hi.clone(), c(1));
+    x.occ(r, a.clone(), hi, c(0));
+    // `hm : m < n`.
+    r.lt(m.clone(), p[1].clone());
+    // `hb : WalkAt m (.field act prog (dep + 1) (kb + 1) (b.instantiate1 (.fvar dep a)) k nb)`.
+    r.ex(fv.clone(), FVAR, &[dep.clone(), a.clone()]);
+    r.need_fact(np_inst1(b, fv, c(0), b2.clone()));
+    let [h, _, act, p_k, p_h, p_b] = p.clone();
+    r.lt(h2.clone(), h);
+    r.need_fact(np_walk_field(
+        &k,
+        h2,
+        m,
+        act,
+        p_k,
+        p_h,
+        p_b,
+        dep.clone() + c(1),
+        kb + c(1),
+        b2,
+        code.clone(),
+        nb.clone(),
+    ));
+    // The conclusion's form `.forallE a (nb.abstract1 dep)`.
+    r.need_fact(np_abs1(nb, dep, c(0), abs.clone()));
+    r.ex(nf.clone(), PI, &[a, abs]);
+    let fact = field_fact(r, p, code, nf);
+    r.give_fact(fact);
+}
+
+/// `w.getAppFn = .fvar i ty` and the arguments `args`: reads `Spine(w, head, args)`.
+fn fvar_head(r: &mut Rule<'_>, w: E) -> (E, E) {
+    let [head, args, i, ty] = ["head", "args", "i", "ty"].map(|f| r.n(f));
+    r.need(Bus::Spine, [w, head.clone(), args.clone()]);
+    r.ex(head, FVAR, &[i.clone(), ty]);
+    (i, args)
+}
+
+/// `WalkAt.hole` (`NestedPublicPositiveWalk.lean:63–72`).
+fn walk_hole(r: &mut Rule<'_>) {
+    let p = wp(r);
+    let x = ctx(r);
+    let hi = x.hi_at(r, p[3].clone());
+    let k = key(r);
+    let [kb, e, w] = ["kb", "e", "w"].map(|f| r.n(f));
+    r.le(c(1), p[1].clone());
+    head_normal(r, e, w.clone());
+    x.occ(r, w.clone(), hi.clone(), c(1));
+    let (i, args) = fvar_head(r, w.clone());
+    // `hlo : ctx.nP ≤ i`, `hhi : i < ctx.hiAt 0`.
+    r.le(x.n_p.clone(), i.clone());
+    r.lt(i.clone(), x.hi0.clone());
+    // `hlen : w.getAppArgs.length = ctx.nIdxs.getD (i - ctx.nP) 0`: member `i - nP` exists.
+    let t = i - x.n_p.clone();
+    let [slot, n_idx, n_ctors, ty, ty_r] =
+        ["mem_slot", "mem_n_idx", "mem_n_ctors", "mem_ty", "mem_ty_r"].map(|f| r.n(f));
+    r.need_fact(np_mem(
+        &k,
+        t.clone(),
+        slot,
+        n_idx.clone(),
+        n_ctors,
+        ty,
+        ty_r,
+    ));
+    let [_, _, _, len, ..] = r.ea(args.clone());
+    r.eq(len, n_idx);
+    // `hfree`.
+    x.occ_none(r, args, hi);
+    // `if kb = 0 then .recursive (i - ctx.nP) else .reflexive (i - ctx.nP)`.
+    let kb_zero = r.s.is_zero(&r.g, kb);
+    let code = c(2) - kb_zero + t.scale(8);
+    let fact = field_fact(r, p, code, w);
+    r.give_fact(fact);
+}
+
+/// `WalkAt.frameHole` (`NestedPublicPositiveWalk.lean:73–81`).
+fn walk_frame_hole(r: &mut Rule<'_>) {
+    let p = wp(r);
+    let x = ctx(r);
+    let hi = x.hi_at(r, p[3].clone());
+    let [e, w, hv, hidx, hty, pn, pds, pres] =
+        ["e", "w", "hv", "hidx", "hty", "pn", "pds", "pres"].map(|f| r.n(f));
+    r.le(c(1), p[1].clone());
+    head_normal(r, e, w.clone());
+    x.occ(r, w.clone(), hi.clone(), c(1));
+    let (i, args) = fvar_head(r, w.clone());
+    // `hlo : ctx.hiAt 0 ≤ i`, `hhi : i < ctx.hiAt prog.length`.
+    r.le(x.hi0.clone(), i.clone());
+    r.lt(i.clone(), hi.clone());
+    // `hk : prog.reverse[i - ctx.hiAt 0]? = some h`: the hole's variable, typed by its former,
+    // whose binder count is `h.nIdx`.
+    r.need(Bus::Get, [p[4].clone(), i - x.hi0.clone(), hv.clone()]);
+    r.ex(hv, FVAR, &[hidx, hty.clone()]);
+    r.need_fact(np_pi_all(hty, pn.clone(), pds, pres));
+    // `hfree`, `har : w.getAppArgs.length = h.nIdx`.
+    x.occ_none(r, args.clone(), hi);
+    let [_, _, _, len, ..] = r.ea(args);
+    r.eq(len, pn);
+    let fact = field_fact(r, p, c(3), w);
+    r.give_fact(fact);
+}
+
+/// `WalkAt.cont` (`NestedPublicPositiveWalk.lean:82–105`).
+fn walk_cont(r: &mut Rule<'_>) {
+    let p = wp(r);
+    let [h, n, act, p_k, p_h, p_b] = p.clone();
+    let x = ctx(r);
+    let hi = x.hi_at(r, p_k.clone());
+    let k = key(r);
+    let [kb, e, w, lit, lty, v, bz, subject, hd, xargs] =
+        ["kb", "e", "w", "lit", "lty", "v", "bz", "x", "hd", "xargs"].map(|f| r.n(f));
+    let [cc, us, head, args, n_pc, cs, n_i, ds, idx, cty, keyt] = [
+        "c", "us", "head", "args", "n_pc", "cs", "n_i", "ds", "idx", "cty", "keyt",
+    ]
+    .map(|f| r.n(f));
+    let [g_n, g_t, g0, st, nil, h2, m] =
+        ["g_n", "g_t", "g0", "st", "nil", "h_prime", "m"].map(|f| r.n(f));
+    // `literal : e.getAppFn = .const c us ∨ (act = [] ∧ ∃ ty v, e = .letE ty v (.bvar 0) ∧
+    // v.getAppFn = .const c us)`: `lit` picks the disjunct, `x` is `e` or `v`.
+    r.s.boolean(r.g.clone(), lit.clone());
+    let by_let = r.s.and(r.g.clone(), lit);
+    let direct = r.g.clone() - by_let.clone();
+    r.s.eq(direct, subject.clone(), e.clone());
+    let [snoc, ..] = r.ea(act.clone());
+    r.s.eq(by_let.clone(), snoc, c(0));
+    let node = expression(&mut r.s, &by_let, e.clone());
+    for (actual, expected) in [(node.kind, c(LET))]
+        .into_iter()
+        .chain(node.fields.into_iter().zip([lty, v.clone(), bz.clone()]))
+    {
+        r.s.eq(by_let.clone(), actual, expected);
+    }
+    r.s.eq(by_let.clone(), subject.clone(), v);
+    let zero = expression(&mut r.s, &by_let, bz);
+    r.s.eq(by_let.clone(), zero.kind, c(BVAR));
+    r.s.eq(by_let, zero.fields[0].clone(), c(0));
+    r.need(Bus::Spine, [subject, hd.clone(), xargs]);
+    r.ex(hd, CONST, &[cc.clone(), us.clone()]);
+    // `hw`, `hocc`, `hfn : w.getAppFn = .const c us`.
+    head_normal(r, e, w.clone());
+    x.occ(r, w.clone(), hi.clone(), c(1));
+    r.need(Bus::Spine, [w.clone(), head.clone(), args.clone()]);
+    r.ex(head.clone(), CONST, &[cc.clone(), us.clone()]);
+    // `hnm : ctx.names.contains c = false`; `hquot : c ≠ quotName` holds of every encoded name
+    // (`Name.num .anonymous c`, N2 S2).
+    r.need(Bus::IndMember, [cc.clone(), x.names.clone(), c(0)]);
+    // `hC : nestContainer ctx c = some (nPc, L)`, `hlen`.
+    r.need_fact(np_container_res(&k, cc.clone(), n_pc.clone(), cs));
+    let [_, _, _, len, ..] = r.ea(args.clone());
+    r.eq(len, n_pc.clone() + n_i.clone());
+    // `hidx` over `w.getAppArgs.drop nPc`.
+    r.need_fact(np_drop_l(args.clone(), n_pc.clone(), idx.clone()));
+    x.occ_none(r, idx, hi.clone());
+    // `hds`, `hdsw` over `ds = w.getAppArgs.take nPc`.
+    r.need_fact(np_take(args, n_pc, ds.clone()));
+    let [_, _, _, _, lbr, fvb] = r.ea(ds.clone());
+    r.eq(lbr, c(0));
+    r.le(fvb.clone(), hi.clone());
+    r.need_fact(np_wsc_a(ds.clone(), hi.clone(), c(0)));
+    // `hsc : ProgScoped ctx prog`.
+    r.need_fact(np_prog_scoped(&k, p_k.clone(), hi.clone(), c(0)));
+    // `hnI : InstLit ctx (ctx.hiAt prog.length) ⟨c, us, ds⟩ nI cty`.
+    r.need_fact(np_inst_lit(
+        &k,
+        hi.clone(),
+        cc.clone(),
+        us.clone(),
+        ds.clone(),
+        n_i,
+        cty,
+    ));
+    // `hact : ⟨c, us, ds⟩ ∉ act`, the key as its term `c.{us} ds`.
+    r.need(Bus::Apps, [head, ds.clone(), keyt.clone()]);
+    r.need_fact(np_not_in(&k, act.clone(), keyt, c(0)));
+    // `hhead : (grp.headD default).1 = c`.
+    r.need(Bus::Get, [g_n.clone(), c(0), g0.clone()]);
+    r.ex(g0, CONST, std::slice::from_ref(&cc));
+    // `hm : m < n`; `hfr` under `nestWalkStack ctx prog ds`: the empty stack when every
+    // parameter's free variables are below `ctx.hiAt 0`, else `prog`.
+    r.lt(m.clone(), n);
+    r.s.boolean(r.g.clone(), st.clone());
+    let empty = r.s.and(r.g.clone(), st.clone());
+    let kept = r.g.clone() - empty.clone();
+    r.s.le(&empty, fvb.clone(), x.hi0.clone());
+    r.s.lt(&kept, x.hi0.clone(), fvb);
+    let [snoc, ..] = r.ea(nil.clone());
+    r.eq(snoc, c(0));
+    let [k2, h2s, b2] = [p_k, p_h, p_b].map(|a| {
+        let change = r.s.and(st.clone(), nil.clone() - a.clone());
+        a + change
+    });
+    r.lt(h2.clone(), h);
+    r.need_fact(np_walk_frame(&k, h2, m, act, k2, h2s, b2, us, ds, g_n, g_t));
+    // The kind `.nested (kb != 0)`.
+    let kb_zero = r.s.is_zero(&r.g, kb);
+    let fact = field_fact(r, p, c(5) - kb_zero, w);
+    r.give_fact(fact);
+}
+
+/// `WalkAt.frame` (`NestedPublicPositiveWalk.lean:106–126`).
+fn walk_frame(r: &mut Rule<'_>) {
+    let p = wp(r);
+    let [h, n, act, p_k, p_h, p_b] = p.clone();
+    let x = ctx(r);
+    let hi = x.hi_at(r, p_k.clone());
+    let k = key(r);
+    let [us, ds, g_n, g_t, g0, hc] = ["us", "ds", "g_n", "g_t", "g0", "hc"].map(|f| r.n(f));
+    let [v_arity, v_ty, v_nparams, v_n_idx, all, v_ctors] =
+        ["v_arity", "v_ty", "v_nparams", "v_n_idx", "all", "v_ctors"].map(|f| r.n(f));
+    let [cs0, nil, single, mates, cs, keys, holes, bases] = [
+        "cs0", "nil", "single", "mates", "cs", "keys", "holes", "bases",
+    ]
+    .map(|f| r.n(f));
+    let [act2, k2, h2s, b2, h2, m] = [
+        "act_prime",
+        "p_k_prime",
+        "p_h_prime",
+        "p_b_prime",
+        "h_prime",
+        "m",
+    ]
+    .map(|f| r.n(f));
+    // `grp` is `gN` with the parallel types `gT`.
+    let [snoc, _, _, groups, ..] = r.ea(g_n.clone());
+    let [_, _, _, types, ..] = r.ea(g_t.clone());
+    r.eq(groups.clone(), types);
+    // `hne : grp ≠ []`.
+    r.eq(snoc, c(1));
+    // `hhd`: the head is no member (`c ≠ quotName` holds of every encoded name, N2 S2).
+    r.need(Bus::Get, [g_n.clone(), c(0), g0.clone()]);
+    r.ex(g0.clone(), CONST, std::slice::from_ref(&hc));
+    r.need(Bus::IndMember, [hc.clone(), x.names.clone(), c(0)]);
+    // `hhdC : ∃ L, nestContainer ctx head = some (ds.length, L)`.
+    let [_, _, _, n_ds, ..] = r.ea(ds.clone());
+    r.need_fact(np_container_res(&k, hc.clone(), n_ds.clone(), cs0));
+    // `hinst`, `hkty` for every member.
+    r.need_fact(np_grp_check(
+        &k,
+        hi.clone(),
+        us.clone(),
+        ds.clone(),
+        g_n.clone(),
+        g_t.clone(),
+        c(0),
+    ));
+    // `hgrp : grp.map (·.1) = head :: nestFrameMates ctx head`, the mates over the whole
+    // recorded block `nestBlockOf ctx head` (`IndCaps.all`). It entails `hnd` (the mates are
+    // `eraseDups` without `head`) and `hblk` (they are entries of `nestBlockOf ctx head`).
+    r.need_fact(np_view_ind(
+        &k,
+        c(SOURCE),
+        hc.clone(),
+        v_arity,
+        v_ty,
+        v_nparams,
+        v_n_idx,
+        all.clone(),
+        v_ctors,
+    ));
+    let [_, _, _, n_all, ..] = r.ea(all.clone());
+    r.need_fact(np_frame_mates(&k, hc, all, n_all, mates.clone()));
+    let [snoc, ..] = r.ea(nil.clone());
+    r.eq(snoc, c(0));
+    r.array(false, single.clone(), nil, g0);
+    r.need(Bus::Concat, [single, mates, g_n.clone()]);
+    // `hctors : groupCtors ctx ds.length (grp.map (·.1)) = some ctors`.
+    r.need_fact(np_group_ctors(&k, n_ds, g_n.clone(), c(0), cs.clone()));
+    // The walked frame: `grpKeys ++ act`, `grpNews.reverse ++ prog` (stored reversed),
+    // `grpHoles`, at `ctx.hiAt prog.length + grp.length`.
+    r.need_fact(np_grp_news(
+        &k,
+        hi.clone(),
+        us.clone(),
+        ds.clone(),
+        g_n.clone(),
+        g_t.clone(),
+        groups.clone(),
+        keys.clone(),
+        holes.clone(),
+        bases.clone(),
+    ));
+    r.need(Bus::Concat, [keys.clone(), act, act2.clone()]);
+    r.need(Bus::Concat, [p_k, keys, k2.clone()]);
+    r.need(Bus::Concat, [p_h, holes.clone(), h2s.clone()]);
+    r.need(Bus::Concat, [p_b, bases, b2.clone()]);
+    // `hm : m ≤ n`, `hwalk`.
+    r.le(m.clone(), n);
+    r.lt(h2.clone(), h);
+    r.need_fact(np_walk_ctors(
+        &k,
+        h2,
+        m,
+        act2,
+        k2,
+        h2s,
+        b2,
+        hi + groups,
+        us.clone(),
+        ds.clone(),
+        g_n.clone(),
+        holes,
+        cs,
+        c(0),
+    ));
+    let [h, n, act, p_k, p_h, p_b] = p;
+    r.give_fact(np_walk_frame(
+        &k, h, n, act, p_k, p_h, p_b, us, ds, g_n, g_t,
+    ));
+}
+
+/// The fields `(hi, us, ds, names, holes, cs, from)` of a `ctors` judgment.
+fn ctors_fields(r: &Rule<'_>) -> [E; 7] {
+    ["hi", "us", "ds", "cnames", "holes", "cs", "from"].map(|f| r.n(f))
+}
+
+fn ctors_fact(r: &Rule<'_>, p: [E; 6], f: [E; 7]) -> Fact<15> {
+    let k = key(r);
+    let [h, n, act, p_k, p_h, p_b] = p;
+    let [hi, us, ds, names, holes, cs, from] = f;
+    np_walk_ctors(
+        &k, h, n, act, p_k, p_h, p_b, hi, us, ds, names, holes, cs, from,
+    )
+}
+
+/// `WalkAt.ctorsNil` (`NestedPublicPositiveWalk.lean:127–130`): `cs.drop from = []`.
+fn walk_ctors_nil(r: &mut Rule<'_>) {
+    let (p, f) = (wp(r), ctors_fields(r));
+    let [_, _, _, len, ..] = r.ea(f[5].clone());
+    r.eq(f[6].clone(), len);
+    let fact = ctors_fact(r, p, f);
+    r.give_fact(fact);
+}
+
+/// `WalkAt.ctorsCons` (`NestedPublicPositiveWalk.lean:131–149`) at `cs.drop from = (cv, nF) ::
+/// …`.
+fn walk_ctors_cons(r: &mut Rule<'_>) {
+    let (p, f) = (wp(r), ctors_fields(r));
+    let [h, n, act, p_k, p_h, p_b] = p.clone();
+    let [hi, us, ds, names, holes, cs, from] = f.clone();
+    let x = ctx(r);
+    let k = key(r);
+    let [xe, kc, f_arity, f_ty, f_np, nf, ti, crest, hinf, sv, ssv] = [
+        "x", "k", "f_arity", "f_ty", "f_np", "nf", "ti", "crest", "hinf", "sv", "ssv",
+    ]
+    .map(|f| r.n(f));
+    let [rds, rty, ks, nds, cur, rhead, rargs, h1, m1, h2, m2] = [
+        "rds", "rty", "ks", "nds", "cur", "rhead", "rargs", "h1", "m1", "h2", "m2",
+    ]
+    .map(|f| r.n(f));
+    // The constructor `(cv, nF)` at `from`: `cv` is `k`'s record, `nF` its field count, read
+    // in the view holding the block's constructors (`NpFCtor`). `hnd : cv.levelParams` has no
+    // duplicate holds of the positional level names of every encoded constant.
+    r.need(Bus::Get, [cs.clone(), from.clone(), xe.clone()]);
+    r.ex(xe, CONST, std::slice::from_ref(&kc));
+    r.need_fact(np_fctor(
+        &k,
+        kc.clone(),
+        f_arity,
+        f_ty.clone(),
+        f_np,
+        nf.clone(),
+    ));
+    // `hcrest : nestCrest names us ds holes (cv.type.instantiateLevelParams cv.levelParams us)
+    // = some crest`.
+    r.need_fact(np_linst(f_ty, us.clone(), ti.clone()));
+    r.need_fact(np_crest(
+        &k,
+        names.clone(),
+        us.clone(),
+        ds.clone(),
+        holes.clone(),
+        ti,
+        crest.clone(),
+    ));
+    // `hty : InferAt … hi crest (.sort sv)`.
+    r.ex(ssv.clone(), SORT, &[sv]);
+    r.need_fact(np_infer(&k, c(1), hinf, hi.clone(), crest.clone(), ssv));
+    // `hrow : P (nestCtorNf ctx prog hi us ds cv nds cur)`.
+    r.need_fact(np_ctor_nf(
+        &k,
+        p_k.clone(),
+        p_h.clone(),
+        p_b.clone(),
+        hi.clone(),
+        us.clone(),
+        ds.clone(),
+        kc.clone(),
+        nds.clone(),
+        cur.clone(),
+        rds.clone(),
+        rty.clone(),
+    ));
+    r.need_fact(np_row(&k, kc, us.clone(), rds, rty));
+    // `hm₁`, `htele : WalkAt m₁ (.tele act prog hi nF 0 crest ks nds cur)`.
+    r.le(m1.clone(), n.clone());
+    r.lt(h1.clone(), h.clone());
+    r.need_fact(np_walk_tele(
+        &k,
+        h1,
+        m1,
+        act.clone(),
+        p_k.clone(),
+        p_h.clone(),
+        p_b.clone(),
+        hi.clone(),
+        nf,
+        c(0),
+        crest,
+        ks.clone(),
+        nds.clone(),
+        cur.clone(),
+    ));
+    // `hu4`.
+    r.need_fact(np_u4(&k, hi.clone(), ks, nds, cur.clone(), c(0)));
+    // `hres : nestResHead cur = true`: the result's head is a free variable.
+    r.need(Bus::Spine, [cur, rhead.clone(), rargs.clone()]);
+    let head = expression(&mut r.s, &r.g, rhead);
+    r.eq(head.kind, c(FVAR));
+    // `hidx : cur.getAppArgs.all (fun x => !x.nestOcc ctx.names ctx.nP hi)`.
+    x.occ_none(r, rargs, hi.clone());
+    // `hm₂`, `hrest` at `from + 1`.
+    r.le(m2.clone(), n);
+    r.lt(h2.clone(), h);
+    r.need_fact(np_walk_ctors(
+        &k,
+        h2,
+        m2,
+        act,
+        p_k,
+        p_h,
+        p_b,
+        hi,
+        us,
+        ds,
+        names,
+        holes,
+        cs,
+        from + c(1),
+    ));
+    let fact = ctors_fact(r, p, f);
+    r.give_fact(fact);
+}
+
+/// `WalkAt.teleNil` (`NestedPublicPositiveWalk.lean:150–152`).
+fn walk_tele_nil(r: &mut Rule<'_>) {
+    let k = key(r);
+    let [h, n, act, p_k, p_h, p_b] = wp(r);
+    let [base, n_f, j, cur, ks, nds] = ["base", "n_f", "j", "cur", "ks", "nds"].map(|f| r.n(f));
+    r.eq(n_f, c(0));
+    for a in [&ks, &nds] {
+        let [snoc, ..] = r.ea(a.clone());
+        r.eq(snoc, c(0));
+    }
+    r.give_fact(np_walk_tele(
+        &k,
+        h,
+        n,
+        act,
+        p_k,
+        p_h,
+        p_b,
+        base,
+        c(0),
+        j,
+        cur.clone(),
+        ks,
+        nds,
+        cur,
+    ));
+}
+
+/// `WalkAt.teleCons` (`NestedPublicPositiveWalk.lean:153–162`).
+fn walk_tele_cons(r: &mut Rule<'_>) {
+    let k = key(r);
+    let [h, n, act, p_k, p_h, p_b] = wp(r);
+    let [base, n_rest, j, cur, a, b, code, nd, h1, m1, fv, b2] = [
+        "base", "n_rest", "j", "cur", "a", "b", "code", "nd", "h1", "m1", "fv", "b_prime",
+    ]
+    .map(|f| r.n(f));
+    let [h3, m3, ks_rest, nds_rest, res, kc, nil, sk, sn, ks, nds] = [
+        "h3", "m3", "ks_rest", "nds_rest", "res", "kc", "nil", "sk", "sn", "ks", "nds",
+    ]
+    .map(|f| r.n(f));
+    r.ex(cur.clone(), PI, &[a.clone(), b.clone()]);
+    // `hm₁`, `ha : WalkAt m₁ (.field act prog (base + j) 0 a k nd)`.
+    r.le(m1.clone(), n.clone());
+    r.lt(h1.clone(), h.clone());
+    r.need_fact(np_walk_field(
+        &k,
+        h1,
+        m1,
+        act.clone(),
+        p_k.clone(),
+        p_h.clone(),
+        p_b.clone(),
+        base.clone() + j.clone(),
+        c(0),
+        a.clone(),
+        code.clone(),
+        nd.clone(),
+    ));
+    // `hm₃`, `hb : WalkAt m₃ (.tele … nF (j + 1) (b.instantiate1 (.fvar (base + j) a)) ks nds
+    // res)`.
+    r.ex(fv.clone(), FVAR, &[base.clone() + j.clone(), a]);
+    r.need_fact(np_inst1(b, fv, c(0), b2.clone()));
+    r.le(m3.clone(), n.clone());
+    r.lt(h3.clone(), h.clone());
+    r.need_fact(np_walk_tele(
+        &k,
+        h3,
+        m3,
+        act.clone(),
+        p_k.clone(),
+        p_h.clone(),
+        p_b.clone(),
+        base.clone(),
+        n_rest.clone(),
+        j.clone() + c(1),
+        b2,
+        ks_rest.clone(),
+        nds_rest.clone(),
+        res.clone(),
+    ));
+    // `k :: ks` (the kind as `bvar code`) and `nd :: nds`.
+    let [snoc, ..] = r.ea(nil.clone());
+    r.eq(snoc, c(0));
+    r.ex(kc.clone(), BVAR, &[code]);
+    r.array(false, sk.clone(), nil.clone(), kc);
+    r.array(false, sn.clone(), nil, nd);
+    r.need(Bus::Concat, [sk, ks_rest, ks.clone()]);
+    r.need(Bus::Concat, [sn, nds_rest, nds.clone()]);
+    r.give_fact(np_walk_tele(
+        &k,
+        h,
+        n,
+        act,
+        p_k,
+        p_h,
+        p_b,
+        base,
+        n_rest + c(1),
+        j,
+        cur,
+        ks,
+        nds,
+        res,
+    ));
 }

@@ -39,6 +39,84 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-walk-container-res-some" => {
             NpFact::NpContainerRes(b, f, n("container"), n("first_pc"), n("acc"))
         }
+        _ => return walk_conclusion(row),
+    })
+}
+
+/// The fact of a `WalkAt` row.
+fn walk_conclusion(row: &RuleInstance) -> Option<NpFact> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    let [h, fuel, act, pk, ph, pb] = ["h", "n", "act", "p_k", "p_h", "p_b"].map(n);
+    let field = |code, nf| {
+        NpFact::NpWalkField(
+            b,
+            f,
+            h,
+            fuel,
+            act,
+            pk,
+            ph,
+            pb,
+            n("dep"),
+            n("kb"),
+            n("e"),
+            code,
+            nf,
+        )
+    };
+    let ctors = || {
+        let [hi, us, ds, names, holes, cs, from] =
+            ["hi", "us", "ds", "cnames", "holes", "cs", "from"].map(n);
+        NpFact::NpWalkCtors(
+            b, f, h, fuel, act, pk, ph, pb, hi, us, ds, names, holes, cs, from,
+        )
+    };
+    let tele = |n_f, res| {
+        NpFact::NpWalkTele(
+            b,
+            f,
+            h,
+            fuel,
+            act,
+            pk,
+            ph,
+            pb,
+            n("base"),
+            n_f,
+            n("j"),
+            n("cur"),
+            n("ks"),
+            n("nds"),
+            res,
+        )
+    };
+    Some(match row.rule.as_str() {
+        "np-walk-const" => field(0, n("nf")),
+        "np-walk-pi" => field(n("code"), n("nf")),
+        "np-walk-hole" => {
+            let kind = if n("kb") == 0 { 1 } else { 2 };
+            field(kind + 8 * n("i").checked_sub(n("n_p"))?, n("w"))
+        }
+        "np-walk-frame-hole" => field(3, n("w")),
+        "np-walk-cont" => field(if n("kb") == 0 { 4 } else { 5 }, n("w")),
+        "np-walk-frame" => NpFact::NpWalkFrame(
+            b,
+            f,
+            h,
+            fuel,
+            act,
+            pk,
+            ph,
+            pb,
+            n("us"),
+            n("ds"),
+            n("g_n"),
+            n("g_t"),
+        ),
+        "np-walk-ctors-nil" | "np-walk-ctors-cons" => ctors(),
+        "np-walk-tele-nil" => tele(0, n("cur")),
+        "np-walk-tele-cons" => tele(n("n_rest") + 1, n("res")),
         _ => return None,
     })
 }
@@ -50,6 +128,8 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         entry(s, row, stores)
     } else if rule.starts_with("np-walk-container-") {
         container(s, row, stores)
+    } else if walk_conclusion(row).is_some() {
+        walk(s, row, stores)
     } else {
         Err(Error(format!("unsupported walk rule {rule}")))
     }
@@ -163,4 +243,506 @@ fn container(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<
             shape(row, empty == (row.rule == "np-walk-container-res-empty"))
         }
     }
+}
+
+/// The walk's context from the header: `(ctx.nP, ctx.names, ctx.hiAt 0)`.
+fn ctx(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<(u64, Id, u64)> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    let h = [
+        "hq",
+        "hnu",
+        "n_p",
+        "hlarge",
+        "hk",
+        "hnrecs",
+        "hnaux",
+        "hnslots",
+        "hncls",
+        "hnminors",
+        "hnrules",
+        "hntbls",
+        "hrecpre",
+        "hsort",
+        "hisprop",
+        "hrecursive",
+    ]
+    .map(n);
+    s.np(NpFact::NpHdr(
+        b, f, h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], h[8], h[9], h[10], h[11], h[12],
+        h[13], h[14], h[15],
+    ))?;
+    let a = [
+        "hparams", "hholes", "hth", "hphs", "hchs", "hidlv", "hshlv", "hreclv", "helim", "names",
+        "hrecs", "hmapps",
+    ]
+    .map(n);
+    s.np(NpFact::NpHdrA(
+        b, f, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11],
+    ))?;
+    let names = n("names");
+    let hi0 = natural(n("n_p") + stores.expression_arrays.get(names)?.len)?;
+    Ok((n("n_p"), names, hi0))
+}
+
+fn len(stores: &Stores<'_>, a: Id) -> Result<u64> {
+    Ok(stores.expression_arrays.get(a)?.len)
+}
+
+/// The positivity walk `WalkAt` (`NestedPublicPositiveWalk.lean:43–162`), one constructor per
+/// rule.
+fn walk(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let node = |name| stores.expressions.get(n(name)).map(|e| e.node.clone());
+    let (b, f) = (n("block"), n("first"));
+    let [h, fuel, act, pk, ph, pb] = ["h", "n", "act", "p_k", "p_h", "p_b"].map(n);
+    let rule = row.rule.as_str();
+    let fail = |message: &str| Err(Error(format!("{rule} {message}")));
+    let hn = |e, w| s.np(NpFact::NpHN(b, f, 1, 0, n("hh"), e, w));
+    match rule {
+        "np-walk-ctors-nil" => {
+            return require(
+                n("from") == len(stores, n("cs"))?,
+                "np-walk-ctors-nil has a constructor left",
+            );
+        }
+        "np-walk-tele-nil" => {
+            shape(row, n("n_f") == 0)?;
+            shape(
+                row,
+                snoc_of(stores, n("ks"))?.is_none() && snoc_of(stores, n("nds"))?.is_none(),
+            )?;
+            return Ok(());
+        }
+        "np-walk-tele-cons" => {
+            let [base, j, cur, a, bb, code, nd] =
+                ["base", "j", "cur", "a", "b", "code", "nd"].map(n);
+            shape(
+                row,
+                stores.expressions.get(cur)?.node
+                    == ExprNode::Pi {
+                        domain: a,
+                        body: bb,
+                    },
+            )?;
+            let dep = natural(base + j)?;
+            let [h1, m1, h3, m3] = ["h1", "m1", "h3", "m3"].map(n);
+            require(
+                m1 <= fuel && m3 <= fuel,
+                "np-walk-tele-cons exceeds the fuel",
+            )?;
+            require(
+                h1 < h && h3 < h,
+                "np-walk-tele-cons premise height not below",
+            )?;
+            s.np(NpFact::NpWalkField(
+                b, f, h1, m1, act, pk, ph, pb, dep, 0, a, code, nd,
+            ))?;
+            let (fv, b2) = (n("fv"), n("b_prime"));
+            shape(
+                row,
+                stores.expressions.get(fv)?.node == ExprNode::Fvar { level: dep, ty: a },
+            )?;
+            s.np(NpFact::NpInst1(bb, fv, 0, b2))?;
+            let [ks_rest, nds_rest, res, kc, nil, sk, sn, ks, nds] = [
+                "ks_rest", "nds_rest", "res", "kc", "nil", "sk", "sn", "ks", "nds",
+            ]
+            .map(n);
+            s.np(NpFact::NpWalkTele(
+                b,
+                f,
+                h3,
+                m3,
+                act,
+                pk,
+                ph,
+                pb,
+                base,
+                n("n_rest"),
+                natural(j + 1)?,
+                b2,
+                ks_rest,
+                nds_rest,
+                res,
+            ))?;
+            shape(row, snoc_of(stores, nil)?.is_none())?;
+            shape(
+                row,
+                stores.expressions.get(kc)?.node == ExprNode::Bvar { index: code },
+            )?;
+            shape(row, snoc_of(stores, sk)? == Some((nil, kc)))?;
+            shape(row, snoc_of(stores, sn)? == Some((nil, nd)))?;
+            s.premise(Fact::Concat(sk, ks_rest, ks))?;
+            return s.premise(Fact::Concat(sn, nds_rest, nds));
+        }
+        _ => {}
+    }
+    let (n_p, names, hi0) = ctx(s, row, stores)?;
+    let hi = natural(hi0 + len(stores, pk)?)?;
+    let occ = |x, hi, bit| s.np(NpFact::NpOcc(x, names, n_p, hi, bit));
+    let occ_none = |xs, hi| s.np(NpFact::NpOccAny(xs, names, n_p, hi, 0, 0));
+    // `w.getAppFn = .fvar i ty`.
+    let fvar_head = |w| -> Result<Id> {
+        let (head, args, i) = (n("head"), n("args"), n("i"));
+        s.premise(Fact::Spine(w, head, args))?;
+        shape(
+            row,
+            stores.expressions.get(head)?.node
+                == ExprNode::Fvar {
+                    level: i,
+                    ty: n("ty"),
+                },
+        )?;
+        Ok(args)
+    };
+    match rule {
+        "np-walk-const" => {
+            let [e, w, bit_e, nf] = ["e", "w", "bit_e", "nf"].map(n);
+            require(fuel >= 1, "np-walk-const at fuel 0")?;
+            s.np(NpFact::NpNorm(b, f, 1, n("hn"), e, w))?;
+            occ(w, hi, 0)?;
+            occ(e, hi, bit_e)?;
+            require(
+                nf == if bit_e == 1 { w } else { e },
+                "np-walk-const records the wrong form",
+            )
+        }
+        "np-walk-pi" => {
+            let [dep, kb, e, a, bb, fv, b2, h2, m, code, nb, abs] = [
+                "dep", "kb", "e", "a", "b", "fv", "b_prime", "h_prime", "m", "code", "nb", "abs",
+            ]
+            .map(n);
+            shape(
+                row,
+                node("e")?
+                    == ExprNode::Pi {
+                        domain: a,
+                        body: bb,
+                    },
+            )?;
+            hn(e, e)?;
+            occ(e, hi, 1)?;
+            occ(a, hi, 0)?;
+            require(m < fuel, "np-walk-pi does not lower the fuel")?;
+            shape(row, node("fv")? == ExprNode::Fvar { level: dep, ty: a })?;
+            s.np(NpFact::NpInst1(bb, fv, 0, b2))?;
+            require(h2 < h, "np-walk-pi premise height not below")?;
+            s.np(NpFact::NpWalkField(
+                b,
+                f,
+                h2,
+                m,
+                act,
+                pk,
+                ph,
+                pb,
+                natural(dep + 1)?,
+                natural(kb + 1)?,
+                b2,
+                code,
+                nb,
+            ))?;
+            s.np(NpFact::NpAbs1(nb, dep, 0, abs))?;
+            shape(
+                row,
+                node("nf")?
+                    == ExprNode::Pi {
+                        domain: a,
+                        body: abs,
+                    },
+            )
+        }
+        "np-walk-hole" => {
+            let (e, w, i) = (n("e"), n("w"), n("i"));
+            require(fuel >= 1, "np-walk-hole at fuel 0")?;
+            hn(e, w)?;
+            occ(w, hi, 1)?;
+            let args = fvar_head(w)?;
+            require(n_p <= i && i < hi0, "np-walk-hole is no member hole")?;
+            s.np(NpFact::NpMem(
+                b,
+                f,
+                i - n_p,
+                n("mem_slot"),
+                n("mem_n_idx"),
+                n("mem_n_ctors"),
+                n("mem_ty"),
+                n("mem_ty_r"),
+            ))?;
+            require(
+                len(stores, args)? == n("mem_n_idx"),
+                "np-walk-hole has the wrong arity",
+            )?;
+            occ_none(args, hi)
+        }
+        "np-walk-frame-hole" => {
+            let (e, w, i) = (n("e"), n("w"), n("i"));
+            require(fuel >= 1, "np-walk-frame-hole at fuel 0")?;
+            hn(e, w)?;
+            occ(w, hi, 1)?;
+            let args = fvar_head(w)?;
+            require(hi0 <= i && i < hi, "np-walk-frame-hole is no frame hole")?;
+            let [hv, hidx, hty, pn, pds, pres] = ["hv", "hidx", "hty", "pn", "pds", "pres"].map(n);
+            s.premise(Fact::Get(ph, i - hi0, hv))?;
+            shape(
+                row,
+                node("hv")?
+                    == ExprNode::Fvar {
+                        level: hidx,
+                        ty: hty,
+                    },
+            )?;
+            s.np(NpFact::NpPiAll(hty, pn, pds, pres))?;
+            occ_none(args, hi)?;
+            require(
+                len(stores, args)? == pn,
+                "np-walk-frame-hole has the wrong arity",
+            )
+        }
+        "np-walk-cont" => walk_cont(s, row, stores, (n_p, names, hi0, hi)),
+        "np-walk-frame" => walk_frame(s, row, stores, (n_p, names, hi0, hi)),
+        "np-walk-ctors-cons" => {
+            let [hi_c, us, ds, cnames, holes, cs, from] =
+                ["hi", "us", "ds", "cnames", "holes", "cs", "from"].map(n);
+            let [x, k, ty, nf, ti, crest, sv, ssv, rds, rty, ks, nds, cur, rhead, rargs] = [
+                "x", "k", "f_ty", "nf", "ti", "crest", "sv", "ssv", "rds", "rty", "ks", "nds",
+                "cur", "rhead", "rargs",
+            ]
+            .map(n);
+            let [h1, m1, h2, m2] = ["h1", "m1", "h2", "m2"].map(n);
+            s.premise(Fact::Get(cs, from, x))?;
+            shape(row, const_slot(stores, x)? == Some(k))?;
+            s.np(NpFact::NpFCtor(b, f, k, n("f_arity"), ty, n("f_np"), nf))?;
+            s.np(NpFact::NpLInst(ty, us, ti))?;
+            s.np(NpFact::NpCrest(b, f, cnames, us, ds, holes, ti, crest))?;
+            shape(row, node("ssv")? == ExprNode::Sort { level: sv })?;
+            s.np(NpFact::NpInfer(b, f, 1, n("hinf"), hi_c, crest, ssv))?;
+            s.np(NpFact::NpCtorNf(
+                b, f, pk, ph, pb, hi_c, us, ds, k, nds, cur, rds, rty,
+            ))?;
+            s.np(NpFact::NpRow(b, f, k, us, rds, rty))?;
+            require(
+                m1 <= fuel && m2 <= fuel,
+                "np-walk-ctors-cons exceeds the fuel",
+            )?;
+            require(
+                h1 < h && h2 < h,
+                "np-walk-ctors-cons premise height not below",
+            )?;
+            s.np(NpFact::NpWalkTele(
+                b, f, h1, m1, act, pk, ph, pb, hi_c, nf, 0, crest, ks, nds, cur,
+            ))?;
+            s.np(NpFact::NpU4(b, f, hi_c, ks, nds, cur, 0))?;
+            s.premise(Fact::Spine(cur, rhead, rargs))?;
+            require(
+                matches!(node("rhead")?, ExprNode::Fvar { .. }),
+                "np-walk-ctors-cons result is not headed by a variable",
+            )?;
+            occ_none(rargs, hi_c)?;
+            s.np(NpFact::NpWalkCtors(
+                b,
+                f,
+                h2,
+                m2,
+                act,
+                pk,
+                ph,
+                pb,
+                hi_c,
+                us,
+                ds,
+                cnames,
+                holes,
+                cs,
+                natural(from + 1)?,
+            ))
+        }
+        _ => fail("is not a walk rule"),
+    }
+}
+
+/// `WalkAt.cont` (`NestedPublicPositiveWalk.lean:82–105`).
+fn walk_cont(
+    s: &Structural,
+    row: &RuleInstance,
+    stores: &Stores<'_>,
+    (n_p, names, hi0, hi): (u64, Id, u64, u64),
+) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let node = |name| stores.expressions.get(n(name)).map(|e| e.node.clone());
+    let (b, f) = (n("block"), n("first"));
+    let [h, fuel, act, pk, ph, pb] = ["h", "n", "act", "p_k", "p_h", "p_b"].map(n);
+    let [e, w, lit, v, subject, hd, xargs, cc, us, head, args] = [
+        "e", "w", "lit", "v", "x", "hd", "xargs", "c", "us", "head", "args",
+    ]
+    .map(n);
+    let [n_pc, cs, n_i, ds, idx, cty, keyt, g_n, g_t, g0, st, nil, h2, m] = [
+        "n_pc", "cs", "n_i", "ds", "idx", "cty", "keyt", "g_n", "g_t", "g0", "st", "nil",
+        "h_prime", "m",
+    ]
+    .map(n);
+    match lit {
+        0 => shape(row, subject == e)?,
+        1 => {
+            shape(row, snoc_of(stores, act)?.is_none())?;
+            shape(
+                row,
+                node("e")?
+                    == ExprNode::Let {
+                        ty: n("lty"),
+                        value: v,
+                        body: n("bz"),
+                    },
+            )?;
+            shape(row, node("bz")? == ExprNode::Bvar { index: 0 })?;
+            shape(row, subject == v)?;
+        }
+        _ => return shape(row, false),
+    }
+    s.premise(Fact::Spine(subject, hd, xargs))?;
+    shape(
+        row,
+        node("hd")?
+            == ExprNode::Const {
+                slot: cc,
+                levels: us,
+            },
+    )?;
+    s.np(NpFact::NpHN(b, f, 1, 0, n("hh"), e, w))?;
+    s.np(NpFact::NpOcc(w, names, n_p, hi, 1))?;
+    s.premise(Fact::Spine(w, head, args))?;
+    shape(
+        row,
+        node("head")?
+            == ExprNode::Const {
+                slot: cc,
+                levels: us,
+            },
+    )?;
+    s.premise(Fact::Member(cc, names, 0))?;
+    s.np(NpFact::NpContainerRes(b, f, cc, n_pc, cs))?;
+    require(
+        len(stores, args)? == n_pc + n_i,
+        "np-walk-cont has the wrong argument count",
+    )?;
+    s.np(NpFact::NpDropL(args, n_pc, idx))?;
+    s.np(NpFact::NpOccAny(idx, names, n_p, hi, 0, 0))?;
+    s.np(NpFact::NpTake(args, n_pc, ds))?;
+    let params = stores.expression_arrays.get(ds)?;
+    require(
+        params.lbr == 0 && params.fvb <= hi,
+        "np-walk-cont parameters are not scoped",
+    )?;
+    s.np(NpFact::NpWscA(ds, hi, 0))?;
+    s.np(NpFact::NpProgScoped(b, f, pk, hi, 0))?;
+    s.np(NpFact::NpInstLit(b, f, hi, cc, us, ds, n_i, cty))?;
+    s.premise(Fact::Apps(head, ds, keyt))?;
+    s.np(NpFact::NpNotIn(b, f, act, keyt, 0))?;
+    s.premise(Fact::Get(g_n, 0, g0))?;
+    shape(row, const_slot(stores, g0)? == Some(cc))?;
+    require(m < fuel, "np-walk-cont does not lower the fuel")?;
+    require(h2 < h, "np-walk-cont premise height not below")?;
+    shape(row, snoc_of(stores, nil)?.is_none())?;
+    let stack = match st {
+        1 => {
+            require(params.fvb <= hi0, "np-walk-cont drops a stack it needs")?;
+            (nil, nil, nil)
+        }
+        0 => {
+            require(
+                params.fvb > hi0,
+                "np-walk-cont keeps a stack it does not need",
+            )?;
+            (pk, ph, pb)
+        }
+        _ => return shape(row, false),
+    };
+    s.np(NpFact::NpWalkFrame(
+        b, f, h2, m, act, stack.0, stack.1, stack.2, us, ds, g_n, g_t,
+    ))
+}
+
+/// `WalkAt.frame` (`NestedPublicPositiveWalk.lean:106–126`).
+fn walk_frame(
+    s: &Structural,
+    row: &RuleInstance,
+    stores: &Stores<'_>,
+    (_, names, _, hi): (u64, Id, u64, u64),
+) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    let [h, fuel, act, pk, ph, pb] = ["h", "n", "act", "p_k", "p_h", "p_b"].map(n);
+    let [us, ds, g_n, g_t, g0, hc, all] = ["us", "ds", "g_n", "g_t", "g0", "hc", "all"].map(n);
+    let [cs0, nil, single, mates, cs, keys, holes, bases] = [
+        "cs0", "nil", "single", "mates", "cs", "keys", "holes", "bases",
+    ]
+    .map(n);
+    let [act2, k2, h2s, b2, h2, m] = [
+        "act_prime",
+        "p_k_prime",
+        "p_h_prime",
+        "p_b_prime",
+        "h_prime",
+        "m",
+    ]
+    .map(n);
+    let groups = len(stores, g_n)?;
+    shape(row, groups == len(stores, g_t)?)?;
+    require(groups > 0, "np-walk-frame has an empty group")?;
+    s.premise(Fact::Get(g_n, 0, g0))?;
+    shape(row, const_slot(stores, g0)? == Some(hc))?;
+    s.premise(Fact::Member(hc, names, 0))?;
+    let n_ds = len(stores, ds)?;
+    s.np(NpFact::NpContainerRes(b, f, hc, n_ds, cs0))?;
+    s.np(NpFact::NpGrpCheck(b, f, hi, us, ds, g_n, g_t, 0))?;
+    s.np(NpFact::NpViewInd(
+        b,
+        f,
+        SOURCE,
+        hc,
+        n("v_arity"),
+        n("v_ty"),
+        n("v_nparams"),
+        n("v_n_idx"),
+        all,
+        n("v_ctors"),
+    ))?;
+    s.np(NpFact::NpFrameMates(
+        b,
+        f,
+        hc,
+        all,
+        len(stores, all)?,
+        mates,
+    ))?;
+    shape(row, snoc_of(stores, nil)?.is_none())?;
+    shape(row, snoc_of(stores, single)? == Some((nil, g0)))?;
+    s.premise(Fact::Concat(single, mates, g_n))?;
+    s.np(NpFact::NpGroupCtors(b, f, n_ds, g_n, 0, cs))?;
+    s.np(NpFact::NpGrpNews(
+        b, f, hi, us, ds, g_n, g_t, groups, keys, holes, bases,
+    ))?;
+    s.premise(Fact::Concat(keys, act, act2))?;
+    s.premise(Fact::Concat(pk, keys, k2))?;
+    s.premise(Fact::Concat(ph, holes, h2s))?;
+    s.premise(Fact::Concat(pb, bases, b2))?;
+    require(m <= fuel, "np-walk-frame exceeds the fuel")?;
+    require(h2 < h, "np-walk-frame premise height not below")?;
+    s.np(NpFact::NpWalkCtors(
+        b,
+        f,
+        h2,
+        m,
+        act2,
+        k2,
+        h2s,
+        b2,
+        natural(hi + groups)?,
+        us,
+        ds,
+        g_n,
+        holes,
+        cs,
+        0,
+    ))
 }

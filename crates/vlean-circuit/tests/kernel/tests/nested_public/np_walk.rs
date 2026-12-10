@@ -16,6 +16,16 @@ use super::*;
 
 /// The rules of `docs/nested-public/walk.json` that this module controls.
 pub(super) const COVERED: &[&str] = &[
+    "np-walk-const",
+    "np-walk-pi",
+    "np-walk-hole",
+    "np-walk-frame-hole",
+    "np-walk-cont",
+    "np-walk-frame",
+    "np-walk-ctors-nil",
+    "np-walk-ctors-cons",
+    "np-walk-tele-nil",
+    "np-walk-tele-cons",
     "np-walk-entry-ok",
     "np-walk-entry-none-name",
     "np-walk-entry-none-head",
@@ -220,6 +230,73 @@ impl W {
     fn stores(&mut self, es: &[Cl]) -> u64 {
         let ids: Vec<_> = es.iter().map(|e| self.store(e)).collect();
         self.rows.exprs(&ids)
+    }
+
+    /// Derive `Concat(a, b, a ++ b)` and return `a ++ b`.
+    fn concat(&mut self, a: &[u64], b: &[u64]) -> u64 {
+        let (aid, bid) = (self.rows.exprs(a), self.rows.exprs(b));
+        let Some((&x, prefix)) = b.split_last() else {
+            self.once("concat-nil", &[("a", aid), ("b", bid)]);
+            return aid;
+        };
+        let q = self.concat(a, prefix);
+        let p = self.rows.exprs(prefix);
+        let out = self.rows.exprs(&[a, b].concat());
+        let fields = [
+            ("a", aid),
+            ("b", bid),
+            ("p", p),
+            ("out", out),
+            ("q", q),
+            ("x", x),
+        ];
+        self.once("concat-snoc", &fields);
+        out
+    }
+
+    /// Derive `Apps(f, xs, mkAppN f xs)` and return the application.
+    fn apps(&mut self, f: u64, xs: &[u64]) -> u64 {
+        let xsid = self.rows.exprs(xs);
+        let Some((&x, prefix)) = xs.split_last() else {
+            self.once("apps-nil", &[("f", f), ("xs", xsid)]);
+            return f;
+        };
+        let g = self.apps(f, prefix);
+        let p = self.rows.exprs(prefix);
+        let out = self.rows.app(g, x);
+        let fields = [
+            ("f", f),
+            ("xs", xsid),
+            ("p", p),
+            ("x", x),
+            ("g", g),
+            ("out", out),
+        ];
+        self.once("apps-snoc", &fields);
+        out
+    }
+
+    /// Derive `IndMember(c, [const t | t ∈ slots], bit)` and return the bit.
+    fn member(&mut self, c: u64, slots: &[u64]) -> u64 {
+        let block = self.names(slots);
+        let Some((&t, prefix)) = slots.split_last() else {
+            self.once("ind-member-nil", &[("block", block), ("c", c)]);
+            return 0;
+        };
+        let inner = self.member(c, prefix);
+        let bit = u64::from(t == c) | inner;
+        let (p, entry) = (self.names(prefix), self.name(t));
+        let fields = [
+            ("bit", bit),
+            ("block", block),
+            ("c", c),
+            ("entry", entry),
+            ("inner", inner),
+            ("p", p),
+            ("t", t),
+        ];
+        self.once("ind-member-snoc", &fields);
+        bit
     }
 
     /// `const(k, [])`.
@@ -747,4 +824,688 @@ fn reaches(w: &W, prefix: &str, count: usize) {
         .map(|row| row.rule.as_str())
         .collect();
     assert_eq!(rules.len(), count, "{prefix}: {rules:?}");
+}
+
+// `WalkAt`.
+
+/// The walk context of the controls: one member (slot 0), `nP = 1`, so `ctx.hiAt 0 = 2`. States
+/// `NpHdr` and `NpHdrA` (stream B) and returns the header fields of a row.
+fn hdr(w: &mut W) -> Vec<(&'static str, u64)> {
+    let (nil, lnil, zero) = (w.rows.exprs(&[]), w.rows.levels(&[]), w.rows.zero());
+    let names = w.names(&[0]);
+    let mut scalars = vec![0; 16];
+    scalars[2] = 1;
+    scalars[13] = zero;
+    let values = w.k(&scalars);
+    w.assume(Bus::NpHdr, &values);
+    let arrays = [
+        nil, nil, nil, nil, nil, lnil, lnil, lnil, zero, names, nil, nil,
+    ];
+    let values = w.k(&arrays);
+    w.assume(Bus::NpHdrA, &values);
+    let hdr = [
+        "hq",
+        "hnu",
+        "n_p",
+        "hlarge",
+        "hk",
+        "hnrecs",
+        "hnaux",
+        "hnslots",
+        "hncls",
+        "hnminors",
+        "hnrules",
+        "hntbls",
+        "hrecpre",
+        "hsort",
+        "hisprop",
+        "hrecursive",
+    ];
+    let hdra = [
+        "hparams", "hholes", "hth", "hphs", "hchs", "hidlv", "hshlv", "hreclv", "helim", "names",
+        "hrecs", "hmapps",
+    ];
+    hdr.into_iter()
+        .zip(scalars)
+        .chain(hdra.into_iter().zip(arrays))
+        .collect()
+}
+
+/// The walk parameters `h, n` and an empty `act` and `prog`.
+fn wp(w: &mut W, h: u64, n: u64) -> Vec<(&'static str, u64)> {
+    let nil = w.rows.exprs(&[]);
+    vec![
+        ("h", h),
+        ("n", n),
+        ("act", nil),
+        ("p_k", nil),
+        ("p_h", nil),
+        ("p_b", nil),
+    ]
+}
+
+/// `NpOcc(x, names, 1, hi, bit)` and `NpOccAny(xs, names, 1, hi, 0, 0)` by hand (stream A2).
+fn occ(w: &mut W, x: u64, hi: u64, bit: u64) {
+    let names = w.names(&[0]);
+    w.assume(Bus::NpOcc, &[x, names, 1, hi, bit]);
+}
+fn occ_none(w: &mut W, xs: u64, hi: u64) {
+    let names = w.names(&[0]);
+    w.assume(Bus::NpOccAny, &[xs, names, 1, hi, 0, 0]);
+}
+
+fn fields(parts: &[&[(&'static str, u64)]]) -> Vec<(&'static str, u64)> {
+    parts.concat()
+}
+
+#[test]
+fn walk_const() {
+    let m = Mutations::new();
+    let build = |n: u64| {
+        let mut w = W::new();
+        let e = w.store(&cl::sort0());
+        let values = w.k(&[1, 0, e, e]);
+        w.assume(Bus::NpNorm, &values);
+        occ(&mut w, e, 2, 0);
+        let row = fields(&[
+            &wp(&mut w, 0, n),
+            &hdr(&mut w),
+            &[
+                ("dep", 2),
+                ("kb", 0),
+                ("e", e),
+                ("w", e),
+                ("hn", 0),
+                ("bit_e", 0),
+                ("nf", e),
+            ],
+        ]);
+        w.row("np-walk-const", &row);
+        w
+    };
+    build(1).rows.accept(&m);
+    build(0).rows.reject(
+        &m,
+        "at fuel 0",
+        Expect::Bus(Bus::Range12),
+        "const at fuel 0",
+    );
+}
+
+#[test]
+fn walk_pi() {
+    let m = Mutations::new();
+    let build = |m_fuel: u64| {
+        let mut w = W::new();
+        let a = w.store(&cl::sort0());
+        let body = cl::app(cl::cnst(0, vec![]), cl::bvar(0));
+        let fv_cl = cl::fvar(2, cl::sort0());
+        let b = w.store(&body);
+        let e = w.rows.pi(a, b);
+        let fv = w.store(&fv_cl);
+        let b2 = w.store(&cl::instantiate1(&body, &fv_cl, 0));
+        let values = w.k(&[1, 0, 0, e, e]);
+        w.assume(Bus::NpHN, &values);
+        occ(&mut w, e, 2, 1);
+        occ(&mut w, a, 2, 0);
+        w.assume(Bus::NpInst1, &[b, fv, 0, b2]);
+        let nil = w.rows.exprs(&[]);
+        let values = w.k(&[0, m_fuel, nil, nil, nil, nil, 3, 1, b2, 1, b2]);
+        w.assume(Bus::NpWalkField, &values);
+        let abs = w.store(&body);
+        w.assume(Bus::NpAbs1, &[b2, 2, 0, abs]);
+        let nf = w.rows.pi(a, abs);
+        let row = fields(&[
+            &wp(&mut w, 1, 1),
+            &hdr(&mut w),
+            &[
+                ("dep", 2),
+                ("kb", 0),
+                ("e", e),
+                ("a", a),
+                ("b", b),
+                ("hh", 0),
+                ("fv", fv),
+            ],
+            &[
+                ("b_prime", b2),
+                ("h_prime", 0),
+                ("m", m_fuel),
+                ("code", 1),
+                ("nb", b2),
+            ],
+            &[("abs", abs), ("nf", nf)],
+        ]);
+        w.row("np-walk-pi", &row);
+        w
+    };
+    build(0).rows.accept(&m);
+    build(1).rows.reject(
+        &m,
+        "does not lower the fuel",
+        Expect::Bus(Bus::Range12),
+        "pi at the same fuel",
+    );
+}
+
+#[test]
+fn walk_hole() {
+    let m = Mutations::new();
+    let build = |i: u64| {
+        let mut w = W::new();
+        let ty = w.store(&cl::sort0());
+        let x = w.store(&cl::sort0());
+        let f = w.rows.fvar(i, ty);
+        let e = w.rows.app(f, x);
+        let values = w.k(&[1, 0, 0, e, e]);
+        w.assume(Bus::NpHN, &values);
+        occ(&mut w, e, 2, 1);
+        let (head, args) = w.spine(e);
+        let values = w.k(&[i - 1, 0, 1, 0, ty, ty]);
+        w.assume(Bus::NpMem, &values);
+        occ_none(&mut w, args, 2);
+        let row = fields(&[
+            &wp(&mut w, 0, 1),
+            &hdr(&mut w),
+            &[
+                ("dep", 2),
+                ("kb", 0),
+                ("e", e),
+                ("w", e),
+                ("hh", 0),
+                ("head", head),
+            ],
+            &[
+                ("args", args),
+                ("i", i),
+                ("ty", ty),
+                ("mem_slot", 0),
+                ("mem_n_idx", 1),
+            ],
+            &[("mem_n_ctors", 0), ("mem_ty", ty), ("mem_ty_r", ty)],
+        ]);
+        w.row("np-walk-hole", &row);
+        w
+    };
+    build(1).rows.accept(&m);
+    build(2).rows.reject(
+        &m,
+        "is no member hole",
+        Expect::Bus(Bus::Range12),
+        "hole above the members",
+    );
+}
+
+#[test]
+fn walk_frame_hole() {
+    let m = Mutations::new();
+    let build = |arity: usize| {
+        let mut w = W::new();
+        let hty_cl = cl::pi(cl::sort0(), cl::sort0());
+        let hty = w.store(&hty_cl);
+        let x = w.store(&cl::sort0());
+        let f = w.rows.fvar(2, hty);
+        let e = (0..arity).fold(f, |g, _| w.rows.app(g, x));
+        let values = w.k(&[1, 0, 0, e, e]);
+        w.assume(Bus::NpHN, &values);
+        occ(&mut w, e, 3, 1);
+        let (head, args) = w.spine(e);
+        let hv = f;
+        w.get(&[hv], 0);
+        let (doms, res) = cl::pi_binders(&hty_cl);
+        let (pds, pres) = (w.stores(&doms), w.store(&res));
+        w.assume(Bus::NpPiAll, &[hty, 1, pds, pres]);
+        occ_none(&mut w, args, 3);
+        let key = w.store(&cl::cnst(1, vec![]));
+        let (pk, ph, pb) = (
+            w.rows.exprs(&[key]),
+            w.rows.exprs(&[hv]),
+            w.rows.exprs(&[x]),
+        );
+        let mut p = wp(&mut w, 0, 1);
+        p[3].1 = pk;
+        p[4].1 = ph;
+        p[5].1 = pb;
+        let row = fields(&[
+            &p,
+            &hdr(&mut w),
+            &[
+                ("dep", 2),
+                ("kb", 0),
+                ("e", e),
+                ("w", e),
+                ("hh", 0),
+                ("head", head),
+            ],
+            &[
+                ("args", args),
+                ("i", 2),
+                ("ty", hty),
+                ("hv", hv),
+                ("hidx", 2),
+                ("hty", hty),
+            ],
+            &[("pn", 1), ("pds", pds), ("pres", pres)],
+        ]);
+        w.row("np-walk-frame-hole", &row);
+        w
+    };
+    build(1).rows.accept(&m);
+    build(2).rows.reject(
+        &m,
+        "has the wrong arity",
+        Expect::Air(air_of(&m, "np-walk-frame-hole")),
+        "frame hole with an extra argument",
+    );
+}
+
+/// The rows of `WalkAt.cont` at the container slot 1 over `C d`, `nPc = 1`, no index; `lit`
+/// picks the literal head (`0`) or the identity `let` (`1`), `st` the stack.
+fn cont(lit: u64, st: u64) -> W {
+    let mut w = W::new();
+    let (cc, ty) = (1, w.store(&cl::sort0()));
+    let d = ty;
+    let us = w.rows.levels(&[]);
+    let head = w.rows.cnst(cc, us);
+    let app = w.rows.app(head, d);
+    let bz = w.rows.bvar(0);
+    let e = if lit == 1 {
+        w.rows.let_(ty, app, bz)
+    } else {
+        app
+    };
+    let values = w.k(&[1, 0, 0, e, app]);
+    w.assume(Bus::NpHN, &values);
+    occ(&mut w, app, 2, 1);
+    let (hd, xargs) = w.spine(app);
+    assert_eq!(hd, head);
+    w.member(cc, &[0]);
+    let (args, ds, idx, cs) = (xargs, w.rows.exprs(&[d]), w.rows.exprs(&[]), w.names(&[2]));
+    let values = w.k(&[cc, 1, cs]);
+    w.assume(Bus::NpContainerRes, &values);
+    w.assume(Bus::NpDropL, &[args, 1, idx]);
+    occ_none(&mut w, idx, 2);
+    w.assume(Bus::NpTake, &[args, 1, ds]);
+    w.assume(Bus::NpWscA, &[ds, 2, 0]);
+    let nil = w.rows.exprs(&[]);
+    let values = w.k(&[nil, 2, 0]);
+    w.assume(Bus::NpProgScoped, &values);
+    let values = w.k(&[2, cc, us, ds, 0, ty]);
+    w.assume(Bus::NpInstLit, &values);
+    let keyt = w.apps(head, &[d]);
+    let values = w.k(&[nil, keyt, 0]);
+    w.assume(Bus::NpNotIn, &values);
+    let g0 = w.name(cc);
+    let (g_n, g_t) = (w.rows.exprs(&[g0]), w.rows.exprs(&[ty]));
+    w.get(&[g0], 0);
+    let values = w.k(&[0, 0, nil, nil, nil, nil, us, ds, g_n, g_t]);
+    w.assume(Bus::NpWalkFrame, &values);
+    let row = fields(&[
+        &wp(&mut w, 1, 1),
+        &hdr(&mut w),
+        &[
+            ("dep", 2),
+            ("kb", 1),
+            ("e", e),
+            ("w", app),
+            ("hh", 0),
+            ("lit", lit),
+            ("lty", ty),
+        ],
+        &[
+            ("v", app),
+            ("bz", bz),
+            ("x", app),
+            ("hd", hd),
+            ("xargs", xargs),
+            ("c", cc),
+        ],
+        &[
+            ("us", us),
+            ("head", head),
+            ("args", args),
+            ("n_pc", 1),
+            ("cs", cs),
+            ("n_i", 0),
+        ],
+        &[
+            ("ds", ds),
+            ("idx", idx),
+            ("cty", ty),
+            ("keyt", keyt),
+            ("g_n", g_n),
+            ("g_t", g_t),
+        ],
+        &[
+            ("g0", g0),
+            ("st", st),
+            ("nil", nil),
+            ("h_prime", 0),
+            ("m", 0),
+        ],
+    ]);
+    w.row("np-walk-cont", &row);
+    w
+}
+
+#[test]
+fn walk_cont() {
+    let m = Mutations::new();
+    cont(0, 1).rows.accept(&m);
+    cont(1, 1).rows.accept(&m);
+    cont(0, 0).rows.reject(
+        &m,
+        "keeps a stack it does not need",
+        Expect::Bus(Bus::Range12),
+        "cont keeping the stack",
+    );
+}
+
+#[test]
+fn walk_frame() {
+    let m = Mutations::new();
+    let build = |m_fuel: u64| {
+        let mut w = W::new();
+        let (cc, ty) = (1, w.store(&cl::sort0()));
+        let us = w.rows.levels(&[]);
+        let (nil, ds) = (w.rows.exprs(&[]), w.rows.exprs(&[ty]));
+        let g0 = w.name(cc);
+        let (g_n, g_t) = (w.rows.exprs(&[g0]), w.rows.exprs(&[ty]));
+        w.get(&[g0], 0);
+        w.member(cc, &[0]);
+        let (cs0, cs) = (w.names(&[2]), w.names(&[2]));
+        let values = w.k(&[cc, 1, cs0]);
+        w.assume(Bus::NpContainerRes, &values);
+        let values = w.k(&[2, us, ds, g_n, g_t, 0]);
+        w.assume(Bus::NpGrpCheck, &values);
+        let all = g_n;
+        let values = w.k(&[0, cc, 0, ty, 1, 0, all, cs]);
+        w.assume(Bus::NpViewInd, &values);
+        let values = w.k(&[cc, all, 1, nil]);
+        w.assume(Bus::NpFrameMates, &values);
+        let single = w.concat(&[g0], &[]);
+        let values = w.k(&[1, g_n, 0, cs]);
+        w.assume(Bus::NpGroupCtors, &values);
+        let key = w.apps(g0, &[ty]);
+        let hole = w.rows.fvar(2, ty);
+        let base = w.rows.bvar(2);
+        let (keys, holes, bases) = (
+            w.rows.exprs(&[key]),
+            w.rows.exprs(&[hole]),
+            w.rows.exprs(&[base]),
+        );
+        let values = w.k(&[2, us, ds, g_n, g_t, 1, keys, holes, bases]);
+        w.assume(Bus::NpGrpNews, &values);
+        let act2 = w.concat(&[key], &[]);
+        let k2 = w.concat(&[], &[key]);
+        let h2 = w.concat(&[], &[hole]);
+        let b2 = w.concat(&[], &[base]);
+        let values = w.k(&[0, m_fuel, act2, k2, h2, b2, 3, us, ds, g_n, holes, cs, 0]);
+        w.assume(Bus::NpWalkCtors, &values);
+        let row = fields(&[
+            &wp(&mut w, 1, 1),
+            &hdr(&mut w),
+            &[
+                ("us", us),
+                ("ds", ds),
+                ("g_n", g_n),
+                ("g_t", g_t),
+                ("g0", g0),
+                ("hc", cc),
+            ],
+            &[
+                ("v_arity", 0),
+                ("v_ty", ty),
+                ("v_nparams", 1),
+                ("v_n_idx", 0),
+                ("all", all),
+            ],
+            &[
+                ("v_ctors", cs),
+                ("cs0", cs0),
+                ("nil", nil),
+                ("single", single),
+                ("mates", nil),
+            ],
+            &[
+                ("cs", cs),
+                ("keys", keys),
+                ("holes", holes),
+                ("bases", bases),
+            ],
+            &[
+                ("act_prime", act2),
+                ("p_k_prime", k2),
+                ("p_h_prime", h2),
+                ("p_b_prime", b2),
+            ],
+            &[("h_prime", 0), ("m", m_fuel)],
+        ]);
+        w.row("np-walk-frame", &row);
+        w
+    };
+    build(1).rows.accept(&m);
+    build(2).rows.reject(
+        &m,
+        "exceeds the fuel",
+        Expect::Bus(Bus::Range12),
+        "frame above its fuel",
+    );
+}
+
+#[test]
+fn walk_ctors_nil() {
+    let m = Mutations::new();
+    let build = |left: &[u64]| {
+        let mut w = W::new();
+        let (us, nil) = (w.rows.levels(&[]), w.rows.exprs(&[]));
+        let cs = w.names(left);
+        let row = fields(&[
+            &wp(&mut w, 0, 0),
+            &[
+                ("hi", 2),
+                ("us", us),
+                ("ds", nil),
+                ("cnames", nil),
+                ("holes", nil),
+            ],
+            &[("cs", cs), ("from", 0)],
+        ]);
+        w.row("np-walk-ctors-nil", &row);
+        w
+    };
+    build(&[]).rows.accept(&m);
+    build(&[2]).rows.reject(
+        &m,
+        "has a constructor left",
+        Expect::Air(air_of(&m, "np-walk-ctors-nil")),
+        "ctors-nil with a constructor",
+    );
+}
+
+#[test]
+fn walk_ctors_cons() {
+    let m = Mutations::new();
+    let build = |result_head: Cl| {
+        let mut w = W::new();
+        let k = 2;
+        let (us, nil) = (w.rows.levels(&[]), w.rows.exprs(&[]));
+        let ty = w.store(&cl::sort0());
+        let x = w.name(k);
+        let cs = w.rows.exprs(&[x]);
+        w.get(&[x], 0);
+        let values = w.k(&[k, 0, ty, 0, 1]);
+        w.assume(Bus::NpFCtor, &values);
+        w.assume(Bus::NpLInst, &[ty, us, ty]);
+        let crest = w.store(&cl::pi(cl::sort0(), cl::sort0()));
+        let values = w.k(&[nil, us, nil, nil, ty, crest]);
+        w.assume(Bus::NpCrest, &values);
+        let sv = w.rows.zero();
+        let ssv = w.rows.sort(sv);
+        let values = w.k(&[1, 0, 2, crest, ssv]);
+        w.assume(Bus::NpInfer, &values);
+        let cur = w.store(&cl::app(result_head, cl::sort0()));
+        let (ks, nds) = (w.rows.exprs(&[]), w.rows.exprs(&[]));
+        let values = w.k(&[nil, nil, nil, 2, us, nil, k, nds, cur, nil, cur]);
+        w.assume(Bus::NpCtorNf, &values);
+        let values = w.k(&[k, us, nil, cur]);
+        w.assume(Bus::NpRow, &values);
+        let values = w.k(&[0, 0, nil, nil, nil, nil, 2, 1, 0, crest, ks, nds, cur]);
+        w.assume(Bus::NpWalkTele, &values);
+        let values = w.k(&[2, ks, nds, cur, 0]);
+        w.assume(Bus::NpU4, &values);
+        let (rhead, rargs) = w.spine(cur);
+        occ_none(&mut w, rargs, 2);
+        let values = w.k(&[0, 0, nil, nil, nil, nil, 2, us, nil, nil, nil, cs, 1]);
+        w.assume(Bus::NpWalkCtors, &values);
+        let row = fields(&[
+            &wp(&mut w, 1, 0),
+            &hdr(&mut w),
+            &[
+                ("hi", 2),
+                ("us", us),
+                ("ds", nil),
+                ("cnames", nil),
+                ("holes", nil),
+                ("cs", cs),
+            ],
+            &[
+                ("from", 0),
+                ("x", x),
+                ("k", k),
+                ("f_arity", 0),
+                ("f_ty", ty),
+                ("f_np", 0),
+            ],
+            &[
+                ("nf", 1),
+                ("ti", ty),
+                ("crest", crest),
+                ("hinf", 0),
+                ("sv", sv),
+                ("ssv", ssv),
+            ],
+            &[
+                ("rds", nil),
+                ("rty", cur),
+                ("ks", ks),
+                ("nds", nds),
+                ("cur", cur),
+            ],
+            &[
+                ("rhead", rhead),
+                ("rargs", rargs),
+                ("h1", 0),
+                ("m1", 0),
+                ("h2", 0),
+                ("m2", 0),
+            ],
+        ]);
+        w.row("np-walk-ctors-cons", &row);
+        w
+    };
+    build(cl::fvar(1, cl::sort0())).rows.accept(&m);
+    build(cl::cnst(0, vec![])).rows.reject(
+        &m,
+        "not headed by a variable",
+        Expect::Air(air_of(&m, "np-walk-ctors-cons")),
+        "ctors-cons with a constant result head",
+    );
+}
+
+#[test]
+fn walk_tele_nil() {
+    let m = Mutations::new();
+    let build = |n_f: u64| {
+        let mut w = W::new();
+        let (nil, cur) = (w.rows.exprs(&[]), w.store(&cl::sort0()));
+        let row = fields(&[
+            &wp(&mut w, 0, 0),
+            &[
+                ("base", 2),
+                ("n_f", n_f),
+                ("j", 0),
+                ("cur", cur),
+                ("ks", nil),
+                ("nds", nil),
+            ],
+        ]);
+        w.row("np-walk-tele-nil", &row);
+        w
+    };
+    build(0).rows.accept(&m);
+    build(1).rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air_of(&m, "np-walk-tele-nil")),
+        "tele-nil with a field",
+    );
+}
+
+#[test]
+fn walk_tele_cons() {
+    let m = Mutations::new();
+    let build = |h1: u64| {
+        let mut w = W::new();
+        let nil = w.rows.exprs(&[]);
+        let a = w.store(&cl::sort0());
+        let body = cl::bvar(0);
+        let b = w.store(&body);
+        let cur = w.rows.pi(a, b);
+        let values = w.k(&[h1, 0, nil, nil, nil, nil, 2, 0, a, 0, a]);
+        w.assume(Bus::NpWalkField, &values);
+        let fv_cl = cl::fvar(2, cl::sort0());
+        let fv = w.store(&fv_cl);
+        let b2 = w.store(&cl::instantiate1(&body, &fv_cl, 0));
+        w.assume(Bus::NpInst1, &[b, fv, 0, b2]);
+        let values = w.k(&[0, 0, nil, nil, nil, nil, 2, 0, 1, b2, nil, nil, b2]);
+        w.assume(Bus::NpWalkTele, &values);
+        let kc = w.rows.bvar(0);
+        let (sk, sn) = (w.rows.exprs(&[kc]), w.rows.exprs(&[a]));
+        let ks = w.concat(&[kc], &[]);
+        let nds = w.concat(&[a], &[]);
+        let row = fields(&[
+            &wp(&mut w, 1, 0),
+            &[
+                ("base", 2),
+                ("n_rest", 0),
+                ("j", 0),
+                ("cur", cur),
+                ("a", a),
+                ("b", b),
+            ],
+            &[
+                ("code", 0),
+                ("nd", a),
+                ("h1", h1),
+                ("m1", 0),
+                ("fv", fv),
+                ("b_prime", b2),
+            ],
+            &[
+                ("h3", 0),
+                ("m3", 0),
+                ("ks_rest", nil),
+                ("nds_rest", nil),
+                ("res", b2),
+            ],
+            &[
+                ("kc", kc),
+                ("nil", nil),
+                ("sk", sk),
+                ("sn", sn),
+                ("ks", ks),
+                ("nds", nds),
+            ],
+        ]);
+        w.row("np-walk-tele-cons", &row);
+        w
+    };
+    build(0).rows.accept(&m);
+    build(1).rows.reject(
+        &m,
+        "height not below",
+        Expect::Bus(Bus::Range12),
+        "tele-cons premise at the same height",
+    );
 }
