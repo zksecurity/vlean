@@ -551,6 +551,95 @@
       "ranked": false,
       "conclusion": "NpCRead(block,first)",
       "premises": []
+    },
+    {
+      "rule": "np-classes-memscan-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "t": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMemScan(block,first,t,0)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-classes-memscan-hit",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "t": "natural",
+        "c": "natural",
+        "hits": "natural",
+        "ind": "slot",
+        "lvls": "level_array",
+        "ds": "expression_array",
+        "n_pc": "natural",
+        "n_idx": "natural",
+        "n_ctors": "natural",
+        "former_ty": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpMemScan(block,first,t,c+1)=hits+1",
+      "premises": []
+    },
+    {
+      "rule": "np-classes-memscan-miss",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "t": "natural",
+        "c": "natural",
+        "hits": "natural",
+        "member": "natural",
+        "ind": "slot",
+        "lvls": "level_array",
+        "ds": "expression_array",
+        "n_pc": "natural",
+        "n_idx": "natural",
+        "n_ctors": "natural",
+        "former_ty": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpMemScan(block,first,t,c+1)=hits",
+      "premises": []
+    },
+    {
+      "rule": "np-classes-memscanall-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMemScanAll(block,first,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-classes-memscanall-step",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "hdr_q": "natural",
+        "hdr_nu": "natural",
+        "hdr_n_p": "natural",
+        "hdr_large": "natural",
+        "hdr_k": "natural",
+        "hdr_n_recs": "natural",
+        "hdr_n_aux": "natural",
+        "hdr_n_slots": "natural",
+        "hdr_n_cls": "natural",
+        "hdr_n_minors": "natural",
+        "hdr_n_rules_tot": "natural",
+        "hdr_n_tbls": "natural",
+        "hdr_rec_prefix": "natural",
+        "hdr_sort": "level",
+        "hdr_is_prop": "natural",
+        "hdr_recursive": "natural",
+        "t": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMemScanAll(block,first,t+1)",
+      "premises": []
     }
   ]
 }

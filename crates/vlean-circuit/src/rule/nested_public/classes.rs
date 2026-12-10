@@ -29,6 +29,10 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         }
         "np-classes-crrecall-nil" | "np-classes-crrecall-step" => crrecall(r, rule),
         "np-classes-cread" => cread(r),
+        "np-classes-memscan-nil" | "np-classes-memscan-hit" | "np-classes-memscan-miss" => {
+            memscan(r, rule)
+        }
+        "np-classes-memscanall-nil" | "np-classes-memscanall-step" => memscanall(r, rule),
         _ => unreachable!("{rule} has no classes implementation"),
     }
 }
@@ -105,6 +109,7 @@ pub(super) const HDR: [&str; 16] = [
 pub(super) const N_P: usize = 2;
 pub(super) const N_RECS: usize = 5;
 pub(super) const N_SLOTS: usize = 7;
+pub(super) const N_CLS: usize = 8;
 pub(super) const REC_PREFIX: usize = 12;
 
 /// The scalar header `NpHdr(K, …)` of the row's block, read from the row's header fields.
@@ -501,4 +506,56 @@ fn cread(r: &mut Rule<'_>) {
     ));
     r.need_fact(np_crrec_all(&k, h[N_RECS].clone()));
     r.give_fact(np_cread(&k));
+}
+
+/// The class table entry `NpCls(K, c, …)` read from the row's class fields (`ind`, `lvls`,
+/// `ds`, `n_pc`, `n_idx`, `n_ctors`, `former_ty`) with `member` given.
+fn cls_entry(r: &mut Rule<'_>, cls: E, member: E) -> [E; 7] {
+    let k = key(r);
+    let f = ["ind", "lvls", "ds", "n_pc", "n_idx", "n_ctors", "former_ty"].map(|name| r.n(name));
+    let [ind, lvls, ds, n_pc, n_idx, n_ctors, former_ty] = f.clone();
+    r.need_fact(np_cls(
+        &k, cls, ind, lvls, ds, n_pc, n_idx, member, n_ctors, former_ty,
+    ));
+    f
+}
+
+/// C24 memberClasses (`NestedPublicRelaxedCertificate.lean:235–236`): `(w.classes.filter
+/// (·.member == some t)).length`, counted over the classes below `c` (`member` is `t + 1`).
+fn memscan(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let t = r.n("t");
+    if rule == "np-classes-memscan-nil" {
+        r.give_fact(np_mem_scan(&k, t, c(0), c(0)));
+        return;
+    }
+    let [cls, hits] = ["c", "hits"].map(|name| r.n(name));
+    r.need_fact(np_mem_scan(&k, t.clone(), cls.clone(), hits.clone()));
+    let next = if rule == "np-classes-memscan-hit" {
+        // `·.member == some t`: kept.
+        cls_entry(r, cls.clone(), t.clone() + c(1));
+        hits + c(1)
+    } else {
+        // Dropped: `member` is `none` (0) or another member.
+        let member = r.n("member");
+        cls_entry(r, cls.clone(), member.clone());
+        differ(r, member, t.clone() + c(1));
+        hits
+    };
+    r.give_fact(np_mem_scan(&k, t, cls + c(1), next));
+}
+
+/// C24 memberClasses: `(List.range k).all (fun t => … .length == 1)`, over the members below
+/// `t`.
+fn memscanall(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    if rule == "np-classes-memscanall-nil" {
+        r.give_fact(np_mem_scan_all(&k, c(0)));
+        return;
+    }
+    let t = r.n("t");
+    let n_cls = hdr(r)[N_CLS].clone();
+    r.need_fact(np_mem_scan_all(&k, t.clone()));
+    r.need_fact(np_mem_scan(&k, t.clone(), n_cls, c(1)));
+    r.give_fact(np_mem_scan_all(&k, t + c(1)));
 }

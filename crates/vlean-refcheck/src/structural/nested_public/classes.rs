@@ -54,6 +54,15 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-classes-crrecall-nil" => NpFact::NpCRRecAll(n("block"), n("first"), 0),
         "np-classes-crrecall-step" => NpFact::NpCRRecAll(n("block"), n("first"), n("r") + 1),
         "np-classes-cread" => NpFact::NpCRead(n("block"), n("first")),
+        "np-classes-memscan-nil" => NpFact::NpMemScan(n("block"), n("first"), n("t"), 0, 0),
+        "np-classes-memscan-hit" => {
+            NpFact::NpMemScan(n("block"), n("first"), n("t"), n("c") + 1, n("hits") + 1)
+        }
+        "np-classes-memscan-miss" => {
+            NpFact::NpMemScan(n("block"), n("first"), n("t"), n("c") + 1, n("hits"))
+        }
+        "np-classes-memscanall-nil" => NpFact::NpMemScanAll(n("block"), n("first"), 0),
+        "np-classes-memscanall-step" => NpFact::NpMemScanAll(n("block"), n("first"), n("t") + 1),
         _ => return None,
     })
 }
@@ -91,6 +100,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "np-classes-crminor" => crminor(s, row, stores),
         _ if rule.starts_with("np-classes-npc-") => npc(s, row, stores),
         _ if rule.starts_with("np-classes-crslots-") => crslots(s, row, stores),
+        _ if rule.starts_with("np-classes-memscan") => memscan(s, row),
         "np-classes-crrecall-nil" | "np-classes-crrecall-step" | "np-classes-cread" => {
             cread(s, row, stores)
         }
@@ -102,6 +112,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
 pub(crate) const N_P: usize = 2;
 pub(crate) const N_RECS: usize = 5;
 pub(crate) const N_SLOTS: usize = 7;
+pub(crate) const N_CLS: usize = 8;
 pub(crate) const REC_PREFIX: usize = 12;
 
 /// The header fields of a row (`hdr_*`), in `NpHdr` order, read as the premise `NpHdr(K, …)`.
@@ -459,6 +470,54 @@ fn cread(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> 
                 0,
             ))?;
             s.np(NpFact::NpCRRecAll(block, first, h[N_RECS]))
+        }
+    }
+}
+
+/// The class table entry `NpCls(K, c, …)` of a row's class fields, with `member` given.
+pub(crate) fn cls_entry(s: &Structural, row: &RuleInstance, cls: u64, member: u64) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    s.np(NpFact::NpCls(
+        n("block"),
+        n("first"),
+        cls,
+        n("ind"),
+        n("lvls"),
+        n("ds"),
+        n("n_pc"),
+        n("n_idx"),
+        member,
+        n("n_ctors"),
+        n("former_ty"),
+    ))
+}
+
+/// C24 memberClasses (`NestedPublicRelaxedCertificate.lean:235–236`): the member count per
+/// member and over the members.
+fn memscan(s: &Structural, row: &RuleInstance) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (block, first) = (n("block"), n("first"));
+    if row.rule.ends_with("-nil") {
+        return Ok(());
+    }
+    let t = n("t");
+    match row.rule.as_str() {
+        "np-classes-memscan-hit" | "np-classes-memscan-miss" => {
+            let (cls, hits) = (n("c"), n("hits"));
+            s.np(NpFact::NpMemScan(block, first, t, cls, hits))?;
+            if row.rule == "np-classes-memscan-hit" {
+                return cls_entry(s, row, cls, t + 1);
+            }
+            require(
+                n("member") != t + 1,
+                "np-classes-memscan-miss at the member",
+            )?;
+            cls_entry(s, row, cls, n("member"))
+        }
+        _ => {
+            let h = hdr(s, row)?;
+            s.np(NpFact::NpMemScanAll(block, first, t))?;
+            s.np(NpFact::NpMemScan(block, first, t, h[N_CLS], 1))
         }
     }
 }

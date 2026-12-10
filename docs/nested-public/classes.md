@@ -27,3 +27,8 @@ that the two agree.
 | `np-classes-crrecall-nil` | EA: `block`; N: `first` | `NpCRRecAll(block,first,0)` | — |
 | `np-classes-crrecall-step` | EA: `block`; N: `first, r` | `NpCRRecAll(block,first,r+1)` | — |
 | `np-classes-cread` | E: `body, gty, ty`; L: `hdr_sort`; EA: `block, fvs, nil`; C: `rslot`; N: `cls, first, hdr_is_prop, hdr_k, hdr_large, hdr_n_aux, hdr_n_cls, hdr_n_minors, hdr_n_p, hdr_n_recs, hdr_n_rules_tot, hdr_n_slots, hdr_n_tbls, hdr_nu, hdr_q, hdr_rec_prefix, hdr_recursive, n_rules, r_n_idx, tgt` | `NpCRead(block,first)` | — |
+| `np-classes-memscan-nil` | EA: `block`; N: `first, t` | `NpMemScan(block,first,t,0)=0` | — |
+| `np-classes-memscan-hit` | E: `former_ty`; EA: `block, ds`; LA: `lvls`; C: `ind`; N: `c, first, hits, n_ctors, n_idx, n_pc, t` | `NpMemScan(block,first,t,c+1)=hits+1` | — |
+| `np-classes-memscan-miss` | E: `former_ty`; EA: `block, ds`; LA: `lvls`; C: `ind`; N: `c, first, hits, member, n_ctors, n_idx, n_pc, t` | `NpMemScan(block,first,t,c+1)=hits` | — |
+| `np-classes-memscanall-nil` | EA: `block`; N: `first` | `NpMemScanAll(block,first,0)` | — |
+| `np-classes-memscanall-step` | L: `hdr_sort`; EA: `block`; N: `first, hdr_is_prop, hdr_k, hdr_large, hdr_n_aux, hdr_n_cls, hdr_n_minors, hdr_n_p, hdr_n_recs, hdr_n_rules_tot, hdr_n_slots, hdr_n_tbls, hdr_nu, hdr_q, hdr_rec_prefix, hdr_recursive, t` | `NpMemScanAll(block,first,t+1)` | — |

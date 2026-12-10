@@ -34,6 +34,11 @@ pub(super) const COVERED: &[&str] = &[
     "np-classes-crrecall-nil",
     "np-classes-crrecall-step",
     "np-classes-cread",
+    "np-classes-memscan-nil",
+    "np-classes-memscan-hit",
+    "np-classes-memscan-miss",
+    "np-classes-memscanall-nil",
+    "np-classes-memscanall-step",
 ];
 
 /// A pseudo-random number below `n` (a linear congruential generator).
@@ -1799,4 +1804,229 @@ fn cread_agrees_with_conleche() {
         assert_eq!(read, expected.slots, "{}", fix.name);
     }
     rows.accept(&m);
+}
+
+// C24: one class per member.
+
+/// The class fields of class table entries in tests: `ind`, empty arrays, no parameters,
+/// indices or constructors, `Sort 0` as the former's type.
+pub(super) fn cls_fields(rows: &mut Rows, ind: u64) -> Vec<(&'static str, u64)> {
+    let (lnil, enil, ty) = (rows.levels(&[]), rows.exprs(&[]), rows.sort_zero());
+    vec![
+        ("ind", ind),
+        ("lvls", lnil),
+        ("ds", enil),
+        ("n_pc", 0),
+        ("n_idx", 0),
+        ("n_ctors", 0),
+        ("former_ty", ty),
+    ]
+}
+
+/// State the class table `NpCls(K, c, …)` by hand: class `c` has the member code `codes[c]`
+/// (0 none, `t + 1` member `t`).
+pub(super) fn assume_classes(rows: &mut Rows, blk: &Blk, ind: u64, codes: &[u64]) {
+    let f = cls_fields(rows, ind);
+    for (c, &code) in codes.iter().enumerate() {
+        let v = |name: &str| f.iter().find(|(k, _)| *k == name).unwrap().1;
+        let values = [
+            c as u64,
+            v("ind"),
+            v("lvls"),
+            v("ds"),
+            v("n_pc"),
+            v("n_idx"),
+            code,
+            v("n_ctors"),
+            v("former_ty"),
+        ];
+        blk.assume(rows, Bus::NpCls, &values);
+    }
+}
+
+/// Add the rows deriving `NpMemScan(K, t, |codes|)` over the class table `codes`; return the
+/// count.
+pub(super) fn memscan(rows: &mut Rows, blk: &Blk, ind: u64, codes: &[u64], t: u64) -> u64 {
+    let mut fields = blk.key();
+    fields.push(("t", t));
+    rows.row("np-classes-memscan-nil", &fields);
+    let mut hits = 0;
+    for (c, &code) in codes.iter().enumerate() {
+        let mut fields = blk.key();
+        fields.extend([("t", t), ("c", c as u64), ("hits", hits)]);
+        fields.extend(cls_fields(rows, ind));
+        if code == t + 1 {
+            rows.row("np-classes-memscan-hit", &fields);
+            hits += 1;
+        } else {
+            fields.push(("member", code));
+            rows.row("np-classes-memscan-miss", &fields);
+        }
+    }
+    hits
+}
+
+/// Add the rows deriving `NpMemScanAll(K, k)` (`blk`'s header has `nCls = |codes|`), each
+/// member's count derived.
+pub(super) fn memscanall(rows: &mut Rows, blk: &Blk, ind: u64, codes: &[u64]) {
+    rows.row("np-classes-memscanall-nil", &blk.key());
+    for t in 0..blk.hdr[4] {
+        memscan(rows, blk, ind, codes, t);
+        let mut fields = blk.with_hdr(rows);
+        fields.push(("t", t));
+        rows.row("np-classes-memscanall-step", &fields);
+    }
+}
+
+/// A block of `k` members (named `ind`) with the class table `codes`, stated by hand.
+fn scan_block(rows: &mut Rows, ind: u64, k: usize, codes: &[u64], first: u64) -> Blk {
+    let mut blk = Blk::new(rows, &vec![ind; k], 0);
+    blk.first = first;
+    blk.hdr[8] = codes.len() as u64;
+    assume_classes(rows, &blk, ind, codes);
+    blk
+}
+
+#[test]
+fn memscan_nil() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = scan_block(&mut rows, slots[0], 2, &[1, 0, 2], 1);
+    assert_eq!(memscan(&mut rows, &blk, slots[0], &[1, 0, 2], 1), 1);
+    rows.accept(&m);
+    // Rejected: the count starts nowhere.
+    rows.remove("np-classes-memscan-nil", 0);
+    rows.reject(
+        &m,
+        &format!("{MISSING}NpMemScan"),
+        Expect::Bus(Bus::NpMemScan),
+        "no start",
+    );
+}
+
+#[test]
+fn memscan_hit() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = scan_block(&mut rows, slots[0], 2, &[1, 0, 2], 1);
+    memscan(&mut rows, &blk, slots[0], &[1, 0, 2], 0);
+    rows.accept(&m);
+    // Rejected: class 1 (no member) counted for member 0.
+    let (mut rows, slots) = with_nat();
+    let blk = scan_block(&mut rows, slots[0], 2, &[1, 0, 2], 1);
+    memscan(&mut rows, &blk, slots[0], &[1, 1, 2], 0);
+    rows.reject(
+        &m,
+        &format!("{MISSING}NpCls"),
+        Expect::Bus(Bus::NpCls),
+        "none counted",
+    );
+}
+
+#[test]
+fn memscan_miss() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = scan_block(&mut rows, slots[0], 2, &[1, 0, 2], 1);
+    memscan(&mut rows, &blk, slots[0], &[1, 0, 2], 1);
+    rows.accept(&m);
+    // Rejected: member 1's class skipped.
+    let (mut rows, slots) = with_nat();
+    let blk = scan_block(&mut rows, slots[0], 2, &[1, 0, 2], 1);
+    memscan(&mut rows, &blk, slots[0], &[1, 0, 2], 1);
+    let hit = rows.remove("np-classes-memscan-hit", 0);
+    let mut fields: Vec<(&str, u64)> = hit
+        .fields
+        .iter()
+        .map(|(k, v)| {
+            let vlean_cert::Field::Integer(v) = v else {
+                unreachable!()
+            };
+            (k.clone().leak() as &str, *v)
+        })
+        .collect();
+    fields.push(("member", 2));
+    rows.row("np-classes-memscan-miss", &fields);
+    rows.reject(
+        &m,
+        "at the member",
+        Expect::Air(air_of(&m, "np-classes-memscan-miss")),
+        "member skipped",
+    );
+}
+
+#[test]
+fn memscanall_nil() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = scan_block(&mut rows, slots[0], 2, &[1, 0, 2], 1);
+    memscanall(&mut rows, &blk, slots[0], &[1, 0, 2]);
+    rows.accept(&m);
+    // Rejected: the members are walked without the start.
+    rows.remove("np-classes-memscanall-nil", 0);
+    rows.reject(
+        &m,
+        &format!("{MISSING}NpMemScanAll"),
+        Expect::Bus(Bus::NpMemScanAll),
+        "no start",
+    );
+}
+
+#[test]
+fn memscanall_step() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = scan_block(&mut rows, slots[0], 2, &[2, 0, 1], 1);
+    memscanall(&mut rows, &blk, slots[0], &[2, 0, 1]);
+    rows.accept(&m);
+    // Rejected: member 0 has two classes and member 1 none.
+    let (mut rows, slots) = with_nat();
+    let blk = scan_block(&mut rows, slots[0], 2, &[1, 0, 1], 1);
+    memscanall(&mut rows, &blk, slots[0], &[1, 0, 1]);
+    rows.reject(
+        &m,
+        &format!("{MISSING}NpMemScan"),
+        Expect::Bus(Bus::NpMemScan),
+        "two classes for one member",
+    );
+}
+
+/// On 40 generated class tables, `NpMemScanAll(K, k)` holds exactly when C24 does: every member
+/// is the member of exactly one class (`NestedPublicRelaxedCertificate.lean:235–236`).
+#[test]
+fn memscanall_agrees_with_the_spec() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let mut held = 0;
+    for case in 0..40 {
+        let k = 1 + pick(&mut seed_of(case), 3);
+        let mut seed = 31 + case;
+        let n = pick(&mut seed, 5);
+        let codes: Vec<u64> = (0..n).map(|_| pick(&mut seed, k + 1)).collect();
+        let holds = (0..k).all(|t| codes.iter().filter(|&&code| code == t + 1).count() == 1);
+        let counts: Vec<u64> = (0..k)
+            .map(|t| {
+                let blk = scan_block(
+                    &mut rows,
+                    slots[0],
+                    k as usize,
+                    &codes,
+                    1000 + 10 * case + t,
+                );
+                memscan(&mut rows, &blk, slots[0], &codes, t)
+            })
+            .collect();
+        assert_eq!(counts.iter().all(|&c| c == 1), holds, "{codes:?}");
+        if holds {
+            let blk = scan_block(&mut rows, slots[0], k as usize, &codes, 2000 + case);
+            memscanall(&mut rows, &blk, slots[0], &codes);
+            held += 1;
+        }
+    }
+    assert!(held >= 5, "only {held} tables pass");
+    rows.accept(&m);
+}
+
+fn seed_of(case: u64) -> u64 {
+    case * 7919 + 3
 }
