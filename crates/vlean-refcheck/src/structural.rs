@@ -80,12 +80,33 @@ pub(crate) enum Fact {
 pub(crate) struct Structural {
     facts: FxHashSet<Fact>,
     telescopes: FxHashSet<(Id, u64)>,
+    /// Provide-once facts (`nested_public::provided_once`): providers and reads, which must
+    /// balance as the circuit's LogUp sum does.
+    once: std::cell::RefCell<rustc_hash::FxHashMap<NpFact, (u64, u64)>>,
+}
+
+/// Every unranked fact a row concludes: one per ordinary structural rule, any number for a
+/// nested public row (ranked or not) or a `block-spec-prefix` row.
+pub(crate) fn conclusions(row: &RuleInstance) -> Result<Vec<Fact>> {
+    if let Some(family) = nested_public::family(&row.rule) {
+        return Ok(nested_public::conclusions(family, row)
+            .into_iter()
+            .map(Fact::NestedPublic)
+            .collect());
+    }
+    if row.rule == "block-spec-prefix" {
+        return Ok(nested_public::block_spec_prefix(row)?
+            .into_iter()
+            .map(Fact::NestedPublic)
+            .collect());
+    }
+    Ok(conclusion(row).into_iter().collect())
 }
 
 pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
     use Fact::*;
-    if let Some(family) = nested_public::family(&row.rule) {
-        return nested_public::conclusion(family, row).map(Fact::NestedPublic);
+    if nested_public::family(&row.rule).is_some() {
+        return None;
     }
     let n = |name| number(&row.fields, name);
     let fact = match row.rule.as_str() {
@@ -226,7 +247,23 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
 impl Structural {
     pub fn insert(&mut self, fact: Fact) {
         crate::dependencies::index(fact);
+        if let Fact::NestedPublic(np) = fact {
+            if nested_public::provided_once(&np) {
+                self.once.get_mut().entry(np).or_default().0 += 1;
+            }
+        }
         self.facts.insert(fact);
+    }
+
+    /// Every provide-once fact was read exactly as often as it was provided.
+    pub fn finish(&self) -> Result<()> {
+        for (fact, (provided, read)) in self.once.borrow().iter() {
+            require(
+                provided == read,
+                &format!("provide-once fact {fact:?} provided {provided} times, read {read} times"),
+            )?;
+        }
+        Ok(())
     }
 
     pub fn index_family_target(&mut self, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
@@ -252,6 +289,11 @@ impl Structural {
     pub fn premise(&self, fact: Fact) -> Result<()> {
         if self.facts.contains(&fact) {
             crate::dependencies::structural(fact);
+            if let Fact::NestedPublic(np) = fact {
+                if nested_public::provided_once(&np) {
+                    self.once.borrow_mut().entry(np).or_default().1 += 1;
+                }
+            }
             Ok(())
         } else {
             Err(Error(format!("missing structural premise {fact:?}")))
@@ -286,7 +328,11 @@ impl Structural {
         use Fact::*;
         let rule = row.rule.as_str();
         if let Some(family) = nested_public::family(rule) {
-            return self.validate_nested_public(family, row, stores);
+            return self.validate_nested_public(family, row, stores, hashes);
+        }
+        if rule == "block-spec-prefix" {
+            // Its facts are its conclusions; the row has no premise.
+            return Ok(());
         }
         let n = |name| number(&row.fields, name);
         let expr = |name| stores.expressions.get(n(name)).map(|e| &e.node);
