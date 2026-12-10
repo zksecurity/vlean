@@ -27,6 +27,10 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             let bit = if case == "end" { 0 } else { n("bit") };
             NpFact::NpOccAny(n("xs"), n("names"), n("lo"), n("hi"), n("j"), bit)
         }
+        "ment" => {
+            let bit = if case == "leaf" { 0 } else { n("bit") };
+            NpFact::NpMent(n("e"), n("slots"), bit)
+        }
         "neq" => NpFact::NpNeq(n("x"), n("y")),
         _ => return None,
     })
@@ -41,6 +45,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     match relation {
         "occ" => occ(s, row, case, stores),
         "occany" => occany(s, row, case, stores),
+        "ment" => ment(s, row, case, stores),
         "neq" => neq(s, row, case, stores),
         _ => unsupported(),
     }
@@ -153,6 +158,44 @@ fn occany(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -
             require(n("bit") == any, "np-occur-occany-step shape mismatch")
         }
         _ => Err(Error(format!("unsupported occur rule {}", row.rule))),
+    }
+}
+
+/// `NpMent`: `mentionsAny slots` (`fv/Spec/Rules/Families/NestedPublicLayout.lean:64`).
+fn ment(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
+    let node = &stores.expressions.get(n("e"))?.node;
+    let slots = n("slots");
+    let named = case_of(node);
+    match *node {
+        _ if case == "leaf" => shape(matches!(named, "bvar" | "sort" | "lit")),
+        ExprNode::Const { slot, .. } if case == "const" => {
+            s.premise(Fact::Member(slot, slots, n("bit")))
+        }
+        ExprNode::Fvar { ty, .. } if case == "fvar" => s.np(NpFact::NpMent(ty, slots, n("bit"))),
+        ExprNode::Proj {
+            structure, target, ..
+        } if case == "proj" => {
+            let (bits, any) = any_bit(row, 2)?;
+            s.premise(Fact::Member(structure, slots, bits[0]))?;
+            s.np(NpFact::NpMent(target, slots, bits[1]))?;
+            shape(n("bit") == any)
+        }
+        ExprNode::App { .. }
+        | ExprNode::Lam { .. }
+        | ExprNode::Pi { .. }
+        | ExprNode::Let { .. }
+            if case == named =>
+        {
+            let kids = children(node).expect("a compound node");
+            let (bits, any) = any_bit(row, kids.len())?;
+            for (child, bit) in kids.into_iter().zip(bits) {
+                s.np(NpFact::NpMent(child, slots, bit))?;
+            }
+            shape(n("bit") == any)
+        }
+        _ => shape(false),
     }
 }
 

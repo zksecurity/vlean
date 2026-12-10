@@ -18,6 +18,14 @@ that the two agree.
 | `np-occur-occ-proj` | EA: `names`; E: `e`; N: `b0, bit, hi, lo` | `NpOcc(e,names,lo,hi)=bit` | — |
 | `np-occur-occany-end` | EA: `names, xs`; N: `hi, j, lo` | `NpOccAny(xs,names,lo,hi,j)=0` | — |
 | `np-occur-occany-step` | EA: `names, xs`; E: `e`; N: `b0, b1, bit, hi, j, lo` | `NpOccAny(xs,names,lo,hi,j)=bit` | — |
+| `np-occur-ment-const` | EA: `slots`; E: `e`; N: `bit` | `NpMent(e,slots)=bit` | — |
+| `np-occur-ment-fvar` | EA: `slots`; E: `e`; N: `bit` | `NpMent(e,slots)=bit` | — |
+| `np-occur-ment-app` | EA: `slots`; E: `e`; N: `b0, b1, bit` | `NpMent(e,slots)=bit` | — |
+| `np-occur-ment-lam` | EA: `slots`; E: `e`; N: `b0, b1, bit` | `NpMent(e,slots)=bit` | — |
+| `np-occur-ment-pi` | EA: `slots`; E: `e`; N: `b0, b1, bit` | `NpMent(e,slots)=bit` | — |
+| `np-occur-ment-let` | EA: `slots`; E: `e`; N: `b0, b1, b2, bit` | `NpMent(e,slots)=bit` | — |
+| `np-occur-ment-proj` | EA: `slots`; E: `e`; N: `b0, b1, bit` | `NpMent(e,slots)=bit` | — |
+| `np-occur-ment-leaf` | EA: `slots`; E: `e` | `NpMent(e,slots)=0` | — |
 | `np-occur-neq-bvar` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-level` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-type` | E: `x, y` | `NpNeq(x,y)` | — |

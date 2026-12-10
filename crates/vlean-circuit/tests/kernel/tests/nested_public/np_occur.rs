@@ -25,6 +25,14 @@ pub(super) const COVERED: &[&str] = &[
     "np-occur-occ-proj",
     "np-occur-occany-end",
     "np-occur-occany-step",
+    "np-occur-ment-const",
+    "np-occur-ment-fvar",
+    "np-occur-ment-app",
+    "np-occur-ment-lam",
+    "np-occur-ment-pi",
+    "np-occur-ment-let",
+    "np-occur-ment-proj",
+    "np-occur-ment-leaf",
     "np-occur-neq-bvar",
     "np-occur-neq-fvar-level",
     "np-occur-neq-fvar-type",
@@ -1422,5 +1430,271 @@ fn occany_agrees_with_conleche() {
         hits[bit as usize] += 1;
     }
     assert!(hits[0] > 4 && hits[1] > 4, "{hits:?}");
+    rows.accept(&m);
+}
+
+// `NpMent`: `mentionsAny slots`.
+
+/// Derives `NpMent(e, slots)` facts by the case of `mentionsAny` that applies.
+struct Ment {
+    slots: Vec<u64>,
+    array: u64,
+    done: std::collections::BTreeMap<u64, u64>,
+    members: BTreeSet<u64>,
+    used: BTreeSet<&'static str>,
+}
+
+impl Ment {
+    fn new(rows: &mut Rows, slots: &[u64]) -> Self {
+        let nil = rows.levels(&[]);
+        let entries: Vec<_> = slots.iter().map(|&t| rows.cnst(t, nil)).collect();
+        Self {
+            slots: slots.to_vec(),
+            array: rows.exprs(&entries),
+            done: Default::default(),
+            members: BTreeSet::new(),
+            used: BTreeSet::new(),
+        }
+    }
+
+    fn member(&mut self, rows: &mut Rows, slot: u64) -> u64 {
+        if self.members.insert(slot) {
+            member(rows, slot, &self.slots.clone());
+        }
+        u64::from(self.slots.contains(&slot))
+    }
+
+    /// Add the rows deriving `NpMent(e, slots) = bit`; return the bit.
+    fn derive(&mut self, rows: &mut Rows, e: u64) -> u64 {
+        if let Some(&bit) = self.done.get(&e) {
+            return bit;
+        }
+        let node = rows.expr(e).node.clone();
+        let mut fields = vec![("e", e), ("slots", self.array)];
+        let mut bits = Vec::new();
+        let case = match node {
+            ExprNode::Const { slot, .. } => {
+                bits.push(self.member(rows, slot));
+                "const"
+            }
+            ExprNode::Fvar { ty, .. } => {
+                bits.push(self.derive(rows, ty));
+                "fvar"
+            }
+            ExprNode::Proj {
+                structure, target, ..
+            } => {
+                bits.push(self.member(rows, structure));
+                bits.push(self.derive(rows, target));
+                "proj"
+            }
+            ExprNode::App { .. }
+            | ExprNode::Lam { .. }
+            | ExprNode::Pi { .. }
+            | ExprNode::Let { .. } => {
+                for k in occ_children(&node) {
+                    bits.push(self.derive(rows, k));
+                }
+                match node {
+                    ExprNode::App { .. } => "app",
+                    ExprNode::Lam { .. } => "lam",
+                    ExprNode::Pi { .. } => "pi",
+                    _ => "let",
+                }
+            }
+            _ => "leaf",
+        };
+        let bit = u64::from(bits.contains(&1));
+        if case != "leaf" {
+            fields.push(("bit", bit));
+        }
+        if !matches!(case, "const" | "fvar") {
+            for (k, &b) in bits.iter().enumerate() {
+                fields.push((["b0", "b1", "b2"][k], b));
+            }
+        }
+        self.used.insert(case);
+        rows.row(&format!("np-occur-ment-{case}"), &fields);
+        self.done.insert(e, bit);
+        bit
+    }
+}
+
+/// Accept the derivation of `NpMent(e, [Nat])` for `e` built by `build`, which must use `case`;
+/// then reject it with the conclusion's bit flipped (or, for `leaf`, on a constant).
+fn ment_case(case: &str, build: fn(&mut Rows, [u64; 2]) -> u64, refused: Expect, reason: &str) {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let e = build(&mut rows, slots);
+    let mut ment = Ment::new(&mut rows, &slots[..1]);
+    let bit = ment.derive(&mut rows, e);
+    assert!(ment.used.contains(case), "{case}: {:?}", ment.used);
+    rows.accept(&m);
+    let rule = format!("np-occur-ment-{case}");
+    let last = rows
+        .certificate()
+        .rules
+        .iter()
+        .filter(|row| row.rule == rule)
+        .count()
+        - 1;
+    if case == "leaf" {
+        let other = rows_const(&mut rows, slots[1]);
+        rows.set(&rule, last, "e", other);
+    } else {
+        rows.set(&rule, last, "bit", 1 - bit);
+    }
+    rows.reject(&m, reason, refused, &format!("{case} flipped"));
+}
+
+#[test]
+fn ment_const() {
+    let bus = || Expect::Bus(Bus::IndMember);
+    ment_case(
+        "const",
+        |rows, [nat, _]| rows_const(rows, nat),
+        bus(),
+        MISSING,
+    );
+    ment_case(
+        "const",
+        |rows, [_, empty]| rows_const(rows, empty),
+        bus(),
+        MISSING,
+    );
+}
+
+/// `fvar 0 : Nat`, whose annotation mentions `Nat`.
+fn ment_fvar_term(rows: &mut Rows, [nat, _]: [u64; 2]) -> u64 {
+    let ty = rows_const(rows, nat);
+    rows.fvar(0, ty)
+}
+
+#[test]
+fn ment_fvar() {
+    let bus = Expect::Bus(Bus::NpMent);
+    ment_case("fvar", ment_fvar_term, bus, MISSING);
+    let bus = Expect::Bus(Bus::NpMent);
+    ment_case("fvar", |rows, _| rows_fvar(rows, 0), bus, MISSING);
+}
+
+#[test]
+fn ment_app() {
+    let air = air_of(&Mutations::new(), "np-occur-ment-app");
+    ment_case(
+        "app",
+        |rows, s| rows_wrap(rows, s, 0),
+        Expect::Air(air),
+        "shape mismatch",
+    );
+    ment_case(
+        "app",
+        |rows, s| {
+            let (f, a) = (rows.bvar(0), ment_fvar_term(rows, s));
+            rows.app(f, a)
+        },
+        Expect::Air(air),
+        "shape mismatch",
+    );
+}
+
+#[test]
+fn ment_lam() {
+    let air = air_of(&Mutations::new(), "np-occur-ment-lam");
+    ment_case(
+        "lam",
+        |rows, s| rows_wrap(rows, s, 1),
+        Expect::Air(air),
+        "shape mismatch",
+    );
+}
+
+#[test]
+fn ment_pi() {
+    let air = air_of(&Mutations::new(), "np-occur-ment-pi");
+    ment_case(
+        "pi",
+        |rows, s| rows_wrap(rows, s, 2),
+        Expect::Air(air),
+        "shape mismatch",
+    );
+}
+
+#[test]
+fn ment_let() {
+    let air = air_of(&Mutations::new(), "np-occur-ment-let");
+    ment_case(
+        "let",
+        |rows, s| rows_wrap(rows, s, 3),
+        Expect::Air(air),
+        "shape mismatch",
+    );
+}
+
+#[test]
+fn ment_proj() {
+    let air = air_of(&Mutations::new(), "np-occur-ment-proj");
+    // The owner alone mentions `Nat`.
+    ment_case(
+        "proj",
+        |rows, [nat, _]| {
+            let t = rows.bvar(0);
+            rows.proj(nat, 0, t)
+        },
+        Expect::Air(air),
+        "shape mismatch",
+    );
+    ment_case(
+        "proj",
+        |rows, [_, empty]| {
+            let t = rows.bvar(0);
+            rows.proj(empty, 0, t)
+        },
+        Expect::Air(air),
+        "shape mismatch",
+    );
+}
+
+#[test]
+fn ment_leaf() {
+    let air = air_of(&Mutations::new(), "np-occur-ment-leaf");
+    for build in [
+        (|rows: &mut Rows, _| rows.bvar(0)) as fn(&mut Rows, [u64; 2]) -> u64,
+        |rows, _| rows.sort_zero(),
+        |rows, _| rows.nat(1),
+        |rows, _| string(rows, "a"),
+    ] {
+        ment_case("leaf", build, Expect::Air(air), "shape mismatch");
+    }
+}
+
+/// On generated terms and slot lists, the circuit derives `NpMent` exactly for con-leche's
+/// `mentionsAnyConst` (the mirror of `mentionsAny`).
+#[test]
+fn ment_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let gen = Slots(slots);
+    let mut seed = 31;
+    let lists: [&[u64]; 3] = [&[], &slots[..1], &slots[1..]];
+    let mut used = BTreeSet::new();
+    let mut hits = [0; 2];
+    for case in 0..48 {
+        let names = lists[case % 3];
+        let e = term(&mut seed, &gen, 3);
+        let expected = cl::mentions_any_const(names, &e);
+        let id = store(&mut rows, &e);
+        let mut ment = Ment::new(&mut rows, names);
+        let bit = ment.derive(&mut rows, id);
+        assert_eq!(bit, u64::from(expected), "case {case}: {e:?}");
+        hits[bit as usize] += 1;
+        used.extend(ment.used);
+    }
+    assert_eq!(
+        used.len(),
+        8,
+        "every case of mentionsAny is reached: {used:?}"
+    );
+    assert!(hits[0] > 8 && hits[1] > 8, "{hits:?}");
     rows.accept(&m);
 }

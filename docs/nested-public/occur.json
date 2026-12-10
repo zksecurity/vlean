@@ -168,6 +168,104 @@
       "premises": []
     },
     {
+      "rule": "np-occur-ment-const",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMent(e,slots)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-ment-fvar",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMent(e,slots)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-ment-app",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMent(e,slots)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-ment-lam",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMent(e,slots)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-ment-pi",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMent(e,slots)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-ment-let",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural",
+        "b2": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMent(e,slots)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-ment-proj",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMent(e,slots)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-ment-leaf",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpMent(e,slots)=0",
+      "premises": []
+    },
+    {
       "rule": "np-occur-neq-bvar",
       "fields": {
         "x": "expression",

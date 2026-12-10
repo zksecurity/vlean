@@ -1,7 +1,7 @@
 //! The `occur` rules of the nested public certificate (`docs/nested-public/occur.md`): scans of a
 //! term and structural disequality (N2 §1.3).
 
-use super::contract::{cl_neq, np_lv_neq_a, np_neq, np_occ, np_occ_any};
+use super::contract::{cl_neq, np_lv_neq_a, np_ment, np_neq, np_occ, np_occ_any};
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
@@ -20,6 +20,14 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-occur-occ-proj" => occ_children(r, PROJ),
         "np-occur-occany-end" => occany_end(r),
         "np-occur-occany-step" => occany_step(r),
+        "np-occur-ment-const" => ment_const(r),
+        "np-occur-ment-fvar" => ment_fvar(r),
+        "np-occur-ment-app" => ment_children(r, APP),
+        "np-occur-ment-lam" => ment_children(r, LAM),
+        "np-occur-ment-pi" => ment_children(r, PI),
+        "np-occur-ment-let" => ment_children(r, LET),
+        "np-occur-ment-proj" => ment_proj(r),
+        "np-occur-ment-leaf" => ment_leaf(r),
         "np-occur-neq-bvar" => neq_bvar(r),
         "np-occur-neq-fvar-level" => neq_fvar_level(r),
         "np-occur-neq-fvar-type" => neq_fvar_type(r),
@@ -169,6 +177,64 @@ fn occany_step(r: &mut Rule<'_>) {
     r.eq(bit, r.n("bit"));
     let fact = occany_fact(r, j, r.n("bit"));
     r.give_fact(fact);
+}
+
+// `NpMent`: `mentionsAny slots` (`fv/Spec/Rules/Families/NestedPublicLayout.lean:64`).
+
+/// Give `NpMent(e, slots) = bit`.
+fn ment_give(r: &mut Rule<'_>, bit: E) {
+    let fact = np_ment(r.n("e"), r.n("slots"), bit);
+    r.give_fact(fact);
+}
+
+/// `| .const c _ => slots.contains c`, read as `IndMember(c, slots)`.
+fn ment_const(r: &mut Rule<'_>) {
+    let [slot, ..] = r.ex(r.n("e"), CONST, &[]).fields;
+    r.need(Bus::IndMember, [slot, r.n("slots"), r.n("bit")]);
+    ment_give(r, r.n("bit"));
+}
+
+/// `| .fvar _ t => mentionsAny slots t`.
+fn ment_fvar(r: &mut Rule<'_>) {
+    let [_, ty, _] = r.ex(r.n("e"), FVAR, &[]).fields;
+    r.need_fact(np_ment(ty, r.n("slots"), r.n("bit")));
+    ment_give(r, r.n("bit"));
+}
+
+/// `| .app a b | .lam a b | .pi a b => mentionsAny slots a || mentionsAny slots b` (one rule
+/// per alternative) and `| .letE t v b => … || … || …`.
+fn ment_children(r: &mut Rule<'_>, kind: u32) {
+    let node = r.ex(r.n("e"), kind, &[]);
+    let kids = children(kind, node.fields);
+    let bits = child_bits(r, kids.len());
+    for (child, bit) in kids.into_iter().zip(bits.clone()) {
+        r.need_fact(np_ment(child, r.n("slots"), bit));
+    }
+    let bit = any(r, bits);
+    r.eq(bit, r.n("bit"));
+    ment_give(r, r.n("bit"));
+}
+
+/// `| .proj c _ t => slots.contains c || mentionsAny slots t`.
+fn ment_proj(r: &mut Rule<'_>) {
+    let [owner, _, target] = r.ex(r.n("e"), PROJ, &[]).fields;
+    let [b0, b1] = ["b0", "b1"].map(|key| r.n(key));
+    r.need(Bus::IndMember, [owner, r.n("slots"), b0.clone()]);
+    r.need_fact(np_ment(target, r.n("slots"), b1.clone()));
+    let bit = r.bit_or(b0, b1);
+    r.eq(bit, r.n("bit"));
+    ment_give(r, r.n("bit"));
+}
+
+/// `| _ => false`: a term of none of the kinds above.
+fn ment_leaf(r: &mut Rule<'_>) {
+    let e = r.n("e");
+    let kind = expression(&mut r.s, &r.g, e).kind;
+    for other in [CONST, FVAR, APP, LAM, PI, LET, PROJ] {
+        let is = r.s.is_zero(&r.g, kind.clone() - c(other));
+        r.eq(is, c(0));
+    }
+    ment_give(r, c(0));
 }
 
 /// The length of the expression array `a`.
