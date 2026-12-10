@@ -2,7 +2,9 @@
 //! level functions (`Kernel/Level.lean`) and structural level disequality, one rule per case
 //! (N2 §1.5).
 
-use super::contract::{cl_comb, cl_neq, cl_simp, np_lsubst, np_lsubst1, np_lsubst_a, np_lv_neq_a};
+use super::contract::{
+    cl_comb, cl_leq, cl_neq, cl_simp, np_lsubst, np_lsubst1, np_lsubst_a, np_lv_neq_a,
+};
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
@@ -42,6 +44,7 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         | "np-level-simp-imax-rz"
         | "np-level-simp-imax-rsucc"
         | "np-level-simp-imax-keep" => simp(r, rule),
+        _ if rule.starts_with("np-level-leq-") => leq(r, &rule["np-level-leq-".len()..]),
         _ => unreachable!("{rule} has no level implementation"),
     }
 }
@@ -363,4 +366,307 @@ fn simp(r: &mut Rule<'_>, rule: &str) {
         }
     };
     r.give_fact(cl_simp(l, out));
+}
+
+/// The offset of the `Int` encoding (N2 §0): a field `D` stands for `diff = D - 2^20`.
+const BIAS: u32 = 1 << 20;
+
+/// The level `id`'s constructor bits, and for an `imax` the constructor bits of its right side.
+struct Shape {
+    node: Level,
+    zero: E,
+    param: E,
+    succ: E,
+    max: E,
+    imax: E,
+    /// `[imax ∧ right is param, imax ∧ right is imax, imax ∧ right is max]`.
+    right: [E; 3],
+}
+
+fn shape(r: &mut Rule<'_>, id: E) -> Shape {
+    let node = level(&mut r.s, &r.g, id);
+    let [zero, param, succ, max, imax] =
+        [ZERO, PARAM, SUCC, MAX, IMAX].map(|k| kind_is(r, node.kind.clone(), k));
+    let gate = r.s.and(r.g.clone(), imax.clone());
+    let child = level(&mut r.s, &gate, node.fields[1].clone());
+    let right = [PARAM, IMAX, MAX].map(|k| {
+        let is = r.s.is_zero(&gate, child.kind.clone() - c(k));
+        r.s.and(gate.clone(), is)
+    });
+    Shape {
+        node,
+        zero,
+        param,
+        succ,
+        max,
+        imax,
+        right,
+    }
+}
+
+/// `ClLeq(f, l, r, diff, res)`: `leqCore f l r diff` (`Kernel/Level.lean:87–125`), with `rest` and
+/// `imaxRules` run at `f - 1`. `diff` is offset-encoded and `res` is the `Option Bool` code
+/// (N2 §0: 0 none, 1 some false, 2 some true).
+fn leq(r: &mut Rule<'_>, case: &str) {
+    let (l, rr, d) = (r.n("l"), r.n("r"), r.n("diff"));
+    // `|diff| < 2^20`: the encoding of every `Int` field.
+    r.lt(c(0), d.clone());
+    r.lt(d.clone(), c(2 * BIAS));
+    // `| 0 => none`.
+    if case == "fuel0" {
+        r.give_fact(cl_leq(c(0), l, rr, d, c(0)));
+        return;
+    }
+    // `| fuel + 1 => …`: every other case runs at `fuel = f - 1`.
+    let f = r.n("f");
+    r.lt(c(0), f.clone());
+    let fuel = f.clone() - c(1);
+    let call = |l: &E, rr: &E, d: E, res: E| cl_leq(fuel.clone(), l.clone(), rr.clone(), d, res);
+    let nonneg = |r: &mut Rule<'_>, d: &E| r.le(c(BIAS), d.clone());
+    let neg = |r: &mut Rule<'_>, d: &E| r.lt(d.clone(), c(BIAS));
+    // `if l = .zero ∧ diff ≥ 0 then some true` fails: `l = zero → diff < 0`.
+    let not_ztrue = |r: &mut Rule<'_>, zero: E, d: &E| {
+        let gate = r.s.and(r.g.clone(), zero);
+        r.s.lt(&gate, d.clone(), c(BIAS));
+    };
+    // `else if r = .zero ∧ diff < 0 then some false` fails: `r = zero → diff ≥ 0`.
+    let not_zfalse = |r: &mut Rule<'_>, zero: E, d: &E| {
+        let gate = r.s.and(r.g.clone(), zero);
+        r.s.le(&gate, c(BIAS), d.clone());
+    };
+    let res = match case {
+        // `if l = .zero ∧ diff ≥ 0 then some true`.
+        "ztrue" => {
+            r.lev(l.clone(), ZERO, &[]);
+            nonneg(r, &d);
+            c(2)
+        }
+        // `else if r = .zero ∧ diff < 0 then some false` (`diff < 0` fails the first guard).
+        "zfalse" => {
+            r.lev(rr.clone(), ZERO, &[]);
+            neg(r, &d);
+            c(1)
+        }
+        // `rest`: `| .param a, .param x => some (a = x && diff ≥ 0)`.
+        "pp" => {
+            let res = r.n("res");
+            let [a, _] = r.lev(l.clone(), PARAM, &[]).fields;
+            let [x, _] = r.lev(rr.clone(), PARAM, &[]).fields;
+            let same = r.s.is_zero(&r.g, a - x);
+            let below = r.s.less_than(&r.g, d.clone(), c(BIAS));
+            let holds = r.s.and(same, c(1) - below);
+            r.eq(res.clone(), c(1) + holds);
+            res
+        }
+        // `| .param _, .zero => some false`.
+        "pz" => {
+            r.lev(l.clone(), PARAM, &[]);
+            r.lev(rr.clone(), ZERO, &[]);
+            nonneg(r, &d);
+            c(1)
+        }
+        // `| .zero, .param _ => some (diff ≥ 0)`.
+        "zp" => {
+            let res = r.n("res");
+            r.lev(l.clone(), ZERO, &[]);
+            r.lev(rr.clone(), PARAM, &[]);
+            neg(r, &d);
+            let below = r.s.less_than(&r.g, d.clone(), c(BIAS));
+            r.eq(res.clone(), c(2) - below);
+            res
+        }
+        // `| .succ s, _ => leqCore fuel s r (diff - 1)`.
+        "succl" => {
+            let res = r.n("res");
+            let [x, _] = r.lev(l.clone(), SUCC, &[]).fields;
+            let kind = level(&mut r.s, &r.g, rr.clone()).kind;
+            let zero = kind_is(r, kind, ZERO);
+            not_zfalse(r, zero, &d);
+            r.need_fact(call(&x, &rr, d.clone() - c(1), res.clone()));
+            res
+        }
+        // `| _, .succ s => leqCore fuel l s (diff + 1)`.
+        "succr" => {
+            let res = r.n("res");
+            let kind = level(&mut r.s, &r.g, l.clone()).kind;
+            differ(r, kind.clone(), c(SUCC));
+            let zero = kind_is(r, kind, ZERO);
+            not_ztrue(r, zero, &d);
+            let [y, _] = r.lev(rr.clone(), SUCC, &[]).fields;
+            r.need_fact(call(&l, &y, d.clone() + c(1), res.clone()));
+            res
+        }
+        // `| .max a b, _ => do if ← leqCore fuel a r diff then leqCore fuel b r diff else pure
+        // false`: the first call gives `some true` (`-t`), `some false` (`-f`) or `none` (`-n`).
+        "maxl-t" | "maxl-f" | "maxl-n" => {
+            let [a, b] = r.lev(l.clone(), MAX, &[]).fields;
+            let kind = level(&mut r.s, &r.g, rr.clone()).kind;
+            differ(r, kind.clone(), c(SUCC));
+            let zero = kind_is(r, kind, ZERO);
+            not_zfalse(r, zero, &d);
+            match case {
+                "maxl-t" => {
+                    let res = r.n("res");
+                    r.need_fact(call(&a, &rr, d.clone(), c(2)));
+                    r.need_fact(call(&b, &rr, d.clone(), res.clone()));
+                    res
+                }
+                "maxl-f" => {
+                    r.need_fact(call(&a, &rr, d.clone(), c(1)));
+                    c(1)
+                }
+                _ => {
+                    r.need_fact(call(&a, &rr, d.clone(), c(0)));
+                    c(0)
+                }
+            }
+        }
+        // `| .param _, .max x y => do if ← leqCore fuel l x diff then pure true else leqCore
+        // fuel l y diff`, and the same for `| .zero, .max x y` (after `diff ≥ 0` failed for it).
+        "pmax-t" | "pmax-f" | "pmax-n" | "zmax-t" | "zmax-f" | "zmax-n" => {
+            if case.starts_with('p') {
+                r.lev(l.clone(), PARAM, &[]);
+            } else {
+                r.lev(l.clone(), ZERO, &[]);
+                neg(r, &d);
+            }
+            let [x, y] = r.lev(rr.clone(), MAX, &[]).fields;
+            match &case[5..] {
+                "t" => {
+                    r.need_fact(call(&l, &x, d.clone(), c(2)));
+                    c(2)
+                }
+                "f" => {
+                    let res = r.n("res");
+                    r.need_fact(call(&l, &x, d.clone(), c(1)));
+                    r.need_fact(call(&l, &y, d.clone(), res.clone()));
+                    res
+                }
+                _ => {
+                    r.need_fact(call(&l, &x, d.clone(), c(0)));
+                    c(0)
+                }
+            }
+        }
+        // `| _, _ => match l, r with | .imax a b, .imax x y => if a = x && b = y && diff ≥ 0
+        // then some true`.
+        "imaxeq" => {
+            let [a, b] = r.lev(l.clone(), IMAX, &[]).fields;
+            r.lev(rr.clone(), IMAX, &[a, b]);
+            nonneg(r, &d);
+            c(2)
+        }
+        // `… else imaxRules fuel l r diff` and `| _, _ => imaxRules fuel l r diff`.
+        _ => imax_rules(r, case, &l, &rr, &d, &call),
+    };
+    r.give_fact(cl_leq(f, l, rr, d, res));
+}
+
+/// A case of `imaxRules fuel l r diff` (`Kernel/Level.lean:117–125`), reached when no earlier
+/// case of `rest` (`:97–108`) applies and, for two `imax`, the `imaxeq` guard (`:112`) fails.
+fn imax_rules(
+    r: &mut Rule<'_>,
+    case: &str,
+    l: &E,
+    rr: &E,
+    d: &E,
+    call: &dyn Fn(&E, &E, E, E) -> super::contract::Fact<5>,
+) -> E {
+    let left = shape(r, l.clone());
+    let right = shape(r, rr.clone());
+    // No `rest` case before `| _, _` applies: `l` is not `succ` or `max`, `r` is not `succ`, and
+    // a `zero` or `param` on the left faces an `imax` (`(zero, zero)` fails a zero guard).
+    r.eq(left.succ.clone(), c(0));
+    r.eq(left.max.clone(), c(0));
+    r.eq(right.succ.clone(), c(0));
+    let low = r.s.and(
+        left.zero.clone() + left.param.clone(),
+        c(1) - right.imax.clone(),
+    );
+    r.eq(low, c(0));
+    let gate = r.s.and(r.g.clone(), left.zero.clone());
+    r.s.lt(&gate, d.clone(), c(BIAS));
+    let gate = r.s.and(r.g.clone(), right.zero.clone());
+    r.s.le(&gate, c(BIAS), d.clone());
+    // For two `imax`, `a = x && b = y && diff ≥ 0` fails: `w` names the failing conjunct
+    // (1: `a ≠ x`, 2: `b ≠ y`, 3: `diff < 0`).
+    let both = r.s.and(left.imax.clone(), right.imax.clone());
+    let w = r.n("w");
+    let [w1, w2, w3] = [1, 2, 3].map(|k| {
+        let is = r.s.is_zero(&r.g, w.clone() - c(k));
+        r.s.and(r.g.clone(), is)
+    });
+    r.eq(w1.clone() + w2.clone() + w3.clone(), both);
+    let [a, b] = left.node.fields.clone();
+    let [x, y] = right.node.fields.clone();
+    r.need_fact_when(cl_neq(a.clone(), x.clone()), w1);
+    r.need_fact_when(cl_neq(b.clone(), y.clone()), w2);
+    r.s.lt(&w3, d.clone(), c(BIAS));
+    let [_, left_imax, left_max] = left.right.clone();
+    let [right_param, right_imax, right_max] = right.right.clone();
+    let left_any = left.right.iter().fold(c(0), |sum, bit| sum + bit.clone());
+    let right_any = right.right.iter().fold(c(0), |sum, bit| sum + bit.clone());
+    match case {
+        // `| .imax a (.imax x y), _ => leqCore fuel (.max (.imax a y) (.imax x y)) r diff`
+        // (not the second case: `r` is no `imax _ (.param p)`).
+        "ir-ii" => {
+            let (res, l2) = (r.n("res"), r.n("l2"));
+            r.eq(left_imax, c(1));
+            r.eq(right_param, c(0));
+            let [bx, by] = level(&mut r.s, &r.g, b).fields;
+            let [i1, i2] = r.lev(l2.clone(), MAX, &[]).fields;
+            r.lev(i1, IMAX, &[a, by.clone()]);
+            r.lev(i2, IMAX, &[bx, by]);
+            r.need_fact(call(&l2, rr, d.clone(), res.clone()));
+            res
+        }
+        // `| .imax a (.max x y), _ => leqCore fuel (simplify (.max (.imax a x) (.imax a y))) r
+        // diff`.
+        "ir-im" => {
+            let [res, m, ms] = ["res", "m", "ms"].map(|key| r.n(key));
+            r.eq(left_max, c(1));
+            r.eq(right_param, c(0));
+            let [bx, by] = level(&mut r.s, &r.g, b).fields;
+            let [i1, i2] = r.lev(m.clone(), MAX, &[]).fields;
+            r.lev(i1, IMAX, &[a.clone(), bx]);
+            r.lev(i2, IMAX, &[a, by]);
+            r.need_fact(cl_simp(m, ms.clone()));
+            r.need_fact(call(&ms, rr, d.clone(), res.clone()));
+            res
+        }
+        // `| _, .imax x (.imax j k) => leqCore fuel l (.max (.imax x k) (.imax j k)) diff`
+        // (no earlier case: `l` is no `imax` with a `param`, `imax` or `max` on the right).
+        "ir-rii" => {
+            let (res, r2) = (r.n("res"), r.n("r2"));
+            r.eq(left_any, c(0));
+            r.eq(right_imax, c(1));
+            let [yj, yk] = level(&mut r.s, &r.g, y).fields;
+            let [i1, i2] = r.lev(r2.clone(), MAX, &[]).fields;
+            r.lev(i1, IMAX, &[x, yk.clone()]);
+            r.lev(i2, IMAX, &[yj, yk]);
+            r.need_fact(call(l, &r2, d.clone(), res.clone()));
+            res
+        }
+        // `| _, .imax x (.max j k) => leqCore fuel l (simplify (.max (.imax x j) (.imax x k)))
+        // diff`.
+        "ir-rim" => {
+            let [res, m, ms] = ["res", "m", "ms"].map(|key| r.n(key));
+            r.eq(left_any, c(0));
+            r.eq(right_max, c(1));
+            let [yj, yk] = level(&mut r.s, &r.g, y).fields;
+            let [i1, i2] = r.lev(m.clone(), MAX, &[]).fields;
+            r.lev(i1, IMAX, &[x.clone(), yj]);
+            r.lev(i2, IMAX, &[x, yk]);
+            r.need_fact(cl_simp(m, ms.clone()));
+            r.need_fact(call(l, &ms, d.clone(), res.clone()));
+            res
+        }
+        // `| _, _ => none`: no `imax` on either side has a `param`, `imax` or `max` on its right.
+        "ir-none" => {
+            r.eq(left_any, c(0));
+            r.eq(right_any, c(0));
+            c(0)
+        }
+        _ => unreachable!("np-level-leq-{case} has no level implementation"),
+    }
 }

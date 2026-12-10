@@ -28,6 +28,16 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         NpFact::ClComb(n("a"), n("b"), n("a"))
     } else if rule.starts_with("np-level-comb-") {
         NpFact::ClComb(n("a"), n("b"), n("out"))
+    } else if rule == "np-level-leq-fuel0" {
+        NpFact::ClLeq(0, n("l"), n("r"), n("diff"), 0)
+    } else if let Some(case) = rule.strip_prefix("np-level-leq-") {
+        let res = match case {
+            "ztrue" | "pmax-t" | "zmax-t" | "imaxeq" => 2,
+            "zfalse" | "pz" | "maxl-f" => 1,
+            "maxl-n" | "pmax-n" | "zmax-n" | "ir-none" => 0,
+            _ => n("res"),
+        };
+        NpFact::ClLeq(n("f"), n("l"), n("r"), n("diff"), res)
     } else if rule == "np-level-simp-imax-z" || rule == "np-level-simp-imax-one" {
         NpFact::ClSimp(n("l"), n("rs"))
     } else if rule.starts_with("np-level-simp-") {
@@ -290,5 +300,207 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             }
         };
     }
+    if let Some(case) = rule.strip_prefix("np-level-leq-") {
+        return leq(s, row, stores, case);
+    }
     Err(Error(format!("unsupported level rule {rule}")))
+}
+
+/// The offset of the `Int` encoding (N2 §0).
+const BIAS: u64 = 1 << 20;
+
+/// `leqCore f l r diff` (`Kernel/Level.lean:87–125`): the case the `np-level-leq-` rule names.
+fn leq(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let node = |id| stores.levels.get(id).map(|l| &l.node);
+    let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
+    let guard = |ok: bool| require(ok, &format!("{} guard fails", row.rule));
+    let d = n("diff");
+    require(
+        0 < d && d < 2 * BIAS,
+        &format!("{} diff outside the Int encoding", row.rule),
+    )?;
+    if case == "fuel0" {
+        return Ok(());
+    }
+    let f = n("f");
+    require(f >= 1, &format!("{} at fuel 0", row.rule))?;
+    let call = |a, b, d, res| s.np(NpFact::ClLeq(f - 1, a, b, d, res));
+    let nonneg = d >= BIAS;
+    let (lid, rid) = (n("l"), n("r"));
+    let (l, r) = (node(lid)?, node(rid)?);
+    let (lzero, rzero) = (*l == LevelNode::Zero, *r == LevelNode::Zero);
+    match case {
+        "ztrue" => {
+            shape(lzero)?;
+            guard(nonneg)
+        }
+        "zfalse" => {
+            shape(rzero)?;
+            guard(!nonneg)
+        }
+        "pp" => {
+            let (LevelNode::Param { index: a }, LevelNode::Param { index: x }) = (l, r) else {
+                return shape(false);
+            };
+            shape(n("res") == 1 + u64::from(a == x && nonneg))
+        }
+        "pz" => {
+            shape(matches!(l, LevelNode::Param { .. }) && rzero)?;
+            guard(nonneg)
+        }
+        "zp" => {
+            shape(lzero && matches!(r, LevelNode::Param { .. }))?;
+            guard(!nonneg)?;
+            shape(n("res") == 1 + u64::from(nonneg))
+        }
+        "succl" => {
+            let LevelNode::Succ { level: x } = *l else {
+                return shape(false);
+            };
+            guard(!rzero || nonneg)?;
+            call(x, rid, d - 1, n("res"))
+        }
+        "succr" => {
+            guard(!matches!(l, LevelNode::Succ { .. }))?;
+            guard(!lzero || !nonneg)?;
+            let LevelNode::Succ { level: y } = *r else {
+                return shape(false);
+            };
+            call(lid, y, d + 1, n("res"))
+        }
+        "maxl-t" | "maxl-f" | "maxl-n" => {
+            let LevelNode::Max { left: a, right: b } = *l else {
+                return shape(false);
+            };
+            guard(!matches!(r, LevelNode::Succ { .. }))?;
+            guard(!rzero || nonneg)?;
+            match case {
+                "maxl-t" => {
+                    call(a, rid, d, 2)?;
+                    call(b, rid, d, n("res"))
+                }
+                "maxl-f" => call(a, rid, d, 1),
+                _ => call(a, rid, d, 0),
+            }
+        }
+        "pmax-t" | "pmax-f" | "pmax-n" | "zmax-t" | "zmax-f" | "zmax-n" => {
+            if case.starts_with('p') {
+                shape(matches!(l, LevelNode::Param { .. }))?;
+            } else {
+                shape(lzero)?;
+                guard(!nonneg)?;
+            }
+            let LevelNode::Max { left: x, right: y } = *r else {
+                return shape(false);
+            };
+            match &case[5..] {
+                "t" => call(lid, x, d, 2),
+                "f" => {
+                    call(lid, x, d, 1)?;
+                    call(lid, y, d, n("res"))
+                }
+                _ => call(lid, x, d, 0),
+            }
+        }
+        "imaxeq" => {
+            let (LevelNode::Imax { left: a, right: b }, LevelNode::Imax { left: x, right: y }) =
+                (l, r)
+            else {
+                return shape(false);
+            };
+            shape(a == x && b == y)?;
+            guard(nonneg)
+        }
+        _ => {
+            // No case of `rest` before `| _, _` (`:97–108`) applies.
+            guard(!matches!(l, LevelNode::Succ { .. } | LevelNode::Max { .. }))?;
+            guard(!matches!(r, LevelNode::Succ { .. }))?;
+            guard(
+                !matches!(l, LevelNode::Zero | LevelNode::Param { .. })
+                    || matches!(r, LevelNode::Imax { .. }),
+            )?;
+            guard(!lzero || !nonneg)?;
+            guard(!rzero || nonneg)?;
+            // For two `imax`, `a = x && b = y && diff ≥ 0` (`:112`) fails at the conjunct `w`.
+            let w = n("w");
+            match (l, r) {
+                (LevelNode::Imax { left: a, right: b }, LevelNode::Imax { left: x, right: y }) => {
+                    match w {
+                        1 => s.np(NpFact::ClNeq(*a, *x))?,
+                        2 => s.np(NpFact::ClNeq(*b, *y))?,
+                        3 => guard(!nonneg)?,
+                        _ => guard(false)?,
+                    }
+                }
+                _ => guard(!(1..=3).contains(&w))?,
+            }
+            let right = |node: &LevelNode| match *node {
+                LevelNode::Imax { left, right } => {
+                    Ok(Some((left, right, stores.levels.get(right)?)))
+                }
+                _ => Ok::<_, Error>(None),
+            };
+            let (lr, rr) = (right(l)?, right(r)?);
+            let deep = |side: &Option<(u64, u64, &vlean_cert::Level)>| {
+                side.as_ref().is_some_and(|(_, _, child)| {
+                    matches!(
+                        child.node,
+                        LevelNode::Param { .. } | LevelNode::Imax { .. } | LevelNode::Max { .. }
+                    )
+                })
+            };
+            let right_param = rr
+                .as_ref()
+                .is_some_and(|(_, _, child)| matches!(child.node, LevelNode::Param { .. }));
+            // `.max (.imax p q) (.imax s t)`, checked node by node.
+            let pair = |id, [p, q, t, u]: [u64; 4]| -> Result<()> {
+                let LevelNode::Max { left, right } = *node(id)? else {
+                    return shape(false);
+                };
+                shape(*node(left)? == LevelNode::Imax { left: p, right: q })?;
+                shape(*node(right)? == LevelNode::Imax { left: t, right: u })
+            };
+            match case {
+                "ir-ii" | "ir-im" => {
+                    let Some((a, _, child)) = lr else {
+                        return shape(false);
+                    };
+                    guard(!right_param)?;
+                    match (case, &child.node) {
+                        ("ir-ii", LevelNode::Imax { left: x, right: y }) => {
+                            pair(n("l2"), [a, *y, *x, *y])?;
+                            call(n("l2"), rid, d, n("res"))
+                        }
+                        ("ir-im", LevelNode::Max { left: x, right: y }) => {
+                            pair(n("m"), [a, *x, a, *y])?;
+                            s.np(NpFact::ClSimp(n("m"), n("ms")))?;
+                            call(n("ms"), rid, d, n("res"))
+                        }
+                        _ => shape(false),
+                    }
+                }
+                "ir-rii" | "ir-rim" => {
+                    guard(!deep(&lr))?;
+                    let Some((x, _, child)) = rr else {
+                        return shape(false);
+                    };
+                    match (case, &child.node) {
+                        ("ir-rii", LevelNode::Imax { left: j, right: k }) => {
+                            pair(n("r2"), [x, *k, *j, *k])?;
+                            call(lid, n("r2"), d, n("res"))
+                        }
+                        ("ir-rim", LevelNode::Max { left: j, right: k }) => {
+                            pair(n("m"), [x, *j, x, *k])?;
+                            s.np(NpFact::ClSimp(n("m"), n("ms")))?;
+                            call(lid, n("ms"), d, n("res"))
+                        }
+                        _ => shape(false),
+                    }
+                }
+                "ir-none" => guard(!deep(&lr) && !deep(&rr)),
+                _ => Err(Error(format!("unsupported level rule {}", row.rule))),
+            }
+        }
+    }
 }

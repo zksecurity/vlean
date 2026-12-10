@@ -46,6 +46,29 @@ pub(super) const COVERED: &[&str] = &[
     "np-level-simp-imax-rz",
     "np-level-simp-imax-rsucc",
     "np-level-simp-imax-keep",
+    "np-level-leq-fuel0",
+    "np-level-leq-ztrue",
+    "np-level-leq-zfalse",
+    "np-level-leq-pp",
+    "np-level-leq-pz",
+    "np-level-leq-zp",
+    "np-level-leq-succl",
+    "np-level-leq-succr",
+    "np-level-leq-maxl-t",
+    "np-level-leq-maxl-f",
+    "np-level-leq-maxl-n",
+    "np-level-leq-pmax-t",
+    "np-level-leq-pmax-f",
+    "np-level-leq-pmax-n",
+    "np-level-leq-zmax-t",
+    "np-level-leq-zmax-f",
+    "np-level-leq-zmax-n",
+    "np-level-leq-imaxeq",
+    "np-level-leq-ir-ii",
+    "np-level-leq-ir-im",
+    "np-level-leq-ir-rii",
+    "np-level-leq-ir-rim",
+    "np-level-leq-ir-none",
 ];
 
 // Store access.
@@ -337,6 +360,169 @@ fn simp(rows: &mut Rows, l: u64) -> u64 {
     let fields = [&[("l", l), ("out", out)], fields.as_slice()].concat();
     rows.row(rule, &fields);
     out
+}
+
+/// The offset of the `Int` encoding (N2 §0).
+const BIAS: i64 = 1 << 20;
+
+/// The `Option Bool` code (N2 §0) of a con-leche verdict.
+fn code(verdict: Option<bool>) -> u64 {
+    verdict.map_or(0, |v| 1 + u64::from(v))
+}
+
+/// Add the rows deriving `ClLeq(f, l, r, diff) = res` and return `res`, choosing the case as
+/// `leqCore` does; `None` when the derivation reaches `byCases`, whose rules are not ported.
+fn leq(rows: &mut Rows, f: u64, l: u64, r: u64, diff: i64) -> Option<u64> {
+    let d = (diff + BIAS) as u64;
+    if f == 0 {
+        rows.row("np-level-leq-fuel0", &[("l", l), ("r", r), ("diff", d)]);
+        return Some(0);
+    }
+    let base = [("f", f), ("l", l), ("r", r), ("diff", d)];
+    let push = |rows: &mut Rows, case: &str, extra: &[(&str, u64)]| {
+        rows.row(
+            &format!("np-level-leq-{case}"),
+            &[&base[..], extra].concat(),
+        );
+    };
+    let (ln, rn) = (node(rows, l), node(rows, r));
+    if ln == LevelNode::Zero && diff >= 0 {
+        push(rows, "ztrue", &[]);
+        return Some(2);
+    }
+    if rn == LevelNode::Zero && diff < 0 {
+        push(rows, "zfalse", &[]);
+        return Some(1);
+    }
+    let fuel = f - 1;
+    // `rest`, in source order.
+    let (case, res) = match (ln.clone(), rn.clone()) {
+        (LevelNode::Param { index: a }, LevelNode::Param { index: x }) => {
+            let res = 1 + u64::from(a == x && diff >= 0);
+            push(rows, "pp", &[("res", res)]);
+            return Some(res);
+        }
+        (LevelNode::Param { .. }, LevelNode::Zero) => ("pz", 1),
+        (LevelNode::Zero, LevelNode::Param { .. }) => {
+            let res = 1 + u64::from(diff >= 0);
+            push(rows, "zp", &[("res", res)]);
+            return Some(res);
+        }
+        (LevelNode::Succ { level }, _) => {
+            let res = leq(rows, fuel, level, r, diff - 1)?;
+            push(rows, "succl", &[("res", res)]);
+            return Some(res);
+        }
+        (_, LevelNode::Succ { level }) => {
+            let res = leq(rows, fuel, l, level, diff + 1)?;
+            push(rows, "succr", &[("res", res)]);
+            return Some(res);
+        }
+        (LevelNode::Max { left, right }, _) => match leq(rows, fuel, left, r, diff)? {
+            2 => {
+                let res = leq(rows, fuel, right, r, diff)?;
+                push(rows, "maxl-t", &[("res", res)]);
+                return Some(res);
+            }
+            1 => ("maxl-f", 1),
+            _ => ("maxl-n", 0),
+        },
+        (LevelNode::Param { .. } | LevelNode::Zero, LevelNode::Max { left, right }) => {
+            let head = if ln == LevelNode::Zero {
+                "zmax"
+            } else {
+                "pmax"
+            };
+            match leq(rows, fuel, l, left, diff)? {
+                2 => (if head == "zmax" { "zmax-t" } else { "pmax-t" }, 2),
+                1 => {
+                    let res = leq(rows, fuel, l, right, diff)?;
+                    push(rows, &format!("{head}-f"), &[("res", res)]);
+                    return Some(res);
+                }
+                _ => (if head == "zmax" { "zmax-n" } else { "pmax-n" }, 0),
+            }
+        }
+        (LevelNode::Imax { left: a, right: b }, LevelNode::Imax { left: x, right: y })
+            if a == x && b == y && diff >= 0 =>
+        {
+            ("imaxeq", 2)
+        }
+        _ => return imax_rules(rows, f, l, r, diff),
+    };
+    push(rows, case, &[]);
+    Some(res)
+}
+
+/// `imaxRules` (see [`leq`]).
+fn imax_rules(rows: &mut Rows, f: u64, l: u64, r: u64, diff: i64) -> Option<u64> {
+    let (ln, rn) = (node(rows, l), node(rows, r));
+    let w = match (ln.clone(), rn.clone()) {
+        (LevelNode::Imax { left: a, right: b }, LevelNode::Imax { left: x, right: y }) => {
+            if neq(rows, a, x) {
+                1
+            } else if neq(rows, b, y) {
+                2
+            } else {
+                3
+            }
+        }
+        _ => 0,
+    };
+    let right = |rows: &Rows, n: &LevelNode| match *n {
+        LevelNode::Imax { left, right } => Some((left, node(rows, right))),
+        _ => None,
+    };
+    let (lr, rr) = (right(rows, &ln), right(rows, &rn));
+    let fuel = f - 1;
+    let d = (diff + BIAS) as u64;
+    let base = [("f", f), ("l", l), ("r", r), ("diff", d), ("w", w)];
+    let push = |rows: &mut Rows, case: &str, extra: &[(&str, u64)]| {
+        rows.row(
+            &format!("np-level-leq-{case}"),
+            &[&base[..], extra].concat(),
+        );
+    };
+    let pair = |rows: &mut Rows, [p, q, s, t]: [u64; 4]| {
+        let (i1, i2) = (rows.imax(p, q), rows.imax(s, t));
+        rows.max(i1, i2)
+    };
+    let res = match (lr, rr) {
+        (Some((_, LevelNode::Param { .. })), _) | (_, Some((_, LevelNode::Param { .. }))) => {
+            return None;
+        }
+        (Some((a, LevelNode::Imax { left: x, right: y })), _) => {
+            let l2 = pair(rows, [a, y, x, y]);
+            let res = leq(rows, fuel, l2, r, diff)?;
+            push(rows, "ir-ii", &[("res", res), ("l2", l2)]);
+            res
+        }
+        (Some((a, LevelNode::Max { left: x, right: y })), _) => {
+            let m = pair(rows, [a, x, a, y]);
+            let ms = simp(rows, m);
+            let res = leq(rows, fuel, ms, r, diff)?;
+            push(rows, "ir-im", &[("res", res), ("m", m), ("ms", ms)]);
+            res
+        }
+        (_, Some((x, LevelNode::Imax { left: j, right: k }))) => {
+            let r2 = pair(rows, [x, k, j, k]);
+            let res = leq(rows, fuel, l, r2, diff)?;
+            push(rows, "ir-rii", &[("res", res), ("r2", r2)]);
+            res
+        }
+        (_, Some((x, LevelNode::Max { left: j, right: k }))) => {
+            let m = pair(rows, [x, j, x, k]);
+            let ms = simp(rows, m);
+            let res = leq(rows, fuel, l, ms, diff)?;
+            push(rows, "ir-rim", &[("res", res), ("m", m), ("ms", ms)]);
+            res
+        }
+        _ => {
+            push(rows, "ir-none", &[]);
+            0
+        }
+    };
+    Some(res)
 }
 
 // Generated inputs.
@@ -1147,5 +1333,565 @@ fn simp_agrees_with_conleche() {
         let out = simp(&mut rows, l);
         assert_eq!(out, store(&mut rows, &expected), "case {case}");
     }
+    rows.accept(&m);
+}
+
+// ClLeq.
+
+/// A `ClLeq` row as `leq` writes it, for a rejected control: `f`, `l`, `r`, `diff` and `extra`.
+fn leq_row(rows: &mut Rows, case: &str, f: u64, l: u64, r: u64, diff: i64, extra: &[(&str, u64)]) {
+    let d = (diff + BIAS) as u64;
+    let base = [("f", f), ("l", l), ("r", r), ("diff", d)];
+    rows.row(
+        &format!("np-level-leq-{case}"),
+        &[&base[..], extra].concat(),
+    );
+}
+
+/// One `ClLeq` control: `accept` derives a verdict through `case` and checks it; `reject` adds
+/// a row that must fail exactly at `expected`, with `reason` from the replay.
+fn leq_control(
+    case: &str,
+    accept: impl Fn(&mut Rows) -> (u64, u64),
+    reject: impl Fn(&mut Rows),
+    reason: &str,
+    expected: impl Fn(&Mutations) -> Expect,
+) {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (verdict, expected_verdict) = accept(&mut rows);
+    assert_eq!(verdict, expected_verdict, "{case}");
+    let rule = format!("np-level-leq-{case}");
+    assert_eq!(rows.nth(&rule, 0).rule, rule);
+    rows.accept(&m);
+    reject(&mut rows);
+    let expected = expected(&m);
+    rows.reject(&m, reason, expected, case);
+}
+
+fn range12(_: &Mutations) -> Expect {
+    Expect::Bus(Bus::Range12)
+}
+
+fn missing_leq(_: &Mutations) -> Expect {
+    Expect::Bus(Bus::ClLeq)
+}
+
+fn air(case: &'static str) -> impl Fn(&Mutations) -> Expect {
+    move |m| Expect::Air(air_of(m, &format!("np-level-leq-{case}")))
+}
+
+const MISSING_LEQ: &str = "missing structural premise NestedPublic(ClLeq(";
+
+#[test]
+fn leq_fuel0() {
+    leq_control(
+        "fuel0",
+        |rows| {
+            let (p, q) = (rows.param(0), rows.param(1));
+            (leq(rows, 0, p, q, 0).unwrap(), 0)
+        },
+        // Rejected: the encoded diff 0 stands for `-2^20`, outside the encoding.
+        |rows| {
+            let (p, q) = (rows.param(0), rows.param(1));
+            rows.row("np-level-leq-fuel0", &[("l", p), ("r", q), ("diff", 0)]);
+        },
+        "outside the Int encoding",
+        range12,
+    );
+}
+
+#[test]
+fn leq_ztrue() {
+    leq_control(
+        "ztrue",
+        |rows| {
+            let (z, p) = (rows.zero(), rows.param(0));
+            (leq(rows, 1, z, p, 0).unwrap(), 2)
+        },
+        // Rejected: `diff < 0`.
+        |rows| {
+            let (z, p) = (rows.zero(), rows.param(0));
+            leq_row(rows, "ztrue", 1, z, p, -1, &[]);
+        },
+        "guard fails",
+        range12,
+    );
+}
+
+#[test]
+fn leq_zfalse() {
+    leq_control(
+        "zfalse",
+        |rows| {
+            let (z, p) = (rows.zero(), rows.param(0));
+            (leq(rows, 1, p, z, -1).unwrap(), 1)
+        },
+        // Rejected: `diff ≥ 0`.
+        |rows| {
+            let (z, p) = (rows.zero(), rows.param(0));
+            leq_row(rows, "zfalse", 1, p, z, 0, &[]);
+        },
+        "guard fails",
+        range12,
+    );
+}
+
+#[test]
+fn leq_pp() {
+    leq_control(
+        "pp",
+        |rows| {
+            let p = rows.param(0);
+            (leq(rows, 1, p, p, 0).unwrap(), 2)
+        },
+        // Rejected: two parameters claimed equal.
+        |rows| {
+            let (p, q) = (rows.param(0), rows.param(1));
+            leq_row(rows, "pp", 1, p, q, 0, &[("res", 2)]);
+        },
+        "shape mismatch",
+        air("pp"),
+    );
+}
+
+#[test]
+fn leq_pz() {
+    leq_control(
+        "pz",
+        |rows| {
+            let (z, p) = (rows.zero(), rows.param(0));
+            (leq(rows, 1, p, z, 0).unwrap(), 1)
+        },
+        // Rejected: at `diff < 0` the zero shortcut answers.
+        |rows| {
+            let (z, p) = (rows.zero(), rows.param(0));
+            leq_row(rows, "pz", 1, p, z, -1, &[]);
+        },
+        "guard fails",
+        range12,
+    );
+}
+
+#[test]
+fn leq_zp() {
+    leq_control(
+        "zp",
+        |rows| {
+            let (z, p) = (rows.zero(), rows.param(0));
+            (leq(rows, 1, z, p, -1).unwrap(), 1)
+        },
+        // Rejected: at `diff ≥ 0` the zero shortcut answers.
+        |rows| {
+            let (z, p) = (rows.zero(), rows.param(0));
+            leq_row(rows, "zp", 1, z, p, 0, &[("res", 2)]);
+        },
+        "guard fails",
+        range12,
+    );
+}
+
+#[test]
+fn leq_succl() {
+    leq_control(
+        "succl",
+        |rows| {
+            let (z, p) = (rows.zero(), rows.param(0));
+            let one = rows.succ(z);
+            (leq(rows, 2, one, p, 0).unwrap(), 1)
+        },
+        // Rejected: `succ zero ≤ p` claimed.
+        |rows| {
+            let (z, p) = (rows.zero(), rows.param(0));
+            let one = rows.succ(z);
+            leq_row(rows, "succl", 2, one, p, 0, &[("res", 2)]);
+        },
+        MISSING_LEQ,
+        missing_leq,
+    );
+}
+
+#[test]
+fn leq_succr() {
+    leq_control(
+        "succr",
+        |rows| {
+            let p = rows.param(0);
+            let r = rows.succ(p);
+            (leq(rows, 2, p, r, 0).unwrap(), 2)
+        },
+        // Rejected: a `succ` on the left is the earlier case.
+        |rows| {
+            let (z, p) = (rows.zero(), rows.param(0));
+            let (l, r) = (rows.succ(z), rows.succ(p));
+            let res = leq(rows, 1, l, p, 1).unwrap();
+            leq_row(rows, "succr", 2, l, r, 0, &[("res", res)]);
+        },
+        "guard fails",
+        air("succr"),
+    );
+}
+
+/// `max a b`.
+fn mx(rows: &mut Rows, a: u64, b: u64) -> u64 {
+    rows.max(a, b)
+}
+
+#[test]
+fn leq_maxl_t() {
+    leq_control(
+        "maxl-t",
+        |rows| {
+            let (z, p) = (rows.zero(), rows.param(0));
+            let l = mx(rows, z, z);
+            (leq(rows, 2, l, p, 0).unwrap(), 2)
+        },
+        // Rejected: the first call gives `some false`.
+        |rows| {
+            let (z, p, q) = (rows.zero(), rows.param(0), rows.param(1));
+            let l = mx(rows, p, z);
+            leq(rows, 1, p, q, 0);
+            let res = leq(rows, 1, z, q, 0).unwrap();
+            leq_row(rows, "maxl-t", 2, l, q, 0, &[("res", res)]);
+        },
+        MISSING_LEQ,
+        missing_leq,
+    );
+}
+
+#[test]
+fn leq_maxl_f() {
+    leq_control(
+        "maxl-f",
+        |rows| {
+            let (z, p, q) = (rows.zero(), rows.param(0), rows.param(1));
+            let l = mx(rows, p, z);
+            (leq(rows, 2, l, q, 0).unwrap(), 1)
+        },
+        // Rejected: the first call gives `some true`.
+        |rows| {
+            let (z, p, q) = (rows.zero(), rows.param(0), rows.param(1));
+            let l = mx(rows, z, p);
+            leq(rows, 1, z, q, 0);
+            leq_row(rows, "maxl-f", 2, l, q, 0, &[]);
+        },
+        MISSING_LEQ,
+        missing_leq,
+    );
+}
+
+#[test]
+fn leq_maxl_n() {
+    leq_control(
+        "maxl-n",
+        |rows| {
+            let (z, p, q) = (rows.zero(), rows.param(0), rows.param(1));
+            let l = mx(rows, p, z);
+            (leq(rows, 1, l, q, 0).unwrap(), 0)
+        },
+        // Rejected: with fuel left, the first call answers.
+        |rows| {
+            let (z, p, q) = (rows.zero(), rows.param(0), rows.param(1));
+            let l = mx(rows, p, z);
+            leq(rows, 1, p, q, 0);
+            leq_row(rows, "maxl-n", 2, l, q, 0, &[]);
+        },
+        MISSING_LEQ,
+        missing_leq,
+    );
+}
+
+/// The left side of the `pmax`/`zmax` controls and its `diff` (`zero` needs `diff < 0`).
+fn left(rows: &mut Rows, head: &str) -> (u64, i64) {
+    if head == "pmax" {
+        (rows.param(0), 0)
+    } else {
+        (rows.zero(), -1)
+    }
+}
+
+/// `x` with `l ≤ x` true at the controls' `diff`, and `y` with it false.
+fn sides(rows: &mut Rows, head: &str) -> (u64, u64) {
+    let (z, p, q) = (rows.zero(), rows.param(0), rows.param(1));
+    if head == "pmax" {
+        (p, q)
+    } else {
+        (rows.succ(z), p)
+    }
+}
+
+fn leq_rmax(head: &'static str, out: &'static str) {
+    let case = format!("{head}-{out}");
+    let case: &'static str = case.leak();
+    leq_control(
+        case,
+        |rows| {
+            let (l, diff) = left(rows, head);
+            let (yes, no) = sides(rows, head);
+            match out {
+                "t" => {
+                    let r = mx(rows, yes, no);
+                    (leq(rows, 3, l, r, diff).unwrap(), 2)
+                }
+                "f" => {
+                    let r = mx(rows, no, yes);
+                    (leq(rows, 3, l, r, diff).unwrap(), 2)
+                }
+                _ => {
+                    let r = mx(rows, no, yes);
+                    (leq(rows, 1, l, r, diff).unwrap(), 0)
+                }
+            }
+        },
+        // Rejected: the first call gives another verdict than the rule's.
+        |rows| {
+            let (l, diff) = left(rows, head);
+            let (yes, no) = sides(rows, head);
+            let r = if out == "f" {
+                mx(rows, yes, no)
+            } else {
+                mx(rows, no, yes)
+            };
+            let first = if out == "f" { yes } else { no };
+            leq(rows, 2, l, first, diff);
+            let extra = if out == "f" {
+                vec![("res", leq(rows, 2, l, no, diff).unwrap())]
+            } else {
+                vec![]
+            };
+            leq_row(rows, case, 3, l, r, diff, &extra);
+        },
+        MISSING_LEQ,
+        missing_leq,
+    );
+}
+
+#[test]
+fn leq_pmax_t() {
+    leq_rmax("pmax", "t");
+}
+
+#[test]
+fn leq_pmax_f() {
+    leq_rmax("pmax", "f");
+}
+
+#[test]
+fn leq_pmax_n() {
+    leq_rmax("pmax", "n");
+}
+
+#[test]
+fn leq_zmax_t() {
+    leq_rmax("zmax", "t");
+}
+
+#[test]
+fn leq_zmax_f() {
+    leq_rmax("zmax", "f");
+}
+
+#[test]
+fn leq_zmax_n() {
+    leq_rmax("zmax", "n");
+}
+
+#[test]
+fn leq_zmax_needs_a_negative_diff() {
+    // Rejected: at `diff ≥ 0` the zero shortcut answers before `zmax`.
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (z, p) = (rows.zero(), rows.param(0));
+    let one = rows.succ(z);
+    let r = mx(&mut rows, one, p);
+    assert_eq!(leq(&mut rows, 2, z, one, 0), Some(2));
+    leq_row(&mut rows, "zmax-t", 3, z, r, 0, &[]);
+    rows.reject(
+        &m,
+        "guard fails",
+        Expect::Bus(Bus::Range12),
+        "zmax at diff 0",
+    );
+}
+
+#[test]
+fn leq_imaxeq() {
+    leq_control(
+        "imaxeq",
+        |rows| {
+            let (p, q) = (rows.param(0), rows.param(1));
+            let l = rows.imax(p, q);
+            (leq(rows, 1, l, l, 0).unwrap(), 2)
+        },
+        // Rejected: the left sides differ.
+        |rows| {
+            let (p, q) = (rows.param(0), rows.param(1));
+            let (l, r) = (rows.imax(p, q), rows.imax(q, q));
+            leq_row(rows, "imaxeq", 1, l, r, 0, &[]);
+        },
+        "shape mismatch",
+        air("imaxeq"),
+    );
+}
+
+/// `imax zero (imax zero (succ zero))`, `imax zero (max (succ zero) (succ zero))` and their
+/// mirrors on the right: inputs of the four distributing `imaxRules` cases.
+fn nested(rows: &mut Rows, inner_max: bool) -> u64 {
+    let z = rows.zero();
+    let one = rows.succ(z);
+    let inner = if inner_max {
+        rows.max(one, one)
+    } else {
+        rows.imax(z, one)
+    };
+    rows.imax(z, inner)
+}
+
+fn leq_distribute(case: &'static str, verdict: u64) {
+    let on_left = case == "ir-ii" || case == "ir-im";
+    let inner_max = case.ends_with('m');
+    let other = |rows: &mut Rows| if on_left { rows.zero() } else { rows.param(0) };
+    leq_control(
+        case,
+        |rows| {
+            let (n, o) = (nested(rows, inner_max), other(rows));
+            let (l, r) = if on_left { (n, o) } else { (o, n) };
+            (leq(rows, 4, l, r, 0).unwrap(), verdict)
+        },
+        // Rejected: a `succ` on the other side is an earlier case of `rest`.
+        |rows| {
+            let n = nested(rows, inner_max);
+            let z = rows.zero();
+            let o = rows.succ(z);
+            let (l, r) = if on_left { (n, o) } else { (o, n) };
+            // The distributed side is the accepted row's: it depends on the nested side only.
+            let image = rows.nth(&format!("np-level-leq-{case}"), 0).clone();
+            let field = |name: &str| match image.fields.get(name) {
+                Some(Field::Integer(v)) => *v,
+                _ => panic!("{name}"),
+            };
+            let mut extra = vec![("w", 0)];
+            let (target, names): (u64, &[&str]) = match case {
+                "ir-ii" => (field("l2"), &["l2"]),
+                "ir-rii" => (field("r2"), &["r2"]),
+                _ => (field("ms"), &["m", "ms"]),
+            };
+            for name in names {
+                extra.push((name, field(name)));
+            }
+            let res = if on_left {
+                leq(rows, 3, target, r, 0).unwrap()
+            } else {
+                leq(rows, 3, l, target, 0).unwrap()
+            };
+            extra.push(("res", res));
+            leq_row(rows, case, 4, l, r, 0, &extra);
+        },
+        "guard fails",
+        air(case),
+    );
+}
+
+#[test]
+fn leq_ir_ii() {
+    leq_distribute("ir-ii", 0);
+}
+
+#[test]
+fn leq_ir_im() {
+    leq_distribute("ir-im", 1);
+}
+
+#[test]
+fn leq_ir_rii() {
+    leq_distribute("ir-rii", 0);
+}
+
+#[test]
+fn leq_ir_rim() {
+    leq_distribute("ir-rim", 1);
+}
+
+#[test]
+fn leq_ir_none() {
+    leq_control(
+        "ir-none",
+        |rows| {
+            let (z, p) = (rows.zero(), rows.param(0));
+            let one = rows.succ(z);
+            let l = rows.imax(p, one);
+            (leq(rows, 1, l, z, 0).unwrap(), 0)
+        },
+        // Rejected: `imax p (imax p (succ zero))` is the `ir-ii` case.
+        |rows| {
+            let (z, p) = (rows.zero(), rows.param(0));
+            let one = rows.succ(z);
+            let inner = rows.imax(p, one);
+            let l = rows.imax(p, inner);
+            leq_row(rows, "ir-none", 1, l, z, 0, &[("w", 0)]);
+        },
+        "guard fails",
+        air("ir-none"),
+    );
+    // Two `imax`: `w` must name a failing conjunct of the `imaxeq` guard.
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (z, p, q) = (rows.zero(), rows.param(0), rows.param(1));
+    let one = rows.succ(z);
+    let (l, r) = (rows.imax(p, one), rows.imax(q, one));
+    assert_eq!(leq(&mut rows, 1, l, r, 0), Some(0));
+    assert_eq!(
+        rows.nth("np-level-leq-ir-none", 0).fields["w"],
+        Field::Integer(1)
+    );
+    rows.accept(&m);
+    leq_row(&mut rows, "ir-none", 1, l, r, 0, &[("w", 0)]);
+    let air = air_of(&m, "np-level-leq-ir-none");
+    rows.reject(
+        &m,
+        "guard fails",
+        Expect::Air(air),
+        "two imax without a conjunct",
+    );
+    let mut rows = Rows::new();
+    let (z, p) = (rows.zero(), rows.param(0));
+    let one = rows.succ(z);
+    let l = rows.imax(p, one);
+    leq_row(&mut rows, "ir-none", 1, l, l, -1, &[("w", 1)]);
+    rows.reject(
+        &m,
+        &missing("ClNeq"),
+        Expect::Bus(Bus::ClNeq),
+        "equal left sides as a conjunct",
+    );
+}
+
+/// On generated pairs, at fuels from exhausted to ample and small `diff`s, `ClLeq` gives
+/// `leqCore`'s verdict, `none` included, whenever its derivation does not reach `byCases`.
+#[test]
+fn leq_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut rng = Rng(0x510e_527f_ade6_82d1);
+    let mut verdicts = [0; 3];
+    let mut skipped = 0;
+    for case in 0..160 {
+        let (a, b) = rng.pair(3);
+        let f = [0, 1, 2, 3, 5, 10000][case % 6];
+        let diff = rng.below(5) as i64 - 2;
+        let expected = code(cl::leq_core(f, &a, &b, diff));
+        let (l, r) = (store(&mut rows, &a), store(&mut rows, &b));
+        match leq(&mut rows, f, l, r, diff) {
+            Some(res) => {
+                assert_eq!(res, expected, "case {case}: {f} {a:?} {b:?} {diff}");
+                verdicts[res as usize] += 1;
+            }
+            None => skipped += 1,
+        }
+    }
+    assert!(
+        verdicts.iter().all(|&n| n >= 10),
+        "{verdicts:?}, {skipped} skipped"
+    );
     rows.accept(&m);
 }

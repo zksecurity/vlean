@@ -393,6 +393,303 @@
       "ranked": false,
       "conclusion": "ClSimp(l)=out",
       "premises": []
+    },
+    {
+      "rule": "np-level-leq-fuel0",
+      "fields": {
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(0,l,r,diff)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-ztrue",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=2",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-zfalse",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=1",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-pp",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-pz",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=1",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-zp",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-succl",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-succr",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-maxl-t",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-maxl-f",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=1",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-maxl-n",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-pmax-t",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=2",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-pmax-f",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-pmax-n",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-zmax-t",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=2",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-zmax-f",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-zmax-n",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-imaxeq",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=2",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-ir-ii",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "w": "natural",
+        "res": "natural",
+        "l2": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-ir-im",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "w": "natural",
+        "res": "natural",
+        "m": "level",
+        "ms": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-ir-rii",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "w": "natural",
+        "res": "natural",
+        "r2": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-ir-rim",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "w": "natural",
+        "res": "natural",
+        "m": "level",
+        "ms": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-ir-none",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "w": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=0",
+      "premises": []
     }
   ]
 }
