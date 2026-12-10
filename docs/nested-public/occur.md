@@ -6,6 +6,16 @@ that the two agree.
 
 | Rule | Required base fields by type | Conclusion | Ranked premises in index order |
 |---|---|---|---|
+| `np-occur-occ-bvar` | EA: `names`; E: `e`; N: `hi, lo` | `NpOcc(e,names,lo,hi)=0` | — |
+| `np-occur-occ-sort` | EA: `names`; E: `e`; N: `hi, lo` | `NpOcc(e,names,lo,hi)=0` | — |
+| `np-occur-occ-lit` | EA: `names`; E: `e`; N: `hi, lo` | `NpOcc(e,names,lo,hi)=0` | — |
+| `np-occur-occ-fvar` | EA: `names`; E: `e`; N: `bit, hi, lo` | `NpOcc(e,names,lo,hi)=bit` | — |
+| `np-occur-occ-const` | EA: `names`; E: `e`; N: `bit, hi, lo` | `NpOcc(e,names,lo,hi)=bit` | — |
+| `np-occur-occ-app` | EA: `names`; E: `e`; N: `b0, b1, bit, hi, lo` | `NpOcc(e,names,lo,hi)=bit` | — |
+| `np-occur-occ-lam` | EA: `names`; E: `e`; N: `b0, b1, bit, hi, lo` | `NpOcc(e,names,lo,hi)=bit` | — |
+| `np-occur-occ-pi` | EA: `names`; E: `e`; N: `b0, b1, bit, hi, lo` | `NpOcc(e,names,lo,hi)=bit` | — |
+| `np-occur-occ-let` | EA: `names`; E: `e`; N: `b0, b1, b2, bit, hi, lo` | `NpOcc(e,names,lo,hi)=bit` | — |
+| `np-occur-occ-proj` | EA: `names`; E: `e`; N: `b0, bit, hi, lo` | `NpOcc(e,names,lo,hi)=bit` | — |
 | `np-occur-neq-bvar` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-level` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-type` | E: `x, y` | `NpNeq(x,y)` | — |

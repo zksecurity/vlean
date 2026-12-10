@@ -13,6 +13,16 @@ use super::*;
 
 /// The rules of `docs/nested-public/occur.json` that this module controls.
 pub(super) const COVERED: &[&str] = &[
+    "np-occur-occ-bvar",
+    "np-occur-occ-sort",
+    "np-occur-occ-lit",
+    "np-occur-occ-fvar",
+    "np-occur-occ-const",
+    "np-occur-occ-app",
+    "np-occur-occ-lam",
+    "np-occur-occ-pi",
+    "np-occur-occ-let",
+    "np-occur-occ-proj",
     "np-occur-neq-bvar",
     "np-occur-neq-fvar-level",
     "np-occur-neq-fvar-type",
@@ -915,4 +925,362 @@ fn neq_agrees_with_conleche() {
             equal_rows.remove(&format!("np-occur-neq-{rule}"), 0);
         }
     }
+}
+
+// `NpOcc`: con-leche `Expr.nestOcc names lo hi`.
+
+/// The rows giving `IndMember(c, names) = bit` along the snoc chain of `names` (an array of
+/// `const(slot, [])`), and the bit.
+fn member(rows: &mut Rows, c: u64, slots: &[u64]) -> u64 {
+    let nil = rows.levels(&[]);
+    let mut block = rows.exprs(&[]);
+    rows.row("ind-member-nil", &[("block", block), ("c", c)]);
+    let mut bit = 0;
+    let mut entries = Vec::new();
+    for &t in slots {
+        let entry = rows.cnst(t, nil);
+        entries.push(entry);
+        let p = block;
+        block = rows.exprs(&entries);
+        let inner = bit;
+        bit = u64::from(inner == 1 || t == c);
+        let fields = [
+            ("block", block),
+            ("c", c),
+            ("p", p),
+            ("entry", entry),
+            ("t", t),
+            ("inner", inner),
+            ("bit", bit),
+        ];
+        rows.row("ind-member-snoc", &fields);
+    }
+    bit
+}
+
+/// Derives `NpOcc(e, names, lo, hi)` facts by the case of `nestOcc` that applies.
+struct Occ {
+    slots: Vec<u64>,
+    names: u64,
+    lo: u64,
+    hi: u64,
+    done: std::collections::BTreeMap<u64, u64>,
+    members: BTreeSet<u64>,
+    used: BTreeSet<&'static str>,
+}
+
+impl Occ {
+    fn new(rows: &mut Rows, slots: &[u64], lo: u64, hi: u64) -> Self {
+        let nil = rows.levels(&[]);
+        let entries: Vec<_> = slots.iter().map(|&t| rows.cnst(t, nil)).collect();
+        Self {
+            slots: slots.to_vec(),
+            names: rows.exprs(&entries),
+            lo,
+            hi,
+            done: Default::default(),
+            members: BTreeSet::new(),
+            used: BTreeSet::new(),
+        }
+    }
+
+    fn fields(&self, e: u64) -> Vec<(&'static str, u64)> {
+        vec![
+            ("e", e),
+            ("names", self.names),
+            ("lo", self.lo),
+            ("hi", self.hi),
+        ]
+    }
+
+    /// Add the rows deriving `NpOcc(e, names, lo, hi) = bit`; return the bit.
+    fn derive(&mut self, rows: &mut Rows, e: u64) -> u64 {
+        if let Some(&bit) = self.done.get(&e) {
+            return bit;
+        }
+        let node = rows.expr(e).node.clone();
+        let mut fields = self.fields(e);
+        let (case, bit) = match node {
+            ExprNode::Bvar { .. } => ("bvar", 0),
+            ExprNode::Sort { .. } => ("sort", 0),
+            ExprNode::Nat { .. } | ExprNode::Str { .. } => ("lit", 0),
+            ExprNode::Fvar { level, .. } => {
+                ("fvar", u64::from(self.lo <= level && level < self.hi))
+            }
+            ExprNode::Const { slot, .. } => {
+                if self.members.insert(slot) {
+                    member(rows, slot, &self.slots.clone());
+                }
+                ("const", u64::from(self.slots.contains(&slot)))
+            }
+            ref compound => {
+                let kids = occ_children(compound);
+                let bits: Vec<_> = kids.iter().map(|&k| self.derive(rows, k)).collect();
+                for (k, &b) in bits.iter().enumerate() {
+                    fields.push((["b0", "b1", "b2"][k], b));
+                }
+                let case = match compound {
+                    ExprNode::App { .. } => "app",
+                    ExprNode::Lam { .. } => "lam",
+                    ExprNode::Pi { .. } => "pi",
+                    ExprNode::Let { .. } => "let",
+                    _ => "proj",
+                };
+                (case, u64::from(bits.contains(&1)))
+            }
+        };
+        if !matches!(case, "bvar" | "sort" | "lit") {
+            fields.push(("bit", bit));
+        }
+        self.used.insert(case);
+        rows.row(&format!("np-occur-occ-{case}"), &fields);
+        self.done.insert(e, bit);
+        bit
+    }
+}
+
+/// The expression children of a compound node in field order (a projection's target only).
+fn occ_children(node: &ExprNode) -> Vec<u64> {
+    match *node {
+        ExprNode::App { function, argument } => vec![function, argument],
+        ExprNode::Lam { domain, body } | ExprNode::Pi { domain, body } => vec![domain, body],
+        ExprNode::Let { ty, value, body } => vec![ty, value, body],
+        ExprNode::Proj { target, .. } => vec![target],
+        _ => unreachable!("not a compound node"),
+    }
+}
+
+/// Accept the derivation of `NpOcc(e, [Nat], 1, 3)` for `e` built by `build`, which must use the
+/// case `case`; then reject the same rows with the conclusion's bit flipped.
+fn occ_case(case: &str, build: fn(&mut Rows, [u64; 2]) -> u64, refused: Expect, reason: &str) {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let e = build(&mut rows, slots);
+    let mut occ = Occ::new(&mut rows, &slots[..1], 1, 3);
+    let bit = occ.derive(&mut rows, e);
+    assert!(occ.used.contains(case), "{case}: {:?}", occ.used);
+    rows.accept(&m);
+    let rule = format!("np-occur-occ-{case}");
+    let last = rows
+        .certificate()
+        .rules
+        .iter()
+        .filter(|row| row.rule == rule)
+        .count()
+        - 1;
+    match case {
+        // A leaf case's bit is fixed: claim the case for a term of another kind instead.
+        "bvar" | "sort" | "lit" => {
+            let other = rows_fvar(&mut rows, 0);
+            rows.set(&rule, last, "e", other);
+        }
+        _ => rows.set(&rule, last, "bit", 1 - bit),
+    }
+    rows.reject(&m, reason, refused, &format!("{case} flipped"));
+}
+
+#[test]
+fn occ_bvar() {
+    let air = air_of(&Mutations::new(), "np-occur-occ-bvar");
+    occ_case(
+        "bvar",
+        |rows, _| rows.bvar(0),
+        Expect::Air(air),
+        "shape mismatch",
+    );
+}
+
+#[test]
+fn occ_sort() {
+    let air = air_of(&Mutations::new(), "np-occur-occ-sort");
+    occ_case(
+        "sort",
+        |rows, _| rows.sort_zero(),
+        Expect::Air(air),
+        "shape mismatch",
+    );
+}
+
+#[test]
+fn occ_lit() {
+    let air = air_of(&Mutations::new(), "np-occur-occ-lit");
+    occ_case(
+        "lit",
+        |rows, _| string(rows, "a"),
+        Expect::Air(air),
+        "shape mismatch",
+    );
+    occ_case(
+        "lit",
+        |rows, _| rows.nat(3),
+        Expect::Air(air),
+        "shape mismatch",
+    );
+}
+
+#[test]
+fn occ_fvar() {
+    let air = air_of(&Mutations::new(), "np-occur-occ-fvar");
+    // Below, inside and at the end of `[lo, hi) = [1, 3)`.
+    occ_case(
+        "fvar",
+        |rows, _| rows_fvar(rows, 0),
+        Expect::Air(air),
+        "shape mismatch",
+    );
+    occ_case(
+        "fvar",
+        |rows, _| rows_fvar(rows, 1),
+        Expect::Air(air),
+        "shape mismatch",
+    );
+    occ_case(
+        "fvar",
+        |rows, _| rows_fvar(rows, 3),
+        Expect::Air(air),
+        "shape mismatch",
+    );
+}
+
+fn rows_fvar(rows: &mut Rows, level: u64) -> u64 {
+    let ty = rows.sort_zero();
+    rows.fvar(level, ty)
+}
+
+#[test]
+fn occ_const() {
+    let bus = Expect::Bus(Bus::IndMember);
+    occ_case(
+        "const",
+        |rows, [nat, _]| rows_const(rows, nat),
+        bus,
+        MISSING,
+    );
+    let bus = Expect::Bus(Bus::IndMember);
+    occ_case(
+        "const",
+        |rows, [_, empty]| rows_const(rows, empty),
+        bus,
+        MISSING,
+    );
+}
+
+fn rows_const(rows: &mut Rows, slot: u64) -> u64 {
+    let nil = rows.levels(&[]);
+    rows.cnst(slot, nil)
+}
+
+/// `f a` with an occurrence (`fvar 1`) in the argument only.
+fn occ_app_term(rows: &mut Rows, _: [u64; 2]) -> u64 {
+    let (f, a) = (rows.bvar(0), rows_fvar(rows, 1));
+    rows.app(f, a)
+}
+
+#[test]
+fn occ_app() {
+    let air = air_of(&Mutations::new(), "np-occur-occ-app");
+    occ_case("app", occ_app_term, Expect::Air(air), "shape mismatch");
+    occ_case(
+        "app",
+        |rows, s| rows_wrap(rows, s, 0),
+        Expect::Air(air),
+        "shape mismatch",
+    );
+}
+
+/// A compound node of `kind` (0 app, 1 lam, 2 pi, 3 let, 4 proj) over `bvar 0` and `Nat`.
+fn rows_wrap(rows: &mut Rows, [nat, _]: [u64; 2], kind: u8) -> u64 {
+    let (b, c) = (rows.bvar(0), rows_const(rows, nat));
+    match kind {
+        0 => rows.app(b, b),
+        1 => rows.lam(b, c),
+        2 => rows.pi(c, b),
+        3 => rows.let_(b, b, c),
+        _ => rows.proj(nat, 0, c),
+    }
+}
+
+#[test]
+fn occ_lam() {
+    let air = air_of(&Mutations::new(), "np-occur-occ-lam");
+    occ_case(
+        "lam",
+        |rows, s| rows_wrap(rows, s, 1),
+        Expect::Air(air),
+        "shape mismatch",
+    );
+}
+
+#[test]
+fn occ_pi() {
+    let air = air_of(&Mutations::new(), "np-occur-occ-pi");
+    occ_case(
+        "pi",
+        |rows, s| rows_wrap(rows, s, 2),
+        Expect::Air(air),
+        "shape mismatch",
+    );
+}
+
+#[test]
+fn occ_let() {
+    let air = air_of(&Mutations::new(), "np-occur-occ-let");
+    occ_case(
+        "let",
+        |rows, s| rows_wrap(rows, s, 3),
+        Expect::Air(air),
+        "shape mismatch",
+    );
+}
+
+#[test]
+fn occ_proj() {
+    let air = air_of(&Mutations::new(), "np-occur-occ-proj");
+    occ_case(
+        "proj",
+        |rows, s| rows_wrap(rows, s, 4),
+        Expect::Air(air),
+        "shape mismatch",
+    );
+}
+
+/// A child bit that no row derives: the `app` row claims its argument has no occurrence.
+#[test]
+fn occ_reads_child_facts() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let e = occ_app_term(&mut rows, slots);
+    let mut occ = Occ::new(&mut rows, &slots[..1], 1, 3);
+    assert_eq!(occ.derive(&mut rows, e), 1);
+    rows.set("np-occur-occ-app", 0, "b1", 0);
+    rows.set("np-occur-occ-app", 0, "bit", 0);
+    rows.reject(&m, MISSING, Expect::Bus(Bus::NpOcc), "app child bit");
+}
+
+/// On generated terms, name lists and ranges, the circuit derives `NpOcc` exactly for
+/// con-leche's `nestOcc`, and both checkers accept the derivations.
+#[test]
+fn occ_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let gen = Slots(slots);
+    let mut seed = 5;
+    let lists: [&[u64]; 3] = [&[], &slots[..1], &slots];
+    let mut used = BTreeSet::new();
+    let mut hits = [0; 2];
+    for case in 0..48 {
+        let names = lists[case % 3];
+        let (lo, hi) = [(0, 0), (1, 3), (0, 2), (2, 1)][case / 3 % 4];
+        let e = term(&mut seed, &gen, 3);
+        let expected = cl::nest_occ(names, lo, hi, &e);
+        let id = store(&mut rows, &e);
+        let mut occ = Occ::new(&mut rows, names, lo, hi);
+        let bit = occ.derive(&mut rows, id);
+        assert_eq!(bit, u64::from(expected), "case {case}: {e:?}");
+        hits[bit as usize] += 1;
+        used.extend(occ.used);
+    }
+    assert_eq!(used.len(), 10, "every case of nestOcc is reached: {used:?}");
+    assert!(hits[0] > 8 && hits[1] > 8, "{hits:?}");
+    rows.accept(&m);
 }

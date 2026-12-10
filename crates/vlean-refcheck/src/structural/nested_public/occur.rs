@@ -3,15 +3,106 @@
 use vlean_cert::{ExprNode, RuleInstance};
 
 use super::NpFact;
-use crate::structural::Structural;
+use crate::structural::{Fact, Structural};
 use crate::{hash, number, require, Error, Result, Stores};
+
+/// The relation of an `occur` rule and the case it names (`np-occur-<relation>-<case>`).
+fn split(rule: &str) -> Option<(&str, &str)> {
+    rule.strip_prefix("np-occur-")?.split_once('-')
+}
 
 /// The fact a `occur` row concludes.
 pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let n = |name| number(&row.fields, name);
-    let rule = row.rule.as_str();
-    rule.starts_with("np-occur-neq-")
-        .then(|| NpFact::NpNeq(n("x"), n("y")))
+    let (relation, case) = split(&row.rule)?;
+    Some(match relation {
+        "occ" => {
+            let bit = match case {
+                "bvar" | "sort" | "lit" => 0,
+                _ => n("bit"),
+            };
+            NpFact::NpOcc(n("e"), n("names"), n("lo"), n("hi"), bit)
+        }
+        "neq" => NpFact::NpNeq(n("x"), n("y")),
+        _ => return None,
+    })
+}
+
+/// Check an unranked `occur` row against the case of the function its rule names.
+pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let unsupported = || Err(Error(format!("unsupported occur rule {}", row.rule)));
+    let Some((relation, case)) = split(&row.rule) else {
+        return unsupported();
+    };
+    match relation {
+        "occ" => occ(s, row, case, stores),
+        "neq" => neq(s, row, case, stores),
+        _ => unsupported(),
+    }
+}
+
+/// The expression children of a compound node, in field order (a projection's target only).
+fn children(node: &ExprNode) -> Option<Vec<u64>> {
+    use ExprNode::*;
+    Some(match *node {
+        App { function, argument } => vec![function, argument],
+        Lam { domain, body } | Pi { domain, body } => vec![domain, body],
+        Let { ty, value, body } => vec![ty, value, body],
+        Proj { target, .. } => vec![target],
+        _ => return None,
+    })
+}
+
+/// The constructor name of `node` as the rule cases spell it.
+fn case_of(node: &ExprNode) -> &'static str {
+    use ExprNode::*;
+    match node {
+        Bvar { .. } => "bvar",
+        Fvar { .. } => "fvar",
+        Sort { .. } => "sort",
+        Const { .. } => "const",
+        App { .. } => "app",
+        Lam { .. } => "lam",
+        Pi { .. } => "pi",
+        Let { .. } => "let",
+        Proj { .. } => "proj",
+        Nat { .. } | Str { .. } => "lit",
+    }
+}
+
+/// The child bits `b0, b1, …` of a row with `count` children, each 0 or 1, and their `||`.
+fn any_bit(row: &RuleInstance, count: usize) -> Result<(Vec<u64>, u64)> {
+    let bits: Vec<u64> = (0..count)
+        .map(|k| number(&row.fields, &format!("b{k}")))
+        .collect();
+    require(bits.iter().all(|&b| b <= 1), "a child bit is not 0 or 1")?;
+    let any = bits.contains(&1);
+    Ok((bits, u64::from(any)))
+}
+
+/// `NpOcc`: con-leche `Expr.nestOcc names lo hi` (`Kernel/Inductives/Positivity.lean:259`).
+fn occ(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
+    let node = &stores.expressions.get(n("e"))?.node;
+    shape(case_of(node) == case)?;
+    let (names, lo, hi) = (n("names"), n("lo"), n("hi"));
+    match *node {
+        ExprNode::Bvar { .. }
+        | ExprNode::Sort { .. }
+        | ExprNode::Nat { .. }
+        | ExprNode::Str { .. } => Ok(()),
+        ExprNode::Fvar { level, .. } => shape(n("bit") == u64::from(lo <= level && level < hi)),
+        ExprNode::Const { slot, .. } => s.premise(Fact::Member(slot, names, n("bit"))),
+        _ => {
+            let kids = children(node).expect("a compound node");
+            let (bits, any) = any_bit(row, kids.len())?;
+            for (child, bit) in kids.into_iter().zip(bits) {
+                s.np(NpFact::NpOcc(child, names, lo, hi, bit))?;
+            }
+            shape(n("bit") == any)
+        }
+    }
 }
 
 /// The constructor of con-leche `Expr` a stored node has: the two literal kinds are one `.lit`.
@@ -40,16 +131,13 @@ fn literal_digest(node: &ExprNode) -> Result<hash::Digest> {
     digest.map_err(|e| Error(format!("literal digest: {e:?}")))
 }
 
-/// Check an unranked `occur` row: the failing case of con-leche `Expr.decEq`
-/// (`Kernel/Expr.lean:884`) or `Literal.decEq` (`:144`) that the rule names.
-pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+/// `NpNeq`: the failing case of con-leche `Expr.decEq` (`Kernel/Expr.lean:884`) or
+/// `Literal.decEq` (`:144`) that the rule names.
+fn neq(s: &Structural, row: &RuleInstance, form: &str, stores: &Stores<'_>) -> Result<()> {
     let n = |name| number(&row.fields, name);
     let rule = row.rule.as_str();
     let shape = |ok: bool| require(ok, &format!("{rule} shape mismatch"));
     let neq = |a, b| s.np(NpFact::NpNeq(a, b));
-    let Some(form) = rule.strip_prefix("np-occur-neq-") else {
-        return Err(Error(format!("unsupported occur rule {rule}")));
-    };
     let x = &stores.expressions.get(n("x"))?.node;
     let y = &stores.expressions.get(n("y"))?.node;
     use ExprNode::*;

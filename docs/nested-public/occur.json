@@ -1,6 +1,143 @@
 {
   "rules": [
     {
+      "rule": "np-occur-occ-bvar",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occ-sort",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occ-lit",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occ-fvar",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occ-const",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occ-app",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occ-lam",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occ-pi",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occ-let",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural",
+        "b2": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occ-proj",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "bit": "natural",
+        "b0": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=bit",
+      "premises": []
+    },
+    {
       "rule": "np-occur-neq-bvar",
       "fields": {
         "x": "expression",

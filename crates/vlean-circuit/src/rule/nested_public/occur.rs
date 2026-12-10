@@ -1,13 +1,23 @@
 //! The `occur` rules of the nested public certificate (`docs/nested-public/occur.md`): scans of a
 //! term and structural disequality (N2 §1.3).
 
-use super::contract::{cl_neq, np_lv_neq_a, np_neq};
+use super::contract::{cl_neq, np_lv_neq_a, np_neq, np_occ};
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
 
 pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
     match rule {
+        "np-occur-occ-bvar" => occ_leaf(r, BVAR),
+        "np-occur-occ-sort" => occ_leaf(r, SORT),
+        "np-occur-occ-lit" => occ_lit(r),
+        "np-occur-occ-fvar" => occ_fvar(r),
+        "np-occur-occ-const" => occ_const(r),
+        "np-occur-occ-app" => occ_children(r, APP),
+        "np-occur-occ-lam" => occ_children(r, LAM),
+        "np-occur-occ-pi" => occ_children(r, PI),
+        "np-occur-occ-let" => occ_children(r, LET),
+        "np-occur-occ-proj" => occ_children(r, PROJ),
         "np-occur-neq-bvar" => neq_bvar(r),
         "np-occur-neq-fvar-level" => neq_fvar_level(r),
         "np-occur-neq-fvar-type" => neq_fvar_type(r),
@@ -32,6 +42,101 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-occur-neq-kind" => neq_kind(r),
         _ => unreachable!("{rule} has no occur implementation"),
     }
+}
+
+/// The children of a compound node of `kind`, in field order (a projection's target only).
+fn children(kind: u32, fields: [E; 3]) -> Vec<E> {
+    let [x, y, z] = fields;
+    match kind {
+        APP | LAM | PI => vec![x, y],
+        LET => vec![x, y, z],
+        PROJ => vec![z],
+        _ => unreachable!("kind {kind} has no expression children"),
+    }
+}
+
+/// The Boolean `||` of `bits`, left to right.
+fn any(r: &mut Rule<'_>, bits: Vec<E>) -> E {
+    let mut bits = bits.into_iter();
+    let first = bits.next().expect("at least one bit");
+    bits.fold(first, |acc, bit| r.bit_or(acc, bit))
+}
+
+/// The child bits `b0, b1, …` of a row, one per child.
+fn child_bits(r: &Rule<'_>, count: usize) -> Vec<E> {
+    (0..count).map(|k| r.n(&format!("b{k}"))).collect()
+}
+
+/// Whether `kind` is a literal kind (`NAT` or `STR`), on the row's gate.
+fn is_literal(r: &mut Rule<'_>, kind: E) -> E {
+    let nat = r.s.is_zero(&r.g, kind.clone() - c(NAT));
+    let string = r.s.is_zero(&r.g, kind - c(STR));
+    nat + string
+}
+
+/// Constrain `e` to be a literal (`.lit _`, kind `NAT` or `STR`).
+fn literal(r: &mut Rule<'_>, e: E) {
+    let kind = expression(&mut r.s, &r.g, e).kind;
+    let is = is_literal(r, kind);
+    r.eq(is, c(1));
+}
+
+// `NpOcc`: con-leche `Expr.nestOcc names lo hi` (`Kernel/Inductives/Positivity.lean:259`).
+
+/// The key `e, names, lo, hi` of an `NpOcc` row and its fact with `bit`.
+fn occ_fact(r: &Rule<'_>, bit: E) -> super::contract::Fact<5> {
+    let [e, names, lo, hi] = ["e", "names", "lo", "hi"].map(|key| r.n(key));
+    np_occ(e, names, lo, hi, bit)
+}
+
+/// `| .bvar _ => false` and `| .sort _ => false`.
+fn occ_leaf(r: &mut Rule<'_>, kind: u32) {
+    r.ex(r.n("e"), kind, &[]);
+    let fact = occ_fact(r, c(0));
+    r.give_fact(fact);
+}
+
+/// `| .lit _ => false`.
+fn occ_lit(r: &mut Rule<'_>) {
+    literal(r, r.n("e"));
+    let fact = occ_fact(r, c(0));
+    r.give_fact(fact);
+}
+
+/// `| .fvar i _ => decide (lo ≤ i ∧ i < hi)`.
+fn occ_fvar(r: &mut Rule<'_>) {
+    let [i, ..] = r.ex(r.n("e"), FVAR, &[]).fields;
+    let below = r.s.less_than(&r.g, i.clone(), r.n("lo"));
+    let inside = r.s.less_than(&r.g, i, r.n("hi"));
+    let bit = r.s.and(c(1) - below, inside);
+    r.eq(bit, r.n("bit"));
+    let fact = occ_fact(r, r.n("bit"));
+    r.give_fact(fact);
+}
+
+/// `| .const n _ => names.contains n`, read as `IndMember(n, names)`.
+fn occ_const(r: &mut Rule<'_>) {
+    let [slot, ..] = r.ex(r.n("e"), CONST, &[]).fields;
+    r.need(Bus::IndMember, [slot, r.n("names"), r.n("bit")]);
+    let fact = occ_fact(r, r.n("bit"));
+    r.give_fact(fact);
+}
+
+/// `| .app f a => nestOcc names lo hi f || nestOcc names lo hi a`, the same for `.lam` and
+/// `.forallE`, `| .letE ty val body => … || … || …` and `| .proj _ _ sub => nestOcc names lo hi
+/// sub`.
+fn occ_children(r: &mut Rule<'_>, kind: u32) {
+    let node = r.ex(r.n("e"), kind, &[]);
+    let kids = children(kind, node.fields);
+    let bits = child_bits(r, kids.len());
+    for (child, bit) in kids.into_iter().zip(bits.clone()) {
+        let [_, names, lo, hi] = ["e", "names", "lo", "hi"].map(|key| r.n(key));
+        r.need_fact(np_occ(child, names, lo, hi, bit));
+    }
+    let bit = any(r, bits);
+    r.eq(bit, r.n("bit"));
+    let fact = occ_fact(r, r.n("bit"));
+    r.give_fact(fact);
 }
 
 /// `a ≠ b` for two field values (naturals, slot ids, kinds).
@@ -162,13 +267,6 @@ fn neq_literal(r: &mut Rule<'_>, kind: u32) {
     let same = r.s.digest_equal(&r.g, &left, &right);
     r.eq(same, c(0));
     conclude(r);
-}
-
-/// Whether `kind` is a literal kind (`NAT` or `STR`), on the row's gate.
-fn is_literal(r: &mut Rule<'_>, kind: E) -> E {
-    let nat = r.s.is_zero(&r.g, kind.clone() - c(NAT));
-    let string = r.s.is_zero(&r.g, kind - c(STR));
-    nat + string
 }
 
 /// `Literal.decEq`, `| .natVal _, .strVal _ | .strVal _, .natVal _ => isFalse`: both terms are
