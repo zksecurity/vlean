@@ -1217,6 +1217,100 @@
       "premises": []
     },
     {
+      "rule": "np-walk-groupctors-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "n_pc": "natural",
+        "names": "expression_array",
+        "i": "natural",
+        "acc": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpGroupCtors(block,first,n_pc,names,i,acc)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-groupctors-cons",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "n_pc": "natural",
+        "names": "expression_array",
+        "i": "natural",
+        "acc": "expression_array",
+        "x": "expression",
+        "c": "slot",
+        "n_pc_c": "natural",
+        "l": "expression_array",
+        "rest": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpGroupCtors(block,first,n_pc,names,i,acc)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-mates-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "container": "slot",
+        "all": "expression_array",
+        "acc": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpFrameMates(block,first,container,all,0,acc)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-mates-keep",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "container": "slot",
+        "all": "expression_array",
+        "i": "natural",
+        "acc": "expression_array",
+        "x": "expression",
+        "s": "slot",
+        "acc_prime": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpFrameMates(block,first,container,all,i+1,acc_prime)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-mates-dup",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "container": "slot",
+        "all": "expression_array",
+        "i": "natural",
+        "acc": "expression_array",
+        "x": "expression",
+        "s": "slot"
+      },
+      "ranked": false,
+      "conclusion": "NpFrameMates(block,first,container,all,i+1,acc)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-mates-self",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "container": "slot",
+        "all": "expression_array",
+        "i": "natural",
+        "acc": "expression_array",
+        "x": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpFrameMates(block,first,container,all,i+1,acc)",
+      "premises": []
+    },
+    {
       "rule": "np-walk-entry-ok",
       "fields": {
         "block": "expression_array",

@@ -39,6 +39,12 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-instbind-nil",
     "np-walk-instbind-step",
     "np-walk-keyat",
+    "np-walk-groupctors-nil",
+    "np-walk-groupctors-cons",
+    "np-walk-mates-nil",
+    "np-walk-mates-keep",
+    "np-walk-mates-dup",
+    "np-walk-mates-self",
     "np-walk-grpcheck-nil",
     "np-walk-grpcheck-step",
     "np-walk-grpnews-nil",
@@ -73,8 +79,19 @@ struct W {
 
 impl W {
     fn new() -> Self {
-        let cert = emit(INDUCTIVES, &["Nat", "Nat.zero", "Nat.succ", "Nat.rec"]);
-        assert!(cert.slots.rows.len() >= 4);
+        let names = [
+            "Nat",
+            "Nat.zero",
+            "Nat.succ",
+            "Nat.rec",
+            "True",
+            "True.intro",
+            "True.rec",
+            "Empty",
+            "Empty.rec",
+        ];
+        let cert = emit(INDUCTIVES, &names);
+        assert!(cert.slots.rows.len() >= 9);
         let mut rows = Rows::from_certificate(cert);
         let block = rows.exprs(&[]);
         Self {
@@ -2510,4 +2527,274 @@ fn keyat_rule() {
         Expect::Air(air_of(&m, "np-walk-keyat")),
         "keyat at a definition-headed family",
     );
+}
+
+// `NpGroupCtors`, `NpFrameMates`.
+
+/// Derive `groupCtors ctx nPc names = some acc` from the stated `nestContainer` results
+/// `res(c) = (nPc', L)`; `None` when con-leche's function gives `none` (no derivation).
+fn groupctors(
+    w: &mut W,
+    n_pc: u64,
+    names: &[u64],
+    res: &dyn Fn(u64) -> (u64, Vec<u64>),
+) -> Option<Vec<u64>> {
+    if names.iter().any(|&c| {
+        let (n, l) = res(c);
+        n != n_pc && !l.is_empty()
+    }) {
+        return None;
+    }
+    let ids: Vec<_> = names.iter().map(|&c| w.name(c)).collect();
+    let namesid = w.rows.exprs(&ids);
+    let mut acc: Vec<u64> = Vec::new();
+    let nil = w.rows.exprs(&[]);
+    let end = [
+        ("n_pc", n_pc),
+        ("names", namesid),
+        ("i", names.len() as u64),
+        ("acc", nil),
+    ];
+    w.row("np-walk-groupctors-nil", &end);
+    for (i, &c) in names.iter().enumerate().rev() {
+        let (n, l) = res(c);
+        let x = w.get(&ids, i);
+        let lids: Vec<_> = l.iter().map(|&k| w.name(k)).collect();
+        let accids: Vec<_> = acc.iter().map(|&k| w.name(k)).collect();
+        let (lid, rest) = (w.rows.exprs(&lids), w.rows.exprs(&accids));
+        let values = w.k(&[c, n, lid]);
+        w.assume(Bus::NpContainerRes, &values);
+        let out = w.concat(&lids, &accids);
+        acc = [l, acc].concat();
+        let fields = [
+            ("n_pc", n_pc),
+            ("names", namesid),
+            ("i", i as u64),
+            ("acc", out),
+            ("x", x),
+            ("c", c),
+            ("n_pc_c", n),
+            ("l", lid),
+            ("rest", rest),
+        ];
+        w.row("np-walk-groupctors-cons", &fields);
+    }
+    Some(acc)
+}
+
+#[test]
+fn groupctors_nil_and_cons() {
+    let m = Mutations::new();
+    let res = |c: u64| if c == 1 { (2, vec![4]) } else { (0, vec![]) };
+    let mut w = W::new();
+    assert_eq!(groupctors(&mut w, 2, &[1, 2], &res), Some(vec![4]));
+    w.rows.accept(&m);
+    // Rejected: a container with constructors at another parameter count.
+    let mut w = W::new();
+    groupctors(&mut w, 2, &[1, 2], &res);
+    w.rows.set("np-walk-groupctors-cons", 1, "n_pc_c", 3);
+    let c1 = w.name(4);
+    let lid = w.rows.exprs(&[c1]);
+    let values = w.k(&[1, 3, lid]);
+    w.assume(Bus::NpContainerRes, &values);
+    w.rows.reject(
+        &m,
+        "parameter count mismatch",
+        Expect::Air(air_of(&m, "np-walk-groupctors-cons")),
+        "groupctors across parameter counts",
+    );
+    // Rejected: `nil` with a name left.
+    let mut w = W::new();
+    let names = w.names(&[1]);
+    let nil = w.rows.exprs(&[]);
+    let fields = [("n_pc", 2), ("names", names), ("i", 0), ("acc", nil)];
+    w.row("np-walk-groupctors-nil", &fields);
+    w.rows.reject(
+        &m,
+        "has a name left",
+        Expect::Air(air_of(&m, "np-walk-groupctors-nil")),
+        "groupctors-nil early",
+    );
+}
+
+/// A container `c` with the constructors `ks` (each of `np` parameters and no field, headed by
+/// `c`) or, without constructors, the recorded parameter count `np`: its con-leche record and
+/// constructor records.
+fn container_records(c: u64, np: u64, ks: &[u64]) -> Vec<(u64, ConstantInfo)> {
+    let cv = |name, ty| ConstantVal {
+        name,
+        level_params: vec![],
+        ty,
+    };
+    let caps = IndCaps {
+        eta: false,
+        all: vec![c],
+        nparams: np,
+        n_idx: 0,
+        ctors: ks.to_vec(),
+        never_zero: false,
+    };
+    let mut out = vec![(c, ConstantInfo::IndInfo(cv(c, cl::sort0()), caps))];
+    for &k in ks {
+        let ty = pis(np, cl::cnst(c, vec![]));
+        out.push((k, ConstantInfo::CtorInfo(cv(k, ty), np, 0, c)));
+    }
+    out
+}
+
+fn find_of(records: Vec<(u64, ConstantInfo)>) -> NestCtx {
+    NestCtx {
+        names: vec![],
+        lps: vec![],
+        n_p: 0,
+        n_idxs: vec![],
+        params: vec![],
+        sort: ClLevel::Zero,
+        find: Rc::new(move |n| {
+            records
+                .iter()
+                .find(|(k, _)| *k == n)
+                .map(|(_, i)| i.clone())
+        }),
+        formers: vec![],
+    }
+}
+
+/// On 32 generated groups of three containers, the rows derive `groupCtors` exactly when
+/// con-leche's function returns `some`, with its result.
+#[test]
+fn groupctors_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    let mut seed = 13;
+    let mut derived = 0;
+    for case in 0..32 {
+        w.first = case + 1;
+        let ctors: [&[u64]; 3] = [&[4, 5], &[6], &[7, 8]];
+        let records: Vec<_> = (0..3)
+            .flat_map(|i| {
+                let ks = if pick(&mut seed, 3) == 0 {
+                    &[][..]
+                } else {
+                    ctors[i]
+                };
+                container_records(1 + i as u64, pick(&mut seed, 3), ks)
+            })
+            .collect();
+        let ctx = find_of(records);
+        let names: Vec<u64> = (0..pick(&mut seed, 4))
+            .map(|_| 1 + pick(&mut seed, 3))
+            .collect();
+        let n_pc = pick(&mut seed, 3);
+        let res = |c: u64| {
+            let (n, l) = pos::nest_container(&ctx, c).unwrap();
+            (n, l.iter().map(|(cv, _)| cv.name).collect())
+        };
+        let expected = pos::group_ctors(&ctx, n_pc, &names)
+            .map(|cs| cs.iter().map(|(cv, _)| cv.name).collect::<Vec<_>>());
+        let got = groupctors(&mut w, n_pc, &names, &res);
+        assert_eq!(got, expected, "case {case}");
+        derived += u64::from(got.is_some());
+    }
+    assert!(derived > 4 && derived < 28, "{derived} of 32 derived");
+    w.rows.accept(&m);
+}
+
+/// Derive `NpFrameMates(K, c, all, |all|, mates)` and return the mates' slots.
+fn mates(w: &mut W, c: u64, all: &[u64]) -> Vec<u64> {
+    let ids: Vec<_> = all.iter().map(|&s| w.name(s)).collect();
+    let allid = w.rows.exprs(&ids);
+    let nil = w.rows.exprs(&[]);
+    w.row(
+        "np-walk-mates-nil",
+        &[("container", c), ("all", allid), ("acc", nil)],
+    );
+    let mut acc: Vec<u64> = Vec::new();
+    for (i, &s) in all.iter().enumerate() {
+        let x = w.get(&ids, i);
+        let accid = w.names(&acc);
+        let base = [
+            ("container", c),
+            ("all", allid),
+            ("i", i as u64),
+            ("acc", accid),
+            ("x", x),
+        ];
+        if s == c {
+            w.row("np-walk-mates-self", &base);
+        } else if w.member(s, &acc) == 1 {
+            w.row("np-walk-mates-dup", &[&base[..], &[("s", s)]].concat());
+        } else {
+            acc.push(s);
+            let acc2 = w.names(&acc);
+            let keep = [("s", s), ("acc_prime", acc2)];
+            w.row("np-walk-mates-keep", &[&base[..], &keep].concat());
+        }
+    }
+    acc
+}
+
+#[test]
+fn mates_rules() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    assert_eq!(mates(&mut w, 1, &[2, 1, 3, 2]), vec![2, 3]);
+    reaches(&w, "np-walk-mates-", 4);
+    w.rows.accept(&m);
+    // Rejected: keeping the container itself.
+    let mut w = W::new();
+    mates(&mut w, 1, &[1]);
+    let row = w.rows.remove("np-walk-mates-self", 0);
+    let mut fields: Vec<(&str, u64)> = ["container", "all", "i", "acc", "x"]
+        .iter()
+        .map(|f| (*f, number(&row, f)))
+        .collect();
+    w.member(1, &[]);
+    let acc2 = w.names(&[1]);
+    fields.extend([("s", 1), ("acc_prime", acc2)]);
+    w.row("np-walk-mates-keep", &fields);
+    w.rows.reject(
+        &m,
+        "keeps the container",
+        Expect::Air(air_of(&m, "np-walk-mates-keep")),
+        "mates keeping the container",
+    );
+    // Rejected: dropping an entry not kept before.
+    let mut w = W::new();
+    mates(&mut w, 1, &[2]);
+    let row = w.rows.nth("np-walk-mates-keep", 0);
+    row.rule = "np-walk-mates-dup".into();
+    row.fields.remove("acc_prime");
+    w.rows.reject(
+        &m,
+        "missing structural premise Member",
+        Expect::Bus(Bus::IndMember),
+        "mates dropping a new entry",
+    );
+}
+
+/// On 32 generated recorded blocks, the rows derive con-leche's `nestFrameMates`.
+#[test]
+fn mates_agree_with_conleche() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    let mut seed = 17;
+    for case in 0..32 {
+        w.first = case + 1;
+        let c = pick(&mut seed, 4);
+        let all: Vec<u64> = (0..pick(&mut seed, 6))
+            .map(|_| pick(&mut seed, 4))
+            .collect();
+        let mut records = container_records(c, 0, &[]);
+        if let ConstantInfo::IndInfo(_, caps) = &mut records[0].1 {
+            caps.all = all.clone();
+        }
+        let ctx = find_of(records);
+        assert_eq!(
+            mates(&mut w, c, &all),
+            pos::nest_frame_mates(&ctx, c),
+            "case {case}"
+        );
+    }
+    w.rows.accept(&m);
 }

@@ -20,6 +20,10 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-walk-tele-nil" => walk_tele_nil(r),
         "np-walk-tele-cons" => walk_tele_cons(r),
         "np-walk-notin-nil" | "np-walk-notin-snoc" => notin(r, rule),
+        "np-walk-groupctors-nil" | "np-walk-groupctors-cons" => groupctors(r, rule),
+        "np-walk-mates-nil" | "np-walk-mates-keep" | "np-walk-mates-dup" | "np-walk-mates-self" => {
+            mates(r, rule)
+        }
         "np-walk-instlit" => instlit(r),
         "np-walk-instbind-nil" | "np-walk-instbind-step" => instbind(r, rule),
         "np-walk-keyat" => keyat(r),
@@ -1326,4 +1330,77 @@ fn keyat(r: &mut Rule<'_>) {
     r.need_fact(np_linst(ty, us.clone(), ti.clone()));
     r.need_fact(np_spine(&k, c(1), hs, d.clone(), ti, ds.clone(), c(0)));
     r.give_fact(np_key_at(&k, d, cc, us, ds));
+}
+
+/// `groupCtors ctx nPc (names.drop i) = some acc` (con-leche `Verify/Inductives/PosDeriv.lean:90–96`),
+/// one rule per case that returns `some`.
+fn groupctors(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [n_pc, names, i, acc] = ["n_pc", "names", "i", "acc"].map(|f| r.n(f));
+    if rule == "np-walk-groupctors-nil" {
+        // `| [] => some []`.
+        let [_, _, _, len, ..] = r.ea(names.clone());
+        r.eq(i.clone(), len);
+        let [snoc, ..] = r.ea(acc.clone());
+        r.eq(snoc, c(0));
+    } else {
+        // `| c :: cs => match nestContainer ctx c with | some (nP', L) => if nP' == nPc ||
+        // L.isEmpty then (groupCtors ctx nPc cs).map (L ++ ·)`.
+        let [x, cc, n_pc_c, l, rest] = ["x", "c", "n_pc_c", "l", "rest"].map(|f| r.n(f));
+        r.need(Bus::Get, [names.clone(), i.clone(), x.clone()]);
+        r.ex(x, CONST, std::slice::from_ref(&cc));
+        r.need_fact(np_container_res(&k, cc, n_pc_c.clone(), l.clone()));
+        let [snoc, ..] = r.ea(l.clone());
+        let neither = r.s.and(n_pc_c - n_pc.clone(), snoc);
+        r.eq(neither, c(0));
+        r.need_fact(np_group_ctors(
+            &k,
+            n_pc.clone(),
+            names.clone(),
+            i.clone() + c(1),
+            rest.clone(),
+        ));
+        r.need(Bus::Concat, [l, rest, acc.clone()]);
+    }
+    r.give_fact(np_group_ctors(&k, n_pc, names, i, acc));
+}
+
+/// `nestFrameMates ctx C = (nestBlockOf ctx C).eraseDups.filter (· != C)` (con-leche
+/// `Kernel/Inductives/Positivity.lean:765–766`) over `all.take i`, `all` being `C`'s recorded
+/// block: an entry is kept when it is not `C` and not kept before.
+fn mates(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [cc, all, acc] = ["container", "all", "acc"].map(|f| r.n(f));
+    if rule == "np-walk-mates-nil" {
+        let [snoc, ..] = r.ea(acc.clone());
+        r.eq(snoc, c(0));
+        return r.give_fact(np_frame_mates(&k, cc, all, c(0), acc));
+    }
+    let [i, x] = ["i", "x"].map(|f| r.n(f));
+    r.need_fact(np_frame_mates(
+        &k,
+        cc.clone(),
+        all.clone(),
+        i.clone(),
+        acc.clone(),
+    ));
+    r.need(Bus::Get, [all.clone(), i.clone(), x.clone()]);
+    if rule == "np-walk-mates-self" {
+        // `filter (· != C)` drops `C`.
+        r.ex(x, CONST, std::slice::from_ref(&cc));
+        return r.give_fact(np_frame_mates(&k, cc, all, i + c(1), acc));
+    }
+    let s = r.n("s");
+    r.ex(x.clone(), CONST, std::slice::from_ref(&s));
+    if rule == "np-walk-mates-dup" {
+        // `eraseDups` drops a repeated entry.
+        r.need(Bus::IndMember, [s, acc.clone(), c(1)]);
+        return r.give_fact(np_frame_mates(&k, cc, all, i + c(1), acc));
+    }
+    let acc2 = r.n("acc_prime");
+    let same = r.s.is_zero(&r.g, s.clone() - cc.clone());
+    r.eq(same, c(0));
+    r.need(Bus::IndMember, [s, acc.clone(), c(0)]);
+    r.array(false, acc2.clone(), acc, x);
+    r.give_fact(np_frame_mates(&k, cc, all, i + c(1), acc2));
 }

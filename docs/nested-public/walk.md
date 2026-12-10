@@ -39,6 +39,12 @@ that the two agree.
 | `np-walk-instbind-nil` | EA: `block, bs`; N: `first, hi, i` | `NpInstBind(block,first,hi,bs,i)` | — |
 | `np-walk-instbind-step` | E: `x`; EA: `block, bs, hchs, hholes, hmapps, hparams, hphs, hrecs, hth, names`; L: `helim, hsort`; LA: `hidlv, hreclv, hshlv`; N: `first, hi, hisprop, hk, hlarge, hnaux, hncls, hnminors, hnrecs, hnrules, hnslots, hntbls, hnu, hq, hrecpre, hrecursive, i, n_p` | `NpInstBind(block,first,hi,bs,i)` | — |
 | `np-walk-keyat` | C: `c`; E: `fres, ti, ty`; EA: `all, block, ctors, ds, fpds`; L: `fs`; LA: `us`; N: `arity, d, first, fpn, hs, n_idx, nparams` | `NpKeyAt(block,first,d,c,us,ds)` | — |
+| `np-walk-groupctors-nil` | EA: `acc, block, names`; N: `first, i, n_pc` | `NpGroupCtors(block,first,n_pc,names,i,acc)` | — |
+| `np-walk-groupctors-cons` | C: `c`; E: `x`; EA: `acc, block, l, names, rest`; N: `first, i, n_pc, n_pc_c` | `NpGroupCtors(block,first,n_pc,names,i,acc)` | — |
+| `np-walk-mates-nil` | C: `container`; EA: `acc, all, block`; N: `first` | `NpFrameMates(block,first,container,all,0,acc)` | — |
+| `np-walk-mates-keep` | C: `container, s`; E: `x`; EA: `acc, acc_prime, all, block`; N: `first, i` | `NpFrameMates(block,first,container,all,i+1,acc_prime)` | — |
+| `np-walk-mates-dup` | C: `container, s`; E: `x`; EA: `acc, all, block`; N: `first, i` | `NpFrameMates(block,first,container,all,i+1,acc)` | — |
+| `np-walk-mates-self` | C: `container`; E: `x`; EA: `acc, all, block`; N: `first, i` | `NpFrameMates(block,first,container,all,i+1,acc)` | — |
 | `np-walk-entry-ok` | C: `container, k, parent`; E: `body, head, ty`; EA: `args, block, ds`; N: `arity, first, nf, np` | `NpCtorEntry(block,first,container,k,1,np,nf)` | — |
 | `np-walk-entry-none-name` | C: `container, k, parent`; E: `body, head, ty`; EA: `args, block, ds`; N: `arity, first, nf, np` | `NpCtorEntry(block,first,container,k,0,0,0)` | — |
 | `np-walk-entry-none-head` | C: `container, k, parent`; E: `body, head, ty`; EA: `args, block, ds`; N: `arity, first, nf, np` | `NpCtorEntry(block,first,container,k,0,0,0)` | — |

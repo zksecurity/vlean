@@ -73,6 +73,16 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             NpFact::NpInstBind(b, f, n("hi"), n("bs"), n("i"))
         }
         "np-walk-keyat" => NpFact::NpKeyAt(b, f, n("d"), n("c"), n("us"), n("ds")),
+        "np-walk-groupctors-nil" | "np-walk-groupctors-cons" => {
+            NpFact::NpGroupCtors(b, f, n("n_pc"), n("names"), n("i"), n("acc"))
+        }
+        "np-walk-mates-nil" => NpFact::NpFrameMates(b, f, n("container"), n("all"), 0, n("acc")),
+        "np-walk-mates-keep" => {
+            NpFact::NpFrameMates(b, f, n("container"), n("all"), n("i") + 1, n("acc_prime"))
+        }
+        "np-walk-mates-dup" | "np-walk-mates-self" => {
+            NpFact::NpFrameMates(b, f, n("container"), n("all"), n("i") + 1, n("acc"))
+        }
         "np-walk-progscoped-nil" | "np-walk-progscoped-snoc" => {
             NpFact::NpProgScoped(b, f, n("p_k"), n("d"), n("j"))
         }
@@ -193,6 +203,10 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         family(s, row, stores)
     } else if rule.starts_with("np-walk-instbind-") {
         instbind(s, row, stores)
+    } else if rule.starts_with("np-walk-groupctors-") {
+        groupctors(s, row, stores)
+    } else if rule.starts_with("np-walk-mates-") {
+        mates(s, row, stores)
     } else if rule.starts_with("np-walk-site-") {
         site(s, row, stores)
     } else if rule.starts_with("np-walk-sites-") {
@@ -1148,4 +1162,62 @@ fn instbind(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<(
     s.premise(Fact::Get(bs, i, x))?;
     s.np(NpFact::NpOcc(x, names, n_p, hi, 0))?;
     s.np(NpFact::NpInstBind(b, f, hi, bs, natural(i + 1)?))
+}
+
+/// `groupCtors ctx nPc (names.drop i) = some acc`.
+fn groupctors(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    let [n_pc, names, i, acc] = ["n_pc", "names", "i", "acc"].map(n);
+    if row.rule == "np-walk-groupctors-nil" {
+        require(
+            i == len(stores, names)?,
+            "np-walk-groupctors-nil has a name left",
+        )?;
+        return shape(row, snoc_of(stores, acc)?.is_none());
+    }
+    let [x, cc, n_pc_c, l, rest] = ["x", "c", "n_pc_c", "l", "rest"].map(n);
+    s.premise(Fact::Get(names, i, x))?;
+    shape(row, const_slot(stores, x)? == Some(cc))?;
+    s.np(NpFact::NpContainerRes(b, f, cc, n_pc_c, l))?;
+    require(
+        n_pc_c == n_pc || snoc_of(stores, l)?.is_none(),
+        "np-walk-groupctors-cons has a parameter count mismatch",
+    )?;
+    s.np(NpFact::NpGroupCtors(
+        b,
+        f,
+        n_pc,
+        names,
+        natural(i + 1)?,
+        rest,
+    ))?;
+    s.premise(Fact::Concat(l, rest, acc))
+}
+
+/// `nestFrameMates ctx C` over `all.take i`.
+fn mates(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    let [cc, all, acc] = ["container", "all", "acc"].map(n);
+    if row.rule == "np-walk-mates-nil" {
+        return shape(row, snoc_of(stores, acc)?.is_none());
+    }
+    let [i, x] = ["i", "x"].map(n);
+    s.np(NpFact::NpFrameMates(b, f, cc, all, i, acc))?;
+    s.premise(Fact::Get(all, i, x))?;
+    let slot = const_slot(stores, x)?;
+    match row.rule.as_str() {
+        "np-walk-mates-self" => shape(row, slot == Some(cc)),
+        "np-walk-mates-dup" => {
+            shape(row, slot == Some(n("s")))?;
+            s.premise(Fact::Member(n("s"), acc, 1))
+        }
+        _ => {
+            shape(row, slot == Some(n("s")))?;
+            require(n("s") != cc, "np-walk-mates-keep keeps the container")?;
+            s.premise(Fact::Member(n("s"), acc, 0))?;
+            shape(row, snoc_of(stores, n("acc_prime"))? == Some((acc, x)))
+        }
+    }
 }
