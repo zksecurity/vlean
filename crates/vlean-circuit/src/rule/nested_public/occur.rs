@@ -67,6 +67,7 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-occur-lvlow-max" => lvlow_children(r, MAX),
         "np-occur-lvlow-imax" => lvlow_children(r, IMAX),
         "np-occur-lvlow-param" => lvlow_param(r),
+        "np-occur-lvlowa-nil" => lvlowa_nil(r),
         "np-occur-neq-bvar" => neq_bvar(r),
         "np-occur-neq-fvar-level" => neq_fvar_level(r),
         "np-occur-neq-fvar-type" => neq_fvar_type(r),
@@ -535,6 +536,16 @@ fn lvlow_param(r: &mut Rule<'_>) {
     let [index, _] = lv(r, l.clone(), PARAM);
     r.le(lo.clone(), index);
     r.give_fact(np_lv_low(l, lo));
+}
+
+// `NpLvLowA`: core `List.all` of `Level.allParamsDefined params` (`Kernel/Level.lean:258`).
+
+/// `all [] p = true`.
+fn lvlowa_nil(r: &mut Rule<'_>) {
+    let (us, lo) = (r.n("us"), r.n("lo"));
+    let [snoc, ..] = r.la(us.clone());
+    r.eq(snoc, c(0));
+    r.give_fact(np_lv_low_a(us, lo));
 }
 
 /// The length of the expression array `a`.

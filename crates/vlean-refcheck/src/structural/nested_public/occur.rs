@@ -1,6 +1,6 @@
 //! Replay of the `occur` rules of the nested public certificate (`docs/nested-public/occur.md`).
 
-use vlean_cert::{ExprNode, LevelNode, RuleInstance};
+use vlean_cert::{ArrayNode, ExprNode, LevelNode, RuleInstance};
 
 use super::NpFact;
 use crate::structural::{Fact, Structural};
@@ -54,6 +54,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "wsc" => NpFact::NpWsc(n("e"), n("d")),
         "wsca" => NpFact::NpWscA(n("xs"), n("d"), n("j")),
         "lvlow" => NpFact::NpLvLow(n("l"), n("lo")),
+        "lvlowa" => NpFact::NpLvLowA(n("us"), n("lo")),
         "neq" => NpFact::NpNeq(n("x"), n("y")),
         _ => return None,
     })
@@ -76,6 +77,10 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "wsc" => wsc(s, row, case, stores),
         "wsca" => wsca(s, row, case, stores),
         "lvlow" => lvlow(s, row, case, stores),
+        "lvlowa" if case == "nil" => require(
+            stores.level_arrays.get(number(&row.fields, "us"))?.node == ArrayNode::Nil,
+            "np-occur-lvlowa-nil on a nonempty list",
+        ),
         "neq" => neq(s, row, case, stores),
         _ => unsupported(),
     }

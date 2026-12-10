@@ -65,6 +65,7 @@ that the two agree.
 | `np-occur-lvlow-max` | L: `l`; N: `lo` | `NpLvLow(l,lo)` | — |
 | `np-occur-lvlow-imax` | L: `l`; N: `lo` | `NpLvLow(l,lo)` | — |
 | `np-occur-lvlow-param` | L: `l`; N: `lo` | `NpLvLow(l,lo)` | — |
+| `np-occur-lvlowa-nil` | LA: `us`; N: `lo` | `NpLvLowA(us,lo)` | — |
 | `np-occur-neq-bvar` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-level` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-type` | E: `x, y` | `NpNeq(x,y)` | — |

@@ -72,6 +72,7 @@ pub(super) const COVERED: &[&str] = &[
     "np-occur-lvlow-max",
     "np-occur-lvlow-imax",
     "np-occur-lvlow-param",
+    "np-occur-lvlowa-nil",
     "np-occur-neq-bvar",
     "np-occur-neq-fvar-level",
     "np-occur-neq-fvar-type",
@@ -2849,4 +2850,23 @@ fn lvlow_agrees_with_conleche() {
     );
     assert!(hits[0] > 6 && hits[1] > 6, "{hits:?}");
     rows.accept(&m);
+}
+
+// `NpLvLowA`: core `List.all` of `Level.allParamsDefined` (`cons` waits for an index or a
+// level-array concat, `contract-issues.md`).
+
+#[test]
+fn lvlowa_nil() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let nil = rows.levels(&[]);
+    rows.row("np-occur-lvlowa-nil", &[("us", nil), ("lo", 4)]);
+    rows.accept(&m);
+    // Rejected: `nil` on `[param 0]`.
+    let mut rows = Rows::new();
+    let p = rows.param(0);
+    let us = rows.levels(&[p]);
+    rows.row("np-occur-lvlowa-nil", &[("us", us), ("lo", 1)]);
+    let air = air_of(&m, "np-occur-lvlowa-nil");
+    rows.reject(&m, "nonempty", Expect::Air(air), "nil on a nonempty list");
 }
