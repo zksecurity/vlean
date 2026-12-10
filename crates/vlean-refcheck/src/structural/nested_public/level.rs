@@ -22,6 +22,16 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         NpFact::NpLSubst1(n("l"), n("p"), n("v"), n("v"))
     } else if rule.starts_with("np-level-subst1-") {
         NpFact::NpLSubst1(n("l"), n("p"), n("v"), n("out"))
+    } else if rule == "np-level-comb-zl" {
+        NpFact::ClComb(n("a"), n("b"), n("b"))
+    } else if rule == "np-level-comb-zr" {
+        NpFact::ClComb(n("a"), n("b"), n("a"))
+    } else if rule.starts_with("np-level-comb-") {
+        NpFact::ClComb(n("a"), n("b"), n("out"))
+    } else if rule == "np-level-simp-imax-z" || rule == "np-level-simp-imax-one" {
+        NpFact::ClSimp(n("l"), n("rs"))
+    } else if rule.starts_with("np-level-simp-") {
+        NpFact::ClSimp(n("l"), n("out"))
     } else {
         return None;
     })
@@ -168,6 +178,114 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                     Ok(())
                 } else {
                     subst1(x[1], y[1])
+                }
+            }
+        };
+    }
+    if rule.starts_with("np-level-comb-") {
+        // `combining` (`Kernel/Level.lean:63–67`).
+        let (a, b) = (level("a")?, level("b")?);
+        let earlier = |ok: bool| require(ok, &format!("{rule} where an earlier case applies"));
+        return match case {
+            "zl" => shape(*a == LevelNode::Zero),
+            "zr" => {
+                earlier(*a != LevelNode::Zero)?;
+                shape(*b == LevelNode::Zero)
+            }
+            "succ" => {
+                let (Some(x), Some(y), Some(z)) = (
+                    children(a, "succ"),
+                    children(b, "succ"),
+                    children(level("out")?, "succ"),
+                ) else {
+                    return shape(false);
+                };
+                s.np(NpFact::ClComb(x[0], y[0], z[0]))
+            }
+            _ => {
+                earlier(*a != LevelNode::Zero && *b != LevelNode::Zero)?;
+                earlier(!matches!(
+                    (a, b),
+                    (LevelNode::Succ { .. }, LevelNode::Succ { .. })
+                ))?;
+                shape(
+                    *level("out")?
+                        == LevelNode::Max {
+                            left: n("a"),
+                            right: n("b"),
+                        },
+                )
+            }
+        };
+    }
+    if let Some(case) = rule.strip_prefix("np-level-simp-") {
+        // `simplify` (`Kernel/Level.lean:70–82`).
+        let earlier = |ok: bool| require(ok, &format!("{rule} where an earlier case applies"));
+        let l = level("l")?;
+        return match case {
+            "zero" => shape(*l == LevelNode::Zero && *level("out")? == LevelNode::Zero),
+            "param" => {
+                let LevelNode::Param { index } = *l else {
+                    return shape(false);
+                };
+                shape(*level("out")? == LevelNode::Param { index })
+            }
+            "succ" => {
+                let (Some(x), Some(y)) = (children(l, "succ"), children(level("out")?, "succ"))
+                else {
+                    return shape(false);
+                };
+                s.np(NpFact::ClSimp(x[0], y[0]))
+            }
+            "max" => {
+                let Some([x, y]) = children(l, "max") else {
+                    return shape(false);
+                };
+                let (xs, ys) = (n("xs"), n("ys"));
+                s.np(NpFact::ClSimp(x, xs))?;
+                s.np(NpFact::ClSimp(y, ys))?;
+                s.np(NpFact::ClComb(xs, ys, n("out")))
+            }
+            _ => {
+                let Some([x, y]) = children(l, "imax") else {
+                    return shape(false);
+                };
+                let (ls, rs) = (n("ls"), n("rs"));
+                s.np(NpFact::ClSimp(x, ls))?;
+                s.np(NpFact::ClSimp(y, rs))?;
+                let (lsn, rsn) = (level("ls")?, level("rs")?);
+                let one = match lsn {
+                    LevelNode::Succ { level: child } => {
+                        stores.levels.get(*child)?.node == LevelNode::Zero
+                    }
+                    _ => false,
+                };
+                let zero_or_one = *lsn == LevelNode::Zero || one;
+                match case {
+                    "imax-z" => shape(*lsn == LevelNode::Zero),
+                    "imax-one" => shape(one),
+                    _ => {
+                        earlier(!zero_or_one)?;
+                        match case {
+                            "imax-rz" => {
+                                shape(*rsn == LevelNode::Zero && *level("out")? == LevelNode::Zero)
+                            }
+                            "imax-rsucc" => {
+                                shape(matches!(rsn, LevelNode::Succ { .. }))?;
+                                s.np(NpFact::ClComb(ls, rs, n("out")))
+                            }
+                            _ => {
+                                earlier(!matches!(rsn, LevelNode::Zero | LevelNode::Succ { .. }))?;
+                                shape(
+                                    *level("out")?
+                                        == LevelNode::Imax {
+                                            left: ls,
+                                            right: rs,
+                                        },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         };

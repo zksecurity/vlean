@@ -251,6 +251,148 @@
       "ranked": false,
       "conclusion": "NpLSubst1(l,p,v)=out",
       "premises": []
+    },
+    {
+      "rule": "np-level-comb-zl",
+      "fields": {
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClComb(a,b)=b",
+      "premises": []
+    },
+    {
+      "rule": "np-level-comb-zr",
+      "fields": {
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClComb(a,b)=a",
+      "premises": []
+    },
+    {
+      "rule": "np-level-comb-succ",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClComb(a,b)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-comb-max",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClComb(a,b)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-simp-zero",
+      "fields": {
+        "l": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClSimp(l)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-simp-param",
+      "fields": {
+        "l": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClSimp(l)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-simp-succ",
+      "fields": {
+        "l": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClSimp(l)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-simp-max",
+      "fields": {
+        "l": "level",
+        "xs": "level",
+        "ys": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClSimp(l)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-simp-imax-z",
+      "fields": {
+        "l": "level",
+        "ls": "level",
+        "rs": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClSimp(l)=rs",
+      "premises": []
+    },
+    {
+      "rule": "np-level-simp-imax-one",
+      "fields": {
+        "l": "level",
+        "ls": "level",
+        "rs": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClSimp(l)=rs",
+      "premises": []
+    },
+    {
+      "rule": "np-level-simp-imax-rz",
+      "fields": {
+        "l": "level",
+        "ls": "level",
+        "rs": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClSimp(l)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-simp-imax-rsucc",
+      "fields": {
+        "l": "level",
+        "ls": "level",
+        "rs": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClSimp(l)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-simp-imax-keep",
+      "fields": {
+        "l": "level",
+        "ls": "level",
+        "rs": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClSimp(l)=out",
+      "premises": []
     }
   ]
 }

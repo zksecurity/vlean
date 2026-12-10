@@ -2,7 +2,7 @@
 //! level functions (`Kernel/Level.lean`) and structural level disequality, one rule per case
 //! (N2 §1.5).
 
-use super::contract::{cl_neq, np_lsubst, np_lsubst1, np_lsubst_a, np_lv_neq_a};
+use super::contract::{cl_comb, cl_neq, cl_simp, np_lsubst, np_lsubst1, np_lsubst_a, np_lv_neq_a};
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
@@ -30,6 +30,18 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         | "np-level-subst1-imax"
         | "np-level-subst1-hit"
         | "np-level-subst1-keep" => subst1(r, rule),
+        "np-level-comb-zl" | "np-level-comb-zr" | "np-level-comb-succ" | "np-level-comb-max" => {
+            comb(r, rule)
+        }
+        "np-level-simp-zero"
+        | "np-level-simp-param"
+        | "np-level-simp-succ"
+        | "np-level-simp-max"
+        | "np-level-simp-imax-z"
+        | "np-level-simp-imax-one"
+        | "np-level-simp-imax-rz"
+        | "np-level-simp-imax-rsucc"
+        | "np-level-simp-imax-keep" => simp(r, rule),
         _ => unreachable!("{rule} has no level implementation"),
     }
 }
@@ -206,4 +218,149 @@ fn subst1(r: &mut Rule<'_>, rule: &str) {
         }
     }
     r.give_fact(fact(&l, &out));
+}
+
+/// The bit `[kind = k]` of a level's stored kind.
+fn kind_is(r: &mut Rule<'_>, kind: E, k: u32) -> E {
+    r.s.is_zero(&r.g, kind - c(k))
+}
+
+/// `ClComb(a, b, out)`: `combining` (`Kernel/Level.lean:63–67`).
+fn comb(r: &mut Rule<'_>, rule: &str) {
+    let (a, b) = (r.n("a"), r.n("b"));
+    let x = level(&mut r.s, &r.g, a.clone());
+    let y = level(&mut r.s, &r.g, b.clone());
+    let out = match rule {
+        // `| .zero, r => r`.
+        "np-level-comb-zl" => {
+            r.eq(x.kind, c(ZERO));
+            b.clone()
+        }
+        // `| l, .zero => l`, after the first case: `a` is not `zero`.
+        "np-level-comb-zr" => {
+            differ(r, x.kind, c(ZERO));
+            r.eq(y.kind, c(ZERO));
+            a.clone()
+        }
+        // `| .succ l, .succ r => .succ (combining l r)`.
+        "np-level-comb-succ" => {
+            let out = r.n("out");
+            let [a1, _] = r.lev(a.clone(), SUCC, &[]).fields;
+            let [b1, _] = r.lev(b.clone(), SUCC, &[]).fields;
+            let [o1, _] = r.lev(out.clone(), SUCC, &[]).fields;
+            r.need_fact(cl_comb(a1, b1, o1));
+            out
+        }
+        // `| l, r => .max l r`: neither is `zero`, and they are not both `succ`.
+        _ => {
+            let out = r.n("out");
+            differ(r, x.kind.clone(), c(ZERO));
+            differ(r, y.kind.clone(), c(ZERO));
+            let sa = kind_is(r, x.kind, SUCC);
+            let sb = kind_is(r, y.kind, SUCC);
+            let both = r.s.and(sa, sb);
+            r.eq(both, c(0));
+            r.lev(out.clone(), MAX, &[a.clone(), b.clone()]);
+            out
+        }
+    };
+    r.give_fact(cl_comb(a, b, out));
+}
+
+/// `ls` is neither `.zero` nor `.succ .zero` (structurally, by the stored kinds): the negated
+/// guard `ls = .zero || ls = .succ .zero` of `simplify`'s `imax` case.
+fn neither_zero_nor_one(r: &mut Rule<'_>, ls: E) {
+    let node = level(&mut r.s, &r.g, ls);
+    differ(r, node.kind.clone(), c(ZERO));
+    let is_succ = kind_is(r, node.kind, SUCC);
+    let gate = r.s.and(r.g.clone(), is_succ);
+    let child = level(&mut r.s, &gate, node.fields[0].clone());
+    let child_zero = r.s.is_zero(&gate, child.kind);
+    let one = r.s.and(gate, child_zero);
+    r.eq(one, c(0));
+}
+
+/// `ClSimp(l, out)`: `simplify` (`Kernel/Level.lean:70–82`).
+fn simp(r: &mut Rule<'_>, rule: &str) {
+    let l = r.n("l");
+    let out = match rule {
+        // `| .zero => .zero`.
+        "np-level-simp-zero" => {
+            let out = r.n("out");
+            r.lev(l.clone(), ZERO, &[]);
+            r.lev(out.clone(), ZERO, &[]);
+            out
+        }
+        // `| .param n => .param n`.
+        "np-level-simp-param" => {
+            let out = r.n("out");
+            let [i, _] = r.lev(l.clone(), PARAM, &[]).fields;
+            r.lev(out.clone(), PARAM, &[i]);
+            out
+        }
+        // `| .succ l => .succ (simplify l)`.
+        "np-level-simp-succ" => {
+            let out = r.n("out");
+            let [x, _] = r.lev(l.clone(), SUCC, &[]).fields;
+            let [y, _] = r.lev(out.clone(), SUCC, &[]).fields;
+            r.need_fact(cl_simp(x, y));
+            out
+        }
+        // `| .max l r => combining (simplify l) (simplify r)`.
+        "np-level-simp-max" => {
+            let [out, xs, ys] = ["out", "xs", "ys"].map(|key| r.n(key));
+            let [x, y] = r.lev(l.clone(), MAX, &[]).fields;
+            r.need_fact(cl_simp(x, xs.clone()));
+            r.need_fact(cl_simp(y, ys.clone()));
+            r.need_fact(cl_comb(xs, ys, out.clone()));
+            out
+        }
+        // `| .imax l r => let ls := simplify l; let rs := simplify r; …`.
+        _ => {
+            let (ls, rs) = (r.n("ls"), r.n("rs"));
+            let [x, y] = r.lev(l.clone(), IMAX, &[]).fields;
+            r.need_fact(cl_simp(x, ls.clone()));
+            r.need_fact(cl_simp(y, rs.clone()));
+            match rule {
+                // `if ls = .zero || … then rs`.
+                "np-level-simp-imax-z" => {
+                    r.lev(ls, ZERO, &[]);
+                    rs
+                }
+                // `if … || ls = .succ .zero then rs`.
+                "np-level-simp-imax-one" => {
+                    let [child, _] = r.lev(ls, SUCC, &[]).fields;
+                    r.lev(child, ZERO, &[]);
+                    rs
+                }
+                // `else match rs with | .zero => .zero`.
+                "np-level-simp-imax-rz" => {
+                    let out = r.n("out");
+                    neither_zero_nor_one(r, ls);
+                    r.lev(rs, ZERO, &[]);
+                    r.lev(out.clone(), ZERO, &[]);
+                    out
+                }
+                // `| .succ _ => combining ls rs`.
+                "np-level-simp-imax-rsucc" => {
+                    let out = r.n("out");
+                    neither_zero_nor_one(r, ls.clone());
+                    r.lev(rs.clone(), SUCC, &[]);
+                    r.need_fact(cl_comb(ls, rs, out.clone()));
+                    out
+                }
+                // `| _ => .imax ls rs`: `rs` is neither `zero` nor `succ`.
+                _ => {
+                    let out = r.n("out");
+                    neither_zero_nor_one(r, ls.clone());
+                    let kind = level(&mut r.s, &r.g, rs.clone()).kind;
+                    differ(r, kind.clone(), c(ZERO));
+                    differ(r, kind, c(SUCC));
+                    r.lev(out.clone(), IMAX, &[ls, rs]);
+                    out
+                }
+            }
+        }
+    };
+    r.give_fact(cl_simp(l, out));
 }

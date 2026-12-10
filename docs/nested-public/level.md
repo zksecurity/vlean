@@ -29,3 +29,16 @@ that the two agree.
 | `np-level-subst1-imax` | L: `l, out, v`; N: `p` | `NpLSubst1(l,p,v)=out` | — |
 | `np-level-subst1-hit` | L: `l, v`; N: `p` | `NpLSubst1(l,p,v)=v` | — |
 | `np-level-subst1-keep` | L: `l, out, v`; N: `p` | `NpLSubst1(l,p,v)=out` | — |
+| `np-level-comb-zl` | L: `a, b` | `ClComb(a,b)=b` | — |
+| `np-level-comb-zr` | L: `a, b` | `ClComb(a,b)=a` | — |
+| `np-level-comb-succ` | L: `a, b, out` | `ClComb(a,b)=out` | — |
+| `np-level-comb-max` | L: `a, b, out` | `ClComb(a,b)=out` | — |
+| `np-level-simp-zero` | L: `l, out` | `ClSimp(l)=out` | — |
+| `np-level-simp-param` | L: `l, out` | `ClSimp(l)=out` | — |
+| `np-level-simp-succ` | L: `l, out` | `ClSimp(l)=out` | — |
+| `np-level-simp-max` | L: `l, out, xs, ys` | `ClSimp(l)=out` | — |
+| `np-level-simp-imax-z` | L: `l, ls, rs` | `ClSimp(l)=rs` | — |
+| `np-level-simp-imax-one` | L: `l, ls, rs` | `ClSimp(l)=rs` | — |
+| `np-level-simp-imax-rz` | L: `l, ls, out, rs` | `ClSimp(l)=out` | — |
+| `np-level-simp-imax-rsucc` | L: `l, ls, out, rs` | `ClSimp(l)=out` | — |
+| `np-level-simp-imax-keep` | L: `l, ls, out, rs` | `ClSimp(l)=out` | — |

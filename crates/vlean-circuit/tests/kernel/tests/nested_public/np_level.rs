@@ -33,6 +33,19 @@ pub(super) const COVERED: &[&str] = &[
     "np-level-subst1-imax",
     "np-level-subst1-hit",
     "np-level-subst1-keep",
+    "np-level-comb-zl",
+    "np-level-comb-zr",
+    "np-level-comb-succ",
+    "np-level-comb-max",
+    "np-level-simp-zero",
+    "np-level-simp-param",
+    "np-level-simp-succ",
+    "np-level-simp-max",
+    "np-level-simp-imax-z",
+    "np-level-simp-imax-one",
+    "np-level-simp-imax-rz",
+    "np-level-simp-imax-rsucc",
+    "np-level-simp-imax-keep",
 ];
 
 // Store access.
@@ -259,6 +272,70 @@ fn subst1(rows: &mut Rows, l: u64, p: u64, v: u64) -> u64 {
         LevelNode::Param { index } => ("np-level-subst1-keep", rows.param(index)),
     };
     rows.row(rule, &[("l", l), ("p", p), ("v", v), ("out", out)]);
+    out
+}
+
+/// Add the rows deriving `ClComb(a, b) = out` and return `out`.
+fn comb(rows: &mut Rows, a: u64, b: u64) -> u64 {
+    let base = [("a", a), ("b", b)];
+    let (rule, out) = match (node(rows, a), node(rows, b)) {
+        (LevelNode::Zero, _) => {
+            rows.row("np-level-comb-zl", &base);
+            return b;
+        }
+        (_, LevelNode::Zero) => {
+            rows.row("np-level-comb-zr", &base);
+            return a;
+        }
+        (LevelNode::Succ { level: x }, LevelNode::Succ { level: y }) => {
+            let inner = comb(rows, x, y);
+            ("np-level-comb-succ", rows.succ(inner))
+        }
+        _ => ("np-level-comb-max", rows.max(a, b)),
+    };
+    rows.row(rule, &[base.as_slice(), &[("out", out)]].concat());
+    out
+}
+
+/// Add the rows deriving `ClSimp(l) = out` and return `out`.
+fn simp(rows: &mut Rows, l: u64) -> u64 {
+    let (rule, fields, out) = match node(rows, l) {
+        LevelNode::Zero => ("np-level-simp-zero", vec![], rows.zero()),
+        LevelNode::Param { index } => ("np-level-simp-param", vec![], rows.param(index)),
+        LevelNode::Succ { level } => {
+            let y = simp(rows, level);
+            ("np-level-simp-succ", vec![], rows.succ(y))
+        }
+        LevelNode::Max { left, right } => {
+            let (xs, ys) = (simp(rows, left), simp(rows, right));
+            let out = comb(rows, xs, ys);
+            ("np-level-simp-max", vec![("xs", xs), ("ys", ys)], out)
+        }
+        LevelNode::Imax { left, right } => {
+            let (ls, rs) = (simp(rows, left), simp(rows, right));
+            let pair = vec![("ls", ls), ("rs", rs)];
+            let one = matches!(node(rows, ls), LevelNode::Succ { level } if node(rows, level) == LevelNode::Zero);
+            if node(rows, ls) == LevelNode::Zero || one {
+                let rule = if one {
+                    "np-level-simp-imax-one"
+                } else {
+                    "np-level-simp-imax-z"
+                };
+                rows.row(rule, &[&[("l", l)], pair.as_slice()].concat());
+                return rs;
+            }
+            match node(rows, rs) {
+                LevelNode::Zero => ("np-level-simp-imax-rz", pair, rows.zero()),
+                LevelNode::Succ { .. } => {
+                    let out = comb(rows, ls, rs);
+                    ("np-level-simp-imax-rsucc", pair, out)
+                }
+                _ => ("np-level-simp-imax-keep", pair, rows.imax(ls, rs)),
+            }
+        }
+    };
+    let fields = [&[("l", l), ("out", out)], fields.as_slice()].concat();
+    rows.row(rule, &fields);
     out
 }
 
@@ -791,6 +868,283 @@ fn subst1_agrees_with_conleche() {
         let expected = cl::subst(&[p], std::slice::from_ref(&v), &l);
         let (l, v) = (store(&mut rows, &l), store(&mut rows, &v));
         let out = subst1(&mut rows, l, p, v);
+        assert_eq!(out, store(&mut rows, &expected), "case {case}");
+    }
+    rows.accept(&m);
+}
+
+// ClComb.
+
+#[test]
+fn comb_zl() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (z, p) = (rows.zero(), rows.param(0));
+    assert_eq!(comb(&mut rows, z, p), p);
+    rows.accept(&m);
+    // Rejected: `a` is not `zero`.
+    rows.row("np-level-comb-zl", &[("a", p), ("b", z)]);
+    let air = air_of(&m, "np-level-comb-zl");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "zl on a param");
+}
+
+#[test]
+fn comb_zr() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (z, p) = (rows.zero(), rows.param(0));
+    assert_eq!(comb(&mut rows, p, z), p);
+    rows.accept(&m);
+    // Rejected: `combining zero zero` is the first case.
+    rows.row("np-level-comb-zr", &[("a", z), ("b", z)]);
+    let air = air_of(&m, "np-level-comb-zr");
+    rows.reject(&m, "earlier case", Expect::Air(air), "zr on two zeros");
+}
+
+#[test]
+fn comb_succ() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (p, q) = (rows.param(0), rows.param(1));
+    let (a, b) = (rows.succ(p), rows.succ(q));
+    let inner = rows.max(p, q);
+    assert_eq!(comb(&mut rows, a, b), rows.succ(inner));
+    rows.accept(&m);
+    // Rejected: the inner `combining` is claimed to be `max p p`.
+    let wrong = rows.max(p, p);
+    let out = rows.succ(wrong);
+    rows.row("np-level-comb-succ", &[("a", a), ("b", b), ("out", out)]);
+    rows.reject(
+        &m,
+        &missing("ClComb"),
+        Expect::Bus(Bus::ClComb),
+        "succ inner",
+    );
+}
+
+#[test]
+fn comb_max() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (z, p) = (rows.zero(), rows.param(0));
+    let a = rows.succ(z);
+    assert_eq!(comb(&mut rows, a, p), rows.max(a, p));
+    rows.accept(&m);
+    // Rejected: two `succ`s go to the third case.
+    let b = rows.succ(p);
+    let out = rows.max(a, b);
+    rows.row("np-level-comb-max", &[("a", a), ("b", b), ("out", out)]);
+    let air = air_of(&m, "np-level-comb-max");
+    rows.reject(&m, "earlier case", Expect::Air(air), "max of two succs");
+}
+
+/// On generated pairs, `ClComb` gives con-leche's `combining`.
+#[test]
+fn comb_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut rng = Rng(0xbb67_ae85_84ca_a73b);
+    for case in 0..48 {
+        let (a, b) = (rng.level(3, 3), rng.level(3, 3));
+        let expected = cl::combining(a.clone(), b.clone());
+        let (a, b) = (store(&mut rows, &a), store(&mut rows, &b));
+        let out = comb(&mut rows, a, b);
+        assert_eq!(out, store(&mut rows, &expected), "case {case}");
+    }
+    rows.accept(&m);
+}
+
+// ClSimp.
+
+#[test]
+fn simp_zero() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (z, p) = (rows.zero(), rows.param(0));
+    assert_eq!(simp(&mut rows, z), z);
+    rows.accept(&m);
+    // Rejected: `zero` simplifies to a parameter.
+    rows.row("np-level-simp-zero", &[("l", z), ("out", p)]);
+    let air = air_of(&m, "np-level-simp-zero");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "zero to param");
+}
+
+#[test]
+fn simp_param() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (p, q) = (rows.param(0), rows.param(1));
+    assert_eq!(simp(&mut rows, p), p);
+    rows.accept(&m);
+    // Rejected: another parameter.
+    rows.row("np-level-simp-param", &[("l", p), ("out", q)]);
+    let air = air_of(&m, "np-level-simp-param");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "param renamed");
+}
+
+#[test]
+fn simp_succ() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (z, p) = (rows.zero(), rows.param(0));
+    let inner = rows.max(z, p);
+    let l = rows.succ(inner);
+    assert_eq!(simp(&mut rows, l), rows.succ(p));
+    rows.accept(&m);
+    // Rejected: the `max` under `succ` is kept.
+    rows.row("np-level-simp-succ", &[("l", l), ("out", l)]);
+    rows.reject(
+        &m,
+        &missing("ClSimp"),
+        Expect::Bus(Bus::ClSimp),
+        "succ keeps max",
+    );
+}
+
+#[test]
+fn simp_max() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (z, p) = (rows.zero(), rows.param(0));
+    let l = rows.max(p, z);
+    assert_eq!(simp(&mut rows, l), p);
+    rows.accept(&m);
+    // Rejected: the `max` is kept although `combining` drops the `zero`.
+    let fields = [("l", l), ("out", l), ("xs", p), ("ys", z)];
+    rows.row("np-level-simp-max", &fields);
+    rows.reject(&m, &missing("ClComb"), Expect::Bus(Bus::ClComb), "max kept");
+}
+
+/// An `imax` simplification control: `accepted` builds a level that `rule` simplifies, and
+/// `rejected` one that `rule` must refuse at its AIR only.
+fn simp_imax(rule: &str, accepted: fn(&mut Rows) -> u64, rejected: fn(&mut Rows) -> u64) {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let l = accepted(&mut rows);
+    simp(&mut rows, l);
+    assert_eq!(rows.nth(rule, 0).rule, rule);
+    rows.accept(&m);
+    let l = rejected(&mut rows);
+    let LevelNode::Imax { left, right } = node(&rows, l) else {
+        unreachable!()
+    };
+    let (ls, rs) = (simp(&mut rows, left), simp(&mut rows, right));
+    let mut fields = vec![("l", l), ("ls", ls), ("rs", rs)];
+    if !rule.ends_with("-z") && !rule.ends_with("-one") {
+        let out = match rule {
+            "np-level-simp-imax-rz" => rows.zero(),
+            "np-level-simp-imax-rsucc" => comb(&mut rows, ls, rs),
+            _ => rows.imax(ls, rs),
+        };
+        fields.push(("out", out));
+    }
+    rows.row(rule, &fields);
+    let air = air_of(&m, rule);
+    let reason = if rule.ends_with("-z") || rule.ends_with("-one") {
+        "shape mismatch"
+    } else {
+        "earlier case"
+    };
+    rows.reject(&m, reason, Expect::Air(air), rule);
+}
+
+#[test]
+fn simp_imax_z() {
+    // Accepted: `imax zero p`; rejected: `imax p q`, whose `ls` is not `zero`.
+    simp_imax(
+        "np-level-simp-imax-z",
+        |rows| {
+            let (z, p) = (rows.zero(), rows.param(0));
+            rows.imax(z, p)
+        },
+        |rows| {
+            let (p, q) = (rows.param(0), rows.param(1));
+            rows.imax(p, q)
+        },
+    );
+}
+
+#[test]
+fn simp_imax_one() {
+    // Rejected: `imax (succ (succ zero)) q`, whose `ls` is two.
+    simp_imax(
+        "np-level-simp-imax-one",
+        |rows| {
+            let (z, p) = (rows.zero(), rows.param(0));
+            let one = rows.succ(z);
+            rows.imax(one, p)
+        },
+        |rows| {
+            let (z, q) = (rows.zero(), rows.param(1));
+            let one = rows.succ(z);
+            let two = rows.succ(one);
+            rows.imax(two, q)
+        },
+    );
+}
+
+#[test]
+fn simp_imax_rz() {
+    // Rejected: `imax zero zero`, which the first case takes.
+    simp_imax(
+        "np-level-simp-imax-rz",
+        |rows| {
+            let (z, p) = (rows.zero(), rows.param(0));
+            rows.imax(p, z)
+        },
+        |rows| {
+            let z = rows.zero();
+            rows.imax(z, z)
+        },
+    );
+}
+
+#[test]
+fn simp_imax_rsucc() {
+    // Rejected: `imax (succ zero) (succ p)`, which the second case takes.
+    simp_imax(
+        "np-level-simp-imax-rsucc",
+        |rows| {
+            let (p, q) = (rows.param(0), rows.param(1));
+            let r = rows.succ(q);
+            rows.imax(p, r)
+        },
+        |rows| {
+            let (z, p) = (rows.zero(), rows.param(0));
+            let (one, r) = (rows.succ(z), rows.succ(p));
+            rows.imax(one, r)
+        },
+    );
+}
+
+#[test]
+fn simp_imax_keep() {
+    // Rejected: `imax p (succ q)`, which `combining` takes.
+    simp_imax(
+        "np-level-simp-imax-keep",
+        |rows| {
+            let (p, q) = (rows.param(0), rows.param(1));
+            rows.imax(p, q)
+        },
+        |rows| {
+            let (p, q) = (rows.param(0), rows.param(1));
+            let r = rows.succ(q);
+            rows.imax(p, r)
+        },
+    );
+}
+
+/// On generated levels, `ClSimp` gives con-leche's `simplify`.
+#[test]
+fn simp_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut rng = Rng(0x3c6e_f372_fe94_f82b);
+    for case in 0..48 {
+        let l = rng.level(4, 3);
+        let expected = cl::simplify(&l);
+        let l = store(&mut rows, &l);
+        let out = simp(&mut rows, l);
         assert_eq!(out, store(&mut rows, &expected), "case {case}");
     }
     rows.accept(&m);
