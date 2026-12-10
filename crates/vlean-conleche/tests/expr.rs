@@ -1,5 +1,6 @@
 //! One test per result and failure branch of the expression functions.
 
+use vlean_conleche::env::ConstantVal;
 use vlean_conleche::expr::*;
 use vlean_conleche::level::{self, param, Level};
 
@@ -186,8 +187,13 @@ fn struct_used_later_branches() {
 
 #[test]
 fn former_def_headed_branches() {
-    assert!(!former_def_headed(&pi(c(0), sort(param(0)))));
-    assert!(former_def_headed(&pi(c(0), c(1))));
+    let cv = |ty| ConstantVal {
+        name: 0,
+        level_params: vec![0],
+        ty,
+    };
+    assert!(!former_def_headed(&cv(pi(c(0), sort(param(0))))));
+    assert!(former_def_headed(&cv(pi(c(0), c(1)))));
     assert_eq!(former_res_sort(&pi(c(0), sort(param(0)))), Some(param(0)));
 }
 

@@ -10,8 +10,10 @@
 //! name is its position, and con-leche's `Nat` is `u64` (values never come near `2^64`; an
 //! overflow panics under the test profile).
 
+pub mod env;
 pub mod expr;
 pub mod level;
+pub mod positivity;
 
 /// A con-leche `Name`: a constant's slot or a level parameter's position.
 pub type Name = u64;

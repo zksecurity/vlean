@@ -4,6 +4,7 @@
 
 use std::rc::Rc;
 
+use crate::env::ConstantVal;
 use crate::level::{self, Level};
 use crate::{Name, Nat};
 
@@ -421,8 +422,8 @@ pub fn former_res_sort(ty: &Expr) -> Option<Level> {
 }
 
 // Kernel/CoreDefs.lean formerDefHeaded
-pub fn former_def_headed(cv_type: &Expr) -> bool {
-    former_res_sort(cv_type).is_none()
+pub fn former_def_headed(cv: &ConstantVal) -> bool {
+    former_res_sort(&cv.ty).is_none()
 }
 
 // Kernel/Inductives/Positivity.lean closeTelescope
