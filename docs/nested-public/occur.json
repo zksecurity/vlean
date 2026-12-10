@@ -585,7 +585,37 @@
       "premises": []
     },
     {
-      "rule": "np-occur-wsc-leaf",
+      "rule": "np-occur-wsc-bvar",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-sort",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-const",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-lit",
       "fields": {
         "e": "expression",
         "d": "natural"

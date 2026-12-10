@@ -61,7 +61,10 @@ pub(super) const COVERED: &[&str] = &[
     "np-occur-wsc-pi",
     "np-occur-wsc-let",
     "np-occur-wsc-proj",
-    "np-occur-wsc-leaf",
+    "np-occur-wsc-bvar",
+    "np-occur-wsc-sort",
+    "np-occur-wsc-const",
+    "np-occur-wsc-lit",
     "np-occur-wsca-end",
     "np-occur-wsca-step",
     "np-occur-neq-bvar",
@@ -2425,7 +2428,10 @@ fn wsc(rows: &mut Rows, used: &mut BTreeSet<&'static str>, e: u64, d: u64) -> bo
             };
             (case, ok)
         }
-        _ => ("leaf", true),
+        ExprNode::Bvar { .. } => ("bvar", true),
+        ExprNode::Sort { .. } => ("sort", true),
+        ExprNode::Const { .. } => ("const", true),
+        ExprNode::Nat { .. } | ExprNode::Str { .. } => ("lit", true),
     };
     used.insert(case);
     rows.row(&format!("np-occur-wsc-{case}"), &[("e", e), ("d", d)]);
@@ -2506,27 +2512,56 @@ fn wsc_proj() {
     });
 }
 
-#[test]
-fn wsc_leaf() {
+/// Accept the leaf alternative `case` on `e` at `d = 0`; refuse it on an `fvar` and on a
+/// node of another leaf kind.
+fn wsc_leaf_case(case: &str, e: fn(&mut Rows, u64) -> u64, other: fn(&mut Rows) -> u64) {
     let m = Mutations::new();
     let (mut rows, [nat, _]) = with_inductives();
+    let e = e(&mut rows, nat);
     let mut used = BTreeSet::new();
-    for e in [
-        rows.bvar(3),
-        rows.sort_zero(),
-        rows_const(&mut rows, nat),
-        rows.nat(2),
-        string(&mut rows, "x"),
-    ] {
-        assert!(wsc(&mut rows, &mut used, e, 0));
-    }
+    assert!(wsc(&mut rows, &mut used, e, 0));
+    assert_eq!(used, [case].into());
     rows.accept(&m);
-    // Rejected: `leaf` on a variable.
-    let mut rows = Rows::new();
-    let e = rows_fvar(&mut rows, 1);
-    rows.row("np-occur-wsc-leaf", &[("e", e), ("d", 0)]);
-    let air = air_of(&m, "np-occur-wsc-leaf");
-    rows.reject(&m, "shape mismatch", Expect::Air(air), "leaf on an fvar");
+    let rule = format!("np-occur-wsc-{case}");
+    let air = air_of(&m, &rule);
+    for (label, build) in [
+        (
+            "an fvar",
+            (|rows: &mut Rows| rows_fvar(rows, 1)) as fn(&mut Rows) -> u64,
+        ),
+        ("another leaf", other),
+    ] {
+        let mut rows = Rows::new();
+        let x = build(&mut rows);
+        rows.row(&rule, &[("e", x), ("d", 0)]);
+        rows.reject(
+            &m,
+            "shape mismatch",
+            Expect::Air(air),
+            &format!("{case} on {label}"),
+        );
+    }
+}
+
+#[test]
+fn wsc_bvar() {
+    wsc_leaf_case("bvar", |rows, _| rows.bvar(3), |rows| rows.sort_zero());
+}
+
+#[test]
+fn wsc_sort() {
+    wsc_leaf_case("sort", |rows, _| rows.sort_zero(), |rows| rows.nat(0));
+}
+
+#[test]
+fn wsc_const() {
+    wsc_leaf_case("const", rows_const, |rows| rows.bvar(0));
+}
+
+#[test]
+fn wsc_lit() {
+    wsc_leaf_case("lit", |rows, _| rows.nat(2), |rows| rows.bvar(0));
+    wsc_leaf_case("lit", |rows, _| string(rows, "x"), |rows| rows.sort_zero());
 }
 
 /// On generated terms and depths, `NpWsc(e, d)` is derivable exactly when con-leche's
@@ -2560,7 +2595,7 @@ fn wsc_agrees_with_conleche() {
             );
         }
     }
-    assert_eq!(used.len(), 7, "every case of WScoped is reached: {used:?}");
+    assert_eq!(used.len(), 10, "every case of WScoped is reached: {used:?}");
     assert!(hits[0] > 8 && hits[1] > 8, "{hits:?}");
     rows.accept(&m);
 }

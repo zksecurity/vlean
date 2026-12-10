@@ -342,7 +342,7 @@ fn wsc(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> R
         | ExprNode::Sort { .. }
         | ExprNode::Const { .. }
         | ExprNode::Nat { .. }
-        | ExprNode::Str { .. } => shape(case == "leaf"),
+        | ExprNode::Str { .. } => shape(case_of(node) == case),
         ExprNode::Fvar { .. } => shape(false),
         _ => {
             shape(case_of(node) == case)?;

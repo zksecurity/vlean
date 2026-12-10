@@ -54,7 +54,10 @@ that the two agree.
 | `np-occur-wsc-pi` | E: `e`; N: `d` | `NpWsc(e,d)` | — |
 | `np-occur-wsc-let` | E: `e`; N: `d` | `NpWsc(e,d)` | — |
 | `np-occur-wsc-proj` | E: `e`; N: `d` | `NpWsc(e,d)` | — |
-| `np-occur-wsc-leaf` | E: `e`; N: `d` | `NpWsc(e,d)` | — |
+| `np-occur-wsc-bvar` | E: `e`; N: `d` | `NpWsc(e,d)` | — |
+| `np-occur-wsc-sort` | E: `e`; N: `d` | `NpWsc(e,d)` | — |
+| `np-occur-wsc-const` | E: `e`; N: `d` | `NpWsc(e,d)` | — |
+| `np-occur-wsc-lit` | E: `e`; N: `d` | `NpWsc(e,d)` | — |
 | `np-occur-wsca-end` | EA: `xs`; N: `d, j` | `NpWscA(xs,d,j)` | — |
 | `np-occur-wsca-step` | EA: `xs`; E: `e`; N: `d, j` | `NpWscA(xs,d,j)` | — |
 | `np-occur-neq-bvar` | E: `x, y` | `NpNeq(x,y)` | — |

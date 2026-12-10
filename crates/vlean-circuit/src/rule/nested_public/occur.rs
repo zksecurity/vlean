@@ -56,7 +56,10 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-occur-wsc-pi" => wsc_children(r, PI),
         "np-occur-wsc-let" => wsc_children(r, LET),
         "np-occur-wsc-proj" => wsc_children(r, PROJ),
-        "np-occur-wsc-leaf" => wsc_leaf(r),
+        "np-occur-wsc-bvar" => wsc_leaf(r, BVAR),
+        "np-occur-wsc-sort" => wsc_leaf(r, SORT),
+        "np-occur-wsc-const" => wsc_leaf(r, CONST),
+        "np-occur-wsc-lit" => wsc_lit(r),
         "np-occur-wsca-end" => wsca_end(r),
         "np-occur-wsca-step" => wsca_step(r),
         "np-occur-neq-bvar" => neq_bvar(r),
@@ -458,14 +461,18 @@ fn wsc_children(r: &mut Rule<'_>, kind: u32) {
     r.give_fact(np_wsc(e, d));
 }
 
-/// `| _, .bvar _ | _, .sort _ | _, .const .. | _, .lit _ => True`.
-fn wsc_leaf(r: &mut Rule<'_>) {
+/// `| _, .bvar _ | _, .sort _ | _, .const .. | _, .lit _ => True`, one rule per alternative:
+/// `bvar`, `sort` and `const` here.
+fn wsc_leaf(r: &mut Rule<'_>, kind: u32) {
     let (e, d) = (r.n("e"), r.n("d"));
-    let kind = expression(&mut r.s, &r.g, e.clone()).kind;
-    for other in [FVAR, APP, LAM, PI, LET, PROJ] {
-        let is = r.s.is_zero(&r.g, kind.clone() - c(other));
-        r.eq(is, c(0));
-    }
+    r.ex(e.clone(), kind, &[]);
+    r.give_fact(np_wsc(e, d));
+}
+
+/// The `.lit _` alternative of the same arm.
+fn wsc_lit(r: &mut Rule<'_>) {
+    let (e, d) = (r.n("e"), r.n("d"));
+    literal(r, e.clone());
     r.give_fact(np_wsc(e, d));
 }
 
