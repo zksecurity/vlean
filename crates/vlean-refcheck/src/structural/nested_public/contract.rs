@@ -115,6 +115,8 @@ pub(crate) enum NpFact {
     NpLvlEq(Id, Id),
     /// `ClByCases(f:N, p:N, l:L, r:L, diff:N, res:N)`: `byCases f p l r diff = res` (`res` coded as in `ClLeq`; Tier 2), `CL:Kernel/Level.lean:128–135` (v2.2)
     ClByCases(u64, u64, Id, Id, u64, u64),
+    /// `LConcat(a:LA, b:LA, out:LA)`: `out = a ++ b` on level arrays (unranked; rules `np-level-lconcat-nil`/`-snoc` as for `Concat`; v2.4)
+    LConcat(Id, Id, Id),
     /// `NpHdr(block:EA, first:N, q:N, nu:N, n_p:N, large:N, k:N, n_recs:N, n_aux:N, n_slots:N, n_cls:N, n_minors:N, n_rules_tot:N, n_tbls:N, rec_prefix:N, sort:L, is_prop:N, recursive:N)`: scalar header
     NpHdr(
         Id,
@@ -621,6 +623,7 @@ impl NpFact {
             "NpLvNeqA" if v.len() == 2 => Self::NpLvNeqA(v[0], v[1]),
             "NpLvlEq" if v.len() == 2 => Self::NpLvlEq(v[0], v[1]),
             "ClByCases" if v.len() == 6 => Self::ClByCases(v[0], v[1], v[2], v[3], v[4], v[5]),
+            "LConcat" if v.len() == 3 => Self::LConcat(v[0], v[1], v[2]),
             "NpHdr" if v.len() == 18 => Self::NpHdr(
                 v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12],
                 v[13], v[14], v[15], v[16], v[17],

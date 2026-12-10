@@ -307,6 +307,11 @@ pub(crate) fn cl_by_cases(f: E, p: E, l: E, r: E, diff: E, res: E) -> Fact<6> {
     Fact(Bus::ClByCases, [f, p, l, r, diff, res])
 }
 
+/// `LConcat(a:LA, b:LA, out:LA)`: `out = a ++ b` on level arrays (unranked; rules `np-level-lconcat-nil`/`-snoc` as for `Concat`; v2.4)
+pub(crate) fn lconcat(a: E, b: E, out: E) -> Fact<3> {
+    Fact(Bus::LConcat, [a, b, out])
+}
+
 /// `NpHdr(block:EA, first:N, q:N, nu:N, n_p:N, large:N, k:N, n_recs:N, n_aux:N, n_slots:N, n_cls:N, n_minors:N, n_rules_tot:N, n_tbls:N, rec_prefix:N, sort:L, is_prop:N, recursive:N)`: scalar header
 pub(crate) fn np_hdr(
     cert: &Key,
@@ -2519,6 +2524,12 @@ pub const DECLS: &[Decl] = &[
             ("diff", Ty::N),
             ("res", Ty::N),
         ],
+    },
+    Decl {
+        bus: Bus::LConcat,
+        name: "LConcat",
+        family: "level",
+        fields: &[("a", Ty::LA), ("b", Ty::LA), ("out", Ty::LA)],
     },
     Decl {
         bus: Bus::NpHdr,

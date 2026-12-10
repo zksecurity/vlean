@@ -55,6 +55,7 @@ level	ClNeq	243	l:L r:L	structural level / level-list disequality — decision 1
 level	NpLvNeqA	244	us:LA vs:LA	structural level / level-list disequality — decision 1
 level	NpLvlEq	245	a:E b:E	`Expr.lvlEq a b = true` — K25 `IotaRead.lean:102`
 level	ClByCases	438	f:N p:N l:L r:L diff:N res:N	`byCases f p l r diff = res` (`res` coded as in `ClLeq`; Tier 2), `CL:Kernel/Level.lean:128–135` (v2.2)
+level	LConcat	440	a:LA b:LA out:LA	`out = a ++ b` on level arrays (unranked; rules `np-level-lconcat-nil`/`-snoc` as for `Concat`; v2.4)
 header	NpHdr	246	K q:N nu:N nP:N large:N k:N nRecs:N nAux:N nSlots:N nCls:N nMinors:N nRulesTot:N nTbls:N recPrefix:N sort:L isProp:N recursive:N	scalar header
 header	NpHdrA	247	K params:EA holes:EA tHoles:EA phs:EA chs:EA idLv:LA shLv:LA recLv:LA elim:L names:EA recs:EA memberApps:EA	arrays
 header	NpGenHdr	248	K pre:EA pvars:EA	`w.gen.pre`; `pvars` = params ++ `[fvar(nP+s, sort zero)]` for `s < nSlots` (provided only by `np-header-hdr`)
