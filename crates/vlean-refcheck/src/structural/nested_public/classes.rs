@@ -34,6 +34,11 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-classes-crminor" => {
             NpFact::NpCRMinor(n("block"), n("first"), n("mp"), n("d"), n("dom"), n("s"))
         }
+        "np-classes-npc-member" => NpFact::NpNPc(n("block"), n("first"), n("i"), n("hdr_n_p")),
+        "np-classes-npc-ind" => NpFact::NpNPc(n("block"), n("first"), n("i"), n("nparams")),
+        "np-classes-npc-other-kind" | "np-classes-npc-other-block" => {
+            NpFact::NpNPc(n("block"), n("first"), n("i"), 0)
+        }
         _ => return None,
     })
 }
@@ -69,6 +74,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         }
         _ if rule.starts_with("np-classes-crih-") => crih(s, row, stores),
         "np-classes-crminor" => crminor(s, row, stores),
+        _ if rule.starts_with("np-classes-npc-") => npc(s, row, stores),
         _ => Err(Error(format!("unsupported classes rule {rule}"))),
     }
 }
@@ -268,4 +274,33 @@ fn crminor(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()
         block, first, slot, 0, ind, lvls, ds, cls, ctor, n_ihs,
     ))?;
     s.np(NpFact::NpCRIh(block, first, mp, d, fvs, 0, slot, 0))
+}
+
+/// `classNPcOf` (`GenRec.lean:490–494`).
+fn npc(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let rule = row.rule.as_str();
+    let (block, first, i) = (n("block"), n("first"), n("i"));
+    let member = u64::from(rule == "np-classes-npc-member");
+    s.premise(Fact::Member(i, block, member))?;
+    match rule {
+        "np-classes-npc-member" => hdr(s, row).map(|_| ()),
+        "np-classes-npc-ind" => s.np(NpFact::NpViewInd(
+            block,
+            first,
+            0,
+            i,
+            n("arity"),
+            n("ty"),
+            n("nparams"),
+            n("n_idx"),
+            n("all"),
+            n("ctors"),
+        )),
+        "np-classes-npc-other-kind" => s.np(NpFact::NpViewNot(block, first, i, 0)),
+        _ => require(
+            stores.slots.get(i)?.role.admission_rank().unwrap_or(0) >= first,
+            "np-classes-npc-other-block before the block",
+        ),
+    }
 }

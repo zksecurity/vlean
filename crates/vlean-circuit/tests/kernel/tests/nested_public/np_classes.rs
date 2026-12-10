@@ -4,6 +4,7 @@
 
 use vlean_circuit::air::Bus;
 use vlean_conleche::classes as cl;
+use vlean_conleche::env as cenv;
 use vlean_conleche::expr::{self as ce, Expr as Cl};
 use vlean_conleche::level::Level as ClLevel;
 
@@ -23,6 +24,10 @@ pub(super) const COVERED: &[&str] = &[
     "np-classes-crih-skip-lasthead",
     "np-classes-crih-skip-below",
     "np-classes-crminor",
+    "np-classes-npc-member",
+    "np-classes-npc-ind",
+    "np-classes-npc-other-kind",
+    "np-classes-npc-other-block",
 ];
 
 /// A pseudo-random number below `n` (a linear congruential generator).
@@ -921,5 +926,256 @@ fn crminor_agrees_with_conleche() {
         read += usize::from(got.is_some());
     }
     assert!(read >= 20, "only {read} minor premises read");
+    rows.accept(&m);
+}
+
+// classNPcOf.
+
+/// Add the `ind-member-*` rows deriving `IndMember(c, block)` over the block of member slots
+/// `members`; return the bit.
+pub(super) fn ind_member(rows: &mut Rows, members: &[u64], c: u64) -> u64 {
+    let lnil = rows.levels(&[]);
+    let consts: Vec<u64> = members.iter().map(|&m| rows.cnst(m, lnil)).collect();
+    let block = rows.exprs(&consts);
+    let Some((&t, init)) = members.split_last() else {
+        rows.row("ind-member-nil", &[("block", block), ("c", c)]);
+        return 0;
+    };
+    let inner = ind_member(rows, init, c);
+    let bit = u64::from(t == c) | inner;
+    let p = rows.exprs(&consts[..init.len()]);
+    let fields = [
+        ("bit", bit),
+        ("block", block),
+        ("c", c),
+        ("entry", *consts.last().unwrap()),
+        ("inner", inner),
+        ("p", p),
+        ("t", t),
+    ];
+    rows.row("ind-member-snoc", &fields);
+    bit
+}
+
+/// The rank of slot `c` (0 for an import).
+pub(super) fn rank(rows: &Rows, c: u64) -> u64 {
+    rows.certificate().slots.rows[c as usize]
+        .node
+        .role
+        .admission_rank()
+        .unwrap_or(0)
+}
+
+/// Add the row of the `npc` rule `rule` for slot `i` of `blk` (members `members`) and the rows
+/// and facts it reads; the view's `indInfo` of `i` has `nparams`.
+fn npc_row(rows: &mut Rows, blk: &Blk, members: &[u64], rule: &str, i: u64, nparams: u64) {
+    ind_member(rows, members, i);
+    let mut fields = if rule == "np-classes-npc-member" {
+        blk.with_hdr(rows)
+    } else {
+        blk.key()
+    };
+    fields.push(("i", i));
+    if rule == "np-classes-npc-ind" {
+        let (ty, nil) = (rows.sort_zero(), rows.exprs(&[]));
+        blk.assume(rows, Bus::NpViewInd, &[0, i, 0, ty, nparams, 0, nil, nil]);
+        fields.extend([
+            ("arity", 0),
+            ("ty", ty),
+            ("nparams", nparams),
+            ("n_idx", 0),
+            ("all", nil),
+            ("ctors", nil),
+        ]);
+    }
+    rows.row(rule, &fields);
+}
+
+/// Add the rows deriving `NpNPc(K, i)` over the block of `members`, the source view giving
+/// `i` an `indInfo` with `nparams` parameters when `ind` is set and no record otherwise; return
+/// the count.
+pub(super) fn npc(rows: &mut Rows, blk: &Blk, members: &[u64], i: u64, ind: Option<u64>) -> u64 {
+    let (rule, n) = if members.contains(&i) {
+        ("np-classes-npc-member", blk.n_p())
+    } else if let Some(nparams) = ind {
+        ("np-classes-npc-ind", nparams)
+    } else if rank(rows, i) >= blk.first {
+        ("np-classes-npc-other-block", 0)
+    } else {
+        blk.assume(rows, Bus::NpViewNot, &[i, 0]);
+        ("np-classes-npc-other-kind", 0)
+    };
+    npc_row(rows, blk, members, rule, i, ind.unwrap_or(0));
+    n
+}
+
+/// A block of `members` over `nP = 3` with `first` above every slot's rank.
+fn npc_block(rows: &mut Rows, slots: &[u64; 4], members: &[u64]) -> Blk {
+    let mut blk = Blk::new(rows, members, 3);
+    blk.first = slots.iter().map(|&s| rank(rows, s)).max().unwrap() + 1;
+    blk
+}
+
+#[test]
+fn npc_member() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = npc_block(&mut rows, &slots, &slots[..1]);
+    assert_eq!(npc(&mut rows, &blk, &slots[..1], slots[0], None), 3);
+    rows.accept(&m);
+    // Rejected: `Nat.succ` counted as a member.
+    let (mut rows, slots) = with_nat();
+    let blk = npc_block(&mut rows, &slots, &slots[..1]);
+    npc_row(
+        &mut rows,
+        &blk,
+        &slots[..1],
+        "np-classes-npc-member",
+        slots[2],
+        0,
+    );
+    rows.reject(
+        &m,
+        "Member(",
+        Expect::Bus(Bus::IndMember),
+        "succ as a member",
+    );
+}
+
+#[test]
+fn npc_ind() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = npc_block(&mut rows, &slots, &slots[1..2]);
+    assert_eq!(npc(&mut rows, &blk, &slots[1..2], slots[0], Some(2)), 2);
+    rows.accept(&m);
+    // Rejected: the member `Nat` read as a source inductive.
+    let (mut rows, slots) = with_nat();
+    let blk = npc_block(&mut rows, &slots, &slots[..1]);
+    npc_row(
+        &mut rows,
+        &blk,
+        &slots[..1],
+        "np-classes-npc-ind",
+        slots[0],
+        2,
+    );
+    rows.reject(
+        &m,
+        "Member(",
+        Expect::Bus(Bus::IndMember),
+        "member as source",
+    );
+}
+
+#[test]
+fn npc_other_kind() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = npc_block(&mut rows, &slots, &slots[..1]);
+    assert_eq!(npc(&mut rows, &blk, &slots[..1], slots[2], None), 0);
+    rows.accept(&m);
+    // Rejected: no source fact says `Nat.succ` is no inductive.
+    let (mut rows, slots) = with_nat();
+    let blk = npc_block(&mut rows, &slots, &slots[..1]);
+    npc_row(
+        &mut rows,
+        &blk,
+        &slots[..1],
+        "np-classes-npc-other-kind",
+        slots[2],
+        0,
+    );
+    rows.reject(
+        &m,
+        &format!("{MISSING}NpViewNot"),
+        Expect::Bus(Bus::NpViewNot),
+        "succ without a view",
+    );
+}
+
+#[test]
+fn npc_other_block() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let mut blk = Blk::new(&mut rows, &slots[..1], 3);
+    blk.first = rank(&rows, slots[3]);
+    assert_eq!(npc(&mut rows, &blk, &slots[..1], slots[3], None), 0);
+    rows.accept(&m);
+    // Rejected: `Nat.rec` read as a block constant of a later block.
+    let (mut rows, slots) = with_nat();
+    let mut blk = Blk::new(&mut rows, &slots[..1], 3);
+    blk.first = rank(&rows, slots[3]) + 1;
+    npc_row(
+        &mut rows,
+        &blk,
+        &slots[..1],
+        "np-classes-npc-other-block",
+        slots[3],
+        0,
+    );
+    rows.reject(
+        &m,
+        "before the block",
+        Expect::Bus(Bus::Range12),
+        "rec before",
+    );
+}
+
+/// On every block of `Nat`'s slots and every slot (64 cases), `NpNPc` is con-leche's
+/// `classNPcOf` over a source environment where `Nat` is an inductive with two parameters and its
+/// constructors are constructors.
+#[test]
+fn npc_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let cv = |name| cenv::ConstantVal {
+        name,
+        level_params: vec![],
+        ty: ce::sort0(),
+    };
+    let caps = cenv::IndCaps {
+        nparams: 2,
+        ..Default::default()
+    };
+    let fe = cenv::Env {
+        consts: vec![
+            cenv::ConstantInfo::IndInfo(cv(slots[0]), caps),
+            cenv::ConstantInfo::CtorInfo(cv(slots[1]), 2, 0, slots[0]),
+            cenv::ConstantInfo::CtorInfo(cv(slots[2]), 2, 1, slots[0]),
+        ],
+        tables: vec![],
+    };
+    for subset in 0..16 {
+        let members: Vec<u64> = (0..4)
+            .filter(|b| subset & (1 << b) != 0)
+            .map(|b| slots[b])
+            .collect();
+        let blk = npc_block(&mut rows, &slots, &members);
+        let shape = cl::BlockShape {
+            members: members
+                .iter()
+                .map(|&name| cl::MemberShape {
+                    cv_t: cv(name),
+                    ..Default::default()
+                })
+                .collect(),
+            recs: vec![],
+            n_p: 3,
+            elim: 0,
+            res_sort: ClLevel::Zero,
+            large: false,
+            is_prop: false,
+        };
+        for &i in &slots {
+            let ind = (i == slots[0]).then_some(2);
+            let expected = cl::class_n_pc_of(&shape, &fe, i);
+            assert_eq!(
+                npc(&mut rows, &blk, &members, i, ind),
+                expected,
+                "{members:?} {i}"
+            );
+        }
+    }
     rows.accept(&m);
 }

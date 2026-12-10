@@ -20,6 +20,10 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         | "np-classes-crih-skip-lasthead"
         | "np-classes-crih-skip-below" => crih(r, rule),
         "np-classes-crminor" => crminor(r),
+        "np-classes-npc-member"
+        | "np-classes-npc-ind"
+        | "np-classes-npc-other-kind"
+        | "np-classes-npc-other-block" => npc(r, rule),
         _ => unreachable!("{rule} has no classes implementation"),
     }
 }
@@ -314,4 +318,50 @@ fn crminor(r: &mut Rule<'_>) {
         c(0),
     ));
     r.give_fact(np_crminor(&k, mp, d, dom, s));
+}
+
+/// GenRec.lean classNPcOf (`:490–494`): `if p.memberNames.contains I then p.nP else match
+/// fe.find? I with | some (.indInfo _ caps) => caps.nparams | _ => 0`, one rule per case; `fe`
+/// is the source view (level 0).
+fn npc(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let i = r.n("i");
+    let member = if rule == "np-classes-npc-member" {
+        1
+    } else {
+        0
+    };
+    r.need(Bus::IndMember, [i.clone(), k[0].clone(), c(member)]);
+    let n = match rule {
+        "np-classes-npc-member" => hdr(r)[N_P].clone(),
+        // `| some (.indInfo _ caps) => caps.nparams`
+        "np-classes-npc-ind" => {
+            let [arity, ty, nparams, n_idx, all, ctors] =
+                ["arity", "ty", "nparams", "n_idx", "all", "ctors"].map(|name| r.n(name));
+            r.need_fact(np_view_ind(
+                &k,
+                c(0),
+                i.clone(),
+                arity,
+                ty,
+                nparams.clone(),
+                n_idx,
+                all,
+                ctors,
+            ));
+            nparams
+        }
+        // `| _ => 0`: a source record of another kind, or none.
+        "np-classes-npc-other-kind" => {
+            r.need_fact(np_view_not(&k, i.clone(), c(0)));
+            c(0)
+        }
+        // `| _ => 0`: a constant of the block that is not a member has no source record.
+        _ => {
+            let rank = slot(&mut r.s, &r.g, i.clone()).rank;
+            r.le(k[1].clone(), rank);
+            c(0)
+        }
+    };
+    r.give_fact(np_npc(&k, i, n));
 }
