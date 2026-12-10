@@ -1,10 +1,12 @@
 mod family;
+mod nested_public;
 mod order;
 mod product;
 mod separation;
 mod shift;
 mod simplify;
 pub(crate) use family::target_key;
+pub(crate) use nested_public::family as nested_public_family;
 
 use rustc_hash::FxHashSet;
 use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance};
@@ -70,6 +72,7 @@ pub(crate) enum Fact {
     Pos(Id),
     /// `whnf_core` leaves `e` unchanged by its head and `reduce_nat(e)` reads no argument.
     Shape(Id),
+    NestedPublic(nested_public::Fact),
 }
 
 #[derive(Default)]
@@ -80,6 +83,9 @@ pub(crate) struct Structural {
 
 pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
     use Fact::*;
+    if let Some(family) = nested_public::family(&row.rule) {
+        return nested_public::conclusion(family, row).map(Fact::NestedPublic);
+    }
     let n = |name| number(&row.fields, name);
     let fact = match row.rule.as_str() {
         "get-last" | "get-prev" => Get(n("a"), n("i"), n("e")),
@@ -278,6 +284,9 @@ impl Structural {
     ) -> Result<()> {
         use Fact::*;
         let rule = row.rule.as_str();
+        if let Some(family) = nested_public::family(rule) {
+            return self.validate_nested_public(family, row, stores);
+        }
         let n = |name| number(&row.fields, name);
         let expr = |name| stores.expressions.get(n(name)).map(|e| &e.node);
         let level = |name| stores.levels.get(n(name)).map(|l| &l.node);

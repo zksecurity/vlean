@@ -7,6 +7,7 @@ mod constructor;
 mod family;
 mod guard;
 mod natural;
+mod nested_public;
 mod projection;
 mod quotient;
 mod string;
@@ -54,6 +55,7 @@ pub(crate) enum Fact {
     Stuck(Id, u64),
     NatSafe(Id, Id),
     Normal(Id, u64),
+    NestedPublic(nested_public::Fact),
 }
 
 #[derive(Default)]
@@ -219,7 +221,9 @@ impl Facts {
             facts: self,
         };
         let name = row.rule.as_str();
-        let conclusion = if name.starts_with("lvleqa-") {
+        let conclusion = if let Some(family) = crate::structural::nested_public_family(name) {
+            replay.nested_public(family)?
+        } else if name.starts_with("lvleqa-") {
             replay.levels()?
         } else if let Some(form) = name.strip_prefix("geq-") {
             replay.geq(form)?
