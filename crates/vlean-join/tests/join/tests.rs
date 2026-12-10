@@ -733,12 +733,41 @@ fn judgment_boundary_production_key_pins() -> Result<()> {
         serde_json::from_str(include_str!("tests/production_key_pins.json"))?;
     let (first, recursive) = keys();
     let pins = generated_pins(first, recursive)?;
-    for (name, pair) in [
+    let pairs = [
         ("K", pins.kernel),
         ("L", pins.link),
         ("J0", pins.join_for_link),
         ("J", pins.join_recursive),
-    ] {
+    ];
+    // With `VLEAN_BLESS` set, record the generated pins instead of comparing them.
+    if std::env::var_os("VLEAN_BLESS").is_some() {
+        let words = |digest| {
+            let words: Vec<_> = vlean_hash::to_u32s(digest)
+                .iter()
+                .map(u32::to_string)
+                .collect();
+            format!("[{}]", words.join(", "))
+        };
+        let lines: Vec<_> = pairs
+            .iter()
+            .map(|(name, pair)| {
+                format!(
+                    "  \"{name}\": {{\n    \"cache\": {},\n    \"pre_hash\": {}\n  }}",
+                    words(&pair.cached_commit),
+                    words(&pair.vk_pre_hash),
+                )
+            })
+            .collect();
+        std::fs::write(
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/join/tests/production_key_pins.json"
+            ),
+            format!("{{\n{}\n}}\n", lines.join(",\n")),
+        )?;
+        return Ok(());
+    }
+    for (name, pair) in pairs {
         let expected = &record[name];
         assert_eq!(
             serde_json::json!(vlean_hash::to_u32s(&pair.cached_commit)),
