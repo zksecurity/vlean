@@ -15,6 +15,8 @@ pub mod classes;
 pub mod env;
 pub mod expr;
 pub mod generator;
+pub mod install;
+pub mod iota;
 pub mod level;
 pub mod positivity;
 

@@ -284,3 +284,41 @@ pub fn eval(phi: &dyn Fn(Name) -> u64, l: &Level) -> u64 {
         Level::Param(n) => phi(*n),
     }
 }
+
+/// `Kernel/PropWhen.lean` `PropWhen`.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub enum PropWhen {
+    Never,
+    IfAllZero(Vec<Name>),
+}
+
+// Kernel/PropWhen.lean PropWhen.isNever
+pub fn prop_when_is_never(pw: &PropWhen) -> bool {
+    match pw {
+        PropWhen::Never => true,
+        PropWhen::IfAllZero(_) => false,
+    }
+}
+
+// Kernel/PropWhen.lean PropWhen.inter
+pub fn prop_when_inter(p: PropWhen, q: PropWhen) -> PropWhen {
+    match (p, q) {
+        (PropWhen::Never, _) => PropWhen::Never,
+        (PropWhen::IfAllZero(_), PropWhen::Never) => PropWhen::Never,
+        (PropWhen::IfAllZero(mut ps), PropWhen::IfAllZero(qs)) => {
+            ps.extend(qs);
+            PropWhen::IfAllZero(ps)
+        }
+    }
+}
+
+// Kernel/Level.lean Level.zeronessOf
+pub fn zeroness_of(l: &Level) -> PropWhen {
+    match l {
+        Level::Zero => PropWhen::IfAllZero(vec![]),
+        Level::Succ(_) => PropWhen::Never,
+        Level::Param(n) => PropWhen::IfAllZero(vec![*n]),
+        Level::Max(a, b) => prop_when_inter(zeroness_of(a), zeroness_of(b)),
+        Level::IMax(_, b) => zeroness_of(b),
+    }
+}
