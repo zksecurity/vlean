@@ -11,6 +11,7 @@ mod family;
 mod guard;
 mod inductive;
 mod natural;
+mod nested_public;
 mod order;
 mod power;
 mod product;
@@ -81,7 +82,9 @@ pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
         scalars,
         rank,
     };
-    if schema.ranked {
+    if let Some(family) = schema.family {
+        r.nested_public(family, rule);
+    } else if schema.ranked {
         r.ranked(rule);
     } else {
         r.structural(rule);

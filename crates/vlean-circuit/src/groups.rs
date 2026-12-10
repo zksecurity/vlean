@@ -363,6 +363,60 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// The selector group of each nested public family (design N1 section 3.5), in
+/// `vlean_cert::schema::NESTED_PUBLIC_FAMILIES` order. A group's members are the non-reference
+/// rules of its families, in catalog order, so a family adds a rule to its group by declaring it
+/// in `docs/nested-public/<family>.json`. A group whose families declare no rule is omitted: each
+/// group adds one AIR when its first rule arrives.
+pub const NESTED_PUBLIC_GROUPS: &[(&str, &str)] = &[
+    ("shift", "group-np-shift"),
+    ("apps", "group-np-replace"),
+    ("occur", "group-np-occur"),
+    ("tele", "group-np-tele"),
+    ("level", "group-np-level"),
+    ("header", "group-np-seal"),
+    ("view", "group-np-infer"),
+    ("infer", "group-np-infer"),
+    ("compare", "group-np-compare"),
+    ("walk", "group-np-walk"),
+    ("classes", "group-np-class"),
+    ("generator", "group-np-class"),
+    ("select", "group-np-select"),
+    ("apart", "group-np-apart"),
+    ("recursor", "group-np-recursor"),
+    ("iota", "group-np-recursor"),
+    ("tables", "group-np-recursor"),
+    ("seal", "group-np-seal"),
+];
+
+/// The groups of the production circuit: `GROUPS`, then the non-empty nested public groups in
+/// order of first appearance in `NESTED_PUBLIC_GROUPS`.
+pub fn production() -> Vec<(&'static str, Vec<&'static str>)> {
+    assert!(
+        NESTED_PUBLIC_GROUPS
+            .iter()
+            .map(|(family, _)| family)
+            .eq(vlean_cert::schema::NESTED_PUBLIC_FAMILIES),
+        "every nested public family needs a group"
+    );
+    let mut groups: Vec<(&'static str, Vec<&'static str>)> = GROUPS
+        .iter()
+        .map(|&(name, members)| (name, members.to_vec()))
+        .collect();
+    let start = groups.len();
+    for &(family, group) in NESTED_PUBLIC_GROUPS {
+        let members = vlean_cert::schema::nested_public_rules(family)
+            .filter(|schema| !schema.reference_only)
+            .map(|schema| schema.rule.as_str());
+        match groups[start..].iter_mut().find(|(name, _)| *name == group) {
+            Some((_, existing)) => existing.extend(members),
+            None => groups.push((group, members.collect())),
+        }
+    }
+    groups.retain(|(_, members)| !members.is_empty());
+    groups
+}
+
 /// Compile `groups` out of `specs`. Ungrouped specs keep their order and come first.
 pub fn tables(specs: Vec<Spec>, groups: &[(&str, &[&str])]) -> Vec<Table> {
     let table = groups;

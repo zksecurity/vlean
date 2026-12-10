@@ -83,7 +83,12 @@ impl Default for KernelCircuit {
 
 impl KernelCircuit {
     pub fn new() -> Self {
-        Self::with_groups(groups::GROUPS)
+        let groups = groups::production();
+        let groups: Vec<(&str, &[&str])> = groups
+            .iter()
+            .map(|(name, members)| (*name, members.as_slice()))
+            .collect();
+        Self::with_groups(&groups)
     }
 
     pub fn with_groups(groups: &[(&str, &[&str])]) -> Self {
