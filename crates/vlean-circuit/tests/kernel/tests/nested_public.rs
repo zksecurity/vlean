@@ -165,3 +165,85 @@ fn hand_built_traces_are_rejected_after_a_cell_mutation() {
         "spine-app with a wrong head",
     );
 }
+
+/// The contract is declared once: names and buses are unique, every name is the bus's own, the
+/// new buses follow the existing ones, and `vlean-refcheck` knows every bus at its width.
+#[test]
+fn the_bus_contract_is_declared_consistently() {
+    use vlean_circuit::rule::nested_public::contract::{Ty, DECLS};
+    let names: std::collections::BTreeSet<_> = DECLS.iter().map(|decl| decl.name).collect();
+    let buses: std::collections::BTreeSet<_> = DECLS.iter().map(|decl| decl.bus.index()).collect();
+    assert_eq!((names.len(), buses.len()), (DECLS.len(), DECLS.len()));
+    let restored = [106, 135, 136, 137, 138, 139];
+    let rows = Rows::new();
+    for decl in DECLS {
+        assert_eq!(format!("{:?}", decl.bus), decl.name);
+        let index = decl.bus.index();
+        assert!(index >= 194 || restored.contains(&index), "{}", decl.name);
+        assert!(
+            vlean_cert::schema::NESTED_PUBLIC_FAMILIES.contains(&decl.family),
+            "{}",
+            decl.name
+        );
+        let width: usize = decl
+            .fields
+            .iter()
+            .map(|(_, ty)| if *ty == Ty::D { 8 } else { 1 })
+            .sum();
+        vlean_refcheck::check_assuming(rows.certificate(), &[(decl.name, vec![0; width])])
+            .unwrap_or_else(|e| panic!("{}: {e}", decl.name));
+        assert!(vlean_refcheck::check_assuming(
+            rows.certificate(),
+            &[(decl.name, vec![0; width + 1])]
+        )
+        .is_err());
+    }
+}
+
+/// With every nested public group present, the key stays within the recursion verifier's 256
+/// child AIRs (238 today + 15 groups = 253).
+#[test]
+fn the_nested_public_groups_fit_the_air_cap() {
+    let groups: std::collections::BTreeSet<_> = vlean_circuit::groups::NESTED_PUBLIC_GROUPS
+        .iter()
+        .map(|(_, group)| *group)
+        .collect();
+    assert_eq!(groups.len(), 15);
+    let circuit = KernelCircuit::new();
+    let present = groups
+        .iter()
+        .filter(|group| circuit.tables().iter().any(|table| table.name() == **group))
+        .count();
+    // The two range tables and Poseidon2 are AIRs besides the tables.
+    let airs = circuit.tables().len() + 3;
+    assert!(airs + groups.len() - present <= 256, "{airs} AIRs");
+}
+
+/// A premise stated by hand with `Rows::assume` stands in for a fact that another family's rows
+/// will provide: the row is accepted with the assumption and refused without it.
+#[test]
+fn hand_stated_facts_stand_in_for_other_families() {
+    let m = Mutations::new();
+    let build = |assume: bool| {
+        let mut rows = Rows::new();
+        let ty = rows.sort_zero();
+        let (f, v) = (rows.fvar(0, ty), rows.fvar(1, ty));
+        let a = rows.bvar(0);
+        let (e, out) = (rows.app(f, a), rows.app(f, v));
+        rows.row("np-shift-inst1-skip", &[("e", f), ("v", v), ("d", 0)]);
+        let fields = [("e", e), ("v", v), ("d", 0), ("f", f), ("a", a)];
+        let images = [("f_prime", f), ("a_prime", v), ("out", out)];
+        rows.row("np-shift-inst1-app", &[&fields[..], &images].concat());
+        if assume {
+            rows.assume(Bus::NpInst1, &[a, v, 0, v]);
+        }
+        rows
+    };
+    build(true).accept(&m);
+    build(false).reject(
+        &m,
+        "missing structural premise NestedPublic(NpInst1",
+        Expect::Bus(Bus::NpInst1),
+        "an unstated premise",
+    );
+}

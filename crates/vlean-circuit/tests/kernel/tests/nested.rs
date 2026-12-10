@@ -127,7 +127,7 @@ impl Mutations {
         failing
     }
 
-    fn each_row(&self, traces: &Traces, mut f: impl FnMut(usize, &[F])) {
+    pub(super) fn each_row(&self, traces: &Traces, mut f: impl FnMut(usize, &[F])) {
         use p3_matrix::Matrix;
         for (air, trace) in traces.iter().enumerate() {
             let Some(trace) = trace else { continue };

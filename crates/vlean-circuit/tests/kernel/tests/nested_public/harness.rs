@@ -4,9 +4,12 @@
 //! checkers on the result. Until the recorder produces these rows, every control is built here.
 // The families use the builders as their rules arrive.
 #![allow(dead_code)]
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
+use p3_field::PrimeField32;
 use vlean_cert::{ArrayNode, AxiomSet, Expression, ExpressionArray, LevelArray, Store};
+use vlean_circuit::air::Bus;
+use vlean_circuit::rule::nested_public::contract::{Ty, DECLS};
 
 pub(super) use super::super::premise_controls::reject_exact;
 use super::*;
@@ -14,6 +17,8 @@ use super::*;
 /// A certificate under construction: stores plus rule rows, no boundary.
 pub(crate) struct Rows {
     cert: Certificate,
+    /// Facts stated by hand: bus and field values in contract order.
+    assumed: Vec<(Bus, Vec<u64>)>,
     empty_axioms: u64,
     levels: Interned,
     exprs: Interned,
@@ -99,6 +104,7 @@ impl Rows {
             .id;
         let s = &cert.stores;
         Self {
+            assumed: Vec::new(),
             levels: Interned::of(&s.levels, |l| format!("{:?}", l.node)),
             exprs: Interned::of(&s.expressions, |e| format!("{:?}", e.node)),
             expr_arrays: Interned::of(&s.expression_arrays, |a| format!("{:?}", a.node)),
@@ -430,30 +436,182 @@ impl Rows {
         self.cert.rules.remove(index)
     }
 
+    // Facts of rules that are not written yet.
+
+    /// State `bus(values…)` by hand: a fact that another family's rules will provide. Values are
+    /// the fields in contract order (`contract::DECLS`), digests as eight words. Both checkers
+    /// then require it to be looked up and never provided, and nothing else to be missing.
+    pub(crate) fn assume(&mut self, bus: Bus, values: &[u64]) {
+        let decl = DECLS
+            .iter()
+            .find(|decl| decl.bus == bus)
+            .unwrap_or_else(|| panic!("{bus:?} is not a nested public bus"));
+        let width: usize = decl
+            .fields
+            .iter()
+            .map(|(_, ty)| if *ty == Ty::D { 8 } else { 1 })
+            .sum();
+        assert_eq!(values.len(), width, "{} has {width} words", decl.name);
+        self.assumed.push((bus, values.to_vec()));
+    }
+
+    fn replay(&self) -> Result<vlean_refcheck::CheckedBatch, vlean_refcheck::Error> {
+        let assumed: Vec<_> = self
+            .assumed
+            .iter()
+            .map(|(bus, values)| {
+                let decl = DECLS.iter().find(|decl| decl.bus == *bus).unwrap();
+                (decl.name, values.clone())
+            })
+            .collect();
+        vlean_refcheck::check_assuming(&self.cert, &assumed)
+    }
+
+    /// The assumed facts as the `(bus, message)` pairs the traces carry. The prover repacks the
+    /// stores before building traces (`vlean_prove::kernel::normalize`): rows sorted by id, the
+    /// new id is the position times the provider count plus the provider tag (four expression
+    /// providers tagged by arity, one provider elsewhere). Store ids are mapped the same way.
+    fn assumed_messages(&self) -> BTreeSet<(u16, Vec<u32>)> {
+        fn packed<T>(
+            store: &Store<T>,
+            tag: impl Fn(&T) -> u64,
+            providers: u64,
+        ) -> HashMap<u64, u64> {
+            let mut rows: Vec<_> = store
+                .rows
+                .iter()
+                .map(|row| (row.id(store.providers).unwrap(), tag(&row.node)))
+                .collect();
+            rows.sort_unstable();
+            rows.into_iter()
+                .enumerate()
+                .map(|(i, (old, tag))| (old, i as u64 * providers + tag))
+                .collect()
+        }
+        let s = &self.cert.stores;
+        let arity = |e: &Expression| match e.node {
+            ExprNode::Bvar { .. } => 0,
+            ExprNode::Sort { .. } | ExprNode::Nat { .. } | ExprNode::Str { .. } => 1,
+            ExprNode::Let { .. } | ExprNode::Proj { .. } => 3,
+            _ => 2,
+        };
+        let maps = [
+            (Ty::E, packed(&s.expressions, arity, 4)),
+            (Ty::L, packed(&s.levels, |_| 0, 1)),
+            (Ty::EA, packed(&s.expression_arrays, |_| 0, 1)),
+            (Ty::LA, packed(&s.level_arrays, |_| 0, 1)),
+            (Ty::C, packed(&self.cert.slots, |_| 0, 1)),
+        ];
+        self.assumed
+            .iter()
+            .map(|(bus, values)| {
+                let decl = DECLS.iter().find(|decl| decl.bus == *bus).unwrap();
+                let types = decl
+                    .fields
+                    .iter()
+                    .flat_map(|(_, ty)| std::iter::repeat_n(*ty, if *ty == Ty::D { 8 } else { 1 }));
+                let words = types
+                    .zip(values)
+                    .map(|(ty, &v)| {
+                        let v = maps
+                            .iter()
+                            .find(|(kind, _)| *kind == ty)
+                            .map_or(v, |(_, map)| map[&v]);
+                        u32::try_from(v).unwrap()
+                    })
+                    .collect();
+                (bus.index(), words)
+            })
+            .collect()
+    }
+
     // Checks.
 
-    /// Replay in `vlean-refcheck`, then run the AIR debugger on the honest traces.
+    /// Replay in `vlean-refcheck`, then check the honest traces: with no assumed fact, the AIR
+    /// debugger passes; otherwise every equation holds and the unbalanced messages are exactly
+    /// the assumed facts.
     pub(crate) fn accept(&self, m: &Mutations) -> Traces {
-        vlean_refcheck::check(&self.cert).unwrap_or_else(|e| panic!("replay: {e}"));
-        m.honest(&self.cert)
+        self.replay().unwrap_or_else(|e| panic!("replay: {e}"));
+        if self.assumed.is_empty() {
+            return m.honest(&self.cert);
+        }
+        let traces = self.traces(m);
+        assert_eq!(m.failing_airs(&traces), BTreeSet::new(), "AIR equations");
+        assert_eq!(
+            unbalanced_messages(m, &traces),
+            self.assumed_messages(),
+            "unbalanced messages besides the assumed facts"
+        );
+        traces
     }
 
     /// Traces of the rows even when a lookup has no provider, for mutating cells by hand with
-    /// [`Rows::cell`] and checking with [`reject_traces`].
+    /// [`Rows::cell`] and checking with [`Rows::reject_traces`].
     pub(crate) fn traces(&self, m: &Mutations) -> Traces {
         m.traces(&self.cert)
     }
 
-    /// `vlean-refcheck` refuses the rows with an error containing `reason`, and the AIR
-    /// debugger refuses their traces exactly at `expected`: that bus is the only unbalanced one,
-    /// or that AIR (the group's name for a grouped rule) is the only one with a failing equation.
+    /// `vlean-refcheck` refuses the rows with an error containing `reason`, and the circuit
+    /// refuses their traces exactly at `expected`: that bus is the only one unbalanced besides
+    /// the assumed facts, or that AIR (the group's name for a grouped rule) is the only one with a
+    /// failing equation.
     pub(crate) fn reject(&self, m: &Mutations, reason: &str, expected: Expect, label: &str) {
-        let error = vlean_refcheck::check(&self.cert)
-            .expect_err(label)
-            .to_string();
+        let error = self.replay().expect_err(label).to_string();
         assert!(error.contains(reason), "{label}: {error}");
-        reject_traces(m, &self.traces(m), expected, label);
+        self.reject_traces(m, &self.traces(m), expected, label);
     }
+
+    /// The circuit refuses `traces` exactly at `expected` (see [`Rows::reject`]).
+    pub(crate) fn reject_traces(
+        &self,
+        m: &Mutations,
+        traces: &Traces,
+        expected: Expect,
+        label: &str,
+    ) {
+        if self.assumed.is_empty() {
+            return reject_traces(m, traces, expected, label);
+        }
+        let assumed = self.assumed_messages();
+        let extra: BTreeSet<u16> = unbalanced_messages(m, traces)
+            .into_iter()
+            .filter(|message| !assumed.contains(message))
+            .map(|(bus, _)| bus)
+            .collect();
+        let (airs, buses): (BTreeSet<String>, BTreeSet<u16>) = match expected {
+            Expect::Bus(bus) => (BTreeSet::new(), [bus.index()].into()),
+            Expect::Air(air) => ([air.to_string()].into(), BTreeSet::new()),
+        };
+        assert_eq!(m.failing_airs(traces), airs, "{label}: AIR equations");
+        assert_eq!(
+            extra, buses,
+            "{label}: unbalanced buses besides the assumed facts"
+        );
+    }
+}
+
+/// Every `(bus, message)` whose lookups and provides do not cancel.
+pub(crate) fn unbalanced_messages(m: &Mutations, traces: &Traces) -> BTreeSet<(u16, Vec<u32>)> {
+    let mut sums: HashMap<(u16, Vec<u32>), F> = HashMap::new();
+    m.each_row(traces, |air, values| {
+        for interaction in &m.vk.inner.per_air[air].symbolic_constraints.interactions {
+            let count = values[interaction.count];
+            if count != F::ZERO {
+                let message = interaction
+                    .message
+                    .iter()
+                    .map(|&i| values[i].as_canonical_u32())
+                    .collect();
+                *sums
+                    .entry((interaction.bus_index, message))
+                    .or_insert(F::ZERO) += count;
+            }
+        }
+    });
+    sums.into_iter()
+        .filter(|(_, count)| *count != F::ZERO)
+        .map(|(key, _)| key)
+        .collect()
 }
 
 /// The AIR debugger refuses `traces` exactly at `expected` (see [`Rows::reject`]).
