@@ -20,6 +20,14 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-inst1-pi",
     "np-shift-inst1-let",
     "np-shift-inst1-proj",
+    "np-shift-instl-skip",
+    "np-shift-instl-hit",
+    "np-shift-instl-high",
+    "np-shift-instl-app",
+    "np-shift-instl-lam",
+    "np-shift-instl-pi",
+    "np-shift-instl-let",
+    "np-shift-instl-proj",
 ];
 
 /// Add the rows deriving `NpInst1(e, v, d) = out` and return `out`. The rule is chosen by the
@@ -381,6 +389,293 @@ fn inst1_agrees_with_conleche() {
         let expected = cl::instantiate1(&e, v, d);
         let (e, v) = (store(&mut rows, &e), store(&mut rows, v));
         let out = inst1(&mut rows, e, v, d);
+        assert_eq!(out, store(&mut rows, &expected), "case {case}");
+    }
+    rows.accept(&m);
+}
+
+/// Add the rows deriving `Get([xs…], i) = xs[i]` (`get-last`, `get-prev`) and return `xs[i]`.
+fn get(rows: &mut Rows, xs: &[u64], i: usize) -> u64 {
+    let (a, p) = (rows.exprs(xs), rows.exprs(&xs[..xs.len() - 1]));
+    let fields = [("a", a), ("p", p), ("e", xs[i]), ("i", i as u64)];
+    if i + 1 == xs.len() {
+        rows.row("get-last", &fields);
+    } else {
+        get(rows, &xs[..xs.len() - 1], i);
+        let tail = [("tail", xs[xs.len() - 1])];
+        rows.row("get-prev", &[&fields[..], &tail].concat());
+    }
+    xs[i]
+}
+
+/// Add the congruence row `<prefix>-<kind>` for the compound term `e` with the fields `base`, the
+/// image of each child `x` under `under` more binders being `go(rows, x, under)`; return the
+/// image of `e`.
+fn congruence(
+    rows: &mut Rows,
+    prefix: &str,
+    base: &[(&str, u64)],
+    e: u64,
+    go: &mut dyn FnMut(&mut Rows, u64, u64) -> u64,
+) -> u64 {
+    let (kind, children, out) = match rows.expr(e).node.clone() {
+        ExprNode::App { function, argument } => {
+            let (f2, a2) = (go(rows, function, 0), go(rows, argument, 0));
+            let children = vec![
+                ("f", function),
+                ("a", argument),
+                ("f_prime", f2),
+                ("a_prime", a2),
+            ];
+            ("app", children, rows.app(f2, a2))
+        }
+        ExprNode::Lam { domain, body } | ExprNode::Pi { domain, body } => {
+            let lam = matches!(rows.expr(e).node, ExprNode::Lam { .. });
+            let (t2, b2) = (go(rows, domain, 0), go(rows, body, 1));
+            let children = vec![("t", domain), ("b", body), ("t_prime", t2), ("b_prime", b2)];
+            if lam {
+                ("lam", children, rows.lam(t2, b2))
+            } else {
+                ("pi", children, rows.pi(t2, b2))
+            }
+        }
+        ExprNode::Let { ty, value, body } => {
+            let t2 = go(rows, ty, 0);
+            let x2 = go(rows, value, 0);
+            let b2 = go(rows, body, 1);
+            let children = vec![
+                ("t", ty),
+                ("x", value),
+                ("b", body),
+                ("t_prime", t2),
+                ("x_prime", x2),
+                ("b_prime", b2),
+            ];
+            ("let", children, rows.let_(t2, x2, b2))
+        }
+        ExprNode::Proj {
+            structure,
+            index,
+            target,
+        } => {
+            let t2 = go(rows, target, 0);
+            let children = vec![("t", target), ("t_prime", t2)];
+            ("proj", children, rows.proj(structure, index, t2))
+        }
+        node => unreachable!("{node:?} is not compound"),
+    };
+    let fields = [base, &children, &[("out", out)]].concat();
+    rows.row(&format!("{prefix}-{kind}"), &fields);
+    out
+}
+
+/// Controls of the five congruence rules `<prefix>-{app,lam,pi,let,proj}` of a walk. For each
+/// kind, a term of that kind whose one changed child is `leaf(rows, under)` (under `under` more
+/// binders) is derived with `walk` and accepted; removing the `leaf_rule` row that changes the
+/// child leaves the congruence row's premise on `bus` unprovided.
+fn congruence_controls(
+    prefix: &str,
+    bus: Bus,
+    leaf_rule: &str,
+    leaf: impl Fn(&mut Rows, u64) -> u64,
+    walk: impl Fn(&mut Rows, u64) -> u64,
+) {
+    let m = Mutations::new();
+    for kind in ["app", "lam", "pi", "let", "proj"] {
+        let (mut rows, nat) = with_inductive();
+        let s = rows.sort_zero();
+        let e = match kind {
+            "app" => {
+                let x = leaf(&mut rows, 0);
+                rows.app(s, x)
+            }
+            "lam" => {
+                let x = leaf(&mut rows, 1);
+                rows.lam(s, x)
+            }
+            "pi" => {
+                let x = leaf(&mut rows, 1);
+                rows.pi(s, x)
+            }
+            "let" => {
+                let x = leaf(&mut rows, 1);
+                rows.let_(s, s, x)
+            }
+            _ => {
+                let x = leaf(&mut rows, 0);
+                rows.proj(nat, 0, x)
+            }
+        };
+        let out = walk(&mut rows, e);
+        assert_ne!(out, e, "{prefix}-{kind}: the control changes its child");
+        rows.nth(&format!("{prefix}-{kind}"), 0);
+        rows.accept(&m);
+        rows.remove(leaf_rule, 0);
+        let missing = format!("missing structural premise NestedPublic({bus:?}");
+        rows.reject(&m, &missing, Expect::Bus(bus), &format!("{prefix}-{kind}"));
+    }
+}
+
+/// Add the rows deriving `NpInstL(e, [vs…], d) = out` and return `out`; the `NpTake` facts
+/// (family `tele`) are stated by hand. The rule is chosen by the shape of `e`, preferring `skip`.
+fn instl(rows: &mut Rows, e: u64, vs: &[u64], d: u64) -> u64 {
+    let a = rows.exprs(vs);
+    let base = [("e", e), ("vs", a), ("d", d)];
+    if rows.expr(e).lbr <= d {
+        rows.row("np-shift-instl-skip", &base);
+        return e;
+    }
+    match rows.expr(e).node.clone() {
+        ExprNode::Bvar { index: j } if ((j - d) as usize) < vs.len() => {
+            let k = (j - d) as usize;
+            let x = get(rows, vs, k);
+            let p = rows.exprs(&vs[..k]);
+            rows.assume(Bus::NpTake, &[a, k as u64, p]);
+            let out = instl(rows, x, &vs[..k], d);
+            let fields = [("j", j), ("x", x), ("p", p), ("out", out)];
+            rows.row("np-shift-instl-hit", &[&base[..], &fields].concat());
+            out
+        }
+        ExprNode::Bvar { index: j } => {
+            let out = rows.bvar(j - vs.len() as u64);
+            let fields = [("j", j), ("out", out)];
+            rows.row("np-shift-instl-high", &[&base[..], &fields].concat());
+            out
+        }
+        _ => congruence(rows, "np-shift-instl", &base, e, &mut |rows, x, under| {
+            instl(rows, x, vs, d + under)
+        }),
+    }
+}
+
+#[test]
+fn instl_skip() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let (e, v) = (rows.bvar(0), rows.fvar(0, ty));
+    assert_eq!(instl(&mut rows, e, &[v], 1), e);
+    rows.accept(&m);
+    // Rejected: `bvar 1` at `d = 1` is replaced, not kept.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let (e, v) = (rows.bvar(1), rows.fvar(0, ty));
+    let vs = rows.exprs(&[v]);
+    rows.row("np-shift-instl-skip", &[("e", e), ("vs", vs), ("d", 1)]);
+    rows.reject(
+        &m,
+        "at or above d",
+        Expect::Bus(Bus::Range12),
+        "skip at bvar d",
+    );
+}
+
+#[test]
+fn instl_hit() {
+    let m = Mutations::new();
+    // Accepted: `bvar 1` at `[fvar 0, bvar 0]` is `instantiateList (bvar 0) [fvar 0] 0 = fvar 0`.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let (e, x, v) = (rows.bvar(1), rows.bvar(0), rows.fvar(0, ty));
+    assert_eq!(instl(&mut rows, e, &[v, x], 0), v);
+    rows.accept(&m);
+    // Rejected: the entry is not instantiated at the earlier entries.
+    let (a, p) = (rows.exprs(&[v, x]), rows.exprs(&[v]));
+    let fields = [("e", e), ("vs", a), ("d", 0), ("j", 1), ("x", x), ("p", p)];
+    rows.row("np-shift-instl-hit", &[&fields[..], &[("out", x)]].concat());
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpInstL",
+        Expect::Bus(Bus::NpInstL),
+        "hit keeps the entry",
+    );
+    // Rejected: the entry is instantiated at a list that is not `vs.take (j - d)`.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let (e, x, v) = (rows.bvar(1), rows.bvar(0), rows.fvar(0, ty));
+    get(&mut rows, &[v, x], 1);
+    let (a, nil) = (rows.exprs(&[v, x]), rows.exprs(&[]));
+    assert_eq!(instl(&mut rows, x, &[], 0), x);
+    let fields = [
+        ("e", e),
+        ("vs", a),
+        ("d", 0),
+        ("j", 1),
+        ("x", x),
+        ("p", nil),
+    ];
+    rows.row("np-shift-instl-hit", &[&fields[..], &[("out", x)]].concat());
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpTake",
+        Expect::Bus(Bus::NpTake),
+        "hit at a wrong prefix",
+    );
+}
+
+#[test]
+fn instl_high() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let (e, v) = (rows.bvar(3), rows.fvar(0, ty));
+    let out = instl(&mut rows, e, &[v], 1);
+    assert_eq!(out, rows.bvar(2));
+    rows.accept(&m);
+    // Rejected: `bvar 2` at `d = 1` is in the range of a two-entry list.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let (e, out, v) = (rows.bvar(2), rows.bvar(0), rows.fvar(0, ty));
+    let vs = rows.exprs(&[v, v]);
+    let fields = [("e", e), ("vs", vs), ("d", 1), ("j", 2), ("out", out)];
+    rows.row("np-shift-instl-high", &fields);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Bus(Bus::Range12),
+        "high in range",
+    );
+}
+
+/// The changed leaf of the `NpInstL` congruence controls: `bvar under` at `[fvar 0]`, `d = 0`.
+fn instl_walk(rows: &mut Rows, e: u64) -> u64 {
+    let ty = rows.sort_zero();
+    let v = rows.fvar(0, ty);
+    instl(rows, e, &[v], 0)
+}
+
+#[test]
+fn instl_congruence() {
+    congruence_controls(
+        "np-shift-instl",
+        Bus::NpInstL,
+        "np-shift-instl-hit",
+        |rows, under| rows.bvar(under),
+        instl_walk,
+    );
+}
+
+/// A small, possibly open, replacement list from the seed.
+fn values(seed: &mut u64) -> Vec<Cl> {
+    let count = (*seed >> 20) % 4;
+    (0..count).map(|_| term(seed, 1)).collect()
+}
+
+/// On 48 small terms and lists, the circuit derives `NpInstL(e, vs, d) = out` exactly for
+/// con-leche's `instantiateList e vs d`, and both checkers accept the derivations.
+#[test]
+fn instl_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut seed = 11;
+    for case in 0..48 {
+        let e = term(&mut seed, 3);
+        let vs = values(&mut seed);
+        let d = (case % 3) as u64;
+        let expected = cl::instantiate_list(&e, &vs, d);
+        let e = store(&mut rows, &e);
+        let vs: Vec<_> = vs.iter().map(|v| store(&mut rows, v)).collect();
+        let out = instl(&mut rows, e, &vs, d);
         assert_eq!(out, store(&mut rows, &expected), "case {case}");
     }
     rows.accept(&m);

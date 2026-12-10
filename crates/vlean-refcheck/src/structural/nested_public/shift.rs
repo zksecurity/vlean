@@ -1,9 +1,9 @@
 //! Replay of the `shift` rules of the nested public certificate (`docs/nested-public/shift.md`).
 
-use vlean_cert::{ExprNode, RuleInstance};
+use vlean_cert::{ExprNode, Id, RuleInstance};
 
 use super::NpFact;
-use crate::structural::Structural;
+use crate::structural::{Fact, Structural};
 use crate::{natural, number, require, Error, Result, Stores};
 
 /// The fact a `shift` row concludes.
@@ -18,6 +18,10 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         | "np-shift-inst1-pi"
         | "np-shift-inst1-let"
         | "np-shift-inst1-proj" => NpFact::NpInst1(n("e"), n("v"), n("d"), n("out")),
+        "np-shift-instl-skip" => NpFact::NpInstL(n("e"), n("vs"), n("d"), n("e")),
+        rule if rule.starts_with("np-shift-instl-") => {
+            NpFact::NpInstL(n("e"), n("vs"), n("d"), n("out"))
+        }
         _ => return None,
     })
 }
@@ -25,6 +29,9 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
 /// Check an unranked `shift` row: the case of `Expr.instantiate1` (con-leche
 /// `Kernel/ExprOps.lean:28–40`) that the rule names.
 pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    if let Some(case) = row.rule.strip_prefix("np-shift-instl-") {
+        return instl(s, row, stores, case);
+    }
     let n = |name| number(&row.fields, name);
     let expr = |name| stores.expressions.get(n(name)).map(|e| &e.node);
     let (v, d) = (n("v"), n("d"));
@@ -127,5 +134,161 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             inst1(t, t2, d)
         }
         _ => Err(Error(format!("unsupported shift rule {}", row.rule))),
+    }
+}
+
+/// The fields of a row, the store record of an expression field, and a shape check.
+struct Row<'r, 's> {
+    row: &'r RuleInstance,
+    stores: &'r Stores<'s>,
+}
+
+impl Row<'_, '_> {
+    fn n(&self, name: &str) -> u64 {
+        number(&self.row.fields, name)
+    }
+
+    fn expr(&self, name: &str) -> Result<&ExprNode> {
+        self.stores.expressions.get(self.n(name)).map(|e| &e.node)
+    }
+
+    fn shape(&self, ok: bool) -> Result<()> {
+        require(ok, &format!("{} shape mismatch", self.row.rule))
+    }
+
+    /// The case that returns its input: `lbr(e) <= depth`.
+    fn skip(&self, depth: &str) -> Result<()> {
+        require(
+            self.stores.expressions.get(self.n("e"))?.lbr <= self.n(depth),
+            &format!(
+                "{} has a loose bound variable at or above {depth}",
+                self.row.rule
+            ),
+        )
+    }
+
+    /// The congruence case `case` (`app`, `lam`, `pi`, `let`, `proj`) of a walk: `e` and `out`
+    /// have that shape, every child `x` has the image `x'`, and `fact(x, under, x')` holds for the
+    /// child under `under` more binders.
+    fn congruence(
+        &self,
+        s: &Structural,
+        case: &str,
+        fact: impl Fn(Id, u64, Id) -> Result<NpFact>,
+    ) -> Result<()> {
+        let n = |name| self.n(name);
+        let (node, image, children): (ExprNode, ExprNode, &[(&str, &str, u64)]) = match case {
+            "app" => (
+                ExprNode::App {
+                    function: n("f"),
+                    argument: n("a"),
+                },
+                ExprNode::App {
+                    function: n("f_prime"),
+                    argument: n("a_prime"),
+                },
+                &[("f", "f_prime", 0), ("a", "a_prime", 0)],
+            ),
+            "lam" => (
+                ExprNode::Lam {
+                    domain: n("t"),
+                    body: n("b"),
+                },
+                ExprNode::Lam {
+                    domain: n("t_prime"),
+                    body: n("b_prime"),
+                },
+                &[("t", "t_prime", 0), ("b", "b_prime", 1)],
+            ),
+            "pi" => (
+                ExprNode::Pi {
+                    domain: n("t"),
+                    body: n("b"),
+                },
+                ExprNode::Pi {
+                    domain: n("t_prime"),
+                    body: n("b_prime"),
+                },
+                &[("t", "t_prime", 0), ("b", "b_prime", 1)],
+            ),
+            "let" => (
+                ExprNode::Let {
+                    ty: n("t"),
+                    value: n("x"),
+                    body: n("b"),
+                },
+                ExprNode::Let {
+                    ty: n("t_prime"),
+                    value: n("x_prime"),
+                    body: n("b_prime"),
+                },
+                &[
+                    ("t", "t_prime", 0),
+                    ("x", "x_prime", 0),
+                    ("b", "b_prime", 1),
+                ],
+            ),
+            "proj" => {
+                let ExprNode::Proj {
+                    structure, index, ..
+                } = *self.expr("e")?
+                else {
+                    return self.shape(false);
+                };
+                (
+                    ExprNode::Proj {
+                        structure,
+                        index,
+                        target: n("t"),
+                    },
+                    ExprNode::Proj {
+                        structure,
+                        index,
+                        target: n("t_prime"),
+                    },
+                    &[("t", "t_prime", 0)],
+                )
+            }
+            _ => return Err(Error(format!("unsupported shift rule {}", self.row.rule))),
+        };
+        self.shape(*self.expr("e")? == node && *self.expr("out")? == image)?;
+        for &(x, y, under) in children {
+            s.np(fact(n(x), under, n(y))?)?;
+        }
+        Ok(())
+    }
+
+    /// The `bvar j` cases of `instantiateList` and `instantiateLift` with `d <= j`: the length of
+    /// `vs`, after checking `e = bvar j`.
+    fn list_var(&self) -> Result<u64> {
+        let (j, d) = (self.n("j"), self.n("d"));
+        self.shape(*self.expr("e")? == ExprNode::Bvar { index: j } && d <= j)?;
+        Ok(self.stores.expression_arrays.get(self.n("vs"))?.len)
+    }
+
+    /// `… else .bvar (j - vs.length)`, for `j - d >= vs.length`.
+    fn list_high(&self) -> Result<()> {
+        let (len, j, d) = (self.list_var()?, self.n("j"), self.n("d"));
+        self.shape(len <= j - d && *self.expr("out")? == ExprNode::Bvar { index: j - len })
+    }
+}
+
+/// Check a row of `Expr.instantiateList` (con-leche `Kernel/ExprOps.lean:552–571`).
+fn instl(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> Result<()> {
+    let r = Row { row, stores };
+    let (vs, d) = (r.n("vs"), r.n("d"));
+    match case {
+        "skip" => r.skip("d"),
+        "hit" => {
+            let (len, j, x, p) = (r.list_var()?, r.n("j"), r.n("x"), r.n("p"));
+            r.shape(j - d < len)?;
+            s.premise(Fact::Get(vs, j - d, x))?;
+            s.np(NpFact::NpTake(vs, j - d, p))?;
+            s.np(NpFact::NpInstL(x, p, d, r.n("out")))
+        }
+        "high" => r.list_high(),
+        _ => r.congruence(s, case, |x, under, y| {
+            Ok(NpFact::NpInstL(x, vs, natural(d + under)?, y))
+        }),
     }
 }

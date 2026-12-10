@@ -1,8 +1,8 @@
 //! The `shift` rules of the nested public certificate (`docs/nested-public/shift.md`): con-leche's
 //! bound-variable operations, one rule per case of the function (N2 §1.1).
 
-use super::contract::np_inst1;
-use crate::air::c;
+use super::contract::{np_inst1, np_inst_l, np_take, Fact};
+use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
 
@@ -14,6 +14,22 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-shift-inst1-pi" => inst1_binder(r, PI),
         "np-shift-inst1-let" => inst1_let(r),
         "np-shift-inst1-proj" => inst1_proj(r),
+        // `Kernel/ExprOps.lean` `instantiateList`, `| .bvar j => if j < d then .bvar j` and every
+        // other case on a term without a loose `bvar` at or above `d`.
+        "np-shift-instl-skip" => skip(r, "d", |r, e, out| np_inst_l(e, r.n("vs"), r.n("d"), out)),
+        // `instantiateList`, `… else if h : j - d < vs.length then instantiateList vs[j - d]
+        // (vs.take (j - d)) d`.
+        "np-shift-instl-hit" => instl_hit(r),
+        // `instantiateList`, `… else .bvar (j - vs.length)`.
+        "np-shift-instl-high" => list_high(r, np_inst_l),
+        // `instantiateList`, `| .app f a`, `| .lam ty body`, `| .forallE ty body`,
+        // `| .letE ty val body` and `| .proj s i e`: the same walk on every child, `d + 1` under
+        // a binder.
+        "np-shift-instl-app" => congruence(r, APP, at_depth(r, "vs", "d", np_inst_l)),
+        "np-shift-instl-lam" => congruence(r, LAM, at_depth(r, "vs", "d", np_inst_l)),
+        "np-shift-instl-pi" => congruence(r, PI, at_depth(r, "vs", "d", np_inst_l)),
+        "np-shift-instl-let" => congruence(r, LET, at_depth(r, "vs", "d", np_inst_l)),
+        "np-shift-instl-proj" => congruence(r, PROJ, at_depth(r, "vs", "d", np_inst_l)),
         _ => unreachable!("{rule} has no shift implementation"),
     }
 }
@@ -94,4 +110,90 @@ fn inst1_proj(r: &mut Rule<'_>) {
     r.ex(out.clone(), PROJ, &[s, i, t2.clone()]);
     r.need_fact(np_inst1(t, v.clone(), d.clone(), t2));
     r.give_fact(np_inst1(e, v, d, out));
+}
+
+/// The case of a walk that returns its input: no `bvar` at or above the depth field `depth` occurs
+/// in `e` (`lbr(e) <= depth`).
+fn skip<const N: usize>(r: &mut Rule<'_>, depth: &str, fact: impl Fn(&Rule<'_>, E, E) -> Fact<N>) {
+    let (e, depth) = (r.n("e"), r.n(depth));
+    let node = expression(&mut r.s, &r.g, e.clone());
+    r.le(node.lbr, depth);
+    let fact = fact(r, e.clone(), e);
+    r.give_fact(fact);
+}
+
+/// A walk's fact `bus(x, a, depth + under, y)` at a child `x` under `under` more binders, for the
+/// row's fields `a` and `depth`.
+fn at_depth<const N: usize>(
+    r: &Rule<'_>,
+    a: &str,
+    depth: &str,
+    bus: fn(E, E, E, E) -> Fact<N>,
+) -> impl Fn(E, u32, E) -> Fact<N> {
+    let (a, depth) = (r.n(a), r.n(depth));
+    move |x, under, y| {
+        let depth = if under == 0 {
+            depth.clone()
+        } else {
+            depth.clone() + c(under)
+        };
+        bus(x, a.clone(), depth, y)
+    }
+}
+
+/// The congruence case of a walk at a term of kind `kind` (`app`, `lam`, `pi`, `let`, `proj`):
+/// `out` is `e` with every child `x` replaced by its image `x'`, where `fact(x, under, x')` is the
+/// walk at a child under `under` more binders; the row concludes `fact(e, 0, out)`.
+fn congruence<const N: usize>(r: &mut Rule<'_>, kind: u32, fact: impl Fn(E, u32, E) -> Fact<N>) {
+    let children: &[(&str, &str, u32)] = match kind {
+        APP => &[("f", "f_prime", 0), ("a", "a_prime", 0)],
+        LAM | PI => &[("t", "t_prime", 0), ("b", "b_prime", 1)],
+        LET => &[
+            ("t", "t_prime", 0),
+            ("x", "x_prime", 0),
+            ("b", "b_prime", 1),
+        ],
+        _ => &[("t", "t_prime", 0)],
+    };
+    let (e, out) = (r.n("e"), r.n("out"));
+    let xs: Vec<_> = children.iter().map(|(x, _, _)| r.n(x)).collect();
+    let ys: Vec<_> = children.iter().map(|(_, y, _)| r.n(y)).collect();
+    if kind == PROJ {
+        let [s, i, target] = r.ex(e.clone(), PROJ, &[]).fields;
+        r.eq(target, xs[0].clone());
+        r.ex(out.clone(), PROJ, &[s, i, ys[0].clone()]);
+    } else {
+        r.ex(e.clone(), kind, &xs);
+        r.ex(out.clone(), kind, &ys);
+    }
+    for ((x, y), (_, _, under)) in xs.into_iter().zip(ys).zip(children) {
+        r.need_fact(fact(x, *under, y));
+    }
+    r.give_fact(fact(e, 0, out));
+}
+
+/// `instantiateList` at `bvar j` with `d <= j` and `j - d < vs.length`: the result is
+/// `instantiateList vs[j - d] (vs.take (j - d)) d`.
+fn instl_hit(r: &mut Rule<'_>) {
+    let [e, vs, d, j, x, p, out] = ["e", "vs", "d", "j", "x", "p", "out"].map(|key| r.n(key));
+    r.ex(e.clone(), BVAR, std::slice::from_ref(&j));
+    let [_, _, _, len, _, _] = r.ea(vs.clone());
+    r.le(d.clone(), j.clone());
+    r.lt(j.clone() - d.clone(), len);
+    r.need(Bus::Get, [vs.clone(), j.clone() - d.clone(), x.clone()]);
+    r.need_fact(np_take(vs.clone(), j - d.clone(), p.clone()));
+    r.need_fact(np_inst_l(x, p, d.clone(), out.clone()));
+    r.give_fact(np_inst_l(e, vs, d, out));
+}
+
+/// `instantiateList` or `instantiateLift` at `bvar j` with `d <= j` and `vs.length <= j - d`:
+/// the result is `.bvar (j - vs.length)`.
+fn list_high(r: &mut Rule<'_>, bus: fn(E, E, E, E) -> Fact<4>) {
+    let [e, vs, d, j, out] = ["e", "vs", "d", "j", "out"].map(|key| r.n(key));
+    r.ex(e.clone(), BVAR, std::slice::from_ref(&j));
+    let [_, _, _, len, _, _] = r.ea(vs.clone());
+    r.le(d.clone(), j.clone());
+    r.le(len.clone(), j.clone() - d.clone());
+    r.ex(out.clone(), BVAR, &[j - len]);
+    r.give_fact(bus(e, vs, d, out));
 }

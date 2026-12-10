@@ -14,3 +14,11 @@ that the two agree.
 | `np-shift-inst1-pi` | E: `b, b_prime, e, out, t, t_prime, v`; N: `d` | `NpInst1(e,v,d)=out` | — |
 | `np-shift-inst1-let` | E: `b, b_prime, e, out, t, t_prime, v, x, x_prime`; N: `d` | `NpInst1(e,v,d)=out` | — |
 | `np-shift-inst1-proj` | E: `e, out, t, t_prime, v`; N: `d` | `NpInst1(e,v,d)=out` | — |
+| `np-shift-instl-skip` | E: `e`; EA: `vs`; N: `d` | `NpInstL(e,vs,d)=e` | — |
+| `np-shift-instl-hit` | E: `e, out, x`; EA: `p, vs`; N: `d, j` | `NpInstL(e,vs,d)=out` | — |
+| `np-shift-instl-high` | E: `e, out`; EA: `vs`; N: `d, j` | `NpInstL(e,vs,d)=out` | — |
+| `np-shift-instl-app` | E: `a, a_prime, e, f, f_prime, out`; EA: `vs`; N: `d` | `NpInstL(e,vs,d)=out` | — |
+| `np-shift-instl-lam` | E: `b, b_prime, e, out, t, t_prime`; EA: `vs`; N: `d` | `NpInstL(e,vs,d)=out` | — |
+| `np-shift-instl-pi` | E: `b, b_prime, e, out, t, t_prime`; EA: `vs`; N: `d` | `NpInstL(e,vs,d)=out` | — |
+| `np-shift-instl-let` | E: `b, b_prime, e, out, t, t_prime, x, x_prime`; EA: `vs`; N: `d` | `NpInstL(e,vs,d)=out` | — |
+| `np-shift-instl-proj` | E: `e, out, t, t_prime`; EA: `vs`; N: `d` | `NpInstL(e,vs,d)=out` | — |

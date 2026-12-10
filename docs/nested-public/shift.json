@@ -114,6 +114,125 @@
       "ranked": false,
       "conclusion": "NpInst1(e,v,d)=out",
       "premises": []
+    },
+    {
+      "rule": "np-shift-instl-skip",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInstL(e,vs,d)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instl-hit",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural",
+        "j": "natural",
+        "x": "expression",
+        "p": "expression_array",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInstL(e,vs,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instl-high",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural",
+        "j": "natural",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInstL(e,vs,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instl-app",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural",
+        "f": "expression",
+        "a": "expression",
+        "f_prime": "expression",
+        "a_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInstL(e,vs,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instl-lam",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural",
+        "t": "expression",
+        "b": "expression",
+        "t_prime": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInstL(e,vs,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instl-pi",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural",
+        "t": "expression",
+        "b": "expression",
+        "t_prime": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInstL(e,vs,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instl-let",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural",
+        "t": "expression",
+        "x": "expression",
+        "b": "expression",
+        "t_prime": "expression",
+        "x_prime": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInstL(e,vs,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instl-proj",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural",
+        "t": "expression",
+        "t_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInstL(e,vs,d)=out",
+      "premises": []
     }
   ]
 }
