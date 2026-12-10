@@ -613,7 +613,32 @@
       "premises": []
     },
     {
-      "rule": "np-iota-rule",
+      "rule": "np-iota-rule-levels",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "r": "natural",
+        "i": "natural",
+        "ctor": "slot",
+        "nf": "natural",
+        "rhs": "expression",
+        "gen": "expression",
+        "fd": "expression_array",
+        "idx": "expression_array",
+        "us": "level_array",
+        "params": "expression_array",
+        "fd2": "expression_array",
+        "arity": "natural",
+        "ctype": "expression",
+        "cnp": "natural",
+        "cnf": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpIota(block,first,r,i)",
+      "premises": []
+    },
+    {
+      "rule": "np-iota-rule-ann",
       "fields": {
         "block": "expression_array",
         "first": "natural",
@@ -632,7 +657,6 @@
         "ctype": "expression",
         "cnp": "natural",
         "cnf": "natural",
-        "ann": "natural",
         "slot": "slot",
         "n_idx": "natural",
         "tgt": "natural",

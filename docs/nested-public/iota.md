@@ -26,7 +26,8 @@ that the two agree.
 | `np-iota-ann-binary` | E: `a, c, f1, hd, s, x`; EA: `block`; N: `first, h, h2` | `NpAnnEq(block,first,h,s,c)` | — |
 | `np-iota-annl-nil` | EA: `as, block, bs`; N: `first, j` | `NpAnnL(block,first,as,bs,j)` | — |
 | `np-iota-annl-cons` | E: `a, b`; EA: `as, block, bs`; N: `first, h, j` | `NpAnnL(block,first,as,bs,j)` | — |
-| `np-iota-rule` | E: `ct, ctype, gen, gty, pp, rhs, rr, ty`; EA: `block, fd, fd2, idx, params, pd, rd`; L: `h_sort`; LA: `lv, us`; C: `ctor, slot`; N: `ann, arity, cls, cnf, cnp, first, h_is_prop, h_k, h_large, h_n_aux, h_n_cls, h_n_minors, h_n_p, h_n_recs, h_n_rules_tot, h_n_slots, h_n_tbls, h_nu, h_q, h_rec_prefix, h_recursive, i, n_idx, n_rules, nf, r, tgt` | `NpIota(block,first,r,i)` | — |
+| `np-iota-rule-levels` | E: `ctype, gen, rhs`; EA: `block, fd, fd2, idx, params`; LA: `us`; C: `ctor`; N: `arity, cnf, cnp, first, i, nf, r` | `NpIota(block,first,r,i)` | — |
+| `np-iota-rule-ann` | E: `ct, ctype, gen, gty, pp, rhs, rr, ty`; EA: `block, fd, fd2, idx, params, pd, rd`; L: `h_sort`; LA: `lv, us`; C: `ctor, slot`; N: `arity, cls, cnf, cnp, first, h_is_prop, h_k, h_large, h_n_aux, h_n_cls, h_n_minors, h_n_p, h_n_recs, h_n_rules_tot, h_n_slots, h_n_tbls, h_nu, h_q, h_rec_prefix, h_recursive, i, n_idx, n_rules, nf, r, tgt` | `NpIota(block,first,r,i)` | — |
 | `np-iota-iotaall-nil` | EA: `block`; N: `first` | `NpIotaAll(block,first,0,0)` | — |
 | `np-iota-iotaall-step` | EA: `block`; N: `first, i, r` | `NpIotaAll(block,first,r,i+1)` | — |
 | `np-iota-iotaall-next` | E: `gty, ty`; EA: `block`; C: `slot`; N: `cls, first, i, n_idx, n_rules, r, tgt` | `NpIotaAll(block,first,r+1,0)` | — |

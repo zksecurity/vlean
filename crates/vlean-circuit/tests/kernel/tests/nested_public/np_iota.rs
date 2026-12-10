@@ -37,7 +37,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-iota-ann-binary",
     "np-iota-annl-nil",
     "np-iota-annl-cons",
-    "np-iota-rule",
+    "np-iota-rule-levels",
+    "np-iota-rule-ann",
     "np-iota-iotaall-nil",
     "np-iota-iotaall-step",
     "np-iota-iotaall-next",
@@ -547,7 +548,7 @@ fn parts_at_plain(s: &mut Scenario, i: u64, skip: &[Bus]) -> [u64; 4] {
 }
 
 /// The scenario's frame, minors and both readings of its two rules, the `NpLvlEqL` chains and
-/// the `np-iota-rule` rows (`ann = 0`).
+/// the `np-iota-rule-levels` rows.
 fn scenario_rows(s: &mut Scenario, skip: &[Bus]) {
     s.b.assume(Bus::NpFire, &[0, 0, 0, 0]);
     let f = frame_rows(&mut s.b, &s.rec.clone()).unwrap();
@@ -586,32 +587,8 @@ fn scenario_rows(s: &mut Scenario, skip: &[Bus]) {
             ("fd2", ctor[0]),
         ]);
         fields.extend(s.assume_fctor(i));
-        fields.push(("ann", 0));
-        fields.extend(unread_fields(s));
-        s.b.row("np-iota-rule", &fields);
+        s.b.row("np-iota-rule-levels", &fields);
     }
-}
-
-/// The fields of an `ann = 0` rule row that only the annotation branch reads: any stored ids
-/// (the scenario's record and header, empty arrays).
-fn unread_fields(s: &mut Scenario) -> Vec<(&'static str, u64)> {
-    let rec = s.rec.clone();
-    let mut fields = named(&REC, &rec.values(&mut s.b));
-    fields.extend(s.b.hdr_fields());
-    let (nil, lnil, e) = (
-        s.b.rows.exprs(&[]),
-        s.b.rows.levels(&[]),
-        s.b.rows.sort_zero(),
-    );
-    fields.extend([
-        ("rd", nil),
-        ("rr", e),
-        ("lv", lnil),
-        ("ct", e),
-        ("pd", nil),
-        ("pp", e),
-    ]);
-    fields
 }
 
 /// The `listRel lvlEq` rows of two lists of one length, entries related by `NpLvlEq` stated by
@@ -1305,7 +1282,7 @@ fn annl() {
 #[test]
 fn rule() {
     let m = Mutations::new();
-    // Accepted: `ann = 0` on the scenario, `ann = 1` on a plain rule whose field domains are
+    // Accepted: `rule-levels` on the scenario, `rule-ann` on a plain rule whose field domains are
     // related by annotations.
     let mut s = Scenario::new();
     scenario_rows(&mut s, &[]);
@@ -1334,7 +1311,7 @@ fn rule() {
     );
 }
 
-/// An `np-iota-rule` row with `ann = 1`: rule 0 of recursor 0 with its parts, the plain firing,
+/// An `np-iota-rule-ann` row: rule 0 of recursor 0 with its parts, the plain firing,
 /// the stream type's and the constructor's parameter domains (none here) and the field domains
 /// related by `NpAnnL`, all stated by hand.
 fn ann_rule(s: &mut Scenario, plain: bool) {
@@ -1376,7 +1353,6 @@ fn ann_rule(s: &mut Scenario, plain: bool) {
         ("ctype", ctype),
         ("cnp", 0),
         ("cnf", 0),
-        ("ann", 1),
     ]);
     fields.extend(named(&REC, &rec.values(b)));
     fields.extend(b.hdr_fields());
@@ -1388,7 +1364,7 @@ fn ann_rule(s: &mut Scenario, plain: bool) {
         ("pd", nil),
         ("pp", ctype),
     ]);
-    b.row("np-iota-rule", &fields);
+    b.row("np-iota-rule-ann", &fields);
 }
 
 #[test]

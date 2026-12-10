@@ -58,7 +58,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             NpFact::NpAnnEq(b, f, n("h"), n("s"), n("c"))
         }
         "np-iota-annl-nil" | "np-iota-annl-cons" => NpFact::NpAnnL(b, f, n("as"), n("bs"), n("j")),
-        "np-iota-rule" => NpFact::NpIota(b, f, n("r"), n("i")),
+        "np-iota-rule-levels" | "np-iota-rule-ann" => NpFact::NpIota(b, f, n("r"), n("i")),
         "np-iota-iotaall-nil" => NpFact::NpIotaAll(b, f, 0, 0),
         "np-iota-iotaall-step" => NpFact::NpIotaAll(b, f, n("r"), n("i").checked_add(1)?),
         "np-iota-iotaall-next" => NpFact::NpIotaAll(b, f, n("r").checked_add(1)?, 0),
@@ -397,7 +397,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                 &format!("{rule} height does not decrease"),
             )
         }
-        "np-iota-rule" => {
+        "np-iota-rule-levels" | "np-iota-rule-ann" => {
             let (r, i) = (n("r"), n("i"));
             let (fd, idx, us, params, fd2) = (n("fd"), n("idx"), n("us"), n("params"), n("fd2"));
             np(w.rule_e(r, i))?;
@@ -412,23 +412,20 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                 n("cnf"),
             ))?;
             np(NpFact::NpPartsAt(b, f, r, i, fd2, idx, us, params))?;
-            match n("ann") {
-                0 => np(NpFact::NpLvlEqL(b, f, fd, fd2, 0)),
-                1 => {
-                    np(w.rec_e(r))?;
-                    np(w.hdr())?;
-                    np(NpFact::NpFire(b, f, r, 0, 0, 0))?;
-                    let (rd, lv, ct, pd) = (n("rd"), n("lv"), n("ct"), n("pd"));
-                    np(NpFact::NpStrip(n("ty"), n("cnp"), rd, n("rr")))?;
-                    fact(Fact::LevelParams(lv, n("h_large")))?;
-                    shape(stores.level_arrays.get(lv)?.len == n("arity"))?;
-                    np(NpFact::NpLInst(n("ctype"), lv, ct))?;
-                    np(NpFact::NpStrip(ct, n("cnp"), pd, n("pp")))?;
-                    np(NpFact::NpAnnL(b, f, rd, pd, 0))?;
-                    np(NpFact::NpAnnL(b, f, fd, fd2, 0))
-                }
-                _ => Err(Error(format!("{rule} ann is not a bit"))),
+            if rule == "np-iota-rule-levels" {
+                return np(NpFact::NpLvlEqL(b, f, fd, fd2, 0));
             }
+            np(w.rec_e(r))?;
+            np(w.hdr())?;
+            np(NpFact::NpFire(b, f, r, 0, 0, 0))?;
+            let (rd, lv, ct, pd) = (n("rd"), n("lv"), n("ct"), n("pd"));
+            np(NpFact::NpStrip(n("ty"), n("cnp"), rd, n("rr")))?;
+            fact(Fact::LevelParams(lv, n("h_large")))?;
+            shape(stores.level_arrays.get(lv)?.len == n("arity"))?;
+            np(NpFact::NpLInst(n("ctype"), lv, ct))?;
+            np(NpFact::NpStrip(ct, n("cnp"), pd, n("pp")))?;
+            np(NpFact::NpAnnL(b, f, rd, pd, 0))?;
+            np(NpFact::NpAnnL(b, f, fd, fd2, 0))
         }
         "np-iota-iotaall-nil" => Ok(()),
         "np-iota-iotaall-step" => {

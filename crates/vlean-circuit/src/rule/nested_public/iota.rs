@@ -30,7 +30,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-iota-ann-unary" => ann_wrapped(r, false),
         "np-iota-ann-binary" => ann_wrapped(r, true),
         "np-iota-annl-cons" => annl_cons(r),
-        "np-iota-rule" => iota_rule(r),
+        "np-iota-rule-levels" => rule_levels(r),
+        "np-iota-rule-ann" => rule_ann(r),
         "np-iota-iotaall-nil" => iotaall_nil(r),
         "np-iota-iotaall-step" => iotaall_step(r),
         "np-iota-iotaall-next" => iotaall_next(r),
@@ -487,12 +488,10 @@ fn annl_cons(r: &mut Rule<'_>) {
 }
 
 /// `RulePartsAt annotations F rc.cvR rc.mI rc.rP i {rl with fire := recFire sh rc}`
-/// (`NestedPublicReadings.lean:72–79`) with `IotaRelationAt` (`:64–69`): the two readings,
-/// `find rl.ctor = some (.ctorInfo cvj np nf parent)` (`NpFCtor`), equal indices, levels and
-/// parameters (ids), and `listRel lvlEq` of the field domains (`ann = 0`) or, at a plain
-/// firing, `ParamsAnnotationAt` (`:58–62`) and `AnnotationListAt` of the field domains
-/// (`ann = 1`).
-fn iota_rule(r: &mut Rule<'_>) {
+/// (`NestedPublicReadings.lean:72–79`): the two readings, `find rl.ctor = some (.ctorInfo cvj
+/// np nf parent)` (`NpFCtor`), and `IotaRelationAt` (`:64–69`)'s equal indices, levels and
+/// parameters (ids). Returns the two readings' field domains.
+fn rule_parts(r: &mut Rule<'_>) -> (Key, [E; 7]) {
     let key = key(r);
     let [rr, i] = ["r", "i"].map(|name| r.n(name));
     let [ctor, _, _, _] = rule_e(r, &key, rr.clone(), i.clone());
@@ -526,83 +525,36 @@ fn iota_rule(r: &mut Rule<'_>) {
         us,
         params,
     ));
-    let ann = bit(r, "ann");
-    let ann = r.s.and(r.g.clone(), ann);
-    let lvl = r.s.and(r.g.clone(), c(1) - ann.clone());
-    // `listRel Expr.lvlEq minor.fieldDoms ctor.fieldDoms = true`.
-    r.need_fact_when(np_lvl_eq_l(&key, fd.clone(), fd2.clone(), c(0)), lvl);
-    // `rl.fire = .plain ∧ ParamsAnnotationAt … ∧ AnnotationListAt …`.
-    let [slot, n_idx, tgt, n_rules, ty, cls, gty] =
-        ["slot", "n_idx", "tgt", "n_rules", "ty", "cls", "gty"].map(|name| r.n(name));
-    r.need_fact_when(
-        np_rec_e(
-            &key,
-            rr.clone(),
-            slot,
-            n_idx,
-            tgt,
-            n_rules,
-            ty.clone(),
-            cls,
-            gty,
-        ),
-        ann.clone(),
-    );
-    let [q, nu, n_p, large, k, n_recs, n_aux, n_slots, n_cls, n_minors, n_rules_tot, n_tbls, rec_prefix, sort, is_prop, recursive] =
-        [
-            "q",
-            "nu",
-            "n_p",
-            "large",
-            "k",
-            "n_recs",
-            "n_aux",
-            "n_slots",
-            "n_cls",
-            "n_minors",
-            "n_rules_tot",
-            "n_tbls",
-            "rec_prefix",
-            "sort",
-            "is_prop",
-            "recursive",
-        ]
-        .map(|name| r.n(&format!("h_{name}")));
-    r.need_fact_when(
-        np_hdr(
-            &key,
-            q,
-            nu,
-            n_p,
-            large.clone(),
-            k,
-            n_recs,
-            n_aux,
-            n_slots,
-            n_cls,
-            n_minors,
-            n_rules_tot,
-            n_tbls,
-            rec_prefix,
-            sort,
-            is_prop,
-            recursive,
-        ),
-        ann.clone(),
-    );
-    r.need_fact_when(np_fire(&key, rr.clone(), c(0), c(0), c(0)), ann.clone());
+    (key, [rr, i, fd, fd2, arity, ctype, cnp])
+}
+
+/// `IotaRelationAt`'s first disjunct: `listRel Expr.lvlEq minor.fieldDoms ctor.fieldDoms = true`.
+fn rule_levels(r: &mut Rule<'_>) {
+    let (key, [rr, i, fd, fd2, ..]) = rule_parts(r);
+    r.need_fact(np_lvl_eq_l(&key, fd, fd2, c(0)));
+    r.give_fact(np_iota(&key, rr, i));
+}
+
+/// `IotaRelationAt`'s second disjunct: `rl.fire = .plain ∧ ParamsAnnotationAt annotations cvj
+/// cnP cv rl ∧ AnnotationListAt annotations minor.fieldDoms ctor.fieldDoms`, with
+/// `ParamsAnnotationAt` (`NestedPublicReadings.lean:58–62`): `cv.type.stripPis cnP = some (rd, _)`,
+/// `(cvj.type.instantiateLevelParams cvj.levelParams (rl.ctorLevels …)).stripPis cnP =
+/// some (pd, _)` at the plain `ctorLevels` (`[param L, …]` of the arity) and
+/// `AnnotationListAt rd pd`.
+fn rule_ann(r: &mut Rule<'_>) {
+    let (key, [rr, i, fd, fd2, arity, ctype, cnp]) = rule_parts(r);
+    let e = rec_e(r, &key, rr.clone());
+    let h = hdr(r, &key);
+    r.need_fact(np_fire(&key, rr.clone(), c(0), c(0), c(0)));
     let [rd, rest, lv, ct, pd, pp] = ["rd", "rr", "lv", "ct", "pd", "pp"].map(|name| r.n(name));
-    // `cv.type.stripPis cnP = some (rd, r)`.
-    r.need_fact_when(np_strip(ty, cnp.clone(), rd.clone(), rest), ann.clone());
-    // `(cvj.type.instantiateLevelParams cvj.levelParams (rl.ctorLevels cvj.levelParams))
-    // .stripPis cnP = some (pd, p)`, with plain `ctorLevels` `[param L, …]` of the arity.
-    r.s.lookup(Bus::LevelParams, [lv.clone(), large], ann.clone());
+    r.need_fact(np_strip(e.ty, cnp.clone(), rd.clone(), rest));
+    r.need(Bus::LevelParams, [lv.clone(), h.large]);
     let [_, _, _, count, _] = r.la(lv.clone());
-    r.s.eq(ann.clone(), count, arity);
-    r.need_fact_when(np_linst(ctype, lv, ct.clone()), ann.clone());
-    r.need_fact_when(np_strip(ct, cnp, pd.clone(), pp), ann.clone());
-    r.need_fact_when(np_ann_l(&key, rd, pd, c(0)), ann.clone());
-    r.need_fact_when(np_ann_l(&key, fd, fd2, c(0)), ann);
+    r.eq(count, arity);
+    r.need_fact(np_linst(ctype, lv, ct.clone()));
+    r.need_fact(np_strip(ct, cnp, pd.clone(), pp));
+    r.need_fact(np_ann_l(&key, rd, pd, c(0)));
+    r.need_fact(np_ann_l(&key, fd, fd2, c(0)));
     r.give_fact(np_iota(&key, rr, i));
 }
 
