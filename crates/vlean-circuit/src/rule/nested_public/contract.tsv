@@ -1,4 +1,4 @@
-# The nested public bus contract (N2 v2.1): family, bus, index (fixed: a removed bus leaves its
+# The nested public bus contract (N2 v2.2): family, bus, index (fixed: a removed bus leaves its
 # index unused, a new bus takes the next one after the largest),
 # fields in order (K = block:EA, first:N), meaning. scripts/nested-public-contract.py
 # generates the Bus variants, the circuit builders and the replay facts from this table.
@@ -54,6 +54,7 @@ level	ClNever	242	l:L bit:N	`isNeverZero` (= store `positive`) — K36
 level	ClNeq	243	l:L r:L	structural level / level-list disequality — decision 1
 level	NpLvNeqA	244	us:LA vs:LA	structural level / level-list disequality — decision 1
 level	NpLvlEq	245	a:E b:E	`Expr.lvlEq a b = true` — K25 `IotaRead.lean:102`
+level	ClByCases	438	f:N p:N l:L r:L diff:N res:N	`byCases f p l r diff = res` (`res` coded as in `ClLeq`; Tier 2), `CL:Kernel/Level.lean:128–135` (v2.2)
 header	NpHdr	246	K q:N nu:N nP:N large:N k:N nRecs:N nAux:N nSlots:N nCls:N nMinors:N nRulesTot:N nTbls:N recPrefix:N sort:L isProp:N recursive:N	scalar header
 header	NpHdrA	247	K params:EA holes:EA tHoles:EA phs:EA chs:EA idLv:LA shLv:LA recLv:LA elim:L names:EA recs:EA memberApps:EA	arrays
 header	NpGenHdr	248	K pre:EA pvars:EA	`w.gen.pre`; `pvars` = params ++ `[fvar(nP+s, sort zero)]` for `s < nSlots` (provided only by `np-header-hdr`)
@@ -180,6 +181,7 @@ classes	NpMemScan	366	K t:N c:N hits:N	classes `< c` with `member = t+1` number 
 classes	NpClassesStep	367	K c:N	C21–C23 below `c` / C20–C24
 classes	NpClasses	368	K	C21–C23 below `c` / C20–C24
 classes	NpMemScanAll	430	K t:N	`NpMemScan(K, t', nCls, 1)` for every member `t' < t`
+classes	NpMotPos	439	K s:N mp:EA	`mp` = `(List.range s).filter (slots[·]? is .motive)` as bvar codes, `ClassRead.lean:136–137` (v2.2)
 generator	NpMinorScan	369	K c:N ctor:C s:N hits:N at:N	slots `< s` matching `(c, C)`
 generator	NpMinorSlot	370	K c:N ctor:C s:N	`classMinorSlot = ok (s, ihs_s)`
 generator	NpIhScan	371	K s:N i:N l:N hits:N t:N	IHs `< l` of slot `s` with field `i`
