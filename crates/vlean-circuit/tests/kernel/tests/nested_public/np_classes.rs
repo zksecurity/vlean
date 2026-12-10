@@ -4,6 +4,8 @@
 
 use vlean_circuit::air::Bus;
 use vlean_conleche::classes as cl;
+use vlean_conleche::expr::{self as ce, Expr as Cl};
+use vlean_conleche::level::Level as ClLevel;
 
 use super::harness::{air_of, Rows};
 use super::*;
@@ -13,6 +15,13 @@ pub(super) const COVERED: &[&str] = &[
     "np-classes-findn-miss-end",
     "np-classes-findn-hit",
     "np-classes-findn-step",
+    "np-classes-crih-nil",
+    "np-classes-crih-hit",
+    "np-classes-crih-skip-head",
+    "np-classes-crih-skip-motive",
+    "np-classes-crih-skip-noargs",
+    "np-classes-crih-skip-lasthead",
+    "np-classes-crih-skip-below",
 ];
 
 /// A pseudo-random number below `n` (a linear congruential generator).
@@ -171,4 +180,555 @@ fn findn_agrees_with_conleche() {
         assert_eq!(findn(&mut rows, &ns, v, 0), expected, "case {case}");
     }
     rows.accept(&m);
+}
+
+// The block context: certificate slots, the key and the header.
+
+/// A row set over a certificate with the slots of `Nat` (its former, constructors and recursor),
+/// and those slots.
+pub(super) fn with_nat() -> (Rows, [u64; 4]) {
+    let cert = emit(INDUCTIVES, &["Nat"]);
+    let slots = ["Nat", "Nat.zero", "Nat.succ", "Nat.rec"]
+        .map(|name| nested::slot_named(&cert, name) as u64);
+    (Rows::from_certificate(cert), slots)
+}
+
+/// Store a con-leche level.
+pub(super) fn level(rows: &mut Rows, l: &ClLevel) -> u64 {
+    match l {
+        ClLevel::Zero => rows.zero(),
+        ClLevel::Succ(l) => {
+            let l = level(rows, l);
+            rows.succ(l)
+        }
+        ClLevel::Max(a, b) => {
+            let (a, b) = (level(rows, a), level(rows, b));
+            rows.max(a, b)
+        }
+        ClLevel::IMax(a, b) => {
+            let (a, b) = (level(rows, a), level(rows, b));
+            rows.imax(a, b)
+        }
+        ClLevel::Param(i) => rows.param(*i),
+    }
+}
+
+/// Store a con-leche level list.
+pub(super) fn levels(rows: &mut Rows, us: &[ClLevel]) -> u64 {
+    let ids: Vec<u64> = us.iter().map(|u| level(rows, u)).collect();
+    rows.levels(&ids)
+}
+
+/// Store a con-leche term; constant names are slot ids.
+pub(super) fn store(rows: &mut Rows, e: &Cl) -> u64 {
+    match e {
+        Cl::BVar(i) => rows.bvar(*i),
+        Cl::FVar(i, ty) => {
+            let ty = store(rows, ty);
+            rows.fvar(*i, ty)
+        }
+        Cl::Sort(l) => {
+            let l = level(rows, l);
+            rows.sort(l)
+        }
+        Cl::Const(name, us) => {
+            let us = levels(rows, us);
+            rows.cnst(*name, us)
+        }
+        Cl::App(f, a) => {
+            let (f, a) = (store(rows, f), store(rows, a));
+            rows.app(f, a)
+        }
+        Cl::Lam(t, b) => {
+            let (t, b) = (store(rows, t), store(rows, b));
+            rows.lam(t, b)
+        }
+        Cl::ForallE(t, b) => {
+            let (t, b) = (store(rows, t), store(rows, b));
+            rows.pi(t, b)
+        }
+        Cl::LetE(t, x, b) => {
+            let (t, x, b) = (store(rows, t), store(rows, x), store(rows, b));
+            rows.let_(t, x, b)
+        }
+        Cl::Proj(s, i, t) => {
+            let t = store(rows, t);
+            rows.proj(*s, *i, t)
+        }
+        Cl::Lit(_) => unreachable!("no literal is generated"),
+    }
+}
+
+/// Store a list of con-leche terms as an array; return the array and its entries.
+pub(super) fn store_all(rows: &mut Rows, es: &[Cl]) -> (u64, Vec<u64>) {
+    let ids: Vec<u64> = es.iter().map(|e| store(rows, e)).collect();
+    (rows.exprs(&ids), ids)
+}
+
+/// Add the `spine-app`/`spine-head` rows deriving `Spine(e)`; return the head and arguments.
+pub(super) fn spine(rows: &mut Rows, e: u64) -> (u64, Vec<u64>) {
+    match rows.expr(e).node.clone() {
+        ExprNode::App { function, argument } => {
+            let (h, mut args) = spine(rows, function);
+            let before = rows.exprs(&args);
+            args.push(argument);
+            let after = rows.exprs(&args);
+            let fields = [
+                ("e", e),
+                ("f", function),
+                ("a", argument),
+                ("h", h),
+                ("as", before),
+                ("as_prime", after),
+            ];
+            rows.row("spine-app", &fields);
+            (h, args)
+        }
+        _ => {
+            let nil = rows.exprs(&[]);
+            rows.row("spine-head", &[("e", e), ("as", nil)]);
+            (e, Vec::new())
+        }
+    }
+}
+
+/// Assume `NpPiAll(e) = (ds, res)` (family `tele`); return the result.
+pub(super) fn pi_all(rows: &mut Rows, e: &Cl) -> (Vec<(&'static str, u64)>, Cl) {
+    let (ds, res) = ce::pi_binders(e);
+    let id = store(rows, e);
+    let (pds, _) = store_all(rows, &ds);
+    let res_id = store(rows, &res);
+    rows.assume(Bus::NpPiAll, &[id, ds.len() as u64, pds, res_id]);
+    (
+        vec![("pn", ds.len() as u64), ("pds", pds), ("res", res_id)],
+        res,
+    )
+}
+
+/// The header fields in `NpHdr` order.
+pub(super) const HDR: [&str; 16] = [
+    "hdr_q",
+    "hdr_nu",
+    "hdr_n_p",
+    "hdr_large",
+    "hdr_k",
+    "hdr_n_recs",
+    "hdr_n_aux",
+    "hdr_n_slots",
+    "hdr_n_cls",
+    "hdr_n_minors",
+    "hdr_n_rules_tot",
+    "hdr_n_tbls",
+    "hdr_rec_prefix",
+    "hdr_sort",
+    "hdr_is_prop",
+    "hdr_recursive",
+];
+
+/// A block: its key `(block, first)` and its scalar header, stated by hand (family `header`).
+#[derive(Clone)]
+pub(super) struct Blk {
+    pub block: u64,
+    pub first: u64,
+    pub hdr: [u64; 16],
+}
+
+impl Blk {
+    /// The block of the member slots `members` at `first = 1`, with `nP = n_p`; the other header
+    /// values are set by the caller where a rule reads them.
+    pub(super) fn new(rows: &mut Rows, members: &[u64], n_p: u64) -> Self {
+        let lnil = rows.levels(&[]);
+        let consts: Vec<u64> = members.iter().map(|&m| rows.cnst(m, lnil)).collect();
+        let block = rows.exprs(&consts);
+        let sort = rows.param(0);
+        let mut hdr = [0; 16];
+        hdr[2] = n_p;
+        hdr[4] = members.len() as u64;
+        hdr[13] = sort;
+        Self {
+            block,
+            first: 1,
+            hdr,
+        }
+    }
+
+    pub(super) fn n_p(&self) -> u64 {
+        self.hdr[2]
+    }
+
+    pub(super) fn key(&self) -> Vec<(&'static str, u64)> {
+        vec![("block", self.block), ("first", self.first)]
+    }
+
+    /// The key and the header fields of a row, and the header fact.
+    pub(super) fn with_hdr(&self, rows: &mut Rows) -> Vec<(&'static str, u64)> {
+        let mut fact = vec![self.block, self.first];
+        fact.extend(self.hdr);
+        rows.assume(Bus::NpHdr, &fact);
+        let mut fields = self.key();
+        fields.extend(HDR.iter().copied().zip(self.hdr));
+        fields
+    }
+
+    /// State a header fact `bus(K, values…)` by hand.
+    pub(super) fn assume(&self, rows: &mut Rows, bus: Bus, values: &[u64]) {
+        let fact = [&[self.block, self.first][..], values].concat();
+        rows.assume(bus, &fact);
+    }
+}
+
+// classReadMinor's IHs.
+
+/// A minor premise's opened binders `fvs` at depth `d`, read at the motive positions `mp` for
+/// slot `s`.
+pub(super) struct Minor<'a> {
+    pub blk: &'a Blk,
+    pub mp: Vec<u64>,
+    pub d: u64,
+    pub fvs: Vec<Cl>,
+    pub s: u64,
+}
+
+impl Minor<'_> {
+    /// The case of the IH filterMap at binder `q`, and its `low` bit for `skip-motive`.
+    fn case(&self, q: usize) -> (&'static str, u64) {
+        let ty = ce::fvar_type_d(&self.fvs[q]);
+        let res = ce::pi_result(&ty).clone();
+        let Cl::FVar(p, _) = ce::get_app_fn(&res) else {
+            return ("np-classes-crih-skip-head", 0);
+        };
+        if *p < self.blk.n_p() {
+            return ("np-classes-crih-skip-motive", 1);
+        }
+        if cl::class_of_motive_var(self.blk.n_p(), &self.mp, *p).is_none() {
+            return ("np-classes-crih-skip-motive", 0);
+        }
+        let Some(a) = ce::get_app_args(&res).last().cloned() else {
+            return ("np-classes-crih-skip-noargs", 0);
+        };
+        match ce::get_app_fn(&a) {
+            Cl::FVar(f, _) if *f >= self.d => ("np-classes-crih-hit", 0),
+            Cl::FVar(..) => ("np-classes-crih-skip-below", 0),
+            _ => ("np-classes-crih-skip-lasthead", 0),
+        }
+    }
+
+    /// Add the row of `rule` at binder `q` with `l` IHs before it, and the rows and facts it
+    /// reads except the rest of the binders; return the IH `(field, class)` of a hit.
+    fn row(&self, rows: &mut Rows, q: usize, l: u64, rule: &str, low: u64) -> Option<(u64, u64)> {
+        let blk = self.blk;
+        let coded = coded(rows, &self.mp);
+        let mp = rows.exprs(&coded);
+        let (fvs, fv_ids) = store_all(rows, &self.fvs);
+        get(rows, &fv_ids, q);
+        let ty = ce::fvar_type_d(&self.fvs[q]);
+        let ty_id = store(rows, &ty);
+        let mut fields = if rule == "np-classes-crih-skip-head" {
+            blk.key()
+        } else {
+            blk.with_hdr(rows)
+        };
+        let base = [
+            ("mp", mp),
+            ("d", self.d),
+            ("fvs", fvs),
+            ("q", q as u64),
+            ("s", self.s),
+            ("l", l),
+            ("fv", fv_ids[q]),
+            ("ty", ty_id),
+        ];
+        fields.extend(base);
+        let (piall, res) = pi_all(rows, &ty);
+        fields.extend(piall);
+        let res_id = store(rows, &res);
+        let (h, args) = spine(rows, res_id);
+        let args_id = rows.exprs(&args);
+        fields.extend([("h", h), ("args", args_id)]);
+        let mut ih = None;
+        if rule != "np-classes-crih-skip-head" {
+            let p = match ce::get_app_fn(&res) {
+                Cl::FVar(p, _) => *p,
+                _ => 0,
+            };
+            let rel = p.saturating_sub(blk.n_p());
+            if rule == "np-classes-crih-skip-motive" {
+                fields.push(("low", low));
+                if low == 0 {
+                    findn(rows, &self.mp, rel, 0);
+                }
+            } else {
+                let t = findn(rows, &self.mp, rel, 0);
+                fields.push(("t", t));
+                if let Some(&a) = args.last() {
+                    if rule != "np-classes-crih-skip-noargs" {
+                        let (h2, args2) = spine(rows, a);
+                        let args2 = rows.exprs(&args2);
+                        fields.extend([("h2", h2), ("args2", args2)]);
+                        if let ExprNode::Fvar { level: f, .. } = rows.expr(h2).node {
+                            ih = Some((f.wrapping_sub(self.d), t));
+                        }
+                    }
+                }
+            }
+        }
+        rows.row(rule, &fields);
+        ih.filter(|_| rule == "np-classes-crih-hit")
+    }
+
+    /// Add the rows deriving `NpCRIh(K, mp, d, fvs, q, s, l)`, the nil row with the slot fields
+    /// `slot` (`motive ind lvls ds cls ctor`); return the IHs read, each stated by hand as
+    /// `NpIh(K, s, l', field, class)`.
+    pub(super) fn crih(
+        &self,
+        rows: &mut Rows,
+        q: usize,
+        l: u64,
+        slot: &[(&'static str, u64)],
+    ) -> Vec<(u64, u64)> {
+        let mut ihs = Vec::new();
+        for q in q..self.fvs.len() {
+            let (rule, low) = self.case(q);
+            let at = l + ihs.len() as u64;
+            if let Some((field, t)) = self.row(rows, q, at, rule, low) {
+                self.blk.assume(rows, Bus::NpIh, &[self.s, at, field, t]);
+                ihs.push((field, t));
+            }
+        }
+        self.nil(rows, l + ihs.len() as u64, slot);
+        ihs
+    }
+
+    /// Add the `nil` row: `l` IHs were read from the binders.
+    pub(super) fn nil(&self, rows: &mut Rows, l: u64, slot: &[(&'static str, u64)]) {
+        let coded = coded(rows, &self.mp);
+        let mp = rows.exprs(&coded);
+        let (fvs, _) = store_all(rows, &self.fvs);
+        let mut fields = self.blk.key();
+        fields.extend([
+            ("mp", mp),
+            ("d", self.d),
+            ("fvs", fvs),
+            ("q", self.fvs.len() as u64),
+            ("s", self.s),
+            ("l", l),
+        ]);
+        fields.extend(slot.iter().copied());
+        rows.row("np-classes-crih-nil", &fields);
+    }
+}
+
+/// The slot fields of a minor slot of class `cls` and constructor `ctor` (`ind`, `lvls`, `ds`
+/// unused: the member slot `unused` and empty arrays).
+pub(super) fn minor_slot(
+    rows: &mut Rows,
+    unused: u64,
+    cls: u64,
+    ctor: u64,
+) -> Vec<(&'static str, u64)> {
+    let (lnil, enil) = (rows.levels(&[]), rows.exprs(&[]));
+    vec![
+        ("motive", 0),
+        ("ind", unused),
+        ("lvls", lnil),
+        ("ds", enil),
+        ("cls", cls),
+        ("ctor", ctor),
+    ]
+}
+
+/// State the slot entry `NpSlot(K, s, …slot, n_ihs)` by hand.
+pub(super) fn assume_slot(
+    rows: &mut Rows,
+    blk: &Blk,
+    s: u64,
+    slot: &[(&'static str, u64)],
+    n_ihs: u64,
+) {
+    let mut values = vec![s];
+    values.extend(slot.iter().map(|(_, v)| *v));
+    values.push(n_ihs);
+    blk.assume(rows, Bus::NpSlot, &values);
+}
+
+/// The binders of a minor premise at depth 3 over `nP = 1` and one motive (`fvar 1`, position
+/// 0), one per case of the IH filterMap: a constant head, a parameter head, a non-motive head,
+/// the bare motive, the motive at a constant, at a variable below the minor, and a recursive
+/// field `∀ x : Nat, motive (f x)` at `f = fvar 3`.
+fn every_case(nat: u64) -> Vec<Cl> {
+    let n = ce::cnst(nat, vec![]);
+    let motive = ce::fvar(1, ce::pi(n.clone(), ce::sort(ClLevel::Param(0))));
+    let field = ce::fvar(3, n.clone());
+    let tys = [
+        n.clone(),
+        ce::app(ce::fvar(0, ce::sort0()), n.clone()),
+        ce::app(ce::fvar(2, ce::sort0()), n.clone()),
+        motive.clone(),
+        ce::app(motive.clone(), n.clone()),
+        ce::app(motive.clone(), ce::fvar(0, ce::sort0())),
+        ce::pi(n.clone(), ce::app(motive, ce::app(field, ce::bvar(0)))),
+    ];
+    tys.into_iter()
+        .enumerate()
+        .map(|(q, ty)| ce::fvar(3 + q as u64, ty))
+        .collect()
+}
+
+/// The honest derivation over [`every_case`]: one row per rule.
+fn crih_every_case() -> (Rows, Blk, [u64; 4]) {
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 1);
+    let minor = Minor {
+        blk: &blk,
+        mp: vec![0],
+        d: 3,
+        fvs: every_case(slots[0]),
+        s: 1,
+    };
+    let slot = minor_slot(&mut rows, slots[0], 0, slots[2]);
+    let ihs = minor.crih(&mut rows, 0, 0, &slot);
+    assert_eq!(ihs, [(0, 0)]);
+    assume_slot(&mut rows, &blk, 1, &slot, 1);
+    (rows, blk, slots)
+}
+
+const MISSING: &str = "missing structural premise NestedPublic(";
+
+/// The accepted control of every IH rule, and a row of `rule` at binder `q` of
+/// [`every_case`] where another case applies.
+fn crih_control(rule: &str, q: usize, low: u64, reason: &str, expected: Expect) {
+    let m = Mutations::new();
+    let (rows, _, _) = crih_every_case();
+    assert!(rows.certificate().rules.iter().any(|row| row.rule == rule));
+    rows.accept(&m);
+    let (mut rows, blk, slots) = crih_every_case();
+    let minor = Minor {
+        blk: &blk,
+        mp: vec![0],
+        d: 3,
+        fvs: every_case(slots[0]),
+        s: 1,
+    };
+    let ih = minor.row(&mut rows, q, if q == 6 { 1 } else { 0 }, rule, low);
+    if let Some((field, t)) = ih {
+        blk.assume(&mut rows, Bus::NpIh, &[1, 0, field, t]);
+    }
+    let expected = match expected {
+        Expect::Air(_) => Expect::Air(air_of(&m, rule)),
+        bus => bus,
+    };
+    rows.reject(&m, reason, expected, rule);
+}
+
+#[test]
+fn crih_nil() {
+    let m = Mutations::new();
+    let (rows, _, _) = crih_every_case();
+    rows.accept(&m);
+    // Rejected: the list ends before the last binder.
+    let (mut rows, blk, slots) = crih_every_case();
+    let (fvs, _) = store_all(&mut rows, &every_case(slots[0]));
+    let coded = coded(&mut rows, &[0]);
+    let mp = rows.exprs(&coded);
+    let mut fields = blk.key();
+    fields.extend([
+        ("mp", mp),
+        ("d", 3),
+        ("fvs", fvs),
+        ("q", 6),
+        ("s", 1),
+        ("l", 1),
+    ]);
+    fields.extend(minor_slot(&mut rows, slots[0], 0, slots[2]));
+    rows.row("np-classes-crih-nil", &fields);
+    let air = air_of(&m, "np-classes-crih-nil");
+    rows.reject(
+        &m,
+        "before the last binder",
+        Expect::Air(air),
+        "nil before the end",
+    );
+}
+
+#[test]
+fn crih_hit() {
+    // Rejected: the field at binder 6 read as an IH at another class than the motive's.
+    let m = Mutations::new();
+    let (rows, _, _) = crih_every_case();
+    rows.accept(&m);
+    let (mut rows, blk, slots) = crih_every_case();
+    let minor = Minor {
+        blk: &blk,
+        mp: vec![0],
+        d: 3,
+        fvs: every_case(slots[0])[6..].to_vec(),
+        s: 2,
+    };
+    assert_eq!(
+        minor.row(&mut rows, 0, 0, "np-classes-crih-hit", 0),
+        Some((0, 0))
+    );
+    let slot = minor_slot(&mut rows, slots[0], 0, slots[2]);
+    minor.nil(&mut rows, 1, &slot);
+    assume_slot(&mut rows, &blk, 2, &slot, 1);
+    blk.assume(&mut rows, Bus::NpIh, &[2, 0, 0, 1]);
+    rows.reject(
+        &m,
+        &format!("{MISSING}NpIh"),
+        Expect::Bus(Bus::NpIh),
+        "hit at class 1",
+    );
+}
+
+#[test]
+fn crih_skip_head() {
+    // Rejected: the bare motive (binder 3) skipped as if its head were not a free variable.
+    let reason = "the head is a free variable";
+    crih_control("np-classes-crih-skip-head", 3, 0, reason, Expect::Air(""));
+}
+
+#[test]
+fn crih_skip_motive() {
+    // Rejected: the bare motive (binder 3) skipped as if `findIdx?` missed it.
+    let reason = &format!("{MISSING}NpFindN");
+    crih_control(
+        "np-classes-crih-skip-motive",
+        3,
+        0,
+        reason,
+        Expect::Bus(Bus::NpFindN),
+    );
+}
+
+#[test]
+fn crih_skip_noargs() {
+    // Rejected: the motive at a constant (binder 4) skipped as if it had no argument.
+    let reason = "does not match the rule";
+    crih_control("np-classes-crih-skip-noargs", 4, 0, reason, Expect::Air(""));
+}
+
+#[test]
+fn crih_skip_lasthead() {
+    // Rejected: the motive at a variable (binder 5) skipped as if that were no variable.
+    let reason = "the last argument's head is a free variable";
+    crih_control(
+        "np-classes-crih-skip-lasthead",
+        5,
+        0,
+        reason,
+        Expect::Air(""),
+    );
+}
+
+#[test]
+fn crih_skip_below() {
+    // Rejected: the recursive field (binder 6) skipped as if its variable were below `d`.
+    let reason = "at or above d";
+    crih_control(
+        "np-classes-crih-skip-below",
+        6,
+        0,
+        reason,
+        Expect::Bus(Bus::Range12),
+    );
 }

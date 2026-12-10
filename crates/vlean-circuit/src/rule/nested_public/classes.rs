@@ -12,6 +12,13 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-classes-findn-miss-end" => findn_miss_end(r),
         "np-classes-findn-hit" => findn_hit(r),
         "np-classes-findn-step" => findn_step(r),
+        "np-classes-crih-nil"
+        | "np-classes-crih-hit"
+        | "np-classes-crih-skip-head"
+        | "np-classes-crih-skip-motive"
+        | "np-classes-crih-skip-noargs"
+        | "np-classes-crih-skip-lasthead"
+        | "np-classes-crih-skip-below" => crih(r, rule),
         _ => unreachable!("{rule} has no classes implementation"),
     }
 }
@@ -57,4 +64,196 @@ fn findn_step(r: &mut Rule<'_>) {
         idx.clone(),
     ));
     r.give_fact(np_find_n(xs, v, j, idx));
+}
+
+/// The certificate key `(block, first)` of a keyed row.
+pub(super) fn key(r: &Rule<'_>) -> Key {
+    [r.n("block"), r.n("first")]
+}
+
+/// The header fields of a row, in `NpHdr` order.
+pub(super) const HDR: [&str; 16] = [
+    "hdr_q",
+    "hdr_nu",
+    "hdr_n_p",
+    "hdr_large",
+    "hdr_k",
+    "hdr_n_recs",
+    "hdr_n_aux",
+    "hdr_n_slots",
+    "hdr_n_cls",
+    "hdr_n_minors",
+    "hdr_n_rules_tot",
+    "hdr_n_tbls",
+    "hdr_rec_prefix",
+    "hdr_sort",
+    "hdr_is_prop",
+    "hdr_recursive",
+];
+
+/// Positions in [`HDR`].
+pub(super) const N_P: usize = 2;
+
+/// The scalar header `NpHdr(K, …)` of the row's block, read from the row's header fields.
+pub(super) fn hdr(r: &mut Rule<'_>) -> [E; 16] {
+    let k = key(r);
+    let f = HDR.map(|name| r.n(name));
+    let [q, nu, n_p, large, kk, n_recs, n_aux, n_slots, n_cls, n_minors, n_rules_tot, n_tbls, rec_prefix, sort, is_prop, recursive] =
+        f.clone();
+    r.need_fact(np_hdr(
+        &k,
+        q,
+        nu,
+        n_p,
+        large,
+        kk,
+        n_recs,
+        n_aux,
+        n_slots,
+        n_cls,
+        n_minors,
+        n_rules_tot,
+        n_tbls,
+        rec_prefix,
+        sort,
+        is_prop,
+        recursive,
+    ));
+    f
+}
+
+/// `NpSlot(K, s, …)` read from the row's slot fields (`motive`, `ind`, `lvls`, `ds`, `cls`,
+/// `ctor`, `n_ihs`), with `s` and `n_ihs` given.
+fn slot_entry(r: &mut Rule<'_>, s: E, n_ihs: E) -> [E; 5] {
+    let k = key(r);
+    let [motive, ind, lvls, ds, cls, ctor] =
+        ["motive", "ind", "lvls", "ds", "cls", "ctor"].map(|name| r.n(name));
+    r.need_fact(np_slot(
+        &k,
+        s,
+        motive.clone(),
+        ind.clone(),
+        lvls.clone(),
+        ds.clone(),
+        cls.clone(),
+        ctor,
+        n_ihs,
+    ));
+    [motive, ind, lvls, ds, cls]
+}
+
+/// The kind of `e` is not `kind`.
+fn not_kind(r: &mut Rule<'_>, e: E, kind: u32) {
+    let node = expression(&mut r.s, &r.g, e);
+    differ(r, node.kind, c(kind));
+}
+
+/// `classReadMinor`'s IH filterMap (`ClassRead.lean:92–104`) at binder `q` of `fvs`: one rule
+/// per case of the `match`, each reaching its case through the earlier ones.
+fn crih(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [mp, d, fvs, q, s, l] = ["mp", "d", "fvs", "q", "s", "l"].map(|name| r.n(name));
+    if rule == "np-classes-crih-nil" {
+        // `List.range fvs.length` is exhausted: the IHs read are all of slot `s`'s.
+        let [_, _, _, len, _, _] = r.ea(fvs.clone());
+        r.eq(len, q.clone());
+        slot_entry(r, s.clone(), l.clone());
+        r.give_fact(np_crih(&k, mp, d, fvs, q, s, l));
+        return;
+    }
+    let [fv, ty, pn, pds, res, h, args] =
+        ["fv", "ty", "pn", "pds", "res", "h", "args"].map(|name| r.n(name));
+    // `(fvs.getD q default).fvarTypeD.piResult.getAppFn`
+    get(r, fvs.clone(), q.clone(), fv.clone());
+    let [_, annotation, _] = r.ex(fv, FVAR, &[]).fields;
+    r.eq(annotation, ty.clone());
+    r.need_fact(np_pi_all(ty, pn, pds, res.clone()));
+    r.need(Bus::Spine, [res, h.clone(), args.clone()]);
+    // The skips keep `l` and read the rest of the binders.
+    let skip = np_crih(
+        &k,
+        mp.clone(),
+        d.clone(),
+        fvs.clone(),
+        q.clone() + c(1),
+        s.clone(),
+        l.clone(),
+    );
+    let done = np_crih(
+        &k,
+        mp.clone(),
+        d.clone(),
+        fvs.clone(),
+        q.clone(),
+        s.clone(),
+        l.clone(),
+    );
+    // `| _ => none`: the head is not a free variable.
+    if rule == "np-classes-crih-skip-head" {
+        not_kind(r, h, FVAR);
+        r.need_fact(skip);
+        r.give_fact(done);
+        return;
+    }
+    // `| .fvar p' _ => match classOfMotiveVar nP motPos p' with`
+    let [p, ..] = r.ex(h, FVAR, &[]).fields;
+    let n_p = hdr(r)[N_P].clone();
+    let [_, _, _, motives, _, _] = r.ea(mp.clone());
+    if rule == "np-classes-crih-skip-motive" {
+        // `| none => none`: `classOfMotiveVar` is `none` below the parameters or when
+        // `findIdx?` misses (`low` selects which).
+        let low = r.s.flag(&r.g, "low");
+        let below = r.s.and(r.g.clone(), low.clone());
+        let above = r.g.clone() - below.clone();
+        r.s.lt(&below, p.clone(), n_p.clone());
+        r.s.le(&above, n_p.clone(), p.clone());
+        r.need_fact_when(np_find_n(mp, p - n_p, c(0), motives), above);
+        r.need_fact(skip);
+        r.give_fact(done);
+        return;
+    }
+    // `| some t => match …getAppArgs.getLast? with`
+    let t = r.n("t");
+    r.le(n_p.clone(), p.clone());
+    r.need_fact(np_find_n(mp.clone(), p - n_p, c(0), t.clone()));
+    r.lt(t.clone(), motives);
+    let [nonempty, _, a, ..] = r.ea(args);
+    if rule == "np-classes-crih-skip-noargs" {
+        // `| none => none`
+        r.eq(nonempty, c(0));
+        r.need_fact(skip);
+        r.give_fact(done);
+        return;
+    }
+    // `| some a => match a.getAppFn with`
+    r.eq(nonempty, c(1));
+    let [h2, args2] = ["h2", "args2"].map(|name| r.n(name));
+    r.need(Bus::Spine, [a, h2.clone(), args2]);
+    if rule == "np-classes-crih-skip-lasthead" {
+        // `| _ => none`
+        not_kind(r, h2, FVAR);
+        r.need_fact(skip);
+        r.give_fact(done);
+        return;
+    }
+    // `| .fvar f _ => if d ≤ f then some (f - d, t) else none`
+    let [f, ..] = r.ex(h2, FVAR, &[]).fields;
+    if rule == "np-classes-crih-skip-below" {
+        r.lt(f, d);
+        r.need_fact(skip);
+        r.give_fact(done);
+        return;
+    }
+    r.le(d.clone(), f.clone());
+    r.need_fact(np_ih(&k, s.clone(), l.clone(), f - d.clone(), t));
+    r.need_fact(np_crih(
+        &k,
+        mp.clone(),
+        d,
+        fvs.clone(),
+        q.clone() + c(1),
+        s,
+        l.clone() + c(1),
+    ));
+    r.give_fact(done);
 }
