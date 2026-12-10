@@ -413,7 +413,7 @@ pub enum Bus {
     NpU4 = 301,
     /// `NpSite(block:EA, first:N, fuel:N, depth:N, e:E)`: `literalSite = true`
     NpSite = 302,
-    /// `NpSites(block:EA, first:N, t:N, j:N, i:N)`: the RootSites clause, fields `≥ i`
+    /// `NpSites(block:EA, first:N, fvs:EA, fuel:N, i:N)`: `literalSite ctx fuel (hiAt 0 + i') (fvs[i'].fvarTypeD)` for every `i' ≥ i` (one `fuel` per constructor; v2.3)
     NpSites = 303,
     /// `NpInstLit(block:EA, first:N, hi:N, c:C, us:LA, ds:EA, n_i:N, cty:E)`: `InstLit`
     NpInstLit = 304,

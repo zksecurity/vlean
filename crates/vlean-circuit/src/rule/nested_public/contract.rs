@@ -1123,9 +1123,12 @@ pub(crate) fn np_site(cert: &Key, fuel: E, depth: E, e: E) -> Fact<5> {
     )
 }
 
-/// `NpSites(block:EA, first:N, t:N, j:N, i:N)`: the RootSites clause, fields `≥ i`
-pub(crate) fn np_sites(cert: &Key, t: E, j: E, i: E) -> Fact<5> {
-    Fact(Bus::NpSites, [cert[0].clone(), cert[1].clone(), t, j, i])
+/// `NpSites(block:EA, first:N, fvs:EA, fuel:N, i:N)`: `literalSite ctx fuel (hiAt 0 + i') (fvs[i'].fvarTypeD)` for every `i' ≥ i` (one `fuel` per constructor; v2.3)
+pub(crate) fn np_sites(cert: &Key, fvs: E, fuel: E, i: E) -> Fact<5> {
+    Fact(
+        Bus::NpSites,
+        [cert[0].clone(), cert[1].clone(), fvs, fuel, i],
+    )
 }
 
 /// `NpInstLit(block:EA, first:N, hi:N, c:C, us:LA, ds:EA, n_i:N, cty:E)`: `InstLit`
@@ -3341,8 +3344,8 @@ pub const DECLS: &[Decl] = &[
         fields: &[
             ("block", Ty::EA),
             ("first", Ty::N),
-            ("t", Ty::N),
-            ("j", Ty::N),
+            ("fvs", Ty::EA),
+            ("fuel", Ty::N),
             ("i", Ty::N),
         ],
     },
