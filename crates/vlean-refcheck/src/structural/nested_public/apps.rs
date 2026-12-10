@@ -12,8 +12,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let (relation, case) = row.rule.strip_prefix("np-apps-")?.split_once('-')?;
     let keeps = matches!(
         case,
-        "skip"
-            | "keep"
+        "keep"
             | "high"
             | "const-nophapp"
             | "const-levels"
@@ -23,6 +22,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             | "miss-levels"
             | "bvar"
             | "sort"
+            | "const"
             | "lit"
     ) || (case == "fvar" && relation != "erase");
     let out = if keeps {
@@ -167,6 +167,7 @@ fn identity(row: &RuleInstance, stores: &Stores<'_>, case: &str) -> Result<()> {
         "bvar" => matches!(node, ExprNode::Bvar { .. }),
         "fvar" => matches!(node, ExprNode::Fvar { .. }),
         "sort" => matches!(node, ExprNode::Sort { .. }),
+        "const" => matches!(node, ExprNode::Const { .. }),
         "lit" => matches!(node, ExprNode::Nat { .. } | ExprNode::Str { .. }),
         _ => return Err(Error(format!("unsupported apps rule {}", row.rule))),
     };
@@ -189,10 +190,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         _ => Err(Error(format!("{rule} shape mismatch"))),
     };
     match (relation, case) {
-        ("repf", "skip") | ("erase", "skip") => require(
-            stores.expressions.get(n("e"))?.fvb == 0,
-            &format!("{rule} has a free variable"),
-        ),
+        ("repf" | "erase", "bvar" | "sort" | "const" | "lit") => identity(row, stores, case),
         ("repf", "hit" | "keep") => {
             let (i, x) = (n("i"), n("x"));
             shape(fvar_index()? == i)?;

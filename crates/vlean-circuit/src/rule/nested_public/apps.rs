@@ -74,12 +74,11 @@ fn repf(r: &mut Rule<'_>, case: &str) {
     let f = r.n("f");
     let fact = |e, out| np_rep_f(e, f.clone(), out);
     let (e, out) = match case {
-        // No free variable occurs in `e` (`fvb(e) = 0`), so every case returns its input: the
-        // `.bvar`, `.sort`, `.const` and `.lit` cases, and any compound term by induction.
-        "skip" => {
+        // `| .bvar i => .bvar i`, `| .sort u => .sort u`, `| .const n us => .const n us`,
+        // `| .lit l => .lit l`.
+        "bvar" | "sort" | "const" | "lit" => {
             let e = r.n("e");
-            let node = expression(&mut r.s, &r.g, e.clone());
-            r.eq(node.fvb, c(0));
+            identity(r, case);
             (e.clone(), e)
         }
         // `| .fvar i ty => (f i).getD (.fvar i ty)`, where `f i = some x`: `f[i]` is not the
@@ -123,10 +122,9 @@ fn repf(r: &mut Rule<'_>, case: &str) {
 fn erase(r: &mut Rule<'_>, case: &str) {
     let e = r.n("e");
     let out = match case {
-        // No free variable occurs in `e`, so `replaceFVars` returns its input.
-        "skip" => {
-            let node = expression(&mut r.s, &r.g, e.clone());
-            r.eq(node.fvb, c(0));
+        // `replaceFVars`'s `| .bvar i`, `| .sort u`, `| .const n us`, `| .lit l`: the term itself.
+        "bvar" | "sort" | "const" | "lit" => {
+            identity(r, case);
             e.clone()
         }
         // `| .fvar i ty => (f i).getD (.fvar i ty)` with `f i = some (.fvar i (.sort .zero))`.
@@ -231,6 +229,7 @@ fn identity(r: &mut Rule<'_>, case: &str) {
         "bvar" => r.eq(kind, c(BVAR)),
         "fvar" => r.eq(kind, c(FVAR)),
         "sort" => r.eq(kind, c(SORT)),
+        "const" => r.eq(kind, c(CONST)),
         "lit" => {
             let literal = r.s.and(kind.clone() - c(NAT), kind - c(STR));
             r.eq(literal, c(0));

@@ -14,21 +14,27 @@ use super::*;
 
 /// The rules of `docs/nested-public/apps.json` that this module controls.
 pub(super) const COVERED: &[&str] = &[
-    "np-apps-repf-skip",
+    "np-apps-repf-bvar",
     "np-apps-repf-hit",
     "np-apps-repf-keep",
     "np-apps-repf-high",
+    "np-apps-repf-sort",
+    "np-apps-repf-const",
     "np-apps-repf-app",
     "np-apps-repf-lam",
     "np-apps-repf-pi",
     "np-apps-repf-let",
+    "np-apps-repf-lit",
     "np-apps-repf-proj",
-    "np-apps-erase-skip",
+    "np-apps-erase-bvar",
     "np-apps-erase-fvar",
+    "np-apps-erase-sort",
+    "np-apps-erase-const",
     "np-apps-erase-app",
     "np-apps-erase-lam",
     "np-apps-erase-pi",
     "np-apps-erase-let",
+    "np-apps-erase-lit",
     "np-apps-erase-proj",
     "np-apps-phapp-const",
     "np-apps-phapp-step",
@@ -293,10 +299,6 @@ impl Ctx {
     fn repf(&mut self, e: u64, f: &[u64]) -> u64 {
         let fid = self.rows.exprs(f);
         let base = [("f", fid)];
-        if self.rows.expr(e).fvb == 0 {
-            self.rows.row("np-apps-repf-skip", &[("e", e), ("f", fid)]);
-            return e;
-        }
         if let ExprNode::Fvar { level: i, .. } = self.rows.expr(e).node {
             let fields = [("e", e), ("f", fid), ("i", i)];
             if i as usize >= f.len() {
@@ -313,15 +315,11 @@ impl Ctx {
             return if sentinel { e } else { x };
         }
         self.compound("repf", &base, e, &mut |ctx, x| ctx.repf(x, f))
-            .expect("fvb > 0 is a free variable or compound")
+            .unwrap_or_else(|| self.leaf("repf", &base, e))
     }
 
     /// Add the rows deriving `NpErase(e)` and return the image.
     fn erase(&mut self, e: u64) -> u64 {
-        if self.rows.expr(e).fvb == 0 {
-            self.rows.row("np-apps-erase-skip", &[("e", e)]);
-            return e;
-        }
         if let ExprNode::Fvar { level: i, .. } = self.rows.expr(e).node {
             let s = self.rows.sort_zero();
             let out = self.rows.fvar(i, s);
@@ -330,7 +328,23 @@ impl Ctx {
             return out;
         }
         self.compound("erase", &[], e, &mut |ctx, x| ctx.erase(x))
-            .expect("fvb > 0 is a free variable or compound")
+            .unwrap_or_else(|| self.leaf("erase", &[], e))
+    }
+
+    /// Add the row of the leaf case of `e` (`.bvar`, `.sort`, `.const`, `.lit`) that `relation`
+    /// returns unchanged, and return `e`.
+    fn leaf(&mut self, relation: &str, base: &[(&'static str, u64)], e: u64) -> u64 {
+        let case = match self.rows.expr(e).node {
+            ExprNode::Bvar { .. } => "bvar",
+            ExprNode::Sort { .. } => "sort",
+            ExprNode::Const { .. } => "const",
+            ExprNode::Nat { .. } | ExprNode::Str { .. } => "lit",
+            ref node => unreachable!("{node:?} is not a leaf"),
+        };
+        let fields = [base, &[("e", e)]].concat();
+        self.rows
+            .row(&format!("np-apps-{relation}-{case}"), &fields);
+        e
     }
 
     /// Add the rows deriving `NpPhApp(e, b, n)` and return `phApp? b e n`.
@@ -610,6 +624,16 @@ fn reject_bus(ctx: &mut Ctx, rule: &str, fields: &[(&str, u64)], bus: Bus, label
     ctx.rows.reject(&m, &reason, Expect::Bus(bus), label);
 }
 
+/// Each leaf case of `replaceFVars` with a term of another kind.
+fn leaf_misfits() -> [(&'static str, Cl); 4] {
+    [
+        ("bvar", cl::sort0()),
+        ("sort", cl::bvar(0)),
+        ("const", fv(0)),
+        ("lit", c0(NAT)),
+    ]
+}
+
 /// `replaceFVars` at the array `f` read as the contract does: `f[i]` unless `i ≥ |f|` or
 /// `f[i]` is `bvar 0`.
 fn repf_expected(f: &[Cl], e: &Cl) -> Cl {
@@ -627,7 +651,7 @@ fn repf() {
     let m = Mutations::new();
     // Accepted: every case.
     let mut ctx = fresh();
-    let t = cl::pi(fv(0), cl::sort0());
+    let t = cl::pi(fv(0), cl::app(cl::sort0(), cl::app(c0(NAT), seven())));
     let v = cl::lam(fv(1), cl::app(fv(5), cl::bvar(0)));
     let e = cl::let_e(t, v, cl::proj(NAT, 0, fv(0)));
     let f = ctx.exprs(&repf_map());
@@ -639,18 +663,14 @@ fn repf() {
         let f = ctx.exprs(&repf_map());
         (ctx.rows.exprs(&f), f)
     };
-    // Rejected: `skip` on a free variable.
-    let mut ctx = fresh();
-    let (fid, _) = setup(&mut ctx);
-    let x = ctx.store(&fv(0));
-    let fields = [("e", x), ("f", fid)];
-    reject_air(
-        &mut ctx,
-        "np-apps-repf-skip",
-        &fields,
-        "has a free variable",
-        "skip fvar",
-    );
+    // Rejected: each leaf case on a term of another kind (a mapped variable for `const`).
+    for (case, other) in leaf_misfits() {
+        let mut ctx = fresh();
+        let (fid, _) = setup(&mut ctx);
+        let fields = [("f", fid), ("e", ctx.store(&other))];
+        let rule = format!("np-apps-repf-{case}");
+        reject_air(&mut ctx, &rule, &fields, "shape mismatch", &rule);
+    }
     // Rejected: `hit` at the sentinel.
     let mut ctx = fresh();
     let (fid, f) = setup(&mut ctx);
@@ -708,23 +728,23 @@ fn erase() {
     let mut ctx = fresh();
     let s1 = cl::sort(one());
     let x = cl::fvar(2, s1.clone());
-    let t = cl::pi(x.clone(), cl::sort0());
+    let t = cl::pi(
+        x.clone(),
+        cl::app(cl::sort0(), cl::app(cl::bvar(0), seven())),
+    );
     let v = cl::lam(cl::app(x.clone(), c0(NAT)), x.clone());
     let e = cl::let_e(t, v, cl::proj(NAT, 0, x.clone()));
     let id = ctx.store(&e);
     let expected = ctx.store(&cl::erase_fvar_tys(&e));
     assert_eq!(ctx.erase(id), expected);
     ctx.rows.accept(&m);
-    // Rejected: `skip` on a free variable.
-    let mut ctx = fresh();
-    let y = ctx.store(&x);
-    reject_air(
-        &mut ctx,
-        "np-apps-erase-skip",
-        &[("e", y)],
-        "has a free variable",
-        "skip fvar",
-    );
+    // Rejected: each leaf case on a term of another kind (a variable for `const`).
+    for (case, other) in leaf_misfits() {
+        let mut ctx = fresh();
+        let fields = [("e", ctx.store(&other))];
+        let rule = format!("np-apps-erase-{case}");
+        reject_air(&mut ctx, &rule, &fields, "shape mismatch", &rule);
+    }
     // Rejected: the variable keeps its annotation `Sort 1`.
     let mut ctx = fresh();
     let y = ctx.store(&x);
@@ -848,6 +868,26 @@ fn phapp() {
     );
 }
 
+/// Add a second empty level array (a structural copy of `[]` under a new id) and return its id;
+/// the rows are re-indexed from the certificate so that the copy can be built on.
+fn copy_of_empty_levels(ctx: &mut Ctx) -> u64 {
+    let levels = &mut ctx.rows.certificate_mut().stores.level_arrays;
+    let seq = levels.rows.iter().map(|row| row.seq + 1).max().unwrap_or(0);
+    levels.rows.push(vlean_cert::Row {
+        seq,
+        tag: 0,
+        node: vlean_cert::LevelArray {
+            node: vlean_cert::ArrayNode::Nil,
+            len: 0,
+            lpb: 0,
+        },
+    });
+    let copy = seq * u64::from(levels.providers);
+    ctx.rows = Rows::from_certificate(ctx.rows.certificate().clone());
+    assert_ne!(copy, ctx.levels(&[]));
+    copy
+}
+
 /// The group of the `repapps` and `repconst` controls: `[Nat, Nat.zero]` at no levels.
 fn group(ctx: &mut Ctx) -> (Vec<u64>, u64, u64) {
     let names = ctx.exprs(&[c0(NAT), c0(ZERO)]);
@@ -919,35 +959,51 @@ fn repapps() {
     ctx.rows.set(&rule("app-hit"), 0, "out", wrong);
     let air = Expect::Air(air_of(&m, &rule("app-hit")));
     ctx.rows.reject(&m, "expects fvar", air, "hole 2");
-    // Rejected: the misses where the hole is `some`.
+    // Rejected: the misses where the hole is `some`; `levels-copy` reads the head's levels at a
+    // copy of `us` under another id, structurally equal, so no `NpLvNeqA` holds either.
     for (shape, case, bus) in [
         ("app", "nophapp", Bus::NpPhApp),
         ("app", "levels", Bus::NpLvNeqA),
+        ("app", "levels-copy", Bus::NpLvNeqA),
         ("app", "member", Bus::IndMember),
         ("const", "nophapp", Bus::NpPhApp),
         ("const", "levels", Bus::NpLvNeqA),
+        ("const", "levels-copy", Bus::NpLvNeqA),
         ("const", "member", Bus::IndMember),
     ] {
         let mut ctx = fresh();
         let (names, _, us) = group(&mut ctx);
         let n = if shape == "app" { 2 } else { 0 };
-        let term = if shape == "app" {
-            spine(c0(ZERO))
+        let v = if case == "levels-copy" {
+            copy_of_empty_levels(&mut ctx)
         } else {
-            c0(ZERO)
+            us
         };
-        let e = ctx.store(&term);
+        let head = ctx.rows.cnst(ctx.slots[1], v);
+        let e = if shape == "app" {
+            let (x0, x1) = (ctx.store(&fv(0)), ctx.store(&fv(1)));
+            let h = ctx.rows.app(head, x0);
+            ctx.rows.app(h, x1)
+        } else {
+            head
+        };
         ctx.phapp(e, 0, n);
         let mut fields = base(&mut ctx, n);
         fields.push(("e", e));
         match case {
-            "levels" => fields.extend([("c", ctx.slots[1]), ("v", us)]),
+            "levels" | "levels-copy" => fields.extend([("c", ctx.slots[1]), ("v", v)]),
             "member" => fields.push(("c", ctx.slots[1])),
             _ => {}
         }
+        let case = case.trim_end_matches("-copy");
         if shape == "app" {
-            let Cl::App(h, a) = &term else { unreachable!() };
-            let (h, a) = (ctx.store(h), ctx.store(a));
+            let ExprNode::App {
+                function: h,
+                argument: a,
+            } = ctx.rows.expr(e).node
+            else {
+                unreachable!()
+            };
             let (h2, a2) = (
                 ctx.repapps(h, &names, us, 0, n),
                 ctx.repapps(a, &names, us, 0, n),

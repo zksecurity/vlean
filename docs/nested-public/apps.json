@@ -1,7 +1,7 @@
 {
   "rules": [
     {
-      "rule": "np-apps-repf-skip",
+      "rule": "np-apps-repf-bvar",
       "fields": {
         "e": "expression",
         "f": "expression_array"
@@ -40,6 +40,26 @@
         "e": "expression",
         "f": "expression_array",
         "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpRepF(e,f)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repf-sort",
+      "fields": {
+        "e": "expression",
+        "f": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpRepF(e,f)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repf-const",
+      "fields": {
+        "e": "expression",
+        "f": "expression_array"
       },
       "ranked": false,
       "conclusion": "NpRepF(e,f)=e",
@@ -108,6 +128,16 @@
       "premises": []
     },
     {
+      "rule": "np-apps-repf-lit",
+      "fields": {
+        "e": "expression",
+        "f": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpRepF(e,f)=e",
+      "premises": []
+    },
+    {
       "rule": "np-apps-repf-proj",
       "fields": {
         "e": "expression",
@@ -121,7 +151,7 @@
       "premises": []
     },
     {
-      "rule": "np-apps-erase-skip",
+      "rule": "np-apps-erase-bvar",
       "fields": {
         "e": "expression"
       },
@@ -140,6 +170,24 @@
       },
       "ranked": false,
       "conclusion": "NpErase(e)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-erase-sort",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpErase(e)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-erase-const",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpErase(e)=e",
       "premises": []
     },
     {
@@ -198,6 +246,15 @@
       },
       "ranked": false,
       "conclusion": "NpErase(e)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-erase-lit",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpErase(e)=e",
       "premises": []
     },
     {

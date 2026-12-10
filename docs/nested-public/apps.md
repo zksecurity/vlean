@@ -6,21 +6,27 @@ that the two agree.
 
 | Rule | Required base fields by type | Conclusion | Ranked premises in index order |
 |---|---|---|---|
-| `np-apps-repf-skip` | E: `e`; EA: `f` | `NpRepF(e,f)=e` | — |
+| `np-apps-repf-bvar` | E: `e`; EA: `f` | `NpRepF(e,f)=e` | — |
 | `np-apps-repf-hit` | E: `e, x`; EA: `f`; N: `i` | `NpRepF(e,f)=x` | — |
 | `np-apps-repf-keep` | E: `e, x`; EA: `f`; N: `i` | `NpRepF(e,f)=e` | — |
 | `np-apps-repf-high` | E: `e`; EA: `f`; N: `i` | `NpRepF(e,f)=e` | — |
+| `np-apps-repf-sort` | E: `e`; EA: `f` | `NpRepF(e,f)=e` | — |
+| `np-apps-repf-const` | E: `e`; EA: `f` | `NpRepF(e,f)=e` | — |
 | `np-apps-repf-app` | E: `a, a_prime, e, h, h_prime, out`; EA: `f` | `NpRepF(e,f)=out` | — |
 | `np-apps-repf-lam` | E: `body, body_prime, e, out, t, t_prime`; EA: `f` | `NpRepF(e,f)=out` | — |
 | `np-apps-repf-pi` | E: `body, body_prime, e, out, t, t_prime`; EA: `f` | `NpRepF(e,f)=out` | — |
 | `np-apps-repf-let` | E: `body, body_prime, e, out, t, t_prime, x, x_prime`; EA: `f` | `NpRepF(e,f)=out` | — |
+| `np-apps-repf-lit` | E: `e`; EA: `f` | `NpRepF(e,f)=e` | — |
 | `np-apps-repf-proj` | E: `e, out, t, t_prime`; EA: `f` | `NpRepF(e,f)=out` | — |
-| `np-apps-erase-skip` | E: `e` | `NpErase(e)=e` | — |
+| `np-apps-erase-bvar` | E: `e` | `NpErase(e)=e` | — |
 | `np-apps-erase-fvar` | E: `e, out, s`; L: `l`; N: `i` | `NpErase(e)=out` | — |
+| `np-apps-erase-sort` | E: `e` | `NpErase(e)=e` | — |
+| `np-apps-erase-const` | E: `e` | `NpErase(e)=e` | — |
 | `np-apps-erase-app` | E: `a, a_prime, e, h, h_prime, out` | `NpErase(e)=out` | — |
 | `np-apps-erase-lam` | E: `body, body_prime, e, out, t, t_prime` | `NpErase(e)=out` | — |
 | `np-apps-erase-pi` | E: `body, body_prime, e, out, t, t_prime` | `NpErase(e)=out` | — |
 | `np-apps-erase-let` | E: `body, body_prime, e, out, t, t_prime, x, x_prime` | `NpErase(e)=out` | — |
+| `np-apps-erase-lit` | E: `e` | `NpErase(e)=e` | — |
 | `np-apps-erase-proj` | E: `e, out, t, t_prime` | `NpErase(e)=out` | — |
 | `np-apps-phapp-const` | E: `e`; LA: `us`; C: `c`; N: `b` | `NpPhApp(e,b,0)=(1,c,us)` | — |
 | `np-apps-phapp-step` | E: `e, f, x`; N: `b, c, k, ok, us` | `NpPhApp(e,b,k+1)=(ok,c,us)` | — |
