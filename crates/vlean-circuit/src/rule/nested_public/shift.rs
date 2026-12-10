@@ -145,22 +145,23 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-shift-linst-proj" => congruence(r, PROJ, linst_at(r)),
         // `List.map`, `| [] => []`, at any operation.
         "np-shift-map-nil" => map_nil(r),
-        // `List.map`, `| a :: as => f a :: map f as`, at each operation `f` of `NpMap` (on
-        // snoc arrays, the last entry), and at each case of `fvarTypeD` for operation 9.
-        "np-shift-map-inst1" => map_snoc(r, 1),
-        "np-shift-map-lift" => map_snoc(r, 2),
-        "np-shift-map-liftj" => map_snoc(r, 3),
-        "np-shift-map-drop" => map_snoc(r, 4),
-        "np-shift-map-droplift" => map_snoc(r, 5),
-        "np-shift-map-abspre" => map_snoc(r, 6),
-        "np-shift-map-repf" => map_snoc(r, 7),
-        "np-shift-map-linst" => map_snoc(r, 8),
+        // `List.map`, `| a :: as => f a :: map f as`, at each operation `f` of `NpMap`, and at
+        // each case of `fvarTypeD` for operation 9; operation 3 is `List.mapIdx`, whose
+        // `mapIdx.go` steps the same way with the index one further.
+        "np-shift-map-inst1" => map_cons(r, 1),
+        "np-shift-map-lift" => map_cons(r, 2),
+        "np-shift-map-liftj" => map_cons(r, 3),
+        "np-shift-map-drop" => map_cons(r, 4),
+        "np-shift-map-droplift" => map_cons(r, 5),
+        "np-shift-map-abspre" => map_cons(r, 6),
+        "np-shift-map-repf" => map_cons(r, 7),
+        "np-shift-map-linst" => map_cons(r, 8),
         // `Kernel/ExprOps.lean` `fvarTypeD`, `| .fvar _ ty => ty`.
-        "np-shift-map-fvtype-fvar" => map_snoc(r, 9),
+        "np-shift-map-fvtype-fvar" => map_cons(r, 9),
         // `fvarTypeD`, `| e => e`.
-        "np-shift-map-fvtype-other" => map_snoc(r, 90),
-        "np-shift-map-instlift" => map_snoc(r, 10),
-        "np-shift-map-erase" => map_snoc(r, 11),
+        "np-shift-map-fvtype-other" => map_cons(r, 90),
+        "np-shift-map-instlift" => map_cons(r, 10),
+        "np-shift-map-erase" => map_cons(r, 11),
         // `Kernel/Inductives/Positivity.lean` `closeTelescope`, `| [], _, body => body`, at
         // `ds.drop j = []`.
         "np-shift-closet-nil" => close_nil(r, np_close_t),
@@ -483,21 +484,26 @@ fn map_nil(r: &mut Rule<'_>) {
     r.give_fact(np_map(op, n1, n2, n3, ea, la, xs, ys));
 }
 
-/// `(xp ++ [x]).map f = xp.map f ++ [f x]` for operation `op` of `NpMap` (N2 §1.1); `90` is
-/// operation 9 at a term that is not a free variable.
-fn map_snoc(r: &mut Rule<'_>, op: u32) {
-    let [n1, n2, n3, ea, la, xs, ys, xp, yp, x, y] = [
-        "n1", "n2", "n3", "ea", "la", "xs", "ys", "xp", "yp", "x", "y",
+/// `(x :: xt).map f = f x :: xt.map f` (core `List.map`) for operation `op` of `NpMap`
+/// (N2 §1.1); `90` is operation 9 at a term that is not a free variable.
+fn map_cons(r: &mut Rule<'_>, op: u32) {
+    let [n1, n2, n3, ea, la, xs, ys, x, y, xt, yt, nil, xh, yh] = [
+        "n1", "n2", "n3", "ea", "la", "xs", "ys", "x", "y", "xt", "yt", "nil", "xh", "yh",
     ]
     .map(|key| r.n(key));
-    let len = r.array(false, xs.clone(), xp.clone(), x.clone());
-    r.array(false, ys.clone(), yp.clone(), y.clone());
+    // `xs = [x] ++ xt` and `ys = [y] ++ yt`, with `[x]`, `[y]` one-entry arrays over `nil`.
+    let [snoc, ..] = r.ea(nil.clone());
+    r.eq(snoc, c(0));
+    r.array(false, xh.clone(), nil.clone(), x.clone());
+    r.array(false, yh.clone(), nil, y.clone());
+    r.need(Bus::Concat, [xh, xt.clone(), xs.clone()]);
+    r.need(Bus::Concat, [yh, yt.clone(), ys.clone()]);
     let code = c(if op == 90 { 9 } else { op });
-    let fact = |xs, ys| {
+    let fact = |n2: E, xs, ys| {
         np_map(
             code.clone(),
             n1.clone(),
-            n2.clone(),
+            n2,
             n3.clone(),
             ea.clone(),
             la.clone(),
@@ -505,7 +511,14 @@ fn map_snoc(r: &mut Rule<'_>, op: u32) {
             ys,
         )
     };
-    r.need_fact(fact(xp, yp));
+    // Operation 3 lifts entry `j` at cutoff `n2 + j` (`List.mapIdx`): the tail's entries are one
+    // index further.
+    let tail_n2 = if op == 3 {
+        n2.clone() + c(1)
+    } else {
+        n2.clone()
+    };
+    r.need_fact(fact(tail_n2, xt, yt));
     match op {
         // `instantiate1 · v n1` with `v = ea[0]`.
         1 => {
@@ -515,8 +528,8 @@ fn map_snoc(r: &mut Rule<'_>, op: u32) {
         }
         // `liftLooseBVars n1 n2`.
         2 => r.need_fact(np_lift(x, n1.clone(), n2.clone(), y)),
-        // Entry `j` lifted by `n1` at cutoff `n2 + j`, with `j = len(xp) = len(xs) - 1`.
-        3 => r.need_fact(np_lift(x, n1.clone(), n2.clone() + len - c(1), y)),
+        // Entry 0 lifted by `n1` at cutoff `n2 + 0`.
+        3 => r.need_fact(np_lift(x, n1.clone(), n2.clone(), y)),
         // `dropVars n1`.
         4 => r.need_fact(np_drop(x, n1.clone(), y)),
         // `dropVars n1`, then `liftLooseBVars n2 n3`.
@@ -548,7 +561,7 @@ fn map_snoc(r: &mut Rule<'_>, op: u32) {
         // `eraseFVarTys`.
         _ => r.need_fact(np_erase(x, y)),
     }
-    r.give_fact(fact(xs, ys));
+    r.give_fact(fact(n2.clone(), xs, ys));
 }
 
 /// `closeTelescope` or `closeLams` at `ds.drop j = []` (`len(ds) <= j`): `body`.
