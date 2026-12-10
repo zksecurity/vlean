@@ -50,7 +50,10 @@ pub(super) struct Tree {
 
 pub(super) fn tree() -> Tree {
     let names = ["LeftTree", "RightTree"];
-    let (cert, importer) = emit_with_importer(INDUCTIVES, &[names[0], names[1], "eliminateEmpty"]);
+    let (cert, importer) = emit_with_importer(
+        INDUCTIVES,
+        &[names[0], names[1], "eliminateEmpty", "SmallChoice"],
+    );
     let slot = |name: &str| nested::slot_named(&cert, name) as u64;
     let members = names.map(slot);
     let ctors = [
@@ -77,19 +80,25 @@ pub(super) fn tree() -> Tree {
         first,
     };
     // `CtorOf(k, c, j)` for every constructor, from the certificate or added here.
-    let bound = hash::to_u32s(&hash::inductive::bind_block(root, interfaces));
-    for (i, c) in members.iter().enumerate() {
-        for (j, &k) in tree.ctors[i].clone().iter().enumerate() {
-            let has = tree.rows.certificate().rules.iter().any(|r| {
-                r.rule == "ctor-parent"
-                    && field(r, "k") == k
-                    && field(r, "c") == *c
-                    && field(r, "j") == j as u64
-            });
-            if !has {
-                let fields = [("c", *c), ("k", k), ("i", i as u64), ("j", j as u64)];
-                let row = tree.rows.row("ctor-parent", &fields);
-                row.fields.insert("root".into(), Field::Digest(bound));
+    let blocks = [
+        (members.to_vec(), tree.ctors.to_vec(), root, interfaces),
+        choice(&importer, &tree.rows),
+    ];
+    for (members, ctors, root, interfaces) in blocks {
+        let bound = hash::to_u32s(&hash::inductive::bind_block(root, interfaces));
+        for (i, c) in members.iter().enumerate() {
+            for (j, &k) in ctors[i].iter().enumerate() {
+                let has = tree.rows.certificate().rules.iter().any(|r| {
+                    r.rule == "ctor-parent"
+                        && field(r, "k") == k
+                        && field(r, "c") == *c
+                        && field(r, "j") == j as u64
+                });
+                if !has {
+                    let fields = [("c", *c), ("k", k), ("i", i as u64), ("j", j as u64)];
+                    let row = tree.rows.row("ctor-parent", &fields);
+                    row.fields.insert("root".into(), Field::Digest(bound));
+                }
             }
         }
     }
@@ -166,7 +175,7 @@ impl Tree {
 }
 
 /// One more than every admission rank of `cert`.
-fn after(cert: &Certificate) -> u64 {
+pub(super) fn after(cert: &Certificate) -> u64 {
     1 + cert
         .slots
         .rows
@@ -177,17 +186,17 @@ fn after(cert: &Certificate) -> u64 {
 }
 
 /// The slot record of `c`.
-fn slot_of(rows: &Rows, c: u64) -> vlean_cert::Slot {
+pub(super) fn slot_of(rows: &Rows, c: u64) -> vlean_cert::Slot {
     rows.certificate().slots.rows[c as usize].node.clone()
 }
 
 /// The rank of the ranked facts of slot `c` (its admission rank; imports have rank 0).
-fn rank_of(rows: &Rows, c: u64) -> u64 {
+pub(super) fn rank_of(rows: &Rows, c: u64) -> u64 {
     slot_of(rows, c).role.admission_rank().unwrap_or(0)
 }
 
 /// Add an R@first row of `rule` at `first` with the key's `block` (an empty array).
-fn at_first<'a>(
+pub(super) fn at_first<'a>(
     rows: &'a mut Rows,
     rule: &str,
     first: u64,
@@ -270,7 +279,26 @@ impl Tree {
     }
 }
 
-fn field(row: &vlean_cert::RuleInstance, key: &str) -> u64 {
+/// The block of `SmallChoice` (one member, constructors `left`, `right`).
+type Members = (Vec<u64>, Vec<Vec<u64>>, hash::Digest, hash::Digest);
+
+fn choice(importer: &vlean_import::Import, rows: &Rows) -> Members {
+    let slot = |name: &str| nested::slot_named(rows.certificate(), name) as u64;
+    let decl = importer
+        .decls
+        .iter()
+        .find(|d| importer.name_string(d.name) == "SmallChoice")
+        .unwrap();
+    let block = &importer.blocks[decl.block.unwrap() as usize];
+    (
+        vec![slot("SmallChoice")],
+        vec![vec![slot("SmallChoice.left"), slot("SmallChoice.right")]],
+        block.address,
+        block.interfaces,
+    )
+}
+
+pub(super) fn field(row: &vlean_cert::RuleInstance, key: &str) -> u64 {
     match row.fields[key] {
         Field::Integer(n) => n,
         _ => unreachable!(),
