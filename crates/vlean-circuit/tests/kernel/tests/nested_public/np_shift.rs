@@ -1714,7 +1714,7 @@ struct MapArgs {
     la: Vec<u64>,
 }
 
-/// The snoc rules of `NpMap`, by operation (operation 9 has one per case of `fvarTypeD`).
+/// The cons rules of `NpMap`, by operation (operation 9 has one per case of `fvarTypeD`).
 const MAP_RULES: [(u64, &str); 12] = [
     (1, "inst1"),
     (2, "lift"),
@@ -1769,7 +1769,7 @@ fn replace_fvars(rows: &mut Rows, x: u64, f: &dyn Fn(&mut Rows, u64) -> Option<u
 }
 
 /// Add the rows deriving the image of entry `j`, `x`, under the operation of `a`; return the
-/// image, the snoc rule's name and its operation-specific fields. The `NpRepF` and `NpErase`
+/// image, the cons rule's name and its operation-specific fields. The `NpRepF` and `NpErase`
 /// facts (family `apps`) are stated by hand.
 fn map_entry(
     rows: &mut Rows,
@@ -1828,28 +1828,43 @@ fn map_base(rows: &mut Rows, a: &MapArgs) -> Vec<(&'static str, u64)> {
 /// Add the rows deriving `NpMap(a, [xs…]) = ys` and return the entries of `ys`.
 fn map(rows: &mut Rows, a: &MapArgs, xs: &[u64]) -> Vec<u64> {
     let base = map_base(rows, a);
-    let xs_id = rows.exprs(xs);
-    let Some((&x, xp)) = xs.split_last() else {
-        let fields = [("op", a.op), ("xs", xs_id), ("ys", xs_id)];
+    let Some((&x, xt)) = xs.split_first() else {
+        let nil = rows.exprs(&[]);
+        let fields = [("op", a.op), ("xs", nil), ("ys", nil)];
         rows.row("np-shift-map-nil", &[&base[..], &fields].concat());
         return Vec::new();
     };
-    let mut ys = map(rows, a, xp);
-    let (y, rule, extra) = map_entry(rows, a, x, xp.len() as u64);
-    let (xp, yp) = (rows.exprs(xp), rows.exprs(&ys));
-    ys.push(y);
-    let ys_id = rows.exprs(&ys);
-    let arrays = [
-        ("xs", xs_id),
-        ("ys", ys_id),
-        ("xp", xp),
-        ("yp", yp),
-        ("x", x),
-        ("y", y),
-    ];
+    // Operation 3 (`List.mapIdx`) maps the tail one index further.
+    let mut tail = a.clone();
+    if a.op == 3 {
+        tail.n[1] += 1;
+    }
+    let yt = map(rows, &tail, xt);
+    let (y, rule, extra) = map_entry(rows, a, x, 0);
+    let arrays = map_cons(rows, x, y, xt, &yt);
     let fields = [&base[..], &arrays, &extra].concat();
     rows.row(&format!("np-shift-map-{rule}"), &fields);
-    ys
+    [&[y][..], &yt].concat()
+}
+
+/// The array fields of a `cons` row of `NpMap`: `xs = [x] ++ xt`, `ys = [y] ++ yt` (with the
+/// `Concat` rows).
+fn map_cons(rows: &mut Rows, x: u64, y: u64, xt: &[u64], yt: &[u64]) -> Vec<(&'static str, u64)> {
+    let xs = super::np_tele::concat(rows, &[x], xt);
+    let ys = super::np_tele::concat(rows, &[y], yt);
+    let (nil, xh, yh) = (rows.exprs(&[]), rows.exprs(&[x]), rows.exprs(&[y]));
+    let (xt, yt) = (rows.exprs(xt), rows.exprs(yt));
+    vec![
+        ("xs", xs),
+        ("ys", ys),
+        ("x", x),
+        ("y", y),
+        ("xt", xt),
+        ("yt", yt),
+        ("nil", nil),
+        ("xh", xh),
+        ("yh", yh),
+    ]
 }
 
 /// The arguments of the map controls at operation `op`.
@@ -1882,7 +1897,7 @@ fn map_nil() {
     let fields = [("op", 2), ("xs", xs), ("ys", xs)];
     rows.row("np-shift-map-nil", &[&base[..], &fields].concat());
     let air = air_of(&m, "np-shift-map-nil");
-    rows.reject(&m, "shape mismatch", Expect::Air(air), "nil at a snoc");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "nil at a cons");
 }
 
 /// The entry of the map controls of `rule`: a term its operation changes.
@@ -1903,12 +1918,12 @@ fn map_control_entry(rows: &mut Rows, rule: &str) -> u64 {
     }
 }
 
-/// Per snoc rule: a two-entry map accepted, and a one-entry row claiming the entry is its own
+/// Per cons rule: a two-entry map accepted, and a one-entry row claiming the entry is its own
 /// image rejected at the operation's premise (or, for `fvarTypeD`, at the row's equations: its
 /// first case at a free variable whose annotation differs from it, its second at a free
 /// variable).
 #[test]
-fn map_snoc() {
+fn map_cons_rules() {
     let m = Mutations::new();
     for (op, rule) in MAP_RULES {
         let mut rows = Rows::new();
@@ -1927,18 +1942,12 @@ fn map_snoc() {
         let a = map_args(&mut rows, op);
         // `fvarTypeD`'s second case is rejected at a free variable.
         let x = map_control_entry(&mut rows, rule.replace("other", "fvar").as_str());
-        map(&mut rows, &a, &[]);
+        let mut tail = a.clone();
+        tail.n[1] += u64::from(op == 3);
+        map(&mut rows, &tail, &[]);
         let (_, _, extra) = map_entry(&mut rows, &a, x, 0);
         let base = map_base(&mut rows, &a);
-        let (xs, nil) = (rows.exprs(&[x]), rows.exprs(&[]));
-        let arrays = [
-            ("xs", xs),
-            ("ys", xs),
-            ("xp", nil),
-            ("yp", nil),
-            ("x", x),
-            ("y", x),
-        ];
+        let arrays = map_cons(&mut rows, x, x, &[], &[]);
         let name = format!("np-shift-map-{rule}");
         rows.row(&name, &[&base[..], &arrays, &extra].concat());
         let (reason, expected) = match rule {
@@ -1956,9 +1965,9 @@ fn map_snoc() {
     }
 }
 
-/// Per snoc rule, the recursive premise `NpMap(op, …, xp) = yp`: a one-entry map whose prefix
-/// row is dropped, one whose prefix row has another operation, and a row whose `yp` is not the
-/// image of `xp`, each rejected at `NpMap`.
+/// Per cons rule, the recursive premise `NpMap(op, …, xt) = yt`: a one-entry map whose tail row
+/// is dropped, one whose tail row has another operation, and a row whose `yt` is not the image
+/// of `xt`, each rejected at `NpMap`.
 #[test]
 fn map_prefix() {
     let m = Mutations::new();
@@ -1981,16 +1990,7 @@ fn map_prefix() {
                     map(&mut rows, &a, &[]);
                     let (y, _, extra) = map_entry(&mut rows, &a, x, 0);
                     let base = map_base(&mut rows, &a);
-                    let (xs, nil) = (rows.exprs(&[x]), rows.exprs(&[]));
-                    let (yp, ys) = (rows.exprs(&[x]), rows.exprs(&[x, y]));
-                    let arrays = [
-                        ("xs", xs),
-                        ("ys", ys),
-                        ("xp", nil),
-                        ("yp", yp),
-                        ("x", x),
-                        ("y", y),
-                    ];
+                    let arrays = map_cons(&mut rows, x, y, &[], &[x]);
                     rows.row(&name, &[&base[..], &arrays, &extra].concat());
                 }
             }
