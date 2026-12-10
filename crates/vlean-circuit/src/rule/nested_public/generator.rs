@@ -21,6 +21,9 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-generator-fields-nil" | "np-generator-fields-ord" | "np-generator-fields-rec" => {
             fields_of(r, rule)
         }
+        "np-generator-formerty-member" | "np-generator-formerty-outside" => formerty(r, rule),
+        "np-generator-ctor-member" | "np-generator-ctor-outside" => ctor(r, rule),
+        "np-generator-ctorgenall-nil" | "np-generator-ctorgenall-cons" => ctorgenall(r, rule),
         _ => unreachable!("{rule} has no generator implementation"),
     }
 }
@@ -62,6 +65,8 @@ const HDR: [&str; 16] = [
 ];
 
 /// Positions in [`HDR`].
+const N_P: usize = 2;
+const K: usize = 4;
 const N_SLOTS: usize = 7;
 
 /// The scalar header `NpHdr(K, …)` of the row's block, read from the row's header fields.
@@ -265,4 +270,154 @@ fn fields_of(r: &mut Rule<'_>, rule: &str) {
         i.clone() + c(1),
     ));
     r.give_fact(np_fields_of(&k, cls, j, s, fvs, i));
+}
+
+/// The class entry `NpCls(K, c, ind, lvls, ds, nPc, nIdx, member, nCtors, formerTy)`, read from
+/// the row's fields with `member` given; returns `[ind, lvls, ds, nPc, nIdx, nCtors, formerTy]`.
+fn cls_entry(r: &mut Rule<'_>, cls: E, member: E) -> [E; 7] {
+    let k = key(r);
+    let f = fields(
+        r,
+        ["ind", "lvls", "ds", "n_pc", "n_idx", "n_ctors", "former_ty"],
+    );
+    let [ind, lvls, ds, n_pc, n_idx, n_ctors, former_ty] = f.clone();
+    r.need_fact(np_cls(
+        &k, cls, ind, lvls, ds, n_pc, n_idx, member, n_ctors, former_ty,
+    ));
+    f
+}
+
+/// The class's `member`: `some t` (`t + 1`, `t` a field) or `none` (0).
+fn member(r: &Rule<'_>, rule: &str) -> E {
+    if rule.ends_with("-member") {
+        r.n("t") + c(1)
+    } else {
+        c(0)
+    }
+}
+
+/// `pubFormerTy fe p M` (`NestedPublicGenerator.lean:57–61`) is the class entry's `formerTy`.
+fn formerty(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let cls = r.n("c");
+    let m = member(r, rule);
+    let [ind, lvls, _, _, _, _, former_ty] = cls_entry(r, cls.clone(), m);
+    if rule == "np-generator-formerty-member" {
+        // `| some t => some (p.formers.getD t default).type`: the former's shape type `T*`.
+        let [t, mslot, m_n_idx, m_n_ctors, mtype] =
+            fields(r, ["t", "mslot", "m_n_idx", "m_n_ctors", "mtype"]);
+        r.need_fact(np_mem(&k, t, mslot, m_n_idx, m_n_ctors, mtype, former_ty));
+    } else {
+        // `| none => (pubOutsideFormer fe M.ind M.lvls).map (·.2)`: `fe.find? I = some (.indInfo
+        // cv _)` in the source view, `formerDefHeaded cv = false` (its `piResult` is a sort),
+        // `cv.type.instantiateLevelParams cv.levelParams us`.
+        let [arity, vtype, nparams, v_n_idx, all, ctors, pn, pds, pres] = fields(
+            r,
+            [
+                "arity", "vtype", "nparams", "v_n_idx", "all", "ctors", "pn", "pds", "pres",
+            ],
+        );
+        r.need_fact(np_view_ind(
+            &k,
+            c(0),
+            ind,
+            arity,
+            vtype.clone(),
+            nparams,
+            v_n_idx,
+            all,
+            ctors,
+        ));
+        r.need_fact(np_pi_all(vtype.clone(), pn, pds, pres.clone()));
+        r.ex(pres, SORT, &[]);
+        r.need_fact(np_linst(vtype, lvls, former_ty));
+    }
+    r.give_fact(np_former_ty(&k, cls));
+}
+
+/// `pubCtorWith p rd M c ctor tyN` (`NestedPublicWalkedGenerator.lean:23–30`) gives the generator
+/// entry `NpGenCtor(K, c, j, …)` of the class's constructor `j`, its kinds the `NpKind` entries.
+fn ctor(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [cls, j] = fields(r, ["c", "j"]);
+    let m = member(r, rule);
+    let [_, lvls, ds, _, _, _, _] = cls_entry(r, cls.clone(), m);
+    let [slot, n_f, ty_d, ty_n, s] = fields(r, ["slot", "n_f", "ty_d", "ty_n", "s"]);
+    r.need_fact(np_gen_ctor(
+        &k,
+        cls.clone(),
+        j.clone(),
+        slot.clone(),
+        n_f.clone(),
+        ty_d.clone(),
+        ty_n.clone(),
+        s.clone(),
+    ));
+    // `let tyD ← instPisWith M.ds (targetCtorAt M ctor.1)`.
+    let at = if rule == "np-generator-ctor-member" {
+        // `targetCtorAt`: `| some _ => c.type`, the constructor's shape type `T*`.
+        let [t, ce_type, ce_type_r] = fields(r, ["t", "ce_type", "ce_type_r"]);
+        r.need_fact(np_ctor_e(
+            &k,
+            t,
+            j.clone(),
+            slot.clone(),
+            n_f.clone(),
+            ce_type,
+            ce_type_r.clone(),
+        ));
+        ce_type_r
+    } else {
+        // `| none => c.type.instantiateLevelParams c.levelParams M.lvls`, `c` the constructor's
+        // record in the source view.
+        let [arity, vtype, v_np, v_nf, parent, at] =
+            fields(r, ["arity", "vtype", "v_np", "v_nf", "parent", "at"]);
+        r.need_fact(np_view_ctor(
+            &k,
+            c(0),
+            slot.clone(),
+            arity,
+            vtype.clone(),
+            v_np,
+            v_nf,
+            parent,
+        ));
+        r.need_fact(np_linst(vtype, lvls, at.clone()));
+        at
+    };
+    r.need_fact(np_inst_pis(ds, at, ty_d));
+    // `let (_, ihs) ← (classMinorSlot rd c ctor.1.name).toOption`.
+    r.need_fact(np_minor_slot(&k, cls.clone(), slot, s.clone()));
+    // `let (fvs, _) ← openPisAtFvars ctor.2 tyN (p.nP + p.k)`.
+    let h = hdr(r);
+    let [fvs, body] = fields(r, ["fvs", "body"]);
+    r.need_fact(np_open(
+        ty_n,
+        n_f,
+        h[N_P].clone() + h[K].clone(),
+        fvs.clone(),
+        body,
+    ));
+    // `let kinds ← (classFieldsOf p ctor.1.name ihs 0 fvs).toOption`.
+    r.need_fact(np_fields_of(&k, cls.clone(), j.clone(), s, fvs, c(0)));
+    r.give_fact(np_ctor_gen(&k, cls, j));
+}
+
+/// `pubCtorsWith`' `(M.ctors.zip ds).mapM fun q => pubCtorWith …` (`NestedPublicWalkedGenerator.lean:40`)
+/// by `List.mapM`'s equations, on the constructors `j' ≥ j` of class `c`.
+fn ctorgenall(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let cls = r.n("c");
+    if rule == "np-generator-ctorgenall-nil" {
+        // `mapM f [] = pure []`, at `M.ctors.drop nCtors`.
+        let m = r.n("member");
+        let [_, _, _, _, _, n_ctors, _] = cls_entry(r, cls.clone(), m);
+        r.give_fact(np_ctor_gen_all(&k, cls, n_ctors));
+        return;
+    }
+    // `mapM f (a :: as) = do let b ← f a; let bs ← mapM f as; pure (b :: bs)`.
+    let j = r.n("j");
+    r.need_fact(np_ctor_gen(&k, cls.clone(), j.clone()));
+    r.need_fact(np_ctor_gen_all(&k, cls.clone(), j.clone() + c(1)));
+    r.give_fact(np_ctor_gen_all(&k, cls, j));
 }

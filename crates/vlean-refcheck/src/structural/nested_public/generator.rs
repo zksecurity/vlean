@@ -31,6 +31,14 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-generator-fields-nil" | "np-generator-fields-ord" | "np-generator-fields-rec" => {
             NpFact::NpFieldsOf(b, f, n("c"), n("j"), n("s"), n("fvs"), n("i"))
         }
+        "np-generator-formerty-member" | "np-generator-formerty-outside" => {
+            NpFact::NpFormerTy(b, f, n("c"))
+        }
+        "np-generator-ctor-member" | "np-generator-ctor-outside" => {
+            NpFact::NpCtorGen(b, f, n("c"), n("j"))
+        }
+        "np-generator-ctorgenall-nil" => NpFact::NpCtorGenAll(b, f, n("c"), n("n_ctors")),
+        "np-generator-ctorgenall-cons" => NpFact::NpCtorGenAll(b, f, n("c"), n("j")),
         _ => return None,
     })
 }
@@ -67,11 +75,24 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             )
         }
         "np-generator-fields-ord" | "np-generator-fields-rec" => fields_of(s, row, stores),
+        "np-generator-formerty-member" | "np-generator-formerty-outside" => {
+            formerty(s, row, stores)
+        }
+        "np-generator-ctor-member" | "np-generator-ctor-outside" => ctor(s, row),
+        "np-generator-ctorgenall-nil" => cls_entry(s, row, number(&row.fields, "member")).map(drop),
+        "np-generator-ctorgenall-cons" => {
+            let n = |name| number(&row.fields, name);
+            let (b, f, cls, j) = (n("block"), n("first"), n("c"), n("j"));
+            s.np(NpFact::NpCtorGen(b, f, cls, j))?;
+            s.np(NpFact::NpCtorGenAll(b, f, cls, natural(j + 1)?))
+        }
         _ => Err(Error(format!("unsupported generator rule {rule}"))),
     }
 }
 
 /// Positions in the header returned by [`hdr`].
+const N_P: usize = 2;
+const K: usize = 4;
 const N_SLOTS: usize = 7;
 
 /// The header fields of a row (`hdr_*`), in `NpHdr` order, read as the premise `NpHdr(K, …)`.
@@ -229,4 +250,125 @@ fn fields_of(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<
         s.np(NpFact::NpKind(b, f, cls, j, i, 1, t, tele))?;
     }
     s.np(NpFact::NpFieldsOf(b, f, cls, j, slot, fvs, natural(i + 1)?))
+}
+
+/// The class entry `NpCls(K, c, …, member, …)` read from the row's class fields; returns
+/// `[ind, lvls, ds, nPc, nIdx, nCtors, formerTy]`.
+fn cls_entry(s: &Structural, row: &RuleInstance, member: u64) -> Result<[u64; 7]> {
+    let n = |name| number(&row.fields, name);
+    let f = ["ind", "lvls", "ds", "n_pc", "n_idx", "n_ctors", "former_ty"].map(n);
+    let [ind, lvls, ds, n_pc, n_idx, n_ctors, former_ty] = f;
+    s.np(NpFact::NpCls(
+        n("block"),
+        n("first"),
+        n("c"),
+        ind,
+        lvls,
+        ds,
+        n_pc,
+        n_idx,
+        member,
+        n_ctors,
+        former_ty,
+    ))?;
+    Ok(f)
+}
+
+/// The class's `member` (`t + 1` for a member rule, else 0).
+fn member(row: &RuleInstance) -> Result<u64> {
+    if row.rule.ends_with("-member") {
+        natural(number(&row.fields, "t") + 1)
+    } else {
+        Ok(0)
+    }
+}
+
+/// `pubFormerTy` (`NestedPublicGenerator.lean:57–61`).
+fn formerty(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    let [ind, lvls, _, _, _, _, former_ty] = cls_entry(s, row, member(row)?)?;
+    if row.rule == "np-generator-formerty-member" {
+        s.np(NpFact::NpMem(
+            b,
+            f,
+            n("t"),
+            n("mslot"),
+            n("m_n_idx"),
+            n("m_n_ctors"),
+            n("mtype"),
+            former_ty,
+        ))
+    } else {
+        let vtype = n("vtype");
+        s.np(NpFact::NpViewInd(
+            b,
+            f,
+            0,
+            ind,
+            n("arity"),
+            vtype,
+            n("nparams"),
+            n("v_n_idx"),
+            n("all"),
+            n("ctors"),
+        ))?;
+        s.np(NpFact::NpPiAll(vtype, n("pn"), n("pds"), n("pres")))?;
+        require(
+            matches!(
+                stores.expressions.get(n("pres"))?.node,
+                ExprNode::Sort { .. }
+            ),
+            "np-generator-formerty-outside: the former is definition-headed",
+        )?;
+        s.np(NpFact::NpLInst(vtype, lvls, former_ty))
+    }
+}
+
+/// `pubCtorWith` (`NestedPublicWalkedGenerator.lean:23–30`).
+fn ctor(s: &Structural, row: &RuleInstance) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f, cls, j) = (n("block"), n("first"), n("c"), n("j"));
+    let [_, lvls, ds, _, _, _, _] = cls_entry(s, row, member(row)?)?;
+    let (slot, n_f, ty_d, ty_n, ms) = (n("slot"), n("n_f"), n("ty_d"), n("ty_n"), n("s"));
+    s.np(NpFact::NpGenCtor(b, f, cls, j, slot, n_f, ty_d, ty_n, ms))?;
+    let at = if row.rule == "np-generator-ctor-member" {
+        s.np(NpFact::NpCtorE(
+            b,
+            f,
+            n("t"),
+            j,
+            slot,
+            n_f,
+            n("ce_type"),
+            n("ce_type_r"),
+        ))?;
+        n("ce_type_r")
+    } else {
+        let vtype = n("vtype");
+        s.np(NpFact::NpViewCtor(
+            b,
+            f,
+            0,
+            slot,
+            n("arity"),
+            vtype,
+            n("v_np"),
+            n("v_nf"),
+            n("parent"),
+        ))?;
+        s.np(NpFact::NpLInst(vtype, lvls, n("at")))?;
+        n("at")
+    };
+    s.np(NpFact::NpInstPis(ds, at, ty_d))?;
+    s.np(NpFact::NpMinorSlot(b, f, cls, slot, ms))?;
+    let h = hdr(s, row)?;
+    s.np(NpFact::NpOpen(
+        ty_n,
+        n_f,
+        natural(h[N_P] + h[K])?,
+        n("fvs"),
+        n("body"),
+    ))?;
+    s.np(NpFact::NpFieldsOf(b, f, cls, j, ms, n("fvs"), 0))
 }

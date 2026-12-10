@@ -6,10 +6,16 @@ use vlean_conleche::classes::{BlockShape, ClassKey, ClassRead, ClassSlot, Member
 use vlean_conleche::env::ConstantVal;
 use vlean_conleche::expr::{self as ce, Expr as Cl};
 use vlean_conleche::generator::{self as cg, ClassField};
-use vlean_conleche::level::Level as ClLevel;
+use vlean_conleche::level::{self as cl_level, Level as ClLevel};
+use vlean_conleche::positivity::NestCtorNf;
+use vlean_conleche::{Name, ANONYMOUS};
+
+use std::collections::HashMap;
 
 use super::harness::{air_of, Rows};
 use super::*;
+use vlean_conleche::classes::TargetMajor;
+use vlean_conleche::generator::{ClassCtor, ClassGen};
 
 /// The rules of `docs/nested-public/generator.json` that this module controls.
 pub(super) const COVERED: &[&str] = &[
@@ -24,6 +30,12 @@ pub(super) const COVERED: &[&str] = &[
     "np-generator-fields-nil",
     "np-generator-fields-ord",
     "np-generator-fields-rec",
+    "np-generator-formerty-member",
+    "np-generator-formerty-outside",
+    "np-generator-ctor-member",
+    "np-generator-ctor-outside",
+    "np-generator-ctorgenall-nil",
+    "np-generator-ctorgenall-cons",
 ];
 
 const MISSING: &str = "missing structural premise NestedPublic(";
@@ -70,6 +82,7 @@ const HDR: [&str; 16] = [
 /// Positions in [`HDR`].
 const N_P: usize = 2;
 const N_SLOTS: usize = 7;
+const N_CLS: usize = 8;
 
 /// A block: its key `(block, first)` and its scalar header.
 #[derive(Clone)]
@@ -630,7 +643,12 @@ fn store(rows: &mut Rows, e: &Cl) -> u64 {
             let t = store(rows, t);
             rows.proj(*s, *i, t)
         }
-        Cl::Lit(_) => unreachable!("no literal is generated"),
+        Cl::Lit(ce::Literal::NatVal(n)) => match n.limbs() {
+            [] => rows.nat(0),
+            [v] => rows.nat(*v),
+            _ => unreachable!("a small literal"),
+        },
+        Cl::Lit(_) => unreachable!("no string literal is generated"),
     }
 }
 
@@ -930,4 +948,832 @@ fn fields_agree_with_conleche() {
         }
     }
     assert!(ok >= 8 && failed >= 8, "{ok} ok, {failed} failed");
+}
+
+// The con-leche corpus: generator inputs of real blocks.
+
+/// An s-expression of the con-leche corpus: an atom, a `( … )` form or a `[ … ]` list.
+#[derive(Clone, PartialEq, Eq, Debug)]
+enum Sx {
+    A(String),
+    F(Vec<Sx>),
+    L(Vec<Sx>),
+}
+
+fn parse(text: &str) -> Sx {
+    fn go(toks: &[&str], i: &mut usize) -> Sx {
+        let t = toks[*i];
+        *i += 1;
+        match t {
+            "(" | "[" => {
+                let close = if t == "(" { ")" } else { "]" };
+                let mut out = Vec::new();
+                while toks[*i] != close {
+                    out.push(go(toks, i));
+                }
+                *i += 1;
+                if t == "(" {
+                    Sx::F(out)
+                } else {
+                    Sx::L(out)
+                }
+            }
+            _ => Sx::A(t.to_string()),
+        }
+    }
+    let spaced = text
+        .replace('(', " ( ")
+        .replace(')', " ) ")
+        .replace('[', " [ ")
+        .replace(']', " ] ");
+    let toks: Vec<&str> = spaced.split_whitespace().collect();
+    go(&toks, &mut 0)
+}
+
+/// Decoding of the corpus (`crates/vlean-conleche/tests/differential.rs`), with `(ref id)`
+/// resolved against its definitions.
+struct Dec<'a> {
+    defs: &'a HashMap<String, Sx>,
+}
+
+impl Dec<'_> {
+    fn r<'b>(&'b self, s: &'b Sx) -> &'b Sx {
+        match s {
+            Sx::F(v) if v.len() == 2 && v[0] == Sx::A("ref".into()) => {
+                let Sx::A(id) = &v[1] else {
+                    panic!("ref {s:?}")
+                };
+                &self.defs[id]
+            }
+            _ => s,
+        }
+    }
+
+    fn form<'b>(&'b self, s: &'b Sx, tag: &str) -> &'b [Sx] {
+        match self.r(s) {
+            Sx::F(v) if v[0] == Sx::A(tag.into()) => &v[1..],
+            other => panic!("expected ({tag} …), got {other:?}"),
+        }
+    }
+
+    fn atom<'b>(&'b self, s: &'b Sx) -> &'b str {
+        match self.r(s) {
+            Sx::A(x) => x,
+            other => panic!("expected an atom, got {other:?}"),
+        }
+    }
+
+    fn nat(&self, s: &Sx) -> u64 {
+        self.atom(s).parse().unwrap()
+    }
+
+    fn name(&self, s: &Sx) -> Name {
+        match self.atom(s) {
+            "anon" => ANONYMOUS,
+            x => x.parse().unwrap(),
+        }
+    }
+
+    fn list<T>(&self, s: &Sx, g: impl Fn(&Self, &Sx) -> T) -> Vec<T> {
+        match self.r(s) {
+            Sx::L(v) => v.iter().map(|x| g(self, x)).collect(),
+            other => panic!("expected a list, got {other:?}"),
+        }
+    }
+
+    fn level(&self, s: &Sx) -> ClLevel {
+        match self.r(s) {
+            Sx::A(x) if x == "z" => ClLevel::Zero,
+            Sx::F(v) => match (self.atom(&v[0]), &v[1..]) {
+                ("s", [x]) => cl_level::succ(self.level(x)),
+                ("p", [x]) => ClLevel::Param(self.name(x)),
+                ("max", [x, y]) => cl_level::max(self.level(x), self.level(y)),
+                ("imax", [x, y]) => cl_level::imax(self.level(x), self.level(y)),
+                _ => panic!("level {s:?}"),
+            },
+            _ => panic!("level {s:?}"),
+        }
+    }
+
+    fn levels(&self, s: &Sx) -> Vec<ClLevel> {
+        self.list(s, |d, x| d.level(x))
+    }
+
+    fn expr(&self, s: &Sx) -> Cl {
+        let Sx::F(v) = self.r(s) else {
+            panic!("expr {s:?}")
+        };
+        let x = &v[1..];
+        match self.atom(&v[0]) {
+            "bv" => ce::bvar(self.nat(&x[0])),
+            "fv" => ce::fvar(self.nat(&x[0]), self.expr(&x[1])),
+            "sort" => ce::sort(self.level(&x[0])),
+            "c" => ce::cnst(self.name(&x[0]), self.levels(&x[1])),
+            "app" => ce::app(self.expr(&x[0]), self.expr(&x[1])),
+            "lam" => ce::lam(self.expr(&x[0]), self.expr(&x[1])),
+            "pi" => ce::pi(self.expr(&x[0]), self.expr(&x[1])),
+            "proj" => ce::proj(self.name(&x[0]), self.nat(&x[1]), self.expr(&x[2])),
+            "nat" => Cl::Lit(ce::Literal::NatVal(ce::NatLit::from_u128(
+                self.atom(&x[0]).parse().unwrap(),
+            ))),
+            tag => panic!("expr {tag}"),
+        }
+    }
+
+    fn exprs(&self, s: &Sx) -> Vec<Cl> {
+        self.list(s, |d, x| d.expr(x))
+    }
+
+    fn pair<A, B>(
+        &self,
+        s: &Sx,
+        g: impl Fn(&Self, &Sx) -> A,
+        h: impl Fn(&Self, &Sx) -> B,
+    ) -> (A, B) {
+        let x = self.form(s, "t");
+        (g(self, &x[0]), h(self, &x[1]))
+    }
+
+    fn cv(&self, s: &Sx) -> ConstantVal {
+        let x = self.form(s, "cv");
+        ConstantVal {
+            name: self.name(&x[0]),
+            level_params: self.list(&x[1], |d, y| d.name(y)),
+            ty: self.expr(&x[2]),
+        }
+    }
+
+    fn ckey(&self, s: &Sx) -> ClassKey {
+        let x = self.form(s, "ckey");
+        ClassKey {
+            ind: self.name(&x[0]),
+            lvls: self.levels(&x[1]),
+            ds: self.exprs(&x[2]),
+        }
+    }
+
+    fn slot(&self, s: &Sx) -> ClassSlot {
+        let Sx::F(v) = self.r(s) else {
+            panic!("slot {s:?}")
+        };
+        match self.atom(&v[0]) {
+            "motive" => ClassSlot::Motive(self.ckey(&v[1])),
+            "minor" => ClassSlot::Minor(
+                self.nat(&v[1]),
+                self.name(&v[2]),
+                self.list(&v[3], |d, y| d.pair(y, |d, z| d.nat(z), |d, z| d.nat(z))),
+            ),
+            t => panic!("slot {t}"),
+        }
+    }
+
+    fn major(&self, s: &Sx) -> TargetMajor {
+        let x = self.form(s, "major");
+        TargetMajor {
+            ind: self.name(&x[0]),
+            lvls: self.levels(&x[1]),
+            ds: self.exprs(&x[2]),
+            n_pc: self.nat(&x[3]),
+            n_idx: self.nat(&x[4]),
+            ctors: self.list(&x[5], |d, y| d.pair(y, |d, z| d.cv(z), |d, z| d.nat(z))),
+            member: match self.r(&x[6]) {
+                Sx::A(n) if n == "none" => None,
+                other => Some(self.nat(&self.form(other, "some")[0])),
+            },
+            nfs: self.list(&x[7], |d, y| {
+                let z = d.form(y, "ctornf");
+                NestCtorNf {
+                    ctor: d.name(&z[0]),
+                    lvls: d.levels(&z[1]),
+                    ds: d.exprs(&z[2]),
+                    ty: d.expr(&z[3]),
+                }
+            }),
+            pfvs: self.exprs(&x[8]),
+        }
+    }
+
+    fn field(&self, s: &Sx) -> ClassField {
+        match self.r(s) {
+            Sx::A(x) if x == "ordinary" => ClassField::Ordinary,
+            _ => {
+                let x = self.form(s, "recursive");
+                ClassField::Recursive(self.nat(&x[0]), self.nat(&x[1]))
+            }
+        }
+    }
+
+    fn cctor(&self, s: &Sx) -> ClassCtor {
+        let x = self.form(s, "cctor");
+        ClassCtor {
+            cv: self.cv(&x[0]),
+            n_f: self.nat(&x[1]),
+            kinds: self.list(&x[2], |d, y| d.field(y)),
+            ty_d: self.expr(&x[3]),
+            ty_n: self.expr(&x[4]),
+        }
+    }
+
+    fn gen(&self, s: &Sx) -> ClassGen {
+        let x = self.form(s, "gen");
+        ClassGen {
+            n_p: self.nat(&x[0]),
+            params: self.exprs(&x[1]),
+            cls: self.list(&x[2], |d, y| d.major(y)),
+            former_tys: self.exprs(&x[3]),
+            slots: self.list(&x[4], |d, y| d.slot(y)),
+            ctors: self.list(&x[5], |d, y| d.list(y, |d, z| d.cctor(z))),
+            elim: self.level(&x[6]),
+            pre: self.exprs(&x[7]),
+        }
+    }
+}
+
+/// The generator inputs of the corpus's `prefixBinders` cases: the 14 blocks of
+/// `crates/vlean-conleche/tests/lean/Corpus.lean` (Nat-like, with parameters, indexed, mutual,
+/// structures, reflexive, nested), as the real con-leche computed them, with `pre` computed by
+/// the mirror.
+fn corpus_gens() -> Vec<ClassGen> {
+    let text = include_str!("../../../../../vlean-conleche/tests/fixtures/corpus.sexp");
+    let mut defs = HashMap::new();
+    let mut gens = Vec::new();
+    for line in text.lines() {
+        if line.starts_with("(def ") {
+            let Sx::F(v) = parse(line) else { panic!() };
+            let Sx::A(id) = &v[1] else { panic!() };
+            defs.insert(id.clone(), v[2].clone());
+        } else if line.starts_with("(case K74 prefixBinders ") {
+            let Sx::F(v) = parse(line) else { panic!() };
+            let Sx::F(args) = &v[3] else { panic!() };
+            let mut g = Dec { defs: &defs }.gen(&args[1]);
+            g.pre = g
+                .prefix_binders()
+                .expect("the corpus's prefixes are generated");
+            gens.push(g);
+        }
+    }
+    assert_eq!(gens.len(), 14);
+    gens
+}
+
+/// Constant names renamed to certificate slots (the corpus's names are free numbers).
+struct Renamer {
+    pool: Vec<u64>,
+    map: HashMap<Name, u64>,
+}
+
+impl Renamer {
+    fn name(&mut self, n: Name) -> u64 {
+        let next = self.map.len();
+        *self
+            .map
+            .entry(n)
+            .or_insert_with(|| *self.pool.get(next).expect("enough certificate slots"))
+    }
+
+    fn expr(&mut self, e: &Cl) -> Cl {
+        match e {
+            Cl::FVar(i, ty) => ce::fvar(*i, self.expr(ty)),
+            Cl::Const(n, us) => ce::cnst(self.name(*n), us.clone()),
+            Cl::App(f, a) => ce::app(self.expr(f), self.expr(a)),
+            Cl::Lam(t, b) => ce::lam(self.expr(t), self.expr(b)),
+            Cl::ForallE(t, b) => ce::pi(self.expr(t), self.expr(b)),
+            Cl::LetE(t, x, b) => ce::let_e(self.expr(t), self.expr(x), self.expr(b)),
+            Cl::Proj(s, i, t) => ce::proj(self.name(*s), *i, self.expr(t)),
+            _ => e.clone(),
+        }
+    }
+
+    fn exprs(&mut self, es: &[Cl]) -> Vec<Cl> {
+        es.iter().map(|e| self.expr(e)).collect()
+    }
+
+    fn cv(&mut self, cv: &ConstantVal) -> ConstantVal {
+        ConstantVal {
+            name: self.name(cv.name),
+            level_params: cv.level_params.clone(),
+            ty: self.expr(&cv.ty),
+        }
+    }
+
+    fn gen(&mut self, g: &ClassGen) -> ClassGen {
+        let cls = g
+            .cls
+            .iter()
+            .map(|m| TargetMajor {
+                ind: self.name(m.ind),
+                lvls: m.lvls.clone(),
+                ds: self.exprs(&m.ds),
+                n_pc: m.n_pc,
+                n_idx: m.n_idx,
+                ctors: m.ctors.iter().map(|(cv, n)| (self.cv(cv), *n)).collect(),
+                member: m.member,
+                nfs: vec![],
+                pfvs: self.exprs(&m.pfvs),
+            })
+            .collect();
+        let slots = g
+            .slots
+            .iter()
+            .map(|s| match s {
+                ClassSlot::Motive(k) => ClassSlot::Motive(ClassKey {
+                    ind: self.name(k.ind),
+                    lvls: k.lvls.clone(),
+                    ds: self.exprs(&k.ds),
+                }),
+                ClassSlot::Minor(c, n, ihs) => ClassSlot::Minor(*c, self.name(*n), ihs.clone()),
+            })
+            .collect();
+        let ctors = g
+            .ctors
+            .iter()
+            .map(|xs| {
+                xs.iter()
+                    .map(|x| ClassCtor {
+                        cv: self.cv(&x.cv),
+                        n_f: x.n_f,
+                        kinds: x.kinds.clone(),
+                        ty_d: self.expr(&x.ty_d),
+                        ty_n: self.expr(&x.ty_n),
+                    })
+                    .collect()
+            })
+            .collect();
+        ClassGen {
+            n_p: g.n_p,
+            params: self.exprs(&g.params),
+            cls,
+            former_tys: self.exprs(&g.former_tys),
+            slots,
+            ctors,
+            elim: g.elim.clone(),
+            pre: self.exprs(&g.pre),
+        }
+    }
+}
+
+/// A corpus block over certificate slots: the rows, the key and header, the renamed generator
+/// input, the member names in member order, and a slot for unused slot fields.
+struct Fx {
+    rows: Rows,
+    blk: Blk,
+    g: ClassGen,
+    members: Vec<u64>,
+    unused: u64,
+}
+
+/// The corpus block `g` over the slots of a certificate.
+fn fixture(g: &ClassGen) -> Fx {
+    let cert = emit(
+        INDUCTIVES,
+        &[
+            "Nat",
+            "Bool",
+            "Eq",
+            "Prod",
+            "LeftTree",
+            "Chain",
+            "And",
+            "Exists",
+            "Acc",
+            "BranchPair",
+            "List",
+            "Or",
+            "VecLike",
+        ],
+    );
+    let pool: Vec<u64> = cert
+        .slots
+        .rows
+        .iter()
+        .map(|row| row.id(cert.slots.providers).unwrap())
+        .collect();
+    let unused = pool[0];
+    let mut names = Renamer {
+        pool: pool[1..].to_vec(),
+        map: HashMap::new(),
+    };
+    let g = names.gen(g);
+    let mut members: Vec<(u64, u64)> = g
+        .cls
+        .iter()
+        .filter_map(|m| m.member.map(|t| (t, m.ind)))
+        .collect();
+    members.sort();
+    let members: Vec<u64> = members.into_iter().map(|(_, ind)| ind).collect();
+    let mut rows = Rows::from_certificate(cert);
+    let mut blk = Blk::new(&mut rows, &members, g.n_p);
+    blk.hdr[N_SLOTS] = g.slots.len() as u64;
+    blk.hdr[N_CLS] = g.cls.len() as u64;
+    Fx {
+        rows,
+        blk,
+        g,
+        members,
+        unused,
+    }
+}
+
+impl Fx {
+    /// The slots of the class reading as the tests state them.
+    fn slots(&self) -> Vec<Slot> {
+        let mut motives = 0;
+        self.g
+            .slots
+            .iter()
+            .map(|s| match s {
+                ClassSlot::Motive(_) => {
+                    motives += 1;
+                    Slot::Motive(motives - 1)
+                }
+                ClassSlot::Minor(c, n, ihs) => Slot::Minor(*c, *n, ihs.clone()),
+            })
+            .collect()
+    }
+
+    /// The class entry's fields `NpCls(K, c, …)`, stated by hand, with `member` coded.
+    fn cls(&mut self, c: usize) -> Vec<(&'static str, u64)> {
+        let m = self.g.cls[c].clone();
+        let lvls = levels(&mut self.rows, &m.lvls);
+        let (ds, _) = store_all(&mut self.rows, &m.ds);
+        let former_ty = store(&mut self.rows, &self.g.former_tys[c]);
+        let member = m.member.map_or(0, |t| t + 1);
+        let values = [
+            c as u64,
+            m.ind,
+            lvls,
+            ds,
+            m.n_pc,
+            m.n_idx,
+            member,
+            m.ctors.len() as u64,
+            former_ty,
+        ];
+        self.blk.assume(&mut self.rows, Bus::NpCls, &values);
+        vec![
+            ("ind", m.ind),
+            ("lvls", lvls),
+            ("ds", ds),
+            ("n_pc", m.n_pc),
+            ("n_idx", m.n_idx),
+            ("n_ctors", m.ctors.len() as u64),
+            ("former_ty", former_ty),
+        ]
+    }
+
+    /// Add the rows deriving `NpCtorGen(K, c, j)` (`pubCtorWith` on the datum `tyN` of the
+    /// constructor), stating the other families' facts by hand from the mirror. Returns whether
+    /// the generator entry (`tyD`, kinds) is the mirror's `pubCtorWith`.
+    fn ctor(&mut self, c: usize, j: usize) -> bool {
+        let (g, k) = (self.g.clone(), self.members.len() as u64);
+        let (m, x) = (&g.cls[c], &g.ctors[c][j]);
+        let slots = self.slots();
+        let (hits, s) = minorslot(
+            &mut self.rows,
+            &self.blk,
+            &slots,
+            c as u64,
+            x.cv.name,
+            self.unused,
+        );
+        assert_eq!(hits, 1);
+        let ty_d = store(&mut self.rows, &x.ty_d);
+        let ty_n = store(&mut self.rows, &x.ty_n);
+        let gen_ctor = [c as u64, j as u64, x.cv.name, x.n_f, ty_d, ty_n, s];
+        self.blk.assume(&mut self.rows, Bus::NpGenCtor, &gen_ctor);
+        let mut fields = self.blk.with(&[("c", c as u64), ("j", j as u64)]);
+        fields.extend(self.cls(c));
+        fields.extend([
+            ("slot", x.cv.name),
+            ("n_f", x.n_f),
+            ("ty_d", ty_d),
+            ("ty_n", ty_n),
+            ("s", s),
+        ]);
+        let cv = &m.ctors[j].0;
+        let (at, rule) = if let Some(t) = m.member {
+            // The shape type `T*` is the corpus's constructor type; its raw type is not read.
+            let at = cv.ty.clone();
+            let at_id = store(&mut self.rows, &at);
+            let ctor_e = [t, j as u64, x.cv.name, x.n_f, at_id, at_id];
+            self.blk.assume(&mut self.rows, Bus::NpCtorE, &ctor_e);
+            fields.extend([("t", t), ("ce_type", at_id), ("ce_type_r", at_id)]);
+            (at, "np-generator-ctor-member")
+        } else {
+            let at = ce::instantiate_level_params(&cv.level_params, &m.lvls, &cv.ty);
+            let (vtype, at_id) = (store(&mut self.rows, &cv.ty), store(&mut self.rows, &at));
+            let lvls = levels(&mut self.rows, &m.lvls);
+            let arity = cv.level_params.len() as u64;
+            let view = [0, x.cv.name, arity, vtype, m.n_pc, x.n_f, m.ind];
+            self.blk.assume(&mut self.rows, Bus::NpViewCtor, &view);
+            self.rows.assume(Bus::NpLInst, &[vtype, lvls, at_id]);
+            fields.extend([
+                ("arity", arity),
+                ("vtype", vtype),
+                ("v_np", m.n_pc),
+                ("v_nf", x.n_f),
+                ("parent", m.ind),
+                ("at", at_id),
+            ]);
+            (at, "np-generator-ctor-outside")
+        };
+        let inst = ce::inst_pis_with(&m.ds, &at).expect("the parameters instantiate");
+        let (ds, _) = store_all(&mut self.rows, &m.ds);
+        let (at_id, inst_id) = (store(&mut self.rows, &at), store(&mut self.rows, &inst));
+        self.rows.assume(Bus::NpInstPis, &[ds, at_id, inst_id]);
+        fields.extend(self.blk.hdr_fields(&mut self.rows));
+        let d = g.n_p + k;
+        let (fvs, body) = ce::open_pis_at_fvars(x.n_f, &x.ty_n, d).expect("the datum opens");
+        let (fvs_id, _) = store_all(&mut self.rows, &fvs);
+        let body_id = store(&mut self.rows, &body);
+        self.rows
+            .assume(Bus::NpOpen, &[ty_n, x.n_f, d, fvs_id, body_id]);
+        fields.extend([("fvs", fvs_id), ("body", body_id)]);
+        let members = self.members.clone();
+        let kinds = fields_of(
+            &mut self.rows,
+            &self.blk,
+            &members,
+            (c as u64, j as u64, s),
+            &slots[s as usize],
+            &fvs,
+            self.unused,
+            false,
+        );
+        for (i, kind) in x.kinds.iter().enumerate() {
+            let (code, t, tele) = kind_code(kind);
+            let fact = [c as u64, j as u64, i as u64, code, t, tele];
+            self.blk.assume(&mut self.rows, Bus::NpKind, &fact);
+        }
+        self.rows.row(rule, &fields);
+        inst == x.ty_d && kinds.as_ref() == Some(&x.kinds)
+    }
+
+    /// Add the rows deriving `NpCtorGenAll(K, c, 0)`: every constructor of class `c`.
+    fn ctorgenall(&mut self, c: usize) {
+        let n = self.g.ctors[c].len();
+        let mut fields = self.blk.with(&[("c", c as u64)]);
+        fields.extend(self.cls(c));
+        let member = self.g.cls[c].member.map_or(0, |t| t + 1);
+        fields.push(("member", member));
+        self.rows.row("np-generator-ctorgenall-nil", &fields);
+        for j in (0..n).rev() {
+            assert!(self.ctor(c, j), "class {c} constructor {j}");
+            let fields = self.blk.with(&[("c", c as u64), ("j", j as u64)]);
+            self.rows.row("np-generator-ctorgenall-cons", &fields);
+        }
+    }
+}
+
+/// The corpus block whose generator input satisfies `pred`.
+fn corpus_block(pred: impl Fn(&ClassGen) -> bool) -> Fx {
+    fixture(
+        corpus_gens()
+            .iter()
+            .find(|g| pred(g))
+            .expect("a corpus block"),
+    )
+}
+
+/// The Nat-like block `N` (one class, `zero` and `succ`).
+fn nat_like() -> Fx {
+    corpus_block(|g| g.n_p == 0 && g.cls.len() == 1 && g.ctors[0].len() == 2)
+}
+
+/// A nested block (a class outside the block).
+fn nested() -> Fx {
+    corpus_block(|g| g.cls.iter().any(|m| m.member.is_none()))
+}
+
+#[test]
+fn formerty_member() {
+    let m = Mutations::new();
+    let mut fx = nat_like();
+    let former_ty = store(&mut fx.rows, &fx.g.former_tys[0]);
+    let mut fields = fx.blk.with(&[("c", 0), ("t", 0)]);
+    fields.extend(fx.cls(0));
+    let mem = [0, fx.members[0], 0, 2, former_ty, former_ty];
+    fx.blk.assume(&mut fx.rows, Bus::NpMem, &mem);
+    fields.extend([
+        ("mslot", fx.members[0]),
+        ("m_n_idx", 0),
+        ("m_n_ctors", 2),
+        ("mtype", former_ty),
+    ]);
+    fx.rows.row("np-generator-formerty-member", &fields);
+    fx.rows.accept(&m);
+    // Rejected: the class's former type is not the member's shape type.
+    let mut fx = nat_like();
+    let mut fields = fx.blk.with(&[("c", 0), ("t", 0)]);
+    fields.extend(fx.cls(0));
+    let other = fx.rows.sort_zero();
+    let mem = [0, fx.members[0], 0, 2, other, other];
+    fx.blk.assume(&mut fx.rows, Bus::NpMem, &mem);
+    fields.extend([
+        ("mslot", fx.members[0]),
+        ("m_n_idx", 0),
+        ("m_n_ctors", 2),
+        ("mtype", other),
+    ]);
+    fx.rows.row("np-generator-formerty-member", &fields);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpMem"),
+        Expect::Bus(Bus::NpMem),
+        "another former type",
+    );
+}
+
+/// The row of `formerty-outside` for a class of `Nat` (stated as outside the block) whose source
+/// view type is `vtype`; the class's former type is `vtype` (no level parameter).
+fn formerty_outside_row(rows: &mut Rows, nat: u64, vtype: &Cl) {
+    let blk = Blk::new(rows, &[nat], 0);
+    let ty = store(rows, vtype);
+    let (lnil, enil) = (rows.levels(&[]), rows.exprs(&[]));
+    blk.assume(rows, Bus::NpCls, &[0, nat, lnil, enil, 0, 0, 0, 2, ty]);
+    let view = [0, nat, 0, ty, 0, 0, enil, enil];
+    blk.assume(rows, Bus::NpViewInd, &view);
+    let (pi, _) = pi_all(rows, vtype);
+    rows.assume(Bus::NpLInst, &[ty, lnil, ty]);
+    let mut fields = blk.with(&[
+        ("c", 0),
+        ("ind", nat),
+        ("lvls", lnil),
+        ("ds", enil),
+        ("n_pc", 0),
+        ("n_idx", 0),
+        ("n_ctors", 2),
+        ("former_ty", ty),
+        ("arity", 0),
+        ("vtype", ty),
+        ("nparams", 0),
+        ("v_n_idx", 0),
+        ("all", enil),
+        ("ctors", enil),
+        ("pn", ce::pi_binders(vtype).0.len() as u64),
+    ]);
+    fields.extend(pi);
+    rows.row("np-generator-formerty-outside", &fields);
+}
+
+#[test]
+fn formerty_outside() {
+    let m = Mutations::new();
+    let (mut rows, s) = with_nat();
+    formerty_outside_row(&mut rows, s[0], &ce::sort(cl_level::succ(ClLevel::Zero)));
+    rows.accept(&m);
+    // Rejected: a former whose telescope ends in a variable (`formerDefHeaded`).
+    let (mut rows, s) = with_nat();
+    formerty_outside_row(&mut rows, s[0], &ce::pi(ce::sort0(), ce::bvar(0)));
+    rows.reject(
+        &m,
+        "definition-headed",
+        Expect::Air(air_of(&m, "np-generator-formerty-outside")),
+        "a definition-headed former",
+    );
+}
+
+#[test]
+fn ctor_member() {
+    let m = Mutations::new();
+    let mut fx = nat_like();
+    assert!(fx.ctor(0, 1));
+    fx.rows.accept(&m);
+    // Rejected: a generator entry whose declared telescope is not the class's specialization.
+    let mut fx = nat_like();
+    fx.g.ctors[0][1].ty_d = ce::sort0();
+    assert!(!fx.ctor(0, 1));
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpInstPis"),
+        Expect::Bus(Bus::NpInstPis),
+        "another declared telescope",
+    );
+}
+
+#[test]
+fn ctor_outside() {
+    let m = Mutations::new();
+    let mut fx = nested();
+    let c = fx.g.cls.iter().position(|m| m.member.is_none()).unwrap();
+    assert!(fx.ctor(c, 0));
+    fx.rows.accept(&m);
+    // Rejected: the constructor read in the source view under another parent.
+    let mut fx = nested();
+    assert!(fx.ctor(c, 0));
+    fx.rows
+        .set("np-generator-ctor-outside", 0, "parent", fx.unused);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpViewCtor"),
+        Expect::Bus(Bus::NpViewCtor),
+        "another parent",
+    );
+}
+
+#[test]
+fn ctorgenall_nil() {
+    let m = Mutations::new();
+    let mut fx = nat_like();
+    fx.ctorgenall(0);
+    fx.rows.accept(&m);
+    // Rejected: the end of the constructors of an outside class (the class is a member).
+    fx.rows.set("np-generator-ctorgenall-nil", 0, "member", 0);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpCls"),
+        Expect::Bus(Bus::NpCls),
+        "another class",
+    );
+}
+
+#[test]
+fn ctorgenall_cons() {
+    let m = Mutations::new();
+    let mut fx = nat_like();
+    fx.ctorgenall(0);
+    fx.rows.accept(&m);
+    // Rejected: the list without the generator entry of `zero`.
+    fx.rows.remove("np-generator-ctor-member", 1);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpCtorGen"),
+        Expect::Bus(Bus::NpCtorGen),
+        "a missing constructor",
+    );
+}
+
+/// On every corpus block (Nat-like, with parameters, indexed, Prop-valued, structures, mutual,
+/// reflexive, nested), `NpCtorGenAll(K, c, 0)` is derived for every class with the generator
+/// entries con-leche computed (`pubCtorWith` agrees with `classCtorOf`'s `tyD` and kinds); on a
+/// block whose recursive field loses its IH (`classFieldsOf` throws), the field's row is
+/// refused.
+#[test]
+fn ctor_agrees_with_conleche() {
+    let m = Mutations::new();
+    let gens = corpus_gens();
+    for (b, g) in gens.iter().enumerate() {
+        let mut fx = fixture(g);
+        for c in 0..fx.g.cls.len() {
+            fx.ctorgenall(c);
+        }
+        fx.rows.accept(&m);
+        // The failing input: the first recursive field's minor premise without IHs.
+        let Some((c, j)) = (0..g.cls.len())
+            .flat_map(|c| (0..g.ctors[c].len()).map(move |j| (c, j)))
+            .find(|&(c, j)| {
+                g.ctors[c][j]
+                    .kinds
+                    .iter()
+                    .any(|k| *k != ClassField::Ordinary)
+            })
+        else {
+            continue;
+        };
+        let mut fx = fixture(g);
+        let x = fx.g.ctors[c][j].clone();
+        let slots = fx.slots();
+        let s = slots
+            .iter()
+            .position(
+                |sl| matches!(sl, Slot::Minor(c2, n, _) if *c2 == c as u64 && *n == x.cv.name),
+            )
+            .unwrap();
+        let ClassSlot::Minor(_, _, ihs) = &mut fx.g.slots[s] else {
+            unreachable!()
+        };
+        ihs.clear();
+        let mut rd = ClassRead {
+            slots: fx.g.slots.clone(),
+            rec_cls: vec![],
+        };
+        let (_, read) = cg::class_minor_slot(&rd, c as u64, x.cv.name).unwrap();
+        let d = fx.g.n_p + fx.members.len() as u64;
+        let (fvs, _) = ce::open_pis_at_fvars(x.n_f, &x.ty_n, d).unwrap();
+        let shape = shape(&fx.members);
+        assert!(
+            cg::class_fields_of(&shape, x.cv.name, &read, 0, &fvs).is_err(),
+            "block {b}"
+        );
+        rd.rec_cls.clear();
+        let slots = fx.slots();
+        let members = fx.members.clone();
+        let got = fields_of(
+            &mut fx.rows,
+            &fx.blk,
+            &members,
+            (c as u64, j as u64, s as u64),
+            &slots[s],
+            &fvs,
+            fx.unused,
+            true,
+        );
+        assert_eq!(got, None, "block {b}");
+        fx.rows.reject(
+            &m,
+            &format!("{MISSING}NpIhScan"),
+            Expect::Bus(Bus::NpIhScan),
+            &format!("block {b}"),
+        );
+    }
 }
