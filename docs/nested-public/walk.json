@@ -1,3 +1,207 @@
 {
-  "rules": []
+  "rules": [
+    {
+      "rule": "np-walk-entry-ok",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "container": "slot",
+        "k": "slot",
+        "arity": "natural",
+        "ty": "expression",
+        "np": "natural",
+        "nf": "natural",
+        "parent": "slot",
+        "ds": "expression_array",
+        "body": "expression",
+        "head": "expression",
+        "args": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpCtorEntry(block,first,container,k,1,np,nf)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-entry-none-name",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "container": "slot",
+        "k": "slot",
+        "arity": "natural",
+        "ty": "expression",
+        "np": "natural",
+        "nf": "natural",
+        "parent": "slot",
+        "ds": "expression_array",
+        "body": "expression",
+        "head": "expression",
+        "args": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpCtorEntry(block,first,container,k,0,0,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-entry-none-head",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "container": "slot",
+        "k": "slot",
+        "arity": "natural",
+        "ty": "expression",
+        "np": "natural",
+        "nf": "natural",
+        "parent": "slot",
+        "ds": "expression_array",
+        "body": "expression",
+        "head": "expression",
+        "args": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpCtorEntry(block,first,container,k,0,0,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-entry-none-short",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "container": "slot",
+        "k": "slot",
+        "arity": "natural",
+        "ty": "expression",
+        "np": "natural",
+        "nf": "natural",
+        "parent": "slot",
+        "n": "natural",
+        "ds": "expression_array",
+        "res": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpCtorEntry(block,first,container,k,0,0,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-entry-none-kind",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "container": "slot",
+        "k": "slot"
+      },
+      "ranked": false,
+      "conclusion": "NpCtorEntry(block,first,container,k,0,0,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-container-start",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "container": "slot",
+        "arity": "natural",
+        "ty": "expression",
+        "nparams": "natural",
+        "n_idx": "natural",
+        "all": "expression_array",
+        "ctors": "expression_array",
+        "acc": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpContainer(block,first,container,0,acc,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-container-keep",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "container": "slot",
+        "arity": "natural",
+        "ty": "expression",
+        "nparams": "natural",
+        "n_idx": "natural",
+        "all": "expression_array",
+        "ctors": "expression_array",
+        "i": "natural",
+        "acc": "expression_array",
+        "first_pc": "natural",
+        "x": "expression",
+        "k": "slot",
+        "np": "natural",
+        "nf": "natural",
+        "entry": "expression",
+        "lnil": "level_array",
+        "acc_prime": "expression_array",
+        "first_pc_prime": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpContainer(block,first,container,i+1,acc_prime,first_pc_prime)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-container-skip",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "container": "slot",
+        "arity": "natural",
+        "ty": "expression",
+        "nparams": "natural",
+        "n_idx": "natural",
+        "all": "expression_array",
+        "ctors": "expression_array",
+        "i": "natural",
+        "acc": "expression_array",
+        "first_pc": "natural",
+        "x": "expression",
+        "k": "slot"
+      },
+      "ranked": false,
+      "conclusion": "NpContainer(block,first,container,i+1,acc,first_pc)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-container-res-empty",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "container": "slot",
+        "arity": "natural",
+        "ty": "expression",
+        "nparams": "natural",
+        "n_idx": "natural",
+        "all": "expression_array",
+        "ctors": "expression_array",
+        "i": "natural",
+        "acc": "expression_array",
+        "first_pc": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpContainerRes(block,first,container,nparams,acc)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-container-res-some",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "container": "slot",
+        "arity": "natural",
+        "ty": "expression",
+        "nparams": "natural",
+        "n_idx": "natural",
+        "all": "expression_array",
+        "ctors": "expression_array",
+        "i": "natural",
+        "acc": "expression_array",
+        "first_pc": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpContainerRes(block,first,container,first_pc,acc)",
+      "premises": []
+    }
+  ]
 }
