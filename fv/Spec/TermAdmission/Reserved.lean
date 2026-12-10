@@ -99,7 +99,7 @@ constructors. Former and constructor records supply their names and terms.
 A member's position selects its role and ordinals. Admission checks the
 recursor type and its equations separately. The circuit's address of a public
 member also binds the block's interfaces, including recursor types, equations,
-field counts and elimination flags (rule/inductive.rs:319–335,
+field counts and elimination flags (rule/inductive.rs:362–378,
 vlean-hash/src/inductive.rs:35–38); this identity does not. -/
 def blockMatches (h : History) (b : Block) : Bool := Id.run do
   let [m] := b.members | return false

@@ -1,11 +1,15 @@
 # Formal verification
 
 The nested arm of the admission rules states the planned replacement of the
-circuit's nested rule, a public certificate. The Rust on this branch admits no
-nested block: the kernel-style private pipeline is removed and the replacement
-is not implemented yet, so the circuit admits no block that the nested arm would
-have to cover. Pins on the Rust rule sources only trigger re-inspection; they
-are not a mirror link for the replacement. The owner requires this soundness proof before that
+circuit's nested rule, a public certificate. The circuit admits no block
+through the nested arm: the kernel-style private pipeline is removed and the
+replacement is being implemented. A block that Lean's kernel treats as nested,
+such as one with a field `Ignores (VecLike E 0)` where
+`def Ignores (_ : Type) := Nat`, can still be admitted as an ordinary family,
+with a family recursor, through the erased-field case that the family rules
+also have (`RecursiveFields.erased`). Pins on the Rust rule sources only
+trigger re-inspection of the mirrored non-nested rules; they are not a mirror
+link for the replacement. The owner requires this soundness proof before that
 Rust change. The nested premises are in part equations on pure functions of
 con-leche (its class reader, recursor type and rule generators,
 large-elimination and K checks, firing data and positivity-walk helpers), so
@@ -61,10 +65,13 @@ Gaps to the circuit: the nested arm (above); imports; and the Lean rules
 mirror the Rust by inspection, without a differential test. `Admitted` starts
 from the empty context and has no import step, while the circuit installs
 imported declarations at rank 0 without re-running any admission premise
-(`crates/vlean-circuit/src/boundary.rs`, `import_opening`) and, in judgment
-mode, provides imported Check, Infer, Red, DefEq and Leq facts with no
-derivation (`judgment.rs`, `judgment-import-*`), which point and quotient
-admission can read. So the theorem covers a proof's history only when every
+(`crates/vlean-circuit/src/boundary.rs`: `import_opening` for their types,
+values, addresses and inductive data, `recursor_chain` for their recursor
+rules) and, in judgment mode, provides imported Check, Infer, Red, DefEq and
+Leq facts with no derivation (`judgment.rs`, `judgment-import-*`), which point
+and quotient admission can read. Only family admission and admitted inductive,
+constructor and recursor slots require the other mode; imported ones are
+allowed in judgment mode. So the theorem covers a proof's history only when every
 imported declaration and judgment was itself derived by these rules in an
 earlier proof and matched to its export by `vlean-link`; that composition is
 neither stated nor proved. The non-nested rules were re-inspected at

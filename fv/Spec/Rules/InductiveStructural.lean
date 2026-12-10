@@ -75,9 +75,9 @@ inductive ClosePi (abs : Expr → List Expr → Nat → Nat → Expr → Prop) :
       : ClosePi abs e (p ++ [.fvar d ty]) out
 
 inductive PiTail : Expr → Nat → Expr → Prop where
-  -- rule/nested.rs Rule::binder_tail(PI, Bus::PiTail, false) for "pi-tail-nil"
+  -- rule/inductive.rs Rule::binder_tail(PI, Bus::PiTail, false) for "pi-tail-nil"
   | pi_tail_nil (t : Expr) : PiTail t 0 t
-  -- rule/nested.rs Rule::binder_tail(PI, Bus::PiTail, true) for "pi-tail-step"
+  -- rule/inductive.rs Rule::binder_tail(PI, Bus::PiTail, true) for "pi-tail-step"
   | pi_tail_step (a b tail : Expr) (n : Nat) (prev : PiTail b n tail)
       : PiTail (.pi a b) (n + 1) tail
 
@@ -91,9 +91,9 @@ inductive CloseLam (abs : Expr → List Expr → Nat → Nat → Expr → Prop) 
       : CloseLam abs e (p ++ [.fvar d ty]) out
 
 inductive LamTail : Expr → Nat → Expr → Prop where
-  -- rule/nested.rs Rule::binder_tail(LAM, Bus::LamTail, false) for "lam-tail-nil"
+  -- rule/inductive.rs Rule::binder_tail(LAM, Bus::LamTail, false) for "lam-tail-nil"
   | lam_tail_nil (t : Expr) : LamTail t 0 t
-  -- rule/nested.rs Rule::binder_tail(LAM, Bus::LamTail, true) for "lam-tail-step"
+  -- rule/inductive.rs Rule::binder_tail(LAM, Bus::LamTail, true) for "lam-tail-step"
   | lam_tail_step (a b tail : Expr) (n : Nat) (prev : LamTail b n tail)
       : LamTail (.lam a b) (n + 1) tail
 

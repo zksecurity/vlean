@@ -1,6 +1,6 @@
 /-
-Literal container discovery for the planned public nested rule. The current
-Rust circuit still uses private compilation. This restriction applies only
+Literal container discovery for the planned public nested rule, not yet
+implemented in the circuit. This restriction applies only
 to constructors of the block being declared, before any head reduction.
 Specialised constructors of an earlier container are checked separately.
 -/

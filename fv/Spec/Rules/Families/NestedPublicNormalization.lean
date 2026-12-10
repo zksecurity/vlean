@@ -1,6 +1,6 @@
 /-
-Finite normalization for the planned public nested rule. Rust still checks
-a private mutual block. This module does not change admission.
+Finite normalization for the planned public nested rule, not yet implemented
+in the circuit. This module does not change admission.
 
 Heads are read at an explicit public stage. A view's type-only entry never
 supplies rigidity. Definition steps read the finite authenticated view and
