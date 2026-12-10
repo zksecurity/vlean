@@ -1,6 +1,6 @@
 //! Replay of the `level` rules of the nested public certificate (`docs/nested-public/level.md`).
 
-use vlean_cert::{ArrayNode, LevelNode, RuleInstance};
+use vlean_cert::{ArrayNode, ExprNode, LevelNode, RuleInstance};
 
 use super::NpFact;
 use crate::structural::{Fact, Structural};
@@ -40,6 +40,10 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         NpFact::ClEqL(n("us"), n("vs"), n("j"), 1)
     } else if rule.starts_with("np-level-eql-") {
         NpFact::ClEqL(n("us"), n("vs"), n("j"), n("res"))
+    } else if rule == "np-level-never" {
+        NpFact::ClNever(n("l"), n("bit"))
+    } else if rule.starts_with("np-level-lvleq-") {
+        NpFact::NpLvlEq(n("a"), n("b"))
     } else if rule == "np-level-leq-fuel0" {
         NpFact::ClLeq(0, n("l"), n("r"), n("diff"), 0)
     } else if let Some(case) = rule.strip_prefix("np-level-leq-") {
@@ -314,6 +318,95 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     }
     if let Some(case) = rule.strip_prefix("np-level-leq-") {
         return leq(s, row, stores, case);
+    }
+    if rule == "np-level-never" {
+        // `isNeverZero` (`Kernel/Level.lean:55–60`) is the store's `positive` attribute.
+        let (_, positive) = stores.level_flags(n("l"))?;
+        return shape(n("bit") == u64::from(positive));
+    }
+    if let Some(case) = rule.strip_prefix("np-level-lvleq-") {
+        // `Expr.lvlEq` (`Kernel/Inductives/IotaRead.lean:102–112`).
+        let (a, b) = (n("a"), n("b"));
+        if case == "id" {
+            return shape(a == b);
+        }
+        let lvl_eq = |x, y| s.np(NpFact::NpLvlEq(x, y));
+        let (x, y) = (
+            &stores.expressions.get(a)?.node,
+            &stores.expressions.get(b)?.node,
+        );
+        return match (case, x, y) {
+            ("sort", ExprNode::Sort { level: u }, ExprNode::Sort { level: v }) => {
+                s.np(NpFact::ClEq(*u, *v, 2))
+            }
+            (
+                "const",
+                ExprNode::Const {
+                    slot: c,
+                    levels: us,
+                },
+                ExprNode::Const {
+                    slot: d,
+                    levels: vs,
+                },
+            ) => {
+                shape(c == d)?;
+                s.np(NpFact::ClEqL(*us, *vs, 0, 2))
+            }
+            (
+                "app",
+                ExprNode::App {
+                    function: f,
+                    argument: x,
+                },
+                ExprNode::App {
+                    function: g,
+                    argument: y,
+                },
+            ) => {
+                lvl_eq(*f, *g)?;
+                lvl_eq(*x, *y)
+            }
+            ("lam", ExprNode::Lam { domain: t, body: x }, ExprNode::Lam { domain: u, body: y })
+            | ("pi", ExprNode::Pi { domain: t, body: x }, ExprNode::Pi { domain: u, body: y }) => {
+                lvl_eq(*t, *u)?;
+                lvl_eq(*x, *y)
+            }
+            (
+                "let",
+                ExprNode::Let {
+                    ty: t,
+                    value: v,
+                    body: x,
+                },
+                ExprNode::Let {
+                    ty: u,
+                    value: w,
+                    body: y,
+                },
+            ) => {
+                lvl_eq(*t, *u)?;
+                lvl_eq(*v, *w)?;
+                lvl_eq(*x, *y)
+            }
+            (
+                "proj",
+                ExprNode::Proj {
+                    structure: s1,
+                    index: i,
+                    target: x,
+                },
+                ExprNode::Proj {
+                    structure: s2,
+                    index: j,
+                    target: y,
+                },
+            ) => {
+                shape(s1 == s2 && i == j)?;
+                lvl_eq(*x, *y)
+            }
+            _ => shape(false),
+        };
     }
     if rule == "np-level-leqtop" {
         // `leq l r = leqCore defaultFuel (simplify l) (simplify r) 0` (`Kernel/Level.lean:146`).

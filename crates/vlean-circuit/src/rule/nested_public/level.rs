@@ -3,8 +3,8 @@
 //! (N2 §1.5).
 
 use super::contract::{
-    cl_comb, cl_eq, cl_eq_l, cl_leq, cl_leq_top, cl_neq, cl_simp, np_lsubst, np_lsubst1,
-    np_lsubst_a, np_lv_neq_a,
+    cl_comb, cl_eq, cl_eq_l, cl_leq, cl_leq_top, cl_neq, cl_never, cl_simp, np_lsubst, np_lsubst1,
+    np_lsubst_a, np_lv_neq_a, np_lvl_eq,
 };
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
@@ -54,6 +54,15 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         | "np-level-eql-one-end"
         | "np-level-eql-step-t"
         | "np-level-eql-step-stop" => eq_l(r, rule),
+        "np-level-never" => never(r),
+        "np-level-lvleq-id"
+        | "np-level-lvleq-sort"
+        | "np-level-lvleq-const"
+        | "np-level-lvleq-app"
+        | "np-level-lvleq-lam"
+        | "np-level-lvleq-pi"
+        | "np-level-lvleq-let"
+        | "np-level-lvleq-proj" => lvl_eq(r, rule),
         _ => unreachable!("{rule} has no level implementation"),
     }
 }
@@ -776,4 +785,57 @@ fn eq_l(r: &mut Rule<'_>, rule: &str) {
         }
     };
     r.give_fact(cl_eq_l(us, vs, j, res));
+}
+
+/// `ClNever(l, bit)`: `isNeverZero l` (`Kernel/Level.lean:55–60`), which the level store computes
+/// case by case as the attribute `positive` (`store.rs` `level_air`).
+fn never(r: &mut Rule<'_>) {
+    let (l, bit) = (r.n("l"), r.n("bit"));
+    let positive = level(&mut r.s, &r.g, l.clone()).positive;
+    r.eq(bit.clone(), positive);
+    r.give_fact(cl_never(l, bit));
+}
+
+/// `NpLvlEq(a, b)`: `Expr.lvlEq a b = true` (con-leche `Kernel/Inductives/IotaRead.lean:102–112`),
+/// one rule per way the disjunction holds.
+fn lvl_eq(r: &mut Rule<'_>, rule: &str) {
+    let (a, b) = (r.n("a"), r.n("b"));
+    match rule {
+        // `a == b ||`.
+        "np-level-lvleq-id" => r.eq(a.clone(), b.clone()),
+        // `| .sort u, .sort v => Level.isEquiv u v == some true`.
+        "np-level-lvleq-sort" => {
+            let [u, ..] = r.ex(a.clone(), SORT, &[]).fields;
+            let [v, ..] = r.ex(b.clone(), SORT, &[]).fields;
+            r.need_fact(cl_eq(u, v, c(2)));
+        }
+        // `| .const n us, .const m vs => n == m && Level.isEquivList us vs == some true`.
+        "np-level-lvleq-const" => {
+            let [n, us, _] = r.ex(a.clone(), CONST, &[]).fields;
+            let [_, vs, _] = r.ex(b.clone(), CONST, &[n]).fields;
+            r.need_fact(cl_eq_l(us, vs, c(0), c(2)));
+        }
+        // `| .proj s i e, .proj s' i' e' => s == s' && i == i' && Expr.lvlEq e e'`.
+        "np-level-lvleq-proj" => {
+            let [s, i, x] = r.ex(a.clone(), PROJ, &[]).fields;
+            let [_, _, y] = r.ex(b.clone(), PROJ, &[s, i]).fields;
+            r.need_fact(np_lvl_eq(x, y));
+        }
+        // `| .app f a, .app g b => Expr.lvlEq f g && Expr.lvlEq a b`, the same for `.lam`,
+        // `.forallE` and, with three parts, `.letE`.
+        _ => {
+            let (kind, parts) = match rule {
+                "np-level-lvleq-app" => (APP, 2),
+                "np-level-lvleq-lam" => (LAM, 2),
+                "np-level-lvleq-pi" => (PI, 2),
+                _ => (LET, 3),
+            };
+            let xs = r.ex(a.clone(), kind, &[]).fields;
+            let ys = r.ex(b.clone(), kind, &[]).fields;
+            for (x, y) in xs.into_iter().zip(ys).take(parts) {
+                r.need_fact(np_lvl_eq(x, y));
+            }
+        }
+    }
+    r.give_fact(np_lvl_eq(a, b));
 }

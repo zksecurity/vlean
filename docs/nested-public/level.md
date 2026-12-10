@@ -74,3 +74,12 @@ that the two agree.
 | `np-level-eql-one-end` | LA: `us, vs`; N: `j, side` | `ClEqL(us,vs,j)=1` | — |
 | `np-level-eql-step-t` | L: `a, b`; LA: `us, vs`; N: `j, res` | `ClEqL(us,vs,j)=res` | — |
 | `np-level-eql-step-stop` | L: `a, b`; LA: `us, vs`; N: `j, res` | `ClEqL(us,vs,j)=res` | — |
+| `np-level-never` | L: `l`; N: `bit` | `ClNever(l)=bit` | — |
+| `np-level-lvleq-id` | E: `a, b` | `NpLvlEq(a,b)` | — |
+| `np-level-lvleq-sort` | E: `a, b` | `NpLvlEq(a,b)` | — |
+| `np-level-lvleq-const` | E: `a, b` | `NpLvlEq(a,b)` | — |
+| `np-level-lvleq-app` | E: `a, b` | `NpLvlEq(a,b)` | — |
+| `np-level-lvleq-lam` | E: `a, b` | `NpLvlEq(a,b)` | — |
+| `np-level-lvleq-pi` | E: `a, b` | `NpLvlEq(a,b)` | — |
+| `np-level-lvleq-let` | E: `a, b` | `NpLvlEq(a,b)` | — |
+| `np-level-lvleq-proj` | E: `a, b` | `NpLvlEq(a,b)` | — |

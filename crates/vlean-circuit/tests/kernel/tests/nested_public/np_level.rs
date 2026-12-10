@@ -1,8 +1,11 @@
 //! Controls of the `level` rules (`docs/nested-public/level.md`): per rule, an accepted control and
 //! a rejected control built with `super::harness::Rows`, and a comparison of each relation with
 //! its `vlean-conleche` mirror.
+use std::rc::Rc;
 use vlean_cert::{ArrayNode, Level as StoredLevel, LevelNode, Row};
 use vlean_circuit::air::Bus;
+
+use vlean_conleche::expr::{self as ce, Expr as ClExpr};
 use vlean_conleche::level::{self as cl, Level as Cl};
 
 use super::harness::{air_of, Rows};
@@ -78,6 +81,15 @@ pub(super) const COVERED: &[&str] = &[
     "np-level-eql-one-end",
     "np-level-eql-step-t",
     "np-level-eql-step-stop",
+    "np-level-never",
+    "np-level-lvleq-id",
+    "np-level-lvleq-sort",
+    "np-level-lvleq-const",
+    "np-level-lvleq-app",
+    "np-level-lvleq-lam",
+    "np-level-lvleq-pi",
+    "np-level-lvleq-let",
+    "np-level-lvleq-proj",
 ];
 
 // Store access.
@@ -595,6 +607,84 @@ fn eq_l(rows: &mut Rows, us: u64, vs: u64, j: u64) -> Option<u64> {
             Some(1)
         }
     }
+}
+
+/// Add the rows deriving `NpLvlEq(a, b)` when `Expr.lvlEq a b` holds; return whether it does
+/// (`None` at `byCases`).
+fn lvl_eq(rows: &mut Rows, a: u64, b: u64) -> Option<bool> {
+    if a == b {
+        rows.row("np-level-lvleq-id", &[("a", a), ("b", b)]);
+        return Some(true);
+    }
+    let pairs = |rows: &mut Rows, pairs: &[(u64, u64)]| -> Option<bool> {
+        for &(x, y) in pairs {
+            if !lvl_eq(rows, x, y)? {
+                return Some(false);
+            }
+        }
+        Some(true)
+    };
+    let (x, y) = (rows.expr(a).node.clone(), rows.expr(b).node.clone());
+    let (rule, holds) = match (x, y) {
+        (ExprNode::Sort { level: u }, ExprNode::Sort { level: v }) => {
+            ("sort", eq(rows, u, v)? == 2)
+        }
+        (
+            ExprNode::Const {
+                slot: c,
+                levels: us,
+            },
+            ExprNode::Const {
+                slot: d,
+                levels: vs,
+            },
+        ) => ("const", c == d && eq_l(rows, us, vs, 0)? == 2),
+        (
+            ExprNode::App {
+                function: f,
+                argument: x,
+            },
+            ExprNode::App {
+                function: g,
+                argument: y,
+            },
+        ) => ("app", pairs(rows, &[(f, g), (x, y)])?),
+        (ExprNode::Lam { domain: t, body: x }, ExprNode::Lam { domain: u, body: y }) => {
+            ("lam", pairs(rows, &[(t, u), (x, y)])?)
+        }
+        (ExprNode::Pi { domain: t, body: x }, ExprNode::Pi { domain: u, body: y }) => {
+            ("pi", pairs(rows, &[(t, u), (x, y)])?)
+        }
+        (
+            ExprNode::Let {
+                ty: t,
+                value: v,
+                body: x,
+            },
+            ExprNode::Let {
+                ty: u,
+                value: w,
+                body: y,
+            },
+        ) => ("let", pairs(rows, &[(t, u), (v, w), (x, y)])?),
+        (
+            ExprNode::Proj {
+                structure: s,
+                index: i,
+                target: x,
+            },
+            ExprNode::Proj {
+                structure: t,
+                index: j,
+                target: y,
+            },
+        ) => ("proj", s == t && i == j && lvl_eq(rows, x, y)?),
+        _ => return Some(false),
+    };
+    if holds {
+        rows.row(&format!("np-level-lvleq-{rule}"), &[("a", a), ("b", b)]);
+    }
+    Some(holds)
 }
 
 // Generated inputs.
@@ -2261,5 +2351,290 @@ fn eql_agrees_with_conleche() {
         }
     }
     assert!(verdicts[1] >= 8 && verdicts[2] >= 8, "{verdicts:?}");
+    rows.accept(&m);
+}
+
+// ClNever.
+
+#[test]
+fn never() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (z, p) = (rows.zero(), rows.param(0));
+    let one = rows.succ(z);
+    let (a, b) = (rows.max(p, one), rows.imax(one, p));
+    for (l, bit) in [(z, 0), (p, 0), (one, 1), (a, 1), (b, 0)] {
+        rows.row("np-level-never", &[("l", l), ("bit", bit)]);
+    }
+    rows.accept(&m);
+    // Rejected: `imax (succ zero) p` can be zero.
+    rows.row("np-level-never", &[("l", b), ("bit", 1)]);
+    let air = air_of(&m, "np-level-never");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "never on imax");
+}
+
+/// On generated levels, `ClNever` gives con-leche's `isNeverZero`.
+#[test]
+fn never_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut rng = Rng(0x428a_2f98_d728_ae22);
+    let mut bits = [0; 2];
+    for _ in 0..48 {
+        let l = rng.level(3, 3);
+        let bit = u64::from(cl::is_never_zero(&l));
+        bits[bit as usize] += 1;
+        let l = store(&mut rows, &l);
+        rows.row("np-level-never", &[("l", l), ("bit", bit)]);
+    }
+    assert!(bits[0] >= 8 && bits[1] >= 8, "{bits:?}");
+    rows.accept(&m);
+}
+
+// NpLvlEq.
+
+/// Rows over a certificate with inductive slots, and two of them (`proj` needs an inductive).
+fn with_slots() -> (Rows, [u64; 2]) {
+    let cert = emit(INDUCTIVES, &["Nat"]);
+    let slots = ["Nat", "Nat.zero"].map(|name| nested::slot_named(&cert, name) as u64);
+    (Rows::from_certificate(cert), slots)
+}
+
+/// Store a con-leche term; the name `n` of a constant or projection is the slot `slots[n]`.
+fn term(rows: &mut Rows, e: &ClExpr, slots: &[u64; 2]) -> u64 {
+    match e {
+        ClExpr::BVar(i) => rows.bvar(*i),
+        ClExpr::FVar(i, ty) => {
+            let ty = term(rows, ty, slots);
+            rows.fvar(*i, ty)
+        }
+        ClExpr::Sort(l) => {
+            let l = store(rows, l);
+            rows.sort(l)
+        }
+        ClExpr::Const(n, us) => {
+            let us: Vec<_> = us.iter().map(|u| store(rows, u)).collect();
+            let us = rows.levels(&us);
+            rows.cnst(slots[*n as usize], us)
+        }
+        ClExpr::App(f, a) => {
+            let (f, a) = (term(rows, f, slots), term(rows, a, slots));
+            rows.app(f, a)
+        }
+        ClExpr::Lam(t, b) => {
+            let (t, b) = (term(rows, t, slots), term(rows, b, slots));
+            rows.lam(t, b)
+        }
+        ClExpr::ForallE(t, b) => {
+            let (t, b) = (term(rows, t, slots), term(rows, b, slots));
+            rows.pi(t, b)
+        }
+        ClExpr::LetE(t, x, b) => {
+            let (t, x, b) = (
+                term(rows, t, slots),
+                term(rows, x, slots),
+                term(rows, b, slots),
+            );
+            rows.let_(t, x, b)
+        }
+        ClExpr::Proj(n, i, x) => {
+            let x = term(rows, x, slots);
+            rows.proj(slots[*n as usize], *i, x)
+        }
+        ClExpr::Lit(_) => unreachable!("no literals are generated"),
+    }
+}
+
+impl Rng {
+    /// A term of depth at most `depth` with sorts and constants at `imax`-free levels.
+    fn term(&mut self, depth: u32) -> ClExpr {
+        let child = |rng: &mut Self| Rc::new(rng.term(depth - 1));
+        match self.below(if depth == 0 { 4 } else { 9 }) {
+            0 => ce::bvar(self.below(2)),
+            1 => ClExpr::Sort(self.plain(2)),
+            2 => {
+                let us = (0..self.below(3)).map(|_| self.plain(1)).collect();
+                ClExpr::Const(self.below(2), us)
+            }
+            3 => ce::fvar(self.below(2), ce::sort0()),
+            4 => ClExpr::App(child(self), child(self)),
+            5 => ClExpr::Lam(child(self), child(self)),
+            6 => ClExpr::ForallE(child(self), child(self)),
+            7 => ClExpr::LetE(child(self), child(self), child(self)),
+            _ => ClExpr::Proj(0, self.below(2), child(self)),
+        }
+    }
+
+    /// `e` with some levels replaced by equivalent ones (`max u zero`), by different ones
+    /// (`succ u`), and some parts by fresh terms.
+    fn twin(&mut self, e: &ClExpr) -> ClExpr {
+        let level = |rng: &mut Self, u: &Cl| match rng.below(4) {
+            0 => cl::max(u.clone(), Cl::Zero),
+            1 if rng.below(3) == 0 => cl::succ(u.clone()),
+            _ => u.clone(),
+        };
+        let child = |rng: &mut Self, x: &Rc<ClExpr>| Rc::new(rng.twin(x));
+        if self.below(16) == 0 {
+            return self.term(1);
+        }
+        match e {
+            ClExpr::Sort(u) => ClExpr::Sort(level(self, u)),
+            ClExpr::Const(n, us) => {
+                let mut us: Vec<_> = us.iter().map(|u| level(self, u)).collect();
+                if self.below(12) == 0 {
+                    us.push(Cl::Zero);
+                }
+                ClExpr::Const(*n, us)
+            }
+            ClExpr::App(f, a) => ClExpr::App(child(self, f), child(self, a)),
+            ClExpr::Lam(t, b) => ClExpr::Lam(child(self, t), child(self, b)),
+            ClExpr::ForallE(t, b) => ClExpr::ForallE(child(self, t), child(self, b)),
+            ClExpr::LetE(t, x, b) => ClExpr::LetE(child(self, t), child(self, x), child(self, b)),
+            ClExpr::Proj(n, i, x) => ClExpr::Proj(*n, *i, child(self, x)),
+            _ => e.clone(),
+        }
+    }
+}
+
+#[test]
+fn lvleq_id() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let e = rows.bvar(0);
+    assert_eq!(lvl_eq(&mut rows, e, e), Some(true));
+    rows.accept(&m);
+    // Rejected: two different variables.
+    let f = rows.bvar(1);
+    rows.row("np-level-lvleq-id", &[("a", e), ("b", f)]);
+    let air = air_of(&m, "np-level-lvleq-id");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "id on two terms");
+}
+
+#[test]
+fn lvleq_sort() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (z, p) = (rows.zero(), rows.param(0));
+    let u = rows.max(p, z);
+    let (a, b) = (rows.sort(u), rows.sort(p));
+    assert_eq!(lvl_eq(&mut rows, a, b), Some(true));
+    rows.accept(&m);
+    // Rejected: `Sort p` and `Sort (succ p)`.
+    let v = rows.succ(p);
+    let c = rows.sort(v);
+    assert_eq!(eq(&mut rows, p, v), Some(1));
+    rows.row("np-level-lvleq-sort", &[("a", b), ("b", c)]);
+    rows.reject(&m, &missing("ClEq"), Expect::Bus(Bus::ClEq), "sorts apart");
+}
+
+#[test]
+fn lvleq_const() {
+    let m = Mutations::new();
+    let (mut rows, [nat, zero]) = with_slots();
+    let (z, p) = (rows.zero(), rows.param(0));
+    let u = rows.max(z, p);
+    let (us, vs) = (rows.levels(&[u]), rows.levels(&[p]));
+    let (a, b) = (rows.cnst(nat, us), rows.cnst(nat, vs));
+    assert_eq!(lvl_eq(&mut rows, a, b), Some(true));
+    rows.accept(&m);
+    // Rejected: another constant at the same levels.
+    let c = rows.cnst(zero, vs);
+    rows.row("np-level-lvleq-const", &[("a", a), ("b", c)]);
+    let air = air_of(&m, "np-level-lvleq-const");
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "const of another slot",
+    );
+}
+
+/// A binary or ternary `lvleq` control: `build` makes the node from its parts. Accepted: the
+/// parts are `Sort (max p zero)` against `Sort p`; rejected: the last part is `Sort (succ p)`.
+fn lvleq_parts(rule: &str, build: fn(&mut Rows, &[u64]) -> u64, parts: usize) {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (z, p) = (rows.zero(), rows.param(0));
+    let (u, v) = (rows.max(p, z), rows.succ(p));
+    let (su, sp, sv) = (rows.sort(u), rows.sort(p), rows.sort(v));
+    let (a, b) = (
+        build(&mut rows, &vec![su; parts]),
+        build(&mut rows, &vec![sp; parts]),
+    );
+    assert_eq!(lvl_eq(&mut rows, a, b), Some(true));
+    assert_eq!(rows.nth(rule, 0).rule, rule);
+    rows.accept(&m);
+    let mut other = vec![sp; parts];
+    other[parts - 1] = sv;
+    let c = build(&mut rows, &other);
+    assert_eq!(lvl_eq(&mut rows, su, sv), Some(false));
+    rows.row(rule, &[("a", a), ("b", c)]);
+    let reason = "missing structural premise NestedPublic(NpLvlEq(";
+    rows.reject(&m, reason, Expect::Bus(Bus::NpLvlEq), rule);
+}
+
+#[test]
+fn lvleq_app() {
+    lvleq_parts("np-level-lvleq-app", |rows, x| rows.app(x[0], x[1]), 2);
+}
+
+#[test]
+fn lvleq_lam() {
+    lvleq_parts("np-level-lvleq-lam", |rows, x| rows.lam(x[0], x[1]), 2);
+}
+
+#[test]
+fn lvleq_pi() {
+    lvleq_parts("np-level-lvleq-pi", |rows, x| rows.pi(x[0], x[1]), 2);
+}
+
+#[test]
+fn lvleq_let() {
+    lvleq_parts(
+        "np-level-lvleq-let",
+        |rows, x| rows.let_(x[0], x[1], x[2]),
+        3,
+    );
+}
+
+#[test]
+fn lvleq_proj() {
+    let m = Mutations::new();
+    let (mut rows, [nat, _]) = with_slots();
+    let (z, p) = (rows.zero(), rows.param(0));
+    let u = rows.max(p, z);
+    let (su, sp) = (rows.sort(u), rows.sort(p));
+    let (a, b) = (rows.proj(nat, 0, su), rows.proj(nat, 0, sp));
+    assert_eq!(lvl_eq(&mut rows, a, b), Some(true));
+    rows.accept(&m);
+    // Rejected: another field index.
+    let c = rows.proj(nat, 1, sp);
+    rows.row("np-level-lvleq-proj", &[("a", a), ("b", c)]);
+    let air = air_of(&m, "np-level-lvleq-proj");
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "proj of another field",
+    );
+}
+
+/// On generated term pairs, `NpLvlEq` is derived exactly when con-leche's `Expr.lvlEq` holds.
+#[test]
+fn lvleq_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_slots();
+    let mut rng = Rng(0x7137_4491_23ef_65cd);
+    let mut verdicts = [0; 2];
+    for case in 0..48 {
+        let a = rng.term(3);
+        let b = rng.twin(&a);
+        let expected = ce::lvl_eq(&a, &b);
+        let (x, y) = (term(&mut rows, &a, &slots), term(&mut rows, &b, &slots));
+        let holds = lvl_eq(&mut rows, x, y).expect("no byCases without imax");
+        assert_eq!(holds, expected, "case {case}: {a:?} {b:?}");
+        verdicts[usize::from(holds)] += 1;
+    }
+    assert!(verdicts[0] >= 8 && verdicts[1] >= 8, "{verdicts:?}");
     rows.accept(&m);
 }

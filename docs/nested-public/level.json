@@ -801,6 +801,96 @@
       "ranked": false,
       "conclusion": "ClEqL(us,vs,j)=res",
       "premises": []
+    },
+    {
+      "rule": "np-level-never",
+      "fields": {
+        "l": "level",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClNever(l)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvleq-id",
+      "fields": {
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLvlEq(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvleq-sort",
+      "fields": {
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLvlEq(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvleq-const",
+      "fields": {
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLvlEq(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvleq-app",
+      "fields": {
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLvlEq(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvleq-lam",
+      "fields": {
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLvlEq(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvleq-pi",
+      "fields": {
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLvlEq(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvleq-let",
+      "fields": {
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLvlEq(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvleq-proj",
+      "fields": {
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLvlEq(a,b)",
+      "premises": []
     }
   ]
 }
