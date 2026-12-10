@@ -277,6 +277,8 @@ fn rec(r: &mut Rule<'_>) {
         inf_ty,
     ));
     // C38a: `rc.tgt = (w.gen.cls[c]).member.getD k` (`member` is 0 for none, else `t + 1`).
+    // Both arms of core `Option.getD` (`| some t, _ => t`, `| none, d => d`) in this one row,
+    // selected by the computed `none = [member = 0]` (owner ruling pending, review m1).
     let none = r.s.is_zero(&r.g, m.member.clone());
     let getd = r.s.and(none.clone(), h.k.clone() - m.member.clone() + c(1));
     r.eq(e.tgt.clone(), m.member.clone() - c(1) + getd);
@@ -303,8 +305,11 @@ fn rec(r: &mut Rule<'_>) {
         e.ty.clone(),
         e.gty.clone(),
     ));
-    // C40: `rc.isK = recKExpected sh M` (`RecCheck.lean:463`) with `rc.isK = false` (`shape`): the case
-    // `| some _, [c] => p.k == 1 && p.isProp && c.2 == 0` is false, and `| _, _ => false`.
+    // C40: `rc.isK = recKExpected sh M` (`RecCheck.lean:463–466`) with `rc.isK = false`
+    // (`shape`). Both arms of its `match M.member, M.ctors` in this one row, selected by the
+    // computed `sole = [member ≠ none ∧ nCtors = 1]` (owner ruling pending, review m1): the arm
+    // `| some _, [c] => p.k == 1 && p.isProp && c.2 == 0` must be false where `sole`, and the
+    // arm `| _, _ => false` holds elsewhere.
     let member = c(1) - none;
     let one = r.s.is_zero(&r.g, m.n_ctors.clone() - c(1));
     let at = r.s.and(member, one);
