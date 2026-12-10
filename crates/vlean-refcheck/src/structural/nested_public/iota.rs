@@ -116,7 +116,16 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             )?;
             truncated(n("m"), len(n("args"))?, n_i)?;
             np(NpFact::NpTake(n("args"), n("m"), n("kept")))?;
-            np(NpFact::NpMap(4, n_i, 0, 0, 0, 0, n("kept"), n("pins")))
+            np(NpFact::NpMap(
+                4,
+                n_i,
+                0,
+                0,
+                n("ea"),
+                n("la"),
+                n("kept"),
+                n("pins"),
+            ))
         }
         "np-iota-fire-fb-short" => {
             fire_base()?;
@@ -256,14 +265,41 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             let lift = rp()
                 .checked_sub(q)
                 .ok_or_else(|| Error(format!("{rule} minor past the prefix")))?;
-            np(NpFact::NpMap(3, lift, 0, 0, 0, 0, n("fd0"), n("fd")))?;
+            np(NpFact::NpMap(
+                3,
+                lift,
+                0,
+                0,
+                n("ea"),
+                n("la"),
+                n("fd0"),
+                n("fd"),
+            ))?;
             np(NpFact::NpPiAll(n("inner"), n("n2"), n("ds2"), n("ib")))?;
             fact(Fact::Spine(n("ib"), n("ih"), n("iargs")))?;
             np(NpFact::NpTake(n("iargs"), n_idx, n("it")))?;
-            np(NpFact::NpMap(5, n("n2"), lift, nf, 0, 0, n("it"), n("idx")))?;
+            np(NpFact::NpMap(
+                5,
+                n("n2"),
+                lift,
+                nf,
+                n("ea"),
+                n("la"),
+                n("it"),
+                n("idx"),
+            ))?;
             truncated(n("m"), len(n("margs"))?, n_idx)?;
             np(NpFact::NpTake(n("margs"), n("m"), n("pk")))?;
-            np(NpFact::NpMap(4, n_idx, 0, 0, 0, 0, n("pk"), n("params")))
+            np(NpFact::NpMap(
+                4,
+                n_idx,
+                0,
+                0,
+                n("ea"),
+                n("la"),
+                n("pk"),
+                n("params"),
+            ))
         }
         "np-iota-partsat-plain" | "np-iota-partsat-nested" => {
             let (r, i) = (n("r"), n("i"));

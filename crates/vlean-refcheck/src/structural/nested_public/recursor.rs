@@ -251,7 +251,16 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             let rp = n("h_rec_prefix");
             let mi = rp + n("n_idx");
             let (pins, lifted, bv) = (n("pins"), n("lifted"), n("bv"));
-            np(NpFact::NpMap(6, rp, 0, 0, 0, 0, n("c_ds"), pins))?;
+            np(NpFact::NpMap(
+                6,
+                rp,
+                0,
+                0,
+                n("ea"),
+                n("la"),
+                n("c_ds"),
+                pins,
+            ))?;
             np(NpFact::NpStrip(n("ty"), mi, n("pre"), n("body")))?;
             let dom = n("dom");
             shape(matches!(*expr(n("body"))?, ExprNode::Pi { domain, .. } if domain == dom))?;
@@ -263,7 +272,16 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                 levels == n("c_lvls"),
                 "np-recursor-nested-aux levels differ",
             )?;
-            np(NpFact::NpMap(2, mi - rp, 0, 0, 0, 0, pins, lifted))?;
+            np(NpFact::NpMap(
+                2,
+                mi - rp,
+                0,
+                0,
+                n("ea"),
+                n("la"),
+                pins,
+                lifted,
+            ))?;
             shape(stores.expression_arrays.get(bv)?.len == mi - rp)?;
             np(NpFact::NpBvarSeq(bv, mi - rp))?;
             s.premise(Fact::Concat(lifted, bv, n("args")))

@@ -412,8 +412,8 @@ fn nested_aux(r: &mut Rule<'_>) {
         rp.clone(),
         c(0),
         c(0),
-        c(0),
-        c(0),
+        r.n("ea"),
+        r.n("la"),
         m.ds,
         pins.clone(),
     ));
@@ -428,8 +428,8 @@ fn nested_aux(r: &mut Rule<'_>) {
         n.clone(),
         c(0),
         c(0),
-        c(0),
-        c(0),
+        r.n("ea"),
+        r.n("la"),
         pins,
         lifted.clone(),
     ));

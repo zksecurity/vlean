@@ -106,8 +106,8 @@ fn fire_nested(r: &mut Rule<'_>) {
         n_i,
         c(0),
         c(0),
-        c(0),
-        c(0),
+        r.n("ea"),
+        r.n("la"),
         kept,
         pins.clone(),
     ));
@@ -315,8 +315,8 @@ fn parts_of(r: &mut Rule<'_>) {
         lift.clone(),
         c(0),
         c(0),
-        c(0),
-        c(0),
+        r.n("ea"),
+        r.n("la"),
         fd0,
         fd.clone(),
     ));
@@ -325,7 +325,16 @@ fn parts_of(r: &mut Rule<'_>) {
     r.need_fact(np_pi_all(inner, n2.clone(), ds2, ib.clone()));
     r.need(Bus::Spine, [ib, ih, iargs.clone()]);
     r.need_fact(np_take(iargs, n_idx.clone(), it.clone()));
-    r.need_fact(np_map(c(5), n2, lift, nf, c(0), c(0), it, idx.clone()));
+    r.need_fact(np_map(
+        c(5),
+        n2,
+        lift,
+        nf,
+        r.n("ea"),
+        r.n("la"),
+        it,
+        idx.clone(),
+    ));
     // `(args.take (args.length - nIdx)).map (Expr.dropVars nIdx)`.
     let length = len(r, margs.clone());
     truncated_sub(r, m.clone(), length, n_idx.clone());
@@ -335,8 +344,8 @@ fn parts_of(r: &mut Rule<'_>) {
         n_idx,
         c(0),
         c(0),
-        c(0),
-        c(0),
+        r.n("ea"),
+        r.n("la"),
         pk,
         params.clone(),
     ));

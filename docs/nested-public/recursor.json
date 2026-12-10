@@ -178,6 +178,8 @@
         "c_member": "natural",
         "c_n_ctors": "natural",
         "c_former_ty": "expression",
+        "ea": "expression_array",
+        "la": "level_array",
         "pins": "expression_array",
         "lifted": "expression_array",
         "bv": "expression_array",

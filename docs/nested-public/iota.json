@@ -72,7 +72,9 @@
         "m": "natural",
         "short": "natural",
         "kept": "expression_array",
-        "pins": "expression_array"
+        "pins": "expression_array",
+        "ea": "expression_array",
+        "la": "level_array"
       },
       "ranked": false,
       "conclusion": "NpFire(block,first,r,1,us,pins)",
@@ -388,7 +390,9 @@
         "m": "natural",
         "short": "natural",
         "pk": "expression_array",
-        "params": "expression_array"
+        "params": "expression_array",
+        "ea": "expression_array",
+        "la": "level_array"
       },
       "ranked": false,
       "conclusion": "NpPartsOf(block,first,r,i,fd,idx,us,params)",

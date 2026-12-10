@@ -680,6 +680,8 @@ impl Recs {
             ("dom", t.dom),
             ("head", t.head1),
             ("args", out),
+            ("ea", self.b.rows.exprs(&[])),
+            ("la", self.b.rows.levels(&[])),
         ]);
         self.b.row("np-recursor-nested-aux", &fields);
         self.assume_rec(skip, 1);
@@ -688,9 +690,10 @@ impl Recs {
         let b = &mut self.b;
         // `abstractPrefix 1 0 (Sort 0) = Sort 0` and `liftLooseBVars 1 0 (Sort 0) = Sort 0`.
         let rows = &mut b.rows;
-        rows.assume(Bus::NpMap, &[6, rp, 0, 0, 0, 0, t.ds1, t.ds1]);
+        let (ea, la) = (rows.exprs(&[]), rows.levels(&[]));
+        rows.assume(Bus::NpMap, &[6, rp, 0, 0, ea, la, t.ds1, t.ds1]);
         if !skip.contains(&Bus::NpMap) {
-            rows.assume(Bus::NpMap, &[2, n, 0, 0, 0, 0, t.ds1, t.ds1]);
+            rows.assume(Bus::NpMap, &[2, n, 0, 0, ea, la, t.ds1, t.ds1]);
         }
         if !skip.contains(&Bus::NpStrip) {
             rows.assume(Bus::NpStrip, &[t.t1, rp + n, t.pre1, t.body1]);
@@ -1351,13 +1354,16 @@ fn nested_ok_rows(b: &mut Block, r: u64, ty: &Cl, major: &TargetMajor) -> bool {
         ("dom", dom_id),
         ("head", head),
         ("args", args),
+        ("ea", b.rows.exprs(&[])),
+        ("la", b.rows.levels(&[])),
     ]);
     b.row("np-recursor-nested-aux", &fields);
     b.assume(Bus::NpRecE, &[&[r][..], &rec].concat());
     b.assume(Bus::NpCls, &[&[r][..], &class].concat());
     let rows = &mut b.rows;
-    rows.assume(Bus::NpMap, &[6, rp, 0, 0, 0, 0, ds, pins_id]);
-    rows.assume(Bus::NpMap, &[2, n, 0, 0, 0, 0, pins_id, lifted_id]);
+    let (ea, la) = (rows.exprs(&[]), rows.levels(&[]));
+    rows.assume(Bus::NpMap, &[6, rp, 0, 0, ea, la, ds, pins_id]);
+    rows.assume(Bus::NpMap, &[2, n, 0, 0, ea, la, pins_id, lifted_id]);
     rows.assume(Bus::NpStrip, &[ty_id, mi, pre_id, body]);
     rows.assume(Bus::NpBvarSeq, &[bv_id, n]);
     b.assume_hdr(&[]);

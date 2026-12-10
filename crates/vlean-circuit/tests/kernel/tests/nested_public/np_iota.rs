@@ -74,6 +74,11 @@ impl Rec {
     }
 }
 
+/// The empty arrays a reader passes for `NpMap`'s ignored `ea`, `la` (N2 v2.2).
+fn empties(b: &mut Block) -> [u64; 2] {
+    [b.rows.exprs(&[]), b.rows.levels(&[])]
+}
+
 /// Row-building helpers: each states the fact of another family by hand, computed by the
 /// con-leche mirror, and returns the stored ids.
 fn assume_strip(b: &mut Block, e: &Cl, n: u64) -> Option<(Vec<Cl>, Cl, u64, u64)> {
@@ -98,8 +103,11 @@ fn assume_pi_all(b: &mut Block, e: &Cl) -> (u64, Cl, [u64; 3]) {
 
 fn assume_map(b: &mut Block, op: u64, ns: [u64; 3], xs: &[Cl], ys: &[Cl]) -> [u64; 2] {
     let ids = [store_all(&mut b.rows, xs), store_all(&mut b.rows, ys)];
-    b.rows
-        .assume(Bus::NpMap, &[op, ns[0], ns[1], ns[2], 0, 0, ids[0], ids[1]]);
+    let [ea, la] = empties(b);
+    b.rows.assume(
+        Bus::NpMap,
+        &[op, ns[0], ns[1], ns[2], ea, la, ids[0], ids[1]],
+    );
     ids
 }
 
@@ -181,6 +189,7 @@ fn fire_rows(b: &mut Block, rec: &Rec) -> RecRuleFire {
         ("kept", kept_id),
         ("pins", pins_id),
     ]);
+    fields.extend(named(&["ea", "la"], &empties(b)));
     b.row("np-iota-fire-nested", &fields);
     RecRuleFire::Nested(us, pins)
 }
@@ -475,6 +484,7 @@ fn parts_of_rows(
         ("pk", pk_id),
         ("params", params_id),
     ]);
+    fields.extend(named(&["ea", "la"], &empties(b)));
     b.row("np-iota-partsof", &fields);
     [fd_id, idx_id, us_id, params_id]
 }
