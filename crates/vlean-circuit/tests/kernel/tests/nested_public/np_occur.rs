@@ -38,6 +38,7 @@ pub(super) const COVERED: &[&str] = &[
     "np-occur-pdo-zero",
     "np-occur-pdo-pi",
     "np-occur-pdo-short",
+    "np-occur-bocc-skip",
     "np-occur-bocc-bvar",
     "np-occur-bocc-fvar",
     "np-occur-bocc-sort",
@@ -1979,19 +1980,20 @@ fn pdo_agrees_with_conleche() {
     rows.accept(&m);
 }
 
-// `NpBOcc`: con-leche `Expr.hasLooseBVar i e`.
+// `NpBOcc`: con-leche `Expr.hasLooseBVarB i e`.
 
-/// Add the rows deriving `NpBOcc(e, i)` by the case of `hasLooseBVar` that applies; return the
-/// bit and record the case in `used`.
+/// Add the rows deriving `NpBOcc(e, i)` by the case of `hasLooseBVarB` that applies (`skip`
+/// whenever `lbr(e) ≤ i`); return the bit and record the case in `used`.
 fn bocc(rows: &mut Rows, used: &mut BTreeSet<&'static str>, e: u64, i: u64) -> u64 {
-    let node = rows.expr(e).node.clone();
     let mut fields = vec![("e", e), ("i", i)];
+    if rows.expr(e).lbr <= i {
+        used.insert("skip");
+        rows.row("np-occur-bocc-skip", &fields);
+        return 0;
+    }
+    let node = rows.expr(e).node.clone();
     let (case, bit) = match node {
-        ExprNode::Bvar { index } => ("bvar", Some(u64::from(index == i))),
-        ExprNode::Fvar { .. } => ("fvar", None),
-        ExprNode::Sort { .. } => ("sort", None),
-        ExprNode::Const { .. } => ("const", None),
-        ExprNode::Nat { .. } | ExprNode::Str { .. } => ("lit", None),
+        ExprNode::Bvar { index } => ("bvar", u64::from(index == i)),
         ref compound => {
             let kids = occ_children(compound);
             let binder = matches!(
@@ -2013,20 +2015,18 @@ fn bocc(rows: &mut Rows, used: &mut BTreeSet<&'static str>, e: u64, i: u64) -> u
                 ExprNode::Let { .. } => "let",
                 _ => "proj",
             };
-            (case, Some(any))
+            (case, any)
         }
     };
-    if let Some(bit) = bit {
-        fields.push(("bit", bit));
-    }
+    fields.push(("bit", bit));
     used.insert(case);
     rows.row(&format!("np-occur-bocc-{case}"), &fields);
-    bit.unwrap_or(0)
+    bit
 }
 
 /// Accept the derivation of `NpBOcc(e, 1)` for `e` built by `build`, which must use `case`;
-/// then reject it with the root's bit flipped (or, for a leaf case, on `bvar 1`).
-fn bocc_case(case: &str, build: fn(&mut Rows, [u64; 2]) -> u64, refused: Expect, reason: &str) {
+/// then reject it with the root's bit flipped.
+fn bocc_case(case: &str, build: fn(&mut Rows, [u64; 2]) -> u64) {
     let m = Mutations::new();
     let (mut rows, slots) = with_inductives();
     let e = build(&mut rows, slots);
@@ -2042,98 +2042,121 @@ fn bocc_case(case: &str, build: fn(&mut Rows, [u64; 2]) -> u64, refused: Expect,
         .filter(|row| row.rule == rule)
         .count()
         - 1;
-    if matches!(case, "fvar" | "sort" | "const" | "lit") {
-        let other = rows.bvar(1);
-        rows.set(&rule, last, "e", other);
-    } else {
-        rows.set(&rule, last, "bit", 1 - bit);
-    }
-    rows.reject(&m, reason, refused, &format!("{case} flipped"));
+    rows.set(&rule, last, "bit", 1 - bit);
+    let air = Expect::Air(air_of(&m, &rule));
+    rows.reject(&m, "shape mismatch", air, &format!("{case} flipped"));
 }
 
-fn bocc_air(case: &str) -> Expect {
-    Expect::Air(air_of(&Mutations::new(), &format!("np-occur-bocc-{case}")))
+/// The arm `case` attempted on `e` at `i = lbr(e)`: the definition answers by its first test,
+/// so the arm is refused at its `lbr(e) > i` guard (its children's facts are given).
+fn bocc_after_skip(case: &str, e: impl FnOnce(&mut Rows) -> u64) {
+    let m = Mutations::new();
+    let (mut rows, _) = with_inductives();
+    let e = e(&mut rows);
+    let i = rows.expr(e).lbr;
+    let mut fields = vec![("e", e), ("i", i)];
+    if case == "bvar" {
+        fields.push(("bit", 0));
+    }
+    if occ_case_compound(case) {
+        let node = rows.expr(e).node.clone();
+        for (k, child) in occ_children(&node).into_iter().enumerate() {
+            let under = !matches!(node, ExprNode::App { .. } | ExprNode::Proj { .. })
+                && k + 1 == occ_children(&node).len();
+            let b = bocc(&mut rows, &mut BTreeSet::new(), child, i + u64::from(under));
+            fields.push((["b0", "b1", "b2"][k], b));
+        }
+        fields.push(("bit", 0));
+    }
+    rows.row(&format!("np-occur-bocc-{case}"), &fields);
+    let label = format!("{case} past the skip");
+    rows.reject(
+        &m,
+        "no loose bound variable",
+        Expect::Bus(Bus::Range12),
+        &label,
+    );
+}
+
+fn occ_case_compound(case: &str) -> bool {
+    matches!(case, "app" | "lam" | "pi" | "let" | "proj")
+}
+
+#[test]
+fn bocc_skip() {
+    let m = Mutations::new();
+    let (mut rows, [nat, _]) = with_inductives();
+    let mut used = BTreeSet::new();
+    let b0 = rows.bvar(0);
+    let lam = rows.lam(b0, b0);
+    let c = rows_const(&mut rows, nat);
+    assert_eq!(bocc(&mut rows, &mut used, b0, 1), 0);
+    assert_eq!(bocc(&mut rows, &mut used, lam, 1), 0);
+    assert_eq!(bocc(&mut rows, &mut used, c, 0), 0);
+    assert_eq!(used, ["skip"].into());
+    rows.accept(&m);
+    // Rejected: `skip` on `bvar 1` at `i = 1`.
+    let mut rows = Rows::new();
+    let b1 = rows.bvar(1);
+    rows.row("np-occur-bocc-skip", &[("e", b1), ("i", 1)]);
+    rows.reject(
+        &m,
+        "at or above i",
+        Expect::Bus(Bus::Range12),
+        "skip on bvar 1",
+    );
 }
 
 #[test]
 fn bocc_bvar() {
-    bocc_case(
-        "bvar",
-        |rows, _| rows.bvar(1),
-        bocc_air("bvar"),
-        "shape mismatch",
-    );
-    bocc_case(
-        "bvar",
-        |rows, _| rows.bvar(0),
-        bocc_air("bvar"),
-        "shape mismatch",
-    );
+    bocc_case("bvar", |rows, _| rows.bvar(1));
+    bocc_case("bvar", |rows, _| rows.bvar(2));
+    bocc_after_skip("bvar", |rows| rows.bvar(0));
 }
 
+/// The leaf arms `fvar`, `sort`, `const` and `lit` follow the skip test, which every such node
+/// passes (`lbr = 0`): they are unreachable, and only refused controls exist.
 #[test]
 fn bocc_fvar() {
-    bocc_case(
-        "fvar",
-        |rows, _| rows_fvar(rows, 1),
-        bocc_air("fvar"),
-        "shape mismatch",
-    );
+    bocc_after_skip("fvar", |rows| rows_fvar(rows, 1));
+    // The arm on another kind is refused by its shape too.
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let b = rows.bvar(2);
+    rows.row("np-occur-bocc-fvar", &[("e", b), ("i", 0)]);
+    let air = Expect::Air(air_of(&m, "np-occur-bocc-fvar"));
+    rows.reject(&m, "shape mismatch", air, "fvar arm on a bvar");
 }
 
 #[test]
 fn bocc_sort() {
-    bocc_case(
-        "sort",
-        |rows, _| rows.sort_zero(),
-        bocc_air("sort"),
-        "shape mismatch",
-    );
+    bocc_after_skip("sort", |rows| rows.sort_zero());
 }
 
 #[test]
 fn bocc_const() {
-    bocc_case(
-        "const",
-        |rows, [nat, _]| rows_const(rows, nat),
-        bocc_air("const"),
-        "shape mismatch",
-    );
+    bocc_after_skip("const", |rows| {
+        let nil = rows.levels(&[]);
+        rows.cnst(0, nil)
+    });
 }
 
 #[test]
 fn bocc_lit() {
-    bocc_case(
-        "lit",
-        |rows, _| rows.nat(1),
-        bocc_air("lit"),
-        "shape mismatch",
-    );
-    bocc_case(
-        "lit",
-        |rows, _| string(rows, "b"),
-        bocc_air("lit"),
-        "shape mismatch",
-    );
+    bocc_after_skip("lit", |rows| rows.nat(1));
+    bocc_after_skip("lit", |rows| string(rows, "b"));
 }
 
 #[test]
 fn bocc_app() {
-    bocc_case(
-        "app",
-        |rows, s| rows_wrap(rows, s, 0),
-        bocc_air("app"),
-        "shape mismatch",
-    );
-    bocc_case(
-        "app",
-        |rows, _| {
-            let (f, a) = (rows.bvar(0), rows.bvar(1));
-            rows.app(f, a)
-        },
-        bocc_air("app"),
-        "shape mismatch",
-    );
+    bocc_case("app", |rows, _| {
+        let (f, a) = (rows.bvar(2), rows.bvar(1));
+        rows.app(f, a)
+    });
+    bocc_after_skip("app", |rows| {
+        let s = rows.sort_zero();
+        rows.app(s, s)
+    });
 }
 
 /// `λ _ : bvar 0, bvar 2` (or `Π`, or `let _ : bvar 0 := bvar 0; bvar 2`): at `i = 1` only the
@@ -2149,12 +2172,7 @@ fn bocc_binder(rows: &mut Rows, kind: u8) -> u64 {
 
 #[test]
 fn bocc_lam() {
-    bocc_case(
-        "lam",
-        |rows, _| bocc_binder(rows, 1),
-        bocc_air("lam"),
-        "shape mismatch",
-    );
+    bocc_case("lam", |rows, _| bocc_binder(rows, 1));
     // Rejected: the body read at `i` instead of `i + 1`.
     let m = Mutations::new();
     let mut rows = Rows::new();
@@ -2170,39 +2188,23 @@ fn bocc_lam() {
 
 #[test]
 fn bocc_pi() {
-    bocc_case(
-        "pi",
-        |rows, _| bocc_binder(rows, 2),
-        bocc_air("pi"),
-        "shape mismatch",
-    );
+    bocc_case("pi", |rows, _| bocc_binder(rows, 2));
 }
 
 #[test]
 fn bocc_let() {
-    bocc_case(
-        "let",
-        |rows, _| bocc_binder(rows, 3),
-        bocc_air("let"),
-        "shape mismatch",
-    );
+    bocc_case("let", |rows, _| bocc_binder(rows, 3));
 }
 
 #[test]
 fn bocc_proj() {
-    bocc_case(
-        "proj",
-        |rows, [nat, _]| {
-            let t = rows.bvar(1);
-            rows.proj(nat, 0, t)
-        },
-        bocc_air("proj"),
-        "shape mismatch",
-    );
+    bocc_case("proj", |rows, [nat, _]| {
+        let t = rows.bvar(1);
+        rows.proj(nat, 0, t)
+    });
 }
 
-/// On generated terms and indices, `NpBOcc` is con-leche's `hasLooseBVarB` (equal to
-/// `hasLooseBVar`, `Expr.hasLooseBVarB_eq`).
+/// On generated terms and indices, `NpBOcc` is con-leche's `hasLooseBVarB`.
 #[test]
 fn bocc_agrees_with_conleche() {
     let m = Mutations::new();
@@ -2220,11 +2222,8 @@ fn bocc_agrees_with_conleche() {
         assert_eq!(bit, u64::from(expected), "case {case}: {e:?}");
         hits[bit as usize] += 1;
     }
-    assert_eq!(
-        used.len(),
-        10,
-        "every case of hasLooseBVar is reached: {used:?}"
-    );
+    let reachable = ["skip", "bvar", "app", "lam", "pi", "let", "proj"];
+    assert_eq!(used, reachable.into(), "every reachable case is reached");
     assert!(hits[0] > 8 && hits[1] > 8, "{hits:?}");
     rows.accept(&m);
 }

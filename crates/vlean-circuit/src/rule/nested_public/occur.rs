@@ -33,6 +33,7 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-occur-pdo-zero" => pdo_zero(r),
         "np-occur-pdo-pi" => pdo_pi(r),
         "np-occur-pdo-short" => pdo_short(r),
+        "np-occur-bocc-skip" => bocc_skip(r),
         "np-occur-bocc-bvar" => bocc_bvar(r),
         "np-occur-bocc-fvar" => bocc_leaf(r, FVAR),
         "np-occur-bocc-sort" => bocc_leaf(r, SORT),
@@ -330,37 +331,58 @@ fn pdo_short(r: &mut Rule<'_>) {
     r.give_fact(fact);
 }
 
-// `NpBOcc`: con-leche `Expr.hasLooseBVar i e` (`Kernel/CoreDefs.lean:860`).
+// `NpBOcc`: con-leche `Expr.hasLooseBVarB i e` (`Kernel/CoreDefs.lean:878–891`), the function
+// `structUsedLater` calls (`:897–900`). The store's `lbr` is the exact `bvarB`.
 
-/// `| i, .bvar j => i == j`.
+/// `if e.bvarB ≤ i then false`.
+fn bocc_skip(r: &mut Rule<'_>) {
+    let (e, i) = (r.n("e"), r.n("i"));
+    let lbr = expression(&mut r.s, &r.g, e.clone()).lbr;
+    r.le(lbr, i.clone());
+    r.give_fact(np_bocc(e, i, c(0)));
+}
+
+/// `else match e with`: the arms below are read only when `bvarB > i`.
+fn bocc_past_skip(r: &mut Rule<'_>, lbr: E) {
+    r.lt(r.n("i"), lbr);
+}
+
+/// `| .bvar j => i == j`.
 fn bocc_bvar(r: &mut Rule<'_>) {
     let [e, i, bit] = ["e", "i", "bit"].map(|key| r.n(key));
-    let [j, ..] = r.ex(e.clone(), BVAR, &[]).fields;
+    let node = r.ex(e.clone(), BVAR, &[]);
+    bocc_past_skip(r, node.lbr);
+    let [j, ..] = node.fields;
     let same = r.s.is_zero(&r.g, i.clone() - j);
     r.eq(same, bit.clone());
     r.give_fact(np_bocc(e, i, bit));
 }
 
-/// `| _, .fvar .. => false`, `| _, .sort _ => false` and `| _, .const .. => false`.
+/// `| .fvar .. => false`, `| .sort _ => false` and `| .const .. => false` (unreachable: these
+/// nodes have `bvarB = 0`).
 fn bocc_leaf(r: &mut Rule<'_>, kind: u32) {
     let (e, i) = (r.n("e"), r.n("i"));
-    r.ex(e.clone(), kind, &[]);
+    let node = r.ex(e.clone(), kind, &[]);
+    bocc_past_skip(r, node.lbr);
     r.give_fact(np_bocc(e, i, c(0)));
 }
 
-/// `| _, .lit _ => false`.
+/// `| .lit _ => false` (unreachable: a literal has `bvarB = 0`).
 fn bocc_lit(r: &mut Rule<'_>) {
     let (e, i) = (r.n("e"), r.n("i"));
     literal(r, e.clone());
+    let lbr = expression(&mut r.s, &r.g, e.clone()).lbr;
+    bocc_past_skip(r, lbr);
     r.give_fact(np_bocc(e, i, c(0)));
 }
 
-/// `| i, .app f a => hasLooseBVar i f || hasLooseBVar i a`, `| i, .lam ty b => hasLooseBVar i
-/// ty || hasLooseBVar (i + 1) b` and the same for `.forallE`, `| i, .letE t v b => … t || … v
-/// || hasLooseBVar (i + 1) b`, `| i, .proj _ _ e => hasLooseBVar i e`.
+/// `| .app f a => hasLooseBVarB i f || hasLooseBVarB i a`, `| .lam ty b => hasLooseBVarB i ty
+/// || hasLooseBVarB (i + 1) b` and the same for `.forallE`, `| .letE t v b => … t || … v ||
+/// hasLooseBVarB (i + 1) b`, `| .proj _ _ e => hasLooseBVarB i e`.
 fn bocc_children(r: &mut Rule<'_>, kind: u32) {
     let (e, i) = (r.n("e"), r.n("i"));
     let node = r.ex(e.clone(), kind, &[]);
+    bocc_past_skip(r, node.lbr.clone());
     let kids = children(kind, node.fields);
     let count = kids.len();
     let bits = child_bits(r, count);

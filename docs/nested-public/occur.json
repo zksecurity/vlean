@@ -330,6 +330,16 @@
       "premises": []
     },
     {
+      "rule": "np-occur-bocc-skip",
+      "fields": {
+        "e": "expression",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=0",
+      "premises": []
+    },
+    {
       "rule": "np-occur-bocc-bvar",
       "fields": {
         "e": "expression",

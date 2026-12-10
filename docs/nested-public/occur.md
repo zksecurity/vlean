@@ -31,6 +31,7 @@ that the two agree.
 | `np-occur-pdo-zero` | EA: `names`; E: `e`; N: `hi, lo` | `NpPiDomsOcc(e,names,lo,hi,0)=0` | — |
 | `np-occur-pdo-pi` | EA: `names`; E: `e`; N: `b0, b1, bit, hi, lo, n` | `NpPiDomsOcc(e,names,lo,hi,n)=bit` | — |
 | `np-occur-pdo-short` | EA: `names`; E: `e`; N: `hi, lo, n` | `NpPiDomsOcc(e,names,lo,hi,n)=0` | — |
+| `np-occur-bocc-skip` | E: `e`; N: `i` | `NpBOcc(e,i)=0` | — |
 | `np-occur-bocc-bvar` | E: `e`; N: `bit, i` | `NpBOcc(e,i)=bit` | — |
 | `np-occur-bocc-fvar` | E: `e`; N: `i` | `NpBOcc(e,i)=0` | — |
 | `np-occur-bocc-sort` | E: `e`; N: `i` | `NpBOcc(e,i)=0` | — |

@@ -45,7 +45,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         }
         "bocc" => {
             let bit = match case {
-                "fvar" | "sort" | "const" | "lit" => 0,
+                "skip" | "fvar" | "sort" | "const" | "lit" => 0,
                 _ => n("bit"),
             };
             NpFact::NpBOcc(n("e"), n("i"), bit)
@@ -265,12 +265,23 @@ fn pdo(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> R
     }
 }
 
-/// `NpBOcc`: con-leche `Expr.hasLooseBVar i e` (`Kernel/CoreDefs.lean:860`).
+/// `NpBOcc`: con-leche `Expr.hasLooseBVarB i e` (`Kernel/CoreDefs.lean:878–891`).
 fn bocc(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
     let n = |name| number(&row.fields, name);
     let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
     let i = n("i");
-    let node = &stores.expressions.get(n("e"))?.node;
+    let expr = stores.expressions.get(n("e"))?;
+    if case == "skip" {
+        return require(
+            expr.lbr <= i,
+            "np-occur-bocc-skip: a loose bound variable at or above i",
+        );
+    }
+    require(
+        expr.lbr > i,
+        &format!("{}: no loose bound variable at or above i", row.rule),
+    )?;
+    let node = &expr.node;
     shape(case_of(node) == case)?;
     match *node {
         ExprNode::Bvar { index } => shape(n("bit") == u64::from(i == index)),
