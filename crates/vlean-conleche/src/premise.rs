@@ -45,4 +45,8 @@ pub enum PremiseId {
     S2Value(usize),
     /// `Sources.complete`: former entry `i` lacks its constructor at position `j`.
     S3Complete(usize, Nat),
+    /// A premise of an auxiliary judgment: the Lean judgment, its constructor (empty for a
+    /// judgment that is a definition) and the premise's binder name, or `conclusion` when the
+    /// judged values do not have the constructor's conclusion form.
+    J(&'static str, &'static str, &'static str),
 }

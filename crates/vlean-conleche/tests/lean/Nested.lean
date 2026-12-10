@@ -423,6 +423,7 @@ def termCases (e : VLean.Expr) : IO Unit := do
   for ps in [formals 0, formals 2, formals 4, motiveName :: formals 3] do
     emit "V6" "encode" [ls nm ps, vex e] (ex (encode ps e))
   emit "V17" "mentionsAny" ["[0 3]", vex e] (bo (mentionsAny [0, 3] e))
+  emit "V25" "endsInSort" [ex (encode (formals 2) e)] (bo (endsInSort (encode (formals 2) e)))
   emit "V17" "piDomainsMention" ["[1 4]", vex e] (bo (piDomainsMention [1, 4] e))
   emit "V13" "fieldPiSpine" [vex e] (t2 (ls vex) vex (fieldPiSpine e))
 
@@ -459,6 +460,37 @@ def blockCases (b : Block) (bt : String) : IO Unit := do
     termCases e.constant.type
     for ps in [formals b.numUniverses, recursorFormals b] do
       emit "V14" "encodeConstant" [ls nm ps, kc e.constant] (cv (encodeConstant ps e.constant))
+
+/-- The stage bundles of an example, with the terms that build them from the defined values. -/
+def bundles {before : Context} {groups : List SourceGroup} (id : String) (src : Sources before groups)
+    (p : PublicBlock) (w : RelaxedWitness) : List (String × StageBundle) :=
+  let t (k : String) := sp "bundle" [k, sp "ref" [s!"pb-{id}"], sp "ref" [s!"src-{id}"],
+    sp "ref" [s!"ctx-{id}"], sp "ref" [s!"w-{id}"]]
+  [(t "before", beforeBundle src p), (t "former", formerBundle noRoles src p),
+   (t "ctorRow", ctorRowBundle noRoles src p), (t "ctorRec", ctorRecBundle noRoles src p),
+   (t "rules", rulesBundle noRoles src p w)]
+
+open VLean.FamilySoundness.NestedPublicInferCertificate VLean.FamilySoundness.NestedPublicCompareCertificate
+  VLean.FamilySoundness.NestedPublicNormalCertificate in
+/-- The group-1 producers on the example's stored and generated terms at every bundle. -/
+def producerCases {before : Context} {groups : List SourceGroup} (id : String)
+    (src : Sources before groups) (p : PublicBlock) (w : RelaxedWitness) (extra : List ConLeche.Expr) :
+    IO Unit := do
+  let sh := shape p w.sort
+  let terms : List ConLeche.Expr :=
+    sh.members.map (·.cvT.type) ++ sh.members.flatMap (·.ctors.map (·.1.type)) ++
+      sh.recs.map (·.cvR.type) ++ w.gtys ++ w.gens.flatten ++ extra
+  let named := terms.zipIdx.map fun (e, k) => (e, sp "ref" [s!"t-{id}-{k}"])
+  for (e, k) in terms.zipIdx do define s!"t-{id}-{k}" (ex e)
+  let gtys := (sh.recs.map (·.cvR.type)).zip w.gtys |>.map fun (x, y) => ((x, ex x), (y, ex y))
+  for (bt, b) in bundles id src p w do
+    for (e, er) in named do
+      emit "V27" "inferAtTypeG" [bt, "16", "16", "0", er]
+        (op ex (inferAtTypeG none none b.stage b.view b.formals 16 16 0 e))
+      emit "V29" "headNormAt" [bt, "16", er] (op ex (headNormAt b.stage b.view b.formals 16 e))
+      emit "V26" "nonProofHead" [bt, er] (bo (nonProofHead b.view e))
+    for ((x, xr), (y, yr)) in gtys ++ named.zip named ++ named.zip named.reverse do
+      emit "V28" "compareAtB" [bt, "0", xr, yr] (bo (compareAtB b.stage b.view b.formals 0 x y))
 
 /-- The blocks of the examples' histories, whose facts the relation probes read. -/
 def hist : List Block :=
@@ -525,6 +557,7 @@ def exampleCases {before : Context} {groups : List SourceGroup} (id : String) (g
     probeRelations f s (p.original :: hist) (p.auxiliary ++ histAux) (p.recPrefix :: histPres)
   for c in List.range 16 do
     emit "V21" "columns" [g.term, na c] (columnsAt g.ctx c)
+  producerCases id src p w []
   probeRelations "before" g (p.original :: hist) (p.auxiliary ++ histAux) (p.recPrefix :: histPres)
 
 /-- Hand-built entries the examples lack: a type-only slot, an alias and a definition. -/

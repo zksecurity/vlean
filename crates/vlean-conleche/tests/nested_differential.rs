@@ -12,7 +12,11 @@ use common::*;
 
 use vlean_conleche::arm;
 use vlean_conleche::block::*;
+use vlean_conleche::context::{self, Context};
+use vlean_conleche::judgment::{compare, infer, norm, At};
 use vlean_conleche::layout;
+use vlean_conleche::layout::StageBundle;
+use vlean_conleche::search::core;
 use vlean_conleche::vlean;
 
 /// One case: the model's result for `fun` on `x`.
@@ -129,12 +133,90 @@ fn run(d: &D, fun: &str, x: &[S]) -> S {
             bo(arm::new_names(&h, &p(1)).is_ok())
         }
         "unprotected" => bo(arm::unprotected(&p(0)).is_ok()),
+        "endsInSort" => bo(norm::ends_in_sort(&d.expr(&x[0]))),
+        "nonProofHead" => {
+            let (_, b) = bundle(d, &x[0]);
+            bo(norm::non_proof_head(&b.view, &d.expr(&x[1])))
+        }
+        "inferAtTypeG" => {
+            let (before, b) = bundle(d, &x[0]);
+            let at = at_of(&before, &b);
+            let fuel = core::Fuel {
+                norm: n(1),
+                infer: n(2),
+            };
+            let e = d.expr(&x[4]);
+            match core::infer(at, fuel, fuel.infer, n(3), &e) {
+                Some((ty, tree)) => {
+                    infer::infer_at(at, n(3), &e, &ty, &tree)
+                        .expect("the checker rejects a searched tree");
+                    f("some", vec![ex(&ty)])
+                }
+                None => a("none"),
+            }
+        }
+        "headNormAt" => {
+            let (before, b) = bundle(d, &x[0]);
+            let e = d.expr(&x[2]);
+            match core::head_norm(&b.stage, &b.formals, n(1), &e) {
+                Some((nf, tree)) => {
+                    norm::head_normal(&b.stage, &b.formals, &e, &nf, &tree)
+                        .expect("the checker rejects a searched tree");
+                    let _ = before;
+                    f("some", vec![ex(&nf)])
+                }
+                None => a("none"),
+            }
+        }
+        "compareAtB" => {
+            let (before, b) = bundle(d, &x[0]);
+            let at = at_of(&before, &b);
+            let (l, r) = (d.expr(&x[2]), d.expr(&x[3]));
+            match core::compare_at(at, n(1), &l, &r) {
+                Some(tree) => {
+                    compare::compare_at(at, n(1), &l, &r, &tree)
+                        .expect("the checker rejects a searched tree");
+                    bo(true)
+                }
+                None => bo(false),
+            }
+        }
         _ => panic!("no case {fun}"),
     }
 }
 
+/// The context and the stage bundle `(bundle kind pb src ctx w)` names.
+fn bundle(d: &D, s: &S) -> (Context, StageBundle) {
+    let x = d.form(s, "bundle");
+    let (p, src, before, w) = (
+        d.public(&x[1]),
+        d.sources(&x[2]),
+        d.context(&x[3]),
+        d.witness(&x[4]),
+    );
+    let roles: Roles = &context::no_roles;
+    let b = match d.atom(&x[0]) {
+        "before" => layout::before_bundle(&before, &src, &p),
+        "former" => layout::former_bundle(&before, roles, &src, &p),
+        "ctorRow" => layout::ctor_row_bundle(&before, roles, &src, &p),
+        "ctorRec" => layout::ctor_rec_bundle(&before, roles, &src, &p),
+        "rules" => layout::rules_bundle(&before, roles, &src, &p, &w),
+        k => panic!("bundle {k}"),
+    };
+    (before, b)
+}
+
+fn at_of<'a>(before: &'a Context, b: &'a StageBundle) -> At<'a> {
+    At {
+        source: &before.env,
+        stage: &b.stage,
+        ps: &b.formals,
+        view: &b.view,
+    }
+}
+
 /// The V items: every one must have a case.
-const ITEMS: u32 = 24;
+const ITEMS: u32 = 29;
 
 #[test]
 fn the_models_agree_with_the_lean_definitions() {
