@@ -2636,9 +2636,9 @@ use the normal type and computation rule digests.
 
 #### Nested blocks
 
-The circuit admits no nested block (an original type with a constructor field such as `List I`,
-an application of an external inductive container whose parameters mention the block). It has
-no nested admission rule: the staged rows above accept a constructor field only when it is
+The circuit has no nested admission rule, so no block is admitted through a nested rule (a nested
+block has an original type with a constructor field such as `List I`, an application of an
+external inductive container whose parameters mention the block): the staged rows above accept a constructor field only when it is
 block-free (`family-hyps-plain`), when its telescope has block-free domains and a block-free
 reduced result (`family-hyps-erased`), or when its telescope has block-free domains and a
 result that is an application of a block member (`family-hyps-rec`); a field `List I` is none
@@ -2646,8 +2646,16 @@ of these. No rule provides the completion `BlockDone(block, first, q, 1)` that t
 nested seal provided, and no rule consumes the `PrivateFamilyUse` message of a private family
 seal, so neither a nested completion nor a private family can be balanced. The recorder
 declines a nested block with the diagnostic `nested inductive blocks are not admitted: the
-circuit has no nested admission rule`. A nested block exported by another proof can still be
-imported (section 10): its members are then imported slots with their opened interfaces.
+circuit has no nested admission rule`. A batch can still list a nested block's members as
+imports (section 10), but linking and joining pin the single kernel key, so under this key such
+imports are never discharged by another proof.
+
+One shape passes as an ordinary family although Lean's kernel treats it as nested: a field whose
+type mentions the block only inside a container argument that reduces away, such as
+`Ignores (VecLike E 0)` with `def Ignores (_ : Type) := Nat`. `family-hyps-erased` accepts it
+(its reduced result `Nat` is block-free), so the block can be admitted as an ordinary family
+whose recursor has one motive, while Lean's elaborated recursor has an auxiliary motive. The
+Lean rules have the same erased case.
 
 The planned nested rule is the public certificate of
 `fv/Spec/Rules/Families/NestedPublicRelaxedCertificate.lean`. `nested-stage` keeps its name; it

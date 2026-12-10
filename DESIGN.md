@@ -1225,7 +1225,7 @@ positivity check. Judgment premises still use the ordinary strict rank ordering.
    each recursor type must check and each computation rule must preserve types, against
    provisional constant types of all members, before the block is published.
 
-Mutual blocks fit this scheme directly. K admits no nested inductive block: the private
+Mutual blocks fit this scheme directly. K has no nested admission rule: the private
 compile/check/restore pipeline that mirrored the kernel's `elim_nested_inductive_fn` is removed
 so that every block K admits is covered by the Lean rules of `fv/Spec`, whose nested rule is a
 public certificate that K does not implement yet (section 11.9, `docs/rules.md` section 9.3).
@@ -3182,12 +3182,12 @@ assumption is exceeded (section 8.12). Registered budgets:
 
 | Key | AIRs | Registered columns / interaction slots / scalar constraints | Constraint-DAG rows cached by the parent | VK-specific bits |
 |---|---:|---:|---:|---:|
-| K | 253 | 29,246 / 12,367 / 14,302 | 178,076 | 100.089831 |
-| L | 47 of 50 | 1,995 of 2,000 / 638 / 2,656 | 25,733 | 100.011720 |
-| J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,461 | 100.107973 |
+| K | 238 | 25,146 / 9,841 / 12,446 | 148,520 | 100.089831 |
+| L | 47 of 50 | 1,994 of 2,000 / 638 / 2,655 | 25,524 | 100.011720 |
+| J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,460 | 100.107973 |
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,426 | 100.107973 |
 
-K uses 194 buses. Its largest individual width, interaction count and scalar constraint count are
+K uses 165 buses. Its largest individual width, interaction count and scalar constraint count are
 791, 741 and 761. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
 plus one cached, within 512 (its final query table is in section 10.9). The
@@ -3567,18 +3567,34 @@ the corresponding lean4lean well-formedness model remains unfinished.
 
 ### 11.9 Nested inductive admission
 
-K admits no nested block. The recorder declines one with the diagnostic `nested inductive
+K has no nested admission rule, so no block is admitted through a nested rule. The recorder
+declines a nested block with the diagnostic `nested inductive
 blocks are not admitted: the circuit has no nested admission rule`, and the circuit has no rule
 that could complete one: no rule provides the nested completion `BlockDone(block, first, q, 1)`,
 none consumes the `PrivateFamilyUse` message of a private family seal, and the family rows
 refuse a constructor field with a block occurrence inside a container argument
 (`docs/rules.md` section 9.3). The private pipeline that admitted nested blocks until this
 change (discovery, expansion, a private mutual family, restoration, a specification fold and a
-public seal) is removed, together with its 15 AIRs. A nested block exported by another proof can
-still be imported. The planned replacement is the public certificate of
+public seal) is removed, together with its 15 AIRs. A batch certificate can still list a nested
+block's members as imports, since import openings do not distinguish nested blocks. Linking and
+joining pin the single kernel key (`vlean-link`, `vlean-join` air and root), so no proof under
+this key can import a block admitted under another key, and no proof under this key exports a
+nested block: such imports stay unproved assumptions, which a closed proof rejects. The planned
+replacement is the public certificate of
 `fv/Spec/Rules/Families/NestedPublicRelaxedCertificate.lean`. Until it lands, no proof exports
 `Lean.Syntax`, so a closed proof tree cannot contain it or a declaration that depends on it,
 `autoParam` among them.
+
+One shape is still admitted as an ordinary family although Lean's kernel treats it as nested.
+Lean's `elim_nested_inductive` finds container applications syntactically, so for
+`def Ignores (_ : Type) := Nat` and `inductive E | mk : Ignores (VecLike E 0) → E` it builds an
+auxiliary type, exports `numNested = 1`, and gives `E.rec` a second motive. K accepts the field
+through `family-hyps-erased` (the field mentions the block, but its type reduces to `Nat`), so a
+certificate can admit `E` as an ordinary family whose recursor has one motive and differs from
+Lean's. The Lean rules have the same erased case (`RecursiveFields.erased`), so the admission is
+inside them, and the honest recorder declines `E` because its export is nested. So "K admits no
+nested block" means: no block is admitted through a nested rule. This reading is from the source
+(`rule/family.rs`, `family-hyps-erased`); no test pins it.
 
 ### 11.10 Adversarial certificates for inductive admission
 
