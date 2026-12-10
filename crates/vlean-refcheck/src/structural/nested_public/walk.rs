@@ -21,6 +21,12 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         | "np-walk-entry-none-head"
         | "np-walk-entry-none-short"
         | "np-walk-entry-none-kind" => NpFact::NpCtorEntry(b, f, n("container"), n("k"), 0, 0, 0),
+        "np-walk-notin-nil" | "np-walk-notin-snoc" => {
+            NpFact::NpNotIn(b, f, n("act"), n("key"), n("j"))
+        }
+        "np-walk-progscoped-nil" | "np-walk-progscoped-snoc" => {
+            NpFact::NpProgScoped(b, f, n("p_k"), n("d"), n("j"))
+        }
         "np-walk-container-start" => NpFact::NpContainer(b, f, n("container"), 0, n("acc"), 0),
         "np-walk-container-keep" => NpFact::NpContainer(
             b,
@@ -128,6 +134,8 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         entry(s, row, stores)
     } else if rule.starts_with("np-walk-container-") {
         container(s, row, stores)
+    } else if rule.starts_with("np-walk-notin-") || rule.starts_with("np-walk-progscoped-") {
+        chains(s, row, stores)
     } else if walk_conclusion(row).is_some() {
         walk(s, row, stores)
     } else {
@@ -745,4 +753,33 @@ fn walk_frame(
         cs,
         0,
     ))
+}
+
+/// The front-indexed scans `NpNotIn` and `NpProgScoped`.
+fn chains(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f, j) = (n("block"), n("first"), n("j"));
+    match row.rule.as_str() {
+        "np-walk-notin-nil" => require(
+            j == len(stores, n("act"))?,
+            "np-walk-notin-nil has an entry left",
+        ),
+        "np-walk-notin-snoc" => {
+            let (act, key, x) = (n("act"), n("key"), n("x"));
+            s.premise(Fact::Get(act, j, x))?;
+            s.np(NpFact::NpNeq(key, x))?;
+            s.np(NpFact::NpNotIn(b, f, act, key, natural(j + 1)?))
+        }
+        "np-walk-progscoped-nil" => require(
+            j == len(stores, n("p_k"))?,
+            "np-walk-progscoped-nil has an entry left",
+        ),
+        _ => {
+            let [pk, d, kt, head, args] = ["p_k", "d", "kt", "head", "args"].map(n);
+            s.premise(Fact::Get(pk, j, kt))?;
+            s.premise(Fact::Spine(kt, head, args))?;
+            s.np(NpFact::NpWscA(args, d, 0))?;
+            s.np(NpFact::NpProgScoped(b, f, pk, d, natural(j + 1)?))
+        }
+    }
 }

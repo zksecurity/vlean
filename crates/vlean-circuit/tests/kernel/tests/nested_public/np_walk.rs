@@ -26,6 +26,10 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-ctors-cons",
     "np-walk-tele-nil",
     "np-walk-tele-cons",
+    "np-walk-notin-nil",
+    "np-walk-notin-snoc",
+    "np-walk-progscoped-nil",
+    "np-walk-progscoped-snoc",
     "np-walk-entry-ok",
     "np-walk-entry-none-name",
     "np-walk-entry-none-head",
@@ -1508,4 +1512,204 @@ fn walk_tele_cons() {
         Expect::Bus(Bus::Range12),
         "tele-cons premise at the same height",
     );
+}
+
+// `NpNotIn`, `NpProgScoped`.
+
+/// Derive `NpNotIn(K, act, key, 0)`, stating `NpNeq(key, x)` (stream A2) for every entry that
+/// differs; `false` when the key is an entry (no derivation).
+fn notin(w: &mut W, act: &[u64], key: u64) -> bool {
+    if act.contains(&key) {
+        return false;
+    }
+    let aid = w.rows.exprs(act);
+    w.row(
+        "np-walk-notin-nil",
+        &[("act", aid), ("key", key), ("j", act.len() as u64)],
+    );
+    for (j, &x) in act.iter().enumerate().rev() {
+        w.get(act, j);
+        w.assume(Bus::NpNeq, &[key, x]);
+        w.row(
+            "np-walk-notin-snoc",
+            &[("act", aid), ("key", key), ("j", j as u64), ("x", x)],
+        );
+    }
+    true
+}
+
+#[test]
+fn notin_nil_and_snoc() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    let (a, b, key) = (w.name(1), w.name(2), w.name(3));
+    assert!(notin(&mut w, &[a, b], key));
+    w.rows.accept(&m);
+    // Rejected: `nil` before the last entry.
+    let mut w = W::new();
+    let (a, key) = (w.name(1), w.name(3));
+    let aid = w.rows.exprs(&[a]);
+    w.row("np-walk-notin-nil", &[("act", aid), ("key", key), ("j", 0)]);
+    w.rows.reject(
+        &m,
+        "has an entry left",
+        Expect::Air(air_of(&m, "np-walk-notin-nil")),
+        "notin-nil early",
+    );
+    // Rejected: the key is the entry, so no disequality is stated.
+    let mut w = W::new();
+    let key = w.name(3);
+    let aid = w.rows.exprs(&[key]);
+    w.row("np-walk-notin-nil", &[("act", aid), ("key", key), ("j", 1)]);
+    w.get(&[key], 0);
+    w.row(
+        "np-walk-notin-snoc",
+        &[("act", aid), ("key", key), ("j", 0), ("x", key)],
+    );
+    w.rows.reject(
+        &m,
+        &format!("{MISSING}NpNeq"),
+        Expect::Bus(Bus::NpNeq),
+        "notin-snoc at the key",
+    );
+}
+
+/// On 24 generated key lists, the rows derive `key ∉ act` exactly when con-leche's key list
+/// does not contain the key.
+#[test]
+fn notin_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    let mut seed = 5;
+    for case in 0..24 {
+        w.first = case + 1;
+        let mk = |seed: &mut u64| pos::NestKey {
+            cname: pick(seed, 3),
+            lvls: vec![],
+            ds: vec![cl::bvar(pick(seed, 2))],
+        };
+        let act: Vec<_> = (0..pick(&mut seed, 4)).map(|_| mk(&mut seed)).collect();
+        let key = mk(&mut seed);
+        let term = |w: &mut W, k: &pos::NestKey| {
+            let head = w.name(k.cname);
+            let ds: Vec<_> = k.ds.iter().map(|d| w.store(d)).collect();
+            w.apps(head, &ds)
+        };
+        let ids: Vec<_> = act.iter().map(|k| term(&mut w, k)).collect();
+        let kid = term(&mut w, &key);
+        assert_eq!(notin(&mut w, &ids, kid), !act.contains(&key), "case {case}");
+    }
+    w.rows.accept(&m);
+}
+
+/// Derive `NpProgScoped(K, pK, d, 0)` for the key terms `pK`, stating `NpWscA(args, d, 0)`
+/// (stream A2) for every key whose parameters are `WScoped d`; `false` when one is not.
+fn progscoped(w: &mut W, keys: &[pos::NestKey], d: u64) -> bool {
+    if !keys
+        .iter()
+        .all(|k| k.ds.iter().all(|x| cl::wscoped_b(d, x)))
+    {
+        return false;
+    }
+    let mut terms = Vec::new();
+    for k in keys {
+        let head = w.name(k.cname);
+        let ds: Vec<_> = k.ds.iter().map(|x| w.store(x)).collect();
+        terms.push(w.apps(head, &ds));
+    }
+    let pk = w.rows.exprs(&terms);
+    let end = [("p_k", pk), ("d", d), ("j", keys.len() as u64)];
+    w.row("np-walk-progscoped-nil", &end);
+    for (j, k) in keys.iter().enumerate().rev() {
+        let kt = w.get(&terms, j);
+        let (head, args) = w.spine(kt);
+        let ds: Vec<_> = k.ds.iter().map(|x| w.store(x)).collect();
+        assert_eq!(args, w.rows.exprs(&ds));
+        w.assume(Bus::NpWscA, &[args, d, 0]);
+        let fields = [
+            ("p_k", pk),
+            ("d", d),
+            ("j", j as u64),
+            ("kt", kt),
+            ("head", head),
+            ("args", args),
+        ];
+        w.row("np-walk-progscoped-snoc", &fields);
+    }
+    true
+}
+
+#[test]
+fn progscoped_nil_and_snoc() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    let key = |c, d| pos::NestKey {
+        cname: c,
+        lvls: vec![],
+        ds: vec![cl::fvar(d, cl::sort0())],
+    };
+    assert!(progscoped(&mut w, &[key(1, 0), key(2, 1)], 2));
+    w.rows.accept(&m);
+    // Rejected: `nil` before the last key.
+    let mut w = W::new();
+    let pk = w.names(&[1]);
+    w.row("np-walk-progscoped-nil", &[("p_k", pk), ("d", 2), ("j", 0)]);
+    w.rows.reject(
+        &m,
+        "has an entry left",
+        Expect::Air(air_of(&m, "np-walk-progscoped-nil")),
+        "progscoped-nil early",
+    );
+    // Rejected: a key whose parameter is not scoped has no `NpWscA`.
+    let mut w = W::new();
+    assert!(progscoped(&mut w, &[key(1, 3)], 4));
+    w.rows.set("np-walk-progscoped-snoc", 0, "d", 2);
+    w.rows.set("np-walk-progscoped-nil", 0, "d", 2);
+    w.rows.reject(
+        &m,
+        &format!("{MISSING}NpWscA"),
+        Expect::Bus(Bus::NpWscA),
+        "progscoped-snoc out of scope",
+    );
+}
+
+/// On 24 generated frame stacks, the rows derive `ProgScoped ctx prog` exactly when con-leche's
+/// `ProgScoped` holds (read at `ctx.hiAt prog.length`).
+#[test]
+fn progscoped_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    let mut seed = 3;
+    let ctx = NestCtx {
+        names: vec![0],
+        lps: vec![],
+        n_p: 1,
+        n_idxs: vec![0],
+        params: vec![],
+        sort: ClLevel::Zero,
+        find: Rc::new(|_| None),
+        formers: vec![],
+    };
+    for case in 0..24 {
+        w.first = case + 1;
+        let prog: Vec<_> = (0..pick(&mut seed, 3))
+            .map(|_| pos::NestHole {
+                key: pos::NestKey {
+                    cname: 1 + pick(&mut seed, 2),
+                    lvls: vec![],
+                    ds: vec![cl::fvar(pick(&mut seed, 5), cl::sort0())],
+                },
+                base: 2,
+                n_idx: 0,
+            })
+            .collect();
+        let d = pos::hi_at(&ctx, prog.len() as u64);
+        let keys: Vec<_> = prog.iter().rev().map(|h| h.key.clone()).collect();
+        assert_eq!(
+            progscoped(&mut w, &keys, d),
+            pos::prog_scoped(&ctx, &prog),
+            "case {case}"
+        );
+    }
+    w.rows.accept(&m);
 }

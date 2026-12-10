@@ -528,6 +528,62 @@
       "premises": []
     },
     {
+      "rule": "np-walk-notin-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "act": "expression_array",
+        "key": "expression",
+        "j": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpNotIn(block,first,act,key,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-notin-snoc",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "act": "expression_array",
+        "key": "expression",
+        "j": "natural",
+        "x": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNotIn(block,first,act,key,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-progscoped-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "p_k": "expression_array",
+        "d": "natural",
+        "j": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpProgScoped(block,first,p_k,d,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-progscoped-snoc",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "p_k": "expression_array",
+        "d": "natural",
+        "j": "natural",
+        "kt": "expression",
+        "head": "expression",
+        "args": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpProgScoped(block,first,p_k,d,j)",
+      "premises": []
+    },
+    {
       "rule": "np-walk-entry-ok",
       "fields": {
         "block": "expression_array",

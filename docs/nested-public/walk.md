@@ -16,6 +16,10 @@ that the two agree.
 | `np-walk-ctors-cons` | C: `k`; E: `crest, cur, f_ty, rhead, rty, ssv, ti, x`; EA: `act, block, cnames, cs, ds, hchs, hholes, hmapps, holes, hparams, hphs, hrecs, hth, ks, names, nds, p_b, p_h, p_k, rargs, rds`; L: `helim, hsort, sv`; LA: `hidlv, hreclv, hshlv, us`; N: `f_arity, f_np, first, from, h, h1, h2, hi, hinf, hisprop, hk, hlarge, hnaux, hncls, hnminors, hnrecs, hnrules, hnslots, hntbls, hnu, hq, hrecpre, hrecursive, m1, m2, n, n_p, nf` | `NpWalkCtors(block,first,h,n,act,p_k,p_h,p_b,hi,us,ds,cnames,holes,cs,from)` | — |
 | `np-walk-tele-nil` | E: `cur`; EA: `act, block, ks, nds, p_b, p_h, p_k`; N: `base, first, h, j, n, n_f` | `NpWalkTele(block,first,h,n,act,p_k,p_h,p_b,base,0,j,cur,ks,nds,cur)` | — |
 | `np-walk-tele-cons` | E: `a, b, b_prime, cur, fv, kc, nd, res`; EA: `act, block, ks, ks_rest, nds, nds_rest, nil, p_b, p_h, p_k, sk, sn`; N: `base, code, first, h, h1, h3, j, m1, m3, n, n_rest` | `NpWalkTele(block,first,h,n,act,p_k,p_h,p_b,base,n_rest+1,j,cur,ks,nds,res)` | — |
+| `np-walk-notin-nil` | E: `key`; EA: `act, block`; N: `first, j` | `NpNotIn(block,first,act,key,j)` | — |
+| `np-walk-notin-snoc` | E: `key, x`; EA: `act, block`; N: `first, j` | `NpNotIn(block,first,act,key,j)` | — |
+| `np-walk-progscoped-nil` | EA: `block, p_k`; N: `d, first, j` | `NpProgScoped(block,first,p_k,d,j)` | — |
+| `np-walk-progscoped-snoc` | E: `head, kt`; EA: `args, block, p_k`; N: `d, first, j` | `NpProgScoped(block,first,p_k,d,j)` | — |
 | `np-walk-entry-ok` | C: `container, k, parent`; E: `body, head, ty`; EA: `args, block, ds`; N: `arity, first, nf, np` | `NpCtorEntry(block,first,container,k,1,np,nf)` | — |
 | `np-walk-entry-none-name` | C: `container, k, parent`; E: `body, head, ty`; EA: `args, block, ds`; N: `arity, first, nf, np` | `NpCtorEntry(block,first,container,k,0,0,0)` | — |
 | `np-walk-entry-none-head` | C: `container, k, parent`; E: `body, head, ty`; EA: `args, block, ds`; N: `arity, first, nf, np` | `NpCtorEntry(block,first,container,k,0,0,0)` | — |

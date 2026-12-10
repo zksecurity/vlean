@@ -19,6 +19,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-walk-ctors-cons" => walk_ctors_cons(r),
         "np-walk-tele-nil" => walk_tele_nil(r),
         "np-walk-tele-cons" => walk_tele_cons(r),
+        "np-walk-notin-nil" | "np-walk-notin-snoc" => notin(r, rule),
+        "np-walk-progscoped-nil" | "np-walk-progscoped-snoc" => progscoped(r, rule),
         "np-walk-entry-ok"
         | "np-walk-entry-none-name"
         | "np-walk-entry-none-head"
@@ -899,4 +901,42 @@ fn walk_tele_cons(r: &mut Rule<'_>) {
         nds,
         res,
     ));
+}
+
+/// `key ∉ act.drop j` (`NestedPublicPositiveWalk.lean:99`, `hact`), entry by entry from the
+/// front: every entry is structurally different from the key (`NpNeq`).
+fn notin(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [act, kt, j] = ["act", "key", "j"].map(|f| r.n(f));
+    if rule == "np-walk-notin-nil" {
+        // `act.drop j = []`.
+        let [_, _, _, len, ..] = r.ea(act.clone());
+        r.eq(j.clone(), len);
+    } else {
+        // `act.drop j = x :: act.drop (j + 1)` with `key ≠ x`.
+        let x = r.n("x");
+        r.need(Bus::Get, [act.clone(), j.clone(), x.clone()]);
+        r.need_fact(np_neq(kt.clone(), x));
+        r.need_fact(np_not_in(&k, act.clone(), kt.clone(), j.clone() + c(1)));
+    }
+    r.give_fact(np_not_in(&k, act, kt, j));
+}
+
+/// `ProgScoped ctx prog` (con-leche `Verify/Inductives/PosDeriv.lean:166–168`) over the entries
+/// `j…` of `prog.reverse`, read as their key terms `pK`: every parameter of the key (the key
+/// term's arguments) is `WScoped d`.
+fn progscoped(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [p_k, d, j] = ["p_k", "d", "j"].map(|f| r.n(f));
+    if rule == "np-walk-progscoped-nil" {
+        let [_, _, _, len, ..] = r.ea(p_k.clone());
+        r.eq(j.clone(), len);
+    } else {
+        let [kt, head, args] = ["kt", "head", "args"].map(|f| r.n(f));
+        r.need(Bus::Get, [p_k.clone(), j.clone(), kt.clone()]);
+        r.need(Bus::Spine, [kt, head, args.clone()]);
+        r.need_fact(np_wsc_a(args, d.clone(), c(0)));
+        r.need_fact(np_prog_scoped(&k, p_k.clone(), d.clone(), j.clone() + c(1)));
+    }
+    r.give_fact(np_prog_scoped(&k, p_k, d, j));
 }
