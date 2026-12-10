@@ -1,4 +1,4 @@
-//! Malformed equation bodies at the direct admission site.
+//! Malformed equation bodies at the direct and family admission sites.
 use super::*;
 
 fn append_expression(cert: &mut Certificate, node: ExprNode, lbr: u64, fvb: u64, lpb: u64) -> u64 {
@@ -26,10 +26,11 @@ fn append_expression(cert: &mut Certificate, node: ExprNode, lbr: u64, fvb: u64,
     id
 }
 
-fn malformed_body(condition: &str) {
+/// `site` is the admission row of the recursor `rec`: `adm-direct` or `adm-family-block`.
+fn malformed_body(rec: &str, site: &str, condition: &str) {
     let m = Mutations::new();
-    let mut cert = control(&m, INDUCTIVES, "Nat.rec");
-    let target = nested::slot_named(&cert, "Nat.rec") as u64;
+    let mut cert = control(&m, INDUCTIVES, rec);
+    let target = nested::slot_named(&cert, rec) as u64;
     let check = cert
         .rules
         .iter()
@@ -39,7 +40,7 @@ fn malformed_body(condition: &str) {
             ExprNode::Const { slot, .. } if slot == target)
         })
         .expect("equation check for selected recursor");
-    assert!(cert.rules.iter().any(|r| r.rule == "adm-direct"));
+    assert!(cert.rules.iter().any(|r| r.rule == site));
     let ExprNode::Const { levels, .. } = cert.stores.expressions.rows
         [number(&cert.rules[check], "rec") as usize]
         .node
@@ -138,23 +139,33 @@ fn malformed_body(condition: &str) {
 
 #[test]
 fn direct_equation_rejects_a_loose_bound_variable() {
-    malformed_body("loose");
+    malformed_body("Nat.rec", "adm-direct", "loose");
 }
 #[test]
 fn direct_equation_rejects_a_free_local() {
-    malformed_body("local");
+    malformed_body("Nat.rec", "adm-direct", "local");
 }
 #[test]
 fn direct_equation_rejects_an_out_of_range_universe() {
-    malformed_body("universe");
+    malformed_body("Nat.rec", "adm-direct", "universe");
+}
+#[test]
+fn family_equation_rejects_a_loose_bound_variable() {
+    malformed_body("BranchPair.rec", "adm-family-block", "loose");
+}
+#[test]
+fn family_equation_rejects_a_free_local() {
+    malformed_body("BranchPair.rec", "adm-family-block", "local");
+}
+#[test]
+fn family_equation_rejects_an_out_of_range_universe() {
+    malformed_body("BranchPair.rec", "adm-family-block", "universe");
 }
 
-/// The equations of a private family's recursor were checked the same way; private families
-/// came only from nested blocks, which are no longer admitted.
 #[test]
-fn direct_equations_require_their_scope_reads() {
+fn direct_and_family_equations_require_their_scope_reads() {
     let m = Mutations::new();
-    for (source, name) in [(INDUCTIVES, "Nat.rec")] {
+    for (source, name) in [(INDUCTIVES, "Nat.rec"), (INDUCTIVES, "BranchPair.rec")] {
         let good = control(&m, source, name);
         let row = good
             .rules
