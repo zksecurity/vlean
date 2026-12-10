@@ -17,6 +17,7 @@ mod nat_guards;
 mod natural_mutations;
 mod negative_nat_certificates;
 mod nested;
+mod nested_public;
 mod premise_controls;
 mod primitive_pins;
 mod private_family_use;

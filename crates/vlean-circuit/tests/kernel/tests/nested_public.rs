@@ -1,0 +1,167 @@
+//! Controls of the nested public certificate rules, one module per family
+//! (`docs/nested-public/<family>.json`). Rows are written by hand over small terms with
+//! [`harness::Rows`]: an accepted control replays in `vlean-refcheck` and passes the AIR
+//! debugger, a rejected control is refused by both, at a named bus or AIR.
+use super::*;
+use nested::{Expect, Mutations};
+use vlean_circuit::air::Bus;
+
+pub(super) mod harness;
+mod np_apart;
+mod np_apps;
+mod np_classes;
+mod np_compare;
+mod np_generator;
+mod np_header;
+mod np_infer;
+mod np_iota;
+mod np_level;
+mod np_occur;
+mod np_recursor;
+mod np_seal;
+mod np_select;
+mod np_shift;
+mod np_tables;
+mod np_tele;
+mod np_view;
+mod np_walk;
+
+use harness::Rows;
+
+/// Every rule a family declares has controls in its module: each module lists the rules it
+/// covers in `COVERED`.
+#[test]
+fn every_nested_public_rule_has_controls() {
+    let covered: &[(&str, &[&str])] = &[
+        ("shift", np_shift::COVERED),
+        ("apps", np_apps::COVERED),
+        ("occur", np_occur::COVERED),
+        ("tele", np_tele::COVERED),
+        ("level", np_level::COVERED),
+        ("header", np_header::COVERED),
+        ("view", np_view::COVERED),
+        ("infer", np_infer::COVERED),
+        ("compare", np_compare::COVERED),
+        ("walk", np_walk::COVERED),
+        ("classes", np_classes::COVERED),
+        ("generator", np_generator::COVERED),
+        ("select", np_select::COVERED),
+        ("apart", np_apart::COVERED),
+        ("recursor", np_recursor::COVERED),
+        ("iota", np_iota::COVERED),
+        ("tables", np_tables::COVERED),
+        ("seal", np_seal::COVERED),
+    ];
+    assert!(covered
+        .iter()
+        .map(|(family, _)| family)
+        .eq(vlean_cert::schema::NESTED_PUBLIC_FAMILIES));
+    for &(family, rules) in covered {
+        let declared: std::collections::BTreeSet<_> =
+            vlean_cert::schema::nested_public_rules(family)
+                .map(|schema| schema.rule.as_str())
+                .collect();
+        let rules: std::collections::BTreeSet<_> = rules.iter().copied().collect();
+        assert_eq!(declared, rules, "{family}: declared rules and controls");
+    }
+}
+
+/// The harness itself, on the existing `Spine` relation: `f a b` has head `f` and arguments
+/// `[a, b]`.
+fn spine_rows(rows: &mut Rows) -> [u64; 3] {
+    let ty = rows.sort_zero();
+    let f = rows.fvar(0, ty);
+    let a = rows.fvar(1, ty);
+    let b = rows.bvar(0);
+    let fa = rows.app(f, a);
+    let fab = rows.app(fa, b);
+    let nil = rows.exprs(&[]);
+    let one = rows.exprs(&[a]);
+    let two = rows.exprs(&[a, b]);
+    rows.row("spine-head", &[("e", f), ("as", nil)]);
+    rows.row(
+        "spine-app",
+        &[
+            ("e", fa),
+            ("f", f),
+            ("a", a),
+            ("h", f),
+            ("as", nil),
+            ("as_prime", one),
+        ],
+    );
+    rows.row(
+        "spine-app",
+        &[
+            ("e", fab),
+            ("f", fa),
+            ("a", b),
+            ("h", f),
+            ("as", one),
+            ("as_prime", two),
+        ],
+    );
+    [fab, f, two]
+}
+
+#[test]
+fn hand_built_rows_are_accepted() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    spine_rows(&mut rows);
+    rows.accept(&m);
+}
+
+#[test]
+fn hand_built_rows_are_rejected_at_the_missing_premise() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    spine_rows(&mut rows);
+    // Without the inner `Spine(f a)` row, the outer row's premise has no provider.
+    rows.remove("spine-app", 0);
+    rows.reject(
+        &m,
+        "missing structural premise Spine",
+        Expect::Bus(Bus::Spine),
+        "spine without its inner row",
+    );
+}
+
+#[test]
+fn hand_built_rows_are_rejected_at_a_row_equation() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let [fab, _, two] = spine_rows(&mut rows);
+    // A head row for an application: `spine-head` requires a non-application.
+    rows.row("spine-head", &[("e", fab), ("as", two)]);
+    rows.reject(
+        &m,
+        "spine-head shape mismatch",
+        Expect::Air(harness::air_of(&m, "spine-head")),
+        "spine-head on an application",
+    );
+}
+
+#[test]
+fn hand_built_traces_are_rejected_after_a_cell_mutation() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let [_, f, _] = spine_rows(&mut rows);
+    let mut traces = rows.accept(&m);
+    // The outer row claims head `f a` instead of `f`: its premise `Spine(f a) = (f a, …)` has no
+    // provider. A mutated store-typed cell also unbalances that store's bus: the store
+    // multiplicities were counted for the honest trace.
+    let fa = rows.certificate().rules[1].fields["e"].clone();
+    let Field::Integer(fa) = fa else {
+        unreachable!()
+    };
+    assert_ne!(fa, f);
+    *harness::cell(&m, &mut traces, "spine-app", 1, "h") = F::from_u64(fa);
+    harness::reject_exact(
+        &m,
+        &traces,
+        &[],
+        &[Bus::Expr, Bus::Spine],
+        "spine-app with a wrong head",
+    );
+}
