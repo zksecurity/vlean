@@ -38,17 +38,23 @@ tests/trust-surface.sh and native/nat_hash.c). If `accepted` were false, the
 three theorems below would say nothing. The gaps to the circuit as it stands:
 
 * The nested arm of `Admits` states the planned replacement of the circuit's
-  nested rule, a public certificate. Rust still runs the private
-  compile/check/restore pipeline, so for nested blocks the theorem says nothing
-  about the current circuit until the replacement is implemented.
+  nested rule, a public certificate. The circuit admits no block through the
+  nested arm: the private compile/check/restore pipeline is removed and the
+  replacement is being implemented. A block that Lean's kernel treats as
+  nested, such as one with a field `Ignores (VecLike E 0)` where
+  `def Ignores (_ : Type) := Nat`, can still be admitted as an ordinary family,
+  with a family recursor, through the erased-field case that the family rules
+  also have (RecursiveFields.erased in Spec/Rules/Families/Recursive.lean).
 * `Admitted` starts from the empty context and has no import step. The
   circuit installs an imported declaration at rank 0 without re-running any
-  admission premise (crates/vlean-circuit/src/boundary.rs, import_opening: its
-  type, value, inductive, constructor and recursor data and recursor rules).
-  In judgment mode it also provides imported Check, Infer, Red, DefEq and Leq
-  facts at rank 0 with no derivation (judgment.rs, judgment-import-*), and
-  point and quotient admission can read them; family and nested admission and
-  inductive slots require the other mode (rule.rs:38–40, store.rs:546–551).
+  admission premise (crates/vlean-circuit/src/boundary.rs: import_opening
+  provides its type, value, address and inductive, constructor and recursor
+  data; recursor_chain provides its recursor rules). In judgment mode it also
+  provides imported Check, Infer, Red, DefEq and Leq facts at rank 0 with no
+  derivation (judgment.rs, judgment-import-*), and point and quotient
+  admission can read them. Family admission and admitted inductive,
+  constructor and recursor slots require the other mode (rule.rs:38–40,
+  store.rs:547–551); imported ones are allowed in judgment mode.
   So the theorem covers a proof's history only when every imported
   declaration and judgment was itself derived by these rules in an earlier
   proof and matched to that proof's export by vlean-link. That composition is
@@ -103,9 +109,9 @@ request #66. Where each rule states it, and where the circuit enforces it:
   Reserved.pointMatches; the reserved-name address pin in store.rs:513–527,
   with the address in crates/vlean-hash/src/reserved_pins.rs:220–226.
 * Check the stripped annotation is a type: Opens.pi.typed, when changed;
-  rule.rs:940–942,992–1000.
+  rule.rs:920–922,972–980.
 * Check opened index domains are types: IndexedFormerOpening.indexDomainSorts;
-  rule.rs:943–950, with index_start set by the former caller,
+  rule.rs:923–930, with index_start set by the former caller,
   rule/family.rs:537.
 * Separate recursive fields from later domains and indices:
   RecursiveConstructor.shape (RecursiveSeparation); rule/family.rs:1070–1071
@@ -122,12 +128,15 @@ store.rs::slot_air in crates/vlean-circuit by inspection at
 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4. Two independent audits per rule
 group (reduction and level rules, typing, declaration admission) re-inspected
 the non-nested rules at that revision; that is still inspection, not a
-differential test. The direct and empty paths are the
+differential test. Since then the mirrored files changed only by the removal
+of the nested pipeline and the dispatch of the nested public rules, of which
+there are none yet; line citations in Spec refer to the current sources. The
+direct and empty paths are the
 cases in rule/inductive.rs; its field axiom-set checks are outside the
-term-level abstraction. fv/nested-rule-sources.json pins the Rust nested and
-shared rule sources; a change to them fails fv/verify.py until the proof-side
-audit of the private pipeline is re-inspected. The pins are not a mirror link
-for the nested arm.
+term-level abstraction. fv/nested-rule-sources.json pins the shared Rust rule
+sources, including every file the term rules mirror; a change to one fails
+fv/verify.py until the mirror is re-inspected and the pin refreshed. The pins
+are not a mirror link for the nested arm.
 
 Trusted files outside fv/: crates/vlean-hash/src/reserved_pins.rs supplies the
 protected spellings. fv/verify.py compares the explicit point records and

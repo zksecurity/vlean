@@ -1,6 +1,6 @@
 /-
-Class-row selection for the planned public nested rule. Rust still checks
-the private mutual block. Every row for a class's constructor is either
+Class-row selection for the planned public nested rule, not yet implemented
+in the circuit. Every row for a class's constructor is either
 a positive literal key match or a positive rigid apartness derivation.
 Only matching rows must agree with that class's walked constructor datum.
 -/

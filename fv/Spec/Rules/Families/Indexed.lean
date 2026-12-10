@@ -20,7 +20,7 @@ structure IndexedConstructorOpening (annotations : Nat → Option Nat) (ΓF : Co
     (shifted : Expr) : Prop where
   -- rule/family.rs:843–852
   shift : LInst c.type (universes b.numUniverses b.large.toNat) shifted
-  -- rule/family.rs:864–901, rule.rs:547–573
+  -- rule/family.rs:864–901, rule.rs:546–572
   telescope : Opens annotations ΓF true params.length shifted (params ++ fields) (paramDomains ++ domains)
     (apps (.const m.former.index (universes b.numUniverses b.large.toNat)) (params ++ resultIndices))
   paramCount : paramDomains.length = params.length
@@ -28,9 +28,9 @@ structure IndexedConstructorOpening (annotations : Nat → Option Nat) (ΓF : Co
   indexCount : resultIndices.length = m.numIndices
   -- rule/family.rs:1055–1056
   fieldOrder : LocalsAfter fields (arrayFvb prefixVars)
-  -- rule.rs:954–965 (shared parameters), rule/family.rs:1162–1165 (plain fields)
+  -- rule.rs:934–945 (shared parameters), rule/family.rs:1163–1166 (plain fields)
   independentDomains : ∀ a ∈ paramDomains ++ domains, Occurs a [.const m.former.index []] false
-  -- rule.rs:547–573
+  -- rule.rs:546–572
   independentIndices : ∀ a ∈ resultIndices, Occurs a [.const m.former.index []] false
 
 structure IndexedFieldSorts (ΓF : Context) (fields domains resultIndices : List Expr)
@@ -53,7 +53,7 @@ structure IndexedMinor (fields prefixVars resultIndices : List Expr)
 
 structure IndexedEquation (ΓR : Context) (arity : Nat) (prefixVars fields resultIndices : List Expr)
     (recHead ctorApp rhs : Expr) : Prop where
-  -- rule/inductive.rs:110–146
+  -- rule/inductive.rs:153–189
   check : ∃ shiftedRhs tail reduct actual expected,
     LInstS rhs (universes arity 0) shiftedRhs ∧
     LamTail shiftedRhs (prefixVars ++ fields).length tail ∧ Inst tail (prefixVars ++ fields).reverse 0 reduct ∧
@@ -86,7 +86,7 @@ structure IndexedFormerOpening (annotations : Nat → Option Nat) (ΓF : Context
   shift : LInst m.former.type (universes b.numUniverses b.large.toNat) shifted
   telescope : Opens annotations ΓF false 0 shifted (params ++ indices) (paramDomains ++ indexDomains) terminal
   -- added: the kernel checks the former's type, so each opened index domain is a type.
-  -- rule.rs:943–950 checks these sorts in the former's telescope (index_start, rule/family.rs:537).
+  -- rule.rs:923–930 checks these sorts in the former's telescope (index_start, rule/family.rs:537).
   indexDomainSorts : ∀ a ∈ indexDomains, ∃ u, HasSort ΓF a u
   resultSort : Reduces ΓF terminal (.sort result)
   -- rule/family.rs:512–518
@@ -107,7 +107,7 @@ structure IndexedRecursorShape (ΓR : Context) (b : Block) (m : Member)
   motiveShape : ClosePi Abs (.pi majorType (.sort (if b.large then .param 0 else .zero))) indices motiveType
   -- rule/family.rs:784–803
   typeShape : ClosePi Abs (.app (apps motive indices) major) (prefixVars ++ indices ++ [major]) m.recursor.type
-  -- rule/family.rs:636, rule/inductive.rs:62–66
+  -- rule/family.rs:636, rule/inductive.rs:105–109
   formed : ∃ u, Check ΓR.1 ΓR.2 m.recursor.type (.sort u)
 
 structure IndexedMember (roles : Roles) (annotations : Nat → Option Nat) (before : Context)

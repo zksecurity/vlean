@@ -1,7 +1,7 @@
 /-
 Planned public nested admission: the relaxed certificate. Rust has not
-implemented this replacement; the current circuit still compiles a private
-mutual block. This module does not change admission.
+implemented it yet; the circuit admits no block through the nested arm. This
+module does not change admission.
 
 Encoding, views and declared names are those of `NestedPublicLayout`. Every
 typing, normalization and comparison judgment is read at one of six fixed

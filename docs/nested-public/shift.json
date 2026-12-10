@@ -1,0 +1,119 @@
+{
+  "rules": [
+    {
+      "rule": "np-shift-inst1-skip",
+      "fields": {
+        "e": "expression",
+        "v": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInst1(e,v,d)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-inst1-eq",
+      "fields": {
+        "e": "expression",
+        "v": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInst1(e,v,d)=v",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-inst1-gt",
+      "fields": {
+        "e": "expression",
+        "v": "expression",
+        "d": "natural",
+        "i": "natural",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInst1(e,v,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-inst1-app",
+      "fields": {
+        "e": "expression",
+        "v": "expression",
+        "d": "natural",
+        "f": "expression",
+        "a": "expression",
+        "f_prime": "expression",
+        "a_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInst1(e,v,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-inst1-lam",
+      "fields": {
+        "e": "expression",
+        "v": "expression",
+        "d": "natural",
+        "t": "expression",
+        "b": "expression",
+        "t_prime": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInst1(e,v,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-inst1-pi",
+      "fields": {
+        "e": "expression",
+        "v": "expression",
+        "d": "natural",
+        "t": "expression",
+        "b": "expression",
+        "t_prime": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInst1(e,v,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-inst1-let",
+      "fields": {
+        "e": "expression",
+        "v": "expression",
+        "d": "natural",
+        "t": "expression",
+        "x": "expression",
+        "b": "expression",
+        "t_prime": "expression",
+        "x_prime": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInst1(e,v,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-inst1-proj",
+      "fields": {
+        "e": "expression",
+        "v": "expression",
+        "d": "natural",
+        "t": "expression",
+        "t_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInst1(e,v,d)=out",
+      "premises": []
+    }
+  ]
+}

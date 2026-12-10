@@ -11,7 +11,7 @@ mod family;
 mod guard;
 mod inductive;
 mod natural;
-mod nested;
+pub mod nested_public;
 mod order;
 mod power;
 mod product;
@@ -28,14 +28,20 @@ pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
     let rule = schema.rule.as_str();
     if matches!(
         rule,
-        "digest" | "ldigest" | "ladigest" | "bldigest" | "admission-span" | "inductive-interfaces"
+        "digest"
+            | "ldigest"
+            | "ladigest"
+            | "bldigest"
+            | "block-spec-prefix"
+            | "admission-span"
+            | "inductive-interfaces"
     ) {
         // These relations have dedicated AIRs.
         return None;
     }
     let mut s = Spec::new_rule(rule);
     let g = s.valid.clone();
-    if matches!(rule, "adm-family-block" | "adm-nested-block") {
+    if rule == "adm-family-block" {
         s.lookup(Bus::BatchMode, [c(0)], g.clone());
     }
     let mut scalars = BTreeMap::new();
@@ -82,7 +88,9 @@ pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
         scalars,
         rank,
     };
-    if schema.ranked {
+    if let Some(family) = schema.family {
+        r.nested_public(family, rule);
+    } else if schema.ranked {
         r.ranked(rule);
     } else {
         r.structural(rule);
@@ -264,14 +272,11 @@ impl Rule<'_> {
         let (family, form) = rule.split_once('-').unwrap();
         match family {
             "ctor" if form == "parent" => self.ctor_parent(),
-            "block" if form == "type" => self.block_type(),
             "pi" => self.binder_tail(PI, Bus::PiTail, form == "tail-step"),
             "lam" if form.starts_with("tail-") => {
                 self.binder_tail(LAM, Bus::LamTail, form == "tail-step")
             }
-            "template" => self.template_absent(form == "absent-step"),
             "reverse" => self.array_reverse(form == "snoc"),
-            "scope" => self.scope_clear(),
             "local" | "locals" if form.ends_with("absent") => self.local_absence(rule),
             "shape" => self.shape(form),
             "nat" if form.starts_with("power-") => self.natural_power(form),
@@ -822,25 +827,7 @@ impl Rule<'_> {
             "parameter" => self.parameter_pairs(form == "pairs-nil"),
             "ctor" => self.ctor_field(),
             "string" => self.string_rule(form),
-            "nested" if form.starts_with("copy-") => self.nested_copy(form == "copy-ctor"),
-            "nested" if form.starts_with("miss-") => self.nested_miss(form == "miss-constant"),
-            "nested" if form.starts_with("expand-") => self.nested_expand(&form[7..]),
-            "nested" if form.starts_with("group-") => self.nested_type_group(form == "group-step"),
-            "nested" if form.starts_with("ctors-") => self.nested_ctor_list(&form[6..]),
-            "nested" if form.starts_with("visit-") => self.nested_visit(&form[6..]),
-            "nested" if form.starts_with("scan-") => self.nested_scan(&form[5..]),
-            "nested" if form.starts_with("restore-") => self.nested_restore(&form[8..]),
             "nested" if form == "stage" => self.nested_stage(),
-            "nested" if form == "map-seal" => self.nested_map(),
-            "nested" if form.starts_with("spec-") => self.nested_spec(&form[5..]),
-            "nested" if form.starts_with("publish-") => self.nested_publish(&form[8..]),
-            "nested" if form.starts_with("template-") => {
-                self.nested_check_templates(form == "template-snoc")
-            }
-            "nested" if form.starts_with("recursor-") => {
-                self.nested_recursor(form == "recursor-rule")
-            }
-            "nested" => self.nested_site(form),
             "proj" if form.starts_with("cursor-") => self.projection_cursor(form),
             "proj" => self.projection_result(form == "result-proof"),
             "eta" if form.starts_with("fields-") => self.eta_fields(form == "fields-nil"),
@@ -880,7 +867,6 @@ impl Rule<'_> {
             "adm" if form == "family-type" => self.family_type(),
             "adm" if form == "family-block" => self.family_block(),
             "adm" if form == "family" => self.family_admission(),
-            "adm" if form == "nested-block" => self.nested_seal(),
             "adm" if form == "empty" => self.empty_admission(),
             "adm" if matches!(form, "direct" | "direct-prop") => {
                 self.direct_admission(form == "direct-prop")

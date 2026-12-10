@@ -64,7 +64,6 @@ mod judgments;
 use judgments::{Judgments, Query};
 mod levels;
 mod natural;
-mod nested;
 mod occurrence;
 mod order;
 mod product;
@@ -110,18 +109,6 @@ impl RecordedRule {
             }
             "projection-guard-former" => matches!(name, "tail" | "l"),
             "check-proj" | "infer-proj" => name == "ctor_ty",
-            r if r.starts_with("nested-copy-") => name == "t",
-            r if r.starts_with("nested-restore-")
-                || r.starts_with("nested-recursor-")
-                || r == "nested-map-seal"
-                || r.starts_with("nested-publish-")
-                || r == "adm-nested-block" =>
-            {
-                matches!(
-                    name,
-                    "levels" | "templates" | "ctor_recipes" | "recipe" | "ctor_S"
-                )
-            }
             r if r.starts_with("linsta-") || r.starts_with("linstas-") => {
                 matches!(name, "vs" | "p" | "u")
             }

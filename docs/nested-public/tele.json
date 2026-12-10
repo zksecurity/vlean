@@ -1,0 +1,293 @@
+{
+  "rules": [
+    {
+      "rule": "np-tele-take-zero",
+      "fields": {
+        "xs": "expression_array",
+        "p": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpTake(xs,0)=p",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-take-nil",
+      "fields": {
+        "xs": "expression_array",
+        "n": "natural",
+        "p": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpTake(xs,n+1)=p",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-take-cons",
+      "fields": {
+        "xs": "expression_array",
+        "n": "natural",
+        "a": "expression",
+        "nil": "expression_array",
+        "single": "expression_array",
+        "tail": "expression_array",
+        "q": "expression_array",
+        "p": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpTake(xs,n+1)=p",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-dropl-zero",
+      "fields": {
+        "xs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpDropL(xs,0)=xs",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-dropl-nil",
+      "fields": {
+        "xs": "expression_array",
+        "n": "natural",
+        "ys": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpDropL(xs,n+1)=ys",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-dropl-cons",
+      "fields": {
+        "xs": "expression_array",
+        "n": "natural",
+        "a": "expression",
+        "nil": "expression_array",
+        "single": "expression_array",
+        "tail": "expression_array",
+        "ys": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpDropL(xs,n+1)=ys",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-strip-zero",
+      "fields": {
+        "e": "expression",
+        "ds": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpStrip(e,0)=(ds,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-strip-step",
+      "fields": {
+        "e": "expression",
+        "k": "natural",
+        "ty": "expression",
+        "b": "expression",
+        "bs": "expression_array",
+        "body": "expression",
+        "nil": "expression_array",
+        "single": "expression_array",
+        "ds": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpStrip(e,k+1)=(ds,body)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-stripl-zero",
+      "fields": {
+        "e": "expression",
+        "ds": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpStripL(e,0)=(ds,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-stripl-step",
+      "fields": {
+        "e": "expression",
+        "k": "natural",
+        "ty": "expression",
+        "b": "expression",
+        "bs": "expression_array",
+        "body": "expression",
+        "nil": "expression_array",
+        "single": "expression_array",
+        "ds": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpStripL(e,k+1)=(ds,body)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-piall-step",
+      "fields": {
+        "e": "expression",
+        "ty": "expression",
+        "b": "expression",
+        "k": "natural",
+        "bs": "expression_array",
+        "res": "expression",
+        "nil": "expression_array",
+        "single": "expression_array",
+        "ds": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpPiAll(e)=(k+1,ds,res)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-piall-stop",
+      "fields": {
+        "e": "expression",
+        "ds": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpPiAll(e)=(0,ds,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-open-zero",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "fvs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpOpen(e,0,i)=(fvs,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-open-step",
+      "fields": {
+        "e": "expression",
+        "k": "natural",
+        "i": "natural",
+        "dom": "expression",
+        "b": "expression",
+        "fv": "expression",
+        "b_prime": "expression",
+        "rest": "expression_array",
+        "body": "expression",
+        "nil": "expression_array",
+        "single": "expression_array",
+        "fvs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpOpen(e,k+1,i)=(fvs,body)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-instpis-nil",
+      "fields": {
+        "xs": "expression_array",
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInstPis(xs,e)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-instpis-step",
+      "fields": {
+        "xs": "expression_array",
+        "a": "expression",
+        "tail": "expression_array",
+        "nil": "expression_array",
+        "single": "expression_array",
+        "e": "expression",
+        "b": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInstPis(xs,e)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-pdw-nil",
+      "fields": {
+        "xs": "expression_array",
+        "e": "expression",
+        "ds": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpPiDomsWith(xs,e)=(ds,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-pdw-step",
+      "fields": {
+        "xs": "expression_array",
+        "x": "expression",
+        "tail": "expression_array",
+        "nil": "expression_array",
+        "single": "expression_array",
+        "e": "expression",
+        "d": "expression",
+        "b": "expression",
+        "b_prime": "expression",
+        "ws": "expression_array",
+        "rest": "expression",
+        "d_single": "expression_array",
+        "ds": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpPiDomsWith(xs,e)=(ds,rest)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-bvarseq-nil",
+      "fields": {
+        "xs": "expression_array",
+        "top": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBvarSeq(xs,top)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-bvarseq-snoc",
+      "fields": {
+        "xs": "expression_array",
+        "p": "expression_array",
+        "x": "expression",
+        "top": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBvarSeq(xs,top)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-fvarseq-nil",
+      "fields": {
+        "xs": "expression_array",
+        "base": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpFvarSeq(xs,base)",
+      "premises": []
+    },
+    {
+      "rule": "np-tele-fvarseq-snoc",
+      "fields": {
+        "xs": "expression_array",
+        "p": "expression_array",
+        "x": "expression",
+        "base": "natural",
+        "s": "expression",
+        "l": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpFvarSeq(xs,base)",
+      "premises": []
+    }
+  ]
+}

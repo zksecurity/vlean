@@ -652,8 +652,6 @@ fn judgment_boundary_inventory_fingerprint() {
     for (i, air) in vk.inner.per_air.iter_mut().enumerate() {
         let name = circuit.air_name(i).unwrap();
         if !name.starts_with("name-")
-            && !name.starts_with("nested-name-")
-            && !name.starts_with("nested-selected-")
             && !name.starts_with("open-expression-")
             && !name.starts_with("judgment-")
             && !name.starts_with("interface-")
@@ -666,7 +664,6 @@ fn judgment_boundary_inventory_fingerprint() {
                     | "public-slot-names"
                     | vlean_cert::inductive::interfaces::CLAIM
                     | "group-admission"
-                    | "group-nested-seal"
             )
         {
             continue;
@@ -776,15 +773,12 @@ fn judgment_boundary_open_digest_at_closed_consumers() {
     let e = engine();
     let (_, vk) = circuit.keygen(&e);
     // Each entry describes the actual number of closed lookup ports in that
-    // member, including both type and value and both matched template operands.
+    // member, including both type and value.
     for (rule, bus, count) in [
         ("import-opening-1", Bus::ExprHash, 2),
         ("adm-def", Bus::ExprHash, 2),
         ("bldigest", Bus::BlockHash, 1),
         ("red-iota", Bus::ExprHash, 1),
-        ("nested-expand-reuse", Bus::ExprHash, 2),
-        ("nested-expand-new", Bus::ExprHash, 2),
-        ("template-absent-step", Bus::ExprHash, 1),
     ] {
         let (i, member) = circuit.locate(rule).unwrap();
         let spec = match &circuit.tables()[i - 2] {
@@ -809,11 +803,6 @@ fn judgment_boundary_open_digest_at_closed_consumers() {
         ("adm-def", "type"),
         ("adm-def", "value"),
         ("red-iota", "rhs"),
-        ("nested-expand-reuse", "abstracted"),
-        ("nested-expand-reuse", "matched"),
-        ("nested-expand-new", "abstracted"),
-        ("nested-expand-new", "matched"),
-        ("template-absent-step", "tail"),
     ] {
         let bus = if name == "bldigest" {
             Bus::BlockHash

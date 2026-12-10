@@ -19,14 +19,16 @@ fn mixed_admissions_verify_with_the_production_kernel() -> Result<()> {
     let engine = Engine::new(app_params_with_100_bits_security(24));
     let circuit = vlean_circuit::KernelCircuit::new();
     let (pk, vk) = circuit.keygen(&engine);
-    // Each case produces a distinct proof. NestedVector is the container of
-    // RankedRose. Reversing that order must fail even on a reused Source.
-    let container = index(&src, "NestedVector");
-    let user = index(&src, "RankedRose");
+    // Each case produces a distinct proof. The nested blocks are declined, so these cases
+    // import them. Rose.leaf_isLeaf uses Rose.isLeaf. Reversing that order must fail even on a
+    // reused Source.
+    let container = index(&src, "Rose.isLeaf");
+    let user = index(&src, "Rose.leaf_isLeaf");
+    assert!(src.emit(&[index(&src, "Rose")], 1 << 24).is_err());
     for names in [
-        &["NestedVector", "RankedRose"][..],
-        &["Repeated", "Rose"][..],
-        &["LeftContainer", "LeftNested", "Rose", "Rose.isLeaf"][..],
+        &["Rose.isLeaf", "Rose.leaf_isLeaf"][..],
+        &["NestedVector", "Rose.isBare"][..],
+        &["LeftContainer", "PropContainer", "Rose.node_nil_isBare"][..],
     ] {
         let indices: Vec<_> = names.iter().map(|n| index(&src, n)).collect();
         let cert = src.emit(&indices, 1 << 24)?;

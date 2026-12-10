@@ -131,8 +131,9 @@ def kCondition (s : Environment) (ds : RecursorRows.Declarations) (facts : Fact 
   -- the stored recursor type has binders through the major position.
   ∃ rt rest, s.constType w.recSlot w.levels.length rt w.provider ∧
     PiTail rt (w.prefix.length + w.indices.length + 1) rest ∧
-  -- K needs a predicate: the result universe is syntactically zero (Level.isZero), as in
-  -- rule.rs and rule/projection.rs, not merely equivalent to zero.
+  -- K needs a predicate: the result universe is zero under every assignment of its level
+  -- parameters (Level.isZero: zero, a max of two such levels, or an imax whose right side is
+  -- one), the zero flag of store.rs level_air that rule/projection.rs::projection_sort reads.
   ∃ sort, Core.Recursive.Infer facts ty sort ∧
     ∃ l, (sort = .sort l ∨ Core.Recursive.Red facts sort (.sort l)) ∧ l.isZero = true
 

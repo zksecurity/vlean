@@ -83,17 +83,7 @@ const FORGED: &[(&str, Circuit)] = &[
         "definition_container_field_as_plain_with_forged_occurs",
         OCCURS_BIT,
     ),
-    ("nested_negative_field_with_open_domains", ARRAY_OCCURS),
     ("exported_rule_rhs", Rejected(&[Expect::Bus(Bus::Get)])),
-    (
-        "exported_restored_rule",
-        Rejected(&[Expect::Bus(Bus::CloseLam)]),
-    ),
-    ("nested_site_as_miss", ARRAY_OCCURS),
-    (
-        "auxiliary_copy_omits_constructor",
-        Rejected(&[Expect::Bus(Bus::NestedCopy)]),
-    ),
     (
         "duplicate_constructor_name",
         Rejected(&[Expect::Air("direct-ctor-name"), Expect::Bus(Bus::ExprHash)]),

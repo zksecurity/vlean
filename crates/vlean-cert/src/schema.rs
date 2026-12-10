@@ -77,6 +77,9 @@ pub struct RuleSchema {
     pub conclusion: String,
     /// Only rank-bearing premises; index fixes the `premise_{index}_rank` key.
     pub premises: Vec<Premise>,
+    /// The nested public certificate family whose fragment declares this rule, if any.
+    #[serde(skip)]
+    pub family: Option<&'static str>,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -101,12 +104,105 @@ pub struct JudgmentSchema {
     pub offsets: bool,
 }
 
+/// The rule families of the nested public certificate, in group and catalog order. Each family
+/// declares its rules in its own fragment, `docs/nested-public/<family>.json`, so that families
+/// are added to without editing a shared file. Every rule name in a fragment starts with `np-`.
+pub const NESTED_PUBLIC_FAMILIES: &[&str] = &[
+    "shift",
+    "apps",
+    "occur",
+    "tele",
+    "level",
+    "header",
+    "view",
+    "infer",
+    "compare",
+    "walk",
+    "classes",
+    "generator",
+    "select",
+    "apart",
+    "recursor",
+    "iota",
+    "tables",
+    "seal",
+];
+
+macro_rules! nested_public_fragments {
+    ($($family:literal),* $(,)?) => {
+        &[$(($family, include_str!(concat!("../../../docs/nested-public/", $family, ".json")))),*]
+    };
+}
+
+/// The catalog fragment of each nested public family, in `NESTED_PUBLIC_FAMILIES` order.
+const NESTED_PUBLIC_FRAGMENTS: &[(&str, &str)] = nested_public_fragments!(
+    "shift",
+    "apps",
+    "occur",
+    "tele",
+    "level",
+    "header",
+    "view",
+    "infer",
+    "compare",
+    "walk",
+    "classes",
+    "generator",
+    "select",
+    "apart",
+    "recursor",
+    "iota",
+    "tables",
+    "seal",
+);
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Fragment {
+    rules: Vec<RuleSchema>,
+}
+
 pub fn catalog() -> &'static Catalog {
     static CATALOG: OnceLock<Catalog> = OnceLock::new();
     CATALOG.get_or_init(|| {
-        serde_json::from_str(include_str!("../../../docs/rule-fields.json"))
-            .expect("built-in certificate schema must parse")
+        let mut catalog: Catalog =
+            serde_json::from_str(include_str!("../../../docs/rule-fields.json"))
+                .expect("built-in certificate schema must parse");
+        assert!(
+            NESTED_PUBLIC_FRAGMENTS
+                .iter()
+                .map(|(family, _)| family)
+                .eq(NESTED_PUBLIC_FAMILIES),
+            "nested public fragments must follow the family list"
+        );
+        for &(family, text) in NESTED_PUBLIC_FRAGMENTS {
+            let fragment: Fragment = serde_json::from_str(text)
+                .unwrap_or_else(|e| panic!("nested public fragment {family} must parse: {e}"));
+            for mut schema in fragment.rules {
+                assert!(
+                    schema.rule.starts_with("np-"),
+                    "nested public rule {} must start with np-",
+                    schema.rule
+                );
+                schema.family = Some(family);
+                catalog.rules.push(schema);
+            }
+        }
+        let mut names: Vec<_> = catalog.rules.iter().map(|s| s.rule.as_str()).collect();
+        names.sort_unstable();
+        if let Some(pair) = names.windows(2).find(|pair| pair[0] == pair[1]) {
+            panic!("duplicate catalog rule {}", pair[0]);
+        }
+        catalog
     })
+}
+
+/// The rules of one nested public family, in fragment order.
+pub fn nested_public_rules(family: &str) -> impl Iterator<Item = &'static RuleSchema> + '_ {
+    catalog()
+        .rules
+        .iter()
+        .filter(move |schema| schema.family == Some(family))
 }
 
 /// Admissions whose members all become available at a single rank.

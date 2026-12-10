@@ -13,7 +13,7 @@ The added RecursiveSeparation premise mirrors con-leche's U4 guard
 on the walked constructor telescope. It excludes a recursive field from
 all later walked domains and the result indices. Erased fields are ordinary
 for this test.
-The header of Families.lean records the required circuit change.
+The header of Families.lean records where the circuit enforces it.
 
 The proof records ordered terms instead of arrays and fold rows. Ranks,
 spans, sealing, publication buses, declaration commitments and axiom-set
@@ -111,7 +111,7 @@ structure RecursiveConstructorOpening (annotations : Nat → Option Nat) (ΓF : 
     (shifted : Expr) : Prop where
   -- rule/family.rs:843–852
   shift : LInst c.type (universes b.numUniverses b.large.toNat) shifted
-  -- rule/family.rs:864–901, rule.rs:547–573
+  -- rule/family.rs:864–901, rule.rs:546–572
   telescope : Opens annotations ΓF true params.length shifted (params ++ fields) (paramDomains ++ domains)
     (apps (recursiveFamily b m) (params ++ resultIndices))
   paramCount : paramDomains.length = params.length
@@ -120,7 +120,7 @@ structure RecursiveConstructorOpening (annotations : Nat → Option Nat) (ΓF : 
   -- rule/family.rs:867,1055–1056
   order : LocalsAfter (params ++ fields) 0
   fieldOrder : LocalsAfter fields (arrayFvb prefixVars)
-  -- rule.rs:954–965,547–573
+  -- rule.rs:934–945,546–572
   independentParams : ∀ a ∈ paramDomains, Occurs a [recursiveFamily b m] false
   independentIndices : ∀ a ∈ resultIndices, Occurs a [recursiveFamily b m] false
 

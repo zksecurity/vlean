@@ -1,6 +1,6 @@
 //! The inductive interface AIRs: a sweep of their trace cells, agreement of K's published cores
 //! with the importer, and interface folds altered by a prover.
-use super::{emit, nested::Mutations, nested::NESTED, F, INDUCTIVES};
+use super::{emit, nested::Mutations, F, INDUCTIVES};
 use p3_field::{PrimeCharacteristicRing, PrimeField64};
 use std::collections::{BTreeMap, HashMap};
 use vlean_prove::kernel::interactions::{eval_all, Traces};
@@ -130,13 +130,6 @@ fn fixtures() -> Vec<(String, vlean_cert::Certificate)> {
                     "VecLike",
                     "VecLike.rec",
                 ],
-            ),
-        ),
-        (
-            "nested".into(),
-            emit(
-                NESTED,
-                &["Rose", "Rose.leaf", "Rose.node", "Rose.rec", "Rose.rec_1"],
             ),
         ),
     ]
@@ -304,7 +297,6 @@ fn published_cores_equal_the_importer_cores() {
             "Package",
         ],
     );
-    agreement(NESTED, super::nested::NESTED_ROOTS);
 }
 
 /// `VLEAN_INTERFACE_EXPORT=<ndjson> VLEAN_INTERFACE_ROOTS=A,B` checks blocks of another export.

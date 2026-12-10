@@ -1,10 +1,13 @@
 mod family;
+mod nested_public;
 mod order;
 mod product;
 mod separation;
 mod shift;
 mod simplify;
 pub(crate) use family::target_key;
+pub(crate) use nested_public::family as nested_public_family;
+pub(crate) use nested_public::NpFact;
 
 use rustc_hash::FxHashSet;
 use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance};
@@ -63,26 +66,48 @@ pub(crate) enum Fact {
     NatProductPrefix(Id, Id, u64, Id),
     NatProductInner(Id, Id, Id, u64, u64, u64),
     NatAdd(Id, Id, Id, u64, u64),
-    BlockType(vlean_cert::Digest, [u64; 5]),
     PiTail(Id, u64, Id),
     LamTail(Id, u64, Id),
     ArrayReverse(Id, Id),
-    ScopeClear(Id, Id),
-    TemplateAbsent(Id, u64, u64, vlean_cert::Digest),
     Zero(Id),
     Pos(Id),
     /// `whnf_core` leaves `e` unchanged by its head and `reduce_nat(e)` reads no argument.
     Shape(Id),
+    NestedPublic(nested_public::NpFact),
 }
 
 #[derive(Default)]
 pub(crate) struct Structural {
     facts: FxHashSet<Fact>,
     telescopes: FxHashSet<(Id, u64)>,
+    /// Provide-once facts (`nested_public::provided_once`): providers and reads, which must
+    /// balance as the circuit's LogUp sum does.
+    once: std::cell::RefCell<rustc_hash::FxHashMap<NpFact, (u64, u64)>>,
+}
+
+/// Every unranked fact a row concludes: one per ordinary structural rule, any number for a
+/// nested public row (ranked or not) or a `block-spec-prefix` row.
+pub(crate) fn conclusions(row: &RuleInstance) -> Result<Vec<Fact>> {
+    if let Some(family) = nested_public::family(&row.rule) {
+        return Ok(nested_public::conclusions(family, row)
+            .into_iter()
+            .map(Fact::NestedPublic)
+            .collect());
+    }
+    if row.rule == "block-spec-prefix" {
+        return Ok(nested_public::block_spec_prefix(row)?
+            .into_iter()
+            .map(Fact::NestedPublic)
+            .collect());
+    }
+    Ok(conclusion(row).into_iter().collect())
 }
 
 pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
     use Fact::*;
+    if nested_public::family(&row.rule).is_some() {
+        return None;
+    }
     let n = |name| number(&row.fields, name);
     let fact = match row.rule.as_str() {
         "get-last" | "get-prev" => Get(n("a"), n("i"), n("e")),
@@ -153,27 +178,12 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "local-array-absent" => LocalArrayAbsent(n("d"), n("xs")),
         "locals-array-absent" => LocalsArrayAbsent(n("locals"), n("xs")),
         "ctor-parent" => CtorOf(n("k"), n("c"), n("j")),
-        "block-type" => BlockType(
-            vlean_hash::to_u32s(&block_type_address(row).ok()?),
-            ["u", "params", "count", "i", "c"].map(n),
-        ),
         "pi-tail-nil" => PiTail(n("t"), 0, n("t")),
         "pi-tail-step" => PiTail(n("t"), n("n"), n("tail")),
         "lam-tail-nil" => LamTail(n("t"), 0, n("t")),
         "lam-tail-step" => LamTail(n("t"), n("n"), n("tail")),
         "reverse-nil" => ArrayReverse(n("xs"), n("xs")),
         "reverse-snoc" => ArrayReverse(n("xs"), n("out")),
-        "scope-clear" => ScopeClear(n("e"), n("hidden")),
-        "template-absent-nil" | "template-absent-step" => TemplateAbsent(
-            n("templates"),
-            n("nparams"),
-            if row.rule == "template-absent-step" {
-                n("i") + 1
-            } else {
-                0
-            },
-            vlean_hash::to_u32s(&digest_field(&row.fields, "D").ok()?),
-        ),
         "nat-product-complete" | "nat-product-small" => NatProduct(n("a"), n("b"), n("v")),
         "nat-product-start" | "nat-product-step" => {
             NatProductPrefix(n("a"), n("b"), n("i"), n("v"))
@@ -234,24 +244,26 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
     Some(fact)
 }
 
-fn block_type_address(row: &RuleInstance) -> Result<vlean_hash::Digest> {
-    let [u, params, count] = ["u", "params", "count"].map(|key| number(&row.fields, key));
-    let vlean_cert::Field::Digests(specs) = &row.fields["specs"] else {
-        return Err(Error("expected member specifications".into()));
-    };
-    require(specs.len() as u64 == count, "block opening count mismatch")?;
-    let specs = specs
-        .iter()
-        .copied()
-        .map(crate::canonical)
-        .collect::<Result<Vec<_>>>()?;
-    Ok(vlean_hash::block_address_from_specs(u, params, &specs)?)
-}
-
 impl Structural {
     pub fn insert(&mut self, fact: Fact) {
         crate::dependencies::index(fact);
+        if let Fact::NestedPublic(np) = fact {
+            if nested_public::provided_once(&np) {
+                self.once.get_mut().entry(np).or_default().0 += 1;
+            }
+        }
         self.facts.insert(fact);
+    }
+
+    /// Every provide-once fact was read exactly as often as it was provided.
+    pub fn finish(&self) -> Result<()> {
+        for (fact, (provided, read)) in self.once.borrow().iter() {
+            require(
+                provided == read,
+                &format!("provide-once fact {fact:?} provided {provided} times, read {read} times"),
+            )?;
+        }
+        Ok(())
     }
 
     pub fn index_family_target(&mut self, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
@@ -277,6 +289,11 @@ impl Structural {
     pub fn premise(&self, fact: Fact) -> Result<()> {
         if self.facts.contains(&fact) {
             crate::dependencies::structural(fact);
+            if let Fact::NestedPublic(np) = fact {
+                if nested_public::provided_once(&np) {
+                    self.once.borrow_mut().entry(np).or_default().1 += 1;
+                }
+            }
             Ok(())
         } else {
             Err(Error(format!("missing structural premise {fact:?}")))
@@ -310,6 +327,13 @@ impl Structural {
     ) -> Result<()> {
         use Fact::*;
         let rule = row.rule.as_str();
+        if let Some(family) = nested_public::family(rule) {
+            return self.validate_nested_public(family, row, stores, hashes);
+        }
+        if rule == "block-spec-prefix" {
+            // Its facts are its conclusions; the row has no premise.
+            return Ok(());
+        }
         let n = |name| number(&row.fields, name);
         let expr = |name| stores.expressions.get(n(name)).map(|e| &e.node);
         let level = |name| stores.levels.get(n(name)).map(|l| &l.node);
@@ -380,31 +404,6 @@ impl Structural {
             }
             "local-absent" | "local-array-absent" | "locals-array-absent" => {
                 self.check_local_absence(row, stores)?;
-            }
-            "scope-clear" => {
-                let hidden = n("hidden");
-                let children = match *expr("e")? {
-                    ExprNode::Fvar { ty, .. } => vec![ty],
-                    ExprNode::Const { slot, .. } => {
-                        premise(Member(slot, hidden, 0))?;
-                        vec![]
-                    }
-                    ExprNode::Proj {
-                        structure, target, ..
-                    } => {
-                        premise(Member(structure, hidden, 0))?;
-                        vec![target]
-                    }
-                    ExprNode::App { function, argument } => vec![function, argument],
-                    ExprNode::Pi { domain, body } | ExprNode::Lam { domain, body } => {
-                        vec![domain, body]
-                    }
-                    ExprNode::Let { ty, value, body } => vec![ty, value, body],
-                    _ => vec![],
-                };
-                for child in children {
-                    premise(ScopeClear(child, hidden))?;
-                }
             }
             name if name.starts_with("nat-product-") => self.product(row, stores)?,
             "nat-logic-nil" | "nat-logic-step" => {
@@ -498,26 +497,6 @@ impl Structural {
                     )?;
                 }
             }
-            "block-type" => {
-                let id = n("c");
-                let slot = stores.slots.get(id)?;
-                let structure = block_type_address(row)?;
-                let interfaces = crate::digest_field(&row.fields, "interfaces")?;
-                let root = vlean_hash::inductive::bind_block(structure, interfaces);
-                require(
-                    slot.kind == vlean_cert::SlotKind::Inductive
-                        && slot.u == n("u")
-                        && n("i") < n("count")
-                        && hashes.address(stores, id)?
-                            == vlean_hash::member_address(
-                                &root,
-                                vlean_hash::role::INDUCTIVE,
-                                n("i"),
-                                0,
-                            )?,
-                    "inductive address does not match the opened block member",
-                )?;
-            }
             "pi-tail-nil" | "lam-tail-nil" => (),
             "reverse-nil" => require(
                 *array("xs")? == ArrayNode::Nil,
@@ -544,29 +523,6 @@ impl Structural {
                 )?;
                 premise(ArrayReverse(p, prev))?;
                 premise(Concat(n("args"), prev, out))?;
-            }
-            "template-absent-nil" => (),
-            "template-absent-step" => {
-                let [templates, nparams, i, entry, tail] =
-                    ["templates", "nparams", "i", "entry", "tail"].map(n);
-                let target = digest_field(&row.fields, "D")?;
-                let digest = digest_field(&row.fields, "entry-digest")?;
-                require(
-                    stores.expressions.get(tail)?.fvb == 0,
-                    "free variable in a nested template digest",
-                )?;
-                premise(TemplateAbsent(
-                    templates,
-                    nparams,
-                    i,
-                    vlean_hash::to_u32s(&target),
-                ))?;
-                premise(Get(templates, i, entry))?;
-                premise(LamTail(entry, nparams, tail))?;
-                require(
-                    hashes.expr(stores, tail)? == digest && target != digest,
-                    "template already occurs in the discovered prefix",
-                )?;
             }
             "pi-tail-step" | "lam-tail-step" => {
                 let (count, body) = (n("n"), n("body"));

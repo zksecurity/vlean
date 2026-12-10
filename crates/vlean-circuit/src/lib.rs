@@ -83,7 +83,12 @@ impl Default for KernelCircuit {
 
 impl KernelCircuit {
     pub fn new() -> Self {
-        Self::with_groups(groups::GROUPS)
+        let groups = groups::production();
+        let groups: Vec<(&str, &[&str])> = groups
+            .iter()
+            .map(|(name, members)| (*name, members.as_slice()))
+            .collect();
+        Self::with_groups(&groups)
     }
 
     pub fn with_groups(groups: &[(&str, &[&str])]) -> Self {
@@ -100,12 +105,8 @@ impl KernelCircuit {
             array_air(true),
             slot_air(),
             public_slot_names(),
-            names::component(false, false),
-            names::component(true, false),
-            names::component(false, true),
-            names::component(true, true),
-            names::selected_prefix(false),
-            names::selected_prefix(true),
+            names::component(false),
+            names::component(true),
             rule::abstraction_scope_air(),
             axiom::set_air(),
             axiom::prefix_air(),

@@ -874,7 +874,8 @@ const HOT_PATH_GROUPS: &[&str] = &[
 fn standalone_consumers_activate_only_hot_path_groups() {
     use std::collections::BTreeSet;
     let ungrouped = KernelCircuit::with_groups(&[]);
-    let owner: HashMap<&str, &str> = vlean_circuit::groups::GROUPS
+    let groups = vlean_circuit::groups::production();
+    let owner: HashMap<&str, &str> = groups
         .iter()
         .flat_map(|(group, members)| members.iter().map(move |member| (*member, *group)))
         .collect();

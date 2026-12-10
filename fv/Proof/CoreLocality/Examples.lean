@@ -5,7 +5,7 @@ also supplies zero and successor.
 Provider numbers are shared where the type and value must come from the same rank.
 The examples use the validated-store reading of Spec.Rules.Term and the declaration
 observations of Spec.Rules.Environment. Their link to rule.rs is by inspection.
-Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
+Written against commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845; not re-inspected since.
 -/
 
 import Spec.Rules.Judgments

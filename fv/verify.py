@@ -104,16 +104,17 @@ for directory in (Path("Spec"), Path("Proof")):
             line = source.count("\n", 0, match.start()) + 1
             sys.exit(f"{path}:{line}: forbidden elaboration-time I/O, command or path: {match.group()}")
 
-# Pin the Rust bodies inspected for the nested publication and slot interfaces,
-# including shared typing and reduction rules. The live Lean arm checks a public
-# certificate; the private compile/check/restore transcription is proof-side
-# audit material, outside the trusted admission model.
+# Pin the shared Rust rule sources, including every file the Spec term rules
+# mirror by inspection, so that a change to one fails until the mirror is
+# re-inspected. The nested arm checks a public certificate that the circuit does
+# not implement yet; these pins are not a mirror link for it. The removed private
+# compile/check/restore pipeline is no longer pinned; its transcription in
+# Proof/Legacy is historical audit material, outside the trusted admission model.
 nested_sources = {
-    *(f"crates/vlean-circuit/src/rule/nested/{name}.rs" for name in
-      ("scan", "expand", "group", "map", "restore", "recursor", "publish")),
     *(f"crates/vlean-circuit/src/rule/{name}.rs" for name in
-      ("constructor", "family", "guard", "inductive", "natural", "nested", "order", "power",
-       "product", "projection", "quotient", "shift", "simplify", "string", "structure")),
+      ("constructor", "family", "guard", "inductive", "natural", "order", "power",
+       "product", "projection", "quotient", "separation", "shift", "simplify", "string",
+       "structure")),
     *(f"crates/vlean-circuit/src/{name}.rs" for name in ("interface", "names", "rule", "store")),
 }
 pins = read_json(root / "nested-rule-sources.json")

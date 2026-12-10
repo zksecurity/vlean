@@ -83,18 +83,18 @@ structure MutualConstructorOpeningWith (annotations : Nat → Option Nat) (ΓF :
     (cl : MutualConstructorLayout) (added : Bool := true) : Prop where
   -- rule/family.rs:843–852
   shift : LInst c.type (universes b.numUniverses b.large.toNat) cl.shifted
-  -- rule/family.rs:853–889, rule.rs:941–968. The result is the
+  -- rule/family.rs:853–889, rule.rs:921–948. The result is the
   -- constructor's own member at the shared parameters (rule/family.rs:891–901).
   telescope : OpensWith annotations ΓF true added params.length cl.shifted (params ++ cl.fields)
     (cl.paramDomains ++ cl.domains) (apps (recursiveFamily b m) (params ++ cl.resultIndices))
   paramCount : cl.paramDomains.length = params.length
   fieldCount : cl.fields.length = c.numFields
-  -- rule/family.rs:891–901, rule.rs:547–573
+  -- rule/family.rs:891–901, rule.rs:546–572
   indexCount : cl.resultIndices.length = m.numIndices
   -- rule/family.rs:867,1055–1056
   order : LocalsAfter (params ++ cl.fields) 0
   fieldOrder : LocalsAfter cl.fields (arrayFvb prefixVars)
-  -- rule.rs:965 (shared binders), rule.rs:551–556 (index arguments)
+  -- rule.rs:945 (shared binders), rule.rs:550–555 (index arguments)
   independentParams : ∀ a ∈ cl.paramDomains, Occurs a (blockHeads b) false
   independentIndices : ∀ a ∈ cl.resultIndices, Occurs a (blockHeads b) false
 
@@ -118,7 +118,7 @@ structure MutualConstructorWith (annotations : Nat → Option Nat) (ΓF ΓR : Co
   minor : RecursiveMinor cl.fields L.prefixVars cl.resultIndices cl.hyps cl.calls motive cl.minor
     (apps (.const c.index (universes b.numUniverses b.large.toNat)) (L.params ++ cl.fields))
     cl.minorDepth cl.minorType c.rhs
-  -- rule/family.rs:917–933, rule/inductive.rs:107–146
+  -- rule/family.rs:917–933, rule/inductive.rs:150–189
   equation : IndexedEquation ΓR (b.numUniverses+b.large.toNat) L.prefixVars cl.fields cl.resultIndices
     (recursorHead b m) (apps (.const c.index (universes b.numUniverses b.large.toNat)) (L.params ++ cl.fields)) c.rhs
 
@@ -130,21 +130,22 @@ structure MutualFormerOpeningWith (annotations : Nat → Option Nat) (ΓF : Cont
   indexCount : ml.indices.length = m.numIndices
   -- Model-only split. Rust's former opening has one domains array over
   -- params ++ indices (rule/family.rs:519,539), with one domain per opened
-  -- local (rule.rs:969–977), and no separate parameter-domain array.
+  -- local (rule.rs:949–957), and no separate parameter-domain array.
   -- paramDomains is its first params.length entries; params has the
   -- block's count (rule/family.rs:503). The shared gate passes no shared
   -- parameters for the first member and the block's parameters for every
   -- later one (rule/family.rs:525–527).
   paramDomainCount : ml.paramDomains.length = params.length
   shift : LInst m.former.type (universes b.numUniverses b.large.toNat) ml.shifted
-  -- rule/family.rs:518–542, rule.rs:941–968. The first member opens fresh
+  -- rule/family.rs:518–542, rule.rs:921–948. The first member opens fresh
   -- parameters; every later member shares them.
   telescope : OpensWith annotations ΓF false added (if i = 0 then 0 else params.length) ml.shifted
     (params ++ ml.indices) (ml.paramDomains ++ ml.indexDomains) ml.terminal
-  -- rule.rs:965: a shared binder's domain is block-free.
+  -- rule.rs:945: a shared binder's domain is block-free.
   sharedIndependent : i ≠ 0 → ∀ a ∈ ml.paramDomains, Occurs a (blockHeads b) false
   -- added: the kernel checks the former's type, so each opened index domain is a type.
-  -- Rust's telescope rows open the domains but do not separately check these sorts.
+  -- Rust's telescope rows check these sorts from the parameter count on
+  -- (rule.rs:923–930, index_start set by rule/family.rs:537).
   indexDomainSorts : if added then ∀ a ∈ ml.indexDomains, ∃ u, HasSort ΓF a u else True
   -- rule/family.rs:543
   resultSort : Reduces ΓF ml.terminal (.sort ml.result)

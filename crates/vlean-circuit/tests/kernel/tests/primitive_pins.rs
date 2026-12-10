@@ -484,11 +484,6 @@ fn macro_scoped_inductives_require_a_sort_as_the_declared_type() {
     let source = include_str!("../../../../../tests/lean/NestedConstructorNames.ndjson");
     let original = emit(source, &["Box", "Box.mk", "Box.rec"]);
     let m = Mutations::new();
-    // A scoped type can itself be declared by nesting through an unscoped container.
-    let nested = source.replace(r#""pre":0,"str":"T""#, r#""pre":0,"str":"_hyg""#);
-    let declared = emit(&nested, &["_hyg", "_hyg.node", "_hyg.rec", "_hyg.rec_1"]);
-    vlean_refcheck::check(&declared).unwrap();
-    m.honest(&declared);
     let empty = emit(INDUCTIVES, &["Empty", "Empty.rec"]);
     let namespace = |suffix: &[vlean_cert::NameComponent]| {
         let mut name = vec![Str("Box".into()), Str("_@".into()), Str("Module".into())];

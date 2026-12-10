@@ -78,7 +78,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (253 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (238 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -1225,23 +1225,11 @@ positivity check. Judgment premises still use the ordinary strict rank ordering.
    each recursor type must check and each computation rule must preserve types, against
    provisional constant types of all members, before the block is published.
 
-Mutual blocks fit this scheme directly. Nested inductives are handled as the kernel does: the
-prover supplies the auxiliary mutual block and the map between nested applications and auxiliary
-types, and the circuit checks the translation in both directions with a term-replacement relation.
-The auxiliary block is admitted with private slots. Its family seal binds their visibility;
-private slots cannot cross the boundary or occur in public types, values or computation rules.
-Container copies and unexpanded constructor types must also be free of private slots.
-Public constructor and recursor types are staged within the nested admission interval so the
-publication rows can require a fresh check of the restored constructor types, recursor types
-and computation rules. A specification fold hashes the
-original types and constructors into the structural root and collects the block's axiom set. A
-constant-width seal (`adm-nested-block`) then starts two same-rank publication chains with
-fixed-multiplicity links: one step per public recursor (publishing the original type with its
-recursor, or an auxiliary recursor) and one step per recursor rule (publishing the original
-constructor with its rule). Every published fact therefore lies on a chain that starts and ends
-at a valid seal (`docs/rules.md` section 9.3). The seal's completion fact `BlockDone` carries the
-kind of seal; the provisional type facts accept either kind and the family member rules only a
-family seal. The block's address and member infos are specified in `docs/hashing.md` section 8.
+Mutual blocks fit this scheme directly. K has no nested admission rule: the private
+compile/check/restore pipeline that mirrored the kernel's `elim_nested_inductive_fn` is removed
+so that every block K admits is covered by the Lean rules of `fv/Spec`, whose nested rule is a
+public certificate that K does not implement yet (section 11.9, `docs/rules.md` section 9.3).
+The block's address and member infos are specified in `docs/hashing.md` section 8.
 The address also binds the relative interfaces of the public members, including the restored
 types and rules of auxiliary recursors. Equivalent universe spellings can produce distinct
 addresses (section 11.9).
@@ -1397,7 +1385,7 @@ Budgets per kernel proof under the app preset:
   interactions per row this is about 2 x 10^8 rows, well before the cell limit of 3.4 x 10^10 is
   reached. **Interactions per row are the quantity to minimise.**
 
-K registers 253 AIRs, 3 below the recursion verifier's 256-child-AIR limit (section 8.13), and
+K registers 238 AIRs, 18 below the recursion verifier's 256-child-AIR limit (section 8.13), and
 so exceeds the preset's 100-AIR assumption. The soundness level of the actual verifying key is
 therefore computed and required to be at least 100 bits. K's own key generation in
 `vlean-circuit` does not check it: the check is made when L is built over K
@@ -2008,7 +1996,7 @@ Known constraints:
   cached-trace and public-value layouts. Key generation must reproduce the recursive VK,
   including its pre-hash, when rebuilt over itself (section 10.7). A required AIR exposes the
   layer flag (section 12, item 3).
-- A child may have at most 256 AIRs. K has 253, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
+- A child may have at most 256 AIRs. K has 238, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
 - The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
@@ -3194,12 +3182,12 @@ assumption is exceeded (section 8.12). Registered budgets:
 
 | Key | AIRs | Registered columns / interaction slots / scalar constraints | Constraint-DAG rows cached by the parent | VK-specific bits |
 |---|---:|---:|---:|---:|
-| K | 253 | 29,246 / 12,367 / 14,302 | 178,076 | 100.089831 |
-| L | 47 of 50 | 1,995 of 2,000 / 638 / 2,656 | 25,733 | 100.011720 |
-| J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,461 | 100.107973 |
+| K | 238 | 25,146 / 9,841 / 12,446 | 148,520 | 100.089831 |
+| L | 47 of 50 | 1,994 of 2,000 / 638 / 2,655 | 25,524 | 100.011720 |
+| J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,460 | 100.107973 |
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,426 | 100.107973 |
 
-K uses 194 buses. Its largest individual width, interaction count and scalar constraint count are
+K uses 165 buses. Its largest individual width, interaction count and scalar constraint count are
 791, 741 and 761. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
 plus one cached, within 512 (its final query table is in section 10.9). The
@@ -3579,42 +3567,34 @@ the corresponding lean4lean well-formedness model remains unfinished.
 
 ### 11.9 Nested inductive admission
 
-The recorder compiles each nested declaration into an ordinary checked mutual family. It records
-discovery in Lean's traversal order, authenticates complete source blocks, and checks
-specialization before restoring the original constructor types and generated recursor types and
-rules. The seal `adm-nested-block` verifies the typed container
-recipes, the original block address, and the axiom set, and starts two same-rank publication
-chains with fixed-multiplicity links that publish every public type, constructor, recursor, and
-rule (`docs/rules.md` section 9.3). Each publication step reads only its own fields, premises at
-smaller ranks, and the chain links; the reference checker mirrors this and requires every
-same-rank link to be provided and consumed exactly once. The original type facts used to type
-the recipes are scoped to the sealed admission interval.
+K has no nested admission rule, so no block is admitted through a nested rule. The recorder
+declines a nested block with the diagnostic `nested inductive
+blocks are not admitted: the circuit has no nested admission rule`, and the circuit has no rule
+that could complete one: no rule provides the nested completion `BlockDone(block, first, q, 1)`,
+none consumes the `PrivateFamilyUse` message of a private family seal, and the family rows
+refuse a constructor field with a block occurrence inside a container argument
+(`docs/rules.md` section 9.3). The private pipeline that admitted nested blocks until this
+change (discovery, expansion, a private mutual family, restoration, a specification fold and a
+public seal) is removed, together with its 15 AIRs. A batch certificate can still list a nested
+block's members as imports, since import openings do not distinguish nested blocks. Linking and
+joining pin the single kernel key (`vlean-link`, `vlean-join` air and root), so no proof under
+this key can import a block admitted under another key, and no proof under this key exports a
+nested block: such imports stay unproved assumptions, which a closed proof rejects. The planned
+replacement is the public certificate of
+`fv/Spec/Rules/Families/NestedPublicRelaxedCertificate.lean`. Until it lands, no proof exports
+`Lean.Syntax`, so a closed proof tree cannot contain it or a declaration that depends on it,
+`autoParam` among them.
 
-The private family has ordinary admission facts and its own addresses, but none of its members
-can be exported: the slot store requires every exported slot to be public. The public nested
-types, rules, and recipes must be free of private references, including projection owners. An
-auxiliary recursor index above 99 is rejected by both checkers, because the circuit spells
-`rec_k` with at most two decimal digits. A constructor named `I.rec_k` conflicts only when the block publishes that
-auxiliary recursor.
-
-**Universe spelling.** Specialization instantiates the container's universes with the
-instantiation `LInstS` of `docs/rules.md` section 3.10, which is exactly Lean's
-`instantiate_lparams` with freshly allocated argument levels: every `max` or `imax` node that
-mentions a parameter is rebuilt by the kernel's `mk_max` or `mk_imax`, one rule per branch with
-evidence that no earlier branch applies. The kernel keeps a node whose instantiated children are
-pointer-identical to the old ones (`update_max`); arguments that share objects with the
-container are not modelled, so where Lean's run shared them its spelling, and with it the
-interface commitment, the member addresses and the info hash, would differ from K's. Every core
-binds the address, info, and axiom set. The pinned `Init` and `Std` scans showed no such case.
-
-No honest fixture reaches `linsts-proj`, `nested-expand-proj`, and `nested-restore-proj`
-(elaborated constructor types contain no primitive projection, and neither do the kernel's
-generated recursors); relation tests cover them. Specializing a container whose universe Lean
-accepts does not produce the `mk_imax` branches `limax-zero-l`, `-one-l`, `-same` and `-plain`;
-the fixture reaches them through the `Check` premises that type the restored members. Every
-other nested rule has honest rows in the fixture `tests/lean/NestedAdmission.lean` that pass the
-AIR debugger. The nested block encoding is specified in `docs/hashing.md`
-section 8 and awaits the owner's confirmation of decision 38 (Appendix A, row 52).
+One shape is still admitted as an ordinary family although Lean's kernel treats it as nested.
+Lean's `elim_nested_inductive` finds container applications syntactically, so for
+`def Ignores (_ : Type) := Nat` and `inductive E | mk : Ignores (VecLike E 0) → E` it builds an
+auxiliary type, exports `numNested = 1`, and gives `E.rec` a second motive. K accepts the field
+through `family-hyps-erased` (the field mentions the block, but its type reduces to `Nat`), so a
+certificate can admit `E` as an ordinary family whose recursor has one motive and differs from
+Lean's. The Lean rules have the same erased case (`RecursiveFields.erased`), so the admission is
+inside them, and the honest recorder declines `E` because its export is nested. So "K admits no
+nested block" means: no block is admitted through a nested rule. This reading is from the source
+(`rule/family.rs`, `family-hyps-erased`); no test pins it.
 
 ### 11.10 Adversarial certificates for inductive admission
 

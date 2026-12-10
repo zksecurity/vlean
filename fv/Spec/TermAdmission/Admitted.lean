@@ -1,7 +1,8 @@
-/- The nested arm is the planned replacement of circuit admission. Rust at the
-pinned revision still implements the private pipeline. Its source pins trigger
-re-inspection of proof-side audit material, not a mirror check for this rule.
-The nested claims say nothing about circuit acceptance until replacement.
+/- The nested arm is the planned replacement of the circuit's nested rule. The
+circuit admits no block through the nested arm; the replacement is being
+implemented. The Rust source pins trigger re-inspection of the mirrored
+non-nested rules, not a mirror check for this rule. The nested claims say
+nothing about circuit acceptance until the replacement is implemented.
 
 A declaration history lists the newest step first. At any use, a reserved
 name is available exactly through a preceding declaration of the matching
