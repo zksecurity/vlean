@@ -1,3 +1,152 @@
 {
-  "rules": []
+  "rules": [
+    {
+      "rule": "np-generator-scan-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "natural",
+        "ctor": "slot"
+      },
+      "ranked": false,
+      "conclusion": "NpMinorScan(block,first,c,ctor,0,0,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-generator-scan-hit",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "natural",
+        "ctor": "slot",
+        "s": "natural",
+        "hits": "natural",
+        "at": "natural",
+        "ind": "slot",
+        "lvls": "level_array",
+        "ds": "expression_array",
+        "n_ihs": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMinorScan(block,first,c,ctor,s+1,hits+1,s)",
+      "premises": []
+    },
+    {
+      "rule": "np-generator-scan-miss",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "natural",
+        "ctor": "slot",
+        "s": "natural",
+        "hits": "natural",
+        "at": "natural",
+        "cls": "natural",
+        "sctor": "slot",
+        "ind": "slot",
+        "lvls": "level_array",
+        "ds": "expression_array",
+        "n_ihs": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMinorScan(block,first,c,ctor,s+1,hits,at)",
+      "premises": []
+    },
+    {
+      "rule": "np-generator-scan-motive",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "natural",
+        "ctor": "slot",
+        "s": "natural",
+        "hits": "natural",
+        "at": "natural",
+        "cls": "natural",
+        "sctor": "slot",
+        "ind": "slot",
+        "lvls": "level_array",
+        "ds": "expression_array",
+        "n_ihs": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMinorScan(block,first,c,ctor,s+1,hits,at)",
+      "premises": []
+    },
+    {
+      "rule": "np-generator-minorslot",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "natural",
+        "ctor": "slot",
+        "s": "natural",
+        "hdr_q": "natural",
+        "hdr_nu": "natural",
+        "hdr_n_p": "natural",
+        "hdr_large": "natural",
+        "hdr_k": "natural",
+        "hdr_n_recs": "natural",
+        "hdr_n_aux": "natural",
+        "hdr_n_slots": "natural",
+        "hdr_n_cls": "natural",
+        "hdr_n_minors": "natural",
+        "hdr_n_rules_tot": "natural",
+        "hdr_n_tbls": "natural",
+        "hdr_rec_prefix": "natural",
+        "hdr_sort": "level",
+        "hdr_is_prop": "natural",
+        "hdr_recursive": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMinorSlot(block,first,c,ctor,s)",
+      "premises": []
+    },
+    {
+      "rule": "np-generator-ihscan-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "s": "natural",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpIhScan(block,first,s,i,0,0,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-generator-ihscan-hit",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "s": "natural",
+        "i": "natural",
+        "l": "natural",
+        "hits": "natural",
+        "t": "natural",
+        "field": "natural",
+        "cls": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpIhScan(block,first,s,i,l+1,hits+1,cls)",
+      "premises": []
+    },
+    {
+      "rule": "np-generator-ihscan-miss",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "s": "natural",
+        "i": "natural",
+        "l": "natural",
+        "hits": "natural",
+        "t": "natural",
+        "field": "natural",
+        "cls": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpIhScan(block,first,s,i,l+1,hits,t)",
+      "premises": []
+    }
+  ]
 }
