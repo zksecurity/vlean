@@ -26,6 +26,10 @@ pub(super) const COVERED: &[&str] = &[
     "np-view-not-defn-natop",
     "np-view-not-defn-elim",
     "np-view-not-late",
+    "np-view-annrole-two",
+    "np-view-annrole-one",
+    "np-view-lit-nat",
+    "np-view-lit-str",
 ];
 
 /// An emitted certificate with an admitted two-member block, as hand-row material.
@@ -707,5 +711,165 @@ fn not_late() {
         "before first",
         Expect::Bus(Bus::Range12),
         "member before first",
+    );
+}
+
+/// A certificate importing the reserved wrapper `name`, with that slot and a `first` after it.
+fn reserved(source: &str, export: &str, name: &str) -> (Rows, u64, u64) {
+    let cert = emit(source, &[export]);
+    let (first, c) = (after(&cert), nested::slot_named(&cert, name) as u64);
+    (Rows::from_certificate(cert), c, first)
+}
+
+/// `annotations c = some arity` for the wrapper `name` of `source`, and the other branch refused.
+/// The refusal is the circuit's only: the view replay has no address digests (contract issue).
+fn annrole(source: &str, export: &str, name: &str, rule: &str, other: &str) {
+    let m = Mutations::new();
+    let (mut rows, c, first) = reserved(source, export, name);
+    at_first(&mut rows, rule, first, &[("c", c)]);
+    rows.accept(&m);
+    let (mut rows, c, first) = reserved(source, export, name);
+    at_first(&mut rows, other, first, &[("c", c)]);
+    let traces = rows.traces(&m);
+    rows.reject_traces(&m, &traces, Expect::Air(air_of(&m, other)), other);
+}
+
+#[test]
+fn annrole_two() {
+    annrole(
+        INDUCTIVES,
+        "AnnotatedField",
+        "optParam",
+        "np-view-annrole-two",
+        "np-view-annrole-one",
+    );
+}
+
+#[test]
+fn annrole_one() {
+    let source = include_str!("../../../../../../tests/lean/MetadataPositions.ndjson");
+    annrole(
+        source,
+        "MetadataField",
+        "outParam",
+        "np-view-annrole-one",
+        "np-view-annrole-two",
+    );
+}
+
+const PREMISES: [&str; 7] = [
+    "premise_0_rank",
+    "premise_1_rank",
+    "premise_2_rank",
+    "premise_3_rank",
+    "premise_4_rank",
+    "premise_5_rank",
+    "premise_6_rank",
+];
+
+/// The literal package of `stringEmptyEq` (`Step6String`): rows, `first`, and the
+/// `np-view-lit-str` fields of the `String` slot, read off the certificate's `check-string` row.
+fn literals() -> (Rows, u64, Vec<(&'static str, u64)>) {
+    let cert = emit(string::SOURCE, &["stringEmptyEq"]);
+    let first = after(&cert);
+    let row = cert
+        .rules
+        .iter()
+        .find(|row| row.rule == "check-string")
+        .expect("a string literal")
+        .clone();
+    let rows = Rows::from_certificate(cert);
+    let mut fields = vec![("t", field(&row, "t"))];
+    let names = [
+        "c",
+        "nat_zero",
+        "nat_succ",
+        "string_of_list",
+        "list_nil",
+        "list_cons",
+        "char_of_nat",
+    ];
+    for (index, name) in names.into_iter().enumerate() {
+        let id = field(&row, name);
+        fields.extend([(name, id), (PREMISES[index], rank_of(&rows, id))]);
+    }
+    for (ty, name) in [("t_zero", "nat_zero"), ("t_succ", "nat_succ")] {
+        fields.push((ty, slot_of(&rows, field(&row, name)).ty));
+    }
+    (rows, first, fields)
+}
+
+/// The `np-view-lit-nat` fields: the `Nat` slot and the constructor fields of `string`.
+fn nat_fields(rows: &Rows, string: &[(&'static str, u64)]) -> Vec<(&'static str, u64)> {
+    let nat = nested::slot_named(rows.certificate(), "Nat") as u64;
+    let keep = [
+        "nat_zero",
+        "t_zero",
+        "premise_1_rank",
+        "nat_succ",
+        "t_succ",
+        "premise_2_rank",
+    ];
+    let mut fields: Vec<_> = string
+        .iter()
+        .copied()
+        .filter(|(name, _)| keep.contains(name))
+        .collect();
+    fields.extend([
+        ("c", nat),
+        ("t", slot_of(rows, nat).ty),
+        ("premise_0_rank", rank_of(rows, nat)),
+    ]);
+    fields
+}
+
+#[test]
+fn lit_nat() {
+    let m = Mutations::new();
+    let (mut rows, first, string) = literals();
+    let fields = nat_fields(&rows, &string);
+    at_first(&mut rows, "np-view-lit-nat", first, &fields);
+    rows.accept(&m);
+    // Rejected: `Nat.zero` at a type it does not have.
+    let (mut rows, first, string) = literals();
+    let mut fields = nat_fields(&rows, &string);
+    let other = rows.sort_zero();
+    fields
+        .iter_mut()
+        .find(|(name, _)| *name == "t_zero")
+        .unwrap()
+        .1 = other;
+    at_first(&mut rows, "np-view-lit-nat", first, &fields);
+    rows.reject(
+        &m,
+        "missing ranked premise 1",
+        Expect::Bus(Bus::ConstType),
+        "Nat.zero at another type",
+    );
+}
+
+#[test]
+fn lit_str() {
+    let m = Mutations::new();
+    let (mut rows, first, fields) = literals();
+    at_first(&mut rows, "np-view-lit-str", first, &fields);
+    rows.accept(&m);
+    // Rejected: `Nat` as the string type. Only the circuit checks the pinned address (contract
+    // issue).
+    let (mut rows, first, string) = literals();
+    let nat = nat_fields(&rows, &string);
+    let mut fields = string.clone();
+    for (name, value) in nat {
+        if ["c", "t", "premise_0_rank"].contains(&name) {
+            fields.iter_mut().find(|(n, _)| *n == name).unwrap().1 = value;
+        }
+    }
+    at_first(&mut rows, "np-view-lit-str", first, &fields);
+    let traces = rows.traces(&m);
+    rows.reject_traces(
+        &m,
+        &traces,
+        Expect::Bus(Bus::Address),
+        "Nat as the string type",
     );
 }

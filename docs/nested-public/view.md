@@ -22,3 +22,7 @@ that the two agree.
 | `np-view-not-defn-natop` | C: `c`; EA: `block`; N: `class, elim, first` | `NpViewNot(block,first,c,3)` @r | — |
 | `np-view-not-defn-elim` | C: `c`; EA: `block`; N: `class, first` | `NpViewNot(block,first,c,3)` @r | — |
 | `np-view-not-late` | C: `c`; EA: `block`; N: `first, tag` | `NpViewNot(block,first,c,tag)` @r | — |
+| `np-view-annrole-two` | C: `c`; EA: `block`; N: `first` | `NpAnnRole(block,first,c,2)` @r | — |
+| `np-view-annrole-one` | C: `c`; EA: `block`; N: `first` | `NpAnnRole(block,first,c,1)` @r | — |
+| `np-view-lit-nat` | C: `c, nat_succ, nat_zero`; E: `t, t_succ, t_zero`; EA: `block`; N: `first` | `NpLit(block,first,0,c)` @r | 0: `ConstType(c)=(0,t)`; 1: `ConstType(nat_zero)=(0,t_zero)`; 2: `ConstType(nat_succ)=(0,t_succ)` |
+| `np-view-lit-str` | C: `c, char_of_nat, list_cons, list_nil, nat_succ, nat_zero, string_of_list`; E: `t, t_succ, t_zero`; EA: `block`; N: `first` | `NpLit(block,first,1,c)` @r | 0: `ConstType(c)=(0,t)`; 1: `ConstType(nat_zero)=(0,t_zero)`; 2: `ConstType(nat_succ)=(0,t_succ)`; 3: `ConstType(string_of_list)=(0,Slot[string_of_list].type)`; 4: `ConstType(list_nil)=(1,Slot[list_nil].type)`; 5: `ConstType(list_cons)=(1,Slot[list_cons].type)`; 6: `ConstType(char_of_nat)=(0,Slot[char_of_nat].type)` |

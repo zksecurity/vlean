@@ -97,6 +97,38 @@ pub(super) fn replay(r: &Replay<'_, '_>) -> Result<Option<Fact>> {
                 >= n("first"),
             "np-view-not-late slot is before first",
         )?,
+        // The pinned address is checked by the circuit only (contract issue).
+        "np-view-annrole-two" | "np-view-annrole-one" => require(
+            r.stores
+                .slots
+                .get(n("c"))?
+                .role
+                .admission_rank()
+                .unwrap_or(0)
+                < n("first"),
+            &format!("{rule} slot is not before first"),
+        )?,
+        // The pinned addresses are checked by the circuit only (contract issue).
+        "np-view-lit-nat" | "np-view-lit-str" => {
+            r.premise(0, Fact::ConstType(n("c"), 0, n("t")))?;
+            r.premise(1, Fact::ConstType(n("nat_zero"), 0, n("t_zero")))?;
+            r.premise(2, Fact::ConstType(n("nat_succ"), 0, n("t_succ")))?;
+            if rule == "np-view-lit-str" {
+                for (index, (name, arity)) in [
+                    ("string_of_list", 0),
+                    ("list_nil", 1),
+                    ("list_cons", 1),
+                    ("char_of_nat", 0),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let member = n(name);
+                    let ty = r.stores.slots.get(member)?.ty;
+                    r.premise(3 + index, Fact::ConstType(member, arity, ty))?;
+                }
+            }
+        }
         _ => return Err(Error(format!("unsupported ranked view rule {rule}"))),
     }
     Ok(None)

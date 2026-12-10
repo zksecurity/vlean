@@ -266,6 +266,106 @@
       "ranked": true,
       "conclusion": "NpViewNot(block,first,c,tag)",
       "premises": []
+    },
+    {
+      "rule": "np-view-annrole-two",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "NpAnnRole(block,first,c,2)",
+      "premises": []
+    },
+    {
+      "rule": "np-view-annrole-one",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "NpAnnRole(block,first,c,1)",
+      "premises": []
+    },
+    {
+      "rule": "np-view-lit-nat",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "slot",
+        "t": "expression",
+        "nat_zero": "slot",
+        "t_zero": "expression",
+        "nat_succ": "slot",
+        "t_succ": "expression"
+      },
+      "ranked": true,
+      "conclusion": "NpLit(block,first,0,c)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(nat_zero)=(0,t_zero)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(nat_succ)=(0,t_succ)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "np-view-lit-str",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "slot",
+        "t": "expression",
+        "nat_zero": "slot",
+        "t_zero": "expression",
+        "nat_succ": "slot",
+        "t_succ": "expression",
+        "string_of_list": "slot",
+        "list_nil": "slot",
+        "list_cons": "slot",
+        "char_of_nat": "slot"
+      },
+      "ranked": true,
+      "conclusion": "NpLit(block,first,1,c)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(nat_zero)=(0,t_zero)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(nat_succ)=(0,t_succ)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(string_of_list)=(0,Slot[string_of_list].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(list_nil)=(1,Slot[list_nil].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(list_cons)=(1,Slot[list_cons].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(char_of_nat)=(0,Slot[char_of_nat].type)",
+          "optional_equal": null
+        }
+      ]
     }
   ]
 }

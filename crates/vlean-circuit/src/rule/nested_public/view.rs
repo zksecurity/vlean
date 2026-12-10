@@ -2,7 +2,7 @@
 //! view of `fv/Spec/Rules/Families/NestedSources.lean` and the block views over it (N2 §1.7).
 
 use super::contract::*;
-use vlean_hash::tag;
+use vlean_hash::{self as hash, tag};
 
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
@@ -26,6 +26,10 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-view-not-defn-natop" => not_natop(r),
         "np-view-not-defn-elim" => not_elim(r),
         "np-view-not-late" => not_late(r),
+        "np-view-annrole-two" => annrole(r, 2),
+        "np-view-annrole-one" => annrole(r, 1),
+        "np-view-lit-nat" => lit(r, false),
+        "np-view-lit-str" => lit(r, true),
         _ => unreachable!("{rule} has no view implementation"),
     }
 }
@@ -322,4 +326,76 @@ fn not_late(r: &mut Rule<'_>) {
     let record = slot(&mut r.s, &r.g, ind.clone());
     r.le(key[1].clone(), record.rank);
     r.give_fact(np_view_not(&key, ind, tag));
+}
+
+/// `Reserved.annotations` (`fv/Spec/TermAdmission/Reserved.lean:38–43`), the branch giving
+/// `some arity`: `if n = optParam ∨ n = autoParam then some 2` and
+/// `else if n = outParam ∨ n = semiOutParam then some 1`. `h i = some n` is a slot of the context
+/// before the block (`rank(c) < first`) whose address is the pinned address of `n`; the two
+/// names of a branch are the disjuncts, and at most one pinned address matches.
+fn annrole(r: &mut Rule<'_>, arity: u64) {
+    let key = at_first(r);
+    let ind = r.n("c");
+    let record = slot(&mut r.s, &r.g, ind.clone());
+    r.lt(record.rank, key[1].clone());
+    let mut matches = c(0);
+    for (address, count) in hash::reserved::binder_annotations() {
+        if count == arity {
+            let pin = address.map(E::constant);
+            matches = matches + r.s.digest_equal(&r.g, &record.address, &pin);
+        }
+    }
+    r.eq(matches, c(1));
+    r.give_fact(np_ann_role(&key, ind, c(arity as u32)));
+}
+
+/// `Address(id)` is the pinned `address`.
+fn pinned(r: &mut Rule<'_>, id: E, address: hash::Digest) {
+    r.need(
+        Bus::Address,
+        std::iter::once(id).chain(address.map(E::constant)),
+    );
+}
+
+/// The literal support of `ResolvesAt.nat`/`.string` (`NestedPublicReadings.lean:29–35`) and
+/// `InferAt.nat`/`.string` (`NestedPublicInference.lean:52–61`) in the context before the block:
+/// `source.natAddress slot = true` (`stringAddress slot = some .stringType`),
+/// `source.constType slot 0 type provider`, and `NatSlots source` (`StringSlots source`,
+/// `fv/Spec/Rules/Strings.lean:36–47`).
+fn lit(r: &mut Rule<'_>, string: bool) {
+    let key = at_first(r);
+    let [id, t, zero, t_zero, succ, t_succ] =
+        ["c", "t", "nat_zero", "t_zero", "nat_succ", "t_succ"].map(|name| r.n(name));
+    let address = if string {
+        hash::string_address()
+    } else {
+        hash::nat_address()
+    };
+    pinned(r, id.clone(), address);
+    r.premise(0, Bus::ConstType, [id.clone(), c(0), t]);
+    // `NatCtorSlot s succ := ∃ c p t, s.natCtorAddress c = some succ ∧ s.constType c 0 t p`.
+    pinned(r, zero.clone(), hash::nat_constructor_address(false));
+    r.premise(1, Bus::ConstType, [zero, c(0), t_zero]);
+    pinned(r, succ.clone(), hash::nat_constructor_address(true));
+    r.premise(2, Bus::ConstType, [succ, c(0), t_succ]);
+    if string {
+        // `StringSlot s pin arity := ∃ c p, stringConstant s c pin arity p`, with
+        // `stringConstant env c pin arity provider := env.stringAddress c = some pin ∧
+        // env.constType c arity (env.slotType c) provider`.
+        for (index, (name, address, arity)) in [
+            ("string_of_list", hash::string_of_list_address(), 0),
+            ("list_nil", hash::list_nil_address(), 1),
+            ("list_cons", hash::list_cons_address(), 1),
+            ("char_of_nat", hash::char_of_nat_address(), 0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let member = r.n(name);
+            pinned(r, member.clone(), address);
+            let ty = slot(&mut r.s, &r.g, member.clone()).ty;
+            r.premise(3 + index, Bus::ConstType, [member, c(arity), ty]);
+        }
+    }
+    r.give_fact(np_lit(&key, c(u32::from(string)), id));
 }

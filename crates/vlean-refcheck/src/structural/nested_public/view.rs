@@ -23,6 +23,48 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             n("j").checked_add(1)?,
             n("all"),
         ),
+        // A source row also gives `NpViewAny` (and a constructor `NpFCtor`); the family hook
+        // returns one fact per row (contract issue, header-view).
+        "np-view-src-thm" => NpFact::NpViewAny(n("block"), n("first"), 0, n("c"), n("u"), n("t")),
+        "np-view-src-ind" => NpFact::NpViewInd(
+            n("block"),
+            n("first"),
+            0,
+            n("c"),
+            n("u"),
+            n("t"),
+            n("np"),
+            n("nidx"),
+            n("all"),
+            n("ctors"),
+        ),
+        "np-view-src-ctor" => NpFact::NpViewCtor(
+            n("block"),
+            n("first"),
+            0,
+            n("k"),
+            n("u"),
+            n("t"),
+            n("np"),
+            n("nf"),
+            n("ind"),
+        ),
+        "np-view-src-alias" => {
+            NpFact::NpViewDefn(n("block"), n("first"), 0, n("c"), 0, n("t"), n("v"))
+        }
+        "np-view-src-defn" => {
+            NpFact::NpViewDefn(n("block"), n("first"), 0, n("c"), n("u"), n("t"), n("v"))
+        }
+        "np-view-not-ind" => NpFact::NpViewNot(n("block"), n("first"), n("c"), 0),
+        "np-view-not-ctor" => NpFact::NpViewNot(n("block"), n("first"), n("c"), 2),
+        "np-view-not-defn-kind" | "np-view-not-defn-natop" | "np-view-not-defn-elim" => {
+            NpFact::NpViewNot(n("block"), n("first"), n("c"), 3)
+        }
+        "np-view-not-late" => NpFact::NpViewNot(n("block"), n("first"), n("c"), n("tag")),
+        "np-view-annrole-two" => NpFact::NpAnnRole(n("block"), n("first"), n("c"), 2),
+        "np-view-annrole-one" => NpFact::NpAnnRole(n("block"), n("first"), n("c"), 1),
+        "np-view-lit-nat" => NpFact::NpLit(n("block"), n("first"), 0, n("c")),
+        "np-view-lit-str" => NpFact::NpLit(n("block"), n("first"), 1, n("c")),
         "np-view-ctorlist-nil" => NpFact::NpCtorList(n("c"), 0, n("cs")),
         "np-view-ctorlist-step" => NpFact::NpCtorList(n("c"), n("j").checked_add(1)?, n("cs")),
         _ => return None,
