@@ -567,3 +567,64 @@ fn one_tampered_node_per_judgment_group_is_refused_by_the_checker_alone() {
         "groups with no tampered node in any example: {missing:?}"
     );
 }
+
+#[test]
+fn the_lean_gate_mutations_are_refused_at_their_exact_field_and_position() {
+    let defs = defs();
+    let d = D { defs: &defs };
+    for id in EXAMPLES {
+        let base = example(&defs, id);
+        let k = base.p.original.members.len();
+        let expected = [
+            ("noAux", "nested[]".to_string()),
+            ("auxName", "auxNames[0]".into()),
+            ("isK", "originalNames[0]".into()),
+            ("recFlag", "recursiveFlag[]".into()),
+            ("auxRhs", format!("bounds[1, {k}, 0]")),
+            ("ctorFields", "ctorHeads[0, 0]".into()),
+            ("auxIdx", "auxRules[0]".into()),
+            ("params", "parameters[]".into()),
+            ("sort", "formersSort[0]".into()),
+            ("holes", "root[]".into()),
+            ("gty", "generatedTypes[0]".into()),
+            ("gen", "generatedRules[0, 0]".into()),
+            ("classMember", "classes[0]".into()),
+            ("readRecs", "classRead[]".into()),
+        ];
+        for (name, want) in expected {
+            let mut x = example(&defs, id);
+            x.p = d.public(&defs[&format!("mpb-{id}-{name}")]);
+            x.w = d.witness(&defs[&format!("mw-{id}-{name}")]);
+            let t = search(&x);
+            assert_eq!(field_of(run(&x, &t)), want, "{id} {name}");
+        }
+    }
+}
+
+#[test]
+fn rule_keys_reject_a_repeated_constructor_of_an_extra_source_group() {
+    // An extra group (no source entry reads it) whose member lists one constructor twice, and
+    // the first auxiliary's rules read it: every earlier field holds and `ruleKeys` refuses.
+    let defs = defs();
+    for id in EXAMPLES {
+        let mut x = example(&defs, id);
+        let mut t = search(&x);
+        let (gi, mi) = t.aux_rules[0];
+        let mut g = x.h.groups[gi].clone();
+        let first = g.members[mi].ctors[0].clone();
+        let n = g.members[mi].ctors.len();
+        if n < 2 {
+            continue;
+        }
+        g.members[mi].ctors = vec![first.clone(); n];
+        let nf0 = x.p.auxiliary[0].rules[0].num_fields;
+        for r in &mut x.p.auxiliary[0].rules {
+            r.ctor = first.index;
+            r.num_fields = nf0;
+        }
+        x.h.groups.push(g);
+        t.aux_rules[0] = (x.h.groups.len() - 1, mi);
+        let k = x.p.original.members.len();
+        assert_eq!(field_of(run(&x, &t)), format!("ruleKeys[{k}]"), "{id}");
+    }
+}

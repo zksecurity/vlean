@@ -569,7 +569,7 @@ open VLean.FamilySoundness.NestedRelaxedGeometry VLean.FamilySoundness.NestedRel
 first false one, or `ok`. Hypotheses compare by their printed values. -/
 def gateFirst {before : Context} {groups : List SourceGroup} (ann : Nat → Option Nat)
     (cd : Nat → Nat → Nat → Bool) (G : GateCfg) (p : PublicBlock) (src : Sources before groups)
-    (w : RelaxedWitness) : String :=
+    (w : RelaxedWitness) (gs : List SourceGroup := groups) : String :=
   let sh := shape p w.sort
   let fe := ConLeche.mkFEnv src.environment
   let hread := op cread (ConLeche.classRead sh.nP (ConLeche.classNPcOf sh fe) sh.recs) == op cread (some w.read)
@@ -582,7 +582,7 @@ def gateFirst {before : Context} {groups : List SourceGroup} (ann : Nat → Opti
      ("auxNames", fun _ => auxNamesB p), ("bounds", fun _ => boundsB p),
      ("formerTelescopes", fun _ => formerTelescopesB p), ("recursiveFlag", fun _ => recursiveFlagB p),
      ("ctorHeads", fun _ => ctorHeadsB p), ("originalMajors", fun _ => originalMajorsB p),
-     ("auxRules", fun _ => auxRulesB p groups cd), ("ruleKeys", fun _ => ruleKeysB p),
+     ("auxRules", fun _ => auxRulesB p gs cd), ("ruleKeys", fun _ => ruleKeysB p),
      ("formersTyped", fun _ => formersTypedB p src w G), ("formersSort", fun _ => formersSortB p w),
      ("parameters", fun _ => parametersB p w), ("opened", fun _ => openedB p w),
      ("indices", fun _ => indicesB noRoles p src w G), ("ctors", fun _ => ctorsB noRoles p src w G),
@@ -702,6 +702,25 @@ def exampleCases {before : Context} {groups : List SourceGroup} (id : String) (g
     define s!"mpb-{id}-{name}" (kpub p')
     define s!"mw-{id}-{name}" (kwit w')
     emit "V40" "gateFirst" [id, name] (gateFirst ann cd G p' src w')
+  -- `ruleKeys`: an extra group whose member repeats its first constructor, read by the first
+  -- auxiliary's rules (the sources are unchanged; their proofs do not run).
+  match p.auxiliary.head? with
+  | some a =>
+    let hit := groups.findSome? fun g => (g.members.find? fun m =>
+      m.ctors.map (·.index) == a.rules.map (·.ctor)).map (g, ·)
+    match hit with
+    | some (g, m) =>
+      match m.ctors.head?, a.rules.head? with
+      | some k0, some r0 =>
+        if m.ctors.length ≥ 2 then
+          let m' : SourceMember := { m with ctors := m.ctors.map fun _ => k0 }
+          let g' : SourceGroup := { g with members := g.members.map fun x => if x == m then m' else x }
+          let a' := { a with rules := a.rules.map fun r => { r with ctor := k0.index, numFields := r0.numFields } }
+          let p' := { p with auxiliary := a' :: p.auxiliary.tail }
+          emit "V41" "gateRuleKeys" [id] (gateFirst ann cd G p' src w (groups ++ [g']))
+      | _, _ => pure ()
+    | none => pure ()
+  | none => pure ()
   probeRelations "before" g (p.original :: hist) (p.auxiliary ++ histAux) (p.recPrefix :: histPres)
 
 /-- Hand-built entries the examples lack: a type-only slot, an alias and a definition. -/
