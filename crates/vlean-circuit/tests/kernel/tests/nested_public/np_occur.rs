@@ -61,6 +61,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-occur-wsc-let",
     "np-occur-wsc-proj",
     "np-occur-wsc-leaf",
+    "np-occur-wsca-end",
+    "np-occur-wsca-step",
     "np-occur-neq-bvar",
     "np-occur-neq-fvar-level",
     "np-occur-neq-fvar-type",
@@ -2561,5 +2563,105 @@ fn wsc_agrees_with_conleche() {
     }
     assert_eq!(used.len(), 7, "every case of WScoped is reached: {used:?}");
     assert!(hits[0] > 8 && hits[1] > 8, "{hits:?}");
+    rows.accept(&m);
+}
+
+// `NpWscA`: `WScoped d` over `xs.drop j`.
+
+/// Add the rows of the derivation of `NpWscA(xs, d, 0)` for `xs = entries` (refused where an
+/// entry is out of scope); return whether every entry is well scoped.
+fn wsc_all(rows: &mut Rows, entries: &[u64], d: u64) -> bool {
+    let xs = array_with_gets(rows, entries);
+    let end = entries.len() as u64;
+    rows.row("np-occur-wsca-end", &[("xs", xs), ("d", d), ("j", end)]);
+    let mut ok = true;
+    for (j, &e) in entries.iter().enumerate().rev() {
+        ok &= wsc(rows, &mut BTreeSet::new(), e, d);
+        let fields = [("xs", xs), ("d", d), ("j", j as u64), ("e", e)];
+        rows.row("np-occur-wsca-step", &fields);
+    }
+    ok
+}
+
+#[test]
+fn wsca_end() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    assert!(wsc_all(&mut rows, &[], 0));
+    rows.accept(&m);
+    // Rejected: `end` at `j = 0` of a one-entry list.
+    let mut rows = Rows::new();
+    let e = rows.bvar(0);
+    let xs = rows.exprs(&[e]);
+    rows.row("np-occur-wsca-end", &[("xs", xs), ("d", 0), ("j", 0)]);
+    let air = air_of(&m, "np-occur-wsca-end");
+    rows.reject(
+        &m,
+        "before the end",
+        Expect::Air(air),
+        "end inside the list",
+    );
+}
+
+#[test]
+fn wsca_step() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (a, b) = (rows.bvar(0), rows_fvar(&mut rows, 1));
+    assert!(wsc_all(&mut rows, &[a, b], 2));
+    rows.accept(&m);
+    // Rejected: `fvar 1` out of scope at `d = 1`.
+    let mut rows = Rows::new();
+    let (a, b) = (rows.bvar(0), rows_fvar(&mut rows, 1));
+    assert!(!wsc_all(&mut rows, &[a, b], 1));
+    rows.reject(
+        &m,
+        "out of scope",
+        Expect::Bus(Bus::Range12),
+        "step out of scope",
+    );
+    // Rejected: the step skips its entry (reads entry 1 at `j = 0`).
+    let mut rows = Rows::new();
+    let (a, b) = (rows_fvar(&mut rows, 1), rows.bvar(0));
+    wsc_all(&mut rows, &[a, b], 2);
+    rows.set("np-occur-wsca-step", 1, "e", b);
+    rows.reject(
+        &m,
+        MISSING,
+        Expect::Bus(Bus::Get),
+        "step at the wrong entry",
+    );
+}
+
+/// On generated lists, `NpWscA(xs, d, 0)` is derivable exactly when every entry is
+/// `wscopedB d`.
+#[test]
+fn wsca_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let gen = Slots(slots);
+    let mut seed = 61;
+    let mut hits = [0; 2];
+    for case in 0..24 {
+        let d = (case % 3) as u64;
+        let terms: Vec<Cl> = (0..case % 4).map(|_| term(&mut seed, &gen, 2)).collect();
+        let expected = terms.iter().all(|e| cl::wscoped_b(d, e));
+        hits[usize::from(expected)] += 1;
+        if expected {
+            let ids: Vec<_> = terms.iter().map(|e| store(&mut rows, e)).collect();
+            assert!(wsc_all(&mut rows, &ids, d), "case {case}");
+        } else {
+            let (mut bad, _) = with_inductives();
+            let ids: Vec<_> = terms.iter().map(|e| store(&mut bad, e)).collect();
+            assert!(!wsc_all(&mut bad, &ids, d), "case {case}");
+            bad.reject(
+                &m,
+                "out of scope",
+                Expect::Bus(Bus::Range12),
+                &format!("case {case}"),
+            );
+        }
+    }
+    assert!(hits[0] > 4 && hits[1] > 4, "{hits:?}");
     rows.accept(&m);
 }

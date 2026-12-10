@@ -585,6 +585,29 @@
       "premises": []
     },
     {
+      "rule": "np-occur-wsca-end",
+      "fields": {
+        "xs": "expression_array",
+        "d": "natural",
+        "j": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWscA(xs,d,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsca-step",
+      "fields": {
+        "xs": "expression_array",
+        "d": "natural",
+        "j": "natural",
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpWscA(xs,d,j)",
+      "premises": []
+    },
+    {
       "rule": "np-occur-neq-bvar",
       "fields": {
         "x": "expression",

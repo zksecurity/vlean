@@ -52,6 +52,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         }
         "depth" => NpFact::NpDepth(n("e"), if case == "leaf" { 1 } else { n("n") }),
         "wsc" => NpFact::NpWsc(n("e"), n("d")),
+        "wsca" => NpFact::NpWscA(n("xs"), n("d"), n("j")),
         "neq" => NpFact::NpNeq(n("x"), n("y")),
         _ => return None,
     })
@@ -72,6 +73,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "bocc" => bocc(s, row, case, stores),
         "depth" => depth(s, row, case, stores),
         "wsc" => wsc(s, row, case, stores),
+        "wsca" => wsca(s, row, case, stores),
         "neq" => neq(s, row, case, stores),
         _ => unsupported(),
     }
@@ -338,6 +340,24 @@ fn wsc(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> R
             }
             Ok(())
         }
+    }
+}
+
+/// `NpWscA`: `WScoped d` for every entry of `xs.drop j`.
+fn wsca(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (xs, d, j) = (n("xs"), n("d"), n("j"));
+    match case {
+        "end" => require(
+            stores.expression_arrays.get(xs)?.len == j,
+            "np-occur-wsca-end before the end of the list",
+        ),
+        "step" => {
+            s.premise(Fact::Get(xs, j, n("e")))?;
+            s.np(NpFact::NpWsc(n("e"), d))?;
+            s.np(NpFact::NpWscA(xs, d, j + 1))
+        }
+        _ => Err(Error(format!("unsupported occur rule {}", row.rule))),
     }
 }
 

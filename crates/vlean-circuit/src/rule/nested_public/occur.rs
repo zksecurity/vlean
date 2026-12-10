@@ -56,6 +56,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-occur-wsc-let" => wsc_children(r, LET),
         "np-occur-wsc-proj" => wsc_children(r, PROJ),
         "np-occur-wsc-leaf" => wsc_leaf(r),
+        "np-occur-wsca-end" => wsca_end(r),
+        "np-occur-wsca-step" => wsca_step(r),
         "np-occur-neq-bvar" => neq_bvar(r),
         "np-occur-neq-fvar-level" => neq_fvar_level(r),
         "np-occur-neq-fvar-type" => neq_fvar_type(r),
@@ -443,6 +445,25 @@ fn wsc_leaf(r: &mut Rule<'_>) {
         r.eq(is, c(0));
     }
     r.give_fact(np_wsc(e, d));
+}
+
+// `NpWscA`: `WScoped d` for every entry of `xs.drop j` (`List.all`, read by `ProgScoped`).
+
+/// `xs.drop j` is empty at `j = |xs|`.
+fn wsca_end(r: &mut Rule<'_>) {
+    let [xs, d, j] = ["xs", "d", "j"].map(|key| r.n(key));
+    let len = array_len(r, xs.clone());
+    r.eq(len, j.clone());
+    r.give_fact(np_wsc_a(xs, d, j));
+}
+
+/// Entry `j` of `xs` is `WScoped d`, and so is the rest from `j + 1`.
+fn wsca_step(r: &mut Rule<'_>) {
+    let [xs, d, j, e] = ["xs", "d", "j", "e"].map(|key| r.n(key));
+    r.need(Bus::Get, [xs.clone(), j.clone(), e.clone()]);
+    r.need_fact(np_wsc(e, d.clone()));
+    r.need_fact(np_wsc_a(xs.clone(), d.clone(), j.clone() + c(1)));
+    r.give_fact(np_wsc_a(xs, d, j));
 }
 
 /// The length of the expression array `a`.
