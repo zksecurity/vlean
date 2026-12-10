@@ -3237,6 +3237,7 @@ inventory rows, in the format of the table below.
 | `lam-tail-nil` | E: `t` | `LamTail(t,0,t)` | — |
 | `lam-tail-step` | E: `body, t, tail`; N: `n` | `LamTail(t,n,tail)` | — |
 | `ctor-field` | E: `A, S, self, sort_a`; L: `l_a, l_i`; EA: `block`; C: `c, k` | `CtorField(c,k,A)` @r | 0: `Check(A,S)`; 1: `Red(S,sort_a)` ? (`S=sort_a`); 2: `LvlLeq(l_a,0,l_i,0)` |
+| `block-spec-prefix` | N: `count, params, u`; Ds: `specs` | `BlockSpecPrefix(u,params,count,i)` | — |
 | `bldigest` | E: `e`; EA: `block`; D: `D` | `BlockDigest(e,block)=D` | — |
 | `ind-args-base` | EA: `block, params` | `IndArgs(params,params,block)` | — |
 | `ind-args-snoc` | E: `x`; EA: `args, block, p, params` | `IndArgs(args,params,block)` | — |

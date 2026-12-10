@@ -1,3 +1,967 @@
 {
-  "rules": []
+  "rules": [
+    {
+      "rule": "np-level-neq-kind",
+      "fields": {
+        "l": "level",
+        "r": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClNeq(l,r)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-neq-param",
+      "fields": {
+        "l": "level",
+        "r": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClNeq(l,r)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-neq-succ",
+      "fields": {
+        "l": "level",
+        "r": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClNeq(l,r)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-neq-max-l",
+      "fields": {
+        "l": "level",
+        "r": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClNeq(l,r)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-neq-max-r",
+      "fields": {
+        "l": "level",
+        "r": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClNeq(l,r)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-neq-imax-l",
+      "fields": {
+        "l": "level",
+        "r": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClNeq(l,r)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-neq-imax-r",
+      "fields": {
+        "l": "level",
+        "r": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClNeq(l,r)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvneqa-len",
+      "fields": {
+        "us": "level_array",
+        "vs": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "NpLvNeqA(us,vs)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvneqa-at",
+      "fields": {
+        "us": "level_array",
+        "vs": "level_array",
+        "i": "natural",
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpLvNeqA(us,vs)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-subst-zero",
+      "fields": {
+        "l": "level",
+        "us": "level_array",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpLSubst(l,us)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-subst-succ",
+      "fields": {
+        "l": "level",
+        "us": "level_array",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpLSubst(l,us)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-subst-max",
+      "fields": {
+        "l": "level",
+        "us": "level_array",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpLSubst(l,us)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-subst-imax",
+      "fields": {
+        "l": "level",
+        "us": "level_array",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpLSubst(l,us)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-subst-hit",
+      "fields": {
+        "l": "level",
+        "us": "level_array",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpLSubst(l,us)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-subst-keep",
+      "fields": {
+        "l": "level",
+        "us": "level_array",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpLSubst(l,us)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-substa-nil",
+      "fields": {
+        "vs": "level_array",
+        "us": "level_array",
+        "out": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "NpLSubstA(vs,us)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-substa-snoc",
+      "fields": {
+        "vs": "level_array",
+        "us": "level_array",
+        "out": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "NpLSubstA(vs,us)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-subst1-zero",
+      "fields": {
+        "l": "level",
+        "p": "natural",
+        "v": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpLSubst1(l,p,v)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-subst1-succ",
+      "fields": {
+        "l": "level",
+        "p": "natural",
+        "v": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpLSubst1(l,p,v)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-subst1-max",
+      "fields": {
+        "l": "level",
+        "p": "natural",
+        "v": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpLSubst1(l,p,v)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-subst1-imax",
+      "fields": {
+        "l": "level",
+        "p": "natural",
+        "v": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpLSubst1(l,p,v)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-subst1-hit",
+      "fields": {
+        "l": "level",
+        "p": "natural",
+        "v": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpLSubst1(l,p,v)=v",
+      "premises": []
+    },
+    {
+      "rule": "np-level-subst1-keep",
+      "fields": {
+        "l": "level",
+        "p": "natural",
+        "v": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpLSubst1(l,p,v)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-comb-zl",
+      "fields": {
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClComb(a,b)=b",
+      "premises": []
+    },
+    {
+      "rule": "np-level-comb-zr",
+      "fields": {
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClComb(a,b)=a",
+      "premises": []
+    },
+    {
+      "rule": "np-level-comb-succ",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClComb(a,b)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-comb-max",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClComb(a,b)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-simp-zero",
+      "fields": {
+        "l": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClSimp(l)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-simp-param",
+      "fields": {
+        "l": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClSimp(l)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-simp-succ",
+      "fields": {
+        "l": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClSimp(l)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-simp-max",
+      "fields": {
+        "l": "level",
+        "xs": "level",
+        "ys": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClSimp(l)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-simp-imax-z",
+      "fields": {
+        "l": "level",
+        "ls": "level",
+        "rs": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClSimp(l)=rs",
+      "premises": []
+    },
+    {
+      "rule": "np-level-simp-imax-one",
+      "fields": {
+        "l": "level",
+        "ls": "level",
+        "rs": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClSimp(l)=rs",
+      "premises": []
+    },
+    {
+      "rule": "np-level-simp-imax-rz",
+      "fields": {
+        "l": "level",
+        "ls": "level",
+        "rs": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClSimp(l)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-simp-imax-rsucc",
+      "fields": {
+        "l": "level",
+        "ls": "level",
+        "rs": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClSimp(l)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-simp-imax-keep",
+      "fields": {
+        "l": "level",
+        "ls": "level",
+        "rs": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClSimp(l)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-fuel0",
+      "fields": {
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(0,l,r,diff)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-ztrue",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=2",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-zfalse",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=1",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-pp",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-pz",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=1",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-zp",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-succl",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-succr",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-maxl-t",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-maxl-f",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=1",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-maxl-n",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-pmax-t",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=2",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-pmax-f",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-pmax-n",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-zmax-t",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=2",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-zmax-f",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-zmax-n",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-imaxeq",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=2",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-ir-pl",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "w": "natural",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-ir-pr",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "w": "natural",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-ir-ii",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "w": "natural",
+        "res": "natural",
+        "l2": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-ir-im",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "w": "natural",
+        "res": "natural",
+        "m": "level",
+        "ms": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-ir-rii",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "w": "natural",
+        "res": "natural",
+        "r2": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-ir-rim",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "w": "natural",
+        "res": "natural",
+        "m": "level",
+        "ms": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leq-ir-none",
+      "fields": {
+        "f": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "w": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeq(f,l,r,diff)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-level-bc-first-stop",
+      "fields": {
+        "f": "natural",
+        "p": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "res": "natural",
+        "z": "level",
+        "l0": "level",
+        "r0": "level",
+        "ls0": "level",
+        "rs0": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClByCases(f,p,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-bc-second",
+      "fields": {
+        "f": "natural",
+        "p": "natural",
+        "l": "level",
+        "r": "level",
+        "diff": "natural",
+        "res": "natural",
+        "z": "level",
+        "l0": "level",
+        "r0": "level",
+        "ls0": "level",
+        "rs0": "level",
+        "sp": "level",
+        "l1": "level",
+        "r1": "level",
+        "ls1": "level",
+        "rs1": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClByCases(f,p,l,r,diff)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-leqtop",
+      "fields": {
+        "l": "level",
+        "r": "level",
+        "ls": "level",
+        "rs": "level",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClLeqTop(l,r)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-eq-id",
+      "fields": {
+        "l": "level",
+        "r": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClEq(l,r)=2",
+      "premises": []
+    },
+    {
+      "rule": "np-level-eq-simp",
+      "fields": {
+        "l": "level",
+        "r": "level",
+        "s": "level"
+      },
+      "ranked": false,
+      "conclusion": "ClEq(l,r)=2",
+      "premises": []
+    },
+    {
+      "rule": "np-level-eq-leq-t",
+      "fields": {
+        "l": "level",
+        "r": "level",
+        "ls": "level",
+        "rs": "level",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClEq(l,r)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-eq-leq-f",
+      "fields": {
+        "l": "level",
+        "r": "level",
+        "ls": "level",
+        "rs": "level",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClEq(l,r)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-eql-both-end",
+      "fields": {
+        "us": "level_array",
+        "vs": "level_array",
+        "j": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClEqL(us,vs,j)=2",
+      "premises": []
+    },
+    {
+      "rule": "np-level-eql-one-end",
+      "fields": {
+        "us": "level_array",
+        "vs": "level_array",
+        "j": "natural",
+        "side": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClEqL(us,vs,j)=1",
+      "premises": []
+    },
+    {
+      "rule": "np-level-eql-step-t",
+      "fields": {
+        "us": "level_array",
+        "vs": "level_array",
+        "j": "natural",
+        "a": "level",
+        "b": "level",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClEqL(us,vs,j)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-eql-step-stop",
+      "fields": {
+        "us": "level_array",
+        "vs": "level_array",
+        "j": "natural",
+        "a": "level",
+        "b": "level",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClEqL(us,vs,j)=res",
+      "premises": []
+    },
+    {
+      "rule": "np-level-never",
+      "fields": {
+        "l": "level",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ClNever(l)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvleq-id",
+      "fields": {
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLvlEq(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvleq-sort",
+      "fields": {
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLvlEq(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvleq-const",
+      "fields": {
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLvlEq(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvleq-app",
+      "fields": {
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLvlEq(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvleq-lam",
+      "fields": {
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLvlEq(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvleq-pi",
+      "fields": {
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLvlEq(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvleq-let",
+      "fields": {
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLvlEq(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvleq-proj",
+      "fields": {
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLvlEq(a,b)",
+      "premises": []
+    }
+  ]
 }

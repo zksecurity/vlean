@@ -258,6 +258,7 @@ lam-tail-nil	b63659ee4ef4380d	afed3a23a4cfb95b
 lam-tail-step	4746d1bafe143c1f	d51938f5536d1c04
 nested-stage	aed05136c8434550	0de4ddcbf3102f48
 ctor-field	36afa088092b10b3	aa82a03ccbe78f79
+block-spec-prefix	4ebfd0a46ee0c79b	6f94934f75907ec3
 bldigest	48aeba5f7e8c6f36	2a990ba5ae8875e3
 ind-args-base	692e03a5cbc159a3	2160862df83d6633
 ind-args-snoc	8ca9d44b6ba20a75	a2a88905c57f587b
