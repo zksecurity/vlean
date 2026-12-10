@@ -71,3 +71,5 @@ that the two agree.
 | `np-shift-map-fvtype-other` | E: `x, y`; EA: `ea, xp, xs, yp, ys`; LA: `la`; N: `n1, n2, n3` | `NpMap(9,n1,n2,n3,ea,la,xs)=ys` | — |
 | `np-shift-map-instlift` | E: `x, y`; EA: `ea, xp, xs, yp, ys`; LA: `la`; N: `n1, n2, n3` | `NpMap(10,n1,n2,n3,ea,la,xs)=ys` | — |
 | `np-shift-map-erase` | E: `x, y`; EA: `ea, xp, xs, yp, ys`; LA: `la`; N: `n1, n2, n3` | `NpMap(11,n1,n2,n3,ea,la,xs)=ys` | — |
+| `np-shift-closet-nil` | E: `body`; EA: `ds`; N: `i, j` | `NpCloseT(ds,j,i,body)=body` | — |
+| `np-shift-closet-cons` | E: `abs, body, dom, inner, out`; EA: `ds`; N: `i, j` | `NpCloseT(ds,j,i,body)=out` | — |

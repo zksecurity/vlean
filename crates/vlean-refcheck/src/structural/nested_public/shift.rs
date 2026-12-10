@@ -62,6 +62,8 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             n("xs"),
             n("ys"),
         ),
+        "np-shift-closet-nil" => NpFact::NpCloseT(n("ds"), n("j"), n("i"), n("body"), n("body")),
+        "np-shift-closet-cons" => NpFact::NpCloseT(n("ds"), n("j"), n("i"), n("body"), n("out")),
         _ => return None,
     })
 }
@@ -92,6 +94,9 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     }
     if let Some(case) = row.rule.strip_prefix("np-shift-map-") {
         return map(s, row, stores, case);
+    }
+    if let Some(case) = row.rule.strip_prefix("np-shift-closet-") {
+        return close(s, row, stores, case, NpFact::NpCloseT, true);
     }
     let n = |name| number(&row.fields, name);
     let expr = |name| stores.expressions.get(n(name)).map(|e| &e.node);
@@ -563,5 +568,42 @@ fn map(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> R
         "fvtype-other" => r.shape(!matches!(*r.expr("x")?, ExprNode::Fvar { .. }) && y == x),
         "instlift" => s.np(NpFact::NpInstLift(x, ea, n1, y)),
         _ => s.np(NpFact::NpErase(x, y)),
+    }
+}
+
+/// Check a row of `closeTelescope` (con-leche `Kernel/Inductives/Positivity.lean:56`) or of
+/// `closeLams` (`Kernel/Inductives/GenRec.lean:87`), whose bus is `bus` and whose binders are Π
+/// binders when `pi`, λ binders otherwise.
+fn close(
+    s: &Structural,
+    row: &RuleInstance,
+    stores: &Stores<'_>,
+    case: &str,
+    bus: fn(Id, u64, u64, Id, Id) -> NpFact,
+    pi: bool,
+) -> Result<()> {
+    let r = Row { row, stores };
+    let [ds, j, i, body] = ["ds", "j", "i", "body"].map(|k| r.n(k));
+    match case {
+        "nil" => r.shape(stores.expression_arrays.get(ds)?.len <= j),
+        "cons" => {
+            let [dom, inner, abs] = ["dom", "inner", "abs"].map(|k| r.n(k));
+            let image = if pi {
+                ExprNode::Pi {
+                    domain: dom,
+                    body: abs,
+                }
+            } else {
+                ExprNode::Lam {
+                    domain: dom,
+                    body: abs,
+                }
+            };
+            r.shape(*r.expr("out")? == image)?;
+            s.premise(Fact::Get(ds, j, dom))?;
+            s.np(bus(ds, natural(j + 1)?, i, body, inner))?;
+            s.np(NpFact::NpAbs1(inner, natural(i + j)?, 0, abs))
+        }
+        _ => Err(Error(format!("unsupported shift rule {}", row.rule))),
     }
 }

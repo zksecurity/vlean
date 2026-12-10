@@ -78,6 +78,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-map-fvtype-other",
     "np-shift-map-instlift",
     "np-shift-map-erase",
+    "np-shift-closet-nil",
+    "np-shift-closet-cons",
 ];
 
 /// Add the rows deriving `NpInst1(e, v, d) = out` and return `out`. The rule is chosen by the
@@ -1793,6 +1795,124 @@ fn map_agrees_with_conleche() {
             let expected: Vec<_> = expected.iter().map(|y| store(&mut rows, y)).collect();
             assert_eq!(ys, expected, "op {op} case {case}");
         }
+    }
+    rows.accept(&m);
+}
+
+/// Add the rows deriving `<bus>([ds…], j, i, body) = out` for `rel` (`closet`: `NpCloseT`, Π
+/// binders; `closel`: `NpCloseL`, λ binders) and return `out`.
+fn close(rows: &mut Rows, rel: &str, ds: &[u64], j: u64, i: u64, body: u64) -> u64 {
+    let a = rows.exprs(ds);
+    let base = [("ds", a), ("j", j), ("i", i), ("body", body)];
+    if j as usize >= ds.len() {
+        rows.row(&format!("np-shift-{rel}-nil"), &base);
+        return body;
+    }
+    let dom = get(rows, ds, j as usize);
+    let inner = close(rows, rel, ds, j + 1, i, body);
+    let abs = abs1(rows, inner, i + j, 0);
+    let out = if rel == "closet" {
+        rows.pi(dom, abs)
+    } else {
+        rows.lam(dom, abs)
+    };
+    let fields = [("dom", dom), ("inner", inner), ("abs", abs), ("out", out)];
+    rows.row(
+        &format!("np-shift-{rel}-cons"),
+        &[&base[..], &fields].concat(),
+    );
+    out
+}
+
+/// Controls of `np-shift-<rel>-nil` and `-cons`.
+fn close_controls(rel: &str) {
+    let m = Mutations::new();
+    let binder = |rows: &mut Rows, dom, body| {
+        if rel == "closet" {
+            rows.pi(dom, body)
+        } else {
+            rows.lam(dom, body)
+        }
+    };
+    // Accepted: closing `fvar 0 (fvar 1)` over two `Sort 0` domains at `i = 0`.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let (x, y) = (rows.fvar(0, ty), rows.fvar(1, ty));
+    let body = rows.app(x, y);
+    let out = close(&mut rows, rel, &[ty, ty], 0, 0, body);
+    let (b1, b0) = (rows.bvar(1), rows.bvar(0));
+    let inner = rows.app(b1, b0);
+    let inner = binder(&mut rows, ty, inner);
+    assert_eq!(out, binder(&mut rows, ty, inner));
+    rows.nth(&format!("np-shift-{rel}-nil"), 0);
+    rows.accept(&m);
+    // Rejected: `nil` while an entry remains at `j`.
+    let mut rows = Rows::new();
+    let (ty, body) = (rows.sort_zero(), rows.bvar(0));
+    let ds = rows.exprs(&[ty]);
+    let fields = [("ds", ds), ("j", 0), ("i", 0), ("body", body)];
+    rows.row(&format!("np-shift-{rel}-nil"), &fields);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Bus(Bus::Range12),
+        &format!("{rel} nil before the end"),
+    );
+    // Rejected: `cons` without abstracting the binder's variable.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let body = rows.fvar(0, ty);
+    let dom = get(&mut rows, &[ty], 0);
+    let inner = close(&mut rows, rel, &[ty], 1, 0, body);
+    let out = binder(&mut rows, dom, inner);
+    let ds = rows.exprs(&[ty]);
+    let fields = [
+        ("ds", ds),
+        ("j", 0),
+        ("i", 0),
+        ("body", body),
+        ("dom", dom),
+        ("inner", inner),
+        ("abs", inner),
+        ("out", out),
+    ];
+    rows.row(&format!("np-shift-{rel}-cons"), &fields);
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpAbs1",
+        Expect::Bus(Bus::NpAbs1),
+        &format!("{rel} cons without abstraction"),
+    );
+}
+
+#[test]
+fn closet() {
+    close_controls("closet");
+}
+
+/// A telescope of small domains, a body and an index from the seed: `(doms, body, i)`.
+fn telescope(seed: &mut u64) -> (Vec<Cl>, Cl, u64) {
+    let count = (*seed >> 28) % 4;
+    let doms = (0..count).map(|_| term(seed, 1)).collect();
+    (doms, term(seed, 3), (*seed >> 36) % 2)
+}
+
+/// On 48 small telescopes, the circuit derives `NpCloseT(ds, j, i, body) = out` exactly for
+/// con-leche's `closeTelescope (ds.drop j) (i + j) body`, and both checkers accept the
+/// derivations.
+#[test]
+fn closet_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut seed = 41;
+    for case in 0..48 {
+        let (doms, body, i) = telescope(&mut seed);
+        let j = (case % (doms.len() + 1)) as u64;
+        let expected = cl::close_telescope(&doms[j as usize..], i + j, &body);
+        let ds: Vec<_> = doms.iter().map(|d| store(&mut rows, d)).collect();
+        let body = store(&mut rows, &body);
+        let out = close(&mut rows, "closet", &ds, j, i, body);
+        assert_eq!(out, store(&mut rows, &expected), "case {case}");
     }
     rows.accept(&m);
 }

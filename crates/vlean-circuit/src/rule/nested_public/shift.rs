@@ -2,8 +2,8 @@
 //! bound-variable operations, one rule per case of the function (N2 §1.1).
 
 use super::contract::{
-    np_abs1, np_abs_pre, np_drop, np_erase, np_inst1, np_inst_l, np_inst_lift, np_lift, np_linst,
-    np_lsubst, np_lsubst_a, np_map, np_rep_f, np_take, Fact,
+    np_abs1, np_abs_pre, np_close_t, np_drop, np_erase, np_inst1, np_inst_l, np_inst_lift, np_lift,
+    np_linst, np_lsubst, np_lsubst_a, np_map, np_rep_f, np_take, Fact,
 };
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
@@ -132,6 +132,12 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-shift-map-fvtype-other" => map_snoc(r, 90),
         "np-shift-map-instlift" => map_snoc(r, 10),
         "np-shift-map-erase" => map_snoc(r, 11),
+        // `Kernel/Inductives/Positivity.lean` `closeTelescope`, `| [], _, body => body`, at
+        // `ds.drop j = []`.
+        "np-shift-closet-nil" => close_nil(r, np_close_t),
+        // `closeTelescope`, `| dom :: bs, i, body => .forallE dom ((closeTelescope bs (i + 1)
+        // body).abstract1 i 0)`, at `ds.drop j = dom :: bs` and the index `i + j`.
+        "np-shift-closet-cons" => close_cons(r, PI, np_close_t),
         _ => unreachable!("{rule} has no shift implementation"),
     }
 }
@@ -480,4 +486,31 @@ fn map_snoc(r: &mut Rule<'_>, op: u32) {
         _ => r.need_fact(np_erase(x, y)),
     }
     r.give_fact(fact(xs, ys));
+}
+
+/// `closeTelescope` or `closeLams` at `ds.drop j = []` (`len(ds) <= j`): `body`.
+fn close_nil(r: &mut Rule<'_>, bus: fn(E, E, E, E, E) -> Fact<5>) {
+    let [ds, j, i, body] = ["ds", "j", "i", "body"].map(|key| r.n(key));
+    let [_, _, _, len, _, _] = r.ea(ds.clone());
+    r.le(len, j.clone());
+    r.give_fact(bus(ds, j, i, body.clone(), body));
+}
+
+/// `closeTelescope` (`kind = PI`) or `closeLams` (`kind = LAM`) at `ds.drop j = dom :: bs`
+/// (`Get(ds, j) = dom`): the binder `kind` over `dom` and the rest closed at `j + 1`, abstracted
+/// at `i + j`, cursor 0.
+fn close_cons(r: &mut Rule<'_>, kind: u32, bus: fn(E, E, E, E, E) -> Fact<5>) {
+    let [ds, j, i, body, dom, inner, abs, out] =
+        ["ds", "j", "i", "body", "dom", "inner", "abs", "out"].map(|key| r.n(key));
+    r.need(Bus::Get, [ds.clone(), j.clone(), dom.clone()]);
+    r.need_fact(bus(
+        ds.clone(),
+        j.clone() + c(1),
+        i.clone(),
+        body.clone(),
+        inner.clone(),
+    ));
+    r.need_fact(np_abs1(inner, i.clone() + j.clone(), c(0), abs.clone()));
+    r.ex(out.clone(), kind, &[dom, abs]);
+    r.give_fact(bus(ds, j, i, body, out));
 }

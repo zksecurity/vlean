@@ -985,6 +985,34 @@
       "ranked": false,
       "conclusion": "NpMap(11,n1,n2,n3,ea,la,xs)=ys",
       "premises": []
+    },
+    {
+      "rule": "np-shift-closet-nil",
+      "fields": {
+        "ds": "expression_array",
+        "j": "natural",
+        "i": "natural",
+        "body": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpCloseT(ds,j,i,body)=body",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-closet-cons",
+      "fields": {
+        "ds": "expression_array",
+        "j": "natural",
+        "i": "natural",
+        "body": "expression",
+        "dom": "expression",
+        "inner": "expression",
+        "abs": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpCloseT(ds,j,i,body)=out",
+      "premises": []
     }
   ]
 }
