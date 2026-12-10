@@ -67,8 +67,6 @@ pub(crate) enum NpFact {
     NpLvLowA(Id, u64),
     /// `NpNeq(x:E, y:E)`: `(x == y) = false` (structural, annotations included) — decision 1
     NpNeq(Id, Id),
-    /// `NpNeqA(xs:EA, ys:EA)`: the lists differ — decision 1
-    NpNeqA(Id, Id),
     /// `NpTake(xs:EA, m:N, p:EA)`: `p = xs.take m` (total) — `List.take`
     NpTake(Id, u64, Id),
     /// `NpDropL(xs:EA, m:N, ys:EA)`: `ys = xs.drop m` (total) — `List.drop`
@@ -87,6 +85,8 @@ pub(crate) enum NpFact {
     NpPiDomsWith(Id, Id, Id, Id),
     /// `NpBvarSeq(xs:EA, top:N)`: `xs = [bvar(top-1), …, bvar(top-|xs|)]` — leadingParams, structPsAt, iotaParams
     NpBvarSeq(Id, u64),
+    /// `NpFvarSeq(xs:EA, base:N)`: `xs = [fvar(base, sort zero), …, fvar(base+|xs|-1, sort zero)]`, each entry checked by record
+    NpFvarSeq(Id, u64),
     /// `NpLSubst(l:L, us:LA, out:L)`: positional `Level.subst` — K30 `Level.lean:33`
     NpLSubst(Id, Id, Id),
     /// `NpLSubstA(vs:LA, us:LA, out:LA)`: positional `Level.subst` — K30 `Level.lean:33`
@@ -136,10 +136,10 @@ pub(crate) enum NpFact {
     ),
     /// `NpHdrA(block:EA, first:N, params:EA, holes:EA, t_holes:EA, phs:EA, chs:EA, id_lv:LA, sh_lv:LA, rec_lv:LA, elim:L, names:EA, recs:EA, member_apps:EA)`: arrays
     NpHdrA(Id, u64, Id, Id, Id, Id, Id, Id, Id, Id, Id, Id, Id, Id),
-    /// `NpGenHdr(block:EA, first:N, pre:EA, pvars:EA)`: `w.gen.pre`; `pvars` = params ++ `[fvar(nP+s, sort zero)]` for `s < nSlots`
+    /// `NpGenHdr(block:EA, first:N, pre:EA, pvars:EA)`: `w.gen.pre`; `pvars` = params ++ `[fvar(nP+s, sort zero)]` for `s < nSlots` (provided only by `np-header-hdr`)
     NpGenHdr(Id, u64, Id, Id),
-    /// `NpChain(block:EA, first:N, tab:N, parent:N, i:N, a1:N, a2:N)`: provide-once chain token with running sums
-    NpChain(Id, u64, u64, u64, u64, u64, u64),
+    /// `NpChain(block:EA, first:N, tab:N, p1:N, p2:N, i:N, a1:N, a2:N)`: provide-once chain token with running sums
+    NpChain(Id, u64, u64, u64, u64, u64, u64, u64),
     /// `NpMem(block:EA, first:N, t:N, slot:C, n_idx:N, n_ctors:N, ty:E, type_r:E)`: member `t`
     NpMem(Id, u64, u64, Id, u64, u64, Id, Id),
     /// `NpCtorE(block:EA, first:N, t:N, j:N, slot:C, n_f:N, ty:E, type_r:E)`: constructor
@@ -182,8 +182,6 @@ pub(crate) enum NpFact {
     NpFCtor(Id, u64, Id, u64, Id, u64, u64),
     /// `NpStage(block:EA, first:N, s:N, c:C, fam:N)`: family (`constType` ∧ `isInd`) or stuck head at stage `s`
     NpStage(Id, u64, u64, Id, u64),
-    /// `NpKindOf(block:EA, first:N, c:C, code:N)`: prior slot `c`'s kind column
-    NpKindOf(Id, u64, Id, u64),
     /// `NpAnnRole(block:EA, first:N, c:C, arity:N)`: `annotations c = some arity`: `rank(c) < first` and `Address(c)` is the pinned `outParam`/`semiOutParam` (1) or `optParam`/`autoParam` (2) address
     NpAnnRole(Id, u64, Id, u64),
     /// `NpLit(block:EA, first:N, str_:N, slot:C)`: literal support (`NatSlots`/`StringSlots`)
@@ -192,8 +190,8 @@ pub(crate) enum NpFact {
     BlockType(Words, u64, u64, u64, u64, Id),
     /// `BlockSpecPrefix(u:N, params:N, count:N, index:N, state:D)`: the `block-spec-prefix` chain: the block address prefix over the first `index` member specs (restored from 1c75dc83)
     BlockSpecPrefix(u64, u64, u64, u64, Words),
-    /// `NpAll(root:D, count:N, j:N, all:EA)`: `all` = the first `j` member consts of that block
-    NpAll(Words, u64, u64, Id),
+    /// `NpAll(root:D, count:N, first:N, j:N, all:EA)`: `all` = the first `j` member consts of that block
+    NpAll(Words, u64, u64, u64, Id),
     /// `NpCtorList(c:C, j:N, cs:EA)`: `cs` = the first `j` constructors of `c` (`CtorOf`)
     NpCtorList(Id, u64, Id),
     /// `NpInfer(block:EA, first:N, b:N, h:N, d:N, e:E, ty:E)`: `InferAt … d e T`
@@ -328,6 +326,8 @@ pub(crate) enum NpFact {
     NpSeedFuel(Id, u64, Id, u64, u64),
     /// `NpSeedOk(block:EA, first:N, c:N)`: `SeedCertAt` for class `c`
     NpSeedOk(Id, u64, u64),
+    /// `NpRootWalkAll(block:EA, first:N, t:N)`: `NpRootWalk` for members `< t`
+    NpRootWalkAll(Id, u64, u64),
     /// `NpRow(block:EA, first:N, ctor:C, lvls:LA, ds:EA, ty:E)`: `RelaxedRows e`
     NpRow(Id, u64, Id, Id, Id, Id),
     /// `NpRowCls(block:EA, first:N, ctor:C, lvls:LA, ds:EA, ty:E, c:N)`: (a) ∧ (b) for classes `< c`
@@ -414,6 +414,8 @@ pub(crate) enum NpFact {
     NpClassesStep(Id, u64, u64),
     /// `NpClasses(block:EA, first:N)`: C21–C23 below `c` / C20–C24
     NpClasses(Id, u64),
+    /// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', nCls, 1)` for every member `t' < t`
+    NpMemScanAll(Id, u64, u64),
     /// `NpMinorScan(block:EA, first:N, c:N, ctor:C, s:N, hits:N, at:N)`: slots `< s` matching `(c, C)`
     NpMinorScan(Id, u64, u64, Id, u64, u64, u64),
     /// `NpMinorSlot(block:EA, first:N, c:N, ctor:C, s:N)`: `classMinorSlot = ok (s, ihs_s)`
@@ -454,6 +456,10 @@ pub(crate) enum NpFact {
     NpGenStep(Id, u64, u64),
     /// `NpGen(block:EA, first:N)`: C28, C31–C34
     NpGen(Id, u64),
+    /// `NpPreAll(block:EA, first:N, i:N)`: `NpPreOk` for every entry `< i`
+    NpPreAll(Id, u64, u64),
+    /// `NpCtorGenAll(block:EA, first:N, c:N, j:N)`: `NpCtorGen(K, c, j')` for `j' < j`
+    NpCtorGenAll(Id, u64, u64, u64),
     /// `NpRecOk(block:EA, first:N, r:N)`: C37, C38, C40–C42, C44
     NpRecOk(Id, u64, u64),
     /// `NpRuleOk(block:EA, first:N, r:N, j:N)`: C39, C43, C45
@@ -472,8 +478,8 @@ pub(crate) enum NpFact {
     NpRuleAgree(Id, u64, u64, u64),
     /// `NpResAll(block:EA, first:N, r:N, j:N, rbs:EA, i:N)`: `ResolvesAt` for `rbs.drop i`
     NpResAll(Id, u64, u64, u64, Id, u64),
-    /// `NpRecsStep(block:EA, first:N, r:N)`: all recursors and rules
-    NpRecsStep(Id, u64, u64),
+    /// `NpRecsStep(block:EA, first:N, r:N, j:N)`: all recursors and rules
+    NpRecsStep(Id, u64, u64, u64),
     /// `NpRecsDone(block:EA, first:N)`: all recursors and rules
     NpRecsDone(Id, u64),
     /// `NpFire(block:EA, first:N, r:N, nested:N, lvls:LA, pins:EA)`: `recFire` (K85)
@@ -508,6 +514,8 @@ pub(crate) enum NpFact {
     NpRes(Id, u64, u64, Id),
     /// `NpTablesDone(block:EA, first:N)`: C46 ∧ C47
     NpTablesDone(Id, u64),
+    /// `NpProjAll(block:EA, first:N, tb:N)`: `NpProj` for tables `< tb`
+    NpProjAll(Id, u64, u64),
     /// `NpAnchor(block:EA, first:N, q:N)`: `provide_once` by `np-seal-adm` (decision 3)
     NpAnchor(Id, u64, u64),
     /// `NpMemOk(block:EA, first:N, t:N)`: C8, C11, C14, C15, C17, C18
@@ -532,6 +540,14 @@ pub(crate) enum NpFact {
     NpOuter(Id, u64, u64, u64, u64, Words),
     /// `NpInner(block:EA, first:N, i:N, j:N, offset:N, chain:D)`: publication inner chain
     NpInner(Id, u64, u64, u64, u64, Words),
+    /// `NpMemOkAll(block:EA, first:N, t:N)`: `NpMemOk` for members `< t`
+    NpMemOkAll(Id, u64, u64),
+    /// `NpCtorOkAll(block:EA, first:N, t:N, j:N)`: `NpCtorOk` for all constructors before `(t, j)`
+    NpCtorOkAll(Id, u64, u64, u64),
+    /// `NpSeedAll(block:EA, first:N, c:N)`: `NpSeedOk` for every outside class `< c`
+    NpSeedAll(Id, u64, u64),
+    /// `NpAuxAll(block:EA, first:N, a:N)`: `NpAux` and its closed `NpAuxRule` chain for aux `< a`
+    NpAuxAll(Id, u64, u64),
 }
 
 impl NpFact {
@@ -577,7 +593,6 @@ impl NpFact {
             "NpLvLow" if v.len() == 2 => Self::NpLvLow(v[0], v[1]),
             "NpLvLowA" if v.len() == 2 => Self::NpLvLowA(v[0], v[1]),
             "NpNeq" if v.len() == 2 => Self::NpNeq(v[0], v[1]),
-            "NpNeqA" if v.len() == 2 => Self::NpNeqA(v[0], v[1]),
             "NpTake" if v.len() == 3 => Self::NpTake(v[0], v[1], v[2]),
             "NpDropL" if v.len() == 3 => Self::NpDropL(v[0], v[1], v[2]),
             "NpStrip" if v.len() == 4 => Self::NpStrip(v[0], v[1], v[2], v[3]),
@@ -587,6 +602,7 @@ impl NpFact {
             "NpInstPis" if v.len() == 3 => Self::NpInstPis(v[0], v[1], v[2]),
             "NpPiDomsWith" if v.len() == 4 => Self::NpPiDomsWith(v[0], v[1], v[2], v[3]),
             "NpBvarSeq" if v.len() == 2 => Self::NpBvarSeq(v[0], v[1]),
+            "NpFvarSeq" if v.len() == 2 => Self::NpFvarSeq(v[0], v[1]),
             "NpLSubst" if v.len() == 3 => Self::NpLSubst(v[0], v[1], v[2]),
             "NpLSubstA" if v.len() == 3 => Self::NpLSubstA(v[0], v[1], v[2]),
             "NpLSubst1" if v.len() == 4 => Self::NpLSubst1(v[0], v[1], v[2], v[3]),
@@ -609,7 +625,9 @@ impl NpFact {
                 v[13],
             ),
             "NpGenHdr" if v.len() == 4 => Self::NpGenHdr(v[0], v[1], v[2], v[3]),
-            "NpChain" if v.len() == 7 => Self::NpChain(v[0], v[1], v[2], v[3], v[4], v[5], v[6]),
+            "NpChain" if v.len() == 8 => {
+                Self::NpChain(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7])
+            }
             "NpMem" if v.len() == 8 => Self::NpMem(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]),
             "NpCtorE" if v.len() == 8 => {
                 Self::NpCtorE(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7])
@@ -651,14 +669,13 @@ impl NpFact {
             "NpViewNot" if v.len() == 4 => Self::NpViewNot(v[0], v[1], v[2], v[3]),
             "NpFCtor" if v.len() == 7 => Self::NpFCtor(v[0], v[1], v[2], v[3], v[4], v[5], v[6]),
             "NpStage" if v.len() == 5 => Self::NpStage(v[0], v[1], v[2], v[3], v[4]),
-            "NpKindOf" if v.len() == 4 => Self::NpKindOf(v[0], v[1], v[2], v[3]),
             "NpAnnRole" if v.len() == 4 => Self::NpAnnRole(v[0], v[1], v[2], v[3]),
             "NpLit" if v.len() == 4 => Self::NpLit(v[0], v[1], v[2], v[3]),
             "BlockType" if v.len() == 13 => Self::BlockType(w(0)?, v[8], v[9], v[10], v[11], v[12]),
             "BlockSpecPrefix" if v.len() == 12 => {
                 Self::BlockSpecPrefix(v[0], v[1], v[2], v[3], w(4)?)
             }
-            "NpAll" if v.len() == 11 => Self::NpAll(w(0)?, v[8], v[9], v[10]),
+            "NpAll" if v.len() == 12 => Self::NpAll(w(0)?, v[8], v[9], v[10], v[11]),
             "NpCtorList" if v.len() == 3 => Self::NpCtorList(v[0], v[1], v[2]),
             "NpInfer" if v.len() == 7 => Self::NpInfer(v[0], v[1], v[2], v[3], v[4], v[5], v[6]),
             "NpSpine" if v.len() == 8 => {
@@ -744,6 +761,7 @@ impl NpFact {
             "NpRootOk" if v.len() == 2 => Self::NpRootOk(v[0], v[1]),
             "NpSeedFuel" if v.len() == 5 => Self::NpSeedFuel(v[0], v[1], v[2], v[3], v[4]),
             "NpSeedOk" if v.len() == 3 => Self::NpSeedOk(v[0], v[1], v[2]),
+            "NpRootWalkAll" if v.len() == 3 => Self::NpRootWalkAll(v[0], v[1], v[2]),
             "NpRow" if v.len() == 6 => Self::NpRow(v[0], v[1], v[2], v[3], v[4], v[5]),
             "NpRowCls" if v.len() == 7 => Self::NpRowCls(v[0], v[1], v[2], v[3], v[4], v[5], v[6]),
             "NpRowClsCtor" if v.len() == 7 => {
@@ -805,6 +823,7 @@ impl NpFact {
             "NpMemScan" if v.len() == 5 => Self::NpMemScan(v[0], v[1], v[2], v[3], v[4]),
             "NpClassesStep" if v.len() == 3 => Self::NpClassesStep(v[0], v[1], v[2]),
             "NpClasses" if v.len() == 2 => Self::NpClasses(v[0], v[1]),
+            "NpMemScanAll" if v.len() == 3 => Self::NpMemScanAll(v[0], v[1], v[2]),
             "NpMinorScan" if v.len() == 7 => {
                 Self::NpMinorScan(v[0], v[1], v[2], v[3], v[4], v[5], v[6])
             }
@@ -835,6 +854,8 @@ impl NpFact {
             }
             "NpGenStep" if v.len() == 3 => Self::NpGenStep(v[0], v[1], v[2]),
             "NpGen" if v.len() == 2 => Self::NpGen(v[0], v[1]),
+            "NpPreAll" if v.len() == 3 => Self::NpPreAll(v[0], v[1], v[2]),
+            "NpCtorGenAll" if v.len() == 4 => Self::NpCtorGenAll(v[0], v[1], v[2], v[3]),
             "NpRecOk" if v.len() == 3 => Self::NpRecOk(v[0], v[1], v[2]),
             "NpRuleOk" if v.len() == 4 => Self::NpRuleOk(v[0], v[1], v[2], v[3]),
             "NpShape" if v.len() == 4 => Self::NpShape(v[0], v[1], v[2], v[3]),
@@ -844,7 +865,7 @@ impl NpFact {
             "NpRecTyDom" if v.len() == 4 => Self::NpRecTyDom(v[0], v[1], v[2], v[3]),
             "NpRuleAgree" if v.len() == 4 => Self::NpRuleAgree(v[0], v[1], v[2], v[3]),
             "NpResAll" if v.len() == 6 => Self::NpResAll(v[0], v[1], v[2], v[3], v[4], v[5]),
-            "NpRecsStep" if v.len() == 3 => Self::NpRecsStep(v[0], v[1], v[2]),
+            "NpRecsStep" if v.len() == 4 => Self::NpRecsStep(v[0], v[1], v[2], v[3]),
             "NpRecsDone" if v.len() == 2 => Self::NpRecsDone(v[0], v[1]),
             "NpFire" if v.len() == 6 => Self::NpFire(v[0], v[1], v[2], v[3], v[4], v[5]),
             "NpIotaFrame" if v.len() == 7 => {
@@ -870,6 +891,7 @@ impl NpFact {
             "NpProjBody" if v.len() == 4 => Self::NpProjBody(v[0], v[1], v[2], v[3]),
             "NpRes" if v.len() == 4 => Self::NpRes(v[0], v[1], v[2], v[3]),
             "NpTablesDone" if v.len() == 2 => Self::NpTablesDone(v[0], v[1]),
+            "NpProjAll" if v.len() == 3 => Self::NpProjAll(v[0], v[1], v[2]),
             "NpAnchor" if v.len() == 3 => Self::NpAnchor(v[0], v[1], v[2]),
             "NpMemOk" if v.len() == 3 => Self::NpMemOk(v[0], v[1], v[2]),
             "NpMemIdx" if v.len() == 4 => Self::NpMemIdx(v[0], v[1], v[2], v[3]),
@@ -882,6 +904,10 @@ impl NpFact {
             "NpBlockRoot" if v.len() == 11 => Self::NpBlockRoot(v[0], v[1], w(2)?, v[10]),
             "NpOuter" if v.len() == 13 => Self::NpOuter(v[0], v[1], v[2], v[3], v[4], w(5)?),
             "NpInner" if v.len() == 13 => Self::NpInner(v[0], v[1], v[2], v[3], v[4], w(5)?),
+            "NpMemOkAll" if v.len() == 3 => Self::NpMemOkAll(v[0], v[1], v[2]),
+            "NpCtorOkAll" if v.len() == 4 => Self::NpCtorOkAll(v[0], v[1], v[2], v[3]),
+            "NpSeedAll" if v.len() == 3 => Self::NpSeedAll(v[0], v[1], v[2]),
+            "NpAuxAll" if v.len() == 3 => Self::NpAuxAll(v[0], v[1], v[2]),
             _ => return None,
         })
     }
