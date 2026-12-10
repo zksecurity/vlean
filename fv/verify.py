@@ -109,10 +109,8 @@ for directory in (Path("Spec"), Path("Proof")):
 # certificate; the private compile/check/restore transcription is proof-side
 # audit material, outside the trusted admission model.
 nested_sources = {
-    *(f"crates/vlean-circuit/src/rule/nested/{name}.rs" for name in
-      ("scan", "expand", "group", "map", "restore", "recursor", "publish")),
     *(f"crates/vlean-circuit/src/rule/{name}.rs" for name in
-      ("constructor", "family", "guard", "inductive", "natural", "nested", "order", "power",
+      ("constructor", "family", "guard", "inductive", "natural", "order", "power",
        "product", "projection", "quotient", "shift", "simplify", "string", "structure")),
     *(f"crates/vlean-circuit/src/{name}.rs" for name in ("interface", "names", "rule", "store")),
 }

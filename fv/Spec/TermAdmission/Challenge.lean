@@ -39,9 +39,10 @@ three theorems below would say nothing. The gaps to the circuit as it stands
 on main:
 
 * The nested arm of `Admits` states the planned replacement of the circuit's
-  nested rule, a public certificate. Rust still runs the private
-  compile/check/restore pipeline, so for nested blocks the theorem says nothing
-  about the current circuit until the replacement is implemented.
+  nested rule, a public certificate. The Rust on this branch admits no nested
+  block: the private compile/check/restore pipeline is removed and the
+  replacement is not implemented yet, so the circuit admits no block that the
+  nested arm would have to cover.
 * The premises marked `-- added:` in Spec are not enforced by the Rust on main
   (table below). Draft PR #66 implements them and is not merged.
 * The Lean rules mirror the Rust by inspection at the pinned revision, without
@@ -103,10 +104,10 @@ The term rules mirror rule.rs, rule/{family,inductive,quotient}.rs and
 store.rs::slot_air in crates/vlean-circuit by inspection at
 e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. The direct and empty paths are the
 cases in rule/inductive.rs; its field axiom-set checks are outside the
-term-level abstraction. fv/nested-rule-sources.json pins the Rust nested and
-shared rule sources; a change to them fails fv/verify.py until the proof-side
-audit of the private pipeline is re-inspected. The pins are not a mirror link
-for the nested arm.
+term-level abstraction. fv/nested-rule-sources.json pins the shared Rust rule
+sources (the nested ones are removed); a change to them fails fv/verify.py
+until the proof-side audit of the private pipeline is re-inspected. The pins
+are not a mirror link for the nested arm.
 
 Trusted files outside fv/: crates/vlean-hash/src/reserved_pins.rs supplies the
 protected spellings. fv/verify.py compares the explicit point records and

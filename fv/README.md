@@ -1,11 +1,11 @@
 # Formal verification
 
 The nested arm of the admission rules states the planned replacement of the
-circuit's nested rule, a public certificate. Rust at the pinned revision still
-implements the kernel-style private pipeline, so for nested blocks the theorem
-below says nothing about the circuit until the replacement is implemented. Pins
-on the Rust nested sources only trigger re-inspection; they are not a mirror
-link for the replacement. The owner requires this soundness proof before that
+circuit's nested rule, a public certificate. The Rust on this branch admits no
+nested block: the kernel-style private pipeline is removed and the replacement
+is not implemented yet, so the circuit admits no block that the nested arm would
+have to cover. Pins on the Rust rule sources only trigger re-inspection; they
+are not a mirror link for the replacement. The owner requires this soundness proof before that
 Rust change. The nested premises are in part equations on pure functions of
 con-leche (its class reader, recursor type and rule generators,
 large-elimination and K checks, firing data and positivity-walk helpers), so
