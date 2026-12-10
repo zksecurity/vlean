@@ -38,9 +38,10 @@ tests/trust-surface.sh and native/nat_hash.c). If `accepted` were false, the
 three theorems below would say nothing. The gaps to the circuit as it stands:
 
 * The nested arm of `Admits` states the planned replacement of the circuit's
-  nested rule, a public certificate. Rust still runs the private
-  compile/check/restore pipeline, so for nested blocks the theorem says nothing
-  about the current circuit until the replacement is implemented.
+  nested rule, a public certificate. The Rust on this branch admits no nested
+  block: the private compile/check/restore pipeline is removed and the
+  replacement is not implemented yet, so the circuit admits no block that the
+  nested arm would have to cover.
 * `Admitted` starts from the empty context and has no import step. The
   circuit installs an imported declaration at rank 0 without re-running any
   admission premise (crates/vlean-circuit/src/boundary.rs, import_opening: its
@@ -124,10 +125,10 @@ group (reduction and level rules, typing, declaration admission) re-inspected
 the non-nested rules at that revision; that is still inspection, not a
 differential test. The direct and empty paths are the
 cases in rule/inductive.rs; its field axiom-set checks are outside the
-term-level abstraction. fv/nested-rule-sources.json pins the Rust nested and
-shared rule sources; a change to them fails fv/verify.py until the proof-side
-audit of the private pipeline is re-inspected. The pins are not a mirror link
-for the nested arm.
+term-level abstraction. fv/nested-rule-sources.json pins the shared Rust rule
+sources (the nested ones are removed); a change to them fails fv/verify.py
+until the proof-side audit of the private pipeline is re-inspected. The pins
+are not a mirror link for the nested arm.
 
 Trusted files outside fv/: crates/vlean-hash/src/reserved_pins.rs supplies the
 protected spellings. fv/verify.py compares the explicit point records and

@@ -150,14 +150,6 @@ const VARIANTS: &[Variant] = &[
         &[("J", "B.{@} → Type", &[])],
         "J",
     ),
-    (
-        "nested field",
-        "adm-nested-block",
-        0,
-        1,
-        &[("T", "Type u", &[("T.mk", "B.{@} → List.{u} T.{u} → T.{u}")])],
-        "T.mk",
-    ),
 ];
 
 fn variant_export(variant: &Variant, level: &str, skip: &[Check]) -> String {
@@ -207,21 +199,52 @@ fn b_universe(cert: &Certificate, e: u64) -> (u64, String) {
         panic!("expected one universe");
     };
     assert_eq!(cert.stores.level_arrays.rows[prefix as usize].node.len, 0);
-    (
-        slot,
-        super::nested_shadow_capture::render_level(cert, entry),
-    )
+    (slot, render_level(cert, entry))
 }
 
-/// The head of an application spine: a constant's name and whether its slot is private (the
-/// auxiliary block of a nested translation), or `None` for a local (a motive).
+fn slot_name(cert: &Certificate, slot: u64) -> String {
+    cert.slots.rows[slot as usize]
+        .node
+        .name_components
+        .iter()
+        .map(|part| match part {
+            vlean_cert::NameComponent::Str(s) | vlean_cert::NameComponent::Num(s) => s.clone(),
+        })
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
+fn render_level(cert: &Certificate, l: u64) -> String {
+    match cert.stores.levels.rows[l as usize].node.node {
+        LevelNode::Zero => "0".into(),
+        LevelNode::Succ { level } => format!("({} + 1)", render_level(cert, level)),
+        LevelNode::Max { left, right } => {
+            format!(
+                "(max {} {})",
+                render_level(cert, left),
+                render_level(cert, right)
+            )
+        }
+        LevelNode::Imax { left, right } => {
+            format!(
+                "(imax {} {})",
+                render_level(cert, left),
+                render_level(cert, right)
+            )
+        }
+        LevelNode::Param { index } => format!("u{index}"),
+    }
+}
+
+/// The head of an application spine: a constant's name and whether its slot is private, or
+/// `None` for a local (a motive).
 fn head_name(cert: &Certificate, mut e: u64) -> Option<(String, bool)> {
     loop {
         match cert.stores.expressions.rows[e as usize].node.node {
             ExprNode::App { function, .. } => e = function,
             ExprNode::Const { slot, .. } => {
                 return Some((
-                    super::nested_shadow_capture::slot_name(cert, slot),
+                    slot_name(cert, slot),
                     cert.slots.rows[slot as usize].node.role.is_private(),
                 ))
             }
@@ -265,7 +288,7 @@ fn generated_recursor_type_rejects_inequivalent_instantiated_universes() {
             "{name}: rank 1 must not be a derived equality"
         );
         let mut forged = std::collections::BTreeSet::new();
-        let (mut reported, mut auxiliary) = (false, false);
+        let mut reported = false;
         for row in &cert.rules {
             let schema = vlean_cert::schema::catalog().rule(&row.rule).unwrap();
             let cited: Vec<_> = (0..schema.premises.len())
@@ -318,11 +341,6 @@ fn generated_recursor_type_rejects_inequivalent_instantiated_universes() {
             );
             let argument = &cert.stores.expressions.rows[number(application, "a") as usize];
             match head_name(&cert, number(application, "f")) {
-                // The private copy of the constructor, in the auxiliary block's recursor.
-                Some((_, true)) => {
-                    assert_eq!(admission, "adm-nested-block", "{name}");
-                    auxiliary = true;
-                }
                 Some((found, false)) if found == head => {
                     assert!(
                         matches!(argument.node.node, ExprNode::Fvar { .. }),
@@ -330,18 +348,12 @@ fn generated_recursor_type_rejects_inequivalent_instantiated_universes() {
                     );
                     reported = true;
                 }
-                // A restored recursor applied to a minor local in a restored rule.
-                Some((found, false)) => {
-                    assert_eq!(admission, "adm-nested-block", "{name}: {found}");
-                    assert!(found.starts_with("T.rec"), "{name}: {found}");
-                }
                 // A motive applied to a constructor's index.
                 None => assert_eq!(admission, "adm-family", "{name}"),
+                other => panic!("{name}: unexpected head {other:?}"),
             }
         }
         assert!(reported, "{name}: no forged comparison at {head}");
-        // A nested block fails both the auxiliary block's check and the restored check.
-        assert_eq!(auxiliary, admission == "adm-nested-block", "{name}");
         let traces = vlean_prove::kernel::witness::build(&m.circuit, &cert, &m.vk)
             .unwrap()
             .0;
@@ -388,8 +400,7 @@ fn recursor_type_checks(cert: &Certificate) -> Vec<(u64, u64)> {
 /// An honest certificate without the new evidence: every generated recursor type check, every
 /// `recursor-rule`, or every `recursor-direct-rule`. Each omission leaves exactly the bus of
 /// the omitted fact unbalanced and the reference checker reports it. The cases cover the
-/// constructor-free, direct, family (mutual) and nested admissions; the nested block also
-/// carries the checks of its private family.
+/// constructor-free, direct and family (mutual) admissions.
 #[test]
 fn inductive_publication_requires_recursor_typing_and_computation_checks() {
     let m = Mutations::new();
@@ -407,11 +418,6 @@ fn inductive_publication_requires_recursor_typing_and_computation_checks() {
                 ("J", "Type", vec![("J.z", "J"), ("J.s", "I → J")]),
             ],
             0,
-        ),
-        (
-            "nested",
-            vec![("Tree", "Type", vec![("Tree.node", "List.{0} Tree → Tree")])],
-            1,
         ),
     ];
     for (name, types, nested) in blocks {
@@ -431,13 +437,11 @@ fn inductive_publication_requires_recursor_typing_and_computation_checks() {
         let admission = match name {
             "constructor-free" => "adm-empty",
             "direct" => "adm-direct",
-            "mutual" => "adm-family-block",
-            _ => "adm-nested-block",
+            _ => "adm-family-block",
         };
         assert!(cert.rules.iter().any(|row| row.rule == admission), "{name}");
         let checks = recursor_type_checks(&cert);
-        let expected = if nested == 1 { 2 } else { block.types.len() };
-        assert_eq!(checks.len(), expected, "{name}");
+        assert_eq!(checks.len(), block.types.len(), "{name}");
         let mut omissions: Vec<(&str, Certificate, Bus, &str)> = Vec::new();
         let mut without_types = cert.clone();
         let count = without_types.rules.len();
@@ -1419,11 +1423,6 @@ fn recursor_evidence_field_mutations_preserve_only_unused_staging_facts() {
             ],
             0,
         ),
-        (
-            "nested",
-            vec![("Tree", "Type", vec![("Tree.node", "List.{0} Tree → Tree")])],
-            1,
-        ),
     ];
     let (mut rejected, mut unbuildable) = (0usize, 0usize);
     let mut survivors = Vec::new();
@@ -1470,7 +1469,7 @@ fn recursor_evidence_field_mutations_preserve_only_unused_staging_facts() {
                         Some(key) => number(cell, key),
                         None => cell.rank.unwrap(),
                     };
-                    if !up && (old == 0 || name == "nested") {
+                    if !up && old == 0 {
                         continue;
                     }
                     let new = if up { old + 1 } else { old - 1 };
@@ -1604,11 +1603,10 @@ fn partial_recursor_fact(cert: &Certificate, admission: &RuleInstance) -> Certif
 }
 
 /// The merged Nat guard rules read recursor data of public members only. A partial
-/// application of a public recursor is `Normal`; the same row about the recursor of a private
-/// auxiliary family of a nested block is refused by the `SlotPrivate` lookup alone and by
-/// the reference checker.
+/// application of a public recursor is `Normal`. (The private recursors this guard refuses came
+/// from the private families of nested blocks, which can no longer be admitted.)
 #[test]
-fn partial_recursor_guard_rejects_private_recursors() {
+fn partial_recursor_guard_accepts_public_recursors() {
     let m = Mutations::new();
     let (cert, _, _) = honest_block(vec![
         ("I", "Type", vec![("I.mk", "J → I")]),
@@ -1624,36 +1622,4 @@ fn partial_recursor_guard_rejects_private_recursors() {
         .role
         .is_private());
     verdict(&m, &partial_recursor_fact(&cert, admission)).unwrap();
-
-    let mut export = export::Export::new(INDUCTIVES);
-    let block = Block {
-        universes: &[],
-        params: 0,
-        types: vec![("Tree", "Type", vec![("Tree.node", "List.{0} Tree → Tree")])],
-        nested: 1,
-    };
-    export.block(&block, &[], |_, _| ()).unwrap();
-    let text = export.text();
-    let names = export::last_block_members(&text);
-    let cert = export::certify_default(&text, &names).unwrap();
-    let admission = cert
-        .rules
-        .iter()
-        .find(|row| row.rule == "adm-family")
-        .unwrap();
-    assert!(cert.slots.rows[number(admission, "r") as usize]
-        .node
-        .role
-        .is_private());
-    let forged = partial_recursor_fact(&cert, admission);
-    let traces = vlean_prove::kernel::witness::build(&m.circuit, &forged, &m.vk)
-        .unwrap()
-        .0;
-    assert!(m.failing_airs(&traces).is_empty());
-    assert_eq!(
-        m.unbalanced_buses(&traces),
-        [Bus::SlotPrivate as u16].into()
-    );
-    let error = vlean_refcheck::check(&forged).unwrap_err().to_string();
-    assert!(error.contains("expected a public recursor head"), "{error}");
 }

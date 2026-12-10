@@ -100,12 +100,8 @@ impl KernelCircuit {
             array_air(true),
             slot_air(),
             public_slot_names(),
-            names::component(false, false),
-            names::component(true, false),
-            names::component(false, true),
-            names::component(true, true),
-            names::selected_prefix(false),
-            names::selected_prefix(true),
+            names::component(false),
+            names::component(true),
             rule::abstraction_scope_air(),
             axiom::set_air(),
             axiom::prefix_air(),
@@ -140,7 +136,6 @@ impl KernelCircuit {
         );
         specs.extend(rule::admission_airs());
         specs.push(rule::admission_spans());
-        specs.push(hash_air::block_spec_prefix());
         Self {
             tables: groups::tables(specs, groups),
             poseidon: Poseidon2SubChip::new(Poseidon2Config::default().constants),

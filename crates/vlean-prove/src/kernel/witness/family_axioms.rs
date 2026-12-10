@@ -5,15 +5,6 @@ pub(super) struct FamilyAxioms {
     pub members: Vec<Vec<Id>>,
 }
 
-/// The accumulated block axiom sets of a nested specification fold (`docs/rules.md` 9.3).
-#[derive(Default)]
-pub(super) struct NestedAxioms {
-    /// `(i, j)`: type `i` and its first `j` constructors.
-    pub ctors: FxHashMap<(u64, u64), Id>,
-    /// `group[i]`: the types before `i` and all their constructors.
-    pub group: Vec<Id>,
-}
-
 pub(super) fn array_slots(cert: &Certificate, mut array: Id) -> Result<Vec<Id>> {
     let mut slots = Vec::new();
     while let ArrayNode::Snoc { prefix, entry } =
@@ -114,55 +105,6 @@ impl Witness {
                 .insert((block, rank), FamilyAxioms { group, members });
         }
 
-        // Per nested block: its public constructor array and each type's constructor segment.
-        type Segments = (Id, BTreeMap<u64, (u64, u64)>);
-        let mut segments: FxHashMap<Id, Segments> = FxHashMap::default();
-        for row in cert.rules.iter().filter(|r| r.rule == "nested-spec-member") {
-            segments
-                .entry(read_id(row, "block"))
-                .or_insert_with(|| (read_id(row, "public_ctors"), BTreeMap::new()))
-                .1
-                .insert(
-                    read_id(row, "i"),
-                    (read_id(row, "offset"), read_id(row, "nctors")),
-                );
-        }
-        for (block, (public_ctors, segments)) in segments {
-            let types = array_slots(cert, block)?;
-            let ctors = array_slots(cert, public_ctors)?;
-            let own = |this: &Self, slot: Id| {
-                let ty = cert.slots.rows[slot as usize].node.ty;
-                this.block_axioms
-                    .get(&(block, ty))
-                    .copied()
-                    .ok_or_else(|| eyre!("missing block-relative axioms of a nested member"))
-            };
-            let mut nested = NestedAxioms {
-                ctors: FxHashMap::default(),
-                group: vec![0],
-            };
-            for (expected, (&i, &(offset, nctors))) in segments.iter().enumerate() {
-                ensure!(i == expected as u64, "noncontiguous nested specification");
-                let ty = *types
-                    .get(i as usize)
-                    .ok_or_else(|| eyre!("nested specification member out of range"))?;
-                let mut acc = own(self, ty)?;
-                nested.ctors.insert((i, 0), acc);
-                for j in 0..nctors {
-                    let ctor = *ctors
-                        .get((offset + j) as usize)
-                        .ok_or_else(|| eyre!("nested specification constructor out of range"))?;
-                    let next = own(self, ctor)?;
-                    acc = self.intern_union(&[acc, next], &mut by_digest)?;
-                    nested.ctors.insert((i, j + 1), acc);
-                }
-                let previous = *nested.group.last().unwrap();
-                nested
-                    .group
-                    .push(self.intern_union(&[previous, acc], &mut by_digest)?);
-            }
-            self.nested_axioms.insert(block, nested);
-        }
         Ok(())
     }
 

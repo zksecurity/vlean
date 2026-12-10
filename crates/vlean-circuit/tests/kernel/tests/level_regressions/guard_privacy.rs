@@ -1,35 +1,51 @@
-//! Exercise the privacy lookups with completed public and nested private families.
+//! Exercise the privacy lookups with a completed public family and a private one. Private
+//! families came from nested blocks, which are no longer admitted; the private family here is
+//! a second ordinary block whose slots are marked private, so its seal's `PrivateFamilyUse`
+//! message is unconsumed in every certificate built from it.
 use super::*;
-use vlean_cert::{ArrayNode, Expression, ExpressionArray};
+use vlean_cert::{ArrayNode, Expression, ExpressionArray, SlotRole};
 
-fn families() -> Certificate {
+/// The certificate of a public mutual block `I`/`J` and a second block `P`/`Q` of the same
+/// shape, and the same certificate with `P`/`Q` marked private.
+fn families() -> (Certificate, Certificate) {
     let mut export = export::Export::new(INDUCTIVES);
-    let public = Block {
-        universes: &[],
-        params: 0,
-        types: vec![
-            ("I", "Type", vec![("I.mk", "J → I")]),
-            ("J", "Type", vec![("J.z", "J"), ("J.s", "I → J")]),
-        ],
-        nested: 0,
-    };
-    export.block(&public, &[], |_, _| ()).unwrap();
-    let mut names = export::last_block_members(&export.text());
-    let nested = Block {
-        universes: &[],
-        params: 0,
-        types: vec![(
-            "Tree",
-            "Type",
-            vec![("Tree.node", "List.{0} Tree → Prod.{0,0} Nat Tree → Tree")],
-        )],
-        nested: 2,
-    };
-    export.block(&nested, &[], |_, _| ()).unwrap();
-    let text = export.text();
-    names.extend(export::last_block_members(&text));
+    let mut names = Vec::new();
+    for [a, b] in [["I", "J"], ["P", "Q"]] {
+        let [a_mk, b_z, b_s] = [format!("{a}.mk"), format!("{b}.z"), format!("{b}.s")];
+        let [a_ty, b_s_ty] = [format!("{b} → {a}"), format!("{a} → {b}")];
+        let block = Block {
+            universes: &[],
+            params: 0,
+            types: vec![
+                (a, "Type", vec![(a_mk.as_str(), a_ty.as_str())]),
+                (
+                    b,
+                    "Type",
+                    vec![(b_z.as_str(), b), (b_s.as_str(), b_s_ty.as_str())],
+                ),
+            ],
+            nested: 0,
+        };
+        export.block(&block, &[], |_, _| ()).unwrap();
+        names.extend(export::last_block_members(&export.text()));
+    }
     names.push("ProofPackage.witness".into());
-    export::certify_default(&text, &names).unwrap()
+    let public = export::certify_default(&export.text(), &names).unwrap();
+    let mut hidden = public.clone();
+    let mut members = Vec::new();
+    for (i, row) in hidden.slots.rows.iter_mut().enumerate() {
+        let first = row.node.name_components.first();
+        let owned =
+            matches!(first, Some(vlean_cert::NameComponent::Str(s)) if s == "P" || s == "Q");
+        if let (true, SlotRole::Admitted { rank }) = (owned, row.node.role.clone()) {
+            row.node.role = SlotRole::Private { rank };
+            members.push(i as u64);
+        }
+    }
+    assert_eq!(members.len(), 7);
+    hidden.exports.retain(|e| !members.contains(e));
+    hidden.rules.retain(|row| row.rule != "digest");
+    (public, hidden)
 }
 
 fn member(cert: &Certificate, private: bool, constructors: u64) -> &RuleInstance {
@@ -337,13 +353,15 @@ fn rejects_private(m: &Mutations, cert: &Certificate, slots: &[u64], diagnostic:
         "{:?}",
         m.failing_airs(&traces)
     );
+    // The private family's own seal message is unconsumed (module header).
     assert_eq!(
         m.unbalanced_buses(&traces),
-        [Bus::SlotPrivate.index()].into()
+        [Bus::SlotPrivate.index(), Bus::PrivateFamilyUse.index()].into()
     );
     let expected: std::collections::BTreeSet<_> = slots.iter().copied().collect();
     let found: std::collections::BTreeSet<_> = missing
         .keys()
+        .filter(|(bus, _)| *bus != Bus::PrivateFamilyUse.index())
         .map(|(bus, msg)| {
             use p3_field::PrimeField32;
             assert_eq!(*bus, Bus::SlotPrivate.index());
@@ -360,10 +378,11 @@ fn rejects_private(m: &Mutations, cert: &Certificate, slots: &[u64], diagnostic:
 #[test]
 fn opaque_major_guard_rejects_private_recursors() {
     let m = Mutations::new();
-    let cert = families();
+    let (honest, cert) = families();
+    let public = member(&honest, false, 2);
+    verdict(&m, &stuck_fact(&honest, public, public, "stuck-rec-opaque")).unwrap();
     let public = member(&cert, false, 2);
     let private = member(&cert, true, 2);
-    verdict(&m, &stuck_fact(&cert, public, public, "stuck-rec-opaque")).unwrap();
     rejects_private(
         &m,
         &stuck_fact(&cert, private, public, "stuck-rec-opaque"),
@@ -375,10 +394,11 @@ fn opaque_major_guard_rejects_private_recursors() {
 #[test]
 fn stuck_recursor_guard_rejects_private_recursors() {
     let m = Mutations::new();
-    let cert = families();
+    let (honest, cert) = families();
+    let public = member(&honest, false, 2);
+    verdict(&m, &stuck_fact(&honest, public, public, "stuck-rec")).unwrap();
     let public = member(&cert, false, 2);
     let private = member(&cert, true, 2);
-    verdict(&m, &stuck_fact(&cert, public, public, "stuck-rec")).unwrap();
     rejects_private(
         &m,
         &stuck_fact(&cert, private, public, "stuck-rec"),
@@ -390,10 +410,11 @@ fn stuck_recursor_guard_rejects_private_recursors() {
 #[test]
 fn stuck_recursor_guard_rejects_private_major_families() {
     let m = Mutations::new();
-    let cert = families();
+    let (honest, cert) = families();
+    let public = member(&honest, false, 2);
+    verdict(&m, &stuck_fact(&honest, public, public, "stuck-rec")).unwrap();
     let public = member(&cert, false, 2);
     let private = member(&cert, true, 2);
-    verdict(&m, &stuck_fact(&cert, public, public, "stuck-rec")).unwrap();
     rejects_private(
         &m,
         &stuck_fact(&cert, public, private, "stuck-rec"),
@@ -405,10 +426,11 @@ fn stuck_recursor_guard_rejects_private_major_families() {
 #[test]
 fn one_constructor_guard_requires_public_family_and_constructor() {
     let m = Mutations::new();
-    let cert = families();
+    let (honest, cert) = families();
+    let public = member(&honest, false, 1);
+    verdict(&m, &stuck_fact(&honest, public, public, "stuck-rec-one")).unwrap();
     let public = member(&cert, false, 1);
     let private = member(&cert, true, 1);
-    verdict(&m, &stuck_fact(&cert, public, public, "stuck-rec-one")).unwrap();
     let forged = stuck_fact(&cert, public, private, "stuck-rec-one");
     let ctor = number(forged.rules.last().unwrap(), "k");
     // CtorOf requires matching visibility, so both the family and its constructor are private.

@@ -8,7 +8,7 @@ fn recursion_verifier_refuses_more_than_256_child_airs() {
     let engine = Engine::new(app_params_with_100_bits_security(24));
     let (_, vk) = vlean_circuit::KernelCircuit::new().keygen(&engine);
     let airs = vk.inner.per_air.len();
-    assert_eq!(airs, 253);
+    assert_eq!(airs, 238);
     let build = |extra: usize| {
         let mut padded = vk.clone();
         let filler = padded.inner.per_air[vlean_circuit::RANGE12_AIR].clone();

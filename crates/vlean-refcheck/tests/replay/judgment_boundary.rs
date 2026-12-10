@@ -875,48 +875,12 @@ fn recursor_rhs_uses_closed_domain() {
 }
 
 #[test]
-fn nested_template_absence_and_matching_require_closed_operands() {
-    let (cert, _) = emit(
-        NESTED,
-        &[
-            "Layers",
-            "Layers.node",
-            "Layers.rec",
-            "Layers.rec_1",
-            "Layers.rec_2",
-        ],
-    );
-    check(&cert).unwrap();
-    let open = cert
-        .stores
-        .expressions
-        .rows
-        .iter()
-        .find(|r| r.node.fvb != 0)
-        .unwrap()
-        .seq;
-    for (rule, field) in [
-        ("nested-expand-new", "abstracted"),
-        ("nested-expand-new", "matched"),
-        ("template-absent-step", "tail"),
-    ] {
-        let mut c = cert.clone();
-        set(row_mut(&mut c, rule), field, open);
-        reject(&c, "free variable in a nested template digest");
-    }
-}
-
-#[test]
-fn empty_family_and_nested_seals_exclude_judgment_occurrences() {
+fn empty_and_family_seals_exclude_judgment_occurrences() {
     for (source, names) in [
         (INDUCTIVES, &["Empty", "Empty.rec"][..]),
         (
             INDUCTIVES,
             &["IndexedField", "IndexedField.intro", "IndexedField.rec"][..],
-        ),
-        (
-            NESTED,
-            &["Rose", "Rose.leaf", "Rose.node", "Rose.rec", "Rose.rec_1"][..],
         ),
     ] {
         let (cert, _) = emit(source, names);
@@ -960,11 +924,9 @@ fn imported_block_members_and_quotient_admissions_allow_judgments() {
 #[test]
 fn seal_without_admitted_slot_data() {
     let (p, _) = sort_split();
-    for name in ["adm-family-block", "adm-nested-block"] {
-        let mut c = p.clone();
-        c.rules.push(zero_row(name, 1));
-        reject(&c, "judgment boundary in an inductive block admission");
-    }
+    let mut c = p.clone();
+    c.rules.push(zero_row("adm-family-block", 1));
+    reject(&c, "judgment boundary in an inductive block admission");
 }
 
 #[test]

@@ -138,40 +138,6 @@ fn admission_cannot_reuse_a_local_definition_or_constructor_name() {
 }
 
 #[test]
-fn restored_auxiliary_recursor_names_are_public() {
-    let m = Mutations::new();
-    let (mut cert, mut importer) = emit_with_importer(NESTED, &["Rose.rec_1", "Rose.isBare"]);
-    m.honest(&cert);
-    let mut slot = |name| {
-        let decl = importer
-            .decls
-            .iter()
-            .find(|d| importer.name_string(d.name) == name)
-            .unwrap();
-        let digest = hash::to_u32s(&importer.name_digest(decl.name));
-        cert.slots
-            .rows
-            .iter()
-            .position(|r| r.node.name == digest)
-            .unwrap()
-    };
-    let (rec, def) = (slot("Rose.rec_1"), slot("Rose.isBare"));
-    let rec = cert.slots.rows[rec].node.clone();
-    assert!(matches!(rec.role, SlotRole::Admitted { .. }));
-    let def = &mut cert.slots.rows[def].node;
-    def.name = rec.name;
-    def.name_components = rec.name_components;
-    replay_rejects(&cert, "duplicate public slot name");
-    let traces = m.traces(&cert);
-    assert!(m.unbalanced_buses(&traces).is_empty());
-    m.reject(
-        &traces,
-        Expect::Air("public-slot-names"),
-        "restored auxiliary recursor name",
-    );
-}
-
-#[test]
 fn a_definition_cannot_use_two_different_declarations_of_one_name() {
     // useBoth takes two definition addresses in its value.
     let source = format!(

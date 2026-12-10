@@ -170,7 +170,6 @@ pub fn groups(
     }
 
     let families = Families::new(&cert.rules)?;
-    let mut nested = Vec::new();
     for row in &cert.rules {
         let n = |key| integer(row, key);
         let rank = row.rank.unwrap_or(0);
@@ -301,51 +300,7 @@ pub fn groups(
                     }
                 }
             }
-            "nested-publish-type" | "nested-publish-aux" => {
-                let group = groups.entry(rank).or_default();
-                let [i, rec, np, ni, nctors] = [n("i")?, n("r")?, n("np")?, n("ni")?, n("nctors")?];
-                group.add(
-                    role::RECURSOR,
-                    i,
-                    0,
-                    rec,
-                    vec![
-                        stores.slot(rec)?.u,
-                        np,
-                        ni,
-                        n("count")?,
-                        n("nminors")?,
-                        0,
-                        nctors,
-                    ],
-                );
-                if row.rule == "nested-publish-type" {
-                    group.add(
-                        role::INDUCTIVE,
-                        i,
-                        0,
-                        n("c")?,
-                        vec![n("u")?, np, ni, nctors, n("is_rec")?],
-                    );
-                }
-            }
-            "nested-publish-ctor" | "nested-publish-rule" => nested.push(row),
             _ => (),
-        }
-    }
-    for row in nested {
-        let n = |key| integer(row, key);
-        let group = groups.entry(row.rank.unwrap_or(0)).or_default();
-        let [rec, j, ctor, fields, rhs] = [n("r")?, n("j")?, n("k")?, n("nfields")?, n("rhs")?];
-        group.rule(rec, j, Rule { ctor, fields, rhs });
-        if row.rule == "nested-publish-ctor" {
-            group.add(
-                role::CONSTRUCTOR,
-                n("i")?,
-                j,
-                ctor,
-                vec![n("u")?, n("np")?, fields],
-            );
         }
     }
     Ok(groups)

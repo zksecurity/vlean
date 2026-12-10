@@ -26,49 +26,6 @@ pub(crate) struct Digests<'a> {
 }
 
 impl<'a> Digests<'a> {
-    pub fn seed_nested_member(
-        &mut self,
-        stores: &Stores<'_>,
-        id: Id,
-        root: &hash::Digest,
-        role: u64,
-        i: u64,
-        j: u64,
-    ) -> Result<()> {
-        let slot = stores.slots.get(id)?;
-        let kind = match role {
-            hash::role::INDUCTIVE => SlotKind::Inductive,
-            hash::role::CONSTRUCTOR => SlotKind::Constructor,
-            hash::role::RECURSOR => SlotKind::Recursor,
-            _ => unreachable!(),
-        };
-        require(
-            slot.kind == kind && slot.role.admission_rank().is_some(),
-            "nested block contains a slot of the wrong kind or role",
-        )?;
-        let root = self.bound_root(slot.role.admission_rank().unwrap(), *root);
-        let address = hash::member_address(&root, role, i, j)?;
-        require(
-            self.values.insert(Node::Address(id), address).is_none(),
-            "duplicate nested member slot",
-        )
-    }
-
-    pub fn finish_nested_member(
-        &mut self,
-        stores: &Stores<'_>,
-        id: Id,
-        info: hash::Digest,
-    ) -> Result<()> {
-        let address = self.address(stores, id)?;
-        require(
-            self.constructed_members
-                .insert(id, hash::AddrInfo { address, info })
-                .is_none(),
-            "duplicate nested member information",
-        )
-    }
-
     pub fn new(
         imported: &'a FxHashMap<Id, hash::Digest>,
         interfaces: &'a BTreeMap<u64, Group>,

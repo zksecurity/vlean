@@ -28,8 +28,8 @@ impl Rule<'_> {
             Bus::AdmissionSpan,
             [c(1), block.clone(), self.rank.clone(), last.clone()],
         );
-        // Either seal completes the interval: `adm-family-block` (kind 0) or `adm-nested-block`
-        // (kind 1). Only a family seal provides the `FamilyGroup` that `adm-family` needs.
+        // Only `adm-family-block` completes an interval, with kind 0. Kind 1 belonged to the
+        // removed nested seal; no rule provides it.
         let seal_kind = self.s.flag(&self.g, "seal-kind");
         self.need(
             Bus::BlockDone,

@@ -1,4 +1,4 @@
-//! Malformed equation bodies at the direct and private auxiliary admission sites.
+//! Malformed equation bodies at the direct admission site.
 use super::*;
 
 fn append_expression(cert: &mut Certificate, node: ExprNode, lbr: u64, fvb: u64, lpb: u64) -> u64 {
@@ -26,37 +26,10 @@ fn append_expression(cert: &mut Certificate, node: ExprNode, lbr: u64, fvb: u64,
     id
 }
 
-fn malformed_body(nested_path: bool, condition: &str) {
+fn malformed_body(condition: &str) {
     let m = Mutations::new();
-    let mut cert = if nested_path {
-        control(&m, nested::NESTED, "Rose.rec_1")
-    } else {
-        control(&m, INDUCTIVES, "Nat.rec")
-    };
-    let target = if nested_path {
-        cert.rules
-            .iter()
-            .rev()
-            .find_map(|r| {
-                if r.rule != "recursor-rule" {
-                    return None;
-                }
-                match cert.stores.expressions.rows[number(r, "rec") as usize]
-                    .node
-                    .node
-                {
-                    ExprNode::Const { slot, .. }
-                        if cert.slots.rows[slot as usize].node.role.is_private() =>
-                    {
-                        Some(slot)
-                    }
-                    _ => None,
-                }
-            })
-            .expect("private auxiliary recursor")
-    } else {
-        nested::slot_named(&cert, "Nat.rec") as u64
-    };
+    let mut cert = control(&m, INDUCTIVES, "Nat.rec");
+    let target = nested::slot_named(&cert, "Nat.rec") as u64;
     let check = cert
         .rules
         .iter()
@@ -66,12 +39,7 @@ fn malformed_body(nested_path: bool, condition: &str) {
             ExprNode::Const { slot, .. } if slot == target)
         })
         .expect("equation check for selected recursor");
-    assert!(cert.rules.iter().any(|r| r.rule
-        == if nested_path {
-            "adm-nested-block"
-        } else {
-            "adm-direct"
-        }));
+    assert!(cert.rules.iter().any(|r| r.rule == "adm-direct"));
     let ExprNode::Const { levels, .. } = cert.stores.expressions.rows
         [number(&cert.rules[check], "rec") as usize]
         .node
@@ -170,33 +138,23 @@ fn malformed_body(nested_path: bool, condition: &str) {
 
 #[test]
 fn direct_equation_rejects_a_loose_bound_variable() {
-    malformed_body(false, "loose");
+    malformed_body("loose");
 }
 #[test]
 fn direct_equation_rejects_a_free_local() {
-    malformed_body(false, "local");
+    malformed_body("local");
 }
 #[test]
 fn direct_equation_rejects_an_out_of_range_universe() {
-    malformed_body(false, "universe");
-}
-#[test]
-fn auxiliary_equation_rejects_a_loose_bound_variable() {
-    malformed_body(true, "loose");
-}
-#[test]
-fn auxiliary_equation_rejects_a_free_local() {
-    malformed_body(true, "local");
-}
-#[test]
-fn auxiliary_equation_rejects_an_out_of_range_universe() {
-    malformed_body(true, "universe");
+    malformed_body("universe");
 }
 
+/// The equations of a private family's recursor were checked the same way; private families
+/// came only from nested blocks, which are no longer admitted.
 #[test]
-fn direct_and_private_equations_require_their_scope_reads() {
+fn direct_equations_require_their_scope_reads() {
     let m = Mutations::new();
-    for (source, name) in [(INDUCTIVES, "Nat.rec"), (nested::NESTED, "Rose.rec_1")] {
+    for (source, name) in [(INDUCTIVES, "Nat.rec")] {
         let good = control(&m, source, name);
         let row = good
             .rules
