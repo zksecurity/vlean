@@ -2,7 +2,8 @@
 //! bound-variable operations, one rule per case of the function (N2 §1.1).
 
 use super::contract::{
-    np_abs1, np_abs_pre, np_drop, np_inst1, np_inst_l, np_inst_lift, np_lift, np_take, Fact,
+    np_abs1, np_abs_pre, np_drop, np_inst1, np_inst_l, np_inst_lift, np_lift, np_linst, np_lsubst,
+    np_lsubst_a, np_take, Fact,
 };
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
@@ -90,6 +91,29 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         }
         // `abstractPrefix`, `| k + 1, c, e => abstractPrefix k (c + 1) (e.abstract1 k c)`.
         "np-shift-abspre-step" => abspre_step(r),
+        // `Kernel/Level.lean` `Expr.instantiateLevelParams`, `| .bvar i => .bvar i`,
+        // `| .lit l => .lit l`, and every other case on a term without a level parameter
+        // (`lpb(e) = 0`).
+        "np-shift-linst-skip" => {
+            let (e, us) = (r.n("e"), r.n("us"));
+            let node = expression(&mut r.s, &r.g, e.clone());
+            r.eq(node.lpb, c(0));
+            r.give_fact(np_linst(e.clone(), us, e));
+        }
+        // `instantiateLevelParams`, `| .fvar idx ty => .fvar idx (ty.instantiateLevelParams ks
+        // us)`.
+        "np-shift-linst-fvar" => linst_fvar(r),
+        // `instantiateLevelParams`, `| .sort u => .sort (Level.subst ks us u)`.
+        "np-shift-linst-sort" => linst_sort(r),
+        // `instantiateLevelParams`, `| .const n vs => .const n (vs.map (Level.subst ks us))`.
+        "np-shift-linst-const" => linst_const(r),
+        // `instantiateLevelParams`, `| .app f a`, `| .lam ty body`, `| .forallE ty body`,
+        // `| .letE ty val body` and `| .proj s i e`: the same substitution on every child.
+        "np-shift-linst-app" => congruence(r, APP, linst_at(r)),
+        "np-shift-linst-lam" => congruence(r, LAM, linst_at(r)),
+        "np-shift-linst-pi" => congruence(r, PI, linst_at(r)),
+        "np-shift-linst-let" => congruence(r, LET, linst_at(r)),
+        "np-shift-linst-proj" => congruence(r, PROJ, linst_at(r)),
         _ => unreachable!("{rule} has no shift implementation"),
     }
 }
@@ -324,4 +348,39 @@ fn abspre_step(r: &mut Rule<'_>) {
     r.need_fact(np_abs1(e.clone(), k.clone(), cursor.clone(), e2.clone()));
     r.need_fact(np_abs_pre(k, cursor.clone() + c(1), e2, out.clone()));
     r.give_fact(np_abs_pre(n, cursor, e, out));
+}
+
+/// The fact `NpLInst(x, us, y)` at any child, for the row's `us`.
+fn linst_at(r: &Rule<'_>) -> impl Fn(E, u32, E) -> Fact<3> {
+    let us = r.n("us");
+    move |x, _, y| np_linst(x, us.clone(), y)
+}
+
+/// `instantiateLevelParams (.fvar idx t) = .fvar idx t'` with `t' = t.instantiateLevelParams`.
+fn linst_fvar(r: &mut Rule<'_>) {
+    let [e, us, t, t2, out] = ["e", "us", "t", "t_prime", "out"].map(|key| r.n(key));
+    let [idx, ty, _] = r.ex(e.clone(), FVAR, &[]).fields;
+    r.eq(ty, t.clone());
+    r.ex(out.clone(), FVAR, &[idx, t2.clone()]);
+    r.need_fact(np_linst(t, us.clone(), t2));
+    r.give_fact(np_linst(e, us, out));
+}
+
+/// `instantiateLevelParams (.sort u) = .sort u'` with `u' = Level.subst ks us u`.
+fn linst_sort(r: &mut Rule<'_>) {
+    let [e, us, u, u2, out] = ["e", "us", "u", "u_prime", "out"].map(|key| r.n(key));
+    r.ex(e.clone(), SORT, std::slice::from_ref(&u));
+    r.ex(out.clone(), SORT, std::slice::from_ref(&u2));
+    r.need_fact(np_lsubst(u, us.clone(), u2));
+    r.give_fact(np_linst(e, us, out));
+}
+
+/// `instantiateLevelParams (.const n ls) = .const n ls'` with `ls' = ls.map (Level.subst ks us)`.
+fn linst_const(r: &mut Rule<'_>) {
+    let [e, us, ls, ls2, out] = ["e", "us", "ls", "ls_prime", "out"].map(|key| r.n(key));
+    let [slot, levels, _] = r.ex(e.clone(), CONST, &[]).fields;
+    r.eq(levels, ls.clone());
+    r.ex(out.clone(), CONST, &[slot, ls2.clone()]);
+    r.need_fact(np_lsubst_a(ls, us.clone(), ls2));
+    r.give_fact(np_linst(e, us, out));
 }

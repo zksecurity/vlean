@@ -3,6 +3,7 @@
 //! its `vlean-conleche` mirror.
 use std::rc::Rc;
 
+use vlean_cert::{ArrayNode, LevelNode};
 use vlean_circuit::air::Bus;
 use vlean_conleche::expr::{self as cl, Expr as Cl};
 use vlean_conleche::level::Level as ClLevel;
@@ -55,6 +56,15 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-abs1-proj",
     "np-shift-abspre-zero",
     "np-shift-abspre-step",
+    "np-shift-linst-skip",
+    "np-shift-linst-fvar",
+    "np-shift-linst-sort",
+    "np-shift-linst-const",
+    "np-shift-linst-app",
+    "np-shift-linst-lam",
+    "np-shift-linst-pi",
+    "np-shift-linst-let",
+    "np-shift-linst-proj",
 ];
 
 /// Add the rows deriving `NpInst1(e, v, d) = out` and return `out`. The rule is chosen by the
@@ -339,19 +349,21 @@ fn inst1_proj() {
     );
 }
 
+/// Store a con-leche level (`zero`, `succ` and `param` only) in `rows`.
+fn store_level(rows: &mut Rows, l: &ClLevel) -> u64 {
+    match l {
+        ClLevel::Zero => rows.zero(),
+        ClLevel::Succ(l) => {
+            let l = store_level(rows, l);
+            rows.succ(l)
+        }
+        ClLevel::Param(i) => rows.param(*i),
+        _ => unreachable!("only zero, succ and param are generated"),
+    }
+}
+
 /// Store a con-leche term (no constants, projections or literals) in `rows`.
 fn store(rows: &mut Rows, e: &Cl) -> u64 {
-    fn level(rows: &mut Rows, l: &ClLevel) -> u64 {
-        match l {
-            ClLevel::Zero => rows.zero(),
-            ClLevel::Succ(l) => {
-                let l = level(rows, l);
-                rows.succ(l)
-            }
-            ClLevel::Param(i) => rows.param(*i),
-            _ => unreachable!("only zero, succ and param are generated"),
-        }
-    }
     match e {
         Cl::BVar(i) => rows.bvar(*i),
         Cl::FVar(i, ty) => {
@@ -359,7 +371,7 @@ fn store(rows: &mut Rows, e: &Cl) -> u64 {
             rows.fvar(*i, ty)
         }
         Cl::Sort(l) => {
-            let l = level(rows, l);
+            let l = store_level(rows, l);
             rows.sort(l)
         }
         Cl::App(f, a) => {
@@ -1215,6 +1227,248 @@ fn abspre_agrees_with_conleche() {
         let expected = cl::abstract_prefix(n, cursor, &e);
         let e = store(&mut rows, &e);
         let out = abspre(&mut rows, n, cursor, e);
+        assert_eq!(out, store(&mut rows, &expected), "case {case}");
+    }
+    rows.accept(&m);
+}
+
+/// The stored node of level `id`.
+fn level_of(rows: &Rows, id: u64) -> LevelNode {
+    let store = &rows.certificate().stores.levels;
+    let row = store
+        .rows
+        .iter()
+        .find(|row| row.id(store.providers) == Some(id));
+    row.expect("a stored level").node.node.clone()
+}
+
+/// The entries of the stored level array `id`.
+fn level_entries(rows: &Rows, id: u64) -> Vec<u64> {
+    let store = &rows.certificate().stores.level_arrays;
+    let row = store
+        .rows
+        .iter()
+        .find(|row| row.id(store.providers) == Some(id));
+    match row.expect("a stored level array").node.node {
+        ArrayNode::Nil => Vec::new(),
+        ArrayNode::Snoc { prefix, entry } => {
+            let mut entries = level_entries(rows, prefix);
+            entries.push(entry);
+            entries
+        }
+    }
+}
+
+/// The positional `Level.subst [0, …] us l` on stored levels (the facts of family `level`).
+fn lsubst(rows: &mut Rows, l: u64, us: &[u64]) -> u64 {
+    match level_of(rows, l) {
+        LevelNode::Zero => l,
+        LevelNode::Succ { level } => {
+            let level = lsubst(rows, level, us);
+            rows.succ(level)
+        }
+        LevelNode::Max { left, right } => {
+            let (left, right) = (lsubst(rows, left, us), lsubst(rows, right, us));
+            rows.max(left, right)
+        }
+        LevelNode::Imax { left, right } => {
+            let (left, right) = (lsubst(rows, left, us), lsubst(rows, right, us));
+            rows.imax(left, right)
+        }
+        LevelNode::Param { index } => us.get(index as usize).copied().unwrap_or(l),
+    }
+}
+
+/// Add the rows deriving `NpLInst(e, [us…]) = out` and return `out`, preferring `skip`; the
+/// `NpLSubst` and `NpLSubstA` facts (family `level`) are stated by hand.
+fn linst(rows: &mut Rows, e: u64, us: &[u64]) -> u64 {
+    let a = rows.levels(us);
+    let base = [("e", e), ("us", a)];
+    if rows.expr(e).lpb == 0 {
+        rows.row("np-shift-linst-skip", &base);
+        return e;
+    }
+    match rows.expr(e).node.clone() {
+        ExprNode::Fvar { level, ty } => {
+            let t2 = linst(rows, ty, us);
+            let out = rows.fvar(level, t2);
+            let fields = [("t", ty), ("t_prime", t2), ("out", out)];
+            rows.row("np-shift-linst-fvar", &[&base[..], &fields].concat());
+            out
+        }
+        ExprNode::Sort { level } => {
+            let u2 = lsubst(rows, level, us);
+            rows.assume(Bus::NpLSubst, &[level, a, u2]);
+            let out = rows.sort(u2);
+            let fields = [("u", level), ("u_prime", u2), ("out", out)];
+            rows.row("np-shift-linst-sort", &[&base[..], &fields].concat());
+            out
+        }
+        ExprNode::Const { slot, levels } => {
+            let ls2: Vec<_> = level_entries(rows, levels)
+                .into_iter()
+                .map(|l| lsubst(rows, l, us))
+                .collect();
+            let ls2 = rows.levels(&ls2);
+            rows.assume(Bus::NpLSubstA, &[levels, a, ls2]);
+            let out = rows.cnst(slot, ls2);
+            let fields = [("ls", levels), ("ls_prime", ls2), ("out", out)];
+            rows.row("np-shift-linst-const", &[&base[..], &fields].concat());
+            out
+        }
+        _ => congruence(rows, "np-shift-linst", &base, e, &mut |rows, x, _| {
+            linst(rows, x, us)
+        }),
+    }
+}
+
+#[test]
+fn linst_skip() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (zero, e) = (rows.zero(), rows.sort_zero());
+    let one = rows.succ(zero);
+    assert_eq!(linst(&mut rows, e, &[one]), e);
+    rows.accept(&m);
+    // Rejected: `Sort u` with a level parameter is not kept.
+    let mut rows = Rows::new();
+    let (zero, u) = (rows.zero(), rows.param(0));
+    let (one, e) = (rows.succ(zero), rows.sort(u));
+    let us = rows.levels(&[one]);
+    rows.row("np-shift-linst-skip", &[("e", e), ("us", us)]);
+    let air = air_of(&m, "np-shift-linst-skip");
+    rows.reject(
+        &m,
+        "has a level parameter",
+        Expect::Air(air),
+        "skip at a parameter",
+    );
+}
+
+#[test]
+fn linst_fvar() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (zero, u) = (rows.zero(), rows.param(0));
+    let (one, ty) = (rows.succ(zero), rows.sort(u));
+    let e = rows.fvar(0, ty);
+    let out = linst(&mut rows, e, &[one]);
+    let ty2 = rows.sort(one);
+    assert_eq!(out, rows.fvar(0, ty2));
+    rows.accept(&m);
+    // Rejected: the annotation keeps its parameter.
+    let us = rows.levels(&[one]);
+    let fields = [("e", e), ("us", us), ("t", ty), ("t_prime", ty), ("out", e)];
+    rows.row("np-shift-linst-fvar", &fields);
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpLInst",
+        Expect::Bus(Bus::NpLInst),
+        "fvar keeps its annotation",
+    );
+}
+
+#[test]
+fn linst_sort() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (zero, u) = (rows.zero(), rows.param(0));
+    let (one, e) = (rows.succ(zero), rows.sort(u));
+    let out = linst(&mut rows, e, &[one]);
+    assert_eq!(out, rows.sort(one));
+    rows.accept(&m);
+    // Rejected: the level is substituted by another level than `Level.subst` gives.
+    let mut rows = Rows::new();
+    let (zero, u) = (rows.zero(), rows.param(0));
+    let (one, e, out) = (rows.succ(zero), rows.sort(u), rows.sort(zero));
+    let us = rows.levels(&[one]);
+    let fields = [
+        ("e", e),
+        ("us", us),
+        ("u", u),
+        ("u_prime", zero),
+        ("out", out),
+    ];
+    rows.row("np-shift-linst-sort", &fields);
+    rows.assume(Bus::NpLSubst, &[u, us, one]);
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpLSubst",
+        Expect::Bus(Bus::NpLSubst),
+        "sort at a wrong level",
+    );
+}
+
+#[test]
+fn linst_const() {
+    let m = Mutations::new();
+    let (mut rows, nat) = with_inductive();
+    let (zero, u) = (rows.zero(), rows.param(0));
+    let one = rows.succ(zero);
+    let ls = rows.levels(&[u]);
+    let e = rows.cnst(nat, ls);
+    let out = linst(&mut rows, e, &[one]);
+    let ls2 = rows.levels(&[one]);
+    assert_eq!(out, rows.cnst(nat, ls2));
+    rows.accept(&m);
+    // Rejected: the constant's levels are kept.
+    let us = rows.levels(&[one]);
+    let fields = [
+        ("e", e),
+        ("us", us),
+        ("ls", ls),
+        ("ls_prime", ls),
+        ("out", e),
+    ];
+    rows.row("np-shift-linst-const", &fields);
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpLSubstA",
+        Expect::Bus(Bus::NpLSubstA),
+        "const keeps its levels",
+    );
+}
+
+#[test]
+fn linst_congruence() {
+    congruence_controls(
+        "np-shift-linst",
+        Bus::NpLInst,
+        "np-shift-linst-sort",
+        |rows, _| {
+            let u = rows.param(0);
+            rows.sort(u)
+        },
+        |rows, e| {
+            let zero = rows.zero();
+            let one = rows.succ(zero);
+            linst(rows, e, &[one])
+        },
+    );
+}
+
+/// On 48 small terms and level lists, the circuit derives `NpLInst(e, us) = out` exactly for
+/// con-leche's `instantiateLevelParams [0, …] us e`, and both checkers accept the derivations.
+#[test]
+fn linst_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut seed = 31;
+    let choices = [
+        ClLevel::Zero,
+        vlean_conleche::level::succ(ClLevel::Zero),
+        ClLevel::Param(0),
+    ];
+    for case in 0..48 {
+        let e = term(&mut seed, 3);
+        let us: Vec<_> = (0..case % 3)
+            .map(|i| choices[(case + i) % 3].clone())
+            .collect();
+        let ks: Vec<u64> = (0..us.len() as u64).collect();
+        let expected = cl::instantiate_level_params(&ks, &us, &e);
+        let e = store(&mut rows, &e);
+        let us: Vec<_> = us.iter().map(|u| store_level(&mut rows, u)).collect();
+        let out = linst(&mut rows, e, &us);
         assert_eq!(out, store(&mut rows, &expected), "case {case}");
     }
     rows.accept(&m);

@@ -49,3 +49,12 @@ that the two agree.
 | `np-shift-abs1-proj` | E: `e, out, t, t_prime`; N: `i, k` | `NpAbs1(e,i,k)=out` | — |
 | `np-shift-abspre-zero` | E: `e`; N: `c` | `NpAbsPre(0,c,e)=e` | — |
 | `np-shift-abspre-step` | E: `e, e_prime, out`; N: `c, n` | `NpAbsPre(n,c,e)=out` | — |
+| `np-shift-linst-skip` | E: `e`; LA: `us` | `NpLInst(e,us)=e` | — |
+| `np-shift-linst-fvar` | E: `e, out, t, t_prime`; LA: `us` | `NpLInst(e,us)=out` | — |
+| `np-shift-linst-sort` | E: `e, out`; L: `u, u_prime`; LA: `us` | `NpLInst(e,us)=out` | — |
+| `np-shift-linst-const` | E: `e, out`; LA: `ls, ls_prime, us` | `NpLInst(e,us)=out` | — |
+| `np-shift-linst-app` | E: `a, a_prime, e, f, f_prime, out`; LA: `us` | `NpLInst(e,us)=out` | — |
+| `np-shift-linst-lam` | E: `b, b_prime, e, out, t, t_prime`; LA: `us` | `NpLInst(e,us)=out` | — |
+| `np-shift-linst-pi` | E: `b, b_prime, e, out, t, t_prime`; LA: `us` | `NpLInst(e,us)=out` | — |
+| `np-shift-linst-let` | E: `b, b_prime, e, out, t, t_prime, x, x_prime`; LA: `us` | `NpLInst(e,us)=out` | — |
+| `np-shift-linst-proj` | E: `e, out, t, t_prime`; LA: `us` | `NpLInst(e,us)=out` | — |

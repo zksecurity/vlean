@@ -615,6 +615,130 @@
       "ranked": false,
       "conclusion": "NpAbsPre(n,c,e)=out",
       "premises": []
+    },
+    {
+      "rule": "np-shift-linst-skip",
+      "fields": {
+        "e": "expression",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "NpLInst(e,us)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-linst-fvar",
+      "fields": {
+        "e": "expression",
+        "us": "level_array",
+        "t": "expression",
+        "t_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLInst(e,us)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-linst-sort",
+      "fields": {
+        "e": "expression",
+        "us": "level_array",
+        "u": "level",
+        "u_prime": "level",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLInst(e,us)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-linst-const",
+      "fields": {
+        "e": "expression",
+        "us": "level_array",
+        "ls": "level_array",
+        "ls_prime": "level_array",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLInst(e,us)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-linst-app",
+      "fields": {
+        "e": "expression",
+        "us": "level_array",
+        "f": "expression",
+        "a": "expression",
+        "f_prime": "expression",
+        "a_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLInst(e,us)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-linst-lam",
+      "fields": {
+        "e": "expression",
+        "us": "level_array",
+        "t": "expression",
+        "b": "expression",
+        "t_prime": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLInst(e,us)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-linst-pi",
+      "fields": {
+        "e": "expression",
+        "us": "level_array",
+        "t": "expression",
+        "b": "expression",
+        "t_prime": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLInst(e,us)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-linst-let",
+      "fields": {
+        "e": "expression",
+        "us": "level_array",
+        "t": "expression",
+        "x": "expression",
+        "b": "expression",
+        "t_prime": "expression",
+        "x_prime": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLInst(e,us)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-linst-proj",
+      "fields": {
+        "e": "expression",
+        "us": "level_array",
+        "t": "expression",
+        "t_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLInst(e,us)=out",
+      "premises": []
     }
   ]
 }

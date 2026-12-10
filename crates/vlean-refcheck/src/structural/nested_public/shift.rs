@@ -40,6 +40,8 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         }
         "np-shift-abspre-zero" => NpFact::NpAbsPre(0, n("c"), n("e"), n("e")),
         "np-shift-abspre-step" => NpFact::NpAbsPre(n("n"), n("c"), n("e"), n("out")),
+        "np-shift-linst-skip" => NpFact::NpLInst(n("e"), n("us"), n("e")),
+        rule if rule.starts_with("np-shift-linst-") => NpFact::NpLInst(n("e"), n("us"), n("out")),
         _ => return None,
     })
 }
@@ -64,6 +66,9 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     }
     if let Some(case) = row.rule.strip_prefix("np-shift-abspre-") {
         return abspre(s, row, stores, case);
+    }
+    if let Some(case) = row.rule.strip_prefix("np-shift-linst-") {
+        return linst(s, row, stores, case);
     }
     let n = |name| number(&row.fields, name);
     let expr = |name| stores.expressions.get(n(name)).map(|e| &e.node);
@@ -429,5 +434,41 @@ fn abspre(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -
             ))
         }
         _ => Err(Error(format!("unsupported shift rule {}", row.rule))),
+    }
+}
+
+/// Check a row of `Expr.instantiateLevelParams` at the positional parameters (con-leche
+/// `Kernel/Level.lean:234`).
+fn linst(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> Result<()> {
+    let r = Row { row, stores };
+    let us = r.n("us");
+    match case {
+        "skip" => require(
+            stores.expressions.get(r.n("e"))?.lpb == 0,
+            "np-shift-linst-skip has a level parameter",
+        ),
+        "fvar" => {
+            let (t, t2) = (r.n("t"), r.n("t_prime"));
+            let ExprNode::Fvar { level, ty } = *r.expr("e")? else {
+                return r.shape(false);
+            };
+            r.shape(ty == t && *r.expr("out")? == ExprNode::Fvar { level, ty: t2 })?;
+            s.np(NpFact::NpLInst(t, us, t2))
+        }
+        "sort" => {
+            let (u, u2) = (r.n("u"), r.n("u_prime"));
+            r.shape(*r.expr("e")? == ExprNode::Sort { level: u })?;
+            r.shape(*r.expr("out")? == ExprNode::Sort { level: u2 })?;
+            s.np(NpFact::NpLSubst(u, us, u2))
+        }
+        "const" => {
+            let (ls, ls2) = (r.n("ls"), r.n("ls_prime"));
+            let ExprNode::Const { slot, levels } = *r.expr("e")? else {
+                return r.shape(false);
+            };
+            r.shape(levels == ls && *r.expr("out")? == ExprNode::Const { slot, levels: ls2 })?;
+            s.np(NpFact::NpLSubstA(ls, us, ls2))
+        }
+        _ => r.congruence(s, case, |x, _, y| Ok(NpFact::NpLInst(x, us, y))),
     }
 }
