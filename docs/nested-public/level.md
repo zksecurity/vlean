@@ -13,8 +13,12 @@ that the two agree.
 | `np-level-neq-max-r` | L: `l, r` | `ClNeq(l,r)` | — |
 | `np-level-neq-imax-l` | L: `l, r` | `ClNeq(l,r)` | — |
 | `np-level-neq-imax-r` | L: `l, r` | `ClNeq(l,r)` | — |
-| `np-level-lvneqa-len` | LA: `us, vs` | `NpLvNeqA(us,vs)` | — |
-| `np-level-lvneqa-at` | L: `a, b`; LA: `us, vs`; N: `i` | `NpLvNeqA(us,vs)` | — |
+| `np-level-lvneqa-nil-cons` | LA: `us, vs` | `NpLvNeqA(us,vs)` | — |
+| `np-level-lvneqa-cons-nil` | LA: `us, vs` | `NpLvNeqA(us,vs)` | — |
+| `np-level-lvneqa-head` | L: `a, b`; LA: `nil, ru, rv, su, sv, us, vs` | `NpLvNeqA(us,vs)` | — |
+| `np-level-lvneqa-tail` | L: `a`; LA: `nil, ru, rv, single, us, vs` | `NpLvNeqA(us,vs)` | — |
+| `np-level-lconcat-nil` | LA: `a, b` | `LConcat(a,b)=a` | — |
+| `np-level-lconcat-snoc` | L: `x`; LA: `a, b, out, p, q` | `LConcat(a,b)=out` | — |
 | `np-level-subst-zero` | L: `l, out`; LA: `us` | `NpLSubst(l,us)=out` | — |
 | `np-level-subst-succ` | L: `l, out`; LA: `us` | `NpLSubst(l,us)=out` | — |
 | `np-level-subst-max` | L: `l, out`; LA: `us` | `NpLSubst(l,us)=out` | — |
@@ -22,7 +26,7 @@ that the two agree.
 | `np-level-subst-hit` | L: `l, out`; LA: `us` | `NpLSubst(l,us)=out` | — |
 | `np-level-subst-keep` | L: `l, out`; LA: `us` | `NpLSubst(l,us)=out` | — |
 | `np-level-substa-nil` | LA: `out, us, vs` | `NpLSubstA(vs,us)=out` | — |
-| `np-level-substa-snoc` | LA: `out, us, vs` | `NpLSubstA(vs,us)=out` | — |
+| `np-level-substa-cons` | L: `a, a_prime`; LA: `nil, out, rest, rest_prime, single, single_prime, us, vs` | `NpLSubstA(vs,us)=out` | — |
 | `np-level-subst1-zero` | L: `l, out, v`; N: `p` | `NpLSubst1(l,p,v)=out` | — |
 | `np-level-subst1-succ` | L: `l, out, v`; N: `p` | `NpLSubst1(l,p,v)=out` | — |
 | `np-level-subst1-max` | L: `l, out, v`; N: `p` | `NpLSubst1(l,p,v)=out` | — |

@@ -18,6 +18,10 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         NpFact::NpLSubst(n("l"), n("us"), n("out"))
     } else if rule.starts_with("np-level-substa-") {
         NpFact::NpLSubstA(n("vs"), n("us"), n("out"))
+    } else if rule == "np-level-lconcat-nil" {
+        NpFact::LConcat(n("a"), n("b"), n("a"))
+    } else if rule == "np-level-lconcat-snoc" {
+        NpFact::LConcat(n("a"), n("b"), n("out"))
     } else if rule == "np-level-subst1-hit" {
         NpFact::NpLSubst1(n("l"), n("p"), n("v"), n("v"))
     } else if rule.starts_with("np-level-subst1-") {
@@ -105,22 +109,67 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                 let (Some(x), Some(y)) = (children(a, kind), children(b, kind)) else {
                     return shape(false);
                 };
+                // `(isFalse h, _)` is tried first: the right case has the left sides equal.
+                if side == 1 {
+                    shape(x[0] == y[0])?;
+                }
                 s.np(NpFact::ClNeq(x[side], y[side]))
             }
         };
     }
-    if rule.starts_with("np-level-lvneqa-") {
+    // `out = x :: tail`: `single = [x]` over the empty `nil`, `LConcat(single, tail) = out`.
+    let cons = |[nil, single, x, tail, out]: [u64; 5]| -> Result<()> {
+        shape(stores.level_arrays.get(nil)?.node == ArrayNode::Nil)?;
+        shape(
+            stores.level_arrays.get(single)?.node
+                == ArrayNode::Snoc {
+                    prefix: nil,
+                    entry: x,
+                },
+        )?;
+        s.np(NpFact::LConcat(single, tail, out))
+    };
+    if let Some(case) = rule.strip_prefix("np-level-lvneqa-") {
+        // The `isFalse` cases of core `List.hasDecEq` (= the `false` cases of `List.beq`).
         let (us, vs) = (n("us"), n("vs"));
-        return if case == "len" {
-            require(
-                array("us")?.len != array("vs")?.len,
-                "np-level-lvneqa-len on lists of one length",
-            )
+        let empty = |name| array(name).map(|a| a.node == ArrayNode::Nil);
+        return match case {
+            "nil-cons" => shape(empty("us")? && !empty("vs")?),
+            "cons-nil" => shape(!empty("us")? && empty("vs")?),
+            "head" => {
+                let [nil, a, b, su, sv, ru, rv] = ["nil", "a", "b", "su", "sv", "ru", "rv"].map(n);
+                cons([nil, su, a, ru, us])?;
+                cons([nil, sv, b, rv, vs])?;
+                s.np(NpFact::ClNeq(a, b))
+            }
+            "tail" => {
+                let [nil, a, single, ru, rv] = ["nil", "a", "single", "ru", "rv"].map(n);
+                cons([nil, single, a, ru, us])?;
+                cons([nil, single, a, rv, vs])?;
+                s.np(NpFact::NpLvNeqA(ru, rv))
+            }
+            _ => Err(Error(format!("unsupported level rule {rule}"))),
+        };
+    }
+    if rule.starts_with("np-level-lconcat-") {
+        // `a ++ b` by the snoc structure of `b`, as the expression-array `Concat`.
+        return if case == "nil" {
+            shape(array("b")?.node == ArrayNode::Nil)
         } else {
-            let (i, a, b) = (n("i"), n("a"), n("b"));
-            s.premise(Fact::LGet(us, i, a))?;
-            s.premise(Fact::LGet(vs, i, b))?;
-            s.np(NpFact::ClNeq(a, b))
+            let (p, q, x) = (n("p"), n("q"), n("x"));
+            shape(
+                array("b")?.node
+                    == ArrayNode::Snoc {
+                        prefix: p,
+                        entry: x,
+                    }
+                    && array("out")?.node
+                        == ArrayNode::Snoc {
+                            prefix: q,
+                            entry: x,
+                        },
+            )?;
+            s.np(NpFact::LConcat(n("a"), p, q))
         };
     }
     if rule.starts_with("np-level-subst-") {
@@ -161,23 +210,27 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         };
     }
     if rule.starts_with("np-level-substa-") {
+        // Core `List.map`: `| [] => []`, `| a :: as => f a :: map f as`.
         let us = n("us");
-        let (vs, out) = (&array("vs")?.node, &array("out")?.node);
-        return match (case, vs, out) {
-            ("nil", ArrayNode::Nil, ArrayNode::Nil) => Ok(()),
-            (
-                "snoc",
-                ArrayNode::Snoc { prefix, entry },
-                ArrayNode::Snoc {
-                    prefix: prefix2,
-                    entry: entry2,
-                },
-            ) => {
-                s.np(NpFact::NpLSubstA(*prefix, us, *prefix2))?;
-                s.np(NpFact::NpLSubst(*entry, us, *entry2))
-            }
-            _ => shape(false),
-        };
+        if case == "nil" {
+            return shape(
+                array("vs")?.node == ArrayNode::Nil && array("out")?.node == ArrayNode::Nil,
+            );
+        }
+        let [nil, a, single, rest, a2, single2, rest2] = [
+            "nil",
+            "a",
+            "single",
+            "rest",
+            "a_prime",
+            "single_prime",
+            "rest_prime",
+        ]
+        .map(n);
+        cons([nil, single, a, rest, n("vs")])?;
+        s.np(NpFact::NpLSubst(a, us, a2))?;
+        s.np(NpFact::NpLSubstA(rest, us, rest2))?;
+        return cons([nil, single2, a2, rest2, n("out")]);
     }
     if rule.starts_with("np-level-subst1-") {
         // `Level.subst [param p] [v]` (`Kernel/Level.lean:33–42`).
