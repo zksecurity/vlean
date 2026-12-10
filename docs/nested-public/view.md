@@ -11,3 +11,8 @@ that the two agree.
 | `np-view-blocktype` | C: `c`; D: `interfaces, root`; N: `count, i, params, u` | `BlockType(root,u,params,count,i,c)` | — |
 | `np-view-all-nil` | D: `root`; EA: `all`; N: `count, first` | `NpAll(root,count,first,0,all)` | — |
 | `np-view-all-step` | C: `c`; D: `root`; E: `x`; EA: `all, p`; LA: `lnil`; N: `count, first, j, np, u` | `NpAll(root,count,first,j+1,all)` | — |
+| `np-view-src-thm` | C: `c`; E: `t`; EA: `block`; N: `first, u` | `NpViewAny(block,first,0,c,u,t)` @r | 0: `ConstType(c)=(u,t)` |
+| `np-view-src-ind` | C: `c`; D: `root`; E: `t`; EA: `all, block, ctors`; N: `count, first, i, nctors, nidx, np, rec, u` | `NpViewInd(block,first,0,c,u,t,np,nidx,all,ctors)` @r | 0: `ConstType(c)=(u,t)`; 1: `IndData(c)=(np,nidx,nctors,rec)` |
+| `np-view-src-ctor` | C: `ind, k`; D: `root`; E: `t`; EA: `block`; N: `count, first, i, j, nf, np, u` | `NpViewCtor(block,first,0,k,u,t,np,nf,ind)` @r | 0: `ConstType(k)=(u,t)`; 1: `CtorData(k)=(np,nf)` |
+| `np-view-src-alias` | C: `c, target`; E: `t, v`; EA: `block`; L: `s`; LA: `lnil`; N: `first` | `NpViewDefn(block,first,0,c,0,t,v)` @r | 0: `ConstType(c)=(0,t)`; 1: `ConstValue(c)=v` |
+| `np-view-src-defn` | C: `c`; E: `t, v`; EA: `block`; N: `first, u` | `NpViewDefn(block,first,0,c,u,t,v)` @r | 0: `ConstType(c)=(u,t)`; 1: `ConstValue(c)=v` |

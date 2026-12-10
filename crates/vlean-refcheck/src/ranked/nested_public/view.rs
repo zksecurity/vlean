@@ -1,12 +1,114 @@
-//! Replay of the ranked `view` rules of the nested public certificate.
+//! Replay of the ranked `view` rules of the nested public certificate: the source entries of
+//! `fv/Spec/Rules/Families/NestedSources.lean`, ranked at `first` (R@first).
+
+use vlean_cert::{ArrayNode, ExprNode, Field, SlotKind};
 
 use crate::ranked::{Fact, Replay};
-use crate::{Error, Result};
+use crate::structural::Fact as SFact;
+use crate::structural::NpFact;
+use crate::{require, Error, Result};
 
 /// Check a ranked `view` row; return the ranked fact it concludes, if any.
 pub(super) fn replay(r: &Replay<'_, '_>) -> Result<Option<Fact>> {
-    Err(Error(format!(
-        "unsupported ranked view rule {}",
-        r.row.rule
-    )))
+    let n = |name| r.n(name);
+    let rule = r.row.rule.as_str();
+    require(r.rank == n("first"), "R@first row is not ranked at first")?;
+    match rule {
+        "np-view-src-thm" => source_type(r, n("c"), n("u"), n("t"))?,
+        "np-view-src-ind" => {
+            let [c, u, t, np, nidx, nctors, rec, count, i, all, ctors] = [
+                "c", "u", "t", "np", "nidx", "nctors", "rec", "count", "i", "all", "ctors",
+            ]
+            .map(n);
+            let root = root(r)?;
+            source_type(r, c, u, t)?;
+            r.premise(1, Fact::IndData(c, [np, nidx, nctors, rec]))?;
+            r.structural
+                .np(NpFact::BlockType(root, u, np, count, i, c))?;
+            r.structural
+                .np(NpFact::NpAll(root, count, n("first"), count, all))?;
+            r.structural.np(NpFact::NpCtorList(c, nctors, ctors))?;
+        }
+        "np-view-src-ctor" => {
+            let [k, u, t, ind, j, np, nf, count, i] =
+                ["k", "u", "t", "ind", "j", "np", "nf", "count", "i"].map(n);
+            let root = root(r)?;
+            source_type(r, k, u, t)?;
+            r.structural
+                .np(NpFact::BlockType(root, u, np, count, i, ind))?;
+            r.structural.premise(SFact::CtorOf(k, ind, j))?;
+            r.premise(1, Fact::CtorData(k, np, nf))?;
+        }
+        "np-view-src-alias" => {
+            let [c, s, t, target, lnil, v] = ["c", "s", "t", "target", "lnil", "v"].map(n);
+            require(
+                r.stores.expressions.get(t)?.node == ExprNode::Sort { level: s },
+                "np-view-src-alias type is not a sort",
+            )?;
+            source_type(r, c, 0, t)?;
+            plain_definition(r, c)?;
+            require(
+                r.stores.level_arrays.get(lnil)?.node == ArrayNode::Nil
+                    && r.stores.expressions.get(v)?.node
+                        == ExprNode::Const {
+                            slot: target,
+                            levels: lnil,
+                        },
+                "np-view-src-alias value is not a constant without levels",
+            )?;
+            r.premise(1, Fact::ConstValue(c, v))?;
+            same_provider(r)?;
+        }
+        "np-view-src-defn" => {
+            let [c, u, t, v] = ["c", "u", "t", "v"].map(n);
+            source_type(r, c, u, t)?;
+            syntax(r, v, u)?;
+            plain_definition(r, c)?;
+            r.premise(1, Fact::ConstValue(c, v))?;
+            same_provider(r)?;
+        }
+        _ => return Err(Error(format!("unsupported ranked view rule {rule}"))),
+    }
+    Ok(None)
+}
+
+/// The block's structural root, the digest field `root`.
+fn root(r: &Replay<'_, '_>) -> Result<[u32; 8]> {
+    match r.row.fields.get("root") {
+        Some(Field::Digest(d)) => Ok(*d),
+        _ => Err(Error("missing root".into())),
+    }
+}
+
+/// `Syntax arity e` (`NestedLiteral.lean:15–16`).
+fn syntax(r: &Replay<'_, '_>, e: u64, arity: u64) -> Result<()> {
+    let e = r.stores.expressions.get(e)?;
+    require(
+        e.lbr == 0 && e.fvb == 0 && e.lpb <= arity,
+        &format!("{} source term is not Syntax at its arity", r.row.rule),
+    )
+}
+
+/// `∃ q, before.1.constType c u t q` (premise 0) and `Syntax u t`.
+fn source_type(r: &Replay<'_, '_>, c: u64, u: u64, t: u64) -> Result<()> {
+    r.premise(0, Fact::ConstType(c, u, t))?;
+    syntax(r, t, u)
+}
+
+/// `kind = definition`, `natOpClass = 0`, `eliminator = false`. The class is an address
+/// property, which only the circuit's `NatOp` lookup checks: this replay has no address digests
+/// (contract issue, header-view).
+fn plain_definition(r: &Replay<'_, '_>, c: u64) -> Result<()> {
+    require(
+        r.stores.slots.get(c)?.kind == SlotKind::Definition,
+        &format!("{} slot is not a definition", r.row.rule),
+    )
+}
+
+/// `constType` and `constValue` at one provider `q`.
+fn same_provider(r: &Replay<'_, '_>) -> Result<()> {
+    require(
+        r.premise_rank(0) == r.premise_rank(1),
+        &format!("{} type and value come from different ranks", r.row.rule),
+    )
 }

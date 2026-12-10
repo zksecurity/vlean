@@ -70,6 +70,132 @@
       "ranked": false,
       "conclusion": "NpAll(root,count,first,j+1,all)",
       "premises": []
+    },
+    {
+      "rule": "np-view-src-thm",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "slot",
+        "u": "natural",
+        "t": "expression"
+      },
+      "ranked": true,
+      "conclusion": "NpViewAny(block,first,0,c,u,t)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(u,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "np-view-src-ind",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "slot",
+        "u": "natural",
+        "t": "expression",
+        "np": "natural",
+        "nidx": "natural",
+        "nctors": "natural",
+        "rec": "natural",
+        "root": "digest",
+        "count": "natural",
+        "i": "natural",
+        "all": "expression_array",
+        "ctors": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "NpViewInd(block,first,0,c,u,t,np,nidx,all,ctors)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(u,t)",
+          "optional_equal": null
+        },
+        {
+          "fact": "IndData(c)=(np,nidx,nctors,rec)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "np-view-src-ctor",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "k": "slot",
+        "u": "natural",
+        "t": "expression",
+        "ind": "slot",
+        "j": "natural",
+        "np": "natural",
+        "nf": "natural",
+        "root": "digest",
+        "count": "natural",
+        "i": "natural"
+      },
+      "ranked": true,
+      "conclusion": "NpViewCtor(block,first,0,k,u,t,np,nf,ind)",
+      "premises": [
+        {
+          "fact": "ConstType(k)=(u,t)",
+          "optional_equal": null
+        },
+        {
+          "fact": "CtorData(k)=(np,nf)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "np-view-src-alias",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "slot",
+        "s": "level",
+        "t": "expression",
+        "target": "slot",
+        "lnil": "level_array",
+        "v": "expression"
+      },
+      "ranked": true,
+      "conclusion": "NpViewDefn(block,first,0,c,0,t,v)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstValue(c)=v",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "np-view-src-defn",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "slot",
+        "u": "natural",
+        "t": "expression",
+        "v": "expression"
+      },
+      "ranked": true,
+      "conclusion": "NpViewDefn(block,first,0,c,u,t,v)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(u,t)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstValue(c)=v",
+          "optional_equal": null
+        }
+      ]
     }
   ]
 }

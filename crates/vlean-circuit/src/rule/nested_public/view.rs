@@ -4,7 +4,7 @@
 use super::contract::*;
 use vlean_hash::tag;
 
-use crate::air::{c, Bus};
+use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
 
@@ -15,6 +15,11 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-view-blocktype" => block_type_rule(r),
         "np-view-all-nil" => all_nil(r),
         "np-view-all-step" => all_step(r),
+        "np-view-src-thm" => src_thm(r),
+        "np-view-src-ind" => src_ind(r),
+        "np-view-src-ctor" => src_ctor(r),
+        "np-view-src-alias" => src_alias(r),
+        "np-view-src-defn" => src_defn(r),
         _ => unreachable!("{rule} has no view implementation"),
     }
 }
@@ -107,4 +112,165 @@ fn all_step(r: &mut Rule<'_>) {
     r.ex(x.clone(), CONST, &[ind, lnil]);
     r.array(false, all.clone(), p, x);
     r.give_fact(np_all(root, count, first, j + c(1), all));
+}
+
+/// An R@first row (N2 §0): its rank is `first`, so its ranked premises lie before the block.
+/// Returns the key `K = (block, first)`.
+pub(super) fn at_first(r: &mut Rule<'_>) -> Key {
+    let [block, first] = ["block", "first"].map(|key| r.n(key));
+    r.eq(r.rank.clone(), first.clone());
+    [block, first]
+}
+
+/// `Syntax arity e` (`NestedLiteral.lean:15–16`): `lbr = 0`, `fvb = 0`, `lpb ≤ arity`.
+pub(super) fn syntax(r: &mut Rule<'_>, e: E, arity: E) {
+    let node = expression(&mut r.s, &r.g, e);
+    declaration_expr(&mut r.s, &r.g, &node, arity);
+}
+
+/// S2 (`NestedSources.lean:68`): `∃ q, before.1.constType e.index e.arity e.type q` and
+/// `Syntax e.arity e.type`, as ranked premise 0. Returns the premise's rank `q`.
+fn source_type(r: &mut Rule<'_>, c: E, u: E, t: E) -> E {
+    let q = r.premise(0, Bus::ConstType, [c, u.clone(), t.clone()]);
+    syntax(r, t, u);
+    q
+}
+
+/// `NestedSources.lean:70` `| .typeOnly _ _ _ => True`, record `thmInfo` (`:58`).
+fn src_thm(r: &mut Rule<'_>) {
+    let key = at_first(r);
+    let [ind, u, t] = ["c", "u", "t"].map(|name| r.n(name));
+    source_type(r, ind.clone(), u.clone(), t.clone());
+    r.give_fact(np_view_any(&key, c(0), ind, u, t));
+}
+
+/// `NestedSources.lean:71–72` `| .former g m => g ∈ groups ∧ m ∈ g.members ∧
+/// before.2.indData m.former.index g.numParams m.numIndices m.ctors.length g.recursive.toNat`,
+/// record `indInfo` (`:59–62`). `g ∈ groups ∧ m ∈ g.members` is member `i` of the block `root`
+/// (`BlockType`); `all` and `ctors` are its member and constructor names.
+fn src_ind(r: &mut Rule<'_>) {
+    let key = at_first(r);
+    let [ind, u, t, np, nidx, nctors, rec, count, i, all, ctors] = [
+        "c", "u", "t", "np", "nidx", "nctors", "rec", "count", "i", "all", "ctors",
+    ]
+    .map(|name| r.n(name));
+    let root = r.s.digest("root");
+    source_type(r, ind.clone(), u.clone(), t.clone());
+    r.premise(
+        1,
+        Bus::IndData,
+        [ind.clone(), np.clone(), nidx.clone(), nctors.clone(), rec],
+    );
+    r.need_fact(block_type(
+        root.clone(),
+        u.clone(),
+        np.clone(),
+        count.clone(),
+        i,
+        ind.clone(),
+    ));
+    r.need_fact(np_all(
+        root,
+        count.clone(),
+        key[1].clone(),
+        count,
+        all.clone(),
+    ));
+    r.need_fact(np_ctor_list(ind.clone(), nctors, ctors.clone()));
+    r.give_fact(np_view_ind(
+        &key,
+        c(0),
+        ind.clone(),
+        u.clone(),
+        t.clone(),
+        np,
+        nidx,
+        all,
+        ctors,
+    ));
+    r.give_fact(np_view_any(&key, c(0), ind, u, t));
+}
+
+/// `NestedSources.lean:73–74` `| .ctor g m c j nf => g ∈ groups ∧ m ∈ g.members ∧
+/// m.ctors[j]? = some c ∧ before.2.ctorOf c.index m.former.index j ∧
+/// ∃ q, before.2.ctorData c.index g.numParams nf q`, record
+/// `ctorInfo e.value g.numParams nf (m.former)` (`:63`) at arity `g.numUniverses` (`:42`).
+/// `g ∈ groups ∧ m ∈ g.members` is member `i` of the block `root` (`BlockType`, which gives
+/// `g.numUniverses` and `g.numParams`); `F k` is this record (`pushDelta` keeps it).
+fn src_ctor(r: &mut Rule<'_>) {
+    let key = at_first(r);
+    let [k, u, t, ind, j, np, nf, count, i] =
+        ["k", "u", "t", "ind", "j", "np", "nf", "count", "i"].map(|name| r.n(name));
+    let root = r.s.digest("root");
+    source_type(r, k.clone(), u.clone(), t.clone());
+    r.need_fact(block_type(
+        root,
+        u.clone(),
+        np.clone(),
+        count,
+        i,
+        ind.clone(),
+    ));
+    r.need(Bus::CtorOf, [k.clone(), ind.clone(), j]);
+    r.premise(1, Bus::CtorData, [k.clone(), np.clone(), nf.clone()]);
+    r.give_fact(np_view_ctor(
+        &key,
+        c(0),
+        k.clone(),
+        u.clone(),
+        t.clone(),
+        np.clone(),
+        nf.clone(),
+        ind,
+    ));
+    r.give_fact(np_view_any(&key, c(0), k.clone(), u.clone(), t.clone()));
+    r.give_fact(np_fctor(&key, k, u, t, np, nf));
+}
+
+/// `before.1.kind i = .definition ∧ before.1.natOpClass i = 0 ∧ before.1.eliminator i = false`
+/// (`NestedSources.lean:75–76`, `:79–80`).
+fn plain_definition(r: &mut Rule<'_>, ind: E) {
+    let record = slot(&mut r.s, &r.g, ind.clone());
+    r.eq(record.kind, c(DEF));
+    r.need(Bus::NatOp, [ind, c(0), c(0)]);
+}
+
+/// `NestedSources.lean:75–77` `| .alias i target _ => … ∧ ∃ q, before.1.constType i 0 e.type q
+/// ∧ before.1.constValue i (.const target []) q`, type `.sort u` (`:50`), arity 0 (`:43`),
+/// record `defnInfo e.value (.const target []) .abbrev` (`:64`).
+fn src_alias(r: &mut Rule<'_>) {
+    let key = at_first(r);
+    let [ind, s, t, target, lnil, v] = ["c", "s", "t", "target", "lnil", "v"].map(|name| r.n(name));
+    r.ex(t.clone(), SORT, &[s]);
+    let q = source_type(r, ind.clone(), c(0), t.clone());
+    plain_definition(r, ind.clone());
+    let [snoc, ..] = r.la(lnil.clone());
+    r.eq(snoc, c(0));
+    r.ex(v.clone(), CONST, &[target, lnil]);
+    let value = r.premise(1, Bus::ConstValue, [ind.clone(), v.clone()]);
+    r.eq(value, q);
+    r.give_fact(np_view_defn(&key, c(0), ind.clone(), c(0), t.clone(), v));
+    r.give_fact(np_view_any(&key, c(0), ind, c(0), t));
+}
+
+/// `NestedSources.lean:78–81` `| .definition i arity type body => Syntax arity body ∧ … ∧
+/// ∃ q, before.1.constType i arity type q ∧ before.1.constValue i body q`, record
+/// `defnInfo e.value (encode body) .abbrev` (`:65`).
+fn src_defn(r: &mut Rule<'_>) {
+    let key = at_first(r);
+    let [ind, u, t, v] = ["c", "u", "t", "v"].map(|name| r.n(name));
+    let q = source_type(r, ind.clone(), u.clone(), t.clone());
+    syntax(r, v.clone(), u.clone());
+    plain_definition(r, ind.clone());
+    let value = r.premise(1, Bus::ConstValue, [ind.clone(), v.clone()]);
+    r.eq(value, q);
+    r.give_fact(np_view_defn(
+        &key,
+        c(0),
+        ind.clone(),
+        u.clone(),
+        t.clone(),
+        v,
+    ));
+    r.give_fact(np_view_any(&key, c(0), ind, u, t));
 }

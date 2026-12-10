@@ -15,6 +15,11 @@ pub(super) const COVERED: &[&str] = &[
     "np-view-blocktype",
     "np-view-all-nil",
     "np-view-all-step",
+    "np-view-src-thm",
+    "np-view-src-ind",
+    "np-view-src-ctor",
+    "np-view-src-alias",
+    "np-view-src-defn",
 ];
 
 /// An emitted certificate with an admitted two-member block, as hand-row material.
@@ -35,7 +40,7 @@ pub(super) struct Tree {
 
 pub(super) fn tree() -> Tree {
     let names = ["LeftTree", "RightTree"];
-    let (cert, importer) = emit_with_importer(INDUCTIVES, &names);
+    let (cert, importer) = emit_with_importer(INDUCTIVES, &[names[0], names[1], "eliminateEmpty"]);
     let slot = |name: &str| nested::slot_named(&cert, name) as u64;
     let members = names.map(slot);
     let ctors = [
@@ -50,13 +55,7 @@ pub(super) fn tree() -> Tree {
     let block = &importer.blocks[decl.block.unwrap() as usize];
     let (u, np) = (block.universes, block.params);
     let (root, interfaces) = (block.address, block.interfaces);
-    let first = 1 + cert
-        .slots
-        .rows
-        .iter()
-        .filter_map(|row| row.node.role.admission_rank())
-        .max()
-        .unwrap();
+    let first = after(&cert);
     let mut tree = Tree {
         rows: Rows::from_certificate(cert),
         members,
@@ -153,6 +152,111 @@ impl Tree {
             self.block_type(c, i as u64, 2);
         }
         self.all(self.first, &members)
+    }
+}
+
+/// One more than every admission rank of `cert`.
+fn after(cert: &Certificate) -> u64 {
+    1 + cert
+        .slots
+        .rows
+        .iter()
+        .filter_map(|row| row.node.role.admission_rank())
+        .max()
+        .unwrap()
+}
+
+/// The slot record of `c`.
+fn slot_of(rows: &Rows, c: u64) -> vlean_cert::Slot {
+    rows.certificate().slots.rows[c as usize].node.clone()
+}
+
+/// The rank of the ranked facts of slot `c` (its admission rank; imports have rank 0).
+fn rank_of(rows: &Rows, c: u64) -> u64 {
+    slot_of(rows, c).role.admission_rank().unwrap_or(0)
+}
+
+/// Add an R@first row of `rule` at `first` with the key's `block` (an empty array).
+fn at_first<'a>(
+    rows: &'a mut Rows,
+    rule: &str,
+    first: u64,
+    fields: &[(&str, u64)],
+) -> &'a mut vlean_cert::RuleInstance {
+    let block = rows.exprs(&[]);
+    let fields = [&[("block", block), ("first", first)], fields].concat();
+    rows.ranked(rule, first, &fields)
+}
+
+/// The `np-view-src-thm` fields of slot `c`.
+fn thm_fields(rows: &Rows, c: u64) -> Vec<(&'static str, u64)> {
+    let record = slot_of(rows, c);
+    vec![
+        ("c", c),
+        ("u", record.u),
+        ("t", record.ty),
+        ("premise_0_rank", rank_of(rows, c)),
+    ]
+}
+
+/// The `np-view-src-defn` fields of definition `c`.
+fn defn_fields(rows: &Rows, c: u64) -> Vec<(&'static str, u64)> {
+    let record = slot_of(rows, c);
+    let q = rank_of(rows, c);
+    vec![
+        ("c", c),
+        ("u", record.u),
+        ("t", record.ty),
+        ("v", record.value.unwrap()),
+        ("premise_0_rank", q),
+        ("premise_1_rank", q),
+    ]
+}
+
+impl Tree {
+    /// The `np-view-src-ind` row of member `i` (`nctors` constructors, recursive block) over the
+    /// rows of [`Tree::block`] and the constructor list.
+    pub(super) fn src_ind(&mut self, i: usize, all: u64, nctors: u64) {
+        let c = self.members[i];
+        let ks = self.ctors[i][..nctors as usize].to_vec();
+        let ctors = ctor_list(&mut self.rows, c, &ks);
+        let mut fields = thm_fields(&self.rows, c);
+        let q = rank_of(&self.rows, c);
+        fields.extend([
+            ("np", self.np),
+            ("nidx", 0),
+            ("nctors", nctors),
+            ("rec", 1),
+            ("count", 2),
+            ("i", i as u64),
+            ("all", all),
+            ("ctors", ctors),
+            ("premise_1_rank", q),
+        ]);
+        let (first, root) = (self.first, self.root);
+        let row = at_first(&mut self.rows, "np-view-src-ind", first, &fields);
+        row.fields.insert("root".into(), Field::Digest(root));
+    }
+
+    /// The `np-view-src-ctor` row of constructor `j` of member `i` with `nf` fields, claimed at
+    /// position `claimed`.
+    pub(super) fn src_ctor(&mut self, i: usize, j: usize, claimed: u64, nf: u64) {
+        let k = self.ctors[i][j];
+        let mut fields = thm_fields(&self.rows, k);
+        fields[0] = ("k", k);
+        let q = rank_of(&self.rows, k);
+        fields.extend([
+            ("ind", self.members[i]),
+            ("j", claimed),
+            ("np", self.np),
+            ("nf", nf),
+            ("count", 2),
+            ("i", i as u64),
+            ("premise_1_rank", q),
+        ]);
+        let (first, root) = (self.first, self.root);
+        let row = at_first(&mut self.rows, "np-view-src-ctor", first, &fields);
+        row.fields.insert("root".into(), Field::Digest(root));
     }
 }
 
@@ -330,7 +434,7 @@ fn all_step() {
     for (i, c) in members.into_iter().enumerate() {
         t.block_type(c, i as u64, 2);
     }
-    let rank = t.first - 1;
+    let rank = rank_of(&t.rows, members[1]);
     t.all(rank, &members);
     t.rows.reject(
         &m,
@@ -351,5 +455,150 @@ fn all_step() {
         "missing structural premise NestedPublic(BlockType",
         Expect::Bus(Bus::BlockType),
         "members out of order",
+    );
+}
+
+#[test]
+fn src_thm() {
+    let m = Mutations::new();
+    let mut t = tree();
+    let fields = thm_fields(&t.rows, t.members[1]);
+    at_first(&mut t.rows, "np-view-src-thm", t.first, &fields);
+    t.rows.accept(&m);
+    // Rejected: an arity the constant's type fact does not have.
+    let mut t = tree();
+    let mut fields = thm_fields(&t.rows, t.members[1]);
+    fields[1].1 += 1;
+    at_first(&mut t.rows, "np-view-src-thm", t.first, &fields);
+    t.rows.reject(
+        &m,
+        "missing ranked premise 0",
+        Expect::Bus(Bus::ConstType),
+        "typeOnly at another arity",
+    );
+}
+
+#[test]
+fn src_ind() {
+    let m = Mutations::new();
+    let mut t = tree();
+    let all = t.block();
+    t.src_ind(0, all, 2);
+    t.src_ind(1, all, 1);
+    t.rows.accept(&m);
+    // Rejected: `LeftTree` with one constructor, against its `IndData`.
+    let mut t = tree();
+    let all = t.block();
+    t.src_ind(0, all, 1);
+    t.rows.reject(
+        &m,
+        "missing ranked premise 1",
+        Expect::Bus(Bus::IndData),
+        "former with a short constructor list",
+    );
+}
+
+#[test]
+fn src_ctor() {
+    let m = Mutations::new();
+    let mut t = tree();
+    t.assume_prefix();
+    let members = t.members;
+    for (i, c) in members.into_iter().enumerate() {
+        t.block_type(c, i as u64, 2);
+    }
+    t.src_ctor(0, 0, 0, 0);
+    t.src_ctor(0, 1, 1, 1);
+    t.src_ctor(1, 0, 0, 1);
+    t.rows.accept(&m);
+    // Rejected: `LeftTree.branch` claimed at position 0.
+    let mut t = tree();
+    t.assume_prefix();
+    for (i, c) in members.into_iter().enumerate() {
+        t.block_type(c, i as u64, 2);
+    }
+    t.src_ctor(0, 1, 0, 1);
+    t.rows.reject(
+        &m,
+        "missing structural premise CtorOf",
+        Expect::Bus(Bus::CtorOf),
+        "constructor at another position",
+    );
+}
+
+/// `Allowed._nested.value : Prop := True` (`NestedNames.lean`): an alias, with its rows.
+fn alias() -> (Rows, u64, u64) {
+    let source = include_str!("../../../../../../tests/lean/NestedNames.ndjson");
+    let cert = emit(source, &["Allowed._nested.value"]);
+    let first = after(&cert);
+    let c = cert
+        .slots
+        .rows
+        .iter()
+        .position(|row| row.node.kind == SlotKind::Definition)
+        .unwrap() as u64;
+    (Rows::from_certificate(cert), c, first)
+}
+
+fn alias_fields(rows: &mut Rows, c: u64, target: u64) -> Vec<(&'static str, u64)> {
+    let record = slot_of(rows, c);
+    let q = rank_of(rows, c);
+    let ExprNode::Sort { level } = rows.expr(record.ty).node else {
+        panic!("alias type is a sort")
+    };
+    let lnil = rows.levels(&[]);
+    vec![
+        ("c", c),
+        ("s", level),
+        ("t", record.ty),
+        ("target", target),
+        ("lnil", lnil),
+        ("v", record.value.unwrap()),
+        ("premise_0_rank", q),
+        ("premise_1_rank", q),
+    ]
+}
+
+#[test]
+fn src_alias() {
+    let m = Mutations::new();
+    let (mut rows, c, first) = alias();
+    let ExprNode::Const { slot: target, .. } = rows.expr(slot_of(&rows, c).value.unwrap()).node
+    else {
+        panic!("alias value is a constant")
+    };
+    let fields = alias_fields(&mut rows, c, target);
+    at_first(&mut rows, "np-view-src-alias", first, &fields);
+    rows.accept(&m);
+    // Rejected: the value names another target.
+    let (mut rows, c, first) = alias();
+    let fields = alias_fields(&mut rows, c, c);
+    at_first(&mut rows, "np-view-src-alias", first, &fields);
+    rows.reject(
+        &m,
+        "value is not a constant without levels",
+        Expect::Air(air_of(&m, "np-view-src-alias")),
+        "alias of another target",
+    );
+}
+
+#[test]
+fn src_defn() {
+    let m = Mutations::new();
+    let mut t = tree();
+    let c = nested::slot_named(t.rows.certificate(), "eliminateEmpty") as u64;
+    let fields = defn_fields(&t.rows, c);
+    at_first(&mut t.rows, "np-view-src-defn", t.first, &fields);
+    t.rows.accept(&m);
+    // Rejected: a body the definition does not have.
+    let mut t = tree();
+    let mut fields = defn_fields(&t.rows, c);
+    fields[3].1 = t.rows.sort_zero();
+    at_first(&mut t.rows, "np-view-src-defn", t.first, &fields);
+    t.rows.reject(
+        &m,
+        "missing ranked premise 1",
+        Expect::Bus(Bus::ConstValue),
+        "definition with another body",
     );
 }
