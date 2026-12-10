@@ -35,6 +35,10 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-site-ind",
     "np-walk-sites-nil",
     "np-walk-sites-step",
+    "np-walk-instlit",
+    "np-walk-instbind-nil",
+    "np-walk-instbind-step",
+    "np-walk-keyat",
     "np-walk-grpcheck-nil",
     "np-walk-grpcheck-step",
     "np-walk-grpnews-nil",
@@ -2319,5 +2323,191 @@ fn sites_nil_and_step() {
         &format!("{MISSING}NpSite"),
         Expect::Bus(Bus::NpSite),
         "sites-step without its site",
+    );
+}
+
+// `NpInstLit`, `NpInstBind`, `NpKeyAt`.
+
+/// The source family `c` (slot 1) with no level parameter and type `Π (_ : Sort 0), Sort 0`:
+/// its `NpViewInd` and `formerDefHeaded` fields, stated.
+fn family(w: &mut W, c: u64, ty: &Cl) -> Vec<(&'static str, u64)> {
+    let tyid = w.store(ty);
+    let (all, ctors) = (w.rows.exprs(&[]), w.rows.exprs(&[]));
+    let values = w.k(&[0, c, 0, tyid, 1, 0, all, ctors]);
+    w.assume(Bus::NpViewInd, &values);
+    let (doms, res) = cl::pi_binders(ty);
+    let (fpds, fres) = (w.stores(&doms), w.store(&res));
+    w.assume(Bus::NpPiAll, &[tyid, doms.len() as u64, fpds, fres]);
+    let Cl::Sort(fs) = res else {
+        unreachable!("a sort residue")
+    };
+    let fs = w.level(&fs);
+    vec![
+        ("arity", 0),
+        ("ty", tyid),
+        ("nparams", 1),
+        ("n_idx", 0),
+        ("all", all),
+        ("ctors", ctors),
+        ("fpn", doms.len() as u64),
+        ("fpds", fpds),
+        ("fres", fres),
+        ("fs", fs),
+    ]
+}
+
+/// `NpInstLit(K, 2, 1, [], [d], 0, Sort 0)` with its premises stated; `eq` is `ClEq(s, sort)`.
+fn instlit(w: &mut W, eq: u64) {
+    let ty_cl = cl::pi(cl::sort0(), cl::sort0());
+    let fam = family(w, 1, &ty_cl);
+    let h = hdr(w);
+    let ty = w.store(&ty_cl);
+    let (us, d) = (w.rows.levels(&[]), w.store(&cl::sort0()));
+    let ds = w.rows.exprs(&[d]);
+    let (doms, body) = cl::strip_pis(1, &ty_cl).unwrap();
+    let (sds, sbody) = (w.stores(&doms), w.store(&body));
+    w.assume(Bus::NpStrip, &[ty, 1, sds, sbody]);
+    w.assume(Bus::NpLInst, &[ty, us, ty]);
+    let cty = w.store(&cl::sort0());
+    w.assume(Bus::NpInstPis, &[ds, ty, cty]);
+    let bs = w.rows.exprs(&[]);
+    w.assume(Bus::NpPiAll, &[cty, 0, bs, cty]);
+    let values = w.k(&[2, bs, 0]);
+    w.assume(Bus::NpInstBind, &values);
+    let s = w.rows.zero();
+    w.assume(Bus::ClEq, &[s, s, eq]);
+    let row = fields(&[
+        &h,
+        &[
+            ("hi", 2),
+            ("c", 1),
+            ("us", us),
+            ("ds", ds),
+            ("n_i", 0),
+            ("cty", cty),
+        ],
+        &fam,
+        &[
+            ("sds", sds),
+            ("sbody", sbody),
+            ("ti", ty),
+            ("bs", bs),
+            ("cres", cty),
+            ("s", s),
+        ],
+    ]);
+    w.row("np-walk-instlit", &row);
+}
+
+#[test]
+fn instlit_rule() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    instlit(&mut w, 2);
+    w.rows.accept(&m);
+    // Rejected: the sorts are not equivalent.
+    let mut w = W::new();
+    instlit(&mut w, 1);
+    w.rows.reject(
+        &m,
+        &format!("{MISSING}ClEq"),
+        Expect::Bus(Bus::ClEq),
+        "instlit at another sort",
+    );
+    // Rejected: a level argument too many.
+    let mut w = W::new();
+    instlit(&mut w, 2);
+    let one = w.rows.zero();
+    let us = w.rows.levels(&[one]);
+    w.rows.set("np-walk-instlit", 0, "us", us);
+    let ty = w.store(&cl::pi(cl::sort0(), cl::sort0()));
+    w.assume(Bus::NpLInst, &[ty, us, ty]);
+    w.rows.reject(
+        &m,
+        "has the wrong level count",
+        Expect::Air(air_of(&m, "np-walk-instlit")),
+        "instlit with a level too many",
+    );
+}
+
+#[test]
+fn instbind_nil_and_step() {
+    let m = Mutations::new();
+    let build = |bit: u64| {
+        let mut w = W::new();
+        let b = w.store(&cl::sort0());
+        let bs = w.rows.exprs(&[b]);
+        w.row("np-walk-instbind-nil", &[("hi", 2), ("bs", bs), ("i", 1)]);
+        w.get(&[b], 0);
+        occ(&mut w, b, 2, bit);
+        let row = fields(&[&hdr(&mut w), &[("hi", 2), ("bs", bs), ("i", 0), ("x", b)]]);
+        w.row("np-walk-instbind-step", &row);
+        w
+    };
+    build(0).rows.accept(&m);
+    build(1).rows.reject(
+        &m,
+        &format!("{MISSING}NpOcc"),
+        Expect::Bus(Bus::NpOcc),
+        "instbind at an occurrence",
+    );
+    let mut w = W::new();
+    let b = w.store(&cl::sort0());
+    let bs = w.rows.exprs(&[b]);
+    w.row("np-walk-instbind-nil", &[("hi", 2), ("bs", bs), ("i", 0)]);
+    w.rows.reject(
+        &m,
+        "has a binder left",
+        Expect::Air(air_of(&m, "np-walk-instbind-nil")),
+        "instbind-nil early",
+    );
+}
+
+#[test]
+fn keyat_rule() {
+    let m = Mutations::new();
+    let build = |residue: Cl| {
+        let mut w = W::new();
+        let ty_cl = cl::pi(cl::sort0(), residue.clone());
+        let tyid = w.store(&ty_cl);
+        let (all, ctors) = (w.rows.exprs(&[]), w.rows.exprs(&[]));
+        let values = w.k(&[0, 1, 0, tyid, 1, 0, all, ctors]);
+        w.assume(Bus::NpViewInd, &values);
+        let (doms, res) = cl::pi_binders(&ty_cl);
+        let (fpds, fres) = (w.stores(&doms), w.store(&res));
+        w.assume(Bus::NpPiAll, &[tyid, 1, fpds, fres]);
+        let fs = w.rows.zero();
+        let (us, d) = (w.rows.levels(&[]), w.store(&cl::sort0()));
+        let ds = w.rows.exprs(&[d]);
+        w.assume(Bus::NpLInst, &[tyid, us, tyid]);
+        let values = w.k(&[1, 0, 2, tyid, ds, 0]);
+        w.assume(Bus::NpSpine, &values);
+        let row = [
+            ("d", 2),
+            ("c", 1),
+            ("us", us),
+            ("ds", ds),
+            ("arity", 0),
+            ("ty", tyid),
+            ("nparams", 1),
+            ("n_idx", 0),
+            ("all", all),
+            ("ctors", ctors),
+            ("fpn", 1),
+            ("fpds", fpds),
+            ("fres", fres),
+            ("fs", fs),
+            ("ti", tyid),
+            ("hs", 0),
+        ];
+        w.row("np-walk-keyat", &row);
+        w
+    };
+    build(cl::sort0()).rows.accept(&m);
+    build(cl::bvar(0)).rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air_of(&m, "np-walk-keyat")),
+        "keyat at a definition-headed family",
     );
 }

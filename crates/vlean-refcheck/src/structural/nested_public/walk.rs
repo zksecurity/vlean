@@ -66,6 +66,13 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-walk-site-none" | "np-walk-site-pi" | "np-walk-site-let" | "np-walk-site-fvar"
         | "np-walk-site-ind" => NpFact::NpSite(b, f, n("fuel"), n("depth"), n("e")),
         "np-walk-sites-nil" | "np-walk-sites-step" => NpFact::NpSites(b, f, n("t"), n("j"), n("i")),
+        "np-walk-instlit" => {
+            NpFact::NpInstLit(b, f, n("hi"), n("c"), n("us"), n("ds"), n("n_i"), n("cty"))
+        }
+        "np-walk-instbind-nil" | "np-walk-instbind-step" => {
+            NpFact::NpInstBind(b, f, n("hi"), n("bs"), n("i"))
+        }
+        "np-walk-keyat" => NpFact::NpKeyAt(b, f, n("d"), n("c"), n("us"), n("ds")),
         "np-walk-progscoped-nil" | "np-walk-progscoped-snoc" => {
             NpFact::NpProgScoped(b, f, n("p_k"), n("d"), n("j"))
         }
@@ -182,6 +189,10 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         groups(s, row, stores)
     } else if rule.starts_with("np-walk-u4-") {
         u4(s, row, stores)
+    } else if rule == "np-walk-instlit" || rule == "np-walk-keyat" {
+        family(s, row, stores)
+    } else if rule.starts_with("np-walk-instbind-") {
+        instbind(s, row, stores)
     } else if rule.starts_with("np-walk-site-") {
         site(s, row, stores)
     } else if rule.starts_with("np-walk-sites-") {
@@ -1086,4 +1097,55 @@ fn sites(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> 
     )?;
     s.np(NpFact::NpSite(b, f, fuel, natural(hi0 + i)?, fty))?;
     s.np(NpFact::NpSites(b, f, t, j, natural(i + 1)?))
+}
+
+/// `InstLit` and `KeyAt`: the family's record, level count and sort residue, then each one's
+/// reading.
+fn family(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    let [cc, us, ds, ty, ti] = ["c", "us", "ds", "ty", "ti"].map(n);
+    source_ind(s, row, cc)?;
+    require(
+        stores.level_arrays.get(us)?.len == n("arity"),
+        &format!("{} has the wrong level count", row.rule),
+    )?;
+    let fres = n("fres");
+    s.np(NpFact::NpPiAll(ty, n("fpn"), n("fpds"), fres))?;
+    shape(
+        row,
+        stores.expressions.get(fres)?.node == ExprNode::Sort { level: n("fs") },
+    )?;
+    s.np(NpFact::NpLInst(ty, us, ti))?;
+    if row.rule == "np-walk-keyat" {
+        return s.np(NpFact::NpSpine(b, f, 1, n("hs"), n("d"), ti, ds, 0));
+    }
+    ctx(s, row, stores)?;
+    let [cty, n_i, bs, cres, sv] = ["cty", "n_i", "bs", "cres", "s"].map(n);
+    s.np(NpFact::NpStrip(ty, len(stores, ds)?, n("sds"), n("sbody")))?;
+    s.np(NpFact::NpInstPis(ds, ti, cty))?;
+    s.np(NpFact::NpPiAll(cty, n_i, bs, cres))?;
+    shape(
+        row,
+        stores.expressions.get(cres)?.node == ExprNode::Sort { level: sv },
+    )?;
+    s.np(NpFact::NpInstBind(b, f, n("hi"), bs, 0))?;
+    s.np(NpFact::ClEq(sv, n("hsort"), 2))
+}
+
+/// No binder `i…` of `bs` has a nested occurrence.
+fn instbind(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f, hi, bs, i) = (n("block"), n("first"), n("hi"), n("bs"), n("i"));
+    if row.rule == "np-walk-instbind-nil" {
+        return require(
+            i == len(stores, bs)?,
+            "np-walk-instbind-nil has a binder left",
+        );
+    }
+    let (n_p, names, _) = ctx(s, row, stores)?;
+    let x = n("x");
+    s.premise(Fact::Get(bs, i, x))?;
+    s.np(NpFact::NpOcc(x, names, n_p, hi, 0))?;
+    s.np(NpFact::NpInstBind(b, f, hi, bs, natural(i + 1)?))
 }

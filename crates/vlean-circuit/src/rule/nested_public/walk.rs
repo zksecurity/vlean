@@ -20,6 +20,9 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-walk-tele-nil" => walk_tele_nil(r),
         "np-walk-tele-cons" => walk_tele_cons(r),
         "np-walk-notin-nil" | "np-walk-notin-snoc" => notin(r, rule),
+        "np-walk-instlit" => instlit(r),
+        "np-walk-instbind-nil" | "np-walk-instbind-step" => instbind(r, rule),
+        "np-walk-keyat" => keyat(r),
         "np-walk-site-none" | "np-walk-site-pi" | "np-walk-site-let" | "np-walk-site-fvar"
         | "np-walk-site-ind" => site(r, rule),
         "np-walk-sites-nil" | "np-walk-sites-step" => sites(r, rule),
@@ -1249,4 +1252,78 @@ fn sites(r: &mut Rule<'_>, rule: &str) {
         r.need_fact(np_sites(&k, t.clone(), j.clone(), i.clone() + c(1)));
     }
     r.give_fact(np_sites(&k, t, j, i));
+}
+
+/// `ctx.find? c = some (.indInfo cv caps)` in the source view, `us.length =
+/// cv.levelParams.length` and `formerDefHeaded cv = false` (the type's `Π` residue is a sort,
+/// con-leche `Kernel/CoreDefs.lean:70–77`). Returns the stored type.
+fn family_at(r: &mut Rule<'_>, cc: E, us: E) -> E {
+    let ty = r.n("ty");
+    source_ind(r, cc);
+    let [_, _, _, len, _] = r.la(us);
+    r.eq(len, r.n("arity"));
+    let [fpn, fpds, fres, fs] = ["fpn", "fpds", "fres", "fs"].map(|f| r.n(f));
+    r.need_fact(np_pi_all(ty.clone(), fpn, fpds, fres.clone()));
+    r.ex(fres, SORT, &[fs]);
+    ty
+}
+
+/// `InstLit ctx hi key nI cty` (`NestedPublicWalk.lean:35–43`, con-leche's `nestInstType`).
+fn instlit(r: &mut Rule<'_>) {
+    let k = key(r);
+    // The header gives `ctx.sort`.
+    ctx(r);
+    let [hi, cc, us, ds, n_i, cty] = ["hi", "c", "us", "ds", "n_i", "cty"].map(|f| r.n(f));
+    let ty = family_at(r, cc.clone(), us.clone());
+    // `(cvC.type.stripPis key.ds.length).isSome`.
+    let [sds, sbody, ti, bs, cres, s] = ["sds", "sbody", "ti", "bs", "cres", "s"].map(|f| r.n(f));
+    let [_, _, _, n_ds, ..] = r.ea(ds.clone());
+    r.need_fact(np_strip(ty.clone(), n_ds, sds, sbody));
+    // `instPisWith key.ds (cvC.type.instantiateLevelParams cvC.levelParams key.lvls) = some
+    // cty`.
+    r.need_fact(np_linst(ty, us.clone(), ti.clone()));
+    r.need_fact(np_inst_pis(ds.clone(), ti, cty.clone()));
+    // `cty.piBinders.2 = .sort s`, `nI = cty.piBinders.1.length`.
+    r.need_fact(np_pi_all(
+        cty.clone(),
+        n_i.clone(),
+        bs.clone(),
+        cres.clone(),
+    ));
+    r.ex(cres, SORT, std::slice::from_ref(&s));
+    // `(cty.piBinders.1.any fun b => b.nestOcc ctx.names ctx.nP hi) = false`.
+    r.need_fact(np_inst_bind(&k, hi.clone(), bs, c(0)));
+    // `Level.isEquiv s ctx.sort = some true`.
+    let sort = r.n("hsort");
+    r.need_fact(cl_eq(s, sort, c(2)));
+    r.give_fact(np_inst_lit(&k, hi, cc, us, ds, n_i, cty));
+}
+
+/// No binder `i…` of `bs` has a nested occurrence (`InstLit`'s `piBinders.1.any … = false`).
+fn instbind(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [hi, bs, i] = ["hi", "bs", "i"].map(|f| r.n(f));
+    if rule == "np-walk-instbind-nil" {
+        let [_, _, _, len, ..] = r.ea(bs.clone());
+        r.eq(i.clone(), len);
+    } else {
+        let x = ctx(r);
+        let b = r.n("x");
+        r.need(Bus::Get, [bs.clone(), i.clone(), b.clone()]);
+        x.occ(r, b, hi.clone(), c(0));
+        r.need_fact(np_inst_bind(&k, hi.clone(), bs.clone(), i.clone() + c(1)));
+    }
+    r.give_fact(np_inst_bind(&k, hi, bs, i));
+}
+
+/// `KeyAt source stage ps view ctx d c us ds` (`NestedPublicPositiveWalk.lean:33–38`) at the
+/// former bundle (`SpineAt` at stage 1).
+fn keyat(r: &mut Rule<'_>) {
+    let k = key(r);
+    let [d, cc, us, ds, ti, hs] = ["d", "c", "us", "ds", "ti", "hs"].map(|f| r.n(f));
+    let ty = family_at(r, cc.clone(), us.clone());
+    // `SpineAt … d (cv.type.instantiateLevelParams cv.levelParams us) ds`.
+    r.need_fact(np_linst(ty, us.clone(), ti.clone()));
+    r.need_fact(np_spine(&k, c(1), hs, d.clone(), ti, ds.clone(), c(0)));
+    r.give_fact(np_key_at(&k, d, cc, us, ds));
 }
