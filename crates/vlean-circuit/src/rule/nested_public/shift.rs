@@ -1,7 +1,9 @@
 //! The `shift` rules of the nested public certificate (`docs/nested-public/shift.md`): con-leche's
 //! bound-variable operations, one rule per case of the function (N2 §1.1).
 
-use super::contract::{np_drop, np_inst1, np_inst_l, np_inst_lift, np_lift, np_take, Fact};
+use super::contract::{
+    np_abs1, np_drop, np_inst1, np_inst_l, np_inst_lift, np_lift, np_take, Fact,
+};
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
@@ -66,6 +68,21 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         }
         // `dropVars`, `| n + 1, e => dropVars n (e.instantiate1 (.sort .zero))`.
         "np-shift-drop-step" => drop_step(r),
+        // `Kernel/ExprOps.lean` `abstract1`, `| .bvar i => .bvar i`, `| .fvar idx ty` with
+        // `idx < d`, and every other case on a term without a free variable at or above `d`
+        // (the bus's `i`).
+        "np-shift-abs1-skip" => abs1_skip(r),
+        // `abstract1`, `| .fvar idx ty => if idx = d then .bvar k`.
+        "np-shift-abs1-hit" => abs1_hit(r),
+        // `abstract1`, `… else .fvar idx ty`.
+        "np-shift-abs1-keep" => abs1_keep(r),
+        // `abstract1`, `| .app f a`, `| .lam ty body`, `| .forallE ty body`,
+        // `| .letE ty val body` and `| .proj s i e`: `k + 1` under a binder.
+        "np-shift-abs1-app" => congruence(r, APP, at_depth(r, "i", "k", np_abs1)),
+        "np-shift-abs1-lam" => congruence(r, LAM, at_depth(r, "i", "k", np_abs1)),
+        "np-shift-abs1-pi" => congruence(r, PI, at_depth(r, "i", "k", np_abs1)),
+        "np-shift-abs1-let" => congruence(r, LET, at_depth(r, "i", "k", np_abs1)),
+        "np-shift-abs1-proj" => congruence(r, PROJ, at_depth(r, "i", "k", np_abs1)),
         _ => unreachable!("{rule} has no shift implementation"),
     }
 }
@@ -265,4 +282,29 @@ fn drop_step(r: &mut Rule<'_>) {
     r.need_fact(np_inst1(e.clone(), z, c(0), e2.clone()));
     r.need_fact(np_drop(e2, n.clone() - c(1), out.clone()));
     r.give_fact(np_drop(e, n, out));
+}
+
+/// `abstract1 e i k` on a term without a free variable at or above `i` (`fvb(e) <= i`): `e`.
+fn abs1_skip(r: &mut Rule<'_>) {
+    let [e, i, k] = ["e", "i", "k"].map(|key| r.n(key));
+    let node = expression(&mut r.s, &r.g, e.clone());
+    r.le(node.fvb, i.clone());
+    r.give_fact(np_abs1(e.clone(), i, k, e));
+}
+
+/// `abstract1 (.fvar i ty) i k = .bvar k`.
+fn abs1_hit(r: &mut Rule<'_>) {
+    let [e, i, k, out] = ["e", "i", "k", "out"].map(|key| r.n(key));
+    r.ex(e.clone(), FVAR, std::slice::from_ref(&i));
+    r.ex(out.clone(), BVAR, std::slice::from_ref(&k));
+    r.give_fact(np_abs1(e, i, k, out));
+}
+
+/// `abstract1 (.fvar idx ty) i k = .fvar idx ty` for `idx ≠ i`.
+fn abs1_keep(r: &mut Rule<'_>) {
+    let [e, i, k, idx] = ["e", "i", "k", "idx"].map(|key| r.n(key));
+    r.ex(e.clone(), FVAR, std::slice::from_ref(&idx));
+    let same = r.s.is_zero(&r.g, idx - i.clone());
+    r.eq(same, c(0));
+    r.give_fact(np_abs1(e.clone(), i, k, e));
 }

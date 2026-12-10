@@ -32,6 +32,12 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         }
         "np-shift-drop-zero" => NpFact::NpDrop(n("e"), 0, n("e")),
         "np-shift-drop-step" => NpFact::NpDrop(n("e"), n("n"), n("out")),
+        "np-shift-abs1-skip" | "np-shift-abs1-keep" => {
+            NpFact::NpAbs1(n("e"), n("i"), n("k"), n("e"))
+        }
+        rule if rule.starts_with("np-shift-abs1-") => {
+            NpFact::NpAbs1(n("e"), n("i"), n("k"), n("out"))
+        }
         _ => return None,
     })
 }
@@ -50,6 +56,9 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     }
     if let Some(case) = row.rule.strip_prefix("np-shift-drop-") {
         return drop(s, row, stores, case);
+    }
+    if let Some(case) = row.rule.strip_prefix("np-shift-abs1-") {
+        return abs1(s, row, stores, case);
     }
     let n = |name| number(&row.fields, name);
     let expr = |name| stores.expressions.get(n(name)).map(|e| &e.node);
@@ -368,5 +377,32 @@ fn drop(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> 
             s.np(NpFact::NpDrop(e2, n - 1, r.n("out")))
         }
         _ => Err(Error(format!("unsupported shift rule {}", row.rule))),
+    }
+}
+
+/// Check a row of `Expr.abstract1` (con-leche `Kernel/ExprOps.lean:740`).
+fn abs1(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> Result<()> {
+    let r = Row { row, stores };
+    let (i, k) = (r.n("i"), r.n("k"));
+    match case {
+        "skip" => require(
+            stores.expressions.get(r.n("e"))?.fvb <= i,
+            "np-shift-abs1-skip has a free variable at or above i",
+        ),
+        "hit" => {
+            let ExprNode::Fvar { level, .. } = *r.expr("e")? else {
+                return r.shape(false);
+            };
+            r.shape(level == i && *r.expr("out")? == ExprNode::Bvar { index: k })
+        }
+        "keep" => {
+            let ExprNode::Fvar { level, .. } = *r.expr("e")? else {
+                return r.shape(false);
+            };
+            r.shape(level == r.n("idx") && level != i)
+        }
+        _ => r.congruence(s, case, |x, under, y| {
+            Ok(NpFact::NpAbs1(x, i, natural(k + under)?, y))
+        }),
     }
 }

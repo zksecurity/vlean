@@ -45,6 +45,14 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-instlift-proj",
     "np-shift-drop-zero",
     "np-shift-drop-step",
+    "np-shift-abs1-skip",
+    "np-shift-abs1-hit",
+    "np-shift-abs1-keep",
+    "np-shift-abs1-app",
+    "np-shift-abs1-lam",
+    "np-shift-abs1-pi",
+    "np-shift-abs1-let",
+    "np-shift-abs1-proj",
 ];
 
 /// Add the rows deriving `NpInst1(e, v, d) = out` and return `out`. The rule is chosen by the
@@ -994,6 +1002,132 @@ fn drop_agrees_with_conleche() {
         let expected = cl::drop_vars(n, &e);
         let e = store(&mut rows, &e);
         let out = drop(&mut rows, e, n);
+        assert_eq!(out, store(&mut rows, &expected), "case {case}");
+    }
+    rows.accept(&m);
+}
+
+/// Add the rows deriving `NpAbs1(e, i, k) = out` and return `out`, preferring `skip`.
+fn abs1(rows: &mut Rows, e: u64, i: u64, k: u64) -> u64 {
+    let base = [("e", e), ("i", i), ("k", k)];
+    if rows.expr(e).fvb <= i {
+        rows.row("np-shift-abs1-skip", &base);
+        return e;
+    }
+    match rows.expr(e).node.clone() {
+        ExprNode::Fvar { level, .. } if level == i => {
+            let out = rows.bvar(k);
+            rows.row("np-shift-abs1-hit", &[&base[..], &[("out", out)]].concat());
+            out
+        }
+        ExprNode::Fvar { level, .. } => {
+            rows.row(
+                "np-shift-abs1-keep",
+                &[&base[..], &[("idx", level)]].concat(),
+            );
+            e
+        }
+        _ => congruence(rows, "np-shift-abs1", &base, e, &mut |rows, x, under| {
+            abs1(rows, x, i, k + under)
+        }),
+    }
+}
+
+#[test]
+fn abs1_skip() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let x = rows.fvar(0, ty);
+    let e = rows.lam(ty, x);
+    assert_eq!(abs1(&mut rows, e, 1, 0), e);
+    rows.accept(&m);
+    // Rejected: `fvar 1` is the variable abstracted at `i = 1`.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let e = rows.fvar(1, ty);
+    rows.row("np-shift-abs1-skip", &[("e", e), ("i", 1), ("k", 0)]);
+    rows.reject(
+        &m,
+        "free variable at or above i",
+        Expect::Bus(Bus::Range12),
+        "skip at fvar i",
+    );
+}
+
+#[test]
+fn abs1_hit() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let e = rows.fvar(2, ty);
+    let out = abs1(&mut rows, e, 2, 1);
+    assert_eq!(out, rows.bvar(1));
+    rows.accept(&m);
+    // Rejected: `fvar 1` is not the variable abstracted at `i = 2`.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let (e, out) = (rows.fvar(1, ty), rows.bvar(0));
+    rows.row(
+        "np-shift-abs1-hit",
+        &[("e", e), ("i", 2), ("k", 0), ("out", out)],
+    );
+    let air = air_of(&m, "np-shift-abs1-hit");
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "hit at another fvar",
+    );
+}
+
+#[test]
+fn abs1_keep() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let e = rows.fvar(3, ty);
+    assert_eq!(abs1(&mut rows, e, 1, 0), e);
+    rows.accept(&m);
+    // Rejected: `fvar 1` is kept at `i = 1`.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let e = rows.fvar(1, ty);
+    rows.row(
+        "np-shift-abs1-keep",
+        &[("e", e), ("i", 1), ("k", 0), ("idx", 1)],
+    );
+    let air = air_of(&m, "np-shift-abs1-keep");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "keep at fvar i");
+}
+
+#[test]
+fn abs1_congruence() {
+    congruence_controls(
+        "np-shift-abs1",
+        Bus::NpAbs1,
+        "np-shift-abs1-hit",
+        |rows, _| {
+            let ty = rows.sort_zero();
+            rows.fvar(0, ty)
+        },
+        |rows, e| abs1(rows, e, 0, 0),
+    );
+}
+
+/// On 48 small terms, the circuit derives `NpAbs1(e, i, k) = out` exactly for con-leche's
+/// `abstract1 e i k`, and both checkers accept the derivations.
+#[test]
+fn abs1_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut seed = 23;
+    for case in 0..48 {
+        let e = term(&mut seed, 3);
+        let (i, k) = ((case % 3) as u64, (case / 3 % 2) as u64);
+        let expected = cl::abstract1(&e, i, k);
+        let e = store(&mut rows, &e);
+        let out = abs1(&mut rows, e, i, k);
         assert_eq!(out, store(&mut rows, &expected), "case {case}");
     }
     rows.accept(&m);

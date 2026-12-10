@@ -477,6 +477,121 @@
       "ranked": false,
       "conclusion": "NpDrop(e,n)=out",
       "premises": []
+    },
+    {
+      "rule": "np-shift-abs1-skip",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpAbs1(e,i,k)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-abs1-hit",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "k": "natural",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpAbs1(e,i,k)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-abs1-keep",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "k": "natural",
+        "idx": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpAbs1(e,i,k)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-abs1-app",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "k": "natural",
+        "f": "expression",
+        "a": "expression",
+        "f_prime": "expression",
+        "a_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpAbs1(e,i,k)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-abs1-lam",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "k": "natural",
+        "t": "expression",
+        "b": "expression",
+        "t_prime": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpAbs1(e,i,k)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-abs1-pi",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "k": "natural",
+        "t": "expression",
+        "b": "expression",
+        "t_prime": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpAbs1(e,i,k)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-abs1-let",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "k": "natural",
+        "t": "expression",
+        "x": "expression",
+        "b": "expression",
+        "t_prime": "expression",
+        "x_prime": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpAbs1(e,i,k)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-abs1-proj",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "k": "natural",
+        "t": "expression",
+        "t_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpAbs1(e,i,k)=out",
+      "premises": []
     }
   ]
 }

@@ -39,3 +39,11 @@ that the two agree.
 | `np-shift-instlift-proj` | E: `e, out, t, t_prime`; EA: `vs`; N: `d` | `NpInstLift(e,vs,d)=out` | — |
 | `np-shift-drop-zero` | E: `e` | `NpDrop(e,0)=e` | — |
 | `np-shift-drop-step` | E: `e, e_prime, out, z`; N: `n` | `NpDrop(e,n)=out` | — |
+| `np-shift-abs1-skip` | E: `e`; N: `i, k` | `NpAbs1(e,i,k)=e` | — |
+| `np-shift-abs1-hit` | E: `e, out`; N: `i, k` | `NpAbs1(e,i,k)=out` | — |
+| `np-shift-abs1-keep` | E: `e`; N: `i, idx, k` | `NpAbs1(e,i,k)=e` | — |
+| `np-shift-abs1-app` | E: `a, a_prime, e, f, f_prime, out`; N: `i, k` | `NpAbs1(e,i,k)=out` | — |
+| `np-shift-abs1-lam` | E: `b, b_prime, e, out, t, t_prime`; N: `i, k` | `NpAbs1(e,i,k)=out` | — |
+| `np-shift-abs1-pi` | E: `b, b_prime, e, out, t, t_prime`; N: `i, k` | `NpAbs1(e,i,k)=out` | — |
+| `np-shift-abs1-let` | E: `b, b_prime, e, out, t, t_prime, x, x_prime`; N: `i, k` | `NpAbs1(e,i,k)=out` | — |
+| `np-shift-abs1-proj` | E: `e, out, t, t_prime`; N: `i, k` | `NpAbs1(e,i,k)=out` | — |
