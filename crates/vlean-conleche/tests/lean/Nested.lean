@@ -541,6 +541,24 @@ def selectionCases {before : Context} {groups : List SourceGroup} (id : String)
   let tyD : List ConLeche.NestCtorNf := (w.gen.ctors.zip w.classes).flatMap fun (xs, M) =>
     xs.map fun x => ⟨x.cv.name, M.lvls, M.ds, x.tyD⟩
   let flat : List ConLeche.NestCtorNf := rows.map fun e => { e with ty := .sort .zero }
+  -- Group 4: the root, the seeds and the sites, on the witness and two mutations of it.
+  define s!"G-{id}" (sp "gate" [na G.nfuel, na G.ifuel, na G.wfuel, na G.tfuel, na G.afuel, na G.gas,
+    na G.mfuel, na G.siteFuel, na G.iotaFuel])
+  let wHoles := { w with holes := w.holes.map fun _ => .sort .zero }
+  let wSort := { w with sort := .zero }
+  define s!"wh-{id}" (kwit wHoles)
+  define s!"ws-{id}" (kwit wSort)
+  for (wt, w') in [(W, w), (sp "ref" [s!"wh-{id}"], wHoles), (sp "ref" [s!"ws-{id}"], wSort)] do
+    let args := [S, P, sp "ref" [s!"ctx-{id}"], wt, sp "ref" [s!"G-{id}"]]
+    emit "V37" "rootB" args (bo (VLean.FamilySoundness.NestedRelaxedGate.rootB noRoles p src w' G))
+    emit "V38" "seedsB" args (bo (VLean.FamilySoundness.NestedRelaxedGate.seedsB noRoles p src w' G))
+    emit "V39" "rootSitesB" args (bo (VLean.FamilySoundness.NestedRelaxedGate.rootSitesB p src w' G))
+  for sf in [0, 1, 2] do
+    let G' := { G with siteFuel := sf }
+    let gt := sp "gate" [na G'.nfuel, na G'.ifuel, na G'.wfuel, na G'.tfuel, na G'.afuel, na G'.gas,
+      na G'.mfuel, na G'.siteFuel, na G'.iotaFuel]
+    emit "V39" "rootSitesB" [S, P, sp "ref" [s!"ctx-{id}"], W, gt]
+      (bo (VLean.FamilySoundness.NestedRelaxedGate.rootSitesB p src w G'))
   for e in rows ++ swapped ++ other ++ tyD ++ flat do
     emit "V36" "rowsGateB" [S, P, sp "ref" [s!"ctx-{id}"], W, na G.nfuel, na G.tfuel, na G.afuel, nf e]
       (bo (VLean.FamilySoundness.NestedRelaxedGate.rowsGateB noRoles p src w G [e]))

@@ -17,6 +17,7 @@ pub mod norm;
 pub mod readings;
 pub mod select;
 pub mod stream;
+pub mod walk;
 
 use crate::context::{Context, Environment};
 use crate::env::Env;

@@ -14,12 +14,13 @@ use vlean_conleche::arm;
 use vlean_conleche::block::*;
 use vlean_conleche::context::{self, Context};
 use vlean_conleche::install;
-use vlean_conleche::judgment::{compare, infer, norm, readings, select, stream, At};
+use vlean_conleche::judgment::{compare, infer, norm, readings, select, stream, walk, At};
 use vlean_conleche::layout;
 use vlean_conleche::layout::StageBundle;
 use vlean_conleche::search::core;
 use vlean_conleche::search::readings as rsearch;
 use vlean_conleche::search::select as ssearch;
+use vlean_conleche::search::walk as wsearch;
 use vlean_conleche::vlean;
 
 /// One case: the model's result for `fun` on `x`.
@@ -300,6 +301,75 @@ fn run(d: &D, fun: &str, x: &[S]) -> S {
             };
             bo(ok)
         }
+        "rootB" | "seedsB" | "rootSitesB" => {
+            let (src, pb, before, wit) = (src(0), p(1), d.context(&x[2]), w(3));
+            let g = d.nats(&S::L(d.form(&x[4], "gate").to_vec()));
+            let (nfuel, ifuel, wfuel, tfuel, afuel, gas, mfuel, site) =
+                (g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7]);
+            let roles: Roles = &context::no_roles;
+            let fb = layout::former_bundle(&before, roles, &src, &pb);
+            let rb = layout::ctor_row_bundle(&before, roles, &src, &pb);
+            let (fat, rat) = (at_of(&before, &fb), at_of(&before, &rb));
+            let sh = layout::shape(&pb, &wit.sort);
+            let ctx = layout::relaxed_ctx(&src, &pb, &wit);
+            let row_fuel = core::Fuel {
+                norm: nfuel,
+                infer: tfuel,
+                apart: afuel,
+            };
+            let row_search = |e: &vlean_conleche::positivity::NestCtorNf| {
+                ssearch::row_select(rat, row_fuel, &sh, &wit.classes, e)
+            };
+            let row_check = |e: &vlean_conleche::positivity::NestCtorNf,
+                             t: &select::RowSelectAt| {
+                select::row_select_at(rat, &sh, &wit.gen, &wit.read, &wit.classes, e, t)
+            };
+            let ws = wsearch::WalkSearch {
+                at: fat,
+                fuel: core::Fuel {
+                    norm: nfuel,
+                    infer: ifuel,
+                    apart: afuel,
+                },
+                wfuel,
+                ctx: &ctx,
+                row: &row_search,
+            };
+            let wk = walk::Walk {
+                at: fat,
+                rows: &row_check,
+                ctx: &ctx,
+            };
+            let ok = match fun {
+                "rootB" => match ws.root(gas, mfuel, &sh, &wit.params, &wit.holes) {
+                    Some(t) => {
+                        walk::root_cert_at(&wk, &sh, &wit.params, &wit.holes, &t)
+                            .expect("the checker rejects a searched root");
+                        true
+                    }
+                    None => false,
+                },
+                "seedsB" => vlean_conleche::classes::class_seeds(&ctx, &wit.holes, &wit.classes)
+                    .iter()
+                    .all(|s| match ws.seed(gas, s) {
+                        Some(t) => {
+                            walk::seed_cert_at(&wk, s, &t)
+                                .expect("the checker rejects a searched seed");
+                            true
+                        }
+                        None => false,
+                    }),
+                _ => {
+                    let fuels: Vec<Vec<u64>> = sh
+                        .members
+                        .iter()
+                        .map(|m| vec![site; m.ctors.len()])
+                        .collect();
+                    walk::root_sites(&sh, &ctx, &wit.holes, &fuels).is_ok()
+                }
+            };
+            bo(ok)
+        }
         _ => panic!("no case {fun}"),
     }
 }
@@ -385,7 +455,7 @@ fn gen_s(g: &vlean_conleche::generator::ClassGen) -> S {
 }
 
 /// The V items: every one must have a case.
-const ITEMS: u32 = 36;
+const ITEMS: u32 = 39;
 
 #[test]
 fn the_models_agree_with_the_lean_definitions() {
