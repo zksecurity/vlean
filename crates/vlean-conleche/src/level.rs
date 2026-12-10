@@ -1,6 +1,6 @@
 //! Universe levels and their decision procedure (`Kernel/Level.lean`).
 
-use crate::Name;
+use crate::{add, int_add, sub, Name};
 
 /// `Kernel/Expr.lean` `Level`; equality is structural, as con-leche's `BEq Level` is.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
@@ -114,7 +114,7 @@ pub fn leq_core(fuel: u64, l: &Level, r: &Level, diff: i64) -> Option<bool> {
     match fuel {
         0 => None,
         _ => {
-            let fuel = fuel - 1;
+            let fuel = sub(fuel, 1);
             if *l == Level::Zero && diff >= 0 {
                 Some(true)
             } else if *r == Level::Zero && diff < 0 {
@@ -132,8 +132,8 @@ pub fn rest(fuel: u64, l: &Level, r: &Level, diff: i64) -> Option<bool> {
         (Level::Param(a), Level::Param(x)) => Some(a == x && diff >= 0),
         (Level::Param(_), Level::Zero) => Some(false),
         (Level::Zero, Level::Param(_)) => Some(diff >= 0),
-        (Level::Succ(s), _) => leq_core(fuel, s, r, diff - 1),
-        (_, Level::Succ(s)) => leq_core(fuel, l, s, diff + 1),
+        (Level::Succ(s), _) => leq_core(fuel, s, r, int_add(diff, -1)),
+        (_, Level::Succ(s)) => leq_core(fuel, l, s, int_add(diff, 1)),
         (Level::Max(a, b), _) => {
             if leq_core(fuel, a, r, diff)? {
                 leq_core(fuel, b, r, diff)
@@ -272,7 +272,7 @@ pub fn name_nodup(ns: &[Name]) -> bool {
 pub fn eval(phi: &dyn Fn(Name) -> u64, l: &Level) -> u64 {
     match l {
         Level::Zero => 0,
-        Level::Succ(l) => eval(phi, l) + 1,
+        Level::Succ(l) => add(eval(phi, l), 1),
         Level::Max(l, r) => eval(phi, l).max(eval(phi, r)),
         Level::IMax(l, r) => {
             if eval(phi, r) == 0 {

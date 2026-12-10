@@ -7,7 +7,7 @@ use crate::env::{ConstantInfo, ConstantVal, Env, IndCaps, ProjTable, RecRule, Re
 use crate::expr::{self, Expr};
 use crate::level::{self, PropWhen};
 use crate::positivity::{self, Find, NestCtx};
-use crate::{CheckError, Nat};
+use crate::{add, count, len, sub, CheckError, Nat};
 
 // Kernel/Install.lean Env.pushDelta
 pub fn push_delta(env: &Env, l: &[ConstantInfo], q: &[ProjTable]) -> Env {
@@ -28,7 +28,7 @@ pub fn former_z(cv_t: &ConstantVal) -> PropWhen {
 
 // Kernel/Inductives/BlockInstall.lean blockCapsAt
 pub fn block_caps_at(p: &BlockShape, mi: Nat, is_rec: bool) -> IndCaps {
-    let ms = p.members.get(mi as usize).cloned().unwrap_or_default();
+    let ms = crate::get(&p.members, mi).cloned().unwrap_or_default();
     let never_zero = level::prop_when_is_never(&former_z(&ms.declared));
     match (ms.ctors.as_slice(), ms.n_idx) {
         ([c], n_idx) => IndCaps {
@@ -75,9 +75,7 @@ pub fn block_formers(p: &BlockShape, is_rec: bool) -> Vec<ConstantInfo> {
     p.members
         .iter()
         .enumerate()
-        .map(|(i, ms)| {
-            ConstantInfo::IndInfo(ms.declared.clone(), block_caps_at(p, i as Nat, is_rec))
-        })
+        .map(|(i, ms)| ConstantInfo::IndInfo(ms.declared.clone(), block_caps_at(p, len(i), is_rec)))
         .collect()
 }
 
@@ -104,7 +102,7 @@ pub fn rec_fire(p: &BlockShape, rc: &RecShape) -> RecRuleFire {
                 Expr::Const(_, us) => {
                     let n_i = rc.m_i.saturating_sub(rc.r_p);
                     let args = expr::get_app_args(&dom);
-                    let keep = args.len().saturating_sub(n_i as usize);
+                    let keep = args.len().saturating_sub(count(n_i));
                     RecRuleFire::Nested(
                         us.clone(),
                         args[..keep]
@@ -140,7 +138,7 @@ pub fn block_recs(p: &BlockShape, recs: &[RecShape]) -> Vec<ConstantInfo> {
 
 // Kernel/Inductives/StructParts.lean structProjPs
 pub fn struct_proj_ps(n_p: Nat) -> Vec<Expr> {
-    (0..n_p).map(|k| expr::bvar(n_p - k)).collect()
+    (0..n_p).map(|k| expr::bvar(sub(n_p, k))).collect()
 }
 
 // Kernel/Inductives/StructParts.lean structProjArgP
@@ -161,7 +159,7 @@ pub fn struct_proj_bodies_go(
         (k, Expr::ForallE(fdom, body)) => {
             let mut vs2 = vec![struct_proj_arg_p(t, i)];
             vs2.extend(vs.iter().cloned());
-            struct_proj_bodies_go(t, &vs2, k - 1, i + 1, body).map(|mut rest| {
+            struct_proj_bodies_go(t, &vs2, sub(k, 1), add(i, 1), body).map(|mut rest| {
                 rest.insert(0, expr::instantiate_lift(fdom, vs, 0));
                 rest
             })

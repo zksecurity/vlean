@@ -6,7 +6,7 @@ use std::rc::Rc;
 use crate::env::{ConstantInfo, ConstantVal, FEnv};
 use crate::expr::{self, Expr};
 use crate::level::Level;
-use crate::{Name, Nat};
+use crate::{add, len, Name, Nat};
 
 /// `Kernel/Inductives/Positivity.lean` `NestKey`.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
@@ -108,13 +108,14 @@ fn lps_levels(ctx: &NestCtx) -> Vec<Level> {
 
 // Kernel/Inductives/Positivity.lean NestCtx.hiAt
 pub fn hi_at(ctx: &NestCtx, nf: Nat) -> Nat {
-    ctx.n_p + ctx.names.len() as Nat + nf
+    add(add(ctx.n_p, len(ctx.names.len())), nf)
 }
 
 // Kernel/Inductives/Positivity.lean nestCtorEntry
 pub fn nest_ctor_entry(c: Name, ci: &ConstantInfo) -> Option<(ConstantVal, Nat, Nat)> {
     match ci {
-        ConstantInfo::CtorInfo(cv, n_pc, n_f, _) => match expr::strip_pis(n_pc + n_f, &cv.ty) {
+        ConstantInfo::CtorInfo(cv, n_pc, n_f, _) => match expr::strip_pis(add(*n_pc, *n_f), &cv.ty)
+        {
             Some((_, body)) => match expr::get_app_fn(&body) {
                 Expr::Const(n, _) => {
                     if *n == c {
@@ -174,7 +175,7 @@ pub fn nest_hole_at(ctx: &NestCtx, prog: &[NestHole], i: Nat) -> Option<NestHole
     if ctx.n_p <= i {
         let mut stack = root_holes(ctx);
         stack.extend(prog.iter().rev().cloned());
-        stack.get((i - ctx.n_p) as usize).cloned()
+        crate::get(&stack, crate::sub(i, ctx.n_p)).cloned()
     } else {
         None
     }
@@ -185,7 +186,7 @@ pub fn nest_hole_img(ctx: &NestCtx, prog: &[NestHole], i: Nat) -> Option<Expr> {
     match prog.split_first() {
         None => {
             if ctx.n_p <= i && i < hi_at(ctx, 0) {
-                let name = ctx.names[(i - ctx.n_p) as usize];
+                let name = *crate::get(&ctx.names, crate::sub(i, ctx.n_p))?;
                 Some(expr::mk_app_n(
                     expr::cnst(name, lps_levels(ctx)),
                     &ctx.params,
@@ -195,7 +196,7 @@ pub fn nest_hole_img(ctx: &NestCtx, prog: &[NestHole], i: Nat) -> Option<Expr> {
             }
         }
         Some((h, prog)) => {
-            if i == hi_at(ctx, prog.len() as Nat) {
+            if i == hi_at(ctx, len(prog.len())) {
                 let img = |j| nest_hole_img(ctx, prog, j);
                 let ds: Vec<Expr> = h
                     .key
@@ -220,8 +221,8 @@ pub fn ph_app(b: Nat, e: &Expr, n: Nat) -> Option<(Name, Vec<Level>)> {
         (Expr::Const(c, us), 0) => Some((*c, us.clone())),
         (Expr::App(f, x), n) if n > 0 => match &**x {
             Expr::FVar(j, _) => {
-                if *j == b + (n - 1) {
-                    ph_app(b, f, n - 1)
+                if *j == add(b, crate::sub(n, 1)) {
+                    ph_app(b, f, crate::sub(n, 1))
                 } else {
                     None
                 }
@@ -272,7 +273,7 @@ pub fn nest_canon_sub(
             names
                 .iter()
                 .position(|x| *x == c)
-                .map(|m| expr::fvar(n + m as Nat, expr::sort0()))
+                .map(|m| expr::fvar(add(n, len(m)), expr::sort0()))
         } else {
             None
         }
@@ -287,10 +288,10 @@ pub fn nest_canon_crest(names: &[Name], us: &[Level], n: Nat, cty: &Expr) -> Opt
 
 // Kernel/Inductives/Positivity.lean nestKeyMap
 pub fn nest_key_map(ds: &[Expr], holes: &[Expr], i: Nat) -> Option<Expr> {
-    if (i as usize) < ds.len() {
-        ds.get(i as usize).cloned()
+    if i < len(ds.len()) {
+        crate::get(ds, i).cloned()
     } else {
-        holes.get(i as usize - ds.len()).cloned()
+        crate::get(holes, crate::sub(i, len(ds.len()))).cloned()
     }
 }
 
@@ -302,7 +303,7 @@ pub fn nest_crest(
     holes: &[Expr],
     cty: &Expr,
 ) -> Option<Expr> {
-    nest_canon_crest(names, us, ds.len() as Nat, cty)
+    nest_canon_crest(names, us, len(ds.len()), cty)
         .map(|e| expr::replace_fvars(&|i| nest_key_map(ds, holes, i), &e))
 }
 
@@ -373,7 +374,7 @@ pub fn nest_holes(ctx: &NestCtx) -> Option<Vec<Expr>> {
     (0..ctx.names.len())
         .map(|mm| match ctx.formers.get(mm) {
             Some(cv) => expr::inst_pis_with(&ctx.params, &cv.ty)
-                .map(|ty| expr::fvar(ctx.n_p + mm as Nat, ty)),
+                .map(|ty| expr::fvar(add(ctx.n_p, len(mm)), ty)),
             None => None,
         })
         .collect()
@@ -395,7 +396,7 @@ pub fn pi_doms_occ(names: &[Name], lo: Nat, hi: Nat, n: Nat, e: &Expr) -> bool {
     match (n, e) {
         (0, _) => false,
         (n, Expr::ForallE(d, b)) => {
-            expr::nest_occ(names, lo, hi, d) || pi_doms_occ(names, lo, hi, n - 1, b)
+            expr::nest_occ(names, lo, hi, d) || pi_doms_occ(names, lo, hi, crate::sub(n, 1), b)
         }
         _ => false,
     }
@@ -445,7 +446,7 @@ pub fn grp_news(us: &[Level], ds: &[Expr], hi: Nat, grp: &[(Name, Expr)]) -> Vec
                 ds: ds.to_vec(),
             },
             base: hi,
-            n_idx: expr::pi_binders(ty).0.len() as Nat,
+            n_idx: len(expr::pi_binders(ty).0.len()),
         })
         .collect()
 }
@@ -454,7 +455,7 @@ pub fn grp_news(us: &[Level], ds: &[Expr], hi: Nat, grp: &[(Name, Expr)]) -> Vec
 pub fn grp_holes(hi: Nat, grp: &[(Name, Expr)]) -> Vec<Expr> {
     grp.iter()
         .enumerate()
-        .map(|(i, (_, ty))| expr::fvar(hi + i as Nat, ty.clone()))
+        .map(|(i, (_, ty))| expr::fvar(add(hi, len(i)), ty.clone()))
         .collect()
 }
 
@@ -492,7 +493,7 @@ pub fn group_ctors(ctx: &NestCtx, n_pc: Nat, cs: &[Name]) -> Option<Vec<(Constan
 
 // Verify/Inductives/PosDeriv.lean ProgScoped (decided with `wscopedB`, `WScoped`'s Bool form)
 pub fn prog_scoped(ctx: &NestCtx, prog: &[NestHole]) -> bool {
-    let d = hi_at(ctx, prog.len() as Nat);
+    let d = hi_at(ctx, len(prog.len()));
     prog.iter()
         .rev()
         .all(|hk| hk.key.ds.iter().all(|x| expr::wscoped_b(d, x)))

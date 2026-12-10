@@ -7,7 +7,7 @@ use crate::classes::{self, BlockShape, ClassRead, ClassSlot, TargetMajor};
 use crate::env::{ConstantVal, RecRuleFire};
 use crate::expr::{self, Expr};
 use crate::level::{self, Level};
-use crate::{CheckError, Name, Nat};
+use crate::{add, count, len, sub, CheckError, Name, Nat};
 
 /// `Kernel/Inductives/GenRec.lean` `ClassField`.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
@@ -47,6 +47,11 @@ fn get_d<T: Clone + Default>(xs: &[T], i: usize) -> T {
     xs.get(i).cloned().unwrap_or_default()
 }
 
+/// Lean's `xs.getD n default` at a `Nat` position.
+fn get_n<T: Clone + Default>(xs: &[T], n: Nat) -> T {
+    crate::get(xs, n).cloned().unwrap_or_default()
+}
+
 // Kernel/Inductives/GenRec.lean classBinder
 pub fn class_binder(x: &Expr) -> Expr {
     expr::fvar_type_d(x)
@@ -60,7 +65,7 @@ impl ClassGen {
 
     // Kernel/Inductives/GenRec.lean ClassGen.slotVar
     pub fn slot_var(&self, s: Nat) -> Expr {
-        expr::fvar(self.n_p + s, expr::sort0())
+        expr::fvar(add(self.n_p, s), expr::sort0())
     }
 
     // Kernel/Inductives/GenRec.lean ClassGen.motVar
@@ -74,8 +79,8 @@ impl ClassGen {
 
     // Kernel/Inductives/GenRec.lean ClassGen.major
     pub fn major(&self, c: Nat, d: Nat) -> Option<(Vec<Expr>, Expr)> {
-        let ci = get_d(&self.cls, c as usize);
-        let ty = expr::inst_pis_with(&ci.ds, &get_d(&self.former_tys, c as usize))?;
+        let ci = get_n(&self.cls, c);
+        let ty = expr::inst_pis_with(&ci.ds, &get_n(&self.former_tys, c))?;
         let (ifs, _) = expr::open_pis_at_fvars(ci.n_idx, &ty, d)?;
         let mut args = ci.ds.clone();
         args.extend(ifs.iter().cloned());
@@ -96,17 +101,17 @@ impl ClassGen {
     // Kernel/Inductives/GenRec.lean ClassGen.ihParts
     pub fn ih_parts(&self, t: Nat, tele: Nat, w: &Expr, d: Nat) -> Option<(Vec<Expr>, Vec<Expr>)> {
         let (xs, leaf) = expr::open_pis_at_fvars(tele, w, d)?;
-        let n_pc = get_d(&self.cls, t as usize).n_pc as usize;
+        let n_pc = count(get_n(&self.cls, t).n_pc);
         let args = expr::get_app_args(&leaf);
         Some((xs, args.into_iter().skip(n_pc).collect()))
     }
 
     // Kernel/Inductives/GenRec.lean ClassGen.minorTy
     pub fn minor_ty(&self, c: Nat, x: &ClassCtor, d: Nat) -> Option<Expr> {
-        let ci = get_d(&self.cls, c as usize);
+        let ci = get_n(&self.cls, c);
         let (fvs, res) = expr::open_pis_at_fvars(x.n_f, &x.ty_d, d)?;
         let ws = expr::target_pi_doms_with(&fvs, &x.ty_n)?;
-        let recs: Vec<(usize, Nat, Nat)> = (0..x.n_f as usize)
+        let recs: Vec<(usize, Nat, Nat)> = (0..count(x.n_f))
             .filter_map(|i| match kind_at(&x.kinds, i) {
                 ClassField::Recursive(t, tele) => Some((i, t, tele)),
                 ClassField::Ordinary => None,
@@ -115,7 +120,7 @@ impl ClassGen {
         let ihs = (0..recs.len())
             .map(|l| {
                 let (i, t, tele) = recs[l];
-                let e = d + x.n_f + l as Nat;
+                let e = add(add(d, x.n_f), len(l));
                 let (xs, idx) = self.ih_parts(t, tele, &get_d(&ws, i), e)?;
                 let doms: Vec<Expr> = xs.iter().map(|v| self.binder(v)).collect();
                 let mut args = idx;
@@ -129,7 +134,7 @@ impl ClassGen {
             .collect::<Option<Vec<Expr>>>()?;
         let mut concl_args: Vec<Expr> = expr::get_app_args(&res)
             .into_iter()
-            .skip(ci.n_pc as usize)
+            .skip(count(ci.n_pc))
             .collect();
         let mut ctor_args = ci.ds.clone();
         ctor_args.extend(fvs.iter().cloned());
@@ -147,16 +152,17 @@ impl ClassGen {
     pub fn prefix_binders(&self) -> Option<Vec<Expr>> {
         let slot_bs = (0..self.slots.len())
             .map(|s| {
-                let d = self.n_p + s as Nat;
+                let d = add(self.n_p, len(s));
                 match get_d(&self.slots, s) {
                     ClassSlot::Motive(_) => {
                         let c = (0..s)
                             .filter(|s2| matches!(get_d(&self.slots, *s2), ClassSlot::Motive(_)))
-                            .count() as Nat;
+                            .count();
+                        let c = len(c);
                         self.motive_ty(c, d)
                     }
                     ClassSlot::Minor(c, ctor, _) => {
-                        let ctors = self.ctors.get(c as usize).cloned().unwrap_or_default();
+                        let ctors: Vec<ClassCtor> = get_n(&self.ctors, c);
                         let x = ctors.into_iter().find(|x| x.cv.name == ctor)?;
                         self.minor_ty(c, &x, d)
                     }
@@ -172,9 +178,9 @@ impl ClassGen {
 // Kernel/Inductives/GenRec.lean classGenRecTy
 pub fn class_gen_rec_ty(g: &ClassGen, c: Nat) -> Option<Expr> {
     let pre = &g.pre;
-    let r_p = pre.len() as Nat;
+    let r_p = len(pre.len());
     let (ifs, maj) = g.major(c, r_p)?;
-    let t = expr::fvar(r_p + ifs.len() as Nat, maj.clone());
+    let t = expr::fvar(add(r_p, len(ifs.len())), maj.clone());
     let mut doms = pre.clone();
     doms.extend(ifs.iter().map(|v| g.binder(v)));
     doms.push(maj);
@@ -196,36 +202,37 @@ pub fn class_gen_rule(
     x: &ClassCtor,
 ) -> Option<Expr> {
     let pre = &g.pre;
-    let r_p = pre.len() as Nat;
+    let r_p = len(pre.len());
     let s = g.slots.iter().position(|sl| match sl {
         ClassSlot::Minor(c2, ctor, _) => *c2 == c && *ctor == x.cv.name,
         _ => false,
-    })? as Nat;
+    })?;
+    let s = len(s);
     let (fvs, _) = expr::open_pis_at_fvars(x.n_f, &x.ty_d, r_p)?;
     let ws = expr::target_pi_doms_with(&fvs, &x.ty_n)?;
     let pvars: Vec<Expr> = (0..r_p)
         .map(|i| {
             if i < g.n_p {
-                get_d(&g.params, i as usize)
+                get_n(&g.params, i)
             } else {
-                g.slot_var(i - g.n_p)
+                g.slot_var(sub(i, g.n_p))
             }
         })
         .collect();
     let mut ihs = Vec::new();
-    for i in 0..x.n_f as usize {
+    for i in 0..count(x.n_f) {
         match kind_at(&x.kinds, i) {
             ClassField::Ordinary => {}
             ClassField::Recursive(t, tele) => {
                 let f = get_d(&fvs, i);
-                let (xs, idx) = g.ih_parts(t, tele, &get_d(&ws, i), r_p + x.n_f)?;
+                let (xs, idx) = g.ih_parts(t, tele, &get_d(&ws, i), add(r_p, x.n_f))?;
                 let r = rec_of(t)?;
                 let mut args = pvars.clone();
                 args.extend(idx);
                 args.push(expr::mk_app_n(f, &xs));
                 let doms: Vec<Expr> = xs.iter().map(|v| g.binder(v)).collect();
                 let body = expr::mk_app_n(expr::cnst(r, rlvls.to_vec()), &args);
-                ihs.push(expr::close_lams(&doms, r_p + x.n_f, &body));
+                ihs.push(expr::close_lams(&doms, add(r_p, x.n_f), &body));
             }
         }
     }
@@ -258,7 +265,7 @@ pub fn class_minor_slot(
         .filter_map(|s| match rd.slots.get(s) {
             Some(ClassSlot::Minor(c2, ctor2, ihs)) => {
                 if *c2 == c && *ctor2 == ctor {
-                    Some((s as Nat, ihs.clone()))
+                    Some((len(s), ihs.clone()))
                 } else {
                     None
                 }
@@ -290,7 +297,7 @@ pub fn class_fields_of(
     let hits: Vec<&(Nat, Nat)> = ihs.iter().filter(|h| h.0 == i).collect();
     let k = match (expr::nest_occ(&p.member_names(), 0, 0, &w), hits.as_slice()) {
         (false, []) => ClassField::Ordinary,
-        (true, [(_, t)]) => ClassField::Recursive(*t, expr::pi_binders(&w).0.len() as Nat),
+        (true, [(_, t)]) => ClassField::Recursive(*t, len(expr::pi_binders(&w).0.len())),
         _ => {
             return Err(CheckError::Invalid(format!(
                 "generated recursor: the inductive hypotheses of {ctor}'s minor premise are not \
@@ -298,7 +305,7 @@ pub fn class_fields_of(
             )))
         }
     };
-    let mut ks = class_fields_of(p, ctor, ihs, i + 1, fs)?;
+    let mut ks = class_fields_of(p, ctor, ihs, add(i, 1), fs)?;
     ks.insert(0, k);
     Ok(ks)
 }
@@ -361,7 +368,7 @@ pub fn stream_nested_ok(ty: &Expr, m_i: Nat, r_p: Nat, fire: &RecRuleFire) -> bo
                     .iter()
                     .map(|x| expr::lift_loose_bvars(n, 0, x))
                     .collect();
-                want.extend((0..n).map(|i| expr::bvar(n - 1 - i)));
+                want.extend((0..n).map(|i| expr::bvar(sub(sub(n, 1), i))));
                 heads && expr::get_app_args(&dom) == want
             }
             _ => false,

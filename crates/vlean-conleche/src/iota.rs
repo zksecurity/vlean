@@ -4,18 +4,18 @@
 use crate::env::{ConstantVal, RecRule, RecRuleFire};
 use crate::expr::{self, Expr};
 use crate::level::Level;
-use crate::{Name, Nat};
+use crate::{add, count, len, sub, Name, Nat};
 
 // Kernel/Inductives/IotaEq.lean motiveLevel?
-#[allow(clippy::int_plus_one)] // the source's guard, `nIdx + 1 ≤ k`
 pub fn motive_level(pre: &[Expr], n_idx: Nat, body: &Expr) -> Option<Level> {
     match expr::get_app_fn(body) {
         Expr::BVar(k) => {
             let k = *k;
-            let len = pre.len() as Nat;
-            if n_idx + 1 <= k && k < n_idx + 1 + len {
-                let at = (len.saturating_sub(1)).saturating_sub(k - (n_idx + 1));
-                match expr::pi_result(&pre.get(at as usize).cloned().unwrap_or_default()) {
+            let n = len(pre.len());
+            let lo = add(n_idx, 1);
+            if lo <= k && k < add(lo, n) {
+                let at = sub(sub(n, 1), sub(k, lo));
+                match expr::pi_result(&crate::get(pre, at).cloned().unwrap_or_default()) {
                     Expr::Sort(u) => Some(u.clone()),
                     _ => None,
                 }
@@ -34,7 +34,7 @@ pub type IotaFrame = (Vec<Expr>, Vec<Expr>, Expr, Level);
 // Kernel/Inductives/IotaEq.lean iotaFrame
 pub fn iota_frame(cv: &ConstantVal, m_i: Nat, r_p: Nat) -> Option<IotaFrame> {
     let (pre, rest) = expr::strip_pis(r_p, &cv.ty)?;
-    let (doms, body) = expr::strip_pis(m_i.saturating_sub(r_p) + 1, &rest)?;
+    let (doms, body) = expr::strip_pis(add(sub(m_i, r_p), 1), &rest)?;
     let u = motive_level(&pre, m_i.saturating_sub(r_p), &body)?;
     Some((pre, doms, body, u))
 }
@@ -53,7 +53,7 @@ pub fn pi_tele(e: &Expr) -> (Nat, Expr) {
     match e {
         Expr::ForallE(_, b) => {
             let (n, body) = pi_tele(b);
-            (n + 1, body)
+            (add(n, 1), body)
         }
         e => (0, e.clone()),
     }
@@ -61,11 +61,11 @@ pub fn pi_tele(e: &Expr) -> (Nat, Expr) {
 
 // Kernel/Inductives/IotaEq.lean minorsOf
 pub fn minors_of(pre: &[Expr], mot: Nat) -> Vec<Nat> {
-    (0..pre.len() as Nat)
+    (0..len(pre.len()))
         .filter(|q| {
-            let (n, body) = pi_tele(&pre.get(*q as usize).cloned().unwrap_or_default());
+            let (n, body) = pi_tele(&crate::get(pre, *q).cloned().unwrap_or_default());
             match expr::get_app_fn(&body) {
-                Expr::BVar(m) => mot < *q && *m == n + (q.saturating_sub(1)).saturating_sub(mot),
+                Expr::BVar(m) => mot < *q && *m == add(n, sub(sub(*q, 1), mot)),
                 _ => false,
             }
         })
@@ -86,9 +86,9 @@ pub fn iota_parts_of(
     let Expr::BVar(k) = expr::get_app_fn(&body) else {
         return None;
     };
-    let q = *minors_of(&pre, (r_p + n_idx).saturating_sub(*k)).get(i as usize)?;
-    let (fd, inner) = expr::strip_pis(n_f, &pre.get(q as usize).cloned().unwrap_or_default())?;
-    let dom = doms.get(n_idx as usize).cloned().unwrap_or_default();
+    let q = *crate::get(&minors_of(&pre, sub(add(r_p, n_idx), *k)), i)?;
+    let (fd, inner) = expr::strip_pis(n_f, &crate::get(&pre, q).cloned().unwrap_or_default())?;
+    let dom = crate::get(&doms, n_idx).cloned().unwrap_or_default();
     let Expr::Const(_, us) = expr::get_app_fn(&dom) else {
         return None;
     };
@@ -97,15 +97,15 @@ pub fn iota_parts_of(
     let (n_ih, concl) = pi_tele(&inner);
     let idx = expr::get_app_args(&concl)
         .into_iter()
-        .take(n_idx as usize)
+        .take(count(n_idx))
         .map(|a| expr::lift_loose_bvars(lift, n_f, &expr::drop_vars(n_ih, &a)))
         .collect();
-    let keep = args.len().saturating_sub(n_idx as usize);
+    let keep = args.len().saturating_sub(count(n_idx));
     Some(IotaParts {
         field_doms: fd
             .iter()
             .enumerate()
-            .map(|(j, d)| expr::lift_loose_bvars(lift, j as Nat, d))
+            .map(|(j, d)| expr::lift_loose_bvars(lift, len(j), d))
             .collect(),
         idx,
         us: us.clone(),
@@ -130,7 +130,7 @@ pub fn rec_rule_iota_params(rl: &RecRule, r_p: Nat, cn_p: Nat) -> Vec<Expr> {
     match &rl.fire {
         RecRuleFire::Nested(_, pins) => pins.clone(),
         _ => (0..cn_p.min(r_p))
-            .map(|i| expr::bvar(r_p - 1 - i))
+            .map(|i| expr::bvar(sub(sub(r_p, 1), i)))
             .collect(),
     }
 }
@@ -154,12 +154,9 @@ pub fn iota_parts_at(
         expr::strip_pis(rl.nfields, &expr::instantiate_lift(&ctor_body, &rev, 0))?;
     let indices: Vec<Expr> = expr::get_app_args(&concl)
         .into_iter()
-        .skip(cn_p as usize)
+        .skip(count(cn_p))
         .collect();
-    if !(params.len() as Nat == cn_p
-        && r_p <= m_i
-        && indices.len() as Nat == m_i.saturating_sub(r_p))
-    {
+    if !(len(params.len()) == cn_p && r_p <= m_i && len(indices.len()) == sub(m_i, r_p)) {
         return None;
     }
     Some(IotaParts {

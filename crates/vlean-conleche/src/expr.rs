@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use crate::env::ConstantVal;
 use crate::level::{self, Level};
-use crate::{Name, Nat};
+use crate::{add, len, pos, sub, Name, Nat};
 
 /// A natural-number literal: little-endian 32-bit limbs with no trailing zero limb, so that
 /// structural equality is numeric equality.
@@ -132,13 +132,13 @@ pub fn instantiate1(e: &Expr, v: &Expr, d: Nat) -> Expr {
             if *i == d {
                 v.clone()
             } else if *i > d {
-                bvar(i - 1)
+                bvar(sub(*i, 1))
             } else {
                 bvar(*i)
             }
         }
         Expr::FVar(..) | Expr::Sort(_) | Expr::Const(..) | Expr::Lit(_) => e.clone(),
-        _ => map_children(e, &mut |x, under| instantiate1(x, v, d + under as Nat)),
+        _ => map_children(e, &mut |x, under| instantiate1(x, v, add(d, under as Nat))),
     }
 }
 
@@ -149,7 +149,7 @@ pub fn loose_bvars_bounded(k: Nat, e: &Expr) -> bool {
         Expr::FVar(..) | Expr::Sort(_) | Expr::Const(..) | Expr::Lit(_) => true,
         _ => children(e)
             .into_iter()
-            .all(|(x, under)| loose_bvars_bounded(k + under as Nat, x)),
+            .all(|(x, under)| loose_bvars_bounded(add(k, under as Nat), x)),
     }
 }
 
@@ -165,7 +165,7 @@ pub fn has_fvar(e: &Expr) -> bool {
 // Kernel/ExprOps.lean Expr.bvarBound
 pub fn bvar_bound(e: &Expr) -> Nat {
     match e {
-        Expr::BVar(i) => i + 1,
+        Expr::BVar(i) => add(*i, 1),
         Expr::FVar(..) | Expr::Sort(_) | Expr::Const(..) | Expr::Lit(_) => 0,
         Expr::App(f, a) => bvar_bound(f).max(bvar_bound(a)),
         Expr::Lam(ty, body) | Expr::ForallE(ty, body) => {
@@ -181,7 +181,7 @@ pub fn bvar_bound(e: &Expr) -> Nat {
 // Kernel/ExprOps.lean Expr.fvarRange
 pub fn fvar_range(e: &Expr) -> Nat {
     match e {
-        Expr::FVar(idx, _) => idx + 1,
+        Expr::FVar(idx, _) => add(*idx, 1),
         Expr::BVar(_) | Expr::Sort(_) | Expr::Const(..) | Expr::Lit(_) => 0,
         _ => children(e)
             .into_iter()
@@ -208,15 +208,16 @@ pub fn instantiate_list(e: &Expr, vs: &[Expr], d: Nat) -> Expr {
             let j = *j;
             if j < d {
                 bvar(j)
-            } else if ((j - d) as usize) < vs.len() {
-                let k = (j - d) as usize;
+            } else if let Some(k) = pos(sub(j, d)).filter(|k| *k < vs.len()) {
                 instantiate_list(&vs[k], &vs[..k], d)
             } else {
-                bvar(j.saturating_sub(vs.len() as Nat))
+                bvar(sub(j, len(vs.len())))
             }
         }
         Expr::FVar(..) | Expr::Sort(_) | Expr::Const(..) | Expr::Lit(_) => e.clone(),
-        _ => map_children(e, &mut |x, under| instantiate_list(x, vs, d + under as Nat)),
+        _ => map_children(e, &mut |x, under| {
+            instantiate_list(x, vs, add(d, under as Nat))
+        }),
     }
 }
 
@@ -225,14 +226,14 @@ pub fn lift_loose_bvars(amount: Nat, c: Nat, e: &Expr) -> Expr {
     match e {
         Expr::BVar(i) => {
             if *i >= c {
-                bvar(i + amount)
+                bvar(add(*i, amount))
             } else {
                 bvar(*i)
             }
         }
         Expr::FVar(..) | Expr::Sort(_) | Expr::Const(..) | Expr::Lit(_) => e.clone(),
         _ => map_children(e, &mut |x, under| {
-            lift_loose_bvars(amount, c + under as Nat, x)
+            lift_loose_bvars(amount, add(c, under as Nat), x)
         }),
     }
 }
@@ -244,14 +245,16 @@ pub fn instantiate_lift(e: &Expr, vs: &[Expr], d: Nat) -> Expr {
             let j = *j;
             if j < d {
                 bvar(j)
-            } else if ((j - d) as usize) < vs.len() {
-                lift_loose_bvars(d, 0, &vs[(j - d) as usize])
+            } else if let Some(k) = pos(sub(j, d)).filter(|k| *k < vs.len()) {
+                lift_loose_bvars(d, 0, &vs[k])
             } else {
-                bvar(j.saturating_sub(vs.len() as Nat))
+                bvar(sub(j, len(vs.len())))
             }
         }
         Expr::FVar(..) | Expr::Sort(_) | Expr::Const(..) | Expr::Lit(_) => e.clone(),
-        _ => map_children(e, &mut |x, under| instantiate_lift(x, vs, d + under as Nat)),
+        _ => map_children(e, &mut |x, under| {
+            instantiate_lift(x, vs, add(d, under as Nat))
+        }),
     }
 }
 
@@ -259,7 +262,7 @@ pub fn instantiate_lift(e: &Expr, vs: &[Expr], d: Nat) -> Expr {
 pub fn drop_vars(n: Nat, e: &Expr) -> Expr {
     match n {
         0 => e.clone(),
-        _ => drop_vars(n - 1, &instantiate1(e, &sort0(), 0)),
+        _ => drop_vars(sub(n, 1), &instantiate1(e, &sort0(), 0)),
     }
 }
 
@@ -274,7 +277,7 @@ pub fn abstract1(e: &Expr, d: Nat, k: Nat) -> Expr {
                 e.clone()
             }
         }
-        _ => map_children(e, &mut |x, under| abstract1(x, d, k + under as Nat)),
+        _ => map_children(e, &mut |x, under| abstract1(x, d, add(k, under as Nat))),
     }
 }
 
@@ -310,7 +313,7 @@ pub fn mk_app_n(f: Expr, args: &[Expr]) -> Expr {
 pub fn strip_lams(k: Nat, e: &Expr) -> Option<(Vec<Expr>, Expr)> {
     match (k, e) {
         (0, e) => Some((vec![], e.clone())),
-        (k, Expr::Lam(ty, b)) => strip_lams(k - 1, b).map(|(mut bs, e)| {
+        (k, Expr::Lam(ty, b)) => strip_lams(sub(k, 1), b).map(|(mut bs, e)| {
             bs.insert(0, (**ty).clone());
             (bs, e)
         }),
@@ -322,7 +325,7 @@ pub fn strip_lams(k: Nat, e: &Expr) -> Option<(Vec<Expr>, Expr)> {
 pub fn strip_pis(k: Nat, e: &Expr) -> Option<(Vec<Expr>, Expr)> {
     match (k, e) {
         (0, e) => Some((vec![], e.clone())),
-        (k, Expr::ForallE(ty, b)) => strip_pis(k - 1, b).map(|(mut bs, e)| {
+        (k, Expr::ForallE(ty, b)) => strip_pis(sub(k, 1), b).map(|(mut bs, e)| {
             bs.insert(0, (**ty).clone());
             (bs, e)
         }),
@@ -386,7 +389,7 @@ pub fn open_pis_at_fvars(n: Nat, e: &Expr, i: Nat) -> Option<(Vec<Expr>, Expr)> 
         (0, e) => Some((vec![], e.clone())),
         (n, Expr::ForallE(dom, body)) => {
             let fv = fvar(i, (**dom).clone());
-            match open_pis_at_fvars(n - 1, &instantiate1(body, &fv, 0), i + 1) {
+            match open_pis_at_fvars(sub(n, 1), &instantiate1(body, &fv, 0), add(i, 1)) {
                 Some((mut fvs, e)) => {
                     fvs.insert(0, fv);
                     Some((fvs, e))
@@ -408,13 +411,13 @@ pub fn has_loose_bvar_b(i: Nat, e: &Expr) -> bool {
         Expr::FVar(..) | Expr::Sort(_) | Expr::Const(..) | Expr::Lit(_) => false,
         _ => children(e)
             .into_iter()
-            .any(|(x, under)| has_loose_bvar_b(i + under as Nat, x)),
+            .any(|(x, under)| has_loose_bvar_b(add(i, under as Nat), x)),
     }
 }
 
 // Kernel/CoreDefs.lean structUsedLater
 pub fn struct_used_later(cty: &Expr, n_p: Nat, j: Nat) -> bool {
-    match strip_pis(n_p + j + 1, cty) {
+    match strip_pis(add(add(n_p, j), 1), cty) {
         Some((_, rest)) => has_loose_bvar_b(0, &rest),
         None => false,
     }
@@ -439,7 +442,7 @@ pub fn close_telescope(doms: &[Expr], i: Nat, body: &Expr) -> Expr {
         None => body.clone(),
         Some((dom, bs)) => pi(
             dom.clone(),
-            abstract1(&close_telescope(bs, i + 1, body), i, 0),
+            abstract1(&close_telescope(bs, add(i, 1), body), i, 0),
         ),
     }
 }
@@ -448,21 +451,24 @@ pub fn close_telescope(doms: &[Expr], i: Nat, body: &Expr) -> Expr {
 pub fn close_lams(doms: &[Expr], i: Nat, body: &Expr) -> Expr {
     match doms.split_first() {
         None => body.clone(),
-        Some((dom, bs)) => lam(dom.clone(), abstract1(&close_lams(bs, i + 1, body), i, 0)),
+        Some((dom, bs)) => lam(
+            dom.clone(),
+            abstract1(&close_lams(bs, add(i, 1), body), i, 0),
+        ),
     }
 }
 
 // Kernel/Inductives/Positivity.lean Expr.depth
 pub fn depth(e: &Expr) -> Nat {
     match e {
-        Expr::App(..) | Expr::Lam(..) | Expr::ForallE(..) | Expr::LetE(..) | Expr::Proj(..) => {
+        Expr::App(..) | Expr::Lam(..) | Expr::ForallE(..) | Expr::LetE(..) | Expr::Proj(..) => add(
             children(e)
                 .into_iter()
                 .map(|(x, _)| depth(x))
                 .max()
-                .unwrap_or(0)
-                + 1
-        }
+                .unwrap_or(0),
+            1,
+        ),
         _ => 1,
     }
 }
@@ -472,7 +478,7 @@ pub const FUEL_SLACK: Nat = 1024;
 
 // Kernel/Inductives/Positivity.lean whnfWalkFuel
 pub fn whnf_walk_fuel(e: &Expr) -> Nat {
-    depth(e) + FUEL_SLACK
+    add(depth(e), FUEL_SLACK)
 }
 
 // Kernel/Inductives/Positivity.lean Expr.replaceFVars
@@ -527,7 +533,7 @@ pub fn target_pi_doms_with(xs: &[Expr], e: &Expr) -> Option<Vec<Expr>> {
 pub fn abstract_prefix(k: Nat, c: Nat, e: &Expr) -> Expr {
     match k {
         0 => e.clone(),
-        _ => abstract_prefix(k - 1, c + 1, &abstract1(e, k - 1, c)),
+        _ => abstract_prefix(sub(k, 1), add(c, 1), &abstract1(e, sub(k, 1), c)),
     }
 }
 

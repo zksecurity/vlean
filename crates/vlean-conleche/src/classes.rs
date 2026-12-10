@@ -6,7 +6,7 @@ use crate::env::{ConstantInfo, ConstantVal, FEnv, RecRule};
 use crate::expr::{self, Expr};
 use crate::level::Level;
 use crate::positivity::{self, NestCtorNf, NestCtx, NestKey};
-use crate::{CheckError, Name, Nat, ANONYMOUS};
+use crate::{add, count, len, CheckError, Name, Nat, ANONYMOUS};
 
 /// `Kernel/Inductives/BlockShape.lean` `MemberShape`.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
@@ -43,12 +43,14 @@ pub struct BlockShape {
 impl BlockShape {
     // Kernel/Inductives/BlockShape.lean BlockShape.k
     pub fn k(&self) -> Nat {
-        self.members.len() as Nat
+        len(self.members.len())
     }
 
     // Kernel/Inductives/BlockShape.lean BlockShape.numCtors (numCtorsOf)
     pub fn num_ctors(&self) -> Nat {
-        self.members.iter().map(|m| m.ctors.len() as Nat).sum()
+        self.members
+            .iter()
+            .fold(0, |n, m| add(n, len(m.ctors.len())))
     }
 
     // Kernel/Inductives/BlockShape.lean BlockShape.memberNames
@@ -178,15 +180,18 @@ pub fn classes(r: &ClassRead) -> Vec<ClassKey> {
 pub fn motive_slot(r: &ClassRead, c: Nat) -> Option<Nat> {
     let ms: Vec<Nat> = (0..r.slots.len())
         .filter(|s| is_motive(r.slots.get(*s)))
-        .map(|s| s as Nat)
+        .map(len)
         .collect();
-    ms.get(c as usize).copied()
+    crate::get(&ms, c).copied()
 }
 
 // Kernel/Inductives/ClassRead.lean classOfMotiveVar
 pub fn class_of_motive_var(n_p: Nat, mot_pos: &[Nat], p: Nat) -> Option<Nat> {
     if n_p <= p {
-        mot_pos.iter().position(|x| *x == p - n_p).map(|i| i as Nat)
+        mot_pos
+            .iter()
+            .position(|x| *x == crate::sub(p, n_p))
+            .map(len)
     } else {
         None
     }
@@ -194,7 +199,7 @@ pub fn class_of_motive_var(n_p: Nat, mot_pos: &[Nat], p: Nat) -> Option<Nat> {
 
 // Kernel/Inductives/ClassRead.lean classReadMinor
 pub fn class_read_minor(n_p: Nat, mot_pos: &[Nat], d: Nat, dom: &Expr) -> Option<ClassSlot> {
-    let n = expr::pi_binders(dom).0.len() as Nat;
+    let n = len(expr::pi_binders(dom).0.len());
     let (fvs, concl) = expr::open_pis_at_fvars(n, dom, d)?;
     let Expr::FVar(p, _) = expr::get_app_fn(&concl) else {
         return None;
@@ -214,7 +219,7 @@ pub fn class_read_minor(n_p: Nat, mot_pos: &[Nat], d: Nat, dom: &Expr) -> Option
                         Some(a) => match expr::get_app_fn(a) {
                             Expr::FVar(f, _) => {
                                 if d <= *f {
-                                    Some((f - d, t))
+                                    Some((crate::sub(*f, d), t))
                                 } else {
                                     None
                                 }
@@ -252,7 +257,7 @@ pub fn class_read_slots(
                         return None;
                     };
                     let args = expr::get_app_args(mdom);
-                    let take = (n_pc(*i) as usize).min(args.len());
+                    let take = count(n_pc(*i)).min(args.len());
                     ClassSlot::Motive(ClassKey {
                         ind: *i,
                         lvls: us.clone(),
@@ -266,7 +271,8 @@ pub fn class_read_slots(
                 mot_pos2.push(d.saturating_sub(np));
             }
             let body = expr::instantiate1(body, &expr::fvar(d, (**dom).clone()), 0);
-            let mut rest = class_read_slots(n_pc, np, n - 1, &mot_pos2, d + 1, &body)?;
+            let mut rest =
+                class_read_slots(n_pc, np, crate::sub(n, 1), &mot_pos2, add(d, 1), &body)?;
             rest.insert(0, slot);
             Some(rest)
         }
@@ -281,12 +287,12 @@ pub fn class_read(n_p: Nat, n_pc: &dyn Fn(Name) -> Nat, recs: &[RecShape]) -> Op
     let slots = class_read_slots(n_pc, n_p, rc0.r_p.saturating_sub(n_p), &[], n_p, &body)?;
     let mot_pos: Vec<Nat> = (0..slots.len())
         .filter(|s| is_motive(slots.get(*s)))
-        .map(|s| s as Nat)
+        .map(len)
         .collect();
     let rec_cls = recs
         .iter()
         .map(|rc| {
-            let (_, concl) = expr::open_pis_at_fvars(rc.m_i + 1, &rc.cv_r.ty, 0)?;
+            let (_, concl) = expr::open_pis_at_fvars(add(rc.m_i, 1), &rc.cv_r.ty, 0)?;
             let Expr::FVar(p, _) = expr::get_app_fn(&concl) else {
                 return None;
             };
@@ -298,7 +304,7 @@ pub fn class_read(n_p: Nat, n_pc: &dyn Fn(Name) -> Nat, recs: &[RecShape]) -> Op
 
 // Kernel/Inductives/RecCheck.lean targetCanonParams
 pub fn target_canon_params(pfvs: &[Expr], e: &Expr) -> Expr {
-    expr::replace_fvars(&|i| pfvs.get(i as usize).cloned(), e)
+    expr::replace_fvars(&|i| crate::get(pfvs, i).cloned(), e)
 }
 
 // Kernel/Inductives/GenRec.lean classKeyCanon
@@ -383,7 +389,7 @@ pub fn target_holes(former_tys: &[Expr], base: Nat) -> Vec<Expr> {
     (0..former_tys.len())
         .map(|t| {
             expr::fvar(
-                base + t as Nat,
+                add(base, len(t)),
                 former_tys.get(t).cloned().unwrap_or_default(),
             )
         })

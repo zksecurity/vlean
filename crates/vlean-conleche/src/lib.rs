@@ -7,8 +7,10 @@
 //! con-leche's `ConLeche/` directory, at the revision pinned in `fv/lake-manifest.json`.
 //!
 //! Representation, fixed by the nested design: a constant name is its slot, a level parameter
-//! name is its position, and con-leche's `Nat` is `u64` (values never come near `2^64`; an
-//! overflow panics under the test profile). A `Default` impl gives the value of con-leche's
+//! name is its position, and con-leche's `Nat` and `Int` are `u64` and `i64`. All arithmetic
+//! goes through `add`, `sub` and the conversions below, which refuse (panic with `OUT_OF_RANGE`)
+//! in every build profile rather than compute a result con-leche would not. No slot or level
+//! position may be `ANONYMOUS`; `valid::validate` enforces that at the checker's entry. A `Default` impl gives the value of con-leche's
 //! `Inhabited` instance, which `getD … default` reads off the end of a list.
 
 pub mod classes;
@@ -19,6 +21,7 @@ pub mod install;
 pub mod iota;
 pub mod level;
 pub mod positivity;
+pub mod valid;
 
 /// A con-leche `Name`: a constant's slot or a level parameter's position.
 pub type Name = u64;
@@ -36,4 +39,45 @@ pub enum CheckError {
     NotImplemented(String),
     Invalid(String),
     Internal(String),
+}
+
+/// The panic message of every arithmetic refusal: a value con-leche computes as an unbounded
+/// `Nat` or `Int` does not fit the mirror's `u64`/`i64`, so the mirror refuses the input rather
+/// than compute a different result.
+pub const OUT_OF_RANGE: &str = "vlean-conleche: a Nat or Int value is out of the mirror's range";
+
+/// Lean's `a + b` on `Nat`.
+pub fn add(a: Nat, b: Nat) -> Nat {
+    a.checked_add(b).expect(OUT_OF_RANGE)
+}
+
+/// Lean's truncated `a - b` on `Nat`.
+pub fn sub(a: Nat, b: Nat) -> Nat {
+    a.saturating_sub(b)
+}
+
+/// Lean's `a + b` on `Int`.
+pub fn int_add(a: i64, b: i64) -> i64 {
+    a.checked_add(b).expect(OUT_OF_RANGE)
+}
+
+/// A list length as a `Nat`.
+pub fn len(n: usize) -> Nat {
+    Nat::try_from(n).expect(OUT_OF_RANGE)
+}
+
+/// The list position `n`, or `None` when no list can be that long (Lean's `xs[n]?` is then
+/// `none`).
+pub fn pos(n: Nat) -> Option<usize> {
+    usize::try_from(n).ok()
+}
+
+/// A count for `take`/`drop`: past `usize::MAX` it means the whole list, as in Lean.
+pub fn count(n: Nat) -> usize {
+    usize::try_from(n).unwrap_or(usize::MAX)
+}
+
+/// Lean's `xs[n]?`.
+pub fn get<T>(xs: &[T], n: Nat) -> Option<&T> {
+    pos(n).and_then(|i| xs.get(i))
 }
