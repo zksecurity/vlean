@@ -139,7 +139,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             )?;
             shape(*expr("fv")? == ExprNode::Fvar { level: i, ty: dom })?;
             s.np(NpFact::NpInst1(b, fv, 0, b2))?;
-            s.np(NpFact::NpOpen(b2, n("k"), natural(i + 1)?, rest, n("body")))?;
+            s.np(NpFact::NpOpen(b2, n("k"), i + 1, rest, n("body")))?;
             cons(s, stores, [nil_, single, fv, rest, fvs], rule)
         }
         "np-tele-instpis-nil" => nil(stores, n("xs"), rule),

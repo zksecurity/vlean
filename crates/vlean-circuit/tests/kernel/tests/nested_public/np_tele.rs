@@ -723,24 +723,16 @@ fn open_zero() {
     rows.reject(&m, EMPTY, Expect::Air(air), "open 0 gives a variable");
 }
 
-#[test]
-fn open_step() {
-    let m = Mutations::new();
-    let mut rows = Rows::new();
-    let (s0, s1) = (rows.sort_zero(), rows_one_sort(&mut rows));
-    let (x, y) = (rows.fvar(0, s0), rows.fvar(1, s1));
-    assert_eq!(open(&mut rows, &opened(), 2, 0), Some((vec![x, y], x)));
-    assert_eq!(open(&mut rows, &opened(), 3, 0), None);
-    rows.accept(&m);
-    // Rejected: the first binder opened at `fvar 7` by a step at `i = 0`, the rest consistent.
+/// Reject an `open-step` row at `i = 0` that opens `opened()`'s first binder at the variable
+/// `fv` (any index and annotation), every other field and premise consistent with `fv`.
+fn open_step_at(m: &Mutations, fv: &Cl, label: &str) {
     let mut rows = Rows::new();
     let Cl::ForallE(dom, b) = opened() else {
         unreachable!()
     };
-    let fv = cl::fvar(7, (*dom).clone());
-    let (rest, body) = open(&mut rows, &cl::instantiate1(&b, &fv, 0), 1, 1).unwrap();
+    let (rest, body) = open(&mut rows, &cl::instantiate1(&b, fv, 0), 1, 1).unwrap();
     let (e, d) = (store(&mut rows, &opened()), store(&mut rows, &dom));
-    let [b, fv, b2] = inst1(&mut rows, &b, &fv);
+    let [b, fv, b2] = inst1(&mut rows, &b, fv);
     let (head, fvs) = cons(&mut rows, fv, &rest);
     let rest = rows.exprs(&rest);
     let fields = [
@@ -758,8 +750,31 @@ fn open_step() {
         ("fvs", fvs),
     ];
     rows.row("np-tele-open-step", &[&head[..], &fields, &tail].concat());
-    let air = air_of(&m, "np-tele-open-step");
-    rows.reject(&m, "shape mismatch", Expect::Air(air), "fvar 7 at 0");
+    let air = air_of(m, "np-tele-open-step");
+    rows.reject(m, "shape mismatch", Expect::Air(air), label);
+}
+
+#[test]
+fn open_step() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (s0, s1) = (rows.sort_zero(), rows_one_sort(&mut rows));
+    let (x, y) = (rows.fvar(0, s0), rows.fvar(1, s1));
+    assert_eq!(open(&mut rows, &opened(), 2, 0), Some((vec![x, y], x)));
+    assert_eq!(open(&mut rows, &opened(), 3, 0), None);
+    rows.accept(&m);
+    // Rejected: the first binder opened at `fvar 7`, or at `fvar 0` annotated `Sort 1` instead of
+    // its domain `Sort 0`, by a step at `i = 0`, the rest consistent.
+    let Cl::ForallE(dom, _) = opened() else {
+        unreachable!()
+    };
+    let one = cl::sort(vlean_conleche::level::succ(ClLevel::Zero));
+    for (fv, label) in [
+        (cl::fvar(7, (*dom).clone()), "fvar 7 at 0"),
+        (cl::fvar(0, one), "fvar 0 annotated Sort 1"),
+    ] {
+        open_step_at(&m, &fv, label);
+    }
     // Rejected: a body the recursive call does not give.
     let mut rows = Rows::new();
     open(&mut rows, &opened(), 2, 0);
@@ -927,6 +942,30 @@ fn pdw_step() {
         bus,
         "pdw changes the residual",
     );
+    let air = air_of(&m, "np-tele-pdw-step");
+    // Rejected: the step on a `λ` with the same domain and body.
+    let mut rows = Rows::new();
+    pdw(&mut rows, &args(), &opened());
+    let Cl::ForallE(dom, body) = opened() else {
+        unreachable!()
+    };
+    let lam = store(&mut rows, &cl::lam((*dom).clone(), (*body).clone()));
+    rows.set("np-tele-pdw-step", 1, "e", lam);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "pdw through a lambda",
+    );
+    // Rejected: a domain that is not `e`'s (`Sort 1` for `Sort 0`), the lists consistent with it.
+    let mut rows = Rows::new();
+    pdw(&mut rows, &args(), &opened());
+    let s1 = rows_one_sort(&mut rows);
+    let (single, ds) = (rows.exprs(&[s1]), concat(&mut rows, &[s1], &[s1]));
+    rows.set("np-tele-pdw-step", 1, "d", s1);
+    rows.set("np-tele-pdw-step", 1, "d_single", single);
+    rows.set("np-tele-pdw-step", 1, "ds", ds);
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "pdw foreign domain");
 }
 
 /// A term of depth at most `depth` whose loose bound variables are below `bound`.
@@ -1122,6 +1161,27 @@ fn bvarseq_snoc() {
     rows.row(rule, &[("xs", xs), ("p", nil), ("x", x), ("top", 3)]);
     let bus = Expect::Bus(Bus::NpBvarSeq);
     rows.reject(&m, "NestedPublic(NpBvarSeq", bus, "prefix at top 5");
+    // Rejected: `[bvar 0]` at `top = 0`, so `|xs| > top`. The entry index `top - |xs|` is then no
+    // natural, so the circuit fails both the range check of `|xs| ≤ top` (`Range12`) and the
+    // entry's index equation (the rule's AIR); the harness's `reject` expects one, so both are
+    // asserted here.
+    let mut rows = Rows::new();
+    bvarseq(&mut rows, 0, 0);
+    let (x, nil) = (rows.bvar(0), rows.exprs(&[]));
+    let xs = rows.exprs(&[x]);
+    rows.row(rule, &[("xs", xs), ("p", nil), ("x", x), ("top", 0)]);
+    let error = vlean_refcheck::check(rows.certificate())
+        .expect_err("|xs| > top")
+        .to_string();
+    assert!(error.contains("shape mismatch"), "{error}");
+    let traces = rows.traces(&m);
+    let airs = std::collections::BTreeSet::from([air_of(&m, rule).to_string()]);
+    assert_eq!(m.failing_airs(&traces), airs, "|xs| > top: AIR equations");
+    let buses: std::collections::BTreeSet<u16> = super::harness::unbalanced_messages(&m, &traces)
+        .into_iter()
+        .map(|(bus, _)| bus)
+        .collect();
+    assert_eq!(buses, [Bus::Range12.index()].into(), "|xs| > top: buses");
 }
 
 #[test]
