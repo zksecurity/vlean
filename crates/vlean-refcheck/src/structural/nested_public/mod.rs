@@ -5,7 +5,9 @@
 //! unranked facts too: `conclusion` is read for every row of the family, ranked or not.
 //!
 //! The family hooks keep the signatures of the scaffold, and each may widen its own:
-//! * `conclusion(row)` returns `Option<NpFact>` or `Vec<NpFact>` (every fact the row gives);
+//! * `conclusion(row)` returns `Option<NpFact>` or `Vec<NpFact>` (every fact the row gives), and
+//!   may be declared `conclusion(row, cx: &mut Context<'_, '_, '_>)` to read the stores and
+//!   digests (a fold digest, an address) while concluding;
 //! * `validate(s, row, stores)` takes `stores: &Stores<'_>`, or `cx: &mut Context<'_, '_, '_>`
 //!   for the digests as well (slot addresses, the Nat-operation class); a `Context` derefs to
 //!   the stores, so the narrower signature still compiles.
@@ -71,6 +73,44 @@ impl IntoFacts for Vec<NpFact> {
     }
 }
 
+/// A family's `conclusion` hook in either of its forms (`Plain` or `WithContext`).
+pub(crate) trait Conclude<Form> {
+    fn conclude(self, row: &RuleInstance, cx: &mut Context<'_, '_, '_>) -> Vec<NpFact>;
+}
+
+/// `conclusion(row)`.
+pub(crate) struct Plain;
+/// `conclusion(row, cx)`.
+pub(crate) struct WithContext;
+
+impl<F, R> Conclude<Plain> for F
+where
+    F: FnOnce(&RuleInstance) -> R,
+    R: IntoFacts,
+{
+    fn conclude(self, row: &RuleInstance, _: &mut Context<'_, '_, '_>) -> Vec<NpFact> {
+        self(row).into_facts()
+    }
+}
+
+impl<F, R> Conclude<WithContext> for F
+where
+    F: FnOnce(&RuleInstance, &mut Context<'_, '_, '_>) -> R,
+    R: IntoFacts,
+{
+    fn conclude(self, row: &RuleInstance, cx: &mut Context<'_, '_, '_>) -> Vec<NpFact> {
+        self(row, cx).into_facts()
+    }
+}
+
+fn conclude<Form>(
+    hook: impl Conclude<Form>,
+    row: &RuleInstance,
+    cx: &mut Context<'_, '_, '_>,
+) -> Vec<NpFact> {
+    hook.conclude(row, cx)
+}
+
 /// Whether `fact` is provided once (`provide_once` in the circuit, N2 §0 decision 3). Its
 /// providers and readers are counted and must balance, as the LogUp sum does.
 pub(crate) fn provided_once(fact: &NpFact) -> bool {
@@ -128,26 +168,32 @@ impl From<NpFact> for super::Fact {
 }
 
 /// The unranked facts a `family` row concludes, ranked or not.
-pub(crate) fn conclusions(family: &str, row: &RuleInstance) -> Vec<NpFact> {
+pub(crate) fn conclusions(
+    family: &str,
+    row: &RuleInstance,
+    stores: &Stores<'_>,
+    hashes: &mut Digests<'_>,
+) -> Vec<NpFact> {
+    let cx = &mut Context { stores, hashes };
     match family {
-        "shift" => shift::conclusion(row).into_facts(),
-        "apps" => apps::conclusion(row).into_facts(),
-        "occur" => occur::conclusion(row).into_facts(),
-        "tele" => tele::conclusion(row).into_facts(),
-        "level" => level::conclusion(row).into_facts(),
-        "header" => header::conclusion(row).into_facts(),
-        "view" => view::conclusion(row).into_facts(),
-        "infer" => infer::conclusion(row).into_facts(),
-        "compare" => compare::conclusion(row).into_facts(),
-        "walk" => walk::conclusion(row).into_facts(),
-        "classes" => classes::conclusion(row).into_facts(),
-        "generator" => generator::conclusion(row).into_facts(),
-        "select" => select::conclusion(row).into_facts(),
-        "apart" => apart::conclusion(row).into_facts(),
-        "recursor" => recursor::conclusion(row).into_facts(),
-        "iota" => iota::conclusion(row).into_facts(),
-        "tables" => tables::conclusion(row).into_facts(),
-        "seal" => seal::conclusion(row).into_facts(),
+        "shift" => conclude(shift::conclusion, row, cx),
+        "apps" => conclude(apps::conclusion, row, cx),
+        "occur" => conclude(occur::conclusion, row, cx),
+        "tele" => conclude(tele::conclusion, row, cx),
+        "level" => conclude(level::conclusion, row, cx),
+        "header" => conclude(header::conclusion, row, cx),
+        "view" => conclude(view::conclusion, row, cx),
+        "infer" => conclude(infer::conclusion, row, cx),
+        "compare" => conclude(compare::conclusion, row, cx),
+        "walk" => conclude(walk::conclusion, row, cx),
+        "classes" => conclude(classes::conclusion, row, cx),
+        "generator" => conclude(generator::conclusion, row, cx),
+        "select" => conclude(select::conclusion, row, cx),
+        "apart" => conclude(apart::conclusion, row, cx),
+        "recursor" => conclude(recursor::conclusion, row, cx),
+        "iota" => conclude(iota::conclusion, row, cx),
+        "tables" => conclude(tables::conclusion, row, cx),
+        "seal" => conclude(seal::conclusion, row, cx),
         _ => Vec::new(),
     }
 }
@@ -188,5 +234,25 @@ impl Structural {
     /// Read the nested public premise `fact`.
     pub(crate) fn np(&self, fact: NpFact) -> Result<()> {
         self.premise(fact.into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn plain(_: &RuleInstance) -> Option<NpFact> {
+        None
+    }
+
+    fn with_context(_: &RuleInstance, _: &mut Context<'_, '_, '_>) -> Vec<NpFact> {
+        Vec::new()
+    }
+
+    /// Both forms of a family's `conclusion` hook dispatch (a compile-time check).
+    #[allow(dead_code)]
+    fn both_conclusion_forms_dispatch(row: &RuleInstance, cx: &mut Context<'_, '_, '_>) {
+        conclude(plain, row, cx);
+        conclude(with_context, row, cx);
     }
 }

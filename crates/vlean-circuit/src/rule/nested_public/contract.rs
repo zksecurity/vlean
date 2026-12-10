@@ -307,6 +307,11 @@ pub(crate) fn cl_by_cases(f: E, p: E, l: E, r: E, diff: E, res: E) -> Fact<6> {
     Fact(Bus::ClByCases, [f, p, l, r, diff, res])
 }
 
+/// `LConcat(a:LA, b:LA, out:LA)`: `out = a ++ b` on level arrays (unranked; rules `np-level-lconcat-nil`/`-snoc` as for `Concat`; v2.4)
+pub(crate) fn lconcat(a: E, b: E, out: E) -> Fact<3> {
+    Fact(Bus::LConcat, [a, b, out])
+}
+
 /// `NpHdr(block:EA, first:N, q:N, nu:N, n_p:N, large:N, k:N, n_recs:N, n_aux:N, n_slots:N, n_cls:N, n_minors:N, n_rules_tot:N, n_tbls:N, rec_prefix:N, sort:L, is_prop:N, recursive:N)`: scalar header
 pub(crate) fn np_hdr(
     cert: &Key,
@@ -1123,9 +1128,12 @@ pub(crate) fn np_site(cert: &Key, fuel: E, depth: E, e: E) -> Fact<5> {
     )
 }
 
-/// `NpSites(block:EA, first:N, t:N, j:N, i:N)`: the RootSites clause, fields `≥ i`
-pub(crate) fn np_sites(cert: &Key, t: E, j: E, i: E) -> Fact<5> {
-    Fact(Bus::NpSites, [cert[0].clone(), cert[1].clone(), t, j, i])
+/// `NpSites(block:EA, first:N, fvs:EA, fuel:N, i:N)`: `literalSite ctx fuel (hiAt 0 + i') (fvs[i'].fvarTypeD)` for every `i' ≥ i` (one `fuel` per constructor; v2.3)
+pub(crate) fn np_sites(cert: &Key, fvs: E, fuel: E, i: E) -> Fact<5> {
+    Fact(
+        Bus::NpSites,
+        [cert[0].clone(), cert[1].clone(), fvs, fuel, i],
+    )
 }
 
 /// `NpInstLit(block:EA, first:N, hi:N, c:C, us:LA, ds:EA, n_i:N, cty:E)`: `InstLit`
@@ -2518,6 +2526,12 @@ pub const DECLS: &[Decl] = &[
         ],
     },
     Decl {
+        bus: Bus::LConcat,
+        name: "LConcat",
+        family: "level",
+        fields: &[("a", Ty::LA), ("b", Ty::LA), ("out", Ty::LA)],
+    },
+    Decl {
         bus: Bus::NpHdr,
         name: "NpHdr",
         family: "header",
@@ -3341,8 +3355,8 @@ pub const DECLS: &[Decl] = &[
         fields: &[
             ("block", Ty::EA),
             ("first", Ty::N),
-            ("t", Ty::N),
-            ("j", Ty::N),
+            ("fvs", Ty::EA),
+            ("fuel", Ty::N),
             ("i", Ty::N),
         ],
     },
