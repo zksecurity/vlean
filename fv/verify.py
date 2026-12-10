@@ -113,7 +113,8 @@ for directory in (Path("Spec"), Path("Proof")):
 nested_sources = {
     *(f"crates/vlean-circuit/src/rule/{name}.rs" for name in
       ("constructor", "family", "guard", "inductive", "natural", "order", "power",
-       "product", "projection", "quotient", "shift", "simplify", "string", "structure")),
+       "product", "projection", "quotient", "separation", "shift", "simplify", "string",
+       "structure")),
     *(f"crates/vlean-circuit/src/{name}.rs" for name in ("interface", "names", "rule", "store")),
 }
 pins = read_json(root / "nested-rule-sources.json")

@@ -12,6 +12,7 @@
   "crates/vlean-circuit/src/rule/product.rs": "41a76131535d5eaba1c5976e589beb5e17b7a32fef34d303b70b758ff69b0abd",
   "crates/vlean-circuit/src/rule/projection.rs": "8104e650a0e3a05e815781ec784e5f02fd5ba1957af2035eb1a080c179038a73",
   "crates/vlean-circuit/src/rule/quotient.rs": "3f82de5fab24ca51206341935890623f1faf3ab847b441a24065fa4c2ccc1458",
+  "crates/vlean-circuit/src/rule/separation.rs": "d2d5b4eebf23188e92fd8705be59697253fd8f3ac8d2bbeedcf778285248a0d8",
   "crates/vlean-circuit/src/rule/shift.rs": "736f336ecfb24f1194313c5e0c92e19c584a66e1ad844d6ad864a86ac1465454",
   "crates/vlean-circuit/src/rule/simplify.rs": "ba03c57c7dc9c505ef255338b20627b26c611ed75f77a00955fd4be5f0836220",
   "crates/vlean-circuit/src/rule/string.rs": "07b47cd3f2ba1548239cf3f302b54762e16fd021252d35db114b5d5946b62a0b",
