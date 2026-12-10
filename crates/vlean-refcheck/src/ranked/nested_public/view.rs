@@ -67,6 +67,36 @@ pub(super) fn replay(r: &Replay<'_, '_>) -> Result<Option<Fact>> {
             r.premise(1, Fact::ConstValue(c, v))?;
             same_provider(r)?;
         }
+        "np-view-not-ind" | "np-view-not-ctor" | "np-view-not-defn-kind" => {
+            let kind = match rule {
+                "np-view-not-ind" => SlotKind::Inductive,
+                "np-view-not-ctor" => SlotKind::Constructor,
+                _ => SlotKind::Definition,
+            };
+            require(
+                r.stores.slots.get(n("c"))?.kind != kind,
+                &format!("{rule} slot has the excluded kind"),
+            )?;
+        }
+        // The class is an address property, checked by the circuit only (contract issue).
+        "np-view-not-defn-natop" => require(n("class") != 0, "np-view-not-defn-natop class is 0")?,
+        "np-view-not-defn-elim" => require(
+            matches!(
+                r.stores.slots.get(n("c"))?.kind,
+                SlotKind::Recursor | SlotKind::QuotLift | SlotKind::QuotInd
+            ),
+            "np-view-not-defn-elim slot is not an eliminator",
+        )?,
+        "np-view-not-late" => require(
+            r.stores
+                .slots
+                .get(n("c"))?
+                .role
+                .admission_rank()
+                .unwrap_or(0)
+                >= n("first"),
+            "np-view-not-late slot is before first",
+        )?,
         _ => return Err(Error(format!("unsupported ranked view rule {rule}"))),
     }
     Ok(None)

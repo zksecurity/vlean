@@ -196,6 +196,76 @@
           "optional_equal": null
         }
       ]
+    },
+    {
+      "rule": "np-view-not-ind",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "NpViewNot(block,first,c,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-view-not-ctor",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "NpViewNot(block,first,c,2)",
+      "premises": []
+    },
+    {
+      "rule": "np-view-not-defn-kind",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "NpViewNot(block,first,c,3)",
+      "premises": []
+    },
+    {
+      "rule": "np-view-not-defn-natop",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "slot",
+        "class": "natural",
+        "elim": "natural"
+      },
+      "ranked": true,
+      "conclusion": "NpViewNot(block,first,c,3)",
+      "premises": []
+    },
+    {
+      "rule": "np-view-not-defn-elim",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "slot",
+        "class": "natural"
+      },
+      "ranked": true,
+      "conclusion": "NpViewNot(block,first,c,3)",
+      "premises": []
+    },
+    {
+      "rule": "np-view-not-late",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "slot",
+        "tag": "natural"
+      },
+      "ranked": true,
+      "conclusion": "NpViewNot(block,first,c,tag)",
+      "premises": []
     }
   ]
 }

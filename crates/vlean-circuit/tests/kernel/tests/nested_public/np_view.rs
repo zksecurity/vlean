@@ -20,6 +20,12 @@ pub(super) const COVERED: &[&str] = &[
     "np-view-src-ctor",
     "np-view-src-alias",
     "np-view-src-defn",
+    "np-view-not-ind",
+    "np-view-not-ctor",
+    "np-view-not-defn-kind",
+    "np-view-not-defn-natop",
+    "np-view-not-defn-elim",
+    "np-view-not-late",
 ];
 
 /// An emitted certificate with an admitted two-member block, as hand-row material.
@@ -600,5 +606,106 @@ fn src_defn() {
         "missing ranked premise 1",
         Expect::Bus(Bus::ConstValue),
         "definition with another body",
+    );
+}
+
+/// An accepted and a rejected `NpViewNot` row of `rule` on the slots named `good` and `bad`.
+fn not_kind(rule: &str, good: &str, bad: &str) {
+    let m = Mutations::new();
+    let mut t = tree();
+    let c = nested::slot_named(t.rows.certificate(), good) as u64;
+    at_first(&mut t.rows, rule, t.first, &[("c", c)]);
+    t.rows.accept(&m);
+    let mut t = tree();
+    let c = nested::slot_named(t.rows.certificate(), bad) as u64;
+    at_first(&mut t.rows, rule, t.first, &[("c", c)]);
+    t.rows
+        .reject(&m, "excluded kind", Expect::Air(air_of(&m, rule)), rule);
+}
+
+#[test]
+fn not_ind() {
+    not_kind("np-view-not-ind", "LeftTree.leaf", "LeftTree");
+}
+
+#[test]
+fn not_ctor() {
+    not_kind("np-view-not-ctor", "LeftTree", "LeftTree.leaf");
+}
+
+#[test]
+fn not_defn_kind() {
+    not_kind("np-view-not-defn-kind", "LeftTree", "eliminateEmpty");
+}
+
+#[test]
+fn not_defn_natop() {
+    let m = Mutations::new();
+    let natop = |name, class| {
+        let cert = emit(NAT_ARITHMETIC, &["literalSub"]);
+        let (first, c) = (after(&cert), nested::slot_named(&cert, name) as u64);
+        let mut rows = Rows::from_certificate(cert);
+        let fields = [("c", c), ("class", class), ("elim", 0)];
+        at_first(&mut rows, "np-view-not-defn-natop", first, &fields);
+        rows
+    };
+    // `Nat.sub` is the second primitive (`vlean_hash::reserved::nat_primitive_addresses`).
+    natop("Nat.sub", 2).accept(&m);
+    // Rejected: `Nat` has class 0, which is no reason.
+    natop("Nat", 0).reject(
+        &m,
+        "class is 0",
+        Expect::Air(air_of(&m, "np-view-not-defn-natop")),
+        "natOpClass 0",
+    );
+}
+
+#[test]
+fn not_defn_elim() {
+    let m = Mutations::new();
+    let mut t = tree();
+    let c = nested::slot_named(t.rows.certificate(), "LeftTree.rec") as u64;
+    let fields = [("c", c), ("class", 0)];
+    at_first(&mut t.rows, "np-view-not-defn-elim", t.first, &fields);
+    t.rows.accept(&m);
+    // Rejected: a definition is not an eliminator.
+    let mut t = tree();
+    let c = nested::slot_named(t.rows.certificate(), "eliminateEmpty") as u64;
+    let fields = [("c", c), ("class", 0)];
+    at_first(&mut t.rows, "np-view-not-defn-elim", t.first, &fields);
+    t.rows.reject(
+        &m,
+        "not an eliminator",
+        Expect::Bus(Bus::NatOp),
+        "definition as eliminator",
+    );
+}
+
+#[test]
+fn not_late() {
+    let m = Mutations::new();
+    let mut t = tree();
+    let c = t.members[0];
+    let rank = rank_of(&t.rows, c);
+    at_first(
+        &mut t.rows,
+        "np-view-not-late",
+        rank,
+        &[("c", c), ("tag", 0)],
+    );
+    t.rows.accept(&m);
+    // Rejected: the member lies before `first`.
+    let mut t = tree();
+    at_first(
+        &mut t.rows,
+        "np-view-not-late",
+        rank + 1,
+        &[("c", c), ("tag", 0)],
+    );
+    t.rows.reject(
+        &m,
+        "before first",
+        Expect::Bus(Bus::Range12),
+        "member before first",
     );
 }

@@ -38,12 +38,12 @@ fn words(row: &RuleInstance, name: &str) -> Option<Words> {
 }
 
 /// The admission rank of slot `c` (imports have rank 0), as the circuit's slot record has it.
-pub(crate) fn slot_rank(stores: &Stores<'_>, c: u64) -> Result<u64> {
+fn slot_rank(stores: &Stores<'_>, c: u64) -> Result<u64> {
     Ok(stores.slots.get(c)?.role.admission_rank().unwrap_or(0))
 }
 
 /// `x` is the name `const(c, [])` with the empty level array `lnil`.
-pub(crate) fn name_of(stores: &Stores<'_>, x: u64, c: u64, lnil: u64) -> Result<bool> {
+fn name_of(stores: &Stores<'_>, x: u64, c: u64, lnil: u64) -> Result<bool> {
     Ok(stores.level_arrays.get(lnil)?.node == ArrayNode::Nil
         && stores.expressions.get(x)?.node
             == ExprNode::Const {

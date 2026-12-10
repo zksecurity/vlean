@@ -20,6 +20,12 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-view-src-ctor" => src_ctor(r),
         "np-view-src-alias" => src_alias(r),
         "np-view-src-defn" => src_defn(r),
+        "np-view-not-ind" => not_kind(r, IND, 0),
+        "np-view-not-ctor" => not_kind(r, CTOR, 2),
+        "np-view-not-defn-kind" => not_kind(r, DEF, 3),
+        "np-view-not-defn-natop" => not_natop(r),
+        "np-view-not-defn-elim" => not_elim(r),
+        "np-view-not-late" => not_late(r),
         _ => unreachable!("{rule} has no view implementation"),
     }
 }
@@ -273,4 +279,47 @@ fn src_defn(r: &mut Rule<'_>) {
         v,
     ));
     r.give_fact(np_view_any(&key, c(0), ind, u, t));
+}
+
+/// `c` has no source record of kind `tag` because its slot kind cannot carry one: a `former`
+/// entry is a block member (`BlockType`: kind `IND`, tag 0), a `ctor` entry has `ctorOf`
+/// (kind `CTOR`, tag 2), an `alias` or `definition` entry has `kind i = .definition` (tag 3)
+/// (`NestedSources.lean:71–81`).
+fn not_kind(r: &mut Rule<'_>, kind: u32, tag: u32) {
+    let key = at_first(r);
+    let ind = r.n("c");
+    let record = slot(&mut r.s, &r.g, ind.clone());
+    let same = r.s.is_zero(&r.g, record.kind - c(kind));
+    r.eq(same, c(0));
+    r.give_fact(np_view_not(&key, ind, c(tag)));
+}
+
+/// No `alias` or `definition` entry (tag 3): `before.1.natOpClass i ≠ 0`
+/// (`NestedSources.lean:75`, `:79`).
+fn not_natop(r: &mut Rule<'_>) {
+    let key = at_first(r);
+    let [ind, class, elim] = ["c", "class", "elim"].map(|name| r.n(name));
+    r.need(Bus::NatOp, [ind.clone(), class.clone(), elim]);
+    let zero = r.s.is_zero(&r.g, class);
+    r.eq(zero, c(0));
+    r.give_fact(np_view_not(&key, ind, c(3)));
+}
+
+/// No `alias` or `definition` entry (tag 3): `before.1.eliminator i = true`
+/// (`NestedSources.lean:76`, `:80`).
+fn not_elim(r: &mut Rule<'_>) {
+    let key = at_first(r);
+    let [ind, class] = ["c", "class"].map(|name| r.n(name));
+    r.need(Bus::NatOp, [ind.clone(), class, c(1)]);
+    r.give_fact(np_view_not(&key, ind, c(3)));
+}
+
+/// No source record of any kind: every entry has `∃ q, before.1.constType e.index …` in the
+/// context before the block (`NestedSources.lean:68`), and `c` is admitted at or after `first`.
+fn not_late(r: &mut Rule<'_>) {
+    let key = at_first(r);
+    let [ind, tag] = ["c", "tag"].map(|name| r.n(name));
+    let record = slot(&mut r.s, &r.g, ind.clone());
+    r.le(key[1].clone(), record.rank);
+    r.give_fact(np_view_not(&key, ind, tag));
 }

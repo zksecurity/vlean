@@ -16,3 +16,9 @@ that the two agree.
 | `np-view-src-ctor` | C: `ind, k`; D: `root`; E: `t`; EA: `block`; N: `count, first, i, j, nf, np, u` | `NpViewCtor(block,first,0,k,u,t,np,nf,ind)` @r | 0: `ConstType(k)=(u,t)`; 1: `CtorData(k)=(np,nf)` |
 | `np-view-src-alias` | C: `c, target`; E: `t, v`; EA: `block`; L: `s`; LA: `lnil`; N: `first` | `NpViewDefn(block,first,0,c,0,t,v)` @r | 0: `ConstType(c)=(0,t)`; 1: `ConstValue(c)=v` |
 | `np-view-src-defn` | C: `c`; E: `t, v`; EA: `block`; N: `first, u` | `NpViewDefn(block,first,0,c,u,t,v)` @r | 0: `ConstType(c)=(u,t)`; 1: `ConstValue(c)=v` |
+| `np-view-not-ind` | C: `c`; EA: `block`; N: `first` | `NpViewNot(block,first,c,0)` @r | — |
+| `np-view-not-ctor` | C: `c`; EA: `block`; N: `first` | `NpViewNot(block,first,c,2)` @r | — |
+| `np-view-not-defn-kind` | C: `c`; EA: `block`; N: `first` | `NpViewNot(block,first,c,3)` @r | — |
+| `np-view-not-defn-natop` | C: `c`; EA: `block`; N: `class, elim, first` | `NpViewNot(block,first,c,3)` @r | — |
+| `np-view-not-defn-elim` | C: `c`; EA: `block`; N: `class, first` | `NpViewNot(block,first,c,3)` @r | — |
+| `np-view-not-late` | C: `c`; EA: `block`; N: `first, tag` | `NpViewNot(block,first,c,tag)` @r | — |
