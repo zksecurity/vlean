@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, HashMap};
 use common::vlean::*;
 use common::*;
 
+use vlean_conleche::arm;
 use vlean_conleche::block::*;
 use vlean_conleche::layout;
 use vlean_conleche::vlean;
@@ -108,12 +109,32 @@ fn run(d: &D, fun: &str, x: &[S]) -> S {
             .decls
             .has_rec_item(n(1), n(2), n(3), n(4), &e(5))),
         "ctorData" => bo(d.context(&x[0]).decls.ctor_data_at(n(1), n(2), n(3), n(4))),
+        "protectedNames" => S::L(arm::protected_names().iter().map(dn).collect()),
+        "newNames" => {
+            let constants = match d.r(&x[0]) {
+                S::F(v) if v[0] == a("pb") => p(0)
+                    .constants()
+                    .into_iter()
+                    .map(|c| (c.index, c.name))
+                    .collect(),
+                _ => d.list(&x[0], |d, y| {
+                    let t = d.form(y, "t");
+                    (d.nat(&t[0]), d.dname(&t[1]))
+                }),
+            };
+            let h = arm::History {
+                constants,
+                ..Default::default()
+            };
+            bo(arm::new_names(&h, &p(1)).is_ok())
+        }
+        "unprotected" => bo(arm::unprotected(&p(0)).is_ok()),
         _ => panic!("no case {fun}"),
     }
 }
 
 /// The V items: every one must have a case.
-const ITEMS: u32 = 21;
+const ITEMS: u32 = 24;
 
 #[test]
 fn the_models_agree_with_the_lean_definitions() {

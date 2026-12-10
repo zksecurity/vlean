@@ -13,6 +13,7 @@
 //! position may be `ANONYMOUS`; `valid::validate` enforces that at the checker's entry. A `Default` impl gives the value of con-leche's
 //! `Inhabited` instance, which `getD … default` reads off the end of a list.
 
+pub mod arm;
 pub mod block;
 pub mod classes;
 pub mod context;
@@ -24,6 +25,8 @@ pub mod iota;
 pub mod layout;
 pub mod level;
 pub mod positivity;
+pub mod premise;
+pub mod sources;
 pub mod valid;
 pub mod vlean;
 

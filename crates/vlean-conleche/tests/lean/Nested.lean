@@ -475,6 +475,16 @@ def exampleCases {before : Context} {groups : List SourceGroup} (id : String) (g
   let ann := VLean.Core.Admission.Reserved.annotations (VLean.Core.Admission.canonical prior)
   define s!"ann-{id}" (ls (fun (i : Nat) => sp "t" [na i, op na (ann i)]) (List.range 32))
   define s!"pb-{id}" (kpub p)
+  have : Decidable (VLean.Core.Admission.NewNames prior (.nested p)) := by
+    unfold VLean.Core.Admission.NewNames; infer_instance
+  emit "V23" "newNames" [sp "ref" [s!"prior-{id}"], sp "ref" [s!"pb-{id}"]]
+    (bo (decide (VLean.Core.Admission.NewNames prior (.nested p))))
+  have : Decidable (VLean.Core.Admission.NewNames [.nested p] (.nested p)) := by
+    unfold VLean.Core.Admission.NewNames; infer_instance
+  emit "V23" "newNames" [sp "ref" [s!"pb-{id}"], sp "ref" [s!"pb-{id}"]]
+    (bo (decide (VLean.Core.Admission.NewNames [.nested p] (.nested p))))
+  emit "V24" "unprotected" [sp "ref" [s!"pb-{id}"]]
+    (bo (decide (∀ c ∈ p.constants, c.name ∉ VLean.Core.Admission.Reserved.protectedNames)))
   define s!"src-{id}" (ls kentry src.entries)
   define s!"w-{id}" (kwit w)
   define s!"ctx-{id}" g.term
@@ -529,6 +539,7 @@ open NFx VLean.Core.Families VLean.Core.Families.Nested.PublicCheck VLean.Family
 def main : IO Unit := do
   let _ ← (randomCases 400).run 20261210
   entryCases extraEntries
+  emit "V22" "protectedNames" [] (ls dn VLean.Core.Admission.Reserved.protectedNames)
   for n in [0, 1, 3] do emit "V7" "formals" [na n] (ls nm (formals n))
   let user := dPublished dEmpty NestedRose.listBlock
   let kb : Block := { NestedRose.listBlock with
