@@ -1,3 +1,224 @@
 {
-  "rules": []
+  "rules": [
+    {
+      "rule": "np-occur-neq-bvar",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-fvar-level",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-fvar-type",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-sort",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-const-slot",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-const-levels",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-app-f",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-app-a",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-lam-d",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-lam-b",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-pi-d",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-pi-b",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-let-t",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-let-v",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-let-b",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-nat",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-str",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-lit-kind",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-proj-slot",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-proj-idx",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-proj-e",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-kind",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    }
+  ]
 }

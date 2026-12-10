@@ -1,5 +1,918 @@
 //! Controls of the `occur` rules (`docs/nested-public/occur.md`): per rule, an accepted control and
-//! a rejected control built with `super::harness::Rows`.
+//! a rejected control built with `super::harness::Rows`, and a comparison of each relation with
+//! its `vlean-conleche` mirror.
+use std::collections::BTreeSet;
+use std::rc::Rc;
+
+use vlean_circuit::air::Bus;
+use vlean_conleche::expr::{self as cl, Expr as Cl, Literal, NatLit};
+use vlean_conleche::level::Level as ClLevel;
+
+use super::harness::{air_of, Rows};
+use super::*;
 
 /// The rules of `docs/nested-public/occur.json` that this module controls.
-pub(super) const COVERED: &[&str] = &[];
+pub(super) const COVERED: &[&str] = &[
+    "np-occur-neq-bvar",
+    "np-occur-neq-fvar-level",
+    "np-occur-neq-fvar-type",
+    "np-occur-neq-sort",
+    "np-occur-neq-const-slot",
+    "np-occur-neq-const-levels",
+    "np-occur-neq-app-f",
+    "np-occur-neq-app-a",
+    "np-occur-neq-lam-d",
+    "np-occur-neq-lam-b",
+    "np-occur-neq-pi-d",
+    "np-occur-neq-pi-b",
+    "np-occur-neq-let-t",
+    "np-occur-neq-let-v",
+    "np-occur-neq-let-b",
+    "np-occur-neq-nat",
+    "np-occur-neq-str",
+    "np-occur-neq-lit-kind",
+    "np-occur-neq-proj-slot",
+    "np-occur-neq-proj-idx",
+    "np-occur-neq-proj-e",
+    "np-occur-neq-kind",
+];
+
+const MISSING: &str = "missing structural premise";
+
+/// A row set over a certificate with the inductive slots `Nat` and `Empty` (for `const` and
+/// `proj`), and those slots.
+fn with_inductives() -> (Rows, [u64; 2]) {
+    let cert = emit(INDUCTIVES, &["Nat", "Empty"]);
+    let slots = ["Nat", "Empty"].map(|name| nested::slot_named(&cert, name) as u64);
+    (Rows::from_certificate(cert), slots)
+}
+
+/// A string literal.
+fn string(rows: &mut Rows, value: &str) -> u64 {
+    rows.node(ExprNode::Str {
+        value: value.into(),
+    })
+}
+
+/// A second, separately stored copy of expression `id` (same node, new id): the stores are not
+/// deduplicated, so no rule may read the two ids' inequality as a structural one.
+fn copy(rows: &mut Rows, id: u64) -> u64 {
+    let store = &mut rows.certificate_mut().stores.expressions;
+    let providers = store.providers;
+    let row = store
+        .rows
+        .iter()
+        .find(|row| row.id(providers) == Some(id))
+        .unwrap();
+    let node = row.node.clone();
+    let seq = store.rows.iter().map(|r| r.seq + 1).max().unwrap();
+    store.rows.push(Row { seq, tag: 0, node });
+    seq * u64::from(providers)
+}
+
+/// The `NpNeq` row of `rule` on `x`, `y`.
+fn neq_row(rows: &mut Rows, rule: &str, x: u64, y: u64) {
+    rows.row(&format!("np-occur-neq-{rule}"), &[("x", x), ("y", y)]);
+}
+
+/// The circuit refuses the `NpNeq` row of `rule` on `x`, `y` at the rule's own constraints.
+fn reject_shape(m: &Mutations, rows: &Rows, rule: &str, label: &str) {
+    let air = air_of(m, &format!("np-occur-neq-{rule}"));
+    rows.reject(m, &format!("np-occur-neq-{rule}"), Expect::Air(air), label);
+}
+
+/// Derives `NpNeq` facts by con-leche's `Expr.decEq`, choosing the first failing case, and
+/// states the level facts it reads by hand (family `level`).
+#[derive(Default)]
+struct Neq {
+    done: BTreeSet<(u64, u64)>,
+    assumed: BTreeSet<(bool, u64, u64)>,
+    used: BTreeSet<&'static str>,
+}
+
+impl Neq {
+    fn rule(&mut self, rows: &mut Rows, rule: &'static str, x: u64, y: u64) {
+        self.used.insert(rule);
+        neq_row(rows, rule, x, y);
+    }
+
+    fn assume(&mut self, rows: &mut Rows, levels: bool, a: u64, b: u64) {
+        if self.assumed.insert((levels, a, b)) {
+            let bus = if levels { Bus::NpLvNeqA } else { Bus::ClNeq };
+            rows.assume(bus, &[a, b]);
+        }
+    }
+
+    /// Add the rows deriving `NpNeq(x, y)` for two interned terms that differ.
+    fn derive(&mut self, rows: &mut Rows, x: u64, y: u64) {
+        assert_ne!(x, y, "interned equal terms have one id");
+        if !self.done.insert((x, y)) {
+            return;
+        }
+        let (a, b) = (rows.expr(x).node.clone(), rows.expr(y).node.clone());
+        use ExprNode::*;
+        match (a, b) {
+            (Bvar { .. }, Bvar { .. }) => self.rule(rows, "bvar", x, y),
+            (Fvar { level: i, ty: t }, Fvar { level: j, ty: u }) => {
+                if i != j {
+                    self.rule(rows, "fvar-level", x, y);
+                } else {
+                    self.derive(rows, t, u);
+                    self.rule(rows, "fvar-type", x, y);
+                }
+            }
+            (Sort { level: l }, Sort { level: m }) => {
+                self.assume(rows, false, l, m);
+                self.rule(rows, "sort", x, y);
+            }
+            (
+                Const {
+                    slot: s,
+                    levels: us,
+                },
+                Const {
+                    slot: t,
+                    levels: vs,
+                },
+            ) => {
+                if s != t {
+                    self.rule(rows, "const-slot", x, y);
+                } else {
+                    self.assume(rows, true, us, vs);
+                    self.rule(rows, "const-levels", x, y);
+                }
+            }
+            (
+                App {
+                    function: a0,
+                    argument: a1,
+                },
+                App {
+                    function: b0,
+                    argument: b1,
+                },
+            ) => self.pair(rows, ["app-f", "app-a"], [a0, a1], [b0, b1], x, y),
+            (Lam { domain, body }, Lam { domain: d, body: b }) => {
+                self.pair(rows, ["lam-d", "lam-b"], [domain, body], [d, b], x, y)
+            }
+            (Pi { domain, body }, Pi { domain: d, body: b }) => {
+                self.pair(rows, ["pi-d", "pi-b"], [domain, body], [d, b], x, y)
+            }
+            (
+                Let {
+                    ty: a0,
+                    value: a1,
+                    body: a2,
+                },
+                Let {
+                    ty: b0,
+                    value: b1,
+                    body: b2,
+                },
+            ) => {
+                if a0 != b0 {
+                    self.derive(rows, a0, b0);
+                    self.rule(rows, "let-t", x, y);
+                } else if a1 != b1 {
+                    self.derive(rows, a1, b1);
+                    self.rule(rows, "let-v", x, y);
+                } else {
+                    self.derive(rows, a2, b2);
+                    self.rule(rows, "let-b", x, y);
+                }
+            }
+            (Nat { .. }, Nat { .. }) => self.rule(rows, "nat", x, y),
+            (Str { .. }, Str { .. }) => self.rule(rows, "str", x, y),
+            (Nat { .. }, Str { .. }) | (Str { .. }, Nat { .. }) => {
+                self.rule(rows, "lit-kind", x, y)
+            }
+            (
+                Proj {
+                    structure: s,
+                    index: i,
+                    target: a,
+                },
+                Proj {
+                    structure: t,
+                    index: j,
+                    target: b,
+                },
+            ) => {
+                if s != t {
+                    self.rule(rows, "proj-slot", x, y);
+                } else if i != j {
+                    self.rule(rows, "proj-idx", x, y);
+                } else {
+                    self.derive(rows, a, b);
+                    self.rule(rows, "proj-e", x, y);
+                }
+            }
+            _ => self.rule(rows, "kind", x, y),
+        }
+    }
+
+    /// The two-field cases: the first field differs, or it is equal and the second differs.
+    fn pair(
+        &mut self,
+        rows: &mut Rows,
+        rules: [&'static str; 2],
+        [a0, a1]: [u64; 2],
+        [b0, b1]: [u64; 2],
+        x: u64,
+        y: u64,
+    ) {
+        if a0 != b0 {
+            self.derive(rows, a0, b0);
+            self.rule(rows, rules[0], x, y);
+        } else {
+            self.derive(rows, a1, b1);
+            self.rule(rows, rules[1], x, y);
+        }
+    }
+}
+
+#[test]
+fn neq_bvar() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (x, y) = (rows.bvar(0), rows.bvar(1));
+    neq_row(&mut rows, "bvar", x, y);
+    rows.accept(&m);
+    // Rejected: `bvar 1` against a separately stored copy of itself.
+    let mut rows = Rows::new();
+    let x = rows.bvar(1);
+    let y = copy(&mut rows, x);
+    neq_row(&mut rows, "bvar", x, y);
+    reject_shape(&m, &rows, "bvar", "bvar copies");
+}
+
+#[test]
+fn neq_fvar_level() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let (x, y) = (rows.fvar(0, ty), rows.fvar(1, ty));
+    neq_row(&mut rows, "fvar-level", x, y);
+    rows.accept(&m);
+    // Rejected: same index, different annotations: `fvar-type`'s case, not this one.
+    let mut rows = Rows::new();
+    let (ty, one) = (rows.sort_zero(), rows.zero());
+    let one = rows.succ(one);
+    let ty1 = rows.sort(one);
+    let (x, y) = (rows.fvar(0, ty), rows.fvar(0, ty1));
+    neq_row(&mut rows, "fvar-level", x, y);
+    reject_shape(&m, &rows, "fvar-level", "fvar-level at one index");
+    // Rejected: two copies.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let x = rows.fvar(2, ty);
+    let y = copy(&mut rows, x);
+    neq_row(&mut rows, "fvar-level", x, y);
+    reject_shape(&m, &rows, "fvar-level", "fvar copies");
+}
+
+#[test]
+fn neq_fvar_type() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (ty, zero) = (rows.sort_zero(), rows.zero());
+    let one = rows.succ(zero);
+    let ty1 = rows.sort(one);
+    let (x, y) = (rows.fvar(0, ty), rows.fvar(0, ty1));
+    let mut neq = Neq::default();
+    neq.derive(&mut rows, x, y);
+    assert!(neq.used.contains("fvar-type"));
+    rows.accept(&m);
+    // Rejected: copies of `fvar 0 : Sort 0` (the annotations are one term).
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let x = rows.fvar(0, ty);
+    let y = copy(&mut rows, x);
+    neq_row(&mut rows, "fvar-type", x, y);
+    rows.reject(&m, MISSING, Expect::Bus(Bus::NpNeq), "fvar-type copies");
+    // Rejected: the indices differ.
+    let mut rows = Rows::new();
+    let (ty, zero) = (rows.sort_zero(), rows.zero());
+    let one = rows.succ(zero);
+    let ty1 = rows.sort(one);
+    let (x, y) = (rows.fvar(0, ty), rows.fvar(1, ty1));
+    Neq::default().derive(&mut rows, ty, ty1);
+    neq_row(&mut rows, "fvar-type", x, y);
+    reject_shape(&m, &rows, "fvar-type", "fvar-type at two indices");
+}
+
+#[test]
+fn neq_sort() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let zero = rows.zero();
+    let one = rows.succ(zero);
+    let (x, y) = (rows.sort(zero), rows.sort(one));
+    rows.assume(Bus::ClNeq, &[zero, one]);
+    neq_row(&mut rows, "sort", x, y);
+    rows.accept(&m);
+    // Rejected: copies of `Sort 1`; no `ClNeq(1, 1)`.
+    let mut rows = Rows::new();
+    let zero = rows.zero();
+    let one = rows.succ(zero);
+    let x = rows.sort(one);
+    let y = copy(&mut rows, x);
+    neq_row(&mut rows, "sort", x, y);
+    rows.reject(&m, MISSING, Expect::Bus(Bus::ClNeq), "sort copies");
+}
+
+#[test]
+fn neq_const_slot() {
+    let m = Mutations::new();
+    let (mut rows, [nat, empty]) = with_inductives();
+    let nil = rows.levels(&[]);
+    let (x, y) = (rows.cnst(nat, nil), rows.cnst(empty, nil));
+    neq_row(&mut rows, "const-slot", x, y);
+    rows.accept(&m);
+    // Rejected: copies of `Nat`.
+    let (mut rows, [nat, _]) = with_inductives();
+    let nil = rows.levels(&[]);
+    let x = rows.cnst(nat, nil);
+    let y = copy(&mut rows, x);
+    neq_row(&mut rows, "const-slot", x, y);
+    reject_shape(&m, &rows, "const-slot", "const copies");
+}
+
+#[test]
+fn neq_const_levels() {
+    let m = Mutations::new();
+    let (mut rows, [nat, _]) = with_inductives();
+    let zero = rows.zero();
+    let (nil, one) = (rows.levels(&[]), rows.levels(&[zero]));
+    let (x, y) = (rows.cnst(nat, nil), rows.cnst(nat, one));
+    rows.assume(Bus::NpLvNeqA, &[nil, one]);
+    neq_row(&mut rows, "const-levels", x, y);
+    rows.accept(&m);
+    // Rejected: copies of `Nat.{0}`; no `NpLvNeqA([0], [0])`.
+    let (mut rows, [nat, _]) = with_inductives();
+    let zero = rows.zero();
+    let one = rows.levels(&[zero]);
+    let x = rows.cnst(nat, one);
+    let y = copy(&mut rows, x);
+    neq_row(&mut rows, "const-levels", x, y);
+    rows.reject(
+        &m,
+        MISSING,
+        Expect::Bus(Bus::NpLvNeqA),
+        "const-levels copies",
+    );
+    // Rejected: different constants (`const-slot`'s case).
+    let (mut rows, [nat, empty]) = with_inductives();
+    let (nil, zero) = (rows.levels(&[]), rows.zero());
+    let one = rows.levels(&[zero]);
+    let (x, y) = (rows.cnst(nat, nil), rows.cnst(empty, one));
+    rows.assume(Bus::NpLvNeqA, &[nil, one]);
+    neq_row(&mut rows, "const-levels", x, y);
+    let air = air_of(&m, "np-occur-neq-const-levels");
+    rows.reject(
+        &m,
+        "np-occur-neq-const-levels",
+        Expect::Air(air),
+        "const-levels across slots",
+    );
+}
+
+/// The controls of a two-field case (`app`, `lam`, `pi`): `build` makes the node.
+fn binary(rule: &str, build: fn(&mut Rows, u64, u64) -> u64, second: bool) {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let (b0, b1) = (rows.bvar(0), rows.bvar(1));
+    let (x, y) = if second {
+        (build(&mut rows, ty, b0), build(&mut rows, ty, b1))
+    } else {
+        (build(&mut rows, b0, ty), build(&mut rows, b1, ty))
+    };
+    let mut neq = Neq::default();
+    neq.derive(&mut rows, x, y);
+    assert!(neq.used.contains(rule), "{rule}: {:?}", neq.used);
+    rows.accept(&m);
+    // Rejected: copies of one node.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let b0 = rows.bvar(0);
+    let x = build(&mut rows, ty, b0);
+    let y = copy(&mut rows, x);
+    neq_row(&mut rows, rule, x, y);
+    rows.reject(
+        &m,
+        MISSING,
+        Expect::Bus(Bus::NpNeq),
+        &format!("{rule} copies"),
+    );
+    if second {
+        // Rejected: the first fields differ (the earlier case), though the second differ too.
+        let mut rows = Rows::new();
+        let ty = rows.sort_zero();
+        let (b0, b1) = (rows.bvar(0), rows.bvar(1));
+        let (x, y) = (build(&mut rows, ty, b0), build(&mut rows, b0, b1));
+        Neq::default().derive(&mut rows, b0, b1);
+        neq_row(&mut rows, rule, x, y);
+        reject_shape(
+            &m,
+            &rows,
+            rule,
+            &format!("{rule} with distinct first fields"),
+        );
+    }
+}
+
+#[test]
+fn neq_app_f() {
+    binary("app-f", Rows::app, false);
+}
+
+#[test]
+fn neq_app_a() {
+    binary("app-a", Rows::app, true);
+}
+
+#[test]
+fn neq_lam_d() {
+    binary("lam-d", Rows::lam, false);
+}
+
+#[test]
+fn neq_lam_b() {
+    binary("lam-b", Rows::lam, true);
+}
+
+#[test]
+fn neq_pi_d() {
+    binary("pi-d", Rows::pi, false);
+}
+
+#[test]
+fn neq_pi_b() {
+    binary("pi-b", Rows::pi, true);
+}
+
+/// The controls of the `let` case whose first differing field is `field`.
+fn let_case(field: usize) {
+    let rule = ["let-t", "let-v", "let-b"][field];
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let (b0, b1) = (rows.bvar(0), rows.bvar(1));
+    let mut left = [ty; 3];
+    let mut right = [ty; 3];
+    left[field] = b0;
+    right[field] = b1;
+    let x = rows.let_(left[0], left[1], left[2]);
+    let y = rows.let_(right[0], right[1], right[2]);
+    let mut neq = Neq::default();
+    neq.derive(&mut rows, x, y);
+    assert!(neq.used.contains(rule), "{rule}: {:?}", neq.used);
+    rows.accept(&m);
+    // Rejected: copies of one `let`.
+    let mut rows = Rows::new();
+    let (ty, b0) = (rows.sort_zero(), rows.bvar(0));
+    let x = rows.let_(ty, b0, b0);
+    let y = copy(&mut rows, x);
+    neq_row(&mut rows, rule, x, y);
+    rows.reject(
+        &m,
+        MISSING,
+        Expect::Bus(Bus::NpNeq),
+        &format!("{rule} copies"),
+    );
+    if field > 0 {
+        // Rejected: an earlier field differs as well.
+        let mut rows = Rows::new();
+        let ty = rows.sort_zero();
+        let (b0, b1) = (rows.bvar(0), rows.bvar(1));
+        let mut left = [ty; 3];
+        let mut right = [ty; 3];
+        left[field] = b0;
+        right[field] = b1;
+        right[0] = b0;
+        let x = rows.let_(left[0], left[1], left[2]);
+        let y = rows.let_(right[0], right[1], right[2]);
+        Neq::default().derive(&mut rows, b0, b1);
+        neq_row(&mut rows, rule, x, y);
+        reject_shape(&m, &rows, rule, &format!("{rule} with a distinct type"));
+    }
+}
+
+#[test]
+fn neq_let_t() {
+    let_case(0);
+}
+
+#[test]
+fn neq_let_v() {
+    let_case(1);
+}
+
+#[test]
+fn neq_let_b() {
+    let_case(2);
+}
+
+#[test]
+fn neq_nat() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (x, y) = (rows.nat(1), rows.nat(2));
+    neq_row(&mut rows, "nat", x, y);
+    rows.accept(&m);
+    // Rejected: copies of `2`. The digests read are the validated `ExprHash` digests, which are
+    // equal; the store's `LiteralCommit` witness is not read.
+    let mut rows = Rows::new();
+    let x = rows.nat(2);
+    let y = copy(&mut rows, x);
+    neq_row(&mut rows, "nat", x, y);
+    reject_shape(&m, &rows, "nat", "nat copies");
+}
+
+#[test]
+fn neq_str() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (x, y) = (string(&mut rows, "a"), string(&mut rows, "ab"));
+    neq_row(&mut rows, "str", x, y);
+    rows.accept(&m);
+    // Rejected: copies of `"ab"`.
+    let mut rows = Rows::new();
+    let x = string(&mut rows, "ab");
+    let y = copy(&mut rows, x);
+    neq_row(&mut rows, "str", x, y);
+    reject_shape(&m, &rows, "str", "str copies");
+}
+
+#[test]
+fn neq_lit_kind() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (x, y) = (rows.nat(0), string(&mut rows, ""));
+    neq_row(&mut rows, "lit-kind", x, y);
+    neq_row(&mut rows, "lit-kind", y, x);
+    rows.accept(&m);
+    // Rejected: copies of `0`.
+    let mut rows = Rows::new();
+    let x = rows.nat(0);
+    let y = copy(&mut rows, x);
+    neq_row(&mut rows, "lit-kind", x, y);
+    reject_shape(&m, &rows, "lit-kind", "lit-kind copies");
+    // Rejected: a literal against a non-literal (`kind`'s case).
+    let mut rows = Rows::new();
+    let (x, y) = (rows.nat(0), rows.bvar(0));
+    neq_row(&mut rows, "lit-kind", x, y);
+    reject_shape(&m, &rows, "lit-kind", "lit-kind on a bvar");
+}
+
+#[test]
+fn neq_proj_slot() {
+    let m = Mutations::new();
+    let (mut rows, [nat, empty]) = with_inductives();
+    let t = rows.bvar(0);
+    let (x, y) = (rows.proj(nat, 0, t), rows.proj(empty, 0, t));
+    neq_row(&mut rows, "proj-slot", x, y);
+    rows.accept(&m);
+    // Rejected: copies.
+    let (mut rows, [nat, _]) = with_inductives();
+    let t = rows.bvar(0);
+    let x = rows.proj(nat, 0, t);
+    let y = copy(&mut rows, x);
+    neq_row(&mut rows, "proj-slot", x, y);
+    reject_shape(&m, &rows, "proj-slot", "proj-slot copies");
+}
+
+#[test]
+fn neq_proj_idx() {
+    let m = Mutations::new();
+    let (mut rows, [nat, empty]) = with_inductives();
+    let t = rows.bvar(0);
+    let (x, y) = (rows.proj(nat, 0, t), rows.proj(nat, 1, t));
+    neq_row(&mut rows, "proj-idx", x, y);
+    rows.accept(&m);
+    // Rejected: copies.
+    let (mut rows, [nat, _]) = with_inductives();
+    let t = rows.bvar(0);
+    let x = rows.proj(nat, 1, t);
+    let y = copy(&mut rows, x);
+    neq_row(&mut rows, "proj-idx", x, y);
+    reject_shape(&m, &rows, "proj-idx", "proj-idx copies");
+    // Rejected: the owners differ too (`proj-slot`'s case).
+    let (mut rows, _) = with_inductives();
+    let t = rows.bvar(0);
+    let (x, y) = (rows.proj(nat, 0, t), rows.proj(empty, 1, t));
+    neq_row(&mut rows, "proj-idx", x, y);
+    reject_shape(&m, &rows, "proj-idx", "proj-idx across owners");
+}
+
+#[test]
+fn neq_proj_e() {
+    let m = Mutations::new();
+    let (mut rows, [nat, _]) = with_inductives();
+    let (t, u) = (rows.bvar(0), rows.bvar(1));
+    let (x, y) = (rows.proj(nat, 0, t), rows.proj(nat, 0, u));
+    let mut neq = Neq::default();
+    neq.derive(&mut rows, x, y);
+    assert!(neq.used.contains("proj-e"));
+    rows.accept(&m);
+    // Rejected: copies.
+    let (mut rows, [nat, _]) = with_inductives();
+    let t = rows.bvar(0);
+    let x = rows.proj(nat, 0, t);
+    let y = copy(&mut rows, x);
+    neq_row(&mut rows, "proj-e", x, y);
+    rows.reject(&m, MISSING, Expect::Bus(Bus::NpNeq), "proj-e copies");
+    // Rejected: the indices differ too (`proj-idx`'s case).
+    let (mut rows, [nat, _]) = with_inductives();
+    let (t, u) = (rows.bvar(0), rows.bvar(1));
+    let (x, y) = (rows.proj(nat, 0, t), rows.proj(nat, 1, u));
+    Neq::default().derive(&mut rows, t, u);
+    neq_row(&mut rows, "proj-e", x, y);
+    reject_shape(&m, &rows, "proj-e", "proj-e across indices");
+}
+
+#[test]
+fn neq_kind() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (x, y, z) = (rows.bvar(0), rows.sort_zero(), rows.nat(0));
+    neq_row(&mut rows, "kind", x, y);
+    neq_row(&mut rows, "kind", z, x);
+    rows.accept(&m);
+    // Rejected: copies of `Sort 0`.
+    let mut rows = Rows::new();
+    let x = rows.sort_zero();
+    let y = copy(&mut rows, x);
+    neq_row(&mut rows, "kind", x, y);
+    reject_shape(&m, &rows, "kind", "kind copies");
+    // Rejected: a natural against a string literal (`Literal.decEq`'s case, one constructor).
+    let mut rows = Rows::new();
+    let (x, y) = (rows.nat(0), string(&mut rows, ""));
+    neq_row(&mut rows, "kind", x, y);
+    reject_shape(&m, &rows, "kind", "kind on two literals");
+}
+
+// The generated comparison with con-leche's `BEq Expr`.
+
+/// The slots a generated term may name: `Nat` and `Empty` (both inductives, so `proj` may use
+/// them).
+struct Slots([u64; 2]);
+
+fn store_level(rows: &mut Rows, l: &ClLevel) -> u64 {
+    match l {
+        ClLevel::Zero => rows.zero(),
+        ClLevel::Succ(l) => {
+            let l = store_level(rows, l);
+            rows.succ(l)
+        }
+        ClLevel::Max(a, b) => {
+            let (a, b) = (store_level(rows, a), store_level(rows, b));
+            rows.max(a, b)
+        }
+        ClLevel::IMax(a, b) => {
+            let (a, b) = (store_level(rows, a), store_level(rows, b));
+            rows.imax(a, b)
+        }
+        ClLevel::Param(i) => rows.param(*i),
+    }
+}
+
+/// Store a con-leche term in `rows` (constants and projections name slots by id).
+fn store(rows: &mut Rows, e: &Cl) -> u64 {
+    match e {
+        Cl::BVar(i) => rows.bvar(*i),
+        Cl::FVar(i, ty) => {
+            let ty = store(rows, ty);
+            rows.fvar(*i, ty)
+        }
+        Cl::Sort(l) => {
+            let l = store_level(rows, l);
+            rows.sort(l)
+        }
+        Cl::Const(slot, us) => {
+            let us: Vec<_> = us.iter().map(|u| store_level(rows, u)).collect();
+            let us = rows.levels(&us);
+            rows.cnst(*slot, us)
+        }
+        Cl::App(f, a) => {
+            let (f, a) = (store(rows, f), store(rows, a));
+            rows.app(f, a)
+        }
+        Cl::Lam(t, b) => {
+            let (t, b) = (store(rows, t), store(rows, b));
+            rows.lam(t, b)
+        }
+        Cl::ForallE(t, b) => {
+            let (t, b) = (store(rows, t), store(rows, b));
+            rows.pi(t, b)
+        }
+        Cl::LetE(t, x, b) => {
+            let (t, x, b) = (store(rows, t), store(rows, x), store(rows, b));
+            rows.let_(t, x, b)
+        }
+        Cl::Lit(Literal::NatVal(n)) => {
+            let value = match n.limbs() {
+                [] => 0,
+                [v] => *v,
+                _ => unreachable!("small naturals only"),
+            };
+            rows.nat(value)
+        }
+        Cl::Lit(Literal::StrVal(s)) => string(rows, s),
+        Cl::Proj(slot, i, e) => {
+            let e = store(rows, e);
+            rows.proj(*slot, *i, e)
+        }
+    }
+}
+
+fn next(seed: &mut u64) -> u64 {
+    *seed = seed
+        .wrapping_mul(6364136223846793005)
+        .wrapping_add(1442695040888963407);
+    *seed >> 33
+}
+
+/// A small leaf from the seed.
+fn leaf(seed: &mut u64, slots: &Slots) -> Cl {
+    let r = next(seed);
+    let small = (r >> 8) % 3;
+    match r % 9 {
+        0 => cl::bvar(small),
+        1 => cl::fvar(small, cl::sort0()),
+        2 => cl::fvar(small, cl::sort(ClLevel::Param(small))),
+        3 => cl::sort(match small {
+            0 => ClLevel::Zero,
+            1 => vlean_conleche::level::succ(ClLevel::Zero),
+            _ => ClLevel::Param(1),
+        }),
+        4 => cl::cnst(slots.0[(small % 2) as usize], vec![]),
+        5 => cl::cnst(slots.0[0], vec![ClLevel::Param(small)]),
+        6 => Cl::Lit(Literal::NatVal(NatLit::from_u128(small.into()))),
+        7 => Cl::Lit(Literal::StrVal(["", "a", "b"][small as usize].into())),
+        _ => cl::bvar(small + 1),
+    }
+}
+
+/// A small term of depth at most `depth`.
+fn term(seed: &mut u64, slots: &Slots, depth: u32) -> Cl {
+    if depth == 0 {
+        return leaf(seed, slots);
+    }
+    let r = next(seed);
+    let child = |seed: &mut u64| Rc::new(term(seed, slots, depth - 1));
+    match r % 7 {
+        0 => leaf(seed, slots),
+        1 => Cl::App(child(seed), child(seed)),
+        2 => Cl::Lam(child(seed), child(seed)),
+        3 => Cl::ForallE(child(seed), child(seed)),
+        4 => Cl::LetE(child(seed), child(seed), child(seed)),
+        5 => Cl::Proj(slots.0[((r >> 8) % 2) as usize], (r >> 9) % 2, child(seed)),
+        _ => Cl::App(child(seed), Rc::new(leaf(seed, slots))),
+    }
+}
+
+/// `e` with one subterm, on a path chosen by the seed, replaced by a fresh leaf or, always when
+/// `keep` is set, by a node of the same constructor with one field changed (either may equal the
+/// old subterm).
+fn mutate(seed: &mut u64, slots: &Slots, e: &Cl, keep: bool) -> Cl {
+    let r = next(seed);
+    let go = |seed: &mut u64, x: &Rc<Cl>| Rc::new(mutate(seed, slots, x, keep));
+    if r.is_multiple_of(3) {
+        return if !keep && (r >> 2).is_multiple_of(2) {
+            leaf(seed, slots)
+        } else {
+            tweak(seed, slots, e)
+        };
+    }
+    let pick = (r >> 4) % 3;
+    match e {
+        Cl::FVar(i, ty) if pick == 0 => Cl::FVar(*i, go(seed, ty)),
+        Cl::App(f, a) if pick == 0 => Cl::App(go(seed, f), a.clone()),
+        Cl::App(f, a) => Cl::App(f.clone(), go(seed, a)),
+        Cl::Lam(t, b) if pick == 0 => Cl::Lam(go(seed, t), b.clone()),
+        Cl::Lam(t, b) => Cl::Lam(t.clone(), go(seed, b)),
+        Cl::ForallE(t, b) if pick == 0 => Cl::ForallE(go(seed, t), b.clone()),
+        Cl::ForallE(t, b) => Cl::ForallE(t.clone(), go(seed, b)),
+        Cl::LetE(t, x, b) => match pick {
+            0 => Cl::LetE(go(seed, t), x.clone(), b.clone()),
+            1 => Cl::LetE(t.clone(), go(seed, x), b.clone()),
+            _ => Cl::LetE(t.clone(), x.clone(), go(seed, b)),
+        },
+        Cl::Proj(s, i, x) if pick == 0 => Cl::Proj(*s, *i, go(seed, x)),
+        Cl::Proj(s, _, x) if pick == 1 => Cl::Proj(*s, (r >> 7) % 2, x.clone()),
+        Cl::Proj(_, i, x) => Cl::Proj(slots.0[((r >> 7) % 2) as usize], *i, x.clone()),
+        _ if keep => tweak(seed, slots, e),
+        _ => leaf(seed, slots),
+    }
+}
+
+/// `e` with one field of its own node changed by the seed, keeping its constructor (the change
+/// may give `e` back).
+fn tweak(seed: &mut u64, slots: &Slots, e: &Cl) -> Cl {
+    let r = next(seed);
+    let small = (r >> 4) % 3;
+    match e {
+        Cl::BVar(i) => cl::bvar((i + small) % 4),
+        Cl::FVar(i, _) if r.is_multiple_of(2) => {
+            Cl::FVar(*i, Rc::new(cl::sort(ClLevel::Param(small))))
+        }
+        Cl::FVar(i, ty) => Cl::FVar((i + small) % 3, ty.clone()),
+        Cl::Sort(_) => cl::sort(match small {
+            0 => ClLevel::Zero,
+            1 => vlean_conleche::level::succ(ClLevel::Zero),
+            _ => ClLevel::Param(1),
+        }),
+        Cl::Const(_, us) if r.is_multiple_of(2) => {
+            cl::cnst(slots.0[(small % 2) as usize], us.clone())
+        }
+        Cl::Const(n, _) => cl::cnst(*n, vec![ClLevel::Param(small); (small % 2) as usize]),
+        Cl::Lit(Literal::NatVal(_)) => Cl::Lit(Literal::NatVal(NatLit::from_u128(small.into()))),
+        Cl::Lit(Literal::StrVal(_)) => {
+            Cl::Lit(Literal::StrVal(["", "a", "b"][small as usize].into()))
+        }
+        Cl::Proj(s, i, x) if r.is_multiple_of(2) => Cl::Proj(*s, (i + small) % 2, x.clone()),
+        Cl::Proj(_, i, x) => Cl::Proj(slots.0[(small % 2) as usize], *i, x.clone()),
+        _ => mutate(seed, slots, e, true),
+    }
+}
+
+/// The rules that apply to two terms of `node`'s constructor, and `kind`.
+fn candidates(node: &ExprNode) -> &'static [&'static str] {
+    match node {
+        ExprNode::Bvar { .. } => &["bvar", "kind"],
+        ExprNode::Fvar { .. } => &["fvar-level", "fvar-type", "kind"],
+        ExprNode::Sort { .. } => &["sort", "kind"],
+        ExprNode::Const { .. } => &["const-slot", "const-levels", "kind"],
+        ExprNode::App { .. } => &["app-f", "app-a", "kind"],
+        ExprNode::Lam { .. } => &["lam-d", "lam-b", "kind"],
+        ExprNode::Pi { .. } => &["pi-d", "pi-b", "kind"],
+        ExprNode::Let { .. } => &["let-t", "let-v", "let-b", "kind"],
+        ExprNode::Nat { .. } => &["nat", "lit-kind", "kind"],
+        ExprNode::Str { .. } => &["str", "lit-kind", "kind"],
+        ExprNode::Proj { .. } => &["proj-slot", "proj-idx", "proj-e", "kind"],
+    }
+}
+
+/// How the circuit refuses `rule` on a term and its copy: at the premise it reads on equal
+/// children, or at the rule's own constraints.
+fn refusal(m: &Mutations, rule: &str) -> (&'static str, Expect) {
+    let name = format!("np-occur-neq-{rule}");
+    match rule {
+        "sort" => (MISSING, Expect::Bus(Bus::ClNeq)),
+        "const-levels" => (MISSING, Expect::Bus(Bus::NpLvNeqA)),
+        "fvar-type" | "app-f" | "app-a" | "lam-d" | "lam-b" | "pi-d" | "pi-b" | "let-t"
+        | "let-v" | "let-b" | "proj-e" => (MISSING, Expect::Bus(Bus::NpNeq)),
+        _ => (name.clone().leak(), Expect::Air(air_of(m, &name))),
+    }
+}
+
+/// On generated pairs of small terms, `NpNeq(x, y)` is derivable exactly when con-leche's `==`
+/// says the terms differ: every differing pair is derived (and both checkers accept the
+/// derivations), and for every equal pair each rule of its constructor, attempted on the term
+/// and a separately stored copy, is refused.
+#[test]
+fn neq_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let slots = Slots(slots);
+    let (mut equal_rows, _) = with_inductives();
+    let mut neq = Neq::default();
+    let mut equal = Vec::new();
+    let mut seed = 11;
+    for case in 0..96 {
+        let a = term(&mut seed, &slots, 3);
+        let b = match case % 4 {
+            0 => a.clone(),
+            1 => term(&mut seed, &slots, 3),
+            2 => mutate(&mut seed, &slots, &a, false),
+            _ => mutate(&mut seed, &slots, &a, true),
+        };
+        let (x, y) = (store(&mut rows, &a), store(&mut rows, &b));
+        if a != b {
+            neq.derive(&mut rows, x, y);
+        } else {
+            assert_eq!(x, y, "case {case}");
+            equal.push(a);
+        }
+    }
+    let all: BTreeSet<_> = COVERED
+        .iter()
+        .filter_map(|rule| rule.strip_prefix("np-occur-neq-"))
+        .collect();
+    assert_eq!(neq.used, all, "every case of Expr.decEq is reached");
+    assert!(equal.len() >= 12, "{} equal pairs", equal.len());
+    rows.accept(&m);
+    for (case, a) in equal.iter().enumerate() {
+        let x = store(&mut equal_rows, a);
+        let y = copy(&mut equal_rows, x);
+        let node = equal_rows.expr(x).node.clone();
+        for &rule in candidates(&node) {
+            neq_row(&mut equal_rows, rule, x, y);
+            let (reason, expected) = refusal(&m, rule);
+            equal_rows.reject(&m, reason, expected, &format!("case {case}: {rule}"));
+            equal_rows.remove(&format!("np-occur-neq-{rule}"), 0);
+        }
+    }
+}
