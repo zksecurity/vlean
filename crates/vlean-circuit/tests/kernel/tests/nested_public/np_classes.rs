@@ -19,7 +19,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-classes-crih-nil",
     "np-classes-crih-hit",
     "np-classes-crih-skip-head",
-    "np-classes-crih-skip-motive",
+    "np-classes-crih-skip-motive-miss",
+    "np-classes-crih-skip-motive-low",
     "np-classes-crih-skip-noargs",
     "np-classes-crih-skip-lasthead",
     "np-classes-crih-skip-below",
@@ -39,6 +40,23 @@ pub(super) const COVERED: &[&str] = &[
     "np-classes-memscan-miss",
     "np-classes-memscanall-nil",
     "np-classes-memscanall-step",
+    "np-classes-motpos-nil",
+    "np-classes-motpos-motive",
+    "np-classes-motpos-minor",
+    "np-classes-reccls",
+    "np-classes-key",
+    "np-classes-major-member",
+    "np-classes-major-outside",
+    "np-classes-clsctors-nil",
+    "np-classes-clsctors-member",
+    "np-classes-clsctors-outside",
+    "np-classes-pins-member",
+    "np-classes-pins-outside",
+    "np-classes-pinsds-nil",
+    "np-classes-pinsds-step",
+    "np-classes-classes-step-nil",
+    "np-classes-classes-step-step",
+    "np-classes-classes-done",
 ];
 
 /// A pseudo-random number below `n` (a linear congruential generator).
@@ -407,32 +425,32 @@ pub(super) struct Minor<'a> {
 }
 
 impl Minor<'_> {
-    /// The case of the IH filterMap at binder `q`, and its `low` bit for `skip-motive`.
-    fn case(&self, q: usize) -> (&'static str, u64) {
+    /// The case of the IH filterMap at binder `q`.
+    fn case(&self, q: usize) -> &'static str {
         let ty = ce::fvar_type_d(&self.fvs[q]);
         let res = ce::pi_result(&ty).clone();
         let Cl::FVar(p, _) = ce::get_app_fn(&res) else {
-            return ("np-classes-crih-skip-head", 0);
+            return "np-classes-crih-skip-head";
         };
         if *p < self.blk.n_p() {
-            return ("np-classes-crih-skip-motive", 1);
+            return "np-classes-crih-skip-motive-low";
         }
         if cl::class_of_motive_var(self.blk.n_p(), &self.mp, *p).is_none() {
-            return ("np-classes-crih-skip-motive", 0);
+            return "np-classes-crih-skip-motive-miss";
         }
         let Some(a) = ce::get_app_args(&res).last().cloned() else {
-            return ("np-classes-crih-skip-noargs", 0);
+            return "np-classes-crih-skip-noargs";
         };
         match ce::get_app_fn(&a) {
-            Cl::FVar(f, _) if *f >= self.d => ("np-classes-crih-hit", 0),
-            Cl::FVar(..) => ("np-classes-crih-skip-below", 0),
-            _ => ("np-classes-crih-skip-lasthead", 0),
+            Cl::FVar(f, _) if *f >= self.d => "np-classes-crih-hit",
+            Cl::FVar(..) => "np-classes-crih-skip-below",
+            _ => "np-classes-crih-skip-lasthead",
         }
     }
 
     /// Add the row of `rule` at binder `q` with `l` IHs before it, and the rows and facts it
     /// reads except the rest of the binders; return the IH `(field, class)` of a hit.
-    fn row(&self, rows: &mut Rows, q: usize, l: u64, rule: &str, low: u64) -> Option<(u64, u64)> {
+    fn row(&self, rows: &mut Rows, q: usize, l: u64, rule: &str) -> Option<(u64, u64)> {
         let blk = self.blk;
         let coded = coded(rows, &self.mp);
         let mp = rows.exprs(&coded);
@@ -469,12 +487,9 @@ impl Minor<'_> {
                 _ => 0,
             };
             let rel = p.saturating_sub(blk.n_p());
-            if rule == "np-classes-crih-skip-motive" {
-                fields.push(("low", low));
-                if low == 0 {
-                    findn(rows, &self.mp, rel, 0);
-                }
-            } else {
+            if rule == "np-classes-crih-skip-motive-miss" {
+                findn(rows, &self.mp, rel, 0);
+            } else if rule != "np-classes-crih-skip-motive-low" {
                 let t = findn(rows, &self.mp, rel, 0);
                 fields.push(("t", t));
                 if let Some(&a) = args.last() {
@@ -505,9 +520,9 @@ impl Minor<'_> {
     ) -> Vec<(u64, u64)> {
         let mut ihs = Vec::new();
         for q in q..self.fvs.len() {
-            let (rule, low) = self.case(q);
+            let rule = self.case(q);
             let at = l + ihs.len() as u64;
-            if let Some((field, t)) = self.row(rows, q, at, rule, low) {
+            if let Some((field, t)) = self.row(rows, q, at, rule) {
                 self.blk.assume(rows, Bus::NpIh, &[self.s, at, field, t]);
                 ihs.push((field, t));
             }
@@ -613,7 +628,7 @@ const MISSING: &str = "missing structural premise NestedPublic(";
 
 /// The accepted control of every IH rule, and a row of `rule` at binder `q` of
 /// [`every_case`] where another case applies.
-fn crih_control(rule: &str, q: usize, low: u64, reason: &str, expected: Expect) {
+fn crih_control(rule: &str, q: usize, reason: &str, expected: Expect) {
     let m = Mutations::new();
     let (rows, _, _) = crih_every_case();
     assert!(rows.certificate().rules.iter().any(|row| row.rule == rule));
@@ -626,7 +641,7 @@ fn crih_control(rule: &str, q: usize, low: u64, reason: &str, expected: Expect) 
         fvs: every_case(slots[0]),
         s: 1,
     };
-    let ih = minor.row(&mut rows, q, if q == 6 { 1 } else { 0 }, rule, low);
+    let ih = minor.row(&mut rows, q, if q == 6 { 1 } else { 0 }, rule);
     if let Some((field, t)) = ih {
         blk.assume(&mut rows, Bus::NpIh, &[1, 0, field, t]);
     }
@@ -682,7 +697,7 @@ fn crih_hit() {
         s: 2,
     };
     assert_eq!(
-        minor.row(&mut rows, 0, 0, "np-classes-crih-hit", 0),
+        minor.row(&mut rows, 0, 0, "np-classes-crih-hit"),
         Some((0, 0))
     );
     let slot = minor_slot(&mut rows, slots[0], 0, slots[2]);
@@ -701,40 +716,68 @@ fn crih_hit() {
 fn crih_skip_head() {
     // Rejected: the bare motive (binder 3) skipped as if its head were not a free variable.
     let reason = "the head is a free variable";
-    crih_control("np-classes-crih-skip-head", 3, 0, reason, Expect::Air(""));
+    crih_control("np-classes-crih-skip-head", 3, reason, Expect::Air(""));
 }
 
 #[test]
-fn crih_skip_motive() {
+fn crih_skip_motive_miss() {
     // Rejected: the bare motive (binder 3) skipped as if `findIdx?` missed it.
     let reason = &format!("{MISSING}NpFindN");
     crih_control(
-        "np-classes-crih-skip-motive",
+        "np-classes-crih-skip-motive-miss",
         3,
-        0,
         reason,
         Expect::Bus(Bus::NpFindN),
     );
 }
 
 #[test]
+fn crih_skip_motive_low() {
+    // Rejected: the motive applied to a non-motive variable (binder 2, `p = 2 ≥ nP`) skipped as
+    // if `p` were a parameter.
+    crih_control(
+        "np-classes-crih-skip-motive-low",
+        2,
+        "not below the parameters",
+        Expect::Bus(Bus::Range12),
+    );
+}
+
+#[test]
+fn crih_skip_motive_miss_below_the_parameters() {
+    // Rejected: the parameter head (binder 1, `p = 0 < nP`) skipped as if `findIdx?` missed it;
+    // the `findIdx?` miss at the wrapped `p - nP` is stated by hand, so only the bound fails.
+    let m = Mutations::new();
+    let (mut rows, blk, slots) = crih_every_case();
+    let minor = Minor {
+        blk: &blk,
+        mp: vec![0],
+        d: 3,
+        fvs: every_case(slots[0]),
+        s: 1,
+    };
+    let rule = "np-classes-crih-skip-motive-miss";
+    minor.row(&mut rows, 1, 0, rule);
+    let coded = coded(&mut rows, &[0]);
+    let mp = rows.exprs(&coded);
+    const BABY_BEAR: u64 = 15 * (1 << 27) + 1;
+    rows.assume(Bus::NpFindN, &[mp, BABY_BEAR - 1, 0, 1]);
+    let reason = "below the parameters";
+    rows.reject(&m, reason, Expect::Bus(Bus::Range12), rule);
+}
+
+#[test]
 fn crih_skip_noargs() {
     // Rejected: the motive at a constant (binder 4) skipped as if it had no argument.
     let reason = "does not match the rule";
-    crih_control("np-classes-crih-skip-noargs", 4, 0, reason, Expect::Air(""));
+    crih_control("np-classes-crih-skip-noargs", 4, reason, Expect::Air(""));
 }
 
 #[test]
 fn crih_skip_lasthead() {
     // Rejected: the motive at a variable (binder 5) skipped as if that were no variable.
     let reason = "the last argument's head is a free variable";
-    crih_control(
-        "np-classes-crih-skip-lasthead",
-        5,
-        0,
-        reason,
-        Expect::Air(""),
-    );
+    crih_control("np-classes-crih-skip-lasthead", 5, reason, Expect::Air(""));
 }
 
 #[test]
@@ -744,7 +787,6 @@ fn crih_skip_below() {
     crih_control(
         "np-classes-crih-skip-below",
         6,
-        0,
         reason,
         Expect::Bus(Bus::Range12),
     );
@@ -1630,11 +1672,12 @@ fn crslots_agrees_with_conleche() {
 
 // classRead.
 
-/// Add the rows deriving `NpCRRecAll(K, n)`; `NpCRRec(K, r)` (its rule waits for a contract
-/// fix) is stated by hand for every `r < n` in `with`.
-pub(super) fn crrecall(rows: &mut Rows, blk: &Blk, n: u64, with: &[u64]) {
-    rows.row("np-classes-crrecall-nil", &blk.key());
-    for r in 0..n {
+/// Add the rows deriving `NpCRRecAll(K, 0)` over `blk`'s `nRecs` recursors; `NpCRRec(K, r)` is
+/// stated by hand for every `r` in `with`.
+pub(super) fn crrecall(rows: &mut Rows, blk: &Blk, with: &[u64]) {
+    let fields = blk.with_hdr(rows);
+    rows.row("np-classes-crrecall-nil", &fields);
+    for r in (0..blk.hdr[5]).rev() {
         if with.contains(&r) {
             blk.assume(rows, Bus::NpCRRec, &[r]);
         }
@@ -1711,7 +1754,7 @@ pub(super) fn cread(
         unused,
     );
     let n_recs = fix.recs.len() as u64;
-    crrecall(rows, blk, n_recs, &(0..n_recs).collect::<Vec<_>>());
+    crrecall(rows, blk, &(0..n_recs).collect::<Vec<_>>());
     let nil = rows.exprs(&[]);
     let mut fields = blk.with_hdr(rows);
     fields.extend([
@@ -1734,10 +1777,11 @@ pub(super) fn cread(
 fn crrecall_nil() {
     let m = Mutations::new();
     let (mut rows, slots) = with_nat();
-    let blk = Blk::new(&mut rows, &slots[..1], 0);
-    crrecall(&mut rows, &blk, 2, &[0, 1]);
+    let mut blk = Blk::new(&mut rows, &slots[..1], 0);
+    blk.hdr[5] = 2;
+    crrecall(&mut rows, &blk, &[0, 1]);
     rows.accept(&m);
-    // Rejected: the recursors are walked without the start.
+    // Rejected: the recursors are walked without the end.
     rows.remove("np-classes-crrecall-nil", 0);
     rows.reject(
         &m,
@@ -1751,13 +1795,15 @@ fn crrecall_nil() {
 fn crrecall_step() {
     let m = Mutations::new();
     let (mut rows, slots) = with_nat();
-    let blk = Blk::new(&mut rows, &slots[..1], 0);
-    crrecall(&mut rows, &blk, 2, &[0, 1]);
+    let mut blk = Blk::new(&mut rows, &slots[..1], 0);
+    blk.hdr[5] = 2;
+    crrecall(&mut rows, &blk, &[0, 1]);
     rows.accept(&m);
     // Rejected: recursor 1's class is not read.
     let (mut rows, slots) = with_nat();
-    let blk = Blk::new(&mut rows, &slots[..1], 0);
-    crrecall(&mut rows, &blk, 2, &[0]);
+    let mut blk = Blk::new(&mut rows, &slots[..1], 0);
+    blk.hdr[5] = 2;
+    crrecall(&mut rows, &blk, &[0]);
     rows.reject(
         &m,
         &format!("{MISSING}NpCRRec"),
@@ -1844,14 +1890,14 @@ pub(super) fn assume_classes(rows: &mut Rows, blk: &Blk, ind: u64, codes: &[u64]
     }
 }
 
-/// Add the rows deriving `NpMemScan(K, t, |codes|)` over the class table `codes`; return the
-/// count.
+/// Add the rows deriving `NpMemScan(K, t, 0)` over the class table `codes` (`blk`'s header has
+/// `nCls = |codes|`); return the count.
 pub(super) fn memscan(rows: &mut Rows, blk: &Blk, ind: u64, codes: &[u64], t: u64) -> u64 {
-    let mut fields = blk.key();
+    let mut fields = blk.with_hdr(rows);
     fields.push(("t", t));
     rows.row("np-classes-memscan-nil", &fields);
     let mut hits = 0;
-    for (c, &code) in codes.iter().enumerate() {
+    for (c, &code) in codes.iter().enumerate().rev() {
         let mut fields = blk.key();
         fields.extend([("t", t), ("c", c as u64), ("hits", hits)]);
         fields.extend(cls_fields(rows, ind));
@@ -1866,13 +1912,14 @@ pub(super) fn memscan(rows: &mut Rows, blk: &Blk, ind: u64, codes: &[u64], t: u6
     hits
 }
 
-/// Add the rows deriving `NpMemScanAll(K, k)` (`blk`'s header has `nCls = |codes|`), each
+/// Add the rows deriving `NpMemScanAll(K, 0)` (`blk`'s header has `nCls = |codes|`), each
 /// member's count derived.
 pub(super) fn memscanall(rows: &mut Rows, blk: &Blk, ind: u64, codes: &[u64]) {
-    rows.row("np-classes-memscanall-nil", &blk.key());
-    for t in 0..blk.hdr[4] {
+    let fields = blk.with_hdr(rows);
+    rows.row("np-classes-memscanall-nil", &fields);
+    for t in (0..blk.hdr[4]).rev() {
         memscan(rows, blk, ind, codes, t);
-        let mut fields = blk.with_hdr(rows);
+        let mut fields = blk.key();
         fields.push(("t", t));
         rows.row("np-classes-memscanall-step", &fields);
     }
@@ -1894,7 +1941,7 @@ fn memscan_nil() {
     let blk = scan_block(&mut rows, slots[0], 2, &[1, 0, 2], 1);
     assert_eq!(memscan(&mut rows, &blk, slots[0], &[1, 0, 2], 1), 1);
     rows.accept(&m);
-    // Rejected: the count starts nowhere.
+    // Rejected: the count has no end.
     rows.remove("np-classes-memscan-nil", 0);
     rows.reject(
         &m,
@@ -1930,10 +1977,10 @@ fn memscan_miss() {
     let blk = scan_block(&mut rows, slots[0], 2, &[1, 0, 2], 1);
     memscan(&mut rows, &blk, slots[0], &[1, 0, 2], 1);
     rows.accept(&m);
-    // Rejected: member 1's class skipped.
+    // Rejected: member 1's class (the first) skipped.
     let (mut rows, slots) = with_nat();
-    let blk = scan_block(&mut rows, slots[0], 2, &[1, 0, 2], 1);
-    memscan(&mut rows, &blk, slots[0], &[1, 0, 2], 1);
+    let blk = scan_block(&mut rows, slots[0], 2, &[2, 0, 1], 1);
+    memscan(&mut rows, &blk, slots[0], &[2, 0, 1], 1);
     let hit = rows.remove("np-classes-memscan-hit", 0);
     let mut fields: Vec<(&str, u64)> = hit
         .fields
@@ -1962,7 +2009,7 @@ fn memscanall_nil() {
     let blk = scan_block(&mut rows, slots[0], 2, &[1, 0, 2], 1);
     memscanall(&mut rows, &blk, slots[0], &[1, 0, 2]);
     rows.accept(&m);
-    // Rejected: the members are walked without the start.
+    // Rejected: the members are walked without the end.
     rows.remove("np-classes-memscanall-nil", 0);
     rows.reject(
         &m,
@@ -2029,4 +2076,1059 @@ fn memscanall_agrees_with_the_spec() {
 
 fn seed_of(case: u64) -> u64 {
     case * 7919 + 3
+}
+
+// classRead's motive positions.
+
+/// Add the row of `rule` (`motpos-motive` or `-minor`) at slot `s` over the positions `mp`; the
+/// slot entry `NpSlot(K, s, motive, …)` is stated by hand (`ind` as both names, class `cls`).
+#[allow(clippy::too_many_arguments)]
+fn motpos_row(
+    rows: &mut Rows,
+    blk: &Blk,
+    ind: u64,
+    s: u64,
+    mp: &[u64],
+    rule: &str,
+    motive: bool,
+    cls: u64,
+) {
+    let (lnil, enil) = (rows.levels(&[]), rows.exprs(&[]));
+    let slot = [s, u64::from(motive), ind, lnil, enil, cls, ind, 0];
+    blk.assume(rows, Bus::NpSlot, &slot);
+    let coded_mp = coded(rows, mp);
+    let mp_id = rows.exprs(&coded_mp);
+    let mut fields = blk.key();
+    fields.extend([
+        ("s", s),
+        ("mp", mp_id),
+        ("ind", ind),
+        ("lvls", lnil),
+        ("ds", enil),
+        ("cls", cls),
+        ("ctor", ind),
+        ("n_ihs", 0),
+    ]);
+    if rule == "np-classes-motpos-motive" {
+        let mut mp2 = mp.to_vec();
+        mp2.push(s);
+        let coded2 = coded(rows, &mp2);
+        let mp2_id = rows.exprs(&coded2);
+        let x = rows.bvar(s);
+        fields.extend([("mp2", mp2_id), ("x", x)]);
+    }
+    rows.row(rule, &fields);
+}
+
+/// Add the rows deriving `NpMotPos(K, s, …)` for every `s ≤ |motives|` over slots whose motive
+/// flags are `motives` (each entry stated by hand); return the motive positions.
+pub(super) fn motpos(rows: &mut Rows, blk: &Blk, ind: u64, motives: &[bool]) -> Vec<u64> {
+    let nil = rows.exprs(&[]);
+    let mut fields = blk.key();
+    fields.push(("mp", nil));
+    rows.row("np-classes-motpos-nil", &fields);
+    let mut mp = Vec::new();
+    for (s, &motive) in motives.iter().enumerate() {
+        let s = s as u64;
+        if motive {
+            let rule = "np-classes-motpos-motive";
+            motpos_row(rows, blk, ind, s, &mp, rule, true, mp.len() as u64);
+            mp.push(s);
+        } else {
+            motpos_row(rows, blk, ind, s, &mp, "np-classes-motpos-minor", false, 0);
+        }
+    }
+    mp
+}
+
+#[test]
+fn motpos_nil() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 0);
+    assert_eq!(
+        motpos(&mut rows, &blk, slots[0], &[true, false, false]),
+        [0]
+    );
+    rows.accept(&m);
+    // Rejected: the positions start at `[0]`.
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 0);
+    let x = rows.bvar(0);
+    let mp = rows.exprs(&[x]);
+    let mut fields = blk.key();
+    fields.push(("mp", mp));
+    rows.row("np-classes-motpos-nil", &fields);
+    let air = air_of(&m, "np-classes-motpos-nil");
+    rows.reject(&m, "do not start empty", Expect::Air(air), "nil at [0]");
+}
+
+/// A row of `rule` at slot 0 whose entry is a motive iff `motive`, after the `nil` row.
+fn motpos_control(rule: &str, motive: bool) -> (Rows, Mutations) {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 0);
+    let nil = rows.exprs(&[]);
+    let mut fields = blk.key();
+    fields.push(("mp", nil));
+    rows.row("np-classes-motpos-nil", &fields);
+    motpos_row(&mut rows, &blk, slots[0], 0, &[], rule, motive, 0);
+    (rows, m)
+}
+
+#[test]
+fn motpos_motive() {
+    let (rows, m) = motpos_control("np-classes-motpos-motive", true);
+    rows.accept(&m);
+    // Rejected: a minor premise's slot kept as a motive.
+    let (rows, m) = motpos_control("np-classes-motpos-motive", false);
+    let reason = format!("{MISSING}NpSlot");
+    rows.reject(&m, &reason, Expect::Bus(Bus::NpSlot), "minor kept");
+}
+
+#[test]
+fn motpos_minor() {
+    let (rows, m) = motpos_control("np-classes-motpos-minor", false);
+    rows.accept(&m);
+    // Rejected: a motive's slot dropped.
+    let (rows, m) = motpos_control("np-classes-motpos-minor", true);
+    let reason = format!("{MISSING}NpSlot");
+    rows.reject(&m, &reason, Expect::Bus(Bus::NpSlot), "motive dropped");
+}
+
+/// On 32 generated slot layouts, `NpMotPos(K, |slots|, mp)` gives con-leche's motive slots
+/// (`ClassRead.motiveSlot`, the same filter over `List.range`).
+#[test]
+fn motpos_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let mut seed = 7;
+    for case in 0..32 {
+        let len = pick(&mut seed, 7);
+        let motives: Vec<bool> = (0..len).map(|_| pick(&mut seed, 2) == 1).collect();
+        let read = cl::ClassRead {
+            slots: motives
+                .iter()
+                .map(|&motive| match motive {
+                    true => cl::ClassSlot::Motive(cl::ClassKey::default()),
+                    false => cl::ClassSlot::Minor(0, 0, vec![]),
+                })
+                .collect(),
+            rec_cls: vec![],
+        };
+        let expected: Vec<u64> = (0..).map_while(|c| cl::motive_slot(&read, c)).collect();
+        let mut blk = Blk::new(&mut rows, &slots[..1], 0);
+        blk.first = 300 + case;
+        let read = motpos(&mut rows, &blk, slots[0], &motives);
+        assert_eq!(read, expected, "{motives:?}");
+    }
+    rows.accept(&m);
+}
+
+// classRead's recursor classes.
+
+/// `e` with the head of its conclusion after `n` binders replaced by `head`.
+fn with_head(e: &Cl, n: u64, head: &Cl) -> Cl {
+    if n == 0 {
+        return ce::mk_app_n(head.clone(), &ce::get_app_args(e));
+    }
+    let Cl::ForallE(t, b) = e else {
+        panic!("fewer than {n} binders");
+    };
+    ce::pi((**t).clone(), with_head(b, n - 1, head))
+}
+
+/// The block of `fix` at `first` read for its recursors' classes (`nP`, `nSlots`, `nRecs`,
+/// `recPrefix` of the first recursor), with the motive positions derived over con-leche's slots
+/// of the first recursor; return the block and the positions.
+fn rec_block(rows: &mut Rows, fix: &Fix, first: u64, ind: u64) -> (Blk, Vec<u64>) {
+    let read = class_read(&Fix {
+        recs: fix.recs[..1].to_vec(),
+        ..fix.clone()
+    });
+    let r_p = fix.recs[0].1;
+    let mut blk = fix_block(rows, fix, r_p - fix.n_p, first);
+    blk.hdr[5] = fix.recs.len() as u64;
+    blk.hdr[12] = r_p;
+    let motives: Vec<bool> = read
+        .slots
+        .iter()
+        .map(|slot| matches!(slot, cl::ClassSlot::Motive(_)))
+        .collect();
+    let mp = motpos(rows, &blk, ind, &motives);
+    (blk, mp)
+}
+
+/// Add the `reccls` row of recursor `r` (type `ty`, major at `m_i`) over `blk` and the motive
+/// positions `mp`, claiming class `cls`, and the facts it reads except `NpMotPos` and `NpFindN`.
+#[allow(clippy::too_many_arguments)]
+fn reccls_row(
+    rows: &mut Rows,
+    blk: &Blk,
+    r: u64,
+    ty: &Cl,
+    m_i: u64,
+    mp: &[u64],
+    rslot: u64,
+    cls: u64,
+) {
+    let (fvs, concl) = ce::open_pis_at_fvars(m_i + 1, ty, 0).expect("the recursor's binders");
+    let (fvs, _) = store_all(rows, &fvs);
+    let (ty_id, concl_id) = (store(rows, ty), store(rows, &concl));
+    let r_n_idx = m_i - blk.hdr[12];
+    blk.assume(
+        rows,
+        Bus::NpRecE,
+        &[r, rslot, r_n_idx, 0, 0, ty_id, cls, ty_id],
+    );
+    rows.assume(Bus::NpOpen, &[ty_id, m_i + 1, 0, fvs, concl_id]);
+    let (head, args) = spine(rows, concl_id);
+    let args = rows.exprs(&args);
+    let coded_mp = coded(rows, mp);
+    let mp_id = rows.exprs(&coded_mp);
+    let mut fields = blk.with_hdr(rows);
+    fields.extend([
+        ("r", r),
+        ("rslot", rslot),
+        ("r_n_idx", r_n_idx),
+        ("tgt", 0),
+        ("n_rules", 0),
+        ("ty", ty_id),
+        ("cls", cls),
+        ("gty", ty_id),
+        ("fvs", fvs),
+        ("concl", concl_id),
+        ("head", head),
+        ("args", args),
+        ("mp", mp_id),
+    ]);
+    rows.row("np-classes-reccls", &fields);
+}
+
+/// Add the rows deriving `NpCRRec(K, r)` for recursor `r` of type `ty` (major at `m_i`) over
+/// `blk` and the positions `mp`; return its class, or `None` (no `reccls` row) where the
+/// conclusion's head is no free variable or `classOfMotiveVar` is `none`.
+#[allow(clippy::too_many_arguments)]
+fn reccls(
+    rows: &mut Rows,
+    blk: &Blk,
+    r: u64,
+    ty: &Cl,
+    m_i: u64,
+    mp: &[u64],
+    rslot: u64,
+) -> Option<u64> {
+    let (_, concl) = ce::open_pis_at_fvars(m_i + 1, ty, 0)?;
+    let Cl::FVar(p, _) = ce::get_app_fn(&concl) else {
+        return None;
+    };
+    let p = *p;
+    if p < blk.n_p() {
+        return None;
+    }
+    let cls = findn(rows, mp, p - blk.n_p(), 0);
+    if cls == mp.len() as u64 {
+        return None;
+    }
+    reccls_row(rows, blk, r, ty, m_i, mp, rslot, cls);
+    Some(cls)
+}
+
+#[test]
+fn reccls_nat() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let x = names(&rows, &slots);
+    let fix = fixtures(&x).swap_remove(0);
+    let (ty, _, m_i) = fix.recs[0].clone();
+    let (blk, mp) = rec_block(&mut rows, &fix, 400, x[0]);
+    assert_eq!(reccls(&mut rows, &blk, 0, &ty, m_i, &mp, x[3]), Some(0));
+    rows.accept(&m);
+    // Rejected: a recursor concluding at the successor's minor premise (`fvar 2`, no motive)
+    // read as class 1.
+    let (mut rows, _) = with_nat();
+    let (blk, mp) = rec_block(&mut rows, &fix, 400, x[0]);
+    let minor = with_head(&ty, m_i + 1, &ce::bvar(m_i - 2));
+    assert_eq!(findn(&mut rows, &mp, 2, 0), 1);
+    reccls_row(&mut rows, &blk, 0, &minor, m_i, &mp, x[3], 1);
+    let reason = "the head is not a motive";
+    rows.reject(&m, reason, Expect::Bus(Bus::Range12), "class 1 of 1");
+}
+
+/// On the six fixtures, every recursor with its conclusion's head moved to each binder in turn
+/// (and to a constant): `NpCRRec` reads con-leche's `classRead` class of a second recursor of
+/// that type, and has no row exactly where `classRead` is `none`.
+#[test]
+fn reccls_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let x = names(&rows, &slots);
+    let (mut read, mut none, mut first) = (0, 0, 500);
+    for fix in &fixtures(&x) {
+        for (ty, r_p, m_i) in &fix.recs {
+            let n = m_i + 1;
+            for j in 0..=n {
+                let head = match j < n {
+                    true => ce::bvar(n - 1 - j),
+                    false => ce::cnst(x[1], vec![]),
+                };
+                let variant = with_head(ty, n, &head);
+                let two = Fix {
+                    recs: vec![fix.recs[0].clone(), (variant.clone(), *r_p, *m_i)],
+                    ..fix.clone()
+                };
+                let shapes = rec_shapes(&two);
+                let expected =
+                    cl::class_read(fix.n_p, &|i| fix.npc(i), &shapes).map(|rd| rd.rec_cls[1]);
+                first += 1;
+                let (blk, mp) = rec_block(&mut rows, fix, first, x[0]);
+                let got = reccls(&mut rows, &blk, 1, &variant, *m_i, &mp, x[3]);
+                assert_eq!(got, expected, "{} at binder {j}", fix.name);
+                match got {
+                    Some(_) => read += 1,
+                    None => none += 1,
+                }
+            }
+        }
+    }
+    assert!(read >= 10 && none >= 20, "{read} read, {none} none");
+    rows.accept(&m);
+}
+
+// C21–C23: the classes' keys, majors, constructors and pins.
+
+/// The header arrays in `NpHdrA` order.
+const HDRA: [&str; 12] = [
+    "hdra_params",
+    "hdra_holes",
+    "hdra_t_holes",
+    "hdra_phs",
+    "hdra_chs",
+    "hdra_id_lv",
+    "hdra_sh_lv",
+    "hdra_rec_lv",
+    "hdra_elim",
+    "hdra_names",
+    "hdra_recs",
+    "hdra_member_apps",
+];
+
+/// The header arrays `NpHdrA(K, …)` with `params` and `shLv` (the others empty, `names` the
+/// block), stated by hand; return the row fields.
+fn with_hdra(rows: &mut Rows, blk: &Blk, params: u64, sh_lv: u64) -> Vec<(&'static str, u64)> {
+    let (enil, lnil, zero) = (rows.exprs(&[]), rows.levels(&[]), rows.zero());
+    let values = [
+        params, enil, enil, enil, enil, lnil, sh_lv, lnil, zero, blk.block, enil, enil,
+    ];
+    blk.assume(rows, Bus::NpHdrA, &values);
+    HDRA.iter().copied().zip(values).collect()
+}
+
+/// Class `c`'s key, the motive slot `c` of `ind` at the levels `lvls` over `ds`, moved to
+/// `params` (`NpMap` op 7); its entry and the move are stated by hand. Return the row fields
+/// (with the header and its arrays, `shLv = sh_lv`) and the moved parameters.
+#[allow(clippy::too_many_arguments)]
+fn key_fields(
+    rows: &mut Rows,
+    blk: &Blk,
+    c: u64,
+    ind: u64,
+    lvls: u64,
+    ds: &[Cl],
+    params: &[Cl],
+    sh_lv: u64,
+) -> (Vec<(&'static str, u64)>, Vec<Cl>) {
+    let dsc: Vec<Cl> = ds
+        .iter()
+        .map(|d| cl::target_canon_params(params, d))
+        .collect();
+    let (ds_id, _) = store_all(rows, ds);
+    let (dsc_id, _) = store_all(rows, &dsc);
+    let (params_id, _) = store_all(rows, params);
+    blk.assume(rows, Bus::NpSlot, &[c, 1, ind, lvls, ds_id, c, ind, 0]);
+    rows.assume(Bus::NpMap, &[7, 0, 0, 0, params_id, lvls, ds_id, dsc_id]);
+    let mut fields = blk.with_hdr(rows);
+    fields.extend(with_hdra(rows, blk, params_id, sh_lv));
+    fields.extend([
+        ("c", c),
+        ("s", c),
+        ("ind", ind),
+        ("lvls", lvls),
+        ("ds", ds_id),
+        ("ctor", ind),
+        ("n_ihs", 0),
+        ("dsc", dsc_id),
+    ]);
+    (fields, dsc)
+}
+
+/// The block parameter `fvar 0 : Sort 0` and a recursor opener at it, `fvar 0 : Sort u`.
+fn param_and_opener() -> (Cl, Cl) {
+    let opener = ce::fvar(0, ce::sort(ClLevel::Param(0)));
+    (ce::fvar(0, ce::sort0()), opener)
+}
+
+/// Add the `key` row of class `c` (of `ind`, no levels) over `ds`; return the moved parameters.
+fn key_row(rows: &mut Rows, blk: &Blk, c: u64, ind: u64, ds: &[Cl], params: &[Cl]) -> Vec<Cl> {
+    let lnil = rows.levels(&[]);
+    let (fields, dsc) = key_fields(rows, blk, c, ind, lnil, ds, params, lnil);
+    rows.row("np-classes-key", &fields);
+    dsc
+}
+
+#[test]
+fn key() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 1);
+    let (param, opener) = param_and_opener();
+    let nat = ce::cnst(slots[0], vec![]);
+    let dsc = key_row(
+        &mut rows,
+        &blk,
+        0,
+        slots[0],
+        &[opener, nat],
+        std::slice::from_ref(&param),
+    );
+    assert_eq!(dsc[0], param);
+    rows.accept(&m);
+    // Rejected: a loose bound variable.
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 1);
+    key_row(
+        &mut rows,
+        &blk,
+        0,
+        slots[0],
+        &[ce::bvar(0)],
+        std::slice::from_ref(&param),
+    );
+    let air = air_of(&m, "np-classes-key");
+    rows.reject(&m, "out of scope", Expect::Air(air), "bvar 0");
+    // Rejected: a free variable past the parameters.
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 1);
+    let past = ce::fvar(1, ce::sort0());
+    key_row(&mut rows, &blk, 0, slots[0], &[past], &[param]);
+    rows.reject(&m, "out of scope", Expect::Bus(Bus::Range12), "fvar 1");
+}
+
+/// On 36 generated keys over `nP = 1`, `NpKeyOk` holds of con-leche's `classKeyCanon` exactly
+/// where every moved parameter has `bvarB = 0` and `fvarB ≤ nP`: the rows of the scoped keys are
+/// accepted, and every other key has a moved parameter whose stored bounds fail the row.
+#[test]
+fn key_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 1);
+    let (param, opener) = param_and_opener();
+    let nat = ce::cnst(slots[0], vec![]);
+    let atoms = [
+        opener.clone(),
+        param.clone(),
+        ce::fvar(1, ce::sort0()),
+        ce::bvar(0),
+        nat.clone(),
+        ce::app(nat.clone(), opener),
+        ce::lam(nat.clone(), ce::bvar(0)),
+        ce::app(nat.clone(), ce::bvar(1)),
+    ];
+    let params = [param];
+    let mut seed = 11;
+    let (mut scoped, mut out) = (0, 0);
+    for c in 0..36 {
+        let len = pick(&mut seed, 4);
+        let ds: Vec<Cl> = (0..len)
+            .map(|_| atoms[pick(&mut seed, atoms.len() as u64) as usize].clone())
+            .collect();
+        let key = cl::ClassKey {
+            ind: slots[0],
+            lvls: vec![],
+            ds: ds.clone(),
+        };
+        let canon = cl::class_key_canon(&params, &key);
+        let holds = canon
+            .ds
+            .iter()
+            .all(|x| ce::bvar_b(x) == 0 && ce::fvar_b(x) <= 1);
+        if holds {
+            let dsc = key_row(&mut rows, &blk, c, slots[0], &ds, &params);
+            assert_eq!(dsc, canon.ds);
+            scoped += 1;
+        } else {
+            let ids: Vec<u64> = canon.ds.iter().map(|x| store(&mut rows, x)).collect();
+            let fails = |x: u64| rows.expr(x).lbr != 0 || rows.expr(x).fvb > 1;
+            assert!(ids.into_iter().any(fails), "{ds:?}");
+            out += 1;
+        }
+    }
+    assert!(scoped >= 8 && out >= 8, "{scoped} scoped, {out} not");
+    rows.accept(&m);
+}
+
+/// Add the `major-member` row of class `c`, the key of `ind` at `lvls` over `ds` (header levels
+/// `sh_lv`), as member 0 with two constructors, and the facts it reads.
+#[allow(clippy::too_many_arguments)]
+fn major_member_row(
+    rows: &mut Rows,
+    blk: &Blk,
+    c: u64,
+    ind: u64,
+    lvls: u64,
+    sh_lv: u64,
+    ds: &[Cl],
+    params: &[Cl],
+) {
+    let (mut fields, dsc) = key_fields(rows, blk, c, ind, lvls, ds, params, sh_lv);
+    let n_p = blk.n_p();
+    let take = |xs: &[Cl]| xs[..xs.len().min(n_p as usize)].to_vec();
+    let (pt, _) = store_all(rows, &take(params));
+    let (params_id, _) = store_all(rows, params);
+    let (dsc_id, _) = store_all(rows, &dsc);
+    let (dsc_take, _) = store_all(rows, &take(&dsc));
+    rows.assume(Bus::NpTake, &[dsc_id, n_p, dsc_take]);
+    rows.assume(Bus::NpTake, &[params_id, n_p, pt]);
+    let ty = rows.sort_zero();
+    blk.assume(rows, Bus::NpMem, &[0, ind, 0, 2, ty, ty]);
+    blk.assume(rows, Bus::NpCls, &[c, ind, lvls, pt, n_p, 0, 1, 2, ty]);
+    fields.extend([
+        ("t", 0),
+        ("m_n_idx", 0),
+        ("m_n_ctors", 2),
+        ("m_type", ty),
+        ("m_type_r", ty),
+        ("pt", pt),
+        ("former_ty", ty),
+    ]);
+    rows.row("np-classes-major-member", &fields);
+}
+
+#[test]
+fn major_member() {
+    let m = Mutations::new();
+    let (param, opener) = param_and_opener();
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 1);
+    let lnil = rows.levels(&[]);
+    let ds = [opener.clone()];
+    major_member_row(
+        &mut rows,
+        &blk,
+        0,
+        slots[0],
+        lnil,
+        lnil,
+        &ds,
+        std::slice::from_ref(&param),
+    );
+    rows.accept(&m);
+    // Rejected: the key at a level the block does not have.
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 1);
+    let (lnil, u) = (rows.levels(&[]), rows.param(0));
+    let us = rows.levels(&[u]);
+    major_member_row(
+        &mut rows,
+        &blk,
+        0,
+        slots[0],
+        us,
+        lnil,
+        &ds,
+        std::slice::from_ref(&param),
+    );
+    let air = air_of(&m, "np-classes-major-member");
+    rows.reject(&m, "not the block's", Expect::Air(air), "levels [u]");
+    // Rejected: the key at another parameter than the block's.
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 1);
+    let lnil = rows.levels(&[]);
+    let other = [ce::fvar(1, ce::sort0())];
+    major_member_row(&mut rows, &blk, 0, slots[0], lnil, lnil, &other, &[param]);
+    let reason = format!("{MISSING}NpTake");
+    rows.reject(&m, &reason, Expect::Bus(Bus::NpTake), "parameter fvar 1");
+}
+
+/// Add the `major-outside` row of class 0, the key of the outside family `ind : Prop → Prop`
+/// (one parameter, constructor `ctor`) over `ds`, and the facts it reads; `nested` is the
+/// stated `nestOcc` bit and `same` the stated `isEquiv` code of its sort with the block's.
+#[allow(clippy::too_many_arguments)]
+fn major_outside_row(
+    rows: &mut Rows,
+    blk: &Blk,
+    members: &[u64],
+    ind: u64,
+    ctor: u64,
+    ds: &[Cl],
+    nested: u64,
+    same: u64,
+) {
+    let (param, _) = param_and_opener();
+    let lnil = rows.levels(&[]);
+    let (mut fields, dsc) = key_fields(rows, blk, 0, ind, lnil, ds, &[param], lnil);
+    ind_member(rows, members, ind);
+    let kc = rows.cnst(ctor, lnil);
+    let cs = rows.exprs(&[kc]);
+    blk.assume(rows, Bus::NpContainerRes, &[ind, 1, cs]);
+    let (dsc_id, _) = store_all(rows, &dsc);
+    let dst: Vec<Cl> = dsc[..1].to_vec();
+    let (dst_id, _) = store_all(rows, &dst);
+    rows.assume(Bus::NpTake, &[dsc_id, 1, dst_id]);
+    rows.assume(Bus::NpOccAny, &[dst_id, blk.block, 0, 0, 0, nested]);
+    let vty = ce::pi(ce::sort0(), ce::sort0());
+    let vty_id = store(rows, &vty);
+    let ki = rows.cnst(ind, lnil);
+    let (all, ctors) = (rows.exprs(&[ki]), cs);
+    blk.assume(rows, Bus::NpViewInd, &[0, ind, 0, vty_id, 1, 0, all, ctors]);
+    let (piall, _) = pi_all(rows, &vty);
+    rows.assume(Bus::NpLInst, &[vty_id, lnil, vty_id]);
+    let ty = ce::inst_pis_with(&dst, &vty).expect("the family binds its parameter");
+    let ty_id = store(rows, &ty);
+    rows.assume(Bus::NpInstPis, &[dst_id, vty_id, ty_id]);
+    let (ipiall, res) = pi_all(rows, &ty);
+    let Cl::Sort(s) = res else {
+        panic!("the instance is no sort")
+    };
+    let s = level(rows, &s);
+    rows.assume(Bus::ClEq, &[s, blk.hdr[13], same]);
+    let former_ty = rows.sort_zero();
+    let n_idx = ipiall[0].1;
+    blk.assume(
+        rows,
+        Bus::NpCls,
+        &[0, ind, lnil, dst_id, 1, n_idx, 0, 1, former_ty],
+    );
+    fields.extend([
+        ("np", 1),
+        ("cs", cs),
+        ("dst", dst_id),
+        ("arity", 0),
+        ("vty", vty_id),
+        ("nparams", 1),
+        ("v_n_idx", 0),
+        ("all", all),
+        ("ctors", ctors),
+        ("ty0", vty_id),
+        ("ty", ty_id),
+        ("former_ty", former_ty),
+    ]);
+    fields.extend(former_pi(piall));
+    fields.extend(ipiall.into_iter().map(|(k, v)| match k {
+        "pn" => ("n_idx", v),
+        "pds" => ("ibs", v),
+        _ => ("ires", v),
+    }));
+    rows.row("np-classes-major-outside", &fields);
+}
+
+/// A block of `Nat` over `nP = 1` whose sort is `Prop`, and two slots outside it.
+fn outside_block(rows: &mut Rows, slots: &[u64; 4]) -> (Blk, u64, u64) {
+    let x = names(rows, slots);
+    let mut blk = Blk::new(rows, &slots[..1], 1);
+    blk.hdr[13] = rows.zero();
+    (blk, x[4], x[5])
+}
+
+#[test]
+fn major_outside() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let (blk, ind, ctor) = outside_block(&mut rows, &slots);
+    let (_, opener) = param_and_opener();
+    let nat = ce::cnst(slots[0], vec![]);
+    let ds = [nat.clone(), opener.clone()];
+    major_outside_row(&mut rows, &blk, &slots[..1], ind, ctor, &ds, 1, 2);
+    rows.accept(&m);
+    // Rejected: the family's sort is not the block's.
+    let (mut rows, slots) = with_nat();
+    let (blk, ind, ctor) = outside_block(&mut rows, &slots);
+    major_outside_row(&mut rows, &blk, &slots[..1], ind, ctor, &ds, 1, 1);
+    let reason = format!("{MISSING}ClEq");
+    rows.reject(&m, &reason, Expect::Bus(Bus::ClEq), "another sort");
+    // Rejected: parameters that mention no member.
+    let (mut rows, slots) = with_nat();
+    let (blk, ind, ctor) = outside_block(&mut rows, &slots);
+    let ds = [opener.clone(), nat];
+    major_outside_row(&mut rows, &blk, &slots[..1], ind, ctor, &ds, 0, 2);
+    let reason = format!("{MISSING}NpOccAny");
+    rows.reject(&m, &reason, Expect::Bus(Bus::NpOccAny), "no member");
+}
+
+/// The class fields of an entry of `ind` with `n_ctors` constructors and parameters `ds`.
+fn cls_of(rows: &mut Rows, ind: u64, ds: u64, n_ctors: u64) -> Vec<(&'static str, u64)> {
+    let (lnil, ty) = (rows.levels(&[]), rows.sort_zero());
+    vec![
+        ("ind", ind),
+        ("lvls", lnil),
+        ("ds", ds),
+        ("n_pc", 0),
+        ("n_idx", 0),
+        ("n_ctors", n_ctors),
+        ("former_ty", ty),
+    ]
+}
+
+/// State `NpCls(K, c, …cls, member)` by hand.
+fn assume_cls(rows: &mut Rows, blk: &Blk, c: u64, cls: &[(&'static str, u64)], member: u64) {
+    let v = |name: &str| cls.iter().find(|(k, _)| *k == name).unwrap().1;
+    let values = [
+        c,
+        v("ind"),
+        v("lvls"),
+        v("ds"),
+        v("n_pc"),
+        v("n_idx"),
+        member,
+        v("n_ctors"),
+        v("former_ty"),
+    ];
+    blk.assume(rows, Bus::NpCls, &values);
+}
+
+/// Add the rows deriving `NpClsCtors(K, 0, 0)` for class 0 of `ind` with the constructors
+/// `ctors` (`(slot, nF)`, the class table's) against `real` (the member's or the container's):
+/// member 0 when `member`, else an outside class.
+fn clsctors(
+    rows: &mut Rows,
+    blk: &Blk,
+    ind: u64,
+    member: bool,
+    ctors: &[(u64, u64)],
+    real: &[(u64, u64)],
+) {
+    let enil = rows.exprs(&[]);
+    let cls = cls_of(rows, ind, enil, ctors.len() as u64);
+    let code = u64::from(member);
+    assume_cls(rows, blk, 0, &cls, code);
+    let mut fields = blk.key();
+    fields.extend([("c", 0), ("member", code)]);
+    fields.extend(cls.iter().copied());
+    rows.row("np-classes-clsctors-nil", &fields);
+    let lnil = rows.levels(&[]);
+    let entries: Vec<u64> = real.iter().map(|&(k, _)| rows.cnst(k, lnil)).collect();
+    let cs = rows.exprs(&entries);
+    if !member {
+        blk.assume(rows, Bus::NpContainerRes, &[ind, 0, cs]);
+    }
+    let ty = rows.sort_zero();
+    for (j, (&(slot, nf), &(k, real_nf))) in ctors.iter().zip(real).enumerate().rev() {
+        let j = j as u64;
+        blk.assume(rows, Bus::NpClsCtor, &[0, j, slot, nf]);
+        let mut fields = blk.key();
+        fields.extend([("c", 0), ("j", j), ("slot", slot), ("nf", nf)]);
+        fields.extend(cls.iter().copied());
+        if member {
+            blk.assume(rows, Bus::NpCtorE, &[0, j, k, real_nf, ty, ty]);
+            fields.extend([("t", 0), ("cty", ty), ("cty_r", ty)]);
+            rows.row("np-classes-clsctors-member", &fields);
+        } else {
+            get(rows, &entries, j as usize);
+            blk.assume(rows, Bus::NpCtorEntry, &[ind, k, 1, 0, real_nf]);
+            fields.extend([("cs", cs), ("x", entries[j as usize]), ("e_n_pc", 0)]);
+            rows.row("np-classes-clsctors-outside", &fields);
+        }
+    }
+}
+
+#[test]
+fn clsctors_nil() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 0);
+    clsctors(&mut rows, &blk, slots[0], true, &[], &[]);
+    rows.accept(&m);
+    // Rejected: a class with two constructors ended at 0.
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 0);
+    let enil = rows.exprs(&[]);
+    let cls = cls_of(&mut rows, slots[0], enil, 2);
+    assume_cls(&mut rows, &blk, 0, &cls, 1);
+    let mut fields = blk.key();
+    fields.extend([("c", 0), ("member", 1)]);
+    fields.extend(cls_of(&mut rows, slots[0], enil, 0));
+    rows.row("np-classes-clsctors-nil", &fields);
+    let reason = format!("{MISSING}NpCls");
+    rows.reject(&m, &reason, Expect::Bus(Bus::NpCls), "end at 0");
+}
+
+#[test]
+fn clsctors_member() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 0);
+    let ctors = [(slots[1], 0), (slots[2], 1)];
+    clsctors(&mut rows, &blk, slots[0], true, &ctors, &ctors);
+    rows.accept(&m);
+    // Rejected: the table's successor with no field.
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 0);
+    let table = [(slots[1], 0), (slots[2], 0)];
+    clsctors(&mut rows, &blk, slots[0], true, &table, &ctors);
+    let reason = format!("{MISSING}NpCtorE");
+    rows.reject(
+        &m,
+        &reason,
+        Expect::Bus(Bus::NpCtorE),
+        "succ without a field",
+    );
+}
+
+#[test]
+fn clsctors_outside() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let (blk, ind, ctor) = outside_block(&mut rows, &slots);
+    clsctors(&mut rows, &blk, ind, false, &[(ctor, 1)], &[(ctor, 1)]);
+    rows.accept(&m);
+    // Rejected: the table names another constructor than the container's.
+    let (mut rows, slots) = with_nat();
+    let (blk, ind, ctor) = outside_block(&mut rows, &slots);
+    let other = slots[1];
+    clsctors(&mut rows, &blk, ind, false, &[(other, 1)], &[(ctor, 1)]);
+    let entry = [ind, other, 1, 0, 1];
+    blk.assume(&mut rows, Bus::NpCtorEntry, &entry);
+    let air = air_of(&m, "np-classes-clsctors-outside");
+    rows.reject(
+        &m,
+        "not the class table's",
+        Expect::Air(air),
+        "another constructor",
+    );
+}
+
+/// `NpPiAll` fields of a family's stored type, named as the `major` and `pins` rows name them.
+fn former_pi(piall: Vec<(&'static str, u64)>) -> Vec<(&'static str, u64)> {
+    piall
+        .into_iter()
+        .map(|(k, v)| match k {
+            "pn" => ("pn", v),
+            "pds" => ("pbs", v),
+            _ => ("pres", v),
+        })
+        .collect()
+}
+
+#[test]
+fn pins_member() {
+    let m = Mutations::new();
+    for member in [1, 0] {
+        let (mut rows, slots) = with_nat();
+        let blk = Blk::new(&mut rows, &slots[..1], 0);
+        let enil = rows.exprs(&[]);
+        let cls = cls_of(&mut rows, slots[0], enil, 0);
+        assume_cls(&mut rows, &blk, 0, &cls, member);
+        let mut fields = blk.key();
+        fields.extend([("c", 0), ("member", member)]);
+        fields.extend(cls);
+        rows.row("np-classes-pins-member", &fields);
+        if member == 1 {
+            rows.accept(&m);
+        } else {
+            // Rejected: an outside class taken for a member.
+            let air = air_of(&m, "np-classes-pins-member");
+            rows.reject(&m, "at an outside class", Expect::Air(air), "outside");
+        }
+    }
+}
+
+/// Add the rows deriving `NpPins(K, 0)` for the outside class 0 of `ind : Prop → Prop` over the
+/// parameters `ds`, each typed by a stated `NpInfer` when `typed`; the family's `indInfo` with
+/// `arity` level parameters is stated by hand.
+fn pins_outside(rows: &mut Rows, blk: &Blk, ind: u64, ds: &[u64], typed: bool, arity: u64) {
+    let ds_id = rows.exprs(ds);
+    let cls = cls_of(rows, ind, ds_id, 0);
+    assume_cls(rows, blk, 0, &cls, 0);
+    let mut fields = blk.key();
+    fields.extend([("c", 0), ("j", ds.len() as u64)]);
+    fields.extend(cls.iter().copied());
+    rows.row("np-classes-pinsds-nil", &fields);
+    let header = blk.with_hdr(rows);
+    let aty = rows.sort_zero();
+    for j in (0..ds.len()).rev() {
+        get(rows, ds, j);
+        if typed {
+            blk.assume(rows, Bus::NpInfer, &[1, 0, blk.n_p(), ds[j], aty]);
+        }
+        let mut fields = header.clone();
+        fields.extend([
+            ("c", 0),
+            ("j", j as u64),
+            ("a", ds[j]),
+            ("aty", aty),
+            ("ih", 0),
+        ]);
+        fields.extend(cls.iter().copied());
+        rows.row("np-classes-pinsds-step", &fields);
+    }
+    let vty = ce::pi(ce::sort0(), ce::sort0());
+    let vty_id = store(rows, &vty);
+    let lnil = rows.levels(&[]);
+    let ki = rows.cnst(ind, lnil);
+    let (all, enil) = (rows.exprs(&[ki]), rows.exprs(&[]));
+    let info = [0, ind, arity, vty_id, 1, 0, all, enil];
+    blk.assume(rows, Bus::NpViewInd, &info);
+    let (piall, _) = pi_all(rows, &vty);
+    rows.assume(Bus::NpLInst, &[vty_id, lnil, vty_id]);
+    blk.assume(rows, Bus::NpSpine, &[1, 0, blk.n_p(), vty_id, ds_id, 0]);
+    let mut fields = header;
+    fields.push(("c", 0));
+    fields.extend(cls);
+    fields.extend([
+        ("arity", arity),
+        ("vty", vty_id),
+        ("nparams", 1),
+        ("v_n_idx", 0),
+        ("all", all),
+        ("ctors", enil),
+        ("ty0", vty_id),
+        ("sh", 0),
+    ]);
+    fields.extend(former_pi(piall));
+    rows.row("np-classes-pins-outside", &fields);
+}
+
+/// A row set with the outside block of [`outside_block`] and its family's parameter `Nat`.
+fn pins_block() -> (Rows, Blk, u64, u64) {
+    let (mut rows, slots) = with_nat();
+    let (blk, ind, _) = outside_block(&mut rows, &slots);
+    let lnil = rows.levels(&[]);
+    let nat = rows.cnst(slots[0], lnil);
+    (rows, blk, ind, nat)
+}
+
+#[test]
+fn pins_outside_typed() {
+    let m = Mutations::new();
+    let (mut rows, blk, ind, nat) = pins_block();
+    pins_outside(&mut rows, &blk, ind, &[nat], true, 0);
+    rows.accept(&m);
+    // Rejected: the family has one level parameter, the class none.
+    let (mut rows, blk, ind, nat) = pins_block();
+    pins_outside(&mut rows, &blk, ind, &[nat], true, 1);
+    let air = air_of(&m, "np-classes-pins-outside");
+    rows.reject(&m, "level count", Expect::Air(air), "arity 1");
+}
+
+#[test]
+fn pinsds_nil() {
+    let m = Mutations::new();
+    let (mut rows, blk, ind, _) = pins_block();
+    pins_outside(&mut rows, &blk, ind, &[], true, 0);
+    rows.accept(&m);
+    // Rejected: the parameters end before the class's only one.
+    let (mut rows, blk, ind, nat) = pins_block();
+    let ds = rows.exprs(&[nat]);
+    let cls = cls_of(&mut rows, ind, ds, 0);
+    assume_cls(&mut rows, &blk, 0, &cls, 0);
+    let mut fields = blk.key();
+    fields.extend([("c", 0), ("j", 0)]);
+    fields.extend(cls);
+    rows.row("np-classes-pinsds-nil", &fields);
+    let air = air_of(&m, "np-classes-pinsds-nil");
+    rows.reject(
+        &m,
+        "before the last parameter",
+        Expect::Air(air),
+        "end at 0",
+    );
+}
+
+#[test]
+fn pinsds_step() {
+    let m = Mutations::new();
+    let (mut rows, blk, ind, nat) = pins_block();
+    let nat_nat = rows.app(nat, nat);
+    pins_outside(&mut rows, &blk, ind, &[nat, nat_nat], true, 0);
+    rows.accept(&m);
+    // Rejected: an untyped parameter.
+    let (mut rows, blk, ind, nat) = pins_block();
+    pins_outside(&mut rows, &blk, ind, &[nat], false, 0);
+    let reason = format!("{MISSING}NpInfer");
+    rows.reject(&m, &reason, Expect::Bus(Bus::NpInfer), "untyped");
+}
+
+// C20–C24 over the classes.
+
+/// Add the class chain's rows over `n` classes, each class's facts (`NpKeyOk`, `NpMajor`,
+/// `NpPins`, `NpClsCtors(K, c, 0)`) stated by hand except `NpPins` of `unpinned`.
+fn classes_steps(rows: &mut Rows, blk: &Blk, n: u64, unpinned: Option<u64>) {
+    rows.row("np-classes-classes-step-nil", &blk.key());
+    for c in 0..n {
+        blk.assume(rows, Bus::NpKeyOk, &[c]);
+        blk.assume(rows, Bus::NpMajor, &[c]);
+        if unpinned != Some(c) {
+            blk.assume(rows, Bus::NpPins, &[c]);
+        }
+        blk.assume(rows, Bus::NpClsCtors, &[c, 0]);
+        let mut fields = blk.key();
+        fields.push(("c", c));
+        rows.row("np-classes-classes-step-step", &fields);
+    }
+}
+
+/// Add the `done` row over the slots whose motive flags are `motives` (positions derived),
+/// `NpCRead` and `NpMemScanAll(K, 0)` stated by hand.
+fn classes_done(rows: &mut Rows, blk: &Blk, ind: u64, motives: &[bool]) {
+    let mp = motpos(rows, blk, ind, motives);
+    let coded_mp = coded(rows, &mp);
+    let mp = rows.exprs(&coded_mp);
+    blk.assume(rows, Bus::NpCRead, &[]);
+    blk.assume(rows, Bus::NpMemScanAll, &[0]);
+    let mut fields = blk.with_hdr(rows);
+    fields.push(("mp", mp));
+    rows.row("np-classes-classes-done", &fields);
+}
+
+/// A block of `Nat` with `n_cls` classes over `n_slots` slots.
+fn classes_block(rows: &mut Rows, nat: u64, n_slots: u64, n_cls: u64) -> Blk {
+    let mut blk = Blk::new(rows, &[nat], 0);
+    blk.hdr[7] = n_slots;
+    blk.hdr[8] = n_cls;
+    blk
+}
+
+#[test]
+fn classes_step_nil() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = classes_block(&mut rows, slots[0], 3, 2);
+    classes_steps(&mut rows, &blk, 2, None);
+    rows.accept(&m);
+    // Rejected: the classes are walked without the start.
+    rows.remove("np-classes-classes-step-nil", 0);
+    let reason = format!("{MISSING}NpClassesStep");
+    rows.reject(&m, &reason, Expect::Bus(Bus::NpClassesStep), "no start");
+}
+
+#[test]
+fn classes_step_step() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = classes_block(&mut rows, slots[0], 3, 2);
+    classes_steps(&mut rows, &blk, 2, None);
+    rows.accept(&m);
+    // Rejected: class 1's pins unchecked.
+    let (mut rows, slots) = with_nat();
+    let blk = classes_block(&mut rows, slots[0], 3, 2);
+    classes_steps(&mut rows, &blk, 2, Some(1));
+    let reason = format!("{MISSING}NpPins");
+    rows.reject(&m, &reason, Expect::Bus(Bus::NpPins), "class 1 unpinned");
+}
+
+#[test]
+fn classes_done_counts_the_motives() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_nat();
+    let blk = classes_block(&mut rows, slots[0], 2, 1);
+    classes_steps(&mut rows, &blk, 1, None);
+    classes_done(&mut rows, &blk, slots[0], &[true, false]);
+    rows.accept(&m);
+    // Rejected: two motives read for one class (C22).
+    let (mut rows, slots) = with_nat();
+    let blk = classes_block(&mut rows, slots[0], 2, 1);
+    classes_steps(&mut rows, &blk, 1, None);
+    classes_done(&mut rows, &blk, slots[0], &[true, true]);
+    let air = air_of(&m, "np-classes-classes-done");
+    rows.reject(&m, "not the classes", Expect::Air(air), "two motives");
 }

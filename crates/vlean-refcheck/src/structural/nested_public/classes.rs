@@ -18,7 +18,8 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-classes-crih-nil"
         | "np-classes-crih-hit"
         | "np-classes-crih-skip-head"
-        | "np-classes-crih-skip-motive"
+        | "np-classes-crih-skip-motive-low"
+        | "np-classes-crih-skip-motive-miss"
         | "np-classes-crih-skip-noargs"
         | "np-classes-crih-skip-lasthead"
         | "np-classes-crih-skip-below" => NpFact::NpCRIh(
@@ -51,18 +52,45 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             n("e"),
             n("s"),
         ),
-        "np-classes-crrecall-nil" => NpFact::NpCRRecAll(n("block"), n("first"), 0),
-        "np-classes-crrecall-step" => NpFact::NpCRRecAll(n("block"), n("first"), n("r") + 1),
+        "np-classes-crrecall-nil" => NpFact::NpCRRecAll(n("block"), n("first"), n("hdr_n_recs")),
+        "np-classes-crrecall-step" => NpFact::NpCRRecAll(n("block"), n("first"), n("r")),
         "np-classes-cread" => NpFact::NpCRead(n("block"), n("first")),
-        "np-classes-memscan-nil" => NpFact::NpMemScan(n("block"), n("first"), n("t"), 0, 0),
+        "np-classes-memscan-nil" => {
+            NpFact::NpMemScan(n("block"), n("first"), n("t"), n("hdr_n_cls"), 0)
+        }
         "np-classes-memscan-hit" => {
-            NpFact::NpMemScan(n("block"), n("first"), n("t"), n("c") + 1, n("hits") + 1)
+            NpFact::NpMemScan(n("block"), n("first"), n("t"), n("c"), n("hits") + 1)
         }
         "np-classes-memscan-miss" => {
-            NpFact::NpMemScan(n("block"), n("first"), n("t"), n("c") + 1, n("hits"))
+            NpFact::NpMemScan(n("block"), n("first"), n("t"), n("c"), n("hits"))
         }
-        "np-classes-memscanall-nil" => NpFact::NpMemScanAll(n("block"), n("first"), 0),
-        "np-classes-memscanall-step" => NpFact::NpMemScanAll(n("block"), n("first"), n("t") + 1),
+        "np-classes-memscanall-nil" => NpFact::NpMemScanAll(n("block"), n("first"), n("hdr_k")),
+        "np-classes-memscanall-step" => NpFact::NpMemScanAll(n("block"), n("first"), n("t")),
+        "np-classes-motpos-nil" => NpFact::NpMotPos(n("block"), n("first"), 0, n("mp")),
+        "np-classes-motpos-motive" => {
+            NpFact::NpMotPos(n("block"), n("first"), n("s") + 1, n("mp2"))
+        }
+        "np-classes-motpos-minor" => NpFact::NpMotPos(n("block"), n("first"), n("s") + 1, n("mp")),
+        "np-classes-reccls" => NpFact::NpCRRec(n("block"), n("first"), n("r")),
+        "np-classes-key" => NpFact::NpKeyOk(n("block"), n("first"), n("c")),
+        "np-classes-major-member" | "np-classes-major-outside" => {
+            NpFact::NpMajor(n("block"), n("first"), n("c"))
+        }
+        "np-classes-clsctors-nil" => {
+            NpFact::NpClsCtors(n("block"), n("first"), n("c"), n("n_ctors"))
+        }
+        "np-classes-clsctors-member" | "np-classes-clsctors-outside" => {
+            NpFact::NpClsCtors(n("block"), n("first"), n("c"), n("j"))
+        }
+        "np-classes-pins-member" | "np-classes-pins-outside" => {
+            NpFact::NpPins(n("block"), n("first"), n("c"))
+        }
+        "np-classes-pinsds-nil" | "np-classes-pinsds-step" => {
+            NpFact::NpPinsDs(n("block"), n("first"), n("c"), n("j"))
+        }
+        "np-classes-classes-step-nil" => NpFact::NpClassesStep(n("block"), n("first"), 0),
+        "np-classes-classes-step-step" => NpFact::NpClassesStep(n("block"), n("first"), n("c") + 1),
+        "np-classes-classes-done" => NpFact::NpClasses(n("block"), n("first")),
         _ => return None,
     })
 }
@@ -104,13 +132,20 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "np-classes-crrecall-nil" | "np-classes-crrecall-step" | "np-classes-cread" => {
             cread(s, row, stores)
         }
+        _ if rule.starts_with("np-classes-motpos-") => motpos(s, row, stores),
+        "np-classes-reccls" => reccls(s, row, stores),
+        "np-classes-key" | "np-classes-major-member" | "np-classes-major-outside" => {
+            major(s, row, stores)
+        }
+        _ if rule.starts_with("np-classes-clsctors-") => clsctors(s, row, stores),
+        _ if rule.starts_with("np-classes-pins") => pins(s, row, stores),
+        _ if rule.starts_with("np-classes-classes-") => classes(s, row, stores),
         _ => Err(Error(format!("unsupported classes rule {rule}"))),
     }
 }
 
 /// Positions in the header returned by [`hdr`].
 pub(crate) const N_P: usize = 2;
-pub(crate) const N_RECS: usize = 5;
 pub(crate) const N_SLOTS: usize = 7;
 pub(crate) const N_CLS: usize = 8;
 pub(crate) const REC_PREFIX: usize = 12;
@@ -208,21 +243,19 @@ fn crih(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
     }
     let n_p = hdr(s, row)?[N_P];
     let motives = stores.expression_arrays.get(mp)?.len;
-    if rule == "np-classes-crih-skip-motive" {
-        match n("low") {
-            1 => require(
-                p < n_p,
-                "np-classes-crih-skip-motive: not below the parameters",
-            )?,
-            0 => {
-                require(
-                    n_p <= p,
-                    "np-classes-crih-skip-motive: below the parameters",
-                )?;
-                s.np(NpFact::NpFindN(mp, p - n_p, 0, motives))?;
-            }
-            _ => return fail("low is not a bit"),
-        }
+    if rule == "np-classes-crih-skip-motive-miss" {
+        require(
+            n_p <= p,
+            "np-classes-crih-skip-motive-miss: below the parameters",
+        )?;
+        s.np(NpFact::NpFindN(mp, p - n_p, 0, motives))?;
+        return s.np(skip);
+    }
+    if rule == "np-classes-crih-skip-motive-low" {
+        require(
+            p < n_p,
+            "np-classes-crih-skip-motive-low: not below the parameters",
+        )?;
         return s.np(skip);
     }
     let t = n("t");
@@ -431,10 +464,10 @@ fn cread(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> 
     let n = |name| number(&row.fields, name);
     let (block, first) = (n("block"), n("first"));
     match row.rule.as_str() {
-        "np-classes-crrecall-nil" => Ok(()),
+        "np-classes-crrecall-nil" => hdr(s, row).map(|_| ()),
         "np-classes-crrecall-step" => {
-            s.np(NpFact::NpCRRecAll(block, first, n("r")))?;
-            s.np(NpFact::NpCRRec(block, first, n("r")))
+            s.np(NpFact::NpCRRec(block, first, n("r")))?;
+            s.np(NpFact::NpCRRecAll(block, first, natural(n("r") + 1)?))
         }
         _ => {
             let h = hdr(s, row)?;
@@ -469,7 +502,7 @@ fn cread(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> 
                 body,
                 0,
             ))?;
-            s.np(NpFact::NpCRRecAll(block, first, h[N_RECS]))
+            s.np(NpFact::NpCRRecAll(block, first, 0))
         }
     }
 }
@@ -498,13 +531,13 @@ fn memscan(s: &Structural, row: &RuleInstance) -> Result<()> {
     let n = |name| number(&row.fields, name);
     let (block, first) = (n("block"), n("first"));
     if row.rule.ends_with("-nil") {
-        return Ok(());
+        return hdr(s, row).map(|_| ());
     }
     let t = n("t");
     match row.rule.as_str() {
         "np-classes-memscan-hit" | "np-classes-memscan-miss" => {
             let (cls, hits) = (n("c"), n("hits"));
-            s.np(NpFact::NpMemScan(block, first, t, cls, hits))?;
+            s.np(NpFact::NpMemScan(block, first, t, natural(cls + 1)?, hits))?;
             if row.rule == "np-classes-memscan-hit" {
                 return cls_entry(s, row, cls, t + 1);
             }
@@ -515,9 +548,375 @@ fn memscan(s: &Structural, row: &RuleInstance) -> Result<()> {
             cls_entry(s, row, cls, n("member"))
         }
         _ => {
+            s.np(NpFact::NpMemScan(block, first, t, 0, 1))?;
+            s.np(NpFact::NpMemScanAll(block, first, natural(t + 1)?))
+        }
+    }
+}
+
+/// `motPos` of `classRead` (`ClassRead.lean:134–135`) over the slots below `s`.
+fn motpos(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let rule = row.rule.as_str();
+    let (block, first, mp) = (n("block"), n("first"), n("mp"));
+    if rule == "np-classes-motpos-nil" {
+        return require(
+            stores.expression_arrays.get(mp)?.node == ArrayNode::Nil,
+            "np-classes-motpos-nil: the positions do not start empty",
+        );
+    }
+    let slot = n("s");
+    s.np(NpFact::NpMotPos(block, first, slot, mp))?;
+    let motive = u64::from(rule == "np-classes-motpos-motive");
+    let [ind, lvls, ds, cls, ctor, n_ihs] = ["ind", "lvls", "ds", "cls", "ctor", "n_ihs"].map(n);
+    s.np(NpFact::NpSlot(
+        block, first, slot, motive, ind, lvls, ds, cls, ctor, n_ihs,
+    ))?;
+    if motive == 0 {
+        return Ok(());
+    }
+    let (mp2, x) = (n("mp2"), n("x"));
+    if stores.expression_arrays.get(mp2)?.node
+        != (ArrayNode::Snoc {
+            prefix: mp,
+            entry: x,
+        })
+    {
+        return Err(Error(format!("{rule}: the positions do not grow by one")));
+    }
+    require(
+        bvar_index(stores, x, rule)? == slot,
+        "np-classes-motpos-motive: the position is not the slot's",
+    )
+}
+
+/// `classRead`'s `recCls` entry of recursor `r` (`ClassRead.lean:136–139`).
+fn reccls(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (block, first) = (n("block"), n("first"));
+    let h = hdr(s, row)?;
+    let [rec, r_n_idx, ty, cls, fvs, concl, head, args, mp] = [
+        "r", "r_n_idx", "ty", "cls", "fvs", "concl", "head", "args", "mp",
+    ]
+    .map(n);
+    s.np(NpFact::NpRecE(
+        block,
+        first,
+        rec,
+        n("rslot"),
+        r_n_idx,
+        n("tgt"),
+        n("n_rules"),
+        ty,
+        cls,
+        n("gty"),
+    ))?;
+    s.np(NpFact::NpOpen(
+        ty,
+        natural(h[REC_PREFIX] + r_n_idx + 1)?,
+        0,
+        fvs,
+        concl,
+    ))?;
+    s.premise(Fact::Spine(concl, head, args))?;
+    let Some(p) = fvar_index(stores, head)? else {
+        return Err(Error(
+            "np-classes-reccls: the conclusion's head is not a free variable".into(),
+        ));
+    };
+    s.np(NpFact::NpMotPos(block, first, h[N_SLOTS], mp))?;
+    require(
+        h[N_P] <= p,
+        "np-classes-reccls: the head is below the parameters",
+    )?;
+    s.np(NpFact::NpFindN(mp, p - h[N_P], 0, cls))?;
+    require(
+        cls < stores.expression_arrays.get(mp)?.len,
+        "np-classes-reccls: the head is not a motive",
+    )
+}
+
+/// The header arrays `NpHdrA(K, …)` of a row (`hdra_*`), read as a premise.
+pub(crate) fn hdra(s: &Structural, row: &RuleInstance) -> Result<[u64; 12]> {
+    let a = [
+        "params",
+        "holes",
+        "t_holes",
+        "phs",
+        "chs",
+        "id_lv",
+        "sh_lv",
+        "rec_lv",
+        "elim",
+        "names",
+        "recs",
+        "member_apps",
+    ]
+    .map(|name| number(&row.fields, &format!("hdra_{name}")));
+    let [params, holes, t_holes, phs, chs, id_lv, sh_lv, rec_lv, elim, names, recs, member_apps] =
+        a;
+    s.np(NpFact::NpHdrA(
+        number(&row.fields, "block"),
+        number(&row.fields, "first"),
+        params,
+        holes,
+        t_holes,
+        phs,
+        chs,
+        id_lv,
+        sh_lv,
+        rec_lv,
+        elim,
+        names,
+        recs,
+        member_apps,
+    ))?;
+    Ok(a)
+}
+
+/// C21 classScopes and C23a `MajorLiteral` (`NestedPublicGenerator.lean:72–97`) at class `c`,
+/// on the key `classKeyCanon w.params w.read.classes[c]`.
+fn major(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let rule = row.rule.as_str();
+    let (block, first, cls) = (n("block"), n("first"), n("c"));
+    let a = hdra(s, row)?;
+    let h = hdr(s, row)?;
+    let (params, n_p) = (a[0], h[N_P]);
+    let [ind, lvls, ds, dsc] = ["ind", "lvls", "ds", "dsc"].map(n);
+    s.np(NpFact::NpSlot(
+        block,
+        first,
+        n("s"),
+        1,
+        ind,
+        lvls,
+        ds,
+        cls,
+        n("ctor"),
+        n("n_ihs"),
+    ))?;
+    s.np(NpFact::NpMap(7, 0, 0, 0, params, lvls, ds, dsc))?;
+    let scoped = |xs: Id| -> Result<()> {
+        let xs = stores.expression_arrays.get(xs)?;
+        require(
+            xs.lbr == 0 && xs.fvb <= n_p,
+            &format!("{rule}: a parameter is out of scope"),
+        )
+    };
+    let entry = |ds: Id, n_pc: u64, n_idx: u64, member: u64, n_ctors: u64| {
+        s.np(NpFact::NpCls(
+            block,
+            first,
+            cls,
+            ind,
+            lvls,
+            ds,
+            n_pc,
+            n_idx,
+            member,
+            n_ctors,
+            n("former_ty"),
+        ))
+    };
+    match rule {
+        "np-classes-key" => scoped(dsc),
+        "np-classes-major-member" => {
+            let [t, m_n_idx, m_n_ctors, pt] = ["t", "m_n_idx", "m_n_ctors", "pt"].map(n);
+            s.np(NpFact::NpMem(
+                block,
+                first,
+                t,
+                ind,
+                m_n_idx,
+                m_n_ctors,
+                n("m_type"),
+                n("m_type_r"),
+            ))?;
+            require(
+                lvls == a[6],
+                "np-classes-major-member: the levels are not the block's",
+            )?;
+            s.np(NpFact::NpTake(dsc, n_p, pt))?;
+            s.np(NpFact::NpTake(params, n_p, pt))?;
+            entry(pt, n_p, m_n_idx, natural(t + 1)?, m_n_ctors)
+        }
+        _ => {
+            let [np, cs, dst, vty, pres, ty0, ty, n_idx, ires] = [
+                "np", "cs", "dst", "vty", "pres", "ty0", "ty", "n_idx", "ires",
+            ]
+            .map(n);
+            s.premise(Fact::Member(ind, block, 0))?;
+            s.np(NpFact::NpContainerRes(block, first, ind, np, cs))?;
+            s.np(NpFact::NpTake(dsc, np, dst))?;
+            require(
+                stores.expression_arrays.get(dst)?.len == np,
+                "np-classes-major-outside: fewer parameters than the container's",
+            )?;
+            scoped(dst)?;
+            s.np(NpFact::NpOccAny(dst, block, 0, 0, 0, 1))?;
+            s.np(NpFact::NpViewInd(
+                block,
+                first,
+                0,
+                ind,
+                n("arity"),
+                vty,
+                n("nparams"),
+                n("v_n_idx"),
+                n("all"),
+                n("ctors"),
+            ))?;
+            s.np(NpFact::NpPiAll(vty, n("pn"), n("pbs"), pres))?;
+            require(
+                matches!(stores.expressions.get(pres)?.node, ExprNode::Sort { .. }),
+                "np-classes-major-outside: the former does not end in a sort",
+            )?;
+            s.np(NpFact::NpLInst(vty, lvls, ty0))?;
+            s.np(NpFact::NpInstPis(dst, ty0, ty))?;
+            s.np(NpFact::NpPiAll(ty, n_idx, n("ibs"), ires))?;
+            let ExprNode::Sort { level } = stores.expressions.get(ires)?.node else {
+                return Err(Error(
+                    "np-classes-major-outside: the instance does not end in a sort".into(),
+                ));
+            };
+            s.np(NpFact::ClEq(level, h[13], 2))?;
+            let n_ctors = stores.expression_arrays.get(cs)?.len;
+            entry(dst, np, n_idx, 0, n_ctors)
+        }
+    }
+}
+
+/// `M.ctors` of class `c` against `NpClsCtor(K, c, j, …)`, per `MajorLiteral` constructor.
+fn clsctors(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let rule = row.rule.as_str();
+    let (block, first, cls) = (n("block"), n("first"), n("c"));
+    if rule == "np-classes-clsctors-nil" {
+        return cls_entry(s, row, cls, n("member"));
+    }
+    let [j, slot, nf] = ["j", "slot", "nf"].map(n);
+    s.np(NpFact::NpClsCtors(block, first, cls, natural(j + 1)?))?;
+    s.np(NpFact::NpClsCtor(block, first, cls, j, slot, nf))?;
+    let member = if rule == "np-classes-clsctors-member" {
+        let t = n("t");
+        s.np(NpFact::NpCtorE(
+            block,
+            first,
+            t,
+            j,
+            slot,
+            nf,
+            n("cty"),
+            n("cty_r"),
+        ))?;
+        natural(t + 1)?
+    } else {
+        let [ind, cs, x] = ["ind", "cs", "x"].map(n);
+        s.np(NpFact::NpContainerRes(block, first, ind, n("n_pc"), cs))?;
+        s.premise(Fact::Get(cs, j, x))?;
+        match stores.expressions.get(x)?.node {
+            ExprNode::Const { slot: k, .. } if k == slot => {}
+            _ => {
+                return Err(Error(format!(
+                    "{rule}: the container's constructor is not the class table's"
+                )))
+            }
+        }
+        s.np(NpFact::NpCtorEntry(
+            block,
+            first,
+            ind,
+            slot,
+            1,
+            n("e_n_pc"),
+            nf,
+        ))?;
+        0
+    };
+    cls_entry(s, row, cls, member)
+}
+
+/// J-PINS `PinsAt` (`NestedPublicRelaxedCertificate.lean:134–140`) at class `c`.
+fn pins(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let rule = row.rule.as_str();
+    let (block, first, cls) = (n("block"), n("first"), n("c"));
+    if rule == "np-classes-pins-member" {
+        let member = n("member");
+        require(member != 0, "np-classes-pins-member at an outside class")?;
+        return cls_entry(s, row, cls, member);
+    }
+    cls_entry(s, row, cls, 0)?;
+    let ds = n("ds");
+    match rule {
+        "np-classes-pinsds-nil" => require(
+            stores.expression_arrays.get(ds)?.len == n("j"),
+            "np-classes-pinsds-nil before the last parameter",
+        ),
+        "np-classes-pinsds-step" => {
+            let (j, a, n_p) = (n("j"), n("a"), hdr(s, row)?[N_P]);
+            s.premise(Fact::Get(ds, j, a))?;
+            s.np(NpFact::NpInfer(block, first, 1, n("ih"), n_p, a, n("aty")))?;
+            s.np(NpFact::NpPinsDs(block, first, cls, natural(j + 1)?))
+        }
+        _ => {
+            let [lvls, vty, pres, ty0] = ["lvls", "vty", "pres", "ty0"].map(n);
+            let n_p = hdr(s, row)?[N_P];
+            s.np(NpFact::NpPinsDs(block, first, cls, 0))?;
+            let arity = n("arity");
+            s.np(NpFact::NpViewInd(
+                block,
+                first,
+                0,
+                n("ind"),
+                arity,
+                vty,
+                n("nparams"),
+                n("v_n_idx"),
+                n("all"),
+                n("ctors"),
+            ))?;
+            require(
+                stores.level_arrays.get(lvls)?.len == arity,
+                "np-classes-pins-outside: the level count is not the family's",
+            )?;
+            s.np(NpFact::NpPiAll(vty, n("pn"), n("pbs"), pres))?;
+            require(
+                matches!(stores.expressions.get(pres)?.node, ExprNode::Sort { .. }),
+                "np-classes-pins-outside: the former does not end in a sort",
+            )?;
+            s.np(NpFact::NpLInst(vty, lvls, ty0))?;
+            s.np(NpFact::NpSpine(block, first, 1, n("sh"), n_p, ty0, ds, 0))
+        }
+    }
+}
+
+/// C20–C24 over the classes (`NestedPublicRelaxedCertificate.lean:224–236`).
+fn classes(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (block, first) = (n("block"), n("first"));
+    match row.rule.as_str() {
+        "np-classes-classes-step-nil" => Ok(()),
+        "np-classes-classes-step-step" => {
+            let cls = n("c");
+            s.np(NpFact::NpClassesStep(block, first, cls))?;
+            s.np(NpFact::NpKeyOk(block, first, cls))?;
+            s.np(NpFact::NpMajor(block, first, cls))?;
+            s.np(NpFact::NpPins(block, first, cls))?;
+            s.np(NpFact::NpClsCtors(block, first, cls, 0))
+        }
+        _ => {
             let h = hdr(s, row)?;
-            s.np(NpFact::NpMemScanAll(block, first, t))?;
-            s.np(NpFact::NpMemScan(block, first, t, h[N_CLS], 1))
+            let mp = n("mp");
+            s.np(NpFact::NpCRead(block, first))?;
+            s.np(NpFact::NpClassesStep(block, first, h[N_CLS]))?;
+            s.np(NpFact::NpMotPos(block, first, h[N_SLOTS], mp))?;
+            require(
+                stores.expression_arrays.get(mp)?.len == h[N_CLS],
+                "np-classes-classes-done: the motives are not the classes",
+            )?;
+            s.np(NpFact::NpMemScanAll(block, first, 0))
         }
     }
 }

@@ -15,7 +15,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-classes-crih-nil"
         | "np-classes-crih-hit"
         | "np-classes-crih-skip-head"
-        | "np-classes-crih-skip-motive"
+        | "np-classes-crih-skip-motive-low"
+        | "np-classes-crih-skip-motive-miss"
         | "np-classes-crih-skip-noargs"
         | "np-classes-crih-skip-lasthead"
         | "np-classes-crih-skip-below" => crih(r, rule),
@@ -33,6 +34,20 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
             memscan(r, rule)
         }
         "np-classes-memscanall-nil" | "np-classes-memscanall-step" => memscanall(r, rule),
+        "np-classes-motpos-nil" | "np-classes-motpos-motive" | "np-classes-motpos-minor" => {
+            motpos(r, rule)
+        }
+        "np-classes-reccls" => reccls(r),
+        "np-classes-key" => key_ok(r),
+        "np-classes-major-member" => major_member(r),
+        "np-classes-major-outside" => major_outside(r),
+        "np-classes-clsctors-nil"
+        | "np-classes-clsctors-member"
+        | "np-classes-clsctors-outside" => clsctors(r, rule),
+        "np-classes-pins-member" | "np-classes-pins-outside" => pins(r, rule),
+        "np-classes-pinsds-nil" | "np-classes-pinsds-step" => pinsds(r, rule),
+        "np-classes-classes-step-nil" | "np-classes-classes-step-step" => classes_step(r, rule),
+        "np-classes-classes-done" => classes_done(r),
         _ => unreachable!("{rule} has no classes implementation"),
     }
 }
@@ -217,15 +232,18 @@ fn crih(r: &mut Rule<'_>, rule: &str) {
     let [p, ..] = r.ex(h, FVAR, &[]).fields;
     let n_p = hdr(r)[N_P].clone();
     let [_, _, _, motives, _, _] = r.ea(mp.clone());
-    if rule == "np-classes-crih-skip-motive" {
-        // `| none => none`: `classOfMotiveVar` is `none` below the parameters or when
-        // `findIdx?` misses (`low` selects which).
-        let low = r.s.flag(&r.g, "low");
-        let below = r.s.and(r.g.clone(), low.clone());
-        let above = r.g.clone() - below.clone();
-        r.s.lt(&below, p.clone(), n_p.clone());
-        r.s.le(&above, n_p.clone(), p.clone());
-        r.need_fact_when(np_find_n(mp, p - n_p, c(0), motives), above);
+    if rule == "np-classes-crih-skip-motive-miss" {
+        // `| none => none`, `classOfMotiveVar`'s `if nP ≤ p then motPos.findIdx? (· == p - nP)`
+        // at `none`: `findIdx?` misses.
+        r.le(n_p.clone(), p.clone());
+        r.need_fact(np_find_n(mp, p - n_p, c(0), motives));
+        r.need_fact(skip);
+        r.give_fact(done);
+        return;
+    }
+    if rule == "np-classes-crih-skip-motive-low" {
+        // `| none => none`, `classOfMotiveVar`'s `else none`: `p < nP`.
+        r.lt(p, n_p);
         r.need_fact(skip);
         r.give_fact(done);
         return;
@@ -455,18 +473,20 @@ fn crslots(r: &mut Rule<'_>, rule: &str) {
     r.give_fact(np_crslots(&k, n, mp, d, e, s));
 }
 
-/// ClassRead.lean classRead (`:136–142`), `recs.mapM fun rc => …` over the recursors in order:
-/// `nil`, and `step` reading recursor `r`'s class (`NpCRRec`).
+/// ClassRead.lean classRead (`:136–139`), `recs.mapM fun rc => …` over the recursors from `r`
+/// (`List.mapM`): `nil` at the end (`[] ↦ pure []`), and `step` (`rc :: rcs`) reading recursor
+/// `r`'s class (`NpCRRec`), then the rest.
 fn crrecall(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     if rule == "np-classes-crrecall-nil" {
-        r.give_fact(np_crrec_all(&k, c(0)));
+        let n_recs = hdr(r)[N_RECS].clone();
+        r.give_fact(np_crrec_all(&k, n_recs));
         return;
     }
     let rec = r.n("r");
-    r.need_fact(np_crrec_all(&k, rec.clone()));
     r.need_fact(np_crrec(&k, rec.clone()));
-    r.give_fact(np_crrec_all(&k, rec + c(1)));
+    r.need_fact(np_crrec_all(&k, rec.clone() + c(1)));
+    r.give_fact(np_crrec_all(&k, rec));
 }
 
 /// ClassRead.lean classRead (`:129–143`): `let rc0 ← recs.head?; let (_, body) ← openPisAtFvars
@@ -504,7 +524,7 @@ fn cread(r: &mut Rule<'_>) {
         body,
         c(0),
     ));
-    r.need_fact(np_crrec_all(&k, h[N_RECS].clone()));
+    r.need_fact(np_crrec_all(&k, c(0)));
     r.give_fact(np_cread(&k));
 }
 
@@ -521,17 +541,20 @@ fn cls_entry(r: &mut Rule<'_>, cls: E, member: E) -> [E; 7] {
 }
 
 /// C24 memberClasses (`NestedPublicRelaxedCertificate.lean:235–236`): `(w.classes.filter
-/// (·.member == some t)).length`, counted over the classes below `c` (`member` is `t + 1`).
+/// (·.member == some t)).length` over the classes from `c` (`List.filter`, then `List.length`):
+/// `nil` at the end, `hit` and `miss` the two branches of `filter`'s `a :: l` (`member` is
+/// `t + 1`).
 fn memscan(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     let t = r.n("t");
     if rule == "np-classes-memscan-nil" {
-        r.give_fact(np_mem_scan(&k, t, c(0), c(0)));
+        let n_cls = hdr(r)[N_CLS].clone();
+        r.give_fact(np_mem_scan(&k, t, n_cls, c(0)));
         return;
     }
     let [cls, hits] = ["c", "hits"].map(|name| r.n(name));
-    r.need_fact(np_mem_scan(&k, t.clone(), cls.clone(), hits.clone()));
-    let next = if rule == "np-classes-memscan-hit" {
+    r.need_fact(np_mem_scan(&k, t.clone(), cls.clone() + c(1), hits.clone()));
+    let count = if rule == "np-classes-memscan-hit" {
         // `·.member == some t`: kept.
         cls_entry(r, cls.clone(), t.clone() + c(1));
         hits + c(1)
@@ -542,20 +565,495 @@ fn memscan(r: &mut Rule<'_>, rule: &str) {
         differ(r, member, t.clone() + c(1));
         hits
     };
-    r.give_fact(np_mem_scan(&k, t, cls + c(1), next));
+    r.give_fact(np_mem_scan(&k, t, cls, count));
 }
 
-/// C24 memberClasses: `(List.range k).all (fun t => … .length == 1)`, over the members below
-/// `t`.
+/// C24 memberClasses: `(List.range k).all (fun t => … .length == 1)` over the members from `t`
+/// (`List.all`): `nil` at `k`, `step` (`t :: ts`) reading member `t`'s count, then the rest.
 fn memscanall(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     if rule == "np-classes-memscanall-nil" {
-        r.give_fact(np_mem_scan_all(&k, c(0)));
+        let members = hdr(r)[4].clone();
+        r.give_fact(np_mem_scan_all(&k, members));
         return;
     }
     let t = r.n("t");
-    let n_cls = hdr(r)[N_CLS].clone();
-    r.need_fact(np_mem_scan_all(&k, t.clone()));
-    r.need_fact(np_mem_scan(&k, t.clone(), n_cls, c(1)));
-    r.give_fact(np_mem_scan_all(&k, t + c(1)));
+    r.need_fact(np_mem_scan(&k, t.clone(), c(0), c(1)));
+    r.need_fact(np_mem_scan_all(&k, t.clone() + c(1)));
+    r.give_fact(np_mem_scan_all(&k, t));
+}
+
+/// ClassRead.lean classRead (`:134–135`): `motPos := (List.range slots.length).filter fun s =>
+/// match slots[s]? with | some (.motive _) => true | _ => false`, over the slots below `s`.
+fn motpos(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let mp = r.n("mp");
+    if rule == "np-classes-motpos-nil" {
+        // `List.range 0 = []`.
+        let [nonempty, ..] = r.ea(mp.clone());
+        r.eq(nonempty, c(0));
+        r.give_fact(np_mot_pos(&k, c(0), mp));
+        return;
+    }
+    let [s, ind, lvls, ds, cls, ctor, n_ihs] =
+        ["s", "ind", "lvls", "ds", "cls", "ctor", "n_ihs"].map(|name| r.n(name));
+    r.need_fact(np_mot_pos(&k, s.clone(), mp.clone()));
+    let next = if rule == "np-classes-motpos-motive" {
+        // `| some (.motive _) => true`: `s` is kept.
+        r.need_fact(np_slot(
+            &k,
+            s.clone(),
+            c(1),
+            ind,
+            lvls,
+            ds,
+            cls,
+            ctor,
+            n_ihs,
+        ));
+        let [mp2, x] = ["mp2", "x"].map(|name| r.n(name));
+        r.ex(x.clone(), BVAR, std::slice::from_ref(&s));
+        r.array(false, mp2.clone(), mp, x);
+        mp2
+    } else {
+        // `| _ => false`: a minor premise is dropped.
+        r.need_fact(np_slot(
+            &k,
+            s.clone(),
+            c(0),
+            ind,
+            lvls,
+            ds,
+            cls,
+            ctor,
+            n_ihs,
+        ));
+        mp
+    };
+    r.give_fact(np_mot_pos(&k, s + c(1), next));
+}
+
+// ClassRead.lean classRead (`:136–139`): `let (_, concl) ← openPisAtFvars (rc.mI + 1) rc.cvR.type
+// 0; let .fvar p _ := concl.getAppFn | none; classOfMotiveVar nP motPos p` at recursor `r`, whose
+// `mI` is `recPrefix + nIdx` (`NestedPublicLayout.lean:38`) and whose `recCls` entry is `cls`.
+fn reccls(r: &mut Rule<'_>) {
+    let k = key(r);
+    let h = hdr(r);
+    let [rec, rslot, r_n_idx, tgt, n_rules, ty, cls, gty, fvs, concl, head, args, mp] = [
+        "r", "rslot", "r_n_idx", "tgt", "n_rules", "ty", "cls", "gty", "fvs", "concl", "head",
+        "args", "mp",
+    ]
+    .map(|name| r.n(name));
+    r.need_fact(np_rec_e(
+        &k,
+        rec.clone(),
+        rslot,
+        r_n_idx.clone(),
+        tgt,
+        n_rules,
+        ty.clone(),
+        cls.clone(),
+        gty,
+    ));
+    let m_i = h[REC_PREFIX].clone() + r_n_idx;
+    r.need_fact(np_open(ty, m_i + c(1), c(0), fvs, concl.clone()));
+    r.need(Bus::Spine, [concl, head.clone(), args]);
+    let [p, ..] = r.ex(head, FVAR, &[]).fields;
+    // `classOfMotiveVar nP motPos p = if nP ≤ p then motPos.findIdx? (· == p - nP) else none`,
+    // at `some cls`.
+    let n_p = h[N_P].clone();
+    r.need_fact(np_mot_pos(&k, h[N_SLOTS].clone(), mp.clone()));
+    r.le(n_p.clone(), p.clone());
+    let [_, _, _, motives, _, _] = r.ea(mp.clone());
+    r.need_fact(np_find_n(mp, p - n_p, c(0), cls.clone()));
+    r.lt(cls, motives);
+    r.give_fact(np_crrec(&k, rec));
+}
+
+/// The header arrays `NpHdrA(K, …)` of the row's block, read from the row's `hdra_*` fields.
+pub(super) const HDRA: [&str; 12] = [
+    "hdra_params",
+    "hdra_holes",
+    "hdra_t_holes",
+    "hdra_phs",
+    "hdra_chs",
+    "hdra_id_lv",
+    "hdra_sh_lv",
+    "hdra_rec_lv",
+    "hdra_elim",
+    "hdra_names",
+    "hdra_recs",
+    "hdra_member_apps",
+];
+
+/// Positions in [`HDRA`].
+pub(super) const PARAMS: usize = 0;
+pub(super) const SH_LV: usize = 6;
+
+/// The header arrays `NpHdrA(K, …)`, read from the row's `hdra_*` fields.
+pub(super) fn hdra(r: &mut Rule<'_>) -> [E; 12] {
+    let k = key(r);
+    let f = HDRA.map(|name| r.n(name));
+    let [params, holes, t_holes, phs, chs, id_lv, sh_lv, rec_lv, elim, names, recs, member_apps] =
+        f.clone();
+    r.need_fact(np_hdr_a(
+        &k,
+        params,
+        holes,
+        t_holes,
+        phs,
+        chs,
+        id_lv,
+        sh_lv,
+        rec_lv,
+        elim,
+        names,
+        recs,
+        member_apps,
+    ));
+    f
+}
+
+/// Class `c`'s key `w.read.classes[c]`: the motive slot `NpSlot(K, s, 1, ind, lvls, ds, c, …)`
+/// (a motive's `cls` is its class ordinal), moved to the block's parameters by
+/// GenRec.lean classKeyCanon (`:485–487`, `ds.map (targetCanonParams params)`, op 7 of `NpMap`
+/// with `params` the header's). Returns `ind`, `lvls` and the moved `ds`.
+fn class_key(r: &mut Rule<'_>, cls: E, params: E) -> [E; 3] {
+    let k = key(r);
+    let [s, ind, lvls, ds, ctor, n_ihs, dsc] =
+        ["s", "ind", "lvls", "ds", "ctor", "n_ihs", "dsc"].map(|name| r.n(name));
+    r.need_fact(np_slot(
+        &k,
+        s,
+        c(1),
+        ind.clone(),
+        lvls.clone(),
+        ds.clone(),
+        cls,
+        ctor,
+        n_ihs,
+    ));
+    r.need_fact(np_map(
+        c(7),
+        c(0),
+        c(0),
+        c(0),
+        params,
+        lvls.clone(),
+        ds,
+        dsc.clone(),
+    ));
+    [ind, lvls, dsc]
+}
+
+// NestedPublicRelaxedCertificate.lean classScopes (`:227–228`) at class `c`:
+// `(classKeyCanon w.params key).ds.all (fun x => x.bvarB == 0 && x.fvarB ≤ nP)`, read off the
+// array's `lbr`/`fvb` attributes (the largest of its entries').
+fn key_ok(r: &mut Rule<'_>) {
+    let k = key(r);
+    let cls = r.n("c");
+    let params = hdra(r)[PARAMS].clone();
+    let n_p = hdr(r)[N_P].clone();
+    let [_, _, dsc] = class_key(r, cls.clone(), params);
+    let [_, _, _, _, lbr, fvb] = r.ea(dsc);
+    r.eq(lbr, c(0));
+    r.le(fvb, n_p);
+    r.give_fact(np_key_ok(&k, cls));
+}
+
+// NestedPublicGenerator.lean MajorLiteral.member (`:73–79`) at class `c`, the key
+// `classKeyCanon w.params w.read.classes[c]` and `M = w.classes[c]` (NestedPublicRelaxedCertificate
+// .lean classes, `:230–232`).
+fn major_member(r: &mut Rule<'_>) {
+    let k = key(r);
+    let [cls, t, m_n_idx, m_n_ctors, m_type, m_type_r, pt, former_ty] = [
+        "c",
+        "t",
+        "m_n_idx",
+        "m_n_ctors",
+        "m_type",
+        "m_type_r",
+        "pt",
+        "former_ty",
+    ]
+    .map(|name| r.n(name));
+    let a = hdra(r);
+    let n_p = hdr(r)[N_P].clone();
+    let [ind, lvls, dsc] = class_key(r, cls.clone(), a[PARAMS].clone());
+    // `member : p.memberNames.findIdx? (· == I) = some t`, `atMember : p.members[t]? = some m`
+    r.need_fact(np_mem(
+        &k,
+        t.clone(),
+        ind.clone(),
+        m_n_idx.clone(),
+        m_n_ctors.clone(),
+        m_type,
+        m_type_r,
+    ));
+    // `levels : us = p.lps.map .param`
+    r.eq(lvls.clone(), a[SH_LV].clone());
+    // `parameters : args.take p.nP = params.take p.nP`
+    r.need_fact(np_take(dsc, n_p.clone(), pt.clone()));
+    r.need_fact(np_take(a[PARAMS].clone(), n_p.clone(), pt.clone()));
+    // `{ ind := I, lvls := us, ds := params.take p.nP, nPc := p.nP, nIdx := m.nIdx,
+    //    ctors := m.ctors, member := some t, … }`; the constructors are matched by `NpClsCtors`.
+    r.need_fact(np_cls(
+        &k,
+        cls.clone(),
+        ind,
+        lvls,
+        pt,
+        n_p,
+        m_n_idx,
+        t + c(1),
+        m_n_ctors,
+        former_ty,
+    ));
+    r.give_fact(np_major(&k, cls));
+}
+
+// NestedPublicGenerator.lean MajorLiteral.outside (`:80–97`) at class `c`.
+fn major_outside(r: &mut Rule<'_>) {
+    let k = key(r);
+    let [cls, np, cs, dst, arity, vty, nparams, v_n_idx, all, ctors, pn, pbs, pres, ty0, ty, n_idx, ibs, ires, former_ty] =
+        [
+            "c",
+            "np",
+            "cs",
+            "dst",
+            "arity",
+            "vty",
+            "nparams",
+            "v_n_idx",
+            "all",
+            "ctors",
+            "pn",
+            "pbs",
+            "pres",
+            "ty0",
+            "ty",
+            "n_idx",
+            "ibs",
+            "ires",
+            "former_ty",
+        ]
+        .map(|name| r.n(name));
+    let params = hdra(r)[PARAMS].clone();
+    let h = hdr(r);
+    let n_p = h[N_P].clone();
+    let [ind, lvls, dsc] = class_key(r, cls.clone(), params);
+    // `notMember : p.memberNames.findIdx? (· == I) = none`
+    r.need(Bus::IndMember, [ind.clone(), k[0].clone(), c(0)]);
+    // `notQuot : I ≠ quotName` holds of every encoded name (N2 §0).
+    // `constructors : targetCtorsOf fe I = some (np, ctors)`
+    r.need_fact(np_container_res(&k, ind.clone(), np.clone(), cs.clone()));
+    // `arity : (args.take np).length = np`
+    r.need_fact(np_take(dsc, np.clone(), dst.clone()));
+    let [_, _, _, len, lbr, fvb] = r.ea(dst.clone());
+    r.eq(len, np.clone());
+    // `scope : (args.take np).all (fun x => x.bvarB == 0 && x.fvarB ≤ p.nP)`
+    r.eq(lbr, c(0));
+    r.le(fvb, n_p);
+    // `nested : (args.take np).any (fun x => x.nestOcc p.memberNames 0 0)`
+    r.need_fact(np_occ_any(
+        dst.clone(),
+        k[0].clone(),
+        c(0),
+        c(0),
+        c(0),
+        c(1),
+    ));
+    // `stored : fe.find? I = some (.indInfo cv caps)`, `fe` the source view
+    r.need_fact(np_view_ind(
+        &k,
+        c(0),
+        ind.clone(),
+        arity,
+        vty.clone(),
+        nparams,
+        v_n_idx,
+        all,
+        ctors,
+    ));
+    // `literal : formerDefHeaded cv = false`: `cv.type.piResult` is a sort.
+    r.need_fact(np_pi_all(vty.clone(), pn, pbs, pres.clone()));
+    r.ex(pres, SORT, &[]);
+    // `inst : instPisWith (args.take np) (cv.type.instantiateLevelParams cv.levelParams us) =
+    //   some ty`
+    r.need_fact(np_linst(vty, lvls.clone(), ty0.clone()));
+    r.need_fact(np_inst_pis(dst.clone(), ty0, ty.clone()));
+    // `sort : ty.piBinders.2 = .sort s`
+    r.need_fact(np_pi_all(ty, n_idx.clone(), ibs, ires.clone()));
+    let [s, ..] = r.ex(ires, SORT, &[]).fields;
+    // `sameLevel : Level.isEquiv s p.resSort = some true`
+    r.need_fact(cl_eq(s, h[13].clone(), c(2)));
+    // `{ ind := I, lvls := us, ds := args.take np, nPc := np, nIdx := ty.piBinders.1.length,
+    //    ctors := ctors, member := none, … }`; the constructors are matched by `NpClsCtors`.
+    let [_, _, _, n_ctors, _, _] = r.ea(cs);
+    r.need_fact(np_cls(
+        &k,
+        cls.clone(),
+        ind,
+        lvls,
+        dst,
+        np,
+        n_idx,
+        c(0),
+        n_ctors,
+        former_ty,
+    ));
+    r.give_fact(np_major(&k, cls));
+}
+
+/// `M.ctors` of class `c` against the class table's constructors `NpClsCtor(K, c, j, …)` from
+/// `j` (list equality, `[]` and `a :: as`): `nil` at the table's count, and per entry one rule per
+/// constructor of `MajorLiteral`: a member's `m.ctors`, an outside class's `ctors` of
+/// `targetCtorsOf fe I` (RecCheck.lean:213, `nestContainer`'s `cs.map fun c => (c.1, c.2.2)`).
+fn clsctors(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let cls = r.n("c");
+    if rule == "np-classes-clsctors-nil" {
+        let member = r.n("member");
+        let [.., n_ctors, _] = cls_entry(r, cls.clone(), member);
+        r.give_fact(np_cls_ctors(&k, cls, n_ctors));
+        return;
+    }
+    let [j, slot, nf] = ["j", "slot", "nf"].map(|name| r.n(name));
+    r.need_fact(np_cls_ctors(&k, cls.clone(), j.clone() + c(1)));
+    r.need_fact(np_cls_ctor(
+        &k,
+        cls.clone(),
+        j.clone(),
+        slot.clone(),
+        nf.clone(),
+    ));
+    let member = if rule == "np-classes-clsctors-member" {
+        // NestedPublicGenerator.lean MajorLiteral.member: `ctors := m.ctors`, member `t`.
+        let [t, cty, cty_r] = ["t", "cty", "cty_r"].map(|name| r.n(name));
+        r.need_fact(np_ctor_e(&k, t.clone(), j.clone(), slot, nf, cty, cty_r));
+        t + c(1)
+    } else {
+        // NestedPublicGenerator.lean MajorLiteral.outside: `ctors` of `targetCtorsOf fe I`.
+        let [ind, cs, x, n_pc, e_n_pc] = ["ind", "cs", "x", "n_pc", "e_n_pc"].map(|name| r.n(name));
+        r.need_fact(np_container_res(&k, ind.clone(), n_pc, cs.clone()));
+        get(r, cs, j.clone(), x.clone());
+        r.ex(x, CONST, std::slice::from_ref(&slot));
+        r.need_fact(np_ctor_entry(&k, ind, slot, c(1), e_n_pc, nf));
+        c(0)
+    };
+    // The class table entry of `c`, at the member code of the case.
+    let f = ["ind", "lvls", "ds", "n_pc", "n_idx", "n_ctors", "former_ty"].map(|name| r.n(name));
+    let [ind, lvls, ds, n_pc, n_idx, n_ctors, former_ty] = f;
+    r.need_fact(np_cls(
+        &k,
+        cls.clone(),
+        ind,
+        lvls,
+        ds,
+        n_pc,
+        n_idx,
+        member,
+        n_ctors,
+        former_ty,
+    ));
+    r.give_fact(np_cls_ctors(&k, cls, j));
+}
+
+// NestedPublicRelaxedCertificate.lean PinsAt (`:134–140`): `M.member = none → …`, at class `c`.
+fn pins(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let cls = r.n("c");
+    if rule == "np-classes-pins-member" {
+        // `M.member = some _`: the implication holds.
+        let member = r.n("member");
+        cls_entry(r, cls.clone(), member.clone());
+        differ(r, member, c(0));
+        r.give_fact(np_pins(&k, cls));
+        return;
+    }
+    // `M.member = none`.
+    let [ind, lvls, ds, ..] = cls_entry(r, cls.clone(), c(0));
+    let n_p = hdr(r)[N_P].clone();
+    // `∀ a ∈ M.ds, ∃ ty, b.infer source d a ty`
+    r.need_fact(np_pins_ds(&k, cls.clone(), c(0)));
+    // `fe.find? M.ind = some (.indInfo cv caps)`, `fe` the source view
+    let [arity, vty, nparams, v_n_idx, all, ctors, pn, pbs, pres, ty0, sh] = [
+        "arity", "vty", "nparams", "v_n_idx", "all", "ctors", "pn", "pbs", "pres", "ty0", "sh",
+    ]
+    .map(|name| r.n(name));
+    r.need_fact(np_view_ind(
+        &k,
+        c(0),
+        ind,
+        arity.clone(),
+        vty.clone(),
+        nparams,
+        v_n_idx,
+        all,
+        ctors,
+    ));
+    // `M.lvls.length = cv.levelParams.length`
+    let [_, _, _, len, _] = r.la(lvls.clone());
+    r.eq(len, arity);
+    // `ConLeche.formerDefHeaded cv = false`
+    r.need_fact(np_pi_all(vty.clone(), pn, pbs, pres.clone()));
+    r.ex(pres, SORT, &[]);
+    // `SpineAt source b.stage b.formals b.view d (cv.type.instantiateLevelParams cv.levelParams
+    //   M.lvls) M.ds`, `b` the formers' bundle (1) and `d = nP`
+    r.need_fact(np_linst(vty, lvls, ty0.clone()));
+    r.need_fact(np_spine(&k, c(1), sh, n_p, ty0, ds, c(0)));
+    r.give_fact(np_pins(&k, cls));
+}
+
+// NestedPublicRelaxedCertificate.lean PinsAt (`:137`): `∀ a ∈ M.ds, ∃ ty, b.infer source d a ty`
+// over `M.ds.drop j`: `nil` at the end, `step` at entry `j`.
+fn pinsds(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [cls, j] = ["c", "j"].map(|name| r.n(name));
+    let [_, _, ds, ..] = cls_entry(r, cls.clone(), c(0));
+    if rule == "np-classes-pinsds-nil" {
+        let [_, _, _, len, _, _] = r.ea(ds);
+        r.eq(len, j.clone());
+        r.give_fact(np_pins_ds(&k, cls, j));
+        return;
+    }
+    let [a, aty, ih] = ["a", "aty", "ih"].map(|name| r.n(name));
+    let n_p = hdr(r)[N_P].clone();
+    get(r, ds, j.clone(), a.clone());
+    r.need_fact(np_infer(&k, c(1), ih, n_p, a, aty));
+    r.need_fact(np_pins_ds(&k, cls.clone(), j.clone() + c(1)));
+    r.give_fact(np_pins_ds(&k, cls, j));
+}
+
+/// NestedPublicRelaxedCertificate.lean classScopes and classes (`:227–234`) over the classes
+/// below `c`: `nil`, and `step` reading class `c`'s key scope, major, pins and constructors.
+fn classes_step(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    if rule == "np-classes-classes-step-nil" {
+        r.give_fact(np_classes_step(&k, c(0)));
+        return;
+    }
+    let cls = r.n("c");
+    r.need_fact(np_classes_step(&k, cls.clone()));
+    r.need_fact(np_key_ok(&k, cls.clone()));
+    r.need_fact(np_major(&k, cls.clone()));
+    r.need_fact(np_pins(&k, cls.clone()));
+    r.need_fact(np_cls_ctors(&k, cls.clone(), c(0)));
+    r.give_fact(np_classes_step(&k, cls + c(1)));
+}
+
+// NestedPublicRelaxedCertificate.lean C20–C24 (`:224–236`): `classRead` (`NpCRead`), classScopes
+// and classes over every class, classCount (`w.read.classes.length = w.classes.length`: the
+// motive positions counted over every slot), and memberClasses over every member.
+fn classes_done(r: &mut Rule<'_>) {
+    let k = key(r);
+    let h = hdr(r);
+    let mp = r.n("mp");
+    r.need_fact(np_cread(&k));
+    r.need_fact(np_classes_step(&k, h[N_CLS].clone()));
+    r.need_fact(np_mot_pos(&k, h[N_SLOTS].clone(), mp.clone()));
+    let [_, _, _, motives, _, _] = r.ea(mp);
+    r.eq(motives, h[N_CLS].clone());
+    r.need_fact(np_mem_scan_all(&k, c(0)));
+    r.give_fact(np_classes(&k));
 }
