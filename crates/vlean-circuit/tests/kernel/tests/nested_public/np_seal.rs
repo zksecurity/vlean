@@ -26,6 +26,17 @@ pub(super) const COVERED: &[&str] = &[
     "np-seal-seedall-outside",
     "np-seal-auxall-nil",
     "np-seal-auxall-step",
+    "np-seal-ok-header",
+    "np-seal-ok-members",
+    "np-seal-ok-ctors",
+    "np-seal-ok-classes",
+    "np-seal-ok-root",
+    "np-seal-ok-gen",
+    "np-seal-ok-recs",
+    "np-seal-ok-tables",
+    "np-seal-ok-iota",
+    "np-seal-ok-aux",
+    "np-seal-certified",
 ];
 
 const FIRST: u64 = 5;
@@ -745,4 +756,114 @@ fn auxall_step() {
         Expect::Bus(Bus::NpAuxRule),
         "rule chain open",
     );
+}
+
+/// The groups of certificate fields in `NpOk` order.
+const GROUPS: [&str; 10] = [
+    "header", "members", "ctors", "classes", "root", "gen", "recs", "tables", "iota", "aux",
+];
+
+/// The `ok` row of `group` with the facts it reads stated by hand: header `k = 1`, `nRecs = 2`,
+/// `nAux = 1`, `nCls = 2`. `drop` leaves out the group's fact of index `drop`.
+fn ok_row(fx: &mut Fx, group: &str, drop: Option<usize>) {
+    let [k, nrecs, naux, ncls, recursive] = ["k", "nrecs", "naux", "ncls", "recursive"]
+        .map(|name| fx.hdr[HDR.iter().position(|n| *n == name).unwrap()]);
+    let facts: Vec<(Bus, Vec<u64>)> = match group {
+        "header" => vec![],
+        "members" => vec![(Bus::NpMemOkAll, vec![k])],
+        "ctors" => vec![
+            (Bus::NpCtorOkAll, vec![k, 0]),
+            (Bus::NpRecFlag, vec![k, 0, recursive]),
+        ],
+        "classes" => vec![(Bus::NpClasses, vec![])],
+        "root" => vec![(Bus::NpRootOk, vec![]), (Bus::NpSeedAll, vec![ncls])],
+        "gen" => vec![(Bus::NpGen, vec![])],
+        "recs" => vec![(Bus::NpRecsDone, vec![])],
+        "tables" => vec![(Bus::NpTablesDone, vec![])],
+        "iota" => vec![(Bus::NpIotaAll, vec![nrecs, 0])],
+        "aux" => vec![(Bus::NpAuxAll, vec![naux])],
+        _ => unreachable!(),
+    };
+    for (i, (bus, values)) in facts.into_iter().enumerate() {
+        if drop != Some(i) {
+            fx.assume(bus, &values);
+        }
+    }
+    let rule = format!("np-seal-ok-{group}");
+    if matches!(group, "classes" | "gen" | "recs" | "tables") {
+        fx.row(&rule, &[]);
+    } else {
+        fx.assume_hdr();
+        let hdr = fx.hdr_fields();
+        fx.row(&rule, &[&hdr]);
+    }
+}
+
+/// Each `ok` row gives its group's fact from the facts it reads; without one of them it is
+/// refused at that fact.
+#[test]
+fn ok() {
+    let m = Mutations::new();
+    for group in GROUPS {
+        let mut fx = Fx::new();
+        ok_row(&mut fx, group, None);
+        fx.rows.accept(&m);
+    }
+    let read = [
+        ("members", 0, "NpMemOkAll", Bus::NpMemOkAll),
+        ("ctors", 0, "NpCtorOkAll", Bus::NpCtorOkAll),
+        ("ctors", 1, "NpRecFlag", Bus::NpRecFlag),
+        ("classes", 0, "NpClasses", Bus::NpClasses),
+        ("root", 0, "NpRootOk", Bus::NpRootOk),
+        ("root", 1, "NpSeedAll", Bus::NpSeedAll),
+        ("gen", 0, "NpGen", Bus::NpGen),
+        ("recs", 0, "NpRecsDone", Bus::NpRecsDone),
+        ("tables", 0, "NpTablesDone", Bus::NpTablesDone),
+        ("iota", 0, "NpIotaAll", Bus::NpIotaAll),
+        ("aux", 0, "NpAuxAll", Bus::NpAuxAll),
+    ];
+    for (group, i, name, bus) in read {
+        let mut fx = Fx::new();
+        ok_row(&mut fx, group, Some(i));
+        fx.rows.reject(&m, &missing(name), Expect::Bus(bus), group);
+    }
+    // Rejected: the header group without a header.
+    let mut fx = Fx::new();
+    let hdr = fx.hdr_fields();
+    fx.row("np-seal-ok-header", &[&hdr]);
+    fx.rows
+        .reject(&m, &missing("NpHdr"), Expect::Bus(Bus::NpHdr), "no header");
+    // Rejected: the constructor group with the flag closed at the other value.
+    let mut fx = Fx::new();
+    fx.assume(Bus::NpRecFlag, &[1, 0, 1]);
+    ok_row(&mut fx, "ctors", Some(1));
+    fx.rows.reject(
+        &m,
+        &missing("NpRecFlag"),
+        Expect::Bus(Bus::NpRecFlag),
+        "flag 1",
+    );
+}
+
+/// `certified` reads `NpOk(K, g)` for every group; each missing group is refused.
+#[test]
+fn certified() {
+    let m = Mutations::new();
+    for drop in std::iter::once(None).chain((0..GROUPS.len()).map(Some)) {
+        let mut fx = Fx::new();
+        for g in 0..GROUPS.len() {
+            if drop != Some(g) {
+                fx.assume(Bus::NpOk, &[g as u64]);
+            }
+        }
+        fx.row("np-seal-certified", &[]);
+        match drop {
+            None => {
+                fx.rows.accept(&m);
+            }
+            Some(g) => fx
+                .rows
+                .reject(&m, &missing("NpOk"), Expect::Bus(Bus::NpOk), GROUPS[g]),
+        }
+    }
 }

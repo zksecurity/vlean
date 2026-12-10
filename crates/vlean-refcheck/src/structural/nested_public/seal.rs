@@ -30,8 +30,18 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-seal-seedall-member" | "np-seal-seedall-outside" => NpFact::NpSeedAll(b, f, n("c") + 1),
         "np-seal-auxall-nil" => NpFact::NpAuxAll(b, f, 0),
         "np-seal-auxall-step" => NpFact::NpAuxAll(b, f, n("a") + 1),
-        _ => return None,
+        "np-seal-certified" => NpFact::NpCertified(b, f),
+        rule => NpFact::NpOk(b, f, group(rule.strip_prefix("np-seal-ok-")?)?),
     })
+}
+
+/// The groups of certificate fields, in `NpOk` order (N2 §1.18).
+const GROUPS: [&str; 10] = [
+    "header", "members", "ctors", "classes", "root", "gen", "recs", "tables", "iota", "aux",
+];
+
+fn group(name: &str) -> Option<u64> {
+    GROUPS.iter().position(|g| *g == name).map(|g| g as u64)
 }
 
 /// The row's reads, with the stores and the structural facts.
@@ -442,6 +452,33 @@ pub(super) fn validate(
             r.rec_e(n("k") + a)?;
             r.np(NpFact::NpAuxRule(b, f, a, n("rec_nrules")))
         }
+        "np-seal-certified" => {
+            (0..GROUPS.len() as u64).try_for_each(|g| r.np(NpFact::NpOk(b, f, g)))
+        }
+        rule if rule.starts_with("np-seal-ok-") => match &rule["np-seal-ok-".len()..] {
+            "classes" => r.np(NpFact::NpClasses(b, f)),
+            "gen" => r.np(NpFact::NpGen(b, f)),
+            "recs" => r.np(NpFact::NpRecsDone(b, f)),
+            "tables" => r.np(NpFact::NpTablesDone(b, f)),
+            group => {
+                r.hdr()?;
+                match group {
+                    "header" => Ok(()),
+                    "members" => r.np(NpFact::NpMemOkAll(b, f, n("k"))),
+                    "ctors" => {
+                        r.np(NpFact::NpCtorOkAll(b, f, n("k"), 0))?;
+                        r.np(NpFact::NpRecFlag(b, f, n("k"), 0, n("recursive")))
+                    }
+                    "root" => {
+                        r.np(NpFact::NpRootOk(b, f))?;
+                        r.np(NpFact::NpSeedAll(b, f, n("ncls")))
+                    }
+                    "iota" => r.np(NpFact::NpIotaAll(b, f, n("nrecs"), 0)),
+                    "aux" => r.np(NpFact::NpAuxAll(b, f, n("naux"))),
+                    _ => Err(r.fail("unknown group")),
+                }
+            }
+        },
         _ => Err(Error(format!("unsupported seal rule {}", row.rule))),
     }
 }

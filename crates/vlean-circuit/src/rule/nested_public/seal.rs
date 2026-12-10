@@ -26,6 +26,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-seal-seedall-member" | "np-seal-seedall-outside" => seedall_step(r, rule),
         "np-seal-auxall-nil" => all_nil(r, np_aux_all),
         "np-seal-auxall-step" => auxall_step(r),
+        "np-seal-certified" => certified(r),
+        _ if rule.starts_with("np-seal-ok-") => ok(r, &rule["np-seal-ok-".len()..]),
         _ => unreachable!("{rule} has no seal implementation"),
     }
 }
@@ -568,4 +570,63 @@ fn auxall_step(r: &mut Rule<'_>) {
     ));
     r.need_fact(np_aux_rule(&k, aux.clone(), rec_nrules));
     r.give_fact(np_aux_all(&k, aux + c(1)));
+}
+
+/// The groups of certificate fields, in `NpOk` order (N2 §1.18): `0 header … 9 aux`.
+const GROUPS: [&str; 10] = [
+    "header", "members", "ctors", "classes", "root", "gen", "recs", "tables", "iota", "aux",
+];
+
+/// `NpOk(K, g)`: the fields of group `g` hold.
+/// * `header`: `originals`, `nested`, `parameters`, `nestedClass`, `largeAllowed`, `minors`
+///   (:175–176, :213, :249–251, :256), checked by `np-header-hdr` and its closed chains;
+/// * `members`: every original member (`NpMemOkAll(K, k)`);
+/// * `ctors`: every original constructor (`NpCtorOkAll(K, k, 0)`) and `recursiveFlag` (:192, the
+///   flag closed at the header's `recursive`);
+/// * `classes`: `classRead`, `classScopes`, `classCount`, `classes`, `memberClasses`
+///   (:224–236, `NpClasses`);
+/// * `root`: `rootSites`, `root` (:238–242, `NpRootOk`) and `seeds` (:243–245, every class);
+/// * `gen`: `generated`, `agree`, `slots`, `kinds` (:247–255, `NpGen`);
+/// * `recs`: `streamTyped` … `streamRules` (:261–302, `NpRecsDone`);
+/// * `tables`: `tables`, `projections` (:304–305, `NpTablesDone`);
+/// * `iota`: `iota` (:306–309) for every rule of every recursor;
+/// * `aux`: `auxRules` (:200–206) for every auxiliary.
+fn ok(r: &mut Rule<'_>, group: &str) {
+    let k = key(r);
+    let g = GROUPS.iter().position(|name| *name == group).unwrap();
+    match group {
+        "classes" => r.need_fact(np_classes(&k)),
+        "gen" => r.need_fact(np_gen(&k)),
+        "recs" => r.need_fact(np_recs_done(&k)),
+        "tables" => r.need_fact(np_tables_done(&k)),
+        _ => {
+            let h = hdr(r, &k);
+            match group {
+                "header" => {}
+                "members" => r.need_fact(np_mem_ok_all(&k, h.k)),
+                "ctors" => {
+                    r.need_fact(np_ctor_ok_all(&k, h.k.clone(), c(0)));
+                    r.need_fact(np_rec_flag(&k, h.k, c(0), h.recursive));
+                }
+                "root" => {
+                    r.need_fact(np_root_ok(&k));
+                    r.need_fact(np_seed_all(&k, h.ncls));
+                }
+                "iota" => r.need_fact(np_iota_all(&k, h.nrecs, c(0))),
+                "aux" => r.need_fact(np_aux_all(&k, h.naux)),
+                _ => unreachable!("np-seal-ok-{group}"),
+            }
+        }
+    }
+    r.give_fact(np_ok(&k, c(g as u32)));
+}
+
+/// `Admits.nested.step` (`fv/Spec/TermAdmission/Admitted.lean:84–86`): the relaxed certificate
+/// holds when every group of its fields does.
+fn certified(r: &mut Rule<'_>) {
+    let k = key(r);
+    for g in 0..GROUPS.len() {
+        r.need_fact(np_ok(&k, c(g as u32)));
+    }
+    r.give_fact(np_certified(&k));
 }

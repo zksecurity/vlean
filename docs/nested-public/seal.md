@@ -24,3 +24,14 @@ that the two agree.
 | `np-seal-seedall-outside` | EA: `block`; N: `c, first` | `NpSeedAll(block,first,c+1)` | — |
 | `np-seal-auxall-nil` | EA: `block`; N: `first` | `NpAuxAll(block,first,0)` | — |
 | `np-seal-auxall-step` | E: `rec_gty, rec_type`; L: `sort`; EA: `block`; C: `m, rec_slot`; N: `a, first, gnctors, gnp, isprop, k, large, naux, ncls, nminors, np, nrecs, nrulestot, nslots, ntbls, nu, q, rec_cls, rec_nidx, rec_nrules, rec_tgt, recprefix, recursive` | `NpAuxAll(block,first,a+1)` | — |
+| `np-seal-ok-header` | L: `sort`; EA: `block`; N: `first, isprop, k, large, naux, ncls, nminors, np, nrecs, nrulestot, nslots, ntbls, nu, q, recprefix, recursive` | `NpOk(block,first,0)` | — |
+| `np-seal-ok-members` | L: `sort`; EA: `block`; N: `first, isprop, k, large, naux, ncls, nminors, np, nrecs, nrulestot, nslots, ntbls, nu, q, recprefix, recursive` | `NpOk(block,first,1)` | — |
+| `np-seal-ok-ctors` | L: `sort`; EA: `block`; N: `first, isprop, k, large, naux, ncls, nminors, np, nrecs, nrulestot, nslots, ntbls, nu, q, recprefix, recursive` | `NpOk(block,first,2)` | — |
+| `np-seal-ok-classes` | EA: `block`; N: `first` | `NpOk(block,first,3)` | — |
+| `np-seal-ok-root` | L: `sort`; EA: `block`; N: `first, isprop, k, large, naux, ncls, nminors, np, nrecs, nrulestot, nslots, ntbls, nu, q, recprefix, recursive` | `NpOk(block,first,4)` | — |
+| `np-seal-ok-gen` | EA: `block`; N: `first` | `NpOk(block,first,5)` | — |
+| `np-seal-ok-recs` | EA: `block`; N: `first` | `NpOk(block,first,6)` | — |
+| `np-seal-ok-tables` | EA: `block`; N: `first` | `NpOk(block,first,7)` | — |
+| `np-seal-ok-iota` | L: `sort`; EA: `block`; N: `first, isprop, k, large, naux, ncls, nminors, np, nrecs, nrulestot, nslots, ntbls, nu, q, recprefix, recursive` | `NpOk(block,first,8)` | — |
+| `np-seal-ok-aux` | L: `sort`; EA: `block`; N: `first, isprop, k, large, naux, ncls, nminors, np, nrecs, nrulestot, nslots, ntbls, nu, q, recprefix, recursive` | `NpOk(block,first,9)` | — |
+| `np-seal-certified` | EA: `block`; N: `first` | `NpCertified(block,first)` | — |

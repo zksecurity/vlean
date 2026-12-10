@@ -419,6 +419,212 @@
       "ranked": false,
       "conclusion": "NpAuxAll(block,first,a+1)",
       "premises": []
+    },
+    {
+      "rule": "np-seal-ok-header",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "q": "natural",
+        "nu": "natural",
+        "np": "natural",
+        "large": "natural",
+        "k": "natural",
+        "nrecs": "natural",
+        "naux": "natural",
+        "nslots": "natural",
+        "ncls": "natural",
+        "nminors": "natural",
+        "nrulestot": "natural",
+        "ntbls": "natural",
+        "recprefix": "natural",
+        "isprop": "natural",
+        "recursive": "natural",
+        "sort": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpOk(block,first,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-seal-ok-members",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "q": "natural",
+        "nu": "natural",
+        "np": "natural",
+        "large": "natural",
+        "k": "natural",
+        "nrecs": "natural",
+        "naux": "natural",
+        "nslots": "natural",
+        "ncls": "natural",
+        "nminors": "natural",
+        "nrulestot": "natural",
+        "ntbls": "natural",
+        "recprefix": "natural",
+        "isprop": "natural",
+        "recursive": "natural",
+        "sort": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpOk(block,first,1)",
+      "premises": []
+    },
+    {
+      "rule": "np-seal-ok-ctors",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "q": "natural",
+        "nu": "natural",
+        "np": "natural",
+        "large": "natural",
+        "k": "natural",
+        "nrecs": "natural",
+        "naux": "natural",
+        "nslots": "natural",
+        "ncls": "natural",
+        "nminors": "natural",
+        "nrulestot": "natural",
+        "ntbls": "natural",
+        "recprefix": "natural",
+        "isprop": "natural",
+        "recursive": "natural",
+        "sort": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpOk(block,first,2)",
+      "premises": []
+    },
+    {
+      "rule": "np-seal-ok-classes",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOk(block,first,3)",
+      "premises": []
+    },
+    {
+      "rule": "np-seal-ok-root",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "q": "natural",
+        "nu": "natural",
+        "np": "natural",
+        "large": "natural",
+        "k": "natural",
+        "nrecs": "natural",
+        "naux": "natural",
+        "nslots": "natural",
+        "ncls": "natural",
+        "nminors": "natural",
+        "nrulestot": "natural",
+        "ntbls": "natural",
+        "recprefix": "natural",
+        "isprop": "natural",
+        "recursive": "natural",
+        "sort": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpOk(block,first,4)",
+      "premises": []
+    },
+    {
+      "rule": "np-seal-ok-gen",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOk(block,first,5)",
+      "premises": []
+    },
+    {
+      "rule": "np-seal-ok-recs",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOk(block,first,6)",
+      "premises": []
+    },
+    {
+      "rule": "np-seal-ok-tables",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOk(block,first,7)",
+      "premises": []
+    },
+    {
+      "rule": "np-seal-ok-iota",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "q": "natural",
+        "nu": "natural",
+        "np": "natural",
+        "large": "natural",
+        "k": "natural",
+        "nrecs": "natural",
+        "naux": "natural",
+        "nslots": "natural",
+        "ncls": "natural",
+        "nminors": "natural",
+        "nrulestot": "natural",
+        "ntbls": "natural",
+        "recprefix": "natural",
+        "isprop": "natural",
+        "recursive": "natural",
+        "sort": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpOk(block,first,8)",
+      "premises": []
+    },
+    {
+      "rule": "np-seal-ok-aux",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "q": "natural",
+        "nu": "natural",
+        "np": "natural",
+        "large": "natural",
+        "k": "natural",
+        "nrecs": "natural",
+        "naux": "natural",
+        "nslots": "natural",
+        "ncls": "natural",
+        "nminors": "natural",
+        "nrulestot": "natural",
+        "ntbls": "natural",
+        "recprefix": "natural",
+        "isprop": "natural",
+        "recursive": "natural",
+        "sort": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpOk(block,first,9)",
+      "premises": []
+    },
+    {
+      "rule": "np-seal-certified",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpCertified(block,first)",
+      "premises": []
     }
   ]
 }
