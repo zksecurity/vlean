@@ -13,15 +13,19 @@
 //! position may be `ANONYMOUS`; `valid::validate` enforces that at the checker's entry. A `Default` impl gives the value of con-leche's
 //! `Inhabited` instance, which `getD … default` reads off the end of a list.
 
+pub mod block;
 pub mod classes;
+pub mod context;
 pub mod env;
 pub mod expr;
 pub mod generator;
 pub mod install;
 pub mod iota;
+pub mod layout;
 pub mod level;
 pub mod positivity;
 pub mod valid;
+pub mod vlean;
 
 /// A con-leche `Name`: a constant's slot or a level parameter's position.
 pub type Name = u64;
@@ -32,6 +36,10 @@ pub type Nat = u64;
 /// con-leche's `Name.anonymous`, the default name. The encoding sends every constant and level
 /// parameter to a `num` name, so no slot or position is anonymous; this value is reserved for it.
 pub const ANONYMOUS: Name = u64::MAX;
+
+/// The nested rule's `motiveName` (`.str .anonymous "motive"`), the large recursors' first
+/// universe name. No slot or formal position may equal it either.
+pub const MOTIVE: Name = u64::MAX - 1;
 
 /// `Kernel/Error.lean` `CheckError`. A message that interpolates a name shows the slot.
 #[derive(Clone, PartialEq, Eq, Debug)]

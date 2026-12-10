@@ -258,3 +258,90 @@ impl Names for TargetMajor {
         self.pfvs.names(f);
     }
 }
+
+/// The slots a vlean term names (constants and projection owners).
+fn vlean_slots(e: &crate::vlean::Expr, f: &mut dyn FnMut(Name)) {
+    use crate::vlean::Expr as V;
+    match e {
+        V::Const(c, _) => f(*c),
+        V::Proj(c, _, t) => {
+            f(*c);
+            vlean_slots(t, f)
+        }
+        V::FVar(_, t) => vlean_slots(t, f),
+        V::App(a, b) | V::Lam(a, b) | V::Pi(a, b) => {
+            vlean_slots(a, f);
+            vlean_slots(b, f)
+        }
+        V::LetE(t, v, b) => {
+            vlean_slots(t, f);
+            vlean_slots(v, f);
+            vlean_slots(b, f)
+        }
+        _ => {}
+    }
+}
+
+fn constant_slots(c: &crate::block::Constant, f: &mut dyn FnMut(Name)) {
+    f(c.index);
+    vlean_slots(&c.ty, f);
+}
+
+/// Refuses vlean-side inputs whose encoding would not be injective: a slot is encoded as the
+/// mirror name `slot` and a formal universe position `j < arity` as `j`, so every slot must lie
+/// below `MOTIVE` and every arity at or below it.
+pub fn validate_vlean(
+    p: &crate::block::PublicBlock,
+    src: &crate::layout::Sources,
+    groups: &[crate::block::SourceGroup],
+) -> Result<(), CheckError> {
+    use crate::layout::SourceEntry;
+    let mut bad = false;
+    let mut slot = |n: Name| bad |= n >= crate::MOTIVE;
+    let b = &p.original;
+    for m in &b.members {
+        constant_slots(&m.former, &mut slot);
+        constant_slots(&m.recursor, &mut slot);
+        for k in &m.ctors {
+            constant_slots(&k.constant, &mut slot);
+            vlean_slots(&k.rhs, &mut slot);
+        }
+    }
+    for r in &p.auxiliary {
+        constant_slots(&r.constant, &mut slot);
+        for row in &r.rules {
+            slot(row.ctor);
+            vlean_slots(&row.rhs, &mut slot);
+        }
+    }
+    let group = |g: &crate::block::SourceGroup, slot: &mut dyn FnMut(Name)| {
+        for m in &g.members {
+            constant_slots(&m.former, slot);
+            m.ctors.iter().for_each(|c| constant_slots(c, slot));
+        }
+    };
+    for g in groups {
+        group(g, &mut slot);
+    }
+    for e in &src.entries {
+        slot(e.index());
+        vlean_slots(&e.ty(), &mut slot);
+        match e {
+            SourceEntry::Former(g, _) | SourceEntry::Ctor(g, ..) => group(g, &mut slot),
+            SourceEntry::Alias(_, t, _) => slot(*t),
+            SourceEntry::Definition(_, _, _, body) => vlean_slots(body, &mut slot),
+            SourceEntry::TypeOnly(..) => {}
+        }
+    }
+    let arities = [b.num_universes]
+        .into_iter()
+        .chain(src.entries.iter().map(|e| e.arity()));
+    let wide = arities.into_iter().any(|n| n > crate::MOTIVE);
+    if bad || wide {
+        Err(CheckError::Invalid(
+            "a slot or universe arity is out of the encoding's range".into(),
+        ))
+    } else {
+        Ok(())
+    }
+}

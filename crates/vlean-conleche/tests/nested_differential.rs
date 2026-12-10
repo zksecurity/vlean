@@ -1,0 +1,166 @@
+//! The vlean-side models against the Lean definitions: `tests/fixtures/nested.sexp` is the output
+//! of `tests/lean/Nested.lean`, which evaluates the nested rule's executable definitions (terms,
+//! blocks, sources, encoding, shape, views, stages) on generated inputs and on the Lean nested
+//! examples. Every case is replayed here and must give the same result.
+
+mod common;
+
+use std::collections::{BTreeMap, HashMap};
+
+use common::vlean::*;
+use common::*;
+
+use vlean_conleche::block::*;
+use vlean_conleche::layout;
+use vlean_conleche::vlean;
+
+/// One case: the model's result for `fun` on `x`.
+fn run(d: &D, fun: &str, x: &[S]) -> S {
+    let e = |i: usize| d.vexpr(&x[i]);
+    let n = |i: usize| d.nat(&x[i]);
+    let b = |i: usize| d.vblock(&x[i]);
+    let p = |i: usize| d.public(&x[i]);
+    let src = |i: usize| d.sources(&x[i]);
+    let w = |i: usize| d.witness(&x[i]);
+    let ent = |i: usize| d.entry(&x[i]);
+    let ents = |es: Vec<Entry>| S::L(es.iter().map(kent).collect());
+    match fun {
+        "lbr" => na(vlean::lbr(&e(0))),
+        "fvb" => na(vlean::fvb(&e(0))),
+        "exprLpb" => na(vlean::expr_lpb(&e(0))),
+        "syntax" => bo(vlean::syntax(n(0), &e(1))),
+        "lpb" => na(vlean::lpb(&d.vlevel(&x[0]))),
+        "encodeLevel" => lv(&layout::encode_level(&d.names(&x[0]), &d.vlevel(&x[1]))),
+        "encode" => ex(&layout::encode(&d.names(&x[0]), &e(1))),
+        "mentionsAny" => bo(layout::mentions_any(&d.nats(&x[0]), &e(1))),
+        "piDomainsMention" => bo(layout::pi_domains_mention(&d.nats(&x[0]), &e(1))),
+        "fieldPiSpine" => {
+            let (ds, r) = field_pi_spine(&e(0));
+            t2(S::L(ds.iter().map(vex).collect()), vex(&r))
+        }
+        "formals" => S::L(layout::formals(n(0)).into_iter().map(nm).collect()),
+        "entryIndex" => na(ent(0).index()),
+        "entryArity" => na(ent(0).arity()),
+        "entryType" => vex(&ent(0).ty()),
+        "entryValue" => cv(&ent(0).value()),
+        "entryRecord" => ci(&ent(0).record()),
+        "environment" => env_s(&src(0).environment()),
+        "formers" => ents(b(0).formers()),
+        "constructors" => ents(b(0).constructors()),
+        "recursors" => match d.r(&x[0]) {
+            S::F(v) if v[0] == a("pb") => S::L(p(0).recursors().iter().map(krec).collect()),
+            _ => ents(b(0).recursors()),
+        },
+        "entries" => ents(b(0).entries()),
+        "recPrefix" => match d.r(&x[0]) {
+            S::F(v) if v[0] == a("pb") => na(p(0).rec_prefix()),
+            _ => na(b(0).rec_prefix()),
+        },
+        "entryKinds" => S::L(b(0).entries().iter().map(|e| kkind(e.kind())).collect()),
+        "eta" => {
+            let blk = b(0);
+            S::L(blk.members.iter().map(|m| bo(m.eta(&blk))).collect())
+        }
+        "ofBlock" => kgroup(&SourceGroup::of_block(&b(0))),
+        "recursorFormals" => S::L(
+            layout::recursor_formals(&b(0))
+                .into_iter()
+                .map(nm)
+                .collect(),
+        ),
+        "syntacticRecursive" => bo(layout::syntactic_recursive(&b(0))),
+        "encodeConstant" => cv(&layout::encode_constant(&d.names(&x[0]), &d.konst(&x[1]))),
+        "constants" => S::L(p(0).constants().iter().map(kc).collect()),
+        "shape" => block_s(&layout::shape(&p(0), &d.level(&x[1]))),
+        "formerView" => env_s(&layout::former_view(&src(0), &p(1))),
+        "ctorView" => env_s(&layout::ctor_view(&src(0), &p(1))),
+        "typedEntry" => ci(&layout::typed_entry(&d.names(&x[0]), &d.konst(&x[1]))),
+        "generatedConsts" => {
+            let wit = w(1);
+            let gs = layout::generated_consts(&layout::shape(&p(0), &wit.sort).recs, &wit.gtys);
+            S::L(gs.iter().map(cv).collect())
+        }
+        "rulesView" => {
+            let (s, pb, wit) = (src(0), p(1), w(2));
+            let gs = layout::generated_consts(&layout::shape(&pb, &wit.sort).recs, &wit.gtys);
+            env_s(&layout::generated_view(&layout::ctor_view(&s, &pb), &gs))
+        }
+        "relaxedCtx" => ctx_s(&layout::relaxed_ctx(&src(0), &p(1), &w(2))),
+        "relaxedCtxFind" => {
+            let c = layout::relaxed_ctx(&src(0), &p(1), &w(2));
+            op((c.find)(n(3)), ci)
+        }
+        "leadingParams" => S::L(layout::leading_params(n(0), n(1)).iter().map(vex).collect()),
+        "columns" => columns_at(&d.context(&x[0]), n(1)),
+        "constType" => {
+            let g = d.context(&x[0]);
+            bo(g.env.const_type_at(n(1), n(2), &e(3), n(4)))
+        }
+        "recData" => bo(d.context(&x[0]).env.rec_data_at(n(1), n(2), n(3), n(4))),
+        "indData" => bo(d
+            .context(&x[0])
+            .decls
+            .has_ind_data((n(1), n(2), n(3), n(4), n(5)))),
+        "recK" => bo(d.context(&x[0]).decls.rec_k_at(n(1), n(2), n(3))),
+        "ctorOf" => bo(d.context(&x[0]).decls.has_ctor_of((n(1), n(2), n(3)))),
+        "recItem" => bo(d
+            .context(&x[0])
+            .decls
+            .has_rec_item(n(1), n(2), n(3), n(4), &e(5))),
+        "ctorData" => bo(d.context(&x[0]).decls.ctor_data_at(n(1), n(2), n(3), n(4))),
+        _ => panic!("no case {fun}"),
+    }
+}
+
+/// The V items: every one must have a case.
+const ITEMS: u32 = 21;
+
+#[test]
+fn the_models_agree_with_the_lean_definitions() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/nested.sexp");
+    let text = std::fs::read_to_string(path).unwrap();
+    let mut defs = HashMap::new();
+    let mut per_v: BTreeMap<u32, usize> = BTreeMap::new();
+    let mut mismatches: BTreeMap<String, (usize, String)> = BTreeMap::new();
+    for line in text.lines() {
+        let S::F(v) = parse(line) else {
+            panic!("line {line}")
+        };
+        match &v[0] {
+            S::A(t) if t == "def" => {
+                let S::A(id) = &v[1] else { panic!() };
+                defs.insert(id.clone(), v[2].clone());
+            }
+            S::A(t) if t == "case" => {
+                let S::A(k) = &v[1] else { panic!() };
+                let S::A(fun) = &v[2] else { panic!() };
+                let S::F(args) = &v[3] else { panic!() };
+                let d = D { defs: &defs };
+                let got = run(&d, fun, &args[1..]);
+                *per_v.entry(k[1..].parse().unwrap()).or_default() += 1;
+                if got != v[4] {
+                    let entry = mismatches
+                        .entry(format!("{k} {fun}"))
+                        .or_insert((0, String::new()));
+                    if entry.0 == 0 {
+                        entry.1 = format!("{}\n  model: {got:?}", &line[..line.len().min(3000)]);
+                    }
+                    entry.0 += 1;
+                }
+            }
+            other => panic!("line kind {other:?}"),
+        }
+    }
+    let report: Vec<String> = mismatches
+        .iter()
+        .map(|(k, (n, first))| format!("{k}: {n} cases, first:\n{first}"))
+        .collect();
+    assert!(
+        mismatches.is_empty(),
+        "{} definitions disagree:\n{}",
+        mismatches.len(),
+        report.join("\n")
+    );
+    let missing: Vec<u32> = (1..=ITEMS).filter(|k| !per_v.contains_key(k)).collect();
+    assert!(missing.is_empty(), "V items without a case: {missing:?}");
+}
