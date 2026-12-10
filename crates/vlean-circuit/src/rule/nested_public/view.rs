@@ -30,6 +30,12 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-view-annrole-one" => annrole(r, 1),
         "np-view-lit-nat" => lit(r, false),
         "np-view-lit-str" => lit(r, true),
+        "np-view-blk-former" => blk_former(r),
+        "np-view-blk-ctor" => blk_ctor(r),
+        "np-view-gen-rec" => gen_rec(r),
+        "np-view-stage-src-family" => stage_src(r, true),
+        "np-view-stage-src-stuck" => stage_src(r, false),
+        "np-view-stage-blk" => stage_blk(r),
         _ => unreachable!("{rule} has no view implementation"),
     }
 }
@@ -398,4 +404,113 @@ fn lit(r: &mut Rule<'_>, string: bool) {
         }
     }
     r.give_fact(np_lit(&key, c(u32::from(string)), id));
+}
+
+/// The member entry `NpMem(K, t, …)` of the row's fields.
+fn read_mem(r: &mut Rule<'_>, key: &Key) -> [E; 6] {
+    let fields = ["t", "slot", "nidx", "nctors", "type", "typer"].map(|name| r.n(name));
+    let [t, slot_id, nidx, nctors, ty, typer] = fields.clone();
+    r.need_fact(np_mem(key, t, slot_id, nidx, nctors, ty, typer));
+    fields
+}
+
+/// `formerView = src.environment ++ [thmInfo ⟨num f, formals nu, encode f.type⟩ | f ∈ formers]`
+/// (`NestedPublicLayout.lean:52–60`, `typedEntry`/`extendView`, `NestedPublicWalk.lean:20–25`):
+/// block former `t` resolves from view F1 at arity `nu`, with its raw stored type (N2 §0 "View
+/// representation").
+fn blk_former(r: &mut Rule<'_>) {
+    let key = ["block", "first"].map(|name| r.n(name));
+    let h = super::header::read_hdr(r, key.clone());
+    let [_, slot_id, _, _, ty, _] = read_mem(r, &key);
+    r.give_fact(np_view_any(&key, c(1), slot_id, h.get("nu"), ty));
+}
+
+/// `ctorView` adds `thmInfo ⟨num k, formals nu, encode k.type⟩` for the constructors (view C2), and
+/// `F = (src.environment.pushDelta (blockConstants sh) w.tables).find?` sees the block
+/// constructor as `.ctorInfo c.1 p.nP c.2 g.1` (`CL:Kernel/Install.lean:31–33`).
+fn blk_ctor(r: &mut Rule<'_>) {
+    let key = ["block", "first"].map(|name| r.n(name));
+    let h = super::header::read_hdr(r, key.clone());
+    let [t, j, slot_id, nf, ty, typer] =
+        ["t", "j", "slot", "nf", "type", "typer"].map(|name| r.n(name));
+    r.need_fact(np_ctor_e(
+        &key,
+        t,
+        j,
+        slot_id.clone(),
+        nf.clone(),
+        ty.clone(),
+        typer,
+    ));
+    r.give_fact(np_view_any(
+        &key,
+        c(2),
+        slot_id.clone(),
+        h.get("nu"),
+        ty.clone(),
+    ));
+    r.give_fact(np_fctor(&key, slot_id, h.get("nu"), ty, h.get("np"), nf));
+}
+
+/// `generatedView base cvs` with `generatedConsts recs gtys = [{rc.cvR with type := gty}]`
+/// (`NestedPublicRelaxedCertificate.lean:58–64`): recursor `r` resolves from view G3 at
+/// `recursorFormals` (`nu + L`) with its generated type.
+fn gen_rec(r: &mut Rule<'_>) {
+    let key = ["block", "first"].map(|name| r.n(name));
+    let h = super::header::read_hdr(r, key.clone());
+    let [index, slot_id, nidx, tgt, nrules, ty, cls, gty] =
+        ["r", "slot", "nidx", "tgt", "nrules", "type", "cls", "gty"].map(|name| r.n(name));
+    r.need_fact(np_rec_e(
+        &key,
+        index,
+        slot_id.clone(),
+        nidx,
+        tgt,
+        nrules,
+        ty,
+        cls,
+        gty.clone(),
+    ));
+    r.give_fact(np_view_any(
+        &key,
+        c(3),
+        slot_id,
+        h.get("nu") + h.get("large"),
+        gty,
+    ));
+}
+
+/// A slot of the context before the block at any stage `s ≤ 3` (`withTypes` and `auxTypes`
+/// change only block entries, `Block.lean:83–106`, `NestedPublicData.lean:52–76`):
+/// `Inert.family` (`stage.1.constType i arity template provider`, `stage.2.isInd i = true`,
+/// `isInd` being slot kind `IND`, `RecursorRows.lean:8`) or `Inert.constant` (`constType`,
+/// `kind i = .axiomSlot ∨ kind i = .opaqueSlot`, `eliminator i = false`, `natOpClass i = 0`)
+/// (`NestedLiteral.lean:31–48`).
+fn stage_src(r: &mut Rule<'_>, family: bool) {
+    let key = at_first(r);
+    let [s, ind, u, t] = ["s", "c", "u", "t"].map(|name| r.n(name));
+    r.lt(s.clone(), c(4));
+    r.premise(0, Bus::ConstType, [ind.clone(), u, t]);
+    let record = slot(&mut r.s, &r.g, ind.clone());
+    if family {
+        r.eq(record.kind, c(IND));
+    } else {
+        let axiom = r.s.is_zero(&r.g, record.kind.clone() - c(AXIOM));
+        let opaque = r.s.is_zero(&r.g, record.kind - c(OPAQUE));
+        r.eq(axiom + opaque, c(1));
+        r.need(Bus::NatOp, [ind.clone(), c(0), c(0)]);
+    }
+    r.give_fact(np_stage(&key, s, ind, c(u32::from(family))));
+}
+
+/// `Inert.family` for block former `t` at the stages that type it: `formerStage`, `ctorStage`
+/// and `ruleStage` (`s = 1, 2, 3`) list the formers with `constType` and set `isInd = true`
+/// (`NestedLiteral.lean:19–26`, `Block.lean:92–93, 106`).
+fn stage_blk(r: &mut Rule<'_>) {
+    let key = ["block", "first"].map(|name| r.n(name));
+    let s = r.n("s");
+    r.lt(c(0), s.clone());
+    r.lt(s.clone(), c(4));
+    let [_, slot_id, ..] = read_mem(r, &key);
+    r.give_fact(np_stage(&key, s, slot_id, c(1)));
 }

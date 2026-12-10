@@ -26,8 +26,10 @@ const CLS: u32 = 6;
 const CLS_CTOR: u32 = 7;
 const GEN_CTOR: u32 = 8;
 const KIND: u32 = 9;
+const AUX: u32 = 10;
 const TBL: u32 = 11;
 const TBL_BODY: u32 = 12;
+const AUX_RULE: u32 = 13;
 
 pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
     match rule {
@@ -96,7 +98,7 @@ pub(super) struct Hdr {
 }
 
 impl Hdr {
-    fn get(&self, name: &str) -> E {
+    pub(super) fn get(&self, name: &str) -> E {
         self.f[HDR.iter().position(|n| *n == name).unwrap()].clone()
     }
 }
@@ -240,7 +242,7 @@ fn hdr(r: &mut Rule<'_>) {
     length(r, pre.clone(), np.clone() + g("nslots"), false);
     length(r, pvars.clone(), np.clone() + g("nslots"), false);
     r.need_fact(np_take(pvars.clone(), np, params));
-    for tab in [MEM, REC, SLOT, CLS, TBL] {
+    for tab in [MEM, REC, SLOT, CLS, TBL, AUX] {
         r.give_fact_once(token(&key, tab, c(0), c(0), c(0), c(0), c(0)));
     }
     r.give_fact(hdr_fact(&key, &f));
@@ -251,7 +253,7 @@ fn hdr(r: &mut Rule<'_>) {
 
 /// Close the top-level tables at the header's counts and sums: `k` members, `nRecs` recursors
 /// with `Σ nRules = nRulesTot`, `nSlots` slots with `nCls` motives and `nMinors` minors, `nCls`
-/// classes with `Σ nCtors = nMinors` (C34), `nTbls` tables.
+/// classes with `Σ nCtors = nMinors` (C34), `nTbls` tables, `nAux` auxiliaries.
 fn close(r: &mut Rule<'_>) {
     let k = key(r);
     let h = read_hdr(r, k);
@@ -287,6 +289,7 @@ fn close(r: &mut Rule<'_>) {
         zero(),
     ));
     r.need_fact(token(&key, TBL, zero(), zero(), g("ntbls"), zero(), zero()));
+    r.need_fact(token(&key, AUX, zero(), zero(), g("naux"), zero(), zero()));
 }
 
 /// Member `t` of `shape.members` (`NestedPublicLayout.lean:80–84`): `cvT = ⟨num former.index,
@@ -636,10 +639,13 @@ fn tbl_body(r: &mut Rule<'_>) {
 /// PiTail a.constant.type (p.recPrefix + a.numIndices) (.pi dom body) ∧
 /// Spine dom (.const m.former.index us) args ∧ m.former.index ∉ originals`, and the rule count
 /// `|a.rules| = |m.ctors|`. `m` is an inductive before the block (`rank(m) < first`, ranked
-/// `IndData(m)` giving `g.numParams` and `|m.ctors|`). The rules follow in `np-header-auxrule`.
+/// `IndData(m)` giving `g.numParams` and `|m.ctors|`). It is entry `a` of the auxiliary table;
+/// its rules (child table `AUX_RULE`, `nRules` entries) follow in `np-header-auxrule`.
 fn aux(r: &mut Rule<'_>) {
     let key = at_first(r);
     let h = read_hdr(r, key.clone());
+    let a = r.n("a");
+    step(r, &key, AUX, [c(0), c(0)], a, [c(0), c(0)], [c(0), c(0)]);
     let [a, slot_id, nidx, tgt, nrules, ty, cls, gty] =
         ["a", "slot", "nidx", "tgt", "nrules", "type", "cls", "gty"].map(|name| r.n(name));
     let [tail, dom, body, head, us, args, m, gnp, gnidx, gnctors, grec] = [
@@ -669,7 +675,8 @@ fn aux(r: &mut Rule<'_>) {
         [m.clone(), gnp.clone(), gnidx, gnctors.clone(), grec],
     );
     r.need(Bus::IndMember, [m.clone(), key[0].clone(), c(0)]);
-    r.eq(nrules, gnctors.clone());
+    r.eq(nrules.clone(), gnctors.clone());
+    child(r, &key, AUX_RULE, a.clone(), c(0), nrules);
     r.give_fact(np_aux(&key, a.clone(), m, gnp, gnctors));
     r.give_fact(np_aux_rule(&key, a, c(0)));
 }
@@ -677,12 +684,22 @@ fn aux(r: &mut Rule<'_>) {
 /// C12 for rule `j` of auxiliary `a` (`NestedPublicRelaxedCertificate.lean:203–205`):
 /// `a.rules.map (·.ctor) = m.ctors.map (·.index)` entry `j` (`CtorOf(ctor, m, j)`) and
 /// `∃ q, before.2.ctorData k.index g.numParams row.numFields q` (ranked `CtorData` before the
-/// block). `NpAuxRule(K, a, j)` says the rules below `j` are checked.
+/// block). It is entry `j` of auxiliary `a`'s rule table; `NpAuxRule(K, a, j)` says the rules
+/// below `j` are checked.
 fn aux_rule(r: &mut Rule<'_>) {
     let key = at_first(r);
     let h = read_hdr(r, key.clone());
     let [a, j, m, gnp, gnctors, ctor, nf, rhs, gen] =
         ["a", "j", "m", "gnp", "gnctors", "ctor", "nf", "rhs", "gen"].map(|name| r.n(name));
+    step(
+        r,
+        &key,
+        AUX_RULE,
+        [a.clone(), c(0)],
+        j.clone(),
+        [c(0), c(0)],
+        [c(0), c(0)],
+    );
     r.need_fact(np_aux(&key, a.clone(), m.clone(), gnp.clone(), gnctors));
     r.need_fact(np_aux_rule(&key, a.clone(), j.clone()));
     r.need_fact(np_rule_e(

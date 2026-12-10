@@ -366,6 +366,159 @@
           "optional_equal": null
         }
       ]
+    },
+    {
+      "rule": "np-view-blk-former",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "q": "natural",
+        "nu": "natural",
+        "np": "natural",
+        "large": "natural",
+        "k": "natural",
+        "nrecs": "natural",
+        "naux": "natural",
+        "nslots": "natural",
+        "ncls": "natural",
+        "nminors": "natural",
+        "nrulestot": "natural",
+        "ntbls": "natural",
+        "recprefix": "natural",
+        "sort": "level",
+        "isprop": "natural",
+        "recursive": "natural",
+        "t": "natural",
+        "slot": "slot",
+        "nidx": "natural",
+        "nctors": "natural",
+        "type": "expression",
+        "typer": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpViewAny(block,first,1,slot,nu,type)",
+      "premises": []
+    },
+    {
+      "rule": "np-view-blk-ctor",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "q": "natural",
+        "nu": "natural",
+        "np": "natural",
+        "large": "natural",
+        "k": "natural",
+        "nrecs": "natural",
+        "naux": "natural",
+        "nslots": "natural",
+        "ncls": "natural",
+        "nminors": "natural",
+        "nrulestot": "natural",
+        "ntbls": "natural",
+        "recprefix": "natural",
+        "sort": "level",
+        "isprop": "natural",
+        "recursive": "natural",
+        "t": "natural",
+        "j": "natural",
+        "slot": "slot",
+        "nf": "natural",
+        "type": "expression",
+        "typer": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpViewAny(block,first,2,slot,nu,type)",
+      "premises": []
+    },
+    {
+      "rule": "np-view-gen-rec",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "q": "natural",
+        "nu": "natural",
+        "np": "natural",
+        "large": "natural",
+        "k": "natural",
+        "nrecs": "natural",
+        "naux": "natural",
+        "nslots": "natural",
+        "ncls": "natural",
+        "nminors": "natural",
+        "nrulestot": "natural",
+        "ntbls": "natural",
+        "recprefix": "natural",
+        "sort": "level",
+        "isprop": "natural",
+        "recursive": "natural",
+        "r": "natural",
+        "slot": "slot",
+        "nidx": "natural",
+        "tgt": "natural",
+        "nrules": "natural",
+        "type": "expression",
+        "cls": "natural",
+        "gty": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpViewAny(block,first,3,slot,nu+large,gty)",
+      "premises": []
+    },
+    {
+      "rule": "np-view-stage-src-family",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "s": "natural",
+        "c": "slot",
+        "u": "natural",
+        "t": "expression"
+      },
+      "ranked": true,
+      "conclusion": "NpStage(block,first,s,c,1)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(u,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "np-view-stage-src-stuck",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "s": "natural",
+        "c": "slot",
+        "u": "natural",
+        "t": "expression"
+      },
+      "ranked": true,
+      "conclusion": "NpStage(block,first,s,c,0)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(u,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "np-view-stage-blk",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "s": "natural",
+        "t": "natural",
+        "slot": "slot",
+        "nidx": "natural",
+        "nctors": "natural",
+        "type": "expression",
+        "typer": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpStage(block,first,s,slot,1)",
+      "premises": []
     }
   ]
 }

@@ -1,10 +1,6 @@
 //! Replay of the `header` rules of the nested public certificate (`docs/nested-public/header.md`).
-//!
-//! The replay checks each row's own constraints and the facts it reads that some row concludes
-//! here. A row gives several facts (the entry, chain tokens, `np-header-hdr`'s `NpHdrA` and
-//! `NpGenHdr`, `np-header-aux`'s `NpAuxRule(K, a, 0)`), but a family concludes one fact per row,
-//! so reads of the others are the circuit's only, as is the provide-once count of the tokens
-//! (contract issue, header-view).
+//! A row concludes every fact it gives, chain tokens included; the tokens and the anchor are
+//! provided once, so each read below counts (`provided_once`).
 
 use vlean_cert::{ArrayNode, ExprNode, LevelNode, RuleInstance, SlotKind};
 
@@ -37,8 +33,114 @@ pub(crate) fn hdr_fact(row: &RuleInstance) -> NpFact {
     )
 }
 
-/// The fact a `header` row concludes.
-pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
+/// Table codes (N2 §1.6).
+const MEM: u64 = 0;
+const CTOR: u64 = 1;
+const REC: u64 = 2;
+const RULE: u64 = 3;
+const SLOT: u64 = 4;
+const IH: u64 = 5;
+const CLS: u64 = 6;
+const CLS_CTOR: u64 = 7;
+const GEN_CTOR: u64 = 8;
+const KIND: u64 = 9;
+const AUX: u64 = 10;
+const TBL: u64 = 11;
+const TBL_BODY: u64 = 12;
+const AUX_RULE: u64 = 13;
+
+/// The chain token `NpChain(K, tab, p1, p2, i, a1, a2)` of `row`'s key.
+fn token(row: &RuleInstance, tab: u64, [p1, p2, i, a1, a2]: [u64; 5]) -> NpFact {
+    let n = |name| number(&row.fields, name);
+    NpFact::NpChain(n("block"), n("first"), tab, p1, p2, i, a1, a2)
+}
+
+/// The `NpHdrA` fact of a row's key and array fields (`names` is `block`).
+fn hdra_fact(row: &RuleInstance) -> NpFact {
+    let n = |name| number(&row.fields, name);
+    NpFact::NpHdrA(
+        n("block"),
+        n("first"),
+        n("params"),
+        n("holes"),
+        n("tholes"),
+        n("phs"),
+        n("chs"),
+        n("idlv"),
+        n("shlv"),
+        n("reclv"),
+        n("elim"),
+        n("block"),
+        n("recs"),
+        n("memberapps"),
+    )
+}
+
+/// The tokens a row provides: the next token of its table and the first token of each child
+/// table, as the circuit's `step` and `child`.
+fn tokens(row: &RuleInstance) -> Vec<NpFact> {
+    let n = |name| number(&row.fields, name);
+    let next = |tab, p1, p2, i: u64, a1, a2| token(row, tab, [p1, p2, i + 1, a1, a2]);
+    let start = |tab, p1, p2| token(row, tab, [p1, p2, 0, 0, 0]);
+    match row.rule.as_str() {
+        "np-header-hdr" => [MEM, REC, SLOT, CLS, TBL, AUX]
+            .map(|tab| start(tab, 0, 0))
+            .to_vec(),
+        "np-header-mem" => vec![next(MEM, 0, 0, n("t"), 0, 0), start(CTOR, n("t"), 0)],
+        "np-header-ctor" => vec![next(CTOR, n("t"), 0, n("j"), 0, 0)],
+        "np-header-rec-orig" | "np-header-rec-aux" => vec![
+            next(REC, 0, 0, n("r"), n("a1") + n("nrules"), 0),
+            start(RULE, n("r"), 0),
+        ],
+        "np-header-rule-orig" | "np-header-rule-aux" => {
+            vec![next(RULE, n("r"), 0, n("j"), 0, 0)]
+        }
+        "np-header-slot-motive" => vec![
+            next(SLOT, 0, 0, n("s"), n("a1") + 1, n("a2")),
+            start(IH, n("s"), 0),
+        ],
+        "np-header-slot-minor" => vec![
+            next(SLOT, 0, 0, n("s"), n("a1"), n("a2") + 1),
+            start(IH, n("s"), 0),
+        ],
+        "np-header-ih" => vec![next(IH, n("s"), 0, n("l"), 0, 0)],
+        "np-header-cls" => vec![
+            next(CLS, 0, 0, n("c"), n("a1") + n("nctors"), 0),
+            start(CLS_CTOR, n("c"), 0),
+            start(GEN_CTOR, n("c"), 0),
+        ],
+        "np-header-clsctor" => vec![next(CLS_CTOR, n("c"), 0, n("j"), 0, 0)],
+        "np-header-genctor" => vec![
+            next(GEN_CTOR, n("c"), 0, n("j"), 0, 0),
+            start(KIND, n("c"), n("j")),
+        ],
+        "np-header-kind" => vec![next(KIND, n("c"), n("j"), n("i"), 0, 0)],
+        "np-header-tbl" => vec![next(TBL, 0, 0, n("t"), 0, 0), start(TBL_BODY, n("t"), 0)],
+        "np-header-tblbody" => vec![next(TBL_BODY, n("t"), 0, n("i"), 0, 0)],
+        "np-header-aux" => vec![next(AUX, 0, 0, n("a"), 0, 0), start(AUX_RULE, n("a"), 0)],
+        "np-header-auxrule" => vec![next(AUX_RULE, n("a"), 0, n("j"), 0, 0)],
+        _ => Vec::new(),
+    }
+}
+
+/// The facts a `header` row concludes.
+pub(super) fn conclusion(row: &RuleInstance) -> Vec<NpFact> {
+    let n = |name| number(&row.fields, name);
+    let mut facts: Vec<NpFact> = entry(row).into_iter().collect();
+    match row.rule.as_str() {
+        "np-header-hdr" => facts.extend([
+            hdra_fact(row),
+            NpFact::NpGenHdr(n("block"), n("first"), n("pre"), n("pvars")),
+        ]),
+        "np-header-aux" => facts.push(NpFact::NpAuxRule(n("block"), n("first"), n("a"), 0)),
+        _ => (),
+    }
+    facts.extend(tokens(row));
+    facts
+}
+
+/// The entry fact of a `header` row.
+fn entry(row: &RuleInstance) -> Option<NpFact> {
     let n = |name| number(&row.fields, name);
     let (b, f) = (n("block"), n("first"));
     Some(match row.rule.as_str() {
@@ -164,6 +266,59 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     let (b, f) = (n("block"), n("first"));
     if rule != "np-header-hdr" && row.fields.contains_key("recprefix") {
         s.np(hdr_fact(row))?;
+    }
+    if row.fields.contains_key("memberapps") && rule != "np-header-hdr" {
+        s.np(hdra_fact(row))?;
+    }
+    // The token this entry consumes and the last tokens of the tables it closes.
+    let read = |tab, ids: [u64; 5]| s.np(token(row, tab, ids));
+    match rule {
+        "np-header-close" => {
+            read(MEM, [0, 0, n("k"), 0, 0])?;
+            read(REC, [0, 0, n("nrecs"), n("nrulestot"), 0])?;
+            read(SLOT, [0, 0, n("nslots"), n("ncls"), n("nminors")])?;
+            read(CLS, [0, 0, n("ncls"), n("nminors"), 0])?;
+            read(TBL, [0, 0, n("ntbls"), 0, 0])?;
+            read(AUX, [0, 0, n("naux"), 0, 0])?;
+        }
+        "np-header-mem" => {
+            read(MEM, [0, 0, n("t"), 0, 0])?;
+            read(CTOR, [n("t"), 0, n("nctors"), 0, 0])?;
+        }
+        "np-header-ctor" => read(CTOR, [n("t"), 0, n("j"), 0, 0])?,
+        "np-header-rec-orig" | "np-header-rec-aux" => {
+            read(REC, [0, 0, n("r"), n("a1"), 0])?;
+            read(RULE, [n("r"), 0, n("nrules"), 0, 0])?;
+        }
+        "np-header-rule-orig" | "np-header-rule-aux" => read(RULE, [n("r"), 0, n("j"), 0, 0])?,
+        "np-header-slot-motive" | "np-header-slot-minor" => {
+            read(SLOT, [0, 0, n("s"), n("a1"), n("a2")])?;
+            let nihs = if rule == "np-header-slot-motive" {
+                0
+            } else {
+                n("nihs")
+            };
+            read(IH, [n("s"), 0, nihs, 0, 0])?;
+            s.np(NpFact::NpGenHdr(b, f, n("pre"), n("pvars")))?;
+        }
+        "np-header-ih" => read(IH, [n("s"), 0, n("l"), 0, 0])?,
+        "np-header-cls" => {
+            read(CLS, [0, 0, n("c"), n("a1"), 0])?;
+            read(CLS_CTOR, [n("c"), 0, n("nctors"), 0, 0])?;
+            read(GEN_CTOR, [n("c"), 0, n("nctors"), 0, 0])?;
+        }
+        "np-header-clsctor" => read(CLS_CTOR, [n("c"), 0, n("j"), 0, 0])?,
+        "np-header-genctor" => {
+            read(GEN_CTOR, [n("c"), 0, n("j"), 0, 0])?;
+            read(KIND, [n("c"), n("j"), n("nf"), 0, 0])?;
+        }
+        "np-header-kind" => read(KIND, [n("c"), n("j"), n("i"), 0, 0])?,
+        "np-header-tbl" => {
+            read(TBL, [0, 0, n("t"), 0, 0])?;
+            read(TBL_BODY, [n("t"), 0, n("nfields"), 0, 0])?;
+        }
+        "np-header-tblbody" => read(TBL_BODY, [n("t"), 0, n("i"), 0, 0])?,
+        _ => (),
     }
     match rule {
         "np-header-hdr" => {

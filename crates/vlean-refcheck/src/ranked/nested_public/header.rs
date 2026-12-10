@@ -37,9 +37,13 @@ pub(super) fn replay(r: &Replay<'_, '_>) -> Result<Option<Fact>> {
         n("recursive"),
     ))?;
     let expr = |name| r.stores.expressions.get(n(name)).map(|e| &e.node);
+    // The provide-once tokens of the auxiliary table (tab 10) and of its rules (tab 13).
+    let token = |tab, p1, i| NpFact::NpChain(b, f, tab, p1, 0, i, 0, 0);
     match rule {
         "np-header-aux" => {
             let [a, ty, nidx, m] = ["a", "type", "nidx", "m"].map(n);
+            s.np(token(10, 0, a))?;
+            s.np(token(13, a, n("nrules")))?;
             s.np(NpFact::NpRecE(
                 b,
                 f,
@@ -83,11 +87,9 @@ pub(super) fn replay(r: &Replay<'_, '_>) -> Result<Option<Fact>> {
         }
         "np-header-auxrule" => {
             let [a, j, m, ctor, nf] = ["a", "j", "m", "ctor", "nf"].map(n);
+            s.np(token(13, a, j))?;
             s.np(NpFact::NpAux(b, f, a, m, n("gnp"), n("gnctors")))?;
-            // `NpAuxRule(K, a, 0)` is `np-header-aux`'s second fact (see the structural replay).
-            if j > 0 {
-                s.np(NpFact::NpAuxRule(b, f, a, j))?;
-            }
+            s.np(NpFact::NpAuxRule(b, f, a, j))?;
             s.np(NpFact::NpRuleE(
                 b,
                 f,

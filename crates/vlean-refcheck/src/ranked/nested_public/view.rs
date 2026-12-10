@@ -2,14 +2,18 @@
 //! `fv/Spec/Rules/Families/NestedSources.lean`, ranked at `first` (R@first).
 
 use vlean_cert::{ArrayNode, ExprNode, Field, SlotKind};
+use vlean_hash as hash;
 
+use super::Context;
 use crate::ranked::{Fact, Replay};
 use crate::structural::Fact as SFact;
 use crate::structural::NpFact;
 use crate::{require, Error, Result};
 
 /// Check a ranked `view` row; return the ranked fact it concludes, if any.
-pub(super) fn replay(r: &Replay<'_, '_>) -> Result<Option<Fact>> {
+pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Option<Fact>> {
+    let r = cx.replay;
+    let mut address = |c: u64| cx.hashes.address(r.stores, c);
     let n = |name| r.n(name);
     let rule = r.row.rule.as_str();
     require(r.rank == n("first"), "R@first row is not ranked at first")?;
@@ -47,6 +51,7 @@ pub(super) fn replay(r: &Replay<'_, '_>) -> Result<Option<Fact>> {
             )?;
             source_type(r, c, 0, t)?;
             plain_definition(r, c)?;
+            nat_op_class(r, address(c)?, 0)?;
             require(
                 r.stores.level_arrays.get(lnil)?.node == ArrayNode::Nil
                     && r.stores.expressions.get(v)?.node
@@ -64,6 +69,7 @@ pub(super) fn replay(r: &Replay<'_, '_>) -> Result<Option<Fact>> {
             source_type(r, c, u, t)?;
             syntax(r, v, u)?;
             plain_definition(r, c)?;
+            nat_op_class(r, address(c)?, 0)?;
             r.premise(1, Fact::ConstValue(c, v))?;
             same_provider(r)?;
         }
@@ -78,15 +84,21 @@ pub(super) fn replay(r: &Replay<'_, '_>) -> Result<Option<Fact>> {
                 &format!("{rule} slot has the excluded kind"),
             )?;
         }
-        // The class is an address property, checked by the circuit only (contract issue).
-        "np-view-not-defn-natop" => require(n("class") != 0, "np-view-not-defn-natop class is 0")?,
-        "np-view-not-defn-elim" => require(
-            matches!(
-                r.stores.slots.get(n("c"))?.kind,
-                SlotKind::Recursor | SlotKind::QuotLift | SlotKind::QuotInd
-            ),
-            "np-view-not-defn-elim slot is not an eliminator",
-        )?,
+        "np-view-not-defn-natop" => {
+            require(n("class") != 0, "np-view-not-defn-natop class is 0")?;
+            nat_op_class(r, address(n("c"))?, n("class"))?;
+            require(
+                n("elim") == u64::from(eliminator(&r.stores.slots.get(n("c"))?.kind)),
+                "np-view-not-defn-natop eliminator column",
+            )?;
+        }
+        "np-view-not-defn-elim" => {
+            require(
+                eliminator(&r.stores.slots.get(n("c"))?.kind),
+                "np-view-not-defn-elim slot is not an eliminator",
+            )?;
+            nat_op_class(r, address(n("c"))?, n("class"))?;
+        }
         "np-view-not-late" => require(
             r.stores
                 .slots
@@ -97,19 +109,49 @@ pub(super) fn replay(r: &Replay<'_, '_>) -> Result<Option<Fact>> {
                 >= n("first"),
             "np-view-not-late slot is before first",
         )?,
-        // The pinned address is checked by the circuit only (contract issue).
-        "np-view-annrole-two" | "np-view-annrole-one" => require(
-            r.stores
-                .slots
-                .get(n("c"))?
-                .role
-                .admission_rank()
-                .unwrap_or(0)
-                < n("first"),
-            &format!("{rule} slot is not before first"),
-        )?,
-        // The pinned addresses are checked by the circuit only (contract issue).
+        "np-view-annrole-two" | "np-view-annrole-one" => {
+            let rank = r.stores.slots.get(n("c"))?.role.admission_rank();
+            require(
+                rank.unwrap_or(0) < n("first"),
+                &format!("{rule} slot is not before first"),
+            )?;
+            let arity = if rule == "np-view-annrole-two" { 2 } else { 1 };
+            let own = address(n("c"))?;
+            require(
+                hash::reserved::binder_annotations()
+                    .iter()
+                    .any(|&(pin, count)| count == arity && pin == own),
+                &format!("{rule} slot is not a pinned wrapper of that arity"),
+            )?;
+        }
         "np-view-lit-nat" | "np-view-lit-str" => {
+            let string = rule == "np-view-lit-str";
+            let mut pins = vec![
+                (
+                    "c",
+                    if string {
+                        hash::string_address()
+                    } else {
+                        hash::nat_address()
+                    },
+                ),
+                ("nat_zero", hash::nat_constructor_address(false)),
+                ("nat_succ", hash::nat_constructor_address(true)),
+            ];
+            if string {
+                pins.extend([
+                    ("string_of_list", hash::string_of_list_address()),
+                    ("list_nil", hash::list_nil_address()),
+                    ("list_cons", hash::list_cons_address()),
+                    ("char_of_nat", hash::char_of_nat_address()),
+                ]);
+            }
+            for (name, pin) in pins {
+                require(
+                    address(n(name))? == pin,
+                    &format!("{rule} {name} is not the pinned literal package member"),
+                )?;
+            }
             r.premise(0, Fact::ConstType(n("c"), 0, n("t")))?;
             r.premise(1, Fact::ConstType(n("nat_zero"), 0, n("t_zero")))?;
             r.premise(2, Fact::ConstType(n("nat_succ"), 0, n("t_succ")))?;
@@ -127,6 +169,24 @@ pub(super) fn replay(r: &Replay<'_, '_>) -> Result<Option<Fact>> {
                     let ty = r.stores.slots.get(member)?.ty;
                     r.premise(3 + index, Fact::ConstType(member, arity, ty))?;
                 }
+            }
+        }
+        "np-view-stage-src-family" | "np-view-stage-src-stuck" => {
+            let c = n("c");
+            require(n("s") < 4, &format!("{rule} stage is not below 4"))?;
+            r.premise(0, Fact::ConstType(c, n("u"), n("t")))?;
+            let kind = &r.stores.slots.get(c)?.kind;
+            if rule == "np-view-stage-src-family" {
+                require(
+                    *kind == SlotKind::Inductive,
+                    "np-view-stage-src-family slot is not an inductive",
+                )?;
+            } else {
+                require(
+                    matches!(kind, SlotKind::Axiom | SlotKind::Opaque) && !eliminator(kind),
+                    "np-view-stage-src-stuck slot is not an axiom or opaque",
+                )?;
+                nat_op_class(r, address(c)?, 0)?;
             }
         }
         _ => return Err(Error(format!("unsupported ranked view rule {rule}"))),
@@ -157,9 +217,24 @@ fn source_type(r: &Replay<'_, '_>, c: u64, u: u64, t: u64) -> Result<()> {
     syntax(r, t, u)
 }
 
-/// `kind = definition`, `natOpClass = 0`, `eliminator = false`. The class is an address
-/// property, which only the circuit's `NatOp` lookup checks: this replay has no address digests
-/// (contract issue, header-view).
+/// The `NatOp` class of a slot with address `address` is `class`.
+fn nat_op_class(r: &Replay<'_, '_>, address: hash::Digest, class: u64) -> Result<()> {
+    require(
+        u64::from(hash::reserved::nat_primitive_class(&address)) == class,
+        &format!("{} natOpClass mismatch", r.row.rule),
+    )
+}
+
+/// The `eliminator` column: recursors and the quotient eliminators.
+fn eliminator(kind: &SlotKind) -> bool {
+    matches!(
+        kind,
+        SlotKind::Recursor | SlotKind::QuotLift | SlotKind::QuotInd
+    )
+}
+
+/// `kind = definition` (with `natOpClass = 0` and `eliminator = false` from the class check and
+/// the kind).
 fn plain_definition(r: &Replay<'_, '_>, c: u64) -> Result<()> {
     require(
         r.stores.slots.get(c)?.kind == SlotKind::Definition,

@@ -30,6 +30,12 @@ pub(super) const COVERED: &[&str] = &[
     "np-view-annrole-one",
     "np-view-lit-nat",
     "np-view-lit-str",
+    "np-view-blk-former",
+    "np-view-blk-ctor",
+    "np-view-gen-rec",
+    "np-view-stage-src-family",
+    "np-view-stage-src-stuck",
+    "np-view-stage-blk",
 ];
 
 /// An emitted certificate with an admitted two-member block, as hand-row material.
@@ -44,6 +50,8 @@ pub(super) struct Tree {
     pub interfaces: [u32; 8],
     pub u: u64,
     pub np: u64,
+    /// The member specifications, in order (the `block-spec-prefix` row's `specs`).
+    pub specs: Vec<[u32; 8]>,
     /// One more than every admission rank of the certificate: a `first` after the block.
     pub first: u64,
 }
@@ -67,6 +75,7 @@ pub(super) fn tree() -> Tree {
         .unwrap();
     let block = &importer.blocks[decl.block.unwrap() as usize];
     let (u, np) = (block.universes, block.params);
+    let specs: Vec<[u32; 8]> = block.member_specs.iter().map(hash::to_u32s).collect();
     let (root, interfaces) = (block.address, block.interfaces);
     let first = after(&cert);
     let mut tree = Tree {
@@ -77,6 +86,7 @@ pub(super) fn tree() -> Tree {
         interfaces: hash::to_u32s(&interfaces),
         u,
         np,
+        specs,
         first,
     };
     // `CtorOf(k, c, j)` for every constructor, from the certificate or added here.
@@ -106,11 +116,22 @@ pub(super) fn tree() -> Tree {
 }
 
 impl Tree {
-    /// State `BlockSpecPrefix(u, np, 2, 2, root)`, which no rule provides yet (contract issue).
-    pub(super) fn assume_prefix(&mut self) {
-        let mut values = vec![self.u, self.np, 2, 2];
-        values.extend(self.root.map(u64::from));
-        self.rows.assume(Bus::BlockSpecPrefix, &values);
+    /// The `block-spec-prefix` row of the block: `BlockSpecPrefix(u, np, 2, i, ·)` for `i ≤ 2`,
+    /// ending at `root`.
+    pub(super) fn spec_prefix(&mut self) {
+        let fields = [("u", self.u), ("params", self.np), ("count", 2)]
+            .into_iter()
+            .map(|(key, value)| (key.to_string(), Field::Integer(value)))
+            .chain([("specs".to_string(), Field::Digests(self.specs.clone()))])
+            .collect();
+        self.rows
+            .certificate_mut()
+            .rules
+            .push(vlean_cert::RuleInstance {
+                rule: "block-spec-prefix".into(),
+                fields,
+                rank: None,
+            });
     }
 
     /// Add the `np-view-blocktype` row of member `i` with `count` and the block's digests.
@@ -165,7 +186,7 @@ impl Tree {
 
     /// The prefix assumption, both `np-view-blocktype` rows and `NpAll(root, 2, first, 2, all)`.
     pub(super) fn block(&mut self) -> u64 {
-        self.assume_prefix();
+        self.spec_prefix();
         let members = self.members;
         for (i, c) in members.into_iter().enumerate() {
             self.block_type(c, i as u64, 2);
@@ -407,14 +428,14 @@ fn ctorlist_step() {
 fn blocktype() {
     let m = Mutations::new();
     let mut t = tree();
-    t.assume_prefix();
+    t.spec_prefix();
     let members = t.members;
     t.block_type(members[0], 0, 2);
     t.block_type(members[1], 1, 2);
     t.rows.accept(&m);
     // Rejected: a count the block-spec-prefix chain does not close at.
     let mut t = tree();
-    t.assume_prefix();
+    t.spec_prefix();
     t.block_type(t.members[0], 0, 3);
     t.rows.reject(
         &m,
@@ -422,15 +443,13 @@ fn blocktype() {
         Expect::Bus(Bus::BlockSpecPrefix),
         "count beyond the block",
     );
-    // Rejected: the second member at index 0 has another address. Only the circuit checks it:
-    // the view replay has no address digests (contract issue).
+    // Rejected: the second member at index 0 has another address.
     let mut t = tree();
-    t.assume_prefix();
+    t.spec_prefix();
     t.block_type(t.members[1], 0, 2);
-    let traces = t.rows.traces(&m);
-    t.rows.reject_traces(
+    t.rows.reject(
         &m,
-        &traces,
+        "member address is not member i",
         Expect::Bus(Bus::Address),
         "member at another index",
     );
@@ -467,7 +486,7 @@ fn all_step() {
     t.rows.accept(&m);
     // Rejected: `first` at the block's own rank, so the members are not before it.
     let mut t = tree();
-    t.assume_prefix();
+    t.spec_prefix();
     let members = t.members;
     for (i, c) in members.into_iter().enumerate() {
         t.block_type(c, i as u64, 2);
@@ -482,7 +501,7 @@ fn all_step() {
     );
     // Rejected: the members out of order (no `BlockType(root, …, 0, RightTree)`).
     let mut t = tree();
-    t.assume_prefix();
+    t.spec_prefix();
     for (i, c) in members.into_iter().enumerate() {
         t.block_type(c, i as u64, 2);
     }
@@ -540,7 +559,7 @@ fn src_ind() {
 fn src_ctor() {
     let m = Mutations::new();
     let mut t = tree();
-    t.assume_prefix();
+    t.spec_prefix();
     let members = t.members;
     for (i, c) in members.into_iter().enumerate() {
         t.block_type(c, i as u64, 2);
@@ -551,7 +570,7 @@ fn src_ctor() {
     t.rows.accept(&m);
     // Rejected: `LeftTree.branch` claimed at position 0.
     let mut t = tree();
-    t.assume_prefix();
+    t.spec_prefix();
     for (i, c) in members.into_iter().enumerate() {
         t.block_type(c, i as u64, 2);
     }
@@ -750,7 +769,6 @@ fn reserved(source: &str, export: &str, name: &str) -> (Rows, u64, u64) {
 }
 
 /// `annotations c = some arity` for the wrapper `name` of `source`, and the other branch refused.
-/// The refusal is the circuit's only: the view replay has no address digests (contract issue).
 fn annrole(source: &str, export: &str, name: &str, rule: &str, other: &str) {
     let m = Mutations::new();
     let (mut rows, c, first) = reserved(source, export, name);
@@ -758,8 +776,12 @@ fn annrole(source: &str, export: &str, name: &str, rule: &str, other: &str) {
     rows.accept(&m);
     let (mut rows, c, first) = reserved(source, export, name);
     at_first(&mut rows, other, first, &[("c", c)]);
-    let traces = rows.traces(&m);
-    rows.reject_traces(&m, &traces, Expect::Air(air_of(&m, other)), other);
+    rows.reject(
+        &m,
+        "not a pinned wrapper",
+        Expect::Air(air_of(&m, other)),
+        other,
+    );
 }
 
 #[test]
@@ -882,8 +904,7 @@ fn lit_str() {
     let (mut rows, first, fields) = literals();
     at_first(&mut rows, "np-view-lit-str", first, &fields);
     rows.accept(&m);
-    // Rejected: `Nat` as the string type. Only the circuit checks the pinned address (contract
-    // issue).
+    // Rejected: `Nat` as the string type.
     let (mut rows, first, string) = literals();
     let nat = nat_fields(&rows, &string);
     let mut fields = string.clone();
@@ -899,5 +920,182 @@ fn lit_str() {
         &traces,
         Expect::Bus(Bus::Address),
         "Nat as the string type",
+    );
+}
+
+/// The honest header of `super::np_header` with one block view row of `rule` built by `fields`
+/// from the fixture.
+fn block_view(rule: &str, fields: impl Fn(&mut Tree) -> Vec<(&'static str, u64)>) -> Rows {
+    use super::np_header::{header, Spec};
+    let mut t = tree();
+    let (block, mut hdr) = header(&mut t, &Spec::default());
+    if rule == "np-view-stage-blk" {
+        hdr.clear();
+    }
+    let own = fields(&mut t);
+    let key = [("block", block), ("first", t.first)];
+    t.rows.row(rule, &[&key[..], &hdr, &own].concat());
+    t.rows
+}
+
+/// The `NpMem` fields of `LeftTree` in the header fixture (`typeR` stated as the stored type).
+fn tree_mem(t: &mut Tree) -> Vec<(&'static str, u64)> {
+    let ty = slot_of(&t.rows, t.members[0]).ty;
+    vec![
+        ("t", 0),
+        ("slot", t.members[0]),
+        ("nidx", 0),
+        ("nctors", 2),
+        ("type", ty),
+        ("typer", ty),
+    ]
+}
+
+#[test]
+fn blk_former() {
+    let m = Mutations::new();
+    block_view("np-view-blk-former", tree_mem).accept(&m);
+    // Rejected: a type the member entry does not have.
+    let rows = block_view("np-view-blk-former", |t| {
+        let mut fields = tree_mem(t);
+        fields[4].1 = t.rows.sort_zero();
+        fields
+    });
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpMem",
+        Expect::Bus(Bus::NpMem),
+        "former at another type",
+    );
+}
+
+fn tree_ctor(t: &mut Tree, nf: u64) -> Vec<(&'static str, u64)> {
+    let ty = slot_of(&t.rows, t.ctors[0][0]).ty;
+    vec![
+        ("t", 0),
+        ("j", 0),
+        ("slot", t.ctors[0][0]),
+        ("nf", nf),
+        ("type", ty),
+        ("typer", ty),
+    ]
+}
+
+#[test]
+fn blk_ctor() {
+    let m = Mutations::new();
+    block_view("np-view-blk-ctor", |t| tree_ctor(t, 0)).accept(&m);
+    // Rejected: `LeftTree.leaf` with one field.
+    block_view("np-view-blk-ctor", |t| tree_ctor(t, 1)).reject(
+        &m,
+        "missing structural premise NestedPublic(NpCtorE",
+        Expect::Bus(Bus::NpCtorE),
+        "constructor with another field count",
+    );
+}
+
+fn tree_rec(t: &mut Tree, gty: u64) -> Vec<(&'static str, u64)> {
+    let rec = nested::slot_named(t.rows.certificate(), "RightTree.rec") as u64;
+    let ty = slot_of(&t.rows, rec).ty;
+    vec![
+        ("r", 1),
+        ("slot", rec),
+        ("nidx", 0),
+        ("tgt", 1),
+        ("nrules", 1),
+        ("type", ty),
+        ("cls", 0),
+        ("gty", gty),
+    ]
+}
+
+#[test]
+fn gen_rec() {
+    let m = Mutations::new();
+    block_view("np-view-gen-rec", |t| {
+        let gty = t.rows.sort_zero();
+        tree_rec(t, gty)
+    })
+    .accept(&m);
+    // Rejected: a generated type the recursor entry does not have.
+    block_view("np-view-gen-rec", |t| {
+        let zero = t.rows.zero();
+        let one = t.rows.succ(zero);
+        let gty = t.rows.sort(one);
+        tree_rec(t, gty)
+    })
+    .reject(
+        &m,
+        "missing structural premise NestedPublic(NpRecE",
+        Expect::Bus(Bus::NpRecE),
+        "recursor at another generated type",
+    );
+}
+
+#[test]
+fn stage_blk() {
+    let m = Mutations::new();
+    for s in 1..4 {
+        let rows = block_view("np-view-stage-blk", |t| {
+            [vec![("s", s)], tree_mem(t)].concat()
+        });
+        rows.accept(&m);
+    }
+    // Rejected: the former at the stage before the block.
+    let rows = block_view("np-view-stage-blk", |t| {
+        [vec![("s", 0)], tree_mem(t)].concat()
+    });
+    rows.reject(
+        &m,
+        "stage is not 1, 2 or 3",
+        Expect::Bus(Bus::Range12),
+        "former at stage 0",
+    );
+}
+
+#[test]
+fn stage_src_family() {
+    let m = Mutations::new();
+    let stage = |name: &str, s: u64| {
+        let mut t = tree();
+        let c = nested::slot_named(t.rows.certificate(), name) as u64;
+        let mut fields = thm_fields(&t.rows, c);
+        fields.push(("s", s));
+        at_first(&mut t.rows, "np-view-stage-src-family", t.first, &fields);
+        t.rows
+    };
+    stage("LeftTree", 0).accept(&m);
+    stage("RightTree", 3).accept(&m);
+    // Rejected: a constructor is not a family.
+    stage("LeftTree.leaf", 0).reject(
+        &m,
+        "not an inductive",
+        Expect::Air(air_of(&m, "np-view-stage-src-family")),
+        "constructor as a family",
+    );
+}
+
+#[test]
+fn stage_src_stuck() {
+    let m = Mutations::new();
+    let stage = |name: &str| {
+        let source = include_str!("../../../../../../tests/lean/NestedNames.ndjson");
+        let cert = emit(source, &["NestedNameField.mk"]);
+        let first = after(&cert);
+        let mut rows = Rows::from_certificate(cert);
+        let c = nested::slot_named(rows.certificate(), name) as u64;
+        let mut fields = thm_fields(&rows, c);
+        fields.push(("s", 2));
+        at_first(&mut rows, "np-view-stage-src-stuck", first, &fields);
+        rows
+    };
+    // `opaque NestedNameSource (α : Type) : Type := α`.
+    stage("NestedNameSource").accept(&m);
+    // Rejected: an inductive is not a stuck head.
+    stage("NestedNameField").reject(
+        &m,
+        "not an axiom or opaque",
+        Expect::Air(air_of(&m, "np-view-stage-src-stuck")),
+        "inductive as a stuck head",
     );
 }
