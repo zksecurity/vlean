@@ -2,7 +2,7 @@
 
 use crate::expr::Expr;
 use crate::level::Level;
-use crate::{Name, Nat};
+use crate::{Name, Nat, ANONYMOUS};
 
 /// `Kernel/Env.lean` `ConstantVal`.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
@@ -10,6 +10,17 @@ pub struct ConstantVal {
     pub name: Name,
     pub level_params: Vec<Name>,
     pub ty: Expr,
+}
+
+/// `Inhabited ConstantVal`: the anonymous name, no level parameter, `bvar 0`.
+impl Default for ConstantVal {
+    fn default() -> ConstantVal {
+        ConstantVal {
+            name: ANONYMOUS,
+            level_params: vec![],
+            ty: Expr::default(),
+        }
+    }
 }
 
 /// `Kernel/Env.lean` `RecRuleFire`.

@@ -51,6 +51,13 @@ pub enum Expr {
     Proj(Name, Nat, Rc<Expr>),
 }
 
+/// `Inhabited Expr`: the first constructor, `bvar 0`.
+impl Default for Expr {
+    fn default() -> Expr {
+        Expr::BVar(0)
+    }
+}
+
 pub fn bvar(i: Nat) -> Expr {
     Expr::BVar(i)
 }

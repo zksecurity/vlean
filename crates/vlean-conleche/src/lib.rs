@@ -8,10 +8,13 @@
 //!
 //! Representation, fixed by the nested design: a constant name is its slot, a level parameter
 //! name is its position, and con-leche's `Nat` is `u64` (values never come near `2^64`; an
-//! overflow panics under the test profile).
+//! overflow panics under the test profile). A `Default` impl gives the value of con-leche's
+//! `Inhabited` instance, which `getD … default` reads off the end of a list.
 
+pub mod classes;
 pub mod env;
 pub mod expr;
+pub mod generator;
 pub mod level;
 pub mod positivity;
 
@@ -20,3 +23,15 @@ pub type Name = u64;
 
 /// A con-leche `Nat`.
 pub type Nat = u64;
+
+/// con-leche's `Name.anonymous`, the default name. The encoding sends every constant and level
+/// parameter to a `num` name, so no slot or position is anonymous; this value is reserved for it.
+pub const ANONYMOUS: Name = u64::MAX;
+
+/// `Kernel/Error.lean` `CheckError`. A message that interpolates a name shows the slot.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum CheckError {
+    NotImplemented(String),
+    Invalid(String),
+    Internal(String),
+}
