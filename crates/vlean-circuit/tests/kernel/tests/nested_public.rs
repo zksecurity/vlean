@@ -222,8 +222,12 @@ fn the_bus_contract_is_declared_consistently() {
             .iter()
             .map(|(_, ty)| if *ty == Ty::D { 8 } else { 1 })
             .sum();
-        vlean_refcheck::check_assuming(rows.certificate(), &[(decl.name, vec![0; width])])
-            .unwrap_or_else(|e| panic!("{}: {e}", decl.name));
+        // An unread provide-once fact is refused for its count, after it was recognised.
+        if let Err(e) =
+            vlean_refcheck::check_assuming(rows.certificate(), &[(decl.name, vec![0; width])])
+        {
+            assert!(e.to_string().contains("provide-once"), "{}: {e}", decl.name);
+        }
         assert!(vlean_refcheck::check_assuming(
             rows.certificate(),
             &[(decl.name, vec![0; width + 1])]
@@ -278,4 +282,40 @@ fn hand_stated_facts_stand_in_for_other_families() {
         Expect::Bus(Bus::NpInst1),
         "an unstated premise",
     );
+}
+
+/// A `block-spec-prefix` row provides `BlockSpecPrefix` for every prefix of its member
+/// specifications (the facts `np-view-blocktype` reads): one AIR row per prefix, and the replay
+/// concludes the same chain.
+#[test]
+fn block_spec_prefix_rows_provide_every_prefix() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let specs = vec![[1; 8], [2; 8]];
+    let fields = [("u", 1), ("params", 0), ("count", 2)]
+        .into_iter()
+        .map(|(key, value)| (key.to_string(), Field::Integer(value)))
+        .chain([("specs".to_string(), Field::Digests(specs))])
+        .collect();
+    rows.certificate_mut().rules.push(RuleInstance {
+        rule: "block-spec-prefix".into(),
+        fields,
+        rank: None,
+    });
+    let traces = rows.accept(&m);
+    assert_eq!(
+        rule_rows(&m.circuit, &traces, "block-spec-prefix").1.len(),
+        3
+    );
+}
+
+/// A provide-once fact must be read as often as it is provided, in the replay as in the circuit.
+#[test]
+fn provide_once_facts_are_counted_in_the_replay() {
+    let rows = Rows::new();
+    let anchor = ("NpAnchor", vec![0, 1, 2]);
+    let error = vlean_refcheck::check_assuming(rows.certificate(), &[anchor])
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("provided 1 times, read 0 times"), "{error}");
 }
