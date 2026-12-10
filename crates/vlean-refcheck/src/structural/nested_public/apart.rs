@@ -63,24 +63,46 @@ pub(crate) fn hdr_a(s: &Structural, row: &RuleInstance) -> Result<(u64, u64, u64
     Ok((n("params"), n("t_holes"), n("sh_lv"), n("names")))
 }
 
-/// The class `NpCls(K, c, …)` named by a row's fields, read as a premise; returns
-/// `(M.lvls, M.ds)`.
-pub(crate) fn cls(s: &Structural, row: &RuleInstance) -> Result<(u64, u64)> {
-    let n = |name| number(&row.fields, name);
+/// A class row `NpCls(K, c, …)`.
+pub(crate) struct Cls {
+    pub ind: u64,
+    pub lvls: u64,
+    pub ds: u64,
+    pub n_pc: u64,
+    pub n_ctors: u64,
+}
+
+/// The class `NpCls(K, c, …)` of class `c`, from the row's fields `{prefix}ind`,
+/// `{prefix}m_lvls`, …, read as a premise.
+pub(crate) fn cls_of(s: &Structural, row: &RuleInstance, c: u64, prefix: &str) -> Result<Cls> {
+    let n = |name: &str| number(&row.fields, &format!("{prefix}{name}"));
+    let m = Cls {
+        ind: n("ind"),
+        lvls: n("m_lvls"),
+        ds: n("m_ds"),
+        n_pc: n("n_pc"),
+        n_ctors: n("n_ctors"),
+    };
     s.np(NpFact::NpCls(
-        n("block"),
-        n("first"),
-        n("c"),
-        n("ind"),
-        n("m_lvls"),
-        n("m_ds"),
-        n("n_pc"),
+        number(&row.fields, "block"),
+        number(&row.fields, "first"),
+        c,
+        m.ind,
+        m.lvls,
+        m.ds,
+        m.n_pc,
         n("n_idx"),
         n("member"),
-        n("n_ctors"),
+        m.n_ctors,
         n("former_ty"),
     ))?;
-    Ok((n("m_lvls"), n("m_ds")))
+    Ok(m)
+}
+
+/// The class `NpCls(K, c, …)` of the row's class `c`; returns `(M.lvls, M.ds)`.
+pub(crate) fn cls(s: &Structural, row: &RuleInstance) -> Result<(u64, u64)> {
+    let m = cls_of(s, row, number(&row.fields, "c"), "")?;
+    Ok((m.lvls, m.ds))
 }
 
 /// Check an unranked `apart` row.

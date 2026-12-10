@@ -42,9 +42,9 @@ pub(super) const COVERED: &[&str] = &[
 ];
 
 /// The ctorRow bundle code.
-const B: u64 = 2;
+pub(super) const B: u64 = 2;
 
-fn missing(bus: &str) -> String {
+pub(super) fn missing(bus: &str) -> String {
     format!("missing structural premise NestedPublic({bus}(")
 }
 
@@ -56,6 +56,7 @@ pub(super) struct Apart {
     pub first: u64,
     pub nat: u64,
     pub nat_zero: u64,
+    pub nat_succ: u64,
     seen: BTreeSet<String>,
     /// Stated facts left out, to reject at that premise.
     pub skip: Vec<Bus>,
@@ -66,6 +67,7 @@ impl Apart {
         let cert = emit(INDUCTIVES, &["Nat"]);
         let nat = nested::slot_named(&cert, "Nat") as u64;
         let nat_zero = nested::slot_named(&cert, "Nat.zero") as u64;
+        let nat_succ = nested::slot_named(&cert, "Nat.succ") as u64;
         let mut rows = Rows::from_certificate(cert);
         let block = rows.exprs(&[]);
         Self {
@@ -74,6 +76,7 @@ impl Apart {
             first: 1,
             nat,
             nat_zero,
+            nat_succ,
             seen: BTreeSet::new(),
             skip: Vec::new(),
         }

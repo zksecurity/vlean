@@ -98,10 +98,20 @@ pub(super) fn hdr_a(r: &mut Rule<'_>, k: &Key) -> HdrA {
     }
 }
 
-/// Read `NpCls(K, c, …)` (`M = Ms[c]`, `Ms = w.classes`) and return `(M.lvls, M.ds)`.
-pub(super) fn cls(r: &mut Rule<'_>, k: &Key) -> (E, E) {
-    let [c_, ind, lvls, ds, n_pc, n_idx, member, n_ctors, former_ty] = [
-        "c",
+/// A class row `NpCls(K, c, …)` (`M = Ms[c]`, `Ms = w.classes`).
+pub(super) struct Cls {
+    pub ind: E,
+    pub lvls: E,
+    pub ds: E,
+    pub n_pc: E,
+    pub n_ctors: E,
+}
+
+/// Read `NpCls(K, c, …)` for the class `c`, from the fields `{prefix}ind`, `{prefix}m_lvls`,
+/// `{prefix}m_ds`, `{prefix}n_pc`, `{prefix}n_idx`, `{prefix}member`, `{prefix}n_ctors`,
+/// `{prefix}former_ty`.
+pub(super) fn cls_of(r: &mut Rule<'_>, k: &Key, c_: E, prefix: &str) -> Cls {
+    let [ind, lvls, ds, n_pc, n_idx, member, n_ctors, former_ty] = [
         "ind",
         "m_lvls",
         "m_ds",
@@ -111,20 +121,33 @@ pub(super) fn cls(r: &mut Rule<'_>, k: &Key) -> (E, E) {
         "n_ctors",
         "former_ty",
     ]
-    .map(|key| r.n(key));
+    .map(|key| r.n(&format!("{prefix}{key}")));
     r.need_fact(np_cls(
         k,
         c_,
-        ind,
+        ind.clone(),
         lvls.clone(),
         ds.clone(),
-        n_pc,
+        n_pc.clone(),
         n_idx,
         member,
-        n_ctors,
+        n_ctors.clone(),
         former_ty,
     ));
-    (lvls, ds)
+    Cls {
+        ind,
+        lvls,
+        ds,
+        n_pc,
+        n_ctors,
+    }
+}
+
+/// Read `NpCls(K, c, …)` for the row's class `c`; returns `(M.lvls, M.ds)`.
+pub(super) fn cls(r: &mut Rule<'_>, k: &Key) -> (E, E) {
+    let c_ = r.n("c");
+    let m = cls_of(r, k, c_, "");
+    (m.lvls, m.ds)
 }
 
 /// The length of the expression array `a` (store record).
@@ -209,18 +232,12 @@ fn params_short(r: &mut Rule<'_>, left: bool) {
     r.give_fact(np_params_apart(&k, h, d, as_, bs, j));
 }
 
-/// `ParamApartAt.open_ (scope : (a.bvarB == 0 && b.bvarB == 0 && decide (a.fvarB ≤ pfvs.length)
-/// && decide (b.fvarB ≤ pfvs.length)) = false)`. The field `w` names the conjunct that fails:
-/// 0 `a.bvarB ≠ 0`, 1 `b.bvarB ≠ 0`, 2 `a.fvarB > |pfvs|`, 3 `b.fvarB > |pfvs|`.
-fn param_open(r: &mut Rule<'_>) {
-    let k = key(r);
-    let [h, d, a, b, w] = ["h", "d", "a", "b", "w"].map(|key| r.n(key));
-    let hdr = hdr_a(r, &k);
-    let n = len(r, hdr.params);
-    let (ea, eb) = (
-        expression(&mut r.s, &r.g, a.clone()),
-        expression(&mut r.s, &r.g, b.clone()),
-    );
+/// `(a.bvarB == 0 && b.bvarB == 0 && decide (a.fvarB ≤ n) && decide (b.fvarB ≤ n)) = false`:
+/// the field `w` names the conjunct that fails: 0 `a.bvarB ≠ 0`, 1 `b.bvarB ≠ 0`, 2 `a.fvarB >
+/// n`, 3 `b.fvarB > n`.
+pub(super) fn scope_fails(r: &mut Rule<'_>, a: E, b: E, n: E) {
+    let w = r.n("w");
+    let (ea, eb) = (expression(&mut r.s, &r.g, a), expression(&mut r.s, &r.g, b));
     let g = r.g.clone();
     let z = [0, 1, 2, 3].map(|i| r.s.is_zero(&g, w.clone() - c(i)));
     r.eq(z.iter().fold(c(0), |acc, zi| acc + zi.clone()), c(1));
@@ -230,6 +247,38 @@ fn param_open(r: &mut Rule<'_>) {
         .zip(z)
         .fold(c(0), |acc, (bound, zi)| acc + r.s.and(zi, bound));
     r.lt(lo, hi);
+}
+
+/// `a.bvarB = 0 ∧ b.bvarB = 0 ∧ a.fvarB ≤ n ∧ b.fvarB ≤ n`.
+pub(super) fn scope_holds(r: &mut Rule<'_>, a: E, b: E, n: E) {
+    for e in [a, b] {
+        let node = expression(&mut r.s, &r.g, e);
+        r.eq(node.lbr, c(0));
+        r.le(node.fvb, n.clone());
+    }
+}
+
+/// `targetCanonParams params e = canon` and `targetAbs names shLv tHoles canon = image`
+/// (`absM (targetCanonParams pfvs e)` with `pfvs = params`).
+pub(super) fn abs_canon(r: &mut Rule<'_>, hdr: &HdrA, e: E, canon: E, image: E) {
+    r.need_fact(np_rep_f(e, hdr.params.clone(), canon.clone()));
+    r.need_fact(np_rep_const(
+        canon,
+        hdr.names.clone(),
+        hdr.sh_lv.clone(),
+        hdr.t_holes.clone(),
+        image,
+    ));
+}
+
+/// `ParamApartAt.open_ (scope : (a.bvarB == 0 && b.bvarB == 0 && decide (a.fvarB ≤ pfvs.length)
+/// && decide (b.fvarB ≤ pfvs.length)) = false)`.
+fn param_open(r: &mut Rule<'_>) {
+    let k = key(r);
+    let [h, d, a, b] = ["h", "d", "a", "b"].map(|key| r.n(key));
+    let hdr = hdr_a(r, &k);
+    let n = len(r, hdr.params);
+    scope_fails(r, a.clone(), b.clone(), n);
     r.give_fact(np_param_apart(&k, h, d, a, b));
 }
 
@@ -243,19 +292,9 @@ fn param_rigid(r: &mut Rule<'_>) {
         ["h", "h_prime", "d", "a", "b", "ca", "cb", "xa", "xb"].map(|key| r.n(key));
     let hdr = hdr_a(r, &k);
     let n = len(r, hdr.params.clone());
-    for (e, canon, image) in [(a.clone(), ca, xa.clone()), (b.clone(), cb, xb.clone())] {
-        let node = expression(&mut r.s, &r.g, e.clone());
-        r.eq(node.lbr, c(0));
-        r.le(node.fvb, n.clone());
-        r.need_fact(np_rep_f(e, hdr.params.clone(), canon.clone()));
-        r.need_fact(np_rep_const(
-            canon,
-            hdr.names.clone(),
-            hdr.sh_lv.clone(),
-            hdr.t_holes.clone(),
-            image,
-        ));
-    }
+    scope_holds(r, a.clone(), b.clone(), n);
+    abs_canon(r, &hdr, a.clone(), ca, xa.clone());
+    abs_canon(r, &hdr, b.clone(), cb, xb.clone());
     r.lt(h2.clone(), h.clone());
     r.need_fact(np_apart(&k, h2, d.clone(), xa, xb));
     r.give_fact(np_param_apart(&k, h, d, a, b));
@@ -395,7 +434,7 @@ fn head_data(r: &mut Rule<'_>) {
 }
 
 /// Assert `l ≠ r` for two values compared by value (naturals, slot ids).
-fn differ(r: &mut Rule<'_>, l: E, rhs: E) {
+pub(super) fn differ(r: &mut Rule<'_>, l: E, rhs: E) {
     let g = r.g.clone();
     let same = r.s.is_zero(&g, l - rhs);
     r.eq(same, c(0));
