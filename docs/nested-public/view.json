@@ -1,3 +1,29 @@
 {
-  "rules": []
+  "rules": [
+    {
+      "rule": "np-view-ctorlist-nil",
+      "fields": {
+        "c": "slot",
+        "cs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpCtorList(c,0,cs)",
+      "premises": []
+    },
+    {
+      "rule": "np-view-ctorlist-step",
+      "fields": {
+        "c": "slot",
+        "j": "natural",
+        "p": "expression_array",
+        "k": "slot",
+        "lnil": "level_array",
+        "x": "expression",
+        "cs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpCtorList(c,j+1,cs)",
+      "premises": []
+    }
+  ]
 }
