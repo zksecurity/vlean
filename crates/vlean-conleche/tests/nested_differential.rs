@@ -543,7 +543,7 @@ fn the_models_agree_with_the_lean_definitions() {
                 let d = D { defs: &defs };
                 let got = run(&d, fun, &args[1..]);
                 *per_v.entry(k[1..].parse().unwrap()).or_default() += 1;
-                if got != v[4] {
+                if got != d.expand(&v[4]) {
                     let entry = mismatches
                         .entry(format!("{k} {fun}"))
                         .or_insert((0, String::new()));
