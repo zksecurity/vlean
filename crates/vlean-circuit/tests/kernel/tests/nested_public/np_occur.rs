@@ -67,6 +67,16 @@ pub(super) const COVERED: &[&str] = &[
     "np-occur-wsc-lit",
     "np-occur-wsca-end",
     "np-occur-wsca-step",
+    "np-occur-lplow-bvar",
+    "np-occur-lplow-fvar",
+    "np-occur-lplow-sort",
+    "np-occur-lplow-const",
+    "np-occur-lplow-app",
+    "np-occur-lplow-lam",
+    "np-occur-lplow-pi",
+    "np-occur-lplow-let",
+    "np-occur-lplow-lit",
+    "np-occur-lplow-proj",
     "np-occur-lvlow-zero",
     "np-occur-lvlow-succ",
     "np-occur-lvlow-max",
@@ -2869,4 +2879,212 @@ fn lvlowa_nil() {
     rows.row("np-occur-lvlowa-nil", &[("us", us), ("lo", 1)]);
     let air = air_of(&m, "np-occur-lvlowa-nil");
     rows.reject(&m, "nonempty", Expect::Air(air), "nil on a nonempty list");
+}
+
+// `NpLpLow`: con-leche `Expr.allLevelParamsDefined` at the formals from `lo`.
+
+/// Store `e` and add the rows of the structural derivation of `NpLpLow(e, lo)`, with the
+/// `NpLvLow` rows below it (refused where a parameter is below `lo`); a constant's level list is
+/// `NpLvLowA`, derived by `nil` when empty and stated by hand otherwise (`cons` is not ported).
+/// Return the id and whether every parameter is at least `lo`.
+fn lp_low(rows: &mut Rows, used: &mut BTreeSet<&'static str>, e: &Cl, lo: u64) -> (u64, bool) {
+    let mut kids = |rows: &mut Rows, xs: &[&Cl]| {
+        xs.iter()
+            .fold(true, |ok, x| lp_low(rows, used, x, lo).1 & ok)
+    };
+    let (case, ok) = match e {
+        Cl::BVar(_) => ("bvar", true),
+        Cl::Lit(_) => ("lit", true),
+        Cl::FVar(_, ty) => ("fvar", kids(rows, &[ty])),
+        Cl::App(f, a) => ("app", kids(rows, &[f, a])),
+        Cl::Lam(t, b) => ("lam", kids(rows, &[t, b])),
+        Cl::ForallE(t, b) => ("pi", kids(rows, &[t, b])),
+        Cl::LetE(t, v, b) => ("let", kids(rows, &[t, v, b])),
+        Cl::Proj(_, _, x) => ("proj", kids(rows, &[x])),
+        Cl::Sort(u) => ("sort", lv_low(rows, &mut BTreeSet::new(), u, lo).1),
+        Cl::Const(_, us) => {
+            let ids: Vec<_> = us.iter().map(|u| store_level(rows, u)).collect();
+            let array = rows.levels(&ids);
+            let formals: Vec<u64> = (lo..10).collect();
+            let ok = us
+                .iter()
+                .all(|u| vlean_conleche::level::all_params_defined(&formals, u));
+            if us.is_empty() {
+                rows.row("np-occur-lvlowa-nil", &[("us", array), ("lo", lo)]);
+            } else if ok {
+                rows.assume(Bus::NpLvLowA, &[array, lo]);
+            }
+            ("const", ok)
+        }
+    };
+    let id = store(rows, e);
+    used.insert(case);
+    rows.row(&format!("np-occur-lplow-{case}"), &[("e", id), ("lo", lo)]);
+    (id, ok)
+}
+
+/// Accept `NpLpLow(e, 1)` (which must use `case`); then refuse it at `lo = 2`, where `e`'s
+/// parameter 1 is below the formals.
+fn lplow_case(case: &str, e: Cl) {
+    let m = Mutations::new();
+    let (mut rows, _) = with_inductives();
+    let mut used = BTreeSet::new();
+    assert!(lp_low(&mut rows, &mut used, &e, 1).1);
+    assert!(used.contains(case), "{case}: {used:?}");
+    rows.accept(&m);
+    let (mut rows, _) = with_inductives();
+    assert!(!lp_low(&mut rows, &mut BTreeSet::new(), &e, 2).1);
+    let label = format!("{case} at lo = 2");
+    rows.reject(&m, "below lo", Expect::Bus(Bus::Range12), &label);
+}
+
+/// `Sort (param 1)`.
+fn sort_p1() -> Cl {
+    cl::sort(p1())
+}
+
+#[test]
+fn lplow_bvar() {
+    let m = Mutations::new();
+    let (mut rows, _) = with_inductives();
+    assert!(lp_low(&mut rows, &mut BTreeSet::new(), &cl::bvar(2), 9).1);
+    rows.accept(&m);
+    // Rejected: `bvar` on `Sort (param 1)`.
+    let (mut rows, _) = with_inductives();
+    let e = store(&mut rows, &sort_p1());
+    rows.row("np-occur-lplow-bvar", &[("e", e), ("lo", 0)]);
+    let air = air_of(&m, "np-occur-lplow-bvar");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "bvar on a sort");
+}
+
+#[test]
+fn lplow_lit() {
+    let m = Mutations::new();
+    let (mut rows, _) = with_inductives();
+    let mut used = BTreeSet::new();
+    for e in [
+        Cl::Lit(Literal::NatVal(NatLit::from_u128(7))),
+        Cl::Lit(Literal::StrVal("s".into())),
+    ] {
+        assert!(lp_low(&mut rows, &mut used, &e, 9).1);
+    }
+    rows.accept(&m);
+    // Rejected: `lit` on a variable.
+    let (mut rows, _) = with_inductives();
+    let e = rows.bvar(0);
+    rows.row("np-occur-lplow-lit", &[("e", e), ("lo", 0)]);
+    let air = air_of(&m, "np-occur-lplow-lit");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "lit on a bvar");
+}
+
+#[test]
+fn lplow_fvar() {
+    lplow_case("fvar", cl::fvar(0, sort_p1()));
+}
+
+#[test]
+fn lplow_sort() {
+    lplow_case("sort", sort_p1());
+}
+
+#[test]
+fn lplow_const() {
+    let m = Mutations::new();
+    let (mut rows, [nat, _]) = with_inductives();
+    let mut used = BTreeSet::new();
+    assert!(lp_low(&mut rows, &mut used, &cl::cnst(nat, vec![]), 3).1);
+    assert!(lp_low(&mut rows, &mut used, &cl::cnst(nat, vec![p1()]), 1).1);
+    rows.accept(&m);
+    // Rejected: `Nat.{param 1}` at `lo = 2`: no `NpLvLowA([param 1], 2)`.
+    let (mut rows, [nat, _]) = with_inductives();
+    assert!(
+        !lp_low(
+            &mut rows,
+            &mut BTreeSet::new(),
+            &cl::cnst(nat, vec![p1()]),
+            2
+        )
+        .1
+    );
+    rows.reject(&m, MISSING, Expect::Bus(Bus::NpLvLowA), "const at lo = 2");
+}
+
+#[test]
+fn lplow_app() {
+    lplow_case("app", cl::app(cl::bvar(0), sort_p1()));
+}
+
+#[test]
+fn lplow_lam() {
+    lplow_case("lam", cl::lam(sort_p1(), cl::bvar(0)));
+}
+
+#[test]
+fn lplow_pi() {
+    lplow_case("pi", cl::pi(cl::bvar(0), sort_p1()));
+}
+
+#[test]
+fn lplow_let() {
+    lplow_case("let", cl::let_e(cl::bvar(0), sort_p1(), cl::bvar(0)));
+}
+
+#[test]
+fn lplow_proj() {
+    let (_, [nat, _]) = with_inductives();
+    lplow_case("proj", cl::proj(nat, 0, sort_p1()));
+}
+
+/// `e` with every constant's level list emptied (a nonempty list's `NpLvLowA` needs `cons`).
+fn without_const_levels(e: &Cl) -> Cl {
+    let go = |x: &Rc<Cl>| Rc::new(without_const_levels(x));
+    match e {
+        Cl::Const(n, _) => cl::cnst(*n, vec![]),
+        Cl::FVar(i, t) => Cl::FVar(*i, go(t)),
+        Cl::App(f, a) => Cl::App(go(f), go(a)),
+        Cl::Lam(t, b) => Cl::Lam(go(t), go(b)),
+        Cl::ForallE(t, b) => Cl::ForallE(go(t), go(b)),
+        Cl::LetE(t, v, b) => Cl::LetE(go(t), go(v), go(b)),
+        Cl::Proj(s, i, x) => Cl::Proj(*s, *i, go(x)),
+        _ => e.clone(),
+    }
+}
+
+/// On generated terms, `NpLpLow(e, lo)` is derivable exactly when con-leche's
+/// `allLevelParamsDefined` holds at the formals `[lo, …, 9]`: the true cases are accepted
+/// together, each false case is refused at a parameter below `lo`.
+#[test]
+fn lplow_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let gen = Slots(slots);
+    let mut seed = 71;
+    let mut used = BTreeSet::new();
+    let mut hits = [0; 2];
+    for case in 0..48 {
+        let lo = (case % 3) as u64;
+        let e = without_const_levels(&term(&mut seed, &gen, 3));
+        let formals: Vec<u64> = (lo..10).collect();
+        let expected = cl::all_level_params_defined(&formals, &e);
+        hits[usize::from(expected)] += 1;
+        if expected {
+            assert!(lp_low(&mut rows, &mut used, &e, lo).1, "case {case}: {e:?}");
+        } else {
+            let (mut bad, _) = with_inductives();
+            assert!(!lp_low(&mut bad, &mut used, &e, lo).1, "case {case}: {e:?}");
+            bad.reject(
+                &m,
+                "below lo",
+                Expect::Bus(Bus::Range12),
+                &format!("case {case}"),
+            );
+        }
+    }
+    assert_eq!(
+        used.len(),
+        10,
+        "every case of allLevelParamsDefined is reached: {used:?}"
+    );
+    assert!(hits[0] > 5 && hits[1] > 8, "{hits:?}");
+    rows.accept(&m);
 }

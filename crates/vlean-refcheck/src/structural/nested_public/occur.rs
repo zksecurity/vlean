@@ -53,6 +53,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "depth" => NpFact::NpDepth(n("e"), if case == "leaf" { 1 } else { n("n") }),
         "wsc" => NpFact::NpWsc(n("e"), n("d")),
         "wsca" => NpFact::NpWscA(n("xs"), n("d"), n("j")),
+        "lplow" => NpFact::NpLpLow(n("e"), n("lo")),
         "lvlow" => NpFact::NpLvLow(n("l"), n("lo")),
         "lvlowa" => NpFact::NpLvLowA(n("us"), n("lo")),
         "neq" => NpFact::NpNeq(n("x"), n("y")),
@@ -76,6 +77,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "depth" => depth(s, row, case, stores),
         "wsc" => wsc(s, row, case, stores),
         "wsca" => wsca(s, row, case, stores),
+        "lplow" => lplow(s, row, case, stores),
         "lvlow" => lvlow(s, row, case, stores),
         "lvlowa" if case == "nil" => require(
             stores.level_arrays.get(number(&row.fields, "us"))?.node == ArrayNode::Nil,
@@ -376,6 +378,28 @@ fn wsca(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> 
             s.np(NpFact::NpWscA(xs, d, j + 1))
         }
         _ => Err(Error(format!("unsupported occur rule {}", row.rule))),
+    }
+}
+
+/// `NpLpLow`: con-leche `Expr.allLevelParamsDefined` (`Kernel/Level.lean:254–265`) at the
+/// formals from `lo`.
+fn lplow(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
+    let lo = n("lo");
+    let node = &stores.expressions.get(n("e"))?.node;
+    shape(case_of(node) == case)?;
+    match *node {
+        ExprNode::Bvar { .. } | ExprNode::Nat { .. } | ExprNode::Str { .. } => Ok(()),
+        ExprNode::Fvar { ty, .. } => s.np(NpFact::NpLpLow(ty, lo)),
+        ExprNode::Sort { level } => s.np(NpFact::NpLvLow(level, lo)),
+        ExprNode::Const { levels, .. } => s.np(NpFact::NpLvLowA(levels, lo)),
+        _ => {
+            for child in children(node).expect("a compound node") {
+                s.np(NpFact::NpLpLow(child, lo))?;
+            }
+            Ok(())
+        }
     }
 }
 

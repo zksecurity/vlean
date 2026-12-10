@@ -62,6 +62,16 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-occur-wsc-lit" => wsc_lit(r),
         "np-occur-wsca-end" => wsca_end(r),
         "np-occur-wsca-step" => wsca_step(r),
+        "np-occur-lplow-bvar" => lplow_leaf(r, BVAR),
+        "np-occur-lplow-fvar" => lplow_fvar(r),
+        "np-occur-lplow-sort" => lplow_sort(r),
+        "np-occur-lplow-const" => lplow_const(r),
+        "np-occur-lplow-app" => lplow_children(r, APP),
+        "np-occur-lplow-lam" => lplow_children(r, LAM),
+        "np-occur-lplow-pi" => lplow_children(r, PI),
+        "np-occur-lplow-let" => lplow_children(r, LET),
+        "np-occur-lplow-lit" => lplow_lit(r),
+        "np-occur-lplow-proj" => lplow_children(r, PROJ),
         "np-occur-lvlow-zero" => lvlow_zero(r),
         "np-occur-lvlow-succ" => lvlow_children(r, SUCC),
         "np-occur-lvlow-max" => lvlow_children(r, MAX),
@@ -499,6 +509,58 @@ fn wsca_step(r: &mut Rule<'_>) {
     r.need_fact(np_wsc(e, d.clone()));
     r.need_fact(np_wsc_a(xs.clone(), d.clone(), j.clone() + c(1)));
     r.give_fact(np_wsc_a(xs, d, j));
+}
+
+// `NpLpLow`: con-leche `Expr.allLevelParamsDefined params` (`Kernel/Level.lean:254–265`) at the
+// formals `params = [lo, …)`.
+
+/// `| .bvar _ => true`.
+fn lplow_leaf(r: &mut Rule<'_>, kind: u32) {
+    let (e, lo) = (r.n("e"), r.n("lo"));
+    r.ex(e.clone(), kind, &[]);
+    r.give_fact(np_lp_low(e, lo));
+}
+
+/// `| .lit _ => true`.
+fn lplow_lit(r: &mut Rule<'_>) {
+    let (e, lo) = (r.n("e"), r.n("lo"));
+    literal(r, e.clone());
+    r.give_fact(np_lp_low(e, lo));
+}
+
+/// `| .fvar _ t => t.allLevelParamsDefined params`.
+fn lplow_fvar(r: &mut Rule<'_>) {
+    let (e, lo) = (r.n("e"), r.n("lo"));
+    let [_, ty, _] = r.ex(e.clone(), FVAR, &[]).fields;
+    r.need_fact(np_lp_low(ty, lo.clone()));
+    r.give_fact(np_lp_low(e, lo));
+}
+
+/// `| .sort u => u.allParamsDefined params`.
+fn lplow_sort(r: &mut Rule<'_>) {
+    let (e, lo) = (r.n("e"), r.n("lo"));
+    let [u, ..] = r.ex(e.clone(), SORT, &[]).fields;
+    r.need_fact(np_lv_low(u, lo.clone()));
+    r.give_fact(np_lp_low(e, lo));
+}
+
+/// `| .const _ us => us.all (Level.allParamsDefined params)`.
+fn lplow_const(r: &mut Rule<'_>) {
+    let (e, lo) = (r.n("e"), r.n("lo"));
+    let [_, us, _] = r.ex(e.clone(), CONST, &[]).fields;
+    r.need_fact(np_lv_low_a(us, lo.clone()));
+    r.give_fact(np_lp_low(e, lo));
+}
+
+/// `| .app f a => f.… && a.…`, `| .lam t b | .forallE t b => t.… && b.…` (one rule per
+/// alternative), `| .letE t v b => t.… && v.… && b.…` and `| .proj _ _ e => e.…`.
+fn lplow_children(r: &mut Rule<'_>, kind: u32) {
+    let (e, lo) = (r.n("e"), r.n("lo"));
+    let node = r.ex(e.clone(), kind, &[]);
+    for child in children(kind, node.fields) {
+        r.need_fact(np_lp_low(child, lo.clone()));
+    }
+    r.give_fact(np_lp_low(e, lo));
 }
 
 // `NpLvLow`: con-leche `Level.allParamsDefined params` (`Kernel/Level.lean:45–49`) at the

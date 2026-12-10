@@ -60,6 +60,16 @@ that the two agree.
 | `np-occur-wsc-lit` | E: `e`; N: `d` | `NpWsc(e,d)` | — |
 | `np-occur-wsca-end` | EA: `xs`; N: `d, j` | `NpWscA(xs,d,j)` | — |
 | `np-occur-wsca-step` | EA: `xs`; E: `e`; N: `d, j` | `NpWscA(xs,d,j)` | — |
+| `np-occur-lplow-bvar` | E: `e`; N: `lo` | `NpLpLow(e,lo)` | — |
+| `np-occur-lplow-fvar` | E: `e`; N: `lo` | `NpLpLow(e,lo)` | — |
+| `np-occur-lplow-sort` | E: `e`; N: `lo` | `NpLpLow(e,lo)` | — |
+| `np-occur-lplow-const` | E: `e`; N: `lo` | `NpLpLow(e,lo)` | — |
+| `np-occur-lplow-app` | E: `e`; N: `lo` | `NpLpLow(e,lo)` | — |
+| `np-occur-lplow-lam` | E: `e`; N: `lo` | `NpLpLow(e,lo)` | — |
+| `np-occur-lplow-pi` | E: `e`; N: `lo` | `NpLpLow(e,lo)` | — |
+| `np-occur-lplow-let` | E: `e`; N: `lo` | `NpLpLow(e,lo)` | — |
+| `np-occur-lplow-lit` | E: `e`; N: `lo` | `NpLpLow(e,lo)` | — |
+| `np-occur-lplow-proj` | E: `e`; N: `lo` | `NpLpLow(e,lo)` | — |
 | `np-occur-lvlow-zero` | L: `l`; N: `lo` | `NpLvLow(l,lo)` | — |
 | `np-occur-lvlow-succ` | L: `l`; N: `lo` | `NpLvLow(l,lo)` | — |
 | `np-occur-lvlow-max` | L: `l`; N: `lo` | `NpLvLow(l,lo)` | — |
