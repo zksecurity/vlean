@@ -14,11 +14,12 @@ use vlean_conleche::arm;
 use vlean_conleche::block::*;
 use vlean_conleche::context::{self, Context};
 use vlean_conleche::install;
-use vlean_conleche::judgment::{compare, infer, norm, readings, stream, At};
+use vlean_conleche::judgment::{compare, infer, norm, readings, select, stream, At};
 use vlean_conleche::layout;
 use vlean_conleche::layout::StageBundle;
 use vlean_conleche::search::core;
 use vlean_conleche::search::readings as rsearch;
+use vlean_conleche::search::select as ssearch;
 use vlean_conleche::vlean;
 
 /// One case: the model's result for `fun` on `x`.
@@ -146,6 +147,7 @@ fn run(d: &D, fun: &str, x: &[S]) -> S {
             let fuel = core::Fuel {
                 norm: n(1),
                 infer: n(2),
+                apart: 8,
             };
             let e = d.expr(&x[4]);
             match core::infer(at, fuel, fuel.infer, n(3), &e) {
@@ -214,6 +216,7 @@ fn run(d: &D, fun: &str, x: &[S]) -> S {
             let fuel = core::Fuel {
                 norm: n(1),
                 infer: n(2),
+                apart: 8,
             };
             let (l, r) = (d.expr(&x[4]), d.expr(&x[5]));
             match rsearch::stream_compare(at, fuel, n(3), &l, &r) {
@@ -258,6 +261,45 @@ fn run(d: &D, fun: &str, x: &[S]) -> S {
                 None => bo(false),
             }
         }
+        "pubMajors" => {
+            let (src, pb, wit) = (src(0), p(1), w(2));
+            let sh = layout::shape(&pb, &wit.sort);
+            let fe = src.environment();
+            op(select::pub_majors(&fe, &sh, &wit.params, &wit.read), |ms| {
+                S::L(ms.iter().map(major_s).collect())
+            })
+        }
+        "pubGenWithData" => {
+            let (src, pb, wit) = (src(0), p(1), w(2));
+            let data = d.list(&x[3], |d, y| d.exprs(y));
+            let sh = layout::shape(&pb, &wit.sort);
+            let fe = src.environment();
+            op(
+                select::pub_gen_with_data(&fe, &sh, &wit.params, &wit.read, &data),
+                gen_s,
+            )
+        }
+        "rowsGateB" => {
+            let (src, pb, before, wit) = (src(0), p(1), d.context(&x[2]), w(3));
+            let roles: Roles = &context::no_roles;
+            let b = layout::ctor_row_bundle(&before, roles, &src, &pb);
+            let at = at_of(&before, &b);
+            let fuel = core::Fuel {
+                norm: n(4),
+                infer: n(5),
+                apart: n(6),
+            };
+            let e = d.nf(&x[7]);
+            let sh = layout::shape(&pb, &wit.sort);
+            let ok = match ssearch::row_select(at, fuel, &sh, &wit.classes, &e) {
+                Some(t) => {
+                    select::row_select_at(at, &sh, &wit.gen, &wit.read, &wit.classes, &e, &t)
+                        .is_ok()
+                }
+                None => false,
+            };
+            bo(ok)
+        }
         _ => panic!("no case {fun}"),
     }
 }
@@ -292,8 +334,58 @@ fn at_of<'a>(before: &'a Context, b: &'a StageBundle) -> At<'a> {
     }
 }
 
+fn major_s(m: &vlean_conleche::classes::TargetMajor) -> S {
+    f(
+        "major",
+        vec![
+            nm(m.ind),
+            lvs(&m.lvls),
+            exs(&m.ds),
+            na(m.n_pc),
+            na(m.n_idx),
+            ctors_s(&m.ctors),
+            op(m.member, |t| na(*t)),
+            S::L(m.nfs.iter().map(nf).collect()),
+            exs(&m.pfvs),
+        ],
+    )
+}
+
+fn gen_s(g: &vlean_conleche::generator::ClassGen) -> S {
+    let cctor = |c: &vlean_conleche::generator::ClassCtor| {
+        f(
+            "cctor",
+            vec![
+                cv(&c.cv),
+                na(c.n_f),
+                S::L(c.kinds.iter().map(field).collect()),
+                ex(&c.ty_d),
+                ex(&c.ty_n),
+            ],
+        )
+    };
+    f(
+        "gen",
+        vec![
+            na(g.n_p),
+            exs(&g.params),
+            S::L(g.cls.iter().map(major_s).collect()),
+            exs(&g.former_tys),
+            S::L(g.slots.iter().map(slot).collect()),
+            S::L(
+                g.ctors
+                    .iter()
+                    .map(|cs| S::L(cs.iter().map(cctor).collect()))
+                    .collect(),
+            ),
+            lv(&g.elim),
+            exs(&g.pre),
+        ],
+    )
+}
+
 /// The V items: every one must have a case.
-const ITEMS: u32 = 33;
+const ITEMS: u32 = 36;
 
 #[test]
 fn the_models_agree_with_the_lean_definitions() {

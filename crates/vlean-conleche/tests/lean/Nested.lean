@@ -520,6 +520,31 @@ def producerCases {before : Context} {groups : List SourceGroup} (id : String)
           emit "V33" "rulePartsAtB" [atm, S, P, W, cv rc.cvR, na rc.mI, na rc.rP, na j, rule r]
             (bo (rulePartsAtB an 8 F rc.cvR rc.mI rc.rP j r))
 
+/-- Group 3: the classes' majors, the generator input and row selection, against the gate. -/
+def selectionCases {before : Context} {groups : List SourceGroup} (id : String)
+    (G : VLean.FamilySoundness.NestedRelaxedGate.GateCfg) (src : Sources before groups)
+    (p : PublicBlock) (w : RelaxedWitness) : IO Unit := do
+  let S := sp "ref" [s!"src-{id}"]
+  let P := sp "ref" [s!"pb-{id}"]
+  let W := sp "ref" [s!"w-{id}"]
+  let sh := shape p w.sort
+  let fe := ConLeche.mkFEnv src.environment
+  emit "V34" "pubMajors" [S, P, W] (op (ls maj) (pubMajors fe sh w.params w.read))
+  emit "V35" "pubGenWithData" [S, P, W, ls (ls ex) w.data] (op gen (pubGenWithData fe sh w.params w.read w.data))
+  emit "V35" "pubGenWithData" [S, P, W, ls (ls ex) w.data.reverse]
+    (op gen (pubGenWithData fe sh w.params w.read w.data.reverse))
+  let rows : List ConLeche.NestCtorNf := (w.gen.ctors.zip w.classes).flatMap fun (xs, M) =>
+    xs.map fun x => ⟨x.cv.name, M.lvls, M.ds, x.tyN⟩
+  let swapped : List ConLeche.NestCtorNf := (w.gen.ctors.zip w.classes.reverse).flatMap fun (xs, M) =>
+    xs.map fun x => ⟨x.cv.name, M.lvls, M.ds, x.tyN⟩
+  let other : List ConLeche.NestCtorNf := rows.map fun e => { e with ty := e.ty.eraseFVarTys, lvls := [] }
+  let tyD : List ConLeche.NestCtorNf := (w.gen.ctors.zip w.classes).flatMap fun (xs, M) =>
+    xs.map fun x => ⟨x.cv.name, M.lvls, M.ds, x.tyD⟩
+  let flat : List ConLeche.NestCtorNf := rows.map fun e => { e with ty := .sort .zero }
+  for e in rows ++ swapped ++ other ++ tyD ++ flat do
+    emit "V36" "rowsGateB" [S, P, sp "ref" [s!"ctx-{id}"], W, na G.nfuel, na G.tfuel, na G.afuel, nf e]
+      (bo (VLean.FamilySoundness.NestedRelaxedGate.rowsGateB noRoles p src w G [e]))
+
 /-- The blocks of the examples' histories, whose facts the relation probes read. -/
 def hist : List Block :=
   [VLean.FamilySoundness.NestedRose.listBlock, VLean.FamilySoundness.NestedBox.block.original]
@@ -527,7 +552,7 @@ def histAux : List RecursorRecord := VLean.FamilySoundness.NestedBox.block.auxil
 def histPres : List Nat := [VLean.FamilySoundness.NestedBox.block.recPrefix]
 
 def exampleCases {before : Context} {groups : List SourceGroup} (id : String) (g : DCtx)
-    (prior : List VLean.Core.Admission.Declaration)
+    (prior : List VLean.Core.Admission.Declaration) (G : VLean.FamilySoundness.NestedRelaxedGate.GateCfg)
     (p : PublicBlock) (src : Sources before groups) (w : RelaxedWitness) : IO Unit := do
   define s!"groups-{id}" (ls kgroup groups)
   define s!"prior-{id}" (ls (fun (x : Nat × ConLeche.Name) => sp "t" [na x.1, dn x.2])
@@ -586,6 +611,7 @@ def exampleCases {before : Context} {groups : List SourceGroup} (id : String) (g
   for c in List.range 16 do
     emit "V21" "columns" [g.term, na c] (columnsAt g.ctx c)
   producerCases id prior src p w []
+  selectionCases id G src p w
   probeRelations "before" g (p.original :: hist) (p.auxiliary ++ histAux) (p.recPrefix :: histPres)
 
 /-- Hand-built entries the examples lack: a type-only slot, an alias and a definition. -/
@@ -607,9 +633,9 @@ def main : IO Unit := do
     members := NestedRose.listBlock.members.map fun m => { m with isK := true } }
   probeRelations "k" (dPublished dEmpty kb) [kb] [] []
   let box := dPubNested user NestedBox.block
-  exampleCases "rose" user NestedRose.rprior NestedRose.block NestedRose.roseSources NestedRose.rw
-  exampleCases "syntax" user NestedRose.rprior NestedSyntax.block NestedRose.roseSources NestedSyntax.rw
-  exampleCases "box" user NestedRose.rprior NestedBox.block NestedRose.roseSources NestedBox.rw
-  exampleCases "mutual" user NestedRose.rprior NestedMutual.block NestedRose.roseSources NestedMutual.rw
-  exampleCases "layers" user NestedRose.rprior NestedLayers.block NestedRose.roseSources NestedLayers.rw
-  exampleCases "throughbox" box NestedBox.hist2 NestedThroughBox.block NestedBox.sources2 NestedThroughBox.rw
+  exampleCases "rose" user NestedRose.rprior NestedRose.rG NestedRose.block NestedRose.roseSources NestedRose.rw
+  exampleCases "syntax" user NestedRose.rprior NestedSyntax.rG NestedSyntax.block NestedRose.roseSources NestedSyntax.rw
+  exampleCases "box" user NestedRose.rprior NestedBox.rG NestedBox.block NestedRose.roseSources NestedBox.rw
+  exampleCases "mutual" user NestedRose.rprior NestedMutual.rG NestedMutual.block NestedRose.roseSources NestedMutual.rw
+  exampleCases "layers" user NestedRose.rprior NestedLayers.rG NestedLayers.block NestedRose.roseSources NestedLayers.rw
+  exampleCases "throughbox" box NestedBox.hist2 NestedThroughBox.rG NestedThroughBox.block NestedBox.sources2 NestedThroughBox.rw

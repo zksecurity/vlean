@@ -10,10 +10,12 @@
 // The trees keep each Lean constructor's arguments inline, in the Lean order.
 #![allow(clippy::large_enum_variant)]
 
+pub mod apart;
 pub mod compare;
 pub mod infer;
 pub mod norm;
 pub mod readings;
+pub mod select;
 pub mod stream;
 
 use crate::context::{Context, Environment};

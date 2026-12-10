@@ -22,6 +22,8 @@ use crate::{len, Name, Nat};
 pub struct Fuel {
     pub norm: Nat,
     pub infer: Nat,
+    /// The apartness descent's fuel (`afuel`).
+    pub apart: Nat,
 }
 
 impl Default for Fuel {
@@ -29,6 +31,7 @@ impl Default for Fuel {
         Fuel {
             norm: 64,
             infer: 256,
+            apart: 8,
         }
     }
 }
