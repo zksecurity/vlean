@@ -302,6 +302,11 @@ pub(crate) fn np_lvl_eq(a: E, b: E) -> Fact<2> {
     Fact(Bus::NpLvlEq, [a, b])
 }
 
+/// `ClByCases(f:N, p:N, l:L, r:L, diff:N, res:N)`: `byCases f p l r diff = res` (`res` coded as in `ClLeq`; Tier 2), `CL:Kernel/Level.lean:128–135` (v2.2)
+pub(crate) fn cl_by_cases(f: E, p: E, l: E, r: E, diff: E, res: E) -> Fact<6> {
+    Fact(Bus::ClByCases, [f, p, l, r, diff, res])
+}
+
 /// `NpHdr(block:EA, first:N, q:N, nu:N, n_p:N, large:N, k:N, n_recs:N, n_aux:N, n_slots:N, n_cls:N, n_minors:N, n_rules_tot:N, n_tbls:N, rec_prefix:N, sort:L, is_prop:N, recursive:N)`: scalar header
 pub(crate) fn np_hdr(
     cert: &Key,
@@ -1629,6 +1634,11 @@ pub(crate) fn np_mem_scan_all(cert: &Key, t: E) -> Fact<3> {
     Fact(Bus::NpMemScanAll, [cert[0].clone(), cert[1].clone(), t])
 }
 
+/// `NpMotPos(block:EA, first:N, s:N, mp:EA)`: `mp` = `(List.range s).filter (slots[·]? is .motive)` as bvar codes, `ClassRead.lean:136–137` (v2.2)
+pub(crate) fn np_mot_pos(cert: &Key, s: E, mp: E) -> Fact<4> {
+    Fact(Bus::NpMotPos, [cert[0].clone(), cert[1].clone(), s, mp])
+}
+
 /// `NpMinorScan(block:EA, first:N, c:N, ctor:C, s:N, hits:N, at:N)`: slots `< s` matching `(c, C)`
 pub(crate) fn np_minor_scan(cert: &Key, c: E, ctor: E, s: E, hits: E, at: E) -> Fact<7> {
     Fact(
@@ -2493,6 +2503,19 @@ pub const DECLS: &[Decl] = &[
         name: "NpLvlEq",
         family: "level",
         fields: &[("a", Ty::E), ("b", Ty::E)],
+    },
+    Decl {
+        bus: Bus::ClByCases,
+        name: "ClByCases",
+        family: "level",
+        fields: &[
+            ("f", Ty::N),
+            ("p", Ty::N),
+            ("l", Ty::L),
+            ("r", Ty::L),
+            ("diff", Ty::N),
+            ("res", Ty::N),
+        ],
     },
     Decl {
         bus: Bus::NpHdr,
@@ -4052,6 +4075,17 @@ pub const DECLS: &[Decl] = &[
         name: "NpMemScanAll",
         family: "classes",
         fields: &[("block", Ty::EA), ("first", Ty::N), ("t", Ty::N)],
+    },
+    Decl {
+        bus: Bus::NpMotPos,
+        name: "NpMotPos",
+        family: "classes",
+        fields: &[
+            ("block", Ty::EA),
+            ("first", Ty::N),
+            ("s", Ty::N),
+            ("mp", Ty::EA),
+        ],
     },
     Decl {
         bus: Bus::NpMinorScan,
