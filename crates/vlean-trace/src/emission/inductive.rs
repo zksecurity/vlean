@@ -422,6 +422,7 @@ pub(super) struct OpenTelescope<'a> {
     pub block: &'a [E],
     pub shared: &'a [E],
     pub raw: bool,
+    pub index_start: Option<usize>,
 }
 
 impl Recording {
@@ -439,6 +440,7 @@ impl Recording {
             block: &[],
             shared: &shared,
             raw: false,
+            index_start: None,
         };
         let opened = self.open_telescope(tc, ty, binders, mode)?;
         Ok((opened.locals, opened.result, opened.rank))
@@ -463,6 +465,7 @@ impl Recording {
             let mut bound = r.fvb(tc, ty)?;
             let mut cursor = ty;
             let raw = mode.raw;
+            let index_start = mode.index_start.map_or(0, |i| i as u64 + 1);
             let block = r.expression_array(mode.block);
             let params = r.expression_array(mode.shared);
             let base = [
@@ -472,6 +475,7 @@ impl Recording {
                 ("domains", 0),
                 ("params", params),
                 ("raw", u64::from(raw)),
+                ("index_start", index_start),
             ];
             let mut rank = r.push(tc, "open-tele-nil", &base, &[], true)?;
             for (index, &binder) in binders.iter().enumerate() {
@@ -504,6 +508,11 @@ impl Recording {
                 let args = r.expression_array(&[local]);
                 let result = r.instantiate(tc, body, &[local], 0)?;
                 let xs = r.expression_snoc(prefix, local);
+                let index_domain = mode.index_start.is_some_and(|start| index >= start);
+                let (x_type, x_sort) =
+                    r.telescope_domain_sort(tc, carried, domain != carried, 3, &mut premises)?;
+                let (a_type, a_sort) =
+                    r.telescope_domain_sort(tc, domain, index_domain, 5, &mut premises)?;
                 let mut fields = vec![
                     ("t", ty as u64),
                     ("p", prefix),
@@ -518,6 +527,12 @@ impl Recording {
                     ("nil", 0),
                     ("args", args),
                     ("result", result as u64),
+                    ("index_start", index_start),
+                    ("index_domain", u64::from(index_domain)),
+                    ("X_type", x_type as u64),
+                    ("X_sort", x_sort as u64),
+                    ("A_type", a_type as u64),
+                    ("A_sort", a_sort as u64),
                 ];
                 {
                     let shared = if let Some(&x) = mode.shared.get(index) {
@@ -565,6 +580,27 @@ impl Recording {
                 rank,
             })
         })
+    }
+
+    fn telescope_domain_sort(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        term: E,
+        active: bool,
+        offset: usize,
+        premises: &mut Vec<(usize, u64)>,
+    ) -> R<(E, E)> {
+        if !active {
+            return Ok((term, term));
+        }
+        let (ty, check) = self.infer(tc, term, false)?;
+        let (sort, red) = self.reduce(tc, ty, true)?;
+        if !matches!(tc.env.store.node(sort), ExprNode::Sort(_)) {
+            return Self::unsupported("telescope domain does not infer a sort");
+        }
+        premises.push((offset, check));
+        self.optional_red(ty, sort, red, offset + 1, premises)?;
+        Ok((ty, sort))
     }
 }
 

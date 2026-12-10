@@ -344,6 +344,7 @@ impl Replay<'_, '_> {
                 block,
                 shared,
                 0,
+                self.stores.expression_arrays.get(params)?.len + 1,
                 full_indices,
                 n("domains"),
                 n("terminal"),
@@ -564,6 +565,7 @@ impl Replay<'_, '_> {
                 block,
                 params,
                 1,
+                0,
                 full_fields,
                 full_ty,
                 n("result"),
@@ -639,6 +641,8 @@ impl Replay<'_, '_> {
 
         let min = array(fields)?.fvb.max(bound);
         need(LocalsAfter(n("hyps"), min))?;
+        self.structural
+            .locals_absent(self.stores, n("recursive_fields"), n("result_indices"))?;
         self.premise(
             4,
             Fact::FamilyHyps(
@@ -655,6 +659,7 @@ impl Replay<'_, '_> {
                 n("domains"),
                 n("hyps"),
                 n("calls"),
+                n("recursive_fields"),
                 n("is_rec"),
             ),
         )?;

@@ -562,6 +562,110 @@ fn tracing_checks_reserved_addresses_in_the_selected_closure() {
 }
 
 #[test]
+fn recording_checks_the_quotient_constructor_before_admitting_lift() {
+    use vlean_trace::certificate::emit_unit;
+    let fixture = include_str!("../../../tests/lean/VectorAttach.ndjson");
+    let (mut env, ds, mut boundary) = load(fixture);
+    for unit in ds {
+        let members = match &unit {
+            Declaration::Simple(c) => vec![c],
+            Declaration::Inductive { types, ctors, recs } => {
+                types.iter().chain(ctors).chain(recs).collect()
+            }
+        };
+        if env.name_string(members[0].name) == "Quot.lift" {
+            let mk = env.prims.quot_mk.unwrap();
+            let ctor = env.consts.remove(&mk).unwrap();
+            let (err, _) = emit_unit(&mut env, &mut boundary, &unit, usize::MAX).unwrap_err();
+            assert!(
+                err.to_string().contains("Quot.lift requires Quot.mk"),
+                "{err}"
+            );
+            env.add(ctor);
+            let honest = emit_unit(&mut env, &mut boundary, &unit, usize::MAX).unwrap();
+            let rule = honest
+                .rules
+                .iter()
+                .find(|r| r.rule == "adm-quot-lift")
+                .unwrap();
+            let slot = &honest.slots.rows[number(rule, "k") as usize].node;
+            assert_eq!(slot.kind, SlotKind::QuotMk);
+            assert_eq!(number(rule, "premise_2_rank"), 0);
+            return;
+        }
+        for &c in &members {
+            env.add(c.clone());
+        }
+    }
+    panic!("no Quot.lift in fixture");
+}
+
+#[test]
+fn recording_protects_the_quot_sound_axiom() {
+    let wrong = include_str!("../../../tests/lean/PhaseA.ndjson")
+        .lines()
+        .next()
+        .unwrap();
+    let wrong = format!(
+        r#"{wrong}
+{{"in":1,"str":{{"pre":0,"str":"Quot"}}}}
+{{"in":2,"str":{{"pre":1,"str":"sound"}}}}
+{{"ie":0,"sort":0}}
+{{"axiom":{{"isUnsafe":false,"levelParams":[],"name":2,"type":0}}}}
+"#
+    );
+    let (env, ds, boundary) = load(&wrong);
+    let err = emit_selected(env, ds, boundary, &["Quot.sound".to_owned()]).unwrap_err();
+    assert!(err.to_string().contains("reserved kernel name"), "{err}");
+    let canonical = emit(
+        include_str!("../../../tests/lean/VectorAttach.ndjson"),
+        &["Quot.sound"],
+    );
+    assert_eq!(
+        canonical.slots.rows[canonical.exports[0] as usize]
+            .node
+            .kind,
+        SlotKind::Axiom
+    );
+}
+
+#[test]
+fn recording_checks_both_domains_of_a_wrapped_index() {
+    let c = emit(
+        include_str!("inputs/family-domains.ndjson"),
+        &["AliasIndex.rec"],
+    );
+    let step = c
+        .rules
+        .iter()
+        .find(|r| {
+            r.rule == "open-tele-snoc"
+                && number(r, "index_domain") == 1
+                && number(r, "A") != number(r, "X")
+        })
+        .unwrap();
+    for (domain, ty, sort, read, red) in [
+        ("A", "A_type", "A_sort", "premise_5_rank", "premise_6_rank"),
+        ("X", "X_type", "X_sort", "premise_3_rank", "premise_4_rank"),
+    ] {
+        assert!(c.rules.iter().any(|r| r.rank == Some(number(step, read))
+            && r.rule.starts_with("check-")
+            && number(r, "e") == number(step, domain)));
+        assert!(matches!(
+            c.stores.expressions.rows[number(step, sort) as usize]
+                .node
+                .node,
+            ExprNode::Sort { .. }
+        ));
+        assert_eq!(
+            step.fields.contains_key(red),
+            number(step, ty) != number(step, sort)
+        );
+    }
+    vlean_refcheck::check(&c).unwrap();
+}
+
+#[test]
 fn repository_admission_units_replay() {
     use vlean_trace::certificate::emit_unit;
     let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");

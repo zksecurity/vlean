@@ -273,17 +273,25 @@ impl Recording {
             let eq_rank = self.constant_fact_rank(eq)?;
             let eq_name = eq.name;
             let (sort, check) = self.infer(tc, c.ty, false)?;
-            let rank = self.push_with_floor(
-                name,
-                &[
-                    ("c", c.name as u64),
-                    ("eq", eq_name as u64),
-                    ("S", sort as u64),
-                ],
-                &[(0, eq_rank), (1, check)],
-                true,
-                self.last_admission_rank,
-            )?;
+            let mut fields = vec![
+                ("c", c.name as u64),
+                ("eq", eq_name as u64),
+                ("S", sort as u64),
+            ];
+            let mut premises = vec![(0, eq_rank), (1, check)];
+            if k == crate::env::QuotKind::Lift {
+                let mk = tc
+                    .env
+                    .prims
+                    .quot_mk
+                    .and_then(|n| tc.env.get(n))
+                    .filter(|c| matches!(c.kind, ConstKind::Quot(crate::env::QuotKind::Ctor)))
+                    .ok_or_else(|| KernelError::operational("Quot.lift requires Quot.mk".into()))?;
+                fields.push(("k", mk.name as u64));
+                premises.push((2, self.constant_fact_rank(mk)?));
+            }
+            let rank =
+                self.push_with_floor(name, &fields, &premises, true, self.last_admission_rank)?;
             self.publish_admission(c, k.slot_kind(), None, axioms, rank, false);
             return Ok(rank);
         }

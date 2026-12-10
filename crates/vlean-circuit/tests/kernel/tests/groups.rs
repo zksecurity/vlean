@@ -1052,14 +1052,14 @@ fn quotient_member_constraint_and_interaction_inventory() {
             )
         })
         .collect();
-    assert_eq!(key.constraints.constraint_idx.len(), 568);
-    assert_eq!(key.interactions.len(), 265);
+    assert_eq!(key.constraints.constraint_idx.len(), 570);
+    assert_eq!(key.interactions.len(), 270);
     assert_eq!(
         entries,
         [
             (65, 24),
             (65, 24),
-            (65, 24),
+            (72, 29),
             (65, 24),
             (118, 68),
             (97, 57),

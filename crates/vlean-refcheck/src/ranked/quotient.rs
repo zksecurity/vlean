@@ -12,6 +12,17 @@ impl Replay<'_, '_> {
             "quotient requires the canonical Eq inductive",
         )?;
         self.premise(0, Fact::ConstType(eq, 1, equality.ty))?;
+        if index == 2 {
+            let id = self.n("k");
+            let ctor = self.stores.slots.get(id)?;
+            let mk = &package.members[1];
+            require(
+                ctor.kind.quotient_index() == Some(1)
+                    && hashes.address(self.stores, id)? == mk.hashes.address,
+                "Quot.lift requires the canonical Quot.mk",
+            )?;
+            self.premise(2, Fact::ConstType(id, mk.universes, ctor.ty))?;
+        }
 
         let id = self.n("c");
         let slot = self.stores.slots.get(id)?;

@@ -1852,3 +1852,28 @@ mod recording_failure_tests {
         assert_eq!(reason, error.0);
     }
 }
+
+// Only the explicitly invoked certificate test entry point can fabricate absence rows.
+#[cfg(feature = "certificate-test-support")]
+thread_local! {
+    static FORGE_SEPARATION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(feature = "certificate-test-support")]
+pub(crate) fn test_support_forge_separation() -> bool {
+    FORGE_SEPARATION.with(std::cell::Cell::get)
+}
+
+/// Attempt an invalid declaration's certificate, retaining false local-absence rows
+/// so the production circuit, rather than the recorder, decides the premise.
+#[cfg(feature = "certificate-test-support")]
+pub fn with_forged_separation_for_test<T>(f: impl FnOnce() -> T) -> T {
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            FORGE_SEPARATION.with(|s| s.set(self.0));
+        }
+    }
+    let _reset = Reset(FORGE_SEPARATION.with(|s| s.replace(true)));
+    f()
+}

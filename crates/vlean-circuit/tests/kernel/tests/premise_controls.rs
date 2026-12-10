@@ -7,6 +7,297 @@ use vlean_circuit::air::{Bus, Cell, Column, E};
 #[path = "../../../../vlean-trace/tests/support/string_axiom.rs"]
 mod string_axiom;
 
+const FAMILY_DOMAINS: &str =
+    include_str!("../../../../vlean-trace/tests/inputs/family-domains.ndjson");
+
+#[test]
+fn opened_domains_require_their_own_sort_checks() {
+    let m = Mutations::new();
+    for (name, premise, condition) in [
+        ("AnnotatedField.rec", 3, "X"),
+        ("VecLike.rec", 5, "index_domain"),
+        ("LeftIndex.rec", 5, "index_domain"),
+    ] {
+        let mut cert = control(&m, INDUCTIVES, name);
+        let field = format!("premise_{premise}_rank");
+        let step = with_field(&mut cert, "open-tele-snoc", &field);
+        if condition == "X" {
+            assert_ne!(number(step, "A"), number(step, "X"));
+        } else {
+            assert_eq!(number(step, condition), 1);
+        }
+        assert_ne!(number(step, &field), 0);
+        set(step, &field, 0);
+        reject(
+            &m,
+            &cert,
+            &format!("premise {premise} Check"),
+            Expect::Bus(Bus::Check),
+            name,
+        );
+    }
+}
+
+#[test]
+fn a_converted_shared_parameter_needs_its_own_sort_check() {
+    let m = Mutations::new();
+    let mut cert = control(&m, INDUCTIVES, "ConvRight.rec");
+    let step = cert
+        .rules
+        .iter_mut()
+        .find(|row| {
+            row.rule == "open-tele-snoc"
+                && number(row, "shared") == 1
+                && number(row, "A") != number(row, "X")
+        })
+        .expect("converted shared parameter");
+    assert_ne!(number(step, "premise_3_rank"), 0);
+    set(step, "premise_3_rank", 0);
+    reject(
+        &m,
+        &cert,
+        "premise 3 Check",
+        Expect::Bus(Bus::Check),
+        "typing of the changed annotation on a shared binder",
+    );
+}
+
+#[test]
+fn former_index_checks_cannot_be_disabled_or_delayed() {
+    let m = Mutations::new();
+    let good = control(&m, INDUCTIVES, "VecLike.rec");
+    for (field, advance, expected, buses) in [
+        ("index_domain", 0, -1, &[Bus::Check][..]),
+        ("index_start", 1, 1, &[Bus::OpenTele][..]),
+    ] {
+        let mut bad = good.clone();
+        let step = bad
+            .rules
+            .iter_mut()
+            .find(|row| row.rule == "open-tele-snoc" && number(row, "index_domain") == 1)
+            .unwrap();
+        let rank = step.rank.unwrap();
+        set(step, field, advance * (number(step, field) + 1));
+        if field == "index_domain" {
+            step.fields.remove("premise_5_rank");
+            step.fields.remove("premise_6_rank");
+        }
+        let traces = m.traces(&bad);
+        assert_row_residuals(
+            &m,
+            &traces,
+            "open-tele-snoc",
+            &[("rank", rank)],
+            &[F::from_i32(expected)],
+        );
+        let err = vlean_refcheck::check(&bad).unwrap_err().to_string();
+        assert!(
+            err.contains(if field == "index_domain" {
+                "wrong former index position"
+            } else {
+                "premise 0 OpenTele"
+            }),
+            "{field}: {err}"
+        );
+        reject_exact(&m, &traces, &["group-telescope"], buses, field);
+    }
+}
+
+#[test]
+fn opened_domain_types_must_reduce_to_sorts() {
+    let m = Mutations::new();
+    for (name, premise) in [("AliasIndex.rec", 4), ("PlainAliasIndex.rec", 6)] {
+        let mut cert = control(&m, FAMILY_DOMAINS, name);
+        let field = format!("premise_{premise}_rank");
+        let step = with_field(&mut cert, "open-tele-snoc", &field);
+        assert_ne!(number(step, &field), 0);
+        set(step, &field, 0);
+        reject(
+            &m,
+            &cert,
+            &format!("premise {premise} Red"),
+            Expect::Bus(Bus::Red),
+            "domain typing without its sort reduction",
+        );
+    }
+}
+
+#[test]
+fn lift_admission_reads_the_constructor_type() {
+    let m = Mutations::new();
+    let mut cert = emit(quotient::PACKAGE, &["Quot", "Quot.mk", "Quot.lift"]);
+    vlean_refcheck::check(&cert).unwrap();
+    m.honest(&cert);
+    let step = with_field(&mut cert, "adm-quot-lift", "premise_2_rank");
+    assert_ne!(number(step, "premise_2_rank"), 0);
+    set(step, "premise_2_rank", 0);
+    reject(
+        &m,
+        &cert,
+        "premise 2 ConstType",
+        Expect::Bus(Bus::ConstType),
+        "Quot.mk is present but its type was not read",
+    );
+}
+
+#[test]
+fn lift_admission_rejects_the_quotient_type_as_constructor() {
+    let m = Mutations::new();
+    let mut cert = emit(quotient::PACKAGE, &["Quot", "Quot.mk", "Quot.lift"]);
+    vlean_refcheck::check(&cert).unwrap();
+    m.honest(&cert);
+    let quotient = nested::slot_named(&cert, "Quot") as u64;
+    let rank = cert.slots.rows[quotient as usize]
+        .node
+        .role
+        .admission_rank()
+        .unwrap();
+    let step = with_field(&mut cert, "adm-quot-lift", "k");
+    set(step, "k", quotient);
+    // Supply the genuine ConstType for the wrong slot. Only its kind and pin disagree.
+    set(step, "premise_2_rank", rank);
+    let traces = m.traces(&cert);
+    assert_row_residuals(&m, &traces, "adm-quot-lift", &[], &[-F::ONE]);
+    assert!(vlean_refcheck::check(&cert).is_err());
+    reject_exact(
+        &m,
+        &traces,
+        &[m.circuit
+            .air_name(m.circuit.locate("adm-quot-lift").unwrap().0)
+            .unwrap()],
+        &[Bus::Address],
+        "Quot.lift constructor kind and address",
+    );
+}
+
+#[test]
+fn generated_family_equations_require_closing_and_universe_instantiation() {
+    let m = Mutations::new();
+    let good = control(&m, INDUCTIVES, "BranchPair.rec");
+    let ctor = good.rules.iter().find(|r| r.rule == "family-ctor").unwrap();
+    let rhs = number(ctor, "rhs");
+    let check = good
+        .rules
+        .iter()
+        .find(|r| r.rule == "recursor-rule" && number(r, "rhs") == rhs && r.rank == ctor.rank)
+        .unwrap();
+    for (rule, fields, bus, reason) in [
+        (
+            "close-lam-snoc",
+            [
+                ("e", number(ctor, "rhs_tail")),
+                ("xs", number(ctor, "rhs_binders")),
+                ("out", rhs),
+            ],
+            Bus::CloseLam,
+            "CloseLam",
+        ),
+        (
+            "linsts-lam",
+            [
+                ("e", rhs),
+                (
+                    "us",
+                    match good.stores.expressions.rows[number(check, "rec") as usize]
+                        .node
+                        .node
+                    {
+                        ExprNode::Const { levels, .. } => levels,
+                        _ => panic!("recursor is not a constant"),
+                    },
+                ),
+                ("e_prime", number(check, "rhs_shifted")),
+            ],
+            Bus::LInstS,
+            "LInstS",
+        ),
+    ] {
+        let mut cert = good.clone();
+        cert.rules.retain(|r| {
+            r.rule != rule || !fields.iter().all(|&(key, value)| number(r, key) == value)
+        });
+        assert_eq!(cert.rules.len() + 1, good.rules.len());
+        reject(&m, &cert, reason, Expect::Bus(bus), rule);
+    }
+}
+
+#[test]
+fn recursive_fields_are_separated_from_later_domains_and_result_indices() {
+    let m = Mutations::new();
+    for (name, rule, fields, subject) in [
+        (
+            "BranchPair.rec",
+            "family-hyps-rec",
+            "previous_recursive_fields",
+            "subject",
+        ),
+        (
+            "VecLike.rec",
+            "family-ctor",
+            "recursive_fields",
+            "result_indices",
+        ),
+    ] {
+        let mut cert = control(&m, INDUCTIVES, name);
+        let step = cert
+            .rules
+            .iter()
+            .find(|row| row.rule == rule && number(row, fields) != 0 && number(row, subject) != 0)
+            .unwrap();
+        let (fields, subject) = (number(step, fields), number(step, subject));
+        let len = cert.rules.len();
+        cert.rules.retain(|row| {
+            !(row.rule == "locals-array-absent"
+                && number(row, "locals") == fields
+                && number(row, "xs") == subject)
+        });
+        assert_eq!(cert.rules.len() + 1, len);
+        reject(
+            &m,
+            &cert,
+            "missing structural premise LocalsArrayAbsent",
+            Expect::Bus(Bus::LocalsArrayAbsent),
+            name,
+        );
+    }
+}
+
+#[test]
+fn a_local_cannot_provide_its_own_absence() {
+    let m = Mutations::new();
+    let mut cert = control(&m, FAMILY_DOMAINS, "FieldOrder.rec");
+    let (row, level) = cert
+        .rules
+        .iter()
+        .enumerate()
+        .find_map(|(i, r)| {
+            if r.rule != "local-absent" {
+                return None;
+            }
+            let e = &cert.stores.expressions.rows[number(r, "e") as usize].node;
+            if let ExprNode::Fvar { level, .. } = e.node {
+                assert_ne!(level, number(r, "d"));
+                Some((i, level))
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    set(&mut cert.rules[row], "d", level);
+    let err = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(
+        err.contains("recursive field occurs in walked telescope"),
+        "{err}"
+    );
+    reject_exact(
+        &m,
+        &m.traces(&cert),
+        &["group-local-absence"],
+        &[Bus::LocalAbsent],
+        "claiming a syntactic occurrence is absent",
+    );
+}
+
 const CONVERSIONS: &str = include_str!("../../../../vlean-trace/tests/inputs/conversions.ndjson");
 const AND: &str = include_str!("../../../../../tests/lean/InitRecorderFailures.ndjson");
 const RESIDUAL: &str = include_str!("../../../../../tests/lean/NatGuardResidual.ndjson");
@@ -111,6 +402,55 @@ pub(super) fn reject_exact(
         "{label}: unbalanced buses"
     );
     reject_trace(&m.engine, &m.circuit, traces, label);
+}
+
+/// Inspect the active production row, separately from any failed bus interactions.
+fn assert_row_residuals(
+    m: &Mutations,
+    traces: &Traces,
+    rule: &str,
+    inputs: &[(&str, u64)],
+    expected: &[F],
+) {
+    use p3_field::PrimeField32;
+    use vlean_prove::kernel::interactions::eval_all;
+
+    let (air, rows) = rule_rows(&m.circuit, traces, rule);
+    let matrix = &traces[air].as_ref().unwrap().matrix;
+    let matching = rows
+        .into_iter()
+        .map(|i| &matrix.values[i * matrix.width..(i + 1) * matrix.width])
+        .filter(|cells| {
+            inputs
+                .iter()
+                .all(|&(key, n)| cells[witness_column(&m.circuit, rule, key)] == F::from_u64(n))
+        })
+        .collect::<Vec<_>>();
+    let dag = &m.vk.inner.per_air[air].symbolic_constraints.constraints;
+    let matching = matching
+        .into_iter()
+        .filter(|row| {
+            let values = eval_all(&dag.nodes, row, row, &[], false, false);
+            dag.constraint_idx.iter().any(|&i| values[i] != F::ZERO)
+        })
+        .collect::<Vec<_>>();
+    let [row] = matching.as_slice() else {
+        panic!(
+            "{rule} {inputs:?}: expected one failing row, found {}",
+            matching.len()
+        );
+    };
+    let values = eval_all(&dag.nodes, row, row, &[], false, false);
+    let mut failed = dag
+        .constraint_idx
+        .iter()
+        .map(|&i| values[i])
+        .filter(|&v| v != F::ZERO)
+        .collect::<Vec<_>>();
+    failed.sort_by_key(F::as_canonical_u32);
+    let mut expected = expected.to_vec();
+    expected.sort_by_key(F::as_canonical_u32);
+    assert_eq!(failed, expected, "{rule} {inputs:?}: local equations");
 }
 
 fn assert_rule_inputs(circuit: &KernelCircuit, instance: &RuleInstance, cells: &[F]) {
@@ -813,3 +1153,7 @@ fn projection_requires_exactly_the_constructor_argument_count() {
 mod corpus;
 mod lookups;
 mod records;
+
+mod admission_scope;
+
+mod separation_inputs;

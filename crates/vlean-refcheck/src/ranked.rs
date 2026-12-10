@@ -47,8 +47,8 @@ pub(crate) enum Fact {
     Admitted(Id),
     FamilyType(Id, Id, u64),
     FamilyFields(Id, Id, Id, Id, Id, u64),
-    FamilyHyps([u64; 7], Id, Id, Id, Id, u64),
-    OpenTele(Id, Id, Id, u64, Id, Id, Id),
+    FamilyHyps([u64; 7], Id, Id, Id, Id, Id, u64),
+    OpenTele(Id, Id, Id, u64, u64, Id, Id, Id),
     NestedCopy([u64; 6]),
     NestedSite([u64; 6]),
     NestedMiss(Id, Id),
@@ -1737,7 +1737,9 @@ impl Replay<'_, '_> {
         let array = |id| self.stores.expression_arrays.get(id);
         let (block, params, raw) = (n("block"), n("params"), n("raw"));
         require(raw <= 1, "telescope raw mode must be Boolean")?;
-        let fact = |xs, domains, cursor| Fact::OpenTele(t, block, params, raw, xs, domains, cursor);
+        let start = n("index_start");
+        let fact =
+            |xs, domains, cursor| Fact::OpenTele(t, block, params, raw, start, xs, domains, cursor);
         let domains = n("domains");
         let result = if self.row.rule == "open-tele-nil" {
             require(
@@ -1785,6 +1787,13 @@ impl Replay<'_, '_> {
             }
             self.optional_red(1, cursor, pi)?;
             self.optional_eq(2, a, x_type, 0)?;
+            let index_domain = start != 0 && index + 1 >= start;
+            require(
+                n("index_domain") == u64::from(index_domain),
+                "wrong former index position",
+            )?;
+            self.telescope_domain_sort(3, a != x_type, x_type, n("X_type"), n("X_sort"))?;
+            self.telescope_domain_sort(5, index_domain, a, n("A_type"), n("A_sort"))?;
             require(
                 array(p)?.fvb <= n("d"),
                 "telescope local is not fresh for the prefix",
@@ -1808,6 +1817,28 @@ impl Replay<'_, '_> {
             )?;
         }
         Ok(fact(xs, domains, result))
+    }
+
+    fn telescope_domain_sort(
+        &self,
+        premise: usize,
+        active: bool,
+        e: Id,
+        ty: Id,
+        sort: Id,
+    ) -> Result<()> {
+        if !active {
+            return require(ty == sort, "inactive telescope sort reduction");
+        }
+        require(
+            matches!(
+                self.stores.expressions.get(sort)?.node,
+                ExprNode::Sort { .. }
+            ),
+            "telescope domain does not infer a sort",
+        )?;
+        self.premise(premise, Fact::Check(e, ty))?;
+        self.optional_red(premise + 1, ty, sort)
     }
 
     fn empty_admission(&self) -> Result<[Id; 2]> {

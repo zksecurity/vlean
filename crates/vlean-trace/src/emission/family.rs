@@ -10,6 +10,7 @@ use vlean_cert::SlotKind;
 use vlean_import::NameNode;
 
 mod hypotheses;
+mod separation;
 use hypotheses::{HypothesisContext, HypothesisRow, Recursion, Target};
 
 type RowFields = Vec<(&'static str, u64)>;
@@ -563,6 +564,7 @@ impl Recording {
                 block: universes.members,
                 shared,
                 raw: false,
+                index_start: Some(params.len()),
             },
         )?;
         let terminal = telescope.result;
@@ -701,6 +703,7 @@ impl Recording {
                 block: ctx.members,
                 shared: ctx.params,
                 raw: true,
+                index_start: None,
             },
         )?;
         premises.push((3, telescope.rank));
@@ -803,13 +806,15 @@ impl Recording {
             rec_apps,
             min_depth: ctor.min_depth,
         };
-        let (calls, is_rec, rank) = self.record_hypotheses(
+        let (calls, recursive_fields, is_rec, rank) = self.record_hypotheses(
             tc,
             &hypothesis,
             &ctor.fields,
             &ctor.domains,
             &ctor.hypotheses,
         )?;
+        let result_indices = self.expression_array(&ctor.indices);
+        self.record_locals_absent(tc, recursive_fields, result_indices)?;
         ctor.premises.push((4, rank));
         let rhs_binders = self.concat_with(Some(tc), prefix, &ctor.fields)?;
         let mut binders = prefix.to_vec();
@@ -820,6 +825,7 @@ impl Recording {
         ctor.row.extend([
             ("is_rec", u64::from(is_rec)),
             ("calls", self.expression_array(&calls)),
+            ("recursive_fields", recursive_fields),
             ("rhs_binders", rhs_binders),
             ("rhs_body", rhs_body as u64),
             ("rhs_tail", rhs_tail as u64),

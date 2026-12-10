@@ -78,7 +78,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (252 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (253 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -1309,12 +1309,17 @@ the canonical Eq block member and the four addresses derived from its quotient
 package. K reserves these 30 names for every slot, including imports and unpublished slots. It also reserves
 `outParam`, `semiOutParam`, `optParam` and `autoParam`, which Lean strips when deriving
 inductive telescopes, and `eagerReduce`, which selects eager argument conversion.
-For these 35 names only the genuine Init v4.36.0 address is admissible. The slot
+The canonical `Quot.sound` axiom is also protected. For these 36 names only the genuine Init
+v4.36.0 address is admissible. The slot
 store compares the full name digest before requiring the pinned address.
 The annotation rules use the authenticated address and exact application arity.
 A direct external field must be unchanged by annotation stripping. Other fields
 use family admission, whose telescope checks definitional equality and uses the
-stripped domain in the derived recursor. Its major premise keeps the inductive type.
+stripped domain in the derived recursor. The carried annotation, when changed, and every opened index domain
+must themselves check as types. The major premise keeps the inductive type. Generated
+recursor equations are closed over the recursor universes. A recursive field may not
+occur in a later walked domain or a result index. Admitting `Quot.lift` also reads the
+canonical `Quot.mk` type.
 
 Lean obtains the Eq constructor from its inductive declaration. The Eq pin
 already binds that constructor. Lean uses `dontcare` for unused substitution
@@ -1392,7 +1397,7 @@ Budgets per kernel proof under the app preset:
   interactions per row this is about 2 x 10^8 rows, well before the cell limit of 3.4 x 10^10 is
   reached. **Interactions per row are the quantity to minimise.**
 
-K registers 252 AIRs, 4 below the recursion verifier's 256-child-AIR limit (section 8.13), and
+K registers 253 AIRs, 3 below the recursion verifier's 256-child-AIR limit (section 8.13), and
 so exceeds the preset's 100-AIR assumption. The soundness level of the actual verifying key is
 therefore computed and required to be at least 100 bits. K's own key generation in
 `vlean-circuit` does not check it: the check is made when L is built over K
@@ -2003,7 +2008,7 @@ Known constraints:
   cached-trace and public-value layouts. Key generation must reproduce the recursive VK,
   including its pre-hash, when rebuilt over itself (section 10.7). A required AIR exposes the
   layer flag (section 12, item 3).
-- A child may have at most 256 AIRs. K has 252, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
+- A child may have at most 256 AIRs. K has 253, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
 - The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
@@ -3189,12 +3194,12 @@ assumption is exceeded (section 8.12). Registered budgets:
 
 | Key | AIRs | Registered columns / interaction slots / scalar constraints | Constraint-DAG rows cached by the parent | VK-specific bits |
 |---|---:|---:|---:|---:|
-| K | 252 | 29,073 / 12,295 / 14,176 | 176,925 | 100.089831 |
-| L | 47 of 50 | 1,994 of 2,000 / 638 / 2,655 | 25,668 | 100.011720 |
-| J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,460 | 100.107973 |
+| K | 253 | 29,246 / 12,367 / 14,302 | 178,076 | 100.089831 |
+| L | 47 of 50 | 1,995 of 2,000 / 638 / 2,656 | 25,733 | 100.011720 |
+| J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,461 | 100.107973 |
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,426 | 100.107973 |
 
-K uses 191 buses. Its largest individual width, interaction count and scalar constraint count are
+K uses 194 buses. Its largest individual width, interaction count and scalar constraint count are
 791, 741 and 761. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
 plus one cached, within 512 (its final query table is in section 10.9). The
