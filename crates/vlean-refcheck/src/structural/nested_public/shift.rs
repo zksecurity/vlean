@@ -9,39 +9,32 @@ use crate::{natural, number, require, Error, Result, Stores};
 /// The fact a `shift` row concludes.
 pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let n = |name| number(&row.fields, name);
+    // The cases that return their input have no `out` field.
+    let out = || {
+        if row.fields.contains_key("out") {
+            n("out")
+        } else {
+            n("e")
+        }
+    };
     Some(match row.rule.as_str() {
-        "np-shift-inst1-skip" => NpFact::NpInst1(n("e"), n("v"), n("d"), n("e")),
         "np-shift-inst1-eq" => NpFact::NpInst1(n("e"), n("v"), n("d"), n("v")),
-        "np-shift-inst1-gt"
-        | "np-shift-inst1-app"
-        | "np-shift-inst1-lam"
-        | "np-shift-inst1-pi"
-        | "np-shift-inst1-let"
-        | "np-shift-inst1-proj" => NpFact::NpInst1(n("e"), n("v"), n("d"), n("out")),
-        "np-shift-instl-skip" => NpFact::NpInstL(n("e"), n("vs"), n("d"), n("e")),
+        rule if rule.starts_with("np-shift-inst1-") => {
+            NpFact::NpInst1(n("e"), n("v"), n("d"), out())
+        }
         rule if rule.starts_with("np-shift-instl-") => {
-            NpFact::NpInstL(n("e"), n("vs"), n("d"), n("out"))
+            NpFact::NpInstL(n("e"), n("vs"), n("d"), out())
         }
-        "np-shift-lift-skip" => NpFact::NpLift(n("e"), n("n"), n("c"), n("e")),
-        rule if rule.starts_with("np-shift-lift-") => {
-            NpFact::NpLift(n("e"), n("n"), n("c"), n("out"))
-        }
-        "np-shift-instlift-skip" => NpFact::NpInstLift(n("e"), n("vs"), n("d"), n("e")),
+        rule if rule.starts_with("np-shift-lift-") => NpFact::NpLift(n("e"), n("n"), n("c"), out()),
         rule if rule.starts_with("np-shift-instlift-") => {
-            NpFact::NpInstLift(n("e"), n("vs"), n("d"), n("out"))
+            NpFact::NpInstLift(n("e"), n("vs"), n("d"), out())
         }
         "np-shift-drop-zero" => NpFact::NpDrop(n("e"), 0, n("e")),
         "np-shift-drop-step" => NpFact::NpDrop(n("e"), n("n"), n("out")),
-        "np-shift-abs1-skip" | "np-shift-abs1-keep" => {
-            NpFact::NpAbs1(n("e"), n("i"), n("k"), n("e"))
-        }
-        rule if rule.starts_with("np-shift-abs1-") => {
-            NpFact::NpAbs1(n("e"), n("i"), n("k"), n("out"))
-        }
+        rule if rule.starts_with("np-shift-abs1-") => NpFact::NpAbs1(n("e"), n("i"), n("k"), out()),
         "np-shift-abspre-zero" => NpFact::NpAbsPre(0, n("c"), n("e"), n("e")),
         "np-shift-abspre-step" => NpFact::NpAbsPre(n("n"), n("c"), n("e"), n("out")),
-        "np-shift-linst-skip" => NpFact::NpLInst(n("e"), n("us"), n("e")),
-        rule if rule.starts_with("np-shift-linst-") => NpFact::NpLInst(n("e"), n("us"), n("out")),
+        rule if rule.starts_with("np-shift-linst-") => NpFact::NpLInst(n("e"), n("us"), out()),
         "np-shift-map-nil" => NpFact::NpMap(
             n("op"),
             n("n1"),
@@ -73,6 +66,22 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
 /// Check an unranked `shift` row: the case of `Expr.instantiate1` (con-leche
 /// `Kernel/ExprOps.lean:28–40`) that the rule names.
 pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    if let Some((rel, case)) = row
+        .rule
+        .strip_prefix("np-shift-")
+        .and_then(|r| r.split_once('-'))
+    {
+        let r = Row { row, stores };
+        match (rel, case) {
+            ("inst1" | "instl" | "lift" | "instlift", "fvar" | "sort" | "const" | "lit")
+            | ("abs1", "bvar" | "sort" | "const" | "lit")
+            | ("linst", "bvar" | "lit") => return r.same(case),
+            ("inst1", "below") => return r.below("i", "d"),
+            ("lift", "below") => return r.below("i", "c"),
+            ("instl" | "instlift", "below") => return r.below("j", "d"),
+            _ => {}
+        }
+    }
     if let Some(case) = row.rule.strip_prefix("np-shift-instl-") {
         return instl(s, row, stores, case);
     }
@@ -109,10 +118,6 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     let inst1 = |e, out, d| s.np(NpFact::NpInst1(e, v, d, out));
     let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
     match row.rule.as_str() {
-        "np-shift-inst1-skip" => require(
-            stores.expressions.get(n("e"))?.lbr <= d,
-            "np-shift-inst1-skip has a loose bound variable at or above d",
-        ),
         "np-shift-inst1-eq" => shape(*expr("e")? == ExprNode::Bvar { index: d }),
         "np-shift-inst1-gt" => {
             let i = n("i");
@@ -227,15 +232,23 @@ impl Row<'_, '_> {
         require(ok, &format!("{} shape mismatch", self.row.rule))
     }
 
-    /// The case that returns its input: `lbr(e) <= depth`.
-    fn skip(&self, depth: &str) -> Result<()> {
-        require(
-            self.stores.expressions.get(self.n("e"))?.lbr <= self.n(depth),
-            &format!(
-                "{} has a loose bound variable at or above {depth}",
-                self.row.rule
-            ),
-        )
+    /// A case that returns its input, at a term of the kind `case` names (`lit`: a natural or
+    /// string literal).
+    fn same(&self, case: &str) -> Result<()> {
+        let node = self.expr("e")?;
+        self.shape(match case {
+            "bvar" => matches!(node, ExprNode::Bvar { .. }),
+            "fvar" => matches!(node, ExprNode::Fvar { .. }),
+            "sort" => matches!(node, ExprNode::Sort { .. }),
+            "const" => matches!(node, ExprNode::Const { .. }),
+            _ => matches!(node, ExprNode::Nat { .. } | ExprNode::Str { .. }),
+        })
+    }
+
+    /// The case `.bvar i` with `i` (the field `index`) below the field `cutoff`.
+    fn below(&self, index: &str, cutoff: &str) -> Result<()> {
+        let i = self.n(index);
+        self.shape(*self.expr("e")? == ExprNode::Bvar { index: i } && i < self.n(cutoff))
     }
 
     /// The congruence case `case` (`app`, `lam`, `pi`, `let`, `proj`) of a walk: `e` and `out`
@@ -349,7 +362,6 @@ fn instl(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) ->
     let r = Row { row, stores };
     let (vs, d) = (r.n("vs"), r.n("d"));
     match case {
-        "skip" => r.skip("d"),
         "hit" => {
             let (len, j, x, p) = (r.list_var()?, r.n("j"), r.n("x"), r.n("p"));
             r.shape(j - d < len)?;
@@ -369,7 +381,6 @@ fn lift(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> 
     let r = Row { row, stores };
     let (n, cutoff) = (r.n("n"), r.n("c"));
     match case {
-        "skip" => r.skip("c"),
         "var" => {
             let i = r.n("i");
             r.shape(*r.expr("e")? == ExprNode::Bvar { index: i } && cutoff <= i)?;
@@ -391,7 +402,6 @@ fn instlift(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str)
     let r = Row { row, stores };
     let (vs, d) = (r.n("vs"), r.n("d"));
     match case {
-        "skip" => r.skip("d"),
         "hit" => {
             let (len, j, x) = (r.list_var()?, r.n("j"), r.n("x"));
             r.shape(j - d < len)?;
@@ -428,10 +438,6 @@ fn abs1(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> 
     let r = Row { row, stores };
     let (i, k) = (r.n("i"), r.n("k"));
     match case {
-        "skip" => require(
-            stores.expressions.get(r.n("e"))?.fvb <= i,
-            "np-shift-abs1-skip has a free variable at or above i",
-        ),
         "hit" => {
             let ExprNode::Fvar { level, .. } = *r.expr("e")? else {
                 return r.shape(false);
@@ -476,10 +482,6 @@ fn linst(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) ->
     let r = Row { row, stores };
     let us = r.n("us");
     match case {
-        "skip" => require(
-            stores.expressions.get(r.n("e"))?.lpb == 0,
-            "np-shift-linst-skip has a level parameter",
-        ),
         "fvar" => {
             let (t, t2) = (r.n("t"), r.n("t_prime"));
             let ExprNode::Fvar { level, ty } = *r.expr("e")? else {

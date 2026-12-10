@@ -11,20 +11,37 @@ use crate::store::*;
 
 pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
     match rule {
-        "np-shift-inst1-skip" | "np-shift-inst1-eq" | "np-shift-inst1-gt" => inst1_leaf(r, rule),
+        "np-shift-inst1-eq" | "np-shift-inst1-gt" => inst1_leaf(r, rule),
+        // `Kernel/ExprOps.lean` `instantiate1`, `| .bvar i => … else .bvar i` (`i < d`).
+        "np-shift-inst1-below" => below(r, "i", "d", inst1_f),
+        // `instantiate1`, `| .fvar idx ty => .fvar idx ty`.
+        "np-shift-inst1-fvar" => same(r, FVAR, inst1_f),
+        // `instantiate1`, `| .sort u => .sort u`.
+        "np-shift-inst1-sort" => same(r, SORT, inst1_f),
+        // `instantiate1`, `| .const n us => .const n us`.
+        "np-shift-inst1-const" => same(r, CONST, inst1_f),
         "np-shift-inst1-app" => inst1_app(r),
         "np-shift-inst1-lam" => inst1_binder(r, LAM),
         "np-shift-inst1-pi" => inst1_binder(r, PI),
         "np-shift-inst1-let" => inst1_let(r),
+        // `instantiate1`, `| .lit l => .lit l` (a `NAT` or `STR` node).
+        "np-shift-inst1-lit" => same(r, LIT, inst1_f),
         "np-shift-inst1-proj" => inst1_proj(r),
-        // `Kernel/ExprOps.lean` `instantiateList`, `| .bvar j => if j < d then .bvar j` and every
-        // other case on a term without a loose `bvar` at or above `d`.
-        "np-shift-instl-skip" => skip(r, "d", |r, e, out| np_inst_l(e, r.n("vs"), r.n("d"), out)),
+        // `Kernel/ExprOps.lean` `instantiateList`, `| .bvar j => if j < d then .bvar j`.
+        "np-shift-instl-below" => below(r, "j", "d", instl_f),
         // `instantiateList`, `… else if h : j - d < vs.length then instantiateList vs[j - d]
         // (vs.take (j - d)) d`.
         "np-shift-instl-hit" => instl_hit(r),
         // `instantiateList`, `… else .bvar (j - vs.length)`.
         "np-shift-instl-high" => list_high(r, np_inst_l),
+        // `instantiateList`, `| .fvar idx ty => .fvar idx ty`.
+        "np-shift-instl-fvar" => same(r, FVAR, instl_f),
+        // `instantiateList`, `| .sort u => .sort u`.
+        "np-shift-instl-sort" => same(r, SORT, instl_f),
+        // `instantiateList`, `| .const n us => .const n us`.
+        "np-shift-instl-const" => same(r, CONST, instl_f),
+        // `instantiateList`, `| .lit l => .lit l` (a `NAT` or `STR` node).
+        "np-shift-instl-lit" => same(r, LIT, instl_f),
         // `instantiateList`, `| .app f a`, `| .lam ty body`, `| .forallE ty body`,
         // `| .letE ty val body` and `| .proj s i e`: the same walk on every child, `d + 1` under
         // a binder.
@@ -33,11 +50,19 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-shift-instl-pi" => congruence(r, PI, at_depth(r, "vs", "d", np_inst_l)),
         "np-shift-instl-let" => congruence(r, LET, at_depth(r, "vs", "d", np_inst_l)),
         "np-shift-instl-proj" => congruence(r, PROJ, at_depth(r, "vs", "d", np_inst_l)),
-        // `Kernel/ExprOps.lean` `liftLooseBVars`, `| c, .bvar i => … else .bvar i` and every other
-        // case on a term without a loose `bvar` at or above the cutoff `c`.
-        "np-shift-lift-skip" => skip(r, "c", |r, e, out| np_lift(e, r.n("n"), r.n("c"), out)),
-        // `liftLooseBVars`, `| c, .bvar i => if i ≥ c then .bvar (i + amount)`.
+        // `Kernel/ExprOps.lean` `liftLooseBVars`, `| c, .bvar i => if i ≥ c then .bvar (i +
+        // amount)`.
         "np-shift-lift-var" => lift_var(r),
+        // `liftLooseBVars`, `… else .bvar i` (`i < c`).
+        "np-shift-lift-below" => below(r, "i", "c", lift_f),
+        // `liftLooseBVars`, `| _, .fvar i ty => .fvar i ty`.
+        "np-shift-lift-fvar" => same(r, FVAR, lift_f),
+        // `liftLooseBVars`, `| _, .sort u => .sort u`.
+        "np-shift-lift-sort" => same(r, SORT, lift_f),
+        // `liftLooseBVars`, `| _, .const n us => .const n us`.
+        "np-shift-lift-const" => same(r, CONST, lift_f),
+        // `liftLooseBVars`, `| _, .lit l => .lit l` (a `NAT` or `STR` node).
+        "np-shift-lift-lit" => same(r, LIT, lift_f),
         // `liftLooseBVars`, `| c, .app a b`, `| c, .lam ty body`, `| c, .forallE ty body`,
         // `| c, .letE ty v body` and `| c, .proj s i e`: `c + 1` under a binder.
         "np-shift-lift-app" => congruence(r, APP, at_depth(r, "n", "c", np_lift)),
@@ -45,16 +70,21 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-shift-lift-pi" => congruence(r, PI, at_depth(r, "n", "c", np_lift)),
         "np-shift-lift-let" => congruence(r, LET, at_depth(r, "n", "c", np_lift)),
         "np-shift-lift-proj" => congruence(r, PROJ, at_depth(r, "n", "c", np_lift)),
-        // `Kernel/ExprOps.lean` `instantiateLift`, `| .bvar j => if j < d then .bvar j` and every
-        // other case on a term without a loose `bvar` at or above `d`.
-        "np-shift-instlift-skip" => skip(r, "d", |r, e, out| {
-            np_inst_lift(e, r.n("vs"), r.n("d"), out)
-        }),
+        // `Kernel/ExprOps.lean` `instantiateLift`, `| .bvar j => if j < d then .bvar j`.
+        "np-shift-instlift-below" => below(r, "j", "d", instlift_f),
         // `instantiateLift`, `… else if h : j - d < vs.length then Expr.liftLooseBVars d 0
         // vs[j - d]`.
         "np-shift-instlift-hit" => instlift_hit(r),
         // `instantiateLift`, `… else .bvar (j - vs.length)`.
         "np-shift-instlift-high" => list_high(r, np_inst_lift),
+        // `instantiateLift`, `| .fvar idx ty => .fvar idx ty`.
+        "np-shift-instlift-fvar" => same(r, FVAR, instlift_f),
+        // `instantiateLift`, `| .sort u => .sort u`.
+        "np-shift-instlift-sort" => same(r, SORT, instlift_f),
+        // `instantiateLift`, `| .const n us => .const n us`.
+        "np-shift-instlift-const" => same(r, CONST, instlift_f),
+        // `instantiateLift`, `| .lit l => .lit l` (a `NAT` or `STR` node).
+        "np-shift-instlift-lit" => same(r, LIT, instlift_f),
         // `instantiateLift`, `| .app f a`, `| .lam ty body`, `| .forallE ty body`,
         // `| .letE ty val body` and `| .proj s i e`: `d + 1` under a binder.
         "np-shift-instlift-app" => congruence(r, APP, at_depth(r, "vs", "d", np_inst_lift)),
@@ -69,14 +99,18 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         }
         // `dropVars`, `| n + 1, e => dropVars n (e.instantiate1 (.sort .zero))`.
         "np-shift-drop-step" => drop_step(r),
-        // `Kernel/ExprOps.lean` `abstract1`, `| .bvar i => .bvar i`, `| .fvar idx ty` with
-        // `idx < d`, and every other case on a term without a free variable at or above `d`
-        // (the bus's `i`).
-        "np-shift-abs1-skip" => abs1_skip(r),
-        // `abstract1`, `| .fvar idx ty => if idx = d then .bvar k`.
+        // `Kernel/ExprOps.lean` `abstract1`, `| .bvar i => .bvar i`.
+        "np-shift-abs1-bvar" => same(r, BVAR, abs1_f),
+        // `abstract1`, `| .fvar idx ty => if idx = d then .bvar k` (`d` is the bus's `i`).
         "np-shift-abs1-hit" => abs1_hit(r),
         // `abstract1`, `… else .fvar idx ty`.
         "np-shift-abs1-keep" => abs1_keep(r),
+        // `abstract1`, `| .sort u => .sort u`.
+        "np-shift-abs1-sort" => same(r, SORT, abs1_f),
+        // `abstract1`, `| .const n us => .const n us`.
+        "np-shift-abs1-const" => same(r, CONST, abs1_f),
+        // `abstract1`, `| .lit l => .lit l` (a `NAT` or `STR` node).
+        "np-shift-abs1-lit" => same(r, LIT, abs1_f),
         // `abstract1`, `| .app f a`, `| .lam ty body`, `| .forallE ty body`,
         // `| .letE ty val body` and `| .proj s i e`: `k + 1` under a binder.
         "np-shift-abs1-app" => congruence(r, APP, at_depth(r, "i", "k", np_abs1)),
@@ -91,15 +125,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         }
         // `abstractPrefix`, `| k + 1, c, e => abstractPrefix k (c + 1) (e.abstract1 k c)`.
         "np-shift-abspre-step" => abspre_step(r),
-        // `Kernel/Level.lean` `Expr.instantiateLevelParams`, `| .bvar i => .bvar i`,
-        // `| .lit l => .lit l`, and every other case on a term without a level parameter
-        // (`lpb(e) = 0`).
-        "np-shift-linst-skip" => {
-            let (e, us) = (r.n("e"), r.n("us"));
-            let node = expression(&mut r.s, &r.g, e.clone());
-            r.eq(node.lpb, c(0));
-            r.give_fact(np_linst(e.clone(), us, e));
-        }
+        // `Kernel/Level.lean` `Expr.instantiateLevelParams`, `| .bvar i => .bvar i`.
+        "np-shift-linst-bvar" => same(r, BVAR, linst_f),
         // `instantiateLevelParams`, `| .fvar idx ty => .fvar idx (ty.instantiateLevelParams ks
         // us)`.
         "np-shift-linst-fvar" => linst_fvar(r),
@@ -107,6 +134,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-shift-linst-sort" => linst_sort(r),
         // `instantiateLevelParams`, `| .const n vs => .const n (vs.map (Level.subst ks us))`.
         "np-shift-linst-const" => linst_const(r),
+        // `instantiateLevelParams`, `| .lit l => .lit l` (a `NAT` or `STR` node).
+        "np-shift-linst-lit" => same(r, LIT, linst_f),
         // `instantiateLevelParams`, `| .app f a`, `| .lam ty body`, `| .forallE ty body`,
         // `| .letE ty val body` and `| .proj s i e`: the same substitution on every child.
         "np-shift-linst-app" => congruence(r, APP, linst_at(r)),
@@ -153,14 +182,6 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
 fn inst1_leaf(r: &mut Rule<'_>, rule: &str) {
     let (e, v, d) = (r.n("e"), r.n("v"), r.n("d"));
     let out = match rule {
-        // No `bvar j` with `j >= d` occurs in `e` (`lbr(e) <= d`), so every case of
-        // `instantiate1` returns its input: the `fvar`, `sort`, `const` and `lit` cases, `bvar i`
-        // with `i < d`, and any compound term by induction.
-        "np-shift-inst1-skip" => {
-            let node = expression(&mut r.s, &r.g, e.clone());
-            r.le(node.lbr, d.clone());
-            e.clone()
-        }
         // `| .bvar i => if i = d then v`.
         "np-shift-inst1-eq" => {
             r.ex(e.clone(), BVAR, std::slice::from_ref(&d));
@@ -226,14 +247,58 @@ fn inst1_proj(r: &mut Rule<'_>) {
     r.give_fact(np_inst1(e, v, d, out));
 }
 
-/// The case of a walk that returns its input: no `bvar` at or above the depth field `depth` occurs
-/// in `e` (`lbr(e) <= depth`).
-fn skip<const N: usize>(r: &mut Rule<'_>, depth: &str, fact: impl Fn(&Rule<'_>, E, E) -> Fact<N>) {
-    let (e, depth) = (r.n("e"), r.n(depth));
-    let node = expression(&mut r.s, &r.g, e.clone());
-    r.le(node.lbr, depth);
+/// The kind `same` reads as `.lit l`: a `NAT` or a `STR` node.
+const LIT: u32 = u32::MAX;
+
+/// A case that returns its input `e`, a term of kind `kind` (`LIT`: either literal kind); the row
+/// concludes `fact(e, e)`.
+fn same<const N: usize>(r: &mut Rule<'_>, kind: u32, fact: fn(&Rule<'_>, E, E) -> Fact<N>) {
+    let e = r.n("e");
+    if kind == LIT {
+        let node = expression(&mut r.s, &r.g, e.clone());
+        let nat = r.s.is_zero(&r.g, node.kind.clone() - c(NAT));
+        let string = r.s.is_zero(&r.g, node.kind - c(STR));
+        r.eq(nat + string, c(1));
+    } else {
+        r.ex(e.clone(), kind, &[]);
+    }
     let fact = fact(r, e.clone(), e);
     r.give_fact(fact);
+}
+
+/// The case `.bvar i` with `i` (the field `index`) below the field `cutoff`, which returns its
+/// input.
+fn below<const N: usize>(
+    r: &mut Rule<'_>,
+    index: &str,
+    cutoff: &str,
+    fact: fn(&Rule<'_>, E, E) -> Fact<N>,
+) {
+    let (e, i, cutoff) = (r.n("e"), r.n(index), r.n(cutoff));
+    r.ex(e.clone(), BVAR, std::slice::from_ref(&i));
+    r.lt(i, cutoff);
+    let fact = fact(r, e.clone(), e);
+    r.give_fact(fact);
+}
+
+/// The facts of the walks at the row's fixed arguments, from `e` to `out`.
+fn inst1_f(r: &Rule<'_>, e: E, out: E) -> Fact<4> {
+    np_inst1(e, r.n("v"), r.n("d"), out)
+}
+fn instl_f(r: &Rule<'_>, e: E, out: E) -> Fact<4> {
+    np_inst_l(e, r.n("vs"), r.n("d"), out)
+}
+fn lift_f(r: &Rule<'_>, e: E, out: E) -> Fact<4> {
+    np_lift(e, r.n("n"), r.n("c"), out)
+}
+fn instlift_f(r: &Rule<'_>, e: E, out: E) -> Fact<4> {
+    np_inst_lift(e, r.n("vs"), r.n("d"), out)
+}
+fn abs1_f(r: &Rule<'_>, e: E, out: E) -> Fact<4> {
+    np_abs1(e, r.n("i"), r.n("k"), out)
+}
+fn linst_f(r: &Rule<'_>, e: E, out: E) -> Fact<3> {
+    np_linst(e, r.n("us"), out)
 }
 
 /// A walk's fact `bus(x, a, depth + under, y)` at a child `x` under `under` more binders, for the
@@ -343,14 +408,6 @@ fn drop_step(r: &mut Rule<'_>) {
     r.need_fact(np_inst1(e.clone(), z, c(0), e2.clone()));
     r.need_fact(np_drop(e2, n.clone() - c(1), out.clone()));
     r.give_fact(np_drop(e, n, out));
-}
-
-/// `abstract1 e i k` on a term without a free variable at or above `i` (`fvb(e) <= i`): `e`.
-fn abs1_skip(r: &mut Rule<'_>) {
-    let [e, i, k] = ["e", "i", "k"].map(|key| r.n(key));
-    let node = expression(&mut r.s, &r.g, e.clone());
-    r.le(node.fvb, i.clone());
-    r.give_fact(np_abs1(e.clone(), i, k, e));
 }
 
 /// `abstract1 (.fvar i ty) i k = .bvar k`.

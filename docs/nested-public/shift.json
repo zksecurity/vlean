@@ -1,17 +1,6 @@
 {
   "rules": [
     {
-      "rule": "np-shift-inst1-skip",
-      "fields": {
-        "e": "expression",
-        "v": "expression",
-        "d": "natural"
-      },
-      "ranked": false,
-      "conclusion": "NpInst1(e,v,d)=e",
-      "premises": []
-    },
-    {
       "rule": "np-shift-inst1-eq",
       "fields": {
         "e": "expression",
@@ -33,6 +22,62 @@
       },
       "ranked": false,
       "conclusion": "NpInst1(e,v,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-inst1-below",
+      "fields": {
+        "e": "expression",
+        "v": "expression",
+        "d": "natural",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInst1(e,v,d)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-inst1-fvar",
+      "fields": {
+        "e": "expression",
+        "v": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInst1(e,v,d)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-inst1-sort",
+      "fields": {
+        "e": "expression",
+        "v": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInst1(e,v,d)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-inst1-const",
+      "fields": {
+        "e": "expression",
+        "v": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInst1(e,v,d)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-inst1-lit",
+      "fields": {
+        "e": "expression",
+        "v": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInst1(e,v,d)=e",
       "premises": []
     },
     {
@@ -116,11 +161,12 @@
       "premises": []
     },
     {
-      "rule": "np-shift-instl-skip",
+      "rule": "np-shift-instl-below",
       "fields": {
         "e": "expression",
         "vs": "expression_array",
-        "d": "natural"
+        "d": "natural",
+        "j": "natural"
       },
       "ranked": false,
       "conclusion": "NpInstL(e,vs,d)=e",
@@ -152,6 +198,50 @@
       },
       "ranked": false,
       "conclusion": "NpInstL(e,vs,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instl-fvar",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInstL(e,vs,d)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instl-sort",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInstL(e,vs,d)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instl-const",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInstL(e,vs,d)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instl-lit",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInstL(e,vs,d)=e",
       "premises": []
     },
     {
@@ -235,17 +325,6 @@
       "premises": []
     },
     {
-      "rule": "np-shift-lift-skip",
-      "fields": {
-        "e": "expression",
-        "n": "natural",
-        "c": "natural"
-      },
-      "ranked": false,
-      "conclusion": "NpLift(e,n,c)=e",
-      "premises": []
-    },
-    {
       "rule": "np-shift-lift-var",
       "fields": {
         "e": "expression",
@@ -256,6 +335,62 @@
       },
       "ranked": false,
       "conclusion": "NpLift(e,n,c)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-lift-below",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "c": "natural",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLift(e,n,c)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-lift-fvar",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "c": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLift(e,n,c)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-lift-sort",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "c": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLift(e,n,c)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-lift-const",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "c": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLift(e,n,c)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-lift-lit",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "c": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLift(e,n,c)=e",
       "premises": []
     },
     {
@@ -339,11 +474,12 @@
       "premises": []
     },
     {
-      "rule": "np-shift-instlift-skip",
+      "rule": "np-shift-instlift-below",
       "fields": {
         "e": "expression",
         "vs": "expression_array",
-        "d": "natural"
+        "d": "natural",
+        "j": "natural"
       },
       "ranked": false,
       "conclusion": "NpInstLift(e,vs,d)=e",
@@ -374,6 +510,50 @@
       },
       "ranked": false,
       "conclusion": "NpInstLift(e,vs,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instlift-fvar",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInstLift(e,vs,d)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instlift-sort",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInstLift(e,vs,d)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instlift-const",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInstLift(e,vs,d)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instlift-lit",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInstLift(e,vs,d)=e",
       "premises": []
     },
     {
@@ -479,7 +659,7 @@
       "premises": []
     },
     {
-      "rule": "np-shift-abs1-skip",
+      "rule": "np-shift-abs1-bvar",
       "fields": {
         "e": "expression",
         "i": "natural",
@@ -508,6 +688,39 @@
         "i": "natural",
         "k": "natural",
         "idx": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpAbs1(e,i,k)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-abs1-sort",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpAbs1(e,i,k)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-abs1-const",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpAbs1(e,i,k)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-abs1-lit",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "k": "natural"
       },
       "ranked": false,
       "conclusion": "NpAbs1(e,i,k)=e",
@@ -617,7 +830,7 @@
       "premises": []
     },
     {
-      "rule": "np-shift-linst-skip",
+      "rule": "np-shift-linst-bvar",
       "fields": {
         "e": "expression",
         "us": "level_array"
@@ -663,6 +876,16 @@
       },
       "ranked": false,
       "conclusion": "NpLInst(e,us)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-linst-lit",
+      "fields": {
+        "e": "expression",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "NpLInst(e,us)=e",
       "premises": []
     },
     {

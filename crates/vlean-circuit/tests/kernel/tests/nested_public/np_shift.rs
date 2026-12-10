@@ -13,32 +13,48 @@ use super::*;
 
 /// The rules of `docs/nested-public/shift.json` that this module controls.
 pub(super) const COVERED: &[&str] = &[
-    "np-shift-inst1-skip",
     "np-shift-inst1-eq",
     "np-shift-inst1-gt",
+    "np-shift-inst1-below",
+    "np-shift-inst1-fvar",
+    "np-shift-inst1-sort",
+    "np-shift-inst1-const",
+    "np-shift-inst1-lit",
     "np-shift-inst1-app",
     "np-shift-inst1-lam",
     "np-shift-inst1-pi",
     "np-shift-inst1-let",
     "np-shift-inst1-proj",
-    "np-shift-instl-skip",
+    "np-shift-instl-below",
     "np-shift-instl-hit",
     "np-shift-instl-high",
+    "np-shift-instl-fvar",
+    "np-shift-instl-sort",
+    "np-shift-instl-const",
+    "np-shift-instl-lit",
     "np-shift-instl-app",
     "np-shift-instl-lam",
     "np-shift-instl-pi",
     "np-shift-instl-let",
     "np-shift-instl-proj",
-    "np-shift-lift-skip",
     "np-shift-lift-var",
+    "np-shift-lift-below",
+    "np-shift-lift-fvar",
+    "np-shift-lift-sort",
+    "np-shift-lift-const",
+    "np-shift-lift-lit",
     "np-shift-lift-app",
     "np-shift-lift-lam",
     "np-shift-lift-pi",
     "np-shift-lift-let",
     "np-shift-lift-proj",
-    "np-shift-instlift-skip",
+    "np-shift-instlift-below",
     "np-shift-instlift-hit",
     "np-shift-instlift-high",
+    "np-shift-instlift-fvar",
+    "np-shift-instlift-sort",
+    "np-shift-instlift-const",
+    "np-shift-instlift-lit",
     "np-shift-instlift-app",
     "np-shift-instlift-lam",
     "np-shift-instlift-pi",
@@ -46,9 +62,12 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-instlift-proj",
     "np-shift-drop-zero",
     "np-shift-drop-step",
-    "np-shift-abs1-skip",
+    "np-shift-abs1-bvar",
     "np-shift-abs1-hit",
     "np-shift-abs1-keep",
+    "np-shift-abs1-sort",
+    "np-shift-abs1-const",
+    "np-shift-abs1-lit",
     "np-shift-abs1-app",
     "np-shift-abs1-lam",
     "np-shift-abs1-pi",
@@ -56,10 +75,11 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-abs1-proj",
     "np-shift-abspre-zero",
     "np-shift-abspre-step",
-    "np-shift-linst-skip",
+    "np-shift-linst-bvar",
     "np-shift-linst-fvar",
     "np-shift-linst-sort",
     "np-shift-linst-const",
+    "np-shift-linst-lit",
     "np-shift-linst-app",
     "np-shift-linst-lam",
     "np-shift-linst-pi",
@@ -84,79 +104,45 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-closel-cons",
 ];
 
-/// Add the rows deriving `NpInst1(e, v, d) = out` and return `out`. The rule is chosen by the
-/// shape of `e`, preferring `skip` whenever it applies.
+/// The case of the walk `prefix` that returns the leaf `e` unchanged (`fvar`, `sort`, `const`,
+/// `lit`): add its row and return `e`, or `None` if `e` is not such a leaf.
+fn leaf(rows: &mut Rows, prefix: &str, base: &[(&str, u64)], e: u64) -> Option<u64> {
+    let kind = match rows.expr(e).node {
+        ExprNode::Fvar { .. } => "fvar",
+        ExprNode::Sort { .. } => "sort",
+        ExprNode::Const { .. } => "const",
+        ExprNode::Nat { .. } | ExprNode::Str { .. } => "lit",
+        _ => return None,
+    };
+    rows.row(&format!("{prefix}-{kind}"), base);
+    Some(e)
+}
+
+/// Add the rows deriving `NpInst1(e, v, d) = out` and return `out`, one rule per case of
+/// `instantiate1` chosen by the shape of `e`.
 fn inst1(rows: &mut Rows, e: u64, v: u64, d: u64) -> u64 {
     let base = [("e", e), ("v", v), ("d", d)];
-    if rows.expr(e).lbr <= d {
-        rows.row("np-shift-inst1-skip", &base);
-        return e;
-    }
     match rows.expr(e).node.clone() {
         ExprNode::Bvar { index } if index == d => {
             rows.row("np-shift-inst1-eq", &base);
             v
         }
-        ExprNode::Bvar { index } => {
+        ExprNode::Bvar { index } if index > d => {
             let out = rows.bvar(index - 1);
             let fields = [base.as_slice(), &[("i", index), ("out", out)]].concat();
             rows.row("np-shift-inst1-gt", &fields);
             out
         }
-        ExprNode::App { function, argument } => {
-            let (f2, a2) = (inst1(rows, function, v, d), inst1(rows, argument, v, d));
-            let out = rows.app(f2, a2);
-            let children = [("f", function), ("a", argument), ("f_prime", f2)];
-            let fields = [&base[..], &children, &[("a_prime", a2), ("out", out)]].concat();
-            rows.row("np-shift-inst1-app", &fields);
-            out
+        ExprNode::Bvar { index } => {
+            let fields = [base.as_slice(), &[("i", index)]].concat();
+            rows.row("np-shift-inst1-below", &fields);
+            e
         }
-        ExprNode::Lam { domain, body } | ExprNode::Pi { domain, body } => {
-            let lam = matches!(rows.expr(e).node, ExprNode::Lam { .. });
-            let (t2, b2) = (inst1(rows, domain, v, d), inst1(rows, body, v, d + 1));
-            let out = if lam {
-                rows.lam(t2, b2)
-            } else {
-                rows.pi(t2, b2)
-            };
-            let children = [("t", domain), ("b", body), ("t_prime", t2), ("b_prime", b2)];
-            let fields = [&base[..], &children, &[("out", out)]].concat();
-            let rule = if lam {
-                "np-shift-inst1-lam"
-            } else {
-                "np-shift-inst1-pi"
-            };
-            rows.row(rule, &fields);
-            out
-        }
-        ExprNode::Let { ty, value, body } => {
-            let t2 = inst1(rows, ty, v, d);
-            let x2 = inst1(rows, value, v, d);
-            let b2 = inst1(rows, body, v, d + 1);
-            let out = rows.let_(t2, x2, b2);
-            let children = [("t", ty), ("x", value), ("b", body)];
-            let images = [
-                ("t_prime", t2),
-                ("x_prime", x2),
-                ("b_prime", b2),
-                ("out", out),
-            ];
-            let fields = [&base[..], &children, &images].concat();
-            rows.row("np-shift-inst1-let", &fields);
-            out
-        }
-        ExprNode::Proj {
-            structure,
-            index,
-            target,
-        } => {
-            let t2 = inst1(rows, target, v, d);
-            let out = rows.proj(structure, index, t2);
-            let images = [("t", target), ("t_prime", t2), ("out", out)];
-            rows.row("np-shift-inst1-proj", &[&base[..], &images].concat());
-            out
-        }
-        node => unreachable!("lbr(e) > d excludes {node:?}"),
+        _ => leaf(rows, "np-shift-inst1", &base, e).unwrap_or_else(|| {
+            congruence(rows, "np-shift-inst1", &base, e, &mut |rows, x, under| {
+                inst1(rows, x, v, d + under)
+            })
+        }),
     }
 }
 
@@ -170,26 +156,57 @@ fn with_inductive() -> (Rows, u64) {
 const MISSING_INST1: &str = "missing structural premise NestedPublic(NpInst1";
 
 #[test]
-fn inst1_skip() {
-    let m = Mutations::new();
-    // Accepted: `instantiate1 (λ _ : Sort 0. bvar 0) v 0` is its input.
-    let mut rows = Rows::new();
-    let ty = rows.sort_zero();
-    let one = rows.bvar(0);
-    let e = rows.lam(ty, one);
-    let v = rows.fvar(0, ty);
-    assert_eq!(inst1(&mut rows, e, v, 0), e);
-    rows.accept(&m);
-    // Rejected: `bvar 1` has a loose bound variable at `d = 1`.
-    let mut rows = Rows::new();
-    let (e, ty) = (rows.bvar(1), rows.sort_zero());
-    let v = rows.fvar(0, ty);
-    rows.row("np-shift-inst1-skip", &[("e", e), ("v", v), ("d", 1)]);
-    rows.reject(
-        &m,
-        "at or above d",
-        Expect::Bus(Bus::Range12),
-        "skip below lbr",
+fn inst1_below() {
+    below_controls(
+        "np-shift-inst1",
+        "i",
+        |rows, e, d| {
+            let ty = rows.sort_zero();
+            let v = rows.fvar(0, ty);
+            vec![("e", e), ("v", v), ("d", d)]
+        },
+        |rows, e, d| {
+            let ty = rows.sort_zero();
+            let v = rows.fvar(0, ty);
+            inst1(rows, e, v, d)
+        },
+    );
+}
+
+#[test]
+fn inst1_leaves() {
+    leaf_controls(
+        "np-shift-inst1",
+        &["fvar", "sort", "const", "lit"],
+        |rows, e| {
+            let ty = rows.sort_zero();
+            let v = rows.fvar(0, ty);
+            vec![("e", e), ("v", v), ("d", 0)]
+        },
+        |rows, e| {
+            let ty = rows.sort_zero();
+            let v = rows.fvar(0, ty);
+            inst1(rows, e, v, 0)
+        },
+    );
+}
+
+#[test]
+fn inst1_depth() {
+    depth_controls(
+        "np-shift-inst1",
+        Bus::NpInst1,
+        |rows| rows.bvar(0),
+        |rows, e| {
+            let ty = rows.sort_zero();
+            let v = rows.fvar(0, ty);
+            vec![("e", e), ("v", v), ("d", 0)]
+        },
+        |rows, e, under| {
+            let ty = rows.sort_zero();
+            let v = rows.fvar(0, ty);
+            inst1(rows, e, v, under)
+        },
     );
 }
 
@@ -540,48 +557,153 @@ fn congruence_controls(
     for kind in ["app", "lam", "pi", "let", "proj"] {
         let (mut rows, nat) = with_inductive();
         let s = rows.sort_zero();
+        let changed = leaf(&mut rows, u64::from(matches!(kind, "lam" | "pi" | "let")));
         let e = match kind {
-            "app" => {
-                let x = leaf(&mut rows, 0);
-                rows.app(s, x)
-            }
-            "lam" => {
-                let x = leaf(&mut rows, 1);
-                rows.lam(s, x)
-            }
-            "pi" => {
-                let x = leaf(&mut rows, 1);
-                rows.pi(s, x)
-            }
-            "let" => {
-                let x = leaf(&mut rows, 1);
-                rows.let_(s, s, x)
-            }
-            _ => {
-                let x = leaf(&mut rows, 0);
-                rows.proj(nat, 0, x)
-            }
+            "app" => rows.app(s, changed),
+            "lam" => rows.lam(s, changed),
+            "pi" => rows.pi(s, changed),
+            "let" => rows.let_(s, s, changed),
+            _ => rows.proj(nat, 0, changed),
         };
         let out = walk(&mut rows, e);
         assert_ne!(out, e, "{prefix}-{kind}: the control changes its child");
         rows.nth(&format!("{prefix}-{kind}"), 0);
         rows.accept(&m);
-        rows.remove(leaf_rule, 0);
+        // Remove every `leaf_rule` row at the changed child (and none at the other children).
+        while let Some(nth) = rows
+            .certificate()
+            .rules
+            .iter()
+            .filter(|row| row.rule == leaf_rule)
+            .position(|row| row.fields["e"] == Field::Integer(changed))
+        {
+            rows.remove(leaf_rule, nth);
+        }
         let missing = format!("missing structural premise NestedPublic({bus:?}");
         rows.reject(&m, &missing, Expect::Bus(bus), &format!("{prefix}-{kind}"));
     }
 }
 
+/// Controls of the cases `<prefix>-<kind>` that return a leaf unchanged: each `kind` (`bvar`,
+/// `fvar`, `sort`, `const`, `lit`) derived with `walk` and accepted; the rule at an application,
+/// with the row fields `base(rows, e)`, rejected at the row's equations.
+fn leaf_controls(
+    prefix: &str,
+    kinds: &[&str],
+    base: impl Fn(&mut Rows, u64) -> Vec<(&'static str, u64)>,
+    walk: impl Fn(&mut Rows, u64) -> u64,
+) {
+    let m = Mutations::new();
+    for kind in kinds {
+        let (mut rows, nat) = with_inductive();
+        let ty = rows.sort_zero();
+        let e = match *kind {
+            "bvar" => rows.bvar(0),
+            "fvar" => rows.fvar(0, ty),
+            "sort" => ty,
+            "const" => {
+                let nil = rows.levels(&[]);
+                rows.cnst(nat, nil)
+            }
+            _ => rows.nat(3),
+        };
+        assert_eq!(walk(&mut rows, e), e, "{prefix}-{kind}");
+        let rule = format!("{prefix}-{kind}");
+        rows.nth(&rule, 0);
+        rows.accept(&m);
+        let mut rows = Rows::new();
+        let ty = rows.sort_zero();
+        let e = rows.app(ty, ty);
+        let fields = base(&mut rows, e);
+        rows.row(&rule, &fields);
+        let air = air_of(&m, &rule);
+        rows.reject(&m, "shape mismatch", Expect::Air(air), &rule);
+    }
+}
+
+/// Controls of `<prefix>-below` (`.bvar i` with `i` below the cutoff, the field `index`):
+/// `bvar 0` at cutoff 1 derived with `walk(rows, e, cutoff)` and accepted; `bvar 1` at cutoff 1,
+/// with the row fields `base(rows, e, cutoff)`, rejected at the comparison.
+fn below_controls(
+    prefix: &str,
+    index: &str,
+    base: impl Fn(&mut Rows, u64, u64) -> Vec<(&'static str, u64)>,
+    walk: impl Fn(&mut Rows, u64, u64) -> u64,
+) {
+    let m = Mutations::new();
+    let rule = format!("{prefix}-below");
+    let mut rows = Rows::new();
+    let e = rows.bvar(0);
+    assert_eq!(walk(&mut rows, e, 1), e, "{rule}");
+    rows.nth(&rule, 0);
+    rows.accept(&m);
+    let mut rows = Rows::new();
+    let e = rows.bvar(1);
+    let fields = [base(&mut rows, e, 1), vec![(index, 1)]].concat();
+    rows.row(&rule, &fields);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Bus(Bus::Range12),
+        &format!("{rule} at the cutoff"),
+    );
+}
+
+/// For each binder kind (`lam`, `pi`, `let`) of the walk `prefix`, a congruence row whose body
+/// image `body(rows)` is taken at the binder's own depth instead of one more, rejected at the
+/// body's premise on `bus`. `base(rows, e)` gives the row's fixed fields at depth 0, and
+/// `walk(rows, e, under)` derives the walk `under` binders deeper.
+fn depth_controls(
+    prefix: &str,
+    bus: Bus,
+    body: impl Fn(&mut Rows) -> u64,
+    base: impl Fn(&mut Rows, u64) -> Vec<(&'static str, u64)>,
+    walk: impl Fn(&mut Rows, u64, u64) -> u64,
+) {
+    let m = Mutations::new();
+    for kind in ["lam", "pi", "let"] {
+        let mut rows = Rows::new();
+        let (s, b) = (rows.sort_zero(), body(&mut rows));
+        let t2 = walk(&mut rows, s, 0);
+        let b2 = walk(&mut rows, b, 0);
+        let (e, out, children) = match kind {
+            "lam" => (rows.lam(s, b), rows.lam(t2, b2), vec![("t", s), ("b", b)]),
+            "pi" => (rows.pi(s, b), rows.pi(t2, b2), vec![("t", s), ("b", b)]),
+            _ => (
+                rows.let_(s, s, b),
+                rows.let_(t2, t2, b2),
+                vec![("t", s), ("x", s), ("b", b), ("x_prime", t2)],
+            ),
+        };
+        let images = [("t_prime", t2), ("b_prime", b2), ("out", out)];
+        let fields = [base(&mut rows, e), children, images.to_vec()].concat();
+        let rule = format!("{prefix}-{kind}");
+        rows.row(&rule, &fields);
+        let missing = format!("missing structural premise NestedPublic({bus:?}");
+        rows.reject(&m, &missing, Expect::Bus(bus), &format!("{rule} body at d"));
+    }
+}
+
+/// Reject `rows` in both checkers when the failure shows on several buses: the replay fails with
+/// `reason`, and exactly `buses` are unbalanced (no AIR equation fails).
+fn reject_on(rows: &Rows, m: &Mutations, reason: &str, buses: &[Bus], label: &str) {
+    let error = vlean_refcheck::check_assuming(rows.certificate(), &[])
+        .expect_err(label)
+        .to_string();
+    assert!(error.contains(reason), "{label}: {error}");
+    super::harness::reject_exact(m, &rows.traces(m), &[], buses, label);
+}
+
 /// Add the rows deriving `NpInstL(e, [vs…], d) = out` and return `out`; the `NpTake` facts
-/// (family `tele`) are stated by hand. The rule is chosen by the shape of `e`, preferring `skip`.
+/// (family `tele`) are stated by hand. The rule is chosen by the shape of `e`.
 fn instl(rows: &mut Rows, e: u64, vs: &[u64], d: u64) -> u64 {
     let a = rows.exprs(vs);
     let base = [("e", e), ("vs", a), ("d", d)];
-    if rows.expr(e).lbr <= d {
-        rows.row("np-shift-instl-skip", &base);
-        return e;
-    }
     match rows.expr(e).node.clone() {
+        ExprNode::Bvar { index: j } if j < d => {
+            rows.row("np-shift-instl-below", &[&base[..], &[("j", j)]].concat());
+            e
+        }
         ExprNode::Bvar { index: j } if ((j - d) as usize) < vs.len() => {
             let k = (j - d) as usize;
             let x = get(rows, vs, k);
@@ -598,32 +720,89 @@ fn instl(rows: &mut Rows, e: u64, vs: &[u64], d: u64) -> u64 {
             rows.row("np-shift-instl-high", &[&base[..], &fields].concat());
             out
         }
-        _ => congruence(rows, "np-shift-instl", &base, e, &mut |rows, x, under| {
-            instl(rows, x, vs, d + under)
+        _ => leaf(rows, "np-shift-instl", &base, e).unwrap_or_else(|| {
+            congruence(rows, "np-shift-instl", &base, e, &mut |rows, x, under| {
+                instl(rows, x, vs, d + under)
+            })
         }),
     }
 }
 
-#[test]
-fn instl_skip() {
-    let m = Mutations::new();
-    let mut rows = Rows::new();
+fn instl_base(rows: &mut Rows, e: u64, d: u64) -> Vec<(&'static str, u64)> {
     let ty = rows.sort_zero();
-    let (e, v) = (rows.bvar(0), rows.fvar(0, ty));
-    assert_eq!(instl(&mut rows, e, &[v], 1), e);
-    rows.accept(&m);
-    // Rejected: `bvar 1` at `d = 1` is replaced, not kept.
-    let mut rows = Rows::new();
-    let ty = rows.sort_zero();
-    let (e, v) = (rows.bvar(1), rows.fvar(0, ty));
+    let v = rows.fvar(0, ty);
     let vs = rows.exprs(&[v]);
-    rows.row("np-shift-instl-skip", &[("e", e), ("vs", vs), ("d", 1)]);
-    rows.reject(
-        &m,
-        "at or above d",
-        Expect::Bus(Bus::Range12),
-        "skip at bvar d",
+    vec![("e", e), ("vs", vs), ("d", d)]
+}
+
+fn instl_at(rows: &mut Rows, e: u64, d: u64) -> u64 {
+    let ty = rows.sort_zero();
+    let v = rows.fvar(0, ty);
+    instl(rows, e, &[v], d)
+}
+
+#[test]
+fn instl_below() {
+    below_controls("np-shift-instl", "j", instl_base, instl_at);
+}
+
+#[test]
+fn instl_leaves() {
+    leaf_controls(
+        "np-shift-instl",
+        &["fvar", "sort", "const", "lit"],
+        |rows, e| instl_base(rows, e, 0),
+        |rows, e| instl_at(rows, e, 0),
     );
+}
+
+#[test]
+fn instl_depth() {
+    depth_controls(
+        "np-shift-instl",
+        Bus::NpInstL,
+        |rows| rows.bvar(0),
+        |rows, e| instl_base(rows, e, 0),
+        instl_at,
+    );
+}
+
+/// `instl-hit` and `instlift-hit` at `bvar j` with `j < d`, where `j - d` wraps: refused at
+/// `d <= j` and by the missing lookups at the wrapped index.
+#[test]
+fn list_hit_below_d() {
+    let m = Mutations::new();
+    for rule in ["np-shift-instl-hit", "np-shift-instlift-hit"] {
+        let mut rows = Rows::new();
+        let ty = rows.sort_zero();
+        let (e, v) = (rows.bvar(0), rows.fvar(0, ty));
+        let (vs, nil) = (rows.exprs(&[v]), rows.exprs(&[]));
+        get(&mut rows, &[v], 0);
+        let base = [
+            ("e", e),
+            ("vs", vs),
+            ("d", 1),
+            ("j", 0),
+            ("x", v),
+            ("out", v),
+        ];
+        let buses: &[Bus] = if rule == "np-shift-instl-hit" {
+            assert_eq!(instl(&mut rows, v, &[], 1), v);
+            rows.row(rule, &[&base[..], &[("p", nil)]].concat());
+            &[Bus::Range12, Bus::Get, Bus::NpTake]
+        } else {
+            assert_eq!(lift(&mut rows, v, 1, 0), v);
+            rows.row(rule, &base);
+            &[Bus::Range12, Bus::Get]
+        };
+        reject_on(
+            &rows,
+            &m,
+            "shape mismatch",
+            buses,
+            &format!("{rule} at j < d"),
+        );
+    }
 }
 
 #[test]
@@ -737,44 +916,60 @@ fn instl_agrees_with_conleche() {
     rows.accept(&m);
 }
 
-/// Add the rows deriving `NpLift(e, n, c) = out` and return `out`, preferring `skip`.
+/// Add the rows deriving `NpLift(e, n, c) = out` and return `out`.
 fn lift(rows: &mut Rows, e: u64, n: u64, cutoff: u64) -> u64 {
     let base = [("e", e), ("n", n), ("c", cutoff)];
-    if rows.expr(e).lbr <= cutoff {
-        rows.row("np-shift-lift-skip", &base);
-        return e;
-    }
     match rows.expr(e).node.clone() {
+        ExprNode::Bvar { index } if index < cutoff => {
+            rows.row(
+                "np-shift-lift-below",
+                &[&base[..], &[("i", index)]].concat(),
+            );
+            e
+        }
         ExprNode::Bvar { index } => {
             let out = rows.bvar(index + n);
             let fields = [("i", index), ("out", out)];
             rows.row("np-shift-lift-var", &[&base[..], &fields].concat());
             out
         }
-        _ => congruence(rows, "np-shift-lift", &base, e, &mut |rows, x, under| {
-            lift(rows, x, n, cutoff + under)
+        _ => leaf(rows, "np-shift-lift", &base, e).unwrap_or_else(|| {
+            congruence(rows, "np-shift-lift", &base, e, &mut |rows, x, under| {
+                lift(rows, x, n, cutoff + under)
+            })
         }),
     }
 }
 
+fn lift_base(_: &mut Rows, e: u64, cutoff: u64) -> Vec<(&'static str, u64)> {
+    vec![("e", e), ("n", 2), ("c", cutoff)]
+}
+
 #[test]
-fn lift_skip() {
-    let m = Mutations::new();
-    let mut rows = Rows::new();
-    let ty = rows.sort_zero();
-    let b = rows.bvar(1);
-    let e = rows.lam(ty, b);
-    assert_eq!(lift(&mut rows, e, 2, 1), e);
-    rows.accept(&m);
-    // Rejected: `bvar 1` is at the cutoff `1`.
-    let mut rows = Rows::new();
-    let e = rows.bvar(1);
-    rows.row("np-shift-lift-skip", &[("e", e), ("n", 2), ("c", 1)]);
-    rows.reject(
-        &m,
-        "at or above c",
-        Expect::Bus(Bus::Range12),
-        "skip at the cutoff",
+fn lift_below() {
+    below_controls("np-shift-lift", "i", lift_base, |rows, e, cutoff| {
+        lift(rows, e, 2, cutoff)
+    });
+}
+
+#[test]
+fn lift_leaves() {
+    leaf_controls(
+        "np-shift-lift",
+        &["fvar", "sort", "const", "lit"],
+        |rows, e| lift_base(rows, e, 0),
+        |rows, e| lift(rows, e, 2, 0),
+    );
+}
+
+#[test]
+fn lift_depth() {
+    depth_controls(
+        "np-shift-lift",
+        Bus::NpLift,
+        |rows| rows.bvar(0),
+        |rows, e| lift_base(rows, e, 0),
+        |rows, e, under| lift(rows, e, 2, under),
     );
 }
 
@@ -828,15 +1023,18 @@ fn lift_agrees_with_conleche() {
     rows.accept(&m);
 }
 
-/// Add the rows deriving `NpInstLift(e, [vs…], d) = out` and return `out`, preferring `skip`.
+/// Add the rows deriving `NpInstLift(e, [vs…], d) = out` and return `out`.
 fn instlift(rows: &mut Rows, e: u64, vs: &[u64], d: u64) -> u64 {
     let a = rows.exprs(vs);
     let base = [("e", e), ("vs", a), ("d", d)];
-    if rows.expr(e).lbr <= d {
-        rows.row("np-shift-instlift-skip", &base);
-        return e;
-    }
     match rows.expr(e).node.clone() {
+        ExprNode::Bvar { index: j } if j < d => {
+            rows.row(
+                "np-shift-instlift-below",
+                &[&base[..], &[("j", j)]].concat(),
+            );
+            e
+        }
         ExprNode::Bvar { index: j } if ((j - d) as usize) < vs.len() => {
             let x = get(rows, vs, (j - d) as usize);
             let out = lift(rows, x, d, 0);
@@ -850,33 +1048,47 @@ fn instlift(rows: &mut Rows, e: u64, vs: &[u64], d: u64) -> u64 {
             rows.row("np-shift-instlift-high", &[&base[..], &fields].concat());
             out
         }
-        _ => congruence(
-            rows,
-            "np-shift-instlift",
-            &base,
-            e,
-            &mut |rows, x, under| instlift(rows, x, vs, d + under),
-        ),
+        _ => leaf(rows, "np-shift-instlift", &base, e).unwrap_or_else(|| {
+            congruence(
+                rows,
+                "np-shift-instlift",
+                &base,
+                e,
+                &mut |rows, x, under| instlift(rows, x, vs, d + under),
+            )
+        }),
     }
 }
 
+fn instlift_at(rows: &mut Rows, e: u64, d: u64) -> u64 {
+    let ty = rows.sort_zero();
+    let v = rows.fvar(0, ty);
+    instlift(rows, e, &[v], d)
+}
+
 #[test]
-fn instlift_skip() {
-    let m = Mutations::new();
-    let mut rows = Rows::new();
-    let (e, v) = (rows.bvar(0), rows.bvar(0));
-    assert_eq!(instlift(&mut rows, e, &[v], 1), e);
-    rows.accept(&m);
-    // Rejected: `bvar 1` at `d = 1` is replaced, not kept.
-    let mut rows = Rows::new();
-    let (e, v) = (rows.bvar(1), rows.bvar(0));
-    let vs = rows.exprs(&[v]);
-    rows.row("np-shift-instlift-skip", &[("e", e), ("vs", vs), ("d", 1)]);
-    rows.reject(
-        &m,
-        "at or above d",
-        Expect::Bus(Bus::Range12),
-        "skip at bvar d",
+fn instlift_below() {
+    below_controls("np-shift-instlift", "j", instl_base, instlift_at);
+}
+
+#[test]
+fn instlift_leaves() {
+    leaf_controls(
+        "np-shift-instlift",
+        &["fvar", "sort", "const", "lit"],
+        |rows, e| instl_base(rows, e, 0),
+        |rows, e| instlift_at(rows, e, 0),
+    );
+}
+
+#[test]
+fn instlift_depth() {
+    depth_controls(
+        "np-shift-instlift",
+        Bus::NpInstLift,
+        |rows| rows.bvar(0),
+        |rows, e| instl_base(rows, e, 0),
+        instlift_at,
     );
 }
 
@@ -1038,14 +1250,14 @@ fn drop_agrees_with_conleche() {
     rows.accept(&m);
 }
 
-/// Add the rows deriving `NpAbs1(e, i, k) = out` and return `out`, preferring `skip`.
+/// Add the rows deriving `NpAbs1(e, i, k) = out` and return `out`.
 fn abs1(rows: &mut Rows, e: u64, i: u64, k: u64) -> u64 {
     let base = [("e", e), ("i", i), ("k", k)];
-    if rows.expr(e).fvb <= i {
-        rows.row("np-shift-abs1-skip", &base);
-        return e;
-    }
     match rows.expr(e).node.clone() {
+        ExprNode::Bvar { .. } => {
+            rows.row("np-shift-abs1-bvar", &base);
+            e
+        }
         ExprNode::Fvar { level, .. } if level == i => {
             let out = rows.bvar(k);
             rows.row("np-shift-abs1-hit", &[&base[..], &[("out", out)]].concat());
@@ -1058,31 +1270,35 @@ fn abs1(rows: &mut Rows, e: u64, i: u64, k: u64) -> u64 {
             );
             e
         }
-        _ => congruence(rows, "np-shift-abs1", &base, e, &mut |rows, x, under| {
-            abs1(rows, x, i, k + under)
+        _ => leaf(rows, "np-shift-abs1", &base, e).unwrap_or_else(|| {
+            congruence(rows, "np-shift-abs1", &base, e, &mut |rows, x, under| {
+                abs1(rows, x, i, k + under)
+            })
         }),
     }
 }
 
 #[test]
-fn abs1_skip() {
-    let m = Mutations::new();
-    let mut rows = Rows::new();
-    let ty = rows.sort_zero();
-    let x = rows.fvar(0, ty);
-    let e = rows.lam(ty, x);
-    assert_eq!(abs1(&mut rows, e, 1, 0), e);
-    rows.accept(&m);
-    // Rejected: `fvar 1` is the variable abstracted at `i = 1`.
-    let mut rows = Rows::new();
-    let ty = rows.sort_zero();
-    let e = rows.fvar(1, ty);
-    rows.row("np-shift-abs1-skip", &[("e", e), ("i", 1), ("k", 0)]);
-    rows.reject(
-        &m,
-        "free variable at or above i",
-        Expect::Bus(Bus::Range12),
-        "skip at fvar i",
+fn abs1_leaves() {
+    leaf_controls(
+        "np-shift-abs1",
+        &["bvar", "sort", "const", "lit"],
+        |_, e| vec![("e", e), ("i", 0), ("k", 0)],
+        |rows, e| abs1(rows, e, 0, 0),
+    );
+}
+
+#[test]
+fn abs1_depth() {
+    depth_controls(
+        "np-shift-abs1",
+        Bus::NpAbs1,
+        |rows| {
+            let ty = rows.sort_zero();
+            rows.fvar(0, ty)
+        },
+        |_, e| vec![("e", e), ("i", 0), ("k", 0)],
+        |rows, e, under| abs1(rows, e, 0, under),
     );
 }
 
@@ -1296,16 +1512,16 @@ fn lsubst(rows: &mut Rows, l: u64, us: &[u64]) -> u64 {
     }
 }
 
-/// Add the rows deriving `NpLInst(e, [us…]) = out` and return `out`, preferring `skip`; the
+/// Add the rows deriving `NpLInst(e, [us…]) = out` and return `out`; the
 /// `NpLSubst` and `NpLSubstA` facts (family `level`) are stated by hand.
 fn linst(rows: &mut Rows, e: u64, us: &[u64]) -> u64 {
     let a = rows.levels(us);
     let base = [("e", e), ("us", a)];
-    if rows.expr(e).lpb == 0 {
-        rows.row("np-shift-linst-skip", &base);
-        return e;
-    }
     match rows.expr(e).node.clone() {
+        ExprNode::Bvar { .. } => {
+            rows.row("np-shift-linst-bvar", &base);
+            e
+        }
         ExprNode::Fvar { level, ty } => {
             let t2 = linst(rows, ty, us);
             let out = rows.fvar(level, t2);
@@ -1333,32 +1549,30 @@ fn linst(rows: &mut Rows, e: u64, us: &[u64]) -> u64 {
             rows.row("np-shift-linst-const", &[&base[..], &fields].concat());
             out
         }
-        _ => congruence(rows, "np-shift-linst", &base, e, &mut |rows, x, _| {
-            linst(rows, x, us)
+        _ => leaf(rows, "np-shift-linst", &base, e).unwrap_or_else(|| {
+            congruence(rows, "np-shift-linst", &base, e, &mut |rows, x, _| {
+                linst(rows, x, us)
+            })
         }),
     }
 }
 
 #[test]
-fn linst_skip() {
-    let m = Mutations::new();
-    let mut rows = Rows::new();
-    let (zero, e) = (rows.zero(), rows.sort_zero());
-    let one = rows.succ(zero);
-    assert_eq!(linst(&mut rows, e, &[one]), e);
-    rows.accept(&m);
-    // Rejected: `Sort u` with a level parameter is not kept.
-    let mut rows = Rows::new();
-    let (zero, u) = (rows.zero(), rows.param(0));
-    let (one, e) = (rows.succ(zero), rows.sort(u));
-    let us = rows.levels(&[one]);
-    rows.row("np-shift-linst-skip", &[("e", e), ("us", us)]);
-    let air = air_of(&m, "np-shift-linst-skip");
-    rows.reject(
-        &m,
-        "has a level parameter",
-        Expect::Air(air),
-        "skip at a parameter",
+fn linst_leaves() {
+    leaf_controls(
+        "np-shift-linst",
+        &["bvar", "lit"],
+        |rows, e| {
+            let zero = rows.zero();
+            let one = rows.succ(zero);
+            let us = rows.levels(&[one]);
+            vec![("e", e), ("us", us)]
+        },
+        |rows, e| {
+            let zero = rows.zero();
+            let one = rows.succ(zero);
+            linst(rows, e, &[one])
+        },
     );
 }
 
@@ -1742,6 +1956,54 @@ fn map_snoc() {
     }
 }
 
+/// Per snoc rule, the recursive premise `NpMap(op, …, xp) = yp`: a one-entry map whose prefix
+/// row is dropped, one whose prefix row has another operation, and a row whose `yp` is not the
+/// image of `xp`, each rejected at `NpMap`.
+#[test]
+fn map_prefix() {
+    let m = Mutations::new();
+    for (op, rule) in MAP_RULES {
+        let name = format!("np-shift-map-{rule}");
+        for forgery in ["dropped", "other op", "forged"] {
+            let mut rows = Rows::new();
+            let a = map_args(&mut rows, op);
+            let x = map_control_entry(&mut rows, rule);
+            match forgery {
+                "dropped" => {
+                    map(&mut rows, &a, &[x]);
+                    rows.remove("np-shift-map-nil", 0);
+                }
+                "other op" => {
+                    map(&mut rows, &a, &[x]);
+                    rows.set("np-shift-map-nil", 0, "op", op % 11 + 1);
+                }
+                _ => {
+                    map(&mut rows, &a, &[]);
+                    let (y, _, extra) = map_entry(&mut rows, &a, x, 0);
+                    let base = map_base(&mut rows, &a);
+                    let (xs, nil) = (rows.exprs(&[x]), rows.exprs(&[]));
+                    let (yp, ys) = (rows.exprs(&[x]), rows.exprs(&[x, y]));
+                    let arrays = [
+                        ("xs", xs),
+                        ("ys", ys),
+                        ("xp", nil),
+                        ("yp", yp),
+                        ("x", x),
+                        ("y", y),
+                    ];
+                    rows.row(&name, &[&base[..], &arrays, &extra].concat());
+                }
+            }
+            rows.reject(
+                &m,
+                "missing structural premise NestedPublic(NpMap",
+                Expect::Bus(Bus::NpMap),
+                &format!("{name} {forgery}"),
+            );
+        }
+    }
+}
+
 /// Per operation, on 4 lists of small terms, the circuit derives `NpMap(op, …, xs) = ys`
 /// exactly for `xs.map f` with con-leche's `f`, and both checkers accept the derivations.
 #[test]
@@ -1884,6 +2146,65 @@ fn close_controls(rel: &str) {
         "missing structural premise NestedPublic(NpAbs1",
         Expect::Bus(Bus::NpAbs1),
         &format!("{rel} cons without abstraction"),
+    );
+    // Rejected at `j = 1`, `i = 1`: the binder abstracted at `i` instead of `i + j`.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let (x, y) = (rows.fvar(1, ty), rows.fvar(2, ty));
+    let body = rows.app(x, y);
+    let dom = get(&mut rows, &[ty, ty], 1);
+    let inner = close(&mut rows, rel, &[ty, ty], 2, 1, body);
+    let abs = abs1(&mut rows, inner, 1, 0);
+    let out = binder(&mut rows, dom, abs);
+    let ds = rows.exprs(&[ty, ty]);
+    let fields = [
+        ("ds", ds),
+        ("j", 1),
+        ("i", 1),
+        ("body", body),
+        ("dom", dom),
+        ("inner", inner),
+        ("abs", abs),
+        ("out", out),
+    ];
+    rows.row(&format!("np-shift-{rel}-cons"), &fields);
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpAbs1",
+        Expect::Bus(Bus::NpAbs1),
+        &format!("{rel} cons abstracted at i"),
+    );
+    // Rejected at `j = 1`, `i = 1`: the rest closed from the index `i + j` instead of `i`.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let (x, y) = (rows.fvar(3, ty), rows.fvar(4, ty));
+    let body = rows.app(x, y);
+    let dom = get(&mut rows, &[ty, ty, ty], 1);
+    let inner = close(&mut rows, rel, &[ty, ty, ty], 2, 2, body);
+    let abs = abs1(&mut rows, inner, 2, 0);
+    let out = binder(&mut rows, dom, abs);
+    let ds = rows.exprs(&[ty, ty, ty]);
+    let fields = [
+        ("ds", ds),
+        ("j", 1),
+        ("i", 1),
+        ("body", body),
+        ("dom", dom),
+        ("inner", inner),
+        ("abs", abs),
+        ("out", out),
+    ];
+    rows.row(&format!("np-shift-{rel}-cons"), &fields);
+    let bus = if rel == "closet" {
+        Bus::NpCloseT
+    } else {
+        Bus::NpCloseL
+    };
+    rows.reject(
+        &m,
+        &format!("missing structural premise NestedPublic({bus:?}"),
+        Expect::Bus(bus),
+        &format!("{rel} cons with the rest at i + j"),
     );
 }
 
