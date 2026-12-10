@@ -61,16 +61,6 @@ fn rule_id(row: &vlean_cert::RuleInstance, key: &str) -> Id {
     }
 }
 
-/// A published nested member: slot, block root, role, `i`, `j`, and its publication row.
-type NestedMember<'a> = (Id, Digest, u64, u64, u64, &'a vlean_cert::RuleInstance);
-
-fn rule_id_or(row: &vlean_cert::RuleInstance, key: &str) -> Id {
-    match row.fields.get(key) {
-        Some(Field::Integer(id)) => *id,
-        _ => 0,
-    }
-}
-
 impl<'a> Hashes<'a> {
     pub fn build(cert: &'a Certificate) -> Result<Self> {
         let mut roots = Vec::new();
@@ -209,25 +199,9 @@ impl<'a> Hashes<'a> {
                 );
             }
         }
-        // A nested member's address is a claim of its publication row, checked by the AIR against
-        // the root that the seal authenticates (`docs/rules.md` section 9.3). Seed them before any
-        // digest that may mention them.
-        hashes.seed_nested()?;
         for row in &cert.rules {
-            match row.rule.as_str() {
-                "nested-spec-ctor-nil" | "nested-spec-ctor-step" => {
-                    let member = &cert.slots.rows[rule_id(row, "member") as usize].node;
-                    roots.push(Node::BlockExpr(rule_id(row, "block"), member.ty));
-                }
-                // Nested template comparisons look up the digests of these terms, which need
-                // not be subterms of any other hashed expression.
-                "nested-expand-reuse" | "nested-expand-new" => {
-                    roots
-                        .extend(["abstracted", "matched"].map(|key| Node::Expr(rule_id(row, key))));
-                }
-                name if name.starts_with("red-iota") => roots.push(Node::Expr(rule_id(row, "rhs"))),
-                "template-absent-step" => roots.push(Node::Expr(rule_id(row, "tail"))),
-                _ => (),
+            if row.rule.starts_with("red-iota") {
+                roots.push(Node::Expr(rule_id(row, "rhs")));
             }
         }
         let mut direct_rows: Vec<_> = cert
@@ -297,7 +271,6 @@ impl<'a> Hashes<'a> {
         for root in roots {
             hashes.compute(root)?;
         }
-        hashes.nested_infos()?;
         Ok(hashes)
     }
 
@@ -308,105 +281,6 @@ impl<'a> Hashes<'a> {
             .map_or(structure, |commitment| {
                 hash::inductive::bind_block(structure, commitment)
             })
-    }
-
-    fn nested_members(&self) -> Result<Vec<NestedMember<'a>>> {
-        let mut roots = FxHashMap::default();
-        for row in self
-            .cert
-            .rules
-            .iter()
-            .filter(|r| r.rule == "adm-nested-block")
-        {
-            let Field::Digest(root) = row.fields["root"] else {
-                unreachable!("normalized nested root")
-            };
-            roots.insert((rule_id(row, "block"), row.rank), digest(root)?);
-        }
-        let mut members = Vec::new();
-        for row in &self.cert.rules {
-            let (i, j) = (rule_id_or(row, "i"), rule_id_or(row, "j"));
-            let slots: &[(&str, u64)] = match row.rule.as_str() {
-                "nested-publish-type" => {
-                    &[("c", hash::role::INDUCTIVE), ("r", hash::role::RECURSOR)]
-                }
-                "nested-publish-aux" => &[("r", hash::role::RECURSOR)],
-                "nested-publish-ctor" => &[("k", hash::role::CONSTRUCTOR)],
-                _ => continue,
-            };
-            let Some(&root) = roots.get(&(rule_id(row, "block"), row.rank)) else {
-                continue;
-            };
-            for &(key, role) in slots {
-                let j = if role == hash::role::CONSTRUCTOR {
-                    j
-                } else {
-                    0
-                };
-                members.push((rule_id(row, key), root, role, i, j, row));
-            }
-        }
-        Ok(members)
-    }
-
-    fn seed_nested(&mut self) -> Result<()> {
-        for (id, root, role, i, j, row) in self.nested_members()? {
-            let bound = self.bound_root(row.rank.expect("nested rank"), root);
-            let address = hash::member_address(&bound, role, i, j)?;
-            ensure!(
-                self.values.insert(Node::Address(id), address).is_none(),
-                "duplicate nested member slot"
-            );
-        }
-        Ok(())
-    }
-
-    /// Member infos for the export rows; the publication AIRs recompute them.
-    fn nested_infos(&mut self) -> Result<()> {
-        let rules: Vec<Id> = self
-            .cert
-            .rules
-            .iter()
-            .filter(|row| {
-                matches!(
-                    row.rule.as_str(),
-                    "nested-publish-ctor" | "nested-publish-rule"
-                )
-            })
-            .map(|row| rule_id(row, "rhs"))
-            .collect();
-        for rhs in rules {
-            self.compute(Node::Expr(rhs))?;
-        }
-        for (id, _, role, _, _, row) in self.nested_members()? {
-            let n = |key| rule_id(row, key);
-            let slot = self.cert.slots.rows[id as usize].node.clone();
-            self.compute(Node::Expr(slot.ty))?;
-            let ty = self.values[&Node::Expr(slot.ty)];
-            let info = match role {
-                hash::role::INDUCTIVE => hash::inductive_info(
-                    &digest(slot.name)?,
-                    n("u"),
-                    n("np"),
-                    n("ni"),
-                    n("nctors"),
-                    n("is_rec") == 1,
-                    &ty,
-                )?,
-                hash::role::CONSTRUCTOR => {
-                    hash::constructor_info(&digest(slot.name)?, n("u"), n("np"), n("nfields"), &ty)?
-                }
-                _ => {
-                    let Field::Digest(rules) = row.fields["rules"] else {
-                        unreachable!("normalized recursor rule chain")
-                    };
-                    digest(rules)?
-                }
-            };
-            let address = self.values[&Node::Address(id)];
-            self.declarations.insert(id, AddrInfo { address, info });
-        }
-        Ok(())
     }
 
     fn family_block(

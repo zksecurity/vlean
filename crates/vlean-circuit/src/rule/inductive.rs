@@ -55,8 +55,51 @@ impl Rule<'_> {
         self.stage_slot(owner, rec.clone(), first);
     }
 
+    pub(super) fn binder_tail(&mut self, tag: u32, bus: Bus, step: bool) {
+        let ty = self.n("t");
+        let tail = if step {
+            let [count, body, tail] = ["n", "body", "tail"].map(|key| self.n(key));
+            self.lt(c(0), count.clone());
+            let [_, inner, _] = self.ex(ty.clone(), tag, &[]).fields;
+            self.eq(inner, body.clone());
+            self.need(bus, [body, count.clone() - c(1), tail.clone()]);
+            [count, tail]
+        } else {
+            [c(0), ty.clone()]
+        };
+        self.give(bus, std::iter::once(ty).chain(tail));
+    }
+
+    pub(super) fn array_reverse(&mut self, step: bool) {
+        let xs = self.n("xs");
+        let out = if step {
+            let [p, x, prev, result] = ["p", "x", "prev", "out"].map(|key| self.n(key));
+            self.array(false, xs.clone(), p.clone(), x.clone());
+            let one = self.singleton(x);
+            self.need(Bus::ArrayReverse, [p, prev.clone()]);
+            self.need(Bus::Concat, [one, prev, result.clone()]);
+            result
+        } else {
+            let [snoc, ..] = self.ea(xs.clone());
+            self.eq(snoc, c(0));
+            xs.clone()
+        };
+        self.give(Bus::ArrayReverse, [xs, out]);
+    }
+
     pub(super) fn stage_slot(&mut self, block: E, id: E, first: E) {
         self.give(Bus::NestedStageSlot, [block, id, first, self.rank.clone()]);
+    }
+
+    /// `nested-stage`: a member staged by its admission has its type below the seal.
+    pub(super) fn nested_stage(&mut self) {
+        let [block, id, first, last] = ["block", "c", "first", "last"].map(|key| self.n(key));
+        let member = slot(&mut self.s, &self.g, id.clone());
+        self.eq(member.rank, last.clone());
+        self.lt(first.clone(), self.rank.clone());
+        self.lt(self.rank.clone(), last.clone());
+        self.need(Bus::NestedStageSlot, [block, id.clone(), first, last]);
+        self.conclusion(Bus::ConstType, [id, member.u, member.ty]);
     }
 
     pub(super) fn check_recursor_type(&mut self, ty: E, index: usize) {

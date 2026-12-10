@@ -1,9 +1,9 @@
 //! Which rule AIRs share a selector group (DESIGN.md section 8.13).
 //!
 //! Every row of a group pays the LogUp cost of all its members' interactions, so only cold-path
-//! rules are grouped: inductive admission, nested inductives, and their structural helpers. The
-//! hot base calculus stays one AIR per rule. Members must be row-local and have a silent padding
-//! row (`Group::new` checks both).
+//! rules are grouped: inductive admission and its structural helpers. The hot base calculus
+//! stays one AIR per rule. Members must be row-local and have a silent padding row
+//! (`Group::new` checks both).
 
 use std::sync::Arc;
 
@@ -108,7 +108,6 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "annotation-leaf",
             "annotation-const",
             "annotation-step",
-            "scope-clear",
         ],
     ),
     (
@@ -122,11 +121,10 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "lam-prefix-step",
             "bvar-app-nil",
             "bvar-app-snoc",
-            "block-type",
-            "block-spec-prefix",
             "ind-args-base",
             "ind-args-snoc",
             "ind-app",
+            "nested-stage",
         ],
     ),
     (
@@ -313,118 +311,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "family-fields-nil",
             "family-fields-prop",
             "family-fields-snoc",
-            "nested-ctors-nil",
-            "nested-ctors-step",
-            "nested-ctors-seal",
-            "template-absent-nil",
-            "template-absent-step",
-            "nested-template-nil",
-            "nested-template-snoc",
         ],
-    ),
-    (
-        "group-nested-site",
-        &[
-            "nested-copy-type",
-            "nested-copy-ctor",
-            "nested-miss-head",
-            "nested-miss-constant",
-            "nested-site-short",
-            "nested-site-clear",
-            "nested-site-replace",
-        ],
-    ),
-    (
-        "group-nested-expand-a",
-        &[
-            "nested-expand-leaf",
-            "nested-expand-const",
-            "nested-expand-shadow",
-            "nested-expand-app",
-            "nested-expand-lam",
-            "nested-expand-pi",
-        ],
-    ),
-    (
-        "group-nested-expand-b",
-        &[
-            "nested-expand-let",
-            "nested-expand-proj",
-            "nested-expand-reuse",
-            "nested-expand-new",
-        ],
-    ),
-    (
-        "group-nested-visit",
-        &[
-            "nested-visit-nil",
-            "nested-visit-step",
-            "nested-group-nil",
-            "nested-group-step",
-        ],
-    ),
-    (
-        "group-nested-scan",
-        &[
-            "nested-scan-nil",
-            "nested-scan-original",
-            "nested-scan-aux",
-            "nested-scan-finish",
-        ],
-    ),
-    (
-        "group-nested-restore-a",
-        &[
-            "nested-restore-plain",
-            "nested-restore-alias",
-            "nested-restore-type",
-            "nested-restore-ctor",
-            "nested-restore-rec",
-            "nested-restore-rule",
-        ],
-    ),
-    (
-        "group-nested-restore-b",
-        &[
-            "nested-restore-app",
-            "nested-restore-lam",
-            "nested-restore-pi",
-            "nested-restore-let",
-            "nested-restore-proj",
-        ],
-    ),
-    (
-        "group-nested-recursor",
-        &[
-            "nested-recursor-type",
-            "nested-recursor-rule",
-            "nested-map-seal",
-        ],
-    ),
-    // The original block's specification, address, and axiom set (`docs/rules.md` section 9.3).
-    (
-        "group-nested-spec",
-        &[
-            "nested-spec-nil",
-            "nested-spec-ctor-nil",
-            "nested-spec-ctor-step",
-            "nested-spec-member",
-            "nested-spec-root",
-        ],
-    ),
-    // The public stages, seal and publication chains.
-    (
-        "group-nested-seal",
-        &[
-            "nested-stage",
-            "adm-nested-block",
-            "nested-publish-type",
-            "nested-publish-aux",
-        ],
-    ),
-    (
-        "group-nested-publish",
-        &["nested-publish-ctor", "nested-publish-rule"],
     ),
     (
         "group-string",
