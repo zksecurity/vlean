@@ -15,7 +15,7 @@
   "crates/vlean-circuit/src/rule/nested/recursor.rs": "0bb23d1562726ebbd16e79005705aa4e4bf02d274c9d55cd362a03ee0ca7ee92",
   "crates/vlean-circuit/src/rule/nested/restore.rs": "7efc961ba167470393ff14b86a36effc2439da90b8aff6e46657f75f4116369d",
   "crates/vlean-circuit/src/rule/nested/scan.rs": "2c93e21725912e47a8266330ea0803f08ed8e496e11a6616811c583fee17747b",
-  "crates/vlean-circuit/src/rule/order.rs": "838df1e0fbbcbaa2edbabb4d44f06b704a108a11415fdace6afb334e8552f2a8",
+  "crates/vlean-circuit/src/rule/order.rs": "60fab9eb838d6c0d823bcde6f5ddc1d5289601cd704a7858ff5b74f74b696efc",
   "crates/vlean-circuit/src/rule/power.rs": "78fcaa06c2df113ebf8ebd2d5c2482bd0a436d197dd34278107f8b141b7656b6",
   "crates/vlean-circuit/src/rule/product.rs": "41a76131535d5eaba1c5976e589beb5e17b7a32fef34d303b70b758ff69b0abd",
   "crates/vlean-circuit/src/rule/projection.rs": "8104e650a0e3a05e815781ec784e5f02fd5ba1957af2035eb1a080c179038a73",
