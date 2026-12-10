@@ -761,6 +761,10 @@ fn fire() {
     );
 }
 
+fn number(row: &vlean_cert::RuleInstance, name: &str) -> u64 {
+    vlean_refcheck_number(row, name)
+}
+
 fn vlean_refcheck_number(row: &vlean_cert::RuleInstance, name: &str) -> u64 {
     match row.fields[name] {
         vlean_cert::Field::Integer(v) => v,
@@ -1041,6 +1045,64 @@ fn partsat() {
         Expect::Air(air_of(&m, "np-iota-partsat-nested")),
         "partsat with too few pins",
     );
+    // Rejected, one guard of `partsat-plain` each, on rule 1's reading alone: `|lv|` against
+    // the constructor's level arity, `cnP ≤ rP` (four parameters past `rP = 3`), and the
+    // index count (`|indices| = mI - rP`).
+    for (case, reason) in [
+        ("arity", "shape mismatch"),
+        ("cnp", "more parameters than the prefix"),
+        ("idx", "index count"),
+    ] {
+        let mut s = Scenario::new();
+        s.b.assume(Bus::NpFire, &[0, 0, 0, 0]);
+        parts_at_plain(&mut s, 1, &[]);
+        let row = s.b.rows.nth("np-iota-partsat-plain", 0).clone();
+        let get = |name: &str| number(&row, name);
+        let succ = s.succ.0;
+        let (rule, expect) = (
+            "np-iota-partsat-plain",
+            Expect::Air(air_of(&m, "np-iota-partsat-plain")),
+        );
+        match case {
+            "arity" => {
+                s.b.rows.set(rule, 0, "arity", 1);
+                s.b.assume(Bus::NpFCtor, &[succ, 1, get("ctype"), 0, 1]);
+                s.b.rows
+                    .reject(&m, reason, expect, "partsat at another level arity");
+            }
+            "cnp" => {
+                let ps: Vec<Cl> = (0..4).map(|i| cl::bvar(3 - i)).collect();
+                let ps_id = store_all(&mut s.b.rows, &ps);
+                let rev: Vec<Cl> = ps.iter().rev().cloned().collect();
+                let rev_id = store_all(&mut s.b.rows, &rev);
+                reverse_rows(&mut s.b, &ps);
+                let (ct, cbody) = (get("ct"), get("cbody"));
+                s.b.assume(Bus::NpFCtor, &[succ, 0, get("ctype"), 4, 1]);
+                s.b.rows.assume(Bus::NpBvarSeq, &[ps_id, 3]);
+                s.b.rows.assume(Bus::NpStrip, &[ct, 4, get("cpre"), cbody]);
+                s.b.rows
+                    .assume(Bus::NpInstLift, &[cbody, rev_id, 0, get("inst")]);
+                s.b.rows
+                    .assume(Bus::NpDropL, &[get("cargs"), 4, get("idx")]);
+                for (field, value) in [("cnp", 4), ("ps", ps_id), ("rev", rev_id)] {
+                    s.b.rows.set(rule, 0, field, value);
+                }
+                s.b.rows.reject(
+                    &m,
+                    reason,
+                    Expect::Bus(Bus::Range12),
+                    "partsat past the prefix",
+                );
+            }
+            _ => {
+                let idx = store_all(&mut s.b.rows, &[cl::sort0()]);
+                s.b.rows.assume(Bus::NpDropL, &[get("cargs"), 0, idx]);
+                s.b.rows.set(rule, 0, "idx", idx);
+                s.b.rows
+                    .reject(&m, reason, expect, "partsat with an index too many");
+            }
+        }
+    }
     // Rejected: a plain reading without the prefix variables as parameters.
     let mut s = Scenario::new();
     scenario_rows(&mut s, &[Bus::NpBvarSeq]);
@@ -1300,6 +1362,21 @@ fn rule() {
         Expect::Bus(Bus::NpLvlEqL),
         "rule without lvlEq",
     );
+    // Rejected: the annotation branch without each of `ParamsAnnotationAt`'s readings.
+    for (skip, bus) in [
+        ("strip", Bus::NpStrip),
+        ("linst", Bus::NpLInst),
+        ("annl", Bus::NpAnnL),
+    ] {
+        let mut s = Scenario::new();
+        ann_rule_skip(&mut s, true, skip);
+        s.b.rows.reject(
+            &m,
+            MISSING,
+            Expect::Bus(bus),
+            "rule-ann without a parameter reading",
+        );
+    }
     // Rejected: the annotation branch at a nested firing.
     let mut s = Scenario::new();
     ann_rule(&mut s, false);
@@ -1315,6 +1392,12 @@ fn rule() {
 /// the stream type's and the constructor's parameter domains (none here) and the field domains
 /// related by `NpAnnL`, all stated by hand.
 fn ann_rule(s: &mut Scenario, plain: bool) {
+    ann_rule_skip(s, plain, "");
+}
+
+/// [`ann_rule`] without one of `ParamsAnnotationAt`'s facts: `strip` (`cv.type.stripPis cnP`),
+/// `linst` (the constructor type at its levels) or `annl` (`AnnotationListAt rd pd`).
+fn ann_rule_skip(s: &mut Scenario, plain: bool, skip: &str) {
     let rec = s.rec.clone();
     let b = &mut s.b;
     let nil = b.rows.exprs(&[]);
@@ -1334,10 +1417,16 @@ fn ann_rule(s: &mut Scenario, plain: bool) {
     } else {
         b.assume(Bus::NpFire, &[0, 1, lnil, nil]);
     }
-    b.rows.assume(Bus::NpStrip, &[ty, 0, nil, ty]);
-    b.rows.assume(Bus::NpLInst, &[ctype, lnil, ctype]);
+    if skip != "strip" {
+        b.rows.assume(Bus::NpStrip, &[ty, 0, nil, ty]);
+    }
+    if skip != "linst" {
+        b.rows.assume(Bus::NpLInst, &[ctype, lnil, ctype]);
+    }
     b.rows.assume(Bus::NpStrip, &[ctype, 0, nil, ctype]);
-    b.assume(Bus::NpAnnL, &[nil, nil, 0]);
+    if skip != "annl" {
+        b.assume(Bus::NpAnnL, &[nil, nil, 0]);
+    }
     b.assume(Bus::NpAnnL, &[fd, fd2, 0]);
     rec.assume(b);
     b.assume_hdr(&[]);

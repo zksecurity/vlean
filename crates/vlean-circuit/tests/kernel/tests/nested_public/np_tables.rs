@@ -64,6 +64,11 @@ fn mem_values(b: &mut Block, m: &Member) -> [u64; 5] {
 /// them; returns the tables' bodies (con-leche terms) or `None` where a structure-like member's
 /// constructor type is too short (no row derives a table then).
 fn tables_rows(b: &mut Block, members: &[Member]) -> Option<Vec<Vec<Cl>>> {
+    tables_rows_extra(b, members, 0)
+}
+
+/// [`tables_rows`] with the header claiming `extra` tables more than the members give.
+fn tables_rows_extra(b: &mut Block, members: &[Member], extra: u64) -> Option<Vec<Vec<Cl>>> {
     let n_p = b.hdr[H_N_P];
     // Each table's bodies, computed first so that the header knows `nTbls`.
     let mut tables = Vec::new();
@@ -76,7 +81,7 @@ fn tables_rows(b: &mut Block, members: &[Member]) -> Option<Vec<Vec<Cl>>> {
         }
     }
     b.hdr[H_K] = members.len() as u64;
-    b.hdr[H_N_TBLS] = tables.len() as u64;
+    b.hdr[H_N_TBLS] = tables.len() as u64 + extra;
     b.assume_hdr(&[]);
     let hdr = b.hdr_fields();
     b.row("np-tables-tables-nil", &hdr);
@@ -310,18 +315,16 @@ fn tables() {
             "skip at a structure",
         );
     }
-    // Rejected: the chain closed at another table count than the header's.
+    // Rejected: a header claiming one table more than the members give: the chain closes past
+    // the members at `nTbls = 2`, which the last member's step (at table 1) does not reach.
     let mut b = with_params(1);
-    b.assume_hdr(&[]);
-    let mut hdr = b.hdr_fields();
-    hdr.retain(|(name, _)| *name != "h_n_tbls");
-    hdr.push(("h_n_tbls", 2));
-    b.row("np-tables-tables-nil", &hdr);
+    let members = block_members(&b);
+    tables_rows_extra(&mut b, &members, 1).unwrap();
     b.rows.reject(
         &m,
-        &format!("{MISSING}NpHdr("),
-        Expect::Bus(Bus::NpHdr),
-        "tables closed at another count",
+        &format!("{MISSING}NpTables("),
+        Expect::Bus(Bus::NpTables),
+        "tables closed at a count the members do not give",
     );
 }
 
@@ -502,6 +505,29 @@ fn res() {
         Expect::Bus(Bus::NpViewAny),
         "res-proj without the view",
     );
+    // Rejected: a projection whose resolved target is not its own.
+    let mut b = Block::new();
+    let (nat, x) = (b.slots[0], b.rows.bvar(0));
+    let (p, s0) = (b.rows.proj(nat, 0, x), b.rows.sort_zero());
+    b.assume(Bus::NpViewAny, &[0, nat, 0, s0]);
+    b.row("np-tables-res-sort", &[("lvl", 2), ("e", s0)]);
+    b.row(
+        "np-tables-res-proj",
+        &[
+            ("lvl", 2),
+            ("e", p),
+            ("x", s0),
+            ("vl", 0),
+            ("arity", 0),
+            ("vty", s0),
+        ],
+    );
+    b.rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air_of(&m, "np-tables-res-proj")),
+        "res-proj at another target",
+    );
     let mut b = Block::new();
     let (nat, n) = (b.slots[0], b.rows.nat(5));
     b.row("np-tables-res-nat", &[("lvl", 2), ("e", n), ("slot", nat)]);
@@ -515,12 +541,32 @@ fn res() {
 
 /// The `projbody` rows of table `tb` over `bodies`, `proj`, and the facts they read.
 fn proj_rows(b: &mut Block, tb: u64, member: u64, slot: u64, ctor: u64, bodies: &[Cl]) {
+    proj_rows_skip(b, tb, member, slot, ctor, bodies, &[]);
+}
+
+/// [`proj_rows`] without the bodies' `NpLpLow` (`skip` holds it) or with their `NpRes` stated
+/// by hand (`skip` holds `NpRes`).
+fn proj_rows_skip(
+    b: &mut Block,
+    tb: u64,
+    member: u64,
+    slot: u64,
+    ctor: u64,
+    bodies: &[Cl],
+    skip: &[Bus],
+) {
     let large = b.hdr[3];
     b.row("np-tables-projbody-nil", &[("tb", tb)]);
     for (i, body) in bodies.iter().enumerate() {
         let body = store(&mut b.rows, body);
-        b.rows.assume(Bus::NpLpLow, &[body, large]);
-        res_rows(b, 2, body);
+        if !skip.contains(&Bus::NpLpLow) {
+            b.rows.assume(Bus::NpLpLow, &[body, large]);
+        }
+        if skip.contains(&Bus::NpRes) {
+            b.assume(Bus::NpRes, &[2, body]);
+        } else {
+            res_rows(b, 2, body);
+        }
         let mut fields = vec![("tb", tb), ("i", i as u64), ("body", body)];
         fields.extend(b.hdr_fields());
         b.row("np-tables-projbody-step", &fields);
@@ -620,6 +666,47 @@ fn projbody() {
         "undefined universe parameter",
         Expect::Bus(Bus::Range12),
         "projbody above the universe names",
+    );
+    // Rejected: a body with a universe parameter below the block's (`NpLpLow(body, L)` with
+    // `L = 1` does not hold for `Sort u_0`), and a body with a free variable (`fvb = 0`).
+    let mut b = with_params(1);
+    b.hdr[3] = 1;
+    let body = cl::sort(ClLevel::Param(0));
+    proj_rows_skip(
+        &mut b,
+        0,
+        0,
+        nat,
+        zero,
+        std::slice::from_ref(&body),
+        &[Bus::NpLpLow],
+    );
+    let body = store(&mut b.rows, &body);
+    b.assume(Bus::NpTblBody, &[0, 0, body]);
+    b.rows.reject(
+        &m,
+        &format!("{MISSING}NpLpLow("),
+        Expect::Bus(Bus::NpLpLow),
+        "projbody below the universe names",
+    );
+    let mut b = with_params(1);
+    let body = cl::fvar(0, cl::sort0());
+    proj_rows_skip(
+        &mut b,
+        0,
+        0,
+        nat,
+        zero,
+        std::slice::from_ref(&body),
+        &[Bus::NpRes],
+    );
+    let body = store(&mut b.rows, &body);
+    b.assume(Bus::NpTblBody, &[0, 0, body]);
+    b.rows.reject(
+        &m,
+        "free variable",
+        Expect::Air(air_of(&m, "np-tables-projbody-step")),
+        "projbody with a free variable",
     );
     // Rejected: a body that is not the table's.
     let mut b = with_params(1);

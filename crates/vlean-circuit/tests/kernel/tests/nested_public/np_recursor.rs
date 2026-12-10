@@ -529,6 +529,56 @@ fn rec() {
         Expect::Air(air_of(&m, "np-recursor-rec")),
         "rec at a wrong target",
     );
+    // Rejected, one equation of C38/C41 each: `rc.rP = nP + |slots|` (C38b, `recPrefix = 2`),
+    // `rc.mI = rc.rP + M.nIdx` (C38c, the class with one index), the rule count against the
+    // class's constructors (C41), the inferred types' `Sort` shape (C37, C38h), and the
+    // generated type's closedness (C38e).
+    let mut s = Recs::new();
+    s.b.hdr[H_REC_PREFIX] = 2;
+    s.rec_row(0, &[]);
+    s.b.rows.reject(
+        &m,
+        "prefix is not nP + |slots|",
+        Expect::Air(air_of(&m, "np-recursor-rec")),
+        "rec at another rule prefix",
+    );
+    let mut s = Recs::new();
+    s.cls[0][4] = 1;
+    s.rec_row(0, &[]);
+    s.b.rows.reject(
+        &m,
+        "major is not rP + nIdx",
+        Expect::Air(air_of(&m, "np-recursor-rec")),
+        "rec at another index count",
+    );
+    let mut s = Recs::new();
+    s.cls[0][6] = 2;
+    s.rec_row(0, &[]);
+    s.b.rows.reject(
+        &m,
+        "rule count is not the class's constructor count",
+        Expect::Air(air_of(&m, "np-recursor-rec")),
+        "rec with a rule short",
+    );
+    let mut s = Recs::new();
+    s.terms.s1 = s.terms.t0;
+    s.rec_row(1, &[]);
+    s.b.rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air_of(&m, "np-recursor-rec")),
+        "rec typed by a non-sort",
+    );
+    let mut s = Recs::new();
+    let open = s.b.rows.bvar(0);
+    s.rec[1][6] = open;
+    s.rec_row(1, &[]);
+    s.b.rows.reject(
+        &m,
+        "generated type has a loose bound variable",
+        Expect::Air(air_of(&m, "np-recursor-rec")),
+        "rec at an open generated type",
+    );
     // Rejected: without the generated type, the comparison or the shape prefix.
     for bus in [Bus::NpGenRecTy, Bus::NpCmpAt, Bus::NpShape, Bus::NpNestedOk] {
         let mut s = Recs::new();
