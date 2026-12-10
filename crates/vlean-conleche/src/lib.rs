@@ -12,6 +12,14 @@
 //! in every build profile rather than compute a result con-leche would not. No slot or level
 //! position may be `ANONYMOUS`; `valid::validate` enforces that at the checker's entry. A `Default` impl gives the value of con-leche's
 //! `Inhabited` instance, which `getD … default` reads off the end of a list.
+//!
+//! `check::check_relaxed` checks the nested arm; its caller's obligations are:
+//! - `before`, `h.constants`, `h.groups` and `h.annotations` are trusted to be what the history
+//!   computes (a wrong annotations map accepts annotation equalities the Lean rule rejects);
+//! - `publication` is computed: `Ok(after)` is the arm's `after`, and a claimed `after` must be
+//!   compared with it by the caller;
+//! - `MOTIVE` (`u64::MAX - 1`) stands for `motiveName` and `ANONYMOUS` (`u64::MAX`) for
+//!   `.anonymous`: no slot or arity may reach them, and `Level::Param(MOTIVE)` is the motive universe.
 
 pub mod arm;
 pub mod block;
