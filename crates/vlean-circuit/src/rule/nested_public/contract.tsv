@@ -1,4 +1,4 @@
-# The nested public bus contract (N2 v2.2): family, bus, index (fixed: a removed bus leaves its
+# The nested public bus contract (N2 v2.3): family, bus, index (fixed: a removed bus leaves its
 # index unused, a new bus takes the next one after the largest),
 # fields in order (K = block:EA, first:N), meaning. scripts/nested-public-contract.py
 # generates the Bus variants, the circuit builders and the replay facts from this table.
@@ -113,7 +113,7 @@ walk	NpGrpCheck	299	K hiP:N us:LA ds:EA gN:EA gT:EA j:N	`hinst ∧ hkty` for mem
 walk	NpGrpNews	300	K hiP:N us:LA ds:EA gN:EA gT:EA j:N keys:EA holes:EA bases:EA	`grpKeys`/`grpNews`/`grpHoles` of the first `j`
 walk	NpU4	301	K hi:N ks:EA nds:EA cur:E i:N	U4 for fields `≥ i`
 walk	NpSite	302	K fuel:N depth:N e:E	`literalSite = true`
-walk	NpSites	303	K t:N j:N i:N	the RootSites clause, fields `≥ i`
+walk	NpSites	303	K fvs:EA fuel:N i:N	`literalSite ctx fuel (hiAt 0 + i') (fvs[i'].fvarTypeD)` for every `i' ≥ i` (one `fuel` per constructor; v2.3)
 walk	NpInstLit	304	K hi:N c:C us:LA ds:EA nI:N cty:E	`InstLit`
 walk	NpInstBind	305	K hi:N bs:EA i:N	no binder `≥ i` has `occ`
 walk	NpKeyAt	306	K d:N c:C us:LA ds:EA	`KeyAt`
