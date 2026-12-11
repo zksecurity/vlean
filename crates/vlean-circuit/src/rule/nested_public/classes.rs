@@ -160,7 +160,8 @@ fn slot_entry(r: &mut Rule<'_>, s: E, n_ihs: E) -> [E; 5] {
     let k = key(r);
     let [motive, ind, lvls, ds, cls, ctor] =
         ["motive", "ind", "lvls", "ds", "cls", "ctor"].map(|name| r.n(name));
-    // `motive` read free: only `crih-nil` reads this, after `crminor` fixed `motive = 0` at `s`.
+    // `motive` read free: only `crih-nil` reads this, after `crminor` fixed `motive = 0` at `s`
+    // (the header's slot rows pin the fields a slot kind does not use).
     r.need_fact(np_slot(
         &k,
         s,
@@ -328,7 +329,8 @@ fn crminor(r: &mut Rule<'_>) {
     let [ctor, ..] = r.ex(h2, CONST, &[]).fields;
     // `pure (.minor c C ihs)`: slot `s` is that minor, its IHs read from the binders.
     let [ind, lvls, ds, n_ihs] = ["ind", "lvls", "ds", "n_ihs"].map(|name| r.n(name));
-    // Relies on `motive = 0` fixed here: `ind`, `lvls`, `ds` (no field of `.minor`) stay unread.
+    // Relies on `motive = 0` fixed here: `ind`, `lvls`, `ds` (no field of `.minor`) stay
+    // unread; the header's slot rows pin them.
     r.need_fact(np_slot(
         &k,
         s.clone(),
@@ -425,7 +427,8 @@ fn crslots(r: &mut Rule<'_>, rule: &str) {
         r.need_fact(np_take(args, npc, ds.clone()));
         // The motive is class `|motPos|`.
         let [_, _, _, motives, _, _] = r.ea(mp.clone());
-        // Relies on `motive = 1` fixed here: `ctor`, `nIhs` (no field of `.motive`) stay unread.
+        // Relies on `motive = 1` fixed here: `ctor`, `nIhs` (no field of `.motive`) stay unread;
+        // the header's slot rows pin them.
         r.need_fact(np_slot(
             &k,
             s.clone(),
@@ -720,7 +723,8 @@ fn class_key(r: &mut Rule<'_>, cls: E, params: E) -> [E; 3] {
     let k = key(r);
     let [s, ind, lvls, ds, ctor, n_ihs, dsc] =
         ["s", "ind", "lvls", "ds", "ctor", "n_ihs", "dsc"].map(|name| r.n(name));
-    // Relies on `motive = 1` fixed here: `ctor`, `nIhs` (no field of `.motive`) stay unread.
+    // Relies on `motive = 1` fixed here: `ctor`, `nIhs` (no field of `.motive`) stay unread;
+    // the header's slot rows pin them.
     r.need_fact(np_slot(
         &k,
         s,
@@ -762,7 +766,7 @@ fn key_ok(r: &mut Rule<'_>) {
 // .lean classes, `:230–232`).
 fn major_member(r: &mut Rule<'_>) {
     let k = key(r);
-    let [cls, t, m_n_idx, m_n_ctors, m_type, m_type_r, pt, former_ty] = [
+    let [cls, t, m_n_idx, m_n_ctors, m_type, m_type_r, pt, former_ty, pre] = [
         "c",
         "t",
         "m_n_idx",
@@ -771,12 +775,16 @@ fn major_member(r: &mut Rule<'_>) {
         "m_type_r",
         "pt",
         "former_ty",
+        "pre",
     ]
     .map(|name| r.n(name));
     let a = hdra(r);
     let n_p = hdr(r)[N_P].clone();
     let [ind, lvls, dsc] = class_key(r, cls.clone(), a[PARAMS].clone());
-    // `member : p.memberNames.findIdx? (· == I) = some t`, `atMember : p.members[t]? = some m`
+    // `member : p.memberNames.findIdx? (· == I) = some t`: `I` is no member name before `t`,
+    // and `atMember : p.members[t]? = some m` names `I`.
+    r.need_fact(np_take(k[0].clone(), t.clone(), pre.clone()));
+    r.need(Bus::IndMember, [ind.clone(), pre, c(0)]);
     r.need_fact(np_mem(
         &k,
         t.clone(),

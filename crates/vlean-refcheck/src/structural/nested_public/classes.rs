@@ -710,7 +710,10 @@ fn major(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> 
     match rule {
         "np-classes-key" => scoped(dsc),
         "np-classes-major-member" => {
-            let [t, m_n_idx, m_n_ctors, pt] = ["t", "m_n_idx", "m_n_ctors", "pt"].map(n);
+            let [t, m_n_idx, m_n_ctors, pt, pre] =
+                ["t", "m_n_idx", "m_n_ctors", "pt", "pre"].map(n);
+            s.np(NpFact::NpTake(block, t, pre))?;
+            s.premise(Fact::Member(ind, pre, 0))?;
             s.np(NpFact::NpMem(
                 block,
                 first,

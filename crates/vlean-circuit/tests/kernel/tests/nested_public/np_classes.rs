@@ -2455,6 +2455,8 @@ struct Lie {
     scoped: bool,
     /// The `NpCls` value at this position (`c` at 0) is stated one higher.
     cls: Option<usize>,
+    /// The member index a `major-member` row claims.
+    t: u64,
     /// The member index `NpMem` is stated at.
     mem_t: u64,
     /// The stated `nestOcc` bit of the outside parameters.
@@ -2468,6 +2470,7 @@ struct Lie {
 const HONEST: Lie = Lie {
     scoped: true,
     cls: None,
+    t: 0,
     mem_t: 0,
     nested: 1,
     same: 2,
@@ -2585,11 +2588,13 @@ fn key_agrees_with_conleche() {
 }
 
 /// Add the `major-member` row of class 0, the key of `ind` at `lvls` over `ds` (header levels
-/// `sh_lv`), as member 0 with two constructors, and the facts it reads, stated as `lie` says.
+/// `sh_lv`), as member `lie.t` of the block of `members` with two constructors, and the facts
+/// it reads, stated as `lie` says.
 #[allow(clippy::too_many_arguments)]
 fn major_member_row(
     rows: &mut Rows,
     blk: &Blk,
+    members: &[u64],
     ind: u64,
     lvls: u64,
     sh_lv: u64,
@@ -2607,10 +2612,17 @@ fn major_member_row(
     rows.assume(Bus::NpTake, &[dsc_id, n_p, dsc_take]);
     rows.assume(Bus::NpTake, &[params_id, n_p, pt]);
     let ty = rows.sort_zero();
+    let t = lie.t;
+    let lnil = rows.levels(&[]);
+    let consts: Vec<u64> = members.iter().map(|&m| rows.cnst(m, lnil)).collect();
+    let pre = rows.exprs(&consts[..t as usize]);
+    rows.assume(Bus::NpTake, &[blk.block, t, pre]);
+    ind_member(rows, &members[..t as usize], ind);
     blk.assume(rows, Bus::NpMem, &[lie.mem_t, ind, 0, 2, ty, ty]);
-    assume_cls_lie(rows, blk, [0, ind, lvls, pt, n_p, 0, 1, 2, ty], lie);
+    assume_cls_lie(rows, blk, [0, ind, lvls, pt, n_p, 0, t + 1, 2, ty], lie);
     fields.extend([
-        ("t", 0),
+        ("t", t),
+        ("pre", pre),
         ("m_n_idx", 0),
         ("m_n_ctors", 2),
         ("m_type", ty),
@@ -2630,14 +2642,34 @@ fn major_member() {
     let (mut rows, slots) = with_nat();
     let blk = Blk::new(&mut rows, &slots[..1], 1);
     let lnil = rows.levels(&[]);
-    major_member_row(&mut rows, &blk, slots[0], lnil, lnil, &ds, params, HONEST);
+    major_member_row(
+        &mut rows,
+        &blk,
+        &slots[..1],
+        slots[0],
+        lnil,
+        lnil,
+        &ds,
+        params,
+        HONEST,
+    );
     rows.accept(&m);
     // Rejected: the key at a level the block does not have.
     let (mut rows, slots) = with_nat();
     let blk = Blk::new(&mut rows, &slots[..1], 1);
     let (lnil, u) = (rows.levels(&[]), rows.param(0));
     let us = rows.levels(&[u]);
-    major_member_row(&mut rows, &blk, slots[0], us, lnil, &ds, params, HONEST);
+    major_member_row(
+        &mut rows,
+        &blk,
+        &slots[..1],
+        slots[0],
+        us,
+        lnil,
+        &ds,
+        params,
+        HONEST,
+    );
     let air = air_of(&m, "np-classes-major-member");
     rows.reject(&m, "not the block's", Expect::Air(air), "levels [u]");
     // Rejected: the key at another parameter than the block's.
@@ -2646,7 +2678,15 @@ fn major_member() {
     let lnil = rows.levels(&[]);
     let other = [ce::fvar(1, ce::sort0())];
     major_member_row(
-        &mut rows, &blk, slots[0], lnil, lnil, &other, params, HONEST,
+        &mut rows,
+        &blk,
+        &slots[..1],
+        slots[0],
+        lnil,
+        lnil,
+        &other,
+        params,
+        HONEST,
     );
     let reason = format!("{MISSING}NpTake");
     rows.reject(&m, &reason, Expect::Bus(Bus::NpTake), "parameter fvar 1");
@@ -2655,9 +2695,39 @@ fn major_member() {
     let blk = Blk::new(&mut rows, &slots[..1], 1);
     let lnil = rows.levels(&[]);
     let lie = Lie { mem_t: 1, ..HONEST };
-    major_member_row(&mut rows, &blk, slots[0], lnil, lnil, &ds, params, lie);
+    major_member_row(
+        &mut rows,
+        &blk,
+        &slots[..1],
+        slots[0],
+        lnil,
+        lnil,
+        &ds,
+        params,
+        lie,
+    );
     let reason = format!("{MISSING}NpMem");
     rows.reject(&m, &reason, Expect::Bus(Bus::NpMem), "member 1");
+    // Rejected: `Nat` at member 1 of the block `[Nat, Nat]`, whose first index is 0.
+    let (mut rows, slots) = with_nat();
+    let twice = [slots[0], slots[0]];
+    let blk = Blk::new(&mut rows, &twice, 1);
+    let lnil = rows.levels(&[]);
+    let lie = Lie {
+        t: 1,
+        mem_t: 1,
+        ..HONEST
+    };
+    major_member_row(
+        &mut rows, &blk, &twice, slots[0], lnil, lnil, &ds, params, lie,
+    );
+    let reason = "missing structural premise Member(";
+    rows.reject(
+        &m,
+        reason,
+        Expect::Bus(Bus::IndMember),
+        "not the first index",
+    );
     // Rejected: a class table entry with another `nIdx`, `member` or `nCtors` than the member's.
     for (at, label) in [(5, "nIdx"), (6, "member"), (7, "nCtors")] {
         let (mut rows, slots) = with_nat();
@@ -2667,7 +2737,17 @@ fn major_member() {
             cls: Some(at),
             ..HONEST
         };
-        major_member_row(&mut rows, &blk, slots[0], lnil, lnil, &ds, params, lie);
+        major_member_row(
+            &mut rows,
+            &blk,
+            &slots[..1],
+            slots[0],
+            lnil,
+            lnil,
+            &ds,
+            params,
+            lie,
+        );
         let reason = format!("{MISSING}NpCls");
         rows.reject(&m, &reason, Expect::Bus(Bus::NpCls), label);
     }

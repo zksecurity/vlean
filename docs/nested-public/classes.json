@@ -881,7 +881,8 @@
         "ds": "expression_array",
         "ctor": "slot",
         "n_ihs": "natural",
-        "dsc": "expression_array"
+        "dsc": "expression_array",
+        "pre": "expression_array"
       },
       "ranked": false,
       "conclusion": "NpMajor(block,first,c)",
