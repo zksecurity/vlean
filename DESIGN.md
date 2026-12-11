@@ -3115,6 +3115,11 @@ estimated expression rows, the variable memory model uses 1,000,000 + 160R + 256
 padded cells with X estimated at half the rule count. The total estimate includes
 a fixed 1,700 MiB reserve and ceil(112 × cells / 2²⁰) MiB for the variable part.
 
+A nested block is one admission unit, so the planner cannot split it. Measured on 2026-12-11
+under a 14 GB memory scope: one kernel proof of `Lean.PersistentHashMap.Node` (25,359 rows)
+proved and verified at a 5.7 GB peak, and `Lean.Json` (50,202 rows) did not fit in 14 GB. These
+are measurements on one machine, not guarantees.
+
 The planner checks the recorded rule count and measures the exact padded K shape
 without constructing the trace matrices for ordinary batches. K checks the shape
 again from its materialized traces. The 10,240 MiB default admits up to 79,953,920
@@ -3591,18 +3596,24 @@ functions, is compared with the real con-leche and with the Lean definitions of 
 test suites (`crates/vlean-circuit/tests/kernel/tests/nested_public/np_*.rs`) compare the circuit
 rules with that mirror; the `view`, `infer`, `compare`, `select`, `apart` and `seal` suites have
 hand-built accepted and rejected rows, and those families meet the mirror's checker only through
-the blocks the recorder emits. No circuit rule is compared with Lean. Of the 45 nested blocks of
-the seven test inputs, 44 are recorded, replay with nothing assumed and pass the constraint
-debugger (`OptRose` is declined), and `Lean.Syntax` does too; `ApLevels` and `Lean.Syntax` are
-proved and verified with the production kernel; no test links or joins a nested block. Nothing
-links the Lean rule text to the circuit rows mechanically. The circuit is
-stricter than the rule in six places (at most 99 auxiliary recursors, naturals in the
-certificate's facts and packed codes below 2^28, level-comparison offsets below 2^20, positive
-equality by store id, which needs interned terms, recursor types and rule right-hand sides
-inside the block's axiom set, level lists that cover the instantiated declaration's universe
-parameters), and the Lean rule as written has no
-certificate for a block with an `optParam` or `autoParam` field whose wrapped type is not rigid
-(`docs/rules.md` section 9.5).
+the blocks the recorder emits. No circuit rule is compared with Lean. Of the 48 nested blocks of
+the eight test inputs, 47 are recorded, replay with nothing assumed and pass the constraint
+debugger (`OptRose`, a synthetic block that con-leche accepts, is declined), and `Lean.Syntax`
+does too; `ApLevels` and `Lean.Syntax` are proved and verified with the production kernel; no
+test links or joins a nested block. Outside the test suite, the 46 distinct safe nested blocks of
+Lean 4.36.0's `Init`, `Std` and `Lean` and of Mathlib `v4.36.0` are all certified by the rule's
+checker and accepted by con-leche; 45 pass the same path, and the recording of
+`Lean.Meta.Grind.Arith.Cutsat.EqCnstr` did not finish in 77 minutes (the exports are too large to
+commit; the ignored test `tests::nested::export_nested_blocks_full_path` reproduces the runs).
+The recorded repository blocks reach 649 of the 840 rules. Nothing links the Lean rule text to
+the circuit rows mechanically. The circuit is stricter than the rule in five places (at most 99
+auxiliary recursors, naturals in the certificate's facts and packed codes below 2^28,
+level-comparison offsets below 2^20, positive equality by store id, which needs interned terms,
+recursor types and rule right-hand sides inside the block's axiom set); its per-rule requirement
+that a level list cover the instantiated declaration's universe parameters is implied by the
+Lean rule's other premises and refuses no certificate the rule accepts. The Lean rule as written
+has no certificate for a block with an `optParam` or `autoParam` field whose wrapped type is not
+rigid (`docs/rules.md` section 9.5).
 
 One shape is still admitted as an ordinary family although Lean's kernel treats it as nested.
 Lean's `elim_nested_inductive` finds container applications syntactically, so for

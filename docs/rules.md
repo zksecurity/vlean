@@ -2911,20 +2911,20 @@ family's section):
 - A shortcut on a stored bound is kept only where the definition itself tests that bound first:
   `hasLooseBVarB`'s skip, `literalSite`'s `none` (`site-none`), and the identity tests of
   `lvlEq` and `isEquiv`.
-- Every rule is kept, whether or not a recorded block reaches it. Of the 840 rules, 631 are
-  reached by the rows the recorder emits for the 45 nested blocks of the repository inputs
-  (`REACHED` in `crates/vlean-circuit/tests/kernel/tests/nested_public/producer.rs`). Six cannot
-  be emitted by the recorder, so a block that needs one is refused: `np-view-lit-nat`,
-  `np-view-lit-str`, `np-infer-nat`, `np-infer-string` (literal support, which the recorder
-  states without rows) and `np-view-not-defn-natop`, `np-view-not-defn-elim` (they read
-  `NatOp` facts the recorder does not have). The other 203 are exercised only by hand-built rows,
-  accepted and rejected, in the family test modules and by the recorder's direct-call tests.
+- Every rule is kept, whether or not a recorded block reaches it. Of the 840 rules, 649 are
+  reached by the rows the recorder emits for the nested blocks of the repository inputs
+  (`REACHED` in `crates/vlean-circuit/tests/kernel/tests/nested_public/producer.rs`). Two cannot
+  be emitted by the recorder, so a block that needs one is refused: `np-view-not-defn-natop` and
+  `np-view-not-defn-elim` (they read `NatOp` facts the recorder does not have). The other 189
+  are exercised only by hand-built rows, accepted and rejected, in the family test modules and
+  by the recorder's direct-call tests.
   Some cannot be reached by an elaborated Lean block, because the kernel's own output fixes the
   arm: the `-at` disjuncts of `recursor` and the stream comparisons of `compare` (a stored
   recursor type or rule always equals the generated one); in `select` and `apart`,
   `aliasno-*` other than `aliasno-notdefn`, `pairsno-len`, `pairno-scope`, `params-shortl`,
   `params-shortr`, `param-open-*`, `pair-right` and `headsat-right`; and several `walk` failure
-  rules. Others need a term shape no input has (literals, projections, aliases, wrappers).
+  rules. Others need a term shape no input has (some literal arms, projections, aliases,
+  wrappers).
 
 **Restrictions.** The rules are stricter than the Lean rule in these places, which costs
 completeness, not soundness:
@@ -2953,7 +2953,9 @@ OptRose`), is one: Lean's stored recursor strips the annotation from the minor's
 the constructor application compares `Unit` with `optParam Unit ()`, and the only comparison
 arms for a wrapper (`wrapper`, `wrapperRev` in `NestedPublicComparison.lean`) require the wrapped
 type to be rigid, which the definition `Unit := PUnit` is not. The recorder declines such a block
-at the premise `streamTyped`. A block whose nested occurrence reduces away is admitted as an ordinary family
+at the premise `streamTyped`. `OptRose` is a synthetic block written for the tests, and con-leche
+accepts it: on `optParam` and `autoParam` around a definition the rule is stricter than
+con-leche. A block whose nested occurrence reduces away is admitted as an ordinary family
 instead (section 9.3, "Nested blocks").
 
 ## 10. Batch boundary
