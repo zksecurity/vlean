@@ -1,8 +1,8 @@
 //! A row's fields built by name, and the header fields that many rows carry (`NpHdr`, `NpHdrA`).
 
 use super::cx::Cx;
+use super::header;
 use super::sink::Id;
-use super::{header, pending};
 
 /// The fields of a row, by name.
 #[derive(Default)]
@@ -87,7 +87,7 @@ pub fn hdr(cx: &mut Cx, prefix: &str) -> Vec<(String, u64)> {
 
 /// `NpHdrA`'s fields as row fields named `{prefix}{name}`.
 pub fn hdra(cx: &mut Cx, prefix: &str) -> Vec<(String, u64)> {
-    let a = pending::hdra(cx);
+    let a = header::hdr_a(cx);
     named(prefix, &HDRA, &a)
 }
 

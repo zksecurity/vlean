@@ -20,7 +20,7 @@ use super::fields::Row;
 use super::roots::Root;
 use super::shift::Op;
 use super::sink::Id;
-use super::{apps, header, infer, level, main, occur, pending, select, shift, tele, walk_reads};
+use super::{apps, header, infer, level, main, occur, select, shift, tele, view, walk_reads};
 
 /// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
@@ -127,7 +127,7 @@ fn ctx_fields(cx: &mut Cx) -> Vec<(String, u64)> {
         "hrecs", "hmapps",
     ];
     let h = header::hdr(cx);
-    let a = pending::hdra(cx);
+    let a = header::hdr_a(cx);
     HDR.iter()
         .zip(h)
         .chain(HDRA.iter().zip(a))
@@ -285,7 +285,7 @@ fn field(
             };
             assert!(w.n_p <= *i && *i < w.hi0);
             let t = *i - w.n_p;
-            let mem = pending::mem(cx, t as usize);
+            let mem = header::mem(cx, t as usize);
             let argse = expr::get_app_args(wv);
             assert!(!occur::occ_any(cx, &argse, &w.names, w.n_p, hi, 0));
             let c = if kb == 0 { 1 } else { 2 };
@@ -495,7 +495,7 @@ fn frame(
     let (n_pc0, _, cs0) = container_res(cx, head);
     assert_eq!(n_pc0, len(ds.len()));
     grp_check(cx, w, hi, us, ds, grp, entries);
-    let vi = pending::view_ind(cx, 0, head);
+    let vi = view::ind(cx, head);
     let all = ind_all(cx, head);
     let bs = mates(cx, head, &all);
     let bsi = names_ids(cx, &bs);
@@ -699,7 +699,7 @@ fn ctors(
                 })
                 .collect();
             let x = main::get(cx, &csv, from);
-            let (fcv, f_np) = pending::fctor(cx, kn);
+            let (fcv, f_np) = view::fctor(cx, kn);
             let f_ty = cx.e_in(&fcv.ty, &fcv.level_params);
             let ti = shift::linst(cx, &fcv.level_params, &fcv.ty, us);
             let crest_e = crest(cx, names, us, ds, holes, &ti);
@@ -987,7 +987,7 @@ fn grp_check(
         } else {
             let head = grp[0].0;
             let g0 = main::get(cx, &gni, 0);
-            let vi = pending::view_ind(cx, 0, head);
+            let vi = view::ind(cx, head);
             let all = ind_all(cx, head);
             let alle: Vec<Expr> = all.iter().map(|n| expr::cnst(*n, vec![])).collect();
             assert!(apps::member(cx, *cj, &alle));
@@ -1121,7 +1121,7 @@ fn u4(cx: &mut Cx, hi: Nat, ks: &[NestFieldKind], nds: &[Expr], cur: &Expr, i0: 
 /// The source view's inductive `c` as `InstLit`/`KeyAt` read it (`family_at`): its `NpViewInd`
 /// fields and its `NpPiAll` (raw); returns the record.
 fn family_at(cx: &mut Cx, c: Name, us: &[Level]) -> (Row, ConstantVal) {
-    let vi = pending::view_ind(cx, 0, c);
+    let vi = view::ind(cx, c);
     let cv = vi.cv.clone();
     assert_eq!(us.len(), cv.level_params.len());
     let (fpds, fres, fs) = cx.raw_in(&cv.level_params, |cx| {
@@ -1227,7 +1227,7 @@ pub fn ctor_entry(cx: &mut Cx, container: Name, k: Name) -> Option<(Nat, Nat)> {
     let row = Row::new().n("container", cs).n("k", ks);
     let Some(ConstantInfo::CtorInfo(..)) = find(k) else {
         // `| _ => none`
-        pending::view_not(cx, k, 2);
+        view::not(cx, k, 2);
         row.keyed(cx, "np-walk-entry-none-kind");
         return want;
     };
@@ -1295,7 +1295,7 @@ pub fn container_res(cx: &mut Cx, container: Name) -> (Nat, Vec<Name>, Id) {
     if !cx.first("NpContainerRes", &[cslot]) {
         return (n_pc, names, csi);
     }
-    let vi = pending::view_ind(cx, 0, container);
+    let vi = view::ind(cx, container);
     let Some(ConstantInfo::IndInfo(_, caps)) = fe.find(container) else {
         unreachable!()
     };
@@ -1550,7 +1550,7 @@ fn img_arr(cx: &mut Cx, w: &W, wp: &Wp, top: Nat) -> Vec<Expr> {
     fixed().n("arr", nil).keyed(cx, "np-walk-img-nil");
     let pke: Vec<Expr> = wp.prog.iter().rev().map(|h| key_term(&h.key)).collect();
     let pkv = ids(cx, &pke);
-    let hdra = pending::hdra(cx);
+    let hdra = header::hdr_a(cx);
     let (params, shlv) = (hdra[0], hdra[6]);
     let mut arr: Vec<Expr> = vec![];
     for i in 0..top {
@@ -1666,7 +1666,7 @@ fn ctor_nf(
 /// The member `t`'s `NpMem` fields as the root rows name them (`slot`, `n_idx`, `n_ctors`, `ty`,
 /// `ty_r`).
 fn member_row(cx: &mut Cx, t: usize) -> Row {
-    let m = pending::mem(cx, t);
+    let m = header::mem(cx, t);
     Row::new()
         .n("slot", m[0])
         .n("n_idx", m[1])
@@ -1678,7 +1678,7 @@ fn member_row(cx: &mut Cx, t: usize) -> Row {
 /// Constructor `(t, j)`'s `NpCtorE` fields and its crest at `ctx.lps`, `ctx.params` and the
 /// header's holes; returns the row fields, the crest and `nF`.
 fn root_crest(cx: &mut Cx, w: &W, t: usize, j: usize, slot: &str) -> (Row, Expr, Nat) {
-    let ce = pending::ctor_e(cx, t, j);
+    let ce = header::ctor_e(cx, t, j);
     let (cv, n_f) = w.sh.members[t].ctors[j].clone();
     let x = cx.x;
     let crest_e = crest(cx, &w.names, &w.lps, &x.w.params, &x.w.holes, &cv.ty);
@@ -1822,7 +1822,7 @@ fn root_fuel(cx: &mut Cx, w: &W, t: usize, n: Nat) {
 
 /// `NpUniform(K, cv)`: `nestUniformOk ctx cv` for the root constructor `(t, j)`.
 fn uniform(cx: &mut Cx, w: &W, t: usize, j: usize) {
-    let ce = pending::ctor_e(cx, t, j);
+    let ce = header::ctor_e(cx, t, j);
     let cv = w.sh.members[t].ctors[j].0.clone();
     assert!(pos::nest_uniform_ok(&w.ctx, &cv));
     assert!(!occur::pi_doms_occ(
@@ -1865,7 +1865,7 @@ fn root_tele(cx: &mut Cx, w: &W, t: usize, j: usize, rt: &RootTeleAt) {
         &rt.walk,
     );
     let closed = shift::close(cx, false, &rt.nds, w.hi0, &rt.cur);
-    let slot = pending::ctor_e(cx, t, j)[0];
+    let slot = header::ctor_e(cx, t, j)[0];
     abs_ctor(cx, w, slot, n_f, &closed, &rt.fields);
     let ksv: Vec<Expr> = rt.ks.iter().map(|k| expr::bvar(code(k))).collect();
     let g = [
@@ -2022,7 +2022,7 @@ fn site(cx: &mut Cx, w: &W, fuel: Nat, depth: Nat, e: &Expr) {
         return row.keyed(cx, "np-walk-site-none");
     }
     let src_ind = |cx: &mut Cx, cn: Name, row: Row| {
-        let vi = pending::view_ind(cx, 0, cn);
+        let vi = view::ind(cx, cn);
         row.n("arity", vi.arity)
             .n("ty", vi.ty)
             .n("nparams", vi.nparams)
@@ -2169,7 +2169,7 @@ fn seed_fuel(cx: &mut Cx, ds: &[Expr]) -> Nat {
 fn seed(cx: &mut Cx, w: &W, c: usize, s: &(NestKey, Nat), t: &SeedCertAt) {
     let x = cx.x;
     let m = &x.w.classes[c];
-    let cls = pending::cls(cx, c);
+    let cls = header::cls(cx, c);
     let ds2 = seed_map(cx, w, &m.ds);
     assert_eq!(ds2, s.0.ds);
     assert_eq!((m.ind, &m.lvls), (s.0.cname, &s.0.lvls));

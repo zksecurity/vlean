@@ -42,6 +42,8 @@ pub trait Sink {
     /// The rank of the ranked facts (`ConstType`, `IndData`, `CtorData`, …) of `slot`: its
     /// admission rank, 0 for an import.
     fn rank(&mut self, slot: Id) -> u64;
+    /// The kind of `slot`'s record (what `np-view-not-*` rows read).
+    fn kind(&mut self, slot: Id) -> c::SlotKind;
     /// The opening of the block of the inductive, constructor or recursor named `name` (an export
     /// name index), as the import addresses it.
     fn source_block(&mut self, name: u64) -> SourceBlock;
@@ -384,6 +386,16 @@ impl Sink for CertSink<'_> {
             .find(|r| r.id(s.providers) == Some(slot))
             .unwrap_or_else(|| panic!("no slot {slot}"));
         row.node.role.admission_rank().unwrap_or(0)
+    }
+
+    fn kind(&mut self, slot: Id) -> c::SlotKind {
+        let s = &self.cert.slots;
+        let row = s
+            .rows
+            .iter()
+            .find(|r| r.id(s.providers) == Some(slot))
+            .unwrap_or_else(|| panic!("no slot {slot}"));
+        row.node.kind.clone()
     }
 
     fn source_block(&mut self, name: u64) -> SourceBlock {

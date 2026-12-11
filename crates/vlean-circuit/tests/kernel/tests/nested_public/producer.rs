@@ -83,6 +83,15 @@ impl Sink for Driven<'_> {
         row.unwrap().node.role.admission_rank().unwrap_or(0)
     }
 
+    fn kind(&mut self, slot: Id) -> vlean_cert::SlotKind {
+        let slots = &self.rows.certificate().slots;
+        let row = slots
+            .rows
+            .iter()
+            .find(|r| r.id(slots.providers) == Some(slot));
+        row.unwrap().node.kind.clone()
+    }
+
     fn source_block(&mut self, name: u64) -> SourceBlock {
         self.slots.blocks[&name].clone()
     }
@@ -249,20 +258,9 @@ const OTHER_INPUTS: [(&str, &str); 23] = [
     ),
 ];
 
-/// The facts of the families that do not emit yet, stated by hand: `occur` (`NpNoFv`, `NpOcc`,
-/// `NpOccAny`, `NpScopeA`), `generator` (`NpFieldsOf`, `NpGenRecTy`, `NpGenRule`), `seal`
-/// (`NpAnchor`, at `q = 0`) and the `view` rows the emitter does not write yet (`NpViewNot`).
-const STATED: [&str; 9] = [
-    "NpAnchor",
-    "NpFieldsOf",
-    "NpGenRecTy",
-    "NpGenRule",
-    "NpNoFv",
-    "NpOcc",
-    "NpOccAny",
-    "NpScopeA",
-    "NpViewNot",
-];
+/// The facts of the families that do not emit yet, stated by hand: `seal` (`NpAnchor`, at
+/// `q = 0`, read by the header).
+const STATED: [&str; 1] = ["NpAnchor"];
 
 /// The rules the repository's nested blocks reach. The others need derivations no input has
 /// (`compare`/`infer`: `∀` telescopes, stream comparisons (a stored recursor type or rule that
@@ -301,7 +299,7 @@ const STATED: [&str; 9] = [
 ///   (`IndCaps.all` has no duplicate), `groupctors-cons-empty` (the members of a block share their
 ///   parameter count) and `fields-step-zero`/`-index` (`AbsCtorAt` passes `large = false`; the
 ///   seal's `ctorok` is the other reader).
-const REACHED: [&str; 577] = [
+const REACHED: [&str; 586] = [
     "np-apart-args-here",
     "np-apart-args-skip",
     "np-apart-at-direct",
@@ -615,6 +613,14 @@ const REACHED: [&str; 577] = [
     "np-occur-neq-const-slot",
     "np-occur-neq-fvar-level",
     "np-occur-neq-kind",
+    "np-occur-nofv-app",
+    "np-occur-nofv-bvar",
+    "np-occur-nofv-const",
+    "np-occur-nofv-lam",
+    "np-occur-nofv-let",
+    "np-occur-nofv-pi",
+    "np-occur-nofv-proj",
+    "np-occur-nofv-sort",
     "np-occur-occ-app",
     "np-occur-occ-bvar",
     "np-occur-occ-const",
@@ -797,6 +803,7 @@ const REACHED: [&str; 577] = [
     "np-view-ctorlist-nil",
     "np-view-ctorlist-step",
     "np-view-gen-rec",
+    "np-view-not-defn-kind",
     "np-view-src-ctor",
     "np-view-src-defn",
     "np-view-src-ind",
@@ -934,8 +941,8 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
 /// The `view` rules the direct calls of [`view_rows_of_every_source_entry_are_accepted`] reach.
 /// `NestedApart`'s `ApNat` reaches `src-defn`. The others need sources no input has (aliases of
 /// a constant without levels: `src-alias`; axioms and opaque constants: `stage-src-stuck`),
-/// literals (`lit-*`, whose rows read the slots of the literal constructors), or rows the emitter
-/// does not write yet (`not-*`, `annrole-*`: their readers state `NpViewNot` and `NpAnnRole`).
+/// literals (`lit-*`, whose rows read the slots of the literal constructors), or readers (`not-*`,
+/// `annrole-*`: the classes, select and iota rows read them; [`REACHED`] has `not-defn-kind`).
 const VIEW_REACHED: [&str; 14] = [
     "np-view-all-nil",
     "np-view-all-step",
@@ -1069,7 +1076,7 @@ fn shift_tele_and_apps_rows_of_every_case_are_accepted() {
         app, bvar, cnst, fvar, lam, let_e, pi, proj, sort, sort0, Expr, Literal, NatLit,
     };
     use vlean_conleche::level::Level;
-    use vlean_trace::nested_public::emit::{apps, shift, tele, walk_reads};
+    use vlean_trace::nested_public::emit::{apps, shift, tele};
 
     let reached = driven("Rose", |cx| {
         let rose = cx.p().original.members[0].former.index;
@@ -1142,13 +1149,13 @@ fn shift_tele_and_apps_rows_of_every_case_are_accepted() {
         ] {
             shift::map(cx, op, &xs);
         }
-        // Op 12 (`grpHoles`), which only the walk's frame reads.
-        walk_reads::hole_map(cx, 3, &us, &doms);
         shift::map(
             cx,
             shift::Op::LInst { ps: &a2, us: &us },
             std::slice::from_ref(&raw),
         );
+        // `grpHoles 3` over types whose free variables are below the holes.
+        shift::map(cx, shift::Op::Hole { hi: 3 }, &doms);
         shift::close(cx, false, &doms, 0, &t1);
         shift::close(cx, true, &doms, 1, &t1);
 
