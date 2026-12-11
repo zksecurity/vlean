@@ -506,3 +506,27 @@ pub fn ann_role(cx: &mut Cx, c: Name, arity: Nat) {
     let (k, slot) = (cx.key, cx.slot(c));
     cx.assume("NpAnnRole", &[k[0], k[1], slot, arity]);
 }
+
+/// `NpTbl(K, tb, member, ctor, nFields)` (header): table `tb` of `w.tables`, its member's index.
+pub fn tbl(cx: &mut Cx, tb: usize) -> [Id; 3] {
+    let x = cx.x;
+    let t = &x.w.tables[tb];
+    let member =
+        x.p.original
+            .members
+            .iter()
+            .position(|m| m.former.index == t.struct_name)
+            .expect("a table's structure is a member");
+    let f = [len(member), cx.slot(t.ctor), t.num_fields];
+    let k = cx.key;
+    cx.assume("NpTbl", &[k[0], k[1], len(tb), f[0], f[1], f[2]]);
+    f
+}
+
+/// `NpTblBody(K, tb, i, body)` (header): body `i` of table `tb`.
+pub fn tbl_body(cx: &mut Cx, tb: usize, i: usize) -> Id {
+    let body = cx.x.w.tables[tb].bodies[i].clone();
+    let (k, b) = (cx.key, cx.e(&body));
+    cx.assume("NpTblBody", &[k[0], k[1], len(tb), len(i), b]);
+    b
+}

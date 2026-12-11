@@ -181,11 +181,11 @@ const OTHER_INPUTS: [(&str, &str); 9] = [
 ];
 
 /// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLBB`, `NpLpIn`,
-/// `NpNoFv`, `NpOccAny`, `NpScopeA`), `view` (`NpViewAny`, `NpViewInd`, `NpStage`), `walk`
-/// (`NpContainerRes`, `NpCtorEntry`), `view` (`NpFCtor`), `generator` (`NpGenRecTy`, `NpGenRule`, computed by the
-/// mirror), `tables` (`NpRes`) and `header` (`NpHdr`, `NpHdrA`, the entries `NpMem`, `NpCtorE`,
-/// `NpRecE`, `NpRuleE`, `NpSlot`, `NpIh`, `NpCls`, `NpClsCtor`, `NpGenCtor`).
-const STATED: [&str; 25] = [
+/// `NpNoFv`, `NpOccAny`, `NpScopeA`), `view` (`NpViewAny`, `NpViewInd`, `NpFCtor`, `NpStage`),
+/// `walk` (`NpContainerRes`, `NpCtorEntry`), `generator` (`NpGenRecTy`, `NpGenRule`, computed by
+/// the mirror) and `header` (`NpHdr`, `NpHdrA`, the entries `NpMem`, `NpCtorE`, `NpRecE`,
+/// `NpRuleE`, `NpSlot`, `NpIh`, `NpCls`, `NpClsCtor`, `NpGenCtor`, `NpTbl`, `NpTblBody`).
+const STATED: [&str; 26] = [
     "NpCls",
     "NpClsCtor",
     "NpContainerRes",
@@ -204,11 +204,12 @@ const STATED: [&str; 25] = [
     "NpNoFv",
     "NpOccAny",
     "NpRecE",
-    "NpRes",
     "NpRuleE",
     "NpScopeA",
     "NpSlot",
     "NpStage",
+    "NpTbl",
+    "NpTblBody",
     "NpViewAny",
     "NpViewInd",
 ];
@@ -228,8 +229,9 @@ const STATED: [&str; 25] = [
 /// `iota`: an auxiliary recursor's major binder is a constant application, so `recFire`'s
 /// fallbacks (`fire-fb-*`) are not reached; `minors-miss-before` needs a parameter typed by an
 /// earlier one, and the annotation reading (`rule-ann`, `ann-*`, `annl-*`) an
-/// `optParam`/`autoParam` field.
-const REACHED: [&str; 205] = [
+/// `optParam`/`autoParam` field. `tables`: `skip-index` needs a one-constructor member with
+/// indices, and no projection body has a `let` or a literal (`res-let`, `-nat`, `-str`).
+const REACHED: [&str; 224] = [
     "np-apps-repf-app",
     "np-apps-repf-const",
     "np-apps-repf-hit",
@@ -404,6 +406,7 @@ const REACHED: [&str; 205] = [
     "np-shift-lift-const",
     "np-shift-lift-lam",
     "np-shift-lift-pi",
+    "np-shift-lift-proj",
     "np-shift-lift-var",
     "np-shift-linst-app",
     "np-shift-linst-bvar",
@@ -419,6 +422,24 @@ const REACHED: [&str; 205] = [
     "np-shift-map-lift",
     "np-shift-map-nil",
     "np-shift-map-repf",
+    "np-tables-done",
+    "np-tables-pb-nil",
+    "np-tables-pb-step",
+    "np-tables-proj",
+    "np-tables-projall-nil",
+    "np-tables-projall-step",
+    "np-tables-projbody-nil",
+    "np-tables-projbody-step",
+    "np-tables-res-app",
+    "np-tables-res-bvar",
+    "np-tables-res-const",
+    "np-tables-res-lam",
+    "np-tables-res-pi",
+    "np-tables-res-proj",
+    "np-tables-res-sort",
+    "np-tables-tables-nil",
+    "np-tables-tables-skip-ctors",
+    "np-tables-tables-struct",
     "np-tele-bvarseq-nil",
     "np-tele-bvarseq-snoc",
     "np-tele-dropl-cons",
@@ -457,7 +478,8 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
             &mut rows,
             slots,
             &[
-                "shift", "apps", "tele", "infer", "compare", "level", "classes", "recursor", "iota",
+                "shift", "apps", "tele", "infer", "compare", "level", "classes", "recursor",
+                "iota", "tables",
             ],
         ));
         reached.extend(
