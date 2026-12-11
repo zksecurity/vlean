@@ -114,6 +114,30 @@ impl Rows {
         }
     }
 
+    /// `new`, but with set `0` the opened set `{address}` and the empty set at id `1`: a
+    /// certificate whose set `0` is not the empty set the circuit reserves as its set `0`.
+    pub(crate) fn with_set_zero(address: [u32; 8]) -> Self {
+        let mut rows = Self::new();
+        let one = hash::axiom_set(&[hash::from_u32s(address)]).unwrap();
+        let sets = &mut rows.cert.stores.axiom_sets;
+        sets[0].id = 1;
+        sets.insert(
+            0,
+            AxiomSet {
+                id: 0,
+                digest: hash::to_u32s(&one),
+                addresses: Some(vec![address]),
+            },
+        );
+        rows.empty_axioms = 1;
+        rows
+    }
+
+    /// The id of the empty axiom set, which every interned term without axioms carries.
+    pub(crate) fn empty_axioms(&self) -> u64 {
+        self.empty_axioms
+    }
+
     pub(crate) fn certificate(&self) -> &Certificate {
         &self.cert
     }

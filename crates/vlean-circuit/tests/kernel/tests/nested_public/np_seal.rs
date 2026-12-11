@@ -1483,27 +1483,61 @@ impl Nested {
 /// The honest rows; `mutate` runs before the digests that depend on the whole certificate are
 /// computed (the interface claim, the constructor's address, the rule chains).
 fn nested(mutate: impl FnOnce(&mut Nested)) -> Nested {
-    nested_from(|_| {}, false, mutate)
+    nested_from(|_| {}, false, SetZero::Empty, mutate)
 }
+
+/// Certificate set `0` and the sets the honest admission's axiom columns name (review
+/// RV-opus-integrator M1: the specification fold starts from the empty set, which the circuit
+/// reserves as its set `0`, whatever certificate set `0` is).
+#[derive(Clone, Copy, PartialEq)]
+enum SetZero {
+    /// Set `0` is the empty set, which every column names.
+    Empty,
+    /// Set `0` is `{A}` and no row names it; the columns name the empty set `1`.
+    Foreign,
+    /// Set `0` is `{A}`, the fold's start, block set and every published slot's set; the
+    /// members' own sets are the empty set `1`, so `A` is no member's axiom.
+    ForeignStart,
+}
+
+/// The axiom address of `SetZero::Foreign*`'s set `0`, no member's.
+const FOREIGN: [u32; 8] = [7; 8];
 
 /// `nested` with the header scalars changed by `hdr` before any row reads them, and with the
 /// header's real entry rows in place of the assumed `NpMem`, `NpCtorE`, `NpRecE`, `NpRuleE` when
-/// `header` is set (`header_entries`).
+/// `header` is set (`header_entries`), in a certificate whose set `0` is as `set_zero` says.
 fn nested_from(
     hdr: impl FnOnce(&mut [u64; 16]),
     header: bool,
+    set_zero: SetZero,
     mutate: impl FnOnce(&mut Nested),
 ) -> Nested {
-    let mut rows = Rows::new();
+    let mut rows = match set_zero {
+        SetZero::Empty => Rows::new(),
+        SetZero::Foreign | SetZero::ForeignStart => Rows::with_set_zero(FOREIGN),
+    };
+    // The members' own sets, and the fold's start and the block set.
+    let own = rows.empty_axioms();
+    let block_ax = if set_zero == SetZero::ForeignStart {
+        0
+    } else {
+        own
+    };
     let (zero, lnil) = (rows.zero(), rows.levels(&[]));
     let (one, p0) = (rows.succ(zero), rows.param(0));
     let (ty, rec_ty) = (rows.sort(one), rows.sort(p0));
     let rhs = rows.sort(zero);
-    let ind = rows.admitted_slot(SlotKind::Inductive, "T", 0, ty, None, QN);
+    // Every published slot carries the block set, before a term mentions it.
+    let admit = |rows: &mut Rows, kind, name, u, ty| {
+        let slot = rows.admitted_slot(kind, name, u, ty, None, QN);
+        rows.certificate_mut().slots.rows[slot as usize].node.ax = block_ax;
+        slot
+    };
+    let ind = admit(&mut rows, SlotKind::Inductive, "T", 0, ty);
     let entry = rows.cnst(ind, lnil);
-    let mk = rows.admitted_slot(SlotKind::Constructor, "T.mk", 0, entry, None, QN);
-    let rec0 = rows.admitted_slot(SlotKind::Recursor, "T.rec", 1, rec_ty, None, QN);
-    let rec1 = rows.admitted_slot(SlotKind::Recursor, "T.rec_1", 1, rec_ty, None, QN);
+    let mk = admit(&mut rows, SlotKind::Constructor, "T.mk", 0, entry);
+    let rec0 = admit(&mut rows, SlotKind::Recursor, "T.rec", 1, rec_ty);
+    let rec1 = admit(&mut rows, SlotKind::Recursor, "T.rec_1", 1, rec_ty);
     let block = rows.exprs(&[entry]);
     let nil = rows.exprs(&[]);
     rows.row(
@@ -1525,7 +1559,7 @@ fn nested_from(
         entry,
         rhs,
         sort: one,
-        ax: 0,
+        ax: block_ax,
         hdr,
         facts: Vec::new(),
     };
@@ -1573,11 +1607,11 @@ fn nested_from(
     let ax = n.ax;
     n.row("np-seal-spec-nil", None, &[&hdr]);
     n.set("np-seal-spec-nil", "chain", initial);
-    let fold = [("entry", entry), ("parent", ind), ("type_axioms", ax)];
+    let fold = [("entry", entry), ("parent", ind), ("type_axioms", own)];
     n.row("np-seal-spec-ctor-nil", None, &[&mem, &fold]);
     n.set("np-seal-spec-ctor-nil", "relative", rel_ind);
     n.set("np-seal-spec-ctor-nil", "chain", ind_spec);
-    let axioms = [("prior_axioms", ax), ("next_axioms", ax)];
+    let axioms = [("prior_axioms", own), ("next_axioms", own)];
     n.row(
         "np-seal-spec-ctor-step",
         None,
@@ -1590,8 +1624,13 @@ fn nested_from(
     ] {
         n.set("np-seal-spec-ctor-step", field, d);
     }
-    let member = [("offset", 0), ("member_axioms", ax)];
-    n.row("np-seal-spec-member", None, &[&mem, &member, &axioms]);
+    let member = [
+        ("offset", 0),
+        ("member_axioms", own),
+        ("prior_axioms", ax),
+        ("next_axioms", ax),
+    ];
+    n.row("np-seal-spec-member", None, &[&mem, &member]);
     n.set("np-seal-spec-member", "previous", initial);
     n.set("np-seal-spec-member", "ctor_spec", ctor_spec);
     n.row("np-seal-spec-root", None, &[&[("offset", 1), ("ax", ax)]]);
@@ -1621,7 +1660,7 @@ fn nested_from(
         ("total", 0),
         ("c", ind),
         ("entry", entry),
-        ("ctor_axioms", ax),
+        ("ctor_axioms", own),
     ];
     n.row(
         "np-seal-publish-type",
@@ -2007,7 +2046,7 @@ fn slot_of(n: &mut Nested, id: u64) -> &mut vlean_cert::Slot {
 #[test]
 fn nested_recursor_minors_are_the_headers() {
     let m = Mutations::new();
-    let n = nested_from(|hdr| hdr[9] = 3, false, |_| {});
+    let n = nested_from(|hdr| hdr[9] = 3, false, SetZero::Empty, |_| {});
     let error = replay_rows(&n.rows, &n.facts).expect_err("the anchor has no header");
     assert!(error.contains("provided 1 times, read 0 times"), "{error}");
     assert!(!error.contains("interface"), "{error}");
@@ -2021,7 +2060,7 @@ fn nested_recursor_minors_are_the_headers() {
 #[test]
 fn nested_admission_reads_the_header_entries() {
     let m = Mutations::new();
-    let n = nested_from(|_| {}, true, |_| {});
+    let n = nested_from(|_| {}, true, SetZero::Empty, |_| {});
     for bus in [Bus::NpMem, Bus::NpCtorE, Bus::NpRecE, Bus::NpRuleE] {
         assert!(n.facts.iter().all(|(b, _)| *b != bus), "{bus:?} is assumed");
     }
@@ -2029,6 +2068,32 @@ fn nested_admission_reads_the_header_entries() {
     assert!(error.contains("provided 1 times, read 0 times"), "{error}");
     let verdict = verdict_rows(&n.rows, &n.facts, &m, &OPEN);
     assert_eq!(verdict, (BTreeSet::new(), BTreeSet::new()));
+}
+
+/// RV-opus-integrator M1: the specification fold starts from the empty set, which the circuit
+/// reserves as its set `0`, not from certificate set `0`. An honest admission in a certificate
+/// whose set `0` is `{A}` is accepted by both checkers; one whose fold starts at that set, so
+/// that its block set and every published slot's set hold `A`, which no member mentions, is
+/// refused by both.
+#[test]
+fn nested_spec_fold_starts_from_the_empty_set() {
+    let m = Mutations::new();
+    let n = nested_from(|_| {}, false, SetZero::Foreign, |_| {});
+    let error = replay_rows(&n.rows, &n.facts).expect_err("the anchor has no header");
+    assert!(error.contains("provided 1 times, read 0 times"), "{error}");
+    assert!(!error.contains("axiom"), "{error}");
+    let verdict = verdict_rows(&n.rows, &n.facts, &m, &OPEN);
+    assert_eq!(verdict, (BTreeSet::new(), BTreeSet::new()));
+    let n = nested_from(|_| {}, false, SetZero::ForeignStart, |_| {});
+    let error = replay_rows(&n.rows, &n.facts).expect_err("the fold starts at set 0");
+    assert!(
+        error.contains("wrong axiom union in nested specification"),
+        "{error}"
+    );
+    // The circuit's fold starts from its empty set `0`, so the slots' `{A}` exceeds the block set.
+    let verdict = verdict_rows(&n.rows, &n.facts, &m, &OPEN);
+    let airs = ["axiom-subset", "group-np-seal"].map(String::from).into();
+    assert_eq!(verdict, (airs, BTreeSet::new()));
 }
 
 #[test]

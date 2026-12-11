@@ -81,6 +81,7 @@ fn single(row: &RuleInstance) -> Option<NpFact> {
         "np-seal-auxall-nil" => NpFact::NpAuxAll(b, f, 0),
         "np-seal-auxall-step" => NpFact::NpAuxAll(b, f, n("a") + 1),
         "np-seal-certified" => NpFact::NpCertified(b, f),
+        // `0` is the empty set here as in the circuit, not certificate set `0` (`spec-member`).
         "np-seal-spec-nil" => NpFact::NpSpec(b, f, 0, 0, d("chain")?, 0),
         "np-seal-spec-ctor-nil" => {
             NpFact::NpCtorSpec(b, f, n("t"), 0, d("chain")?, n("type_axioms"))
@@ -617,13 +618,17 @@ pub(super) fn validate(
             )
         }
         "np-seal-spec-member" => {
+            let t = n("t");
+            // The fold starts from the empty set (`1c75dc83` `nested/spec.rs`), which `spec-nil`
+            // concludes as `0`, the circuit's empty set. Certificate set `0` may be any set, so
+            // member 0 reads that fact at `0` and unions nothing before its own set.
+            let prior = (t > 0).then(|| n("prior_axioms"));
+            let sets: Vec<Id> = prior.into_iter().chain([n("member_axioms")]).collect();
             require(
-                union(stores, &[n("prior_axioms"), n("member_axioms")])?
-                    == stores.axioms.get(n("next_axioms"))?.digest,
+                union(stores, &sets)? == stores.axioms.get(n("next_axioms"))?.digest,
                 "wrong axiom union in nested specification",
             )?;
             r.mem()?;
-            let t = n("t");
             require(
                 t < r.len("block")?,
                 "nested specification member is out of range",
@@ -635,7 +640,7 @@ pub(super) fn validate(
                 t,
                 n("offset"),
                 previous,
-                n("prior_axioms"),
+                prior.unwrap_or(0),
             ))?;
             let ctor_spec = hash::to_u32s(&r.digest("ctor_spec")?);
             r.np(NpFact::NpCtorSpec(
@@ -649,14 +654,18 @@ pub(super) fn validate(
         }
         "np-seal-spec-root" => {
             let chain = hash::to_u32s(&r.digest("chain")?);
-            r.np(NpFact::NpSpec(
-                b,
-                f,
-                r.len("block")?,
-                n("offset"),
-                chain,
-                n("ax"),
-            ))
+            let count = r.len("block")?;
+            // An empty block's set is the fold's start, `spec-nil`'s empty set `0`.
+            let ax = if count == 0 {
+                require(
+                    union(stores, &[n("ax")])? == hash::to_u32s(&hash::axiom_set(&[])?),
+                    "nonempty axiom set of an empty nested block",
+                )?;
+                0
+            } else {
+                n("ax")
+            };
+            r.np(NpFact::NpSpec(b, f, count, n("offset"), chain, ax))
         }
         _ => Err(Error(format!("unsupported seal rule {}", row.rule))),
     }
