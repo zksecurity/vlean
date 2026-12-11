@@ -187,7 +187,7 @@ fn occany(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -
     let (xs, names, lo, hi, j) = (n("xs"), n("names"), n("lo"), n("hi"), n("j"));
     match case {
         "end" => require(
-            stores.expression_arrays.get(xs)?.len == j,
+            stores.expression_arrays.get(xs)?.len <= j,
             "np-occur-occany-end before the end of the list",
         ),
         "step" => {
@@ -263,6 +263,7 @@ fn pdo(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> R
     let (names, lo, hi) = (n("names"), n("lo"), n("hi"));
     let node = &stores.expressions.get(n("e"))?.node;
     match (case, node) {
+        // `| 0, _ => false`: nothing inspected; `e` is a stored `Expr`, read above.
         ("zero", _) => Ok(()),
         ("pi", &ExprNode::Pi { domain, body }) => {
             let count = n("n");
@@ -372,7 +373,7 @@ fn wsca(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> 
     let (xs, d, j) = (n("xs"), n("d"), n("j"));
     match case {
         "end" => require(
-            stores.expression_arrays.get(xs)?.len == j,
+            stores.expression_arrays.get(xs)?.len <= j,
             "np-occur-wsca-end before the end of the list",
         ),
         "step" => {
@@ -501,7 +502,7 @@ fn scopea(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -
     let (xs, d, j) = (n("xs"), n("d"), n("j"));
     match case {
         "nil" => require(
-            stores.expression_arrays.get(xs)?.len == j,
+            stores.expression_arrays.get(xs)?.len <= j,
             "np-occur-scopea-nil before the end of the list",
         ),
         "cons" => {

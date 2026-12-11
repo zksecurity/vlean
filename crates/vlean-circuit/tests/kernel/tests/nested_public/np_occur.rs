@@ -403,6 +403,24 @@ fn neq_sort() {
     rows.assume(Bus::ClNeq, &[zero, one]);
     neq_row(&mut rows, "sort", x, y);
     rows.accept(&m);
+    // Accepted through the `level` family's provider: `ClNeq(0, 1)` by `np-level-neq-kind`.
+    let mut rows = Rows::new();
+    let zero = rows.zero();
+    let one = rows.succ(zero);
+    let (x, y) = (rows.sort(zero), rows.sort(one));
+    rows.row("np-level-neq-kind", &[("l", zero), ("r", one)]);
+    neq_row(&mut rows, "sort", x, y);
+    rows.accept(&m);
+    // Rejected through the provider: `Sort u` against a copy, with `ClNeq(u, u)` claimed by
+    // `np-level-neq-param`, which refuses two equal parameters.
+    let mut rows = Rows::new();
+    let u = rows.param(1);
+    let x = rows.sort(u);
+    let y = copy(&mut rows, x);
+    rows.row("np-level-neq-param", &[("l", u), ("r", u)]);
+    neq_row(&mut rows, "sort", x, y);
+    let air = air_of(&m, "np-level-neq-param");
+    rows.reject(&m, "", Expect::Air(air), "sort copies through neq-param");
     // Rejected: copies of `Sort 1`; no `ClNeq(1, 1)`.
     let mut rows = Rows::new();
     let zero = rows.zero();
@@ -440,6 +458,30 @@ fn neq_const_levels() {
     rows.assume(Bus::NpLvNeqA, &[nil, one]);
     neq_row(&mut rows, "const-levels", x, y);
     rows.accept(&m);
+    // Accepted through the `level` family's provider: `NpLvNeqA([], [0])` by `nil-cons`.
+    let (mut rows, [nat, _]) = with_inductives();
+    let zero = rows.zero();
+    let (nil, one) = (rows.levels(&[]), rows.levels(&[zero]));
+    let (x, y) = (rows.cnst(nat, nil), rows.cnst(nat, one));
+    rows.row("np-level-lvneqa-nil-cons", &[("us", nil), ("vs", one)]);
+    neq_row(&mut rows, "const-levels", x, y);
+    rows.accept(&m);
+    // Rejected through the provider: `Nat.{0}` against a copy, with `NpLvNeqA([0], [0])` claimed
+    // by `nil-cons`, which refuses a nonempty left list.
+    let (mut rows, [nat, _]) = with_inductives();
+    let zero = rows.zero();
+    let one = rows.levels(&[zero]);
+    let x = rows.cnst(nat, one);
+    let y = copy(&mut rows, x);
+    rows.row("np-level-lvneqa-nil-cons", &[("us", one), ("vs", one)]);
+    neq_row(&mut rows, "const-levels", x, y);
+    let air = air_of(&m, "np-level-lvneqa-nil-cons");
+    rows.reject(
+        &m,
+        "",
+        Expect::Air(air),
+        "const-levels copies through nil-cons",
+    );
     // Rejected: copies of `Nat.{0}`; no `NpLvNeqA([0], [0])`.
     let (mut rows, [nat, _]) = with_inductives();
     let zero = rows.zero();
@@ -1428,6 +1470,17 @@ fn occany_end() {
     let (mut rows, slots) = with_inductives();
     let mut occ = Occ::new(&mut rows, &slots[..1], 0, 1);
     assert_eq!(occ_any(&mut rows, &mut occ, &[]), 0);
+    // `xs.drop j = []` also past the end: `j = 3` on a one-entry list.
+    let e = rows_fvar(&mut rows, 0);
+    let xs = rows.exprs(&[e]);
+    let fields = [
+        ("xs", xs),
+        ("names", occ.names),
+        ("lo", 0),
+        ("hi", 1),
+        ("j", 3),
+    ];
+    rows.row("np-occur-occany-end", &fields);
     rows.accept(&m);
     // Rejected: `end` claimed at `j = 0` of a one-entry list.
     let (mut rows, slots) = with_inductives();
@@ -1442,11 +1495,10 @@ fn occany_end() {
         ("j", 0),
     ];
     rows.row("np-occur-occany-end", &fields);
-    let air = air_of(&m, "np-occur-occany-end");
     rows.reject(
         &m,
         "before the end",
-        Expect::Air(air),
+        Expect::Bus(Bus::Range12),
         "end inside the list",
     );
 }
@@ -1927,6 +1979,46 @@ fn pdo_zero() {
     let fields = [("n", 2), ("b0", 1), ("b1", 0), ("bit", 1)];
     rows.row("np-occur-pdo-pi", &[&occ.fields(e)[..], &fields].concat());
     rows.reject(&m, MISSING, Expect::Bus(Bus::NpPiDomsOcc), "zero at n = 1");
+}
+
+/// `pdo-zero`'s `e` is an `Expr` (`piDomsOcc … : Nat → Expr → Bool`): its `expression` field
+/// reads the store record in the circuit and in the replay, though the case inspects nothing.
+#[test]
+fn pdo_zero_reads_e() {
+    let m = Mutations::new();
+    // Accepted on terms of several kinds.
+    let (mut rows, [nat, _]) = with_inductives();
+    let mut occ = Occ::new(&mut rows, &[nat], 1, 3);
+    let terms = [
+        rows.bvar(4),
+        rows.sort_zero(),
+        rows.nat(1),
+        pdo_term(&mut rows),
+    ];
+    for e in terms {
+        assert_eq!(pdo(&mut rows, &mut occ, 0, e), 0);
+    }
+    let mut traces = rows.accept(&m);
+    // The circuit looks up `Expr(e, …)` on the `zero` row (the only rows of the group's trace).
+    let id = *super::harness::cell(&m, &mut traces, "np-occur-pdo-zero", 0, "e");
+    let (air, _) = m.circuit.locate("np-occur-pdo-zero").unwrap();
+    let mut only = vec![None; traces.len()];
+    only[air] = traces[air].take();
+    let lookups = vlean_prove::kernel::interactions::collect_lookups(&m.vk, &only);
+    assert!(
+        lookups
+            .iter()
+            .any(|((bus, message), count)| *bus == Bus::Expr.index()
+                && message.first() == Some(&id)
+                && *count != F::ZERO),
+        "no Expr(e) lookup on pdo-zero"
+    );
+    // The replay refuses an `e` that is no expression id (the prover cannot even renumber it).
+    let (mut rows, [nat, _]) = with_inductives();
+    let occ = Occ::new(&mut rows, &[nat], 1, 3);
+    let missing = rows.bvar(0) + 4096 * 4;
+    rows.row("np-occur-pdo-zero", &occ.fields(missing));
+    assert!(vlean_refcheck::check_assuming(rows.certificate(), &[]).is_err());
 }
 
 #[test]
@@ -2660,17 +2752,20 @@ fn wsca_end() {
     let m = Mutations::new();
     let mut rows = Rows::new();
     assert!(wsc_all(&mut rows, &[], 0));
+    // `xs.drop j = []` also past the end: `j = 2` on a one-entry list.
+    let e = rows.bvar(0);
+    let xs = rows.exprs(&[e]);
+    rows.row("np-occur-wsca-end", &[("xs", xs), ("d", 0), ("j", 2)]);
     rows.accept(&m);
     // Rejected: `end` at `j = 0` of a one-entry list.
     let mut rows = Rows::new();
     let e = rows.bvar(0);
     let xs = rows.exprs(&[e]);
     rows.row("np-occur-wsca-end", &[("xs", xs), ("d", 0), ("j", 0)]);
-    let air = air_of(&m, "np-occur-wsca-end");
     rows.reject(
         &m,
         "before the end",
-        Expect::Air(air),
+        Expect::Bus(Bus::Range12),
         "end inside the list",
     );
 }
@@ -3621,17 +3716,20 @@ fn scopea_nil() {
     let m = Mutations::new();
     let mut rows = Rows::new();
     assert!(scope_all(&mut rows, &[], 0));
+    // `xs.drop j = []` also past the end: `j = 2` on a one-entry list.
+    let e = rows.bvar(0);
+    let xs = rows.exprs(&[e]);
+    rows.row("np-occur-scopea-nil", &[("xs", xs), ("d", 0), ("j", 2)]);
     rows.accept(&m);
     // Rejected: `nil` at `j = 0` of a one-entry list.
     let mut rows = Rows::new();
     let e = rows.sort_zero();
     let xs = rows.exprs(&[e]);
     rows.row("np-occur-scopea-nil", &[("xs", xs), ("d", 0), ("j", 0)]);
-    let air = air_of(&m, "np-occur-scopea-nil");
     rows.reject(
         &m,
         "before the end",
-        Expect::Air(air),
+        Expect::Bus(Bus::Range12),
         "nil inside the list",
     );
 }
@@ -3663,5 +3761,27 @@ fn scopea_cons() {
         "out of scope",
         Expect::Air(air),
         "cons with a loose bvar",
+    );
+    // Rejected: the entry is not entry `j` (no `Get(xs, 0, b)`).
+    let mut rows = Rows::new();
+    let (a, b) = (rows.sort_zero(), rows.nat(1));
+    scope_all(&mut rows, &[a, b], 0);
+    rows.set("np-occur-scopea-cons", 1, "x", b);
+    rows.reject(
+        &m,
+        MISSING,
+        Expect::Bus(Bus::Get),
+        "cons at the wrong entry",
+    );
+    // Rejected: no tail fact `NpScopeA(xs, d, j + 1)` (the `nil` row is gone).
+    let mut rows = Rows::new();
+    let a = rows.sort_zero();
+    scope_all(&mut rows, &[a], 0);
+    rows.remove("np-occur-scopea-nil", 0);
+    rows.reject(
+        &m,
+        MISSING,
+        Expect::Bus(Bus::NpScopeA),
+        "cons without its tail",
     );
 }

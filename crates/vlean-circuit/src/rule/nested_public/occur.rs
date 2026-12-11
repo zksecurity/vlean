@@ -229,10 +229,10 @@ fn occany_fact(r: &Rule<'_>, j: E, bit: E) -> Fact<6> {
     np_occ_any(xs, names, lo, hi, j, bit)
 }
 
-/// `List.any`, `| [], _ => false`: `xs.drop j` is empty at `j = |xs|`.
+/// `List.any`, `| [], _ => false`: `xs.drop j = []`, which is `|xs| ≤ j`.
 fn occany_end(r: &mut Rule<'_>) {
     let len = array_len(r, r.n("xs"));
-    r.eq(len, r.n("j"));
+    r.le(len, r.n("j"));
     let fact = occany_fact(r, r.n("j"), c(0));
     r.give_fact(fact);
 }
@@ -340,7 +340,8 @@ fn pdo_fact(r: &Rule<'_>, e: E, n: E, bit: E) -> Fact<6> {
     np_pi_doms_occ(e, names, lo, hi, n, bit)
 }
 
-/// `| 0, _ => false`.
+/// `| 0, _ => false`. The case inspects nothing, but `e` is an `Expr`: its `expression` field
+/// reads the store record, as the replay does.
 fn pdo_zero(r: &mut Rule<'_>) {
     let fact = pdo_fact(r, r.n("e"), c(0), c(0));
     r.give_fact(fact);
@@ -516,11 +517,11 @@ fn wsc_lit(r: &mut Rule<'_>) {
 
 // `NpWscA`: `WScoped d` for every entry of `xs.drop j` (`List.all`, read by `ProgScoped`).
 
-/// `xs.drop j` is empty at `j = |xs|`.
+/// `xs.drop j = []`, which is `|xs| ≤ j`.
 fn wsca_end(r: &mut Rule<'_>) {
     let [xs, d, j] = ["xs", "d", "j"].map(|key| r.n(key));
     let len = array_len(r, xs.clone());
-    r.eq(len, j.clone());
+    r.le(len, j.clone());
     r.give_fact(np_wsc_a(xs, d, j));
 }
 
@@ -724,11 +725,11 @@ fn nofv_children(r: &mut Rule<'_>, kind: u32) {
 // `NpScopeA`: `(xs.drop j).all (fun x => x.bvarB == 0 && x.fvarB ≤ d)` (core `List.all`, by
 // index); `bvarB`/`fvarB` are the store's `lbr`/`fvb`.
 
-/// `all [] p = true`: `xs.drop j` is empty at `j = |xs|`.
+/// `all [] p = true`: `xs.drop j = []`, which is `|xs| ≤ j`.
 fn scopea_nil(r: &mut Rule<'_>) {
     let [xs, d, j] = ["xs", "d", "j"].map(|key| r.n(key));
     let len = array_len(r, xs.clone());
-    r.eq(len, j.clone());
+    r.le(len, j.clone());
     r.give_fact(np_scope_a(xs, d, j));
 }
 
