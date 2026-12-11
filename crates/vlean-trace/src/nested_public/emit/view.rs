@@ -9,7 +9,7 @@
 use vlean_cert::Field;
 use vlean_conleche::env::{ConstantInfo, ConstantVal};
 use vlean_conleche::expr::Expr;
-use vlean_conleche::layout::{shape, SourceEntry};
+use vlean_conleche::layout::SourceEntry;
 use vlean_conleche::level::Level;
 use vlean_conleche::{len, Name};
 
@@ -68,7 +68,7 @@ pub fn defn(cx: &mut Cx, c: Name) -> (u64, ConstantVal, Expr) {
 /// `s`: a block former (`stage-blk`) or a slot of the context before the block
 /// (`stage-src-family`, `stage-src-stuck`).
 pub fn stage(cx: &mut Cx, s: u64, c: Name, fam: u64) {
-    let sh = shape(&cx.x.p, &cx.x.w.sort);
+    let sh = cx.shape();
     if sh.member_names().contains(&c) {
         assert_eq!(fam, 1, "a block former is a family");
         let (t, mem) = mem_e(cx, c);
@@ -176,7 +176,7 @@ fn at_first(cx: &mut Cx, rule: &str, fields: &[(&str, u64)]) {
 /// Member `t` of the block whose former is `c`, and its `NpMem` fields (`slot`, `nidx`, `nctors`,
 /// `type`, `typer`).
 fn mem_e(cx: &mut Cx, c: Name) -> (u64, Fields) {
-    let sh = shape(&cx.x.p, &cx.x.w.sort);
+    let sh = cx.shape();
     let t = sh.member_names().iter().position(|&n| n == c).unwrap();
     let m = &sh.members[t];
     let (ty, typer) = shifted(cx, &m.cv_t);
@@ -192,7 +192,7 @@ fn mem_e(cx: &mut Cx, c: Name) -> (u64, Fields) {
 
 /// The `NpCtorE` fields of the block constructor `c`.
 fn ctor_e(cx: &mut Cx, c: Name) -> Fields {
-    let sh = shape(&cx.x.p, &cx.x.w.sort);
+    let sh = cx.shape();
     for (t, m) in sh.members.iter().enumerate() {
         if let Some(j) = m.ctors.iter().position(|(cv, _)| cv.name == c) {
             let (cv, nf) = &m.ctors[j];
@@ -213,7 +213,7 @@ fn ctor_e(cx: &mut Cx, c: Name) -> Fields {
 /// The `NpRecE` fields of the recursor `c`, with its generated type `gty`.
 fn rec_e(cx: &mut Cx, c: Name) -> Fields {
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let r = sh.recs.iter().position(|r| r.cv_r.name == c).unwrap();
     let rec = &sh.recs[r];
     let ty = cx.e_in(&rec.cv_r.ty, &rec.cv_r.level_params);
@@ -521,7 +521,7 @@ pub fn ind(cx: &mut Cx, c: Name) -> ViewInd {
 /// `cvj` and `np`.
 pub fn fctor(cx: &mut Cx, k: Name) -> (ConstantVal, u64) {
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let env = x.src.environment();
     let pushed = vlean_conleche::install::push_delta(
         &env,

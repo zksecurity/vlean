@@ -11,7 +11,6 @@ use vlean_conleche::env::{ConstantVal, RecRule, RecRuleFire};
 use vlean_conleche::expr::{self, Expr};
 use vlean_conleche::iota::{self as io, IotaParts};
 use vlean_conleche::judgment::readings::{AnnotationEqAt, IotaRelationAt};
-use vlean_conleche::layout::shape;
 use vlean_conleche::level::Level;
 use vlean_conleche::{install, len, Nat};
 
@@ -69,8 +68,7 @@ fn truncated(row: Row, length: usize, n: Nat) -> (Row, usize) {
 
 /// `NpFire(K, r, nested, lvls, pins)`: `recFire p rc` (`Install.lean:39–50`).
 pub fn fire(cx: &mut Cx, r: usize) -> RecRuleFire {
-    let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let rc = &sh.recs[r];
     let hdr = fields::hdr(cx, "h_");
     let row = rec_fields(cx, r).all(hdr);
@@ -140,8 +138,7 @@ pub fn fire(cx: &mut Cx, r: usize) -> RecRuleFire {
 
 /// `NpIotaFrame(K, r, pre, doms, body, u)`: `iotaFrame cv mI rP` (`IotaEq.lean:35–53`) at `some`.
 fn frame(cx: &mut Cx, r: usize) -> io::IotaFrame {
-    let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let rc = &sh.recs[r];
     let n_idx = rc.m_i - rc.r_p;
     let (pre, rest) = tele::strip(cx, false, &rc.cv_r.ty, rc.r_p).expect("iotaFrame");
@@ -257,7 +254,7 @@ fn minors(cx: &mut Cx, r: usize, mot: Nat, q: usize) -> Vec<Nat> {
 
 /// The rule `i` of recursor `r` with its firing (`{rl with fire := recFire sh rc}`).
 fn rec_rule(cx: &Cx, r: usize, i: usize) -> RecRule {
-    let sh = shape(&cx.x.p, &cx.x.w.sort);
+    let sh = cx.shape();
     let rc = &sh.recs[r];
     RecRule {
         fire: install::rec_fire(&sh, rc),
@@ -267,8 +264,7 @@ fn rec_rule(cx: &Cx, r: usize, i: usize) -> RecRule {
 
 /// `NpPartsOf(K, r, i, fd, idx, us, params)`: `iotaPartsOf cv mI rP i rl` (`IotaEq.lean:103–116`).
 fn parts_of(cx: &mut Cx, r: usize, i: usize) -> IotaParts {
-    let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let rc = &sh.recs[r];
     let (rp, n_idx) = (rc.r_p, rc.m_i - rc.r_p);
     let (rule, [_, nf, ..]) = rule_fields(cx, r, i);
@@ -398,8 +394,7 @@ fn parts_of(cx: &mut Cx, r: usize, i: usize) -> IotaParts {
 /// `NpPartsAt(K, r, i, fd, idx, lvls, params)`: `iotaPartsAt cvj cnP mI rP rl`
 /// (`IotaRead.lean:54–82`), one rule per firing.
 fn parts_at(cx: &mut Cx, r: usize, i: usize) -> (IotaParts, ConstantVal, Nat) {
-    let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let rc = &sh.recs[r];
     let rp = rc.r_p;
     let rl = rec_rule(cx, r, i);
@@ -489,7 +484,7 @@ fn parts_at(cx: &mut Cx, r: usize, i: usize) -> (IotaParts, ConstantVal, Nat) {
 /// The `nf` of the pushDelta view's constructor record of `k`.
 fn fctor_nf(cx: &Cx, k: vlean_conleche::Name) -> Nat {
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let env = x.src.environment();
     let pushed = install::push_delta(&env, &install::block_constants(&sh), &x.w.tables);
     match pushed.find(k) {
@@ -592,7 +587,7 @@ fn ann_l(cx: &mut Cx, a: &[Expr], b: &[Expr], j: usize, t: &[AnnotationEqAt]) {
 /// disjunct of `IotaRelationAt`.
 fn iota(cx: &mut Cx, r: usize, i: usize) {
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let rc = &sh.recs[r];
     let minor = parts_of(cx, r, i);
     let (ctor, cvj, cnp) = parts_at(cx, r, i);
@@ -665,7 +660,7 @@ pub fn iota_all(cx: &mut Cx) {
     Row::new().keyed(cx, "np-iota-iotaall-nil");
     let n_recs = cx.x.p.recursors().len();
     for r in 0..n_recs {
-        let n_rules = shape(&cx.x.p, &cx.x.w.sort).recs[r].rules.len();
+        let n_rules = cx.shape().recs[r].rules.len();
         for i in 0..n_rules {
             iota(cx, r, i);
             Row::new()

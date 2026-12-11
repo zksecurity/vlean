@@ -51,6 +51,9 @@ pub struct Cx<'a> {
     pub q: u64,
     /// The five bundles, by `b`.
     pub bundles: Vec<StageBundle>,
+    /// The block's shape at the witness's sort (`layout::shape`), computed once: it encodes every
+    /// type and rule of the block, and the emitters read it at nearly every row.
+    shape: Rc<vlean_conleche::classes::BlockShape>,
     /// `recursorFormals`: the A2 position of each universe name.
     a2: Vec<Name>,
     /// The judgment checks of the certificate (see [`super::roots`]).
@@ -60,10 +63,14 @@ pub struct Cx<'a> {
     pub sealed: bool,
     rows: HashSet<String>,
     /// Translations of shared subterms: the id of the subterm at an `Rc` address under the
-    /// universe names whose fingerprint is the second key. The `Rc` is kept so that its address
-    /// is not reused for another term. Without it, every row re-translated its terms node by
-    /// node, which made the emission quadratic in the size of the block's terms.
-    terms: std::collections::HashMap<(usize, u64), (Rc<Expr>, Id)>,
+    /// universe names whose fingerprint is the second key. A weak reference is kept, so that the
+    /// address is not reused for another term while the entry lives, yet a term no longer used
+    /// elsewhere is still freed. Without it, every row re-translated its terms node by node, which
+    /// made the emission quadratic in the size of the block's terms.
+    terms: std::collections::HashMap<(usize, u64), (std::rc::Weak<Expr>, Id)>,
+    /// The number of entries of `terms` whose term was alive at its last pruning: the entries of
+    /// freed terms (most are opened bodies, used once) are dropped whenever the table doubles.
+    live_terms: usize,
     /// The result of each fact already derived (a judgment's height, a list relation's output), by
     /// the fact's name and arguments: an emitter that returns one derives its fact once and returns
     /// that result afterwards, rather than walking its derivation again.
@@ -92,11 +99,13 @@ impl<'a> Cx<'a> {
             key: [0, first],
             q,
             bundles,
+            shape: Rc::new(layout::shape(p, &x.w.sort)),
             a2,
             roots: Rc::new(vec![]),
             sealed: false,
             rows: HashSet::new(),
             terms: std::collections::HashMap::new(),
+            live_terms: 0,
             results: std::collections::HashMap::new(),
             assumed: vec![],
             assumed_set: HashSet::new(),
@@ -159,6 +168,11 @@ impl<'a> Cx<'a> {
         (0..4)
             .find_map(|v| Some((v, self.view(v).find(c)?)))
             .unwrap_or_else(|| panic!("the constant {c} is in no view"))
+    }
+
+    /// The block's shape at the witness's sort (`layout::shape`).
+    pub fn shape(&self) -> Rc<vlean_conleche::classes::BlockShape> {
+        self.shape.clone()
     }
 
     // Rows and facts.
@@ -370,10 +384,16 @@ impl<'a> Cx<'a> {
     fn e_rc(&mut self, e: &Rc<Expr>, ps: &[Name], fp: u64) -> Id {
         let key = (Rc::as_ptr(e) as usize, fp);
         if let Some((_, id)) = self.terms.get(&key) {
+            // The entry's weak reference keeps the address from being reused, so the term at it
+            // is the one translated.
             return *id;
         }
         let id = self.e_node(e, ps, fp);
-        self.terms.insert(key, (e.clone(), id));
+        self.terms.insert(key, (Rc::downgrade(e), id));
+        if self.terms.len() > 2 * self.live_terms.max(1 << 16) {
+            self.terms.retain(|_, (w, _)| w.strong_count() > 0);
+            self.live_terms = self.terms.len();
+        }
         id
     }
 

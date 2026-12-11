@@ -10,7 +10,6 @@
 use vlean_conleche::cert::PinsAt;
 use vlean_conleche::classes::{self as cl, ClassSlot};
 use vlean_conleche::expr::{self, Expr};
-use vlean_conleche::layout::shape;
 use vlean_conleche::{len, Name, Nat};
 
 use super::cx::Cx;
@@ -157,7 +156,7 @@ pub fn npc(cx: &mut Cx, i: Name) -> Nat {
         row.keyed(cx, "np-classes-npc-other-kind");
         0
     };
-    let sh = shape(&cx.x.p, &cx.x.w.sort);
+    let sh = cx.shape();
     let fe = cx.view(0).clone();
     assert_eq!(n, cl::class_n_pc_of(&sh, &fe, i), "classNPcOf");
     n
@@ -441,7 +440,7 @@ fn crslots(cx: &mut Cx, n: Nat, mp: &[Nat], d: Nat, e: &Expr, s: usize) -> Vec<C
 /// `NpCRRec(K, r)`: recursor `r`'s class `recCls[r]` (`ClassRead.lean:136–139`).
 fn reccls(cx: &mut Cx, r: usize) {
     let np = n_p(cx);
-    let sh = shape(&cx.x.p, &cx.x.w.sort);
+    let sh = cx.shape();
     let rc = &sh.recs[r];
     let [rslot, r_n_idx, tgt, n_rules, ty, cls, gty] = header::rec_e(cx, r);
     // `let (_, concl) ← openPisAtFvars (rc.mI + 1) rc.cvR.type 0`
@@ -496,7 +495,7 @@ fn crrec_all(cx: &mut Cx, r: usize) {
 /// `NpCRead(K)`: C20 `classRead nP (classNPcOf …) recs = some w.read` (`ClassRead.lean:129–143`).
 pub fn cread(cx: &mut Cx) {
     let np = n_p(cx);
-    let sh = shape(&cx.x.p, &cx.x.w.sort);
+    let sh = cx.shape();
     let rc0 = &sh.recs[0];
     let [rslot, r_n_idx, tgt, n_rules, ty, cls, gty] = header::rec_e(cx, 0);
     // `let (_, body) ← openPisAtFvars nP rc0.cvR.type 0`

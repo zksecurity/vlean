@@ -5,7 +5,6 @@
 use vlean_conleche::classes::{self, TargetMajor};
 use vlean_conleche::expr::Expr;
 use vlean_conleche::generator::{ClassCtor, ClassField};
-use vlean_conleche::layout::shape;
 use vlean_conleche::level::Level;
 use vlean_conleche::Name;
 
@@ -70,7 +69,7 @@ pub fn hdr_a(cx: &mut Cx) -> HdrA {
     ];
     let a = header::hdr_a(cx);
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let former_tys: Vec<Expr> = sh.formers().iter().map(|f| f.ty.clone()).collect();
     let t_holes = classes::target_holes(&former_tys, x.p.original.num_params);
     let lps: Vec<Level> = sh.lps().into_iter().map(Level::Param).collect();

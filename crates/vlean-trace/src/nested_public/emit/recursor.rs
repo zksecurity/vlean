@@ -8,7 +8,6 @@
 use vlean_conleche::env::RecRuleFire;
 use vlean_conleche::expr::{self, Expr};
 use vlean_conleche::generator as gen;
-use vlean_conleche::layout::shape;
 use vlean_conleche::len;
 use vlean_conleche::level::Level;
 
@@ -111,7 +110,7 @@ fn cls_fields(cx: &mut Cx, c: usize) -> (Vec<(String, u64)>, header::Cls) {
 /// `NpNestedOk(K, r)`: C42 `streamNestedOk rc.cvR.type rc.mI rc.rP (generatedFire M rc.rP)`.
 fn nested_ok(cx: &mut Cx, r: usize) {
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let rc = &sh.recs[r];
     let (row, e) = rec_fields(cx, r);
     let c = e[5] as usize;
@@ -177,7 +176,7 @@ fn rectydom(cx: &mut Cx, r: usize, j: usize, t: &vlean_conleche::cert::RecTypeAt
     }
     rectydom(cx, r, j - 1, t);
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let rc = &sh.recs[r];
     let n = rc.m_i + 1;
     let (row, _) = rec_fields(cx, r);
@@ -209,7 +208,7 @@ fn rectydom(cx: &mut Cx, r: usize, j: usize, t: &vlean_conleche::cert::RecTypeAt
 /// (`NestedPublicRelaxedCertificate.lean:145–157`).
 fn recty(cx: &mut Cx, r: usize, t: &vlean_conleche::cert::RecTypeAt) {
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let rc = &sh.recs[r];
     let (s, g) = (&rc.cv_r.ty, &x.w.gtys[r]);
     let (row, _) = rec_fields(cx, r);
@@ -246,7 +245,7 @@ fn recty(cx: &mut Cx, r: usize, t: &vlean_conleche::cert::RecTypeAt) {
 /// `getD`/`recKExpected` and per disjunct of C44.
 fn rec_ok(cx: &mut Cx, r: usize) {
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let rc = &sh.recs[r];
     let (row, e) = rec_fields(cx, r);
     let c = e[5] as usize;
@@ -328,7 +327,7 @@ fn res_all(
 /// (`NestedPublicRelaxedCertificate.lean:159–164`).
 fn agree(cx: &mut Cx, r: usize, j: usize, t: &vlean_conleche::cert::RuleAgreeAt) {
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let (s, g) = (&sh.recs[r].rules[j].rhs, &x.w.gens[r][j]);
     let (rule, _) = rule_fields(cx, r, j, "");
     closed(cx, s);
@@ -356,7 +355,7 @@ fn agree(cx: &mut Cx, r: usize, j: usize, t: &vlean_conleche::cert::RuleAgreeAt)
 /// `NpRuleOk(K, r, j)`: C39, C43, C45 and C13 for rule `j` of the stream recursor `r`.
 fn rule_ok(cx: &mut Cx, r: usize, j: usize) {
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let rc = &sh.recs[r];
     let np = x.p.original.num_params;
     let (rule, [_, nf, ..]) = rule_fields(cx, r, j, "");
@@ -430,7 +429,7 @@ pub fn done(cx: &mut Cx) {
     Row::new().keyed(cx, "np-recursor-recsstep-nil");
     let n_recs = cx.x.p.recursors().len();
     for r in 0..n_recs {
-        let n_rules = shape(&cx.x.p, &cx.x.w.sort).recs[r].rules.len();
+        let n_rules = cx.shape().recs[r].rules.len();
         for j in 0..n_rules {
             rule_ok(cx, r, j);
             Row::new()
