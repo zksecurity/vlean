@@ -83,6 +83,15 @@ impl Sink for Driven<'_> {
         row.unwrap().node.role.admission_rank().unwrap_or(0)
     }
 
+    fn kind(&mut self, slot: Id) -> vlean_cert::SlotKind {
+        let slots = &self.rows.certificate().slots;
+        let row = slots
+            .rows
+            .iter()
+            .find(|r| r.id(slots.providers) == Some(slot));
+        row.unwrap().node.kind.clone()
+    }
+
     fn source_block(&mut self, name: u64) -> SourceBlock {
         self.slots.blocks[&name].clone()
     }
@@ -241,26 +250,9 @@ const OTHER_INPUTS: [(&str, &str); 21] = [
     ),
 ];
 
-/// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLBB`, `NpLpIn`,
-/// `NpNeq`, `NpNoFv`, `NpOcc`, `NpOccAny`, `NpScopeA`), `walk` (`NpContainerRes`,
-/// `NpCtorEntry`), `generator` (`NpFieldsOf`, `NpGenRecTy`, `NpGenRule`), `seal` (`NpAnchor`, at
-/// `q = 0`) and the `view` rows the emitter does not write yet (`NpViewNot`).
-const STATED: [&str; 14] = [
-    "NpAnchor",
-    "NpContainerRes",
-    "NpCtorEntry",
-    "NpFieldsOf",
-    "NpGenRecTy",
-    "NpGenRule",
-    "NpLBB",
-    "NpLpIn",
-    "NpNeq",
-    "NpNoFv",
-    "NpOcc",
-    "NpOccAny",
-    "NpScopeA",
-    "NpViewNot",
-];
+/// The facts of the families that do not emit yet, stated by hand: `walk` (`NpContainerRes`,
+/// `NpCtorEntry`, read by `classes`) and `seal` (`NpAnchor`, at `q = 0`, read by the header).
+const STATED: [&str; 3] = ["NpAnchor", "NpContainerRes", "NpCtorEntry"];
 
 /// The rules the repository's nested blocks reach. The others need derivations no input has
 /// (`compare`/`infer`: `∀` telescopes, stream comparisons (a stored recursor type or rule that
@@ -291,7 +283,7 @@ const STATED: [&str; 14] = [
 ///   application) and the annotation reading (`rule-ann`, `ann-*`, `annl-*`), which needs an
 ///   `optParam` field (`OptRose`, which `produce` declines);
 /// * `tables`: `res-nat`, `-str` (no projection body has a literal).
-const REACHED: [&str; 366] = [
+const REACHED: [&str; 462] = [
     "np-apart-args-here",
     "np-apart-args-skip",
     "np-apart-at-direct",
@@ -542,7 +534,13 @@ const REACHED: [&str; 366] = [
     "np-level-substa-cons",
     "np-level-substa-nil",
     "np-occur-lbb-app",
+    "np-occur-lbb-bvar",
     "np-occur-lbb-const",
+    "np-occur-lbb-lam",
+    "np-occur-lbb-let",
+    "np-occur-lbb-pi",
+    "np-occur-lbb-proj",
+    "np-occur-lbb-sort",
     "np-occur-lplow-app",
     "np-occur-lplow-bvar",
     "np-occur-lplow-const",
@@ -550,6 +548,7 @@ const REACHED: [&str; 366] = [
     "np-occur-lplow-lam",
     "np-occur-lplow-let",
     "np-occur-lplow-pi",
+    "np-occur-lplow-proj",
     "np-occur-lplow-sort",
     "np-occur-lvlow-imax",
     "np-occur-lvlow-max",
@@ -558,6 +557,30 @@ const REACHED: [&str; 366] = [
     "np-occur-lvlow-zero",
     "np-occur-lvlowa-cons",
     "np-occur-lvlowa-nil",
+    "np-occur-neq-app-a",
+    "np-occur-neq-app-f",
+    "np-occur-neq-const-slot",
+    "np-occur-neq-fvar-level",
+    "np-occur-neq-kind",
+    "np-occur-nofv-app",
+    "np-occur-nofv-bvar",
+    "np-occur-nofv-const",
+    "np-occur-nofv-lam",
+    "np-occur-nofv-let",
+    "np-occur-nofv-pi",
+    "np-occur-nofv-proj",
+    "np-occur-nofv-sort",
+    "np-occur-occ-app",
+    "np-occur-occ-bvar",
+    "np-occur-occ-const",
+    "np-occur-occ-fvar",
+    "np-occur-occ-lam",
+    "np-occur-occ-pi",
+    "np-occur-occ-sort",
+    "np-occur-occany-end",
+    "np-occur-occany-step",
+    "np-occur-scopea-cons",
+    "np-occur-scopea-nil",
     "np-recursor-done",
     "np-recursor-keys-nil",
     "np-recursor-keys-step",
@@ -717,6 +740,7 @@ const REACHED: [&str; 366] = [
     "np-view-ctorlist-nil",
     "np-view-ctorlist-step",
     "np-view-gen-rec",
+    "np-view-not-defn-kind",
     "np-view-src-ctor",
     "np-view-src-defn",
     "np-view-src-ind",
@@ -744,8 +768,21 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
             &mut rows,
             slots,
             &[
-                "shift", "apps", "occur", "tele", "header", "infer", "compare", "level", "select",
-                "apart", "classes", "generator", "recursor", "iota", "tables",
+                "shift",
+                "apps",
+                "occur",
+                "tele",
+                "header",
+                "infer",
+                "compare",
+                "level",
+                "select",
+                "apart",
+                "classes",
+                "generator",
+                "recursor",
+                "iota",
+                "tables",
             ],
         ));
         reached.extend(
@@ -763,8 +800,8 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
 /// The `view` rules the direct calls of [`view_rows_of_every_source_entry_are_accepted`] reach.
 /// `NestedApart`'s `ApNat` reaches `src-defn`. The others need sources no input has (aliases of
 /// a constant without levels: `src-alias`; axioms and opaque constants: `stage-src-stuck`),
-/// literals (`lit-*`, whose rows read the slots of the literal constructors), or rows the emitter
-/// does not write yet (`not-*`, `annrole-*`: their readers state `NpViewNot` and `NpAnnRole`).
+/// literals (`lit-*`, whose rows read the slots of the literal constructors), or readers (`not-*`,
+/// `annrole-*`: the classes, select and iota rows read them; [`REACHED`] has `not-defn-kind`).
 const VIEW_REACHED: [&str; 14] = [
     "np-view-all-nil",
     "np-view-all-step",
@@ -976,6 +1013,8 @@ fn shift_tele_and_apps_rows_of_every_case_are_accepted() {
             shift::Op::LInst { ps: &a2, us: &us },
             std::slice::from_ref(&raw),
         );
+        // `grpHoles 3` over types whose free variables are below the holes.
+        shift::map(cx, shift::Op::Hole { hi: 3 }, &doms);
         shift::close(cx, false, &doms, 0, &t1);
         shift::close(cx, true, &doms, 1, &t1);
 

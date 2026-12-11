@@ -10,13 +10,13 @@ use vlean_conleche::expr::{self, Expr};
 use vlean_conleche::generator as gen;
 use vlean_conleche::layout::shape;
 use vlean_conleche::len;
+use vlean_conleche::level::Level;
 
 use super::cx::Cx;
 use super::fields::{self, Row};
-use super::pending;
 use super::shift::Op;
 use super::sink::Id;
-use super::{compare, infer, main, occur, shift, tables, tele};
+use super::{compare, generator, header, infer, main, occur, shift, tables, tele};
 
 /// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
@@ -34,7 +34,7 @@ const CTOR_VIEW: u64 = 2;
 
 /// The row fields of `NpRecE(K, r, …)` (unprefixed) with `r`.
 fn rec_fields(cx: &mut Cx, r: usize) -> (Row, [Id; 7]) {
-    let e = pending::rec_e(cx, r);
+    let e = header::rec_e(cx, r);
     let [slot, n_idx, tgt, n_rules, ty, cls, gty] = e;
     let row = Row::new()
         .n("r", len(r))
@@ -50,7 +50,7 @@ fn rec_fields(cx: &mut Cx, r: usize) -> (Row, [Id; 7]) {
 
 /// The row fields of `NpRuleE(K, r, j, …)` (unprefixed).
 fn rule_fields(cx: &mut Cx, r: usize, j: usize, suffix: &str) -> (Row, [Id; 4]) {
-    let e = pending::rule_e(cx, r, j);
+    let e = header::rule_e(cx, r, j);
     let [ctor, nf, rhs, gen] = e;
     let row = Row::new()
         .n(&format!("ctor{suffix}"), ctor)
@@ -64,7 +64,7 @@ fn rule_fields(cx: &mut Cx, r: usize, j: usize, suffix: &str) -> (Row, [Id; 4]) 
 fn closed(cx: &mut Cx, e: &Expr) {
     let hi = cx.x.p.original.num_universes + cx.large();
     occur::lbb(cx, e, 0);
-    pending::no_fv(cx, e);
+    occur::no_fv(cx, e);
     occur::lp_in(cx, e, 0, hi);
 }
 
@@ -78,7 +78,7 @@ fn shape_upto(cx: &mut Cx, r: usize, j: usize) {
     let (row, e) = rec_fields(cx, r);
     let (rule, [ctor, nf, ..]) = rule_fields(cx, r, j - 1, "");
     let c = e[5] as usize;
-    assert_eq!(pending::cls_ctor(cx, c, j - 1), (ctor, nf), "ruleShapes");
+    assert_eq!(header::cls_ctor(cx, c, j - 1), (ctor, nf), "ruleShapes");
     row.n("j", len(j - 1))
         .all(rule.into_fields())
         .keyed(cx, "np-recursor-shape-step");
@@ -102,8 +102,8 @@ fn keys(cx: &mut Cx, r: usize, j: usize, j2: usize) {
 }
 
 /// The class fields `c_*` of `NpCls(K, c, …)`.
-fn cls_fields(cx: &mut Cx, c: usize) -> (Vec<(String, u64)>, pending::Cls) {
-    let m = pending::cls(cx, c);
+fn cls_fields(cx: &mut Cx, c: usize) -> (Vec<(String, u64)>, header::Cls) {
+    let m = header::cls(cx, c);
     (m.fields("c_", true), m)
 }
 
@@ -213,7 +213,7 @@ fn recty(cx: &mut Cx, r: usize, t: &vlean_conleche::cert::RecTypeAt) {
     let (s, g) = (&rc.cv_r.ty, &x.w.gtys[r]);
     let (row, _) = rec_fields(cx, r);
     closed(cx, s);
-    pending::no_fv(cx, g);
+    occur::no_fv(cx, g);
     let u = expr::sort(t.u.clone());
     let inf_h = infer::infer(cx, STREAM, 0, s, &u, &t.typed);
     let n = rc.m_i + 1;
@@ -256,7 +256,7 @@ fn rec_ok(cx: &mut Cx, r: usize) {
     let inf_ty = expr::sort(u.clone());
     let inf_h = infer::infer(cx, CTOR_REC, 0, &rc.cv_r.ty, &inf_ty, inf);
     // C38
-    assert_eq!(&pending::gen_rec_ty(cx, c), gty, "classGenRecTy");
+    assert_eq!(&generator::gen_rec_ty(cx, len(c)), gty, "classGenRecTy");
     closed(cx, gty);
     let (gu, ginf, cmp) = &x.t.generated_types[r];
     let g_ty = expr::sort(gu.clone());
@@ -284,7 +284,7 @@ fn rec_ok(cx: &mut Cx, r: usize) {
         Some(_) if sh.k() != 1 => "k",
         Some(_) if !sh.is_prop => "prop",
         Some(_) => {
-            let (slot, nf) = pending::cls_ctor(cx, c, 0);
+            let (slot, nf) = header::cls_ctor(cx, c, 0);
             row = row.n("k0_slot", slot).n("k0_nf", nf);
             "fields"
         }
@@ -331,7 +331,7 @@ fn agree(cx: &mut Cx, r: usize, j: usize, t: &vlean_conleche::cert::RuleAgreeAt)
     let (s, g) = (&sh.recs[r].rules[j].rhs, &x.w.gens[r][j]);
     let (rule, _) = rule_fields(cx, r, j, "");
     closed(cx, s);
-    pending::no_fv(cx, g);
+    occur::no_fv(cx, g);
     let h1 = infer::infer(cx, STREAM, 0, s, &t.ts, &t.s_typed);
     let h2 = infer::infer(cx, STREAM, 0, g, &t.tg, &t.g_typed);
     let h3 = compare::stream(cx, STREAM, 0, &t.ts, &t.tg, &t.types);
@@ -363,10 +363,15 @@ fn rule_ok(cx: &mut Cx, r: usize, j: usize) {
     let c = e[5] as usize;
     let a = fields::hdra(cx, "a_");
     // `(w.gen.ctors.getD c [])[j]? = some x`
-    let [x_slot, x_nf, x_ty_d, x_ty_n, x_s] = pending::gen_ctor(cx, c, j);
+    let [x_slot, x_nf, x_ty_d, x_ty_n, x_s] = header::gen_ctor(cx, c, j);
     // C39b–e
     let g = &x.w.gens[r][j];
-    assert_eq!(&pending::gen_rule(cx, c, j), g, "classGenRule");
+    let rlvls: Vec<Level> = cx.a2().iter().map(|&n| Level::Param(n)).collect();
+    assert_eq!(
+        &generator::gen_rule(cx, len(c), len(j), &rlvls),
+        g,
+        "classGenRule"
+    );
     closed(cx, g);
     // C39f
     let n_slots = len(x.w.read.slots.len());

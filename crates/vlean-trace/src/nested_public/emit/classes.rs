@@ -14,9 +14,10 @@ use vlean_conleche::{len, Name, Nat};
 
 use super::cx::Cx;
 use super::fields::{self, Row};
-use super::pending::{self, Cls};
+use super::header::{self, Cls};
+use super::pending;
 use super::sink::Id;
-use super::{apps, infer, level, main, shift, tele};
+use super::{apps, infer, level, main, occur, shift, tele, view};
 
 /// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
@@ -98,7 +99,7 @@ pub fn mot_pos(cx: &mut Cx, s: usize) -> Vec<Nat> {
     // `List.range 0 = []`.
     Row::new().n("mp", nil).keyed(cx, "np-classes-motpos-nil");
     for i in 0..s {
-        let f = pending::slot(cx, i);
+        let f = header::slot(cx, i);
         let entries = coded(cx, &mp);
         let mpi = cx.ea(&entries);
         let row = Row::new()
@@ -139,7 +140,7 @@ pub fn npc(cx: &mut Cx, i: Name) -> Nat {
         n_p(cx)
     } else if let Some(vlean_conleche::env::ConstantInfo::IndInfo(..)) = cx.view(0).find(i) {
         // `| some (.indInfo _ caps) => caps.nparams`
-        let v = pending::view_ind(cx, 0, i);
+        let v = view::ind(cx, i);
         row.n("arity", v.arity)
             .n("ty", v.ty)
             .n("nparams", v.nparams)
@@ -150,7 +151,7 @@ pub fn npc(cx: &mut Cx, i: Name) -> Nat {
         v.nparams
     } else {
         // `| _ => 0`
-        pending::view_not(cx, i, 0);
+        view::not(cx, i, 0);
         row.keyed(cx, "np-classes-npc-other-kind");
         0
     };
@@ -185,7 +186,7 @@ fn crih(
         .n("l", len(l));
     if q == fvs.len() {
         // `List.range fvs.length` is exhausted.
-        let f = pending::slot(cx, s);
+        let f = header::slot(cx, s);
         assert_eq!(f.n_ihs, len(l), "the IHs of slot {s}");
         base.n("motive", f.motive)
             .n("ind", f.ind)
@@ -251,7 +252,7 @@ fn crih(
     row.keyed(cx, rule);
     match ih {
         Some(x) => {
-            assert_eq!(pending::ih(cx, s, l), x, "IH {l} of slot {s}");
+            assert_eq!(header::ih(cx, s, l), x, "IH {l} of slot {s}");
             let mut out = vec![x];
             out.extend(rest);
             out
@@ -286,7 +287,7 @@ fn crminor(cx: &mut Cx, mp: &[Nat], d: Nat, dom: &Expr, s: usize) -> ClassSlot {
         panic!("a minor's major is headed by a constructor");
     };
     let ihs = crih(cx, mp, d, &fvs, 0, s, 0);
-    let f = pending::slot(cx, s);
+    let f = header::slot(cx, s);
     assert_eq!(
         (f.motive, f.cls, f.ctor),
         (0, c, cx.slot(*ctor)),
@@ -387,7 +388,7 @@ fn crslots(cx: &mut Cx, n: Nat, mp: &[Nat], d: Nat, e: &Expr, s: usize) -> Vec<C
                 lvls: us.clone(),
                 ds: margs[..margs.len().min(npc as usize)].to_vec(),
             };
-            let f = pending::slot(cx, s);
+            let f = header::slot(cx, s);
             let us_id = cx.ls(us);
             assert_eq!(
                 (f.motive, f.ind, f.lvls, f.ds, f.cls),
@@ -440,7 +441,7 @@ fn reccls(cx: &mut Cx, r: usize) {
     let np = n_p(cx);
     let sh = shape(&cx.x.p, &cx.x.w.sort);
     let rc = &sh.recs[r];
-    let [rslot, r_n_idx, tgt, n_rules, ty, cls, gty] = pending::rec_e(cx, r);
+    let [rslot, r_n_idx, tgt, n_rules, ty, cls, gty] = header::rec_e(cx, r);
     // `let (_, concl) ← openPisAtFvars (rc.mI + 1) rc.cvR.type 0`
     let (fvs, concl) = tele::open(cx, &rc.cv_r.ty, rc.m_i + 1, 0).expect("a recursor's major");
     // `let .fvar p _ := concl.getAppFn | none`
@@ -495,7 +496,7 @@ pub fn cread(cx: &mut Cx) {
     let np = n_p(cx);
     let sh = shape(&cx.x.p, &cx.x.w.sort);
     let rc0 = &sh.recs[0];
-    let [rslot, r_n_idx, tgt, n_rules, ty, cls, gty] = pending::rec_e(cx, 0);
+    let [rslot, r_n_idx, tgt, n_rules, ty, cls, gty] = header::rec_e(cx, 0);
     // `let (_, body) ← openPisAtFvars nP rc0.cvR.type 0`
     let (fvs, body) = tele::open(cx, &rc0.cv_r.ty, np, 0).expect("the recursor's parameters");
     let nil = cx.ea(&[]);
@@ -520,65 +521,15 @@ pub fn cread(cx: &mut Cx) {
         .keyed(cx, "np-classes-cread");
 }
 
-/// `NpMap(7, 0, 0, 0, params, lvls, ds, dsc)`: `ds.map (targetCanonParams params)`, by
-/// `List.map`'s equations (`np-shift-map-nil`, `-repf`), with the `la` the classes rules pass:
-/// the key's levels (operation 7 reads no level array).
-fn map_canon(cx: &mut Cx, params: &[Expr], lvls: Id, ds: &[Expr]) -> Vec<Expr> {
-    let ea = cx.es(params);
-    let xi = ids(cx, ds);
-    let xsi = cx.ea(&xi);
-    let fixed = Row::new()
-        .n("n1", 0)
-        .n("n2", 0)
-        .n("n3", 0)
-        .n("ea", ea)
-        .n("la", lvls);
-    match ds.split_first() {
-        // `| [] => []`
-        None => {
-            fixed
-                .n("op", 7)
-                .n("xs", xsi)
-                .n("ys", xsi)
-                .row(cx, "np-shift-map-nil");
-            vec![]
-        }
-        // `| a :: as => f a :: map f as`
-        Some((x, xt)) => {
-            let y = apps::rep_f(cx, x, params);
-            let rest = map_canon(cx, params, lvls, xt);
-            let yi = cx.e(&y);
-            let yti = ids(cx, &rest);
-            main::concat(cx, &[xi[0]], &xi[1..]);
-            let ysi = main::concat(cx, &[yi], &yti);
-            let (nil, xh, yh) = (cx.ea(&[]), cx.ea(&[xi[0]]), cx.ea(&[yi]));
-            let (xti, yt) = (cx.ea(&xi[1..]), cx.ea(&yti));
-            fixed
-                .n("x", xi[0])
-                .n("y", yi)
-                .n("nil", nil)
-                .n("xh", xh)
-                .n("xs", xsi)
-                .n("xt", xti)
-                .n("yh", yh)
-                .n("ys", ysi)
-                .n("yt", yt)
-                .row(cx, "np-shift-map-repf");
-            let mut out = vec![y];
-            out.extend(rest);
-            out
-        }
-    }
-}
-
 /// Class `c`'s key `classKeyCanon w.params w.read.classes[c]`: its motive slot `s` with the slot
 /// fields, and the moved `ds` (`dsc`).
-fn class_key(cx: &mut Cx, c: usize) -> (usize, pending::Slot, Vec<Expr>, Id) {
+fn class_key(cx: &mut Cx, c: usize) -> (usize, header::Slot, Vec<Expr>, Id) {
     let x = cx.x;
     let s = cl::motive_slot(&x.w.read, len(c)).expect("a class has a motive") as usize;
-    let f = pending::slot(cx, s);
+    let f = header::slot(cx, s);
     let key = &cl::classes(&x.w.read)[c];
-    let dsc = map_canon(cx, &x.w.params, f.lvls, &key.ds);
+    // `ds.map (targetCanonParams params)`: `NpMap(7, …, la = lnil)` (N2 v2.11).
+    let dsc = shift::map(cx, shift::Op::RepF { f: &x.w.params }, &key.ds);
     assert_eq!(
         dsc,
         cl::class_key_canon(&x.w.params, key).ds,
@@ -589,8 +540,9 @@ fn class_key(cx: &mut Cx, c: usize) -> (usize, pending::Slot, Vec<Expr>, Id) {
 }
 
 /// The key fields `s`, `ind`, `lvls`, `ds`, `ctor`, `n_ihs`, `dsc` of a row.
-fn key_fields(row: Row, s: usize, f: &pending::Slot, dsc: Id) -> Row {
+fn key_fields(row: Row, s: usize, f: &header::Slot, dsc: Id, lnil: Id) -> Row {
     row.n("s", len(s))
+        .n("lnil", lnil)
         .n("ind", f.ind)
         .n("lvls", f.lvls)
         .n("ds", f.ds)
@@ -602,9 +554,10 @@ fn key_fields(row: Row, s: usize, f: &pending::Slot, dsc: Id) -> Row {
 /// `NpKeyOk(K, c)`: C21 classScopes at class `c` (`NestedPublicRelaxedCertificate.lean:227–228`).
 fn key_ok(cx: &mut Cx, c: usize) {
     let (s, f, dsc, dsci) = class_key(cx, c);
-    pending::scope_a(cx, &dsc, n_p(cx), 0);
+    occur::scope_a(cx, &dsc, n_p(cx), 0);
     let (hdr, hdra) = (fields::hdr(cx, "hdr_"), fields::hdra(cx, "hdra_"));
-    key_fields(Row::new().n("c", len(c)), s, &f, dsci)
+    let lnil = cx.la(&[]);
+    key_fields(Row::new().n("c", len(c)), s, &f, dsci, lnil)
         .all(hdr)
         .all(hdra)
         .keyed(cx, "np-classes-key");
@@ -619,8 +572,9 @@ fn major(cx: &mut Cx, c: usize) {
     let key = &cl::classes(&x.w.read)[c];
     let block = block(cx);
     let (hdr, hdra) = (fields::hdr(cx, "hdr_"), fields::hdra(cx, "hdra_"));
-    let row = key_fields(Row::new().n("c", len(c)), s, &f, dsci);
-    let cls = pending::cls(cx, c);
+    let lnil = cx.la(&[]);
+    let row = key_fields(Row::new().n("c", len(c)), s, &f, dsci, lnil);
+    let cls = header::cls(cx, c);
     match m.member {
         // `MajorLiteral.member`
         Some(t) => {
@@ -628,7 +582,7 @@ fn major(cx: &mut Cx, c: usize) {
             let block_ids = ids(cx, &block);
             let pre = tele::take(cx, &block_ids, len(t));
             assert!(!apps::member(cx, key.ind, &block[..t]));
-            let [mslot, m_n_idx, m_n_ctors, m_type, m_type_r] = pending::mem(cx, t);
+            let [mslot, m_n_idx, m_n_ctors, m_type, m_type_r] = header::mem(cx, t);
             assert_eq!(mslot, f.ind, "member {t} names the key");
             let dsc_ids = ids(cx, &dsc);
             let pt = tele::take(cx, &dsc_ids, np);
@@ -655,15 +609,14 @@ fn major(cx: &mut Cx, c: usize) {
             let dst = tele::take(cx, &dsc_ids, npc);
             let dst_e = dsc[..dsc.len().min(npc as usize)].to_vec();
             assert_eq!(len(dst_e.len()), npc, "arity");
-            pending::scope_a(cx, &dst_e, np, 0);
-            assert!(pending::occ_any(cx, &dst_e, 0, 0, 0), "nested");
-            let v = pending::view_ind(cx, 0, key.ind);
+            occur::scope_a(cx, &dst_e, np, 0);
+            let names = header::names(cx);
+            assert!(occur::occ_any(cx, &dst_e, &names, 0, 0, 0), "nested");
+            let v = view::ind(cx, key.ind);
             let ps = v.cv.level_params.clone();
-            let (pbs, pres) = cx.raw_in(&ps, |cx| {
-                let (pbs, pres) = tele::pi_all(cx, &v.cv.ty);
-                (cx.es(&pbs), (pbs.len(), pres))
-            });
-            let (pn, pres) = pres;
+            let (pbs, pres) = tele::pi_all_in(cx, &ps, &v.cv.ty);
+            let pn = pbs.len();
+            let pbs = cx.raw_in(&ps, |cx| cx.es(&pbs));
             assert!(matches!(pres, Expr::Sort(_)), "literal");
             let presi = cx.e_in(&pres, &ps);
             let ty0 = shift::linst(cx, &ps, &v.cv.ty, &key.lvls);
@@ -708,19 +661,19 @@ fn major(cx: &mut Cx, c: usize) {
 fn clsctors(cx: &mut Cx, c: usize, j: usize) {
     let x = cx.x;
     let m = &x.w.classes[c];
-    let cls: Cls = pending::cls(cx, c);
+    let cls: Cls = header::cls(cx, c);
     let row = Row::new().n("c", len(c));
     if j == m.ctors.len() {
         row.all(cls.fields("", true))
             .keyed(cx, "np-classes-clsctors-nil");
         return;
     }
-    let (slot, nf) = pending::cls_ctor(cx, c, j);
+    let (slot, nf) = header::cls_ctor(cx, c, j);
     clsctors(cx, c, j + 1);
     let row = row.n("j", len(j)).n("slot", slot).n("nf", nf);
     match m.member {
         Some(t) => {
-            let [cslot, cnf, cty, cty_r] = pending::ctor_e(cx, t as usize, j);
+            let [cslot, cnf, cty, cty_r] = header::ctor_e(cx, t as usize, j);
             assert_eq!((cslot, cnf), (slot, nf), "constructor {j} of class {c}");
             row.n("t", t)
                 .n("cty", cty)
@@ -759,7 +712,7 @@ fn pinsds(
 ) {
     let x = cx.x;
     let m = &x.w.classes[c];
-    let cls = pending::cls(cx, c);
+    let cls = header::cls(cx, c);
     let row = Row::new()
         .n("c", len(c))
         .n("j", len(j))
@@ -786,7 +739,7 @@ fn pinsds(
 fn pins(cx: &mut Cx, c: usize) {
     let x = cx.x;
     let m = &x.w.classes[c];
-    let cls = pending::cls(cx, c);
+    let cls = header::cls(cx, c);
     let row = Row::new().n("c", len(c));
     let PinsAt::Outside(tys, spine) = &x.t.classes[c].1 else {
         // `M.member = some _`: the implication holds.
@@ -796,7 +749,7 @@ fn pins(cx: &mut Cx, c: usize) {
         return;
     };
     pinsds(cx, c, 0, tys);
-    let v = pending::view_ind(cx, 0, m.ind);
+    let v = view::ind(cx, m.ind);
     assert_eq!(len(m.lvls.len()), v.arity);
     let ps = v.cv.level_params.clone();
     let (pbs, (pn, pres)) = cx.raw_in(&ps, |cx| {
@@ -835,7 +788,7 @@ fn memscan(cx: &mut Cx, t: usize, c: usize) -> Nat {
         return 0;
     }
     let hits = memscan(cx, t, c + 1);
-    let cls = pending::cls(cx, c);
+    let cls = header::cls(cx, c);
     let row = row.n("c", len(c)).n("hits", hits);
     if cls.member == len(t) + 1 {
         row.all(cls.fields("", false))

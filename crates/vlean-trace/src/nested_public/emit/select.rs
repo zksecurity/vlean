@@ -865,14 +865,7 @@ fn leaves(cx: &mut Cx, matches: bool, c: u64, j: u64, ty: &Expr, i: u64) {
         let head_i = fields.iter().find(|x| x.0 == "head").unwrap().1;
         let app_i = main::apps(cx, head_i, &ids);
         debug_assert_eq!(app_i, cx.e(&app));
-        let names: Vec<Name> =
-            cx.x.p
-                .original
-                .members
-                .iter()
-                .map(|m| m.former.index)
-                .collect();
-        rd::occ(cx, &app, &names);
+        rd::occ(cx, &app);
         let h = rd::hdr_a(cx);
         leaves(cx, matches, c, j, ty, i + 1);
         let fields = [

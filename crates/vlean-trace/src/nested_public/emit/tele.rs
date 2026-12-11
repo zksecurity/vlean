@@ -194,6 +194,12 @@ pub fn pi_all(cx: &mut Cx, e: &Expr) -> (Vec<Expr>, Expr) {
     }
 }
 
+/// [`pi_all`] of a view entry's raw term `e` over its universe names `ps` (`NpPiAll` reads the
+/// term structurally, in either representation).
+pub fn pi_all_in(cx: &mut Cx, ps: &[vlean_conleche::Name], e: &Expr) -> (Vec<Expr>, Expr) {
+    cx.raw_in(ps, |cx| pi_all(cx, e))
+}
+
 /// `NpOpen(e, n, i, fvs, body)`: `openPisAtFvars n e i = some (fvs, body)`
 /// (`Kernel/CoreDefs.lean:849`).
 pub fn open(cx: &mut Cx, e: &Expr, n: Nat, i: Nat) -> Option<(Vec<Expr>, Expr)> {

@@ -12,9 +12,8 @@ use vlean_conleche::{len, Name, Nat};
 
 use super::cx::Cx;
 use super::fields::{self, Row};
-use super::pending;
 use super::sink::Id;
-use super::{main, occur, shift, tele, view};
+use super::{header, main, occur, shift, tele, view};
 
 /// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
@@ -97,7 +96,7 @@ pub fn res(cx: &mut Cx, lvl: u64, e: &Expr, t: &ResolvesAt) {
 
 /// The member fields `m_*` of `NpMem(K, t, …)`.
 fn mem_fields(cx: &mut Cx, t: usize) -> (Row, [Id; 5]) {
-    let m = pending::mem(cx, t);
+    let m = header::mem(cx, t);
     let row = Row::new()
         .n("m_slot", m[0])
         .n("m_n_idx", m[1])
@@ -128,7 +127,7 @@ fn proj_bodies(
         .n("tb", len(tb));
     if k == 0 {
         // `| _, _, 0, _, _ => some []`
-        let [member, ctor, nf] = pending::tbl(cx, tb);
+        let [member, ctor, nf] = header::tbl(cx, tb);
         assert_eq!(nf, i, "table {tb}'s field count");
         row.n("member", member)
             .n("ctor", ctor)
@@ -149,7 +148,7 @@ fn proj_bodies(
     let bd = shift::inst_lift(cx, fdom, vs, 0);
     let bdi = cx.e(&bd);
     assert_eq!(
-        pending::tbl_body(cx, tb, i as usize),
+        header::tbl_body(cx, tb, i as usize),
         bdi,
         "table {tb}'s body {i}"
     );
@@ -192,8 +191,8 @@ fn tables(cx: &mut Cx, t: usize, i: usize) {
     match ms.ctors.as_slice() {
         // `| [c] => if ms.nIdx == 0 then some c`
         [(cv, nf)] if ms.n_idx == 0 => {
-            let [c_slot, c_nf, c_ty, c_ty_r] = pending::ctor_e(cx, t, 0);
-            let [member, ctor, tnf] = pending::tbl(cx, i);
+            let [c_slot, c_nf, c_ty, c_ty_r] = header::ctor_e(cx, t, 0);
+            let [member, ctor, tnf] = header::tbl(cx, i);
             assert_eq!((member, ctor, tnf), (len(t), c_slot, c_nf), "table {i}");
             let (pre, rest) = tele::strip(cx, false, &cv.ty, np).expect("structProjBodies");
             let ps = tele::bvar_seq(cx, np, np + 1);
@@ -240,13 +239,13 @@ fn proj_body(cx: &mut Cx, tb: usize, i: usize) {
     proj_body(cx, tb, i - 1);
     let x = cx.x;
     let b = &x.w.tables[tb].bodies[i - 1];
-    let bi = pending::tbl_body(cx, tb, i - 1);
+    let bi = header::tbl_body(cx, tb, i - 1);
     let (nu, large, np) = (
         x.p.original.num_universes,
         cx.large(),
         x.p.original.num_params,
     );
-    pending::no_fv(cx, b);
+    occur::no_fv(cx, b);
     occur::lp_in(cx, b, large, nu + large);
     occur::lbb(cx, b, np + 1);
     res(cx, CTOR_VIEW, b, &x.t.projections[tb][i - 1]);
@@ -261,7 +260,7 @@ fn proj_body(cx: &mut Cx, tb: usize, i: usize) {
 
 /// `NpProj(K, tb)`: `ProjectionAt before.1 ctorView w.tables[tb]` (C47).
 fn proj(cx: &mut Cx, tb: usize) {
-    let [member, ctor, nf] = pending::tbl(cx, tb);
+    let [member, ctor, nf] = header::tbl(cx, tb);
     let (mrow, _) = mem_fields(cx, member as usize);
     let name = cx.x.w.tables[tb].struct_name;
     proj_body(cx, tb, nf as usize);

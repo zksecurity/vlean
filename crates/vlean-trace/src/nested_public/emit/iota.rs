@@ -16,10 +16,9 @@ use vlean_conleche::{install, len, Nat};
 
 use super::cx::Cx;
 use super::fields::{self, Row};
-use super::pending;
 use super::shift::{self, Op};
 use super::sink::Id;
-use super::{level, main, tele};
+use super::{header, level, main, tele, view};
 
 /// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
@@ -36,7 +35,7 @@ fn ids(cx: &mut Cx, xs: &[Expr]) -> Vec<Id> {
 
 /// The row fields of `NpRecE(K, r, …)` with `r`.
 fn rec_fields(cx: &mut Cx, r: usize) -> Row {
-    let [slot, n_idx, tgt, n_rules, ty, cls, gty] = pending::rec_e(cx, r);
+    let [slot, n_idx, tgt, n_rules, ty, cls, gty] = header::rec_e(cx, r);
     Row::new()
         .n("r", len(r))
         .n("slot", slot)
@@ -50,7 +49,7 @@ fn rec_fields(cx: &mut Cx, r: usize) -> Row {
 
 /// The row fields of `NpRuleE(K, r, i, …)`.
 fn rule_fields(cx: &mut Cx, r: usize, i: usize) -> (Row, [Id; 4]) {
-    let e = pending::rule_e(cx, r, i);
+    let e = header::rule_e(cx, r, i);
     let [ctor, nf, rhs, gen] = e;
     let row = Row::new()
         .n("ctor", ctor)
@@ -404,7 +403,7 @@ fn parts_at(cx: &mut Cx, r: usize, i: usize) -> (IotaParts, ConstantVal, Nat) {
     let rp = rc.r_p;
     let rl = rec_rule(cx, r, i);
     let (rule, [_, nf, ..]) = rule_fields(cx, r, i);
-    let (cvj, cnp) = pending::fctor(cx, rl.ctor);
+    let (cvj, cnp) = view::fctor(cx, rl.ctor);
     let ctype = cx.e_in(&cvj.ty, &cvj.level_params);
     let arity = len(cvj.level_params.len());
     let cnf = fctor_nf(cx, rl.ctor);
@@ -542,7 +541,7 @@ fn ann_eq(cx: &mut Cx, s: &Expr, c: &Expr, t: &AnnotationEqAt) -> u64 {
             let Expr::Const(slot, _) = &**hd else {
                 panic!("AnnotationEqAt");
             };
-            pending::ann_role(cx, *slot, if binary { 2 } else { 1 });
+            view::ann_role(cx, *slot, if binary { 2 } else { 1 });
             let h2 = ann_eq(cx, s, a, inner);
             let (ai, hdi) = (cx.e(a), cx.e(hd));
             let mut row = Row::new()
