@@ -25,6 +25,13 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-generator-formerty-member" | "np-generator-formerty-outside" => formerty(r, rule),
         "np-generator-ctor-member" | "np-generator-ctor-outside" => ctor(r, rule),
         "np-generator-ctorgenall-nil" | "np-generator-ctorgenall-cons" => ctorgenall(r, rule),
+        "np-generator-major" => major(r),
+        "np-generator-motivety" => motivety(r),
+        "np-generator-ihparts" => ihparts(r),
+        "np-generator-minorty" => minorty(r),
+        "np-generator-minorihs-nil" | "np-generator-minorihs-ord" | "np-generator-minorihs-rec" => {
+            minorihs(r, rule)
+        }
         _ => unreachable!("{rule} has no generator implementation"),
     }
 }
@@ -425,4 +432,308 @@ fn ctorgenall(r: &mut Rule<'_>, rule: &str) {
     r.need_fact(np_ctor_gen(&k, cls.clone(), j.clone()));
     r.need_fact(np_ctor_gen_all(&k, cls.clone(), j.clone() + c(1)));
     r.give_fact(np_ctor_gen_all(&k, cls, j));
+}
+
+/// The header arrays `NpHdrA(K, …)` of the row's block, read from the row's `hdra_*` fields.
+fn hdr_a(r: &mut Rule<'_>) -> [E; 12] {
+    let k = key(r);
+    let f = fields(
+        r,
+        [
+            "hdra_params",
+            "hdra_holes",
+            "hdra_t_holes",
+            "hdra_phs",
+            "hdra_chs",
+            "hdra_id_lv",
+            "hdra_sh_lv",
+            "hdra_rec_lv",
+            "hdra_elim",
+            "hdra_names",
+            "hdra_recs",
+            "hdra_member_apps",
+        ],
+    );
+    let [params, holes, t_holes, phs, chs, id_lv, sh_lv, rec_lv, elim, names, recs, member_apps] =
+        f.clone();
+    r.need_fact(np_hdr_a(
+        &k,
+        params,
+        holes,
+        t_holes,
+        phs,
+        chs,
+        id_lv,
+        sh_lv,
+        rec_lv,
+        elim,
+        names,
+        recs,
+        member_apps,
+    ));
+    f
+}
+
+/// Position of `elim` in [`hdr_a`].
+const ELIM: usize = 8;
+
+/// `g.slotVar s` (`GenRec.lean:113`): `v = .fvar idx (.sort .zero)`, by records.
+fn slot_var(r: &mut Rule<'_>, v: E, idx: E, sz: E, z: E) {
+    r.ex(v, FVAR, &[idx, sz.clone()]);
+    r.ex(sz, SORT, std::slice::from_ref(&z));
+    r.lev(z, ZERO, &[]);
+}
+
+/// `g.motVar c` (`GenRec.lean:116–117`): `slotVar (motiveSlot c)`, the motive slot `{p}s` read
+/// as `NpSlot(K, {p}s, 1, …, cls, …)` (a motive's `cls` is its class ordinal) and its variable
+/// `{p}mv`; returns the variable.
+fn mot_var(r: &mut Rule<'_>, p: &str, cls: E, n_p: E) -> E {
+    let [s, ctor, mv, sz, z] = ["s", "sctor", "mv", "sz", "z"].map(|f| r.n(&format!("{p}{f}")));
+    slot_entry(r, p, s.clone(), c(1), cls, ctor);
+    slot_var(r, mv.clone(), n_p + s, sz, z);
+    mv
+}
+
+/// `ClassGen.major g c d` (`GenRec.lean:120–124`).
+fn major(r: &mut Rule<'_>) {
+    let k = key(r);
+    let [cls, d, member, ty, ifs, body, args, head, maj] = fields(
+        r,
+        [
+            "c", "d", "member", "ty", "ifs", "body", "args", "head", "maj",
+        ],
+    );
+    let [ind, lvls, ds, _, n_idx, _, former_ty] = cls_entry(r, cls.clone(), member);
+    // `let ty ← instPisWith ci.ds (g.formerTys.getD c default)`.
+    r.need_fact(np_inst_pis(ds.clone(), former_ty, ty.clone()));
+    // `let (ifs, _) ← openPisAtFvars ci.nIdx ty d`.
+    r.need_fact(np_open(ty, n_idx, d.clone(), ifs.clone(), body));
+    // `pure (ifs, Expr.mkAppN (.const ci.ind ci.lvls) (ci.ds ++ ifs))`.
+    r.need(Bus::Concat, [ds, ifs.clone(), args.clone()]);
+    r.ex(head.clone(), CONST, &[ind, lvls]);
+    r.need(Bus::Apps, [head, args, maj.clone()]);
+    r.give_fact(np_major_at(&k, cls, d, ifs, maj));
+}
+
+/// `ClassGen.motiveTy g c d` (`GenRec.lean:127–129`).
+fn motivety(r: &mut Rule<'_>) {
+    let k = key(r);
+    let [cls, d, ifs, maj, enil, lnil, doms, body, srt, out] = fields(
+        r,
+        [
+            "c", "d", "ifs", "maj", "enil", "lnil", "doms", "body", "srt", "out",
+        ],
+    );
+    let elim = hdr_a(r)[ELIM].clone();
+    // `let (ifs, maj) ← g.major c d`.
+    r.need_fact(np_major_at(
+        &k,
+        cls.clone(),
+        d.clone(),
+        ifs.clone(),
+        maj.clone(),
+    ));
+    // `closeTelescope (ifs.map classBinder) d (.forallE maj (.sort g.elim))`.
+    r.need_fact(np_map(
+        c(9),
+        c(0),
+        c(0),
+        c(0),
+        enil,
+        lnil,
+        ifs,
+        doms.clone(),
+    ));
+    r.ex(body.clone(), PI, &[maj, srt.clone()]);
+    r.ex(srt, SORT, &[elim]);
+    r.need_fact(np_close_t(doms, c(0), d.clone(), body, out.clone()));
+    r.give_fact(np_motive_ty(&k, cls, d, out));
+}
+
+/// `ClassGen.ihParts g t tele w d` (`GenRec.lean:134–137`).
+fn ihparts(r: &mut Rule<'_>) {
+    let k = key(r);
+    let [t, tele, w, d, xs, leaf, head, args, member, idx] = fields(
+        r,
+        [
+            "t", "tele", "w", "d", "xs", "leaf", "head", "args", "member", "idx",
+        ],
+    );
+    // `let (xs, leaf) ← openPisAtFvars tele w d`.
+    r.need_fact(np_open(
+        w.clone(),
+        tele.clone(),
+        d.clone(),
+        xs.clone(),
+        leaf.clone(),
+    ));
+    // `pure (xs, leaf.getAppArgs.drop (g.cls.getD t default).nPc)`.
+    r.need(Bus::Spine, [leaf, head, args.clone()]);
+    let [_, _, _, n_pc, _, _, _] = cls_entry(r, t.clone(), member);
+    r.need_fact(np_drop_l(args, n_pc, idx.clone()));
+    r.give_fact(np_ih_parts(&k, t, tele, w, d, xs, idx));
+}
+
+/// The generator entry `NpGenCtor(K, c, j, slot, nF, tyD, tyN, s)` read from the row's fields;
+/// returns `[slot, nF, tyD, tyN, s]`.
+fn gen_ctor(r: &mut Rule<'_>, cls: E, j: E) -> [E; 5] {
+    let k = key(r);
+    let f = fields(r, ["slot", "n_f", "ty_d", "ty_n", "s"]);
+    let [slot, n_f, ty_d, ty_n, s] = f.clone();
+    r.need_fact(np_gen_ctor(&k, cls, j, slot, n_f, ty_d, ty_n, s));
+    f
+}
+
+/// `ClassGen.minorTy g c x d` (`GenRec.lean:143–159`) at `x = g.ctors[c][j]`, its IHs the
+/// `NpMinorIhs` list over every field.
+fn minorty(r: &mut Rule<'_>) {
+    let k = key(r);
+    let [cls, j, d, member] = fields(r, ["c", "j", "d", "member"]);
+    let [_, lvls, ds, n_pc, _, _, _] = cls_entry(r, cls.clone(), member);
+    let [slot, n_f, ty_d, ty_n, _] = gen_ctor(r, cls.clone(), j.clone());
+    let [fvs, res, ws, rest, acc] = fields(r, ["fvs", "res", "ws", "rest", "acc"]);
+    // `let (fvs, res) ← openPisAtFvars x.nF x.tyD d`.
+    r.need_fact(np_open(
+        ty_d,
+        n_f.clone(),
+        d.clone(),
+        fvs.clone(),
+        res.clone(),
+    ));
+    // `let ws ← targetPiDomsWith fvs x.tyN`.
+    r.need_fact(np_pi_doms_with(fvs.clone(), ty_n, ws.clone(), rest));
+    // `let ihs ← …` over the fields.
+    r.need_fact(np_minor_ihs(
+        &k,
+        cls.clone(),
+        j.clone(),
+        d.clone(),
+        fvs.clone(),
+        ws,
+        n_f,
+        acc.clone(),
+    ));
+    // `let concl := Expr.mkAppN (g.motVar c) (res.getAppArgs.drop ci.nPc ++
+    //   [Expr.mkAppN (.const x.cv.name ci.lvls) (ci.ds ++ fvs)])`.
+    let [rh, rargs, ridx, cargs, chead, capp, margs, concl] = fields(
+        r,
+        [
+            "rh", "rargs", "ridx", "cargs", "chead", "capp", "margs", "concl",
+        ],
+    );
+    r.need(Bus::Spine, [res, rh, rargs.clone()]);
+    r.need_fact(np_drop_l(rargs, n_pc, ridx.clone()));
+    r.need(Bus::Concat, [ds, fvs.clone(), cargs.clone()]);
+    r.ex(chead.clone(), CONST, &[slot, lvls]);
+    r.need(Bus::Apps, [chead, cargs, capp.clone()]);
+    r.array(false, margs.clone(), ridx, capp);
+    let n_p = hdr(r)[N_P].clone();
+    let mv = mot_var(r, "m", cls.clone(), n_p);
+    r.need(Bus::Apps, [mv, margs, concl.clone()]);
+    // `pure (closeTelescope (fvs.map g.binder ++ ihs) d concl)`.
+    let [enil, lnil, fdoms, doms, out] = fields(r, ["enil", "lnil", "fdoms", "doms", "out"]);
+    r.need_fact(np_map(
+        c(9),
+        c(0),
+        c(0),
+        c(0),
+        enil,
+        lnil,
+        fvs,
+        fdoms.clone(),
+    ));
+    r.need(Bus::Concat, [fdoms, acc, doms.clone()]);
+    r.need_fact(np_close_t(doms, c(0), d.clone(), concl, out.clone()));
+    r.give_fact(np_minor_ty(&k, cls, j, d, out));
+}
+
+/// `minorTy`'s IHs (`GenRec.lean:147–156`): `recs`, the recursive fields of `List.range x.nF` in
+/// order, and per `recs[l]` the IH at depth `d + x.nF + l`, accumulated over the fields `< i`.
+fn minorihs(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [cls, j, d, fvs, ws, acc] = fields(r, ["c", "j", "d", "fvs", "ws", "acc"]);
+    if rule == "np-generator-minorihs-nil" {
+        let [snoc, ..] = r.ea(acc.clone());
+        r.eq(snoc, c(0));
+        r.give_fact(np_minor_ihs(&k, cls, j, d, fvs, ws, c(0), acc));
+        return;
+    }
+    let i = r.n("i");
+    r.need_fact(np_minor_ihs(
+        &k,
+        cls.clone(),
+        j.clone(),
+        d.clone(),
+        fvs.clone(),
+        ws.clone(),
+        i.clone(),
+        acc.clone(),
+    ));
+    let acc2 = if rule == "np-generator-minorihs-ord" {
+        // `| .ordinary => none`.
+        let [kt, ktele] = fields(r, ["kt", "ktele"]);
+        r.need_fact(np_kind(
+            &k,
+            cls.clone(),
+            j.clone(),
+            i.clone(),
+            c(0),
+            kt,
+            ktele,
+        ));
+        acc
+    } else {
+        // `| .recursive t tele => some (i, t, tele)`, then at `l = |acc|`:
+        let [t, tele] = fields(r, ["t", "tele"]);
+        r.need_fact(np_kind(
+            &k,
+            cls.clone(),
+            j.clone(),
+            i.clone(),
+            c(1),
+            t.clone(),
+            tele.clone(),
+        ));
+        let [_, n_f, _, _, _] = gen_ctor(r, cls.clone(), j.clone());
+        let [_, _, _, l, _, _] = r.ea(acc.clone());
+        // `let e := d + x.nF + l; let (xs, idx) ← g.ihParts t tele (ws.getD i default) e`.
+        let [w, f, xs, idx] = fields(r, ["w", "f", "xs", "idx"]);
+        r.need(Bus::Get, [ws.clone(), i.clone(), w.clone()]);
+        r.need(Bus::Get, [fvs.clone(), i.clone(), f.clone()]);
+        let e = d.clone() + n_f + l;
+        r.need_fact(np_ih_parts(
+            &k,
+            t.clone(),
+            tele,
+            w,
+            e.clone(),
+            xs.clone(),
+            idx.clone(),
+        ));
+        // `pure (closeTelescope (xs.map g.binder) e
+        //   (Expr.mkAppN (g.motVar t) (idx ++ [Expr.mkAppN (fvs.getD i default) xs])))`.
+        let [enil, lnil, xdoms, fx, margs, body, ih, acc2] = fields(
+            r,
+            ["enil", "lnil", "xdoms", "fx", "margs", "body", "ih", "acc2"],
+        );
+        r.need_fact(np_map(
+            c(9),
+            c(0),
+            c(0),
+            c(0),
+            enil,
+            lnil,
+            xs.clone(),
+            xdoms.clone(),
+        ));
+        r.need(Bus::Apps, [f, xs, fx.clone()]);
+        r.array(false, margs.clone(), idx, fx);
+        let n_p = hdr(r)[N_P].clone();
+        let mv = mot_var(r, "m", t, n_p);
+        r.need(Bus::Apps, [mv, margs, body.clone()]);
+        r.need_fact(np_close_t(xdoms, c(0), e, body, ih.clone()));
+        r.array(false, acc2.clone(), acc, ih);
+        acc2
+    };
+    r.give_fact(np_minor_ihs(&k, cls, j, d, fvs, ws, i + c(1), acc2));
 }

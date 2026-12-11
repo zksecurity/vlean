@@ -2,7 +2,7 @@
 //! con-leche's recursor generator (`Kernel/Inductives/GenRec.lean`) and the generator input
 //! `pubGenWithData` of the relaxed certificate.
 
-use vlean_cert::{ExprNode, RuleInstance};
+use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance};
 
 use super::NpFact;
 use crate::structural::{Fact, Structural};
@@ -41,6 +41,30 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         }
         "np-generator-ctorgenall-nil" => NpFact::NpCtorGenAll(b, f, n("c"), n("n_ctors")),
         "np-generator-ctorgenall-cons" => NpFact::NpCtorGenAll(b, f, n("c"), n("j")),
+        "np-generator-major" => NpFact::NpMajorAt(b, f, n("c"), n("d"), n("ifs"), n("maj")),
+        "np-generator-motivety" => NpFact::NpMotiveTy(b, f, n("c"), n("d"), n("out")),
+        "np-generator-ihparts" => {
+            NpFact::NpIhParts(b, f, n("t"), n("tele"), n("w"), n("d"), n("xs"), n("idx"))
+        }
+        "np-generator-minorty" => NpFact::NpMinorTy(b, f, n("c"), n("j"), n("d"), n("out")),
+        "np-generator-minorihs-nil" => {
+            NpFact::NpMinorIhs(b, f, n("c"), n("j"), n("d"), n("fvs"), n("ws"), 0, n("acc"))
+        }
+        "np-generator-minorihs-ord" | "np-generator-minorihs-rec" => NpFact::NpMinorIhs(
+            b,
+            f,
+            n("c"),
+            n("j"),
+            n("d"),
+            n("fvs"),
+            n("ws"),
+            n("i") + 1,
+            n(if row.rule.ends_with("-rec") {
+                "acc2"
+            } else {
+                "acc"
+            }),
+        ),
         _ => return None,
     })
 }
@@ -81,13 +105,32 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             formerty(s, row, stores)
         }
         "np-generator-ctor-member" | "np-generator-ctor-outside" => ctor(s, row),
-        "np-generator-ctorgenall-nil" => cls_entry(s, row, number(&row.fields, "member")).map(drop),
+        "np-generator-ctorgenall-nil" => cls_entry(
+            s,
+            row,
+            number(&row.fields, "c"),
+            number(&row.fields, "member"),
+        )
+        .map(drop),
         "np-generator-ctorgenall-cons" => {
             let n = |name| number(&row.fields, name);
             let (b, f, cls, j) = (n("block"), n("first"), n("c"), n("j"));
             s.np(NpFact::NpCtorGen(b, f, cls, j))?;
             s.np(NpFact::NpCtorGenAll(b, f, cls, natural(j + 1)?))
         }
+        "np-generator-major" => major(s, row, stores),
+        "np-generator-motivety" => motivety(s, row, stores),
+        "np-generator-ihparts" => ihparts(s, row),
+        "np-generator-minorty" => minorty(s, row, stores),
+        "np-generator-minorihs-nil" => require(
+            stores
+                .expression_arrays
+                .get(number(&row.fields, "acc"))?
+                .node
+                == ArrayNode::Nil,
+            "np-generator-minorihs-nil: the IH list is not empty",
+        ),
+        "np-generator-minorihs-ord" | "np-generator-minorihs-rec" => minorihs(s, row, stores),
         _ => Err(Error(format!("unsupported generator rule {rule}"))),
     }
 }
@@ -259,14 +302,14 @@ fn fields_of(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<
 
 /// The class entry `NpCls(K, c, …, member, …)` read from the row's class fields; returns
 /// `[ind, lvls, ds, nPc, nIdx, nCtors, formerTy]`.
-fn cls_entry(s: &Structural, row: &RuleInstance, member: u64) -> Result<[u64; 7]> {
+fn cls_entry(s: &Structural, row: &RuleInstance, cls: u64, member: u64) -> Result<[u64; 7]> {
     let n = |name| number(&row.fields, name);
     let f = ["ind", "lvls", "ds", "n_pc", "n_idx", "n_ctors", "former_ty"].map(n);
     let [ind, lvls, ds, n_pc, n_idx, n_ctors, former_ty] = f;
     s.np(NpFact::NpCls(
         n("block"),
         n("first"),
-        n("c"),
+        cls,
         ind,
         lvls,
         ds,
@@ -292,7 +335,8 @@ fn member(row: &RuleInstance) -> Result<u64> {
 fn formerty(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
     let n = |name| number(&row.fields, name);
     let (b, f) = (n("block"), n("first"));
-    let [ind, lvls, _, _, _, _, former_ty] = cls_entry(s, row, member(row)?)?;
+    let [ind, lvls, _, _, _, _, former_ty] =
+        cls_entry(s, row, number(&row.fields, "c"), member(row)?)?;
     if row.rule == "np-generator-formerty-member" {
         s.np(NpFact::NpMem(
             b,
@@ -334,7 +378,7 @@ fn formerty(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<(
 fn ctor(s: &Structural, row: &RuleInstance) -> Result<()> {
     let n = |name| number(&row.fields, name);
     let (b, f, cls, j) = (n("block"), n("first"), n("c"), n("j"));
-    let [_, lvls, ds, _, _, _, _] = cls_entry(s, row, member(row)?)?;
+    let [_, lvls, ds, _, _, _, _] = cls_entry(s, row, number(&row.fields, "c"), member(row)?)?;
     let (slot, n_f, ty_d, ty_n, ms) = (n("slot"), n("n_f"), n("ty_d"), n("ty_n"), n("s"));
     s.np(NpFact::NpGenCtor(b, f, cls, j, slot, n_f, ty_d, ty_n, ms))?;
     let at = if row.rule == "np-generator-ctor-member" {
@@ -376,4 +420,264 @@ fn ctor(s: &Structural, row: &RuleInstance) -> Result<()> {
         n("body"),
     ))?;
     s.np(NpFact::NpFieldsOf(b, f, cls, j, ms, n("fvs"), 0))
+}
+
+/// The header arrays `NpHdrA(K, …)` read from the row's `hdra_*` fields.
+fn hdr_a(s: &Structural, row: &RuleInstance) -> Result<[u64; 12]> {
+    let h = [
+        "params",
+        "holes",
+        "t_holes",
+        "phs",
+        "chs",
+        "id_lv",
+        "sh_lv",
+        "rec_lv",
+        "elim",
+        "names",
+        "recs",
+        "member_apps",
+    ]
+    .map(|name| number(&row.fields, &format!("hdra_{name}")));
+    let n = |name| number(&row.fields, name);
+    let [params, holes, t_holes, phs, chs, id_lv, sh_lv, rec_lv, elim, names, recs, member_apps] =
+        h;
+    s.np(NpFact::NpHdrA(
+        n("block"),
+        n("first"),
+        params,
+        holes,
+        t_holes,
+        phs,
+        chs,
+        id_lv,
+        sh_lv,
+        rec_lv,
+        elim,
+        names,
+        recs,
+        member_apps,
+    ))?;
+    Ok(h)
+}
+
+/// Position of `elim` in [`hdr_a`].
+const ELIM: usize = 8;
+
+/// The node of expression `e`.
+fn node<'s>(stores: &'s Stores<'_>, e: Id) -> Result<&'s ExprNode> {
+    Ok(&stores.expressions.get(e)?.node)
+}
+
+/// `a = snoc(p, e)`.
+fn snoc(stores: &Stores<'_>, a: Id, p: Id, e: Id, what: &str) -> Result<()> {
+    require(
+        stores.expression_arrays.get(a)?.node
+            == ArrayNode::Snoc {
+                prefix: p,
+                entry: e,
+            },
+        &format!("np-generator: {what} is not the extended list"),
+    )
+}
+
+/// `v = .fvar idx (.sort .zero)` (`ClassGen.slotVar`, `GenRec.lean:113`), by records.
+fn slot_var(stores: &Stores<'_>, v: Id, idx: u64, sz: Id, z: Id) -> Result<()> {
+    require(
+        *node(stores, v)? == ExprNode::Fvar { level: idx, ty: sz }
+            && *node(stores, sz)? == ExprNode::Sort { level: z }
+            && stores.levels.get(z)?.node == LevelNode::Zero,
+        "np-generator: not the prefix variable of the slot",
+    )
+}
+
+/// `g.motVar cls` (`GenRec.lean:116–117`): the motive slot `{p}s` of class ordinal `cls` and its
+/// variable `{p}mv`.
+fn mot_var(
+    s: &Structural,
+    row: &RuleInstance,
+    stores: &Stores<'_>,
+    p: &str,
+    cls: u64,
+    n_p: u64,
+) -> Result<Id> {
+    let n = |name: &str| number(&row.fields, &format!("{p}{name}"));
+    slot_entry(s, row, p, [n("s"), 1, cls, n("sctor")])?;
+    slot_var(stores, n("mv"), natural(n_p + n("s"))?, n("sz"), n("z"))?;
+    Ok(n("mv"))
+}
+
+/// `ClassGen.major g c d` (`GenRec.lean:120–124`).
+fn major(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let [ind, lvls, ds, _, n_idx, _, former_ty] =
+        cls_entry(s, row, number(&row.fields, "c"), n("member"))?;
+    s.np(NpFact::NpInstPis(ds, former_ty, n("ty")))?;
+    s.np(NpFact::NpOpen(n("ty"), n_idx, n("d"), n("ifs"), n("body")))?;
+    s.premise(Fact::Concat(ds, n("ifs"), n("args")))?;
+    require(
+        *node(stores, n("head"))?
+            == ExprNode::Const {
+                slot: ind,
+                levels: lvls,
+            },
+        "np-generator-major: the head is not the class's constant",
+    )?;
+    s.premise(Fact::Apps(n("head"), n("args"), n("maj")))
+}
+
+/// `ClassGen.motiveTy g c d` (`GenRec.lean:127–129`).
+fn motivety(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f, d) = (n("block"), n("first"), n("d"));
+    let elim = hdr_a(s, row)?[ELIM];
+    s.np(NpFact::NpMajorAt(b, f, n("c"), d, n("ifs"), n("maj")))?;
+    s.np(NpFact::NpMap(
+        9,
+        0,
+        0,
+        0,
+        n("enil"),
+        n("lnil"),
+        n("ifs"),
+        n("doms"),
+    ))?;
+    require(
+        *node(stores, n("body"))?
+            == ExprNode::Pi {
+                domain: n("maj"),
+                body: n("srt"),
+            }
+            && *node(stores, n("srt"))? == ExprNode::Sort { level: elim },
+        "np-generator-motivety: the body is not `∀ major, Sort elim`",
+    )?;
+    s.np(NpFact::NpCloseT(n("doms"), 0, d, n("body"), n("out")))
+}
+
+/// `ClassGen.ihParts g t tele w d` (`GenRec.lean:134–137`).
+fn ihparts(s: &Structural, row: &RuleInstance) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    s.np(NpFact::NpOpen(
+        n("w"),
+        n("tele"),
+        n("d"),
+        n("xs"),
+        n("leaf"),
+    ))?;
+    s.premise(Fact::Spine(n("leaf"), n("head"), n("args")))?;
+    let [_, _, _, n_pc, _, _, _] = cls_entry(s, row, n("t"), n("member"))?;
+    s.np(NpFact::NpDropL(n("args"), n_pc, n("idx")))
+}
+
+/// The generator entry `NpGenCtor(K, c, j, …)` read from the row's fields; returns
+/// `[slot, nF, tyD, tyN, s]`.
+fn gen_ctor(s: &Structural, row: &RuleInstance) -> Result<[u64; 5]> {
+    let n = |name| number(&row.fields, name);
+    let g = ["slot", "n_f", "ty_d", "ty_n", "s"].map(n);
+    let [slot, n_f, ty_d, ty_n, ms] = g;
+    s.np(NpFact::NpGenCtor(
+        n("block"),
+        n("first"),
+        n("c"),
+        n("j"),
+        slot,
+        n_f,
+        ty_d,
+        ty_n,
+        ms,
+    ))?;
+    Ok(g)
+}
+
+/// `ClassGen.minorTy g c x d` (`GenRec.lean:143–159`).
+fn minorty(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f, cls, j, d) = (n("block"), n("first"), n("c"), n("j"), n("d"));
+    let [_, lvls, ds, n_pc, _, _, _] = cls_entry(s, row, number(&row.fields, "c"), n("member"))?;
+    let [slot, n_f, ty_d, ty_n, _] = gen_ctor(s, row)?;
+    let (fvs, ws, acc) = (n("fvs"), n("ws"), n("acc"));
+    s.np(NpFact::NpOpen(ty_d, n_f, d, fvs, n("res")))?;
+    s.np(NpFact::NpPiDomsWith(fvs, ty_n, ws, n("rest")))?;
+    s.np(NpFact::NpMinorIhs(b, f, cls, j, d, fvs, ws, n_f, acc))?;
+    s.premise(Fact::Spine(n("res"), n("rh"), n("rargs")))?;
+    s.np(NpFact::NpDropL(n("rargs"), n_pc, n("ridx")))?;
+    s.premise(Fact::Concat(ds, fvs, n("cargs")))?;
+    require(
+        *node(stores, n("chead"))? == ExprNode::Const { slot, levels: lvls },
+        "np-generator-minorty: the conclusion's head is not the constructor",
+    )?;
+    s.premise(Fact::Apps(n("chead"), n("cargs"), n("capp")))?;
+    snoc(
+        stores,
+        n("margs"),
+        n("ridx"),
+        n("capp"),
+        "the motive's arguments",
+    )?;
+    let n_p = hdr(s, row)?[N_P];
+    let mv = mot_var(s, row, stores, "m", cls, n_p)?;
+    s.premise(Fact::Apps(mv, n("margs"), n("concl")))?;
+    s.np(NpFact::NpMap(
+        9,
+        0,
+        0,
+        0,
+        n("enil"),
+        n("lnil"),
+        fvs,
+        n("fdoms"),
+    ))?;
+    s.premise(Fact::Concat(n("fdoms"), acc, n("doms")))?;
+    s.np(NpFact::NpCloseT(n("doms"), 0, d, n("concl"), n("out")))
+}
+
+/// `minorTy`'s IHs (`GenRec.lean:147–156`) at field `i`.
+fn minorihs(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f, cls, j, d, i) = (n("block"), n("first"), n("c"), n("j"), n("d"), n("i"));
+    let (fvs, ws, acc) = (n("fvs"), n("ws"), n("acc"));
+    s.np(NpFact::NpMinorIhs(b, f, cls, j, d, fvs, ws, i, acc))?;
+    if row.rule == "np-generator-minorihs-ord" {
+        return s.np(NpFact::NpKind(b, f, cls, j, i, 0, n("kt"), n("ktele")));
+    }
+    let (t, tele) = (n("t"), n("tele"));
+    s.np(NpFact::NpKind(b, f, cls, j, i, 1, t, tele))?;
+    let [_, n_f, _, _, _] = gen_ctor(s, row)?;
+    let l = stores.expression_arrays.get(acc)?.len;
+    s.premise(Fact::Get(ws, i, n("w")))?;
+    s.premise(Fact::Get(fvs, i, n("f")))?;
+    let e = natural(d + n_f + l)?;
+    s.np(NpFact::NpIhParts(
+        b,
+        f,
+        t,
+        tele,
+        n("w"),
+        e,
+        n("xs"),
+        n("idx"),
+    ))?;
+    s.np(NpFact::NpMap(
+        9,
+        0,
+        0,
+        0,
+        n("enil"),
+        n("lnil"),
+        n("xs"),
+        n("xdoms"),
+    ))?;
+    s.premise(Fact::Apps(n("f"), n("xs"), n("fx")))?;
+    snoc(
+        stores,
+        n("margs"),
+        n("idx"),
+        n("fx"),
+        "the motive's arguments",
+    )?;
+    let n_p = hdr(s, row)?[N_P];
+    let mv = mot_var(s, row, stores, "m", t, n_p)?;
+    s.premise(Fact::Apps(mv, n("margs"), n("body")))?;
+    s.np(NpFact::NpCloseT(n("xdoms"), 0, e, n("body"), n("ih")))?;
+    snoc(stores, n("acc2"), acc, n("ih"), "the IH list")
 }
