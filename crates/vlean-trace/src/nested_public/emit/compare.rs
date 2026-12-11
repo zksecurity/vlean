@@ -7,7 +7,6 @@ use vlean_conleche::expr::{self, Expr};
 use vlean_conleche::judgment::compare::{
     wrapper_app, CompareAt, CompareDerivation, LevelShape, ScalarCompare, TelescopeComparison,
 };
-use vlean_conleche::judgment::norm::non_proof_head;
 use vlean_conleche::judgment::stream::{LambdaTeleAt, StreamCompareAt};
 use vlean_conleche::Nat;
 
@@ -331,8 +330,7 @@ pub fn scalar(cx: &mut Cx, b: B, x: &Expr, y: &Expr, t: &ScalarCompare) -> u64 {
             infer::rigid(cx, s, p, ty, r);
             let h_x = infer::hr(cx, x, ty, left);
             let h_y = infer::hr(cx, y, ty, right);
-            let side = !non_proof_head(&cx.bundles[b as usize].view, x);
-            infer::non_proof(cx, b, if side { y } else { x });
+            infer::non_proof(cx, b, x);
             let h = next(&[h_x, h_y]);
             let ids = [x, y, ty].map(|z| cx.e(z));
             cx.keyed(
@@ -344,7 +342,6 @@ pub fn scalar(cx: &mut Cx, b: B, x: &Expr, y: &Expr, t: &ScalarCompare) -> u64 {
                     ("x", ids[0]),
                     ("y", ids[1]),
                     ("type", ids[2]),
-                    ("side", u64::from(side)),
                     ("h_x", h_x),
                     ("h_y", h_y),
                 ],

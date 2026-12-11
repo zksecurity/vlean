@@ -124,8 +124,9 @@ const BLOCKS: [&str; 6] = [
 ];
 
 /// The other nested blocks of `NestedAdmission` (`NestedAxiom` is left out: the harness does not
-/// merge axiom sets).
-const MORE_BLOCKS: [&str; 13] = [
+/// merge axiom sets; `LetRose` and `SpecialRose` until `compare` has `scalar-head`'s right arm,
+/// N2 v2.6: their comparisons take it, with a proof head on the left).
+const MORE_BLOCKS: [&str; 11] = [
     "NestedProp",
     "TwoParameters",
     "LevelZero",
@@ -136,8 +137,6 @@ const MORE_BLOCKS: [&str; 13] = [
     "LevelZeroMax",
     "LevelZeroRight",
     "SiteRose",
-    "LetRose",
-    "SpecialRose",
     "Repeated",
 ];
 
@@ -182,7 +181,7 @@ const OTHER_INPUTS: [(&str, &str); 9] = [
 ];
 
 /// The facts of the families that do not emit yet, stated by hand: `shift` (`NpInst1`, `NpAbs1`,
-/// `NpLInst`), `level` (`ClEq`), `occur` (`NpLpLow`), `view` (`NpViewAny`, `NpStage`) and `header`
+/// `NpLInst`), `level` (`ClEq`), `occur` (`NpLpIn`), `view` (`NpViewAny`, `NpStage`) and `header`
 /// (`NpHdr`).
 const STATED: [&str; 8] = [
     "ClEq",
@@ -190,41 +189,34 @@ const STATED: [&str; 8] = [
     "NpHdr",
     "NpInst1",
     "NpLInst",
-    "NpLpLow",
+    "NpLpIn",
     "NpStage",
     "NpViewAny",
 ];
 
 /// The `compare` and `infer` rules the repository's nested blocks reach. The others need
 /// derivations no input has: `∀` telescopes, stream comparisons (a stored recursor type or rule
-/// that differs from the generated one), wrappers, aliases, definition paths, β, and literals.
-const REACHED: [&str; 29] = [
+/// that differs from the generated one), wrappers, aliases, definition paths, β, and literals; the
+/// rigid and `let` rules only `LetRose` and `SpecialRose` reach.
+const REACHED: [&str; 21] = [
     "np-compare-at",
     "np-compare-cmp-scalar",
     "np-compare-ls-pi",
     "np-compare-ls-refl",
     "np-compare-ls-sort",
-    "np-compare-scalar-head",
     "np-compare-scalar-levels",
     "np-infer-app",
     "np-infer-const",
-    "np-infer-ends-pi",
-    "np-infer-ends-sort",
     "np-infer-fvar",
     "np-infer-hn",
     "np-infer-hr-refl",
-    "np-infer-hr-zeta",
     "np-infer-inert-family",
     "np-infer-inert-fvar",
     "np-infer-inert-pi",
     "np-infer-inert-sort",
     "np-infer-lam",
-    "np-infer-let",
     "np-infer-norm-hn",
-    "np-infer-nph-app",
-    "np-infer-nph-const",
     "np-infer-pi",
-    "np-infer-rigid-family",
     "np-infer-sort",
     "np-infer-spine-cons",
     "np-infer-spine-nil",
