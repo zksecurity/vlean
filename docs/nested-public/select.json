@@ -348,7 +348,7 @@
       "premises": []
     },
     {
-      "rule": "np-select-pairno-neq-form-form",
+      "rule": "np-select-pairno-neq-form",
       "fields": {
         "block": "expression_array",
         "first": "natural",
@@ -376,67 +376,7 @@
       "premises": []
     },
     {
-      "rule": "np-select-pairno-neq-form-alias",
-      "fields": {
-        "block": "expression_array",
-        "first": "natural",
-        "a": "expression",
-        "b": "expression",
-        "ca": "expression",
-        "cb": "expression",
-        "xa": "expression",
-        "xb": "expression",
-        "sa": "slot",
-        "sb": "slot",
-        "params": "expression_array",
-        "holes": "expression_array",
-        "t_holes": "expression_array",
-        "phs": "expression_array",
-        "chs": "expression_array",
-        "names": "expression_array",
-        "recs": "expression_array",
-        "member_apps": "expression_array",
-        "id_lv": "level_array",
-        "sh_lv": "level_array",
-        "rec_lv": "level_array",
-        "elim": "level"
-      },
-      "ranked": false,
-      "conclusion": "NpPairNo(block,first,a,b)",
-      "premises": []
-    },
-    {
-      "rule": "np-select-pairno-neq-alias-form",
-      "fields": {
-        "block": "expression_array",
-        "first": "natural",
-        "a": "expression",
-        "b": "expression",
-        "ca": "expression",
-        "cb": "expression",
-        "xa": "expression",
-        "xb": "expression",
-        "sa": "slot",
-        "sb": "slot",
-        "params": "expression_array",
-        "holes": "expression_array",
-        "t_holes": "expression_array",
-        "phs": "expression_array",
-        "chs": "expression_array",
-        "names": "expression_array",
-        "recs": "expression_array",
-        "member_apps": "expression_array",
-        "id_lv": "level_array",
-        "sh_lv": "level_array",
-        "rec_lv": "level_array",
-        "elim": "level"
-      },
-      "ranked": false,
-      "conclusion": "NpPairNo(block,first,a,b)",
-      "premises": []
-    },
-    {
-      "rule": "np-select-pairno-neq-alias-alias",
+      "rule": "np-select-pairno-neq-alias",
       "fields": {
         "block": "expression_array",
         "first": "natural",

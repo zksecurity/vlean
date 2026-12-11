@@ -24,10 +24,8 @@ that the two agree.
 | `np-select-pairlit-eq` | E: `a, b, ca, cb, x`; L: `elim`; EA: `block, chs, holes, member_apps, names, params, phs, recs, t_holes`; LA: `id_lv, rec_lv, sh_lv`; N: `first` | `NpPairLit(block,first,a,b)` | — |
 | `np-select-pairlit-alias` | E: `a, b, ca, cb, xa, xb`; L: `elim`; EA: `block, chs, holes, member_apps, names, params, phs, recs, t_holes`; LA: `id_lv, rec_lv, sh_lv`; C: `c, n`; N: `first, swap` | `NpPairLit(block,first,a,b)` | — |
 | `np-select-pairno-scope` | E: `a, b`; L: `elim`; EA: `block, chs, holes, member_apps, names, params, phs, recs, t_holes`; LA: `id_lv, rec_lv, sh_lv`; N: `first, w` | `NpPairNo(block,first,a,b)` | — |
-| `np-select-pairno-neq-form-form` | E: `a, b, ca, cb, xa, xb`; L: `elim`; EA: `block, chs, holes, member_apps, names, params, phs, recs, t_holes`; LA: `id_lv, rec_lv, sh_lv`; N: `first` | `NpPairNo(block,first,a,b)` | — |
-| `np-select-pairno-neq-form-alias` | E: `a, b, ca, cb, xa, xb`; L: `elim`; EA: `block, chs, holes, member_apps, names, params, phs, recs, t_holes`; LA: `id_lv, rec_lv, sh_lv`; C: `sa, sb`; N: `first` | `NpPairNo(block,first,a,b)` | — |
-| `np-select-pairno-neq-alias-form` | E: `a, b, ca, cb, xa, xb`; L: `elim`; EA: `block, chs, holes, member_apps, names, params, phs, recs, t_holes`; LA: `id_lv, rec_lv, sh_lv`; C: `sa, sb`; N: `first` | `NpPairNo(block,first,a,b)` | — |
-| `np-select-pairno-neq-alias-alias` | E: `a, b, ca, cb, xa, xb`; L: `elim`; EA: `block, chs, holes, member_apps, names, params, phs, recs, t_holes`; LA: `id_lv, rec_lv, sh_lv`; C: `sa, sb`; N: `first` | `NpPairNo(block,first,a,b)` | — |
+| `np-select-pairno-neq-form` | E: `a, b, ca, cb, xa, xb`; L: `elim`; EA: `block, chs, holes, member_apps, names, params, phs, recs, t_holes`; LA: `id_lv, rec_lv, sh_lv`; N: `first` | `NpPairNo(block,first,a,b)` | — |
+| `np-select-pairno-neq-alias` | E: `a, b, ca, cb, xa, xb`; L: `elim`; EA: `block, chs, holes, member_apps, names, params, phs, recs, t_holes`; LA: `id_lv, rec_lv, sh_lv`; C: `sa, sb`; N: `first` | `NpPairNo(block,first,a,b)` | — |
 | `np-select-alias` | E: `c_ty, n_ty, value`; L: `s`; EA: `all, block, ctors`; C: `c, n`; N: `c_arity, c_lvl, first, n_arity, n_idx, n_lvl, nparams` | `NpAlias(block,first,n,c)` | — |
 | `np-select-aliasno-same` | EA: `block`; C: `n`; N: `first` | `NpAliasNo(block,first,n,n)` | — |
 | `np-select-aliasno-notdefn` | EA: `block`; C: `c, n`; N: `first` | `NpAliasNo(block,first,n,c)` | — |

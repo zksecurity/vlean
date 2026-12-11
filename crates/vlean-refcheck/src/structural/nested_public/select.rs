@@ -46,11 +46,9 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "pairs-nil" | "pairs-cons" => NpFact::NpPairs(k().0, k().1, n("as"), n("bs"), n("j")),
         "pairsno-len" | "pairsno-at" => NpFact::NpPairsNo(k().0, k().1, n("as"), n("bs"), n("j")),
         "pairlit-eq" | "pairlit-alias" => NpFact::NpPairLit(k().0, k().1, n("a"), n("b")),
-        "pairno-scope"
-        | "pairno-neq-form-form"
-        | "pairno-neq-form-alias"
-        | "pairno-neq-alias-form"
-        | "pairno-neq-alias-alias" => NpFact::NpPairNo(k().0, k().1, n("a"), n("b")),
+        "pairno-scope" | "pairno-neq-form" | "pairno-neq-alias" => {
+            NpFact::NpPairNo(k().0, k().1, n("a"), n("b"))
+        }
         "alias" => NpFact::NpAlias(k().0, k().1, n("n"), n("c")),
         "aliasno-same" => NpFact::NpAliasNo(k().0, k().1, n("n"), n("n")),
         s if s.starts_with("aliasno-") => NpFact::NpAliasNo(k().0, k().1, n("n"), n("c")),
@@ -362,37 +360,22 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             };
             require(failing, &format!("{rule}: the named scope conjunct holds"))
         }
-        arms @ ("pairno-neq-form-form"
-        | "pairno-neq-form-alias"
-        | "pairno-neq-alias-form"
-        | "pairno-neq-alias-alias") => {
+        "pairno-neq-form" | "pairno-neq-alias" => {
             images([("a", "ca", "xa"), ("b", "cb", "xb")])?;
             let (xa, xb) = (n("xa"), n("xb"));
             s.np(NpFact::NpNeq(xa, xb))?;
-            let (first_alias, second_alias) = match arms {
-                "pairno-neq-form-form" => (false, false),
-                "pairno-neq-form-alias" => (false, true),
-                "pairno-neq-alias-form" => (true, false),
-                _ => (true, true),
-            };
             let (na, nb) = (const_nil(stores, xa)?, const_nil(stores, xb)?);
-            if !(first_alias && second_alias) {
+            if suffix == "pairno-neq-form" {
                 require(
                     na.is_none() || nb.is_none(),
                     &format!("{rule}: the images have the alias form"),
-                )?;
-            }
-            if first_alias || second_alias {
+                )
+            } else {
                 let (sa, sb) = (n("sa"), n("sb"));
                 shape(na == Some(sa) && nb == Some(sb))?;
-                if first_alias {
-                    s.np(NpFact::NpAliasNo(block, first, sa, sb))?;
-                }
-                if second_alias {
-                    s.np(NpFact::NpAliasNo(block, first, sb, sa))?;
-                }
+                s.np(NpFact::NpAliasNo(block, first, sa, sb))?;
+                s.np(NpFact::NpAliasNo(block, first, sb, sa))
             }
-            Ok(())
         }
         "alias" => {
             let (name, family, sort) = (n("n"), n("c"), Some(n("s")));

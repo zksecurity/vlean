@@ -33,10 +33,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-select-pairlit-eq" => pairlit_eq(r),
         "np-select-pairlit-alias" => pairlit_alias(r),
         "np-select-pairno-scope" => pairno_scope(r),
-        "np-select-pairno-neq-form-form" => pairno_neq(r, false, false),
-        "np-select-pairno-neq-form-alias" => pairno_neq(r, false, true),
-        "np-select-pairno-neq-alias-form" => pairno_neq(r, true, false),
-        "np-select-pairno-neq-alias-alias" => pairno_neq(r, true, true),
+        "np-select-pairno-neq-form" => pairno_neq(r, false),
+        "np-select-pairno-neq-alias" => pairno_neq(r, true),
         "np-select-alias" => alias(r),
         "np-select-aliasno-same" => aliasno_same(r),
         "np-select-aliasno-notdefn" => aliasno_not(r, "n", 3),
@@ -382,11 +380,12 @@ fn is_const_nil(r: &mut Rule<'_>, e: E) -> E {
     r.s.and(is_const, empty)
 }
 
-/// `¬ParamPairLit`: the scope conjuncts hold, the images differ structurally (`NpNeq`), and each
-/// orientation of the alias disjunct fails, either by form (the images are not both `const _
-/// []`: record tests) or by `¬AliasPair` of the names they carry (`NpAliasNo`). The first
-/// orientation is `(const N [], const C [])`, the second `(const C [], const N [])`.
-fn pairno_neq(r: &mut Rule<'_>, first_alias: bool, second_alias: bool) {
+/// `¬ParamPairLit` (`NestedPublicGenerator.lean:116–124`) with the scope conjuncts holding: the
+/// images differ structurally (`NpNeq`), and no `AliasPair N C` makes them `(const N [], const C
+/// [])` or `(const C [], const N [])`. Both orientations test the same form, so this is
+/// `form` (the images are not both `const _ []`, record tests) or `alias` (both are, with names
+/// `sa`, `sb`, and `NpAliasNo(sa, sb)`, `NpAliasNo(sb, sa)`).
+fn pairno_neq(r: &mut Rule<'_>, alias: bool) {
     let k = key(r);
     let [a, b, ca, cb, xa, xb] = ["a", "b", "ca", "cb", "xa", "xb"].map(|key| r.n(key));
     let hdr = hdr_a(r, &k);
@@ -395,22 +394,17 @@ fn pairno_neq(r: &mut Rule<'_>, first_alias: bool, second_alias: bool) {
     abs_canon(r, &hdr, a.clone(), ca, xa.clone());
     abs_canon(r, &hdr, b.clone(), cb, xb.clone());
     r.need_fact(np_neq(xa.clone(), xb.clone()));
-    if !(first_alias && second_alias) {
-        let na = is_const_nil(r, xa.clone());
-        let nb = is_const_nil(r, xb.clone());
-        let both = r.s.and(na, nb);
-        r.eq(both, c(0));
-    }
-    if first_alias || second_alias {
+    if alias {
         let (sa, sb) = (r.n("sa"), r.n("sb"));
         const_nil(r, xa, sa.clone());
         const_nil(r, xb, sb.clone());
-        if first_alias {
-            r.need_fact(np_alias_no(&k, sa.clone(), sb.clone()));
-        }
-        if second_alias {
-            r.need_fact(np_alias_no(&k, sb, sa));
-        }
+        r.need_fact(np_alias_no(&k, sa.clone(), sb.clone()));
+        r.need_fact(np_alias_no(&k, sb, sa));
+    } else {
+        let na = is_const_nil(r, xa);
+        let nb = is_const_nil(r, xb);
+        let both = r.s.and(na, nb);
+        r.eq(both, c(0));
     }
     r.give_fact(np_pair_no(&k, a, b));
 }

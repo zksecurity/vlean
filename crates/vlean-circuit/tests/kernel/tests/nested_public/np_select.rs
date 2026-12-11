@@ -28,10 +28,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-select-pairlit-eq",
     "np-select-pairlit-alias",
     "np-select-pairno-scope",
-    "np-select-pairno-neq-form-form",
-    "np-select-pairno-neq-form-alias",
-    "np-select-pairno-neq-alias-form",
-    "np-select-pairno-neq-alias-alias",
+    "np-select-pairno-neq-form",
+    "np-select-pairno-neq-alias",
     "np-select-alias",
     "np-select-aliasno-same",
     "np-select-aliasno-notdefn",
@@ -239,8 +237,8 @@ fn pair_no_neq(t: &mut Apart, hdr: &Fields, a: u64, b: u64) {
         _ => None,
     };
     match (slot(t, a), slot(t, b)) {
-        (Some(sa), Some(sb)) => pair_no(t, hdr, "alias-alias", a, b, Some((sa, sb))),
-        _ => pair_no(t, hdr, "form-form", a, b, None),
+        (Some(sa), Some(sb)) => pair_no(t, hdr, "alias", a, b, Some((sa, sb))),
+        _ => pair_no(t, hdr, "form", a, b, None),
     }
 }
 
@@ -372,18 +370,12 @@ fn keys_and_pairs() {
         Expect::Bus(Bus::NpNeq),
         "neq unstated",
     );
-    // `pairno-neq`: each form arm on two nullary constants (the alias form holds).
-    for arms in ["form-form", "form-alias", "alias-form"] {
-        let (mut t, x, hdr) = fresh();
-        let (b, f, nat, succ) = (t.block, t.first, t.nat, t.nat_succ);
-        t.assume(Bus::NpAliasNo, &[b, f, nat, succ]);
-        t.assume(Bus::NpAliasNo, &[b, f, succ, nat]);
-        let names = (arms != "form-form").then_some((nat, succ));
-        pair_no(&mut t, &hdr, arms, x.nat, x.succ, names);
-        let rule = format!("np-select-pairno-neq-{arms}");
-        t.rows
-            .reject(&m, "alias form", Expect::Air(air_of(&m, &rule)), &rule);
-    }
+    // `pairno-neq-form` on two nullary constants (the alias form holds).
+    let (mut t, x, hdr) = fresh();
+    pair_no(&mut t, &hdr, "form", x.nat, x.succ, None);
+    let air = air_of(&m, "np-select-pairno-neq-form");
+    t.rows
+        .reject(&m, "alias form", Expect::Air(air), "form on constants");
     // `pairsno-len` past both ends, where both drops are empty.
     let (mut t, x, _) = fresh();
     let two = t.rows.exprs(&[x.p0, x.nat]);
