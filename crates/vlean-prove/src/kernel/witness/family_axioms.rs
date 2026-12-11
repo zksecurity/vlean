@@ -137,18 +137,23 @@ impl Witness {
                 .insert(j, cert.slots.rows[member as usize].node.ty);
         }
         for (block, members) in specs {
+            // A fold with a gap is not a specification the circuit can chain: its rows keep the
+            // certificate's columns and the circuit rejects (or a test states the missing facts).
+            let gapless = |keys: Vec<u64>| keys.iter().enumerate().all(|(i, &k)| k == i as u64);
+            if !gapless(members.keys().copied().collect())
+                || !members
+                    .values()
+                    .all(|types| gapless(types.keys().copied().collect()))
+            {
+                continue;
+            }
             let mut nested = NestedAxioms {
                 group: vec![0],
                 ..NestedAxioms::default()
             };
-            for (expected, (&t, types)) in members.iter().enumerate() {
-                ensure!(t == expected as u64, "noncontiguous nested specification");
+            for (&t, types) in &members {
                 let mut acc = 0;
-                for (expected, (&n, &ty)) in types.iter().enumerate() {
-                    ensure!(
-                        n == expected as u64,
-                        "noncontiguous nested constructor specification"
-                    );
+                for (&n, &ty) in types {
                     let own = *self
                         .block_axioms
                         .get(&(block, ty))
