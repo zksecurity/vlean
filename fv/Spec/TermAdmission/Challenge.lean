@@ -50,13 +50,16 @@ three theorems below would say nothing. The gaps to the circuit as it stands:
   the rule, which costs completeness, not soundness: at most 99 auxiliary
   recursors per block (`auxNames` has no bound), every natural number in the
   certificate's facts and every packed code below 2^28, level-comparison
-  offsets below 2^20, and positive equality read as equality of store ids, so
-  the recorder must intern terms. The rule itself, as written, has no
+  offsets below 2^20, positive equality read as equality of store ids, so
+  the recorder must intern terms, and every recursor type and rule right-hand
+  side inside the block's axiom set. The rule itself, as written, has no
   certificate for a nested block with an `optParam` or `autoParam` field whose
   wrapped type is not rigid (OptRose in tests/lean/NestedProducerShapes.lean,
   a field `optParam Unit ()`): comparing `Unit` with `optParam Unit ()` needs
   the `wrapper` arms of ScalarCompare, which require a rigid wrapped type, and
-  `Unit` is a definition. A block that Lean's kernel treats as
+  `Unit` is a definition. OptRose is a synthetic block written for the tests,
+  and con-leche accepts it: there the rule is stricter than con-leche. A
+  block that Lean's kernel treats as
   nested, such as one with a field `Ignores (VecLike E 0)` where
   `def Ignores (_ : Type) := Nat`, can still be admitted as an ordinary family,
   with a family recursor, through the erased-field case that the family rules
@@ -102,12 +105,17 @@ occur, tele, level, header, walk, classes, generator, recursor, iota, tables)
 compare the circuit rules with that Rust mirror; the other six (view, infer,
 compare, select, apart, seal) have hand-built accepted and rejected rows, and
 those families meet the mirror's checker only through the blocks the recorder
-emits. The circuit rules are not themselves compared with Lean. Of the 45
-nested blocks of the seven test inputs, 44 are recorded, replay in the
+emits. The circuit rules are not themselves compared with Lean. Of the 48
+nested blocks of the eight test inputs, 47 are recorded, replay in the
 reference checker with nothing assumed and pass the constraint debugger, and
 OptRose is declined; Lean.Syntax is recorded and passes too; ApLevels and
 Lean.Syntax are proved and verified with the production kernel. No test links
-or joins a proof with a nested block.
+or joins a proof with a nested block. Outside the test suite, the 46 distinct
+safe nested blocks of Lean 4.36.0's Init, Std and Lean and of Mathlib v4.36.0
+are all certified by the rule's checker and accepted by con-leche; 45 pass the
+same path, and the recording of Lean.Meta.Grind.Arith.Cutsat.EqCnstr did not
+finish in 77 minutes (the ignored test
+tests::nested::export_nested_blocks_full_path reproduces the runs).
 
 `soundnessStandard` is the same conclusion for a history whose only axioms are
 standard. `noFalseType` is consistency in con-leche's sense: such a history

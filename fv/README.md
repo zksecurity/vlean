@@ -28,32 +28,44 @@ the other six (`view`, `infer`, `compare`, `select`, `apart`, `seal`) have
 hand-built accepted and rejected rows, and those families meet the mirror's
 checker only through the blocks the recorder emits. The circuit rules are not
 themselves compared with Lean. What the tests show of the rules end to end: of
-the 45 nested blocks of the seven test inputs, 44 are recorded, replay in the
+the 48 nested blocks of the eight test inputs, 47 are recorded, replay in the
 reference checker with nothing assumed and pass the constraint debugger, and
-`OptRose` is declined (below); `Lean.Syntax` is recorded and passes too;
-`ApLevels`, whose rows reach every nested AIR, and `Lean.Syntax` are proved and
-verified with the production kernel; the forged traces of
+`OptRose`, a synthetic block, is declined (below); `Lean.Syntax` is recorded and
+passes too; `ApLevels`, whose rows reach every nested AIR, and `Lean.Syntax` are
+proved and verified with the production kernel; the forged traces of
 `forged_nested_traces_are_refused` (a cheating prover's rows for mutated
 certificates of `Rose`) are refused. No test links or joins a proof with a
-nested block. A block that Lean's kernel treats as nested,
-such as one with a field `Ignores (VecLike E 0)` where
+nested block. Outside the test suite (the exports are too large to commit; the
+ignored test `tests::nested::export_nested_blocks_full_path` reproduces the
+runs), the 46 distinct safe nested blocks of Lean 4.36.0's `Init`, `Std` and
+`Lean` and of Mathlib `v4.36.0` are all certified by the rule's checker and
+accepted by con-leche; 45 are recorded, replay with nothing assumed and pass
+the constraint debugger, and the recording of
+`Lean.Meta.Grind.Arith.Cutsat.EqCnstr` did not finish in 77 minutes. A block
+that Lean's kernel treats as nested, such as one with a field
+`Ignores (VecLike E 0)` where
 `def Ignores (_ : Type) := Nat`, can still be admitted as an ordinary family,
 with a family recursor, through the erased-field case that the family rules
 also have (`RecursiveFields.erased`).
 
-The circuit is stricter than the nested rule in six places, which costs
+The circuit is stricter than the nested rule in five places, which costs
 completeness, not soundness: a block has at most 99 auxiliary recursors (the
 rule's `auxNames` has no bound); every natural number in the certificate's
 facts and every packed code is below 2^28; level-comparison offsets are below
 2^20; positive equality is equality of store ids, so the recorder must intern
 terms; every recursor type and rule right-hand side stays inside the block's
-axiom set, the union over its former and constructor types; and a level list
-that instantiates a stored type covers that declaration's universe parameters. The Lean rule itself, as written, has no certificate for a
+axiom set, the union over its former and constructor types. A rule that
+instantiates a stored type also requires its level list to cover that
+declaration's universe parameters; the Lean rule implies this through other
+premises of the same certificate, so it refuses no certificate the rule
+accepts. The Lean rule itself, as written, has no certificate for a
 nested block with an `optParam` or `autoParam` field whose wrapped type is not
 rigid, such as `OptRose` in `tests/lean/NestedProducerShapes.lean` (a field
 `optParam Unit ()`): the comparison of `Unit` with `optParam Unit ()` needs a
 rigid wrapped type, and `Unit` is a definition. That is a limit of the rule,
-not of the port.
+not of the port. `OptRose` is a synthetic block written for the tests, and
+con-leche accepts it: on `optParam` and `autoParam` around a definition the
+rule is stricter than con-leche.
 
 ## The claim
 
