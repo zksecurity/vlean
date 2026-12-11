@@ -1225,7 +1225,7 @@ pub(crate) fn np_group_ctors(cert: &Key, n_pc: E, names: E, i: E, acc: E) -> Fac
     )
 }
 
-/// `NpFrameMates(block:EA, first:N, container:C, all:EA, i:N, acc:EA)`: `nestFrameMates` over `all.take i`
+/// `NpFrameMates(block:EA, first:N, container:C, all:EA, i:N, acc:EA)`: core `eraseDupsBy.loop` (`Init/Data/List/Basic.lean:2203–2210`) has reached state `(all.drop i, acc)` from `(all, [])`; `container` is unused by the loop (v2.10)
 pub(crate) fn np_frame_mates(cert: &Key, container: E, all: E, i: E, acc: E) -> Fact<6> {
     Fact(
         Bus::NpFrameMates,
@@ -1381,6 +1381,24 @@ pub(crate) fn np_seed_ok(cert: &Key, c: E) -> Fact<3> {
 /// `NpRootWalkAll(block:EA, first:N, t:N)`: `NpRootWalk` for members `< t`
 pub(crate) fn np_root_walk_all(cert: &Key, t: E) -> Fact<3> {
     Fact(Bus::NpRootWalkAll, [cert[0].clone(), cert[1].clone(), t])
+}
+
+/// `NpSeedMap(block:EA, first:N, holes:EA, xs:EA, ys:EA)`: `ys = xs.map fun x => (x.replaceApps (nestCanonSub names (lps.map param) nP) 0 nP).replaceFVars (nestKeyMap params holes)` (`nestSeedOf`, `Positivity.lean:1088–1093`; v2.8)
+pub(crate) fn np_seed_map(cert: &Key, holes: E, xs: E, ys: E) -> Fact<5> {
+    Fact(
+        Bus::NpSeedMap,
+        [cert[0].clone(), cert[1].clone(), holes, xs, ys],
+    )
+}
+
+/// `NpFvbAll(xs:EA, d:N, j:N, res:N)`: `(xs.drop j).all (·.fvarB ≤ d) = res` (`nestWalkStack`'s condition, `Positivity.lean:813–814`; v2.8)
+pub(crate) fn np_fvb_all(xs: E, d: E, j: E, res: E) -> Fact<4> {
+    Fact(Bus::NpFvbAll, [xs, d, j, res])
+}
+
+/// `NpFilterNe(xs:EA, container:C, j:N, out:EA)`: `(xs.drop j).filter (· != container) = out` (v2.10)
+pub(crate) fn np_filter_ne(xs: E, container: E, j: E, out: E) -> Fact<4> {
+    Fact(Bus::NpFilterNe, [xs, container, j, out])
 }
 
 /// `NpRow(block:EA, first:N, ctor:C, lvls:LA, ds:EA, ty:E)`: `RelaxedRows e`
@@ -1645,12 +1663,12 @@ pub(crate) fn np_mem_scan(cert: &Key, t: E, c: E, hits: E) -> Fact<5> {
     )
 }
 
-/// `NpClassesStep(block:EA, first:N, c:N)`: C21–C23 below `c` / C20–C24
+/// `NpClassesStep(block:EA, first:N, c:N)`: C21–C23 and `pubMajors`' step for classes `≥ c` (suffix following `rd.classes.mapM`; nil at `nCls`, read at 0; v2.9)
 pub(crate) fn np_classes_step(cert: &Key, c: E) -> Fact<3> {
     Fact(Bus::NpClassesStep, [cert[0].clone(), cert[1].clone(), c])
 }
 
-/// `NpClasses(block:EA, first:N)`: C21–C23 below `c` / C20–C24
+/// `NpClasses(block:EA, first:N)`: C20–C24 hold (`classes-done` reads `NpClassesStep(K, 0)`; v2.9)
 pub(crate) fn np_classes(cert: &Key) -> Fact<2> {
     Fact(Bus::NpClasses, [cert[0].clone(), cert[1].clone()])
 }
@@ -1812,7 +1830,7 @@ pub(crate) fn np_rule_ihs(
     )
 }
 
-/// `NpGenStep(block:EA, first:N, c:N)`: C28, C31–C34
+/// `NpGenStep(block:EA, first:N, c:N)`: classes `≥ c`: `NpFormerTy` and `NpCtorGenAll(K, c', 0)`; nil at `nCls`, read at 0 (v2.8)
 pub(crate) fn np_gen_step(cert: &Key, c: E) -> Fact<3> {
     Fact(Bus::NpGenStep, [cert[0].clone(), cert[1].clone(), c])
 }
@@ -3661,6 +3679,35 @@ pub const DECLS: &[Decl] = &[
         name: "NpRootWalkAll",
         family: "walk",
         fields: &[("block", Ty::EA), ("first", Ty::N), ("t", Ty::N)],
+    },
+    Decl {
+        bus: Bus::NpSeedMap,
+        name: "NpSeedMap",
+        family: "walk",
+        fields: &[
+            ("block", Ty::EA),
+            ("first", Ty::N),
+            ("holes", Ty::EA),
+            ("xs", Ty::EA),
+            ("ys", Ty::EA),
+        ],
+    },
+    Decl {
+        bus: Bus::NpFvbAll,
+        name: "NpFvbAll",
+        family: "walk",
+        fields: &[("xs", Ty::EA), ("d", Ty::N), ("j", Ty::N), ("res", Ty::N)],
+    },
+    Decl {
+        bus: Bus::NpFilterNe,
+        name: "NpFilterNe",
+        family: "walk",
+        fields: &[
+            ("xs", Ty::EA),
+            ("container", Ty::C),
+            ("j", Ty::N),
+            ("out", Ty::EA),
+        ],
     },
     Decl {
         bus: Bus::NpRow,

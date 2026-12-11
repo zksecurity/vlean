@@ -111,10 +111,14 @@ fn conclude<Form>(
     hook.conclude(row, cx)
 }
 
-/// Whether `fact` is provided once (`provide_once` in the circuit, N2 §0 decision 3). Its
+/// Whether `fact` is provided once (`provide_once` in the circuit: N2 §0 decision 3's chain
+/// tokens and anchor, and the publication chains `NpOuter`/`NpInner`). Its
 /// providers and readers are counted and must balance, as the LogUp sum does.
 pub(crate) fn provided_once(fact: &NpFact) -> bool {
-    matches!(fact, NpFact::NpChain(..) | NpFact::NpAnchor(..))
+    matches!(
+        fact,
+        NpFact::NpChain(..) | NpFact::NpAnchor(..) | NpFact::NpOuter(..) | NpFact::NpInner(..)
+    )
 }
 
 /// The facts of a `block-spec-prefix` row: the prefix `BlockSpecPrefix(u, params, count, i,

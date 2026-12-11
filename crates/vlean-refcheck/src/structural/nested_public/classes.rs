@@ -86,8 +86,10 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-classes-pinsds-nil" | "np-classes-pinsds-step" => {
             NpFact::NpPinsDs(n("block"), n("first"), n("c"), n("j"))
         }
-        "np-classes-classes-step-nil" => NpFact::NpClassesStep(n("block"), n("first"), 0),
-        "np-classes-classes-step-step" => NpFact::NpClassesStep(n("block"), n("first"), n("c") + 1),
+        "np-classes-classes-step-nil" => {
+            NpFact::NpClassesStep(n("block"), n("first"), n("hdr_n_cls"))
+        }
+        "np-classes-classes-step-step" => NpFact::NpClassesStep(n("block"), n("first"), n("c")),
         "np-classes-classes-done" => NpFact::NpClasses(n("block"), n("first")),
         _ => return None,
     })
@@ -888,20 +890,20 @@ fn classes(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()
     let n = |name| number(&row.fields, name);
     let (block, first) = (n("block"), n("first"));
     match row.rule.as_str() {
-        "np-classes-classes-step-nil" => Ok(()),
+        "np-classes-classes-step-nil" => hdr(s, row).map(|_| ()),
         "np-classes-classes-step-step" => {
             let cls = n("c");
-            s.np(NpFact::NpClassesStep(block, first, cls))?;
             s.np(NpFact::NpKeyOk(block, first, cls))?;
             s.np(NpFact::NpMajor(block, first, cls))?;
             s.np(NpFact::NpPins(block, first, cls))?;
-            s.np(NpFact::NpClsCtors(block, first, cls, 0))
+            s.np(NpFact::NpClsCtors(block, first, cls, 0))?;
+            s.np(NpFact::NpClassesStep(block, first, natural(cls + 1)?))
         }
         _ => {
             let h = hdr(s, row)?;
             let mp = n("mp");
             s.np(NpFact::NpCRead(block, first))?;
-            s.np(NpFact::NpClassesStep(block, first, h[N_CLS]))?;
+            s.np(NpFact::NpClassesStep(block, first, 0))?;
             s.np(NpFact::NpMotPos(block, first, h[N_SLOTS], mp))?;
             require(
                 stores.expression_arrays.get(mp)?.len == h[N_CLS],

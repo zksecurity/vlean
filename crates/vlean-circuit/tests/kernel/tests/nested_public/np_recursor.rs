@@ -672,6 +672,47 @@ fn rec() {
         s.b.rows
             .reject(&m, MISSING, Expect::Bus(bus), "rec without a premise");
     }
+    // Rejected: `rec-outside` at a target other than `k` (`getD`'s `default`).
+    let mut s = Recs::new();
+    s.rec[1][2] = 0;
+    s.rec_row(1, OUTSIDE, &[]);
+    s.b.rows.reject(
+        &m,
+        "target is not the class member",
+        Expect::Air(air_of(&m, "np-recursor-rec-prop-eq")),
+        "rec-outside at another target",
+    );
+    // Rejected: each secondary guard of `rec-k`, `rec-prop` and `rec-fields` (the cases the
+    // earlier `&&` arms or the `[c]` pattern already decide).
+    for (block, rule, reason) in [
+        (
+            "np-recursor-rec-many",
+            "np-recursor-rec-k",
+            "not one constructor",
+        ),
+        ("np-recursor-rec-many", PROP, "not one constructor"),
+        ("np-recursor-rec-k", PROP, "not one member"),
+        (
+            "np-recursor-rec-many",
+            "np-recursor-rec-fields",
+            "not one constructor",
+        ),
+        (
+            "np-recursor-rec-k",
+            "np-recursor-rec-fields",
+            "not one member",
+        ),
+        (PROP, "np-recursor-rec-fields", "not a proposition"),
+    ] {
+        let mut s = Recs::for_case(block);
+        s.rec_row(0, rule, &[]);
+        s.b.rows.reject(
+            &m,
+            reason,
+            Expect::Air(air_of(&m, "np-recursor-rec-prop-eq")),
+            rule,
+        );
+    }
     // C44 by disjunct: `-at` holds at equal ids too (`RecTypeAt` read), `-eq` refuses unequal
     // ids, and `-at` refuses a missing `RecTypeAt` even at equal ids.
     let mut s = Recs::new();
