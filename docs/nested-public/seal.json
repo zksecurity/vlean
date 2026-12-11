@@ -184,14 +184,46 @@
       "rule": "np-seal-recflag-nil",
       "fields": {
         "block": "expression_array",
-        "first": "natural"
+        "first": "natural",
+        "q": "natural",
+        "nu": "natural",
+        "np": "natural",
+        "large": "natural",
+        "k": "natural",
+        "nrecs": "natural",
+        "naux": "natural",
+        "nslots": "natural",
+        "ncls": "natural",
+        "nminors": "natural",
+        "nrulestot": "natural",
+        "ntbls": "natural",
+        "recprefix": "natural",
+        "isprop": "natural",
+        "recursive": "natural",
+        "sort": "level"
       },
       "ranked": false,
-      "conclusion": "NpRecFlag(block,first,0,0,0)",
+      "conclusion": "NpRecFlag(block,first,k,0,0)",
       "premises": []
     },
     {
-      "rule": "np-seal-recflag-step",
+      "rule": "np-seal-recflag-hit",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "j": "natural",
+        "ctor": "slot",
+        "nf": "natural",
+        "ctor_type": "expression",
+        "ctor_type_r": "expression",
+        "t": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpRecFlag(block,first,t,j,1)",
+      "premises": []
+    },
+    {
+      "rule": "np-seal-recflag-miss",
       "fields": {
         "block": "expression_array",
         "first": "natural",
@@ -201,11 +233,10 @@
         "ctor_type": "expression",
         "ctor_type_r": "expression",
         "t": "natural",
-        "acc": "natural",
-        "bit": "natural"
+        "acc": "natural"
       },
       "ranked": false,
-      "conclusion": "NpRecFlag(block,first,t,j+1,or(acc,bit))",
+      "conclusion": "NpRecFlag(block,first,t,j,acc)",
       "premises": []
     },
     {
@@ -213,22 +244,6 @@
       "fields": {
         "block": "expression_array",
         "first": "natural",
-        "q": "natural",
-        "nu": "natural",
-        "np": "natural",
-        "large": "natural",
-        "k": "natural",
-        "nrecs": "natural",
-        "naux": "natural",
-        "nslots": "natural",
-        "ncls": "natural",
-        "nminors": "natural",
-        "nrulestot": "natural",
-        "ntbls": "natural",
-        "recprefix": "natural",
-        "isprop": "natural",
-        "recursive": "natural",
-        "sort": "level",
         "t": "natural",
         "slot": "slot",
         "nidx": "natural",
@@ -238,40 +253,7 @@
         "acc": "natural"
       },
       "ranked": false,
-      "conclusion": "NpRecFlag(block,first,t+1,0,acc)",
-      "premises": []
-    },
-    {
-      "rule": "np-seal-recflag-close",
-      "fields": {
-        "block": "expression_array",
-        "first": "natural",
-        "q": "natural",
-        "nu": "natural",
-        "np": "natural",
-        "large": "natural",
-        "k": "natural",
-        "nrecs": "natural",
-        "naux": "natural",
-        "nslots": "natural",
-        "ncls": "natural",
-        "nminors": "natural",
-        "nrulestot": "natural",
-        "ntbls": "natural",
-        "recprefix": "natural",
-        "isprop": "natural",
-        "recursive": "natural",
-        "sort": "level",
-        "t": "natural",
-        "slot": "slot",
-        "nidx": "natural",
-        "nctors": "natural",
-        "type": "expression",
-        "type_r": "expression",
-        "acc": "natural"
-      },
-      "ranked": false,
-      "conclusion": "NpRecFlag(block,first,k,0,recursive)",
+      "conclusion": "NpRecFlag(block,first,t,nctors,acc)",
       "premises": []
     },
     {

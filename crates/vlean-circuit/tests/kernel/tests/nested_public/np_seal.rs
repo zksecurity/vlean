@@ -17,9 +17,9 @@ pub(super) const COVERED: &[&str] = &[
     "np-seal-memidx-step",
     "np-seal-ctor",
     "np-seal-recflag-nil",
-    "np-seal-recflag-step",
+    "np-seal-recflag-hit",
+    "np-seal-recflag-miss",
     "np-seal-recflag-next",
-    "np-seal-recflag-close",
     "np-seal-memokall-nil",
     "np-seal-memokall-step",
     "np-seal-ctorokall-nil",
@@ -540,111 +540,123 @@ fn ctor() {
         .reject(&m, &missing("NpOpen"), Expect::Bus(Bus::NpOpen), "other ps");
 }
 
-/// Members `0 … k-1` with `nctors[t]` constructors each, all typed `Sort 1`.
-fn assume_members(fx: &mut Fx, nctors: &[u64]) {
-    for (t, &n) in nctors.iter().enumerate() {
-        fx.assume_mem(t as u64, 0, n);
-    }
-}
-
-fn recflag_step(fx: &mut Fx, t: u64, acc: u64, bit: u64) {
+/// `hit` or `miss` at constructor 0 of member `t` (`T.mk : const T []`), whose domains mention a
+/// former when `bit = 1`.
+fn recflag_ctor(fx: &mut Fx, t: u64, hit: bool, bit: u64, acc: u64) {
     let (block, dom) = (fx.block, fx.dom);
     fx.assume_ctor(t);
     fx.rows.assume(Bus::NpPiDomMent, &[dom, block, bit]);
     let ctor = fx.ctor_fields();
-    fx.row(
-        "np-seal-recflag-step",
-        &[&ctor, &[("t", t), ("acc", acc), ("bit", bit)]],
-    );
+    if hit {
+        fx.row("np-seal-recflag-hit", &[&ctor, &[("t", t)]]);
+    } else {
+        fx.row("np-seal-recflag-miss", &[&ctor, &[("t", t), ("acc", acc)]]);
+    }
 }
 
-fn recflag_advance(fx: &mut Fx, rule: &str, t: u64, nctors: u64, acc: u64) {
-    let (hdr, mem) = (fx.hdr_fields(), fx.mem_fields(t, 0, nctors));
-    fx.row(rule, &[&hdr, &mem, &[("acc", acc)]]);
+/// `next` after member `t`'s `nctors` constructors.
+fn recflag_next_row(fx: &mut Fx, t: u64, nctors: u64, acc: u64) {
+    fx.assume_mem(t, 0, nctors);
+    let mem = fx.mem_fields(t, 0, nctors);
+    fx.row("np-seal-recflag-next", &[&mem, &[("acc", acc)]]);
 }
 
-/// One member with one recursive constructor: nil, step, close, with `recursive = 1`.
-fn recflag_one(fx: &mut Fx, recursive: u64) {
-    fx.set_hdr("recursive", recursive);
+fn recflag_nil_row(fx: &mut Fx) {
     fx.assume_hdr();
-    assume_members(fx, &[1]);
-    fx.row("np-seal-recflag-nil", &[]);
-    recflag_step(fx, 0, 0, 1);
-    recflag_advance(fx, "np-seal-recflag-close", 0, 1, 1);
+    let hdr = fx.hdr_fields();
+    fx.row("np-seal-recflag-nil", &[&hdr]);
 }
 
 #[test]
 fn recflag_nil() {
     let m = Mutations::new();
     let mut fx = Fx::new();
-    fx.row("np-seal-recflag-nil", &[]);
+    recflag_nil_row(&mut fx);
     fx.rows.accept(&m);
-    // Rejected: the flag does not start true.
+    // Rejected: with two members, the members' `[]` arm is past member 1, not past member 0.
     let mut fx = Fx::new();
-    fx.row("np-seal-recflag-nil", &[]);
-    recflag_step(&mut fx, 0, 1, 0);
+    fx.set_hdr("k", 2);
+    recflag_nil_row(&mut fx);
+    recflag_next_row(&mut fx, 0, 0, 0);
     fx.rows.reject(
         &m,
         &missing("NpRecFlag"),
         Expect::Bus(Bus::NpRecFlag),
-        "starts true",
+        "nil after member 0",
     );
 }
 
 #[test]
-fn recflag_step_close() {
+fn recflag_hit() {
     let m = Mutations::new();
     let mut fx = Fx::new();
-    recflag_one(&mut fx, 1);
+    recflag_ctor(&mut fx, 0, true, 1, 0);
     fx.rows.accept(&m);
-    // Rejected: the header says nonrecursive while a constructor domain mentions a former.
+    // Rejected: the `true` arm for a constructor whose domains mention no former.
     let mut fx = Fx::new();
-    recflag_one(&mut fx, 0);
-    let air = air_of(&m, "np-seal-recflag-close");
+    recflag_ctor(&mut fx, 0, true, 0, 0);
     fx.rows.reject(
         &m,
-        "differs from the header",
-        Expect::Air(air),
-        "flag mismatch",
+        &missing("NpPiDomMent"),
+        Expect::Bus(Bus::NpPiDomMent),
+        "hit without a mention",
     );
-    // Rejected: the step drops the mentioning bit (`step` gives `1`, `close` reads `0`).
+}
+
+#[test]
+fn recflag_miss() {
+    let m = Mutations::new();
+    // One member with one constructor that mentions no former: `nil`, `next`, `miss`.
     let mut fx = Fx::new();
-    fx.assume_hdr();
-    assume_members(&mut fx, &[1]);
-    fx.row("np-seal-recflag-nil", &[]);
-    recflag_step(&mut fx, 0, 0, 1);
-    recflag_advance(&mut fx, "np-seal-recflag-close", 0, 1, 0);
+    recflag_nil_row(&mut fx);
+    recflag_next_row(&mut fx, 0, 1, 0);
+    recflag_ctor(&mut fx, 0, false, 0, 0);
+    fx.rows.accept(&m);
+    // Rejected: the `false` arm for a constructor whose domains mention a former.
+    let mut fx = Fx::new();
+    recflag_nil_row(&mut fx);
+    recflag_next_row(&mut fx, 0, 1, 0);
+    recflag_ctor(&mut fx, 0, false, 1, 0);
+    fx.rows.reject(
+        &m,
+        &missing("NpPiDomMent"),
+        Expect::Bus(Bus::NpPiDomMent),
+        "miss with a mention",
+    );
+    // Rejected: the `false` arm claims the rest is `true` when it is `false`.
+    let mut fx = Fx::new();
+    recflag_nil_row(&mut fx);
+    recflag_next_row(&mut fx, 0, 1, 0);
+    recflag_ctor(&mut fx, 0, false, 0, 1);
     fx.rows.reject(
         &m,
         &missing("NpRecFlag"),
         Expect::Bus(Bus::NpRecFlag),
-        "bit dropped",
+        "miss changes the rest",
     );
 }
 
 #[test]
 fn recflag_next() {
     let m = Mutations::new();
-    // Two members without constructors: nil, next past member 0, close after member 1.
+    // Two members without constructors: `nil` past member 1, `next` for members 1 and 0.
     let mut fx = Fx::new();
     fx.set_hdr("k", 2);
-    fx.assume_hdr();
-    assume_members(&mut fx, &[0, 0]);
-    fx.row("np-seal-recflag-nil", &[]);
-    recflag_advance(&mut fx, "np-seal-recflag-next", 0, 0, 0);
-    recflag_advance(&mut fx, "np-seal-recflag-close", 1, 0, 0);
+    recflag_nil_row(&mut fx);
+    recflag_next_row(&mut fx, 1, 0, 0);
+    recflag_next_row(&mut fx, 0, 0, 0);
     fx.rows.accept(&m);
-    // Rejected: `next` past the last member skips the header check of `close`.
+    // Rejected: member 0's rest is not member 1's.
     let mut fx = Fx::new();
-    fx.assume_hdr();
-    assume_members(&mut fx, &[0]);
-    fx.row("np-seal-recflag-nil", &[]);
-    recflag_advance(&mut fx, "np-seal-recflag-next", 0, 0, 0);
+    fx.set_hdr("k", 2);
+    recflag_nil_row(&mut fx);
+    recflag_next_row(&mut fx, 1, 0, 0);
+    recflag_next_row(&mut fx, 0, 0, 1);
     fx.rows.reject(
         &m,
-        "past the last member",
-        Expect::Bus(Bus::Range12),
-        "next at the last member",
+        &missing("NpRecFlag"),
+        Expect::Bus(Bus::NpRecFlag),
+        "next changes the rest",
     );
 }
 
@@ -842,7 +854,7 @@ fn ok_row(fx: &mut Fx, group: &str, drop: Option<usize>) {
         "members" => vec![(Bus::NpMemOkAll, vec![k])],
         "ctors" => vec![
             (Bus::NpCtorOkAll, vec![k, 0]),
-            (Bus::NpRecFlag, vec![k, 0, recursive]),
+            (Bus::NpRecFlag, vec![0, 0, recursive]),
         ],
         "classes" => vec![(Bus::NpClasses, vec![])],
         "root" => vec![(Bus::NpRootOk, vec![]), (Bus::NpSeedAll, vec![ncls])],
@@ -904,7 +916,7 @@ fn ok() {
         .reject(&m, &missing("NpHdr"), Expect::Bus(Bus::NpHdr), "no header");
     // Rejected: the constructor group with the flag closed at the other value.
     let mut fx = Fx::new();
-    fx.assume(Bus::NpRecFlag, &[1, 0, 1]);
+    fx.assume(Bus::NpRecFlag, &[0, 0, 1]);
     ok_row(&mut fx, "ctors", Some(1));
     fx.rows.reject(
         &m,

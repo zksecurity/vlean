@@ -67,11 +67,10 @@ fn single(row: &RuleInstance) -> Option<NpFact> {
         "np-seal-memidx-nil" => NpFact::NpMemIdx(b, f, n("t"), 0),
         "np-seal-memidx-step" => NpFact::NpMemIdx(b, f, n("t"), n("i") + 1),
         "np-seal-ctor" => NpFact::NpCtorOk(b, f, n("t"), n("j")),
-        "np-seal-recflag-nil" => NpFact::NpRecFlag(b, f, 0, 0, 0),
-        "np-seal-recflag-step" => NpFact::NpRecFlag(b, f, n("t"), n("j") + 1, n("acc") | n("bit")),
-        "np-seal-recflag-next" | "np-seal-recflag-close" => {
-            NpFact::NpRecFlag(b, f, n("t") + 1, 0, n("acc"))
-        }
+        "np-seal-recflag-nil" => NpFact::NpRecFlag(b, f, n("k"), 0, 0),
+        "np-seal-recflag-hit" => NpFact::NpRecFlag(b, f, n("t"), n("j"), 1),
+        "np-seal-recflag-miss" => NpFact::NpRecFlag(b, f, n("t"), n("j"), n("acc")),
+        "np-seal-recflag-next" => NpFact::NpRecFlag(b, f, n("t"), n("nctors"), n("acc")),
         "np-seal-memokall-nil" => NpFact::NpMemOkAll(b, f, 0),
         "np-seal-memokall-step" => NpFact::NpMemOkAll(b, f, n("t") + 1),
         "np-seal-ctorokall-nil" => NpFact::NpCtorOkAll(b, f, 0, 0),
@@ -344,7 +343,6 @@ pub(super) fn validate(
             r.np(NpFact::NpMemIdx(b, f, t, nidx))
         }
         "np-seal-memidx-nil"
-        | "np-seal-recflag-nil"
         | "np-seal-memokall-nil"
         | "np-seal-ctorokall-nil"
         | "np-seal-seedall-nil"
@@ -460,29 +458,19 @@ pub(super) fn validate(
                 0,
             ))
         }
-        "np-seal-recflag-step" => {
+        "np-seal-recflag-nil" => r.hdr(),
+        "np-seal-recflag-hit" | "np-seal-recflag-miss" => {
             r.ctor_e()?;
-            let (t, j) = (n("t"), n("j"));
-            r.np(NpFact::NpRecFlag(b, f, t, j, n("acc")))?;
-            r.np(NpFact::NpPiDomMent(n("ctor_type"), b, n("bit")))
-        }
-        "np-seal-recflag-next" | "np-seal-recflag-close" => {
-            r.hdr()?;
-            r.mem()?;
-            let t = n("t");
-            r.np(NpFact::NpRecFlag(b, f, t, n("nctors"), n("acc")))?;
-            if row.rule == "np-seal-recflag-close" {
-                require(
-                    t + 1 == n("k"),
-                    "np-seal-recflag-close is not at the last member",
-                )?;
-                require(
-                    n("acc") == n("recursive"),
-                    "np-seal-recflag-close flag differs from the header's recursive",
-                )
-            } else {
-                require(t + 1 < n("k"), "np-seal-recflag-next past the last member")
+            let hit = row.rule == "np-seal-recflag-hit";
+            r.np(NpFact::NpPiDomMent(n("ctor_type"), b, u64::from(hit)))?;
+            if !hit {
+                r.np(NpFact::NpRecFlag(b, f, n("t"), n("j") + 1, n("acc")))?;
             }
+            Ok(())
+        }
+        "np-seal-recflag-next" => {
+            r.mem()?;
+            r.np(NpFact::NpRecFlag(b, f, n("t") + 1, 0, n("acc")))
         }
         "np-seal-memokall-step" => {
             let t = n("t");
@@ -547,7 +535,7 @@ pub(super) fn validate(
                     "members" => r.np(NpFact::NpMemOkAll(b, f, n("k"))),
                     "ctors" => {
                         r.np(NpFact::NpCtorOkAll(b, f, n("k"), 0))?;
-                        r.np(NpFact::NpRecFlag(b, f, n("k"), 0, n("recursive")))
+                        r.np(NpFact::NpRecFlag(b, f, 0, 0, n("recursive")))
                     }
                     "root" => {
                         r.np(NpFact::NpRootOk(b, f))?;

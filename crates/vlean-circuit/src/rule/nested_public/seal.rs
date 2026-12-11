@@ -17,8 +17,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-seal-memidx-step" => memidx_step(r),
         "np-seal-ctor" => ctor(r),
         "np-seal-recflag-nil" => recflag_nil(r),
-        "np-seal-recflag-step" => recflag_step(r),
-        "np-seal-recflag-next" | "np-seal-recflag-close" => recflag_next(r, rule),
+        "np-seal-recflag-hit" | "np-seal-recflag-miss" => recflag_ctor(r, rule),
+        "np-seal-recflag-next" => recflag_next(r),
         "np-seal-memokall-nil" => all_nil(r, np_mem_ok_all),
         "np-seal-memokall-step" => memokall_step(r),
         "np-seal-ctorokall-nil" => ctorokall_nil(r),
@@ -435,40 +435,43 @@ fn ctor(r: &mut Rule<'_>) {
     r.give_fact(np_ctor_ok(&k, m.t, x.j));
 }
 
-/// `recursiveFlag` (:192, `syntacticRecursive`, `NestedPublicLayout.lean:76–78`): the running
-/// `any` over the original constructors starts false.
+/// `recursiveFlag` (:192): `syntacticRecursive b = b.members.any fun m => m.ctors.any fun c =>
+/// piDomainsMention formers c.type` (`NestedPublicLayout.lean:76–78`), read in core `List.any`'s
+/// recursion (`[] => false`, `a :: as => p a || as.any p`). `NpRecFlag(K, t, j, acc)` is the
+/// rest from constructor `j` of member `t`: `(m_t.ctors.drop j).any p || (members.drop (t+1)).any
+/// …`. `nil`: the members' `[]` arm, past the last member.
 fn recflag_nil(r: &mut Rule<'_>) {
     let k = key(r);
-    r.give_fact(np_rec_flag(&k, c(0), c(0), c(0)));
-}
-
-/// `m.ctors.any fun c => piDomainsMention formers c.type`: one constructor more.
-fn recflag_step(r: &mut Rule<'_>) {
-    let k = key(r);
-    let [t, acc, bit] = ["t", "acc", "bit"].map(|key| r.n(key));
-    let x = ctor_e(r, &k, t.clone());
-    r.need_fact(np_rec_flag(&k, t.clone(), x.j.clone(), acc.clone()));
-    r.need_fact(np_pi_dom_ment(x.ty, k[0].clone(), bit.clone()));
-    let next = r.bit_or(acc, bit);
-    r.give_fact(np_rec_flag(&k, t, x.j + c(1), next));
-}
-
-/// `b.members.any …`: after the last constructor of member `t`, the next member (`next`, for
-/// `t + 1 < k`), or the end of the members, where the flag is `p.original.recursive` (`close`,
-/// `t + 1 = k`).
-fn recflag_next(r: &mut Rule<'_>, rule: &str) {
-    let k = key(r);
     let h = hdr(r, &k);
+    r.give_fact(np_rec_flag(&k, h.k, c(0), c(0)));
+}
+
+/// The constructors' `a :: as` arm, `p a || as.any p`: `hit` is the `true` arm (no tail read),
+/// `miss` the `false` arm, which is the rest.
+fn recflag_ctor(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let t = r.n("t");
+    let x = ctor_e(r, &k, t.clone());
+    let hit = rule == "np-seal-recflag-hit";
+    r.need_fact(np_pi_dom_ment(x.ty, k[0].clone(), c(u32::from(hit))));
+    let acc = if hit {
+        c(1)
+    } else {
+        let acc = r.n("acc");
+        r.need_fact(np_rec_flag(&k, t.clone(), x.j.clone() + c(1), acc.clone()));
+        acc
+    };
+    r.give_fact(np_rec_flag(&k, t, x.j, acc));
+}
+
+/// The constructors' `[] => false` arm after member `t`'s last constructor: the `false` arm of
+/// the members' `q m || ms.any q`, which is the next member's rest.
+fn recflag_next(r: &mut Rule<'_>) {
+    let k = key(r);
     let m = mem(r, &k);
     let acc = r.n("acc");
-    r.need_fact(np_rec_flag(&k, m.t.clone(), m.nctors, acc.clone()));
-    if rule == "np-seal-recflag-close" {
-        r.eq(m.t.clone() + c(1), h.k);
-        r.eq(acc.clone(), h.recursive);
-    } else {
-        r.lt(m.t.clone() + c(1), h.k);
-    }
-    r.give_fact(np_rec_flag(&k, m.t + c(1), c(0), acc));
+    r.need_fact(np_rec_flag(&k, m.t.clone() + c(1), c(0), acc.clone()));
+    r.give_fact(np_rec_flag(&k, m.t, m.nctors, acc));
 }
 
 /// The start of a loop over members, classes or auxiliaries: nothing below index 0.
@@ -593,8 +596,9 @@ const GROUPS: [&str; 10] = [
 /// * `header`: `originals`, `nested`, `parameters`, `nestedClass`, `largeAllowed`, `minors`
 ///   (:175–176, :213, :249–251, :256), checked by `np-header-hdr` and its closed chains;
 /// * `members`: every original member (`NpMemOkAll(K, k)`);
-/// * `ctors`: every original constructor (`NpCtorOkAll(K, k, 0)`) and `recursiveFlag` (:192, the
-///   flag closed at the header's `recursive`);
+/// * `ctors`: every original constructor (`NpCtorOkAll(K, k, 0)`) and `recursiveFlag` (:192,
+///   `syntacticRecursive` from the first constructor of the first member is the header's
+///   `recursive`);
 /// * `classes`: `classRead`, `classScopes`, `classCount`, `classes`, `memberClasses`
 ///   (:224–236, `NpClasses`);
 /// * `root`: `rootSites`, `root` (:238–242, `NpRootOk`) and `seeds` (:243–245, every class);
@@ -617,8 +621,8 @@ fn ok(r: &mut Rule<'_>, group: &str) {
                 "header" => {}
                 "members" => r.need_fact(np_mem_ok_all(&k, h.k)),
                 "ctors" => {
-                    r.need_fact(np_ctor_ok_all(&k, h.k.clone(), c(0)));
-                    r.need_fact(np_rec_flag(&k, h.k, c(0), h.recursive));
+                    r.need_fact(np_ctor_ok_all(&k, h.k, c(0)));
+                    r.need_fact(np_rec_flag(&k, c(0), c(0), h.recursive));
                 }
                 "root" => {
                     r.need_fact(np_root_ok(&k));
