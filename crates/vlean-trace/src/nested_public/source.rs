@@ -298,8 +298,57 @@ pub struct Inputs {
     pub src: Sources,
 }
 
+/// The constants a literal's typing reads besides its type's: `NatSlots` for a natural literal,
+/// `StringSlots` (which includes `NatSlots`) for a string literal (`fv/Spec/Rules/Strings.lean`),
+/// each with its type. Only constants already declared in `env` are returned: a support constant
+/// declared later cannot be in the context before the block, and the rule then declines it at the
+/// literal's `support` premise.
+fn literal_support(env: &Env, names: &Names, string: bool) -> Vec<N> {
+    let mut paths: Vec<&[&str]> = vec![&["Nat"], &["Nat", "zero"], &["Nat", "succ"]];
+    if string {
+        paths.extend([
+            &["String"][..],
+            &["String", "ofList"],
+            &["List", "nil"],
+            &["List", "cons"],
+            &["Char"],
+            &["Char", "ofNat"],
+        ]);
+    }
+    paths
+        .into_iter()
+        .filter_map(|path| {
+            path.iter()
+                .try_fold(0 as N, |p, part| names.child(p, part))
+                .filter(|&n| env.get(n).is_some())
+        })
+        .collect()
+}
+
+/// Whether the term `e` contains a natural literal and whether it contains a string literal.
+fn literals(env: &Env, e: E) -> (bool, bool) {
+    let (mut nat, mut string) = (false, false);
+    let mut seen = BTreeSet::new();
+    let mut stack = vec![e];
+    while let Some(e) = stack.pop() {
+        if !seen.insert(e) {
+            continue;
+        }
+        match env.store.node(e) {
+            ExprNode::NatLit(_) => nat = true,
+            ExprNode::StrLit(_) => string = true,
+            ExprNode::Proj(_, _, t) => stack.push(t),
+            ExprNode::App(a, b) | ExprNode::Lam(a, b) | ExprNode::Pi(a, b) => stack.extend([a, b]),
+            ExprNode::Let(a, b, c) => stack.extend([a, b, c]),
+            _ => {}
+        }
+    }
+    (nat, string)
+}
+
 /// Every constant the terms of `roots` reach in `env`, with its block; `own` (the block's own
-/// constants) is excluded.
+/// constants) is excluded. A literal reaches the constants of its typing's support
+/// ([`literal_support`]).
 fn closure(env: &Env, names: &Names, roots: BTreeSet<N>, own: &BTreeSet<N>) -> T<Vec<Earlier>> {
     let mut seen: BTreeSet<N> = BTreeSet::new();
     let mut todo: Vec<N> = roots.into_iter().collect();
@@ -321,6 +370,8 @@ fn closure(env: &Env, names: &Names, roots: BTreeSet<N>, own: &BTreeSet<N>) -> T
                     stack.extend([a, b])
                 }
                 ExprNode::Let(a, b, c) => stack.extend([a, b, c]),
+                ExprNode::NatLit(_) => todo.extend(literal_support(env, names, false)),
+                ExprNode::StrLit(_) => todo.extend(literal_support(env, names, true)),
                 _ => {}
             }
         }
@@ -452,6 +503,19 @@ pub fn inputs(env: &Env, names: &Names, m: &Members) -> T<Inputs> {
     let own: BTreeSet<N> = m.all().map(|c| c.name).collect();
     let mut mentions = BTreeSet::new();
     let p = m.public(env, &mut mentions)?;
+    // The literals of the block's own terms reach their typing's support.
+    for c in m.all() {
+        let mut terms = vec![c.ty];
+        if let ConstKind::Rec { rules, .. } = &c.kind {
+            terms.extend(rules.iter().map(|r| r.rhs));
+        }
+        for t in terms {
+            let (nat, string) = literals(env, t);
+            if nat || string {
+                mentions.extend(literal_support(env, names, string));
+            }
+        }
+    }
     let earlier = closure(env, names, mentions, &own)?;
 
     let mut ids: BTreeMap<u64, N> = BTreeMap::new();

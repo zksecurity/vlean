@@ -325,16 +325,16 @@ pub fn infer(cx: &mut Cx, b: B, d: Nat, e: &Expr, ty: &Expr, t: &InferAt) -> u64
 }
 
 /// `InferAt.nat`/`.string`: `NpLit(K, str, slot)`; a natural literal also reads `NatBounded(e)`,
-/// which no emitter provides yet.
+/// which the main circuit's literal table provides for every natural literal of the store.
 fn literal(cx: &mut Cx, b: B, d: Nat, ei: Id, tyi: Id, l: &LitSlot, string: bool) -> u64 {
-    assert!(
-        string,
-        "a natural literal's NatBounded row is not emitted yet"
-    );
     view::lit(cx, u64::from(string), l.slot);
     let (slot, nil) = (cx.slot(l.slot), cx.la(&[]));
     cx.keyed(
-        "np-infer-string",
+        if string {
+            "np-infer-string"
+        } else {
+            "np-infer-nat"
+        },
         &[
             ("b", b),
             ("h", 0),
