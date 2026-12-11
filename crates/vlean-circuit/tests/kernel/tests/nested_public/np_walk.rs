@@ -1009,12 +1009,18 @@ fn fields(parts: &[&[(&'static str, u64)]]) -> Vec<(&'static str, u64)> {
 #[test]
 fn walk_const() {
     let m = Mutations::new();
-    let build = |n: u64| {
+    // `bit` is `w`'s stated occurrence bit; `other` records another form.
+    let build = |n: u64, bit: u64, other: bool| {
         let mut w = W::new();
         let e = w.store(&cl::sort0());
         let values = w.k(&[1, 0, e, e]);
         w.assume(Bus::NpNorm, &values);
-        occ(&mut w, e, 2, 0);
+        occ(&mut w, e, 2, bit);
+        let nf = if other {
+            w.store(&cl::fvar(0, cl::sort0()))
+        } else {
+            e
+        };
         let row = fields(&[
             &wp(&mut w, 0, n),
             &hdr(&mut w),
@@ -1024,26 +1030,41 @@ fn walk_const() {
                 ("e", e),
                 ("w", e),
                 ("hn", 0),
-                ("bit_e", 0),
-                ("nf", e),
+                ("bit_e", bit),
+                ("nf", nf),
             ],
         ]);
         w.row("np-walk-const", &row);
         w
     };
-    build(1).rows.accept(&m);
-    build(0).rows.reject(
+    build(1, 0, false).rows.accept(&m);
+    build(0, 0, false).rows.reject(
         &m,
         "at fuel 0",
         Expect::Bus(Bus::Range12),
         "const at fuel 0",
+    );
+    // Rejected: a normal form with an occurrence (`occ w = 0` read, `1` stated).
+    build(1, 1, false).rows.reject(
+        &m,
+        MISSING,
+        Expect::Bus(Bus::NpOcc),
+        "const with an occurrence",
+    );
+    // Rejected: a recorded form that is neither `e` nor `w`.
+    build(1, 0, true).rows.reject(
+        &m,
+        "records the wrong form",
+        Expect::Air(air_of(&m, "np-walk-const")),
+        "const recording another form",
     );
 }
 
 #[test]
 fn walk_pi() {
     let m = Mutations::new();
-    let build = |m_fuel: u64| {
+    // `dom` is the domain's stated occurrence bit.
+    let build = |m_fuel: u64, dom: u64| {
         let mut w = W::new();
         let a = w.store(&cl::sort0());
         let body = cl::app(cl::cnst(0, vec![]), cl::bvar(0));
@@ -1055,7 +1076,7 @@ fn walk_pi() {
         let values = w.k(&[1, 0, 0, e, e]);
         w.assume(Bus::NpHN, &values);
         occ(&mut w, e, 2, 1);
-        occ(&mut w, a, 2, 0);
+        occ(&mut w, a, 2, dom);
         w.assume(Bus::NpInst1, &[b, fv, 0, b2]);
         let nil = w.rows.exprs(&[]);
         let values = w.k(&[0, m_fuel, nil, nil, nil, nil, 3, 1, b2, 1, b2]);
@@ -1087,19 +1108,27 @@ fn walk_pi() {
         w.row("np-walk-pi", &row);
         w
     };
-    build(0).rows.accept(&m);
-    build(1).rows.reject(
+    build(0, 0).rows.accept(&m);
+    build(1, 0).rows.reject(
         &m,
         "does not lower the fuel",
         Expect::Bus(Bus::Range12),
         "pi at the same fuel",
+    );
+    // Rejected (`ha`): an occurrence in the domain.
+    build(0, 1).rows.reject(
+        &m,
+        MISSING,
+        Expect::Bus(Bus::NpOcc),
+        "pi with a domain occurrence",
     );
 }
 
 #[test]
 fn walk_hole() {
     let m = Mutations::new();
-    let build = |i: u64| {
+    // `n_idx` is the member's recorded index count.
+    let build = |i: u64, n_idx: u64| {
         let mut w = W::new();
         let ty = w.store(&cl::sort0());
         let x = w.store(&cl::sort0());
@@ -1109,7 +1138,7 @@ fn walk_hole() {
         w.assume(Bus::NpHN, &values);
         occ(&mut w, e, 2, 1);
         let (head, args) = w.spine(e);
-        let values = w.k(&[i - 1, 0, 1, 0, ty, ty]);
+        let values = w.k(&[i - 1, 0, n_idx, 0, ty, ty]);
         w.assume(Bus::NpMem, &values);
         occ_none(&mut w, args, 2);
         let row = fields(&[
@@ -1128,24 +1157,31 @@ fn walk_hole() {
                 ("i", i),
                 ("ty", ty),
                 ("mem_slot", 0),
-                ("mem_n_idx", 1),
+                ("mem_n_idx", n_idx),
             ],
             &[("mem_n_ctors", 0), ("mem_ty", ty), ("mem_ty_r", ty)],
         ]);
         w.row("np-walk-hole", &row);
         w
     };
-    build(1).rows.accept(&m);
-    build(2).rows.reject(
+    build(1, 1).rows.accept(&m);
+    build(2, 1).rows.reject(
         &m,
         "is no member hole",
         Expect::Bus(Bus::Range12),
         "hole above the members",
     );
+    // Rejected (`hlen`): the member's index count is not the argument count.
+    build(1, 2).rows.reject(
+        &m,
+        "has the wrong arity",
+        Expect::Air(air_of(&m, "np-walk-hole")),
+        "hole at the wrong arity",
+    );
     // The kind code `c + 8t` stays below 2^28: `t < 2^25`. No control can hold 2^25 member
     // names, so the bound is checked at the AIR on the accepted row moved to member `t`.
     let moved = |t: u64| {
-        let mut traces = build(1).rows.traces(&m);
+        let mut traces = build(1, 1).rows.traces(&m);
         hole_moved(&m, &mut traces, t);
         let failing = m.failing_airs(&traces);
         let out_of_range = super::harness::unbalanced_messages(&m, &traces)
@@ -1232,7 +1268,7 @@ fn hole_moved(m: &Mutations, traces: &mut Traces, t: u64) {
 #[test]
 fn walk_frame_hole() {
     let m = Mutations::new();
-    let build = |arity: usize| {
+    let build = |arity: usize, n: u64| {
         let mut w = W::new();
         let hty_cl = cl::pi(cl::sort0(), cl::sort0());
         let hty = w.store(&hty_cl);
@@ -1255,7 +1291,7 @@ fn walk_frame_hole() {
             w.rows.exprs(&[hv]),
             w.rows.exprs(&[x]),
         );
-        let mut p = wp(&mut w, 0, 1);
+        let mut p = wp(&mut w, 0, n);
         p[3].1 = pk;
         p[4].1 = ph;
         p[5].1 = pb;
@@ -1283,12 +1319,18 @@ fn walk_frame_hole() {
         w.row("np-walk-frame-hole", &row);
         w
     };
-    build(1).rows.accept(&m);
-    build(2).rows.reject(
+    build(1, 1).rows.accept(&m);
+    build(2, 1).rows.reject(
         &m,
         "has the wrong arity",
         Expect::Air(air_of(&m, "np-walk-frame-hole")),
         "frame hole with an extra argument",
+    );
+    build(1, 0).rows.reject(
+        &m,
+        "at fuel 0",
+        Expect::Bus(Bus::Range12),
+        "frame hole at fuel 0",
     );
 }
 
@@ -1617,98 +1659,160 @@ fn fvball_agrees_with_conleche() {
     w.rows.accept(&m);
 }
 
+/// A `WalkAt.frame` control over `ds = [Sort 0]` at `ctx.hiAt 0 = 2`: the group `grp` (head
+/// first, every member typed `Sort 0`) of a container whose recorded block is `all` and whose
+/// `nestContainer` parameter count is `nparams`, walked at `fuel`.
+fn frame_ctl(grp: &[u64], all: &[u64], nparams: u64, fuel: u64) -> W {
+    let mut w = W::new();
+    let (cc, ty) = (grp[0], w.store(&cl::sort0()));
+    let us = w.rows.levels(&[]);
+    let (nil, ds) = (w.rows.exprs(&[]), w.rows.exprs(&[ty]));
+    let names: Vec<_> = grp.iter().map(|&g| w.name(g)).collect();
+    let g0 = names[0];
+    let g_n = w.rows.exprs(&names);
+    let g_t = w.rows.exprs(&vec![ty; grp.len()]);
+    w.get(&names, 0);
+    w.member(cc, &[0]);
+    let (cs0, cs) = (w.names(&[7]), w.names(&[7]));
+    let values = w.k(&[cc, nparams, cs0]);
+    w.assume(Bus::NpContainerRes, &values);
+    let values = w.k(&[2, us, ds, g_n, g_t, 0]);
+    w.assume(Bus::NpGrpCheck, &values);
+    let all_id = w.names(all);
+    let values = w.k(&[0, cc, 0, ty, 1, 0, all_id, cs]);
+    w.assume(Bus::NpViewInd, &values);
+    // `eraseDupsBy.loop`'s last state, its reverse and the filter, as con-leche computes them.
+    let mut bs: Vec<u64> = Vec::new();
+    for &a in all {
+        if !bs.contains(&a) {
+            bs.insert(0, a);
+        }
+    }
+    let bs_ids: Vec<_> = bs.iter().map(|&t| w.name(t)).collect();
+    let bs_id = w.rows.exprs(&bs_ids);
+    let values = w.k(&[cc, all_id, all.len() as u64, bs_id]);
+    w.assume(Bus::NpFrameMates, &values);
+    let ed = reverse(&mut w, &bs_ids);
+    let mates: Vec<_> = bs.iter().rev().filter(|&&t| t != cc).copied().collect();
+    let mate_ids: Vec<_> = mates.iter().map(|&t| w.name(t)).collect();
+    let mates_id = w.rows.exprs(&mate_ids);
+    w.assume(Bus::NpFilterNe, &[ed, cc, 0, mates_id]);
+    let single = w.concat(&[g0], &[]);
+    w.concat(&[g0], &mate_ids);
+    let values = w.k(&[1, g_n, 0, cs]);
+    w.assume(Bus::NpGroupCtors, &values);
+    let mut keys = Vec::new();
+    for &g in &names {
+        keys.push(w.apps(g, &[ty]));
+    }
+    let holes: Vec<_> = (0..grp.len())
+        .map(|i| w.rows.fvar(2 + i as u64, ty))
+        .collect();
+    let bases = vec![w.rows.bvar(2); grp.len()];
+    let (keys_id, holes_id, bases_id) = (
+        w.rows.exprs(&keys),
+        w.rows.exprs(&holes),
+        w.rows.exprs(&bases),
+    );
+    let n = grp.len() as u64;
+    let values = w.k(&[2, us, ds, g_n, g_t, n, keys_id, holes_id, bases_id]);
+    w.assume(Bus::NpGrpNews, &values);
+    let act2 = w.concat(&keys, &[]);
+    let k2 = w.concat(&[], &keys);
+    let h2 = w.concat(&[], &holes);
+    let b2 = w.concat(&[], &bases);
+    let values = w.k(&[
+        0,
+        fuel,
+        act2,
+        k2,
+        h2,
+        b2,
+        2 + n,
+        us,
+        ds,
+        g_n,
+        holes_id,
+        cs,
+        0,
+    ]);
+    w.assume(Bus::NpWalkCtors, &values);
+    let row = fields(&[
+        &wp(&mut w, 1, 1),
+        &hdr(&mut w),
+        &[
+            ("us", us),
+            ("ds", ds),
+            ("g_n", g_n),
+            ("g_t", g_t),
+            ("g0", g0),
+            ("hc", cc),
+        ],
+        &[
+            ("v_arity", 0),
+            ("v_ty", ty),
+            ("v_nparams", 1),
+            ("v_n_idx", 0),
+            ("all", all_id),
+        ],
+        &[("bs", bs_id), ("ed", ed)],
+        &[
+            ("v_ctors", cs),
+            ("cs0", cs0),
+            ("nil", nil),
+            ("single", single),
+            ("mates", mates_id),
+        ],
+        &[
+            ("cs", cs),
+            ("keys", keys_id),
+            ("holes", holes_id),
+            ("bases", bases_id),
+        ],
+        &[
+            ("act_prime", act2),
+            ("p_k_prime", k2),
+            ("p_h_prime", h2),
+            ("p_b_prime", b2),
+        ],
+        &[("h_prime", 0), ("m", fuel)],
+    ]);
+    w.row("np-walk-frame", &row);
+    w
+}
+
 #[test]
 fn walk_frame() {
     let m = Mutations::new();
-    let build = |m_fuel: u64| {
-        let mut w = W::new();
-        let (cc, ty) = (1, w.store(&cl::sort0()));
-        let us = w.rows.levels(&[]);
-        let (nil, ds) = (w.rows.exprs(&[]), w.rows.exprs(&[ty]));
-        let g0 = w.name(cc);
-        let (g_n, g_t) = (w.rows.exprs(&[g0]), w.rows.exprs(&[ty]));
-        w.get(&[g0], 0);
-        w.member(cc, &[0]);
-        let (cs0, cs) = (w.names(&[2]), w.names(&[2]));
-        let values = w.k(&[cc, 1, cs0]);
-        w.assume(Bus::NpContainerRes, &values);
-        let values = w.k(&[2, us, ds, g_n, g_t, 0]);
-        w.assume(Bus::NpGrpCheck, &values);
-        let all = g_n;
-        let values = w.k(&[0, cc, 0, ty, 1, 0, all, cs]);
-        w.assume(Bus::NpViewInd, &values);
-        let values = w.k(&[cc, all, 1, all]);
-        w.assume(Bus::NpFrameMates, &values);
-        let ed = reverse(&mut w, &[g0]);
-        w.assume(Bus::NpFilterNe, &[ed, cc, 0, nil]);
-        let single = w.concat(&[g0], &[]);
-        let values = w.k(&[1, g_n, 0, cs]);
-        w.assume(Bus::NpGroupCtors, &values);
-        let key = w.apps(g0, &[ty]);
-        let hole = w.rows.fvar(2, ty);
-        let base = w.rows.bvar(2);
-        let (keys, holes, bases) = (
-            w.rows.exprs(&[key]),
-            w.rows.exprs(&[hole]),
-            w.rows.exprs(&[base]),
-        );
-        let values = w.k(&[2, us, ds, g_n, g_t, 1, keys, holes, bases]);
-        w.assume(Bus::NpGrpNews, &values);
-        let act2 = w.concat(&[key], &[]);
-        let k2 = w.concat(&[], &[key]);
-        let h2 = w.concat(&[], &[hole]);
-        let b2 = w.concat(&[], &[base]);
-        let values = w.k(&[0, m_fuel, act2, k2, h2, b2, 3, us, ds, g_n, holes, cs, 0]);
-        w.assume(Bus::NpWalkCtors, &values);
-        let row = fields(&[
-            &wp(&mut w, 1, 1),
-            &hdr(&mut w),
-            &[
-                ("us", us),
-                ("ds", ds),
-                ("g_n", g_n),
-                ("g_t", g_t),
-                ("g0", g0),
-                ("hc", cc),
-            ],
-            &[
-                ("v_arity", 0),
-                ("v_ty", ty),
-                ("v_nparams", 1),
-                ("v_n_idx", 0),
-                ("all", all),
-            ],
-            &[("bs", all), ("ed", ed)],
-            &[
-                ("v_ctors", cs),
-                ("cs0", cs0),
-                ("nil", nil),
-                ("single", single),
-                ("mates", nil),
-            ],
-            &[
-                ("cs", cs),
-                ("keys", keys),
-                ("holes", holes),
-                ("bases", bases),
-            ],
-            &[
-                ("act_prime", act2),
-                ("p_k_prime", k2),
-                ("p_h_prime", h2),
-                ("p_b_prime", b2),
-            ],
-            &[("h_prime", 0), ("m", m_fuel)],
-        ]);
-        w.row("np-walk-frame", &row);
-        w
-    };
-    build(1).rows.accept(&m);
-    build(2).rows.reject(
+    frame_ctl(&[1], &[1], 1, 1).rows.accept(&m);
+    // A mutual container: the mate `2` once, though the block records it twice.
+    frame_ctl(&[1, 2], &[2, 1, 2], 1, 1).rows.accept(&m);
+    frame_ctl(&[1], &[1], 1, 2).rows.reject(
         &m,
         "exceeds the fuel",
         Expect::Bus(Bus::Range12),
         "frame above its fuel",
+    );
+    // Rejected (`hhd`): a member as the head.
+    frame_ctl(&[0], &[0], 1, 1).rows.reject(
+        &m,
+        "missing structural premise Member(",
+        Expect::Bus(Bus::IndMember),
+        "frame headed by a member",
+    );
+    // Rejected (`hgrp`): a group that is not the head and its mates.
+    frame_ctl(&[1, 2], &[1], 1, 1).rows.reject(
+        &m,
+        "missing structural premise Concat(",
+        Expect::Bus(Bus::Concat),
+        "frame with a foreign member",
+    );
+    // Rejected (`hhdC`): a container at another parameter count than `|ds|`.
+    frame_ctl(&[1], &[1], 2, 1).rows.reject(
+        &m,
+        MISSING,
+        Expect::Bus(Bus::NpContainerRes),
+        "frame at another parameter count",
     );
 }
 
@@ -1745,7 +1849,8 @@ fn walk_ctors_nil() {
 #[test]
 fn walk_ctors_cons() {
     let m = Mutations::new();
-    let build = |result_head: Cl| {
+    // `skip` is a hand-stated premise left out.
+    let build = |result_head: Cl, skip: Option<Bus>| {
         let mut w = W::new();
         let k = 2;
         let (us, nil) = (w.rows.levels(&[]), w.rows.exprs(&[]));
@@ -1772,9 +1877,13 @@ fn walk_ctors_cons() {
         let values = w.k(&[0, 0, nil, nil, nil, nil, 2, 1, 0, crest, ks, nds, cur]);
         w.assume(Bus::NpWalkTele, &values);
         let values = w.k(&[2, ks, nds, cur, 0]);
-        w.assume(Bus::NpU4, &values);
+        if skip != Some(Bus::NpU4) {
+            w.assume(Bus::NpU4, &values);
+        }
         let (rhead, rargs) = w.spine(cur);
-        occ_none(&mut w, rargs, 2);
+        if skip != Some(Bus::NpOccAny) {
+            occ_none(&mut w, rargs, 2);
+        }
         let values = w.k(&[0, 0, nil, nil, nil, nil, 2, us, nil, nil, nil, cs, 1]);
         w.assume(Bus::NpWalkCtors, &values);
         let row = fields(&[
@@ -1823,13 +1932,25 @@ fn walk_ctors_cons() {
         w.row("np-walk-ctors-cons", &row);
         w
     };
-    build(cl::fvar(1, cl::sort0())).rows.accept(&m);
-    build(cl::cnst(0, vec![])).rows.reject(
+    build(cl::fvar(1, cl::sort0()), None).rows.accept(&m);
+    build(cl::cnst(0, vec![]), None).rows.reject(
         &m,
         "not headed by a variable",
         Expect::Air(air_of(&m, "np-walk-ctors-cons")),
         "ctors-cons with a constant result head",
     );
+    // Rejected (`hidx`): no `NpOccAny = 0` over the result's arguments; (U4): no `NpU4`.
+    for (bus, label) in [
+        (Bus::NpOccAny, "ctors-cons with a result index occurrence"),
+        (Bus::NpU4, "ctors-cons failing U4"),
+    ] {
+        build(cl::fvar(1, cl::sort0()), Some(bus)).rows.reject(
+            &m,
+            MISSING,
+            Expect::Bus(bus),
+            label,
+        );
+    }
 }
 
 #[test]
@@ -3943,6 +4064,25 @@ fn fields_rules() {
         Expect::Air(air_of(&m, "np-walk-fields-step-index")),
         "fields-prop-index at a zero sort",
     );
+    // Rejected: the small arm at a large eliminator.
+    let (mut w, base, ..) = build_n(1, 1, 1);
+    field_step(&mut w, "np-walk-fields-step-small", &base, 0, &[]);
+    w.rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air_of(&m, "np-walk-fields-step-small")),
+        "fields-small when large",
+    );
+    // Rejected: the zero arm at a sort that is not zero (field 1, `Sort 1`).
+    let (mut w, base, zero, one) = build(1, 1);
+    w.assume(Bus::ClEq, &[one, zero, 1]);
+    field_step(&mut w, "np-walk-fields-step-zero", &base, 1, &[("z", zero)]);
+    w.rows.reject(
+        &m,
+        "missing structural premise",
+        Expect::Bus(Bus::ClEq),
+        "fields-zero above zero",
+    );
     // Rejected: the type arm under `isProp`.
     let (mut w, base, zero, one) = build_n(1, 0, 1);
     w.assume(Bus::ClLeqTop, &[zero, one, 2]);
@@ -4462,20 +4602,25 @@ fn rootwalk_rules() {
 
 /// The `rootloop` rows of the controls' block, and the `root` row; `holes` is the header's hole
 /// count.
-fn rootloop(w: &mut W, holes: usize) {
+fn rootloop(w: &mut W, holes: usize, skip: Option<Bus>) {
     let hv = w.store(&cl::fvar(1, cl::sort0()));
     let holes = w.rows.exprs(&vec![hv; holes]);
     let (mem, ctor) = root_block(w, holes, true);
     let h = hdr_with(w, holes);
     let crest = ctor[4].1;
     let (fvs, rest) = (w.stores(&[cl::fvar(2, cl::sort0())]), w.store(&cl::sort0()));
+    let state = |w: &mut W, bus: Bus, values: Vec<u64>| {
+        if skip != Some(bus) {
+            w.assume(bus, &values);
+        }
+    };
     let values = w.k(&[2]);
-    w.assume(Bus::NpUniform, &values);
+    state(w, Bus::NpUniform, values);
     let values = w.k(&[0, 0]);
-    w.assume(Bus::NpRootTele, &values);
+    state(w, Bus::NpRootTele, values);
     w.assume(Bus::NpOpen, &[crest, 1, 2, fvs, rest]);
     let values = w.k(&[fvs, 3, 0]);
-    w.assume(Bus::NpSites, &values);
+    state(w, Bus::NpSites, values);
     w.row("np-walk-rootloop-nil", &[]);
     let at = [("t", 0), ("j", 0)];
     let step = fields(&[
@@ -4504,11 +4649,11 @@ fn rootloop(w: &mut W, holes: usize) {
 fn rootloop_and_root() {
     let m = Mutations::new();
     let mut w = W::new();
-    rootloop(&mut w, 1);
+    rootloop(&mut w, 1, None);
     w.rows.accept(&m);
     // Rejected: the next member before the last constructor.
     let mut w = W::new();
-    rootloop(&mut w, 1);
+    rootloop(&mut w, 1, None);
     w.rows.set("np-walk-rootloop-next", 0, "j", 0);
     w.rows.reject(
         &m,
@@ -4518,11 +4663,22 @@ fn rootloop_and_root() {
     );
     // Rejected: a header with a hole too many.
     let mut w = W::new();
-    rootloop(&mut w, 2);
+    rootloop(&mut w, 2, None);
     w.rows.reject(
         &m,
         "wrong hole count",
         Expect::Air(air_of(&m, "np-walk-root")),
         "root with an extra hole",
     );
+    // Rejected: a constructor whose `nestUniformOk`, `RootTeleAt` or `RootSites` witness
+    // is missing.
+    for (bus, label) in [
+        (Bus::NpUniform, "rootloop-step without uniform"),
+        (Bus::NpRootTele, "rootloop-step without its fields"),
+        (Bus::NpSites, "rootloop-step without its sites"),
+    ] {
+        let mut w = W::new();
+        rootloop(&mut w, 1, Some(bus));
+        w.rows.reject(&m, MISSING, Expect::Bus(bus), label);
+    }
 }
