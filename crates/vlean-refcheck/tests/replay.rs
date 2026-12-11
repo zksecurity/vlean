@@ -155,13 +155,11 @@ fn nested_blocks_are_declined_and_imported_blocks_replay() {
         source.read(Cursor::new(NESTED)).unwrap();
         let (env, ds) = env::load(Cursor::new(NESTED)).unwrap();
         let boundary = Boundary::from_export(&env, &ds, &mut source).unwrap();
-        let error = emit_selected(env, ds, boundary, &[format!("{root}.rec")])
-            .unwrap_err()
-            .to_string();
-        assert!(
-            error.contains(vlean_trace::certificate::NESTED_DECLINED),
-            "{root}: {error}"
-        );
+        // The recursor alone records its whole block through the Lean nested rule's
+        // certificate.
+        let cert = emit_selected(env, ds, boundary, &[format!("{root}.rec")])
+            .unwrap_or_else(|e| panic!("{root}: {e}"));
+        check(&cert).unwrap_or_else(|e| panic!("{root}: {e}"));
     }
     // Iota through the imported `Rose.rec` and the auxiliary `Rose.rec_1`.
     let names = ["Rose.leaf_isLeaf", "Rose.node_nil_isBare"];

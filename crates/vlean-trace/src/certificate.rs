@@ -1440,6 +1440,7 @@ fn record_inductive(
         .any(|ty| matches!(ty.kind, ConstKind::Induct { num_nested, .. } if num_nested > 0))
     {
         // The Lean nested rule's certificate; its rows are emitted at materialization.
+        r.validate_retained_arena(env)?;
         let x = crate::nested_public::produce(env, types, ctors, recs)
             .map_err(|e| KernelError::not_applicable(format!("{NESTED_DECLINED}: {e}")))?;
         crate::inductive::add_inductive(env, opts, types.to_vec(), ctors.to_vec(), recs.to_vec())?;
@@ -1449,7 +1450,7 @@ fn record_inductive(
             .chain(ctors.iter().map(|c| (c, c::SlotKind::Constructor)))
             .chain(recs.iter().map(|c| (c, c::SlotKind::Recursor)))
             .collect();
-        let (first, q) = r.admit_nested_members(&members)?;
+        let (first, q) = r.admit_nested_members(env, &members)?;
         return Ok(Some(NestedAdmission { x, first, q }));
     }
     if let ([ind], [rec]) = (types, recs) {

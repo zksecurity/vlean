@@ -350,8 +350,15 @@ impl Recording {
     /// emitted from its certificate when the batch is materialized. Returns `(first, q)`.
     pub(crate) fn admit_nested_members(
         &mut self,
+        env: &Env,
         members: &[(&ConstInfo, SlotKind)],
     ) -> R<(u64, u64)> {
+        // The kernel's native nested check discards only its own scratch suffix of the arena;
+        // its rollback advances the arena generation while every earlier recorder handle
+        // survives.
+        if self.arena_retention.is_some() {
+            self.arena_retention = Some(env.store.retention_stamp());
+        }
         let used = self
             .rules
             .iter()

@@ -1,6 +1,7 @@
-//! Nested inductive blocks are not admitted: the circuit has no nested admission rule, so the
-//! recorder declines every nested block (`docs/rules.md` section 9.3), and the rows that the
-//! removed private pipeline used to complete a block are refused.
+//! Nested inductive blocks are admitted through the Lean nested rule's public certificate
+//! (`docs/nested-public/`): the recorder emits every family's rows from the certificate, and the
+//! batches pass the AIR debugger. The rows that the removed private pipeline used to complete a
+//! block are refused.
 use super::*;
 use vlean_circuit::air::Bus;
 use vlean_trace::{certificate::NESTED_DECLINED, env::ConstKind};
@@ -26,7 +27,21 @@ const NESTED_INPUTS: &[(&str, &str)] = &[
         "NestedTwins",
         include_str!("../../../../../tests/lean/NestedTwins.ndjson"),
     ),
+    (
+        "NestedApart",
+        include_str!("../../../../../tests/lean/NestedApart.ndjson"),
+    ),
+    (
+        "NestedProducerShapes",
+        include_str!("../../../../../tests/lean/NestedProducerShapes.ndjson"),
+    ),
 ];
+
+/// The nested blocks the Lean nested rule rejects, with the premise that declines them.
+const DECLINED: &[(&str, &str)] = &[(
+    "OptRose",
+    "premise C(\"streamTyped\", [0], Some(J(\"InferAt\", \"sort\", \"conclusion\")))",
+)];
 
 /// Every nested block of the fixture, by its first type.
 pub(super) const NESTED_ROOTS: &[&str] = &[
@@ -219,9 +234,14 @@ fn try_emit(source: &str, names: &[String]) -> Result<Certificate, String> {
     emit_selected(env, decls, boundary, names).map_err(|e| e.to_string())
 }
 
+/// Every nested block of the inputs, recorded on its own: the certificate replays in
+/// `vlean-refcheck` and its traces pass the AIR debugger, with nothing assumed; a block the Lean
+/// rule rejects is declined at its premise. In `NestedAdmission`, each member selected on its own
+/// records the whole block.
 #[test]
-fn nested_blocks_are_declined_by_the_recorder() {
-    let mut declined = 0;
+fn nested_blocks_pass_the_air_debugger() {
+    let m = Mutations::new();
+    let mut accepted = 0;
     for (label, source) in NESTED_INPUTS {
         let blocks = nested_blocks(source);
         assert!(!blocks.is_empty(), "{label} has no nested block");
@@ -233,19 +253,61 @@ fn nested_blocks_are_declined_by_the_recorder() {
             }
         }
         for block in blocks {
-            // The whole block, and each member on its own, are declined.
-            let singles = block.iter().map(|name| vec![name.clone()]);
-            for names in std::iter::once(block.clone()).chain(singles) {
-                let error = try_emit(source, &names).expect_err(label);
+            if let Some((_, premise)) = DECLINED.iter().find(|(b, _)| *b == block[0]) {
+                let error = try_emit(source, &block).expect_err(&block[0]);
                 assert!(
                     error.contains(NESTED_DECLINED),
-                    "{label} {names:?}: {error}"
+                    "{label} {block:?}: {error}"
                 );
-                declined += 1;
+                assert!(error.contains(premise), "{label} {block:?}: {error}");
+                continue;
+            }
+            let cert =
+                try_emit(source, &block).unwrap_or_else(|e| panic!("{label} {}: {e}", block[0]));
+            vlean_refcheck::check(&cert).unwrap_or_else(|e| panic!("{label} {}: {e}", block[0]));
+            m.honest(&cert);
+            accepted += 1;
+            if block[0] == "Rose" && *label == "NestedAdmission" {
+                for name in &block {
+                    let cert = try_emit(source, std::slice::from_ref(name)).unwrap();
+                    vlean_refcheck::check(&cert).unwrap();
+                    assert_eq!(cert.exports.len(), 1, "{name}");
+                }
             }
         }
     }
-    assert!(declined > NESTED_ROOTS.len());
+    assert!(accepted > NESTED_ROOTS.len());
+}
+
+/// One batch with every nested block of `NestedAdmission` and the declarations that reduce with
+/// `Rose`'s recursors (`Rose.leaf_isLeaf` by iota on `Rose.rec`, `Rose.node_nil_isBare` on
+/// `Rose.rec_1`), and a batch that imports `Rose` and reduces with its recursors: both replay
+/// and pass the AIR debugger.
+#[test]
+fn nested_batches_pass_the_air_debugger_with_later_reductions() {
+    let m = Mutations::new();
+    let users = [
+        "Rose.isLeaf",
+        "Rose.isBare",
+        "Rose.leaf_isLeaf",
+        "Rose.node_nil_isBare",
+    ];
+    let mut whole: Vec<String> = nested_blocks(NESTED).into_iter().flatten().collect();
+    whole.extend(users.iter().map(|s| s.to_string()));
+    let importing: Vec<String> = users.iter().map(|s| s.to_string()).collect();
+    for names in [whole, importing] {
+        let cert = try_emit(NESTED, &names).unwrap();
+        for recursor in ["Rose.rec", "Rose.rec_1"] {
+            let slot = slot_named(&cert, recursor) as u64;
+            assert!(
+                cert.rules.iter().any(|row| row.rule == "red-iota"
+                    && row.fields.get("r") == Some(&Field::Integer(slot))),
+                "{recursor}"
+            );
+        }
+        vlean_refcheck::check(&cert).unwrap();
+        m.honest(&cert);
+    }
 }
 
 /// An honest family block, and the same rows forged to end in the completion that the removed
