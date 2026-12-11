@@ -274,7 +274,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             s.np(NpFact::NpHR(h_x, x, ty))?;
             s.np(NpFact::NpHR(h_y, y, ty))?;
             // The `true || _` arm: `nonProofHead view a = true`.
-            s.np(NpFact::NpNonProof(block, first, n("b"), x))
+            s.np(NpFact::NpNonProof(block, first, n("b"), x, 1))
         }
         "np-compare-ls-refl" => Ok(()),
         "np-compare-ls-sort" => {

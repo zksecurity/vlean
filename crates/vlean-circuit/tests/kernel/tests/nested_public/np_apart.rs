@@ -216,7 +216,7 @@ impl Apart {
         self.assume(Bus::NpNeq, &[x, y]);
         let (tx, ty) = (self.typed(d, x), self.typed(d, y));
         let (b, f) = (self.block, self.first);
-        self.assume(Bus::NpNonProof, &[b, f, B, x]);
+        self.assume(Bus::NpNonProof, &[b, f, B, x, 1]);
         let fields = [
             ("d", d),
             ("x", x),
@@ -238,7 +238,7 @@ impl Apart {
         let two = self.rows.succ(one);
         let (t, s) = (self.rows.sort(one), self.rows.sort(two));
         self.assume(Bus::NpInfer, &[b, f, B, 0, d, x, t]);
-        self.assume(Bus::NpEndsSort, &[t]);
+        self.assume(Bus::NpEndsSort, &[t, 1]);
         self.assume(Bus::NpInfer, &[b, f, B, 0, d, t, s]);
         self.assume(Bus::ClEq, &[two, z, 1]);
         let fields = [
@@ -261,7 +261,7 @@ impl Apart {
         self.assume(Bus::NpNeq, &[x, y]);
         self.direct(x, y);
         let (b, f) = (self.block, self.first);
-        self.assume(Bus::NpNonProof, &[b, f, B, x]);
+        self.assume(Bus::NpNonProof, &[b, f, B, x, 1]);
         self.head_data(d, x);
         self.head_data(d, y);
         self.krow(
@@ -503,7 +503,7 @@ fn head_data_and_heads() {
     let (f0, f1, f2) = (t.rows.fvar(0, s0), t.rows.fvar(1, s0), t.rows.fvar(2, s0));
     t.heads_at(2, f0, f1);
     let (b, f) = (t.block, t.first);
-    t.assume(Bus::NpNonProof, &[b, f, B, f2]);
+    t.assume(Bus::NpNonProof, &[b, f, B, f2, 1]);
     t.rows.set("np-apart-headsat", 0, "p", f2);
     let air = air_of(&m, "np-apart-headsat");
     t.rows
