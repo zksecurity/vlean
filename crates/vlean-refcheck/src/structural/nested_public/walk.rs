@@ -15,6 +15,9 @@ const KIND_INDEX_BOUND: u64 = 1 << 25;
 /// The fact a `walk` row concludes.
 pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let n = |name| number(&row.fields, name);
+    if row.rule.starts_with("np-walk-fvball-") {
+        return Some(NpFact::NpFvbAll(n("xs"), n("d"), n("j"), n("res")));
+    }
     let (b, f) = (n("block"), n("first"));
     Some(match row.rule.as_str() {
         "np-walk-entry-ok" => {
@@ -241,7 +244,10 @@ fn walk_conclusion(row: &RuleInstance) -> Option<NpFact> {
             field(kind + 8 * n("i").checked_sub(n("n_p"))?, n("w"))
         }
         "np-walk-frame-hole" => field(3, n("w")),
-        "np-walk-cont" => field(if n("kb") == 0 { 4 } else { 5 }, n("w")),
+        "np-walk-cont-app-flat"
+        | "np-walk-cont-app-stack"
+        | "np-walk-cont-let-flat"
+        | "np-walk-cont-let-stack" => field(if n("kb") == 0 { 4 } else { 5 }, n("w")),
         "np-walk-frame" => NpFact::NpWalkFrame(
             b,
             f,
@@ -272,6 +278,8 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         container(s, row, stores)
     } else if rule.starts_with("np-walk-notin-") || rule.starts_with("np-walk-progscoped-") {
         chains(s, row, stores)
+    } else if rule.starts_with("np-walk-fvball-") {
+        fvball(s, row, stores)
     } else if rule.starts_with("np-walk-grp") {
         groups(s, row, stores)
     } else if rule.starts_with("np-walk-u4-") {
@@ -677,7 +685,10 @@ fn walk(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
                 "np-walk-frame-hole has the wrong arity",
             )
         }
-        "np-walk-cont" => walk_cont(s, row, stores, (n_p, names, hi0, hi)),
+        "np-walk-cont-app-flat"
+        | "np-walk-cont-app-stack"
+        | "np-walk-cont-let-flat"
+        | "np-walk-cont-let-stack" => walk_cont(s, row, stores, (n_p, names, hi0, hi)),
         "np-walk-frame" => walk_frame(s, row, stores, (n_p, names, hi0, hi)),
         "np-walk-ctors-cons" => {
             let [hi_c, us, ds, cnames, holes, cs, from] =
@@ -739,7 +750,8 @@ fn walk(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
     }
 }
 
-/// `WalkAt.cont` (`NestedPublicPositiveWalk.lean:82–105`).
+/// `WalkAt.cont` (`NestedPublicPositiveWalk.lean:82–105`), one rule per disjunct of `literal`
+/// and per branch of `nestWalkStack`'s `if`.
 fn walk_cont(
     s: &Structural,
     row: &RuleInstance,
@@ -750,33 +762,30 @@ fn walk_cont(
     let node = |name| stores.expressions.get(n(name)).map(|e| e.node.clone());
     let (b, f) = (n("block"), n("first"));
     let [h, fuel, act, pk, ph, pb] = ["h", "n", "act", "p_k", "p_h", "p_b"].map(n);
-    let [e, w, lit, v, subject, hd, xargs, cc, us, head, args] = [
-        "e", "w", "lit", "v", "x", "hd", "xargs", "c", "us", "head", "args",
+    let [e, w, hd, xargs, cc, us, head, args] =
+        ["e", "w", "hd", "xargs", "c", "us", "head", "args"].map(n);
+    let [n_pc, cs, n_i, ds, idx, cty, keyt, g_n, g_t, g0, h2, m] = [
+        "n_pc", "cs", "n_i", "ds", "idx", "cty", "keyt", "g_n", "g_t", "g0", "h_prime", "m",
     ]
     .map(n);
-    let [n_pc, cs, n_i, ds, idx, cty, keyt, g_n, g_t, g0, st, nil, h2, m] = [
-        "n_pc", "cs", "n_i", "ds", "idx", "cty", "keyt", "g_n", "g_t", "g0", "st", "nil",
-        "h_prime", "m",
-    ]
-    .map(n);
-    match lit {
-        0 => shape(row, subject == e)?,
-        1 => {
-            shape(row, snoc_of(stores, act)?.is_none())?;
-            shape(
-                row,
-                node("e")?
-                    == ExprNode::Let {
-                        ty: n("lty"),
-                        value: v,
-                        body: n("bz"),
-                    },
-            )?;
-            shape(row, node("bz")? == ExprNode::Bvar { index: 0 })?;
-            shape(row, subject == v)?;
-        }
-        _ => return shape(row, false),
-    }
+    let rule = row.rule.as_str();
+    let subject = if rule.starts_with("np-walk-cont-let-") {
+        shape(row, snoc_of(stores, act)?.is_none())?;
+        let v = n("v");
+        shape(
+            row,
+            node("e")?
+                == ExprNode::Let {
+                    ty: n("lty"),
+                    value: v,
+                    body: n("bz"),
+                },
+        )?;
+        shape(row, node("bz")? == ExprNode::Bvar { index: 0 })?;
+        v
+    } else {
+        e
+    };
     s.premise(Fact::Spine(subject, hd, xargs))?;
     shape(
         row,
@@ -807,7 +816,6 @@ fn walk_cont(
     s.np(NpFact::NpOccAny(idx, names, n_p, hi, 0, 0))?;
     s.np(NpFact::NpTake(args, n_pc, ds))?;
     s.np(NpFact::NpScopeA(ds, hi, 0))?;
-    let params = stores.expression_arrays.get(ds)?;
     s.np(NpFact::NpWscA(ds, hi, 0))?;
     s.np(NpFact::NpProgScoped(b, f, pk, hi, 0))?;
     s.np(NpFact::NpInstLit(b, f, hi, cc, us, ds, n_i, cty))?;
@@ -817,24 +825,39 @@ fn walk_cont(
     shape(row, const_slot(stores, g0)? == Some(cc))?;
     require(m < fuel, "np-walk-cont does not lower the fuel")?;
     require(h2 < h, "np-walk-cont premise height not below")?;
-    shape(row, snoc_of(stores, nil)?.is_none())?;
-    let stack = match st {
-        1 => {
-            require(params.fvb <= hi0, "np-walk-cont drops a stack it needs")?;
-            (nil, nil, nil)
-        }
-        0 => {
-            require(
-                params.fvb > hi0,
-                "np-walk-cont keeps a stack it does not need",
-            )?;
-            (pk, ph, pb)
-        }
-        _ => return shape(row, false),
+    let stack = if rule.ends_with("-flat") {
+        s.np(NpFact::NpFvbAll(ds, hi0, 0, 1))?;
+        let nil = n("nil");
+        shape(row, snoc_of(stores, nil)?.is_none())?;
+        (nil, nil, nil)
+    } else {
+        s.np(NpFact::NpFvbAll(ds, hi0, 0, 0))?;
+        (pk, ph, pb)
     };
     s.np(NpFact::NpWalkFrame(
         b, f, h2, m, act, stack.0, stack.1, stack.2, us, ds, g_n, g_t,
     ))
+}
+
+/// `(xs.drop j).all (·.fvarB ≤ d) = res` by `List.all`'s equations.
+fn fvball(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let [xs, d, j, res] = ["xs", "d", "j", "res"].map(n);
+    if row.rule == "np-walk-fvball-nil" {
+        require(
+            j == len(stores, xs)?,
+            "np-walk-fvball-nil has an entry left",
+        )?;
+        return require(res == 1, "np-walk-fvball-nil is not true");
+    }
+    let (a, rest) = (n("a"), n("res_prime"));
+    s.premise(Fact::Get(xs, j, a))?;
+    s.np(NpFact::NpFvbAll(xs, d, natural(j + 1)?, rest))?;
+    let below = u64::from(stores.expressions.get(a)?.fvb <= d);
+    require(
+        res == below * rest,
+        "np-walk-fvball-cons has the wrong value",
+    )
 }
 
 /// `WalkAt.frame` (`NestedPublicPositiveWalk.lean:106–126`).

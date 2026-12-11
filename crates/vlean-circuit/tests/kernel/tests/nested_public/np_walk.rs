@@ -20,7 +20,12 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-pi",
     "np-walk-hole",
     "np-walk-frame-hole",
-    "np-walk-cont",
+    "np-walk-cont-app-flat",
+    "np-walk-cont-app-stack",
+    "np-walk-cont-let-flat",
+    "np-walk-cont-let-stack",
+    "np-walk-fvball-nil",
+    "np-walk-fvball-cons",
     "np-walk-frame",
     "np-walk-ctors-nil",
     "np-walk-ctors-cons",
@@ -1282,70 +1287,114 @@ fn walk_frame_hole() {
     );
 }
 
-/// The rows of `WalkAt.cont` at the container slot 1 over `C d`, `nPc = 1`, no index; `lit`
-/// picks the literal head (`0`) or the identity `let` (`1`), `st` the stack.
-fn cont(lit: u64, st: u64) -> W {
+/// A `WalkAt.cont` control: the rule's `literal` disjunct and stack branch, whether the
+/// container's parameter `d` reaches the frame stack, and what to break.
+#[derive(Clone, Copy, Default)]
+struct Cont {
+    /// The identity `let` (`let-*`) rather than the literal head (`app-*`).
+    by_let: bool,
+    /// The rule's branch: `stack` (`NpFvbAll = 0`) rather than `flat` (`= 1`).
+    stack: bool,
+    /// `d = fvar 2` (one frame on the stack, `ctx.hiAt 0 = 2 < fvarB d = 3`), else `d = Sort 0`.
+    deep: bool,
+    /// `act` holds the instantiation's key already.
+    act_key: bool,
+    /// `act` holds another key.
+    act_other: bool,
+    /// The container is the member (slot 0) rather than slot 1.
+    member: bool,
+    /// A hand-stated premise left out.
+    skip: Option<Bus>,
+}
+
+/// The rows of `WalkAt.cont` over the container application `C d`, `nPc = 1`, no index.
+fn cont(o: Cont) -> W {
     let mut w = W::new();
-    let (cc, ty) = (1, w.store(&cl::sort0()));
-    let d = ty;
+    let cc = if o.member { 0 } else { 1 };
+    let ty = w.store(&cl::sort0());
+    let d = if o.deep {
+        w.store(&cl::fvar(2, cl::sort0()))
+    } else {
+        ty
+    };
     let us = w.rows.levels(&[]);
     let head = w.rows.cnst(cc, us);
     let app = w.rows.app(head, d);
     let bz = w.rows.bvar(0);
-    let e = if lit == 1 {
+    let e = if o.by_let {
         w.rows.let_(ty, app, bz)
     } else {
         app
     };
+    // The stack: one frame when `d` is deep, so `ctx.hiAt prog.length = 3`.
+    let nil = w.rows.exprs(&[]);
+    let (p_k, p_h, p_b, hi) = if o.deep {
+        let (kt, hv, bv) = (w.name(3), w.rows.fvar(2, ty), w.rows.bvar(2));
+        let arrays = (
+            w.rows.exprs(&[kt]),
+            w.rows.exprs(&[hv]),
+            w.rows.exprs(&[bv]),
+        );
+        (arrays.0, arrays.1, arrays.2, 3)
+    } else {
+        (nil, nil, nil, 2)
+    };
     let values = w.k(&[1, 0, 0, e, app]);
     w.assume(Bus::NpHN, &values);
-    occ(&mut w, app, 2, 1);
+    occ(&mut w, app, hi, 1);
     let (hd, xargs) = w.spine(app);
     assert_eq!(hd, head);
     w.member(cc, &[0]);
     let (args, ds, idx, cs) = (xargs, w.rows.exprs(&[d]), w.rows.exprs(&[]), w.names(&[2]));
+    let state = |w: &mut W, bus: Bus, values: Vec<u64>| {
+        if o.skip != Some(bus) {
+            w.assume(bus, &values);
+        }
+    };
     let values = w.k(&[cc, 1, cs]);
-    w.assume(Bus::NpContainerRes, &values);
-    w.assume(Bus::NpDropL, &[args, 1, idx]);
-    occ_none(&mut w, idx, 2);
-    w.assume(Bus::NpTake, &[args, 1, ds]);
-    w.assume(Bus::NpScopeA, &[ds, 2, 0]);
-    w.assume(Bus::NpWscA, &[ds, 2, 0]);
-    let nil = w.rows.exprs(&[]);
-    let values = w.k(&[nil, 2, 0]);
-    w.assume(Bus::NpProgScoped, &values);
-    let values = w.k(&[2, cc, us, ds, 0, ty]);
-    w.assume(Bus::NpInstLit, &values);
+    state(&mut w, Bus::NpContainerRes, values);
+    state(&mut w, Bus::NpDropL, vec![args, 1, idx]);
+    occ_none(&mut w, idx, hi);
+    state(&mut w, Bus::NpTake, vec![args, 1, ds]);
+    state(&mut w, Bus::NpScopeA, vec![ds, hi, 0]);
+    state(&mut w, Bus::NpWscA, vec![ds, hi, 0]);
+    let values = w.k(&[p_k, hi, 0]);
+    state(&mut w, Bus::NpProgScoped, values);
+    let values = w.k(&[hi, cc, us, ds, 0, ty]);
+    state(&mut w, Bus::NpInstLit, values);
     let keyt = w.apps(head, &[d]);
-    let values = w.k(&[nil, keyt, 0]);
-    w.assume(Bus::NpNotIn, &values);
+    let act = if o.act_key {
+        w.rows.exprs(&[keyt])
+    } else if o.act_other {
+        let other = w.name(3);
+        w.rows.exprs(&[other])
+    } else {
+        nil
+    };
+    if !o.act_key {
+        let values = w.k(&[act, keyt, 0]);
+        state(&mut w, Bus::NpNotIn, values);
+    }
     let g0 = w.name(cc);
     let (g_n, g_t) = (w.rows.exprs(&[g0]), w.rows.exprs(&[ty]));
     w.get(&[g0], 0);
-    let values = w.k(&[0, 0, nil, nil, nil, nil, us, ds, g_n, g_t]);
+    fvball(&mut w, &[d], 2);
+    let frame = if o.stack { [p_k, p_h, p_b] } else { [nil; 3] };
+    let values = w.k(&[0, 0, act, frame[0], frame[1], frame[2], us, ds, g_n, g_t]);
     w.assume(Bus::NpWalkFrame, &values);
-    let row = fields(&[
-        &wp(&mut w, 1, 1),
+    let mut row = fields(&[
+        &[
+            ("h", 1),
+            ("n", 1),
+            ("act", act),
+            ("p_k", p_k),
+            ("p_h", p_h),
+            ("p_b", p_b),
+        ],
         &hdr(&mut w),
+        &[("dep", 2), ("kb", 1), ("e", e), ("w", app), ("hh", 0)],
+        &[("hd", hd), ("xargs", xargs), ("c", cc), ("us", us)],
         &[
-            ("dep", 2),
-            ("kb", 1),
-            ("e", e),
-            ("w", app),
-            ("hh", 0),
-            ("lit", lit),
-            ("lty", ty),
-        ],
-        &[
-            ("v", app),
-            ("bz", bz),
-            ("x", app),
-            ("hd", hd),
-            ("xargs", xargs),
-            ("c", cc),
-        ],
-        &[
-            ("us", us),
             ("head", head),
             ("args", args),
             ("n_pc", 1),
@@ -1360,29 +1409,207 @@ fn cont(lit: u64, st: u64) -> W {
             ("g_n", g_n),
             ("g_t", g_t),
         ],
-        &[
-            ("g0", g0),
-            ("st", st),
-            ("nil", nil),
-            ("h_prime", 0),
-            ("m", 0),
-        ],
+        &[("g0", g0), ("h_prime", 0), ("m", 0)],
     ]);
-    w.row("np-walk-cont", &row);
+    if o.by_let {
+        row.extend([("lty", ty), ("v", app), ("bz", bz)]);
+    }
+    if !o.stack {
+        row.push(("nil", nil));
+    }
+    let rule = match (o.by_let, o.stack) {
+        (false, false) => "np-walk-cont-app-flat",
+        (false, true) => "np-walk-cont-app-stack",
+        (true, false) => "np-walk-cont-let-flat",
+        (true, true) => "np-walk-cont-let-stack",
+    };
+    w.row(rule, &row);
     w
 }
 
 #[test]
 fn walk_cont() {
     let m = Mutations::new();
-    cont(0, 1).rows.accept(&m);
-    cont(1, 1).rows.accept(&m);
-    cont(0, 0).rows.reject(
+    let honest = |by_let, deep| Cont {
+        by_let,
+        stack: deep,
+        deep,
+        ..Cont::default()
+    };
+    for by_let in [false, true] {
+        for deep in [false, true] {
+            cont(honest(by_let, deep)).rows.accept(&m);
+        }
+    }
+    let air = |rule| Expect::Air(air_of(&m, rule));
+    // Rejected: each branch of `nestWalkStack` against the other's `NpFvbAll`.
+    cont(Cont {
+        stack: true,
+        ..honest(false, false)
+    })
+    .rows
+    .reject(
         &m,
-        "keeps a stack it does not need",
-        Expect::Bus(Bus::Range12),
+        MISSING,
+        Expect::Bus(Bus::NpFvbAll),
         "cont keeping the stack",
     );
+    cont(Cont {
+        stack: false,
+        ..honest(true, true)
+    })
+    .rows
+    .reject(
+        &m,
+        MISSING,
+        Expect::Bus(Bus::NpFvbAll),
+        "cont dropping the stack",
+    );
+    // Rejected: the `let` disjunct inside a frame (`act ≠ []`).
+    cont(Cont {
+        act_other: true,
+        ..honest(true, false)
+    })
+    .rows
+    .reject(
+        &m,
+        "shape mismatch",
+        air("np-walk-cont-let-flat"),
+        "cont let in a frame",
+    );
+    // Rejected (`hact`): the key already in `act`; no `NpNotIn` holds of it.
+    cont(Cont {
+        act_key: true,
+        ..honest(false, false)
+    })
+    .rows
+    .reject(&m, MISSING, Expect::Bus(Bus::NpNotIn), "cont key in act");
+    // Rejected (`hnm`): a member as the container.
+    cont(Cont {
+        member: true,
+        ..honest(false, false)
+    })
+    .rows
+    .reject(
+        &m,
+        "missing structural premise Member(",
+        Expect::Bus(Bus::IndMember),
+        "cont member as container",
+    );
+    // Rejected: `hds`, `hdsw`, `hsc` and `hnI` each unstated.
+    for (bus, label) in [
+        (Bus::NpScopeA, "cont without hds"),
+        (Bus::NpWscA, "cont without hdsw"),
+        (Bus::NpProgScoped, "cont without hsc"),
+        (Bus::NpInstLit, "cont without InstLit"),
+    ] {
+        cont(Cont {
+            skip: Some(bus),
+            ..honest(false, true)
+        })
+        .rows
+        .reject(&m, MISSING, Expect::Bus(bus), label);
+    }
+}
+
+/// Derive `NpFvbAll(xs, d, 0, res)` for the stored terms `xs` and return `res`.
+fn fvball(w: &mut W, xs: &[u64], d: u64) -> u64 {
+    let xsid = w.rows.exprs(xs);
+    let nil = [("xs", xsid), ("d", d), ("j", xs.len() as u64), ("res", 1)];
+    w.once("np-walk-fvball-nil", &nil);
+    let mut res = 1;
+    for (j, &a) in xs.iter().enumerate().rev() {
+        w.get(xs, j);
+        let below = u64::from(w.rows.expr(a).fvb <= d);
+        let step = [
+            ("xs", xsid),
+            ("d", d),
+            ("j", j as u64),
+            ("res", below * res),
+            ("a", a),
+            ("res_prime", res),
+        ];
+        w.once("np-walk-fvball-cons", &step);
+        res *= below;
+    }
+    res
+}
+
+#[test]
+fn fvball_rules() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    let xs = [
+        cl::sort0(),
+        cl::fvar(3, cl::sort0()),
+        cl::fvar(1, cl::sort0()),
+    ];
+    let ids: Vec<_> = xs.iter().map(|x| w.store(x)).collect();
+    assert_eq!(fvball(&mut w, &ids, 2), 0);
+    assert_eq!(fvball(&mut w, &ids, 4), 1);
+    w.rows.accept(&m);
+    // Rejected: a `cons` step claiming `true` over a variable above the bound.
+    let mut w = W::new();
+    let above = w.store(&cl::fvar(3, cl::sort0()));
+    fvball(&mut w, &[above], 2);
+    w.rows.set("np-walk-fvball-cons", 0, "res", 1);
+    w.rows.reject(
+        &m,
+        "has the wrong value",
+        Expect::Air(air_of(&m, "np-walk-fvball-cons")),
+        "fvball true above the bound",
+    );
+    // Rejected: `nil` claiming `false`.
+    let mut w = W::new();
+    let xsid = w.rows.exprs(&[]);
+    w.rows.row(
+        "np-walk-fvball-nil",
+        &[("xs", xsid), ("d", 2), ("j", 0), ("res", 0)],
+    );
+    w.rows.reject(
+        &m,
+        "is not true",
+        Expect::Air(air_of(&m, "np-walk-fvball-nil")),
+        "fvball nil false",
+    );
+}
+
+/// On 40 generated parameter lists, `NpFvbAll(ds, hiAt 0, 0, ·)` is `1` exactly when
+/// con-leche's `nestWalkStack` empties a non-empty stack.
+#[test]
+fn fvball_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    let mut seed = 5;
+    let ctx = walk_ctx();
+    let hole = pos::NestHole {
+        key: pos::NestKey {
+            cname: 3,
+            lvls: vec![],
+            ds: vec![],
+        },
+        base: 2,
+        n_idx: 0,
+    };
+    let mut kept = 0;
+    for _ in 0..40 {
+        let ds: Vec<Cl> = (0..pick(&mut seed, 4))
+            .map(|_| match pick(&mut seed, 3) {
+                0 => cl::sort0(),
+                k => cl::app(
+                    cl::cnst(1, vec![]),
+                    cl::fvar(pick(&mut seed, 2) + k, cl::sort0()),
+                ),
+            })
+            .collect();
+        let ids: Vec<_> = ds.iter().map(|x| w.store(x)).collect();
+        let stack = pos::nest_walk_stack(&ctx, std::slice::from_ref(&hole), &ds);
+        let res = fvball(&mut w, &ids, pos::hi_at(&ctx, 0));
+        assert_eq!(res == 1, stack.is_empty(), "{ds:?}");
+        kept += u64::from(res == 0);
+    }
+    assert!(kept > 4 && kept < 36, "{kept} of 40 keep the stack");
+    w.rows.accept(&m);
 }
 
 #[test]

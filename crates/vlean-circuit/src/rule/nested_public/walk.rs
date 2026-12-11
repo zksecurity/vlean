@@ -13,7 +13,11 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-walk-pi" => walk_pi(r),
         "np-walk-hole" => walk_hole(r),
         "np-walk-frame-hole" => walk_frame_hole(r),
-        "np-walk-cont" => walk_cont(r),
+        "np-walk-cont-app-flat"
+        | "np-walk-cont-app-stack"
+        | "np-walk-cont-let-flat"
+        | "np-walk-cont-let-stack" => walk_cont(r, rule),
+        "np-walk-fvball-nil" | "np-walk-fvball-cons" => fvball(r, rule),
         "np-walk-frame" => walk_frame(r),
         "np-walk-ctors-nil" => walk_ctors_nil(r),
         "np-walk-ctors-cons" => walk_ctors_cons(r),
@@ -504,41 +508,36 @@ fn walk_frame_hole(r: &mut Rule<'_>) {
     r.give_fact(fact);
 }
 
-/// `WalkAt.cont` (`NestedPublicPositiveWalk.lean:82–105`).
-fn walk_cont(r: &mut Rule<'_>) {
+/// `WalkAt.cont` (`NestedPublicPositiveWalk.lean:82–105`), one rule per disjunct of `literal`
+/// (`app`, `let`) and per branch of `nestWalkStack`'s `if` (con-leche
+/// `Kernel/Inductives/Positivity.lean:813–814`; `flat`, `stack`).
+fn walk_cont(r: &mut Rule<'_>, rule: &str) {
     let p = wp(r);
     let [h, n, act, p_k, p_h, p_b] = p.clone();
     let x = ctx(r);
     let hi = x.hi_at(r, p_k.clone());
     let k = key(r);
-    let [kb, e, w, lit, lty, v, bz, subject, hd, xargs] =
-        ["kb", "e", "w", "lit", "lty", "v", "bz", "x", "hd", "xargs"].map(|f| r.n(f));
+    let [kb, e, w, hd, xargs] = ["kb", "e", "w", "hd", "xargs"].map(|f| r.n(f));
     let [cc, us, head, args, n_pc, cs, n_i, ds, idx, cty, keyt] = [
         "c", "us", "head", "args", "n_pc", "cs", "n_i", "ds", "idx", "cty", "keyt",
     ]
     .map(|f| r.n(f));
-    let [g_n, g_t, g0, st, nil, h2, m] =
-        ["g_n", "g_t", "g0", "st", "nil", "h_prime", "m"].map(|f| r.n(f));
-    // `literal : e.getAppFn = .const c us ∨ (act = [] ∧ ∃ ty v, e = .letE ty v (.bvar 0) ∧
-    // v.getAppFn = .const c us)`: `lit` picks the disjunct, `x` is `e` or `v`.
-    r.s.boolean(r.g.clone(), lit.clone());
-    let by_let = r.s.and(r.g.clone(), lit);
-    let direct = r.g.clone() - by_let.clone();
-    r.s.eq(direct, subject.clone(), e.clone());
-    let [snoc, ..] = r.ea(act.clone());
-    r.s.eq(by_let.clone(), snoc, c(0));
-    let node = expression(&mut r.s, &by_let, e.clone());
-    for (actual, expected) in [(node.kind, c(LET))]
-        .into_iter()
-        .chain(node.fields.into_iter().zip([lty, v.clone(), bz.clone()]))
-    {
-        r.s.eq(by_let.clone(), actual, expected);
+    let [g_n, g_t, g0, h2, m] = ["g_n", "g_t", "g0", "h_prime", "m"].map(|f| r.n(f));
+    let by_let = rule.starts_with("np-walk-cont-let-");
+    let flat = rule.ends_with("-flat");
+    if by_let {
+        // `literal`'s second disjunct: `act = [] ∧ ∃ ty v, e = .letE ty v (.bvar 0) ∧
+        // v.getAppFn = .const c us`.
+        let [lty, v, bz] = ["lty", "v", "bz"].map(|f| r.n(f));
+        let [snoc, ..] = r.ea(act.clone());
+        r.eq(snoc, c(0));
+        r.ex(e.clone(), LET, &[lty, v.clone(), bz.clone()]);
+        r.ex(bz, BVAR, &[c(0)]);
+        r.need(Bus::Spine, [v, hd.clone(), xargs]);
+    } else {
+        // `literal`'s first disjunct: `e.getAppFn = .const c us`.
+        r.need(Bus::Spine, [e.clone(), hd.clone(), xargs]);
     }
-    r.s.eq(by_let.clone(), subject.clone(), v);
-    let zero = expression(&mut r.s, &by_let, bz);
-    r.s.eq(by_let.clone(), zero.kind, c(BVAR));
-    r.s.eq(by_let, zero.fields[0].clone(), c(0));
-    r.need(Bus::Spine, [subject, hd.clone(), xargs]);
     r.ex(hd, CONST, &[cc.clone(), us.clone()]);
     // `hw`, `hocc`, `hfn : w.getAppFn = .const c us`.
     head_normal(r, e, w.clone());
@@ -558,7 +557,6 @@ fn walk_cont(r: &mut Rule<'_>) {
     // `hds`, `hdsw` over `ds = w.getAppArgs.take nPc`.
     r.need_fact(np_take(args, n_pc, ds.clone()));
     r.need_fact(np_scope_a(ds.clone(), hi.clone(), c(0)));
-    let [_, _, _, _, _, fvb] = r.ea(ds.clone());
     r.need_fact(np_wsc_a(ds.clone(), hi.clone(), c(0)));
     // `hsc : ProgScoped ctx prog`.
     r.need_fact(np_prog_scoped(&k, p_k.clone(), hi.clone(), c(0)));
@@ -578,26 +576,52 @@ fn walk_cont(r: &mut Rule<'_>) {
     // `hhead : (grp.headD default).1 = c`.
     r.need(Bus::Get, [g_n.clone(), c(0), g0.clone()]);
     r.ex(g0, CONST, std::slice::from_ref(&cc));
-    // `hm : m < n`; `hfr` under `nestWalkStack ctx prog ds`: the empty stack when every
-    // parameter's free variables are below `ctx.hiAt 0`, else `prog`.
+    // `hm : m < n`; `hfr` under `nestWalkStack ctx prog ds = if ds.all (fun x => x.fvarB ≤
+    // ctx.hiAt 0) then [] else prog`.
     r.lt(m.clone(), n);
-    r.s.boolean(r.g.clone(), st.clone());
-    let empty = r.s.and(r.g.clone(), st.clone());
-    let kept = r.g.clone() - empty.clone();
-    r.s.le(&empty, fvb.clone(), x.hi0.clone());
-    r.s.lt(&kept, x.hi0.clone(), fvb);
-    let [snoc, ..] = r.ea(nil.clone());
-    r.eq(snoc, c(0));
-    let [k2, h2s, b2] = [p_k, p_h, p_b].map(|a| {
-        let change = r.s.and(st.clone(), nil.clone() - a.clone());
-        a + change
-    });
+    let (k2, h2s, b2) = if flat {
+        r.need_fact(np_fvb_all(ds.clone(), x.hi0.clone(), c(0), c(1)));
+        let nil = r.n("nil");
+        let [snoc, ..] = r.ea(nil.clone());
+        r.eq(snoc, c(0));
+        (nil.clone(), nil.clone(), nil)
+    } else {
+        r.need_fact(np_fvb_all(ds.clone(), x.hi0.clone(), c(0), c(0)));
+        (p_k, p_h, p_b)
+    };
     r.lt(h2.clone(), h);
     r.need_fact(np_walk_frame(&k, h2, m, act, k2, h2s, b2, us, ds, g_n, g_t));
     // The kind `.nested (kb != 0)`.
     let kb_zero = r.s.is_zero(&r.g, kb);
     let fact = field_fact(r, p, c(5) - kb_zero, w);
     r.give_fact(fact);
+}
+
+/// `(xs.drop j).all (·.fvarB ≤ d) = res` (`nestWalkStack`'s condition, con-leche
+/// `Kernel/Inductives/Positivity.lean:814`) by `List.all`'s equations: `[].all p = true`,
+/// `(a :: as).all p = p a && as.all p`, the Bool computed as a product.
+fn fvball(r: &mut Rule<'_>, rule: &str) {
+    let [xs, d, j, res] = ["xs", "d", "j", "res"].map(|f| r.n(f));
+    if rule == "np-walk-fvball-nil" {
+        let [_, _, _, len, ..] = r.ea(xs.clone());
+        r.eq(j.clone(), len);
+        r.eq(res.clone(), c(1));
+    } else {
+        let [a, rest] = ["a", "res_prime"].map(|f| r.n(f));
+        r.need(Bus::Get, [xs.clone(), j.clone(), a.clone()]);
+        // `a.fvarB ≤ d` is `¬ d < a.fvarB`.
+        let fvb = expression(&mut r.s, &r.g, a).fvb;
+        let above = r.s.less_than(&r.g, d.clone(), fvb);
+        r.need_fact(np_fvb_all(
+            xs.clone(),
+            d.clone(),
+            j.clone() + c(1),
+            rest.clone(),
+        ));
+        let both = r.s.and(c(1) - above, rest);
+        r.eq(res.clone(), both);
+    }
+    r.give_fact(np_fvb_all(xs, d, j, res));
 }
 
 /// `WalkAt.frame` (`NestedPublicPositiveWalk.lean:106–126`).
