@@ -338,6 +338,10 @@ pub(crate) enum NpFact {
     NpSeedOk(Id, u64, u64),
     /// `NpRootWalkAll(block:EA, first:N, t:N)`: `NpRootWalk` for members `< t`
     NpRootWalkAll(Id, u64, u64),
+    /// `NpSeedMap(block:EA, first:N, holes:EA, xs:EA, ys:EA)`: `ys = xs.map fun x => (x.replaceApps (nestCanonSub names (lps.map param) nP) 0 nP).replaceFVars (nestKeyMap params holes)` (`nestSeedOf`, `Positivity.lean:1088–1093`; v2.8)
+    NpSeedMap(Id, u64, Id, Id, Id),
+    /// `NpFvbAll(xs:EA, d:N, j:N, res:N)`: `(xs.drop j).all (·.fvarB ≤ d) = res` (`nestWalkStack`'s condition, `Positivity.lean:813–814`; v2.8)
+    NpFvbAll(Id, u64, u64, u64),
     /// `NpRow(block:EA, first:N, ctor:C, lvls:LA, ds:EA, ty:E)`: `RelaxedRows e`
     NpRow(Id, u64, Id, Id, Id, Id),
     /// `NpRowCls(block:EA, first:N, ctor:C, lvls:LA, ds:EA, ty:E, c:N)`: (a) ∧ (b) for classes `< c`
@@ -464,7 +468,7 @@ pub(crate) enum NpFact {
     NpGenRule(Id, u64, u64, u64, Id, Id),
     /// `NpRuleIhs(block:EA, first:N, c:N, j:N, rlvls:LA, fvs:EA, ws:EA, pvars:EA, i:N, acc:EA)`: K76's IH list
     NpRuleIhs(Id, u64, u64, u64, Id, Id, Id, Id, u64, Id),
-    /// `NpGenStep(block:EA, first:N, c:N)`: C28, C31–C34
+    /// `NpGenStep(block:EA, first:N, c:N)`: classes `≥ c`: `NpFormerTy` and `NpCtorGenAll(K, c', 0)`; nil at `nCls`, read at 0 (v2.8)
     NpGenStep(Id, u64, u64),
     /// `NpGen(block:EA, first:N)`: C28, C31–C34
     NpGen(Id, u64),
@@ -779,6 +783,8 @@ impl NpFact {
             "NpSeedFuel" if v.len() == 5 => Self::NpSeedFuel(v[0], v[1], v[2], v[3], v[4]),
             "NpSeedOk" if v.len() == 3 => Self::NpSeedOk(v[0], v[1], v[2]),
             "NpRootWalkAll" if v.len() == 3 => Self::NpRootWalkAll(v[0], v[1], v[2]),
+            "NpSeedMap" if v.len() == 5 => Self::NpSeedMap(v[0], v[1], v[2], v[3], v[4]),
+            "NpFvbAll" if v.len() == 4 => Self::NpFvbAll(v[0], v[1], v[2], v[3]),
             "NpRow" if v.len() == 6 => Self::NpRow(v[0], v[1], v[2], v[3], v[4], v[5]),
             "NpRowCls" if v.len() == 7 => Self::NpRowCls(v[0], v[1], v[2], v[3], v[4], v[5], v[6]),
             "NpRowClsCtor" if v.len() == 7 => {
