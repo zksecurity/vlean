@@ -7,7 +7,7 @@ use p3_field::PrimeField32;
 use vlean_circuit::air::Bus;
 use vlean_circuit::rule::nested_public::contract::DECLS;
 
-use super::harness::{air_of, unbalanced_messages, Rows};
+use super::harness::{air_of, dropping, unbalanced_messages, Rows};
 use super::*;
 
 /// The rules of `docs/nested-public/seal.json` that this module controls.
@@ -341,6 +341,56 @@ fn member() {
         Expect::Bus(Bus::NpMemIdx),
         "no index chain",
     );
+    let probe = Fx::new();
+    let (ty, nil) = (probe.ty, probe.nil);
+    // Rejected: no `formerTelescopes` (`NpPiAll`).
+    let fx = dropping(|bus, _| bus == Bus::NpPiAll, || member_with(|_, _| {}));
+    let bus = Expect::Bus(Bus::NpPiAll);
+    fx.rows.reject(&m, &missing("NpPiAll"), bus, "no telescope");
+    // Rejected: the telescope ends in `const T []`, not a sort.
+    let fx = dropping(
+        move |bus, v| bus == Bus::NpPiAll && v[3] == ty,
+        || {
+            member_with(|fx, extra| {
+                let (ty, nil, dom) = (fx.ty, fx.nil, fx.dom);
+                fx.rows.assume(Bus::NpPiAll, &[ty, 0, nil, dom]);
+                extra.retain(|(name, _)| *name != "tele_res");
+                extra.push(("tele_res", dom));
+            })
+        },
+    );
+    let air = air_of(&m, "np-seal-member");
+    fx.rows.reject(
+        &m,
+        "tele_res is not a sort",
+        Expect::Air(air),
+        "telescope ends in a constant",
+    );
+    // Rejected: the former opened at other parameters than the header's (`opened`).
+    let fx = dropping(
+        move |bus, v| bus == Bus::NpOpen && v[3] == nil,
+        || {
+            member_with(|fx, _| {
+                let (ty, dom) = (fx.ty, fx.dom);
+                let ps = fx.rows.exprs(&[dom]);
+                fx.rows.assume(Bus::NpOpen, &[ty, 0, 0, ps, ty]);
+            })
+        },
+    );
+    let bus = Expect::Bus(Bus::NpOpen);
+    fx.rows
+        .reject(&m, &missing("NpOpen"), bus, "opened at other ps");
+}
+
+/// The honest `member` rows, with `change` applied to the facts and fields before the row.
+fn member_with(change: impl FnOnce(&mut Fx, &mut Vec<(&'static str, u64)>)) -> Fx {
+    let mut fx = Fx::new();
+    let mut extra = member_rows(&mut fx);
+    let (ty, nil) = (fx.ty, fx.nil);
+    fx.rows.assume(Bus::NpStrip, &[ty, 0, nil, ty]);
+    change(&mut fx, &mut extra);
+    member_row(&mut fx, &extra);
+    fx
 }
 
 /// Member 0 with one index binder `fvar 0 : Sort 1`: the nil row and the step at index 0, whose
@@ -417,6 +467,39 @@ fn memidx_step() {
         Expect::Bus(Bus::Get),
         "no index binder",
     );
+    // Rejected: the index binder's annotation inferred at `const T []`, not a sort.
+    let ty2 = Fx::new().ty2;
+    let fx = dropping(
+        move |bus, v| bus == Bus::NpInfer && v[6] == ty2,
+        || {
+            let mut fx = Fx::new();
+            let (ty, dom) = (fx.ty, fx.dom);
+            memidx(&mut fx, ty);
+            fx.assume(Bus::NpInfer, &[1, 4, 0, ty, dom]);
+            fx.rows.set("np-seal-memidx-step", 0, "inf_sort", dom);
+            fx
+        },
+    );
+    let air = air_of(&m, "np-seal-memidx-step");
+    fx.rows.reject(
+        &m,
+        "inf_sort is not a sort",
+        Expect::Air(air),
+        "annotation typed by a constant",
+    );
+    // Rejected: the annotation is not typed (`NpInfer`).
+    let fx = dropping(
+        |bus, _| bus == Bus::NpInfer,
+        || {
+            let mut fx = Fx::new();
+            let ty = fx.ty;
+            memidx(&mut fx, ty);
+            fx
+        },
+    );
+    let bus = Expect::Bus(Bus::NpInfer);
+    fx.rows
+        .reject(&m, &missing("NpInfer"), bus, "untyped annotation");
 }
 
 /// The constructor rows and facts of `Fx` for constructor 0 of member 0, whose member has
@@ -444,7 +527,26 @@ fn ctor_rows(fx: &mut Fx, nidx: u64, variant: &str) {
     if variant != "untyped" {
         fx.assume(Bus::NpInfer, &[1, 3, 0, dom, ty2]);
     }
-    fx.rows.assume(Bus::NpStrip, &[dom, 0, nil, dom]);
+    // `stripargs`: the stripped body `const T [] (Sort 1)` has one argument (the strip's own
+    // count right for one index), while the opened residual keeps none.
+    let (cbody, cargs) = if variant == "stripargs" {
+        let cbody = fx.rows.app(dom, ty);
+        let (one, cargs) = (fx.rows.exprs(&[]), fx.rows.exprs(&[ty]));
+        let spine = [
+            ("e", cbody),
+            ("f", dom),
+            ("a", ty),
+            ("h", dom),
+            ("as", one),
+            ("as_prime", cargs),
+        ];
+        fx.rows.row("spine-app", &spine);
+        fx.rows.assume(Bus::NpTake, &[cargs, 0, nil]);
+        (cbody, cargs)
+    } else {
+        (dom, nil)
+    };
+    fx.rows.assume(Bus::NpStrip, &[dom, 0, nil, cbody]);
     fx.rows.assume(Bus::NpTake, &[nil, 0, nil]);
     if variant != "nostructps" {
         fx.rows.assume(Bus::NpBvarSeq, &[nil, 0]);
@@ -469,9 +571,9 @@ fn ctor_rows(fx: &mut Fx, nidx: u64, variant: &str) {
         ("typed_h", 3),
         ("typed_sort", ty2),
         ("strip_pre", nil),
-        ("strip_body", dom),
+        ("strip_body", cbody),
         ("strip_head", dom),
-        ("strip_args", nil),
+        ("strip_args", cargs),
         ("strip_ps", nil),
         ("open_ps", nil),
         ("open_rest", dom),
@@ -541,6 +643,30 @@ fn ctor() {
     ctor_rows(&mut fx, 0, "ps");
     fx.rows
         .reject(&m, &missing("NpOpen"), Expect::Bus(Bus::NpOpen), "other ps");
+    // Rejected: `ctorHeads` without its `PiTail`, or without its `Spine` (the one `spine-head`
+    // row of `const T []` is also the stripped body's and the residual's).
+    for (rule, bus, label) in [
+        ("pi-tail-nil", Bus::PiTail, "PiTail("),
+        ("spine-head", Bus::Spine, "Spine("),
+    ] {
+        let mut fx = Fx::new();
+        ctor_rows(&mut fx, 0, "");
+        fx.rows.remove(rule, 0);
+        let reason = format!("missing structural premise {label}");
+        fx.rows
+            .reject(&m, &reason, Expect::Bus(bus), &format!("no {rule}"));
+    }
+    // Rejected: one index, the stripped body `const T [] (Sort 1)` with its one argument, the
+    // opened residual `const T []` with none (the residual's own count, alone).
+    let mut fx = Fx::new();
+    ctor_rows(&mut fx, 1, "stripargs");
+    let air = air_of(&m, "np-seal-ctor");
+    fx.rows.reject(
+        &m,
+        "opened argument count",
+        Expect::Air(air),
+        "residual without the index",
+    );
 }
 
 /// `hit` or `miss` at constructor 0 of member `t` (`T.mk : const T []`), whose domains mention a
@@ -1927,6 +2053,11 @@ fn refuse(
 ) {
     let mut n = nested(|_| {});
     mutate(&mut n);
+    refuse_built(m, &n, reason, airs, buses);
+}
+
+/// `n` and where each checker refuses it (see [`refuse`]).
+fn refuse_built(m: &Mutations, n: &Nested, reason: &str, airs: &[&str], buses: &[Bus]) {
     let error = replay_rows(&n.rows, &n.facts).expect_err(reason);
     assert!(error.contains(reason), "{reason}: {error}");
     let verdict = verdict_rows(&n.rows, &n.facts, m, &OPEN);
@@ -2042,6 +2173,114 @@ fn nested_admission_refused() {
 
 fn slot_of(n: &mut Nested, id: u64) -> &mut vlean_cert::Slot {
     &mut n.rows.certificate_mut().slots.rows[id as usize].node
+}
+
+/// Rename slot `id` to the dotted string name `name`.
+fn rename(n: &mut Nested, id: u64, name: &str) {
+    let parts: Vec<_> = name
+        .split('.')
+        .map(|part| hash::NamePart::Str(part.into()))
+        .collect();
+    let slot = slot_of(n, id);
+    slot.name = hash::to_u32s(&hash::name_digest(&parts).unwrap());
+    slot.name_components = name
+        .split('.')
+        .map(|part| vlean_cert::NameComponent::Str(part.into()))
+        .collect();
+}
+
+/// Publication refusals under the honest admission's rows, each at the AIR and buses named:
+/// the recursors' names and kinds, the auxiliary digits, the published slots' axiom sets and
+/// values, the admission's rank and span, and the rule rows' entries and rank (with the header's
+/// real entry rows, so that `NpRuleE` is not assumed).
+#[test]
+fn nested_publication_refused() {
+    let m = Mutations::new();
+    let seal = air_of(&m, "np-seal-publish-type");
+    // The auxiliary recursor's kind (`.recursorSlot`).
+    let kind = "nested block contains a slot of the wrong kind or role";
+    refuse(
+        &m,
+        |n| slot_of(n, n.recs[1]).kind = SlotKind::Axiom,
+        kind,
+        &[seal],
+        &[],
+    );
+    // Names other than `T.rec` and `T.rec_1`, fresh in the certificate, set before the chains
+    // hash them: another suffix or prefix, a digit without `_`, another digit, a leading zero.
+    for (r, name) in [
+        (0, "T.recs"),
+        (0, "S.rec"),
+        (1, "T.rec_2"),
+        (1, "T.rec1"),
+        (1, "T.rec_01"),
+    ] {
+        let n = nested(|n| rename(n, n.recs[r], name));
+        refuse_built(&m, &n, "wrong nested recursor name", &[seal], &[]);
+    }
+    // The digits `0, 1` spelled with two digits: the leading-zero range check fails.
+    let digits = |n: &mut Nested| n.rows.set("np-seal-publish-aux", 0, "rec_two_digits", 1);
+    refuse(&m, digits, "leading zero", &[seal], &[Bus::Range]);
+    // A published slot whose axiom set is `{A}`, not the block's (empty) set.
+    let ids = |n: &Nested| [n.ind, n.mk, n.recs[0], n.recs[1]];
+    // The former's constant `T`, which the block reads, then carries `{A}` too (an expression
+    // `const` carries its slot's set).
+    for k in 0..4 {
+        let mut n = nested_from(|_| {}, false, SetZero::Foreign, |_| {});
+        let id = ids(&n)[k];
+        slot_of(&mut n, id).ax = 0;
+        if k == 0 {
+            // The store's expression AIR refuses `T`'s set too.
+            let airs = ["expression-2", seal];
+            refuse_built(&m, &n, "expression axiom set mismatch", &airs, &[]);
+        } else {
+            let reason = "axiom set differs from the block's";
+            refuse_built(&m, &n, reason, &[seal], &[]);
+        }
+    }
+    // A published recursor or constructor with a value.
+    for k in [1, 2] {
+        let mut n = nested(|_| {});
+        let (id, rhs) = (ids(&n)[k], n.rhs);
+        slot_of(&mut n, id).value = Some(rhs);
+        let reason = "slot kind has no value";
+        refuse_built(&m, &n, reason, &[seal], &[Bus::Range12]);
+    }
+    // The admission away from the header's rank `q`, and without its admission span.
+    let rank = |n: &mut Nested| n.rows.nth("np-seal-adm", 0).rank = Some(QN + 1);
+    let adm = air_of(&m, "np-seal-adm");
+    let buses = [Bus::AdmissionSpan, Bus::InterfaceAdmission];
+    refuse(&m, rank, "not at the block's seal rank", &[adm], &buses);
+    let span = |n: &mut Nested| {
+        n.rows.remove("admission-span", 0);
+    };
+    let reason = "missing nested admission interval";
+    refuse(&m, span, reason, &[], &[Bus::AdmissionSpan]);
+    // A rule row away from `q`.
+    let rank = |n: &mut Nested| n.rows.nth("np-seal-publish-rule", 0).rank = Some(QN + 1);
+    let buses = [
+        Bus::InterfaceRule,
+        Bus::InterfaceRecFold,
+        Bus::InterfaceFold,
+    ];
+    refuse(&m, rank, "not at the block's seal rank", &[seal], &buses);
+    // A rule row at another index, field count, constructor or right-hand side than its entry.
+    let (rhs, entry) = {
+        let n = nested_from(|_| {}, true, SetZero::Empty, |_| {});
+        (n.rhs, n.entry)
+    };
+    assert_ne!(rhs, entry);
+    let mut n = nested_from(|_| {}, true, SetZero::Empty, |_| {});
+    n.rows.set("np-seal-publish-rule", 0, "j", 1);
+    let reason = "missing structural premise NestedPublic(NpInner(";
+    let buses = [Bus::InterfaceRecFold, Bus::NpRuleE, Bus::NpInner];
+    refuse_built(&m, &n, reason, &[], &buses);
+    for (field, value) in [("nfields", 1), ("ctor", 0), ("rhs", entry)] {
+        let mut n = nested_from(|_| {}, true, SetZero::Empty, |_| {});
+        n.rows.set("np-seal-publish-rule", 0, field, value);
+        let buses = [Bus::InterfaceFold, Bus::NpRuleE];
+        refuse_built(&m, &n, &missing("NpRuleE"), &[seal], &buses);
+    }
 }
 
 /// A nested recursor is published at `p.recPrefix` (`recData … pre = p.recPrefix`,
