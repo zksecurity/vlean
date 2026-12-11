@@ -593,7 +593,7 @@ impl Rows {
             .map(|(_, ty)| if *ty == Ty::D { 8 } else { 1 })
             .sum();
         assert_eq!(values.len(), width, "{} has {width} words", decl.name);
-        if DROP.with(|drop| drop.borrow().as_ref().is_some_and(|drop| drop(bus, values))) {
+        if dropped(bus, values) {
             return;
         }
         self.assumed.push((bus, values.to_vec()));
@@ -843,6 +843,12 @@ type Drop = Box<dyn Fn(Bus, &[u64]) -> bool>;
 std::thread_local! {
     /// The facts [`Rows::assume`] leaves unstated, set by [`dropping`].
     static DROP: std::cell::RefCell<Option<Drop>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Whether [`dropping`] leaves the fact `(bus, values)` unstated: a fixture that keeps its own
+/// list of stated facts for the replay consults it too.
+pub(crate) fn dropped(bus: Bus, values: &[u64]) -> bool {
+    DROP.with(|drop| drop.borrow().as_ref().is_some_and(|drop| drop(bus, values)))
 }
 
 /// What `build` makes with every hand-stated fact `(bus, values)` for which `drop` holds left

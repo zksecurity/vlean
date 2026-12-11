@@ -156,6 +156,9 @@ impl Fx {
 
     fn assume(&mut self, bus: Bus, values: &[u64]) {
         let values = [&[self.block, FIRST], values].concat();
+        if super::harness::dropped(bus, &values) {
+            return;
+        }
         self.rows.assume(bus, &values);
         self.facts.push((bus, values));
     }
@@ -1453,6 +1456,9 @@ impl Nested {
 
     fn assume(&mut self, bus: Bus, values: &[u64]) {
         let values = [&[self.block, FIRSTN], values].concat();
+        if super::harness::dropped(bus, &values) {
+            return;
+        }
         self.rows.assume(bus, &values);
         self.facts.push((bus, values));
     }
@@ -2130,4 +2136,96 @@ fn nested_admission_honest() {
     let anchors = bus_sum(&n.rows, &m, Bus::NpAnchor);
     let anchors: Vec<_> = anchors.values().copied().collect();
     assert_eq!(anchors, vec![hash::F::NEG_ONE]);
+}
+
+/// The spec rows' premises one at a time (review RV-gemini-seal, weakest controls 2):
+/// `spec-ctor-nil` at another parent; `spec-ctor-step`
+/// without the fold so far, the constructor entry, or with another chain; `spec-member` without
+/// the fold or the member's constructors; `spec-root` at a fold that stops before the last
+/// member.
+#[test]
+fn spec_premises() {
+    let m = Mutations::new();
+    // `spec-ctor-nil` naming another parent than the member's slot.
+    let mut fx = Fx::new();
+    build_spec_ctor_nil(&mut fx, false);
+    let (slot, ctor) = (fx.slot, fx.ctor_slot);
+    block_digest(&mut fx, slot);
+    fx.rows.set("np-seal-spec-ctor-nil", 0, "parent", ctor);
+    let air = air_of(&m, "np-seal-spec-ctor-nil");
+    reject_modulo(
+        &fx,
+        &m,
+        "the block entry is not the parent constant",
+        Expect::Air(air),
+        &[],
+    );
+    // `spec-ctor-step` without the fold so far or the constructor's entry.
+    for bus in [Bus::NpCtorSpec, Bus::NpCtorE] {
+        let fx = super::harness::dropping(
+            move |b, _| b == bus,
+            || {
+                let mut fx = Fx::new();
+                let ctor = fx.ctor_slot;
+                build_spec_ctor_step(&mut fx, ctor);
+                block_digest(&mut fx, ctor);
+                fx
+            },
+        );
+        reject_modulo(
+            &fx,
+            &m,
+            &missing(&format!("{bus:?}")),
+            Expect::Bus(bus),
+            &GAPPED,
+        );
+    }
+    // `spec-ctor-step` with another chain than `compress(compress(previous, name), relative)`.
+    let mut fx = Fx::new();
+    let ctor = fx.ctor_slot;
+    build_spec_ctor_step(&mut fx, ctor);
+    block_digest(&mut fx, ctor);
+    digest(&mut fx.rows, "np-seal-spec-ctor-step", 0, "chain", RELATIVE);
+    let air = air_of(&m, "np-seal-spec-ctor-step");
+    reject_modulo(
+        &fx,
+        &m,
+        "wrong nested specification chain",
+        Expect::Air(air),
+        &GAPPED,
+    );
+    // `spec-member` without the fold so far or the member's constructors.
+    for bus in [Bus::NpSpec, Bus::NpCtorSpec] {
+        let fx = super::harness::dropping(
+            move |b, _| b == bus,
+            || {
+                let mut fx = Fx::new();
+                build_spec_member(&mut fx, 0);
+                fx
+            },
+        );
+        reject_modulo(
+            &fx,
+            &m,
+            &missing(&format!("{bus:?}")),
+            Expect::Bus(bus),
+            &[],
+        );
+    }
+    // `spec-root` at a fold stated at member 0 of the one-member block.
+    let mut fx = Fx::new();
+    let ax = slot_ax(&fx, fx.slot);
+    let chain = [hash::F::ONE; 8];
+    let words = hash::to_u32s(&chain).map(u64::from);
+    fx.assume(Bus::NpSpec, &[&[0, 1][..], &words, &[ax]].concat());
+    fx.row("np-seal-spec-root", &[&[("offset", 1), ("ax", ax)]]);
+    digest(&mut fx.rows, "np-seal-spec-root", 0, "chain", chain);
+    // The stated fold's bus is not dropped from the verdict here: the honest row leaves nothing
+    // unbalanced besides its stated facts, this one the fold at member 1.
+    let error = replay(&fx).expect_err("the fold stops early");
+    assert!(error.contains(&missing("NpSpec")), "{error}");
+    assert_eq!(
+        fx.rows.refusal(&m),
+        (BTreeSet::new(), [Bus::NpSpec.index()].into())
+    );
 }
