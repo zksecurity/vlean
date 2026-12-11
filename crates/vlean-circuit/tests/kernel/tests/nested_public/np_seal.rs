@@ -418,22 +418,44 @@ fn memidx_step() {
 
 /// The constructor rows and facts of `Fx` for constructor 0 of member 0, whose member has
 /// `nidx` indices.
-fn ctor_rows(fx: &mut Fx, nidx: u64, fields: bool) {
+fn ctor_rows(fx: &mut Fx, nidx: u64, variant: &str) {
     let (dom, nil, ty, ty2) = (fx.dom, fx.nil, fx.ty, fx.ty2);
     fx.rows.row("pi-tail-nil", &[("t", dom)]);
     fx.rows.row("spine-head", &[("e", dom), ("as", nil)]);
     fx.assume_hdr();
-    fx.assume_hdr_a();
+    let mut hdr_a = fx.hdr_a_fields();
+    if variant == "idlv" {
+        // The header's identity universes are `[zero]`, not the constructor's empty array.
+        let zero = fx.rows.zero();
+        let other = fx.rows.levels(&[zero]);
+        hdr_a
+            .iter_mut()
+            .find(|(name, _)| *name == "idlv")
+            .unwrap()
+            .1 = other;
+    }
+    let values: Vec<u64> = hdr_a.iter().map(|&(_, v)| v).collect();
+    fx.assume(Bus::NpHdrA, &values);
     fx.assume_mem(0, nidx, 1);
     fx.assume_ctor(0);
-    fx.assume(Bus::NpInfer, &[1, 3, 0, dom, ty2]);
+    if variant != "untyped" {
+        fx.assume(Bus::NpInfer, &[1, 3, 0, dom, ty2]);
+    }
     fx.rows.assume(Bus::NpStrip, &[dom, 0, nil, dom]);
     fx.rows.assume(Bus::NpTake, &[nil, 0, nil]);
-    fx.rows.assume(Bus::NpBvarSeq, &[nil, 0]);
+    if variant != "nostructps" {
+        fx.rows.assume(Bus::NpBvarSeq, &[nil, 0]);
+    }
     fx.rows.assume(Bus::NpOpen, &[dom, 0, 0, nil, dom]);
-    fx.rows.assume(Bus::NpOpen, &[ty, 0, 0, nil, ty]);
+    // The former's opening, at other parameters for `ps`.
+    let ps = if variant == "ps" {
+        fx.rows.exprs(&[dom])
+    } else {
+        nil
+    };
+    fx.rows.assume(Bus::NpOpen, &[ty, 0, 0, ps, ty]);
     fx.rows.assume(Bus::NpDropL, &[nil, 0, nil]);
-    if fields {
+    if variant != "nofields" {
         let sort = fx.sort;
         fx.assume(Bus::NpFields, &[1, 0, 0, sort, 0, nil, nil, 0]);
     }
@@ -457,7 +479,7 @@ fn ctor_rows(fx: &mut Fx, nidx: u64, fields: bool) {
         ("open_args", nil),
         ("open_idx", nil),
     ];
-    let (hdr, hdr_a) = (fx.hdr_fields(), fx.hdr_a_fields());
+    let hdr = fx.hdr_fields();
     let (mem, ctor) = (fx.mem_fields(0, nidx, 1), fx.ctor_fields());
     fx.row("np-seal-ctor", &[&hdr, &hdr_a, &mem, &ctor, &extra]);
 }
@@ -466,11 +488,11 @@ fn ctor_rows(fx: &mut Fx, nidx: u64, fields: bool) {
 fn ctor() {
     let m = Mutations::new();
     let mut fx = Fx::new();
-    ctor_rows(&mut fx, 0, true);
+    ctor_rows(&mut fx, 0, "");
     fx.rows.accept(&m);
     // Rejected: the constructor's result has fewer arguments than parameters and indices.
     let mut fx = Fx::new();
-    ctor_rows(&mut fx, 1, true);
+    ctor_rows(&mut fx, 1, "");
     let air = air_of(&m, "np-seal-ctor");
     fx.rows.reject(
         &m,
@@ -480,13 +502,42 @@ fn ctor() {
     );
     // Rejected: the fields' universes are not checked (`FieldsAt` missing).
     let mut fx = Fx::new();
-    ctor_rows(&mut fx, 0, false);
+    ctor_rows(&mut fx, 0, "nofields");
     fx.rows.reject(
         &m,
         &missing("NpFields"),
         Expect::Bus(Bus::NpFields),
         "no fields",
     );
+    // Rejected: `ctorHeads`' head is not the former at the identity universes.
+    let mut fx = Fx::new();
+    ctor_rows(&mut fx, 0, "idlv");
+    let air = air_of(&m, "np-seal-ctor");
+    fx.rows
+        .reject(&m, "expected constant", Expect::Air(air), "heads universes");
+    // Rejected: the constructor's type is not typed (`CtorCertAt.typed`).
+    let mut fx = Fx::new();
+    ctor_rows(&mut fx, 0, "untyped");
+    fx.rows.reject(
+        &m,
+        &missing("NpInfer"),
+        Expect::Bus(Bus::NpInfer),
+        "untyped",
+    );
+    // Rejected: the result's leading arguments are not `structPsAt nF nP`.
+    let mut fx = Fx::new();
+    ctor_rows(&mut fx, 0, "nostructps");
+    fx.rows.reject(
+        &m,
+        &missing("NpBvarSeq"),
+        Expect::Bus(Bus::NpBvarSeq),
+        "structPsAt",
+    );
+    // Rejected: the constructor's parameters are not the former's (`opened`, one `ps`).
+    let mut fx = Fx::new();
+    ctor_rows(&mut fx, 0, "ps");
+    fx.rows
+        .reject(&m, &missing("NpOpen"), Expect::Bus(Bus::NpOpen), "other ps");
 }
 
 /// Members `0 … k-1` with `nctors[t]` constructors each, all typed `Sort 1`.
@@ -906,6 +957,13 @@ fn slot_rank(fx: &Fx, slot: u64) -> u64 {
     role.admission_rank().expect("an admitted slot")
 }
 
+/// The id of the empty axiom set, the block axioms of a type that mentions no outside constant.
+fn empty_axioms(fx: &Fx) -> u64 {
+    let empty = hash::to_u32s(&hash::axiom_set(&[]).unwrap());
+    let sets = &fx.rows.certificate().stores.axiom_sets;
+    sets.iter().find(|set| set.digest == empty).unwrap().id
+}
+
 fn slot_ax(fx: &Fx, slot: u64) -> u64 {
     fx.rows.certificate().slots.rows[slot as usize].node.ax
 }
@@ -957,7 +1015,21 @@ fn reject_modulo(fx: &Fx, m: &Mutations, reason: &str, expected: Expect, infra: 
     }
 }
 
-const HASHED: [Bus; 3] = [Bus::BlockHash, Bus::BlockAxioms, Bus::AxiomUnion];
+/// The axiom-set buses the spec rows read with ids only the prover can give: `BlockAxioms` of a
+/// leaf type is the circuit's reserved empty set `0`, and the prover shifts every certificate
+/// set id by one (`vlean_prove::kernel::normalize`), so no certificate field can name it; the
+/// witness fills these columns for the family rows (`type-axioms`), not yet for the seal rows.
+const HASHED: [Bus; 2] = [Bus::BlockAxioms, Bus::AxiomUnion];
+
+/// The `bldigest` row of `slot`'s type in the block, which provides `BlockHash` and
+/// `BlockAxioms` for it.
+fn block_digest(fx: &mut Fx, slot: u64) {
+    let ty = fx.rows.certificate().slots.rows[slot as usize].node.ty;
+    let d = relative(fx, slot);
+    let block = fx.block;
+    fx.rows.row("bldigest", &[("e", ty), ("block", block)]);
+    digest(&mut fx.rows, "bldigest", 0, "D", d);
+}
 
 #[test]
 fn spec_nil() {
@@ -1003,7 +1075,7 @@ fn build_spec_ctor_nil(fx: &mut Fx, wrong: bool) {
     );
     fx.assume_mem(0, 0, 1);
     let mem = fx.mem_fields(0, 0, 1);
-    let ax = slot_ax(fx, slot);
+    let ax = empty_axioms(fx);
     let extra = [("entry", dom), ("parent", slot), ("type_axioms", ax)];
     fx.row("np-seal-spec-ctor-nil", &[&mem, &extra]);
     let name = slot_name(fx, slot);
@@ -1019,10 +1091,14 @@ fn spec_ctor_nil() {
     let m = Mutations::new();
     let mut fx = Fx::new();
     build_spec_ctor_nil(&mut fx, false);
+    let slot = fx.slot;
+    block_digest(&mut fx, slot);
     accept_modulo(&fx, &m, &HASHED);
     // Rejected: the member's entry is not `IND_SPEC [nctors]; name, relative type`.
     let mut fx = Fx::new();
     build_spec_ctor_nil(&mut fx, true);
+    let slot = fx.slot;
+    block_digest(&mut fx, slot);
     let air = air_of(&m, "np-seal-spec-ctor-nil");
     reject_modulo(
         &fx,
@@ -1080,11 +1156,13 @@ fn spec_ctor_step() {
     let mut fx = Fx::new();
     let ctor = fx.ctor_slot;
     build_spec_ctor_step(&mut fx, ctor);
+    block_digest(&mut fx, ctor);
     accept_modulo(&fx, &m, &HASHED);
     // Rejected: the folded entry is the inductive, not a constructor.
     let mut fx = Fx::new();
     let slot = fx.slot;
     build_spec_ctor_step(&mut fx, slot);
+    block_digest(&mut fx, slot);
     let air = air_of(&m, "np-seal-spec-ctor-step");
     reject_modulo(
         &fx,
@@ -1469,4 +1547,141 @@ fn publish_fields() {
         row.fields.insert(field.into(), Field::Integer(value));
     }
     reject(&mut fx, "wrong side");
+}
+
+/// Member 0 with one parameter and one index (`recPrefix = 1`, so the major binder is under
+/// `mi = 2` binders): the recursor type `Sort 1 → Sort 1 → (x : T (bvar 1)) → Sort 1`, whose
+/// major domain's one argument is `leadingParams 1 2 = [bvar 1]`, and the index chain of the one
+/// index binder `fvar 1 : Sort 1`. `variant` changes one read: `shlv` (the header's shifted
+/// universes are not the head's), `rec` (the recursor entry is another index's), `untyped`
+/// (`formersTyped` missing).
+fn member_params(fx: &mut Fx, variant: &str) {
+    fx.set_hdr("np", 1);
+    let (ty, ty2, nil, slot, lnil) = (fx.ty, fx.ty2, fx.nil, fx.slot, fx.lnil);
+    let head = fx.rows.cnst(slot, lnil);
+    let one = fx.rows.bvar(1);
+    let dom = fx.rows.app(head, one);
+    let major = fx.rows.pi(dom, ty);
+    let inner = fx.rows.pi(ty, major);
+    let rec_type = fx.rows.pi(ty, inner);
+    let args = fx.rows.exprs(&[one]);
+    let p0 = fx.rows.fvar(0, ty);
+    let fv = fx.rows.fvar(1, ty);
+    let prefix = fx.rows.exprs(&[p0]);
+    let tfvs = fx.rows.exprs(&[p0, fv]);
+    let ds = fx.rows.exprs(&[ty, ty]);
+    fx.rows.row("pi-tail-nil", &[("t", major)]);
+    for (t, body, n) in [(inner, major, 1), (rec_type, inner, 2)] {
+        let step = [("t", t), ("body", body), ("tail", major), ("n", n)];
+        fx.rows.row("pi-tail-step", &step);
+    }
+    fx.rows.row("spine-head", &[("e", head), ("as", nil)]);
+    let app = [
+        ("e", dom),
+        ("f", head),
+        ("a", one),
+        ("h", head),
+        ("as", nil),
+        ("as_prime", args),
+    ];
+    fx.rows.row("spine-app", &app);
+    fx.rows.row(
+        "get-last",
+        &[("a", tfvs), ("p", prefix), ("e", fv), ("i", 1)],
+    );
+    fx.row("np-seal-memidx-nil", &[&[("t", 0)]]);
+    fx.assume_hdr();
+    let mut hdr_a = fx.hdr_a_fields();
+    if variant == "shlv" {
+        let zero = fx.rows.zero();
+        let other = fx.rows.levels(&[zero]);
+        hdr_a
+            .iter_mut()
+            .find(|(name, _)| *name == "shlv")
+            .unwrap()
+            .1 = other;
+    }
+    let values: Vec<u64> = hdr_a.iter().map(|&(_, v)| v).collect();
+    fx.assume(Bus::NpHdrA, &values);
+    fx.assume_mem(0, 1, 1);
+    let r = if variant == "rec" { 1 } else { 0 };
+    let rec_slot = fx.rec_slot;
+    fx.assume(Bus::NpRecE, &[r, rec_slot, 0, 0, 1, rec_type, 0, rec_type]);
+    fx.rows.assume(Bus::NpPiAll, &[ty, 2, ds, ty]);
+    fx.rows.assume(Bus::NpTake, &[args, 1, args]);
+    fx.rows.assume(Bus::NpBvarSeq, &[args, 2]);
+    if variant != "untyped" {
+        fx.assume(Bus::NpInfer, &[0, 3, 0, ty, ty2]);
+    }
+    fx.rows.assume(Bus::NpStrip, &[ty, 2, ds, ty]);
+    fx.rows.assume(Bus::NpOpen, &[ty, 1, 0, nil, ty]);
+    fx.rows.assume(Bus::NpOpen, &[ty, 2, 0, tfvs, ty]);
+    fx.assume(Bus::NpInfer, &[1, 4, 1, ty, ty2]);
+    let (hdr, mem) = (fx.hdr_fields(), fx.mem_fields(0, 1, 1));
+    let step = [
+        ("i", 0),
+        ("tfvs", tfvs),
+        ("trest", ty),
+        ("fv", fv),
+        ("fv_type", ty),
+        ("inf_h", 4),
+        ("inf_sort", ty2),
+    ];
+    fx.row("np-seal-memidx-step", &[&hdr, &mem, &step]);
+    let rec = [
+        ("rec_slot", rec_slot),
+        ("rec_nidx", 0),
+        ("rec_tgt", 0),
+        ("rec_nrules", 1),
+        ("rec_type", rec_type),
+        ("rec_cls", 0),
+        ("rec_gty", rec_type),
+    ];
+    let extra = [
+        ("tele_ds", ds),
+        ("tele_res", ty),
+        ("major", major),
+        ("major_dom", dom),
+        ("major_head", head),
+        ("major_args", args),
+        ("major_lead", args),
+        ("typed_h", 3),
+        ("typed_sort", ty2),
+        ("strip_ds", ds),
+        ("strip_body", ty),
+        ("open_body", ty),
+    ];
+    fx.row("np-seal-member", &[&hdr, &hdr_a, &mem, &rec, &extra]);
+}
+
+#[test]
+fn member_with_parameters_and_indices() {
+    let m = Mutations::new();
+    let mut fx = Fx::new();
+    member_params(&mut fx, "");
+    fx.rows.accept(&m);
+    // Rejected: the major binder's head is not the former at the shifted universes.
+    let mut fx = Fx::new();
+    member_params(&mut fx, "shlv");
+    let air = air_of(&m, "np-seal-member");
+    fx.rows
+        .reject(&m, "expected constant", Expect::Air(air), "head universes");
+    // Rejected: the recursor read is not member 0's.
+    let mut fx = Fx::new();
+    member_params(&mut fx, "rec");
+    fx.rows.reject(
+        &m,
+        &missing("NpRecE"),
+        Expect::Bus(Bus::NpRecE),
+        "other recursor",
+    );
+    // Rejected: `formersTyped` missing.
+    let mut fx = Fx::new();
+    member_params(&mut fx, "untyped");
+    fx.rows.reject(
+        &m,
+        &missing("NpInfer"),
+        Expect::Bus(Bus::NpInfer),
+        "untyped former",
+    );
 }
