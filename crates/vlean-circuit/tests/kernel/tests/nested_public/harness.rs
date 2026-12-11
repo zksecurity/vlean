@@ -593,6 +593,9 @@ impl Rows {
             .map(|(_, ty)| if *ty == Ty::D { 8 } else { 1 })
             .sum();
         assert_eq!(values.len(), width, "{} has {width} words", decl.name);
+        if DROP.with(|drop| drop.borrow().as_ref().is_some_and(|drop| drop(bus, values))) {
+            return;
+        }
         self.assumed.push((bus, values.to_vec()));
     }
 
@@ -709,6 +712,49 @@ impl Rows {
         self.reject_traces(m, &self.traces(m), expected, label);
     }
 
+    /// `vlean-refcheck` refuses the rows with an error containing `reason`, and the circuit
+    /// refuses them exactly at the AIRs `airs` and the buses `buses` besides the assumed facts:
+    /// for a premise that cannot fail without another (a head variable out of a window also
+    /// leaves the spine and the read at that position without a provider).
+    pub(crate) fn reject_at(
+        &self,
+        m: &Mutations,
+        reason: &str,
+        airs: &[&str],
+        buses: &[Bus],
+        label: &str,
+    ) {
+        let error = self.replay().expect_err(label).to_string();
+        assert!(error.contains(reason), "{label}: {error}");
+        let traces = self.traces(m);
+        let assumed = self.assumed_messages();
+        let extra: BTreeSet<u16> = unbalanced_messages(m, &traces)
+            .into_iter()
+            .filter(|message| !assumed.contains(message))
+            .map(|(bus, _)| bus)
+            .collect();
+        let airs: BTreeSet<String> = airs.iter().map(|air| air.to_string()).collect();
+        assert_eq!(m.failing_airs(&traces), airs, "{label}: AIR equations");
+        let buses: BTreeSet<u16> = buses.iter().map(|bus| bus.index()).collect();
+        assert_eq!(
+            extra, buses,
+            "{label}: unbalanced buses besides the assumed facts"
+        );
+    }
+
+    /// Where the circuit refuses the rows: the failing AIRs and the unbalanced buses besides the
+    /// assumed facts (for [`Rows::reject_at`]'s expectations).
+    pub(crate) fn refusal(&self, m: &Mutations) -> (BTreeSet<String>, BTreeSet<u16>) {
+        let traces = self.traces(m);
+        let assumed = self.assumed_messages();
+        let extra = unbalanced_messages(m, &traces)
+            .into_iter()
+            .filter(|message| !assumed.contains(message))
+            .map(|(bus, _)| bus)
+            .collect();
+        (m.failing_airs(&traces), extra)
+    }
+
     /// The circuit refuses `traces` exactly at `expected` (see [`Rows::reject`]).
     pub(crate) fn reject_traces(
         &self,
@@ -789,4 +835,24 @@ pub(crate) fn cell<'a>(
     let matrix = &mut traces[air].as_mut().unwrap().matrix;
     let width = matrix.width;
     &mut matrix.values[rows[nth] * width + column]
+}
+
+/// A predicate on hand-stated facts `(bus, values)`.
+type Drop = Box<dyn Fn(Bus, &[u64]) -> bool>;
+
+std::thread_local! {
+    /// The facts [`Rows::assume`] leaves unstated, set by [`dropping`].
+    static DROP: std::cell::RefCell<Option<Drop>> = const { std::cell::RefCell::new(None) };
+}
+
+/// What `build` makes with every hand-stated fact `(bus, values)` for which `drop` holds left
+/// unstated: a rejected control of one premise on rows a builder states as a whole.
+pub(crate) fn dropping<T>(
+    drop: impl Fn(Bus, &[u64]) -> bool + 'static,
+    build: impl FnOnce() -> T,
+) -> T {
+    DROP.with(|slot| *slot.borrow_mut() = Some(Box::new(drop)));
+    let out = build();
+    DROP.with(|slot| *slot.borrow_mut() = None);
+    out
 }

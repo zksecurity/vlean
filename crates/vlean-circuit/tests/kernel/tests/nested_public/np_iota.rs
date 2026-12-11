@@ -1300,10 +1300,15 @@ fn lvleql() {
 /// `outParam.{0} s` (`unary`) and `optParam.{0} s d` (`binary`) over `s`, read through roles
 /// stated by hand for the slots `Nat.zero` (arity 1) and `Nat.succ` (arity 2).
 fn ann_rows(b: &mut Block, role: bool) -> [u64; 3] {
+    ann_rows_at(b, role, 1)
+}
+
+/// [`ann_rows`] with the wrapper constants at `levels` levels (`1` honest).
+fn ann_rows_at(b: &mut Block, role: bool, levels: usize) -> [u64; 3] {
     let [_, one, two, _] = b.slots;
     let s = b.rows.sort_zero();
     let z = b.rows.zero();
-    let us = b.rows.levels(&[z]);
+    let us = b.rows.levels(&vec![z; levels]);
     let (h1, h2) = (b.rows.cnst(one, us), b.rows.cnst(two, us));
     let unary = b.rows.app(h1, s);
     let f1 = b.rows.app(h2, unary);
@@ -1491,7 +1496,9 @@ fn ann_rule_skip(s: &mut Scenario, plain: bool, skip: &str) {
     if skip != "annl" {
         b.assume(Bus::NpAnnL, &[nil, nil, 0]);
     }
-    b.assume(Bus::NpAnnL, &[fd, fd2, 0]);
+    if skip != "annl-fields" {
+        b.assume(Bus::NpAnnL, &[fd, fd2, 0]);
+    }
     rec.assume(b);
     b.assume_hdr(&[]);
     let mut fields = vec![("r", 0), ("i", 0)];
@@ -2172,4 +2179,334 @@ pub(super) fn rescope(e: &Cl) -> Option<Cl> {
         order.push(vars[next].clone());
     }
     Some(rename(e, &order))
+}
+
+/// The honest scenario's rows with every hand-stated fact for which `drop` holds left out.
+fn scenario_dropping(drop: impl Fn(Bus, &[u64]) -> bool + 'static) -> Scenario {
+    super::harness::dropping(drop, || {
+        let mut s = Scenario::new();
+        scenario_rows(&mut s, &[]);
+        s
+    })
+}
+
+/// A field of the `nth` row of `rule` in the honest scenario.
+fn honest_field(rule: &str, nth: usize, name: &str) -> u64 {
+    let mut s = Scenario::new();
+    scenario_rows(&mut s, &[]);
+    number(s.b.rows.nth(rule, nth), name)
+}
+
+/// `iotaFrame` with each premise failing: the major's head not a bound variable (its spine has
+/// another head), and a head variable below the indices or past the prefix (`k = 0`, `k = 4`
+/// against `nIdx = 0`, `|pre| = 3`), which also leaves the spine and the read at that position
+/// without a provider.
+#[test]
+fn frame_premises() {
+    let m = Mutations::new();
+    let air = "group-np-iota";
+    let build = |bh: &dyn Fn(&mut Scenario) -> (u64, Option<u64>)| {
+        let mut s = Scenario::new();
+        let rec = s.rec.clone();
+        frame_rows(&mut s.b, &rec).unwrap();
+        let (head, k) = bh(&mut s);
+        s.b.rows.set("np-iota-frame", 0, "bh", head);
+        if let Some(k) = k {
+            s.b.rows.set("np-iota-frame", 0, "k", k);
+        }
+        s
+    };
+    build(&|s| (s.b.rows.sort_zero(), None)).b.rows.reject_at(
+        &m,
+        "missing structural premise Spine(",
+        &[air],
+        &[Bus::Spine],
+        "frame head not a bound variable",
+    );
+    for k in [0, 4] {
+        build(&|s| (s.b.rows.bvar(k), Some(k))).b.rows.reject_at(
+            &m,
+            "missing structural premise Spine(",
+            &[],
+            &[Bus::Get, Bus::Spine, Bus::Range12],
+            &format!("frame head bvar {k}"),
+        );
+    }
+}
+
+/// `iotaPartsOf` (rule 1, `Nat.succ` with one field) with each premise failing: the frame and
+/// the minors (refused at their first reader), each stated fact it reads, and the shapes of the
+/// minor (`qv`), of the major's head (`mh`) and of its levels (`us`).
+#[test]
+fn partsof_premises() {
+    let m = Mutations::new();
+    let air = "group-np-iota";
+    let missing = super::np_apart::missing;
+    let honest = || {
+        let mut s = Scenario::new();
+        scenario_rows(&mut s, &[]);
+        s
+    };
+    for (rule, bus, name) in [
+        ("np-iota-frame", Bus::NpIotaFrame, "NpIotaFrame"),
+        ("np-iota-minors-nil", Bus::NpMinors, "NpMinors"),
+    ] {
+        let mut s = honest();
+        s.b.rows.remove(rule, 0);
+        s.b.rows.reject(
+            &m,
+            &missing(name),
+            Expect::Bus(bus),
+            &format!("without {rule}"),
+        );
+    }
+    let field = |name: &str| honest_field("np-iota-partsof", 1, name);
+    let (d, inner, iargs, margs) = (field("d"), field("inner"), field("iargs"), field("margs"));
+    let drops: Vec<(Box<dyn Fn(Bus, &[u64]) -> bool>, Bus, &str, String)> = vec![
+        (
+            Box::new(move |bus, v| bus == Bus::NpStrip && v[0] == d),
+            Bus::NpStrip,
+            "NpStrip",
+            "its strip".into(),
+        ),
+        (
+            Box::new(move |bus, v| bus == Bus::NpPiAll && v[0] == inner),
+            Bus::NpPiAll,
+            "NpPiAll",
+            "its telescope".into(),
+        ),
+        (
+            Box::new(move |bus, v| bus == Bus::NpTake && v[0] == iargs),
+            Bus::NpTake,
+            "NpTake",
+            "the index take".into(),
+        ),
+        (
+            Box::new(move |bus, v| bus == Bus::NpTake && v[0] == margs),
+            Bus::NpTake,
+            "NpTake",
+            "the parameter take".into(),
+        ),
+    ];
+    for (drop, bus, name, label) in drops {
+        scenario_dropping(drop).b.rows.reject(
+            &m,
+            &missing(name),
+            Expect::Bus(bus),
+            &format!("partsof without {label}"),
+        );
+    }
+    for op in [3, 5, 4] {
+        scenario_dropping(move |bus, v| bus == Bus::NpMap && v[0] == op)
+            .b
+            .rows
+            .reject(
+                &m,
+                &missing("NpMap"),
+                Expect::Bus(Bus::NpMap),
+                &format!("partsof without map op {op}"),
+            );
+    }
+    for (name, bus, reason) in [
+        ("qv", Bus::Get, "missing structural premise Get("),
+        ("mh", Bus::Spine, "missing structural premise Spine("),
+    ] {
+        let mut s = honest();
+        let s0 = s.b.rows.sort_zero();
+        s.b.rows.set("np-iota-partsof", 1, name, s0);
+        s.b.rows.reject_at(
+            &m,
+            reason,
+            &[air],
+            &[bus],
+            &format!("partsof {name} of another shape"),
+        );
+    }
+    // Other levels than the major head's: the row's own equation, and its conclusion read by
+    // `rule-levels` at the head's.
+    let mut s = honest();
+    let z = s.b.rows.zero();
+    let zs = s.b.rows.levels(&[z]);
+    s.b.rows.set("np-iota-partsof", 1, "us", zs);
+    s.b.rows.reject_at(
+        &m,
+        "np-iota-partsof shape mismatch",
+        &[air],
+        &[Bus::NpPartsOf],
+        "partsof at other levels",
+    );
+}
+
+/// The `recFire` scenario of [`fire`]'s nested case (`tgt = 1 = k`, `mI = 2`): the recursor.
+fn nested_fire_rec(nat: u64) -> Rec {
+    let t = cl::cnst(nat, vec![ClLevel::Param(0)]);
+    Rec {
+        r: 0,
+        slot: nat,
+        n_idx: 1,
+        tgt: 1,
+        n_rules: 1,
+        ty: cl::pi(
+            cl::sort0(),
+            cl::pi(
+                cl::sort0(),
+                cl::pi(cl::mk_app_n(t, &[cl::sort0(), cl::bvar(0)]), cl::sort0()),
+            ),
+        ),
+    }
+}
+
+/// `fire-nested` and `fire-fb-short` at a member's recursor (`tgt < k`), and `fire-nested` at
+/// levels other than the major head's and at another parameter count `m`.
+#[test]
+fn fire_premises() {
+    let m = Mutations::new();
+    let air = "group-np-iota";
+    let nat = block(1).slots[0];
+    let rec = nested_fire_rec(nat);
+    for (rule, ty) in [
+        ("np-iota-fire-nested", rec.ty.clone()),
+        ("np-iota-fire-fb-short", cl::pi(cl::sort0(), cl::sort0())),
+    ] {
+        let mut b = block(1);
+        let case = Rec {
+            ty,
+            ..nested_fire_rec(nat)
+        };
+        fire_rows(&mut b, &case);
+        let member = Rec { tgt: 0, ..case };
+        member.assume(&mut b);
+        b.rows.set(rule, 0, "tgt", 0);
+        b.rows.reject(
+            &m,
+            "member major",
+            Expect::Bus(Bus::Range12),
+            &format!("{rule} at tgt < k"),
+        );
+    }
+    let mut b = block(1);
+    fire_rows(&mut b, &rec);
+    let lnil = b.rows.levels(&[]);
+    b.rows.set("np-iota-fire-nested", 0, "us", lnil);
+    b.rows.reject_at(
+        &m,
+        "shape mismatch",
+        &[air],
+        &[],
+        "fire-nested at other levels",
+    );
+    let mut b = block(1);
+    fire_rows(&mut b, &rec);
+    let mm = number(b.rows.nth("np-iota-fire-nested", 0), "m");
+    b.rows.set("np-iota-fire-nested", 0, "m", mm + 1);
+    b.rows.reject_at(
+        &m,
+        "truncated subtraction mismatch",
+        &[air],
+        &[Bus::NpTake],
+        "fire-nested at another parameter count",
+    );
+}
+
+/// `ann-unary` and `ann-binary` at wrapper constants of two levels, `rule-ann` at a level count
+/// other than the constructor's arity and without the fields' annotation list; and `rule-ann`
+/// accepted at `L = 1` for a constructor of one universe parameter, whose levels are
+/// `[param 1]` (the level representation's shift).
+#[test]
+fn ann_premises() {
+    let m = Mutations::new();
+    let air = "group-np-iota";
+    let mut b = Block::new();
+    ann_rows_at(&mut b, true, 2);
+    b.rows.reject_at(
+        &m,
+        "shape mismatch",
+        &[air],
+        &[],
+        "ann wrappers at two levels",
+    );
+    let mut s = Scenario::new();
+    ann_rule_skip(&mut s, true, "annl-fields");
+    s.b.rows.reject(
+        &m,
+        &super::np_apart::missing("NpAnnL"),
+        Expect::Bus(Bus::NpAnnL),
+        "rule-ann without the fields' annotations",
+    );
+    let mut s = Scenario::new();
+    ann_rule(&mut s, true);
+    let zero = s.zero.0;
+    let ctype = store(&mut s.b.rows, &s.zero.1);
+    s.b.assume(Bus::NpFCtor, &[zero, 1, ctype, 0, 0]);
+    s.b.rows.set("np-iota-rule-ann", 0, "arity", 1);
+    s.b.rows.reject_at(
+        &m,
+        "shape mismatch",
+        &[air],
+        &[],
+        "rule-ann at another arity",
+    );
+    // Accepted: `L = 1`, the constructor `Sort (param 0)` of arity 1 read at `[param 1]`.
+    let mut s = Scenario::new();
+    rule_ann_large(&mut s);
+    s.b.rows.accept(&m);
+}
+
+/// The `rule-ann` row of [`ann_rule`] at `L = 1` for a constructor `Sort (param 0)` of one
+/// universe parameter, read at `LevelParams(lv, 1) = [param 1]`.
+fn rule_ann_large(s: &mut Scenario) {
+    let rec = s.rec.clone();
+    let b = &mut s.b;
+    b.hdr[3] = 1;
+    let nil = b.rows.exprs(&[]);
+    let lnil = b.rows.levels(&[]);
+    let p1 = b.rows.param(1);
+    let lv = b.rows.levels(&[p1]);
+    let fd = store_all(&mut b.rows, &[cl::sort0()]);
+    let fd2 = store_all(&mut b.rows, &[cl::sort(ClLevel::Zero)]);
+    let ty = store(&mut b.rows, &rec.ty);
+    let ctype = store(&mut b.rows, &cl::sort(ClLevel::Param(0)));
+    let ct = store(&mut b.rows, &cl::sort(ClLevel::Param(1)));
+    b.rows.row("lparams-nil", &[("us", lnil), ("start", 1)]);
+    b.rows.row(
+        "lparams-snoc",
+        &[("us", lv), ("start", 1), ("p", lnil), ("u", p1)],
+    );
+    let zero = s.zero.0;
+    b.assume(Bus::NpRuleE, &[0, 0, zero, 0, nil, nil]);
+    b.assume(Bus::NpPartsOf, &[0, 0, fd, nil, lnil, nil]);
+    b.assume(Bus::NpPartsAt, &[0, 0, fd2, nil, lnil, nil]);
+    b.assume(Bus::NpFCtor, &[zero, 1, ctype, 0, 0]);
+    b.assume(Bus::NpFire, &[0, 0, 0, 0]);
+    b.rows.assume(Bus::NpStrip, &[ty, 0, nil, ty]);
+    b.rows.assume(Bus::NpLInst, &[ctype, lv, ct]);
+    b.rows.assume(Bus::NpStrip, &[ct, 0, nil, ct]);
+    b.assume(Bus::NpAnnL, &[nil, nil, 0]);
+    b.assume(Bus::NpAnnL, &[fd, fd2, 0]);
+    rec.assume(b);
+    b.assume_hdr(&[]);
+    let mut fields = vec![("r", 0), ("i", 0)];
+    fields.extend(named(&RULE, &[zero, 0, nil, nil]));
+    fields.extend([
+        ("fd", fd),
+        ("idx", nil),
+        ("us", lnil),
+        ("params", nil),
+        ("fd2", fd2),
+        ("arity", 1),
+        ("ctype", ctype),
+        ("cnp", 0),
+        ("cnf", 0),
+    ]);
+    fields.extend(named(&REC, &rec.values(b)));
+    fields.extend(b.hdr_fields());
+    fields.extend([
+        ("rd", nil),
+        ("rr", ty),
+        ("lv", lv),
+        ("ct", ct),
+        ("pd", nil),
+        ("pp", ct),
+    ]);
+    b.row("np-iota-rule-ann", &fields);
 }
