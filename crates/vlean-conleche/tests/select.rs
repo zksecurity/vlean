@@ -635,3 +635,103 @@ fn parameter_apartness_premises() {
         j("ParamsApartAt", "shortR", "conclusion")
     );
 }
+
+#[test]
+fn recursive_leaf_premises_of_row_reference_and_match() {
+    let x = example("rose");
+    let sh = layout::shape(&x.p, &x.w.sort);
+    let roles: vlean_conleche::block::Roles = &context::no_roles;
+    let b = layout::ctor_row_bundle(&x.before, roles, &x.src, &x.p);
+    let former_tys: Vec<Expr> = sh.formers().iter().map(|f| f.ty.clone()).collect();
+    // A constructor with a recursive field, and its row.
+    let (c, k, m) =
+        x.w.gen
+            .ctors
+            .iter()
+            .enumerate()
+            .find_map(|(c, xs)| {
+                xs.iter()
+                    .find(|k| {
+                        k.kinds.iter().any(|f| {
+                            matches!(f, vlean_conleche::generator::ClassField::Recursive(..))
+                        })
+                    })
+                    .map(|k| (c, k.clone(), x.w.classes[c].clone()))
+            })
+            .expect("a recursive field");
+    let row = NestCtorNf {
+        ctor: k.cv.name,
+        lvls: m.lvls.clone(),
+        ds: m.ds.clone(),
+        ty: k.ty_n.clone(),
+    };
+    assert_eq!(
+        row_match(&b.view, &sh, &former_tys, &x.w.gen, &k, &row),
+        Ok(())
+    );
+    assert_eq!(
+        row_ref_at(&sh, &x.w.gen, &x.w.read, c as u64, &k, &k.ty_n, &row),
+        Ok(())
+    );
+    // The recursive field's type, rewritten: `f` maps the field's leaf `I args` to a new leaf.
+    let field = k
+        .kinds
+        .iter()
+        .position(|f| matches!(f, vlean_conleche::generator::ClassField::Recursive(..)))
+        .unwrap();
+    let rewrite = |f: &dyn Fn(&Expr) -> Expr| {
+        let (mut doms, res) = expr::pi_binders(&k.ty_n);
+        doms[field] = f(&doms[field]);
+        doms.iter()
+            .rev()
+            .fold(res, |acc, d| expr::pi(d.clone(), acc))
+    };
+    // `keyMatch`: the leaf's parameter is a sort, not the class's.
+    let ty = rewrite(&|d| {
+        let args = expr::get_app_args(d);
+        let mut args2 = args.clone();
+        args2[0] = Expr::Sort(Level::Zero);
+        expr::mk_app_n(expr::get_app_fn(d).clone(), &args2)
+    });
+    let e = NestCtorNf {
+        ty: ty.clone(),
+        ..row.clone()
+    };
+    assert_eq!(
+        row_match(&b.view, &sh, &former_tys, &x.w.gen, &k, &e),
+        j("RowMatch", "", "keyMatch")
+    );
+    // `head`: the leaf's head is not the class's family.
+    let ty = rewrite(&|d| expr::mk_app_n(Expr::Const(999, vec![]), &expr::get_app_args(d)));
+    let e = NestCtorNf {
+        ty: ty.clone(),
+        ..row.clone()
+    };
+    assert_eq!(
+        row_match(&b.view, &sh, &former_tys, &x.w.gen, &k, &e),
+        j("RowMatch", "", "head")
+    );
+    // `leaf`: the field has fewer binders than the recursive telescope claims.
+    let mut k2 = k.clone();
+    k2.kinds[field] = match k2.kinds[field] {
+        vlean_conleche::generator::ClassField::Recursive(t, tele) => {
+            vlean_conleche::generator::ClassField::Recursive(t, tele + 1)
+        }
+        ref other => other.clone(),
+    };
+    assert_eq!(
+        row_match(&b.view, &sh, &former_tys, &x.w.gen, &k2, &row),
+        j("RowMatch", "", "leaf")
+    );
+    // `RowRefAt` leaf: the walked datum and the row agree on a head other than the class's family,
+    // which still mentions a member (so the tele and kinds premises hold).
+    let k3 = vlean_conleche::generator::ClassCtor {
+        ty_n: ty.clone(),
+        ..k.clone()
+    };
+    let e = NestCtorNf { ty, ..row.clone() };
+    assert_eq!(
+        row_ref_at(&sh, &x.w.gen, &x.w.read, c as u64, &k3, &k3.ty_n, &e),
+        j("RowRefAt", "", "leaf")
+    );
+}
