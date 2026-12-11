@@ -181,10 +181,8 @@ const OTHER_INPUTS: [(&str, &str); 9] = [
 ];
 
 /// The facts of the families that do not emit yet, stated by hand: `shift` (`NpInst1`, `NpAbs1`,
-/// `NpLInst`), `level` (`ClEq`), `occur` (`NpLpIn`), `view` (`NpViewAny`, `NpStage`) and `header`
-/// (`NpHdr`).
-const STATED: [&str; 8] = [
-    "ClEq",
+/// `NpLInst`), `occur` (`NpLpIn`), `view` (`NpViewAny`, `NpStage`) and `header` (`NpHdr`).
+const STATED: [&str; 7] = [
     "NpAbs1",
     "NpHdr",
     "NpInst1",
@@ -194,11 +192,13 @@ const STATED: [&str; 8] = [
     "NpViewAny",
 ];
 
-/// The `compare` and `infer` rules the repository's nested blocks reach. The others need
+/// The `compare`, `infer` and `level` rules the repository's nested blocks reach. The others need
 /// derivations no input has: `∀` telescopes, stream comparisons (a stored recursor type or rule
 /// that differs from the generated one), wrappers, aliases, definition paths, β, and literals; the
-/// rigid and `let` rules only `LetRose` and `SpecialRose` reach.
-const REACHED: [&str; 21] = [
+/// rigid and `let` rules only `LetRose` and `SpecialRose` reach. Their level comparisons are
+/// equal after `simplify`; [`level_rows_of_generated_calls_are_accepted`] reaches the rest of
+/// `level`.
+const REACHED: [&str; 27] = [
     "np-compare-at",
     "np-compare-cmp-scalar",
     "np-compare-ls-pi",
@@ -220,13 +220,19 @@ const REACHED: [&str; 21] = [
     "np-infer-sort",
     "np-infer-spine-cons",
     "np-infer-spine-nil",
+    "np-level-comb-succ",
+    "np-level-comb-zl",
+    "np-level-eq-simp",
+    "np-level-simp-max",
+    "np-level-simp-succ",
+    "np-level-simp-zero",
 ];
 
-/// The `compare` and `infer` rows of every nested block of the repository's inputs (but
+/// The `compare`, `infer` and `level` rows of every nested block of the repository's inputs (but
 /// `NestedAxiom` and `Lean.Syntax`) replay in `vlean-refcheck` and pass the AIR debugger, with the
 /// facts of the families that do not emit yet stated by hand.
 #[test]
-fn compare_and_infer_rows_of_the_nested_examples_are_accepted() {
+fn compare_infer_and_level_rows_of_the_nested_examples_are_accepted() {
     let m = Mutations::new();
     let blocks = BLOCKS
         .into_iter()
@@ -237,7 +243,12 @@ fn compare_and_infer_rows_of_the_nested_examples_are_accepted() {
     for (source, block) in blocks {
         let (x, mut rows, slots) = certified(source, block);
         let before = rows.certificate().rules.len();
-        stated.extend(emitted(&x, &mut rows, slots, &["compare", "infer"]));
+        stated.extend(emitted(
+            &x,
+            &mut rows,
+            slots,
+            &["compare", "infer", "level"],
+        ));
         reached.extend(
             rows.certificate().rules[before..]
                 .iter()
@@ -248,4 +259,133 @@ fn compare_and_infer_rows_of_the_nested_examples_are_accepted() {
     }
     assert_eq!(stated, BTreeSet::from(STATED));
     assert_eq!(reached, REACHED.map(String::from).into());
+}
+
+/// A deterministic generator of small judged levels over the universe names `ns`.
+struct Levels(u64);
+
+impl Levels {
+    fn next(&mut self, n: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % n
+    }
+
+    fn level(&mut self, ns: &[u64], depth: u32) -> Level {
+        use vlean_conleche::level::{imax, max, param, succ, Level as L};
+        let pick = if depth == 0 {
+            self.next(2)
+        } else {
+            self.next(7)
+        };
+        match pick {
+            0 => L::Zero,
+            1 => param(ns[self.next(ns.len() as u64) as usize]),
+            2 => succ(self.level(ns, depth - 1)),
+            3 => max(self.level(ns, depth - 1), self.level(ns, depth - 1)),
+            4 => {
+                // `imax _ (param p)`: `imaxRules`' `byCases` arms.
+                let p = param(ns[self.next(ns.len() as u64) as usize]);
+                imax(self.level(ns, depth - 1), p)
+            }
+            _ => imax(self.level(ns, depth - 1), self.level(ns, depth - 1)),
+        }
+    }
+}
+
+type Level = vlean_conleche::level::Level;
+
+/// The number of `level` rules: the generated calls reach each.
+const LEVEL_RULES: usize = 85;
+
+/// The `level` rows of generated calls (`isEquiv`, `leqCore` at small fuel, structural
+/// disequality, substitution, `isEquivList`, `lvlEq`) over the universe names of `TwoParameters`
+/// replay in `vlean-refcheck` and pass the AIR debugger with no fact stated by hand, and reach
+/// every `level` rule.
+#[test]
+fn level_rows_of_generated_calls_are_accepted() {
+    use emit::level as lv;
+    use vlean_conleche::expr as ce;
+    let m = Mutations::new();
+    let (x, mut rows, slots) = certified(NESTED_ADMISSION, "TwoParameters");
+    let before = rows.certificate().rules.len();
+    let c = x.p.original.members[0].former.index;
+    {
+        let mut driven = Driven {
+            rows: &mut rows,
+            slots,
+        };
+        let mut cx = emit::Cx::new(&mut driven, &x, 1, 1);
+        let ns = cx.a2().to_vec();
+        let mut g = Levels(0x9e37_79b9_7f4a_7c15);
+        for _ in 0..200 {
+            let (a, b) = (g.level(&ns, 3), g.level(&ns, 3));
+            lv::cl_eq(&mut cx, &a, &b);
+            lv::cl_eq(&mut cx, &a, &a);
+            for f in 0..4 {
+                for d in -1..=1 {
+                    lv::cl_leq(&mut cx, f, &a, &b, d);
+                    lv::cl_leq(&mut cx, f, &a, &a, d);
+                }
+            }
+            if a != b {
+                use vlean_conleche::level::max;
+                lv::cl_neq(&mut cx, &a, &b);
+                lv::cl_neq(
+                    &mut cx,
+                    &max(a.clone(), a.clone()),
+                    &max(a.clone(), b.clone()),
+                );
+                lv::lv_neq_a(&mut cx, &[a.clone(), b.clone()], &[a.clone(), a.clone()]);
+                lv::lv_neq_a(&mut cx, std::slice::from_ref(&a), &[b.clone(), a.clone()]);
+            }
+            lv::lv_neq_a(&mut cx, &[], std::slice::from_ref(&a));
+            lv::lv_neq_a(&mut cx, std::slice::from_ref(&a), &[]);
+            lv::cl_eq_l(&mut cx, &[a.clone(), b.clone()], &[b.clone(), a.clone()]);
+            lv::cl_eq_l(&mut cx, std::slice::from_ref(&a), &[a.clone(), b.clone()]);
+            lv::cl_eq_l(&mut cx, &[a.clone(), b.clone()], std::slice::from_ref(&a));
+            lv::cl_never(&mut cx, &a);
+            // Positional substitution of a level over the names `ns` by fewer images than names.
+            let us: Vec<Id> = [&b, &a].map(|u| cx.l(u)).to_vec();
+            lv::l_subst_a(&mut cx, &ns, &[a.clone(), b.clone()], &us);
+            // `lvlEq` on terms whose levels are equivalent.
+            let s = vlean_conleche::level::simplify(&a);
+            let (sa, ss) = (ce::sort(a.clone()), ce::sort(s.clone()));
+            let pairs = [
+                (sa.clone(), ss.clone()),
+                (ce::cnst(c, vec![a.clone()]), ce::cnst(c, vec![s.clone()])),
+                (
+                    ce::app(sa.clone(), sa.clone()),
+                    ce::app(ss.clone(), ss.clone()),
+                ),
+                (
+                    ce::lam(sa.clone(), sa.clone()),
+                    ce::lam(ss.clone(), ss.clone()),
+                ),
+                (
+                    ce::pi(sa.clone(), sa.clone()),
+                    ce::pi(ss.clone(), ss.clone()),
+                ),
+                (
+                    ce::let_e(sa.clone(), sa.clone(), sa.clone()),
+                    ce::let_e(ss.clone(), ss.clone(), ss.clone()),
+                ),
+                (ce::proj(c, 0, sa.clone()), ce::proj(c, 0, ss.clone())),
+            ];
+            for (y, z) in pairs {
+                if ce::lvl_eq(&y, &z) {
+                    lv::lvl_eq(&mut cx, &y, &z);
+                }
+            }
+        }
+        assert!(cx.assumed().is_empty());
+    }
+    let reached: BTreeSet<String> = rows.certificate().rules[before..]
+        .iter()
+        .filter(|r| r.rule.starts_with("np-level-"))
+        .map(|r| r.rule.clone())
+        .collect();
+    rows.accept(&m);
+    assert_eq!(reached.len(), LEVEL_RULES, "{reached:?}");
 }
