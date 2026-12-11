@@ -112,8 +112,11 @@ impl Np {
         self.row(rule, &fields);
     }
 
-    /// State a fact of another family once.
+    /// State a fact of another family once, unless [`without`] leaves `bus` out.
     pub(super) fn assume(&mut self, bus: Bus, values: &[u64]) {
+        if SKIP.with(|skip| skip.borrow().contains(&bus)) {
+            return;
+        }
         if self.assumed.insert((format!("{bus:?}"), values.to_vec())) {
             self.rows.assume(bus, values);
         }
@@ -340,6 +343,19 @@ impl Np {
         self.row_k(rule, &[&base[..], &extra].concat());
         res
     }
+}
+
+std::thread_local! {
+    /// The buses whose stated facts [`Np::assume`] leaves out, set by [`without`].
+    static SKIP: std::cell::RefCell<Vec<Bus>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The rows `build` makes, with every fact of `bus` left unstated.
+fn without(bus: Bus, build: impl FnOnce() -> Np) -> Np {
+    SKIP.with(|skip| skip.borrow_mut().push(bus));
+    let np = build();
+    SKIP.with(|skip| skip.borrow_mut().clear());
+    np
 }
 
 /// The node with id `id` of a store.
@@ -1694,5 +1710,382 @@ fn ends_other() {
         SHAPE,
         shape(&m, "np-infer-ends-other"),
         "other arm on a pi",
+    );
+}
+
+/// The field value `p - 1` of BabyBear, a natural `n - 1` at `n = 0`.
+const MINUS_ONE: u64 = 2_013_265_920;
+
+/// Refuse the rows: the replay with `reason`, the circuit at `expected`.
+fn refuse(m: &Mutations, np: Np, reason: &str, expected: Expect, label: &str) {
+    np.rows.reject(m, reason, expected, label);
+}
+
+/// `InferAt.app` with each premise failing alone: a stated fact left out, the argument's typing
+/// row removed, a premise height raised to the row's own, the function type not a `∀`.
+#[test]
+fn infer_app_premises() {
+    let m = Mutations::new();
+    for (bus, name) in [
+        (Bus::NpHN, "NpHN"),
+        (Bus::NpCmpAt, "NpCmpAt"),
+        (Bus::NpInst1, "NpInst1"),
+    ] {
+        let np = without(bus, || infer_app_rows(0, 0));
+        refuse(&m, np, &missing(name), Expect::Bus(bus), name);
+    }
+    let mut np = infer_app_rows(0, 0);
+    np.rows.remove("np-infer-fvar", 1);
+    refuse(
+        &m,
+        np,
+        &missing("NpInfer"),
+        Expect::Bus(Bus::NpInfer),
+        "argument untyped",
+    );
+    // Each premise height raised to the row's own, the premise derived there too.
+    for height in ["h_n", "h_a"] {
+        let mut np = infer_app_rows(0, 0);
+        let s0 = np.rows.sort_zero();
+        let pi = np.rows.pi(s0, s0);
+        if height == "h_n" {
+            np.assume_k(Bus::NpHN, &[0, 0, 1, pi, pi]);
+        } else {
+            let a = np.rows.fvar(1, s0);
+            np.infer_fvar(0, 1, 2, a);
+        }
+        np.rows.set("np-infer-app", 0, height, 1);
+        refuse(&m, np, BELOW, Expect::Bus(Bus::Range12), height);
+    }
+    let mut np = infer_app_rows(0, 0);
+    let s0 = np.rows.sort_zero();
+    let pi = np.rows.pi(s0, s0);
+    np.assume_k(Bus::NpHN, &[0, 0, 0, pi, s0]);
+    np.rows.set("np-infer-app", 0, "pi", s0);
+    refuse(
+        &m,
+        np,
+        SHAPE,
+        shape(&m, "np-infer-app"),
+        "function type not a ∀",
+    );
+}
+
+/// `InferAt.pi` with each premise failing alone.
+#[test]
+fn infer_pi_premises() {
+    let m = Mutations::new();
+    for (bus, name) in [(Bus::NpHN, "NpHN"), (Bus::NpInst1, "NpInst1")] {
+        let np = without(bus, || infer_pi_rows(1));
+        refuse(&m, np, &missing(name), Expect::Bus(bus), name);
+    }
+    let mut np = infer_pi_rows(1);
+    np.rows.remove("np-infer-sort", 0);
+    refuse(
+        &m,
+        np,
+        &missing("NpInfer"),
+        Expect::Bus(Bus::NpInfer),
+        "domain untyped",
+    );
+    for height in ["h_d", "h_dn", "h_r", "h_rn"] {
+        let mut np = infer_pi_rows(1);
+        let s0 = np.rows.sort_zero();
+        match height {
+            "h_d" => drop(np.infer_sort(0, 1, 0, s0)),
+            "h_r" => drop(np.infer_sort(0, 1, 1, s0)),
+            _ => {
+                let zero = np.rows.zero();
+                let one = np.rows.succ(zero);
+                let s1 = np.rows.sort(one);
+                np.assume_k(Bus::NpHN, &[0, 0, 1, s1, s1]);
+            }
+        }
+        np.rows.set("np-infer-pi", 0, height, 1);
+        refuse(&m, np, BELOW, Expect::Bus(Bus::Range12), height);
+    }
+    // The opened variable at another depth than the binder's.
+    let mut np = infer_pi_rows(1);
+    let s0 = np.rows.sort_zero();
+    let x = np.rows.fvar(1, s0);
+    np.assume(Bus::NpInst1, &[s0, x, 0, s0]);
+    np.rows.set("np-infer-pi", 0, "x", x);
+    refuse(
+        &m,
+        np,
+        SHAPE,
+        shape(&m, "np-infer-pi"),
+        "pi variable at d + 1",
+    );
+}
+
+/// `InferAt.lam` with each premise failing alone.
+#[test]
+fn infer_lam_premises() {
+    let m = Mutations::new();
+    let honest = || infer_lam_rows(|rows| rows.sort_zero());
+    let np = without(Bus::NpInst1, honest);
+    refuse(
+        &m,
+        np,
+        &missing("NpInst1"),
+        Expect::Bus(Bus::NpInst1),
+        "NpInst1",
+    );
+    let mut np = honest();
+    np.rows.remove("np-infer-hn", 0);
+    refuse(
+        &m,
+        np,
+        &missing("NpHN"),
+        Expect::Bus(Bus::NpHN),
+        "domain sort",
+    );
+    let mut np = honest();
+    np.rows.remove("np-infer-fvar", 0);
+    refuse(
+        &m,
+        np,
+        &missing("NpInfer"),
+        Expect::Bus(Bus::NpInfer),
+        "body untyped",
+    );
+    for height in ["h_d", "h_dn", "h_r"] {
+        let mut np = honest();
+        let s0 = np.rows.sort_zero();
+        match height {
+            "h_d" => drop(np.infer_sort(0, 2, 0, s0)),
+            "h_dn" => {
+                let zero = np.rows.zero();
+                let one = np.rows.succ(zero);
+                let s1 = np.rows.sort(one);
+                np.assume_k(Bus::NpHN, &[0, 0, 2, s1, s1]);
+            }
+            _ => {
+                let x = np.rows.fvar(0, s0);
+                np.infer_fvar(0, 2, 1, x);
+            }
+        }
+        np.rows.set("np-infer-lam", 0, height, 2);
+        refuse(&m, np, BELOW, Expect::Bus(Bus::Range12), height);
+    }
+}
+
+/// `InferAt.letE` with each premise failing alone.
+#[test]
+fn infer_let_premises() {
+    let m = Mutations::new();
+    for (bus, name) in [(Bus::NpHN, "NpHN"), (Bus::NpInst1, "NpInst1")] {
+        let np = without(bus, || infer_let_rows(true));
+        refuse(&m, np, &missing(name), Expect::Bus(bus), name);
+    }
+    let mut np = infer_let_rows(true);
+    np.rows.remove("np-infer-fvar", 0);
+    refuse(
+        &m,
+        np,
+        &missing("NpInfer"),
+        Expect::Bus(Bus::NpInfer),
+        "value untyped",
+    );
+    for height in ["h_t", "h_tn", "h_v", "h_b"] {
+        let mut np = infer_let_rows(true);
+        let s0 = np.rows.sort_zero();
+        let x = np.rows.fvar(0, s0);
+        match height {
+            "h_t" => drop(np.infer_sort(0, 1, 1, s0)),
+            "h_tn" => {
+                let zero = np.rows.zero();
+                let one = np.rows.succ(zero);
+                let s1 = np.rows.sort(one);
+                np.assume_k(Bus::NpHN, &[0, 0, 1, s1, s1]);
+            }
+            _ => drop(np.infer_fvar(0, 1, 1, x)),
+        }
+        np.rows.set("np-infer-let", 0, height, 1);
+        refuse(&m, np, BELOW, Expect::Bus(Bus::Range12), height);
+    }
+}
+
+/// `SpineAt.cons` with each premise failing alone, the rest read at `j + 1`.
+#[test]
+fn spine_cons_premises() {
+    let m = Mutations::new();
+    for (bus, name) in [(Bus::NpCmpAt, "NpCmpAt"), (Bus::NpInst1, "NpInst1")] {
+        let np = without(bus, || spine_cons_rows(true));
+        refuse(&m, np, &missing(name), Expect::Bus(bus), name);
+    }
+    let mut np = spine_cons_rows(true);
+    np.rows.remove("np-infer-fvar", 0);
+    refuse(
+        &m,
+        np,
+        &missing("NpInfer"),
+        Expect::Bus(Bus::NpInfer),
+        "argument untyped",
+    );
+    let mut np = spine_cons_rows(true);
+    np.rows.remove("get-last", 0);
+    refuse(
+        &m,
+        np,
+        "missing structural premise Get(",
+        Expect::Bus(Bus::Get),
+        "argument not read",
+    );
+    let mut np = spine_cons_rows(true);
+    np.rows.set("np-infer-spine-nil", 0, "j", 2);
+    refuse(
+        &m,
+        np,
+        &missing("NpSpine"),
+        Expect::Bus(Bus::NpSpine),
+        "rest not at j + 1",
+    );
+    for height in ["h_a", "h_r"] {
+        let mut np = spine_cons_rows(true);
+        let s0 = np.rows.sort_zero();
+        let a = np.rows.fvar(0, s0);
+        if height == "h_a" {
+            np.infer_fvar(0, 1, 1, a);
+        } else {
+            let args = np.rows.exprs(&[a]);
+            let rest = [("b", 0), ("h", 1), ("d", 1), ("ty", s0), ("args", args)];
+            np.row_k("np-infer-spine-nil", &[&rest[..], &[("j", 1)]].concat());
+        }
+        np.rows.set("np-infer-spine-cons", 0, height, 1);
+        refuse(&m, np, BELOW, Expect::Bus(Bus::Range12), height);
+    }
+}
+
+/// `DefinitionPath` by `delta`: accepted with an argument (`Nat (Sort 0)` unfolds to
+/// `(Sort 0 → Sort 0) (Sort 0)`), and refused at `n = 0`, at premise heights not below, at a
+/// level count other than the arity, and without the instantiation of the value.
+#[test]
+fn def_delta_premises() {
+    let m = Mutations::new();
+    let (mut np, nat) = Np::with_nat();
+    let us = np.rows.levels(&[]);
+    let s0 = np.rows.sort_zero();
+    let v = np.rows.pi(s0, s0);
+    let head = np.rows.cnst(nat, us);
+    let (args, e) = np.apps(head, &[s0]);
+    let (_, next) = np.apps(v, &[s0]);
+    np.refl(0, e);
+    np.assume_k(Bus::NpViewDefn, &[0, nat, 0, v, v]);
+    np.assume(Bus::NpLInst, &[v, us, v]);
+    np.assume_k(Bus::NpDef, &[1, 1, 0, next, next]);
+    let fields = [
+        ("h", 2),
+        ("n", 1),
+        ("e", e),
+        ("nf", next),
+        ("m", e),
+        ("head", head),
+    ];
+    let parts = [
+        ("c", nat),
+        ("us", us),
+        ("args", args),
+        ("lvl", 0),
+        ("arity", 0),
+        ("type", v),
+        ("value", v),
+        ("unfolded", v),
+        ("next", next),
+    ];
+    np.row_k(
+        "np-infer-def-delta",
+        &[&bundle(1)[..], &fields, &parts, &[("h_r", 0), ("h_n", 1)]].concat(),
+    );
+    np.rows.accept(&m);
+    // `n = 0`, its premise stated at `n - 1`.
+    let mut np = def_delta_rows(0);
+    let s0 = np.rows.sort_zero();
+    let v = np.rows.pi(s0, s0);
+    np.assume_k(Bus::NpDef, &[1, 1, MINUS_ONE, v, v]);
+    np.rows.set("np-infer-def-delta", 0, "n", 0);
+    refuse(
+        &m,
+        np,
+        "no step",
+        Expect::Bus(Bus::Range12),
+        "delta at n = 0",
+    );
+    for height in ["h_r", "h_n"] {
+        let mut np = def_delta_rows(0);
+        let nat = nested::slot_named(np.rows.certificate(), "Nat") as u64;
+        let us = np.rows.levels(&[]);
+        let e = np.rows.cnst(nat, us);
+        let s0 = np.rows.sort_zero();
+        let v = np.rows.pi(s0, s0);
+        if height == "h_r" {
+            np.refl(2, e);
+        } else {
+            np.assume_k(Bus::NpDef, &[1, 2, 0, v, v]);
+        }
+        np.rows.set("np-infer-def-delta", 0, height, 2);
+        refuse(&m, np, BELOW, Expect::Bus(Bus::Range12), height);
+    }
+    // One level parameter claimed for the entry, no level given.
+    let mut np = def_delta_rows(0);
+    let nat = nested::slot_named(np.rows.certificate(), "Nat") as u64;
+    let s0 = np.rows.sort_zero();
+    let v = np.rows.pi(s0, s0);
+    np.assume_k(Bus::NpViewDefn, &[0, nat, 1, v, v]);
+    np.rows.set("np-infer-def-delta", 0, "arity", 1);
+    refuse(
+        &m,
+        np,
+        SHAPE,
+        shape(&m, "np-infer-def-delta"),
+        "delta arity",
+    );
+    let np = without(Bus::NpLInst, || def_delta_rows(0));
+    refuse(
+        &m,
+        np,
+        &missing("NpLInst"),
+        Expect::Bus(Bus::NpLInst),
+        "NpLInst",
+    );
+}
+
+/// `Rigid.family` requires `e.looseBVarRange = 0` (`NpLBB(e, 0)`), as `rigid-pi` and
+/// `rigid-fvar` do.
+#[test]
+fn rigid_family_bound() {
+    let m = Mutations::new();
+    let np = without(Bus::NpLBB, || const_head_rows("np-infer-rigid-family", 1));
+    refuse(
+        &m,
+        np,
+        &missing("NpLBB"),
+        Expect::Bus(Bus::NpLBB),
+        "rigid family NpLBB",
+    );
+}
+
+/// `nonProofHead` of a constant read from a later view, and `false` claimed where it is `true`.
+#[test]
+fn nph_const_premises() {
+    let m = Mutations::new();
+    let mut np = nph_const_rows(0, true, None, 0, 0);
+    let nat = nested::slot_named(np.rows.certificate(), "Nat") as u64;
+    let s0 = np.rows.sort_zero();
+    np.assume_k(Bus::NpViewAny, &[1, nat, 0, s0]);
+    np.rows.set("np-infer-nph-const", 0, "lvl", 1);
+    refuse(
+        &m,
+        np,
+        "later view",
+        Expect::Bus(Bus::Range12),
+        "nph const later view",
+    );
+    nph_const_rows(0, true, Some(0), 0, 0).rows.reject(
+        &m,
+        "another result",
+        shape(&m, "np-infer-nph-const"),
+        "const false of a type",
     );
 }
