@@ -722,29 +722,55 @@ pub fn normal(cx: &mut Cx, b: B, e: &Expr, nf: &Expr, t: &NormalAt) -> u64 {
     }
 }
 
-/// `NpNonProof(K, b, e)`: `nonProofHead view(b) e = true`, by its case on `e`.
-pub fn non_proof(cx: &mut Cx, b: B, e: &Expr) {
+/// `NpNonProof(K, b, e, res)`: `res = nonProofHead view(b) e`, by its case on `e`.
+pub fn non_proof(cx: &mut Cx, b: B, e: &Expr) -> bool {
     let view = &cx.bundles[b as usize].view;
-    assert!(non_proof_head(view, e), "nonProofHead is false");
+    let expected = non_proof_head(view, e);
     let ei = cx.e(e);
     // NestedPublicNormalization.lean nonProofHead
-    match e {
-        Expr::Sort(_) => cx.keyed("np-infer-nph-sort", &[("b", b), ("e", ei)]),
-        Expr::ForallE(..) => cx.keyed("np-infer-nph-pi", &[("b", b), ("e", ei)]),
-        Expr::Lit(_) => cx.keyed("np-infer-nph-lit", &[("b", b), ("e", ei)]),
+    let res = match e {
+        Expr::Sort(_) => {
+            cx.keyed("np-infer-nph-sort", &[("b", b), ("e", ei)]);
+            true
+        }
+        Expr::ForallE(..) => {
+            cx.keyed("np-infer-nph-pi", &[("b", b), ("e", ei)]);
+            true
+        }
+        Expr::Lit(_) => {
+            cx.keyed("np-infer-nph-lit", &[("b", b), ("e", ei)]);
+            true
+        }
+        Expr::BVar(_) => {
+            cx.keyed("np-infer-nph-bvar", &[("b", b), ("e", ei)]);
+            false
+        }
+        Expr::Proj(..) => {
+            cx.keyed("np-infer-nph-proj", &[("b", b), ("e", ei)]);
+            false
+        }
         Expr::FVar(i, t) => {
             let a2 = cx.a2().to_vec();
-            ends(cx, t, &a2);
+            let res = ends(cx, t, &a2);
             let ti = cx.e(t);
             cx.keyed(
                 "np-infer-nph-fvar",
-                &[("b", b), ("e", ei), ("i", *i), ("t", ti)],
+                &[
+                    ("b", b),
+                    ("e", ei),
+                    ("i", *i),
+                    ("t", ti),
+                    ("res", res.into()),
+                ],
             );
+            res
         }
+        // The `some` arm: the head constant resolves in the view (the `none` arm has no rule).
         Expr::Const(c, us) => {
             let (lvl, ci) = view::any(cx, *c);
             let cv = ci.to_constant_val().clone();
-            ends(cx, &cv.ty, &cv.level_params);
+            let ends_ = ends(cx, &cv.ty, &cv.level_params);
+            let res = us.len() == cv.level_params.len() && ends_;
             let (slot, usi, tyc) = (cx.slot(*c), cx.ls(us), cx.entry_type(&ci));
             cx.keyed(
                 "np-infer-nph-const",
@@ -755,29 +781,46 @@ pub fn non_proof(cx: &mut Cx, b: B, e: &Expr) {
                     ("c", slot),
                     ("us", usi),
                     ("lvl", lvl),
-                    ("arity", len(us.len())),
+                    ("arity", len(cv.level_params.len())),
                     ("type", tyc),
+                    ("ends", ends_.into()),
+                    ("res", res.into()),
                 ],
             );
+            res
         }
         Expr::App(f, a) => {
-            non_proof(cx, b, f);
+            let res = non_proof(cx, b, f);
             let (fi, ai) = (cx.e(f), cx.e(a));
             cx.keyed(
                 "np-infer-nph-app",
-                &[("b", b), ("e", ei), ("f", fi), ("a", ai)],
+                &[
+                    ("b", b),
+                    ("e", ei),
+                    ("f", fi),
+                    ("a", ai),
+                    ("res", res.into()),
+                ],
             );
+            res
         }
         Expr::Lam(t, body) => {
-            non_proof(cx, b, body);
+            let res = non_proof(cx, b, body);
             let (ti, bi) = (cx.e(t), cx.e(body));
             cx.keyed(
                 "np-infer-nph-lam",
-                &[("b", b), ("e", ei), ("t", ti), ("body", bi)],
+                &[
+                    ("b", b),
+                    ("e", ei),
+                    ("t", ti),
+                    ("body", bi),
+                    ("res", res.into()),
+                ],
             );
+            res
         }
         Expr::LetE(t, v, body) => {
-            non_proof(cx, b, body);
+            let res = non_proof(cx, b, body);
             let y = [&**t, &**v, &**body].map(|y| cx.e(y));
             cx.keyed(
                 "np-infer-nph-let",
@@ -787,25 +830,39 @@ pub fn non_proof(cx: &mut Cx, b: B, e: &Expr) {
                     ("t", y[0]),
                     ("v", y[1]),
                     ("body", y[2]),
+                    ("res", res.into()),
                 ],
             );
+            res
         }
-        Expr::BVar(_) | Expr::Proj(..) => unreachable!("nonProofHead is false on bvar and proj"),
-    }
+    };
+    assert_eq!(res, expected, "nonProofHead disagrees with its rows");
+    res
 }
 
-/// `NpEndsSort(e)`: `endsInSort e = true`, for `e` over the universe names `ps`.
-pub fn ends(cx: &mut Cx, e: &Expr, ps: &[Name]) {
-    assert!(ends_in_sort(e), "endsInSort is false");
+/// `NpEndsSort(e, res)`: `res = endsInSort e`, for `e` over the universe names `ps`.
+pub fn ends(cx: &mut Cx, e: &Expr, ps: &[Name]) -> bool {
     let ei = cx.e_in(e, ps);
     // NestedPublicNormalization.lean endsInSort
-    match e {
-        Expr::Sort(_) => cx.row("np-infer-ends-sort", &[("e", ei)]),
-        Expr::ForallE(t, body) => {
-            ends(cx, body, ps);
-            let (ti, bi) = (cx.e_in(t, ps), cx.e_in(body, ps));
-            cx.row("np-infer-ends-pi", &[("e", ei), ("t", ti), ("body", bi)]);
+    let res = match e {
+        Expr::Sort(_) => {
+            cx.row("np-infer-ends-sort", &[("e", ei)]);
+            true
         }
-        _ => unreachable!(),
-    }
+        Expr::ForallE(t, body) => {
+            let res = ends(cx, body, ps);
+            let (ti, bi) = (cx.e_in(t, ps), cx.e_in(body, ps));
+            cx.row(
+                "np-infer-ends-pi",
+                &[("e", ei), ("t", ti), ("body", bi), ("res", res.into())],
+            );
+            res
+        }
+        _ => {
+            cx.row("np-infer-ends-other", &[("e", ei)]);
+            false
+        }
+    };
+    assert_eq!(res, ends_in_sort(e), "endsInSort disagrees with its rows");
+    res
 }
