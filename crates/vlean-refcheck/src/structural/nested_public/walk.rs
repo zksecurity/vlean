@@ -66,6 +66,16 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-walk-site-none" | "np-walk-site-pi" | "np-walk-site-let" | "np-walk-site-fvar"
         | "np-walk-site-ind" => NpFact::NpSite(b, f, n("fuel"), n("depth"), n("e")),
         "np-walk-uniform" => NpFact::NpUniform(b, f, n("cv")),
+        "np-walk-rootfuel-nil" | "np-walk-rootfuel-step" => {
+            NpFact::NpRootFuel(b, f, n("t"), n("j"), n("n"))
+        }
+        "np-walk-rootwalk" => NpFact::NpRootWalk(b, f, n("t")),
+        "np-walk-rootwalkall-nil" => NpFact::NpRootWalkAll(b, f, 0),
+        "np-walk-rootwalkall-step" => NpFact::NpRootWalkAll(b, f, n("t") + 1),
+        "np-walk-rootloop-nil" => NpFact::NpRootLoop(b, f, 0, 0),
+        "np-walk-rootloop-step" => NpFact::NpRootLoop(b, f, n("t"), n("j") + 1),
+        "np-walk-rootloop-next" => NpFact::NpRootLoop(b, f, n("t") + 1, 0),
+        "np-walk-root" => NpFact::NpRootOk(b, f),
         "np-walk-absctor" => NpFact::NpAbsCtor(b, f, n("cv"), n("n_f"), n("nf")),
         "np-walk-roottele" => NpFact::NpRootTele(b, f, n("t"), n("j")),
         "np-walk-fields-nil"
@@ -269,6 +279,8 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         mates(s, row, stores)
     } else if rule == "np-walk-absctor" || rule == "np-walk-roottele" {
         root_ctor(s, row, stores)
+    } else if rule.starts_with("np-walk-root") {
+        root(s, row, stores)
     } else if rule == "np-walk-uniform" {
         uniform(s, row, stores)
     } else if rule.starts_with("np-walk-fields-") {
@@ -1565,4 +1577,123 @@ fn root_ctor(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<
     ))?;
     s.np(NpFact::NpCloseT(nds, 0, hi0, cur, closed))?;
     s.np(NpFact::NpAbsCtor(b, f, slot, nf, closed))
+}
+
+/// `RootCertAt`: the fuel bounds, member walks, the per-constructor loop and the certificate.
+fn root(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    let member = |t| -> Result<(Id, u64, Id)> {
+        let [slot, n_ctors, ty_r] = ["slot", "n_ctors", "ty_r"].map(n);
+        s.np(NpFact::NpMem(
+            b,
+            f,
+            t,
+            slot,
+            n("n_idx"),
+            n_ctors,
+            n("ty"),
+            ty_r,
+        ))?;
+        Ok((slot, n_ctors, ty_r))
+    };
+    let root_crest = |t, j, names| -> Result<(Id, u64, Id)> {
+        let [cslot, nf, cty_r, crest] = ["cslot", "nf", "cty_r", "crest"].map(n);
+        s.np(NpFact::NpCtorE(b, f, t, j, cslot, nf, n("cty"), cty_r))?;
+        s.np(NpFact::NpCrest(
+            b,
+            f,
+            names,
+            n("hshlv"),
+            n("hparams"),
+            n("hholes"),
+            cty_r,
+            crest,
+        ))?;
+        Ok((cslot, nf, crest))
+    };
+    match row.rule.as_str() {
+        "np-walk-rootwalkall-nil" | "np-walk-rootloop-nil" => Ok(()),
+        "np-walk-rootfuel-nil" => {
+            let (_, n_ctors, _) = member(n("t"))?;
+            require(
+                n("j") == n_ctors,
+                "np-walk-rootfuel-nil has a constructor left",
+            )
+        }
+        "np-walk-rootfuel-step" => {
+            let (_, names, _) = ctx(s, row, stores)?;
+            let [t, j, fuel, dep] = ["t", "j", "n", "dep"].map(n);
+            let (_, _, crest) = root_crest(t, j, names)?;
+            s.np(NpFact::NpDepth(crest, dep))?;
+            require(
+                fuel <= dep + 1024,
+                "np-walk-rootfuel-step exceeds the fuel bound",
+            )?;
+            s.np(NpFact::NpRootFuel(b, f, t, natural(j + 1)?, fuel))
+        }
+        "np-walk-rootwalk" => {
+            let (_, names, hi0) = ctx(s, row, stores)?;
+            let [t, cs, fuel, nil] = ["t", "cs", "n", "nil"].map(n);
+            let (slot, n_ctors, _) = member(t)?;
+            s.np(NpFact::NpCtorList(slot, n_ctors, cs))?;
+            s.np(NpFact::NpRootFuel(b, f, t, 0, fuel))?;
+            shape(row, snoc_of(stores, nil)?.is_none())?;
+            s.np(NpFact::NpWalkCtors(
+                b,
+                f,
+                n("h"),
+                fuel,
+                nil,
+                nil,
+                nil,
+                nil,
+                hi0,
+                n("hshlv"),
+                n("hparams"),
+                names,
+                n("hholes"),
+                cs,
+                0,
+            ))
+        }
+        "np-walk-rootwalkall-step" => {
+            s.np(NpFact::NpRootWalkAll(b, f, n("t")))?;
+            s.np(NpFact::NpRootWalk(b, f, n("t")))
+        }
+        "np-walk-rootloop-step" => {
+            let (_, names, hi0) = ctx(s, row, stores)?;
+            let [t, j, fvs, rest, fuel] = ["t", "j", "fvs", "rest", "fuel"].map(n);
+            s.np(NpFact::NpRootLoop(b, f, t, j))?;
+            let (_, n_ctors, _) = member(t)?;
+            require(
+                j < n_ctors,
+                "np-walk-rootloop-step is past the last constructor",
+            )?;
+            let (cslot, nf, crest) = root_crest(t, j, names)?;
+            s.np(NpFact::NpUniform(b, f, cslot))?;
+            s.np(NpFact::NpRootTele(b, f, t, j))?;
+            s.np(NpFact::NpOpen(crest, nf, hi0, fvs, rest))?;
+            s.np(NpFact::NpSites(b, f, fvs, fuel, 0))
+        }
+        "np-walk-rootloop-next" => {
+            let [t, j] = ["t", "j"].map(n);
+            s.np(NpFact::NpRootLoop(b, f, t, j))?;
+            let (_, n_ctors, _) = member(t)?;
+            require(j == n_ctors, "np-walk-rootloop-next has a constructor left")
+        }
+        _ => {
+            let (n_p, names, _) = ctx(s, row, stores)?;
+            let (_, _, ty_r) = member(0)?;
+            s.np(NpFact::NpOpen(ty_r, n_p, 0, n("hparams"), n("body")))?;
+            let members = len(stores, names)?;
+            require(
+                len(stores, n("hholes"))? == members,
+                "np-walk-root has the wrong hole count",
+            )?;
+            s.np(NpFact::NpHoles(b, f, members))?;
+            s.np(NpFact::NpRootWalkAll(b, f, members))?;
+            s.np(NpFact::NpRootLoop(b, f, members, 0))
+        }
+    }
 }

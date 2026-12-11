@@ -63,6 +63,15 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-seedfuel-step",
     "np-walk-absctor",
     "np-walk-roottele",
+    "np-walk-rootfuel-nil",
+    "np-walk-rootfuel-step",
+    "np-walk-rootwalk",
+    "np-walk-rootwalkall-nil",
+    "np-walk-rootwalkall-step",
+    "np-walk-rootloop-nil",
+    "np-walk-rootloop-step",
+    "np-walk-rootloop-next",
+    "np-walk-root",
     "np-walk-grpcheck-nil",
     "np-walk-grpcheck-step",
     "np-walk-grpnews-nil",
@@ -3561,5 +3570,191 @@ fn roottele_rule() {
         &format!("{MISSING}NpAbsCtor"),
         Expect::Bus(Bus::NpAbsCtor),
         "roottele at another closed form",
+    );
+}
+
+// `RootCertAt`.
+
+/// Named row fields.
+type RowFields = Vec<(&'static str, u64)>;
+
+/// The block of the controls: member 0 (slot 0, type `Π _, Sort 0`) with one constructor (slot
+/// 2, one field, type `Π _ _, Sort 0`, crest `Π _, Sort 0`); states `NpMem`, `NpCtorE`, `NpCrest`
+/// and returns the member and constructor row fields.
+fn root_block(w: &mut W, holes: u64, with_ctor: bool) -> (RowFields, RowFields) {
+    let ty = w.store(&cl::pi(cl::sort0(), cl::sort0()));
+    let cty = w.store(&pis(2, cl::sort0()));
+    let values = w.k(&[0, 0, 0, 1, ty, ty]);
+    w.assume(Bus::NpMem, &values);
+    if with_ctor {
+        let values = w.k(&[0, 0, 2, 1, cty, cty]);
+        w.assume(Bus::NpCtorE, &values);
+        let (names, lnil) = (w.names(&[0]), w.rows.levels(&[]));
+        let params = w.stores(&[cl::fvar(0, cl::sort0())]);
+        let values = w.k(&[names, lnil, params, holes, cty, ty]);
+        w.assume(Bus::NpCrest, &values);
+    }
+    let mem = vec![
+        ("slot", 0),
+        ("n_idx", 0),
+        ("n_ctors", 1),
+        ("ty", ty),
+        ("ty_r", ty),
+    ];
+    let ctor = vec![
+        ("cslot", 2),
+        ("nf", 1),
+        ("cty", cty),
+        ("cty_r", cty),
+        ("crest", ty),
+    ];
+    (mem, ctor)
+}
+
+#[test]
+fn rootfuel_rules() {
+    let m = Mutations::new();
+    let build = |n: u64| {
+        let mut w = W::new();
+        let nil = w.rows.exprs(&[]);
+        let (mem, ctor) = root_block(&mut w, nil, true);
+        let crest = ctor[4].1;
+        w.assume(Bus::NpDepth, &[crest, 2]);
+        w.row(
+            "np-walk-rootfuel-nil",
+            &fields(&[&[("t", 0)], &mem[..], &[("j", 1), ("n", n)]]),
+        );
+        let h = hdr(&mut w);
+        let step = fields(&[&h, &[("t", 0), ("j", 0), ("n", n)], &ctor, &[("dep", 2)]]);
+        w.row("np-walk-rootfuel-step", &step);
+        w
+    };
+    build(1026).rows.accept(&m);
+    build(1027).rows.reject(
+        &m,
+        "exceeds the fuel bound",
+        Expect::Bus(Bus::Range12),
+        "rootfuel above the constructor's bound",
+    );
+    let mut w = build(1026);
+    w.rows.set("np-walk-rootfuel-nil", 0, "j", 0);
+    w.rows.remove("np-walk-rootfuel-step", 0);
+    w.rows.reject(
+        &m,
+        "has a constructor left",
+        Expect::Air(air_of(&m, "np-walk-rootfuel-nil")),
+        "rootfuel-nil before the last constructor",
+    );
+}
+
+#[test]
+fn rootwalk_rules() {
+    let m = Mutations::new();
+    let build = |fuel: u64| {
+        let mut w = W::new();
+        let nil = w.rows.exprs(&[]);
+        let (mem, _) = root_block(&mut w, nil, false);
+        let h = hdr(&mut w);
+        let (cs, nil, lnil) = (w.names(&[2]), w.rows.exprs(&[]), w.rows.levels(&[]));
+        w.assume(Bus::NpCtorList, &[0, 1, cs]);
+        let values = w.k(&[0, 0, 1026]);
+        w.assume(Bus::NpRootFuel, &values);
+        let (names, params) = (w.names(&[0]), w.stores(&[cl::fvar(0, cl::sort0())]));
+        let values = w.k(&[
+            0, fuel, nil, nil, nil, nil, 2, lnil, params, names, nil, cs, 0,
+        ]);
+        w.assume(Bus::NpWalkCtors, &values);
+        let row = fields(&[
+            &h,
+            &[("t", 0)],
+            &mem,
+            &[("cs", cs), ("n", fuel), ("h", 0), ("nil", nil)],
+        ]);
+        w.row("np-walk-rootwalk", &row);
+        w.row("np-walk-rootwalkall-nil", &[]);
+        w.row("np-walk-rootwalkall-step", &[("t", 0)]);
+        w
+    };
+    build(1026).rows.accept(&m);
+    build(1027).rows.reject(
+        &m,
+        &format!("{MISSING}NpRootFuel"),
+        Expect::Bus(Bus::NpRootFuel),
+        "rootwalk above its fuel bound",
+    );
+    let mut w = build(1026);
+    w.rows.remove("np-walk-rootwalk", 0);
+    w.rows.reject(
+        &m,
+        &format!("{MISSING}NpRootWalk"),
+        Expect::Bus(Bus::NpRootWalk),
+        "rootwalkall without the member's walk",
+    );
+}
+
+/// The `rootloop` rows of the controls' block, and the `root` row; `holes` is the header's hole
+/// count.
+fn rootloop(w: &mut W, holes: usize) {
+    let hv = w.store(&cl::fvar(1, cl::sort0()));
+    let holes = w.rows.exprs(&vec![hv; holes]);
+    let (mem, ctor) = root_block(w, holes, true);
+    let h = hdr_with(w, holes);
+    let crest = ctor[4].1;
+    let (fvs, rest) = (w.stores(&[cl::fvar(2, cl::sort0())]), w.store(&cl::sort0()));
+    let values = w.k(&[2]);
+    w.assume(Bus::NpUniform, &values);
+    let values = w.k(&[0, 0]);
+    w.assume(Bus::NpRootTele, &values);
+    w.assume(Bus::NpOpen, &[crest, 1, 2, fvs, rest]);
+    let values = w.k(&[fvs, 3, 0]);
+    w.assume(Bus::NpSites, &values);
+    w.row("np-walk-rootloop-nil", &[]);
+    let at = [("t", 0), ("j", 0)];
+    let step = fields(&[
+        &h,
+        &mem,
+        &at,
+        &ctor,
+        &[("fvs", fvs), ("rest", rest), ("fuel", 3)],
+    ]);
+    w.row("np-walk-rootloop-step", &[&step[..], &[("t", 0)]].concat());
+    w.row(
+        "np-walk-rootloop-next",
+        &fields(&[&[("t", 0)], &mem, &[("j", 1)]]),
+    );
+    let ty_r = mem[4].1;
+    let (params, body) = (w.stores(&[cl::fvar(0, cl::sort0())]), w.store(&cl::sort0()));
+    w.assume(Bus::NpOpen, &[ty_r, 1, 0, params, body]);
+    let values = w.k(&[1]);
+    w.assume(Bus::NpHoles, &values);
+    w.assume(Bus::NpRootWalkAll, &values);
+    let root = fields(&[&h, &mem[..1], &mem[1..], &[("body", body)]]);
+    w.row("np-walk-root", &root);
+}
+
+#[test]
+fn rootloop_and_root() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    rootloop(&mut w, 1);
+    w.rows.accept(&m);
+    // Rejected: the next member before the last constructor.
+    let mut w = W::new();
+    rootloop(&mut w, 1);
+    w.rows.set("np-walk-rootloop-next", 0, "j", 0);
+    w.rows.reject(
+        &m,
+        "has a constructor left",
+        Expect::Air(air_of(&m, "np-walk-rootloop-next")),
+        "rootloop-next early",
+    );
+    // Rejected: a header with a hole too many.
+    let mut w = W::new();
+    rootloop(&mut w, 2);
+    w.rows.reject(
+        &m,
+        "wrong hole count",
+        Expect::Air(air_of(&m, "np-walk-root")),
+        "root with an extra hole",
     );
 }

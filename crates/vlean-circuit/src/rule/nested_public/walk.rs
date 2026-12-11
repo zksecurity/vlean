@@ -21,6 +21,15 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-walk-tele-cons" => walk_tele_cons(r),
         "np-walk-notin-nil" | "np-walk-notin-cons" => notin(r, rule),
         "np-walk-uniform" => uniform(r),
+        "np-walk-rootfuel-nil"
+        | "np-walk-rootfuel-step"
+        | "np-walk-rootwalk"
+        | "np-walk-rootwalkall-nil"
+        | "np-walk-rootwalkall-step"
+        | "np-walk-rootloop-nil"
+        | "np-walk-rootloop-step"
+        | "np-walk-rootloop-next"
+        | "np-walk-root" => root(r, rule),
         "np-walk-absctor" => absctor(r),
         "np-walk-roottele" => roottele(r),
         "np-walk-fields-nil"
@@ -1796,4 +1805,152 @@ fn roottele(r: &mut Rule<'_>) {
     r.need_fact(np_close_t(nds, c(0), x.hi0, cur, closed.clone()));
     r.need_fact(np_abs_ctor(&k, slot, nf, closed));
     r.give_fact(np_root_tele(&k, t, j));
+}
+
+/// Member `t` of the block (`NpMem`); returns `(slot, nCtors, typeR)`.
+fn member(r: &mut Rule<'_>, t: E) -> (E, E, E) {
+    let k = key(r);
+    let [slot, n_idx, n_ctors, ty, ty_r] =
+        ["slot", "n_idx", "n_ctors", "ty", "ty_r"].map(|f| r.n(f));
+    r.need_fact(np_mem(
+        &k,
+        t,
+        slot.clone(),
+        n_idx,
+        n_ctors.clone(),
+        ty,
+        ty_r.clone(),
+    ));
+    (slot, n_ctors, ty_r)
+}
+
+/// The root constructor `(t, j)` and its crest at `ctx.lps`, `ctx.params` and the header's
+/// holes (`RootCertAt.walk`, `RootSites`, `NestedPublicPositiveWalk.lean:196–198`,
+/// `NestedPublicSites.lean:97–98`); returns `(slot, nF, crest)`.
+fn root_crest(r: &mut Rule<'_>, x: &Ctx, t: E, j: E) -> (E, E, E) {
+    let k = key(r);
+    let [cslot, nf, cty, cty_r, crest] = ["cslot", "nf", "cty", "cty_r", "crest"].map(|f| r.n(f));
+    let [params, holes, shlv] = ["hparams", "hholes", "hshlv"].map(|f| r.n(f));
+    r.need_fact(np_ctor_e(
+        &k,
+        t,
+        j,
+        cslot.clone(),
+        nf.clone(),
+        cty,
+        cty_r.clone(),
+    ));
+    r.need_fact(np_crest(
+        &k,
+        x.names.clone(),
+        shlv,
+        params,
+        holes,
+        cty_r,
+        crest.clone(),
+    ));
+    (cslot, nf, crest)
+}
+
+/// `RootCertAt` (`NestedPublicPositiveWalk.lean:188–202`): the fuel bound of each member's walk
+/// (`rootfuel`), the walk (`rootwalk`), every member walked (`rootwalkall`), the per-constructor
+/// `uniform`, `fields` and `RootSites` clauses (`rootloop`), and the certificate (`root`).
+fn root(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    match rule {
+        // `n ≤ whnfWalkFuel crest` for every constructor of member `t`: past the last one.
+        "np-walk-rootfuel-nil" => {
+            let [t, j, n] = ["t", "j", "n"].map(|f| r.n(f));
+            let (_, n_ctors, _) = member(r, t.clone());
+            r.eq(j.clone(), n_ctors);
+            r.give_fact(np_root_fuel(&k, t, j, n));
+        }
+        // Constructor `j`: `whnfWalkFuel crest = crest.depth + fuelSlack`.
+        "np-walk-rootfuel-step" => {
+            let x = ctx(r);
+            let [t, j, n, dep] = ["t", "j", "n", "dep"].map(|f| r.n(f));
+            let (_, _, crest) = root_crest(r, &x, t.clone(), j.clone());
+            r.need_fact(np_depth(crest, dep.clone()));
+            r.le(n.clone(), dep + c(1024));
+            r.need_fact(np_root_fuel(&k, t.clone(), j.clone() + c(1), n.clone()));
+            r.give_fact(np_root_fuel(&k, t, j, n));
+        }
+        // `∃ n, (fuel bound) ∧ WalkAt n (.ctors [] [] (ctx.hiAt 0) (p.lps.map .param) params
+        // p.memberNames holes cs)`, `cs` member `t`'s constructors.
+        "np-walk-rootwalk" => {
+            let x = ctx(r);
+            let [t, cs, n, h, nil] = ["t", "cs", "n", "h", "nil"].map(|f| r.n(f));
+            let [params, holes, shlv] = ["hparams", "hholes", "hshlv"].map(|f| r.n(f));
+            let (slot, n_ctors, _) = member(r, t.clone());
+            r.need_fact(np_ctor_list(slot, n_ctors, cs.clone()));
+            r.need_fact(np_root_fuel(&k, t.clone(), c(0), n.clone()));
+            let [snoc, ..] = r.ea(nil.clone());
+            r.eq(snoc, c(0));
+            r.need_fact(np_walk_ctors(
+                &k,
+                h,
+                n,
+                nil.clone(),
+                nil.clone(),
+                nil.clone(),
+                nil,
+                x.hi0,
+                shlv,
+                params,
+                x.names,
+                holes,
+                cs,
+                c(0),
+            ));
+            r.give_fact(np_root_walk(&k, t));
+        }
+        "np-walk-rootwalkall-nil" => r.give_fact(np_root_walk_all(&k, c(0))),
+        "np-walk-rootwalkall-step" => {
+            let t = r.n("t");
+            r.need_fact(np_root_walk_all(&k, t.clone()));
+            r.need_fact(np_root_walk(&k, t.clone()));
+            r.give_fact(np_root_walk_all(&k, t + c(1)));
+        }
+        "np-walk-rootloop-nil" => r.give_fact(np_root_loop(&k, c(0), c(0))),
+        // Constructor `(t, j)`: `nestUniformOk`, `RootTeleAt`, and `RootSites`' witnesses
+        // (`openPisAtFvars ctor.2 crest (ctx.hiAt 0) = some (fields, rest)` and one `fuel`).
+        "np-walk-rootloop-step" => {
+            let x = ctx(r);
+            let [t, j, fvs, rest, fuel] = ["t", "j", "fvs", "rest", "fuel"].map(|f| r.n(f));
+            r.need_fact(np_root_loop(&k, t.clone(), j.clone()));
+            let (_, n_ctors, _) = member(r, t.clone());
+            r.lt(j.clone(), n_ctors);
+            let (cslot, nf, crest) = root_crest(r, &x, t.clone(), j.clone());
+            r.need_fact(np_uniform(&k, cslot));
+            r.need_fact(np_root_tele(&k, t.clone(), j.clone()));
+            r.need_fact(np_open(crest, nf, x.hi0, fvs.clone(), rest));
+            r.need_fact(np_sites(&k, fvs, fuel, c(0)));
+            r.give_fact(np_root_loop(&k, t, j + c(1)));
+        }
+        // Past member `t`'s last constructor.
+        "np-walk-rootloop-next" => {
+            let [t, j] = ["t", "j"].map(|f| r.n(f));
+            r.need_fact(np_root_loop(&k, t.clone(), j.clone()));
+            let (_, n_ctors, _) = member(r, t.clone());
+            r.eq(j, n_ctors);
+            r.give_fact(np_root_loop(&k, t + c(1), c(0)));
+        }
+        // `head`: `p.formers.head? = some cv` with `openPisAtFvars p.nP cv.type 0 = some (params,
+        // body)`; `holesRead`: `nestHoles ctx = some holes` (all `k` members); `uniform`,
+        // `fields` and `RootSites` for every constructor; `walk` for every member.
+        _ => {
+            let x = ctx(r);
+            let body = r.n("body");
+            let [params, holes] = ["hparams", "hholes"].map(|f| r.n(f));
+            let (_, _, ty_r) = member(r, c(0));
+            r.need_fact(np_open(ty_r, x.n_p.clone(), c(0), params, body));
+            let [_, _, _, members, ..] = r.ea(x.names.clone());
+            let [_, _, _, n_holes, ..] = r.ea(holes);
+            r.eq(n_holes, members.clone());
+            r.need_fact(np_holes(&k, members.clone()));
+            r.need_fact(np_root_walk_all(&k, members.clone()));
+            r.need_fact(np_root_loop(&k, members, c(0)));
+            r.give_fact(np_root_ok(&k));
+        }
+    }
 }
