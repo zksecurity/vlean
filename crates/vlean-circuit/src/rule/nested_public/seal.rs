@@ -56,6 +56,7 @@ struct Hdr {
     nrecs: E,
     naux: E,
     ncls: E,
+    nminors: E,
     nrulestot: E,
     recprefix: E,
     sort: E,
@@ -93,7 +94,7 @@ fn hdr(r: &mut Rule<'_>, k: &Key) -> Hdr {
         naux.clone(),
         nslots,
         ncls.clone(),
-        nminors,
+        nminors.clone(),
         nrulestot.clone(),
         ntbls,
         recprefix.clone(),
@@ -110,6 +111,7 @@ fn hdr(r: &mut Rule<'_>, k: &Key) -> Hdr {
         nrecs,
         naux,
         ncls,
+        nminors,
         nrulestot,
         recprefix,
         sort,
@@ -909,12 +911,15 @@ fn publish_type(r: &mut Rule<'_>, rule: &str) {
     // `NestedPublicData.lean:53–74`).
     r.eq(rec.kind.clone(), c(REC));
     r.eq(rec.u.clone(), h.nu.clone() + h.large.clone());
+    // The recursor's record as an ordinary family's (`adm-family-block`) and `1c75dc83`'s
+    // `nested-publish-*` give it: `numMinors` is the header's `nMinors` (the minor premises of
+    // every motive), which the header closes independently of `nRulesTot`.
     let rec_fields = [
         rec.u.clone(),
         h.np.clone(),
         ni.clone(),
         h.nrecs.clone(),
-        h.nrulestot.clone(),
+        h.nminors.clone(),
         c(0),
         nctors.clone(),
     ];
@@ -954,7 +959,7 @@ fn publish_type(r: &mut Rule<'_>, rule: &str) {
         Bus::RecData,
         [
             rec_id.clone(),
-            h.np.clone() + h.nrecs + h.nrulestot,
+            h.np.clone() + h.nrecs + h.nminors.clone(),
             ni.clone(),
         ],
     );

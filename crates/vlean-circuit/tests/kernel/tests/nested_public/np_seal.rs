@@ -1033,11 +1033,11 @@ fn reject_modulo(fx: &Fx, m: &Mutations, reason: &str, expected: Expect, infra: 
     }
 }
 
-/// The axiom-set buses the spec rows read with ids only the prover can give: `BlockAxioms` of a
-/// leaf type is the circuit's reserved empty set `0`, and the prover shifts every certificate
-/// set id by one (`vlean_prove::kernel::normalize`), so no certificate field can name it; the
-/// witness fills these columns for the family rows (`type-axioms`), not yet for the seal rows.
-const HASHED: [Bus; 2] = [Bus::BlockAxioms, Bus::AxiomUnion];
+/// `spec-ctor-step` stands alone here, without the `spec-ctor-nil` before it: the witness fills
+/// the spec rows' axiom-set columns from a gapless specification fold only (the circuit's set
+/// ids, `0` the empty set, which no shifted certificate id names), so this row keeps the
+/// certificate's ids, and its constructor type's `BlockAxioms` under such an id has no provider.
+const GAPPED: [Bus; 1] = [Bus::BlockAxioms];
 
 /// The `bldigest` row of `slot`'s type in the block, which provides `BlockHash` and
 /// `BlockAxioms` for it.
@@ -1111,7 +1111,7 @@ fn spec_ctor_nil() {
     build_spec_ctor_nil(&mut fx, false);
     let slot = fx.slot;
     block_digest(&mut fx, slot);
-    accept_modulo(&fx, &m, &HASHED);
+    accept_modulo(&fx, &m, &[]);
     // Rejected: the member's entry is not `IND_SPEC [nctors]; name, relative type`.
     let mut fx = Fx::new();
     build_spec_ctor_nil(&mut fx, true);
@@ -1123,7 +1123,7 @@ fn spec_ctor_nil() {
         &m,
         "wrong nested specification chain",
         Expect::Air(air),
-        &HASHED,
+        &[],
     );
 }
 
@@ -1175,7 +1175,7 @@ fn spec_ctor_step() {
     let ctor = fx.ctor_slot;
     build_spec_ctor_step(&mut fx, ctor);
     block_digest(&mut fx, ctor);
-    accept_modulo(&fx, &m, &HASHED);
+    accept_modulo(&fx, &m, &GAPPED);
     // Rejected: the folded entry is the inductive, not a constructor.
     let mut fx = Fx::new();
     let slot = fx.slot;
@@ -1187,7 +1187,7 @@ fn spec_ctor_step() {
         &m,
         "expected a public constructor",
         Expect::Air(air),
-        &HASHED,
+        &GAPPED,
     );
 }
 
@@ -1229,11 +1229,11 @@ fn spec_member() {
     let m = Mutations::new();
     let mut fx = Fx::new();
     build_spec_member(&mut fx, 0);
-    accept_modulo(&fx, &m, &HASHED);
+    accept_modulo(&fx, &m, &[]);
     // Rejected: a member past the block's formers.
     let mut fx = Fx::new();
     build_spec_member(&mut fx, 1);
-    reject_modulo(&fx, &m, "out of range", Expect::Bus(Bus::Range12), &HASHED);
+    reject_modulo(&fx, &m, "out of range", Expect::Bus(Bus::Range12), &[]);
 }
 
 // The harness maps store ids of assumed facts through the prover's repacking, but not axiom-set
@@ -1483,6 +1483,17 @@ impl Nested {
 /// The honest rows; `mutate` runs before the digests that depend on the whole certificate are
 /// computed (the interface claim, the constructor's address, the rule chains).
 fn nested(mutate: impl FnOnce(&mut Nested)) -> Nested {
+    nested_from(|_| {}, false, mutate)
+}
+
+/// `nested` with the header scalars changed by `hdr` before any row reads them, and with the
+/// header's real entry rows in place of the assumed `NpMem`, `NpCtorE`, `NpRecE`, `NpRuleE` when
+/// `header` is set (`header_entries`).
+fn nested_from(
+    hdr: impl FnOnce(&mut [u64; 16]),
+    header: bool,
+    mutate: impl FnOnce(&mut Nested),
+) -> Nested {
     let mut rows = Rows::new();
     let (zero, lnil) = (rows.zero(), rows.levels(&[]));
     let (one, p0) = (rows.succ(zero), rows.param(0));
@@ -1501,7 +1512,9 @@ fn nested(mutate: impl FnOnce(&mut Nested)) -> Nested {
     );
     rows.admission_span(block, FIRSTN, QN);
     // q nu np large k nrecs naux nslots ncls nminors nrulestot ntbls recprefix sort isprop rec
-    let hdr = [QN, 0, 0, 1, 1, 2, 1, 2, 2, 2, 2, 0, 4, one, 0, 0];
+    let mut scalars = [QN, 0, 0, 1, 1, 2, 1, 2, 2, 2, 2, 0, 4, one, 0, 0];
+    hdr(&mut scalars);
+    let hdr = scalars;
     let mut n = Nested {
         rows,
         block,
@@ -1518,12 +1531,16 @@ fn nested(mutate: impl FnOnce(&mut Nested)) -> Nested {
     };
     n.assume(Bus::NpHdr, &hdr);
     n.assume(Bus::NpCertified, &[]);
-    n.assume(Bus::NpMem, &[0, ind, 0, 1, ty, ty]);
-    n.assume(Bus::NpCtorE, &[0, 0, mk, 0, entry, entry]);
-    for (r, rec) in [rec0, rec1].into_iter().enumerate() {
-        let r = r as u64;
-        n.assume(Bus::NpRecE, &[r, rec, 0, r, 1, rec_ty, r, rec_ty]);
-        n.assume(Bus::NpRuleE, &[r, 0, mk, 0, rhs, rhs]);
+    if header {
+        header_entries(&mut n, ty, lnil);
+    } else {
+        n.assume(Bus::NpMem, &[0, ind, 0, 1, ty, ty]);
+        n.assume(Bus::NpCtorE, &[0, 0, mk, 0, entry, entry]);
+        for (r, rec) in [rec0, rec1].into_iter().enumerate() {
+            let r = r as u64;
+            n.assume(Bus::NpRecE, &[r, rec, 0, r, 1, rec_ty, r, rec_ty]);
+            n.assume(Bus::NpRuleE, &[r, 0, mk, 0, rhs, rhs]);
+        }
     }
     let hdr = n.hdr_fields();
     let mem = [
@@ -1676,7 +1693,8 @@ fn nested(mutate: impl FnOnce(&mut Nested)) -> Nested {
     .into_iter()
     .enumerate()
     {
-        let fields = [1, 0, 0, 2, 2, 0, 1];
+        // `INFO_REC [u, nP, nIdx, numMotives, numMinors, k, nRules]`.
+        let fields = [1, 0, 0, n.hdr[5], n.hdr[9], 0, 1];
         let payload = [n.name(n.recs[r]), n.expr(n.rec_types[r])];
         let seed = hash::hash_tagged(hash::tag::INFO_REC, &fields, &payload).unwrap();
         let next = hash::compress(&seed, &item);
@@ -1691,15 +1709,168 @@ fn nested(mutate: impl FnOnce(&mut Nested)) -> Nested {
         claim,
         "the claim does not read the chain digests"
     );
+    if header {
+        // `CtorOf(T.mk, T, 0)`, which `np-header-ctor` reads, under the bound block root.
+        let bound = hash::to_u32s(&hash::inductive::bind_block(root, claim));
+        let (ind, mk) = (n.ind, n.mk);
+        let row = n
+            .rows
+            .row("ctor-parent", &[("c", ind), ("k", mk), ("i", 0), ("j", 0)]);
+        row.fields.insert("root".into(), Field::Digest(bound));
+    }
     let _ = (n.sort, n.mk, n.ind, n.entry, n.rhs);
     n
 }
 
-/// The buses an honest nested admission leaves unbalanced here: the anchor, which the header's
-/// `hdr` row consumes, and the two the axiom-set columns of the spec rows unbalance until the
-/// witness fills them (`BlockAxioms` of a leaf type and `spec-nil`'s empty set are the circuit's
-/// reserved set `0`; certificate set ids are shifted by one, `vlean_prove::kernel::normalize`).
-const OPEN: [Bus; 3] = [Bus::NpAnchor, Bus::BlockAxioms, Bus::NpSpec];
+/// `Get(a, i) = entries[i]` for every `i`, by `get-last` and `get-prev` rows.
+fn gets(rows: &mut Rows, entries: &[u64]) -> u64 {
+    for n in 1..=entries.len() {
+        let a = rows.exprs(&entries[..n]);
+        let p = rows.exprs(&entries[..n - 1]);
+        let last = entries[n - 1];
+        rows.row(
+            "get-last",
+            &[("a", a), ("p", p), ("e", last), ("i", n as u64 - 1)],
+        );
+        for (i, &e) in entries[..n - 1].iter().enumerate() {
+            let fields = [
+                ("a", a),
+                ("p", p),
+                ("e", e),
+                ("tail", last),
+                ("i", i as u64),
+            ];
+            rows.row("get-prev", &fields);
+        }
+    }
+    rows.exprs(entries)
+}
+
+/// The header's entries of `T` (`np-header-mem`, `-ctor`, `-rec-orig`, `-rec-aux`,
+/// `-rule-orig`, `-rule-aux`), which provide the `NpMem`, `NpCtorE`, `NpRecE` and `NpRuleE` the
+/// seal reads. The header row and its close stay assumed (`NpHdr`, `NpHdrA`, the member and
+/// recursor tables' first and last tokens): closing the header needs the block's slot, class and
+/// auxiliary entries, which other families' facts feed. `T` has no universes (`shLv = []`, so
+/// every `typeR` is its type) and no parameters (each member application is its head).
+fn header_entries(n: &mut Nested, ty: u64, lnil: u64) {
+    const MEM: u64 = 0;
+    const REC: u64 = 2;
+    let (block, ind, mk, entry, rhs) = (n.block, n.ind, n.mk, n.entry, n.rhs);
+    let [rec0, rec1] = n.recs;
+    let rec_ty = n.rec_types[0];
+    let rows = &mut n.rows;
+    let nil = rows.exprs(&[]);
+    let p0 = rows.param(0);
+    let reclv = rows.levels(&[p0]);
+    let shlv = lnil;
+    let th = rows.fvar(0, ty);
+    let tholes = gets(rows, &[th]);
+    let head = rows.cnst(ind, shlv);
+    assert_eq!(head, entry, "the member application of `T` is `T`");
+    rows.row("apps-nil", &[("f", head), ("xs", nil)]);
+    let xs = [rec0, rec1].map(|r| rows.cnst(r, lnil));
+    let recs = gets(rows, &xs);
+    let memberapps = block;
+    let hdra = [
+        ("params", nil),
+        ("holes", nil),
+        ("tholes", tholes),
+        ("phs", nil),
+        ("chs", nil),
+        ("idlv", lnil),
+        ("shlv", shlv),
+        ("reclv", reclv),
+        ("elim", p0),
+        ("recs", recs),
+        ("memberapps", memberapps),
+    ];
+    let values: Vec<u64> = hdra.iter().map(|(_, v)| *v).collect();
+    let [params, holes, tholes, phs, chs, idlv, shlv, reclv, elim, recs, memberapps] =
+        <[u64; 11]>::try_from(values).unwrap();
+    n.assume(
+        Bus::NpHdrA,
+        &[
+            params, holes, tholes, phs, chs, idlv, shlv, reclv, elim, block, recs, memberapps,
+        ],
+    );
+    for e in [ty, entry] {
+        n.rows.assume(Bus::NpLInst, &[e, shlv, e]);
+        n.facts.push((Bus::NpLInst, vec![e, shlv, e]));
+    }
+    n.assume(Bus::NpChain, &[MEM, 0, 0, 0, 0, 0]);
+    n.assume(Bus::NpChain, &[REC, 0, 0, 0, 0, 0]);
+    let hdr = n.hdr_fields();
+    let mem = [
+        ("t", 0),
+        ("slot", ind),
+        ("nidx", 0),
+        ("nctors", 1),
+        ("type", ty),
+        ("typer", ty),
+        ("x", entry),
+        ("lnil", lnil),
+        ("th", th),
+        ("app", head),
+        ("head", head),
+    ];
+    n.row("np-header-mem", None, &[&hdr, &hdra, &mem]);
+    let ctor = [
+        ("t", 0),
+        ("j", 0),
+        ("slot", mk),
+        ("nf", 0),
+        ("type", entry),
+        ("typer", entry),
+        ("mslot", ind),
+        ("mnidx", 0),
+        ("mnctors", 1),
+        ("mtype", ty),
+        ("mtyper", ty),
+    ];
+    n.row("np-header-ctor", None, &[&hdr, &hdra, &ctor]);
+    for (r, (rec, x)) in [rec0, rec1].into_iter().zip(xs).enumerate() {
+        let r = r as u64;
+        let entry_fields = [
+            ("r", r),
+            ("a1", r),
+            ("slot", rec),
+            ("nidx", 0),
+            ("tgt", r),
+            ("nrules", 1),
+            ("type", rec_ty),
+            ("cls", r),
+            ("gty", rec_ty),
+            ("x", x),
+            ("lnil", lnil),
+        ];
+        let rule = [
+            ("r", r),
+            ("j", 0),
+            ("ctor", mk),
+            ("nf", 0),
+            ("rhs", rhs),
+            ("gen", rhs),
+        ];
+        if r == 0 {
+            let member = [("mslot", ind), ("mtype", ty), ("mtyper", ty)];
+            n.row(
+                "np-header-rec-orig",
+                None,
+                &[&hdr, &hdra, &entry_fields, &member],
+            );
+            let ctype = [("ctype", entry), ("ctyper", entry)];
+            n.row("np-header-rule-orig", None, &[&hdr, &rule, &ctype]);
+        } else {
+            n.row("np-header-rec-aux", None, &[&hdr, &hdra, &entry_fields]);
+            n.row("np-header-rule-aux", None, &[&hdr, &rule]);
+        }
+    }
+}
+
+/// The bus an honest nested admission leaves unbalanced here: the anchor, which the header's `hdr`
+/// row consumes. The spec rows' axiom-set columns are the witness's (`BlockAxioms` of a leaf type
+/// and `spec-nil`'s empty set are the circuit's reserved set `0`, which no certificate id names).
+const OPEN: [Bus; 1] = [Bus::NpAnchor];
 
 /// One mutation of the honest admission and where each checker refuses it.
 fn refuse(
@@ -1826,6 +1997,38 @@ fn nested_admission_refused() {
 
 fn slot_of(n: &mut Nested, id: u64) -> &mut vlean_cert::Slot {
     &mut n.rows.certificate_mut().slots.rows[id as usize].node
+}
+
+/// Review M1: a nested recursor's `numMinors` (interface field 5, its `INFO_REC` seed, and the
+/// major premise's position in `RecData`) is the header's `nMinors`, as an ordinary family's
+/// recursor (`adm-family-block`) and `1c75dc83`'s `nested-publish-*` give it, not `nRulesTot`.
+/// The two counts are closed independently (the header's slot chains against its recursor
+/// chain); with them different, the replay and the circuit agree on the same rows.
+#[test]
+fn nested_recursor_minors_are_the_headers() {
+    let m = Mutations::new();
+    let n = nested_from(|hdr| hdr[9] = 3, false, |_| {});
+    let error = replay_rows(&n.rows, &n.facts).expect_err("the anchor has no header");
+    assert!(error.contains("provided 1 times, read 0 times"), "{error}");
+    assert!(!error.contains("interface"), "{error}");
+    let verdict = verdict_rows(&n.rows, &n.facts, &m, &OPEN);
+    assert_eq!(verdict, (BTreeSet::new(), BTreeSet::new()));
+}
+
+/// The honest admission with the header's entry rows in place of the assumed member,
+/// constructor, recursor and rule facts, so the circuit checks every read of them by the spec,
+/// admission and publication rows (review: `verdict_rows` drops the buses of assumed facts).
+#[test]
+fn nested_admission_reads_the_header_entries() {
+    let m = Mutations::new();
+    let n = nested_from(|_| {}, true, |_| {});
+    for bus in [Bus::NpMem, Bus::NpCtorE, Bus::NpRecE, Bus::NpRuleE] {
+        assert!(n.facts.iter().all(|(b, _)| *b != bus), "{bus:?} is assumed");
+    }
+    let error = replay_rows(&n.rows, &n.facts).expect_err("the anchor has no header");
+    assert!(error.contains("provided 1 times, read 0 times"), "{error}");
+    let verdict = verdict_rows(&n.rows, &n.facts, &m, &OPEN);
+    assert_eq!(verdict, (BTreeSet::new(), BTreeSet::new()));
 }
 
 #[test]
