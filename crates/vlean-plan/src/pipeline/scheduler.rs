@@ -742,7 +742,10 @@ fn kernel_mib(rows: u64, fit_mib: u64, gkr_leaves: u64) -> u64 {
         n if n >= 1 << 26 => LARGE_WORKING_SET + (n >> 26).saturating_sub(1) * 8192,
         0 if high_proxy => LARGE_WORKING_SET,
         _ => 0,
-    };
+    }
+    // Below 2^26 leaves the measured ordinary units peak above the GKR floor; nested units
+    // (`PersistentHashMap.Node`: 25,359 rows, 2^25 leaves, 5,440 MiB) do not.
+    .max(Budget::gkr_mib(gkr_leaves));
     with_scope_margin(work.max(startup_floor).max(gkr_floor))
 }
 
@@ -2141,6 +2144,21 @@ mod tests {
             measured += 1;
         }
         assert!(measured >= 80 && kills >= 17);
+    }
+
+    #[test]
+    fn nested_units_reserve_their_gkr_working_set() {
+        // Rows, padded cells, GKR leaves and the measured kernel peak in MiB of nested blocks
+        // proved with the production kernel: few rows, but every row of a nested group carries
+        // all of its members' interactions.
+        for (rows, cells, leaves, peak) in [
+            (5946, 3_113_302, 1 << 24, 3175),
+            (13_849, 8_998_378, 1 << 24, 3482),
+            (25_359, 11_271_772, 1 << 25, 5437),
+        ] {
+            let reserved = kernel_mib(rows, crate::Budget::padded_mib(cells), leaves);
+            assert!(reserved * 100 >= peak * 108, "{rows} rows: {reserved} MiB");
+        }
     }
 
     #[test]

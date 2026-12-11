@@ -356,7 +356,7 @@ fn kernel_traces(
             serde_json::json!({"stage":"kernel_trace","index":batch,"trace_seconds":start.elapsed().as_secs_f64(), "kernel_shape": shape})
         );
     }
-    budget.check_padded(shape.padded_cells).wrap_err(
+    budget.check_shape(shape).wrap_err(
         "K memory preflight failed: run plan with a larger --memory-mib or a smaller --rows",
     )?;
     ensure!(

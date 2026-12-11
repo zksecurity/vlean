@@ -622,7 +622,7 @@ fn record_with_replay(
         let shape = measure(&mut timings.measure, &mut timings.measure_cpu, || {
             src.costs().shape_owned(cert)
         })?;
-        if let Err(error) = budget.check_padded(shape.padded_cells) {
+        if let Err(error) = budget.check_shape(shape) {
             if let Some((unit, run)) = cut_job {
                 let staged =
                     cache.map(|cache| cache.recording(indices, cap).join(format!("{key}.bin")));
@@ -1813,7 +1813,7 @@ impl<'a> Consumer<'a> {
                             "refill returned wrong exports"
                         );
                         ensure!(rows <= budget.rows, "refill exceeded row budget");
-                        budget.check_padded(padded)?;
+                        budget.check_shape(shape)?;
                         let held_exports: HashSet<_> =
                             self.outputs(&held.indices).into_iter().collect();
                         ensure!(
