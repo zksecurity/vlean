@@ -801,7 +801,8 @@
         "spec": "digest",
         "ctor_spec": "digest",
         "ctor_axioms": "axiom_set",
-        "rules": "digest"
+        "rules": "digest",
+        "seed": "digest"
       },
       "ranked": true,
       "conclusion": "Admitted+ConstType+Address+ExportCore(c, rec_slot), IndData(c), RecData(rec_slot), InterfaceFields(c, rec_slot), NpOuter(block,first,i+1), NpInner(block,first,i,0)",
@@ -844,6 +845,7 @@
         "entry": "expression",
         "spec": "digest",
         "rules": "digest",
+        "seed": "digest",
         "rec_two_digits": "natural",
         "rec_tens": "natural",
         "rec_ones": "natural"
@@ -892,7 +894,8 @@
         "nfields": "natural",
         "rhs": "expression",
         "gen": "expression",
-        "previous": "digest"
+        "previous": "digest",
+        "next": "digest"
       },
       "ranked": true,
       "conclusion": "Admitted+ConstType+Address+ExportCore(ctor), CtorData(ctor), InterfaceFields(ctor), InterfaceRule(rec_slot,j), RecItem(rec_slot,j), NpInner(block,first,i,j+1)",
@@ -935,7 +938,8 @@
         "nfields": "natural",
         "rhs": "expression",
         "gen": "expression",
-        "previous": "digest"
+        "previous": "digest",
+        "next": "digest"
       },
       "ranked": true,
       "conclusion": "InterfaceRule(rec_slot,j), RecItem(rec_slot,j), NpInner(block,first,i,j+1)",

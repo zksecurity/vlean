@@ -829,7 +829,8 @@ fn publication(r: &mut Rule<'_>, k: &Key, h: &Hdr) -> D {
 /// `1c75dc83:publish.rs` `nested_publish("type" | "aux")` publishes recursor `i`: original
 /// member `i` with its recursor (`type`, `i < k`), or auxiliary recursor `i - k` (`aux`). The
 /// row advances the outer chain (the type's constructor specification folded in) and starts the
-/// recursor's rule chain.
+/// recursor's rule chain. The chain's seed is also the row's `seed` column, which the reference
+/// checker reads before it can hash the block's own members.
 fn publish_type(r: &mut Rule<'_>, rule: &str) {
     let original = rule == "np-seal-publish-type";
     let k = key(r);
@@ -921,7 +922,9 @@ fn publish_type(r: &mut Rule<'_>, rule: &str) {
         &rec_fields,
         &[rec.name.clone(), rec_ty],
     );
-    r.give_fact_once(np_inner(&k, i.clone(), c(0), offset.clone(), seed));
+    let seed_out = r.s.digest("seed");
+    r.s.digest_eq(&r.g, &seed_out, &seed);
+    r.give_fact_once(np_inner(&k, i.clone(), c(0), offset.clone(), seed_out));
     let rules = r.s.digest("rules");
     r.need_fact(np_inner(
         &k,
@@ -968,8 +971,9 @@ fn publish_type(r: &mut Rule<'_>, rule: &str) {
 }
 
 /// `PublicBlock.published` as `1c75dc83:publish.rs` `nested_publish("ctor" | "rule")`
-/// publishes rule `j` of recursor `i` (`RecItem`) and advances the recursor's rule chain; for an
-/// original member (`ctor`, `i < k`) the rule's constructor is published with it.
+/// publishes rule `j` of recursor `i` (`RecItem`) and advances the recursor's rule chain (the
+/// new link is also the row's `next` column, as `seed`); for an original member (`ctor`,
+/// `i < k`) the rule's constructor is published with it.
 fn publish_rule(r: &mut Rule<'_>, rule: &str) {
     let is_ctor = rule == "np-seal-publish-ctor";
     let k = key(r);
@@ -1047,7 +1051,9 @@ fn publish_rule(r: &mut Rule<'_>, rule: &str) {
         previous.clone(),
     ));
     let next = r.s.compress(&r.g, previous, item);
-    r.give_fact_once(np_inner(&k, i.clone(), j.clone() + c(1), offset, next));
+    let next_out = r.s.digest("next");
+    r.s.digest_eq(&r.g, &next_out, &next);
+    r.give_fact_once(np_inner(&k, i.clone(), j.clone() + c(1), offset, next_out));
     if is_ctor {
         r.need(Bus::SlotPrivate, [ctor_id.clone(), c(0)]);
         let ctor = slot(&mut r.s, &r.g, ctor_id.clone());

@@ -2,18 +2,14 @@
 //! the publication rows, ranked at the block's seal rank `q`. The publication rows conclude the
 //! published slots' ranked facts.
 //!
-//! Not replayed here (the circuit checks them): the inner publication chain (`NpInner`, whose
-//! seed and links hash `ExprHash` digests and constructor addresses of the block's own
-//! members), the interface rows, the `INFO_*`/`REC_RULE` digests, the member addresses and
-//! `ExportCore`, `FamilyName`, the rule right-hand side's axioms, `RecItem` (the ranked facts set
-//! has no entry for it here), and on `adm` the span, interface-admission and batch-mode reads.
-//! `vlean-refcheck`'s digest pass computes an address only for imported, direct and family
-//! members, so it cannot hash a nested member's address yet.
+//! A published member's address is seeded from its publication row before any digest
+//! (`Digests::seed_nested_publication`); the replay checks the slot and records the member's
+//! information (`finish_nested_member`), which the interface groups and the exports read.
 
 use vlean_cert::{ExprNode, SlotKind, SlotRole};
 use vlean_hash as hash;
 
-use super::Context;
+use super::{Context, Given};
 use crate::ranked::{Fact, Replay};
 use crate::structural::{Fact as StructuralFact, NpFact};
 use crate::{canonical, digest_field, number, require, Error, Result};
@@ -22,7 +18,7 @@ use crate::{canonical, digest_field, number, require, Error, Result};
 const REC: [u64; 3] = ['r' as u64, 'e' as u64, 'c' as u64];
 
 /// Check a ranked `seal` row; return the ranked facts it concludes.
-pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Vec<Fact>> {
+pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Vec<Given>> {
     let r: &Replay<'_, '_> = cx.replay;
     let n = |name| number(&r.row.fields, name);
     let (b, f) = (n("block"), n("first"));
@@ -52,6 +48,13 @@ pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Vec<Fact>> {
     require(n("q") == r.rank, "seal row is not at the block's seal rank")?;
     let rule = r.row.rule.as_str();
     if rule == "np-seal-adm" {
+        // `AdmissionSpan(1, block, first, q)`; `BatchMode(0)` and the rank's one
+        // `InterfaceAdmission` are checked for the whole certificate (`boundary.rs`, the
+        // interface groups).
+        require(
+            r.facts.spans.contains(&(b, f, r.rank)),
+            "missing nested admission interval",
+        )?;
         np(NpFact::NpCertified(b, f))?;
         let root = digest("root")?;
         np(NpFact::NpBlockRoot(
@@ -124,6 +127,27 @@ pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Vec<Fact>> {
             Fact::ConstType(id, slot.u, slot.ty),
         ])
     };
+    // `family_expression_axioms`: the expression's axioms are within the block's set.
+    let within = |e| -> Result<()> {
+        let own = r.stores.axioms.get(r.stores.expressions.get(e)?.ax)?;
+        let empty = hash::to_u32s(&hash::axiom_set(&[])?);
+        if own.digest == empty || own.digest == block_ax {
+            return Ok(());
+        }
+        let block_set = r.stores.axioms.get(n("ax"))?;
+        let opened = |set: &vlean_cert::AxiomSet| {
+            set.addresses
+                .clone()
+                .ok_or_else(|| Error("axiom set must be opened for union".into()))
+        };
+        let (mut joined, extra) = (opened(block_set)?, opened(own)?);
+        joined.extend(extra);
+        let joined: Vec<_> = joined.into_iter().map(hash::from_u32s).collect();
+        require(
+            hash::to_u32s(&hash::axiom_set(&joined)?) == block_ax,
+            "a published expression's axioms are outside the block's set",
+        )
+    };
     match rule {
         "np-seal-publish-type" | "np-seal-publish-aux" => {
             let ind = n("c");
@@ -188,9 +212,42 @@ pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Vec<Fact>> {
                 np_ + n("nrecs") + n("nrulestot"),
                 nidx,
             ));
+            within(rec.ty)?;
+            // The recursor's information is its rule chain, seeded by `INFO_REC` (concluded as
+            // `NpInner(K, i, 0, …)`) and closed after its `nRules` rules.
+            let rec_ty = cx.hashes.expr(r.stores, rec.ty)?;
+            let fields = [rec.u, np_, nidx, n("nrecs"), n("nrulestot"), 0, nctors];
+            let seed = hash::hash_tagged(hash::tag::INFO_REC, &fields, &[name, rec_ty])?;
+            require(
+                digest("seed")? == seed,
+                "wrong nested recursor rule-chain seed",
+            )?;
+            let rules = digest("rules")?;
+            np(NpFact::NpInner(
+                b,
+                f,
+                i,
+                nctors,
+                n("offset"),
+                hash::to_u32s(&rules),
+            ))?;
+            cx.hashes
+                .finish_nested_member(r.stores, n("rec_slot"), rules)?;
             if original {
                 facts.extend(published(ind, SlotKind::Inductive, n("nu"))?);
                 facts.push(Fact::IndData(ind, [np_, nidx, nctors, n("recursive")]));
+                within(source.ty)?;
+                let ty = cx.hashes.expr(r.stores, source.ty)?;
+                let info = hash::inductive_info(
+                    &prefix,
+                    n("nu"),
+                    np_,
+                    nidx,
+                    nctors,
+                    n("recursive") == 1,
+                    &ty,
+                )?;
+                cx.hashes.finish_nested_member(r.stores, ind, info)?;
             }
             // The chain last: its link is checked after the slot it publishes.
             np(NpFact::NpOuter(
@@ -201,7 +258,7 @@ pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Vec<Fact>> {
                 n("total"),
                 hash::to_u32s(&digest("spec")?),
             ))?;
-            Ok(facts)
+            Ok(facts.into_iter().map(Given::Ranked).collect())
         }
         "np-seal-publish-ctor" | "np-seal-publish-rule" => {
             let (j, ctor) = (n("j"), n("ctor"));
@@ -216,6 +273,22 @@ pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Vec<Fact>> {
                 n("gen"),
             ))?;
             r.stores.public_expression(n("rhs"))?;
+            within(n("rhs"))?;
+            // The rule item and the rule chain (`NpInner`, the next link concluded).
+            np(NpFact::NpInner(
+                b,
+                f,
+                i,
+                j,
+                n("offset"),
+                hash::to_u32s(&digest("previous")?),
+            ))?;
+            let item = rule_item(cx, ctor, n("nfields"), n("rhs"))?;
+            require(
+                digest("next")? == hash::compress(&digest("previous")?, &item),
+                "wrong nested recursor rule-chain link",
+            )?;
+            let mut given = vec![Given::RecItem(n("rec_slot"), j, item)];
             if original {
                 np(NpFact::NpCtorE(
                     b,
@@ -229,10 +302,31 @@ pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Vec<Fact>> {
                 ))?;
                 let mut facts = published(ctor, SlotKind::Constructor, n("nu"))?;
                 facts.push(Fact::CtorData(ctor, n("np"), n("nfields")));
-                return Ok(facts);
+                let slot = r.stores.slots.get(ctor)?;
+                within(slot.ty)?;
+                let ty = cx.hashes.expr(r.stores, slot.ty)?;
+                let name = canonical(slot.name)?;
+                let info = hash::constructor_info(&name, n("nu"), n("np"), n("nfields"), &ty)?;
+                cx.hashes.finish_nested_member(r.stores, ctor, info)?;
+                given.extend(facts.into_iter().map(Given::Ranked));
             }
-            Ok(Vec::new())
+            Ok(given)
         }
         _ => Err(Error(format!("unsupported ranked seal rule {rule}"))),
     }
+}
+
+/// `REC_RULE [nfields]; Address(ctor), ExprHash(rhs)`: a publication row's rule item.
+pub(super) fn rule_item(
+    cx: &mut Context<'_, '_, '_, '_>,
+    ctor: vlean_cert::Id,
+    nfields: u64,
+    rhs: vlean_cert::Id,
+) -> Result<hash::Digest> {
+    let stores = cx.replay.stores;
+    Ok(hash::rec_rule(&hash::RecRule {
+        ctor: cx.hashes.address(stores, ctor)?,
+        nfields,
+        rhs: cx.hashes.expr(stores, rhs)?,
+    })?)
 }

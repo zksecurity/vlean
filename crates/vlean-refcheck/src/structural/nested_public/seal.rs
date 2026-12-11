@@ -9,10 +9,12 @@ use crate::structural::{Fact, Structural};
 use crate::{canonical, digest_field, number, require, Error, Result, Stores};
 
 /// The facts a `seal` row concludes: one, or for `adm` the anchor and the start of the outer
-/// publication chain, for `publish-type`/`-aux` the next link of that chain.
+/// publication chain, for `publish-type`/`-aux` the next link of that chain and the start of
+/// the recursor's rule chain, for `publish-ctor`/`-rule` the next link of the rule chain.
 pub(super) fn conclusion(row: &RuleInstance, cx: &mut Context<'_, '_, '_>) -> Vec<NpFact> {
     let n = |name| number(&row.fields, name);
     let dg = |name| digest_field(&row.fields, name).ok();
+    let d = |name| dg(name).map(|digest| hash::to_u32s(&digest));
     let (b, f) = (n("block"), n("first"));
     let link = |chain: Option<hash::Digest>, offset| {
         let (i, total) = (n("i"), n("total") + n("rec_nrules"));
@@ -29,15 +31,28 @@ pub(super) fn conclusion(row: &RuleInstance, cx: &mut Context<'_, '_, '_>) -> Ve
                 .chain(initial.map(|d| NpFact::NpOuter(b, f, 0, 0, 0, hash::to_u32s(&d))))
                 .collect()
         }
-        "np-seal-publish-type" => {
-            let next = dg("spec")
-                .zip(dg("ctor_spec"))
-                .map(|(s, c)| hash::compress(&s, &c));
-            link(next, n("offset") + n("rec_nrules"))
+        "np-seal-publish-type" | "np-seal-publish-aux" => {
+            let next = if row.rule == "np-seal-publish-type" {
+                let next = dg("spec").zip(dg("ctor_spec"));
+                link(
+                    next.map(|(s, c)| hash::compress(&s, &c)),
+                    n("offset") + n("rec_nrules"),
+                )
+            } else {
+                link(dg("spec"), n("offset"))
+            };
+            // The recursor's rule chain starts at its `seed` column, which the replay checks.
+            let seed = d("seed").map(|d| NpFact::NpInner(b, f, n("i"), 0, n("offset"), d));
+            next.into_iter().chain(seed).collect()
+        }
+        "np-seal-publish-ctor" | "np-seal-publish-rule" => {
+            // The next link is the row's `next` column, which the replay checks.
+            let (i, j, offset) = (n("i"), n("j"), n("offset"));
+            d("next")
+                .map(|d| NpFact::NpInner(b, f, i, j + 1, offset, d))
                 .into_iter()
                 .collect()
         }
-        "np-seal-publish-aux" => link(dg("spec"), n("offset")).into_iter().collect(),
         _ => single(row).into_iter().collect(),
     }
 }
