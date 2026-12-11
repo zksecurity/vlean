@@ -130,6 +130,8 @@ fn pb_step(r: &mut Rule<'_>) {
         "bd",
     ]
     .map(|name| r.n(name));
+    // The pattern's `k + 1`: `k > 0`.
+    r.lt(c(0), k.clone());
     r.ex(rest.clone(), PI, &[fdom.clone(), body.clone()]);
     r.ex(b0.clone(), BVAR, &[c(0)]);
     r.ex(p.clone(), PROJ, &[t.clone(), i.clone(), b0]);

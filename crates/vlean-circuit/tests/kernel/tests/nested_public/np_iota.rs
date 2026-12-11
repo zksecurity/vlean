@@ -1049,6 +1049,31 @@ fn partsof() {
     let mut s = Scenario::new();
     scenario_rows(&mut s, &[]);
     s.b.rows.accept(&m);
+    // Rejected: `mapIdx.go` started at an accumulator other than `nil` (`ea = [Sort 0]`), its
+    // three maps stated at that `ea`.
+    let mut s = Scenario::new();
+    scenario_rows(&mut s, &[]);
+    let row = s.b.rows.nth("np-iota-partsof", 1).clone();
+    let get = |name: &str| number(&row, name);
+    let ea = store_all(&mut s.b.rows, &[cl::sort0()]);
+    let (lift, la) = (get("h_rec_prefix") - get("q"), get("la"));
+    for (op, ns, xs, ys) in [
+        (3, [lift, 0, 0], "fd0", "fd"),
+        (5, [get("n2"), lift, get("nf")], "it", "idx"),
+        (4, [get("n_idx"), 0, 0], "pk", "params"),
+    ] {
+        s.b.rows.assume(
+            Bus::NpMap,
+            &[op, ns[0], ns[1], ns[2], ea, la, get(xs), get(ys)],
+        );
+    }
+    s.b.rows.set("np-iota-partsof", 1, "ea", ea);
+    s.b.rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air_of(&m, "np-iota-partsof")),
+        "partsof at another mapIdx start",
+    );
     // Rejected: the major's arguments read as fewer than its indices (`short`, while
     // `|args| = nIdx = 0`).
     let mut s = Scenario::new();
