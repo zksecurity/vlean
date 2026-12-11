@@ -224,7 +224,25 @@
       "premises": []
     },
     {
-      "rule": "np-compare-scalar-head",
+      "rule": "np-compare-scalar-head-left",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "ps": "natural",
+        "h": "natural",
+        "x": "expression",
+        "y": "expression",
+        "type": "expression",
+        "h_x": "natural",
+        "h_y": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpScalar(K,b,h,x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-compare-scalar-head-right",
       "fields": {
         "block": "expression_array",
         "first": "natural",

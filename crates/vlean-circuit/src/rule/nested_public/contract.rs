@@ -132,12 +132,12 @@ pub(crate) fn np_occ_any(xs: E, names: E, lo: E, hi: E, j: E, bit: E) -> Fact<6>
     Fact(Bus::NpOccAny, [xs, names, lo, hi, j, bit])
 }
 
-/// `NpMent(e:E, slots:EA, bit:N)`: `mentionsAny` (= `mentionsAnyConst`) — `NestedPublicLayout.lean:113`, K86
+/// `NpMent(e:E, slots:EA, bit:N)`: `mentionsAny` (= `mentionsAnyConst`) — `fv/Spec/Rules/Families/NestedPublicLayout.lean:64`, K86
 pub(crate) fn np_ment(e: E, slots: E, bit: E) -> Fact<3> {
     Fact(Bus::NpMent, [e, slots, bit])
 }
 
-/// `NpPiDomMent(e:E, slots:EA, bit:N)`: `piDomainsMention` — `:121`
+/// `NpPiDomMent(e:E, slots:EA, bit:N)`: `piDomainsMention` — `fv/Spec/Rules/Families/NestedPublicLayout.lean:72`
 pub(crate) fn np_pi_dom_ment(e: E, slots: E, bit: E) -> Fact<3> {
     Fact(Bus::NpPiDomMent, [e, slots, bit])
 }
@@ -147,7 +147,7 @@ pub(crate) fn np_pi_doms_occ(e: E, names: E, lo: E, hi: E, n: E, bit: E) -> Fact
     Fact(Bus::NpPiDomsOcc, [e, names, lo, hi, n, bit])
 }
 
-/// `NpBOcc(e:E, i:N, bit:N)`: `hasLooseBVar i e` — `CoreDefs.lean:860`, K20
+/// `NpBOcc(e:E, i:N, bit:N)`: `bit = hasLooseBVarB i e` (`CL:Kernel/CoreDefs.lean:878–891`, the function `structUsedLater` calls; v2.3)
 pub(crate) fn np_bocc(e: E, i: E, bit: E) -> Fact<3> {
     Fact(Bus::NpBOcc, [e, i, bit])
 }
@@ -1399,7 +1399,7 @@ pub(crate) fn np_row_cls(cert: &Key, ctor: E, lvls: E, ds: E, ty: E, c: E) -> Fa
     )
 }
 
-/// `NpRowClsCtor(block:EA, first:N, c:N, ctor:C, j:N, hit:N, at:N)`: scan of class `c`'s constructors `< j` for that slot
+/// `NpRowClsCtor(block:EA, first:N, c:N, ctor:C, j:N, hit:N, at:N)`: `hit = (ctors.drop j).any (·.name == ctor)` over class `c`'s constructors, `at` the first hit (`Selection.lean:69`); ends at `nCtors`, read at 0 (v2.7)
 pub(crate) fn np_row_cls_ctor(cert: &Key, c: E, ctor: E, j: E, hit: E, at: E) -> Fact<7> {
     Fact(
         Bus::NpRowClsCtor,

@@ -28,13 +28,15 @@ pub(super) const COVERED: &[&str] = &[
     "np-select-pairlit-eq",
     "np-select-pairlit-alias",
     "np-select-pairno-scope",
-    "np-select-pairno-neq",
+    "np-select-pairno-neq-form",
+    "np-select-pairno-neq-alias",
     "np-select-alias",
     "np-select-aliasno-same",
     "np-select-aliasno-notdefn",
     "np-select-aliasno-badval",
     "np-select-aliasno-notind",
-    "np-select-aliasno-arity",
+    "np-select-aliasno-arity-n",
+    "np-select-aliasno-arity-c",
     "np-select-aliasno-sort",
     "np-select-rowref",
     "np-select-rowrefleaf-nil",
@@ -207,11 +209,13 @@ fn pair_lit_alias(t: &mut Apart, hdr: &Fields, a: u64, b: u64, swap: u64) {
     t.krow("np-select-pairlit-alias", &with(&fields, hdr));
 }
 
-fn pair_no_neq(t: &mut Apart, hdr: &Fields, a: u64, b: u64) {
+/// A `pairno-neq-<arms>` row on identity images; `names` are the slots `(sa, sb)` of the
+/// images for the alias arms.
+fn pair_no(t: &mut Apart, hdr: &Fields, arms: &str, a: u64, b: u64, names: Option<(u64, u64)>) {
     canon(t, hdr, a);
     canon(t, hdr, b);
     t.assume(Bus::NpNeq, &[a, b]);
-    let fields = [
+    let mut fields = vec![
         ("a", a),
         ("b", b),
         ("ca", a),
@@ -219,7 +223,23 @@ fn pair_no_neq(t: &mut Apart, hdr: &Fields, a: u64, b: u64) {
         ("xa", a),
         ("xb", b),
     ];
-    t.krow("np-select-pairno-neq", &with(&fields, hdr));
+    if let Some((sa, sb)) = names {
+        fields.extend([("sa", sa), ("sb", sb)]);
+    }
+    t.krow(&format!("np-select-pairno-neq-{arms}"), &with(&fields, hdr));
+}
+
+/// `¬ParamPairLit` of two images: by form when one is not `const _ []`, else by `NpAliasNo`
+/// in both orientations.
+fn pair_no_neq(t: &mut Apart, hdr: &Fields, a: u64, b: u64) {
+    let slot = |t: &Apart, e: u64| match t.rows.expr(e).node {
+        ExprNode::Const { slot, .. } => Some(slot),
+        _ => None,
+    };
+    match (slot(t, a), slot(t, b)) {
+        (Some(sa), Some(sb)) => pair_no(t, hdr, "alias", a, b, Some((sa, sb))),
+        _ => pair_no(t, hdr, "form", a, b, None),
+    }
 }
 
 #[test]
@@ -350,6 +370,12 @@ fn keys_and_pairs() {
         Expect::Bus(Bus::NpNeq),
         "neq unstated",
     );
+    // `pairno-neq-form` on two nullary constants (the alias form holds).
+    let (mut t, x, hdr) = fresh();
+    pair_no(&mut t, &hdr, "form", x.nat, x.succ, None);
+    let air = air_of(&m, "np-select-pairno-neq-form");
+    t.rows
+        .reject(&m, "alias form", Expect::Air(air), "form on constants");
     // `pairsno-len` past both ends, where both drops are empty.
     let (mut t, x, _) = fresh();
     let two = t.rows.exprs(&[x.p0, x.nat]);
@@ -500,23 +526,29 @@ fn aliases() {
     }
     t.assume(Bus::NpViewDefn, &[b, f, 2, nz, 1, x.s0, x.nat]);
     t.assume(Bus::NpViewInd, &[b, f, 1, nat, 0, x.p0, 0, 0, x.nil, x.nil]);
-    for (side, w, lvl, arity, ty) in [(0, 0, 2, 1, x.s0), (1, 1, 1, 0, x.p0)] {
-        let fields = [
-            ("n", nz),
-            ("c", nat),
-            ("side", side),
-            ("w", w),
-            ("lvl", lvl),
-            ("arity", arity),
-            ("ty", ty),
-            ("value", x.nat),
-            ("nparams", 0),
-            ("n_idx", 0),
-            ("all", x.nil),
-            ("ctors", x.nil),
-        ];
-        t.krow("np-select-aliasno-arity", &fields);
-    }
+    let fields = [
+        ("n", nz),
+        ("c", nat),
+        ("w", 0),
+        ("lvl", 2),
+        ("arity", 1),
+        ("ty", x.s0),
+        ("value", x.nat),
+    ];
+    t.krow("np-select-aliasno-arity-n", &fields);
+    let fields = [
+        ("n", nz),
+        ("c", nat),
+        ("w", 1),
+        ("lvl", 1),
+        ("arity", 0),
+        ("ty", x.p0),
+        ("nparams", 0),
+        ("n_idx", 0),
+        ("all", x.nil),
+        ("ctors", x.nil),
+    ];
+    t.krow("np-select-aliasno-arity-c", &fields);
     let views = alias_views(&mut t, &x, x.nat, s1);
     t.assume(Bus::ClNeq, &[z, one]);
     t.krow(
@@ -588,19 +620,14 @@ fn aliases() {
     let fields = [
         ("n", nz),
         ("c", nat),
-        ("side", 0),
         ("w", 0),
         ("lvl", 2),
         ("arity", 0),
         ("ty", x.s0),
         ("value", x.nat),
-        ("nparams", 0),
-        ("n_idx", 0),
-        ("all", x.nil),
-        ("ctors", x.nil),
     ];
-    t.krow("np-select-aliasno-arity", &fields);
-    let air = air_of(&m, "np-select-aliasno-arity");
+    t.krow("np-select-aliasno-arity-n", &fields);
+    let air = air_of(&m, "np-select-aliasno-arity-n");
     t.rows
         .reject(&m, "named check holds", Expect::Air(air), "arity zero");
     // `arity` on the type branch, whose type is a sort.
@@ -611,19 +638,17 @@ fn aliases() {
     let fields = [
         ("n", nz),
         ("c", nat),
-        ("side", 1),
         ("w", 1),
         ("lvl", 1),
         ("arity", 0),
         ("ty", x.s0),
-        ("value", x.nat),
         ("nparams", 0),
         ("n_idx", 0),
         ("all", x.nil),
         ("ctors", x.nil),
     ];
-    t.krow("np-select-aliasno-arity", &fields);
-    let air = air_of(&m, "np-select-aliasno-arity");
+    t.krow("np-select-aliasno-arity-c", &fields);
+    let air = air_of(&m, "np-select-aliasno-arity-c");
     t.rows.reject(
         &m,
         "named check holds",
@@ -723,10 +748,11 @@ fn selection(t: &mut Apart, x: &Terms, n_cls: u64) -> Fields {
         for (j, &slot) in list.iter().enumerate() {
             t.assume(Bus::NpClsCtor, &[b, f, c, j as u64, slot, 0]);
         }
-        cls(t, "", c, x.lnil, x.nil, 0, list.len() as u64);
-        t.krow("np-select-rowclsctor-nil", &[("c", c), ("ctor", succ)]);
+        let m = cls(t, "", c, x.lnil, x.nil, 0, list.len() as u64);
+        let end = [("c", c), ("ctor", succ), ("j", list.len() as u64)];
+        t.krow("np-select-rowclsctor-nil", &with(&end, &m));
         let (mut hit, mut at) = (0, 0);
-        for (j, &slot) in list.iter().enumerate() {
+        for (j, &slot) in list.iter().enumerate().rev() {
             let j = j as u64;
             if slot == succ {
                 t.krow(
@@ -755,10 +781,9 @@ fn selection(t: &mut Apart, x: &Terms, n_cls: u64) -> Fields {
     t.assume(Bus::NpRowMatch, &[b, f, 2, 0, x.s0, 0]);
     t.krow("np-select-rowcls-nil", &nf);
     let step = |t: &mut Apart, rule: &str, c: u64, at: Option<u64>| {
-        let m = cls(t, "", c, x.lnil, x.nil, 0, [2, 1, 1][c as usize]);
         let mut fields = with(&nf, &[("c", c)]);
         fields.extend(at.map(|at| ("at", at)));
-        t.krow(rule, &with(&fields, &m));
+        t.krow(rule, &fields);
     };
     step(t, "np-select-rowcls-apart", 0, Some(1));
     step(t, "np-select-rowcls-absent", 1, None);
@@ -804,11 +829,7 @@ fn rows() {
     let mut t = Apart::new();
     let x = terms(&mut t);
     let nf = selection(&mut t, &x, 3);
-    let c0 = cls(&mut t, "", 0, x.lnil, x.nil, 0, 2);
-    t.krow(
-        "np-select-rowcls-absent",
-        &with(&with(&nf, &[("c", 0)]), &c0),
-    );
+    t.krow("np-select-rowcls-absent", &with(&nf, &[("c", 0)]));
     t.rows.reject(
         &m,
         &missing("NpRowClsCtor"),
@@ -851,17 +872,15 @@ fn rows() {
     let mut t = Apart::new();
     let x = terms(&mut t);
     selection(&mut t, &x, 3);
-    let (b, f, succ) = (t.block, t.first, t.nat_succ);
-    t.assume(Bus::NpClsCtor, &[b, f, 2, 1, succ, 0]);
-    t.krow(
-        "np-select-rowclsctor-hit",
-        &[("c", 2), ("ctor", succ), ("j", 1), ("n_f", 0)],
-    );
+    let succ = t.nat_succ;
+    let c0 = cls(&mut t, "", 0, x.lnil, x.nil, 0, 2);
+    let end = [("c", 0), ("ctor", succ), ("j", 1)];
+    t.krow("np-select-rowclsctor-nil", &with(&end, &c0));
     t.rows.reject(
         &m,
-        &missing("NpRowClsCtor"),
-        Expect::Bus(Bus::NpRowClsCtor),
-        "scan state past nil",
+        "shape mismatch",
+        Expect::Bus(Bus::Range12),
+        "nil before the last constructor",
     );
 }
 

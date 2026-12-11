@@ -39,7 +39,9 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             n("a2"),
             n("y"),
         ),
-        "np-compare-scalar-levels" | "np-compare-scalar-head" => {
+        "np-compare-scalar-levels"
+        | "np-compare-scalar-head-left"
+        | "np-compare-scalar-head-right" => {
             NpFact::NpScalar(block(), first(), n("b"), n("h"), n("x"), n("y"))
         }
         "np-compare-scalar-wrapper" => {
@@ -266,15 +268,21 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             shape(*expr(cty)? == ExprNode::Sort { level: u })?;
             rigid(stage, ty)
         }
-        "np-compare-scalar-head" => {
+        "np-compare-scalar-head-left" | "np-compare-scalar-head-right" => {
             let stage = bundle(row)?;
             let [h_x, h_y] = below(row, ["h_x", "h_y"])?;
             let [x, y, ty] = ["x", "y", "type"].map(n);
             rigid(stage, ty)?;
             s.np(NpFact::NpHR(h_x, x, ty))?;
             s.np(NpFact::NpHR(h_y, y, ty))?;
-            // The `true || _` arm: `nonProofHead view a = true`.
-            s.np(NpFact::NpNonProof(block, first, n("b"), x, 1))
+            // One arm of `Bool.or`: `true || _` reads `nonProofHead a = true`; `false || b` reads
+            // `nonProofHead a = false` and `nonProofHead b = true`.
+            if row.rule == "np-compare-scalar-head-right" {
+                s.np(NpFact::NpNonProof(block, first, n("b"), x, 0))?;
+                s.np(NpFact::NpNonProof(block, first, n("b"), y, 1))
+            } else {
+                s.np(NpFact::NpNonProof(block, first, n("b"), x, 1))
+            }
         }
         "np-compare-ls-refl" => Ok(()),
         "np-compare-ls-sort" => {

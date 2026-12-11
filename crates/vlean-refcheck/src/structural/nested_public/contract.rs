@@ -45,13 +45,13 @@ pub(crate) enum NpFact {
     NpOcc(Id, Id, u64, u64, u64),
     /// `NpOccAny(xs:EA, names:EA, lo:N, hi:N, j:N, bit:N)`: OR of `NpOcc` over `xs.drop j` — list `any`
     NpOccAny(Id, Id, u64, u64, u64, u64),
-    /// `NpMent(e:E, slots:EA, bit:N)`: `mentionsAny` (= `mentionsAnyConst`) — `NestedPublicLayout.lean:113`, K86
+    /// `NpMent(e:E, slots:EA, bit:N)`: `mentionsAny` (= `mentionsAnyConst`) — `fv/Spec/Rules/Families/NestedPublicLayout.lean:64`, K86
     NpMent(Id, Id, u64),
-    /// `NpPiDomMent(e:E, slots:EA, bit:N)`: `piDomainsMention` — `:121`
+    /// `NpPiDomMent(e:E, slots:EA, bit:N)`: `piDomainsMention` — `fv/Spec/Rules/Families/NestedPublicLayout.lean:72`
     NpPiDomMent(Id, Id, u64),
     /// `NpPiDomsOcc(e:E, names:EA, lo:N, hi:N, n:N, bit:N)`: `Expr.piDomsOcc` — K54 `:1000`
     NpPiDomsOcc(Id, Id, u64, u64, u64, u64),
-    /// `NpBOcc(e:E, i:N, bit:N)`: `hasLooseBVar i e` — `CoreDefs.lean:860`, K20
+    /// `NpBOcc(e:E, i:N, bit:N)`: `bit = hasLooseBVarB i e` (`CL:Kernel/CoreDefs.lean:878–891`, the function `structUsedLater` calls; v2.3)
     NpBOcc(Id, u64, u64),
     /// `NpDepth(e:E, n:N)`: `Expr.depth` — K16 `:319`
     NpDepth(Id, u64),
@@ -342,7 +342,7 @@ pub(crate) enum NpFact {
     NpRow(Id, u64, Id, Id, Id, Id),
     /// `NpRowCls(block:EA, first:N, ctor:C, lvls:LA, ds:EA, ty:E, c:N)`: (a) ∧ (b) for classes `< c`
     NpRowCls(Id, u64, Id, Id, Id, Id, u64),
-    /// `NpRowClsCtor(block:EA, first:N, c:N, ctor:C, j:N, hit:N, at:N)`: scan of class `c`'s constructors `< j` for that slot
+    /// `NpRowClsCtor(block:EA, first:N, c:N, ctor:C, j:N, hit:N, at:N)`: `hit = (ctors.drop j).any (·.name == ctor)` over class `c`'s constructors, `at` the first hit (`Selection.lean:69`); ends at `nCtors`, read at 0 (v2.7)
     NpRowClsCtor(Id, u64, u64, Id, u64, u64, u64),
     /// `NpKeyMatch(block:EA, first:N, c:N, us:LA, ds:EA)`: `KeyMatch` / `¬KeyMatch` (S1)
     NpKeyMatch(Id, u64, u64, Id, Id),
