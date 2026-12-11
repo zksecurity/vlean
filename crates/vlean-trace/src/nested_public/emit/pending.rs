@@ -414,3 +414,69 @@ pub fn occ_any(cx: &mut Cx, xs: &[Expr], lo: Nat, hi: Nat, j: Nat) -> bool {
     cx.assume("NpOccAny", &[xi, block, lo, hi, j, u64::from(bit)]);
     bit
 }
+
+/// `NpRuleE(K, r, j, ctor, nf, rhs, gen)` (header): rule `j` of `shape.recs[r]` with the generated
+/// right-hand side `gens[r][j]`.
+pub fn rule_e(cx: &mut Cx, r: usize, j: usize) -> [Id; 4] {
+    let x = cx.x;
+    let sh = shape(&x.p, &x.w.sort);
+    let rule = &sh.recs[r].rules[j];
+    let f = [
+        cx.slot(rule.ctor),
+        rule.nfields,
+        cx.e(&rule.rhs),
+        cx.e(&x.w.gens[r][j]),
+    ];
+    let k = cx.key;
+    let mut values = vec![k[0], k[1], len(r), len(j)];
+    values.extend_from_slice(&f);
+    cx.assume("NpRuleE", &values);
+    f
+}
+
+/// `NpGenCtor(K, c, j, slot, nF, tyD, tyN, s)` (header): `w.gen.ctors[c][j]` with its minor slot
+/// `s` (`classMinorSlot`).
+pub fn gen_ctor(cx: &mut Cx, c: usize, j: usize) -> [Id; 5] {
+    let x = cx.x;
+    let g = &x.w.gen.ctors[c][j];
+    let (s, _) = vlean_conleche::generator::class_minor_slot(&x.w.read, len(c), g.cv.name)
+        .expect("a class constructor has one minor slot");
+    let f = [cx.slot(g.cv.name), g.n_f, cx.e(&g.ty_d), cx.e(&g.ty_n), s];
+    let k = cx.key;
+    let mut values = vec![k[0], k[1], len(c), len(j)];
+    values.extend_from_slice(&f);
+    cx.assume("NpGenCtor", &values);
+    f
+}
+
+/// `NpGenRecTy(K, c, t)` (generator): `classGenRecTy w.gen c = some t`, by the mirror.
+pub fn gen_rec_ty(cx: &mut Cx, c: usize) -> Expr {
+    let t =
+        vlean_conleche::generator::class_gen_rec_ty(&cx.x.w.gen, len(c)).expect("classGenRecTy");
+    let (k, ti) = (cx.key, cx.e(&t));
+    cx.assume("NpGenRecTy", &[k[0], k[1], len(c), ti]);
+    t
+}
+
+/// `NpGenRule(K, c, j, rlvls, out)` (generator): `classGenRule w.gen (classRecOf …) rlvls c
+/// w.gen.ctors[c][j] = some out`, by the mirror, `rlvls` the recursor formals as parameters.
+pub fn gen_rule(cx: &mut Cx, c: usize, j: usize) -> Expr {
+    let x = cx.x;
+    let sh = shape(&x.p, &x.w.sort);
+    let cvs = vlean_conleche::layout::generated_consts(&sh.recs, &x.w.gtys);
+    let rec_of = |t: Nat| vlean_conleche::generator::class_rec_of(&x.w.read.rec_cls, &cvs, t);
+    let rlvls: Vec<Level> = cx.a2().iter().map(|n| Level::Param(*n)).collect();
+    let g = &x.w.gen;
+    let out = vlean_conleche::generator::class_gen_rule(g, &rec_of, &rlvls, len(c), &g.ctors[c][j])
+        .expect("classGenRule");
+    let (k, rl, oi) = (cx.key, cx.ls(&rlvls), cx.e(&out));
+    cx.assume("NpGenRule", &[k[0], k[1], len(c), len(j), rl, oi]);
+    out
+}
+
+/// `NpNoFv(e)` (occur): `hasFvar e = false` (judged term `e`).
+pub fn no_fv(cx: &mut Cx, e: &Expr) {
+    assert!(!expr::has_fvar(e), "hasFvar");
+    let ei = cx.e(e);
+    cx.assume("NpNoFv", &[ei]);
+}

@@ -180,23 +180,31 @@ const OTHER_INPUTS: [(&str, &str); 9] = [
     ),
 ];
 
-/// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLpIn`,
-/// `NpOccAny`, `NpScopeA`), `view` (`NpViewAny`, `NpViewInd`, `NpStage`), `walk`
-/// (`NpContainerRes`, `NpCtorEntry`) and `header` (`NpHdr`, `NpHdrA`, the entries `NpMem`,
-/// `NpCtorE`, `NpRecE`, `NpSlot`, `NpIh`, `NpCls`, `NpClsCtor`).
-const STATED: [&str; 17] = [
+/// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLBB`, `NpLpIn`,
+/// `NpNoFv`, `NpOccAny`, `NpScopeA`), `view` (`NpViewAny`, `NpViewInd`, `NpStage`), `walk`
+/// (`NpContainerRes`, `NpCtorEntry`), `generator` (`NpGenRecTy`, `NpGenRule`, computed by the
+/// mirror), `tables` (`NpRes`) and `header` (`NpHdr`, `NpHdrA`, the entries `NpMem`, `NpCtorE`,
+/// `NpRecE`, `NpRuleE`, `NpSlot`, `NpIh`, `NpCls`, `NpClsCtor`, `NpGenCtor`).
+const STATED: [&str; 24] = [
     "NpCls",
     "NpClsCtor",
     "NpContainerRes",
     "NpCtorE",
     "NpCtorEntry",
+    "NpGenCtor",
+    "NpGenRecTy",
+    "NpGenRule",
     "NpHdr",
     "NpHdrA",
     "NpIh",
+    "NpLBB",
     "NpLpIn",
     "NpMem",
+    "NpNoFv",
     "NpOccAny",
     "NpRecE",
+    "NpRes",
+    "NpRuleE",
     "NpScopeA",
     "NpSlot",
     "NpStage",
@@ -214,8 +222,9 @@ const STATED: [&str; 17] = [
 /// honest recursor's IH binders end in a motive applied to a field, so `classOfMotiveVar`'s
 /// `findIdx?` miss (`findn-miss-end`, `crih-skip-motive-miss`) needs a field typed by an earlier
 /// field, and `crih-skip-noargs`, `-lasthead`, `-below` and `npc-other-kind` no accepted block
-/// reaches.
-const REACHED: [&str; 139] = [
+/// reaches. `recursor`: every stored recursor type and rule equals the generated one, so the
+/// `-at` disjuncts (`rec-*-at`, `recty`, `rectydom-*`, `rule-at`, `agree`) are not reached.
+const REACHED: [&str; 170] = [
     "np-apps-repf-app",
     "np-apps-repf-const",
     "np-apps-repf-hit",
@@ -323,6 +332,24 @@ const REACHED: [&str; 139] = [
     "np-level-subst1-zero",
     "np-level-substa-cons",
     "np-level-substa-nil",
+    "np-recursor-done",
+    "np-recursor-keys-nil",
+    "np-recursor-keys-step",
+    "np-recursor-nested-aux",
+    "np-recursor-nested-plain",
+    "np-recursor-rec-fields-eq",
+    "np-recursor-rec-k-eq",
+    "np-recursor-rec-many-eq",
+    "np-recursor-rec-outside-eq",
+    "np-recursor-rec-prop-eq",
+    "np-recursor-recsstep-next",
+    "np-recursor-recsstep-nil",
+    "np-recursor-recsstep-rule",
+    "np-recursor-resall-nil",
+    "np-recursor-resall-step",
+    "np-recursor-rule-eq",
+    "np-recursor-shape-nil",
+    "np-recursor-shape-step",
     "np-shift-abs1-app",
     "np-shift-abs1-bvar",
     "np-shift-abs1-const",
@@ -331,6 +358,8 @@ const REACHED: [&str; 139] = [
     "np-shift-abs1-lam",
     "np-shift-abs1-pi",
     "np-shift-abs1-sort",
+    "np-shift-abspre-step",
+    "np-shift-abspre-zero",
     "np-shift-inst1-app",
     "np-shift-inst1-below",
     "np-shift-inst1-const",
@@ -339,20 +368,31 @@ const REACHED: [&str; 139] = [
     "np-shift-inst1-lam",
     "np-shift-inst1-pi",
     "np-shift-inst1-sort",
+    "np-shift-lift-app",
+    "np-shift-lift-const",
+    "np-shift-lift-var",
     "np-shift-linst-app",
     "np-shift-linst-bvar",
     "np-shift-linst-const",
     "np-shift-linst-lam",
     "np-shift-linst-pi",
     "np-shift-linst-sort",
+    "np-shift-map-abspre",
+    "np-shift-map-lift",
     "np-shift-map-nil",
     "np-shift-map-repf",
+    "np-tele-bvarseq-nil",
+    "np-tele-bvarseq-snoc",
     "np-tele-instpis-nil",
     "np-tele-instpis-step",
     "np-tele-open-step",
     "np-tele-open-zero",
     "np-tele-piall-step",
     "np-tele-piall-stop",
+    "np-tele-strip-step",
+    "np-tele-strip-zero",
+    "np-tele-stripl-step",
+    "np-tele-stripl-zero",
     "np-tele-take-cons",
     "np-tele-take-zero",
 ];
@@ -377,7 +417,7 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
             &mut rows,
             slots,
             &[
-                "shift", "apps", "tele", "infer", "compare", "level", "classes",
+                "shift", "apps", "tele", "infer", "compare", "level", "classes", "recursor",
             ],
         ));
         reached.extend(

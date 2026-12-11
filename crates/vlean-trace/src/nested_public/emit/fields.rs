@@ -25,6 +25,11 @@ impl Row {
         self
     }
 
+    /// The fields.
+    pub fn into_fields(self) -> Vec<(String, u64)> {
+        self.0
+    }
+
     /// Add the row, keyed (`block`, `first` first).
     pub fn keyed(self, cx: &mut Cx, rule: &str) {
         let fs: Vec<(&str, u64)> = self.0.iter().map(|(k, v)| (k.as_str(), *v)).collect();
