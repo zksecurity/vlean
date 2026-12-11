@@ -106,6 +106,7 @@ struct Witness {
     sets: FxHashMap<Id, Set>,
     block_axioms: FxHashMap<(Id, Id), Id>,
     family_axioms: FxHashMap<(Id, u64), family_axioms::FamilyAxioms>,
+    nested_axioms: FxHashMap<Id, family_axioms::NestedAxioms>,
 }
 
 impl Witness {
@@ -655,6 +656,13 @@ impl Witness {
                 if vlean_cert::schema::is_point_admission(&rule.rule) {
                     spans.insert((rank, rank, None));
                 }
+            }
+            if rule.rule.starts_with("np-seal-spec-")
+                || rule.rule.starts_with("np-seal-publish-")
+                || rule.rule == "np-seal-adm"
+            {
+                // The nested fold's axiom sets, as `type-axioms` for `family-ctor`.
+                self.nested_axiom_columns(rule, &mut row)?;
             }
             match rule.rule.as_str() {
                 "adm-axiom" => {

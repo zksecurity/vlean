@@ -167,6 +167,19 @@ fn replay(
     let mut blocks = Vec::new();
     let mut facts = ranked::Facts::default();
     let mut spans = BTreeSet::new();
+    // A nested member's address is a claim checked by its publication row, as in the K
+    // witness. Seed them first: a later family, and any row's conclusion, may hash one.
+    for (index, row) in certificate.rules.iter().enumerate() {
+        if row.rule.starts_with("np-seal-publish-") {
+            (|| {
+                catalog().validate_rule_shape(row)?;
+                let schema = catalog().rule(&row.rule).expect("checked rule name");
+                validate_fields(row, schema, &stores)?;
+                hashes.seed_nested_publication(&stores, row)
+            })()
+            .map_err(|error| rule_error(index, row, error))?;
+        }
+    }
     for (index, row) in certificate.rules.iter().enumerate() {
         dependencies::row(index);
         let checked = (|| {
@@ -236,15 +249,6 @@ fn replay(
     for (first, last, _) in spans {
         require(previous < first, "overlapping admission spans")?;
         previous = last;
-    }
-    // A later family can hash an earlier nested type. Its address is a claim checked by its
-    // publication row, as in the K witness.
-    for (index, row) in certificate.rules.iter().enumerate() {
-        if row.rule.starts_with("np-seal-publish-") {
-            hashes
-                .seed_nested_publication(&stores, row)
-                .map_err(|error| rule_error(index, row, error))?;
-        }
     }
     blocks.sort_unstable_by_key(|&(rank, index, _)| (rank, index));
     let families = vlean_cert::inductive::Families::new(&certificate.rules)?;
