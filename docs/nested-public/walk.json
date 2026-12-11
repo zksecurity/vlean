@@ -895,11 +895,11 @@
         "bases": "expression_array"
       },
       "ranked": false,
-      "conclusion": "NpGrpNews(block,first,hi_p,us,ds,g_n,g_t,0,keys,holes,bases)",
+      "conclusion": "NpGrpNews(block,first,hi_p,us,ds,g_n,g_t,j,keys,holes,bases)",
       "premises": []
     },
     {
-      "rule": "np-walk-grpnews-step",
+      "rule": "np-walk-grpnews-cons",
       "fields": {
         "block": "expression_array",
         "first": "natural",
@@ -914,17 +914,17 @@
         "bases": "expression_array",
         "gj": "expression",
         "cj": "slot",
-        "tj": "expression",
         "cu": "expression",
         "kt": "expression",
-        "hole": "expression",
         "base": "expression",
+        "nil": "expression_array",
+        "sk": "expression_array",
+        "sb": "expression_array",
         "keys_prime": "expression_array",
-        "holes_prime": "expression_array",
         "bases_prime": "expression_array"
       },
       "ranked": false,
-      "conclusion": "NpGrpNews(block,first,hi_p,us,ds,g_n,g_t,j+1,keys_prime,holes_prime,bases_prime)",
+      "conclusion": "NpGrpNews(block,first,hi_p,us,ds,g_n,g_t,j,keys,holes,bases)",
       "premises": []
     },
     {
@@ -2622,7 +2622,7 @@
       "premises": []
     },
     {
-      "rule": "np-walk-container-start",
+      "rule": "np-walk-container-nil",
       "fields": {
         "block": "expression_array",
         "first": "natural",
@@ -2633,10 +2633,11 @@
         "n_idx": "natural",
         "all": "expression_array",
         "ctors": "expression_array",
+        "i": "natural",
         "acc": "expression_array"
       },
       "ranked": false,
-      "conclusion": "NpContainer(block,first,container,0,acc,0)",
+      "conclusion": "NpContainer(block,first,container,i,acc,0)",
       "premises": []
     },
     {
@@ -2653,18 +2654,19 @@
         "ctors": "expression_array",
         "i": "natural",
         "acc": "expression_array",
-        "first_pc": "natural",
         "x": "expression",
         "k": "slot",
         "np": "natural",
         "nf": "natural",
         "entry": "expression",
         "lnil": "level_array",
+        "nil": "expression_array",
+        "sx": "expression_array",
         "acc_prime": "expression_array",
         "first_pc_prime": "natural"
       },
       "ranked": false,
-      "conclusion": "NpContainer(block,first,container,i+1,acc_prime,first_pc_prime)",
+      "conclusion": "NpContainer(block,first,container,i,acc,np)",
       "premises": []
     },
     {
@@ -2686,7 +2688,7 @@
         "k": "slot"
       },
       "ranked": false,
-      "conclusion": "NpContainer(block,first,container,i+1,acc,first_pc)",
+      "conclusion": "NpContainer(block,first,container,i,acc,first_pc)",
       "premises": []
     },
     {
@@ -2701,7 +2703,6 @@
         "n_idx": "natural",
         "all": "expression_array",
         "ctors": "expression_array",
-        "i": "natural",
         "acc": "expression_array",
         "first_pc": "natural"
       },
@@ -2721,7 +2722,6 @@
         "n_idx": "natural",
         "all": "expression_array",
         "ctors": "expression_array",
-        "i": "natural",
         "acc": "expression_array",
         "first_pc": "natural"
       },

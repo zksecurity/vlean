@@ -28,8 +28,8 @@ that the two agree.
 | `np-walk-grpcheck-nil` | EA: `block, ds, g_n, g_t`; LA: `us`; N: `first, hi_p, j` | `NpGrpCheck(block,first,hi_p,us,ds,g_n,g_t,j)` | — |
 | `np-walk-grpcheck-step-head` | C: `cj`; E: `gj, tj`; EA: `block, ds, g_n, g_t, tl`; LA: `us`; N: `first, hi_p, j, n_i` | `NpGrpCheck(block,first,hi_p,us,ds,g_n,g_t,j)` | — |
 | `np-walk-grpcheck-step-tail` | C: `cj, hc`; E: `g0, gj, tj, v_ty`; EA: `all, block, ds, g_n, g_t, tl, v_ctors`; LA: `us`; N: `first, hi_p, j, n_i, v_arity, v_n_idx, v_nparams` | `NpGrpCheck(block,first,hi_p,us,ds,g_n,g_t,j)` | — |
-| `np-walk-grpnews-nil` | EA: `bases, block, ds, g_n, g_t, holes, keys`; LA: `us`; N: `first, hi_p, j` | `NpGrpNews(block,first,hi_p,us,ds,g_n,g_t,0,keys,holes,bases)` | — |
-| `np-walk-grpnews-step` | C: `cj`; E: `base, cu, gj, hole, kt, tj`; EA: `bases, bases_prime, block, ds, g_n, g_t, holes, holes_prime, keys, keys_prime`; LA: `us`; N: `first, hi_p, j` | `NpGrpNews(block,first,hi_p,us,ds,g_n,g_t,j+1,keys_prime,holes_prime,bases_prime)` | — |
+| `np-walk-grpnews-nil` | EA: `bases, block, ds, g_n, g_t, holes, keys`; LA: `us`; N: `first, hi_p, j` | `NpGrpNews(block,first,hi_p,us,ds,g_n,g_t,j,keys,holes,bases)` | — |
+| `np-walk-grpnews-cons` | C: `cj`; E: `base, cu, gj, kt`; EA: `bases, bases_prime, block, ds, g_n, g_t, holes, keys, keys_prime, nil, sb, sk`; LA: `us`; N: `first, hi_p, j` | `NpGrpNews(block,first,hi_p,us,ds,g_n,g_t,j,keys,holes,bases)` | — |
 | `np-walk-u4-nil` | E: `cur`; EA: `block, ks, nds`; N: `first, hi, i` | `NpU4(block,first,hi,ks,nds,cur,i)` | — |
 | `np-walk-u4-ord` | E: `cur, kc`; EA: `block, ks, nds`; N: `first, hi, i` | `NpU4(block,first,hi,ks,nds,cur,i)` | — |
 | `np-walk-u4-rec` | E: `ct, cur, kc, sbody`; EA: `block, ks, nds, sds`; N: `code, first, hi, i` | `NpU4(block,first,hi,ks,nds,cur,i)` | — |
@@ -89,8 +89,8 @@ that the two agree.
 | `np-walk-entry-none-head` | C: `container, k, parent`; E: `body, head, ty`; EA: `args, block, ds`; N: `arity, first, nf, np` | `NpCtorEntry(block,first,container,k,0,0,0)` | — |
 | `np-walk-entry-none-short` | C: `container, k, parent`; E: `res, ty`; EA: `block, ds`; N: `arity, first, n, nf, np` | `NpCtorEntry(block,first,container,k,0,0,0)` | — |
 | `np-walk-entry-none-kind` | C: `container, k`; EA: `block`; N: `first` | `NpCtorEntry(block,first,container,k,0,0,0)` | — |
-| `np-walk-container-start` | C: `container`; E: `ty`; EA: `acc, all, block, ctors`; N: `arity, first, n_idx, nparams` | `NpContainer(block,first,container,0,acc,0)` | — |
-| `np-walk-container-keep` | C: `container, k`; E: `entry, ty, x`; EA: `acc, acc_prime, all, block, ctors`; LA: `lnil`; N: `arity, first, first_pc, first_pc_prime, i, n_idx, nf, np, nparams` | `NpContainer(block,first,container,i+1,acc_prime,first_pc_prime)` | — |
-| `np-walk-container-skip` | C: `container, k`; E: `ty, x`; EA: `acc, all, block, ctors`; N: `arity, first, first_pc, i, n_idx, nparams` | `NpContainer(block,first,container,i+1,acc,first_pc)` | — |
-| `np-walk-container-res-empty` | C: `container`; E: `ty`; EA: `acc, all, block, ctors`; N: `arity, first, first_pc, i, n_idx, nparams` | `NpContainerRes(block,first,container,nparams,acc)` | — |
-| `np-walk-container-res-some` | C: `container`; E: `ty`; EA: `acc, all, block, ctors`; N: `arity, first, first_pc, i, n_idx, nparams` | `NpContainerRes(block,first,container,first_pc,acc)` | — |
+| `np-walk-container-nil` | C: `container`; E: `ty`; EA: `acc, all, block, ctors`; N: `arity, first, i, n_idx, nparams` | `NpContainer(block,first,container,i,acc,0)` | — |
+| `np-walk-container-keep` | C: `container, k`; E: `entry, ty, x`; EA: `acc, acc_prime, all, block, ctors, nil, sx`; LA: `lnil`; N: `arity, first, first_pc_prime, i, n_idx, nf, np, nparams` | `NpContainer(block,first,container,i,acc,np)` | — |
+| `np-walk-container-skip` | C: `container, k`; E: `ty, x`; EA: `acc, all, block, ctors`; N: `arity, first, first_pc, i, n_idx, nparams` | `NpContainer(block,first,container,i,acc,first_pc)` | — |
+| `np-walk-container-res-empty` | C: `container`; E: `ty`; EA: `acc, all, block, ctors`; N: `arity, first, first_pc, n_idx, nparams` | `NpContainerRes(block,first,container,nparams,acc)` | — |
+| `np-walk-container-res-some` | C: `container`; E: `ty`; EA: `acc, all, block, ctors`; N: `arity, first, first_pc, n_idx, nparams` | `NpContainerRes(block,first,container,first_pc,acc)` | — |

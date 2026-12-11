@@ -66,7 +66,7 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-walk-grpcheck-nil" | "np-walk-grpcheck-step-head" | "np-walk-grpcheck-step-tail" => {
             grpcheck(r, rule)
         }
-        "np-walk-grpnews-nil" | "np-walk-grpnews-step" => grpnews(r, rule),
+        "np-walk-grpnews-nil" | "np-walk-grpnews-cons" => grpnews(r, rule),
         "np-walk-u4-nil" | "np-walk-u4-ord" | "np-walk-u4-rec" | "np-walk-u4-rec-short" => {
             u4(r, rule)
         }
@@ -76,7 +76,7 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         | "np-walk-entry-none-head"
         | "np-walk-entry-none-short"
         | "np-walk-entry-none-kind" => entry(r, rule),
-        "np-walk-container-start"
+        "np-walk-container-nil"
         | "np-walk-container-keep"
         | "np-walk-container-skip"
         | "np-walk-container-res-empty"
@@ -163,9 +163,12 @@ fn entry(r: &mut Rule<'_>, rule: &str) {
     }
 }
 
-/// `nestContainer ctx C` (con-leche `Kernel/Inductives/Positivity.lean:440–448`): `start`, `keep`
-/// and `skip` run the `filterMap` over `caps.ctors` (`NpContainer`), `res-empty` and `res-some`
-/// are the two cases of `match cs with` once the list is read.
+/// `nestContainer ctx C` (con-leche `Kernel/Inductives/Positivity.lean:440–447`): `nil`, `keep`
+/// and `skip` are core `filterMap`'s equations over `caps.ctors.drop i` (`[] => []`, `a :: as =>
+/// match f a with | none => filterMap f as | some b => b :: filterMap f as`; `NpContainer`, with
+/// the head's `nPc`), `res-empty` and `res-some` the two cases of `match cs with`, read at `i = 0`.
+/// The following `cs.map fun c => (c.1, c.2.2)` (`:446`) leaves the array unchanged: each entry
+/// is `const(k)`, and every component of the tuple is a function of `k` (`NpCtorEntry`).
 fn container(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     let cc = r.n("container");
@@ -183,32 +186,47 @@ fn container(r: &mut Rule<'_>, rule: &str) {
         all,
         ctors.clone(),
     ));
-    if rule == "np-walk-container-start" {
-        let acc = r.n("acc");
-        let [snoc, ..] = r.ea(acc.clone());
-        r.eq(snoc, c(0));
-        return r.give_fact(np_container(&k, cc, c(0), acc, c(0)));
-    }
-    let [i, acc, first_pc] = ["i", "acc", "first_pc"].map(|f| r.n(f));
-    r.need_fact(np_container(
-        &k,
-        cc.clone(),
-        i.clone(),
-        acc.clone(),
-        first_pc.clone(),
-    ));
+    let acc = r.n("acc");
     match rule {
-        // `caps.ctors.filterMap fun n => (ctx.find? n).bind (nestCtorEntry C)` at entry `i`.
+        // `[].filterMap f = []`.
+        "np-walk-container-nil" => {
+            let i = r.n("i");
+            let [_, _, _, len, ..] = r.ea(ctors);
+            r.eq(i.clone(), len);
+            let [snoc, ..] = r.ea(acc.clone());
+            r.eq(snoc, c(0));
+            r.give_fact(np_container(&k, cc, i, acc, c(0)));
+        }
+        // `f n = (ctx.find? n).bind (nestCtorEntry C)` at entry `i`.
         "np-walk-container-keep" | "np-walk-container-skip" => {
-            let (x, ctor) = (r.n("x"), r.n("k"));
+            let [i, x, ctor] = ["i", "x", "k"].map(|f| r.n(f));
             r.need(Bus::Get, [ctors, i.clone(), x.clone()]);
             r.ex(x, CONST, std::slice::from_ref(&ctor));
             if rule == "np-walk-container-skip" {
+                // `none => filterMap f as`.
+                let first_pc = r.n("first_pc");
                 r.need_fact(np_ctor_entry(&k, cc.clone(), ctor, c(0), c(0), c(0)));
-                return r.give_fact(np_container(&k, cc, i + c(1), acc, first_pc));
+                r.need_fact(np_container(
+                    &k,
+                    cc.clone(),
+                    i.clone() + c(1),
+                    acc.clone(),
+                    first_pc.clone(),
+                ));
+                return r.give_fact(np_container(&k, cc, i, acc, first_pc));
             }
-            let [np, nf, entry, lnil, acc2, first2] =
-                ["np", "nf", "entry", "lnil", "acc_prime", "first_pc_prime"].map(|f| r.n(f));
+            // `some b => b :: filterMap f as`, `b`'s `nPc` the new head's.
+            let [np, nf, entry, lnil, nil, sx, rest, first_rest] = [
+                "np",
+                "nf",
+                "entry",
+                "lnil",
+                "nil",
+                "sx",
+                "acc_prime",
+                "first_pc_prime",
+            ]
+            .map(|f| r.n(f));
             r.need_fact(np_ctor_entry(
                 &k,
                 cc.clone(),
@@ -220,19 +238,30 @@ fn container(r: &mut Rule<'_>, rule: &str) {
             r.ex(entry.clone(), CONST, &[ctor, lnil.clone()]);
             let [snoc, ..] = r.la(lnil);
             r.eq(snoc, c(0));
-            let len = r.array(false, acc2.clone(), acc, entry);
-            // The first kept entry's `nPc` (`(_, nPc, _) :: _`).
-            let was_empty = r.s.is_zero(&r.g, len - c(1));
-            let change = r.s.and(was_empty, np - first_pc.clone());
-            r.eq(first2.clone(), first_pc + change);
-            r.give_fact(np_container(&k, cc, i + c(1), acc2, first2));
+            r.need_fact(np_container(
+                &k,
+                cc.clone(),
+                i.clone() + c(1),
+                rest.clone(),
+                first_rest,
+            ));
+            let [snoc, ..] = r.ea(nil.clone());
+            r.eq(snoc, c(0));
+            r.array(false, sx.clone(), nil, entry);
+            r.need(Bus::Concat, [sx, rest, acc.clone()]);
+            r.give_fact(np_container(&k, cc, i, acc, np));
         }
-        // `match cs with | [] => some (caps.nparams, [])` and
-        // `| (_, nPc, _) :: _ => some (nPc, cs.map fun c => (c.1, c.2.2))`, once every name of
-        // `caps.ctors` is read.
+        // `match cs with | [] => some (caps.nparams, [])` and `| (_, nPc, _) :: _ => some (nPc,
+        // cs.map fun c => (c.1, c.2.2))`, `cs` the whole list.
         _ => {
-            let [_, _, _, len, ..] = r.ea(ctors);
-            r.eq(i, len);
+            let first_pc = r.n("first_pc");
+            r.need_fact(np_container(
+                &k,
+                cc.clone(),
+                c(0),
+                acc.clone(),
+                first_pc.clone(),
+            ));
             let [snoc, ..] = r.ea(acc.clone());
             if rule == "np-walk-container-res-empty" {
                 r.eq(snoc, c(0));
@@ -696,7 +725,7 @@ fn walk_frame(r: &mut Rule<'_>) {
     r.need_fact(np_filter_ne(ed, hc, c(0), mates.clone()));
     let [snoc, ..] = r.ea(nil.clone());
     r.eq(snoc, c(0));
-    r.array(false, single.clone(), nil, g0);
+    r.array(false, single.clone(), nil.clone(), g0);
     r.need(Bus::Concat, [single, mates, g_n.clone()]);
     // `hctors : groupCtors ctx ds.length (grp.map (·.1)) = some ctors`.
     r.need_fact(np_group_ctors(&k, n_ds, g_n.clone(), c(0), cs.clone()));
@@ -709,10 +738,22 @@ fn walk_frame(r: &mut Rule<'_>) {
         ds.clone(),
         g_n.clone(),
         g_t.clone(),
-        groups.clone(),
+        c(0),
         keys.clone(),
         holes.clone(),
         bases.clone(),
+    ));
+    // `grpHoles hi grp = grp.mapIdx fun i (_, ty) => .fvar (hi + i) ty` (`PosDeriv.lean:84–85`),
+    // core `mapIdx.go` from `(0, #[])`; `la` is ignored by op 12.
+    r.need_fact(np_map(
+        c(12),
+        hi.clone(),
+        c(0),
+        c(0),
+        nil.clone(),
+        us.clone(),
+        g_t.clone(),
+        holes.clone(),
     ));
     r.need(Bus::Concat, [keys.clone(), act, act2.clone()]);
     r.need(Bus::Concat, [p_k, keys, k2.clone()]);
@@ -1099,73 +1140,63 @@ fn grpcheck(r: &mut Rule<'_>, rule: &str) {
     r.give_fact(np_grp_check(&k, hi_p, us, ds, g_n, g_t, j));
 }
 
-/// `grpKeys us ds grp` (con-leche `Complete/PosDerivComplete.lean:53`), `grpNews us ds hi grp`
-/// (`Verify/Inductives/PosDeriv.lean:78`) and `grpHoles hi grp` (`:84`) of the first `j`
-/// members: the key terms `c.{us} ds`, the holes `fvar (hi + j) p.2` (whose type carries
-/// `nIdx = p.2.piBinders.1.length`) and the bases `bvar hi`.
+/// `grpKeys us ds grp` (con-leche `Complete/PosDerivComplete.lean:53`) and `grpNews us ds hi
+/// grp` (`Verify/Inductives/PosDeriv.lean:78–80`) over `grp.drop j`, both `grp.map`, by
+/// `List.map`'s equations: the key terms `c.{us} ds` and the bases `bvar hi`. `holes`
+/// (`grpHoles`, a `mapIdx`, `NpMap` op 12) is carried unchanged.
 fn grpnews(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     let [hi_p, us, ds, g_n, g_t, j] = grp_fields(r);
     let [keys, holes, bases] = ["keys", "holes", "bases"].map(|f| r.n(f));
     if rule == "np-walk-grpnews-nil" {
-        for a in [&keys, &holes, &bases] {
+        // `[].map f = []`.
+        let [_, _, _, len, ..] = r.ea(g_n.clone());
+        r.eq(j.clone(), len);
+        for a in [&keys, &bases] {
             let [snoc, ..] = r.ea(a.clone());
             r.eq(snoc, c(0));
         }
-        return r.give_fact(np_grp_news(
+    } else {
+        // `(p :: grp).map f = f p :: grp.map f`.
+        let [gj, cj, cu, kt, base, nil, sk, sb, keys2, bases2] = [
+            "gj",
+            "cj",
+            "cu",
+            "kt",
+            "base",
+            "nil",
+            "sk",
+            "sb",
+            "keys_prime",
+            "bases_prime",
+        ]
+        .map(|f| r.n(f));
+        r.need(Bus::Get, [g_n.clone(), j.clone(), gj.clone()]);
+        r.ex(gj, CONST, std::slice::from_ref(&cj));
+        r.ex(cu.clone(), CONST, &[cj, us.clone()]);
+        r.need(Bus::Apps, [cu, ds.clone(), kt.clone()]);
+        r.ex(base.clone(), BVAR, std::slice::from_ref(&hi_p));
+        let [snoc, ..] = r.ea(nil.clone());
+        r.eq(snoc, c(0));
+        r.array(false, sk.clone(), nil.clone(), kt);
+        r.need(Bus::Concat, [sk, keys2.clone(), keys.clone()]);
+        r.array(false, sb.clone(), nil, base);
+        r.need(Bus::Concat, [sb, bases2.clone(), bases.clone()]);
+        r.need_fact(np_grp_news(
             &k,
-            hi_p,
-            us,
-            ds,
-            g_n,
-            g_t,
-            c(0),
-            keys,
-            holes,
-            bases,
+            hi_p.clone(),
+            us.clone(),
+            ds.clone(),
+            g_n.clone(),
+            g_t.clone(),
+            j.clone() + c(1),
+            keys2,
+            holes.clone(),
+            bases2,
         ));
     }
-    r.need_fact(np_grp_news(
-        &k,
-        hi_p.clone(),
-        us.clone(),
-        ds.clone(),
-        g_n.clone(),
-        g_t.clone(),
-        j.clone(),
-        keys.clone(),
-        holes.clone(),
-        bases.clone(),
-    ));
-    let (cj, tj) = grp_member(r, g_n.clone(), g_t.clone(), j.clone());
-    let [cu, kt, hole, base, keys2, holes2, bases2] = [
-        "cu",
-        "kt",
-        "hole",
-        "base",
-        "keys_prime",
-        "holes_prime",
-        "bases_prime",
-    ]
-    .map(|f| r.n(f));
-    r.ex(cu.clone(), CONST, &[cj, us.clone()]);
-    r.need(Bus::Apps, [cu, ds.clone(), kt.clone()]);
-    r.ex(hole.clone(), FVAR, &[hi_p.clone() + j.clone(), tj]);
-    r.ex(base.clone(), BVAR, std::slice::from_ref(&hi_p));
-    r.array(false, keys2.clone(), keys, kt);
-    r.array(false, holes2.clone(), holes, hole);
-    r.array(false, bases2.clone(), bases, base);
     r.give_fact(np_grp_news(
-        &k,
-        hi_p,
-        us,
-        ds,
-        g_n,
-        g_t,
-        j + c(1),
-        keys2,
-        holes2,
-        bases2,
+        &k, hi_p, us, ds, g_n, g_t, j, keys, holes, bases,
     ));
 }
 
@@ -1326,7 +1357,10 @@ fn sites(r: &mut Rule<'_>, rule: &str) {
         let x = ctx(r);
         let [fv, fty] = ["fv", "fty"].map(|f| r.n(f));
         let depth = x.hi0 + i.clone();
-        // `fields[i]? = some field`, `field.fvarTypeD` by its `fvar _ ty` arm.
+        // `fields[i]? = some field`, `field.fvarTypeD` by its `fvar _ ty` arm (con-leche
+        // `Kernel/ExprOps.lean:914–916`). Its `e => e` arm has no rule: a helper case that
+        // cannot arise, every field being an entry of `openPisAtFvars`' fvars (N2 §0, "Rule
+        // granularity").
         r.need(Bus::Get, [fvs.clone(), i.clone(), fv.clone()]);
         let [_, ty, _] = r.ex(fv, FVAR, &[]).fields;
         r.eq(ty, fty.clone());
@@ -1863,7 +1897,10 @@ fn seedmap(r: &mut Rule<'_>, rule: &str) {
         ));
         // `nestKeyMap params holes i = if i < params.length then params[i]? else holes[i -
         // params.length]?`, the table `params ++ holes`; `NpRepF` reads a `bvar 0` entry as
-        // `none`, so the table has none (`lbr = 0`).
+        // `none`, so the table has none (`lbr = 0`). The Lean premises imply it (N2 v2.11):
+        // `RootCertAt.holesRead` (`nestHoles ctx = some holes`, con-leche
+        // `Kernel/Inductives/Positivity.lean:959–963`) makes every hole `fvar (nP + mm) _`, and
+        // `params` are the root's opened fvars (`RootCertAt.head`).
         r.need(Bus::Concat, [params, holes.clone(), km.clone()]);
         let [_, _, _, _, lbr, _] = r.ea(km.clone());
         r.eq(lbr, c(0));

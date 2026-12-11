@@ -50,7 +50,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
                 n("j"),
             )
         }
-        "np-walk-grpnews-nil" => NpFact::NpGrpNews(
+        "np-walk-grpnews-nil" | "np-walk-grpnews-cons" => NpFact::NpGrpNews(
             b,
             f,
             n("hi_p"),
@@ -58,23 +58,10 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             n("ds"),
             n("g_n"),
             n("g_t"),
-            0,
+            n("j"),
             n("keys"),
             n("holes"),
             n("bases"),
-        ),
-        "np-walk-grpnews-step" => NpFact::NpGrpNews(
-            b,
-            f,
-            n("hi_p"),
-            n("us"),
-            n("ds"),
-            n("g_n"),
-            n("g_t"),
-            n("j") + 1,
-            n("keys_prime"),
-            n("holes_prime"),
-            n("bases_prime"),
         ),
         "np-walk-u4-nil" | "np-walk-u4-ord" | "np-walk-u4-rec" | "np-walk-u4-rec-short" => {
             NpFact::NpU4(b, f, n("hi"), n("ks"), n("nds"), n("cur"), n("i"))
@@ -178,17 +165,12 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-walk-progscoped-nil" | "np-walk-progscoped-cons" => {
             NpFact::NpProgScoped(b, f, n("p_k"), n("d"), n("j"))
         }
-        "np-walk-container-start" => NpFact::NpContainer(b, f, n("container"), 0, n("acc"), 0),
-        "np-walk-container-keep" => NpFact::NpContainer(
-            b,
-            f,
-            n("container"),
-            n("i") + 1,
-            n("acc_prime"),
-            n("first_pc_prime"),
-        ),
+        "np-walk-container-nil" => NpFact::NpContainer(b, f, n("container"), n("i"), n("acc"), 0),
+        "np-walk-container-keep" => {
+            NpFact::NpContainer(b, f, n("container"), n("i"), n("acc"), n("np"))
+        }
         "np-walk-container-skip" => {
-            NpFact::NpContainer(b, f, n("container"), n("i") + 1, n("acc"), n("first_pc"))
+            NpFact::NpContainer(b, f, n("container"), n("i"), n("acc"), n("first_pc"))
         }
         "np-walk-container-res-empty" => {
             NpFact::NpContainerRes(b, f, n("container"), n("nparams"), n("acc"))
@@ -392,7 +374,8 @@ fn entry(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> 
     }
 }
 
-/// `nestContainer ctx C` (con-leche `Kernel/Inductives/Positivity.lean:440–448`).
+/// `nestContainer ctx C` (con-leche `Kernel/Inductives/Positivity.lean:440–447`): core
+/// `filterMap` over `caps.ctors.drop i`, then `match cs with`, read at `i = 0`.
 fn container(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
     let n = |name| number(&row.fields, name);
     let (b, f, cc) = (n("block"), n("first"), n("container"));
@@ -401,21 +384,26 @@ fn container(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<
     s.np(NpFact::NpViewInd(
         b, f, SOURCE, cc, arity, ty, nparams, n_idx, all, ctors,
     ))?;
-    if row.rule == "np-walk-container-start" {
-        return shape(row, snoc_of(stores, n("acc"))?.is_none());
-    }
-    let [i, acc, first_pc] = ["i", "acc", "first_pc"].map(n);
-    s.np(NpFact::NpContainer(b, f, cc, i, acc, first_pc))?;
+    let acc = n("acc");
     match row.rule.as_str() {
+        "np-walk-container-nil" => {
+            require(
+                n("i") == len(stores, ctors)?,
+                "np-walk-container-nil has a constructor left",
+            )?;
+            shape(row, snoc_of(stores, acc)?.is_none())
+        }
         "np-walk-container-keep" | "np-walk-container-skip" => {
-            let (x, k) = (n("x"), n("k"));
+            let (i, x, k) = (n("i"), n("x"), n("k"));
             s.premise(Fact::Get(ctors, i, x))?;
             shape(row, const_slot(stores, x)? == Some(k))?;
+            let next = natural(i + 1)?;
             if row.rule == "np-walk-container-skip" {
-                return s.np(NpFact::NpCtorEntry(b, f, cc, k, 0, 0, 0));
+                s.np(NpFact::NpCtorEntry(b, f, cc, k, 0, 0, 0))?;
+                return s.np(NpFact::NpContainer(b, f, cc, next, acc, n("first_pc")));
             }
-            let [np, nf, entry, lnil, acc2, first2] =
-                ["np", "nf", "entry", "lnil", "acc_prime", "first_pc_prime"].map(n);
+            let [np, nf, entry, lnil, nil, sx, rest] =
+                ["np", "nf", "entry", "lnil", "nil", "sx", "acc_prime"].map(n);
             s.np(NpFact::NpCtorEntry(b, f, cc, k, 1, np, nf))?;
             shape(
                 row,
@@ -426,19 +414,20 @@ fn container(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<
                     },
             )?;
             shape(row, stores.level_arrays.get(lnil)?.node == ArrayNode::Nil)?;
-            shape(row, snoc_of(stores, acc2)? == Some((acc, entry)))?;
-            let expected = if stores.expression_arrays.get(acc)?.len == 0 {
-                np
-            } else {
-                first_pc
-            };
-            require(
-                first2 == expected,
-                "np-walk-container-keep has the wrong first nPc",
-            )
+            s.np(NpFact::NpContainer(
+                b,
+                f,
+                cc,
+                next,
+                rest,
+                n("first_pc_prime"),
+            ))?;
+            shape(row, snoc_of(stores, nil)?.is_none())?;
+            shape(row, snoc_of(stores, sx)? == Some((nil, entry)))?;
+            s.premise(Fact::Concat(sx, rest, acc))
         }
         _ => {
-            shape(row, stores.expression_arrays.get(ctors)?.len == i)?;
+            s.np(NpFact::NpContainer(b, f, cc, 0, acc, n("first_pc")))?;
             let empty = snoc_of(stores, acc)?.is_none();
             shape(row, empty == (row.rule == "np-walk-container-res-empty"))
         }
@@ -1018,8 +1007,9 @@ fn walk_frame(
     s.premise(Fact::Concat(single, mates, g_n))?;
     s.np(NpFact::NpGroupCtors(b, f, n_ds, g_n, 0, cs))?;
     s.np(NpFact::NpGrpNews(
-        b, f, hi, us, ds, g_n, g_t, groups, keys, holes, bases,
+        b, f, hi, us, ds, g_n, g_t, 0, keys, holes, bases,
     ))?;
+    s.np(NpFact::NpMap(12, hi, 0, 0, nil, us, g_t, holes))?;
     s.premise(Fact::Concat(keys, act, act2))?;
     s.premise(Fact::Concat(pk, keys, k2))?;
     s.premise(Fact::Concat(ph, holes, h2s))?;
@@ -1133,27 +1123,32 @@ fn groups(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()>
             ))
         }
         "np-walk-grpnews-nil" => {
-            for a in ["keys", "holes", "bases"] {
+            require(
+                j == len(stores, g_n)?,
+                "np-walk-grpnews-nil has a member left",
+            )?;
+            for a in ["keys", "bases"] {
                 shape(row, snoc_of(stores, n(a))?.is_none())?;
             }
             Ok(())
         }
         _ => {
             let [keys, holes, bases] = ["keys", "holes", "bases"].map(n);
-            s.np(NpFact::NpGrpNews(
-                b, f, hi_p, us, ds, g_n, g_t, j, keys, holes, bases,
-            ))?;
-            let (cj, tj) = member()?;
-            let [cu, kt, hole, base, keys2, holes2, bases2] = [
+            let [gj, cj, cu, kt, base, nil, sk, sb, keys2, bases2] = [
+                "gj",
+                "cj",
                 "cu",
                 "kt",
-                "hole",
                 "base",
+                "nil",
+                "sk",
+                "sb",
                 "keys_prime",
-                "holes_prime",
                 "bases_prime",
             ]
             .map(n);
+            s.premise(Fact::Get(g_n, j, gj))?;
+            shape(row, const_slot(stores, gj)? == Some(cj))?;
             let node = |id| stores.expressions.get(id).map(|e| e.node.clone());
             shape(
                 row,
@@ -1164,18 +1159,25 @@ fn groups(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()>
                     },
             )?;
             s.premise(Fact::Apps(cu, ds, kt))?;
-            shape(
-                row,
-                node(hole)?
-                    == ExprNode::Fvar {
-                        level: natural(hi_p + j)?,
-                        ty: tj,
-                    },
-            )?;
             shape(row, node(base)? == ExprNode::Bvar { index: hi_p })?;
-            shape(row, snoc_of(stores, keys2)? == Some((keys, kt)))?;
-            shape(row, snoc_of(stores, holes2)? == Some((holes, hole)))?;
-            shape(row, snoc_of(stores, bases2)? == Some((bases, base)))
+            shape(row, snoc_of(stores, nil)?.is_none())?;
+            shape(row, snoc_of(stores, sk)? == Some((nil, kt)))?;
+            s.premise(Fact::Concat(sk, keys2, keys))?;
+            shape(row, snoc_of(stores, sb)? == Some((nil, base)))?;
+            s.premise(Fact::Concat(sb, bases2, bases))?;
+            s.np(NpFact::NpGrpNews(
+                b,
+                f,
+                hi_p,
+                us,
+                ds,
+                g_n,
+                g_t,
+                natural(j + 1)?,
+                keys2,
+                holes,
+                bases2,
+            ))
         }
     }
 }

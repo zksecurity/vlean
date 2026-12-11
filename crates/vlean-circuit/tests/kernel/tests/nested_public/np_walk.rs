@@ -87,7 +87,7 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-grpcheck-step-head",
     "np-walk-grpcheck-step-tail",
     "np-walk-grpnews-nil",
-    "np-walk-grpnews-step",
+    "np-walk-grpnews-cons",
     "np-walk-u4-nil",
     "np-walk-u4-ord",
     "np-walk-u4-rec",
@@ -99,7 +99,7 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-entry-none-head",
     "np-walk-entry-none-short",
     "np-walk-entry-none-kind",
-    "np-walk-container-start",
+    "np-walk-container-nil",
     "np-walk-container-keep",
     "np-walk-container-skip",
     "np-walk-container-res-empty",
@@ -648,52 +648,49 @@ fn container(
         ("ctors", ctors_id),
     ];
     let names: Vec<_> = ctors.iter().map(|&k| w.name(k)).collect();
+    // `filterMap` from the last constructor: the kept suffix and its head's `nPc`.
     let mut kept: Vec<u64> = Vec::new();
     let mut first_pc = 0;
     let nil = w.rows.exprs(&[]);
-    w.row(
-        "np-walk-container-start",
-        &[&view[..], &[("acc", nil)]].concat(),
-    );
-    for (i, (&k, &(ok, np, nf))) in ctors.iter().zip(entries).enumerate() {
+    let end = [("i", ctors.len() as u64), ("acc", nil)];
+    w.row("np-walk-container-nil", &[&view[..], &end].concat());
+    for (i, (&k, &(ok, np, nf))) in ctors.iter().zip(entries).enumerate().rev() {
         let x = w.get(&names, i);
-        let acc = w.names(&kept);
-        let step = [
-            ("i", i as u64),
-            ("acc", acc),
-            ("first_pc", first_pc),
-            ("x", x),
-            ("k", k),
-        ];
+        let rest = w.names(&kept);
+        let step = [("i", i as u64), ("x", x), ("k", k)];
         if ok == 1 {
             let lnil = w.rows.levels(&[]);
             let entry = w.rows.cnst(k, lnil);
-            let first2 = if kept.is_empty() { np } else { first_pc };
-            kept.push(k);
-            let acc2 = w.names(&kept);
+            let rest_ids: Vec<_> = kept.iter().map(|&t| w.name(t)).collect();
+            let acc = w.concat(&[entry], &rest_ids);
+            let sx = w.rows.exprs(&[entry]);
             let keep = [
+                ("acc", acc),
                 ("np", np),
                 ("nf", nf),
                 ("entry", entry),
                 ("lnil", lnil),
-                ("acc_prime", acc2),
-                ("first_pc_prime", first2),
+                ("nil", nil),
+                ("sx", sx),
+                ("acc_prime", rest),
+                ("first_pc_prime", first_pc),
             ];
             w.row(
                 "np-walk-container-keep",
                 &[&view[..], &step, &keep].concat(),
             );
-            first_pc = first2;
+            kept.insert(0, k);
+            first_pc = np;
         } else {
-            w.row("np-walk-container-skip", &[&view[..], &step].concat());
+            let skip = [("acc", rest), ("first_pc", first_pc)];
+            w.row(
+                "np-walk-container-skip",
+                &[&view[..], &step, &skip].concat(),
+            );
         }
     }
     let acc = w.names(&kept);
-    let end = [
-        ("i", ctors.len() as u64),
-        ("acc", acc),
-        ("first_pc", first_pc),
-    ];
+    let end = [("acc", acc), ("first_pc", first_pc)];
     if kept.is_empty() {
         w.row("np-walk-container-res-empty", &[&view[..], &end].concat());
         (nparams, kept)
@@ -724,14 +721,14 @@ fn container_stated(
 }
 
 #[test]
-fn container_start_and_res_empty() {
+fn container_nil_and_res_empty() {
     let m = Mutations::new();
     let mut w = W::new();
     let [c, ..] = w.slots();
     // No constructor: the recorded parameter count.
     assert_eq!(container_stated(&mut w, c, 3, &[]), (3, vec![]));
     w.rows.accept(&m);
-    // Rejected: `start` with a nonempty accumulator.
+    // Rejected: `nil` with a nonempty list.
     let mut w = W::new();
     let (ty, ctors) = view_ind(&mut w, c, 3, &[]);
     let (all, acc) = (w.rows.exprs(&[]), w.names(&[c]));
@@ -743,25 +740,27 @@ fn container_start_and_res_empty() {
         ("n_idx", 0),
         ("all", all),
         ("ctors", ctors),
+        ("i", 0),
         ("acc", acc),
     ];
-    w.row("np-walk-container-start", &view);
+    w.row("np-walk-container-nil", &view);
     w.rows.reject(
         &m,
         "shape mismatch",
-        Expect::Air(air_of(&m, "np-walk-container-start")),
-        "start with an entry",
+        Expect::Air(air_of(&m, "np-walk-container-nil")),
+        "nil with an entry",
     );
-    // Rejected: `res-empty` before the last constructor is read.
+    // Rejected: `nil` before the last constructor is read.
     let mut w = W::new();
     let [c, k, ..] = w.slots();
     container_stated(&mut w, c, 3, &[(k, (0, 0, 0))]);
-    w.rows.set("np-walk-container-res-empty", 0, "i", 0);
+    w.rows.set("np-walk-container-nil", 0, "i", 0);
+    w.rows.remove("np-walk-container-skip", 0);
     w.rows.reject(
         &m,
-        "shape mismatch",
-        Expect::Air(air_of(&m, "np-walk-container-res-empty")),
-        "res-empty early",
+        "has a constructor left",
+        Expect::Air(air_of(&m, "np-walk-container-nil")),
+        "container-nil early",
     );
 }
 
@@ -770,22 +769,19 @@ fn container_keep_skip_res_some() {
     let m = Mutations::new();
     let mut w = W::new();
     let [c, k1, k2, k3] = w.slots();
-    let ks = [(k1, (1, 2, 1)), (k2, (0, 0, 0)), (k3, (1, 2, 0))];
+    let ks = [(k1, (1, 2, 1)), (k2, (0, 0, 0)), (k3, (1, 3, 0))];
+    // The head's `nPc` is the first kept constructor's.
     assert_eq!(container_stated(&mut w, c, 5, &ks), (2, vec![k1, k3]));
     w.rows.accept(&m);
-    // Rejected: `keep` records another first parameter count.
+    // Rejected: `res-some` reading another head `nPc` than `keep` gives.
     let mut w = W::new();
     container_stated(&mut w, c, 5, &ks);
-    w.rows.set("np-walk-container-keep", 0, "first_pc_prime", 4);
-    w.rows.set("np-walk-container-skip", 0, "first_pc", 4);
-    w.rows.set("np-walk-container-keep", 1, "first_pc", 4);
-    w.rows.set("np-walk-container-keep", 1, "first_pc_prime", 4);
-    w.rows.set("np-walk-container-res-some", 0, "first_pc", 4);
+    w.rows.set("np-walk-container-res-some", 0, "first_pc", 3);
     w.rows.reject(
         &m,
-        "wrong first nPc",
-        Expect::Air(air_of(&m, "np-walk-container-keep")),
-        "keep with another nPc",
+        MISSING,
+        Expect::Bus(Bus::NpContainer),
+        "res-some with another nPc",
     );
     // Rejected: `skip` drops a constructor whose entry is kept.
     let mut w = W::new();
@@ -797,7 +793,7 @@ fn container_keep_skip_res_some() {
         Expect::Bus(Bus::NpCtorEntry),
         "skip a kept constructor",
     );
-    // Rejected: `res-some` with an empty accumulator.
+    // Rejected: `res-some` with an empty list.
     let mut w = W::new();
     container_stated(&mut w, c, 5, &[(k2, (0, 0, 0))]);
     w.rows.nth("np-walk-container-res-empty", 0).rule = "np-walk-container-res-some".into();
@@ -1715,8 +1711,9 @@ fn frame_ctl(grp: &[u64], all: &[u64], nparams: u64, fuel: u64) -> W {
         w.rows.exprs(&bases),
     );
     let n = grp.len() as u64;
-    let values = w.k(&[2, us, ds, g_n, g_t, n, keys_id, holes_id, bases_id]);
+    let values = w.k(&[2, us, ds, g_n, g_t, 0, keys_id, holes_id, bases_id]);
     w.assume(Bus::NpGrpNews, &values);
+    w.assume(Bus::NpMap, &[12, 2, 0, 0, nil, us, g_t, holes_id]);
     let act2 = w.concat(&keys, &[]);
     let k2 = w.concat(&[], &keys);
     let h2 = w.concat(&[], &holes);
@@ -2406,75 +2403,91 @@ fn grpcheck_nil_and_step() {
     );
 }
 
-/// Derive `NpGrpNews(…, |grp|, keys, holes, bases)` and return the three arrays.
+/// Derive `NpGrpNews(…, 0, keys, holes, bases)`, with `holes` con-leche's `grpHoles` (the
+/// reader's `NpMap` op 12, carried), and return the three arrays.
 fn grpnews(w: &mut W, grp: &[(u64, Cl)], ds: &[Cl], hi_p: u64) -> [u64; 3] {
     let g = group(w, grp, ds, hi_p);
     let names: Vec<_> = grp.iter().map(|(c, _)| w.name(*c)).collect();
-    let types: Vec<_> = grp.iter().map(|(_, t)| w.store(t)).collect();
     let ds: Vec<_> = ds.iter().map(|d| w.store(d)).collect();
-    let (mut keys, mut holes, mut bases) = (vec![], vec![], vec![]);
-    let arrays = |w: &mut W, k: &[u64], h: &[u64], b: &[u64]| {
-        [w.rows.exprs(k), w.rows.exprs(h), w.rows.exprs(b)]
-    };
-    let [k0, h0, b0] = arrays(w, &keys, &holes, &bases);
+    let holes = w.stores(&pos::grp_holes(hi_p, grp));
+    let nil = w.rows.exprs(&[]);
+    let n = grp.len();
     w.row(
         "np-walk-grpnews-nil",
         &[
             &g[..],
-            &[("j", 0), ("keys", k0), ("holes", h0), ("bases", b0)],
+            &[
+                ("j", n as u64),
+                ("keys", nil),
+                ("holes", holes),
+                ("bases", nil),
+            ],
         ]
         .concat(),
     );
-    for (j, (cj, _)) in grp.iter().enumerate() {
-        let (gj, tj) = (w.get(&names, j), w.get(&types, j));
-        let [k1, h1, b1] = arrays(w, &keys, &holes, &bases);
+    let (mut keys, mut bases): (Vec<u64>, Vec<u64>) = (vec![], vec![]);
+    for (j, (cj, _)) in grp.iter().enumerate().rev() {
+        let gj = w.get(&names, j);
         let us = w.rows.levels(&[]);
         let cu = w.rows.cnst(*cj, us);
         let kt = w.apps(cu, &ds);
-        let hole = w.rows.fvar(hi_p + j as u64, tj);
         let base = w.rows.bvar(hi_p);
-        keys.push(kt);
-        holes.push(hole);
-        bases.push(base);
-        let [k2, h2, b2] = arrays(w, &keys, &holes, &bases);
+        let (k2, b2) = (w.rows.exprs(&keys), w.rows.exprs(&bases));
+        let k1 = w.concat(&[kt], &keys);
+        let b1 = w.concat(&[base], &bases);
+        let (sk, sb) = (w.rows.exprs(&[kt]), w.rows.exprs(&[base]));
+        keys.insert(0, kt);
+        bases.insert(0, base);
         let step = [
             ("j", j as u64),
             ("keys", k1),
-            ("holes", h1),
+            ("holes", holes),
             ("bases", b1),
             ("gj", gj),
             ("cj", *cj),
-            ("tj", tj),
             ("cu", cu),
             ("kt", kt),
-            ("hole", hole),
             ("base", base),
+            ("nil", nil),
+            ("sk", sk),
+            ("sb", sb),
             ("keys_prime", k2),
-            ("holes_prime", h2),
             ("bases_prime", b2),
         ];
-        w.row("np-walk-grpnews-step", &[&g[..], &step].concat());
+        w.row("np-walk-grpnews-cons", &[&g[..], &step].concat());
     }
-    arrays(w, &keys, &holes, &bases)
+    [w.rows.exprs(&keys), holes, w.rows.exprs(&bases)]
 }
 
 #[test]
-fn grpnews_nil_and_step() {
+fn grpnews_nil_and_cons() {
     let m = Mutations::new();
     let mut w = W::new();
     let grp = [(1, cl::sort0()), (2, cl::pi(cl::sort0(), cl::sort0()))];
     grpnews(&mut w, &grp, &[cl::bvar(0)], 2);
     w.rows.accept(&m);
-    // Rejected: a hole's base is not `hiP`.
+    // Rejected: a base that is not `hiP`.
     let mut w = W::new();
     grpnews(&mut w, &grp, &[cl::bvar(0)], 2);
     let wrong = w.rows.bvar(3);
-    w.rows.set("np-walk-grpnews-step", 1, "base", wrong);
+    w.rows.set("np-walk-grpnews-cons", 1, "base", wrong);
     w.rows.reject(
         &m,
         "shape mismatch",
-        Expect::Air(air_of(&m, "np-walk-grpnews-step")),
+        Expect::Air(air_of(&m, "np-walk-grpnews-cons")),
         "grpnews with another base",
+    );
+    // Rejected: `nil` with a member left.
+    let mut w = W::new();
+    let g = group(&mut w, &grp, &[cl::bvar(0)], 2);
+    let (nil, holes) = (w.rows.exprs(&[]), w.stores(&pos::grp_holes(2, &grp)));
+    let end = [("j", 1), ("keys", nil), ("holes", holes), ("bases", nil)];
+    w.row("np-walk-grpnews-nil", &[&g[..], &end].concat());
+    w.rows.reject(
+        &m,
+        "has a member left",
+        Expect::Air(air_of(&m, "np-walk-grpnews-nil")),
+        "grpnews-nil early",
     );
 }
 
