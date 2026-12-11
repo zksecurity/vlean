@@ -11,7 +11,7 @@ use vlean_conleche::{add, len, Name, Nat};
 use super::cx::Cx;
 use super::shift::{congruence, Rep};
 use super::sink::Id;
-use super::{borrowed, main, tele};
+use super::{level, main, tele};
 
 /// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
@@ -266,7 +266,7 @@ pub fn rep_apps(cx: &mut Cx, e: &Expr, names: &[Expr], us: &[Level], b: Nat, n: 
                     fields.push(("c", slot));
                     if v != us {
                         // `v == us` fails
-                        borrowed::lv_neq_a(cx, &v, us);
+                        level::lv_neq_a(cx, &v, us);
                         fields.push(("v", cx.ls(&v)));
                         "levels"
                     } else if let Some(m) = ns.iter().position(|x| *x == c) {
@@ -340,7 +340,7 @@ pub fn rep_const(cx: &mut Cx, e: &Expr, names: &[Expr], us: &[Level], holes: &[E
             let mut fields = fixed.to_vec();
             fields.push(("e", ei));
             let rule = if v != us {
-                borrowed::lv_neq_a(cx, v, us);
+                level::lv_neq_a(cx, v, us);
                 fields.push(("v", cx.ls(v)));
                 "miss-levels"
             } else {

@@ -9,7 +9,7 @@ use vlean_conleche::{add, len, pos, sub, Name, Nat};
 
 use super::cx::Cx;
 use super::sink::Id;
-use super::{apps, borrowed, main, tele};
+use super::{apps, level as lv, main, tele};
 
 /// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
@@ -448,7 +448,10 @@ pub fn linst(cx: &mut Cx, ps: &[Name], e: &Expr, us: &[Level]) -> Expr {
         }
         // `| .sort u => .sort (Level.subst ks us u)`
         Expr::Sort(u) => {
-            let u2 = borrowed::lsubst(cx, ps, u, us);
+            let u2 = vlean_conleche::level::subst(ps, us, u);
+            let usids: Vec<Id> = us.iter().map(|x| cx.l(x)).collect();
+            let u2id = lv::l_subst(cx, ps, u, &usids);
+            assert_eq!(u2id, cx.l(&u2));
             let (ui, u2i, oi) = (cx.l_in(u, ps), cx.l(&u2), cx.e(&out));
             cx.row(
                 "np-shift-linst-sort",
@@ -463,7 +466,13 @@ pub fn linst(cx: &mut Cx, ps: &[Name], e: &Expr, us: &[Level]) -> Expr {
         }
         // `| .const n vs => .const n (vs.map (Level.subst ks us))`
         Expr::Const(_, ls) => {
-            let ls2 = borrowed::lsubst_a(cx, ps, ls, us);
+            let ls2: Vec<Level> = ls
+                .iter()
+                .map(|l| vlean_conleche::level::subst(ps, us, l))
+                .collect();
+            let usids: Vec<Id> = us.iter().map(|x| cx.l(x)).collect();
+            let ls2id = lv::l_subst_a(cx, ps, ls, &usids);
+            assert_eq!(ls2id, cx.ls(&ls2));
             let lsi: Vec<Id> = ls.iter().map(|l| cx.l_in(l, ps)).collect();
             let (lsi, ls2i, oi) = (cx.la(&lsi), cx.ls(&ls2), cx.e(&out));
             cx.row(
