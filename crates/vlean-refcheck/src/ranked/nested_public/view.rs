@@ -40,6 +40,10 @@ pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Option<Fact>> {
             source_type(r, k, u, t)?;
             r.structural
                 .np(NpFact::BlockType(root, u, np, count, i, ind))?;
+            require(
+                r.stores.slots.get(ind)?.role.admission_rank().unwrap_or(0) < n("first"),
+                "np-view-src-ctor parent is not before first",
+            )?;
             r.structural.premise(SFact::CtorOf(k, ind, j))?;
             r.premise(1, Fact::CtorData(k, np, nf))?;
         }

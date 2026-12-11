@@ -65,6 +65,11 @@ fn ctorlist_step(r: &mut Rule<'_>) {
 /// The restored `block-type` rule (`1c75dc83:crates/vlean-circuit/src/rule/nested.rs:12–38`):
 /// `c` is member `i` of the block whose structural root `root` closes the `block-spec-prefix`
 /// chain over `count` member specs (the authenticated source group of `NestedSources.lean:71`).
+/// A private member would have its address under the structural root, not the bound one, and
+/// have no `BlockType`; no accepted certificate holds one: the only producer of a private
+/// inductive slot is a private family seal, whose `PrivateFamilyUse` (`rule/family.rs:353–358`)
+/// has no consumer and which refcheck's `finish` rejects (`ranked.rs:194–199`); the recorder
+/// publishes every other inductive admission as public (`vlean-trace` `emission/inductive.rs:229`).
 fn block_type_rule(r: &mut Rule<'_>) {
     let [ind, i, count, u, params] = ["c", "i", "count", "u", "params"].map(|key| r.n(key));
     let root = r.s.digest("root");
@@ -227,6 +232,9 @@ fn src_ctor(r: &mut Rule<'_>) {
         i,
         ind.clone(),
     ));
+    // The parent is before the block (N2 decision 4): its own slot record, not its constructor's.
+    let parent = slot(&mut r.s, &r.g, ind.clone());
+    r.lt(parent.rank, key[1].clone());
     r.need(Bus::CtorOf, [k.clone(), ind.clone(), j]);
     r.premise(1, Bus::CtorData, [k.clone(), np.clone(), nf.clone()]);
     r.give_fact(np_view_ctor(

@@ -329,6 +329,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                 "recPrefix is not nP + nRecs + nRulesTot",
             )?;
             check(n("nrecs") == k + n("naux"), "nRecs is not k + nAux")?;
+            check(len(stores, b)? == k, "|block| is not k")?;
             check(
                 k >= 1 && n("naux") >= 1,
                 "no original member or no auxiliary",
@@ -484,6 +485,17 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "np-header-slot-motive" | "np-header-slot-minor" => {
             if rule == "np-header-slot-motive" {
                 check(n("cls") == n("a1"), "motive class ordinal")?;
+                check(
+                    n("ctor") == n("ind"),
+                    "motive slot ctor is not pinned to ind",
+                )?;
+            } else {
+                check(
+                    n("ind") == n("ctor")
+                        && llen(stores, n("lvls"))? == 0
+                        && len(stores, n("ds"))? == 0,
+                    "minor slot ind, lvls or ds is not pinned",
+                )?;
             }
             let v = n("v");
             s.premise(Fact::Get(n("pvars"), n("np") + n("s"), v))?;

@@ -215,6 +215,8 @@ fn hdr(r: &mut Rule<'_>) {
     length(r, chs, k.clone(), false);
     // C16 `w.params.length = (shape p w.sort).nP`.
     length(r, params.clone(), np.clone(), false);
+    // v2.6: `|block| = k`, the members' names.
+    length(r, key[0].clone(), k.clone(), false);
     for array in [holes, tholes, memberapps] {
         length(r, array, k.clone(), false);
     }
@@ -295,7 +297,8 @@ fn close(r: &mut Rule<'_>) {
 /// Member `t` of `shape.members` (`NestedPublicLayout.lean:80–84`): `cvT = ⟨num former.index,
 /// formals nu, encode type⟩`, `nIdx`, its constructors (child table `CTOR`), with
 /// `typeR = NpLInst(type, shLv)` (N2 §0), the target hole `fvar(nP + t, typeR)` and the member
-/// application `const(slot, shLv)` applied to `params`.
+/// application `const(slot, shLv)` applied to `params`. The member's `rank = q`, `fresh` and the
+/// published attributes are checked by the seal's publication rows (N2 §1.18), not here.
 fn mem(r: &mut Rule<'_>) {
     let k = key(r);
     let h = read_hdr(r, k);
@@ -376,7 +379,8 @@ fn ctor(r: &mut Rule<'_>) {
 /// `NestedPublicData.lean:41–43`): `cvR = ⟨num r.index, recursorFormals, encode r.type⟩`, its
 /// rules (child table `RULE`), `tgt = min i members.length`, `recCls[r]`, `gtys[r]`. An
 /// original (`r < k`, `tgt = r`) is member `r`'s recursor with its indices and one rule per
-/// constructor; an auxiliary (`r ≥ k`) has `tgt = k`.
+/// constructor; an auxiliary (`r ≥ k`) has `tgt = k`. The recursor slot's kind, rank and
+/// published attributes are checked by the seal's publication rows (N2 §1.18), not here.
 fn rec(r: &mut Rule<'_>, original: bool) {
     let k = key(r);
     let h = read_hdr(r, k);
@@ -477,10 +481,16 @@ fn slot_entry(r: &mut Rule<'_>, motive: bool) {
         "s", "a1", "a2", "ind", "lvls", "ds", "cls", "ctor", "v", "vty", "vlv",
     ]
     .map(|name| r.n(name));
+    // `ClassSlot` has no key or constructor on the other variant: v2.6 pins them so that readers
+    // can rely on them (a motive's `ctor = ind`, `nIhs = 0`; a minor's `ind = ctor`, no `lvls`/`ds`).
     let nihs = if motive {
         r.eq(cls.clone(), a1.clone());
+        r.eq(ctor.clone(), ind.clone());
         c(0)
     } else {
+        r.eq(ind.clone(), ctor.clone());
+        length(r, lvls.clone(), c(0), true);
+        length(r, ds.clone(), c(0), false);
         r.n("nihs")
     };
     let next = if motive {

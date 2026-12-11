@@ -6,6 +6,7 @@ use vlean_circuit::air::Bus;
 use vlean_hash as hash;
 
 use super::harness::{air_of, Rows};
+use super::np_header::{block, header, shift, Block, Spec};
 use super::*;
 
 /// The rules of `docs/nested-public/view.json` that this module controls.
@@ -581,6 +582,38 @@ fn src_ctor() {
         Expect::Bus(Bus::CtorOf),
         "constructor at another position",
     );
+    // Rejected: the parent claimed at another index of its block.
+    let mut t = tree();
+    t.spec_prefix();
+    for (i, c) in members.into_iter().enumerate() {
+        t.block_type(c, i as u64, 2);
+    }
+    t.src_ctor(0, 0, 0, 0);
+    t.rows.set("np-view-src-ctor", 0, "i", 1);
+    t.rows.reject(
+        &m,
+        "missing structural premise NestedPublic(BlockType",
+        Expect::Bus(Bus::BlockType),
+        "parent at another member index",
+    );
+    // Rejected: `first` at the parent's own rank, so neither the parent nor its constructor's
+    // facts lie before it.
+    let mut t = tree();
+    t.spec_prefix();
+    for (i, c) in members.into_iter().enumerate() {
+        t.block_type(c, i as u64, 2);
+    }
+    t.src_ctor(0, 0, 0, 0);
+    let rank = rank_of(&t.rows, members[0]);
+    let row = t.rows.nth("np-view-src-ctor", 0);
+    row.rank = Some(rank);
+    row.fields.insert("first".into(), Field::Integer(rank));
+    t.rows.reject(
+        &m,
+        "strictly smaller",
+        Expect::Bus(Bus::Range12),
+        "parent at first",
+    );
 }
 
 /// `Allowed._nested.value : Prop := True` (`NestedNames.lean`): an alias, with its rows.
@@ -925,29 +958,29 @@ fn lit_str() {
 
 /// The honest header of `super::np_header` with one block view row of `rule` built by `fields`
 /// from the fixture.
-fn block_view(rule: &str, fields: impl Fn(&mut Tree) -> Vec<(&'static str, u64)>) -> Rows {
-    use super::np_header::{header, Spec};
-    let mut t = tree();
-    let (block, mut hdr) = header(&mut t, &Spec::default());
+fn block_view(rule: &str, fields: impl Fn(&mut Block) -> Vec<(&'static str, u64)>) -> Rows {
+    let mut b = block();
+    let (key_block, mut hdr) = header(&mut b, &Spec::default());
     if rule == "np-view-stage-blk" {
         hdr.clear();
     }
-    let own = fields(&mut t);
-    let key = [("block", block), ("first", t.first)];
-    t.rows.row(rule, &[&key[..], &hdr, &own].concat());
-    t.rows
+    let own = fields(&mut b);
+    let key = [("block", key_block), ("first", b.q)];
+    b.rows.row(rule, &[&key[..], &hdr, &own].concat());
+    b.rows
 }
 
-/// The `NpMem` fields of `LeftTree` in the header fixture (`typeR` stated as the stored type).
-fn tree_mem(t: &mut Tree) -> Vec<(&'static str, u64)> {
-    let ty = slot_of(&t.rows, t.members[0]).ty;
+/// The `NpMem` fields of the fixture's member.
+fn tree_mem(b: &mut Block) -> Vec<(&'static str, u64)> {
+    let ty = slot_of(&b.rows, b.member).ty;
+    let typer = shift(&mut b.rows, ty);
     vec![
         ("t", 0),
-        ("slot", t.members[0]),
+        ("slot", b.member),
         ("nidx", 0),
-        ("nctors", 2),
+        ("nctors", 1),
         ("type", ty),
-        ("typer", ty),
+        ("typer", typer),
     ]
 }
 
@@ -969,23 +1002,24 @@ fn blk_former() {
     );
 }
 
-fn tree_ctor(t: &mut Tree, nf: u64) -> Vec<(&'static str, u64)> {
-    let ty = slot_of(&t.rows, t.ctors[0][0]).ty;
+fn tree_ctor(b: &mut Block, nf: u64) -> Vec<(&'static str, u64)> {
+    let ty = slot_of(&b.rows, b.mk).ty;
+    let typer = shift(&mut b.rows, ty);
     vec![
         ("t", 0),
         ("j", 0),
-        ("slot", t.ctors[0][0]),
+        ("slot", b.mk),
         ("nf", nf),
         ("type", ty),
-        ("typer", ty),
+        ("typer", typer),
     ]
 }
 
 #[test]
 fn blk_ctor() {
     let m = Mutations::new();
-    block_view("np-view-blk-ctor", |t| tree_ctor(t, 0)).accept(&m);
-    // Rejected: `LeftTree.leaf` with one field.
+    block_view("np-view-blk-ctor", |t| tree_ctor(t, 2)).accept(&m);
+    // Rejected: `AnnotatedField.mk` with one field.
     block_view("np-view-blk-ctor", |t| tree_ctor(t, 1)).reject(
         &m,
         "missing structural premise NestedPublic(NpCtorE",
@@ -994,17 +1028,16 @@ fn blk_ctor() {
     );
 }
 
-fn tree_rec(t: &mut Tree, gty: u64) -> Vec<(&'static str, u64)> {
-    let rec = nested::slot_named(t.rows.certificate(), "RightTree.rec") as u64;
-    let ty = slot_of(&t.rows, rec).ty;
+fn tree_rec(b: &mut Block, gty: u64) -> Vec<(&'static str, u64)> {
+    let ty = slot_of(&b.rows, b.aux_rec).ty;
     vec![
         ("r", 1),
-        ("slot", rec),
-        ("nidx", 0),
+        ("slot", b.aux_rec),
+        ("nidx", 1),
         ("tgt", 1),
         ("nrules", 1),
         ("type", ty),
-        ("cls", 0),
+        ("cls", 1),
         ("gty", gty),
     ]
 }
