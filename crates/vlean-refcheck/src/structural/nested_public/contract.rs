@@ -220,10 +220,10 @@ pub(crate) enum NpFact {
     NpDef(Id, u64, u64, u64, u64, Id, Id),
     /// `NpNorm(block:EA, first:N, b:N, h:N, e:E, nf:E)`: `NormalAt`
     NpNorm(Id, u64, u64, u64, Id, Id),
-    /// `NpNonProof(block:EA, first:N, b:N, e:E)`: `nonProofHead view e`
-    NpNonProof(Id, u64, u64, Id),
-    /// `NpEndsSort(e:E)`: `endsInSort e`
-    NpEndsSort(Id),
+    /// `NpNonProof(block:EA, first:N, b:N, e:E, res:N)`: `res = nonProofHead view(b) e` as a Bool (0/1) (v2.6)
+    NpNonProof(Id, u64, u64, Id, u64),
+    /// `NpEndsSort(e:E, res:N)`: `res = endsInSort e` as a Bool (0/1) (v2.6)
+    NpEndsSort(Id, u64),
     /// `NpCmp(block:EA, first:N, b:N, h:N, fuel:N, d:N, x:E, y:E)`: `CompareDerivation`
     NpCmp(Id, u64, u64, u64, u64, u64, Id, Id),
     /// `NpTele(block:EA, first:N, b:N, h:N, fuel:N, d:N, fvs:EA, a:E, x:E, a2:E, y:E)`: `TelescopeComparison`
@@ -402,7 +402,7 @@ pub(crate) enum NpFact {
     NpFindN(Id, u64, u64, u64),
     /// `NpCRRec(block:EA, first:N, r:N)`: recursor `r`'s `recCls` / all `< r`
     NpCRRec(Id, u64, u64),
-    /// `NpCRRecAll(block:EA, first:N, r:N)`: recursor `r`'s `recCls` / all `< r`
+    /// `NpCRRecAll(block:EA, first:N, r:N)`: `recCls` read for every recursor in `recs.drop r`; ends at `nRecs`, read at 0 (v2.5)
     NpCRRecAll(Id, u64, u64),
     /// `NpCRead(block:EA, first:N)`: C20
     NpCRead(Id, u64),
@@ -412,19 +412,19 @@ pub(crate) enum NpFact {
     NpKeyOk(Id, u64, u64),
     /// `NpMajor(block:EA, first:N, c:N)`: J-MAJ ∧ `pubMajor` (C23a)
     NpMajor(Id, u64, u64),
-    /// `NpClsCtors(block:EA, first:N, c:N, j:N)`: `M.ctors` prefix matches (member `NpCtorE`; outside `NpContainerRes`)
+    /// `NpClsCtors(block:EA, first:N, c:N, j:N)`: `M.ctors.drop j` matches (member `NpCtorE`; outside `NpContainerRes`); ends at `nCtors`, read at 0 (v2.5)
     NpClsCtors(Id, u64, u64, u64),
     /// `NpPins(block:EA, first:N, c:N)`: J-PINS
     NpPins(Id, u64, u64),
     /// `NpPinsDs(block:EA, first:N, c:N, j:N)`: J-PINS
     NpPinsDs(Id, u64, u64, u64),
-    /// `NpMemScan(block:EA, first:N, t:N, c:N, hits:N)`: classes `< c` with `member = t+1` number `hits` (C24)
+    /// `NpMemScan(block:EA, first:N, t:N, c:N, hits:N)`: classes `≥ c` with `member = t+1` number `hits` (C24); ends at `nCls`, read at 0 (v2.5)
     NpMemScan(Id, u64, u64, u64, u64),
     /// `NpClassesStep(block:EA, first:N, c:N)`: C21–C23 below `c` / C20–C24
     NpClassesStep(Id, u64, u64),
     /// `NpClasses(block:EA, first:N)`: C21–C23 below `c` / C20–C24
     NpClasses(Id, u64),
-    /// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', nCls, 1)` for every member `t' < t`
+    /// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', 0, 1)` for every member `t' ≥ t`; ends at `k`, read at 0 (v2.5)
     NpMemScanAll(Id, u64, u64),
     /// `NpMotPos(block:EA, first:N, s:N, mp:EA)`: `mp` = `(List.range s).filter (slots[·]? is .motive)` as bvar codes, `ClassRead.lean:136–137` (v2.2)
     NpMotPos(Id, u64, u64, Id),
@@ -432,7 +432,7 @@ pub(crate) enum NpFact {
     NpMinorScan(Id, u64, u64, Id, u64, u64, u64),
     /// `NpMinorSlot(block:EA, first:N, c:N, ctor:C, s:N)`: `classMinorSlot = ok (s, ihs_s)`
     NpMinorSlot(Id, u64, u64, Id, u64),
-    /// `NpIhScan(block:EA, first:N, s:N, i:N, l:N, hits:N, t:N)`: IHs `< l` of slot `s` with field `i`
+    /// `NpIhScan(block:EA, first:N, s:N, i:N, l:N, hits:N, t:N)`: `(ihs.drop l).filter (·.1 == i)` has `hits` entries, and `t` is the first one's class (0 if none) (suffix form, v2.5)
     NpIhScan(Id, u64, u64, u64, u64, u64, u64),
     /// `NpFieldsOf(block:EA, first:N, c:N, j:N, s:N, fvs:EA, i:N)`: `classFieldsOf … i (fvs.drop i) = ok (kinds.drop i)`
     NpFieldsOf(Id, u64, u64, u64, u64, Id, u64),
@@ -704,8 +704,8 @@ impl NpFact {
             "NpRigid" if v.len() == 5 => Self::NpRigid(v[0], v[1], v[2], v[3], v[4]),
             "NpDef" if v.len() == 7 => Self::NpDef(v[0], v[1], v[2], v[3], v[4], v[5], v[6]),
             "NpNorm" if v.len() == 6 => Self::NpNorm(v[0], v[1], v[2], v[3], v[4], v[5]),
-            "NpNonProof" if v.len() == 4 => Self::NpNonProof(v[0], v[1], v[2], v[3]),
-            "NpEndsSort" if v.len() == 1 => Self::NpEndsSort(v[0]),
+            "NpNonProof" if v.len() == 5 => Self::NpNonProof(v[0], v[1], v[2], v[3], v[4]),
+            "NpEndsSort" if v.len() == 2 => Self::NpEndsSort(v[0], v[1]),
             "NpCmp" if v.len() == 8 => Self::NpCmp(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]),
             "NpTele" if v.len() == 11 => Self::NpTele(
                 v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10],

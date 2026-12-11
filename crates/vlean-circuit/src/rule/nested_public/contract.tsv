@@ -1,4 +1,4 @@
-# The nested public bus contract (N2 v2.5): family, bus, index (fixed: a removed bus leaves its
+# The nested public bus contract (N2 v2.6): family, bus, index (fixed: a removed bus leaves its
 # index unused, a new bus takes the next one after the largest),
 # fields in order (K = block:EA, first:N), meaning. scripts/nested-public-contract.py
 # generates the Bus variants, the circuit builders and the replay facts from this table.
@@ -98,8 +98,8 @@ infer	NpHN	280	K s:N ps:N h:N e:E nf:E	`HeadNormalAt`
 infer	NpRigid	281	K s:N ps:N e:E	`EncodedRigid`
 infer	NpDef	282	K b:N h:N n:N e:E nf:E	`DefinitionPath … n e nf`
 infer	NpNorm	283	K b:N h:N e:E nf:E	`NormalAt`
-infer	NpNonProof	284	K b:N e:E	`nonProofHead view e`
-infer	NpEndsSort	285	e:E	`endsInSort e`
+infer	NpNonProof	284	K b:N e:E res:N	`res = nonProofHead view(b) e` as a Bool (0/1) (v2.6)
+infer	NpEndsSort	285	e:E res:N	`res = endsInSort e` as a Bool (0/1) (v2.6)
 compare	NpCmp	286	K b:N h:N fuel:N d:N x:E y:E	`CompareDerivation`
 compare	NpTele	287	K b:N h:N fuel:N d:N fvs:EA a:E x:E a2:E y:E	`TelescopeComparison`
 compare	NpScalar	288	K b:N h:N x:E y:E	`ScalarCompare`
@@ -173,22 +173,22 @@ classes	NpCRMinor	354	K mp:EA d:N dom:E s:N	`classReadMinor … dom = some slots
 classes	NpCRIh	355	K mp:EA d:N fvs:EA q:N s:N l:N	the `ihs` filterMap over `fvs.drop q` gives `NpIh(s, l..)`
 classes	NpFindN	356	xs:EA v:N j:N idx:N	`findIdx (· == v)` on the bvar-coded list from `j` (`idx = |xs|`: none)
 classes	NpCRRec	357	K r:N	recursor `r`'s `recCls` / all `< r`
-classes	NpCRRecAll	358	K r:N	recursor `r`'s `recCls` / all `< r`
+classes	NpCRRecAll	358	K r:N	`recCls` read for every recursor in `recs.drop r`; ends at `nRecs`, read at 0 (v2.5)
 classes	NpCRead	359	K	C20
 classes	NpNPc	360	K i:C n:N	`classNPcOf`
 classes	NpKeyOk	361	K c:N	C21
 classes	NpMajor	362	K c:N	J-MAJ ∧ `pubMajor` (C23a)
-classes	NpClsCtors	363	K c:N j:N	`M.ctors` prefix matches (member `NpCtorE`; outside `NpContainerRes`)
+classes	NpClsCtors	363	K c:N j:N	`M.ctors.drop j` matches (member `NpCtorE`; outside `NpContainerRes`); ends at `nCtors`, read at 0 (v2.5)
 classes	NpPins	364	K c:N	J-PINS
 classes	NpPinsDs	365	K c:N j:N	J-PINS
-classes	NpMemScan	366	K t:N c:N hits:N	classes `< c` with `member = t+1` number `hits` (C24)
+classes	NpMemScan	366	K t:N c:N hits:N	classes `≥ c` with `member = t+1` number `hits` (C24); ends at `nCls`, read at 0 (v2.5)
 classes	NpClassesStep	367	K c:N	C21–C23 below `c` / C20–C24
 classes	NpClasses	368	K	C21–C23 below `c` / C20–C24
-classes	NpMemScanAll	430	K t:N	`NpMemScan(K, t', nCls, 1)` for every member `t' < t`
+classes	NpMemScanAll	430	K t:N	`NpMemScan(K, t', 0, 1)` for every member `t' ≥ t`; ends at `k`, read at 0 (v2.5)
 classes	NpMotPos	439	K s:N mp:EA	`mp` = `(List.range s).filter (slots[·]? is .motive)` as bvar codes, `ClassRead.lean:136–137` (v2.2)
 generator	NpMinorScan	369	K c:N ctor:C s:N hits:N at:N	slots `< s` matching `(c, C)`
 generator	NpMinorSlot	370	K c:N ctor:C s:N	`classMinorSlot = ok (s, ihs_s)`
-generator	NpIhScan	371	K s:N i:N l:N hits:N t:N	IHs `< l` of slot `s` with field `i`
+generator	NpIhScan	371	K s:N i:N l:N hits:N t:N	`(ihs.drop l).filter (·.1 == i)` has `hits` entries, and `t` is the first one's class (0 if none) (suffix form, v2.5)
 generator	NpFieldsOf	372	K c:N j:N s:N fvs:EA i:N	`classFieldsOf … i (fvs.drop i) = ok (kinds.drop i)`
 generator	NpCtorGen	373	K c:N j:N	`pubCtorWith`
 generator	NpFormerTy	374	K c:N	`pubFormerTy`

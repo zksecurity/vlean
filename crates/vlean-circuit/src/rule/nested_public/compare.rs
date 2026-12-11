@@ -267,19 +267,19 @@ fn scalar_alias(r: &mut Rule<'_>, rev: bool) {
 }
 
 /// `ScalarCompare.head`: `EncodedRigid stage ps type`, `HeadReduction a type`,
-/// `HeadReduction b type` and `(nonProofHead view a || nonProofHead view b) = true`, the disjunct
-/// read on `a` (`side = 0`) or on `b` (`side = 1`).
+/// `HeadReduction b type` and `(nonProofHead view a || nonProofHead view b) = true`, in the arm
+/// `true || _ = true` of `Bool.or` (`nonProofHead view a = true`). The arm `false || b = b` needs
+/// `nonProofHead view a = false`, which no relation carries (`NpNonProof` holds only of `true`):
+/// not ported, reported against the contract.
 fn scalar_head(r: &mut Rule<'_>) {
     let (stage, ps) = bundle(r);
     let k = key(r);
-    let [b, x, y, ty, side] = ["b", "x", "y", "type", "side"].map(|name| r.n(name));
+    let [b, x, y, ty] = ["b", "x", "y", "type"].map(|name| r.n(name));
     let [h_x, h_y] = ["h_x", "h_y"].map(|name| below(r, name));
     r.need_fact(np_rigid(&k, stage, ps, ty.clone()));
     r.need_fact(np_hr(h_x, x.clone(), ty.clone()));
     r.need_fact(np_hr(h_y, y.clone(), ty));
-    r.s.boolean(r.g.clone(), side.clone());
-    let shift = r.s.and(side, y.clone() - x.clone());
-    r.need_fact(np_non_proof(&k, b, x.clone() + shift));
+    r.need_fact(np_non_proof(&k, b, x.clone(), c(1)));
     give_scalar(r, x, y);
 }
 

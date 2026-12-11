@@ -129,7 +129,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             p == x || p == y,
             &format!("{rule} non-proof witness is neither side"),
         )?;
-        s.np(NpFact::NpNonProof(block, first, CTOR_ROW, p))
+        s.np(NpFact::NpNonProof(block, first, CTOR_ROW, p, 1))
     };
     let is_sort = |t| Ok::<_, Error>(matches!(node(t)?, ExprNode::Sort { .. }));
     let is_app = |t| Ok::<_, Error>(matches!(node(t)?, ExprNode::App { .. }));
@@ -264,7 +264,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "headdata" => {
             let [d, x, h1, t, h2, sort, u, z] = ["d", "x", "h1", "t", "h2", "s", "u", "z"].map(n);
             infer(h1, d, x, t)?;
-            s.np(NpFact::NpEndsSort(t))?;
+            s.np(NpFact::NpEndsSort(t, 1))?;
             shape(*node(sort)? == ExprNode::Sort { level: u })?;
             infer(h2, d, t, sort)?;
             shape(stores.levels.get(z)?.node == LevelNode::Zero)?;

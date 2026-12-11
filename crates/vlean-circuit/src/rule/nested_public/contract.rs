@@ -820,14 +820,17 @@ pub(crate) fn np_norm(cert: &Key, b: E, h: E, e: E, nf: E) -> Fact<6> {
     Fact(Bus::NpNorm, [cert[0].clone(), cert[1].clone(), b, h, e, nf])
 }
 
-/// `NpNonProof(block:EA, first:N, b:N, e:E)`: `nonProofHead view e`
-pub(crate) fn np_non_proof(cert: &Key, b: E, e: E) -> Fact<4> {
-    Fact(Bus::NpNonProof, [cert[0].clone(), cert[1].clone(), b, e])
+/// `NpNonProof(block:EA, first:N, b:N, e:E, res:N)`: `res = nonProofHead view(b) e` as a Bool (0/1) (v2.6)
+pub(crate) fn np_non_proof(cert: &Key, b: E, e: E, res: E) -> Fact<5> {
+    Fact(
+        Bus::NpNonProof,
+        [cert[0].clone(), cert[1].clone(), b, e, res],
+    )
 }
 
-/// `NpEndsSort(e:E)`: `endsInSort e`
-pub(crate) fn np_ends_sort(e: E) -> Fact<1> {
-    Fact(Bus::NpEndsSort, [e])
+/// `NpEndsSort(e:E, res:N)`: `res = endsInSort e` as a Bool (0/1) (v2.6)
+pub(crate) fn np_ends_sort(e: E, res: E) -> Fact<2> {
+    Fact(Bus::NpEndsSort, [e, res])
 }
 
 /// `NpCmp(block:EA, first:N, b:N, h:N, fuel:N, d:N, x:E, y:E)`: `CompareDerivation`
@@ -1594,7 +1597,7 @@ pub(crate) fn np_crrec(cert: &Key, r: E) -> Fact<3> {
     Fact(Bus::NpCRRec, [cert[0].clone(), cert[1].clone(), r])
 }
 
-/// `NpCRRecAll(block:EA, first:N, r:N)`: recursor `r`'s `recCls` / all `< r`
+/// `NpCRRecAll(block:EA, first:N, r:N)`: `recCls` read for every recursor in `recs.drop r`; ends at `nRecs`, read at 0 (v2.5)
 pub(crate) fn np_crrec_all(cert: &Key, r: E) -> Fact<3> {
     Fact(Bus::NpCRRecAll, [cert[0].clone(), cert[1].clone(), r])
 }
@@ -1619,7 +1622,7 @@ pub(crate) fn np_major(cert: &Key, c: E) -> Fact<3> {
     Fact(Bus::NpMajor, [cert[0].clone(), cert[1].clone(), c])
 }
 
-/// `NpClsCtors(block:EA, first:N, c:N, j:N)`: `M.ctors` prefix matches (member `NpCtorE`; outside `NpContainerRes`)
+/// `NpClsCtors(block:EA, first:N, c:N, j:N)`: `M.ctors.drop j` matches (member `NpCtorE`; outside `NpContainerRes`); ends at `nCtors`, read at 0 (v2.5)
 pub(crate) fn np_cls_ctors(cert: &Key, c: E, j: E) -> Fact<4> {
     Fact(Bus::NpClsCtors, [cert[0].clone(), cert[1].clone(), c, j])
 }
@@ -1634,7 +1637,7 @@ pub(crate) fn np_pins_ds(cert: &Key, c: E, j: E) -> Fact<4> {
     Fact(Bus::NpPinsDs, [cert[0].clone(), cert[1].clone(), c, j])
 }
 
-/// `NpMemScan(block:EA, first:N, t:N, c:N, hits:N)`: classes `< c` with `member = t+1` number `hits` (C24)
+/// `NpMemScan(block:EA, first:N, t:N, c:N, hits:N)`: classes `≥ c` with `member = t+1` number `hits` (C24); ends at `nCls`, read at 0 (v2.5)
 pub(crate) fn np_mem_scan(cert: &Key, t: E, c: E, hits: E) -> Fact<5> {
     Fact(
         Bus::NpMemScan,
@@ -1652,7 +1655,7 @@ pub(crate) fn np_classes(cert: &Key) -> Fact<2> {
     Fact(Bus::NpClasses, [cert[0].clone(), cert[1].clone()])
 }
 
-/// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', nCls, 1)` for every member `t' < t`
+/// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', 0, 1)` for every member `t' ≥ t`; ends at `k`, read at 0 (v2.5)
 pub(crate) fn np_mem_scan_all(cert: &Key, t: E) -> Fact<3> {
     Fact(Bus::NpMemScanAll, [cert[0].clone(), cert[1].clone(), t])
 }
@@ -1678,7 +1681,7 @@ pub(crate) fn np_minor_slot(cert: &Key, c: E, ctor: E, s: E) -> Fact<5> {
     )
 }
 
-/// `NpIhScan(block:EA, first:N, s:N, i:N, l:N, hits:N, t:N)`: IHs `< l` of slot `s` with field `i`
+/// `NpIhScan(block:EA, first:N, s:N, i:N, l:N, hits:N, t:N)`: `(ihs.drop l).filter (·.1 == i)` has `hits` entries, and `t` is the first one's class (0 if none) (suffix form, v2.5)
 pub(crate) fn np_ih_scan(cert: &Key, s: E, i: E, l: E, hits: E, t: E) -> Fact<7> {
     Fact(
         Bus::NpIhScan,
@@ -3110,13 +3113,14 @@ pub const DECLS: &[Decl] = &[
             ("first", Ty::N),
             ("b", Ty::N),
             ("e", Ty::E),
+            ("res", Ty::N),
         ],
     },
     Decl {
         bus: Bus::NpEndsSort,
         name: "NpEndsSort",
         family: "infer",
-        fields: &[("e", Ty::E)],
+        fields: &[("e", Ty::E), ("res", Ty::N)],
     },
     Decl {
         bus: Bus::NpCmp,
