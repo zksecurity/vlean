@@ -241,12 +241,12 @@ const OTHER_INPUTS: [(&str, &str); 21] = [
     ),
 ];
 
-/// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLBB`, `NpLpIn`,
-/// `NpNoFv`, `NpOccAny`, `NpScopeA`), `view` (`NpViewAny`, `NpViewInd`, `NpFCtor`, `NpStage`),
+/// The facts of the families that do not emit yet, stated by hand: `occur`
+/// (`NpNoFv`, `NpOccAny`, `NpScopeA`), `view` (`NpViewAny`, `NpViewInd`, `NpFCtor`, `NpStage`),
 /// `walk` (`NpContainerRes`, `NpCtorEntry`), `generator` (`NpGenRecTy`, `NpGenRule`, computed by
 /// the mirror) and `header` (`NpHdr`, `NpHdrA`, the entries `NpMem`, `NpCtorE`, `NpRecE`,
 /// `NpRuleE`, `NpSlot`, `NpIh`, `NpCls`, `NpClsCtor`, `NpGenCtor`, `NpTbl`, `NpTblBody`).
-const STATED: [&str; 26] = [
+const STATED: [&str; 24] = [
     "NpCls",
     "NpClsCtor",
     "NpContainerRes",
@@ -259,8 +259,6 @@ const STATED: [&str; 26] = [
     "NpHdr",
     "NpHdrA",
     "NpIh",
-    "NpLBB",
-    "NpLpIn",
     "NpMem",
     "NpNoFv",
     "NpOccAny",
@@ -281,7 +279,8 @@ const STATED: [&str; 26] = [
 /// `scalar-head`'s left arm (the only scalar heads, in `LetRose` and `SpecialRose`, have a left
 /// side that is not a non-proof head); `shift`: `instantiateList`, which only `∀` telescopes read,
 /// and `.bvar` above the cutoff; `view`: the source entries the readers do not resolve, see
-/// [`VIEW_REACHED`]). Every `header` rule is reached. `level` is reached through the level
+/// [`VIEW_REACHED`]; `occur`: the relations no emitting family reads, see
+/// [`occur_rows_of_every_case_are_accepted`]). Every `header` rule is reached. `level` is reached through the level
 /// comparisons, equal after `simplify`, and the substitutions of `instantiateLevelParams`;
 /// [`level_rows_of_generated_calls_are_accepted`] reaches the rest of `level`. `select` and
 /// `apart`: no accepted certificate reaches the negations of `ParamPairLit` and `AliasPair` other
@@ -301,7 +300,7 @@ const STATED: [&str; 26] = [
 ///   application) and the annotation reading (`rule-ann`, `ann-*`, `annl-*`), which needs an
 ///   `optParam` field (`OptRose`, which `produce` declines);
 /// * `tables`: `res-let`, `-nat`, `-str` (no projection body has a `let` or a literal).
-const REACHED: [&str; 325] = [
+const REACHED: [&str; 342] = [
     "np-apps-repf-app",
     "np-apps-repf-const",
     "np-apps-repf-hit",
@@ -472,6 +471,23 @@ const REACHED: [&str; 325] = [
     "np-level-subst1-zero",
     "np-level-substa-cons",
     "np-level-substa-nil",
+    "np-occur-lbb-app",
+    "np-occur-lbb-const",
+    "np-occur-lplow-app",
+    "np-occur-lplow-bvar",
+    "np-occur-lplow-const",
+    "np-occur-lplow-fvar",
+    "np-occur-lplow-lam",
+    "np-occur-lplow-let",
+    "np-occur-lplow-pi",
+    "np-occur-lplow-sort",
+    "np-occur-lvlow-imax",
+    "np-occur-lvlow-max",
+    "np-occur-lvlow-param",
+    "np-occur-lvlow-succ",
+    "np-occur-lvlow-zero",
+    "np-occur-lvlowa-cons",
+    "np-occur-lvlowa-nil",
     "np-recursor-done",
     "np-recursor-keys-nil",
     "np-recursor-keys-step",
@@ -649,8 +665,8 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
             &mut rows,
             slots,
             &[
-                "shift", "apps", "tele", "header", "infer", "compare", "level", "select", "apart",
-                "classes", "recursor", "iota", "tables",
+                "shift", "apps", "occur", "tele", "header", "infer", "compare", "level", "select",
+                "apart", "classes", "recursor", "iota", "tables",
             ],
         ));
         reached.extend(
@@ -767,9 +783,8 @@ fn view_rows_of_every_source_entry_are_accepted() {
     assert_eq!(reached, VIEW_REACHED.map(String::from).into());
 }
 
-/// Emit what `drive` emits over the certificate of `block`, state the facts of the families that
-/// do not emit yet by hand, require the rows to be accepted, and return the nested public rules
-/// they use.
+/// Emit what `drive` emits over the certificate of `block` with no fact stated by hand, require
+/// the rows to be accepted, and return the nested public rules they use.
 fn driven(block: &str, drive: impl FnOnce(&mut emit::Cx)) -> BTreeSet<String> {
     let m = Mutations::new();
     let (x, mut rows, slots) = certified(NESTED_ADMISSION, block);
@@ -783,11 +798,7 @@ fn driven(block: &str, drive: impl FnOnce(&mut emit::Cx)) -> BTreeSet<String> {
         drive(&mut cx);
         cx.assumed().to_vec()
     };
-    for (bus, values) in assumed {
-        let decl = DECLS.iter().find(|d| d.name == bus).unwrap();
-        assert!(["NpNeq"].contains(&bus), "{bus} stated");
-        rows.assume(decl.bus, &values);
-    }
+    assert!(assumed.is_empty(), "stated: {assumed:?}");
     rows.accept(&m);
     rows.certificate().rules[before..]
         .iter()
@@ -959,6 +970,159 @@ fn shift_tele_and_apps_rows_of_every_case_are_accepted() {
         .filter(|r| !reached.contains(*r))
         .collect();
     assert!(missing.is_empty(), "not reached: {missing:?}");
+}
+
+/// The `occur` rules no honest row reaches: `hasLooseBVarB`'s leaf arms after its first test
+/// `bvarB e ≤ i`, which every leaf but `bvar` passes (`bvarB = 0`).
+const OCCUR_DEAD: [&str; 4] = [
+    "np-occur-bocc-const",
+    "np-occur-bocc-fvar",
+    "np-occur-bocc-lit",
+    "np-occur-bocc-sort",
+];
+
+/// The `occur` functions, called directly over `Rose`'s certificate on small terms that reach
+/// every case of their functions (the certificate's terms are interned, so the real blocks reach
+/// few `NpNeq` rules): the rows replay and pass the AIR debugger with no fact stated by hand, and
+/// every `occur` rule but [`OCCUR_DEAD`] is used.
+#[test]
+fn occur_rows_of_every_case_are_accepted() {
+    use vlean_conleche::expr::{
+        app, bvar, cnst, fvar, lam, let_e, pi, proj, sort, sort0, Expr, Literal, NatLit,
+    };
+    use vlean_conleche::level::{imax, max, succ, Level};
+    use vlean_trace::nested_public::emit::occur;
+
+    let reached = driven("Rose", |cx| {
+        let rose = cx.p().original.members[0].former.index;
+        let other = emit::constants(cx.x)
+            .into_iter()
+            .find(|c| *c != rose)
+            .unwrap();
+        let a2 = cx.a2().to_vec();
+        let top = a2.len() as u64;
+        let u = Level::Param(a2[a2.len() - 1]);
+        let one = succ(Level::Zero);
+        let nat = |n| Expr::Lit(Literal::NatVal(NatLit::from_u128(n)));
+        let str_ = |s: &str| Expr::Lit(Literal::StrVal(s.into()));
+        let fv = |i| fvar(i, sort0());
+        // Every kind, with loose bound variables, free variables inside and outside `[1, 3)`, and
+        // constants inside and outside the name list.
+        let t = lam(
+            sort(u.clone()),
+            pi(
+                bvar(0),
+                let_e(
+                    bvar(1),
+                    app(fv(0), bvar(5)),
+                    app(
+                        app(cnst(rose, vec![one.clone()]), app(fv(2), nat(5))),
+                        proj(rose, 0, app(bvar(3), str_("s"))),
+                    ),
+                ),
+            ),
+        );
+        let names = [cnst(rose, vec![])];
+        let others = [cnst(other, vec![])];
+        for ns in [&names, &others] {
+            occur::occ(cx, &t, ns, 1, 3);
+            occur::occ_any(cx, &[fv(0), sort0(), t.clone()], ns, 1, 3, 0);
+            occur::ment(cx, &t, ns);
+            occur::ment(cx, &fvar(0, cnst(rose, vec![])), ns);
+            occur::ment(cx, &proj(other, 0, cnst(rose, vec![])), ns);
+            let doms = pi(fv(0), pi(cnst(rose, vec![]), sort0()));
+            occur::pi_dom_ment(cx, &doms, ns);
+            for n in [0, 1, 3] {
+                occur::pi_doms_occ(cx, &doms, ns, 0, 1, n);
+            }
+        }
+        for i in [0, 1, 2, 3, 4, 9] {
+            occur::b_occ(cx, &t, i);
+        }
+        occur::depth(cx, &t);
+        // Scoped terms: every free variable below the scope, its type scoped at its index.
+        let s = app(
+            fvar(2, fvar(1, sort0())),
+            lam(
+                sort(u.clone()),
+                let_e(bvar(0), nat(1), proj(rose, 0, cnst(rose, vec![]))),
+            ),
+        );
+        occur::wsc(cx, &s, 3);
+        occur::wsc_a(cx, &[s.clone(), pi(fv(0), bvar(0)), str_("s")], 4, 0);
+        // Level parameters inside `[0, top)`, every level and term kind.
+        let l = imax(max(u.clone(), succ(Level::Zero)), u.clone());
+        let lp = lam(
+            fvar(0, sort(l.clone())),
+            pi(
+                cnst(rose, vec![u.clone(), l.clone()]),
+                let_e(
+                    bvar(0),
+                    nat(2),
+                    app(bvar(1), proj(rose, 0, cnst(rose, vec![]))),
+                ),
+            ),
+        );
+        occur::lp_in(cx, &lp, 0, top);
+        occur::lp_in(cx, &str_("s"), 0, top);
+        occur::lv_in_a(cx, &[], 0, top);
+        // Closed terms without free variables.
+        let c = lam(
+            sort(u.clone()),
+            pi(
+                bvar(0),
+                let_e(
+                    bvar(1),
+                    nat(3),
+                    app(cnst(rose, vec![]), proj(rose, 0, app(bvar(2), str_("s")))),
+                ),
+            ),
+        );
+        occur::lbb(cx, &c, 0);
+        occur::lbb(cx, &fv(1), 0);
+        occur::lbb(cx, &t, 6);
+        occur::no_fv(cx, &c);
+        occur::scope_a(cx, &[c.clone(), fv(1), sort0()], 2, 0);
+        // `NpNeq`: one pair per false case of `Expr.decEq` and `Literal.decEq`.
+        let a = |x| app(fv(0), x);
+        let pairs = [
+            (bvar(0), sort0()),
+            (nat(1), str_("s")),
+            (bvar(0), bvar(1)),
+            (fv(0), fv(1)),
+            (fvar(0, sort0()), fvar(0, sort(one.clone()))),
+            (sort(u.clone()), sort(one.clone())),
+            (cnst(rose, vec![]), cnst(other, vec![])),
+            (cnst(rose, vec![u.clone()]), cnst(rose, vec![one.clone()])),
+            (app(fv(0), fv(1)), app(fv(1), fv(1))),
+            (a(fv(1)), a(fv(2))),
+            (lam(fv(0), bvar(0)), lam(fv(1), bvar(0))),
+            (lam(fv(0), bvar(0)), lam(fv(0), bvar(1))),
+            (pi(fv(0), bvar(0)), pi(fv(1), bvar(0))),
+            (pi(fv(0), bvar(0)), pi(fv(0), bvar(1))),
+            (let_e(fv(0), fv(1), bvar(0)), let_e(fv(2), fv(1), bvar(0))),
+            (let_e(fv(0), fv(1), bvar(0)), let_e(fv(0), fv(2), bvar(0))),
+            (let_e(fv(0), fv(1), bvar(0)), let_e(fv(0), fv(1), bvar(1))),
+            (nat(5), nat(6)),
+            (str_("s"), str_("t")),
+            (proj(rose, 0, fv(0)), proj(other, 0, fv(0))),
+            (proj(rose, 0, fv(0)), proj(rose, 1, fv(0))),
+            (proj(rose, 0, fv(0)), proj(rose, 0, fv(1))),
+        ];
+        for (x, y) in &pairs {
+            occur::neq(cx, x, y);
+        }
+    });
+    let missing: Vec<_> = super::np_occur::COVERED
+        .iter()
+        .filter(|r| !reached.contains(**r) && !OCCUR_DEAD.contains(r))
+        .collect();
+    assert!(missing.is_empty(), "not reached: {missing:?}");
+    let dead: Vec<_> = OCCUR_DEAD
+        .iter()
+        .filter(|r| reached.contains(**r))
+        .collect();
+    assert!(dead.is_empty(), "reached: {dead:?}");
 }
 
 /// A deterministic generator of small judged levels over the universe names `ns`.
