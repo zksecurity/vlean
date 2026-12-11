@@ -220,12 +220,14 @@ impl Facts {
             facts: self,
         };
         let name = row.rule.as_str();
-        let conclusion = if let Some(family) = crate::structural::nested_public_family(name) {
-            match replay.nested_public(family, hashes)? {
-                Some(fact) => fact,
-                None => return Ok(()),
+        if let Some(family) = crate::structural::nested_public_family(name) {
+            for fact in replay.nested_public(family, hashes)? {
+                crate::dependencies::conclusion(fact, rank);
+                self.judgments.insert((fact, rank));
             }
-        } else if name.starts_with("lvleqa-") {
+            return Ok(());
+        }
+        let conclusion = if name.starts_with("lvleqa-") {
             replay.levels()?
         } else if let Some(form) = name.strip_prefix("geq-") {
             replay.geq(form)?
