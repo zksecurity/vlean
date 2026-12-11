@@ -555,9 +555,9 @@ pub enum Bus {
     NpPinsDs = 365,
     /// `NpMemScan(block:EA, first:N, t:N, c:N, hits:N)`: classes `≥ c` with `member = t+1` number `hits` (C24); ends at `nCls`, read at 0 (v2.5)
     NpMemScan = 366,
-    /// `NpClassesStep(block:EA, first:N, c:N)`: C21–C23 below `c` / C20–C24
+    /// `NpClassesStep(block:EA, first:N, c:N)`: C21–C23 and `pubMajors`' step for classes `≥ c` (suffix following `rd.classes.mapM`; nil at `nCls`, read at 0; v2.9)
     NpClassesStep = 367,
-    /// `NpClasses(block:EA, first:N)`: C21–C23 below `c` / C20–C24
+    /// `NpClasses(block:EA, first:N)`: C20–C24 hold (`classes-done` reads `NpClassesStep(K, 0)`; v2.9)
     NpClasses = 368,
     /// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', 0, 1)` for every member `t' ≥ t`; ends at `k`, read at 0 (v2.5)
     NpMemScanAll = 430,
