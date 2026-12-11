@@ -259,6 +259,8 @@ pub(super) struct Spec {
     skip: Option<Bus>,
     ctor_type_sort: bool,
     q_plus: bool,
+    /// `"mem"` or `"ctor"`: that row reads a header whose `shLv` is empty, one short of `nu = 1`.
+    short_shlv: Option<&'static str>,
     minor_ds: bool,
     aux_rule_nf_one: bool,
 }
@@ -511,6 +513,70 @@ pub(super) fn header(b: &mut Block, spec: &Spec) -> (u64, Vec<(&'static str, u64
     let extra = [("zero", zero), ("eqres", eqres)];
     rows.row("np-header-hdr", &with(&[&key, &hdr, &hdra, &gen, &extra]));
     rows.row("np-header-close", &with(&[&key, &hdr]));
+    // `short_shlv`: the `mem` or `ctor` row reads a header stated by hand whose `shLv` is empty
+    // (the `hdr` row's own stays honest), with every field the row reads derived from it: the
+    // raw type as `typeR` (`NpLInst` at no levels) and, for `mem`, the hole and the member
+    // application at that `typeR` and `shLv`. The rows that read the row's entry read it too.
+    let (mut hdra_mem, mut hdra_ctor) = (hdra, hdra);
+    let forged = |rows: &mut Rows, hdra: &[(&'static str, u64)]| {
+        let get = |name: &str| hdra.iter().find(|(n, _)| *n == name).unwrap().1;
+        let values = [
+            "params",
+            "holes",
+            "tholes",
+            "phs",
+            "chs",
+            "idlv",
+            "shlv",
+            "reclv",
+            "elim",
+            "names",
+            "recs",
+            "memberapps",
+        ]
+        .map(|name| if name == "names" { block } else { get(name) });
+        rows.assume(Bus::NpHdrA, &[&[block, first][..], &values].concat());
+    };
+    let set = |hdra: &mut [(&'static str, u64)], name: &str, value: u64| {
+        hdra.iter_mut().find(|(n, _)| *n == name).unwrap().1 = value;
+    };
+    let (typer, th, head, app) = if spec.short_shlv == Some("mem") {
+        rows.assume(Bus::NpLInst, &[ty, lnil, ty]);
+        let th = rows.fvar(1, ty);
+        let tholes = gets(rows, &mut done, &[th]);
+        let head = rows.cnst(member, lnil);
+        let app = rows.app(head, param);
+        rows.row("apps-nil", &[("f", head), ("xs", nil)]);
+        let fields = [
+            ("f", head),
+            ("xs", params),
+            ("p", nil),
+            ("x", param),
+            ("g", head),
+            ("out", app),
+        ];
+        rows.row("apps-snoc", &fields);
+        let memberapps = gets(rows, &mut done, &[app]);
+        for (name, value) in [
+            ("shlv", lnil),
+            ("tholes", tholes),
+            ("memberapps", memberapps),
+        ] {
+            set(&mut hdra_mem, name, value);
+        }
+        forged(rows, &hdra_mem);
+        (ty, th, head, app)
+    } else {
+        (typer, th, head, app)
+    };
+    let ctor_typer = if spec.short_shlv == Some("ctor") {
+        rows.assume(Bus::NpLInst, &[ctor_ty, lnil, ctor_ty]);
+        set(&mut hdra_ctor, "shlv", lnil);
+        forged(rows, &hdra_ctor);
+        ctor_ty
+    } else {
+        ctor_typer
+    };
     // The member and its constructor.
     let mem = [
         ("t", 0),
@@ -526,7 +592,7 @@ pub(super) fn header(b: &mut Block, spec: &Spec) -> (u64, Vec<(&'static str, u64
         ("head", head),
     ];
     if k == 1 {
-        rows.row("np-header-mem", &with(&[&key, &hdr, &hdra, &mem]));
+        rows.row("np-header-mem", &with(&[&key, &hdr, &hdra_mem, &mem]));
     }
     let ctor = [
         ("t", 0),
@@ -542,7 +608,7 @@ pub(super) fn header(b: &mut Block, spec: &Spec) -> (u64, Vec<(&'static str, u64
         ("mtyper", typer),
     ];
     if k == 1 {
-        rows.row("np-header-ctor", &with(&[&key, &hdr, &hdra, &ctor]));
+        rows.row("np-header-ctor", &with(&[&key, &hdr, &hdra_ctor, &ctor]));
     }
     // The recursors: `AnnotatedField.rec` and the auxiliary `RightIndex.rec`.
     let rec_types = recs_slots.map(|r| slot_of(rows, r).ty);
@@ -1030,6 +1096,13 @@ fn mem() {
         "member application of another argument",
     );
     duplicate("np-header-mem");
+    // Rejected by `mem` itself: a header whose `shLv` is one level short of `nu` (B1's sibling).
+    control(
+        fault(|s| s.short_shlv = Some("mem")),
+        "shLv does not cover the universes",
+        seal(&m),
+        "mem at a short shLv",
+    );
 }
 
 #[test]
@@ -1054,6 +1127,13 @@ fn ctor() {
         "constructor not at the anchor's rank",
     );
     duplicate("np-header-ctor");
+    // Rejected by `ctor` itself: a header whose `shLv` is one level short of `nu`.
+    control(
+        fault(|s| s.short_shlv = Some("ctor")),
+        "shLv does not cover the universes",
+        seal(&m),
+        "ctor at a short shLv",
+    );
 }
 
 #[test]

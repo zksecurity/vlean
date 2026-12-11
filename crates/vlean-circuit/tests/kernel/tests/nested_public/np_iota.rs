@@ -1096,18 +1096,28 @@ fn partsat() {
     scenario_rows(&mut s, &[]);
     s.b.rows.accept(&m);
     let mut s = Scenario::new();
-    let fields = parts_at_nested(&mut s, None);
+    let fields = parts_at_nested(&mut s, None, 0);
     s.b.row("np-iota-partsat-nested", &fields);
     s.b.rows.accept(&m);
     // Rejected: the nested reading with a pin too few for the constructor's parameter.
     let mut s = Scenario::new();
-    let fields = parts_at_nested(&mut s, Some(()));
+    let fields = parts_at_nested(&mut s, Some(()), 0);
     s.b.row("np-iota-partsat-nested", &fields);
     s.b.rows.reject(
         &m,
         "parameter count",
         Expect::Air(air_of(&m, "np-iota-partsat-nested")),
         "partsat with too few pins",
+    );
+    // Rejected by the rule itself: a constructor of one universe parameter read at no levels.
+    let mut s = Scenario::new();
+    let fields = parts_at_nested(&mut s, None, 1);
+    s.b.row("np-iota-partsat-nested", &fields);
+    s.b.rows.reject(
+        &m,
+        "fewer levels",
+        Expect::Bus(Bus::Range12),
+        "partsat-nested at a short level list",
     );
     // Rejected, one guard of `partsat-plain` each, on rule 1's reading alone: `|lv|` against
     // the constructor's level arity, `cnP ≤ rP` (four parameters past `rP = 3`), and the
@@ -1180,7 +1190,7 @@ fn partsat() {
 
 /// A nested `iotaPartsAt` row: the constructor `Nat.succ : Π (A : Sort 0), A → T` with one
 /// parameter, fired at `.nested [] [Sort 0]` (`short` drops the pin).
-fn parts_at_nested(s: &mut Scenario, short: Option<()>) -> Vec<(&'static str, u64)> {
+fn parts_at_nested(s: &mut Scenario, short: Option<()>, arity: u64) -> Vec<(&'static str, u64)> {
     let rp = s.b.hdr[H_REC_PREFIX];
     let ctor_ty = cl::pi(cl::sort0(), cl::pi(cl::bvar(0), s.t.clone()));
     let pins = if short.is_some() {
@@ -1208,7 +1218,7 @@ fn parts_at_nested(s: &mut Scenario, short: Option<()>) -> Vec<(&'static str, u6
     let idx_id = store_all(&mut b.rows, &idx);
     b.rows.assume(Bus::NpDropL, &[cargs_id, 1, idx_id]);
     let succ = s.succ.0;
-    s.b.assume(Bus::NpFCtor, &[succ, 0, ct, 1, 1]);
+    s.b.assume(Bus::NpFCtor, &[succ, arity, ct, 1, 1]);
     s.b.assume(Bus::NpRuleE, &[0, 1, succ, 1, ct, ct]);
     let rec = s.rec.clone();
     rec.assume(&mut s.b);
@@ -1218,7 +1228,7 @@ fn parts_at_nested(s: &mut Scenario, short: Option<()>) -> Vec<(&'static str, u6
     fields.extend(named(&REC, &rec.values(&mut s.b)));
     fields.extend(s.b.hdr_fields());
     fields.extend([
-        ("arity", 0),
+        ("arity", arity),
         ("ctype", ct),
         ("cnp", 1),
         ("cnf", 1),

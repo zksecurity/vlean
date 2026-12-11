@@ -1638,7 +1638,8 @@ impl Fx {
                 false => levels(&mut self.rows, &m.lvls),
                 true => self.rows.levels(&[]),
             };
-            let arity = cv.level_params.len() as u64;
+            // The knob `arity`: a view one universe parameter wider than the class's levels.
+            let arity = cv.level_params.len() as u64 + skew("arity");
             let view = [0, x.cv.name, arity, vtype, m.n_pc, x.n_f, m.ind];
             self.blk.assume(&mut self.rows, Bus::NpViewCtor, &view);
             self.rows.assume(Bus::NpLInst, &[vtype, lvls, at_id]);
@@ -1766,7 +1767,8 @@ fn formerty_member() {
 
 /// The row of `formerty-outside` for a class of `Nat` (stated as outside the block) at the levels
 /// `us`, whose source view type is the raw `vtype` (level parameters `0 … |us|-1`); the class's
-/// former type is `vtype` at `us` (the knob `linst`: `NpLInst` stated at no levels).
+/// former type is `vtype` at `us` (the knob `linst`: `NpLInst` stated at no levels; the knob
+/// `arity`: a view one universe parameter wider than `us`).
 fn formerty_outside_row(rows: &mut Rows, nat: u64, vtype: &Cl, us: &[ClLevel]) {
     let blk = Blk::new(rows, &[nat], 0);
     let ks: Vec<Name> = (0..us.len() as u64).collect();
@@ -1775,7 +1777,7 @@ fn formerty_outside_row(rows: &mut Rows, nat: u64, vtype: &Cl, us: &[ClLevel]) {
     let (lnil, enil) = (rows.levels(&[]), rows.exprs(&[]));
     let lvls = levels(rows, us);
     blk.assume(rows, Bus::NpCls, &[0, nat, lvls, enil, 0, 0, 0, 2, fty]);
-    let arity = us.len() as u64;
+    let arity = us.len() as u64 + skew("arity");
     let view = [0, nat, arity, ty, 0, 0, enil, enil];
     blk.assume(rows, Bus::NpViewInd, &view);
     let (pi, _) = pi_all(rows, vtype);
@@ -1844,6 +1846,22 @@ fn formerty_outside() {
         Expect::Bus(Bus::NpLInst),
         "other levels",
     );
+    // Rejected by the rule itself: a family of two universe parameters, the second the result
+    // sort, read at one level (`[Type]`), so the raw instantiation leaves `param 1`.
+    let two = ce::pi(
+        ce::sort(cl_level::succ(ClLevel::Param(0))),
+        ce::sort(cl_level::succ(ClLevel::Param(1))),
+    );
+    let (mut rows, s) = with_nat();
+    with_knob("arity", || {
+        formerty_outside_row(&mut rows, s[0], &two, std::slice::from_ref(&one))
+    });
+    rows.reject(
+        &m,
+        "fewer levels",
+        Expect::Bus(Bus::Range12),
+        "formerty-outside at one level of two",
+    );
 }
 
 #[test]
@@ -1881,6 +1899,16 @@ fn ctor_outside() {
         &format!("{MISSING}NpViewCtor"),
         Expect::Bus(Bus::NpViewCtor),
         "another parent",
+    );
+    // Rejected by the rule itself: the constructor's view one universe parameter wider than the
+    // class's levels.
+    let mut fx = nested();
+    with_knob("arity", || fx.ctor(c, 0));
+    fx.rows.reject(
+        &m,
+        "fewer levels",
+        Expect::Bus(Bus::Range12),
+        "ctor-outside at a short level list",
     );
 }
 

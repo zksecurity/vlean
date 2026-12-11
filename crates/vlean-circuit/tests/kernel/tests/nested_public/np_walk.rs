@@ -1966,7 +1966,7 @@ fn walk_ctors_nil() {
 fn walk_ctors_cons() {
     let m = Mutations::new();
     // `skip` is a hand-stated premise left out.
-    let build = |result_head: Cl, skip: Option<Bus>| {
+    let build = |result_head: Cl, skip: Option<Bus>, f_arity: u64| {
         let mut w = W::new();
         let k = 2;
         let (us, nil) = (w.rows.levels(&[]), w.rows.exprs(&[]));
@@ -1974,7 +1974,7 @@ fn walk_ctors_cons() {
         let x = w.name(k);
         let cs = w.rows.exprs(&[x]);
         w.get(&[x], 0);
-        let values = w.k(&[k, 0, ty, 0, 1]);
+        let values = w.k(&[k, f_arity, ty, 0, 1]);
         w.assume(Bus::NpFCtor, &values);
         w.assume(Bus::NpLInst, &[ty, us, ty]);
         let crest = w.store(&cl::pi(cl::sort0(), cl::sort0()));
@@ -2017,7 +2017,7 @@ fn walk_ctors_cons() {
                 ("from", 0),
                 ("x", x),
                 ("k", k),
-                ("f_arity", 0),
+                ("f_arity", f_arity),
                 ("f_ty", ty),
                 ("f_np", 0),
             ],
@@ -2048,8 +2048,15 @@ fn walk_ctors_cons() {
         w.row("np-walk-ctors-cons", &row);
         w
     };
-    build(cl::fvar(1, cl::sort0()), None).rows.accept(&m);
-    build(cl::cnst(0, vec![]), None).rows.reject(
+    build(cl::fvar(1, cl::sort0()), None, 0).rows.accept(&m);
+    // Rejected by the rule itself: a constructor of one universe parameter read at no levels.
+    build(cl::fvar(1, cl::sort0()), None, 1).rows.reject(
+        &m,
+        "fewer levels",
+        Expect::Bus(Bus::Range12),
+        "ctors-cons at a short level list",
+    );
+    build(cl::cnst(0, vec![]), None, 0).rows.reject(
         &m,
         "not headed by a variable",
         Expect::Air(air_of(&m, "np-walk-ctors-cons")),
@@ -2060,7 +2067,7 @@ fn walk_ctors_cons() {
         (Bus::NpOccAny, "ctors-cons with a result index occurrence"),
         (Bus::NpU4, "ctors-cons failing U4"),
     ] {
-        build(cl::fvar(1, cl::sort0()), Some(bus)).rows.reject(
+        build(cl::fvar(1, cl::sort0()), Some(bus), 0).rows.reject(
             &m,
             MISSING,
             Expect::Bus(bus),
