@@ -2,7 +2,7 @@
 //! `fv/Proof/Families/NestedPublicStreamCertificate.lean`, `NestedPublicTailCertificate.lean` and
 //! `NestedPublicIotaCertificate.lean`.
 
-use super::core::{compare_at, infer, Fuel};
+use super::core::{compare_at, infer_top, Fuel};
 use crate::context::{Environment, StringPin};
 use crate::env::{ConstantInfo, ConstantVal, Env, RecRule, RecRuleFire};
 use crate::expr::{self, Expr, Literal};
@@ -46,7 +46,7 @@ fn lambda_tele(
             if o1 != o2 {
                 return None;
             }
-            let (ty, t) = infer(at, fuel, fuel.infer, depth + 1, &o1)?;
+            let (ty, t) = infer_top(at, fuel, depth + 1, &o1)?;
             Some((0, LambdaTeleAt::Stop(domain, ty, Box::new(t))))
         }
     }

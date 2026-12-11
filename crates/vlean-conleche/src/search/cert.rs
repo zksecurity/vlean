@@ -2,7 +2,7 @@
 //! `NestedRelaxedValidator.lean`. The result is total: where a field's search fails it holds a
 //! placeholder the checker rejects at that field.
 
-use super::core::{compare_at, infer, spine, Fuel};
+use super::core::{compare_at, infer_top, spine, Fuel};
 use super::readings::{projection, resolves, rule_parts, stream_compare};
 use super::select::row_select;
 use super::walk::WalkSearch;
@@ -71,7 +71,7 @@ fn bad_sort() -> (Level, InferAt) {
 }
 
 fn sort_of(a: At, fuel: Fuel, d: Nat, e: &Expr) -> (Level, InferAt) {
-    match infer(a, fuel, fuel.infer, d, e) {
+    match infer_top(a, fuel, d, e) {
         Some((Expr::Sort(u), t)) => (u, t),
         _ => bad_sort(),
     }
@@ -205,9 +205,7 @@ pub fn certificate(
             let ds = m
                 .ds
                 .iter()
-                .map(|x| {
-                    infer(fa, fuel, fuel.infer, sh.n_p, x).unwrap_or((Expr::BVar(0), InferAt::Sort))
-                })
+                .map(|x| infer_top(fa, fuel, sh.n_p, x).unwrap_or((Expr::BVar(0), InferAt::Sort)))
                 .collect();
             let sp = match fe.find(m.ind) {
                 Some(ConstantInfo::IndInfo(cv, _)) => spine(
@@ -302,8 +300,8 @@ pub fn certificate(
                                 .collect()
                         })
                         .unwrap_or_default();
-                    let (ty, inf) = infer(rua, fuel, fuel.infer, 0, gx)
-                        .unwrap_or((Expr::BVar(0), InferAt::Sort));
+                    let (ty, inf) =
+                        infer_top(rua, fuel, 0, gx).unwrap_or((Expr::BVar(0), InferAt::Sort));
                     (rbs, ty, inf)
                 })
                 .collect()
@@ -363,10 +361,10 @@ pub fn certificate(
                     if rule.rhs == *gx {
                         return None;
                     }
-                    let (ts, s_typed) = infer(rua, fuel, fuel.infer, 0, &rule.rhs)
+                    let (ts, s_typed) = infer_top(rua, fuel, 0, &rule.rhs)
                         .unwrap_or((Expr::BVar(0), InferAt::Sort));
-                    let (tg, g_typed) = infer(rua, fuel, fuel.infer, 0, gx)
-                        .unwrap_or((Expr::BVar(0), InferAt::Sort));
+                    let (tg, g_typed) =
+                        infer_top(rua, fuel, 0, gx).unwrap_or((Expr::BVar(0), InferAt::Sort));
                     let types = stream_compare(rua, fuel, 0, &ts, &tg).unwrap_or_else(bad_stream);
                     let terms =
                         stream_compare(rua, fuel, 0, &rule.rhs, gx).unwrap_or_else(bad_stream);

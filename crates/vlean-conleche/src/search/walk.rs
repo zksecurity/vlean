@@ -2,7 +2,7 @@
 //! `fv/Proof/Families/NestedPublicWalkProducer.lean` (`fieldP`, `teleP`, `ctorsP`, `frameP`) and
 //! `NestedPublicRootProducer.lean` (`rootCertB`, `seedB`).
 
-use super::core::{encoded_rigid, head_norm, head_reduce, infer, spine, Fuel};
+use super::core::{encoded_rigid, head_norm, head_reduce, infer_top, spine, Fuel};
 use crate::classes::BlockShape;
 use crate::env::{ConstantInfo, ConstantVal};
 use crate::expr::{self, Expr};
@@ -352,7 +352,7 @@ impl WalkSearch<'_> {
             holes,
             &expr::instantiate_level_params(&cv.level_params, us, &cv.ty),
         )?;
-        let (Expr::Sort(sv), hty) = infer(self.at, self.fuel, self.fuel.infer, hi, &crest)? else {
+        let (Expr::Sort(sv), hty) = infer_top(self.at, self.fuel, hi, &crest)? else {
             return None;
         };
         let (ks, nds, cur, htele) = self.tele(g - 1, n, act, prog, hi, *n_f, 0, &crest)?;
@@ -447,13 +447,7 @@ impl WalkSearch<'_> {
         fvs.iter()
             .enumerate()
             .map(|(k, fv)| {
-                match infer(
-                    self.at,
-                    self.fuel,
-                    self.fuel.infer,
-                    n_p + len(k),
-                    &expr::fvar_type_d(fv),
-                )? {
+                match infer_top(self.at, self.fuel, n_p + len(k), &expr::fvar_type_d(fv))? {
                     (Expr::Sort(u), t) => Some((u, t)),
                     _ => None,
                 }

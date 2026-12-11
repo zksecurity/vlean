@@ -369,6 +369,27 @@ fn lit_slot(at: At, f: &dyn Fn(Nat) -> bool) -> Option<LitSlot> {
         })
 }
 
+/// The inference fuel that [`infer`] needs on `e`: it spends one unit per level of its own
+/// recursion, and a `let` body is inferred after its value is substituted, so the bound adds the
+/// value's depth there. Any fuel at least this large never runs out on `e`.
+pub fn infer_depth(e: &Expr) -> Nat {
+    1 + match e {
+        Expr::App(f, a) => infer_depth(f).max(infer_depth(a)),
+        Expr::ForallE(dom, body) | Expr::Lam(dom, body) => infer_depth(dom).max(infer_depth(body)),
+        Expr::LetE(t, v, b) => {
+            let dv = infer_depth(v);
+            infer_depth(t).max(dv).max(infer_depth(b) + dv)
+        }
+        _ => 0,
+    }
+}
+
+/// [`infer`] from the top of `e`, with the fuel `fuel.infer` raised to what `e` needs
+/// ([`infer_depth`]): the fuel is a producer parameter, and the derivations do not record it.
+pub fn infer_top(at: At, fuel: Fuel, d: Nat, e: &Expr) -> Option<(Expr, InferAt)> {
+    infer(at, fuel, fuel.infer.max(infer_depth(e)), d, e)
+}
+
 // fv/Proof/Families/NestedPublicInferCertificate.lean inferAtTypeG
 pub fn infer(at: At, fuel: Fuel, ifuel: Nat, d: Nat, e: &Expr) -> Option<(Expr, InferAt)> {
     if ifuel == 0 {
@@ -502,7 +523,7 @@ pub fn spine(at: At, fuel: Fuel, d: Nat, ty: &Expr, args: &[Expr]) -> Option<Spi
     let Expr::ForallE(dom, body) = ty else {
         return None;
     };
-    let (ta, arg) = infer(at, fuel, fuel.infer, d, a)?;
+    let (ta, arg) = infer_top(at, fuel, d, a)?;
     let agree = compare_at(at, d, &ta, dom)?;
     let rest = spine(at, fuel, d, &expr::instantiate1(body, a, 0), rest)?;
     Some(SpineAt::Cons(ta, Box::new(arg), agree, Box::new(rest)))
