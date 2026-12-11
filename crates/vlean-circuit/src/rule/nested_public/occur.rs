@@ -79,6 +79,16 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-occur-lvlow-param" => lvlow_param(r),
         "np-occur-lvlowa-nil" => lvlowa_nil(r),
         "np-occur-lvlowa-cons" => lvlowa_cons(r),
+        "np-occur-lbb-bvar" => lbb_bvar(r),
+        "np-occur-lbb-fvar" => lbb_leaf(r, FVAR),
+        "np-occur-lbb-sort" => lbb_leaf(r, SORT),
+        "np-occur-lbb-const" => lbb_leaf(r, CONST),
+        "np-occur-lbb-lit" => lbb_lit(r),
+        "np-occur-lbb-app" => lbb_children(r, APP),
+        "np-occur-lbb-lam" => lbb_children(r, LAM),
+        "np-occur-lbb-pi" => lbb_children(r, PI),
+        "np-occur-lbb-let" => lbb_children(r, LET),
+        "np-occur-lbb-proj" => lbb_children(r, PROJ),
         "np-occur-neq-bvar" => neq_bvar(r),
         "np-occur-neq-fvar-level" => neq_fvar_level(r),
         "np-occur-neq-fvar-type" => neq_fvar_type(r),
@@ -628,6 +638,46 @@ fn lvlowa_cons(r: &mut Rule<'_>) {
     r.need_fact(np_lv_in(a, lo.clone(), hi.clone()));
     r.need_fact(np_lv_in_a(rest, lo.clone(), hi.clone()));
     r.give_fact(np_lv_in_a(us, lo, hi));
+}
+
+// `NpLBB`: con-leche `looseBVarsBounded k e = true` (`Kernel/ExprOps.lean:47–56`).
+
+/// `| .bvar i => i < k`.
+fn lbb_bvar(r: &mut Rule<'_>) {
+    let (e, k) = (r.n("e"), r.n("k"));
+    let [i, ..] = r.ex(e.clone(), BVAR, &[]).fields;
+    r.lt(i, k.clone());
+    r.give_fact(np_lbb(e, k));
+}
+
+/// `| .fvar _ _ => true` and the alternatives `| .sort _ | .const _ _ => true`.
+fn lbb_leaf(r: &mut Rule<'_>, kind: u32) {
+    let (e, k) = (r.n("e"), r.n("k"));
+    r.ex(e.clone(), kind, &[]);
+    r.give_fact(np_lbb(e, k));
+}
+
+/// The alternative `| .lit _ => true`.
+fn lbb_lit(r: &mut Rule<'_>) {
+    let (e, k) = (r.n("e"), r.n("k"));
+    literal(r, e.clone());
+    r.give_fact(np_lbb(e, k));
+}
+
+/// `| .app f a => … k f && … k a`, `| .lam ty body | .forallE ty body => … k ty && … (k + 1)
+/// body` (one rule per alternative), `| .letE ty val body => … k ty && … k val && … (k + 1)
+/// body`, `| .proj _ _ e => … k e`.
+fn lbb_children(r: &mut Rule<'_>, kind: u32) {
+    let (e, k) = (r.n("e"), r.n("k"));
+    let node = r.ex(e.clone(), kind, &[]);
+    let kids = children(kind, node.fields);
+    let count = kids.len();
+    for (j, child) in kids.into_iter().enumerate() {
+        let under = matches!(kind, LAM | PI | LET) && j + 1 == count;
+        let depth = if under { k.clone() + c(1) } else { k.clone() };
+        r.need_fact(np_lbb(child, depth));
+    }
+    r.give_fact(np_lbb(e, k));
 }
 
 /// The length of the expression array `a`.

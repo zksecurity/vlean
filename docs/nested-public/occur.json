@@ -839,6 +839,106 @@
       "premises": []
     },
     {
+      "rule": "np-occur-lbb-bvar",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-fvar",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-sort",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-const",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-lit",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-app",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-lam",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-pi",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-let",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-proj",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
       "rule": "np-occur-neq-bvar",
       "fields": {
         "x": "expression",

@@ -77,6 +77,16 @@ that the two agree.
 | `np-occur-lvlow-param` | L: `l`; N: `hi, lo` | `NpLvIn(l,lo,hi)` | — |
 | `np-occur-lvlowa-nil` | LA: `us`; N: `hi, lo` | `NpLvInA(us,lo,hi)` | — |
 | `np-occur-lvlowa-cons` | L: `a`; LA: `nil, rest, single, us`; N: `hi, lo` | `NpLvInA(us,lo,hi)` | — |
+| `np-occur-lbb-bvar` | E: `e`; N: `k` | `NpLBB(e,k)` | — |
+| `np-occur-lbb-fvar` | E: `e`; N: `k` | `NpLBB(e,k)` | — |
+| `np-occur-lbb-sort` | E: `e`; N: `k` | `NpLBB(e,k)` | — |
+| `np-occur-lbb-const` | E: `e`; N: `k` | `NpLBB(e,k)` | — |
+| `np-occur-lbb-lit` | E: `e`; N: `k` | `NpLBB(e,k)` | — |
+| `np-occur-lbb-app` | E: `e`; N: `k` | `NpLBB(e,k)` | — |
+| `np-occur-lbb-lam` | E: `e`; N: `k` | `NpLBB(e,k)` | — |
+| `np-occur-lbb-pi` | E: `e`; N: `k` | `NpLBB(e,k)` | — |
+| `np-occur-lbb-let` | E: `e`; N: `k` | `NpLBB(e,k)` | — |
+| `np-occur-lbb-proj` | E: `e`; N: `k` | `NpLBB(e,k)` | — |
 | `np-occur-neq-bvar` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-level` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-type` | E: `x, y` | `NpNeq(x,y)` | — |

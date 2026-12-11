@@ -84,6 +84,16 @@ pub(super) const COVERED: &[&str] = &[
     "np-occur-lvlow-param",
     "np-occur-lvlowa-nil",
     "np-occur-lvlowa-cons",
+    "np-occur-lbb-bvar",
+    "np-occur-lbb-fvar",
+    "np-occur-lbb-sort",
+    "np-occur-lbb-const",
+    "np-occur-lbb-lit",
+    "np-occur-lbb-app",
+    "np-occur-lbb-lam",
+    "np-occur-lbb-pi",
+    "np-occur-lbb-let",
+    "np-occur-lbb-proj",
     "np-occur-neq-bvar",
     "np-occur-neq-fvar-level",
     "np-occur-neq-fvar-type",
@@ -3209,5 +3219,204 @@ fn lplow_agrees_with_conleche() {
         "every case of allLevelParamsDefined is reached: {used:?}"
     );
     assert!(hits[0] > 5 && hits[1] > 8, "{hits:?}");
+    rows.accept(&m);
+}
+
+/// The case name of a stored node, as the rule names spell it.
+fn case_name(node: &ExprNode) -> &'static str {
+    match node {
+        ExprNode::Bvar { .. } => "bvar",
+        ExprNode::Fvar { .. } => "fvar",
+        ExprNode::Sort { .. } => "sort",
+        ExprNode::Const { .. } => "const",
+        ExprNode::App { .. } => "app",
+        ExprNode::Lam { .. } => "lam",
+        ExprNode::Pi { .. } => "pi",
+        ExprNode::Let { .. } => "let",
+        ExprNode::Proj { .. } => "proj",
+        ExprNode::Nat { .. } | ExprNode::Str { .. } => "lit",
+    }
+}
+
+// `NpLBB`: con-leche `looseBVarsBounded k e`.
+
+/// Add the rows of the structural derivation of `NpLBB(e, k)`, also where a bound variable is
+/// loose (its `bvar` row then fails); return whether `e` is bounded.
+fn lbb(rows: &mut Rows, used: &mut BTreeSet<&'static str>, e: u64, k: u64) -> bool {
+    let node = rows.expr(e).node.clone();
+    let case = case_name(&node);
+    let ok = match node {
+        ExprNode::Bvar { index } => index < k,
+        ExprNode::App { .. }
+        | ExprNode::Lam { .. }
+        | ExprNode::Pi { .. }
+        | ExprNode::Let { .. }
+        | ExprNode::Proj { .. } => {
+            let kids = occ_children(&node);
+            let binder = !matches!(node, ExprNode::App { .. } | ExprNode::Proj { .. });
+            let count = kids.len();
+            let mut ok = true;
+            for (j, child) in kids.into_iter().enumerate() {
+                let depth = if binder && j + 1 == count { k + 1 } else { k };
+                ok &= lbb(rows, used, child, depth);
+            }
+            ok
+        }
+        _ => true,
+    };
+    used.insert(case);
+    rows.row(&format!("np-occur-lbb-{case}"), &[("e", e), ("k", k)]);
+    ok
+}
+
+/// Accept `NpLBB(e, 1)` for `e` (which must use `case`); then refuse it at `k = 0`, where `e`'s
+/// `bvar 0` is loose.
+fn lbb_case(case: &str, build: fn(&mut Rows, u64) -> u64) {
+    let m = Mutations::new();
+    let (mut rows, [nat, _]) = with_inductives();
+    let e = build(&mut rows, nat);
+    let mut used = BTreeSet::new();
+    assert!(lbb(&mut rows, &mut used, e, 1));
+    assert!(used.contains(case), "{case}: {used:?}");
+    rows.accept(&m);
+    let (mut rows, [nat, _]) = with_inductives();
+    let e = build(&mut rows, nat);
+    assert!(!lbb(&mut rows, &mut BTreeSet::new(), e, 0));
+    rows.reject(
+        &m,
+        "a loose bound variable",
+        Expect::Bus(Bus::Range12),
+        &format!("{case} at 0"),
+    );
+}
+
+/// The leaf `case` on `e`, accepted at `k = 0`, and refused on `bvar 0`.
+fn lbb_leaf_case(case: &str, build: fn(&mut Rows, u64) -> u64) {
+    let m = Mutations::new();
+    let (mut rows, [nat, _]) = with_inductives();
+    let e = build(&mut rows, nat);
+    let mut used = BTreeSet::new();
+    assert!(lbb(&mut rows, &mut used, e, 0));
+    assert_eq!(used, [case].into());
+    rows.accept(&m);
+    let mut rows = Rows::new();
+    let b = rows.bvar(0);
+    let rule = format!("np-occur-lbb-{case}");
+    rows.row(&rule, &[("e", b), ("k", 1)]);
+    let air = air_of(&m, &rule);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        &format!("{case} on a bvar"),
+    );
+}
+
+#[test]
+fn lbb_bvar() {
+    lbb_case("bvar", |rows, _| rows.bvar(0));
+}
+
+#[test]
+fn lbb_fvar() {
+    lbb_leaf_case("fvar", |rows, _| rows_fvar(rows, 3));
+}
+
+#[test]
+fn lbb_sort() {
+    lbb_leaf_case("sort", |rows, _| rows.sort_zero());
+}
+
+#[test]
+fn lbb_const() {
+    lbb_leaf_case("const", rows_const);
+}
+
+#[test]
+fn lbb_lit() {
+    lbb_leaf_case("lit", |rows, _| rows.nat(5));
+    lbb_leaf_case("lit", |rows, _| string(rows, "q"));
+}
+
+#[test]
+fn lbb_app() {
+    lbb_case("app", |rows, _| {
+        let (f, a) = (rows.sort_zero(), rows.bvar(0));
+        rows.app(f, a)
+    });
+}
+
+/// A binder (or `let`) whose type has `bvar 0` and whose body has `bvar 1`: bounded at `k = 1`
+/// (the body at `k + 1 = 2`), not at 0.
+fn lbb_binder(rows: &mut Rows, kind: u8) -> u64 {
+    let (t, b) = (rows.bvar(0), rows.bvar(1));
+    match kind {
+        1 => rows.lam(t, b),
+        2 => rows.pi(t, b),
+        _ => rows.let_(t, t, b),
+    }
+}
+
+#[test]
+fn lbb_lam() {
+    lbb_case("lam", |rows, _| lbb_binder(rows, 1));
+}
+
+#[test]
+fn lbb_pi() {
+    lbb_case("pi", |rows, _| lbb_binder(rows, 2));
+}
+
+#[test]
+fn lbb_let() {
+    lbb_case("let", |rows, _| lbb_binder(rows, 3));
+}
+
+#[test]
+fn lbb_proj() {
+    lbb_case("proj", |rows, nat| {
+        let t = rows.bvar(0);
+        rows.proj(nat, 0, t)
+    });
+}
+
+/// On generated terms, `NpLBB(e, k)` is derivable exactly when con-leche's `looseBVarsBounded
+/// k e` holds: the true cases are accepted together, each false case is refused at a loose
+/// variable.
+#[test]
+fn lbb_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let gen = Slots(slots);
+    let mut seed = 79;
+    let mut used = BTreeSet::new();
+    let mut hits = [0; 2];
+    for case in 0..48 {
+        let k = (case % 4) as u64;
+        let e = term(&mut seed, &gen, 3);
+        let expected = cl::loose_bvars_bounded(k, &e);
+        hits[usize::from(expected)] += 1;
+        if expected {
+            let id = store(&mut rows, &e);
+            assert!(lbb(&mut rows, &mut used, id, k), "case {case}: {e:?}");
+        } else {
+            let (mut bad, _) = with_inductives();
+            let id = store(&mut bad, &e);
+            assert!(!lbb(&mut bad, &mut used, id, k), "case {case}: {e:?}");
+            let label = format!("case {case}");
+            bad.reject(
+                &m,
+                "a loose bound variable",
+                Expect::Bus(Bus::Range12),
+                &label,
+            );
+        }
+    }
+    assert_eq!(
+        used.len(),
+        10,
+        "every case of looseBVarsBounded is reached: {used:?}"
+    );
+    assert!(hits[0] > 8 && hits[1] > 8, "{hits:?}");
     rows.accept(&m);
 }

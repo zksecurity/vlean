@@ -56,6 +56,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "lplow" => NpFact::NpLpIn(n("e"), n("lo"), n("hi")),
         "lvlow" => NpFact::NpLvIn(n("l"), n("lo"), n("hi")),
         "lvlowa" => NpFact::NpLvInA(n("us"), n("lo"), n("hi")),
+        "lbb" => NpFact::NpLBB(n("e"), n("k")),
         "neq" => NpFact::NpNeq(n("x"), n("y")),
         _ => return None,
     })
@@ -80,6 +81,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "lplow" => lplow(s, row, case, stores),
         "lvlow" => lvlow(s, row, case, stores),
         "lvlowa" => lvlowa(s, row, case, stores),
+        "lbb" => lbb(s, row, case, stores),
         "neq" => neq(s, row, case, stores),
         _ => unsupported(),
     }
@@ -445,6 +447,36 @@ fn lvlowa(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -
             s.np(NpFact::NpLvInA(rest, lo, hi))
         }
         _ => Err(Error(format!("unsupported occur rule {}", row.rule))),
+    }
+}
+
+/// `NpLBB`: con-leche `looseBVarsBounded k e` (`Kernel/ExprOps.lean:47–56`).
+fn lbb(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
+    let k = n("k");
+    let node = &stores.expressions.get(n("e"))?.node;
+    shape(case_of(node) == case)?;
+    match *node {
+        ExprNode::Bvar { index } => require(index < k, "np-occur-lbb-bvar: a loose bound variable"),
+        ExprNode::Fvar { .. }
+        | ExprNode::Sort { .. }
+        | ExprNode::Const { .. }
+        | ExprNode::Nat { .. }
+        | ExprNode::Str { .. } => Ok(()),
+        _ => {
+            let binder = matches!(
+                node,
+                ExprNode::Lam { .. } | ExprNode::Pi { .. } | ExprNode::Let { .. }
+            );
+            let kids = children(node).expect("a compound node");
+            let count = kids.len();
+            for (j, child) in kids.into_iter().enumerate() {
+                let depth = if binder && j + 1 == count { k + 1 } else { k };
+                s.np(NpFact::NpLBB(child, depth))?;
+            }
+            Ok(())
+        }
     }
 }
 
