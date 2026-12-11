@@ -578,7 +578,8 @@ fn class_key(cx: &mut Cx, c: usize) -> (usize, pending::Slot, Vec<Expr>, Id) {
     let s = cl::motive_slot(&x.w.read, len(c)).expect("a class has a motive") as usize;
     let f = pending::slot(cx, s);
     let key = &cl::classes(&x.w.read)[c];
-    let dsc = map_canon(cx, &x.w.params, f.lvls, &key.ds);
+    let lnil = cx.la(&[]);
+    let dsc = map_canon(cx, &x.w.params, lnil, &key.ds);
     assert_eq!(
         dsc,
         cl::class_key_canon(&x.w.params, key).ds,
@@ -589,7 +590,7 @@ fn class_key(cx: &mut Cx, c: usize) -> (usize, pending::Slot, Vec<Expr>, Id) {
 }
 
 /// The key fields `s`, `ind`, `lvls`, `ds`, `ctor`, `n_ihs`, `dsc` of a row.
-fn key_fields(row: Row, s: usize, f: &pending::Slot, dsc: Id) -> Row {
+fn key_fields(row: Row, s: usize, f: &pending::Slot, dsc: Id, lnil: Id) -> Row {
     row.n("s", len(s))
         .n("ind", f.ind)
         .n("lvls", f.lvls)
@@ -597,6 +598,7 @@ fn key_fields(row: Row, s: usize, f: &pending::Slot, dsc: Id) -> Row {
         .n("ctor", f.ctor)
         .n("n_ihs", f.n_ihs)
         .n("dsc", dsc)
+        .n("lnil", lnil)
 }
 
 /// `NpKeyOk(K, c)`: C21 classScopes at class `c` (`NestedPublicRelaxedCertificate.lean:227–228`).
@@ -604,7 +606,8 @@ fn key_ok(cx: &mut Cx, c: usize) {
     let (s, f, dsc, dsci) = class_key(cx, c);
     pending::scope_a(cx, &dsc, n_p(cx), 0);
     let (hdr, hdra) = (fields::hdr(cx, "hdr_"), fields::hdra(cx, "hdra_"));
-    key_fields(Row::new().n("c", len(c)), s, &f, dsci)
+    let lnil = cx.la(&[]);
+    key_fields(Row::new().n("c", len(c)), s, &f, dsci, lnil)
         .all(hdr)
         .all(hdra)
         .keyed(cx, "np-classes-key");
@@ -619,7 +622,8 @@ fn major(cx: &mut Cx, c: usize) {
     let key = &cl::classes(&x.w.read)[c];
     let block = block(cx);
     let (hdr, hdra) = (fields::hdr(cx, "hdr_"), fields::hdra(cx, "hdra_"));
-    let row = key_fields(Row::new().n("c", len(c)), s, &f, dsci);
+    let lnil = cx.la(&[]);
+    let row = key_fields(Row::new().n("c", len(c)), s, &f, dsci, lnil);
     let cls = pending::cls(cx, c);
     match m.member {
         // `MajorLiteral.member`
