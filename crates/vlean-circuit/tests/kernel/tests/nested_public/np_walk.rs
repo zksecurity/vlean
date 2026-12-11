@@ -45,6 +45,12 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-mates-keep",
     "np-walk-mates-dup",
     "np-walk-mates-self",
+    "np-walk-crest",
+    "np-walk-img-nil",
+    "np-walk-img-member",
+    "np-walk-img-frame",
+    "np-walk-img-none",
+    "np-walk-ctornf",
     "np-walk-grpcheck-nil",
     "np-walk-grpcheck-step",
     "np-walk-grpnews-nil",
@@ -873,13 +879,14 @@ fn reaches(w: &W, prefix: &str, count: usize) {
 fn hdr(w: &mut W) -> Vec<(&'static str, u64)> {
     let (nil, lnil, zero) = (w.rows.exprs(&[]), w.rows.levels(&[]), w.rows.zero());
     let names = w.names(&[0]);
+    let params = w.stores(&[cl::fvar(0, cl::sort0())]);
     let mut scalars = vec![0; 16];
     scalars[2] = 1;
     scalars[13] = zero;
     let values = w.k(&scalars);
     w.assume(Bus::NpHdr, &values);
     let arrays = [
-        nil, nil, nil, nil, nil, lnil, lnil, lnil, zero, names, nil, nil,
+        params, nil, nil, nil, nil, lnil, lnil, lnil, zero, names, nil, nil,
     ];
     let values = w.k(&arrays);
     w.assume(Bus::NpHdrA, &values);
@@ -2836,4 +2843,343 @@ fn mates_agree_with_conleche() {
         );
     }
     w.rows.accept(&m);
+}
+
+// `NpCrest`, `NpImgArr`, `NpCtorNf`.
+
+/// `replaceFVars` at a table as `NpRepF` reads it: entry `i` unless `i` is past the table or
+/// the entry is `bvar 0`.
+fn repf_table(table: &[Cl], e: &Cl) -> Cl {
+    cl::replace_fvars(
+        &|i| {
+            table
+                .get(i as usize)
+                .filter(|x| **x != cl::bvar(0))
+                .cloned()
+        },
+        e,
+    )
+}
+
+/// Derive `nestCrest names us ds holes cty = some out` for the member slots `names` at no
+/// level, stating the `NpFvarSeq`, `NpInstPis`, `NpRepApps` and `NpRepF` steps (streams A1,
+/// A2) as con-leche computes them; returns `out`.
+fn crest(w: &mut W, names: &[u64], ds: &[Cl], holes: &[Cl], cty: &Cl) -> Option<Cl> {
+    let n = ds.len() as u64;
+    let phs = pos::nest_phs(n);
+    let i1 = cl::inst_pis_with(&phs, cty)?;
+    let i2 = pos::nest_canon_crest(names, &[], n, cty)?;
+    let table = [ds, holes].concat();
+    let out = repf_table(&table, &i2);
+    let (namesid, us) = (w.names(names), w.rows.levels(&[]));
+    let (dsid, holesid, ctyid) = (w.stores(ds), w.stores(holes), w.store(cty));
+    let (ph, i1id, i2id, outid) = (w.stores(&phs), w.store(&i1), w.store(&i2), w.store(&out));
+    w.assume(Bus::NpFvarSeq, &[ph, 0]);
+    w.assume(Bus::NpInstPis, &[ph, ctyid, i1id]);
+    w.assume(Bus::NpRepApps, &[i1id, namesid, us, 0, n, i2id]);
+    let dsids: Vec<_> = ds.iter().map(|d| w.store(d)).collect();
+    let hids: Vec<_> = holes.iter().map(|h| w.store(h)).collect();
+    let f = w.concat(&dsids, &hids);
+    w.assume(Bus::NpRepF, &[i2id, f, outid]);
+    let row = [
+        ("names", namesid),
+        ("us", us),
+        ("ds", dsid),
+        ("holes", holesid),
+        ("cty", ctyid),
+        ("out", outid),
+        ("ph", ph),
+        ("i1", i1id),
+        ("i2", i2id),
+        ("f", f),
+    ];
+    w.row("np-walk-crest", &row);
+    Some(out)
+}
+
+#[test]
+fn crest_rule() {
+    let m = Mutations::new();
+    let member = |x| cl::app(cl::cnst(0, vec![]), x);
+    let cty = cl::pi(
+        cl::sort0(),
+        cl::pi(member(cl::bvar(0)), member(cl::bvar(1))),
+    );
+    let (ds, holes) = ([cl::sort0()], [cl::fvar(5, cl::sort0())]);
+    let mut w = W::new();
+    crest(&mut w, &[0], &ds, &holes, &cty).unwrap();
+    w.rows.accept(&m);
+    // Rejected: a parameter with a loose bound variable.
+    let mut w = W::new();
+    crest(&mut w, &[0], &[cl::bvar(0)], &holes, &cty).unwrap();
+    w.rows.reject(
+        &m,
+        "loose bound variable",
+        Expect::Air(air_of(&m, "np-walk-crest")),
+        "crest with a loose parameter",
+    );
+}
+
+/// On 24 generated constructor types, the rows derive con-leche's `nestCrest`.
+#[test]
+fn crest_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    let mut seed = 23;
+    for case in 0..24 {
+        w.first = case + 1;
+        let n = 1 + pick(&mut seed, 2);
+        let ds: Vec<Cl> = (0..n)
+            .map(|i| match pick(&mut seed, 2) {
+                0 => cl::sort0(),
+                _ => cl::fvar(i, cl::sort0()),
+            })
+            .collect();
+        let holes = [cl::fvar(6, cl::sort0()), cl::fvar(7, cl::sort0())];
+        let mut body = cl::sort0();
+        for depth in (0..pick(&mut seed, 3)).rev() {
+            let c = pick(&mut seed, 3);
+            let applied = (0..n).fold(cl::cnst(c, vec![]), |f, j| {
+                cl::app(f, cl::bvar(n - 1 - j + depth))
+            });
+            body = cl::pi(applied, body);
+        }
+        let cty = pis(n, body);
+        let expected = pos::nest_crest(&[0, 1], &[], &ds, &holes, &cty);
+        assert_eq!(
+            crest(&mut w, &[0, 1], &ds, &holes, &cty),
+            expected,
+            "case {case}"
+        );
+    }
+    w.rows.accept(&m);
+}
+
+/// The controls' positivity context: member slot 0, `nP = 1`, parameter `fvar 0`.
+fn walk_ctx() -> NestCtx {
+    NestCtx {
+        names: vec![0],
+        lps: vec![],
+        n_p: 1,
+        n_idxs: vec![0],
+        params: vec![cl::fvar(0, cl::sort0())],
+        sort: ClLevel::Zero,
+        find: Rc::new(|_| None),
+        formers: vec![],
+    }
+}
+
+/// Derive the `nestHoleImg` table of `prog` (innermost first) below `ctx.hiAt prog.length`, in
+/// the controls' context; returns the table and the stack's `(pK, pH, pB)`.
+fn img(w: &mut W, prog: &[pos::NestHole]) -> (Vec<Cl>, [u64; 3]) {
+    let ctx = walk_ctx();
+    let outside: Vec<_> = prog.iter().rev().collect();
+    let terms: Vec<Cl> = outside
+        .iter()
+        .map(|h| cl::mk_app_n(cl::cnst(h.key.cname, h.key.lvls.clone()), &h.key.ds))
+        .collect();
+    let holes: Vec<Cl> = (0..prog.len())
+        .map(|m| cl::fvar(2 + m as u64, cl::sort0()))
+        .collect();
+    let bases: Vec<Cl> = (0..prog.len()).map(|_| cl::bvar(2)).collect();
+    let p = [w.stores(&terms), w.stores(&holes), w.stores(&bases)];
+    let pf = [("p_k", p[0]), ("p_h", p[1]), ("p_b", p[2])];
+    let term_ids: Vec<_> = terms.iter().map(|t| w.store(t)).collect();
+    let mut table: Vec<Cl> = Vec::new();
+    let nil = w.rows.exprs(&[]);
+    w.row("np-walk-img-nil", &[&pf[..], &[("arr", nil)]].concat());
+    for i in 0..2 + prog.len() as u64 {
+        let arr = w.stores(&table);
+        let at = [("i", i), ("arr", arr)];
+        let h = hdr(w);
+        let image = match i {
+            0 => cl::bvar(0),
+            1 => cl::app(cl::cnst(0, vec![]), cl::fvar(0, cl::sort0())),
+            _ => {
+                let m = (i - 2) as usize;
+                let below = &prog[prog.len() - m..];
+                let kds2: Vec<Cl> = outside[m]
+                    .key
+                    .ds
+                    .iter()
+                    .map(|d| {
+                        let theirs = cl::replace_fvars(&|j| pos::nest_hole_img(&ctx, below, j), d);
+                        assert_eq!(repf_table(&table, d), theirs, "the table below {i}");
+                        theirs
+                    })
+                    .collect();
+                cl::mk_app_n(cl::cnst(outside[m].key.cname, vec![]), &kds2)
+            }
+        };
+        let imageid = w.store(&image);
+        table.push(image.clone());
+        let next = [("arr_prime", w.stores(&table))];
+        match i {
+            0 => {
+                let row = fields(&[&h, &pf, &at, &[("z", imageid)], &next]);
+                w.row("np-walk-img-none", &row);
+            }
+            1 => {
+                let nm = w.name(0);
+                w.get(&[nm], 0);
+                let lnil = w.rows.levels(&[]);
+                let cu = w.rows.cnst(0, lnil);
+                let param = w.store(&cl::fvar(0, cl::sort0()));
+                w.apps(cu, &[param]);
+                let member = [("nm", nm), ("slot", 0), ("cu", cu), ("img", imageid)];
+                w.row(
+                    "np-walk-img-member",
+                    &fields(&[&h, &pf, &at, &member, &next]),
+                );
+            }
+            _ => {
+                let kt = w.get(&term_ids, (i - 2) as usize);
+                let (head, kds) = w.spine(kt);
+                let kds2: Vec<_> = cl::get_app_args(&image)
+                    .iter()
+                    .map(|x| w.store(x))
+                    .collect();
+                let kds2id = w.rows.exprs(&kds2);
+                let lnil = w.rows.levels(&[]);
+                w.assume(Bus::NpMap, &[7, 0, 0, 0, arr, lnil, kds, kds2id]);
+                w.apps(head, &kds2);
+                let frame = [
+                    ("kt", kt),
+                    ("head", head),
+                    ("kds", kds),
+                    ("lnil", lnil),
+                    ("kds_prime", kds2id),
+                    ("img", imageid),
+                ];
+                w.row("np-walk-img-frame", &fields(&[&h, &pf, &at, &frame, &next]));
+            }
+        }
+    }
+    (table, p)
+}
+
+/// On 16 generated frame stacks, the table the rows derive is con-leche's `nestHoleImg` at every
+/// variable below `ctx.hiAt prog.length` (`bvar 0` for `none`).
+#[test]
+fn img_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    let mut seed = 29;
+    let ctx = walk_ctx();
+    for case in 0..16 {
+        w.first = case + 1;
+        let mut prog: Vec<pos::NestHole> = Vec::new();
+        for depth in 0..pick(&mut seed, 4) {
+            // A frame's parameters read the parameter, the member hole or an outer frame's hole.
+            let d = match pick(&mut seed, 3) {
+                0 => cl::sort0(),
+                1 => cl::fvar(pick(&mut seed, 2), cl::sort0()),
+                _ => cl::fvar(2 + pick(&mut seed, depth.max(1)), cl::sort0()),
+            };
+            prog.insert(
+                0,
+                pos::NestHole {
+                    key: pos::NestKey {
+                        cname: 1 + pick(&mut seed, 2),
+                        lvls: vec![],
+                        ds: vec![d],
+                    },
+                    base: 2,
+                    n_idx: 0,
+                },
+            );
+        }
+        let (table, _) = img(&mut w, &prog);
+        for (i, image) in table.iter().enumerate() {
+            let expected = pos::nest_hole_img(&ctx, &prog, i as u64).unwrap_or(cl::bvar(0));
+            assert_eq!(*image, expected, "case {case} hole {i}");
+        }
+    }
+    reaches(&w, "np-walk-img-", 4);
+    w.rows.accept(&m);
+}
+
+#[test]
+fn img_rejections() {
+    let m = Mutations::new();
+    // Rejected: a table missing its first entry.
+    let mut w = W::new();
+    img(&mut w, &[]);
+    w.rows.remove("np-walk-img-none", 0);
+    w.rows.reject(
+        &m,
+        &format!("{MISSING}NpImgArr"),
+        Expect::Bus(Bus::NpImgArr),
+        "img table without its first entry",
+    );
+    // Rejected: `none` at a member hole.
+    let mut w = W::new();
+    img(&mut w, &[]);
+    let z = w.rows.bvar(0);
+    let arr2 = w.rows.exprs(&[z, z]);
+    let row = w.rows.nth("np-walk-img-member", 0);
+    row.rule = "np-walk-img-none".into();
+    for f in ["nm", "slot", "cu"] {
+        row.fields.remove(f);
+    }
+    let image = row.fields.remove("img").unwrap();
+    row.fields.insert("z".into(), image);
+    w.rows.set("np-walk-img-none", 1, "z", z);
+    w.rows.set("np-walk-img-none", 1, "arr_prime", arr2);
+    w.rows.reject(
+        &m,
+        "is at a hole",
+        Expect::Bus(Bus::Range12),
+        "img-none at a member hole",
+    );
+}
+
+#[test]
+fn ctornf_rule() {
+    let m = Mutations::new();
+    let build = || {
+        let mut w = W::new();
+        let (table, [pk, ph, pb]) = img(&mut w, &[]);
+        let arr = w.stores(&table);
+        let (us, nil) = (w.rows.levels(&[]), w.rows.exprs(&[]));
+        let cur_cl = cl::app(cl::fvar(1, cl::sort0()), cl::fvar(0, cl::sort0()));
+        let cur = w.store(&cur_cl);
+        let rty = w.store(&repf_table(&table, &cur_cl));
+        w.assume(Bus::NpCloseT, &[nil, 0, 2, cur, cur]);
+        w.assume(Bus::NpRepF, &[cur, arr, rty]);
+        let lnil = w.rows.levels(&[]);
+        w.assume(Bus::NpMap, &[7, 0, 0, 0, arr, lnil, nil, nil]);
+        let row = fields(&[
+            &hdr(&mut w),
+            &[
+                ("p_k", pk),
+                ("p_h", ph),
+                ("p_b", pb),
+                ("hi", 2),
+                ("us", us),
+                ("ds", nil),
+            ],
+            &[
+                ("cv", 2),
+                ("nds", nil),
+                ("cur", cur),
+                ("rds", nil),
+                ("rty", rty),
+                ("arr", arr),
+            ],
+            &[("ct", cur), ("lnil", lnil)],
+        ]);
+        w.row("np-walk-ctornf", &row);
+        w
+    };
+    build().rows.accept(&m);
+    // Rejected: the table stops below the member hole.
+    let mut w = build();
+    w.rows.remove("np-walk-img-member", 0);
+    w.rows.reject(
+        &m,
+        &format!("{MISSING}NpImgArr"),
+        Expect::Bus(Bus::NpImgArr),
+        "ctornf without the whole table",
+    );
 }

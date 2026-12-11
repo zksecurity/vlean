@@ -65,6 +65,41 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         }
         "np-walk-site-none" | "np-walk-site-pi" | "np-walk-site-let" | "np-walk-site-fvar"
         | "np-walk-site-ind" => NpFact::NpSite(b, f, n("fuel"), n("depth"), n("e")),
+        "np-walk-crest" => NpFact::NpCrest(
+            b,
+            f,
+            n("names"),
+            n("us"),
+            n("ds"),
+            n("holes"),
+            n("cty"),
+            n("out"),
+        ),
+        "np-walk-img-nil" => NpFact::NpImgArr(b, f, n("p_k"), n("p_h"), n("p_b"), 0, n("arr")),
+        "np-walk-img-member" | "np-walk-img-frame" | "np-walk-img-none" => NpFact::NpImgArr(
+            b,
+            f,
+            n("p_k"),
+            n("p_h"),
+            n("p_b"),
+            n("i") + 1,
+            n("arr_prime"),
+        ),
+        "np-walk-ctornf" => NpFact::NpCtorNf(
+            b,
+            f,
+            n("p_k"),
+            n("p_h"),
+            n("p_b"),
+            n("hi"),
+            n("us"),
+            n("ds"),
+            n("cv"),
+            n("nds"),
+            n("cur"),
+            n("rds"),
+            n("rty"),
+        ),
         "np-walk-sites-nil" | "np-walk-sites-step" => {
             NpFact::NpSites(b, f, n("fvs"), n("fuel"), n("i"))
         }
@@ -209,6 +244,10 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         groupctors(s, row, stores)
     } else if rule.starts_with("np-walk-mates-") {
         mates(s, row, stores)
+    } else if rule == "np-walk-crest" {
+        crest(s, row, stores)
+    } else if rule.starts_with("np-walk-img-") || rule == "np-walk-ctornf" {
+        img(s, row, stores)
     } else if rule.starts_with("np-walk-site-") {
         site(s, row, stores)
     } else if rule.starts_with("np-walk-sites-") {
@@ -1218,6 +1257,92 @@ fn mates(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> 
             require(n("s") != cc, "np-walk-mates-keep keeps the container")?;
             s.premise(Fact::Member(n("s"), acc, 0))?;
             shape(row, snoc_of(stores, n("acc_prime"))? == Some((acc, x)))
+        }
+    }
+}
+
+/// `nestCrest names us ds holes cty = some out`.
+fn crest(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let [names, us, ds, holes, cty, out, ph, i1, i2, f] = [
+        "names", "us", "ds", "holes", "cty", "out", "ph", "i1", "i2", "f",
+    ]
+    .map(n);
+    let params = stores.expression_arrays.get(ds)?;
+    require(
+        params.lbr == 0,
+        "np-walk-crest parameters have a loose bound variable",
+    )?;
+    s.np(NpFact::NpFvarSeq(ph, 0))?;
+    shape(row, len(stores, ph)? == params.len)?;
+    s.np(NpFact::NpInstPis(ph, cty, i1))?;
+    s.np(NpFact::NpRepApps(i1, names, us, 0, params.len, i2))?;
+    s.premise(Fact::Concat(ds, holes, f))?;
+    s.np(NpFact::NpRepF(i2, f, out))
+}
+
+/// The `nestHoleImg` table and `nestCtorNf`.
+fn img(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    let [pk, ph, pb, arr] = ["p_k", "p_h", "p_b", "arr"].map(n);
+    let node = |id| stores.expressions.get(id).map(|e| e.node.clone());
+    match row.rule.as_str() {
+        "np-walk-img-nil" => return shape(row, snoc_of(stores, arr)?.is_none()),
+        "np-walk-ctornf" => {
+            let (_, _, hi0) = ctx(s, row, stores)?;
+            let top = natural(hi0 + len(stores, pk)?)?;
+            let [hi, ds, nds, cur, rds, rty, ct, lnil] =
+                ["hi", "ds", "nds", "cur", "rds", "rty", "ct", "lnil"].map(n);
+            s.np(NpFact::NpImgArr(b, f, pk, ph, pb, top, arr))?;
+            s.np(NpFact::NpCloseT(nds, 0, hi, cur, ct))?;
+            s.np(NpFact::NpRepF(ct, arr, rty))?;
+            shape(row, stores.level_arrays.get(lnil)?.node == ArrayNode::Nil)?;
+            return s.np(NpFact::NpMap(7, 0, 0, 0, arr, lnil, ds, rds));
+        }
+        _ => {}
+    }
+    let (n_p, names, hi0) = ctx(s, row, stores)?;
+    let [i, arr2] = ["i", "arr_prime"].map(n);
+    let image = if row.rule == "np-walk-img-none" {
+        n("z")
+    } else {
+        n("img")
+    };
+    s.np(NpFact::NpImgArr(b, f, pk, ph, pb, i, arr))?;
+    shape(row, snoc_of(stores, arr2)? == Some((arr, image)))?;
+    shape(row, len(stores, arr)? == i)?;
+    match row.rule.as_str() {
+        "np-walk-img-none" => {
+            require(i < n_p, "np-walk-img-none is at a hole")?;
+            shape(row, node(image)? == ExprNode::Bvar { index: 0 })
+        }
+        "np-walk-img-member" => {
+            require(n_p <= i && i < hi0, "np-walk-img-member is no member hole")?;
+            let [nm, slot, cu] = ["nm", "slot", "cu"].map(n);
+            s.premise(Fact::Get(names, i - n_p, nm))?;
+            shape(row, const_slot(stores, nm)? == Some(slot))?;
+            shape(
+                row,
+                node(cu)?
+                    == ExprNode::Const {
+                        slot,
+                        levels: n("hshlv"),
+                    },
+            )?;
+            s.premise(Fact::Apps(cu, n("hparams"), image))
+        }
+        _ => {
+            require(
+                hi0 <= i && i < hi0 + len(stores, pk)?,
+                "np-walk-img-frame is no frame hole",
+            )?;
+            let [kt, head, kds, lnil, kds2] = ["kt", "head", "kds", "lnil", "kds_prime"].map(n);
+            s.premise(Fact::Get(pk, i - hi0, kt))?;
+            s.premise(Fact::Spine(kt, head, kds))?;
+            shape(row, stores.level_arrays.get(lnil)?.node == ArrayNode::Nil)?;
+            s.np(NpFact::NpMap(7, 0, 0, 0, arr, lnil, kds, kds2))?;
+            s.premise(Fact::Apps(head, kds2, image))
         }
     }
 }

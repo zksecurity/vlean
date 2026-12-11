@@ -20,6 +20,11 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-walk-tele-nil" => walk_tele_nil(r),
         "np-walk-tele-cons" => walk_tele_cons(r),
         "np-walk-notin-nil" | "np-walk-notin-cons" => notin(r, rule),
+        "np-walk-crest" => crest(r),
+        "np-walk-img-nil" | "np-walk-img-member" | "np-walk-img-frame" | "np-walk-img-none" => {
+            img(r, rule)
+        }
+        "np-walk-ctornf" => ctornf(r),
         "np-walk-groupctors-nil" | "np-walk-groupctors-cons" => groupctors(r, rule),
         "np-walk-mates-nil" | "np-walk-mates-keep" | "np-walk-mates-dup" | "np-walk-mates-self" => {
             mates(r, rule)
@@ -1385,4 +1390,164 @@ fn mates(r: &mut Rule<'_>, rule: &str) {
     r.need(Bus::IndMember, [s, acc.clone(), c(0)]);
     r.array(false, acc2.clone(), acc, x);
     r.give_fact(np_frame_mates(&k, cc, all, i + c(1), acc2));
+}
+
+/// `nestCrest names us ds holes cty = some out` (con-leche `Kernel/Inductives/Positivity.lean:574–590`):
+/// `nestCanonCrest` (`instPisWith (nestPhs |ds|) cty`, then `replaceApps (nestCanonSub names us
+/// |ds|) 0 |ds|`), then `replaceFVars (nestKeyMap ds holes)`. `nestKeyMap ds holes` is the
+/// table `ds ++ holes` (`i < |ds|` ↦ `ds[i]`, else `holes[i - |ds|]`); `NpRepF` reads a `bvar 0`
+/// entry as no image, so the parameters have no loose bound variable (`lbr(ds) = 0`) and the
+/// table is exact.
+fn crest(r: &mut Rule<'_>) {
+    let k = key(r);
+    let [names, us, ds, holes, cty, out, ph, i1, i2, f] = [
+        "names", "us", "ds", "holes", "cty", "out", "ph", "i1", "i2", "f",
+    ]
+    .map(|x| r.n(x));
+    let [_, _, _, n, lbr, _] = r.ea(ds.clone());
+    r.eq(lbr, c(0));
+    // `nestPhs n = (List.range n).map fun i => .fvar i (.sort .zero)`.
+    r.need_fact(np_fvar_seq(ph.clone(), c(0)));
+    let [_, _, _, n_ph, ..] = r.ea(ph.clone());
+    r.eq(n_ph, n.clone());
+    r.need_fact(np_inst_pis(ph, cty.clone(), i1.clone()));
+    r.need_fact(np_rep_apps(
+        i1,
+        names.clone(),
+        us.clone(),
+        c(0),
+        n,
+        i2.clone(),
+    ));
+    r.need(Bus::Concat, [ds.clone(), holes.clone(), f.clone()]);
+    r.need_fact(np_rep_f(i2, f, out.clone()));
+    r.give_fact(np_crest(&k, names, us, ds, holes, cty, out));
+}
+
+/// The table of `nestHoleImg ctx prog` (con-leche `Kernel/Inductives/Positivity.lean:500–509`)
+/// below `i`, entry `i'` the image of hole `i'` and `bvar 0` (`NpRepF`'s no image) where there is
+/// none: below `ctx.nP` (`none`); a member hole (`[]`'s `then`); frame `m`'s hole `ctx.hiAt 0 +
+/// m`, its key's parameters read back through the table below it, which is the shorter stack's
+/// (`h :: prog`'s `then`; the `else` recursion is the table's lower entries).
+fn img(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [p_k, p_h, p_b, arr] = ["p_k", "p_h", "p_b", "arr"].map(|f| r.n(f));
+    if rule == "np-walk-img-nil" {
+        let [snoc, ..] = r.ea(arr.clone());
+        r.eq(snoc, c(0));
+        return r.give_fact(np_img_arr(&k, p_k, p_h, p_b, c(0), arr));
+    }
+    let x = ctx(r);
+    let [i, arr2] = ["i", "arr_prime"].map(|f| r.n(f));
+    let image = r.n(if rule == "np-walk-img-none" {
+        "z"
+    } else {
+        "img"
+    });
+    r.need_fact(np_img_arr(
+        &k,
+        p_k.clone(),
+        p_h.clone(),
+        p_b.clone(),
+        i.clone(),
+        arr.clone(),
+    ));
+    let len = r.array(false, arr2.clone(), arr, image.clone());
+    r.eq(len, i.clone() + c(1));
+    match rule {
+        "np-walk-img-none" => {
+            r.lt(i.clone(), x.n_p.clone());
+            r.ex(image, BVAR, &[c(0)]);
+        }
+        // `if ctx.nP ≤ i ∧ i < ctx.hiAt 0 then some (Expr.mkAppN (.const (ctx.names.getD (i -
+        // ctx.nP) .anonymous) (ctx.lps.map .param)) ctx.params)`.
+        "np-walk-img-member" => {
+            let [nm, slot, cu] = ["nm", "slot", "cu"].map(|f| r.n(f));
+            let [params, shlv] = ["hparams", "hshlv"].map(|f| r.n(f));
+            r.le(x.n_p.clone(), i.clone());
+            r.lt(i.clone(), x.hi0.clone());
+            r.need(
+                Bus::Get,
+                [x.names.clone(), i.clone() - x.n_p.clone(), nm.clone()],
+            );
+            r.ex(nm, CONST, std::slice::from_ref(&slot));
+            r.ex(cu.clone(), CONST, &[slot, shlv]);
+            r.need(Bus::Apps, [cu, params, image]);
+        }
+        // `if i = ctx.hiAt prog.length then some (Expr.mkAppN (.const h.key.cname h.key.lvls)
+        // (h.key.ds.map (·.replaceFVars (nestHoleImg ctx prog))))`, `h` the stack's entry
+        // `i - ctx.hiAt 0` from the outside.
+        _ => {
+            let [kt, head, kds, lnil, kds2] =
+                ["kt", "head", "kds", "lnil", "kds_prime"].map(|f| r.n(f));
+            let [_, _, _, frames, ..] = r.ea(p_k.clone());
+            r.le(x.hi0.clone(), i.clone());
+            r.lt(i.clone(), x.hi0.clone() + frames);
+            r.need(
+                Bus::Get,
+                [p_k.clone(), i.clone() - x.hi0.clone(), kt.clone()],
+            );
+            r.need(Bus::Spine, [kt, head.clone(), kds.clone()]);
+            let [snoc, ..] = r.la(lnil.clone());
+            r.eq(snoc, c(0));
+            r.need_fact(np_map(
+                c(7),
+                c(0),
+                c(0),
+                c(0),
+                r.n("arr"),
+                lnil,
+                kds,
+                kds2.clone(),
+            ));
+            r.need(Bus::Apps, [head, kds2, image]);
+        }
+    }
+    r.give_fact(np_img_arr(&k, p_k, p_h, p_b, i + c(1), arr2));
+}
+
+/// `nestCtorNf ctx prog hi us ds cv nds cur` (con-leche `Kernel/Inductives/Positivity.lean:667–671`):
+/// `⟨cv.name, us, ds.map (·.replaceFVars (nestHoleImg ctx prog)), (closeTelescope nds hi
+/// cur).replaceFVars (nestHoleImg ctx prog)⟩`, the images read from the table of every hole
+/// below `ctx.hiAt prog.length`.
+fn ctornf(r: &mut Rule<'_>) {
+    let k = key(r);
+    let x = ctx(r);
+    let [p_k, p_h, p_b, hi, us, ds, cv, nds, cur, rds, rty, arr, ct, lnil] = [
+        "p_k", "p_h", "p_b", "hi", "us", "ds", "cv", "nds", "cur", "rds", "rty", "arr", "ct",
+        "lnil",
+    ]
+    .map(|f| r.n(f));
+    let top = x.hi_at(r, p_k.clone());
+    r.need_fact(np_img_arr(
+        &k,
+        p_k.clone(),
+        p_h.clone(),
+        p_b.clone(),
+        top,
+        arr.clone(),
+    ));
+    r.need_fact(np_close_t(
+        nds.clone(),
+        c(0),
+        hi.clone(),
+        cur.clone(),
+        ct.clone(),
+    ));
+    r.need_fact(np_rep_f(ct, arr.clone(), rty.clone()));
+    let [snoc, ..] = r.la(lnil.clone());
+    r.eq(snoc, c(0));
+    r.need_fact(np_map(
+        c(7),
+        c(0),
+        c(0),
+        c(0),
+        arr,
+        lnil,
+        ds.clone(),
+        rds.clone(),
+    ));
+    r.give_fact(np_ctor_nf(
+        &k, p_k, p_h, p_b, hi, us, ds, cv, nds, cur, rds, rty,
+    ));
 }
