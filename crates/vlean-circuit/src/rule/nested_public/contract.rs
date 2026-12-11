@@ -167,24 +167,39 @@ pub(crate) fn np_wsc_a(xs: E, d: E, j: E) -> Fact<3> {
     Fact(Bus::NpWscA, [xs, d, j])
 }
 
-/// `NpLpLow(e:E, lo:N)`: every level param raw index `≥ lo` — K23 with `lpb`
-pub(crate) fn np_lp_low(e: E, lo: E) -> Fact<2> {
-    Fact(Bus::NpLpLow, [e, lo])
+/// `NpLpIn(e:E, lo:N, hi:N)`: `allLevelParamsDefined` at the positional range `[lo, hi)`: every level parameter of `e`, annotations included, has raw index in `[lo, hi)` (`Level.lean:254–265`; v2.5)
+pub(crate) fn np_lp_in(e: E, lo: E, hi: E) -> Fact<3> {
+    Fact(Bus::NpLpIn, [e, lo, hi])
 }
 
-/// `NpLvLow(l:L, lo:N)`: every level param raw index `≥ lo` — K23 with `lpb`
-pub(crate) fn np_lv_low(l: E, lo: E) -> Fact<2> {
-    Fact(Bus::NpLvLow, [l, lo])
+/// `NpLvIn(l:L, lo:N, hi:N)`: every level parameter of `l` has raw index in `[lo, hi)` (v2.5)
+pub(crate) fn np_lv_in(l: E, lo: E, hi: E) -> Fact<3> {
+    Fact(Bus::NpLvIn, [l, lo, hi])
 }
 
-/// `NpLvLowA(us:LA, lo:N)`: every level param raw index `≥ lo` — K23 with `lpb`
-pub(crate) fn np_lv_low_a(us: E, lo: E) -> Fact<2> {
-    Fact(Bus::NpLvLowA, [us, lo])
+/// `NpLvInA(us:LA, lo:N, hi:N)`: every level parameter of `us` has raw index in `[lo, hi)` (`List.all`, through `LConcat`; v2.5)
+pub(crate) fn np_lv_in_a(us: E, lo: E, hi: E) -> Fact<3> {
+    Fact(Bus::NpLvInA, [us, lo, hi])
 }
 
 /// `NpNeq(x:E, y:E)`: `(x == y) = false` (structural, annotations included) — decision 1
 pub(crate) fn np_neq(x: E, y: E) -> Fact<2> {
     Fact(Bus::NpNeq, [x, y])
+}
+
+/// `NpLBB(e:E, k:N)`: `looseBVarsBounded k e = true` (`CL:Kernel/ExprOps.lean:47–56`; v2.5)
+pub(crate) fn np_lbb(e: E, k: E) -> Fact<2> {
+    Fact(Bus::NpLBB, [e, k])
+}
+
+/// `NpNoFv(e:E)`: `hasFvar e = false` (`CL:Kernel/ExprOps.lean:61–67`; v2.5)
+pub(crate) fn np_no_fv(e: E) -> Fact<1> {
+    Fact(Bus::NpNoFv, [e])
+}
+
+/// `NpScopeA(xs:EA, d:N, j:N)`: `(xs.drop j).all (fun x => x.bvarB == 0 && x.fvarB ≤ d)` (v2.5)
+pub(crate) fn np_scope_a(xs: E, d: E, j: E) -> Fact<3> {
+    Fact(Bus::NpScopeA, [xs, d, j])
 }
 
 /// `NpTake(xs:EA, m:N, p:EA)`: `p = xs.take m` (total) — `List.take`
@@ -2334,28 +2349,46 @@ pub const DECLS: &[Decl] = &[
         fields: &[("xs", Ty::EA), ("d", Ty::N), ("j", Ty::N)],
     },
     Decl {
-        bus: Bus::NpLpLow,
-        name: "NpLpLow",
+        bus: Bus::NpLpIn,
+        name: "NpLpIn",
         family: "occur",
-        fields: &[("e", Ty::E), ("lo", Ty::N)],
+        fields: &[("e", Ty::E), ("lo", Ty::N), ("hi", Ty::N)],
     },
     Decl {
-        bus: Bus::NpLvLow,
-        name: "NpLvLow",
+        bus: Bus::NpLvIn,
+        name: "NpLvIn",
         family: "occur",
-        fields: &[("l", Ty::L), ("lo", Ty::N)],
+        fields: &[("l", Ty::L), ("lo", Ty::N), ("hi", Ty::N)],
     },
     Decl {
-        bus: Bus::NpLvLowA,
-        name: "NpLvLowA",
+        bus: Bus::NpLvInA,
+        name: "NpLvInA",
         family: "occur",
-        fields: &[("us", Ty::LA), ("lo", Ty::N)],
+        fields: &[("us", Ty::LA), ("lo", Ty::N), ("hi", Ty::N)],
     },
     Decl {
         bus: Bus::NpNeq,
         name: "NpNeq",
         family: "occur",
         fields: &[("x", Ty::E), ("y", Ty::E)],
+    },
+    Decl {
+        bus: Bus::NpLBB,
+        name: "NpLBB",
+        family: "occur",
+        fields: &[("e", Ty::E), ("k", Ty::N)],
+    },
+    Decl {
+        bus: Bus::NpNoFv,
+        name: "NpNoFv",
+        family: "occur",
+        fields: &[("e", Ty::E)],
+    },
+    Decl {
+        bus: Bus::NpScopeA,
+        name: "NpScopeA",
+        family: "occur",
+        fields: &[("xs", Ty::EA), ("d", Ty::N), ("j", Ty::N)],
     },
     Decl {
         bus: Bus::NpTake,

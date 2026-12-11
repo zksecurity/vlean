@@ -98,7 +98,7 @@ pub(super) fn bundle(r: &mut Rule<'_>) -> (E, E) {
 /// The preimage guard of `encode ps` (N2 §1.8 inert, §0 level representation): every level
 /// parameter of `e` is a name of `ps`. With the header's `nu` and `L`, `formals nu` (`ps = 0`)
 /// are the raw parameters `[L, nu + L)` and `recursorFormals` (`ps = 1`) are `[0, nu + L)`:
-/// `lpb(e) ≤ nu + L`, and `NpLpLow(e, L)` when `ps = 0`.
+/// `lpb(e) ≤ nu + L`, and `NpLpIn(e, L, nu + L)` when `ps = 0`.
 pub(super) fn guard(r: &mut Rule<'_>, e: E, lpb: E, ps: E) {
     let k = key(r);
     let h = HEADER.map(|name| r.n(name));
@@ -124,9 +124,10 @@ pub(super) fn guard(r: &mut Rule<'_>, e: E, lpb: E, ps: E) {
         recursive,
     ));
     r.s.boolean(r.g.clone(), ps.clone());
-    r.le(lpb, nu + large.clone());
+    let hi = nu + large.clone();
+    r.le(lpb, hi.clone());
     let formals = r.s.and(r.g.clone(), c(1) - ps);
-    r.need_fact_when(np_lp_low(e, large), formals);
+    r.need_fact_when(np_lp_in(e, large, hi), formals);
 }
 
 /// Read a recursive premise's height `name` below the row's `h`.
