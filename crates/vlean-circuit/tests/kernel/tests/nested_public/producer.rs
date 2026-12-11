@@ -7,18 +7,24 @@ use std::collections::{BTreeSet, HashMap};
 
 use vlean_circuit::rule::nested_public::contract::DECLS;
 use vlean_trace::env::{ConstKind, Declaration};
-use vlean_trace::nested_public::emit::{self, Id, Sink};
+use vlean_trace::nested_public::emit::{self, Id, Sink, SourceBlock};
 use vlean_trace::nested_public::{produce, Produced};
 
 use super::*;
 
 const NESTED_ADMISSION: &str = include_str!("../../../../../../tests/lean/NestedAdmission.ndjson");
 
+/// The slots of the constants a certificate imports, and the openings of their blocks.
+pub(crate) struct Book {
+    pub(crate) slots: HashMap<u64, Id>,
+    pub(crate) blocks: HashMap<u64, SourceBlock>,
+}
+
 /// The emission interface over the harness's rows: nodes are interned by [`Rows`], constants are
-/// the slots of the imported certificate.
+/// the slots of the imported certificate, blocks are opened as the import addresses them.
 pub(crate) struct Driven<'r> {
     pub(crate) rows: &'r mut Rows,
-    pub(crate) slots: HashMap<u64, Id>,
+    pub(crate) slots: Book,
 }
 
 impl Sink for Driven<'_> {
@@ -45,20 +51,47 @@ impl Sink for Driven<'_> {
     }
 
     fn slot(&mut self, name: u64) -> Id {
-        self.slots[&name]
+        self.slots.slots[&name]
     }
 
     fn row(&mut self, rule: &str, fields: &[(&str, u64)], rank: Option<u64>) {
-        match rank {
+        self.row_with(rule, fields, &[], rank);
+    }
+
+    fn row_with(
+        &mut self,
+        rule: &str,
+        fields: &[(&str, u64)],
+        digests: &[(&str, Field)],
+        rank: Option<u64>,
+    ) {
+        let row = match rank {
             Some(rank) => self.rows.ranked(rule, rank, fields),
             None => self.rows.row(rule, fields),
         };
+        for (name, value) in digests {
+            row.fields.insert(name.to_string(), value.clone());
+        }
+    }
+
+    fn rank(&mut self, slot: Id) -> u64 {
+        let slots = &self.rows.certificate().slots;
+        let row = slots
+            .rows
+            .iter()
+            .find(|r| r.id(slots.providers) == Some(slot));
+        row.unwrap().node.role.admission_rank().unwrap_or(0)
+    }
+
+    fn source_block(&mut self, name: u64) -> SourceBlock {
+        self.slots.blocks[&name].clone()
     }
 }
 
 /// The producer's certificate of the nested block named `block` in the export `source`, and the
-/// rows of a certificate that imports every constant its views resolve, with their slots.
-pub(crate) fn certified(source: &str, block: &str) -> (Produced, Rows, HashMap<u64, Id>) {
+/// rows of a certificate that imports every constant its views resolve, with their slots and the
+/// openings of their blocks.
+pub(crate) fn certified(source: &str, block: &str) -> (Produced, Rows, Book) {
     let mut importer = vlean_import::Import::new();
     importer.read(Cursor::new(source)).unwrap();
     let (mut env, decls) = env::load(Cursor::new(source)).unwrap();
@@ -87,7 +120,8 @@ pub(crate) fn certified(source: &str, block: &str) -> (Produced, Rows, HashMap<u
         .into_iter()
         .map(|(n, id)| (u64::from(n), id))
         .collect();
-    (x, Rows::from_certificate(cert), slots)
+    let blocks = emit::source_blocks(&importer);
+    (x, Rows::from_certificate(cert), Book { slots, blocks })
 }
 
 /// Emit the rows of `families` for `block` into `rows`, state the facts of the families that do
@@ -95,15 +129,17 @@ pub(crate) fn certified(source: &str, block: &str) -> (Produced, Rows, HashMap<u
 pub(crate) fn emitted(
     x: &Produced,
     rows: &mut Rows,
-    slots: HashMap<u64, Id>,
+    slots: Book,
     families: &[&str],
 ) -> BTreeSet<&'static str> {
-    // The block is the next admission after the imports.
+    // The block is the next admission after the imports (`first = 1`). Its own constants are
+    // imported too (rank 0): no seal row admits them at the anchor's rank yet, so the anchor is
+    // stated at `q = 0`, the rank `np-header-ctor` reads off the block's constructor slots.
     let mut driven = Driven {
         rows: &mut *rows,
         slots,
     };
-    let assumed = emit::emit(&mut driven, x, 1, 1, families).unwrap();
+    let assumed = emit::emit(&mut driven, x, 1, 0, families).unwrap();
     let mut buses = BTreeSet::new();
     for (bus, values) in assumed {
         let decl = DECLS.iter().find(|d| d.name == bus).unwrap();
@@ -124,9 +160,8 @@ const BLOCKS: [&str; 6] = [
 ];
 
 /// The other nested blocks of `NestedAdmission` (`NestedAxiom` is left out: the harness does not
-/// merge axiom sets; `LetRose` and `SpecialRose` until `compare` has `scalar-head`'s right arm,
-/// N2 v2.6: their comparisons take it, with a proof head on the left).
-const MORE_BLOCKS: [&str; 11] = [
+/// merge axiom sets).
+const MORE_BLOCKS: [&str; 13] = [
     "NestedProp",
     "TwoParameters",
     "LevelZero",
@@ -137,6 +172,8 @@ const MORE_BLOCKS: [&str; 11] = [
     "LevelZeroMax",
     "LevelZeroRight",
     "SiteRose",
+    "LetRose",
+    "SpecialRose",
     "Repeated",
 ];
 
@@ -180,45 +217,86 @@ const OTHER_INPUTS: [(&str, &str); 9] = [
     ),
 ];
 
-/// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLpIn`), `view`
-/// (`NpViewAny`, `NpStage`) and `header` (`NpHdr`).
-const STATED: [&str; 4] = ["NpHdr", "NpLpIn", "NpStage", "NpViewAny"];
+/// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLBB`, `NpLpIn`)
+/// and `seal` (`NpAnchor`).
+const STATED: [&str; 3] = ["NpAnchor", "NpLBB", "NpLpIn"];
 
 /// The rules the repository's nested blocks reach. The others need derivations no input has
 /// (`compare`/`infer`: `∀` telescopes, stream comparisons (a stored recursor type or rule that
-/// differs from the generated one), wrappers, aliases, definition paths, β, and literals, and the
-/// rigid and `let` rules only `LetRose` and `SpecialRose` reach; `shift`: `instantiateList`, which
-/// only `∀` telescopes read, and `.bvar` above the cutoff). `level` is reached through the level
+/// differs from the generated one), wrappers, aliases, definition paths, β, literals, and
+/// `scalar-head`'s left arm (the only scalar heads, in `LetRose` and `SpecialRose`, have a left
+/// side that is not a non-proof head); `shift`: `instantiateList`, which only `∀` telescopes read,
+/// and `.bvar` above the cutoff; `view`: the source entries the readers do not resolve, see
+/// [`VIEW_REACHED`]). Every `header` rule is reached. `level` is reached through the level
 /// comparisons, equal after `simplify`, and the substitutions of `instantiateLevelParams`;
 /// [`level_rows_of_generated_calls_are_accepted`] reaches the rest of `level`.
-const REACHED: [&str; 58] = [
+const REACHED: [&str; 116] = [
     "np-compare-at",
     "np-compare-cmp-scalar",
     "np-compare-ls-pi",
     "np-compare-ls-refl",
     "np-compare-ls-sort",
+    "np-compare-scalar-head-right",
     "np-compare-scalar-levels",
+    "np-header-aux",
+    "np-header-auxrule",
+    "np-header-close",
+    "np-header-cls",
+    "np-header-clsctor",
+    "np-header-ctor",
+    "np-header-genctor",
+    "np-header-hdr",
+    "np-header-ih",
+    "np-header-kind",
+    "np-header-mem",
+    "np-header-rec-aux",
+    "np-header-rec-orig",
+    "np-header-rule-aux",
+    "np-header-rule-orig",
+    "np-header-slot-minor",
+    "np-header-slot-motive",
+    "np-header-tbl",
+    "np-header-tblbody",
     "np-infer-app",
     "np-infer-const",
+    "np-infer-ends-pi",
+    "np-infer-ends-sort",
     "np-infer-fvar",
     "np-infer-hn",
     "np-infer-hr-refl",
+    "np-infer-hr-zeta",
     "np-infer-inert-family",
     "np-infer-inert-fvar",
     "np-infer-inert-pi",
     "np-infer-inert-sort",
     "np-infer-lam",
+    "np-infer-let",
     "np-infer-norm-hn",
+    "np-infer-nph-app",
+    "np-infer-nph-bvar",
+    "np-infer-nph-const",
+    "np-infer-nph-let",
     "np-infer-pi",
+    "np-infer-rigid-family",
     "np-infer-sort",
     "np-infer-spine-cons",
     "np-infer-spine-nil",
+    "np-level-comb-max",
     "np-level-comb-succ",
     "np-level-comb-zl",
+    "np-level-eq-id",
+    "np-level-eq-leq-f",
     "np-level-eq-simp",
     "np-level-lconcat-nil",
     "np-level-lconcat-snoc",
+    "np-level-leq-maxl-f",
+    "np-level-leq-succl",
+    "np-level-leq-zfalse",
+    "np-level-leqtop",
+    "np-level-neq-kind",
+    "np-level-never",
     "np-level-simp-max",
+    "np-level-simp-param",
     "np-level-simp-succ",
     "np-level-simp-zero",
     "np-level-subst-hit",
@@ -234,6 +312,7 @@ const REACHED: [&str; 58] = [
     "np-shift-abs1-hit",
     "np-shift-abs1-keep",
     "np-shift-abs1-lam",
+    "np-shift-abs1-let",
     "np-shift-abs1-pi",
     "np-shift-abs1-sort",
     "np-shift-inst1-app",
@@ -242,14 +321,32 @@ const REACHED: [&str; 58] = [
     "np-shift-inst1-eq",
     "np-shift-inst1-fvar",
     "np-shift-inst1-lam",
+    "np-shift-inst1-let",
     "np-shift-inst1-pi",
     "np-shift-inst1-sort",
     "np-shift-linst-app",
     "np-shift-linst-bvar",
     "np-shift-linst-const",
     "np-shift-linst-lam",
+    "np-shift-linst-let",
     "np-shift-linst-pi",
     "np-shift-linst-sort",
+    "np-tele-fvarseq-nil",
+    "np-tele-fvarseq-snoc",
+    "np-tele-take-cons",
+    "np-tele-take-zero",
+    "np-view-all-nil",
+    "np-view-all-step",
+    "np-view-blk-ctor",
+    "np-view-blk-former",
+    "np-view-blocktype",
+    "np-view-ctorlist-nil",
+    "np-view-ctorlist-step",
+    "np-view-gen-rec",
+    "np-view-src-ctor",
+    "np-view-src-ind",
+    "np-view-stage-blk",
+    "np-view-stage-src-family",
 ];
 
 /// The rows of the emitting families for every nested block of the repository's inputs (but
@@ -271,7 +368,9 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
             &x,
             &mut rows,
             slots,
-            &["shift", "apps", "tele", "infer", "compare", "level"],
+            &[
+                "shift", "apps", "tele", "header", "infer", "compare", "level",
+            ],
         ));
         reached.extend(
             rows.certificate().rules[before..]
@@ -283,6 +382,108 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
     }
     assert_eq!(stated, BTreeSet::from(STATED));
     assert_eq!(reached, REACHED.map(String::from).into());
+}
+
+/// The `view` rules the direct calls of [`view_rows_of_every_source_entry_are_accepted`] reach.
+/// The others need sources no input has (aliases and definitions: `src-alias`, `src-defn`;
+/// axioms and opaque constants: `stage-src-stuck`), literals (`lit-*`, whose rows read the slots
+/// of the literal constructors), or readers that do not emit yet (`not-*`, `annrole-*`).
+const VIEW_REACHED: [&str; 13] = [
+    "np-view-all-nil",
+    "np-view-all-step",
+    "np-view-blk-ctor",
+    "np-view-blk-former",
+    "np-view-blocktype",
+    "np-view-ctorlist-nil",
+    "np-view-ctorlist-step",
+    "np-view-gen-rec",
+    "np-view-src-ctor",
+    "np-view-src-ind",
+    "np-view-src-thm",
+    "np-view-stage-blk",
+    "np-view-stage-src-family",
+];
+
+/// Every source entry of every nested block's views (its definitions as `NpViewDefn`, its
+/// formers and stuck axioms as stages), and every block entry, emitted directly: the rows replay
+/// and pass the AIR debugger with only the seal's anchor stated, and reach the `view` rules of
+/// [`VIEW_REACHED`].
+#[test]
+fn view_rows_of_every_source_entry_are_accepted() {
+    use vlean_cert::SlotKind;
+    use vlean_conleche::layout::{shape, SourceEntry};
+    use vlean_trace::nested_public::emit::view;
+    let m = Mutations::new();
+    let blocks = BLOCKS
+        .into_iter()
+        .chain(MORE_BLOCKS)
+        .map(|b| (NESTED_ADMISSION, b))
+        .chain(OTHER_INPUTS);
+    let mut reached = BTreeSet::new();
+    for (source, block) in blocks {
+        let (x, mut rows, book) = certified(source, block);
+        let before = rows.certificate().rules.len();
+        let slots = &rows.certificate().slots;
+        let kinds: HashMap<u64, SlotKind> = book
+            .slots
+            .iter()
+            .map(|(&n, &id)| {
+                let row = slots
+                    .rows
+                    .iter()
+                    .find(|r| r.id(slots.providers) == Some(id));
+                (n, row.unwrap().node.kind.clone())
+            })
+            .collect();
+        let mut driven = Driven {
+            rows: &mut rows,
+            slots: book,
+        };
+        let assumed = {
+            let mut cx = emit::Cx::new(&mut driven, &x, 1, 0);
+            for e in &x.src.entries {
+                let c = e.index();
+                view::any(&mut cx, c);
+                match e {
+                    SourceEntry::Alias(..) | SourceEntry::Definition(..) => {
+                        view::defn(&mut cx, c);
+                    }
+                    SourceEntry::Former(..) => view::stage(&mut cx, 0, c, 1),
+                    SourceEntry::TypeOnly(..)
+                        if matches!(kinds[&c], SlotKind::Axiom | SlotKind::Opaque) =>
+                    {
+                        view::stage(&mut cx, 0, c, 0)
+                    }
+                    _ => (),
+                }
+            }
+            let sh = shape(&x.p, &x.w.sort);
+            for mem in &sh.members {
+                view::any(&mut cx, mem.cv_t.name);
+                view::stage(&mut cx, 1, mem.cv_t.name, 1);
+                for (cv, _) in &mem.ctors {
+                    view::any(&mut cx, cv.name);
+                }
+            }
+            for rec in &sh.recs {
+                view::any(&mut cx, rec.cv_r.name);
+            }
+            cx.assumed().to_vec()
+        };
+        for (bus, values) in assumed {
+            assert_eq!(bus, "NpAnchor", "{block}: {bus} stated");
+            let decl = DECLS.iter().find(|d| d.name == bus).unwrap();
+            rows.assume(decl.bus, &values);
+        }
+        reached.extend(
+            rows.certificate().rules[before..]
+                .iter()
+                .filter(|r| r.rule.starts_with("np-view-"))
+                .map(|r| r.rule.clone()),
+        );
+        rows.accept(&m);
+    }
+    assert_eq!(reached, VIEW_REACHED.map(String::from).into());
 }
 
 /// Emit what `drive` emits over the certificate of `block`, state the facts of the families that

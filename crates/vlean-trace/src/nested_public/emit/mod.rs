@@ -43,6 +43,7 @@
 //!    or the replay refuses is a finding against the rule or the contract as often as against the
 //!    emitter: check the Lean before changing the emitter, and file contract issues.
 
+pub mod catalog;
 pub mod cx;
 pub mod main;
 pub mod roots;
@@ -72,7 +73,7 @@ pub mod walk;
 mod tests;
 
 pub use cx::Cx;
-pub use sink::{CertSink, Id, Sink};
+pub use sink::{source_blocks, CertSink, Id, Sink, SourceBlock};
 
 use super::Produced;
 

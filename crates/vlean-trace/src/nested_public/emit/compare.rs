@@ -330,12 +330,22 @@ pub fn scalar(cx: &mut Cx, b: B, x: &Expr, y: &Expr, t: &ScalarCompare) -> u64 {
             infer::rigid(cx, s, p, ty, r);
             let h_x = infer::hr(cx, x, ty, left);
             let h_y = infer::hr(cx, y, ty, right);
-            // The arm `true || _` of `Bool.or`: `nonProofHead view x = true`.
-            infer::non_proof(cx, b, x);
+            // The arms of `Bool.or`: `true || _` (left), `false || nonProofHead view y` (right).
+            let right = !infer::non_proof(cx, b, x);
+            if right {
+                assert!(
+                    infer::non_proof(cx, b, y),
+                    "nonProofHead is false on both sides"
+                );
+            }
             let h = next(&[h_x, h_y]);
             let ids = [x, y, ty].map(|z| cx.e(z));
             cx.keyed(
-                "np-compare-scalar-head",
+                if right {
+                    "np-compare-scalar-head-right"
+                } else {
+                    "np-compare-scalar-head-left"
+                },
                 &[
                     ("b", b),
                     ("ps", p),
