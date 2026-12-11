@@ -1144,9 +1144,9 @@ const REACHED: &[&str] = &[
     "np-walk-uniform",
 ];
 
-/// The rows of the emitting families for every nested block of the repository's inputs (but
-/// `NestedAxiom` and `Lean.Syntax`) replay in `vlean-refcheck` and pass the AIR debugger, with the
-/// facts of the families that do not emit yet stated by hand.
+/// The rows of every family for the nested blocks of the repository's inputs that this module
+/// lists (all but `NestedAxiom`, `Lean.Syntax` and the declined `OptRose`) replay in
+/// `vlean-refcheck` and pass the AIR debugger with nothing stated ([`STATED`] is empty).
 #[test]
 fn emitted_rows_of_the_nested_examples_are_accepted() {
     let m = Mutations::new();
