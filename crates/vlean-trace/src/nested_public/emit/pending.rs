@@ -12,7 +12,7 @@ use vlean_conleche::env::ConstantInfo;
 use vlean_conleche::expr::{self, Expr};
 use vlean_conleche::layout::shape;
 use vlean_conleche::level::Level;
-use vlean_conleche::positivity::{self, env_find};
+
 use vlean_conleche::{len, Name, Nat};
 
 use super::cx::Cx;
@@ -317,37 +317,16 @@ pub fn view_not(cx: &mut Cx, c: Name, tag: u64) {
     cx.assume("NpViewNot", &[k[0], k[1], slot, tag]);
 }
 
-/// `NpContainerRes(K, container, nPc, cs)` (walk): `targetCtorsOf fe C = some (nPc, cs)` over the
-/// source view, `cs` the constructors as `const(k, [])`.
+/// `NpContainerRes(K, container, nPc, cs)` (walk): emitted by [`super::walk::container_res`].
 pub fn container_res(cx: &mut Cx, container: Name) -> (Nat, Vec<Name>, Id) {
-    let fe = cx.view(0).clone();
-    let (n_pc, cs) = positivity::target_ctors_of(&fe, container)
-        .unwrap_or_else(|| panic!("{container} is no container"));
-    let names: Vec<Name> = cs.iter().map(|(cv, _)| cv.name).collect();
-    let nil = cx.la(&[]);
-    let ids: Vec<Id> = names
-        .iter()
-        .map(|n| {
-            let slot = cx.slot(*n);
-            cx.cnst(slot, nil)
-        })
-        .collect();
-    let csi = cx.ea(&ids);
-    let (k, slot) = (cx.key, cx.slot(container));
-    cx.assume("NpContainerRes", &[k[0], k[1], slot, n_pc, csi]);
-    (n_pc, names, csi)
+    super::walk::container_res(cx, container)
 }
 
-/// `NpCtorEntry(K, container, k, ok, nPc, nF)` (walk): `nestCtorEntry C (find k)` over the
-/// source view, at `some`.
+/// `NpCtorEntry(K, container, k, 1, nPc, nF)` (walk): emitted by [`super::walk::ctor_entry`], at
+/// `some`.
 pub fn ctor_entry(cx: &mut Cx, container: Name, k: Name) -> (Nat, Nat) {
-    let find = env_find(cx.view(0));
-    let ci = find(k).unwrap_or_else(|| panic!("{k} is not in the source view"));
-    let (_, n_pc, n_f) = positivity::nest_ctor_entry(container, &ci)
-        .unwrap_or_else(|| panic!("{k} is no constructor of {container}"));
-    let (key, cs, ks) = (cx.key, cx.slot(container), cx.slot(k));
-    cx.assume("NpCtorEntry", &[key[0], key[1], cs, ks, 1, n_pc, n_f]);
-    (n_pc, n_f)
+    super::walk::ctor_entry(cx, container, k)
+        .unwrap_or_else(|| panic!("{k} is no constructor of {container}"))
 }
 
 /// `NpScopeA(xs, d, j)` (occur): `(xs.drop j).all (fun x => x.bvarB == 0 && x.fvarB ≤ d)`.

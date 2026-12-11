@@ -90,11 +90,18 @@ pub enum Root {
     },
     /// `RootCertAt` at the former bundle, over the relaxed context, the witness's parameters and
     /// holes.
-    RootCert { t: RootCertAt },
+    RootCert {
+        t: RootCertAt,
+    },
     /// `SeedCertAt … s` at the former bundle, for the seed `s`.
-    Seed { s: (NestKey, Nat), t: SeedCertAt },
+    Seed {
+        s: (NestKey, Nat),
+        t: SeedCertAt,
+    },
     /// `RootSites` with the fuel of each root constructor.
-    Sites { fuels: Vec<Vec<Nat>> },
+    Sites {
+        fuels: Vec<Vec<Nat>>,
+    },
 }
 
 /// The bundles `b` whose stage, formals and view are those of `at`.

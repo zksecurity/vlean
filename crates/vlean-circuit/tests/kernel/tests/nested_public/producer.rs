@@ -181,7 +181,7 @@ const NESTED_APART: &str = include_str!("../../../../../../tests/lean/NestedApar
 
 /// The nested blocks of the repository's other inputs. `NestedApart` selects rows between classes
 /// of one container whose keys do not match.
-const OTHER_INPUTS: [(&str, &str); 21] = [
+const OTHER_INPUTS: [(&str, &str); 23] = [
     (
         include_str!("../../../../../../tests/lean/NestedConstructorNames.ndjson"),
         "T",
@@ -239,22 +239,24 @@ const OTHER_INPUTS: [(&str, &str); 21] = [
         include_str!("../../../../../../tests/lean/NestedProducerShapes.ndjson"),
         "ParRose",
     ),
+    (
+        include_str!("../../../../../../tests/lean/NestedProducerShapes.ndjson"),
+        "DirRose",
+    ),
+    (
+        include_str!("../../../../../../tests/lean/NestedProducerShapes.ndjson"),
+        "VoidRose",
+    ),
 ];
 
-/// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLBB`, `NpLpIn`,
-/// `NpNeq`, `NpNoFv`, `NpOcc`, `NpOccAny`, `NpScopeA`), `walk` (`NpContainerRes`,
-/// `NpCtorEntry`), `generator` (`NpFieldsOf`, `NpGenRecTy`, `NpGenRule`), `seal` (`NpAnchor`, at
-/// `q = 0`) and the `view` rows the emitter does not write yet (`NpViewNot`).
-const STATED: [&str; 14] = [
+/// The facts of the families that do not emit yet, stated by hand: `occur` (`NpNoFv`, `NpOcc`,
+/// `NpOccAny`, `NpScopeA`), `generator` (`NpFieldsOf`, `NpGenRecTy`, `NpGenRule`), `seal`
+/// (`NpAnchor`, at `q = 0`) and the `view` rows the emitter does not write yet (`NpViewNot`).
+const STATED: [&str; 9] = [
     "NpAnchor",
-    "NpContainerRes",
-    "NpCtorEntry",
     "NpFieldsOf",
     "NpGenRecTy",
     "NpGenRule",
-    "NpLBB",
-    "NpLpIn",
-    "NpNeq",
     "NpNoFv",
     "NpOcc",
     "NpOccAny",
@@ -290,8 +292,16 @@ const STATED: [&str; 14] = [
 /// * `iota`: `recFire`'s fallbacks (`fire-fb-*`; an auxiliary's major binder is a constant
 ///   application) and the annotation reading (`rule-ann`, `ann-*`, `annl-*`), which needs an
 ///   `optParam` field (`OptRose`, which `produce` declines);
-/// * `tables`: `res-nat`, `-str` (no projection body has a literal).
-const REACHED: [&str; 366] = [
+/// * `tables`: `res-nat`, `-str` (no projection body has a literal);
+/// * `walk` (`NestedProducerShapes`' `DirRose` reaches `site-fvar`, `VoidRose`
+///   `container-res-empty`): `cont-let-stack` (a `let` literal needs `act = []`, so `prog = []`
+///   and `hds` makes the stack flat), `u4-rec-short` (`closeTelescope` of the `nF` fields has
+///   `nF` leading `Π`), the `nestCtorEntry` failures (`entry-none-*`, `container-skip`: every
+///   constructor of an inductive ends in it after its parameters and fields), `mates-dup`
+///   (`IndCaps.all` has no duplicate), `groupctors-cons-empty` (the members of a block share their
+///   parameter count) and `fields-step-zero`/`-index` (`AbsCtorAt` passes `large = false`; the
+///   seal's `ctorok` is the other reader).
+const REACHED: [&str; 577] = [
     "np-apart-args-here",
     "np-apart-args-skip",
     "np-apart-at-direct",
@@ -324,14 +334,40 @@ const REACHED: [&str; 366] = [
     "np-apps-erase-lam",
     "np-apps-erase-pi",
     "np-apps-erase-sort",
+    "np-apps-phapp-badidx",
+    "np-apps-phapp-badkind",
+    "np-apps-phapp-const",
+    "np-apps-phapp-constn",
+    "np-apps-phapp-step",
+    "np-apps-phapp-zero",
+    "np-apps-repapps-app-hit",
+    "np-apps-repapps-app-levels",
+    "np-apps-repapps-app-member",
+    "np-apps-repapps-app-nophapp",
+    "np-apps-repapps-bvar",
+    "np-apps-repapps-const-hit",
+    "np-apps-repapps-const-levels",
+    "np-apps-repapps-const-member",
+    "np-apps-repapps-const-nophapp",
+    "np-apps-repapps-fvar",
+    "np-apps-repapps-lam",
+    "np-apps-repapps-let",
+    "np-apps-repapps-pi",
+    "np-apps-repapps-sort",
     "np-apps-repconst-app",
     "np-apps-repconst-fvar",
     "np-apps-repconst-hit",
     "np-apps-repconst-miss-levels",
     "np-apps-repconst-miss-member",
     "np-apps-repf-app",
+    "np-apps-repf-bvar",
     "np-apps-repf-const",
     "np-apps-repf-hit",
+    "np-apps-repf-keep",
+    "np-apps-repf-lam",
+    "np-apps-repf-let",
+    "np-apps-repf-pi",
+    "np-apps-repf-sort",
     "np-classes-classes-done",
     "np-classes-classes-step-nil",
     "np-classes-classes-step-step",
@@ -516,6 +552,7 @@ const REACHED: [&str; 366] = [
     "np-level-lvneqa-cons-nil",
     "np-level-lvneqa-head",
     "np-level-lvneqa-nil-cons",
+    "np-level-lvneqa-tail",
     "np-level-neq-kind",
     "np-level-neq-max-l",
     "np-level-neq-succ",
@@ -541,8 +578,22 @@ const REACHED: [&str; 366] = [
     "np-level-subst1-zero",
     "np-level-substa-cons",
     "np-level-substa-nil",
+    "np-occur-bocc-app",
+    "np-occur-bocc-bvar",
+    "np-occur-bocc-skip",
+    "np-occur-depth-app",
+    "np-occur-depth-lam",
+    "np-occur-depth-leaf",
+    "np-occur-depth-let",
+    "np-occur-depth-pi",
     "np-occur-lbb-app",
+    "np-occur-lbb-bvar",
     "np-occur-lbb-const",
+    "np-occur-lbb-lam",
+    "np-occur-lbb-let",
+    "np-occur-lbb-pi",
+    "np-occur-lbb-proj",
+    "np-occur-lbb-sort",
     "np-occur-lplow-app",
     "np-occur-lplow-bvar",
     "np-occur-lplow-const",
@@ -550,6 +601,7 @@ const REACHED: [&str; 366] = [
     "np-occur-lplow-lam",
     "np-occur-lplow-let",
     "np-occur-lplow-pi",
+    "np-occur-lplow-proj",
     "np-occur-lplow-sort",
     "np-occur-lvlow-imax",
     "np-occur-lvlow-max",
@@ -558,6 +610,32 @@ const REACHED: [&str; 366] = [
     "np-occur-lvlow-zero",
     "np-occur-lvlowa-cons",
     "np-occur-lvlowa-nil",
+    "np-occur-neq-app-a",
+    "np-occur-neq-app-f",
+    "np-occur-neq-const-slot",
+    "np-occur-neq-fvar-level",
+    "np-occur-neq-kind",
+    "np-occur-occ-app",
+    "np-occur-occ-bvar",
+    "np-occur-occ-const",
+    "np-occur-occ-fvar",
+    "np-occur-occ-lam",
+    "np-occur-occ-let",
+    "np-occur-occ-pi",
+    "np-occur-occ-sort",
+    "np-occur-occany-end",
+    "np-occur-occany-step",
+    "np-occur-pdo-pi",
+    "np-occur-pdo-zero",
+    "np-occur-scopea-cons",
+    "np-occur-scopea-nil",
+    "np-occur-wsc-app",
+    "np-occur-wsc-const",
+    "np-occur-wsc-fvar",
+    "np-occur-wsc-pi",
+    "np-occur-wsc-sort",
+    "np-occur-wsca-end",
+    "np-occur-wsca-step",
     "np-recursor-done",
     "np-recursor-keys-nil",
     "np-recursor-keys-step",
@@ -666,6 +744,8 @@ const REACHED: [&str; 366] = [
     "np-shift-map-fvtype-fvar",
     "np-shift-map-go-cons",
     "np-shift-map-go-nil",
+    "np-shift-map-hole-go-cons",
+    "np-shift-map-hole-go-nil",
     "np-shift-map-lift",
     "np-shift-map-nil",
     "np-shift-map-repf",
@@ -722,6 +802,83 @@ const REACHED: [&str; 366] = [
     "np-view-src-ind",
     "np-view-stage-blk",
     "np-view-stage-src-family",
+    "np-walk-absctor",
+    "np-walk-const",
+    "np-walk-cont-app-flat",
+    "np-walk-cont-app-stack",
+    "np-walk-cont-let-flat",
+    "np-walk-container-keep",
+    "np-walk-container-nil",
+    "np-walk-container-res-empty",
+    "np-walk-container-res-some",
+    "np-walk-crest",
+    "np-walk-ctornf",
+    "np-walk-ctors-cons",
+    "np-walk-ctors-nil",
+    "np-walk-entry-ok",
+    "np-walk-fields-nil",
+    "np-walk-fields-step-small",
+    "np-walk-fields-step-type",
+    "np-walk-filterne-drop",
+    "np-walk-filterne-keep",
+    "np-walk-filterne-nil",
+    "np-walk-frame",
+    "np-walk-frame-hole",
+    "np-walk-fvball-cons",
+    "np-walk-fvball-nil",
+    "np-walk-groupctors-cons-eq",
+    "np-walk-groupctors-nil",
+    "np-walk-grpcheck-nil",
+    "np-walk-grpcheck-step-head",
+    "np-walk-grpcheck-step-tail",
+    "np-walk-grpnews-cons",
+    "np-walk-grpnews-nil",
+    "np-walk-hole",
+    "np-walk-holes-nil",
+    "np-walk-holes-step",
+    "np-walk-img-frame",
+    "np-walk-img-member",
+    "np-walk-img-nil",
+    "np-walk-img-none",
+    "np-walk-instbind-nil",
+    "np-walk-instbind-step",
+    "np-walk-instlit",
+    "np-walk-keyat",
+    "np-walk-mates-keep",
+    "np-walk-mates-start",
+    "np-walk-notin-cons",
+    "np-walk-notin-nil",
+    "np-walk-pi",
+    "np-walk-progscoped-cons",
+    "np-walk-progscoped-nil",
+    "np-walk-root",
+    "np-walk-rootfuel-nil",
+    "np-walk-rootfuel-step",
+    "np-walk-rootloop-next",
+    "np-walk-rootloop-nil",
+    "np-walk-rootloop-step",
+    "np-walk-roottele",
+    "np-walk-rootwalk",
+    "np-walk-rootwalkall-nil",
+    "np-walk-rootwalkall-step",
+    "np-walk-seed",
+    "np-walk-seedfuel-nil",
+    "np-walk-seedfuel-step",
+    "np-walk-seedmap-cons",
+    "np-walk-seedmap-nil",
+    "np-walk-site-fvar",
+    "np-walk-site-ind",
+    "np-walk-site-let",
+    "np-walk-site-none",
+    "np-walk-site-pi",
+    "np-walk-sites-nil",
+    "np-walk-sites-step",
+    "np-walk-tele-cons",
+    "np-walk-tele-nil",
+    "np-walk-u4-nil",
+    "np-walk-u4-ord",
+    "np-walk-u4-rec",
+    "np-walk-uniform",
 ];
 
 /// The rows of the emitting families for every nested block of the repository's inputs (but
@@ -744,8 +901,22 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
             &mut rows,
             slots,
             &[
-                "shift", "apps", "occur", "tele", "header", "infer", "compare", "level", "select",
-                "apart", "classes", "generator", "recursor", "iota", "tables",
+                "shift",
+                "apps",
+                "occur",
+                "tele",
+                "header",
+                "infer",
+                "compare",
+                "level",
+                "select",
+                "apart",
+                "classes",
+                "generator",
+                "recursor",
+                "iota",
+                "tables",
+                "walk",
             ],
         ));
         reached.extend(
@@ -898,7 +1069,7 @@ fn shift_tele_and_apps_rows_of_every_case_are_accepted() {
         app, bvar, cnst, fvar, lam, let_e, pi, proj, sort, sort0, Expr, Literal, NatLit,
     };
     use vlean_conleche::level::Level;
-    use vlean_trace::nested_public::emit::{apps, shift, tele};
+    use vlean_trace::nested_public::emit::{apps, shift, tele, walk_reads};
 
     let reached = driven("Rose", |cx| {
         let rose = cx.p().original.members[0].former.index;
@@ -971,6 +1142,8 @@ fn shift_tele_and_apps_rows_of_every_case_are_accepted() {
         ] {
             shift::map(cx, op, &xs);
         }
+        // Op 12 (`grpHoles`), which only the walk's frame reads.
+        walk_reads::hole_map(cx, 3, &us, &doms);
         shift::map(
             cx,
             shift::Op::LInst { ps: &a2, us: &us },

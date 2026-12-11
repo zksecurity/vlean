@@ -70,6 +70,7 @@ pub mod tables;
 pub mod tele;
 pub mod view;
 pub mod walk;
+pub mod walk_reads;
 
 #[cfg(test)]
 mod tests;
