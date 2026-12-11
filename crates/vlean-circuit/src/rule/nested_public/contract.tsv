@@ -3,11 +3,11 @@
 # fields in order (K = block:EA, first:N), meaning. scripts/nested-public-contract.py
 # generates the Bus variants, the circuit builders and the replay facts from this table.
 shift	NpInst1	194	e:E v:E d:N out:E	`out = e.instantiate1 v d` — K1 `CL:Kernel/ExprOps.lean:28`
-shift	NpInstL	195	e:E vs:EA d:N out:E	`out = e.instantiateList vs d` — K2 `:552–571`
-shift	NpLift	196	e:E n:N c:N out:E	`out = liftLooseBVars n c e` — K3 `:678`
-shift	NpInstLift	197	e:E vs:EA d:N out:E	`out = instantiateLift e vs d` — K4 `:943–961`
-shift	NpDrop	198	e:E n:N out:E	`out = dropVars n e` — K5 `:1161`
-shift	NpAbs1	199	e:E i:N k:N out:E	`out = e.abstract1 i k` (by index) — K6 `:740`
+shift	NpInstL	195	e:E vs:EA d:N out:E	`out = e.instantiateList vs d` — K2 `ExprOps.lean:552–571`
+shift	NpLift	196	e:E n:N c:N out:E	`out = liftLooseBVars n c e` — K3 `ExprOps.lean:678`
+shift	NpInstLift	197	e:E vs:EA d:N out:E	`out = instantiateLift e vs d` — K4 `ExprOps.lean:943–961`
+shift	NpDrop	198	e:E n:N out:E	`out = dropVars n e` — K5 `ExprOps.lean:1161`
+shift	NpAbs1	199	e:E i:N k:N out:E	`out = e.abstract1 i k` (by index) — K6 `ExprOps.lean:740`
 shift	NpAbsPre	200	n:N c:N e:E out:E	`out = Expr.abstractPrefix n c e` — K29 `RecCheck.lean:431`
 shift	NpCloseT	201	ds:EA j:N i:N body:E out:E	`out = closeTelescope (ds.drop j) (i+j) body` — K7 `Positivity.lean:56`
 shift	NpCloseL	202	ds:EA j:N i:N body:E out:E	`closeLams` the same way — K8 `GenRec.lean:87`
@@ -15,16 +15,16 @@ shift	NpLInst	203	e:E us:LA out:E	`out = instantiateLevelParams` (positional) �
 shift	NpMap	204	op:N n1:N n2:N n3:N ea:EA la:LA xs:EA ys:EA	`ys = xs.map f_op` — list map
 apps	NpRepF	205	e:E f:EA out:E	`out = e.replaceFVars f'`, with `f' i = f[i]` unless `i ≥ |f|` or `f[i]`'s record is `(BVAR, 0)` — K17 `Positivity.lean:482`
 apps	NpErase	206	e:E out:E	`out = e.eraseFVarTys` — K18 `RecCheck.lean:134`
-apps	NpPhApp	207	e:E b:N n:N ok:N c:C us:LA	`phApp? b e n` = `ok ? some (c,us) : none` (`c = us = 0` if none) — K48 `:530`
-apps	NpRepApps	208	e:E names:EA us:LA b:N n:N out:E	`replaceApps (nestCanonSub names us n) b n` — K49/K50 `:545,:565`
+apps	NpPhApp	207	e:E b:N n:N ok:N c:C us:LA	`phApp? b e n` = `ok ? some (c,us) : none` (`c = us = 0` if none) — K48 `Positivity.lean:530`
+apps	NpRepApps	208	e:E names:EA us:LA b:N n:N out:E	`replaceApps (nestCanonSub names us n) b n` — K49/K50 `Positivity.lean:545`, `:565`
 apps	NpRepConst	209	e:E names:EA us:LA holes:EA out:E	`targetAbs names us holes e` — K67 `RecCheck.lean:68`
 occur	NpOcc	210	e:E names:EA lo:N hi:N bit:N	`bit = e.nestOcc names lo hi` — K19 `Positivity.lean:259`
 occur	NpOccAny	211	xs:EA names:EA lo:N hi:N j:N bit:N	OR of `NpOcc` over `xs.drop j` — list `any`
 occur	NpMent	212	e:E slots:EA bit:N	`mentionsAny` (= `mentionsAnyConst`) — `fv/Spec/Rules/Families/NestedPublicLayout.lean:64`, K86
 occur	NpPiDomMent	213	e:E slots:EA bit:N	`piDomainsMention` — `fv/Spec/Rules/Families/NestedPublicLayout.lean:72`
-occur	NpPiDomsOcc	214	e:E names:EA lo:N hi:N n:N bit:N	`Expr.piDomsOcc` — K54 `:1000`
+occur	NpPiDomsOcc	214	e:E names:EA lo:N hi:N n:N bit:N	`Expr.piDomsOcc` — K54 `Positivity.lean:1000`
 occur	NpBOcc	215	e:E i:N bit:N	`bit = hasLooseBVarB i e` (`CL:Kernel/CoreDefs.lean:878–891`, the function `structUsedLater` calls)
-occur	NpDepth	216	e:E n:N	`Expr.depth` — K16 `:319`
+occur	NpDepth	216	e:E n:N	`Expr.depth` — K16 `Positivity.lean:319`
 occur	NpWsc	217	e:E d:N	`WScoped d e` — K56 `Shift.lean:93`
 occur	NpWscA	218	xs:EA d:N j:N	`WScoped d` for all of `xs.drop j` — K57
 occur	NpLpIn	219	e:E lo:N hi:N	`allLevelParamsDefined` at the positional range `[lo, hi)`: every level parameter of `e`, annotations included, has raw index in `[lo, hi)` (`Level.lean:254–265`)
@@ -37,7 +37,7 @@ occur	NpScopeA	443	xs:EA d:N j:N	`(xs.drop j).all (fun x => x.bvarB == 0 && x.fv
 tele	NpTake	224	xs:EA m:N p:EA	`p = xs.take m` (total) — `List.take`
 tele	NpDropL	225	xs:EA m:N ys:EA	`ys = xs.drop m` (total) — `List.drop`
 tele	NpStrip	226	e:E n:N ds:EA body:E	`stripPis n e = some (ds, body)` — K10 `ExprOps.lean:881`
-tele	NpStripL	227	e:E n:N ds:EA body:E	`stripLams` — `:873`
+tele	NpStripL	227	e:E n:N ds:EA body:E	`stripLams` — `ExprOps.lean:873`
 tele	NpPiAll	228	e:E n:N ds:EA res:E	`piBinders e = (ds, res)`, `n = |ds|` — K11
 tele	NpOpen	229	e:E n:N i:N fvs:EA body:E	`openPisAtFvars n e i = some (fvs, body)` — K9 `CoreDefs.lean:849`
 tele	NpInstPis	230	as:EA e:E out:E	`instPisWith as e = some out` — K27
@@ -46,13 +46,13 @@ tele	NpBvarSeq	232	xs:EA top:N	`xs = [bvar(top-1), …, bvar(top-|xs|)]` — lea
 tele	NpFvarSeq	428	xs:EA base:N	`xs = [fvar(base, sort zero), …, fvar(base+|xs|-1, sort zero)]`, each entry checked by record
 level	NpLSubst	233	l:L us:LA out:L	positional `Level.subst` — K30 `Level.lean:33`
 level	NpLSubstA	234	vs:LA us:LA out:LA	positional `Level.subst` — K30 `Level.lean:33`
-level	NpLSubst1	235	l:L p:N v:L out:L	`Level.subst [param p] [v] l` — `byCases` `:128`
-level	ClComb	236	a:L b:L out:L	`combining` — K31 `:63`
-level	ClSimp	237	l:L out:L	`simplify` — K31 `:70`
-level	ClLeq	238	f:N l:L r:L diff:N res:N	`leqCore f l r diff = res` — K32 `:87–140`
-level	ClLeqTop	239	l:L r:L res:N	`leq l r = res` — K33 `:145`
-level	ClEq	240	l:L r:L res:N	`isEquiv l r = res` — K34 `:164`
-level	ClEqL	241	us:LA vs:LA j:N res:N	`isEquivList (us.drop j) (vs.drop j) = res` — K35 `:171`
+level	NpLSubst1	235	l:L p:N v:L out:L	`Level.subst [param p] [v] l` — `byCases` `Level.lean:128`
+level	ClComb	236	a:L b:L out:L	`combining` — K31 `Level.lean:63`
+level	ClSimp	237	l:L out:L	`simplify` — K31 `Level.lean:70`
+level	ClLeq	238	f:N l:L r:L diff:N res:N	`leqCore f l r diff = res` — K32 `Level.lean:87–140`
+level	ClLeqTop	239	l:L r:L res:N	`leq l r = res` — K33 `Level.lean:145`
+level	ClEq	240	l:L r:L res:N	`isEquiv l r = res` — K34 `Level.lean:164`
+level	ClEqL	241	us:LA vs:LA j:N res:N	`isEquivList (us.drop j) (vs.drop j) = res` — K35 `Level.lean:171`
 level	ClNever	242	l:L bit:N	`isNeverZero` (= store `positive`) — K36
 level	ClNeq	243	l:L r:L	structural level / level-list disequality — decision 1
 level	NpLvNeqA	244	us:LA vs:LA	structural level / level-list disequality — decision 1
@@ -115,7 +115,7 @@ walk	NpNotIn	297	K act:EA key:E j:N	`key ∉ act.drop j` (`NpNeq` per entry)
 walk	NpProgScoped	298	K pK:EA d:N j:N	`ProgScoped` over `pK.drop j` (`NpWscA` of key args)
 walk	NpGrpCheck	299	K hiP:N us:LA ds:EA gN:EA gT:EA j:N	`hinst ∧ hkty` for members `≥ j`
 walk	NpGrpNews	300	K hiP:N us:LA ds:EA gN:EA gT:EA j:N keys:EA holes:EA bases:EA	`keys`/`bases` = `grpKeys`/`grpNews` of `grp.drop j` (suffix `map`); `holes` carried unchanged = the reader's `NpMap` op 12 output
-walk	NpU4	301	K hi:N ks:EA nds:EA cur:E i:N	U4 for fields `≥ i`
+walk	NpU4	301	K hi:N ks:EA nds:EA cur:E i:N	for fields `≥ i`: no field with a non-ordinary kind has `structUsedLater (closeTelescope nds hi cur) 0 i` (`NestedPublicPositiveWalk.lean:144`)
 walk	NpSite	302	K fuel:N depth:N e:E	`literalSite = true`
 walk	NpSites	303	K fvs:EA fuel:N i:N	`literalSite ctx fuel (hiAt 0 + i') (fvs[i'].fvarTypeD)` for every `i' ≥ i` (one `fuel` per constructor)
 walk	NpInstLit	304	K hi:N c:C us:LA ds:EA nI:N cty:E	`InstLit`
@@ -131,10 +131,10 @@ walk	NpImgArr	313	K pK:EA pH:EA pB:EA i:N arr:EA	`nestHoleImg` table below `i`
 walk	NpCtorNf	314	K pK:EA pH:EA pB:EA hi:N us:LA ds:EA cv:C nds:EA cur:E rds:EA rty:E	K47
 walk	NpUniform	315	K cv:C	`nestUniformOk`
 walk	NpFields	316	K b:N isProp:N large:N s:L nP:N fvs:EA idx:EA j:N	`FieldsAt` over `fvs.drop j`
-walk	NpAbsCtor	317	K cv:C nF:N nf:E	J-ABS
-walk	NpRootTele	318	K t:N j:N	J-RTELE
+walk	NpAbsCtor	317	K cv:C nF:N nf:E	`AbsCtorAt`
+walk	NpRootTele	318	K t:N j:N	`RootTeleAt`
 walk	NpRootFuel	319	K t:N j:N n:N	`n ≤ whnfWalkFuel crest` for constructors `≥ j` of member `t`
-walk	NpRootWalk	320	K t:N	J-ROOT.walk for member `t`
+walk	NpRootWalk	320	K t:N	`RootCertAt`'s walk for member `t`
 walk	NpRootLoop	321	K t:N j:N	uniform ∧ fields ∧ sites for all constructors before `(t, j)`
 walk	NpHoles	322	K t:N	`nestHoles` entries `< t` equal `NpHdrA.holes`
 walk	NpRootOk	323	K	`RootCertAt`
@@ -147,8 +147,8 @@ walk	NpFilterNe	446	xs:EA container:C j:N out:EA	`(xs.drop j).filter (· != cont
 select	NpRow	326	K ctor:C lvls:LA ds:EA ty:E	`RelaxedRows e`
 select	NpRowCls	327	K ctor:C lvls:LA ds:EA ty:E c:N	(a) ∧ (b) for classes `< c`
 select	NpRowClsCtor	328	K c:N ctor:C j:N hit:N at:N	`hit = (ctors.drop j).any (·.name == ctor)` over class `c`'s constructors, `at` the first hit (`Selection.lean:69`); ends at `nCtors`, read at 0
-select	NpKeyMatch	329	K c:N us:LA ds:EA	`KeyMatch` / `¬KeyMatch` (S1)
-select	NpKeyMatchNo	330	K c:N us:LA ds:EA	`KeyMatch` / `¬KeyMatch` (S1)
+select	NpKeyMatch	329	K c:N us:LA ds:EA	`KeyMatch` / `¬KeyMatch`
+select	NpKeyMatchNo	330	K c:N us:LA ds:EA	`KeyMatch` / `¬KeyMatch`
 select	NpPairs	331	K as:EA bs:EA j:N	`PairsLit` / negation, over `drop j`
 select	NpPairsNo	332	K as:EA bs:EA j:N	`PairsLit` / negation, over `drop j`
 select	NpPairLit	333	K a:E b:E	`ParamPairLit` / negation
@@ -180,10 +180,10 @@ classes	NpCRRecAll	358	K r:N	`recCls` read for every recursor in `recs.drop r`; 
 classes	NpCRead	359	K	C20
 classes	NpNPc	360	K i:C n:N	`classNPcOf`
 classes	NpKeyOk	361	K c:N	C21
-classes	NpMajor	362	K c:N	J-MAJ ∧ `pubMajor` (C23a)
+classes	NpMajor	362	K c:N	`MajorLiteral` ∧ `pubMajor` (C23a)
 classes	NpClsCtors	363	K c:N j:N	`M.ctors.drop j` matches (member `NpCtorE`; outside `NpContainerRes`); ends at `nCtors`, read at 0
-classes	NpPins	364	K c:N	J-PINS
-classes	NpPinsDs	365	K c:N j:N	J-PINS
+classes	NpPins	364	K c:N	`PinsAt`
+classes	NpPinsDs	365	K c:N j:N	`PinsAt`
 classes	NpMemScan	366	K t:N c:N hits:N	classes `≥ c` with `member = t+1` number `hits` (C24); ends at `nCls`, read at 0
 classes	NpClassesStep	367	K c:N	C21–C23 and `pubMajors`' step for classes `≥ c` (suffix following `rd.classes.mapM`; nil at `nCls`, read at 0)
 classes	NpClasses	368	K	C20–C24 hold (`classes-done` reads `NpClassesStep(K, 0)`)
@@ -216,9 +216,9 @@ recursor	NpRuleOk	390	K r:N j:N	C39, C43, C45
 recursor	NpShape	391	K r:N j:N	C41 prefix
 recursor	NpKeys	392	K r:N j:N j2:N	C13: rule `j`'s slot differs from rules `< j2`
 recursor	NpNestedOk	393	K r:N	K83 (C42)
-recursor	NpRecTy	394	K r:N	J-RECTY
-recursor	NpRecTyDom	395	K r:N j:N	J-RECTY
-recursor	NpRuleAgree	396	K r:N j:N	J-RULE
+recursor	NpRecTy	394	K r:N	`RecTypeAt`
+recursor	NpRecTyDom	395	K r:N j:N	`RecTypeAt`
+recursor	NpRuleAgree	396	K r:N j:N	`RuleAgreeAt`
 recursor	NpResAll	397	K r:N j:N rbs:EA i:N	`ResolvesAt` for `rbs.drop i`
 recursor	NpRecsStep	398	K r:N j:N	all recursors and rules
 recursor	NpRecsDone	399	K	all recursors and rules
@@ -236,7 +236,7 @@ tables	NpTables	410	K t:N i:N	`blockTables` over members `≥ t` gives tables `�
 tables	NpProjBodies	411	K structC:C vs:EA k:N i:N rest:E tb:N	K90
 tables	NpProj	412	K tb:N	C47
 tables	NpProjBody	413	K tb:N i:N	C47
-tables	NpRes	414	K lvl:N e:E	`ResolvesAt` (J-RES)
+tables	NpRes	414	K lvl:N e:E	`ResolvesAt`
 tables	NpTablesDone	415	K	C46 ∧ C47
 tables	NpProjAll	433	K tb:N	`NpProj` for tables `< tb`
 seal	NpAnchor	416	K q:N	`provide_once` by `np-seal-adm` (decision 3)

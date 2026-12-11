@@ -452,7 +452,7 @@ fn lvleql_cons(r: &mut Rule<'_>) {
     r.give_fact(np_lvl_eq_l(&key, as_, bs, j));
 }
 
-/// `AnnotationEqAt.levels` (`NestedPublicReadings.lean:44`): `s.lvlEq c = true`.
+/// `AnnotationEqAt.levels` (`NestedPublicReadings.lean:46`): `s.lvlEq c = true`.
 fn ann_levels(r: &mut Rule<'_>) {
     let key = key(r);
     let [h, s, cc] = ["h", "s", "c"].map(|name| r.n(name));

@@ -47,27 +47,27 @@ pub(crate) fn np_inst1(e: E, v: E, d: E, out: E) -> Fact<4> {
     Fact(Bus::NpInst1, [e, v, d, out])
 }
 
-/// `NpInstL(e:E, vs:EA, d:N, out:E)`: `out = e.instantiateList vs d` — K2 `:552–571`
+/// `NpInstL(e:E, vs:EA, d:N, out:E)`: `out = e.instantiateList vs d` — K2 `ExprOps.lean:552–571`
 pub(crate) fn np_inst_l(e: E, vs: E, d: E, out: E) -> Fact<4> {
     Fact(Bus::NpInstL, [e, vs, d, out])
 }
 
-/// `NpLift(e:E, n:N, c:N, out:E)`: `out = liftLooseBVars n c e` — K3 `:678`
+/// `NpLift(e:E, n:N, c:N, out:E)`: `out = liftLooseBVars n c e` — K3 `ExprOps.lean:678`
 pub(crate) fn np_lift(e: E, n: E, c: E, out: E) -> Fact<4> {
     Fact(Bus::NpLift, [e, n, c, out])
 }
 
-/// `NpInstLift(e:E, vs:EA, d:N, out:E)`: `out = instantiateLift e vs d` — K4 `:943–961`
+/// `NpInstLift(e:E, vs:EA, d:N, out:E)`: `out = instantiateLift e vs d` — K4 `ExprOps.lean:943–961`
 pub(crate) fn np_inst_lift(e: E, vs: E, d: E, out: E) -> Fact<4> {
     Fact(Bus::NpInstLift, [e, vs, d, out])
 }
 
-/// `NpDrop(e:E, n:N, out:E)`: `out = dropVars n e` — K5 `:1161`
+/// `NpDrop(e:E, n:N, out:E)`: `out = dropVars n e` — K5 `ExprOps.lean:1161`
 pub(crate) fn np_drop(e: E, n: E, out: E) -> Fact<3> {
     Fact(Bus::NpDrop, [e, n, out])
 }
 
-/// `NpAbs1(e:E, i:N, k:N, out:E)`: `out = e.abstract1 i k` (by index) — K6 `:740`
+/// `NpAbs1(e:E, i:N, k:N, out:E)`: `out = e.abstract1 i k` (by index) — K6 `ExprOps.lean:740`
 pub(crate) fn np_abs1(e: E, i: E, k: E, out: E) -> Fact<4> {
     Fact(Bus::NpAbs1, [e, i, k, out])
 }
@@ -107,12 +107,12 @@ pub(crate) fn np_erase(e: E, out: E) -> Fact<2> {
     Fact(Bus::NpErase, [e, out])
 }
 
-/// `NpPhApp(e:E, b:N, n:N, ok:N, c:C, us:LA)`: `phApp? b e n` = `ok ? some (c,us) : none` (`c = us = 0` if none) — K48 `:530`
+/// `NpPhApp(e:E, b:N, n:N, ok:N, c:C, us:LA)`: `phApp? b e n` = `ok ? some (c,us) : none` (`c = us = 0` if none) — K48 `Positivity.lean:530`
 pub(crate) fn np_ph_app(e: E, b: E, n: E, ok: E, c: E, us: E) -> Fact<6> {
     Fact(Bus::NpPhApp, [e, b, n, ok, c, us])
 }
 
-/// `NpRepApps(e:E, names:EA, us:LA, b:N, n:N, out:E)`: `replaceApps (nestCanonSub names us n) b n` — K49/K50 `:545,:565`
+/// `NpRepApps(e:E, names:EA, us:LA, b:N, n:N, out:E)`: `replaceApps (nestCanonSub names us n) b n` — K49/K50 `Positivity.lean:545`, `:565`
 pub(crate) fn np_rep_apps(e: E, names: E, us: E, b: E, n: E, out: E) -> Fact<6> {
     Fact(Bus::NpRepApps, [e, names, us, b, n, out])
 }
@@ -142,7 +142,7 @@ pub(crate) fn np_pi_dom_ment(e: E, slots: E, bit: E) -> Fact<3> {
     Fact(Bus::NpPiDomMent, [e, slots, bit])
 }
 
-/// `NpPiDomsOcc(e:E, names:EA, lo:N, hi:N, n:N, bit:N)`: `Expr.piDomsOcc` — K54 `:1000`
+/// `NpPiDomsOcc(e:E, names:EA, lo:N, hi:N, n:N, bit:N)`: `Expr.piDomsOcc` — K54 `Positivity.lean:1000`
 pub(crate) fn np_pi_doms_occ(e: E, names: E, lo: E, hi: E, n: E, bit: E) -> Fact<6> {
     Fact(Bus::NpPiDomsOcc, [e, names, lo, hi, n, bit])
 }
@@ -152,7 +152,7 @@ pub(crate) fn np_bocc(e: E, i: E, bit: E) -> Fact<3> {
     Fact(Bus::NpBOcc, [e, i, bit])
 }
 
-/// `NpDepth(e:E, n:N)`: `Expr.depth` — K16 `:319`
+/// `NpDepth(e:E, n:N)`: `Expr.depth` — K16 `Positivity.lean:319`
 pub(crate) fn np_depth(e: E, n: E) -> Fact<2> {
     Fact(Bus::NpDepth, [e, n])
 }
@@ -217,7 +217,7 @@ pub(crate) fn np_strip(e: E, n: E, ds: E, body: E) -> Fact<4> {
     Fact(Bus::NpStrip, [e, n, ds, body])
 }
 
-/// `NpStripL(e:E, n:N, ds:EA, body:E)`: `stripLams` — `:873`
+/// `NpStripL(e:E, n:N, ds:EA, body:E)`: `stripLams` — `ExprOps.lean:873`
 pub(crate) fn np_strip_l(e: E, n: E, ds: E, body: E) -> Fact<4> {
     Fact(Bus::NpStripL, [e, n, ds, body])
 }
@@ -262,37 +262,37 @@ pub(crate) fn np_lsubst_a(vs: E, us: E, out: E) -> Fact<3> {
     Fact(Bus::NpLSubstA, [vs, us, out])
 }
 
-/// `NpLSubst1(l:L, p:N, v:L, out:L)`: `Level.subst [param p] [v] l` — `byCases` `:128`
+/// `NpLSubst1(l:L, p:N, v:L, out:L)`: `Level.subst [param p] [v] l` — `byCases` `Level.lean:128`
 pub(crate) fn np_lsubst1(l: E, p: E, v: E, out: E) -> Fact<4> {
     Fact(Bus::NpLSubst1, [l, p, v, out])
 }
 
-/// `ClComb(a:L, b:L, out:L)`: `combining` — K31 `:63`
+/// `ClComb(a:L, b:L, out:L)`: `combining` — K31 `Level.lean:63`
 pub(crate) fn cl_comb(a: E, b: E, out: E) -> Fact<3> {
     Fact(Bus::ClComb, [a, b, out])
 }
 
-/// `ClSimp(l:L, out:L)`: `simplify` — K31 `:70`
+/// `ClSimp(l:L, out:L)`: `simplify` — K31 `Level.lean:70`
 pub(crate) fn cl_simp(l: E, out: E) -> Fact<2> {
     Fact(Bus::ClSimp, [l, out])
 }
 
-/// `ClLeq(f:N, l:L, r:L, diff:N, res:N)`: `leqCore f l r diff = res` — K32 `:87–140`
+/// `ClLeq(f:N, l:L, r:L, diff:N, res:N)`: `leqCore f l r diff = res` — K32 `Level.lean:87–140`
 pub(crate) fn cl_leq(f: E, l: E, r: E, diff: E, res: E) -> Fact<5> {
     Fact(Bus::ClLeq, [f, l, r, diff, res])
 }
 
-/// `ClLeqTop(l:L, r:L, res:N)`: `leq l r = res` — K33 `:145`
+/// `ClLeqTop(l:L, r:L, res:N)`: `leq l r = res` — K33 `Level.lean:145`
 pub(crate) fn cl_leq_top(l: E, r: E, res: E) -> Fact<3> {
     Fact(Bus::ClLeqTop, [l, r, res])
 }
 
-/// `ClEq(l:L, r:L, res:N)`: `isEquiv l r = res` — K34 `:164`
+/// `ClEq(l:L, r:L, res:N)`: `isEquiv l r = res` — K34 `Level.lean:164`
 pub(crate) fn cl_eq(l: E, r: E, res: E) -> Fact<3> {
     Fact(Bus::ClEq, [l, r, res])
 }
 
-/// `ClEqL(us:LA, vs:LA, j:N, res:N)`: `isEquivList (us.drop j) (vs.drop j) = res` — K35 `:171`
+/// `ClEqL(us:LA, vs:LA, j:N, res:N)`: `isEquivList (us.drop j) (vs.drop j) = res` — K35 `Level.lean:171`
 pub(crate) fn cl_eq_l(us: E, vs: E, j: E, res: E) -> Fact<4> {
     Fact(Bus::ClEqL, [us, vs, j, res])
 }
@@ -1130,7 +1130,7 @@ pub(crate) fn np_grp_news(
     )
 }
 
-/// `NpU4(block:EA, first:N, hi:N, ks:EA, nds:EA, cur:E, i:N)`: U4 for fields `≥ i`
+/// `NpU4(block:EA, first:N, hi:N, ks:EA, nds:EA, cur:E, i:N)`: for fields `≥ i`: no field with a non-ordinary kind has `structUsedLater (closeTelescope nds hi cur) 0 i` (`NestedPublicPositiveWalk.lean:144`)
 pub(crate) fn np_u4(cert: &Key, hi: E, ks: E, nds: E, cur: E, i: E) -> Fact<7> {
     Fact(
         Bus::NpU4,
@@ -1327,7 +1327,7 @@ pub(crate) fn np_fields(
     )
 }
 
-/// `NpAbsCtor(block:EA, first:N, cv:C, n_f:N, nf:E)`: J-ABS
+/// `NpAbsCtor(block:EA, first:N, cv:C, n_f:N, nf:E)`: `AbsCtorAt`
 pub(crate) fn np_abs_ctor(cert: &Key, cv: E, n_f: E, nf: E) -> Fact<5> {
     Fact(
         Bus::NpAbsCtor,
@@ -1335,7 +1335,7 @@ pub(crate) fn np_abs_ctor(cert: &Key, cv: E, n_f: E, nf: E) -> Fact<5> {
     )
 }
 
-/// `NpRootTele(block:EA, first:N, t:N, j:N)`: J-RTELE
+/// `NpRootTele(block:EA, first:N, t:N, j:N)`: `RootTeleAt`
 pub(crate) fn np_root_tele(cert: &Key, t: E, j: E) -> Fact<4> {
     Fact(Bus::NpRootTele, [cert[0].clone(), cert[1].clone(), t, j])
 }
@@ -1345,7 +1345,7 @@ pub(crate) fn np_root_fuel(cert: &Key, t: E, j: E, n: E) -> Fact<5> {
     Fact(Bus::NpRootFuel, [cert[0].clone(), cert[1].clone(), t, j, n])
 }
 
-/// `NpRootWalk(block:EA, first:N, t:N)`: J-ROOT.walk for member `t`
+/// `NpRootWalk(block:EA, first:N, t:N)`: `RootCertAt`'s walk for member `t`
 pub(crate) fn np_root_walk(cert: &Key, t: E) -> Fact<3> {
     Fact(Bus::NpRootWalk, [cert[0].clone(), cert[1].clone(), t])
 }
@@ -1425,7 +1425,7 @@ pub(crate) fn np_row_cls_ctor(cert: &Key, c: E, ctor: E, j: E, hit: E, at: E) ->
     )
 }
 
-/// `NpKeyMatch(block:EA, first:N, c:N, us:LA, ds:EA)`: `KeyMatch` / `¬KeyMatch` (S1)
+/// `NpKeyMatch(block:EA, first:N, c:N, us:LA, ds:EA)`: `KeyMatch` / `¬KeyMatch`
 pub(crate) fn np_key_match(cert: &Key, c: E, us: E, ds: E) -> Fact<5> {
     Fact(
         Bus::NpKeyMatch,
@@ -1433,7 +1433,7 @@ pub(crate) fn np_key_match(cert: &Key, c: E, us: E, ds: E) -> Fact<5> {
     )
 }
 
-/// `NpKeyMatchNo(block:EA, first:N, c:N, us:LA, ds:EA)`: `KeyMatch` / `¬KeyMatch` (S1)
+/// `NpKeyMatchNo(block:EA, first:N, c:N, us:LA, ds:EA)`: `KeyMatch` / `¬KeyMatch`
 pub(crate) fn np_key_match_no(cert: &Key, c: E, us: E, ds: E) -> Fact<5> {
     Fact(
         Bus::NpKeyMatchNo,
@@ -1635,7 +1635,7 @@ pub(crate) fn np_key_ok(cert: &Key, c: E) -> Fact<3> {
     Fact(Bus::NpKeyOk, [cert[0].clone(), cert[1].clone(), c])
 }
 
-/// `NpMajor(block:EA, first:N, c:N)`: J-MAJ ∧ `pubMajor` (C23a)
+/// `NpMajor(block:EA, first:N, c:N)`: `MajorLiteral` ∧ `pubMajor` (C23a)
 pub(crate) fn np_major(cert: &Key, c: E) -> Fact<3> {
     Fact(Bus::NpMajor, [cert[0].clone(), cert[1].clone(), c])
 }
@@ -1645,12 +1645,12 @@ pub(crate) fn np_cls_ctors(cert: &Key, c: E, j: E) -> Fact<4> {
     Fact(Bus::NpClsCtors, [cert[0].clone(), cert[1].clone(), c, j])
 }
 
-/// `NpPins(block:EA, first:N, c:N)`: J-PINS
+/// `NpPins(block:EA, first:N, c:N)`: `PinsAt`
 pub(crate) fn np_pins(cert: &Key, c: E) -> Fact<3> {
     Fact(Bus::NpPins, [cert[0].clone(), cert[1].clone(), c])
 }
 
-/// `NpPinsDs(block:EA, first:N, c:N, j:N)`: J-PINS
+/// `NpPinsDs(block:EA, first:N, c:N, j:N)`: `PinsAt`
 pub(crate) fn np_pins_ds(cert: &Key, c: E, j: E) -> Fact<4> {
     Fact(Bus::NpPinsDs, [cert[0].clone(), cert[1].clone(), c, j])
 }
@@ -1875,17 +1875,17 @@ pub(crate) fn np_nested_ok(cert: &Key, r: E) -> Fact<3> {
     Fact(Bus::NpNestedOk, [cert[0].clone(), cert[1].clone(), r])
 }
 
-/// `NpRecTy(block:EA, first:N, r:N)`: J-RECTY
+/// `NpRecTy(block:EA, first:N, r:N)`: `RecTypeAt`
 pub(crate) fn np_rec_ty(cert: &Key, r: E) -> Fact<3> {
     Fact(Bus::NpRecTy, [cert[0].clone(), cert[1].clone(), r])
 }
 
-/// `NpRecTyDom(block:EA, first:N, r:N, j:N)`: J-RECTY
+/// `NpRecTyDom(block:EA, first:N, r:N, j:N)`: `RecTypeAt`
 pub(crate) fn np_rec_ty_dom(cert: &Key, r: E, j: E) -> Fact<4> {
     Fact(Bus::NpRecTyDom, [cert[0].clone(), cert[1].clone(), r, j])
 }
 
-/// `NpRuleAgree(block:EA, first:N, r:N, j:N)`: J-RULE
+/// `NpRuleAgree(block:EA, first:N, r:N, j:N)`: `RuleAgreeAt`
 pub(crate) fn np_rule_agree(cert: &Key, r: E, j: E) -> Fact<4> {
     Fact(Bus::NpRuleAgree, [cert[0].clone(), cert[1].clone(), r, j])
 }
@@ -2016,7 +2016,7 @@ pub(crate) fn np_proj_body(cert: &Key, tb: E, i: E) -> Fact<4> {
     Fact(Bus::NpProjBody, [cert[0].clone(), cert[1].clone(), tb, i])
 }
 
-/// `NpRes(block:EA, first:N, lvl:N, e:E)`: `ResolvesAt` (J-RES)
+/// `NpRes(block:EA, first:N, lvl:N, e:E)`: `ResolvesAt`
 pub(crate) fn np_res(cert: &Key, lvl: E, e: E) -> Fact<4> {
     Fact(Bus::NpRes, [cert[0].clone(), cert[1].clone(), lvl, e])
 }

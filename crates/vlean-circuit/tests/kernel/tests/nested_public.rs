@@ -167,6 +167,20 @@ fn hand_built_traces_are_rejected_after_a_cell_mutation() {
     );
 }
 
+#[test]
+fn the_nested_rule_citations_resolve() {
+    let check = std::process::Command::new("python3")
+        .args(["-I", "scripts/check-citations.py"])
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+        .output()
+        .expect("python3 runs the citation check");
+    assert!(
+        check.status.success(),
+        "{}",
+        String::from_utf8_lossy(&check.stdout)
+    );
+}
+
 /// The contract is declared once: the generated declarations follow the table
 /// (`rule/nested_public/contract.tsv`, regenerate with `scripts/nested-public-contract.py`),
 /// names and buses are unique, every name is the bus's own, the new buses follow the existing

@@ -69,9 +69,9 @@ fn tables_nil(r: &mut Rule<'_>) {
 /// c.1.type).bind fun bodies => (blockTables p rest).map (⟨ms.declared.name, p.lps, p.nP,
 /// c.1.name, c.2, bodies⟩ :: ·)` (`Install.lean:65–69`), with `ms.structCtor? = some c`
 /// (`BlockShape.lean:105–107`, `| [c] => if ms.nIdx == 0 then some c`) and
-/// `structProjBodies T nP nF cty` (`StructParts.lean:119–122`) at its `some` case: `cty.stripPis
+/// `structProjBodies T nP nF cty` (`StructParts.lean:112–115`) at its `some` case: `cty.stripPis
 /// nP = some (_, r)`, then `structProjBodiesGo T (structProjPs nP).reverse nF 0 r` with
-/// `structProjPs nP = [bvar nP, …, bvar 1]` (`:84–85`). The constructor's type is the stored
+/// `structProjPs nP = [bvar nP, …, bvar 1]` (`:78–79`). The constructor's type is the stored
 /// type at the representation's levels (`typeR`, `docs/nested-public/contract.md` §0).
 fn tables_struct(r: &mut Rule<'_>) {
     let key = key(r);

@@ -7,10 +7,14 @@
 //! con-leche's `ConLeche/` directory, at the revision pinned in `fv/lake-manifest.json`.
 //!
 //! Representation, fixed by the nested design: a constant name is its slot, a level parameter
-//! name is its position, and con-leche's `Nat` and `Int` are `u64` and `i64`. All arithmetic
-//! goes through `add`, `sub` and the conversions below, which refuse (panic with `OUT_OF_RANGE`)
-//! in every build profile rather than compute a result con-leche would not. No slot or level
-//! position may be `ANONYMOUS`; `valid::validate` enforces that at the checker's entry. A `Default` impl gives the value of con-leche's
+//! name is its position, and con-leche's `Nat` and `Int` are `u64` and `i64`. Additions go
+//! through `add` and `int_add`, which refuse (panic with `OUT_OF_RANGE`) in every build profile
+//! rather than compute a result con-leche would not; subtraction is con-leche's truncated `Nat`
+//! subtraction (`sub`, or `saturating_sub` directly); lengths and positions convert through
+//! `len`, `pos` and `count`, except three direct `as usize` casts of a `Nat`, exact where `usize`
+//! has 64 bits. At `check::check_relaxed`'s entry, `valid::validate` refuses `ANONYMOUS` as a slot
+//! or level position of the witness, and `valid::validate_vlean` refuses vlean-side slots at or
+//! above `MOTIVE` and arities above it. A `Default` impl gives the value of con-leche's
 //! `Inhabited` instance, which `getD … default` reads off the end of a list.
 //!
 //! `check::check_relaxed` checks the nested arm; its caller's obligations are:

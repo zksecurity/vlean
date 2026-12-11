@@ -1239,7 +1239,7 @@ fn source_ind(s: &Structural, row: &RuleInstance, name: Id) -> Result<()> {
     ))
 }
 
-/// `literalSite ctx (fuel + 1) depth e = true` (`NestedPublicSites.lean:71–89`).
+/// `literalSite ctx (fuel + 1) depth e = true` (`NestedPublicSites.lean:19–37`).
 fn site(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
     let n = |name| number(&row.fields, name);
     let node = |name| stores.expressions.get(n(name)).map(|e| e.node.clone());
