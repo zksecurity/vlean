@@ -206,8 +206,20 @@ impl<'a> Hashes<'a> {
         // the root that the seal authenticates. Seed them before any digest that may mention them.
         hashes.seed_nested()?;
         for row in &cert.rules {
-            if row.rule.starts_with("red-iota") {
-                roots.push(Node::Expr(rule_id(row, "rhs")));
+            match row.rule.as_str() {
+                // The nested specification fold reads each member type's block-relative digest
+                // and axiom set (`np-seal-spec-ctor-*`, `docs/nested-public/seal.md`).
+                "np-seal-spec-ctor-nil" | "np-seal-spec-ctor-step" => {
+                    let key = if row.rule == "np-seal-spec-ctor-nil" {
+                        "slot"
+                    } else {
+                        "ctor"
+                    };
+                    let member = &cert.slots.rows[rule_id(row, key) as usize].node;
+                    roots.push(Node::BlockExpr(rule_id(row, "block"), member.ty));
+                }
+                name if name.starts_with("red-iota") => roots.push(Node::Expr(rule_id(row, "rhs"))),
+                _ => (),
             }
         }
         let mut direct_rows: Vec<_> = cert

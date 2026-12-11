@@ -596,8 +596,11 @@ fn src_ctor() {
         Expect::Bus(Bus::BlockType),
         "parent at another member index",
     );
-    // Rejected: `first` at the parent's own rank, so neither the parent nor its constructor's
-    // facts lie before it.
+    // Rejected: `first` at the parent's own rank. This does not isolate `rank(ind) < first`: no
+    // storable state separates it, since `CtorOf(k, ind, j)` puts `k` under its parent's
+    // admission root, so the constructor's ranked facts sit at the parent's rank; the replay
+    // stops at the constructor's premise, and at the AIR the parent's rank is the record of the
+    // schema field `ind` and its range check `first − rank − 1` equals the premises' checks.
     let mut t = tree();
     t.spec_prefix();
     for (i, c) in members.into_iter().enumerate() {
@@ -947,13 +950,55 @@ fn lit_str() {
         }
     }
     at_first(&mut rows, "np-view-lit-str", first, &fields);
-    let traces = rows.traces(&m);
-    rows.reject_traces(
+    rows.reject(
         &m,
-        &traces,
+        "c is not the pinned literal package member",
         Expect::Bus(Bus::Address),
         "Nat as the string type",
     );
+    // Rejected: each `StringSlots` member replaced by another member of the same arity, whose
+    // type fact holds but whose address is not the pinned one.
+    for (name, other) in [
+        ("string_of_list", "char_of_nat"),
+        ("char_of_nat", "string_of_list"),
+        ("list_nil", "list_cons"),
+        ("list_cons", "list_nil"),
+    ] {
+        let (mut rows, first, mut fields) = literals();
+        let value =
+            |fields: &[(&str, u64)], key: &str| fields.iter().find(|(n, _)| *n == key).unwrap().1;
+        let replacement = value(&fields, other);
+        let index = PREMISES
+            .iter()
+            .position(|p| {
+                let premise = [
+                    "c",
+                    "nat_zero",
+                    "nat_succ",
+                    "string_of_list",
+                    "list_nil",
+                    "list_cons",
+                    "char_of_nat",
+                ];
+                premise.iter().position(|n| *n == name).map(|i| PREMISES[i]) == Some(*p)
+            })
+            .unwrap();
+        let rank = rank_of(&rows, replacement);
+        for (n, v) in fields.iter_mut() {
+            if *n == name {
+                *v = replacement;
+            } else if *n == PREMISES[index] {
+                *v = rank;
+            }
+        }
+        at_first(&mut rows, "np-view-lit-str", first, &fields);
+        rows.reject(
+            &m,
+            &format!("{name} is not the pinned literal package member"),
+            Expect::Bus(Bus::Address),
+            name,
+        );
+    }
 }
 
 /// The honest header of `super::np_header` with one block view row of `rule` built by `fields`
@@ -1074,6 +1119,16 @@ fn stage_blk() {
         });
         rows.accept(&m);
     }
+    // Rejected: the former at stage 4, beyond `ruleStage`.
+    let rows = block_view("np-view-stage-blk", |t| {
+        [vec![("s", 4)], tree_mem(t)].concat()
+    });
+    rows.reject(
+        &m,
+        "stage is not 1, 2 or 3",
+        Expect::Bus(Bus::Range12),
+        "former at stage 4",
+    );
     // Rejected: the former at the stage before the block.
     let rows = block_view("np-view-stage-blk", |t| {
         [vec![("s", 0)], tree_mem(t)].concat()
@@ -1099,6 +1154,13 @@ fn stage_src_family() {
     };
     stage("LeftTree", 0).accept(&m);
     stage("RightTree", 3).accept(&m);
+    // Rejected: stage 4 does not exist.
+    stage("LeftTree", 4).reject(
+        &m,
+        "stage is not below 4",
+        Expect::Bus(Bus::Range12),
+        "family at stage 4",
+    );
     // Rejected: a constructor is not a family.
     stage("LeftTree.leaf", 0).reject(
         &m,
@@ -1124,6 +1186,15 @@ fn stage_src_stuck() {
     };
     // `opaque NestedNameSource (α : Type) : Type := α`.
     stage("NestedNameSource").accept(&m);
+    // `axiom LeftDependency : Type` (`InductiveAdmission.lean`).
+    let cert = emit(INDUCTIVES, &["LeftDependency"]);
+    let first = after(&cert);
+    let mut rows = Rows::from_certificate(cert);
+    let c = nested::slot_named(rows.certificate(), "LeftDependency") as u64;
+    let mut fields = thm_fields(&rows, c);
+    fields.push(("s", 0));
+    at_first(&mut rows, "np-view-stage-src-stuck", first, &fields);
+    rows.accept(&m);
     // Rejected: an inductive is not a stuck head.
     stage("NestedNameField").reject(
         &m,
