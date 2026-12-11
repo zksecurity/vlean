@@ -1023,3 +1023,106 @@ fn tables_agree_with_conleche_corpus() {
     assert!(some >= 10 && none >= 3 && skipped == 0 && rescoped >= 1);
     b.rows.accept(&m);
 }
+
+/// `tables-struct` without each fact it reads, and the `res-*` rows each on a term of another
+/// shape or without a child's resolution or a literal's support.
+#[test]
+fn struct_and_res_premises() {
+    let m = Mutations::new();
+    for bus in [Bus::NpStrip, Bus::NpBvarSeq, Bus::NpCtorE] {
+        let b = super::harness::dropping(
+            move |b, _| b == bus,
+            || {
+                let mut b = with_params(1);
+                let members = block_members(&b);
+                tables_rows(&mut b, &members).unwrap();
+                b
+            },
+        );
+        b.rows.reject(
+            &m,
+            MISSING,
+            Expect::Bus(bus),
+            &format!("tables-struct without {bus:?}"),
+        );
+    }
+    // `res-sort` on a variable, `res-bvar` on a sort.
+    for (rule, sort) in [("np-tables-res-sort", false), ("np-tables-res-bvar", true)] {
+        let mut b = Block::new();
+        let e = if sort {
+            b.rows.sort_zero()
+        } else {
+            b.rows.bvar(0)
+        };
+        b.row(rule, &[("lvl", 2), ("e", e)]);
+        b.rows.reject(
+            &m,
+            "shape mismatch",
+            Expect::Air("group-np-iota"),
+            &format!("{rule} on another shape"),
+        );
+    }
+    // A compound without one child's resolution: the child's own row removed.
+    let compounds: Vec<(&str, Box<dyn Fn(&mut Rows) -> u64>, &str)> = vec![
+        (
+            "np-tables-res-app",
+            Box::new(|r| {
+                let (s, x) = (r.sort_zero(), r.bvar(0));
+                r.app(x, s)
+            }),
+            "np-tables-res-sort",
+        ),
+        (
+            "np-tables-res-pi",
+            Box::new(|r| {
+                let (s, x) = (r.sort_zero(), r.bvar(0));
+                r.pi(s, x)
+            }),
+            "np-tables-res-bvar",
+        ),
+        (
+            "np-tables-res-lam",
+            Box::new(|r| {
+                let (s, x) = (r.sort_zero(), r.bvar(0));
+                r.lam(s, x)
+            }),
+            "np-tables-res-bvar",
+        ),
+        (
+            "np-tables-res-let",
+            Box::new(|r| {
+                let (s, x) = (r.sort_zero(), r.bvar(0));
+                r.let_(s, s, x)
+            }),
+            "np-tables-res-bvar",
+        ),
+    ];
+    for (rule, term, child) in compounds {
+        let mut b = Block::new();
+        let e = term(&mut b.rows);
+        res_rows(&mut b, 2, e);
+        b.rows.remove(child, 0);
+        b.rows.reject(
+            &m,
+            &format!("{MISSING}NpRes("),
+            Expect::Bus(Bus::NpRes),
+            &format!("{rule} without a child"),
+        );
+    }
+    // `res-str` without its literal support.
+    let b = super::harness::dropping(
+        |b, _| b == Bus::NpLit,
+        || {
+            let mut b = Block::new();
+            let st = b.rows.node(ExprNode::Str { value: "a".into() });
+            res_rows(&mut b, 2, st);
+            b
+        },
+    );
+    b.rows.reject(
+        &m,
+        &format!("{MISSING}NpLit("),
+        Expect::Bus(Bus::NpLit),
+        "res-str without its support",
+    );
+}
