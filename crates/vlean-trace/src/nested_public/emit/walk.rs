@@ -514,9 +514,11 @@ fn frame(
     debug_assert_eq!(gn, cx.ea(&gni));
     let names: Vec<Name> = grp.iter().map(|p| p.0).collect();
     let (gcs, cs) = group_ctors(cx, w, len(ds.len()), &names, 0);
-    let holes_e = walk_reads::hole_map(cx, hi, us, &gte);
+    // `grpHoles`: `NpMap` op 12, read at the empty level array (op 12 reads none).
+    let holes_e = shift::map(cx, shift::Op::Hole { hi }, &gte);
     assert_eq!(holes_e, pos::grp_holes(hi, grp));
     let holes = cx.es(&holes_e);
+    let lnil = cx.la(&[]);
     let (keys, bases) = grp_news(cx, hi, us, ds, grp, 0, holes);
     let keysv = ids(
         cx,
@@ -616,6 +618,7 @@ fn frame(
         .n("p_b_prime", pb2)
         .n("h_prime", h2)
         .n("m", *m)
+        .n("lnil", lnil)
         .keyed(cx, "np-walk-frame");
     h
 }
