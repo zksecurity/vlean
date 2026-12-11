@@ -174,6 +174,18 @@ fn hand_built_traces_are_rejected_after_a_cell_mutation() {
 #[test]
 fn the_bus_contract_is_declared_consistently() {
     use vlean_circuit::rule::nested_public::contract::{Ty, DECLS};
+    // The generated files are what the generator writes from the table, byte for byte after
+    // rustfmt: a hand edit of one (two same-typed fields swapped, an argument renamed) fails.
+    let check = std::process::Command::new("python3")
+        .args(["scripts/nested-public-contract.py", "--check"])
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+        .output()
+        .expect("python3 runs the contract generator");
+    assert!(
+        check.status.success(),
+        "{}",
+        String::from_utf8_lossy(&check.stderr)
+    );
     let table: Vec<_> = include_str!("../../../src/rule/nested_public/contract.tsv")
         .lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'))

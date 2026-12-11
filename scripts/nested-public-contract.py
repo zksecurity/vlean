@@ -8,10 +8,14 @@ fixed index, fields in order, meaning) and writes:
 * crates/vlean-circuit/src/rule/nested_public/contract.rs (message builders and `DECLS`);
 * crates/vlean-refcheck/src/structural/nested_public/contract.rs (the replay facts).
 
-Run it from the repository root after editing the table, then `cargo fmt --all`. The kernel test
-`the_bus_contract_is_declared_consistently` fails when the generated files lag the table.
+Run it from the repository root after editing the table, then `cargo fmt --all`. With `--check`
+it writes nothing: it formats what it would write with rustfmt and fails unless every generated
+file equals the committed one byte for byte. The kernel test
+`the_bus_contract_is_declared_consistently` runs that check, so a hand edit of a generated file
+(a swapped field, a renamed argument) fails it.
 """
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -221,16 +225,38 @@ def refcheck(buses):
     return "".join(out)
 
 
+def rustfmt(source):
+    """`source` as `cargo fmt` leaves it (the workspace edition, default configuration)."""
+    return subprocess.run(
+        ["rustfmt", "--edition", "2021", "--emit", "stdout"],
+        input=source, capture_output=True, text=True, check=True, cwd=ROOT,
+    ).stdout
+
+
 def main():
+    check = sys.argv[1:] == ["--check"]
+    if sys.argv[1:] not in ([], ["--check"]):
+        sys.exit("usage: nested-public-contract.py [--check]")
     buses = read_table()
     air = AIR.read_text()
     if BEGIN not in air or END not in air:
         sys.exit(f"{AIR}: missing the generated region markers")
     head, rest = air.split(BEGIN)
     _, tail = rest.split(END)
-    AIR.write_text(head + enum_region(buses) + tail)
-    CIRCUIT.write_text(circuit(buses))
-    REFCHECK.write_text(refcheck(buses))
+    outputs = {
+        AIR: head + enum_region(buses) + tail,
+        CIRCUIT: circuit(buses),
+        REFCHECK: refcheck(buses),
+    }
+    if check:
+        stale = [path for path, text in outputs.items() if rustfmt(text) != path.read_text()]
+        if stale:
+            names = ", ".join(str(path.relative_to(ROOT)) for path in stale)
+            sys.exit(f"generated from contract.tsv, these files differ: {names}")
+        print(f"{len(buses)} buses, generated files current")
+        return
+    for path, text in outputs.items():
+        path.write_text(text)
     print(f"{len(buses)} buses")
 
 
