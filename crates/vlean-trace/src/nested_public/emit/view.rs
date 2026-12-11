@@ -417,3 +417,104 @@ fn ctor_list(cx: &mut Cx, c: Name, i: u64, ks: &[Name]) -> Id {
     }
     cx.ea(&names)
 }
+
+// The view's facts as their readers see them.
+
+/// The fields of an `NpViewInd` fact after `K, lvl, c`, with the entry's record.
+pub struct ViewInd {
+    pub arity: u64,
+    pub ty: Id,
+    pub nparams: u64,
+    pub n_idx: u64,
+    pub all: Id,
+    pub ctors: Id,
+    pub cv: ConstantVal,
+}
+
+/// `NpViewInd(K, 0, c, arity, type, nparams, nIdx, all, ctors)` for the source inductive `c`
+/// (`np-view-src-ind`), `type` raw and `all`, `ctors` as `const(·, [])` arrays.
+pub fn ind(cx: &mut Cx, c: Name) -> ViewInd {
+    let (lvl, ci) = any(cx, c);
+    assert_eq!(lvl, 0, "NpViewInd of {c} outside the source view");
+    let ConstantInfo::IndInfo(cv, caps) = ci else {
+        panic!("the constant {c} is no inductive in the source view");
+    };
+    let names = |cx: &mut Cx, ns: &[Name]| {
+        let nil = cx.la(&[]);
+        let ids: Vec<Id> = ns
+            .iter()
+            .map(|n| {
+                let slot = cx.slot(*n);
+                cx.cnst(slot, nil)
+            })
+            .collect();
+        cx.ea(&ids)
+    };
+    ViewInd {
+        arity: len(cv.level_params.len()),
+        ty: cx.e_in(&cv.ty, &cv.level_params),
+        nparams: caps.nparams,
+        n_idx: caps.n_idx,
+        all: names(cx, &caps.all),
+        ctors: names(cx, &caps.ctors),
+        cv,
+    }
+}
+
+/// `NpFCtor(K, k, arity, type, np, nf)`: `F k = ctorInfo cvj np nf _` in the pushDelta view (a
+/// source constructor, `np-view-src-ctor`, or a block constructor, `np-view-blk-ctor`). Returns
+/// `cvj` and `np`.
+pub fn fctor(cx: &mut Cx, k: Name) -> (ConstantVal, u64) {
+    let x = cx.x;
+    let sh = shape(&x.p, &x.w.sort);
+    let env = x.src.environment();
+    let pushed = vlean_conleche::install::push_delta(
+        &env,
+        &vlean_conleche::install::block_constants(&sh),
+        &x.w.tables,
+    );
+    let Some(ConstantInfo::CtorInfo(cv, np, _, _)) = pushed.find(k) else {
+        panic!("{k} is no constructor of the pushDelta view");
+    };
+    any(cx, k);
+    (cv, np)
+}
+
+/// `NpViewNot(K, c, tag)`: `c` has no source record of kind `tag` (0 former, 2 constructor,
+/// 3 alias or definition, `NestedSources.lean:66–81`), by the kind of its slot (`not-ind`,
+/// `not-ctor`, `not-defn-kind`) or, failing that, by its admission at or after `first`
+/// (`not-late`). The `natOpClass` and eliminator arms (`not-defn-natop`, `not-defn-elim`) read
+/// `NatOp` facts the emission context does not have; no repository input reaches them.
+pub fn not(cx: &mut Cx, c: Name, tag: u64) {
+    use vlean_cert::SlotKind;
+    let slot = cx.slot(c);
+    let kind = cx.kind(slot);
+    let rule = match tag {
+        0 if kind != SlotKind::Inductive => Some("np-view-not-ind"),
+        2 if kind != SlotKind::Constructor => Some("np-view-not-ctor"),
+        3 if kind != SlotKind::Definition => Some("np-view-not-defn-kind"),
+        _ => None,
+    };
+    if let Some(rule) = rule {
+        at_first(cx, rule, &[("c", slot)]);
+    } else {
+        assert!(
+            cx.rank(slot) >= cx.key[1],
+            "{c} (kind {kind:?}) has no NpViewNot row for tag {tag}"
+        );
+        at_first(cx, "np-view-not-late", &[("c", slot), ("tag", tag)]);
+    }
+}
+
+/// `NpAnnRole(K, c, arity)`: `Reserved.annotations c = some arity` for a slot of the context
+/// before the block whose address is the pinned address of a binder annotation of that arity
+/// (`annrole-two`: `optParam`, `autoParam`; `annrole-one`: `outParam`, `semiOutParam`).
+pub fn ann_role(cx: &mut Cx, c: Name, arity: u64) {
+    let slot = cx.slot(c);
+    let rule = match arity {
+        2 => "np-view-annrole-two",
+        1 => "np-view-annrole-one",
+        _ => panic!("no binder annotation of arity {arity}"),
+    };
+    at_first(cx, rule, &[("c", slot)]);
+}

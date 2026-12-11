@@ -17,7 +17,7 @@ use vlean_conleche::{add, len, Name, Nat};
 use super::cx::Cx;
 use super::shift::Op;
 use super::sink::Id;
-use super::{catalog, header, main, shift, tele, view};
+use super::{classes, header, main, occur, shift, tele, view};
 
 /// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
@@ -83,62 +83,23 @@ fn hdr(cx: &mut Cx) -> Fields {
     NAMES.into_iter().zip(header::hdr(cx)).collect()
 }
 
-/// The header arrays `hdra_*` of a row (`NpHdrA(K, …)`, provided by `np-header-hdr`), computed as
-/// the header computes them.
+/// The header arrays `hdra_*` of a row (`NpHdrA(K, …)`, [`header::hdr_a`]).
 fn hdr_a(cx: &mut Cx) -> Fields {
-    let x = cx.x;
-    let (b, w) = (&x.p.original, &x.w);
-    let sh = sh(cx);
-    let (nu, np, large) = (b.num_universes, b.num_params, cx.large());
-    let ps = sh.lps();
-    let sh_levels: Vec<Level> = ps.iter().map(|&p| Level::Param(p)).collect();
-    let param_ids: Vec<Id> = w.params.iter().map(|e| cx.e(e)).collect();
-    let params = cx.ea(&param_ids);
-    let holes = cx.es(&w.holes);
-    let phs = tele::fvar_seq(cx, np, 0);
-    let phs = cx.es(&phs);
-    let chs = tele::fvar_seq(cx, len(b.members.len()), np);
-    let chs = cx.es(&chs);
-    let id_lv = catalog::level_params(cx, 0, nu);
-    let sh_lv = catalog::level_params(cx, large, nu);
-    let rec_lv = catalog::level_params(cx, 0, nu + large);
-    let elim = cx.l(&g(cx).elim);
-    let mut t_holes = vec![];
-    let mut apps = vec![];
-    for (t, m) in sh.members.iter().enumerate() {
-        let r = shift::linst(cx, &ps, &m.cv_t.ty, &sh_levels);
-        let typer = cx.e(&r);
-        t_holes.push(cx.fvar(np + len(t), typer));
-        let slot = cx.slot(m.cv_t.name);
-        let head = cx.cnst(slot, sh_lv);
-        apps.push(main::apps(cx, head, &param_ids));
-    }
-    let t_holes = cx.ea(&t_holes);
-    let member_apps = cx.ea(&apps);
-    let lnil = cx.la(&[]);
-    let recs: Vec<Id> = sh
-        .recs
-        .iter()
-        .map(|r| {
-            let slot = cx.slot(r.cv_r.name);
-            cx.cnst(slot, lnil)
-        })
-        .collect();
-    let recs = cx.ea(&recs);
-    vec![
-        ("hdra_params", params),
-        ("hdra_holes", holes),
-        ("hdra_t_holes", t_holes),
-        ("hdra_phs", phs),
-        ("hdra_chs", chs),
-        ("hdra_id_lv", id_lv),
-        ("hdra_sh_lv", sh_lv),
-        ("hdra_rec_lv", rec_lv),
-        ("hdra_elim", elim),
-        ("hdra_names", cx.key[0]),
-        ("hdra_recs", recs),
-        ("hdra_member_apps", member_apps),
-    ]
+    const NAMES: [&str; 12] = [
+        "hdra_params",
+        "hdra_holes",
+        "hdra_t_holes",
+        "hdra_phs",
+        "hdra_chs",
+        "hdra_id_lv",
+        "hdra_sh_lv",
+        "hdra_rec_lv",
+        "hdra_elim",
+        "hdra_names",
+        "hdra_recs",
+        "hdra_member_apps",
+    ];
+    NAMES.into_iter().zip(header::hdr_a(cx)).collect()
 }
 
 /// The arrays `enil`, `lnil` of a row (`NpMap`'s unused arrays).
@@ -174,18 +135,17 @@ fn gen_hdr(cx: &mut Cx) -> (Id, Vec<Id>, Id, Vec<Id>) {
     (pre, pre_ids, pvars, pvar_ids)
 }
 
-/// The class entry's fields `NpCls(K, c, …)` (family `header`) but `c` and `member`.
+/// The class entry's fields `NpCls(K, c, …)` ([`header::cls`]) but `c` and `member`.
 fn cls(cx: &mut Cx, c: Nat) -> Fields {
-    let g = g(cx);
-    let m = &g.cls[c as usize];
+    let f = header::cls(cx, c as usize);
     vec![
-        ("ind", cx.slot(m.ind)),
-        ("lvls", cx.ls(&m.lvls)),
-        ("ds", cx.es(&m.ds)),
-        ("n_pc", m.n_pc),
-        ("n_idx", m.n_idx),
-        ("n_ctors", len(m.ctors.len())),
-        ("former_ty", cx.e(&g.former_tys[c as usize])),
+        ("ind", f.ind),
+        ("lvls", f.lvls),
+        ("ds", f.ds),
+        ("n_pc", f.n_pc),
+        ("n_idx", f.n_idx),
+        ("n_ctors", f.n_ctors),
+        ("former_ty", f.former_ty),
     ]
 }
 
@@ -195,96 +155,54 @@ fn member(m: &TargetMajor) -> u64 {
 }
 
 /// The slot `s` of `w.read.slots` as `NpSlot(K, s, motive, ind, lvls, ds, cls, ctor, nIhs)`
-/// (family `header`): `(motive, cls, ctor)` and the fields `ind`, `lvls`, `ds`, `n_ihs`.
+/// ([`header::slot`]): `(motive, cls, ctor)` and the fields `ind`, `lvls`, `ds`, `n_ihs`.
 fn slot_entry(cx: &mut Cx, s: Nat) -> (u64, u64, Id, Fields) {
-    let slots = &g(cx).slots;
-    match &slots[s as usize] {
-        ClassSlot::Motive(key) => {
-            let cls = len(slots[..s as usize]
-                .iter()
-                .filter(|x| matches!(x, ClassSlot::Motive(_)))
-                .count());
-            let ind = cx.slot(key.ind);
-            let fields = vec![
-                ("ind", ind),
-                ("lvls", cx.ls(&key.lvls)),
-                ("ds", cx.es(&key.ds)),
-                ("n_ihs", 0),
-            ];
-            (1, cls, ind, fields)
-        }
-        ClassSlot::Minor(c, ctor, ihs) => {
-            let ctor = cx.slot(*ctor);
-            let fields = vec![
-                ("ind", ctor),
-                ("lvls", cx.la(&[])),
-                ("ds", cx.ea(&[])),
-                ("n_ihs", len(ihs.len())),
-            ];
-            (0, *c, ctor, fields)
-        }
-    }
+    let f = header::slot(cx, s as usize);
+    let fields = vec![
+        ("ind", f.ind),
+        ("lvls", f.lvls),
+        ("ds", f.ds),
+        ("n_ihs", f.n_ihs),
+    ];
+    (f.motive, f.cls, f.ctor, fields)
 }
 
-/// The generator entry `NpGenCtor(K, c, j, slot, nF, tyD, tyN, s)` (family `header`): its
+/// The generator entry `NpGenCtor(K, c, j, slot, nF, tyD, tyN, s)` ([`header::gen_ctor`]): its
 /// fields, `s` the minor slot of the constructor.
 fn gen_ctor(cx: &mut Cx, c: Nat, j: Nat) -> Fields {
-    let g = g(cx);
-    let x = &g.ctors[c as usize][j as usize];
-    let s = g
-        .slots
-        .iter()
-        .position(|sl| matches!(sl, ClassSlot::Minor(c2, k, _) if *c2 == c && *k == x.cv.name))
-        .expect("the minor slot of a generated constructor");
-    vec![
-        ("slot", cx.slot(x.cv.name)),
-        ("n_f", x.n_f),
-        ("ty_d", cx.e(&x.ty_d)),
-        ("ty_n", cx.e(&x.ty_n)),
-        ("s", len(s)),
-    ]
+    let f = header::gen_ctor(cx, c as usize, j as usize);
+    ["slot", "n_f", "ty_d", "ty_n", "s"]
+        .into_iter()
+        .zip(f)
+        .collect()
 }
 
-// Facts of families that do not provide them yet, stated by hand from the mirror.
+// Facts of other families, read through their emitters.
 
-/// `NpMotPos(K, s, mp)` (family `classes`): the motive positions `< s` as `bvar` codes; returns
-/// `mp` and its entries.
+/// `NpMotPos(K, s, mp)` ([`classes::mot_pos`]): the motive positions `< s` as `bvar` codes;
+/// returns `mp` and its entries.
 fn mot_pos(cx: &mut Cx, s: Nat) -> (Id, Vec<Id>) {
-    let slots = &g(cx).slots;
-    let ids: Vec<Id> = (0..s)
-        .filter(|&p| matches!(slots[p as usize], ClassSlot::Motive(_)))
-        .map(|p| cx.node(vlean_cert::ExprNode::Bvar { index: p }))
+    let ps = classes::mot_pos(cx, s as usize);
+    let ids: Vec<Id> = ps
+        .iter()
+        .map(|&p| cx.node(vlean_cert::ExprNode::Bvar { index: p }))
         .collect();
-    let mp = cx.ea(&ids);
-    let key = cx.key;
-    cx.assume("NpMotPos", &[key[0], key[1], s, mp]);
-    (mp, ids)
+    (cx.ea(&ids), ids)
 }
 
-/// `NpClasses(K)` (family `classes`): C20–C24.
-fn classes_done(cx: &mut Cx) {
-    let key = cx.key;
-    cx.assume("NpClasses", &key);
-}
-
-/// `NpOcc(w, names, 0, 0, bit)` (family `occur`): `bit = w.nestOcc names 0 0`, `names` the
+/// `NpOcc(w, names, 0, 0, bit)` ([`occur::occ`]): `bit = w.nestOcc names 0 0`, `names` the
 /// block's members.
 fn occ(cx: &mut Cx, w: &Expr) -> bool {
-    let bit = expr::nest_occ(&sh(cx).member_names(), 0, 0, w);
-    let wi = cx.e(w);
-    let names = cx.key[0];
-    cx.assume("NpOcc", &[wi, names, 0, 0, u64::from(bit)]);
-    bit
+    let names = header::names(cx);
+    occur::occ(cx, w, &names, 0, 0)
 }
 
-/// `NpPiAll(e, n, ds, res)` (family `tele`) for a view entry's raw type `e` over `ps`:
-/// `tele::pi_all` stores judged terms only. Returns `(n, ds, res)`.
+/// `NpPiAll(e, n, ds, res)` ([`tele::pi_all_in`]) for a view entry's raw type `e` over `ps`.
+/// Returns `(n, ds, res)`.
 fn pi_all_raw(cx: &mut Cx, e: &Expr, ps: &[Name]) -> (Nat, Id, Id) {
-    let (ds, res) = expr::pi_binders(e);
-    let ei = cx.e_in(e, ps);
+    let (ds, res) = tele::pi_all_in(cx, ps, e);
     let dsi: Vec<Id> = ds.iter().map(|d| cx.e_in(d, ps)).collect();
     let (dsa, resi) = (cx.ea(&dsi), cx.e_in(&res, ps));
-    cx.assume("NpPiAll", &[ei, len(ds.len()), dsa, resi]);
     assert!(matches!(res, Expr::Sort(_)), "a definition-headed former");
     (len(ds.len()), dsa, resi)
 }
@@ -506,14 +424,16 @@ pub fn former_ty(cx: &mut Cx, c: Nat) {
         // `| some t => (p.formers.getD t default).type`: the member's `NpMem.typeR`
         Some(t) => {
             let sh = sh(cx);
-            let mem = &sh.members[t as usize];
-            assert_eq!(ft, &mem.cv_t.ty, "the former type of member {t}");
-            let mtype = cx.e_in(&mem.cv_t.ty, &mem.cv_t.level_params);
+            assert_eq!(
+                ft, &sh.members[t as usize].cv_t.ty,
+                "the former type of member {t}"
+            );
+            let [mslot, m_n_idx, m_n_ctors, mtype, _] = header::mem(cx, t as usize);
             fields.extend([
                 ("t", t),
-                ("mslot", cx.slot(mem.cv_t.name)),
-                ("m_n_idx", mem.n_idx),
-                ("m_n_ctors", len(mem.ctors.len())),
+                ("mslot", mslot),
+                ("m_n_idx", m_n_idx),
+                ("m_n_ctors", m_n_ctors),
                 ("mtype", mtype),
             ]);
             cx.keyed("np-generator-formerty-member", &fields);
@@ -521,40 +441,18 @@ pub fn former_ty(cx: &mut Cx, c: Nat) {
         // `| none => (pubOutsideFormer fe m.ind m.lvls).map (·.2)`: the source view type at the
         // class's levels, sort-headed
         None => {
-            let (lvl, ci) = view::any(cx, m.ind);
-            assert_eq!(lvl, 0, "an outside class is a source inductive");
-            let ConstantInfo::IndInfo(vcv, caps) = ci else {
-                panic!("{} is not an inductive in the view", m.ind);
-            };
-            let ps = &vcv.level_params;
-            let vtype = cx.e_in(&vcv.ty, ps);
-            let (pn, pds, pres) = pi_all_raw(cx, &vcv.ty, ps);
-            let out = shift::linst(cx, ps, &vcv.ty, &m.lvls);
+            let v = view::ind(cx, m.ind);
+            let ps = &v.cv.level_params;
+            let (pn, pds, pres) = pi_all_raw(cx, &v.cv.ty, ps);
+            let out = shift::linst(cx, ps, &v.cv.ty, &m.lvls);
             assert_eq!(&out, ft, "the former type of outside class {c}");
-            let lnil = cx.la(&[]);
-            let all: Vec<Id> = caps
-                .all
-                .iter()
-                .map(|&n| {
-                    let s = cx.slot(n);
-                    cx.cnst(s, lnil)
-                })
-                .collect();
-            let ctors: Vec<Id> = caps
-                .ctors
-                .iter()
-                .map(|&n| {
-                    let s = cx.slot(n);
-                    cx.cnst(s, lnil)
-                })
-                .collect();
             fields.extend([
-                ("arity", len(ps.len())),
-                ("vtype", vtype),
-                ("nparams", caps.nparams),
-                ("v_n_idx", caps.n_idx),
-                ("all", cx.ea(&all)),
-                ("ctors", cx.ea(&ctors)),
+                ("arity", v.arity),
+                ("vtype", v.ty),
+                ("nparams", v.nparams),
+                ("v_n_idx", v.n_idx),
+                ("all", v.all),
+                ("ctors", v.ctors),
                 ("pn", pn),
                 ("pds", pds),
                 ("pres", pres),
@@ -1170,7 +1068,7 @@ pub fn gen(cx: &mut Cx) {
     let g = g(cx);
     gen_step(cx);
     pre_all(cx);
-    classes_done(cx);
+    classes::classes(cx);
     let (pre, pre_ids, pvars, _) = gen_hdr(cx);
     let sb = tele::drop_l(cx, &pre_ids, g.n_p);
     let (pmap, pmap_ids) = fvtype(cx, &g.params);

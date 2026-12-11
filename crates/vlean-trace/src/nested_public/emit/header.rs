@@ -97,28 +97,18 @@ fn emit(cx: &mut Cx, h: &[u64; 16]) {
     let x = cx.x;
     let (b, w) = (&x.p.original, &x.w);
     let sh = shape(&x.p, &w.sort);
-    let recursors = x.p.recursors();
     let (nu, np, large) = (b.num_universes, b.num_params, cx.large());
     let k = len(b.members.len());
     let hdr: Fields = HDR.iter().copied().zip(h.iter().copied()).collect();
     let (lnil, zero) = (cx.la(&[]), cx.l(&Level::Zero));
     let ps = sh.lps();
-    let rs = cx.a2().to_vec();
     let sh_levels: Vec<Level> = ps.iter().map(|&p| Level::Param(p)).collect();
 
     // `np-header-hdr`: the arrays, `w.gen.pre` and its variables.
     super::seal::anchor(cx);
     let params: Vec<Id> = w.params.iter().map(|e| cx.e(e)).collect();
     let params_a = cx.ea(&params);
-    let holes = cx.es(&w.holes);
-    let phs = tele::fvar_seq(cx, np, 0);
-    let phs = cx.es(&phs);
-    let chs = tele::fvar_seq(cx, k, np);
-    let chs = cx.es(&chs);
-    let idlv = catalog::level_params(cx, 0, nu);
     let shlv = catalog::level_params(cx, large, nu);
-    let reclv = catalog::level_params(cx, 0, nu + large);
-    let elim = if large == 1 { cx.param(0) } else { zero };
     let names: Vec<Id> = cx_names(cx, &sh.member_names());
     let slots: Vec<Id> = sh.member_names().iter().map(|&n| cx.slot(n)).collect();
     // The members' shifted types, holes and applications.
@@ -157,19 +147,30 @@ fn emit(cx: &mut Cx, h: &[u64; 16]) {
             "a large block whose sort may be zero"
         );
     }
-    let hdra: Fields = vec![
-        ("params", params_a),
-        ("holes", holes),
-        ("tholes", tholes_a),
-        ("phs", phs),
-        ("chs", chs),
-        ("idlv", idlv),
-        ("shlv", shlv),
-        ("reclv", reclv),
-        ("elim", elim),
-        ("recs", recs),
-        ("memberapps", memberapps),
-    ];
+    let a = hdr_a_of(cx);
+    assert_eq!(
+        [a[0], a[2], a[6], a[10], a[11]],
+        [params_a, tholes_a, shlv, recs, memberapps],
+        "the header's arrays"
+    );
+    let hdra: Fields = [
+        "params",
+        "holes",
+        "tholes",
+        "phs",
+        "chs",
+        "idlv",
+        "shlv",
+        "reclv",
+        "elim",
+        "",
+        "recs",
+        "memberapps",
+    ]
+    .into_iter()
+    .zip(a)
+    .filter(|(n, _)| !n.is_empty())
+    .collect();
     let gen: Fields = vec![("pre", pre), ("pvars", pvars_a)];
     cx.keyed(
         "np-header-hdr",
@@ -183,13 +184,10 @@ fn emit(cx: &mut Cx, h: &[u64; 16]) {
         main::get(cx, &names, t);
         main::get(cx, &tholes, t);
         main::get(cx, &apps, t);
-        let mem: Fields = vec![
-            ("slot", slots[t]),
-            ("nidx", m.n_idx),
-            ("nctors", len(m.ctors.len())),
-            ("type", types[t]),
-            ("typer", typers[t]),
-        ];
+        let mem: Fields = ["slot", "nidx", "nctors", "type", "typer"]
+            .into_iter()
+            .zip(mem_of(cx, t))
+            .collect();
         let extra = [
             ("x", names[t]),
             ("lnil", lnil),
@@ -208,16 +206,14 @@ fn emit(cx: &mut Cx, h: &[u64; 16]) {
             ("mtype", types[t]),
             ("mtyper", typers[t]),
         ];
-        for (j, (cv, nf)) in m.ctors.iter().enumerate() {
+        for (j, (cv, _)) in m.ctors.iter().enumerate() {
             catalog::ctor_of(cx, cv.name, m.cv_t.name, tt, j as u64);
-            let (slot, ty) = (cx.slot(cv.name), cx.e_in(&cv.ty, &cv.level_params));
-            let r = shift::linst(cx, &ps, &cv.ty, &sh_levels);
-            let typer = cx.e(&r);
+            let [slot, nf, ty, typer] = ctor_e_of(cx, t, j);
             let ctor = [
                 ("t", tt),
                 ("j", j as u64),
                 ("slot", slot),
-                ("nf", *nf),
+                ("nf", nf),
                 ("type", ty),
                 ("typer", typer),
             ];
@@ -230,18 +226,17 @@ fn emit(cx: &mut Cx, h: &[u64; 16]) {
     for (r, rec) in sh.recs.iter().enumerate() {
         let original = r < k as usize;
         main::get(cx, &rec_names, r);
-        let nrules = len(rec.rules.len());
-        let ty = cx.e_in(&rec.cv_r.ty, &rec.cv_r.level_params);
-        let gty = cx.e(&w.gtys[r]);
+        let [slot, nidx, tgt, nrules, ty, cls, gty] = rec_e_of(cx, r);
+        assert_eq!(slot, rec_slots[r]);
         let entry = [
             ("r", r as u64),
             ("a1", a1),
-            ("slot", rec_slots[r]),
-            ("nidx", recursors[r].num_indices),
-            ("tgt", rec.tgt),
+            ("slot", slot),
+            ("nidx", nidx),
+            ("tgt", tgt),
             ("nrules", nrules),
             ("type", ty),
-            ("cls", w.read.rec_cls[r]),
+            ("cls", cls),
             ("gty", gty),
             ("x", rec_names[r]),
             ("lnil", lnil),
@@ -257,14 +252,15 @@ fn emit(cx: &mut Cx, h: &[u64; 16]) {
         } else {
             cx.keyed("np-header-rec-aux", &cat(&[&hdr, &hdra, &entry]));
         }
-        for (j, row) in rec.rules.iter().enumerate() {
+        for (j, _) in rec.rules.iter().enumerate() {
+            let [ctor, nf, rhs, gen] = rule_e_of(cx, r, j);
             let rule = [
                 ("r", r as u64),
                 ("j", j as u64),
-                ("ctor", cx.slot(row.ctor)),
-                ("nf", row.nfields),
-                ("rhs", cx.e_in(&row.rhs, &rs)),
-                ("gen", cx.e(&w.gens[r][j])),
+                ("ctor", ctor),
+                ("nf", nf),
+                ("rhs", rhs),
+                ("gen", gen),
             ];
             if original {
                 let (cv, _) = &sh.members[r].ctors[j];
@@ -286,22 +282,22 @@ fn emit(cx: &mut Cx, h: &[u64; 16]) {
 
     // Slots of `w.read.slots` and their IHs.
     let (mut motives, mut minors) = (0, 0);
-    let nil = cx.ea(&[]);
     for (s, slot) in w.read.slots.iter().enumerate() {
         let s = s as u64;
         let v = pvars[(np + s) as usize];
         main::get(cx, &pvars, (np + s) as usize);
         let var = [("v", v), ("vty", sort0_i), ("vlv", zero)];
         let sums = [("s", s), ("a1", motives), ("a2", minors)];
+        let f = slot_of(cx, s as usize);
         match slot {
-            ClassSlot::Motive(key_) => {
-                let ind = cx.slot(key_.ind);
+            ClassSlot::Motive(_) => {
+                assert_eq!(f.cls, motives);
                 let entry = [
-                    ("ind", ind),
-                    ("lvls", cx.ls(&key_.lvls)),
-                    ("ds", cx.es(&key_.ds)),
-                    ("cls", motives),
-                    ("ctor", ind),
+                    ("ind", f.ind),
+                    ("lvls", f.lvls),
+                    ("ds", f.ds),
+                    ("cls", f.cls),
+                    ("ctor", f.ctor),
                 ];
                 cx.keyed(
                     "np-header-slot-motive",
@@ -309,15 +305,14 @@ fn emit(cx: &mut Cx, h: &[u64; 16]) {
                 );
                 motives += 1;
             }
-            ClassSlot::Minor(c, ctor, ihs) => {
-                let ctor = cx.slot(*ctor);
+            ClassSlot::Minor(_, _, ihs) => {
                 let entry = [
-                    ("ind", ctor),
-                    ("lvls", lnil),
-                    ("ds", nil),
-                    ("cls", *c),
-                    ("ctor", ctor),
-                    ("nihs", len(ihs.len())),
+                    ("ind", f.ind),
+                    ("lvls", f.lvls),
+                    ("ds", f.ds),
+                    ("cls", f.cls),
+                    ("ctor", f.ctor),
+                    ("nihs", f.n_ihs),
                 ];
                 cx.keyed(
                     "np-header-slot-minor",
@@ -338,54 +333,44 @@ fn emit(cx: &mut Cx, h: &[u64; 16]) {
     let mut a1 = 0;
     for (c, m) in w.classes.iter().enumerate() {
         let cc = c as u64;
-        let nctors = len(m.ctors.len());
+        let f = cls_of(cx, c);
+        let nctors = f.n_ctors;
         let entry = [
             ("c", cc),
             ("a1", a1),
-            ("ind", cx.slot(m.ind)),
-            ("lvls", cx.ls(&m.lvls)),
-            ("ds", cx.es(&m.ds)),
-            ("npc", m.n_pc),
-            ("nidx", m.n_idx),
-            ("member", m.member.map_or(0, |t| t + 1)),
+            ("ind", f.ind),
+            ("lvls", f.lvls),
+            ("ds", f.ds),
+            ("npc", f.n_pc),
+            ("nidx", f.n_idx),
+            ("member", f.member),
             ("nctors", nctors),
-            ("formerty", cx.e(&w.gen.former_tys[c])),
+            ("formerty", f.former_ty),
         ];
         a1 += nctors;
         cx.keyed("np-header-cls", &cat(&[&hdr, &entry]));
-        for (j, (cv, nf)) in m.ctors.iter().enumerate() {
-            let slot = cx.slot(cv.name);
-            let jj = j as u64;
+        for j in 0..m.ctors.len() {
+            let (slot, nf) = cls_ctor_of(cx, c, j);
             cx.keyed(
                 "np-header-clsctor",
-                &[("c", cc), ("j", jj), ("slot", slot), ("nf", *nf)],
+                &[("c", cc), ("j", j as u64), ("slot", slot), ("nf", nf)],
             );
         }
         for (j, g) in w.gen.ctors[c].iter().enumerate() {
             let jj = j as u64;
-            let s = w
-                .read
-                .slots
-                .iter()
-                .position(
-                    |x| matches!(x, ClassSlot::Minor(c2, k2, _) if *c2 == cc && *k2 == g.cv.name),
-                )
-                .expect("the minor slot of a generated constructor");
+            let [slot, nf, tyd, tyn, s] = gen_ctor_of(cx, c, j);
             let gc = [
                 ("c", cc),
                 ("j", jj),
-                ("slot", cx.slot(g.cv.name)),
-                ("nf", g.n_f),
-                ("tyd", cx.e(&g.ty_d)),
-                ("tyn", cx.e(&g.ty_n)),
-                ("s", s as u64),
+                ("slot", slot),
+                ("nf", nf),
+                ("tyd", tyd),
+                ("tyn", tyn),
+                ("s", s),
             ];
             cx.keyed("np-header-genctor", &gc);
             for i in 0..g.n_f {
-                let (code, t, tele) = match g.kinds.get(i as usize) {
-                    None | Some(ClassField::Ordinary) => (0, 0, 0),
-                    Some(ClassField::Recursive(t, tele)) => (1, *t, *tele),
-                };
+                let (code, t, tele) = kind_of(cx, c, j, i as usize);
                 cx.keyed(
                     "np-header-kind",
                     &[
@@ -404,19 +389,14 @@ fn emit(cx: &mut Cx, h: &[u64; 16]) {
     // Projection tables and their bodies.
     for (t, tb) in w.tables.iter().enumerate() {
         let tt = t as u64;
-        let member = sh
-            .member_names()
-            .iter()
-            .position(|&n| n == tb.struct_name)
-            .expect("a table of a block member");
-        let ctor = cx.slot(tb.ctor);
+        let [member, ctor, nfields] = tbl_of(cx, t);
         cx.keyed(
             "np-header-tbl",
             &[
                 ("t", tt),
-                ("member", member as u64),
+                ("member", member),
                 ("ctor", ctor),
-                ("nfields", tb.num_fields),
+                ("nfields", nfields),
             ],
         );
         for i in 0..tb.num_fields {
@@ -551,4 +531,349 @@ fn aux(
         ]);
         cx.ranked("np-header-auxrule", first, &fields);
     }
+}
+
+// The header's facts as their readers see them. Each reader calls one of these: it emits the
+// header (once) and returns the fact's fields after `K` and its indices, computed as the header's
+// own rows carry them.
+
+/// `NpHdrA(K, params, holes, tHoles, phs, chs, idLv, shLv, recLv, elim, names, recs,
+/// memberApps)`: the 12 fields after `K` (`names` is the block, `K`'s first id).
+pub fn hdr_a(cx: &mut Cx) -> [Id; 12] {
+    hdr(cx);
+    hdr_a_of(cx)
+}
+
+fn hdr_a_of(cx: &mut Cx) -> [Id; 12] {
+    let x = cx.x;
+    let (b, w) = (&x.p.original, &x.w);
+    let sh = shape(&x.p, &w.sort);
+    let (nu, np, large) = (b.num_universes, b.num_params, cx.large());
+    let k = len(b.members.len());
+    let params: Vec<Id> = w.params.iter().map(|e| cx.e(e)).collect();
+    let params_a = cx.ea(&params);
+    let holes = cx.es(&w.holes);
+    let phs = tele::fvar_seq(cx, np, 0);
+    let phs = cx.es(&phs);
+    let chs = tele::fvar_seq(cx, k, np);
+    let chs = cx.es(&chs);
+    let idlv = catalog::level_params(cx, 0, nu);
+    let shlv = catalog::level_params(cx, large, nu);
+    let reclv = catalog::level_params(cx, 0, nu + large);
+    let elim = if large == 1 {
+        cx.param(0)
+    } else {
+        cx.l(&Level::Zero)
+    };
+    let mut tholes = vec![];
+    let mut apps = vec![];
+    for t in 0..sh.members.len() {
+        let [slot, _, _, _, typer] = mem_of(cx, t);
+        tholes.push(cx.fvar(np + len(t), typer));
+        let head = cx.cnst(slot, shlv);
+        apps.push(main::apps(cx, head, &params));
+    }
+    let (tholes, memberapps) = (cx.ea(&tholes), cx.ea(&apps));
+    let lnil = cx.la(&[]);
+    let recs: Vec<Id> = sh
+        .recs
+        .iter()
+        .map(|r| {
+            let slot = cx.slot(r.cv_r.name);
+            cx.cnst(slot, lnil)
+        })
+        .collect();
+    let recs = cx.ea(&recs);
+    [
+        params_a, holes, tholes, phs, chs, idlv, shlv, reclv, elim, cx.key[0], recs, memberapps,
+    ]
+}
+
+/// The A2 image of a block entry's stored type (`NpLInst(type, shLv)`).
+fn typer(cx: &mut Cx, ty: &Expr) -> Id {
+    let sh = shape(&cx.x.p, &cx.x.w.sort);
+    let ps = sh.lps();
+    let us: Vec<Level> = ps.iter().map(|&p| Level::Param(p)).collect();
+    let r = shift::linst(cx, &ps, ty, &us);
+    cx.e(&r)
+}
+
+/// `NpMem(K, t, slot, nIdx, nCtors, type, typeR)`: member `t`, `type` raw over `formals nu` and
+/// `typeR` its A2 image.
+pub fn mem(cx: &mut Cx, t: usize) -> [Id; 5] {
+    hdr(cx);
+    mem_of(cx, t)
+}
+
+fn mem_of(cx: &mut Cx, t: usize) -> [Id; 5] {
+    let sh = shape(&cx.x.p, &cx.x.w.sort);
+    let m = &sh.members[t];
+    [
+        cx.slot(m.cv_t.name),
+        m.n_idx,
+        len(m.ctors.len()),
+        cx.e_in(&m.cv_t.ty, &m.cv_t.level_params),
+        typer(cx, &m.cv_t.ty),
+    ]
+}
+
+/// `NpCtorE(K, t, j, slot, nF, type, typeR)`: constructor `j` of member `t`.
+pub fn ctor_e(cx: &mut Cx, t: usize, j: usize) -> [Id; 4] {
+    hdr(cx);
+    ctor_e_of(cx, t, j)
+}
+
+fn ctor_e_of(cx: &mut Cx, t: usize, j: usize) -> [Id; 4] {
+    let sh = shape(&cx.x.p, &cx.x.w.sort);
+    let (cv, nf) = &sh.members[t].ctors[j];
+    [
+        cx.slot(cv.name),
+        *nf,
+        cx.e_in(&cv.ty, &cv.level_params),
+        typer(cx, &cv.ty),
+    ]
+}
+
+/// `NpRecE(K, r, slot, nIdx, tgt, nRules, type, cls, gty)`: recursor `r` of `shape.recs`, with
+/// `recCls[r]` and `gtys[r]`.
+pub fn rec_e(cx: &mut Cx, r: usize) -> [Id; 7] {
+    hdr(cx);
+    rec_e_of(cx, r)
+}
+
+fn rec_e_of(cx: &mut Cx, r: usize) -> [Id; 7] {
+    let x = cx.x;
+    let sh = shape(&x.p, &x.w.sort);
+    let rec = &sh.recs[r];
+    [
+        cx.slot(rec.cv_r.name),
+        x.p.recursors()[r].num_indices,
+        rec.tgt,
+        len(rec.rules.len()),
+        cx.e_in(&rec.cv_r.ty, &rec.cv_r.level_params),
+        x.w.read.rec_cls[r],
+        cx.e(&x.w.gtys[r]),
+    ]
+}
+
+/// `NpRuleE(K, r, j, ctor, nf, rhs, gen)`: rule `j` of `shape.recs[r]` with the generated
+/// right-hand side `gens[r][j]`.
+pub fn rule_e(cx: &mut Cx, r: usize, j: usize) -> [Id; 4] {
+    hdr(cx);
+    rule_e_of(cx, r, j)
+}
+
+fn rule_e_of(cx: &mut Cx, r: usize, j: usize) -> [Id; 4] {
+    let x = cx.x;
+    let sh = shape(&x.p, &x.w.sort);
+    let row = &sh.recs[r].rules[j];
+    let rs = cx.a2().to_vec();
+    [
+        cx.slot(row.ctor),
+        row.nfields,
+        cx.e_in(&row.rhs, &rs),
+        cx.e(&x.w.gens[r][j]),
+    ]
+}
+
+/// The fields of an `NpSlot` fact after `K, s`.
+#[derive(Clone, Copy)]
+pub struct Slot {
+    pub motive: u64,
+    pub ind: Id,
+    pub lvls: Id,
+    pub ds: Id,
+    pub cls: u64,
+    pub ctor: Id,
+    pub n_ihs: u64,
+}
+
+/// `NpSlot(K, s, motive, ind, lvls, ds, cls, ctor, nIhs)`: `w.read.slots[s]`, a motive with its
+/// class ordinal (`ctor = ind`, `nIhs = 0`) or a minor (`ind = ctor`, no `lvls`/`ds`).
+pub fn slot(cx: &mut Cx, s: usize) -> Slot {
+    hdr(cx);
+    slot_of(cx, s)
+}
+
+fn slot_of(cx: &mut Cx, s: usize) -> Slot {
+    let slots = &cx.x.w.read.slots;
+    match &slots[s] {
+        ClassSlot::Motive(k) => {
+            let ind = cx.slot(k.ind);
+            Slot {
+                motive: 1,
+                ind,
+                lvls: cx.ls(&k.lvls),
+                ds: cx.es(&k.ds),
+                cls: len(slots[..s]
+                    .iter()
+                    .filter(|s| matches!(s, ClassSlot::Motive(_)))
+                    .count()),
+                ctor: ind,
+                n_ihs: 0,
+            }
+        }
+        ClassSlot::Minor(c, ctor, ihs) => {
+            let ctor = cx.slot(*ctor);
+            Slot {
+                motive: 0,
+                ind: ctor,
+                lvls: cx.la(&[]),
+                ds: cx.ea(&[]),
+                cls: *c,
+                ctor,
+                n_ihs: len(ihs.len()),
+            }
+        }
+    }
+}
+
+/// `NpIh(K, s, l, field, cls)`: IH `l` of minor slot `s`; returns `(field, cls)`.
+pub fn ih(cx: &mut Cx, s: usize, l: usize) -> (u64, u64) {
+    hdr(cx);
+    let ClassSlot::Minor(_, _, ihs) = &cx.x.w.read.slots[s] else {
+        panic!("slot {s} is no minor");
+    };
+    ihs[l]
+}
+
+/// The fields of an `NpCls` fact after `K, c`.
+#[derive(Clone, Copy)]
+pub struct Cls {
+    pub ind: Id,
+    pub lvls: Id,
+    pub ds: Id,
+    pub n_pc: u64,
+    pub n_idx: u64,
+    pub member: u64,
+    pub n_ctors: u64,
+    pub former_ty: Id,
+}
+
+impl Cls {
+    /// The row fields `ind`, `lvls`, `ds`, `n_pc`, `n_idx`, `n_ctors`, `former_ty` (and `member`
+    /// when `member`), with `prefix`.
+    pub fn fields(&self, prefix: &str, member: bool) -> Vec<(String, u64)> {
+        let mut f = vec![
+            ("ind", self.ind),
+            ("lvls", self.lvls),
+            ("ds", self.ds),
+            ("n_pc", self.n_pc),
+            ("n_idx", self.n_idx),
+            ("n_ctors", self.n_ctors),
+            ("former_ty", self.former_ty),
+        ];
+        if member {
+            f.push(("member", self.member));
+        }
+        f.into_iter()
+            .map(|(k, v)| (format!("{prefix}{k}"), v))
+            .collect()
+    }
+}
+
+/// `NpCls(K, c, ind, lvls, ds, nPc, nIdx, member, nCtors, formerTy)`: `w.classes[c]` with
+/// `formerTy = w.gen.formerTys[c]` and `member` the member's index plus one (0 outside).
+pub fn cls(cx: &mut Cx, c: usize) -> Cls {
+    hdr(cx);
+    cls_of(cx, c)
+}
+
+fn cls_of(cx: &mut Cx, c: usize) -> Cls {
+    let x = cx.x;
+    let m = &x.w.classes[c];
+    Cls {
+        ind: cx.slot(m.ind),
+        lvls: cx.ls(&m.lvls),
+        ds: cx.es(&m.ds),
+        n_pc: m.n_pc,
+        n_idx: m.n_idx,
+        member: m.member.map_or(0, |t| t + 1),
+        n_ctors: len(m.ctors.len()),
+        former_ty: cx.e(&x.w.gen.former_tys[c]),
+    }
+}
+
+/// `NpClsCtor(K, c, j, slot, nF)`: `w.classes[c].ctors[j]`; returns `(slot, nF)`.
+pub fn cls_ctor(cx: &mut Cx, c: usize, j: usize) -> (Id, u64) {
+    hdr(cx);
+    cls_ctor_of(cx, c, j)
+}
+
+fn cls_ctor_of(cx: &mut Cx, c: usize, j: usize) -> (Id, u64) {
+    let (cv, nf) = &cx.x.w.classes[c].ctors[j];
+    (cx.slot(cv.name), *nf)
+}
+
+/// `NpGenCtor(K, c, j, slot, nF, tyD, tyN, s)`: `w.gen.ctors[c][j]` with its minor slot `s`.
+pub fn gen_ctor(cx: &mut Cx, c: usize, j: usize) -> [Id; 5] {
+    hdr(cx);
+    gen_ctor_of(cx, c, j)
+}
+
+fn gen_ctor_of(cx: &mut Cx, c: usize, j: usize) -> [Id; 5] {
+    let w = &cx.x.w;
+    let g = &w.gen.ctors[c][j];
+    let s = w
+        .read
+        .slots
+        .iter()
+        .position(|x| matches!(x, ClassSlot::Minor(c2, k2, _) if *c2 == len(c) && *k2 == g.cv.name))
+        .expect("the minor slot of a generated constructor");
+    [
+        cx.slot(g.cv.name),
+        g.n_f,
+        cx.e(&g.ty_d),
+        cx.e(&g.ty_n),
+        len(s),
+    ]
+}
+
+/// `NpKind(K, c, j, i, code, t, tele)`: `kinds[i]` of `w.gen.ctors[c][j]` (`code` 0 ordinary or
+/// past the kinds, 1 recursive; `t = tele = 0` for an ordinary field).
+pub fn kind(cx: &mut Cx, c: usize, j: usize, i: usize) -> (u64, u64, u64) {
+    hdr(cx);
+    kind_of(cx, c, j, i)
+}
+
+fn kind_of(cx: &Cx, c: usize, j: usize, i: usize) -> (u64, u64, u64) {
+    match cx.x.w.gen.ctors[c][j].kinds.get(i) {
+        None | Some(ClassField::Ordinary) => (0, 0, 0),
+        Some(ClassField::Recursive(t, tele)) => (1, *t, *tele),
+    }
+}
+
+/// `NpTbl(K, tb, member, ctor, nFields)`: table `tb` of `w.tables`, its member's index.
+pub fn tbl(cx: &mut Cx, tb: usize) -> [Id; 3] {
+    hdr(cx);
+    tbl_of(cx, tb)
+}
+
+fn tbl_of(cx: &mut Cx, tb: usize) -> [Id; 3] {
+    let x = cx.x;
+    let t = &x.w.tables[tb];
+    let member =
+        x.p.original
+            .members
+            .iter()
+            .position(|m| m.former.index == t.struct_name)
+            .expect("a table of a block member");
+    [len(member), cx.slot(t.ctor), t.num_fields]
+}
+
+/// `NpTblBody(K, tb, i, body)`: body `i` of table `tb`.
+pub fn tbl_body(cx: &mut Cx, tb: usize, i: usize) -> Id {
+    hdr(cx);
+    let body = &cx.x.w.tables[tb].bodies[i];
+    cx.e(body)
+}
+
+/// The block's former constants `const(c, [])` (`names`, the block id of `K`), as con-leche terms.
+pub fn names(cx: &Cx) -> Vec<Expr> {
+    cx.x.p
+        .original
+        .members
+        .iter()
+        .map(|m| Expr::Const(m.former.index, vec![]))
+        .collect()
 }

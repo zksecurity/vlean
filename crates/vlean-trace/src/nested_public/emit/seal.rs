@@ -18,7 +18,7 @@ use super::cx::{Cx, B};
 use super::digest::Digests;
 use super::roots::Root;
 use super::sink::Id;
-use super::{catalog, classes, generator, header, infer, iota, main, occur, pending, recursor};
+use super::{catalog, classes, generator, header, infer, iota, main, occur, recursor};
 use super::{tables, tele};
 
 /// Whether this module emits the family's rows (rather than stating its facts).
@@ -66,13 +66,13 @@ fn hdr_fields(cx: &mut Cx) -> Fields {
 }
 
 fn hdra_fields(cx: &mut Cx) -> Fields {
-    let a = pending::hdra(cx);
+    let a = header::hdr_a(cx);
     HDRA.iter().copied().zip(a).collect()
 }
 
 /// `NpMem(K, t, …)` as the fields `t, slot, nidx, nctors, type, type_r`.
 fn mem_fields(cx: &mut Cx, t: usize) -> Fields {
-    let [slot, nidx, nctors, ty, ty_r] = pending::mem(cx, t);
+    let [slot, nidx, nctors, ty, ty_r] = header::mem(cx, t);
     vec![
         ("t", t as u64),
         ("slot", slot),
@@ -85,7 +85,7 @@ fn mem_fields(cx: &mut Cx, t: usize) -> Fields {
 
 /// `NpCtorE(K, t, j, …)` as the fields `j, ctor, nf, ctor_type, ctor_type_r`.
 fn ctor_fields(cx: &mut Cx, t: usize, j: usize) -> Fields {
-    let [slot, nf, ty, ty_r] = pending::ctor_e(cx, t, j);
+    let [slot, nf, ty, ty_r] = header::ctor_e(cx, t, j);
     vec![
         ("j", j as u64),
         ("ctor", slot),
@@ -97,7 +97,7 @@ fn ctor_fields(cx: &mut Cx, t: usize, j: usize) -> Fields {
 
 /// `NpRecE(K, r, …)` as the fields `rec_slot … rec_gty`.
 fn rec_fields(cx: &mut Cx, r: usize) -> Fields {
-    let [slot, nidx, tgt, nrules, ty, cls, gty] = pending::rec_e(cx, r);
+    let [slot, nidx, tgt, nrules, ty, cls, gty] = header::rec_e(cx, r);
     vec![
         ("rec_slot", slot),
         ("rec_nidx", nidx),
@@ -374,7 +374,7 @@ fn seal(cx: &mut Cx) {
     }
     cx.keyed("np-seal-seedall-nil", &[]);
     for c in 0..x.w.classes.len() {
-        let cls = pending::cls(cx, c);
+        let cls = header::cls(cx, c);
         if cls.member != 0 {
             let f: Fields = vec![
                 ("c", c as u64),
@@ -640,7 +640,7 @@ fn publish(cx: &mut Cx, hdr: &Fields, block_ids: &[Id]) {
         // The rule chain.
         let mut rules = seed;
         for (j, _) in rc.rules.iter().enumerate() {
-            let [ctor, nfields, rhs, gen] = pending::rule_e(cx, r, j);
+            let [ctor, nfields, rhs, gen] = header::rule_e(cx, r, j);
             let item = h::rec_rule(&h::RecRule {
                 ctor: h::from_u32s(cx.sink().address(ctor)),
                 nfields,

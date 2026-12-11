@@ -192,6 +192,11 @@ impl<'a> Cx<'a> {
         self.sink.rank(slot)
     }
 
+    /// The kind of `slot`'s record.
+    pub fn kind(&mut self, slot: Id) -> vlean_cert::SlotKind {
+        self.sink.kind(slot)
+    }
+
     /// The opening of the imported block of the constant `name`.
     pub fn source_block(&mut self, name: Name) -> SourceBlock {
         self.sink.source_block(name)

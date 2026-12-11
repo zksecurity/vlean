@@ -526,6 +526,9 @@ pub enum Op<'a> {
     InstLift { vs: &'a [Expr], d: Nat },
     /// 11: `eraseFVarTys`.
     Erase,
+    /// 12: `grpHoles hi = List.mapIdx (fun i ty => .fvar (hi + i) ty)` over the types
+    /// (`Verify/Inductives/PosDeriv.lean:84–85`).
+    Hole { hi: Nat },
 }
 
 impl Op<'_> {
@@ -543,6 +546,7 @@ impl Op<'_> {
             Op::FvType => [9, 0, 0, 0],
             Op::InstLift { d, .. } => [10, d, 0, 0],
             Op::Erase => [11, 0, 0, 0],
+            Op::Hole { hi } => [12, hi, 0, 0],
         }
     }
 
@@ -574,7 +578,7 @@ impl Op<'_> {
         match *self {
             Op::Inst1 { v, d } => inst1(cx, x, v, d),
             Op::Lift { n, c } => lift(cx, x, n, c),
-            Op::LiftJ { .. } => unreachable!("op 3 is mapIdx.go"),
+            Op::LiftJ { .. } | Op::Hole { .. } => unreachable!("ops 3 and 12 are mapIdx.go"),
             Op::Drop { n } => drop(cx, x, n),
             Op::DropLift { n, m, c } => {
                 let z = drop(cx, x, n);
@@ -593,10 +597,11 @@ impl Op<'_> {
 /// `NpMap(op, n1, n2, n3, ea, la, xs, ys)`: `ys = xs.map f_op` (N2 §1.1). Op 3 is `mapIdx` as
 /// core's `go xs #[]`, at `(n3, ea) = (0, nil)`.
 pub fn map(cx: &mut Cx, op: Op, xs: &[Expr]) -> Vec<Expr> {
-    if let Op::LiftJ { n } = op {
+    if let Op::LiftJ { n: hi } | Op::Hole { hi } = op {
+        let hole = matches!(op, Op::Hole { .. });
         let xi: Vec<Id> = xs.iter().map(|x| cx.e(x)).collect();
         let mut ys = vec![];
-        map_go(cx, n, &xi, xs, 0, &mut ys);
+        map_go(cx, hole, hi, &xi, xs, 0, &mut ys);
         return ys;
     }
     let rep = op.rep();
@@ -651,7 +656,7 @@ fn map_list(cx: &mut Cx, op: Op, xi: &[Id], xs: &[Expr], ys: &mut Vec<Expr>) {
                     "inst1"
                 }
                 Op::Lift { .. } => "lift",
-                Op::LiftJ { .. } => unreachable!(),
+                Op::LiftJ { .. } | Op::Hole { .. } => unreachable!(),
                 Op::Drop { .. } => "drop",
                 Op::DropLift { n, .. } => {
                     let z = expr::drop_vars(n, x);
@@ -675,8 +680,18 @@ fn map_list(cx: &mut Cx, op: Op, xi: &[Id], xs: &[Expr], ys: &mut Vec<Expr>) {
 }
 
 /// `NpMap(3, n, 0, j, acc, [], xs, ys)`: `ys = go (fun j d => d.liftLooseBVars n j) (xs.drop j)
-/// acc` (core `Init/Data/List/MapIdx.lean:55–60`), with `acc` the images pushed so far.
-fn map_go(cx: &mut Cx, n: Nat, xi: &[Id], xs: &[Expr], j: usize, acc: &mut Vec<Expr>) -> Id {
+/// acc` (core `Init/Data/List/MapIdx.lean:55–60`), with `acc` the images pushed so far; with
+/// `hole`, operation 12's `go (fun i ty => .fvar (n + i) ty)`.
+fn map_go(
+    cx: &mut Cx,
+    hole: bool,
+    n: Nat,
+    xi: &[Id],
+    xs: &[Expr],
+    j: usize,
+    acc: &mut Vec<Expr>,
+) -> Id {
+    let go = if hole { "hole-go" } else { "go" };
     let la = cx.la(&[]);
     let xsi = cx.ea(xi);
     let acci: Vec<Id> = acc.iter().map(|y| cx.e(y)).collect();
@@ -686,18 +701,23 @@ fn map_go(cx: &mut Cx, n: Nat, xi: &[Id], xs: &[Expr], j: usize, acc: &mut Vec<E
         // `| [], acc => acc.toList`
         let mut fields = fixed.to_vec();
         fields.push(("ea", ea));
-        cx.row("np-shift-map-go-nil", &fields);
+        cx.row(&format!("np-shift-map-{go}-nil"), &fields);
         return ea;
     }
     // `| a :: as, acc => go as (acc.push (f acc.size a))`
     let x = main::get(cx, xi, j);
-    let y = lift(cx, &xs[j], n, len(acc.len()));
+    // `f i a = a.liftLooseBVars n i` (op 3), `f i ty = .fvar (n + i) ty` (op 12)
+    let y = if hole {
+        expr::fvar(n + len(acc.len()), xs[j].clone())
+    } else {
+        lift(cx, &xs[j], n, len(acc.len()))
+    };
     let yi = cx.e(&y);
     acc.push(y);
     let mut acc2 = acci.clone();
     acc2.push(yi);
     let ea2 = cx.ea(&acc2);
-    let ys = map_go(cx, n, xi, xs, j + 1, acc);
+    let ys = map_go(cx, hole, n, xi, xs, j + 1, acc);
     let mut fields = fixed.to_vec();
     fields.extend([
         ("x", x),
@@ -706,7 +726,7 @@ fn map_go(cx: &mut Cx, n: Nat, xi: &[Id], xs: &[Expr], j: usize, acc: &mut Vec<E
         ("ea_prime", ea2),
         ("ys", ys),
     ]);
-    cx.row("np-shift-map-go-cons", &fields);
+    cx.row(&format!("np-shift-map-{go}-cons"), &fields);
     ys
 }
 
