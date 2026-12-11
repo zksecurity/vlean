@@ -149,7 +149,10 @@ fn infer_at(cx: &mut Cx, b: B, d: Nat, e: Id) -> (u64, Id) {
 #[allow(clippy::too_many_arguments)]
 fn walk_fields(cx: &mut Cx, b: B, isprop: u64, large: u64, s: Id, np: Nat, fvs: Id, idx: Id) {
     let k = cx.key;
-    cx.assume("NpFields", &[k[0], k[1], b, isprop, large, s, np, fvs, idx, 0]);
+    cx.assume(
+        "NpFields",
+        &[k[0], k[1], b, isprop, large, s, np, fvs, idx, 0],
+    );
 }
 
 /// `NpRootOk(K)` (walk): `RootCertAt`.
@@ -247,8 +250,7 @@ fn seal(cx: &mut Cx) {
     }
 
     // Constructors (C10, C19).
-    for t in 0..k {
-        let m = &sh.members[t];
+    for (t, m) in sh.members.iter().enumerate() {
         let mem = mem_fields(cx, t);
         for (j, (cv, nf)) in m.ctors.iter().enumerate() {
             let ctor = ctor_fields(cx, t, j);
@@ -279,7 +281,10 @@ fn seal(cx: &mut Cx) {
             let open_idx = tele::drop_l(cx, &rargs, np);
             let open_xs = cx.es(&xs);
             let ps_i = cx.es(&ps_);
-            assert_eq!(open_ps, ps_i, "the residual's parameters are the opened ones");
+            assert_eq!(
+                open_ps, ps_i,
+                "the residual's parameters are the opened ones"
+            );
             walk_fields(cx, 1, isprop, large, sort, np, open_xs, open_idx);
             let extra: Fields = vec![
                 ("heads_body", heads_body),
@@ -301,10 +306,7 @@ fn seal(cx: &mut Cx) {
                 ("open_args", open_args),
                 ("open_idx", open_idx),
             ];
-            cx.keyed(
-                "np-seal-ctor",
-                &cat(&[&hdr, &hdra, &mem, &ctor, &extra]),
-            );
+            cx.keyed("np-seal-ctor", &cat(&[&hdr, &hdra, &mem, &ctor, &extra]));
         }
     }
 
@@ -365,9 +367,12 @@ fn seal(cx: &mut Cx) {
         cx.keyed("np-seal-memokall-step", &[("t", t as u64)]);
     }
     cx.keyed("np-seal-ctorokall-nil", &[]);
-    for t in 0..k {
-        for j in 0..sh.members[t].ctors.len() {
-            cx.keyed("np-seal-ctorokall-step", &[("t", t as u64), ("j", j as u64)]);
+    for (t, m) in sh.members.iter().enumerate() {
+        for j in 0..m.ctors.len() {
+            cx.keyed(
+                "np-seal-ctorokall-step",
+                &[("t", t as u64), ("j", j as u64)],
+            );
         }
         let mem = mem_fields(cx, t);
         cx.keyed("np-seal-ctorokall-next", &mem);
@@ -527,7 +532,7 @@ fn publish(cx: &mut Cx, hdr: &Fields, block_ids: &[Id]) {
     let mut prior = empty;
     let mut offset = 0;
     let mut ctor_specs = vec![];
-    for t in 0..k {
+    for (t, m) in sh.members.iter().enumerate() {
         let mem = mem_fields(cx, t);
         let slot = get(&mem, "slot");
         let nctors = get(&mem, "nctors");
@@ -544,7 +549,7 @@ fn publish(cx: &mut Cx, hdr: &Fields, block_ids: &[Id]) {
             None,
         );
         let mut cax = own;
-        for j in 0..sh.members[t].ctors.len() {
+        for j in 0..m.ctors.len() {
             let ctor = ctor_fields(cx, t, j);
             let cslot = get(&ctor, "ctor");
             let (rel, own) = spec_entry(cx, &mut d, block, cslot);
@@ -652,7 +657,10 @@ fn publish(cx: &mut Cx, hdr: &Fields, block_ids: &[Id]) {
             let (name, fields) = if original {
                 let ctor_f = ctor_fields(cx, r, j);
                 assert_eq!(get(&ctor_f, "ctor"), ctor, "the rule's constructor");
-                ("np-seal-publish-ctor", cat(&[hdr, &rec, &at, &ctor_f, &rule]))
+                (
+                    "np-seal-publish-ctor",
+                    cat(&[hdr, &rec, &at, &ctor_f, &rule]),
+                )
             } else {
                 let f: Fields = vec![("j", j as u64), ("ctor", ctor)];
                 ("np-seal-publish-rule", cat(&[hdr, &rec, &at, &f, &rule]))
@@ -705,7 +713,11 @@ fn publish(cx: &mut Cx, hdr: &Fields, block_ids: &[Id]) {
             let entry = main::get(cx, block_ids, 0);
             let a = (r - k + 1) as u64;
             assert!(a <= 99, "more than 99 auxiliary recursors");
-            let (two, tens, ones) = if a < 10 { (0, 0, a) } else { (1, a / 10, a % 10) };
+            let (two, tens, ones) = if a < 10 {
+                (0, 0, a)
+            } else {
+                (1, a / 10, a % 10)
+            };
             let f: Fields = vec![
                 ("total", total),
                 ("c", c),
@@ -749,9 +761,8 @@ fn spec_entry(cx: &mut Cx, d: &mut Digests, block: Id, slot: Id) -> (h::Digest, 
             vlean_cert::ExprNode::App { function, argument } => {
                 pending.extend([function, argument])
             }
-            vlean_cert::ExprNode::Pi { domain, body } | vlean_cert::ExprNode::Lam { domain, body } => {
-                pending.extend([domain, body])
-            }
+            vlean_cert::ExprNode::Pi { domain, body }
+            | vlean_cert::ExprNode::Lam { domain, body } => pending.extend([domain, body]),
             vlean_cert::ExprNode::Let { ty, value, body } => pending.extend([ty, value, body]),
             vlean_cert::ExprNode::Proj { target, .. } => pending.push(target),
             _ => (),

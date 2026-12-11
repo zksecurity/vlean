@@ -125,7 +125,9 @@ impl Digests {
         if !self.at.slots.contains_key(&id) {
             self.refresh(sink);
         }
-        sink.certificate().slots.rows[self.at.slots[&id]].node.clone()
+        sink.certificate().slots.rows[self.at.slots[&id]]
+            .node
+            .clone()
     }
 
     /// The digest of the level `id`.
@@ -172,9 +174,10 @@ impl Digests {
             ExprNode::Bvar { index } => h::expr_bvar(index).expect("a bound variable"),
             ExprNode::Fvar { .. } => panic!("the digest of a free variable"),
             ExprNode::Sort { level } => h::expr_sort(&self.level(sink, level)),
-            ExprNode::Const { slot, levels } => {
-                h::expr_const(&h::from_u32s(sink.address(slot)), &self.levels(sink, levels))
-            }
+            ExprNode::Const { slot, levels } => h::expr_const(
+                &h::from_u32s(sink.address(slot)),
+                &self.levels(sink, levels),
+            ),
             ExprNode::App { function, argument } => {
                 h::expr_app(&self.expr(sink, function), &self.expr(sink, argument))
             }
@@ -223,13 +226,7 @@ impl Digests {
         d
     }
 
-    fn relative(
-        &mut self,
-        sink: &dyn Sink,
-        block: Id,
-        own: &HashMap<Id, u64>,
-        id: Id,
-    ) -> Digest {
+    fn relative(&mut self, sink: &dyn Sink, block: Id, own: &HashMap<Id, u64>, id: Id) -> Digest {
         if let Some(d) = self.block.get(&(block, id)) {
             return *d;
         }

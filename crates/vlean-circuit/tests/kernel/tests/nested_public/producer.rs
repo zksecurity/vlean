@@ -108,7 +108,13 @@ impl Sink for Driven<'_> {
         let mut addresses = vec![];
         for id in ids {
             let set = sets.iter().find(|a| a.id == *id).unwrap();
-            addresses.extend(set.addresses.clone().unwrap().iter().map(|a| hash::from_u32s(*a)));
+            addresses.extend(
+                set.addresses
+                    .clone()
+                    .unwrap()
+                    .iter()
+                    .map(|a| hash::from_u32s(*a)),
+            );
         }
         let canonical: Vec<_> = hash::canonical_axioms(&addresses)
             .iter()
@@ -457,8 +463,14 @@ const OTHER_INPUTS: [(&str, &str); 21] = [
 ];
 
 /// The facts of the families that do not emit yet, stated by hand: `walk` (`NpContainerRes`,
-/// `NpCtorEntry`, read by `classes`) and `seal` (`NpAnchor`, at `q = 0`, read by the header).
-const STATED: &[&str] = &["NpAnchor", "NpContainerRes", "NpCtorEntry"];
+/// `NpCtorEntry`, read by `classes`; `NpFields`, `NpRootOk`, `NpSeedOk`, read by the seal).
+const STATED: &[&str] = &[
+    "NpContainerRes",
+    "NpCtorEntry",
+    "NpFields",
+    "NpRootOk",
+    "NpSeedOk",
+];
 
 /// The rules the repository's nested blocks reach. The others need derivations no input has
 /// (`compare`/`infer`: `∀` telescopes, stream comparisons (a stored recursor type or rule that
@@ -488,7 +500,9 @@ const STATED: &[&str] = &["NpAnchor", "NpContainerRes", "NpCtorEntry"];
 /// * `iota`: `recFire`'s fallbacks (`fire-fb-*`; an auxiliary's major binder is a constant
 ///   application) and the annotation reading (`rule-ann`, `ann-*`, `annl-*`), which needs an
 ///   `optParam` field (`OptRose`, which `produce` declines);
-/// * `tables`: `res-nat`, `-str` (no projection body has a literal).
+/// * `tables`: `res-nat`, `-str` (no projection body has a literal);
+/// * `seal`: `recflag-nil` and `-next` (every nested block is recursive, and in every input a
+///   constructor of the first member mentions a former).
 const REACHED: &[&str] = &[
     "np-apart-args-here",
     "np-apart-args-skip",
@@ -763,6 +777,12 @@ const REACHED: &[&str] = &[
     "np-occur-lvlow-zero",
     "np-occur-lvlowa-cons",
     "np-occur-lvlowa-nil",
+    "np-occur-ment-app",
+    "np-occur-ment-const",
+    "np-occur-ment-lam",
+    "np-occur-ment-leaf",
+    "np-occur-ment-let",
+    "np-occur-ment-pi",
     "np-occur-neq-app-a",
     "np-occur-neq-app-f",
     "np-occur-neq-const-slot",
@@ -785,6 +805,8 @@ const REACHED: &[&str] = &[
     "np-occur-occ-sort",
     "np-occur-occany-end",
     "np-occur-occany-step",
+    "np-occur-pdm-other",
+    "np-occur-pdm-pi",
     "np-occur-scopea-cons",
     "np-occur-scopea-nil",
     "np-recursor-done",
@@ -805,6 +827,43 @@ const REACHED: &[&str] = &[
     "np-recursor-rule-eq",
     "np-recursor-shape-nil",
     "np-recursor-shape-step",
+    "np-seal-adm",
+    "np-seal-auxall-nil",
+    "np-seal-auxall-step",
+    "np-seal-certified",
+    "np-seal-ctor",
+    "np-seal-ctorokall-next",
+    "np-seal-ctorokall-nil",
+    "np-seal-ctorokall-step",
+    "np-seal-member",
+    "np-seal-memidx-nil",
+    "np-seal-memidx-step",
+    "np-seal-memokall-nil",
+    "np-seal-memokall-step",
+    "np-seal-ok-aux",
+    "np-seal-ok-classes",
+    "np-seal-ok-ctors",
+    "np-seal-ok-gen",
+    "np-seal-ok-header",
+    "np-seal-ok-iota",
+    "np-seal-ok-members",
+    "np-seal-ok-recs",
+    "np-seal-ok-root",
+    "np-seal-ok-tables",
+    "np-seal-publish-aux",
+    "np-seal-publish-ctor",
+    "np-seal-publish-rule",
+    "np-seal-publish-type",
+    "np-seal-recflag-hit",
+    "np-seal-recflag-miss",
+    "np-seal-seedall-member",
+    "np-seal-seedall-nil",
+    "np-seal-seedall-outside",
+    "np-seal-spec-ctor-nil",
+    "np-seal-spec-ctor-step",
+    "np-seal-spec-member",
+    "np-seal-spec-nil",
+    "np-seal-spec-root",
     "np-select-alias",
     "np-select-aliasno-notdefn",
     "np-select-canonleaf",
@@ -1001,9 +1060,14 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
         rows.accept(&m);
     }
     assert_eq!(stated, STATED.iter().copied().collect::<BTreeSet<_>>());
+    let expected: BTreeSet<String> = REACHED.iter().map(|r| r.to_string()).collect();
     assert_eq!(
-        reached,
-        REACHED.iter().map(|r| r.to_string()).collect::<BTreeSet<_>>()
+        (
+            reached.difference(&expected).collect::<Vec<_>>(),
+            expected.difference(&reached).collect::<Vec<_>>()
+        ),
+        (vec![], vec![]),
+        "reached but not listed, listed but not reached"
     );
 }
 
