@@ -107,10 +107,15 @@ for directory in (Path("Spec"), Path("Proof")):
 # Pin the shared Rust rule sources, including every file the Spec term rules
 # mirror by inspection, so that a change to one fails until the mirror is
 # re-inspected. The nested arm is mirrored by the families of
-# rule/nested_public/, pinned with their dispatch and bus contract. The removed
-# private compile/check/restore pipeline is no longer pinned; its transcription
-# in Proof/Legacy is historical audit material, outside the trusted admission
-# model.
+# rule/nested_public/, pinned with their dispatch and bus contract, the bus
+# builders generated from that contract (both contract.rs files; the kernel test
+# the_bus_contract_is_declared_consistently byte-compares them with
+# scripts/nested-public-contract.py --check) and the rule schemas the catalog
+# compiles in (docs/nested-public/<family>.json: fields, rank and kind of every
+# np- rule). Other files that shape rules are not pinned; fv/README.md lists
+# them. The removed private compile/check/restore pipeline is no longer pinned;
+# its transcription in Proof/Legacy is historical audit material, outside the
+# trusted admission model.
 nested_sources = {
     *(f"crates/vlean-circuit/src/rule/{name}.rs" for name in
       ("constructor", "family", "guard", "inductive", "natural", "order", "power",
@@ -120,7 +125,12 @@ nested_sources = {
     *(f"crates/vlean-circuit/src/rule/nested_public/{name}" for name in
       ("mod.rs", "contract.tsv", "shift.rs", "apps.rs", "occur.rs", "tele.rs", "level.rs",
        "header.rs", "view.rs", "infer.rs", "compare.rs", "walk.rs", "select.rs", "apart.rs",
-       "classes.rs", "generator.rs", "recursor.rs", "iota.rs", "tables.rs", "seal.rs")),
+       "classes.rs", "generator.rs", "recursor.rs", "iota.rs", "tables.rs", "seal.rs",
+       "contract.rs")),
+    "crates/vlean-refcheck/src/structural/nested_public/contract.rs",
+    *(f"docs/nested-public/{family}.json" for family in
+      ("shift", "apps", "occur", "tele", "level", "header", "view", "infer", "compare", "walk",
+       "classes", "generator", "select", "apart", "recursor", "iota", "tables", "seal")),
 }
 pins = read_json(root / "nested-rule-sources.json")
 require(set(pins) == nested_sources, "Unexpected nested rule source pin members")
