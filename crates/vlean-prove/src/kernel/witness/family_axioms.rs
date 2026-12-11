@@ -5,6 +5,17 @@ pub(super) struct FamilyAxioms {
     pub members: Vec<Vec<Id>>,
 }
 
+/// The block axiom sets of a nested specification fold, as the `np-seal-spec-*` rows chain them.
+#[derive(Default)]
+pub(super) struct NestedAxioms {
+    /// `(t, n)`: entry `n` of member `t`'s fold (its type, then constructor `n - 1`) on its own.
+    own: FxHashMap<(u64, u64), Id>,
+    /// `(t, n)`: member `t`'s type and its first `n` constructors (`NpCtorSpec(t, n)`).
+    ctors: FxHashMap<(u64, u64), Id>,
+    /// `group[t]`: every member before `t` with its constructors (`NpSpec(t)`).
+    group: Vec<Id>,
+}
+
 pub(super) fn array_slots(cert: &Certificate, mut array: Id) -> Result<Vec<Id>> {
     let mut slots = Vec::new();
     while let ArrayNode::Snoc { prefix, entry } =
@@ -105,6 +116,118 @@ impl Witness {
                 .insert((block, rank), FamilyAxioms { group, members });
         }
 
+        // Per nested block: each member's type and its constructors' types in order, from the
+        // specification rows, folded as the circuit's `NpCtorSpec`/`NpSpec` chains fold them.
+        let mut specs: FxHashMap<Id, BTreeMap<u64, BTreeMap<u64, Id>>> = FxHashMap::default();
+        for row in &cert.rules {
+            let (t, member, j) = match row.rule.as_str() {
+                "np-seal-spec-ctor-nil" => (read_id(row, "t"), read_id(row, "slot"), 0),
+                "np-seal-spec-ctor-step" => (
+                    read_id(row, "t"),
+                    read_id(row, "ctor"),
+                    read_id(row, "j") + 1,
+                ),
+                _ => continue,
+            };
+            specs
+                .entry(read_id(row, "block"))
+                .or_default()
+                .entry(t)
+                .or_default()
+                .insert(j, cert.slots.rows[member as usize].node.ty);
+        }
+        for (block, members) in specs {
+            let mut nested = NestedAxioms {
+                group: vec![0],
+                ..NestedAxioms::default()
+            };
+            for (expected, (&t, types)) in members.iter().enumerate() {
+                ensure!(t == expected as u64, "noncontiguous nested specification");
+                let mut acc = 0;
+                for (expected, (&n, &ty)) in types.iter().enumerate() {
+                    ensure!(
+                        n == expected as u64,
+                        "noncontiguous nested constructor specification"
+                    );
+                    let own = *self
+                        .block_axioms
+                        .get(&(block, ty))
+                        .ok_or_else(|| eyre!("missing block-relative axioms of a nested member"))?;
+                    acc = if n == 0 {
+                        own
+                    } else {
+                        self.intern_union(&[acc, own], &mut by_digest)?
+                    };
+                    nested.own.insert((t, n), own);
+                    nested.ctors.insert((t, n), acc);
+                }
+                let previous = *nested.group.last().unwrap();
+                nested
+                    .group
+                    .push(self.intern_union(&[previous, acc], &mut by_digest)?);
+            }
+            self.nested_axioms.insert(block, nested);
+        }
+        Ok(())
+    }
+
+    /// The axiom-set columns of a nested specification, admission or publication row, from the
+    /// fold `family_axioms` computed. The certificate's own ids are not the circuit's: set 0 is
+    /// the empty set there, and a type's block-relative set is the witness's to intern.
+    pub(super) fn nested_axiom_columns(
+        &self,
+        rule: &vlean_cert::RuleInstance,
+        row: &mut Inputs,
+    ) -> Result<()> {
+        let block = read_id(rule, "block");
+        let Some(nested) = self.nested_axioms.get(&block) else {
+            // No specification rows for this block: nothing in the certificate can provide its
+            // facts, so the circuit rejects the row whatever these columns hold.
+            return Ok(());
+        };
+        let get = |map: &FxHashMap<(u64, u64), Id>, key: (u64, u64)| {
+            map.get(&key)
+                .copied()
+                .ok_or_else(|| eyre!("nested axiom fold has no entry {key:?}"))
+        };
+        let group = |t: u64| {
+            nested
+                .group
+                .get(t as usize)
+                .copied()
+                .ok_or_else(|| eyre!("nested axiom fold has no member {t}"))
+        };
+        let all = *nested
+            .group
+            .last()
+            .expect("the fold starts with the empty set");
+        let t = || read_id(rule, "t");
+        match rule.rule.as_str() {
+            "np-seal-spec-ctor-nil" => field(row, "type_axioms", get(&nested.own, (t(), 0))?)?,
+            "np-seal-spec-ctor-step" => {
+                let j = read_id(rule, "j");
+                field(row, "type_axioms", get(&nested.own, (t(), j + 1))?)?;
+                field(row, "prior_axioms", get(&nested.ctors, (t(), j))?)?;
+                field(row, "next_axioms", get(&nested.ctors, (t(), j + 1))?)?;
+            }
+            "np-seal-spec-member" => {
+                let t = t();
+                let nctors = read_id(rule, "nctors");
+                field(row, "prior_axioms", group(t)?)?;
+                field(row, "member_axioms", get(&nested.ctors, (t, nctors))?)?;
+                field(row, "next_axioms", group(t + 1)?)?;
+            }
+            "np-seal-spec-root" => field(row, "ax", all)?,
+            "np-seal-adm" => field(row, "block_axioms", all)?,
+            "np-seal-publish-type" => {
+                field(row, "ax", all)?;
+                let i = read_id(rule, "i");
+                let nctors = read_id(rule, "rec_nrules");
+                field(row, "ctor_axioms", get(&nested.ctors, (i, nctors))?)?;
+            }
+            name if name.starts_with("np-seal-publish-") => field(row, "ax", all)?,
+            _ => (),
+        }
         Ok(())
     }
 
