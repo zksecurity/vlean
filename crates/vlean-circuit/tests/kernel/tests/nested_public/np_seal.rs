@@ -1033,11 +1033,11 @@ fn reject_modulo(fx: &Fx, m: &Mutations, reason: &str, expected: Expect, infra: 
     }
 }
 
-/// The axiom-set buses the spec rows read with ids only the prover can give: `BlockAxioms` of a
-/// leaf type is the circuit's reserved empty set `0`, and the prover shifts every certificate
-/// set id by one (`vlean_prove::kernel::normalize`), so no certificate field can name it; the
-/// witness fills these columns for the family rows (`type-axioms`), not yet for the seal rows.
-const HASHED: [Bus; 2] = [Bus::BlockAxioms, Bus::AxiomUnion];
+/// `spec-ctor-step` stands alone here, without the `spec-ctor-nil` before it: the witness fills
+/// the spec rows' axiom-set columns from a gapless specification fold only (the circuit's set
+/// ids, `0` the empty set, which no shifted certificate id names), so this row keeps the
+/// certificate's ids, and its constructor type's `BlockAxioms` under such an id has no provider.
+const GAPPED: [Bus; 1] = [Bus::BlockAxioms];
 
 /// The `bldigest` row of `slot`'s type in the block, which provides `BlockHash` and
 /// `BlockAxioms` for it.
@@ -1111,7 +1111,7 @@ fn spec_ctor_nil() {
     build_spec_ctor_nil(&mut fx, false);
     let slot = fx.slot;
     block_digest(&mut fx, slot);
-    accept_modulo(&fx, &m, &HASHED);
+    accept_modulo(&fx, &m, &[]);
     // Rejected: the member's entry is not `IND_SPEC [nctors]; name, relative type`.
     let mut fx = Fx::new();
     build_spec_ctor_nil(&mut fx, true);
@@ -1123,7 +1123,7 @@ fn spec_ctor_nil() {
         &m,
         "wrong nested specification chain",
         Expect::Air(air),
-        &HASHED,
+        &[],
     );
 }
 
@@ -1175,7 +1175,7 @@ fn spec_ctor_step() {
     let ctor = fx.ctor_slot;
     build_spec_ctor_step(&mut fx, ctor);
     block_digest(&mut fx, ctor);
-    accept_modulo(&fx, &m, &HASHED);
+    accept_modulo(&fx, &m, &GAPPED);
     // Rejected: the folded entry is the inductive, not a constructor.
     let mut fx = Fx::new();
     let slot = fx.slot;
@@ -1187,7 +1187,7 @@ fn spec_ctor_step() {
         &m,
         "expected a public constructor",
         Expect::Air(air),
-        &HASHED,
+        &GAPPED,
     );
 }
 
@@ -1229,11 +1229,11 @@ fn spec_member() {
     let m = Mutations::new();
     let mut fx = Fx::new();
     build_spec_member(&mut fx, 0);
-    accept_modulo(&fx, &m, &HASHED);
+    accept_modulo(&fx, &m, &[]);
     // Rejected: a member past the block's formers.
     let mut fx = Fx::new();
     build_spec_member(&mut fx, 1);
-    reject_modulo(&fx, &m, "out of range", Expect::Bus(Bus::Range12), &HASHED);
+    reject_modulo(&fx, &m, "out of range", Expect::Bus(Bus::Range12), &[]);
 }
 
 // The harness maps store ids of assumed facts through the prover's repacking, but not axiom-set
@@ -1703,11 +1703,10 @@ fn nested_from(hdr: impl FnOnce(&mut [u64; 16]), mutate: impl FnOnce(&mut Nested
     n
 }
 
-/// The buses an honest nested admission leaves unbalanced here: the anchor, which the header's
-/// `hdr` row consumes, and the two the axiom-set columns of the spec rows unbalance until the
-/// witness fills them (`BlockAxioms` of a leaf type and `spec-nil`'s empty set are the circuit's
-/// reserved set `0`; certificate set ids are shifted by one, `vlean_prove::kernel::normalize`).
-const OPEN: [Bus; 3] = [Bus::NpAnchor, Bus::BlockAxioms, Bus::NpSpec];
+/// The bus an honest nested admission leaves unbalanced here: the anchor, which the header's `hdr`
+/// row consumes. The spec rows' axiom-set columns are the witness's (`BlockAxioms` of a leaf type
+/// and `spec-nil`'s empty set are the circuit's reserved set `0`, which no certificate id names).
+const OPEN: [Bus; 1] = [Bus::NpAnchor];
 
 /// One mutation of the honest admission and where each checker refuses it.
 fn refuse(
