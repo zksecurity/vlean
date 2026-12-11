@@ -383,9 +383,9 @@ pub enum Bus {
     NpDef = 282,
     /// `NpNorm(block:EA, first:N, b:N, h:N, e:E, nf:E)`: `NormalAt`
     NpNorm = 283,
-    /// `NpNonProof(block:EA, first:N, b:N, e:E)`: `nonProofHead view e`
+    /// `NpNonProof(block:EA, first:N, b:N, e:E, res:N)`: `res = nonProofHead view(b) e` as a Bool (0/1) (v2.6)
     NpNonProof = 284,
-    /// `NpEndsSort(e:E)`: `endsInSort e`
+    /// `NpEndsSort(e:E, res:N)`: `res = endsInSort e` as a Bool (0/1) (v2.6)
     NpEndsSort = 285,
     /// `NpCmp(block:EA, first:N, b:N, h:N, fuel:N, d:N, x:E, y:E)`: `CompareDerivation`
     NpCmp = 286,
