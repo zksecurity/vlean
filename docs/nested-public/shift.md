@@ -81,7 +81,8 @@ that the two agree.
 | `np-shift-map-nil` | EA: `ea, xs, ys`; LA: `la`; N: `n1, n2, n3, op` | `NpMap(op,n1,n2,n3,ea,la,xs)=ys` | — |
 | `np-shift-map-inst1` | E: `v, x, y`; EA: `ea, nil, xh, xs, xt, yh, ys, yt`; LA: `la`; N: `n1, n2, n3` | `NpMap(1,n1,n2,n3,ea,la,xs)=ys` | — |
 | `np-shift-map-lift` | E: `x, y`; EA: `ea, nil, xh, xs, xt, yh, ys, yt`; LA: `la`; N: `n1, n2, n3` | `NpMap(2,n1,n2,n3,ea,la,xs)=ys` | — |
-| `np-shift-map-liftj` | E: `x, y`; EA: `ea, nil, xh, xs, xt, yh, ys, yt`; LA: `la`; N: `n1, n2, n3` | `NpMap(3,n1,n2,n3,ea,la,xs)=ys` | — |
+| `np-shift-map-go-nil` | EA: `ea, xs`; LA: `la`; N: `n1, n3` | `NpMap(3,n1,0,n3,ea,la,xs)=ea` | — |
+| `np-shift-map-go-cons` | E: `x, y`; EA: `ea, ea_prime, xs, ys`; LA: `la`; N: `n1, n3` | `NpMap(3,n1,0,n3,ea,la,xs)=ys` | — |
 | `np-shift-map-drop` | E: `x, y`; EA: `ea, nil, xh, xs, xt, yh, ys, yt`; LA: `la`; N: `n1, n2, n3` | `NpMap(4,n1,n2,n3,ea,la,xs)=ys` | — |
 | `np-shift-map-droplift` | E: `x, y, z`; EA: `ea, nil, xh, xs, xt, yh, ys, yt`; LA: `la`; N: `n1, n2, n3` | `NpMap(5,n1,n2,n3,ea,la,xs)=ys` | — |
 | `np-shift-map-abspre` | E: `x, y`; EA: `ea, nil, xh, xs, xt, yh, ys, yt`; LA: `la`; N: `n1, n2, n3` | `NpMap(6,n1,n2,n3,ea,la,xs)=ys` | — |

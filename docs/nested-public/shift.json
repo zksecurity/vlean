@@ -1025,10 +1025,22 @@
       "premises": []
     },
     {
-      "rule": "np-shift-map-liftj",
+      "rule": "np-shift-map-go-nil",
       "fields": {
         "n1": "natural",
-        "n2": "natural",
+        "n3": "natural",
+        "ea": "expression_array",
+        "la": "level_array",
+        "xs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpMap(3,n1,0,n3,ea,la,xs)=ea",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-map-go-cons",
+      "fields": {
+        "n1": "natural",
         "n3": "natural",
         "ea": "expression_array",
         "la": "level_array",
@@ -1036,14 +1048,10 @@
         "ys": "expression_array",
         "x": "expression",
         "y": "expression",
-        "xt": "expression_array",
-        "yt": "expression_array",
-        "nil": "expression_array",
-        "xh": "expression_array",
-        "yh": "expression_array"
+        "ea_prime": "expression_array"
       },
       "ranked": false,
-      "conclusion": "NpMap(3,n1,n2,n3,ea,la,xs)=ys",
+      "conclusion": "NpMap(3,n1,0,n3,ea,la,xs)=ys",
       "premises": []
     },
     {
