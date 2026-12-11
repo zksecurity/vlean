@@ -1,0 +1,8 @@
+# Machine-generated files, collapsed in GitHub diffs.
+# Dumped from Lean by crates/vlean-conleche/tests/lean/regen.sh.
+crates/vlean-conleche/tests/fixtures/*.sexp linguist-generated=true
+# Lean exports written by tests/lean/regenerate.sh.
+tests/lean/*.ndjson linguist-generated=true
+# Written by scripts/nested-public-contract.py from contract.tsv.
+crates/vlean-circuit/src/rule/nested_public/contract.rs linguist-generated=true
+crates/vlean-refcheck/src/structural/nested_public/contract.rs linguist-generated=true
