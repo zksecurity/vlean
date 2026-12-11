@@ -96,6 +96,8 @@ that the two agree.
 | `np-occur-nofv-pi` | E: `e` | `NpNoFv(e)` | — |
 | `np-occur-nofv-let` | E: `e` | `NpNoFv(e)` | — |
 | `np-occur-nofv-proj` | E: `e` | `NpNoFv(e)` | — |
+| `np-occur-scopea-nil` | EA: `xs`; N: `d, j` | `NpScopeA(xs,d,j)` | — |
+| `np-occur-scopea-cons` | EA: `xs`; E: `x`; N: `d, j` | `NpScopeA(xs,d,j)` | — |
 | `np-occur-neq-bvar` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-level` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-type` | E: `x, y` | `NpNeq(x,y)` | — |

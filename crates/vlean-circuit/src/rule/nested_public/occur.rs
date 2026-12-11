@@ -98,6 +98,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-occur-nofv-pi" => nofv_children(r, PI),
         "np-occur-nofv-let" => nofv_children(r, LET),
         "np-occur-nofv-proj" => nofv_children(r, PROJ),
+        "np-occur-scopea-nil" => scopea_nil(r),
+        "np-occur-scopea-cons" => scopea_cons(r),
         "np-occur-neq-bvar" => neq_bvar(r),
         "np-occur-neq-fvar-level" => neq_fvar_level(r),
         "np-occur-neq-fvar-type" => neq_fvar_type(r),
@@ -717,6 +719,29 @@ fn nofv_children(r: &mut Rule<'_>, kind: u32) {
         r.need_fact(np_no_fv(child));
     }
     r.give_fact(np_no_fv(e));
+}
+
+// `NpScopeA`: `(xs.drop j).all (fun x => x.bvarB == 0 && x.fvarB ≤ d)` (core `List.all`, by
+// index); `bvarB`/`fvarB` are the store's `lbr`/`fvb`.
+
+/// `all [] p = true`: `xs.drop j` is empty at `j = |xs|`.
+fn scopea_nil(r: &mut Rule<'_>) {
+    let [xs, d, j] = ["xs", "d", "j"].map(|key| r.n(key));
+    let len = array_len(r, xs.clone());
+    r.eq(len, j.clone());
+    r.give_fact(np_scope_a(xs, d, j));
+}
+
+/// `all (x :: as) p = p x && all as p`, at the outcome `true`: entry `j` has `lbr = 0` and
+/// `fvb ≤ d`, and so does the rest from `j + 1`.
+fn scopea_cons(r: &mut Rule<'_>) {
+    let [xs, d, j, x] = ["xs", "d", "j", "x"].map(|key| r.n(key));
+    r.need(Bus::Get, [xs.clone(), j.clone(), x.clone()]);
+    let node = expression(&mut r.s, &r.g, x);
+    r.eq(node.lbr, c(0));
+    r.le(node.fvb, d.clone());
+    r.need_fact(np_scope_a(xs.clone(), d.clone(), j.clone() + c(1)));
+    r.give_fact(np_scope_a(xs, d, j));
 }
 
 /// The length of the expression array `a`.

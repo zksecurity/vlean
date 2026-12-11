@@ -58,6 +58,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "lvlowa" => NpFact::NpLvInA(n("us"), n("lo"), n("hi")),
         "lbb" => NpFact::NpLBB(n("e"), n("k")),
         "nofv" => NpFact::NpNoFv(n("e")),
+        "scopea" => NpFact::NpScopeA(n("xs"), n("d"), n("j")),
         "neq" => NpFact::NpNeq(n("x"), n("y")),
         _ => return None,
     })
@@ -84,6 +85,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "lvlowa" => lvlowa(s, row, case, stores),
         "lbb" => lbb(s, row, case, stores),
         "nofv" => nofv(s, row, case, stores),
+        "scopea" => scopea(s, row, case, stores),
         "neq" => neq(s, row, case, stores),
         _ => unsupported(),
     }
@@ -491,6 +493,29 @@ fn nofv(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> 
         s.np(NpFact::NpNoFv(child))?;
     }
     Ok(())
+}
+
+/// `NpScopeA`: `(xs.drop j).all (fun x => x.bvarB == 0 && x.fvarB ≤ d)`.
+fn scopea(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (xs, d, j) = (n("xs"), n("d"), n("j"));
+    match case {
+        "nil" => require(
+            stores.expression_arrays.get(xs)?.len == j,
+            "np-occur-scopea-nil before the end of the list",
+        ),
+        "cons" => {
+            let x = n("x");
+            s.premise(Fact::Get(xs, j, x))?;
+            let entry = stores.expressions.get(x)?;
+            require(
+                entry.lbr == 0 && entry.fvb <= d,
+                "np-occur-scopea-cons: an entry out of scope",
+            )?;
+            s.np(NpFact::NpScopeA(xs, d, j + 1))
+        }
+        _ => Err(Error(format!("unsupported occur rule {}", row.rule))),
+    }
 }
 
 /// `NpNeq`: the failing case of con-leche `Expr.decEq` (`Kernel/Expr.lean:884`) or

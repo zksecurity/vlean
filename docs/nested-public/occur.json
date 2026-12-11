@@ -1020,6 +1020,29 @@
       "premises": []
     },
     {
+      "rule": "np-occur-scopea-nil",
+      "fields": {
+        "xs": "expression_array",
+        "d": "natural",
+        "j": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpScopeA(xs,d,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-scopea-cons",
+      "fields": {
+        "xs": "expression_array",
+        "d": "natural",
+        "j": "natural",
+        "x": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpScopeA(xs,d,j)",
+      "premises": []
+    },
+    {
       "rule": "np-occur-neq-bvar",
       "fields": {
         "x": "expression",

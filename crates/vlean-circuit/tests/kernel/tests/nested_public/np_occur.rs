@@ -103,6 +103,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-occur-nofv-pi",
     "np-occur-nofv-let",
     "np-occur-nofv-proj",
+    "np-occur-scopea-nil",
+    "np-occur-scopea-cons",
     "np-occur-neq-bvar",
     "np-occur-neq-fvar-level",
     "np-occur-neq-fvar-type",
@@ -3594,4 +3596,72 @@ fn nofv_agrees_with_conleche() {
     );
     assert!(hits[0] > 8 && hits[1] > 8, "{hits:?}");
     rows.accept(&m);
+}
+
+// `NpScopeA`: `(xs.drop j).all (fun x => x.bvarB == 0 && x.fvarB ≤ d)`.
+
+/// Add the rows of the derivation of `NpScopeA(xs, d, 0)` for `xs = entries` (refused where an
+/// entry is out of scope); return whether every entry is in scope.
+fn scope_all(rows: &mut Rows, entries: &[u64], d: u64) -> bool {
+    let xs = array_with_gets(rows, entries);
+    let end = entries.len() as u64;
+    rows.row("np-occur-scopea-nil", &[("xs", xs), ("d", d), ("j", end)]);
+    let mut ok = true;
+    for (j, &x) in entries.iter().enumerate().rev() {
+        let entry = rows.expr(x);
+        ok &= entry.lbr == 0 && entry.fvb <= d;
+        let fields = [("xs", xs), ("d", d), ("j", j as u64), ("x", x)];
+        rows.row("np-occur-scopea-cons", &fields);
+    }
+    ok
+}
+
+#[test]
+fn scopea_nil() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    assert!(scope_all(&mut rows, &[], 0));
+    rows.accept(&m);
+    // Rejected: `nil` at `j = 0` of a one-entry list.
+    let mut rows = Rows::new();
+    let e = rows.sort_zero();
+    let xs = rows.exprs(&[e]);
+    rows.row("np-occur-scopea-nil", &[("xs", xs), ("d", 0), ("j", 0)]);
+    let air = air_of(&m, "np-occur-scopea-nil");
+    rows.reject(
+        &m,
+        "before the end",
+        Expect::Air(air),
+        "nil inside the list",
+    );
+}
+
+#[test]
+fn scopea_cons() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (a, b) = (rows.sort_zero(), rows_fvar(&mut rows, 1));
+    assert!(scope_all(&mut rows, &[a, b], 2));
+    rows.accept(&m);
+    // Rejected: `fvar 1` has `fvb = 2 > 1`.
+    let mut rows = Rows::new();
+    let (a, b) = (rows.sort_zero(), rows_fvar(&mut rows, 1));
+    assert!(!scope_all(&mut rows, &[a, b], 1));
+    rows.reject(
+        &m,
+        "out of scope",
+        Expect::Bus(Bus::Range12),
+        "cons out of scope",
+    );
+    // Rejected: an entry with a loose bound variable.
+    let mut rows = Rows::new();
+    let (a, b) = (rows.sort_zero(), rows.bvar(0));
+    assert!(!scope_all(&mut rows, &[a, b], 1));
+    let air = air_of(&m, "np-occur-scopea-cons");
+    rows.reject(
+        &m,
+        "out of scope",
+        Expect::Air(air),
+        "cons with a loose bvar",
+    );
 }
