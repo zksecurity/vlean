@@ -188,6 +188,12 @@ pub enum ApartArgsAt {
 
 // fv/Spec/Rules/Families/NestedPublicApartness.lean ApartAt
 pub fn apart_at(at: At, d: Nat, x: &Expr, y: &Expr, t: &ApartAt) -> Check {
+    super::observe::judge(super::observe::Seen::Apart { at, d, x, y, t }, || {
+        apart_at_unobserved(at, d, x, y, t)
+    })
+}
+
+fn apart_at_unobserved(at: At, d: Nat, x: &Expr, y: &Expr, t: &ApartAt) -> Check {
     const J: &str = "ApartAt";
     match t {
         ApartAt::Direct(pair, shape) => {

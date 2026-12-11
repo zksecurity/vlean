@@ -9,13 +9,16 @@ use std::rc::Rc;
 
 use vlean_conleche::check::check_relaxed;
 use vlean_conleche::expr::Expr;
+use vlean_conleche::judgment::apart::ApartAt;
 use vlean_conleche::judgment::compare::{CompareAt, LevelShape};
 use vlean_conleche::judgment::infer::{InferAt, SpineAt};
 use vlean_conleche::judgment::norm::{HeadNormal, NormalAt};
 use vlean_conleche::judgment::observe::{observing, Seen};
+use vlean_conleche::judgment::select::RowSelectAt;
 use vlean_conleche::judgment::stream::StreamCompareAt;
 use vlean_conleche::judgment::At;
 use vlean_conleche::layout::{self, StageBundle};
+use vlean_conleche::positivity::NestCtorNf;
 use vlean_conleche::Nat;
 
 use super::cx::B;
@@ -69,6 +72,20 @@ pub enum Root {
         x: Expr,
         y: Expr,
         t: LevelShape,
+    },
+    /// `RowSelectAt … w.classes e` at the ctorRow bundle, over the witness's shape, generator
+    /// and class read.
+    RowSelect {
+        b: Vec<B>,
+        e: NestCtorNf,
+        t: RowSelectAt,
+    },
+    Apart {
+        b: Vec<B>,
+        d: Nat,
+        x: Expr,
+        y: Expr,
+        t: ApartAt,
     },
 }
 
@@ -156,6 +173,18 @@ pub fn roots(x: &Produced, bundles: &[StageBundle]) -> Vec<Root> {
             Seen::LevelShape { a, b, t } => Root::LevelShape {
                 x: a.clone(),
                 y: b.clone(),
+                t: t.clone(),
+            },
+            Seen::RowSelect { at, e, t, .. } => Root::RowSelect {
+                b: bundles_of(&bundles, &at),
+                e: e.clone(),
+                t: t.clone(),
+            },
+            Seen::Apart { at, d, x, y, t } => Root::Apart {
+                b: bundles_of(&bundles, &at),
+                d,
+                x: x.clone(),
+                y: y.clone(),
                 t: t.clone(),
             },
         };

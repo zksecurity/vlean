@@ -619,6 +619,30 @@ pub fn row_select_at(
     e: &NestCtorNf,
     t: &RowSelectAt,
 ) -> Check {
+    super::observe::judge(
+        super::observe::Seen::RowSelect {
+            at,
+            p,
+            g,
+            rd,
+            ms,
+            e,
+            t,
+        },
+        || row_select_at_unobserved(at, p, g, rd, ms, e, t),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn row_select_at_unobserved(
+    at: At,
+    p: &BlockShape,
+    g: &ClassGen,
+    rd: &ClassRead,
+    ms: &[TargetMajor],
+    e: &NestCtorNf,
+    t: &RowSelectAt,
+) -> Check {
     const J: &str = "RowSelectAt";
     let former_tys: Vec<Expr> = p.formers().iter().map(|f| f.ty.clone()).collect();
     for (i, m) in ms.iter().enumerate() {

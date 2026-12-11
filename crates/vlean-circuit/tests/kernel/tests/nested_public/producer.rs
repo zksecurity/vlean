@@ -140,8 +140,11 @@ const MORE_BLOCKS: [&str; 11] = [
     "Repeated",
 ];
 
-/// The nested blocks of the repository's other inputs.
-const OTHER_INPUTS: [(&str, &str); 9] = [
+const NESTED_APART: &str = include_str!("../../../../../../tests/lean/NestedApart.ndjson");
+
+/// The nested blocks of the repository's other inputs. `NestedApart` selects rows between classes
+/// of one container whose keys do not match.
+const OTHER_INPUTS: [(&str, &str); 18] = [
     (
         include_str!("../../../../../../tests/lean/NestedConstructorNames.ndjson"),
         "T",
@@ -178,11 +181,39 @@ const OTHER_INPUTS: [(&str, &str); 9] = [
         include_str!("../../../../../../tests/lean/NestedTwins.ndjson"),
         "UsesRose",
     ),
+    (NESTED_APART, "ApConsts"),
+    (NESTED_APART, "ApSpine"),
+    (NESTED_APART, "ApHeads"),
+    (NESTED_APART, "ApLengths"),
+    (NESTED_APART, "ApFv1"),
+    (NESTED_APART, "ApFvConst"),
+    (NESTED_APART, "ApConstApp"),
+    (NESTED_APART, "ApLevels"),
+    (NESTED_APART, "ApAlias"),
 ];
 
-/// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLpIn`), `view`
-/// (`NpViewAny`, `NpStage`) and `header` (`NpHdr`).
-const STATED: [&str; 4] = ["NpHdr", "NpLpIn", "NpStage", "NpViewAny"];
+/// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLBB`, `NpLpIn`,
+/// `NpNeq`, `NpOcc`), `view` (`NpViewAny`, `NpViewDefn`, `NpViewInd`, `NpViewNot`, `NpStage`),
+/// `header` (`NpHdr`, `NpHdrA`, `NpCls`, `NpClsCtor`, `NpGenCtor`, `NpKind`) and `generator`
+/// (`NpFieldsOf`).
+const STATED: [&str; 16] = [
+    "NpCls",
+    "NpClsCtor",
+    "NpFieldsOf",
+    "NpGenCtor",
+    "NpHdr",
+    "NpHdrA",
+    "NpKind",
+    "NpLBB",
+    "NpLpIn",
+    "NpNeq",
+    "NpOcc",
+    "NpStage",
+    "NpViewAny",
+    "NpViewDefn",
+    "NpViewInd",
+    "NpViewNot",
+];
 
 /// The rules the repository's nested blocks reach. The others need derivations no input has
 /// (`compare`/`infer`: `∀` telescopes, stream comparisons (a stored recursor type or rule that
@@ -190,8 +221,53 @@ const STATED: [&str; 4] = ["NpHdr", "NpLpIn", "NpStage", "NpViewAny"];
 /// rigid and `let` rules only `LetRose` and `SpecialRose` reach; `shift`: `instantiateList`, which
 /// only `∀` telescopes read, and `.bvar` above the cutoff). `level` is reached through the level
 /// comparisons, equal after `simplify`, and the substitutions of `instantiateLevelParams`;
-/// [`level_rows_of_generated_calls_are_accepted`] reaches the rest of `level`.
-const REACHED: [&str; 58] = [
+/// [`level_rows_of_generated_calls_are_accepted`] reaches the rest of `level`. `select` and
+/// `apart`: no accepted certificate reaches the negations of `ParamPairLit` and `AliasPair` other
+/// than `pairno-neq-form`, `pairno-neq-alias` and `aliasno-notdefn` (the first parameter pair that
+/// is not `ParamPairLit` must be rigidly apart, so both images are inert: block members, families
+/// or fvars), nor `pairsno-len`, `params-shortl`/`-shortr` (one container's keys have one
+/// length), the `param-open-*` rules (elaborated keys are in scope), or the right `||` arms of
+/// `pair` and `headsat` (no input has a proof among apart parameters).
+const REACHED: [&str; 168] = [
+    "np-apart-args-here",
+    "np-apart-args-skip",
+    "np-apart-at-direct",
+    "np-apart-at-heads",
+    "np-apart-at-spine",
+    "np-apart-direct-app-const",
+    "np-apart-direct-app-fvar",
+    "np-apart-direct-const-app",
+    "np-apart-direct-const-fvar",
+    "np-apart-direct-consts",
+    "np-apart-direct-fvar-app",
+    "np-apart-direct-fvar-const",
+    "np-apart-direct-fvars",
+    "np-apart-direct-lengths",
+    "np-apart-headdata",
+    "np-apart-headsat-left",
+    "np-apart-inert-app",
+    "np-apart-inert-family",
+    "np-apart-inert-fvar",
+    "np-apart-key-lv",
+    "np-apart-key-params",
+    "np-apart-pair-left",
+    "np-apart-param-rigid",
+    "np-apart-params-here",
+    "np-apart-params-skip",
+    "np-apps-erase-app",
+    "np-apps-erase-bvar",
+    "np-apps-erase-const",
+    "np-apps-erase-fvar",
+    "np-apps-erase-lam",
+    "np-apps-erase-pi",
+    "np-apps-repconst-app",
+    "np-apps-repconst-fvar",
+    "np-apps-repconst-hit",
+    "np-apps-repconst-miss-levels",
+    "np-apps-repconst-miss-member",
+    "np-apps-repf-app",
+    "np-apps-repf-const",
+    "np-apps-repf-hit",
     "np-compare-at",
     "np-compare-cmp-scalar",
     "np-compare-ls-pi",
@@ -200,6 +276,10 @@ const REACHED: [&str; 58] = [
     "np-compare-scalar-levels",
     "np-infer-app",
     "np-infer-const",
+    "np-infer-def-delta",
+    "np-infer-def-stop",
+    "np-infer-ends-pi",
+    "np-infer-ends-sort",
     "np-infer-fvar",
     "np-infer-hn",
     "np-infer-hr-refl",
@@ -208,16 +288,38 @@ const REACHED: [&str; 58] = [
     "np-infer-inert-pi",
     "np-infer-inert-sort",
     "np-infer-lam",
+    "np-infer-norm-def",
     "np-infer-norm-hn",
+    "np-infer-nph-app",
+    "np-infer-nph-const",
+    "np-infer-nph-fvar",
     "np-infer-pi",
+    "np-infer-rigid-family",
     "np-infer-sort",
     "np-infer-spine-cons",
     "np-infer-spine-nil",
     "np-level-comb-succ",
     "np-level-comb-zl",
+    "np-level-eq-id",
+    "np-level-eq-leq-f",
+    "np-level-eq-leq-t",
     "np-level-eq-simp",
+    "np-level-eql-both-end",
+    "np-level-eql-step-stop",
+    "np-level-eql-step-t",
     "np-level-lconcat-nil",
     "np-level-lconcat-snoc",
+    "np-level-leq-succl",
+    "np-level-leq-succr",
+    "np-level-leq-zfalse",
+    "np-level-leq-ztrue",
+    "np-level-leqtop",
+    "np-level-lvneqa-cons-nil",
+    "np-level-lvneqa-head",
+    "np-level-lvneqa-nil-cons",
+    "np-level-neq-kind",
+    "np-level-neq-succ",
+    "np-level-simp-imax-rsucc",
     "np-level-simp-max",
     "np-level-simp-succ",
     "np-level-simp-zero",
@@ -228,6 +330,39 @@ const REACHED: [&str; 58] = [
     "np-level-subst-zero",
     "np-level-substa-cons",
     "np-level-substa-nil",
+    "np-select-alias",
+    "np-select-aliasno-notdefn",
+    "np-select-canonleaf",
+    "np-select-fieldrel-leaf",
+    "np-select-fieldrel-pi",
+    "np-select-keymatch",
+    "np-select-keymatchno-levels",
+    "np-select-keymatchno-pairs",
+    "np-select-pairlit-alias",
+    "np-select-pairlit-eq",
+    "np-select-pairno-neq-alias",
+    "np-select-pairno-neq-form",
+    "np-select-pairs-cons",
+    "np-select-pairs-nil",
+    "np-select-pairsno-at",
+    "np-select-row",
+    "np-select-rowcls-absent",
+    "np-select-rowcls-apart",
+    "np-select-rowcls-match",
+    "np-select-rowcls-nil",
+    "np-select-rowclsctor-hit",
+    "np-select-rowclsctor-miss",
+    "np-select-rowclsctor-nil",
+    "np-select-rowmatch-nil",
+    "np-select-rowmatch-ord",
+    "np-select-rowmatch-rec",
+    "np-select-rowref",
+    "np-select-rowrefleaf-nil",
+    "np-select-rowrefleaf-ord",
+    "np-select-rowrefleaf-rec",
+    "np-select-telerel-nil",
+    "np-select-telerel-none",
+    "np-select-telerel-some",
     "np-shift-abs1-app",
     "np-shift-abs1-bvar",
     "np-shift-abs1-const",
@@ -250,6 +385,18 @@ const REACHED: [&str; 58] = [
     "np-shift-linst-lam",
     "np-shift-linst-pi",
     "np-shift-linst-sort",
+    "np-tele-dropl-cons",
+    "np-tele-dropl-zero",
+    "np-tele-fvarseq-nil",
+    "np-tele-fvarseq-snoc",
+    "np-tele-open-step",
+    "np-tele-open-zero",
+    "np-tele-pdw-nil",
+    "np-tele-pdw-step",
+    "np-tele-strip-step",
+    "np-tele-strip-zero",
+    "np-tele-take-cons",
+    "np-tele-take-zero",
 ];
 
 /// The rows of the emitting families for every nested block of the repository's inputs (but
@@ -271,7 +418,9 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
             &x,
             &mut rows,
             slots,
-            &["shift", "apps", "tele", "infer", "compare", "level"],
+            &[
+                "shift", "apps", "tele", "infer", "compare", "level", "select", "apart",
+            ],
         ));
         reached.extend(
             rows.certificate().rules[before..]

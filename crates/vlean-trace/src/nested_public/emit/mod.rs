@@ -62,6 +62,7 @@ pub mod occur;
 pub mod recursor;
 pub mod seal;
 pub mod select;
+pub mod select_reads;
 pub mod shift;
 pub mod tables;
 pub mod tele;

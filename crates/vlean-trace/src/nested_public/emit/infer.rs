@@ -738,7 +738,7 @@ pub fn non_proof(cx: &mut Cx, b: B, e: &Expr) {
             let ti = cx.e(t);
             cx.keyed(
                 "np-infer-nph-fvar",
-                &[("b", b), ("e", ei), ("i", *i), ("t", ti)],
+                &[("b", b), ("e", ei), ("i", *i), ("t", ti), ("res", 1)],
             );
         }
         Expr::Const(c, us) => {
@@ -757,6 +757,8 @@ pub fn non_proof(cx: &mut Cx, b: B, e: &Expr) {
                     ("lvl", lvl),
                     ("arity", len(us.len())),
                     ("type", tyc),
+                    ("ends", 1),
+                    ("res", 1),
                 ],
             );
         }
@@ -765,7 +767,7 @@ pub fn non_proof(cx: &mut Cx, b: B, e: &Expr) {
             let (fi, ai) = (cx.e(f), cx.e(a));
             cx.keyed(
                 "np-infer-nph-app",
-                &[("b", b), ("e", ei), ("f", fi), ("a", ai)],
+                &[("b", b), ("e", ei), ("f", fi), ("a", ai), ("res", 1)],
             );
         }
         Expr::Lam(t, body) => {
@@ -773,7 +775,7 @@ pub fn non_proof(cx: &mut Cx, b: B, e: &Expr) {
             let (ti, bi) = (cx.e(t), cx.e(body));
             cx.keyed(
                 "np-infer-nph-lam",
-                &[("b", b), ("e", ei), ("t", ti), ("body", bi)],
+                &[("b", b), ("e", ei), ("t", ti), ("body", bi), ("res", 1)],
             );
         }
         Expr::LetE(t, v, body) => {
@@ -787,6 +789,7 @@ pub fn non_proof(cx: &mut Cx, b: B, e: &Expr) {
                     ("t", y[0]),
                     ("v", y[1]),
                     ("body", y[2]),
+                    ("res", 1),
                 ],
             );
         }
@@ -804,7 +807,10 @@ pub fn ends(cx: &mut Cx, e: &Expr, ps: &[Name]) {
         Expr::ForallE(t, body) => {
             ends(cx, body, ps);
             let (ti, bi) = (cx.e_in(t, ps), cx.e_in(body, ps));
-            cx.row("np-infer-ends-pi", &[("e", ei), ("t", ti), ("body", bi)]);
+            cx.row(
+                "np-infer-ends-pi",
+                &[("e", ei), ("t", ti), ("body", bi), ("res", 1)],
+            );
         }
         _ => unreachable!(),
     }
