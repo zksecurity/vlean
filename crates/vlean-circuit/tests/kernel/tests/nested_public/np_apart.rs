@@ -323,16 +323,22 @@ impl Apart {
     /// The header arrays of a block with one parameter `fvar 0 : Sort 0` and no member: the
     /// fields of `NpHdrA` and the stated fact.
     pub fn hdr_a(&mut self) -> Vec<(&'static str, u64)> {
+        self.hdr_a_with(&[])
+    }
+
+    /// `hdr_a` with the target holes `t_holes`, so that `|params| + |tHoles|` is `1 + n`.
+    pub fn hdr_a_with(&mut self, t_holes: &[u64]) -> Vec<(&'static str, u64)> {
         let s0 = self.rows.sort_zero();
         let p0 = self.rows.fvar(0, s0);
         let params = self.rows.exprs(&[p0]);
         let nil = self.rows.exprs(&[]);
+        let t_holes = self.rows.exprs(t_holes);
         let lnil = self.rows.levels(&[]);
         let elim = self.rows.zero();
         let fields = vec![
             ("params", params),
             ("holes", nil),
-            ("t_holes", nil),
+            ("t_holes", t_holes),
             ("phs", params),
             ("chs", nil),
             ("id_lv", lnil),
@@ -1249,4 +1255,167 @@ fn non_proof_right_arm_from_infer() {
             );
         }
     }
+}
+
+/// `headsat` with each of its premises missing in turn, on both `||` arms (review: the
+/// `x ≠ y` premise, either side's inertness, either side's head data).
+#[test]
+fn heads_at_premises() {
+    let m = Mutations::new();
+    for right in [false, true] {
+        let build = |skip: Option<Bus>| {
+            let mut t = Apart::new();
+            t.right = right;
+            t.skip.extend(skip);
+            let s0 = t.rows.sort_zero();
+            let (f0, f1) = (t.rows.fvar(0, s0), t.rows.fvar(1, s0));
+            t.heads_at(2, f0, f1);
+            t
+        };
+        let arm = if right { "right" } else { "left" };
+        let t = build(Some(Bus::NpNeq));
+        t.rows.reject(
+            &m,
+            &missing("NpNeq"),
+            Expect::Bus(Bus::NpNeq),
+            &format!("headsat-{arm} without x ≠ y"),
+        );
+        for (rule, nth, bus) in [
+            ("np-apart-inert-fvar", 0, "NpApartInert"),
+            ("np-apart-inert-fvar", 1, "NpApartInert"),
+            ("np-apart-headdata", 0, "NpHeadData"),
+            ("np-apart-headdata", 1, "NpHeadData"),
+        ] {
+            let mut t = build(None);
+            t.rows.remove(rule, nth);
+            let expected = if bus == "NpApartInert" {
+                Bus::NpApartInert
+            } else {
+                Bus::NpHeadData
+            };
+            t.rows.reject(
+                &m,
+                &missing(bus),
+                Expect::Bus(expected),
+                &format!("headsat-{arm} without {rule} {nth}"),
+            );
+        }
+    }
+}
+
+/// `key-params` reads `ParamsApartAt` at depth `|params| + |tHoles|`: accepted with one target
+/// hole (depth 2), refused at the depth without it, and refused without the fact.
+#[test]
+fn key_params_depth() {
+    let m = Mutations::new();
+    let build = |depth: Option<u64>| {
+        let mut t = Apart::new();
+        let s0 = t.rows.sort_zero();
+        let hole = t.rows.fvar(1, s0);
+        let hdr = t.hdr_a_with(&[hole]);
+        let lnil = t.rows.levels(&[]);
+        let xs = t.rows.exprs(&[]);
+        let fields = [
+            ("c", 0),
+            ("ind", t.nat),
+            ("m_lvls", lnil),
+            ("m_ds", xs),
+            ("n_pc", 0),
+            ("n_idx", 0),
+            ("member", 0),
+            ("n_ctors", 0),
+            ("former_ty", s0),
+        ];
+        let values: Vec<_> = [t.block, t.first]
+            .into_iter()
+            .chain(fields.iter().map(|(_, v)| *v))
+            .collect();
+        t.assume(Bus::NpCls, &values);
+        t.assume(Bus::ClEqL, &[lnil, lnil, 0, 2]);
+        let (b, f) = (t.block, t.first);
+        if let Some(depth) = depth {
+            t.assume(Bus::NpParamsApart, &[b, f, 0, depth, xs, xs, 0]);
+        }
+        let key = [&fields[..], &[("us", lnil), ("ds", xs), ("h", 0)], &hdr[..]].concat();
+        t.krow("np-apart-key-params", &key);
+        t
+    };
+    build(Some(2)).rows.accept(&m);
+    for (depth, label) in [(Some(1), "at |params| alone"), (None, "without the fact")] {
+        build(depth).rows.reject(
+            &m,
+            &missing("NpParamsApart"),
+            Expect::Bus(Bus::NpParamsApart),
+            &format!("key-params {label}"),
+        );
+    }
+}
+
+/// `at-spine` and `at-heads` require equal argument counts: `f2 f1 (fvar 0)` against `f2 Nat`
+/// (one head), and `f0 Nat Nat` against `f1 Nat` (two heads), with every other premise stated.
+#[test]
+fn at_spine_and_heads_lengths() {
+    let m = Mutations::new();
+    // `at-spine`.
+    let mut t = Apart::new();
+    let s0 = t.rows.sort_zero();
+    let (f0, f1, f2) = (t.rows.fvar(0, s0), t.rows.fvar(1, s0), t.rows.fvar(2, s0));
+    let lnil = t.rows.levels(&[]);
+    let n = t.rows.cnst(t.nat, lnil);
+    let (x, y) = (t.rows.apps(f2, &[f1, f0]), t.rows.app(f2, n));
+    t.pair(4, x, y);
+    t.spine(x);
+    t.spine(y);
+    let (xs, ys) = (t.rows.exprs(&[f1, f0]), t.rows.exprs(&[n]));
+    let (b, f) = (t.block, t.first);
+    t.assume(Bus::NpApartArgs, &[b, f, 2, 4, xs, ys, 0]);
+    let fields = [
+        ("h", 3),
+        ("h_prime", 2),
+        ("d", 4),
+        ("x", x),
+        ("y", y),
+        ("f", f2),
+        ("xs", xs),
+        ("ys", ys),
+    ];
+    t.krow("np-apart-at-spine", &fields);
+    let air = air_of(&m, "np-apart-at-spine");
+    t.rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "at-spine with unequal argument counts",
+    );
+    // `at-heads`.
+    let mut t = Apart::new();
+    let s0 = t.rows.sort_zero();
+    let (f0, f1) = (t.rows.fvar(0, s0), t.rows.fvar(1, s0));
+    let lnil = t.rows.levels(&[]);
+    let n = t.rows.cnst(t.nat, lnil);
+    let (x, y) = (t.rows.apps(f0, &[n, n]), t.rows.app(f1, n));
+    t.pair(4, x, y);
+    t.spine(x);
+    t.spine(y);
+    let (xs, ys) = (t.rows.exprs(&[n, n]), t.rows.exprs(&[n]));
+    let (b, f) = (t.block, t.first);
+    t.assume(Bus::NpApartHeads, &[b, f, 4, f0, f1]);
+    let fields = [
+        ("h", 0),
+        ("d", 4),
+        ("x", x),
+        ("y", y),
+        ("f", f0),
+        ("g", f1),
+        ("xs", xs),
+        ("ys", ys),
+    ];
+    t.krow("np-apart-at-heads", &fields);
+    let air = air_of(&m, "np-apart-at-heads");
+    t.rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "at-heads with unequal argument counts",
+    );
 }
