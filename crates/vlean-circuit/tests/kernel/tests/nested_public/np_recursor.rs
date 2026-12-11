@@ -1583,3 +1583,194 @@ fn nested_ok_rows(b: &mut Block, r: u64, ty: &Cl, major: &TargetMajor) -> bool {
     b.assume_hdr(&[]);
     true
 }
+
+/// The review's premise-by-premise controls of `rec`, `rule`, `recty`, `agree` and
+/// `nested-aux`.
+#[test]
+fn premises_one_at_a_time() {
+    let m = Mutations::new();
+    // `rec` at `cls ≥ nCls`: recursor 1 (class 1) with `nCls = 1`.
+    let mut s = Recs::new();
+    s.b.hdr[8] = 1;
+    s.rec_row(1, OUTSIDE, &[]);
+    s.b.rows.reject_at(
+        &m,
+        "class out of range",
+        &[],
+        &[Bus::Range12],
+        "rec at cls = nCls",
+    );
+    // `rec` with the generated type's type not a sort.
+    let mut s = Recs::new();
+    s.rec_row(1, OUTSIDE, &[]);
+    let (t0, g1) = (s.terms.t0, s.terms.g1);
+    s.b.assume(Bus::NpInfer, &[3, 4, 0, g1, t0]);
+    s.b.rows.set("np-recursor-rec-outside-at", 0, "g_ty", t0);
+    s.b.rows.reject_at(
+        &m,
+        "shape mismatch",
+        &["group-np-recursor"],
+        &[],
+        "rec with a generated type not typed by a sort",
+    );
+    // `rule` without its keys, its generated constructor, or the right-hand side's binders.
+    let mut s = Recs::new();
+    s.rule_row(0, &[]);
+    s.b.rows.remove("np-recursor-keys-nil", 0);
+    s.b.rows.reject_at(
+        &m,
+        &format!("{MISSING}NpKeys("),
+        &[],
+        &[Bus::NpKeys],
+        "rule without its keys",
+    );
+    let mut s = Recs::new();
+    s.rule_row(0, &[Bus::NpGenCtor]);
+    s.b.rows.reject_at(
+        &m,
+        &format!("{MISSING}NpGenCtor("),
+        &[],
+        &[Bus::NpGenCtor],
+        "rule without its generated constructor",
+    );
+    let r1 = Recs::new().rule[1][2];
+    let s = super::harness::dropping(
+        move |bus, v| bus == Bus::NpStripL && v[0] == r1,
+        || {
+            let mut s = Recs::new();
+            s.rule_row(1, &[]);
+            s
+        },
+    );
+    s.b.rows.reject_at(
+        &m,
+        &format!("{MISSING}NpStripL("),
+        &[],
+        &[Bus::NpStripL],
+        "rule without the right-hand side's binders",
+    );
+    // `recty` and `agree` with one side's `hasFvar` or one comparison left out.
+    let t = Recs::new().terms;
+    let [_, _, rhs, gen] = Recs::new().rule[1];
+    let cases: Vec<(&str, Box<dyn Fn(Bus, &[u64]) -> bool>, bool)> = vec![
+        (
+            "recty: stream side NpNoFv",
+            Box::new(move |b, v| b == Bus::NpNoFv && v[0] == t.t1),
+            true,
+        ),
+        (
+            "recty: generated side NpNoFv",
+            Box::new(move |b, v| b == Bus::NpNoFv && v[0] == t.g1),
+            true,
+        ),
+        (
+            "recty: residue comparison",
+            Box::new(|b, v| b == Bus::NpStream && v[3] == 5),
+            true,
+        ),
+        (
+            "recty: first domain comparison",
+            Box::new(|b, v| b == Bus::NpStream && v[3] == 1 && v[4] == 0),
+            true,
+        ),
+        (
+            "agree: stream side NpNoFv",
+            Box::new(move |b, v| b == Bus::NpNoFv && v[0] == rhs),
+            false,
+        ),
+        (
+            "agree: generated side NpNoFv",
+            Box::new(move |b, v| b == Bus::NpNoFv && v[0] == gen),
+            false,
+        ),
+        (
+            "agree: type comparison",
+            Box::new(|b, v| b == Bus::NpStream && v[3] == 3),
+            false,
+        ),
+        (
+            "agree: rule comparison",
+            Box::new(|b, v| b == Bus::NpStream && v[3] == 4),
+            false,
+        ),
+    ];
+    for (label, drop, recty) in cases {
+        let s = super::harness::dropping(drop, move || {
+            let mut s = Recs::new();
+            if recty {
+                s.recty_rows(&[]);
+            } else {
+                s.agree_row(&[]);
+            }
+            s
+        });
+        let (reason, bus) = if label.ends_with("NpNoFv") {
+            ("NpNoFv(", Bus::NpNoFv)
+        } else {
+            ("NpStream(", Bus::NpStream)
+        };
+        s.b.rows
+            .reject_at(&m, &format!("{MISSING}{reason}"), &[], &[bus], label);
+    }
+    // `nested-aux`: without the op-6 map, at a body that is not a `∀`, at a head that is not
+    // a constant, and at a `Concat` that is not the lifted pins and index variables.
+    let s = super::harness::dropping(
+        |bus, v| bus == Bus::NpMap && v[0] == 6,
+        || {
+            let mut s = Recs::new();
+            s.nested_aux_row(&[]);
+            s
+        },
+    );
+    s.b.rows.reject_at(
+        &m,
+        &format!("{MISSING}NpMap(6,"),
+        &[],
+        &[Bus::NpMap],
+        "nested-aux without the op-6 map",
+    );
+    let mut s = Recs::new();
+    s.nested_aux_row(&[]);
+    let (t1, pre1, s0, rp, n) = (
+        s.terms.t1,
+        s.terms.pre1,
+        s.terms.s0,
+        s.b.hdr[H_REC_PREFIX],
+        s.rec[1][1],
+    );
+    s.b.rows.assume(Bus::NpStrip, &[t1, rp + n, pre1, s0]);
+    s.b.rows.set("np-recursor-nested-aux", 0, "body", s0);
+    s.b.rows.reject_at(
+        &m,
+        "shape mismatch",
+        &["group-np-recursor"],
+        &[],
+        "nested-aux at a body not a pi",
+    );
+    let mut s = Recs::new();
+    s.nested_aux_row(&[]);
+    let s0 = s.terms.s0;
+    s.b.rows.set("np-recursor-nested-aux", 0, "head", s0);
+    s.b.rows.reject_at(
+        &m,
+        "missing structural premise Spine(",
+        &["group-np-recursor"],
+        &[Bus::Spine],
+        "nested-aux at a head not a constant",
+    );
+    let mut s = Recs::new();
+    s.nested_aux_row(&[]);
+    let (ds1, s1) = (s.terms.ds1, s.terms.s1);
+    let other = s.b.rows.exprs(&[s1]);
+    let (ea, la) = (s.b.rows.exprs(&[]), s.b.rows.levels(&[]));
+    s.b.rows
+        .assume(Bus::NpMap, &[2, n, 0, 0, ea, la, ds1, other]);
+    s.b.rows.set("np-recursor-nested-aux", 0, "lifted", other);
+    s.b.rows.reject_at(
+        &m,
+        "missing structural premise Concat(",
+        &[],
+        &[Bus::Concat],
+        "nested-aux at another concatenation",
+    );
+}
