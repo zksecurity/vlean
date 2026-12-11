@@ -51,6 +51,17 @@ pub(super) const COVERED: &[&str] = &[
     "np-generator-prefind-miss",
     "np-generator-preall-nil",
     "np-generator-preall-step",
+    "np-generator-rectype",
+    "np-generator-recofscan-nil",
+    "np-generator-recofscan-miss",
+    "np-generator-recof",
+    "np-generator-rule",
+    "np-generator-ruleihs-nil",
+    "np-generator-ruleihs-ord",
+    "np-generator-ruleihs-rec",
+    "np-generator-genstep-nil",
+    "np-generator-genstep-step",
+    "np-generator-gen",
 ];
 
 const MISSING: &str = "missing structural premise NestedPublic(";
@@ -1368,17 +1379,24 @@ impl Renamer {
 }
 
 /// A corpus block over certificate slots: the rows, the key and header, the renamed generator
-/// input, the member names in member order, and a slot for unused slot fields.
+/// input, the member names in member order, a slot for unused slot fields, and the recursors
+/// (`recCls[r]` with the generated constant `cvGs[r]`, renamed).
 struct Fx {
     rows: Rows,
     blk: Blk,
     g: ClassGen,
     members: Vec<u64>,
     unused: u64,
+    recs: Vec<(u64, ConstantVal)>,
 }
 
 /// The corpus block `g` over the slots of a certificate.
 fn fixture(g: &ClassGen) -> Fx {
+    fixture_recs(g, &[])
+}
+
+/// The corpus block `g` over the slots of a certificate, with its recursors `recs`.
+fn fixture_recs(g: &ClassGen, recs: &[(u64, ConstantVal)]) -> Fx {
     let cert = emit(
         INDUCTIVES,
         &[
@@ -1409,6 +1427,7 @@ fn fixture(g: &ClassGen) -> Fx {
         map: HashMap::new(),
     };
     let g = names.gen(g);
+    let recs = recs.iter().map(|(cls, cv)| (*cls, names.cv(cv))).collect();
     let mut members: Vec<(u64, u64)> = g
         .cls
         .iter()
@@ -1426,6 +1445,7 @@ fn fixture(g: &ClassGen) -> Fx {
         g,
         members,
         unused,
+        recs,
     }
 }
 
@@ -2779,4 +2799,774 @@ fn prefix_agrees_with_conleche() {
             );
         }
     }
+}
+
+// K75–K79: the generated recursor type, the callee recursor and the generated rule; the
+// generator input's closure (`pubGenWithData`).
+
+/// The corpus blocks with their recursor reading: con-leche's generator input (`pre` as the real
+/// con-leche computed it), and per recursor `r` its class `recCls[r]` and generated constant
+/// `cvGs[r]` (the `classRecOf` cases' arguments).
+fn corpus_recs() -> Vec<(ClassGen, Vec<(u64, ConstantVal)>)> {
+    let text = include_str!("../../../../../vlean-conleche/tests/fixtures/corpus.sexp");
+    let mut defs = HashMap::new();
+    let mut cases = Vec::new();
+    for line in text.lines() {
+        if line.starts_with("(def ") {
+            let Sx::F(v) = parse(line) else { panic!() };
+            let Sx::A(id) = &v[1] else { panic!() };
+            defs.insert(id.clone(), v[2].clone());
+        } else if line.starts_with("(case K79 classRecOf ") {
+            cases.push(parse(line));
+        }
+    }
+    let dec = Dec { defs: &defs };
+    let mut seen = Vec::new();
+    let mut out = Vec::new();
+    for case in cases {
+        let Sx::F(v) = case else { panic!() };
+        let Sx::F(args) = &v[3] else { panic!() };
+        let Sx::F(cvgs) = &args[2] else { panic!() };
+        let Sx::A(id) = &cvgs[1] else { panic!() };
+        if seen.contains(id) {
+            continue;
+        }
+        seen.push(id.clone());
+        let block = id
+            .strip_suffix("_cvgs")
+            .expect("a generated constants list");
+        let g = dec.gen(&defs[&format!("gen_{block}")]);
+        assert_eq!(g.prefix_binders(), Some(g.pre.clone()), "block {block}");
+        let rec_cls = dec.list(&args[1], |d, x| d.nat(x));
+        let cvgs = dec.list(&args[2], |d, x| d.cv(x));
+        assert_eq!(rec_cls.len(), cvgs.len());
+        out.push((g, rec_cls.into_iter().zip(cvgs).collect()));
+    }
+    assert_eq!(out.len(), 14);
+    out
+}
+
+/// The corpus block whose generator input satisfies `pred`, with its recursors.
+fn rec_block(pred: impl Fn(&ClassGen) -> bool) -> Fx {
+    let blocks = corpus_recs();
+    let (g, recs) = blocks
+        .iter()
+        .find(|(g, _)| pred(g))
+        .expect("a corpus block");
+    fixture_recs(g, recs)
+}
+
+/// The Nat-like block with its recursor.
+fn nat_recs() -> Fx {
+    rec_block(|g| g.n_p == 0 && g.cls.len() == 1 && g.ctors[0].len() == 2)
+}
+
+/// A mutual block (two member classes, a recursor each).
+fn mutual_recs() -> Fx {
+    rec_block(|g| g.cls.len() == 2 && g.cls.iter().all(|m| m.member.is_some()))
+}
+
+impl Fx {
+    /// The level arguments `cvR.levelParams.map .param` of recursor `r`.
+    fn rlvls(&self, r: usize) -> Vec<ClLevel> {
+        let ps = &self.recs[r].1.level_params;
+        ps.iter().map(|&p| ClLevel::Param(p)).collect()
+    }
+
+    /// The prefix variables `pvars` of `NpGenHdr` (parameters, then the slot variables).
+    fn pvars(&self) -> Vec<Cl> {
+        let n_p = self.g.n_p;
+        (0..self.g.pre.len() as u64)
+            .map(|i| match i < n_p {
+                true => self.g.params[i as usize].clone(),
+                false => self.g.slot_var(i - n_p),
+            })
+            .collect()
+    }
+
+    /// State `NpCloseL(ds, 0, i, body) = closeLams ds i body` (family `shift`); return it.
+    fn close_l(&mut self, ds: &[Cl], i: u64, body: &Cl) -> (u64, Cl) {
+        let out = ce::close_lams(ds, i, body);
+        let (did, _) = store_all(&mut self.rows, ds);
+        let (bid, oid) = (store(&mut self.rows, body), store(&mut self.rows, &out));
+        self.rows.assume(Bus::NpCloseL, &[did, 0, i, bid, oid]);
+        (oid, out)
+    }
+
+    /// Add the row deriving `NpGenRecTy(K, c)` and the rows it reads; return the type, checked
+    /// against the mirror's `classGenRecTy`.
+    fn rec_type(&mut self, c: usize) -> Cl {
+        let (gen_hdr, pre_ids) = self.gen_hdr();
+        let r_p = pre_ids.len() as u64;
+        let (ifs, maj) = self.major(c, r_p);
+        let t = ce::fvar(r_p + ifs.len() as u64, maj.clone());
+        let (ifs_id, if_ids) = store_all(&mut self.rows, &ifs);
+        let (maj_id, t_id) = (store(&mut self.rows, &maj), store(&mut self.rows, &t));
+        let idoms = self.fvtype(&ifs);
+        let idom_ids: Vec<u64> = ifs
+            .iter()
+            .map(|v| store(&mut self.rows, &cg::class_binder(v)))
+            .collect();
+        let (_, _, pdoms) = concat(&mut self.rows, &pre_ids, &idom_ids);
+        let doms = self
+            .rows
+            .exprs(&[pre_ids.clone(), idom_ids, vec![maj_id]].concat());
+        let marg_ids = [if_ids, vec![t_id]].concat();
+        let margs = self.rows.exprs(&marg_ids);
+        let (mv, mot) = self.mot_var(c as u64);
+        let body = apps(&mut self.rows, mv, &marg_ids);
+        let mut doms_cl = self.g.pre.clone();
+        doms_cl.extend(ifs.iter().map(cg::class_binder));
+        doms_cl.push(maj);
+        let mut args = ifs;
+        args.push(t);
+        let body_cl = ce::mk_app_n(self.g.mot_var(c as u64), &args);
+        assert_eq!(store(&mut self.rows, &body_cl), body);
+        let (out, out_cl) = self.close_t(&doms_cl, 0, &body_cl);
+        let mut fields = self.blk.with(&[("c", c as u64)]);
+        fields.extend(gen_hdr);
+        fields.extend([
+            ("ifs", ifs_id),
+            ("maj", maj_id),
+            ("t", t_id),
+            ("idoms", idoms),
+            ("pdoms", pdoms),
+            ("doms", doms),
+            ("margs", margs),
+            ("body", body),
+            ("out", out),
+        ]);
+        fields.extend(self.map_arrays());
+        fields.extend(self.blk.hdr_fields(&mut self.rows));
+        fields.extend(mot);
+        self.rows.row("np-generator-rectype", &fields);
+        let expected = cg::class_gen_rec_ty(&self.g, c as u64);
+        assert_eq!(Some(out_cl.clone()), expected, "recursor type of class {c}");
+        out_cl
+    }
+
+    /// State the recursor entry `NpRecE(K, r, …)` (family `header`) of recursor `r`, its type and
+    /// generated type the generated constant's; return its fields.
+    fn rec_e(&mut self, r: usize) -> Vec<(&'static str, u64)> {
+        let (cls, cv) = self.recs[r].clone();
+        let m = &self.g.cls[cls as usize];
+        let tgt = m.member.unwrap_or(self.members.len() as u64);
+        let (n_idx, n_rules) = (m.n_idx, m.ctors.len() as u64);
+        let ty = store(&mut self.rows, &cv.ty);
+        let entry = [r as u64, cv.name, n_idx, tgt, n_rules, ty, cls, ty];
+        self.blk.assume(&mut self.rows, Bus::NpRecE, &entry);
+        vec![
+            ("slot", cv.name),
+            ("n_idx", n_idx),
+            ("tgt", tgt),
+            ("n_rules", n_rules),
+            ("rty", ty),
+            ("gty", ty),
+        ]
+    }
+
+    /// Add the rows of `classRecOf`'s walk for class `t`; return the recursor's name (`NpRecOf`),
+    /// or `None` when no recursor is at class `t` (no `recof` row), checked against the mirror.
+    fn rec_of(&mut self, t: u64) -> Option<u64> {
+        let rec_cls: Vec<u64> = self.recs.iter().map(|r| r.0).collect();
+        let cvgs: Vec<ConstantVal> = self.recs.iter().map(|r| r.1.clone()).collect();
+        let expected = cg::class_rec_of(&rec_cls, &cvgs, t);
+        let key = self.blk.with(&[("t", t)]);
+        self.rows.row("np-generator-recofscan-nil", &key);
+        for (r, &cls) in rec_cls.iter().enumerate() {
+            let mut fields = [&key[..], &[("r", r as u64)]].concat();
+            fields.extend(self.rec_e(r));
+            if cls == t {
+                self.rows.row("np-generator-recof", &fields);
+                assert_eq!(expected, Some(cvgs[r].name), "the recursor of class {t}");
+                return expected;
+            }
+            fields.push(("cls", cls));
+            self.rows.row("np-generator-recofscan-miss", &fields);
+        }
+        assert_eq!(expected, None, "no recursor at class {t}");
+        None
+    }
+
+    /// Add the rows deriving `NpRuleIhs(K, c, j, rlvls, fvs, ws, pvars, i)` for every field
+    /// `i ≤ nF`; return the IH list and whether every callee has a recursor, or `None` when one
+    /// has none (`recOf t = none`). With `forge`, such a callee is named by its class's inductive
+    /// and the rows are added anyway.
+    fn rule_ihs(
+        &mut self,
+        (c, j): (usize, usize),
+        rlvls: &[ClLevel],
+        (fvs, ws): (&[Cl], &[Cl]),
+        forge: bool,
+    ) -> Option<(Vec<Cl>, bool)> {
+        let x = self.g.ctors[c][j].clone();
+        let (gen_hdr, pre_ids) = self.gen_hdr();
+        let pvars_cl = self.pvars();
+        let (pvars, pvar_ids) = store_all(&mut self.rows, &pvars_cl);
+        assert_eq!(gen_hdr[1], ("pvars", pvars));
+        let rl = levels(&mut self.rows, rlvls);
+        let (fvs_id, fv_ids) = store_all(&mut self.rows, fvs);
+        let (ws_id, w_ids) = store_all(&mut self.rows, ws);
+        let key = self.blk.with(&[
+            ("c", c as u64),
+            ("j", j as u64),
+            ("rlvls", rl),
+            ("fvs", fvs_id),
+            ("ws", ws_id),
+            ("pvars", pvars),
+        ]);
+        let nil = self.rows.exprs(&[]);
+        let fields = [&key[..], &[("acc", nil)]].concat();
+        self.rows.row("np-generator-ruleihs-nil", &fields);
+        let e = pre_ids.len() as u64 + x.n_f;
+        let (mut acc, mut acc_ids, mut found) = (Vec::new(), Vec::new(), true);
+        for i in 0..x.n_f as usize {
+            let (code, t, tele) = kind_code(&x.kinds[i]);
+            let kind = [c as u64, j as u64, i as u64, code, t, tele];
+            self.blk.assume(&mut self.rows, Bus::NpKind, &kind);
+            let acc_id = self.rows.exprs(&acc_ids);
+            let mut fields = [&key[..], &[("i", i as u64), ("acc", acc_id)]].concat();
+            if code == 0 {
+                fields.extend([("kt", t), ("ktele", tele)]);
+                self.rows.row("np-generator-ruleihs-ord", &fields);
+                continue;
+            }
+            fields.extend([("t", t), ("tele", tele)]);
+            fields.extend(self.gen_ctor(c, j));
+            fields.extend([("pre", gen_hdr[0].1), ("hpvars", pvars)]);
+            get(&mut self.rows, &w_ids, i);
+            get(&mut self.rows, &fv_ids, i);
+            let (xs, idx) = self.ih_parts(t as usize, tele, &ws[i], e);
+            let rslot = match self.rec_of(t) {
+                Some(rslot) => rslot,
+                None if forge => {
+                    found = false;
+                    self.g.cls[t as usize].ind
+                }
+                None => return None,
+            };
+            let (xs_id, xs_ids) = store_all(&mut self.rows, &xs);
+            let (idx_id, idx_ids) = store_all(&mut self.rows, &idx);
+            let xdoms = self.fvtype(&xs);
+            let fx = apps(&mut self.rows, fv_ids[i], &xs_ids);
+            let (_, _, pargs) = concat(&mut self.rows, &pvar_ids, &idx_ids);
+            let carg_ids = [pvar_ids.clone(), idx_ids, vec![fx]].concat();
+            let cargs = self.rows.exprs(&carg_ids);
+            let head = self.rows.cnst(rslot, rl);
+            let body = apps(&mut self.rows, head, &carg_ids);
+            let mut args = [pvars_cl.clone(), idx].concat();
+            args.push(ce::mk_app_n(fvs[i].clone(), &xs));
+            let body_cl = ce::mk_app_n(ce::cnst(rslot, rlvls.to_vec()), &args);
+            assert_eq!(store(&mut self.rows, &body_cl), body);
+            let doms: Vec<Cl> = xs.iter().map(cg::class_binder).collect();
+            let (ih, ih_cl) = self.close_l(&doms, e, &body_cl);
+            acc.push(ih_cl);
+            acc_ids.push(ih);
+            let acc2 = self.rows.exprs(&acc_ids);
+            fields.extend([
+                ("w", w_ids[i]),
+                ("f", fv_ids[i]),
+                ("xs", xs_id),
+                ("idx", idx_id),
+                ("rslot", rslot),
+                ("xdoms", xdoms),
+                ("fx", fx),
+                ("pargs", pargs),
+                ("cargs", cargs),
+                ("head", head),
+                ("body", body),
+                ("ih", ih),
+                ("acc2", acc2),
+            ]);
+            fields.extend(self.map_arrays());
+            self.rows.row("np-generator-ruleihs-rec", &fields);
+        }
+        Some((acc, found))
+    }
+
+    /// Add the row deriving `NpGenRule(K, c, j, rlvls)` and the rows it reads; return the rule,
+    /// checked against the mirror's `classGenRule` (`None` with it when a callee has no
+    /// recursor; with `forge` the rows are added anyway, see [`Fx::rule_ihs`]).
+    fn gen_rule(&mut self, c: usize, j: usize, rlvls: &[ClLevel], forge: bool) -> Option<Cl> {
+        self.gen_rule_at(c, j, rlvls, forge, None)
+    }
+
+    /// [`Fx::gen_rule`], with the minor premise's slot `at` in place of the first hit (then not
+    /// checked against the mirror).
+    fn gen_rule_at(
+        &mut self,
+        c: usize,
+        j: usize,
+        rlvls: &[ClLevel],
+        forge: bool,
+        at: Option<usize>,
+    ) -> Option<Cl> {
+        let x = self.g.ctors[c][j].clone();
+        let rec_cls: Vec<u64> = self.recs.iter().map(|r| r.0).collect();
+        let cvgs: Vec<ConstantVal> = self.recs.iter().map(|r| r.1.clone()).collect();
+        let rec_of = |t| cg::class_rec_of(&rec_cls, &cvgs, t);
+        let expected = cg::class_gen_rule(&self.g, &rec_of, rlvls, c as u64, &x);
+        let (gen_hdr, pre_ids) = self.gen_hdr();
+        let r_p = pre_ids.len() as u64;
+        let slots = self.slots();
+        let rs = slots
+            .iter()
+            .position(
+                |sl| matches!(sl, Slot::Minor(c2, n, _) if *c2 == c as u64 && *n == x.cv.name),
+            )
+            .unwrap();
+        let rs = at.unwrap_or(rs);
+        scan(
+            &mut self.rows,
+            &self.blk,
+            &slots,
+            c as u64,
+            x.cv.name,
+            self.unused,
+        );
+        let mut entry = slots[rs].fields(&mut self.rows, self.unused);
+        entry.truncate(4);
+        let (fvs, _, [fvs_id, obody]) = self.open(&x.ty_d, x.n_f, r_p);
+        let ws = ce::target_pi_doms_with(&fvs, &x.ty_n).expect("the datum's domains");
+        let rest = ce::inst_pis_with(&fvs, &x.ty_n).expect("the datum instantiates");
+        let (ws_id, _) = store_all(&mut self.rows, &ws);
+        let (ty_n, rest_id) = (store(&mut self.rows, &x.ty_n), store(&mut self.rows, &rest));
+        self.rows
+            .assume(Bus::NpPiDomsWith, &[fvs_id, ty_n, ws_id, rest_id]);
+        let Some((ihs, found)) = self.rule_ihs((c, j), rlvls, (&fvs, &ws), forge) else {
+            assert_eq!(expected, None, "rule of class {c} constructor {j}");
+            return None;
+        };
+        let (acc_id, acc_ids) = store_all(&mut self.rows, &ihs);
+        let fv_ids: Vec<u64> = fvs.iter().map(|e| store(&mut self.rows, e)).collect();
+        let fdoms = self.fvtype(&fvs);
+        let fdom_ids: Vec<u64> = fvs
+            .iter()
+            .map(|v| store(&mut self.rows, &cg::class_binder(v)))
+            .collect();
+        let (_, _, doms) = concat(&mut self.rows, &pre_ids, &fdom_ids);
+        let z = self.rows.zero();
+        let sz = self.rows.sort(z);
+        let sv = self.rows.fvar(self.g.n_p + rs as u64, sz);
+        let (_, _, args) = concat(&mut self.rows, &fv_ids, &acc_ids);
+        let body = apps(&mut self.rows, sv, &[fv_ids, acc_ids].concat());
+        let mut doms_cl = self.g.pre.clone();
+        doms_cl.extend(fvs.iter().map(cg::class_binder));
+        let body_cl = ce::mk_app_n(self.g.slot_var(rs as u64), &[fvs, ihs].concat());
+        assert_eq!(store(&mut self.rows, &body_cl), body);
+        let (out, out_cl) = self.close_l(&doms_cl, 0, &body_cl);
+        let rl = levels(&mut self.rows, rlvls);
+        let mut fields = self
+            .blk
+            .with(&[("c", c as u64), ("j", j as u64), ("rlvls", rl)]);
+        fields.extend(self.gen_ctor(c, j));
+        fields.extend(gen_hdr);
+        fields.push(("rs", rs as u64));
+        fields.extend(entry);
+        fields.extend([
+            ("fvs", fvs_id),
+            ("obody", obody),
+            ("ws", ws_id),
+            ("rest", rest_id),
+            ("acc", acc_id),
+            ("fdoms", fdoms),
+            ("doms", doms),
+            ("sv", sv),
+            ("sz", sz),
+            ("z", z),
+            ("args", args),
+            ("body", body),
+            ("out", out),
+        ]);
+        fields.extend(self.map_arrays());
+        fields.extend(self.blk.hdr_fields(&mut self.rows));
+        self.rows.row("np-generator-rule", &fields);
+        let got = found.then_some(out_cl);
+        if at.is_none() {
+            assert_eq!(got, expected, "rule of class {c} constructor {j}");
+        }
+        got
+    }
+}
+
+impl Fx {
+    /// Add the row deriving `NpFormerTy(K, c)` (`pubFormerTy`): a member's shape type, or an
+    /// outside class's source view type at the class's levels. The corpus's outside formers at
+    /// their levels mention no level parameter, so the view entry's type is stated as the former
+    /// type itself at arity `|lvls|`.
+    fn former_ty_row(&mut self, c: usize) {
+        let m = self.g.cls[c].clone();
+        let ft = self.g.former_tys[c].clone();
+        let ft_id = store(&mut self.rows, &ft);
+        let n_ctors = m.ctors.len() as u64;
+        let mut fields = self.blk.with(&[("c", c as u64)]);
+        fields.extend(self.cls(c));
+        if let Some(t) = m.member {
+            let mem = [t, m.ind, m.n_idx, n_ctors, ft_id, ft_id];
+            self.blk.assume(&mut self.rows, Bus::NpMem, &mem);
+            fields.extend([
+                ("t", t),
+                ("mslot", m.ind),
+                ("m_n_idx", m.n_idx),
+                ("m_n_ctors", n_ctors),
+                ("mtype", ft_id),
+            ]);
+            self.rows.row("np-generator-formerty-member", &fields);
+            return;
+        }
+        let arity = m.lvls.len() as u64;
+        let ks: Vec<Name> = (0..arity).collect();
+        assert_eq!(ce::instantiate_level_params(&ks, &m.lvls, &ft), ft);
+        let enil = self.rows.exprs(&[]);
+        let view = [0, m.ind, arity, ft_id, m.n_pc, m.n_idx, enil, enil];
+        self.blk.assume(&mut self.rows, Bus::NpViewInd, &view);
+        let (pi, pn) = pi_all(&mut self.rows, &ft);
+        let lvls = levels(&mut self.rows, &m.lvls);
+        self.rows.assume(Bus::NpLInst, &[ft_id, lvls, ft_id]);
+        fields.extend([
+            ("arity", arity),
+            ("vtype", ft_id),
+            ("nparams", m.n_pc),
+            ("v_n_idx", m.n_idx),
+            ("all", enil),
+            ("ctors", enil),
+            ("pn", pn),
+        ]);
+        fields.extend(pi);
+        self.rows.row("np-generator-formerty-outside", &fields);
+    }
+
+    /// Add the rows deriving `NpGen(K)`: per class its former type and constructors
+    /// (`genstep`), the prefix (`NpPreAll`) and `NpClasses` stated by hand (family `classes`).
+    fn gen(&mut self) {
+        let key = self.blk.key();
+        self.rows.row("np-generator-genstep-nil", &key);
+        for c in 0..self.g.cls.len() {
+            self.former_ty_row(c);
+            self.ctorgenall(c);
+            let fields = [&key[..], &[("c", c as u64)]].concat();
+            self.rows.row("np-generator-genstep-step", &fields);
+        }
+        self.pre_all();
+        self.blk.assume(&mut self.rows, Bus::NpClasses, &[]);
+        let mut fields = key;
+        fields.extend(self.blk.hdr_fields(&mut self.rows));
+        self.rows.row("np-generator-gen", &fields);
+    }
+}
+
+#[test]
+fn rectype() {
+    let m = Mutations::new();
+    let mut fx = nat_recs();
+    let ty = fx.rec_type(0);
+    assert_eq!(ty, fx.recs[0].1.ty, "the generated type is the stored one");
+    fx.rows.accept(&m);
+    // Rejected: the major variable at another depth.
+    let mut fx = nat_recs();
+    fx.rec_type(0);
+    let other = fx.rows.sort_zero();
+    let t = fx.rows.fvar(0, other);
+    fx.rows.set("np-generator-rectype", 0, "t", t);
+    fx.rows.reject(
+        &m,
+        "the major variable is not",
+        Expect::Air(air_of(&m, "np-generator-rectype")),
+        "another major variable",
+    );
+}
+
+#[test]
+fn recofscan_nil() {
+    let m = Mutations::new();
+    let mut fx = mutual_recs();
+    assert!(fx.rec_of(1).is_some());
+    fx.rows.accept(&m);
+    // Rejected: the walk without its start.
+    fx.rows.remove("np-generator-recofscan-nil", 0);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpRecOfScan"),
+        Expect::Bus(Bus::NpRecOfScan),
+        "a walk without its start",
+    );
+}
+
+#[test]
+fn recofscan_miss() {
+    let m = Mutations::new();
+    let mut fx = mutual_recs();
+    fx.rec_of(1);
+    fx.rows.accept(&m);
+    // Rejected: a miss at the recursor of the class.
+    let mut fx = mutual_recs();
+    let key = fx.blk.with(&[("t", 0)]);
+    fx.rows.row("np-generator-recofscan-nil", &key);
+    let mut fields = [&key[..], &[("r", 0), ("cls", 0)]].concat();
+    fields.extend(fx.rec_e(0));
+    fx.rows.row("np-generator-recofscan-miss", &fields);
+    fx.rows.reject(
+        &m,
+        "recofscan-miss at a recursor of the class",
+        Expect::Air(air_of(&m, "np-generator-recofscan-miss")),
+        "a miss at a hit",
+    );
+}
+
+#[test]
+fn recof() {
+    let m = Mutations::new();
+    let mut fx = mutual_recs();
+    let name = fx.rec_of(0);
+    assert_eq!(name, Some(fx.recs[0].1.name));
+    fx.rows.accept(&m);
+    // Rejected: the first recursor named as class 1's.
+    let mut fx = mutual_recs();
+    let key = fx.blk.with(&[("t", 1)]);
+    fx.rows.row("np-generator-recofscan-nil", &key);
+    let mut fields = [&key[..], &[("r", 0)]].concat();
+    fields.extend(fx.rec_e(0));
+    fx.rows.row("np-generator-recof", &fields);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpRecE"),
+        Expect::Bus(Bus::NpRecE),
+        "a recursor of another class",
+    );
+}
+
+#[test]
+fn rule() {
+    let m = Mutations::new();
+    let mut fx = nat_recs();
+    let rlvls = fx.rlvls(0);
+    fx.gen_rule(0, 1, &rlvls, false).expect("succ's rule");
+    fx.rows.accept(&m);
+    // Rejected: with `succ`'s minor premise read twice, the rule at the second one (`find?`
+    // takes the first).
+    let mut fx = nat_recs();
+    let dup = fx.g.slots[2].clone();
+    fx.g.slots.push(dup);
+    fx.blk.hdr[N_SLOTS] += 1;
+    fx.gen_rule_at(0, 1, &rlvls, false, Some(3));
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpMinorScan"),
+        Expect::Bus(Bus::NpMinorScan),
+        "a minor premise after the first",
+    );
+}
+
+#[test]
+fn ruleihs_nil() {
+    let m = Mutations::new();
+    let mut fx = nat_recs();
+    let rlvls = fx.rlvls(0);
+    fx.gen_rule(0, 0, &rlvls, false).expect("zero's rule");
+    fx.rows.accept(&m);
+    // Rejected: the IH list starts non-empty.
+    let mut fx = nat_recs();
+    let one = fx.rows.sort_zero();
+    let acc = fx.rows.exprs(&[one]);
+    let (enil, lnil) = (fx.rows.exprs(&[]), fx.rows.levels(&[]));
+    let fields = fx.blk.with(&[
+        ("c", 0),
+        ("j", 0),
+        ("rlvls", lnil),
+        ("fvs", enil),
+        ("ws", enil),
+        ("pvars", enil),
+        ("acc", acc),
+    ]);
+    fx.rows.row("np-generator-ruleihs-nil", &fields);
+    fx.rows.reject(
+        &m,
+        "the IH list is not empty",
+        Expect::Air(air_of(&m, "np-generator-ruleihs-nil")),
+        "a non-empty start",
+    );
+}
+
+#[test]
+fn ruleihs_ord() {
+    let m = Mutations::new();
+    let mut fx = rec_block(|g| g.n_p == 1 && g.cls.len() == 1 && g.cls[0].n_idx == 0);
+    let j = (0..fx.g.ctors[0].len())
+        .find(|&j| fx.g.ctors[0][j].kinds.contains(&ClassField::Ordinary))
+        .unwrap();
+    let rlvls = fx.rlvls(0);
+    fx.gen_rule(0, j, &rlvls, false).expect("the rule");
+    fx.rows.accept(&m);
+    // Rejected: an ordinary row at `succ`'s recursive field.
+    let mut fx = nat_recs();
+    let rlvls = fx.rlvls(0);
+    fx.gen_rule(0, 1, &rlvls, false);
+    fx.rows.remove("np-generator-rule", 0);
+    let rec = fx.rows.remove("np-generator-ruleihs-rec", 0);
+    let names = [
+        "block", "first", "c", "j", "rlvls", "fvs", "ws", "pvars", "i", "acc",
+    ];
+    let mut fields: Vec<(&str, u64)> = names
+        .iter()
+        .map(|&name| match rec.fields[name] {
+            vlean_cert::Field::Integer(v) => (name, v),
+            _ => unreachable!(),
+        })
+        .collect();
+    fields.extend([("kt", 0), ("ktele", 0)]);
+    fx.rows.row("np-generator-ruleihs-ord", &fields);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpKind"),
+        Expect::Bus(Bus::NpKind),
+        "an ordinary row at a recursive field",
+    );
+}
+
+#[test]
+fn ruleihs_rec() {
+    let m = Mutations::new();
+    let mut fx = nat_recs();
+    let rlvls = fx.rlvls(0);
+    fx.gen_rule(0, 1, &rlvls, false).expect("succ's rule");
+    fx.rows.accept(&m);
+    // Rejected: with no recursor at the callee's class (`recOf t = none`), the IH named by
+    // another constant.
+    let mut fx = nat_recs();
+    fx.recs.clear();
+    assert_eq!(fx.gen_rule(0, 1, &rlvls, true), None);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpRecOf"),
+        Expect::Bus(Bus::NpRecOf),
+        "a callee without recursor",
+    );
+}
+
+#[test]
+fn genstep_nil() {
+    let m = Mutations::new();
+    let mut fx = nat_recs();
+    fx.gen();
+    fx.rows.accept(&m);
+    // Rejected: the walk without its start.
+    fx.rows.remove("np-generator-genstep-nil", 0);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpGenStep"),
+        Expect::Bus(Bus::NpGenStep),
+        "a walk without its start",
+    );
+}
+
+#[test]
+fn genstep_step() {
+    let m = Mutations::new();
+    let mut fx = mutual_recs();
+    fx.gen();
+    fx.rows.accept(&m);
+    // Rejected: the second class's former type underived.
+    fx.rows.remove("np-generator-formerty-member", 1);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpFormerTy"),
+        Expect::Bus(Bus::NpFormerTy),
+        "an underived former type",
+    );
+}
+
+#[test]
+fn gen() {
+    let m = Mutations::new();
+    let mut fx = nat_recs();
+    fx.gen();
+    fx.rows.accept(&m);
+    // Rejected: the walk closed before the last class.
+    fx.rows.set("np-generator-gen", 0, "hdr_n_cls", 0);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpHdr"),
+        Expect::Bus(Bus::NpHdr),
+        "another class count",
+    );
+}
+
+/// On every corpus block (Nat-like, with parameters, indexed, Prop-valued, structures, mutual,
+/// reflexive, nested with its auxiliary recursors), every recursor's type and every rule of
+/// every recursor are con-leche's `classGenRecTy` and `classGenRule` (through `classRecOf`), and
+/// `NpGen(K)` is derived; both checkers accept. Failing variants: with no recursor recorded
+/// (`recOf` always `none`, as the corpus's `classGenRule` cases with an empty `recof` table), a
+/// rule with a recursive field is refused; a recursor type claimed at another class's type is
+/// refused; and the closure without its last class's constructors is refused.
+#[test]
+fn recursors_agree_with_conleche() {
+    let m = Mutations::new();
+    let (mut rules, mut aux) = (0, 0);
+    for (b, (g, recs)) in corpus_recs().iter().enumerate() {
+        let mut fx = fixture_recs(g, recs);
+        for r in 0..fx.recs.len() {
+            let c = fx.recs[r].0 as usize;
+            aux += usize::from(fx.g.cls[c].member.is_none());
+            let ty = fx.rec_type(c);
+            assert_eq!(ty, fx.recs[r].1.ty, "block {b} recursor {r}");
+            let rlvls = fx.rlvls(r);
+            for j in 0..fx.g.ctors[c].len() {
+                fx.gen_rule(c, j, &rlvls, false)
+                    .unwrap_or_else(|| panic!("block {b} recursor {r} rule {j}"));
+                rules += 1;
+            }
+        }
+        fx.gen();
+        fx.rows.accept(&m);
+        if b % 3 != 0 {
+            continue;
+        }
+        // No recursor recorded: the first rule with a recursive field.
+        if let Some((c, j)) = (0..g.cls.len())
+            .flat_map(|c| (0..g.ctors[c].len()).map(move |j| (c, j)))
+            .find(|&(c, j)| {
+                g.ctors[c][j]
+                    .kinds
+                    .iter()
+                    .any(|k| *k != ClassField::Ordinary)
+            })
+        {
+            let mut fx = fixture_recs(g, recs);
+            let rlvls = fx.rlvls(0);
+            fx.recs.clear();
+            assert_eq!(fx.gen_rule(c, j, &rlvls, true), None, "block {b}");
+            fx.rows.reject(
+                &m,
+                &format!("{MISSING}NpRecOf"),
+                Expect::Bus(Bus::NpRecOf),
+                &format!("block {b}: no recursor"),
+            );
+        }
+        // A recursor type claimed at another type.
+        let mut fx = fixture_recs(g, recs);
+        fx.rec_type(0);
+        let other = fx.rows.sort_zero();
+        fx.rows.set("np-generator-rectype", 0, "out", other);
+        fx.rows.reject(
+            &m,
+            &format!("{MISSING}NpCloseT"),
+            Expect::Bus(Bus::NpCloseT),
+            &format!("block {b}: another type"),
+        );
+        // The closure without the last class's constructors.
+        let mut fx = fixture_recs(g, recs);
+        fx.gen();
+        let last = fx.g.cls.len() - 1;
+        fx.rows.remove("np-generator-ctorgenall-nil", last);
+        fx.rows.reject(
+            &m,
+            &format!("{MISSING}NpCtorGenAll"),
+            Expect::Bus(Bus::NpCtorGenAll),
+            &format!("block {b}: missing constructors"),
+        );
+    }
+    assert!(
+        rules >= 30 && aux >= 3,
+        "{rules} rules, {aux} auxiliary recursors"
+    );
 }

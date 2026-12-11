@@ -73,6 +73,42 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-generator-prefind-miss" => NpFact::NpPreFind(b, f, n("c"), n("ctor"), n("j"), n("x")),
         "np-generator-preall-nil" => NpFact::NpPreAll(b, f, 0),
         "np-generator-preall-step" => NpFact::NpPreAll(b, f, n("i") + 1),
+        "np-generator-rectype" => NpFact::NpGenRecTy(b, f, n("c"), n("out")),
+        "np-generator-recofscan-nil" => NpFact::NpRecOfScan(b, f, n("t"), 0),
+        "np-generator-recofscan-miss" => NpFact::NpRecOfScan(b, f, n("t"), n("r") + 1),
+        "np-generator-recof" => NpFact::NpRecOf(b, f, n("t"), n("slot")),
+        "np-generator-rule" => NpFact::NpGenRule(b, f, n("c"), n("j"), n("rlvls"), n("out")),
+        "np-generator-ruleihs-nil" => NpFact::NpRuleIhs(
+            b,
+            f,
+            n("c"),
+            n("j"),
+            n("rlvls"),
+            n("fvs"),
+            n("ws"),
+            n("pvars"),
+            0,
+            n("acc"),
+        ),
+        "np-generator-ruleihs-ord" | "np-generator-ruleihs-rec" => NpFact::NpRuleIhs(
+            b,
+            f,
+            n("c"),
+            n("j"),
+            n("rlvls"),
+            n("fvs"),
+            n("ws"),
+            n("pvars"),
+            n("i") + 1,
+            n(if row.rule.ends_with("-rec") {
+                "acc2"
+            } else {
+                "acc"
+            }),
+        ),
+        "np-generator-genstep-nil" => NpFact::NpGenStep(b, f, 0),
+        "np-generator-genstep-step" => NpFact::NpGenStep(b, f, n("c") + 1),
+        "np-generator-gen" => NpFact::NpGen(b, f),
         _ => return None,
     })
 }
@@ -150,6 +186,35 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             s.np(NpFact::NpPreAll(b, f, i))?;
             s.np(NpFact::NpPreOk(b, f, i))
         }
+        "np-generator-rectype" => rectype(s, row, stores),
+        "np-generator-recofscan-nil" => Ok(()),
+        "np-generator-recofscan-miss" | "np-generator-recof" => recof(s, row),
+        "np-generator-rule" => gen_rule(s, row, stores),
+        "np-generator-ruleihs-nil" => require(
+            stores
+                .expression_arrays
+                .get(number(&row.fields, "acc"))?
+                .node
+                == ArrayNode::Nil,
+            "np-generator-ruleihs-nil: the IH list is not empty",
+        ),
+        "np-generator-ruleihs-ord" | "np-generator-ruleihs-rec" => ruleihs(s, row, stores),
+        "np-generator-genstep-nil" => Ok(()),
+        "np-generator-genstep-step" => {
+            let n = |name| number(&row.fields, name);
+            let (b, f, cls) = (n("block"), n("first"), n("c"));
+            s.np(NpFact::NpGenStep(b, f, cls))?;
+            s.np(NpFact::NpCtorGenAll(b, f, cls, 0))?;
+            s.np(NpFact::NpFormerTy(b, f, cls))
+        }
+        "np-generator-gen" => {
+            let n = |name| number(&row.fields, name);
+            let (b, f) = (n("block"), n("first"));
+            let h = hdr(s, row)?;
+            s.np(NpFact::NpClasses(b, f))?;
+            s.np(NpFact::NpGenStep(b, f, h[N_CLS]))?;
+            s.np(NpFact::NpPreAll(b, f, natural(h[N_P] + h[N_SLOTS])?))
+        }
         _ => Err(Error(format!("unsupported generator rule {rule}"))),
     }
 }
@@ -158,6 +223,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
 const N_P: usize = 2;
 const K: usize = 4;
 const N_SLOTS: usize = 7;
+const N_CLS: usize = 8;
 
 /// The header fields of a row (`hdr_*`), in `NpHdr` order, read as the premise `NpHdr(K, …)`.
 fn hdr(s: &Structural, row: &RuleInstance) -> Result<[u64; 16]> {
@@ -749,4 +815,187 @@ fn prefind(s: &Structural, row: &RuleInstance) -> Result<()> {
         "np-generator-prefind-miss at the constructor",
     )?;
     s.np(NpFact::NpPreFind(b, f, cls, ctor, natural(j + 1)?, n("x")))
+}
+
+/// `NpGenHdr(K, pre, {p}pvars)` from the row's fields; returns `pre` and `rP = pre.length`.
+fn gen_hdr(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, p: &str) -> Result<(u64, u64)> {
+    let n = |name: &str| number(&row.fields, name);
+    let pre = n("pre");
+    s.np(NpFact::NpGenHdr(
+        n("block"),
+        n("first"),
+        pre,
+        n(&format!("{p}pvars")),
+    ))?;
+    Ok((pre, stores.expression_arrays.get(pre)?.len))
+}
+
+/// `classGenRecTy g c` (`GenRec.lean:177–183`).
+fn rectype(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f, cls) = (n("block"), n("first"), n("c"));
+    let (pre, r_p) = gen_hdr(s, row, stores, "")?;
+    let (ifs, maj, t) = (n("ifs"), n("maj"), n("t"));
+    s.np(NpFact::NpMajorAt(b, f, cls, r_p, ifs, maj))?;
+    let n_ifs = stores.expression_arrays.get(ifs)?.len;
+    require(
+        *node(stores, t)?
+            == ExprNode::Fvar {
+                level: natural(r_p + n_ifs)?,
+                ty: maj,
+            },
+        "np-generator-rectype: the major variable is not `fvar (rP + |ifs|) maj`",
+    )?;
+    s.np(NpFact::NpMap(
+        9,
+        0,
+        0,
+        0,
+        n("enil"),
+        n("lnil"),
+        ifs,
+        n("idoms"),
+    ))?;
+    s.premise(Fact::Concat(pre, n("idoms"), n("pdoms")))?;
+    snoc(stores, n("doms"), n("pdoms"), maj, "the binders")?;
+    snoc(stores, n("margs"), ifs, t, "the motive's arguments")?;
+    let n_p = hdr(s, row)?[N_P];
+    let mv = mot_var(s, row, stores, "m", cls, n_p)?;
+    s.premise(Fact::Apps(mv, n("margs"), n("body")))?;
+    s.np(NpFact::NpCloseT(n("doms"), 0, 0, n("body"), n("out")))
+}
+
+/// `NpRecE(K, r, …, cls, …)` from the row's fields.
+fn rec_entry(s: &Structural, row: &RuleInstance, rec: u64, cls: u64) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    s.np(NpFact::NpRecE(
+        n("block"),
+        n("first"),
+        rec,
+        n("slot"),
+        n("n_idx"),
+        n("tgt"),
+        n("n_rules"),
+        n("rty"),
+        cls,
+        n("gty"),
+    ))
+}
+
+/// `classRecOf`'s `find?` (`GenRec.lean:539–541`) at recursor `r`.
+fn recof(s: &Structural, row: &RuleInstance) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f, t, rec) = (n("block"), n("first"), n("t"), n("r"));
+    s.np(NpFact::NpRecOfScan(b, f, t, rec))?;
+    if row.rule == "np-generator-recof" {
+        return rec_entry(s, row, rec, t);
+    }
+    rec_entry(s, row, rec, n("cls"))?;
+    require(
+        n("cls") != t,
+        "np-generator-recofscan-miss at a recursor of the class",
+    )
+}
+
+/// `classGenRule g recOf rlvls c x` (`GenRec.lean:189–208`).
+fn gen_rule(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f, cls, j, rlvls) = (n("block"), n("first"), n("c"), n("j"), n("rlvls"));
+    let [slot, n_f, ty_d, ty_n, _] = gen_ctor(s, row)?;
+    let (pre, r_p) = gen_hdr(s, row, stores, "")?;
+    let rs = n("rs");
+    s.np(NpFact::NpMinorScan(b, f, cls, slot, rs, 0, 0))?;
+    slot_entry(s, row, "", [rs, 0, cls, slot])?;
+    let (fvs, ws, acc) = (n("fvs"), n("ws"), n("acc"));
+    s.np(NpFact::NpOpen(ty_d, n_f, r_p, fvs, n("obody")))?;
+    s.np(NpFact::NpPiDomsWith(fvs, ty_n, ws, n("rest")))?;
+    s.np(NpFact::NpRuleIhs(
+        b,
+        f,
+        cls,
+        j,
+        rlvls,
+        fvs,
+        ws,
+        n("pvars"),
+        n_f,
+        acc,
+    ))?;
+    s.np(NpFact::NpMap(
+        9,
+        0,
+        0,
+        0,
+        n("enil"),
+        n("lnil"),
+        fvs,
+        n("fdoms"),
+    ))?;
+    s.premise(Fact::Concat(pre, n("fdoms"), n("doms")))?;
+    let n_p = hdr(s, row)?[N_P];
+    slot_var(stores, n("sv"), natural(n_p + rs)?, n("sz"), n("z"))?;
+    s.premise(Fact::Concat(fvs, acc, n("args")))?;
+    s.premise(Fact::Apps(n("sv"), n("args"), n("body")))?;
+    s.np(NpFact::NpCloseL(n("doms"), 0, 0, n("body"), n("out")))
+}
+
+/// `classGenRule`'s IHs (`GenRec.lean:199–207`) at field `i`.
+fn ruleihs(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f, cls, j, rlvls, i) = (n("block"), n("first"), n("c"), n("j"), n("rlvls"), n("i"));
+    let (fvs, ws, pvars, acc) = (n("fvs"), n("ws"), n("pvars"), n("acc"));
+    s.np(NpFact::NpRuleIhs(
+        b, f, cls, j, rlvls, fvs, ws, pvars, i, acc,
+    ))?;
+    if row.rule == "np-generator-ruleihs-ord" {
+        return s.np(NpFact::NpKind(b, f, cls, j, i, 0, n("kt"), n("ktele")));
+    }
+    let (t, tele) = (n("t"), n("tele"));
+    s.np(NpFact::NpKind(b, f, cls, j, i, 1, t, tele))?;
+    let [_, n_f, _, _, _] = gen_ctor(s, row)?;
+    let (_, r_p) = gen_hdr(s, row, stores, "h")?;
+    s.premise(Fact::Get(fvs, i, n("f")))?;
+    s.premise(Fact::Get(ws, i, n("w")))?;
+    let e = natural(r_p + n_f)?;
+    s.np(NpFact::NpIhParts(
+        b,
+        f,
+        t,
+        tele,
+        n("w"),
+        e,
+        n("xs"),
+        n("idx"),
+    ))?;
+    s.np(NpFact::NpRecOf(b, f, t, n("rslot")))?;
+    s.np(NpFact::NpMap(
+        9,
+        0,
+        0,
+        0,
+        n("enil"),
+        n("lnil"),
+        n("xs"),
+        n("xdoms"),
+    ))?;
+    s.premise(Fact::Apps(n("f"), n("xs"), n("fx")))?;
+    s.premise(Fact::Concat(pvars, n("idx"), n("pargs")))?;
+    snoc(
+        stores,
+        n("cargs"),
+        n("pargs"),
+        n("fx"),
+        "the call's arguments",
+    )?;
+    require(
+        *node(stores, n("head"))?
+            == ExprNode::Const {
+                slot: n("rslot"),
+                levels: rlvls,
+            },
+        "np-generator-ruleihs-rec: the head is not the callee recursor",
+    )?;
+    s.premise(Fact::Apps(n("head"), n("cargs"), n("body")))?;
+    s.np(NpFact::NpCloseL(n("xdoms"), 0, e, n("body"), n("ih")))?;
+    snoc(stores, n("acc2"), acc, n("ih"), "the IH list")
 }

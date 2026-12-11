@@ -37,6 +37,17 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         }
         "np-generator-prefind-hit" | "np-generator-prefind-miss" => prefind(r, rule),
         "np-generator-preall-nil" | "np-generator-preall-step" => preall(r, rule),
+        "np-generator-rectype" => rectype(r),
+        "np-generator-recofscan-nil" | "np-generator-recofscan-miss" | "np-generator-recof" => {
+            recof(r, rule)
+        }
+        "np-generator-rule" => gen_rule(r),
+        "np-generator-ruleihs-nil" | "np-generator-ruleihs-ord" | "np-generator-ruleihs-rec" => {
+            ruleihs(r, rule)
+        }
+        "np-generator-genstep-nil" | "np-generator-genstep-step" | "np-generator-gen" => {
+            gen(r, rule)
+        }
         _ => unreachable!("{rule} has no generator implementation"),
     }
 }
@@ -81,6 +92,7 @@ const HDR: [&str; 16] = [
 const N_P: usize = 2;
 const K: usize = 4;
 const N_SLOTS: usize = 7;
+const N_CLS: usize = 8;
 
 /// The scalar header `NpHdr(K, …)` of the row's block, read from the row's header fields.
 fn hdr(r: &mut Rule<'_>) -> [E; 16] {
@@ -845,4 +857,310 @@ fn preall(r: &mut Rule<'_>, rule: &str) {
     r.need_fact(np_pre_all(&k, i.clone()));
     r.need_fact(np_pre_ok(&k, i.clone()));
     r.give_fact(np_pre_all(&k, i + c(1)));
+}
+
+/// The generator header `NpGenHdr(K, pre, pvars)` read from the row's fields `pre` and `{p}pvars`;
+/// returns `pre` and `rP = pre.length`.
+fn gen_hdr(r: &mut Rule<'_>, p: &str) -> (E, E) {
+    let k = key(r);
+    let pre = r.n("pre");
+    let pvars = r.n(&format!("{p}pvars"));
+    r.need_fact(np_gen_hdr(&k, pre.clone(), pvars));
+    let [_, _, _, r_p, _, _] = r.ea(pre.clone());
+    (pre, r_p)
+}
+
+/// `classGenRecTy g c` (`GenRec.lean:177–183`).
+fn rectype(r: &mut Rule<'_>) {
+    let k = key(r);
+    let cls = r.n("c");
+    // `let pre := g.pre; let rP := pre.length`.
+    let (pre, r_p) = gen_hdr(r, "");
+    // `let (ifs, maj) ← g.major c rP`.
+    let [ifs, maj, t] = fields(r, ["ifs", "maj", "t"]);
+    r.need_fact(np_major_at(
+        &k,
+        cls.clone(),
+        r_p.clone(),
+        ifs.clone(),
+        maj.clone(),
+    ));
+    // `let t : Expr := .fvar (rP + ifs.length) maj`.
+    let [_, _, _, n_ifs, _, _] = r.ea(ifs.clone());
+    r.ex(t.clone(), FVAR, &[r_p + n_ifs, maj.clone()]);
+    // `pure (closeTelescope (pre ++ ifs.map g.binder ++ [maj]) 0
+    //   (Expr.mkAppN (g.motVar c) (ifs ++ [t])))`.
+    let [enil, lnil, idoms, pdoms, doms, margs, body, out] = fields(
+        r,
+        [
+            "enil", "lnil", "idoms", "pdoms", "doms", "margs", "body", "out",
+        ],
+    );
+    r.need_fact(np_map(
+        c(9),
+        c(0),
+        c(0),
+        c(0),
+        enil,
+        lnil,
+        ifs.clone(),
+        idoms.clone(),
+    ));
+    r.need(Bus::Concat, [pre, idoms, pdoms.clone()]);
+    r.array(false, doms.clone(), pdoms, maj);
+    r.array(false, margs.clone(), ifs, t);
+    let n_p = hdr(r)[N_P].clone();
+    let mv = mot_var(r, "m", cls.clone(), n_p);
+    r.need(Bus::Apps, [mv, margs, body.clone()]);
+    r.need_fact(np_close_t(doms, c(0), c(0), body, out.clone()));
+    r.give_fact(np_gen_rec_ty(&k, cls, out));
+}
+
+/// The recursor entry `NpRecE(K, r, slot, nIdx, tgt, nRules, type, cls, gty)` read from the row's
+/// fields, with `cls` given; returns `slot`.
+fn rec_entry(r: &mut Rule<'_>, rec: E, cls: E) -> E {
+    let k = key(r);
+    let [slot, n_idx, tgt, n_rules, rty, gty] =
+        fields(r, ["slot", "n_idx", "tgt", "n_rules", "rty", "gty"]);
+    r.need_fact(np_rec_e(
+        &k,
+        rec,
+        slot.clone(),
+        n_idx,
+        tgt,
+        n_rules,
+        rty,
+        cls,
+        gty,
+    ));
+    slot
+}
+
+/// `classRecOf recCls cvGs t` (`GenRec.lean:539–541`): `(List.range cvGs.length).find? fun r =>
+/// recCls.getD r 0 == t`, the range walked element by element in index order (N2 §0):
+/// `NpRecOfScan(K, t, r)` is "the predicate is false at every `r' < r`", and `recof` is the
+/// first `r` where it is true, mapped to `(cvGs.getD r default).name`.
+fn recof(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let t = r.n("t");
+    if rule == "np-generator-recofscan-nil" {
+        // The walk starts at the head of `List.range cvGs.length`: nothing visited.
+        r.give_fact(np_rec_of_scan(&k, t, c(0)));
+        return;
+    }
+    let rec = r.n("r");
+    r.need_fact(np_rec_of_scan(&k, t.clone(), rec.clone()));
+    if rule == "np-generator-recofscan-miss" {
+        // `find? p (a :: as) = match p a with | false => find? p as`: `recCls.getD r 0 ≠ t`.
+        let cls = r.n("cls");
+        rec_entry(r, rec.clone(), cls.clone());
+        differ(r, cls, t.clone());
+        r.give_fact(np_rec_of_scan(&k, t, rec + c(1)));
+        return;
+    }
+    // `| true => some a`, then `.map fun r => (cvGs.getD r default).name`.
+    let slot = rec_entry(r, rec, t.clone());
+    r.give_fact(np_rec_of(&k, t, slot));
+}
+
+/// `classGenRule g recOf rlvls c x` (`GenRec.lean:189–208`) at `x = g.ctors[c][j]`, its IHs the
+/// `NpRuleIhs` list over every field.
+fn gen_rule(r: &mut Rule<'_>) {
+    let k = key(r);
+    let [cls, j, rlvls] = fields(r, ["c", "j", "rlvls"]);
+    let [slot, n_f, ty_d, ty_n, _] = gen_ctor(r, cls.clone(), j.clone());
+    // `let pre := g.pre; let rP := pre.length`.
+    let (pre, r_p) = gen_hdr(r, "");
+    let pvars = r.n("pvars");
+    // `let (s, _) ← (List.range g.slots.length).zip g.slots |>.find? fun (_, sl) => match sl with
+    //   | .minor c' C _ => c' == c && C == x.cv.name | _ => false`: no slot below `rs` is a hit
+    // (`NpMinorScan` with no hit) and slot `rs` is.
+    let rs = r.n("rs");
+    r.need_fact(np_minor_scan(
+        &k,
+        cls.clone(),
+        slot.clone(),
+        rs.clone(),
+        c(0),
+        c(0),
+    ));
+    slot_entry(r, "", rs.clone(), c(0), cls.clone(), slot);
+    // `let (fvs, _) ← openPisAtFvars x.nF x.tyD rP`.
+    let [fvs, obody, ws, rest, acc] = fields(r, ["fvs", "obody", "ws", "rest", "acc"]);
+    r.need_fact(np_open(ty_d, n_f.clone(), r_p, fvs.clone(), obody));
+    // `let ws ← targetPiDomsWith fvs x.tyN`.
+    r.need_fact(np_pi_doms_with(fvs.clone(), ty_n, ws.clone(), rest));
+    // `let pvars := …; let ihs ← (List.range x.nF).filterMapM …`.
+    r.need_fact(np_rule_ihs(
+        &k,
+        cls.clone(),
+        j.clone(),
+        rlvls.clone(),
+        fvs.clone(),
+        ws,
+        pvars,
+        n_f,
+        acc.clone(),
+    ));
+    // `pure (closeLams (pre ++ fvs.map g.binder) 0 (Expr.mkAppN (g.slotVar s) (fvs ++ ihs)))`.
+    let [enil, lnil, fdoms, doms, sv, sz, z, args, body, out] = fields(
+        r,
+        [
+            "enil", "lnil", "fdoms", "doms", "sv", "sz", "z", "args", "body", "out",
+        ],
+    );
+    r.need_fact(np_map(
+        c(9),
+        c(0),
+        c(0),
+        c(0),
+        enil,
+        lnil,
+        fvs.clone(),
+        fdoms.clone(),
+    ));
+    r.need(Bus::Concat, [pre, fdoms, doms.clone()]);
+    let n_p = hdr(r)[N_P].clone();
+    slot_var(r, sv.clone(), n_p + rs, sz, z);
+    r.need(Bus::Concat, [fvs, acc, args.clone()]);
+    r.need(Bus::Apps, [sv, args, body.clone()]);
+    r.need_fact(np_close_l(doms, c(0), c(0), body, out.clone()));
+    r.give_fact(np_gen_rule(&k, cls, j, rlvls, out));
+}
+
+/// `classGenRule`'s IHs (`GenRec.lean:199–207`): `(List.range x.nF).filterMapM` element by element
+/// in index order, accumulated over the fields `< i`.
+fn ruleihs(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [cls, j, rlvls, fvs, ws, pvars, acc] =
+        fields(r, ["c", "j", "rlvls", "fvs", "ws", "pvars", "acc"]);
+    if rule == "np-generator-ruleihs-nil" {
+        // `filterMapM f [] = pure []`.
+        let [snoc, ..] = r.ea(acc.clone());
+        r.eq(snoc, c(0));
+        r.give_fact(np_rule_ihs(&k, cls, j, rlvls, fvs, ws, pvars, c(0), acc));
+        return;
+    }
+    let i = r.n("i");
+    r.need_fact(np_rule_ihs(
+        &k,
+        cls.clone(),
+        j.clone(),
+        rlvls.clone(),
+        fvs.clone(),
+        ws.clone(),
+        pvars.clone(),
+        i.clone(),
+        acc.clone(),
+    ));
+    let acc2 = if rule == "np-generator-ruleihs-ord" {
+        // `| .ordinary => some none`.
+        let [kt, ktele] = fields(r, ["kt", "ktele"]);
+        r.need_fact(np_kind(
+            &k,
+            cls.clone(),
+            j.clone(),
+            i.clone(),
+            c(0),
+            kt,
+            ktele,
+        ));
+        acc
+    } else {
+        // `| .recursive t tele => do`
+        let [t, tele] = fields(r, ["t", "tele"]);
+        r.need_fact(np_kind(
+            &k,
+            cls.clone(),
+            j.clone(),
+            i.clone(),
+            c(1),
+            t.clone(),
+            tele.clone(),
+        ));
+        let [_, n_f, _, _, _] = gen_ctor(r, cls.clone(), j.clone());
+        let (_, r_p) = gen_hdr(r, "h");
+        // `let f := fvs.getD i default`.
+        let [w, f, xs, idx, rslot] = fields(r, ["w", "f", "xs", "idx", "rslot"]);
+        r.need(Bus::Get, [fvs.clone(), i.clone(), f.clone()]);
+        // `let (xs, idx) ← g.ihParts t tele (ws.getD i default) (rP + x.nF)`.
+        r.need(Bus::Get, [ws.clone(), i.clone(), w.clone()]);
+        let e = r_p + n_f;
+        r.need_fact(np_ih_parts(
+            &k,
+            t.clone(),
+            tele,
+            w,
+            e.clone(),
+            xs.clone(),
+            idx.clone(),
+        ));
+        // `let r ← recOf t`.
+        r.need_fact(np_rec_of(&k, t, rslot.clone()));
+        // `pure (some (closeLams (xs.map g.binder) (rP + x.nF)
+        //   (Expr.mkAppN (.const r rlvls) (pvars ++ idx ++ [Expr.mkAppN f xs]))))`.
+        let [enil, lnil, xdoms, fx, pargs, cargs, head, body, ih, acc2] = fields(
+            r,
+            [
+                "enil", "lnil", "xdoms", "fx", "pargs", "cargs", "head", "body", "ih", "acc2",
+            ],
+        );
+        r.need_fact(np_map(
+            c(9),
+            c(0),
+            c(0),
+            c(0),
+            enil,
+            lnil,
+            xs.clone(),
+            xdoms.clone(),
+        ));
+        r.need(Bus::Apps, [f, xs, fx.clone()]);
+        r.need(Bus::Concat, [pvars.clone(), idx, pargs.clone()]);
+        r.array(false, cargs.clone(), pargs, fx);
+        r.ex(head.clone(), CONST, &[rslot, rlvls.clone()]);
+        r.need(Bus::Apps, [head, cargs, body.clone()]);
+        r.need_fact(np_close_l(xdoms, c(0), e, body, ih.clone()));
+        r.array(false, acc2.clone(), acc, ih);
+        acc2
+    };
+    r.give_fact(np_rule_ihs(
+        &k,
+        cls,
+        j,
+        rlvls,
+        fvs,
+        ws,
+        pvars,
+        i + c(1),
+        acc2,
+    ));
+}
+
+/// `pubGenWithData` (`NestedPublicWalkedGenerator.lean:45–53`, C28 with C31–C34): `genstep` walks
+/// the classes in index order (`pubCtorsWith`' `(List.range Ms.length).mapM` and `Ms.mapM
+/// (pubFormerTy fe p)`), `gen` closes the walk with `pubMajors` (`NpClasses`) and the prefix
+/// (`NpPreAll`).
+fn gen(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    match rule {
+        "np-generator-genstep-nil" => r.give_fact(np_gen_step(&k, c(0))),
+        "np-generator-genstep-step" => {
+            // Class `c`: `pubCtorsWith`' constructors (`NpCtorGenAll` from 0) and its former type.
+            let cls = r.n("c");
+            r.need_fact(np_gen_step(&k, cls.clone()));
+            r.need_fact(np_ctor_gen_all(&k, cls.clone(), c(0)));
+            r.need_fact(np_former_ty(&k, cls.clone()));
+            r.give_fact(np_gen_step(&k, cls + c(1)));
+        }
+        _ => {
+            // `let Ms ← pubMajors fe p params rd; let ctors ← pubCtorsWith p rd Ms data;
+            // let formerTys ← Ms.mapM (pubFormerTy fe p); …; let pre ← g0.prefixBinders`.
+            let h = hdr(r);
+            r.need_fact(np_classes(&k));
+            r.need_fact(np_gen_step(&k, h[N_CLS].clone()));
+            r.need_fact(np_pre_all(&k, h[N_P].clone() + h[N_SLOTS].clone()));
+            r.give_fact(np_gen(&k));
+        }
+    }
 }

@@ -38,3 +38,14 @@ that the two agree.
 | `np-generator-prefind-miss` | E: `ty_d, ty_n`; EA: `block`; C: `ctor, slot`; N: `c, first, j, n_f, s, x` | `NpPreFind(block,first,c,ctor,j,x)` | — |
 | `np-generator-preall-nil` | EA: `block`; N: `first` | `NpPreAll(block,first,0)` | — |
 | `np-generator-preall-step` | EA: `block`; N: `first, i` | `NpPreAll(block,first,i+1)` | — |
+| `np-generator-rectype` | E: `body, maj, mmv, msz, out, t`; L: `hdr_sort, mz`; EA: `block, doms, enil, idoms, ifs, margs, mds, pdoms, pre, pvars`; LA: `lnil, mlvls`; C: `mind, msctor`; N: `c, first, hdr_is_prop, hdr_k, hdr_large, hdr_n_aux, hdr_n_cls, hdr_n_minors, hdr_n_p, hdr_n_recs, hdr_n_rules_tot, hdr_n_slots, hdr_n_tbls, hdr_nu, hdr_q, hdr_rec_prefix, hdr_recursive, mn_ihs, ms` | `NpGenRecTy(block,first,c,out)` | — |
+| `np-generator-recofscan-nil` | EA: `block`; N: `first, t` | `NpRecOfScan(block,first,t,0)` | — |
+| `np-generator-recofscan-miss` | E: `gty, rty`; EA: `block`; C: `slot`; N: `cls, first, n_idx, n_rules, r, t, tgt` | `NpRecOfScan(block,first,t,r+1)` | — |
+| `np-generator-recof` | E: `gty, rty`; EA: `block`; C: `slot`; N: `first, n_idx, n_rules, r, t, tgt` | `NpRecOf(block,first,t,slot)` | — |
+| `np-generator-rule` | E: `body, obody, out, rest, sv, sz, ty_d, ty_n`; L: `hdr_sort, z`; EA: `acc, args, block, doms, ds, enil, fdoms, fvs, pre, pvars, ws`; LA: `lnil, lvls, rlvls`; C: `ind, slot`; N: `c, first, hdr_is_prop, hdr_k, hdr_large, hdr_n_aux, hdr_n_cls, hdr_n_minors, hdr_n_p, hdr_n_recs, hdr_n_rules_tot, hdr_n_slots, hdr_n_tbls, hdr_nu, hdr_q, hdr_rec_prefix, hdr_recursive, j, n_f, n_ihs, rs, s` | `NpGenRule(block,first,c,j,rlvls,out)` | — |
+| `np-generator-ruleihs-nil` | EA: `acc, block, fvs, pvars, ws`; LA: `rlvls`; N: `c, first, j` | `NpRuleIhs(block,first,c,j,rlvls,fvs,ws,pvars,0,acc)` | — |
+| `np-generator-ruleihs-ord` | EA: `acc, block, fvs, pvars, ws`; LA: `rlvls`; N: `c, first, i, j, kt, ktele` | `NpRuleIhs(block,first,c,j,rlvls,fvs,ws,pvars,i+1,acc)` | — |
+| `np-generator-ruleihs-rec` | E: `body, f, fx, head, ih, ty_d, ty_n, w`; EA: `acc, acc2, block, cargs, enil, fvs, hpvars, idx, pargs, pre, pvars, ws, xdoms, xs`; LA: `lnil, rlvls`; C: `rslot, slot`; N: `c, first, i, j, n_f, s, t, tele` | `NpRuleIhs(block,first,c,j,rlvls,fvs,ws,pvars,i+1,acc2)` | — |
+| `np-generator-genstep-nil` | EA: `block`; N: `first` | `NpGenStep(block,first,0)` | — |
+| `np-generator-genstep-step` | EA: `block`; N: `c, first` | `NpGenStep(block,first,c+1)` | — |
+| `np-generator-gen` | L: `hdr_sort`; EA: `block`; N: `first, hdr_is_prop, hdr_k, hdr_large, hdr_n_aux, hdr_n_cls, hdr_n_minors, hdr_n_p, hdr_n_recs, hdr_n_rules_tot, hdr_n_slots, hdr_n_tbls, hdr_nu, hdr_q, hdr_rec_prefix, hdr_recursive` | `NpGen(block,first)` | — |
