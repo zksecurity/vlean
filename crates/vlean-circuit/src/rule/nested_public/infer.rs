@@ -527,7 +527,7 @@ fn norm_def(r: &mut Rule<'_>) {
 fn give_nph(r: &mut Rule<'_>) {
     let k = key(r);
     let [b, e] = ["b", "e"].map(|name| r.n(name));
-    r.give_fact(np_non_proof(&k, b, e));
+    r.give_fact(np_non_proof(&k, b, e, c(1)));
 }
 
 /// `nonProofHead view (.sort _) = true` and `nonProofHead view (.forallE _ _) = true`.
@@ -554,7 +554,7 @@ fn nph_lit(r: &mut Rule<'_>) {
 fn nph_fvar(r: &mut Rule<'_>) {
     let [e, i, t] = ["e", "i", "t"].map(|name| r.n(name));
     r.ex(e, FVAR, &[i, t.clone()]);
-    r.need_fact(np_ends_sort(t));
+    r.need_fact(np_ends_sort(t, c(1)));
     give_nph(r);
 }
 
@@ -570,7 +570,7 @@ fn nph_const(r: &mut Rule<'_>) {
     r.need_fact(np_view_any(&k, lvl, slot, arity.clone(), ty_c.clone()));
     let [_, _, _, len, _] = r.la(us);
     r.eq(len, arity);
-    r.need_fact(np_ends_sort(ty_c));
+    r.need_fact(np_ends_sort(ty_c, c(1)));
     give_nph(r);
 }
 
@@ -597,7 +597,7 @@ fn nph_child(r: &mut Rule<'_>, kind: u32) {
             body
         }
     };
-    r.need_fact(np_non_proof(&k, b, child));
+    r.need_fact(np_non_proof(&k, b, child, c(1)));
     give_nph(r);
 }
 
@@ -605,13 +605,13 @@ fn nph_child(r: &mut Rule<'_>, kind: u32) {
 fn ends_sort(r: &mut Rule<'_>) {
     let e = r.n("e");
     r.ex(e.clone(), SORT, &[]);
-    r.give_fact(np_ends_sort(e));
+    r.give_fact(np_ends_sort(e, c(1)));
 }
 
 /// `endsInSort (.forallE _ body) = endsInSort body`.
 fn ends_pi(r: &mut Rule<'_>) {
     let [e, t, body] = ["e", "t", "body"].map(|name| r.n(name));
     r.ex(e.clone(), PI, &[t, body.clone()]);
-    r.need_fact(np_ends_sort(body));
-    r.give_fact(np_ends_sort(e));
+    r.need_fact(np_ends_sort(body, c(1)));
+    r.give_fact(np_ends_sort(e, c(1)));
 }

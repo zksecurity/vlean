@@ -221,9 +221,14 @@ impl Facts {
         };
         let name = row.rule.as_str();
         if let Some(family) = crate::structural::nested_public_family(name) {
-            for fact in replay.nested_public(family, hashes)? {
-                crate::dependencies::conclusion(fact, rank);
-                self.judgments.insert((fact, rank));
+            for given in replay.nested_public(family, hashes)? {
+                match given {
+                    nested_public::Given::Ranked(fact) => {
+                        crate::dependencies::conclusion(fact, rank);
+                        self.judgments.insert((fact, rank));
+                    }
+                    nested_public::Given::RecItem(rec, j, item) => self.rec_item(rec, j, item),
+                }
             }
             return Ok(());
         }

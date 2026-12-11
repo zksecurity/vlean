@@ -227,9 +227,9 @@ pub enum Bus {
     NpOcc = 210,
     /// `NpOccAny(xs:EA, names:EA, lo:N, hi:N, j:N, bit:N)`: OR of `NpOcc` over `xs.drop j` — list `any`
     NpOccAny = 211,
-    /// `NpMent(e:E, slots:EA, bit:N)`: `mentionsAny` (= `mentionsAnyConst`) — `NestedPublicLayout.lean:113`, K86
+    /// `NpMent(e:E, slots:EA, bit:N)`: `mentionsAny` (= `mentionsAnyConst`) — `fv/Spec/Rules/Families/NestedPublicLayout.lean:64`, K86
     NpMent = 212,
-    /// `NpPiDomMent(e:E, slots:EA, bit:N)`: `piDomainsMention` — `:121`
+    /// `NpPiDomMent(e:E, slots:EA, bit:N)`: `piDomainsMention` — `fv/Spec/Rules/Families/NestedPublicLayout.lean:72`
     NpPiDomMent = 213,
     /// `NpPiDomsOcc(e:E, names:EA, lo:N, hi:N, n:N, bit:N)`: `Expr.piDomsOcc` — K54 `:1000`
     NpPiDomsOcc = 214,
@@ -383,9 +383,9 @@ pub enum Bus {
     NpDef = 282,
     /// `NpNorm(block:EA, first:N, b:N, h:N, e:E, nf:E)`: `NormalAt`
     NpNorm = 283,
-    /// `NpNonProof(block:EA, first:N, b:N, e:E)`: `nonProofHead view e`
+    /// `NpNonProof(block:EA, first:N, b:N, e:E, res:N)`: `res = nonProofHead view(b) e` as a Bool (0/1) (v2.6)
     NpNonProof = 284,
-    /// `NpEndsSort(e:E)`: `endsInSort e`
+    /// `NpEndsSort(e:E, res:N)`: `res = endsInSort e` as a Bool (0/1) (v2.6)
     NpEndsSort = 285,
     /// `NpCmp(block:EA, first:N, b:N, h:N, fuel:N, d:N, x:E, y:E)`: `CompareDerivation`
     NpCmp = 286,
