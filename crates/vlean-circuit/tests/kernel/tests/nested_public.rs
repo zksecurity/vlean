@@ -266,7 +266,7 @@ fn hand_stated_facts_stand_in_for_other_families() {
         let (f, v) = (rows.fvar(0, ty), rows.fvar(1, ty));
         let a = rows.bvar(0);
         let (e, out) = (rows.app(f, a), rows.app(f, v));
-        rows.row("np-shift-inst1-skip", &[("e", f), ("v", v), ("d", 0)]);
+        rows.row("np-shift-inst1-fvar", &[("e", f), ("v", v), ("d", 0)]);
         let fields = [("e", e), ("v", v), ("d", 0), ("f", f), ("a", a)];
         let images = [("f_prime", f), ("a_prime", v), ("out", out)];
         rows.row("np-shift-inst1-app", &[&fields[..], &images].concat());
