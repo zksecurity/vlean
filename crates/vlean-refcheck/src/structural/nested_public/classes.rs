@@ -692,7 +692,13 @@ fn major(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> 
         n("ctor"),
         n("n_ihs"),
     ))?;
-    s.np(NpFact::NpMap(7, 0, 0, 0, params, lvls, ds, dsc))?;
+    // Op 7 reads no level array: the map is read at the row's empty one (N2 v2.11, issue 98).
+    let lnil = n("lnil");
+    require(
+        stores.level_arrays.get(lnil)?.node == ArrayNode::Nil,
+        &format!("{rule}: lnil is not the empty level array"),
+    )?;
+    s.np(NpFact::NpMap(7, 0, 0, 0, params, lnil, ds, dsc))?;
     let scoped = |xs: Id| s.np(NpFact::NpScopeA(xs, n_p, 0));
     let entry = |ds: Id, n_pc: u64, n_idx: u64, member: u64, n_ctors: u64| {
         s.np(NpFact::NpCls(

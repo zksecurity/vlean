@@ -828,7 +828,8 @@
         "ds": "expression_array",
         "ctor": "slot",
         "n_ihs": "natural",
-        "dsc": "expression_array"
+        "dsc": "expression_array",
+        "lnil": "level_array"
       },
       "ranked": false,
       "conclusion": "NpKeyOk(block,first,c)",
@@ -882,6 +883,7 @@
         "ctor": "slot",
         "n_ihs": "natural",
         "dsc": "expression_array",
+        "lnil": "level_array",
         "pre": "expression_array"
       },
       "ranked": false,
@@ -946,7 +948,8 @@
         "ds": "expression_array",
         "ctor": "slot",
         "n_ihs": "natural",
-        "dsc": "expression_array"
+        "dsc": "expression_array",
+        "lnil": "level_array"
       },
       "ranked": false,
       "conclusion": "NpMajor(block,first,c)",
