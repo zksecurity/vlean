@@ -127,7 +127,7 @@ fn honest_batches_match_importer_commitments() {
 /// The recorder declines every nested block of the fixture. Declarations that use a nested block
 /// import it, and replay with its recursors' computation rules.
 #[test]
-fn nested_blocks_are_declined_and_imported_blocks_replay() {
+fn nested_recursors_record_their_blocks_and_imported_blocks_replay() {
     let roots = [
         "Rose",
         "ArrayRose",

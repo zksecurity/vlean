@@ -19,12 +19,12 @@ fn mixed_admissions_verify_with_the_production_kernel() -> Result<()> {
     let engine = Engine::new(app_params_with_100_bits_security(24));
     let circuit = vlean_circuit::KernelCircuit::new();
     let (pk, vk) = circuit.keygen(&engine);
-    // Each case produces a distinct proof. The nested blocks are declined, so these cases
-    // import them. Rose.leaf_isLeaf uses Rose.isLeaf. Reversing that order must fail even on a
-    // reused Source.
+    // Each case produces a distinct proof. These cases import the nested blocks, which are
+    // admitted on their own through the Lean nested rule's certificate. Rose.leaf_isLeaf uses
+    // Rose.isLeaf. Reversing that order must fail even on a reused Source.
     let container = index(&src, "Rose.isLeaf");
     let user = index(&src, "Rose.leaf_isLeaf");
-    assert!(src.emit(&[index(&src, "Rose")], 1 << 24).is_err());
+    assert!(src.emit(&[index(&src, "Rose")], 1 << 24).is_ok());
     for names in [
         &["Rose.isLeaf", "Rose.leaf_isLeaf"][..],
         &["NestedVector", "Rose.isBare"][..],

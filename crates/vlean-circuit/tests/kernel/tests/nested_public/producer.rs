@@ -1,8 +1,9 @@
 //! Rows emitted from real certificates (`vlean_trace::nested_public::emit`), checked here: for
-//! nested blocks of `tests/lean/NestedAdmission.lean` the producer's certificate is emitted through
-//! [`Driven`] into [`Rows`] over a certificate that imports the block's constants, the facts of
-//! families that do not emit yet are stated by hand, and the rows replay in `vlean-refcheck` and
-//! pass the AIR debugger.
+//! the nested blocks of the repository's inputs the producer's certificate is emitted through
+//! [`Driven`] into [`Rows`] over a certificate that imports the constants the block reads and
+//! admits the block's own at its rank through the seal's rows ([`admitted`]), and the rows replay
+//! in `vlean-refcheck` and pass the AIR debugger with nothing stated. The direct-call tests emit
+//! one family's functions over a certificate that imports the block's constants ([`certified`]).
 use std::collections::{BTreeSet, HashMap};
 
 use vlean_circuit::rule::nested_public::contract::DECLS;
@@ -336,31 +337,28 @@ pub(crate) fn admitted(source: &str, block: &str) -> (Produced, Rows, Book) {
     (x, rows, book)
 }
 
-/// Emit the rows of `families` for `block` into `rows`, state the facts of the families that do
-/// not emit yet by hand, and return their buses. With `seal` among `families`, `rows` is an
-/// [`admitted`] certificate: the block is admitted at [`Q`] after the span's first rank 1, and the
-/// interface claim of rank [`Q`] is added after the publication rows, checked against the
-/// export's commitment.
+/// Emit the rows of `families` for the block of the [`admitted`] certificate `rows` (`seal` among
+/// them: the block is admitted at [`Q`] after the span's first rank 1), add the interface claim of
+/// rank [`Q`] after the publication rows, checked against the export's commitment, state the
+/// facts no emitted row derives by hand, and return their buses.
 pub(crate) fn emitted(
     x: &Produced,
     rows: &mut Rows,
     slots: Book,
     families: &[&str],
 ) -> BTreeSet<&'static str> {
-    let sealed = families.contains(&"seal");
+    assert!(
+        families.contains(&"seal"),
+        "the block is admitted by the seal"
+    );
     let name = x.p.original.members[0].former.index;
     let interfaces = slots.blocks[&name].interfaces;
     let mut driven = Driven {
         rows: &mut *rows,
         slots,
     };
-    // Without the seal, the block's own constants are imported (rank 0) and the anchor is stated
-    // at `q = 0`, the rank `np-header-ctor` reads off the block's constructor slots.
-    let q = if sealed { Q } else { 0 };
-    let assumed = emit::emit(&mut driven, x, 1, q, families).unwrap();
-    if sealed {
-        assert_eq!(rows.interface_claim(Q), interfaces, "the interface claim");
-    }
+    let assumed = emit::emit(&mut driven, x, 1, Q, families).unwrap();
+    assert_eq!(rows.interface_claim(Q), interfaces, "the interface claim");
     let mut buses = BTreeSet::new();
     for (bus, values) in assumed {
         let decl = DECLS.iter().find(|d| d.name == bus).unwrap();
