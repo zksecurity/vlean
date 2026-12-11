@@ -787,9 +787,9 @@ fn spec_root(r: &mut Rule<'_>) {
 /// the block root. The row is unique per rank (it consumes the rank's `InterfaceAdmission`), so
 /// `NpAnchor(K, q)` is provided once. Two columns of the old seal are gone: its claimed axiom
 /// set, which only fed the publication rows' shared context (they now read the block's set from
-/// `NpBlockRoot` and every published slot must carry it), and `BlockDone(block, first, q, 1)`,
+/// `NpBlockRoot` and every published slot must carry it), and its completion `BlockDone`,
 /// whose only reader is `adm-family-type`'s staging of formers, which the nested certificate
-/// replaces by its views.
+/// replaces by its views; `BlockDone` now carries no kind and only the family seal provides it.
 fn adm(r: &mut Rule<'_>) {
     let k = key(r);
     r.s.lookup(Bus::BatchMode, [c(0)], r.g.clone());

@@ -2352,8 +2352,8 @@ open-tele-snoc
 
 `adm-family-type` checks formation of type `i` before the interval's first rank `r = first`
 and provides the provisional `ConstType` there. It requires the completion `BlockDone` of the
-same interval. Only the family seal provides it, with kind 0; no rule provides the nested seal's
-kind 1 (see "Nested blocks" below). So the provisional fact cannot survive a missing
+same interval. Only the family seal provides it; the nested certificate neither provides nor
+reads it (see "Nested blocks" below). So the provisional fact cannot survive a missing
 or invalid block. The type mentions no type of the block (the kernel checks the types before it
 declares them).
 
