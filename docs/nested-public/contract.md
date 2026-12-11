@@ -87,22 +87,22 @@ names are `Name.num .anonymous c`, so `c ≠ quotName` and `c ≠ natZeroName` a
   * an `if`/`match` inside an arm gives one rule per branch;
   * a helper inlined into a rule (no relation of its own) gives one rule per case it can reach
     (e.g. `classOfMotiveVar`'s two `none` cases);
-  * a wildcard arm `_` gives one rule whose guard negates the earlier patterns. Where the
-    contract already splits a wildcard by constructor (`phapp` `badkind`/`zero`/`constn`/`other`),
-    the split stays and the sub-rules partition the arm.
+  * a wildcard arm `_` gives one rule whose guard negates the earlier patterns. Where a
+    wildcard is split by constructor (`phapp` `badkind`/`zero`/`constn`/`other`), the sub-rules
+    partition the arm.
   * Arms of the relation's own definition get rules even when the store makes them unreachable.
     Helper cases that cannot arise get none, e.g. `fvarTypeD` on an entry of `NpOpen`'s `fvs`,
     which is always an `fvar`.
 * **No stored-bound shortcuts.** A rule may conclude from `lbr`/`fvb`/`lpb` without descending
-  only where the definition itself tests the bound. All such rules:
-  * **removed**, because the definition has no such test:
+  only where the definition itself tests the bound:
+  * **no shortcut**, because the definition has no such test:
     * `inst1`, `instl`, `lift`, `instlift`, `abs1` (`CL:Kernel/ExprOps.lean:28–40, 552–571,
       678–692, 943–961, 740–752`);
     * `linst` (`Level.lean:234–247`);
     * `repf` (`Positivity.lean:481–491`);
     * `erase` (`RecCheck.lean:134–135`, `replaceFVars` at a total map);
     * `lplow` (`allLevelParamsDefined`, `Level.lean:254–265`).
-  * **kept**, because the definition tests it first:
+  * **shortcut**, because the definition tests it first:
     * `bocc` `skip` (`hasLooseBVarB`, `CoreDefs.lean:878`; the store's `lbr` is the exact
       `bvarB`, `store.rs:278–292`);
     * `site` `none` (`literalSite`, `NestedPublicSites.lean:22`);
