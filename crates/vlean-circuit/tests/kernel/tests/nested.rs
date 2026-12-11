@@ -37,6 +37,42 @@ const NESTED_INPUTS: &[(&str, &str)] = &[
     ),
 ];
 
+const KERNEL_NAMES: &str = include_str!("../../../../../tests/lean/KernelNames.ndjson");
+
+/// `Lean.Syntax` of `KernelNames`, the nested block much of `Init` depends on: recorded through its
+/// certificate, it replays with nothing assumed and passes the AIR debugger. Prints the recording
+/// time and the rows per family (`np-<family>-…`; `main` for the other rules).
+#[test]
+fn lean_syntax_records_and_passes_the_air_debugger() {
+    let blocks = nested_blocks(KERNEL_NAMES);
+    let block = blocks
+        .iter()
+        .find(|b| b[0] == "Lean.Syntax")
+        .expect("the Lean.Syntax block");
+    let start = std::time::Instant::now();
+    let cert = try_emit(KERNEL_NAMES, block).unwrap_or_else(|e| panic!("Lean.Syntax: {e}"));
+    let recorded = start.elapsed();
+    let mut families = std::collections::BTreeMap::<String, usize>::new();
+    for row in &cert.rules {
+        let family = match row.rule.strip_prefix("np-") {
+            Some(rest) => rest.split('-').next().unwrap().to_string(),
+            None => "main".to_string(),
+        };
+        *families.entry(family).or_default() += 1;
+    }
+    eprintln!(
+        "Lean.Syntax: recorded in {recorded:?}; {} rows, {} expressions; by family {families:?}",
+        cert.rules.len(),
+        cert.stores.expressions.rows.len()
+    );
+    let start = std::time::Instant::now();
+    vlean_refcheck::check(&cert).unwrap_or_else(|e| panic!("Lean.Syntax: {e}"));
+    eprintln!("Lean.Syntax: replayed in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
+    Mutations::new().honest(&cert);
+    eprintln!("Lean.Syntax: debugged in {:?}", start.elapsed());
+}
+
 /// The nested blocks the Lean nested rule rejects, with the premise that declines them.
 const DECLINED: &[(&str, &str)] = &[(
     "OptRose",
