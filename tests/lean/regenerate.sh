@@ -58,7 +58,7 @@ lean tests/lean/NestedSharedFamily.lean -o tests/lean/NestedSharedFamily.olean
 lean tests/lean/NestedApart.lean -o tests/lean/NestedApart.olean
 "$exporter" NestedApart -- ApConsts ApSpine ApHeads ApLengths ApFv1 ApFvConst ApConstApp ApLevels ApAlias > tests/lean/NestedApart.ndjson
 lean tests/lean/NestedProducerShapes.lean -o tests/lean/NestedProducerShapes.olean
-"$exporter" NestedProducerShapes -- IdxRose OptRose DepRose ParRose > tests/lean/NestedProducerShapes.ndjson
+"$exporter" NestedProducerShapes -- IdxRose OptRose DepRose ParRose DirRose VoidRose > tests/lean/NestedProducerShapes.ndjson
 lean tests/lean/NatGuardResidual.lean -o tests/lean/NatGuardResidual.olean
 "$exporter" NatGuardResidual -- revPowDecl revReport revReportDef revOld revF revI revIIa revIIb revG revIIc revIrrel revId revRedB revProj revEta > tests/lean/NatGuardResidual.ndjson
 lean tests/lean/NatGuardOpen.lean -o tests/lean/NatGuardOpen.olean

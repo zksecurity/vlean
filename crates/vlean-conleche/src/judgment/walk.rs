@@ -769,6 +769,24 @@ pub fn root_cert_at(
     holes: &[Expr],
     t: &RootCertAt,
 ) -> Check {
+    let seen = super::observe::Seen::Root {
+        at: w.at,
+        ctx: w.ctx,
+        p,
+        params,
+        holes,
+        t,
+    };
+    super::observe::judge_open(seen, || root_cert_at_go(w, p, params, holes, t))
+}
+
+fn root_cert_at_go(
+    w: &Walk,
+    p: &BlockShape,
+    params: &[Expr],
+    holes: &[Expr],
+    t: &RootCertAt,
+) -> Check {
     const R: &str = "RootCertAt";
     let ctx = w.ctx;
     let head = p
@@ -838,6 +856,16 @@ pub struct SeedCertAt {
 
 // fv/Spec/Rules/Families/NestedPublicPositiveWalk.lean SeedCertAt
 pub fn seed_cert_at(w: &Walk, s: &(NestKey, Nat), t: &SeedCertAt) -> Check {
+    let seen = super::observe::Seen::Seed {
+        at: w.at,
+        ctx: w.ctx,
+        s,
+        t,
+    };
+    super::observe::judge_open(seen, || seed_cert_at_go(w, s, t))
+}
+
+fn seed_cert_at_go(w: &Walk, s: &(NestKey, Nat), t: &SeedCertAt) -> Check {
     const R: &str = "SeedCertAt";
     let ctx = w.ctx;
     inst_lit(ctx, pos::hi_at(ctx, 0), &s.0, t.n_i, &t.cty)?;
@@ -891,6 +919,16 @@ pub fn literal_site(ctx: &NestCtx, fuel: Nat, depth: Nat, e: &Expr) -> bool {
 
 // fv/Spec/Rules/Families/NestedPublicSites.lean RootSites (per member constructor, its fuel)
 pub fn root_sites(p: &BlockShape, ctx: &NestCtx, holes: &[Expr], fuels: &[Vec<Nat>]) -> Check {
+    let seen = super::observe::Seen::Sites {
+        p,
+        ctx,
+        holes,
+        fuels,
+    };
+    super::observe::judge_open(seen, || root_sites_go(p, ctx, holes, fuels))
+}
+
+fn root_sites_go(p: &BlockShape, ctx: &NestCtx, holes: &[Expr], fuels: &[Vec<Nat>]) -> Check {
     const R: &str = "RootSites";
     let lps = lps_levels(ctx);
     need(fuels.len() == p.members.len(), R, "", "fuel")?;

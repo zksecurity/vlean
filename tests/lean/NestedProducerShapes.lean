@@ -20,3 +20,14 @@ inductive DepRose : Type 1 where
 -- A parameter typed by an earlier parameter (`minorsOf`'s `mot ≥ q`).
 inductive ParRose (α : Type) (x : α) : Type where
   | mk : List (ParRose α x) → ParRose α x
+
+-- A direct recursive field beside a nested one (the walk's `site-fvar`: a field typed by a
+-- member's hole).
+inductive DirRose : Type where
+  | node : DirRose → List DirRose → DirRose
+
+-- A nested occurrence in a container without constructors (the walk's `container-res-empty`).
+inductive NoCtors (α : Type) : Type
+
+inductive VoidRose : Type where
+  | mk : NoCtors VoidRose → VoidRose

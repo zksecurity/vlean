@@ -19,7 +19,7 @@ use super::digest::Digests;
 use super::roots::Root;
 use super::sink::Id;
 use super::{catalog, classes, generator, header, infer, iota, main, occur, recursor};
-use super::{tables, tele};
+use super::{tables, tele, walk};
 
 /// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
@@ -143,30 +143,6 @@ fn infer_at(cx: &mut Cx, b: B, d: Nat, e: Id) -> (u64, Id) {
     panic!("no observed InferAt at bundle {b}, depth {d}");
 }
 
-// Facts of `walk`, stated until its emitter lands.
-
-/// `NpFields(K, b, isProp, large, s, nP, fvs, idx, j)` (walk): `FieldsAt` over `fvs.drop j`.
-#[allow(clippy::too_many_arguments)]
-fn walk_fields(cx: &mut Cx, b: B, isprop: u64, large: u64, s: Id, np: Nat, fvs: Id, idx: Id) {
-    let k = cx.key;
-    cx.assume(
-        "NpFields",
-        &[k[0], k[1], b, isprop, large, s, np, fvs, idx, 0],
-    );
-}
-
-/// `NpRootOk(K)` (walk): `RootCertAt`.
-fn walk_root_ok(cx: &mut Cx) {
-    let k = cx.key;
-    cx.assume("NpRootOk", &k);
-}
-
-/// `NpSeedOk(K, c)` (walk): `SeedCertAt` for class `c`.
-fn walk_seed_ok(cx: &mut Cx, c: u64) {
-    let k = cx.key;
-    cx.assume("NpSeedOk", &[k[0], k[1], c]);
-}
-
 /// The binders of `e` peeled `n` times (`e` first, the tail last).
 fn peel(e: &Expr, n: Nat) -> Vec<Expr> {
     let mut ts = vec![e.clone()];
@@ -285,7 +261,26 @@ fn seal(cx: &mut Cx) {
                 open_ps, ps_i,
                 "the residual's parameters are the opened ones"
             );
-            walk_fields(cx, 1, isprop, large, sort, np, open_xs, open_idx);
+            // CtorCertAt.fields, over the observed `FieldsAt` of the certificate.
+            let idx_e: Vec<Expr> = expr::get_app_args(&resid)[np as usize..].to_vec();
+            assert_eq!(
+                cx.l(&sh.res_sort),
+                sort,
+                "the shape's result sort is the header's"
+            );
+            walk::fields_at(
+                cx,
+                1,
+                isprop,
+                large,
+                &sh.res_sort,
+                np,
+                &xs,
+                &idx_e,
+                0,
+                &x.t.ctors[t][j].fields,
+            );
+            assert_eq!(cx.es(&idx_e), open_idx, "the indices are the residual's");
             let extra: Fields = vec![
                 ("heads_body", heads_body),
                 ("heads_head", heads_head),
@@ -394,7 +389,6 @@ fn seal(cx: &mut Cx) {
             ];
             cx.keyed("np-seal-seedall-member", &f);
         } else {
-            walk_seed_ok(cx, c as u64);
             cx.keyed("np-seal-seedall-outside", &[("c", c as u64)]);
         }
     }
@@ -418,7 +412,8 @@ fn seal(cx: &mut Cx) {
     cx.keyed("np-seal-ok-ctors", &hdr);
     classes::classes(cx);
     cx.keyed("np-seal-ok-classes", &[]);
-    walk_root_ok(cx);
+    // `NpRootOk` and every `NpSeedOk` are given by the `walk` family's roots (the observed
+    // `RootCertAt` and `SeedCertAt` checks).
     cx.keyed("np-seal-ok-root", &hdr);
     generator::gen(cx);
     cx.keyed("np-seal-ok-gen", &[]);

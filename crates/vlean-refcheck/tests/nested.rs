@@ -55,8 +55,7 @@ fn emit_from(input: &str, names: &[String]) -> Emitted {
     source.read(Cursor::new(input)).unwrap();
     let (env, ds) = env::load(Cursor::new(input)).unwrap();
     let boundary = Boundary::from_export(&env, &ds, &mut source).unwrap();
-    let (cert, assumed) =
-        with_assumed_nested_facts(|| emit_selected(env, ds, boundary, names));
+    let (cert, assumed) = with_assumed_nested_facts(|| emit_selected(env, ds, boundary, names));
     cert.map(|c| (c, assumed)).map_err(|e| e.to_string())
 }
 
@@ -77,9 +76,9 @@ fn nested_blocks(input: &str) -> Vec<Vec<String>> {
     ds.iter()
         .filter_map(|d| match d {
             Declaration::Inductive { types, ctors, recs }
-                if types.iter().any(|t| {
-                    matches!(t.kind, ConstKind::Induct { num_nested, .. } if num_nested > 0)
-                }) =>
+                if types.iter().any(
+                    |t| matches!(t.kind, ConstKind::Induct { num_nested, .. } if num_nested > 0),
+                ) =>
             {
                 Some(
                     types
@@ -107,7 +106,16 @@ fn verdicts() -> Vec<(String, Result<usize, String>)> {
                 let buses: std::collections::BTreeSet<_> =
                     assumed.iter().map(|(bus, _)| *bus).collect();
                 assert!(
-                    buses.is_subset(&["NpFields", "NpRootOk", "NpSeedOk", "NpContainerRes", "NpCtorEntry"].into()),
+                    buses.is_subset(
+                        &[
+                            "NpFields",
+                            "NpRootOk",
+                            "NpSeedOk",
+                            "NpContainerRes",
+                            "NpCtorEntry"
+                        ]
+                        .into()
+                    ),
                     "{block}: facts stated beyond the walk family's: {buses:?}"
                 );
                 Ok(cert.exports.len())
