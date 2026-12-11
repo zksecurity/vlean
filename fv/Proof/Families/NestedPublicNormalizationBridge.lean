@@ -6,7 +6,7 @@ import Proof.Families.NestedDefinitionChain
 /-!
 # The public normalization transports to the target checker
 
-`Spec.Rules.Families.NestedPublicNormalization` states finite normalization for the planned public
+`Spec.Rules.Families.NestedPublicNormalization` states finite normalization for the public
 nested rule over a raw stage: head reduction, rigid terms, an inert head normal form, a chain of stored
 definition unfoldings in the authenticated view, and the head probe for proof irrelevance. This module
 carries each of them to the target environment along a renaming `r`:
