@@ -10,6 +10,11 @@ use super::sink::Id;
 
 /// `Concat(a, b) = a ++ b`: `concat-nil` at `b = nil`, then one `concat-snoc` per entry of `b`.
 pub fn concat(cx: &mut Cx, a: &[Id], b: &[Id]) -> Id {
+    let (aa, bb) = (cx.ea(a), cx.ea(b));
+    cx.memo("Concat", vec![aa, bb], |cx| concat_chain(cx, a, b))
+}
+
+fn concat_chain(cx: &mut Cx, a: &[Id], b: &[Id]) -> Id {
     let aa = cx.ea(a);
     let nil = cx.ea(&[]);
     cx.row("concat-nil", &[("a", aa), ("b", nil)]);
@@ -39,6 +44,11 @@ pub fn concat(cx: &mut Cx, a: &[Id], b: &[Id]) -> Id {
 /// `Get(xs, i) = xs[i]`: `get-last` at the prefix ending in `xs[i]`, then one `get-prev` per
 /// later entry.
 pub fn get(cx: &mut Cx, xs: &[Id], i: usize) -> Id {
+    let all = cx.ea(xs);
+    cx.memo("Get", vec![all, i as u64], |cx| get_chain(cx, xs, i))
+}
+
+fn get_chain(cx: &mut Cx, xs: &[Id], i: usize) -> Id {
     let e = xs[i];
     let p = cx.ea(&xs[..i]);
     let a = cx.ea(&xs[..=i]);

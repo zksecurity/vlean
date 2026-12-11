@@ -64,6 +64,10 @@ pub struct Cx<'a> {
     /// is not reused for another term. Without it, every row re-translated its terms node by
     /// node, which made the emission quadratic in the size of the block's terms.
     terms: std::collections::HashMap<(usize, u64), (Rc<Expr>, Id)>,
+    /// The result of each fact already derived (a judgment's height, a list relation's output), by
+    /// the fact's name and arguments: an emitter that returns one derives its fact once and returns
+    /// that result afterwards, rather than walking its derivation again.
+    results: std::collections::HashMap<(&'static str, Vec<u64>), u64>,
     assumed: Vec<(&'static str, Vec<Id>)>,
     assumed_set: HashSet<(&'static str, Vec<Id>)>,
     derived: HashSet<(&'static str, Vec<Id>)>,
@@ -93,6 +97,7 @@ impl<'a> Cx<'a> {
             sealed: false,
             rows: HashSet::new(),
             terms: std::collections::HashMap::new(),
+            results: std::collections::HashMap::new(),
             assumed: vec![],
             assumed_set: HashSet::new(),
             derived: HashSet::new(),
@@ -222,6 +227,21 @@ impl<'a> Cx<'a> {
     /// emitter whose rows recurse over terms derives each fact once and skips it afterwards.
     pub fn first(&mut self, bus: &'static str, args: &[Id]) -> bool {
         self.derived.insert((bus, args.to_vec()))
+    }
+
+    /// The result of the fact `fact(args…)` if it was derived, or derive it with `derive`.
+    pub fn memo(
+        &mut self,
+        fact: &'static str,
+        args: Vec<u64>,
+        derive: impl FnOnce(&mut Self) -> u64,
+    ) -> u64 {
+        if let Some(h) = self.results.get(&(fact, args.clone())) {
+            return *h;
+        }
+        let h = derive(self);
+        self.results.insert((fact, args), h);
+        h
     }
 
     /// The facts stated by [`Cx::assume`], in order.
