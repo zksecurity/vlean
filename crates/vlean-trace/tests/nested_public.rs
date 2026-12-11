@@ -89,6 +89,8 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ),
     ("NestedProducerShapes", "DepRose", "accepted"),
     ("NestedProducerShapes", "ParRose", "accepted"),
+    ("NestedProducerShapes", "DirRose", "accepted"),
+    ("NestedProducerShapes", "VoidRose", "accepted"),
 ];
 
 /// Calls `f` on every nested block of `input` with the producer's result, in export order.
