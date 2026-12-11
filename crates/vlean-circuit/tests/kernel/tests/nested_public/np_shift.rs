@@ -88,7 +88,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-map-nil",
     "np-shift-map-inst1",
     "np-shift-map-lift",
-    "np-shift-map-liftj",
+    "np-shift-map-go-nil",
+    "np-shift-map-go-cons",
     "np-shift-map-drop",
     "np-shift-map-droplift",
     "np-shift-map-abspre",
@@ -1715,10 +1716,9 @@ struct MapArgs {
 }
 
 /// The cons rules of `NpMap`, by operation (operation 9 has one per case of `fvarTypeD`).
-const MAP_RULES: [(u64, &str); 12] = [
+const MAP_RULES: [(u64, &str); 11] = [
     (1, "inst1"),
     (2, "lift"),
-    (3, "liftj"),
     (4, "drop"),
     (5, "droplift"),
     (6, "abspre"),
@@ -1768,14 +1768,13 @@ fn replace_fvars(rows: &mut Rows, x: u64, f: &dyn Fn(&mut Rows, u64) -> Option<u
     }
 }
 
-/// Add the rows deriving the image of entry `j`, `x`, under the operation of `a`; return the
+/// Add the rows deriving the image of the entry `x` under the operation of `a`; return the
 /// image, the cons rule's name and its operation-specific fields. The `NpRepF` and `NpErase`
 /// facts (family `apps`) are stated by hand.
 fn map_entry(
     rows: &mut Rows,
     a: &MapArgs,
     x: u64,
-    j: u64,
 ) -> (u64, &'static str, Vec<(&'static str, u64)>) {
     let [n1, n2, n3] = a.n;
     let ea = rows.exprs(&a.ea);
@@ -1785,7 +1784,7 @@ fn map_entry(
             (inst1(rows, x, v, n1), "inst1", vec![("v", v)])
         }
         2 => (lift(rows, x, n1, n2), "lift", vec![]),
-        3 => (lift(rows, x, n1, n2 + j), "liftj", vec![]),
+        3 => unreachable!("operation 3 is derived by `map_go`"),
         4 => (drop(rows, x, n1), "drop", vec![]),
         5 => {
             let z = drop(rows, x, n1);
@@ -1827,6 +1826,9 @@ fn map_base(rows: &mut Rows, a: &MapArgs) -> Vec<(&'static str, u64)> {
 
 /// Add the rows deriving `NpMap(a, [xs…]) = ys` and return the entries of `ys`.
 fn map(rows: &mut Rows, a: &MapArgs, xs: &[u64]) -> Vec<u64> {
+    if a.op == 3 {
+        return map_go(rows, a.n[0], &a.la, xs, 0, &[]);
+    }
     let base = map_base(rows, a);
     let Some((&x, xt)) = xs.split_first() else {
         let nil = rows.exprs(&[]);
@@ -1834,13 +1836,8 @@ fn map(rows: &mut Rows, a: &MapArgs, xs: &[u64]) -> Vec<u64> {
         rows.row("np-shift-map-nil", &[&base[..], &fields].concat());
         return Vec::new();
     };
-    // Operation 3 (`List.mapIdx`) maps the tail one index further.
-    let mut tail = a.clone();
-    if a.op == 3 {
-        tail.n[1] += 1;
-    }
-    let yt = map(rows, &tail, xt);
-    let (y, rule, extra) = map_entry(rows, a, x, 0);
+    let yt = map(rows, a, xt);
+    let (y, rule, extra) = map_entry(rows, a, x);
     let arrays = map_cons(rows, x, y, xt, &yt);
     let fields = [&base[..], &arrays, &extra].concat();
     rows.row(&format!("np-shift-map-{rule}"), &fields);
@@ -1898,6 +1895,109 @@ fn map_nil() {
     rows.row("np-shift-map-nil", &[&base[..], &fields].concat());
     let air = air_of(&m, "np-shift-map-nil");
     rows.reject(&m, "shape mismatch", Expect::Air(air), "nil at a cons");
+    // Rejected: the generic `nil` at operation 3, which is `mapIdx.go`'s.
+    let mut rows = Rows::new();
+    let a = map_args(&mut rows, 3);
+    let base = map_base(&mut rows, &a);
+    let nil = rows.exprs(&[]);
+    let fields = [("op", 3), ("xs", nil), ("ys", nil)];
+    rows.row("np-shift-map-nil", &[&base[..], &fields].concat());
+    let air = air_of(&m, "np-shift-map-nil");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "nil at operation 3");
+}
+
+/// Add the rows deriving `NpMap(3, n1, 0, j, [acc…], la, [xs…]) = ys`, that is core's
+/// `mapIdx.go (fun i d => d.liftLooseBVars n1 i) (xs.drop j) acc`, and return the entries of `ys`.
+fn map_go(rows: &mut Rows, n1: u64, la: &[u64], xs: &[u64], j: u64, acc: &[u64]) -> Vec<u64> {
+    let (ea, la_id, xs_id) = (rows.exprs(acc), rows.levels(la), rows.exprs(xs));
+    let base = [
+        ("n1", n1),
+        ("n3", j),
+        ("ea", ea),
+        ("la", la_id),
+        ("xs", xs_id),
+    ];
+    if j as usize >= xs.len() {
+        rows.row("np-shift-map-go-nil", &base);
+        return acc.to_vec();
+    }
+    let x = get(rows, xs, j as usize);
+    let y = lift(rows, x, n1, acc.len() as u64);
+    let acc2 = [acc, &[y]].concat();
+    let ys = map_go(rows, n1, la, xs, j + 1, &acc2);
+    let (ys_id, ea2) = (rows.exprs(&ys), rows.exprs(&acc2));
+    let fields = [("ys", ys_id), ("x", x), ("y", y), ("ea_prime", ea2)];
+    rows.row("np-shift-map-go-cons", &[&base[..], &fields].concat());
+    ys
+}
+
+#[test]
+fn map_go_nil() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    assert_eq!(map_go(&mut rows, 1, &[], &[], 0, &[]), Vec::<u64>::new());
+    rows.accept(&m);
+    // Rejected: `go` ends while an entry remains at `j`.
+    let mut rows = Rows::new();
+    let x = rows.bvar(0);
+    let (xs, nil, la) = (rows.exprs(&[x]), rows.exprs(&[]), rows.levels(&[]));
+    let fields = [("n1", 1), ("n3", 0), ("ea", nil), ("la", la), ("xs", xs)];
+    rows.row("np-shift-map-go-nil", &fields);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Bus(Bus::Range12),
+        "go-nil before the end",
+    );
+}
+
+#[test]
+fn map_go_cons() {
+    let m = Mutations::new();
+    // Accepted: `[bvar 0, bvar 0].mapIdx (fun i d => d.liftLooseBVars 1 i)`.
+    let mut rows = Rows::new();
+    let b0 = rows.bvar(0);
+    let ys = map_go(&mut rows, 1, &[], &[b0, b0], 0, &[]);
+    assert_eq!(ys, vec![rows.bvar(1), b0]);
+    rows.accept(&m);
+    // Rejected: entry 1 lifted at cutoff 0 instead of the accumulator's size 1.
+    let mut rows = Rows::new();
+    let b0 = rows.bvar(0);
+    let b1 = rows.bvar(1);
+    get(&mut rows, &[b0, b0], 1);
+    assert_eq!(lift(&mut rows, b0, 1, 0), b1);
+    let ys = map_go(&mut rows, 1, &[], &[b0, b0], 2, &[b1, b1]);
+    let (xs, ea, la) = (rows.exprs(&[b0, b0]), rows.exprs(&[b1]), rows.levels(&[]));
+    let (ys, ea2) = (rows.exprs(&ys), rows.exprs(&[b1, b1]));
+    let fields = [
+        ("n1", 1),
+        ("n3", 1),
+        ("ea", ea),
+        ("la", la),
+        ("xs", xs),
+        ("ys", ys),
+        ("x", b0),
+        ("y", b1),
+        ("ea_prime", ea2),
+    ];
+    rows.row("np-shift-map-go-cons", &fields);
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpLift",
+        Expect::Bus(Bus::NpLift),
+        "go-cons at cutoff 0",
+    );
+    // Rejected: the rest of the walk is dropped.
+    let mut rows = Rows::new();
+    let b0 = rows.bvar(0);
+    map_go(&mut rows, 1, &[], &[b0], 0, &[]);
+    rows.remove("np-shift-map-go-nil", 0);
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpMap",
+        Expect::Bus(Bus::NpMap),
+        "go-cons without the rest",
+    );
 }
 
 /// The entry of the map controls of `rule`: a term its operation changes.
@@ -1942,10 +2042,8 @@ fn map_cons_rules() {
         let a = map_args(&mut rows, op);
         // `fvarTypeD`'s second case is rejected at a free variable.
         let x = map_control_entry(&mut rows, rule.replace("other", "fvar").as_str());
-        let mut tail = a.clone();
-        tail.n[1] += u64::from(op == 3);
-        map(&mut rows, &tail, &[]);
-        let (_, _, extra) = map_entry(&mut rows, &a, x, 0);
+        map(&mut rows, &a, &[]);
+        let (_, _, extra) = map_entry(&mut rows, &a, x);
         let base = map_base(&mut rows, &a);
         let arrays = map_cons(&mut rows, x, x, &[], &[]);
         let name = format!("np-shift-map-{rule}");
@@ -1984,11 +2082,11 @@ fn map_prefix() {
                 }
                 "other op" => {
                     map(&mut rows, &a, &[x]);
-                    rows.set("np-shift-map-nil", 0, "op", op % 11 + 1);
+                    rows.set("np-shift-map-nil", 0, "op", if op == 1 { 2 } else { 1 });
                 }
                 _ => {
                     map(&mut rows, &a, &[]);
-                    let (y, _, extra) = map_entry(&mut rows, &a, x, 0);
+                    let (y, _, extra) = map_entry(&mut rows, &a, x);
                     let base = map_base(&mut rows, &a);
                     let arrays = map_cons(&mut rows, x, y, &[], &[x]);
                     rows.row(&name, &[&base[..], &arrays, &extra].concat());
@@ -2033,7 +2131,7 @@ fn map_agrees_with_conleche() {
                 match op {
                     1 => cl::instantiate1(x, &ea[0], n[0]),
                     2 => cl::lift_loose_bvars(n[0], n[1], x),
-                    3 => cl::lift_loose_bvars(n[0], n[1] + j as u64, x),
+                    3 => cl::lift_loose_bvars(n[0], j as u64, x),
                     4 => cl::drop_vars(n[0], x),
                     5 => cl::lift_loose_bvars(n[1], n[2], &cl::drop_vars(n[0], x)),
                     6 => cl::abstract_prefix(n[0], n[1], x),

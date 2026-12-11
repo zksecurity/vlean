@@ -1,6 +1,6 @@
 //! Controls of the `infer` rules (`docs/nested-public/infer.md`): per rule, an accepted control and
 //! a rejected control built with `super::harness::Rows`. Facts of other families (`NpHdr`,
-//! `NpLpLow`, `NpInst1`, `NpAbs1`, `NpLInst`, the views, `NpCmpAt`) are stated by hand.
+//! `NpLpIn`, `NpInst1`, `NpAbs1`, `NpLInst`, the views, `NpCmpAt`) are stated by hand.
 use std::collections::BTreeSet;
 
 use vlean_circuit::air::Bus;
@@ -241,11 +241,11 @@ impl Np {
         self.row("np-infer-hr-refl", &[("h", h), ("e", e)]);
     }
 
-    /// An inert or rigid row `rule` on `e` with its header and, for `ps = 0`, `NpLpLow(e, 1)`.
+    /// An inert or rigid row `rule` on `e` with its header and, for `ps = 0`, `NpLpIn(e, 1, 2)` (`L = 1`, `nu = 1`).
     pub(super) fn head(&mut self, rule: &str, s: u64, ps: u64, e: u64, extra: &[(&str, u64)]) {
         let header = self.header();
         if ps == 0 {
-            self.assume(Bus::NpLpLow, &[e, 1]);
+            self.assume(Bus::NpLpIn, &[e, 1, 2]);
         }
         let fields = [&[("s", s), ("ps", ps), ("e", e)][..], &header, extra].concat();
         self.row_k(rule, &fields);
@@ -965,8 +965,8 @@ fn inert_lam() {
     np.row_k("np-infer-inert-lam", &fields);
     np.rows.reject(
         &m,
-        &missing("NpLpLow"),
-        Expect::Bus(Bus::NpLpLow),
+        &missing("NpLpIn"),
+        Expect::Bus(Bus::NpLpIn),
         "inert lam without its lower bound",
     );
 }
