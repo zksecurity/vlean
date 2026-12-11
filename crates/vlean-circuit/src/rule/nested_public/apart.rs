@@ -4,7 +4,7 @@
 //! `ParamsApartAt` and `ParamApartAt` (`NestedPublicSelection.lean`).
 
 use super::contract::*;
-use crate::air::{c, Bus, Row, E};
+use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
 
@@ -29,8 +29,10 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-apart-at-heads" => at_heads(r),
         "np-apart-args-here" => args_here(r),
         "np-apart-args-skip" => args_skip(r),
-        "np-apart-pair" => pair(r),
-        "np-apart-headsat" => heads_at(r),
+        "np-apart-pair-left" => pair(r, false),
+        "np-apart-pair-right" => pair(r, true),
+        "np-apart-headsat-left" => heads_at(r, false),
+        "np-apart-headsat-right" => heads_at(r, true),
         "np-apart-headdata" => head_data(r),
         "np-apart-direct-fvars" => direct_fvars(r),
         "np-apart-direct-consts" => direct_consts(r),
@@ -397,18 +399,22 @@ fn args_skip(r: &mut Rule<'_>) {
     r.give_fact(np_apart_args(&k, h, d, as_, bs, j));
 }
 
-/// `(nonProofHead view x || nonProofHead view y) = true`: the field `p` is `x` or `y`, and
-/// `nonProofHead view p` holds.
-fn non_proof_either(r: &mut Rule<'_>, k: &Key, x: E, y: E) {
-    let p = r.n("p");
-    r.s.polynomial(Row::Every, r.g.clone(), p.clone() - x, p.clone() - y, c(0));
-    r.need_fact(np_non_proof(k, c(CTOR_ROW), p, c(1)));
+/// `(nonProofHead view x || nonProofHead view y) = true`, one rule per `||` arm reaching
+/// `true`: left `nonProofHead view x = true`; right `nonProofHead view x = false` and
+/// `nonProofHead view y = true`.
+fn non_proof_arm(r: &mut Rule<'_>, k: &Key, x: E, y: E, right: bool) {
+    if right {
+        r.need_fact(np_non_proof(k, c(CTOR_ROW), x, c(0)));
+        r.need_fact(np_non_proof(k, c(CTOR_ROW), y, c(1)));
+    } else {
+        r.need_fact(np_non_proof(k, c(CTOR_ROW), x, c(1)));
+    }
 }
 
 /// `structure ApartPairAt … d x y` (`NestedPublicApartness.lean:48–54`): `left : ApartInert stage
 /// x`, `right : ApartInert stage y`, `different : (x == y) = false`, `leftTyped : ∃ u, InferAt …
 /// d x (.sort u)`, `rightTyped : ∃ v, InferAt … d y (.sort v)`, `nonProof`.
-fn pair(r: &mut Rule<'_>) {
+fn pair(r: &mut Rule<'_>, right: bool) {
     let k = key(r);
     let [d, x, y, hx, hy, tx, ty] = ["d", "x", "y", "hx", "hy", "tx", "ty"].map(|key| r.n(key));
     r.need_fact(np_apart_inert(&k, x.clone()));
@@ -418,21 +424,21 @@ fn pair(r: &mut Rule<'_>) {
         r.ex(t.clone(), SORT, &[]);
         r.need_fact(np_infer(&k, c(CTOR_ROW), h, d.clone(), e, t));
     }
-    non_proof_either(r, &k, x.clone(), y.clone());
+    non_proof_arm(r, &k, x.clone(), y.clone(), right);
     r.give_fact(np_apart_pair(&k, d, x, y));
 }
 
 /// `structure ApartHeadsAt … d x y` (`NestedPublicApartness.lean:62–69`): `left`, `right`,
 /// `different : (x == y) = false`, `direct : DirectApart x y`, `nonProof`, `leftData :
 /// ApartHeadData … d x`, `rightData : ApartHeadData … d y`.
-fn heads_at(r: &mut Rule<'_>) {
+fn heads_at(r: &mut Rule<'_>, right: bool) {
     let k = key(r);
     let [d, x, y] = ["d", "x", "y"].map(|key| r.n(key));
     r.need_fact(np_apart_inert(&k, x.clone()));
     r.need_fact(np_apart_inert(&k, y.clone()));
     r.need_fact(np_neq(x.clone(), y.clone()));
     r.need_fact(np_direct(x.clone(), y.clone()));
-    non_proof_either(r, &k, x.clone(), y.clone());
+    non_proof_arm(r, &k, x.clone(), y.clone(), right);
     r.need_fact(np_head_data(&k, d.clone(), x.clone()));
     r.need_fact(np_head_data(&k, d.clone(), y.clone()));
     r.give_fact(np_apart_heads(&k, d, x, y));

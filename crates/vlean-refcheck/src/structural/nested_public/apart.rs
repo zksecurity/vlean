@@ -30,8 +30,10 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "args-here" | "args-skip" => {
             NpFact::NpApartArgs(k().0, k().1, n("h"), n("d"), n("as"), n("bs"), n("j"))
         }
-        "pair" => NpFact::NpApartPair(k().0, k().1, n("d"), n("x"), n("y")),
-        "headsat" => NpFact::NpApartHeads(k().0, k().1, n("d"), n("x"), n("y")),
+        "pair-left" | "pair-right" => NpFact::NpApartPair(k().0, k().1, n("d"), n("x"), n("y")),
+        "headsat-left" | "headsat-right" => {
+            NpFact::NpApartHeads(k().0, k().1, n("d"), n("x"), n("y"))
+        }
         "headdata" => NpFact::NpHeadData(k().0, k().1, n("d"), n("x")),
         s if s.starts_with("direct-") => NpFact::NpDirect(n("x"), n("y")),
         s if s.starts_with("inert-") => NpFact::NpApartInert(k().0, k().1, n("x")),
@@ -122,13 +124,13 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     let spine = |e, h, args| s.premise(Fact::Spine(e, h, args));
     let inert = |x| s.np(NpFact::NpApartInert(block, first, x));
     let infer = |h, d, e, t| s.np(NpFact::NpInfer(block, first, CTOR_ROW, h, d, e, t));
-    let either_non_proof = |x, y| {
-        let p = n("p");
-        require(
-            p == x || p == y,
-            &format!("{rule} non-proof witness is neither side"),
-        )?;
-        s.np(NpFact::NpNonProof(block, first, CTOR_ROW, p, 1))
+    let non_proof_arm = |x, y| {
+        if rule.ends_with("-right") {
+            s.np(NpFact::NpNonProof(block, first, CTOR_ROW, x, 0))?;
+            s.np(NpFact::NpNonProof(block, first, CTOR_ROW, y, 1))
+        } else {
+            s.np(NpFact::NpNonProof(block, first, CTOR_ROW, x, 1))
+        }
     };
     let is_sort = |t| Ok::<_, Error>(matches!(node(t)?, ExprNode::Sort { .. }));
     let is_app = |t| Ok::<_, Error>(matches!(node(t)?, ExprNode::App { .. }));
@@ -246,7 +248,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             shape(len(xs)? == len(ys)?)?;
             s.np(NpFact::NpApartHeads(block, first, d, f, g))
         }
-        "pair" => {
+        "pair-left" | "pair-right" => {
             let [d, x, y, hx, hy, tx, ty] = ["d", "x", "y", "hx", "hy", "tx", "ty"].map(n);
             inert(x)?;
             inert(y)?;
@@ -254,15 +256,15 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             shape(is_sort(tx)? && is_sort(ty)?)?;
             infer(hx, d, x, tx)?;
             infer(hy, d, y, ty)?;
-            either_non_proof(x, y)
+            non_proof_arm(x, y)
         }
-        "headsat" => {
+        "headsat-left" | "headsat-right" => {
             let [d, x, y] = ["d", "x", "y"].map(n);
             inert(x)?;
             inert(y)?;
             s.np(NpFact::NpNeq(x, y))?;
             s.np(NpFact::NpDirect(x, y))?;
-            either_non_proof(x, y)?;
+            non_proof_arm(x, y)?;
             s.np(NpFact::NpHeadData(block, first, d, x))?;
             s.np(NpFact::NpHeadData(block, first, d, y))
         }

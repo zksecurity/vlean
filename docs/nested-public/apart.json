@@ -321,7 +321,7 @@
       "premises": []
     },
     {
-      "rule": "np-apart-pair",
+      "rule": "np-apart-pair-left",
       "fields": {
         "block": "expression_array",
         "first": "natural",
@@ -331,22 +331,50 @@
         "x": "expression",
         "y": "expression",
         "tx": "expression",
-        "ty": "expression",
-        "p": "expression"
+        "ty": "expression"
       },
       "ranked": false,
       "conclusion": "NpApartPair(block,first,d,x,y)",
       "premises": []
     },
     {
-      "rule": "np-apart-headsat",
+      "rule": "np-apart-pair-right",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "d": "natural",
+        "hx": "natural",
+        "hy": "natural",
+        "x": "expression",
+        "y": "expression",
+        "tx": "expression",
+        "ty": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpApartPair(block,first,d,x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-headsat-left",
       "fields": {
         "block": "expression_array",
         "first": "natural",
         "d": "natural",
         "x": "expression",
-        "y": "expression",
-        "p": "expression"
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpApartHeads(block,first,d,x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-headsat-right",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "d": "natural",
+        "x": "expression",
+        "y": "expression"
       },
       "ranked": false,
       "conclusion": "NpApartHeads(block,first,d,x,y)",

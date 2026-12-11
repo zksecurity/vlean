@@ -27,8 +27,10 @@ pub(super) const COVERED: &[&str] = &[
     "np-apart-at-heads",
     "np-apart-args-here",
     "np-apart-args-skip",
-    "np-apart-pair",
-    "np-apart-headsat",
+    "np-apart-pair-left",
+    "np-apart-pair-right",
+    "np-apart-headsat-left",
+    "np-apart-headsat-right",
     "np-apart-headdata",
     "np-apart-direct-fvars",
     "np-apart-direct-consts",
@@ -63,6 +65,8 @@ pub(super) struct Apart {
     seen: BTreeSet<String>,
     /// Stated facts left out, to reject at that premise.
     pub skip: Vec<Bus>,
+    /// Derive `pair` and `headsat` by their right `||` arm (`x` a proof head, `y` not).
+    pub right: bool,
 }
 
 impl Apart {
@@ -82,6 +86,7 @@ impl Apart {
             nat_succ,
             seen: BTreeSet::new(),
             skip: Vec::new(),
+            right: false,
         }
     }
 
@@ -218,8 +223,7 @@ impl Apart {
         self.inert(y);
         self.assume(Bus::NpNeq, &[x, y]);
         let (tx, ty) = (self.typed(d, x), self.typed(d, y));
-        let (b, f) = (self.block, self.first);
-        self.assume(Bus::NpNonProof, &[b, f, B, x, 1]);
+        let rule = self.non_proof("np-apart-pair", x, y);
         let fields = [
             ("d", d),
             ("x", x),
@@ -228,9 +232,21 @@ impl Apart {
             ("hy", 0),
             ("tx", tx),
             ("ty", ty),
-            ("p", x),
         ];
-        self.krow("np-apart-pair", &fields);
+        self.krow(&rule, &fields);
+    }
+
+    /// The `nonProofHead` facts of the chosen `||` arm; returns the rule `{base}-{left,right}`.
+    fn non_proof(&mut self, base: &str, x: u64, y: u64) -> String {
+        let (b, f) = (self.block, self.first);
+        if self.right {
+            self.assume(Bus::NpNonProof, &[b, f, B, x, 0]);
+            self.assume(Bus::NpNonProof, &[b, f, B, y, 1]);
+            format!("{base}-right")
+        } else {
+            self.assume(Bus::NpNonProof, &[b, f, B, x, 1]);
+            format!("{base}-left")
+        }
     }
 
     /// `ApartHeadData … d x` with the type `Sort 1 : Sort 2`.
@@ -263,14 +279,10 @@ impl Apart {
         self.inert(y);
         self.assume(Bus::NpNeq, &[x, y]);
         self.direct(x, y);
-        let (b, f) = (self.block, self.first);
-        self.assume(Bus::NpNonProof, &[b, f, B, x, 1]);
+        let rule = self.non_proof("np-apart-headsat", x, y);
         self.head_data(d, x);
         self.head_data(d, y);
-        self.krow(
-            "np-apart-headsat",
-            &[("d", d), ("x", x), ("y", y), ("p", x)],
-        );
+        self.krow(&rule, &[("d", d), ("x", x), ("y", y)]);
     }
 
     /// `ApartAt … d x y` at height `h` by `direct`.
@@ -500,17 +512,37 @@ fn head_data_and_heads() {
         Expect::Bus(Bus::NpDirect),
         "headsat not direct",
     );
-    // Rejected: the non-proof witness is neither side.
+    // Accepted: the right `||` arm; rejected: each arm on the other arm's facts.
     let mut t = Apart::new();
+    t.right = true;
     let s0 = t.rows.sort_zero();
-    let (f0, f1, f2) = (t.rows.fvar(0, s0), t.rows.fvar(1, s0), t.rows.fvar(2, s0));
+    let (f0, f1) = (t.rows.fvar(0, s0), t.rows.fvar(1, s0));
     t.heads_at(2, f0, f1);
-    let (b, f) = (t.block, t.first);
-    t.assume(Bus::NpNonProof, &[b, f, B, f2, 1]);
-    t.rows.set("np-apart-headsat", 0, "p", f2);
-    let air = air_of(&m, "np-apart-headsat");
-    t.rows
-        .reject(&m, "neither side", Expect::Air(air), "headsat p elsewhere");
+    t.rows.accept(&m);
+    for right in [false, true] {
+        let mut t = Apart::new();
+        t.right = !right;
+        let s0 = t.rows.sort_zero();
+        let (f0, f1) = (t.rows.fvar(0, s0), t.rows.fvar(1, s0));
+        t.heads_at(2, f0, f1);
+        let rule = if right {
+            "np-apart-headsat-right"
+        } else {
+            "np-apart-headsat-left"
+        };
+        let other = if right {
+            "np-apart-headsat-left"
+        } else {
+            "np-apart-headsat-right"
+        };
+        t.rows.nth(other, 0).rule = rule.into();
+        t.rows.reject(
+            &m,
+            &missing("NpNonProof"),
+            Expect::Bus(Bus::NpNonProof),
+            rule,
+        );
+    }
 }
 
 #[test]
@@ -523,6 +555,34 @@ fn pair() {
     let n = t.rows.cnst(t.nat, lnil);
     t.pair(3, f0, n);
     t.rows.accept(&m);
+    // The right `||` arm, and each arm on the other arm's facts.
+    for (right, rename) in [(true, None), (false, Some(true)), (true, Some(false))] {
+        let mut t = Apart::new();
+        t.right = right;
+        let s0 = t.rows.sort_zero();
+        let f0 = t.rows.fvar(0, s0);
+        let lnil = t.rows.levels(&[]);
+        let n = t.rows.cnst(t.nat, lnil);
+        t.pair(3, f0, n);
+        let arm = |right: bool| {
+            if right {
+                "np-apart-pair-right"
+            } else {
+                "np-apart-pair-left"
+            }
+        };
+        match rename {
+            None => {
+                t.rows.accept(&m);
+            }
+            Some(to) => {
+                t.rows.nth(arm(right), 0).rule = arm(to).into();
+                let reason = missing("NpNonProof");
+                t.rows
+                    .reject(&m, &reason, Expect::Bus(Bus::NpNonProof), arm(to));
+            }
+        }
+    }
     // Rejected: a side is not typed.
     let mut t = Apart::new();
     t.skip.push(Bus::NpInfer);
@@ -560,8 +620,8 @@ fn pair() {
     t.pair(3, f0, n);
     let (b, f) = (t.block, t.first);
     t.assume(Bus::NpInfer, &[b, f, B, 0, 3, f0, f0]);
-    t.rows.set("np-apart-pair", 0, "tx", f0);
-    let air = air_of(&m, "np-apart-pair");
+    t.rows.set("np-apart-pair-left", 0, "tx", f0);
+    let air = air_of(&m, "np-apart-pair-left");
     t.rows.reject(
         &m,
         "shape mismatch",

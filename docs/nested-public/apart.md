@@ -22,8 +22,10 @@ that the two agree.
 | `np-apart-at-heads` | E: `f, g, x, y`; EA: `block, xs, ys`; N: `d, first, h` | `NpApart(block,first,h,d,x,y)` | — |
 | `np-apart-args-here` | E: `a, b`; EA: `as, block, bs`; N: `d, first, h, h_prime, j` | `NpApartArgs(block,first,h,d,as,bs,j)` | — |
 | `np-apart-args-skip` | E: `a, b`; EA: `as, block, bs`; N: `d, first, h, h_prime, j` | `NpApartArgs(block,first,h,d,as,bs,j)` | — |
-| `np-apart-pair` | E: `p, tx, ty, x, y`; EA: `block`; N: `d, first, hx, hy` | `NpApartPair(block,first,d,x,y)` | — |
-| `np-apart-headsat` | E: `p, x, y`; EA: `block`; N: `d, first` | `NpApartHeads(block,first,d,x,y)` | — |
+| `np-apart-pair-left` | E: `tx, ty, x, y`; EA: `block`; N: `d, first, hx, hy` | `NpApartPair(block,first,d,x,y)` | — |
+| `np-apart-pair-right` | E: `tx, ty, x, y`; EA: `block`; N: `d, first, hx, hy` | `NpApartPair(block,first,d,x,y)` | — |
+| `np-apart-headsat-left` | E: `x, y`; EA: `block`; N: `d, first` | `NpApartHeads(block,first,d,x,y)` | — |
+| `np-apart-headsat-right` | E: `x, y`; EA: `block`; N: `d, first` | `NpApartHeads(block,first,d,x,y)` | — |
 | `np-apart-headdata` | E: `s, t, x`; L: `u, z`; EA: `block`; N: `d, first, h1, h2` | `NpHeadData(block,first,d,x)` | — |
 | `np-apart-direct-fvars` | E: `x, y` | `NpDirect(x,y)` | — |
 | `np-apart-direct-consts` | E: `x, y` | `NpDirect(x,y)` | — |
