@@ -90,13 +90,18 @@ fn cls(t: &mut Apart, prefix: &str, c: u64, lvls: u64, ds: u64, n_pc: u64, n_cto
 
 /// State `NpHdr(K, …)` with `nP = 1`, `k = 0` and `nCls = n_cls`; return its row fields.
 fn hdr(t: &mut Apart, n_cls: u64) -> Fields {
+    hdr_k(t, n_cls, 0)
+}
+
+/// `hdr` with `k` original members.
+fn hdr_k(t: &mut Apart, n_cls: u64, k: u64) -> Fields {
     let z = t.rows.zero();
     let fields = vec![
         ("q", 1),
         ("nu", 0),
         ("n_p", 1),
         ("large", 0),
-        ("k", 0),
+        ("k", k),
         ("n_recs", 1),
         ("n_aux", 1),
         ("n_slots", 0),
@@ -1271,4 +1276,308 @@ fn leaves_and_references() {
     let air = air_of(&m, "np-select-canonleaf");
     t.rows
         .reject(&m, "shape mismatch", Expect::Air(air), "canonleaf length");
+}
+
+/// `pairno-scope` at each conjunct `w` (`|pfvs| = 1`): accepted where the named conjunct fails,
+/// refused where it holds, and refused at `w = 4`, which names no conjunct.
+#[test]
+fn pair_no_scope_selectors() {
+    let m = Mutations::new();
+    let build = |w: u64, side: &dyn Fn(&mut Apart, &Terms) -> (u64, u64)| {
+        let mut t = Apart::new();
+        let x = terms(&mut t);
+        let hdr = t.hdr_a();
+        let (a, b) = side(&mut t, &x);
+        let fields = [("a", a), ("b", b), ("w", w)];
+        t.krow("np-select-pairno-scope", &with(&fields, &hdr));
+        t
+    };
+    let bv = |t: &mut Apart| t.rows.bvar(0);
+    let f3 = |t: &mut Apart| {
+        let s0 = t.rows.sort_zero();
+        t.rows.fvar(3, s0)
+    };
+    // Accepted: `b` a loose bound variable (`w = 1`), `a` or `b` past the parameters (`w = 2`,
+    // `w = 3`).
+    build(1, &|t, x| (x.p0, bv(t))).rows.accept(&m);
+    build(2, &|t, x| (f3(t), x.p0)).rows.accept(&m);
+    build(3, &|t, x| (x.p0, f3(t))).rows.accept(&m);
+    // Refused: the named conjunct holds.
+    for w in [1, 3] {
+        build(w, &|_, x| (x.p0, x.p0)).rows.reject(
+            &m,
+            "scope conjunct holds",
+            Expect::Bus(Bus::Range12),
+            &format!("pairno-scope w = {w} holds"),
+        );
+    }
+    // Refused at `w = 4`: no selector is set, so the AIR's one-hot equation fails and the bound
+    // `lo < hi` reads `0 < 0`.
+    let t = build(4, &|t, x| (bv(t), x.p0));
+    let error = t.rows.replay().expect_err("pairno-scope w = 4").to_string();
+    assert!(error.contains("scope conjunct holds"), "{error}");
+    let traces = t.rows.traces(&m);
+    let air = air_of(&m, "np-select-pairno-scope");
+    assert_eq!(m.failing_airs(&traces), [air.to_string()].into());
+    assert_eq!(
+        m.unbalanced_buses(&traces),
+        [Bus::NpHdrA.index(), Bus::Range12.index()].into()
+    );
+}
+
+/// `pairno-neq-form` on `const Nat [zero]` against `const Nat []`: a constant with levels is not
+/// of the alias form `const _ []`.
+#[test]
+fn pair_no_form_with_levels() {
+    let m = Mutations::new();
+    let mut t = Apart::new();
+    let x = terms(&mut t);
+    let hdr = t.hdr_a();
+    let z = t.rows.zero();
+    let zs = t.rows.levels(&[z]);
+    let nat_z = t.rows.cnst(t.nat, zs);
+    pair_no(&mut t, &hdr, "form", nat_z, x.nat, None);
+    t.rows.accept(&m);
+}
+
+/// The `aliasno-*` selectors at the values the aliases test leaves out: `arity-n` on the type
+/// (`w = 1`), `arity-c` on the arity (`w = 0`), both at `w = 2`; `badval` refused at `w = 0`, `2`
+/// and `3` where the value is `const C []`; every view read at level 3, above C2.
+#[test]
+fn alias_no_selectors() {
+    let m = Mutations::new();
+    // `arity-n` and `arity-c` rows; `defn`/`ind` say what the view states.
+    let arity = |rule: &str, w: u64, lvl: u64, arity: u64, sort: bool| {
+        let mut t = Apart::new();
+        let x = terms(&mut t);
+        let (b, f, nz, nat) = (t.block, t.first, t.nat_zero, t.nat);
+        let ty = if sort { x.s0 } else { x.p0 };
+        let fields = if rule == "np-select-aliasno-arity-n" {
+            t.assume(Bus::NpViewDefn, &[b, f, lvl, nz, arity, ty, x.nat]);
+            vec![
+                ("n", nz),
+                ("c", nat),
+                ("w", w),
+                ("lvl", lvl),
+                ("arity", arity),
+                ("ty", ty),
+                ("value", x.nat),
+            ]
+        } else {
+            t.assume(
+                Bus::NpViewInd,
+                &[b, f, lvl, nat, arity, ty, 0, 0, x.nil, x.nil],
+            );
+            vec![
+                ("n", nz),
+                ("c", nat),
+                ("w", w),
+                ("lvl", lvl),
+                ("arity", arity),
+                ("ty", ty),
+                ("nparams", 0),
+                ("n_idx", 0),
+                ("all", x.nil),
+                ("ctors", x.nil),
+            ]
+        };
+        t.krow(rule, &fields);
+        t
+    };
+    // Accepted: `arity-n` on a type that is not a sort, `arity-c` on a non-zero arity.
+    arity("np-select-aliasno-arity-n", 1, 2, 0, false)
+        .rows
+        .accept(&m);
+    arity("np-select-aliasno-arity-c", 0, 1, 1, true)
+        .rows
+        .accept(&m);
+    for rule in ["np-select-aliasno-arity-n", "np-select-aliasno-arity-c"] {
+        let air = air_of(&m, rule);
+        // Refused: the type branch on a sort, the arity branch on zero, `w = 2`.
+        for (w, arity_, sort) in [(1, 0, true), (0, 0, true), (2, 1, false)] {
+            arity(rule, w, 1, arity_, sort).rows.reject(
+                &m,
+                "named check holds",
+                Expect::Air(air.clone()),
+                &format!("{rule} w = {w}"),
+            );
+        }
+        // Refused: a view above C2.
+        arity(rule, 0, 3, 1, false).rows.reject(
+            &m,
+            "a view above C2",
+            Expect::Bus(Bus::Range12),
+            &format!("{rule} at level 3"),
+        );
+    }
+    // `badval` on the value `const Nat []` (`= C`), and on another value at level 3.
+    let badval = |w: u64, lvl: u64, value: &dyn Fn(&mut Apart, &Terms) -> u64| {
+        let mut t = Apart::new();
+        let x = terms(&mut t);
+        let (b, f, nz, nat) = (t.block, t.first, t.nat_zero, t.nat);
+        let value = value(&mut t, &x);
+        t.assume(Bus::NpViewDefn, &[b, f, lvl, nz, 0, x.s0, value]);
+        let fields = [
+            ("n", nz),
+            ("c", nat),
+            ("w", w),
+            ("lvl", lvl),
+            ("arity", 0),
+            ("ty", x.s0),
+            ("value", value),
+        ];
+        t.krow("np-select-aliasno-badval", &fields);
+        t
+    };
+    let air = air_of(&m, "np-select-aliasno-badval");
+    for w in [0, 2, 3] {
+        badval(w, 2, &|_, x| x.nat).rows.reject(
+            &m,
+            "value check holds",
+            Expect::Air(air.clone()),
+            &format!("badval w = {w} on const C []"),
+        );
+    }
+    badval(0, 3, &|_, x| x.p0).rows.reject(
+        &m,
+        "a view above C2",
+        Expect::Bus(Bus::Range12),
+        "badval at level 3",
+    );
+}
+
+/// `rowref` with `k = 1` original member, so the fields open at `nP + k = 2`; refused when the
+/// opening is stated at `nP` alone, and without `NpClsCtor` or the leaf fact.
+#[test]
+fn row_ref_premises() {
+    let m = Mutations::new();
+    let build = |depth: u64, skip: Option<Bus>| {
+        let mut t = Apart::new();
+        t.skip.extend(skip);
+        let x = terms(&mut t);
+        let (b, f) = (t.block, t.first);
+        let s0 = x.s0;
+        let f2 = t.rows.fvar(2, s0);
+        let ty = t.rows.pi(s0, s0);
+        let te = t.rows.pi(x.nat, s0);
+        let g = gen(&mut t, 0, 0, 1, s0);
+        let h = hdr_k(&mut t, 2, 1);
+        let (fvs, body) = (t.rows.exprs(&[f2]), s0);
+        t.assume(Bus::NpClsCtor, &[b, f, 0, 0, t.nat_succ, 1]);
+        t.assume(Bus::NpErase, &[s0, s0]);
+        t.assume(Bus::NpErase, &[ty, te]);
+        t.assume(Bus::NpTeleRel, &[b, f, 0, 0, 0, s0, te]);
+        t.assume(Bus::NpOpen, &[ty, 1, depth, fvs, body]);
+        t.assume(Bus::NpFieldsOf, &[b, f, 0, 0, 0, fvs, 0]);
+        t.assume(Bus::NpRowRefLeaf, &[b, f, 0, 0, ty, 0]);
+        let fields = [
+            ("c", 0),
+            ("j", 0),
+            ("ty", ty),
+            ("a", s0),
+            ("b", te),
+            ("fvs", fvs),
+            ("body", body),
+        ];
+        t.krow("np-select-rowref", &with(&with(&fields, &g), &h));
+        t
+    };
+    build(2, None).rows.accept(&m);
+    build(1, None).rows.reject(
+        &m,
+        &missing("NpOpen"),
+        Expect::Bus(Bus::NpOpen),
+        "rowref opened at nP alone",
+    );
+    for (bus, name) in [
+        (Bus::NpClsCtor, "NpClsCtor"),
+        (Bus::NpRowRefLeaf, "NpRowRefLeaf"),
+    ] {
+        build(2, Some(bus)).rows.reject(
+            &m,
+            &missing(name),
+            Expect::Bus(bus),
+            &format!("rowref without {name}"),
+        );
+    }
+}
+
+/// `fieldrel-leaf` with argument counts that differ, and with the right side dropped to another
+/// array; `fieldrel-pi` at `k = 0`.
+#[test]
+fn field_rel_premises() {
+    let m = Mutations::new();
+    let leaf = |b_args: &[u64], drop_b: &[u64]| {
+        let mut t = Apart::new();
+        let s0 = t.rows.sort_zero();
+        let [f0, f1, f2, f3] = [0, 1, 2, 3].map(|i| t.rows.fvar(i, s0));
+        let b_args: Vec<u64> = b_args
+            .iter()
+            .map(|&i| [f0, f1, f2, f3][i as usize])
+            .collect();
+        let drop_b: Vec<u64> = drop_b
+            .iter()
+            .map(|&i| [f0, f1, f2, f3][i as usize])
+            .collect();
+        let (la, lb) = (t.rows.apps(f1, &[f2, f0]), t.rows.apps(f1, &b_args));
+        t.spine(la);
+        t.spine(lb);
+        let (xs, ys, ds) = (
+            t.rows.exprs(&[f2, f0]),
+            t.rows.exprs(&b_args),
+            t.rows.exprs(&[f0]),
+        );
+        let other = t.rows.exprs(&drop_b);
+        t.assume(Bus::NpDropL, &[xs, 1, ds]);
+        t.assume(Bus::NpDropL, &[ys, 1, other]);
+        let fields = [
+            ("n", 1),
+            ("a", la),
+            ("b", lb),
+            ("h", f1),
+            ("xs", xs),
+            ("ys", ys),
+            ("ds", ds),
+        ];
+        t.row("np-select-fieldrel-leaf", &fields);
+        t
+    };
+    // One argument on the right, whose drop is stated as the left's.
+    let air = air_of(&m, "np-select-fieldrel-leaf");
+    leaf(&[0], &[0]).rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "fieldrel-leaf argument counts differ",
+    );
+    // Two arguments on each side, the right one dropped to `[fvar 3]`.
+    leaf(&[3, 3], &[3]).rows.reject(
+        &m,
+        &missing("NpDropL"),
+        Expect::Bus(Bus::NpDropL),
+        "fieldrel-leaf drops differ",
+    );
+    // `fieldrel-pi` at `k = 0`, its premise stated at `k - 1` (the field's `p - 1`).
+    let mut t = Apart::new();
+    let [la, lb, _, _] = tele_rows(&mut t, true);
+    let s0 = t.rows.sort_zero();
+    let (pa, pb) = (t.rows.pi(s0, la), t.rows.pi(s0, lb));
+    const MINUS_ONE: u64 = 2_013_265_920;
+    t.assume(Bus::NpFieldRel, &[1, MINUS_ONE, la, lb]);
+    let fields = [
+        ("n", 1),
+        ("k", 0),
+        ("a", pa),
+        ("b", pb),
+        ("a1", s0),
+        ("a2", la),
+        ("b2", lb),
+    ];
+    t.row("np-select-fieldrel-pi", &fields);
+    t.rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Bus(Bus::Range12),
+        "fieldrel-pi at k = 0",
+    );
 }

@@ -596,7 +596,7 @@ impl Rows {
         self.assumed.push((bus, values.to_vec()));
     }
 
-    fn replay(&self) -> Result<vlean_refcheck::CheckedBatch, vlean_refcheck::Error> {
+    pub(crate) fn replay(&self) -> Result<vlean_refcheck::CheckedBatch, vlean_refcheck::Error> {
         let assumed: Vec<_> = self
             .assumed
             .iter()
