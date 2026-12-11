@@ -44,7 +44,9 @@
 //!    emitter: check the Lean before changing the emitter, and file contract issues.
 
 pub mod cx;
+pub mod fields;
 pub mod main;
+pub mod pending;
 pub mod roots;
 pub mod sink;
 

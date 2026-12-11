@@ -180,9 +180,29 @@ const OTHER_INPUTS: [(&str, &str); 9] = [
     ),
 ];
 
-/// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLpIn`), `view`
-/// (`NpViewAny`, `NpStage`) and `header` (`NpHdr`).
-const STATED: [&str; 4] = ["NpHdr", "NpLpIn", "NpStage", "NpViewAny"];
+/// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLpIn`,
+/// `NpOccAny`, `NpScopeA`), `view` (`NpViewAny`, `NpViewInd`, `NpStage`), `walk`
+/// (`NpContainerRes`, `NpCtorEntry`) and `header` (`NpHdr`, `NpHdrA`, the entries `NpMem`,
+/// `NpCtorE`, `NpRecE`, `NpSlot`, `NpIh`, `NpCls`, `NpClsCtor`).
+const STATED: [&str; 17] = [
+    "NpCls",
+    "NpClsCtor",
+    "NpContainerRes",
+    "NpCtorE",
+    "NpCtorEntry",
+    "NpHdr",
+    "NpHdrA",
+    "NpIh",
+    "NpLpIn",
+    "NpMem",
+    "NpOccAny",
+    "NpRecE",
+    "NpScopeA",
+    "NpSlot",
+    "NpStage",
+    "NpViewAny",
+    "NpViewInd",
+];
 
 /// The rules the repository's nested blocks reach. The others need derivations no input has
 /// (`compare`/`infer`: `∀` telescopes, stream comparisons (a stored recursor type or rule that
@@ -190,8 +210,52 @@ const STATED: [&str; 4] = ["NpHdr", "NpLpIn", "NpStage", "NpViewAny"];
 /// rigid and `let` rules only `LetRose` and `SpecialRose` reach; `shift`: `instantiateList`, which
 /// only `∀` telescopes read, and `.bvar` above the cutoff). `level` is reached through the level
 /// comparisons, equal after `simplify`, and the substitutions of `instantiateLevelParams`;
-/// [`level_rows_of_generated_calls_are_accepted`] reaches the rest of `level`.
-const REACHED: [&str; 58] = [
+/// [`level_rows_of_generated_calls_are_accepted`] reaches the rest of `level`. `classes`: an
+/// honest recursor's IH binders end in a motive applied to a field, so `classOfMotiveVar`'s
+/// `findIdx?` miss (`findn-miss-end`, `crih-skip-motive-miss`) needs a field typed by an earlier
+/// field, and `crih-skip-noargs`, `-lasthead`, `-below` and `npc-other-kind` no accepted block
+/// reaches.
+const REACHED: [&str; 139] = [
+    "np-apps-repf-app",
+    "np-apps-repf-const",
+    "np-apps-repf-hit",
+    "np-classes-classes-done",
+    "np-classes-classes-step-nil",
+    "np-classes-classes-step-step",
+    "np-classes-clsctors-member",
+    "np-classes-clsctors-nil",
+    "np-classes-clsctors-outside",
+    "np-classes-cread",
+    "np-classes-crih-hit",
+    "np-classes-crih-nil",
+    "np-classes-crih-skip-head",
+    "np-classes-crih-skip-motive-low",
+    "np-classes-crminor",
+    "np-classes-crrecall-nil",
+    "np-classes-crrecall-step",
+    "np-classes-crslots-minor",
+    "np-classes-crslots-motive",
+    "np-classes-crslots-nil",
+    "np-classes-findn-hit",
+    "np-classes-findn-step",
+    "np-classes-key",
+    "np-classes-major-member",
+    "np-classes-major-outside",
+    "np-classes-memscan-hit",
+    "np-classes-memscan-miss",
+    "np-classes-memscan-nil",
+    "np-classes-memscanall-nil",
+    "np-classes-memscanall-step",
+    "np-classes-motpos-minor",
+    "np-classes-motpos-motive",
+    "np-classes-motpos-nil",
+    "np-classes-npc-ind",
+    "np-classes-npc-member",
+    "np-classes-pins-member",
+    "np-classes-pins-outside",
+    "np-classes-pinsds-nil",
+    "np-classes-pinsds-step",
+    "np-classes-reccls",
     "np-compare-at",
     "np-compare-cmp-scalar",
     "np-compare-ls-pi",
@@ -213,12 +277,38 @@ const REACHED: [&str; 58] = [
     "np-infer-sort",
     "np-infer-spine-cons",
     "np-infer-spine-nil",
+    "np-level-bc-second",
+    "np-level-comb-max",
     "np-level-comb-succ",
     "np-level-comb-zl",
+    "np-level-comb-zr",
+    "np-level-eq-id",
+    "np-level-eq-leq-t",
     "np-level-eq-simp",
     "np-level-lconcat-nil",
     "np-level-lconcat-snoc",
+    "np-level-leq-ir-im",
+    "np-level-leq-ir-pl",
+    "np-level-leq-maxl-t",
+    "np-level-leq-pmax-f",
+    "np-level-leq-pmax-t",
+    "np-level-leq-pp",
+    "np-level-leq-pz",
+    "np-level-leq-succl",
+    "np-level-leq-succr",
+    "np-level-leq-zmax-t",
+    "np-level-leq-ztrue",
+    "np-level-leqtop",
+    "np-level-neq-kind",
+    "np-level-neq-max-l",
+    "np-level-neq-succ",
+    "np-level-simp-imax-keep",
+    "np-level-simp-imax-one",
+    "np-level-simp-imax-rsucc",
+    "np-level-simp-imax-rz",
+    "np-level-simp-imax-z",
     "np-level-simp-max",
+    "np-level-simp-param",
     "np-level-simp-succ",
     "np-level-simp-zero",
     "np-level-subst-hit",
@@ -226,6 +316,11 @@ const REACHED: [&str; 58] = [
     "np-level-subst-max",
     "np-level-subst-succ",
     "np-level-subst-zero",
+    "np-level-subst1-hit",
+    "np-level-subst1-imax",
+    "np-level-subst1-max",
+    "np-level-subst1-succ",
+    "np-level-subst1-zero",
     "np-level-substa-cons",
     "np-level-substa-nil",
     "np-shift-abs1-app",
@@ -250,6 +345,16 @@ const REACHED: [&str; 58] = [
     "np-shift-linst-lam",
     "np-shift-linst-pi",
     "np-shift-linst-sort",
+    "np-shift-map-nil",
+    "np-shift-map-repf",
+    "np-tele-instpis-nil",
+    "np-tele-instpis-step",
+    "np-tele-open-step",
+    "np-tele-open-zero",
+    "np-tele-piall-step",
+    "np-tele-piall-stop",
+    "np-tele-take-cons",
+    "np-tele-take-zero",
 ];
 
 /// The rows of the emitting families for every nested block of the repository's inputs (but
@@ -271,7 +376,9 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
             &x,
             &mut rows,
             slots,
-            &["shift", "apps", "tele", "infer", "compare", "level"],
+            &[
+                "shift", "apps", "tele", "infer", "compare", "level", "classes",
+            ],
         ));
         reached.extend(
             rows.certificate().rules[before..]
