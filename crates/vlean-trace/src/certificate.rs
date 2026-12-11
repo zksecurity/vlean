@@ -332,6 +332,18 @@ impl<'a> Materializer<'a> {
     /// The materializer that also emits the rows of the certified nested blocks `nested`.
     fn with_nested(mut self, nested: &'a [NestedAdmission]) -> Self {
         self.nested = nested;
+        // The source view's definition and alias entries read the definitions' values
+        // (`np-view-src-defn`), so their imports bind them.
+        for n in nested {
+            for name in crate::nested_public::emit::constants(&n.x) {
+                if matches!(
+                    self.env.get(name as N).map(|c| &c.kind),
+                    Some(ConstKind::Def { .. })
+                ) {
+                    self.unfolded.insert(name);
+                }
+            }
+        }
         self
     }
 
@@ -1268,11 +1280,6 @@ impl<'a> Materializer<'a> {
         let assumed = emit::emit(&mut sink, &n.x, n.first, n.q, &families)
             .map_err(|e| KernelError::operational(format!("nested rows: {e}")))?;
         if !assumed.is_empty() {
-            #[cfg(feature = "certificate-test-support")]
-            if NESTED_ASSUMED.with(|a| a.borrow().is_some()) {
-                NESTED_ASSUMED.with(|a| a.borrow_mut().as_mut().unwrap().extend(assumed));
-                return Ok(());
-            }
             let mut buses: Vec<_> = assumed.iter().map(|(bus, _)| *bus).collect();
             buses.sort_unstable();
             buses.dedup();
@@ -1283,30 +1290,6 @@ impl<'a> Materializer<'a> {
         }
         Ok(())
     }
-}
-
-#[cfg(feature = "certificate-test-support")]
-thread_local! {
-    static NESTED_ASSUMED: std::cell::RefCell<Option<emit_assumed::Assumed>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-#[cfg(feature = "certificate-test-support")]
-mod emit_assumed {
-    pub type Assumed = crate::nested_public::emit::Assumed;
-}
-
-/// Test support: run `f`, materializing nested blocks whose rows read facts that no emitted row
-/// derives (the families that do not emit yet) instead of failing; returns them with `f`'s
-/// result, by bus name with their certificate ids, for `vlean_refcheck::check_assuming`.
-#[cfg(feature = "certificate-test-support")]
-pub fn with_assumed_nested_facts<T>(
-    f: impl FnOnce() -> T,
-) -> (T, crate::nested_public::emit::Assumed) {
-    NESTED_ASSUMED.with(|a| *a.borrow_mut() = Some(vec![]));
-    let t = f();
-    let assumed = NESTED_ASSUMED.with(|a| a.borrow_mut().take().unwrap());
-    (t, assumed)
 }
 
 /// Check exactly the named declarations; all other addressed declarations are explicit imports.

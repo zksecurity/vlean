@@ -106,11 +106,12 @@ struct Index {
 }
 
 impl Index {
-    fn of<T: std::fmt::Debug>(store: &c::Store<T>) -> Index {
+    /// The index of `store`, each row keyed by `key` of its node (the key lookups use).
+    fn of<T>(store: &c::Store<T>, key: impl Fn(&T) -> String) -> Index {
         let mut index = Index::default();
         for (i, row) in store.rows.iter().enumerate() {
             let id = row.id(store.providers).expect("a valid store id");
-            index.ids.entry(format!("{:?}", row.node)).or_insert(id);
+            index.ids.entry(key(&row.node)).or_insert(id);
             index.rows.insert(id, i);
         }
         index
@@ -156,10 +157,10 @@ impl<'c> CertSink<'c> {
             .filter_map(|a| Some((a.addresses.clone()?, a.id)))
             .collect();
         CertSink {
-            levels: Index::of(&s.levels),
-            exprs: Index::of(&s.expressions),
-            expr_arrays: Index::of(&s.expression_arrays),
-            level_arrays: Index::of(&s.level_arrays),
+            levels: Index::of(&s.levels, |l| format!("{:?}", l.node)),
+            exprs: Index::of(&s.expressions, |e| format!("{:?}", e.node)),
+            expr_arrays: Index::of(&s.expression_arrays, |a| format!("{:?}", a.node)),
+            level_arrays: Index::of(&s.level_arrays, |a| format!("{:?}", a.node)),
             axioms,
             slots,
             blocks: HashMap::new(),

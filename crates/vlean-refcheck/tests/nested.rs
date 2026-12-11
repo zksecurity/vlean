@@ -5,9 +5,9 @@
 use std::io::Cursor;
 
 use vlean_cert::{Certificate, Field, SlotRole};
-use vlean_refcheck::{check, check_assuming};
+use vlean_refcheck::check;
 use vlean_trace::{
-    certificate::{emit_selected, with_assumed_nested_facts, Boundary, NESTED_DECLINED},
+    certificate::{emit_selected, Boundary, NESTED_DECLINED},
     env::{self, ConstKind, Declaration},
 };
 
@@ -46,28 +46,17 @@ const INPUTS: [(&str, &str); 8] = [
     ),
 ];
 
-/// The certificate of the constants `names` of `input`, with the facts its nested rows read that
-/// no emitted row derives yet (families that do not emit), or the recorder's error.
-type Emitted = Result<(Certificate, Vec<(&'static str, Vec<u64>)>), String>;
-
-fn emit_from(input: &str, names: &[String]) -> Emitted {
+/// The certificate of the constants `names` of `input`, or the recorder's error.
+fn emit_from(input: &str, names: &[String]) -> Result<Certificate, String> {
     let mut source = vlean_import::Import::new();
     source.read(Cursor::new(input)).unwrap();
     let (env, ds) = env::load(Cursor::new(input)).unwrap();
     let boundary = Boundary::from_export(&env, &ds, &mut source).unwrap();
-    let (cert, assumed) = with_assumed_nested_facts(|| emit_selected(env, ds, boundary, names));
-    cert.map(|c| (c, assumed)).map_err(|e| e.to_string())
+    emit_selected(env, ds, boundary, names).map_err(|e| e.to_string())
 }
 
-/// Replay `cert` with the stated facts `assumed`.
-fn replay(cert: &Certificate, assumed: &[(&'static str, Vec<u64>)]) -> Result<(), String> {
-    if assumed.is_empty() {
-        check(cert).map(|_| ()).map_err(|e| e.to_string())
-    } else {
-        check_assuming(cert, assumed)
-            .map(|_| ())
-            .map_err(|e| e.to_string())
-    }
+fn strings(names: &[&str]) -> Vec<String> {
+    names.iter().map(|s| s.to_string()).collect()
 }
 
 /// Every nested block of `input`, as the names of its constants.
@@ -94,30 +83,16 @@ fn nested_blocks(input: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// The verdict of every nested block of the repository inputs: recorded and replayed, or
-/// declined, by block.
+/// The verdict of every nested block of the repository inputs, by block: the number of exports
+/// of its certificate, which the reference checker accepts with nothing assumed, or why it has
+/// none.
 fn verdicts() -> Vec<(String, Result<usize, String>)> {
     let mut out = vec![];
     for (file, input) in INPUTS {
         for names in nested_blocks(input) {
             let block = format!("{file}:{}", names[0]);
-            let verdict = emit_from(input, &names).and_then(|(cert, assumed)| {
-                replay(&cert, &assumed)?;
-                let buses: std::collections::BTreeSet<_> =
-                    assumed.iter().map(|(bus, _)| *bus).collect();
-                assert!(
-                    buses.is_subset(
-                        &[
-                            "NpFields",
-                            "NpRootOk",
-                            "NpSeedOk",
-                            "NpContainerRes",
-                            "NpCtorEntry"
-                        ]
-                        .into()
-                    ),
-                    "{block}: facts stated beyond the walk family's: {buses:?}"
-                );
+            let verdict = emit_from(input, &names).and_then(|cert| {
+                check(&cert).map_err(|e| e.to_string())?;
                 Ok(cert.exports.len())
             });
             out.push((block, verdict));
@@ -126,41 +101,39 @@ fn verdicts() -> Vec<(String, Result<usize, String>)> {
     out
 }
 
-/// The blocks whose certificate the Lean nested rule does not give, with the premise or step
-/// that declines them.
-const DECLINED: [(&str, &str); 2] = [
-    ("NestedAdmission:Lean.Syntax", "unencodable"),
-    ("NestedNames:", ""),
-];
+/// The blocks the Lean nested rule rejects, with the premise that declines them: `OptRose`'s
+/// stream recursor type does not infer a sort in the rule's inference (an `optParam` field).
+const DECLINED: [(&str, &str); 1] = [(
+    "NestedProducerShapes:OptRose",
+    "premise C(\"streamTyped\", [0], Some(J(\"InferAt\", \"sort\", \"conclusion\")))",
+)];
 
+/// Every nested block of the repository inputs is recorded through its certificate and replays
+/// with nothing assumed, but the blocks of [`DECLINED`], declined at their premise.
 #[test]
 fn every_nested_block_records_and_replays() {
     let mut failures = vec![];
+    let mut declined = vec![];
     for (block, verdict) in verdicts() {
         match verdict {
             Ok(n) => assert!(n > 0, "{block}: nothing exported"),
+            Err(e) if e.contains(NESTED_DECLINED) => declined.push((block, e)),
             Err(e) => failures.push(format!("{block}: {e}")),
         }
     }
-    let _ = DECLINED;
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
-#[test]
-fn a_declined_nested_block_names_its_premise() {
-    let names: Vec<String> = ["Lean.Syntax"].iter().map(|s| s.to_string()).collect();
-    let error = emit_from(NESTED, &names).map(|_| ()).unwrap_err();
-    assert!(error.contains(NESTED_DECLINED), "{error}");
+    assert_eq!(declined.len(), DECLINED.len(), "{declined:?}");
+    for ((block, e), (expected, premise)) in declined.iter().zip(DECLINED) {
+        assert_eq!(block, expected);
+        assert!(e.contains(premise), "{block}: {e}");
+    }
 }
 
 #[test]
 fn the_nested_members_are_admitted_at_the_seal_rank() {
-    let names: Vec<String> = ["Rose", "Rose.leaf", "Rose.node", "Rose.rec", "Rose.rec_1"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    let (cert, assumed) = emit_from(NESTED, &names).unwrap();
-    replay(&cert, &assumed).unwrap();
+    let names = strings(&["Rose", "Rose.leaf", "Rose.node", "Rose.rec", "Rose.rec_1"]);
+    let cert = emit_from(NESTED, &names).unwrap();
+    check(&cert).unwrap();
     let adm = cert
         .rules
         .iter()
@@ -191,12 +164,8 @@ fn a_family_can_use_an_imported_nested_type() {
     // The suffix encodes the single-field family RoseBox (α : Type u),
     // with constructor Rose α → RoseBox α, using the fixture's Rose.
     let input = [NESTED, include_str!("data/rose-box.ndjson")].concat();
-    let names: Vec<String> = ["RoseBox", "RoseBox.mk", "RoseBox.rec"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    let (cert, assumed) = emit_from(&input, &names).unwrap();
-    assert!(assumed.is_empty());
+    let names = strings(&["RoseBox", "RoseBox.mk", "RoseBox.rec"]);
+    let cert = emit_from(&input, &names).unwrap();
     let rose = cert
         .slots
         .rows
@@ -216,11 +185,48 @@ fn a_family_can_use_an_imported_nested_type() {
 fn a_family_can_hash_the_type_of_an_earlier_nested_admission() {
     // `Rose` admitted in the same batch as `RoseBox`, whose constructor's type mentions it.
     let input = [NESTED, include_str!("data/rose-box.ndjson")].concat();
-    let names: Vec<String> = ["Rose", "RoseBox", "RoseBox.mk", "RoseBox.rec"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    let (cert, assumed) = emit_from(&input, &names).unwrap();
-    replay(&cert, &assumed).unwrap();
+    let names = strings(&["Rose", "RoseBox", "RoseBox.mk", "RoseBox.rec"]);
+    let cert = emit_from(&input, &names).unwrap();
+    check(&cert).unwrap();
     assert_eq!(cert.exports.len(), 4);
+}
+
+/// Later declarations reduce with the nested block's recursors (`Rose.leaf_isLeaf` by iota on
+/// `Rose.rec`, `Rose.node_nil_isBare` on `Rose.rec_1`): admitted in the block's batch, and in a
+/// batch that imports the block.
+#[test]
+fn later_declarations_reduce_with_the_nested_recursors() {
+    let block = ["Rose", "Rose.leaf", "Rose.node", "Rose.rec", "Rose.rec_1"];
+    let users = [
+        "Rose.isLeaf",
+        "Rose.isBare",
+        "Rose.leaf_isLeaf",
+        "Rose.node_nil_isBare",
+    ];
+    for names in [[&block[..], &users[..]].concat(), users.to_vec()] {
+        let cert = emit_from(NESTED, &strings(&names)).unwrap();
+        check(&cert).unwrap();
+        for recursor in ["Rose.rec", "Rose.rec_1"] {
+            let digest = vlean_hash::to_u32s(
+                &vlean_hash::name_digest(
+                    &recursor
+                        .split('.')
+                        .map(|p| vlean_hash::NamePart::Str(p.into()))
+                        .collect::<Vec<_>>(),
+                )
+                .unwrap(),
+            );
+            let slot = cert
+                .slots
+                .rows
+                .iter()
+                .position(|r| r.node.name == digest)
+                .unwrap() as u64;
+            assert!(
+                cert.rules.iter().any(|r| r.rule.starts_with("red-iota")
+                    && r.fields.values().any(|f| *f == Field::Integer(slot))),
+                "{names:?}: no iota on {recursor}"
+            );
+        }
+    }
 }
