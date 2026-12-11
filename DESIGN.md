@@ -1227,7 +1227,8 @@ positivity check. Judgment premises still use the ordinary strict rank ordering.
    provisional constant types of all members, before the block is published.
 
 Mutual blocks fit this scheme directly. Nested blocks do not: K admits them through a
-literal port of the nested rule of `fv/Spec`, a public certificate, in place of the private
+port that follows the nested rule of `fv/Spec`, a public certificate, case by case (with the
+departures listed in `docs/rules.md` section 9.5), in place of the private
 compile/check/restore pipeline that mirrored the kernel's `elim_nested_inductive_fn`, which is
 removed (section 11.9, `docs/rules.md` section 9.5).
 The block's address and member infos are specified in `docs/hashing.md` section 8.
@@ -3570,30 +3571,37 @@ the corresponding lean4lean well-formedness model remains unfinished.
 
 ### 11.9 Nested inductive admission
 
-K admits a nested block through the rules `np-…` of `docs/rules.md` section 9.5, a literal port
-of the nested arm of the Lean admission rules (`fv/Spec/Rules/Families/NestedPublicRelaxedCertificate.lean`):
-one circuit rule per Lean derivation rule and per case of each con-leche function its premises
-use, 840 rules in 18 families. The certificate states the block's public data, a witness (the
+K admits a nested block through the rules `np-…` of `docs/rules.md` section 9.5, a port that
+follows the nested arm of the Lean admission rules
+(`fv/Spec/Rules/Families/NestedPublicRelaxedCertificate.lean`) case by case: one circuit rule per
+Lean derivation rule and per case of each con-leche function its premises use, except for the
+departures listed in `docs/rules.md` section 9.5, 840 rules in 18 families
+(`docs/nested-public/contract.md` gives every bus and rule). The certificate states the block's public data, a witness (the
 walked constructor data and the generated recursor types and right-hand sides) and positive
 derivations of every premise; no premise is a verdict of a checker run. The recorder
 builds it, accepts it only when `vlean-conleche`'s `check_relaxed` does, and emits its rows;
 `vlean-refcheck` replays every rule. The private pipeline that admitted nested blocks before
 (discovery, expansion, a private mutual family, restoration, a specification fold and a public
 seal) is removed, together with its 15 AIRs; the port restores its specification fold,
-publication rows and the `block-spec-prefix` AIR, keyed by the certificate. No rule provides the
-nested completion `BlockDone(block, first, q, 1)` and none consumes the `PrivateFamilyUse`
-message of a private family seal, and the family rows refuse a constructor field with a block
+publication rows and the `block-spec-prefix` AIR, keyed by the certificate. Only the family seal
+provides the completion `BlockDone(block, first, q)`, which the certificate neither provides nor
+reads, no rule consumes the `PrivateFamilyUse` message of a private family seal, and the family
+rows refuse a constructor field with a block
 occurrence inside a container argument (`docs/rules.md` section 9.3), so the certificate is the
 only way a nested block is admitted.
 
-The port is checked against the Lean rule by inspection: every family was reviewed by at least
-one independent reviewer, and `fv/verify.py` pins the family sources so that an edit forces a
-new inspection. `vlean-conleche`, a Rust mirror of the con-leche functions, is tested against
-the real con-leche on generated corpora. Nothing links the Lean rule text to the circuit rows
-mechanically. The circuit is stricter than the rule in four places (at most 99 auxiliary
-recursors, naturals and packed codes below 2^28, level-comparison offsets below 2^20, positive
-equality by store id, which needs interned terms), and the recorder declines a block with an
-`optParam` field (`docs/rules.md` section 9.5).
+The port is checked against the Lean rule by inspection: it was inspected family by family (the
+review reports are not part of the repository), and `fv/verify.py` pins the family sources so
+that an edit forces a new inspection. Only `vlean-conleche`, a Rust mirror of the con-leche
+functions, is compared with the real con-leche and with the Lean definitions of the nested rule
+(`crates/vlean-conleche/tests/lean/Corpus.lean`, `Nested.lean`); the circuit rules are compared
+with that mirror in the kernel tests (`crates/vlean-circuit/tests/kernel/tests/nested_public/`),
+not with Lean. Nothing links the Lean rule text to the circuit rows mechanically. The circuit is
+stricter than the rule in four places (at most 99 auxiliary recursors, naturals in the
+certificate's facts and packed codes below 2^28, level-comparison offsets below 2^20, positive
+equality by store id, which needs interned terms), and the Lean rule as written has no
+certificate for a block with an `optParam` or `autoParam` field whose wrapped type is not rigid
+(`docs/rules.md` section 9.5).
 
 One shape is still admitted as an ordinary family although Lean's kernel treats it as nested.
 Lean's `elim_nested_inductive` finds container applications syntactically, so for
