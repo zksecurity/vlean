@@ -79,8 +79,8 @@ pub(crate) fn below<const N: usize>(row: &RuleInstance, names: [&str; N]) -> Res
 }
 
 /// The preimage guard of `encode ps` on `e` (the circuit's `guard`): the header `NpHdr`,
-/// `ps ∈ {0, 1}`, `lpb(e) ≤ nu + L`, and `NpLpLow(e, L)` when `ps = 0`.
-fn guard(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, e: u64, ps: u64) -> Result<()> {
+/// `ps ∈ {0, 1}`, and `allLevelParamsDefined ps e` as `NpLpIn(e, ps = 0 ? L : 0, nu + L)`.
+fn guard(s: &Structural, row: &RuleInstance, e: u64, ps: u64) -> Result<()> {
     let n = |name| number(&row.fields, name);
     let (nu, large) = (n("nu"), n("large"));
     s.np(NpFact::NpHdr(
@@ -107,14 +107,8 @@ fn guard(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, e: u64, ps: u6
         ps <= 1,
         &format!("{} has no level-name code {ps}", row.rule),
     )?;
-    require(
-        stores.expressions.get(e)?.lpb <= nu + large,
-        &format!("{} has a level parameter outside ps", row.rule),
-    )?;
-    if ps == 0 {
-        s.np(NpFact::NpLpLow(e, large))?;
-    }
-    Ok(())
+    let lo = if ps == 0 { large } else { 0 };
+    s.np(NpFact::NpLpIn(e, lo, natural(nu + large)?))
 }
 
 /// Check an unranked `infer` row: the constructor or case the rule names.
@@ -346,13 +340,13 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                 _ => false,
             };
             shape(ok)?;
-            head(s, row, stores)
+            head(s, row)
         }
         "np-infer-inert-fvar" | "np-infer-rigid-fvar" => {
             let head_e = n("head");
             s.premise(Fact::Spine(n("e"), head_e, n("args")))?;
             shape(matches!(*expr(head_e)?, ExprNode::Fvar { .. }))?;
-            head(s, row, stores)
+            head(s, row)
         }
         "np-infer-inert-family" | "np-infer-inert-const" | "np-infer-rigid-family" => {
             let [head_e, slot, us] = ["head", "c", "us"].map(n);
@@ -360,7 +354,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             shape(*expr(head_e)? == ExprNode::Const { slot, levels: us })?;
             let fam = u64::from(row.rule != "np-infer-inert-const");
             s.np(NpFact::NpStage(block, first, n("s"), slot, fam))?;
-            head(s, row, stores)
+            head(s, row)
         }
         "np-infer-hn" => {
             let [h_r] = below(row, ["h_r"])?;
@@ -488,16 +482,14 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     }
 }
 
-/// The common part of the inert and rigid rows: the preimage guard, and `lbr(e) = 0` for
+/// The common part of the inert and rigid rows: the preimage guard, and `NpLBB(e, 0)` for
 /// `EncodedRigid`.
-fn head(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+fn head(s: &Structural, row: &RuleInstance) -> Result<()> {
     let e = number(&row.fields, "e");
-    guard(s, row, stores, e, number(&row.fields, "ps"))?;
+    guard(s, row, e, number(&row.fields, "ps"))?;
     if row.rule.starts_with("np-infer-rigid-") {
-        require(
-            stores.expressions.get(e)?.lbr == 0,
-            &format!("{} has a loose bound variable", row.rule),
-        )?;
+        // `e.looseBVarsBounded 0 = true` (`NestedPublicNormalization.lean:40`).
+        s.np(NpFact::NpLBB(e, 0))?;
     }
     Ok(())
 }

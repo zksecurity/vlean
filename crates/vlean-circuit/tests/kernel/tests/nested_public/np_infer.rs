@@ -1,6 +1,6 @@
 //! Controls of the `infer` rules (`docs/nested-public/infer.md`): per rule, an accepted control and
 //! a rejected control built with `super::harness::Rows`. Facts of other families (`NpHdr`,
-//! `NpLpLow`, `NpInst1`, `NpAbs1`, `NpLInst`, the views, `NpCmpAt`) are stated by hand.
+//! `NpLpIn`, `NpLBB`, `NpInst1`, `NpAbs1`, `NpLInst`, the views, `NpCmpAt`) are stated by hand.
 use std::collections::BTreeSet;
 
 use vlean_circuit::air::Bus;
@@ -241,11 +241,19 @@ impl Np {
         self.row("np-infer-hr-refl", &[("h", h), ("e", e)]);
     }
 
-    /// An inert or rigid row `rule` on `e` with its header and, for `ps = 0`, `NpLpLow(e, 1)`.
+    /// An inert or rigid row `rule` on `e` with its header. The `occur` facts are stated as their
+    /// rules would give them: `NpLpIn(e, ps = 0 ? 1 : 0, 2)` when every level parameter of `e` is
+    /// in that range, and for a rigid row `NpLBB(e, 0)` when `e` has no loose bound variable.
     pub(super) fn head(&mut self, rule: &str, s: u64, ps: u64, e: u64, extra: &[(&str, u64)]) {
         let header = self.header();
-        if ps == 0 {
-            self.assume(Bus::NpLpLow, &[e, 1]);
+        let lo = u64::from(ps == 0);
+        let mut params = Vec::new();
+        level_params(&self.rows, e, &mut params);
+        if params.iter().all(|p| (lo..2).contains(p)) {
+            self.assume(Bus::NpLpIn, &[e, lo, 2]);
+        }
+        if rule.starts_with("np-infer-rigid-") && self.rows.expr(e).lbr == 0 {
+            self.assume(Bus::NpLBB, &[e, 0]);
         }
         let fields = [&[("s", s), ("ps", ps), ("e", e)][..], &header, extra].concat();
         self.row_k(rule, &fields);
@@ -285,6 +293,60 @@ impl Np {
             }
             ref node => panic!("{node:?} does not end in a sort"),
         }
+    }
+}
+
+/// The node with id `id` of a store.
+fn node_of<T>(store: &vlean_cert::Store<T>, id: u64) -> &T {
+    &store
+        .rows
+        .iter()
+        .find(|row| row.id(store.providers) == Some(id))
+        .unwrap()
+        .node
+}
+
+/// The raw level parameters of the level `l`.
+fn level_params_of(rows: &Rows, l: u64, out: &mut Vec<u64>) {
+    match node_of(&rows.certificate().stores.levels, l).node {
+        LevelNode::Zero => (),
+        LevelNode::Param { index } => out.push(index),
+        LevelNode::Succ { level } => level_params_of(rows, level, out),
+        LevelNode::Max { left, right } | LevelNode::Imax { left, right } => {
+            level_params_of(rows, left, out);
+            level_params_of(rows, right, out);
+        }
+    }
+}
+
+/// The raw level parameters of the expression `e`.
+fn level_params(rows: &Rows, e: u64, out: &mut Vec<u64>) {
+    match rows.expr(e).node.clone() {
+        ExprNode::Sort { level } => level_params_of(rows, level, out),
+        ExprNode::Const { levels, .. } => {
+            let mut array = levels;
+            let store = &rows.certificate().stores.level_arrays;
+            while let vlean_cert::ArrayNode::Snoc { prefix, entry } = node_of(store, array).node {
+                level_params_of(rows, entry, out);
+                array = prefix;
+            }
+        }
+        ExprNode::Fvar { ty, .. } => level_params(rows, ty, out),
+        ExprNode::App { function, argument } => {
+            level_params(rows, function, out);
+            level_params(rows, argument, out);
+        }
+        ExprNode::Lam { domain, body } | ExprNode::Pi { domain, body } => {
+            level_params(rows, domain, out);
+            level_params(rows, body, out);
+        }
+        ExprNode::Let { ty, value, body } => {
+            for child in [ty, value, body] {
+                level_params(rows, child, out);
+            }
+        }
+        ExprNode::Proj { target, .. } => level_params(rows, target, out),
+        ExprNode::Bvar { .. } | ExprNode::Nat { .. } | ExprNode::Str { .. } => (),
     }
 }
 
@@ -920,9 +982,22 @@ fn inert_sort() {
     np.head("np-infer-inert-sort", 3, 1, e, &[]);
     np.rows.reject(
         &m,
-        "outside ps",
-        Expect::Bus(Bus::Range12),
-        "inert sort outside ps",
+        &missing("NpLpIn"),
+        Expect::Bus(Bus::NpLpIn),
+        "inert sort above ps",
+    );
+    // Rejected: `param 0` is a name of `recursorFormals` but not of `formals` (`ps = 0` reads the
+    // range from `L = 1`).
+    let mut np = Np::new();
+    let p0 = np.rows.param(0);
+    let e = np.rows.sort(p0);
+    np.assume(Bus::NpLpIn, &[e, 0, 2]);
+    np.head("np-infer-inert-sort", 0, 0, e, &[]);
+    np.rows.reject(
+        &m,
+        &missing("NpLpIn"),
+        Expect::Bus(Bus::NpLpIn),
+        "inert sort below formals",
     );
 }
 
@@ -965,8 +1040,8 @@ fn inert_lam() {
     np.row_k("np-infer-inert-lam", &fields);
     np.rows.reject(
         &m,
-        &missing("NpLpLow"),
-        Expect::Bus(Bus::NpLpLow),
+        &missing("NpLpIn"),
+        Expect::Bus(Bus::NpLpIn),
         "inert lam without its lower bound",
     );
 }
@@ -1083,8 +1158,8 @@ fn rigid_pi() {
     np.head("np-infer-rigid-pi", 0, 0, e, &[]);
     np.rows.reject(
         &m,
-        "loose bound variable",
-        shape(&m, "np-infer-rigid-pi"),
+        &missing("NpLBB"),
+        Expect::Bus(Bus::NpLBB),
         "rigid pi with a loose bvar",
     );
 }
@@ -1100,8 +1175,8 @@ fn rigid_fvar() {
         .rows
         .reject(
             &m,
-            "loose bound variable",
-            shape(&m, "np-infer-rigid-fvar"),
+            &missing("NpLBB"),
+            Expect::Bus(Bus::NpLBB),
             "rigid fvar with a loose bvar",
         );
 }
