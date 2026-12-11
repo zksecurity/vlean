@@ -112,20 +112,29 @@ const DECLINED: [(&str, &str); 1] = [(
     "premise C(\"streamTyped\", [0], Some(J(\"InferAt\", \"sort\", \"conclusion\")))",
 )];
 
+/// The number of nested blocks of [`INPUTS`] that are recorded and replay: all 46 but the
+/// [`DECLINED`] one.
+const ACCEPTED: usize = 45;
+
 /// Every nested block of the repository inputs is recorded through its certificate and replays
 /// with nothing assumed, but the blocks of [`DECLINED`], declined at their premise.
 #[test]
 fn every_nested_block_records_and_replays() {
     let mut failures = vec![];
     let mut declined = vec![];
+    let mut accepted = 0;
     for (block, verdict) in verdicts() {
         match verdict {
-            Ok(n) => assert!(n > 0, "{block}: nothing exported"),
+            Ok(n) => {
+                assert!(n > 0, "{block}: nothing exported");
+                accepted += 1;
+            }
             Err(e) if e.contains(NESTED_DECLINED) => declined.push((block, e)),
             Err(e) => failures.push(format!("{block}: {e}")),
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert_eq!(accepted, ACCEPTED, "the accepted nested blocks");
     assert_eq!(declined.len(), DECLINED.len(), "{declined:?}");
     for ((block, e), (expected, premise)) in declined.iter().zip(DECLINED) {
         assert_eq!(block, expected);

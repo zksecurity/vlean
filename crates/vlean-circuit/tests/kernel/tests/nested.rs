@@ -278,6 +278,7 @@ fn try_emit(source: &str, names: &[String]) -> Result<Certificate, String> {
 fn nested_blocks_pass_the_air_debugger() {
     let m = Mutations::new();
     let mut accepted = 0;
+    let mut declined = vec![];
     for (label, source) in NESTED_INPUTS {
         let blocks = nested_blocks(source);
         assert!(!blocks.is_empty(), "{label} has no nested block");
@@ -296,6 +297,7 @@ fn nested_blocks_pass_the_air_debugger() {
                     "{label} {block:?}: {error}"
                 );
                 assert!(error.contains(premise), "{label} {block:?}: {error}");
+                declined.push(block[0].clone());
                 continue;
             }
             let cert =
@@ -312,7 +314,9 @@ fn nested_blocks_pass_the_air_debugger() {
             }
         }
     }
-    assert!(accepted > NESTED_ROOTS.len());
+    // The 45 nested blocks of these inputs, `OptRose` the one declined.
+    assert_eq!(accepted, 44, "the accepted nested blocks");
+    assert_eq!(declined, ["OptRose"], "the declined nested blocks");
 }
 
 /// One batch with every nested block of `NestedAdmission` and the declarations that reduce with
