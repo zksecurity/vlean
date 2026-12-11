@@ -12,7 +12,7 @@
   "crates/vlean-circuit/src/rule/nested_public/classes.rs": "c632514bc39dfe8647ce3a4d72abd763f3da74ea0da3bf66bf40e00174bae985",
   "crates/vlean-circuit/src/rule/nested_public/compare.rs": "c020a5b714b4ede98b85862692be4ed2bd8dddc3a92b1de79ee581fba4aae161",
   "crates/vlean-circuit/src/rule/nested_public/contract.rs": "b8ebc4eefde3f5c652f8768ed9c0111e0b4e91bc8072432d2ca5209c198b23a7",
-  "crates/vlean-circuit/src/rule/nested_public/contract.tsv": "a063539f9d42ddbed2933940ec0a9afb84e3574059e0e5ca498cf94a66865887",
+  "crates/vlean-circuit/src/rule/nested_public/contract.tsv": "16550a7446898f1d97b8e9869345d38c5f64f5a47a5b24c72f653dd1fefd4896",
   "crates/vlean-circuit/src/rule/nested_public/generator.rs": "3a0a29146760ac7bc4d6881495df85ce52588753337627c75f90238daef01181",
   "crates/vlean-circuit/src/rule/nested_public/header.rs": "878eaddab022dc31435070aa381362e25250b2b5a27ce5c00561708606c0c0dd",
   "crates/vlean-circuit/src/rule/nested_public/infer.rs": "2f6f2c7c1299c4f79ca933cc7b3696fc4fc9756d41b587c7e13d5ac02f85c8a6",
