@@ -1,4 +1,4 @@
-# The nested public bus contract (N2 v2.5): family, bus, index (fixed: a removed bus leaves its
+# The nested public bus contract (N2 v2.6): family, bus, index (fixed: a removed bus leaves its
 # index unused, a new bus takes the next one after the largest),
 # fields in order (K = block:EA, first:N), meaning. scripts/nested-public-contract.py
 # generates the Bus variants, the circuit builders and the replay facts from this table.
@@ -98,8 +98,8 @@ infer	NpHN	280	K s:N ps:N h:N e:E nf:E	`HeadNormalAt`
 infer	NpRigid	281	K s:N ps:N e:E	`EncodedRigid`
 infer	NpDef	282	K b:N h:N n:N e:E nf:E	`DefinitionPath … n e nf`
 infer	NpNorm	283	K b:N h:N e:E nf:E	`NormalAt`
-infer	NpNonProof	284	K b:N e:E	`nonProofHead view e`
-infer	NpEndsSort	285	e:E	`endsInSort e`
+infer	NpNonProof	284	K b:N e:E res:N	`res = nonProofHead view(b) e` as a Bool (0/1) (v2.6)
+infer	NpEndsSort	285	e:E res:N	`res = endsInSort e` as a Bool (0/1) (v2.6)
 compare	NpCmp	286	K b:N h:N fuel:N d:N x:E y:E	`CompareDerivation`
 compare	NpTele	287	K b:N h:N fuel:N d:N fvs:EA a:E x:E a2:E y:E	`TelescopeComparison`
 compare	NpScalar	288	K b:N h:N x:E y:E	`ScalarCompare`

@@ -50,9 +50,9 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         }
         "np-infer-nph-sort" | "np-infer-nph-pi" | "np-infer-nph-lit" | "np-infer-nph-fvar"
         | "np-infer-nph-const" | "np-infer-nph-app" | "np-infer-nph-lam" | "np-infer-nph-let" => {
-            NpFact::NpNonProof(block(), first(), n("b"), n("e"))
+            NpFact::NpNonProof(block(), first(), n("b"), n("e"), 1)
         }
-        "np-infer-ends-sort" | "np-infer-ends-pi" => NpFact::NpEndsSort(n("e")),
+        "np-infer-ends-sort" | "np-infer-ends-pi" => NpFact::NpEndsSort(n("e"), 1),
         _ => return None,
     })
 }
@@ -434,7 +434,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                         ty: t,
                     },
             )?;
-            s.np(NpFact::NpEndsSort(t))
+            s.np(NpFact::NpEndsSort(t, 1))
         }
         "np-infer-nph-const" => {
             let view = bundle(row)?;
@@ -443,7 +443,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             require(lvl <= view, "np-infer-nph-const reads a later view")?;
             s.np(NpFact::NpViewAny(block, first, lvl, slot, arity, ty_c))?;
             shape(la_len(us)? == arity)?;
-            s.np(NpFact::NpEndsSort(ty_c))
+            s.np(NpFact::NpEndsSort(ty_c, 1))
         }
         "np-infer-nph-app" | "np-infer-nph-lam" | "np-infer-nph-let" => {
             let child = match (row.rule.as_str(), expr(n("e"))?) {
@@ -464,7 +464,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                 }
                 _ => return shape(false),
             };
-            s.np(NpFact::NpNonProof(block, first, n("b"), child))
+            s.np(NpFact::NpNonProof(block, first, n("b"), child, 1))
         }
         "np-infer-ends-sort" => shape(matches!(*expr(n("e"))?, ExprNode::Sort { .. })),
         "np-infer-ends-pi" => {
@@ -476,7 +476,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                         body,
                     },
             )?;
-            s.np(NpFact::NpEndsSort(body))
+            s.np(NpFact::NpEndsSort(body, 1))
         }
         _ => Err(Error(format!("unsupported infer rule {}", row.rule))),
     }
