@@ -1,4 +1,4 @@
-# The nested public bus contract (N2 v2.6): family, bus, index (fixed: a removed bus leaves its
+# The nested public bus contract (N2 v2.8): family, bus, index (fixed: a removed bus leaves its
 # index unused, a new bus takes the next one after the largest),
 # fields in order (K = block:EA, first:N), meaning. scripts/nested-public-contract.py
 # generates the Bus variants, the circuit builders and the replay facts from this table.
@@ -141,6 +141,8 @@ walk	NpRootOk	323	K	`RootCertAt`
 walk	NpSeedFuel	324	K ds:EA j:N acc:N	the `foldl` of K16 bounds
 walk	NpSeedOk	325	K c:N	`SeedCertAt` for class `c`
 walk	NpRootWalkAll	429	K t:N	`NpRootWalk` for members `< t`
+walk	NpSeedMap	444	K holes:EA xs:EA ys:EA	`ys = xs.map fun x => (x.replaceApps (nestCanonSub names (lps.map param) nP) 0 nP).replaceFVars (nestKeyMap params holes)` (`nestSeedOf`, `Positivity.lean:1088–1093`; v2.8)
+walk	NpFvbAll	445	xs:EA d:N j:N res:N	`(xs.drop j).all (·.fvarB ≤ d) = res` (`nestWalkStack`'s condition, `Positivity.lean:813–814`; v2.8)
 select	NpRow	326	K ctor:C lvls:LA ds:EA ty:E	`RelaxedRows e`
 select	NpRowCls	327	K ctor:C lvls:LA ds:EA ty:E c:N	(a) ∧ (b) for classes `< c`
 select	NpRowClsCtor	328	K c:N ctor:C j:N hit:N at:N	`hit = (ctors.drop j).any (·.name == ctor)` over class `c`'s constructors, `at` the first hit (`Selection.lean:69`); ends at `nCtors`, read at 0 (v2.7)
@@ -204,7 +206,7 @@ generator	NpRecOfScan	383	K t:N r:N	K79 (first `r`)
 generator	NpRecOf	384	K t:N name:C	K79 (first `r`)
 generator	NpGenRule	385	K c:N j:N rlvls:LA out:E	K76
 generator	NpRuleIhs	386	K c:N j:N rlvls:LA fvs:EA ws:EA pvars:EA i:N acc:EA	K76's IH list
-generator	NpGenStep	387	K c:N	C28, C31–C34
+generator	NpGenStep	387	K c:N	classes `≥ c`: `NpFormerTy` and `NpCtorGenAll(K, c', 0)`; nil at `nCls`, read at 0 (v2.8)
 generator	NpGen	388	K	C28, C31–C34
 generator	NpPreAll	431	K i:N	`NpPreOk` for every entry `< i`
 generator	NpCtorGenAll	432	K c:N j:N	`NpCtorGen(K, c, j')` for `j' < j`
