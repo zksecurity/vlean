@@ -22,7 +22,7 @@ use vlean_conleche::vlean::{Expr as VExpr, Level as VLevel};
 use vlean_conleche::Name;
 
 use super::roots::Root;
-use super::sink::{Id, Sink};
+use super::sink::{Id, Sink, SourceBlock};
 use crate::nested_public::Produced;
 
 /// A bundle `b` of N2 §0 "Bundles": 0 before, 1 former, 2 ctorRow, 3 ctorRec, 4 rules.
@@ -156,6 +156,30 @@ impl<'a> Cx<'a> {
         if self.rows.insert(key) {
             self.sink.row(rule, fields, Some(rank));
         }
+    }
+
+    /// Add a row with digest fields once, ranked when `rank` is `Some`.
+    pub fn row_with(
+        &mut self,
+        rule: &str,
+        fields: &[(&str, u64)],
+        digests: &[(&str, c::Field)],
+        rank: Option<u64>,
+    ) {
+        let key = format!("{rule}@{rank:?}{fields:?}{digests:?}");
+        if self.rows.insert(key) {
+            self.sink.row_with(rule, fields, digests, rank);
+        }
+    }
+
+    /// The rank of the ranked facts of `slot` (0 for an import).
+    pub fn rank(&mut self, slot: Id) -> u64 {
+        self.sink.rank(slot)
+    }
+
+    /// The opening of the imported block of the constant `name`.
+    pub fn source_block(&mut self, name: Name) -> SourceBlock {
+        self.sink.source_block(name)
     }
 
     /// State the fact `bus(values…)` (contract field order, the key included) that a family whose

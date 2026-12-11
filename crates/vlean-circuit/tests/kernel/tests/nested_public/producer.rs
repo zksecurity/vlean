@@ -7,18 +7,24 @@ use std::collections::{BTreeSet, HashMap};
 
 use vlean_circuit::rule::nested_public::contract::DECLS;
 use vlean_trace::env::{ConstKind, Declaration};
-use vlean_trace::nested_public::emit::{self, Id, Sink};
+use vlean_trace::nested_public::emit::{self, Id, Sink, SourceBlock};
 use vlean_trace::nested_public::{produce, Produced};
 
 use super::*;
 
 const NESTED_ADMISSION: &str = include_str!("../../../../../../tests/lean/NestedAdmission.ndjson");
 
+/// The slots of the constants a certificate imports, and the openings of their blocks.
+pub(crate) struct Book {
+    pub(crate) slots: HashMap<u64, Id>,
+    pub(crate) blocks: HashMap<u64, SourceBlock>,
+}
+
 /// The emission interface over the harness's rows: nodes are interned by [`Rows`], constants are
-/// the slots of the imported certificate.
+/// the slots of the imported certificate, blocks are opened as the import addresses them.
 pub(crate) struct Driven<'r> {
     pub(crate) rows: &'r mut Rows,
-    pub(crate) slots: HashMap<u64, Id>,
+    pub(crate) slots: Book,
 }
 
 impl Sink for Driven<'_> {
@@ -45,20 +51,47 @@ impl Sink for Driven<'_> {
     }
 
     fn slot(&mut self, name: u64) -> Id {
-        self.slots[&name]
+        self.slots.slots[&name]
     }
 
     fn row(&mut self, rule: &str, fields: &[(&str, u64)], rank: Option<u64>) {
-        match rank {
+        self.row_with(rule, fields, &[], rank);
+    }
+
+    fn row_with(
+        &mut self,
+        rule: &str,
+        fields: &[(&str, u64)],
+        digests: &[(&str, Field)],
+        rank: Option<u64>,
+    ) {
+        let row = match rank {
             Some(rank) => self.rows.ranked(rule, rank, fields),
             None => self.rows.row(rule, fields),
         };
+        for (name, value) in digests {
+            row.fields.insert(name.to_string(), value.clone());
+        }
+    }
+
+    fn rank(&mut self, slot: Id) -> u64 {
+        let slots = &self.rows.certificate().slots;
+        let row = slots
+            .rows
+            .iter()
+            .find(|r| r.id(slots.providers) == Some(slot));
+        row.unwrap().node.role.admission_rank().unwrap_or(0)
+    }
+
+    fn source_block(&mut self, name: u64) -> SourceBlock {
+        self.slots.blocks[&name].clone()
     }
 }
 
 /// The producer's certificate of the nested block named `block` in the export `source`, and the
-/// rows of a certificate that imports every constant its views resolve, with their slots.
-pub(crate) fn certified(source: &str, block: &str) -> (Produced, Rows, HashMap<u64, Id>) {
+/// rows of a certificate that imports every constant its views resolve, with their slots and the
+/// openings of their blocks.
+pub(crate) fn certified(source: &str, block: &str) -> (Produced, Rows, Book) {
     let mut importer = vlean_import::Import::new();
     importer.read(Cursor::new(source)).unwrap();
     let (mut env, decls) = env::load(Cursor::new(source)).unwrap();
@@ -87,7 +120,8 @@ pub(crate) fn certified(source: &str, block: &str) -> (Produced, Rows, HashMap<u
         .into_iter()
         .map(|(n, id)| (u64::from(n), id))
         .collect();
-    (x, Rows::from_certificate(cert), slots)
+    let blocks = emit::source_blocks(&importer);
+    (x, Rows::from_certificate(cert), Book { slots, blocks })
 }
 
 /// Emit the rows of `families` for `block` into `rows`, state the facts of the families that do
@@ -95,15 +129,17 @@ pub(crate) fn certified(source: &str, block: &str) -> (Produced, Rows, HashMap<u
 pub(crate) fn emitted(
     x: &Produced,
     rows: &mut Rows,
-    slots: HashMap<u64, Id>,
+    slots: Book,
     families: &[&str],
 ) -> BTreeSet<&'static str> {
-    // The block is the next admission after the imports.
+    // The block is the next admission after the imports (`first = 1`). Its own constants are
+    // imported too (rank 0): no seal row admits them at the anchor's rank yet, so the anchor is
+    // stated at `q = 0`, the rank `np-header-ctor` reads off the block's constructor slots.
     let mut driven = Driven {
         rows: &mut *rows,
         slots,
     };
-    let assumed = emit::emit(&mut driven, x, 1, 1, families).unwrap();
+    let assumed = emit::emit(&mut driven, x, 1, 0, families).unwrap();
     let mut buses = BTreeSet::new();
     for (bus, values) in assumed {
         let decl = DECLS.iter().find(|d| d.name == bus).unwrap();
@@ -182,8 +218,8 @@ const OTHER_INPUTS: [(&str, &str); 9] = [
 ];
 
 /// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLBB`, `NpLpIn`),
-/// `view` (`NpViewAny`, `NpStage`) and `header` (`NpHdr`).
-const STATED: [&str; 5] = ["NpHdr", "NpLBB", "NpLpIn", "NpStage", "NpViewAny"];
+/// `view` (`NpViewAny`, `NpStage`) and `seal` (`NpAnchor`).
+const STATED: [&str; 5] = ["NpAnchor", "NpLBB", "NpLpIn", "NpStage", "NpViewAny"];
 
 /// The rules the repository's nested blocks reach. The others need derivations no input has
 /// (`compare`/`infer`: `∀` telescopes, stream comparisons (a stored recursor type or rule that
@@ -193,7 +229,7 @@ const STATED: [&str; 5] = ["NpHdr", "NpLBB", "NpLpIn", "NpStage", "NpViewAny"];
 /// and `.bvar` above the cutoff). `level` is reached through the level comparisons, equal after
 /// `simplify`, and the substitutions of `instantiateLevelParams`;
 /// [`level_rows_of_generated_calls_are_accepted`] reaches the rest of `level`.
-const REACHED: [&str; 71] = [
+const REACHED: [&str; 104] = [
     "np-compare-at",
     "np-compare-cmp-scalar",
     "np-compare-ls-pi",
@@ -201,6 +237,25 @@ const REACHED: [&str; 71] = [
     "np-compare-ls-sort",
     "np-compare-scalar-head-right",
     "np-compare-scalar-levels",
+    "np-header-aux",
+    "np-header-auxrule",
+    "np-header-close",
+    "np-header-cls",
+    "np-header-clsctor",
+    "np-header-ctor",
+    "np-header-genctor",
+    "np-header-hdr",
+    "np-header-ih",
+    "np-header-kind",
+    "np-header-mem",
+    "np-header-rec-aux",
+    "np-header-rec-orig",
+    "np-header-rule-aux",
+    "np-header-rule-orig",
+    "np-header-slot-minor",
+    "np-header-slot-motive",
+    "np-header-tbl",
+    "np-header-tblbody",
     "np-infer-app",
     "np-infer-const",
     "np-infer-ends-pi",
@@ -225,12 +280,22 @@ const REACHED: [&str; 71] = [
     "np-infer-sort",
     "np-infer-spine-cons",
     "np-infer-spine-nil",
+    "np-level-comb-max",
     "np-level-comb-succ",
     "np-level-comb-zl",
+    "np-level-eq-id",
+    "np-level-eq-leq-f",
     "np-level-eq-simp",
     "np-level-lconcat-nil",
     "np-level-lconcat-snoc",
+    "np-level-leq-maxl-f",
+    "np-level-leq-succl",
+    "np-level-leq-zfalse",
+    "np-level-leqtop",
+    "np-level-neq-kind",
+    "np-level-never",
     "np-level-simp-max",
+    "np-level-simp-param",
     "np-level-simp-succ",
     "np-level-simp-zero",
     "np-level-subst-hit",
@@ -265,6 +330,10 @@ const REACHED: [&str; 71] = [
     "np-shift-linst-let",
     "np-shift-linst-pi",
     "np-shift-linst-sort",
+    "np-tele-fvarseq-nil",
+    "np-tele-fvarseq-snoc",
+    "np-tele-take-cons",
+    "np-tele-take-zero",
 ];
 
 /// The rows of the emitting families for every nested block of the repository's inputs (but
@@ -286,7 +355,9 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
             &x,
             &mut rows,
             slots,
-            &["shift", "apps", "tele", "infer", "compare", "level"],
+            &[
+                "shift", "apps", "tele", "header", "infer", "compare", "level",
+            ],
         ));
         reached.extend(
             rows.certificate().rules[before..]

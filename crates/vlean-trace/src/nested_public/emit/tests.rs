@@ -189,7 +189,10 @@ fn structurally_equal_terms_of_a_certificate_have_one_id() {
         let x = produced(block);
         let (mut cert, slots) = with_slots(&x);
         {
-            let mut sink = CertSink::new(&mut cert, slots);
+            let mut importer = vlean_import::Import::new();
+            importer.read(NESTED_ADMISSION).unwrap();
+            let blocks = super::source_blocks(&importer);
+            let mut sink = CertSink::new(&mut cert, slots).with_blocks(blocks);
             emit(&mut sink, &x, 1, 1, &["compare", "infer"]).unwrap();
         }
         assert!(!cert.rules.is_empty(), "{block}: no row");

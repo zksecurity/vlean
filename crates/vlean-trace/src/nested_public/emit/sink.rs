@@ -30,6 +30,63 @@ pub trait Sink {
     fn slot(&mut self, name: u64) -> Id;
     /// Add a rule row: `rank` is `Some` for a ranked row. Every field is an integer.
     fn row(&mut self, rule: &str, fields: &[(&str, u64)], rank: Option<u64>);
+    /// Add a rule row with digest fields (`Field::Digest`, `Field::Digests`) besides its integer
+    /// fields.
+    fn row_with(
+        &mut self,
+        rule: &str,
+        fields: &[(&str, u64)],
+        digests: &[(&str, Field)],
+        rank: Option<u64>,
+    );
+    /// The rank of the ranked facts (`ConstType`, `IndData`, `CtorData`, …) of `slot`: its
+    /// admission rank, 0 for an import.
+    fn rank(&mut self, slot: Id) -> u64;
+    /// The opening of the block of the inductive, constructor or recursor named `name` (an export
+    /// name index), as the import addresses it.
+    fn source_block(&mut self, name: u64) -> SourceBlock;
+}
+
+/// The opening of an imported inductive block: what `ctor-parent`, `block-spec-prefix` and
+/// `np-view-blocktype` rows carry.
+#[derive(Clone, Debug)]
+pub struct SourceBlock {
+    /// The structural root (`hash::block_address` of the member specifications).
+    pub address: c::Digest,
+    pub interfaces: c::Digest,
+    /// The member specifications, in block order.
+    pub specs: Vec<c::Digest>,
+    pub universes: u64,
+    pub params: u64,
+}
+
+impl SourceBlock {
+    /// The bound root under which the members' addresses lie.
+    pub fn bound(&self) -> c::Digest {
+        h::to_u32s(&h::inductive::bind_block(
+            h::from_u32s(self.address),
+            h::from_u32s(self.interfaces),
+        ))
+    }
+}
+
+/// The block opening of every declaration of `import` that lies in an inductive block, by name.
+pub fn source_blocks(import: &vlean_import::Import) -> HashMap<u64, SourceBlock> {
+    import
+        .decls
+        .iter()
+        .filter_map(|d| {
+            let b = &import.blocks[d.block? as usize];
+            let block = SourceBlock {
+                address: h::to_u32s(&b.address),
+                interfaces: h::to_u32s(&b.interfaces),
+                specs: b.member_specs.iter().map(h::to_u32s).collect(),
+                universes: b.universes,
+                params: b.params,
+            };
+            Some((u64::from(d.name), block))
+        })
+        .collect()
 }
 
 /// Store node to id, and id to row position, for one store.
@@ -71,6 +128,7 @@ impl Index {
 pub struct CertSink<'c> {
     cert: &'c mut c::Certificate,
     slots: HashMap<u64, Id>,
+    blocks: HashMap<u64, SourceBlock>,
     levels: Index,
     exprs: Index,
     expr_arrays: Index,
@@ -94,8 +152,15 @@ impl<'c> CertSink<'c> {
             level_arrays: Index::of(&s.level_arrays),
             axioms,
             slots,
+            blocks: HashMap::new(),
             cert,
         }
+    }
+
+    /// The sink with the openings of the imported blocks the rows read (see [`source_blocks`]).
+    pub fn with_blocks(mut self, blocks: HashMap<u64, SourceBlock>) -> CertSink<'c> {
+        self.blocks = blocks;
+        self
     }
 
     fn level_lpb(&self, id: Id) -> u64 {
@@ -290,13 +355,41 @@ impl Sink for CertSink<'_> {
     }
 
     fn row(&mut self, rule: &str, fields: &[(&str, u64)], rank: Option<u64>) {
+        self.row_with(rule, fields, &[], rank);
+    }
+
+    fn row_with(
+        &mut self,
+        rule: &str,
+        fields: &[(&str, u64)],
+        digests: &[(&str, Field)],
+        rank: Option<u64>,
+    ) {
         self.cert.rules.push(c::RuleInstance {
             rule: rule.into(),
             fields: fields
                 .iter()
                 .map(|&(k, v)| (k.into(), Field::Integer(v)))
+                .chain(digests.iter().map(|(k, v)| (k.to_string(), v.clone())))
                 .collect(),
             rank,
         });
+    }
+
+    fn rank(&mut self, slot: Id) -> u64 {
+        let s = &self.cert.slots;
+        let row = s
+            .rows
+            .iter()
+            .find(|r| r.id(s.providers) == Some(slot))
+            .unwrap_or_else(|| panic!("no slot {slot}"));
+        row.node.role.admission_rank().unwrap_or(0)
+    }
+
+    fn source_block(&mut self, name: u64) -> SourceBlock {
+        self.blocks
+            .get(&name)
+            .cloned()
+            .unwrap_or_else(|| panic!("no imported block opening for the constant {name}"))
     }
 }
