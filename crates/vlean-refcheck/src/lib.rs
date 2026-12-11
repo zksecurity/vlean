@@ -237,6 +237,15 @@ fn replay(
         require(previous < first, "overlapping admission spans")?;
         previous = last;
     }
+    // A later family can hash an earlier nested type. Its address is a claim checked by its
+    // publication row, as in the K witness.
+    for (index, row) in certificate.rules.iter().enumerate() {
+        if row.rule.starts_with("np-seal-publish-") {
+            hashes
+                .seed_nested_publication(&stores, row)
+                .map_err(|error| rule_error(index, row, error))?;
+        }
+    }
     blocks.sort_unstable_by_key(|&(rank, index, _)| (rank, index));
     let families = vlean_cert::inductive::Families::new(&certificate.rules)?;
     for (_, index, row) in blocks {
@@ -319,4 +328,68 @@ fn validate_fields(row: &RuleInstance, schema: &RuleSchema, stores: &Stores<'_>)
         }
     }
     Ok(())
+}
+
+/// Digests that a hand-built certificate must carry in its own rows, computed as the replay
+/// computes them. For tests only: a certificate built by hand has no recorder to fill these in.
+/// The setup seeds imported addresses and the nested public publication rows' member addresses;
+/// it does not open family, direct or constructor-free blocks.
+#[doc(hidden)]
+pub mod test_support {
+    use super::*;
+    use std::collections::BTreeMap;
+    use vlean_cert::inductive::interfaces::{self, Stores as InterfaceStores};
+    use vlean_cert::Id;
+
+    fn with_digests<T>(
+        certificate: &Certificate,
+        f: impl FnOnce(
+            &Stores<'_>,
+            &mut digest::Digests<'_>,
+            &InterfaceStores<'_>,
+            &BTreeMap<u64, interfaces::Group>,
+        ) -> Result<T>,
+    ) -> Result<T> {
+        certificate.validate_widths()?;
+        let stores = Stores::new(certificate, 1 << DEFAULT_RANK_BITS)?;
+        let boundary = boundary::Boundary::new(certificate, &stores)?;
+        let interface_stores = InterfaceStores::new(certificate)?;
+        let groups = interfaces::groups(certificate, &interface_stores)?;
+        let mut hashes = digest::Digests::new(&boundary.addresses, &groups);
+        for row in &certificate.rules {
+            if row.rule.starts_with("np-seal-publish-") {
+                hashes.seed_nested_publication(&stores, row)?;
+            }
+        }
+        f(&stores, &mut hashes, &interface_stores, &groups)
+    }
+
+    /// The digest a `bldigest` row claims: `e` with the constants of `block` read by position.
+    pub fn block_digest(certificate: &Certificate, block: Id, e: Id) -> Result<Digest> {
+        with_digests(certificate, |stores, hashes, _, _| {
+            Ok(hash::to_u32s(&hashes.block_expr(stores, block, e)?))
+        })
+    }
+
+    /// The digest of the closed expression `e`.
+    pub fn expr_digest(certificate: &Certificate, e: Id) -> Result<Digest> {
+        with_digests(certificate, |stores, hashes, _, _| {
+            Ok(hash::to_u32s(&hashes.expr(stores, e)?))
+        })
+    }
+
+    /// The commitment an `inductive-interfaces` row at `admission` claims: the interface root of
+    /// the members published at that rank (no claim row for that rank yet).
+    pub fn interface_root(certificate: &Certificate, admission: u64) -> Result<Digest> {
+        with_digests(certificate, |stores, hashes, interface_stores, groups| {
+            let group = groups
+                .get(&admission)
+                .ok_or_else(|| Error(format!("no member published at rank {admission}")))?;
+            Ok(hash::to_u32s(&hashes.interface_root(
+                interface_stores,
+                stores,
+                group,
+            )?))
+        })
+    }
 }
