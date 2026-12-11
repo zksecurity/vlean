@@ -14,7 +14,11 @@ use vlean_trace::{
 const NESTED: &str = include_str!("../../../tests/lean/NestedAdmission.ndjson");
 
 /// The repository's inputs with nested blocks.
-const INPUTS: [(&str, &str); 8] = [
+const INPUTS: [(&str, &str); 9] = [
+    (
+        "KernelNames",
+        include_str!("../../../tests/lean/KernelNames.ndjson"),
+    ),
     ("NestedAdmission", NESTED),
     (
         "NestedApart",

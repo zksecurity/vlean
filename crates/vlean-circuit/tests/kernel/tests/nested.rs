@@ -37,6 +37,42 @@ const NESTED_INPUTS: &[(&str, &str)] = &[
     ),
 ];
 
+const KERNEL_NAMES: &str = include_str!("../../../../../tests/lean/KernelNames.ndjson");
+
+/// `Lean.Syntax` of `KernelNames`, the nested block much of `Init` depends on: recorded through its
+/// certificate, it replays with nothing assumed and passes the AIR debugger. Prints the recording
+/// time and the rows per family (`np-<family>-…`; `main` for the other rules).
+#[test]
+fn lean_syntax_records_and_passes_the_air_debugger() {
+    let blocks = nested_blocks(KERNEL_NAMES);
+    let block = blocks
+        .iter()
+        .find(|b| b[0] == "Lean.Syntax")
+        .expect("the Lean.Syntax block");
+    let start = std::time::Instant::now();
+    let cert = try_emit(KERNEL_NAMES, block).unwrap_or_else(|e| panic!("Lean.Syntax: {e}"));
+    let recorded = start.elapsed();
+    let mut families = std::collections::BTreeMap::<String, usize>::new();
+    for row in &cert.rules {
+        let family = match row.rule.strip_prefix("np-") {
+            Some(rest) => rest.split('-').next().unwrap().to_string(),
+            None => "main".to_string(),
+        };
+        *families.entry(family).or_default() += 1;
+    }
+    eprintln!(
+        "Lean.Syntax: recorded in {recorded:?}; {} rows, {} expressions; by family {families:?}",
+        cert.rules.len(),
+        cert.stores.expressions.rows.len()
+    );
+    let start = std::time::Instant::now();
+    vlean_refcheck::check(&cert).unwrap_or_else(|e| panic!("Lean.Syntax: {e}"));
+    eprintln!("Lean.Syntax: replayed in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
+    Mutations::new().honest(&cert);
+    eprintln!("Lean.Syntax: debugged in {:?}", start.elapsed());
+}
+
 /// The nested blocks the Lean nested rule rejects, with the premise that declines them.
 const DECLINED: &[(&str, &str)] = &[(
     "OptRose",
@@ -372,4 +408,286 @@ fn rows_of_removed_nested_rules_are_refused() {
             .to_string();
         assert!(error.contains(rule), "{rule}: {error}");
     }
+}
+
+// Mutations of honestly recorded nested certificates: each changes one thing of a block recorded
+// through its certificate, and both the reference checker and the AIR debugger must refuse it.
+
+/// The members of `Rose`, recorded on their own.
+const ROSE: &[&str] = &["Rose", "Rose.leaf", "Rose.node", "Rose.rec", "Rose.rec_1"];
+
+fn recorded(source: &str, names: &[&str]) -> Certificate {
+    let names: Vec<String> = names.iter().map(|s| s.to_string()).collect();
+    let cert = try_emit(source, &names).unwrap();
+    vlean_refcheck::check(&cert).unwrap();
+    cert
+}
+
+fn rows_of(cert: &Certificate, rule: &str) -> Vec<usize> {
+    (0..cert.rules.len())
+        .filter(|&i| cert.rules[i].rule == rule)
+        .collect()
+}
+
+fn flip(cert: &mut Certificate, row: usize, field: &str) {
+    let Field::Digest(d) = cert.rules[row].fields.get_mut(field).unwrap() else {
+        panic!("{field} is no digest")
+    };
+    d[0] = (d[0] + 1) % 2013265921;
+}
+
+fn integer(cert: &Certificate, row: usize, field: &str) -> u64 {
+    let Field::Integer(n) = cert.rules[row].fields[field] else {
+        panic!("{field} is no integer")
+    };
+    n
+}
+
+fn set_integer(cert: &mut Certificate, row: usize, field: &str, value: u64) {
+    cert.rules[row]
+        .fields
+        .insert(field.into(), Field::Integer(value));
+}
+
+/// The reference checker's error and the circuit's verdict on `cert`: the witness builder's error,
+/// or the failing AIRs and the unbalanced buses.
+fn refusal(m: &Mutations, cert: &Certificate) -> (String, String) {
+    let reference = match vlean_refcheck::check(cert) {
+        Ok(_) => "accepted".to_string(),
+        Err(e) => e.to_string(),
+    };
+    let circuit = match vlean_prove::kernel::witness::build(&m.circuit, cert, &m.vk) {
+        Err(e) => format!("witness: {e}"),
+        Ok((traces, ..)) => format!(
+            "airs {:?} buses {:?}",
+            m.failing_airs(&traces),
+            m.unbalanced_buses(&traces)
+        ),
+    };
+    (reference, circuit)
+}
+
+/// Each mutation of an honestly recorded nested certificate is refused by the reference checker
+/// (with the expected message) and by the circuit (at the expected bus or AIR, or by the witness
+/// builder).
+#[test]
+fn mutated_nested_certificates_are_refused() {
+    let m = Mutations::new();
+    let rose = recorded(NESTED, ROSE);
+    let slot = |cert: &Certificate, name: &str| slot_named(cert, name);
+    let mut cases: Vec<(&str, Certificate)> = vec![];
+
+    // A wrong block root: every admission and publication row claims another root.
+    let mut c = rose.clone();
+    for rule in [
+        "np-seal-adm",
+        "np-seal-publish-type",
+        "np-seal-publish-aux",
+        "np-seal-publish-ctor",
+        "np-seal-publish-rule",
+    ] {
+        for row in rows_of(&c, rule) {
+            flip(&mut c, row, "root");
+        }
+    }
+    cases.push(("root", c));
+
+    // A wrong constructor specification on the published type.
+    let mut c = rose.clone();
+    let row = rows_of(&c, "np-seal-publish-type")[0];
+    flip(&mut c, row, "ctor_spec");
+    cases.push(("ctor_spec", c));
+
+    // An omitted publication row: the auxiliary recursor's, and a dropped rule of `Rose.rec`.
+    let mut c = rose.clone();
+    c.rules.remove(rows_of(&c, "np-seal-publish-aux")[0]);
+    cases.push(("omit-aux", c));
+    let mut c = rose.clone();
+    c.rules
+        .remove(*rows_of(&c, "np-seal-publish-ctor").last().unwrap());
+    cases.push(("drop-rule", c));
+
+    // The published `Rose.rec` with `Rose.rec_1`'s type (not the generated one), and with one
+    // universe more.
+    let mut c = rose.clone();
+    let (r0, r1) = (slot(&c, "Rose.rec"), slot(&c, "Rose.rec_1"));
+    let (t0, t1) = (c.slots.rows[r0].node.ty, c.slots.rows[r1].node.ty);
+    c.slots.rows[r0].node.ty = t1;
+    c.slots.rows[r1].node.ty = t0;
+    cases.push(("rec-type", c));
+    let mut c = rose.clone();
+    c.slots.rows[r0].node.u += 1;
+    cases.push(("rec-universe", c));
+
+    // A wrong recursor name.
+    let mut c = rose.clone();
+    c.slots.rows[r0].node.name = hash::to_u32s(
+        &hash::name_digest(&[
+            hash::NamePart::Str("Rose".into()),
+            hash::NamePart::Str("recursor".into()),
+        ])
+        .unwrap(),
+    );
+    cases.push(("rec-name", c));
+
+    // A wrong admission span: it ends one rank after the seal.
+    let mut c = rose.clone();
+    let adm = rows_of(&c, "np-seal-adm")[0];
+    let block = integer(&c, adm, "block");
+    let span = rows_of(&c, "admission-span")
+        .into_iter()
+        .find(|&r| integer(&c, r, "owner") == block)
+        .unwrap();
+    let last = integer(&c, span, "last");
+    set_integer(&mut c, span, "last", last + 1);
+    cases.push(("span", c));
+
+    // A wrong block axiom set: `NestedAxiom`'s block claims the empty set.
+    let axiom = recorded(
+        NESTED,
+        &[
+            "NestedAxiom",
+            "NestedAxiom.node",
+            "NestedAxiom.rec",
+            "NestedAxiom.rec_1",
+        ],
+    );
+    let mut c = axiom.clone();
+    let empty = hash::to_u32s(&hash::axiom_set(&[]).unwrap());
+    let empty = c
+        .stores
+        .axiom_sets
+        .iter()
+        .find(|a| a.digest == empty)
+        .unwrap()
+        .id;
+    for row in rows_of(&c, "np-seal-adm") {
+        set_integer(&mut c, row, "block_axioms", empty);
+    }
+    for rule in [
+        "np-seal-spec-root",
+        "np-seal-publish-type",
+        "np-seal-publish-aux",
+        "np-seal-publish-ctor",
+        "np-seal-publish-rule",
+    ] {
+        for row in rows_of(&c, rule) {
+            set_integer(&mut c, row, "ax", empty);
+        }
+    }
+    cases.push(("block-axioms", c));
+
+    // Another block's publication rows: in a batch of `Rose` and `ArrayRose`, `Rose`'s rows are
+    // published under `ArrayRose`'s key.
+    let pair = recorded(
+        NESTED,
+        &[
+            "Rose",
+            "Rose.leaf",
+            "Rose.node",
+            "Rose.rec",
+            "Rose.rec_1",
+            "ArrayRose",
+        ],
+    );
+    let mut c = pair.clone();
+    let adms = rows_of(&c, "np-seal-adm");
+    let keys: Vec<(u64, u64)> = adms
+        .iter()
+        .map(|&r| (integer(&c, r, "block"), integer(&c, r, "first")))
+        .collect();
+    assert_eq!(keys.len(), 2);
+    for rule in [
+        "np-seal-publish-type",
+        "np-seal-publish-aux",
+        "np-seal-publish-ctor",
+        "np-seal-publish-rule",
+    ] {
+        for row in rows_of(&c, rule) {
+            if (integer(&c, row, "block"), integer(&c, row, "first")) == keys[0] {
+                set_integer(&mut c, row, "block", keys[1].0);
+                set_integer(&mut c, row, "first", keys[1].1);
+            }
+        }
+    }
+    cases.push(("other-block", c));
+
+    // The reference checker's message and the circuit's refusal (a bus or AIR of the traces, or
+    // the witness builder's error when no trace can be built), by case.
+    let expected: &[(&str, &str, &str)] = &[
+        ("root", "structural digest mismatch", "NpBlockRoot"),
+        ("ctor_spec", "NpCtorSpec", "NpCtorSpec"),
+        (
+            "omit-aux",
+            "NpOuter",
+            "witness: missing inductive admission",
+        ),
+        (
+            "drop-rule",
+            "no base declaration hash",
+            "witness: missing inductive admission",
+        ),
+        (
+            "rec-type",
+            "np-header-rec-orig: recursor slot",
+            "InterfaceFold",
+        ),
+        (
+            "rec-universe",
+            "np-header-rec-orig: recursor slot",
+            "InterfaceFold",
+        ),
+        ("rec-name", "wrong nested recursor name", "NamePrefix"),
+        ("span", "missing nested admission interval", "AdmissionSpan"),
+        (
+            "block-axioms",
+            "NpSpec",
+            "accepted: the witness recomputes the set",
+        ),
+        (
+            "other-block",
+            "NpOuter",
+            "witness: nested axiom fold has no entry",
+        ),
+    ];
+    let names = [
+        (Bus::NpBlockRoot, "NpBlockRoot"),
+        (Bus::NpCtorSpec, "NpCtorSpec"),
+        (Bus::InterfaceFold, "InterfaceFold"),
+        (Bus::NamePrefix, "NamePrefix"),
+        (Bus::AdmissionSpan, "AdmissionSpan"),
+    ];
+    let mut unrefused = vec![];
+    for ((label, cert), (l2, reason, circuit)) in cases.iter().zip(expected) {
+        assert_eq!(label, l2);
+        let (reference, verdict) = refusal(&m, cert);
+        if reference == "accepted" || !reference.contains(reason) {
+            unrefused.push(format!("{label}: refcheck {reference}"));
+        }
+        let refused = match names.iter().find(|(_, n)| n == circuit) {
+            Some((b, _)) => {
+                let traces = m.traces(cert);
+                m.unbalanced_buses(&traces).contains(&b.index())
+            }
+            None if circuit.starts_with("witness: ") => verdict.starts_with(circuit),
+            None => verdict == "airs {} buses {}",
+        };
+        if !refused {
+            unrefused.push(format!("{label}: circuit {verdict}"));
+        }
+    }
+    assert!(unrefused.is_empty(), "{}", unrefused.join("\n"));
+
+    // The block axiom set at the trace: the witness recomputes the seal rows' axiom-set columns,
+    // so a prover's wrong set is a wrong cell. `Rose`'s type publication claims another set.
+    let mut traces = m.traces(&rose);
+    let cell =
+        super::nested_public::harness::cell(&m, &mut traces, "np-seal-publish-type", 0, "ax");
+    *cell += F::ONE;
+    let buses = m.unbalanced_buses(&traces);
+    assert!(
+        buses.contains(&Bus::NpBlockRoot.index()),
+        "block axioms at the trace: {buses:?} {:?}",
+        m.failing_airs(&traces)
+    );
 }
