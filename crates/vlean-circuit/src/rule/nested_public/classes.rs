@@ -21,10 +21,9 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         | "np-classes-crih-skip-lasthead"
         | "np-classes-crih-skip-below" => crih(r, rule),
         "np-classes-crminor" => crminor(r),
-        "np-classes-npc-member"
-        | "np-classes-npc-ind"
-        | "np-classes-npc-other-kind"
-        | "np-classes-npc-other-block" => npc(r, rule),
+        "np-classes-npc-member" | "np-classes-npc-ind" | "np-classes-npc-other-kind" => {
+            npc(r, rule)
+        }
         "np-classes-crslots-nil" | "np-classes-crslots-motive" | "np-classes-crslots-minor" => {
             crslots(r, rule)
         }
@@ -161,6 +160,7 @@ fn slot_entry(r: &mut Rule<'_>, s: E, n_ihs: E) -> [E; 5] {
     let k = key(r);
     let [motive, ind, lvls, ds, cls, ctor] =
         ["motive", "ind", "lvls", "ds", "cls", "ctor"].map(|name| r.n(name));
+    // `motive` read free: only `crih-nil` reads this, after `crminor` fixed `motive = 0` at `s`.
     r.need_fact(np_slot(
         &k,
         s,
@@ -328,6 +328,7 @@ fn crminor(r: &mut Rule<'_>) {
     let [ctor, ..] = r.ex(h2, CONST, &[]).fields;
     // `pure (.minor c C ihs)`: slot `s` is that minor, its IHs read from the binders.
     let [ind, lvls, ds, n_ihs] = ["ind", "lvls", "ds", "n_ihs"].map(|name| r.n(name));
+    // Relies on `motive = 0` fixed here: `ind`, `lvls`, `ds` (no field of `.minor`) stay unread.
     r.need_fact(np_slot(
         &k,
         s.clone(),
@@ -382,15 +383,9 @@ fn npc(r: &mut Rule<'_>, rule: &str) {
             ));
             nparams
         }
-        // `| _ => 0`: a source record of another kind, or none.
-        "np-classes-npc-other-kind" => {
-            r.need_fact(np_view_not(&k, i.clone(), c(0)));
-            c(0)
-        }
-        // `| _ => 0`: a constant of the block that is not a member has no source record.
+        // `| _ => 0`: no `indInfo` record (another kind, or none) in the source view.
         _ => {
-            let rank = slot(&mut r.s, &r.g, i.clone()).rank;
-            r.le(k[1].clone(), rank);
+            r.need_fact(np_view_not(&k, i.clone(), c(0)));
             c(0)
         }
     };
@@ -430,6 +425,7 @@ fn crslots(r: &mut Rule<'_>, rule: &str) {
         r.need_fact(np_take(args, npc, ds.clone()));
         // The motive is class `|motPos|`.
         let [_, _, _, motives, _, _] = r.ea(mp.clone());
+        // Relies on `motive = 1` fixed here: `ctor`, `nIhs` (no field of `.motive`) stay unread.
         r.need_fact(np_slot(
             &k,
             s.clone(),
@@ -600,6 +596,7 @@ fn motpos(r: &mut Rule<'_>, rule: &str) {
     r.need_fact(np_mot_pos(&k, s.clone(), mp.clone()));
     let next = if rule == "np-classes-motpos-motive" {
         // `| some (.motive _) => true`: `s` is kept.
+        // Relies on `motive = 1` fixed here: no other slot field is read.
         r.need_fact(np_slot(
             &k,
             s.clone(),
@@ -617,6 +614,7 @@ fn motpos(r: &mut Rule<'_>, rule: &str) {
         mp2
     } else {
         // `| _ => false`: a minor premise is dropped.
+        // Relies on `motive = 0` fixed here: no other slot field is read.
         r.need_fact(np_slot(
             &k,
             s.clone(),
@@ -722,6 +720,7 @@ fn class_key(r: &mut Rule<'_>, cls: E, params: E) -> [E; 3] {
     let k = key(r);
     let [s, ind, lvls, ds, ctor, n_ihs, dsc] =
         ["s", "ind", "lvls", "ds", "ctor", "n_ihs", "dsc"].map(|name| r.n(name));
+    // Relies on `motive = 1` fixed here: `ctor`, `nIhs` (no field of `.motive`) stay unread.
     r.need_fact(np_slot(
         &k,
         s,
@@ -747,17 +746,14 @@ fn class_key(r: &mut Rule<'_>, cls: E, params: E) -> [E; 3] {
 }
 
 // NestedPublicRelaxedCertificate.lean classScopes (`:227–228`) at class `c`:
-// `(classKeyCanon w.params key).ds.all (fun x => x.bvarB == 0 && x.fvarB ≤ nP)`, read off the
-// array's `lbr`/`fvb` attributes (the largest of its entries').
+// `(classKeyCanon w.params key).ds.all (fun x => x.bvarB == 0 && x.fvarB ≤ nP)` (`NpScopeA`).
 fn key_ok(r: &mut Rule<'_>) {
     let k = key(r);
     let cls = r.n("c");
     let params = hdra(r)[PARAMS].clone();
     let n_p = hdr(r)[N_P].clone();
     let [_, _, dsc] = class_key(r, cls.clone(), params);
-    let [_, _, _, _, lbr, fvb] = r.ea(dsc);
-    r.eq(lbr, c(0));
-    r.le(fvb, n_p);
+    r.need_fact(np_scope_a(dsc, n_p, c(0)));
     r.give_fact(np_key_ok(&k, cls));
 }
 
@@ -849,11 +845,10 @@ fn major_outside(r: &mut Rule<'_>) {
     r.need_fact(np_container_res(&k, ind.clone(), np.clone(), cs.clone()));
     // `arity : (args.take np).length = np`
     r.need_fact(np_take(dsc, np.clone(), dst.clone()));
-    let [_, _, _, len, lbr, fvb] = r.ea(dst.clone());
+    let [_, _, _, len, _, _] = r.ea(dst.clone());
     r.eq(len, np.clone());
     // `scope : (args.take np).all (fun x => x.bvarB == 0 && x.fvarB ≤ p.nP)`
-    r.eq(lbr, c(0));
-    r.le(fvb, n_p);
+    r.need_fact(np_scope_a(dst.clone(), n_p, c(0)));
     // `nested : (args.take np).any (fun x => x.nestOcc p.memberNames 0 0)`
     r.need_fact(np_occ_any(
         dst.clone(),

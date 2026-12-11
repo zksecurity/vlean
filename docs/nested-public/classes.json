@@ -425,17 +425,6 @@
       "premises": []
     },
     {
-      "rule": "np-classes-npc-other-block",
-      "fields": {
-        "block": "expression_array",
-        "first": "natural",
-        "i": "slot"
-      },
-      "ranked": false,
-      "conclusion": "NpNPc(block,first,i)=0",
-      "premises": []
-    },
-    {
       "rule": "np-classes-crslots-nil",
       "fields": {
         "block": "expression_array",

@@ -37,9 +37,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         }
         "np-classes-npc-member" => NpFact::NpNPc(n("block"), n("first"), n("i"), n("hdr_n_p")),
         "np-classes-npc-ind" => NpFact::NpNPc(n("block"), n("first"), n("i"), n("nparams")),
-        "np-classes-npc-other-kind" | "np-classes-npc-other-block" => {
-            NpFact::NpNPc(n("block"), n("first"), n("i"), 0)
-        }
+        "np-classes-npc-other-kind" => NpFact::NpNPc(n("block"), n("first"), n("i"), 0),
         "np-classes-crslots-nil" => {
             NpFact::NpCRSlots(n("block"), n("first"), 0, n("mp"), n("d"), n("e"), n("s"))
         }
@@ -126,7 +124,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         }
         _ if rule.starts_with("np-classes-crih-") => crih(s, row, stores),
         "np-classes-crminor" => crminor(s, row, stores),
-        _ if rule.starts_with("np-classes-npc-") => npc(s, row, stores),
+        _ if rule.starts_with("np-classes-npc-") => npc(s, row),
         _ if rule.starts_with("np-classes-crslots-") => crslots(s, row, stores),
         _ if rule.starts_with("np-classes-memscan") => memscan(s, row),
         "np-classes-crrecall-nil" | "np-classes-crrecall-step" | "np-classes-cread" => {
@@ -343,7 +341,7 @@ fn crminor(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()
 }
 
 /// `classNPcOf` (`GenRec.lean:490–494`).
-fn npc(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+fn npc(s: &Structural, row: &RuleInstance) -> Result<()> {
     let n = |name| number(&row.fields, name);
     let rule = row.rule.as_str();
     let (block, first, i) = (n("block"), n("first"), n("i"));
@@ -363,11 +361,7 @@ fn npc(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
             n("all"),
             n("ctors"),
         )),
-        "np-classes-npc-other-kind" => s.np(NpFact::NpViewNot(block, first, i, 0)),
-        _ => require(
-            stores.slots.get(i)?.role.admission_rank().unwrap_or(0) >= first,
-            "np-classes-npc-other-block before the block",
-        ),
+        _ => s.np(NpFact::NpViewNot(block, first, i, 0)),
     }
 }
 
@@ -697,13 +691,7 @@ fn major(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> 
         n("n_ihs"),
     ))?;
     s.np(NpFact::NpMap(7, 0, 0, 0, params, lvls, ds, dsc))?;
-    let scoped = |xs: Id| -> Result<()> {
-        let xs = stores.expression_arrays.get(xs)?;
-        require(
-            xs.lbr == 0 && xs.fvb <= n_p,
-            &format!("{rule}: a parameter is out of scope"),
-        )
-    };
+    let scoped = |xs: Id| s.np(NpFact::NpScopeA(xs, n_p, 0));
     let entry = |ds: Id, n_pc: u64, n_idx: u64, member: u64, n_ctors: u64| {
         s.np(NpFact::NpCls(
             block,

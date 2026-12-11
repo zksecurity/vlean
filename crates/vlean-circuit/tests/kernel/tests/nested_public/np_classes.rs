@@ -28,7 +28,6 @@ pub(super) const COVERED: &[&str] = &[
     "np-classes-npc-member",
     "np-classes-npc-ind",
     "np-classes-npc-other-kind",
-    "np-classes-npc-other-block",
     "np-classes-crslots-nil",
     "np-classes-crslots-motive",
     "np-classes-crslots-minor",
@@ -1052,8 +1051,6 @@ pub(super) fn npc(rows: &mut Rows, blk: &Blk, members: &[u64], i: u64, ind: Opti
         ("np-classes-npc-member", blk.n_p())
     } else if let Some(nparams) = ind {
         ("np-classes-npc-ind", nparams)
-    } else if rank(rows, i) >= blk.first {
-        ("np-classes-npc-other-block", 0)
     } else {
         blk.assume(rows, Bus::NpViewNot, &[i, 0]);
         ("np-classes-npc-other-kind", 0)
@@ -1148,31 +1145,14 @@ fn npc_other_kind() {
 }
 
 #[test]
-fn npc_other_block() {
+fn npc_other_kind_in_the_block() {
+    // `Nat.rec`, a constant of the block, has no source record (the view's `not-late`).
     let m = Mutations::new();
     let (mut rows, slots) = with_nat();
     let mut blk = Blk::new(&mut rows, &slots[..1], 3);
     blk.first = rank(&rows, slots[3]);
     assert_eq!(npc(&mut rows, &blk, &slots[..1], slots[3], None), 0);
     rows.accept(&m);
-    // Rejected: `Nat.rec` read as a block constant of a later block.
-    let (mut rows, slots) = with_nat();
-    let mut blk = Blk::new(&mut rows, &slots[..1], 3);
-    blk.first = rank(&rows, slots[3]) + 1;
-    npc_row(
-        &mut rows,
-        &blk,
-        &slots[..1],
-        "np-classes-npc-other-block",
-        slots[3],
-        0,
-    );
-    rows.reject(
-        &m,
-        "before the block",
-        Expect::Bus(Bus::Range12),
-        "rec before",
-    );
 }
 
 /// On every block of `Nat`'s slots and every slot (64 cases), `NpNPc` is con-leche's
@@ -2468,10 +2448,63 @@ fn param_and_opener() -> (Cl, Cl) {
     (ce::fvar(0, ce::sort0()), opener)
 }
 
-/// Add the `key` row of class `c` (of `ind`, no levels) over `ds`; return the moved parameters.
-fn key_row(rows: &mut Rows, blk: &Blk, c: u64, ind: u64, ds: &[Cl], params: &[Cl]) -> Vec<Cl> {
+/// A control's departure from the honest facts it states by hand.
+#[derive(Clone, Copy)]
+struct Lie {
+    /// `NpScopeA` of the moved parameters is stated.
+    scoped: bool,
+    /// The `NpCls` value at this position (`c` at 0) is stated one higher.
+    cls: Option<usize>,
+    /// The member index `NpMem` is stated at.
+    mem_t: u64,
+    /// The stated `nestOcc` bit of the outside parameters.
+    nested: u64,
+    /// The stated `isEquiv` code of the outside family's sort with the block's.
+    same: u64,
+    /// The stated residue of the outside family's type is a constant.
+    headed: bool,
+}
+
+const HONEST: Lie = Lie {
+    scoped: true,
+    cls: None,
+    mem_t: 0,
+    nested: 1,
+    same: 2,
+    headed: false,
+};
+
+/// State `NpCls(K, values…)` by hand, changed as `lie` says.
+fn assume_cls_lie(rows: &mut Rows, blk: &Blk, mut values: [u64; 9], lie: Lie) {
+    if let Some(at) = lie.cls {
+        values[at] += 1;
+    }
+    blk.assume(rows, Bus::NpCls, &values);
+}
+
+/// State `NpScopeA(xs, nP, 0)` (family `occur`) when `lie` says so.
+fn assume_scope(rows: &mut Rows, blk: &Blk, xs: u64, lie: Lie) {
+    if lie.scoped {
+        rows.assume(Bus::NpScopeA, &[xs, blk.n_p(), 0]);
+    }
+}
+
+/// Add the `key` row of class `c` (of `ind`, no levels) over `ds`, its scope stated when
+/// `scoped`; return the moved parameters.
+fn key_row(
+    rows: &mut Rows,
+    blk: &Blk,
+    c: u64,
+    ind: u64,
+    ds: &[Cl],
+    params: &[Cl],
+    scoped: bool,
+) -> Vec<Cl> {
     let lnil = rows.levels(&[]);
     let (fields, dsc) = key_fields(rows, blk, c, ind, lnil, ds, params, lnil);
+    let (dsc_id, _) = store_all(rows, &dsc);
+    let lie = Lie { scoped, ..HONEST };
+    assume_scope(rows, blk, dsc_id, lie);
     rows.row("np-classes-key", &fields);
     dsc
 }
@@ -2479,44 +2512,31 @@ fn key_row(rows: &mut Rows, blk: &Blk, c: u64, ind: u64, ds: &[Cl], params: &[Cl
 #[test]
 fn key() {
     let m = Mutations::new();
+    let (param, opener) = param_and_opener();
+    let params = std::slice::from_ref(&param);
     let (mut rows, slots) = with_nat();
     let blk = Blk::new(&mut rows, &slots[..1], 1);
-    let (param, opener) = param_and_opener();
     let nat = ce::cnst(slots[0], vec![]);
-    let dsc = key_row(
-        &mut rows,
-        &blk,
-        0,
-        slots[0],
-        &[opener, nat],
-        std::slice::from_ref(&param),
-    );
+    let dsc = key_row(&mut rows, &blk, 0, slots[0], &[opener, nat], params, true);
     assert_eq!(dsc[0], param);
     rows.accept(&m);
-    // Rejected: a loose bound variable.
-    let (mut rows, slots) = with_nat();
-    let blk = Blk::new(&mut rows, &slots[..1], 1);
-    key_row(
-        &mut rows,
-        &blk,
-        0,
-        slots[0],
-        &[ce::bvar(0)],
-        std::slice::from_ref(&param),
-    );
-    let air = air_of(&m, "np-classes-key");
-    rows.reject(&m, "out of scope", Expect::Air(air), "bvar 0");
-    // Rejected: a free variable past the parameters.
-    let (mut rows, slots) = with_nat();
-    let blk = Blk::new(&mut rows, &slots[..1], 1);
-    let past = ce::fvar(1, ce::sort0());
-    key_row(&mut rows, &blk, 0, slots[0], &[past], &[param]);
-    rows.reject(&m, "out of scope", Expect::Bus(Bus::Range12), "fvar 1");
+    // Rejected: a loose bound variable, and a free variable at the boundary `fvarB = nP + 1`,
+    // whose scope no `NpScopeA` states.
+    for (ds, label) in [
+        (ce::bvar(0), "bvar 0"),
+        (ce::fvar(1, ce::sort0()), "fvar 1"),
+    ] {
+        let (mut rows, slots) = with_nat();
+        let blk = Blk::new(&mut rows, &slots[..1], 1);
+        key_row(&mut rows, &blk, 0, slots[0], &[ds], params, false);
+        let reason = format!("{MISSING}NpScopeA");
+        rows.reject(&m, &reason, Expect::Bus(Bus::NpScopeA), label);
+    }
 }
 
-/// On 36 generated keys over `nP = 1`, `NpKeyOk` holds of con-leche's `classKeyCanon` exactly
-/// where every moved parameter has `bvarB = 0` and `fvarB ≤ nP`: the rows of the scoped keys are
-/// accepted, and every other key has a moved parameter whose stored bounds fail the row.
+/// On 36 generated keys over `nP = 1`, `NpKeyOk` reads con-leche's `classKeyCanon`: the moved
+/// parameters of every key are con-leche's, and the keys whose parameters con-leche scopes
+/// (`bvarB = 0`, `fvarB ≤ nP`) are accepted with that scope stated as `NpScopeA`.
 #[test]
 fn key_agrees_with_conleche() {
     let m = Mutations::new();
@@ -2553,13 +2573,10 @@ fn key_agrees_with_conleche() {
             .iter()
             .all(|x| ce::bvar_b(x) == 0 && ce::fvar_b(x) <= 1);
         if holds {
-            let dsc = key_row(&mut rows, &blk, c, slots[0], &ds, &params);
+            let dsc = key_row(&mut rows, &blk, c, slots[0], &ds, &params, true);
             assert_eq!(dsc, canon.ds);
             scoped += 1;
         } else {
-            let ids: Vec<u64> = canon.ds.iter().map(|x| store(&mut rows, x)).collect();
-            let fails = |x: u64| rows.expr(x).lbr != 0 || rows.expr(x).fvb > 1;
-            assert!(ids.into_iter().any(fails), "{ds:?}");
             out += 1;
         }
     }
@@ -2567,20 +2584,20 @@ fn key_agrees_with_conleche() {
     rows.accept(&m);
 }
 
-/// Add the `major-member` row of class `c`, the key of `ind` at `lvls` over `ds` (header levels
-/// `sh_lv`), as member 0 with two constructors, and the facts it reads.
+/// Add the `major-member` row of class 0, the key of `ind` at `lvls` over `ds` (header levels
+/// `sh_lv`), as member 0 with two constructors, and the facts it reads, stated as `lie` says.
 #[allow(clippy::too_many_arguments)]
 fn major_member_row(
     rows: &mut Rows,
     blk: &Blk,
-    c: u64,
     ind: u64,
     lvls: u64,
     sh_lv: u64,
     ds: &[Cl],
     params: &[Cl],
+    lie: Lie,
 ) {
-    let (mut fields, dsc) = key_fields(rows, blk, c, ind, lvls, ds, params, sh_lv);
+    let (mut fields, dsc) = key_fields(rows, blk, 0, ind, lvls, ds, params, sh_lv);
     let n_p = blk.n_p();
     let take = |xs: &[Cl]| xs[..xs.len().min(n_p as usize)].to_vec();
     let (pt, _) = store_all(rows, &take(params));
@@ -2590,8 +2607,8 @@ fn major_member_row(
     rows.assume(Bus::NpTake, &[dsc_id, n_p, dsc_take]);
     rows.assume(Bus::NpTake, &[params_id, n_p, pt]);
     let ty = rows.sort_zero();
-    blk.assume(rows, Bus::NpMem, &[0, ind, 0, 2, ty, ty]);
-    blk.assume(rows, Bus::NpCls, &[c, ind, lvls, pt, n_p, 0, 1, 2, ty]);
+    blk.assume(rows, Bus::NpMem, &[lie.mem_t, ind, 0, 2, ty, ty]);
+    assume_cls_lie(rows, blk, [0, ind, lvls, pt, n_p, 0, 1, 2, ty], lie);
     fields.extend([
         ("t", 0),
         ("m_n_idx", 0),
@@ -2608,36 +2625,19 @@ fn major_member_row(
 fn major_member() {
     let m = Mutations::new();
     let (param, opener) = param_and_opener();
+    let params = std::slice::from_ref(&param);
+    let ds = [opener.clone()];
     let (mut rows, slots) = with_nat();
     let blk = Blk::new(&mut rows, &slots[..1], 1);
     let lnil = rows.levels(&[]);
-    let ds = [opener.clone()];
-    major_member_row(
-        &mut rows,
-        &blk,
-        0,
-        slots[0],
-        lnil,
-        lnil,
-        &ds,
-        std::slice::from_ref(&param),
-    );
+    major_member_row(&mut rows, &blk, slots[0], lnil, lnil, &ds, params, HONEST);
     rows.accept(&m);
     // Rejected: the key at a level the block does not have.
     let (mut rows, slots) = with_nat();
     let blk = Blk::new(&mut rows, &slots[..1], 1);
     let (lnil, u) = (rows.levels(&[]), rows.param(0));
     let us = rows.levels(&[u]);
-    major_member_row(
-        &mut rows,
-        &blk,
-        0,
-        slots[0],
-        us,
-        lnil,
-        &ds,
-        std::slice::from_ref(&param),
-    );
+    major_member_row(&mut rows, &blk, slots[0], us, lnil, &ds, params, HONEST);
     let air = air_of(&m, "np-classes-major-member");
     rows.reject(&m, "not the block's", Expect::Air(air), "levels [u]");
     // Rejected: the key at another parameter than the block's.
@@ -2645,14 +2645,36 @@ fn major_member() {
     let blk = Blk::new(&mut rows, &slots[..1], 1);
     let lnil = rows.levels(&[]);
     let other = [ce::fvar(1, ce::sort0())];
-    major_member_row(&mut rows, &blk, 0, slots[0], lnil, lnil, &other, &[param]);
+    major_member_row(
+        &mut rows, &blk, slots[0], lnil, lnil, &other, params, HONEST,
+    );
     let reason = format!("{MISSING}NpTake");
     rows.reject(&m, &reason, Expect::Bus(Bus::NpTake), "parameter fvar 1");
+    // Rejected: the member's entry at another index.
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 1);
+    let lnil = rows.levels(&[]);
+    let lie = Lie { mem_t: 1, ..HONEST };
+    major_member_row(&mut rows, &blk, slots[0], lnil, lnil, &ds, params, lie);
+    let reason = format!("{MISSING}NpMem");
+    rows.reject(&m, &reason, Expect::Bus(Bus::NpMem), "member 1");
+    // Rejected: a class table entry with another `nIdx`, `member` or `nCtors` than the member's.
+    for (at, label) in [(5, "nIdx"), (6, "member"), (7, "nCtors")] {
+        let (mut rows, slots) = with_nat();
+        let blk = Blk::new(&mut rows, &slots[..1], 1);
+        let lnil = rows.levels(&[]);
+        let lie = Lie {
+            cls: Some(at),
+            ..HONEST
+        };
+        major_member_row(&mut rows, &blk, slots[0], lnil, lnil, &ds, params, lie);
+        let reason = format!("{MISSING}NpCls");
+        rows.reject(&m, &reason, Expect::Bus(Bus::NpCls), label);
+    }
 }
 
 /// Add the `major-outside` row of class 0, the key of the outside family `ind : Prop → Prop`
-/// (one parameter, constructor `ctor`) over `ds`, and the facts it reads; `nested` is the
-/// stated `nestOcc` bit and `same` the stated `isEquiv` code of its sort with the block's.
+/// (one parameter, constructor `ctor`) over `ds`, and the facts it reads, stated as `lie` says.
 #[allow(clippy::too_many_arguments)]
 fn major_outside_row(
     rows: &mut Rows,
@@ -2661,8 +2683,7 @@ fn major_outside_row(
     ind: u64,
     ctor: u64,
     ds: &[Cl],
-    nested: u64,
-    same: u64,
+    lie: Lie,
 ) {
     let (param, _) = param_and_opener();
     let lnil = rows.levels(&[]);
@@ -2672,16 +2693,23 @@ fn major_outside_row(
     let cs = rows.exprs(&[kc]);
     blk.assume(rows, Bus::NpContainerRes, &[ind, 1, cs]);
     let (dsc_id, _) = store_all(rows, &dsc);
-    let dst: Vec<Cl> = dsc[..1].to_vec();
+    let dst: Vec<Cl> = dsc[..dsc.len().min(1)].to_vec();
     let (dst_id, _) = store_all(rows, &dst);
     rows.assume(Bus::NpTake, &[dsc_id, 1, dst_id]);
-    rows.assume(Bus::NpOccAny, &[dst_id, blk.block, 0, 0, 0, nested]);
+    assume_scope(rows, blk, dst_id, lie);
+    rows.assume(Bus::NpOccAny, &[dst_id, blk.block, 0, 0, 0, lie.nested]);
     let vty = ce::pi(ce::sort0(), ce::sort0());
     let vty_id = store(rows, &vty);
     let ki = rows.cnst(ind, lnil);
     let (all, ctors) = (rows.exprs(&[ki]), cs);
     blk.assume(rows, Bus::NpViewInd, &[0, ind, 0, vty_id, 1, 0, all, ctors]);
-    let (piall, _) = pi_all(rows, &vty);
+    let (mut piall, _) = pi_all(rows, &vty);
+    if lie.headed {
+        // The type's residue stated as the family's own constant.
+        let (pds, headed) = (piall[1].1, ki);
+        rows.assume(Bus::NpPiAll, &[vty_id, 1, pds, headed]);
+        piall[2].1 = headed;
+    }
     rows.assume(Bus::NpLInst, &[vty_id, lnil, vty_id]);
     let ty = ce::inst_pis_with(&dst, &vty).expect("the family binds its parameter");
     let ty_id = store(rows, &ty);
@@ -2691,14 +2719,11 @@ fn major_outside_row(
         panic!("the instance is no sort")
     };
     let s = level(rows, &s);
-    rows.assume(Bus::ClEq, &[s, blk.hdr[13], same]);
+    rows.assume(Bus::ClEq, &[s, blk.hdr[13], lie.same]);
     let former_ty = rows.sort_zero();
     let n_idx = ipiall[0].1;
-    blk.assume(
-        rows,
-        Bus::NpCls,
-        &[0, ind, lnil, dst_id, 1, n_idx, 0, 1, former_ty],
-    );
+    let values = [0, ind, lnil, dst_id, 1, n_idx, 0, 1, former_ty];
+    assume_cls_lie(rows, blk, values, lie);
     fields.extend([
         ("np", 1),
         ("cs", cs),
@@ -2722,6 +2747,10 @@ fn major_outside_row(
     rows.row("np-classes-major-outside", &fields);
 }
 
+/// A rejected `major-outside` control: parameters, family (`None`: outside), lie, reason,
+/// expected failure and label.
+type OutsideCase = (Vec<Cl>, Option<u64>, Lie, String, Expect, &'static str);
+
 /// A block of `Nat` over `nP = 1` whose sort is `Prop`, and two slots outside it.
 fn outside_block(rows: &mut Rows, slots: &[u64; 4]) -> (Blk, u64, u64) {
     let x = names(rows, slots);
@@ -2730,29 +2759,140 @@ fn outside_block(rows: &mut Rows, slots: &[u64; 4]) -> (Blk, u64, u64) {
     (blk, x[4], x[5])
 }
 
+/// The rows of [`major_outside_row`] over `ds` with `lie`, at the family `ind` (the outside
+/// slot when `None`), and the row set.
+fn major_outside_control(ds: &[Cl], ind: Option<u64>, lie: Lie) -> Rows {
+    let (mut rows, slots) = with_nat();
+    let (blk, outside, ctor) = outside_block(&mut rows, &slots);
+    let ind = ind.map_or(outside, |i| slots[i as usize]);
+    major_outside_row(&mut rows, &blk, &slots[..1], ind, ctor, ds, lie);
+    rows
+}
+
 #[test]
 fn major_outside() {
     let m = Mutations::new();
-    let (mut rows, slots) = with_nat();
-    let (blk, ind, ctor) = outside_block(&mut rows, &slots);
     let (_, opener) = param_and_opener();
+    let (_, slots) = with_nat();
     let nat = ce::cnst(slots[0], vec![]);
     let ds = [nat.clone(), opener.clone()];
-    major_outside_row(&mut rows, &blk, &slots[..1], ind, ctor, &ds, 1, 2);
-    rows.accept(&m);
-    // Rejected: the family's sort is not the block's.
-    let (mut rows, slots) = with_nat();
-    let (blk, ind, ctor) = outside_block(&mut rows, &slots);
-    major_outside_row(&mut rows, &blk, &slots[..1], ind, ctor, &ds, 1, 1);
-    let reason = format!("{MISSING}ClEq");
-    rows.reject(&m, &reason, Expect::Bus(Bus::ClEq), "another sort");
-    // Rejected: parameters that mention no member.
-    let (mut rows, slots) = with_nat();
-    let (blk, ind, ctor) = outside_block(&mut rows, &slots);
-    let ds = [opener.clone(), nat];
-    major_outside_row(&mut rows, &blk, &slots[..1], ind, ctor, &ds, 0, 2);
-    let reason = format!("{MISSING}NpOccAny");
-    rows.reject(&m, &reason, Expect::Bus(Bus::NpOccAny), "no member");
+    major_outside_control(&ds, None, HONEST).accept(&m);
+    let air = air_of(&m, "np-classes-major-outside");
+    let missing = |bus: &str| format!("{MISSING}{bus}");
+    let cases: Vec<OutsideCase> = vec![
+        // The family's sort is not the block's.
+        (
+            ds.to_vec(),
+            None,
+            Lie { same: 1, ..HONEST },
+            missing("ClEq"),
+            Expect::Bus(Bus::ClEq),
+            "another sort",
+        ),
+        // Parameters that mention no member.
+        (
+            vec![opener.clone(), nat.clone()],
+            None,
+            Lie {
+                nested: 0,
+                ..HONEST
+            },
+            missing("NpOccAny"),
+            Expect::Bus(Bus::NpOccAny),
+            "no member",
+        ),
+        // A member (`Nat`) taken as an outside family.
+        (
+            ds.to_vec(),
+            Some(0),
+            HONEST,
+            "missing structural premise Member(".into(),
+            Expect::Bus(Bus::IndMember),
+            "member",
+        ),
+        // Fewer parameters than the container's.
+        (
+            vec![],
+            None,
+            HONEST,
+            "fewer parameters".into(),
+            Expect::Air(air),
+            "no parameter",
+        ),
+        // Parameters out of scope (a loose bound variable).
+        (
+            vec![ce::bvar(0)],
+            None,
+            Lie {
+                scoped: false,
+                nested: 1,
+                ..HONEST
+            },
+            missing("NpScopeA"),
+            Expect::Bus(Bus::NpScopeA),
+            "bvar 0",
+        ),
+        // A family whose type does not end in a sort.
+        (
+            ds.to_vec(),
+            None,
+            Lie {
+                headed: true,
+                ..HONEST
+            },
+            "does not end in a sort".into(),
+            Expect::Air(air),
+            "headed former",
+        ),
+        // Class table entries with another `nPc`, `nIdx`, `member` or `nCtors`.
+        (
+            ds.to_vec(),
+            None,
+            Lie {
+                cls: Some(4),
+                ..HONEST
+            },
+            missing("NpCls"),
+            Expect::Bus(Bus::NpCls),
+            "nPc",
+        ),
+        (
+            ds.to_vec(),
+            None,
+            Lie {
+                cls: Some(5),
+                ..HONEST
+            },
+            missing("NpCls"),
+            Expect::Bus(Bus::NpCls),
+            "nIdx",
+        ),
+        (
+            ds.to_vec(),
+            None,
+            Lie {
+                cls: Some(6),
+                ..HONEST
+            },
+            missing("NpCls"),
+            Expect::Bus(Bus::NpCls),
+            "member",
+        ),
+        (
+            ds.to_vec(),
+            None,
+            Lie {
+                cls: Some(7),
+                ..HONEST
+            },
+            missing("NpCls"),
+            Expect::Bus(Bus::NpCls),
+            "nCtors",
+        ),
+    ];
+    for (ds, ind, lie, reason, expected, label) in cases {
+        major_outside_control(&ds, ind, lie).reject(&m, &reason, expected, label);
+    }
 }
 
 /// The class fields of an entry of `ind` with `n_ctors` constructors and parameters `ds`.
@@ -2796,6 +2936,7 @@ fn clsctors(
     member: bool,
     ctors: &[(u64, u64)],
     real: &[(u64, u64)],
+    entry: Option<(u64, u64)>,
 ) {
     let enil = rows.exprs(&[]);
     let cls = cls_of(rows, ind, enil, ctors.len() as u64);
@@ -2824,7 +2965,9 @@ fn clsctors(
             rows.row("np-classes-clsctors-member", &fields);
         } else {
             get(rows, &entries, j as usize);
-            blk.assume(rows, Bus::NpCtorEntry, &[ind, k, 1, 0, real_nf]);
+            // The entry of `k`, at the stated container and `ok` bit.
+            let (container, ok) = entry.unwrap_or((ind, 1));
+            blk.assume(rows, Bus::NpCtorEntry, &[container, k, ok, 0, real_nf]);
             fields.extend([("cs", cs), ("x", entries[j as usize]), ("e_n_pc", 0)]);
             rows.row("np-classes-clsctors-outside", &fields);
         }
@@ -2836,7 +2979,7 @@ fn clsctors_nil() {
     let m = Mutations::new();
     let (mut rows, slots) = with_nat();
     let blk = Blk::new(&mut rows, &slots[..1], 0);
-    clsctors(&mut rows, &blk, slots[0], true, &[], &[]);
+    clsctors(&mut rows, &blk, slots[0], true, &[], &[], None);
     rows.accept(&m);
     // Rejected: a class with two constructors ended at 0.
     let (mut rows, slots) = with_nat();
@@ -2858,13 +3001,13 @@ fn clsctors_member() {
     let (mut rows, slots) = with_nat();
     let blk = Blk::new(&mut rows, &slots[..1], 0);
     let ctors = [(slots[1], 0), (slots[2], 1)];
-    clsctors(&mut rows, &blk, slots[0], true, &ctors, &ctors);
+    clsctors(&mut rows, &blk, slots[0], true, &ctors, &ctors, None);
     rows.accept(&m);
     // Rejected: the table's successor with no field.
     let (mut rows, slots) = with_nat();
     let blk = Blk::new(&mut rows, &slots[..1], 0);
     let table = [(slots[1], 0), (slots[2], 0)];
-    clsctors(&mut rows, &blk, slots[0], true, &table, &ctors);
+    clsctors(&mut rows, &blk, slots[0], true, &table, &ctors, None);
     let reason = format!("{MISSING}NpCtorE");
     rows.reject(
         &m,
@@ -2879,13 +3022,29 @@ fn clsctors_outside() {
     let m = Mutations::new();
     let (mut rows, slots) = with_nat();
     let (blk, ind, ctor) = outside_block(&mut rows, &slots);
-    clsctors(&mut rows, &blk, ind, false, &[(ctor, 1)], &[(ctor, 1)]);
+    clsctors(
+        &mut rows,
+        &blk,
+        ind,
+        false,
+        &[(ctor, 1)],
+        &[(ctor, 1)],
+        None,
+    );
     rows.accept(&m);
     // Rejected: the table names another constructor than the container's.
     let (mut rows, slots) = with_nat();
     let (blk, ind, ctor) = outside_block(&mut rows, &slots);
     let other = slots[1];
-    clsctors(&mut rows, &blk, ind, false, &[(other, 1)], &[(ctor, 1)]);
+    clsctors(
+        &mut rows,
+        &blk,
+        ind,
+        false,
+        &[(other, 1)],
+        &[(ctor, 1)],
+        None,
+    );
     let entry = [ind, other, 1, 0, 1];
     blk.assume(&mut rows, Bus::NpCtorEntry, &entry);
     let air = air_of(&m, "np-classes-clsctors-outside");
@@ -2895,6 +3054,23 @@ fn clsctors_outside() {
         Expect::Air(air),
         "another constructor",
     );
+    // Rejected: the container's constructor not kept (`ok = 0`), or kept for another container.
+    for (entry, label) in [((0, 0), "ok 0"), ((1, 1), "another container")] {
+        let (mut rows, slots) = with_nat();
+        let (blk, ind, ctor) = outside_block(&mut rows, &slots);
+        let entry = (if entry.0 == 0 { ind } else { slots[0] }, entry.1);
+        clsctors(
+            &mut rows,
+            &blk,
+            ind,
+            false,
+            &[(ctor, 1)],
+            &[(ctor, 1)],
+            Some(entry),
+        );
+        let reason = format!("{MISSING}NpCtorEntry");
+        rows.reject(&m, &reason, Expect::Bus(Bus::NpCtorEntry), label);
+    }
 }
 
 /// `NpPiAll` fields of a family's stored type, named as the `major` and `pins` rows name them.
