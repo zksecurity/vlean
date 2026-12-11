@@ -4,7 +4,7 @@
 //! `ParamsApartAt` and `ParamApartAt` (`NestedPublicSelection.lean`).
 
 use super::contract::*;
-use crate::air::{c, Bus, Row, E};
+use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
 
@@ -19,15 +19,20 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-apart-params-skip" => params_skip(r),
         "np-apart-params-shortl" => params_short(r, true),
         "np-apart-params-shortr" => params_short(r, false),
-        "np-apart-param-open" => param_open(r),
+        "np-apart-param-open-abvar" => param_open(r, 0),
+        "np-apart-param-open-bbvar" => param_open(r, 1),
+        "np-apart-param-open-afvar" => param_open(r, 2),
+        "np-apart-param-open-bfvar" => param_open(r, 3),
         "np-apart-param-rigid" => param_rigid(r),
         "np-apart-at-direct" => at_direct(r),
         "np-apart-at-spine" => at_spine(r),
         "np-apart-at-heads" => at_heads(r),
         "np-apart-args-here" => args_here(r),
         "np-apart-args-skip" => args_skip(r),
-        "np-apart-pair" => pair(r),
-        "np-apart-headsat" => heads_at(r),
+        "np-apart-pair-left" => pair(r, false),
+        "np-apart-pair-right" => pair(r, true),
+        "np-apart-headsat-left" => heads_at(r, false),
+        "np-apart-headsat-right" => heads_at(r, true),
         "np-apart-headdata" => head_data(r),
         "np-apart-direct-fvars" => direct_fvars(r),
         "np-apart-direct-consts" => direct_consts(r),
@@ -217,18 +222,20 @@ fn params_skip(r: &mut Rule<'_>) {
 }
 
 /// `ParamsApartAt.shortL : … [] (b :: bs)` and `ParamsApartAt.shortR : … (a :: as) []`, over
-/// `drop j`: the empty side has `|· | ≤ j`, the other `j < |·|`.
+/// `drop j`: the empty side has `|·| ≤ j` (`drop j = []`), the other has its head at `j`
+/// (`Get`, the index form of `b :: bs`).
 fn params_short(r: &mut Rule<'_>, left: bool) {
     let k = key(r);
     let [h, d, as_, bs, j] = ["h", "d", "as", "bs", "j"].map(|key| r.n(key));
-    let (la, lb) = (len(r, as_.clone()), len(r, bs.clone()));
-    if left {
-        r.le(la, j.clone());
-        r.lt(j.clone(), lb);
+    let (empty, other) = if left {
+        (as_.clone(), bs.clone())
     } else {
-        r.lt(j.clone(), la);
-        r.le(lb, j.clone());
-    }
+        (bs.clone(), as_.clone())
+    };
+    let le = len(r, empty);
+    r.le(le, j.clone());
+    let x = r.n(if left { "b" } else { "a" });
+    r.need(Bus::Get, [other, j.clone(), x]);
     r.give_fact(np_params_apart(&k, h, d, as_, bs, j));
 }
 
@@ -272,13 +279,34 @@ pub(super) fn abs_canon(r: &mut Rule<'_>, hdr: &HdrA, e: E, canon: E, image: E) 
 }
 
 /// `ParamApartAt.open_ (scope : (a.bvarB == 0 && b.bvarB == 0 && decide (a.fvarB ≤ pfvs.length)
-/// && decide (b.fvarB ≤ pfvs.length)) = false)`.
-fn param_open(r: &mut Rule<'_>) {
+/// && decide (b.fvarB ≤ pfvs.length)) = false)` (`NestedPublicSelection.lean:18–19`), one rule
+/// per `&&` arm reaching `false`: `arm` 0 `a.bvarB ≠ 0`; 1 `a.bvarB = 0`, `b.bvarB ≠ 0`; 2 both
+/// 0, `a.fvarB > |pfvs|`; 3 both 0, `a.fvarB ≤ |pfvs| < b.fvarB`.
+fn param_open(r: &mut Rule<'_>, arm: u32) {
     let k = key(r);
     let [h, d, a, b] = ["h", "d", "a", "b"].map(|key| r.n(key));
-    let hdr = hdr_a(r, &k);
-    let n = len(r, hdr.params);
-    scope_fails(r, a.clone(), b.clone(), n);
+    let (ea, eb) = (
+        expression(&mut r.s, &r.g, a.clone()),
+        expression(&mut r.s, &r.g, b.clone()),
+    );
+    if arm == 0 {
+        differ(r, ea.lbr, c(0));
+    } else {
+        r.eq(ea.lbr, c(0));
+        if arm == 1 {
+            differ(r, eb.lbr, c(0));
+        } else {
+            r.eq(eb.lbr, c(0));
+            let hdr = hdr_a(r, &k);
+            let n = len(r, hdr.params);
+            if arm == 2 {
+                r.lt(n, ea.fvb);
+            } else {
+                r.le(ea.fvb, n.clone());
+                r.lt(n, eb.fvb);
+            }
+        }
+    }
     r.give_fact(np_param_apart(&k, h, d, a, b));
 }
 
@@ -371,18 +399,22 @@ fn args_skip(r: &mut Rule<'_>) {
     r.give_fact(np_apart_args(&k, h, d, as_, bs, j));
 }
 
-/// `(nonProofHead view x || nonProofHead view y) = true`: the field `p` is `x` or `y`, and
-/// `nonProofHead view p` holds.
-fn non_proof_either(r: &mut Rule<'_>, k: &Key, x: E, y: E) {
-    let p = r.n("p");
-    r.s.polynomial(Row::Every, r.g.clone(), p.clone() - x, p.clone() - y, c(0));
-    r.need_fact(np_non_proof(k, c(CTOR_ROW), p, c(1)));
+/// `(nonProofHead view x || nonProofHead view y) = true`, one rule per `||` arm reaching
+/// `true`: left `nonProofHead view x = true`; right `nonProofHead view x = false` and
+/// `nonProofHead view y = true`.
+fn non_proof_arm(r: &mut Rule<'_>, k: &Key, x: E, y: E, right: bool) {
+    if right {
+        r.need_fact(np_non_proof(k, c(CTOR_ROW), x, c(0)));
+        r.need_fact(np_non_proof(k, c(CTOR_ROW), y, c(1)));
+    } else {
+        r.need_fact(np_non_proof(k, c(CTOR_ROW), x, c(1)));
+    }
 }
 
 /// `structure ApartPairAt … d x y` (`NestedPublicApartness.lean:48–54`): `left : ApartInert stage
 /// x`, `right : ApartInert stage y`, `different : (x == y) = false`, `leftTyped : ∃ u, InferAt …
 /// d x (.sort u)`, `rightTyped : ∃ v, InferAt … d y (.sort v)`, `nonProof`.
-fn pair(r: &mut Rule<'_>) {
+fn pair(r: &mut Rule<'_>, right: bool) {
     let k = key(r);
     let [d, x, y, hx, hy, tx, ty] = ["d", "x", "y", "hx", "hy", "tx", "ty"].map(|key| r.n(key));
     r.need_fact(np_apart_inert(&k, x.clone()));
@@ -392,21 +424,21 @@ fn pair(r: &mut Rule<'_>) {
         r.ex(t.clone(), SORT, &[]);
         r.need_fact(np_infer(&k, c(CTOR_ROW), h, d.clone(), e, t));
     }
-    non_proof_either(r, &k, x.clone(), y.clone());
+    non_proof_arm(r, &k, x.clone(), y.clone(), right);
     r.give_fact(np_apart_pair(&k, d, x, y));
 }
 
 /// `structure ApartHeadsAt … d x y` (`NestedPublicApartness.lean:62–69`): `left`, `right`,
 /// `different : (x == y) = false`, `direct : DirectApart x y`, `nonProof`, `leftData :
 /// ApartHeadData … d x`, `rightData : ApartHeadData … d y`.
-fn heads_at(r: &mut Rule<'_>) {
+fn heads_at(r: &mut Rule<'_>, right: bool) {
     let k = key(r);
     let [d, x, y] = ["d", "x", "y"].map(|key| r.n(key));
     r.need_fact(np_apart_inert(&k, x.clone()));
     r.need_fact(np_apart_inert(&k, y.clone()));
     r.need_fact(np_neq(x.clone(), y.clone()));
     r.need_fact(np_direct(x.clone(), y.clone()));
-    non_proof_either(r, &k, x.clone(), y.clone());
+    non_proof_arm(r, &k, x.clone(), y.clone(), right);
     r.need_fact(np_head_data(&k, d.clone(), x.clone()));
     r.need_fact(np_head_data(&k, d.clone(), y.clone()));
     r.give_fact(np_apart_heads(&k, d, x, y));
