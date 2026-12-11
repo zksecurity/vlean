@@ -7382,7 +7382,7 @@
         "ready": "natural"
       },
       "ranked": true,
-      "conclusion": "BlockDone(block,first,last,family)",
+      "conclusion": "BlockDone(block,first,last)",
       "premises": []
     },
     {

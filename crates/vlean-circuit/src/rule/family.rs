@@ -28,12 +28,10 @@ impl Rule<'_> {
             Bus::AdmissionSpan,
             [c(1), block.clone(), self.rank.clone(), last.clone()],
         );
-        // Only `adm-family-block` completes an interval, with kind 0. Kind 1 belonged to the
-        // removed nested seal; no rule provides it.
-        let seal_kind = self.s.flag(&self.g, "seal-kind");
+        // Only `adm-family-block` completes an interval.
         self.need(
             Bus::BlockDone,
-            [block.clone(), self.rank.clone(), last.clone(), seal_kind],
+            [block.clone(), self.rank.clone(), last.clone()],
         );
         self.need(Bus::Occurs, [ind.ty.clone(), block.clone(), c(0)]);
         self.check_formed_type(ind.ty.clone());
@@ -409,7 +407,7 @@ impl Rule<'_> {
                 private,
             ],
         );
-        self.give(Bus::BlockDone, [block, first, last, c(0)]);
+        self.give(Bus::BlockDone, [block, first, last]);
     }
 
     fn family_chain(context: &[E], j: E, flags: [E; 3], spec: D, rules: D, ax: E) -> Vec<E> {

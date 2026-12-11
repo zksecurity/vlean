@@ -2320,7 +2320,7 @@ recursive-field fold.
 ```
 adm-family-type
   kind(c) = inductive    rank(c) = last    Get(block, i) = entry    entry = const(c, lnil)
-  AdmissionSpan(block, r, last)    BlockDone(block, r, last, kind)
+  AdmissionSpan(block, r, last)    BlockDone(block, r, last)
   Occurs(t, block) = 0    with t = type(c)
   sort is a sort node    Check(t, S) @<r [0]    Red(S, sort) @<r (optional) [1]
   ------------------------------------------------------------------------------
@@ -2607,7 +2607,7 @@ adm-family-block
     ax ≡ ∪_i BlockAxioms(block, type(c_i)) ∪ ∪_(i,j) BlockAxioms(block, type(k_ij))
     ax(type(r_i)) ⊆ ax for every recursor
   ------------------------------------------------------------------------------
-  BlockDone(block, first, q, family)
+  BlockDone(block, first, q)
   FamilySeal(block, rec_entries, len(shifted), np, len(block), len(minors), is_rec, large, private) @q
   if private, provides once PrivateFamilyUse(block, q)
 ```
@@ -2643,8 +2643,7 @@ external inductive container whose parameters mention the block): the staged row
 block-free (`family-hyps-plain`), when its telescope has block-free domains and a block-free
 reduced result (`family-hyps-erased`), or when its telescope has block-free domains and a
 result that is an application of a block member (`family-hyps-rec`); a field `List I` is none
-of these. No rule provides the completion `BlockDone(block, first, q, 1)` that the removed
-nested seal provided, and no rule consumes the `PrivateFamilyUse` message of a private family
+of these. Only the family seal provides the completion `BlockDone(block, first, q)`, and no rule consumes the `PrivateFamilyUse` message of a private family
 seal, so neither a nested completion nor a private family can be balanced. The recorder
 admits a block whose export is nested through section 9.5 only.
 
@@ -3378,7 +3377,7 @@ inventory rows, in the format of the table below.
 | `family-hyps-nil` | EA: `block, params, fields, hyps, calls, rec_entries, prefix, motives, domains, recursive_fields`; N: `min_depth`; LA: `shifted` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls,recursive_fields)=0` @r | — |
 | `family-hyps-plain` | EA: `block, params, fields, hyps, calls, previous_fields, rec_entries, prefix, motives, domains, previous_domains, recursive_fields, subject, nil`; N: `min_depth, prior_rec`; E: `x, domain`; LA: `shifted` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls,recursive_fields)=prior_rec` @r | 0: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,hyps,calls,recursive_fields)=prior_rec` |
 | `family-hyps-rec` | EA: `block, params, fields, hyps, calls, previous_fields, previous_hyps, previous_calls, args, recursive_indices, full_recursive_indices, rec_entries, prefix, motives, nil, domains, previous_domains, argument_domains, recursive_fields, subject, previous_recursive_fields`; N: `min_depth, nidx, target, prior_rec`; E: `x, h, hyp_ty, recur_call, domain, terminal, argument, motive_at_ix, hyp_body, rec_at_ix, call_body, ind_const, motive, rec_applied, cursor`; LA: `shifted` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls,recursive_fields)=1` @r | 0: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,previous_hyps,previous_calls,previous_recursive_fields)=prior_rec`; 1: `OpenTele(domain,block,nil,0,0,args,argument_domains,cursor)`; 2: `Red(cursor,terminal)` ? (`cursor=terminal`) |
-| `adm-family-block` | L: `l`; EA: `block, minors, motives, params, prefix, prefix_with_motives, rec_entries`; LA: `shifted`; AX: `ax`; N: `first, large, ready` | `BlockDone(block,first,last,family)` @r | — |
+| `adm-family-block` | L: `l`; EA: `block, minors, motives, params, prefix, prefix_with_motives, rec_entries`; LA: `shifted`; AX: `ax`; N: `first, large, ready` | `BlockDone(block,first,last)` @r | — |
 | `open-tele-nil` | E: `t`; EA: `xs, block, params, domains`; N: `raw, index_start` | `OpenTele(t,block,params,raw,index_start,xs,domains,t)` @r | — |
 | `open-tele-snoc` | E: `t, cursor, pi, A, X, body, x, result, stripped, X_type, X_sort, A_type, A_sort`; EA: `p, xs, nil, args, block, params, domains, previous_domains`; N: `d, raw, shared, index_start, index_domain` | `OpenTele(t,block,params,raw,index_start,xs,domains,result)` @r | 0: `OpenTele(t,block,params,raw,index_start,p,previous_domains,cursor)`; 1: `Red(cursor,pi)` ? (`cursor=pi`); 2: `DefEq(A,X,0)` ? (`A=X`); 3: `Check(X,X_type)` ? (`A=X`); 4: `Red(X_type,X_sort)` ? (`X_type=X_sort`); 5: `Check(A,A_type)` if `index_domain`; 6: `Red(A_type,A_sort)` ? (`A_type=A_sort`) |
 | `uniform-plain` | E: `e`; EA: `block, params`; LA: `levels` | `Uniform(e,block,params,levels)` | — |
