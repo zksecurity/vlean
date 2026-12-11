@@ -35,11 +35,21 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-shift-abspre-zero" => NpFact::NpAbsPre(0, n("c"), n("e"), n("e")),
         "np-shift-abspre-step" => NpFact::NpAbsPre(n("n"), n("c"), n("e"), n("out")),
         rule if rule.starts_with("np-shift-linst-") => NpFact::NpLInst(n("e"), n("us"), out()),
-        "np-shift-map-go-nil" => {
-            NpFact::NpMap(3, n("n1"), 0, n("n3"), n("ea"), n("la"), n("xs"), n("ea"))
+        "np-shift-map-go-nil" | "np-shift-map-hole-go-nil" => {
+            let op = if row.rule == "np-shift-map-go-nil" {
+                3
+            } else {
+                12
+            };
+            NpFact::NpMap(op, n("n1"), 0, n("n3"), n("ea"), n("la"), n("xs"), n("ea"))
         }
-        "np-shift-map-go-cons" => {
-            NpFact::NpMap(3, n("n1"), 0, n("n3"), n("ea"), n("la"), n("xs"), n("ys"))
+        "np-shift-map-go-cons" | "np-shift-map-hole-go-cons" => {
+            let op = if row.rule == "np-shift-map-go-cons" {
+                3
+            } else {
+                12
+            };
+            NpFact::NpMap(op, n("n1"), 0, n("n3"), n("ea"), n("la"), n("xs"), n("ys"))
         }
         "np-shift-map-nil" => NpFact::NpMap(
             n("op"),
@@ -539,13 +549,18 @@ fn map(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> R
     match case {
         "nil" => {
             let (op, ys) = (r.n("op"), r.n("ys"));
-            return r
-                .shape(op != 3 && *array(xs)? == ArrayNode::Nil && *array(ys)? == ArrayNode::Nil);
+            return r.shape(
+                op != 3
+                    && op != 12
+                    && *array(xs)? == ArrayNode::Nil
+                    && *array(ys)? == ArrayNode::Nil,
+            );
         }
-        // `mapIdx.go`, `| [], acc => acc.toList`.
-        "go-nil" => return r.shape(stores.expression_arrays.get(xs)?.len <= n3),
+        // `mapIdx.go`, `| [], acc => acc.toList` (operation 3; 12 for `hole-`).
+        "go-nil" | "hole-go-nil" => return r.shape(stores.expression_arrays.get(xs)?.len <= n3),
         // `mapIdx.go`, `| a :: as, acc => go as (acc.push (f acc.size a))`.
-        "go-cons" => {
+        "go-cons" | "hole-go-cons" => {
+            let op = if case == "go-cons" { 3 } else { 12 };
             let [x, y, acc2] = ["x", "y", "ea_prime"].map(|k| r.n(k));
             r.shape(
                 *array(acc2)?
@@ -557,8 +572,15 @@ fn map(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> R
             let ys = r.n("ys");
             s.premise(Fact::Get(xs, n3, x))?;
             let size = stores.expression_arrays.get(ea)?.len;
-            s.np(NpFact::NpLift(x, n1, size, y))?;
-            return s.np(NpFact::NpMap(3, n1, 0, natural(n3 + 1)?, acc2, la, xs, ys));
+            if op == 3 {
+                // `f i d = d.liftLooseBVars n1 i`.
+                s.np(NpFact::NpLift(x, n1, size, y))?;
+            } else {
+                // `f i ty = .fvar (n1 + i) ty`.
+                let level = natural(n1 + size)?;
+                r.shape(*r.expr("y")? == ExprNode::Fvar { level, ty: x })?;
+            }
+            return s.np(NpFact::NpMap(op, n1, 0, natural(n3 + 1)?, acc2, la, xs, ys));
         }
         _ => {}
     }

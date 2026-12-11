@@ -143,7 +143,7 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-shift-linst-pi" => congruence(r, PI, linst_at(r)),
         "np-shift-linst-let" => congruence(r, LET, linst_at(r)),
         "np-shift-linst-proj" => congruence(r, PROJ, linst_at(r)),
-        // `List.map`, `| [] => []`, at any operation but 3.
+        // `List.map`, `| [] => []`, at any operation but 3 and 12.
         "np-shift-map-nil" => map_nil(r),
         // `List.map`, `| a :: as => f a :: map f as`, at each operation `f` of `NpMap` but 3, and
         // at each case of `fvarTypeD` for operation 9.
@@ -153,9 +153,16 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         // defined as `go as #[]` (core `Init/Data/List/MapIdx.lean:55–60`): its facts are
         // `NpMap(3, n1, 0, j, acc, la, xs, ys)`, `ys = go (xs.drop j) acc`, and readers of
         // `mapIdx` pass `(j, acc) = (0, nil)`. `go`, `| [], acc => acc.toList`.
-        "np-shift-map-go-nil" => map_go_nil(r),
+        "np-shift-map-go-nil" => map_go_nil(r, 3),
         // `go`, `| a :: as, acc => go as (acc.push (f acc.size a))`.
-        "np-shift-map-go-cons" => map_go_cons(r),
+        "np-shift-map-go-cons" => map_go_cons(r, 3),
+        // Operation 12 is `grpHoles hi grp = grp.mapIdx fun i (_, ty) => Expr.fvar (hi + i) ty`
+        // (`Verify/Inductives/PosDeriv.lean:84–85`) over the types, `hi = n1`, ported as
+        // `mapIdx.go` with operation 3's state: readers pass `(j, acc) = (0, nil)`. `go`,
+        // `| [], acc => acc.toList`.
+        "np-shift-map-hole-go-nil" => map_go_nil(r, 12),
+        // `go`, `| a :: as, acc => go as (acc.push (f acc.size a))`.
+        "np-shift-map-hole-go-cons" => map_go_cons(r, 12),
         "np-shift-map-drop" => map_cons(r, 4),
         "np-shift-map-droplift" => map_cons(r, 5),
         "np-shift-map-abspre" => map_cons(r, 6),
@@ -478,12 +485,14 @@ fn linst_const(r: &mut Rule<'_>) {
     r.give_fact(np_linst(e, us, out));
 }
 
-/// `[].map f = []`, for any operation but 3 (`List.mapIdx`, ported as `mapIdx.go`).
+/// `[].map f = []`, for any operation but 3 and 12 (`List.mapIdx`, ported as `mapIdx.go`).
 fn map_nil(r: &mut Rule<'_>) {
     let [op, n1, n2, n3, ea, la, xs, ys] =
         ["op", "n1", "n2", "n3", "ea", "la", "xs", "ys"].map(|key| r.n(key));
-    let is_go = r.s.is_zero(&r.g, op.clone() - c(3));
-    r.eq(is_go, c(0));
+    for go in [3, 12] {
+        let is_go = r.s.is_zero(&r.g, op.clone() - c(go));
+        r.eq(is_go, c(0));
+    }
     for array in [&xs, &ys] {
         let [snoc, ..] = r.ea(array.clone());
         r.eq(snoc, c(0));
@@ -589,26 +598,32 @@ fn close_cons(r: &mut Rule<'_>, kind: u32, bus: fn(E, E, E, E, E) -> Fact<5>) {
     r.give_fact(bus(ds, j, i, body, out));
 }
 
-/// `mapIdx.go f [] acc = acc.toList` at `xs.drop j = []` (`len(xs) <= j`): `ys = acc`.
-fn map_go_nil(r: &mut Rule<'_>) {
+/// `mapIdx.go f [] acc = acc.toList` at `xs.drop j = []` (`len(xs) <= j`): `ys = acc`, for
+/// operation `op` (3 or 12).
+fn map_go_nil(r: &mut Rule<'_>, op: u32) {
     let [n1, j, acc, la, xs] = ["n1", "n3", "ea", "la", "xs"].map(|key| r.n(key));
     let [_, _, _, len, _, _] = r.ea(xs.clone());
     r.le(len, j.clone());
-    r.give_fact(np_map(c(3), n1, c(0), j, acc.clone(), la, xs, acc));
+    r.give_fact(np_map(c(op), n1, c(0), j, acc.clone(), la, xs, acc));
 }
 
 /// `mapIdx.go f (a :: as) acc = go as (acc.push (f acc.size a))` at `xs.drop j = a :: as`
-/// (`Get(xs, j) = a`), with `f i a = a.liftLooseBVars n1 i`.
-fn map_go_cons(r: &mut Rule<'_>) {
+/// (`Get(xs, j) = a`), with `f i a = a.liftLooseBVars n1 i` (operation 3) or
+/// `f i ty = .fvar (n1 + i) ty` (operation 12).
+fn map_go_cons(r: &mut Rule<'_>, op: u32) {
     let [n1, j, acc, la, xs, ys, x, y, acc2] =
         ["n1", "n3", "ea", "la", "xs", "ys", "x", "y", "ea_prime"].map(|key| r.n(key));
     r.need(Bus::Get, [xs.clone(), j.clone(), x.clone()]);
     let [_, _, _, size, _, _] = r.ea(acc.clone());
     r.array(false, acc2.clone(), acc.clone(), y.clone());
-    r.need_fact(np_lift(x, n1.clone(), size, y));
+    if op == 3 {
+        r.need_fact(np_lift(x, n1.clone(), size, y));
+    } else {
+        r.ex(y, FVAR, &[n1.clone() + size, x]);
+    }
     let next = j.clone() + c(1);
     r.need_fact(np_map(
-        c(3),
+        c(op),
         n1.clone(),
         c(0),
         next,
@@ -617,5 +632,5 @@ fn map_go_cons(r: &mut Rule<'_>) {
         xs.clone(),
         ys.clone(),
     ));
-    r.give_fact(np_map(c(3), n1, c(0), j, acc, la, xs, ys));
+    r.give_fact(np_map(c(op), n1, c(0), j, acc, la, xs, ys));
 }
