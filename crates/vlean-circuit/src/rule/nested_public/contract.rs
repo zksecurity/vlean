@@ -1399,7 +1399,7 @@ pub(crate) fn np_row_cls(cert: &Key, ctor: E, lvls: E, ds: E, ty: E, c: E) -> Fa
     )
 }
 
-/// `NpRowClsCtor(block:EA, first:N, c:N, ctor:C, j:N, hit:N, at:N)`: scan of class `c`'s constructors `< j` for that slot
+/// `NpRowClsCtor(block:EA, first:N, c:N, ctor:C, j:N, hit:N, at:N)`: `hit = (ctors.drop j).any (·.name == ctor)` over class `c`'s constructors, `at` the first hit (`Selection.lean:69`); ends at `nCtors`, read at 0 (v2.7)
 pub(crate) fn np_row_cls_ctor(cert: &Key, c: E, ctor: E, j: E, hit: E, at: E) -> Fact<7> {
     Fact(
         Bus::NpRowClsCtor,

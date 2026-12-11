@@ -143,7 +143,7 @@ walk	NpSeedOk	325	K c:N	`SeedCertAt` for class `c`
 walk	NpRootWalkAll	429	K t:N	`NpRootWalk` for members `< t`
 select	NpRow	326	K ctor:C lvls:LA ds:EA ty:E	`RelaxedRows e`
 select	NpRowCls	327	K ctor:C lvls:LA ds:EA ty:E c:N	(a) ∧ (b) for classes `< c`
-select	NpRowClsCtor	328	K c:N ctor:C j:N hit:N at:N	scan of class `c`'s constructors `< j` for that slot
+select	NpRowClsCtor	328	K c:N ctor:C j:N hit:N at:N	`hit = (ctors.drop j).any (·.name == ctor)` over class `c`'s constructors, `at` the first hit (`Selection.lean:69`); ends at `nCtors`, read at 0 (v2.7)
 select	NpKeyMatch	329	K c:N us:LA ds:EA	`KeyMatch` / `¬KeyMatch` (S1)
 select	NpKeyMatchNo	330	K c:N us:LA ds:EA	`KeyMatch` / `¬KeyMatch` (S1)
 select	NpPairs	331	K as:EA bs:EA j:N	`PairsLit` / negation, over `drop j`
