@@ -931,9 +931,10 @@ mod tests {
     fn a_nested_block_over_budget_is_excluded_with_its_refusal() -> Result<()> {
         let src =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/NestedAdmission.ndjson");
+        // Below every runner's memory: `Budget::validate` refuses a budget above the host's.
         let budget = Budget {
             rows: 100,
-            memory_mib: 10_240,
+            memory_mib: 2048,
         };
         let selection = Selection {
             names: HashSet::from(["Rose".into()]),
@@ -955,7 +956,12 @@ mod tests {
             .expect("Rose is refused");
         assert!(
             rose.reason.starts_with("Rose cannot be cut: it needs ")
-                && rose.reason.contains("plan with --rows "),
+                && rose.reason.contains(" rule rows and an estimated ")
+                && rose.reason.contains(" MiB of K memory ")
+                && rose
+                    .reason
+                    .contains("within a budget of 100 rows / 2048 MiB; plan with --rows ")
+                && rose.reason.contains(" --memory-mib "),
             "{}",
             rose.reason
         );
