@@ -30,5 +30,5 @@ vlean-prove = { path = "../vlean-prove" }
 num-bigint.workspace = true
 vlean-import = { path = "../vlean-import" }
 vlean-trace = { path = "../vlean-trace", features = ["lenient-admission", "certificate-test-support"] }
-vlean-refcheck = { path = "../vlean-refcheck" }
+vlean-refcheck = { path = "../vlean-refcheck", features = ["assumed-facts-test-support"] }
 vlean-conleche = { path = "../vlean-conleche" }

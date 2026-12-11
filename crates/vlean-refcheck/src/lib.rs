@@ -126,7 +126,9 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
 
 /// Replay as `check`, with the nested public facts `assumed` given without a row. Each fact is
 /// a contract bus name and its field values in contract order (digests as eight words). For
-/// tests only: it states by hand the facts of rules that are not written yet.
+/// tests only: it states by hand the facts of rules that are not written yet, so it exists only
+/// with the `assumed-facts-test-support` feature, which only dev-dependencies enable.
+#[cfg(feature = "assumed-facts-test-support")]
 #[doc(hidden)]
 pub fn check_assuming(
     certificate: &Certificate,
