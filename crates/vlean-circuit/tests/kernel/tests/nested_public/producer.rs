@@ -241,47 +241,38 @@ const OTHER_INPUTS: [(&str, &str); 21] = [
     ),
 ];
 
-/// The facts of the families that do not emit yet, stated by hand: `occur`
-/// (`NpNoFv`, `NpOccAny`, `NpScopeA`), `view` (`NpViewAny`, `NpViewInd`, `NpFCtor`, `NpStage`),
-/// `walk` (`NpContainerRes`, `NpCtorEntry`), `generator` (`NpGenRecTy`, `NpGenRule`, computed by
-/// the mirror) and `header` (`NpHdr`, `NpHdrA`, the entries `NpMem`, `NpCtorE`, `NpRecE`,
-/// `NpRuleE`, `NpSlot`, `NpIh`, `NpCls`, `NpClsCtor`, `NpGenCtor`, `NpTbl`, `NpTblBody`).
-const STATED: [&str; 24] = [
-    "NpCls",
-    "NpClsCtor",
+/// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLBB`, `NpLpIn`,
+/// `NpNeq`, `NpNoFv`, `NpOcc`, `NpOccAny`, `NpScopeA`), `walk` (`NpContainerRes`,
+/// `NpCtorEntry`), `generator` (`NpFieldsOf`, `NpGenRecTy`, `NpGenRule`), `seal` (`NpAnchor`, at
+/// `q = 0`) and the `view` rows the emitter does not write yet (`NpViewNot`).
+const STATED: [&str; 14] = [
+    "NpAnchor",
     "NpContainerRes",
-    "NpCtorE",
     "NpCtorEntry",
-    "NpFCtor",
-    "NpGenCtor",
+    "NpFieldsOf",
     "NpGenRecTy",
     "NpGenRule",
-    "NpHdr",
-    "NpHdrA",
-    "NpIh",
-    "NpMem",
+    "NpLBB",
+    "NpLpIn",
+    "NpNeq",
     "NpNoFv",
+    "NpOcc",
     "NpOccAny",
-    "NpRecE",
-    "NpRuleE",
     "NpScopeA",
-    "NpSlot",
-    "NpStage",
-    "NpTbl",
-    "NpTblBody",
-    "NpViewAny",
-    "NpViewInd",
+    "NpViewNot",
 ];
 
 /// The rules the repository's nested blocks reach. The others need derivations no input has
 /// (`compare`/`infer`: `∀` telescopes, stream comparisons (a stored recursor type or rule that
-/// differs from the generated one), wrappers, aliases, definition paths, β, literals, and
+/// differs from the generated one), wrappers, aliases, β, literals, and
 /// `scalar-head`'s left arm (the only scalar heads, in `LetRose` and `SpecialRose`, have a left
 /// side that is not a non-proof head); `shift`: `instantiateList`, which only `∀` telescopes read,
 /// and `.bvar` above the cutoff; `view`: the source entries the readers do not resolve, see
 /// [`VIEW_REACHED`]; `occur`: the relations no emitting family reads, see
-/// [`occur_rows_of_every_case_are_accepted`]). Every `header` rule is reached. `level` is reached through the level
-/// comparisons, equal after `simplify`, and the substitutions of `instantiateLevelParams`;
+/// [`occur_rows_of_every_case_are_accepted`]). Every `header` and `generator` rule is reached
+/// (`generator` with parameters in `Rose` and `TwoParameters`, an index in `RankedRose`, two
+/// members in `LeftNested`, a reflexive field in `ReflexiveRose`). `level` is reached through the
+/// level comparisons, equal after `simplify`, and the substitutions of `instantiateLevelParams`;
 /// [`level_rows_of_generated_calls_are_accepted`] reaches the rest of `level`. `select` and
 /// `apart`: no accepted certificate reaches the negations of `ParamPairLit` and `AliasPair` other
 /// than `pairno-neq-form`, `pairno-neq-alias` and `aliasno-notdefn` (the first parameter pair that
@@ -299,10 +290,45 @@ const STATED: [&str; 24] = [
 /// * `iota`: `recFire`'s fallbacks (`fire-fb-*`; an auxiliary's major binder is a constant
 ///   application) and the annotation reading (`rule-ann`, `ann-*`, `annl-*`), which needs an
 ///   `optParam` field (`OptRose`, which `produce` declines);
-/// * `tables`: `res-let`, `-nat`, `-str` (no projection body has a `let` or a literal).
-/// `generator` is reached in full (parameters in `Rose` and `TwoParameters`, an index in
-/// `RankedRose`, two members in `LeftNested`, a reflexive field in `ReflexiveRose`).
-const REACHED: [&str; 389] = [
+/// * `tables`: `res-nat`, `-str` (no projection body has a literal).
+const REACHED: [&str; 366] = [
+    "np-apart-args-here",
+    "np-apart-args-skip",
+    "np-apart-at-direct",
+    "np-apart-at-heads",
+    "np-apart-at-spine",
+    "np-apart-direct-app-const",
+    "np-apart-direct-app-fvar",
+    "np-apart-direct-const-app",
+    "np-apart-direct-const-fvar",
+    "np-apart-direct-consts",
+    "np-apart-direct-fvar-app",
+    "np-apart-direct-fvar-const",
+    "np-apart-direct-fvars",
+    "np-apart-direct-lengths",
+    "np-apart-headdata",
+    "np-apart-headsat-left",
+    "np-apart-inert-app",
+    "np-apart-inert-family",
+    "np-apart-inert-fvar",
+    "np-apart-key-lv",
+    "np-apart-key-params",
+    "np-apart-pair-left",
+    "np-apart-param-rigid",
+    "np-apart-params-here",
+    "np-apart-params-skip",
+    "np-apps-erase-app",
+    "np-apps-erase-bvar",
+    "np-apps-erase-const",
+    "np-apps-erase-fvar",
+    "np-apps-erase-lam",
+    "np-apps-erase-pi",
+    "np-apps-erase-sort",
+    "np-apps-repconst-app",
+    "np-apps-repconst-fvar",
+    "np-apps-repconst-hit",
+    "np-apps-repconst-miss-levels",
+    "np-apps-repconst-miss-member",
     "np-apps-repf-app",
     "np-apps-repf-const",
     "np-apps-repf-hit",
@@ -615,12 +641,14 @@ const REACHED: [&str; 389] = [
     "np-shift-instlift-const",
     "np-shift-instlift-hit",
     "np-shift-instlift-lam",
+    "np-shift-instlift-let",
     "np-shift-instlift-pi",
     "np-shift-instlift-sort",
     "np-shift-lift-app",
     "np-shift-lift-below",
     "np-shift-lift-const",
     "np-shift-lift-lam",
+    "np-shift-lift-let",
     "np-shift-lift-pi",
     "np-shift-lift-proj",
     "np-shift-lift-sort",
@@ -653,6 +681,7 @@ const REACHED: [&str; 389] = [
     "np-tables-res-bvar",
     "np-tables-res-const",
     "np-tables-res-lam",
+    "np-tables-res-let",
     "np-tables-res-pi",
     "np-tables-res-proj",
     "np-tables-res-sort",
@@ -689,6 +718,7 @@ const REACHED: [&str; 389] = [
     "np-view-ctorlist-step",
     "np-view-gen-rec",
     "np-view-src-ctor",
+    "np-view-src-defn",
     "np-view-src-ind",
     "np-view-stage-blk",
     "np-view-stage-src-family",
@@ -715,7 +745,7 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
             slots,
             &[
                 "shift", "apps", "occur", "tele", "header", "infer", "compare", "level", "select",
-                "apart", "classes", "recursor", "iota", "tables", "generator",
+                "apart", "classes", "generator", "recursor", "iota", "tables",
             ],
         ));
         reached.extend(
@@ -731,10 +761,11 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
 }
 
 /// The `view` rules the direct calls of [`view_rows_of_every_source_entry_are_accepted`] reach.
-/// The others need sources no input has (aliases and definitions: `src-alias`, `src-defn`;
-/// axioms and opaque constants: `stage-src-stuck`), literals (`lit-*`, whose rows read the slots
-/// of the literal constructors), or readers that do not emit yet (`not-*`, `annrole-*`).
-const VIEW_REACHED: [&str; 13] = [
+/// `NestedApart`'s `ApNat` reaches `src-defn`. The others need sources no input has (aliases of
+/// a constant without levels: `src-alias`; axioms and opaque constants: `stage-src-stuck`),
+/// literals (`lit-*`, whose rows read the slots of the literal constructors), or rows the emitter
+/// does not write yet (`not-*`, `annrole-*`: their readers state `NpViewNot` and `NpAnnRole`).
+const VIEW_REACHED: [&str; 14] = [
     "np-view-all-nil",
     "np-view-all-step",
     "np-view-blk-ctor",
@@ -744,6 +775,7 @@ const VIEW_REACHED: [&str; 13] = [
     "np-view-ctorlist-step",
     "np-view-gen-rec",
     "np-view-src-ctor",
+    "np-view-src-defn",
     "np-view-src-ind",
     "np-view-src-thm",
     "np-view-stage-blk",

@@ -1281,7 +1281,9 @@ fn emit_selected_with_iota_choice(
 }
 
 /// Test support for the nested public emitter: a certificate that admits nothing and imports the
-/// constants `names` (with the constants their types reach), and the slot of each name.
+/// constants `names` (with the constants their types reach), and the slot of each name. The
+/// definitions among `names` are imported with their values (`ConstValue`), which the source
+/// view's definition and alias entries read.
 #[cfg(feature = "certificate-test-support")]
 pub fn import_only(
     env: &Env,
@@ -1290,6 +1292,12 @@ pub fn import_only(
 ) -> R<(c::Certificate, HashMap<N, u64>)> {
     let r = Recording::for_certificate();
     let mut m = Materializer::new(env, &r, boundary);
+    m.unfolded.extend(
+        names
+            .iter()
+            .filter(|&&n| matches!(env.get(n).map(|c| &c.kind), Some(ConstKind::Def { .. })))
+            .map(|&n| u64::from(n)),
+    );
     for &n in names {
         m.slot(n)?;
     }

@@ -1,8 +1,10 @@
-//! Facts of the `header`, `view`, `generator`, `occur` and `infer` families that the `select` and
-//! `apart` rows read and that no emitter provides yet, stated by hand (see the how-to of
-//! [`super`]). Each function computes the fact from the witness or with con-leche's function,
-//! states it with [`Cx::assume`] and returns the fields the reading rows repeat. When the owning
-//! family emits, its own function replaces the one here at every call.
+//! The facts that the `select` and `apart` rows read from other families. Each function computes
+//! the fact's fields from the witness or with con-leche's function and returns the fields the
+//! reading rows repeat. The `header` facts (`NpHdrA`, `NpCls`, `NpClsCtor`, `NpGenCtor`,
+//! `NpKind`) come from the header's rows ([`header::hdr`] emits them all), `NpViewInd` from the
+//! entry's `view` row ([`view::any`]) and `NpNonProof` from the `infer` rows; the replay checks
+//! that the fields here agree with them. The facts of `occur` and `generator`, and `NpViewNot`
+//! (no `view` row writes it yet), are stated with [`Cx::assume`] until those emit.
 
 use vlean_cert as c;
 use vlean_conleche::classes::{self, TargetMajor};
@@ -14,8 +16,8 @@ use vlean_conleche::level::Level;
 use vlean_conleche::{len, Name};
 
 use super::cx::{Cx, B};
-use super::header;
 use super::sink::Id;
+use super::{header, infer, view};
 
 /// The fields of `NpHdr(K, …)` as a reading row names them.
 pub fn hdr_fields(cx: &mut Cx) -> Vec<(&'static str, Id)> {
@@ -123,9 +125,7 @@ pub fn hdr_a(cx: &mut Cx) -> HdrA {
         ("recs", recs),
         ("member_apps", member_apps),
     ];
-    let mut values = cx.key.to_vec();
-    values.extend(fields.iter().map(|f| f.1));
-    cx.assume("NpHdrA", &values);
+    header::hdr(cx); // `NpHdrA`: an `np-header-*` row
     HdrA {
         params: x.w.params.clone(),
         names,
@@ -154,10 +154,7 @@ pub fn cls(cx: &mut Cx, c: u64, prefix: &'static str) -> (TargetMajor, Vec<(Stri
         ("n_ctors", len(m.ctors.len())),
         ("former_ty", former_ty),
     ];
-    let mut values = cx.key.to_vec();
-    values.push(c);
-    values.extend(v.iter().map(|f| f.1));
-    cx.assume("NpCls", &values);
+    header::hdr(cx); // `NpCls`: an `np-header-*` row
     let fields = v
         .iter()
         .map(|(n, i)| (format!("{prefix}{n}"), *i))
@@ -169,8 +166,7 @@ pub fn cls(cx: &mut Cx, c: u64, prefix: &'static str) -> (TargetMajor, Vec<(Stri
 pub fn cls_ctor(cx: &mut Cx, c: u64, j: u64) -> (Id, u64) {
     let (cv, n_f) = cx.x.w.classes[c as usize].ctors[j as usize].clone();
     let slot = cx.slot(cv.name);
-    let values = [cx.key[0], cx.key[1], c, j, slot, n_f];
-    cx.assume("NpClsCtor", &values);
+    header::hdr(cx); // `NpClsCtor`: an `np-header-*` row
     (slot, n_f)
 }
 
@@ -190,9 +186,7 @@ pub fn gen_ctor(cx: &mut Cx, c: u64, j: u64) -> (ClassCtor, Vec<(&'static str, I
         ("ty_n", ty_n),
         ("s", s),
     ];
-    let mut values = vec![cx.key[0], cx.key[1], c, j];
-    values.extend(fields.iter().map(|f| f.1));
-    cx.assume("NpGenCtor", &values);
+    header::hdr(cx); // `NpGenCtor`: an `np-header-*` row
     (g, fields)
 }
 
@@ -204,8 +198,7 @@ pub fn kind(cx: &mut Cx, c: u64, j: u64, i: u64) -> (u64, u64, u64) {
         Some(ClassField::Recursive(t, tele)) => (1, *t, *tele),
         _ => (0, 0, 0),
     };
-    let values = [cx.key[0], cx.key[1], c, j, i, k.0, k.1, k.2];
-    cx.assume("NpKind", &values);
+    header::hdr(cx); // `NpKind`: an `np-header-*` row
     k
 }
 
@@ -235,7 +228,7 @@ pub fn view_ind(cx: &mut Cx, c: Name, prefix: &str) -> (Vec<(String, Id)>, Expr)
         panic!("the constant {c} is not an inductive in its view");
     };
     let arity = len(cv.level_params.len());
-    let (slot, ty) = (cx.slot(c), cx.entry_type(&ci));
+    let ty = cx.entry_type(&ci);
     let nil = cx.la(&[]);
     let names = |cx: &mut Cx, ns: &[Name]| {
         let ids: Vec<Id> = ns
@@ -249,19 +242,7 @@ pub fn view_ind(cx: &mut Cx, c: Name, prefix: &str) -> (Vec<(String, Id)>, Expr)
     };
     let all = names(cx, &caps.all);
     let ctors = names(cx, &caps.ctors);
-    let values = [
-        cx.key[0],
-        cx.key[1],
-        lvl,
-        slot,
-        arity,
-        ty,
-        caps.nparams,
-        caps.n_idx,
-        all,
-        ctors,
-    ];
-    cx.assume("NpViewInd", &values);
+    view::any(cx, c);
     let fields = vec![
         (format!("{prefix}lvl"), lvl),
         (format!("{prefix}arity"), arity),
@@ -288,13 +269,7 @@ pub fn occ(cx: &mut Cx, e: &Expr, names: &[Name]) {
     cx.assume("NpOcc", &values);
 }
 
-/// `NpNonProof(K, b, e, 0)`: `nonProofHead view(b) e = false`, which the `infer` emitter does
-/// not derive yet.
+/// `NpNonProof(K, b, e, 0)`: `nonProofHead view(b) e = false`, by the `infer` rows.
 pub fn non_proof_false(cx: &mut Cx, b: B, e: &Expr) {
-    assert!(!vlean_conleche::judgment::norm::non_proof_head(
-        &cx.bundles[b as usize].view,
-        e
-    ));
-    let values = [cx.key[0], cx.key[1], b, cx.e(e), 0];
-    cx.assume("NpNonProof", &values);
+    assert!(!infer::non_proof(cx, b, e), "nonProofHead is true");
 }

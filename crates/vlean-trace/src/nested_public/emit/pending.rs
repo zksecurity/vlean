@@ -1,7 +1,11 @@
-//! Facts of families that do not emit yet (`header`, `view`, `walk`, `occur`), which the
-//! `classes`, `recursor`, `iota` and `tables` rows read: each function computes the fact from the
-//! witness or the con-leche mirror and states it with [`Cx::assume`], as the stubs of the owning
-//! family's module do. When that family emits, its own function replaces the one here.
+//! The facts that the `classes`, `recursor`, `iota` and `tables` rows read from other families.
+//! Each function computes the fact's fields from the witness or the con-leche mirror and returns
+//! them for the reading row. The `header` facts (`NpHdrA`, `NpSlot`, `NpIh`, `NpCls`,
+//! `NpClsCtor`, `NpMem`, `NpCtorE`, `NpRecE`, `NpRuleE`, `NpGenCtor`, `NpTbl`, `NpTblBody`) come
+//! from the header's rows ([`header::hdr`] emits them all) and `NpViewInd`/`NpFCtor` from the
+//! entry's `view` row ([`view::any`]); the replay checks that the fields here agree with them. The
+//! facts of `walk`, `occur` and `generator`, and the `view` facts no `view` row writes yet
+//! (`NpViewNot`, `NpAnnRole`), are stated with [`Cx::assume`] until those emit.
 
 use vlean_conleche::classes::ClassSlot;
 use vlean_conleche::env::ConstantInfo;
@@ -13,6 +17,7 @@ use vlean_conleche::{len, Name, Nat};
 
 use super::cx::Cx;
 use super::sink::Id;
+use super::{header, view};
 
 /// `NpHdrA(K, params, holes, tHoles, phs, chs, idLv, shLv, recLv, elim, names, recs,
 /// memberApps)` (header, N2 §1.6): the 12 fields after `K`.
@@ -82,9 +87,7 @@ pub fn hdra(cx: &mut Cx) -> [Id; 12] {
         cx.ea(&recs),
         cx.ea(&member_apps),
     ];
-    let mut values = cx.key.to_vec();
-    values.extend_from_slice(&a);
-    cx.assume("NpHdrA", &values);
+    header::hdr(cx); // `NpHdrA`: an `np-header-*` row
     a
 }
 
@@ -134,13 +137,7 @@ pub fn slot(cx: &mut Cx, s: usize) -> Slot {
             }
         }
     };
-    let (k, s) = (cx.key, len(s));
-    cx.assume(
-        "NpSlot",
-        &[
-            k[0], k[1], s, f.motive, f.ind, f.lvls, f.ds, f.cls, f.ctor, f.n_ihs,
-        ],
-    );
+    header::hdr(cx); // `NpSlot`: an `np-header-*` row
     f
 }
 
@@ -150,8 +147,7 @@ pub fn ih(cx: &mut Cx, s: usize, l: usize) -> (Nat, Nat) {
         panic!("slot {s} is no minor");
     };
     let (field, cls) = ihs[l];
-    let k = cx.key;
-    cx.assume("NpIh", &[k[0], k[1], len(s), len(l), field, cls]);
+    header::hdr(cx); // `NpIh`: an `np-header-*` row
     (field, cls)
 }
 
@@ -205,23 +201,7 @@ pub fn cls(cx: &mut Cx, c: usize) -> Cls {
         n_ctors: len(m.ctors.len()),
         former_ty: cx.e(&x.w.gen.former_tys[c]),
     };
-    let k = cx.key;
-    cx.assume(
-        "NpCls",
-        &[
-            k[0],
-            k[1],
-            len(c),
-            f.ind,
-            f.lvls,
-            f.ds,
-            f.n_pc,
-            f.n_idx,
-            f.member,
-            f.n_ctors,
-            f.former_ty,
-        ],
-    );
+    header::hdr(cx); // `NpCls`: an `np-header-*` row
     f
 }
 
@@ -229,8 +209,7 @@ pub fn cls(cx: &mut Cx, c: usize) -> Cls {
 pub fn cls_ctor(cx: &mut Cx, c: usize, j: usize) -> (Id, Nat) {
     let (cv, nf) = cx.x.w.classes[c].ctors[j].clone();
     let slot = cx.slot(cv.name);
-    let k = cx.key;
-    cx.assume("NpClsCtor", &[k[0], k[1], len(c), len(j), slot, nf]);
+    header::hdr(cx); // `NpClsCtor`: an `np-header-*` row
     (slot, nf)
 }
 
@@ -246,10 +225,7 @@ pub fn mem(cx: &mut Cx, t: usize) -> [Id; 5] {
         cx.e_in(&m.cv_t.ty, &m.cv_t.level_params),
         cx.e(&m.cv_t.ty),
     ];
-    let k = cx.key;
-    let mut values = vec![k[0], k[1], len(t)];
-    values.extend_from_slice(&f);
-    cx.assume("NpMem", &values);
+    header::hdr(cx); // `NpMem`: an `np-header-*` row
     f
 }
 
@@ -263,10 +239,7 @@ pub fn ctor_e(cx: &mut Cx, t: usize, j: usize) -> [Id; 4] {
         cx.e_in(&cv.ty, &cv.level_params),
         cx.e(&cv.ty),
     ];
-    let k = cx.key;
-    let mut values = vec![k[0], k[1], len(t), len(j)];
-    values.extend_from_slice(&f);
-    cx.assume("NpCtorE", &values);
+    header::hdr(cx); // `NpCtorE`: an `np-header-*` row
     f
 }
 
@@ -285,10 +258,7 @@ pub fn rec_e(cx: &mut Cx, r: usize) -> [Id; 7] {
         x.w.read.rec_cls[r],
         cx.e(&x.w.gtys[r]),
     ];
-    let k = cx.key;
-    let mut values = vec![k[0], k[1], len(r)];
-    values.extend_from_slice(&f);
-    cx.assume("NpRecE", &values);
+    header::hdr(cx); // `NpRecE`: an `np-header-*` row
     f
 }
 
@@ -329,13 +299,8 @@ pub fn view_ind(cx: &mut Cx, lvl: u64, c: Name) -> ViewInd {
         ctors: names(cx, &caps.ctors),
         cv: cv.clone(),
     };
-    let (k, slot) = (cx.key, cx.slot(c));
-    cx.assume(
-        "NpViewInd",
-        &[
-            k[0], k[1], lvl, slot, f.arity, f.ty, f.nparams, f.n_idx, f.all, f.ctors,
-        ],
-    );
+    let (l, _) = view::any(cx, c);
+    assert_eq!(l, lvl, "NpViewInd of {c} read at another view level");
     f
 }
 
@@ -427,10 +392,7 @@ pub fn rule_e(cx: &mut Cx, r: usize, j: usize) -> [Id; 4] {
         cx.e(&rule.rhs),
         cx.e(&x.w.gens[r][j]),
     ];
-    let k = cx.key;
-    let mut values = vec![k[0], k[1], len(r), len(j)];
-    values.extend_from_slice(&f);
-    cx.assume("NpRuleE", &values);
+    header::hdr(cx); // `NpRuleE`: an `np-header-*` row
     f
 }
 
@@ -442,10 +404,7 @@ pub fn gen_ctor(cx: &mut Cx, c: usize, j: usize) -> [Id; 5] {
     let (s, _) = vlean_conleche::generator::class_minor_slot(&x.w.read, len(c), g.cv.name)
         .expect("a class constructor has one minor slot");
     let f = [cx.slot(g.cv.name), g.n_f, cx.e(&g.ty_d), cx.e(&g.ty_n), s];
-    let k = cx.key;
-    let mut values = vec![k[0], k[1], len(c), len(j)];
-    values.extend_from_slice(&f);
-    cx.assume("NpGenCtor", &values);
+    header::hdr(cx); // `NpGenCtor`: an `np-header-*` row
     f
 }
 
@@ -492,12 +451,10 @@ pub fn fctor(cx: &mut Cx, k: Name) -> (vlean_conleche::env::ConstantVal, Nat) {
         &vlean_conleche::install::block_constants(&sh),
         &x.w.tables,
     );
-    let Some(ConstantInfo::CtorInfo(cv, np, nf, _)) = pushed.find(k) else {
+    let Some(ConstantInfo::CtorInfo(cv, np, _, _)) = pushed.find(k) else {
         panic!("{k} is no constructor of the pushDelta view");
     };
-    let (key, slot, ty) = (cx.key, cx.slot(k), cx.e_in(&cv.ty, &cv.level_params));
-    let arity = len(cv.level_params.len());
-    cx.assume("NpFCtor", &[key[0], key[1], slot, arity, ty, np, nf]);
+    view::any(cx, k);
     (cv, np)
 }
 
@@ -518,15 +475,14 @@ pub fn tbl(cx: &mut Cx, tb: usize) -> [Id; 3] {
             .position(|m| m.former.index == t.struct_name)
             .expect("a table's structure is a member");
     let f = [len(member), cx.slot(t.ctor), t.num_fields];
-    let k = cx.key;
-    cx.assume("NpTbl", &[k[0], k[1], len(tb), f[0], f[1], f[2]]);
+    header::hdr(cx); // `NpTbl`: an `np-header-*` row
     f
 }
 
 /// `NpTblBody(K, tb, i, body)` (header): body `i` of table `tb`.
 pub fn tbl_body(cx: &mut Cx, tb: usize, i: usize) -> Id {
     let body = cx.x.w.tables[tb].bodies[i].clone();
-    let (k, b) = (cx.key, cx.e(&body));
-    cx.assume("NpTblBody", &[k[0], k[1], len(tb), len(i), b]);
+    let b = cx.e(&body);
+    header::hdr(cx); // `NpTblBody`: an `np-header-*` row
     b
 }

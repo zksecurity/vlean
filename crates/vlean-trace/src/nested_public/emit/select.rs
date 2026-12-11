@@ -18,7 +18,7 @@ use super::cx::{Cx, B};
 use super::roots::Root;
 use super::select_reads::{self as rd, HdrA};
 use super::sink::Id;
-use super::{apart, apps, borrowed, level, main, tele, view};
+use super::{apart, apps, level, main, occur, tele, view};
 
 /// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
@@ -406,7 +406,7 @@ pub fn pair_no(cx: &mut Cx, a: &Expr, b: &Expr) {
     }
     let (ca, xa) = abs_canon(cx, &h, a);
     let (cb, xb) = abs_canon(cx, &h, b);
-    borrowed::neq(cx, &xa, &xb);
+    occur::neq(cx, &xa, &xb);
     let ids = [&ca, &cb, &xa, &xb].map(|x| cx.e(x));
     let base = [
         ("a", ai),
