@@ -17,7 +17,7 @@ use super::roots::Root;
 use super::select::{abs_canon, pair_lit, scope};
 use super::select_reads as rd;
 use super::sink::Id;
-use super::{borrowed, compare, infer, level, main, view};
+use super::{compare, infer, level, main, occur, view};
 
 /// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
@@ -300,7 +300,7 @@ fn pair(cx: &mut Cx, d: Nat, x: &Expr, y: &Expr, t: &ApartPairAt) {
     }
     inert(cx, x, &t.left);
     inert(cx, y, &t.right);
-    borrowed::neq(cx, x, y);
+    occur::neq(cx, x, y);
     let (sx, sy) = (Expr::Sort(t.u.clone()), Expr::Sort(t.v.clone()));
     let hx = infer::infer(cx, ROW, d, x, &sx, &t.left_typed);
     let hy = infer::infer(cx, ROW, d, y, &sy, &t.right_typed);
@@ -334,7 +334,7 @@ fn heads_at(cx: &mut Cx, d: Nat, x: &Expr, y: &Expr, t: &ApartHeadsAt) {
     }
     inert(cx, x, &t.left);
     inert(cx, y, &t.right);
-    borrowed::neq(cx, x, y);
+    occur::neq(cx, x, y);
     direct(cx, x, y, t.direct);
     let right = non_proof_arm(cx, x, y);
     head_data(cx, d, x, &t.left_data);
