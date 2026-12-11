@@ -182,15 +182,16 @@ const OTHER_INPUTS: [(&str, &str); 9] = [
 
 /// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLBB`, `NpLpIn`,
 /// `NpNoFv`, `NpOccAny`, `NpScopeA`), `view` (`NpViewAny`, `NpViewInd`, `NpStage`), `walk`
-/// (`NpContainerRes`, `NpCtorEntry`), `generator` (`NpGenRecTy`, `NpGenRule`, computed by the
+/// (`NpContainerRes`, `NpCtorEntry`), `view` (`NpFCtor`), `generator` (`NpGenRecTy`, `NpGenRule`, computed by the
 /// mirror), `tables` (`NpRes`) and `header` (`NpHdr`, `NpHdrA`, the entries `NpMem`, `NpCtorE`,
 /// `NpRecE`, `NpRuleE`, `NpSlot`, `NpIh`, `NpCls`, `NpClsCtor`, `NpGenCtor`).
-const STATED: [&str; 24] = [
+const STATED: [&str; 25] = [
     "NpCls",
     "NpClsCtor",
     "NpContainerRes",
     "NpCtorE",
     "NpCtorEntry",
+    "NpFCtor",
     "NpGenCtor",
     "NpGenRecTy",
     "NpGenRule",
@@ -224,7 +225,11 @@ const STATED: [&str; 24] = [
 /// field, and `crih-skip-noargs`, `-lasthead`, `-below` and `npc-other-kind` no accepted block
 /// reaches. `recursor`: every stored recursor type and rule equals the generated one, so the
 /// `-at` disjuncts (`rec-*-at`, `recty`, `rectydom-*`, `rule-at`, `agree`) are not reached.
-const REACHED: [&str; 170] = [
+/// `iota`: an auxiliary recursor's major binder is a constant application, so `recFire`'s
+/// fallbacks (`fire-fb-*`) are not reached; `minors-miss-before` needs a parameter typed by an
+/// earlier one, and the annotation reading (`rule-ann`, `ann-*`, `annl-*`) an
+/// `optParam`/`autoParam` field.
+const REACHED: [&str; 205] = [
     "np-apps-repf-app",
     "np-apps-repf-const",
     "np-apps-repf-hit",
@@ -286,6 +291,22 @@ const REACHED: [&str; 170] = [
     "np-infer-sort",
     "np-infer-spine-cons",
     "np-infer-spine-nil",
+    "np-iota-fire-nested",
+    "np-iota-fire-plain",
+    "np-iota-frame",
+    "np-iota-iotaall-next",
+    "np-iota-iotaall-nil",
+    "np-iota-iotaall-step",
+    "np-iota-lvleql-cons",
+    "np-iota-lvleql-nil",
+    "np-iota-minors-hit",
+    "np-iota-minors-miss-index",
+    "np-iota-minors-nil",
+    "np-iota-minors-other",
+    "np-iota-partsat-nested",
+    "np-iota-partsat-plain",
+    "np-iota-partsof",
+    "np-iota-rule-levels",
     "np-level-bc-second",
     "np-level-comb-max",
     "np-level-comb-succ",
@@ -308,6 +329,7 @@ const REACHED: [&str; 170] = [
     "np-level-leq-zmax-t",
     "np-level-leq-ztrue",
     "np-level-leqtop",
+    "np-level-lvleq-id",
     "np-level-neq-kind",
     "np-level-neq-max-l",
     "np-level-neq-succ",
@@ -360,16 +382,28 @@ const REACHED: [&str; 170] = [
     "np-shift-abs1-sort",
     "np-shift-abspre-step",
     "np-shift-abspre-zero",
+    "np-shift-drop-step",
+    "np-shift-drop-zero",
     "np-shift-inst1-app",
     "np-shift-inst1-below",
     "np-shift-inst1-const",
     "np-shift-inst1-eq",
     "np-shift-inst1-fvar",
+    "np-shift-inst1-gt",
     "np-shift-inst1-lam",
     "np-shift-inst1-pi",
     "np-shift-inst1-sort",
+    "np-shift-instlift-app",
+    "np-shift-instlift-below",
+    "np-shift-instlift-const",
+    "np-shift-instlift-hit",
+    "np-shift-instlift-lam",
+    "np-shift-instlift-pi",
     "np-shift-lift-app",
+    "np-shift-lift-below",
     "np-shift-lift-const",
+    "np-shift-lift-lam",
+    "np-shift-lift-pi",
     "np-shift-lift-var",
     "np-shift-linst-app",
     "np-shift-linst-bvar",
@@ -378,11 +412,17 @@ const REACHED: [&str; 170] = [
     "np-shift-linst-pi",
     "np-shift-linst-sort",
     "np-shift-map-abspre",
+    "np-shift-map-drop",
+    "np-shift-map-droplift",
+    "np-shift-map-go-cons",
+    "np-shift-map-go-nil",
     "np-shift-map-lift",
     "np-shift-map-nil",
     "np-shift-map-repf",
     "np-tele-bvarseq-nil",
     "np-tele-bvarseq-snoc",
+    "np-tele-dropl-cons",
+    "np-tele-dropl-zero",
     "np-tele-instpis-nil",
     "np-tele-instpis-step",
     "np-tele-open-step",
@@ -417,7 +457,7 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
             &mut rows,
             slots,
             &[
-                "shift", "apps", "tele", "infer", "compare", "level", "classes", "recursor",
+                "shift", "apps", "tele", "infer", "compare", "level", "classes", "recursor", "iota",
             ],
         ));
         reached.extend(

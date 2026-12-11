@@ -127,3 +127,48 @@ pub fn apps(cx: &mut Cx, f: Id, xs: &[Id]) -> Id {
     }
     g
 }
+
+/// `ArrayReverse(xs, out)`: `reverse-nil` at the empty prefix, then one `reverse-snoc` per entry
+/// (`docs/rules.md` §1). Returns the id of `out`.
+pub fn reverse(cx: &mut Cx, xs: &[Id]) -> Id {
+    let nil = cx.ea(&[]);
+    cx.row("reverse-nil", &[("xs", nil)]);
+    let mut prev = nil;
+    for j in 0..xs.len() {
+        let (p, a) = (cx.ea(&xs[..j]), cx.ea(&xs[..=j]));
+        let args = cx.ea(&[xs[j]]);
+        let mut rev: Vec<Id> = xs[..=j].to_vec();
+        rev.reverse();
+        let out = concat(cx, &[xs[j]], &rev[1..]);
+        cx.row(
+            "reverse-snoc",
+            &[
+                ("x", xs[j]),
+                ("args", args),
+                ("nil", nil),
+                ("out", out),
+                ("p", p),
+                ("prev", prev),
+                ("xs", a),
+            ],
+        );
+        prev = out;
+    }
+    prev
+}
+
+/// `LevelParams(us, start)` for `us = [param start, …, param (start + n - 1)]`: `lparams-nil`,
+/// then one `lparams-snoc` per entry (`docs/rules.md` §1). Returns the id of `us`.
+pub fn level_params(cx: &mut Cx, start: u64, n: u64) -> Id {
+    let ps: Vec<Id> = (0..n).map(|i| cx.param(start + i)).collect();
+    let nil = cx.la(&[]);
+    cx.row("lparams-nil", &[("us", nil), ("start", start)]);
+    for j in 0..ps.len() {
+        let (p, us) = (cx.la(&ps[..j]), cx.la(&ps[..=j]));
+        cx.row(
+            "lparams-snoc",
+            &[("u", ps[j]), ("p", p), ("us", us), ("start", start)],
+        );
+    }
+    cx.la(&ps)
+}

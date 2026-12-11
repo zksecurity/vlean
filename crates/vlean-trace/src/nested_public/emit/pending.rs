@@ -480,3 +480,29 @@ pub fn no_fv(cx: &mut Cx, e: &Expr) {
     let ei = cx.e(e);
     cx.assume("NpNoFv", &[ei]);
 }
+
+/// `NpFCtor(K, k, arity, type, np, nf)` (view): `F k = ctorInfo cvj np nf _` in the pushDelta
+/// view (the block's and the source's constructors), `type` raw. Returns `cvj` and `np`.
+pub fn fctor(cx: &mut Cx, k: Name) -> (vlean_conleche::env::ConstantVal, Nat) {
+    let x = cx.x;
+    let sh = shape(&x.p, &x.w.sort);
+    let env = x.src.environment();
+    let pushed = vlean_conleche::install::push_delta(
+        &env,
+        &vlean_conleche::install::block_constants(&sh),
+        &x.w.tables,
+    );
+    let Some(ConstantInfo::CtorInfo(cv, np, nf, _)) = pushed.find(k) else {
+        panic!("{k} is no constructor of the pushDelta view");
+    };
+    let (key, slot, ty) = (cx.key, cx.slot(k), cx.e_in(&cv.ty, &cv.level_params));
+    let arity = len(cv.level_params.len());
+    cx.assume("NpFCtor", &[key[0], key[1], slot, arity, ty, np, nf]);
+    (cv, np)
+}
+
+/// `NpAnnRole(K, c, arity)` (view): `annotations c = some arity`.
+pub fn ann_role(cx: &mut Cx, c: Name, arity: Nat) {
+    let (k, slot) = (cx.key, cx.slot(c));
+    cx.assume("NpAnnRole", &[k[0], k[1], slot, arity]);
+}
