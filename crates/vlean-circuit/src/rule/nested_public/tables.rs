@@ -181,20 +181,19 @@ fn projbody_nil(r: &mut Rule<'_>) {
     r.give_fact(np_proj_body(&key, tb, c(0)));
 }
 
-/// `ProjectionAt.scopes`, body `i`: `b.hasFvar = false ∧ b.allLevelParamsDefined t.levelParams
-/// ∧ b.looseBVarsBounded (t.numParams + 1) ∧ ResolvesAt source view b`, with `t.levelParams =
-/// p.lps` (raw parameters `[L, nu + L)`, N2 §0) and `t.numParams = p.nP`.
+/// `ProjectionAt.scopes`, body `i` (`NestedPublicReadings.lean:40–41`): `b.hasFvar = false ∧
+/// b.allLevelParamsDefined t.levelParams ∧ b.looseBVarsBounded (t.numParams + 1) ∧ ResolvesAt
+/// source view b`, each read from its relation (N2 v2.5), with `t.levelParams = p.lps` (the
+/// positional range `[L, nu + L)`, N2 §0) and `t.numParams = p.nP`.
 fn projbody_step(r: &mut Rule<'_>) {
     let key = key(r);
     let [tb, i, body] = ["tb", "i", "body"].map(|name| r.n(name));
     let h = hdr(r, &key);
     r.need_fact(np_proj_body(&key, tb.clone(), i.clone()));
     r.need_fact(np_tbl_body(&key, tb.clone(), i.clone(), body.clone()));
-    let node = expression(&mut r.s, &r.g, body.clone());
-    r.eq(node.fvb, c(0));
-    r.need_fact(np_lp_low(body.clone(), h.large.clone()));
-    r.le(node.lpb, h.nu + h.large);
-    r.le(node.lbr, h.n_p + c(1));
+    r.need_fact(np_no_fv(body.clone()));
+    r.need_fact(np_lp_in(body.clone(), h.large.clone(), h.nu + h.large));
+    r.need_fact(np_lbb(body.clone(), h.n_p + c(1)));
     r.need_fact(np_res(&key, c(CTOR_VIEW), body));
     r.give_fact(np_proj_body(&key, tb, i + c(1)));
 }

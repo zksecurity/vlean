@@ -537,31 +537,31 @@ fn map(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> R
     let Some(op) = map_code(case) else {
         return Err(Error(format!("unsupported shift rule {}", row.rule)));
     };
-    let [xp, yp, x, y] = ["xp", "yp", "x", "y"].map(|k| r.n(k));
+    let [x, y, xt, yt, nil, xh, yh] = ["x", "y", "xt", "yt", "nil", "xh", "yh"].map(|k| r.n(k));
     r.shape(
-        *array(xs)?
-            == ArrayNode::Snoc {
-                prefix: xp,
-                entry: x,
-            }
-            && *array(ys)?
+        *array(nil)? == ArrayNode::Nil
+            && *array(xh)?
                 == ArrayNode::Snoc {
-                    prefix: yp,
+                    prefix: nil,
+                    entry: x,
+                }
+            && *array(yh)?
+                == ArrayNode::Snoc {
+                    prefix: nil,
                     entry: y,
                 },
     )?;
-    s.np(NpFact::NpMap(op, n1, n2, n3, ea, la, xp, yp))?;
+    s.premise(Fact::Concat(xh, xt, xs))?;
+    s.premise(Fact::Concat(yh, yt, ys))?;
+    let tail_n2 = if op == 3 { natural(n2 + 1)? } else { n2 };
+    s.np(NpFact::NpMap(op, n1, tail_n2, n3, ea, la, xt, yt))?;
     match case {
         "inst1" => {
             let v = r.n("v");
             s.premise(Fact::Get(ea, 0, v))?;
             s.np(NpFact::NpInst1(x, v, n1, y))
         }
-        "lift" => s.np(NpFact::NpLift(x, n1, n2, y)),
-        "liftj" => {
-            let j = stores.expression_arrays.get(xp)?.len;
-            s.np(NpFact::NpLift(x, n1, natural(n2 + j)?, y))
-        }
+        "lift" | "liftj" => s.np(NpFact::NpLift(x, n1, n2, y)),
         "drop" => s.np(NpFact::NpDrop(x, n1, y)),
         "droplift" => {
             let z = r.n("z");

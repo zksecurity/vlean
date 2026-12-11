@@ -110,7 +110,11 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let n = |name| w.n(name);
     let [b, f] = w.key();
     Some(match row.rule.as_str() {
-        "np-recursor-rec" => NpFact::NpRecOk(b, f, n("r")),
+        "np-recursor-rec-outside"
+        | "np-recursor-rec-many"
+        | "np-recursor-rec-k"
+        | "np-recursor-rec-prop"
+        | "np-recursor-rec-fields" => NpFact::NpRecOk(b, f, n("r")),
         "np-recursor-shape-nil" => NpFact::NpShape(b, f, n("r"), 0),
         "np-recursor-shape-step" => NpFact::NpShape(b, f, n("r"), n("j").checked_add(1)?),
         "np-recursor-keys-nil" => NpFact::NpKeys(b, f, n("r"), n("j"), 0),
@@ -131,12 +135,11 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     })
 }
 
-/// `e.looseBVarsBounded 0 ∧ e.hasFvar = false`.
-fn closed(stores: &Stores<'_>, e: Id, what: &str) -> Result<u64> {
-    let node = stores.expressions.get(e)?;
-    require(node.lbr == 0, &format!("{what} has a loose bound variable"))?;
-    require(node.fvb == 0, &format!("{what} has a free variable"))?;
-    Ok(node.lpb)
+/// `e.looseBVarsBounded 0 ∧ e.hasFvar = false ∧ e.allLevelParamsDefined (recursorFormals)`.
+fn closed(s: &Structural, row: &Row<'_>, e: Id) -> Result<()> {
+    s.np(NpFact::NpLBB(e, 0))?;
+    s.np(NpFact::NpNoFv(e))?;
+    s.np(NpFact::NpLpIn(e, 0, row.n("h_nu") + row.n("h_large")))
 }
 
 /// Check an unranked `recursor` row.
@@ -147,14 +150,12 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     let np = |fact| s.np(fact);
     let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
     let expr = |id| stores.expressions.get(id).map(|e| &e.node);
-    let defined = |lpb: u64| {
-        require(
-            lpb <= n("h_nu") + n("h_large"),
-            &format!("{} has an undefined universe parameter", row.rule),
-        )
-    };
     match row.rule.as_str() {
-        "np-recursor-rec" => {
+        "np-recursor-rec-outside"
+        | "np-recursor-rec-many"
+        | "np-recursor-rec-k"
+        | "np-recursor-rec-prop"
+        | "np-recursor-rec-fields" => {
             let (r, cls, ty, gty) = (n("r"), n("cls"), n("ty"), n("gty"));
             np(w.rec_e(r))?;
             np(w.hdr())?;
@@ -170,12 +171,44 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                 ty,
                 n("inf_ty"),
             ))?;
-            let member = n("c_member");
-            let getd = if member == 0 { n("h_k") } else { member - 1 };
-            require(
-                n("tgt") == getd,
-                "np-recursor-rec target is not the class member",
-            )?;
+            let (member, n_ctors, k, rule) = (n("c_member"), n("c_n_ctors"), n("h_k"), &row.rule);
+            if rule == "np-recursor-rec-outside" {
+                require(member == 0, "np-recursor-rec-outside member class")?;
+                require(
+                    n("tgt") == k,
+                    "np-recursor-rec target is not the class member",
+                )?;
+            } else {
+                require(member != 0, &format!("{rule} outside class"))?;
+                require(
+                    n("tgt") == member - 1,
+                    "np-recursor-rec target is not the class member",
+                )?;
+                let (one, prop) = (n_ctors == 1, n("h_is_prop"));
+                match rule.as_str() {
+                    "np-recursor-rec-many" => {
+                        require(!one, "np-recursor-rec-many one constructor")?
+                    }
+                    "np-recursor-rec-k" => {
+                        require(one && k != 1, "np-recursor-rec-k K-shaped block")?
+                    }
+                    "np-recursor-rec-prop" => require(
+                        one && k == 1 && prop == 0,
+                        "np-recursor-rec-prop not a type",
+                    )?,
+                    _ => {
+                        require(
+                            one && k == 1 && prop == 1,
+                            "np-recursor-rec-fields not a K block",
+                        )?;
+                        np(NpFact::NpClsCtor(b, f, cls, 0, n("k0_slot"), n("k0_nf")))?;
+                        require(
+                            n("k0_nf") != 0,
+                            "np-recursor-rec-fields recursor is a K target",
+                        )?;
+                    }
+                }
+            }
             require(
                 n("h_rec_prefix") == n("h_n_p") + n("h_n_slots"),
                 "np-recursor-rec prefix is not nP + |slots|",
@@ -185,18 +218,10 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                 "np-recursor-rec major is not rP + nIdx",
             )?;
             np(NpFact::NpGenRecTy(b, f, cls, gty))?;
-            defined(closed(stores, gty, "np-recursor-rec generated type")?)?;
+            closed(s, &w, gty)?;
             shape(matches!(expr(n("g_ty"))?, ExprNode::Sort { .. }))?;
             np(NpFact::NpInfer(b, f, CTOR_REC, n("g_h"), 0, gty, n("g_ty")))?;
             np(NpFact::NpCmpAt(b, f, CTOR_REC, 0, ty, gty))?;
-            // `recKExpected` is false.
-            if member != 0 && n("c_n_ctors") == 1 {
-                np(NpFact::NpClsCtor(b, f, cls, 0, n("k0_slot"), n("k0_nf")))?;
-                require(
-                    !(n("h_k") == 1 && n("h_is_prop") != 0 && n("k0_nf") == 0),
-                    "np-recursor-rec recursor is a K target",
-                )?;
-            }
             require(
                 n("n_rules") == n("c_n_ctors"),
                 "np-recursor-rec rule count is not the class's constructor count",
@@ -290,11 +315,8 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             let (r, ty, gty) = (n("r"), n("ty"), n("gty"));
             np(w.rec_e(r))?;
             np(w.hdr())?;
-            defined(closed(stores, ty, "np-recursor-recty stream type")?)?;
-            require(
-                stores.expressions.get(gty)?.fvb == 0,
-                "np-recursor-recty generated type has a free variable",
-            )?;
+            closed(s, &w, ty)?;
+            np(NpFact::NpNoFv(gty))?;
             shape(matches!(expr(n("inf_ty"))?, ExprNode::Sort { .. }))?;
             np(NpFact::NpInfer(
                 b,
@@ -354,7 +376,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                 n("x_s"),
             ))?;
             np(NpFact::NpGenRule(b, f, cls, j, n("a_rec_lv"), gen))?;
-            defined(closed(stores, gen, "np-recursor-rule generated rule")?)?;
+            closed(s, &w, gen)?;
             let binders = n("h_n_p") + n("h_n_slots") + n("x_nf");
             np(NpFact::NpStripL(gen, binders, n("rbs"), n("gbody")))?;
             np(NpFact::NpResAll(b, f, r, j, n("rbs"), 0))?;
@@ -385,11 +407,8 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             let (r, j, rhs, gen) = (n("r"), n("j"), n("rhs"), n("gen"));
             np(w.rule_e(r, j))?;
             np(w.hdr())?;
-            defined(closed(stores, rhs, "np-recursor-agree stream rule")?)?;
-            require(
-                stores.expressions.get(gen)?.fvb == 0,
-                "np-recursor-agree generated rule has a free variable",
-            )?;
+            closed(s, &w, rhs)?;
+            np(NpFact::NpNoFv(gen))?;
             let (ts, tg) = (n("ts"), n("tg"));
             np(NpFact::NpInfer(b, f, STREAM, n("h1"), 0, rhs, ts))?;
             np(NpFact::NpInfer(b, f, STREAM, n("h2"), 0, gen, tg))?;

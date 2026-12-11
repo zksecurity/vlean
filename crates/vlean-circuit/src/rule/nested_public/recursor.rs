@@ -10,7 +10,11 @@ use crate::store::*;
 
 pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
     match rule {
-        "np-recursor-rec" => rec(r),
+        "np-recursor-rec-outside"
+        | "np-recursor-rec-many"
+        | "np-recursor-rec-k"
+        | "np-recursor-rec-prop"
+        | "np-recursor-rec-fields" => rec(r, rule),
         "np-recursor-shape-nil" => shape_nil(r),
         "np-recursor-shape-step" => shape_step(r),
         "np-recursor-keys-nil" => keys_nil(r),
@@ -228,23 +232,13 @@ pub(super) fn rule_e(r: &mut Rule<'_>, key: &Key, rr: E, j: E) -> [E; 4] {
     fields
 }
 
-/// `e.looseBVarsBounded 0 ∧ e.hasFvar = false` (the store's `lbr` and `fvb`).
-fn closed(r: &mut Rule<'_>, e: E) -> Expr {
-    let node = expression(&mut r.s, &r.g, e);
-    r.eq(node.lbr.clone(), c(0));
-    r.eq(node.fvb.clone(), c(0));
-    node
-}
-
-/// `e.hasFvar = false`.
-fn fvar_free(r: &mut Rule<'_>, e: E) {
-    let node = expression(&mut r.s, &r.g, e);
-    r.eq(node.fvb, c(0));
-}
-
-/// `e.allLevelParamsDefined (recursorFormals)`: every level parameter below `nu + L`.
-fn levels_defined(r: &mut Rule<'_>, node: &Expr, h: &Hdr) {
-    r.le(node.lpb.clone(), h.nu.clone() + h.large.clone());
+/// `e.looseBVarsBounded 0 = true ∧ e.hasFvar = false ∧ e.allLevelParamsDefined
+/// (recursorFormals) = true`, each read from its relation (N2 v2.5; `recursorFormals` is the
+/// positional range `[0, nu + L)`).
+fn closed(r: &mut Rule<'_>, e: E, h: &Hdr) {
+    r.need_fact(np_lbb(e.clone(), c(0)));
+    r.need_fact(np_no_fv(e.clone()));
+    r.need_fact(np_lp_in(e, c(0), h.nu.clone() + h.large.clone()));
 }
 
 /// `x ≠ 0` on a valid row.
@@ -257,13 +251,22 @@ fn nonzero(r: &mut Rule<'_>, x: E) {
 /// `streamTyped` (C37), `generatedTypes` (C38), `recursorK` (C40), `ruleShapes` (C41),
 /// `majorsFire` (C42) and `streamTypes` (C44) of `NestedPublicRelaxedCertificate.lean:261–298`.
 /// `rc.rP = recPrefix` and `rc.mI = recPrefix + nIdx` (`shape`, `NestedPublicLayout.lean`).
-fn rec(r: &mut Rule<'_>) {
+/// One rule per case of C38a's `Option.getD` and C40's `recKExpected sh M = false`
+/// (`RecCheck.lean:463–466`; `rc.isK = false` by `shape`), N2 v2.5:
+/// * `rec-outside`: `member = none`, so `getD` is `| none, d => d` (`tgt = k`) and
+///   `recKExpected` is `| _, _ => false`;
+/// * the others: `member = some t`, so `getD` is `| some t, _ => t` (`tgt = t`), and
+///   * `rec-many`: `M.ctors` is not `[c]`, `| _, _ => false`;
+///   * `| some _, [c] => p.k == 1 && p.isProp && c.2 == 0` false at its first `&&` arm
+///     (`rec-k`, `k ≠ 1`), its second (`rec-prop`, `isProp = false`) or its third
+///     (`rec-fields`, `c.2 ≠ 0`, `c = NpClsCtor(c, 0)`).
+fn rec(r: &mut Rule<'_>, rule: &str) {
     let key = key(r);
     let rr = r.n("r");
     let e = rec_e(r, &key, rr.clone());
     let h = hdr(r, &key);
     let m = cls(r, &key, e.cls.clone());
-    // `cls < nCls`: `w.classes.getD c` reads an entry.
+    // `cls < nCls`: `w.classes.getD c` reads an entry (its `default` cannot arise).
     r.lt(e.cls.clone(), h.n_cls.clone());
     // C37: `∃ u, InferAt ctorRec 0 rc.cvR.type (.sort u)`.
     let [inf_h, inf_ty, g_h, g_ty] = ["inf_h", "inf_ty", "g_h", "g_ty"].map(|name| r.n(name));
@@ -276,12 +279,40 @@ fn rec(r: &mut Rule<'_>) {
         e.ty.clone(),
         inf_ty,
     ));
-    // C38a: `rc.tgt = (w.gen.cls[c]).member.getD k` (`member` is 0 for none, else `t + 1`).
-    // Both arms of core `Option.getD` (`| some t, _ => t`, `| none, d => d`) in this one row,
-    // selected by the computed `none = [member = 0]` (owner ruling pending, review m1).
-    let none = r.s.is_zero(&r.g, m.member.clone());
-    let getd = r.s.and(none.clone(), h.k.clone() - m.member.clone() + c(1));
-    r.eq(e.tgt.clone(), m.member.clone() - c(1) + getd);
+    // C38a and C40, by case (`member` is 0 for none, else `t + 1`).
+    if rule == "np-recursor-rec-outside" {
+        r.eq(m.member.clone(), c(0));
+        r.eq(e.tgt.clone(), h.k.clone());
+    } else {
+        nonzero(r, m.member.clone());
+        r.eq(e.tgt.clone(), m.member.clone() - c(1));
+        match rule {
+            "np-recursor-rec-many" => nonzero(r, m.n_ctors.clone() - c(1)),
+            "np-recursor-rec-k" => {
+                r.eq(m.n_ctors.clone(), c(1));
+                nonzero(r, h.k.clone() - c(1));
+            }
+            "np-recursor-rec-prop" => {
+                r.eq(m.n_ctors.clone(), c(1));
+                r.eq(h.k.clone(), c(1));
+                r.eq(h.is_prop.clone(), c(0));
+            }
+            _ => {
+                r.eq(m.n_ctors.clone(), c(1));
+                r.eq(h.k.clone(), c(1));
+                r.eq(h.is_prop.clone(), c(1));
+                let [k0_slot, k0_nf] = ["k0_slot", "k0_nf"].map(|name| r.n(name));
+                r.need_fact(np_cls_ctor(
+                    &key,
+                    e.cls.clone(),
+                    c(0),
+                    k0_slot,
+                    k0_nf.clone(),
+                ));
+                nonzero(r, k0_nf);
+            }
+        }
+    }
     // C38b: `rc.rP = w.gen.nP + |w.gen.slots|`.
     r.eq(h.rec_prefix.clone(), h.n_p.clone() + h.n_slots.clone());
     // C38c: `rc.mI = rc.rP + (w.gen.cls[c]).nIdx`.
@@ -291,9 +322,9 @@ fn rec(r: &mut Rule<'_>) {
     );
     // C38d: `classGenRecTy w.gen c = some t`.
     r.need_fact(np_gen_rec_ty(&key, e.cls.clone(), e.gty.clone()));
-    // C38e–g: `t` closed, without fvars, its universe names among `rc.cvR.levelParams`.
-    let t = closed(r, e.gty.clone());
-    levels_defined(r, &t, &h);
+    // C38e–g: `t.looseBVarsBounded 0`, `t.hasFvar = false`,
+    // `t.allLevelParamsDefined rc.cvR.levelParams`.
+    closed(r, e.gty.clone(), &h);
     // C38h: `∃ u, InferAt ctorRec 0 t (.sort u)`.
     r.ex(g_ty.clone(), SORT, &[]);
     r.need_fact(np_infer(&key, c(CTOR_REC), g_h, c(0), e.gty.clone(), g_ty));
@@ -305,26 +336,6 @@ fn rec(r: &mut Rule<'_>) {
         e.ty.clone(),
         e.gty.clone(),
     ));
-    // C40: `rc.isK = recKExpected sh M` (`RecCheck.lean:463–466`) with `rc.isK = false`
-    // (`shape`). Both arms of its `match M.member, M.ctors` in this one row, selected by the
-    // computed `sole = [member ≠ none ∧ nCtors = 1]` (owner ruling pending, review m1): the arm
-    // `| some _, [c] => p.k == 1 && p.isProp && c.2 == 0` must be false where `sole`, and the
-    // arm `| _, _ => false` holds elsewhere.
-    let member = c(1) - none;
-    let one = r.s.is_zero(&r.g, m.n_ctors.clone() - c(1));
-    let at = r.s.and(member, one);
-    let sole = r.s.and(r.g.clone(), at);
-    let [k0_slot, k0_nf] = ["k0_slot", "k0_nf"].map(|name| r.n(name));
-    r.need_fact_when(
-        np_cls_ctor(&key, e.cls.clone(), c(0), k0_slot, k0_nf.clone()),
-        sole.clone(),
-    );
-    let single = r.s.is_zero(&r.g, h.k.clone() - c(1));
-    let no_fields = r.s.is_zero(&r.g, k0_nf);
-    let k_target = r.s.and(sole, single);
-    let k_prop = r.s.and(k_target, h.is_prop.clone());
-    let expected = r.s.and(k_prop, no_fields);
-    r.eq(expected, c(0));
     // C41: `rc.rules.map (ctor, nfields) = M.ctors.map (name, nF)`: equal lengths (which is
     // also C39a, `|w.gen.ctors[c]| = |gens|`, since `gens[r]` is carried rule by rule) and the
     // prefix `NpShape` over every rule.
@@ -457,9 +468,8 @@ fn recty(r: &mut Rule<'_>) {
         ["inf_h", "inf_ty", "sfvs", "srest", "gfvs", "grest", "st_h"].map(|name| r.n(name));
     // closed: `s.looseBVarsBounded 0 ∧ s.hasFvar = false ∧ g.hasFvar = false ∧
     // s.allLevelParamsDefined lps`.
-    let s = closed(r, e.ty.clone());
-    fvar_free(r, e.gty.clone());
-    levels_defined(r, &s, &h);
+    closed(r, e.ty.clone(), &h);
+    r.need_fact(np_no_fv(e.gty.clone()));
     // typed: `∃ u, b.infer source 0 s (.sort u)`.
     r.ex(inf_ty.clone(), SORT, &[]);
     r.need_fact(np_infer(&key, c(STREAM), inf_h, c(0), e.ty.clone(), inf_ty));
@@ -530,8 +540,7 @@ fn rule_ok(r: &mut Rule<'_>) {
     // C39b: `classGenRule w.gen (classRecOf …) (rc.cvR.levelParams.map .param) c x = some g`.
     r.need_fact(np_gen_rule(&key, e.cls, j.clone(), rec_lv, gen.clone()));
     // C39c–e.
-    let g = closed(r, gen.clone());
-    levels_defined(r, &g, &h);
+    closed(r, gen.clone(), &h);
     // C39f: `g.stripLams (w.gen.nP + |w.gen.slots| + x.nF) = some (rbs, _)`, each resolving.
     r.need_fact(np_strip_l(
         gen.clone(),
@@ -587,9 +596,8 @@ fn agree(r: &mut Rule<'_>) {
     let h = hdr(r, &key);
     let [ts, tg, h1, h2, h3, h4] = ["ts", "tg", "h1", "h2", "h3", "h4"].map(|name| r.n(name));
     // closed.
-    let s = closed(r, rhs.clone());
-    fvar_free(r, gen.clone());
-    levels_defined(r, &s, &h);
+    closed(r, rhs.clone(), &h);
+    r.need_fact(np_no_fv(gen.clone()));
     // typed: `∃ ts tg, infer 0 s ts ∧ infer 0 g tg ∧ streamCompare 0 ts tg ∧
     // streamCompare 0 s g`.
     r.need_fact(np_infer(&key, c(STREAM), h1, c(0), rhs.clone(), ts.clone()));

@@ -18,9 +18,10 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-iota-fire-fb-nohead" => fire_fb_nohead(r),
         "np-iota-frame" => frame(r),
         "np-iota-minors-nil" => minors_nil(r),
-        "np-iota-minors-hit" | "np-iota-minors-miss" | "np-iota-minors-other" => {
-            minors_step(r, rule)
-        }
+        "np-iota-minors-hit"
+        | "np-iota-minors-miss-before"
+        | "np-iota-minors-miss-index"
+        | "np-iota-minors-other" => minors_step(r, rule),
         "np-iota-partsof" => parts_of(r),
         "np-iota-partsat-plain" => parts_at(r, false),
         "np-iota-partsat-nested" => parts_at(r, true),
@@ -207,7 +208,8 @@ fn minors_nil(r: &mut Rule<'_>) {
 /// `minorsOf pre mot`, position `q` of `(List.range pre.length).filter fun q => match
 /// ((pre.getD q default).piTele.2).getAppFn with | .bvar m => decide (mot < q) && m ==
 /// (pre.getD q default).piTele.1 + (q - 1 - mot) | _ => false`: `hit` keeps `q` (the `bvar`
-/// case, true), `miss` drops it (the `bvar` case, false), `other` drops it (`| _ => false`).
+/// case, true), `miss-before`/`miss-index` drop it (the `bvar` case, false at the first or the
+/// second `&&` arm), `other` drops it (`| _ => false`).
 /// `piTele` is `piBinders` with the count (`NpPiAll`).
 fn minors_step(r: &mut Rule<'_>, rule: &str) {
     let key = key(r);
@@ -237,18 +239,19 @@ fn minors_step(r: &mut Rule<'_>, rule: &str) {
             r.array(false, acc2.clone(), acc, qv);
             r.give_fact(np_minors(&key, rr, mot, next, acc2));
         }
-        "np-iota-minors-miss" => {
+        // `decide (mot < q) && m == …` false at its first arm: `mot ≥ q`.
+        "np-iota-minors-miss-before" => {
             let m = r.n("m");
             r.ex(head, BVAR, std::slice::from_ref(&m));
-            // `decide (mot < q) && m == …` is false: `before` is `mot < q`.
-            let before = bit(r, "before");
-            let lt = r.s.and(r.g.clone(), before.clone());
-            let ge = r.s.and(r.g.clone(), c(1) - before);
-            r.s.lt(&lt, mot.clone(), q.clone());
-            r.s.le(&ge, q.clone(), mot.clone());
-            let same = r.s.is_zero(&r.g, m - (n + q - c(1) - mot.clone()));
-            let both = r.s.and(lt, same);
-            r.eq(both, c(0));
+            r.le(q, mot.clone());
+            r.give_fact(np_minors(&key, rr, mot, next, acc));
+        }
+        // … false at its second arm: `mot < q` and `m ≠ piTele.1 + (q - 1 - mot)`.
+        "np-iota-minors-miss-index" => {
+            let m = r.n("m");
+            r.ex(head, BVAR, std::slice::from_ref(&m));
+            r.lt(mot.clone(), q.clone());
+            nonzero(r, m - (n + q - c(1) - mot.clone()));
             r.give_fact(np_minors(&key, rr, mot, next, acc));
         }
         _ => {
@@ -309,7 +312,11 @@ fn parts_of(r: &mut Rule<'_>) {
     let us = r.n("us");
     let [_, levels, _] = r.ex(mh, CONST, &[]).fields;
     r.eq(levels, us.clone());
-    // `fd.mapIdx (fun j d => d.liftLooseBVars (rP - q) j)`.
+    // `fd.mapIdx (fun j d => d.liftLooseBVars (rP - q) j)`, core `List.mapIdx f l = go l #[]`
+    // read at `go`'s start state `(j, acc) = (0, nil)`: `ea` is the empty array (N2 v2.5).
+    let ea = r.n("ea");
+    let [snoc, ..] = r.ea(ea);
+    r.eq(snoc, c(0));
     let lift = rp - q;
     r.need_fact(np_map(
         c(3),

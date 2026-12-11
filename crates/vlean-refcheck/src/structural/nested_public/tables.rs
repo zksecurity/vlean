@@ -183,20 +183,9 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             np(w.hdr())?;
             np(NpFact::NpProjBody(b, f, tb, i))?;
             np(NpFact::NpTblBody(b, f, tb, i, body))?;
-            let node = stores.expressions.get(body)?;
-            require(
-                node.fvb == 0,
-                "np-tables-projbody-step body has a free variable",
-            )?;
-            np(NpFact::NpLpLow(body, n("h_large")))?;
-            require(
-                node.lpb <= n("h_nu") + n("h_large"),
-                "np-tables-projbody-step body has an undefined universe parameter",
-            )?;
-            require(
-                node.lbr <= n("h_n_p") + 1,
-                "np-tables-projbody-step body has a loose bound variable past the subject",
-            )?;
+            np(NpFact::NpNoFv(body))?;
+            np(NpFact::NpLpIn(body, n("h_large"), n("h_nu") + n("h_large")))?;
+            np(NpFact::NpLBB(body, n("h_n_p") + 1))?;
             np(NpFact::NpRes(b, f, CTOR_VIEW, body))
         }
         "np-tables-projall-step" => {

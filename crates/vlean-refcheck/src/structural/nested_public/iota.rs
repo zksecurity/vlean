@@ -25,7 +25,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-iota-minors-hit" => {
             NpFact::NpMinors(b, f, n("r"), n("mot"), n("q").checked_add(1)?, n("acc2"))
         }
-        "np-iota-minors-miss" | "np-iota-minors-other" => {
+        "np-iota-minors-miss-before" | "np-iota-minors-miss-index" | "np-iota-minors-other" => {
             NpFact::NpMinors(b, f, n("r"), n("mot"), n("q").checked_add(1)?, n("acc"))
         }
         "np-iota-partsof" => NpFact::NpPartsOf(
@@ -187,7 +187,10 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "np-iota-minors-nil" => {
             shape(stores.expression_arrays.get(n("acc"))?.node == vlean_cert::ArrayNode::Nil)
         }
-        "np-iota-minors-hit" | "np-iota-minors-miss" | "np-iota-minors-other" => {
+        "np-iota-minors-hit"
+        | "np-iota-minors-miss-before"
+        | "np-iota-minors-miss-index"
+        | "np-iota-minors-other" => {
             let (r, mot, q, pre) = (n("r"), n("mot"), n("q"), n("pre"));
             np(NpFact::NpMinors(b, f, r, mot, q, n("acc")))?;
             np(NpFact::NpIotaFrame(
@@ -220,18 +223,23 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                             },
                     )
                 }
-                "np-iota-minors-miss" => {
+                "np-iota-minors-miss-before" => {
+                    shape(*head == ExprNode::Bvar { index: n("m") })?;
+                    require(
+                        q <= mot,
+                        "np-iota-minors-miss-before position after the motive",
+                    )
+                }
+                "np-iota-minors-miss-index" => {
                     let m = n("m");
                     shape(*head == ExprNode::Bvar { index: m })?;
-                    let before = n("before");
-                    require(before <= 1, "np-iota-minors-miss before is not a bit")?;
                     require(
-                        (before == 1) == (mot < q),
-                        "np-iota-minors-miss misreads mot < q",
+                        mot < q,
+                        "np-iota-minors-miss-index position before the motive",
                     )?;
                     require(
-                        !(mot < q && m == n("n") + (q - 1 - mot)),
-                        "np-iota-minors-miss at the motive",
+                        m != n("n") + (q - 1 - mot),
+                        "np-iota-minors-miss-index at the motive",
                     )
                 }
                 _ => require(
@@ -265,6 +273,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             let lift = rp()
                 .checked_sub(q)
                 .ok_or_else(|| Error(format!("{rule} minor past the prefix")))?;
+            shape(stores.expression_arrays.get(n("ea"))?.node == vlean_cert::ArrayNode::Nil)?;
             np(NpFact::NpMap(
                 3,
                 lift,

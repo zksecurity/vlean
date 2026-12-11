@@ -20,8 +20,12 @@ pub(super) const COVERED: &[&str] = &[
     "np-level-neq-max-r",
     "np-level-neq-imax-l",
     "np-level-neq-imax-r",
-    "np-level-lvneqa-len",
-    "np-level-lvneqa-at",
+    "np-level-lvneqa-nil-cons",
+    "np-level-lvneqa-cons-nil",
+    "np-level-lvneqa-head",
+    "np-level-lvneqa-tail",
+    "np-level-lconcat-nil",
+    "np-level-lconcat-snoc",
     "np-level-subst-zero",
     "np-level-subst-succ",
     "np-level-subst-max",
@@ -29,7 +33,7 @@ pub(super) const COVERED: &[&str] = &[
     "np-level-subst-hit",
     "np-level-subst-keep",
     "np-level-substa-nil",
-    "np-level-substa-snoc",
+    "np-level-substa-cons",
     "np-level-subst1-zero",
     "np-level-subst1-succ",
     "np-level-subst1-max",
@@ -227,23 +231,78 @@ fn neq(rows: &mut Rows, l: u64, r: u64) -> bool {
     true
 }
 
-/// Add the rows deriving `NpLvNeqA(us, vs)` when the stored lists differ; return whether they do.
-fn lv_neq_a(rows: &mut Rows, us: u64, vs: u64) -> bool {
-    let (xs, ys) = (entries(rows, us), entries(rows, vs));
-    if xs.len() != ys.len() {
-        rows.row("np-level-lvneqa-len", &[("us", us), ("vs", vs)]);
-        return true;
-    }
-    for (i, (&a, &b)) in xs.iter().zip(&ys).enumerate() {
-        if neq(rows, a, b) {
-            let i = i as u64;
-            let (a, b) = (lget(rows, us, i), lget(rows, vs, i));
-            let fields = [("us", us), ("vs", vs), ("i", i), ("a", a), ("b", b)];
-            rows.row("np-level-lvneqa-at", &fields);
-            return true;
+/// Add the rows deriving `LConcat(a, b) = out` and return `out`.
+fn lconcat(rows: &mut Rows, a: u64, b: u64) -> u64 {
+    match cell(rows, b).0 {
+        ArrayNode::Nil => {
+            rows.row("np-level-lconcat-nil", &[("a", a), ("b", b)]);
+            a
+        }
+        ArrayNode::Snoc { prefix, entry } => {
+            let q = lconcat(rows, a, prefix);
+            let mut items = entries(rows, q);
+            items.push(entry);
+            let out = rows.levels(&items);
+            let fields = [
+                ("a", a),
+                ("b", b),
+                ("p", prefix),
+                ("q", q),
+                ("out", out),
+                ("x", entry),
+            ];
+            rows.row("np-level-lconcat-snoc", &fields);
+            out
         }
     }
-    false
+}
+
+/// `xs = x :: tail`, with the `LConcat` rows: `[nil, [x], x, tail]`.
+fn uncons(rows: &mut Rows, xs: u64) -> [u64; 4] {
+    let items = entries(rows, xs);
+    let nil = rows.levels(&[]);
+    let (single, tail) = (rows.levels(&items[..1]), rows.levels(&items[1..]));
+    assert_eq!(lconcat(rows, single, tail), xs);
+    [nil, single, items[0], tail]
+}
+
+/// Add the rows deriving `NpLvNeqA(us, vs)` when the stored lists differ; return whether they do.
+fn lv_neq_a(rows: &mut Rows, us: u64, vs: u64) -> bool {
+    let base = [("us", us), ("vs", vs)];
+    match (entries(rows, us).is_empty(), entries(rows, vs).is_empty()) {
+        (true, true) => false,
+        (true, false) => {
+            rows.row("np-level-lvneqa-nil-cons", &base);
+            true
+        }
+        (false, true) => {
+            rows.row("np-level-lvneqa-cons-nil", &base);
+            true
+        }
+        (false, false) => {
+            let [nil, su, a, ru] = uncons(rows, us);
+            let [_, sv, b, rv] = uncons(rows, vs);
+            if neq(rows, a, b) {
+                let parts = [("nil", nil), ("a", a), ("b", b), ("su", su), ("sv", sv)];
+                let fields = [&base[..], &parts, &[("ru", ru), ("rv", rv)]].concat();
+                rows.row("np-level-lvneqa-head", &fields);
+                true
+            } else if lv_neq_a(rows, ru, rv) {
+                assert_eq!(a, b, "interned equal heads");
+                let parts = [
+                    ("nil", nil),
+                    ("a", a),
+                    ("single", su),
+                    ("ru", ru),
+                    ("rv", rv),
+                ];
+                rows.row("np-level-lvneqa-tail", &[&base[..], &parts].concat());
+                true
+            } else {
+                false
+            }
+        }
+    }
 }
 
 /// Add the rows deriving `NpLSubst(l, us) = out` and return `out`.
@@ -273,27 +332,34 @@ fn subst(rows: &mut Rows, l: u64, us: u64) -> u64 {
 
 /// Add the rows deriving `NpLSubstA(vs, us) = out` and return `out`.
 fn subst_a(rows: &mut Rows, vs: u64, us: u64) -> u64 {
-    let out = match cell(rows, vs).0 {
-        ArrayNode::Nil => {
-            let out = rows.levels(&[]);
-            rows.row(
-                "np-level-substa-nil",
-                &[("vs", vs), ("us", us), ("out", out)],
-            );
-            return out;
-        }
-        ArrayNode::Snoc { prefix, entry } => {
-            let p = subst_a(rows, prefix, us);
-            let x = subst(rows, entry, us);
-            let mut items = entries(rows, p);
-            items.push(x);
-            rows.levels(&items)
-        }
-    };
-    rows.row(
-        "np-level-substa-snoc",
-        &[("vs", vs), ("us", us), ("out", out)],
-    );
+    if entries(rows, vs).is_empty() {
+        let out = rows.levels(&[]);
+        rows.row(
+            "np-level-substa-nil",
+            &[("vs", vs), ("us", us), ("out", out)],
+        );
+        return out;
+    }
+    let [nil, single, a, rest] = uncons(rows, vs);
+    let a2 = subst(rows, a, us);
+    let rest2 = subst_a(rows, rest, us);
+    let single2 = rows.levels(&[a2]);
+    let items = [vec![a2], entries(rows, rest2)].concat();
+    let out = rows.levels(&items);
+    assert_eq!(lconcat(rows, single2, rest2), out);
+    let fields = [
+        ("vs", vs),
+        ("us", us),
+        ("out", out),
+        ("nil", nil),
+        ("a", a),
+        ("single", single),
+        ("rest", rest),
+        ("a_prime", a2),
+        ("single_prime", single2),
+        ("rest_prime", rest2),
+    ];
+    rows.row("np-level-substa-cons", &fields);
     out
 }
 
@@ -815,11 +881,12 @@ fn neq_child(rule: &str, build: fn(&mut Rows, u64, u64) -> u64, side: usize) {
     assert!(neq(&mut rows, l, r));
     assert_eq!(rows.nth(rule, 0).rule, rule);
     rows.accept(&m);
-    // Rejected: the other side differs, this one does not.
+    // Rejected: this side does not differ (for `-l` the right side does; for `-r`, whose left
+    // sides must be one id, nothing differs).
     let (l, r) = if side == 0 {
         (build(&mut rows, z, p), build(&mut rows, z, q))
     } else {
-        (build(&mut rows, p, z), build(&mut rows, q, z))
+        (build(&mut rows, p, z), build(&mut rows, p, z))
     };
     rows.row(rule, &[("l", l), ("r", r)]);
     rows.reject(&m, &missing("ClNeq"), Expect::Bus(Bus::ClNeq), rule);
@@ -883,59 +950,197 @@ fn neq_agrees_with_conleche() {
 // NpLvNeqA.
 
 #[test]
-fn lvneqa_len() {
+fn lvneqa_nil_cons() {
     let m = Mutations::new();
     let mut rows = Rows::new();
     let z = rows.zero();
-    let (us, vs) = (rows.levels(&[z]), rows.levels(&[z, z]));
+    let (us, vs) = (rows.levels(&[]), rows.levels(&[z]));
     assert!(lv_neq_a(&mut rows, us, vs));
     rows.accept(&m);
-    // Rejected: two lists of one length.
-    let p = rows.param(0);
-    let vs = rows.levels(&[p]);
-    rows.row("np-level-lvneqa-len", &[("us", us), ("vs", vs)]);
-    let air = air_of(&m, "np-level-lvneqa-len");
+    // Rejected: `us` is not empty.
+    rows.row("np-level-lvneqa-nil-cons", &[("us", vs), ("vs", vs)]);
+    let air = air_of(&m, "np-level-lvneqa-nil-cons");
     rows.reject(
         &m,
-        "of one length",
+        "shape mismatch",
         Expect::Air(air),
-        "len on equal lengths",
+        "nil-cons on two cells",
     );
 }
 
 #[test]
-fn lvneqa_at() {
+fn lvneqa_cons_nil() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let z = rows.zero();
+    let (us, vs) = (rows.levels(&[z]), rows.levels(&[]));
+    assert!(lv_neq_a(&mut rows, us, vs));
+    rows.accept(&m);
+    // Rejected: both lists are empty.
+    rows.row("np-level-lvneqa-cons-nil", &[("us", vs), ("vs", vs)]);
+    let air = air_of(&m, "np-level-lvneqa-cons-nil");
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "cons-nil on two nils",
+    );
+}
+
+#[test]
+fn lvneqa_head() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (z, p, q) = (rows.zero(), rows.param(0), rows.param(1));
+    // The heads decide before the lengths are compared.
+    let (us, vs) = (rows.levels(&[z, p]), rows.levels(&[p]));
+    assert!(lv_neq_a(&mut rows, us, vs));
+    assert_eq!(count(&rows, "np-level-lvneqa-head"), 1);
+    rows.accept(&m);
+    // Rejected: both heads are `zero`.
+    let vs = rows.levels(&[z, q]);
+    let [nil, su, a, ru] = uncons(&mut rows, us);
+    let [_, sv, b, rv] = uncons(&mut rows, vs);
+    let fields = [
+        ("us", us),
+        ("vs", vs),
+        ("nil", nil),
+        ("a", a),
+        ("b", b),
+        ("su", su),
+        ("sv", sv),
+        ("ru", ru),
+        ("rv", rv),
+    ];
+    rows.row("np-level-lvneqa-head", &fields);
+    rows.reject(
+        &m,
+        &missing("ClNeq"),
+        Expect::Bus(Bus::ClNeq),
+        "head on equal heads",
+    );
+}
+
+#[test]
+fn lvneqa_tail() {
     let m = Mutations::new();
     let mut rows = Rows::new();
     let (z, p, q) = (rows.zero(), rows.param(0), rows.param(1));
     let (us, vs) = (rows.levels(&[z, p]), rows.levels(&[z, q]));
     assert!(lv_neq_a(&mut rows, us, vs));
+    assert_eq!(count(&rows, "np-level-lvneqa-tail"), 1);
     rows.accept(&m);
-    // Rejected: position 0 holds `zero` in both.
-    lget(&mut rows, us, 0);
-    lget(&mut rows, vs, 0);
-    let fields = [("us", us), ("vs", vs), ("i", 0), ("a", z), ("b", z)];
-    rows.row("np-level-lvneqa-at", &fields);
+    // Rejected: equal tails.
+    let [nil, single, a, ru] = uncons(&mut rows, us);
+    let fields = [
+        ("us", us),
+        ("vs", us),
+        ("nil", nil),
+        ("a", a),
+        ("single", single),
+        ("ru", ru),
+        ("rv", ru),
+    ];
+    rows.row("np-level-lvneqa-tail", &fields);
+    let reason = "missing structural premise NestedPublic(NpLvNeqA(";
     rows.reject(
         &m,
-        &missing("ClNeq"),
-        Expect::Bus(Bus::ClNeq),
-        "at on equal entries",
+        reason,
+        Expect::Bus(Bus::NpLvNeqA),
+        "tail on equal tails",
     );
-    // Rejected: an entry that is not at the index.
+    // Rejected: different heads read as one: `[p, zero]` against `[q, succ zero]`.
     let mut rows = Rows::new();
     let (z, p, q) = (rows.zero(), rows.param(0), rows.param(1));
-    let (us, vs) = (rows.levels(&[z, p]), rows.levels(&[z, q]));
-    lget(&mut rows, us, 1);
-    assert!(neq(&mut rows, p, q));
-    let fields = [("us", us), ("vs", vs), ("i", 1), ("a", p), ("b", q)];
-    rows.row("np-level-lvneqa-at", &fields);
+    let one = rows.succ(z);
+    let (us, vs) = (rows.levels(&[p, z]), rows.levels(&[q, one]));
+    let [nil, single, a, ru] = uncons(&mut rows, us);
+    let [_, _, _, rv] = uncons(&mut rows, vs);
+    assert!(lv_neq_a(&mut rows, ru, rv));
+    let fields = [
+        ("us", us),
+        ("vs", vs),
+        ("nil", nil),
+        ("a", a),
+        ("single", single),
+        ("ru", ru),
+        ("rv", rv),
+    ];
+    rows.row("np-level-lvneqa-tail", &fields);
+    let reason = "missing structural premise NestedPublic(LConcat(";
     rows.reject(
         &m,
-        "missing structural premise LGet",
-        Expect::Bus(Bus::LGet),
-        "at without lget",
+        reason,
+        Expect::Bus(Bus::LConcat),
+        "tail on different heads",
     );
+}
+
+// LConcat.
+
+#[test]
+fn lconcat_nil() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let z = rows.zero();
+    let (a, b) = (rows.levels(&[z]), rows.levels(&[]));
+    assert_eq!(lconcat(&mut rows, a, b), a);
+    rows.accept(&m);
+    // Rejected: `b` has an entry.
+    rows.row("np-level-lconcat-nil", &[("a", a), ("b", a)]);
+    let air = air_of(&m, "np-level-lconcat-nil");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "nil on a cell");
+}
+
+#[test]
+fn lconcat_snoc() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (z, p, q) = (rows.zero(), rows.param(0), rows.param(1));
+    let (a, b) = (rows.levels(&[z]), rows.levels(&[p, q]));
+    assert_eq!(lconcat(&mut rows, a, b), rows.levels(&[z, p, q]));
+    rows.accept(&m);
+    // Rejected: the last entry of `out` is not `b`'s.
+    let (prefix, q2) = (rows.levels(&[p]), rows.levels(&[z, p]));
+    let out = rows.levels(&[z, p, z]);
+    let fields = [
+        ("a", a),
+        ("b", b),
+        ("p", prefix),
+        ("q", q2),
+        ("out", out),
+        ("x", q),
+    ];
+    rows.row("np-level-lconcat-snoc", &fields);
+    let air = air_of(&m, "np-level-lconcat-snoc");
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "snoc changes the entry",
+    );
+}
+
+/// On generated pairs of level arrays, `LConcat` gives list append.
+#[test]
+fn lconcat_agrees_with_append() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let mut rng = Rng(0x2b99_2ddf_a232_49d6);
+    for case in 0..32 {
+        let xs: Vec<_> = (0..rng.below(4)).map(|_| rng.level(1, 3)).collect();
+        let ys: Vec<_> = (0..rng.below(4)).map(|_| rng.level(1, 3)).collect();
+        let appended: Vec<_> = xs.iter().chain(&ys).map(|l| store(&mut rows, l)).collect();
+        let xs: Vec<_> = xs.iter().map(|l| store(&mut rows, l)).collect();
+        let ys: Vec<_> = ys.iter().map(|l| store(&mut rows, l)).collect();
+        let (a, b) = (rows.levels(&xs), rows.levels(&ys));
+        assert_eq!(
+            lconcat(&mut rows, a, b),
+            rows.levels(&appended),
+            "case {case}"
+        );
+    }
+    rows.accept(&m);
 }
 
 /// On generated pairs of lists, `NpLvNeqA` is derived exactly when the lists differ.
@@ -1112,7 +1317,7 @@ fn substa_nil() {
 }
 
 #[test]
-fn substa_snoc() {
+fn substa_cons() {
     let m = Mutations::new();
     let mut rows = Rows::new();
     let (z, p, q) = (rows.zero(), rows.param(0), rows.param(1));
@@ -1120,17 +1325,45 @@ fn substa_snoc() {
     let expected = rows.levels(&[q, z]);
     assert_eq!(subst_a(&mut rows, vs, us), expected);
     rows.accept(&m);
-    // Rejected: the last entry is kept.
-    rows.row(
-        "np-level-substa-snoc",
-        &[("vs", vs), ("us", us), ("out", vs)],
-    );
+    // Rejected: the tail `[p]` is kept.
+    let [nil, single, a, rest] = uncons(&mut rows, vs);
+    let fields = [
+        ("vs", vs),
+        ("us", us),
+        ("out", vs),
+        ("nil", nil),
+        ("a", a),
+        ("single", single),
+        ("rest", rest),
+        ("a_prime", a),
+        ("single_prime", single),
+        ("rest_prime", rest),
+    ];
+    rows.row("np-level-substa-cons", &fields);
+    let reason = "missing structural premise NestedPublic(NpLSubstA(";
     rows.reject(
         &m,
-        &missing("NpLSubst"),
-        Expect::Bus(Bus::NpLSubst),
-        "snoc keeps entry",
+        reason,
+        Expect::Bus(Bus::NpLSubstA),
+        "cons keeps the tail",
     );
+}
+
+/// `max-r`/`imax-r` need the left sides to be one id: `(isFalse h, _)` is tried first.
+#[test]
+fn neq_right_needs_equal_left() {
+    let m = Mutations::new();
+    for (rule, max) in [("np-level-neq-max-r", true), ("np-level-neq-imax-r", false)] {
+        let mut rows = Rows::new();
+        let (z, p, q) = (rows.zero(), rows.param(0), rows.param(1));
+        let one = rows.succ(z);
+        let build = |rows: &mut Rows, a, b| if max { rows.max(a, b) } else { rows.imax(a, b) };
+        let (l, r) = (build(&mut rows, p, z), build(&mut rows, q, one));
+        assert!(neq(&mut rows, z, one));
+        rows.row(rule, &[("l", l), ("r", r)]);
+        let air = air_of(&m, rule);
+        rows.reject(&m, "shape mismatch", Expect::Air(air), rule);
+    }
 }
 
 // NpLSubst1.

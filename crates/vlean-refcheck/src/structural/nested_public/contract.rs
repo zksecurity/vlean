@@ -59,14 +59,20 @@ pub(crate) enum NpFact {
     NpWsc(Id, u64),
     /// `NpWscA(xs:EA, d:N, j:N)`: `WScoped d` for all of `xs.drop j` — K57
     NpWscA(Id, u64, u64),
-    /// `NpLpLow(e:E, lo:N)`: every level param raw index `≥ lo` — K23 with `lpb`
-    NpLpLow(Id, u64),
-    /// `NpLvLow(l:L, lo:N)`: every level param raw index `≥ lo` — K23 with `lpb`
-    NpLvLow(Id, u64),
-    /// `NpLvLowA(us:LA, lo:N)`: every level param raw index `≥ lo` — K23 with `lpb`
-    NpLvLowA(Id, u64),
+    /// `NpLpIn(e:E, lo:N, hi:N)`: `allLevelParamsDefined` at the positional range `[lo, hi)`: every level parameter of `e`, annotations included, has raw index in `[lo, hi)` (`Level.lean:254–265`; v2.5)
+    NpLpIn(Id, u64, u64),
+    /// `NpLvIn(l:L, lo:N, hi:N)`: every level parameter of `l` has raw index in `[lo, hi)` (v2.5)
+    NpLvIn(Id, u64, u64),
+    /// `NpLvInA(us:LA, lo:N, hi:N)`: every level parameter of `us` has raw index in `[lo, hi)` (`List.all`, through `LConcat`; v2.5)
+    NpLvInA(Id, u64, u64),
     /// `NpNeq(x:E, y:E)`: `(x == y) = false` (structural, annotations included) — decision 1
     NpNeq(Id, Id),
+    /// `NpLBB(e:E, k:N)`: `looseBVarsBounded k e = true` (`CL:Kernel/ExprOps.lean:47–56`; v2.5)
+    NpLBB(Id, u64),
+    /// `NpNoFv(e:E)`: `hasFvar e = false` (`CL:Kernel/ExprOps.lean:61–67`; v2.5)
+    NpNoFv(Id),
+    /// `NpScopeA(xs:EA, d:N, j:N)`: `(xs.drop j).all (fun x => x.bvarB == 0 && x.fvarB ≤ d)` (v2.5)
+    NpScopeA(Id, u64, u64),
     /// `NpTake(xs:EA, m:N, p:EA)`: `p = xs.take m` (total) — `List.take`
     NpTake(Id, u64, Id),
     /// `NpDropL(xs:EA, m:N, ys:EA)`: `ys = xs.drop m` (total) — `List.drop`
@@ -115,6 +121,8 @@ pub(crate) enum NpFact {
     NpLvlEq(Id, Id),
     /// `ClByCases(f:N, p:N, l:L, r:L, diff:N, res:N)`: `byCases f p l r diff = res` (`res` coded as in `ClLeq`; Tier 2), `CL:Kernel/Level.lean:128–135` (v2.2)
     ClByCases(u64, u64, Id, Id, u64, u64),
+    /// `LConcat(a:LA, b:LA, out:LA)`: `out = a ++ b` on level arrays (unranked; rules `np-level-lconcat-nil`/`-snoc` as for `Concat`; v2.4)
+    LConcat(Id, Id, Id),
     /// `NpHdr(block:EA, first:N, q:N, nu:N, n_p:N, large:N, k:N, n_recs:N, n_aux:N, n_slots:N, n_cls:N, n_minors:N, n_rules_tot:N, n_tbls:N, rec_prefix:N, sort:L, is_prop:N, recursive:N)`: scalar header
     NpHdr(
         Id,
@@ -593,10 +601,13 @@ impl NpFact {
             "NpDepth" if v.len() == 2 => Self::NpDepth(v[0], v[1]),
             "NpWsc" if v.len() == 2 => Self::NpWsc(v[0], v[1]),
             "NpWscA" if v.len() == 3 => Self::NpWscA(v[0], v[1], v[2]),
-            "NpLpLow" if v.len() == 2 => Self::NpLpLow(v[0], v[1]),
-            "NpLvLow" if v.len() == 2 => Self::NpLvLow(v[0], v[1]),
-            "NpLvLowA" if v.len() == 2 => Self::NpLvLowA(v[0], v[1]),
+            "NpLpIn" if v.len() == 3 => Self::NpLpIn(v[0], v[1], v[2]),
+            "NpLvIn" if v.len() == 3 => Self::NpLvIn(v[0], v[1], v[2]),
+            "NpLvInA" if v.len() == 3 => Self::NpLvInA(v[0], v[1], v[2]),
             "NpNeq" if v.len() == 2 => Self::NpNeq(v[0], v[1]),
+            "NpLBB" if v.len() == 2 => Self::NpLBB(v[0], v[1]),
+            "NpNoFv" if v.len() == 1 => Self::NpNoFv(v[0]),
+            "NpScopeA" if v.len() == 3 => Self::NpScopeA(v[0], v[1], v[2]),
             "NpTake" if v.len() == 3 => Self::NpTake(v[0], v[1], v[2]),
             "NpDropL" if v.len() == 3 => Self::NpDropL(v[0], v[1], v[2]),
             "NpStrip" if v.len() == 4 => Self::NpStrip(v[0], v[1], v[2], v[3]),
@@ -621,6 +632,7 @@ impl NpFact {
             "NpLvNeqA" if v.len() == 2 => Self::NpLvNeqA(v[0], v[1]),
             "NpLvlEq" if v.len() == 2 => Self::NpLvlEq(v[0], v[1]),
             "ClByCases" if v.len() == 6 => Self::ClByCases(v[0], v[1], v[2], v[3], v[4], v[5]),
+            "LConcat" if v.len() == 3 => Self::LConcat(v[0], v[1], v[2]),
             "NpHdr" if v.len() == 18 => Self::NpHdr(
                 v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12],
                 v[13], v[14], v[15], v[16], v[17],

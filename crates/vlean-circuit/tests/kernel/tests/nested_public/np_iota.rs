@@ -27,7 +27,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-iota-frame",
     "np-iota-minors-nil",
     "np-iota-minors-hit",
-    "np-iota-minors-miss",
+    "np-iota-minors-miss-before",
+    "np-iota-minors-miss-index",
     "np-iota-minors-other",
     "np-iota-partsof",
     "np-iota-partsat-plain",
@@ -416,8 +417,13 @@ fn minors_rows(b: &mut Block, r: u64, f: &FrameIds, mot: u64) -> Vec<u64> {
                 b.row("np-iota-minors-hit", &fields);
             }
             Cl::BVar(m) => {
-                fields.extend([("m", m), ("before", u64::from(mot < q))]);
-                b.row("np-iota-minors-miss", &fields);
+                fields.push(("m", m));
+                let rule = if mot < q {
+                    "np-iota-minors-miss-index"
+                } else {
+                    "np-iota-minors-miss-before"
+                };
+                b.row(rule, &fields);
             }
             _ => b.row("np-iota-minors-other", &fields),
         }
@@ -925,7 +931,8 @@ fn minors() {
     let rows = &s.b.rows;
     for rule in [
         "np-iota-minors-hit",
-        "np-iota-minors-miss",
+        "np-iota-minors-miss-before",
+        "np-iota-minors-miss-index",
         "np-iota-minors-other",
     ] {
         assert!(
@@ -934,20 +941,29 @@ fn minors() {
         );
     }
     s.b.rows.accept(&m);
-    // Rejected: position 2 dropped by `miss` where it is the motive's minor (`mot = 0`), and
-    // kept by `hit` where it is not (`mot = 1`).
-    for (mot, honest, forged, reason) in [
+    // Rejected: position 2 dropped by either `miss` where it is the motive's minor (`mot = 0`),
+    // and kept by `hit` where it is not (`mot = 1`).
+    for (mot, honest, forged, reason, expect) in [
         (
             0,
             "np-iota-minors-hit",
-            "np-iota-minors-miss",
+            "np-iota-minors-miss-index",
             "at the motive",
+            None,
+        ),
+        (
+            0,
+            "np-iota-minors-hit",
+            "np-iota-minors-miss-before",
+            "position after the motive",
+            Some(Bus::Range12),
         ),
         (
             1,
-            "np-iota-minors-miss",
+            "np-iota-minors-miss-index",
             "np-iota-minors-hit",
             "not the motive",
+            None,
         ),
     ] {
         let mut s = Scenario::new();
@@ -966,7 +982,6 @@ fn minors() {
             // `acc` is empty below position 2 at `mot = 1`.
             let qv = s.b.rows.bvar(2);
             let acc2 = s.b.rows.exprs(&[qv]);
-            row.fields.remove("before");
             row.fields
                 .insert("acc2".into(), vlean_cert::Field::Integer(acc2));
             row.fields
@@ -974,12 +989,10 @@ fn minors() {
         } else {
             row.fields.remove("acc2");
             row.fields.remove("qv");
-            row.fields
-                .insert("before".into(), vlean_cert::Field::Integer(1));
         }
         s.b.rows.certificate_mut().rules.push(row);
-        s.b.rows
-            .reject(&m, reason, Expect::Air(air_of(&m, forged)), forged);
+        let expect = expect.map_or(Expect::Air(air_of(&m, forged)), Expect::Bus);
+        s.b.rows.reject(&m, reason, expect, forged);
     }
 }
 

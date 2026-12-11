@@ -544,8 +544,8 @@ fn proj_rows(b: &mut Block, tb: u64, member: u64, slot: u64, ctor: u64, bodies: 
     proj_rows_skip(b, tb, member, slot, ctor, bodies, &[]);
 }
 
-/// [`proj_rows`] without the bodies' `NpLpLow` (`skip` holds it) or with their `NpRes` stated
-/// by hand (`skip` holds `NpRes`).
+/// [`proj_rows`] without the bodies' `NpNoFv`, `NpLpIn` or `NpLBB` facts where `skip` holds them,
+/// or with their `NpRes` stated by hand (`skip` holds `NpRes`).
 fn proj_rows_skip(
     b: &mut Block,
     tb: u64,
@@ -555,12 +555,18 @@ fn proj_rows_skip(
     bodies: &[Cl],
     skip: &[Bus],
 ) {
-    let large = b.hdr[3];
+    let (large, hi, n_p) = (b.hdr[3], b.hdr[1] + b.hdr[3], b.hdr[H_N_P]);
     b.row("np-tables-projbody-nil", &[("tb", tb)]);
     for (i, body) in bodies.iter().enumerate() {
         let body = store(&mut b.rows, body);
-        if !skip.contains(&Bus::NpLpLow) {
-            b.rows.assume(Bus::NpLpLow, &[body, large]);
+        for (bus, values) in [
+            (Bus::NpNoFv, vec![body]),
+            (Bus::NpLpIn, vec![body, large, hi]),
+            (Bus::NpLBB, vec![body, n_p + 1]),
+        ] {
+            if !skip.contains(&bus) {
+                b.rows.assume(bus, &values);
+            }
         }
         if skip.contains(&Bus::NpRes) {
             b.assume(Bus::NpRes, &[2, body]);
@@ -616,16 +622,17 @@ fn proj() {
     // and `Sort 0`.
     assert_eq!(tables, vec![vec![cl::bvar(1), cl::sort0()]]);
     b.rows.accept(&m);
-    // Rejected: a body with a loose variable past the subject (`lbr ≤ nP + 1` fails).
+    // Rejected: a body with a loose variable past the subject (`looseBVarsBounded (nP + 1)`
+    // does not hold for `bvar 5`).
     let mut b = with_params(1);
     let far = b.rows.bvar(5);
     let [nat, zero, ..] = b.slots;
-    proj_rows(&mut b, 0, 0, nat, zero, &[cl::bvar(5)]);
+    proj_rows_skip(&mut b, 0, 0, nat, zero, &[cl::bvar(5)], &[Bus::NpLBB]);
     b.assume(Bus::NpTblBody, &[0, 0, far]);
     b.rows.reject(
         &m,
-        "loose bound variable past the subject",
-        Expect::Bus(Bus::Range12),
+        &format!("{MISSING}NpLBB("),
+        Expect::Bus(Bus::NpLBB),
         "projection body out of scope",
     );
     // Rejected: a table whose structure constant is not in the view.
@@ -655,59 +662,27 @@ fn projbody() {
         b.assume(Bus::NpTblBody, &[0, i as u64, body]);
     }
     b.rows.accept(&m);
-    // Rejected: a body with a universe parameter past `nu + L`.
-    let mut b = with_params(1);
-    let body = cl::sort(ClLevel::Param(4));
-    proj_rows(&mut b, 0, 0, nat, zero, std::slice::from_ref(&body));
-    let body = store(&mut b.rows, &body);
-    b.assume(Bus::NpTblBody, &[0, 0, body]);
-    b.rows.reject(
-        &m,
-        "undefined universe parameter",
-        Expect::Bus(Bus::Range12),
-        "projbody above the universe names",
-    );
-    // Rejected: a body with a universe parameter below the block's (`NpLpLow(body, L)` with
-    // `L = 1` does not hold for `Sort u_0`), and a body with a free variable (`fvb = 0`).
-    let mut b = with_params(1);
-    b.hdr[3] = 1;
-    let body = cl::sort(ClLevel::Param(0));
-    proj_rows_skip(
-        &mut b,
-        0,
-        0,
-        nat,
-        zero,
-        std::slice::from_ref(&body),
-        &[Bus::NpLpLow],
-    );
-    let body = store(&mut b.rows, &body);
-    b.assume(Bus::NpTblBody, &[0, 0, body]);
-    b.rows.reject(
-        &m,
-        &format!("{MISSING}NpLpLow("),
-        Expect::Bus(Bus::NpLpLow),
-        "projbody below the universe names",
-    );
-    let mut b = with_params(1);
-    let body = cl::fvar(0, cl::sort0());
-    proj_rows_skip(
-        &mut b,
-        0,
-        0,
-        nat,
-        zero,
-        std::slice::from_ref(&body),
-        &[Bus::NpRes],
-    );
-    let body = store(&mut b.rows, &body);
-    b.assume(Bus::NpTblBody, &[0, 0, body]);
-    b.rows.reject(
-        &m,
-        "free variable",
-        Expect::Air(air_of(&m, "np-tables-projbody-step")),
-        "projbody with a free variable",
-    );
+    // Rejected: a body with a universe parameter outside `[L, nu + L)` (`Sort u_4`), and a body
+    // with a free variable: their `allLevelParamsDefined`, resp. `hasFvar = false`, do not hold.
+    for (body, bus) in [
+        (cl::sort(ClLevel::Param(4)), Bus::NpLpIn),
+        (cl::fvar(0, cl::sort0()), Bus::NpNoFv),
+    ] {
+        let mut b = with_params(1);
+        proj_rows_skip(
+            &mut b,
+            0,
+            0,
+            nat,
+            zero,
+            std::slice::from_ref(&body),
+            &[bus, Bus::NpRes],
+        );
+        let body = store(&mut b.rows, &body);
+        b.assume(Bus::NpTblBody, &[0, 0, body]);
+        b.rows
+            .reject(&m, MISSING, Expect::Bus(bus), "projbody outside its scopes");
+    }
     // Rejected: a body that is not the table's.
     let mut b = with_params(1);
     proj_rows(&mut b, 0, 0, nat, zero, &[cl::sort0()]);

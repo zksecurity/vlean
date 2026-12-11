@@ -12,7 +12,11 @@ use super::*;
 
 /// The rules of `docs/nested-public/recursor.json` that this module controls.
 pub(super) const COVERED: &[&str] = &[
-    "np-recursor-rec",
+    "np-recursor-rec-outside",
+    "np-recursor-rec-many",
+    "np-recursor-rec-k",
+    "np-recursor-rec-prop",
+    "np-recursor-rec-fields",
     "np-recursor-shape-nil",
     "np-recursor-shape-step",
     "np-recursor-keys-nil",
@@ -154,6 +158,28 @@ impl Block {
     pub(super) fn assume(&mut self, bus: Bus, rest: &[u64]) {
         let values = [&self.key[..], rest].concat();
         self.rows.assume(bus, &values);
+    }
+
+    /// `e.looseBVarsBounded 0`, `e.hasFvar = false` and `e.allLevelParamsDefined` at
+    /// `recursorFormals` (`[0, nu + L)`), stated by hand unless in `skip`.
+    pub(super) fn assume_closed(&mut self, skip: &[Bus], e: u64) {
+        let hi = self.hdr[1] + self.hdr[3];
+        for (bus, values) in [
+            (Bus::NpLBB, vec![e, 0]),
+            (Bus::NpNoFv, vec![e]),
+            (Bus::NpLpIn, vec![e, 0, hi]),
+        ] {
+            if !skip.contains(&bus) {
+                self.rows.assume(bus, &values);
+            }
+        }
+    }
+
+    /// `e.hasFvar = false`, stated by hand unless in `skip`.
+    pub(super) fn assume_no_fv(&mut self, skip: &[Bus], e: u64) {
+        if !skip.contains(&Bus::NpNoFv) {
+            self.rows.assume(Bus::NpNoFv, &[e]);
+        }
     }
 
     /// State `bus(K, rest…)` by hand unless `bus` is `skip`.
@@ -464,24 +490,26 @@ impl Recs {
             .assume_unless(skip, Bus::NpClsCtor, &[c as u64, 0, slot, nf]);
     }
 
-    /// The `np-recursor-rec` row of recursor `r` and its premises, except those of `skip`
-    /// (`NpShape`, `NpNestedOk`, `NpRecTy` are stated by hand too).
-    fn rec_row(&mut self, r: usize, skip: &[Bus]) {
+    /// The `rule` row (`np-recursor-rec-*`) of recursor `r` and its premises, except those of
+    /// `skip` (`NpShape`, `NpNestedOk`, `NpRecTy` are stated by hand too).
+    fn rec_row(&mut self, r: usize, rule: &str, skip: &[Bus]) {
         let t = self.terms;
         let [_, _, _, n_rules, ty, cls, gty] = self.rec[r];
         let mut fields = self.rec_fields(r);
         fields.extend(self.b.hdr_fields());
         fields.extend(named(&CLS, &self.cls[cls as usize]));
         let [k0_slot, k0_nf] = self.ctor[cls as usize];
+        if rule == "np-recursor-rec-fields" {
+            fields.extend([("k0_slot", k0_slot), ("k0_nf", k0_nf)]);
+            self.assume_cls_ctor(skip, cls as usize);
+        }
         fields.extend([
-            ("k0_slot", k0_slot),
-            ("k0_nf", k0_nf),
             ("inf_h", 3),
             ("inf_ty", t.s1),
             ("g_h", if gty == ty { 3 } else { 4 }),
             ("g_ty", t.s1),
         ]);
-        self.b.row("np-recursor-rec", &fields);
+        self.b.row(rule, &fields);
         self.assume_rec(skip, r);
         self.b.assume_hdr(skip);
         self.assume_cls(skip, cls as usize);
@@ -492,114 +520,148 @@ impl Recs {
             b.assume_unless(skip, Bus::NpRecTy, &[r as u64]);
         }
         b.assume_unless(skip, Bus::NpGenRecTy, &[cls, gty]);
+        b.assume_closed(skip, gty);
         b.assume_unless(skip, Bus::NpCmpAt, &[3, 0, ty, gty]);
         b.assume_unless(skip, Bus::NpShape, &[r as u64, n_rules]);
         b.assume_unless(skip, Bus::NpNestedOk, &[r as u64]);
-        if self.cls[cls as usize][5] != 0 {
-            self.assume_cls_ctor(skip, cls as usize);
+    }
+
+    /// The block of recursor 0 reshaped for the case `rule` of `recKExpected = false` (the
+    /// default block is a type: `rec-prop`).
+    fn for_case(rule: &str) -> Self {
+        let mut s = Self::new();
+        match rule {
+            "np-recursor-rec-many" => {
+                s.cls[0][6] = 2;
+                s.rec[0][3] = 2;
+            }
+            "np-recursor-rec-k" => s.b.hdr[4] = 2,
+            "np-recursor-rec-fields" => s.b.hdr[14] = 1,
+            _ => (),
         }
+        s
     }
 }
 
 const MISSING: &str = "missing structural premise NestedPublic(";
 
+const PROP: &str = "np-recursor-rec-prop";
+const OUTSIDE: &str = "np-recursor-rec-outside";
+
 #[test]
 fn rec() {
     let m = Mutations::new();
-    // Accepted: recursor 0 (member class, stored type = generated type, `recKExpected` read
-    // through the class's one constructor) and recursor 1 (outside class, `NpRecTy`).
+    // Accepted: recursor 1 (outside class, `NpRecTy`), and recursor 0 (member class, stored
+    // type = generated type) in each case of `recKExpected = false`.
     let mut s = Recs::new();
-    s.rec_row(0, &[]);
-    s.rec_row(1, &[]);
+    s.rec_row(1, OUTSIDE, &[]);
     s.b.rows.accept(&m);
+    for rule in [
+        "np-recursor-rec-many",
+        "np-recursor-rec-k",
+        PROP,
+        "np-recursor-rec-fields",
+    ] {
+        let mut s = Recs::for_case(rule);
+        s.rec_row(0, rule, &[]);
+        s.b.rows.accept(&m);
+    }
+    // Rejected: each case at a block outside it.
+    for (rule, reason) in [
+        (OUTSIDE, "member class"),
+        ("np-recursor-rec-many", "one constructor"),
+        ("np-recursor-rec-k", "K-shaped block"),
+        (PROP, "not a type"),
+        ("np-recursor-rec-fields", "is a K target"),
+    ] {
+        let mut s = match rule {
+            PROP => Recs::for_case("np-recursor-rec-fields"),
+            "np-recursor-rec-fields" => {
+                let mut s = Recs::for_case(rule);
+                s.ctor[0][1] = 0;
+                s
+            }
+            _ => Recs::new(),
+        };
+        s.rec_row(0, rule, &[]);
+        s.b.rows
+            .reject(&m, reason, Expect::Air(air_of(&m, rule)), rule);
+    }
     // Rejected: recursor 1's types differ, so `RecTypeAt` is read.
     let mut s = Recs::new();
-    s.rec_row(1, &[Bus::NpRecTy]);
+    s.rec_row(1, OUTSIDE, &[Bus::NpRecTy]);
     s.b.rows.reject(
         &m,
         &format!("{MISSING}NpRecTy("),
         Expect::Bus(Bus::NpRecTy),
         "rec without RecTypeAt",
     );
-    // Rejected: a proposition with one member whose class has one constructor without fields
-    // is a K target (`recKExpected = true`), and the stream's flag is false.
-    let mut s = Recs::new();
-    s.b.hdr[14] = 1;
-    s.ctor[0][1] = 0;
-    s.rec_row(0, &[]);
-    s.b.rows.reject(
-        &m,
-        "is a K target",
-        Expect::Air(air_of(&m, "np-recursor-rec")),
-        "rec at a K target",
-    );
     // Rejected: the target is not the class's member.
     let mut s = Recs::new();
     s.rec[0][2] = 1;
-    s.rec_row(0, &[]);
+    s.rec_row(0, PROP, &[]);
     s.b.rows.reject(
         &m,
         "target is not the class member",
-        Expect::Air(air_of(&m, "np-recursor-rec")),
+        Expect::Air(air_of(&m, PROP)),
         "rec at a wrong target",
     );
     // Rejected, one equation of C38/C41 each: `rc.rP = nP + |slots|` (C38b, `recPrefix = 2`),
     // `rc.mI = rc.rP + M.nIdx` (C38c, the class with one index), the rule count against the
-    // class's constructors (C41), the inferred types' `Sort` shape (C37, C38h), and the
-    // generated type's closedness (C38e).
+    // class's constructors (C41), and the inferred types' `Sort` shape (C37, C38h).
     let mut s = Recs::new();
     s.b.hdr[H_REC_PREFIX] = 2;
-    s.rec_row(0, &[]);
+    s.rec_row(0, PROP, &[]);
     s.b.rows.reject(
         &m,
         "prefix is not nP + |slots|",
-        Expect::Air(air_of(&m, "np-recursor-rec")),
+        Expect::Air(air_of(&m, PROP)),
         "rec at another rule prefix",
     );
     let mut s = Recs::new();
     s.cls[0][4] = 1;
-    s.rec_row(0, &[]);
+    s.rec_row(0, PROP, &[]);
     s.b.rows.reject(
         &m,
         "major is not rP + nIdx",
-        Expect::Air(air_of(&m, "np-recursor-rec")),
+        Expect::Air(air_of(&m, PROP)),
         "rec at another index count",
     );
     let mut s = Recs::new();
-    s.cls[0][6] = 2;
-    s.rec_row(0, &[]);
-    s.b.rows.reject(
-        &m,
-        "rule count is not the class's constructor count",
-        Expect::Air(air_of(&m, "np-recursor-rec")),
-        "rec with a rule short",
-    );
-    let mut s = Recs::new();
     s.terms.s1 = s.terms.t0;
-    s.rec_row(1, &[]);
+    s.rec_row(1, OUTSIDE, &[]);
     s.b.rows.reject(
         &m,
         "shape mismatch",
-        Expect::Air(air_of(&m, "np-recursor-rec")),
+        Expect::Air(air_of(&m, PROP)),
         "rec typed by a non-sort",
     );
-    let mut s = Recs::new();
-    let open = s.b.rows.bvar(0);
-    s.rec[1][6] = open;
-    s.rec_row(1, &[]);
-    s.b.rows.reject(
-        &m,
-        "generated type has a loose bound variable",
-        Expect::Air(air_of(&m, "np-recursor-rec")),
-        "rec at an open generated type",
-    );
-    // Rejected: without the generated type, the comparison or the shape prefix.
-    for bus in [Bus::NpGenRecTy, Bus::NpCmpAt, Bus::NpShape, Bus::NpNestedOk] {
+    // Rejected: without the generated type, its closedness (C38e–g), the comparison or the
+    // shape prefix.
+    for bus in [
+        Bus::NpGenRecTy,
+        Bus::NpLBB,
+        Bus::NpNoFv,
+        Bus::NpLpIn,
+        Bus::NpCmpAt,
+        Bus::NpShape,
+        Bus::NpNestedOk,
+    ] {
         let mut s = Recs::new();
-        s.rec_row(0, &[bus]);
+        s.rec_row(0, PROP, &[bus]);
         s.b.rows
             .reject(&m, MISSING, Expect::Bus(bus), "rec without a premise");
     }
+    // Rejected: the C41 count alone (`rec-prop` with two rules for one constructor).
+    let mut s = Recs::new();
+    s.rec[0][3] = 2;
+    s.rec_row(0, PROP, &[]);
+    s.b.rows.reject(
+        &m,
+        "rule count is not the class's constructor count",
+        Expect::Air(air_of(&m, PROP)),
+        "rec with a rule short",
+    );
 }
 
 impl Recs {
@@ -861,6 +923,8 @@ impl Recs {
         self.b.assume_hdr(skip);
         let b = &mut self.b;
         b.assume_unless(skip, Bus::NpInfer, &[4, 2, 0, t.t1, t.s1]);
+        b.assume_closed(skip, t.t1);
+        b.assume_no_fv(skip, t.g1);
         b.assume_unless(skip, Bus::NpStream, &[4, 5, n, t.s0, t.sp]);
         if !skip.contains(&Bus::NpOpen) {
             b.rows.assume(Bus::NpOpen, &[t.t1, n, 0, sfvs, t.s0]);
@@ -884,20 +948,13 @@ fn recty() {
         Expect::Bus(Bus::NpStream),
         "recty without the comparisons",
     );
-    // Rejected: a stored type with a universe parameter outside `recursorFormals`.
-    let mut s = Recs::new();
-    let p1 = s.b.rows.param(1);
-    let bad = s.b.rows.sort(p1);
-    let t1 = s.b.rows.pi(bad, s.terms.t1);
-    s.rec[1][4] = t1;
-    s.terms.t1 = t1;
-    s.recty_rows(&[]);
-    s.b.rows.reject(
-        &m,
-        "undefined universe parameter",
-        Expect::Bus(Bus::Range12),
-        "recty above the universe names",
-    );
+    // Rejected: `RecTypeAt.closed` not established.
+    for bus in [Bus::NpLBB, Bus::NpNoFv, Bus::NpLpIn] {
+        let mut s = Recs::new();
+        s.recty_rows(&[bus]);
+        s.b.rows
+            .reject(&m, MISSING, Expect::Bus(bus), "recty without closedness");
+    }
 }
 
 #[test]
@@ -1019,6 +1076,7 @@ impl Recs {
         let b = &mut self.b;
         b.assume_unless(skip, Bus::NpGenCtor, &[cls, 0, x_slot, x_nf, t.t0, t.t0, 0]);
         b.assume_unless(skip, Bus::NpGenRule, &[cls, 0, rec_lv, gen]);
+        b.assume_closed(skip, gen);
         b.assume_unless(skip, Bus::NpResAll, &[r as u64, 0, t.rbs, 0]);
         b.assume_unless(skip, Bus::NpInfer, &[4, 6, 0, gen, t.tr]);
         if !skip.contains(&Bus::NpStripL) {
@@ -1073,19 +1131,13 @@ fn rule() {
         s.b.rows
             .reject(&m, MISSING, Expect::Bus(bus), "rule without a premise");
     }
-    // Rejected: the generated rule has a loose bound variable.
-    let mut s = Recs::new();
-    let open = s.b.rows.bvar(2);
-    let r = s.b.rows.lam(s.terms.s0, open);
-    let r = s.b.rows.lam(s.terms.s0, r);
-    s.rule[0] = [s.rule[0][0], 1, r, r];
-    s.rule_row(0, &[]);
-    s.b.rows.reject(
-        &m,
-        "loose bound variable",
-        Expect::Air(air_of(&m, "np-recursor-rule")),
-        "rule with an open generated rule",
-    );
+    // Rejected: the generated rule's closedness not established (C39c–e).
+    for bus in [Bus::NpLBB, Bus::NpNoFv, Bus::NpLpIn] {
+        let mut s = Recs::new();
+        s.rule_row(0, &[bus]);
+        s.b.rows
+            .reject(&m, MISSING, Expect::Bus(bus), "rule without closedness");
+    }
 }
 
 impl Recs {
@@ -1108,6 +1160,8 @@ impl Recs {
         self.assume_rule(skip, 1);
         self.b.assume_hdr(skip);
         let b = &mut self.b;
+        b.assume_closed(skip, rhs);
+        b.assume_no_fv(skip, gen);
         b.assume_unless(skip, Bus::NpInfer, &[4, 1, 0, rhs, t.tr]);
         b.assume_unless(skip, Bus::NpInfer, &[4, 2, 0, gen, t.tr]);
         b.assume_unless(skip, Bus::NpStream, &[4, 3, 0, t.tr, t.tr]);
@@ -1129,18 +1183,13 @@ fn agree() {
         Expect::Bus(Bus::NpStream),
         "agree without the comparisons",
     );
-    // Rejected: a stream right-hand side with a free variable.
-    let mut s = Recs::new();
-    let x = s.b.rows.fvar(0, s.terms.s0);
-    let r1 = s.b.rows.lam(s.terms.s0, x);
-    s.rule[1][2] = r1;
-    s.agree_row(&[]);
-    s.b.rows.reject(
-        &m,
-        "free variable",
-        Expect::Air(air_of(&m, "np-recursor-agree")),
-        "agree at an open right-hand side",
-    );
+    // Rejected: `RuleAgreeAt.closed` not established.
+    for bus in [Bus::NpLBB, Bus::NpNoFv, Bus::NpLpIn] {
+        let mut s = Recs::new();
+        s.agree_row(&[bus]);
+        s.b.rows
+            .reject(&m, MISSING, Expect::Bus(bus), "agree without closedness");
+    }
 }
 
 /// The loop rows over the two recursors (one rule each), with `NpRuleOk` and `NpRecOk` stated
@@ -1239,7 +1288,7 @@ const OWN: &[Bus] = &[
 /// rows.
 fn whole_family(s: &mut Recs) {
     for r in 0..2 {
-        s.rec_row(r, OWN);
+        s.rec_row(r, [PROP, OUTSIDE][r], OWN);
         s.shape_rows(r, OWN);
         s.nested_plain_or_aux(r);
         s.rule_row(r, OWN);

@@ -279,7 +279,7 @@
       "premises": []
     },
     {
-      "rule": "np-iota-minors-miss",
+      "rule": "np-iota-minors-miss-before",
       "fields": {
         "block": "expression_array",
         "first": "natural",
@@ -297,8 +297,32 @@
         "res": "expression",
         "head": "expression",
         "hargs": "expression_array",
-        "m": "natural",
-        "before": "natural"
+        "m": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMinors(block,first,r,mot,q+1,acc)",
+      "premises": []
+    },
+    {
+      "rule": "np-iota-minors-miss-index",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "r": "natural",
+        "mot": "natural",
+        "q": "natural",
+        "acc": "expression_array",
+        "pre": "expression_array",
+        "doms": "expression_array",
+        "body": "expression",
+        "u": "level",
+        "d": "expression",
+        "n": "natural",
+        "ds": "expression_array",
+        "res": "expression",
+        "head": "expression",
+        "hargs": "expression_array",
+        "m": "natural"
       },
       "ranked": false,
       "conclusion": "NpMinors(block,first,r,mot,q+1,acc)",
