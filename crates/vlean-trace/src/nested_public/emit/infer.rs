@@ -493,8 +493,8 @@ pub fn hr(cx: &mut Cx, e: &Expr, nf: &Expr, t: &HeadReduction) -> u64 {
     }
 }
 
-/// The header fields of an `inert`/`rigid` row and its preimage guard (`NpHdr`, and `NpLpLow(e,
-/// L)` when `ps = 0`).
+/// The header fields of an `inert`/`rigid` row and its preimage guard (`NpHdr`, and
+/// `NpLpIn(e, lo, nu + L)` with `lo = L` when `ps = 0`, else 0).
 fn guarded(cx: &mut Cx, s: u64, p: u64, e: &Expr) -> Vec<(&'static str, u64)> {
     const HEADER: [&str; 16] = [
         "q",
@@ -515,10 +515,8 @@ fn guarded(cx: &mut Cx, s: u64, p: u64, e: &Expr) -> Vec<(&'static str, u64)> {
         "recursive",
     ];
     let h = header::hdr(cx);
-    if p == 0 {
-        let large = cx.large();
-        occur::lp_low(cx, e, large);
-    }
+    let large = cx.large();
+    occur::lp_in(cx, e, if p == 0 { large } else { 0 }, h[1] + large);
     let ei = cx.e(e);
     let mut fields = vec![("s", s), ("ps", p), ("e", ei)];
     fields.extend(HEADER.into_iter().zip(h));
@@ -574,6 +572,7 @@ pub fn inert(cx: &mut Cx, s: u64, p: u64, e: &Expr, t: &RawInert) {
 /// `NpRigid(K, s, ps, e)`: `EncodedRigid stage ps e`.
 pub fn rigid(cx: &mut Cx, s: u64, p: u64, e: &Expr, t: &EncodedRigid) {
     let mut fields = guarded(cx, s, p, e);
+    occur::lbb(cx, e, 0);
     // NestedPublicNormalization.lean RigidTerm (through EncodedRigid)
     let rule = match &t.rigid {
         RigidTerm::Pi => "np-infer-rigid-pi",

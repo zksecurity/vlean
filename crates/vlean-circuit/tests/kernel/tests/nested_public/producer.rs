@@ -124,8 +124,10 @@ const BLOCKS: [&str; 6] = [
 ];
 
 /// The other nested blocks of `NestedAdmission` (`NestedAxiom` is left out: the harness does not
-/// merge axiom sets).
-const MORE_BLOCKS: [&str; 13] = [
+/// merge axiom sets; `LetRose` and `SpecialRose` too, until `np-compare-scalar-head` has the arm
+/// `false || b` of its `nonProofHead` disjunction, which their derivations take: contract issue
+/// `infer-compare | NpNonProof / np-compare-scalar-head`).
+const MORE_BLOCKS: [&str; 11] = [
     "NestedProp",
     "TwoParameters",
     "LevelZero",
@@ -136,8 +138,6 @@ const MORE_BLOCKS: [&str; 13] = [
     "LevelZeroMax",
     "LevelZeroRight",
     "SiteRose",
-    "LetRose",
-    "SpecialRose",
     "Repeated",
 ];
 
@@ -181,53 +181,66 @@ const OTHER_INPUTS: [(&str, &str); 9] = [
     ),
 ];
 
-/// The facts of the families that do not emit yet, stated by hand: `shift` (`NpInst1`, `NpAbs1`,
-/// `NpLInst`), `level` (`ClEq`), `occur` (`NpLpLow`), `view` (`NpViewAny`, `NpStage`) and `header`
-/// (`NpHdr`).
-const STATED: [&str; 8] = [
+/// The facts of the families that do not emit yet, stated by hand: `level` (`ClEq`, `NpLSubst`,
+/// `NpLSubstA`), `occur` (`NpLpIn`), `view` (`NpViewAny`, `NpStage`) and `header` (`NpHdr`).
+const STATED: [&str; 7] = [
     "ClEq",
-    "NpAbs1",
     "NpHdr",
-    "NpInst1",
-    "NpLInst",
-    "NpLpLow",
+    "NpLSubst",
+    "NpLSubstA",
+    "NpLpIn",
     "NpStage",
     "NpViewAny",
 ];
 
-/// The `compare` and `infer` rules the repository's nested blocks reach. The others need
-/// derivations no input has: `∀` telescopes, stream comparisons (a stored recursor type or rule
-/// that differs from the generated one), wrappers, aliases, definition paths, β, and literals.
-const REACHED: [&str; 29] = [
+/// The rules the repository's nested blocks reach. The others need derivations no input has
+/// (`compare`/`infer`: `∀` telescopes, stream comparisons, wrappers, aliases, definition paths, β,
+/// literals; `shift`: `instantiateList`, which only `∀` telescopes read, and `.bvar` above the
+/// cutoff).
+const REACHED: [&str; 43] = [
     "np-compare-at",
     "np-compare-cmp-scalar",
     "np-compare-ls-pi",
     "np-compare-ls-refl",
     "np-compare-ls-sort",
-    "np-compare-scalar-head",
     "np-compare-scalar-levels",
     "np-infer-app",
     "np-infer-const",
-    "np-infer-ends-pi",
-    "np-infer-ends-sort",
     "np-infer-fvar",
     "np-infer-hn",
     "np-infer-hr-refl",
-    "np-infer-hr-zeta",
     "np-infer-inert-family",
     "np-infer-inert-fvar",
     "np-infer-inert-pi",
     "np-infer-inert-sort",
     "np-infer-lam",
-    "np-infer-let",
     "np-infer-norm-hn",
-    "np-infer-nph-app",
-    "np-infer-nph-const",
     "np-infer-pi",
-    "np-infer-rigid-family",
     "np-infer-sort",
     "np-infer-spine-cons",
     "np-infer-spine-nil",
+    "np-shift-abs1-app",
+    "np-shift-abs1-bvar",
+    "np-shift-abs1-const",
+    "np-shift-abs1-hit",
+    "np-shift-abs1-keep",
+    "np-shift-abs1-lam",
+    "np-shift-abs1-pi",
+    "np-shift-abs1-sort",
+    "np-shift-inst1-app",
+    "np-shift-inst1-below",
+    "np-shift-inst1-const",
+    "np-shift-inst1-eq",
+    "np-shift-inst1-fvar",
+    "np-shift-inst1-lam",
+    "np-shift-inst1-pi",
+    "np-shift-inst1-sort",
+    "np-shift-linst-app",
+    "np-shift-linst-bvar",
+    "np-shift-linst-const",
+    "np-shift-linst-lam",
+    "np-shift-linst-pi",
+    "np-shift-linst-sort",
 ];
 
 /// The `compare` and `infer` rows of every nested block of the repository's inputs (but
@@ -245,7 +258,12 @@ fn compare_and_infer_rows_of_the_nested_examples_are_accepted() {
     for (source, block) in blocks {
         let (x, mut rows, slots) = certified(source, block);
         let before = rows.certificate().rules.len();
-        stated.extend(emitted(&x, &mut rows, slots, &["compare", "infer"]));
+        stated.extend(emitted(
+            &x,
+            &mut rows,
+            slots,
+            &["shift", "apps", "tele", "infer", "compare"],
+        ));
         reached.extend(
             rows.certificate().rules[before..]
                 .iter()

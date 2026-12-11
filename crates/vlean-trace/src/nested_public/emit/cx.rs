@@ -56,6 +56,7 @@ pub struct Cx<'a> {
     rows: HashSet<String>,
     assumed: Vec<(&'static str, Vec<Id>)>,
     assumed_set: HashSet<(&'static str, Vec<Id>)>,
+    derived: HashSet<(&'static str, Vec<Id>)>,
 }
 
 impl<'a> Cx<'a> {
@@ -82,6 +83,7 @@ impl<'a> Cx<'a> {
             rows: HashSet::new(),
             assumed: vec![],
             assumed_set: HashSet::new(),
+            derived: HashSet::new(),
         };
         let nil = cx.la(&[]);
         let consts: Vec<Id> = p
@@ -162,6 +164,12 @@ impl<'a> Cx<'a> {
         if self.assumed_set.insert((bus, values.to_vec())) {
             self.assumed.push((bus, values.to_vec()));
         }
+    }
+
+    /// Whether the fact of `bus` at the arguments `args` is met here for the first time: an
+    /// emitter whose rows recurse over terms derives each fact once and skips it afterwards.
+    pub fn first(&mut self, bus: &'static str, args: &[Id]) -> bool {
+        self.derived.insert((bus, args.to_vec()))
     }
 
     /// The facts stated by [`Cx::assume`], in order.

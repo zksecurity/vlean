@@ -50,6 +50,7 @@ pub mod sink;
 
 pub mod apart;
 pub mod apps;
+pub mod borrowed;
 pub mod classes;
 pub mod compare;
 pub mod generator;
