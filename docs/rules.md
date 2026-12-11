@@ -2935,7 +2935,16 @@ completeness, not soundness:
   code is below 2^28;
 - level-comparison offsets are below 2^20 (`Int` differences are encoded as `diff + 2^20`);
 - positive equality is equality of store ids, so a certificate is accepted only if its terms are
-  interned; the recorder interns them.
+  interned; the recorder interns them;
+- every recursor type and rule right-hand side stays inside the block's axiom set, the union over
+  its former and constructor types (`family_expression_axioms`).
+
+Each rule that instantiates a stored type at a level list also requires the list to cover the
+declaration's universe parameters (`docs/nested-public/contract.md` §0, "View representation").
+That is not a restriction: the Lean rule implies it through other premises of the same
+certificate (`PinsAt`, `agree`, `majorsFire` and `ruleShapes` with `Sources`, `WalkAt.frame`, and
+the length of `shLv`), so no certificate it accepts is refused; the circuit states it per rule so
+that each fact holds on its own.
 
 The Lean rule itself, as written, has no certificate for some blocks Lean's kernel accepts. A
 nested block with an `optParam` or `autoParam` field whose wrapped type is not rigid, such as

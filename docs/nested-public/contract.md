@@ -139,11 +139,13 @@ names are `Name.num .anonymous c`, so `c ≠ quotName` and `c ≠ natZeroName` a
   * every recursor type and rule right-hand side stays inside the block's axiom set, the union
     over the former and constructor types (`family_expression_axioms`): a certificate whose
     recursor type differs from the generated one up to definitional equality and mentions a
-    constant with another axiom is refused;
-  * a level list that instantiates a stored (raw) type covers that declaration's universe
-    parameters (§0 "View representation").
+    constant with another axiom is refused.
   * Not restrictions (arms no premise of an accepted certificate reads): `nestContainer`'s
     failure, `nonProofHead`'s `find? = none` arm (§1.8), `rootfuel`'s `none` arm (§1.10).
+  * Not a restriction either (a premise stated per rule that the Lean rule implies through other
+    premises of the same certificate): a level list that instantiates a stored (raw) type covers
+    that declaration's universe parameters (§0 "View representation"). It makes each fact hold on
+    its own; no certificate the Lean rule accepts has a shorter list at these rules.
 * **Positional level substitution.** With `ks = formals n` (distinct), `Level.subst.go`
   first matches at position `i`; this is the level representation above.
 
@@ -165,8 +167,17 @@ names are `Name.num .anonymous c`, so `c ≠ quotName` and `c ≠ natZeroName` a
 `param (num j)`, encoded `param (j + L)`, while the raw instantiation leaves raw `param j`. Every
 reader therefore states `|us| ≥ arity` itself (`major-outside`, `formerty-outside`,
 `ctor-outside`, `partsat-nested`, `ctors-cons`; `|us| = arity` in `const`, `def-delta`,
-`pins-outside` and `family_at`, `|shLv| = nu` in `header-mem`/`-ctor`). No honest certificate
-is refused by it: its level lists have the declaration's length. `T* = NpLInst(T, shLv)` is the level-representation image of a block former's or
+`pins-outside` and `family_at`, `|shLv| = nu` in `header-mem`/`-ctor`). This refuses no
+certificate the Lean rule accepts, whose other premises fix each such list's length to the
+declaration's: `PinsAt` (`RC:138–139`, `M.lvls.length = cv.levelParams.length`) through
+`classes` (`RC:230–234`) for `major-outside`, through `agree` (`RC:252`) for `formerty-outside`,
+and with the sources (`SourceEntry.arity`, `NestedSources.lean:40–42`: a constructor's arity
+is its group's `numUniverses`, as its former's; `SourceEntry.value`, `:53–54`) for `ctor-outside` (`targetCtorAt`, `RecCheck.lean:377–380`)
+and for `partsat-nested` (`majorsFire`/`ruleShapes`, `RC:288–293`; `streamNestedOk` pins the
+nested levels to `M.lvls`); `WalkAt.frame`'s `hinst` and `hkty` (`InstLit`,
+`NestedPublicWalk.lean:38`; `KeyAt`, `NestedPublicPositiveWalk.lean:37`) for `ctors-cons`; and
+`shape`'s `formals numUniverses` (`NestedPublicLayout.lean:30–36`) for `shLv`. Stated per rule,
+it makes each fact true on its own. `T* = NpLInst(T, shLv)` is the level-representation image of a block former's or
 constructor's **shape** type (`shape`, `NestedPublicLayout.lean:30–36`). It lives only in
 `NpMem.typeR`/`NpCtorE.typeR`, never in a view.
 
