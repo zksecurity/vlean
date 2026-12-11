@@ -1348,6 +1348,10 @@ struct Cont {
     member: bool,
     /// A hand-stated premise left out.
     skip: Option<Bus>,
+    /// The `let`'s body is `bvar 1`.
+    body1: bool,
+    /// The `let`'s value is headed by another constant.
+    v_other: bool,
 }
 
 /// The rows of `WalkAt.cont` over the container application `C d`, `nPc = 1`, no index.
@@ -1363,9 +1367,15 @@ fn cont(o: Cont) -> W {
     let us = w.rows.levels(&[]);
     let head = w.rows.cnst(cc, us);
     let app = w.rows.app(head, d);
-    let bz = w.rows.bvar(0);
+    let bz = w.rows.bvar(u64::from(o.body1));
+    let v = if o.v_other {
+        let other = w.rows.cnst(3, us);
+        w.rows.app(other, d)
+    } else {
+        app
+    };
     let e = if o.by_let {
-        w.rows.let_(ty, app, bz)
+        w.rows.let_(ty, v, bz)
     } else {
         app
     };
@@ -1385,8 +1395,8 @@ fn cont(o: Cont) -> W {
     let values = w.k(&[1, 0, 0, e, app]);
     w.assume(Bus::NpHN, &values);
     occ(&mut w, app, hi, 1);
-    let (hd, xargs) = w.spine(app);
-    assert_eq!(hd, head);
+    let (hd, xargs) = w.spine(if o.by_let { v } else { app });
+    w.spine(app);
     w.member(cc, &[0]);
     let (args, ds, idx, cs) = (xargs, w.rows.exprs(&[d]), w.rows.exprs(&[]), w.names(&[2]));
     let state = |w: &mut W, bus: Bus, values: Vec<u64>| {
@@ -1455,7 +1465,7 @@ fn cont(o: Cont) -> W {
         &[("g0", g0), ("h_prime", 0), ("m", 0)],
     ]);
     if o.by_let {
-        row.extend([("lty", ty), ("v", app), ("bz", bz)]);
+        row.extend([("lty", ty), ("v", v), ("bz", bz)]);
     }
     if !o.stack {
         row.push(("nil", nil));
@@ -1520,6 +1530,28 @@ fn walk_cont() {
         air("np-walk-cont-let-flat"),
         "cont let in a frame",
     );
+    // Rejected: the `let` disjunct with a body that is not `bvar 0`, or a value headed by
+    // another constant.
+    for (o, label) in [
+        (
+            Cont {
+                body1: true,
+                ..honest(true, false)
+            },
+            "cont let with body bvar 1",
+        ),
+        (
+            Cont {
+                v_other: true,
+                ..honest(true, false)
+            },
+            "cont let with another head",
+        ),
+    ] {
+        cont(o)
+            .rows
+            .reject(&m, "shape mismatch", air("np-walk-cont-let-flat"), label);
+    }
     // Rejected (`hact`): the key already in `act`; no `NpNotIn` holds of it.
     cont(Cont {
         act_key: true,
@@ -1601,6 +1633,20 @@ fn fvball_rules() {
         "has the wrong value",
         Expect::Air(air_of(&m, "np-walk-fvball-cons")),
         "fvball true above the bound",
+    );
+    // Rejected: a `cons` step claiming `true` over a tail whose result is `false`.
+    let mut w = W::new();
+    let ids: Vec<_> = [cl::sort0(), cl::fvar(3, cl::sort0())]
+        .iter()
+        .map(|x| w.store(x))
+        .collect();
+    fvball(&mut w, &ids, 2);
+    w.rows.set("np-walk-fvball-cons", 1, "res", 1);
+    w.rows.reject(
+        &m,
+        "has the wrong value",
+        Expect::Air(air_of(&m, "np-walk-fvball-cons")),
+        "fvball true over a false tail",
     );
     // Rejected: `nil` claiming `false`.
     let mut w = W::new();
@@ -3517,6 +3563,23 @@ fn mates_rules() {
         Expect::Bus(Bus::IndMember),
         "mates dropping a new entry",
     );
+    // Rejected: keeping an entry already seen.
+    let mut w = W::new();
+    mates(&mut w, 1, &[2, 2]);
+    let x = w.name(2);
+    let acc2 = w.concat(&[x], &[x]);
+    let (nil, sx) = (w.rows.exprs(&[]), w.rows.exprs(&[x]));
+    let row = w.rows.nth("np-walk-mates-dup", 0);
+    row.rule = "np-walk-mates-keep".into();
+    for (f, v) in [("acc_prime", acc2), ("nil", nil), ("sx", sx)] {
+        row.fields.insert(f.into(), Field::Integer(v));
+    }
+    w.rows.reject(
+        &m,
+        "missing structural premise Member",
+        Expect::Bus(Bus::IndMember),
+        "mates keeping a seen entry",
+    );
 }
 
 #[test]
@@ -4212,8 +4275,13 @@ fn seed_holes() -> Vec<Cl> {
 /// header [`hdr_with`] states), stating each parameter's `NpRepApps` and `NpRepF` (stream A1)
 /// as con-leche computes them; returns `ds'`'s entries.
 fn seedmap(w: &mut W, ds: &[Cl]) -> Vec<Cl> {
+    seedmap_at(w, ds, &seed_holes())
+}
+
+/// [`seedmap`] at the holes `holes`.
+fn seedmap_at(w: &mut W, ds: &[Cl], holes: &[Cl]) -> Vec<Cl> {
     let ctx = walk_ctx();
-    let holes = seed_holes();
+    let holes = holes.to_vec();
     let holes_id = w.stores(&holes);
     let sub = pos::nest_canon_sub(&ctx.names, &[], ctx.n_p);
     let key_map = |i| pos::nest_key_map(&ctx.params, &holes, i);
@@ -4314,6 +4382,15 @@ fn seedmap_agrees_with_conleche() {
         Expect::Bus(Bus::NpRepF),
         "seedmap off its image",
     );
+    // Rejected: a table with a loose bound variable, which `NpRepF` would read as no image.
+    let mut w = W::new();
+    seedmap_at(&mut w, &[cl::sort0()], &[cl::bvar(0)]);
+    w.rows.reject(
+        &m,
+        "bound variable in its table",
+        Expect::Air(air_of(&m, "np-walk-seedmap-cons")),
+        "seedmap with a bound variable in its table",
+    );
     // Rejected: `nil` with a parameter left.
     let mut w = W::new();
     let holes_id = w.stores(&seed_holes());
@@ -4332,18 +4409,40 @@ fn seedmap_agrees_with_conleche() {
 /// A `SeedCertAt` control for outside class 0 at `ind = 1` over `ds = [C₀ (Sort 0)]`: `member`
 /// the class's `member` code, `fuel` the walk's fuel and `n_pc` the class's parameter count.
 fn seed_cert(member: u64, fuel: u64, n_pc: u64) -> W {
+    seed_with(member, fuel, n_pc, SeedBreak::None)
+}
+
+/// What a rejected `seed` control breaks.
+#[derive(Clone, Copy, PartialEq)]
+enum SeedBreak {
+    None,
+    /// The group is headed by another name than the seed's.
+    Head,
+    /// No `InstLit` is stated.
+    InstLit,
+    /// The parameters are mapped at other holes than the header's.
+    Holes,
+}
+
+fn seed_with(member: u64, fuel: u64, n_pc: u64, broken: SeedBreak) -> W {
     let mut w = W::new();
     let ds = [cl::app(cl::cnst(0, vec![]), cl::sort0())];
-    let ds2 = seedmap(&mut w, &ds);
+    let ds2 = if broken == SeedBreak::Holes {
+        seedmap_at(&mut w, &ds, &[cl::fvar(6, cl::sort0())])
+    } else {
+        seedmap(&mut w, &ds)
+    };
     let holes_id = w.stores(&seed_holes());
     let (ind, ty) = (1, w.store(&cl::sort0()));
     let (lvls, dsid, ds2id) = (w.rows.levels(&[]), w.stores(&ds), w.stores(&ds2));
     let values = w.k(&[0, ind, lvls, dsid, n_pc, 0, member, 1, ty]);
     w.assume(Bus::NpCls, &values);
     let values = w.k(&[2, ind, lvls, ds2id, 0, ty]);
-    w.assume(Bus::NpInstLit, &values);
+    if broken != SeedBreak::InstLit {
+        w.assume(Bus::NpInstLit, &values);
+    }
     let nil = w.rows.exprs(&[]);
-    let g0 = w.name(ind);
+    let g0 = w.name(if broken == SeedBreak::Head { 3 } else { ind });
     let (g_n, g_t) = (w.rows.exprs(&[g0]), w.rows.exprs(&[ty]));
     w.get(&[g0], 0);
     let values = w.k(&[0, fuel, nil, nil, nil, nil, lvls, ds2id, g_n, g_t]);
@@ -4397,6 +4496,25 @@ fn seed_rule() {
         "exceeds the fuel",
         Expect::Bus(Bus::Range12),
         "seed above its fuel",
+    );
+    // Rejected: a group headed by another name, no `InstLit`, other holes than the header's.
+    seed_with(0, 1024, 1, SeedBreak::Head).rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air_of(&m, "np-walk-seed")),
+        "seed headed by another name",
+    );
+    seed_with(0, 1024, 1, SeedBreak::InstLit).rows.reject(
+        &m,
+        MISSING,
+        Expect::Bus(Bus::NpInstLit),
+        "seed without InstLit",
+    );
+    seed_with(0, 1024, 1, SeedBreak::Holes).rows.reject(
+        &m,
+        MISSING,
+        Expect::Bus(Bus::NpSeedMap),
+        "seed at other holes",
     );
     // Rejected: `s.1.ds.length ≠ s.2`.
     seed_cert(0, 1024, 2).rows.reject(
