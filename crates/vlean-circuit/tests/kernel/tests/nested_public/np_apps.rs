@@ -146,7 +146,9 @@ impl Ctx {
                 let x = self.store(x);
                 self.rows.proj(self.slots[*name as usize], *i, x)
             }
-            Cl::Lit(_) => unreachable!("only the natural literal 7 is generated"),
+            Cl::Lit(Literal::StrVal(value)) => self.rows.node(ExprNode::Str {
+                value: value.clone(),
+            }),
         }
     }
 
@@ -549,22 +551,41 @@ fn one() -> ClLevel {
 /// Add a row of the compound case of `e` for `relation` in which the first child is claimed to
 /// map to itself (its image is not derived) and the others are derived by `map`; the expected
 /// failure is the missing fact on that child.
-fn first_child_kept(
+fn child_kept(
     ctx: &mut Ctx,
     relation: &str,
     base: &[(&'static str, u64)],
     e: u64,
+    keep: usize,
     map: &mut dyn FnMut(&mut Ctx, u64) -> u64,
 ) {
-    let mut first = true;
+    let mut next = 0;
     ctx.compound(relation, base, e, &mut |ctx, x| {
-        if std::mem::take(&mut first) {
+        let at = next;
+        next += 1;
+        if at == keep {
             x
         } else {
             map(ctx, x)
         }
     })
     .expect("a compound term");
+}
+
+/// The compound terms with `x` as child `keep` (0: [`compounds`]; 1: the second child of an
+/// application, a `λ`, a `∀` and a `let`; 2: a `let`'s body).
+fn compounds_at(x: &Cl, keep: usize) -> Vec<(&'static str, Cl)> {
+    let s = cl::sort0();
+    match keep {
+        0 => compounds(x).to_vec(),
+        1 => vec![
+            ("app", cl::app(s.clone(), x.clone())),
+            ("lam", cl::lam(s.clone(), x.clone())),
+            ("pi", cl::pi(s.clone(), x.clone())),
+            ("let", cl::let_e(s.clone(), x.clone(), s.clone())),
+        ],
+        _ => vec![("let", cl::let_e(s.clone(), s, x.clone()))],
+    }
 }
 
 /// The four compound terms over `x` and a sort: `app x s`, `λ x, s`, `∀ x, s`, `let x s s`,
@@ -590,18 +611,44 @@ fn reject_compounds(
     map: &dyn Fn(&mut Ctx, u64) -> u64,
 ) {
     let m = Mutations::new();
-    for (case, e) in compounds(x) {
-        // `replaceApps`'s `.app` case is the whole-application case, not a compound one.
-        if relation == "repapps" && case == "app" {
-            continue;
+    for keep in 0..3 {
+        for (case, e) in compounds_at(x, keep) {
+            // `replaceApps`'s `.app` case is the whole-application case, not a compound one.
+            if relation == "repapps" && case == "app" {
+                continue;
+            }
+            let mut ctx = fresh();
+            let base = setup(&mut ctx);
+            let e = ctx.store(&e);
+            child_kept(&mut ctx, relation, &base, e, keep, &mut |ctx, y| {
+                map(ctx, y)
+            });
+            let reason = format!("missing structural premise NestedPublic({bus:?}");
+            let label = format!("{relation} {case} keeps its child {keep}");
+            ctx.rows.reject(&m, &reason, Expect::Bus(bus), &label);
         }
+    }
+    // `proj` concluding at another index than its own (`Nat` is the fixture's one inductive, so
+    // another structure would fail the store's own projection check first).
+    for (structure, index) in [(NAT, 1)] {
         let mut ctx = fresh();
         let base = setup(&mut ctx);
-        let e = ctx.store(&e);
-        first_child_kept(&mut ctx, relation, &base, e, &mut |ctx, y| map(ctx, y));
-        let reason = format!("missing structural premise NestedPublic({bus:?}");
-        let label = format!("{relation} {case} keeps its first child");
-        ctx.rows.reject(&m, &reason, Expect::Bus(bus), &label);
+        let e = ctx.store(&cl::proj(NAT, 0, x.clone()));
+        ctx.compound(relation, &base, e, &mut |ctx, y| map(ctx, y))
+            .expect("a projection");
+        let rule = format!("np-apps-{relation}-proj");
+        let t = {
+            let row = ctx.rows.nth(&rule, 0);
+            let vlean_cert::Field::Integer(t) = row.fields["t_prime"] else {
+                unreachable!()
+            };
+            t
+        };
+        let other = ctx.rows.proj(ctx.slots[structure as usize], index, t);
+        ctx.rows.set(&rule, 0, "out", other);
+        let label = format!("{relation} proj at structure {structure}, index {index}");
+        ctx.rows
+            .reject(&m, "shape mismatch", Expect::Air(air_of(&m, &rule)), &label);
     }
 }
 
@@ -1284,4 +1331,149 @@ fn apps_agree_with_conleche() {
     }
     assert!(hits > 30 && some > 5, "{hits} replaced, {some} spines");
     ctx.rows.accept(&m);
+}
+
+/// The review's remaining `apps` controls: a string literal through each relation's `lit` case
+/// (accepted), `phapp-other` on an application, `repf-keep` at `bvar 1`, the `repapps` miss
+/// rows without a child's image or at another output, and `repconst-hit` past the holes, at
+/// another output, and `miss-levels` at a copy of `[]`.
+#[test]
+fn apps_more_premises() {
+    let m = Mutations::new();
+    let lit = Cl::Lit(Literal::StrVal("ab".into()));
+    // Accepted: the string literal through each relation.
+    let mut ctx = fresh();
+    let e = ctx.store(&lit);
+    ctx.repf(e, &[]);
+    ctx.erase(e);
+    let (names, _, us) = group(&mut ctx);
+    ctx.repapps(e, &names, us, 0, 0);
+    let holes = ctx.exprs(&[fv(9)]);
+    ctx.repconst(e, &names, us, &holes);
+    ctx.rows.accept(&m);
+    // `phapp-other` on an application.
+    let mut ctx = fresh();
+    let e = ctx.store(&cl::app(fv(0), fv(1)));
+    ctx.rows
+        .row("np-apps-phapp-other", &[("e", e), ("b", 0), ("n", 0)]);
+    ctx.rows.reject_at(
+        &m,
+        "shape mismatch",
+        &["group-np-replace"],
+        &[],
+        "phapp-other on an application",
+    );
+    // `repf-keep` at `bvar 1`, which is no sentinel.
+    let mut ctx = fresh();
+    let f = ctx.exprs(&[cl::bvar(1)]);
+    let fid = ctx.rows.exprs(&f);
+    let x = ctx.get(&f, 0);
+    let e = ctx.store(&fv(0));
+    ctx.rows.row(
+        "np-apps-repf-keep",
+        &[("e", e), ("f", fid), ("i", 0), ("x", x)],
+    );
+    ctx.rows.reject_at(
+        &m,
+        "misreads the sentinel",
+        &["group-np-replace"],
+        &[],
+        "repf-keep at bvar 1",
+    );
+    // `repapps` on `Nat.succ x0 x1` at `n = 2`: `app-member` at the top, `app-nophapp` at its
+    // head `Nat.succ x0`.
+    let build = || {
+        let mut ctx = fresh();
+        let (names, _, us) = group(&mut ctx);
+        let e = ctx.store(&cl::mk_app_n(c0(SUCC), &[fv(0), fv(1)]));
+        ctx.repapps(e, &names, us, 0, 2);
+        ctx
+    };
+    let mut ctx = build();
+    ctx.rows.remove("np-apps-repapps-fvar", 1);
+    ctx.rows.reject_at(
+        &m,
+        "NpRepApps(",
+        &[],
+        &[Bus::NpRepApps],
+        "app-member without its argument's image",
+    );
+    let mut ctx = build();
+    ctx.rows.remove("np-apps-repapps-const-nophapp", 0);
+    ctx.rows.reject_at(
+        &m,
+        "NpRepApps(",
+        &[],
+        &[Bus::NpRepApps],
+        "app-nophapp without its head's image",
+    );
+    for rule in ["np-apps-repapps-app-member", "np-apps-repapps-app-nophapp"] {
+        let mut ctx = build();
+        let s0 = ctx.rows.sort_zero();
+        ctx.rows.set(rule, 0, "out", s0);
+        let buses: &[Bus] = if rule == "np-apps-repapps-app-nophapp" {
+            &[Bus::NpRepApps]
+        } else {
+            &[]
+        };
+        ctx.rows.reject_at(
+            &m,
+            "shape mismatch",
+            &["group-np-replace"],
+            buses,
+            &format!("{rule} at another output"),
+        );
+    }
+    // `repconst-hit` on `Zero` (name 1 of `[Nat, Nat.zero]`) over the one hole `fvar 9`.
+    let hit = || {
+        let mut ctx = fresh();
+        let (names, _, us) = group(&mut ctx);
+        let holes = ctx.exprs(&[fv(9)]);
+        let e = ctx.store(&c0(NAT));
+        ctx.repconst(e, &names, us, &holes);
+        ctx
+    };
+    let mut ctx = hit();
+    ctx.rows.set("np-apps-repconst-hit", 0, "t", 1);
+    ctx.rows.reject_at(
+        &m,
+        "missing structural premise Get(",
+        &[],
+        &[Bus::Get, Bus::Range12, Bus::NpTake],
+        "repconst-hit past the holes",
+    );
+    let mut ctx = hit();
+    let s0 = ctx.rows.sort_zero();
+    ctx.rows.set("np-apps-repconst-hit", 0, "out", s0);
+    ctx.rows.reject_at(
+        &m,
+        "missing structural premise Get(",
+        &[],
+        &[Bus::Get],
+        "repconst-hit at another output",
+    );
+    // `repconst-miss-levels` at a copy of `[]` under another id: no `NpLvNeqA` holds.
+    let mut ctx = fresh();
+    let (names, ids, us) = group(&mut ctx);
+    let _ = names;
+    let v = copy_of_empty_levels(&mut ctx);
+    let e = ctx.rows.cnst(ctx.slots[1], v);
+    let holes = ctx.rows.exprs(&[]);
+    ctx.rows.row(
+        "np-apps-repconst-miss-levels",
+        &[
+            ("names", ids),
+            ("us", us),
+            ("holes", holes),
+            ("e", e),
+            ("v", v),
+        ],
+    );
+    ctx.rows.reject_at(
+        &m,
+        "NpLvNeqA(",
+        &[],
+        &[Bus::NpLvNeqA],
+        "repconst-miss-levels at a copy of []",
+    );
 }
