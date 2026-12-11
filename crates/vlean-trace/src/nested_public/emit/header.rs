@@ -24,7 +24,7 @@ pub fn roots(cx: &mut Cx) {
 }
 
 /// The names of the 16 fields of `NpHdr` after `K`, in contract order.
-const HDR: [&str; 16] = [
+pub const HDR: [&str; 16] = [
     "q",
     "nu",
     "np",
