@@ -1225,7 +1225,7 @@ pub(crate) fn np_group_ctors(cert: &Key, n_pc: E, names: E, i: E, acc: E) -> Fac
     )
 }
 
-/// `NpFrameMates(block:EA, first:N, container:C, all:EA, i:N, acc:EA)`: `nestFrameMates` over `all.take i`
+/// `NpFrameMates(block:EA, first:N, container:C, all:EA, i:N, acc:EA)`: core `eraseDupsBy.loop` (`Init/Data/List/Basic.lean:2203–2210`) has reached state `(all.drop i, acc)` from `(all, [])`; `container` is unused by the loop (v2.10)
 pub(crate) fn np_frame_mates(cert: &Key, container: E, all: E, i: E, acc: E) -> Fact<6> {
     Fact(
         Bus::NpFrameMates,
@@ -1394,6 +1394,11 @@ pub(crate) fn np_seed_map(cert: &Key, holes: E, xs: E, ys: E) -> Fact<5> {
 /// `NpFvbAll(xs:EA, d:N, j:N, res:N)`: `(xs.drop j).all (·.fvarB ≤ d) = res` (`nestWalkStack`'s condition, `Positivity.lean:813–814`; v2.8)
 pub(crate) fn np_fvb_all(xs: E, d: E, j: E, res: E) -> Fact<4> {
     Fact(Bus::NpFvbAll, [xs, d, j, res])
+}
+
+/// `NpFilterNe(xs:EA, container:C, j:N, out:EA)`: `(xs.drop j).filter (· != container) = out` (v2.10)
+pub(crate) fn np_filter_ne(xs: E, container: E, j: E, out: E) -> Fact<4> {
+    Fact(Bus::NpFilterNe, [xs, container, j, out])
 }
 
 /// `NpRow(block:EA, first:N, ctor:C, lvls:LA, ds:EA, ty:E)`: `RelaxedRows e`
@@ -3692,6 +3697,17 @@ pub const DECLS: &[Decl] = &[
         name: "NpFvbAll",
         family: "walk",
         fields: &[("xs", Ty::EA), ("d", Ty::N), ("j", Ty::N), ("res", Ty::N)],
+    },
+    Decl {
+        bus: Bus::NpFilterNe,
+        name: "NpFilterNe",
+        family: "walk",
+        fields: &[
+            ("xs", Ty::EA),
+            ("container", Ty::C),
+            ("j", Ty::N),
+            ("out", Ty::EA),
+        ],
     },
     Decl {
         bus: Bus::NpRow,
