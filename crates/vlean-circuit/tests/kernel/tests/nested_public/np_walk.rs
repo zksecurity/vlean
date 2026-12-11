@@ -50,10 +50,12 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-groupctors-nil",
     "np-walk-groupctors-cons-eq",
     "np-walk-groupctors-cons-empty",
-    "np-walk-mates-nil",
+    "np-walk-mates-start",
     "np-walk-mates-keep",
     "np-walk-mates-dup",
-    "np-walk-mates-self",
+    "np-walk-filterne-nil",
+    "np-walk-filterne-keep",
+    "np-walk-filterne-drop",
     "np-walk-crest",
     "np-walk-img-nil",
     "np-walk-img-member",
@@ -1635,8 +1637,10 @@ fn walk_frame() {
         let all = g_n;
         let values = w.k(&[0, cc, 0, ty, 1, 0, all, cs]);
         w.assume(Bus::NpViewInd, &values);
-        let values = w.k(&[cc, all, 1, nil]);
+        let values = w.k(&[cc, all, 1, all]);
         w.assume(Bus::NpFrameMates, &values);
+        let ed = reverse(&mut w, &[g0]);
+        w.assume(Bus::NpFilterNe, &[ed, cc, 0, nil]);
         let single = w.concat(&[g0], &[]);
         let values = w.k(&[1, g_n, 0, cs]);
         w.assume(Bus::NpGroupCtors, &values);
@@ -1674,6 +1678,7 @@ fn walk_frame() {
                 ("v_n_idx", 0),
                 ("all", all),
             ],
+            &[("bs", all), ("ed", ed)],
             &[
                 ("v_ctors", cs),
                 ("cs0", cs0),
@@ -3245,71 +3250,133 @@ fn groupctors_agrees_with_conleche() {
     w.rows.accept(&m);
 }
 
-/// Derive `NpFrameMates(K, c, all, |all|, mates)` and return the mates' slots.
+/// Derive `NpFrameMates(K, c, all, |all|, bs)`, core `eraseDupsBy.loop`'s last state over
+/// `all`, and return `bs`'s slots (front first).
 fn mates(w: &mut W, c: u64, all: &[u64]) -> Vec<u64> {
     let ids: Vec<_> = all.iter().map(|&s| w.name(s)).collect();
     let allid = w.rows.exprs(&ids);
     let nil = w.rows.exprs(&[]);
     w.row(
-        "np-walk-mates-nil",
+        "np-walk-mates-start",
         &[("container", c), ("all", allid), ("acc", nil)],
     );
-    let mut acc: Vec<u64> = Vec::new();
+    let mut bs: Vec<u64> = Vec::new();
     for (i, &s) in all.iter().enumerate() {
         let x = w.get(&ids, i);
-        let accid = w.names(&acc);
+        let accid = w.names(&bs);
         let base = [
             ("container", c),
             ("all", allid),
             ("i", i as u64),
             ("acc", accid),
             ("x", x),
+            ("s", s),
         ];
-        if s == c {
-            w.row("np-walk-mates-self", &base);
-        } else if w.member(s, &acc) == 1 {
-            w.row("np-walk-mates-dup", &[&base[..], &[("s", s)]].concat());
+        if w.member(s, &bs) == 1 {
+            w.row("np-walk-mates-dup", &base);
         } else {
-            acc.push(s);
-            let acc2 = w.names(&acc);
-            let keep = [("s", s), ("acc_prime", acc2)];
+            let acc_ids: Vec<_> = bs.iter().map(|&t| w.name(t)).collect();
+            let acc2 = w.concat(&[x], &acc_ids);
+            let sx = w.rows.exprs(&[x]);
+            bs.insert(0, s);
+            let keep = [("acc_prime", acc2), ("nil", nil), ("sx", sx)];
             w.row("np-walk-mates-keep", &[&base[..], &keep].concat());
         }
     }
-    acc
+    bs
+}
+
+/// Derive `ArrayReverse(xs, xs.reverse)` for the stored `xs`; returns the reversed array.
+fn reverse(w: &mut W, xs: &[u64]) -> u64 {
+    let nil = w.rows.exprs(&[]);
+    w.once("reverse-nil", &[("xs", nil)]);
+    let mut out = nil;
+    for len in 1..=xs.len() {
+        let (xs_id, p) = (w.rows.exprs(&xs[..len]), w.rows.exprs(&xs[..len - 1]));
+        let prev: Vec<_> = xs[..len - 1].iter().rev().copied().collect();
+        let x = xs[len - 1];
+        let args = w.rows.exprs(&[x]);
+        out = w.concat(&[x], &prev);
+        let prev_id = w.rows.exprs(&prev);
+        let fields = [
+            ("xs", xs_id),
+            ("p", p),
+            ("x", x),
+            ("prev", prev_id),
+            ("out", out),
+            ("args", args),
+            ("nil", nil),
+        ];
+        w.once("reverse-snoc", &fields);
+    }
+    out
+}
+
+/// Derive `NpFilterNe(xs, c, 0, out)` for the names `xs` and return `out`'s slots.
+fn filterne(w: &mut W, xs: &[u64], c: u64) -> Vec<u64> {
+    let ids: Vec<_> = xs.iter().map(|&s| w.name(s)).collect();
+    let xsid = w.rows.exprs(&ids);
+    let nil = w.rows.exprs(&[]);
+    let end = [
+        ("xs", xsid),
+        ("container", c),
+        ("j", xs.len() as u64),
+        ("out", nil),
+    ];
+    w.once("np-walk-filterne-nil", &end);
+    let mut out: Vec<u64> = Vec::new();
+    for (j, &s) in xs.iter().enumerate().rev() {
+        let x = w.get(&ids, j);
+        let rest_ids: Vec<_> = out.iter().map(|&t| w.name(t)).collect();
+        let rest = w.rows.exprs(&rest_ids);
+        let base = [
+            ("xs", xsid),
+            ("container", c),
+            ("j", j as u64),
+            ("x", x),
+            ("s", s),
+            ("rest", rest),
+        ];
+        if s == c {
+            w.once(
+                "np-walk-filterne-drop",
+                &[&base[..], &[("out", rest)]].concat(),
+            );
+        } else {
+            let out_id = w.concat(&[x], &rest_ids);
+            let sx = w.rows.exprs(&[x]);
+            out.insert(0, s);
+            let keep = [("out", out_id), ("nil", nil), ("sx", sx)];
+            w.once("np-walk-filterne-keep", &[&base[..], &keep].concat());
+        }
+    }
+    out
+}
+
+/// `nestFrameMates ctx c` over the recorded block `all`: the loop, `reverse`, the filter.
+fn frame_mates(w: &mut W, c: u64, all: &[u64]) -> Vec<u64> {
+    let bs = mates(w, c, all);
+    let ids: Vec<_> = bs.iter().map(|&s| w.name(s)).collect();
+    reverse(w, &ids);
+    let ed: Vec<_> = bs.iter().rev().copied().collect();
+    filterne(w, &ed, c)
 }
 
 #[test]
 fn mates_rules() {
     let m = Mutations::new();
     let mut w = W::new();
-    assert_eq!(mates(&mut w, 1, &[2, 1, 3, 2]), vec![2, 3]);
-    reaches(&w, "np-walk-mates-", 4);
+    assert_eq!(mates(&mut w, 1, &[2, 1, 3, 2]), vec![3, 1, 2]);
+    reaches(&w, "np-walk-mates-", 3);
     w.rows.accept(&m);
-    // Rejected: keeping the container itself.
-    let mut w = W::new();
-    mates(&mut w, 1, &[1]);
-    let row = w.rows.remove("np-walk-mates-self", 0);
-    let mut fields: Vec<(&str, u64)> = ["container", "all", "i", "acc", "x"]
-        .iter()
-        .map(|f| (*f, number(&row, f)))
-        .collect();
-    w.member(1, &[]);
-    let acc2 = w.names(&[1]);
-    fields.extend([("s", 1), ("acc_prime", acc2)]);
-    w.row("np-walk-mates-keep", &fields);
-    w.rows.reject(
-        &m,
-        "keeps the container",
-        Expect::Air(air_of(&m, "np-walk-mates-keep")),
-        "mates keeping the container",
-    );
-    // Rejected: dropping an entry not kept before.
+    // Rejected: dropping an entry not seen before.
     let mut w = W::new();
     mates(&mut w, 1, &[2]);
     let row = w.rows.nth("np-walk-mates-keep", 0);
     row.rule = "np-walk-mates-dup".into();
-    row.fields.remove("acc_prime");
+    for f in ["acc_prime", "nil", "sx"] {
+        row.fields.remove(f);
+    }
     w.rows.reject(
         &m,
         "missing structural premise Member",
@@ -3318,7 +3385,50 @@ fn mates_rules() {
     );
 }
 
-/// On 32 generated recorded blocks, the rows derive con-leche's `nestFrameMates`.
+#[test]
+fn filterne_rules() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    assert_eq!(filterne(&mut w, &[2, 1, 3], 1), vec![2, 3]);
+    reaches(&w, "np-walk-filterne-", 3);
+    w.rows.accept(&m);
+    // Rejected: keeping the container.
+    let mut w = W::new();
+    filterne(&mut w, &[1], 1);
+    let x = w.name(1);
+    let out = w.concat(&[x], &[]);
+    let (nil, sx) = (w.rows.exprs(&[]), w.rows.exprs(&[x]));
+    let row = w.rows.nth("np-walk-filterne-drop", 0);
+    row.rule = "np-walk-filterne-keep".into();
+    for (f, v) in [("out", out), ("nil", nil), ("sx", sx)] {
+        row.fields.insert(f.into(), Field::Integer(v));
+    }
+    w.rows.reject(
+        &m,
+        "keeps the container",
+        Expect::Air(air_of(&m, "np-walk-filterne-keep")),
+        "filterne keeping the container",
+    );
+    // Rejected: dropping another entry.
+    let mut w = W::new();
+    filterne(&mut w, &[2], 1);
+    let rest = w.rows.exprs(&[]);
+    let row = w.rows.nth("np-walk-filterne-keep", 0);
+    row.rule = "np-walk-filterne-drop".into();
+    for f in ["nil", "sx"] {
+        row.fields.remove(f);
+    }
+    w.rows.set("np-walk-filterne-drop", 0, "out", rest);
+    w.rows.reject(
+        &m,
+        "drops another entry",
+        Expect::Air(air_of(&m, "np-walk-filterne-drop")),
+        "filterne dropping another entry",
+    );
+}
+
+/// On 32 generated recorded blocks, the rows derive con-leche's `eraseDups` and
+/// `nestFrameMates`.
 #[test]
 fn mates_agree_with_conleche() {
     let m = Mutations::new();
@@ -3335,8 +3445,11 @@ fn mates_agree_with_conleche() {
             caps.all = all.clone();
         }
         let ctx = find_of(records);
+        let mut bs = mates(&mut w, c, &all);
+        bs.reverse();
+        assert_eq!(bs, pos::erase_dups(&all), "case {case}");
         assert_eq!(
-            mates(&mut w, c, &all),
+            frame_mates(&mut w, c, &all),
             pos::nest_frame_mates(&ctx, c),
             "case {case}"
         );

@@ -579,6 +579,8 @@
         "v_n_idx": "natural",
         "all": "expression_array",
         "v_ctors": "expression_array",
+        "bs": "expression_array",
+        "ed": "expression_array",
         "cs0": "expression_array",
         "nil": "expression_array",
         "single": "expression_array",
@@ -1485,7 +1487,7 @@
       "premises": []
     },
     {
-      "rule": "np-walk-mates-nil",
+      "rule": "np-walk-mates-start",
       "fields": {
         "block": "expression_array",
         "first": "natural",
@@ -1508,7 +1510,9 @@
         "acc": "expression_array",
         "x": "expression",
         "s": "slot",
-        "acc_prime": "expression_array"
+        "acc_prime": "expression_array",
+        "nil": "expression_array",
+        "sx": "expression_array"
       },
       "ranked": false,
       "conclusion": "NpFrameMates(block,first,container,all,i+1,acc_prime)",
@@ -1531,18 +1535,47 @@
       "premises": []
     },
     {
-      "rule": "np-walk-mates-self",
+      "rule": "np-walk-filterne-nil",
       "fields": {
-        "block": "expression_array",
-        "first": "natural",
+        "xs": "expression_array",
         "container": "slot",
-        "all": "expression_array",
-        "i": "natural",
-        "acc": "expression_array",
-        "x": "expression"
+        "j": "natural",
+        "out": "expression_array"
       },
       "ranked": false,
-      "conclusion": "NpFrameMates(block,first,container,all,i+1,acc)",
+      "conclusion": "NpFilterNe(xs,container,j,out)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-filterne-keep",
+      "fields": {
+        "xs": "expression_array",
+        "container": "slot",
+        "j": "natural",
+        "out": "expression_array",
+        "x": "expression",
+        "s": "slot",
+        "rest": "expression_array",
+        "nil": "expression_array",
+        "sx": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpFilterNe(xs,container,j,out)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-filterne-drop",
+      "fields": {
+        "xs": "expression_array",
+        "container": "slot",
+        "j": "natural",
+        "out": "expression_array",
+        "x": "expression",
+        "s": "slot",
+        "rest": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpFilterNe(xs,container,j,out)",
       "premises": []
     },
     {

@@ -53,9 +53,10 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-walk-groupctors-nil"
         | "np-walk-groupctors-cons-eq"
         | "np-walk-groupctors-cons-empty" => groupctors(r, rule),
-        "np-walk-mates-nil" | "np-walk-mates-keep" | "np-walk-mates-dup" | "np-walk-mates-self" => {
-            mates(r, rule)
+        "np-walk-filterne-nil" | "np-walk-filterne-keep" | "np-walk-filterne-drop" => {
+            filterne(r, rule)
         }
+        "np-walk-mates-start" | "np-walk-mates-keep" | "np-walk-mates-dup" => mates(r, rule),
         "np-walk-instlit" => instlit(r),
         "np-walk-instbind-nil" | "np-walk-instbind-step" => instbind(r, rule),
         "np-walk-keyat" => keyat(r),
@@ -686,8 +687,13 @@ fn walk_frame(r: &mut Rule<'_>) {
         all.clone(),
         v_ctors,
     ));
+    // `nestFrameMates ctx head = (nestBlockOf ctx head).eraseDups.filter (· != head)`: the
+    // loop's last state `([], bs)` gives `bs.reverse`, then the filter.
+    let [bs, ed] = ["bs", "ed"].map(|f| r.n(f));
     let [_, _, _, n_all, ..] = r.ea(all.clone());
-    r.need_fact(np_frame_mates(&k, hc, all, n_all, mates.clone()));
+    r.need_fact(np_frame_mates(&k, hc.clone(), all, n_all, bs.clone()));
+    r.need(Bus::ArrayReverse, [bs, ed.clone()]);
+    r.need_fact(np_filter_ne(ed, hc, c(0), mates.clone()));
     let [snoc, ..] = r.ea(nil.clone());
     r.eq(snoc, c(0));
     r.array(false, single.clone(), nil, g0);
@@ -1448,20 +1454,22 @@ fn groupctors(r: &mut Rule<'_>, rule: &str) {
     r.give_fact(np_group_ctors(&k, n_pc, names, i, acc));
 }
 
-/// `nestFrameMates ctx C = (nestBlockOf ctx C).eraseDups.filter (· != C)` (con-leche
-/// `Kernel/Inductives/Positivity.lean:765–766`) over `all.take i`, `all` being `C`'s recorded
-/// block: an entry is kept when it is not `C` and not kept before. The contract's rules walk
-/// `eraseDups` and `filter (· != C)` in one pass (`self` is the filter's false arm, `dup`
-/// `eraseDups`' seen arm, `keep` both keeping), pending a ruling.
+/// `eraseDups (nestBlockOf ctx C)`, the first half of `nestFrameMates ctx C = (nestBlockOf ctx
+/// C).eraseDups.filter (· != C)` (con-leche `Kernel/Inductives/Positivity.lean:765–766`): core
+/// `eraseDupsBy (· == ·) as = loop as []` (`Init/Data/List/Basic.lean:2268–2275`, Lean
+/// v4.36.0), the loop's state `(all.drop i, acc)` after `i` steps of `| a :: as, bs => match
+/// bs.any (a == ·) with | true => loop as bs | false => loop as (a :: bs)`; `C` is carried, not
+/// read.
 fn mates(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     let [cc, all, acc] = ["container", "all", "acc"].map(|f| r.n(f));
-    if rule == "np-walk-mates-nil" {
+    if rule == "np-walk-mates-start" {
+        // `eraseDupsBy r as = loop as []`.
         let [snoc, ..] = r.ea(acc.clone());
         r.eq(snoc, c(0));
         return r.give_fact(np_frame_mates(&k, cc, all, c(0), acc));
     }
-    let [i, x] = ["i", "x"].map(|f| r.n(f));
+    let [i, x, s] = ["i", "x", "s"].map(|f| r.n(f));
     r.need_fact(np_frame_mates(
         &k,
         cc.clone(),
@@ -1470,24 +1478,58 @@ fn mates(r: &mut Rule<'_>, rule: &str) {
         acc.clone(),
     ));
     r.need(Bus::Get, [all.clone(), i.clone(), x.clone()]);
-    if rule == "np-walk-mates-self" {
-        // `filter (· != C)` drops `C`.
-        r.ex(x, CONST, std::slice::from_ref(&cc));
-        return r.give_fact(np_frame_mates(&k, cc, all, i + c(1), acc));
-    }
-    let s = r.n("s");
     r.ex(x.clone(), CONST, std::slice::from_ref(&s));
     if rule == "np-walk-mates-dup" {
-        // `eraseDups` drops a repeated entry.
+        // `true => loop as bs`.
         r.need(Bus::IndMember, [s, acc.clone(), c(1)]);
         return r.give_fact(np_frame_mates(&k, cc, all, i + c(1), acc));
     }
-    let acc2 = r.n("acc_prime");
-    let same = r.s.is_zero(&r.g, s.clone() - cc.clone());
-    r.eq(same, c(0));
+    // `false => loop as (a :: bs)`.
+    let [nil, sx, acc2] = ["nil", "sx", "acc_prime"].map(|f| r.n(f));
     r.need(Bus::IndMember, [s, acc.clone(), c(0)]);
-    r.array(false, acc2.clone(), acc, x);
+    let [snoc, ..] = r.ea(nil.clone());
+    r.eq(snoc, c(0));
+    r.array(false, sx.clone(), nil, x);
+    r.need(Bus::Concat, [sx, acc, acc2.clone()]);
     r.give_fact(np_frame_mates(&k, cc, all, i + c(1), acc2));
+}
+
+/// `(xs.drop j).filter (· != C) = out`, the second half of `nestFrameMates`, by `List.filter`'s
+/// equations: `[] => []`, `a :: l => match p a with | true => a :: filter p l | false => filter
+/// p l`.
+fn filterne(r: &mut Rule<'_>, rule: &str) {
+    let [xs, cc, j, out] = ["xs", "container", "j", "out"].map(|f| r.n(f));
+    if rule == "np-walk-filterne-nil" {
+        let [_, _, _, len, ..] = r.ea(xs.clone());
+        r.eq(j.clone(), len);
+        let [snoc, ..] = r.ea(out.clone());
+        r.eq(snoc, c(0));
+        return r.give_fact(np_filter_ne(xs, cc, j, out));
+    }
+    let [x, s, rest] = ["x", "s", "rest"].map(|f| r.n(f));
+    r.need(Bus::Get, [xs.clone(), j.clone(), x.clone()]);
+    r.ex(x.clone(), CONST, std::slice::from_ref(&s));
+    r.need_fact(np_filter_ne(
+        xs.clone(),
+        cc.clone(),
+        j.clone() + c(1),
+        rest.clone(),
+    ));
+    if rule == "np-walk-filterne-drop" {
+        // `a != C = false`.
+        r.eq(s, cc.clone());
+        r.eq(out.clone(), rest);
+    } else {
+        // `a != C = true`.
+        let same = r.s.is_zero(&r.g, s - cc.clone());
+        r.eq(same, c(0));
+        let [nil, sx] = ["nil", "sx"].map(|f| r.n(f));
+        let [snoc, ..] = r.ea(nil.clone());
+        r.eq(snoc, c(0));
+        r.array(false, sx.clone(), nil, x);
+        r.need(Bus::Concat, [sx, rest, out.clone()]);
+    }
+    r.give_fact(np_filter_ne(xs, cc, j, out));
 }
 
 /// `nestCrest names us ds holes cty = some out` (con-leche `Kernel/Inductives/Positivity.lean:574–590`):
