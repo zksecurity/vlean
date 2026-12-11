@@ -132,12 +132,12 @@ pub(crate) fn np_occ_any(xs: E, names: E, lo: E, hi: E, j: E, bit: E) -> Fact<6>
     Fact(Bus::NpOccAny, [xs, names, lo, hi, j, bit])
 }
 
-/// `NpMent(e:E, slots:EA, bit:N)`: `mentionsAny` (= `mentionsAnyConst`) — `NestedPublicLayout.lean:113`, K86
+/// `NpMent(e:E, slots:EA, bit:N)`: `mentionsAny` (= `mentionsAnyConst`) — `fv/Spec/Rules/Families/NestedPublicLayout.lean:64`, K86
 pub(crate) fn np_ment(e: E, slots: E, bit: E) -> Fact<3> {
     Fact(Bus::NpMent, [e, slots, bit])
 }
 
-/// `NpPiDomMent(e:E, slots:EA, bit:N)`: `piDomainsMention` — `:121`
+/// `NpPiDomMent(e:E, slots:EA, bit:N)`: `piDomainsMention` — `fv/Spec/Rules/Families/NestedPublicLayout.lean:72`
 pub(crate) fn np_pi_dom_ment(e: E, slots: E, bit: E) -> Fact<3> {
     Fact(Bus::NpPiDomMent, [e, slots, bit])
 }
@@ -820,14 +820,17 @@ pub(crate) fn np_norm(cert: &Key, b: E, h: E, e: E, nf: E) -> Fact<6> {
     Fact(Bus::NpNorm, [cert[0].clone(), cert[1].clone(), b, h, e, nf])
 }
 
-/// `NpNonProof(block:EA, first:N, b:N, e:E)`: `nonProofHead view e`
-pub(crate) fn np_non_proof(cert: &Key, b: E, e: E) -> Fact<4> {
-    Fact(Bus::NpNonProof, [cert[0].clone(), cert[1].clone(), b, e])
+/// `NpNonProof(block:EA, first:N, b:N, e:E, res:N)`: `res = nonProofHead view(b) e` as a Bool (0/1) (v2.6)
+pub(crate) fn np_non_proof(cert: &Key, b: E, e: E, res: E) -> Fact<5> {
+    Fact(
+        Bus::NpNonProof,
+        [cert[0].clone(), cert[1].clone(), b, e, res],
+    )
 }
 
-/// `NpEndsSort(e:E)`: `endsInSort e`
-pub(crate) fn np_ends_sort(e: E) -> Fact<1> {
-    Fact(Bus::NpEndsSort, [e])
+/// `NpEndsSort(e:E, res:N)`: `res = endsInSort e` as a Bool (0/1) (v2.6)
+pub(crate) fn np_ends_sort(e: E, res: E) -> Fact<2> {
+    Fact(Bus::NpEndsSort, [e, res])
 }
 
 /// `NpCmp(block:EA, first:N, b:N, h:N, fuel:N, d:N, x:E, y:E)`: `CompareDerivation`
@@ -3110,13 +3113,14 @@ pub const DECLS: &[Decl] = &[
             ("first", Ty::N),
             ("b", Ty::N),
             ("e", Ty::E),
+            ("res", Ty::N),
         ],
     },
     Decl {
         bus: Bus::NpEndsSort,
         name: "NpEndsSort",
         family: "infer",
-        fields: &[("e", Ty::E)],
+        fields: &[("e", Ty::E), ("res", Ty::N)],
     },
     Decl {
         bus: Bus::NpCmp,

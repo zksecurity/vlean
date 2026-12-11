@@ -373,6 +373,123 @@ impl Rows {
         }
     }
 
+    // Declarations and the rows a nested admission needs besides its own rules.
+
+    /// Add an admitted slot named `name` (dotted, string components) of kind `kind` with `u`
+    /// universe parameters, type `ty` and optional value, admitted at `rank`, in the empty axiom
+    /// set; return its id. Its address is not stored: the replay and the prover derive it (for a
+    /// nested member, from the publication row that publishes it).
+    pub(crate) fn admitted_slot(
+        &mut self,
+        kind: SlotKind,
+        name: &str,
+        u: u64,
+        ty: u64,
+        value: Option<u64>,
+        rank: u64,
+    ) -> u64 {
+        let parts: Vec<_> = name
+            .split('.')
+            .map(|part| hash::NamePart::Str(part.into()))
+            .collect();
+        let slot = vlean_cert::Slot {
+            kind,
+            u,
+            ty,
+            value,
+            name: hash::to_u32s(&hash::name_digest(&parts).unwrap()),
+            name_components: name
+                .split('.')
+                .map(|part| vlean_cert::NameComponent::Str(part.into()))
+                .collect(),
+            ax: self.empty_axioms,
+            role: vlean_cert::SlotRole::Admitted { rank },
+        };
+        let store = &mut self.cert.slots;
+        let seq = store.rows.iter().map(|r| r.seq + 1).max().unwrap_or(0);
+        store.rows.push(Row {
+            seq,
+            tag: 0,
+            node: slot,
+        });
+        seq * u64::from(store.providers)
+    }
+
+    /// The `admission-span` row of an interval admission of `owner` (the block's former array)
+    /// from `first` to `last`.
+    pub(crate) fn admission_span(&mut self, owner: u64, first: u64, last: u64) {
+        self.row(
+            "admission-span",
+            &[("owner", owner), ("first", first), ("last", last)],
+        );
+    }
+
+    /// Add the `bldigest` row of `e` under `block` (the block's constants read by position) and
+    /// return its digest.
+    pub(crate) fn bldigest(&mut self, block: u64, e: u64) -> vlean_cert::Digest {
+        let d = vlean_refcheck::test_support::block_digest(&self.cert, block, e).unwrap();
+        let fields = [("e", Field::Integer(e)), ("block", Field::Integer(block))]
+            .into_iter()
+            .chain([("D", Field::Digest(d))])
+            .map(|(key, value)| (key.to_string(), value))
+            .collect();
+        self.cert.rules.push(RuleInstance {
+            rule: "bldigest".into(),
+            fields,
+            rank: None,
+        });
+        d
+    }
+
+    /// The structural root of a nested block (`hash::block_address`, what the specification
+    /// fold computes): `members` lists each member's slot with its constructor slots, in block
+    /// order; types are read block-relatively under `block`. Publication rows carry this `root`.
+    pub(crate) fn nested_root(
+        &self,
+        u: u64,
+        np: u64,
+        block: u64,
+        members: &[(u64, &[u64])],
+    ) -> vlean_cert::Digest {
+        let spec = |slot: u64| {
+            let slot = &self.cert.slots.rows[slot as usize].node;
+            let ty =
+                vlean_refcheck::test_support::block_digest(&self.cert, block, slot.ty).unwrap();
+            (hash::from_u32s(slot.name), hash::from_u32s(ty))
+        };
+        let specs: Vec<_> = members
+            .iter()
+            .map(|&(ind, ctors)| {
+                let (name, ty) = spec(ind);
+                hash::IndSpec {
+                    name,
+                    ty,
+                    ctors: ctors.iter().map(|&k| spec(k)).collect(),
+                }
+            })
+            .collect();
+        hash::to_u32s(&hash::block_address(u, np, &specs).unwrap())
+    }
+
+    /// Add the `inductive-interfaces` row at `admission` (the seal rank): the commitment to the
+    /// members the certificate publishes at that rank, which the publication rows must already
+    /// be in the certificate to determine. Return it.
+    pub(crate) fn interface_claim(&mut self, admission: u64) -> vlean_cert::Digest {
+        let d = vlean_refcheck::test_support::interface_root(&self.cert, admission).unwrap();
+        let fields = [
+            ("admission".to_string(), Field::Integer(admission)),
+            ("interfaces".to_string(), Field::Digest(d)),
+        ]
+        .into_iter()
+        .collect();
+        self.cert.rules.push(RuleInstance {
+            rule: vlean_cert::inductive::interfaces::CLAIM.into(),
+            fields,
+            rank: None,
+        });
+        d
+    }
+
     // Rule rows.
 
     /// Add an unranked row. Every field is an integer: a store id or a natural.

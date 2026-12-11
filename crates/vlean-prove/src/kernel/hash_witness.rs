@@ -61,6 +61,9 @@ fn rule_id(row: &vlean_cert::RuleInstance, key: &str) -> Id {
     }
 }
 
+/// A published nested member: slot, block root, role, `i`, `j`, and its publication row.
+type NestedMember<'a> = (Id, Digest, u64, u64, u64, &'a vlean_cert::RuleInstance);
+
 impl<'a> Hashes<'a> {
     pub fn build(cert: &'a Certificate) -> Result<Self> {
         let mut roots = Vec::new();
@@ -199,6 +202,9 @@ impl<'a> Hashes<'a> {
                 );
             }
         }
+        // A nested member's address is a claim of its publication row, checked by the AIR against
+        // the root that the seal authenticates. Seed them before any digest that may mention them.
+        hashes.seed_nested()?;
         for row in &cert.rules {
             if row.rule.starts_with("red-iota") {
                 roots.push(Node::Expr(rule_id(row, "rhs")));
@@ -271,7 +277,103 @@ impl<'a> Hashes<'a> {
         for root in roots {
             hashes.compute(root)?;
         }
+        hashes.nested_infos()?;
         Ok(hashes)
+    }
+
+    /// The members the nested public publication rows publish (`docs/nested-public/seal.md`):
+    /// `c` and `rec_slot` for `np-seal-publish-type`, `rec_slot` for `-aux`, `ctor` for `-ctor`,
+    /// each under the row's block `root`.
+    fn nested_members(&self) -> Result<Vec<NestedMember<'a>>> {
+        let mut members = Vec::new();
+        for row in &self.cert.rules {
+            let slots: &[(&str, u64)] = match row.rule.as_str() {
+                "np-seal-publish-type" => &[
+                    ("c", hash::role::INDUCTIVE),
+                    ("rec_slot", hash::role::RECURSOR),
+                ],
+                "np-seal-publish-aux" => &[("rec_slot", hash::role::RECURSOR)],
+                "np-seal-publish-ctor" => &[("ctor", hash::role::CONSTRUCTOR)],
+                _ => continue,
+            };
+            let Field::Digest(root) = row.fields["root"] else {
+                unreachable!("normalized nested root")
+            };
+            let root = digest(root)?;
+            for &(key, role) in slots {
+                let j = if role == hash::role::CONSTRUCTOR {
+                    rule_id(row, "j")
+                } else {
+                    0
+                };
+                members.push((rule_id(row, key), root, role, rule_id(row, "i"), j, row));
+            }
+        }
+        Ok(members)
+    }
+
+    fn seed_nested(&mut self) -> Result<()> {
+        for (id, root, role, i, j, row) in self.nested_members()? {
+            let bound = self.bound_root(row.rank.expect("nested rank"), root);
+            let address = hash::member_address(&bound, role, i, j)?;
+            ensure!(
+                self.values.insert(Node::Address(id), address).is_none(),
+                "duplicate nested member slot"
+            );
+        }
+        Ok(())
+    }
+
+    /// Member infos for the export rows; the publication AIRs recompute them.
+    fn nested_infos(&mut self) -> Result<()> {
+        let rules: Vec<Id> = self
+            .cert
+            .rules
+            .iter()
+            .filter(|row| {
+                matches!(
+                    row.rule.as_str(),
+                    "np-seal-publish-ctor" | "np-seal-publish-rule"
+                )
+            })
+            .map(|row| rule_id(row, "rhs"))
+            .collect();
+        for rhs in rules {
+            self.compute(Node::Expr(rhs))?;
+        }
+        for (id, _, role, _, _, row) in self.nested_members()? {
+            let n = |key| rule_id(row, key);
+            let slot = self.cert.slots.rows[id as usize].node.clone();
+            self.compute(Node::Expr(slot.ty))?;
+            let ty = self.values[&Node::Expr(slot.ty)];
+            let info = match role {
+                hash::role::INDUCTIVE => hash::inductive_info(
+                    &digest(slot.name)?,
+                    n("nu"),
+                    n("np"),
+                    n("rec_nidx"),
+                    n("rec_nrules"),
+                    n("recursive") == 1,
+                    &ty,
+                )?,
+                hash::role::CONSTRUCTOR => hash::constructor_info(
+                    &digest(slot.name)?,
+                    n("nu"),
+                    n("np"),
+                    n("nfields"),
+                    &ty,
+                )?,
+                _ => {
+                    let Field::Digest(rules) = row.fields["rules"] else {
+                        unreachable!("normalized recursor rule chain")
+                    };
+                    digest(rules)?
+                }
+            };
+            let address = self.values[&Node::Address(id)];
+            self.declarations.insert(id, AddrInfo { address, info });
+        }
+        Ok(())
     }
 
     fn bound_root(&self, rank: u64, structure: Digest) -> Digest {
