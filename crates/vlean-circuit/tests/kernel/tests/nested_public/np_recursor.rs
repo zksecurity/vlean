@@ -360,7 +360,7 @@ pub(super) fn store_all(rows: &mut Rows, es: &[Cl]) -> u64 {
     rows.exprs(&es)
 }
 
-/// The two-recursor block of the controls, as N2 §1.6 entries.
+/// The two-recursor block of the controls, as `docs/nested-public/contract.md` §1.6 entries.
 ///
 /// * recursor 0: member class 0 (`Nat`, one constructor `Nat.zero` with one field), type `T0`
 ///   equal to its generated type, one rule whose right-hand side `R0` is the generated one;

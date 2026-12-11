@@ -1,7 +1,8 @@
 //! The `compare` rules of the nested public certificate (`docs/nested-public/compare.md`): the Lean
-//! rule's positive comparisons (N2 §1.9), one rule per constructor of `CompareDerivation`,
-//! `TelescopeComparison`, `ScalarCompare`, `LevelShape` and `LambdaTeleAt`, and per disjunct of
-//! `CompareAt` and `StreamCompareAt`. Every recursive premise is read at a height below the row's.
+//! rule's positive comparisons (`docs/nested-public/contract.md` §1.9), one rule per constructor of
+//! `CompareDerivation`, `TelescopeComparison`, `ScalarCompare`, `LevelShape` and `LambdaTeleAt`,
+//! and per disjunct of `CompareAt` and `StreamCompareAt`. Every recursive premise is read at a
+//! height below the row's.
 
 use super::contract::*;
 use super::infer::{below, bundle, key};
@@ -45,7 +46,7 @@ fn empty(r: &mut Rule<'_>, nil: E) {
 
 /// `.fvar depth (t.instantiateList fvs) :: fvs`: the domain `t` opened over `fvs` (field
 /// `opened`), the fresh variable `fv = fvar(d, opened)`, `one = [fv]` and `out = one ++ fvs`
-/// (N2 §0 "Lists").
+/// (`docs/nested-public/contract.md` §0 "Lists").
 fn open_cons(r: &mut Rule<'_>, t: E, fvs: E) -> (E, E) {
     let [d, opened, fv, nil, one, out] =
         ["d", "opened", "fv", "nil", "one", "fvs_prime"].map(|name| r.n(name));

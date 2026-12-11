@@ -1,7 +1,7 @@
-//! The `recursor` rows (`docs/nested-public/recursor.json`, N2 §1.15): the stream recursors
-//! against the generated family, C13 and C37–C45 of the relaxed certificate
-//! (`NestedPublicRelaxedCertificate.lean:207, 261–302`), one row per conjunct group and per case of
-//! the con-leche functions they read (`Option.getD`, `recKExpected`, `generatedFire`,
+//! The `recursor` rows (`docs/nested-public/recursor.json`, `docs/nested-public/contract.md`
+//! §1.15): the stream recursors against the generated family, C13 and C37–C45 of the relaxed
+//! certificate (`NestedPublicRelaxedCertificate.lean:207, 261–302`), one row per conjunct group and
+//! per case of the con-leche functions they read (`Option.getD`, `recKExpected`, `generatedFire`,
 //! `streamNestedOk`), with the derivations of the certificate's `streamTyped`, `generatedTypes`,
 //! `generatedRules`, `streamTypes` and `streamRules`.
 
@@ -27,7 +27,8 @@ pub fn roots(cx: &mut Cx) {
     done(cx);
 }
 
-/// The bundle codes `ctorRec` and `rules` (N2 §0) and the view level of `ctorView`.
+/// The bundle codes `ctorRec` and `rules` (`docs/nested-public/contract.md` §0) and the view level
+/// of `ctorView`.
 const CTOR_REC: u64 = 3;
 const STREAM: u64 = 4;
 const CTOR_VIEW: u64 = 2;

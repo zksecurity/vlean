@@ -71,7 +71,8 @@ impl Rule<'_> {
         self.give(fact.0, fact.1);
     }
 
-    /// Provide `fact` for exactly one reader (a counted chain, N1 A3).
+    /// Provide `fact` for exactly one reader (a counted chain, `docs/nested-public/contract.md`
+    /// §0).
     pub(super) fn give_fact_once<const N: usize>(&mut self, fact: Fact<N>) {
         self.s.provide_once(fact.0, fact.1, self.g.clone());
     }

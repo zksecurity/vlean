@@ -1,8 +1,9 @@
-//! Replay of the nested public certificate, one file per family (`docs/nested-public/<family>.json`).
-//! Every family concludes facts of the one contract enum [`NpFact`] (`contract.rs`, generated
-//! with the circuit's bus contract), which reaches the shared structural fact set through
-//! `structural::Fact::NestedPublic`. A rule ranked at `first` (N2 §0, R@first) concludes
-//! unranked facts too: `conclusion` is read for every row of the family, ranked or not.
+//! Replay of the nested public certificate, one file per family
+//! (`docs/nested-public/<family>.json`). Every family concludes facts of the one contract enum
+//! [`NpFact`] (`contract.rs`, generated with the circuit's bus contract), which reaches the shared
+//! structural fact set through `structural::Fact::NestedPublic`. A rule ranked at `first`
+//! (`docs/nested-public/contract.md` §0, R@first) concludes unranked facts too: `conclusion` is
+//! read for every row of the family, ranked or not.
 //!
 //! The family hooks keep the signatures of the scaffold, and each may widen its own:
 //! * `conclusion(row)` returns `Option<NpFact>` or `Vec<NpFact>` (every fact the row gives), and
@@ -111,8 +112,8 @@ fn conclude<Form>(
     hook.conclude(row, cx)
 }
 
-/// Whether `fact` is provided once (`provide_once` in the circuit: N2 §0 decision 3's chain
-/// tokens and anchor, and the publication chains `NpOuter`/`NpInner`). Its
+/// Whether `fact` is provided once (`provide_once` in the circuit: `docs/nested-public/contract.md`
+/// §0 decision 3's chain tokens and anchor, and the publication chains `NpOuter`/`NpInner`). Its
 /// providers and readers are counted and must balance, as the LogUp sum does.
 pub(crate) fn provided_once(fact: &NpFact) -> bool {
     matches!(

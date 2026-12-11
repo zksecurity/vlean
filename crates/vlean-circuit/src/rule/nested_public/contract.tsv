@@ -1,5 +1,5 @@
-# The nested public bus contract (N2 v2.10): family, bus, index (fixed: a removed bus leaves its
-# index unused, a new bus takes the next one after the largest),
+# The nested public bus contract (docs/nested-public/contract.md): family, bus, index
+# (fixed: a removed bus leaves its index unused, a new bus takes the next one after the largest),
 # fields in order (K = block:EA, first:N), meaning. scripts/nested-public-contract.py
 # generates the Bus variants, the circuit builders and the replay facts from this table.
 shift	NpInst1	194	e:E v:E d:N out:E	`out = e.instantiate1 v d` — K1 `CL:Kernel/ExprOps.lean:28`

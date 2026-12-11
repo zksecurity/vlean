@@ -8,8 +8,9 @@
 //!   certificate. The circuit's kernel tests implement it over their `Rows`
 //!   (`crates/vlean-circuit/tests/kernel/tests/nested_public/producer.rs`).
 //! * [`cx`]: the context [`Cx`]: the key `K = (block, first)`, the five bundles, the translation of
-//!   con-leche terms into store ids (judged terms in A2, view entries raw; N2 §0), row dedup and
-//!   the facts stated for families that do not emit yet ([`Cx::assume`]).
+//!   con-leche terms into store ids (judged terms in A2, view entries raw;
+//!   `docs/nested-public/contract.md` §0), row dedup and the facts stated for families that do not
+//!   emit yet ([`Cx::assume`]).
 //! * [`main`]: rows of the main catalog's list relations the rules read (`Concat`, `Get`, `Spine`,
 //!   `Apps`).
 //! * [`roots`]: the judgment checks `check_relaxed` makes, observed; the roots of `infer` and
@@ -30,10 +31,12 @@
 //!    another family by calling that family's function (never by computing its fact yourself);
 //!    main-catalog relations through [`main`]. A recursive judgment's function returns its height
 //!    `h`: 0 for a row without recursive premise, else one more than the largest premise height
-//!    (N2 A7). Add functions for buses no one called yet the same way.
-//! 2. Translate terms with [`Cx::e`]/[`Cx::l`] (judged, A2), [`Cx::e_in`]/[`Cx::entry_type`] (view
-//!    entries, raw), [`Cx::raw`] (vlean terms); build nodes with the [`Cx`] constructors. Never
-//!    build a store node outside the sink: structural equality must be id equality.
+//!    (`docs/nested-public/contract.md` §0, "Heights"). Add functions for buses no one called yet
+//!    the same way.
+//! 2. Translate terms with [`Cx::e`]/[`Cx::l`] (judged, in the level representation),
+//!    [`Cx::e_in`]/[`Cx::entry_type`] (view entries, raw), [`Cx::raw`] (vlean terms); build nodes
+//!    with the [`Cx`] constructors. Never build a store node outside the sink: structural equality
+//!    must be id equality.
 //! 3. Set `EMITS = true`. If the family judges something `check_relaxed` checks at the top
 //!    (`walk`, `select`, `header`, …), emit those roots in its `roots`.
 //! 4. Test: add the family to the emitted families of

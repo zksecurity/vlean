@@ -1,7 +1,7 @@
-//! The `apps` rows (`docs/nested-public/apps.json`, N2 §1.2): free-variable and whole-application
-//! replacements, one row per case of con-leche's function, recursing over the stored term. Every
-//! fact is derived once ([`Cx::first`]); each function returns con-leche's result. Name lists
-//! (`names`) are arrays of constants, given as their terms.
+//! The `apps` rows (`docs/nested-public/apps.json`, `docs/nested-public/contract.md` §1.2):
+//! free-variable and whole-application replacements, one row per case of con-leche's function,
+//! recursing over the stored term. Every fact is derived once ([`Cx::first`]); each function
+//! returns con-leche's result. Name lists (`names`) are arrays of constants, given as their terms.
 
 use vlean_conleche::expr::{self, Expr};
 use vlean_conleche::level::Level;

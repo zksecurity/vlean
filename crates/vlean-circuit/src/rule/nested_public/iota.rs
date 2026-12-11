@@ -1,7 +1,7 @@
 //! The `iota` rules of the nested public certificate (`docs/nested-public/iota.md`): the installed
 //! stream recursors' firing data and the two readings of each rule's iota equation
 //! (`NestedPublicRelaxedCertificate.lean:306–309`, `NestedPublicReadings.lean`), one rule per
-//! case of the con-leche functions they read (N2 §1.16).
+//! case of the con-leche functions they read (`docs/nested-public/contract.md` §1.16).
 
 use super::contract::*;
 use super::recursor::{hdr, key, rec_e, rule_e};
@@ -117,7 +117,7 @@ fn fire_nested(r: &mut Rule<'_>) {
 }
 
 /// `recFire`, `| _ => .plain` of the outer match at `stripPis = none`, read as
-/// `NpPiAll(type).n < mI` (N2 §0).
+/// `NpPiAll(type).n < mI` (`docs/nested-public/contract.md` §0).
 fn fire_fb_short(r: &mut Rule<'_>) {
     let key = key(r);
     let rr = r.n("r");
@@ -312,8 +312,9 @@ fn parts_of(r: &mut Rule<'_>) {
     let us = r.n("us");
     let [_, levels, _] = r.ex(mh, CONST, &[]).fields;
     r.eq(levels, us.clone());
-    // `fd.mapIdx (fun j d => d.liftLooseBVars (rP - q) j)`, core `List.mapIdx f l = go l #[]`
-    // read at `go`'s start state `(j, acc) = (0, nil)`: `ea` is the empty array (N2 v2.5).
+    // `fd.mapIdx (fun j d => d.liftLooseBVars (rP - q) j)`, core `List.mapIdx f l = go l #[]` read
+    // at `go`'s start state `(j, acc) = (0, nil)`: `ea` is the empty array
+    // (`docs/nested-public/contract.md` §1.1, `NpMap` op 3).
     let ea = r.n("ea");
     let [snoc, ..] = r.ea(ea);
     r.eq(snoc, c(0));
@@ -462,7 +463,7 @@ fn ann_levels(r: &mut Rule<'_>) {
 /// `AnnotationEqAt.unary` (`NestedPublicReadings.lean:45–47`): `c = .app (.const slot [u]) a`
 /// with `annotations slot = some 1` and `AnnotationEqAt s a`; `.binary` (`:48–51`): `c = .app
 /// (.app (.const slot [u]) a) x` with `annotations slot = some 2`. The role is `NpAnnRole`
-/// (`rank(slot) < first` and the slot's pinned address, N2 §1.7).
+/// (`rank(slot) < first` and the slot's pinned address, `docs/nested-public/contract.md` §1.7).
 fn ann_wrapped(r: &mut Rule<'_>, binary: bool) {
     let key = key(r);
     let [h, h2, s, cc, a, hd] = ["h", "h2", "s", "c", "a", "hd"].map(|name| r.n(name));

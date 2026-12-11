@@ -1,7 +1,7 @@
-//! The `shift` rows (`docs/nested-public/shift.json`, N2 §1.1): one row per case of con-leche's
-//! bound-variable operations (`vlean_conleche::expr`), recursing over the stored term as the
-//! function recurses. Every fact is derived once ([`Cx::first`]); each function returns
-//! con-leche's result.
+//! The `shift` rows (`docs/nested-public/shift.json`, `docs/nested-public/contract.md` §1.1): one
+//! row per case of con-leche's bound-variable operations (`vlean_conleche::expr`), recursing over
+//! the stored term as the function recurses. Every fact is derived once ([`Cx::first`]); each
+//! function returns con-leche's result.
 
 use vlean_conleche::expr::{self, Expr};
 use vlean_conleche::level::Level;
@@ -17,7 +17,8 @@ pub const EMITS: bool = true;
 /// The family's roots among the certificate's judgments.
 pub fn roots(_: &mut Cx) {}
 
-/// How a term is stored: judged (A2) or raw over a view entry's universe names (N2 §0).
+/// How a term is stored: judged (A2) or raw over a view entry's universe names
+/// (`docs/nested-public/contract.md` §0).
 #[derive(Clone, Copy)]
 pub enum Rep<'a> {
     Judged,
@@ -501,7 +502,8 @@ pub fn linst(cx: &mut Cx, ps: &[Name], e: &Expr, us: &[Level]) -> Expr {
     out
 }
 
-/// The operation `f_op` of an `NpMap` fact (N2 §1.1) with its arguments.
+/// The operation `f_op` of an `NpMap` fact (`docs/nested-public/contract.md` §1.1) with its
+/// arguments.
 #[derive(Clone, Copy)]
 pub enum Op<'a> {
     /// 1: `instantiate1 · v d`, `ea = [v]`.
@@ -594,8 +596,8 @@ impl Op<'_> {
     }
 }
 
-/// `NpMap(op, n1, n2, n3, ea, la, xs, ys)`: `ys = xs.map f_op` (N2 §1.1). Op 3 is `mapIdx` as
-/// core's `go xs #[]`, at `(n3, ea) = (0, nil)`.
+/// `NpMap(op, n1, n2, n3, ea, la, xs, ys)`: `ys = xs.map f_op` (`docs/nested-public/contract.md`
+/// §1.1). Op 3 is `mapIdx` as core's `go xs #[]`, at `(n3, ea) = (0, nil)`.
 pub fn map(cx: &mut Cx, op: Op, xs: &[Expr]) -> Vec<Expr> {
     if let Op::LiftJ { n: hi } | Op::Hole { hi } = op {
         let hole = matches!(op, Op::Hole { .. });

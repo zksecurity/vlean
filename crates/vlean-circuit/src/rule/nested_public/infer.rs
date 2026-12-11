@@ -1,8 +1,8 @@
 //! The `infer` rules of the nested public certificate (`docs/nested-public/infer.md`): the Lean
-//! rule's own inference calculus and the readings it uses (N2 §1.8), one rule per constructor of
-//! `InferAt`, `SpineAt`, `HeadReduction`, `Inert`, `RigidTerm` and `DefinitionPath`, per disjunct
-//! of `NormalAt`, and per case of `nonProofHead` and `endsInSort`. Every recursive premise is read
-//! at a height below the row's.
+//! rule's own inference calculus and the readings it uses (`docs/nested-public/contract.md` §1.8),
+//! one rule per constructor of `InferAt`, `SpineAt`, `HeadReduction`, `Inert`, `RigidTerm` and
+//! `DefinitionPath`, per disjunct of `NormalAt`, and per case of `nonProofHead` and `endsInSort`.
+//! Every recursive premise is read at a height below the row's.
 
 use super::contract::*;
 use crate::air::{c, Bus, Row, E};
@@ -83,10 +83,10 @@ pub(super) const HEADER: [&str; 16] = [
     "recursive",
 ];
 
-/// `stage(b)` (equal to `view(b)`) and `ps(b)` of the row's bundle `b` (N2 §0 "Bundles":
-/// `stage(b) = view(b) = 0, 1, 2, 2, 3` and `ps(b) = 0, 0, 0, 1, 1` for `b = 0, …, 4`). The row
-/// carries `ps(b)` as its field `ps`: `ps = 0` with `b ≤ 2`, or `ps = 1` with `3 ≤ b ≤ 4`; then
-/// `stage(b) = b − ps`.
+/// `stage(b)` (equal to `view(b)`) and `ps(b)` of the row's bundle `b`
+/// (`docs/nested-public/contract.md` §0 "Bundles": `stage(b) = view(b) = 0, 1, 2, 2, 3` and `ps(b)
+/// = 0, 0, 0, 1, 1` for `b = 0, …, 4`). The row carries `ps(b)` as its field `ps`: `ps = 0` with `b
+/// ≤ 2`, or `ps = 1` with `3 ≤ b ≤ 4`; then `stage(b) = b − ps`.
 pub(super) fn bundle(r: &mut Rule<'_>) -> (E, E) {
     let (b, ps) = (r.n("b"), r.n("ps"));
     r.s.boolean(r.g.clone(), ps.clone());
@@ -98,11 +98,11 @@ pub(super) fn bundle(r: &mut Rule<'_>) -> (E, E) {
     (b - ps.clone(), ps)
 }
 
-/// The preimage guard of `encode ps` (N2 §1.8 inert, §0 level representation): every level
-/// parameter of `e` is a name of `ps`, `allLevelParamsDefined ps e` (`Level.lean:254–265`) read as
-/// `NpLpIn(e, lo, nu + L)`. With the header's `nu` and `L`, `formals nu` (`ps = 0`) are the raw
-/// parameters `[L, nu + L)` and `recursorFormals` (`ps = 1`) are `[0, nu + L)`, so
-/// `lo = ps = 0 ? L : 0`.
+/// The preimage guard of `encode ps` (`docs/nested-public/contract.md` §1.8 inert, §0 level
+/// representation): every level parameter of `e` is a name of `ps`, `allLevelParamsDefined ps e`
+/// (`Level.lean:254–265`) read as `NpLpIn(e, lo, nu + L)`. With the header's `nu` and `L`, `formals
+/// nu` (`ps = 0`) are the raw parameters `[L, nu + L)` and `recursorFormals` (`ps = 1`) are `[0, nu
+/// + L)`, so `lo = ps = 0 ? L : 0`.
 pub(super) fn guard(r: &mut Rule<'_>, e: E, ps: E) {
     let k = key(r);
     let h = HEADER.map(|name| r.n(name));
@@ -164,9 +164,10 @@ fn infer_fvar(r: &mut Rule<'_>) {
 }
 
 /// `InferAt.const`: `view.find? c = some ci`, `us.length = ci.levelParams.length`; the type is
-/// `ci.type.instantiateLevelParams ci.levelParams us`. Representation (N1 A2, A4): `NpViewAny`'s
-/// `type` (and `NpViewDefn`'s `type` and `value`) is the raw positional term, level parameter `j`
-/// for `ci.levelParams[j]`, so the instantiation is the positional `NpLInst(type, us)`.
+/// `ci.type.instantiateLevelParams ci.levelParams us`. Representation
+/// (`docs/nested-public/contract.md` §0, "View representation"): `NpViewAny`'s `type` (and
+/// `NpViewDefn`'s `type` and `value`) is the raw positional term, level parameter `j` for
+/// `ci.levelParams[j]`, so the instantiation is the positional `NpLInst(type, us)`.
 fn infer_const(r: &mut Rule<'_>) {
     let (view, _) = bundle(r);
     let k = key(r);
@@ -527,10 +528,10 @@ fn norm_def(r: &mut Rule<'_>) {
 }
 
 /// The `NpNonProof` conclusion `nonProofHead view(b) e = res` of the row. The relation is
-/// `nonProofHead` on terms whose head constant, if any, resolves in `view(b)`: the arm
-/// `.const c us` with `view.find? c = none` (giving `false`) is not ported (N2 v2.6 (a)). A staged
-/// constant need not be in the view (the stage is the whole prior context, the view only the
-/// certificate's chosen source entries), but no reader needs that arm:
+/// `nonProofHead` on terms whose head constant, if any, resolves in `view(b)`: the arm `.const c
+/// us` with `view.find? c = none` (giving `false`) is not ported (`docs/nested-public/contract.md`
+/// §1.8). A staged constant need not be in the view (the stage is the whole prior context, the view
+/// only the certificate's chosen source entries), but no reader needs that arm:
 /// * `apart`'s `pair` and `headsat`: the rule's own typing premises put the head constant in the
 ///   view;
 /// * `scalar-head-left`/`-right`: both sides head-reduce to the same term, so their heads agree; if

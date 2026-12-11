@@ -60,7 +60,8 @@ pub(crate) fn cons(
     s.premise(Fact::Concat(single, tail, out))
 }
 
-/// Check an unranked `tele` row: the case of the function (N2 §1.4) that the rule names.
+/// Check an unranked `tele` row: the case of the function (`docs/nested-public/contract.md` §1.4)
+/// that the rule names.
 pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
     let n = |name| number(&row.fields, name);
     let rule = row.rule.as_str();

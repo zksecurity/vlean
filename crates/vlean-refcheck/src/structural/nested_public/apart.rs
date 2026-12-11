@@ -8,7 +8,7 @@ use super::NpFact;
 use crate::structural::{Fact, Structural};
 use crate::{number, require, Error, Result, Stores};
 
-/// The ctorRow bundle (N2 §0): `b = 2`, `stage(b) = 2`.
+/// The ctorRow bundle (`docs/nested-public/contract.md` §0): `b = 2`, `stage(b) = 2`.
 const CTOR_ROW: u64 = 2;
 
 /// The fact a `apart` row concludes.

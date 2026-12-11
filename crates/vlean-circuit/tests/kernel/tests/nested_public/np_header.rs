@@ -152,7 +152,8 @@ fn level_array(rows: &Rows, id: u64) -> Vec<u64> {
     }
 }
 
-/// `instantiateLevelParams (formals 1) [param 1]` on a level: `param 0 ↦ param 1` (N2 §0, A2).
+/// `instantiateLevelParams (formals 1) [param 1]` on a level: `param 0 ↦ param 1`
+/// (`docs/nested-public/contract.md` §0, A2).
 fn shift_level(rows: &mut Rows, l: u64) -> u64 {
     match level_node(rows, l) {
         LevelNode::Zero => l,
@@ -311,7 +312,7 @@ fn level_params(rows: &mut Rows, entries: &[u64], start: u64) -> u64 {
     rows.levels(entries)
 }
 
-/// `Option Bool` code (N2 §0).
+/// `Option Bool` code (`docs/nested-public/contract.md` §0).
 fn code(b: Option<bool>) -> u64 {
     match b {
         None => 0,

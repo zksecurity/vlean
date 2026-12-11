@@ -1,12 +1,13 @@
 //! The emission context: the certificate being emitted, its key, its bundles, the translation of
 //! its terms into store ids, and the rows and assumed facts emitted so far.
 //!
-//! **Term representation (N2 §0).** A con-leche term judged at a stage names its universe
-//! parameters by the block's formals: `MOTIVE` and the positions `j < nu`. The circuit stores it
-//! in the A2 representation, where a name is its position in `recursorFormals`: `motive ↦ param
-//! 0`, `j ↦ param (j + L)` ([`Cx::e`], [`Cx::l`]). A view entry's term is stored **raw**: a name is
-//! its position in the entry's own `levelParams` ([`Cx::e_in`], [`Cx::raw`]). Constants and
-//! projection structures are slots ([`Sink::slot`]); fvars carry their annotation.
+//! **Term representation (`docs/nested-public/contract.md` §0).** A con-leche term judged at a
+//! stage names its universe parameters by the block's formals: `MOTIVE` and the positions `j < nu`.
+//! The circuit stores it in the A2 representation, where a name is its position in
+//! `recursorFormals`: `motive ↦ param 0`, `j ↦ param (j + L)` ([`Cx::e`], [`Cx::l`]). A view
+//! entry's term is stored **raw**: a name is its position in the entry's own `levelParams`
+//! ([`Cx::e_in`], [`Cx::raw`]). Constants and projection structures are slots ([`Sink::slot`]);
+//! fvars carry their annotation.
 
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -25,7 +26,8 @@ use super::roots::Root;
 use super::sink::{Id, Sink, SourceBlock};
 use crate::nested_public::Produced;
 
-/// A bundle `b` of N2 §0 "Bundles": 0 before, 1 former, 2 ctorRow, 3 ctorRec, 4 rules.
+/// A bundle `b` of `docs/nested-public/contract.md` §0 "Bundles": 0 before, 1 former, 2 ctorRow, 3
+/// ctorRec, 4 rules.
 pub type B = u64;
 
 /// `stage(b)`, equal to `view(b)`.

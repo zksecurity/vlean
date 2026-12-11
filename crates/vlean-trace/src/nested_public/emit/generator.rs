@@ -1,8 +1,8 @@
-//! The `generator` rows (`docs/nested-public/generator.json`, N2 §1.14): con-leche's recursor
-//! generator (`Kernel/Inductives/GenRec.lean`) and the generator input `pubGenWithData`
-//! (`NestedPublicGenerator.lean`, `NestedPublicWalkedGenerator.lean`), run on the witness's
-//! `w.gen`. Each function emits one row per call of the source function and the case it takes,
-//! and checks its result against the mirror (`vlean_conleche::generator`,
+//! The `generator` rows (`docs/nested-public/generator.json`, `docs/nested-public/contract.md`
+//! §1.14): con-leche's recursor generator (`Kernel/Inductives/GenRec.lean`) and the generator input
+//! `pubGenWithData` (`NestedPublicGenerator.lean`, `NestedPublicWalkedGenerator.lean`), run on the
+//! witness's `w.gen`. Each function emits one row per call of the source function and the case it
+//! takes, and checks its result against the mirror (`vlean_conleche::generator`,
 //! `vlean_conleche::judgment::select`).
 
 use vlean_conleche::classes::{motive_slot, BlockShape, ClassSlot, TargetMajor};

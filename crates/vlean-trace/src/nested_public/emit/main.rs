@@ -1,6 +1,7 @@
-//! Rows of the main catalog's list relations that nested public rules read (N2 §0 "Existing
-//! relations"): `Concat`, `Get`, `Spine`, `Apps` (`docs/rules.md` §1, lines 128–129, 219–220,
-//! 324–327). Each function emits the whole chain that derives its fact and returns the result.
+//! Rows of the main catalog's list relations that nested public rules read
+//! (`docs/nested-public/contract.md` §0 "Existing relations"): `Concat`, `Get`, `Spine`, `Apps`
+//! (`docs/rules.md` §1, lines 128–129, 219–220, 324–327). Each function emits the whole chain that
+//! derives its fact and returns the result.
 
 use vlean_conleche::expr::Expr;
 

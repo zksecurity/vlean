@@ -1,7 +1,7 @@
-//! The `tables` rows (`docs/nested-public/tables.json`, N2 §1.17): the block's projection tables
-//! (C46 `blockTables`, `Install.lean:63–69`, with `structCtor?` and `structProjBodies`,
-//! `StructParts.lean:84–122`), their readings (C47 `ProjectionAt`, `NestedPublicReadings.lean:35–41`)
-//! and `ResolvesAt` (`:13–33`), one row per case.
+//! The `tables` rows (`docs/nested-public/tables.json`, `docs/nested-public/contract.md` §1.17):
+//! the block's projection tables (C46 `blockTables`, `Install.lean:63–69`, with `structCtor?` and
+//! `structProjBodies`, `StructParts.lean:84–122`), their readings (C47 `ProjectionAt`,
+//! `NestedPublicReadings.lean:35–41`) and `ResolvesAt` (`:13–33`), one row per case.
 //!
 //! The tables are the mirror's (`install::block_tables`), checked against the witness.
 

@@ -63,7 +63,8 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     })
 }
 
-/// `stage(b)` (equal to `view(b)`) of a row carrying `ps = ps(b)` (N2 §0 "Bundles").
+/// `stage(b)` (equal to `view(b)`) of a row carrying `ps = ps(b)` (`docs/nested-public/contract.md`
+/// §0 "Bundles").
 pub(crate) fn bundle(row: &RuleInstance) -> Result<u64> {
     let (b, ps) = (number(&row.fields, "b"), number(&row.fields, "ps"));
     require(
@@ -151,7 +152,8 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             )?;
             require(i < n("d"), "np-infer-fvar has a variable out of scope")
         }
-        // The view's `type` is raw positional (N1 A2, A4): `NpLInst(type, us)` instantiates it.
+        // The view's `type` is raw positional (`docs/nested-public/contract.md` §0, "View
+        // representation"): `NpLInst(type, us)` instantiates it.
         "np-infer-const" => {
             let view = bundle(row)?;
             let [slot, us, lvl, arity, ty_c] = ["c", "us", "lvl", "arity", "type"].map(n);

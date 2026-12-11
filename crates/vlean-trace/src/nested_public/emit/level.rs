@@ -23,7 +23,8 @@ pub const EMITS: bool = true;
 /// another family's row.
 pub fn roots(_: &mut Cx) {}
 
-/// The `Option Bool` code of N2 §0: 0 none, 1 some false, 2 some true.
+/// The `Option Bool` code of `docs/nested-public/contract.md` §0: 0 none, 1 some false, 2 some
+/// true.
 pub fn code(x: Option<bool>) -> u64 {
     match x {
         None => 0,
@@ -32,7 +33,8 @@ pub fn code(x: Option<bool>) -> u64 {
     }
 }
 
-/// The offset of the `Int` encoding (N2 §0): `diff` is stored as `diff + 2^20`.
+/// The offset of the `Int` encoding (`docs/nested-public/contract.md` §0): `diff` is stored as
+/// `diff + 2^20`.
 const BIAS: i64 = 1 << 20;
 
 /// The encoding of the `Int` `diff`.

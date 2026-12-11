@@ -692,7 +692,8 @@ fn major(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> 
         n("ctor"),
         n("n_ihs"),
     ))?;
-    // Op 7 reads no level array: the map is read at the row's empty one (N2 v2.11, issue 98).
+    // Op 7 reads no level array: the map is read at the row's empty one
+    // (`docs/nested-public/contract.md` §1.1, `NpMap`'s ignored arrays).
     let lnil = n("lnil");
     require(
         stores.level_arrays.get(lnil)?.node == ArrayNode::Nil,

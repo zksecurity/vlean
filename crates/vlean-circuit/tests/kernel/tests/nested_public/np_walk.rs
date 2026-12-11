@@ -3045,7 +3045,8 @@ fn sites_nil_and_step() {
         "sites-nil early",
     );
     // A field read through `fvarTypeD`'s `fvar` arm: its index is `NpOpen`'s business, not
-    // `RootSites`' (N2 v2.8 2c), so a variable at another index is accepted.
+    // `RootSites`' (`docs/nested-public/contract.md` §1.10), so a variable at another index is
+    // accepted.
     let other = |field: &Cl| {
         let mut w = W::new();
         let fv = w.store(field);

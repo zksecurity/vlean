@@ -550,7 +550,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     Err(Error(format!("unsupported level rule {rule}")))
 }
 
-/// The offset of the `Int` encoding (N2 §0).
+/// The offset of the `Int` encoding (`docs/nested-public/contract.md` §0).
 const BIAS: u64 = 1 << 20;
 
 /// `leqCore f l r diff` (`Kernel/Level.lean:87–125`): the case the `np-level-leq-` rule names.

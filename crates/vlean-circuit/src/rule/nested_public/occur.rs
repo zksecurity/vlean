@@ -1,5 +1,5 @@
 //! The `occur` rules of the nested public certificate (`docs/nested-public/occur.md`): scans of a
-//! term and structural disequality (N2 §1.3).
+//! term and structural disequality (`docs/nested-public/contract.md` §1.3).
 
 use super::contract::*;
 use crate::air::{c, Bus, E};
@@ -517,7 +517,8 @@ fn wsc_lit(r: &mut Rule<'_>) {
 
 // `NpWscA`: `WScoped d` for every entry of `xs.drop j` (`List.all`, read by `ProgScoped`).
 
-/// `xs.drop j = []`, which is `|xs| ≤ j`.
+/// `xs.drop j = []`, which is `|xs| ≤ j`: `List.all`'s `[]` equation, for `ProgScoped`'s
+/// `WScoped` premises (K57, con-leche `Verify/Inductives/PosDeriv.lean:166`).
 fn wsca_end(r: &mut Rule<'_>) {
     let [xs, d, j] = ["xs", "d", "j"].map(|key| r.n(key));
     let len = array_len(r, xs.clone());
@@ -525,7 +526,8 @@ fn wsca_end(r: &mut Rule<'_>) {
     r.give_fact(np_wsc_a(xs, d, j));
 }
 
-/// Entry `j` of `xs` is `WScoped d`, and so is the rest from `j + 1`.
+/// Entry `j` of `xs` is `WScoped d`, and so is the rest from `j + 1`: `List.all`'s `a :: as`
+/// equation, for `ProgScoped`'s `WScoped` premises (K57, `Verify/Inductives/PosDeriv.lean:166`).
 fn wsca_step(r: &mut Rule<'_>) {
     let [xs, d, j, e] = ["xs", "d", "j", "e"].map(|key| r.n(key));
     r.need(Bus::Get, [xs.clone(), j.clone(), e.clone()]);

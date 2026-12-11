@@ -1,5 +1,6 @@
 //! The `view` rules of the nested public certificate (`docs/nested-public/view.md`): the source
-//! view of `fv/Spec/Rules/Families/NestedSources.lean` and the block views over it (N2 §1.7).
+//! view of `fv/Spec/Rules/Families/NestedSources.lean` and the block views over it
+//! (`docs/nested-public/contract.md` §1.7).
 
 use super::contract::*;
 use vlean_hash::{self as hash, tag};
@@ -104,7 +105,7 @@ fn all_nil(r: &mut Rule<'_>) {
 
 /// `NestedSources.lean:60`: the prefix of length `j + 1` appends member `j` of the block
 /// (`BlockType(root, u, np, count, j, c)`) as the name `const(c, [])`; `c` lies before the block
-/// (`rank(c) < first`, N2 decision 4).
+/// (`rank(c) < first`, `docs/nested-public/contract.md` §0, decision 4).
 fn all_step(r: &mut Rule<'_>) {
     let [count, first, j, u, np, p, ind, lnil, x, all] = [
         "count", "first", "j", "u", "np", "p", "c", "lnil", "x", "all",
@@ -135,8 +136,8 @@ fn all_step(r: &mut Rule<'_>) {
     r.give_fact(np_all(root, count, first, j + c(1), all));
 }
 
-/// An R@first row (N2 §0): its rank is `first`, so its ranked premises lie before the block.
-/// Returns the key `K = (block, first)`.
+/// An R@first row (`docs/nested-public/contract.md` §0): its rank is `first`, so its ranked
+/// premises lie before the block. Returns the key `K = (block, first)`.
 pub(super) fn at_first(r: &mut Rule<'_>) -> Key {
     let [block, first] = ["block", "first"].map(|key| r.n(key));
     r.eq(r.rank.clone(), first.clone());
@@ -232,7 +233,8 @@ fn src_ctor(r: &mut Rule<'_>) {
         i,
         ind.clone(),
     ));
-    // The parent is before the block (N2 decision 4): its own slot record, not its constructor's.
+    // The parent is before the block (`docs/nested-public/contract.md` §0, decision 4): its own
+    // slot record, not its constructor's.
     let parent = slot(&mut r.s, &r.g, ind.clone());
     r.lt(parent.rank, key[1].clone());
     r.need(Bus::CtorOf, [k.clone(), ind.clone(), j]);
@@ -424,8 +426,8 @@ fn read_mem(r: &mut Rule<'_>, key: &Key) -> [E; 6] {
 
 /// `formerView = src.environment ++ [thmInfo ⟨num f, formals nu, encode f.type⟩ | f ∈ formers]`
 /// (`NestedPublicLayout.lean:52–60`, `typedEntry`/`extendView`, `NestedPublicWalk.lean:20–25`):
-/// block former `t` resolves from view F1 at arity `nu`, with its raw stored type (N2 §0 "View
-/// representation").
+/// block former `t` resolves from view F1 at arity `nu`, with its raw stored type
+/// (`docs/nested-public/contract.md` §0 "View representation").
 fn blk_former(r: &mut Rule<'_>) {
     let key = ["block", "first"].map(|name| r.n(name));
     let h = super::header::read_hdr(r, key.clone());

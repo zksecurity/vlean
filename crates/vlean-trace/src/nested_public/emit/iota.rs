@@ -1,7 +1,8 @@
-//! The `iota` rows (`docs/nested-public/iota.json`, N2 §1.16): the installed stream recursors'
-//! firing data (`recFire`, `Install.lean:39–50`) and the two readings of each rule's iota equation
-//! (C48, `NestedPublicRelaxedCertificate.lean:306–309`, `NestedPublicReadings.lean:64–79`), one row
-//! per case of the con-leche functions they read (`IotaEq.lean`, `IotaRead.lean`).
+//! The `iota` rows (`docs/nested-public/iota.json`, `docs/nested-public/contract.md` §1.16): the
+//! installed stream recursors' firing data (`recFire`, `Install.lean:39–50`) and the two readings
+//! of each rule's iota equation (C48, `NestedPublicRelaxedCertificate.lean:306–309`,
+//! `NestedPublicReadings.lean:64–79`), one row per case of the con-leche functions they read
+//! (`IotaEq.lean`, `IotaRead.lean`).
 //!
 //! The results of `recFire`, `iotaFrame`, `minorsOf`, `iotaPartsOf` and `iotaPartsAt` are the
 //! mirror's (`vlean_conleche::install`, `vlean_conleche::iota`), checked call by call.

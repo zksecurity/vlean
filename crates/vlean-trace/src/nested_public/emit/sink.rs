@@ -3,8 +3,8 @@
 //!
 //! A sink interns store nodes and takes rule rows. Interning is structural: a node whose kind and
 //! child ids equal those of a stored node gets that node's id, so (children first) structurally
-//! equal terms get one id. This is the recorder obligation of N2 §0 decision 1: positive equality
-//! in the circuit is id equality.
+//! equal terms get one id. This is the recorder obligation of `docs/nested-public/contract.md` §0
+//! decision 1: positive equality in the circuit is id equality.
 
 use std::collections::HashMap;
 

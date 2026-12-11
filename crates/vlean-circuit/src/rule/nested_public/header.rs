@@ -1,7 +1,8 @@
 //! The `header` rules of the nested public certificate (`docs/nested-public/header.md`): the
 //! anchored header of a block `K`, the witness tables as provide-once chains, and the auxiliary
-//! recursor premise `auxRules` (N2 §1.6). The tables encode the shape `shape p w.sort`
-//! (`NestedPublicLayout.lean:78–97`) and the witness `w` (`NestedPublicRelaxedCertificate.lean:68–74`).
+//! recursor premise `auxRules` (`docs/nested-public/contract.md` §1.6). The tables encode the shape
+//! `shape p w.sort` (`NestedPublicLayout.lean:78–97`) and the witness `w`
+//! (`NestedPublicRelaxedCertificate.lean:68–74`).
 //!
 //! A table `tab` is a chain of tokens `NpChain(K, tab, p1, p2, i, a1, a2)`, each provided once:
 //! its first token comes from the parent row (`np-header-hdr` for the top-level tables), entry
@@ -15,7 +16,7 @@ use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
 
-/// Table codes (N2 §1.6).
+/// Table codes (`docs/nested-public/contract.md` §1.6).
 const MEM: u32 = 0;
 const CTOR: u32 = 1;
 const REC: u32 = 2;
@@ -185,10 +186,11 @@ fn name(r: &mut Rule<'_>, x: E, slot: E, lnil: E) {
     r.ex(x, CONST, &[slot, lnil]);
 }
 
-/// The anchored header of `K` (N2 §1.6 `np-header-hdr`): `shape p w.sort`'s scalars
-/// (`NestedPublicLayout.lean:78–97`), C1–C2 (`originals`, `nested`,
-/// `NestedPublicRelaxedCertificate.lean:175–176`), C16 (`parameters`, `:212`), the derived
-/// arrays, and `w.gen.pre` with its variables (C29–C30 as N2 states them).
+/// The anchored header of `K` (`docs/nested-public/contract.md` §1.6 `np-header-hdr`): `shape p
+/// w.sort`'s scalars (`NestedPublicLayout.lean:78–97`), C1–C2 (`originals`, `nested`,
+/// `NestedPublicRelaxedCertificate.lean:175–176`), C16 (`parameters`, `:212`), the derived arrays,
+/// and `w.gen.pre` with its variables (C29–C30 as `docs/nested-public/contract.md` §1.6 states
+/// them).
 fn hdr(r: &mut Rule<'_>) {
     let key = key(r);
     let f = HDR.map(|name| r.n(name));
@@ -295,10 +297,11 @@ fn close(r: &mut Rule<'_>) {
 }
 
 /// Member `t` of `shape.members` (`NestedPublicLayout.lean:80–84`): `cvT = ⟨num former.index,
-/// formals nu, encode type⟩`, `nIdx`, its constructors (child table `CTOR`), with
-/// `typeR = NpLInst(type, shLv)` (N2 §0), the target hole `fvar(nP + t, typeR)` and the member
-/// application `const(slot, shLv)` applied to `params`. The member's `rank = q`, `fresh` and the
-/// published attributes are checked by the seal's publication rows (N2 §1.18), not here.
+/// formals nu, encode type⟩`, `nIdx`, its constructors (child table `CTOR`), with `typeR =
+/// NpLInst(type, shLv)` (`docs/nested-public/contract.md` §0), the target hole `fvar(nP + t,
+/// typeR)` and the member application `const(slot, shLv)` applied to `params`. The member's `rank =
+/// q`, `fresh` and the published attributes are checked by the seal's publication rows
+/// (`docs/nested-public/contract.md` §1.18), not here.
 fn mem(r: &mut Rule<'_>) {
     let k = key(r);
     let h = read_hdr(r, k);
@@ -376,11 +379,11 @@ fn ctor(r: &mut Rule<'_>) {
 }
 
 /// Recursor `r` of `shape.recs` (`NestedPublicLayout.lean:85–90`, `p.recursors`,
-/// `NestedPublicData.lean:41–43`): `cvR = ⟨num r.index, recursorFormals, encode r.type⟩`, its
-/// rules (child table `RULE`), `tgt = min i members.length`, `recCls[r]`, `gtys[r]`. An
-/// original (`r < k`, `tgt = r`) is member `r`'s recursor with its indices and one rule per
-/// constructor; an auxiliary (`r ≥ k`) has `tgt = k`. The recursor slot's kind, rank and
-/// published attributes are checked by the seal's publication rows (N2 §1.18), not here.
+/// `NestedPublicData.lean:41–43`): `cvR = ⟨num r.index, recursorFormals, encode r.type⟩`, its rules
+/// (child table `RULE`), `tgt = min i members.length`, `recCls[r]`, `gtys[r]`. An original (`r <
+/// k`, `tgt = r`) is member `r`'s recursor with its indices and one rule per constructor; an
+/// auxiliary (`r ≥ k`) has `tgt = k`. The recursor slot's kind, rank and published attributes are
+/// checked by the seal's publication rows (`docs/nested-public/contract.md` §1.18), not here.
 fn rec(r: &mut Rule<'_>, original: bool) {
     let k = key(r);
     let h = read_hdr(r, k);
@@ -470,7 +473,7 @@ fn rule_entry(r: &mut Rule<'_>, original: bool) {
 
 /// Slot `s` of `w.read.slots`: a motive (its class ordinal is the number of motives before it)
 /// or a minor with its IHs (child table `IH`). Its variable `pvars[nP + s]` is
-/// `fvar(nP + s, sort zero)` (N2 §1.6, v2.1 1.1a).
+/// `fvar(nP + s, sort zero)` (`docs/nested-public/contract.md` §1.6).
 fn slot_entry(r: &mut Rule<'_>, motive: bool) {
     let k = key(r);
     let h = read_hdr(r, k);
@@ -628,7 +631,8 @@ fn tbl(r: &mut Rule<'_>) {
     r.give_fact(np_tbl(&key, t, member, ctor, nfields));
 }
 
-/// Body `i` of table `t`.
+/// Body `i` of table `t`: `(w.tables[t]).bodies[i]` (`Witness.tables`,
+/// `NestedPublicLayout.lean:93`; con-leche `ProjTable.bodies`, `Kernel/Env.lean:266`).
 fn tbl_body(r: &mut Rule<'_>) {
     let key = key(r);
     let [t, i, body] = ["t", "i", "body"].map(|name| r.n(name));

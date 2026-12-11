@@ -1,9 +1,10 @@
-//! The `walk` rows (`docs/nested-public/walk.json`, N2 §1.10): the positivity walk of
-//! `NestedPublicPositiveWalk.lean` (`WalkAt`, one row per node of the certificate's trees), the root
-//! (`RootCertAt`, its fuel, telescopes, uniformity and fields), the seeds (`SeedCertAt`), the
-//! literal sites (`NestedPublicSites.lean`), and the con-leche helpers they read, one row per case
-//! as the function computes it, each checked against the `vlean_conleche::positivity` mirror.
-//! Roots: the observed `RootCertAt`, `RootSites` and `SeedCertAt` checks.
+//! The `walk` rows (`docs/nested-public/walk.json`, `docs/nested-public/contract.md` §1.10): the
+//! positivity walk of `NestedPublicPositiveWalk.lean` (`WalkAt`, one row per node of the
+//! certificate's trees), the root (`RootCertAt`, its fuel, telescopes, uniformity and fields), the
+//! seeds (`SeedCertAt`), the literal sites (`NestedPublicSites.lean`), and the con-leche helpers
+//! they read, one row per case as the function computes it, each checked against the
+//! `vlean_conleche::positivity` mirror. Roots: the observed `RootCertAt`, `RootSites` and
+//! `SeedCertAt` checks.
 
 use vlean_conleche::classes::BlockShape;
 use vlean_conleche::env::{ConstantInfo, ConstantVal};
@@ -25,7 +26,7 @@ use super::{apps, header, infer, level, main, occur, select, shift, tele, view, 
 /// Whether this module emits the family's rows (rather than stating its facts).
 pub const EMITS: bool = true;
 
-/// The bound on `t` of a kind code `c + 8t` (N2 §0).
+/// The bound on `t` of a kind code `c + 8t` (`docs/nested-public/contract.md` §0).
 const KIND_INDEX_BOUND: Nat = 1 << 25;
 
 /// The positivity context of the certificate (`relaxedCtx`) and its block shape.
@@ -82,7 +83,7 @@ fn ids(cx: &mut Cx, xs: &[Expr]) -> Vec<Id> {
 }
 
 /// `(act, pK, pH, pB)`: `act` as key terms, `prog.reverse` as key terms, hole variables and
-/// `bvar base` (N2 §0 "Keys and frames").
+/// `bvar base` (`docs/nested-public/contract.md` §0 "Keys and frames").
 fn wp_ids(cx: &mut Cx, wp: &Wp) -> [Id; 4] {
     let act: Vec<Expr> = wp.act.iter().map(key_term).collect();
     let pk: Vec<Expr> = wp.prog.iter().rev().map(|h| key_term(&h.key)).collect();
@@ -135,7 +136,7 @@ fn ctx_fields(cx: &mut Cx) -> Vec<(String, u64)> {
         .collect()
 }
 
-/// The natural code of a field kind, `c + 8t` (N2 §0).
+/// The natural code of a field kind, `c + 8t` (`docs/nested-public/contract.md` §0).
 fn code(k: &NestFieldKind) -> Nat {
     let packed = |c: Nat, t: Nat| {
         assert!(t < KIND_INDEX_BOUND, "a kind index above 2^25");
