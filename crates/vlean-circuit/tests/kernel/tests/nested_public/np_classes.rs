@@ -3503,3 +3503,339 @@ fn classes_done_counts_the_motives() {
     let air = air_of(&m, "np-classes-classes-done");
     rows.reject(&m, "not the classes", Expect::Air(air), "two motives");
 }
+
+/// A numeric field of the `nth` row of `rule`.
+fn field_of(rows: &Rows, rule: &str, nth: usize, name: &str) -> u64 {
+    let row = rows
+        .certificate()
+        .rules
+        .iter()
+        .filter(|r| r.rule == rule)
+        .nth(nth)
+        .unwrap_or_else(|| panic!("no row {nth} of {rule}"));
+    let vlean_cert::Field::Integer(n) = row.fields[name] else {
+        panic!("{name} is not a number")
+    };
+    n
+}
+
+/// The review's controls of `pins-outside`, `crslots-motive`, `crslots-minor`, `crminor`,
+/// `cread`, `reccls` and `classes-done`, premise by premise.
+#[test]
+fn classes_premises_one_at_a_time() {
+    let m = Mutations::new();
+    // `pins-outside`.
+    let pins = || {
+        let (mut rows, blk, ind, nat) = pins_block();
+        pins_outside(&mut rows, &blk, ind, &[nat], true, 0);
+        rows
+    };
+    for bus in [Bus::NpSpine, Bus::NpViewInd, Bus::NpLInst] {
+        let rows = super::harness::dropping(move |b, _| b == bus, pins);
+        rows.reject(
+            &m,
+            MISSING,
+            Expect::Bus(bus),
+            &format!("pins-outside without {bus:?}"),
+        );
+    }
+    let mut rows = pins();
+    rows.remove("np-classes-pinsds-step", 0);
+    rows.reject_at(
+        &m,
+        &format!("{MISSING}NpPinsDs"),
+        &[],
+        &[Bus::NpPinsDs],
+        "pins-outside without its parameters typed",
+    );
+    let mut rows = pins();
+    let r = "np-classes-pins-outside";
+    let (vty, pn, pbs) = (
+        field_of(&rows, r, 0, "vty"),
+        field_of(&rows, r, 0, "pn"),
+        field_of(&rows, r, 0, "pbs"),
+    );
+    rows.assume(Bus::NpPiAll, &[vty, pn, pbs, vty]);
+    rows.set(r, 0, "pres", vty);
+    rows.reject_at(
+        &m,
+        "the former does not end in a sort",
+        &["group-np-class"],
+        &[],
+        "pins-outside at a definition-headed former",
+    );
+    // `crslots-motive` and `crslots-minor` (the slots of `Nat.rec`).
+    for rule in ["np-classes-crslots-motive", "np-classes-crslots-minor"] {
+        let (mut rows, _) = crslots_nat(3);
+        rows.set(rule, 0, "n", 0);
+        let reason = if rule == "np-classes-crslots-motive" {
+            "with no slot left"
+        } else {
+            "NpCRSlots("
+        };
+        rows.reject_at(
+            &m,
+            reason,
+            &[],
+            &[Bus::Range12, Bus::NpCRSlots],
+            &format!("{rule} at n = 0"),
+        );
+        let (mut rows, _) = crslots_nat(3);
+        let s0 = rows.sort_zero();
+        rows.set(rule, 0, "e", s0);
+        let buses: &[Bus] = if rule == "np-classes-crslots-minor" {
+            &[Bus::NpCRSlots]
+        } else {
+            &[]
+        };
+        let reason = if rule == "np-classes-crslots-motive" {
+            "the term is not the binder"
+        } else {
+            "NpCRSlots("
+        };
+        rows.reject_at(
+            &m,
+            reason,
+            &["group-np-class"],
+            buses,
+            &format!("{rule} at a term that is no pi"),
+        );
+    }
+    let (mut rows, _) = crslots_nat(3);
+    let r = "np-classes-crslots-minor";
+    let (dom, mm, bs) = (
+        field_of(&rows, r, 0, "dom"),
+        field_of(&rows, r, 0, "m"),
+        field_of(&rows, r, 0, "bs"),
+    );
+    let s0 = rows.sort_zero();
+    rows.assume(Bus::NpPiAll, &[dom, mm, bs, s0]);
+    rows.set(r, 0, "res", s0);
+    rows.reject_at(
+        &m,
+        "the binder ends in a sort",
+        &["group-np-class"],
+        &[],
+        "crslots-minor at a motive binder",
+    );
+    let r = "np-classes-crslots-motive";
+    let (mut rows, _) = crslots_nat(3);
+    let (dom, mm, bs) = (
+        field_of(&rows, r, 0, "dom"),
+        field_of(&rows, r, 0, "m"),
+        field_of(&rows, r, 0, "bs"),
+    );
+    let res = rows.bvar(0);
+    rows.assume(Bus::NpPiAll, &[dom, mm, bs, res]);
+    rows.set(r, 0, "res", res);
+    rows.reject_at(
+        &m,
+        "the binder does not end in a sort",
+        &["group-np-class"],
+        &[],
+        "crslots-motive at a binder that is no sort",
+    );
+    let (mut rows, _) = crslots_nat(3);
+    let (dom, mm, res) = (
+        field_of(&rows, r, 0, "dom"),
+        field_of(&rows, r, 0, "m"),
+        field_of(&rows, r, 0, "res"),
+    );
+    let nil = rows.exprs(&[]);
+    rows.assume(Bus::NpPiAll, &[dom, mm, nil, res]);
+    rows.set(r, 0, "bs", nil);
+    rows.reject_at(
+        &m,
+        "the motive has no binder",
+        &["group-np-class"],
+        &[Bus::Spine],
+        "crslots-motive without binders",
+    );
+    let (mut rows, _) = crslots_nat(3);
+    let s0 = rows.sort_zero();
+    rows.set(r, 0, "h", s0);
+    rows.reject_at(
+        &m,
+        "missing structural premise Spine(",
+        &["group-np-class"],
+        &[Bus::Spine],
+        "crslots-motive at a head that is no constant",
+    );
+    let (mut rows, _) = crslots_nat(3);
+    let npc = rows
+        .certificate()
+        .rules
+        .iter()
+        .find(|r| r.rule.starts_with("np-classes-npc-"))
+        .unwrap()
+        .rule
+        .clone();
+    rows.remove(&npc, 0);
+    rows.reject_at(
+        &m,
+        &format!("{MISSING}NpNPc"),
+        &[],
+        &[Bus::NpNPc],
+        "crslots-motive without the family's parameter count",
+    );
+    let rows = super::harness::dropping(|b, _| b == Bus::NpTake, || crslots_nat(3).0);
+    rows.reject_at(
+        &m,
+        &format!("{MISSING}NpTake"),
+        &[],
+        &[Bus::NpTake],
+        "crslots-motive without the parameters taken",
+    );
+    // `crminor` on `Nat.succ`'s minor premise.
+    let minor = || {
+        let (mut rows, slots) = with_nat();
+        let blk = Blk::new(&mut rows, &slots[..1], 0);
+        crminor(
+            &mut rows,
+            &blk,
+            &[0],
+            2,
+            &succ_minor(&slots),
+            2,
+            slots[0],
+            None,
+        );
+        rows
+    };
+    for name in ["h", "h2"] {
+        let mut rows = minor();
+        let s0 = rows.sort_zero();
+        rows.set("np-classes-crminor", 0, name, s0);
+        let buses: &[Bus] = if name == "h" {
+            &[Bus::Spine]
+        } else {
+            &[Bus::Spine, Bus::NpSlot]
+        };
+        rows.reject_at(
+            &m,
+            "missing structural premise Spine(",
+            &["group-np-class"],
+            buses,
+            &format!("crminor at {name} of another shape"),
+        );
+    }
+    let mut rows = minor();
+    let first = rows
+        .certificate()
+        .rules
+        .iter()
+        .position(|r| r.rule.starts_with("np-classes-crih-"))
+        .unwrap();
+    let name = rows.certificate().rules[first].rule.clone();
+    rows.remove(&name, 0);
+    rows.reject_at(
+        &m,
+        &format!("{MISSING}NpCRIh"),
+        &[],
+        &[Bus::NpCRIh],
+        "crminor without its inductive hypotheses",
+    );
+    // `cread`, `reccls` and `classes-done`.
+    let (mut rows, slots) = with_nat();
+    let x = names(&rows, &slots);
+    let fix = fixtures(&x).swap_remove(0);
+    let read = |rows: &mut Rows| {
+        let blk = read_block(rows, &fix, 100, &[0], x[3]);
+        cread(rows, &blk, &fix, &[0], x[3], x[0]);
+    };
+    read(&mut rows);
+    let s0 = rows.sort_zero();
+    let one = rows.exprs(&[s0]);
+    rows.set("np-classes-cread", 0, "nil", one);
+    rows.reject_at(
+        &m,
+        "the motive positions do not start empty",
+        &["group-np-class"],
+        &[Bus::NpCRSlots],
+        "cread at a nonempty start",
+    );
+    let (mut rows, _) = with_nat();
+    read(&mut rows);
+    rows.remove("np-classes-crrecall-nil", 0);
+    rows.reject_at(
+        &m,
+        &format!("{MISSING}NpCRRecAll"),
+        &[],
+        &[Bus::NpCRRecAll],
+        "cread without the recursors' classes",
+    );
+    // `reccls` at a conclusion whose head is no variable, and opened at `mI` instead of
+    // `mI + 1` binders.
+    let rec = |rows: &mut Rows| {
+        let (ty, _, m_i) = fix.recs[0].clone();
+        let (blk, mp) = rec_block(rows, &fix, 400, x[0]);
+        reccls(rows, &blk, 0, &ty, m_i, &mp, x[3]);
+        (ty, m_i)
+    };
+    let (mut rows, _) = with_nat();
+    rec(&mut rows);
+    let s0 = rows.sort_zero();
+    rows.set("np-classes-reccls", 0, "head", s0);
+    rows.reject_at(
+        &m,
+        "missing structural premise Spine(",
+        &["group-np-class"],
+        &[Bus::Spine],
+        "reccls at a head that is no variable",
+    );
+    let m_i = fix.recs[0].2;
+    let rows = super::harness::dropping(
+        move |b, v| b == Bus::NpOpen && v[1] == m_i + 1,
+        || {
+            let (mut rows, _) = with_nat();
+            rec(&mut rows);
+            rows
+        },
+    );
+    rows.reject_at(
+        &m,
+        &format!("{MISSING}NpOpen"),
+        &[],
+        &[Bus::NpOpen],
+        "reccls without the opening at mI + 1",
+    );
+    // `classes-done` without the read, the classes' walk, or the members' scan.
+    let done = |skip: &'static str| {
+        let (mut rows, slots) = with_nat();
+        let blk = classes_block(&mut rows, slots[0], 2, 1);
+        classes_steps(&mut rows, &blk, 1, None);
+        let rows = super::harness::dropping(
+            move |b, _| {
+                (skip == "read" && b == Bus::NpCRead) || (skip == "scan" && b == Bus::NpMemScanAll)
+            },
+            move || {
+                classes_done(&mut rows, &blk, slots[0], &[true, false]);
+                rows
+            },
+        );
+        rows
+    };
+    done("read").reject_at(
+        &m,
+        &format!("{MISSING}NpCRead"),
+        &[],
+        &[Bus::NpCRead],
+        "classes-done without the read",
+    );
+    done("scan").reject_at(
+        &m,
+        &format!("{MISSING}NpMemScanAll"),
+        &[],
+        &[Bus::NpMemScanAll],
+        "classes-done without the members' scan",
+    );
+    let mut rows = done("");
+    rows.remove("np-classes-classes-step-step", 0);
+    rows.reject_at(
+        &m,
+        &format!("{MISSING}NpClassesStep"),
+        &[],
+        &[Bus::NpClassesStep],
+        "classes-done without the classes' walk",
+    );
+}
