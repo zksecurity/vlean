@@ -1893,11 +1893,20 @@ fn readings_agree_with_conleche_corpus() {
             .iter()
             .copied()
             .eq(0..cv.level_params.len() as u64);
-        if mi < rp
-            || !storable(&cv.ty)
-            || rl.as_ref().is_some_and(|rl| !storable(&rl.rhs))
-            || (fun == "iotaPartsAt" && !plain_levels)
-        {
+        // `mI < rP` is outside the encoding: the shape's `mI = recPrefix + nIdx` (`NpRecE`), so
+        // the frame cannot be asked below the rule prefix; con-leche reads it with truncated
+        // `mI - rP` (the corpus probes `mI = rP - 1`).
+        let reason = if mi < rp {
+            Some("mI < rP")
+        } else if !storable(&cv.ty) || rl.as_ref().is_some_and(|rl| !storable(&rl.rhs)) {
+            Some("unstorable")
+        } else if fun == "iotaPartsAt" && !plain_levels {
+            Some("levels")
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            eprintln!("skipped {reason}: {fun} {args:?}");
             skipped += 1;
             continue;
         }
@@ -1959,7 +1968,10 @@ fn readings_agree_with_conleche_corpus() {
         }
     }
     eprintln!("readings: {seen:?}, {skipped} skipped");
-    assert!(skipped * 5 < corpus.cases.len(), "{skipped} skipped");
+    assert_eq!(
+        skipped, 15,
+        "only the fifteen `mI = rP - 1` frame probes are skipped"
+    );
     b.rows.accept(&m);
 }
 
@@ -2068,4 +2080,70 @@ fn minor_fd(b: &mut Block, rec: &Rec, i: u64, rl: &RecRule) -> Vec<Cl> {
 fn ctor_fd(b: &mut Block, cvj: &ConstantVal, cnp: u64, rp: u64, rl: &RecRule) -> Vec<Cl> {
     let _ = b;
     iota_parts_at(cvj, cnp, rp, rp, rl).unwrap().field_doms
+}
+
+/// `e` with its free variables renumbered in dependency order (a variable's type mentions only
+/// lower ones), so that the store can hold it. A variable is its level and its annotation
+/// together (con-leche's `BEq` compares both), so one level with two annotations becomes two
+/// variables; `None` if the annotations depend on each other cyclically. Con-leche's binder
+/// functions treat a free variable as an opaque leaf, so a case is replayed on the renumbered
+/// input on both sides.
+pub(super) fn rescope(e: &Cl) -> Option<Cl> {
+    use std::collections::BTreeSet;
+    use std::rc::Rc;
+    fn collect(e: &Cl, vars: &mut Vec<(u64, Cl)>) {
+        match e {
+            Cl::FVar(i, ty) => {
+                if !vars.iter().any(|(j, t)| j == i && t == &**ty) {
+                    vars.push((*i, (**ty).clone()));
+                }
+                collect(ty, vars);
+            }
+            Cl::App(a, b) | Cl::Lam(a, b) | Cl::ForallE(a, b) => {
+                collect(a, vars);
+                collect(b, vars);
+            }
+            Cl::LetE(a, b, c) => {
+                collect(a, vars);
+                collect(b, vars);
+                collect(c, vars);
+            }
+            Cl::Proj(_, _, t) => collect(t, vars),
+            _ => (),
+        }
+    }
+    fn rename(e: &Cl, order: &[(u64, Cl)]) -> Cl {
+        let r = |x: &Rc<Cl>| Rc::new(rename(x, order));
+        match e {
+            Cl::FVar(i, ty) => {
+                let at = order
+                    .iter()
+                    .position(|(j, t)| j == i && t == &**ty)
+                    .unwrap();
+                Cl::FVar(at as u64, r(ty))
+            }
+            Cl::App(a, b) => Cl::App(r(a), r(b)),
+            Cl::Lam(a, b) => Cl::Lam(r(a), r(b)),
+            Cl::ForallE(a, b) => Cl::ForallE(r(a), r(b)),
+            Cl::LetE(a, b, c) => Cl::LetE(r(a), r(b), r(c)),
+            Cl::Proj(s, i, t) => Cl::Proj(*s, *i, r(t)),
+            other => other.clone(),
+        }
+    }
+    let mut vars = Vec::new();
+    collect(e, &mut vars);
+    let mut order: Vec<(u64, Cl)> = Vec::new();
+    let mut placed = BTreeSet::new();
+    while order.len() < vars.len() {
+        let next = (0..vars.len()).find(|&k| {
+            !placed.contains(&k) && {
+                let mut inner = Vec::new();
+                collect(&vars[k].1, &mut inner);
+                inner.iter().all(|v| order.contains(v))
+            }
+        })?;
+        placed.insert(next);
+        order.push(vars[next].clone());
+    }
+    Some(rename(e, &order))
 }

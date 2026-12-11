@@ -829,7 +829,7 @@ fn tables_agree_with_conleche() {
 /// (`proj`, `projbody`, `res`), and both checkers accept every derivation.
 #[test]
 fn tables_agree_with_conleche_corpus() {
-    use super::np_iota::{clc, corpus, corpus_block, projected, storable, Rename};
+    use super::np_iota::{clc, corpus, corpus_block, projected, rescope, storable, Rename};
     let m = Mutations::new();
     let corpus = corpus(&["blockTables", "structProjBodies"]);
     let d = clc::D { defs: &corpus.defs };
@@ -856,7 +856,7 @@ fn tables_agree_with_conleche_corpus() {
         })
         .collect();
     let mut rename = Rename::new(b.rows.certificate(), &inductive);
-    let (mut some, mut none, mut skipped, mut projected_tables) = (0, 0, 0, 0);
+    let (mut some, mut none, mut skipped, mut projected_tables, mut rescoped) = (0, 0, 0, 0, 0);
     for (n, ((_, args), block)) in corpus.cases.iter().zip(blocks).enumerate() {
         // Every case as a block: a `structProjBodies T nP nF cty` case is the block of one
         // structure-like member `T` whose constructor has type `cty` and `nF` fields.
@@ -885,11 +885,25 @@ fn tables_agree_with_conleche_corpus() {
             large: false,
             is_prop: false,
         });
+        // A constructor type the store cannot hold (an `fvar` whose type names a later one) is
+        // replayed with its free variables renumbered in dependency order.
+        let mut p = p;
+        for m in &mut p.members {
+            for (c, _) in &mut m.ctors {
+                if !storable(&c.ty) {
+                    if let Some(ty) = rescope(&c.ty) {
+                        c.ty = ty;
+                        rescoped += 1;
+                    }
+                }
+            }
+        }
         if !p
             .members
             .iter()
             .all(|m| m.ctors.iter().all(|(c, _)| storable(&c.ty)))
         {
+            eprintln!("skipped unstorable: {args:?}");
             skipped += 1;
             continue;
         }
@@ -961,7 +975,9 @@ fn tables_agree_with_conleche_corpus() {
             }
         }
     }
-    eprintln!("tables: {some} some, {none} none, {skipped} skipped, {projected_tables} projected");
-    assert!(some >= 10 && none >= 3 && skipped * 5 < corpus.cases.len());
+    eprintln!(
+        "tables: {some} some, {none} none, {rescoped} rescoped, {projected_tables} projected"
+    );
+    assert!(some >= 10 && none >= 3 && skipped == 0 && rescoped >= 1);
     b.rows.accept(&m);
 }
