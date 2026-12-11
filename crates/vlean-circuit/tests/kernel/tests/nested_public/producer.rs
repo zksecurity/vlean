@@ -141,7 +141,7 @@ const MORE_BLOCKS: [&str; 11] = [
 ];
 
 /// The nested blocks of the repository's other inputs.
-const OTHER_INPUTS: [(&str, &str); 9] = [
+const OTHER_INPUTS: [(&str, &str); 12] = [
     (
         include_str!("../../../../../../tests/lean/NestedConstructorNames.ndjson"),
         "T",
@@ -177,6 +177,18 @@ const OTHER_INPUTS: [(&str, &str); 9] = [
     (
         include_str!("../../../../../../tests/lean/NestedTwins.ndjson"),
         "UsesRose",
+    ),
+    (
+        include_str!("../../../../../../tests/lean/NestedProducerShapes.ndjson"),
+        "IdxRose",
+    ),
+    (
+        include_str!("../../../../../../tests/lean/NestedProducerShapes.ndjson"),
+        "DepRose",
+    ),
+    (
+        include_str!("../../../../../../tests/lean/NestedProducerShapes.ndjson"),
+        "ParRose",
     ),
 ];
 
@@ -220,18 +232,19 @@ const STATED: [&str; 26] = [
 /// rigid and `let` rules only `LetRose` and `SpecialRose` reach; `shift`: `instantiateList`, which
 /// only `∀` telescopes read, and `.bvar` above the cutoff). `level` is reached through the level
 /// comparisons, equal after `simplify`, and the substitutions of `instantiateLevelParams`;
-/// [`level_rows_of_generated_calls_are_accepted`] reaches the rest of `level`. `classes`: an
-/// honest recursor's IH binders end in a motive applied to a field, so `classOfMotiveVar`'s
-/// `findIdx?` miss (`findn-miss-end`, `crih-skip-motive-miss`) needs a field typed by an earlier
-/// field, and `crih-skip-noargs`, `-lasthead`, `-below` and `npc-other-kind` no accepted block
-/// reaches. `recursor`: every stored recursor type and rule equals the generated one, so the
-/// `-at` disjuncts (`rec-*-at`, `recty`, `rectydom-*`, `rule-at`, `agree`) are not reached.
-/// `iota`: an auxiliary recursor's major binder is a constant application, so `recFire`'s
-/// fallbacks (`fire-fb-*`) are not reached; `minors-miss-before` needs a parameter typed by an
-/// earlier one, and the annotation reading (`rule-ann`, `ann-*`, `annl-*`) an
-/// `optParam`/`autoParam` field. `tables`: `skip-index` needs a one-constructor member with
-/// indices, and no projection body has a `let` or a literal (`res-let`, `-nat`, `-str`).
-const REACHED: [&str; 224] = [
+/// [`level_rows_of_generated_calls_are_accepted`] reaches the rest of `level`. Of the families
+/// emitted from the certificate's checks (`NestedProducerShapes` reaches `classOfMotiveVar`'s miss,
+/// `minorsOf`'s `mot ≥ q` and `skip-index`):
+/// * `classes`: `crih-skip-noargs`, `-lasthead`, `-below` (an IH binder ends in a motive applied
+///   to a field) and `npc-other-kind` (a motive's major is an inductive);
+/// * `recursor`: every stored recursor type and rule, the indexed member's included, equals the
+///   generated one, so the `-at` disjuncts (`rec-*-at`, `recty`, `rectydom-*`, `rule-at`,
+///   `agree`);
+/// * `iota`: `recFire`'s fallbacks (`fire-fb-*`; an auxiliary's major binder is a constant
+///   application) and the annotation reading (`rule-ann`, `ann-*`, `annl-*`), which needs an
+///   `optParam` field (`OptRose`, which `produce` declines);
+/// * `tables`: `res-let`, `-nat`, `-str` (no projection body has a `let` or a literal).
+const REACHED: [&str; 230] = [
     "np-apps-repf-app",
     "np-apps-repf-const",
     "np-apps-repf-hit",
@@ -246,6 +259,7 @@ const REACHED: [&str; 224] = [
     "np-classes-crih-nil",
     "np-classes-crih-skip-head",
     "np-classes-crih-skip-motive-low",
+    "np-classes-crih-skip-motive-miss",
     "np-classes-crminor",
     "np-classes-crrecall-nil",
     "np-classes-crrecall-step",
@@ -253,6 +267,7 @@ const REACHED: [&str; 224] = [
     "np-classes-crslots-motive",
     "np-classes-crslots-nil",
     "np-classes-findn-hit",
+    "np-classes-findn-miss-end",
     "np-classes-findn-step",
     "np-classes-key",
     "np-classes-major-member",
@@ -302,6 +317,7 @@ const REACHED: [&str; 224] = [
     "np-iota-lvleql-cons",
     "np-iota-lvleql-nil",
     "np-iota-minors-hit",
+    "np-iota-minors-miss-before",
     "np-iota-minors-miss-index",
     "np-iota-minors-nil",
     "np-iota-minors-other",
@@ -401,12 +417,14 @@ const REACHED: [&str; 224] = [
     "np-shift-instlift-hit",
     "np-shift-instlift-lam",
     "np-shift-instlift-pi",
+    "np-shift-instlift-sort",
     "np-shift-lift-app",
     "np-shift-lift-below",
     "np-shift-lift-const",
     "np-shift-lift-lam",
     "np-shift-lift-pi",
     "np-shift-lift-proj",
+    "np-shift-lift-sort",
     "np-shift-lift-var",
     "np-shift-linst-app",
     "np-shift-linst-bvar",
@@ -439,6 +457,7 @@ const REACHED: [&str; 224] = [
     "np-tables-res-sort",
     "np-tables-tables-nil",
     "np-tables-tables-skip-ctors",
+    "np-tables-tables-skip-index",
     "np-tables-tables-struct",
     "np-tele-bvarseq-nil",
     "np-tele-bvarseq-snoc",

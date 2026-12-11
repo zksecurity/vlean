@@ -7,7 +7,7 @@ use vlean_conleche::level::Level;
 use vlean_trace::env::{load, ConstKind, Declaration, Env};
 use vlean_trace::nested_public::{produce, Produced};
 
-const INPUTS: [(&str, &[u8]); 8] = [
+const INPUTS: [(&str, &[u8]); 9] = [
     (
         "NestedAdmission",
         include_bytes!("../../../tests/lean/NestedAdmission.ndjson"),
@@ -39,6 +39,10 @@ const INPUTS: [(&str, &[u8]); 8] = [
     (
         "InitSelected",
         include_bytes!("../../../tests/lean/InitSelected.ndjson"),
+    ),
+    (
+        "NestedProducerShapes",
+        include_bytes!("../../../tests/lean/NestedProducerShapes.ndjson"),
     ),
 ];
 
@@ -77,6 +81,14 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ("NestedTwins", "Outer", "accepted"),
     ("NestedTwins", "UsesRose", "accepted"),
     ("KernelNames", "Lean.Syntax", "accepted"),
+    ("NestedProducerShapes", "IdxRose", "accepted"),
+    (
+        "NestedProducerShapes",
+        "OptRose",
+        r#"premise C("streamTyped", [0], Some(J("InferAt", "sort", "conclusion")))"#,
+    ),
+    ("NestedProducerShapes", "DepRose", "accepted"),
+    ("NestedProducerShapes", "ParRose", "accepted"),
 ];
 
 /// Calls `f` on every nested block of `input` with the producer's result, in export order.
