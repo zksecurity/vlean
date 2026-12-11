@@ -53,6 +53,9 @@ pub struct Cx<'a> {
     a2: Vec<Name>,
     /// The judgment checks of the certificate (see [`super::roots`]).
     pub roots: Rc<Vec<Root>>,
+    /// Whether the seal's rows are emitted (its family is among the roots), so that its facts
+    /// (`NpAnchor`) are derived rather than stated.
+    pub sealed: bool,
     rows: HashSet<String>,
     assumed: Vec<(&'static str, Vec<Id>)>,
     assumed_set: HashSet<(&'static str, Vec<Id>)>,
@@ -80,6 +83,7 @@ impl<'a> Cx<'a> {
             bundles,
             a2,
             roots: Rc::new(vec![]),
+            sealed: false,
             rows: HashSet::new(),
             assumed: vec![],
             assumed_set: HashSet::new(),
@@ -210,6 +214,16 @@ impl<'a> Cx<'a> {
     /// The facts stated by [`Cx::assume`], in order.
     pub fn assumed(&self) -> &[(&'static str, Vec<Id>)] {
         &self.assumed
+    }
+
+    /// The sink, read-only: its certificate and the slots' addresses (the seal's digests).
+    pub fn sink(&self) -> &dyn Sink {
+        &*self.sink
+    }
+
+    /// The axiom set of the union of the sets `ids`.
+    pub fn axiom_union(&mut self, ids: &[Id]) -> Id {
+        self.sink.axiom_union(ids)
     }
 
     // Store nodes.

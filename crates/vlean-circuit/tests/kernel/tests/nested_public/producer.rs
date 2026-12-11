@@ -14,10 +14,12 @@ use super::*;
 
 const NESTED_ADMISSION: &str = include_str!("../../../../../../tests/lean/NestedAdmission.ndjson");
 
-/// The slots of the constants a certificate imports, and the openings of their blocks.
+/// The slots of the constants a certificate imports or admits, the openings of their blocks,
+/// and the export's addresses of the slots it admits.
 pub(crate) struct Book {
     pub(crate) slots: HashMap<u64, Id>,
     pub(crate) blocks: HashMap<u64, SourceBlock>,
+    pub(crate) addresses: HashMap<Id, vlean_cert::Digest>,
 }
 
 /// The emission interface over the harness's rows: nodes are interned by [`Rows`], constants are
@@ -86,6 +88,42 @@ impl Sink for Driven<'_> {
     fn source_block(&mut self, name: u64) -> SourceBlock {
         self.slots.blocks[&name].clone()
     }
+
+    fn certificate(&self) -> &vlean_cert::Certificate {
+        self.rows.certificate()
+    }
+
+    fn axiom_union(&mut self, ids: &[Id]) -> Id {
+        let cert = self.rows.certificate_mut();
+        let sets = &mut cert.stores.axiom_sets;
+        let mut addresses = vec![];
+        for id in ids {
+            let set = sets.iter().find(|a| a.id == *id).unwrap();
+            addresses.extend(set.addresses.clone().unwrap().iter().map(|a| hash::from_u32s(*a)));
+        }
+        let canonical: Vec<_> = hash::canonical_axioms(&addresses)
+            .iter()
+            .map(hash::to_u32s)
+            .collect();
+        if let Some(set) = sets
+            .iter()
+            .find(|a| a.addresses.as_ref() == Some(&canonical))
+        {
+            return set.id;
+        }
+        let id = sets.iter().map(|a| a.id + 1).max().unwrap_or(0);
+        let digest = hash::to_u32s(&hash::axiom_set(&addresses).unwrap());
+        sets.push(vlean_cert::AxiomSet {
+            id,
+            digest,
+            addresses: Some(canonical),
+        });
+        id
+    }
+
+    fn address(&self, slot: Id) -> vlean_cert::Digest {
+        emit::sink::import_address(self.rows.certificate(), &self.slots.addresses, slot)
+    }
 }
 
 /// The producer's certificate of the nested block named `block` in the export `source`, and the
@@ -121,25 +159,193 @@ pub(crate) fn certified(source: &str, block: &str) -> (Produced, Rows, Book) {
         .map(|(n, id)| (u64::from(n), id))
         .collect();
     let blocks = emit::source_blocks(&importer);
-    (x, Rows::from_certificate(cert), Book { slots, blocks })
+    let addresses = HashMap::new();
+    (
+        x,
+        Rows::from_certificate(cert),
+        Book {
+            slots,
+            blocks,
+            addresses,
+        },
+    )
+}
+
+/// The rank of the admission of the block in [`admitted`] (`q`), after the span's first rank 1.
+pub(crate) const Q: u64 = 2;
+
+/// The producer's certificate of the nested block `block` of the export `source`, and the rows of
+/// a certificate that imports the constants its views resolve outside the block and admits the
+/// block's own constants at rank [`Q`] (their slots carry the export's names, the block's
+/// addresses are the export's), with their slots and the openings of the imported blocks.
+pub(crate) fn admitted(source: &str, block: &str) -> (Produced, Rows, Book) {
+    use vlean_conleche::layout::shape;
+    let mut importer = vlean_import::Import::new();
+    importer.read(Cursor::new(source)).unwrap();
+    let (mut env, decls) = env::load(Cursor::new(source)).unwrap();
+    let boundary = Boundary::from_export(&env, &decls, &mut importer).unwrap();
+    let mut produced = None;
+    for d in decls {
+        match d {
+            Declaration::Simple(c) => env.add(c),
+            Declaration::Inductive { types, ctors, recs } => {
+                let nested = types.iter().any(
+                    |t| matches!(t.kind, ConstKind::Induct { num_nested, .. } if num_nested > 0),
+                );
+                if nested && env.name_string(types[0].name) == block {
+                    produced = Some(produce(&env, &types, &ctors, &recs).unwrap());
+                }
+                for c in types.into_iter().chain(ctors).chain(recs) {
+                    env.add(c);
+                }
+            }
+        }
+    }
+    let x = produced.unwrap_or_else(|| panic!("no nested block {block}"));
+    let sh = shape(&x.p, &x.w.sort);
+    // The block's constants, with their slot kinds and universe counts.
+    let mut own = vec![];
+    for m in &sh.members {
+        own.push((m.cv_t.clone(), SlotKind::Inductive));
+        for (cv, _) in &m.ctors {
+            own.push((cv.clone(), SlotKind::Constructor));
+        }
+    }
+    for r in &sh.recs {
+        own.push((r.cv_r.clone(), SlotKind::Recursor));
+    }
+    let names: Vec<_> = emit::constants(&x)
+        .into_iter()
+        .filter(|n| !own.iter().any(|(cv, _)| cv.name == *n))
+        .map(|n| n as _)
+        .collect();
+    let (cert, slots) = vlean_trace::certificate::import_only(&env, &boundary, &names).unwrap();
+    let mut slots: HashMap<u64, Id> = slots
+        .into_iter()
+        .map(|(n, id)| (u64::from(n), id))
+        .collect();
+    let mut rows = Rows::from_certificate(cert);
+    let e = hash::to_u32s(&hash::axiom_set(&[]).unwrap());
+    let sets = &rows.certificate().stores.axiom_sets;
+    let empty = sets.iter().find(|a| a.digest == e).unwrap().id;
+    let mut addresses = HashMap::new();
+    for (cv, kind) in &own {
+        let mut parts = vec![];
+        let mut cursor = cv.name as usize;
+        loop {
+            match &env.names[cursor] {
+                vlean_import::NameNode::Anon => break,
+                vlean_import::NameNode::Str(p, s) => {
+                    parts.push((true, s.clone()));
+                    cursor = *p as usize;
+                }
+                vlean_import::NameNode::Num(p, s) => {
+                    parts.push((false, s.clone()));
+                    cursor = *p as usize;
+                }
+            }
+        }
+        parts.reverse();
+        let digest = hash::name_digest(
+            &parts
+                .iter()
+                .map(|(str_, s)| {
+                    if *str_ {
+                        hash::NamePart::Str(s.clone())
+                    } else {
+                        hash::NamePart::Num(s.clone())
+                    }
+                })
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
+        let slot = vlean_cert::Slot {
+            kind: kind.clone(),
+            u: cv.level_params.len() as u64,
+            ty: 0,
+            value: None,
+            name: hash::to_u32s(&digest),
+            name_components: parts
+                .iter()
+                .map(|(str_, s)| {
+                    if *str_ {
+                        vlean_cert::NameComponent::Str(s.clone())
+                    } else {
+                        vlean_cert::NameComponent::Num(s.clone())
+                    }
+                })
+                .collect(),
+            ax: empty,
+            role: vlean_cert::SlotRole::Admitted { rank: Q },
+        };
+        let store = &mut rows.certificate_mut().slots;
+        let seq = store.rows.iter().map(|r| r.seq + 1).max().unwrap_or(0);
+        store.rows.push(vlean_cert::Row {
+            seq,
+            tag: 0,
+            node: slot,
+        });
+        let id = seq * u64::from(store.providers);
+        slots.insert(cv.name, id);
+        let decl = importer.by_name[&(cv.name as u32)];
+        addresses.insert(id, hash::to_u32s(&importer.decls[decl as usize].address));
+    }
+    let blocks = emit::source_blocks(&importer);
+    let mut book = Book {
+        slots,
+        blocks,
+        addresses,
+    };
+    // The slots' types, raw over their own universe names.
+    let mut driven = Driven {
+        rows: &mut rows,
+        slots: book,
+    };
+    let types: Vec<Id> = {
+        let mut cx = emit::Cx::new(&mut driven, &x, 1, Q);
+        own.iter()
+            .map(|(cv, _)| cx.e_in(&cv.ty, &cv.level_params))
+            .collect()
+    };
+    book = driven.slots;
+    for ((cv, _), ty) in own.iter().zip(types) {
+        let id = book.slots[&cv.name];
+        let store = &mut rows.certificate_mut().slots;
+        let row = store
+            .rows
+            .iter_mut()
+            .find(|r| r.id(store.providers) == Some(id))
+            .unwrap();
+        row.node.ty = ty;
+    }
+    (x, rows, book)
 }
 
 /// Emit the rows of `families` for `block` into `rows`, state the facts of the families that do
-/// not emit yet by hand, and return their buses.
+/// not emit yet by hand, and return their buses. With `seal` among `families`, `rows` is an
+/// [`admitted`] certificate: the block is admitted at [`Q`] after the span's first rank 1, and the
+/// interface claim of rank [`Q`] is added after the publication rows, checked against the
+/// export's commitment.
 pub(crate) fn emitted(
     x: &Produced,
     rows: &mut Rows,
     slots: Book,
     families: &[&str],
 ) -> BTreeSet<&'static str> {
-    // The block is the next admission after the imports (`first = 1`). Its own constants are
-    // imported too (rank 0): no seal row admits them at the anchor's rank yet, so the anchor is
-    // stated at `q = 0`, the rank `np-header-ctor` reads off the block's constructor slots.
+    let sealed = families.contains(&"seal");
+    let name = x.p.original.members[0].former.index;
+    let interfaces = slots.blocks[&name].interfaces;
     let mut driven = Driven {
         rows: &mut *rows,
         slots,
     };
-    let assumed = emit::emit(&mut driven, x, 1, 0, families).unwrap();
+    // Without the seal, the block's own constants are imported (rank 0) and the anchor is stated
+    // at `q = 0`, the rank `np-header-ctor` reads off the block's constructor slots.
+    let q = if sealed { Q } else { 0 };
+    let assumed = emit::emit(&mut driven, x, 1, q, families).unwrap();
+    if sealed {
+        assert_eq!(rows.interface_claim(Q), interfaces, "the interface claim");
+    }
     let mut buses = BTreeSet::new();
     for (bus, values) in assumed {
         let decl = DECLS.iter().find(|d| d.name == bus).unwrap();
@@ -245,7 +451,7 @@ const OTHER_INPUTS: [(&str, &str); 21] = [
 /// `NpNeq`, `NpNoFv`, `NpOcc`, `NpOccAny`, `NpScopeA`), `walk` (`NpContainerRes`,
 /// `NpCtorEntry`), `generator` (`NpFieldsOf`, `NpGenRecTy`, `NpGenRule`), `seal` (`NpAnchor`, at
 /// `q = 0`) and the `view` rows the emitter does not write yet (`NpViewNot`).
-const STATED: [&str; 14] = [
+const STATED: &[&str] = &[
     "NpAnchor",
     "NpContainerRes",
     "NpCtorEntry",
@@ -291,7 +497,7 @@ const STATED: [&str; 14] = [
 ///   application) and the annotation reading (`rule-ann`, `ann-*`, `annl-*`), which needs an
 ///   `optParam` field (`OptRose`, which `produce` declines);
 /// * `tables`: `res-nat`, `-str` (no projection body has a literal).
-const REACHED: [&str; 366] = [
+const REACHED: &[&str] = &[
     "np-apart-args-here",
     "np-apart-args-skip",
     "np-apart-at-direct",
@@ -737,7 +943,7 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
         .chain(OTHER_INPUTS);
     let (mut reached, mut stated) = (BTreeSet::new(), BTreeSet::new());
     for (source, block) in blocks {
-        let (x, mut rows, slots) = certified(source, block);
+        let (x, mut rows, slots) = admitted(source, block);
         let before = rows.certificate().rules.len();
         stated.extend(emitted(
             &x,
@@ -745,7 +951,7 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
             slots,
             &[
                 "shift", "apps", "occur", "tele", "header", "infer", "compare", "level", "select",
-                "apart", "classes", "generator", "recursor", "iota", "tables",
+                "apart", "classes", "generator", "recursor", "iota", "tables", "seal",
             ],
         ));
         reached.extend(
@@ -756,8 +962,11 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
         );
         rows.accept(&m);
     }
-    assert_eq!(stated, BTreeSet::from(STATED));
-    assert_eq!(reached, REACHED.map(String::from).into());
+    assert_eq!(stated, STATED.iter().copied().collect::<BTreeSet<_>>());
+    assert_eq!(
+        reached,
+        REACHED.iter().map(|r| r.to_string()).collect::<BTreeSet<_>>()
+    );
 }
 
 /// The `view` rules the direct calls of [`view_rows_of_every_source_entry_are_accepted`] reach.

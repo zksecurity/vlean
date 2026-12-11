@@ -45,6 +45,13 @@ pub trait Sink {
     /// The opening of the block of the inductive, constructor or recursor named `name` (an export
     /// name index), as the import addresses it.
     fn source_block(&mut self, name: u64) -> SourceBlock;
+    /// The certificate the nodes and rows go to: its stores and slots, read by the seal's digests.
+    fn certificate(&self) -> &c::Certificate;
+    /// The axiom set of the union of the sets `ids`, interned.
+    fn axiom_union(&mut self, ids: &[Id]) -> Id;
+    /// The address of the slot `slot`: an import's address, or the address the export gives a
+    /// constant this certificate admits.
+    fn address(&self, slot: Id) -> c::Digest;
 }
 
 /// The opening of an imported inductive block: what `ctor-parent`, `block-spec-prefix` and
@@ -129,6 +136,7 @@ pub struct CertSink<'c> {
     cert: &'c mut c::Certificate,
     slots: HashMap<u64, Id>,
     blocks: HashMap<u64, SourceBlock>,
+    addresses: HashMap<Id, c::Digest>,
     levels: Index,
     exprs: Index,
     expr_arrays: Index,
@@ -153,6 +161,7 @@ impl<'c> CertSink<'c> {
             axioms,
             slots,
             blocks: HashMap::new(),
+            addresses: HashMap::new(),
             cert,
         }
     }
@@ -160,6 +169,12 @@ impl<'c> CertSink<'c> {
     /// The sink with the openings of the imported blocks the rows read (see [`source_blocks`]).
     pub fn with_blocks(mut self, blocks: HashMap<u64, SourceBlock>) -> CertSink<'c> {
         self.blocks = blocks;
+        self
+    }
+
+    /// The sink with the addresses of the slots the certificate admits (imports carry theirs).
+    pub fn with_addresses(mut self, addresses: HashMap<Id, c::Digest>) -> CertSink<'c> {
+        self.addresses = addresses;
         self
     }
 
@@ -392,4 +407,32 @@ impl Sink for CertSink<'_> {
             .cloned()
             .unwrap_or_else(|| panic!("no imported block opening for the constant {name}"))
     }
+
+    fn certificate(&self) -> &c::Certificate {
+        self.cert
+    }
+
+    fn axiom_union(&mut self, ids: &[Id]) -> Id {
+        self.union(ids)
+    }
+
+    fn address(&self, slot: Id) -> c::Digest {
+        import_address(self.cert, &self.addresses, slot)
+    }
+}
+
+/// The address of `slot`: from `admitted`, else from the certificate's import of it.
+pub fn import_address(
+    cert: &c::Certificate,
+    admitted: &HashMap<Id, c::Digest>,
+    slot: Id,
+) -> c::Digest {
+    if let Some(a) = admitted.get(&slot) {
+        return *a;
+    }
+    cert.imports
+        .iter()
+        .find(|i| i.slot == slot)
+        .unwrap_or_else(|| panic!("no address for the slot {slot}"))
+        .address
 }

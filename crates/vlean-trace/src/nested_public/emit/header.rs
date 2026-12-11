@@ -100,7 +100,6 @@ fn emit(cx: &mut Cx, h: &[u64; 16]) {
     let recursors = x.p.recursors();
     let (nu, np, large) = (b.num_universes, b.num_params, cx.large());
     let k = len(b.members.len());
-    let key = cx.key;
     let hdr: Fields = HDR.iter().copied().zip(h.iter().copied()).collect();
     let (lnil, zero) = (cx.la(&[]), cx.l(&Level::Zero));
     let ps = sh.lps();
@@ -108,7 +107,7 @@ fn emit(cx: &mut Cx, h: &[u64; 16]) {
     let sh_levels: Vec<Level> = ps.iter().map(|&p| Level::Param(p)).collect();
 
     // `np-header-hdr`: the arrays, `w.gen.pre` and its variables.
-    cx.assume("NpAnchor", &[key[0], key[1], cx.q]);
+    super::seal::anchor(cx);
     let params: Vec<Id> = w.params.iter().map(|e| cx.e(e)).collect();
     let params_a = cx.ea(&params);
     let holes = cx.es(&w.holes);

@@ -45,6 +45,7 @@
 
 pub mod catalog;
 pub mod cx;
+pub mod digest;
 pub mod fields;
 pub mod main;
 pub mod pending;
@@ -209,6 +210,7 @@ pub fn emit(
     }
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut cx = Cx::new(sink, x, first, q);
+        cx.sealed = families.contains(&"seal");
         for f in FAMILIES.iter().filter(|f| families.contains(&f.name)) {
             (f.roots)(&mut cx);
         }
