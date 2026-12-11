@@ -198,7 +198,7 @@ pub(crate) enum NpFact {
     NpLit(Id, u64, u64, Id),
     /// `BlockType(root:D, u:N, np:N, count:N, i:N, c:C)`: `Address(c) = ADDR_MEMBER [0,i,0]; bound_root(root,·)`, `BlockSpecPrefix(u,np,count,count,root)`, `i < count`, `kind(c) = IND` (restored from 1c75dc83)
     BlockType(Words, u64, u64, u64, u64, Id),
-    /// `BlockSpecPrefix(u:N, params:N, count:N, index:N, state:D)`: the `block-spec-prefix` chain: the block address prefix over the first `index` member specs (restored from 1c75dc83)
+    /// `BlockSpecPrefix(u:N, params:N, count:N, index:N, state:D)`: the `block-spec-prefix` chain: the block address prefix over the first `index` member specs (restored from 1c75dc83); unauthenticated alone, sound only through its one reader `np-view-blocktype`, which pins the root by `Address(c)` (test `block_spec_prefix_has_one_reader`)
     BlockSpecPrefix(u64, u64, u64, u64, Words),
     /// `NpAll(root:D, count:N, first:N, j:N, all:EA)`: `all` = the first `j` member consts of that block
     NpAll(Words, u64, u64, u64, Id),

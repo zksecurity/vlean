@@ -87,7 +87,7 @@ view	NpStage	270	K s:N c:C fam:N	family (`constType` ∧ `isInd`) or stuck head 
 view	NpAnnRole	272	K c:C arity:N	`annotations c = some arity`: `rank(c) < first` and `Address(c)` is the pinned `outParam`/`semiOutParam` (1) or `optParam`/`autoParam` (2) address
 view	NpLit	273	K str:N slot:C	literal support (`NatSlots`/`StringSlots`)
 view	BlockType	106	root:D u:N np:N count:N i:N c:C	`Address(c) = ADDR_MEMBER [0,i,0]; bound_root(root,·)`, `BlockSpecPrefix(u,np,count,count,root)`, `i < count`, `kind(c) = IND` (restored from 1c75dc83)
-view	BlockSpecPrefix	57	u:N params:N count:N index:N state:D	the `block-spec-prefix` chain: the block address prefix over the first `index` member specs (restored from 1c75dc83)
+view	BlockSpecPrefix	57	u:N params:N count:N index:N state:D	the `block-spec-prefix` chain: the block address prefix over the first `index` member specs (restored from 1c75dc83); unauthenticated alone, sound only through its one reader `np-view-blocktype`, which pins the root by `Address(c)` (test `block_spec_prefix_has_one_reader`)
 view	NpAll	274	root:D count:N first:N j:N all:EA	`all` = the first `j` member consts of that block
 view	NpCtorList	275	c:C j:N cs:EA	`cs` = the first `j` constructors of `c` (`CtorOf`)
 infer	NpInfer	276	K b:N h:N d:N e:E ty:E	`InferAt … d e T`

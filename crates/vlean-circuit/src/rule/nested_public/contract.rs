@@ -745,7 +745,7 @@ pub(crate) fn block_type(root: D, u: E, np: E, count: E, i: E, c: E) -> Fact<13>
     )
 }
 
-/// `BlockSpecPrefix(u:N, params:N, count:N, index:N, state:D)`: the `block-spec-prefix` chain: the block address prefix over the first `index` member specs (restored from 1c75dc83)
+/// `BlockSpecPrefix(u:N, params:N, count:N, index:N, state:D)`: the `block-spec-prefix` chain: the block address prefix over the first `index` member specs (restored from 1c75dc83); unauthenticated alone, sound only through its one reader `np-view-blocktype`, which pins the root by `Address(c)` (test `block_spec_prefix_has_one_reader`)
 pub(crate) fn block_spec_prefix(u: E, params: E, count: E, index: E, state: D) -> Fact<12> {
     let fields: Vec<E> = [u, params, count, index].into_iter().chain(state).collect();
     Fact(

@@ -255,6 +255,29 @@ fn the_nested_public_groups_fit_the_air_cap() {
     assert_eq!(airs + groups.len() - present, 254, "{airs} AIRs now");
 }
 
+/// `BlockSpecPrefix` is provided for every prefix of any spec list, so it authenticates nothing
+/// alone: it is sound only because its one reader, `np-view-blocktype`, pins the root through
+/// `Address(c)` (review RV-opus-integrator m3). A second reader must bring its own binding. The
+/// `block-spec-prefix` AIR reads its own previous prefix, which is the chain, not a reader.
+#[test]
+fn block_spec_prefix_has_one_reader() {
+    let ungrouped = KernelCircuit::with_groups(&[]);
+    let readers: Vec<&str> = ungrouped
+        .tables()
+        .iter()
+        .filter_map(|table| match table {
+            vlean_circuit::Table::Single(spec) => Some(spec),
+            vlean_circuit::Table::Group(_) => None,
+        })
+        .filter(|spec| {
+            spec.bus_roles()
+                .any(|role| role == (Bus::BlockSpecPrefix, false))
+        })
+        .map(|spec| spec.name.as_str())
+        .collect();
+    assert_eq!(readers, ["np-view-blocktype", "block-spec-prefix"]);
+}
+
 /// A premise stated by hand with `Rows::assume` stands in for a fact that another family's rows
 /// will provide: the row is accepted with the assumption and refused without it.
 #[test]
