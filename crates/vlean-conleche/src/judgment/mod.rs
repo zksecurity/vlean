@@ -14,6 +14,7 @@ pub mod apart;
 pub mod compare;
 pub mod infer;
 pub mod norm;
+pub mod observe;
 pub mod readings;
 pub mod select;
 pub mod stream;

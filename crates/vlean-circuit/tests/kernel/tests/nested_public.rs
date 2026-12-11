@@ -25,6 +25,7 @@ mod np_tables;
 mod np_tele;
 mod np_view;
 mod np_walk;
+mod producer;
 
 use harness::Rows;
 

@@ -10,6 +10,7 @@ pub mod fragment;
 pub mod inductive;
 pub mod lenient;
 pub mod level;
+pub mod nested_public;
 pub mod tc;
 
 use env::{Declaration, Env};

@@ -55,6 +55,10 @@ lean tests/lean/NestedShadowCapture.lean -o tests/lean/NestedShadowCapture.olean
 "$exporter" NestedShadowCapture -- CapS CapT CapT2 capGood capBad > tests/lean/NestedShadowCapture.ndjson
 lean tests/lean/NestedSharedFamily.lean -o tests/lean/NestedSharedFamily.olean
 "$exporter" NestedSharedFamily -- ShT1 ShT2 > tests/lean/NestedSharedFamily.ndjson
+lean tests/lean/NestedApart.lean -o tests/lean/NestedApart.olean
+"$exporter" NestedApart -- ApConsts ApSpine ApHeads ApLengths ApFv1 ApFvConst ApConstApp ApLevels ApAlias > tests/lean/NestedApart.ndjson
+lean tests/lean/NestedProducerShapes.lean -o tests/lean/NestedProducerShapes.olean
+"$exporter" NestedProducerShapes -- IdxRose OptRose DepRose ParRose DirRose VoidRose > tests/lean/NestedProducerShapes.ndjson
 lean tests/lean/NatGuardResidual.lean -o tests/lean/NatGuardResidual.olean
 "$exporter" NatGuardResidual -- revPowDecl revReport revReportDef revOld revF revI revIIa revIIb revG revIIc revIrrel revId revRedB revProj revEta > tests/lean/NatGuardResidual.ndjson
 lean tests/lean/NatGuardOpen.lean -o tests/lean/NatGuardOpen.olean

@@ -510,7 +510,7 @@ mod tests {
                     | "adm-quot-mk"
                     | "adm-quot-lift"
                     | "adm-quot-ind"
-            );
+            ) || name.starts_with("np-");
             assert_eq!(
                 super::super::projection_key::projection(name).is_none(),
                 published,

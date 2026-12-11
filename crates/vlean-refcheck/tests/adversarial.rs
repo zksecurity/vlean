@@ -297,23 +297,18 @@ fn forged_certificates_are_rejected_for_the_forged_property() {
 }
 
 /// Without a lenient scope the tracer emits exactly what it emits inside an empty one, and the
-/// honest block the forgeries start from is certified as exported. The honest nested block,
-/// which the kernel accepts, is declined in both.
+/// honest blocks the forgeries start from are certified as exported, the honest nested block
+/// through the Lean nested rule's certificate.
 #[test]
 fn lenient_switches_are_off_by_default() {
     let built = honest_export("honest_tree");
     built.generation.unwrap();
     export::port_verdict(&built.text).unwrap();
     let names = export::last_block_members(&built.text);
-    let outside = vlean_trace::lenient::export::certify_default(&built.text, &names).unwrap_err();
-    let inside = export::certify(&built.text, &names, &[]).unwrap_err();
-    assert_eq!(outside, inside);
-    assert!(
-        outside.contains(vlean_trace::certificate::NESTED_DECLINED),
-        "{outside}"
-    );
-    {
-        let honest = "honest_pair";
+    let outside = vlean_trace::lenient::export::certify_default(&built.text, &names).unwrap();
+    let inside = export::certify(&built.text, &names, &[]).unwrap();
+    assert_eq!(outside, inside, "honest_tree");
+    for honest in ["honest_pair", "honest_tree"] {
         let built = honest_export(honest);
         built.generation.unwrap();
         export::port_verdict(&built.text).unwrap();

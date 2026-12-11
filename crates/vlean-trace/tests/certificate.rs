@@ -689,11 +689,13 @@ fn repository_admission_units_replay() {
                 matches!(c.kind, vlean_trace::env::ConstKind::Induct { num_nested, .. } if num_nested > 0)
             });
             let result = emit_unit(&mut env, &mut boundary, &unit, usize::MAX);
-            if nested {
-                // The circuit has no nested admission rule; later units import the block.
+            if nested && name == "OptRose" {
+                // The Lean nested rule rejects `OptRose` (its stream recursor type does not infer
+                // a sort in the rule's inference); later units import the block.
                 let (error, _) = result.expect_err(&name);
                 assert!(
-                    error.to_string().contains(NESTED_DECLINED),
+                    error.to_string().contains(NESTED_DECLINED)
+                        && error.to_string().contains("streamTyped"),
                     "{} {name}: {error}",
                     path.display()
                 );

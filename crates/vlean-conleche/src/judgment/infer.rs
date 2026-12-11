@@ -120,6 +120,12 @@ fn lit_type(slot: Nat) -> Expr {
 
 // fv/Spec/Rules/Families/NestedPublicInference.lean InferAt
 pub fn infer_at(at: At, d: Nat, e: &Expr, ty: &Expr, t: &InferAt) -> Check {
+    super::observe::judge(super::observe::Seen::Infer { at, d, e, ty, t }, || {
+        infer_at_unobserved(at, d, e, ty, t)
+    })
+}
+
+fn infer_at_unobserved(at: At, d: Nat, e: &Expr, ty: &Expr, t: &InferAt) -> Check {
     match t {
         InferAt::Sort => match e {
             Expr::Sort(u) => need(
@@ -297,6 +303,12 @@ pub enum SpineAt {
 
 // fv/Spec/Rules/Families/NestedPublicInference.lean SpineAt
 pub fn spine_at(at: At, d: Nat, ty: &Expr, args: &[Expr], t: &SpineAt) -> Check {
+    super::observe::judge(super::observe::Seen::Spine { at, d, ty, args, t }, || {
+        spine_at_unobserved(at, d, ty, args, t)
+    })
+}
+
+fn spine_at_unobserved(at: At, d: Nat, ty: &Expr, args: &[Expr], t: &SpineAt) -> Check {
     const S: &str = "SpineAt";
     match t {
         SpineAt::Nil => need(args.is_empty(), S, "nil", "conclusion"),

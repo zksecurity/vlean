@@ -2689,6 +2689,7 @@ dependencies = [
  "serde",
  "serde_json",
  "vlean-cert",
+ "vlean-conleche",
  "vlean-export",
  "vlean-hash",
  "vlean-import",
