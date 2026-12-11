@@ -241,14 +241,20 @@ pub enum Bus {
     NpWsc = 217,
     /// `NpWscA(xs:EA, d:N, j:N)`: `WScoped d` for all of `xs.drop j` — K57
     NpWscA = 218,
-    /// `NpLpLow(e:E, lo:N)`: every level param raw index `≥ lo` — K23 with `lpb`
-    NpLpLow = 219,
-    /// `NpLvLow(l:L, lo:N)`: every level param raw index `≥ lo` — K23 with `lpb`
-    NpLvLow = 220,
-    /// `NpLvLowA(us:LA, lo:N)`: every level param raw index `≥ lo` — K23 with `lpb`
-    NpLvLowA = 221,
+    /// `NpLpIn(e:E, lo:N, hi:N)`: `allLevelParamsDefined` at the positional range `[lo, hi)`: every level parameter of `e`, annotations included, has raw index in `[lo, hi)` (`Level.lean:254–265`; v2.5)
+    NpLpIn = 219,
+    /// `NpLvIn(l:L, lo:N, hi:N)`: every level parameter of `l` has raw index in `[lo, hi)` (v2.5)
+    NpLvIn = 220,
+    /// `NpLvInA(us:LA, lo:N, hi:N)`: every level parameter of `us` has raw index in `[lo, hi)` (`List.all`, through `LConcat`; v2.5)
+    NpLvInA = 221,
     /// `NpNeq(x:E, y:E)`: `(x == y) = false` (structural, annotations included) — decision 1
     NpNeq = 222,
+    /// `NpLBB(e:E, k:N)`: `looseBVarsBounded k e = true` (`CL:Kernel/ExprOps.lean:47–56`; v2.5)
+    NpLBB = 441,
+    /// `NpNoFv(e:E)`: `hasFvar e = false` (`CL:Kernel/ExprOps.lean:61–67`; v2.5)
+    NpNoFv = 442,
+    /// `NpScopeA(xs:EA, d:N, j:N)`: `(xs.drop j).all (fun x => x.bvarB == 0 && x.fvarB ≤ d)` (v2.5)
+    NpScopeA = 443,
     /// `NpTake(xs:EA, m:N, p:EA)`: `p = xs.take m` (total) — `List.take`
     NpTake = 224,
     /// `NpDropL(xs:EA, m:N, ys:EA)`: `ys = xs.drop m` (total) — `List.drop`
@@ -297,6 +303,8 @@ pub enum Bus {
     NpLvlEq = 245,
     /// `ClByCases(f:N, p:N, l:L, r:L, diff:N, res:N)`: `byCases f p l r diff = res` (`res` coded as in `ClLeq`; Tier 2), `CL:Kernel/Level.lean:128–135` (v2.2)
     ClByCases = 438,
+    /// `LConcat(a:LA, b:LA, out:LA)`: `out = a ++ b` on level arrays (unranked; rules `np-level-lconcat-nil`/`-snoc` as for `Concat`; v2.4)
+    LConcat = 440,
     /// `NpHdr(block:EA, first:N, q:N, nu:N, n_p:N, large:N, k:N, n_recs:N, n_aux:N, n_slots:N, n_cls:N, n_minors:N, n_rules_tot:N, n_tbls:N, rec_prefix:N, sort:L, is_prop:N, recursive:N)`: scalar header
     NpHdr = 246,
     /// `NpHdrA(block:EA, first:N, params:EA, holes:EA, t_holes:EA, phs:EA, chs:EA, id_lv:LA, sh_lv:LA, rec_lv:LA, elim:L, names:EA, recs:EA, member_apps:EA)`: arrays
@@ -413,7 +421,7 @@ pub enum Bus {
     NpU4 = 301,
     /// `NpSite(block:EA, first:N, fuel:N, depth:N, e:E)`: `literalSite = true`
     NpSite = 302,
-    /// `NpSites(block:EA, first:N, t:N, j:N, i:N)`: the RootSites clause, fields `≥ i`
+    /// `NpSites(block:EA, first:N, fvs:EA, fuel:N, i:N)`: `literalSite ctx fuel (hiAt 0 + i') (fvs[i'].fvarTypeD)` for every `i' ≥ i` (one `fuel` per constructor; v2.3)
     NpSites = 303,
     /// `NpInstLit(block:EA, first:N, hi:N, c:C, us:LA, ds:EA, n_i:N, cty:E)`: `InstLit`
     NpInstLit = 304,
@@ -525,7 +533,7 @@ pub enum Bus {
     NpFindN = 356,
     /// `NpCRRec(block:EA, first:N, r:N)`: recursor `r`'s `recCls` / all `< r`
     NpCRRec = 357,
-    /// `NpCRRecAll(block:EA, first:N, r:N)`: recursor `r`'s `recCls` / all `< r`
+    /// `NpCRRecAll(block:EA, first:N, r:N)`: `recCls` read for every recursor in `recs.drop r`; ends at `nRecs`, read at 0 (v2.5)
     NpCRRecAll = 358,
     /// `NpCRead(block:EA, first:N)`: C20
     NpCRead = 359,
@@ -535,19 +543,19 @@ pub enum Bus {
     NpKeyOk = 361,
     /// `NpMajor(block:EA, first:N, c:N)`: J-MAJ ∧ `pubMajor` (C23a)
     NpMajor = 362,
-    /// `NpClsCtors(block:EA, first:N, c:N, j:N)`: `M.ctors` prefix matches (member `NpCtorE`; outside `NpContainerRes`)
+    /// `NpClsCtors(block:EA, first:N, c:N, j:N)`: `M.ctors.drop j` matches (member `NpCtorE`; outside `NpContainerRes`); ends at `nCtors`, read at 0 (v2.5)
     NpClsCtors = 363,
     /// `NpPins(block:EA, first:N, c:N)`: J-PINS
     NpPins = 364,
     /// `NpPinsDs(block:EA, first:N, c:N, j:N)`: J-PINS
     NpPinsDs = 365,
-    /// `NpMemScan(block:EA, first:N, t:N, c:N, hits:N)`: classes `< c` with `member = t+1` number `hits` (C24)
+    /// `NpMemScan(block:EA, first:N, t:N, c:N, hits:N)`: classes `≥ c` with `member = t+1` number `hits` (C24); ends at `nCls`, read at 0 (v2.5)
     NpMemScan = 366,
     /// `NpClassesStep(block:EA, first:N, c:N)`: C21–C23 below `c` / C20–C24
     NpClassesStep = 367,
     /// `NpClasses(block:EA, first:N)`: C21–C23 below `c` / C20–C24
     NpClasses = 368,
-    /// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', nCls, 1)` for every member `t' < t`
+    /// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', 0, 1)` for every member `t' ≥ t`; ends at `k`, read at 0 (v2.5)
     NpMemScanAll = 430,
     /// `NpMotPos(block:EA, first:N, s:N, mp:EA)`: `mp` = `(List.range s).filter (slots[·]? is .motive)` as bvar codes, `ClassRead.lean:136–137` (v2.2)
     NpMotPos = 439,
@@ -555,7 +563,7 @@ pub enum Bus {
     NpMinorScan = 369,
     /// `NpMinorSlot(block:EA, first:N, c:N, ctor:C, s:N)`: `classMinorSlot = ok (s, ihs_s)`
     NpMinorSlot = 370,
-    /// `NpIhScan(block:EA, first:N, s:N, i:N, l:N, hits:N, t:N)`: IHs `< l` of slot `s` with field `i`
+    /// `NpIhScan(block:EA, first:N, s:N, i:N, l:N, hits:N, t:N)`: `(ihs.drop l).filter (·.1 == i)` has `hits` entries, and `t` is the first one's class (0 if none) (suffix form, v2.5)
     NpIhScan = 371,
     /// `NpFieldsOf(block:EA, first:N, c:N, j:N, s:N, fvs:EA, i:N)`: `classFieldsOf … i (fvs.drop i) = ok (kinds.drop i)`
     NpFieldsOf = 372,

@@ -12,16 +12,35 @@
 //! in every build profile rather than compute a result con-leche would not. No slot or level
 //! position may be `ANONYMOUS`; `valid::validate` enforces that at the checker's entry. A `Default` impl gives the value of con-leche's
 //! `Inhabited` instance, which `getD … default` reads off the end of a list.
+//!
+//! `check::check_relaxed` checks the nested arm; its caller's obligations are:
+//! - `before`, `h.constants`, `h.groups` and `h.annotations` are trusted to be what the history
+//!   computes (a wrong annotations map accepts annotation equalities the Lean rule rejects);
+//! - `publication` is computed: `Ok(after)` is the arm's `after`, and a claimed `after` must be
+//!   compared with it by the caller;
+//! - `MOTIVE` (`u64::MAX - 1`) stands for `motiveName` and `ANONYMOUS` (`u64::MAX`) for
+//!   `.anonymous`: no slot or arity may reach them, and `Level::Param(MOTIVE)` is the motive universe.
 
+pub mod arm;
+pub mod block;
+pub mod cert;
+pub mod check;
 pub mod classes;
+pub mod context;
 pub mod env;
 pub mod expr;
 pub mod generator;
 pub mod install;
 pub mod iota;
+pub mod judgment;
+pub mod layout;
 pub mod level;
 pub mod positivity;
+pub mod premise;
+pub mod search;
+pub mod sources;
 pub mod valid;
+pub mod vlean;
 
 /// A con-leche `Name`: a constant's slot or a level parameter's position.
 pub type Name = u64;
@@ -32,6 +51,10 @@ pub type Nat = u64;
 /// con-leche's `Name.anonymous`, the default name. The encoding sends every constant and level
 /// parameter to a `num` name, so no slot or position is anonymous; this value is reserved for it.
 pub const ANONYMOUS: Name = u64::MAX;
+
+/// The nested rule's `motiveName` (`.str .anonymous "motive"`), the large recursors' first
+/// universe name. No slot or formal position may equal it either.
+pub const MOTIVE: Name = u64::MAX - 1;
 
 /// `Kernel/Error.lean` `CheckError`. A message that interpolates a name shows the slot.
 #[derive(Clone, PartialEq, Eq, Debug)]

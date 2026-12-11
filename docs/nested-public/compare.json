@@ -1,3 +1,390 @@
 {
-  "rules": []
+  "rules": [
+    {
+      "rule": "np-compare-cmp-scalar",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "fuel": "natural",
+        "d": "natural",
+        "x": "expression",
+        "y": "expression",
+        "h_s": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpCmp(K,b,h,fuel,d,x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-compare-cmp-pi",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "fuel": "natural",
+        "d": "natural",
+        "x": "expression",
+        "y": "expression",
+        "a": "expression",
+        "bx": "expression",
+        "a2": "expression",
+        "by": "expression",
+        "nil": "expression_array",
+        "h_t": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpCmp(K,b,h,fuel,d,x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-compare-tele-next",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "fuel": "natural",
+        "d": "natural",
+        "fvs": "expression_array",
+        "a": "expression",
+        "x": "expression",
+        "a2": "expression",
+        "y": "expression",
+        "t": "expression",
+        "bx": "expression",
+        "t2": "expression",
+        "by": "expression",
+        "left": "expression",
+        "opened": "expression",
+        "fv": "expression",
+        "nil": "expression_array",
+        "one": "expression_array",
+        "fvs_prime": "expression_array",
+        "h_d": "natural",
+        "h_r": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpTele(K,b,h,fuel,d,fvs,a,x,a2,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-compare-tele-last",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "fuel": "natural",
+        "d": "natural",
+        "fvs": "expression_array",
+        "a": "expression",
+        "x": "expression",
+        "a2": "expression",
+        "y": "expression",
+        "left": "expression",
+        "opened": "expression",
+        "fv": "expression",
+        "nil": "expression_array",
+        "one": "expression_array",
+        "fvs_prime": "expression_array",
+        "ox": "expression",
+        "oy": "expression",
+        "h_d": "natural",
+        "h_b": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpTele(K,b,h,fuel,d,fvs,a,x,a2,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-compare-scalar-levels",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpScalar(K,b,h,x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-compare-scalar-wrapper",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "ps": "natural",
+        "h": "natural",
+        "type": "expression",
+        "value": "expression",
+        "c": "slot",
+        "us": "level_array",
+        "nil": "level_array",
+        "level": "level",
+        "head": "expression",
+        "partial": "expression",
+        "wrapped": "expression",
+        "lvl": "natural",
+        "ctype": "expression",
+        "cvalue": "expression",
+        "a": "expression",
+        "pb": "expression",
+        "bb": "expression",
+        "sv": "expression",
+        "v": "level",
+        "su": "expression",
+        "pu": "level",
+        "inner": "expression",
+        "second": "expression",
+        "b1": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpScalar(K,b,h,type,wrapped)",
+      "premises": []
+    },
+    {
+      "rule": "np-compare-scalar-wrapper-rev",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "ps": "natural",
+        "h": "natural",
+        "type": "expression",
+        "value": "expression",
+        "c": "slot",
+        "us": "level_array",
+        "nil": "level_array",
+        "level": "level",
+        "head": "expression",
+        "partial": "expression",
+        "wrapped": "expression",
+        "lvl": "natural",
+        "ctype": "expression",
+        "cvalue": "expression",
+        "a": "expression",
+        "pb": "expression",
+        "bb": "expression",
+        "sv": "expression",
+        "v": "level",
+        "su": "expression",
+        "pu": "level",
+        "inner": "expression",
+        "second": "expression",
+        "b1": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpScalar(K,b,h,wrapped,type)",
+      "premises": []
+    },
+    {
+      "rule": "np-compare-scalar-alias",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "ps": "natural",
+        "h": "natural",
+        "type": "expression",
+        "c": "slot",
+        "nil": "level_array",
+        "cnst": "expression",
+        "lvl": "natural",
+        "ctype": "expression",
+        "u": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpScalar(K,b,h,cnst,type)",
+      "premises": []
+    },
+    {
+      "rule": "np-compare-scalar-alias-rev",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "ps": "natural",
+        "h": "natural",
+        "type": "expression",
+        "c": "slot",
+        "nil": "level_array",
+        "cnst": "expression",
+        "lvl": "natural",
+        "ctype": "expression",
+        "u": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpScalar(K,b,h,type,cnst)",
+      "premises": []
+    },
+    {
+      "rule": "np-compare-scalar-head",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "ps": "natural",
+        "h": "natural",
+        "x": "expression",
+        "y": "expression",
+        "type": "expression",
+        "h_x": "natural",
+        "h_y": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpScalar(K,b,h,x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-compare-ls-refl",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLS(e,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-compare-ls-sort",
+      "fields": {
+        "x": "expression",
+        "y": "expression",
+        "u": "level",
+        "v": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpLS(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-compare-ls-pi",
+      "fields": {
+        "x": "expression",
+        "y": "expression",
+        "a": "expression",
+        "bx": "expression",
+        "a2": "expression",
+        "by": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpLS(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-compare-at",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h_c": "natural",
+        "fuel": "natural",
+        "d": "natural",
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpCmpAt(K,b,d,x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-compare-stream-cmp",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "d": "natural",
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpStream(K,b,h,d,x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-compare-stream-lam",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "d": "natural",
+        "x": "expression",
+        "y": "expression",
+        "n": "natural",
+        "t": "expression",
+        "xb": "expression",
+        "t2": "expression",
+        "yb": "expression",
+        "nil": "expression_array",
+        "h_l": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpStream(K,b,h,d,x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-compare-lam-peel",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "n": "natural",
+        "d": "natural",
+        "fvs": "expression_array",
+        "t1": "expression",
+        "x": "expression",
+        "t2": "expression",
+        "y": "expression",
+        "a": "expression",
+        "cx": "expression",
+        "a2": "expression",
+        "cy": "expression",
+        "left": "expression",
+        "opened": "expression",
+        "fv": "expression",
+        "nil": "expression_array",
+        "one": "expression_array",
+        "fvs_prime": "expression_array",
+        "h_r": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLamTele(K,b,h,n,d,fvs,t1,x,t2,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-compare-lam-stop",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "d": "natural",
+        "fvs": "expression_array",
+        "t1": "expression",
+        "x": "expression",
+        "t2": "expression",
+        "y": "expression",
+        "body": "expression",
+        "ty": "expression",
+        "left": "expression",
+        "opened": "expression",
+        "fv": "expression",
+        "nil": "expression_array",
+        "one": "expression_array",
+        "fvs_prime": "expression_array",
+        "h_i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLamTele(K,b,h,0,d,fvs,t1,x,t2,y)",
+      "premises": []
+    }
+  ]
 }
