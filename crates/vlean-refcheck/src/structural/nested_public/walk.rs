@@ -65,6 +65,27 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         }
         "np-walk-site-none" | "np-walk-site-pi" | "np-walk-site-let" | "np-walk-site-fvar"
         | "np-walk-site-ind" => NpFact::NpSite(b, f, n("fuel"), n("depth"), n("e")),
+        "np-walk-uniform" => NpFact::NpUniform(b, f, n("cv")),
+        "np-walk-fields-nil"
+        | "np-walk-fields-type"
+        | "np-walk-fields-prop-small"
+        | "np-walk-fields-prop-zero"
+        | "np-walk-fields-prop-index" => NpFact::NpFields(
+            b,
+            f,
+            n("b"),
+            n("is_prop"),
+            n("large"),
+            n("s"),
+            n("n_p"),
+            n("fvs"),
+            n("idx"),
+            n("j"),
+        ),
+        "np-walk-holes-nil" => NpFact::NpHoles(b, f, 0),
+        "np-walk-holes-step" => NpFact::NpHoles(b, f, n("t") + 1),
+        "np-walk-seedfuel-nil" => NpFact::NpSeedFuel(b, f, n("ds"), 0, 1024),
+        "np-walk-seedfuel-step" => NpFact::NpSeedFuel(b, f, n("ds"), n("j") + 1, n("acc_prime")),
         "np-walk-crest" => NpFact::NpCrest(
             b,
             f,
@@ -244,6 +265,12 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         groupctors(s, row, stores)
     } else if rule.starts_with("np-walk-mates-") {
         mates(s, row, stores)
+    } else if rule == "np-walk-uniform" {
+        uniform(s, row, stores)
+    } else if rule.starts_with("np-walk-fields-") {
+        fields(s, row, stores)
+    } else if rule.starts_with("np-walk-holes-") || rule.starts_with("np-walk-seedfuel-") {
+        root_chains(s, row, stores)
     } else if rule == "np-walk-crest" {
         crest(s, row, stores)
     } else if rule.starts_with("np-walk-img-") || rule == "np-walk-ctornf" {
@@ -1343,6 +1370,137 @@ fn img(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
             shape(row, stores.level_arrays.get(lnil)?.node == ArrayNode::Nil)?;
             s.np(NpFact::NpMap(7, 0, 0, 0, arr, lnil, kds, kds2))?;
             s.premise(Fact::Apps(head, kds2, image))
+        }
+    }
+}
+
+/// `nestUniformOk ctx cv = true` for a root constructor.
+fn uniform(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    let (n_p, names, hi0) = ctx(s, row, stores)?;
+    let [cv, t, j, nf, cty, cty_r, i1, crest] =
+        ["cv", "t", "j", "nf", "cty", "cty_r", "i1", "crest"].map(n);
+    s.np(NpFact::NpCtorE(b, f, t, j, cv, nf, cty, cty_r))?;
+    s.np(NpFact::NpPiDomsOcc(cty_r, names, n_p, hi0, n_p, 0))?;
+    s.np(NpFact::NpInstPis(n("hphs"), cty_r, i1))?;
+    s.np(NpFact::NpRepApps(i1, names, n("hshlv"), 0, n_p, crest))?;
+    s.np(NpFact::NpOcc(crest, names, 0, 0, 0))
+}
+
+/// `FieldsAt` over `fvs.drop j`, one rule per arm of `FieldSortOk` that holds.
+fn fields(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    let [bb, is_prop, large, sv, n_p, fvs, idx, j] =
+        ["b", "is_prop", "large", "s", "n_p", "fvs", "idx", "j"].map(n);
+    if row.rule == "np-walk-fields-nil" {
+        return require(
+            j == len(stores, fvs)?,
+            "np-walk-fields-nil has a field left",
+        );
+    }
+    let [fv, fidx, fty, u, su] = ["fv", "fidx", "fty", "u", "su"].map(n);
+    s.premise(Fact::Get(fvs, j, fv))?;
+    let node = |id| stores.expressions.get(id).map(|e| e.node.clone());
+    shape(
+        row,
+        node(fv)?
+            == ExprNode::Fvar {
+                level: fidx,
+                ty: fty,
+            },
+    )?;
+    shape(row, node(su)? == ExprNode::Sort { level: u })?;
+    s.np(NpFact::NpInfer(
+        b,
+        f,
+        bb,
+        n("hf"),
+        natural(n_p + j)?,
+        fty,
+        su,
+    ))?;
+    let zero = || -> Result<Id> {
+        let z = n("z");
+        shape(
+            row,
+            stores.levels.get(z)?.node == vlean_cert::LevelNode::Zero,
+        )?;
+        Ok(z)
+    };
+    match row.rule.as_str() {
+        "np-walk-fields-type" => {
+            shape(row, is_prop == 0)?;
+            s.np(NpFact::ClLeqTop(u, sv, 2))?;
+        }
+        "np-walk-fields-prop-small" => shape(row, is_prop == 1 && large == 0)?,
+        "np-walk-fields-prop-zero" => {
+            shape(row, is_prop == 1 && large == 1)?;
+            s.np(NpFact::ClEq(u, zero()?, 2))?;
+        }
+        _ => {
+            shape(row, is_prop == 1 && large == 1)?;
+            let eq = n("eq");
+            s.np(NpFact::ClEq(u, zero()?, eq))?;
+            require(eq != 2, "np-walk-fields-prop-index has a zero sort")?;
+            s.premise(Fact::Contains(idx, fv, 1))?;
+        }
+    }
+    s.np(NpFact::NpFields(
+        b,
+        f,
+        bb,
+        is_prop,
+        large,
+        sv,
+        n_p,
+        fvs,
+        idx,
+        natural(j + 1)?,
+    ))
+}
+
+/// `nestHoles` for the members `< t`, and the seed's fuel fold.
+fn root_chains(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    match row.rule.as_str() {
+        "np-walk-holes-nil" | "np-walk-seedfuel-nil" => Ok(()),
+        "np-walk-holes-step" => {
+            let (n_p, _, _) = ctx(s, row, stores)?;
+            let [t, ty_r, ht, hv] = ["t", "ty_r", "ht", "hv"].map(n);
+            s.np(NpFact::NpHoles(b, f, t))?;
+            s.np(NpFact::NpMem(
+                b,
+                f,
+                t,
+                n("slot"),
+                n("n_idx"),
+                n("n_ctors"),
+                n("ty"),
+                ty_r,
+            ))?;
+            s.np(NpFact::NpInstPis(n("hparams"), ty_r, ht))?;
+            s.premise(Fact::Get(n("hholes"), t, hv))?;
+            shape(
+                row,
+                stores.expressions.get(hv)?.node
+                    == ExprNode::Fvar {
+                        level: natural(n_p + t)?,
+                        ty: ht,
+                    },
+            )
+        }
+        _ => {
+            let [ds, j, acc, d, dep, acc2] = ["ds", "j", "acc", "d", "dep", "acc_prime"].map(n);
+            s.np(NpFact::NpSeedFuel(b, f, ds, j, acc))?;
+            s.premise(Fact::Get(ds, j, d))?;
+            s.np(NpFact::NpDepth(d, dep))?;
+            require(
+                acc2 == acc.max(dep + 1024),
+                "np-walk-seedfuel-step has the wrong maximum",
+            )
         }
     }
 }

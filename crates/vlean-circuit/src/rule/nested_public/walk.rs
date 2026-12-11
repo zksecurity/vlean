@@ -20,6 +20,14 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-walk-tele-nil" => walk_tele_nil(r),
         "np-walk-tele-cons" => walk_tele_cons(r),
         "np-walk-notin-nil" | "np-walk-notin-cons" => notin(r, rule),
+        "np-walk-uniform" => uniform(r),
+        "np-walk-fields-nil"
+        | "np-walk-fields-type"
+        | "np-walk-fields-prop-small"
+        | "np-walk-fields-prop-zero"
+        | "np-walk-fields-prop-index" => fields(r, rule),
+        "np-walk-holes-nil" | "np-walk-holes-step" => holes(r, rule),
+        "np-walk-seedfuel-nil" | "np-walk-seedfuel-step" => seedfuel(r, rule),
         "np-walk-crest" => crest(r),
         "np-walk-img-nil" | "np-walk-img-member" | "np-walk-img-frame" | "np-walk-img-none" => {
             img(r, rule)
@@ -1550,4 +1558,156 @@ fn ctornf(r: &mut Rule<'_>) {
     r.give_fact(np_ctor_nf(
         &k, p_k, p_h, p_b, hi, us, ds, cv, nds, cur, rds, rty,
     ));
+}
+
+/// `nestUniformOk ctx cv = true` (con-leche `Kernel/Inductives/Positivity.lean:1010–1014`) for the
+/// root constructor `cv` (stored type `typeR` in the representation): the parameters' domains
+/// name no member or hole, and `nestRootCanon ctx cv = some crest` (`nestCanonCrest` at
+/// `ctx.lps`, `:969–971`) has no member constant left.
+fn uniform(r: &mut Rule<'_>) {
+    let k = key(r);
+    let x = ctx(r);
+    let [cv, t, j, nf, cty, cty_r, i1, crest] =
+        ["cv", "t", "j", "nf", "cty", "cty_r", "i1", "crest"].map(|f| r.n(f));
+    let [phs, shlv] = ["hphs", "hshlv"].map(|f| r.n(f));
+    r.need_fact(np_ctor_e(&k, t, j, cv.clone(), nf, cty, cty_r.clone()));
+    // `!cv.type.piDomsOcc ctx.names ctx.nP (ctx.hiAt 0) ctx.nP`.
+    r.need_fact(np_pi_doms_occ(
+        cty_r.clone(),
+        x.names.clone(),
+        x.n_p.clone(),
+        x.hi0.clone(),
+        x.n_p.clone(),
+        c(0),
+    ));
+    // `| some crest => !crest.nestOcc ctx.names 0 0`.
+    r.need_fact(np_inst_pis(phs, cty_r, i1.clone()));
+    r.need_fact(np_rep_apps(
+        i1,
+        x.names.clone(),
+        shlv,
+        c(0),
+        x.n_p.clone(),
+        crest.clone(),
+    ));
+    r.need_fact(np_occ(crest, x.names, c(0), c(0), c(0)));
+    r.give_fact(np_uniform(&k, cv));
+}
+
+/// `FieldsAt … isProp large s nP fvs idxArgs` (`NestedPublicPositiveWalk.lean:166–169`) over
+/// `fvs.drop j`: each field's type is a sort `u` (`InferAt (nP + k)`), and `FieldSortOk isProp
+/// large s idxArgs fv u` (`NestedPublicWalk.lean:47–50`), one rule per arm that makes it hold.
+fn fields(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [b, is_prop, large, s, n_p, fvs, idx, j] =
+        ["b", "is_prop", "large", "s", "n_p", "fvs", "idx", "j"].map(|f| r.n(f));
+    let fact = |j: E| {
+        np_fields(
+            &k,
+            b.clone(),
+            is_prop.clone(),
+            large.clone(),
+            s.clone(),
+            n_p.clone(),
+            fvs.clone(),
+            idx.clone(),
+            j,
+        )
+    };
+    if rule == "np-walk-fields-nil" {
+        let [_, _, _, len, ..] = r.ea(fvs.clone());
+        r.eq(j.clone(), len);
+        return r.give_fact(fact(j));
+    }
+    // `fvs[k]? = some fv → ∃ u, InferAt … (nP + k) fv.fvarTypeD (.sort u)`.
+    let [fv, fidx, fty, hf, u, su] = ["fv", "fidx", "fty", "hf", "u", "su"].map(|f| r.n(f));
+    r.need(Bus::Get, [fvs.clone(), j.clone(), fv.clone()]);
+    r.ex(fv.clone(), FVAR, &[fidx, fty.clone()]);
+    r.ex(su.clone(), SORT, std::slice::from_ref(&u));
+    r.need_fact(np_infer(
+        &k,
+        b.clone(),
+        hf,
+        n_p.clone() + j.clone(),
+        fty,
+        su,
+    ));
+    match rule {
+        // `isProp = false → Level.leq u s = some true`.
+        "np-walk-fields-type" => {
+            r.eq(is_prop.clone(), c(0));
+            r.need_fact(cl_leq_top(u, s.clone(), c(2)));
+        }
+        // `isProp = true → large = true → …` with `large = false`.
+        "np-walk-fields-prop-small" => {
+            r.eq(is_prop.clone(), c(1));
+            r.eq(large.clone(), c(0));
+        }
+        // `(Level.isEquiv u .zero == some true || idxArgs.contains fv) = true`: the first arm.
+        "np-walk-fields-prop-zero" => {
+            r.eq(is_prop.clone(), c(1));
+            r.eq(large.clone(), c(1));
+            let z = r.n("z");
+            r.lev(z.clone(), ZERO, &[]);
+            r.need_fact(cl_eq(u, z, c(2)));
+        }
+        // The second arm: the first is false, `idxArgs.contains fv`.
+        _ => {
+            r.eq(is_prop.clone(), c(1));
+            r.eq(large.clone(), c(1));
+            let [z, eq] = ["z", "eq"].map(|f| r.n(f));
+            r.lev(z.clone(), ZERO, &[]);
+            r.need_fact(cl_eq(u, z, eq.clone()));
+            let some_true = r.s.is_zero(&r.g, eq - c(2));
+            r.eq(some_true, c(0));
+            r.need(Bus::Contains, [idx.clone(), fv, c(1)]);
+        }
+    }
+    r.need_fact(fact(j.clone() + c(1)));
+    r.give_fact(fact(j));
+}
+
+/// `nestHoles ctx = some holes` (con-leche `Kernel/Inductives/Positivity.lean:959–963`) for the
+/// members `< t`: member `mm`'s hole is `.fvar (ctx.nP + mm) (instPisWith ctx.params cv.type)`
+/// with `cv = ctx.formers[mm]` (its stored type `typeR`), the header's `holes[mm]`.
+fn holes(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    if rule == "np-walk-holes-nil" {
+        return r.give_fact(np_holes(&k, c(0)));
+    }
+    let x = ctx(r);
+    let [t, slot, n_idx, n_ctors, ty, ty_r, ht, hv] =
+        ["t", "slot", "n_idx", "n_ctors", "ty", "ty_r", "ht", "hv"].map(|f| r.n(f));
+    let [params, holes] = ["hparams", "hholes"].map(|f| r.n(f));
+    r.need_fact(np_holes(&k, t.clone()));
+    r.need_fact(np_mem(
+        &k,
+        t.clone(),
+        slot,
+        n_idx,
+        n_ctors,
+        ty,
+        ty_r.clone(),
+    ));
+    r.need_fact(np_inst_pis(params, ty_r, ht.clone()));
+    r.need(Bus::Get, [holes, t.clone(), hv.clone()]);
+    r.ex(hv, FVAR, &[x.n_p + t.clone(), ht]);
+    r.give_fact(np_holes(&k, t + c(1)));
+}
+
+/// `ds.foldl (fun a d => max a (whnfWalkFuel d)) fuelSlack` (`NestedPublicPositiveWalk.lean:211`,
+/// con-leche `whnfWalkFuel d = d.depth + fuelSlack`, `fuelSlack = 1024`), the state after the
+/// first `j` parameters.
+fn seedfuel(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let ds = r.n("ds");
+    if rule == "np-walk-seedfuel-nil" {
+        return r.give_fact(np_seed_fuel(&k, ds, c(0), c(1024)));
+    }
+    let [j, acc, d, dep, acc2] = ["j", "acc", "d", "dep", "acc_prime"].map(|f| r.n(f));
+    r.need_fact(np_seed_fuel(&k, ds.clone(), j.clone(), acc.clone()));
+    r.need(Bus::Get, [ds.clone(), j.clone(), d.clone()]);
+    r.need_fact(np_depth(d, dep.clone()));
+    r.s.max(&r.g, acc, dep + c(1024), acc2.clone());
+    r.give_fact(np_seed_fuel(&k, ds, j + c(1), acc2));
 }

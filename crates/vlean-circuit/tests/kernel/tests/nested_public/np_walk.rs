@@ -51,6 +51,16 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-img-frame",
     "np-walk-img-none",
     "np-walk-ctornf",
+    "np-walk-uniform",
+    "np-walk-fields-nil",
+    "np-walk-fields-type",
+    "np-walk-fields-prop-small",
+    "np-walk-fields-prop-zero",
+    "np-walk-fields-prop-index",
+    "np-walk-holes-nil",
+    "np-walk-holes-step",
+    "np-walk-seedfuel-nil",
+    "np-walk-seedfuel-step",
     "np-walk-grpcheck-nil",
     "np-walk-grpcheck-step",
     "np-walk-grpnews-nil",
@@ -342,6 +352,28 @@ impl W {
             ("t", t),
         ];
         self.once("ind-member-snoc", &fields);
+        bit
+    }
+
+    /// Derive `Contains(entries, x, bit)` (by id) and return the bit.
+    fn contains(&mut self, entries: &[u64], x: u64) -> u64 {
+        let xs = self.rows.exprs(entries);
+        let Some((&tail, prefix)) = entries.split_last() else {
+            self.once("contains-nil", &[("x", x), ("xs", xs)]);
+            return 0;
+        };
+        let inner = self.contains(prefix, x);
+        let bit = u64::from(tail == x) | inner;
+        let p = self.rows.exprs(prefix);
+        let fields = [
+            ("x", x),
+            ("xs", xs),
+            ("p", p),
+            ("tail", tail),
+            ("inner", inner),
+            ("bit", bit),
+        ];
+        self.once("contains-snoc", &fields);
         bit
     }
 
@@ -877,6 +909,12 @@ fn reaches(w: &W, prefix: &str, count: usize) {
 /// The walk context of the controls: one member (slot 0), `nP = 1`, so `ctx.hiAt 0 = 2`. States
 /// `NpHdr` and `NpHdrA` (stream B) and returns the header fields of a row.
 fn hdr(w: &mut W) -> Vec<(&'static str, u64)> {
+    let nil = w.rows.exprs(&[]);
+    hdr_with(w, nil)
+}
+
+/// [`hdr`] with the header's member holes `holes`.
+fn hdr_with(w: &mut W, holes: u64) -> Vec<(&'static str, u64)> {
     let (nil, lnil, zero) = (w.rows.exprs(&[]), w.rows.levels(&[]), w.rows.zero());
     let names = w.names(&[0]);
     let params = w.stores(&[cl::fvar(0, cl::sort0())]);
@@ -886,7 +924,7 @@ fn hdr(w: &mut W) -> Vec<(&'static str, u64)> {
     let values = w.k(&scalars);
     w.assume(Bus::NpHdr, &values);
     let arrays = [
-        params, nil, nil, nil, nil, lnil, lnil, lnil, zero, names, nil, nil,
+        params, holes, nil, nil, nil, lnil, lnil, lnil, zero, names, nil, nil,
     ];
     let values = w.k(&arrays);
     w.assume(Bus::NpHdrA, &values);
@@ -3181,5 +3219,257 @@ fn ctornf_rule() {
         &format!("{MISSING}NpImgArr"),
         Expect::Bus(Bus::NpImgArr),
         "ctornf without the whole table",
+    );
+}
+
+// `NpUniform`, `NpFields`, `NpHoles`, `NpSeedFuel`.
+
+#[test]
+fn uniform_rule() {
+    let m = Mutations::new();
+    let build = |left: u64| {
+        let mut w = W::new();
+        let h = hdr(&mut w);
+        let ty = w.store(&cl::pi(
+            cl::sort0(),
+            cl::app(cl::cnst(0, vec![]), cl::bvar(0)),
+        ));
+        let values = w.k(&[0, 0, 2, 1, ty, ty]);
+        w.assume(Bus::NpCtorE, &values);
+        let names = w.names(&[0]);
+        w.assume(Bus::NpPiDomsOcc, &[ty, names, 1, 2, 1, 0]);
+        let i1 = w.store(&cl::app(cl::cnst(0, vec![]), cl::fvar(0, cl::sort0())));
+        let crest = w.store(&cl::fvar(1, cl::sort0()));
+        let (phs, lnil) = (w.rows.exprs(&[]), w.rows.levels(&[]));
+        w.assume(Bus::NpInstPis, &[phs, ty, i1]);
+        w.assume(Bus::NpRepApps, &[i1, names, lnil, 0, 1, crest]);
+        w.assume(Bus::NpOcc, &[crest, names, 0, 0, left]);
+        let row = fields(&[
+            &h,
+            &[
+                ("cv", 2),
+                ("t", 0),
+                ("j", 0),
+                ("nf", 1),
+                ("cty", ty),
+                ("cty_r", ty),
+            ],
+            &[("i1", i1), ("crest", crest)],
+        ]);
+        w.row("np-walk-uniform", &row);
+        w
+    };
+    build(0).rows.accept(&m);
+    build(1).rows.reject(
+        &m,
+        &format!("{MISSING}NpOcc"),
+        Expect::Bus(Bus::NpOcc),
+        "uniform with a member left",
+    );
+}
+
+/// A `fields` step row of field `j` (`fvar (2 + j) (Sort u)`), its `NpInfer` stated.
+fn field_step(
+    w: &mut W,
+    rule: &str,
+    base: &[(&'static str, u64)],
+    j: u64,
+    extra: &[(&'static str, u64)],
+) {
+    let fvs = base.iter().find(|(f, _)| *f == "fvs").unwrap().1;
+    let entries = w.entries(fvs);
+    let fv = w.get(&entries, j as usize);
+    let ExprNode::Fvar { level, ty } = w.rows.expr(fv).node.clone() else {
+        unreachable!()
+    };
+    let ExprNode::Sort { level: u } = w.rows.expr(ty).node.clone() else {
+        unreachable!()
+    };
+    let values = w.k(&[1, 0, 2 + j, ty, ty]);
+    w.assume(Bus::NpInfer, &values);
+    let step = [
+        ("j", j),
+        ("fv", fv),
+        ("fidx", level),
+        ("fty", ty),
+        ("hf", 0),
+        ("u", u),
+        ("su", ty),
+    ];
+    let row = fields(&[base, &step, extra]);
+    w.row(rule, &row);
+}
+
+#[test]
+fn fields_rules() {
+    let m = Mutations::new();
+    let build_n = |is_prop: u64, large: u64, n: usize| {
+        let mut w = W::new();
+        let (zero, one) = (w.rows.zero(), w.rows.zero());
+        let one = w.rows.succ(one);
+        let (s0, s1) = (w.rows.sort(zero), w.rows.sort(one));
+        let (f0, f1) = (w.rows.fvar(2, s0), w.rows.fvar(3, s1));
+        let fvs = w.rows.exprs(&[f0, f1][..n]);
+        let idx = w.rows.exprs(&[[f1, f0][2 - n]]);
+        let base = [
+            ("b", 1),
+            ("is_prop", is_prop),
+            ("large", large),
+            ("s", one),
+            ("n_p", 2),
+            ("fvs", fvs),
+            ("idx", idx),
+        ];
+        w.row("np-walk-fields-nil", &fields(&[&base, &[("j", n as u64)]]));
+        (w, base, zero, one)
+    };
+    let build = |is_prop: u64, large: u64| build_n(is_prop, large, 2);
+    // `isProp = false`: both sorts are below `s`.
+    let (mut w, base, zero, one) = build(0, 0);
+    for (j, u) in [(1, one), (0, zero)] {
+        w.assume(Bus::ClLeqTop, &[u, one, 2]);
+        field_step(&mut w, "np-walk-fields-type", &base, j, &[]);
+    }
+    w.rows.accept(&m);
+    // `isProp`, not large.
+    let (mut w, base, ..) = build(1, 0);
+    field_step(&mut w, "np-walk-fields-prop-small", &base, 1, &[]);
+    field_step(&mut w, "np-walk-fields-prop-small", &base, 0, &[]);
+    w.rows.accept(&m);
+    // `isProp` and large: field 1 is an index, field 0 has sort zero.
+    let (mut w, base, zero, one) = build(1, 1);
+    w.assume(Bus::ClEq, &[one, zero, 1]);
+    let f1 = w.entries(base[5].1)[1];
+    assert_eq!(w.contains(&[f1], f1), 1);
+    field_step(
+        &mut w,
+        "np-walk-fields-prop-index",
+        &base,
+        1,
+        &[("z", zero), ("eq", 1)],
+    );
+    w.assume(Bus::ClEq, &[zero, zero, 2]);
+    field_step(&mut w, "np-walk-fields-prop-zero", &base, 0, &[("z", zero)]);
+    w.rows.accept(&m);
+    // Rejected: the index arm at a zero sort.
+    let (mut w, base, zero, _) = build_n(1, 1, 1);
+    w.assume(Bus::ClEq, &[zero, zero, 2]);
+    let f0 = w.entries(base[5].1)[0];
+    w.contains(&[f0], f0);
+    field_step(
+        &mut w,
+        "np-walk-fields-prop-index",
+        &base,
+        0,
+        &[("z", zero), ("eq", 2)],
+    );
+    w.rows.reject(
+        &m,
+        "has a zero sort",
+        Expect::Air(air_of(&m, "np-walk-fields-prop-index")),
+        "fields-prop-index at a zero sort",
+    );
+    // Rejected: the type arm under `isProp`.
+    let (mut w, base, zero, one) = build_n(1, 0, 1);
+    w.assume(Bus::ClLeqTop, &[zero, one, 2]);
+    field_step(&mut w, "np-walk-fields-type", &base, 0, &[]);
+    w.rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air_of(&m, "np-walk-fields-type")),
+        "fields-type under isProp",
+    );
+}
+
+#[test]
+fn holes_rules() {
+    let m = Mutations::new();
+    let build = |index: u64| {
+        let mut w = W::new();
+        let ty_cl = cl::pi(cl::sort0(), cl::sort0());
+        let ty = w.store(&ty_cl);
+        let ht = w.store(&cl::sort0());
+        let hv = w.store(&cl::fvar(index, cl::sort0()));
+        let holes = w.rows.exprs(&[hv]);
+        let h = hdr_with(&mut w, holes);
+        let values = w.k(&[0, 0, 0, 0, ty, ty]);
+        w.assume(Bus::NpMem, &values);
+        let params = w.stores(&[cl::fvar(0, cl::sort0())]);
+        w.assume(Bus::NpInstPis, &[params, ty, ht]);
+        w.get(&[hv], 0);
+        w.row("np-walk-holes-nil", &[]);
+        let step = [
+            ("t", 0),
+            ("slot", 0),
+            ("n_idx", 0),
+            ("n_ctors", 0),
+            ("ty", ty),
+        ];
+        let row = fields(&[&h, &step, &[("ty_r", ty), ("ht", ht), ("hv", hv)]]);
+        w.row("np-walk-holes-step", &row);
+        w
+    };
+    build(1).rows.accept(&m);
+    build(2).rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air_of(&m, "np-walk-holes-step")),
+        "holes-step at another variable",
+    );
+}
+
+/// Derive `NpSeedFuel(K, ds, |ds|, acc)` stating each parameter's `NpDepth` (stream A2); returns
+/// `acc`.
+fn seedfuel(w: &mut W, ds: &[Cl]) -> u64 {
+    let ids: Vec<_> = ds.iter().map(|d| w.store(d)).collect();
+    let dsid = w.rows.exprs(&ids);
+    w.row("np-walk-seedfuel-nil", &[("ds", dsid)]);
+    let mut acc = 1024;
+    for (j, d) in ds.iter().enumerate() {
+        let x = w.get(&ids, j);
+        let dep = cl::depth(d);
+        w.assume(Bus::NpDepth, &[x, dep]);
+        let next = acc.max(dep + 1024);
+        let fields = [
+            ("ds", dsid),
+            ("j", j as u64),
+            ("acc", acc),
+            ("d", x),
+            ("dep", dep),
+            ("acc_prime", next),
+        ];
+        w.row("np-walk-seedfuel-step", &fields);
+        acc = next;
+    }
+    acc
+}
+
+/// On 16 generated parameter lists, the rows derive con-leche's fuel bound
+/// `ds.foldl (fun a d => max a (whnfWalkFuel d)) fuelSlack`.
+#[test]
+fn seedfuel_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    let mut seed = 31;
+    for case in 0..16 {
+        w.first = case + 1;
+        let ds: Vec<Cl> = (0..pick(&mut seed, 4))
+            .map(|_| pis(pick(&mut seed, 4), cl::sort0()))
+            .collect();
+        let expected = ds
+            .iter()
+            .fold(cl::FUEL_SLACK, |a, d| a.max(cl::whnf_walk_fuel(d)));
+        assert_eq!(seedfuel(&mut w, &ds), expected, "case {case}");
+    }
+    w.rows.accept(&m);
+    // Rejected: a step below the parameter's bound.
+    let mut w = W::new();
+    seedfuel(&mut w, &[pis(2, cl::sort0())]);
+    w.rows.set("np-walk-seedfuel-step", 0, "acc_prime", 1024);
+    w.rows.reject(
+        &m,
+        "wrong maximum",
+        Expect::Air(air_of(&m, "np-walk-seedfuel-step")),
+        "seedfuel-step below the bound",
     );
 }
