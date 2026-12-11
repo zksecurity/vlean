@@ -110,6 +110,17 @@ impl<'a> Cx<'a> {
         &self.a2
     }
 
+    /// Run `f` with [`Cx::e`]/[`Cx::l`] translating universe names by their positions in `ps`
+    /// rather than in `recursorFormals`: a function of another family that takes judged terms,
+    /// applied to a view entry's raw term over its own `ps` (structural relations do not depend on
+    /// the representation).
+    pub fn raw_in<R>(&mut self, ps: &[Name], f: impl FnOnce(&mut Self) -> R) -> R {
+        let a2 = std::mem::replace(&mut self.a2, ps.to_vec());
+        let r = f(self);
+        self.a2 = a2;
+        r
+    }
+
     /// `L`: 1 for a large eliminator, else 0.
     pub fn large(&self) -> u64 {
         u64::from(self.x.p.original.large)

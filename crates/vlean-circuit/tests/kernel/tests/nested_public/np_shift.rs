@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use vlean_cert::{ArrayNode, LevelNode};
 use vlean_circuit::air::Bus;
-use vlean_conleche::expr::{self as cl, Expr as Cl};
+use vlean_conleche::expr::{self as cl, Expr as Cl, Literal, NatLit};
 use vlean_conleche::level::Level as ClLevel;
 
 use super::harness::{air_of, Rows};
@@ -397,7 +397,8 @@ fn store_level(rows: &mut Rows, l: &ClLevel) -> u64 {
     }
 }
 
-/// Store a con-leche term (no constants, projections or literals) in `rows`.
+/// Store a con-leche term in `rows`; constants and projections name `Nat` (name 0), so the rows
+/// come from [`with_inductive`].
 fn store(rows: &mut Rows, e: &Cl) -> u64 {
     match e {
         Cl::BVar(i) => rows.bvar(*i),
@@ -425,7 +426,23 @@ fn store(rows: &mut Rows, e: &Cl) -> u64 {
             let (t, x, b) = (store(rows, t), store(rows, x), store(rows, b));
             rows.let_(t, x, b)
         }
-        _ => unreachable!("only bvar, fvar, sort, app, lam, pi and let are generated"),
+        Cl::Const(name, us) => {
+            assert_eq!(*name, 0, "the generated constant is `Nat`");
+            let us: Vec<_> = us.iter().map(|u| store_level(rows, u)).collect();
+            let us = rows.levels(&us);
+            let nat = nested::slot_named(rows.certificate(), "Nat") as u64;
+            rows.cnst(nat, us)
+        }
+        Cl::Proj(name, i, target) => {
+            assert_eq!(*name, 0, "the generated structure is `Nat`");
+            let target = store(rows, target);
+            let nat = nested::slot_named(rows.certificate(), "Nat") as u64;
+            rows.proj(nat, *i, target)
+        }
+        Cl::Lit(Literal::NatVal(n)) => rows.nat(n.limbs().first().copied().unwrap_or(0)),
+        Cl::Lit(Literal::StrVal(value)) => rows.node(ExprNode::Str {
+            value: value.clone(),
+        }),
     }
 }
 
@@ -434,17 +451,39 @@ fn term(seed: &mut u64, depth: u32) -> Cl {
     *seed = seed
         .wrapping_mul(6364136223846793005)
         .wrapping_add(1442695040888963407);
-    let pick = (*seed >> 33) % if depth == 0 { 4 } else { 8 };
+    let pick = (*seed >> 33) % if depth == 0 { 7 } else { 12 };
     let child = |seed: &mut u64| Rc::new(term(seed, depth - 1));
+    let small = (*seed >> 40) % 4;
+    let nat = |us| Cl::Const(0, us);
     match pick {
-        0 => cl::bvar((*seed >> 40) % 4),
-        1 => cl::fvar((*seed >> 40) % 3, cl::sort0()),
+        0 => cl::bvar(small),
+        1 => cl::fvar(small % 3, cl::sort0()),
         2 => cl::sort0(),
         3 => cl::sort(vlean_conleche::level::succ(ClLevel::Param(1))),
-        4 => Cl::App(child(seed), child(seed)),
-        5 => Cl::Lam(child(seed), child(seed)),
-        6 => Cl::ForallE(child(seed), child(seed)),
-        _ => Cl::LetE(child(seed), child(seed), child(seed)),
+        // A free variable whose annotation is not `Sort 0` (closed, as the store requires).
+        4 => cl::fvar(
+            small % 3,
+            if small.is_multiple_of(2) {
+                cl::sort(ClLevel::Param(0))
+            } else {
+                nat(vec![ClLevel::Param(0)])
+            },
+        ),
+        5 => nat(if small.is_multiple_of(2) {
+            Vec::new()
+        } else {
+            vec![ClLevel::Param(1)]
+        }),
+        6 => Cl::Lit(if small.is_multiple_of(2) {
+            Literal::NatVal(NatLit::from_u128(u128::from(small)))
+        } else {
+            Literal::StrVal("s".repeat(small as usize))
+        }),
+        7 => Cl::App(child(seed), child(seed)),
+        8 => Cl::Lam(child(seed), child(seed)),
+        9 => Cl::ForallE(child(seed), child(seed)),
+        10 => Cl::LetE(child(seed), child(seed), child(seed)),
+        _ => Cl::Proj(0, small % 2, child(seed)),
     }
 }
 
@@ -453,7 +492,7 @@ fn term(seed: &mut u64, depth: u32) -> Cl {
 #[test]
 fn inst1_agrees_with_conleche() {
     let m = Mutations::new();
-    let mut rows = Rows::new();
+    let (mut rows, _) = with_inductive();
     let mut seed = 7;
     let values = [cl::fvar(3, cl::sort0()), cl::sort0()];
     for case in 0..48 {
@@ -598,17 +637,20 @@ fn leaf_controls(
     for kind in kinds {
         let (mut rows, nat) = with_inductive();
         let ty = rows.sort_zero();
-        let e = match *kind {
-            "bvar" => rows.bvar(0),
-            "fvar" => rows.fvar(0, ty),
-            "sort" => ty,
+        let es = match *kind {
+            "bvar" => vec![rows.bvar(0)],
+            "fvar" => vec![rows.fvar(0, ty)],
+            "sort" => vec![ty],
             "const" => {
                 let nil = rows.levels(&[]);
-                rows.cnst(nat, nil)
+                vec![rows.cnst(nat, nil)]
             }
-            _ => rows.nat(3),
+            // Both literal kinds: a natural and a string.
+            _ => vec![rows.nat(3), rows.node(ExprNode::Str { value: "s".into() })],
         };
-        assert_eq!(walk(&mut rows, e), e, "{prefix}-{kind}");
+        for e in es {
+            assert_eq!(walk(&mut rows, e), e, "{prefix}-{kind}");
+        }
         let rule = format!("{prefix}-{kind}");
         rows.nth(&rule, 0);
         rows.accept(&m);
@@ -688,11 +730,23 @@ fn depth_controls(
 /// Reject `rows` in both checkers when the failure shows on several buses: the replay fails with
 /// `reason`, and exactly `buses` are unbalanced (no AIR equation fails).
 fn reject_on(rows: &Rows, m: &Mutations, reason: &str, buses: &[Bus], label: &str) {
+    reject_on_airs(rows, m, reason, &[], buses, label);
+}
+
+/// [`reject_on`] with failing AIR equations `airs` as well.
+fn reject_on_airs(
+    rows: &Rows,
+    m: &Mutations,
+    reason: &str,
+    airs: &[&str],
+    buses: &[Bus],
+    label: &str,
+) {
     let error = vlean_refcheck::check_assuming(rows.certificate(), &[])
         .expect_err(label)
         .to_string();
     assert!(error.contains(reason), "{label}: {error}");
-    super::harness::reject_exact(m, &rows.traces(m), &[], buses, label);
+    super::harness::reject_exact(m, &rows.traces(m), airs, buses, label);
 }
 
 /// Add the rows deriving `NpInstL(e, [vs…], d) = out` and return `out`; the `NpTake` facts
@@ -902,7 +956,7 @@ fn values(seed: &mut u64) -> Vec<Cl> {
 #[test]
 fn instl_agrees_with_conleche() {
     let m = Mutations::new();
-    let mut rows = Rows::new();
+    let (mut rows, _) = with_inductive();
     let mut seed = 11;
     for case in 0..48 {
         let e = term(&mut seed, 3);
@@ -1011,7 +1065,7 @@ fn lift_congruence() {
 #[test]
 fn lift_agrees_with_conleche() {
     let m = Mutations::new();
-    let mut rows = Rows::new();
+    let (mut rows, _) = with_inductive();
     let mut seed = 13;
     for case in 0..48 {
         let e = term(&mut seed, 3);
@@ -1163,7 +1217,7 @@ fn instlift_congruence() {
 #[test]
 fn instlift_agrees_with_conleche() {
     let m = Mutations::new();
-    let mut rows = Rows::new();
+    let (mut rows, _) = with_inductive();
     let mut seed = 17;
     for case in 0..48 {
         let e = term(&mut seed, 3);
@@ -1238,7 +1292,7 @@ fn drop_step() {
 #[test]
 fn drop_agrees_with_conleche() {
     let m = Mutations::new();
-    let mut rows = Rows::new();
+    let (mut rows, _) = with_inductive();
     let mut seed = 19;
     for case in 0..48 {
         let e = term(&mut seed, 3);
@@ -1368,7 +1422,7 @@ fn abs1_congruence() {
 #[test]
 fn abs1_agrees_with_conleche() {
     let m = Mutations::new();
-    let mut rows = Rows::new();
+    let (mut rows, _) = with_inductive();
     let mut seed = 23;
     for case in 0..48 {
         let e = term(&mut seed, 3);
@@ -1453,7 +1507,7 @@ fn abspre_step() {
 #[test]
 fn abspre_agrees_with_conleche() {
     let m = Mutations::new();
-    let mut rows = Rows::new();
+    let (mut rows, _) = with_inductive();
     let mut seed = 29;
     for case in 0..48 {
         let e = term(&mut seed, 3);
@@ -1684,7 +1738,7 @@ fn linst_congruence() {
 #[test]
 fn linst_agrees_with_conleche() {
     let m = Mutations::new();
-    let mut rows = Rows::new();
+    let (mut rows, _) = with_inductive();
     let mut seed = 31;
     let choices = [
         ClLevel::Zero,
@@ -2050,7 +2104,7 @@ fn map_cons_rules() {
         rows.row(&name, &[&base[..], &arrays, &extra].concat());
         let (reason, expected) = match rule {
             "inst1" => ("NpInst1", Expect::Bus(Bus::NpInst1)),
-            "lift" | "liftj" | "droplift" => ("NpLift", Expect::Bus(Bus::NpLift)),
+            "lift" | "droplift" => ("NpLift", Expect::Bus(Bus::NpLift)),
             "drop" => ("NpDrop", Expect::Bus(Bus::NpDrop)),
             "abspre" => ("NpAbsPre", Expect::Bus(Bus::NpAbsPre)),
             "repf" => ("NpRepF", Expect::Bus(Bus::NpRepF)),
@@ -2107,7 +2161,7 @@ fn map_prefix() {
 #[test]
 fn map_agrees_with_conleche() {
     let m = Mutations::new();
-    let mut rows = Rows::new();
+    let (mut rows, _) = with_inductive();
     let mut seed = 37;
     let levels = [
         vlean_conleche::level::succ(ClLevel::Zero),
@@ -2324,7 +2378,7 @@ fn telescope(seed: &mut u64) -> (Vec<Cl>, Cl, u64) {
 #[test]
 fn closet_agrees_with_conleche() {
     let m = Mutations::new();
-    let mut rows = Rows::new();
+    let (mut rows, _) = with_inductive();
     let mut seed = 41;
     for case in 0..48 {
         let (doms, body, i) = telescope(&mut seed);
@@ -2348,7 +2402,7 @@ fn closel() {
 #[test]
 fn closel_agrees_with_conleche() {
     let m = Mutations::new();
-    let mut rows = Rows::new();
+    let (mut rows, _) = with_inductive();
     let mut seed = 43;
     for case in 0..48 {
         let (doms, body, i) = telescope(&mut seed);
@@ -2360,4 +2414,438 @@ fn closel_agrees_with_conleche() {
         assert_eq!(out, store(&mut rows, &expected), "case {case}");
     }
     rows.accept(&m);
+}
+
+/// Over the 48 terms of the `inst1` comparison, the generator reaches every node kind: both
+/// literal kinds, constants, projections, and free variables annotated by other than `Sort 0`.
+#[test]
+fn term_reaches_every_node_kind() {
+    fn kinds(e: &Cl, seen: &mut std::collections::BTreeSet<&'static str>) {
+        seen.insert(match e {
+            Cl::BVar(_) => "bvar",
+            Cl::FVar(_, ty) if **ty == cl::sort0() => "fvar",
+            Cl::FVar(..) => "fvar-annotated",
+            Cl::Sort(_) => "sort",
+            Cl::Const(..) => "const",
+            Cl::App(..) => "app",
+            Cl::Lam(..) => "lam",
+            Cl::ForallE(..) => "pi",
+            Cl::LetE(..) => "let",
+            Cl::Lit(Literal::NatVal(_)) => "nat",
+            Cl::Lit(Literal::StrVal(_)) => "str",
+            Cl::Proj(..) => "proj",
+        });
+        match e {
+            Cl::App(a, b) | Cl::Lam(a, b) | Cl::ForallE(a, b) => {
+                kinds(a, seen);
+                kinds(b, seen);
+            }
+            Cl::LetE(a, b, c) => {
+                kinds(a, seen);
+                kinds(b, seen);
+                kinds(c, seen);
+            }
+            Cl::Proj(_, _, a) => kinds(a, seen),
+            _ => {}
+        }
+    }
+    let (mut seed, mut seen) = (7, std::collections::BTreeSet::new());
+    for _ in 0..48 {
+        kinds(&term(&mut seed, 3), &mut seen);
+    }
+    assert_eq!(seen.len(), 12, "{seen:?}");
+}
+
+/// `drop-step` and `abspre-step` at `n = 0`, where `n - 1` wraps: refused at `0 < n` and by the
+/// premises at the wrapped count.
+#[test]
+fn steps_at_zero() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (e, z) = (rows.bvar(1), rows.sort_zero());
+    let e2 = inst1(&mut rows, e, z, 0);
+    let fields = [("e", e), ("n", 0), ("z", z), ("e_prime", e2), ("out", e2)];
+    rows.row("np-shift-drop-step", &fields);
+    reject_on(
+        &rows,
+        &m,
+        "shape mismatch",
+        &[Bus::Range12, Bus::NpDrop],
+        "drop-step at 0",
+    );
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let e = rows.fvar(0, ty);
+    let fields = [("n", 0), ("c", 0), ("e", e), ("e_prime", e), ("out", e)];
+    rows.row("np-shift-abspre-step", &fields);
+    reject_on(
+        &rows,
+        &m,
+        "shape mismatch",
+        &[Bus::Range12, Bus::NpAbs1, Bus::NpAbsPre],
+        "abspre-step at 0",
+    );
+}
+
+/// `abspre-step` with a wrong and with a missing `NpAbs1` premise.
+#[test]
+fn abspre_step_abstraction() {
+    let m = Mutations::new();
+    // Wrong: `fvar 0` claimed to abstract to itself.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let e = rows.fvar(0, ty);
+    let out = abspre(&mut rows, 0, 1, e);
+    let fields = [("n", 1), ("c", 0), ("e", e), ("e_prime", e), ("out", out)];
+    rows.row("np-shift-abspre-step", &fields);
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpAbs1",
+        Expect::Bus(Bus::NpAbs1),
+        "abspre-step at a wrong abstraction",
+    );
+    // Missing: the honest derivation without its `abs1-hit` row.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let e = rows.fvar(0, ty);
+    abspre(&mut rows, 1, 0, e);
+    rows.remove("np-shift-abs1-hit", 0);
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpAbs1",
+        Expect::Bus(Bus::NpAbs1),
+        "abspre-step without its abstraction",
+    );
+}
+
+/// `instl-high` and `instlift-high` at `j < d` (with an empty list, so only the guard fails) and
+/// with the output index `j - d - len` instead of `j - len`.
+#[test]
+fn list_high_guards() {
+    let m = Mutations::new();
+    for rule in ["np-shift-instl-high", "np-shift-instlift-high"] {
+        let mut rows = Rows::new();
+        let (e, vs) = (rows.bvar(0), rows.exprs(&[]));
+        let fields = [("e", e), ("vs", vs), ("d", 1), ("j", 0), ("out", e)];
+        rows.row(rule, &fields);
+        rows.reject(
+            &m,
+            "shape mismatch",
+            Expect::Bus(Bus::Range12),
+            &format!("{rule} at j < d"),
+        );
+        let mut rows = Rows::new();
+        let ty = rows.sort_zero();
+        let (e, v, out) = (rows.bvar(3), rows.fvar(0, ty), rows.bvar(1));
+        let vs = rows.exprs(&[v]);
+        let fields = [("e", e), ("vs", vs), ("d", 1), ("j", 3), ("out", out)];
+        rows.row(rule, &fields);
+        let air = air_of(&m, rule);
+        rows.reject(
+            &m,
+            "shape mismatch",
+            Expect::Air(air),
+            &format!("{rule} at j - d - len"),
+        );
+    }
+}
+
+/// Add a `go-cons` row of operation 3 at `n1 = 1` over `[xs…]`, mapping `x` to `y`.
+fn go_cons_row(
+    rows: &mut Rows,
+    xs: &[u64],
+    j: u64,
+    acc: &[u64],
+    ys: &[u64],
+    (x, y): (u64, u64),
+    acc2: &[u64],
+) {
+    let (xs, ea, la, ys, ea2) = (
+        rows.exprs(xs),
+        rows.exprs(acc),
+        rows.levels(&[]),
+        rows.exprs(ys),
+        rows.exprs(acc2),
+    );
+    let fields = [
+        ("n1", 1),
+        ("n3", j),
+        ("ea", ea),
+        ("la", la),
+        ("xs", xs),
+        ("ys", ys),
+        ("x", x),
+        ("y", y),
+        ("ea_prime", ea2),
+    ];
+    rows.row("np-shift-map-go-cons", &fields);
+}
+
+/// `go-cons` with a wrong `ea'`, a wrong `Get(xs, n3, x)`, and the rest read at `n3` instead of
+/// `n3 + 1`.
+#[test]
+fn map_go_cons_fields() {
+    let m = Mutations::new();
+    // `ea'` is not `acc.push y`.
+    let mut rows = Rows::new();
+    let (b0, b1) = (rows.bvar(0), rows.bvar(1));
+    get(&mut rows, &[b0], 0);
+    assert_eq!(lift(&mut rows, b0, 1, 0), b1);
+    let ys = map_go(&mut rows, 1, &[], &[b0], 1, &[b0]);
+    go_cons_row(&mut rows, &[b0], 0, &[], &ys, (b0, b1), &[b0]);
+    let air = air_of(&m, "np-shift-map-go-cons");
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "go-cons at a wrong ea'",
+    );
+    // `x` is not `xs[n3]`.
+    let mut rows = Rows::new();
+    let (b0, b1, b2) = (rows.bvar(0), rows.bvar(1), rows.bvar(2));
+    assert_eq!(lift(&mut rows, b1, 1, 0), b2);
+    let ys = map_go(&mut rows, 1, &[], &[b0], 1, &[b2]);
+    go_cons_row(&mut rows, &[b0], 0, &[], &ys, (b1, b2), &[b2]);
+    rows.reject(
+        &m,
+        "missing structural premise Get",
+        Expect::Bus(Bus::Get),
+        "go-cons at a wrong entry",
+    );
+    // The rest is provided at `n3`, not at `n3 + 1`.
+    let mut rows = Rows::new();
+    let (b0, b1) = (rows.bvar(0), rows.bvar(1));
+    assert_eq!(lift(&mut rows, b0, 1, 0), b1);
+    let ys = map_go(&mut rows, 1, &[], &[b0], 0, &[b1]);
+    go_cons_row(&mut rows, &[b0], 0, &[], &ys, (b0, b1), &[b1]);
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpMap",
+        Expect::Bus(Bus::NpMap),
+        "go-cons without incrementing n3",
+    );
+}
+
+/// Further `map` controls: `nil` with `ys ≠ nil`; `inst1` with `v ≠ ea[0]`; `droplift` with a
+/// wrong `NpDrop`; `fvtype-other` with `y ≠ x`.
+#[test]
+fn map_premises() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let a = map_args(&mut rows, 2);
+    let base = map_base(&mut rows, &a);
+    let b0 = rows.bvar(0);
+    let (nil, one) = (rows.exprs(&[]), rows.exprs(&[b0]));
+    let fields = [("op", 2), ("xs", nil), ("ys", one)];
+    rows.row("np-shift-map-nil", &[&base[..], &fields].concat());
+    let air = air_of(&m, "np-shift-map-nil");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "nil with ys ≠ nil");
+    let cases: [(u64, &str, &str, Expect); 3] = [
+        (
+            1,
+            "inst1",
+            "missing structural premise Get",
+            Expect::Bus(Bus::Get),
+        ),
+        (
+            5,
+            "droplift",
+            "missing structural premise NestedPublic(NpDrop",
+            Expect::Bus(Bus::NpDrop),
+        ),
+        (
+            9,
+            "fvtype-other",
+            "shape mismatch",
+            Expect::Air(air_of(&m, "np-shift-map-fvtype-other")),
+        ),
+    ];
+    for (op, rule, reason, expected) in cases {
+        let mut rows = Rows::new();
+        let a = map_args(&mut rows, op);
+        map(&mut rows, &a, &[]);
+        let x = map_control_entry(&mut rows, rule);
+        let (y, extra) = match rule {
+            // `v = fvar 1`, while `ea = [fvar 0]`.
+            "inst1" => {
+                let ty = rows.sort_zero();
+                let v = rows.fvar(1, ty);
+                (inst1(&mut rows, x, v, 1), vec![("v", v)])
+            }
+            // `z = x`, which is not `dropVars 1 x`.
+            "droplift" => (lift(&mut rows, x, 2, 0), vec![("z", x)]),
+            _ => (rows.sort_zero(), vec![]),
+        };
+        let base = map_base(&mut rows, &a);
+        let arrays = map_cons(&mut rows, x, y, &[], &[]);
+        let name = format!("np-shift-map-{rule}");
+        rows.row(&name, &[&base[..], &arrays, &extra].concat());
+        rows.reject(&m, reason, expected, &name);
+    }
+}
+
+/// `abs1-keep` with `idx` other than the variable's level, and at a term that is not a free
+/// variable.
+#[test]
+fn abs1_keep_shape() {
+    let m = Mutations::new();
+    let air = air_of(&m, "np-shift-abs1-keep");
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let e = rows.fvar(3, ty);
+    rows.row(
+        "np-shift-abs1-keep",
+        &[("e", e), ("i", 1), ("k", 0), ("idx", 2)],
+    );
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "keep at idx ≠ level",
+    );
+    let mut rows = Rows::new();
+    let e = rows.bvar(3);
+    rows.row(
+        "np-shift-abs1-keep",
+        &[("e", e), ("i", 1), ("k", 0), ("idx", 3)],
+    );
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "keep at a bvar");
+}
+
+/// A row set over a certificate with the inductive slots `Nat` and `Bool`.
+fn with_two_inductives() -> (Rows, u64, u64) {
+    let cert = emit(INDUCTIVES, &["Nat", "Bool"]);
+    let nat = nested::slot_named(&cert, "Nat") as u64;
+    let bool_ = nested::slot_named(&cert, "Bool") as u64;
+    (Rows::from_certificate(cert), nat, bool_)
+}
+
+/// The fields a rule must carry over: the `fvar` level (`linst-fvar`), the constant's slot
+/// (`linst-const`), the binder kind (`closet-cons`, `closel-cons`), and the projection's
+/// structure and index (every walk's `proj`). Each mutated output is rejected at the row's
+/// equations.
+#[test]
+fn preserved_fields() {
+    let m = Mutations::new();
+    // `linst-fvar` at another level.
+    let mut rows = Rows::new();
+    let (zero, u) = (rows.zero(), rows.param(0));
+    let (one, ty) = (rows.succ(zero), rows.sort(u));
+    let e = rows.fvar(0, ty);
+    let ty2 = linst(&mut rows, ty, &[one]);
+    let (us, out) = (rows.levels(&[one]), rows.fvar(1, ty2));
+    let fields = [
+        ("e", e),
+        ("us", us),
+        ("t", ty),
+        ("t_prime", ty2),
+        ("out", out),
+    ];
+    rows.row("np-shift-linst-fvar", &fields);
+    let air = air_of(&m, "np-shift-linst-fvar");
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "linst-fvar at another level",
+    );
+    // `linst-const` at another slot.
+    let (mut rows, nat, bool_) = with_two_inductives();
+    let (zero, u) = (rows.zero(), rows.param(0));
+    let one = rows.succ(zero);
+    let (ls, ls2, us) = (rows.levels(&[u]), rows.levels(&[one]), rows.levels(&[one]));
+    let (e, out) = (rows.cnst(nat, ls), rows.cnst(bool_, ls2));
+    rows.assume(Bus::NpLSubstA, &[ls, us, ls2]);
+    let fields = [
+        ("e", e),
+        ("us", us),
+        ("ls", ls),
+        ("ls_prime", ls2),
+        ("out", out),
+    ];
+    rows.row("np-shift-linst-const", &fields);
+    let air = air_of(&m, "np-shift-linst-const");
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "linst-const at another slot",
+    );
+    // `close*-cons` with the other binder.
+    for rel in ["closet", "closel"] {
+        let mut rows = Rows::new();
+        let ty = rows.sort_zero();
+        let body = rows.fvar(0, ty);
+        let dom = get(&mut rows, &[ty], 0);
+        let inner = close(&mut rows, rel, &[ty], 1, 0, body);
+        let abs = abs1(&mut rows, inner, 0, 0);
+        let out = if rel == "closet" {
+            rows.lam(dom, abs)
+        } else {
+            rows.pi(dom, abs)
+        };
+        let ds = rows.exprs(&[ty]);
+        let fields = [
+            ("ds", ds),
+            ("j", 0),
+            ("i", 0),
+            ("body", body),
+            ("dom", dom),
+            ("inner", inner),
+            ("abs", abs),
+            ("out", out),
+        ];
+        let rule = format!("np-shift-{rel}-cons");
+        rows.row(&rule, &fields);
+        let air = air_of(&m, &rule);
+        rows.reject(
+            &m,
+            "shape mismatch",
+            Expect::Air(air),
+            &format!("{rule} binder"),
+        );
+    }
+    // Every walk's `proj` with another index and with another structure.
+    type Walk = fn(&mut Rows, u64) -> u64;
+    let walks: [(&str, Walk); 6] = [
+        ("inst1", |rows, e| {
+            let ty = rows.sort_zero();
+            let v = rows.fvar(0, ty);
+            inst1(rows, e, v, 0)
+        }),
+        ("instl", |rows, e| instl_at(rows, e, 0)),
+        ("lift", |rows, e| lift(rows, e, 2, 0)),
+        ("instlift", |rows, e| instlift_at(rows, e, 0)),
+        ("abs1", |rows, e| abs1(rows, e, 0, 0)),
+        ("linst", |rows, e| {
+            let zero = rows.zero();
+            let one = rows.succ(zero);
+            linst(rows, e, &[one])
+        }),
+    ];
+    for (rel, walk) in walks {
+        let rule = format!("np-shift-{rel}-proj");
+        for mutation in ["index", "structure"] {
+            let (mut rows, nat, bool_) = with_two_inductives();
+            let t = rows.bvar(0);
+            let e = rows.proj(nat, 0, t);
+            walk(&mut rows, e);
+            let Field::Integer(t2) = rows.nth(&rule, 0).fields["t_prime"] else {
+                unreachable!("t_prime is an integer field")
+            };
+            let out = if mutation == "index" {
+                rows.proj(nat, 1, t2)
+            } else {
+                rows.proj(bool_, 0, t2)
+            };
+            rows.set(&rule, 0, "out", out);
+            let air = air_of(&m, &rule);
+            rows.reject(
+                &m,
+                "shape mismatch",
+                Expect::Air(air),
+                &format!("{rule} at another {mutation}"),
+            );
+        }
+    }
 }

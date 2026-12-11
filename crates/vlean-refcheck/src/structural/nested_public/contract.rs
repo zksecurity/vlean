@@ -306,7 +306,7 @@ pub(crate) enum NpFact {
     NpContainerRes(Id, u64, Id, u64, Id),
     /// `NpGroupCtors(block:EA, first:N, n_pc:N, names:EA, i:N, acc:EA)`: `groupCtors` over `names.drop i`
     NpGroupCtors(Id, u64, u64, Id, u64, Id),
-    /// `NpFrameMates(block:EA, first:N, container:C, all:EA, i:N, acc:EA)`: `nestFrameMates` over `all.take i`
+    /// `NpFrameMates(block:EA, first:N, container:C, all:EA, i:N, acc:EA)`: core `eraseDupsBy.loop` (`Init/Data/List/Basic.lean:2203–2210`) has reached state `(all.drop i, acc)` from `(all, [])`; `container` is unused by the loop (v2.10)
     NpFrameMates(Id, u64, Id, Id, u64, Id),
     /// `NpCrest(block:EA, first:N, names:EA, us:LA, ds:EA, holes:EA, cty:E, out:E)`: `nestCrest … = some out`
     NpCrest(Id, u64, Id, Id, Id, Id, Id, Id),
@@ -338,6 +338,12 @@ pub(crate) enum NpFact {
     NpSeedOk(Id, u64, u64),
     /// `NpRootWalkAll(block:EA, first:N, t:N)`: `NpRootWalk` for members `< t`
     NpRootWalkAll(Id, u64, u64),
+    /// `NpSeedMap(block:EA, first:N, holes:EA, xs:EA, ys:EA)`: `ys = xs.map fun x => (x.replaceApps (nestCanonSub names (lps.map param) nP) 0 nP).replaceFVars (nestKeyMap params holes)` (`nestSeedOf`, `Positivity.lean:1088–1093`; v2.8)
+    NpSeedMap(Id, u64, Id, Id, Id),
+    /// `NpFvbAll(xs:EA, d:N, j:N, res:N)`: `(xs.drop j).all (·.fvarB ≤ d) = res` (`nestWalkStack`'s condition, `Positivity.lean:813–814`; v2.8)
+    NpFvbAll(Id, u64, u64, u64),
+    /// `NpFilterNe(xs:EA, container:C, j:N, out:EA)`: `(xs.drop j).filter (· != container) = out` (v2.10)
+    NpFilterNe(Id, Id, u64, Id),
     /// `NpRow(block:EA, first:N, ctor:C, lvls:LA, ds:EA, ty:E)`: `RelaxedRows e`
     NpRow(Id, u64, Id, Id, Id, Id),
     /// `NpRowCls(block:EA, first:N, ctor:C, lvls:LA, ds:EA, ty:E, c:N)`: (a) ∧ (b) for classes `< c`
@@ -420,9 +426,9 @@ pub(crate) enum NpFact {
     NpPinsDs(Id, u64, u64, u64),
     /// `NpMemScan(block:EA, first:N, t:N, c:N, hits:N)`: classes `≥ c` with `member = t+1` number `hits` (C24); ends at `nCls`, read at 0 (v2.5)
     NpMemScan(Id, u64, u64, u64, u64),
-    /// `NpClassesStep(block:EA, first:N, c:N)`: C21–C23 below `c` / C20–C24
+    /// `NpClassesStep(block:EA, first:N, c:N)`: C21–C23 and `pubMajors`' step for classes `≥ c` (suffix following `rd.classes.mapM`; nil at `nCls`, read at 0; v2.9)
     NpClassesStep(Id, u64, u64),
-    /// `NpClasses(block:EA, first:N)`: C21–C23 below `c` / C20–C24
+    /// `NpClasses(block:EA, first:N)`: C20–C24 hold (`classes-done` reads `NpClassesStep(K, 0)`; v2.9)
     NpClasses(Id, u64),
     /// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', 0, 1)` for every member `t' ≥ t`; ends at `k`, read at 0 (v2.5)
     NpMemScanAll(Id, u64, u64),
@@ -464,7 +470,7 @@ pub(crate) enum NpFact {
     NpGenRule(Id, u64, u64, u64, Id, Id),
     /// `NpRuleIhs(block:EA, first:N, c:N, j:N, rlvls:LA, fvs:EA, ws:EA, pvars:EA, i:N, acc:EA)`: K76's IH list
     NpRuleIhs(Id, u64, u64, u64, Id, Id, Id, Id, u64, Id),
-    /// `NpGenStep(block:EA, first:N, c:N)`: C28, C31–C34
+    /// `NpGenStep(block:EA, first:N, c:N)`: classes `≥ c`: `NpFormerTy` and `NpCtorGenAll(K, c', 0)`; nil at `nCls`, read at 0 (v2.8)
     NpGenStep(Id, u64, u64),
     /// `NpGen(block:EA, first:N)`: C28, C31–C34
     NpGen(Id, u64),
@@ -779,6 +785,9 @@ impl NpFact {
             "NpSeedFuel" if v.len() == 5 => Self::NpSeedFuel(v[0], v[1], v[2], v[3], v[4]),
             "NpSeedOk" if v.len() == 3 => Self::NpSeedOk(v[0], v[1], v[2]),
             "NpRootWalkAll" if v.len() == 3 => Self::NpRootWalkAll(v[0], v[1], v[2]),
+            "NpSeedMap" if v.len() == 5 => Self::NpSeedMap(v[0], v[1], v[2], v[3], v[4]),
+            "NpFvbAll" if v.len() == 4 => Self::NpFvbAll(v[0], v[1], v[2], v[3]),
+            "NpFilterNe" if v.len() == 4 => Self::NpFilterNe(v[0], v[1], v[2], v[3]),
             "NpRow" if v.len() == 6 => Self::NpRow(v[0], v[1], v[2], v[3], v[4], v[5]),
             "NpRowCls" if v.len() == 7 => Self::NpRowCls(v[0], v[1], v[2], v[3], v[4], v[5], v[6]),
             "NpRowClsCtor" if v.len() == 7 => {

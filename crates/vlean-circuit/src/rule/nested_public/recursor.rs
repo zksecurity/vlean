@@ -244,6 +244,25 @@ fn nonzero(r: &mut Rule<'_>, x: E) {
     r.eq(zero, c(0));
 }
 
+/// The case of `recKExpected` and the C44 disjunct (`true` for `-eq`) a `rec-*` rule names.
+fn rec_case(rule: &str) -> (&str, bool) {
+    let (case, eq) = if let Some(case) = rule.strip_suffix("-eq") {
+        (case, true)
+    } else if let Some(case) = rule.strip_suffix("-at") {
+        (case, false)
+    } else {
+        unreachable!("{rule} is not a recursor rule")
+    };
+    match case {
+        "np-recursor-rec-outside"
+        | "np-recursor-rec-many"
+        | "np-recursor-rec-k"
+        | "np-recursor-rec-prop"
+        | "np-recursor-rec-fields" => (case, eq),
+        _ => unreachable!("{rule} is not a recursor rule"),
+    }
+}
+
 /// One stream recursor `rc = sh.recs[r]`, `c = recCls[r]`, `t = gtys[r]`:
 /// `streamTyped` (C37), `generatedTypes` (C38), `recursorK` (C40), `ruleShapes` (C41),
 /// `majorsFire` (C42) and `streamTypes` (C44) of `NestedPublicRelaxedCertificate.lean:261–298`.
@@ -262,8 +281,7 @@ fn nonzero(r: &mut Rule<'_>, x: E) {
 /// §0: disjuncts with different reads split): `-eq` (the ids equal) and `-at` (`NpRecTy`, read
 /// whatever the ids).
 fn rec(r: &mut Rule<'_>, rule: &str) {
-    let eq = rule.ends_with("-eq");
-    let rule = rule.trim_end_matches("-eq").trim_end_matches("-at");
+    let (rule, eq) = rec_case(rule);
     let key = key(r);
     let rr = r.n("r");
     let e = rec_e(r, &key, rr.clone());
@@ -300,7 +318,7 @@ fn rec(r: &mut Rule<'_>, rule: &str) {
                 r.eq(h.k.clone(), c(1));
                 r.eq(h.is_prop.clone(), c(0));
             }
-            _ => {
+            "np-recursor-rec-fields" => {
                 r.eq(m.n_ctors.clone(), c(1));
                 r.eq(h.k.clone(), c(1));
                 r.eq(h.is_prop.clone(), c(1));
@@ -314,6 +332,7 @@ fn rec(r: &mut Rule<'_>, rule: &str) {
                 ));
                 nonzero(r, k0_nf);
             }
+            _ => unreachable!("{rule} is not a recursor case"),
         }
     }
     // C38b: `rc.rP = w.gen.nP + |w.gen.slots|`.

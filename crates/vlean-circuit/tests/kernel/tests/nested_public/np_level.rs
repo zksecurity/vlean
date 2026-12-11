@@ -3311,3 +3311,345 @@ fn bc_second() {
         "second after some false",
     );
 }
+
+// Guards the second review named as the weakest controls: each row below is honest except for
+// the one guard it breaks, with every premise derived, so it fails at that guard alone.
+
+/// A fresh row set over `zero`, `p = param 0`, `q = param 1`, `one`, `two`.
+fn base() -> (Rows, [u64; 5]) {
+    let mut rows = Rows::new();
+    let (z, p, q) = (rows.zero(), rows.param(0), rows.param(1));
+    let one = rows.succ(z);
+    let two = rows.succ(one);
+    (rows, [z, p, q, one, two])
+}
+
+/// `max (imax x y) (imax s t)`.
+fn distributed(rows: &mut Rows, [x, y, s, t]: [u64; 4]) -> u64 {
+    let (i1, i2) = (rows.imax(x, y), rows.imax(s, t));
+    rows.max(i1, i2)
+}
+
+/// `ir-ii`/`ir-im` where the right side is `imax _ (param p)`: `ir-pr` comes first.
+#[test]
+fn leq_ir_left_after_ir_pr() {
+    let m = Mutations::new();
+    for case in ["ir-ii", "ir-im"] {
+        let (mut rows, [z, p, _, one, _]) = base();
+        let inner = if case == "ir-ii" {
+            rows.imax(z, one)
+        } else {
+            rows.max(one, one)
+        };
+        let (l, r) = (rows.imax(z, inner), rows.imax(z, p));
+        assert!(neq(&mut rows, inner, p));
+        let mut extra = vec![("w", 2)];
+        let target = if case == "ir-ii" {
+            let l2 = distributed(&mut rows, [z, one, z, one]);
+            extra.push(("l2", l2));
+            l2
+        } else {
+            let m2 = distributed(&mut rows, [z, one, z, one]);
+            let ms = simp(&mut rows, m2);
+            extra.extend([("m", m2), ("ms", ms)]);
+            ms
+        };
+        extra.push(("res", leq(&mut rows, 2, target, r, 0)));
+        leq_row(&mut rows, case, 3, l, r, 0, &extra);
+        let air = air_of(&m, &format!("np-level-leq-{case}"));
+        rows.reject(&m, "guard fails", Expect::Air(air), case);
+    }
+}
+
+/// `ir-rii`/`ir-rim` where the left side is `imax _ (param p)`, `imax _ (imax …)` or
+/// `imax _ (max …)`: `ir-pl`, `ir-ii` or `ir-im` comes first.
+#[test]
+fn leq_ir_right_after_left_cases() {
+    let m = Mutations::new();
+    for case in ["ir-rii", "ir-rim"] {
+        for left in 0..3 {
+            let (mut rows, [z, p, _, one, _]) = base();
+            let left_inner = [p, rows.imax(z, one), rows.max(one, one)][left];
+            let right_inner = if case == "ir-rii" {
+                rows.imax(z, one)
+            } else {
+                rows.max(one, one)
+            };
+            let (l, r) = (rows.imax(z, left_inner), rows.imax(z, right_inner));
+            let w = if neq(&mut rows, left_inner, right_inner) {
+                2
+            } else {
+                3
+            };
+            let (diff, mut extra) = (if w == 3 { -1 } else { 0 }, vec![("w", w)]);
+            let target = if case == "ir-rii" {
+                let r2 = distributed(&mut rows, [z, one, z, one]);
+                extra.push(("r2", r2));
+                r2
+            } else {
+                let m2 = distributed(&mut rows, [z, one, z, one]);
+                let ms = simp(&mut rows, m2);
+                extra.extend([("m", m2), ("ms", ms)]);
+                ms
+            };
+            extra.push(("res", leq(&mut rows, 2, l, target, diff)));
+            leq_row(&mut rows, case, 3, l, r, diff, &extra);
+            let air = air_of(&m, &format!("np-level-leq-{case}"));
+            rows.reject(
+                &m,
+                "guard fails",
+                Expect::Air(air),
+                &format!("{case} left {left}"),
+            );
+        }
+    }
+}
+
+/// `ir-pl`'s own guards: `l` is `imax _ (param p)`, `r` is not `succ`, a `zero` on the right
+/// needs `diff ≥ 0`, and two `imax` need a failing conjunct `w`.
+#[test]
+fn leq_ir_pl_guards() {
+    let m = Mutations::new();
+    let air = air_of(&m, "np-level-leq-ir-pl");
+    // `l`'s right side is `succ zero`: the rule reads its child id as `p`.
+    let (mut rows, [z, p, q, one, _]) = base();
+    let l = rows.imax(q, one);
+    let res = by_cases(&mut rows, 2, z, l, p, 0);
+    leq_row(&mut rows, "ir-pl", 3, l, p, 0, &[("w", 0), ("res", res)]);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "ir-pl without a param",
+    );
+    // `r` is `succ zero`: `succr` comes first.
+    let (mut rows, [_, p, q, one, _]) = base();
+    let l = rows.imax(q, p);
+    let res = by_cases(&mut rows, 2, 0, l, one, 0);
+    leq_row(&mut rows, "ir-pl", 3, l, one, 0, &[("w", 0), ("res", res)]);
+    rows.reject(&m, "guard fails", Expect::Air(air), "ir-pl on a succ");
+    // `r` is `zero` at `diff < 0`: the zero shortcut answers.
+    let (mut rows, [z, p, q, _, _]) = base();
+    let l = rows.imax(q, p);
+    let res = by_cases(&mut rows, 2, 0, l, z, -1);
+    leq_row(&mut rows, "ir-pl", 3, l, z, -1, &[("w", 0), ("res", res)]);
+    rows.reject(
+        &m,
+        "guard fails",
+        Expect::Bus(Bus::Range12),
+        "ir-pl on zero below",
+    );
+    // Two `imax` with `w = 1` but equal left sides.
+    let (mut rows, [_, p, q, _, _]) = base();
+    let l = rows.imax(q, p);
+    let res = by_cases(&mut rows, 2, 0, l, l, -1);
+    leq_row(&mut rows, "ir-pl", 3, l, l, -1, &[("w", 1), ("res", res)]);
+    rows.reject(
+        &m,
+        &missing("ClNeq"),
+        Expect::Bus(Bus::ClNeq),
+        "ir-pl w on equal sides",
+    );
+}
+
+/// `bc-first-stop` with `res = 2`, where the first call does give `some true`.
+#[test]
+fn bc_first_stop_not_true() {
+    let m = Mutations::new();
+    let (mut rows, [z, p, q, _, _]) = base();
+    let l = rows.imax(q, p);
+    let (l0, r0) = (subst1(&mut rows, l, 0, z), subst1(&mut rows, z, 0, z));
+    let (ls0, rs0) = (simp(&mut rows, l0), simp(&mut rows, r0));
+    assert_eq!(leq(&mut rows, 2, ls0, rs0, 0), 2);
+    let fields = [
+        ("f", 2),
+        ("p", 0),
+        ("l", l),
+        ("r", z),
+        ("diff", BIAS as u64),
+        ("res", 2),
+        ("z", z),
+        ("l0", l0),
+        ("r0", r0),
+        ("ls0", ls0),
+        ("rs0", rs0),
+    ];
+    rows.row("np-level-bc-first-stop", &fields);
+    let air = air_of(&m, "np-level-bc-first-stop");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "first-stop on true");
+}
+
+/// `eql-step-stop` with `res = 2` (equal heads), and with `res = 0` where the heads give `some
+/// false` before the length mismatch.
+#[test]
+fn eql_step_stop_results() {
+    let m = Mutations::new();
+    let step = |rows: &mut Rows, us, vs, a, b, res| {
+        lget(rows, us, 0);
+        lget(rows, vs, 0);
+        let fields = [
+            ("us", us),
+            ("vs", vs),
+            ("j", 0),
+            ("a", a),
+            ("b", b),
+            ("res", res),
+        ];
+        rows.row("np-level-eql-step-stop", &fields);
+    };
+    let (mut rows, [_, p, _, _, _]) = base();
+    let us = rows.levels(&[p]);
+    assert_eq!(eq(&mut rows, p, p), 2);
+    step(&mut rows, us, us, p, p, 2);
+    let air = air_of(&m, "np-level-eql-step-stop");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "stop on true");
+    let (mut rows, [_, p, q, _, _]) = base();
+    let (us, vs) = (rows.levels(&[p, q]), rows.levels(&[q]));
+    assert_eq!(eq(&mut rows, p, q), 1);
+    step(&mut rows, us, vs, p, q, 0);
+    rows.reject(
+        &m,
+        &missing("ClEq"),
+        Expect::Bus(Bus::ClEq),
+        "stop with none",
+    );
+}
+
+/// The zero guards: `succl` and `maxl-*` at `r = zero`, `diff < 0` (the `zfalse` shortcut),
+/// `succr` at `l = zero`, `diff ≥ 0` (`ztrue`), and `maxl-*` with a `succ` on the right.
+#[test]
+fn leq_zero_and_succ_guards() {
+    let m = Mutations::new();
+    let (mut rows, [z, _, _, one, _]) = base();
+    let res = leq(&mut rows, 1, z, z, -2);
+    leq_row(&mut rows, "succl", 2, one, z, -1, &[("res", res)]);
+    rows.reject(
+        &m,
+        "guard fails",
+        Expect::Bus(Bus::Range12),
+        "succl past zfalse",
+    );
+    for (case, f) in [("maxl-f", 2), ("maxl-n", 1)] {
+        let (mut rows, [z, _, _, _, _]) = base();
+        let l = rows.max(z, z);
+        leq(&mut rows, f - 1, z, z, -1);
+        leq_row(&mut rows, case, f, l, z, -1, &[]);
+        rows.reject(&m, "guard fails", Expect::Bus(Bus::Range12), case);
+    }
+    let (mut rows, [z, _, _, one, _]) = base();
+    let l = rows.max(z, z);
+    assert_eq!(leq(&mut rows, 1, z, one, 0), 2);
+    leq_row(&mut rows, "maxl-t", 2, l, one, 0, &[("res", 2)]);
+    let air = air_of(&m, "np-level-leq-maxl-t");
+    rows.reject(&m, "guard fails", Expect::Air(air), "maxl on a succ");
+    let (mut rows, [z, _, _, one, _]) = base();
+    let res = leq(&mut rows, 1, z, z, 1);
+    leq_row(&mut rows, "succr", 2, z, one, 0, &[("res", res)]);
+    rows.reject(
+        &m,
+        "guard fails",
+        Expect::Bus(Bus::Range12),
+        "succr past ztrue",
+    );
+}
+
+/// `fuel0` at the excluded upper end of the encoding, `diff = 2^20`.
+#[test]
+fn leq_fuel0_upper_bound() {
+    let m = Mutations::new();
+    let (mut rows, [_, p, q, _, _]) = base();
+    let d = 2 * BIAS as u64;
+    rows.row("np-level-leq-fuel0", &[("l", p), ("r", q), ("diff", d)]);
+    rows.reject(
+        &m,
+        "outside the Int encoding",
+        Expect::Bus(Bus::Range12),
+        "diff 2^20",
+    );
+}
+
+/// `imaxeq` with `b ≠ y`, and at `diff < 0`.
+#[test]
+fn leq_imaxeq_guards() {
+    let m = Mutations::new();
+    let (mut rows, [_, p, q, _, _]) = base();
+    let (l, r) = (rows.imax(p, q), rows.imax(p, p));
+    leq_row(&mut rows, "imaxeq", 1, l, r, 0, &[]);
+    let air = air_of(&m, "np-level-leq-imaxeq");
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "imaxeq on other right sides",
+    );
+    let (mut rows, [_, p, q, _, _]) = base();
+    let l = rows.imax(p, q);
+    leq_row(&mut rows, "imaxeq", 1, l, l, -1, &[]);
+    rows.reject(&m, "guard fails", Expect::Bus(Bus::Range12), "imaxeq below");
+}
+
+/// `eql-one-end` with `side = 2`. Its `boolean(side)` equation fails, and the range lookups gated
+/// by `side` and `1 - side` then have counts 2 and -1, so `Range12` is unbalanced too: the
+/// control fails at both, not at one alone.
+#[test]
+fn eql_one_end_side() {
+    let m = Mutations::new();
+    let (mut rows, [_, p, q, _, _]) = base();
+    let (us, vs) = (rows.levels(&[p]), rows.levels(&[p, q]));
+    let fields = [("us", us), ("vs", vs), ("j", 1), ("side", 2)];
+    rows.row("np-level-eql-one-end", &fields);
+    let replay = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rows.accept(&m)));
+    let error = panic_message(&*replay.expect_err("side 2")).to_string();
+    assert!(error.contains("shape mismatch"), "{error}");
+    let air = air_of(&m, "np-level-eql-one-end");
+    let traces = rows.traces(&m);
+    super::harness::reject_exact(&m, &traces, &[air], &[Bus::Range12], "side 2");
+}
+
+/// `lvleq-const` at non-equivalent levels; `lvleq-proj` with another structure and with
+/// targets that are not `lvlEq`.
+#[test]
+fn lvleq_const_and_proj_guards() {
+    let m = Mutations::new();
+    let cert = emit(INDUCTIVES, &["Nat", "True"]);
+    let [nat, truth] = ["Nat", "True"].map(|name| nested::slot_named(&cert, name) as u64);
+    let rows_of = || Rows::from_certificate(cert.clone());
+    let mut rows = rows_of();
+    let (p, q) = (rows.param(0), rows.param(1));
+    let (us, vs) = (rows.levels(&[p]), rows.levels(&[q]));
+    let (a, b) = (rows.cnst(nat, us), rows.cnst(nat, vs));
+    assert_eq!(eq_l(&mut rows, us, vs, 0), 1);
+    rows.row("np-level-lvleq-const", &[("a", a), ("b", b)]);
+    rows.reject(
+        &m,
+        &missing("ClEqL"),
+        Expect::Bus(Bus::ClEqL),
+        "const at p, q",
+    );
+    let mut rows = rows_of();
+    let s = rows.sort_zero();
+    let (a, b) = (rows.proj(nat, 0, s), rows.proj(truth, 0, s));
+    assert!(lvl_eq(&mut rows, s, s));
+    rows.row("np-level-lvleq-proj", &[("a", a), ("b", b)]);
+    let air = air_of(&m, "np-level-lvleq-proj");
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "proj of another structure",
+    );
+    let mut rows = rows_of();
+    let (z, p) = (rows.zero(), rows.param(0));
+    let one = rows.succ(z);
+    let (sp, so) = (rows.sort(p), rows.sort(one));
+    let (a, b) = (rows.proj(nat, 0, sp), rows.proj(nat, 0, so));
+    assert!(!lvl_eq(&mut rows, sp, so));
+    rows.row("np-level-lvleq-proj", &[("a", a), ("b", b)]);
+    let reason = "missing structural premise NestedPublic(NpLvlEq(";
+    rows.reject(
+        &m,
+        reason,
+        Expect::Bus(Bus::NpLvlEq),
+        "proj of other targets",
+    );
+}

@@ -45,7 +45,9 @@
 
 pub mod catalog;
 pub mod cx;
+pub mod fields;
 pub mod main;
+pub mod pending;
 pub mod roots;
 pub mod sink;
 
