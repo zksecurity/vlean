@@ -92,6 +92,8 @@ that the two agree.
 | `np-shift-map-fvtype-other` | E: `x, y`; EA: `ea, nil, xh, xs, xt, yh, ys, yt`; LA: `la`; N: `n1, n2, n3` | `NpMap(9,n1,n2,n3,ea,la,xs)=ys` | — |
 | `np-shift-map-instlift` | E: `x, y`; EA: `ea, nil, xh, xs, xt, yh, ys, yt`; LA: `la`; N: `n1, n2, n3` | `NpMap(10,n1,n2,n3,ea,la,xs)=ys` | — |
 | `np-shift-map-erase` | E: `x, y`; EA: `ea, nil, xh, xs, xt, yh, ys, yt`; LA: `la`; N: `n1, n2, n3` | `NpMap(11,n1,n2,n3,ea,la,xs)=ys` | — |
+| `np-shift-map-hole-go-nil` | EA: `ea, xs`; LA: `la`; N: `n1, n3` | `NpMap(12,n1,0,n3,ea,la,xs)=ea` | — |
+| `np-shift-map-hole-go-cons` | E: `x, y`; EA: `ea, ea_prime, xs, ys`; LA: `la`; N: `n1, n3` | `NpMap(12,n1,0,n3,ea,la,xs)=ys` | — |
 | `np-shift-closet-nil` | E: `body`; EA: `ds`; N: `i, j` | `NpCloseT(ds,j,i,body)=body` | — |
 | `np-shift-closet-cons` | E: `abs, body, dom, inner, out`; EA: `ds`; N: `i, j` | `NpCloseT(ds,j,i,body)=out` | — |
 | `np-shift-closel-nil` | E: `body`; EA: `ds`; N: `i, j` | `NpCloseL(ds,j,i,body)=body` | — |

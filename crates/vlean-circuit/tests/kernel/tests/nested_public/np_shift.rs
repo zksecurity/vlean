@@ -99,6 +99,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-shift-map-fvtype-other",
     "np-shift-map-instlift",
     "np-shift-map-erase",
+    "np-shift-map-hole-go-nil",
+    "np-shift-map-hole-go-cons",
     "np-shift-closet-nil",
     "np-shift-closet-cons",
     "np-shift-closel-nil",
@@ -2848,4 +2850,132 @@ fn preserved_fields() {
             );
         }
     }
+}
+
+/// Add the rows deriving `NpMap(12, hi, 0, j, [acc…], [], [tys…]) = holes`, that is core's
+/// `mapIdx.go (fun i ty => .fvar (hi + i) ty) (tys.drop j) acc` (`grpHoles`), and return the
+/// entries of `holes`.
+fn hole_go(rows: &mut Rows, hi: u64, tys: &[u64], j: u64, acc: &[u64]) -> Vec<u64> {
+    let (ea, la, xs) = (rows.exprs(acc), rows.levels(&[]), rows.exprs(tys));
+    let base = [("n1", hi), ("n3", j), ("ea", ea), ("la", la), ("xs", xs)];
+    if j as usize >= tys.len() {
+        rows.row("np-shift-map-hole-go-nil", &base);
+        return acc.to_vec();
+    }
+    let x = get(rows, tys, j as usize);
+    let y = rows.fvar(hi + acc.len() as u64, x);
+    let acc2 = [acc, &[y]].concat();
+    let ys = hole_go(rows, hi, tys, j + 1, &acc2);
+    let (ys_id, ea2) = (rows.exprs(&ys), rows.exprs(&acc2));
+    let fields = [("ys", ys_id), ("x", x), ("y", y), ("ea_prime", ea2)];
+    rows.row("np-shift-map-hole-go-cons", &[&base[..], &fields].concat());
+    ys
+}
+
+#[test]
+fn map_hole_go_nil() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    assert_eq!(hole_go(&mut rows, 2, &[], 0, &[]), Vec::<u64>::new());
+    rows.accept(&m);
+    // Rejected: `go` ends while a type remains at `j`.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let (xs, nil, la) = (rows.exprs(&[ty]), rows.exprs(&[]), rows.levels(&[]));
+    let fields = [("n1", 2), ("n3", 0), ("ea", nil), ("la", la), ("xs", xs)];
+    rows.row("np-shift-map-hole-go-nil", &fields);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Bus(Bus::Range12),
+        "hole-go-nil before the end",
+    );
+    // Rejected: the generic `nil` at operation 12.
+    let mut rows = Rows::new();
+    let a = map_args(&mut rows, 12);
+    let base = map_base(&mut rows, &a);
+    let nil = rows.exprs(&[]);
+    let fields = [("op", 12), ("xs", nil), ("ys", nil)];
+    rows.row("np-shift-map-nil", &[&base[..], &fields].concat());
+    let air = air_of(&m, "np-shift-map-nil");
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "nil at operation 12",
+    );
+}
+
+#[test]
+fn map_hole_go_cons() {
+    let m = Mutations::new();
+    // Accepted: `grpHoles 2 [(_, Sort 0), (_, Sort u)] = [fvar 2 (Sort 0), fvar 3 (Sort u)]`.
+    let mut rows = Rows::new();
+    let (ty, u) = (rows.sort_zero(), rows.param(0));
+    let ty2 = rows.sort(u);
+    let holes = hole_go(&mut rows, 2, &[ty, ty2], 0, &[]);
+    assert_eq!(holes, vec![rows.fvar(2, ty), rows.fvar(3, ty2)]);
+    rows.accept(&m);
+    // Rejected: the second hole at level `hi` instead of `hi + acc.size`.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let (h2, h2b) = (rows.fvar(2, ty), rows.fvar(2, ty));
+    get(&mut rows, &[ty, ty], 1);
+    let ys = hole_go(&mut rows, 2, &[ty, ty], 2, &[h2, h2b]);
+    let (xs, ea, la) = (rows.exprs(&[ty, ty]), rows.exprs(&[h2]), rows.levels(&[]));
+    let (ys, ea2) = (rows.exprs(&ys), rows.exprs(&[h2, h2b]));
+    let fields = [
+        ("n1", 2),
+        ("n3", 1),
+        ("ea", ea),
+        ("la", la),
+        ("xs", xs),
+        ("ys", ys),
+        ("x", ty),
+        ("y", h2b),
+        ("ea_prime", ea2),
+    ];
+    rows.row("np-shift-map-hole-go-cons", &fields);
+    let air = air_of(&m, "np-shift-map-hole-go-cons");
+    rows.reject(&m, "shape mismatch", Expect::Air(air), "hole at level hi");
+    // Rejected: the rest of the walk is dropped.
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    hole_go(&mut rows, 2, &[ty], 0, &[]);
+    rows.remove("np-shift-map-hole-go-nil", 0);
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpMap",
+        Expect::Bus(Bus::NpMap),
+        "hole-go-cons without the rest",
+    );
+}
+
+/// On 48 generated groups of closed types, the circuit derives `NpMap(12, hi, 0, 0, nil, [],
+/// tys) = holes` exactly for con-leche's `grpHoles hi grp`, and both checkers accept the
+/// derivations.
+#[test]
+fn hole_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, _) = with_inductive();
+    let mut seed = 47;
+    for case in 0..48 {
+        let hi = (case % 3) as u64 + 1;
+        let count = (seed >> 26) % 4;
+        // The hole's annotation is closed and scoped below its level, as the store requires.
+        let grp: Vec<(u64, Cl)> = (0..count)
+            .map(|c| loop {
+                let ty = term(&mut seed, 2);
+                if cl::bvar_b(&ty) == 0 && cl::fvar_b(&ty) <= hi {
+                    break (c, ty);
+                }
+            })
+            .collect();
+        let expected = vlean_conleche::positivity::grp_holes(hi, &grp);
+        let tys: Vec<_> = grp.iter().map(|(_, ty)| store(&mut rows, ty)).collect();
+        let holes = hole_go(&mut rows, hi, &tys, 0, &[]);
+        let expected: Vec<_> = expected.iter().map(|h| store(&mut rows, h)).collect();
+        assert_eq!(holes, expected, "case {case}");
+    }
+    rows.accept(&m);
 }
