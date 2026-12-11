@@ -1,5 +1,5 @@
 /-
-The positivity walk of the planned public nested rule.
+The positivity walk of the public nested rule.
 
 `WalkAt` is con-leche's positivity derivation (`PosJR`) with every checker call replaced by a positive
 finite judgment over an explicit stage and view:

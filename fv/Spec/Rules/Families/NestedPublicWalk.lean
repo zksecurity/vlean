@@ -1,7 +1,7 @@
 /-
-Planned public nested admission: finite views, inert raw terms, the literal
+Public nested admission: finite views, inert raw terms, the literal
 container reading and the field sort check used by the positivity walk in
-NestedPublicPositiveWalk.lean. Rust has not implemented this replacement.
+NestedPublicPositiveWalk.lean.
 
 Every term here is a con-leche term obtained by `encode`, so a constant is
 named by its slot index. Every view is a finite environment rebuilt from

@@ -1,6 +1,6 @@
 /-
-Literal-aware resolution and annotation readings for the planned public
-nested rule, not yet implemented in the circuit. Annotation roles
+Literal-aware resolution and annotation readings for the public
+nested rule. Annotation roles
 are the already authenticated arities supplied by the preceding history;
 they do not consult the proof's internal names.
 -/

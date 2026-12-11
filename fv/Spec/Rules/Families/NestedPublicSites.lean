@@ -1,8 +1,8 @@
 /-
-Literal container discovery for the planned public nested rule, not yet
-implemented in the circuit. This restriction applies only
-to constructors of the block being declared, before any head reduction.
-Specialised constructors of an earlier container are checked separately.
+Literal container discovery for the public nested rule. This restriction
+applies only to constructors of the block being declared, before any head
+reduction. Specialised constructors of an earlier container are checked
+separately.
 -/
 import Spec.Rules.Families.NestedPublicWalk
 

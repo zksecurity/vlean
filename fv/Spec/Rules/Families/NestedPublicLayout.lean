@@ -1,8 +1,7 @@
 /-
-Fixed public block encoding, stage views and witness data shared by the planned
+Fixed public block encoding, stage views and witness data shared by the
 nested certificates. Constant names are positional slot indices. Declared names
-are used separately for freshness and recursor names. The rule is not yet
-implemented in the circuit; these definitions do not change admission.
+are used separately for freshness and recursor names.
 -/
 import Spec.Rules.Families.NestedPublicGenerator
 import Spec.Rules.Families.NestedPublicSites
