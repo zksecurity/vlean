@@ -48,8 +48,11 @@ pub(super) const COVERED: &[&str] = &[
     "np-infer-nph-app",
     "np-infer-nph-lam",
     "np-infer-nph-let",
+    "np-infer-nph-bvar",
+    "np-infer-nph-proj",
     "np-infer-ends-sort",
     "np-infer-ends-pi",
+    "np-infer-ends-other",
 ];
 
 /// The key's `first` in every control.
@@ -280,19 +283,62 @@ impl Np {
         self.row_k("np-infer-hn", &fields);
     }
 
-    /// `endsInSort e` for a telescope of `∀`s ending in a sort.
-    pub(super) fn ends(&mut self, e: u64) {
+    /// Rows deriving `endsInSort e = res`; returns `res`.
+    pub(super) fn ends(&mut self, e: u64) -> u64 {
         match self.rows.expr(e).node {
-            ExprNode::Sort { .. } => self.row("np-infer-ends-sort", &[("e", e)]),
-            ExprNode::Pi { domain, body } => {
-                self.ends(body);
-                self.row(
-                    "np-infer-ends-pi",
-                    &[("e", e), ("t", domain), ("body", body)],
-                );
+            ExprNode::Sort { .. } => {
+                self.row("np-infer-ends-sort", &[("e", e)]);
+                1
             }
-            ref node => panic!("{node:?} does not end in a sort"),
+            ExprNode::Pi { domain, body } => {
+                let res = self.ends(body);
+                let fields = [("e", e), ("t", domain), ("body", body), ("res", res)];
+                self.row("np-infer-ends-pi", &fields);
+                res
+            }
+            _ => {
+                self.row("np-infer-ends-other", &[("e", e)]);
+                0
+            }
         }
+    }
+
+    /// Rows deriving `nonProofHead view(b) e = res` for a term without constants; returns `res`.
+    pub(super) fn nph(&mut self, b: u64, e: u64) -> u64 {
+        let base = [("b", b), ("e", e)];
+        let (rule, extra, res) = match self.rows.expr(e).node.clone() {
+            ExprNode::Sort { .. } => ("np-infer-nph-sort", vec![], 1),
+            ExprNode::Pi { .. } => ("np-infer-nph-pi", vec![], 1),
+            ExprNode::Nat { .. } | ExprNode::Str { .. } => ("np-infer-nph-lit", vec![], 1),
+            ExprNode::Bvar { .. } => ("np-infer-nph-bvar", vec![], 0),
+            ExprNode::Proj { .. } => ("np-infer-nph-proj", vec![], 0),
+            ExprNode::Fvar { level, ty } => {
+                let res = self.ends(ty);
+                (
+                    "np-infer-nph-fvar",
+                    vec![("i", level), ("t", ty), ("res", res)],
+                    res,
+                )
+            }
+            ExprNode::App { function, argument } => {
+                let res = self.nph(b, function);
+                let extra = vec![("f", function), ("a", argument), ("res", res)];
+                ("np-infer-nph-app", extra, res)
+            }
+            ExprNode::Lam { domain, body } => {
+                let res = self.nph(b, body);
+                let extra = vec![("t", domain), ("body", body), ("res", res)];
+                ("np-infer-nph-lam", extra, res)
+            }
+            ExprNode::Let { ty, value, body } => {
+                let res = self.nph(b, body);
+                let extra = vec![("t", ty), ("v", value), ("body", body), ("res", res)];
+                ("np-infer-nph-let", extra, res)
+            }
+            ExprNode::Const { .. } => panic!("constants need a stated view entry"),
+        };
+        self.row_k(rule, &[&base[..], &extra].concat());
+        res
     }
 }
 
@@ -1376,59 +1422,103 @@ fn nph_lit() {
         .reject(&m, SHAPE, shape(&m, "np-infer-nph-lit"), "lit on a sort");
 }
 
-/// `nonProofHead (fvar 0 t)`.
-fn nph_fvar_rows(t: impl Fn(&mut Rows) -> u64, ends: bool) -> Np {
+#[test]
+fn nph_bvar() {
+    let m = Mutations::new();
     let mut np = Np::new();
-    let t = t(&mut np.rows);
-    let e = np.rows.fvar(0, t);
-    if ends {
-        np.ends(t);
-    }
-    nph(&mut np, "np-infer-nph-fvar", e, &[("i", 0), ("t", t)]);
-    np
+    let b0 = np.rows.bvar(0);
+    assert_eq!(np.nph(0, b0), 0);
+    np.rows.accept(&m);
+    // Rejected: a free variable read by the bound-variable arm.
+    let mut np = Np::new();
+    let x = fvar0(&mut np.rows);
+    nph(&mut np, "np-infer-nph-bvar", x, &[]);
+    np.rows.reject(
+        &m,
+        SHAPE,
+        shape(&m, "np-infer-nph-bvar"),
+        "bvar arm on an fvar",
+    );
+}
+
+#[test]
+fn nph_proj() {
+    let m = Mutations::new();
+    let (mut np, nat) = Np::with_nat();
+    let x = fvar0(&mut np.rows);
+    let e = np.rows.proj(nat, 0, x);
+    assert_eq!(np.nph(0, e), 0);
+    np.rows.accept(&m);
+    // Rejected: a bound variable read by the projection arm.
+    let mut np = Np::new();
+    let b0 = np.rows.bvar(0);
+    nph(&mut np, "np-infer-nph-proj", b0, &[]);
+    np.rows.reject(
+        &m,
+        SHAPE,
+        shape(&m, "np-infer-nph-proj"),
+        "proj arm on a bvar",
+    );
+}
+
+/// A variable of type `Sort 0 → Sort 0` (a type) and one of type `λ _ : Sort 0. Sort 0` (whose type
+/// does not end in a sort).
+fn type_and_non_type(rows: &mut Rows) -> (u64, u64) {
+    let s0 = rows.sort_zero();
+    let (p, l) = (rows.pi(s0, s0), rows.lam(s0, s0));
+    (rows.fvar(0, p), rows.fvar(0, l))
 }
 
 #[test]
 fn nph_fvar() {
     let m = Mutations::new();
-    nph_fvar_rows(
-        |rows| {
-            let s0 = rows.sort_zero();
-            rows.pi(s0, s0)
-        },
-        true,
-    )
-    .rows
-    .accept(&m);
-    // Rejected: a variable whose type is a `λ`, which does not end in a sort.
-    nph_fvar_rows(
-        |rows| {
-            let s0 = rows.sort_zero();
-            rows.lam(s0, s0)
-        },
-        false,
-    )
-    .rows
-    .reject(
+    // Accepted: both outcomes.
+    let mut np = Np::new();
+    let (ty, non) = type_and_non_type(&mut np.rows);
+    assert_eq!((np.nph(0, ty), np.nph(0, non)), (1, 0));
+    np.rows.accept(&m);
+    // Rejected: the non-type's variable claimed a non-proof head.
+    let mut np = Np::new();
+    let (_, non) = type_and_non_type(&mut np.rows);
+    let ExprNode::Fvar { ty, .. } = np.rows.expr(non).node else {
+        unreachable!()
+    };
+    np.ends(ty);
+    nph(
+        &mut np,
+        "np-infer-nph-fvar",
+        non,
+        &[("i", 0), ("t", ty), ("res", 1)],
+    );
+    np.rows.reject(
         &m,
         &missing("NpEndsSort"),
         Expect::Bus(Bus::NpEndsSort),
-        "fvar of a non-type",
+        "fvar of a non-type claimed true",
     );
 }
 
-/// `nonProofHead (Nat us)` with the stated entry of arity 0 and type `Sort 0`.
-/// The row is in bundle `b` with `ps` as given.
-fn nph_const_rows(levels: usize, b: u64, ps: u64) -> Np {
+/// `nonProofHead (Nat us)` with the stated entry of arity 0 and type `Sort 0` (or, when not
+/// `sort_type`, `λ _ : Sort 0. Sort 0`), claiming `res` (`None`: the honest result). The row is in
+/// bundle `b` with `ps` as given.
+fn nph_const_rows(levels: usize, sort_type: bool, res: Option<u64>, b: u64, ps: u64) -> Np {
     let (mut np, nat) = Np::with_nat();
     let zero = np.rows.zero();
     let us = np.rows.levels(&vec![zero; levels]);
     let e = np.rows.cnst(nat, us);
     let s0 = np.rows.sort_zero();
-    np.ends(s0);
-    np.assume_k(Bus::NpViewAny, &[0, nat, 0, s0]);
+    let ty = if sort_type { s0 } else { np.rows.lam(s0, s0) };
+    let ends = np.ends(ty);
+    np.assume_k(Bus::NpViewAny, &[0, nat, 0, ty]);
+    let res = res.unwrap_or(u64::from(levels == 0) * ends);
     let fields = [("b", b), ("ps", ps), ("e", e), ("c", nat), ("us", us)];
-    let view = [("lvl", 0), ("arity", 0), ("type", s0)];
+    let view = [
+        ("lvl", 0),
+        ("arity", 0),
+        ("type", ty),
+        ("ends", ends),
+        ("res", res),
+    ];
     np.row_k("np-infer-nph-const", &[&fields[..], &view].concat());
     np
 }
@@ -1440,7 +1530,7 @@ fn bundle_mapping() {
     let m = Mutations::new();
     for b in 0..6 {
         for ps in 0..2 {
-            let rows = nph_const_rows(0, b, ps).rows;
+            let rows = nph_const_rows(0, true, None, b, ps).rows;
             if b <= 4 && ps == u64::from(b >= 3) {
                 rows.accept(&m);
             } else {
@@ -1454,19 +1544,30 @@ fn bundle_mapping() {
 #[test]
 fn nph_const() {
     let m = Mutations::new();
-    nph_const_rows(0, 0, 0).rows.accept(&m);
-    // Rejected: one level for an entry of no level parameters.
-    nph_const_rows(1, 0, 0).rows.reject(
+    // Accepted: true; false by the level count; false by the type.
+    nph_const_rows(0, true, None, 0, 0).rows.accept(&m);
+    nph_const_rows(1, true, None, 0, 0).rows.accept(&m);
+    nph_const_rows(0, false, None, 0, 0).rows.accept(&m);
+    // Rejected: true claimed for one level on an entry of no level parameters.
+    nph_const_rows(1, true, Some(1), 0, 0).rows.reject(
         &m,
-        SHAPE,
+        "another result",
         shape(&m, "np-infer-nph-const"),
-        "const at the wrong arity",
+        "const true at the wrong arity",
+    );
+    // Rejected: true claimed for an entry whose type does not end in a sort.
+    nph_const_rows(0, false, Some(1), 0, 0).rows.reject(
+        &m,
+        "another result",
+        shape(&m, "np-infer-nph-const"),
+        "const true of a non-type",
     );
 }
 
-/// `nonProofHead` of `f s0`, `λ _ : s0. x` and `let _ : s0 := s0; x`, with `x` a type
-/// (`fvar 0 (Sort 0)`, `nonProof` true) or a proof (`fvar 1 p`, `p = fvar 0 (Sort 0)`).
-fn nph_child_rows(rule: &str, child_is_type: bool) -> Np {
+/// `nonProofHead` of `x s0` (`app`), `λ _ : s0. x` and `let _ : s0 := s0; x`, with `x` a type
+/// variable (true) or a proof variable `fvar 1 p`, `p = fvar 0 (Sort 0)` (false), claiming `res`
+/// (`None`: the honest result).
+fn nph_child_rows(rule: &str, child_is_type: bool, res: Option<u64>) -> Np {
     let mut np = Np::new();
     let s0 = np.rows.sort_zero();
     let x = if child_is_type {
@@ -1475,10 +1576,8 @@ fn nph_child_rows(rule: &str, child_is_type: bool) -> Np {
         let p = np.rows.fvar(0, s0);
         np.rows.fvar(1, p)
     };
-    if child_is_type {
-        np.ends(s0);
-        nph(&mut np, "np-infer-nph-fvar", x, &[("i", 0), ("t", s0)]);
-    }
+    let honest = np.nph(0, x);
+    let res = res.unwrap_or(honest);
     let (e, extra) = match rule {
         "np-infer-nph-app" => (np.rows.app(x, s0), vec![("f", x), ("a", s0)]),
         "np-infer-nph-lam" => (np.rows.lam(s0, x), vec![("t", s0), ("body", x)]),
@@ -1487,19 +1586,20 @@ fn nph_child_rows(rule: &str, child_is_type: bool) -> Np {
             vec![("t", s0), ("v", s0), ("body", x)],
         ),
     };
-    nph(&mut np, rule, e, &extra);
+    nph(&mut np, rule, e, &[&extra[..], &[("res", res)]].concat());
     np
 }
 
 fn nph_child(rule: &str) {
     let m = Mutations::new();
-    nph_child_rows(rule, true).rows.accept(&m);
-    // Rejected: the child is a proof variable, which has no `nonProofHead` reading.
-    nph_child_rows(rule, false).rows.reject(
+    nph_child_rows(rule, true, None).rows.accept(&m);
+    nph_child_rows(rule, false, None).rows.accept(&m);
+    // Rejected: true claimed over a proof variable.
+    nph_child_rows(rule, false, Some(1)).rows.reject(
         &m,
         &missing("NpNonProof"),
         Expect::Bus(Bus::NpNonProof),
-        "non-proof head of a proof",
+        "non-proof head of a proof claimed true",
     );
 }
 
@@ -1523,7 +1623,7 @@ fn ends_sort() {
     let m = Mutations::new();
     let mut np = Np::new();
     let s0 = np.rows.sort_zero();
-    np.ends(s0);
+    assert_eq!(np.ends(s0), 1);
     np.rows.accept(&m);
     // Rejected: a free variable is no sort.
     let mut np = Np::new();
@@ -1540,22 +1640,47 @@ fn ends_sort() {
 #[test]
 fn ends_pi() {
     let m = Mutations::new();
+    // Accepted: a telescope ending in a sort and one ending in a free variable.
     let mut np = Np::new();
     let s0 = np.rows.sort_zero();
+    let x = fvar0(&mut np.rows);
     let inner = np.rows.pi(s0, s0);
-    let e = np.rows.pi(s0, inner);
-    np.ends(e);
+    let (e1, e0) = (np.rows.pi(s0, inner), np.rows.pi(s0, x));
+    assert_eq!((np.ends(e1), np.ends(e0)), (1, 0));
     np.rows.accept(&m);
-    // Rejected: a telescope ending in a free variable.
+    // Rejected: the telescope ending in a free variable claimed true.
     let mut np = Np::new();
     let s0 = np.rows.sort_zero();
     let x = fvar0(&mut np.rows);
     let e = np.rows.pi(s0, x);
-    np.row("np-infer-ends-pi", &[("e", e), ("t", s0), ("body", x)]);
+    np.ends(x);
+    let fields = [("e", e), ("t", s0), ("body", x), ("res", 1)];
+    np.row("np-infer-ends-pi", &fields);
     np.rows.reject(
         &m,
         &missing("NpEndsSort"),
         Expect::Bus(Bus::NpEndsSort),
-        "pi ending in an fvar",
+        "pi ending in an fvar claimed true",
+    );
+}
+
+#[test]
+fn ends_other() {
+    let m = Mutations::new();
+    let mut np = Np::new();
+    let x = fvar0(&mut np.rows);
+    let s0 = np.rows.sort_zero();
+    let l = np.rows.lam(s0, s0);
+    assert_eq!((np.ends(x), np.ends(l)), (0, 0));
+    np.rows.accept(&m);
+    // Rejected: a sort read by the fallback arm.
+    let mut np = Np::new();
+    let s0 = np.rows.sort_zero();
+    np.row("np-infer-ends-other", &[("e", s0)]);
+    np.rows.reject(
+        &m,
+        SHAPE,
+        shape(&m, "np-infer-ends-other"),
+        "other arm on a sort",
     );
 }

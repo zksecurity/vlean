@@ -48,11 +48,17 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-infer-norm-hn" | "np-infer-norm-def" => {
             NpFact::NpNorm(block(), first(), n("b"), n("h"), n("e"), n("nf"))
         }
-        "np-infer-nph-sort" | "np-infer-nph-pi" | "np-infer-nph-lit" | "np-infer-nph-fvar"
-        | "np-infer-nph-const" | "np-infer-nph-app" | "np-infer-nph-lam" | "np-infer-nph-let" => {
+        "np-infer-nph-sort" | "np-infer-nph-pi" | "np-infer-nph-lit" => {
             NpFact::NpNonProof(block(), first(), n("b"), n("e"), 1)
         }
-        "np-infer-ends-sort" | "np-infer-ends-pi" => NpFact::NpEndsSort(n("e"), 1),
+        "np-infer-nph-bvar" | "np-infer-nph-proj" => {
+            NpFact::NpNonProof(block(), first(), n("b"), n("e"), 0)
+        }
+        "np-infer-nph-fvar" | "np-infer-nph-const" | "np-infer-nph-app" | "np-infer-nph-lam"
+        | "np-infer-nph-let" => NpFact::NpNonProof(block(), first(), n("b"), n("e"), n("res")),
+        "np-infer-ends-sort" => NpFact::NpEndsSort(n("e"), 1),
+        "np-infer-ends-pi" => NpFact::NpEndsSort(n("e"), n("res")),
+        "np-infer-ends-other" => NpFact::NpEndsSort(n("e"), 0),
         _ => return None,
     })
 }
@@ -434,16 +440,23 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                         ty: t,
                     },
             )?;
-            s.np(NpFact::NpEndsSort(t, 1))
+            s.np(NpFact::NpEndsSort(t, n("res")))
         }
+        "np-infer-nph-bvar" => shape(matches!(*expr(n("e"))?, ExprNode::Bvar { .. })),
+        "np-infer-nph-proj" => shape(matches!(*expr(n("e"))?, ExprNode::Proj { .. })),
         "np-infer-nph-const" => {
             let view = bundle(row)?;
-            let [slot, us, lvl, arity, ty_c] = ["c", "us", "lvl", "arity", "type"].map(n);
+            let [slot, us, lvl, arity, ty_c, ends] =
+                ["c", "us", "lvl", "arity", "type", "ends"].map(n);
             shape(*expr(n("e"))? == ExprNode::Const { slot, levels: us })?;
             require(lvl <= view, "np-infer-nph-const reads a later view")?;
             s.np(NpFact::NpViewAny(block, first, lvl, slot, arity, ty_c))?;
-            shape(la_len(us)? == arity)?;
-            s.np(NpFact::NpEndsSort(ty_c, 1))
+            s.np(NpFact::NpEndsSort(ty_c, ends))?;
+            // `us.length == arity && endsInSort type`, computed arithmetically.
+            require(
+                n("res") == u64::from(la_len(us)? == arity) * ends,
+                "np-infer-nph-const computes another result",
+            )
         }
         "np-infer-nph-app" | "np-infer-nph-lam" | "np-infer-nph-let" => {
             let child = match (row.rule.as_str(), expr(n("e"))?) {
@@ -464,7 +477,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                 }
                 _ => return shape(false),
             };
-            s.np(NpFact::NpNonProof(block, first, n("b"), child, 1))
+            s.np(NpFact::NpNonProof(block, first, n("b"), child, n("res")))
         }
         "np-infer-ends-sort" => shape(matches!(*expr(n("e"))?, ExprNode::Sort { .. })),
         "np-infer-ends-pi" => {
@@ -476,8 +489,12 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                         body,
                     },
             )?;
-            s.np(NpFact::NpEndsSort(body, 1))
+            s.np(NpFact::NpEndsSort(body, n("res")))
         }
+        "np-infer-ends-other" => shape(!matches!(
+            *expr(n("e"))?,
+            ExprNode::Sort { .. } | ExprNode::Pi { .. }
+        )),
         _ => Err(Error(format!("unsupported infer rule {}", row.rule))),
     }
 }
