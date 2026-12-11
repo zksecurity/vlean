@@ -54,7 +54,9 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-walk-site-none" | "np-walk-site-pi" | "np-walk-site-let" | "np-walk-site-fvar"
         | "np-walk-site-ind" => site(r, rule),
         "np-walk-sites-nil" | "np-walk-sites-step" => sites(r, rule),
-        "np-walk-grpcheck-nil" | "np-walk-grpcheck-step" => grpcheck(r, rule),
+        "np-walk-grpcheck-nil" | "np-walk-grpcheck-step-head" | "np-walk-grpcheck-step-tail" => {
+            grpcheck(r, rule)
+        }
         "np-walk-grpnews-nil" | "np-walk-grpnews-step" => grpnews(r, rule),
         "np-walk-u4-nil" | "np-walk-u4-ord" | "np-walk-u4-rec" | "np-walk-u4-rec-short" => {
             u4(r, rule)
@@ -82,6 +84,9 @@ fn key(r: &Rule<'_>) -> Key {
 /// The view level of `ctx.find?`: the positivity context looks outside containers up in the
 /// source view (`NestedPublicRelaxedCertificate.lean` `relaxedCtx`).
 const SOURCE: u32 = 0;
+
+/// The bound on `t` of a kind code `c + 8t` (`NestFieldKind`, N2 §0): `c + 8t < 2^28`.
+const KIND_INDEX_BOUND: u32 = 1 << 25;
 
 /// `nestCtorEntry C (ctx.find? k)` (con-leche `Kernel/Inductives/Positivity.lean:422–432`), one
 /// rule per case; `none` is `ok = nPc = nF = 0`.
@@ -461,7 +466,9 @@ fn walk_hole(r: &mut Rule<'_>) {
     r.eq(len, n_idx);
     // `hfree`.
     x.occ_none(r, args, hi);
-    // `if kb = 0 then .recursive (i - ctx.nP) else .reflexive (i - ctx.nP)`.
+    // `if kb = 0 then .recursive (i - ctx.nP) else .reflexive (i - ctx.nP)`, encoded as the
+    // natural `c + 8t` (N2 §0): `t < 2^25` keeps the code below 2^28, so it cannot wrap.
+    r.lt(t.clone(), c(KIND_INDEX_BOUND));
     let kb_zero = r.s.is_zero(&r.g, kb);
     let code = c(2) - kb_zero + t.scale(8);
     let fact = field_fact(r, p, code, w);
@@ -627,7 +634,7 @@ fn walk_frame(r: &mut Rule<'_>) {
     // `hhdC : ∃ L, nestContainer ctx head = some (ds.length, L)`.
     let [_, _, _, n_ds, ..] = r.ea(ds.clone());
     r.need_fact(np_container_res(&k, hc.clone(), n_ds.clone(), cs0));
-    // `hinst`, `hkty` for every member.
+    // `hnd`, `hinst`, `hblk`, `hkty` for every member.
     r.need_fact(np_grp_check(
         &k,
         hi.clone(),
@@ -638,8 +645,8 @@ fn walk_frame(r: &mut Rule<'_>) {
         c(0),
     ));
     // `hgrp : grp.map (·.1) = head :: nestFrameMates ctx head`, the mates over the whole
-    // recorded block `nestBlockOf ctx head` (`IndCaps.all`). It entails `hnd` (the mates are
-    // `eraseDups` without `head`) and `hblk` (they are entries of `nestBlockOf ctx head`).
+    // recorded block `nestBlockOf ctx head` (`IndCaps.all`). `hnd` and `hblk` are read in the
+    // `NpGrpCheck` chain.
     r.need_fact(np_view_ind(
         &k,
         c(SOURCE),
@@ -993,9 +1000,10 @@ fn grp_member(r: &mut Rule<'_>, g_n: E, g_t: E, j: E) -> (E, E) {
     (cj, tj)
 }
 
-/// `WalkAt.frame`'s `hinst` and `hkty` (`NestedPublicPositiveWalk.lean:114, :119`) for the
-/// members `j…` of the group: `InstLit ctx hiP ⟨p.1, us, ds⟩ nI p.2` and `KeyAt … hiP p.1 us
-/// ds`.
+/// `WalkAt.frame`'s `hnd`, `hinst`, `hblk` and `hkty` (`NestedPublicPositiveWalk.lean:113–115,
+/// :119`) for the members `j…` of the group: `(grp.map (·.1)).Nodup` by `Nodup`'s cons
+/// equation (`gN[j] ∉ gN.drop (j+1)`), `InstLit ctx hiP ⟨p.1, us, ds⟩ nI p.2`, for a tail member
+/// `(nestBlockOf ctx head).contains p.1 = true`, and `KeyAt … hiP p.1 us ds`.
 fn grpcheck(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     let [hi_p, us, ds, g_n, g_t, j] = grp_fields(r);
@@ -1004,6 +1012,35 @@ fn grpcheck(r: &mut Rule<'_>, rule: &str) {
         r.eq(j.clone(), len);
     } else {
         let (cj, tj) = grp_member(r, g_n.clone(), g_t.clone(), j.clone());
+        // `hnd`: `(grp.map (·.1)).Nodup`, at `gN[j] :: gN.drop (j+1)`: `gN[j] ∉ gN.drop (j+1)`.
+        let tl = r.n("tl");
+        r.need_fact(np_drop_l(g_n.clone(), j.clone() + c(1), tl.clone()));
+        r.need(Bus::IndMember, [cj.clone(), tl, c(0)]);
+        if rule == "np-walk-grpcheck-step-head" {
+            r.eq(j.clone(), c(0));
+        } else {
+            // `hblk : ∀ p ∈ grp.tail, (nestBlockOf ctx (grp.headD default).1).contains p.1`, where
+            // `nestBlockOf ctx C` is `caps.all` of `ctx.find? C = some (.indInfo _ caps)`
+            // (`Positivity.lean:755–758`).
+            r.lt(c(0), j.clone());
+            let [g0, hc] = ["g0", "hc"].map(|f| r.n(f));
+            r.need(Bus::Get, [g_n.clone(), c(0), g0.clone()]);
+            r.ex(g0, CONST, std::slice::from_ref(&hc));
+            let [v_arity, v_ty, v_nparams, v_n_idx, all, v_ctors] =
+                ["v_arity", "v_ty", "v_nparams", "v_n_idx", "all", "v_ctors"].map(|f| r.n(f));
+            r.need_fact(np_view_ind(
+                &k,
+                c(SOURCE),
+                hc,
+                v_arity,
+                v_ty,
+                v_nparams,
+                v_n_idx,
+                all.clone(),
+                v_ctors,
+            ));
+            r.need(Bus::IndMember, [cj.clone(), all, c(1)]);
+        }
         let n_i = r.n("n_i");
         r.need_fact(np_inst_lit(
             &k,

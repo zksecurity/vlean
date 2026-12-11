@@ -21,7 +21,8 @@ that the two agree.
 | `np-walk-progscoped-nil` | EA: `block, p_k`; N: `d, first, j` | `NpProgScoped(block,first,p_k,d,j)` | — |
 | `np-walk-progscoped-cons` | E: `head, kt`; EA: `args, block, p_k`; N: `d, first, j` | `NpProgScoped(block,first,p_k,d,j)` | — |
 | `np-walk-grpcheck-nil` | EA: `block, ds, g_n, g_t`; LA: `us`; N: `first, hi_p, j` | `NpGrpCheck(block,first,hi_p,us,ds,g_n,g_t,j)` | — |
-| `np-walk-grpcheck-step` | C: `cj`; E: `gj, tj`; EA: `block, ds, g_n, g_t`; LA: `us`; N: `first, hi_p, j, n_i` | `NpGrpCheck(block,first,hi_p,us,ds,g_n,g_t,j)` | — |
+| `np-walk-grpcheck-step-head` | C: `cj`; E: `gj, tj`; EA: `block, ds, g_n, g_t, tl`; LA: `us`; N: `first, hi_p, j, n_i` | `NpGrpCheck(block,first,hi_p,us,ds,g_n,g_t,j)` | — |
+| `np-walk-grpcheck-step-tail` | C: `cj, hc`; E: `g0, gj, tj, v_ty`; EA: `all, block, ds, g_n, g_t, tl, v_ctors`; LA: `us`; N: `first, hi_p, j, n_i, v_arity, v_n_idx, v_nparams` | `NpGrpCheck(block,first,hi_p,us,ds,g_n,g_t,j)` | — |
 | `np-walk-grpnews-nil` | EA: `bases, block, ds, g_n, g_t, holes, keys`; LA: `us`; N: `first, hi_p, j` | `NpGrpNews(block,first,hi_p,us,ds,g_n,g_t,0,keys,holes,bases)` | — |
 | `np-walk-grpnews-step` | C: `cj`; E: `base, cu, gj, hole, kt, tj`; EA: `bases, bases_prime, block, ds, g_n, g_t, holes, holes_prime, keys, keys_prime`; LA: `us`; N: `first, hi_p, j` | `NpGrpNews(block,first,hi_p,us,ds,g_n,g_t,j+1,keys_prime,holes_prime,bases_prime)` | — |
 | `np-walk-u4-nil` | E: `cur`; EA: `block, ks, nds`; N: `first, hi, i` | `NpU4(block,first,hi,ks,nds,cur,i)` | — |

@@ -9,6 +9,9 @@ use crate::{natural, number, require, Error, Result, Stores};
 /// The view level of `ctx.find?` (the source view).
 const SOURCE: u64 = 0;
 
+/// The bound on `t` of a kind code `c + 8t` (`NestFieldKind`, N2 §0): `c + 8t < 2^28`.
+const KIND_INDEX_BOUND: u64 = 1 << 25;
+
 /// The fact a `walk` row concludes.
 pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let n = |name| number(&row.fields, name);
@@ -24,16 +27,18 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-walk-notin-nil" | "np-walk-notin-cons" => {
             NpFact::NpNotIn(b, f, n("act"), n("key"), n("j"))
         }
-        "np-walk-grpcheck-nil" | "np-walk-grpcheck-step" => NpFact::NpGrpCheck(
-            b,
-            f,
-            n("hi_p"),
-            n("us"),
-            n("ds"),
-            n("g_n"),
-            n("g_t"),
-            n("j"),
-        ),
+        "np-walk-grpcheck-nil" | "np-walk-grpcheck-step-head" | "np-walk-grpcheck-step-tail" => {
+            NpFact::NpGrpCheck(
+                b,
+                f,
+                n("hi_p"),
+                n("us"),
+                n("ds"),
+                n("g_n"),
+                n("g_t"),
+                n("j"),
+            )
+        }
         "np-walk-grpnews-nil" => NpFact::NpGrpNews(
             b,
             f,
@@ -626,6 +631,10 @@ fn walk(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
             occ(w, hi, 1)?;
             let args = fvar_head(w)?;
             require(n_p <= i && i < hi0, "np-walk-hole is no member hole")?;
+            require(
+                i - n_p < KIND_INDEX_BOUND,
+                "np-walk-hole kind code exceeds 28 bits",
+            )?;
             s.np(NpFact::NpMem(
                 b,
                 f,
@@ -957,8 +966,34 @@ fn groups(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()>
             j == len(stores, g_n)?,
             "np-walk-grpcheck-nil has a member left",
         ),
-        "np-walk-grpcheck-step" => {
+        "np-walk-grpcheck-step-head" | "np-walk-grpcheck-step-tail" => {
             let (cj, tj) = member()?;
+            // `hnd`: `gN[j] ∉ gN.drop (j+1)`.
+            let tl = n("tl");
+            s.np(NpFact::NpDropL(g_n, natural(j + 1)?, tl))?;
+            s.premise(Fact::Member(cj, tl, 0))?;
+            if row.rule == "np-walk-grpcheck-step-head" {
+                require(j == 0, "np-walk-grpcheck-step-head is not at the head")?;
+            } else {
+                // `hblk`: `(nestBlockOf ctx head).contains gN[j]`.
+                require(j > 0, "np-walk-grpcheck-step-tail is at the head")?;
+                let (g0, hc, all) = (n("g0"), n("hc"), n("all"));
+                s.premise(Fact::Get(g_n, 0, g0))?;
+                shape(row, const_slot(stores, g0)? == Some(hc))?;
+                s.np(NpFact::NpViewInd(
+                    b,
+                    f,
+                    SOURCE,
+                    hc,
+                    n("v_arity"),
+                    n("v_ty"),
+                    n("v_nparams"),
+                    n("v_n_idx"),
+                    all,
+                    n("v_ctors"),
+                ))?;
+                s.premise(Fact::Member(cj, all, 1))?;
+            }
             s.np(NpFact::NpInstLit(b, f, hi_p, cj, us, ds, n("n_i"), tj))?;
             s.np(NpFact::NpKeyAt(b, f, hi_p, cj, us, ds))?;
             s.np(NpFact::NpGrpCheck(

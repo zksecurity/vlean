@@ -73,7 +73,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-rootloop-next",
     "np-walk-root",
     "np-walk-grpcheck-nil",
-    "np-walk-grpcheck-step",
+    "np-walk-grpcheck-step-head",
+    "np-walk-grpcheck-step-tail",
     "np-walk-grpnews-nil",
     "np-walk-grpnews-step",
     "np-walk-u4-nil",
@@ -1829,29 +1830,75 @@ fn group(w: &mut W, grp: &[(u64, Cl)], ds: &[Cl], hi_p: u64) -> Vec<(&'static st
     ]
 }
 
-/// Derive `NpGrpCheck(…, 0)`, stating `NpInstLit` and `NpKeyAt` of every member.
-fn grpcheck(w: &mut W, grp: &[(u64, Cl)], ds: &[Cl], hi_p: u64) {
+/// Derive `NpGrpCheck(…, 0)` for the group `grp` of a container whose recorded block
+/// (`NpViewInd.all`) is `all`, stating `NpInstLit`, `NpKeyAt`, `NpDropL` and the view record by
+/// hand.
+fn grpcheck(w: &mut W, grp: &[(u64, Cl)], all: &[u64], ds: &[Cl], hi_p: u64) {
+    let slots: Vec<_> = grp.iter().map(|(c, _)| *c).collect();
+    for (j, c) in slots.iter().enumerate() {
+        assert!(!slots[j + 1..].contains(c), "the group has a duplicate");
+        assert!(j == 0 || all.contains(c), "a mate is outside the block");
+    }
+    grpcheck_rows(w, grp, all, ds, hi_p, 1);
+}
+
+/// The `NpGrpCheck` rows of `grp`, the members below `tail_from` through `step-head`, whether
+/// or not the group passes.
+fn grpcheck_rows(
+    w: &mut W,
+    grp: &[(u64, Cl)],
+    all: &[u64],
+    ds: &[Cl],
+    hi_p: u64,
+    tail_from: usize,
+) {
     let g = group(w, grp, ds, hi_p);
-    let names: Vec<_> = grp.iter().map(|(c, _)| w.name(*c)).collect();
+    let slots: Vec<_> = grp.iter().map(|(c, _)| *c).collect();
+    let names: Vec<_> = slots.iter().map(|&c| w.name(c)).collect();
     let types: Vec<_> = grp.iter().map(|(_, t)| w.store(t)).collect();
     w.row(
         "np-walk-grpcheck-nil",
         &[&g[..], &[("j", grp.len() as u64)]].concat(),
     );
+    let ty = w.store(&cl::sort0());
+    let (all_id, ctors) = (w.names(all), w.rows.exprs(&[]));
     for (j, (cj, _)) in grp.iter().enumerate().rev() {
         let (gj, tj) = (w.get(&names, j), w.get(&types, j));
         let values = w.k(&[hi_p, *cj, g[1].1, g[2].1, 0, tj]);
         w.assume(Bus::NpInstLit, &values);
         let values = w.k(&[hi_p, *cj, g[1].1, g[2].1]);
         w.assume(Bus::NpKeyAt, &values);
+        let tl = w.names(&slots[j + 1..]);
+        w.assume(Bus::NpDropL, &[g[3].1, j as u64 + 1, tl]);
+        w.member(*cj, &slots[j + 1..]);
         let step = [
             ("j", j as u64),
             ("gj", gj),
             ("cj", *cj),
             ("tj", tj),
             ("n_i", 0),
+            ("tl", tl),
         ];
-        w.row("np-walk-grpcheck-step", &[&g[..], &step].concat());
+        if j < tail_from {
+            w.row("np-walk-grpcheck-step-head", &[&g[..], &step].concat());
+        } else {
+            let head = w.get(&names, 0);
+            let values = w.k(&[0, slots[0], 0, ty, 0, 0, all_id, ctors]);
+            w.assume(Bus::NpViewInd, &values);
+            w.member(*cj, all);
+            let view = [
+                ("g0", head),
+                ("hc", slots[0]),
+                ("v_arity", 0),
+                ("v_ty", ty),
+                ("v_nparams", 0),
+                ("v_n_idx", 0),
+                ("all", all_id),
+                ("v_ctors", ctors),
+            ];
+            let row = [&g[..], &step, &view].concat();
+            w.row("np-walk-grpcheck-step-tail", &row);
+        }
     }
 }
 
@@ -1859,19 +1906,61 @@ fn grpcheck(w: &mut W, grp: &[(u64, Cl)], ds: &[Cl], hi_p: u64) {
 fn grpcheck_nil_and_step() {
     let m = Mutations::new();
     let mut w = W::new();
-    let grp = [(1, cl::sort0()), (2, cl::pi(cl::sort0(), cl::sort0()))];
-    grpcheck(&mut w, &grp, &[cl::bvar(0)], 2);
+    let grp = [
+        (1, cl::sort0()),
+        (2, cl::pi(cl::sort0(), cl::sort0())),
+        (3, cl::sort0()),
+    ];
+    grpcheck(&mut w, &grp, &[2, 1, 3], &[cl::bvar(0)], 2);
     w.rows.accept(&m);
     // Rejected: `nil` before the last member.
     let mut w = W::new();
-    grpcheck(&mut w, &grp, &[cl::bvar(0)], 2);
-    w.rows.set("np-walk-grpcheck-nil", 0, "j", 1);
-    w.rows.remove("np-walk-grpcheck-step", 0);
+    grpcheck(&mut w, &grp, &[2, 1, 3], &[cl::bvar(0)], 2);
+    w.rows.set("np-walk-grpcheck-nil", 0, "j", 2);
+    w.rows.remove("np-walk-grpcheck-step-tail", 0);
     w.rows.reject(
         &m,
         "has a member left",
         Expect::Air(air_of(&m, "np-walk-grpcheck-nil")),
         "grpcheck-nil early",
+    );
+    // Rejected (`hnd`): a group name repeated. Member 0's `drop 1` holds it: the head step reads
+    // `IndMember = 0` where the derivation gives 1.
+    let dup = [(1, cl::sort0()), (2, cl::sort0()), (1, cl::sort0())];
+    let mut w = W::new();
+    grpcheck_rows(&mut w, &dup, &[1, 2], &[cl::bvar(0)], 2, 1);
+    w.rows.reject(
+        &m,
+        "missing structural premise Member(",
+        Expect::Bus(Bus::IndMember),
+        "grpcheck duplicated name",
+    );
+    // Rejected (`hblk`): a mate outside the container's recorded block.
+    let mut w = W::new();
+    grpcheck_rows(&mut w, &grp, &[1, 2], &[cl::bvar(0)], 2, 1);
+    w.rows.reject(
+        &m,
+        "missing structural premise Member(",
+        Expect::Bus(Bus::IndMember),
+        "grpcheck mate outside the block",
+    );
+    // Rejected: the head row at a tail member (`j = 0`), which would skip `hblk`.
+    let mut w = W::new();
+    grpcheck_rows(&mut w, &grp, &[1, 2], &[cl::bvar(0)], 2, 3);
+    w.rows.reject(
+        &m,
+        "is not at the head",
+        Expect::Air(air_of(&m, "np-walk-grpcheck-step-head")),
+        "grpcheck head row at a tail member",
+    );
+    // Rejected: the tail row at the head (`j ≥ 1`).
+    let mut w = W::new();
+    grpcheck_rows(&mut w, &grp, &[2, 1, 3], &[cl::bvar(0)], 2, 0);
+    w.rows.reject(
+        &m,
+        "is at the head",
+        Expect::Bus(Bus::Range12),
+        "grpcheck tail row at the head",
     );
 }
 

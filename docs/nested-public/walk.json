@@ -600,7 +600,7 @@
       "premises": []
     },
     {
-      "rule": "np-walk-grpcheck-step",
+      "rule": "np-walk-grpcheck-step-head",
       "fields": {
         "block": "expression_array",
         "first": "natural",
@@ -613,7 +613,37 @@
         "gj": "expression",
         "cj": "slot",
         "tj": "expression",
-        "n_i": "natural"
+        "n_i": "natural",
+        "tl": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpGrpCheck(block,first,hi_p,us,ds,g_n,g_t,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-grpcheck-step-tail",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "hi_p": "natural",
+        "us": "level_array",
+        "ds": "expression_array",
+        "g_n": "expression_array",
+        "g_t": "expression_array",
+        "j": "natural",
+        "gj": "expression",
+        "cj": "slot",
+        "tj": "expression",
+        "n_i": "natural",
+        "tl": "expression_array",
+        "g0": "expression",
+        "hc": "slot",
+        "v_arity": "natural",
+        "v_ty": "expression",
+        "v_nparams": "natural",
+        "v_n_idx": "natural",
+        "all": "expression_array",
+        "v_ctors": "expression_array"
       },
       "ranked": false,
       "conclusion": "NpGrpCheck(block,first,hi_p,us,ds,g_n,g_t,j)",
