@@ -67,6 +67,8 @@ pub(super) struct Apart {
     pub skip: Vec<Bus>,
     /// Derive `pair` and `headsat` by their right `||` arm (`x` a proof head, `y` not).
     pub right: bool,
+    /// Derive `nonProofHead` of fvar sides by `infer`'s `nph-fvar` and `ends-*` rows.
+    pub real_nph: bool,
 }
 
 impl Apart {
@@ -87,6 +89,7 @@ impl Apart {
             seen: BTreeSet::new(),
             skip: Vec::new(),
             right: false,
+            real_nph: false,
         }
     }
 
@@ -239,6 +242,11 @@ impl Apart {
     /// The `nonProofHead` facts of the chosen `||` arm; returns the rule `{base}-{left,right}`.
     fn non_proof(&mut self, base: &str, x: u64, y: u64) -> String {
         let (b, f) = (self.block, self.first);
+        if self.real_nph {
+            self.nph(x);
+            self.nph(y);
+            return format!("{base}-{}", if self.right { "right" } else { "left" });
+        }
         if self.right {
             self.assume(Bus::NpNonProof, &[b, f, B, x, 0]);
             self.assume(Bus::NpNonProof, &[b, f, B, y, 1]);
@@ -247,6 +255,23 @@ impl Apart {
             self.assume(Bus::NpNonProof, &[b, f, B, x, 1]);
             format!("{base}-left")
         }
+    }
+
+    /// `nonProofHead view e` of `e = fvar i t` by `infer`'s rows: `nph-fvar` reading
+    /// `endsInSort t` from `ends-sort` (a sort) or `ends-other` (neither a sort nor a `∀`).
+    fn nph(&mut self, e: u64) {
+        let ExprNode::Fvar { level, ty } = self.rows.expr(e).node else {
+            panic!("nph of a non-fvar");
+        };
+        let res = if matches!(self.rows.expr(ty).node, ExprNode::Sort { .. }) {
+            self.row("np-infer-ends-sort", &[("e", ty)]);
+            1
+        } else {
+            self.row("np-infer-ends-other", &[("e", ty)]);
+            0
+        };
+        let fields = [("b", B), ("e", e), ("i", level), ("t", ty), ("res", res)];
+        self.krow("np-infer-nph-fvar", &fields);
     }
 
     /// `ApartHeadData … d x` with the type `Sort 1 : Sort 2`.
@@ -987,31 +1012,40 @@ fn param_and_key() {
     t.krow("np-apart-key-lv", &key);
     t.rows.accept(&m);
 
-    // Rejected: each `open` arm on terms where its tests fail.
-    for (arm, header, expected) in [
-        ("abvar", false, None),
-        ("bbvar", false, None),
-        ("afvar", true, Some(Bus::Range12)),
-        ("bfvar", true, Some(Bus::Range12)),
+    // Rejected: each `open` arm with each of its premises failing in turn (`p0 = fvar 0`,
+    // `f3 = fvar 3`, `bv = bvar 0`, `|pfvs| = 1`).
+    for (arm, a, b, expected) in [
+        ("abvar", "p0", "p0", None),
+        ("bbvar", "bv", "bv", None),
+        ("bbvar", "p0", "p0", None),
+        ("afvar", "p0", "p0", Some(Bus::Range12)),
+        ("afvar", "f3bv", "p0", None),
+        ("afvar", "f3", "bv", None),
+        ("bfvar", "p0", "p0", Some(Bus::Range12)),
+        ("bfvar", "f3", "f3", Some(Bus::Range12)),
+        ("bfvar", "p0bv", "f3", None),
+        ("bfvar", "p0", "f3bv", None),
     ] {
         let mut t = Apart::new();
+        let header = arm.ends_with("fvar");
         let hdr = if header { t.hdr_a() } else { Vec::new() };
         let s0 = t.rows.sort_zero();
-        let p0 = t.rows.fvar(0, s0);
-        let bv = t.rows.bvar(0);
-        // `abvar`: `a` is closed; `bbvar`: `a` has a loose bvar; the `fvar` arms: in scope.
-        let (a, b) = match arm {
-            "bbvar" => (bv, bv),
-            _ => (p0, p0),
+        let (p0, f3, bv) = (t.rows.fvar(0, s0), t.rows.fvar(3, s0), t.rows.bvar(0));
+        let (f3bv, p0bv) = (t.rows.app(f3, bv), t.rows.app(p0, bv));
+        let term = |name: &str| match name {
+            "p0" => p0,
+            "f3" => f3,
+            "bv" => bv,
+            "f3bv" => f3bv,
+            _ => p0bv,
         };
         let rule = format!("np-apart-param-open-{arm}");
-        t.krow(
-            &rule,
-            &[&[("h", 0), ("d", 1), ("a", a), ("b", b)][..], &hdr].concat(),
-        );
+        let fields = [("h", 0), ("d", 1), ("a", term(a)), ("b", term(b))];
+        t.krow(&rule, &[&fields[..], &hdr].concat());
         let expected = expected.map_or(Expect::Air(air_of(&m, &rule)), Expect::Bus);
+        let label = format!("{rule} on {a}, {b}");
         t.rows
-            .reject(&m, "scope arm does not hold", expected, &rule);
+            .reject(&m, "scope arm does not hold", expected, &label);
     }
     // Rejected: `rigid` on a side with a loose bound variable.
     let mut t = Apart::new();
@@ -1179,5 +1213,40 @@ fn param_and_key() {
         t.krow(rule, &key);
         t.rows
             .reject(&m, &missing("ClEqL"), Expect::Bus(Bus::ClEqL), rule);
+    }
+}
+
+/// The right `||` arm of `pair` and `headsat` with `nonProofHead` from `infer`'s rows: `x = fvar
+/// 6 : P` with `P = fvar 5 : Sort 0` (not a sort, so `false`), `y = fvar 7 : Sort 0` (`true`).
+#[test]
+fn non_proof_right_arm_from_infer() {
+    let m = Mutations::new();
+    let build = |rule: &str, x_sort: bool, y_sort: bool| {
+        let mut t = Apart::new();
+        t.right = true;
+        t.real_nph = true;
+        let s0 = t.rows.sort_zero();
+        let p = t.rows.fvar(5, s0);
+        let (tx, ty) = (if x_sort { s0 } else { p }, if y_sort { s0 } else { p });
+        let (x, y) = (t.rows.fvar(6, tx), t.rows.fvar(7, ty));
+        if rule == "pair" {
+            t.pair(3, x, y);
+        } else {
+            t.heads_at(3, x, y);
+        }
+        t
+    };
+    for rule in ["pair", "headsat"] {
+        build(rule, false, true).rows.accept(&m);
+        // `x` is not a proof head (its type ends in a sort); `y` is one.
+        for (x_sort, y_sort) in [(true, true), (false, false)] {
+            let label = format!("{rule}-right on ({x_sort}, {y_sort})");
+            build(rule, x_sort, y_sort).rows.reject(
+                &m,
+                &missing("NpNonProof"),
+                Expect::Bus(Bus::NpNonProof),
+                &label,
+            );
+        }
     }
 }
