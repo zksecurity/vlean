@@ -22,9 +22,8 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "params-here" | "params-skip" | "params-shortl" | "params-shortr" => {
             NpFact::NpParamsApart(k().0, k().1, n("h"), n("d"), n("as"), n("bs"), n("j"))
         }
-        "param-open" | "param-rigid" => {
-            NpFact::NpParamApart(k().0, k().1, n("h"), n("d"), n("a"), n("b"))
-        }
+        "param-open-abvar" | "param-open-bbvar" | "param-open-afvar" | "param-open-bfvar"
+        | "param-rigid" => NpFact::NpParamApart(k().0, k().1, n("h"), n("d"), n("a"), n("b")),
         "at-direct" | "at-spine" | "at-heads" => {
             NpFact::NpApart(k().0, k().1, n("h"), n("d"), n("x"), n("y"))
         }
@@ -174,30 +173,36 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         }
         "params-shortl" => {
             let j = n("j");
-            shape(len(n("as"))? <= j && j < len(n("bs"))?)
+            shape(len(n("as"))? <= j)?;
+            get(n("bs"), j, n("b"))
         }
         "params-shortr" => {
             let j = n("j");
-            shape(j < len(n("as"))? && len(n("bs"))? <= j)
+            shape(len(n("bs"))? <= j)?;
+            get(n("as"), j, n("a"))
         }
-        "param-open" => {
-            let (params, ..) = hdr_a(s, row)?;
-            let pfvs = len(params)?;
+        arm @ ("param-open-abvar" | "param-open-bbvar" | "param-open-afvar"
+        | "param-open-bfvar") => {
             let (a, b) = (
                 stores.expressions.get(n("a"))?,
                 stores.expressions.get(n("b"))?,
             );
-            let failing = match n("w") {
-                0 => a.lbr != 0,
-                1 => b.lbr != 0,
-                2 => a.fvb > pfvs,
-                3 => b.fvb > pfvs,
-                _ => false,
+            let ok = match arm {
+                "param-open-abvar" => a.lbr != 0,
+                "param-open-bbvar" => a.lbr == 0 && b.lbr != 0,
+                _ => {
+                    let (params, ..) = hdr_a(s, row)?;
+                    let pfvs = len(params)?;
+                    a.lbr == 0
+                        && b.lbr == 0
+                        && if arm == "param-open-afvar" {
+                            a.fvb > pfvs
+                        } else {
+                            a.fvb <= pfvs && pfvs < b.fvb
+                        }
+                }
             };
-            require(
-                failing,
-                "np-apart-param-open: the named scope conjunct holds",
-            )
+            require(ok, &format!("{rule}: the scope arm does not hold"))
         }
         "param-rigid" => {
             let (params, t_holes, sh_lv, names) = hdr_a(s, row)?;

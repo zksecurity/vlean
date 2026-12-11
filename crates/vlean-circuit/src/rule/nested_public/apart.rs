@@ -19,7 +19,10 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-apart-params-skip" => params_skip(r),
         "np-apart-params-shortl" => params_short(r, true),
         "np-apart-params-shortr" => params_short(r, false),
-        "np-apart-param-open" => param_open(r),
+        "np-apart-param-open-abvar" => param_open(r, 0),
+        "np-apart-param-open-bbvar" => param_open(r, 1),
+        "np-apart-param-open-afvar" => param_open(r, 2),
+        "np-apart-param-open-bfvar" => param_open(r, 3),
         "np-apart-param-rigid" => param_rigid(r),
         "np-apart-at-direct" => at_direct(r),
         "np-apart-at-spine" => at_spine(r),
@@ -217,18 +220,20 @@ fn params_skip(r: &mut Rule<'_>) {
 }
 
 /// `ParamsApartAt.shortL : … [] (b :: bs)` and `ParamsApartAt.shortR : … (a :: as) []`, over
-/// `drop j`: the empty side has `|· | ≤ j`, the other `j < |·|`.
+/// `drop j`: the empty side has `|·| ≤ j` (`drop j = []`), the other has its head at `j`
+/// (`Get`, the index form of `b :: bs`).
 fn params_short(r: &mut Rule<'_>, left: bool) {
     let k = key(r);
     let [h, d, as_, bs, j] = ["h", "d", "as", "bs", "j"].map(|key| r.n(key));
-    let (la, lb) = (len(r, as_.clone()), len(r, bs.clone()));
-    if left {
-        r.le(la, j.clone());
-        r.lt(j.clone(), lb);
+    let (empty, other) = if left {
+        (as_.clone(), bs.clone())
     } else {
-        r.lt(j.clone(), la);
-        r.le(lb, j.clone());
-    }
+        (bs.clone(), as_.clone())
+    };
+    let le = len(r, empty);
+    r.le(le, j.clone());
+    let x = r.n(if left { "b" } else { "a" });
+    r.need(Bus::Get, [other, j.clone(), x]);
     r.give_fact(np_params_apart(&k, h, d, as_, bs, j));
 }
 
@@ -272,13 +277,34 @@ pub(super) fn abs_canon(r: &mut Rule<'_>, hdr: &HdrA, e: E, canon: E, image: E) 
 }
 
 /// `ParamApartAt.open_ (scope : (a.bvarB == 0 && b.bvarB == 0 && decide (a.fvarB ≤ pfvs.length)
-/// && decide (b.fvarB ≤ pfvs.length)) = false)`.
-fn param_open(r: &mut Rule<'_>) {
+/// && decide (b.fvarB ≤ pfvs.length)) = false)` (`NestedPublicSelection.lean:18–19`), one rule
+/// per `&&` arm reaching `false`: `arm` 0 `a.bvarB ≠ 0`; 1 `a.bvarB = 0`, `b.bvarB ≠ 0`; 2 both
+/// 0, `a.fvarB > |pfvs|`; 3 both 0, `a.fvarB ≤ |pfvs| < b.fvarB`.
+fn param_open(r: &mut Rule<'_>, arm: u32) {
     let k = key(r);
     let [h, d, a, b] = ["h", "d", "a", "b"].map(|key| r.n(key));
-    let hdr = hdr_a(r, &k);
-    let n = len(r, hdr.params);
-    scope_fails(r, a.clone(), b.clone(), n);
+    let (ea, eb) = (
+        expression(&mut r.s, &r.g, a.clone()),
+        expression(&mut r.s, &r.g, b.clone()),
+    );
+    if arm == 0 {
+        differ(r, ea.lbr, c(0));
+    } else {
+        r.eq(ea.lbr, c(0));
+        if arm == 1 {
+            differ(r, eb.lbr, c(0));
+        } else {
+            r.eq(eb.lbr, c(0));
+            let hdr = hdr_a(r, &k);
+            let n = len(r, hdr.params);
+            if arm == 2 {
+                r.lt(n, ea.fvb);
+            } else {
+                r.le(ea.fvb, n.clone());
+                r.lt(n, eb.fvb);
+            }
+        }
+    }
     r.give_fact(np_param_apart(&k, h, d, a, b));
 }
 

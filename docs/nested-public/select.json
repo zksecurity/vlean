@@ -53,15 +53,7 @@
         "lvls": "level_array",
         "ds": "expression_array",
         "ty": "expression",
-        "c": "natural",
-        "n_pc": "natural",
-        "n_idx": "natural",
-        "member": "natural",
-        "n_ctors": "natural",
-        "ind": "slot",
-        "m_lvls": "level_array",
-        "m_ds": "expression_array",
-        "former_ty": "expression"
+        "c": "natural"
       },
       "ranked": false,
       "conclusion": "NpRowCls(block,first,ctor,lvls,ds,ty,c+1)",
@@ -77,15 +69,7 @@
         "ds": "expression_array",
         "ty": "expression",
         "c": "natural",
-        "at": "natural",
-        "n_pc": "natural",
-        "n_idx": "natural",
-        "member": "natural",
-        "n_ctors": "natural",
-        "ind": "slot",
-        "m_lvls": "level_array",
-        "m_ds": "expression_array",
-        "former_ty": "expression"
+        "at": "natural"
       },
       "ranked": false,
       "conclusion": "NpRowCls(block,first,ctor,lvls,ds,ty,c+1)",
@@ -101,15 +85,7 @@
         "ds": "expression_array",
         "ty": "expression",
         "c": "natural",
-        "at": "natural",
-        "n_pc": "natural",
-        "n_idx": "natural",
-        "member": "natural",
-        "n_ctors": "natural",
-        "ind": "slot",
-        "m_lvls": "level_array",
-        "m_ds": "expression_array",
-        "former_ty": "expression"
+        "at": "natural"
       },
       "ranked": false,
       "conclusion": "NpRowCls(block,first,ctor,lvls,ds,ty,c+1)",
@@ -121,10 +97,19 @@
         "block": "expression_array",
         "first": "natural",
         "c": "natural",
-        "ctor": "slot"
+        "j": "natural",
+        "ctor": "slot",
+        "n_pc": "natural",
+        "n_idx": "natural",
+        "member": "natural",
+        "n_ctors": "natural",
+        "ind": "slot",
+        "m_lvls": "level_array",
+        "m_ds": "expression_array",
+        "former_ty": "expression"
       },
       "ranked": false,
-      "conclusion": "NpRowClsCtor(block,first,c,ctor,0,0,0)",
+      "conclusion": "NpRowClsCtor(block,first,c,ctor,j,0,0)",
       "premises": []
     },
     {
@@ -138,7 +123,7 @@
         "ctor": "slot"
       },
       "ranked": false,
-      "conclusion": "NpRowClsCtor(block,first,c,ctor,j+1,1,j)",
+      "conclusion": "NpRowClsCtor(block,first,c,ctor,j,1,j)",
       "premises": []
     },
     {
@@ -155,7 +140,7 @@
         "slot": "slot"
       },
       "ranked": false,
-      "conclusion": "NpRowClsCtor(block,first,c,ctor,j+1,hit,at)",
+      "conclusion": "NpRowClsCtor(block,first,c,ctor,j,hit,at)",
       "premises": []
     },
     {
@@ -363,7 +348,7 @@
       "premises": []
     },
     {
-      "rule": "np-select-pairno-neq",
+      "rule": "np-select-pairno-neq-form-form",
       "fields": {
         "block": "expression_array",
         "first": "natural",
@@ -373,6 +358,96 @@
         "cb": "expression",
         "xa": "expression",
         "xb": "expression",
+        "params": "expression_array",
+        "holes": "expression_array",
+        "t_holes": "expression_array",
+        "phs": "expression_array",
+        "chs": "expression_array",
+        "names": "expression_array",
+        "recs": "expression_array",
+        "member_apps": "expression_array",
+        "id_lv": "level_array",
+        "sh_lv": "level_array",
+        "rec_lv": "level_array",
+        "elim": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpPairNo(block,first,a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-select-pairno-neq-form-alias",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "a": "expression",
+        "b": "expression",
+        "ca": "expression",
+        "cb": "expression",
+        "xa": "expression",
+        "xb": "expression",
+        "sa": "slot",
+        "sb": "slot",
+        "params": "expression_array",
+        "holes": "expression_array",
+        "t_holes": "expression_array",
+        "phs": "expression_array",
+        "chs": "expression_array",
+        "names": "expression_array",
+        "recs": "expression_array",
+        "member_apps": "expression_array",
+        "id_lv": "level_array",
+        "sh_lv": "level_array",
+        "rec_lv": "level_array",
+        "elim": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpPairNo(block,first,a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-select-pairno-neq-alias-form",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "a": "expression",
+        "b": "expression",
+        "ca": "expression",
+        "cb": "expression",
+        "xa": "expression",
+        "xb": "expression",
+        "sa": "slot",
+        "sb": "slot",
+        "params": "expression_array",
+        "holes": "expression_array",
+        "t_holes": "expression_array",
+        "phs": "expression_array",
+        "chs": "expression_array",
+        "names": "expression_array",
+        "recs": "expression_array",
+        "member_apps": "expression_array",
+        "id_lv": "level_array",
+        "sh_lv": "level_array",
+        "rec_lv": "level_array",
+        "elim": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpPairNo(block,first,a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-select-pairno-neq-alias-alias",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "a": "expression",
+        "b": "expression",
+        "ca": "expression",
+        "cb": "expression",
+        "xa": "expression",
+        "xb": "expression",
+        "sa": "slot",
+        "sb": "slot",
         "params": "expression_array",
         "holes": "expression_array",
         "t_holes": "expression_array",
@@ -467,20 +542,35 @@
       "premises": []
     },
     {
-      "rule": "np-select-aliasno-arity",
+      "rule": "np-select-aliasno-arity-n",
       "fields": {
         "block": "expression_array",
         "first": "natural",
         "n": "slot",
         "c": "slot",
-        "side": "natural",
+        "w": "natural",
+        "lvl": "natural",
+        "arity": "natural",
+        "ty": "expression",
+        "value": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpAliasNo(block,first,n,c)",
+      "premises": []
+    },
+    {
+      "rule": "np-select-aliasno-arity-c",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "n": "slot",
+        "c": "slot",
         "w": "natural",
         "lvl": "natural",
         "arity": "natural",
         "nparams": "natural",
         "n_idx": "natural",
         "ty": "expression",
-        "value": "expression",
         "all": "expression_array",
         "ctors": "expression_array"
       },

@@ -100,7 +100,8 @@
         "d": "natural",
         "j": "natural",
         "as": "expression_array",
-        "bs": "expression_array"
+        "bs": "expression_array",
+        "b": "expression"
       },
       "ranked": false,
       "conclusion": "NpParamsApart(block,first,h,d,as,bs,j)",
@@ -115,20 +116,74 @@
         "d": "natural",
         "j": "natural",
         "as": "expression_array",
-        "bs": "expression_array"
+        "bs": "expression_array",
+        "a": "expression"
       },
       "ranked": false,
       "conclusion": "NpParamsApart(block,first,h,d,as,bs,j)",
       "premises": []
     },
     {
-      "rule": "np-apart-param-open",
+      "rule": "np-apart-param-open-abvar",
       "fields": {
         "block": "expression_array",
         "first": "natural",
         "h": "natural",
         "d": "natural",
-        "w": "natural",
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpParamApart(block,first,h,d,a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-param-open-bbvar",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "h": "natural",
+        "d": "natural",
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpParamApart(block,first,h,d,a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-param-open-afvar",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "h": "natural",
+        "d": "natural",
+        "a": "expression",
+        "b": "expression",
+        "params": "expression_array",
+        "holes": "expression_array",
+        "t_holes": "expression_array",
+        "phs": "expression_array",
+        "chs": "expression_array",
+        "names": "expression_array",
+        "recs": "expression_array",
+        "member_apps": "expression_array",
+        "id_lv": "level_array",
+        "sh_lv": "level_array",
+        "rec_lv": "level_array",
+        "elim": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpParamApart(block,first,h,d,a,b)",
+      "premises": []
+    },
+    {
+      "rule": "np-apart-param-open-bfvar",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "h": "natural",
+        "d": "natural",
         "a": "expression",
         "b": "expression",
         "params": "expression_array",

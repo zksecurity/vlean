@@ -17,7 +17,10 @@ pub(super) const COVERED: &[&str] = &[
     "np-apart-params-skip",
     "np-apart-params-shortl",
     "np-apart-params-shortr",
-    "np-apart-param-open",
+    "np-apart-param-open-abvar",
+    "np-apart-param-open-bbvar",
+    "np-apart-param-open-afvar",
+    "np-apart-param-open-bfvar",
     "np-apart-param-rigid",
     "np-apart-at-direct",
     "np-apart-at-spine",
@@ -828,16 +831,21 @@ fn param_and_key() {
         ("xb", n),
     ];
     t.krow("np-apart-param-rigid", &[&rigid[..], &hdr[..]].concat());
-    // `open`: `bvar 0` (conjunct 0) and `fvar 3` (conjunct 2) against `Nat`.
+    // `open`, one row per `&&` arm: `bvar 0` and `fvar 3` against `Nat`, either side.
     let bv = t.rows.bvar(0);
     let f3 = t.rows.fvar(3, s0);
-    for (a, w) in [(bv, 0), (f3, 2)] {
-        let open = [("h", 0), ("d", d), ("a", a), ("b", n), ("w", w)];
-        t.krow("np-apart-param-open", &[&open[..], &hdr[..]].concat());
-    }
-    for (a, w) in [(bv, 1), (f3, 3)] {
-        let open = [("h", 0), ("d", d), ("a", n), ("b", a), ("w", w)];
-        t.krow("np-apart-param-open", &[&open[..], &hdr[..]].concat());
+    for (arm, a, b, header) in [
+        ("abvar", bv, n, false),
+        ("bbvar", n, bv, false),
+        ("afvar", f3, n, true),
+        ("bfvar", n, f3, true),
+    ] {
+        let open = [("h", 0), ("d", d), ("a", a), ("b", b)];
+        let hdr: &[(&str, u64)] = if header { &hdr } else { &[] };
+        t.krow(
+            &format!("np-apart-param-open-{arm}"),
+            &[&open[..], hdr].concat(),
+        );
     }
     // `params`: `[n, fvar 0]` against `[n, Nat]`: skip a literal pair, then `here`; and the
     // short cases.
@@ -869,9 +877,23 @@ fn param_and_key() {
     ];
     t.krow("np-apart-params-skip", &skip);
     let one = t.rows.exprs(&[n]);
-    let short = [("h", 0), ("d", d), ("as", one), ("bs", xs), ("j", 1)];
+    let short = [
+        ("h", 0),
+        ("d", d),
+        ("as", one),
+        ("bs", xs),
+        ("j", 1),
+        ("b", a1),
+    ];
     t.krow("np-apart-params-shortl", &short);
-    let short = [("h", 0), ("d", d), ("as", xs), ("bs", one), ("j", 1)];
+    let short = [
+        ("h", 0),
+        ("d", d),
+        ("as", xs),
+        ("bs", one),
+        ("j", 1),
+        ("a", a1),
+    ];
     t.krow("np-apart-params-shortr", &short);
     // `key`: class 0 at levels `[]` with parameters `xs`, against `ys` (levels equal) and
     // against levels `[zero]` (levels differ).
@@ -905,19 +927,32 @@ fn param_and_key() {
     t.krow("np-apart-key-lv", &key);
     t.rows.accept(&m);
 
-    // Rejected: `open` naming a conjunct that holds.
-    let mut t = Apart::new();
-    let hdr = t.hdr_a();
-    let s0 = t.rows.sort_zero();
-    let p0 = t.rows.fvar(0, s0);
-    let open = [("h", 0), ("d", 1), ("a", p0), ("b", p0), ("w", 2)];
-    t.krow("np-apart-param-open", &[&open[..], &hdr[..]].concat());
-    t.rows.reject(
-        &m,
-        "scope conjunct holds",
-        Expect::Bus(Bus::Range12),
-        "open in scope",
-    );
+    // Rejected: each `open` arm on terms where its tests fail.
+    for (arm, header, expected) in [
+        ("abvar", false, None),
+        ("bbvar", false, None),
+        ("afvar", true, Some(Bus::Range12)),
+        ("bfvar", true, Some(Bus::Range12)),
+    ] {
+        let mut t = Apart::new();
+        let hdr = if header { t.hdr_a() } else { Vec::new() };
+        let s0 = t.rows.sort_zero();
+        let p0 = t.rows.fvar(0, s0);
+        let bv = t.rows.bvar(0);
+        // `abvar`: `a` is closed; `bbvar`: `a` has a loose bvar; the `fvar` arms: in scope.
+        let (a, b) = match arm {
+            "bbvar" => (bv, bv),
+            _ => (p0, p0),
+        };
+        let rule = format!("np-apart-param-open-{arm}");
+        t.krow(
+            &rule,
+            &[&[("h", 0), ("d", 1), ("a", a), ("b", b)][..], &hdr].concat(),
+        );
+        let expected = expected.map_or(Expect::Air(air_of(&m, &rule)), Expect::Bus);
+        t.rows
+            .reject(&m, "scope arm does not hold", expected, &rule);
+    }
     // Rejected: `rigid` on a side with a loose bound variable.
     let mut t = Apart::new();
     let hdr = t.hdr_a();
@@ -1034,9 +1069,18 @@ fn param_and_key() {
         let lnil = t.rows.levels(&[]);
         let n = t.rows.cnst(t.nat, lnil);
         let xs = t.rows.exprs(&[n]);
+        let x = t.get(&[n], 0);
+        let side = if rule.ends_with("shortl") { "b" } else { "a" };
         t.krow(
             rule,
-            &[("h", 0), ("d", 1), ("as", xs), ("bs", xs), ("j", 0)],
+            &[
+                ("h", 0),
+                ("d", 1),
+                ("as", xs),
+                ("bs", xs),
+                ("j", 0),
+                (side, x),
+            ],
         );
         t.rows
             .reject(&m, "shape mismatch", Expect::Bus(Bus::Range12), rule);
