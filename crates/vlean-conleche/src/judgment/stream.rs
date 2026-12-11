@@ -65,6 +65,25 @@ pub enum StreamCompareAt {
 
 // fv/Spec/Rules/Families/NestedPublicStreamComparison.lean StreamCompareAt
 pub fn stream_compare_at(at: At, depth: Nat, a: &Expr, b: &Expr, t: &StreamCompareAt) -> Check {
+    super::observe::judge(
+        super::observe::Seen::Stream {
+            at,
+            d: depth,
+            a,
+            b,
+            t,
+        },
+        || stream_compare_at_unobserved(at, depth, a, b, t),
+    )
+}
+
+fn stream_compare_at_unobserved(
+    at: At,
+    depth: Nat,
+    a: &Expr,
+    b: &Expr,
+    t: &StreamCompareAt,
+) -> Check {
     const S: &str = "StreamCompareAt";
     match t {
         StreamCompareAt::Compare(c) => compare_at(at, depth, a, b, c),

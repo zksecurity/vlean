@@ -1280,6 +1280,23 @@ fn emit_selected_with_iota_choice(
     batch.materialize(&env)
 }
 
+/// Test support for the nested public emitter: a certificate that admits nothing and imports the
+/// constants `names` (with the constants their types reach), and the slot of each name.
+#[cfg(feature = "certificate-test-support")]
+pub fn import_only(
+    env: &Env,
+    boundary: &Boundary,
+    names: &[N],
+) -> R<(c::Certificate, HashMap<N, u64>)> {
+    let r = Recording::for_certificate();
+    let mut m = Materializer::new(env, &r, boundary);
+    for &n in names {
+        m.slot(n)?;
+    }
+    let slots = m.slots.clone();
+    Ok((m.finish(&[])?, slots))
+}
+
 /// The diagnostic of a declined nested inductive block.
 pub const NESTED_DECLINED: &str =
     "nested inductive blocks are not admitted: the circuit has no nested admission rule";

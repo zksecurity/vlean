@@ -8,6 +8,7 @@
 //! `vlean_conleche::check::check_relaxed` accepts it. A block it cannot certify is declined with
 //! the step or premise that failed.
 
+pub mod emit;
 pub mod source;
 pub mod term;
 pub mod witness;

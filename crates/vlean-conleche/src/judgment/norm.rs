@@ -199,6 +199,25 @@ pub struct HeadNormal {
 
 // fv/Spec/Rules/Families/NestedPublicNormalization.lean HeadNormalAt
 pub fn head_normal(stage: &Context, ps: &[Name], e: &Expr, nf: &Expr, t: &HeadNormal) -> Check {
+    super::observe::judge(
+        super::observe::Seen::HeadNormal {
+            stage,
+            ps,
+            e,
+            nf,
+            t,
+        },
+        || head_normal_unobserved(stage, ps, e, nf, t),
+    )
+}
+
+fn head_normal_unobserved(
+    stage: &Context,
+    ps: &[Name],
+    e: &Expr,
+    nf: &Expr,
+    t: &HeadNormal,
+) -> Check {
     head_reduction(e, nf, &t.red)?;
     raw_inert(stage, ps, nf, &t.inert)
 }
@@ -292,6 +311,12 @@ pub enum NormalAt {
 
 // fv/Spec/Rules/Families/NestedPublicNormalization.lean NormalAt
 pub fn normal_at(at: At, e: &Expr, nf: &Expr, t: &NormalAt) -> Check {
+    super::observe::judge(super::observe::Seen::Normal { at, e, nf, t }, || {
+        normal_at_unobserved(at, e, nf, t)
+    })
+}
+
+fn normal_at_unobserved(at: At, e: &Expr, nf: &Expr, t: &NormalAt) -> Check {
     match t {
         NormalAt::Head(h) => head_normal(at.stage, at.ps, e, nf, h),
         NormalAt::Path(n, p) => {

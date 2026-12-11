@@ -17,6 +17,12 @@ pub enum LevelShape {
 
 // fv/Spec/Rules/Families/NestedPublicComparison.lean LevelShape
 pub fn level_shape(a: &Expr, b: &Expr, t: &LevelShape) -> Check {
+    super::observe::judge(super::observe::Seen::LevelShape { a, b, t }, || {
+        level_shape_unobserved(a, b, t)
+    })
+}
+
+fn level_shape_unobserved(a: &Expr, b: &Expr, t: &LevelShape) -> Check {
     const J: &str = "LevelShape";
     match t {
         LevelShape::Refl => need(a == b, J, "refl", "conclusion"),
@@ -218,6 +224,19 @@ pub struct CompareAt {
 
 // fv/Spec/Rules/Families/NestedPublicComparison.lean CompareAt
 pub fn compare_at(at: At, depth: Nat, a: &Expr, b: &Expr, t: &CompareAt) -> Check {
+    super::observe::judge(
+        super::observe::Seen::Compare {
+            at,
+            d: depth,
+            a,
+            b,
+            t,
+        },
+        || compare_at_unobserved(at, depth, a, b, t),
+    )
+}
+
+fn compare_at_unobserved(at: At, depth: Nat, a: &Expr, b: &Expr, t: &CompareAt) -> Check {
     need(t.fuel <= COMPARISON_LIMIT, "CompareAt", "", "limit")?;
     compare_derivation(at, t.fuel, depth, a, b, &t.deriv)
 }

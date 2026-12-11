@@ -1,0 +1,302 @@
+//! The emission interface ([`Sink`]) and its implementation over a materialized certificate
+//! ([`CertSink`]).
+//!
+//! A sink interns store nodes and takes rule rows. Interning is structural: a node whose kind and
+//! child ids equal those of a stored node gets that node's id, so (children first) structurally
+//! equal terms get one id. This is the recorder obligation of N2 §0 decision 1: positive equality
+//! in the circuit is id equality.
+
+use std::collections::HashMap;
+
+use vlean_cert::{self as c, Field};
+use vlean_hash as h;
+
+/// A store id or a natural, as a rule field holds it.
+pub type Id = u64;
+
+/// Where emitted nodes and rows go. Implemented by [`CertSink`] (the recorder's certificate) and by
+/// the circuit's kernel test harness (`tests/kernel/tests/nested_public/producer.rs`).
+pub trait Sink {
+    /// The id of the level node `node`, interned.
+    fn level(&mut self, node: c::LevelNode) -> Id;
+    /// The id of the expression node `node`, interned; the store attributes (`lbr`, `fvb`, `lpb`,
+    /// axiom set) are computed from the children.
+    fn expr(&mut self, node: c::ExprNode) -> Id;
+    /// The id of the expression array `[entries…]` (its last snoc cell), interned cell by cell.
+    fn expr_array(&mut self, entries: &[Id]) -> Id;
+    /// The id of the level array `[entries…]`, interned cell by cell.
+    fn level_array(&mut self, entries: &[Id]) -> Id;
+    /// The slot of the con-leche constant name `name` (an export name index).
+    fn slot(&mut self, name: u64) -> Id;
+    /// Add a rule row: `rank` is `Some` for a ranked row. Every field is an integer.
+    fn row(&mut self, rule: &str, fields: &[(&str, u64)], rank: Option<u64>);
+}
+
+/// Store node to id, and id to row position, for one store.
+#[derive(Default)]
+struct Index {
+    ids: HashMap<String, Id>,
+    rows: HashMap<Id, usize>,
+}
+
+impl Index {
+    fn of<T: std::fmt::Debug>(store: &c::Store<T>) -> Index {
+        let mut index = Index::default();
+        for (i, row) in store.rows.iter().enumerate() {
+            let id = row.id(store.providers).expect("a valid store id");
+            index.ids.entry(format!("{:?}", row.node)).or_insert(id);
+            index.rows.insert(id, i);
+        }
+        index
+    }
+
+    fn get<'s, T>(&self, store: &'s c::Store<T>, id: Id) -> &'s T {
+        &store.rows[self.rows[&id]].node
+    }
+
+    /// Append `node` with an id above every id of the store, so children precede parents.
+    fn push<T>(&mut self, store: &mut c::Store<T>, key: String, node: T) -> Id {
+        let seq = store.rows.iter().map(|r| r.seq + 1).max().unwrap_or(0);
+        let id = seq * u64::from(store.providers);
+        self.rows.insert(id, store.rows.len());
+        store.rows.push(c::Row { seq, tag: 0, node });
+        self.ids.insert(key, id);
+        id
+    }
+}
+
+/// A sink over a materialized certificate: nodes already stored are reused, new ones appended,
+/// rows appended to `rules`. The slots of the names the rows mention are given by the caller (the
+/// materializer creates them).
+pub struct CertSink<'c> {
+    cert: &'c mut c::Certificate,
+    slots: HashMap<u64, Id>,
+    levels: Index,
+    exprs: Index,
+    expr_arrays: Index,
+    level_arrays: Index,
+    axioms: HashMap<Vec<c::Digest>, Id>,
+}
+
+impl<'c> CertSink<'c> {
+    /// `slots` maps each con-leche constant name the rows may mention to its slot id.
+    pub fn new(cert: &'c mut c::Certificate, slots: HashMap<u64, Id>) -> CertSink<'c> {
+        let s = &cert.stores;
+        let axioms = s
+            .axiom_sets
+            .iter()
+            .filter_map(|a| Some((a.addresses.clone()?, a.id)))
+            .collect();
+        CertSink {
+            levels: Index::of(&s.levels),
+            exprs: Index::of(&s.expressions),
+            expr_arrays: Index::of(&s.expression_arrays),
+            level_arrays: Index::of(&s.level_arrays),
+            axioms,
+            slots,
+            cert,
+        }
+    }
+
+    fn level_lpb(&self, id: Id) -> u64 {
+        self.levels.get(&self.cert.stores.levels, id).lpb
+    }
+
+    fn expression(&self, id: Id) -> &c::Expression {
+        self.exprs.get(&self.cert.stores.expressions, id)
+    }
+
+    /// The axiom set of the union of `ids` (canonical address list), as the materializer forms it.
+    fn union(&mut self, ids: &[Id]) -> Id {
+        let mut addresses = vec![];
+        for &id in ids {
+            let set = self
+                .cert
+                .stores
+                .axiom_sets
+                .iter()
+                .find(|a| a.id == id)
+                .expect("a stored axiom set");
+            addresses.extend_from_slice(set.addresses.as_ref().expect("an opened axiom set"));
+        }
+        let hs: Vec<_> = addresses.iter().map(|a| h::from_u32s(*a)).collect();
+        let canonical: Vec<_> = h::canonical_axioms(&hs).iter().map(h::to_u32s).collect();
+        if let Some(&id) = self.axioms.get(&canonical) {
+            return id;
+        }
+        let id = self
+            .cert
+            .stores
+            .axiom_sets
+            .iter()
+            .map(|a| a.id + 1)
+            .max()
+            .unwrap_or(0);
+        let digest = h::to_u32s(&h::axiom_set(&hs).expect("an axiom set digest"));
+        self.cert.stores.axiom_sets.push(c::AxiomSet {
+            id,
+            digest,
+            addresses: Some(canonical.clone()),
+        });
+        self.axioms.insert(canonical, id);
+        id
+    }
+
+    fn array(&mut self, universe: bool, entries: &[Id]) -> Id {
+        let mut array = self.array_node(universe, c::ArrayNode::Nil);
+        for &entry in entries {
+            array = self.array_node(
+                universe,
+                c::ArrayNode::Snoc {
+                    prefix: array,
+                    entry,
+                },
+            );
+        }
+        array
+    }
+
+    fn array_node(&mut self, universe: bool, node: c::ArrayNode) -> Id {
+        let key = format!("{node:?}");
+        if universe {
+            if let Some(&id) = self.level_arrays.ids.get(&key) {
+                return id;
+            }
+            let (len, lpb) = match node {
+                c::ArrayNode::Nil => (0, 0),
+                c::ArrayNode::Snoc { prefix, entry } => {
+                    let p = self
+                        .level_arrays
+                        .get(&self.cert.stores.level_arrays, prefix);
+                    (p.len + 1, p.lpb.max(self.level_lpb(entry)))
+                }
+            };
+            let node = c::LevelArray { node, len, lpb };
+            self.level_arrays
+                .push(&mut self.cert.stores.level_arrays, key, node)
+        } else {
+            if let Some(&id) = self.expr_arrays.ids.get(&key) {
+                return id;
+            }
+            let (len, lbr, fvb) = match node {
+                c::ArrayNode::Nil => (0, 0, 0),
+                c::ArrayNode::Snoc { prefix, entry } => {
+                    let p = self
+                        .expr_arrays
+                        .get(&self.cert.stores.expression_arrays, prefix);
+                    let e = self.expression(entry);
+                    (p.len + 1, p.lbr.max(e.lbr), p.fvb.max(e.fvb))
+                }
+            };
+            let node = c::ExpressionArray {
+                node,
+                len,
+                lbr,
+                fvb,
+            };
+            self.expr_arrays
+                .push(&mut self.cert.stores.expression_arrays, key, node)
+        }
+    }
+}
+
+impl Sink for CertSink<'_> {
+    fn level(&mut self, node: c::LevelNode) -> Id {
+        let key = format!("{node:?}");
+        if let Some(&id) = self.levels.ids.get(&key) {
+            return id;
+        }
+        let lpb = match node {
+            c::LevelNode::Zero => 0,
+            c::LevelNode::Param { index } => index + 1,
+            c::LevelNode::Succ { level } => self.level_lpb(level),
+            c::LevelNode::Max { left, right } | c::LevelNode::Imax { left, right } => {
+                self.level_lpb(left).max(self.level_lpb(right))
+            }
+        };
+        self.levels
+            .push(&mut self.cert.stores.levels, key, c::Level { node, lpb })
+    }
+
+    fn expr(&mut self, node: c::ExprNode) -> Id {
+        let key = format!("{node:?}");
+        if let Some(&id) = self.exprs.ids.get(&key) {
+            return id;
+        }
+        let (mut lbr, mut fvb, mut lpb) = (0, 0, 0);
+        let mut axes = vec![];
+        let mut child = |s: &Self, id: Id, binder: bool| {
+            let e = s.expression(id);
+            lbr = lbr.max(e.lbr.saturating_sub(u64::from(binder)));
+            fvb = fvb.max(e.fvb);
+            lpb = lpb.max(e.lpb);
+            axes.push(e.ax);
+        };
+        match node {
+            c::ExprNode::Bvar { index } => lbr = index + 1,
+            c::ExprNode::Fvar { level, ty } => {
+                child(self, ty, false);
+                fvb = fvb.max(level + 1);
+            }
+            c::ExprNode::Sort { level } => lpb = self.level_lpb(level),
+            c::ExprNode::Const { slot, levels } => {
+                lpb = self
+                    .level_arrays
+                    .get(&self.cert.stores.level_arrays, levels)
+                    .lpb;
+                axes.push(self.cert.slots.rows[slot as usize].node.ax);
+            }
+            c::ExprNode::App { function, argument } => {
+                child(self, function, false);
+                child(self, argument, false);
+            }
+            c::ExprNode::Lam { domain, body } | c::ExprNode::Pi { domain, body } => {
+                child(self, domain, false);
+                child(self, body, true);
+            }
+            c::ExprNode::Let { ty, value, body } => {
+                child(self, ty, false);
+                child(self, value, false);
+                child(self, body, true);
+            }
+            c::ExprNode::Proj { target, .. } => child(self, target, false),
+            c::ExprNode::Nat { .. } | c::ExprNode::Str { .. } => (),
+        }
+        let ax = self.union(&axes);
+        let node = c::Expression {
+            node,
+            lbr,
+            fvb,
+            lpb,
+            ax,
+        };
+        self.exprs
+            .push(&mut self.cert.stores.expressions, key, node)
+    }
+
+    fn expr_array(&mut self, entries: &[Id]) -> Id {
+        self.array(false, entries)
+    }
+
+    fn level_array(&mut self, entries: &[Id]) -> Id {
+        self.array(true, entries)
+    }
+
+    fn slot(&mut self, name: u64) -> Id {
+        *self
+            .slots
+            .get(&name)
+            .unwrap_or_else(|| panic!("no slot for the constant {name}"))
+    }
+
+    fn row(&mut self, rule: &str, fields: &[(&str, u64)], rank: Option<u64>) {
+        self.cert.rules.push(c::RuleInstance {
+            rule: rule.into(),
+            fields: fields
+                .iter()
+                .map(|&(k, v)| (k.into(), Field::Integer(v)))
+                .collect(),
+            rank,
+        });
+    }
+}
