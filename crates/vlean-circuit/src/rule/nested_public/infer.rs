@@ -49,8 +49,11 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-infer-nph-app" => nph_child(r, APP),
         "np-infer-nph-lam" => nph_child(r, LAM),
         "np-infer-nph-let" => nph_child(r, LET),
+        "np-infer-nph-bvar" => nph_false(r, BVAR),
+        "np-infer-nph-proj" => nph_false(r, PROJ),
         "np-infer-ends-sort" => ends_sort(r),
         "np-infer-ends-pi" => ends_pi(r),
+        "np-infer-ends-other" => ends_other(r),
         _ => unreachable!("{rule} has no infer implementation"),
     }
 }
@@ -523,20 +526,26 @@ fn norm_def(r: &mut Rule<'_>) {
     r.give_fact(np_norm(&k, b, h, e, nf));
 }
 
-/// The `NpNonProof` conclusion of the row.
-fn give_nph(r: &mut Rule<'_>) {
+/// The `NpNonProof` conclusion `nonProofHead view(b) e = res` of the row. The relation is
+/// `nonProofHead` on terms whose head constant, if any, resolves in `view(b)`: the arm
+/// `.const c us` with `view.find? c = none` is not ported, because no reader reaches it (N2 v2.6
+/// (a)). Every reader (`scalar-head-*`, `apart`'s `pair` and `headsat`) reads a side that
+/// head-reduces by beta/zeta to a rigid or inert stage term, so a `const` head is a family or a
+/// stuck constant of the stage, and those are entries of the view.
+fn give_nph(r: &mut Rule<'_>, res: E) {
     let k = key(r);
     let [b, e] = ["b", "e"].map(|name| r.n(name));
-    r.give_fact(np_non_proof(&k, b, e, c(1)));
+    r.give_fact(np_non_proof(&k, b, e, res));
 }
 
-/// `nonProofHead view (.sort _) = true` and `nonProofHead view (.forallE _ _) = true`.
+/// `| .sort _ | .forallE _ _ | .lit _ => true`, the `sort` and `forallE` patterns.
 fn nph_shape(r: &mut Rule<'_>, kind: u32) {
     r.ex(r.n("e"), kind, &[]);
-    give_nph(r);
+    give_nph(r, c(1));
 }
 
-/// `nonProofHead view (.lit _) = true`: a natural or a string literal.
+/// `| .sort _ | .forallE _ _ | .lit _ => true`, the `lit` pattern: a natural or a string
+/// literal.
 fn nph_lit(r: &mut Rule<'_>) {
     let e = r.n("e");
     let node = expression(&mut r.s, &r.g, e);
@@ -547,39 +556,49 @@ fn nph_lit(r: &mut Rule<'_>) {
         node.kind - c(STR),
         c(0),
     );
-    give_nph(r);
+    give_nph(r, c(1));
 }
 
-/// `nonProofHead view (.fvar _ type) = endsInSort type`.
+/// `| .bvar _ | .proj _ _ _ => false` (`kind = BVAR` or `PROJ`).
+fn nph_false(r: &mut Rule<'_>, kind: u32) {
+    r.ex(r.n("e"), kind, &[]);
+    give_nph(r, c(0));
+}
+
+/// `| .fvar _ type => endsInSort type`.
 fn nph_fvar(r: &mut Rule<'_>) {
-    let [e, i, t] = ["e", "i", "t"].map(|name| r.n(name));
+    let [e, i, t, res] = ["e", "i", "t", "res"].map(|name| r.n(name));
     r.ex(e, FVAR, &[i, t.clone()]);
-    r.need_fact(np_ends_sort(t, c(1)));
-    give_nph(r);
+    r.need_fact(np_ends_sort(t, res.clone()));
+    give_nph(r, res);
 }
 
-/// `nonProofHead view (.const c us)`: `view.find? c = some ci` and
-/// `us.length == ci.levelParams.length && endsInSort ci.type`.
+/// `| .const c us => match view.find? c with | some ci => us.length ==
+/// ci.toConstantVal.levelParams.length && endsInSort ci.toConstantVal.type`: the `some` arm, the
+/// Bool computed arithmetically, `res = [|us| = arity] · ends` with `NpEndsSort(type, ends)`. The view
+/// type is raw positional; `endsInSort` does not look at levels, so it is `endsInSort` of the
+/// encoded type.
 fn nph_const(r: &mut Rule<'_>) {
     let (view, _) = bundle(r);
     let k = key(r);
-    let [e, slot, us, lvl, arity, ty_c] =
-        ["e", "c", "us", "lvl", "arity", "type"].map(|name| r.n(name));
+    let [e, slot, us, lvl, arity, ty_c, ends, res] =
+        ["e", "c", "us", "lvl", "arity", "type", "ends", "res"].map(|name| r.n(name));
     r.ex(e, CONST, &[slot.clone(), us.clone()]);
     r.le(lvl.clone(), view);
     r.need_fact(np_view_any(&k, lvl, slot, arity.clone(), ty_c.clone()));
     let [_, _, _, len, _] = r.la(us);
-    r.eq(len, arity);
-    r.need_fact(np_ends_sort(ty_c, c(1)));
-    give_nph(r);
+    let same = r.s.is_zero(&r.g, len - arity);
+    r.need_fact(np_ends_sort(ty_c, ends.clone()));
+    let product = r.s.and(same, ends);
+    r.eq(res.clone(), product);
+    give_nph(r, res);
 }
 
-/// `nonProofHead view (.app f _) = nonProofHead view f` (`kind = APP`, child `f`), and
-/// `nonProofHead view (.lam _ body)`, `nonProofHead view (.letE _ _ body)` `= nonProofHead view
-/// body` (`kind = LAM`, `LET`, child `body`).
+/// `| .app f _ => nonProofHead view f` (`kind = APP`, child `f`) and `| .lam _ body | .letE _ _
+/// body => nonProofHead view body` (`kind = LAM`, `LET`, child `body`).
 fn nph_child(r: &mut Rule<'_>, kind: u32) {
     let k = key(r);
-    let [b, e] = ["b", "e"].map(|name| r.n(name));
+    let [b, e, res] = ["b", "e", "res"].map(|name| r.n(name));
     let child = match kind {
         APP => {
             let [f, a] = ["f", "a"].map(|name| r.n(name));
@@ -597,8 +616,8 @@ fn nph_child(r: &mut Rule<'_>, kind: u32) {
             body
         }
     };
-    r.need_fact(np_non_proof(&k, b, child, c(1)));
-    give_nph(r);
+    r.need_fact(np_non_proof(&k, b, child, res.clone()));
+    give_nph(r, res);
 }
 
 /// `endsInSort (.sort _) = true`.
@@ -610,8 +629,19 @@ fn ends_sort(r: &mut Rule<'_>) {
 
 /// `endsInSort (.forallE _ body) = endsInSort body`.
 fn ends_pi(r: &mut Rule<'_>) {
-    let [e, t, body] = ["e", "t", "body"].map(|name| r.n(name));
+    let [e, t, body, res] = ["e", "t", "body", "res"].map(|name| r.n(name));
     r.ex(e.clone(), PI, &[t, body.clone()]);
-    r.need_fact(np_ends_sort(body, c(1)));
-    r.give_fact(np_ends_sort(e, c(1)));
+    r.need_fact(np_ends_sort(body, res.clone()));
+    r.give_fact(np_ends_sort(e, res));
+}
+
+/// `endsInSort _ = false`: a node that is neither a sort nor a `∀`.
+fn ends_other(r: &mut Rule<'_>) {
+    let e = r.n("e");
+    let kind = expression(&mut r.s, &r.g, e.clone()).kind;
+    for excluded in [SORT, PI] {
+        let is = r.s.is_zero(&r.g, kind.clone() - c(excluded));
+        r.eq(is, c(0));
+    }
+    r.give_fact(np_ends_sort(e, c(0)));
 }
