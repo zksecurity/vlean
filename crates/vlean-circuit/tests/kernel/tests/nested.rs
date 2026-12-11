@@ -278,6 +278,7 @@ fn try_emit(source: &str, names: &[String]) -> Result<Certificate, String> {
 fn nested_blocks_pass_the_air_debugger() {
     let m = Mutations::new();
     let mut accepted = 0;
+    let mut declined = vec![];
     for (label, source) in NESTED_INPUTS {
         let blocks = nested_blocks(source);
         assert!(!blocks.is_empty(), "{label} has no nested block");
@@ -296,6 +297,7 @@ fn nested_blocks_pass_the_air_debugger() {
                     "{label} {block:?}: {error}"
                 );
                 assert!(error.contains(premise), "{label} {block:?}: {error}");
+                declined.push(block[0].clone());
                 continue;
             }
             let cert =
@@ -312,7 +314,9 @@ fn nested_blocks_pass_the_air_debugger() {
             }
         }
     }
-    assert!(accepted > NESTED_ROOTS.len());
+    // The 45 nested blocks of these inputs, `OptRose` the one declined.
+    assert_eq!(accepted, 44, "the accepted nested blocks");
+    assert_eq!(declined, ["OptRose"], "the declined nested blocks");
 }
 
 /// One batch with every nested block of `NestedAdmission` and the declarations that reduce with
@@ -468,10 +472,11 @@ fn refusal(m: &Mutations, cert: &Certificate) -> (String, String) {
 }
 
 /// Each mutation of an honestly recorded nested certificate is refused by the reference checker
-/// (with the expected message) and by the circuit (at the expected bus or AIR, or by the witness
-/// builder).
+/// with the expected message, and the honest witness generator cannot balance its traces: the
+/// expected bus is left unbalanced. Traces completed by a cheating prover are in
+/// [`forged_nested_traces_are_refused`].
 #[test]
-fn mutated_nested_certificates_are_refused() {
+fn mutated_nested_certificates_are_refused_and_their_honest_traces_unbalanced() {
     let m = Mutations::new();
     let rose = recorded(NESTED, ROSE);
     let slot = |cert: &Certificate, name: &str| slot_named(cert, name);
@@ -497,15 +502,6 @@ fn mutated_nested_certificates_are_refused() {
     let row = rows_of(&c, "np-seal-publish-type")[0];
     flip(&mut c, row, "ctor_spec");
     cases.push(("ctor_spec", c));
-
-    // An omitted publication row: the auxiliary recursor's, and a dropped rule of `Rose.rec`.
-    let mut c = rose.clone();
-    c.rules.remove(rows_of(&c, "np-seal-publish-aux")[0]);
-    cases.push(("omit-aux", c));
-    let mut c = rose.clone();
-    c.rules
-        .remove(*rows_of(&c, "np-seal-publish-ctor").last().unwrap());
-    cases.push(("drop-rule", c));
 
     // The published `Rose.rec` with `Rose.rec_1`'s type (not the generated one), and with one
     // universe more.
@@ -542,91 +538,10 @@ fn mutated_nested_certificates_are_refused() {
     set_integer(&mut c, span, "last", last + 1);
     cases.push(("span", c));
 
-    // A wrong block axiom set: `NestedAxiom`'s block claims the empty set.
-    let axiom = recorded(
-        NESTED,
-        &[
-            "NestedAxiom",
-            "NestedAxiom.node",
-            "NestedAxiom.rec",
-            "NestedAxiom.rec_1",
-        ],
-    );
-    let mut c = axiom.clone();
-    let empty = hash::to_u32s(&hash::axiom_set(&[]).unwrap());
-    let empty = c
-        .stores
-        .axiom_sets
-        .iter()
-        .find(|a| a.digest == empty)
-        .unwrap()
-        .id;
-    for row in rows_of(&c, "np-seal-adm") {
-        set_integer(&mut c, row, "block_axioms", empty);
-    }
-    for rule in [
-        "np-seal-spec-root",
-        "np-seal-publish-type",
-        "np-seal-publish-aux",
-        "np-seal-publish-ctor",
-        "np-seal-publish-rule",
-    ] {
-        for row in rows_of(&c, rule) {
-            set_integer(&mut c, row, "ax", empty);
-        }
-    }
-    cases.push(("block-axioms", c));
-
-    // Another block's publication rows: in a batch of `Rose` and `ArrayRose`, `Rose`'s rows are
-    // published under `ArrayRose`'s key.
-    let pair = recorded(
-        NESTED,
-        &[
-            "Rose",
-            "Rose.leaf",
-            "Rose.node",
-            "Rose.rec",
-            "Rose.rec_1",
-            "ArrayRose",
-        ],
-    );
-    let mut c = pair.clone();
-    let adms = rows_of(&c, "np-seal-adm");
-    let keys: Vec<(u64, u64)> = adms
-        .iter()
-        .map(|&r| (integer(&c, r, "block"), integer(&c, r, "first")))
-        .collect();
-    assert_eq!(keys.len(), 2);
-    for rule in [
-        "np-seal-publish-type",
-        "np-seal-publish-aux",
-        "np-seal-publish-ctor",
-        "np-seal-publish-rule",
-    ] {
-        for row in rows_of(&c, rule) {
-            if (integer(&c, row, "block"), integer(&c, row, "first")) == keys[0] {
-                set_integer(&mut c, row, "block", keys[1].0);
-                set_integer(&mut c, row, "first", keys[1].1);
-            }
-        }
-    }
-    cases.push(("other-block", c));
-
-    // The reference checker's message and the circuit's refusal (a bus or AIR of the traces, or
-    // the witness builder's error when no trace can be built), by case.
+    // The reference checker's message and the bus the honest traces leave unbalanced, by case.
     let expected: &[(&str, &str, &str)] = &[
         ("root", "structural digest mismatch", "NpBlockRoot"),
         ("ctor_spec", "NpCtorSpec", "NpCtorSpec"),
-        (
-            "omit-aux",
-            "NpOuter",
-            "witness: missing inductive admission",
-        ),
-        (
-            "drop-rule",
-            "no base declaration hash",
-            "witness: missing inductive admission",
-        ),
         (
             "rec-type",
             "np-header-rec-orig: recursor slot",
@@ -639,16 +554,6 @@ fn mutated_nested_certificates_are_refused() {
         ),
         ("rec-name", "wrong nested recursor name", "NamePrefix"),
         ("span", "missing nested admission interval", "AdmissionSpan"),
-        (
-            "block-axioms",
-            "NpSpec",
-            "accepted: the witness recomputes the set",
-        ),
-        (
-            "other-block",
-            "NpOuter",
-            "witness: nested axiom fold has no entry",
-        ),
     ];
     let names = [
         (Bus::NpBlockRoot, "NpBlockRoot"),
@@ -657,6 +562,7 @@ fn mutated_nested_certificates_are_refused() {
         (Bus::NamePrefix, "NamePrefix"),
         (Bus::AdmissionSpan, "AdmissionSpan"),
     ];
+    assert_eq!(cases.len(), expected.len());
     let mut unrefused = vec![];
     for ((label, cert), (l2, reason, circuit)) in cases.iter().zip(expected) {
         assert_eq!(label, l2);
@@ -664,30 +570,386 @@ fn mutated_nested_certificates_are_refused() {
         if reference == "accepted" || !reference.contains(reason) {
             unrefused.push(format!("{label}: refcheck {reference}"));
         }
-        let refused = match names.iter().find(|(_, n)| n == circuit) {
-            Some((b, _)) => {
-                let traces = m.traces(cert);
-                m.unbalanced_buses(&traces).contains(&b.index())
-            }
-            None if circuit.starts_with("witness: ") => verdict.starts_with(circuit),
-            None => verdict == "airs {} buses {}",
-        };
+        let (b, _) = names.iter().find(|(_, n)| n == circuit).unwrap();
+        let refused = m.unbalanced_buses(&m.traces(cert)).contains(&b.index());
         if !refused {
-            unrefused.push(format!("{label}: circuit {verdict}"));
+            unrefused.push(format!(
+                "{label}: the honest traces balance {circuit}: {verdict}"
+            ));
         }
     }
     assert!(unrefused.is_empty(), "{}", unrefused.join("\n"));
+}
 
-    // The block axiom set at the trace: the witness recomputes the seal rows' axiom-set columns,
-    // so a prover's wrong set is a wrong cell. `Rose`'s type publication claims another set.
-    let mut traces = m.traces(&rose);
-    let cell =
-        super::nested_public::harness::cell(&m, &mut traces, "np-seal-publish-type", 0, "ax");
-    *cell += F::ONE;
-    let buses = m.unbalanced_buses(&traces);
-    assert!(
-        buses.contains(&Bus::NpBlockRoot.index()),
-        "block axioms at the trace: {buses:?} {:?}",
-        m.failing_airs(&traces)
+// Forged traces: a cheating prover's rows, edited after the honest generator and before the
+// multiplicities are assigned, so that every provider balances what the edited rows still read.
+
+/// A witness row: its input columns.
+type Inputs = rustc_hash::FxHashMap<String, F>;
+type Rows = std::collections::BTreeMap<String, Vec<Inputs>>;
+
+/// The traces of `cert` after `edit` has changed the witness rows.
+fn forged(m: &Mutations, cert: &Certificate, edit: impl FnOnce(&mut Rows)) -> Traces {
+    vlean_prove::kernel::witness::build_with(&m.circuit, cert, &m.vk, |rows, _, _| edit(rows))
+        .unwrap()
+        .0
+}
+
+fn input(row: &Inputs, key: &str) -> F {
+    row[key]
+}
+
+/// The key `(block, first)` of a witness row.
+fn key_of(row: &Inputs) -> (F, F) {
+    (input(row, "block"), input(row, "first"))
+}
+
+/// The certificate rows of `rule` whose key is `key` (certificate ids).
+fn keyed_rows(cert: &Certificate, rule: &str, key: (u64, u64)) -> Vec<usize> {
+    rows_of(cert, rule)
+        .into_iter()
+        .filter(|&r| (integer(cert, r, "block"), integer(cert, r, "first")) == key)
+        .collect()
+}
+
+fn remove_rows(cert: &mut Certificate, mut rows: Vec<usize>) {
+    rows.sort_unstable();
+    for r in rows.into_iter().rev() {
+        cert.rules.remove(r);
+    }
+}
+
+/// The nested blocks `Rose` and `ArrayRose` recorded in one batch, with their keys in that order.
+fn rose_pair() -> (Certificate, [(u64, u64); 2]) {
+    let pair = recorded(
+        NESTED,
+        &[
+            "Rose",
+            "Rose.leaf",
+            "Rose.node",
+            "Rose.rec",
+            "Rose.rec_1",
+            "ArrayRose",
+        ],
     );
+    let adms = rows_of(&pair, "np-seal-adm");
+    let rose = slot_named(&pair, "Rose") as u64;
+    let mut keys: Vec<(u64, u64)> = adms
+        .iter()
+        .map(|&r| (integer(&pair, r, "block"), integer(&pair, r, "first")))
+        .collect();
+    // `Rose`'s block holds the constant `Rose`.
+    let holds = |block: u64| {
+        let s = &pair.stores;
+        let mut id = block;
+        let mut found = false;
+        while let vlean_cert::ArrayNode::Snoc { prefix, entry } =
+            s.expression_arrays.rows[id as usize].node.node
+        {
+            found |= matches!(
+                s.expressions.rows.iter().find(|r| r.id(s.expressions.providers) == Some(entry)).unwrap().node.node,
+                vlean_cert::ExprNode::Const { slot, .. } if slot == rose
+            );
+            id = prefix;
+        }
+        found
+    };
+    keys.sort_by_key(|k| !holds(k.0));
+    (pair, [keys[0], keys[1]])
+}
+
+/// Recompute every expression's axiom set from its constants' slots, as a prover that changed
+/// slots' sets would, so the expression store stays consistent with them.
+fn recompute_expression_axioms(cert: &mut Certificate) {
+    let sets: Vec<(u64, Vec<[u32; 8]>)> = cert
+        .stores
+        .axiom_sets
+        .iter()
+        .map(|a| (a.id, a.addresses.clone().unwrap_or_default()))
+        .collect();
+    let opened = |id: u64| sets.iter().find(|(i, _)| *i == id).unwrap().1.clone();
+    let id_of = |mut addresses: Vec<[u32; 8]>| {
+        addresses.sort_unstable();
+        addresses.dedup();
+        sets.iter()
+            .find(|(_, a)| {
+                let mut a = a.clone();
+                a.sort_unstable();
+                a == addresses
+            })
+            .map(|(i, _)| *i)
+            .expect("an axiom set of the certificate")
+    };
+    let store = &cert.stores.expressions;
+    let mut order: Vec<usize> = (0..store.rows.len()).collect();
+    order.sort_by_key(|&i| store.rows[i].id(store.providers).unwrap());
+    let position: HashMap<u64, usize> = (0..store.rows.len())
+        .map(|i| (store.rows[i].id(store.providers).unwrap(), i))
+        .collect();
+    let mut ax: HashMap<u64, Vec<[u32; 8]>> = HashMap::new();
+    for i in order {
+        let row = &cert.stores.expressions.rows[i];
+        let id = row.id(cert.stores.expressions.providers).unwrap();
+        use vlean_cert::ExprNode::*;
+        let children: Vec<u64> = match row.node.node {
+            Fvar { ty, .. } => vec![ty],
+            App { function, argument } => vec![function, argument],
+            Lam { domain, body } | Pi { domain, body } => vec![domain, body],
+            Let { ty, value, body } => vec![ty, value, body],
+            Proj { target, .. } => vec![target],
+            _ => vec![],
+        };
+        let mut set: Vec<[u32; 8]> = children.iter().flat_map(|c| ax[c].clone()).collect();
+        if let Const { slot, .. } = row.node.node {
+            set.extend(opened(cert.slots.rows[slot as usize].node.ax));
+        }
+        let new = id_of(set.clone());
+        ax.insert(id, opened(new));
+        cert.stores.expressions.rows[position[&id]].node.ax = new;
+    }
+}
+
+#[test]
+fn forged_nested_traces_are_refused() {
+    let m = Mutations::new();
+    let rose = recorded(NESTED, ROSE);
+    let mut report = vec![];
+
+    // 1. The auxiliary type left out of the publication: its `publish-aux` row and its rule rows
+    // are gone, while `Rose.rec` still mentions it.
+    let mut c = rose.clone();
+    let aux = rows_of(&c, "np-seal-publish-aux");
+    let rules = rows_of(&c, "np-seal-publish-rule");
+    remove_rows(&mut c, [aux, rules].concat());
+    let reference = vlean_refcheck::check(&c)
+        .map(|_| ())
+        .map_err(|e| e.to_string());
+    let traces = forged(&m, &rose, |rows| {
+        rows.get_mut("np-seal-publish-aux").unwrap().clear();
+        rows.get_mut("np-seal-publish-rule").unwrap().clear();
+    });
+    report.push(("aux-left-out", reference, traces));
+
+    // 2. One rule of `Rose.rec` left out, its link of the rule chain provided by nothing.
+    let mut c = rose.clone();
+    let last = *rows_of(&c, "np-seal-publish-ctor").last().unwrap();
+    c.rules.remove(last);
+    let reference = vlean_refcheck::check(&c)
+        .map(|_| ())
+        .map_err(|e| e.to_string());
+    let traces = forged(&m, &rose, |rows| {
+        rows.get_mut("np-seal-publish-ctor").unwrap().pop();
+    });
+    report.push(("rule-left-out", reference, traces));
+
+    // 2'. The same link provided by a copy of `ArrayRose`'s rule row moved to `Rose`'s key and
+    // rule position.
+    let (pair, [ka, kb]) = rose_pair();
+    let mut c = pair.clone();
+    let mine = keyed_rows(&c, "np-seal-publish-ctor", ka);
+    let theirs = keyed_rows(&c, "np-seal-publish-ctor", kb);
+    let gone = *mine.last().unwrap();
+    let (i, j) = (integer(&c, gone, "i"), integer(&c, gone, "j"));
+    let mut copy = c.rules[theirs[0]].clone();
+    for (field, value) in [("block", ka.0), ("first", ka.1), ("i", i), ("j", j)] {
+        copy.fields.insert(field.into(), Field::Integer(value));
+    }
+    c.rules.remove(gone);
+    c.rules.push(copy);
+    let reference = vlean_refcheck::check(&c)
+        .map(|_| ())
+        .map_err(|e| e.to_string());
+    let traces = forged(&m, &pair, |rows| {
+        let ctor = rows.get_mut("np-seal-publish-ctor").unwrap();
+        // The witness keys are the prover's repacked ids: tell the blocks apart by row order of
+        // the certificate (`Rose`'s rows come first, as recorded).
+        let keys: Vec<(F, F)> = {
+            let mut ks: Vec<(F, F)> = ctor.iter().map(key_of).collect();
+            ks.dedup();
+            ks
+        };
+        let (wa, wb) = (keys[0], keys[1]);
+        let mine: Vec<usize> = (0..ctor.len())
+            .filter(|&r| key_of(&ctor[r]) == wa)
+            .collect();
+        let theirs = (0..ctor.len()).find(|&r| key_of(&ctor[r]) == wb).unwrap();
+        let gone = *mine.last().unwrap();
+        let (i, j) = (input(&ctor[gone], "i"), input(&ctor[gone], "j"));
+        let mut copy = ctor[theirs].clone();
+        copy.insert("block".into(), wa.0);
+        copy.insert("first".into(), wa.1);
+        copy.insert("i".into(), i);
+        copy.insert("j".into(), j);
+        ctor.remove(gone);
+        ctor.push(copy);
+    });
+    report.push(("rule-forged-from-another-key", reference, traces));
+
+    // 3. `Rose`'s admission chained to `ArrayRose`'s certified fact: `Rose`'s `certified` row is
+    // gone and its `adm` row carries `ArrayRose`'s key.
+    let mut c = pair.clone();
+    let adm = keyed_rows(&c, "np-seal-adm", ka)[0];
+    c.rules[adm]
+        .fields
+        .insert("block".into(), Field::Integer(kb.0));
+    c.rules[adm]
+        .fields
+        .insert("first".into(), Field::Integer(kb.1));
+    let certified = keyed_rows(&c, "np-seal-certified", ka);
+    remove_rows(&mut c, certified);
+    let reference = vlean_refcheck::check(&c)
+        .map(|_| ())
+        .map_err(|e| e.to_string());
+    let traces = forged(&m, &pair, |rows| {
+        let mut ks: Vec<(F, F)> = rows["np-seal-adm"].iter().map(key_of).collect();
+        let certified = rows.get_mut("np-seal-certified").unwrap();
+        // The admission rows are in recording order: `Rose` first.
+        let (wa, wb) = (ks.remove(0), ks.remove(0));
+        certified.retain(|r| key_of(r) != wa);
+        let adm = rows.get_mut("np-seal-adm").unwrap();
+        let row = adm.iter_mut().find(|r| key_of(r) == wa).unwrap();
+        row.insert("block".into(), wb.0);
+        row.insert("first".into(), wb.1);
+    });
+    report.push(("seal-on-another-certified", reference, traces));
+
+    // 4. `NestedAxiom` published with the empty axiom set: every axiom column of the fold, the
+    // admission and the publication, and the block's slots, claim it.
+    let axiom = recorded(
+        NESTED,
+        &[
+            "NestedAxiom",
+            "NestedAxiom.node",
+            "NestedAxiom.rec",
+            "NestedAxiom.rec_1",
+        ],
+    );
+    let empty = hash::to_u32s(&hash::axiom_set(&[]).unwrap());
+    let empty = axiom
+        .stores
+        .axiom_sets
+        .iter()
+        .find(|a| a.digest == empty)
+        .unwrap()
+        .id;
+    let mut lied = axiom.clone();
+    for &e in &lied.exports.clone() {
+        lied.slots.rows[e as usize].node.ax = empty;
+    }
+    recompute_expression_axioms(&mut lied);
+    let columns = [
+        "type_axioms",
+        "prior_axioms",
+        "next_axioms",
+        "member_axioms",
+        "ax",
+        "block_axioms",
+        "ctor_axioms",
+    ];
+    let mut c = lied.clone();
+    for row in c
+        .rules
+        .iter_mut()
+        .filter(|r| r.rule.starts_with("np-seal-"))
+    {
+        for col in columns {
+            if row.fields.contains_key(col) {
+                row.fields.insert(col.into(), Field::Integer(empty));
+            }
+        }
+    }
+    let reference = vlean_refcheck::check(&c)
+        .map(|_| ())
+        .map_err(|e| e.to_string());
+    let traces = forged(&m, &lied, |rows| {
+        for (rule, rs) in rows.iter_mut() {
+            if rule.starts_with("np-seal-") {
+                for row in rs {
+                    for col in columns {
+                        if row.contains_key(col) {
+                            // The circuit's empty axiom set is its reserved id 0.
+                            row.insert(col.into(), F::ZERO);
+                        }
+                    }
+                }
+            }
+        }
+    });
+    report.push(("smaller-axiom-set", reference, traces));
+
+    // Each forged case: the reference checker's message, and exactly the failing AIRs and the
+    // unbalanced buses of its forged traces, which the constraint debugger refuses.
+    use Bus::*;
+    let expected: [(&str, &str, &[&str], &[Bus]); 5] = [
+        (
+            "aux-left-out",
+            "missing structural premise NestedPublic(NpOuter",
+            &[],
+            &[
+                Admitted,
+                Address,
+                ExportCore,
+                InterfaceCoordinate,
+                InterfaceFields,
+                InterfaceRule,
+                NpOuter,
+            ],
+        ),
+        (
+            "rule-left-out",
+            "import-only slot has no base declaration hash",
+            &[],
+            &[
+                Admitted,
+                Address,
+                ExportCore,
+                InterfaceCoordinate,
+                InterfaceFields,
+                InterfaceRule,
+                NpInner,
+            ],
+        ),
+        (
+            "rule-forged-from-another-key",
+            "duplicate nested member slot",
+            &["group-np-seal"],
+            &[
+                Admitted,
+                Address,
+                ExportCore,
+                FamilyName,
+                InterfaceCoordinate,
+                InterfaceFields,
+                InterfaceRule,
+                NpHdr,
+                NpCtorE,
+                NpRecE,
+                NpRuleE,
+                NpBlockRoot,
+                NpInner,
+            ],
+        ),
+        (
+            "seal-on-another-certified",
+            "missing structural premise NestedPublic(NpAnchor",
+            &[],
+            &[AdmissionSpan, NpHdr, NpAnchor, NpBlockRoot, NpOuter],
+        ),
+        (
+            "smaller-axiom-set",
+            "wrong block axioms in nested specification",
+            &["axiom-subset"],
+            &[BlockAxioms],
+        ),
+    ];
+    assert_eq!(report.len(), expected.len());
+    for ((label, reference, traces), (l2, reason, airs, buses)) in report.iter().zip(expected) {
+        assert_eq!(*label, l2);
+        let error = reference.as_ref().expect_err(label);
+        assert!(
+            error.contains(reason),
+            "{label}: the reference checker: {error}"
+        );
+        super::premise_controls::reject_exact(&m, traces, airs, buses, label);
+    }
 }

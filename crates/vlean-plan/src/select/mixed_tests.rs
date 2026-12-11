@@ -62,6 +62,85 @@ fn mixed_admissions_verify_with_the_production_kernel() -> Result<()> {
     Ok(())
 }
 
+/// The process's peak resident memory in MiB (`VmHWM`).
+fn peak_mib() -> u64 {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|s| {
+            s.lines()
+                .find(|l| l.starts_with("VmHWM:"))
+                .and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok())
+        })
+        .map_or(0, |kb| kb / 1024)
+}
+
+/// Nested blocks recorded through the Lean nested rule's certificate are proved and verified by
+/// the production kernel: `ApLevels`, the smallest repository block whose rows reach all 16 nested
+/// public AIRs (the 15 groups and `block-spec-prefix`), and `Lean.Syntax`. Prints each new AIR's
+/// trace height, the total interaction count against the LogUp bound, and the proving time.
+#[test]
+fn mixed_admissions_verify_with_the_production_kernel_for_nested_blocks() -> Result<()> {
+    use p3_matrix::Matrix;
+    let engine = Engine::new(app_params_with_100_bits_security(24));
+    let circuit = vlean_circuit::KernelCircuit::new();
+    let (pk, vk) = circuit.keygen(&engine);
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
+    for (fixture, block, all_new) in [
+        ("NestedApart.ndjson", "ApLevels", true),
+        ("KernelNames.ndjson", "Lean.Syntax", false),
+    ] {
+        let mut src = Source::new(&root.join(fixture))?;
+        let indices = [index(&src, block)];
+        let start = std::time::Instant::now();
+        let cert = src.emit(&indices, 1 << 24)?;
+        let recorded = start.elapsed();
+        let checked = vlean_refcheck::check(&cert)?;
+        src.check_exports(&indices, checked.exports.iter().map(core))?;
+        let traces = circuit.traces(&cert, &vk)?;
+        let mut new = vec![];
+        let mut interactions = 0u64;
+        for (air, trace) in traces.iter().enumerate() {
+            let Some(trace) = trace else { continue };
+            let height = trace.matrix.height();
+            let count = vk.inner.per_air[air]
+                .symbolic_constraints
+                .interactions
+                .len();
+            interactions += (count * height) as u64;
+            let name = circuit.air_name(air).unwrap_or("?");
+            if name.starts_with("group-np-") || name == "block-spec-prefix" {
+                new.push((name.to_string(), height));
+            }
+        }
+        if all_new {
+            assert_eq!(new.len(), 16, "{block}: the new AIRs with rows: {new:?}");
+        }
+        let start = std::time::Instant::now();
+        let proof = prove(&engine, &pk, &traces)?;
+        let proved = start.elapsed();
+        engine
+            .verify(&vk, &proof)
+            .map_err(|e| eyre!("{block}: K verification: {e:?}"))?;
+        assert_eq!(
+            proof.public_values[vlean_circuit::IMPORTS_AIR],
+            h::from_u32s(checked.import_chain)
+        );
+        assert_eq!(
+            proof.public_values[vlean_circuit::EXPORTS_AIR],
+            h::from_u32s(checked.export_root)
+        );
+        let bound = u64::from(vk.inner.params.logup.max_interaction_count);
+        assert!(interactions < bound);
+        eprintln!(
+            "{block}: {} rows, recorded in {recorded:?}, proved in {proved:?}, peak {} MiB; \
+             interactions {interactions} of {bound}; new AIR heights {new:?}",
+            cert.rules.len(),
+            peak_mib()
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn partial_public_block_is_rejected_at_the_plan_boundary() -> Result<()> {
     let fixture =

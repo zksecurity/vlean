@@ -249,23 +249,29 @@ fn the_bus_contract_is_declared_consistently() {
     }
 }
 
-/// With every nested public group present, the key has 254 AIRs, within the recursion
-/// verifier's 256: 238 before the port, the restored `block-spec-prefix` and 15 groups.
+/// The key has exactly 254 AIRs, within the recursion verifier's 256: 238 before the port, the
+/// restored `block-spec-prefix` and the 15 nested public groups, each present by name.
 #[test]
 fn the_nested_public_groups_fit_the_air_cap() {
-    let groups: std::collections::BTreeSet<_> = vlean_circuit::groups::NESTED_PUBLIC_GROUPS
+    let groups: std::collections::BTreeSet<&str> = vlean_circuit::groups::NESTED_PUBLIC_GROUPS
         .iter()
         .map(|(_, group)| *group)
         .collect();
     assert_eq!(groups.len(), 15);
     let circuit = KernelCircuit::new();
-    let present = groups
+    let present: std::collections::BTreeSet<&str> = circuit
+        .tables()
         .iter()
-        .filter(|group| circuit.tables().iter().any(|table| table.name() == **group))
-        .count();
+        .map(|table| table.name())
+        .filter(|name| name.starts_with("group-np-"))
+        .collect();
+    assert_eq!(present, groups, "the nested public groups of the key");
+    assert!(circuit
+        .tables()
+        .iter()
+        .any(|table| table.name() == "block-spec-prefix"));
     // The two range tables and Poseidon2 are AIRs besides the tables.
-    let airs = circuit.tables().len() + 3;
-    assert_eq!(airs + groups.len() - present, 254, "{airs} AIRs now");
+    assert_eq!(circuit.tables().len() + 3, 254, "the key's AIRs");
 }
 
 /// `BlockSpecPrefix` is provided for every prefix of any spec list, so it authenticates nothing
