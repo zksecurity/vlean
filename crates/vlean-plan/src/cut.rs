@@ -30,6 +30,9 @@ pub struct Cost {
     pub padded_cells: u64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub gkr_leaves: u64,
+    /// LogUp interaction slots (`KernelShape::interaction_slots`); 0 when not measured.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub interaction_slots: u64,
     /// Allocation in tables with padded height at most 16 (includes live rows).
     #[serde(default)]
     pub small_table_cells: u64,
@@ -58,6 +61,21 @@ fn is_zero(x: &u64) -> bool {
 pub struct KernelShape {
     pub padded_cells: u64,
     pub gkr_leaves: u64,
+    /// Every AIR's interaction count times its height raised to `2^l_skip`: the sum that the
+    /// verifying key's trace-height constraint bounds (`Budget::INTERACTION_BOUND`). 0 in a plan
+    /// or recording made before it was measured.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub interaction_slots: u64,
+}
+
+impl KernelShape {
+    /// Whether `measured` is this planned shape. A plan made before the interaction slots were
+    /// measured records none, and then only the cells and leaves are compared.
+    pub(crate) fn matches(&self, measured: &KernelShape) -> bool {
+        self.padded_cells == measured.padded_cells
+            && self.gkr_leaves == measured.gkr_leaves
+            && (self.interaction_slots == 0 || self.interaction_slots == measured.interaction_slots)
+    }
 }
 
 impl Cost {
@@ -65,6 +83,7 @@ impl Cost {
         (self.gkr_leaves != 0).then_some(KernelShape {
             padded_cells: self.padded_cells,
             gkr_leaves: self.gkr_leaves,
+            interaction_slots: self.interaction_slots,
         })
     }
 }
@@ -92,6 +111,7 @@ pub(crate) fn kernel_shape(
     KernelShape {
         padded_cells,
         gkr_leaves,
+        interaction_slots: interactions,
     }
 }
 
@@ -115,10 +135,12 @@ impl KernelCosts {
         Self { circuit, vk }
     }
     pub(crate) fn shape_owned(&self, certificate: Certificate) -> Result<KernelShape> {
-        let (padded_cells, gkr_leaves) = self.circuit.measure_shape_owned(certificate, &self.vk)?;
+        let (padded_cells, gkr_leaves, interaction_slots) =
+            self.circuit.measure_shape_owned(certificate, &self.vk)?;
         Ok(KernelShape {
             padded_cells,
             gkr_leaves,
+            interaction_slots,
         })
     }
 
@@ -137,6 +159,7 @@ impl KernelCosts {
             rows,
             padded_cells: shape.padded_cells,
             gkr_leaves: shape.gkr_leaves,
+            interaction_slots: shape.interaction_slots,
             ..Default::default()
         };
         for (i, t) in traces.iter().enumerate() {
@@ -688,6 +711,27 @@ pub(crate) fn trim_heap() {
 mod tests {
     use super::*;
     use crate::select::Source;
+
+    /// The production key bounds the interaction slots by one constraint, `INTERACTION_BOUND`,
+    /// with every AIR's interaction count as its coefficient: the sum `kernel_shape` records.
+    #[test]
+    fn the_production_key_bounds_the_interaction_slots() {
+        let costs = KernelCosts::default();
+        let constraints = &costs.vk.inner.trace_height_constraints;
+        assert_eq!(constraints.len(), 1, "one trace-height constraint");
+        assert_eq!(
+            u64::from(constraints[0].threshold),
+            crate::Budget::INTERACTION_BOUND
+        );
+        let counts: Vec<u32> = costs
+            .vk
+            .inner
+            .per_air
+            .iter()
+            .map(|air| air.num_interactions() as u32)
+            .collect();
+        assert_eq!(constraints[0].coefficients, counts);
+    }
 
     #[test]
     fn owned_and_retained_witnesses_have_identical_costs() -> Result<()> {
