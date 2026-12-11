@@ -2794,6 +2794,8 @@ fn major_member() {
 
 /// Add the `major-outside` row of class 0, the key of the outside family `ind : Prop → Prop`
 /// (one parameter, constructor `ctor`) over `ds`, and the facts it reads, stated as `lie` says.
+/// `short`: the family has two universe parameters and type `Prop → Sort (param 1)`, read at
+/// the one level `[zero]` (review RV-gemini-classes B1).
 #[allow(clippy::too_many_arguments)]
 fn major_outside_row(
     rows: &mut Rows,
@@ -2803,10 +2805,18 @@ fn major_outside_row(
     ctor: u64,
     ds: &[Cl],
     lie: Lie,
+    short: bool,
 ) {
     let (param, _) = param_and_opener();
     let lnil = rows.levels(&[]);
-    let (mut fields, dsc) = key_fields(rows, blk, 0, ind, lnil, ds, &[param], lnil);
+    let lvls = if short {
+        let z = rows.zero();
+        rows.levels(&[z])
+    } else {
+        lnil
+    };
+    let arity = if short { 2 } else { 0 };
+    let (mut fields, dsc) = key_fields(rows, blk, 0, ind, lvls, ds, &[param], lnil);
     ind_member(rows, members, ind);
     let kc = rows.cnst(ctor, lnil);
     let cs = rows.exprs(&[kc]);
@@ -2819,12 +2829,20 @@ fn major_outside_row(
     rows.assume(Bus::NpTake, &[dsc_id, 1, dst_id]);
     assume_scope(rows, blk, dst_id, lie);
     rows.assume(Bus::NpOccAny, &[dst_id, blk.block, 0, 0, 0, lie.nested]);
-    let vty = ce::pi(ce::sort0(), ce::sort0());
+    let vty = if short {
+        ce::pi(ce::sort0(), ce::sort(ClLevel::Param(1)))
+    } else {
+        ce::pi(ce::sort0(), ce::sort0())
+    };
     let vty_id = store(rows, &vty);
     let ki = rows.cnst(ind, lnil);
     let (all, ctors) = (rows.exprs(&[ki]), cs);
     if lie.states(Bus::NpViewInd) {
-        blk.assume(rows, Bus::NpViewInd, &[0, ind, 0, vty_id, 1, 0, all, ctors]);
+        blk.assume(
+            rows,
+            Bus::NpViewInd,
+            &[0, ind, arity, vty_id, 1, 0, all, ctors],
+        );
     }
     let (mut piall, _) = pi_all(rows, &vty);
     if lie.headed {
@@ -2834,7 +2852,8 @@ fn major_outside_row(
         piall[2].1 = headed;
     }
     if lie.states(Bus::NpLInst) {
-        rows.assume(Bus::NpLInst, &[vty_id, lnil, vty_id]);
+        // Raw `param 1` is past `[zero]` and stays: the instantiation is the type itself.
+        rows.assume(Bus::NpLInst, &[vty_id, lvls, vty_id]);
     }
     let ty = ce::inst_pis_with(&dst, &vty).expect("the family binds its parameter");
     let ty_id = store(rows, &ty);
@@ -2849,13 +2868,13 @@ fn major_outside_row(
     rows.assume(Bus::ClEq, &[s, blk.hdr[13], lie.same]);
     let former_ty = rows.sort_zero();
     let n_idx = ipiall[0].1;
-    let values = [0, ind, lnil, dst_id, 1, n_idx, 0, 1, former_ty];
+    let values = [0, ind, lvls, dst_id, 1, n_idx, 0, 1, former_ty];
     assume_cls_lie(rows, blk, values, lie);
     fields.extend([
         ("np", 1),
         ("cs", cs),
         ("dst", dst_id),
-        ("arity", 0),
+        ("arity", arity),
         ("vty", vty_id),
         ("nparams", 1),
         ("v_n_idx", 0),
@@ -2892,8 +2911,40 @@ fn major_outside_control(ds: &[Cl], ind: Option<u64>, lie: Lie) -> Rows {
     let (mut rows, slots) = with_nat();
     let (blk, outside, ctor) = outside_block(&mut rows, &slots);
     let ind = ind.map_or(outside, |i| slots[i as usize]);
-    major_outside_row(&mut rows, &blk, &slots[..1], ind, ctor, ds, lie);
+    major_outside_row(&mut rows, &blk, &slots[..1], ind, ctor, ds, lie, false);
     rows
+}
+
+/// RV-gemini-classes B1: a family with two universe parameters read at one level, `[zero]`, of
+/// type `Prop → Sort (param 1)` in a block of sort `param 1`. In Lean the leftover parameter is
+/// `num 1`, encoded `param 2` (`L = 1`), whose sort differs from the block's `num 0`; the raw
+/// instantiation leaves it `param 1`, the block's sort, so the level list must cover the family's
+/// parameters.
+#[test]
+fn major_outside_reads_every_level_parameter() {
+    let m = Mutations::new();
+    let (_, opener) = param_and_opener();
+    let (mut rows, slots) = with_nat();
+    let nat = ce::cnst(slots[0], vec![]);
+    let (mut blk, outside, ctor) = outside_block(&mut rows, &slots);
+    blk.hdr[13] = rows.param(1);
+    let ds = [nat, opener];
+    major_outside_row(
+        &mut rows,
+        &blk,
+        &slots[..1],
+        outside,
+        ctor,
+        &ds,
+        HONEST,
+        true,
+    );
+    rows.reject(
+        &m,
+        "fewer levels",
+        Expect::Bus(Bus::Range12),
+        "major-outside at [zero] of two",
+    );
 }
 
 #[test]

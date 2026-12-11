@@ -391,6 +391,10 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                 record.kind == SlotKind::Inductive && record.ty == ty && record.u == n("nu"),
                 "member slot",
             )?;
+            check(
+                stores.level_arrays.get(n("shlv"))?.len == n("nu"),
+                "shLv does not cover the universes",
+            )?;
             s.np(NpFact::NpLInst(ty, n("shlv"), typer))?;
             s.premise(Fact::Get(n("tholes"), t, th))?;
             check(
@@ -431,6 +435,10 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                     && record.u == n("nu")
                     && record.ty == ty,
                 "constructor slot",
+            )?;
+            check(
+                stores.level_arrays.get(n("shlv"))?.len == n("nu"),
+                "shLv does not cover the universes",
             )?;
             s.np(NpFact::NpLInst(ty, n("shlv"), n("typer")))
         }

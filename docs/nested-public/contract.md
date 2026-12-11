@@ -159,7 +159,12 @@ names are `Name.num .anonymous c`, so `c ≠ quotName` and `c ≠ natZeroName` a
 
 `arity = |ps|`. A reader computes `instantiateLevelParams ps us (encode ps raw)` as
 `NpLInst(raw, us)` with `us` in the level representation. This is exact because `ps` is distinct and `encode` sends raw
-`param i` to `ps[i]`. `T* = NpLInst(T, shLv)` is the level-representation image of a block former's or
+`param i` to `ps[i]`, **provided `|us| ≥ arity`**: `Level.subst` keeps a parameter past `us` as
+`param (num j)`, encoded `param (j + L)`, while the raw instantiation leaves raw `param j`. Every
+reader therefore states `|us| ≥ arity` itself (`major-outside`, `formerty-outside`,
+`ctor-outside`, `partsat-nested`, `ctors-cons`; `|us| = arity` in `const`, `def-delta`,
+`pins-outside` and `family_at`, `|shLv| = nu` in `header-mem`/`-ctor`). No honest certificate
+is refused by it: its level lists have the declaration's length. `T* = NpLInst(T, shLv)` is the level-representation image of a block former's or
 constructor's **shape** type (`shape`, `NestedPublicLayout.lean:30–36`). It lives only in
 `NpMem.typeR`/`NpCtorE.typeR`, never in a view.
 

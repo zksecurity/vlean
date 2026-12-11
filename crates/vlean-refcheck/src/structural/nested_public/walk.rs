@@ -710,6 +710,12 @@ fn walk(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
             s.premise(Fact::Get(cs, from, x))?;
             shape(row, const_slot(stores, x)? == Some(k))?;
             s.np(NpFact::NpFCtor(b, f, k, n("f_arity"), ty, n("f_np"), nf))?;
+            // The level list covers the declaration's universe parameters (`Level.subst` keeps a parameter
+            // past the list as `param (num j)`, which the raw type's instantiation cannot express).
+            require(
+                stores.level_arrays.get(us)?.len >= n("f_arity"),
+                "np-walk-ctors-cons: fewer levels than the declaration's universe parameters",
+            )?;
             s.np(NpFact::NpLInst(ty, us, ti))?;
             s.np(NpFact::NpCrest(b, f, cnames, us, ds, holes, ti, crest))?;
             shape(row, node("ssv")? == ExprNode::Sort { level: sv })?;

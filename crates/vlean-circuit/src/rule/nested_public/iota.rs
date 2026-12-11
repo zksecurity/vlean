@@ -391,6 +391,12 @@ fn parts_at(r: &mut Rule<'_>, nested: bool) {
     let (lvls, params) = if nested {
         let [lvls, pins] = ["lvls", "pins"].map(|name| r.n(name));
         r.need_fact(np_fire(&key, rr.clone(), c(1), lvls.clone(), pins.clone()));
+        // The level list covers the declaration's universe parameters: Lean's `Level.subst` keeps a
+        // parameter past the list as `param (num j)`, which the instantiation of the raw type cannot
+        // express (raw `param j` is not `num j` when `L = 1`), so the circuit reads only lists that
+        // cover them, as every honest certificate's do.
+        let [_, _, _, n_lvls, _] = r.la(lvls.clone());
+        r.le(arity.clone(), n_lvls);
         (lvls, pins)
     } else {
         let [lv, ps] = ["lv", "ps"].map(|name| r.n(name));

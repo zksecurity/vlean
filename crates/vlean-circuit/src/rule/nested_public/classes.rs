@@ -882,7 +882,7 @@ fn major_outside(r: &mut Rule<'_>) {
         &k,
         c(0),
         ind.clone(),
-        arity,
+        arity.clone(),
         vty.clone(),
         nparams,
         v_n_idx,
@@ -894,6 +894,12 @@ fn major_outside(r: &mut Rule<'_>) {
     r.ex(pres, SORT, &[]);
     // `inst : instPisWith (args.take np) (cv.type.instantiateLevelParams cv.levelParams us) =
     //   some ty`
+    // The level list covers the declaration's universe parameters: Lean's `Level.subst` keeps a
+    // parameter past the list as `param (num j)`, which the instantiation of the raw type cannot
+    // express (raw `param j` is not `num j` when `L = 1`), so the circuit reads only lists that
+    // cover them, as every honest certificate's do.
+    let [_, _, _, n_lvls, _] = r.la(lvls.clone());
+    r.le(arity, n_lvls);
     r.need_fact(np_linst(vty, lvls.clone(), ty0.clone()));
     r.need_fact(np_inst_pis(dst.clone(), ty0, ty.clone()));
     // `sort : ty.piBinders.2 = .sort s`

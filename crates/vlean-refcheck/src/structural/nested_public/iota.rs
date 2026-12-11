@@ -329,6 +329,12 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             let (lvls, params) = if rule == "np-iota-partsat-nested" {
                 let (lvls, pins) = (n("lvls"), n("pins"));
                 np(NpFact::NpFire(b, f, r, 1, lvls, pins))?;
+                // The level list covers the declaration's universe parameters (`Level.subst` keeps a parameter
+                // past the list as `param (num j)`, which the raw type's instantiation cannot express).
+                require(
+                    stores.level_arrays.get(lvls)?.len >= n("arity"),
+                    "np-iota-partsat-nested: fewer levels than the declaration's universe parameters",
+                )?;
                 (lvls, pins)
             } else {
                 let (lv, ps) = (n("lv"), n("ps"));

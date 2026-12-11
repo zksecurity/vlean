@@ -160,7 +160,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "np-generator-formerty-member" | "np-generator-formerty-outside" => {
             formerty(s, row, stores)
         }
-        "np-generator-ctor-member" | "np-generator-ctor-outside" => ctor(s, row),
+        "np-generator-ctor-member" | "np-generator-ctor-outside" => ctor(s, row, stores),
         "np-generator-ctorgenall-nil" => cls_entry(
             s,
             row,
@@ -483,12 +483,18 @@ fn formerty(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<(
             ),
             "np-generator-formerty-outside: the former is definition-headed",
         )?;
+        // The level list covers the declaration's universe parameters (`Level.subst` keeps a parameter
+        // past the list as `param (num j)`, which the raw type's instantiation cannot express).
+        require(
+            stores.level_arrays.get(lvls)?.len >= n("arity"),
+            "np-generator-formerty-outside: fewer levels than the declaration's universe parameters",
+        )?;
         s.np(NpFact::NpLInst(vtype, lvls, former_ty))
     }
 }
 
 /// `pubCtorWith` (`NestedPublicWalkedGenerator.lean:23–30`).
-fn ctor(s: &Structural, row: &RuleInstance) -> Result<()> {
+fn ctor(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
     let n = |name| number(&row.fields, name);
     let (b, f, cls, j) = (n("block"), n("first"), n("c"), n("j"));
     let [_, lvls, ds, _, _, _, _] = cls_entry(s, row, number(&row.fields, "c"), member(row)?)?;
@@ -519,6 +525,12 @@ fn ctor(s: &Structural, row: &RuleInstance) -> Result<()> {
             n("v_nf"),
             n("parent"),
         ))?;
+        // The level list covers the declaration's universe parameters (`Level.subst` keeps a parameter
+        // past the list as `param (num j)`, which the raw type's instantiation cannot express).
+        require(
+            stores.level_arrays.get(lvls)?.len >= n("arity"),
+            "np-generator-ctor-outside: fewer levels than the declaration's universe parameters",
+        )?;
         s.np(NpFact::NpLInst(vtype, lvls, n("at")))?;
         n("at")
     };

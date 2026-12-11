@@ -841,13 +841,19 @@ fn walk_ctors_cons(r: &mut Rule<'_>) {
     r.need_fact(np_fctor(
         &k,
         kc.clone(),
-        f_arity,
+        f_arity.clone(),
         f_ty.clone(),
         f_np,
         nf.clone(),
     ));
     // `hcrest : nestCrest names us ds holes (cv.type.instantiateLevelParams cv.levelParams us)
     // = some crest`.
+    // The level list covers the declaration's universe parameters: Lean's `Level.subst` keeps a
+    // parameter past the list as `param (num j)`, which the instantiation of the raw type cannot
+    // express (raw `param j` is not `num j` when `L = 1`), so the circuit reads only lists that
+    // cover them, as every honest certificate's do.
+    let [_, _, _, n_us, _] = r.la(us.clone());
+    r.le(f_arity, n_us);
     r.need_fact(np_linst(f_ty, us.clone(), ti.clone()));
     r.need_fact(np_crest(
         &k,

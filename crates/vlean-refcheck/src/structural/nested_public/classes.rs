@@ -772,6 +772,12 @@ fn major(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> 
                 matches!(stores.expressions.get(pres)?.node, ExprNode::Sort { .. }),
                 "np-classes-major-outside: the former does not end in a sort",
             )?;
+            // The level list covers the declaration's universe parameters (`Level.subst` keeps a parameter
+            // past the list as `param (num j)`, which the raw type's instantiation cannot express).
+            require(
+                stores.level_arrays.get(lvls)?.len >= n("arity"),
+                "np-classes-major-outside: fewer levels than the declaration's universe parameters",
+            )?;
             s.np(NpFact::NpLInst(vty, lvls, ty0))?;
             s.np(NpFact::NpInstPis(dst, ty0, ty))?;
             s.np(NpFact::NpPiAll(ty, n_idx, n("ibs"), ires))?;

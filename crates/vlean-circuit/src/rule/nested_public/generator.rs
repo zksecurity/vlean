@@ -362,7 +362,7 @@ fn formerty(r: &mut Rule<'_>, rule: &str) {
             &k,
             c(0),
             ind,
-            arity,
+            arity.clone(),
             vtype.clone(),
             nparams,
             v_n_idx,
@@ -371,6 +371,12 @@ fn formerty(r: &mut Rule<'_>, rule: &str) {
         ));
         r.need_fact(np_pi_all(vtype.clone(), pn, pds, pres.clone()));
         r.ex(pres, SORT, &[]);
+        // The level list covers the declaration's universe parameters: Lean's `Level.subst` keeps a
+        // parameter past the list as `param (num j)`, which the instantiation of the raw type cannot
+        // express (raw `param j` is not `num j` when `L = 1`), so the circuit reads only lists that
+        // cover them, as every honest certificate's do.
+        let [_, _, _, n_lvls, _] = r.la(lvls.clone());
+        r.le(arity, n_lvls);
         r.need_fact(np_linst(vtype, lvls, former_ty));
     }
     r.give_fact(np_former_ty(&k, cls));
@@ -417,12 +423,18 @@ fn ctor(r: &mut Rule<'_>, rule: &str) {
             &k,
             c(0),
             slot.clone(),
-            arity,
+            arity.clone(),
             vtype.clone(),
             v_np,
             v_nf,
             parent,
         ));
+        // The level list covers the declaration's universe parameters: Lean's `Level.subst` keeps a
+        // parameter past the list as `param (num j)`, which the instantiation of the raw type cannot
+        // express (raw `param j` is not `num j` when `L = 1`), so the circuit reads only lists that
+        // cover them, as every honest certificate's do.
+        let [_, _, _, n_lvls, _] = r.la(lvls.clone());
+        r.le(arity, n_lvls);
         r.need_fact(np_linst(vtype, lvls, at.clone()));
         at
     };

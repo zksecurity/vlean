@@ -313,6 +313,9 @@ fn mem(r: &mut Rule<'_>) {
     .map(|name| r.n(name));
     let [params, tholes, shlv, memberapps] =
         ["params", "tholes", "shlv", "memberapps"].map(|name| r.n(name));
+    // `shLv` covers the block's `nu` universe parameters (as the `hdr` row states it), so the
+    // instantiation of the raw type below is its encoding.
+    length(r, shlv.clone(), h.get("nu"), true);
     step(
         r,
         &key,
@@ -374,6 +377,8 @@ fn ctor(r: &mut Rule<'_>) {
     r.eq(record.u, h.get("nu"));
     r.eq(record.ty, ty.clone());
     let shlv = r.n("shlv");
+    // `shLv` covers the block's `nu` universe parameters (as the `hdr` row states it).
+    length(r, shlv.clone(), h.get("nu"), true);
     r.need_fact(np_linst(ty.clone(), shlv, typer.clone()));
     r.give_fact(np_ctor_e(&key, t, j, slot_id, nf, ty, typer));
 }
