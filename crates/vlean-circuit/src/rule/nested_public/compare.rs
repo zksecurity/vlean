@@ -279,7 +279,7 @@ fn scalar_head(r: &mut Rule<'_>) {
     r.need_fact(np_rigid(&k, stage, ps, ty.clone()));
     r.need_fact(np_hr(h_x, x.clone(), ty.clone()));
     r.need_fact(np_hr(h_y, y.clone(), ty));
-    r.need_fact(np_non_proof(&k, b, x.clone()));
+    r.need_fact(np_non_proof(&k, b, x.clone(), c(1)));
     give_scalar(r, x, y);
 }
 

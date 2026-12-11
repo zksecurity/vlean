@@ -220,10 +220,10 @@ pub(crate) enum NpFact {
     NpDef(Id, u64, u64, u64, u64, Id, Id),
     /// `NpNorm(block:EA, first:N, b:N, h:N, e:E, nf:E)`: `NormalAt`
     NpNorm(Id, u64, u64, u64, Id, Id),
-    /// `NpNonProof(block:EA, first:N, b:N, e:E)`: `nonProofHead view e`
-    NpNonProof(Id, u64, u64, Id),
-    /// `NpEndsSort(e:E)`: `endsInSort e`
-    NpEndsSort(Id),
+    /// `NpNonProof(block:EA, first:N, b:N, e:E, res:N)`: `res = nonProofHead view(b) e` as a Bool (0/1) (v2.6)
+    NpNonProof(Id, u64, u64, Id, u64),
+    /// `NpEndsSort(e:E, res:N)`: `res = endsInSort e` as a Bool (0/1) (v2.6)
+    NpEndsSort(Id, u64),
     /// `NpCmp(block:EA, first:N, b:N, h:N, fuel:N, d:N, x:E, y:E)`: `CompareDerivation`
     NpCmp(Id, u64, u64, u64, u64, u64, Id, Id),
     /// `NpTele(block:EA, first:N, b:N, h:N, fuel:N, d:N, fvs:EA, a:E, x:E, a2:E, y:E)`: `TelescopeComparison`
@@ -704,8 +704,8 @@ impl NpFact {
             "NpRigid" if v.len() == 5 => Self::NpRigid(v[0], v[1], v[2], v[3], v[4]),
             "NpDef" if v.len() == 7 => Self::NpDef(v[0], v[1], v[2], v[3], v[4], v[5], v[6]),
             "NpNorm" if v.len() == 6 => Self::NpNorm(v[0], v[1], v[2], v[3], v[4], v[5]),
-            "NpNonProof" if v.len() == 4 => Self::NpNonProof(v[0], v[1], v[2], v[3]),
-            "NpEndsSort" if v.len() == 1 => Self::NpEndsSort(v[0]),
+            "NpNonProof" if v.len() == 5 => Self::NpNonProof(v[0], v[1], v[2], v[3], v[4]),
+            "NpEndsSort" if v.len() == 2 => Self::NpEndsSort(v[0], v[1]),
             "NpCmp" if v.len() == 8 => Self::NpCmp(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]),
             "NpTele" if v.len() == 11 => Self::NpTele(
                 v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10],

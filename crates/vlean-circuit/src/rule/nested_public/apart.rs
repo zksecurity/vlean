@@ -402,7 +402,7 @@ fn args_skip(r: &mut Rule<'_>) {
 fn non_proof_either(r: &mut Rule<'_>, k: &Key, x: E, y: E) {
     let p = r.n("p");
     r.s.polynomial(Row::Every, r.g.clone(), p.clone() - x, p.clone() - y, c(0));
-    r.need_fact(np_non_proof(k, c(CTOR_ROW), p));
+    r.need_fact(np_non_proof(k, c(CTOR_ROW), p, c(1)));
 }
 
 /// `structure ApartPairAt … d x y` (`NestedPublicApartness.lean:48–54`): `left : ApartInert stage
@@ -451,7 +451,7 @@ fn head_data(r: &mut Rule<'_>) {
         x.clone(),
         t.clone(),
     ));
-    r.need_fact(np_ends_sort(t.clone()));
+    r.need_fact(np_ends_sort(t.clone(), c(1)));
     r.ex(s.clone(), SORT, std::slice::from_ref(&u));
     r.need_fact(np_infer(&k, c(CTOR_ROW), h2, d.clone(), t, s));
     r.lev(z.clone(), ZERO, &[]);
