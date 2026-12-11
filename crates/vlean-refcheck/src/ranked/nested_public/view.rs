@@ -206,7 +206,7 @@ fn root(r: &Replay<'_, '_>) -> Result<[u32; 8]> {
     }
 }
 
-/// `Syntax arity e` (`NestedLiteral.lean:15–16`).
+/// `Syntax arity e` (`NestedLiteral.lean:14–15`).
 fn syntax(r: &Replay<'_, '_>, e: u64, arity: u64) -> Result<()> {
     let e = r.stores.expressions.get(e)?;
     require(

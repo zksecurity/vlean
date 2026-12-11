@@ -833,9 +833,9 @@ fn walk_ctors_cons(r: &mut Rule<'_>) {
         "rds", "rty", "ks", "nds", "cur", "rhead", "rargs", "h1", "m1", "h2", "m2",
     ]
     .map(|f| r.n(f));
-    // `hnd : Name.nodup cv.levelParams` holds by construction (`formals`, NestedSources.lean:117–118).
-    // The constructor `(cv, nF)` at `from`: `cv` is `k`'s record, `nF` its field count, read
-    // in the view holding the block's constructors (`NpFCtor`).
+    // `hnd : Name.nodup cv.levelParams` holds by construction (`formals`,
+    // `NestedSources.lean:21–22`). The constructor `(cv, nF)` at `from`: `cv` is `k`'s record, `nF`
+    // its field count, read in the view holding the block's constructors (`NpFCtor`).
     r.need(Bus::Get, [cs.clone(), from.clone(), xe.clone()]);
     r.ex(xe, CONST, std::slice::from_ref(&kc));
     r.need_fact(np_fctor(
@@ -1091,10 +1091,10 @@ fn grp_member(r: &mut Rule<'_>, g_n: E, g_t: E, j: E) -> (E, E) {
     (cj, tj)
 }
 
-/// `WalkAt.frame`'s `hnd`, `hinst`, `hblk` and `hkty` (`NestedPublicPositiveWalk.lean:113–115,
-/// :119`) for the members `j…` of the group: `(grp.map (·.1)).Nodup` by `Nodup`'s cons
-/// equation (`gN[j] ∉ gN.drop (j+1)`), `InstLit ctx hiP ⟨p.1, us, ds⟩ nI p.2`, for a tail member
-/// `(nestBlockOf ctx head).contains p.1 = true`, and `KeyAt … hiP p.1 us ds`.
+/// `WalkAt.frame`'s `hnd`, `hinst`, `hblk` and `hkty` (`NestedPublicPositiveWalk.lean:113–119`) for
+/// the members `j…` of the group: `(grp.map (·.1)).Nodup` by `Nodup`'s cons equation (`gN[j] ∉
+/// gN.drop (j+1)`), `InstLit ctx hiP ⟨p.1, us, ds⟩ nI p.2`, for a tail member `(nestBlockOf ctx
+/// head).contains p.1 = true`, and `KeyAt … hiP p.1 us ds`.
 fn grpcheck(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     let [hi_p, us, ds, g_n, g_t, j] = grp_fields(r);
@@ -1288,7 +1288,7 @@ fn source_ind(r: &mut Rule<'_>, name: E) {
     ));
 }
 
-/// `literalSite ctx (fuel + 1) depth e = true` (`NestedPublicSites.lean:71–89`), one rule per
+/// `literalSite ctx (fuel + 1) depth e = true` (`NestedPublicSites.lean:19–37`), one rule per
 /// case that returns `true`. Every case but `none` is in the `else` branch, so it reads
 /// `e.nestOcc … = true`.
 fn site(r: &mut Rule<'_>, rule: &str) {
@@ -1343,7 +1343,7 @@ fn site(r: &mut Rule<'_>, rule: &str) {
     r.give_fact(np_site(&k, fuel, depth, e));
 }
 
-/// The `_` arm of `literalSite` (`NestedPublicSites.lean:84`): `e` is no `.forallE` and no
+/// The `_` arm of `literalSite` (`NestedPublicSites.lean:32–37`): `e` is no `.forallE` and no
 /// `.letE _ _ (.bvar 0)` (`bz` is the body when `e` is a `let`).
 fn site_wildcard(r: &mut Rule<'_>, e: E) {
     let bz = r.n("bz");
@@ -1464,8 +1464,8 @@ fn keyat(r: &mut Rule<'_>) {
     r.give_fact(np_key_at(&k, d, cc, us, ds));
 }
 
-/// `groupCtors ctx nPc (names.drop i) = some acc` (con-leche `Verify/Inductives/PosDeriv.lean:90–96`),
-/// one rule per case that returns `some`.
+/// `groupCtors ctx nPc (names.drop i) = some acc` (con-leche
+/// `Verify/Inductives/PosDeriv.lean:90–96`), one rule per case that returns `some`.
 fn groupctors(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     let [n_pc, names, i, acc] = ["n_pc", "names", "i", "acc"].map(|f| r.n(f));
@@ -1582,8 +1582,9 @@ fn filterne(r: &mut Rule<'_>, rule: &str) {
     r.give_fact(np_filter_ne(xs, cc, j, out));
 }
 
-/// `nestCrest names us ds holes cty = some out` (con-leche `Kernel/Inductives/Positivity.lean:574–590`):
-/// `nestCanonCrest` (`instPisWith (nestPhs |ds|) cty`, then `replaceApps (nestCanonSub names us
+/// `nestCrest names us ds holes cty = some out` (con-leche
+/// `Kernel/Inductives/Positivity.lean:574–590`): `nestCanonCrest` (`instPisWith (nestPhs |ds|)
+/// cty`, then `replaceApps (nestCanonSub names us
 /// |ds|) 0 |ds|`), then `replaceFVars (nestKeyMap ds holes)`. `nestKeyMap ds holes` is the
 /// table `ds ++ holes` (`i < |ds|` ↦ `ds[i]`, else `holes[i - |ds|]`); `NpRepF` reads a `bvar 0`
 /// entry as no image, so the parameters have no loose bound variable (`lbr(ds) = 0`) and the
@@ -1696,10 +1697,10 @@ fn img(r: &mut Rule<'_>, rule: &str) {
     r.give_fact(np_img_arr(&k, p_k, p_h, p_b, i + c(1), arr2));
 }
 
-/// `nestCtorNf ctx prog hi us ds cv nds cur` (con-leche `Kernel/Inductives/Positivity.lean:667–671`):
-/// `⟨cv.name, us, ds.map (·.replaceFVars (nestHoleImg ctx prog)), (closeTelescope nds hi
-/// cur).replaceFVars (nestHoleImg ctx prog)⟩`, the images read from the table of every hole
-/// below `ctx.hiAt prog.length`.
+/// `nestCtorNf ctx prog hi us ds cv nds cur` (con-leche
+/// `Kernel/Inductives/Positivity.lean:667–671`): `⟨cv.name, us, ds.map (·.replaceFVars (nestHoleImg
+/// ctx prog)), (closeTelescope nds hi cur).replaceFVars (nestHoleImg ctx prog)⟩`, the images read
+/// from the table of every hole below `ctx.hiAt prog.length`.
 fn ctornf(r: &mut Rule<'_>) {
     let k = key(r);
     let x = ctx(r);
@@ -2118,7 +2119,7 @@ fn member(r: &mut Rule<'_>, t: E) -> (E, E, E) {
 
 /// The root constructor `(t, j)` and its crest at `ctx.lps`, `ctx.params` and the header's
 /// holes (`RootCertAt.walk`, `RootSites`, `NestedPublicPositiveWalk.lean:196–198`,
-/// `NestedPublicSites.lean:97–98`); returns `(slot, nF, crest)`.
+/// `NestedPublicSites.lean:42–49`); returns `(slot, nF, crest)`.
 fn root_crest(r: &mut Rule<'_>, x: &Ctx, t: E, j: E) -> (E, E, E) {
     let k = key(r);
     let [cslot, nf, cty, cty_r, crest] = ["cslot", "nf", "cty", "cty_r", "crest"].map(|f| r.n(f));

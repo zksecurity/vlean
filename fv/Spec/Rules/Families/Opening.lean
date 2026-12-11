@@ -43,7 +43,7 @@ inductive Opens (annotations : Nat → Option Nat) (Γ : Context) (raw : Bool) :
       (stripped : shared = 0 → Strips annotations A X)
       (annotation : Converts Γ A X)
       -- added: the carried binder annotation is itself a type in the current context.
-      -- rule.rs:920–922,972–980
+      -- rule.rs:926–928,978–986
       (typed : A = X ∨ ∃ u, HasSort Γ X u)
       (fresh : t.fvb ≤ d ∧ (Expr.pi A B).fvb ≤ d)
       (variableScope : Core.TermScoped (fun _ => True) (.fvar d X))

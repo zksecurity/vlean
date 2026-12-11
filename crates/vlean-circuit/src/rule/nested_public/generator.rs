@@ -456,8 +456,9 @@ fn ctor(r: &mut Rule<'_>, rule: &str) {
     r.give_fact(np_ctor_gen(&k, cls, j));
 }
 
-/// `pubCtorsWith`' `(M.ctors.zip ds).mapM fun q => pubCtorWith …` (`NestedPublicWalkedGenerator.lean:40`)
-/// by `List.mapM`'s equations, on the constructors `j' ≥ j` of class `c`.
+/// `pubCtorsWith`' `(M.ctors.zip ds).mapM fun q => pubCtorWith …`
+/// (`NestedPublicWalkedGenerator.lean:40`) by `List.mapM`'s equations, on the constructors `j' ≥ j`
+/// of class `c`.
 fn ctorgenall(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     let cls = r.n("c");
@@ -999,8 +1000,9 @@ fn gen_rule(r: &mut Rule<'_>) {
     // `let (s, _) ← (List.range g.slots.length).zip g.slots |>.find? fun (_, sl) => match sl with
     //   | .minor c' C _ => c' == c && C == x.cv.name | _ => false`: no slot below `rs` is a hit
     // (`NpMinorScan` with no hit) and slot `rs` is. This `find?` tests the same expression as
-    // `classMinorSlot`'s filter (`:222–224`) over the same slots in index order, so `NpMinorScan`'s
-    // steps below `rs` with `hits = 0` are its false arms (`docs/nested-public/contract.md` §1.14).
+    // `classMinorSlot`'s filter (`GenRec.lean:221–224`) over the same slots in index order, so
+    // `NpMinorScan`'s steps below `rs` with `hits = 0` are its false arms
+    // (`docs/nested-public/contract.md` §1.14).
     let rs = r.n("rs");
     r.need_fact(np_minor_scan(
         &k,

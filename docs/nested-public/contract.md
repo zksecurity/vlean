@@ -139,7 +139,9 @@ names are `Name.num .anonymous c`, so `c ≠ quotName` and `c ≠ natZeroName` a
   * every recursor type and rule right-hand side stays inside the block's axiom set, the union
     over the former and constructor types (`family_expression_axioms`): a certificate whose
     recursor type differs from the generated one up to definitional equality and mentions a
-    constant with another axiom is refused.
+    constant with another axiom is refused;
+  * a level list that instantiates a stored (raw) type covers that declaration's universe
+    parameters (§0 "View representation").
   * Not restrictions (arms no premise of an accepted certificate reads): `nestContainer`'s
     failure, `nonProofHead`'s `find? = none` arm (§1.8), `rootfuel`'s `none` arm (§1.10).
 * **Positional level substitution.** With `ks = formals n` (distinct), `Level.subst.go`
@@ -147,7 +149,7 @@ names are `Name.num .anonymous c`, so `c ≠ quotName` and `c ≠ natZeroName` a
 
 **View representation.** Every view entry is `⟨c, ps, encode ps raw⟩`, with `ps` its own
 `levelParams`, and the view buses carry **`raw`**, never `T*`:
-* sources: `ps = formals arity` (`SourceEntry.value`, `NestedSources.lean:21–24, 48–49`); `type`
+* sources: `ps = formals arity` (`formals`, `NestedSources.lean:21–22`; `SourceEntry.value`, `:53–54`); `type`
   is the stored `ConstType` term and `value` the stored `ConstValue` term (an alias's is
   `const(target, lnil)`);
 * block formers and constructors (views F1 and C2): `ps = formals nu` (`typedEntry`, `extendView`,
@@ -227,7 +229,7 @@ two readers would pass. No provide-once fact admits this:
 * `InterfaceAdmission(q)`: the interface root AIR sequences ranks and looks up each once
   (`interface.rs:38–41`). So at most one `np-seal-adm` row exists per `q`.
 * `NpAnchor(K, q)`: `adm` is its only provider. Admission spans are disjoint and increasing
-  (`admission-span`, `rule.rs:1764`: `last < next.first`), so `(block, first)` fixes `q`. At most
+  (`admission-span`, `rule.rs:1752`: `last < next.first`), so `(block, first)` fixes `q`. At most
   one `adm` row exists per `K`, and the balance makes it exactly one `np-header-hdr` per `K`.
 * `NpChain(K, tab, p1, p2, i, ·, ·)`: the only provider that consumes no token is `hdr`, which
   consumes the anchor and starts each top-level table at `i = 0`. Every other provider is an entry
@@ -252,7 +254,9 @@ structural disequality. `stripPis n e = none` is read as `NpPiAll(e).n < n`, whi
 rule fires" is never used for such a result. An arm that no premise reads (every premise reads
 the `some`/success outcome) gets no rule: the throw and `none` arms of `classFieldsOf`,
 `classMinorSlot`'s wildcard and `find?`'s `[]` (§1.14), `nestContainer`'s failure, `rootfuel`'s
-`none` arm (§1.10) and `nonProofHead`'s `find? = none` arm (§1.8).
+`none` arm (§1.10) and `nonProofHead`'s `find? = none` arm (§1.8). More generally, a function
+the Lean rule reads only at `some`/`true` (or `hasFvar … = false`) is ported at that outcome only;
+`docs/rules.md` section 9.5 lists them by family.
 
 ---
 
@@ -329,8 +333,8 @@ Rules (92):
 | --- | --- | --- |
 | `NpRepF(e:E, f:EA, out:E)` | `out = e.replaceFVars f'`, with `f' i = f[i]` unless `i ≥ \|f\|` or `f[i]`'s record is `(BVAR, 0)` (the sentinel for `none`; a reader whose table may hold a genuine `bvar 0` image must exclude it) | K17 `Positivity.lean:482` |
 | `NpErase(e:E, out:E)` | `out = e.eraseFVarTys` | K18 `RecCheck.lean:134` |
-| `NpPhApp(e:E, b:N, n:N, ok:N, c:C, us:LA)` | `phApp? b e n` = `ok ? some (c,us) : none` (`c = us = 0` if none) | K48 `:530` |
-| `NpRepApps(e:E, names:EA, us:LA, b:N, n:N, out:E)` | `replaceApps (nestCanonSub names us n) b n` | K49/K50 `:545,:565` |
+| `NpPhApp(e:E, b:N, n:N, ok:N, c:C, us:LA)` | `phApp? b e n` = `ok ? some (c,us) : none` (`c = us = 0` if none) | K48 `Positivity.lean:530` |
+| `NpRepApps(e:E, names:EA, us:LA, b:N, n:N, out:E)` | `replaceApps (nestCanonSub names us n) b n` | K49/K50 `Positivity.lean:545`, `:565` |
 | `NpRepConst(e:E, names:EA, us:LA, holes:EA, out:E)` | `targetAbs names us holes e` | K67 `RecCheck.lean:68` |
 
 Rules (58):
@@ -359,8 +363,8 @@ Rules (58):
 | `NpOcc(e:E, names:EA, lo:N, hi:N, bit:N)` | `bit = e.nestOcc names lo hi` | K19 `Positivity.lean:259` |
 | `NpOccAny(xs:EA, names:EA, lo:N, hi:N, j:N, bit:N)` | OR of `NpOcc` over `xs.drop j` | list `any` |
 | `NpMent(e:E, slots:EA, bit:N)` | `mentionsAny` (= `mentionsAnyConst`) | `NestedPublicLayout.lean:64`, K86 |
-| `NpPiDomMent(e:E, slots:EA, bit:N)` | `piDomainsMention` | `:72` |
-| `NpPiDomsOcc(e:E, names:EA, lo:N, hi:N, n:N, bit:N)` | `Expr.piDomsOcc` | K54 `:1000` |
+| `NpPiDomMent(e:E, slots:EA, bit:N)` | `piDomainsMention` | `NestedPublicLayout.lean:72` |
+| `NpPiDomsOcc(e:E, names:EA, lo:N, hi:N, n:N, bit:N)` | `Expr.piDomsOcc` | K54 `Positivity.lean:1000` |
 | `NpBOcc(e:E, i:N, bit:N)` | `hasLooseBVarB i e` (the function `structUsedLater` calls) | `CoreDefs.lean:876–891`, K20 |
 | `NpDepth(e:E, n:N)` | `Expr.depth` | K16 `:319` |
 | `NpWsc(e:E, d:N)` | `WScoped d e` | K56 `Shift.lean:93` |
@@ -588,7 +592,7 @@ Rules (19):
 | `NpCtorList` | `c:C, j:N, cs:EA` | `cs` = the first `j` constructors of `c` (`CtorOf`) |
 
 **Reads.** A premise on `view(b)` reads `NpViewAny`/`-Ind`/`-Ctor`/`-Defn` at any
-`lvl ≤ view(b)`; views only grow (`extendView`, `NestedPublicWalk.lean:23`).
+`lvl ≤ view(b)`; views only grow (`extendView`, `NestedPublicWalk.lean:24–25`).
 
 **Representation.** `type`/`value` are `raw` with `cv = ⟨c, ps, encode ps raw⟩` (§0):
 the stored terms for sources, `NpMem.type`/`NpCtorE.type` (not `typeR`) for `blk-former`/`blk-ctor`,
@@ -616,7 +620,7 @@ Rules, **R@first** unless marked unranked:
   `lit-*` at 0; `blk-former` at 1; `blk-ctor` at 2; `gen-rec` at 3. Readers check
   `lvl ≤ view(b)`.
 * `stage-src-family` (R@first: ranked `ConstType`, `isInd`; `fam = 1`), `stage-src-stuck` (R@first:
-  kind axiom or opaque, not eliminator, `natOpClass = 0`; `fam = 0`), `NestedLiteral.lean:40–48`;
+  kind axiom or opaque, not eliminator, `natOpClass = 0`; `fam = 0`), `NestedLiteral.lean:37–46`;
   `stage-blk` (unranked; block formers, `fam = 1` at `s ≥ 1`).
 * annrole (2), one per `some` branch of `annotations` (`fv/Spec/TermAdmission/Reserved.lean:38–43`): `annrole-two`
   (optParam ∨ autoParam), `annrole-one` (outParam ∨ semiOutParam); each disjunction is a sum of
@@ -740,7 +744,7 @@ Rules (19):
 | `NpSeedOk` | `K, c:N` | `SeedCertAt` for class `c` |
 
 Rules (88):
-* walk (13; `cont` is 4), `NestedPublicPositiveWalk.lean:97–214`:
+* walk (13; `cont` is 4), `NestedPublicPositiveWalk.lean:97–213`:
   * `const` (`n ≥ 1`; `NpNorm(K,1,e,w)`; `occ w = 0`; recorded `nf = e` if `occ e = 0`, else `w`);
   * `pi` (`e` record `pi a b`; `NpHN(K,1,0,e,e)`; `occ e = 1`; `occ a = 0`; `m < n`; `NpInst1`;
     `NpAbs1`);
@@ -767,7 +771,7 @@ Rules (88):
     `Spine(cur)` head fvar; **hidx** `NpOccAny(args(cur), names, nP, hi) = 0`;
     `NpWalkCtors(m2, from+1)`). **hnd** (`NestedPublicPositiveWalk.lean:136`) holds by
     construction and reads nothing: every `F k` record has `levelParams = formals arity`, and
-    `formals` is distinct `Name.num .anonymous i` (`NestedSources.lean:117–118`);
+    `formals` is distinct `Name.num .anonymous i` (`NestedSources.lean:21–22`);
   * `tele-nil`, `tele-cons` (`NpWalkField` for the head field, `NpInst1(b, fvar(base+j, a))`,
     `NpWalkTele` for the rest).
 * notin — `nil` (`j = |act|`), `cons` (`NpNeq` of entry `j`, then `j+1`): 2
@@ -846,9 +850,10 @@ Rules (88):
 | `NpCanonLeaf` | `d:N, nF:N, T:E, i:N, tele:N, bs:EA, l:E` | `canonLeaf … = some (bs, l)` |
 | `NpRowMatch` | `K, c:N, j:N, ty:E, i:N` | `RowMatch` over fields `≥ i` |
 
-**Unreachable, kept:** `aliasno-*`, `pairsno-len`, `pairno-scope` are reached by no certificate
-the reference checker accepts. They are literal Lean cases with only
-rejected controls.
+**Not reached by a recorded block:** `aliasno-*` other than `aliasno-notdefn`, `pairsno-len` and
+`pairno-scope` are reached by no block of the repository inputs (one container's keys have one
+length; elaborated keys are in scope; the first non-literal parameter pair must be rigidly
+apart). They are literal Lean cases, exercised by hand-built accepted and rejected rows.
 
 Rules (41):
 * `row` (`NpRowCls(…, nCls)`): 1
@@ -896,8 +901,10 @@ Rules (41):
 | `NpDirect` | `x:E, y:E` | `DirectApart` |
 | `NpApartInert` | `K, x:E` | `ApartInert stage2` |
 
-**Unreachable, kept:** `params-shortl`/`-shortr`, `param-open-*`, `pair-right`, `headsat-right`
-(no certificate the reference checker accepts reaches them). They are literal Lean cases with only rejected controls.
+**Not reached by a recorded block:** `params-shortl`/`-shortr`, `param-open-*`, `pair-right` and
+`headsat-right` are reached by no block of the repository inputs (one container's keys have one
+length; elaborated keys are in scope; no input has a proof among apart parameters). They are
+literal Lean cases, exercised by hand-built accepted and rejected rows.
 
 Rules (33):
 * key — `lv` (`ClEqL = 1`), `params` (`ClEqL = 2`, `NpParamsApart` at depth `nP + k`, `absM` from
@@ -913,7 +920,7 @@ Rules (33):
 * pair — `pair-left` (`NpApartInert` ×2, `NpNeq`, `NpInfer(K,2,d,·,sort)` ×2, `NpNonProof(x,1)`),
   `pair-right` (… `NpNonProof(x,0)`, `NpNonProof(y,1)`), `NestedPublicApartness.lean:51`: 2
 * headsat — `headsat-left`, `headsat-right` (provide `NpApartHeads`: `NpApartInert` ×2, `NpNeq`,
-  `NpDirect`, `NpHeadData` ×2, and the `||` arm as in `pair`, `NestedPublicApartness.lean:65`): 2
+  `NpDirect`, `NpHeadData` ×2, and the `||` arm (`NestedPublicApartness.lean:65`) as in `pair`): 2
 * `headdata` (`NpInfer`, `NpEndsSort(·, 1)`, `NpInfer` to sort `u`, `ClEq(u, zero) = 1`): 1
 * direct — `fvars`, `consts`, `fvar-const`, `const-fvar`, `fvar-app`, `app-fvar`, `const-app`,
   `app-const`, `lengths`: 9
@@ -1187,26 +1194,26 @@ Rules (39):
 **Published slot attributes.**
 * Sources:
   * C49 is `after = p.published before roles` (`NestedPublicData.lean:84–90`): `auxTypes` over
-    `Families.published` (`fv/Spec/Rules/Families/Block.lean:83–130`), with `recData`/`recItem` replaced by the public
+    `Families.published` (`fv/Spec/Rules/Families/Block.lean:114–130`, over `withTypes`, `:83–106`), with `recData`/`recItem` replaced by the public
     recursors'.
   * The ordinary admission is `publish_inductive_member` (`rule/inductive.rs`) and
     `family_admission` (`rule/family.rs`).
 * Every publication row constrains all of the following for its slot `c`. F = former, C =
   constructor, R = member recursor, A = auxiliary recursor.
-  * **kind:** F `IND`, C `CTOR`, R and A `REC` (`Entry.kind`, `fv/Spec/Rules/Families/Block.lean:93`; `.recursorSlot`,
-    `NestedPublicData.lean:57`).
+  * **kind:** F `IND`, C `CTOR`, R and A `REC` (`Entry.kind`, `fv/Spec/Rules/Families/Block.lean:75–76`; `.recursorSlot`,
+    `NestedPublicData.lean:59`).
   * **arity `u`:** F/C `nu`, R/A `nu + large` (`universeCount`, `constType n`).
   * **type:** `ty` = the entry's type, with conclusion `ConstType(c, u, ty)` (`slotType`,
     `constType`).
   * **no value:** `has_value = 0` (`published` adds no `constValue`).
-  * **eliminator:** true exactly for R/A (`fv/Spec/Rules/Families/Block.lean:100`, `NestedPublicData.lean:61`).
-  * **isInd:** true exactly for F (`fv/Spec/Rules/Families/Block.lean:110`).
+  * **eliminator:** true exactly for R/A (`fv/Spec/Rules/Families/Block.lean:96`, `NestedPublicData.lean:62`).
+  * **isInd:** true exactly for F (`fv/Spec/Rules/Families/Block.lean:106`).
   * **address-derived columns:** `natOpClass`, `natAddress`, `natCtorAddress`, `boolCtorAddress`,
-    `stringAddress` from the entry's role (`fv/Spec/Rules/Families/Block.lean:101–105`), and `0`/`false`/`none` for A
-    (`NestedPublicData.lean:62–66`). `eagerReduce = false`, `quotAddress = none`
-    (`fv/Spec/Rules/Families/Block.lean:106–107`). In the circuit, the address fixes all of these.
-  * **privacy:** `SlotPrivate(c) = 0` (`slotPrivate := false`, `fv/Spec/Rules/Families/Block.lean:99`,
-    `NestedPublicData.lean:60`).
+    `stringAddress` from the entry's role (`fv/Spec/Rules/Families/Block.lean:97–101`), and `0`/`false`/`none` for A
+    (`NestedPublicData.lean:63–67`). `eagerReduce = false`, `quotAddress = none`
+    (`fv/Spec/Rules/Families/Block.lean:102–103`). In the circuit, the address fixes all of these.
+  * **privacy:** `SlotPrivate(c) = 0` (`slotPrivate := false`, `fv/Spec/Rules/Families/Block.lean:95`,
+    `NestedPublicData.lean:61`).
   * **rank:** `rank(c) = q`.
   * **address:** `Address(c) = ADDR_MEMBER[role, i, j]` under the bound root (as
     `publish_inductive_member`).
@@ -1223,7 +1230,7 @@ Rules (39):
     `recPrefix = nP + nSlots`, `nSlots = nCls + nMinors`), so an importer rebuilding `RecData`
     from the record (`boundary.rs`) reads `recPrefix`. `nRecs` and `nRulesTot` need not equal
     `nCls` and `nMinors`: several recursors may share a class.
-  * No `RecK` (`isK = false`, `RC:181`).
+  * No `RecK` (`isK := false`, `NestedPublicLayout.lean:44`).
 * The `block-spec-prefix` AIR (`hash_air.rs`) is restored from `1c75dc83`. It is not an `np-`
   rule.
 
@@ -1253,7 +1260,7 @@ declarations (`rule/nested_public/contract.tsv`) are all §1 buses plus `BlockSp
 | recursor | 28 | 11 | np-recursor |
 | iota | 26 | 10 | np-iota |
 | tables | 22 | 7 | np-iota |
-| seal | 39 (10 restored) | 16 | np-seal |
+| seal | 39 | 16 | np-seal |
 | **total** | **840** | **252** (`BlockType` restored among them) + `BlockSpecPrefix` restored | **15 groups** |
 
 **Closure.** For every rule line, every `Np*`/`Cl*` name read is a bus in

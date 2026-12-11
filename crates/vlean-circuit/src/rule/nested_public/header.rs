@@ -1,7 +1,7 @@
 //! The `header` rules of the nested public certificate (`docs/nested-public/header.md`): the
 //! anchored header of a block `K`, the witness tables as provide-once chains, and the auxiliary
 //! recursor premise `auxRules` (`docs/nested-public/contract.md` §1.6). The tables encode the shape
-//! `shape p w.sort` (`NestedPublicLayout.lean:78–97`) and the witness `w`
+//! `shape p w.sort` (`NestedPublicLayout.lean:29–50`) and the witness `w`
 //! (`NestedPublicRelaxedCertificate.lean:68–74`).
 //!
 //! A table `tab` is a chain of tokens `NpChain(K, tab, p1, p2, i, a1, a2)`, each provided once:
@@ -187,8 +187,8 @@ fn name(r: &mut Rule<'_>, x: E, slot: E, lnil: E) {
 }
 
 /// The anchored header of `K` (`docs/nested-public/contract.md` §1.6 `np-header-hdr`): `shape p
-/// w.sort`'s scalars (`NestedPublicLayout.lean:78–97`), C1–C2 (`originals`, `nested`,
-/// `NestedPublicRelaxedCertificate.lean:175–176`), C16 (`parameters`, `:212`), the derived arrays,
+/// w.sort`'s scalars (`NestedPublicLayout.lean:29–50`), C1–C2 (`originals`, `nested`,
+/// `NestedPublicRelaxedCertificate.lean:175–176`), C16 (`parameters`, `:213`), the derived arrays,
 /// and `w.gen.pre` with its variables (C29–C30 as `docs/nested-public/contract.md` §1.6 states
 /// them).
 fn hdr(r: &mut Rule<'_>) {
@@ -296,7 +296,7 @@ fn close(r: &mut Rule<'_>) {
     r.need_fact(token(&key, AUX, zero(), zero(), g("naux"), zero(), zero()));
 }
 
-/// Member `t` of `shape.members` (`NestedPublicLayout.lean:80–84`): `cvT = ⟨num former.index,
+/// Member `t` of `shape.members` (`NestedPublicLayout.lean:33–36`): `cvT = ⟨num former.index,
 /// formals nu, encode type⟩`, `nIdx`, its constructors (child table `CTOR`), with `typeR =
 /// NpLInst(type, shLv)` (`docs/nested-public/contract.md` §0), the target hole `fvar(nP + t,
 /// typeR)` and the member application `const(slot, shLv)` applied to `params`. The member's `rank =
@@ -383,7 +383,7 @@ fn ctor(r: &mut Rule<'_>) {
     r.give_fact(np_ctor_e(&key, t, j, slot_id, nf, ty, typer));
 }
 
-/// Recursor `r` of `shape.recs` (`NestedPublicLayout.lean:85–90`, `p.recursors`,
+/// Recursor `r` of `shape.recs` (`NestedPublicLayout.lean:37–44`, `p.recursors`,
 /// `NestedPublicData.lean:41–43`): `cvR = ⟨num r.index, recursorFormals, encode r.type⟩`, its rules
 /// (child table `RULE`), `tgt = min i members.length`, `recCls[r]`, `gtys[r]`. An original (`r <
 /// k`, `tgt = r`) is member `r`'s recursor with its indices and one rule per constructor; an

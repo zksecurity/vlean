@@ -11,15 +11,15 @@ pub(crate) type Words = [u32; 8];
 pub(crate) enum NpFact {
     /// `NpInst1(e:E, v:E, d:N, out:E)`: `out = e.instantiate1 v d` — K1 `CL:Kernel/ExprOps.lean:28`
     NpInst1(Id, Id, u64, Id),
-    /// `NpInstL(e:E, vs:EA, d:N, out:E)`: `out = e.instantiateList vs d` — K2 `:552–571`
+    /// `NpInstL(e:E, vs:EA, d:N, out:E)`: `out = e.instantiateList vs d` — K2 `ExprOps.lean:552–571`
     NpInstL(Id, Id, u64, Id),
-    /// `NpLift(e:E, n:N, c:N, out:E)`: `out = liftLooseBVars n c e` — K3 `:678`
+    /// `NpLift(e:E, n:N, c:N, out:E)`: `out = liftLooseBVars n c e` — K3 `ExprOps.lean:678`
     NpLift(Id, u64, u64, Id),
-    /// `NpInstLift(e:E, vs:EA, d:N, out:E)`: `out = instantiateLift e vs d` — K4 `:943–961`
+    /// `NpInstLift(e:E, vs:EA, d:N, out:E)`: `out = instantiateLift e vs d` — K4 `ExprOps.lean:943–961`
     NpInstLift(Id, Id, u64, Id),
-    /// `NpDrop(e:E, n:N, out:E)`: `out = dropVars n e` — K5 `:1161`
+    /// `NpDrop(e:E, n:N, out:E)`: `out = dropVars n e` — K5 `ExprOps.lean:1161`
     NpDrop(Id, u64, Id),
-    /// `NpAbs1(e:E, i:N, k:N, out:E)`: `out = e.abstract1 i k` (by index) — K6 `:740`
+    /// `NpAbs1(e:E, i:N, k:N, out:E)`: `out = e.abstract1 i k` (by index) — K6 `ExprOps.lean:740`
     NpAbs1(Id, u64, u64, Id),
     /// `NpAbsPre(n:N, c:N, e:E, out:E)`: `out = Expr.abstractPrefix n c e` — K29 `RecCheck.lean:431`
     NpAbsPre(u64, u64, Id, Id),
@@ -35,9 +35,9 @@ pub(crate) enum NpFact {
     NpRepF(Id, Id, Id),
     /// `NpErase(e:E, out:E)`: `out = e.eraseFVarTys` — K18 `RecCheck.lean:134`
     NpErase(Id, Id),
-    /// `NpPhApp(e:E, b:N, n:N, ok:N, c:C, us:LA)`: `phApp? b e n` = `ok ? some (c,us) : none` (`c = us = 0` if none) — K48 `:530`
+    /// `NpPhApp(e:E, b:N, n:N, ok:N, c:C, us:LA)`: `phApp? b e n` = `ok ? some (c,us) : none` (`c = us = 0` if none) — K48 `Positivity.lean:530`
     NpPhApp(Id, u64, u64, u64, Id, Id),
-    /// `NpRepApps(e:E, names:EA, us:LA, b:N, n:N, out:E)`: `replaceApps (nestCanonSub names us n) b n` — K49/K50 `:545,:565`
+    /// `NpRepApps(e:E, names:EA, us:LA, b:N, n:N, out:E)`: `replaceApps (nestCanonSub names us n) b n` — K49/K50 `Positivity.lean:545`, `:565`
     NpRepApps(Id, Id, Id, u64, u64, Id),
     /// `NpRepConst(e:E, names:EA, us:LA, holes:EA, out:E)`: `targetAbs names us holes e` — K67 `RecCheck.lean:68`
     NpRepConst(Id, Id, Id, Id, Id),
@@ -49,11 +49,11 @@ pub(crate) enum NpFact {
     NpMent(Id, Id, u64),
     /// `NpPiDomMent(e:E, slots:EA, bit:N)`: `piDomainsMention` — `fv/Spec/Rules/Families/NestedPublicLayout.lean:72`
     NpPiDomMent(Id, Id, u64),
-    /// `NpPiDomsOcc(e:E, names:EA, lo:N, hi:N, n:N, bit:N)`: `Expr.piDomsOcc` — K54 `:1000`
+    /// `NpPiDomsOcc(e:E, names:EA, lo:N, hi:N, n:N, bit:N)`: `Expr.piDomsOcc` — K54 `Positivity.lean:1000`
     NpPiDomsOcc(Id, Id, u64, u64, u64, u64),
     /// `NpBOcc(e:E, i:N, bit:N)`: `bit = hasLooseBVarB i e` (`CL:Kernel/CoreDefs.lean:878–891`, the function `structUsedLater` calls)
     NpBOcc(Id, u64, u64),
-    /// `NpDepth(e:E, n:N)`: `Expr.depth` — K16 `:319`
+    /// `NpDepth(e:E, n:N)`: `Expr.depth` — K16 `Positivity.lean:319`
     NpDepth(Id, u64),
     /// `NpWsc(e:E, d:N)`: `WScoped d e` — K56 `Shift.lean:93`
     NpWsc(Id, u64),
@@ -79,7 +79,7 @@ pub(crate) enum NpFact {
     NpDropL(Id, u64, Id),
     /// `NpStrip(e:E, n:N, ds:EA, body:E)`: `stripPis n e = some (ds, body)` — K10 `ExprOps.lean:881`
     NpStrip(Id, u64, Id, Id),
-    /// `NpStripL(e:E, n:N, ds:EA, body:E)`: `stripLams` — `:873`
+    /// `NpStripL(e:E, n:N, ds:EA, body:E)`: `stripLams` — `ExprOps.lean:873`
     NpStripL(Id, u64, Id, Id),
     /// `NpPiAll(e:E, n:N, ds:EA, res:E)`: `piBinders e = (ds, res)`, `n = |ds|` — K11
     NpPiAll(Id, u64, Id, Id),
@@ -97,19 +97,19 @@ pub(crate) enum NpFact {
     NpLSubst(Id, Id, Id),
     /// `NpLSubstA(vs:LA, us:LA, out:LA)`: positional `Level.subst` — K30 `Level.lean:33`
     NpLSubstA(Id, Id, Id),
-    /// `NpLSubst1(l:L, p:N, v:L, out:L)`: `Level.subst [param p] [v] l` — `byCases` `:128`
+    /// `NpLSubst1(l:L, p:N, v:L, out:L)`: `Level.subst [param p] [v] l` — `byCases` `Level.lean:128`
     NpLSubst1(Id, u64, Id, Id),
-    /// `ClComb(a:L, b:L, out:L)`: `combining` — K31 `:63`
+    /// `ClComb(a:L, b:L, out:L)`: `combining` — K31 `Level.lean:63`
     ClComb(Id, Id, Id),
-    /// `ClSimp(l:L, out:L)`: `simplify` — K31 `:70`
+    /// `ClSimp(l:L, out:L)`: `simplify` — K31 `Level.lean:70`
     ClSimp(Id, Id),
-    /// `ClLeq(f:N, l:L, r:L, diff:N, res:N)`: `leqCore f l r diff = res` — K32 `:87–140`
+    /// `ClLeq(f:N, l:L, r:L, diff:N, res:N)`: `leqCore f l r diff = res` — K32 `Level.lean:87–140`
     ClLeq(u64, Id, Id, u64, u64),
-    /// `ClLeqTop(l:L, r:L, res:N)`: `leq l r = res` — K33 `:145`
+    /// `ClLeqTop(l:L, r:L, res:N)`: `leq l r = res` — K33 `Level.lean:145`
     ClLeqTop(Id, Id, u64),
-    /// `ClEq(l:L, r:L, res:N)`: `isEquiv l r = res` — K34 `:164`
+    /// `ClEq(l:L, r:L, res:N)`: `isEquiv l r = res` — K34 `Level.lean:164`
     ClEq(Id, Id, u64),
-    /// `ClEqL(us:LA, vs:LA, j:N, res:N)`: `isEquivList (us.drop j) (vs.drop j) = res` — K35 `:171`
+    /// `ClEqL(us:LA, vs:LA, j:N, res:N)`: `isEquivList (us.drop j) (vs.drop j) = res` — K35 `Level.lean:171`
     ClEqL(Id, Id, u64, u64),
     /// `ClNever(l:L, bit:N)`: `isNeverZero` (= store `positive`) — K36
     ClNever(Id, u64),
@@ -286,7 +286,7 @@ pub(crate) enum NpFact {
     NpGrpCheck(Id, u64, u64, Id, Id, Id, Id, u64),
     /// `NpGrpNews(block:EA, first:N, hi_p:N, us:LA, ds:EA, g_n:EA, g_t:EA, j:N, keys:EA, holes:EA, bases:EA)`: `keys`/`bases` = `grpKeys`/`grpNews` of `grp.drop j` (suffix `map`); `holes` carried unchanged = the reader's `NpMap` op 12 output
     NpGrpNews(Id, u64, u64, Id, Id, Id, Id, u64, Id, Id, Id),
-    /// `NpU4(block:EA, first:N, hi:N, ks:EA, nds:EA, cur:E, i:N)`: U4 for fields `≥ i`
+    /// `NpU4(block:EA, first:N, hi:N, ks:EA, nds:EA, cur:E, i:N)`: for fields `≥ i`: no field with a non-ordinary kind has `structUsedLater (closeTelescope nds hi cur) 0 i` (`NestedPublicPositiveWalk.lean:144`)
     NpU4(Id, u64, u64, Id, Id, Id, u64),
     /// `NpSite(block:EA, first:N, fuel:N, depth:N, e:E)`: `literalSite = true`
     NpSite(Id, u64, u64, u64, Id),
@@ -318,13 +318,13 @@ pub(crate) enum NpFact {
     NpUniform(Id, u64, Id),
     /// `NpFields(block:EA, first:N, b:N, is_prop:N, large:N, s:L, n_p:N, fvs:EA, idx:EA, j:N)`: `FieldsAt` over `fvs.drop j`
     NpFields(Id, u64, u64, u64, u64, Id, u64, Id, Id, u64),
-    /// `NpAbsCtor(block:EA, first:N, cv:C, n_f:N, nf:E)`: J-ABS
+    /// `NpAbsCtor(block:EA, first:N, cv:C, n_f:N, nf:E)`: `AbsCtorAt`
     NpAbsCtor(Id, u64, Id, u64, Id),
-    /// `NpRootTele(block:EA, first:N, t:N, j:N)`: J-RTELE
+    /// `NpRootTele(block:EA, first:N, t:N, j:N)`: `RootTeleAt`
     NpRootTele(Id, u64, u64, u64),
     /// `NpRootFuel(block:EA, first:N, t:N, j:N, n:N)`: `n ≤ whnfWalkFuel crest` for constructors `≥ j` of member `t`
     NpRootFuel(Id, u64, u64, u64, u64),
-    /// `NpRootWalk(block:EA, first:N, t:N)`: J-ROOT.walk for member `t`
+    /// `NpRootWalk(block:EA, first:N, t:N)`: `RootCertAt`'s walk for member `t`
     NpRootWalk(Id, u64, u64),
     /// `NpRootLoop(block:EA, first:N, t:N, j:N)`: uniform ∧ fields ∧ sites for all constructors before `(t, j)`
     NpRootLoop(Id, u64, u64, u64),
@@ -350,9 +350,9 @@ pub(crate) enum NpFact {
     NpRowCls(Id, u64, Id, Id, Id, Id, u64),
     /// `NpRowClsCtor(block:EA, first:N, c:N, ctor:C, j:N, hit:N, at:N)`: `hit = (ctors.drop j).any (·.name == ctor)` over class `c`'s constructors, `at` the first hit (`Selection.lean:69`); ends at `nCtors`, read at 0
     NpRowClsCtor(Id, u64, u64, Id, u64, u64, u64),
-    /// `NpKeyMatch(block:EA, first:N, c:N, us:LA, ds:EA)`: `KeyMatch` / `¬KeyMatch` (S1)
+    /// `NpKeyMatch(block:EA, first:N, c:N, us:LA, ds:EA)`: `KeyMatch` / `¬KeyMatch`
     NpKeyMatch(Id, u64, u64, Id, Id),
-    /// `NpKeyMatchNo(block:EA, first:N, c:N, us:LA, ds:EA)`: `KeyMatch` / `¬KeyMatch` (S1)
+    /// `NpKeyMatchNo(block:EA, first:N, c:N, us:LA, ds:EA)`: `KeyMatch` / `¬KeyMatch`
     NpKeyMatchNo(Id, u64, u64, Id, Id),
     /// `NpPairs(block:EA, first:N, as_:EA, bs:EA, j:N)`: `PairsLit` / negation, over `drop j`
     NpPairs(Id, u64, Id, Id, u64),
@@ -416,13 +416,13 @@ pub(crate) enum NpFact {
     NpNPc(Id, u64, Id, u64),
     /// `NpKeyOk(block:EA, first:N, c:N)`: C21
     NpKeyOk(Id, u64, u64),
-    /// `NpMajor(block:EA, first:N, c:N)`: J-MAJ ∧ `pubMajor` (C23a)
+    /// `NpMajor(block:EA, first:N, c:N)`: `MajorLiteral` ∧ `pubMajor` (C23a)
     NpMajor(Id, u64, u64),
     /// `NpClsCtors(block:EA, first:N, c:N, j:N)`: `M.ctors.drop j` matches (member `NpCtorE`; outside `NpContainerRes`); ends at `nCtors`, read at 0
     NpClsCtors(Id, u64, u64, u64),
-    /// `NpPins(block:EA, first:N, c:N)`: J-PINS
+    /// `NpPins(block:EA, first:N, c:N)`: `PinsAt`
     NpPins(Id, u64, u64),
-    /// `NpPinsDs(block:EA, first:N, c:N, j:N)`: J-PINS
+    /// `NpPinsDs(block:EA, first:N, c:N, j:N)`: `PinsAt`
     NpPinsDs(Id, u64, u64, u64),
     /// `NpMemScan(block:EA, first:N, t:N, c:N, hits:N)`: classes `≥ c` with `member = t+1` number `hits` (C24); ends at `nCls`, read at 0
     NpMemScan(Id, u64, u64, u64, u64),
@@ -488,11 +488,11 @@ pub(crate) enum NpFact {
     NpKeys(Id, u64, u64, u64, u64),
     /// `NpNestedOk(block:EA, first:N, r:N)`: K83 (C42)
     NpNestedOk(Id, u64, u64),
-    /// `NpRecTy(block:EA, first:N, r:N)`: J-RECTY
+    /// `NpRecTy(block:EA, first:N, r:N)`: `RecTypeAt`
     NpRecTy(Id, u64, u64),
-    /// `NpRecTyDom(block:EA, first:N, r:N, j:N)`: J-RECTY
+    /// `NpRecTyDom(block:EA, first:N, r:N, j:N)`: `RecTypeAt`
     NpRecTyDom(Id, u64, u64, u64),
-    /// `NpRuleAgree(block:EA, first:N, r:N, j:N)`: J-RULE
+    /// `NpRuleAgree(block:EA, first:N, r:N, j:N)`: `RuleAgreeAt`
     NpRuleAgree(Id, u64, u64, u64),
     /// `NpResAll(block:EA, first:N, r:N, j:N, rbs:EA, i:N)`: `ResolvesAt` for `rbs.drop i`
     NpResAll(Id, u64, u64, u64, Id, u64),
@@ -528,7 +528,7 @@ pub(crate) enum NpFact {
     NpProj(Id, u64, u64),
     /// `NpProjBody(block:EA, first:N, tb:N, i:N)`: C47
     NpProjBody(Id, u64, u64, u64),
-    /// `NpRes(block:EA, first:N, lvl:N, e:E)`: `ResolvesAt` (J-RES)
+    /// `NpRes(block:EA, first:N, lvl:N, e:E)`: `ResolvesAt`
     NpRes(Id, u64, u64, Id),
     /// `NpTablesDone(block:EA, first:N)`: C46 ∧ C47
     NpTablesDone(Id, u64),

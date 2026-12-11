@@ -68,7 +68,7 @@ fn ctorlist_step(r: &mut Rule<'_>) {
 /// chain over `count` member specs (the authenticated source group of `NestedSources.lean:71`).
 /// A private member would have its address under the structural root, not the bound one, and
 /// have no `BlockType`; no accepted certificate holds one: the only producer of a private
-/// inductive slot is a private family seal, whose `PrivateFamilyUse` (`rule/family.rs:353–358`)
+/// inductive slot is a private family seal, whose `PrivateFamilyUse` (`rule/family.rs:351–356`)
 /// has no consumer and which refcheck's `finish` rejects (`ranked.rs:194–199`); the recorder
 /// publishes every other inductive admission as public (`vlean-trace` `emission/inductive.rs:229`).
 fn block_type_rule(r: &mut Rule<'_>) {
@@ -144,7 +144,7 @@ pub(super) fn at_first(r: &mut Rule<'_>) -> Key {
     [block, first]
 }
 
-/// `Syntax arity e` (`NestedLiteral.lean:15–16`): `lbr = 0`, `fvb = 0`, `lpb ≤ arity`.
+/// `Syntax arity e` (`NestedLiteral.lean:14–15`): `lbr = 0`, `fvb = 0`, `lpb ≤ arity`.
 pub(super) fn syntax(r: &mut Rule<'_>, e: E, arity: E) {
     let node = expression(&mut r.s, &r.g, e);
     declaration_expr(&mut r.s, &r.g, &node, arity);
@@ -495,7 +495,7 @@ fn gen_rec(r: &mut Rule<'_>) {
 /// `Inert.family` (`stage.1.constType i arity template provider`, `stage.2.isInd i = true`,
 /// `isInd` being slot kind `IND`, `RecursorRows.lean:8`) or `Inert.constant` (`constType`,
 /// `kind i = .axiomSlot ∨ kind i = .opaqueSlot`, `eliminator i = false`, `natOpClass i = 0`)
-/// (`NestedLiteral.lean:31–48`).
+/// (`NestedLiteral.lean:37–46`).
 fn stage_src(r: &mut Rule<'_>, family: bool) {
     let key = at_first(r);
     let [s, ind, u, t] = ["s", "c", "u", "t"].map(|name| r.n(name));
@@ -515,7 +515,7 @@ fn stage_src(r: &mut Rule<'_>, family: bool) {
 
 /// `Inert.family` for block former `t` at the stages that type it: `formerStage`, `ctorStage`
 /// and `ruleStage` (`s = 1, 2, 3`) list the formers with `constType` and set `isInd = true`
-/// (`NestedLiteral.lean:19–26`, `Block.lean:92–93, 106`).
+/// (`NestedLiteral.lean:18–25`, `Block.lean:92–93, 106`).
 fn stage_blk(r: &mut Rule<'_>) {
     let key = ["block", "first"].map(|name| r.n(name));
     let s = r.n("s");

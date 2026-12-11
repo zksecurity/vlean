@@ -68,13 +68,22 @@ three theorems below would say nothing. The gaps to the circuit as it stands:
   data; recursor_chain provides its recursor rules). In judgment mode it also
   provides imported Check, Infer, Red, DefEq and Leq facts at rank 0 with no
   derivation (judgment.rs, judgment-import-*), and point and quotient
-  admission can read them. Family admission and admitted inductive,
-  constructor and recursor slots require the other mode (rule.rs:38–40,
-  store.rs:547–551); imported ones are allowed in judgment mode.
-  So the theorem covers a proof's history only when every imported
-  declaration and judgment was itself derived by these rules in an earlier
-  proof and matched to that proof's export by vlean-link. That composition is
-  neither stated nor proved here.
+  admission can read them; an imported Leq fact may carry nonzero offsets
+  (judgment-import-5, judgment.rs:82–95), which no local level rule concludes
+  (LevelOrder.lean). Family admission, nested admission and admitted
+  inductive, constructor and recursor slots require the other mode
+  (rule.rs:44–46, rule/nested_public/seal.rs:797, store.rs:547–551); imported
+  ones are allowed in judgment mode. `Admitted` also requires every new name
+  to differ from every earlier one in the whole history (NewNames), while the
+  circuit checks name freshness only within one proof (public-slot-names,
+  store.rs:559–571, over the proof's admitted and imported public slots): two
+  proofs that do not import each other can admit the same unreserved name.
+  So the theorem covers one proof's admissions. It covers a history built
+  from several proofs only when every imported declaration and judgment (and
+  every imported Leq fact, with zero offsets) was itself derived by these
+  rules in an earlier proof, the proofs are matched by vlean-link and combined
+  by vlean-join, and the combined history has globally fresh names. That
+  composition is neither stated nor proved here.
 * The Lean rules mirror the Rust by inspection. Nothing mechanically links
   the Lean rule text to the circuit rows (see the end of this header).
 
@@ -87,9 +96,18 @@ cases. Only crates/vlean-conleche, a Rust mirror of them and an executable
 checker of the certificate, is compared with the real con-leche and with the
 Lean definitions of the nested rule (its tests/lean/Corpus.lean and
 Nested.lean, whose fixtures tests/lean/regen.sh regenerates locally; CI replays
-the committed fixtures). The circuit rules are compared with that Rust mirror
-in the kernel tests (crates/vlean-circuit/tests/kernel/tests/nested_public/
-np_*.rs) and are not themselves compared with Lean.
+the committed fixtures). Twelve of the eighteen family test suites
+(crates/vlean-circuit/tests/kernel/tests/nested_public/np_*.rs: shift, apps,
+occur, tele, level, header, walk, classes, generator, recursor, iota, tables)
+compare the circuit rules with that Rust mirror; the other six (view, infer,
+compare, select, apart, seal) have hand-built accepted and rejected rows, and
+those families meet the mirror's checker only through the blocks the recorder
+emits. The circuit rules are not themselves compared with Lean. Of the 45
+nested blocks of the seven test inputs, 44 are recorded, replay in the
+reference checker with nothing assumed and pass the constraint debugger, and
+OptRose is declined; Lean.Syntax is recorded and passes too; ApLevels and
+Lean.Syntax are proved and verified with the production kernel. No test links
+or joins a proof with a nested block.
 
 `soundnessStandard` is the same conclusion for a history whose only axioms are
 standard. `noFalseType` is consistency in con-leche's sense: such a history
@@ -132,19 +150,19 @@ request #66. Where each rule states it, and where the circuit enforces it:
   Reserved.pointMatches; the reserved-name address pin in store.rs:513–527,
   with the address in crates/vlean-hash/src/reserved_pins.rs:220–226.
 * Check the stripped annotation is a type: Opens.pi.typed, when changed;
-  rule.rs:920–922,972–980.
+  rule.rs:926–928,978–986.
 * Check opened index domains are types: IndexedFormerOpening.indexDomainSorts;
-  rule.rs:923–930, with index_start set by the former caller,
-  rule/family.rs:537.
+  rule.rs:929–936, with index_start set by the former caller,
+  rule/family.rs:535.
 * Separate recursive fields from later domains and indices:
-  RecursiveConstructor.shape (RecursiveSeparation); rule/family.rs:1070–1071
-  and 1112–1201, through LocalsArrayAbsent (rule/separation.rs).
+  RecursiveConstructor.shape (RecursiveSeparation); rule/family.rs:1068–1069
+  and 1110–1199, through LocalsArrayAbsent (rule/separation.rs).
 
 The mutual arm has the same opened-index and recursive-separation premises,
 in MutualFormerOpening.indexDomainSorts and MutualConstructor.separation,
 enforced by the same rows.
 Equation closure is already enforced by the constructor's CloseLam and
-RecursorRuleCheck reads (rule/family.rs:922–933,1103–1109).
+RecursorRuleCheck reads (rule/family.rs:920–931,1101–1107).
 
 The term rules mirror rule.rs, rule/{family,inductive,quotient,separation}.rs and
 store.rs::slot_air in crates/vlean-circuit by inspection at
@@ -166,9 +184,19 @@ direct and empty paths are the
 cases in rule/inductive.rs; its field axiom-set checks are outside the
 term-level abstraction. fv/nested-rule-sources.json pins the shared Rust rule
 sources, including every file the term rules mirror and, for the nested arm,
-the eighteen family files with their dispatch (nested_public/mod.rs) and bus
-contract (contract.tsv); a change to one fails fv/verify.py until the mirror
-is re-inspected and the pin refreshed.
+the eighteen family files with their dispatch (nested_public/mod.rs), bus
+contract (contract.tsv), the bus builders generated from it (both
+nested_public/contract.rs files) and the rule schemas
+(docs/nested-public/<family>.json); a change to one fails fv/verify.py until
+the mirror is re-inspected and the pin refreshed. Other files that shape what
+the circuit accepts are not pinned, and a change to one does not fail
+fv/verify.py: docs/rule-fields.json and crates/vlean-cert/src/schema.rs (the
+fields, rank and kind of every other rule), crates/vlean-circuit/src/air.rs
+(the constraint builders and the Bus enum), crates/vlean-circuit/src/lib.rs
+(which leaves reference-only rules out of the key), literal.rs and
+hash_air.rs in crates/vlean-circuit/src (literal support, the digest AIRs and
+block-spec-prefix) and crates/vlean-hash/src/quotient.rs (the quotient
+templates). None was pinned before the nested port.
 
 Trusted files outside fv/: crates/vlean-hash/src/reserved_pins.rs supplies the
 protected spellings. fv/verify.py compares the explicit point records and

@@ -62,7 +62,7 @@ pub(super) fn get(r: &mut Rule<'_>, xs: E, i: E, x: E) {
     r.need(Bus::Get, [xs, i, x]);
 }
 
-// List.findIdx? (· == v), as `classOfMotiveVar` (`ClassRead.lean:69`) uses it on the bvar-coded
+// List.findIdx? (· == v), as `classOfMotiveVar` (`ClassRead.lean:79–80`) uses it on the bvar-coded
 // motive positions, from index `j`: `| [] => none`.
 fn findn_miss_end(r: &mut Rule<'_>) {
     let [xs, v, j] = ["xs", "v", "j"].map(|key| r.n(key));
@@ -488,7 +488,7 @@ fn crrecall(r: &mut Rule<'_>, rule: &str) {
     r.give_fact(np_crrec_all(&k, rec));
 }
 
-/// ClassRead.lean classRead (`:129–143`): `let rc0 ← recs.head?; let (_, body) ← openPisAtFvars
+/// ClassRead.lean classRead (`:130–140`): `let rc0 ← recs.head?; let (_, body) ← openPisAtFvars
 /// nP rc0.cvR.type 0; let slots ← classReadSlots nPc nP (rc0.rP - nP) [] nP body`, then every
 /// recursor's class. `rc0.rP` is the header's `recPrefix`.
 fn cread(r: &mut Rule<'_>) {
@@ -766,8 +766,9 @@ fn key_ok(r: &mut Rule<'_>) {
 }
 
 // NestedPublicGenerator.lean MajorLiteral.member (`:73–79`) at class `c`, the key
-// `classKeyCanon w.params w.read.classes[c]` and `M = w.classes[c]` (NestedPublicRelaxedCertificate
-// .lean classes, `:230–232`); with the same reads, pubMajor's `| some t` arm (`:39–45`):
+// `classKeyCanon w.params w.read.classes[c]` and `M = w.classes[c]` (`classes`,
+// `NestedPublicRelaxedCertificate.lean:230–234`); with the same reads, pubMajor's `| some t` arm
+// (`NestedPublicGenerator.lean:39–45`):
 // `let ms ← p.members[t]?; if key.lvls == p.lps.map .param && key.ds.take p.nP ==
 // pfvs.take p.nP then pure {…}` at its `true` branch, `pfvs = w.params`.
 fn major_member(r: &mut Rule<'_>) {

@@ -280,16 +280,16 @@ fn member(r: &mut Rule<'_>) {
     r.give_fact(np_mem_ok(&k, m.t));
 }
 
-/// `indices` (:216–219) before index 0: nothing to check.
+/// `indices` (`NestedPublicRelaxedCertificate.lean:216–219`) before index 0: nothing to check.
 fn memidx_nil(r: &mut Rule<'_>) {
     let k = key(r);
     let t = r.n("t");
     r.give_fact(np_mem_idx(&k, t, c(0)));
 }
 
-/// `indices` (:216–219) at index `i`: with `openPisAtFvars (nP + m.nIdx) m.cvT.type 0 =
-/// some (tfvs, trest)` and `fv = (tfvs.drop nP)[i]`, `∃ u, InferAt former (nP + i)
-/// fv.fvarTypeD (.sort u)` (bundle 1).
+/// `indices` (`NestedPublicRelaxedCertificate.lean:216–219`) at index `i`: with
+/// `openPisAtFvars (nP + m.nIdx) m.cvT.type 0 = some (tfvs, trest)` and `fv = (tfvs.drop nP)[i]`,
+/// `∃ u, InferAt former (nP + i) fv.fvarTypeD (.sort u)` (bundle 1).
 fn memidx_step(r: &mut Rule<'_>) {
     let k = key(r);
     let h = hdr(r, &k);
@@ -343,8 +343,9 @@ fn ctor_e(r: &mut Rule<'_>, k: &Key, t: E) -> CtorE {
     CtorE { j, nf, ty, ty_r }
 }
 
-/// `ctorHeads` (:193–195) and `ctors` (:221–222, `CtorCertAt before formerBundle sh m c.1 c.2`,
-/// :151–165) for constructor `j` of original member `t`.
+/// `ctorHeads` (`NestedPublicRelaxedCertificate.lean:193–195`) and `ctors` (:221–222,
+/// `CtorCertAt before formerBundle sh m c.1 c.2`, :117–132) for constructor `j` of original
+/// member `t`.
 fn ctor(r: &mut Rule<'_>) {
     let k = key(r);
     let h = hdr(r, &k);
@@ -437,11 +438,12 @@ fn ctor(r: &mut Rule<'_>) {
     r.give_fact(np_ctor_ok(&k, m.t, x.j));
 }
 
-/// `recursiveFlag` (:192): `syntacticRecursive b = b.members.any fun m => m.ctors.any fun c =>
-/// piDomainsMention formers c.type` (`NestedPublicLayout.lean:76–78`), read in core `List.any`'s
-/// recursion (`[] => false`, `a :: as => p a || as.any p`). `NpRecFlag(K, t, j, acc)` is the
-/// rest from constructor `j` of member `t`: `(m_t.ctors.drop j).any p || (members.drop (t+1)).any
-/// …`. `nil`: the members' `[]` arm, past the last member.
+/// `recursiveFlag` (`NestedPublicRelaxedCertificate.lean:192`): `syntacticRecursive b =
+/// b.members.any fun m => m.ctors.any fun c => piDomainsMention formers c.type`
+/// (`NestedPublicLayout.lean:76–78`), read in core `List.any`'s recursion (`[] => false`, `a :: as
+/// => p a || as.any p`). `NpRecFlag(K, t, j, acc)` is the rest from constructor `j` of member `t`:
+/// `(m_t.ctors.drop j).any p || (members.drop (t+1)).any …`. `nil`: the members' `[]` arm, past the
+/// last member.
 fn recflag_nil(r: &mut Rule<'_>) {
     let k = key(r);
     let h = hdr(r, &k);
@@ -516,10 +518,10 @@ fn ctorokall_next(r: &mut Rule<'_>) {
     r.give_fact(np_ctor_ok_all(&k, m.t + c(1), c(0)));
 }
 
-/// `seeds` (:243–245): `∀ seed ∈ classSeeds relaxedCtx w.holes w.classes`, where `classSeeds`
-/// (`CL:Kernel/Inductives/GenRec.lean:498–501`) keeps the classes with `M.member = none`. A member
-/// class (`member ≠ 0` in `NpCls`) has no seed (`member`); an outside class has its
-/// `SeedCertAt` (`outside`).
+/// `seeds` (`NestedPublicRelaxedCertificate.lean:243–245`): `∀ seed ∈ classSeeds relaxedCtx w.holes
+/// w.classes`, where `classSeeds` (`CL:Kernel/Inductives/GenRec.lean:498–501`) keeps the classes
+/// with `M.member = none`. A member class (`member ≠ 0` in `NpCls`) has no seed (`member`); an
+/// outside class has its `SeedCertAt` (`outside`).
 fn seedall_step(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     let cls = r.n("c");
@@ -556,8 +558,8 @@ fn seedall_step(r: &mut Rule<'_>, rule: &str) {
     r.give_fact(np_seed_all(&k, cls + c(1)));
 }
 
-/// `auxRules` (:200–206) for auxiliary `a`: its container reading (`NpAux`) and its rule chain
-/// closed at the rule count of recursor `k + a`.
+/// `auxRules` (`NestedPublicRelaxedCertificate.lean:200–206`) for auxiliary `a`: its container
+/// reading (`NpAux`) and its rule chain closed at the rule count of recursor `k + a`.
 fn auxall_step(r: &mut Rule<'_>) {
     let k = key(r);
     let h = hdr(r, &k);
@@ -595,7 +597,7 @@ const GROUPS: [&str; 10] = [
     "header", "members", "ctors", "classes", "root", "gen", "recs", "tables", "iota", "aux",
 ];
 
-/// `NpOk(K, g)`: the fields of group `g` hold.
+/// `NpOk(K, g)`: the fields of group `g` hold (`NestedPublicRelaxedCertificate.lean`).
 /// * `header`: `originals`, `nested`, `parameters`, `nestedClass`, `largeAllowed`, `minors`
 ///   (:175–176, :213, :249–251, :256), checked by `np-header-hdr` and its closed chains;
 /// * `members`: every original member (`NpMemOkAll(K, k)`);
@@ -640,7 +642,7 @@ fn ok(r: &mut Rule<'_>, group: &str) {
     r.give_fact(np_ok(&k, c(g as u32)));
 }
 
-/// `Admits.nested.step` (`fv/Spec/TermAdmission/Admitted.lean:84–86`): the relaxed certificate
+/// `Admits.nested.step` (`fv/Spec/TermAdmission/Admitted.lean:85–87`): the relaxed certificate
 /// holds when every group of its fields does.
 fn certified(r: &mut Rule<'_>) {
     let k = key(r);
@@ -781,7 +783,7 @@ fn spec_root(r: &mut Rule<'_>) {
     r.give_fact(np_block_root(&k, chain, ax));
 }
 
-/// `Admits.nested` (`fv/Spec/TermAdmission/Admitted.lean:76–87`) as `1c75dc83:publish.rs`
+/// `Admits.nested` (`fv/Spec/TermAdmission/Admitted.lean:77–87`) as `1c75dc83:publish.rs`
 /// `nested_seal` admits it, at rank `q`: the admission span `[first, q]`, the certified fact,
 /// the block root with its axiom set, and the publication outer chain from the block header to
 /// the block root. The row is unique per rank (it consumes the rank's `InterfaceAdmission`), so
@@ -832,12 +834,13 @@ fn publication(r: &mut Rule<'_>, k: &Key, h: &Hdr) -> D {
     root
 }
 
-/// `PublicBlock.published` (`NestedPublicData.lean:84–90`; `publication`, :311) as
-/// `1c75dc83:publish.rs` `nested_publish("type" | "aux")` publishes recursor `i`: original
-/// member `i` with its recursor (`type`, `i < k`), or auxiliary recursor `i - k` (`aux`). The
-/// row advances the outer chain (the type's constructor specification folded in) and starts the
-/// recursor's rule chain. The chain's seed is also the row's `seed` column, which the reference
-/// checker reads before it can hash the block's own members.
+/// `PublicBlock.published` (`NestedPublicData.lean:84–90`; `publication`,
+/// `NestedPublicRelaxedCertificate.lean:311`) as `1c75dc83:publish.rs` `nested_publish("type" |
+/// "aux")` publishes recursor `i`: original member `i` with its recursor (`type`, `i < k`), or
+/// auxiliary recursor `i - k` (`aux`). The row advances the outer chain (the type's constructor
+/// specification folded in) and starts the recursor's rule chain. The chain's seed is also the
+/// row's `seed` column, which the reference checker reads before it can hash the block's own
+/// members.
 fn publish_type(r: &mut Rule<'_>, rule: &str) {
     let original = rule == "np-seal-publish-type";
     let k = key(r);
