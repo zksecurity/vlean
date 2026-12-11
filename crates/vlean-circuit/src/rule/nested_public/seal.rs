@@ -912,14 +912,22 @@ fn publish_type(r: &mut Rule<'_>, rule: &str) {
     // `NestedPublicData.lean:53–74`).
     r.eq(rec.kind.clone(), c(REC));
     r.eq(rec.u.clone(), h.nu.clone() + h.large.clone());
-    // The recursor's record as an ordinary family's (`adm-family-block`) and `1c75dc83`'s
-    // `nested-publish-*` give it: `numMinors` is the header's `nMinors` (the minor premises of
-    // every motive), which the header closes independently of `nRulesTot`.
+    // The recursor is concluded at `p.recPrefix` (`recData … pre = p.recPrefix`,
+    // `NestedPublicData.lean:86–87`). Its record carries the kernel's motives and minors, one
+    // motive per class and one minor per class constructor (`nCls`, `nMinors`), whose sum with
+    // the parameters is that prefix: the header and C38b force it (`recPrefix = nP + nSlots`,
+    // `nSlots = nCls + nMinors`), and the row states it, so that an importer rebuilding
+    // `RecData` from the record (`boundary.rs`) reads `recPrefix`. `nRecs` and `nRulesTot` need
+    // not equal `nCls` and `nMinors`: several recursors may share a class.
+    r.eq(
+        h.np.clone() + h.ncls.clone() + h.nminors.clone(),
+        h.recprefix.clone(),
+    );
     let rec_fields = [
         rec.u.clone(),
         h.np.clone(),
         ni.clone(),
-        h.nrecs.clone(),
+        h.ncls.clone(),
         h.nminors.clone(),
         c(0),
         nctors.clone(),
@@ -958,11 +966,7 @@ fn publish_type(r: &mut Rule<'_>, rule: &str) {
     r.s.digest_eq(&r.g, &rec.name, &name);
     r.conclusion(
         Bus::RecData,
-        [
-            rec_id.clone(),
-            h.np.clone() + h.nrecs + h.nminors.clone(),
-            ni.clone(),
-        ],
+        [rec_id.clone(), h.recprefix.clone(), ni.clone()],
     );
     r.publish_family_member(rec_id, rec, 2, c(0), &root, rules);
     if original {

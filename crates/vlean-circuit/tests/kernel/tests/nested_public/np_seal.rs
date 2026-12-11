@@ -1732,8 +1732,8 @@ fn nested_from(
     .into_iter()
     .enumerate()
     {
-        // `INFO_REC [u, nP, nIdx, numMotives, numMinors, k, nRules]`.
-        let fields = [1, 0, 0, n.hdr[5], n.hdr[9], 0, 1];
+        // `INFO_REC [u, nP, nIdx, numMotives, numMinors, k, nRules]`, motives `nCls`.
+        let fields = [1, 0, 0, n.hdr[8], n.hdr[9], 0, 1];
         let payload = [n.name(n.recs[r]), n.expr(n.rec_types[r])];
         let seed = hash::hash_tagged(hash::tag::INFO_REC, &fields, &payload).unwrap();
         let next = hash::compress(&seed, &item);
@@ -2038,20 +2038,40 @@ fn slot_of(n: &mut Nested, id: u64) -> &mut vlean_cert::Slot {
     &mut n.rows.certificate_mut().slots.rows[id as usize].node
 }
 
-/// A nested recursor's `numMinors` (interface field 5, its `INFO_REC` seed, and the
-/// major premise's position in `RecData`) is the header's `nMinors`, as an ordinary family's
-/// recursor (`adm-family-block`) and `1c75dc83`'s `nested-publish-*` give it, not `nRulesTot`.
-/// The two counts are closed independently (the header's slot chains against its recursor
-/// chain); with them different, the replay and the circuit agree on the same rows.
+/// A nested recursor is published at `p.recPrefix` (`recData … pre = p.recPrefix`,
+/// `NestedPublicData.lean:86–87`), and its record carries one motive per class and one minor per
+/// class constructor (`nCls`, `nMinors`), whose sum with the parameters is that prefix. Accepted:
+/// a header with more classes than recursors (`nCls = 3`, `nMinors = 1` against `nRecs = 2`,
+/// `nRulesTot = 2`, all at `recPrefix = 4`), where the old `nP + nRecs + nMinors` is 3. Refused:
+/// motives and minors that do not make the prefix (`nMinors = 3`).
 #[test]
-fn nested_recursor_minors_are_the_headers() {
+fn nested_recursor_is_published_at_the_prefix() {
     let m = Mutations::new();
-    let n = nested_from(|hdr| hdr[9] = 3, false, SetZero::Empty, |_| {});
+    let n = nested_from(
+        |hdr| {
+            hdr[8] = 3;
+            hdr[9] = 1;
+        },
+        false,
+        SetZero::Empty,
+        |_| {},
+    );
     let error = replay_rows(&n.rows, &n.facts).expect_err("the anchor has no header");
     assert!(error.contains("provided 1 times, read 0 times"), "{error}");
-    assert!(!error.contains("interface"), "{error}");
     let verdict = verdict_rows(&n.rows, &n.facts, &m, &OPEN);
     assert_eq!(verdict, (BTreeSet::new(), BTreeSet::new()));
+    // `nMinors = 3`: `nP + nCls + nMinors = 5`, not the prefix 4.
+    let n = nested_from(|hdr| hdr[9] = 3, false, SetZero::Empty, |_| {});
+    let error = replay_rows(&n.rows, &n.facts).expect_err("motives and minors off the prefix");
+    assert!(
+        error.contains("motives and minors do not make its prefix"),
+        "{error}"
+    );
+    let verdict = verdict_rows(&n.rows, &n.facts, &m, &OPEN);
+    assert_eq!(
+        verdict,
+        (["group-np-seal".to_string()].into(), BTreeSet::new())
+    );
 }
 
 /// The honest admission with the header's entry rows in place of the assumed member,

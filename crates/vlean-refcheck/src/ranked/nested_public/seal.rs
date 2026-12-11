@@ -207,16 +207,18 @@ pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Vec<Given>> {
 
             let (np_, nidx, nctors) = (n("np"), n("rec_nidx"), n("rec_nrules"));
             let mut facts = published(n("rec_slot"), SlotKind::Recursor, n("nu") + n("large"))?;
-            facts.push(Fact::RecData(
-                n("rec_slot"),
-                np_ + n("nrecs") + n("nminors"),
-                nidx,
-            ));
+            // `recData … pre = p.recPrefix` (`NestedPublicData.lean:86–87`); the record's motives
+            // and minors (`nCls`, `nMinors`) sum with the parameters to that prefix.
+            require(
+                np_ + n("ncls") + n("nminors") == n("recprefix"),
+                "nested recursor motives and minors do not make its prefix",
+            )?;
+            facts.push(Fact::RecData(n("rec_slot"), n("recprefix"), nidx));
             within(rec.ty)?;
             // The recursor's information is its rule chain, seeded by `INFO_REC` (concluded as
             // `NpInner(K, i, 0, …)`) and closed after its `nRules` rules.
             let rec_ty = cx.hashes.expr(r.stores, rec.ty)?;
-            let fields = [rec.u, np_, nidx, n("nrecs"), n("nminors"), 0, nctors];
+            let fields = [rec.u, np_, nidx, n("ncls"), n("nminors"), 0, nctors];
             let seed = hash::hash_tagged(hash::tag::INFO_REC, &fields, &[name, rec_ty])?;
             require(
                 digest("seed")? == seed,

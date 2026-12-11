@@ -1207,6 +1207,12 @@ Rules (39):
   * F: `IndData(c, nP, nIdx, nCtors, recursive)`.
   * C: `CtorOf(k, c, j)` and `CtorData(k, nP, nf)`.
   * R/A: `RecData(c, recPrefix, nIdx)` and `RecItem` per rule (`NestedPublicData.lean:86–90`).
+    The record (`INFO_REC`, the interface fields) is `[u, nP, nIdx, nCls, nMinors, 0, nRules]`:
+    one motive per class and one minor per class constructor, as the kernel counts them. The
+    row requires `nP + nCls + nMinors = recPrefix` (forced already by the header and C38b,
+    `recPrefix = nP + nSlots`, `nSlots = nCls + nMinors`), so an importer rebuilding `RecData`
+    from the record (`boundary.rs`) reads `recPrefix`. `nRecs` and `nRulesTot` need not equal
+    `nCls` and `nMinors`: several recursors may share a class.
   * No `RecK` (`isK = false`, `RC:181`).
 * The `block-spec-prefix` AIR (`hash_air.rs`) is restored from `1c75dc83`. It is not an `np-`
   rule.

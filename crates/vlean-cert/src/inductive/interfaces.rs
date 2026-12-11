@@ -321,7 +321,7 @@ pub fn groups(
                         stores.slot(rec)?.u,
                         np,
                         ni,
-                        n("nrecs")?,
+                        n("ncls")?,
                         n("nminors")?,
                         0,
                         nrules,

@@ -619,7 +619,8 @@ fn publish(cx: &mut Cx, hdr: &Fields, block_ids: &[Id]) {
     );
 
     // The publication rows, recursor by recursor.
-    let (nrecs, nminors) = (get(hdr, "nrecs"), get(hdr, "nminors"));
+    // The recursor record's motives and minors: one per class and per class constructor.
+    let (ncls, nminors) = (get(hdr, "ncls"), get(hdr, "nminors"));
     let (np, u) = (get(hdr, "np"), get(hdr, "nu") + get(hdr, "large"));
     let mut spec = initial;
     let (mut offset, mut total) = (0, 0);
@@ -632,7 +633,7 @@ fn publish(cx: &mut Cx, hdr: &Fields, block_ids: &[Id]) {
         let rec_ty = d.expr(cx.sink(), rs.ty);
         let seed = h::hash_tagged(
             h::tag::INFO_REC,
-            &[u, np, get(&rec, "rec_nidx"), nrecs, nminors, 0, nrules],
+            &[u, np, get(&rec, "rec_nidx"), ncls, nminors, 0, nrules],
             &[h::from_u32s(rs.name), rec_ty],
         )
         .expect("a recursor seed");
