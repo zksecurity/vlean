@@ -217,9 +217,18 @@ const OTHER_INPUTS: [(&str, &str); 9] = [
     ),
 ];
 
-/// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLBB`, `NpLpIn`)
-/// and `seal` (`NpAnchor`).
-const STATED: [&str; 3] = ["NpAnchor", "NpLBB", "NpLpIn"];
+/// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLBB`, `NpLpIn`,
+/// `NpOcc`), `classes` (`NpMotPos`, `NpClasses`), `seal` (`NpAnchor`), and `tele`'s `NpPiAll` of
+/// an outside class's raw view type (`tele::pi_all` stores judged terms only).
+const STATED: [&str; 7] = [
+    "NpAnchor",
+    "NpClasses",
+    "NpLBB",
+    "NpLpIn",
+    "NpMotPos",
+    "NpOcc",
+    "NpPiAll",
+];
 
 /// The rules the repository's nested blocks reach. The others need derivations no input has
 /// (`compare`/`infer`: `∀` telescopes, stream comparisons (a stored recursor type or rule that
@@ -227,10 +236,12 @@ const STATED: [&str; 3] = ["NpAnchor", "NpLBB", "NpLpIn"];
 /// `scalar-head`'s left arm (the only scalar heads, in `LetRose` and `SpecialRose`, have a left
 /// side that is not a non-proof head); `shift`: `instantiateList`, which only `∀` telescopes read,
 /// and `.bvar` above the cutoff; `view`: the source entries the readers do not resolve, see
-/// [`VIEW_REACHED`]). Every `header` rule is reached. `level` is reached through the level
-/// comparisons, equal after `simplify`, and the substitutions of `instantiateLevelParams`;
+/// [`VIEW_REACHED`]). Every `header` and `generator` rule is reached (`generator` with parameters
+/// in `Rose` and `TwoParameters`, an index in `RankedRose`, two members in `LeftNested`, a
+/// reflexive field in `ReflexiveRose`). `level` is reached through the level comparisons, equal
+/// after `simplify`, and the substitutions of `instantiateLevelParams`;
 /// [`level_rows_of_generated_calls_are_accepted`] reaches the rest of `level`.
-const REACHED: [&str; 116] = [
+const REACHED: [&str; 174] = [
     "np-compare-at",
     "np-compare-cmp-scalar",
     "np-compare-ls-pi",
@@ -238,6 +249,48 @@ const REACHED: [&str; 116] = [
     "np-compare-ls-sort",
     "np-compare-scalar-head-right",
     "np-compare-scalar-levels",
+    "np-generator-ctor-member",
+    "np-generator-ctor-outside",
+    "np-generator-ctorgenall-cons",
+    "np-generator-ctorgenall-nil",
+    "np-generator-fields-nil",
+    "np-generator-fields-ord",
+    "np-generator-fields-rec",
+    "np-generator-formerty-member",
+    "np-generator-formerty-outside",
+    "np-generator-gen",
+    "np-generator-genstep-nil",
+    "np-generator-genstep-step",
+    "np-generator-ihparts",
+    "np-generator-ihscan-hit",
+    "np-generator-ihscan-miss",
+    "np-generator-ihscan-nil",
+    "np-generator-major",
+    "np-generator-minorihs-nil",
+    "np-generator-minorihs-ord",
+    "np-generator-minorihs-rec",
+    "np-generator-minorslot",
+    "np-generator-minorty",
+    "np-generator-motivety",
+    "np-generator-pre-minor",
+    "np-generator-pre-motive",
+    "np-generator-preall-nil",
+    "np-generator-preall-step",
+    "np-generator-prefind-hit",
+    "np-generator-prefind-miss",
+    "np-generator-recof",
+    "np-generator-recofscan-miss",
+    "np-generator-recofscan-nil",
+    "np-generator-rectype",
+    "np-generator-rule",
+    "np-generator-ruleihs-nil",
+    "np-generator-ruleihs-ord",
+    "np-generator-ruleihs-rec",
+    "np-generator-scan-hit",
+    "np-generator-scan-miss-cls",
+    "np-generator-scan-miss-ctor",
+    "np-generator-scan-motive",
+    "np-generator-scan-nil",
     "np-header-aux",
     "np-header-auxrule",
     "np-header-close",
@@ -315,6 +368,10 @@ const REACHED: [&str; 116] = [
     "np-shift-abs1-let",
     "np-shift-abs1-pi",
     "np-shift-abs1-sort",
+    "np-shift-closel-cons",
+    "np-shift-closel-nil",
+    "np-shift-closet-cons",
+    "np-shift-closet-nil",
     "np-shift-inst1-app",
     "np-shift-inst1-below",
     "np-shift-inst1-const",
@@ -331,8 +388,20 @@ const REACHED: [&str; 116] = [
     "np-shift-linst-let",
     "np-shift-linst-pi",
     "np-shift-linst-sort",
+    "np-shift-map-fvtype-fvar",
+    "np-shift-map-nil",
+    "np-tele-dropl-cons",
+    "np-tele-dropl-zero",
     "np-tele-fvarseq-nil",
     "np-tele-fvarseq-snoc",
+    "np-tele-instpis-nil",
+    "np-tele-instpis-step",
+    "np-tele-open-step",
+    "np-tele-open-zero",
+    "np-tele-pdw-nil",
+    "np-tele-pdw-step",
+    "np-tele-piall-step",
+    "np-tele-piall-stop",
     "np-tele-take-cons",
     "np-tele-take-zero",
     "np-view-all-nil",
@@ -369,7 +438,14 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
             &mut rows,
             slots,
             &[
-                "shift", "apps", "tele", "header", "infer", "compare", "level",
+                "shift",
+                "apps",
+                "tele",
+                "header",
+                "infer",
+                "compare",
+                "level",
+                "generator",
             ],
         ));
         reached.extend(
