@@ -1658,12 +1658,12 @@ pub(crate) fn np_mem_scan(cert: &Key, t: E, c: E, hits: E) -> Fact<5> {
     )
 }
 
-/// `NpClassesStep(block:EA, first:N, c:N)`: C21–C23 below `c` / C20–C24
+/// `NpClassesStep(block:EA, first:N, c:N)`: C21–C23 and `pubMajors`' step for classes `≥ c` (suffix following `rd.classes.mapM`; nil at `nCls`, read at 0; v2.9)
 pub(crate) fn np_classes_step(cert: &Key, c: E) -> Fact<3> {
     Fact(Bus::NpClassesStep, [cert[0].clone(), cert[1].clone(), c])
 }
 
-/// `NpClasses(block:EA, first:N)`: C21–C23 below `c` / C20–C24
+/// `NpClasses(block:EA, first:N)`: C20–C24 hold (`classes-done` reads `NpClassesStep(K, 0)`; v2.9)
 pub(crate) fn np_classes(cert: &Key) -> Fact<2> {
     Fact(Bus::NpClasses, [cert[0].clone(), cert[1].clone()])
 }

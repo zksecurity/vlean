@@ -424,9 +424,9 @@ pub(crate) enum NpFact {
     NpPinsDs(Id, u64, u64, u64),
     /// `NpMemScan(block:EA, first:N, t:N, c:N, hits:N)`: classes `≥ c` with `member = t+1` number `hits` (C24); ends at `nCls`, read at 0 (v2.5)
     NpMemScan(Id, u64, u64, u64, u64),
-    /// `NpClassesStep(block:EA, first:N, c:N)`: C21–C23 below `c` / C20–C24
+    /// `NpClassesStep(block:EA, first:N, c:N)`: C21–C23 and `pubMajors`' step for classes `≥ c` (suffix following `rd.classes.mapM`; nil at `nCls`, read at 0; v2.9)
     NpClassesStep(Id, u64, u64),
-    /// `NpClasses(block:EA, first:N)`: C21–C23 below `c` / C20–C24
+    /// `NpClasses(block:EA, first:N)`: C20–C24 hold (`classes-done` reads `NpClassesStep(K, 0)`; v2.9)
     NpClasses(Id, u64),
     /// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', 0, 1)` for every member `t' ≥ t`; ends at `k`, read at 0 (v2.5)
     NpMemScanAll(Id, u64, u64),
