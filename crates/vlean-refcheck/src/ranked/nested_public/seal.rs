@@ -209,14 +209,14 @@ pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Vec<Given>> {
             let mut facts = published(n("rec_slot"), SlotKind::Recursor, n("nu") + n("large"))?;
             facts.push(Fact::RecData(
                 n("rec_slot"),
-                np_ + n("nrecs") + n("nrulestot"),
+                np_ + n("nrecs") + n("nminors"),
                 nidx,
             ));
             within(rec.ty)?;
             // The recursor's information is its rule chain, seeded by `INFO_REC` (concluded as
             // `NpInner(K, i, 0, …)`) and closed after its `nRules` rules.
             let rec_ty = cx.hashes.expr(r.stores, rec.ty)?;
-            let fields = [rec.u, np_, nidx, n("nrecs"), n("nrulestot"), 0, nctors];
+            let fields = [rec.u, np_, nidx, n("nrecs"), n("nminors"), 0, nctors];
             let seed = hash::hash_tagged(hash::tag::INFO_REC, &fields, &[name, rec_ty])?;
             require(
                 digest("seed")? == seed,

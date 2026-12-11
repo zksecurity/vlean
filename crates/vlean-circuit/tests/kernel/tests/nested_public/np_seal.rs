@@ -1483,6 +1483,11 @@ impl Nested {
 /// The honest rows; `mutate` runs before the digests that depend on the whole certificate are
 /// computed (the interface claim, the constructor's address, the rule chains).
 fn nested(mutate: impl FnOnce(&mut Nested)) -> Nested {
+    nested_from(|_| {}, mutate)
+}
+
+/// `nested` with the header scalars changed by `hdr` before any row reads them.
+fn nested_from(hdr: impl FnOnce(&mut [u64; 16]), mutate: impl FnOnce(&mut Nested)) -> Nested {
     let mut rows = Rows::new();
     let (zero, lnil) = (rows.zero(), rows.levels(&[]));
     let (one, p0) = (rows.succ(zero), rows.param(0));
@@ -1501,7 +1506,9 @@ fn nested(mutate: impl FnOnce(&mut Nested)) -> Nested {
     );
     rows.admission_span(block, FIRSTN, QN);
     // q nu np large k nrecs naux nslots ncls nminors nrulestot ntbls recprefix sort isprop rec
-    let hdr = [QN, 0, 0, 1, 1, 2, 1, 2, 2, 2, 2, 0, 4, one, 0, 0];
+    let mut scalars = [QN, 0, 0, 1, 1, 2, 1, 2, 2, 2, 2, 0, 4, one, 0, 0];
+    hdr(&mut scalars);
+    let hdr = scalars;
     let mut n = Nested {
         rows,
         block,
@@ -1676,7 +1683,8 @@ fn nested(mutate: impl FnOnce(&mut Nested)) -> Nested {
     .into_iter()
     .enumerate()
     {
-        let fields = [1, 0, 0, 2, 2, 0, 1];
+        // `INFO_REC [u, nP, nIdx, numMotives, numMinors, k, nRules]`.
+        let fields = [1, 0, 0, n.hdr[5], n.hdr[9], 0, 1];
         let payload = [n.name(n.recs[r]), n.expr(n.rec_types[r])];
         let seed = hash::hash_tagged(hash::tag::INFO_REC, &fields, &payload).unwrap();
         let next = hash::compress(&seed, &item);
@@ -1826,6 +1834,22 @@ fn nested_admission_refused() {
 
 fn slot_of(n: &mut Nested, id: u64) -> &mut vlean_cert::Slot {
     &mut n.rows.certificate_mut().slots.rows[id as usize].node
+}
+
+/// Review M1: a nested recursor's `numMinors` (interface field 5, its `INFO_REC` seed, and the
+/// major premise's position in `RecData`) is the header's `nMinors`, as an ordinary family's
+/// recursor (`adm-family-block`) and `1c75dc83`'s `nested-publish-*` give it, not `nRulesTot`.
+/// The two counts are closed independently (the header's slot chains against its recursor
+/// chain); with them different, the replay and the circuit agree on the same rows.
+#[test]
+fn nested_recursor_minors_are_the_headers() {
+    let m = Mutations::new();
+    let n = nested_from(|hdr| hdr[9] = 3, |_| {});
+    let error = replay_rows(&n.rows, &n.facts).expect_err("the anchor has no header");
+    assert!(error.contains("provided 1 times, read 0 times"), "{error}");
+    assert!(!error.contains("interface"), "{error}");
+    let verdict = verdict_rows(&n.rows, &n.facts, &m, &OPEN);
+    assert_eq!(verdict, (BTreeSet::new(), BTreeSet::new()));
 }
 
 #[test]
