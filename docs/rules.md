@@ -759,7 +759,7 @@ identification to typing before it.
   indices, recursive arguments and hypotheses in the required sequences.
   IndApp, Apps, LamPrefix and exact eta use positive matches. Closing
   motives, minor types, recursive calls and right-hand sides uses the same
-  checked abstraction. A declaration slot, private shadow or universe parameter is never compared by a free-variable key.
+  checked abstraction. A declaration slot or universe parameter is never compared by a free-variable key.
 - Contains([y],x) returns 0 for distinct ids, even if both denote fvar(d,A).
   Its literal contract is membership by id. The positive case of FamilyFields
   therefore witnesses real visibility. For the converse at a completed
@@ -1687,7 +1687,7 @@ normal-proj    Spine(e) = (head, args)    head = proj(s, i, x)    Normal(x, 1) @
 `Shape(e)` is unranked: `e`'s head leaves it unchanged under `whnf_core` in both projection
 modes, and `e` is not a primitive application, so `reduce_nat(e)` returns no result without
 reading an argument. The test of shape uses only the constant's slot class and kind. It does
-not take a ranked member fact and can inspect an expression in the staged private family.
+not take a ranked member fact.
 A constant that is not an eliminator is not reduced by `whnf_core`, which
 unfolds nothing. A free variable has no let value in K. A sort, pi or literal head, and a lambda
 without arguments, are values of `whnf_core`. Any other head is a beta, zeta, projection,
@@ -2792,7 +2792,7 @@ of the admission interval `[first, q]`. Disjoint admission spans make `K` determ
 | `tele` | 22 | `take`, `drop` and the telescope functions: `stripPis`, `stripLams`, `piBinders`, opening Pis at free variables, instantiating Pis, binder domains, variable sequences |
 | `level` | 85 | con-leche's level functions (`Kernel/Level.lean`): substitution, simplification, `leq`, equivalence, and structural disequality of levels and level arrays |
 | `header` | 19 | the anchored header of `K` (the scalars of `shape p w.sort`), the witness tables as provide-once chains, and `auxRules` |
-| `view` | 26 | the source view of `NestedSources.lean` read from the context before `first`, the block views over it, `BlockType` and `BlockSpecPrefix` |
+| `view` | 26 | the source view of `NestedSources.lean` read from the context before `first`, the block views over it, and `BlockType`, which reads the standalone `block-spec-prefix` chain |
 | `infer` | 43 | the rule's own inference calculus: `InferAt`, `SpineAt`, head reduction, inert and rigid terms, definition paths, `NormalAt`, `nonProofHead`, `endsInSort` |
 | `compare` | 19 | the positive comparisons: `CompareDerivation`, telescope and scalar comparisons, level shapes, `CompareAt`, `StreamCompareAt`, `LambdaTeleAt` |
 | `walk` | 88 | the positivity walk of `NestedPublicPositiveWalk.lean`, the sites of `NestedPublicSites.lean`, and the con-leche helpers they call |
@@ -2857,21 +2857,40 @@ the auxiliary recursors are published; the auxiliary types are not.
 **Departures from one rule per case.** Each is recorded in the bus contract (section 0 and the
 family's section):
 
-- Helper cases that cannot arise get no rule: `fvarTypeD` on an opened constructor field, which
-  is always a free variable (an entry of `openPisAtFvars`' variables), so the site rows read its
-  annotation from the store record.
-- Arms that no premise reads get no rule, because every premise reads the `some` or success
-  outcome:
-  - the throw of `classFieldsOf`, the wildcard of `classMinorSlot` and the `[]` end of `find?`
-    in the recursor generator: every premise reads `pubGenWithData … = some` or
+- Helper cases that cannot arise get no rule:
+  - `fvarTypeD` on an opened constructor field, which is always a free variable (an entry of
+    `openPisAtFvars`' variables), so the site rows read its annotation from the store record;
+  - the `default` of `w.classes.getD c default` at a recursor's class: `c` is a class ordinal
+    that `classRead` produced, and the `recursor` rows require `c < nCls`.
+- A function or relation that the Lean rule reads only through a positive premise
+  (`… = some x`, `… = true`, or `hasFvar … = false`) is ported at that outcome only: its `none`,
+  `false` and throw arms get no rule. A rule for such an arm would have no reader, so omitting it
+  admits nothing. Every case of the outcome that is read has its rule. The functions concerned,
+  by family:
+  - `occur`: `hasFvar` (its `.fvar` arm), `looseBVarsBounded`, `allLevelParamsDefined` and the
+    `List.all` of `NpScopeA` (their failing arms);
+  - `tele`: `stripPis`, `stripLams`, `openPisAtFvars`, `instPisWith` and `targetPiDomsWith`
+    (their `none` arms); where a premise needs `stripPis n e = none`, it is read as
+    `NpPiAll(e).n < n`, which is exact;
+  - `level`: `Expr.lvlEq` (its `false` outcome);
+  - `walk`: `literalSite` (its `false` arms), `nestContainer` (its failure), `nestCrest` (its
+    `none` arm in the root fuel bound: `RootTeleAt` requires `nestCrest … = some` for the same
+    constructor and arguments, and `nestCrest` is a function);
+  - `select`: `canonLeaf` (its `none` arm);
+  - `classes`: `classRead`, `classReadSlots` and `classReadMinor` (their `none` arms);
+  - `generator`: `pubGenWithData`, `classGenRecTy`, `classGenRule`, `ClassGen.ihParts`,
+    `ClassGen.minorTy`, the throw of `classFieldsOf`, the wildcard of `classMinorSlot` and the
+    `[]` end of `find?`: every premise reads `pubGenWithData … = some` or
     `classGenRule … = some`;
-  - the `none` arm of `nestCrest` in the root fuel bound (`RootCertAt`): `RootTeleAt` requires
-    `nestCrest … = some` for the same constructor and arguments, and `nestCrest` is a function;
-  - the failure of `nestContainer`: no premise reads it;
-  - the "constant not found" arm (`find? = none`, giving `false`) of `nonProofHead`: the `pair`
-    and `headsat` readers type their heads, so the head is in the view; in `scalar-head` both
-    sides read the shared type's head, so a missing one makes both sides false in the Lean rule
-    too; and a forged `res = 0` only feeds a `-right` arm whose `||` holds anyway.
+  - `recursor`: `streamNestedOk` (its `false` outcome);
+  - `iota`: `recFire`, `iotaFrame`, `motiveLevel?`, `iotaPartsOf`, `iotaPartsAt` (their `none`
+    arms) and `listRel` (its `false` outcome);
+  - `tables`: `blockTables`, `structProjBodies` and `structProjBodiesGo` (their `none` arms);
+  - `infer`: the "constant not found" arm (`find? = none`, giving `false`) of `nonProofHead`,
+    which a premise does read as a Bool, is omitted for three reasons: the `pair` and `headsat`
+    readers type their heads, so the head is in the view; in `scalar-head` both sides read the
+    shared type's head, so a missing one makes both sides false in the Lean rule too; and a forged
+    `res = 0` only feeds a `-right` arm whose `||` holds anyway.
 - Fused traversals. Several `∀ x ∈ l` premises over one list share one chain (`NpGrpCheck`), and
   two traversals over the same indices share a chain whose every step is each traversal's own
   equation (`NpMinorIhs`, `NpGenStep`). A list built by `List.range` (`NpBvarSeq`, `NpFvarSeq`,
@@ -2882,7 +2901,8 @@ family's section):
   `bvarB`/`fvarB` of one term (the stored `lbr`/`fvb`) and the `Syntax` bounds (`lbr`, `fvb`,
   `lpb`). `looseBVarsBounded`, `hasFvar` and `allLevelParamsDefined` have their own rules.
 - Existing relations are read where they are literally the same function: `Spine`
-  (`getAppFn`/`getAppArgs`), `Apps` (`mkAppN`), `Concat` and `LConcat` (`++`), `Get`/`LGet`
+  (`getAppFn`/`getAppArgs`), `Apps` (`mkAppN`), `Concat` (`++`; the `level` family adds
+  `LConcat`, its counterpart on level arrays, with its own rules), `Get`/`LGet`
   (list indexing), `ArrayReverse` (`reverse`), `Contains` (its positive bit only), `IndMember`
   (membership of a slot), the level store's `positive` attribute as `isNeverZero`, `PiTail`,
   `LevelParams` (`formals`), `ExprHash`, `NatBounded`, `BlockHash`, `BlockAxioms` and
@@ -2891,9 +2911,20 @@ family's section):
 - A shortcut on a stored bound is kept only where the definition itself tests that bound first:
   `hasLooseBVarB`'s skip, `literalSite`'s `none` (`site-none`), and the identity tests of
   `lvlEq` and `isEquiv`.
-- Rules that are literal Lean cases but that no certificate the reference checker accepts
-  reaches are kept, with rejected controls only: `aliasno-*`, `pairsno-len`, `pairno-scope`,
-  `params-shortl`, `params-shortr`, `param-open-*`, `pair-right` and `headsat-right`.
+- Every rule is kept, whether or not a recorded block reaches it. Of the 840 rules, 631 are
+  reached by the rows the recorder emits for the 45 nested blocks of the repository inputs
+  (`REACHED` in `crates/vlean-circuit/tests/kernel/tests/nested_public/producer.rs`). Six cannot
+  be emitted by the recorder, so a block that needs one is refused: `np-view-lit-nat`,
+  `np-view-lit-str`, `np-infer-nat`, `np-infer-string` (literal support, which the recorder
+  states without rows) and `np-view-not-defn-natop`, `np-view-not-defn-elim` (they read
+  `NatOp` facts the recorder does not have). The other 203 are exercised only by hand-built rows,
+  accepted and rejected, in the family test modules and by the recorder's direct-call tests.
+  Some cannot be reached by an elaborated Lean block, because the kernel's own output fixes the
+  arm: the `-at` disjuncts of `recursor` and the stream comparisons of `compare` (a stored
+  recursor type or rule always equals the generated one); in `select` and `apart`,
+  `aliasno-*` other than `aliasno-notdefn`, `pairsno-len`, `pairno-scope`, `params-shortl`,
+  `params-shortr`, `param-open-*`, `pair-right` and `headsat-right`; and several `walk` failure
+  rules. Others need a term shape no input has (literals, projections, aliases, wrappers).
 
 **Restrictions.** The rules are stricter than the Lean rule in these places, which costs
 completeness, not soundness:
