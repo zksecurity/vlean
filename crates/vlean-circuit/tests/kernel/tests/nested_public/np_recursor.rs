@@ -12,11 +12,16 @@ use super::*;
 
 /// The rules of `docs/nested-public/recursor.json` that this module controls.
 pub(super) const COVERED: &[&str] = &[
-    "np-recursor-rec-outside",
-    "np-recursor-rec-many",
-    "np-recursor-rec-k",
-    "np-recursor-rec-prop",
-    "np-recursor-rec-fields",
+    "np-recursor-rec-outside-eq",
+    "np-recursor-rec-outside-at",
+    "np-recursor-rec-many-eq",
+    "np-recursor-rec-many-at",
+    "np-recursor-rec-k-eq",
+    "np-recursor-rec-k-at",
+    "np-recursor-rec-prop-eq",
+    "np-recursor-rec-prop-at",
+    "np-recursor-rec-fields-eq",
+    "np-recursor-rec-fields-at",
     "np-recursor-shape-nil",
     "np-recursor-shape-step",
     "np-recursor-keys-nil",
@@ -26,7 +31,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-recursor-recty",
     "np-recursor-rectydom-nil",
     "np-recursor-rectydom-step",
-    "np-recursor-rule",
+    "np-recursor-rule-eq",
+    "np-recursor-rule-at",
     "np-recursor-resall-nil",
     "np-recursor-resall-step",
     "np-recursor-agree",
@@ -490,16 +496,24 @@ impl Recs {
             .assume_unless(skip, Bus::NpClsCtor, &[c as u64, 0, slot, nf]);
     }
 
-    /// The `rule` row (`np-recursor-rec-*`) of recursor `r` and its premises, except those of
-    /// `skip` (`NpShape`, `NpNestedOk`, `NpRecTy` are stated by hand too).
+    /// The row of case `rule` (`np-recursor-rec-*`) of recursor `r` and its premises, except
+    /// those of `skip` (`NpShape`, `NpNestedOk`, `NpRecTy` are stated by hand too). C44 is
+    /// `-eq` where the stream type is the generated one, else `-at`, unless `rule` names it.
     fn rec_row(&mut self, r: usize, rule: &str, skip: &[Bus]) {
+        let [_, _, _, _, ty, _, gty] = self.rec[r];
+        let rule = if rule.ends_with("-eq") || rule.ends_with("-at") {
+            rule.to_string()
+        } else {
+            format!("{rule}-{}", if ty == gty { "eq" } else { "at" })
+        };
+        let rule = rule.as_str();
         let t = self.terms;
         let [_, _, _, n_rules, ty, cls, gty] = self.rec[r];
         let mut fields = self.rec_fields(r);
         fields.extend(self.b.hdr_fields());
         fields.extend(named(&CLS, &self.cls[cls as usize]));
         let [k0_slot, k0_nf] = self.ctor[cls as usize];
-        if rule == "np-recursor-rec-fields" {
+        if rule.starts_with("np-recursor-rec-fields") {
             fields.extend([("k0_slot", k0_slot), ("k0_nf", k0_nf)]);
             self.assume_cls_ctor(skip, cls as usize);
         }
@@ -517,6 +531,8 @@ impl Recs {
         b.assume_unless(skip, Bus::NpInfer, &[3, 3, 0, ty, t.s1]);
         if gty != ty {
             b.assume_unless(skip, Bus::NpInfer, &[3, 4, 0, gty, t.s1]);
+        }
+        if rule.ends_with("-at") {
             b.assume_unless(skip, Bus::NpRecTy, &[r as u64]);
         }
         b.assume_unless(skip, Bus::NpGenRecTy, &[cls, gty]);
@@ -584,8 +600,12 @@ fn rec() {
             _ => Recs::new(),
         };
         s.rec_row(0, rule, &[]);
-        s.b.rows
-            .reject(&m, reason, Expect::Air(air_of(&m, rule)), rule);
+        s.b.rows.reject(
+            &m,
+            reason,
+            Expect::Air(air_of(&m, "np-recursor-rec-prop-eq")),
+            rule,
+        );
     }
     // Rejected: recursor 1's types differ, so `RecTypeAt` is read.
     let mut s = Recs::new();
@@ -603,7 +623,7 @@ fn rec() {
     s.b.rows.reject(
         &m,
         "target is not the class member",
-        Expect::Air(air_of(&m, PROP)),
+        Expect::Air(air_of(&m, "np-recursor-rec-prop-eq")),
         "rec at a wrong target",
     );
     // Rejected, one equation of C38/C41 each: `rc.rP = nP + |slots|` (C38b, `recPrefix = 2`),
@@ -615,7 +635,7 @@ fn rec() {
     s.b.rows.reject(
         &m,
         "prefix is not nP + |slots|",
-        Expect::Air(air_of(&m, PROP)),
+        Expect::Air(air_of(&m, "np-recursor-rec-prop-eq")),
         "rec at another rule prefix",
     );
     let mut s = Recs::new();
@@ -624,7 +644,7 @@ fn rec() {
     s.b.rows.reject(
         &m,
         "major is not rP + nIdx",
-        Expect::Air(air_of(&m, PROP)),
+        Expect::Air(air_of(&m, "np-recursor-rec-prop-eq")),
         "rec at another index count",
     );
     let mut s = Recs::new();
@@ -633,7 +653,7 @@ fn rec() {
     s.b.rows.reject(
         &m,
         "shape mismatch",
-        Expect::Air(air_of(&m, PROP)),
+        Expect::Air(air_of(&m, "np-recursor-rec-prop-eq")),
         "rec typed by a non-sort",
     );
     // Rejected: without the generated type, its closedness (C38e–g), the comparison or the
@@ -652,6 +672,27 @@ fn rec() {
         s.b.rows
             .reject(&m, MISSING, Expect::Bus(bus), "rec without a premise");
     }
+    // C44 by disjunct: `-at` holds at equal ids too (`RecTypeAt` read), `-eq` refuses unequal
+    // ids, and `-at` refuses a missing `RecTypeAt` even at equal ids.
+    let mut s = Recs::new();
+    s.rec_row(0, "np-recursor-rec-prop-at", &[]);
+    s.b.rows.accept(&m);
+    let mut s = Recs::new();
+    s.rec_row(1, "np-recursor-rec-outside-eq", &[]);
+    s.b.rows.reject(
+        &m,
+        "stream type is not the generated one",
+        Expect::Air(air_of(&m, "np-recursor-rec-prop-eq")),
+        "rec-eq at another type",
+    );
+    let mut s = Recs::new();
+    s.rec_row(0, "np-recursor-rec-prop-at", &[Bus::NpRecTy]);
+    s.b.rows.reject(
+        &m,
+        &format!("{MISSING}NpRecTy("),
+        Expect::Bus(Bus::NpRecTy),
+        "rec-at without RecTypeAt",
+    );
     // Rejected: the C41 count alone (`rec-prop` with two rules for one constructor).
     let mut s = Recs::new();
     s.rec[0][3] = 2;
@@ -659,7 +700,7 @@ fn rec() {
     s.b.rows.reject(
         &m,
         "rule count is not the class's constructor count",
-        Expect::Air(air_of(&m, PROP)),
+        Expect::Air(air_of(&m, "np-recursor-rec-prop-eq")),
         "rec with a rule short",
     );
 }
@@ -1041,6 +1082,13 @@ impl Recs {
     /// The `np-recursor-rule` row of rule 0 of recursor `r`, its `NpKeys` nil row, and its
     /// premises (the `NpResAll` chain and `NpRuleAgree` stated by hand).
     fn rule_row(&mut self, r: usize, skip: &[Bus]) {
+        let [_, _, rhs, gen] = self.rule[r];
+        let c45 = if rhs == gen { "eq" } else { "at" };
+        self.rule_row_as(r, c45, skip);
+    }
+
+    /// [`Recs::rule_row`] at the C45 disjunct `c45` (`eq` or `at`).
+    fn rule_row_as(&mut self, r: usize, c45: &str, skip: &[Bus]) {
         let t = self.terms;
         let [_, nf, rhs, gen] = self.rule[r];
         let cls = self.rec[r][5];
@@ -1063,7 +1111,7 @@ impl Recs {
             ("inf_h", 6),
             ("inf_ty", t.tr),
         ]);
-        self.b.row("np-recursor-rule", &fields);
+        self.b.row(&format!("np-recursor-rule-{c45}"), &fields);
         self.b
             .row("np-recursor-keys-nil", &[("r", r as u64), ("j", 0)]);
         self.assume_rule(skip, r);
@@ -1087,7 +1135,7 @@ impl Recs {
                 b.rows.assume(Bus::NpStripL, &[rhs, rp + nf, t.rbs, rbody]);
             }
         }
-        if rhs != gen {
+        if c45 == "at" {
             b.assume_unless(skip, Bus::NpRuleAgree, &[r as u64, 0]);
         }
     }
@@ -1123,6 +1171,18 @@ fn rule() {
         &format!("{MISSING}NpRuleAgree("),
         Expect::Bus(Bus::NpRuleAgree),
         "rule without RuleAgreeAt",
+    );
+    // C45 by disjunct: `-at` holds at equal ids too, `-eq` refuses unequal ids.
+    let mut s = Recs::new();
+    s.rule_row_as(0, "at", &[]);
+    s.b.rows.accept(&m);
+    let mut s = Recs::new();
+    s.rule_row_as(1, "eq", &[]);
+    s.b.rows.reject(
+        &m,
+        "rule is not the generated one",
+        Expect::Air(air_of(&m, "np-recursor-rule-eq")),
+        "rule-eq at another right-hand side",
     );
     // Rejected: without the generated rule, its binders' resolution or its typing.
     for bus in [Bus::NpGenRule, Bus::NpResAll, Bus::NpInfer, Bus::NpStripL] {

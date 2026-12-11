@@ -110,11 +110,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let n = |name| w.n(name);
     let [b, f] = w.key();
     Some(match row.rule.as_str() {
-        "np-recursor-rec-outside"
-        | "np-recursor-rec-many"
-        | "np-recursor-rec-k"
-        | "np-recursor-rec-prop"
-        | "np-recursor-rec-fields" => NpFact::NpRecOk(b, f, n("r")),
+        rule if rule.starts_with("np-recursor-rec-") => NpFact::NpRecOk(b, f, n("r")),
         "np-recursor-shape-nil" => NpFact::NpShape(b, f, n("r"), 0),
         "np-recursor-shape-step" => NpFact::NpShape(b, f, n("r"), n("j").checked_add(1)?),
         "np-recursor-keys-nil" => NpFact::NpKeys(b, f, n("r"), n("j"), 0),
@@ -123,7 +119,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-recursor-recty" => NpFact::NpRecTy(b, f, n("r")),
         "np-recursor-rectydom-nil" => NpFact::NpRecTyDom(b, f, n("r"), 0),
         "np-recursor-rectydom-step" => NpFact::NpRecTyDom(b, f, n("r"), n("j").checked_add(1)?),
-        "np-recursor-rule" => NpFact::NpRuleOk(b, f, n("r"), n("j")),
+        "np-recursor-rule-eq" | "np-recursor-rule-at" => NpFact::NpRuleOk(b, f, n("r"), n("j")),
         "np-recursor-resall-nil" => NpFact::NpResAll(b, f, n("r"), n("j"), n("rbs"), n("len")),
         "np-recursor-resall-step" => NpFact::NpResAll(b, f, n("r"), n("j"), n("rbs"), n("i")),
         "np-recursor-agree" => NpFact::NpRuleAgree(b, f, n("r"), n("j")),
@@ -151,11 +147,8 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
     let expr = |id| stores.expressions.get(id).map(|e| &e.node);
     match row.rule.as_str() {
-        "np-recursor-rec-outside"
-        | "np-recursor-rec-many"
-        | "np-recursor-rec-k"
-        | "np-recursor-rec-prop"
-        | "np-recursor-rec-fields" => {
+        whole if whole.starts_with("np-recursor-rec-") => {
+            let rule = whole.trim_end_matches("-eq").trim_end_matches("-at");
             let (r, cls, ty, gty) = (n("r"), n("cls"), n("ty"), n("gty"));
             np(w.rec_e(r))?;
             np(w.hdr())?;
@@ -171,7 +164,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                 ty,
                 n("inf_ty"),
             ))?;
-            let (member, n_ctors, k, rule) = (n("c_member"), n("c_n_ctors"), n("h_k"), &row.rule);
+            let (member, n_ctors, k, rule) = (n("c_member"), n("c_n_ctors"), n("h_k"), rule);
             if rule == "np-recursor-rec-outside" {
                 require(member == 0, "np-recursor-rec-outside member class")?;
                 require(
@@ -185,7 +178,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                     "np-recursor-rec target is not the class member",
                 )?;
                 let (one, prop) = (n_ctors == 1, n("h_is_prop"));
-                match rule.as_str() {
+                match rule {
                     "np-recursor-rec-many" => {
                         require(!one, "np-recursor-rec-many one constructor")?
                     }
@@ -228,10 +221,14 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             )?;
             np(NpFact::NpShape(b, f, r, n("n_rules")))?;
             np(NpFact::NpNestedOk(b, f, r))?;
-            if ty != gty {
-                np(NpFact::NpRecTy(b, f, r))?;
+            if whole.ends_with("-eq") {
+                require(
+                    ty == gty,
+                    "np-recursor-rec-eq stream type is not the generated one",
+                )
+            } else {
+                np(NpFact::NpRecTy(b, f, r))
             }
-            Ok(())
         }
         "np-recursor-shape-nil"
         | "np-recursor-keys-nil"
@@ -358,7 +355,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             };
             np(NpFact::NpStream(b, f, STREAM, n("st_h"), j, xt, yt))
         }
-        "np-recursor-rule" => {
+        "np-recursor-rule-eq" | "np-recursor-rule-at" => {
             let (r, j, cls, rhs, gen) = (n("r"), n("j"), n("cls"), n("rhs"), n("gen"));
             np(w.rule_e(r, j))?;
             np(w.rec_e(r))?;
@@ -391,7 +388,12 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             ))?;
             let binders = n("h_rec_prefix") + n("nf");
             np(NpFact::NpStripL(rhs, binders, n("rds"), n("rbody")))?;
-            if rhs != gen {
+            if row.rule == "np-recursor-rule-eq" {
+                require(
+                    rhs == gen,
+                    "np-recursor-rule-eq rule is not the generated one",
+                )?;
+            } else {
                 np(NpFact::NpRuleAgree(b, f, r, j))?;
             }
             np(NpFact::NpKeys(b, f, r, j, j))

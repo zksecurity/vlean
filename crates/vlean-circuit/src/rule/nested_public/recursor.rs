@@ -10,11 +10,7 @@ use crate::store::*;
 
 pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
     match rule {
-        "np-recursor-rec-outside"
-        | "np-recursor-rec-many"
-        | "np-recursor-rec-k"
-        | "np-recursor-rec-prop"
-        | "np-recursor-rec-fields" => rec(r, rule),
+        _ if rule.starts_with("np-recursor-rec-") => rec(r, rule),
         "np-recursor-shape-nil" => shape_nil(r),
         "np-recursor-shape-step" => shape_step(r),
         "np-recursor-keys-nil" => keys_nil(r),
@@ -24,7 +20,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-recursor-recty" => recty(r),
         "np-recursor-rectydom-nil" => rectydom_nil(r),
         "np-recursor-rectydom-step" => rectydom_step(r),
-        "np-recursor-rule" => rule_ok(r),
+        "np-recursor-rule-eq" => rule_ok(r, true),
+        "np-recursor-rule-at" => rule_ok(r, false),
         "np-recursor-resall-nil" => resall_nil(r),
         "np-recursor-resall-step" => resall_step(r),
         "np-recursor-agree" => agree(r),
@@ -260,7 +257,13 @@ fn nonzero(r: &mut Rule<'_>, x: E) {
 ///   * `| some _, [c] => p.k == 1 && p.isProp && c.2 == 0` false at its first `&&` arm
 ///     (`rec-k`, `k ≠ 1`), its second (`rec-prop`, `isProp = false`) or its third
 ///     (`rec-fields`, `c.2 ≠ 0`, `c = NpClsCtor(c, 0)`).
+///
+/// C44 (`rc.cvR.type = t ∨ RecTypeAt …`) gives each case two rules, one per disjunct (N2 v2.6
+/// §0: disjuncts with different reads split): `-eq` (the ids equal) and `-at` (`NpRecTy`, read
+/// whatever the ids).
 fn rec(r: &mut Rule<'_>, rule: &str) {
+    let eq = rule.ends_with("-eq");
+    let rule = rule.trim_end_matches("-eq").trim_end_matches("-at");
     let key = key(r);
     let rr = r.n("r");
     let e = rec_e(r, &key, rr.clone());
@@ -343,10 +346,12 @@ fn rec(r: &mut Rule<'_>, rule: &str) {
     r.need_fact(np_shape(&key, rr.clone(), e.n_rules.clone()));
     // C42: `streamNestedOk rc.cvR.type rc.mI rc.rP (generatedFire M rc.rP) = true`.
     r.need_fact(np_nested_ok(&key, rr.clone()));
-    // C44: `rc.cvR.type = t ∨ RecTypeAt …`: the second disjunct is read when the ids differ.
-    let same = r.s.is_zero(&r.g, e.ty.clone() - e.gty.clone());
-    let differ = r.s.and(r.g.clone(), c(1) - same);
-    r.need_fact_when(np_rec_ty(&key, rr.clone()), differ);
+    // C44: `rc.cvR.type = t` (`-eq`) or `RecTypeAt … rc.cvR.type t` (`-at`).
+    if eq {
+        r.eq(e.ty.clone(), e.gty.clone());
+    } else {
+        r.need_fact(np_rec_ty(&key, rr.clone()));
+    }
     r.give_fact(np_rec_ok(&key, rr));
 }
 
@@ -514,7 +519,10 @@ fn rectydom_step(r: &mut Rule<'_>) {
 /// Rule `j` of the stream recursor `r`: `generatedRules` (C39b–g) at `x = w.gen.ctors[c][j]`,
 /// `g = gens[r][j]`, `ruleBinders` (C43), `streamRules` (C45) and `ruleKeys` (C13) of
 /// `NestedPublicRelaxedCertificate.lean:207, 273–302`.
-fn rule_ok(r: &mut Rule<'_>) {
+///
+/// C45 (`rule.rhs = g ∨ RuleAgreeAt …`) gives two rules, one per disjunct (N2 v2.6 §0): `-eq`
+/// (the ids equal) and `-at` (`NpRuleAgree`, read whatever the ids).
+fn rule_ok(r: &mut Rule<'_>, eq: bool) {
     let key = key(r);
     let [rr, j] = ["r", "j"].map(|name| r.n(name));
     let [_, nf, rhs, gen] = rule_e(r, &key, rr.clone(), j.clone());
@@ -553,10 +561,12 @@ fn rule_ok(r: &mut Rule<'_>) {
     r.need_fact(np_infer(&key, c(STREAM), inf_h, c(0), gen.clone(), inf_ty));
     // C43: `(rule.rhs.stripLams (rc.rP + rule.nfields)).isSome`.
     r.need_fact(np_strip_l(rhs.clone(), h.rec_prefix + nf, rds, rbody));
-    // C45: `rule.rhs = g ∨ RuleAgreeAt …`: the second disjunct is read when the ids differ.
-    let same = r.s.is_zero(&r.g, rhs - gen);
-    let differ = r.s.and(r.g.clone(), c(1) - same);
-    r.need_fact_when(np_rule_agree(&key, rr.clone(), j.clone()), differ);
+    // C45: `rule.rhs = g` (`-eq`) or `RuleAgreeAt … rule.rhs g` (`-at`).
+    if eq {
+        r.eq(rhs, gen);
+    } else {
+        r.need_fact(np_rule_agree(&key, rr.clone(), j.clone()));
+    }
     // C13: rule `j`'s constructor differs from every earlier rule's.
     r.need_fact(np_keys(&key, rr.clone(), j.clone(), j.clone()));
     r.give_fact(np_rule_ok(&key, rr, j));
