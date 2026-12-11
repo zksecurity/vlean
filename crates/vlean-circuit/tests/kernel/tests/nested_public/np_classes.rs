@@ -2465,6 +2465,8 @@ struct Lie {
     same: u64,
     /// The stated residue of the outside family's type is a constant.
     headed: bool,
+    /// The fact of this bus is not stated (`major-outside`'s family reads).
+    omit: Option<Bus>,
 }
 
 const HONEST: Lie = Lie {
@@ -2475,7 +2477,15 @@ const HONEST: Lie = Lie {
     nested: 1,
     same: 2,
     headed: false,
+    omit: None,
 };
+
+impl Lie {
+    /// Whether the fact of `bus` is stated.
+    fn states(&self, bus: Bus) -> bool {
+        self.omit != Some(bus)
+    }
+}
 
 /// State `NpCls(K, values…)` by hand, changed as `lie` says.
 fn assume_cls_lie(rows: &mut Rows, blk: &Blk, mut values: [u64; 9], lie: Lie) {
@@ -2771,7 +2781,9 @@ fn major_outside_row(
     ind_member(rows, members, ind);
     let kc = rows.cnst(ctor, lnil);
     let cs = rows.exprs(&[kc]);
-    blk.assume(rows, Bus::NpContainerRes, &[ind, 1, cs]);
+    if lie.states(Bus::NpContainerRes) {
+        blk.assume(rows, Bus::NpContainerRes, &[ind, 1, cs]);
+    }
     let (dsc_id, _) = store_all(rows, &dsc);
     let dst: Vec<Cl> = dsc[..dsc.len().min(1)].to_vec();
     let (dst_id, _) = store_all(rows, &dst);
@@ -2782,7 +2794,9 @@ fn major_outside_row(
     let vty_id = store(rows, &vty);
     let ki = rows.cnst(ind, lnil);
     let (all, ctors) = (rows.exprs(&[ki]), cs);
-    blk.assume(rows, Bus::NpViewInd, &[0, ind, 0, vty_id, 1, 0, all, ctors]);
+    if lie.states(Bus::NpViewInd) {
+        blk.assume(rows, Bus::NpViewInd, &[0, ind, 0, vty_id, 1, 0, all, ctors]);
+    }
     let (mut piall, _) = pi_all(rows, &vty);
     if lie.headed {
         // The type's residue stated as the family's own constant.
@@ -2790,10 +2804,14 @@ fn major_outside_row(
         rows.assume(Bus::NpPiAll, &[vty_id, 1, pds, headed]);
         piall[2].1 = headed;
     }
-    rows.assume(Bus::NpLInst, &[vty_id, lnil, vty_id]);
+    if lie.states(Bus::NpLInst) {
+        rows.assume(Bus::NpLInst, &[vty_id, lnil, vty_id]);
+    }
     let ty = ce::inst_pis_with(&dst, &vty).expect("the family binds its parameter");
     let ty_id = store(rows, &ty);
-    rows.assume(Bus::NpInstPis, &[dst_id, vty_id, ty_id]);
+    if lie.states(Bus::NpInstPis) {
+        rows.assume(Bus::NpInstPis, &[dst_id, vty_id, ty_id]);
+    }
     let (ipiall, res) = pi_all(rows, &ty);
     let Cl::Sort(s) = res else {
         panic!("the instance is no sort")
@@ -2970,6 +2988,22 @@ fn major_outside() {
             "nCtors",
         ),
     ];
+    // pubOutsideIdx's and targetCtorsOf's reads, each unstated: no container, no `indInfo`, no
+    // level instance, no parameter instance.
+    for bus in [
+        Bus::NpContainerRes,
+        Bus::NpViewInd,
+        Bus::NpLInst,
+        Bus::NpInstPis,
+    ] {
+        let lie = Lie {
+            omit: Some(bus),
+            ..HONEST
+        };
+        let reason = missing(&format!("{bus:?}"));
+        let label = format!("no {bus:?}");
+        major_outside_control(&ds, None, lie).reject(&m, &reason, Expect::Bus(bus), &label);
+    }
     for (ds, ind, lie, reason, expected, label) in cases {
         major_outside_control(&ds, ind, lie).reject(&m, &reason, expected, label);
     }
@@ -3309,8 +3343,9 @@ fn pinsds_step() {
 /// Add the class chain's rows over `n` classes, each class's facts (`NpKeyOk`, `NpMajor`,
 /// `NpPins`, `NpClsCtors(K, c, 0)`) stated by hand except `NpPins` of `unpinned`.
 fn classes_steps(rows: &mut Rows, blk: &Blk, n: u64, unpinned: Option<u64>) {
-    rows.row("np-classes-classes-step-nil", &blk.key());
-    for c in 0..n {
+    let fields = blk.with_hdr(rows);
+    rows.row("np-classes-classes-step-nil", &fields);
+    for c in (0..n).rev() {
         blk.assume(rows, Bus::NpKeyOk, &[c]);
         blk.assume(rows, Bus::NpMajor, &[c]);
         if unpinned != Some(c) {
@@ -3351,7 +3386,7 @@ fn classes_step_nil() {
     let blk = classes_block(&mut rows, slots[0], 3, 2);
     classes_steps(&mut rows, &blk, 2, None);
     rows.accept(&m);
-    // Rejected: the classes are walked without the start.
+    // Rejected: the classes are walked without the end.
     rows.remove("np-classes-classes-step-nil", 0);
     let reason = format!("{MISSING}NpClassesStep");
     rows.reject(&m, &reason, Expect::Bus(Bus::NpClassesStep), "no start");

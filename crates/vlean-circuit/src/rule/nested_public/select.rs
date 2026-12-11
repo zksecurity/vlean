@@ -33,13 +33,15 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-select-pairlit-eq" => pairlit_eq(r),
         "np-select-pairlit-alias" => pairlit_alias(r),
         "np-select-pairno-scope" => pairno_scope(r),
-        "np-select-pairno-neq" => pairno_neq(r),
+        "np-select-pairno-neq-form" => pairno_neq(r, false),
+        "np-select-pairno-neq-alias" => pairno_neq(r, true),
         "np-select-alias" => alias(r),
         "np-select-aliasno-same" => aliasno_same(r),
         "np-select-aliasno-notdefn" => aliasno_not(r, "n", 3),
         "np-select-aliasno-badval" => aliasno_badval(r),
         "np-select-aliasno-notind" => aliasno_not(r, "c", 0),
-        "np-select-aliasno-arity" => aliasno_arity(r),
+        "np-select-aliasno-arity-n" => aliasno_arity(r, false),
+        "np-select-aliasno-arity-c" => aliasno_arity(r, true),
         "np-select-aliasno-sort" => aliasno_sort(r),
         "np-select-rowref" => rowref(r),
         "np-select-rowrefleaf-nil" | "np-select-rowmatch-nil" => kinds_nil(r, rule),
@@ -151,7 +153,6 @@ fn rowcls_step(r: &mut Rule<'_>, hit: u32, at: E) -> (Key, [E; 4], E) {
     let k = key(r);
     let [ctor, lvls, ds, ty] = nf(r);
     let c_ = r.n("c");
-    let m = cls_of(r, &k, c_.clone(), "");
     r.need_fact(np_row_cls(
         &k,
         ctor.clone(),
@@ -164,7 +165,7 @@ fn rowcls_step(r: &mut Rule<'_>, hit: u32, at: E) -> (Key, [E; 4], E) {
         &k,
         c_.clone(),
         ctor.clone(),
-        m.n_ctors,
+        c(0),
         c(hit),
         at,
     ));
@@ -204,45 +205,41 @@ fn rowcls_apart(r: &mut Rule<'_>) {
     r.need_fact(np_key_apart(&k, c_, lvls, ds));
 }
 
-/// The scan of `Ms[c].ctors` over no constructor.
+/// `List.any [] p = false` over `M.ctors.drop j` (`M = Ms[c]`, `|M.ctors| ≤ j`).
 fn rowclsctor_nil(r: &mut Rule<'_>) {
     let k = key(r);
-    let (c_, ctor) = (r.n("c"), r.n("ctor"));
-    r.give_fact(np_row_cls_ctor(&k, c_, ctor, c(0), c(0), c(0)));
+    let [c_, ctor, j] = ["c", "ctor", "j"].map(|key| r.n(key));
+    let m = cls_of(r, &k, c_.clone(), "");
+    r.le(m.n_ctors, j.clone());
+    r.give_fact(np_row_cls_ctor(&k, c_, ctor, j, c(0), c(0)));
 }
 
-/// `M.ctors[j].1.name == e.ctor` (slot ids) at the first hit.
+/// `List.any (a :: as) p = p a || as.any p`, `true` arm: `M.ctors[j].1.name == e.ctor` (slot
+/// ids); `at = j` is the first hit.
 fn rowclsctor_hit(r: &mut Rule<'_>) {
     let k = key(r);
     let [c_, ctor, j, n_f] = ["c", "ctor", "j", "n_f"].map(|key| r.n(key));
-    r.need_fact(np_row_cls_ctor(
-        &k,
-        c_.clone(),
-        ctor.clone(),
-        j.clone(),
-        c(0),
-        c(0),
-    ));
     r.need_fact(np_cls_ctor(&k, c_.clone(), j.clone(), ctor.clone(), n_f));
-    r.give_fact(np_row_cls_ctor(&k, c_, ctor, j.clone() + c(1), c(1), j));
+    r.give_fact(np_row_cls_ctor(&k, c_, ctor, j.clone(), c(1), j));
 }
 
-/// `M.ctors[j].1.name ≠ e.ctor` (slot ids): the outcome is kept.
+/// `List.any (a :: as) p = p a || as.any p`, `false` arm: `M.ctors[j].1.name ≠ e.ctor` (slot
+/// ids), and the outcome of `as`.
 fn rowclsctor_miss(r: &mut Rule<'_>) {
     let k = key(r);
     let [c_, ctor, j, hit, at, slot, n_f] =
         ["c", "ctor", "j", "hit", "at", "slot", "n_f"].map(|key| r.n(key));
+    r.need_fact(np_cls_ctor(&k, c_.clone(), j.clone(), slot.clone(), n_f));
+    differ(r, slot, ctor.clone());
     r.need_fact(np_row_cls_ctor(
         &k,
         c_.clone(),
         ctor.clone(),
-        j.clone(),
+        j.clone() + c(1),
         hit.clone(),
         at.clone(),
     ));
-    r.need_fact(np_cls_ctor(&k, c_.clone(), j.clone(), slot.clone(), n_f));
-    differ(r, slot, ctor.clone());
-    r.give_fact(np_row_cls_ctor(&k, c_, ctor, j + c(1), hit, at));
+    r.give_fact(np_row_cls_ctor(&k, c_, ctor, j, hit, at));
 }
 
 /// `KeyMatch view p formerTys M us ds := isEquivList M.lvls us = some true ∧ PairsLit view absM
@@ -371,21 +368,24 @@ fn pairno_scope(r: &mut Rule<'_>) {
     r.give_fact(np_pair_no(&k, a, b));
 }
 
-/// Whether the record of `e` is `const _ []` (a boolean that is 1 exactly then), with its slot.
-fn is_const_nil(r: &mut Rule<'_>, e: E) -> (E, E) {
+/// Whether the record of `e` is `const _ []` (a boolean that is 1 exactly then).
+fn is_const_nil(r: &mut Rule<'_>, e: E) -> E {
     let g = r.g.clone();
     let node = expression(&mut r.s, &g, e);
-    let [slot, lv, _] = node.fields;
+    let [_, lv, _] = node.fields;
     let is_const = r.s.is_zero(&g, node.kind - c(CONST));
     let read = r.s.and(g.clone(), is_const.clone());
     let [_, _, _, length, _] = r.s.record::<5>(Bus::LevelArray, lv, &read);
     let empty = r.s.is_zero(&read, length);
-    (r.s.and(is_const, empty), slot)
+    r.s.and(is_const, empty)
 }
 
-/// `¬ParamPairLit`: the scope conjuncts hold, the images differ structurally (`NpNeq`), and in
-/// each orientation either an image is not `const _ []` or `¬AliasPair` of their names.
-fn pairno_neq(r: &mut Rule<'_>) {
+/// `¬ParamPairLit` (`NestedPublicGenerator.lean:116–124`) with the scope conjuncts holding: the
+/// images differ structurally (`NpNeq`), and no `AliasPair N C` makes them `(const N [], const C
+/// [])` or `(const C [], const N [])`. Both orientations test the same form, so this is
+/// `form` (the images are not both `const _ []`, record tests) or `alias` (both are, with names
+/// `sa`, `sb`, and `NpAliasNo(sa, sb)`, `NpAliasNo(sb, sa)`).
+fn pairno_neq(r: &mut Rule<'_>, alias: bool) {
     let k = key(r);
     let [a, b, ca, cb, xa, xb] = ["a", "b", "ca", "cb", "xa", "xb"].map(|key| r.n(key));
     let hdr = hdr_a(r, &k);
@@ -394,12 +394,18 @@ fn pairno_neq(r: &mut Rule<'_>) {
     abs_canon(r, &hdr, a.clone(), ca, xa.clone());
     abs_canon(r, &hdr, b.clone(), cb, xb.clone());
     r.need_fact(np_neq(xa.clone(), xb.clone()));
-    let (na, sa) = is_const_nil(r, xa);
-    let (nb, sb) = is_const_nil(r, xb);
-    let both = r.s.and(na, nb);
-    let both = r.s.and(r.g.clone(), both);
-    r.need_fact_when(np_alias_no(&k, sa.clone(), sb.clone()), both.clone());
-    r.need_fact_when(np_alias_no(&k, sb, sa), both);
+    if alias {
+        let (sa, sb) = (r.n("sa"), r.n("sb"));
+        const_nil(r, xa, sa.clone());
+        const_nil(r, xb, sb.clone());
+        r.need_fact(np_alias_no(&k, sa.clone(), sb.clone()));
+        r.need_fact(np_alias_no(&k, sb, sa));
+    } else {
+        let na = is_const_nil(r, xa);
+        let nb = is_const_nil(r, xb);
+        let both = r.s.and(na, nb);
+        r.eq(both, c(0));
+    }
     r.give_fact(np_pair_no(&k, a, b));
 }
 
@@ -501,45 +507,20 @@ fn aliasno_badval(r: &mut Rule<'_>) {
     r.give_fact(np_alias_no(&k, n_, c_));
 }
 
-/// `¬AliasPair N C` because `N` (`side = 0`, its definition) or `C` (`side = 1`, its inductive)
-/// has level parameters (`w = 0`) or a type that is not a sort (`w = 1`).
-fn aliasno_arity(r: &mut Rule<'_>) {
+/// `¬AliasPair N C` because the `alias` conjunct fails at `N`'s definition (`arity-n`) or the
+/// `family` conjunct at `C`'s inductive (`arity-c`): it has level parameters (`w = 0`) or a type
+/// that is not a sort (`w = 1`), column tests on the record read.
+fn aliasno_arity(r: &mut Rule<'_>, on_c: bool) {
     let k = key(r);
-    let [n_, c_, side, w, lvl, arity, ty, value, nparams, n_idx, all, ctors] = [
-        "n", "c", "side", "w", "lvl", "arity", "ty", "value", "nparams", "n_idx", "all", "ctors",
-    ]
-    .map(|key| r.n(key));
+    let [n_, c_, w] = ["n", "c", "w"].map(|key| r.n(key));
+    let (arity, ty) = if on_c {
+        view_ind(r, &k, c_.clone(), "")
+    } else {
+        let (arity, ty, _) = view_defn(r, &k, n_.clone(), "");
+        (arity, ty)
+    };
     let g = r.g.clone();
-    r.s.boolean(g.clone(), side.clone());
     r.s.boolean(g.clone(), w.clone());
-    r.le(lvl.clone(), c(VIEW_C2));
-    let on_c = r.s.and(g.clone(), side.clone());
-    let on_n = g.clone() - on_c.clone();
-    r.need_fact_when(
-        np_view_defn(
-            &k,
-            lvl.clone(),
-            n_.clone(),
-            arity.clone(),
-            ty.clone(),
-            value,
-        ),
-        on_n,
-    );
-    r.need_fact_when(
-        np_view_ind(
-            &k,
-            lvl,
-            c_.clone(),
-            arity.clone(),
-            ty.clone(),
-            nparams,
-            n_idx,
-            all,
-            ctors,
-        ),
-        on_c,
-    );
     let on_type = r.s.and(g.clone(), w);
     let on_arity = g.clone() - on_type.clone();
     let arity_zero = r.s.is_zero(&on_arity, arity);

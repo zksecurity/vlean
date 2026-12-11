@@ -36,13 +36,16 @@ that the two agree.
 | `np-infer-def-delta` | E: `e, head, m, next, nf, type, unfolded, value`; EA: `args, block`; LA: `us`; C: `c`; N: `arity, b, first, h, h_n, h_r, lvl, n, ps` | `NpDef(K,b,h,n,e,nf)` | — |
 | `np-infer-norm-hn` | E: `e, nf`; EA: `block`; N: `b, first, h, h_n, ps` | `NpNorm(K,b,h,e,nf)` | — |
 | `np-infer-norm-def` | E: `e, nf`; EA: `block`; N: `b, first, h, h_d, n` | `NpNorm(K,b,h,e,nf)` | — |
-| `np-infer-nph-sort` | E: `e`; EA: `block`; N: `b, first` | `NpNonProof(K,b,e)` | — |
-| `np-infer-nph-pi` | E: `e`; EA: `block`; N: `b, first` | `NpNonProof(K,b,e)` | — |
-| `np-infer-nph-lit` | E: `e`; EA: `block`; N: `b, first` | `NpNonProof(K,b,e)` | — |
-| `np-infer-nph-fvar` | E: `e, t`; EA: `block`; N: `b, first, i` | `NpNonProof(K,b,e)` | — |
-| `np-infer-nph-const` | E: `e, type`; EA: `block`; LA: `us`; C: `c`; N: `arity, b, first, lvl, ps` | `NpNonProof(K,b,e)` | — |
-| `np-infer-nph-app` | E: `a, e, f`; EA: `block`; N: `b, first` | `NpNonProof(K,b,e)` | — |
-| `np-infer-nph-lam` | E: `body, e, t`; EA: `block`; N: `b, first` | `NpNonProof(K,b,e)` | — |
-| `np-infer-nph-let` | E: `body, e, t, v`; EA: `block`; N: `b, first` | `NpNonProof(K,b,e)` | — |
-| `np-infer-ends-sort` | E: `e` | `NpEndsSort(e)` | — |
-| `np-infer-ends-pi` | E: `body, e, t` | `NpEndsSort(e)` | — |
+| `np-infer-nph-sort` | E: `e`; EA: `block`; N: `b, first` | `NpNonProof(K,b,e,1)` | — |
+| `np-infer-nph-pi` | E: `e`; EA: `block`; N: `b, first` | `NpNonProof(K,b,e,1)` | — |
+| `np-infer-nph-lit` | E: `e`; EA: `block`; N: `b, first` | `NpNonProof(K,b,e,1)` | — |
+| `np-infer-nph-fvar` | E: `e, t`; EA: `block`; N: `b, first, i, res` | `NpNonProof(K,b,e,res)` | — |
+| `np-infer-nph-const` | E: `e, type`; EA: `block`; LA: `us`; C: `c`; N: `arity, b, ends, first, lvl, ps, res` | `NpNonProof(K,b,e,res)` | — |
+| `np-infer-nph-app` | E: `a, e, f`; EA: `block`; N: `b, first, res` | `NpNonProof(K,b,e,res)` | — |
+| `np-infer-nph-lam` | E: `body, e, t`; EA: `block`; N: `b, first, res` | `NpNonProof(K,b,e,res)` | — |
+| `np-infer-nph-let` | E: `body, e, t, v`; EA: `block`; N: `b, first, res` | `NpNonProof(K,b,e,res)` | — |
+| `np-infer-nph-bvar` | E: `e`; EA: `block`; N: `b, first` | `NpNonProof(K,b,e,0)` | — |
+| `np-infer-nph-proj` | E: `e`; EA: `block`; N: `b, first` | `NpNonProof(K,b,e,0)` | — |
+| `np-infer-ends-sort` | E: `e` | `NpEndsSort(e,1)` | — |
+| `np-infer-ends-pi` | E: `body, e, t`; N: `res` | `NpEndsSort(e,res)` | — |
+| `np-infer-ends-other` | E: `e` | `NpEndsSort(e,0)` | — |

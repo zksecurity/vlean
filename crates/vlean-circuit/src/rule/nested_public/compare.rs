@@ -20,7 +20,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-compare-scalar-wrapper-rev" => scalar_wrapper(r, true),
         "np-compare-scalar-alias" => scalar_alias(r, false),
         "np-compare-scalar-alias-rev" => scalar_alias(r, true),
-        "np-compare-scalar-head" => scalar_head(r),
+        "np-compare-scalar-head-left" => scalar_head(r, false),
+        "np-compare-scalar-head-right" => scalar_head(r, true),
         "np-compare-ls-refl" => ls_refl(r),
         "np-compare-ls-sort" => ls_sort(r),
         "np-compare-ls-pi" => ls_pi(r),
@@ -267,11 +268,11 @@ fn scalar_alias(r: &mut Rule<'_>, rev: bool) {
 }
 
 /// `ScalarCompare.head`: `EncodedRigid stage ps type`, `HeadReduction a type`,
-/// `HeadReduction b type` and `(nonProofHead view a || nonProofHead view b) = true`, in the arm
-/// `true || _ = true` of `Bool.or` (`nonProofHead view a = true`). The arm `false || b = b` needs
-/// `nonProofHead view a = false`, which no relation carries (`NpNonProof` holds only of `true`):
-/// not ported, reported against the contract.
-fn scalar_head(r: &mut Rule<'_>) {
+/// `HeadReduction b type` and `(nonProofHead view a || nonProofHead view b) = true`, one rule per
+/// arm of `Bool.or`: `true || _ = true` (`right = false`: `nonProofHead view a = true`) and
+/// `false || b = b` (`right = true`: `nonProofHead view a = false` and `nonProofHead view b =
+/// true`).
+fn scalar_head(r: &mut Rule<'_>, right: bool) {
     let (stage, ps) = bundle(r);
     let k = key(r);
     let [b, x, y, ty] = ["b", "x", "y", "type"].map(|name| r.n(name));
@@ -279,7 +280,12 @@ fn scalar_head(r: &mut Rule<'_>) {
     r.need_fact(np_rigid(&k, stage, ps, ty.clone()));
     r.need_fact(np_hr(h_x, x.clone(), ty.clone()));
     r.need_fact(np_hr(h_y, y.clone(), ty));
-    r.need_fact(np_non_proof(&k, b, x.clone(), c(1)));
+    if right {
+        r.need_fact(np_non_proof(&k, b.clone(), x.clone(), c(0)));
+        r.need_fact(np_non_proof(&k, b, y.clone(), c(1)));
+    } else {
+        r.need_fact(np_non_proof(&k, b, x.clone(), c(1)));
+    }
     give_scalar(r, x, y);
 }
 

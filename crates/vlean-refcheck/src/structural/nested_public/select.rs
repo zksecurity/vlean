@@ -32,19 +32,13 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             let (ctor, lvls, ds, ty) = nf();
             NpFact::NpRowCls(k().0, k().1, ctor, lvls, ds, ty, n("c") + 1)
         }
-        "rowclsctor-nil" => NpFact::NpRowClsCtor(k().0, k().1, n("c"), n("ctor"), 0, 0, 0),
+        "rowclsctor-nil" => NpFact::NpRowClsCtor(k().0, k().1, n("c"), n("ctor"), n("j"), 0, 0),
         "rowclsctor-hit" => {
-            NpFact::NpRowClsCtor(k().0, k().1, n("c"), n("ctor"), n("j") + 1, 1, n("j"))
+            NpFact::NpRowClsCtor(k().0, k().1, n("c"), n("ctor"), n("j"), 1, n("j"))
         }
-        "rowclsctor-miss" => NpFact::NpRowClsCtor(
-            k().0,
-            k().1,
-            n("c"),
-            n("ctor"),
-            n("j") + 1,
-            n("hit"),
-            n("at"),
-        ),
+        "rowclsctor-miss" => {
+            NpFact::NpRowClsCtor(k().0, k().1, n("c"), n("ctor"), n("j"), n("hit"), n("at"))
+        }
         "keymatch" => NpFact::NpKeyMatch(k().0, k().1, n("c"), n("us"), n("ds")),
         "keymatchno-levels" | "keymatchno-pairs" => {
             NpFact::NpKeyMatchNo(k().0, k().1, n("c"), n("us"), n("ds"))
@@ -52,7 +46,9 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "pairs-nil" | "pairs-cons" => NpFact::NpPairs(k().0, k().1, n("as"), n("bs"), n("j")),
         "pairsno-len" | "pairsno-at" => NpFact::NpPairsNo(k().0, k().1, n("as"), n("bs"), n("j")),
         "pairlit-eq" | "pairlit-alias" => NpFact::NpPairLit(k().0, k().1, n("a"), n("b")),
-        "pairno-scope" | "pairno-neq" => NpFact::NpPairNo(k().0, k().1, n("a"), n("b")),
+        "pairno-scope" | "pairno-neq-form" | "pairno-neq-alias" => {
+            NpFact::NpPairNo(k().0, k().1, n("a"), n("b"))
+        }
         "alias" => NpFact::NpAlias(k().0, k().1, n("n"), n("c")),
         "aliasno-same" => NpFact::NpAliasNo(k().0, k().1, n("n"), n("n")),
         s if s.starts_with("aliasno-") => NpFact::NpAliasNo(k().0, k().1, n("n"), n("c")),
@@ -253,21 +249,12 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "rowcls-nil" => Ok(()),
         "rowcls-absent" | "rowcls-match" | "rowcls-apart" => {
             let c = n("c");
-            let m = cls_of(s, row, c, "")?;
             row_cls(c)?;
             let (hit, at) = match suffix {
                 "rowcls-absent" => (0, 0),
                 _ => (1, n("at")),
             };
-            s.np(NpFact::NpRowClsCtor(
-                block,
-                first,
-                c,
-                n("ctor"),
-                m.n_ctors,
-                hit,
-                at,
-            ))?;
+            s.np(NpFact::NpRowClsCtor(block, first, c, n("ctor"), 0, hit, at))?;
             let (lvls, ds, ty) = (n("lvls"), n("ds"), n("ty"));
             match suffix {
                 "rowcls-match" => {
@@ -282,25 +269,27 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                 _ => Ok(()),
             }
         }
-        "rowclsctor-nil" => Ok(()),
+        "rowclsctor-nil" => {
+            let m = cls_of(s, row, n("c"), "")?;
+            shape(m.n_ctors <= n("j"))
+        }
         "rowclsctor-hit" => {
             let [c, ctor, j] = ["c", "ctor", "j"].map(n);
-            s.np(NpFact::NpRowClsCtor(block, first, c, ctor, j, 0, 0))?;
             s.np(NpFact::NpClsCtor(block, first, c, j, ctor, n("n_f")))
         }
         "rowclsctor-miss" => {
             let [c, ctor, j, slot] = ["c", "ctor", "j", "slot"].map(n);
+            s.np(NpFact::NpClsCtor(block, first, c, j, slot, n("n_f")))?;
+            require(slot != ctor, &format!("{rule}: the constructor matches"))?;
             s.np(NpFact::NpRowClsCtor(
                 block,
                 first,
                 c,
                 ctor,
-                j,
+                j + 1,
                 n("hit"),
                 n("at"),
-            ))?;
-            s.np(NpFact::NpClsCtor(block, first, c, j, slot, n("n_f")))?;
-            require(slot != ctor, &format!("{rule}: the constructor matches"))
+            ))
         }
         "keymatch" => {
             let (lvls, m_ds) = cls(s, row)?;
@@ -371,15 +360,22 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             };
             require(failing, &format!("{rule}: the named scope conjunct holds"))
         }
-        "pairno-neq" => {
+        "pairno-neq-form" | "pairno-neq-alias" => {
             images([("a", "ca", "xa"), ("b", "cb", "xb")])?;
             let (xa, xb) = (n("xa"), n("xb"));
             s.np(NpFact::NpNeq(xa, xb))?;
-            if let (Some(sa), Some(sb)) = (const_nil(stores, xa)?, const_nil(stores, xb)?) {
+            let (na, nb) = (const_nil(stores, xa)?, const_nil(stores, xb)?);
+            if suffix == "pairno-neq-form" {
+                require(
+                    na.is_none() || nb.is_none(),
+                    &format!("{rule}: the images have the alias form"),
+                )
+            } else {
+                let (sa, sb) = (n("sa"), n("sb"));
+                shape(na == Some(sa) && nb == Some(sb))?;
                 s.np(NpFact::NpAliasNo(block, first, sa, sb))?;
-                s.np(NpFact::NpAliasNo(block, first, sb, sa))?;
+                s.np(NpFact::NpAliasNo(block, first, sb, sa))
             }
-            Ok(())
         }
         "alias" => {
             let (name, family, sort) = (n("n"), n("c"), Some(n("s")));
@@ -403,33 +399,13 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             };
             require(failing, &format!("{rule}: the named value check holds"))
         }
-        "aliasno-arity" => {
-            require(n("lvl") <= VIEW_C2, &format!("{rule}: a view above C2"))?;
-            let [lvl, arity, ty] = ["lvl", "arity", "ty"].map(n);
-            match n("side") {
-                0 => s.np(NpFact::NpViewDefn(
-                    block,
-                    first,
-                    lvl,
-                    n("n"),
-                    arity,
-                    ty,
-                    n("value"),
-                ))?,
-                1 => s.np(NpFact::NpViewInd(
-                    block,
-                    first,
-                    lvl,
-                    n("c"),
-                    arity,
-                    ty,
-                    n("nparams"),
-                    n("n_idx"),
-                    n("all"),
-                    n("ctors"),
-                ))?,
-                _ => return shape(false),
-            }
+        "aliasno-arity-n" | "aliasno-arity-c" => {
+            let (arity, ty) = if suffix == "aliasno-arity-c" {
+                view_ind("")?
+            } else {
+                let (arity, ty, _) = view_defn("")?;
+                (arity, ty)
+            };
             let failing = match n("w") {
                 0 => arity != 0,
                 1 => !is_sort(ty, None)?,

@@ -15,7 +15,8 @@ that the two agree.
 | `np-compare-scalar-wrapper-rev` | E: `a, b1, bb, ctype, cvalue, head, inner, partial, pb, second, su, sv, type, value, wrapped`; L: `level, pu, v`; EA: `block`; LA: `nil, us`; C: `c`; N: `b, first, h, lvl, ps` | `NpScalar(K,b,h,wrapped,type)` | — |
 | `np-compare-scalar-alias` | E: `cnst, ctype, type`; L: `u`; EA: `block`; LA: `nil`; C: `c`; N: `b, first, h, lvl, ps` | `NpScalar(K,b,h,cnst,type)` | — |
 | `np-compare-scalar-alias-rev` | E: `cnst, ctype, type`; L: `u`; EA: `block`; LA: `nil`; C: `c`; N: `b, first, h, lvl, ps` | `NpScalar(K,b,h,type,cnst)` | — |
-| `np-compare-scalar-head` | E: `type, x, y`; EA: `block`; N: `b, first, h, h_x, h_y, ps` | `NpScalar(K,b,h,x,y)` | — |
+| `np-compare-scalar-head-left` | E: `type, x, y`; EA: `block`; N: `b, first, h, h_x, h_y, ps` | `NpScalar(K,b,h,x,y)` | — |
+| `np-compare-scalar-head-right` | E: `type, x, y`; EA: `block`; N: `b, first, h, h_x, h_y, ps` | `NpScalar(K,b,h,x,y)` | — |
 | `np-compare-ls-refl` | E: `e` | `NpLS(e,e)` | — |
 | `np-compare-ls-sort` | E: `x, y`; L: `u, v` | `NpLS(x,y)` | — |
 | `np-compare-ls-pi` | E: `a, a2, bx, by, x, y` | `NpLS(x,y)` | — |

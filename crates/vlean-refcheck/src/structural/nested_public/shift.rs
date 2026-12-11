@@ -69,8 +69,8 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     })
 }
 
-/// Check an unranked `shift` row: the case of `Expr.instantiate1` (con-leche
-/// `Kernel/ExprOps.lean:28–40`) that the rule names.
+/// Check an unranked `shift` row: the case of the con-leche or core function (N2 §1.1) that the
+/// rule names.
 pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
     if let Some((rel, case)) = row
         .rule
@@ -514,7 +514,7 @@ fn linst(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) ->
     }
 }
 
-/// The `NpMap` operation of a snoc rule.
+/// The `NpMap` operation of a `cons` rule (operation 3 has the `go-*` rules instead).
 fn map_code(case: &str) -> Option<u64> {
     Some(match case {
         "inst1" => 1,

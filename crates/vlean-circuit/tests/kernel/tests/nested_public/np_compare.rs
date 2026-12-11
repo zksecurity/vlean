@@ -20,7 +20,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-compare-scalar-wrapper-rev",
     "np-compare-scalar-alias",
     "np-compare-scalar-alias-rev",
-    "np-compare-scalar-head",
+    "np-compare-scalar-head-left",
+    "np-compare-scalar-head-right",
     "np-compare-ls-refl",
     "np-compare-ls-sort",
     "np-compare-ls-pi",
@@ -498,24 +499,18 @@ fn scalar_alias_rev() {
     );
 }
 
-/// `ScalarCompare.head` of `x = (λ _ : Sort 0. body) arg` against `y`, both reducing to the rigid
-/// `P = Sort 0 → Sort 0`. With `left_type`, `body = P` and `arg = fvar 0 (Sort 0)`, so
-/// `nonProofHead x` is true (through `app`, `lam`, `pi`); otherwise `body = bvar 0` and `arg = P`,
-/// so `nonProofHead x` is false and only the unported `false || b` arm would apply. `y = P`, or
-/// `Sort 0` (which reduces only to itself) when `mismatched`; no rigid row unless `rigid`.
-fn head_rows(left_type: bool, rigid: bool, mismatched: bool) -> Np {
-    let mut np = Np::new();
+/// A side of a head comparison that head-reduces to `P = Sort 0 → Sort 0` by one beta step:
+/// `(λ _ : Sort 0. P) (fvar 0 (Sort 0))`, whose non-proof head is true (through `app`, `lam`,
+/// `pi`), or `(λ _ : Sort 0. bvar 0) P`, whose head is a bound variable (false).
+fn redex_to_pi(np: &mut Np, head_true: bool) -> u64 {
     let (s0, p) = sort0_and_pi(&mut np.rows);
-    let (body, arg) = if left_type {
+    let (body, arg) = if head_true {
         (p, np.rows.fvar(0, s0))
     } else {
         (np.rows.bvar(0), p)
     };
     let l = np.rows.lam(s0, body);
     let x = np.rows.app(l, arg);
-    if rigid {
-        np.head("np-infer-rigid-pi", 0, 0, p, &[]);
-    }
     np.assume(Bus::NpInst1, &[body, arg, 0, p]);
     let beta = [
         ("h", 0),
@@ -526,53 +521,128 @@ fn head_rows(left_type: bool, rigid: bool, mismatched: bool) -> Np {
         ("body", body),
     ];
     np.row("np-infer-hr-beta", &[&beta[..], &[("a", arg)]].concat());
-    if left_type {
-        np.row_k("np-infer-nph-pi", &[("b", 0), ("e", p)]);
-        np.row_k(
-            "np-infer-nph-lam",
-            &[("b", 0), ("e", l), ("t", s0), ("body", p)],
-        );
-        np.row_k(
-            "np-infer-nph-app",
-            &[("b", 0), ("e", x), ("f", l), ("a", arg)],
-        );
+    assert_eq!(np.nph(0, x), u64::from(head_true));
+    x
+}
+
+/// One side of a head comparison: a redex of [`redex_to_pi`], `P` itself (true) or `Sort 0`
+/// (which reduces only to itself).
+#[derive(Clone, Copy)]
+enum Side {
+    Redex(bool),
+    Pi,
+    Sort,
+}
+
+/// `ScalarCompare.head` by the `left` (`true || _`) or `right` (`false || b`) arm, with the sides
+/// `x`, `y` and the common reduct `P`, rigid unless `rigid` is false.
+fn head_rows(right: bool, x: Side, y: Side, rigid: bool) -> Np {
+    let mut np = Np::new();
+    let (s0, p) = sort0_and_pi(&mut np.rows);
+    if rigid {
+        np.head("np-infer-rigid-pi", 0, 0, p, &[]);
     }
-    let y = if mismatched { s0 } else { p };
-    np.refl(0, y);
+    let side = |np: &mut Np, side: Side| match side {
+        Side::Redex(head_true) => redex_to_pi(np, head_true),
+        Side::Pi | Side::Sort => {
+            let e = if matches!(side, Side::Pi) { p } else { s0 };
+            np.refl(0, e);
+            np.nph(0, e);
+            e
+        }
+    };
+    let (x, y) = (side(&mut np, x), side(&mut np, y));
     let fields = [("h", 1), ("x", x), ("y", y), ("type", p)];
+    let rule = if right {
+        "np-compare-scalar-head-right"
+    } else {
+        "np-compare-scalar-head-left"
+    };
     np.row_k(
-        "np-compare-scalar-head",
+        rule,
         &[&bundle(0)[..], &fields, &[("h_x", 0), ("h_y", 0)]].concat(),
     );
     np
 }
 
 #[test]
-fn scalar_head() {
+fn scalar_head_left() {
     let m = Mutations::new();
-    head_rows(true, true, false).rows.accept(&m);
-    // Rejected: the left side's head is a bound variable, no non-proof head; the arm
-    // `false || b` is not ported (no relation carries `nonProofHead a = false`).
-    head_rows(false, true, false).rows.reject(
-        &m,
-        &missing("NpNonProof"),
-        Expect::Bus(Bus::NpNonProof),
-        "head with a proof on the left",
-    );
+    head_rows(false, Side::Redex(true), Side::Pi, true)
+        .rows
+        .accept(&m);
+    // Rejected: the left side's head is a bound variable (`nonProofHead a = false`).
+    head_rows(false, Side::Redex(false), Side::Pi, true)
+        .rows
+        .reject(
+            &m,
+            &missing("NpNonProof"),
+            Expect::Bus(Bus::NpNonProof),
+            "left arm with a proof on the left",
+        );
     // Rejected: the common reduct is not shown rigid.
-    head_rows(true, false, false).rows.reject(
-        &m,
-        &missing("NpRigid"),
-        Expect::Bus(Bus::NpRigid),
-        "head without rigidity",
-    );
+    head_rows(false, Side::Redex(true), Side::Pi, false)
+        .rows
+        .reject(
+            &m,
+            &missing("NpRigid"),
+            Expect::Bus(Bus::NpRigid),
+            "head without rigidity",
+        );
     // Rejected: `Sort 0` does not reduce to the other side's reduct.
-    head_rows(true, true, true).rows.reject(
-        &m,
-        &missing("NpHR"),
-        Expect::Bus(Bus::NpHR),
-        "head with different reducts",
-    );
+    head_rows(false, Side::Redex(true), Side::Sort, true)
+        .rows
+        .reject(
+            &m,
+            &missing("NpHR"),
+            Expect::Bus(Bus::NpHR),
+            "head with different reducts",
+        );
+}
+
+#[test]
+fn scalar_head_right() {
+    let m = Mutations::new();
+    // Accepted only through this arm: the left side's head is a bound variable, the right side's
+    // a `∀`.
+    head_rows(true, Side::Redex(false), Side::Pi, true)
+        .rows
+        .accept(&m);
+    head_rows(false, Side::Redex(false), Side::Pi, true)
+        .rows
+        .reject(
+            &m,
+            &missing("NpNonProof"),
+            Expect::Bus(Bus::NpNonProof),
+            "the same comparison by the left arm",
+        );
+    // Rejected: the left side is a non-proof head, so `true || _` applies, not `false || b`.
+    head_rows(true, Side::Redex(true), Side::Pi, true)
+        .rows
+        .reject(
+            &m,
+            &missing("NpNonProof"),
+            Expect::Bus(Bus::NpNonProof),
+            "right arm with a true left side",
+        );
+    // Rejected: neither side is a non-proof head.
+    head_rows(true, Side::Redex(false), Side::Redex(false), true)
+        .rows
+        .reject(
+            &m,
+            &missing("NpNonProof"),
+            Expect::Bus(Bus::NpNonProof),
+            "right arm with a proof on the right",
+        );
+    // Rejected: the common reduct is not shown rigid.
+    head_rows(true, Side::Redex(false), Side::Pi, false)
+        .rows
+        .reject(
+            &m,
+            &missing("NpRigid"),
+            Expect::Bus(Bus::NpRigid),
+            "right arm without rigidity",
+        );
 }
 
 #[test]

@@ -251,6 +251,15 @@ pub(super) struct Spec {
     ntbls: Option<u64>,
     extra: Option<&'static str>,
     duplicate: Option<&'static str>,
+    /// `"no-member"` (`k = 0`), `"no-aux"` (`nAux = 0`), `"three-recs"` (a recursor beyond
+    /// `k + nAux`), `"recprefix"` (`recPrefix` one too large); the rest of the header follows.
+    shape: Option<&'static str>,
+    /// A fact of another family not stated.
+    skip: Option<Bus>,
+    ctor_type_sort: bool,
+    q_plus: bool,
+    minor_ds: bool,
+    aux_rule_nf_one: bool,
 }
 
 fn with(parts: &[&[(&'static str, u64)]]) -> Vec<(&'static str, u64)> {
@@ -333,7 +342,12 @@ pub(super) fn header(b: &mut Block, spec: &Spec) -> (u64, Vec<(&'static str, u64
     let (p0, p1) = (rows.param(0), rows.param(1));
     let sort = rows.succ(p0);
     let name = rows.cnst(member, lnil);
-    let names: &[u64] = if spec.block_twice {
+    let k: u64 = u64::from(spec.shape != Some("no-member"));
+    let naux: u64 = u64::from(spec.shape != Some("no-aux"));
+    let extra_rec = spec.shape == Some("three-recs");
+    let names: &[u64] = if k == 0 {
+        &[]
+    } else if spec.block_twice {
         &[name, name]
     } else {
         &[name]
@@ -363,10 +377,13 @@ pub(super) fn header(b: &mut Block, spec: &Spec) -> (u64, Vec<(&'static str, u64
     let type_u = rows.sort(sort);
     let param = rows.fvar(0, type_u);
     let params = gets(rows, &mut done, &[param]);
-    let th = rows.fvar(1, typer);
-    let tholes = if spec.tholes_wrong {
-        let other = rows.fvar(1, sort0);
-        gets(rows, &mut done, &[other])
+    let th = if spec.tholes_wrong {
+        rows.fvar(1, sort0)
+    } else {
+        rows.fvar(1, typer)
+    };
+    let tholes = if k == 0 {
+        nil
     } else {
         gets(rows, &mut done, &[th])
     };
@@ -387,18 +404,34 @@ pub(super) fn header(b: &mut Block, spec: &Spec) -> (u64, Vec<(&'static str, u64
     } else {
         honest_app
     };
-    let memberapps = gets(rows, &mut done, &[app]);
+    let memberapps = if k == 0 {
+        nil
+    } else {
+        gets(rows, &mut done, &[app])
+    };
     let phs = {
         let x = rows.fvar(0, sort0);
         rows.exprs(&[x])
     };
-    let chs = {
+    let chs = if k == 0 {
+        nil
+    } else {
         let x = rows.fvar(1, sort0);
         rows.exprs(&[x])
     };
     let recs_slots = [b.rec, b.aux_rec];
     let rec_names = recs_slots.map(|r| rows.cnst(r, lnil));
-    let recs = gets(rows, &mut done, &rec_names);
+    let mut rec_list = Vec::new();
+    if k == 1 {
+        rec_list.push(rec_names[0]);
+    }
+    if naux == 1 {
+        rec_list.push(rec_names[1]);
+    }
+    if extra_rec {
+        rec_list.push(rec_names[1]);
+    }
+    let recs = gets(rows, &mut done, &rec_list);
     let mut pvars_entries = vec![param];
     for s in 0..4 {
         let ty = if spec.minor_var_type && s == 2 {
@@ -410,19 +443,21 @@ pub(super) fn header(b: &mut Block, spec: &Spec) -> (u64, Vec<(&'static str, u64
     }
     let pvars = gets(rows, &mut done, &pvars_entries);
     let pre = rows.exprs(&[sort0; 5]);
-    let aux_rules: u64 = if spec.aux_no_rules { 0 } else { 1 };
-    let nrulestot = 1 + aux_rules;
-    let recprefix = 1 + 2 + nrulestot;
+    let aux_rules: u64 = if spec.aux_no_rules || naux == 0 { 0 } else { 1 };
+    let nrecs = k + naux + u64::from(extra_rec);
+    let nrulestot = k + aux_rules;
+    let recprefix = 1 + nrecs + nrulestot + u64::from(spec.shape == Some("recprefix"));
     let aux_nidx = spec.aux_nidx.unwrap_or(6 - recprefix);
+    let q = b.q + u64::from(spec.q_plus);
     let eqres = code(cl::is_equiv(&cl::succ(ClLevel::Param(0)), &ClLevel::Zero));
     let hdr = [
-        ("q", b.q),
+        ("q", q),
         ("nu", 1),
         ("np", 1),
         ("large", 1),
-        ("k", 1),
-        ("nrecs", 2),
-        ("naux", 1),
+        ("k", k),
+        ("nrecs", nrecs),
+        ("naux", naux),
         ("nslots", 4),
         ("ncls", 2),
         ("nminors", 2),
@@ -448,18 +483,30 @@ pub(super) fn header(b: &mut Block, spec: &Spec) -> (u64, Vec<(&'static str, u64
     ];
     let gen = [("pre", pre), ("pvars", pvars)];
     // Facts of other families, each true of its arguments.
-    rows.assume(Bus::NpAnchor, &[block, first, b.q]);
-    rows.assume(Bus::NpFvarSeq, &[phs, 0]);
-    rows.assume(Bus::NpFvarSeq, &[chs, 1]);
-    rows.assume(Bus::ClEq, &[sort, zero, eqres]);
+    let assume = |rows: &mut Rows, bus: Bus, values: &[u64]| {
+        if spec.skip != Some(bus) {
+            rows.assume(bus, values);
+        }
+    };
+    assume(rows, Bus::NpAnchor, &[block, first, q]);
+    assume(rows, Bus::NpFvarSeq, &[phs, 0]);
+    assume(rows, Bus::NpFvarSeq, &[chs, 1]);
+    assume(rows, Bus::ClEq, &[sort, zero, eqres]);
     let never = u64::from(cl::is_never_zero(&cl::succ(ClLevel::Param(0))));
     assert_eq!(never, 1);
-    rows.assume(Bus::ClNever, &[sort, never]);
-    rows.assume(Bus::NpTake, &[pvars, 1, params]);
+    assume(rows, Bus::ClNever, &[sort, never]);
+    assume(rows, Bus::NpTake, &[pvars, 1, params]);
     let honest_typer = shift(rows, ty);
-    rows.assume(Bus::NpLInst, &[ty, shlv, honest_typer]);
+    assume(rows, Bus::NpLInst, &[ty, shlv, honest_typer]);
     let honest_ctor_typer = shift(rows, ctor_ty);
-    rows.assume(Bus::NpLInst, &[ctor_ty, shlv, honest_ctor_typer]);
+    assume(rows, Bus::NpLInst, &[ctor_ty, shlv, honest_ctor_typer]);
+    // A constructor entry stated at type `Sort 0`, whose shift is itself.
+    let (ctor_ty, ctor_typer) = if spec.ctor_type_sort {
+        assume(rows, Bus::NpLInst, &[sort0, shlv, sort0]);
+        (sort0, sort0)
+    } else {
+        (ctor_ty, ctor_typer)
+    };
     let extra = [("zero", zero), ("eqres", eqres)];
     rows.row("np-header-hdr", &with(&[&key, &hdr, &hdra, &gen, &extra]));
     rows.row("np-header-close", &with(&[&key, &hdr]));
@@ -477,7 +524,9 @@ pub(super) fn header(b: &mut Block, spec: &Spec) -> (u64, Vec<(&'static str, u64
         ("app", app),
         ("head", head),
     ];
-    rows.row("np-header-mem", &with(&[&key, &hdr, &hdra, &mem]));
+    if k == 1 {
+        rows.row("np-header-mem", &with(&[&key, &hdr, &hdra, &mem]));
+    }
     let ctor = [
         ("t", 0),
         ("j", 0),
@@ -491,7 +540,9 @@ pub(super) fn header(b: &mut Block, spec: &Spec) -> (u64, Vec<(&'static str, u64
         ("mtype", ty),
         ("mtyper", typer),
     ];
-    rows.row("np-header-ctor", &with(&[&key, &hdr, &hdra, &ctor]));
+    if k == 1 {
+        rows.row("np-header-ctor", &with(&[&key, &hdr, &hdra, &ctor]));
+    }
     // The recursors: `AnnotatedField.rec` and the auxiliary `RightIndex.rec`.
     let rec_types = recs_slots.map(|r| slot_of(rows, r).ty);
     let rhs = if spec.rhs_bvar.is_some() {
@@ -501,7 +552,11 @@ pub(super) fn header(b: &mut Block, spec: &Spec) -> (u64, Vec<(&'static str, u64
     };
     let rhs_of = |r: u64| if spec.rhs_bvar == Some(r) { rhs } else { sort0 };
     let aux_ctor = if spec.aux_ctor_start { b.start } else { step };
-    let aux_nf = if spec.aux_ctor_start { 1 } else { 2 };
+    let aux_nf = if spec.aux_ctor_start || spec.aux_rule_nf_one {
+        1
+    } else {
+        2
+    };
     let rec0 = [
         ("r", 0),
         ("a1", 0),
@@ -518,7 +573,9 @@ pub(super) fn header(b: &mut Block, spec: &Spec) -> (u64, Vec<(&'static str, u64
         ("mtype", ty),
         ("mtyper", typer),
     ];
-    rows.row("np-header-rec-orig", &with(&[&key, &hdr, &hdra, &rec0]));
+    if k == 1 {
+        rows.row("np-header-rec-orig", &with(&[&key, &hdr, &hdra, &rec0]));
+    }
     let rule0 = [
         ("r", 0),
         ("j", 0),
@@ -529,11 +586,13 @@ pub(super) fn header(b: &mut Block, spec: &Spec) -> (u64, Vec<(&'static str, u64
         ("ctype", ctor_ty),
         ("ctyper", ctor_typer),
     ];
-    rows.row("np-header-rule-orig", &with(&[&key, &hdr, &rule0]));
-    let aux_tgt = spec.tgt_aux.unwrap_or(1);
+    if k == 1 {
+        rows.row("np-header-rule-orig", &with(&[&key, &hdr, &rule0]));
+    }
+    let aux_tgt = spec.tgt_aux.unwrap_or(k);
     let rec1 = [
-        ("r", 1),
-        ("a1", 1),
+        ("r", k),
+        ("a1", k),
         ("slot", recs_slots[1]),
         ("nidx", aux_nidx),
         ("tgt", aux_tgt),
@@ -544,10 +603,28 @@ pub(super) fn header(b: &mut Block, spec: &Spec) -> (u64, Vec<(&'static str, u64
         ("x", rec_names[1]),
         ("lnil", lnil),
     ];
-    rows.row("np-header-rec-aux", &with(&[&key, &hdr, &hdra, &rec1]));
+    if naux == 1 {
+        rows.row("np-header-rec-aux", &with(&[&key, &hdr, &hdra, &rec1]));
+    }
+    if extra_rec {
+        let rec2 = [
+            ("r", k + 1),
+            ("a1", k + aux_rules),
+            ("slot", recs_slots[1]),
+            ("nidx", 0),
+            ("tgt", k),
+            ("nrules", 0),
+            ("type", rec_types[1]),
+            ("cls", 1),
+            ("gty", sort0),
+            ("x", rec_names[1]),
+            ("lnil", lnil),
+        ];
+        rows.row("np-header-rec-aux", &with(&[&key, &hdr, &hdra, &rec2]));
+    }
     if aux_rules == 1 {
         let rule1 = [
-            ("r", 1),
+            ("r", k),
             ("j", 0),
             ("ctor", aux_ctor),
             ("nf", aux_nf),
@@ -639,9 +716,11 @@ pub(super) fn header(b: &mut Block, spec: &Spec) -> (u64, Vec<(&'static str, u64
         ("grec", spec.grec.unwrap_or(1)),
         ("premise_0_rank", rank_of(rows, container)),
     ];
-    at_first(rows, "np-header-aux", first, &with(&[&hdr, &aux]))
-        .fields
-        .insert("block".into(), Field::Integer(block));
+    if naux == 1 {
+        at_first(rows, "np-header-aux", first, &with(&[&hdr, &aux]))
+            .fields
+            .insert("block".into(), Field::Integer(block));
+    }
     if aux_rules == 1 {
         let auxrule = [
             ("a", 0),
@@ -681,8 +760,10 @@ pub(super) fn header(b: &mut Block, spec: &Spec) -> (u64, Vec<(&'static str, u64
         ),
         ("np-header-slot-minor", step, step, 1, 1, lnil),
     ];
+    let one_ds = rows.exprs(&[sort0]);
     let mut sums = [0, 0];
     for (s, &(rule, ind, ctor, cls, nihs, lvls)) in slots.iter().enumerate() {
+        let ds = if spec.minor_ds && s == 2 { one_ds } else { nil };
         let var = pvars_entries[1 + s];
         let ExprNode::Fvar { ty: vty, .. } = rows.expr(var).node else {
             unreachable!()
@@ -696,7 +777,7 @@ pub(super) fn header(b: &mut Block, spec: &Spec) -> (u64, Vec<(&'static str, u64
             ("a2", sums[1]),
             ("ind", ind),
             ("lvls", lvls),
-            ("ds", nil),
+            ("ds", ds),
             ("cls", cls),
             ("ctor", ctor),
             ("v", var),
@@ -715,7 +796,7 @@ pub(super) fn header(b: &mut Block, spec: &Spec) -> (u64, Vec<(&'static str, u64
     rows.row("np-header-ih", &with(&[&key, &ih]));
     // The classes: the member (`member = 1`) and the container (`member = 0`).
     let classes = [
-        (member, spec.cls_member.unwrap_or(1), mk, ty),
+        (member, spec.cls_member.unwrap_or(k), mk, ty),
         (container, 0, step, slot_of(rows, container).ty),
     ];
     for (c, &(ind, cls_member, ctor, formerty)) in classes.iter().enumerate() {
@@ -877,6 +958,48 @@ fn hdr() {
         seal(&m),
         "two names, one member",
     );
+    control(
+        fault(|s| s.shape = Some("recprefix")),
+        "recPrefix is not",
+        seal(&m),
+        "recPrefix one too large",
+    );
+    control(
+        fault(|s| s.shape = Some("three-recs")),
+        "nRecs is not k + nAux",
+        seal(&m),
+        "a recursor beyond k + nAux",
+    );
+    control(
+        fault(|s| s.shape = Some("no-member")),
+        "no original member or no auxiliary",
+        Expect::Bus(Bus::Range12),
+        "k = 0",
+    );
+    control(
+        fault(|s| s.shape = Some("no-aux")),
+        "no original member or no auxiliary",
+        Expect::Bus(Bus::Range12),
+        "nAux = 0",
+    );
+    for (bus, label) in [
+        (Bus::ClNever, "ClNever"),
+        (Bus::NpTake, "NpTake"),
+        (Bus::NpAnchor, "NpAnchor"),
+    ] {
+        control(
+            fault(|s| s.skip = Some(bus)),
+            &format!("missing structural premise NestedPublic({label}"),
+            Expect::Bus(bus),
+            label,
+        );
+    }
+    control(
+        fault(|s| s.duplicate = Some("np-header-hdr")),
+        "provided 2 times, read 1 times",
+        Expect::Bus(Bus::NpChain),
+        "a second header under one anchor",
+    );
 }
 
 #[test]
@@ -886,6 +1009,7 @@ fn close() {
 
 #[test]
 fn mem() {
+    let m = Mutations::new();
     control(
         fault(|s| s.member_typer_sort = true),
         "missing structural premise NestedPublic(NpLInst",
@@ -894,8 +1018,8 @@ fn mem() {
     );
     control(
         fault(|s| s.tholes_wrong = true),
-        "missing structural premise Get",
-        Expect::Bus(Bus::Get),
+        "target hole",
+        seal(&m),
         "target hole of another annotation",
     );
     control(
@@ -914,6 +1038,19 @@ fn ctor() {
         "missing structural premise NestedPublic(NpLInst",
         Expect::Bus(Bus::NpLInst),
         "constructor typeR is not NpLInst(type, shLv)",
+    );
+    let m = Mutations::new();
+    control(
+        fault(|s| s.ctor_type_sort = true),
+        "constructor slot",
+        seal(&m),
+        "constructor entry at another type",
+    );
+    control(
+        fault(|s| s.q_plus = true),
+        "constructor slot",
+        seal(&m),
+        "constructor not at the anchor's rank",
     );
     duplicate("np-header-ctor");
 }
@@ -1016,6 +1153,12 @@ fn slot_minor() {
         "minor slot ind, lvls or ds is not pinned",
         seal(&m),
         "minor with levels",
+    );
+    control(
+        fault(|s| s.minor_ds = true),
+        "minor slot ind, lvls or ds is not pinned",
+        seal(&m),
+        "minor with arguments",
     );
     duplicate("np-header-slot-minor");
 }
@@ -1127,6 +1270,12 @@ fn auxrule() {
         "missing structural premise CtorOf",
         Expect::Bus(Bus::CtorOf),
         "auxiliary rule of another inductive's constructor",
+    );
+    control(
+        fault(|s| s.aux_rule_nf_one = true),
+        "missing ranked premise 0",
+        Expect::Bus(Bus::CtorData),
+        "auxiliary rule with another field count",
     );
     duplicate("np-header-auxrule");
 }

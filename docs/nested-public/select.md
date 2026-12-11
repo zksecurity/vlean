@@ -8,12 +8,12 @@ that the two agree.
 |---|---|---|---|
 | `np-select-row` | E: `ty`; L: `sort`; EA: `block, ds`; LA: `lvls`; C: `ctor`; N: `first, is_prop, k, large, n_aux, n_cls, n_minors, n_p, n_recs, n_rules_tot, n_slots, n_tbls, nu, q, rec_prefix, recursive` | `NpRow(block,first,ctor,lvls,ds,ty)` | — |
 | `np-select-rowcls-nil` | E: `ty`; EA: `block, ds`; LA: `lvls`; C: `ctor`; N: `first` | `NpRowCls(block,first,ctor,lvls,ds,ty,0)` | — |
-| `np-select-rowcls-absent` | E: `former_ty, ty`; EA: `block, ds, m_ds`; LA: `lvls, m_lvls`; C: `ctor, ind`; N: `c, first, member, n_ctors, n_idx, n_pc` | `NpRowCls(block,first,ctor,lvls,ds,ty,c+1)` | — |
-| `np-select-rowcls-match` | E: `former_ty, ty`; EA: `block, ds, m_ds`; LA: `lvls, m_lvls`; C: `ctor, ind`; N: `at, c, first, member, n_ctors, n_idx, n_pc` | `NpRowCls(block,first,ctor,lvls,ds,ty,c+1)` | — |
-| `np-select-rowcls-apart` | E: `former_ty, ty`; EA: `block, ds, m_ds`; LA: `lvls, m_lvls`; C: `ctor, ind`; N: `at, c, first, member, n_ctors, n_idx, n_pc` | `NpRowCls(block,first,ctor,lvls,ds,ty,c+1)` | — |
-| `np-select-rowclsctor-nil` | EA: `block`; C: `ctor`; N: `c, first` | `NpRowClsCtor(block,first,c,ctor,0,0,0)` | — |
-| `np-select-rowclsctor-hit` | EA: `block`; C: `ctor`; N: `c, first, j, n_f` | `NpRowClsCtor(block,first,c,ctor,j+1,1,j)` | — |
-| `np-select-rowclsctor-miss` | EA: `block`; C: `ctor, slot`; N: `at, c, first, hit, j, n_f` | `NpRowClsCtor(block,first,c,ctor,j+1,hit,at)` | — |
+| `np-select-rowcls-absent` | E: `ty`; EA: `block, ds`; LA: `lvls`; C: `ctor`; N: `c, first` | `NpRowCls(block,first,ctor,lvls,ds,ty,c+1)` | — |
+| `np-select-rowcls-match` | E: `ty`; EA: `block, ds`; LA: `lvls`; C: `ctor`; N: `at, c, first` | `NpRowCls(block,first,ctor,lvls,ds,ty,c+1)` | — |
+| `np-select-rowcls-apart` | E: `ty`; EA: `block, ds`; LA: `lvls`; C: `ctor`; N: `at, c, first` | `NpRowCls(block,first,ctor,lvls,ds,ty,c+1)` | — |
+| `np-select-rowclsctor-nil` | E: `former_ty`; EA: `block, m_ds`; LA: `m_lvls`; C: `ctor, ind`; N: `c, first, j, member, n_ctors, n_idx, n_pc` | `NpRowClsCtor(block,first,c,ctor,j,0,0)` | — |
+| `np-select-rowclsctor-hit` | EA: `block`; C: `ctor`; N: `c, first, j, n_f` | `NpRowClsCtor(block,first,c,ctor,j,1,j)` | — |
+| `np-select-rowclsctor-miss` | EA: `block`; C: `ctor, slot`; N: `at, c, first, hit, j, n_f` | `NpRowClsCtor(block,first,c,ctor,j,hit,at)` | — |
 | `np-select-keymatch` | E: `former_ty`; EA: `block, ds, m_ds`; LA: `m_lvls, us`; C: `ind`; N: `c, first, member, n_ctors, n_idx, n_pc` | `NpKeyMatch(block,first,c,us,ds)` | — |
 | `np-select-keymatchno-levels` | E: `former_ty`; EA: `block, ds, m_ds`; LA: `m_lvls, us`; C: `ind`; N: `c, first, member, n_ctors, n_idx, n_pc, res` | `NpKeyMatchNo(block,first,c,us,ds)` | — |
 | `np-select-keymatchno-pairs` | E: `former_ty`; EA: `block, ds, m_ds`; LA: `m_lvls, us`; C: `ind`; N: `c, first, member, n_ctors, n_idx, n_pc` | `NpKeyMatchNo(block,first,c,us,ds)` | — |
@@ -24,13 +24,15 @@ that the two agree.
 | `np-select-pairlit-eq` | E: `a, b, ca, cb, x`; L: `elim`; EA: `block, chs, holes, member_apps, names, params, phs, recs, t_holes`; LA: `id_lv, rec_lv, sh_lv`; N: `first` | `NpPairLit(block,first,a,b)` | — |
 | `np-select-pairlit-alias` | E: `a, b, ca, cb, xa, xb`; L: `elim`; EA: `block, chs, holes, member_apps, names, params, phs, recs, t_holes`; LA: `id_lv, rec_lv, sh_lv`; C: `c, n`; N: `first, swap` | `NpPairLit(block,first,a,b)` | — |
 | `np-select-pairno-scope` | E: `a, b`; L: `elim`; EA: `block, chs, holes, member_apps, names, params, phs, recs, t_holes`; LA: `id_lv, rec_lv, sh_lv`; N: `first, w` | `NpPairNo(block,first,a,b)` | — |
-| `np-select-pairno-neq` | E: `a, b, ca, cb, xa, xb`; L: `elim`; EA: `block, chs, holes, member_apps, names, params, phs, recs, t_holes`; LA: `id_lv, rec_lv, sh_lv`; N: `first` | `NpPairNo(block,first,a,b)` | — |
+| `np-select-pairno-neq-form` | E: `a, b, ca, cb, xa, xb`; L: `elim`; EA: `block, chs, holes, member_apps, names, params, phs, recs, t_holes`; LA: `id_lv, rec_lv, sh_lv`; N: `first` | `NpPairNo(block,first,a,b)` | — |
+| `np-select-pairno-neq-alias` | E: `a, b, ca, cb, xa, xb`; L: `elim`; EA: `block, chs, holes, member_apps, names, params, phs, recs, t_holes`; LA: `id_lv, rec_lv, sh_lv`; C: `sa, sb`; N: `first` | `NpPairNo(block,first,a,b)` | — |
 | `np-select-alias` | E: `c_ty, n_ty, value`; L: `s`; EA: `all, block, ctors`; C: `c, n`; N: `c_arity, c_lvl, first, n_arity, n_idx, n_lvl, nparams` | `NpAlias(block,first,n,c)` | — |
 | `np-select-aliasno-same` | EA: `block`; C: `n`; N: `first` | `NpAliasNo(block,first,n,n)` | — |
 | `np-select-aliasno-notdefn` | EA: `block`; C: `c, n`; N: `first` | `NpAliasNo(block,first,n,c)` | — |
 | `np-select-aliasno-badval` | E: `ty, value`; EA: `block`; C: `c, n`; N: `arity, first, lvl, w` | `NpAliasNo(block,first,n,c)` | — |
 | `np-select-aliasno-notind` | EA: `block`; C: `c, n`; N: `first` | `NpAliasNo(block,first,n,c)` | — |
-| `np-select-aliasno-arity` | E: `ty, value`; EA: `all, block, ctors`; C: `c, n`; N: `arity, first, lvl, n_idx, nparams, side, w` | `NpAliasNo(block,first,n,c)` | — |
+| `np-select-aliasno-arity-n` | E: `ty, value`; EA: `block`; C: `c, n`; N: `arity, first, lvl, w` | `NpAliasNo(block,first,n,c)` | — |
+| `np-select-aliasno-arity-c` | E: `ty`; EA: `all, block, ctors`; C: `c, n`; N: `arity, first, lvl, n_idx, nparams, w` | `NpAliasNo(block,first,n,c)` | — |
 | `np-select-aliasno-sort` | E: `c_ty, n_ty, value`; L: `s, t`; EA: `all, block, ctors`; C: `c, n`; N: `c_arity, c_lvl, first, n_arity, n_idx, n_lvl, nparams` | `NpAliasNo(block,first,n,c)` | — |
 | `np-select-rowref` | E: `a, b, body, ty, ty_d, ty_n`; L: `sort`; EA: `block, fvs`; C: `slot`; N: `c, first, is_prop, j, k, large, n_aux, n_cls, n_f, n_minors, n_p, n_recs, n_rules_tot, n_slots, n_tbls, nu, q, rec_prefix, recursive, s` | `NpRowRef(block,first,c,j,ty)` | — |
 | `np-select-rowrefleaf-nil` | E: `ty, ty_d, ty_n`; EA: `block`; C: `slot`; N: `c, first, i, j, n_f, s` | `NpRowRefLeaf(block,first,c,j,ty,i)` | — |

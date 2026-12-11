@@ -233,7 +233,7 @@ pub enum Bus {
     NpPiDomMent = 213,
     /// `NpPiDomsOcc(e:E, names:EA, lo:N, hi:N, n:N, bit:N)`: `Expr.piDomsOcc` — K54 `:1000`
     NpPiDomsOcc = 214,
-    /// `NpBOcc(e:E, i:N, bit:N)`: `hasLooseBVar i e` — `CoreDefs.lean:860`, K20
+    /// `NpBOcc(e:E, i:N, bit:N)`: `bit = hasLooseBVarB i e` (`CL:Kernel/CoreDefs.lean:878–891`, the function `structUsedLater` calls; v2.3)
     NpBOcc = 215,
     /// `NpDepth(e:E, n:N)`: `Expr.depth` — K16 `:319`
     NpDepth = 216,
@@ -469,11 +469,15 @@ pub enum Bus {
     NpSeedOk = 325,
     /// `NpRootWalkAll(block:EA, first:N, t:N)`: `NpRootWalk` for members `< t`
     NpRootWalkAll = 429,
+    /// `NpSeedMap(block:EA, first:N, holes:EA, xs:EA, ys:EA)`: `ys = xs.map fun x => (x.replaceApps (nestCanonSub names (lps.map param) nP) 0 nP).replaceFVars (nestKeyMap params holes)` (`nestSeedOf`, `Positivity.lean:1088–1093`; v2.8)
+    NpSeedMap = 444,
+    /// `NpFvbAll(xs:EA, d:N, j:N, res:N)`: `(xs.drop j).all (·.fvarB ≤ d) = res` (`nestWalkStack`'s condition, `Positivity.lean:813–814`; v2.8)
+    NpFvbAll = 445,
     /// `NpRow(block:EA, first:N, ctor:C, lvls:LA, ds:EA, ty:E)`: `RelaxedRows e`
     NpRow = 326,
     /// `NpRowCls(block:EA, first:N, ctor:C, lvls:LA, ds:EA, ty:E, c:N)`: (a) ∧ (b) for classes `< c`
     NpRowCls = 327,
-    /// `NpRowClsCtor(block:EA, first:N, c:N, ctor:C, j:N, hit:N, at:N)`: scan of class `c`'s constructors `< j` for that slot
+    /// `NpRowClsCtor(block:EA, first:N, c:N, ctor:C, j:N, hit:N, at:N)`: `hit = (ctors.drop j).any (·.name == ctor)` over class `c`'s constructors, `at` the first hit (`Selection.lean:69`); ends at `nCtors`, read at 0 (v2.7)
     NpRowClsCtor = 328,
     /// `NpKeyMatch(block:EA, first:N, c:N, us:LA, ds:EA)`: `KeyMatch` / `¬KeyMatch` (S1)
     NpKeyMatch = 329,
@@ -551,9 +555,9 @@ pub enum Bus {
     NpPinsDs = 365,
     /// `NpMemScan(block:EA, first:N, t:N, c:N, hits:N)`: classes `≥ c` with `member = t+1` number `hits` (C24); ends at `nCls`, read at 0 (v2.5)
     NpMemScan = 366,
-    /// `NpClassesStep(block:EA, first:N, c:N)`: C21–C23 below `c` / C20–C24
+    /// `NpClassesStep(block:EA, first:N, c:N)`: C21–C23 and `pubMajors`' step for classes `≥ c` (suffix following `rd.classes.mapM`; nil at `nCls`, read at 0; v2.9)
     NpClassesStep = 367,
-    /// `NpClasses(block:EA, first:N)`: C21–C23 below `c` / C20–C24
+    /// `NpClasses(block:EA, first:N)`: C20–C24 hold (`classes-done` reads `NpClassesStep(K, 0)`; v2.9)
     NpClasses = 368,
     /// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', 0, 1)` for every member `t' ≥ t`; ends at `k`, read at 0 (v2.5)
     NpMemScanAll = 430,
@@ -595,7 +599,7 @@ pub enum Bus {
     NpGenRule = 385,
     /// `NpRuleIhs(block:EA, first:N, c:N, j:N, rlvls:LA, fvs:EA, ws:EA, pvars:EA, i:N, acc:EA)`: K76's IH list
     NpRuleIhs = 386,
-    /// `NpGenStep(block:EA, first:N, c:N)`: C28, C31–C34
+    /// `NpGenStep(block:EA, first:N, c:N)`: classes `≥ c`: `NpFormerTy` and `NpCtorGenAll(K, c', 0)`; nil at `nCls`, read at 0 (v2.8)
     NpGenStep = 387,
     /// `NpGen(block:EA, first:N)`: C28, C31–C34
     NpGen = 388,
