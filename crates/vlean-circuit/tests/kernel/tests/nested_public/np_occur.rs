@@ -162,6 +162,63 @@ fn copy(rows: &mut Rows, id: u64) -> u64 {
     seq * u64::from(providers)
 }
 
+/// A copy of expression `id` with every node stored again (fresh ids all the way down to the
+/// leaves; levels and slots are shared): no subterm of the copy shares an id with the original.
+fn deep_copy(rows: &mut Rows, id: u64) -> u64 {
+    let store = &rows.certificate().stores.expressions;
+    let providers = store.providers;
+    let mut expr = store
+        .rows
+        .iter()
+        .find(|row| row.id(providers) == Some(id))
+        .unwrap()
+        .node
+        .clone();
+    let mut go = |x: &mut u64| *x = deep_copy(rows, *x);
+    match &mut expr.node {
+        ExprNode::Fvar { ty, .. } => go(ty),
+        ExprNode::App { function, argument } => {
+            go(function);
+            go(argument);
+        }
+        ExprNode::Lam { domain, body } | ExprNode::Pi { domain, body } => {
+            go(domain);
+            go(body);
+        }
+        ExprNode::Let { ty, value, body } => {
+            go(ty);
+            go(value);
+            go(body);
+        }
+        ExprNode::Proj { target, .. } => go(target),
+        _ => (),
+    }
+    let store = &mut rows.certificate_mut().stores.expressions;
+    let seq = store.rows.iter().map(|r| r.seq + 1).max().unwrap();
+    store.rows.push(Row {
+        seq,
+        tag: 0,
+        node: expr,
+    });
+    seq * u64::from(providers)
+}
+
+/// Remove every row of the rules named `prefix…` whose fields include all of `key`: the facts a
+/// parent row reads for one child. Returns how many rows went.
+fn drop_facts(rows: &mut Rows, prefix: &str, key: &[(&str, u64)]) -> usize {
+    let rules = &mut rows.certificate_mut().rules;
+    let before = rules.len();
+    rules.retain(|row| {
+        !(row.rule.starts_with(prefix)
+            && key
+                .iter()
+                .all(|(k, v)| row.fields.get(*k) == Some(&Field::Integer(*v))))
+    });
+    let dropped = before - rules.len();
+    assert!(dropped > 0, "no {prefix} row for {key:?}");
+    dropped
+}
+
 /// The `NpNeq` row of `rule` on `x`, `y`.
 fn neq_row(rows: &mut Rows, rule: &str, x: u64, y: u64) {
     rows.row(&format!("np-occur-neq-{rule}"), &[("x", x), ("y", y)]);
@@ -1038,15 +1095,29 @@ fn neq_agrees_with_conleche() {
     assert_eq!(neq.used, all, "every case of Expr.decEq is reached");
     assert!(equal.len() >= 12, "{} equal pairs", equal.len());
     rows.accept(&m);
+    // Each equal pair as the term and a copy of its root node (children shared), then as the term
+    // and a copy with every node stored again (no id shared below the root).
     for (case, a) in equal.iter().enumerate() {
         let x = store(&mut equal_rows, a);
-        let y = copy(&mut equal_rows, x);
         let node = equal_rows.expr(x).node.clone();
-        for &rule in candidates(&node) {
-            neq_row(&mut equal_rows, rule, x, y);
-            let (reason, expected) = refusal(&m, rule);
-            equal_rows.reject(&m, reason, expected, &format!("case {case}: {rule}"));
-            equal_rows.remove(&format!("np-occur-neq-{rule}"), 0);
+        for deep in [false, true] {
+            let y = if deep {
+                deep_copy(&mut equal_rows, x)
+            } else {
+                copy(&mut equal_rows, x)
+            };
+            for &rule in candidates(&node) {
+                neq_row(&mut equal_rows, rule, x, y);
+                let label = format!("case {case}, deep {deep}: {rule}");
+                if deep {
+                    let (airs, buses) = deep_refusal(&m, rule);
+                    refuse_exactly(&m, &equal_rows, &airs, &buses, &label);
+                } else {
+                    let (reason, expected) = refusal(&m, rule);
+                    equal_rows.reject(&m, reason, expected, &label);
+                }
+                equal_rows.remove(&format!("np-occur-neq-{rule}"), 0);
+            }
         }
     }
 }
@@ -3783,5 +3854,704 @@ fn scopea_cons() {
         MISSING,
         Expect::Bus(Bus::NpScopeA),
         "cons without its tail",
+    );
+}
+
+// Controls added after review: earlier-field equality, long literals, deep copies.
+
+/// How the circuit refuses `rule` on a term and a deep copy of it: as on a root copy, and, for a
+/// case whose earlier expression fields must share ids (`decEq`'s `isTrue` branches; indices,
+/// slots and a projection's owner and index compare by value), also at its own
+/// constraints, since the copy's earlier children are stored again.
+fn deep_refusal(m: &Mutations, rule: &str) -> (Vec<&'static str>, Vec<Bus>) {
+    let air = air_of(m, &format!("np-occur-neq-{rule}"));
+    let (_, expected) = refusal(m, rule);
+    let guarded = matches!(rule, "app-a" | "lam-b" | "pi-b" | "let-v" | "let-b");
+    match expected {
+        Expect::Air(a) => (vec![a], vec![]),
+        Expect::Bus(bus) if guarded => (vec![air], vec![bus]),
+        Expect::Bus(bus) => (vec![], vec![bus]),
+    }
+}
+
+/// Both checkers refuse `rows`: the replay with any error, the circuit exactly at `airs` and
+/// `buses`.
+fn refuse_exactly(m: &Mutations, rows: &Rows, airs: &[&str], buses: &[Bus], label: &str) {
+    assert!(
+        vlean_refcheck::check_assuming(rows.certificate(), &[]).is_err(),
+        "{label}: the replay accepts"
+    );
+    super::harness::reject_exact(m, &rows.traces(m), airs, buses, label);
+}
+
+/// `let-b` needs `ty` and `val` equal: a `val` mismatch (with equal `ty`) is `let-v`'s case.
+#[test]
+fn neq_let_b_reads_the_value() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (t, v0, v1) = (rows.sort_zero(), rows.bvar(0), rows.bvar(1));
+    let (x, y) = (rows.let_(t, v0, v0), rows.let_(t, v1, v1));
+    Neq::default().derive(&mut rows, v0, v1);
+    neq_row(&mut rows, "let-b", x, y);
+    reject_shape(&m, &rows, "let-b", "let-b with distinct values");
+}
+
+/// `proj-e` needs the owner and the index equal: an owner mismatch (with equal index) is
+/// `proj-slot`'s case.
+#[test]
+fn neq_proj_e_reads_the_owner() {
+    let m = Mutations::new();
+    let (mut rows, [nat, empty]) = with_inductives();
+    let (t, u) = (rows.bvar(0), rows.bvar(1));
+    let (x, y) = (rows.proj(nat, 0, t), rows.proj(empty, 0, u));
+    Neq::default().derive(&mut rows, t, u);
+    neq_row(&mut rows, "proj-e", x, y);
+    reject_shape(&m, &rows, "proj-e", "proj-e across owners");
+}
+
+/// A natural literal of eight base-2^24 digits (more than the inline words).
+fn long_nat(rows: &mut Rows, last: u32) -> u64 {
+    rows.node(ExprNode::Nat {
+        digits: vec![1, 2, 3, 4, 5, 6, 7, last],
+    })
+}
+
+/// Long literals (hashed in chunks) compare by their validated digests too, and a literal rule
+/// refuses the other literal kind.
+#[test]
+fn neq_long_literals() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let (a, b) = (long_nat(&mut rows, 8), long_nat(&mut rows, 9));
+    let (s, t) = (
+        string(&mut rows, "abcdefghijkl"),
+        string(&mut rows, "abcdefghijkm"),
+    );
+    neq_row(&mut rows, "nat", a, b);
+    neq_row(&mut rows, "str", s, t);
+    rows.accept(&m);
+    // Rejected: copies of the long literals.
+    for (rule, build) in [
+        (
+            "nat",
+            (|rows: &mut Rows| long_nat(rows, 8)) as fn(&mut Rows) -> u64,
+        ),
+        ("str", |rows| string(rows, "abcdefghijkl")),
+    ] {
+        let mut rows = Rows::new();
+        let x = build(&mut rows);
+        let y = copy(&mut rows, x);
+        neq_row(&mut rows, rule, x, y);
+        reject_shape(&m, &rows, rule, &format!("{rule} long copies"));
+    }
+    // Rejected: each literal rule on two literals of the other kind.
+    let mut rows = Rows::new();
+    let (s, t) = (string(&mut rows, "a"), string(&mut rows, "b"));
+    neq_row(&mut rows, "nat", s, t);
+    reject_shape(&m, &rows, "nat", "nat on strings");
+    let mut rows = Rows::new();
+    let (a, b) = (rows.nat(1), rows.nat(2));
+    neq_row(&mut rows, "str", a, b);
+    reject_shape(&m, &rows, "str", "str on naturals");
+}
+
+/// Every rule of a term's constructor, attempted on the term and a copy with every node stored
+/// again, is refused, for a term of each constructor.
+#[test]
+fn neq_refuses_deep_copies() {
+    let m = Mutations::new();
+    let (mut rows, [nat, _]) = with_inductives();
+    let gen = [
+        cl::bvar(1),
+        cl::fvar(1, cl::fvar(0, cl::sort0())),
+        cl::sort(p1()),
+        cl::cnst(nat, vec![p1()]),
+        cl::app(cl::bvar(0), cl::fvar(0, cl::sort0())),
+        cl::lam(cl::sort0(), cl::app(cl::bvar(0), cl::bvar(0))),
+        cl::pi(cl::fvar(0, cl::sort0()), cl::bvar(0)),
+        cl::let_e(cl::sort0(), cl::bvar(2), cl::lam(cl::bvar(0), cl::bvar(1))),
+        Cl::Lit(Literal::NatVal(NatLit::from_u128(5))),
+        Cl::Lit(Literal::StrVal("deep".into())),
+        cl::proj(nat, 1, cl::app(cl::bvar(0), cl::sort0())),
+    ];
+    for (case, a) in gen.iter().enumerate() {
+        let x = store(&mut rows, a);
+        let y = deep_copy(&mut rows, x);
+        let node = rows.expr(x).node.clone();
+        for &rule in candidates(&node) {
+            neq_row(&mut rows, rule, x, y);
+            let (airs, buses) = deep_refusal(&m, rule);
+            refuse_exactly(&m, &rows, &airs, &buses, &format!("term {case}: {rule}"));
+            rows.remove(&format!("np-occur-neq-{rule}"), 0);
+        }
+    }
+}
+
+// Compound rules: each child premise dropped in turn, and the rule on a node of another kind.
+
+/// A builder of one stored term.
+type Build = fn(&mut Rows) -> u64;
+
+/// A borrowed builder of one stored term.
+type BuildRef<'a> = dyn Fn(&mut Rows) -> u64 + 'a;
+
+/// One child premise of a compound row: the rows giving it (`prefix`, `key`) and its bus.
+type Child = (&'static str, Vec<(&'static str, u64)>, Bus);
+
+/// For each child premise of the root row of `e` in turn: build `e` and its honest derivation,
+/// drop the rows giving that child's fact, and require both checkers to refuse at its bus.
+fn drop_each_child(
+    label: &str,
+    build: &dyn Fn(&mut Rows) -> u64,
+    derive: &dyn Fn(&mut Rows, u64),
+    children: &dyn Fn(&mut Rows, u64) -> Vec<Child>,
+) {
+    let m = Mutations::new();
+    let count = {
+        let (mut rows, _) = with_inductives();
+        let e = build(&mut rows);
+        children(&mut rows, e).len()
+    };
+    assert!(count > 0, "{label}: no child");
+    for k in 0..count {
+        let (mut rows, _) = with_inductives();
+        let e = build(&mut rows);
+        derive(&mut rows, e);
+        let (prefix, key, bus) = children(&mut rows, e).swap_remove(k);
+        drop_facts(&mut rows, prefix, &key);
+        rows.reject(
+            &m,
+            MISSING,
+            Expect::Bus(bus),
+            &format!("{label} without child {k}"),
+        );
+    }
+}
+
+/// `rule` given the fields of the honest root row of `other` (a node of another kind, whose
+/// child facts all exist): refused at the rule's own kind check.
+fn wrong_kind(rule: &str, build: &dyn Fn(&mut Rows) -> u64, derive: &dyn Fn(&mut Rows, u64)) {
+    let m = Mutations::new();
+    let (mut rows, _) = with_inductives();
+    let other = build(&mut rows);
+    derive(&mut rows, other);
+    let mut row = rows.certificate().rules.last().unwrap().clone();
+    row.rule = rule.into();
+    rows.certificate_mut().rules.push(row);
+    let air = air_of(&m, rule);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        &format!("{rule} on another kind"),
+    );
+}
+
+/// The expression children of stored `e` paired with the parameter each is read at: `param`, or
+/// `under` for the body of a binder or a `let`.
+fn kids_at(rows: &Rows, e: u64, param: u64, under: u64) -> Vec<(u64, u64)> {
+    let node = rows.expr(e).node.clone();
+    let kids = occ_children(&node);
+    let binder = matches!(
+        node,
+        ExprNode::Lam { .. } | ExprNode::Pi { .. } | ExprNode::Let { .. }
+    );
+    let count = kids.len();
+    kids.into_iter()
+        .enumerate()
+        .map(|(j, c)| {
+            (
+                c,
+                if binder && j + 1 == count {
+                    under
+                } else {
+                    param
+                },
+            )
+        })
+        .collect()
+}
+
+/// Terms over `fvar 1`, loose bound variables (`lbr > 0`) and the inductive `Nat`, one per
+/// compound kind: `app`, `lam`,
+/// `pi`, `let`, `proj`.
+fn compound_terms() -> [(&'static str, Build); 5] {
+    fn nat(rows: &Rows) -> u64 {
+        nested::slot_named(rows.certificate(), "Nat") as u64
+    }
+    [
+        ("app", |rows| {
+            let (f, a) = (rows.bvar(0), rows_fvar(rows, 1));
+            rows.app(f, a)
+        }),
+        ("lam", |rows| {
+            let (t, b) = (rows_fvar(rows, 1), rows.bvar(1));
+            rows.lam(t, b)
+        }),
+        ("pi", |rows| {
+            let (t, b) = (rows.bvar(0), rows_fvar(rows, 1));
+            rows.pi(t, b)
+        }),
+        ("let", |rows| {
+            let (t, v, b) = (rows.bvar(0), rows_fvar(rows, 1), rows.bvar(2));
+            rows.let_(t, v, b)
+        }),
+        ("proj", |rows| {
+            let (slot, b, x) = (nat(rows), rows.bvar(0), rows_fvar(rows, 1));
+            let t = rows.app(b, x);
+            rows.proj(slot, 0, t)
+        }),
+    ]
+}
+
+/// The swaps for the kind controls: each two-child kind given a node of the next.
+const SWAPS: [(&str, usize); 3] = [("app", 1), ("lam", 2), ("pi", 0)];
+
+/// The body of stored binder `e`.
+fn binder_body(rows: &Rows, e: u64) -> u64 {
+    match rows.expr(e).node {
+        ExprNode::Lam { body, .. } | ExprNode::Pi { body, .. } => body,
+        ref node => panic!("not a binder: {node:?}"),
+    }
+}
+
+/// Kind controls of a relation whose binder body is read one level deeper: `lam` on a `pi` node
+/// and `pi` on a `lam` node (same reads), and `app` on a `lam` node with its body's fact also
+/// given at the unshifted parameter (`lam`'s body is `bvar body`). `derive(rows, e, shifted)` gives `e`'s rows (its root row
+/// last) and the body's fact at the shifted parameter or not.
+fn binder_swaps(relation: &str, body: u64, derive: &dyn Fn(&mut Rows, u64, bool)) {
+    let terms = compound_terms();
+    let pi = &terms[2].1;
+    // `λ _ : fvar 1, bvar body`, with `body` chosen so that the body's fact is the same at both
+    // depths.
+    let lam = &move |rows: &mut Rows| {
+        let (t, b) = (rows_fvar(rows, 1), rows.bvar(body));
+        rows.lam(t, b)
+    };
+    let cases: [(&str, &BuildRef, bool); 3] =
+        [("lam", pi, true), ("pi", lam, true), ("app", lam, false)];
+    for (kind, build, shifted) in cases {
+        let rule = format!("np-occur-{relation}-{kind}");
+        wrong_kind(&rule, build, &|rows, e| derive(rows, e, shifted));
+    }
+}
+
+#[test]
+fn wsc_compound_children_and_kinds() {
+    let derive = |rows: &mut Rows, e: u64| {
+        wsc(rows, &mut BTreeSet::new(), e, 3);
+    };
+    let children = |rows: &mut Rows, e: u64| -> Vec<Child> {
+        if let ExprNode::Fvar { level, ty } = rows.expr(e).node {
+            return vec![("np-occur-wsc-", vec![("e", ty), ("d", level)], Bus::NpWsc)];
+        }
+        kids_at(rows, e, 3, 3)
+            .into_iter()
+            .map(|(c, d)| ("np-occur-wsc-", vec![("e", c), ("d", d)], Bus::NpWsc))
+            .collect()
+    };
+    for (kind, build) in compound_terms() {
+        drop_each_child(&format!("wsc-{kind}"), &build, &derive, &children);
+    }
+    drop_each_child(
+        "wsc-fvar",
+        &|rows| {
+            let ty = rows_fvar(rows, 0);
+            rows.fvar(1, ty)
+        },
+        &derive,
+        &children,
+    );
+    let terms = compound_terms();
+    for (kind, other) in SWAPS {
+        wrong_kind(&format!("np-occur-wsc-{kind}"), &terms[other].1, &derive);
+    }
+}
+
+#[test]
+fn lbb_compound_children_and_kinds() {
+    let derive = |rows: &mut Rows, e: u64| {
+        lbb(rows, &mut BTreeSet::new(), e, 2);
+    };
+    let children = |rows: &mut Rows, e: u64| -> Vec<Child> {
+        kids_at(rows, e, 2, 3)
+            .into_iter()
+            .map(|(c, k)| ("np-occur-lbb-", vec![("e", c), ("k", k)], Bus::NpLBB))
+            .collect()
+    };
+    for (kind, build) in compound_terms() {
+        drop_each_child(&format!("lbb-{kind}"), &build, &derive, &children);
+    }
+    binder_swaps("lbb", 1, &|rows, e, shifted| {
+        let body = binder_body(rows, e);
+        lbb(
+            rows,
+            &mut BTreeSet::new(),
+            body,
+            if shifted { 3 } else { 2 },
+        );
+        derive(rows, e);
+    });
+}
+
+#[test]
+fn bocc_compound_children_and_kinds() {
+    let derive = |rows: &mut Rows, e: u64| {
+        bocc(rows, &mut BTreeSet::new(), e, 0);
+    };
+    let children = |rows: &mut Rows, e: u64| -> Vec<Child> {
+        kids_at(rows, e, 0, 1)
+            .into_iter()
+            .map(|(c, i)| ("np-occur-bocc-", vec![("e", c), ("i", i)], Bus::NpBOcc))
+            .collect()
+    };
+    for (kind, build) in compound_terms() {
+        drop_each_child(&format!("bocc-{kind}"), &build, &derive, &children);
+    }
+    binder_swaps("bocc", 5, &|rows, e, shifted| {
+        let body = binder_body(rows, e);
+        bocc(rows, &mut BTreeSet::new(), body, u64::from(shifted));
+        derive(rows, e);
+    });
+    // The body of `pi`/`let` is read at `i + 1`: given only at `i`, it is missing.
+    let m = Mutations::new();
+    for kind in [2, 3] {
+        let (mut rows, _) = with_inductives();
+        let e = bocc_binder(&mut rows, kind);
+        bocc(&mut rows, &mut BTreeSet::new(), e, 1);
+        let body = rows.bvar(2);
+        drop_facts(&mut rows, "np-occur-bocc-", &[("e", body), ("i", 2)]);
+        bocc(&mut rows, &mut BTreeSet::new(), body, 1);
+        rows.reject(&m, MISSING, Expect::Bus(Bus::NpBOcc), "body at i");
+    }
+    // Past the skip: `pi`, `let`, `proj` on closed terms at `i = lbr = 0`.
+    bocc_after_skip("pi", |rows| {
+        let s = rows.sort_zero();
+        rows.pi(s, s)
+    });
+    bocc_after_skip("let", |rows| {
+        let s = rows.sort_zero();
+        rows.let_(s, s, s)
+    });
+    bocc_after_skip("proj", |rows| {
+        let s = rows.sort_zero();
+        let nat = nested::slot_named(rows.certificate(), "Nat") as u64;
+        rows.proj(nat, 0, s)
+    });
+    // The leaf arms on a node of another kind with `lbr > i`.
+    for case in ["sort", "const", "lit"] {
+        let mut rows = Rows::new();
+        let b = rows.bvar(1);
+        let rule = format!("np-occur-bocc-{case}");
+        rows.row(&rule, &[("e", b), ("i", 0)]);
+        let air = air_of(&m, &rule);
+        rows.reject(
+            &m,
+            "shape mismatch",
+            Expect::Air(air),
+            &format!("{case} on a bvar"),
+        );
+    }
+}
+
+#[test]
+fn ment_compound_children_and_kinds() {
+    let slots = |rows: &mut Rows| {
+        let nat = nested::slot_named(rows.certificate(), "Nat") as u64;
+        Ment::new(rows, &[nat]).array
+    };
+    let derive = |rows: &mut Rows, e: u64| {
+        let nat = nested::slot_named(rows.certificate(), "Nat") as u64;
+        Ment::new(rows, &[nat]).derive(rows, e);
+    };
+    let children = |rows: &mut Rows, e: u64| -> Vec<Child> {
+        let array = slots(rows);
+        let node = rows.expr(e).node.clone();
+        let ment = |c| {
+            (
+                "np-occur-ment-",
+                vec![("e", c), ("slots", array)],
+                Bus::NpMent,
+            )
+        };
+        match node {
+            ExprNode::Fvar { ty, .. } => vec![ment(ty)],
+            ExprNode::Proj {
+                structure, target, ..
+            } => vec![
+                (
+                    "ind-member-snoc",
+                    vec![("c", structure), ("block", array)],
+                    Bus::IndMember,
+                ),
+                ment(target),
+            ],
+            _ => occ_children(&node).into_iter().map(ment).collect(),
+        }
+    };
+    for (kind, build) in compound_terms() {
+        drop_each_child(&format!("ment-{kind}"), &build, &derive, &children);
+    }
+    drop_each_child(
+        "ment-fvar",
+        &|rows| {
+            let ty = rows_fvar(rows, 0);
+            rows.fvar(1, ty)
+        },
+        &derive,
+        &children,
+    );
+    let terms = compound_terms();
+    for (kind, other) in SWAPS {
+        wrong_kind(&format!("np-occur-ment-{kind}"), &terms[other].1, &derive);
+    }
+}
+
+#[test]
+fn lplow_compound_children_and_kinds() {
+    let range = (1, 3);
+    let derive = |rows: &mut Rows, e: u64| {
+        let term = stored_term(rows, e);
+        lp_in(rows, &mut BTreeSet::new(), &term, range);
+    };
+    let at = |key: (&'static str, u64)| vec![key, ("lo", range.0), ("hi", range.1)];
+    let children = |rows: &mut Rows, e: u64| -> Vec<Child> {
+        match rows.expr(e).node {
+            ExprNode::Fvar { ty, .. } => vec![("np-occur-lplow-", at(("e", ty)), Bus::NpLpIn)],
+            ExprNode::Sort { level } => vec![("np-occur-lvlow-", at(("l", level)), Bus::NpLvIn)],
+            ExprNode::Const { levels, .. } => {
+                vec![("np-occur-lvlowa-", at(("us", levels)), Bus::NpLvInA)]
+            }
+            _ => kids_at(rows, e, 0, 0)
+                .into_iter()
+                .map(|(c, _)| ("np-occur-lplow-", at(("e", c)), Bus::NpLpIn))
+                .collect(),
+        }
+    };
+    let p1_sort = |rows: &mut Rows| {
+        let p = rows.param(1);
+        rows.sort(p)
+    };
+    for (kind, build) in compound_terms() {
+        drop_each_child(&format!("lplow-{kind}"), &build, &derive, &children);
+    }
+    drop_each_child(
+        "lplow-fvar",
+        &|rows| {
+            let ty = p1_sort(rows);
+            rows.fvar(0, ty)
+        },
+        &derive,
+        &children,
+    );
+    drop_each_child("lplow-sort", &p1_sort, &derive, &children);
+    drop_each_child(
+        "lplow-const",
+        &|rows| {
+            let nat = nested::slot_named(rows.certificate(), "Nat") as u64;
+            let p = rows.param(1);
+            let us = rows.levels(&[p]);
+            rows.cnst(nat, us)
+        },
+        &derive,
+        &children,
+    );
+    let terms = compound_terms();
+    for (kind, other) in SWAPS {
+        wrong_kind(&format!("np-occur-lplow-{kind}"), &terms[other].1, &derive);
+    }
+}
+
+/// The con-leche term of stored (interned) `e`, slots and level parameters as stored.
+fn stored_term(rows: &Rows, e: u64) -> Cl {
+    let rc = |x| Rc::new(stored_term(rows, x));
+    match rows.expr(e).node.clone() {
+        ExprNode::Bvar { index } => cl::bvar(index),
+        ExprNode::Fvar { level, ty } => Cl::FVar(level, rc(ty)),
+        ExprNode::Sort { level } => cl::sort(stored_level(rows, level)),
+        ExprNode::Const { slot, levels } => {
+            let us = level_entries(rows, levels);
+            cl::cnst(slot, us.iter().map(|&u| stored_level(rows, u)).collect())
+        }
+        ExprNode::App { function, argument } => Cl::App(rc(function), rc(argument)),
+        ExprNode::Lam { domain, body } => Cl::Lam(rc(domain), rc(body)),
+        ExprNode::Pi { domain, body } => Cl::ForallE(rc(domain), rc(body)),
+        ExprNode::Let { ty, value, body } => Cl::LetE(rc(ty), rc(value), rc(body)),
+        ExprNode::Proj {
+            structure,
+            index,
+            target,
+        } => Cl::Proj(structure, index, rc(target)),
+        ExprNode::Nat { digits } => {
+            assert!(digits.len() <= 1);
+            Cl::Lit(Literal::NatVal(NatLit::from_u128(
+                digits.first().copied().unwrap_or(0).into(),
+            )))
+        }
+        ExprNode::Str { value } => Cl::Lit(Literal::StrVal(value)),
+    }
+}
+
+/// The con-leche level of stored `l`.
+fn stored_level(rows: &Rows, l: u64) -> ClLevel {
+    let s = &rows.certificate().stores.levels;
+    let node = &s
+        .rows
+        .iter()
+        .find(|row| row.id(s.providers) == Some(l))
+        .unwrap()
+        .node
+        .node;
+    match *node {
+        LevelNode::Zero => ClLevel::Zero,
+        LevelNode::Succ { level } => vlean_conleche::level::succ(stored_level(rows, level)),
+        LevelNode::Max { left, right } => ClLevel::Max(
+            Box::new(stored_level(rows, left)),
+            Box::new(stored_level(rows, right)),
+        ),
+        LevelNode::Imax { left, right } => ClLevel::IMax(
+            Box::new(stored_level(rows, left)),
+            Box::new(stored_level(rows, right)),
+        ),
+        LevelNode::Param { index } => ClLevel::Param(index),
+    }
+}
+
+/// The entries of stored level array `us`, front to back.
+fn level_entries(rows: &Rows, us: u64) -> Vec<u64> {
+    let s = &rows.certificate().stores.level_arrays;
+    let node = &s
+        .rows
+        .iter()
+        .find(|row| row.id(s.providers) == Some(us))
+        .unwrap()
+        .node
+        .node;
+    match *node {
+        vlean_cert::ArrayNode::Nil => vec![],
+        vlean_cert::ArrayNode::Snoc { prefix, entry } => {
+            let mut items = level_entries(rows, prefix);
+            items.push(entry);
+            items
+        }
+    }
+}
+
+#[test]
+fn lvlow_compound_children_and_kinds() {
+    let m = Mutations::new();
+    let range = (0, 3);
+    let levels = [
+        ("succ", vlean_conleche::level::succ(p1())),
+        ("max", ClLevel::Max(Box::new(ClLevel::Zero), Box::new(p1()))),
+        (
+            "imax",
+            ClLevel::IMax(Box::new(p1()), Box::new(ClLevel::Param(2))),
+        ),
+    ];
+    for (kind, l) in &levels {
+        let kids: Vec<ClLevel> = match l {
+            ClLevel::Succ(x) => vec![(**x).clone()],
+            ClLevel::Max(x, y) | ClLevel::IMax(x, y) => vec![(**x).clone(), (**y).clone()],
+            _ => unreachable!(),
+        };
+        for (k, kid) in kids.iter().enumerate() {
+            let mut rows = Rows::new();
+            lv_in(&mut rows, &mut BTreeSet::new(), l, range);
+            let c = store_level(&mut rows, kid);
+            drop_facts(
+                &mut rows,
+                "np-occur-lvlow-",
+                &[("l", c), ("lo", 0), ("hi", 3)],
+            );
+            let label = format!("lvlow-{kind} without child {k}");
+            rows.reject(&m, MISSING, Expect::Bus(Bus::NpLvIn), &label);
+        }
+    }
+    // Each rule given the root row of a level of another kind (its children's facts exist).
+    for (rule, other) in [("succ", 1), ("max", 2), ("imax", 1)] {
+        let mut rows = Rows::new();
+        lv_in(&mut rows, &mut BTreeSet::new(), &levels[other].1, range);
+        let mut row = rows.certificate().rules.last().unwrap().clone();
+        row.rule = format!("np-occur-lvlow-{rule}");
+        rows.certificate_mut().rules.push(row);
+        let air = air_of(&m, &format!("np-occur-lvlow-{rule}"));
+        rows.reject(
+            &m,
+            "shape mismatch",
+            Expect::Air(air),
+            &format!("lvlow-{rule} on another kind"),
+        );
+    }
+}
+
+#[test]
+fn lvlowa_cons_premises() {
+    let m = Mutations::new();
+    let range = (0, 3);
+    let us = [p1(), ClLevel::Param(2)];
+    // Rejected: no `NpLvIn(a)`, then no `NpLvInA(rest)`.
+    for (prefix, bus) in [
+        ("np-occur-lvlow-", Bus::NpLvIn),
+        ("np-occur-lvlowa-", Bus::NpLvInA),
+    ] {
+        let mut rows = Rows::new();
+        lv_in_a(&mut rows, &us, range);
+        let a = store_level(&mut rows, &us[0]);
+        let rest = {
+            let b = store_level(&mut rows, &us[1]);
+            rows.levels(&[b])
+        };
+        let key = if bus == Bus::NpLvIn {
+            ("l", a)
+        } else {
+            ("us", rest)
+        };
+        drop_facts(&mut rows, prefix, &[key, ("lo", 0), ("hi", 3)]);
+        rows.reject(
+            &m,
+            MISSING,
+            Expect::Bus(bus),
+            &format!("cons without {prefix}"),
+        );
+    }
+    // Rejected: `nil` is not empty.
+    let mut rows = Rows::new();
+    lv_in_a(&mut rows, &us, range);
+    let z = rows.zero();
+    let not_nil = rows.levels(&[z]);
+    rows.set("np-occur-lvlowa-cons", 1, "nil", not_nil);
+    let air = air_of(&m, "np-occur-lvlowa-cons");
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "cons over a nonempty nil",
+    );
+    // Rejected: `single` is the whole list `[a, b]` (with `LConcat([a, b], []) = [a, b]` and
+    // `NpLvInA([])`), not `[a]`.
+    let mut rows = Rows::new();
+    let (whole, _) = lv_in_a(&mut rows, &us, range);
+    let (a, b) = (
+        store_level(&mut rows, &us[0]),
+        store_level(&mut rows, &us[1]),
+    );
+    let (nil, _) = lv_in_a(&mut rows, &[], range);
+    lconcat(&mut rows, &[a, b], &[]);
+    let fields = [
+        ("us", whole),
+        ("lo", 0),
+        ("hi", 3),
+        ("nil", nil),
+        ("single", whole),
+        ("a", a),
+        ("rest", nil),
+    ];
+    rows.row("np-occur-lvlowa-cons", &fields);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "cons with a malformed single",
     );
 }
