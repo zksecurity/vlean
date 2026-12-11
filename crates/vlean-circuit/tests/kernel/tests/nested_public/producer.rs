@@ -400,7 +400,7 @@ const NESTED_APART: &str = include_str!("../../../../../../tests/lean/NestedApar
 
 /// The nested blocks of the repository's other inputs. `NestedApart` selects rows between classes
 /// of one container whose keys do not match.
-const OTHER_INPUTS: [(&str, &str); 23] = [
+const OTHER_INPUTS: [(&str, &str); 26] = [
     (
         include_str!("../../../../../../tests/lean/NestedConstructorNames.ndjson"),
         "T",
@@ -466,6 +466,18 @@ const OTHER_INPUTS: [(&str, &str); 23] = [
         include_str!("../../../../../../tests/lean/NestedProducerShapes.ndjson"),
         "VoidRose",
     ),
+    (
+        include_str!("../../../../../../tests/lean/NestedCoverage.ndjson"),
+        "DeepRose",
+    ),
+    (
+        include_str!("../../../../../../tests/lean/NestedCoverage.ndjson"),
+        "StrRose",
+    ),
+    (
+        include_str!("../../../../../../tests/lean/NestedCoverage.ndjson"),
+        "NatRose",
+    ),
 ];
 
 /// No fact is stated by hand: every family emits.
@@ -499,7 +511,6 @@ const STATED: &[&str] = &[];
 /// * `iota`: `recFire`'s fallbacks (`fire-fb-*`; an auxiliary's major binder is a constant
 ///   application) and the annotation reading (`rule-ann`, `ann-*`, `annl-*`), which needs an
 ///   `optParam` field (`OptRose`, which `produce` declines);
-/// * `tables`: `res-nat`, `-str` (no projection body has a literal);
 /// * `walk` (`NestedProducerShapes`' `DirRose` reaches `site-fvar`, `VoidRose`
 ///   `container-res-empty`): `cont-let-stack` (a `let` literal needs `act = []`, so `prog = []`
 ///   and `hds` makes the stack flat), `u4-rec-short` (`closeTelescope` of the `nF` fields has
@@ -541,6 +552,7 @@ const REACHED: &[&str] = &[
     "np-apps-erase-const",
     "np-apps-erase-fvar",
     "np-apps-erase-lam",
+    "np-apps-erase-lit",
     "np-apps-erase-pi",
     "np-apps-erase-sort",
     "np-apps-phapp-badidx",
@@ -561,6 +573,7 @@ const REACHED: &[&str] = &[
     "np-apps-repapps-fvar",
     "np-apps-repapps-lam",
     "np-apps-repapps-let",
+    "np-apps-repapps-lit",
     "np-apps-repapps-pi",
     "np-apps-repapps-sort",
     "np-apps-repconst-app",
@@ -575,6 +588,7 @@ const REACHED: &[&str] = &[
     "np-apps-repf-keep",
     "np-apps-repf-lam",
     "np-apps-repf-let",
+    "np-apps-repf-lit",
     "np-apps-repf-pi",
     "np-apps-repf-sort",
     "np-classes-classes-done",
@@ -700,6 +714,7 @@ const REACHED: &[&str] = &[
     "np-infer-inert-sort",
     "np-infer-lam",
     "np-infer-let",
+    "np-infer-nat",
     "np-infer-norm-def",
     "np-infer-norm-hn",
     "np-infer-nph-app",
@@ -712,6 +727,7 @@ const REACHED: &[&str] = &[
     "np-infer-sort",
     "np-infer-spine-cons",
     "np-infer-spine-nil",
+    "np-infer-string",
     "np-iota-fire-nested",
     "np-iota-fire-plain",
     "np-iota-frame",
@@ -800,6 +816,7 @@ const REACHED: &[&str] = &[
     "np-occur-lbb-const",
     "np-occur-lbb-lam",
     "np-occur-lbb-let",
+    "np-occur-lbb-lit",
     "np-occur-lbb-pi",
     "np-occur-lbb-proj",
     "np-occur-lbb-sort",
@@ -809,6 +826,7 @@ const REACHED: &[&str] = &[
     "np-occur-lplow-fvar",
     "np-occur-lplow-lam",
     "np-occur-lplow-let",
+    "np-occur-lplow-lit",
     "np-occur-lplow-pi",
     "np-occur-lplow-proj",
     "np-occur-lplow-sort",
@@ -835,6 +853,7 @@ const REACHED: &[&str] = &[
     "np-occur-nofv-const",
     "np-occur-nofv-lam",
     "np-occur-nofv-let",
+    "np-occur-nofv-lit",
     "np-occur-nofv-pi",
     "np-occur-nofv-proj",
     "np-occur-nofv-sort",
@@ -844,6 +863,7 @@ const REACHED: &[&str] = &[
     "np-occur-occ-fvar",
     "np-occur-occ-lam",
     "np-occur-occ-let",
+    "np-occur-occ-lit",
     "np-occur-occ-pi",
     "np-occur-occ-sort",
     "np-occur-occany-end",
@@ -956,6 +976,7 @@ const REACHED: &[&str] = &[
     "np-shift-abs1-keep",
     "np-shift-abs1-lam",
     "np-shift-abs1-let",
+    "np-shift-abs1-lit",
     "np-shift-abs1-pi",
     "np-shift-abs1-sort",
     "np-shift-abspre-step",
@@ -974,6 +995,7 @@ const REACHED: &[&str] = &[
     "np-shift-inst1-gt",
     "np-shift-inst1-lam",
     "np-shift-inst1-let",
+    "np-shift-inst1-lit",
     "np-shift-inst1-pi",
     "np-shift-inst1-sort",
     "np-shift-instlift-app",
@@ -982,6 +1004,7 @@ const REACHED: &[&str] = &[
     "np-shift-instlift-hit",
     "np-shift-instlift-lam",
     "np-shift-instlift-let",
+    "np-shift-instlift-lit",
     "np-shift-instlift-pi",
     "np-shift-instlift-sort",
     "np-shift-lift-app",
@@ -989,6 +1012,7 @@ const REACHED: &[&str] = &[
     "np-shift-lift-const",
     "np-shift-lift-lam",
     "np-shift-lift-let",
+    "np-shift-lift-lit",
     "np-shift-lift-pi",
     "np-shift-lift-proj",
     "np-shift-lift-sort",
@@ -998,6 +1022,7 @@ const REACHED: &[&str] = &[
     "np-shift-linst-const",
     "np-shift-linst-lam",
     "np-shift-linst-let",
+    "np-shift-linst-lit",
     "np-shift-linst-pi",
     "np-shift-linst-sort",
     "np-shift-map-abspre",
@@ -1024,9 +1049,11 @@ const REACHED: &[&str] = &[
     "np-tables-res-const",
     "np-tables-res-lam",
     "np-tables-res-let",
+    "np-tables-res-nat",
     "np-tables-res-pi",
     "np-tables-res-proj",
     "np-tables-res-sort",
+    "np-tables-res-str",
     "np-tables-tables-nil",
     "np-tables-tables-skip-ctors",
     "np-tables-tables-skip-index",
@@ -1059,6 +1086,8 @@ const REACHED: &[&str] = &[
     "np-view-ctorlist-nil",
     "np-view-ctorlist-step",
     "np-view-gen-rec",
+    "np-view-lit-nat",
+    "np-view-lit-str",
     "np-view-not-defn-kind",
     "np-view-src-ctor",
     "np-view-src-defn",
@@ -1206,8 +1235,9 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
 /// The `view` rules the direct calls of [`view_rows_of_every_source_entry_are_accepted`] reach.
 /// `NestedApart`'s `ApNat` reaches `src-defn`. The others need sources no input has (aliases of
 /// a constant without levels: `src-alias`; axioms and opaque constants: `stage-src-stuck`),
-/// literals (`lit-*`, whose rows read the slots of the literal constructors), or readers (`not-*`,
-/// `annrole-*`: the classes, select and iota rows read them; [`REACHED`] has `not-defn-kind`).
+/// literals (`lit-*`: the literal rows are reached through inference, see `NestedCoverage` in
+/// [`REACHED`]), or readers (`not-*`, `annrole-*`: the classes, select and iota rows read them;
+/// [`REACHED`] has `not-defn-kind`).
 const VIEW_REACHED: [&str; 14] = [
     "np-view-all-nil",
     "np-view-all-step",

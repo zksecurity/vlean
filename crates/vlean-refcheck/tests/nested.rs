@@ -14,7 +14,11 @@ use vlean_trace::{
 const NESTED: &str = include_str!("../../../tests/lean/NestedAdmission.ndjson");
 
 /// The repository's inputs with nested blocks.
-const INPUTS: [(&str, &str); 9] = [
+const INPUTS: [(&str, &str); 10] = [
+    (
+        "NestedCoverage",
+        include_str!("../../../tests/lean/NestedCoverage.ndjson"),
+    ),
     (
         "KernelNames",
         include_str!("../../../tests/lean/KernelNames.ndjson"),
@@ -112,9 +116,9 @@ const DECLINED: [(&str, &str); 1] = [(
     "premise C(\"streamTyped\", [0], Some(J(\"InferAt\", \"sort\", \"conclusion\")))",
 )];
 
-/// The number of nested blocks of [`INPUTS`] that are recorded and replay: all 46 but the
+/// The number of nested blocks of [`INPUTS`] that are recorded and replay: all 49 but the
 /// [`DECLINED`] one.
-const ACCEPTED: usize = 45;
+const ACCEPTED: usize = 48;
 
 /// Every nested block of the repository inputs is recorded through its certificate and replays
 /// with nothing assumed, but the blocks of [`DECLINED`], declined at their premise.

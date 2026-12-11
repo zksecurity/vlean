@@ -35,6 +35,10 @@ const NESTED_INPUTS: &[(&str, &str)] = &[
         "NestedProducerShapes",
         include_str!("../../../../../tests/lean/NestedProducerShapes.ndjson"),
     ),
+    (
+        "NestedCoverage",
+        include_str!("../../../../../tests/lean/NestedCoverage.ndjson"),
+    ),
 ];
 
 const KERNEL_NAMES: &str = include_str!("../../../../../tests/lean/KernelNames.ndjson");
@@ -314,8 +318,8 @@ fn nested_blocks_pass_the_air_debugger() {
             }
         }
     }
-    // The 45 nested blocks of these inputs, `OptRose` the one declined.
-    assert_eq!(accepted, 44, "the accepted nested blocks");
+    // The 48 nested blocks of these inputs, `OptRose` the one declined.
+    assert_eq!(accepted, 47, "the accepted nested blocks");
     assert_eq!(declined, ["OptRose"], "the declined nested blocks");
 }
 
@@ -952,4 +956,91 @@ fn forged_nested_traces_are_refused() {
         );
         super::premise_controls::reject_exact(&m, traces, airs, buses, label);
     }
+}
+
+/// The full path on every nested block of a Lean export, for measuring coverage over real
+/// libraries (their exports are too large to commit): each block is recorded on its own through
+/// the production recorder (`emit_unit`, earlier constants imported), replayed in `vlean-refcheck`
+/// with nothing assumed and, unless `VLEAN_NO_DEBUG` is set, run through the constraint debugger.
+/// One line per block. `VLEAN_EXPORT` names the export; `VLEAN_ONLY` and `VLEAN_SKIP` (names of
+/// first types, comma separated) select blocks. Run with `--ignored --nocapture`.
+#[test]
+#[ignore]
+fn export_nested_blocks_full_path() {
+    use vlean_trace::certificate::emit_unit;
+    use vlean_trace::env::Declaration;
+    let Ok(path) = std::env::var("VLEAN_EXPORT") else {
+        panic!("set VLEAN_EXPORT to a Lean export");
+    };
+    let list = |key: &str| -> Option<Vec<String>> {
+        std::env::var(key)
+            .ok()
+            .map(|v| v.split(',').map(str::to_string).collect())
+    };
+    let (only, skip) = (list("VLEAN_ONLY"), list("VLEAN_SKIP").unwrap_or_default());
+    let debug = std::env::var("VLEAN_NO_DEBUG").is_err();
+    let file = std::io::BufReader::new(std::fs::File::open(&path).unwrap());
+    let (mut env, decls, mut source) = env::load_with_import(file).unwrap();
+    let mut boundary = Boundary::from_export(&env, &decls, &mut source).unwrap();
+    drop(source);
+    let m = debug.then(Mutations::new);
+    let (mut blocks, mut accepted) = (0, 0);
+    for unit in &decls {
+        let members: Vec<_> = match unit {
+            Declaration::Simple(c) => vec![c.clone()],
+            Declaration::Inductive { types, ctors, recs } => {
+                types.iter().chain(ctors).chain(recs).cloned().collect()
+            }
+        };
+        let name = env.name_string(members[0].name);
+        let nested = members
+            .iter()
+            .any(|c| matches!(c.kind, ConstKind::Induct { num_nested, .. } if num_nested > 0));
+        let wanted = only.as_ref().is_none_or(|o| o.contains(&name)) && !skip.contains(&name);
+        if nested && wanted {
+            blocks += 1;
+            let start = std::time::Instant::now();
+            let result = emit_unit(&mut env, &mut boundary, unit, usize::MAX);
+            let recorded = start.elapsed();
+            let verdict = match result {
+                Err((e, _)) => format!("DECLINED {e}"),
+                Ok(cert) => match vlean_refcheck::check(&cert) {
+                    Err(e) => format!("REPLAY-REFUSED rows {}: {e}", cert.rules.len()),
+                    Ok(_) => {
+                        let debugged = m.as_ref().map(|m| {
+                            let start = std::time::Instant::now();
+                            let traces = m.honest(&cert);
+                            // The largest rule AIR (the range tables have fixed heights).
+                            let (air, height) = traces
+                                .iter()
+                                .enumerate()
+                                .filter_map(|(i, t)| {
+                                    let name = m.circuit.air_name(i)?;
+                                    let t = t.as_ref()?;
+                                    (!name.starts_with("range"))
+                                        .then(|| (name, t.matrix.values.len() / t.matrix.width))
+                                })
+                                .max_by_key(|&(_, h)| h)
+                                .unwrap_or(("none", 0));
+                            format!(
+                                ", debugger ok in {:?}, largest AIR {air} at height {height}",
+                                start.elapsed()
+                            )
+                        });
+                        accepted += 1;
+                        format!(
+                            "ACCEPTED rows {}, recorded in {recorded:?}{}",
+                            cert.rules.len(),
+                            debugged.unwrap_or_default()
+                        )
+                    }
+                },
+            };
+            eprintln!("NESTED {name} ({} members): {verdict}", members.len());
+        }
+        for c in members {
+            env.add(c);
+        }
+    }
+    eprintln!("TOTAL nested {blocks} accepted {accepted}");
 }

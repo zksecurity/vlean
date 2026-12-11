@@ -1,7 +1,7 @@
 //! Search for apartness and row selection, after
 //! `fv/Proof/Families/NestedPublicApartCertificate.lean` and `NestedPublicRowCertificate.lean`.
 
-use super::core::{infer, level_shape, Fuel};
+use super::core::{infer_top, level_shape, Fuel};
 use crate::classes::{self, BlockShape, TargetMajor};
 use crate::context::Context;
 use crate::expr::{self, Expr};
@@ -71,7 +71,7 @@ fn sort_typed(
     d: Nat,
     e: &Expr,
 ) -> Option<(Level, crate::judgment::infer::InferAt)> {
-    match infer(at, fuel, fuel.infer, d, e)? {
+    match infer_top(at, fuel, d, e)? {
         (Expr::Sort(u), t) => Some((u, t)),
         _ => None,
     }
@@ -98,7 +98,7 @@ pub fn pair(at: At, fuel: Fuel, d: Nat, x: &Expr, y: &Expr) -> Option<ApartPairA
 
 // fv/Proof/Families/NestedPublicApartCertificate.lean headDataAtB
 pub fn head_data(at: At, fuel: Fuel, d: Nat, h: &Expr) -> Option<ApartHeadData> {
-    let (ty, head) = infer(at, fuel, fuel.infer, d, h)?;
+    let (ty, head) = infer_top(at, fuel, d, h)?;
     if !ends_in_sort(&ty) {
         return None;
     }

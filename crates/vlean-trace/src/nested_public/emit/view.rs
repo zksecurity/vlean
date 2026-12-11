@@ -97,12 +97,66 @@ pub fn stage(cx: &mut Cx, s: u64, c: Name, fam: u64) {
     at_first(cx, rule, &fields);
 }
 
-/// `NpLit(K, str, slot)`: literal support for nat (`str = 0`) or string (`str = 1`) at `slot`.
-/// Not emitted: its rows read the slots of `Nat.zero`, `Nat.succ` and the string constants,
-/// which the emission context does not map (no repository input reaches it).
+/// `NpLit(K, str, slot)`: literal support for nat (`str = 0`) or string (`str = 1`) at `slot`, the
+/// literal's type: `np-view-lit-nat`/`-str` (`NestedPublicInference.lean:52–61`), whose premises
+/// are the declared types of the type and of the support constants of `NatSlots`/`StringSlots`
+/// (`fv/Spec/Rules/Strings.lean`), found in the context before the block by their pins.
 pub fn lit(cx: &mut Cx, str_: u64, c: Name) {
-    let (key, slot) = (cx.key, cx.slot(c));
-    cx.assume("NpLit", &[key[0], key[1], str_, slot]);
+    use vlean_conleche::context::StringPin;
+    if !cx.first("NpLit", &[str_, c]) {
+        return;
+    }
+    let src = &cx.x.before.env;
+    let pinned = |p: &dyn Fn(Name) -> bool, arity: u64| -> Name {
+        src.const_type
+            .iter()
+            .find(|(n, a, ..)| *a == arity && p(*n))
+            .map(|(n, ..)| *n)
+            .expect("a pinned literal support constant in the context before the block")
+    };
+    let zero = pinned(&|n| src.nat_ctor_address.at(n) == Some(false), 0);
+    let succ = pinned(&|n| src.nat_ctor_address.at(n) == Some(true), 0);
+    let mut d = super::digest::Digests::default();
+    let mut slot_ty = |cx: &mut Cx, n: Name| {
+        let id = cx.slot(n);
+        (id, d.slot(cx.sink(), id).ty)
+    };
+    let (ci, ti) = slot_ty(cx, c);
+    let (zi, tz) = slot_ty(cx, zero);
+    let (si, ts) = slot_ty(cx, succ);
+    let mut fields = vec![
+        ("c", ci),
+        ("t", ti),
+        ("nat_zero", zi),
+        ("t_zero", tz),
+        ("nat_succ", si),
+        ("t_succ", ts),
+    ];
+    let mut ranks = vec![ci, zi, si];
+    let rule = if str_ == 1 {
+        for (name, pin, arity) in [
+            ("string_of_list", StringPin::OfList, 0),
+            ("list_nil", StringPin::ListNil, 1),
+            ("list_cons", StringPin::ListCons, 1),
+            ("char_of_nat", StringPin::CharOfNat, 0),
+        ] {
+            let n = pinned(&|n| src.string_address.at(n) == Some(pin), arity);
+            let id = cx.slot(n);
+            fields.push((name, id));
+            ranks.push(id);
+        }
+        "np-view-lit-str"
+    } else {
+        "np-view-lit-nat"
+    };
+    let premises: Vec<(String, u64)> = ranks
+        .iter()
+        .enumerate()
+        .map(|(i, &id)| (format!("premise_{i}_rank"), cx.rank(id)))
+        .collect();
+    let mut all: Vec<(&str, u64)> = fields;
+    all.extend(premises.iter().map(|(k, v)| (k.as_str(), *v)));
+    at_first(cx, rule, &all);
 }
 
 /// The key and the `NpHdr` fields of a row that reads the header.
