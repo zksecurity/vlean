@@ -66,6 +66,8 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-walk-site-none" | "np-walk-site-pi" | "np-walk-site-let" | "np-walk-site-fvar"
         | "np-walk-site-ind" => NpFact::NpSite(b, f, n("fuel"), n("depth"), n("e")),
         "np-walk-uniform" => NpFact::NpUniform(b, f, n("cv")),
+        "np-walk-absctor" => NpFact::NpAbsCtor(b, f, n("cv"), n("n_f"), n("nf")),
+        "np-walk-roottele" => NpFact::NpRootTele(b, f, n("t"), n("j")),
         "np-walk-fields-nil"
         | "np-walk-fields-step-type"
         | "np-walk-fields-step-small"
@@ -265,6 +267,8 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         groupctors(s, row, stores)
     } else if rule.starts_with("np-walk-mates-") {
         mates(s, row, stores)
+    } else if rule == "np-walk-absctor" || rule == "np-walk-roottele" {
+        root_ctor(s, row, stores)
     } else if rule == "np-walk-uniform" {
         uniform(s, row, stores)
     } else if rule.starts_with("np-walk-fields-") {
@@ -779,11 +783,8 @@ fn walk_cont(
     s.np(NpFact::NpDropL(args, n_pc, idx))?;
     s.np(NpFact::NpOccAny(idx, names, n_p, hi, 0, 0))?;
     s.np(NpFact::NpTake(args, n_pc, ds))?;
+    s.np(NpFact::NpScopeA(ds, hi, 0))?;
     let params = stores.expression_arrays.get(ds)?;
-    require(
-        params.lbr == 0 && params.fvb <= hi,
-        "np-walk-cont parameters are not scoped",
-    )?;
     s.np(NpFact::NpWscA(ds, hi, 0))?;
     s.np(NpFact::NpProgScoped(b, f, pk, hi, 0))?;
     s.np(NpFact::NpInstLit(b, f, hi, cc, us, ds, n_i, cty))?;
@@ -1503,4 +1504,65 @@ fn root_chains(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Resul
             )
         }
     }
+}
+
+/// `AbsCtorAt` and `RootTeleAt` of a root constructor.
+fn root_ctor(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    let (_, names, hi0) = ctx(s, row, stores)?;
+    if row.rule == "np-walk-absctor" {
+        let [n_f, nf, xs, rest, idx] = ["n_f", "nf", "xs", "rest", "idx"].map(n);
+        let (nu, large) = (n("hnu"), n("hlarge"));
+        s.np(NpFact::NpLpIn(nf, large, natural(nu + large)?))?;
+        s.np(NpFact::NpOpen(nf, n_f, hi0, xs, rest))?;
+        shape(row, snoc_of(stores, idx)?.is_none())?;
+        return s.np(NpFact::NpFields(
+            b,
+            f,
+            1,
+            n("hisprop"),
+            0,
+            n("hsort"),
+            hi0,
+            xs,
+            idx,
+            0,
+        ));
+    }
+    let [t, j, slot, nf, cty_r, crest, nil, ks, nds, cur, closed] = [
+        "t", "j", "slot", "nf", "cty_r", "crest", "nil", "ks", "nds", "cur", "closed",
+    ]
+    .map(n);
+    s.np(NpFact::NpCtorE(b, f, t, j, slot, nf, n("cty"), cty_r))?;
+    s.np(NpFact::NpCrest(
+        b,
+        f,
+        names,
+        n("hshlv"),
+        n("hparams"),
+        n("hholes"),
+        cty_r,
+        crest,
+    ))?;
+    shape(row, snoc_of(stores, nil)?.is_none())?;
+    s.np(NpFact::NpWalkTele(
+        b,
+        f,
+        n("h"),
+        n("m"),
+        nil,
+        nil,
+        nil,
+        nil,
+        hi0,
+        nf,
+        0,
+        crest,
+        ks,
+        nds,
+        cur,
+    ))?;
+    s.np(NpFact::NpCloseT(nds, 0, hi0, cur, closed))?;
+    s.np(NpFact::NpAbsCtor(b, f, slot, nf, closed))
 }

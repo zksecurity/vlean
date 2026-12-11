@@ -61,6 +61,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-holes-step",
     "np-walk-seedfuel-nil",
     "np-walk-seedfuel-step",
+    "np-walk-absctor",
+    "np-walk-roottele",
     "np-walk-grpcheck-nil",
     "np-walk-grpcheck-step",
     "np-walk-grpnews-nil",
@@ -1211,6 +1213,7 @@ fn cont(lit: u64, st: u64) -> W {
     w.assume(Bus::NpDropL, &[args, 1, idx]);
     occ_none(&mut w, idx, 2);
     w.assume(Bus::NpTake, &[args, 1, ds]);
+    w.assume(Bus::NpScopeA, &[ds, 2, 0]);
     w.assume(Bus::NpWscA, &[ds, 2, 0]);
     let nil = w.rows.exprs(&[]);
     let values = w.k(&[nil, 2, 0]);
@@ -3471,5 +3474,92 @@ fn seedfuel_agrees_with_conleche() {
         "wrong maximum",
         Expect::Air(air_of(&m, "np-walk-seedfuel-step")),
         "seedfuel-step below the bound",
+    );
+}
+
+// `NpAbsCtor`, `NpRootTele`.
+
+#[test]
+fn absctor_rule() {
+    let m = Mutations::new();
+    let build = |fields_from: u64| {
+        let mut w = W::new();
+        let h = hdr(&mut w);
+        let nf = w.store(&cl::pi(cl::sort0(), cl::sort0()));
+        let (xs, rest) = (w.stores(&[cl::fvar(2, cl::sort0())]), w.store(&cl::sort0()));
+        let (nil, zero) = (w.rows.exprs(&[]), w.rows.zero());
+        w.assume(Bus::NpLpIn, &[nf, 0, 0]);
+        w.assume(Bus::NpOpen, &[nf, 1, 2, xs, rest]);
+        let values = w.k(&[1, 0, 0, zero, 2, xs, nil, fields_from]);
+        w.assume(Bus::NpFields, &values);
+        let row = [
+            ("cv", 2),
+            ("n_f", 1),
+            ("nf", nf),
+            ("xs", xs),
+            ("rest", rest),
+            ("idx", nil),
+        ];
+        w.row("np-walk-absctor", &fields(&[&h, &row]));
+        w
+    };
+    build(0).rows.accept(&m);
+    build(1).rows.reject(
+        &m,
+        &format!("{MISSING}NpFields"),
+        Expect::Bus(Bus::NpFields),
+        "absctor without its first field",
+    );
+}
+
+#[test]
+fn roottele_rule() {
+    let m = Mutations::new();
+    let build = |closed_ok: bool| {
+        let mut w = W::new();
+        let h = hdr(&mut w);
+        let ty = w.store(&cl::pi(cl::sort0(), cl::sort0()));
+        let values = w.k(&[0, 0, 2, 1, ty, ty]);
+        w.assume(Bus::NpCtorE, &values);
+        let (names, lnil, nil) = (w.names(&[0]), w.rows.levels(&[]), w.rows.exprs(&[]));
+        let params = w.stores(&[cl::fvar(0, cl::sort0())]);
+        let values = w.k(&[names, lnil, params, nil, ty, ty]);
+        w.assume(Bus::NpCrest, &values);
+        let (ks, nds, cur) = (
+            w.stores(&[cl::bvar(0)]),
+            w.stores(&[cl::sort0()]),
+            w.store(&cl::sort0()),
+        );
+        let values = w.k(&[0, 0, nil, nil, nil, nil, 2, 1, 0, ty, ks, nds, cur]);
+        w.assume(Bus::NpWalkTele, &values);
+        w.assume(Bus::NpCloseT, &[nds, 0, 2, cur, ty]);
+        let abs = if closed_ok { ty } else { cur };
+        let values = w.k(&[2, 1, abs]);
+        w.assume(Bus::NpAbsCtor, &values);
+        let row = [
+            ("t", 0),
+            ("j", 0),
+            ("slot", 2),
+            ("nf", 1),
+            ("cty", ty),
+            ("cty_r", ty),
+            ("crest", ty),
+            ("h", 0),
+            ("m", 0),
+            ("nil", nil),
+            ("ks", ks),
+            ("nds", nds),
+            ("cur", cur),
+            ("closed", ty),
+        ];
+        w.row("np-walk-roottele", &fields(&[&h, &row]));
+        w
+    };
+    build(true).rows.accept(&m);
+    build(false).rows.reject(
+        &m,
+        &format!("{MISSING}NpAbsCtor"),
+        Expect::Bus(Bus::NpAbsCtor),
+        "roottele at another closed form",
     );
 }

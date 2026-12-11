@@ -21,6 +21,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-walk-tele-cons" => walk_tele_cons(r),
         "np-walk-notin-nil" | "np-walk-notin-cons" => notin(r, rule),
         "np-walk-uniform" => uniform(r),
+        "np-walk-absctor" => absctor(r),
+        "np-walk-roottele" => roottele(r),
         "np-walk-fields-nil"
         | "np-walk-fields-step-type"
         | "np-walk-fields-step-small"
@@ -537,9 +539,8 @@ fn walk_cont(r: &mut Rule<'_>) {
     x.occ_none(r, idx, hi.clone());
     // `hds`, `hdsw` over `ds = w.getAppArgs.take nPc`.
     r.need_fact(np_take(args, n_pc, ds.clone()));
-    let [_, _, _, _, lbr, fvb] = r.ea(ds.clone());
-    r.eq(lbr, c(0));
-    r.le(fvb.clone(), hi.clone());
+    r.need_fact(np_scope_a(ds.clone(), hi.clone(), c(0)));
+    let [_, _, _, _, _, fvb] = r.ea(ds.clone());
     r.need_fact(np_wsc_a(ds.clone(), hi.clone(), c(0)));
     // `hsc : ProgScoped ctx prog`.
     r.need_fact(np_prog_scoped(&k, p_k.clone(), hi.clone(), c(0)));
@@ -1710,4 +1711,89 @@ fn seedfuel(r: &mut Rule<'_>, rule: &str) {
     r.need_fact(np_depth(d, dep.clone()));
     r.s.max(&r.g, acc, dep + c(1024), acc2.clone());
     r.give_fact(np_seed_fuel(&k, ds, j + c(1), acc2));
+}
+
+/// `AbsCtorAt ctx c nf` (`NestedPublicPositiveWalk.lean:171–176`): `nf.allLevelParamsDefined
+/// ctx.lps` (the positional range `[L, nu + L)`), `openPisAtFvars c.2 nf (ctx.hiAt 0) = some (xs,
+/// rest)` and `FieldsAt … (isEquiv ctx.sort .zero == some true) false ctx.sort (ctx.hiAt 0) xs []`
+/// at the former bundle (`NpHdr.isProp` is that Bool).
+fn absctor(r: &mut Rule<'_>) {
+    let k = key(r);
+    let x = ctx(r);
+    let [cv, n_f, nf, xs, rest, idx] = ["cv", "n_f", "nf", "xs", "rest", "idx"].map(|f| r.n(f));
+    let [nu, large, sort, is_prop] = ["hnu", "hlarge", "hsort", "hisprop"].map(|f| r.n(f));
+    r.need_fact(np_lp_in(nf.clone(), large.clone(), nu + large));
+    r.need_fact(np_open(
+        nf.clone(),
+        n_f.clone(),
+        x.hi0.clone(),
+        xs.clone(),
+        rest,
+    ));
+    let [snoc, ..] = r.ea(idx.clone());
+    r.eq(snoc, c(0));
+    r.need_fact(np_fields(
+        &k,
+        c(1),
+        is_prop,
+        c(0),
+        sort,
+        x.hi0,
+        xs,
+        idx,
+        c(0),
+    ));
+    r.give_fact(np_abs_ctor(&k, cv, n_f, nf));
+}
+
+/// `RootTeleAt … ctx holes ctor` (`NestedPublicPositiveWalk.lean:178–185`) for the root
+/// constructor `(t, j)`: its crest at `ctx.lps`, `ctx.params` and the header's holes, its
+/// telescope walked from `[]`, `[]` at `ctx.hiAt 0`, and `AbsCtorAt` of the closed result.
+fn roottele(r: &mut Rule<'_>) {
+    let k = key(r);
+    let x = ctx(r);
+    let [t, j, slot, nf, cty, cty_r, crest] =
+        ["t", "j", "slot", "nf", "cty", "cty_r", "crest"].map(|f| r.n(f));
+    let [h, m, nil, ks, nds, cur, closed] =
+        ["h", "m", "nil", "ks", "nds", "cur", "closed"].map(|f| r.n(f));
+    let [params, holes, shlv] = ["hparams", "hholes", "hshlv"].map(|f| r.n(f));
+    r.need_fact(np_ctor_e(
+        &k,
+        t.clone(),
+        j.clone(),
+        slot.clone(),
+        nf.clone(),
+        cty,
+        cty_r.clone(),
+    ));
+    r.need_fact(np_crest(
+        &k,
+        x.names.clone(),
+        shlv,
+        params,
+        holes,
+        cty_r,
+        crest.clone(),
+    ));
+    let [snoc, ..] = r.ea(nil.clone());
+    r.eq(snoc, c(0));
+    r.need_fact(np_walk_tele(
+        &k,
+        h,
+        m,
+        nil.clone(),
+        nil.clone(),
+        nil.clone(),
+        nil,
+        x.hi0.clone(),
+        nf.clone(),
+        c(0),
+        crest,
+        ks,
+        nds.clone(),
+        cur.clone(),
+    ));
+    r.need_fact(np_close_t(nds, c(0), x.hi0, cur, closed.clone()));
+    r.need_fact(np_abs_ctor(&k, slot, nf, closed));
+    r.give_fact(np_root_tele(&k, t, j));
 }
