@@ -3,9 +3,10 @@
 //! the family's `structural::nested_public` conclusion. A seal row ranked at `q` (R@q) may
 //! return a ranked fact.
 //!
-//! A family's `replay` returns `Option<Fact>` or `Vec<Fact>` (several ranked facts, as a
-//! publication row gives). It takes `r: &Replay<'_, '_>`, or `cx: &mut Context<'_, '_, '_, '_>` for the
-//! digests as well; a `Context` derefs to the `Replay`, so the narrower signature still compiles.
+//! A family's `replay` returns `Option<Fact>`, `Vec<Fact>` (several ranked facts, as a
+//! publication row gives) or `Vec<Given>` (ranked facts and recursor rule items). It takes
+//! `r: &Replay<'_, '_>`, or `cx: &mut Context<'_, '_, '_, '_>` for the digests as well; a
+//! `Context` derefs to the `Replay`, so the narrower signature still compiles.
 
 mod apart;
 mod apps;
@@ -47,30 +48,45 @@ impl<'a, 'c> std::ops::Deref for Context<'_, 'a, 'c, '_> {
     }
 }
 
-/// The ranked facts a family's `replay` gives: one optional fact or several.
+/// What a ranked row gives besides ranked facts: a recursor rule item (`RecItem(r, j, item)`,
+/// kept apart from the ranked facts, as `family-ctor` gives it).
+// `RecItem` is given by the seal family's publication rows.
+#[allow(dead_code)]
+pub(crate) enum Given {
+    Ranked(Fact),
+    RecItem(vlean_cert::Id, u64, vlean_hash::Digest),
+}
+
+/// The facts a family's `replay` gives: one optional ranked fact, several, or several `Given`.
 trait IntoRanked {
-    fn into_ranked(self) -> Vec<Fact>;
+    fn into_ranked(self) -> Vec<Given>;
 }
 
 impl IntoRanked for Option<Fact> {
-    fn into_ranked(self) -> Vec<Fact> {
-        self.into_iter().collect()
+    fn into_ranked(self) -> Vec<Given> {
+        self.into_iter().map(Given::Ranked).collect()
     }
 }
 
 impl IntoRanked for Vec<Fact> {
-    fn into_ranked(self) -> Vec<Fact> {
+    fn into_ranked(self) -> Vec<Given> {
+        self.into_iter().map(Given::Ranked).collect()
+    }
+}
+
+impl IntoRanked for Vec<Given> {
+    fn into_ranked(self) -> Vec<Given> {
         self
     }
 }
 
 impl Replay<'_, '_> {
-    /// Check a ranked `family` row; return the ranked facts it concludes.
+    /// Check a ranked `family` row; return what it gives.
     pub(super) fn nested_public(
         &self,
         family: &str,
         hashes: &mut Digests<'_>,
-    ) -> Result<Vec<Fact>> {
+    ) -> Result<Vec<Given>> {
         let cx = &mut Context {
             replay: self,
             hashes,
