@@ -154,6 +154,12 @@ fn take_nil() {
     rows.row("np-tele-take-nil", &[("xs", xs), ("n", 0), ("p", nil)]);
     let air = air_of(&m, "np-tele-take-nil");
     rows.reject(&m, EMPTY, Expect::Air(air), "take nil on [x]");
+    // Rejected: the `[]` case giving a nonempty list.
+    let mut rows = Rows::new();
+    let [x, ..] = entries(&mut rows);
+    let (nil, p) = (rows.exprs(&[]), rows.exprs(&[x]));
+    rows.row("np-tele-take-nil", &[("xs", nil), ("n", 0), ("p", p)]);
+    rows.reject(&m, EMPTY, Expect::Air(air), "take nil gives [x]");
 }
 
 #[test]
@@ -237,6 +243,12 @@ fn drop_nil() {
     rows.row("np-tele-dropl-nil", &[("xs", xs), ("n", 0), ("ys", nil)]);
     let air = air_of(&m, "np-tele-dropl-nil");
     rows.reject(&m, EMPTY, Expect::Air(air), "drop nil on [x]");
+    // Rejected: the `[]` case giving a nonempty list.
+    let mut rows = Rows::new();
+    let [x, ..] = entries(&mut rows);
+    let (nil, ys) = (rows.exprs(&[]), rows.exprs(&[x]));
+    rows.row("np-tele-dropl-nil", &[("xs", nil), ("n", 0), ("ys", ys)]);
+    rows.reject(&m, EMPTY, Expect::Air(air), "drop nil gives [x]");
 }
 
 #[test]
@@ -410,6 +422,18 @@ fn strip_step_control(lams: bool) {
     let missing = if lams { "NpStripL" } else { "NpStrip(" };
     let bus = if lams { Bus::NpStripL } else { Bus::NpStrip };
     rows.reject(&m, missing, Expect::Bus(bus), "strip changes the body");
+    // Rejected: the domains in the wrong order.
+    let mut rows = Rows::new();
+    let (e, [a, b], _) = two_binders(&mut rows, lams);
+    strip(&mut rows, e, 2, lams);
+    let ba = concat(&mut rows, &[b], &[a]);
+    rows.set(step, 1, "ds", ba);
+    rows.reject(
+        &m,
+        MISSING_CONCAT,
+        Expect::Bus(Bus::Concat),
+        "strip reorders",
+    );
 }
 
 #[test]
@@ -451,6 +475,35 @@ fn piall_step() {
         Expect::Bus(Bus::Concat),
         "piall reorders",
     );
+    // Rejected: the step on a `λ` with the same domain and body.
+    let mut rows = Rows::new();
+    let (e, [a, _], _) = two_binders(&mut rows, false);
+    piall(&mut rows, e);
+    let ExprNode::Pi { body, .. } = rows.expr(e).node else {
+        unreachable!()
+    };
+    let lam = rows.lam(a, body);
+    rows.set("np-tele-piall-step", 1, "e", lam);
+    let air = air_of(&m, "np-tele-piall-step");
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "piall through a lambda",
+    );
+    // Rejected: a result, or a count, the recursive call does not give.
+    for (field, label) in [
+        ("res", "piall changes the result"),
+        ("k", "piall miscounts"),
+    ] {
+        let mut rows = Rows::new();
+        let (e, [a, _], _) = two_binders(&mut rows, false);
+        piall(&mut rows, e);
+        let value = if field == "res" { a } else { 2 };
+        rows.set("np-tele-piall-step", 1, field, value);
+        let bus = Expect::Bus(Bus::NpPiAll);
+        rows.reject(&m, "NestedPublic(NpPiAll", bus, label);
+    }
 }
 
 #[test]
@@ -467,6 +520,12 @@ fn piall_stop() {
     rows.row("np-tele-piall-stop", &[("e", e), ("ds", ds)]);
     let air = air_of(&m, "np-tele-piall-stop");
     rows.reject(&m, "shape mismatch", Expect::Air(air), "stop on a pi");
+    // Rejected: `stop` giving a domain.
+    let mut rows = Rows::new();
+    let e = rows.sort_zero();
+    let ds = rows.exprs(&[e]);
+    rows.row("np-tele-piall-stop", &[("e", e), ("ds", ds)]);
+    rows.reject(&m, EMPTY, Expect::Air(air), "stop gives a domain");
 }
 
 /// Store a con-leche term (no constants, projections or literals) in `rows`.
@@ -813,6 +872,34 @@ fn open_step() {
         Expect::Bus(Bus::NpInst1),
         "open without inst1",
     );
+    // Rejected: the step on a `λ` with the same domain and body.
+    let mut rows = Rows::new();
+    open(&mut rows, &opened(), 2, 0);
+    let Cl::ForallE(dom, body) = opened() else {
+        unreachable!()
+    };
+    let lam = store(&mut rows, &cl::lam((*dom).clone(), (*body).clone()));
+    rows.set("np-tele-open-step", 1, "e", lam);
+    let air = air_of(&m, "np-tele-open-step");
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "open through a lambda",
+    );
+    // Rejected: the variables in the wrong order.
+    let mut rows = Rows::new();
+    let (s0, s1) = (rows.sort_zero(), rows_one_sort(&mut rows));
+    let (x, y) = (rows.fvar(0, s0), rows.fvar(1, s1));
+    open(&mut rows, &opened(), 2, 0);
+    let yx = concat(&mut rows, &[y], &[x]);
+    rows.set("np-tele-open-step", 1, "fvs", yx);
+    rows.reject(
+        &m,
+        MISSING_CONCAT,
+        Expect::Bus(Bus::Concat),
+        "open reorders",
+    );
 }
 
 /// `Sort 1`'s level.
@@ -830,6 +917,29 @@ fn rows_one_sort(rows: &mut Rows) -> u64 {
 /// Two closed arguments.
 fn args() -> [Cl; 2] {
     [cl::fvar(0, cl::sort0()), cl::sort0()]
+}
+
+/// Reject the `step` rows that `build` adds for `args()` with the arguments in the wrong order
+/// (the input list's `Concat`), and with no `NpInst1` fact.
+fn inst_controls(m: &Mutations, step: &str, build: impl Fn(&mut Rows)) {
+    let mut rows = Rows::new();
+    build(&mut rows);
+    let [x, y] = args().map(|a| store(&mut rows, &a));
+    let yx = concat(&mut rows, &[y], &[x]);
+    rows.set(step, 1, "xs", yx);
+    let label = format!("{step} reorders its arguments");
+    rows.reject(m, MISSING_CONCAT, Expect::Bus(Bus::Concat), &label);
+    let rows = super::harness::dropping(
+        |bus, _| bus == Bus::NpInst1,
+        || {
+            let mut rows = Rows::new();
+            build(&mut rows);
+            rows
+        },
+    );
+    let bus = Expect::Bus(Bus::NpInst1);
+    let label = format!("{step} without inst1");
+    rows.reject(m, "NestedPublic(NpInst1", bus, &label);
 }
 
 #[test]
@@ -892,6 +1002,9 @@ fn instpis_step() {
         bus,
         "instpis changes the result",
     );
+    inst_controls(&m, "np-tele-instpis-step", |rows| {
+        instpis(rows, &args(), &opened());
+    });
 }
 
 #[test]
@@ -908,6 +1021,12 @@ fn pdw_nil() {
     rows.row("np-tele-pdw-nil", &[("xs", nil), ("e", e), ("ds", ds)]);
     let air = air_of(&m, "np-tele-pdw-nil");
     rows.reject(&m, EMPTY, Expect::Air(air), "pdw nil gives a domain");
+    // Rejected: the `[]` case on a nonempty list.
+    let mut rows = Rows::new();
+    let e = store(&mut rows, &opened());
+    let (nil, xs) = (rows.exprs(&[]), rows.exprs(&[e]));
+    rows.row("np-tele-pdw-nil", &[("xs", xs), ("e", e), ("ds", nil)]);
+    rows.reject(&m, EMPTY, Expect::Air(air), "pdw nil on [e]");
 }
 
 #[test]
@@ -966,6 +1085,9 @@ fn pdw_step() {
     rows.set("np-tele-pdw-step", 1, "d_single", single);
     rows.set("np-tele-pdw-step", 1, "ds", ds);
     rows.reject(&m, "shape mismatch", Expect::Air(air), "pdw foreign domain");
+    inst_controls(&m, "np-tele-pdw-step", |rows| {
+        pdw(rows, &args(), &opened());
+    });
 }
 
 /// A term of depth at most `depth` whose loose bound variables are below `bound`.
