@@ -344,6 +344,30 @@ impl Recording {
         Ok(rank)
     }
 
+    /// Admit a nested block that the Lean nested rule certifies (`crate::nested_public`): its
+    /// admission span opens at the next free rank `first`, and each member is admitted at
+    /// `q = first + 1`, where the seal's publication rows install it. The block's rows are
+    /// emitted from its certificate when the batch is materialized. Returns `(first, q)`.
+    pub(crate) fn admit_nested_members(
+        &mut self,
+        members: &[(&ConstInfo, SlotKind)],
+    ) -> R<(u64, u64)> {
+        let used = self
+            .rules
+            .iter()
+            .filter_map(|r| r.instance.rank)
+            .max()
+            .unwrap_or(0)
+            .max(self.last_admission_rank);
+        let overflow = || KernelError::operational("emission rank overflow".into());
+        let first = used.checked_add(1).ok_or_else(overflow)?;
+        let q = first.checked_add(1).ok_or_else(overflow)?;
+        for (member, kind) in members {
+            self.publish_admission(member, kind.clone(), None, member.name as u64, q, false);
+        }
+        Ok((first, q))
+    }
+
     pub(super) fn publish_admission(
         &mut self,
         c: &ConstInfo,

@@ -14,4 +14,4 @@ serde.workspace = true
 
 [dev-dependencies]
 vlean-import = { path = "../vlean-import" }
-vlean-trace = { path = "../vlean-trace", features = ["lenient-admission"] }
+vlean-trace = { path = "../vlean-trace", features = ["lenient-admission", "certificate-test-support"] }
