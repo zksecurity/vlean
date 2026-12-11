@@ -1254,6 +1254,36 @@
       "premises": []
     },
     {
+      "rule": "np-shift-map-hole-go-nil",
+      "fields": {
+        "n1": "natural",
+        "n3": "natural",
+        "ea": "expression_array",
+        "la": "level_array",
+        "xs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpMap(12,n1,0,n3,ea,la,xs)=ea",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-map-hole-go-cons",
+      "fields": {
+        "n1": "natural",
+        "n3": "natural",
+        "ea": "expression_array",
+        "la": "level_array",
+        "xs": "expression_array",
+        "ys": "expression_array",
+        "x": "expression",
+        "y": "expression",
+        "ea_prime": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpMap(12,n1,0,n3,ea,la,xs)=ys",
+      "premises": []
+    },
+    {
       "rule": "np-shift-closet-nil",
       "fields": {
         "ds": "expression_array",

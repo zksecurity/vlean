@@ -2405,8 +2405,9 @@ fn with_hdra(rows: &mut Rows, blk: &Blk, params: u64, sh_lv: u64) -> Vec<(&'stat
 }
 
 /// Class `c`'s key, the motive slot `c` of `ind` at the levels `lvls` over `ds`, moved to
-/// `params` (`NpMap` op 7); its entry and the move are stated by hand. Return the row fields
-/// (with the header and its arrays, `shLv = sh_lv`) and the moved parameters.
+/// `params` (`NpMap` op 7, read at the row's empty level array `lnil`: op 7 reads none, N2 v2.11);
+/// its entry and the move are stated by hand. Return the row fields (with the header and its
+/// arrays, `shLv = sh_lv`) and the moved parameters.
 #[allow(clippy::too_many_arguments)]
 fn key_fields(
     rows: &mut Rows,
@@ -2426,7 +2427,8 @@ fn key_fields(
     let (dsc_id, _) = store_all(rows, &dsc);
     let (params_id, _) = store_all(rows, params);
     blk.assume(rows, Bus::NpSlot, &[c, 1, ind, lvls, ds_id, c, ind, 0]);
-    rows.assume(Bus::NpMap, &[7, 0, 0, 0, params_id, lvls, ds_id, dsc_id]);
+    let lnil = rows.levels(&[]);
+    rows.assume(Bus::NpMap, &[7, 0, 0, 0, params_id, lnil, ds_id, dsc_id]);
     let mut fields = blk.with_hdr(rows);
     fields.extend(with_hdra(rows, blk, params_id, sh_lv));
     fields.extend([
@@ -2438,6 +2440,7 @@ fn key_fields(
         ("ctor", ind),
         ("n_ihs", 0),
         ("dsc", dsc_id),
+        ("lnil", lnil),
     ]);
     (fields, dsc)
 }
@@ -2545,6 +2548,32 @@ fn key() {
         let reason = format!("{MISSING}NpScopeA");
         rows.reject(&m, &reason, Expect::Bus(Bus::NpScopeA), label);
     }
+    // Rejected: the move read at a nonempty level array, with the map stated there (op 7 reads
+    // no level array, so `classKeyCanon` is read at `lnil`, N2 v2.11 issue 98).
+    let (mut rows, slots) = with_nat();
+    let blk = Blk::new(&mut rows, &slots[..1], 1);
+    let lnil = rows.levels(&[]);
+    let nat = ce::cnst(slots[0], vec![]);
+    let (mut fields, dsc) = key_fields(&mut rows, &blk, 0, slots[0], lnil, &[nat], params, lnil);
+    let zero = rows.zero();
+    let levels = rows.levels(&[zero]);
+    let get = |name: &str| fields.iter().find(|(n, _)| *n == name).unwrap().1;
+    let (params_id, ds_id, dsc_id) = (get("hdra_params"), get("ds"), get("dsc"));
+    rows.assume(Bus::NpMap, &[7, 0, 0, 0, params_id, levels, ds_id, dsc_id]);
+    let (dsc_stored, _) = store_all(&mut rows, &dsc);
+    assert_eq!(dsc_stored, dsc_id);
+    rows.assume(Bus::NpScopeA, &[dsc_id, blk.n_p(), 0]);
+    for field in fields.iter_mut().filter(|(n, _)| *n == "lnil") {
+        field.1 = levels;
+    }
+    rows.row("np-classes-key", &fields);
+    let air = air_of(&m, "np-classes-key");
+    rows.reject(
+        &m,
+        "lnil is not the empty level array",
+        Expect::Air(air),
+        "nonempty lnil",
+    );
 }
 
 /// On 36 generated keys over `nP = 1`, `NpKeyOk` reads con-leche's `classKeyCanon`: the moved

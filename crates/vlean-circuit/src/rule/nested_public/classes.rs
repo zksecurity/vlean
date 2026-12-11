@@ -718,11 +718,15 @@ pub(super) fn hdra(r: &mut Rule<'_>) -> [E; 12] {
 /// Class `c`'s key `w.read.classes[c]`: the motive slot `NpSlot(K, s, 1, ind, lvls, ds, c, …)`
 /// (a motive's `cls` is its class ordinal), moved to the block's parameters by
 /// GenRec.lean classKeyCanon (`:485–487`, `ds.map (targetCanonParams params)`, op 7 of `NpMap`
-/// with `params` the header's). Returns `ind`, `lvls` and the moved `ds`.
+/// with `params` the header's). Op 7 reads no level array, so the map is read at the row's empty
+/// level array `lnil`, as every producer of op 7 states it (N2 v2.11, issue 98). Returns `ind`,
+/// `lvls` and the moved `ds`.
 fn class_key(r: &mut Rule<'_>, cls: E, params: E) -> [E; 3] {
     let k = key(r);
-    let [s, ind, lvls, ds, ctor, n_ihs, dsc] =
-        ["s", "ind", "lvls", "ds", "ctor", "n_ihs", "dsc"].map(|name| r.n(name));
+    let [s, ind, lvls, ds, ctor, n_ihs, dsc, lnil] =
+        ["s", "ind", "lvls", "ds", "ctor", "n_ihs", "dsc", "lnil"].map(|name| r.n(name));
+    let [snoc, ..] = r.la(lnil.clone());
+    r.eq(snoc, c(0));
     // Relies on `motive = 1` fixed here: `ctor`, `nIhs` (no field of `.motive`) stay unread;
     // the header's slot rows pin them.
     r.need_fact(np_slot(
@@ -742,7 +746,7 @@ fn class_key(r: &mut Rule<'_>, cls: E, params: E) -> [E; 3] {
         c(0),
         c(0),
         params,
-        lvls.clone(),
+        lnil,
         ds,
         dsc.clone(),
     ));

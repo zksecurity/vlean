@@ -284,7 +284,7 @@ pub(crate) enum NpFact {
     NpProgScoped(Id, u64, Id, u64, u64),
     /// `NpGrpCheck(block:EA, first:N, hi_p:N, us:LA, ds:EA, g_n:EA, g_t:EA, j:N)`: `hinst ∧ hkty` for members `≥ j`
     NpGrpCheck(Id, u64, u64, Id, Id, Id, Id, u64),
-    /// `NpGrpNews(block:EA, first:N, hi_p:N, us:LA, ds:EA, g_n:EA, g_t:EA, j:N, keys:EA, holes:EA, bases:EA)`: `grpKeys`/`grpNews`/`grpHoles` of the first `j`
+    /// `NpGrpNews(block:EA, first:N, hi_p:N, us:LA, ds:EA, g_n:EA, g_t:EA, j:N, keys:EA, holes:EA, bases:EA)`: `keys`/`bases` = `grpKeys`/`grpNews` of `grp.drop j` (suffix `map`); `holes` carried unchanged = the reader's `NpMap` op 12 output (v2.11)
     NpGrpNews(Id, u64, u64, Id, Id, Id, Id, u64, Id, Id, Id),
     /// `NpU4(block:EA, first:N, hi:N, ks:EA, nds:EA, cur:E, i:N)`: U4 for fields `≥ i`
     NpU4(Id, u64, u64, Id, Id, Id, u64),
@@ -300,7 +300,7 @@ pub(crate) enum NpFact {
     NpKeyAt(Id, u64, u64, Id, Id, Id),
     /// `NpCtorEntry(block:EA, first:N, container:C, k:C, ok:N, n_pc:N, n_f:N)`: `nestCtorEntry C (find k)`
     NpCtorEntry(Id, u64, Id, Id, u64, u64, u64),
-    /// `NpContainer(block:EA, first:N, container:C, i:N, acc:EA, first_pc:N)`: `caps.ctors.take i` filtered; `first` = nPc of the first kept entry (0 if none)
+    /// `NpContainer(block:EA, first:N, container:C, i:N, acc:EA, first_pc:N)`: `(caps.ctors.drop i).filterMap …` (suffix); `firstPc` = the head's nPc (0 if empty); read at 0 (v2.11)
     NpContainer(Id, u64, Id, u64, Id, u64),
     /// `NpContainerRes(block:EA, first:N, container:C, n_pc:N, cs:EA)`: `nestContainer ctx C = some (nPc, cs)`
     NpContainerRes(Id, u64, Id, u64, Id),
@@ -542,7 +542,7 @@ pub(crate) enum NpFact {
     NpMemIdx(Id, u64, u64, u64),
     /// `NpCtorOk(block:EA, first:N, t:N, j:N)`: C10, C19
     NpCtorOk(Id, u64, u64, u64),
-    /// `NpRecFlag(block:EA, first:N, t:N, j:N, acc:N)`: C9 running OR
+    /// `NpRecFlag(block:EA, first:N, t:N, j:N, acc:N)`: C9 `syntacticRecursive` from `(t, j)` on: `(ctors_t.drop j).any p || (members.drop (t+1)).any …` (v2.11)
     NpRecFlag(Id, u64, u64, u64, u64),
     /// `NpOk(block:EA, first:N, g:N)`: group `g` done (0 header … 9 aux)
     NpOk(Id, u64, u64),
