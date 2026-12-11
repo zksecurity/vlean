@@ -2,7 +2,7 @@
 """Generate the nested public bus contract from its table.
 
 Reads crates/vlean-circuit/src/rule/nested_public/contract.tsv (one bus per line: family, bus,
-fixed index, fields in order, meaning) and writes:
+index, fields in order, meaning) and writes:
 
 * the generated region of the `Bus` enum in crates/vlean-circuit/src/air.rs;
 * crates/vlean-circuit/src/rule/nested_public/contract.rs (message builders and `DECLS`);
@@ -13,6 +13,11 @@ it writes nothing: it formats what it would write with rustfmt and fails unless 
 file equals the committed one byte for byte. The kernel test
 `the_bus_contract_is_declared_consistently` runs that check, so a hand edit of a generated file
 (a swapped field, a renamed argument) fails it.
+
+The bus ids are contiguous: the hand-written variants of `Bus` take 0, 1, … in declaration order
+(no explicit discriminant), and the table's rows take the following ids in table order. A table
+whose index column is not that sequence is refused, so removing or adding a row means
+renumbering the rows after it.
 """
 import re
 import subprocess
@@ -68,10 +73,32 @@ def read_table():
         sys.exit("duplicate bus name")
     missing = [b["name"] for b in buses if b["index"] is None]
     if missing:
-        sys.exit(f"give every bus a fixed index (next free: {max(b['index'] or 0 for b in buses) + 1}): {missing}")
-    if len({b["index"] for b in buses}) != len(buses):
-        sys.exit("duplicate bus index")
+        sys.exit(f"give every bus an index: {missing}")
     return buses
+
+
+def hand_written(head):
+    """The number of hand-written `Bus` variants, which must carry no explicit discriminant."""
+    enum = head.split("pub enum Bus {\n", 1)[1]
+    count = 0
+    for line in enum.splitlines():
+        line = line.strip()
+        if not line or line.startswith("//") or line.startswith("#"):
+            continue
+        if not re.fullmatch(r"[A-Z][A-Za-z0-9]*,", line):
+            sys.exit(f"{AIR}: hand-written bus with an explicit discriminant: {line}")
+        count += 1
+    return count
+
+
+def check_indices(buses, first):
+    """The table's ids are `first, first + 1, …` in table order (no gap, no duplicate)."""
+    for position, bus in enumerate(buses):
+        if bus["index"] != first + position:
+            sys.exit(
+                f"{TABLE}: {bus['name']} has index {bus['index']}, expected {first + position}: "
+                "bus ids are contiguous, renumber the rows from here on"
+            )
 
 
 def signature(bus):
@@ -84,8 +111,7 @@ def width(bus):
 
 def enum_region(buses):
     lines = [BEGIN]
-    # Every bus has a fixed index, so removing a bus leaves its index unused and adding one
-    # never moves another; a new row takes the next index after the largest in the table.
+    # The ids continue the hand-written buses' contiguously, in table order (`check_indices`).
     for bus in buses:
         lines.append(f"    /// `{bus['name']}({signature(bus)})`: {bus['doc']}\n")
         lines.append(f"    {bus['name']} = {bus['index']},\n")
@@ -243,6 +269,7 @@ def main():
         sys.exit(f"{AIR}: missing the generated region markers")
     head, rest = air.split(BEGIN)
     _, tail = rest.split(END)
+    check_indices(buses, hand_written(head))
     outputs = {
         AIR: head + enum_region(buses) + tail,
         CIRCUIT: circuit(buses),

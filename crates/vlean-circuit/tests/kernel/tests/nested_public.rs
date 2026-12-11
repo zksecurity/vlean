@@ -183,8 +183,8 @@ fn the_nested_rule_citations_resolve() {
 
 /// The contract is declared once: the generated declarations follow the table
 /// (`rule/nested_public/contract.tsv`, regenerate with `scripts/nested-public-contract.py`),
-/// names and buses are unique, every name is the bus's own, the new buses follow the existing
-/// ones, and `vlean-refcheck` knows every bus at its width.
+/// names and buses are unique, every name is the bus's own, the table's buses take the ids after
+/// the hand-written ones in table order, and `vlean-refcheck` knows every bus at its width.
 #[test]
 fn the_bus_contract_is_declared_consistently() {
     use vlean_circuit::rule::nested_public::contract::{Ty, DECLS};
@@ -225,20 +225,21 @@ fn the_bus_contract_is_declared_consistently() {
             .map(|(_, ty)| format!("{ty:?}"))
             .collect();
         assert_eq!(types, declared, "{}: regenerate the contract", decl.name);
-        if let Ok(index) = row[2].parse::<u16>() {
-            assert_eq!(decl.bus.index(), index, "{}", decl.name);
-        }
+        assert_eq!(
+            decl.bus.index(),
+            row[2].parse::<u16>().unwrap(),
+            "{}",
+            decl.name
+        );
     }
     let names: std::collections::BTreeSet<_> = DECLS.iter().map(|decl| decl.name).collect();
     let buses: std::collections::BTreeSet<_> = DECLS.iter().map(|decl| decl.bus.index()).collect();
     assert_eq!((names.len(), buses.len()), (DECLS.len(), DECLS.len()));
-    // `BlockSpecPrefix` and `BlockType` are restored at their `1c75dc83` indices.
-    let restored = [57, 106];
+    let first = DECLS[0].bus.index();
     let rows = Rows::new();
-    for decl in DECLS {
+    for (position, decl) in DECLS.iter().enumerate() {
         assert_eq!(format!("{:?}", decl.bus), decl.name);
-        let index = decl.bus.index();
-        assert!(index >= 194 || restored.contains(&index), "{}", decl.name);
+        assert_eq!(decl.bus.index(), first + position as u16, "{}", decl.name);
         assert!(
             vlean_cert::schema::NESTED_PUBLIC_FAMILIES.contains(&decl.family),
             "{}",
@@ -261,6 +262,54 @@ fn the_bus_contract_is_declared_consistently() {
         )
         .is_err());
     }
+}
+
+/// The bus ids are contiguous: `0..N` for the `N` variants of `Bus`, with no gap and no
+/// duplicate. The hand-written variants carry no explicit discriminant, so Rust numbers them
+/// `0, 1, …`; the generated ones carry the ids of `contract.tsv`, which must continue that
+/// sequence. The enum is read from `air.rs`, and the ids read for the generated variants are
+/// compared with the compiled `Bus` values, so a removed bus cannot leave a hole silently.
+#[test]
+fn bus_ids_are_contiguous() {
+    use vlean_circuit::rule::nested_public::contract::DECLS;
+    let source = include_str!("../../../src/air.rs");
+    let enum_body = source
+        .split_once("pub enum Bus {\n")
+        .and_then(|(_, rest)| rest.split_once("\n}\n"))
+        .expect("the Bus enum")
+        .0;
+    let mut ids: Vec<(String, u16)> = Vec::new();
+    let mut generated = false;
+    for line in enum_body.lines().map(str::trim) {
+        if line.starts_with("// BEGIN nested public buses") {
+            generated = true;
+        }
+        if line.is_empty() || line.starts_with("//") || line.starts_with('#') {
+            continue;
+        }
+        let variant = line.strip_suffix(',').expect("one variant per line");
+        let (name, id) = match variant.split_once(" = ") {
+            Some((name, id)) => {
+                assert!(generated, "{name}: hand-written bus with a discriminant");
+                (name, id.parse::<u16>().unwrap())
+            }
+            None => {
+                assert!(!generated, "{variant}: generated bus without an id");
+                (variant, ids.last().map_or(0, |(_, id)| id + 1))
+            }
+        };
+        ids.push((name.to_string(), id));
+    }
+    let numbered: Vec<u16> = ids.iter().map(|(_, id)| *id).collect();
+    let expected: Vec<u16> = (0..ids.len() as u16).collect();
+    assert_eq!(numbered, expected, "bus ids are not contiguous");
+    // The ids read here are the compiled ones.
+    assert_eq!(Bus::Range.index(), 0);
+    for decl in DECLS {
+        let read = ids.iter().find(|(name, _)| name == decl.name).unwrap().1;
+        assert_eq!(read, decl.bus.index(), "{}", decl.name);
+    }
+    assert_eq!(ids.last().unwrap().1, DECLS.last().unwrap().bus.index());
 }
 
 /// The key has exactly 254 AIRs, within the recursion verifier's 256: 238 before the port, the
