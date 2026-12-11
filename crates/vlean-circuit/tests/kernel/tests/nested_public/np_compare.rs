@@ -932,3 +932,171 @@ fn stream_lam() {
         "stream lam over the limit",
     );
 }
+
+/// The field value `p - 1` of BabyBear: a natural `n - 1` at `n = 0`.
+const MINUS_ONE: u64 = 2_013_265_920;
+
+/// `cmp-pi`, `tele-next`, `tele-last` and `lam-peel` with each guard and height failing alone:
+/// no fuel (`fuel = 0`, `n = 0`), the premise stated at `fuel - 1`; a premise read at the row's
+/// own height, derived there too.
+#[test]
+fn guards_and_heights() {
+    let m = Mutations::new();
+    // `cmp-pi` at fuel 0.
+    let mut np = cmp_pi_rows(true);
+    let (s0, _) = sort0_and_pi(&mut np.rows);
+    let nil = np.rows.exprs(&[]);
+    np.assume_k(Bus::NpTele, &[0, 2, MINUS_ONE, 0, nil, s0, s0, s0, s0]);
+    np.rows.set("np-compare-cmp-pi", 0, "fuel", 0);
+    np.rows.reject(
+        &m,
+        "has no fuel",
+        Expect::Bus(Bus::Range12),
+        "cmp-pi at fuel 0",
+    );
+    // `cmp-pi` reading its telescope at its own height.
+    let mut np = cmp_pi_rows(true);
+    let s0 = np.rows.sort_zero();
+    np.tele_last(3, 0, 0, &[], s0, s0);
+    np.rows.set("np-compare-cmp-pi", 0, "h_t", 3);
+    np.rows.reject(
+        &m,
+        BELOW,
+        Expect::Bus(Bus::Range12),
+        "cmp-pi telescope height",
+    );
+    // `tele-next` at fuel 0: its domain compared at fuel 0, its rest stated at `fuel - 1`.
+    let mut np = tele_next_rows(2, 2);
+    let (s0, _) = sort0_and_pi(&mut np.rows);
+    np.cmp_refl(0, 0, 0, s0);
+    let fv = np.rows.fvar(0, s0);
+    let list = np.rows.exprs(&[fv]);
+    np.assume_k(Bus::NpTele, &[0, 2, MINUS_ONE, 1, list, s0, s0, s0, s0]);
+    np.rows.set("np-compare-tele-next", 0, "fuel", 0);
+    np.rows.reject(
+        &m,
+        "has no fuel",
+        Expect::Bus(Bus::Range12),
+        "tele-next at fuel 0",
+    );
+    // `tele-next` and `tele-last` reading the domain comparison at their own height.
+    let mut np = tele_next_rows(2, 2);
+    let (s0, _) = sort0_and_pi(&mut np.rows);
+    np.assume_k(Bus::NpCmp, &[0, 3, 1, 0, s0, s0]);
+    np.rows.set("np-compare-tele-next", 0, "h_d", 3);
+    np.rows.reject(
+        &m,
+        BELOW,
+        Expect::Bus(Bus::Range12),
+        "tele-next domain height",
+    );
+    for (height, value) in [("h_d", 2), ("h_b", 2)] {
+        let mut np = Np::new();
+        let s0 = np.rows.sort_zero();
+        np.tele_last(2, 0, 0, &[], s0, s0);
+        let d = if height == "h_d" { 0 } else { 1 };
+        np.assume_k(Bus::NpCmp, &[0, 2, 0, d, s0, s0]);
+        np.rows.set("np-compare-tele-last", 0, height, value);
+        np.rows.reject(
+            &m,
+            BELOW,
+            Expect::Bus(Bus::Range12),
+            &format!("tele-last {height}"),
+        );
+    }
+    // `lam-peel` peeling no binder, its rest stated at `n - 1`.
+    let mut np = lam_peel_rows(true);
+    let s0 = np.rows.sort_zero();
+    let b0 = np.rows.bvar(0);
+    let fv = np.rows.fvar(0, s0);
+    let list = np.rows.exprs(&[fv]);
+    np.assume_k(Bus::NpLamTele, &[0, 1, MINUS_ONE, 1, list, s0, b0, s0, b0]);
+    np.rows.set("np-compare-lam-peel", 0, "n", 0);
+    np.rows.reject(
+        &m,
+        "peels no binder",
+        Expect::Bus(Bus::Range12),
+        "lam-peel at n = 0",
+    );
+    // `lam-peel` reading its rest at its own height.
+    let mut np = lam_peel_rows(true);
+    let s0 = np.rows.sort_zero();
+    let b0 = np.rows.bvar(0);
+    let fv = np.rows.fvar(0, s0);
+    let list = np.rows.exprs(&[fv]);
+    np.assume_k(Bus::NpLamTele, &[0, 2, 0, 1, list, s0, b0, s0, b0]);
+    np.rows.set("np-compare-lam-peel", 0, "h_r", 2);
+    np.rows
+        .reject(&m, BELOW, Expect::Bus(Bus::Range12), "lam-peel rest height");
+}
+
+/// The opened domain of a telescope over a non-empty `fvs`: `tele-last` at depth 1 over
+/// `[fvar 0]` with the domain `bvar 0` on both sides, opened to `fvar 0` (`NpInstL`), whose
+/// local is `fvar 1 : fvar 0`. Refused: the local at another depth, and the new list not
+/// `[local] ++ fvs`.
+#[test]
+fn open_cons_over_a_variable() {
+    let m = Mutations::new();
+    let build = || {
+        let mut np = Np::new();
+        let s0 = np.rows.sort_zero();
+        let f0 = np.rows.fvar(0, s0);
+        let b0 = np.rows.bvar(0);
+        let fvs = np.rows.exprs(&[f0]);
+        np.assume(Bus::NpInstL, &[b0, fvs, 0, f0]);
+        let fv = np.rows.fvar(1, f0);
+        let nil = np.rows.exprs(&[]);
+        let one = np.rows.exprs(&[fv]);
+        let out = np.concat(&[fv], &[f0]);
+        np.cmp_refl(0, 0, 1, f0);
+        np.assume(Bus::NpInstL, &[s0, out, 0, s0]);
+        np.cmp_refl(0, 0, 2, s0);
+        let fields = [("b", 0), ("h", 2), ("fuel", 0), ("d", 1), ("fvs", fvs)];
+        let sides = [
+            ("a", b0),
+            ("x", s0),
+            ("a2", b0),
+            ("y", s0),
+            ("ox", s0),
+            ("oy", s0),
+        ];
+        let open = [
+            ("left", f0),
+            ("opened", f0),
+            ("fv", fv),
+            ("nil", nil),
+            ("one", one),
+            ("fvs_prime", out),
+        ];
+        np.row_k(
+            "np-compare-tele-last",
+            &[&fields[..], &sides, &open, &[("h_d", 1), ("h_b", 1)]].concat(),
+        );
+        np
+    };
+    build().rows.accept(&m);
+    let mut np = build();
+    let s0 = np.rows.sort_zero();
+    let f0 = np.rows.fvar(0, s0);
+    let other = np.rows.fvar(2, f0);
+    np.rows.set("np-compare-tele-last", 0, "fv", other);
+    np.rows.reject(
+        &m,
+        SHAPE,
+        shape(&m, "np-compare-tele-last"),
+        "local at another depth",
+    );
+    let mut np = build();
+    let s0 = np.rows.sort_zero();
+    let f0 = np.rows.fvar(0, s0);
+    let wrong = np.rows.exprs(&[f0]);
+    np.assume(Bus::NpInstL, &[s0, wrong, 0, s0]);
+    np.assume_k(Bus::NpCmp, &[0, 1, 0, 2, s0, s0]);
+    np.rows.set("np-compare-tele-last", 0, "fvs_prime", wrong);
+    np.rows.reject(
+        &m,
+        "missing structural premise Concat(",
+        Expect::Bus(Bus::Concat),
+        "new list not local :: fvs",
+    );
+}
