@@ -5,7 +5,7 @@ the same staged contexts, sort checks and elimination flags as the
 nonrecursive family rule. The structural premises that distinguish the
 two paths are the uniformity check and the fold that pairs recursive
 fields with induction hypotheses and calls. The recursive opening also
-records LocalsAfter on parameters and fields (rule/family.rs:867); the Rust
+records LocalsAfter on parameters and fields (rule/family.rs:865); the Rust
 checks it on both paths, while the nonrecursive certificate leaves it implicit.
 
 The added RecursiveSeparation premise mirrors con-leche's U4 guard
@@ -66,16 +66,16 @@ def RecursiveSeparation (fields walked recursiveFields resultIndices : List Expr
 structure RecursiveFieldView (annotations : Nat → Option Nat) (ΓF : Context)
     (b : Block) (m : Member) (params : List Expr) (minDepth : Nat) (domain terminal : Expr)
     (args domains : List Expr) (cursor : Expr) : Prop where
-  -- rule/family.rs:1213–1222
+  -- rule/family.rs:1211–1220
   occurs : Occurs domain [recursiveFamily b m] true
   uniform : Uniform domain [recursiveFamily b m] params (universes b.numUniverses b.large.toNat)
-  -- rule/family.rs:1223–1241
+  -- rule/family.rs:1221–1239
   order : LocalsAfter args minDepth
   opens : Opens annotations ΓF false 0 domain args domains cursor
   reduces : Reduces ΓF cursor terminal
   independentDomains : ∀ a ∈ domains, Occurs a [recursiveFamily b m] false
 
--- rule/family.rs:1112–1202. A single fold collects hypotheses and calls
+-- rule/family.rs:1110–1200. A single fold collects hypotheses and calls
 -- in field order. An erased occurrence sets the recursive flag but
 -- supplies neither a hypothesis nor a call.
 inductive RecursiveFields (annotations : Nat → Option Nat) (ΓF : Context)
@@ -93,7 +93,7 @@ inductive RecursiveFields (annotations : Nat → Option Nat) (ΓF : Context)
       (absent : Occurs terminal [recursiveFamily b m] false) :
       RecursiveFields annotations ΓF b m params minDepth motive recApplied
         (fields ++ [x]) (domains ++ [domain]) hyps calls (walked ++ [closeArguments args argumentDomains terminal]) recursiveFields true
-  -- rule/family.rs:1244–1300. The target has the same parameters.
+  -- rule/family.rs:1242–1298. The target has the same parameters.
   | recursive (fields domains hyps calls walked recursiveFields args argumentDomains indices : List Expr)
       (x domain terminal cursor hypType call : Expr) (hypDepth : Nat) (wasRecursive : Bool)
       (step : RecursiveFields annotations ΓF b m params minDepth motive recApplied fields domains hyps calls walked recursiveFields wasRecursive)
@@ -109,34 +109,34 @@ inductive RecursiveFields (annotations : Nat → Option Nat) (ΓF : Context)
 structure RecursiveConstructorOpening (annotations : Nat → Option Nat) (ΓF : Context)
     (b : Block) (m : Member) (c : Constructor) (params fields prefixVars paramDomains domains resultIndices : List Expr)
     (shifted : Expr) : Prop where
-  -- rule/family.rs:843–852
+  -- rule/family.rs:841–850
   shift : LInst c.type (universes b.numUniverses b.large.toNat) shifted
-  -- rule/family.rs:864–901, rule.rs:546–572
+  -- rule/family.rs:862–899, rule.rs:552–578
   telescope : Opens annotations ΓF true params.length shifted (params ++ fields) (paramDomains ++ domains)
     (apps (recursiveFamily b m) (params ++ resultIndices))
   paramCount : paramDomains.length = params.length
   fieldCount : fields.length = c.numFields
   indexCount : resultIndices.length = m.numIndices
-  -- rule/family.rs:867,1055–1056
+  -- rule/family.rs:865,1053–1054
   order : LocalsAfter (params ++ fields) 0
   fieldOrder : LocalsAfter fields (arrayFvb prefixVars)
-  -- rule.rs:934–945,546–572
+  -- rule.rs:940–951,552–578
   independentParams : ∀ a ∈ paramDomains, Occurs a [recursiveFamily b m] false
   independentIndices : ∀ a ∈ resultIndices, Occurs a [recursiveFamily b m] false
 
 structure RecursiveMinor (fields prefixVars resultIndices hyps calls : List Expr)
     (motive minor ctorApp : Expr) (minorDepth : Nat) (minorType rhs : Expr) : Prop where
-  -- rule/family.rs:1052–1054,1067–1089
+  -- rule/family.rs:1050–1052,1065–1087
   localExpr : minor = .fvar minorDepth minorType
   orderedHyps : LocalsAfter hyps (max (arrayFvb fields) (arrayFvb prefixVars))
   typeShape : ClosePi Abs (.app (apps motive resultIndices) ctorApp) (fields ++ hyps) minorType
-  -- rule/family.rs:1103–1109
+  -- rule/family.rs:1101–1107
   equationBody : CloseLam Abs (apps (apps minor fields) calls) (prefixVars ++ fields) rhs
 
 structure RecursiveConstructor (annotations : Nat → Option Nat) (ΓF ΓR : Context)
     (b : Block) (m : Member) (c : Constructor) (params prefixVars : List Expr)
     (motive minor : Expr) (blockLevel : Level) (erasable recursive : Bool) : Prop where
-  -- rule/family.rs:842
+  -- rule/family.rs:840
   formed : ∃ u, HasSort ΓF c.type u
   shape : ∃ (shifted : Expr) (fields paramDomains domains resultIndices hyps calls walked recursiveFields : List Expr)
       (minorDepth : Nat) (minorType : Expr) (sorts : List Level),
@@ -149,7 +149,7 @@ structure RecursiveConstructor (annotations : Nat → Option Nat) (ΓF ΓR : Con
       motive (apps recHead prefixVars) fields domains hyps calls walked recursiveFields recursive ∧
     -- added: con-leche's U4 guard on the walked constructor telescope.
     -- The existing block-absence checks and typing of honest walked forms imply this condition.
-    -- rule/family.rs:1070–1071,1112–1201 (LocalsArrayAbsent, rule/separation.rs).
+    -- rule/family.rs:1068–1069,1110–1199 (LocalsArrayAbsent, rule/separation.rs).
     RecursiveSeparation fields walked recursiveFields resultIndices ∧
     RecursiveMinor fields prefixVars resultIndices hyps calls motive minor ctorApp minorDepth minorType c.rhs ∧
     IndexedEquation ΓR arity prefixVars fields resultIndices recHead ctorApp c.rhs
@@ -157,9 +157,9 @@ structure RecursiveConstructor (annotations : Nat → Option Nat) (ΓF ΓR : Con
 structure RecursiveMember (roles : Roles) (annotations : Nat → Option Nat) (before : Context)
     (b : Block) (m : Member) : Prop where
   single : b.members = [m]
-  -- rule/family.rs:559,688,935–936
+  -- rule/family.rs:557,686,933–934
   recursive : b.recursive = true
-  -- rule/family.rs:21–42
+  -- rule/family.rs:21–40
   formed : ∃ u, HasSort before m.former.type u
   independent : Occurs m.former.type [recursiveFamily b m] false
   shape : ∃ (result blockLevel : Level) (params indices paramDomains indexDomains minors : List Expr)
@@ -172,7 +172,7 @@ structure RecursiveMember (roles : Roles) (annotations : Nat → Option Nat) (be
     let ΓR := withTypes before b roles b.entries
     IndexedFormerOpening annotations ΓF b m params indices paramDomains indexDomains shifted terminal result blockLevel ∧
     IndexedElimination b m blockLevel erasure ∧
-    -- rule/family.rs:546–553,565–576,935–936
+    -- rule/family.rs:544–551,563–574,933–934
     minors.length = m.ctors.length ∧ erasure.length = m.ctors.length ∧ recursion.length = m.ctors.length ∧
     b.recursive = recursion.any id ∧
     (∀ (i : Nat) c x erased rec, m.ctors[i]? = some c → minors[i]? = some x → erasure[i]? = some erased →

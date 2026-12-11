@@ -21,7 +21,7 @@ def directRecursiveMinor (major entry : Expr) (j : Nat) : Expr :=
   .pi major (.pi (.app (.bvar (j+1)) (.bvar 0))
     (.app (.bvar (j+2)) (.app entry (.bvar 1))))
 
-/-- rule.rs:354–370. The recursive call applies the same recursor to the
+/-- rule.rs:360–376. The recursive call applies the same recursor to the
 entire prefix and then the field, in binder order. -/
 def directRecursiveBody (major rec : Expr) (n j : Nat) : Expr :=
   let call := apps rec ((List.range (n+2)).reverse.map Expr.bvar)
