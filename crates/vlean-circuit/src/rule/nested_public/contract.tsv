@@ -41,7 +41,7 @@ tele	NpStripL	227	e:E n:N ds:EA body:E	`stripLams` — `ExprOps.lean:873`
 tele	NpPiAll	228	e:E n:N ds:EA res:E	`piBinders e = (ds, res)`, `n = |ds|` — K11
 tele	NpOpen	229	e:E n:N i:N fvs:EA body:E	`openPisAtFvars n e i = some (fvs, body)` — K9 `CoreDefs.lean:849`
 tele	NpInstPis	230	as:EA e:E out:E	`instPisWith as e = some out` — K27
-tele	NpPiDomsWith	231	xs:EA e:E ds:EA rest:E	`targetPiDomsWith xs e = some ds` — K28
+tele	NpPiDomsWith	231	xs:EA e:E ds:EA rest:E	`targetPiDomsWith xs e = some ds` and `instPisWith xs e = some rest` (one chain, the same recursion) — K28, K27
 tele	NpBvarSeq	232	xs:EA top:N	`xs = [bvar(top-1), …, bvar(top-|xs|)]` — leadingParams, structPsAt, iotaParams
 tele	NpFvarSeq	428	xs:EA base:N	`xs = [fvar(base, sort zero), …, fvar(base+|xs|-1, sort zero)]`, each entry checked by record
 level	NpLSubst	233	l:L us:LA out:L	positional `Level.subst` — K30 `Level.lean:33`

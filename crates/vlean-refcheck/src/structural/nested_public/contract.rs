@@ -87,7 +87,7 @@ pub(crate) enum NpFact {
     NpOpen(Id, u64, u64, Id, Id),
     /// `NpInstPis(as_:EA, e:E, out:E)`: `instPisWith as e = some out` — K27
     NpInstPis(Id, Id, Id),
-    /// `NpPiDomsWith(xs:EA, e:E, ds:EA, rest:E)`: `targetPiDomsWith xs e = some ds` — K28
+    /// `NpPiDomsWith(xs:EA, e:E, ds:EA, rest:E)`: `targetPiDomsWith xs e = some ds` and `instPisWith xs e = some rest` (one chain, the same recursion) — K28, K27
     NpPiDomsWith(Id, Id, Id, Id),
     /// `NpBvarSeq(xs:EA, top:N)`: `xs = [bvar(top-1), …, bvar(top-|xs|)]` — leadingParams, structPsAt, iotaParams
     NpBvarSeq(Id, u64),

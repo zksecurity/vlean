@@ -237,7 +237,7 @@ pub(crate) fn np_inst_pis(as_: E, e: E, out: E) -> Fact<3> {
     Fact(Bus::NpInstPis, [as_, e, out])
 }
 
-/// `NpPiDomsWith(xs:EA, e:E, ds:EA, rest:E)`: `targetPiDomsWith xs e = some ds` — K28
+/// `NpPiDomsWith(xs:EA, e:E, ds:EA, rest:E)`: `targetPiDomsWith xs e = some ds` and `instPisWith xs e = some rest` (one chain, the same recursion) — K28, K27
 pub(crate) fn np_pi_doms_with(xs: E, e: E, ds: E, rest: E) -> Fact<4> {
     Fact(Bus::NpPiDomsWith, [xs, e, ds, rest])
 }
