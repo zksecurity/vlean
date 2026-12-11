@@ -89,6 +89,15 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-occur-lbb-pi" => lbb_children(r, PI),
         "np-occur-lbb-let" => lbb_children(r, LET),
         "np-occur-lbb-proj" => lbb_children(r, PROJ),
+        "np-occur-nofv-bvar" => nofv_leaf(r, BVAR),
+        "np-occur-nofv-sort" => nofv_leaf(r, SORT),
+        "np-occur-nofv-const" => nofv_leaf(r, CONST),
+        "np-occur-nofv-lit" => nofv_lit(r),
+        "np-occur-nofv-app" => nofv_children(r, APP),
+        "np-occur-nofv-lam" => nofv_children(r, LAM),
+        "np-occur-nofv-pi" => nofv_children(r, PI),
+        "np-occur-nofv-let" => nofv_children(r, LET),
+        "np-occur-nofv-proj" => nofv_children(r, PROJ),
         "np-occur-neq-bvar" => neq_bvar(r),
         "np-occur-neq-fvar-level" => neq_fvar_level(r),
         "np-occur-neq-fvar-type" => neq_fvar_type(r),
@@ -678,6 +687,36 @@ fn lbb_children(r: &mut Rule<'_>, kind: u32) {
         r.need_fact(np_lbb(child, depth));
     }
     r.give_fact(np_lbb(e, k));
+}
+
+// `NpNoFv`: con-leche `hasFvar e = false` (`Kernel/ExprOps.lean:61–67`); the `.fvar` arm is
+// `true` and has no rule.
+
+/// The alternatives of `| .bvar _ | .sort _ | .const .. | .lit _ => false`: `bvar`, `sort`,
+/// `const` here.
+fn nofv_leaf(r: &mut Rule<'_>, kind: u32) {
+    let e = r.n("e");
+    r.ex(e.clone(), kind, &[]);
+    r.give_fact(np_no_fv(e));
+}
+
+/// The alternative `.lit _` of the same arm.
+fn nofv_lit(r: &mut Rule<'_>) {
+    let e = r.n("e");
+    literal(r, e.clone());
+    r.give_fact(np_no_fv(e));
+}
+
+/// `| .app f a => hasFvar f || hasFvar a`, `| .lam ty body | .forallE ty body => … || …` (one
+/// rule per alternative), `| .letE ty val body => … || … || …`, `| .proj _ _ e => hasFvar e`, at
+/// the outcome `false`: every child is `false`.
+fn nofv_children(r: &mut Rule<'_>, kind: u32) {
+    let e = r.n("e");
+    let node = r.ex(e.clone(), kind, &[]);
+    for child in children(kind, node.fields) {
+        r.need_fact(np_no_fv(child));
+    }
+    r.give_fact(np_no_fv(e));
 }
 
 /// The length of the expression array `a`.

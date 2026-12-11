@@ -87,6 +87,15 @@ that the two agree.
 | `np-occur-lbb-pi` | E: `e`; N: `k` | `NpLBB(e,k)` | — |
 | `np-occur-lbb-let` | E: `e`; N: `k` | `NpLBB(e,k)` | — |
 | `np-occur-lbb-proj` | E: `e`; N: `k` | `NpLBB(e,k)` | — |
+| `np-occur-nofv-bvar` | E: `e` | `NpNoFv(e)` | — |
+| `np-occur-nofv-sort` | E: `e` | `NpNoFv(e)` | — |
+| `np-occur-nofv-const` | E: `e` | `NpNoFv(e)` | — |
+| `np-occur-nofv-lit` | E: `e` | `NpNoFv(e)` | — |
+| `np-occur-nofv-app` | E: `e` | `NpNoFv(e)` | — |
+| `np-occur-nofv-lam` | E: `e` | `NpNoFv(e)` | — |
+| `np-occur-nofv-pi` | E: `e` | `NpNoFv(e)` | — |
+| `np-occur-nofv-let` | E: `e` | `NpNoFv(e)` | — |
+| `np-occur-nofv-proj` | E: `e` | `NpNoFv(e)` | — |
 | `np-occur-neq-bvar` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-level` | E: `x, y` | `NpNeq(x,y)` | — |
 | `np-occur-neq-fvar-type` | E: `x, y` | `NpNeq(x,y)` | — |

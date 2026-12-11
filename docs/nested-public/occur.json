@@ -939,6 +939,87 @@
       "premises": []
     },
     {
+      "rule": "np-occur-nofv-bvar",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-nofv-sort",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-nofv-const",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-nofv-lit",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-nofv-app",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-nofv-lam",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-nofv-pi",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-nofv-let",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-nofv-proj",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
       "rule": "np-occur-neq-bvar",
       "fields": {
         "x": "expression",

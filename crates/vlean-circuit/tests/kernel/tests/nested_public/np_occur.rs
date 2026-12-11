@@ -94,6 +94,15 @@ pub(super) const COVERED: &[&str] = &[
     "np-occur-lbb-pi",
     "np-occur-lbb-let",
     "np-occur-lbb-proj",
+    "np-occur-nofv-bvar",
+    "np-occur-nofv-sort",
+    "np-occur-nofv-const",
+    "np-occur-nofv-lit",
+    "np-occur-nofv-app",
+    "np-occur-nofv-lam",
+    "np-occur-nofv-pi",
+    "np-occur-nofv-let",
+    "np-occur-nofv-proj",
     "np-occur-neq-bvar",
     "np-occur-neq-fvar-level",
     "np-occur-neq-fvar-type",
@@ -3416,6 +3425,172 @@ fn lbb_agrees_with_conleche() {
         used.len(),
         10,
         "every case of looseBVarsBounded is reached: {used:?}"
+    );
+    assert!(hits[0] > 8 && hits[1] > 8, "{hits:?}");
+    rows.accept(&m);
+}
+
+// `NpNoFv`: con-leche `hasFvar e = false`.
+
+/// Add the rows deriving `NpNoFv(e)` where `e` has no free variable; return whether it has none
+/// (no rows below an `fvar`, which has no rule).
+fn nofv(rows: &mut Rows, used: &mut BTreeSet<&'static str>, e: u64) -> bool {
+    let node = rows.expr(e).node.clone();
+    let case = case_name(&node);
+    let ok = match node {
+        ExprNode::Fvar { .. } => return false,
+        ExprNode::App { .. }
+        | ExprNode::Lam { .. }
+        | ExprNode::Pi { .. }
+        | ExprNode::Let { .. }
+        | ExprNode::Proj { .. } => {
+            let mut ok = true;
+            for child in occ_children(&node) {
+                ok &= nofv(rows, used, child);
+            }
+            ok
+        }
+        _ => true,
+    };
+    if ok {
+        used.insert(case);
+        rows.row(&format!("np-occur-nofv-{case}"), &[("e", e)]);
+    }
+    ok
+}
+
+/// The leaf `case` on `e`, accepted, and refused on an `fvar`.
+fn nofv_leaf_case(case: &str, build: fn(&mut Rows, u64) -> u64) {
+    let m = Mutations::new();
+    let (mut rows, [nat, _]) = with_inductives();
+    let e = build(&mut rows, nat);
+    let mut used = BTreeSet::new();
+    assert!(nofv(&mut rows, &mut used, e));
+    assert_eq!(used, [case].into());
+    rows.accept(&m);
+    let mut rows = Rows::new();
+    let x = rows_fvar(&mut rows, 0);
+    let rule = format!("np-occur-nofv-{case}");
+    rows.row(&rule, &[("e", x)]);
+    let air = air_of(&m, &rule);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        &format!("{case} on an fvar"),
+    );
+}
+
+#[test]
+fn nofv_bvar() {
+    nofv_leaf_case("bvar", |rows, _| rows.bvar(4));
+}
+
+#[test]
+fn nofv_sort() {
+    nofv_leaf_case("sort", |rows, _| rows.sort_zero());
+}
+
+#[test]
+fn nofv_const() {
+    nofv_leaf_case("const", rows_const);
+}
+
+#[test]
+fn nofv_lit() {
+    nofv_leaf_case("lit", |rows, _| rows.nat(0));
+    nofv_leaf_case("lit", |rows, _| string(rows, ""));
+}
+
+/// The compound `case` built by `build` from two closed children, accepted; then refused with
+/// its last child an `fvar` (no `NpNoFv` for it).
+fn nofv_case(case: &str, build: fn(&mut Rows, u64, u64, u64) -> u64) {
+    let m = Mutations::new();
+    let (mut rows, [nat, _]) = with_inductives();
+    let (a, b) = (rows.bvar(0), rows.sort_zero());
+    let e = build(&mut rows, nat, a, b);
+    let mut used = BTreeSet::new();
+    assert!(nofv(&mut rows, &mut used, e));
+    assert!(used.contains(case), "{case}: {used:?}");
+    rows.accept(&m);
+    let (mut rows, [nat, _]) = with_inductives();
+    let (a, x) = (rows.bvar(0), rows_fvar(&mut rows, 0));
+    let e = build(&mut rows, nat, a, x);
+    assert!(!nofv(&mut rows, &mut BTreeSet::new(), e));
+    nofv(&mut rows, &mut BTreeSet::new(), a);
+    rows.row(&format!("np-occur-nofv-{case}"), &[("e", e)]);
+    rows.reject(
+        &m,
+        MISSING,
+        Expect::Bus(Bus::NpNoFv),
+        &format!("{case} over an fvar"),
+    );
+}
+
+#[test]
+fn nofv_app() {
+    nofv_case("app", |rows, _, a, b| rows.app(a, b));
+}
+
+#[test]
+fn nofv_lam() {
+    nofv_case("lam", |rows, _, a, b| rows.lam(a, b));
+}
+
+#[test]
+fn nofv_pi() {
+    nofv_case("pi", |rows, _, a, b| rows.pi(a, b));
+}
+
+#[test]
+fn nofv_let() {
+    nofv_case("let", |rows, _, a, b| rows.let_(a, a, b));
+}
+
+#[test]
+fn nofv_proj() {
+    nofv_case("proj", |rows, nat, _, b| rows.proj(nat, 1, b));
+}
+
+/// On generated terms, `NpNoFv(e)` is derivable exactly when con-leche's `hasFvar e` is false:
+/// the derivations of the fvar-free terms are accepted together, and for every term with a
+/// free variable the structural rows above it are refused at the missing fact.
+#[test]
+fn nofv_agrees_with_conleche() {
+    let m = Mutations::new();
+    let (mut rows, slots) = with_inductives();
+    let gen = Slots(slots);
+    let mut seed = 83;
+    let mut used = BTreeSet::new();
+    let mut hits = [0; 2];
+    for case in 0..48 {
+        let e = term(&mut seed, &gen, 3);
+        let expected = !cl::has_fvar(&e);
+        hits[usize::from(expected)] += 1;
+        if expected {
+            let id = store(&mut rows, &e);
+            assert!(nofv(&mut rows, &mut used, id), "case {case}: {e:?}");
+        } else if !matches!(e, Cl::FVar(..)) {
+            // The root's own rule, over children whose fvar-free ones are derived.
+            let (mut bad, _) = with_inductives();
+            let id = store(&mut bad, &e);
+            let node = bad.expr(id).node.clone();
+            for child in occ_children(&node) {
+                nofv(&mut bad, &mut BTreeSet::new(), child);
+            }
+            bad.row(&format!("np-occur-nofv-{}", case_name(&node)), &[("e", id)]);
+            bad.reject(
+                &m,
+                MISSING,
+                Expect::Bus(Bus::NpNoFv),
+                &format!("case {case}"),
+            );
+        }
+    }
+    assert_eq!(
+        used.len(),
+        9,
+        "every case of hasFvar = false is reached: {used:?}"
     );
     assert!(hits[0] > 8 && hits[1] > 8, "{hits:?}");
     rows.accept(&m);

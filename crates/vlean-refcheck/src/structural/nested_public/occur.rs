@@ -57,6 +57,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "lvlow" => NpFact::NpLvIn(n("l"), n("lo"), n("hi")),
         "lvlowa" => NpFact::NpLvInA(n("us"), n("lo"), n("hi")),
         "lbb" => NpFact::NpLBB(n("e"), n("k")),
+        "nofv" => NpFact::NpNoFv(n("e")),
         "neq" => NpFact::NpNeq(n("x"), n("y")),
         _ => return None,
     })
@@ -82,6 +83,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "lvlow" => lvlow(s, row, case, stores),
         "lvlowa" => lvlowa(s, row, case, stores),
         "lbb" => lbb(s, row, case, stores),
+        "nofv" => nofv(s, row, case, stores),
         "neq" => neq(s, row, case, stores),
         _ => unsupported(),
     }
@@ -478,6 +480,17 @@ fn lbb(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> R
             Ok(())
         }
     }
+}
+
+/// `NpNoFv`: con-leche `hasFvar e = false` (`Kernel/ExprOps.lean:61–67`).
+fn nofv(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
+    let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
+    let node = &stores.expressions.get(number(&row.fields, "e"))?.node;
+    shape(case_of(node) == case && case != "fvar")?;
+    for child in children(node).unwrap_or_default() {
+        s.np(NpFact::NpNoFv(child))?;
+    }
+    Ok(())
 }
 
 /// `NpNeq`: the failing case of con-leche `Expr.decEq` (`Kernel/Expr.lean:884`) or
