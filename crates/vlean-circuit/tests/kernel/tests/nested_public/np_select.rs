@@ -370,6 +370,19 @@ fn keys_and_pairs() {
         Expect::Bus(Bus::NpNeq),
         "neq unstated",
     );
+    // `pairno-neq-alias` naming other slots than the images carry.
+    let (mut t, x, hdr) = fresh();
+    let (b, f, nat, succ) = (t.block, t.first, t.nat, t.nat_succ);
+    t.assume(Bus::NpAliasNo, &[b, f, nat, succ]);
+    t.assume(Bus::NpAliasNo, &[b, f, succ, nat]);
+    pair_no(&mut t, &hdr, "alias", x.nat, x.succ, Some((succ, nat)));
+    let air = air_of(&m, "np-select-pairno-neq-alias");
+    t.rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air),
+        "alias names swapped",
+    );
     // `pairno-neq-form` on two nullary constants (the alias form holds).
     let (mut t, x, hdr) = fresh();
     pair_no(&mut t, &hdr, "form", x.nat, x.succ, None);
