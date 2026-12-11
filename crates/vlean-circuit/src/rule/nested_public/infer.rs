@@ -96,10 +96,11 @@ pub(super) fn bundle(r: &mut Rule<'_>) -> (E, E) {
 }
 
 /// The preimage guard of `encode ps` (N2 §1.8 inert, §0 level representation): every level
-/// parameter of `e` is a name of `ps`. With the header's `nu` and `L`, `formals nu` (`ps = 0`)
-/// are the raw parameters `[L, nu + L)` and `recursorFormals` (`ps = 1`) are `[0, nu + L)`:
-/// `lpb(e) ≤ nu + L`, and `NpLpLow(e, L)` when `ps = 0`.
-pub(super) fn guard(r: &mut Rule<'_>, e: E, lpb: E, ps: E) {
+/// parameter of `e` is a name of `ps`, `allLevelParamsDefined ps e` (`Level.lean:254–265`) read as
+/// `NpLpIn(e, lo, nu + L)`. With the header's `nu` and `L`, `formals nu` (`ps = 0`) are the raw
+/// parameters `[L, nu + L)` and `recursorFormals` (`ps = 1`) are `[0, nu + L)`, so
+/// `lo = ps = 0 ? L : 0`.
+pub(super) fn guard(r: &mut Rule<'_>, e: E, ps: E) {
     let k = key(r);
     let h = HEADER.map(|name| r.n(name));
     let [q, nu, n_p, large, kk, n_recs, n_aux, n_slots, n_cls, n_minors, n_rules_tot, n_tbls, rec_prefix, sort, is_prop, recursive] =
@@ -124,9 +125,8 @@ pub(super) fn guard(r: &mut Rule<'_>, e: E, lpb: E, ps: E) {
         recursive,
     ));
     r.s.boolean(r.g.clone(), ps.clone());
-    r.le(lpb, nu + large.clone());
-    let formals = r.s.and(r.g.clone(), c(1) - ps);
-    r.need_fact_when(np_lp_low(e, large), formals);
+    let lo = r.s.and(c(1) - ps, large.clone());
+    r.need_fact(np_lp_in(e, lo, nu + large));
 }
 
 /// Read a recursive premise's height `name` below the row's `h`.
@@ -394,13 +394,14 @@ fn hr_trans(r: &mut Rule<'_>) {
 }
 
 /// The `NpInert` (`rigid = false`) or `NpRigid` (`rigid = true`) conclusion of the row on `e`,
-/// after its preimage guard; `NpRigid` also needs `e.looseBVarsBounded 0` (`lbr(e) = 0`).
-fn give_head(r: &mut Rule<'_>, rigid: bool, node: Expr) {
+/// after its preimage guard; `EncodedRigid` also needs `e.looseBVarsBounded 0 = true`
+/// (`NestedPublicNormalization.lean:40`), read as `NpLBB(e, 0)`.
+fn give_head(r: &mut Rule<'_>, rigid: bool) {
     let k = key(r);
     let [s, ps, e] = ["s", "ps", "e"].map(|name| r.n(name));
-    guard(r, e.clone(), node.lpb, ps.clone());
+    guard(r, e.clone(), ps.clone());
     if rigid {
-        r.eq(node.lbr, c(0));
+        r.need_fact(np_lbb(e.clone(), c(0)));
         r.give_fact(np_rigid(&k, s, ps, e));
     } else {
         r.give_fact(np_inert(&k, s, ps, e));
@@ -409,23 +410,22 @@ fn give_head(r: &mut Rule<'_>, rigid: bool, node: Expr) {
 
 /// `Inert.sort`, `Inert.pi`, `Inert.lam`: the encoded term's node is a sort, a `∀` or a `λ`.
 fn inert_shape(r: &mut Rule<'_>, kind: u32) {
-    let node = r.ex(r.n("e"), kind, &[]);
-    give_head(r, false, node);
+    r.ex(r.n("e"), kind, &[]);
+    give_head(r, false);
 }
 
 /// `RigidTerm.pi`: `EncodedRigid` of a `∀`.
 fn rigid_pi(r: &mut Rule<'_>) {
-    let node = r.ex(r.n("e"), PI, &[]);
-    give_head(r, true, node);
+    r.ex(r.n("e"), PI, &[]);
+    give_head(r, true);
 }
 
 /// `Inert.fvar` and `RigidTerm.fvar`: `Spine e (.fvar i ty) args`.
 fn inert_fvar(r: &mut Rule<'_>, rigid: bool) {
     let [e, head, args] = ["e", "head", "args"].map(|name| r.n(name));
-    r.need(Bus::Spine, [e.clone(), head.clone(), args]);
+    r.need(Bus::Spine, [e, head.clone(), args]);
     r.ex(head, FVAR, &[]);
-    let node = expression(&mut r.s, &r.g, e);
-    give_head(r, rigid, node);
+    give_head(r, rigid);
 }
 
 /// `Inert.family`, `RigidTerm.family` (`fam = 1`: `constType` and `isInd` at the stage) and
@@ -434,11 +434,10 @@ fn inert_fvar(r: &mut Rule<'_>, rigid: bool) {
 fn inert_const(r: &mut Rule<'_>, rigid: bool, fam: u32) {
     let k = key(r);
     let [s, e, head, args, slot, us] = ["s", "e", "head", "args", "c", "us"].map(|name| r.n(name));
-    r.need(Bus::Spine, [e.clone(), head.clone(), args]);
+    r.need(Bus::Spine, [e, head.clone(), args]);
     r.ex(head, CONST, &[slot.clone(), us]);
     r.need_fact(np_stage(&k, s, slot, c(fam)));
-    let node = expression(&mut r.s, &r.g, e);
-    give_head(r, rigid, node);
+    give_head(r, rigid);
 }
 
 /// `HeadNormalAt stage ps e nf := HeadReduction e nf ∧ RawInert stage ps nf`.
@@ -528,7 +527,7 @@ fn norm_def(r: &mut Rule<'_>) {
 fn give_nph(r: &mut Rule<'_>) {
     let k = key(r);
     let [b, e] = ["b", "e"].map(|name| r.n(name));
-    r.give_fact(np_non_proof(&k, b, e));
+    r.give_fact(np_non_proof(&k, b, e, c(1)));
 }
 
 /// `nonProofHead view (.sort _) = true` and `nonProofHead view (.forallE _ _) = true`.
@@ -555,7 +554,7 @@ fn nph_lit(r: &mut Rule<'_>) {
 fn nph_fvar(r: &mut Rule<'_>) {
     let [e, i, t] = ["e", "i", "t"].map(|name| r.n(name));
     r.ex(e, FVAR, &[i, t.clone()]);
-    r.need_fact(np_ends_sort(t));
+    r.need_fact(np_ends_sort(t, c(1)));
     give_nph(r);
 }
 
@@ -571,7 +570,7 @@ fn nph_const(r: &mut Rule<'_>) {
     r.need_fact(np_view_any(&k, lvl, slot, arity.clone(), ty_c.clone()));
     let [_, _, _, len, _] = r.la(us);
     r.eq(len, arity);
-    r.need_fact(np_ends_sort(ty_c));
+    r.need_fact(np_ends_sort(ty_c, c(1)));
     give_nph(r);
 }
 
@@ -598,7 +597,7 @@ fn nph_child(r: &mut Rule<'_>, kind: u32) {
             body
         }
     };
-    r.need_fact(np_non_proof(&k, b, child));
+    r.need_fact(np_non_proof(&k, b, child, c(1)));
     give_nph(r);
 }
 
@@ -606,13 +605,13 @@ fn nph_child(r: &mut Rule<'_>, kind: u32) {
 fn ends_sort(r: &mut Rule<'_>) {
     let e = r.n("e");
     r.ex(e.clone(), SORT, &[]);
-    r.give_fact(np_ends_sort(e));
+    r.give_fact(np_ends_sort(e, c(1)));
 }
 
 /// `endsInSort (.forallE _ body) = endsInSort body`.
 fn ends_pi(r: &mut Rule<'_>) {
     let [e, t, body] = ["e", "t", "body"].map(|name| r.n(name));
     r.ex(e.clone(), PI, &[t, body.clone()]);
-    r.need_fact(np_ends_sort(body));
-    r.give_fact(np_ends_sort(e));
+    r.need_fact(np_ends_sort(body, c(1)));
+    r.give_fact(np_ends_sort(e, c(1)));
 }

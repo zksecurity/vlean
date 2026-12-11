@@ -374,6 +374,8 @@ fn run(d: &D, fun: &str, x: &[S]) -> S {
             let (id, name) = (d.atom(&x[0]), d.atom(&x[1]));
             a(&gate_first(d, id, name))
         }
+        "gateRuleKeys" => a(&gate_first(d, d.atom(&x[0]), "ruleKeys")),
+        "gateRuleShapes" => a(&gate_first(d, d.atom(&x[0]), "ruleShapes")),
         _ => panic!("no case {fun}"),
     }
 }
@@ -471,21 +473,34 @@ fn gate_first(d: &D, id: &str, name: &str) -> String {
         }),
         groups: d.list(&def("groups"), |d, y| d.group(y)),
         annotations: d
-            .list(&def("ann"), |d, y| {
-                let t = d.form(y, "t");
-                match d.r(&t[1]) {
-                    S::F(v) if v[0] == a("some") => Some((d.nat(&t[0]), d.nat(&v[1]))),
-                    _ => None,
-                }
-            })
+            .list(
+                &d.defs
+                    .get(&format!("mann-{id}-{name}"))
+                    .cloned()
+                    .unwrap_or_else(|| def("ann")),
+                |d, y| {
+                    let t = d.form(y, "t");
+                    match d.r(&t[1]) {
+                        S::F(v) if v[0] == a("some") => Some((d.nat(&t[0]), d.nat(&v[1]))),
+                        _ => None,
+                    }
+                },
+            )
             .into_iter()
             .flatten()
             .collect(),
     };
     let before = d.context(&def("ctx"));
     let src = d.sources(&def("src"));
-    let pb = d.public(&d.defs[&format!("mpb-{id}-{name}")]);
-    let wit = d.witness(&d.defs[&format!("mw-{id}-{name}")]);
+    let mut h = h;
+    let (mut pb, wit) = if name == "ruleKeys" || name == "ruleShapes" {
+        (d.public(&def("pb")), d.witness(&def("w")))
+    } else {
+        (
+            d.public(&d.defs[&format!("mpb-{id}-{name}")]),
+            d.witness(&d.defs[&format!("mw-{id}-{name}")]),
+        )
+    };
     let gate = vlean_conleche::search::cert::Gate {
         nfuel: g[0],
         ifuel: g[1],
@@ -497,7 +512,7 @@ fn gate_first(d: &D, id: &str, name: &str) -> String {
         site_fuel: g[7],
         iota_fuel: g[8],
     };
-    let t = vlean_conleche::search::cert::certificate(
+    let mut t = vlean_conleche::search::cert::certificate(
         &context::no_roles,
         &h,
         &before,
@@ -506,6 +521,46 @@ fn gate_first(d: &D, id: &str, name: &str) -> String {
         &wit,
         gate,
     );
+    let mut before = before;
+    if name == "ruleShapes" {
+        // The context of `Nested.lean`: the last rule's constructor also recorded with one more
+        // field, which the first auxiliary's rule for it claims.
+        let (gi, _) = t.aux_rules[0];
+        let np = h.groups[gi].num_params;
+        let last = pb.auxiliary[0].rules.last().unwrap().clone();
+        for r in &mut pb.auxiliary[0].rules {
+            if r.ctor == last.ctor {
+                r.num_fields += 1;
+            }
+        }
+        before.decls.ctor_data.push((
+            last.ctor,
+            np,
+            last.num_fields + 1,
+            vlean_conleche::context::Provider::At(0),
+        ));
+    }
+    if name == "ruleKeys" {
+        // The extra group of `Nested.lean`: the first auxiliary's member repeating its first
+        // constructor, and that auxiliary's rules reading it.
+        let (gi, mi) = t.aux_rules[0];
+        let mut g = h.groups[gi].clone();
+        let first = g.members[mi].ctors[0].clone();
+        let n = g.members[mi].ctors.len();
+        let old = g.members[mi].clone();
+        for m in &mut g.members {
+            if *m == old {
+                m.ctors = vec![first.clone(); n];
+            }
+        }
+        let nf0 = pb.auxiliary[0].rules[0].num_fields;
+        for r in &mut pb.auxiliary[0].rules {
+            r.ctor = first.index;
+            r.num_fields = nf0;
+        }
+        h.groups.push(g);
+        t.aux_rules[0] = (h.groups.len() - 1, mi);
+    }
     match vlean_conleche::check::check_relaxed(&h, &before, &pb, &src, &wit, &t) {
         Ok(_) => "ok".into(),
         Err(vlean_conleche::premise::PremiseId::C(f, at, _)) => match f {
@@ -518,7 +573,7 @@ fn gate_first(d: &D, id: &str, name: &str) -> String {
 }
 
 /// The V items: every one must have a case.
-const ITEMS: u32 = 40;
+const ITEMS: u32 = 42;
 
 #[test]
 fn the_models_agree_with_the_lean_definitions() {
@@ -543,7 +598,7 @@ fn the_models_agree_with_the_lean_definitions() {
                 let d = D { defs: &defs };
                 let got = run(&d, fun, &args[1..]);
                 *per_v.entry(k[1..].parse().unwrap()).or_default() += 1;
-                if got != v[4] {
+                if got != d.expand(&v[4]) {
                     let entry = mismatches
                         .entry(format!("{k} {fun}"))
                         .or_insert((0, String::new()));

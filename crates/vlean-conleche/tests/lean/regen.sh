@@ -12,7 +12,13 @@ status=0
 for pair in Corpus:corpus Nested:nested; do
   src="${pair%%:*}"
   fixture="$root/crates/vlean-conleche/tests/fixtures/${pair##*:}.sexp"
-  (cd "$root/fv" && lake env lean --run "../crates/vlean-conleche/tests/lean/$src.lean") > "$out"
+  if [ "$src" = Nested ]; then
+    # Repeated subterms of the nested corpus are shared as definitions.
+    (cd "$root/fv" && lake env lean --run "../crates/vlean-conleche/tests/lean/$src.lean") |
+      python3 -I "$root/crates/vlean-conleche/tests/lean/intern.py" > "$out"
+  else
+    (cd "$root/fv" && lake env lean --run "../crates/vlean-conleche/tests/lean/$src.lean") > "$out"
+  fi
   if [ "${1:-}" = "--write" ]; then
     cp "$out" "$fixture"
   elif ! cmp -s "$out" "$fixture"; then

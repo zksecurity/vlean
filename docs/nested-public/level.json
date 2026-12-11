@@ -71,7 +71,7 @@
       "premises": []
     },
     {
-      "rule": "np-level-lvneqa-len",
+      "rule": "np-level-lvneqa-nil-cons",
       "fields": {
         "us": "level_array",
         "vs": "level_array"
@@ -81,16 +81,69 @@
       "premises": []
     },
     {
-      "rule": "np-level-lvneqa-at",
+      "rule": "np-level-lvneqa-cons-nil",
       "fields": {
         "us": "level_array",
-        "vs": "level_array",
-        "i": "natural",
-        "a": "level",
-        "b": "level"
+        "vs": "level_array"
       },
       "ranked": false,
       "conclusion": "NpLvNeqA(us,vs)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvneqa-head",
+      "fields": {
+        "us": "level_array",
+        "vs": "level_array",
+        "nil": "level_array",
+        "a": "level",
+        "b": "level",
+        "su": "level_array",
+        "sv": "level_array",
+        "ru": "level_array",
+        "rv": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "NpLvNeqA(us,vs)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lvneqa-tail",
+      "fields": {
+        "us": "level_array",
+        "vs": "level_array",
+        "nil": "level_array",
+        "a": "level",
+        "single": "level_array",
+        "ru": "level_array",
+        "rv": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "NpLvNeqA(us,vs)",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lconcat-nil",
+      "fields": {
+        "a": "level_array",
+        "b": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LConcat(a,b)=a",
+      "premises": []
+    },
+    {
+      "rule": "np-level-lconcat-snoc",
+      "fields": {
+        "a": "level_array",
+        "b": "level_array",
+        "p": "level_array",
+        "q": "level_array",
+        "out": "level_array",
+        "x": "level"
+      },
+      "ranked": false,
+      "conclusion": "LConcat(a,b)=out",
       "premises": []
     },
     {
@@ -171,11 +224,18 @@
       "premises": []
     },
     {
-      "rule": "np-level-substa-snoc",
+      "rule": "np-level-substa-cons",
       "fields": {
         "vs": "level_array",
         "us": "level_array",
-        "out": "level_array"
+        "out": "level_array",
+        "nil": "level_array",
+        "a": "level",
+        "single": "level_array",
+        "rest": "level_array",
+        "a_prime": "level",
+        "single_prime": "level_array",
+        "rest_prime": "level_array"
       },
       "ranked": false,
       "conclusion": "NpLSubstA(vs,us)=out",

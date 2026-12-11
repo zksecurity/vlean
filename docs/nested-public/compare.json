@@ -234,7 +234,6 @@
         "x": "expression",
         "y": "expression",
         "type": "expression",
-        "side": "natural",
         "h_x": "natural",
         "h_y": "natural"
       },
