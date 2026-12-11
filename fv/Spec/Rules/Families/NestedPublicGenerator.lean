@@ -2,6 +2,7 @@
 Public nested admission: the classes' majors, literal key matching and
 the per-row readings used by the row selection (NestedPublicSelection.lean)
 and the generator input over walked data (NestedPublicWalkedGenerator.lean).
+The circuit's port is in crates/vlean-circuit/src/rule/nested_public/.
 
 The outside lookups are finite reads of the view `fe` of the preceding
 families; everything else is con-leche's pure syntax functions. Nothing here

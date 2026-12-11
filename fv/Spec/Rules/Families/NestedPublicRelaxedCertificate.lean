@@ -1,6 +1,7 @@
 /-
 Public nested admission: the relaxed certificate. The circuit implements it
-in crates/vlean-circuit/src/rule/nested_public/ (fv/README.md).
+in crates/vlean-circuit/src/rule/nested_public/ (fv/README.md, docs/rules.md
+section 9.5).
 
 Encoding, views and declared names are those of `NestedPublicLayout`. Every
 typing, normalization and comparison judgment is read at one of six fixed
