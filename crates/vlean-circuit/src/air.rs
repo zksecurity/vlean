@@ -227,9 +227,9 @@ pub enum Bus {
     NpOcc = 210,
     /// `NpOccAny(xs:EA, names:EA, lo:N, hi:N, j:N, bit:N)`: OR of `NpOcc` over `xs.drop j` — list `any`
     NpOccAny = 211,
-    /// `NpMent(e:E, slots:EA, bit:N)`: `mentionsAny` (= `mentionsAnyConst`) — `NestedPublicLayout.lean:113`, K86
+    /// `NpMent(e:E, slots:EA, bit:N)`: `mentionsAny` (= `mentionsAnyConst`) — `fv/Spec/Rules/Families/NestedPublicLayout.lean:64`, K86
     NpMent = 212,
-    /// `NpPiDomMent(e:E, slots:EA, bit:N)`: `piDomainsMention` — `:121`
+    /// `NpPiDomMent(e:E, slots:EA, bit:N)`: `piDomainsMention` — `fv/Spec/Rules/Families/NestedPublicLayout.lean:72`
     NpPiDomMent = 213,
     /// `NpPiDomsOcc(e:E, names:EA, lo:N, hi:N, n:N, bit:N)`: `Expr.piDomsOcc` — K54 `:1000`
     NpPiDomsOcc = 214,

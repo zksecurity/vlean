@@ -20,8 +20,8 @@ apps	NpRepApps	208	e:E names:EA us:LA b:N n:N out:E	`replaceApps (nestCanonSub n
 apps	NpRepConst	209	e:E names:EA us:LA holes:EA out:E	`targetAbs names us holes e` — K67 `RecCheck.lean:68`
 occur	NpOcc	210	e:E names:EA lo:N hi:N bit:N	`bit = e.nestOcc names lo hi` — K19 `Positivity.lean:259`
 occur	NpOccAny	211	xs:EA names:EA lo:N hi:N j:N bit:N	OR of `NpOcc` over `xs.drop j` — list `any`
-occur	NpMent	212	e:E slots:EA bit:N	`mentionsAny` (= `mentionsAnyConst`) — `NestedPublicLayout.lean:113`, K86
-occur	NpPiDomMent	213	e:E slots:EA bit:N	`piDomainsMention` — `:121`
+occur	NpMent	212	e:E slots:EA bit:N	`mentionsAny` (= `mentionsAnyConst`) — `fv/Spec/Rules/Families/NestedPublicLayout.lean:64`, K86
+occur	NpPiDomMent	213	e:E slots:EA bit:N	`piDomainsMention` — `fv/Spec/Rules/Families/NestedPublicLayout.lean:72`
 occur	NpPiDomsOcc	214	e:E names:EA lo:N hi:N n:N bit:N	`Expr.piDomsOcc` — K54 `:1000`
 occur	NpBOcc	215	e:E i:N bit:N	`hasLooseBVar i e` — `CoreDefs.lean:860`, K20
 occur	NpDepth	216	e:E n:N	`Expr.depth` — K16 `:319`

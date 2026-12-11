@@ -45,9 +45,9 @@ pub(crate) enum NpFact {
     NpOcc(Id, Id, u64, u64, u64),
     /// `NpOccAny(xs:EA, names:EA, lo:N, hi:N, j:N, bit:N)`: OR of `NpOcc` over `xs.drop j` — list `any`
     NpOccAny(Id, Id, u64, u64, u64, u64),
-    /// `NpMent(e:E, slots:EA, bit:N)`: `mentionsAny` (= `mentionsAnyConst`) — `NestedPublicLayout.lean:113`, K86
+    /// `NpMent(e:E, slots:EA, bit:N)`: `mentionsAny` (= `mentionsAnyConst`) — `fv/Spec/Rules/Families/NestedPublicLayout.lean:64`, K86
     NpMent(Id, Id, u64),
-    /// `NpPiDomMent(e:E, slots:EA, bit:N)`: `piDomainsMention` — `:121`
+    /// `NpPiDomMent(e:E, slots:EA, bit:N)`: `piDomainsMention` — `fv/Spec/Rules/Families/NestedPublicLayout.lean:72`
     NpPiDomMent(Id, Id, u64),
     /// `NpPiDomsOcc(e:E, names:EA, lo:N, hi:N, n:N, bit:N)`: `Expr.piDomsOcc` — K54 `:1000`
     NpPiDomsOcc(Id, Id, u64, u64, u64, u64),

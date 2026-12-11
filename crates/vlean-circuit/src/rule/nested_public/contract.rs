@@ -132,12 +132,12 @@ pub(crate) fn np_occ_any(xs: E, names: E, lo: E, hi: E, j: E, bit: E) -> Fact<6>
     Fact(Bus::NpOccAny, [xs, names, lo, hi, j, bit])
 }
 
-/// `NpMent(e:E, slots:EA, bit:N)`: `mentionsAny` (= `mentionsAnyConst`) — `NestedPublicLayout.lean:113`, K86
+/// `NpMent(e:E, slots:EA, bit:N)`: `mentionsAny` (= `mentionsAnyConst`) — `fv/Spec/Rules/Families/NestedPublicLayout.lean:64`, K86
 pub(crate) fn np_ment(e: E, slots: E, bit: E) -> Fact<3> {
     Fact(Bus::NpMent, [e, slots, bit])
 }
 
-/// `NpPiDomMent(e:E, slots:EA, bit:N)`: `piDomainsMention` — `:121`
+/// `NpPiDomMent(e:E, slots:EA, bit:N)`: `piDomainsMention` — `fv/Spec/Rules/Families/NestedPublicLayout.lean:72`
 pub(crate) fn np_pi_dom_ment(e: E, slots: E, bit: E) -> Fact<3> {
     Fact(Bus::NpPiDomMent, [e, slots, bit])
 }
