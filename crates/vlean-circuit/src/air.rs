@@ -437,7 +437,7 @@ pub enum Bus {
     NpContainerRes = 309,
     /// `NpGroupCtors(block:EA, first:N, n_pc:N, names:EA, i:N, acc:EA)`: `groupCtors` over `names.drop i`
     NpGroupCtors = 310,
-    /// `NpFrameMates(block:EA, first:N, container:C, all:EA, i:N, acc:EA)`: `nestFrameMates` over `all.take i`
+    /// `NpFrameMates(block:EA, first:N, container:C, all:EA, i:N, acc:EA)`: core `eraseDupsBy.loop` (`Init/Data/List/Basic.lean:2203–2210`) has reached state `(all.drop i, acc)` from `(all, [])`; `container` is unused by the loop (v2.10)
     NpFrameMates = 311,
     /// `NpCrest(block:EA, first:N, names:EA, us:LA, ds:EA, holes:EA, cty:E, out:E)`: `nestCrest … = some out`
     NpCrest = 312,
@@ -473,6 +473,8 @@ pub enum Bus {
     NpSeedMap = 444,
     /// `NpFvbAll(xs:EA, d:N, j:N, res:N)`: `(xs.drop j).all (·.fvarB ≤ d) = res` (`nestWalkStack`'s condition, `Positivity.lean:813–814`; v2.8)
     NpFvbAll = 445,
+    /// `NpFilterNe(xs:EA, container:C, j:N, out:EA)`: `(xs.drop j).filter (· != container) = out` (v2.10)
+    NpFilterNe = 446,
     /// `NpRow(block:EA, first:N, ctor:C, lvls:LA, ds:EA, ty:E)`: `RelaxedRows e`
     NpRow = 326,
     /// `NpRowCls(block:EA, first:N, ctor:C, lvls:LA, ds:EA, ty:E, c:N)`: (a) ∧ (b) for classes `< c`

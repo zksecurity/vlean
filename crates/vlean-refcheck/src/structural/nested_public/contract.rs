@@ -306,7 +306,7 @@ pub(crate) enum NpFact {
     NpContainerRes(Id, u64, Id, u64, Id),
     /// `NpGroupCtors(block:EA, first:N, n_pc:N, names:EA, i:N, acc:EA)`: `groupCtors` over `names.drop i`
     NpGroupCtors(Id, u64, u64, Id, u64, Id),
-    /// `NpFrameMates(block:EA, first:N, container:C, all:EA, i:N, acc:EA)`: `nestFrameMates` over `all.take i`
+    /// `NpFrameMates(block:EA, first:N, container:C, all:EA, i:N, acc:EA)`: core `eraseDupsBy.loop` (`Init/Data/List/Basic.lean:2203–2210`) has reached state `(all.drop i, acc)` from `(all, [])`; `container` is unused by the loop (v2.10)
     NpFrameMates(Id, u64, Id, Id, u64, Id),
     /// `NpCrest(block:EA, first:N, names:EA, us:LA, ds:EA, holes:EA, cty:E, out:E)`: `nestCrest … = some out`
     NpCrest(Id, u64, Id, Id, Id, Id, Id, Id),
@@ -342,6 +342,8 @@ pub(crate) enum NpFact {
     NpSeedMap(Id, u64, Id, Id, Id),
     /// `NpFvbAll(xs:EA, d:N, j:N, res:N)`: `(xs.drop j).all (·.fvarB ≤ d) = res` (`nestWalkStack`'s condition, `Positivity.lean:813–814`; v2.8)
     NpFvbAll(Id, u64, u64, u64),
+    /// `NpFilterNe(xs:EA, container:C, j:N, out:EA)`: `(xs.drop j).filter (· != container) = out` (v2.10)
+    NpFilterNe(Id, Id, u64, Id),
     /// `NpRow(block:EA, first:N, ctor:C, lvls:LA, ds:EA, ty:E)`: `RelaxedRows e`
     NpRow(Id, u64, Id, Id, Id, Id),
     /// `NpRowCls(block:EA, first:N, ctor:C, lvls:LA, ds:EA, ty:E, c:N)`: (a) ∧ (b) for classes `< c`
@@ -785,6 +787,7 @@ impl NpFact {
             "NpRootWalkAll" if v.len() == 3 => Self::NpRootWalkAll(v[0], v[1], v[2]),
             "NpSeedMap" if v.len() == 5 => Self::NpSeedMap(v[0], v[1], v[2], v[3], v[4]),
             "NpFvbAll" if v.len() == 4 => Self::NpFvbAll(v[0], v[1], v[2], v[3]),
+            "NpFilterNe" if v.len() == 4 => Self::NpFilterNe(v[0], v[1], v[2], v[3]),
             "NpRow" if v.len() == 6 => Self::NpRow(v[0], v[1], v[2], v[3], v[4], v[5]),
             "NpRowCls" if v.len() == 7 => Self::NpRowCls(v[0], v[1], v[2], v[3], v[4], v[5], v[6]),
             "NpRowClsCtor" if v.len() == 7 => {
