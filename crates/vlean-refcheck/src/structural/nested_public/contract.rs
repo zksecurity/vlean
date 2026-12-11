@@ -59,14 +59,20 @@ pub(crate) enum NpFact {
     NpWsc(Id, u64),
     /// `NpWscA(xs:EA, d:N, j:N)`: `WScoped d` for all of `xs.drop j` — K57
     NpWscA(Id, u64, u64),
-    /// `NpLpLow(e:E, lo:N)`: every level param raw index `≥ lo` — K23 with `lpb`
-    NpLpLow(Id, u64),
-    /// `NpLvLow(l:L, lo:N)`: every level param raw index `≥ lo` — K23 with `lpb`
-    NpLvLow(Id, u64),
-    /// `NpLvLowA(us:LA, lo:N)`: every level param raw index `≥ lo` — K23 with `lpb`
-    NpLvLowA(Id, u64),
+    /// `NpLpIn(e:E, lo:N, hi:N)`: `allLevelParamsDefined` at the positional range `[lo, hi)`: every level parameter of `e`, annotations included, has raw index in `[lo, hi)` (`Level.lean:254–265`; v2.5)
+    NpLpIn(Id, u64, u64),
+    /// `NpLvIn(l:L, lo:N, hi:N)`: every level parameter of `l` has raw index in `[lo, hi)` (v2.5)
+    NpLvIn(Id, u64, u64),
+    /// `NpLvInA(us:LA, lo:N, hi:N)`: every level parameter of `us` has raw index in `[lo, hi)` (`List.all`, through `LConcat`; v2.5)
+    NpLvInA(Id, u64, u64),
     /// `NpNeq(x:E, y:E)`: `(x == y) = false` (structural, annotations included) — decision 1
     NpNeq(Id, Id),
+    /// `NpLBB(e:E, k:N)`: `looseBVarsBounded k e = true` (`CL:Kernel/ExprOps.lean:47–56`; v2.5)
+    NpLBB(Id, u64),
+    /// `NpNoFv(e:E)`: `hasFvar e = false` (`CL:Kernel/ExprOps.lean:61–67`; v2.5)
+    NpNoFv(Id),
+    /// `NpScopeA(xs:EA, d:N, j:N)`: `(xs.drop j).all (fun x => x.bvarB == 0 && x.fvarB ≤ d)` (v2.5)
+    NpScopeA(Id, u64, u64),
     /// `NpTake(xs:EA, m:N, p:EA)`: `p = xs.take m` (total) — `List.take`
     NpTake(Id, u64, Id),
     /// `NpDropL(xs:EA, m:N, ys:EA)`: `ys = xs.drop m` (total) — `List.drop`
@@ -396,7 +402,7 @@ pub(crate) enum NpFact {
     NpFindN(Id, u64, u64, u64),
     /// `NpCRRec(block:EA, first:N, r:N)`: recursor `r`'s `recCls` / all `< r`
     NpCRRec(Id, u64, u64),
-    /// `NpCRRecAll(block:EA, first:N, r:N)`: recursor `r`'s `recCls` / all `< r`
+    /// `NpCRRecAll(block:EA, first:N, r:N)`: `recCls` read for every recursor in `recs.drop r`; ends at `nRecs`, read at 0 (v2.5)
     NpCRRecAll(Id, u64, u64),
     /// `NpCRead(block:EA, first:N)`: C20
     NpCRead(Id, u64),
@@ -406,19 +412,19 @@ pub(crate) enum NpFact {
     NpKeyOk(Id, u64, u64),
     /// `NpMajor(block:EA, first:N, c:N)`: J-MAJ ∧ `pubMajor` (C23a)
     NpMajor(Id, u64, u64),
-    /// `NpClsCtors(block:EA, first:N, c:N, j:N)`: `M.ctors` prefix matches (member `NpCtorE`; outside `NpContainerRes`)
+    /// `NpClsCtors(block:EA, first:N, c:N, j:N)`: `M.ctors.drop j` matches (member `NpCtorE`; outside `NpContainerRes`); ends at `nCtors`, read at 0 (v2.5)
     NpClsCtors(Id, u64, u64, u64),
     /// `NpPins(block:EA, first:N, c:N)`: J-PINS
     NpPins(Id, u64, u64),
     /// `NpPinsDs(block:EA, first:N, c:N, j:N)`: J-PINS
     NpPinsDs(Id, u64, u64, u64),
-    /// `NpMemScan(block:EA, first:N, t:N, c:N, hits:N)`: classes `< c` with `member = t+1` number `hits` (C24)
+    /// `NpMemScan(block:EA, first:N, t:N, c:N, hits:N)`: classes `≥ c` with `member = t+1` number `hits` (C24); ends at `nCls`, read at 0 (v2.5)
     NpMemScan(Id, u64, u64, u64, u64),
     /// `NpClassesStep(block:EA, first:N, c:N)`: C21–C23 below `c` / C20–C24
     NpClassesStep(Id, u64, u64),
     /// `NpClasses(block:EA, first:N)`: C21–C23 below `c` / C20–C24
     NpClasses(Id, u64),
-    /// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', nCls, 1)` for every member `t' < t`
+    /// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', 0, 1)` for every member `t' ≥ t`; ends at `k`, read at 0 (v2.5)
     NpMemScanAll(Id, u64, u64),
     /// `NpMotPos(block:EA, first:N, s:N, mp:EA)`: `mp` = `(List.range s).filter (slots[·]? is .motive)` as bvar codes, `ClassRead.lean:136–137` (v2.2)
     NpMotPos(Id, u64, u64, Id),
@@ -426,7 +432,7 @@ pub(crate) enum NpFact {
     NpMinorScan(Id, u64, u64, Id, u64, u64, u64),
     /// `NpMinorSlot(block:EA, first:N, c:N, ctor:C, s:N)`: `classMinorSlot = ok (s, ihs_s)`
     NpMinorSlot(Id, u64, u64, Id, u64),
-    /// `NpIhScan(block:EA, first:N, s:N, i:N, l:N, hits:N, t:N)`: IHs `< l` of slot `s` with field `i`
+    /// `NpIhScan(block:EA, first:N, s:N, i:N, l:N, hits:N, t:N)`: `(ihs.drop l).filter (·.1 == i)` has `hits` entries, and `t` is the first one's class (0 if none) (suffix form, v2.5)
     NpIhScan(Id, u64, u64, u64, u64, u64, u64),
     /// `NpFieldsOf(block:EA, first:N, c:N, j:N, s:N, fvs:EA, i:N)`: `classFieldsOf … i (fvs.drop i) = ok (kinds.drop i)`
     NpFieldsOf(Id, u64, u64, u64, u64, Id, u64),
@@ -595,10 +601,13 @@ impl NpFact {
             "NpDepth" if v.len() == 2 => Self::NpDepth(v[0], v[1]),
             "NpWsc" if v.len() == 2 => Self::NpWsc(v[0], v[1]),
             "NpWscA" if v.len() == 3 => Self::NpWscA(v[0], v[1], v[2]),
-            "NpLpLow" if v.len() == 2 => Self::NpLpLow(v[0], v[1]),
-            "NpLvLow" if v.len() == 2 => Self::NpLvLow(v[0], v[1]),
-            "NpLvLowA" if v.len() == 2 => Self::NpLvLowA(v[0], v[1]),
+            "NpLpIn" if v.len() == 3 => Self::NpLpIn(v[0], v[1], v[2]),
+            "NpLvIn" if v.len() == 3 => Self::NpLvIn(v[0], v[1], v[2]),
+            "NpLvInA" if v.len() == 3 => Self::NpLvInA(v[0], v[1], v[2]),
             "NpNeq" if v.len() == 2 => Self::NpNeq(v[0], v[1]),
+            "NpLBB" if v.len() == 2 => Self::NpLBB(v[0], v[1]),
+            "NpNoFv" if v.len() == 1 => Self::NpNoFv(v[0]),
+            "NpScopeA" if v.len() == 3 => Self::NpScopeA(v[0], v[1], v[2]),
             "NpTake" if v.len() == 3 => Self::NpTake(v[0], v[1], v[2]),
             "NpDropL" if v.len() == 3 => Self::NpDropL(v[0], v[1], v[2]),
             "NpStrip" if v.len() == 4 => Self::NpStrip(v[0], v[1], v[2], v[3]),

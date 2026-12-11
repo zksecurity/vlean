@@ -81,6 +81,15 @@ impl D<'_> {
         }
     }
 
+    /// `s` with every `(ref id)` replaced by its definition, recursively.
+    pub fn expand(&self, s: &S) -> S {
+        match self.r(s) {
+            S::A(x) => S::A(x.clone()),
+            S::F(v) => S::F(v.iter().map(|x| self.expand(x)).collect()),
+            S::L(v) => S::L(v.iter().map(|x| self.expand(x)).collect()),
+        }
+    }
+
     pub fn form<'b>(&'b self, s: &'b S, tag: &str) -> &'b [S] {
         match self.r(s) {
             S::F(v) if v[0] == a(tag) => &v[1..],

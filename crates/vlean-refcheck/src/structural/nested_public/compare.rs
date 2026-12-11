@@ -269,16 +269,12 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "np-compare-scalar-head" => {
             let stage = bundle(row)?;
             let [h_x, h_y] = below(row, ["h_x", "h_y"])?;
-            let [x, y, ty, side] = ["x", "y", "type", "side"].map(n);
+            let [x, y, ty] = ["x", "y", "type"].map(n);
             rigid(stage, ty)?;
             s.np(NpFact::NpHR(h_x, x, ty))?;
             s.np(NpFact::NpHR(h_y, y, ty))?;
-            let read = match side {
-                0 => x,
-                1 => y,
-                _ => return shape(false),
-            };
-            s.np(NpFact::NpNonProof(block, first, n("b"), read))
+            // The `true || _` arm: `nonProofHead view a = true`.
+            s.np(NpFact::NpNonProof(block, first, n("b"), x))
         }
         "np-compare-ls-refl" => Ok(()),
         "np-compare-ls-sort" => {

@@ -498,51 +498,48 @@ fn scalar_alias_rev() {
     );
 }
 
-/// `ScalarCompare.head` of `(λ _ : Sort 0. bvar 0) a` against `a = fvar 0 (Sort 0)`, both
-/// reducing to the rigid `a`; the non-proof reading is on side `side`.
-/// Without the rigid row when `rigid` is false; with `y = Sort 0` (which reduces only to itself)
-/// when `mismatched`.
-fn head_rows(side: u64, rigid: bool, mismatched: bool) -> Np {
+/// `ScalarCompare.head` of `x = (λ _ : Sort 0. body) arg` against `y`, both reducing to the rigid
+/// `P = Sort 0 → Sort 0`. With `left_type`, `body = P` and `arg = fvar 0 (Sort 0)`, so
+/// `nonProofHead x` is true (through `app`, `lam`, `pi`); otherwise `body = bvar 0` and `arg = P`,
+/// so `nonProofHead x` is false and only the unported `false || b` arm would apply. `y = P`, or
+/// `Sort 0` (which reduces only to itself) when `mismatched`; no rigid row unless `rigid`.
+fn head_rows(left_type: bool, rigid: bool, mismatched: bool) -> Np {
     let mut np = Np::new();
-    let s0 = np.rows.sort_zero();
-    let a = np.rows.fvar(0, s0);
-    let b0 = np.rows.bvar(0);
-    let l = np.rows.lam(s0, b0);
-    let x = np.rows.app(l, a);
+    let (s0, p) = sort0_and_pi(&mut np.rows);
+    let (body, arg) = if left_type {
+        (p, np.rows.fvar(0, s0))
+    } else {
+        (np.rows.bvar(0), p)
+    };
+    let l = np.rows.lam(s0, body);
+    let x = np.rows.app(l, arg);
     if rigid {
-        let (head, _, args) = np.spine(a);
-        np.head(
-            "np-infer-rigid-fvar",
-            0,
-            0,
-            a,
-            &[("head", head), ("args", args)],
-        );
+        np.head("np-infer-rigid-pi", 0, 0, p, &[]);
     }
-    np.assume(Bus::NpInst1, &[b0, a, 0, a]);
+    np.assume(Bus::NpInst1, &[body, arg, 0, p]);
     let beta = [
         ("h", 0),
         ("e", x),
-        ("e2", a),
+        ("e2", p),
         ("l", l),
         ("t", s0),
-        ("body", b0),
+        ("body", body),
     ];
-    np.row("np-infer-hr-beta", &[&beta[..], &[("a", a)]].concat());
-    np.refl(0, a);
-    np.ends(s0);
-    np.row_k(
-        "np-infer-nph-fvar",
-        &[("b", 0), ("e", a), ("i", 0), ("t", s0)],
-    );
-    let y = if mismatched {
-        np.refl(0, s0);
-        np.row_k("np-infer-nph-sort", &[("b", 0), ("e", s0)]);
-        s0
-    } else {
-        a
-    };
-    let fields = [("h", 1), ("x", x), ("y", y), ("type", a), ("side", side)];
+    np.row("np-infer-hr-beta", &[&beta[..], &[("a", arg)]].concat());
+    if left_type {
+        np.row_k("np-infer-nph-pi", &[("b", 0), ("e", p)]);
+        np.row_k(
+            "np-infer-nph-lam",
+            &[("b", 0), ("e", l), ("t", s0), ("body", p)],
+        );
+        np.row_k(
+            "np-infer-nph-app",
+            &[("b", 0), ("e", x), ("f", l), ("a", arg)],
+        );
+    }
+    let y = if mismatched { s0 } else { p };
+    np.refl(0, y);
+    let fields = [("h", 1), ("x", x), ("y", y), ("type", p)];
     np.row_k(
         "np-compare-scalar-head",
         &[&bundle(0)[..], &fields, &[("h_x", 0), ("h_y", 0)]].concat(),
@@ -553,23 +550,24 @@ fn head_rows(side: u64, rigid: bool, mismatched: bool) -> Np {
 #[test]
 fn scalar_head() {
     let m = Mutations::new();
-    head_rows(1, true, false).rows.accept(&m);
-    // Rejected: the redex's own head is a bound variable, which is no non-proof head.
-    head_rows(0, true, false).rows.reject(
+    head_rows(true, true, false).rows.accept(&m);
+    // Rejected: the left side's head is a bound variable, no non-proof head; the arm
+    // `false || b` is not ported (no relation carries `nonProofHead a = false`).
+    head_rows(false, true, false).rows.reject(
         &m,
         &missing("NpNonProof"),
         Expect::Bus(Bus::NpNonProof),
-        "head read on the proof side",
+        "head with a proof on the left",
     );
     // Rejected: the common reduct is not shown rigid.
-    head_rows(1, false, false).rows.reject(
+    head_rows(true, false, false).rows.reject(
         &m,
         &missing("NpRigid"),
         Expect::Bus(Bus::NpRigid),
         "head without rigidity",
     );
     // Rejected: `Sort 0` does not reduce to the other side's reduct.
-    head_rows(1, true, true).rows.reject(
+    head_rows(true, true, true).rows.reject(
         &m,
         &missing("NpHR"),
         Expect::Bus(Bus::NpHR),

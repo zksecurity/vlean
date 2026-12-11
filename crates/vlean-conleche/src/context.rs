@@ -448,3 +448,35 @@ impl Context {
         }
     }
 }
+
+// fv/Spec/TermAdmission/PointDeclarations.lean publish
+#[allow(clippy::too_many_arguments)]
+pub fn publish(
+    g: &Context,
+    i: Nat,
+    n: Nat,
+    ty: &Expr,
+    value: Option<&Expr>,
+    kind: SlotKind,
+    primitive: Nat,
+    eager: bool,
+    elim: bool,
+    string_pin: Option<StringPin>,
+    quot_pin: Option<QuotPin>,
+) -> Context {
+    let mut out = g.clone();
+    let s = &mut out.env;
+    s.kind.set(i, kind);
+    s.nat_op_class.set(i, primitive);
+    s.eager_reduce.set(i, eager);
+    s.eliminator.set(i, elim);
+    s.string_address.set(i, string_pin);
+    s.quot_address.set(i, quot_pin);
+    s.slot_type.set(i, ty.clone());
+    s.const_type.push((i, n, ty.clone(), Provider::Any));
+    if let Some(v) = value {
+        s.const_value.push((i, v.clone(), Provider::Any));
+    }
+    out.decls.universe_count.set(i, n);
+    out
+}

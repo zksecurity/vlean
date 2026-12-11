@@ -35,6 +35,12 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-shift-abspre-zero" => NpFact::NpAbsPre(0, n("c"), n("e"), n("e")),
         "np-shift-abspre-step" => NpFact::NpAbsPre(n("n"), n("c"), n("e"), n("out")),
         rule if rule.starts_with("np-shift-linst-") => NpFact::NpLInst(n("e"), n("us"), out()),
+        "np-shift-map-go-nil" => {
+            NpFact::NpMap(3, n("n1"), 0, n("n3"), n("ea"), n("la"), n("xs"), n("ea"))
+        }
+        "np-shift-map-go-cons" => {
+            NpFact::NpMap(3, n("n1"), 0, n("n3"), n("ea"), n("la"), n("xs"), n("ys"))
+        }
         "np-shift-map-nil" => NpFact::NpMap(
             n("op"),
             n("n1"),
@@ -513,7 +519,6 @@ fn map_code(case: &str) -> Option<u64> {
     Some(match case {
         "inst1" => 1,
         "lift" => 2,
-        "liftj" => 3,
         "drop" => 4,
         "droplift" => 5,
         "abspre" => 6,
@@ -529,11 +534,35 @@ fn map_code(case: &str) -> Option<u64> {
 /// Check a row of `List.map` at an operation of `NpMap` (N2 §1.1).
 fn map(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> Result<()> {
     let r = Row { row, stores };
-    let [n1, n2, n3, ea, la, xs, ys] = ["n1", "n2", "n3", "ea", "la", "xs", "ys"].map(|k| r.n(k));
+    let [n1, n3, ea, la, xs] = ["n1", "n3", "ea", "la", "xs"].map(|k| r.n(k));
     let array = |id| stores.expression_arrays.get(id).map(|a| &a.node);
-    if case == "nil" {
-        return r.shape(*array(xs)? == ArrayNode::Nil && *array(ys)? == ArrayNode::Nil);
+    match case {
+        "nil" => {
+            let (op, ys) = (r.n("op"), r.n("ys"));
+            return r
+                .shape(op != 3 && *array(xs)? == ArrayNode::Nil && *array(ys)? == ArrayNode::Nil);
+        }
+        // `mapIdx.go`, `| [], acc => acc.toList`.
+        "go-nil" => return r.shape(stores.expression_arrays.get(xs)?.len <= n3),
+        // `mapIdx.go`, `| a :: as, acc => go as (acc.push (f acc.size a))`.
+        "go-cons" => {
+            let [x, y, acc2] = ["x", "y", "ea_prime"].map(|k| r.n(k));
+            r.shape(
+                *array(acc2)?
+                    == ArrayNode::Snoc {
+                        prefix: ea,
+                        entry: y,
+                    },
+            )?;
+            let ys = r.n("ys");
+            s.premise(Fact::Get(xs, n3, x))?;
+            let size = stores.expression_arrays.get(ea)?.len;
+            s.np(NpFact::NpLift(x, n1, size, y))?;
+            return s.np(NpFact::NpMap(3, n1, 0, natural(n3 + 1)?, acc2, la, xs, ys));
+        }
+        _ => {}
     }
+    let (n2, ys) = (r.n("n2"), r.n("ys"));
     let Some(op) = map_code(case) else {
         return Err(Error(format!("unsupported shift rule {}", row.rule)));
     };
@@ -553,15 +582,14 @@ fn map(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> R
     )?;
     s.premise(Fact::Concat(xh, xt, xs))?;
     s.premise(Fact::Concat(yh, yt, ys))?;
-    let tail_n2 = if op == 3 { natural(n2 + 1)? } else { n2 };
-    s.np(NpFact::NpMap(op, n1, tail_n2, n3, ea, la, xt, yt))?;
+    s.np(NpFact::NpMap(op, n1, n2, n3, ea, la, xt, yt))?;
     match case {
         "inst1" => {
             let v = r.n("v");
             s.premise(Fact::Get(ea, 0, v))?;
             s.np(NpFact::NpInst1(x, v, n1, y))
         }
-        "lift" | "liftj" => s.np(NpFact::NpLift(x, n1, n2, y)),
+        "lift" => s.np(NpFact::NpLift(x, n1, n2, y)),
         "drop" => s.np(NpFact::NpDrop(x, n1, y)),
         "droplift" => {
             let z = r.n("z");

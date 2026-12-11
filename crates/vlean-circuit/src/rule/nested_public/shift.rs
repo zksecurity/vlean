@@ -143,14 +143,19 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-shift-linst-pi" => congruence(r, PI, linst_at(r)),
         "np-shift-linst-let" => congruence(r, LET, linst_at(r)),
         "np-shift-linst-proj" => congruence(r, PROJ, linst_at(r)),
-        // `List.map`, `| [] => []`, at any operation.
+        // `List.map`, `| [] => []`, at any operation but 3.
         "np-shift-map-nil" => map_nil(r),
-        // `List.map`, `| a :: as => f a :: map f as`, at each operation `f` of `NpMap`, and at
-        // each case of `fvarTypeD` for operation 9; operation 3 is `List.mapIdx`, whose
-        // `mapIdx.go` steps the same way with the index one further.
+        // `List.map`, `| a :: as => f a :: map f as`, at each operation `f` of `NpMap` but 3, and
+        // at each case of `fvarTypeD` for operation 9.
         "np-shift-map-inst1" => map_cons(r, 1),
         "np-shift-map-lift" => map_cons(r, 2),
-        "np-shift-map-liftj" => map_cons(r, 3),
+        // Operation 3 is `List.mapIdx (fun j d => d.liftLooseBVars n1 j)` (`IotaEq.lean:112`),
+        // defined as `go as #[]` (core `Init/Data/List/MapIdx.lean:55–60`): its facts are
+        // `NpMap(3, n1, 0, j, acc, la, xs, ys)`, `ys = go (xs.drop j) acc`, and readers of
+        // `mapIdx` pass `(j, acc) = (0, nil)`. `go`, `| [], acc => acc.toList`.
+        "np-shift-map-go-nil" => map_go_nil(r),
+        // `go`, `| a :: as, acc => go as (acc.push (f acc.size a))`.
+        "np-shift-map-go-cons" => map_go_cons(r),
         "np-shift-map-drop" => map_cons(r, 4),
         "np-shift-map-droplift" => map_cons(r, 5),
         "np-shift-map-abspre" => map_cons(r, 6),
@@ -473,10 +478,12 @@ fn linst_const(r: &mut Rule<'_>) {
     r.give_fact(np_linst(e, us, out));
 }
 
-/// `[].map f = []`, for any operation and arguments.
+/// `[].map f = []`, for any operation but 3 (`List.mapIdx`, ported as `mapIdx.go`).
 fn map_nil(r: &mut Rule<'_>) {
     let [op, n1, n2, n3, ea, la, xs, ys] =
         ["op", "n1", "n2", "n3", "ea", "la", "xs", "ys"].map(|key| r.n(key));
+    let is_go = r.s.is_zero(&r.g, op.clone() - c(3));
+    r.eq(is_go, c(0));
     for array in [&xs, &ys] {
         let [snoc, ..] = r.ea(array.clone());
         r.eq(snoc, c(0));
@@ -511,14 +518,7 @@ fn map_cons(r: &mut Rule<'_>, op: u32) {
             ys,
         )
     };
-    // Operation 3 lifts entry `j` at cutoff `n2 + j` (`List.mapIdx`): the tail's entries are one
-    // index further.
-    let tail_n2 = if op == 3 {
-        n2.clone() + c(1)
-    } else {
-        n2.clone()
-    };
-    r.need_fact(fact(tail_n2, xt, yt));
+    r.need_fact(fact(n2.clone(), xt, yt));
     match op {
         // `instantiate1 · v n1` with `v = ea[0]`.
         1 => {
@@ -528,8 +528,6 @@ fn map_cons(r: &mut Rule<'_>, op: u32) {
         }
         // `liftLooseBVars n1 n2`.
         2 => r.need_fact(np_lift(x, n1.clone(), n2.clone(), y)),
-        // Entry 0 lifted by `n1` at cutoff `n2 + 0`.
-        3 => r.need_fact(np_lift(x, n1.clone(), n2.clone(), y)),
         // `dropVars n1`.
         4 => r.need_fact(np_drop(x, n1.clone(), y)),
         // `dropVars n1`, then `liftLooseBVars n2 n3`.
@@ -589,4 +587,35 @@ fn close_cons(r: &mut Rule<'_>, kind: u32, bus: fn(E, E, E, E, E) -> Fact<5>) {
     r.need_fact(np_abs1(inner, i.clone() + j.clone(), c(0), abs.clone()));
     r.ex(out.clone(), kind, &[dom, abs]);
     r.give_fact(bus(ds, j, i, body, out));
+}
+
+/// `mapIdx.go f [] acc = acc.toList` at `xs.drop j = []` (`len(xs) <= j`): `ys = acc`.
+fn map_go_nil(r: &mut Rule<'_>) {
+    let [n1, j, acc, la, xs] = ["n1", "n3", "ea", "la", "xs"].map(|key| r.n(key));
+    let [_, _, _, len, _, _] = r.ea(xs.clone());
+    r.le(len, j.clone());
+    r.give_fact(np_map(c(3), n1, c(0), j, acc.clone(), la, xs, acc));
+}
+
+/// `mapIdx.go f (a :: as) acc = go as (acc.push (f acc.size a))` at `xs.drop j = a :: as`
+/// (`Get(xs, j) = a`), with `f i a = a.liftLooseBVars n1 i`.
+fn map_go_cons(r: &mut Rule<'_>) {
+    let [n1, j, acc, la, xs, ys, x, y, acc2] =
+        ["n1", "n3", "ea", "la", "xs", "ys", "x", "y", "ea_prime"].map(|key| r.n(key));
+    r.need(Bus::Get, [xs.clone(), j.clone(), x.clone()]);
+    let [_, _, _, size, _, _] = r.ea(acc.clone());
+    r.array(false, acc2.clone(), acc.clone(), y.clone());
+    r.need_fact(np_lift(x, n1.clone(), size, y));
+    let next = j.clone() + c(1);
+    r.need_fact(np_map(
+        c(3),
+        n1.clone(),
+        c(0),
+        next,
+        acc2,
+        la.clone(),
+        xs.clone(),
+        ys.clone(),
+    ));
+    r.give_fact(np_map(c(3), n1, c(0), j, acc, la, xs, ys));
 }
