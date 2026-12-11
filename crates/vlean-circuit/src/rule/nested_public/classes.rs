@@ -763,7 +763,9 @@ fn key_ok(r: &mut Rule<'_>) {
 
 // NestedPublicGenerator.lean MajorLiteral.member (`:73–79`) at class `c`, the key
 // `classKeyCanon w.params w.read.classes[c]` and `M = w.classes[c]` (NestedPublicRelaxedCertificate
-// .lean classes, `:230–232`).
+// .lean classes, `:230–232`); with the same reads, pubMajor's `| some t` arm (`:39–45`):
+// `let ms ← p.members[t]?; if key.lvls == p.lps.map .param && key.ds.take p.nP ==
+// pfvs.take p.nP then pure {…}` at its `true` branch, `pfvs = w.params`.
 fn major_member(r: &mut Rule<'_>) {
     let k = key(r);
     let [cls, t, m_n_idx, m_n_ctors, m_type, m_type_r, pt, former_ty, pre] = [
@@ -816,7 +818,12 @@ fn major_member(r: &mut Rule<'_>) {
     r.give_fact(np_major(&k, cls));
 }
 
-// NestedPublicGenerator.lean MajorLiteral.outside (`:80–97`) at class `c`.
+// NestedPublicGenerator.lean MajorLiteral.outside (`:80–97`) at class `c`; with the same reads,
+// pubMajor's `| none` arm (`:46–55`): `I ≠ quotName`, `targetCtorsOf` (`constructors`), the
+// `if ds.length == nPc && ds.all … && ds.any …` at `true` (`arity`, `scope`, `nested`), and
+// pubOutsideIdx (`:27–33`): pubOutsideFormer's `indInfo` arm at `formerDefHeaded cv = false`
+// (`stored`, `literal`, the `NpLInst`), `instPisWith ds ty` (`inst`) and `piBinders`' `(ibs,
+// .sort _)` arm (`sort`), `nIdx = ibs.length`. `sameLevel` (`ClEq`) is MajorLiteral's alone.
 fn major_outside(r: &mut Rule<'_>) {
     let k = key(r);
     let [cls, np, cs, dst, arity, vty, nparams, v_n_idx, all, ctors, pn, pbs, pres, ty0, ty, n_idx, ibs, ires, former_ty] =
@@ -1029,20 +1036,24 @@ fn pinsds(r: &mut Rule<'_>, rule: &str) {
 }
 
 /// NestedPublicRelaxedCertificate.lean classScopes and classes (`:227–234`) over the classes
-/// below `c`: `nil`, and `step` reading class `c`'s key scope, major, pins and constructors.
+/// from `c`, following NestedPublicGenerator.lean pubMajors (`:63–67`, `rd.classes.mapM fun k =>
+/// do let key ← classKeyOf …; pubMajor …`, `List.mapM`): `nil` at the end (`[] ↦ pure []`), and
+/// `step` (`k :: ks`) reading class `c`'s key (`classKeyOf`: `NpKeyOk`), major (`NpMajor`), pins
+/// and constructors, then the rest.
 fn classes_step(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     if rule == "np-classes-classes-step-nil" {
-        r.give_fact(np_classes_step(&k, c(0)));
+        let n_cls = hdr(r)[N_CLS].clone();
+        r.give_fact(np_classes_step(&k, n_cls));
         return;
     }
     let cls = r.n("c");
-    r.need_fact(np_classes_step(&k, cls.clone()));
     r.need_fact(np_key_ok(&k, cls.clone()));
     r.need_fact(np_major(&k, cls.clone()));
     r.need_fact(np_pins(&k, cls.clone()));
     r.need_fact(np_cls_ctors(&k, cls.clone(), c(0)));
-    r.give_fact(np_classes_step(&k, cls + c(1)));
+    r.need_fact(np_classes_step(&k, cls.clone() + c(1)));
+    r.give_fact(np_classes_step(&k, cls));
 }
 
 // NestedPublicRelaxedCertificate.lean C20–C24 (`:224–236`): `classRead` (`NpCRead`), classScopes
@@ -1053,7 +1064,7 @@ fn classes_done(r: &mut Rule<'_>) {
     let h = hdr(r);
     let mp = r.n("mp");
     r.need_fact(np_cread(&k));
-    r.need_fact(np_classes_step(&k, h[N_CLS].clone()));
+    r.need_fact(np_classes_step(&k, c(0)));
     r.need_fact(np_mot_pos(&k, h[N_SLOTS].clone(), mp.clone()));
     let [_, _, _, motives, _, _] = r.ea(mp);
     r.eq(motives, h[N_CLS].clone());

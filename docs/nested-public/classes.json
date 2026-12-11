@@ -1144,10 +1144,26 @@
       "rule": "np-classes-classes-step-nil",
       "fields": {
         "block": "expression_array",
-        "first": "natural"
+        "first": "natural",
+        "hdr_q": "natural",
+        "hdr_nu": "natural",
+        "hdr_n_p": "natural",
+        "hdr_large": "natural",
+        "hdr_k": "natural",
+        "hdr_n_recs": "natural",
+        "hdr_n_aux": "natural",
+        "hdr_n_slots": "natural",
+        "hdr_n_cls": "natural",
+        "hdr_n_minors": "natural",
+        "hdr_n_rules_tot": "natural",
+        "hdr_n_tbls": "natural",
+        "hdr_rec_prefix": "natural",
+        "hdr_sort": "level",
+        "hdr_is_prop": "natural",
+        "hdr_recursive": "natural"
       },
       "ranked": false,
-      "conclusion": "NpClassesStep(block,first,0)",
+      "conclusion": "NpClassesStep(block,first,hdr_n_cls)",
       "premises": []
     },
     {
@@ -1158,7 +1174,7 @@
         "c": "natural"
       },
       "ranked": false,
-      "conclusion": "NpClassesStep(block,first,c+1)",
+      "conclusion": "NpClassesStep(block,first,c)",
       "premises": []
     },
     {
