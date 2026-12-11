@@ -114,7 +114,7 @@ walk	NpWalkFrame	296	K h:N n:N act:EA pK:EA pH:EA pB:EA us:LA ds:EA gN:EA gT:EA	
 walk	NpNotIn	297	K act:EA key:E j:N	`key ∉ act.drop j` (`NpNeq` per entry)
 walk	NpProgScoped	298	K pK:EA d:N j:N	`ProgScoped` over `pK.drop j` (`NpWscA` of key args)
 walk	NpGrpCheck	299	K hiP:N us:LA ds:EA gN:EA gT:EA j:N	`hinst ∧ hkty` for members `≥ j`
-walk	NpGrpNews	300	K hiP:N us:LA ds:EA gN:EA gT:EA j:N keys:EA holes:EA bases:EA	`grpKeys`/`grpNews`/`grpHoles` of the first `j`
+walk	NpGrpNews	300	K hiP:N us:LA ds:EA gN:EA gT:EA j:N keys:EA holes:EA bases:EA	`keys`/`bases` = `grpKeys`/`grpNews` of `grp.drop j` (suffix `map`); `holes` carried unchanged = the reader's `NpMap` op 12 output (v2.11)
 walk	NpU4	301	K hi:N ks:EA nds:EA cur:E i:N	U4 for fields `≥ i`
 walk	NpSite	302	K fuel:N depth:N e:E	`literalSite = true`
 walk	NpSites	303	K fvs:EA fuel:N i:N	`literalSite ctx fuel (hiAt 0 + i') (fvs[i'].fvarTypeD)` for every `i' ≥ i` (one `fuel` per constructor; v2.3)
@@ -122,7 +122,7 @@ walk	NpInstLit	304	K hi:N c:C us:LA ds:EA nI:N cty:E	`InstLit`
 walk	NpInstBind	305	K hi:N bs:EA i:N	no binder `≥ i` has `occ`
 walk	NpKeyAt	306	K d:N c:C us:LA ds:EA	`KeyAt`
 walk	NpCtorEntry	307	K container:C k:C ok:N nPc:N nF:N	`nestCtorEntry C (find k)`
-walk	NpContainer	308	K container:C i:N acc:EA firstPc:N	`caps.ctors.take i` filtered; `first` = nPc of the first kept entry (0 if none)
+walk	NpContainer	308	K container:C i:N acc:EA firstPc:N	`(caps.ctors.drop i).filterMap …` (suffix); `firstPc` = the head's nPc (0 if empty); read at 0 (v2.11)
 walk	NpContainerRes	309	K container:C nPc:N cs:EA	`nestContainer ctx C = some (nPc, cs)`
 walk	NpGroupCtors	310	K nPc:N names:EA i:N acc:EA	`groupCtors` over `names.drop i`
 walk	NpFrameMates	311	K container:C all:EA i:N acc:EA	core `eraseDupsBy.loop` (`Init/Data/List/Basic.lean:2203–2210`) has reached state `(all.drop i, acc)` from `(all, [])`; `container` is unused by the loop (v2.10)
@@ -243,7 +243,7 @@ seal	NpAnchor	416	K q:N	`provide_once` by `np-seal-adm` (decision 3)
 seal	NpMemOk	417	K t:N	C8, C11, C14, C15, C17, C18
 seal	NpMemIdx	418	K t:N k:N	C8, C11, C14, C15, C17, C18
 seal	NpCtorOk	419	K t:N j:N	C10, C19
-seal	NpRecFlag	420	K t:N j:N acc:N	C9 running OR
+seal	NpRecFlag	420	K t:N j:N acc:N	C9 `syntacticRecursive` from `(t, j)` on: `(ctors_t.drop j).any p || (members.drop (t+1)).any …` (v2.11)
 seal	NpOk	421	K g:N	group `g` done (0 header … 9 aux)
 seal	NpCertified	422	K	P6
 seal	NpSpec	423	K i:N offset:N chain:D ax:AX	spec fold after `i` members (was `NestedBlockSpec`)
