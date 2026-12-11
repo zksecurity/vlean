@@ -79,7 +79,7 @@ pub(crate) fn below<const N: usize>(row: &RuleInstance, names: [&str; N]) -> Res
 }
 
 /// The preimage guard of `encode ps` on `e` (the circuit's `guard`): the header `NpHdr`,
-/// `ps ∈ {0, 1}`, `lpb(e) ≤ nu + L`, and `NpLpLow(e, L)` when `ps = 0`.
+/// `ps ∈ {0, 1}`, `lpb(e) ≤ nu + L`, and `NpLpIn(e, L, nu + L)` when `ps = 0`.
 fn guard(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, e: u64, ps: u64) -> Result<()> {
     let n = |name| number(&row.fields, name);
     let (nu, large) = (n("nu"), n("large"));
@@ -112,7 +112,7 @@ fn guard(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, e: u64, ps: u6
         &format!("{} has a level parameter outside ps", row.rule),
     )?;
     if ps == 0 {
-        s.np(NpFact::NpLpLow(e, large))?;
+        s.np(NpFact::NpLpIn(e, large, nu + large))?;
     }
     Ok(())
 }

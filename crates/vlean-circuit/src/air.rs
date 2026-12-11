@@ -241,14 +241,20 @@ pub enum Bus {
     NpWsc = 217,
     /// `NpWscA(xs:EA, d:N, j:N)`: `WScoped d` for all of `xs.drop j` — K57
     NpWscA = 218,
-    /// `NpLpLow(e:E, lo:N)`: every level param raw index `≥ lo` — K23 with `lpb`
-    NpLpLow = 219,
-    /// `NpLvLow(l:L, lo:N)`: every level param raw index `≥ lo` — K23 with `lpb`
-    NpLvLow = 220,
-    /// `NpLvLowA(us:LA, lo:N)`: every level param raw index `≥ lo` — K23 with `lpb`
-    NpLvLowA = 221,
+    /// `NpLpIn(e:E, lo:N, hi:N)`: `allLevelParamsDefined` at the positional range `[lo, hi)`: every level parameter of `e`, annotations included, has raw index in `[lo, hi)` (`Level.lean:254–265`; v2.5)
+    NpLpIn = 219,
+    /// `NpLvIn(l:L, lo:N, hi:N)`: every level parameter of `l` has raw index in `[lo, hi)` (v2.5)
+    NpLvIn = 220,
+    /// `NpLvInA(us:LA, lo:N, hi:N)`: every level parameter of `us` has raw index in `[lo, hi)` (`List.all`, through `LConcat`; v2.5)
+    NpLvInA = 221,
     /// `NpNeq(x:E, y:E)`: `(x == y) = false` (structural, annotations included) — decision 1
     NpNeq = 222,
+    /// `NpLBB(e:E, k:N)`: `looseBVarsBounded k e = true` (`CL:Kernel/ExprOps.lean:47–56`; v2.5)
+    NpLBB = 441,
+    /// `NpNoFv(e:E)`: `hasFvar e = false` (`CL:Kernel/ExprOps.lean:61–67`; v2.5)
+    NpNoFv = 442,
+    /// `NpScopeA(xs:EA, d:N, j:N)`: `(xs.drop j).all (fun x => x.bvarB == 0 && x.fvarB ≤ d)` (v2.5)
+    NpScopeA = 443,
     /// `NpTake(xs:EA, m:N, p:EA)`: `p = xs.take m` (total) — `List.take`
     NpTake = 224,
     /// `NpDropL(xs:EA, m:N, ys:EA)`: `ys = xs.drop m` (total) — `List.drop`
