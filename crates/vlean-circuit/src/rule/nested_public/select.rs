@@ -474,8 +474,10 @@ fn aliasno_same(r: &mut Rule<'_>) {
 
 /// `¬AliasPair N C` because `find? N` is no `defnInfo` (`tag = 3`, `alias` fails) or `find? C` is
 /// no `indInfo` (`tag = 0`, `family` fails).
-/// `notind` relies on no admitted source definition having a block member as its value, so a
-/// source `indInfo` absence (`NpViewNot`) is an absence at view C2.
+/// A source absence (`NpViewNot`) is exact at view C2: the views above the sources add the
+/// block's formers (F1) and constructors (C2) only as `thmInfo` records (`typedEntry`,
+/// `NestedPublicLayout.lean:52–60`), never as `defnInfo` or `indInfo`, and only `src-ind`
+/// provides `NpViewInd`.
 fn aliasno_not(r: &mut Rule<'_>, side: &str, tag: u32) {
     let k = key(r);
     let (n_, c_) = (r.n("n"), r.n("c"));
