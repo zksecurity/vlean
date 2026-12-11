@@ -744,14 +744,18 @@ fn walk_frame(r: &mut Rule<'_>) {
         bases.clone(),
     ));
     // `grpHoles hi grp = grp.mapIdx fun i (_, ty) => .fvar (hi + i) ty` (`PosDeriv.lean:84–85`),
-    // core `mapIdx.go` from `(0, #[])`; `la` is ignored by op 12.
+    // core `mapIdx.go` from `(0, #[])`; op 12 reads no level array, so it is read at the empty
+    // one `lnil`, as its producers state it (N2 v2.11, issue 98).
+    let lnil = r.n("lnil");
+    let [snoc, ..] = r.la(lnil.clone());
+    r.eq(snoc, c(0));
     r.need_fact(np_map(
         c(12),
         hi.clone(),
         c(0),
         c(0),
         nil.clone(),
-        us.clone(),
+        lnil,
         g_t.clone(),
         holes.clone(),
     ));

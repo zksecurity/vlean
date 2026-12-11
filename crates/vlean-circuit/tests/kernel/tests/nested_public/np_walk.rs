@@ -1705,6 +1705,11 @@ fn fvball_agrees_with_conleche() {
 /// first, every member typed `Sort 0`) of a container whose recorded block is `all` and whose
 /// `nestContainer` parameter count is `nparams`, walked at `fuel`.
 fn frame_ctl(grp: &[u64], all: &[u64], nparams: u64, fuel: u64) -> W {
+    frame_with(grp, all, nparams, fuel, false)
+}
+
+/// [`frame_ctl`], with `grpHoles`' op 12 read and stated at a nonempty level array when `levels`.
+fn frame_with(grp: &[u64], all: &[u64], nparams: u64, fuel: u64, levels: bool) -> W {
     let mut w = W::new();
     let (cc, ty) = (grp[0], w.store(&cl::sort0()));
     let us = w.rows.levels(&[]);
@@ -1759,7 +1764,13 @@ fn frame_ctl(grp: &[u64], all: &[u64], nparams: u64, fuel: u64) -> W {
     let n = grp.len() as u64;
     let values = w.k(&[2, us, ds, g_n, g_t, 0, keys_id, holes_id, bases_id]);
     w.assume(Bus::NpGrpNews, &values);
-    w.assume(Bus::NpMap, &[12, 2, 0, 0, nil, us, g_t, holes_id]);
+    let lnil = if levels {
+        let zero = w.rows.zero();
+        w.rows.levels(&[zero])
+    } else {
+        w.rows.levels(&[])
+    };
+    w.assume(Bus::NpMap, &[12, 2, 0, 0, nil, lnil, g_t, holes_id]);
     let act2 = w.concat(&keys, &[]);
     let k2 = w.concat(&[], &keys);
     let h2 = w.concat(&[], &holes);
@@ -1818,7 +1829,7 @@ fn frame_ctl(grp: &[u64], all: &[u64], nparams: u64, fuel: u64) -> W {
             ("p_h_prime", h2),
             ("p_b_prime", b2),
         ],
-        &[("h_prime", 0), ("m", fuel)],
+        &[("h_prime", 0), ("m", fuel), ("lnil", lnil)],
     ]);
     w.row("np-walk-frame", &row);
     w
@@ -1835,6 +1846,13 @@ fn walk_frame() {
         "exceeds the fuel",
         Expect::Bus(Bus::Range12),
         "frame above its fuel",
+    );
+    // Rejected: `grpHoles` (op 12, which reads no level array) at a nonempty level array.
+    frame_with(&[1], &[1], 1, 1, true).rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air_of(&m, "np-walk-frame")),
+        "frame reading op 12 at a nonempty lnil",
     );
     // Rejected (`hhd`): a member as the head.
     frame_ctl(&[0], &[0], 1, 1).rows.reject(
