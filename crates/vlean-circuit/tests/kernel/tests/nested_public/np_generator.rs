@@ -3598,16 +3598,29 @@ impl Fx {
             self.blk.assume(&mut self.rows, Bus::NpClasses, &[]);
         }
         let (gen_hdr, pre_ids) = self.gen_hdr();
-        let (sb, sb_ids) = self.slot_binders(&pre_ids);
+        let (mut sb, mut sb_ids) = self.slot_binders(&pre_ids);
         let params = self.g.params.clone();
-        let pmap = self.fvtype(&params);
-        let pmap_ids: Vec<u64> = params
+        let mut pmap = self.fvtype(&params);
+        let mut pmap_ids: Vec<u64> = params
             .iter()
             .map(|v| store(&mut self.rows, &cg::class_binder(v)))
             .collect();
+        if knob("pmap-pre") {
+            // The parameter binders read off the stated prefix, not `params.map binder`.
+            pmap_ids = pre_ids[..self.g.n_p as usize].to_vec();
+            pmap = self.rows.exprs(&pmap_ids);
+        }
+        if knob("sb-other") {
+            // Other slot binders (one per slot) named by `pre.drop nP`.
+            *sb_ids.last_mut().unwrap() = self.rows.sort_zero();
+            sb = self.rows.exprs(&sb_ids);
+            let pre = gen_hdr[0].1;
+            self.rows.assume(Bus::NpDropL, &[pre, self.g.n_p, sb]);
+        }
         let (_, _, pre) = concat(&mut self.rows, &pmap_ids, &sb_ids);
-        assert_eq!(
-            pre, gen_hdr[0].1,
+        honest_eq!(
+            pre,
+            gen_hdr[0].1,
             "the prefix is `params.map binder ++ slotBs`"
         );
         let mut fields = key;
@@ -4308,17 +4321,6 @@ fn gen_aimed() {
         Expect::Bus(Bus::NpClasses),
         "no classes",
     );
-    // The slot binders short of the last slot.
-    let mut fx = nat_recs();
-    fx.gen();
-    let last = fx.g.slots.len() - 1;
-    fx.rows.remove("np-generator-preall-step", last);
-    fx.rows.reject(
-        &m,
-        &format!("{MISSING}NpPreAll"),
-        Expect::Bus(Bus::NpPreAll),
-        "an unchecked last slot binder",
-    );
     // The prefix's parameter binders not `params.map binder`.
     let mut fx = with_param_recs();
     with_knob("map-op", || fx.gen());
@@ -4327,5 +4329,56 @@ fn gen_aimed() {
         &format!("{MISSING}NpMap"),
         Expect::Bus(Bus::NpMap),
         "other parameter binders",
+    );
+}
+
+/// `gen`'s reading of the prefix `params.map g.binder ++ slotBs` (`GenRec.lean:172`), one read at
+/// a time, on the block `L` (one parameter).
+#[test]
+fn gen_prefix() {
+    let m = Mutations::new();
+    let mut fx = with_param_recs();
+    assert_eq!(fx.g.n_p, 1);
+    fx.gen();
+    fx.rows.accept(&m);
+    // A parameter binder that is not `binder` of the parameter (the prefix stated with it).
+    let mut fx = with_param_recs();
+    fx.g.pre[0] = ce::sort0();
+    with_knob("pmap-pre", || fx.gen());
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpMap"),
+        Expect::Bus(Bus::NpMap),
+        "another parameter binder",
+    );
+    // `pre` split at `nP` into other slot binders: `pre ≠ pmap ++ sb`.
+    let mut fx = with_param_recs();
+    with_knob("sb-other", || fx.gen());
+    fx.rows.reject(
+        &m,
+        "missing structural premise Concat",
+        Expect::Bus(Bus::Concat),
+        "another split",
+    );
+    // One slot binder more than slots (the prefix stated with it).
+    let mut fx = with_param_recs();
+    fx.g.pre.push(ce::sort0());
+    fx.gen();
+    fx.rows.reject(
+        &m,
+        "the slot binders are not one per slot",
+        Expect::Air(air_of(&m, "np-generator-gen")),
+        "a slot binder past the slots",
+    );
+    // The slot binders checked short of `nSlots`.
+    let mut fx = with_param_recs();
+    fx.gen();
+    let last = fx.g.slots.len() - 1;
+    fx.rows.remove("np-generator-preall-step", last);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpPreAll"),
+        Expect::Bus(Bus::NpPreAll),
+        "an unchecked last slot binder",
     );
 }
