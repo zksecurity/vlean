@@ -630,7 +630,8 @@ fn reject_compounds(
     }
     // `proj` concluding at another index than its own (`Nat` is the fixture's one inductive, so
     // another structure would fail the store's own projection check first).
-    for (structure, index) in [(NAT, 1)] {
+    {
+        let (structure, index) = (NAT, 1);
         let mut ctx = fresh();
         let base = setup(&mut ctx);
         let e = ctx.store(&cl::proj(NAT, 0, x.clone()));

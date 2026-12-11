@@ -2262,7 +2262,7 @@ fn partsof_premises() {
     }
     let field = |name: &str| honest_field("np-iota-partsof", 1, name);
     let (d, inner, iargs, margs) = (field("d"), field("inner"), field("iargs"), field("margs"));
-    let drops: Vec<(Box<dyn Fn(Bus, &[u64]) -> bool>, Bus, &str, String)> = vec![
+    let drops: Vec<(super::harness::DropFn, Bus, &str, String)> = vec![
         (
             Box::new(move |bus, v| bus == Bus::NpStrip && v[0] == d),
             Bus::NpStrip,

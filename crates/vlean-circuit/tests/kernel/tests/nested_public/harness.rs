@@ -838,11 +838,12 @@ pub(crate) fn cell<'a>(
 }
 
 /// A predicate on hand-stated facts `(bus, values)`.
-type Drop = Box<dyn Fn(Bus, &[u64]) -> bool>;
+/// A filter of assumed facts (see [`dropping`]).
+pub(crate) type DropFn = Box<dyn Fn(Bus, &[u64]) -> bool>;
 
 std::thread_local! {
     /// The facts [`Rows::assume`] leaves unstated, set by [`dropping`].
-    static DROP: std::cell::RefCell<Option<Drop>> = const { std::cell::RefCell::new(None) };
+    static DROP: std::cell::RefCell<Option<DropFn>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Whether [`dropping`] leaves the fact `(bus, values)` unstated: a fixture that keeps its own

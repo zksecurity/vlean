@@ -1063,7 +1063,8 @@ fn struct_and_res_premises() {
         );
     }
     // A compound without one child's resolution: the child's own row removed.
-    let compounds: Vec<(&str, Box<dyn Fn(&mut Rows) -> u64>, &str)> = vec![
+    type Child = Box<dyn Fn(&mut Rows) -> u64>;
+    let compounds: Vec<(&str, Child, &str)> = vec![
         (
             "np-tables-res-app",
             Box::new(|r| {

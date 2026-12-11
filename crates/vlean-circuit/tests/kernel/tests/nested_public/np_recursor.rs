@@ -1652,7 +1652,7 @@ fn premises_one_at_a_time() {
     // `recty` and `agree` with one side's `hasFvar` or one comparison left out.
     let t = Recs::new().terms;
     let [_, _, rhs, gen] = Recs::new().rule[1];
-    let cases: Vec<(&str, Box<dyn Fn(Bus, &[u64]) -> bool>, bool)> = vec![
+    let cases: Vec<(&str, super::harness::DropFn, bool)> = vec![
         (
             "recty: stream side NpNoFv",
             Box::new(move |b, v| b == Bus::NpNoFv && v[0] == t.t1),

@@ -3804,7 +3804,7 @@ fn classes_premises_one_at_a_time() {
         let (mut rows, slots) = with_nat();
         let blk = classes_block(&mut rows, slots[0], 2, 1);
         classes_steps(&mut rows, &blk, 1, None);
-        let rows = super::harness::dropping(
+        super::harness::dropping(
             move |b, _| {
                 (skip == "read" && b == Bus::NpCRead) || (skip == "scan" && b == Bus::NpMemScanAll)
             },
@@ -3812,8 +3812,7 @@ fn classes_premises_one_at_a_time() {
                 classes_done(&mut rows, &blk, slots[0], &[true, false]);
                 rows
             },
-        );
-        rows
+        )
     };
     done("read").reject_at(
         &m,
