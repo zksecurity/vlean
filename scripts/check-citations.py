@@ -132,10 +132,10 @@ class Resolver:
 
     def resolve(self, token):
         """('repo', rev, path) | ('cl', None, path) | ('skip', reason, token) | None."""
-        rev = None
         m = re.match(r"([0-9a-f]{8,40}):(.*)", token)
         if m:
-            rev, token = m.group(1), m.group(2)
+            return self.resolve_at(m.group(1), m.group(2).replace("…/", ""))
+        rev = None
         token = token.replace("…/", "")
         if token == "RC":
             return ("repo", rev, RC)
@@ -166,12 +166,33 @@ class Resolver:
             return None
         for d in RUST_DIRS:
             rel = f"{d}/{token}".lstrip("/")
-            if rev or (ROOT / rel).is_file():
-                if not rev or self.lines(("repo", rev, rel)) is not None:
-                    return ("repo", rev, rel)
+            if (ROOT / rel).is_file():
+                return ("repo", None, rel)
         hits = sorted(str(p.relative_to(ROOT)) for p in (ROOT / "crates").rglob(name)
                       if str(p).endswith(token))
+        return ("repo", None, hits[0]) if len(hits) == 1 else None
+
+    def resolve_at(self, rev, token):
+        """A `<rev>:path` citation, resolved in that revision's tree only: ('repo', rev, path),
+        None when that tree has no such file, or a skip when this clone lacks the revision (a
+        shallow clone), whatever the path names at `HEAD`."""
+        if not self.has(rev):
+            return ("skip", "absent revision", token)
+        tree = self.tree(rev)
+        for d in RUST_DIRS + ["fv/Spec", "fv/Spec/Rules/Families"]:
+            rel = f"{d}/{token}".lstrip("/")
+            if rel in tree:
+                return ("repo", rev, rel)
+        hits = [path for path in tree if path.endswith("/" + token)]
         return ("repo", rev, hits[0]) if len(hits) == 1 else None
+
+    def tree(self, rev):
+        """The paths of revision `rev`'s tree."""
+        if ("tree", rev) not in self.cache:
+            r = subprocess.run(["git", "ls-tree", "-r", "--name-only", rev], cwd=ROOT,
+                               capture_output=True, text=True)
+            self.cache[("tree", rev)] = set(r.stdout.split("\n")) if r.returncode == 0 else set()
+        return self.cache[("tree", rev)]
 
 
 def decl(body, a):
@@ -208,6 +229,10 @@ def main():
     elif args:
         sys.exit("usage: check-citations.py [--con-leche PATH]")
     resolver = Resolver(con_leche)
+    absent = "0" * 40
+    assert resolver.resolve(f"{absent}:crates/vlean-circuit/src/rule/nested.rs") == (
+        "skip", "absent revision", "crates/vlean-circuit/src/rule/nested.rs"
+    ), "a citation at a revision this clone lacks is skipped, even of a file deleted since"
     files = sorted(NESTED.glob("*.rs")) + [NESTED / "contract.tsv",
                                            ROOT / "docs/nested-public/contract.md"]
     files = [f for f in files if f.name != "contract.rs"]
@@ -245,8 +270,7 @@ def main():
                 if kind == "missing":
                     failures.append(f"{where}: `{cite}`: no file {rel}")
                     continue
-                if (kind == "skip" or (kind == "cl" and con_leche is None)
-                        or (kind == "repo" and extra and not resolver.has(extra))):
+                if kind == "skip" or (kind == "cl" and con_leche is None):
                     skipped += 1
                     continue
                 body = resolver.lines(key)
