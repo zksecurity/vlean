@@ -6,13 +6,18 @@
 
 use std::cell::{Cell, RefCell};
 
+use super::apart::ApartAt;
 use super::compare::{CompareAt, LevelShape};
 use super::infer::{InferAt, SpineAt};
 use super::norm::{HeadNormal, NormalAt};
+use super::select::RowSelectAt;
 use super::stream::StreamCompareAt;
 use super::{At, Check};
+use crate::classes::{BlockShape, ClassRead, TargetMajor};
 use crate::context::Context;
 use crate::expr::Expr;
+use crate::generator::ClassGen;
+use crate::positivity::NestCtorNf;
 use crate::{Name, Nat};
 
 /// One successful check: the judgment, its fixed parameters, its judged values and its tree.
@@ -62,6 +67,24 @@ pub enum Seen<'a> {
         a: &'a Expr,
         b: &'a Expr,
         t: &'a LevelShape,
+    },
+    /// `RowSelectAt … ms e`: the class row selection of the constructor row `e`.
+    RowSelect {
+        at: At<'a>,
+        p: &'a BlockShape,
+        g: &'a ClassGen,
+        rd: &'a ClassRead,
+        ms: &'a [TargetMajor],
+        e: &'a NestCtorNf,
+        t: &'a RowSelectAt,
+    },
+    /// `ApartAt … d x y`.
+    Apart {
+        at: At<'a>,
+        d: Nat,
+        x: &'a Expr,
+        y: &'a Expr,
+        t: &'a ApartAt,
     },
 }
 
