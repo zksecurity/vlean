@@ -148,7 +148,11 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     let expr = |id| stores.expressions.get(id).map(|e| &e.node);
     match row.rule.as_str() {
         whole if whole.starts_with("np-recursor-rec-") => {
-            let rule = whole.trim_end_matches("-eq").trim_end_matches("-at");
+            let (rule, eq) = match (whole.strip_suffix("-eq"), whole.strip_suffix("-at")) {
+                (Some(case), _) => (case, true),
+                (_, Some(case)) => (case, false),
+                _ => return Err(Error(format!("unsupported recursor rule {whole}"))),
+            };
             let (r, cls, ty, gty) = (n("r"), n("cls"), n("ty"), n("gty"));
             np(w.rec_e(r))?;
             np(w.hdr())?;
@@ -178,28 +182,32 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                     "np-recursor-rec target is not the class member",
                 )?;
                 let (one, prop) = (n_ctors == 1, n("h_is_prop"));
+                let sole = || require(one, &format!("{rule} not one constructor"));
+                let single = || require(k == 1, &format!("{rule} not one member"));
                 match rule {
                     "np-recursor-rec-many" => {
                         require(!one, "np-recursor-rec-many one constructor")?
                     }
                     "np-recursor-rec-k" => {
-                        require(one && k != 1, "np-recursor-rec-k K-shaped block")?
+                        sole()?;
+                        require(k != 1, "np-recursor-rec-k K-shaped block")?
                     }
-                    "np-recursor-rec-prop" => require(
-                        one && k == 1 && prop == 0,
-                        "np-recursor-rec-prop not a type",
-                    )?,
-                    _ => {
-                        require(
-                            one && k == 1 && prop == 1,
-                            "np-recursor-rec-fields not a K block",
-                        )?;
+                    "np-recursor-rec-prop" => {
+                        sole()?;
+                        single()?;
+                        require(prop == 0, "np-recursor-rec-prop not a type")?
+                    }
+                    "np-recursor-rec-fields" => {
+                        sole()?;
+                        single()?;
+                        require(prop == 1, "np-recursor-rec-fields not a proposition")?;
                         np(NpFact::NpClsCtor(b, f, cls, 0, n("k0_slot"), n("k0_nf")))?;
                         require(
                             n("k0_nf") != 0,
                             "np-recursor-rec-fields recursor is a K target",
                         )?;
                     }
+                    _ => return Err(Error(format!("unsupported recursor rule {whole}"))),
                 }
             }
             require(
@@ -221,7 +229,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             )?;
             np(NpFact::NpShape(b, f, r, n("n_rules")))?;
             np(NpFact::NpNestedOk(b, f, r))?;
-            if whole.ends_with("-eq") {
+            if eq {
                 require(
                     ty == gty,
                     "np-recursor-rec-eq stream type is not the generated one",

@@ -127,6 +127,8 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         }
         "np-tables-pb-step" => {
             let (t, i, k, tb) = (n("struct_c"), n("i"), n("k"), n("tb"));
+            // The pattern's `k + 1`.
+            require(k > 0, "np-tables-pb-step at no field")?;
             shape(
                 *expr(n("rest"))?
                     == ExprNode::Pi {
