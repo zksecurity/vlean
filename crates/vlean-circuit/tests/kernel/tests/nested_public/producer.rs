@@ -124,9 +124,8 @@ const BLOCKS: [&str; 6] = [
 ];
 
 /// The other nested blocks of `NestedAdmission` (`NestedAxiom` is left out: the harness does not
-/// merge axiom sets; `LetRose` and `SpecialRose` until `compare` has `scalar-head`'s right arm,
-/// N2 v2.6: their comparisons take it, with a proof head on the left).
-const MORE_BLOCKS: [&str; 11] = [
+/// merge axiom sets).
+const MORE_BLOCKS: [&str; 13] = [
     "NestedProp",
     "TwoParameters",
     "LevelZero",
@@ -137,6 +136,8 @@ const MORE_BLOCKS: [&str; 11] = [
     "LevelZeroMax",
     "LevelZeroRight",
     "SiteRose",
+    "LetRose",
+    "SpecialRose",
     "Repeated",
 ];
 
@@ -180,36 +181,47 @@ const OTHER_INPUTS: [(&str, &str); 9] = [
     ),
 ];
 
-/// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLpIn`), `view`
-/// (`NpViewAny`, `NpStage`) and `header` (`NpHdr`).
-const STATED: [&str; 4] = ["NpHdr", "NpLpIn", "NpStage", "NpViewAny"];
+/// The facts of the families that do not emit yet, stated by hand: `occur` (`NpLBB`, `NpLpIn`),
+/// `view` (`NpViewAny`, `NpStage`) and `header` (`NpHdr`).
+const STATED: [&str; 5] = ["NpHdr", "NpLBB", "NpLpIn", "NpStage", "NpViewAny"];
 
 /// The rules the repository's nested blocks reach. The others need derivations no input has
 /// (`compare`/`infer`: `∀` telescopes, stream comparisons (a stored recursor type or rule that
-/// differs from the generated one), wrappers, aliases, definition paths, β, and literals, and the
-/// rigid and `let` rules only `LetRose` and `SpecialRose` reach; `shift`: `instantiateList`, which
-/// only `∀` telescopes read, and `.bvar` above the cutoff). `level` is reached through the level
-/// comparisons, equal after `simplify`, and the substitutions of `instantiateLevelParams`;
+/// differs from the generated one), wrappers, aliases, definition paths, β, literals, and
+/// `scalar-head`'s left arm (the only scalar heads, in `LetRose` and `SpecialRose`, have a left
+/// side that is not a non-proof head); `shift`: `instantiateList`, which only `∀` telescopes read,
+/// and `.bvar` above the cutoff). `level` is reached through the level comparisons, equal after
+/// `simplify`, and the substitutions of `instantiateLevelParams`;
 /// [`level_rows_of_generated_calls_are_accepted`] reaches the rest of `level`.
-const REACHED: [&str; 58] = [
+const REACHED: [&str; 71] = [
     "np-compare-at",
     "np-compare-cmp-scalar",
     "np-compare-ls-pi",
     "np-compare-ls-refl",
     "np-compare-ls-sort",
+    "np-compare-scalar-head-right",
     "np-compare-scalar-levels",
     "np-infer-app",
     "np-infer-const",
+    "np-infer-ends-pi",
+    "np-infer-ends-sort",
     "np-infer-fvar",
     "np-infer-hn",
     "np-infer-hr-refl",
+    "np-infer-hr-zeta",
     "np-infer-inert-family",
     "np-infer-inert-fvar",
     "np-infer-inert-pi",
     "np-infer-inert-sort",
     "np-infer-lam",
+    "np-infer-let",
     "np-infer-norm-hn",
+    "np-infer-nph-app",
+    "np-infer-nph-bvar",
+    "np-infer-nph-const",
+    "np-infer-nph-let",
     "np-infer-pi",
+    "np-infer-rigid-family",
     "np-infer-sort",
     "np-infer-spine-cons",
     "np-infer-spine-nil",
@@ -234,6 +246,7 @@ const REACHED: [&str; 58] = [
     "np-shift-abs1-hit",
     "np-shift-abs1-keep",
     "np-shift-abs1-lam",
+    "np-shift-abs1-let",
     "np-shift-abs1-pi",
     "np-shift-abs1-sort",
     "np-shift-inst1-app",
@@ -242,12 +255,14 @@ const REACHED: [&str; 58] = [
     "np-shift-inst1-eq",
     "np-shift-inst1-fvar",
     "np-shift-inst1-lam",
+    "np-shift-inst1-let",
     "np-shift-inst1-pi",
     "np-shift-inst1-sort",
     "np-shift-linst-app",
     "np-shift-linst-bvar",
     "np-shift-linst-const",
     "np-shift-linst-lam",
+    "np-shift-linst-let",
     "np-shift-linst-pi",
     "np-shift-linst-sort",
 ];
