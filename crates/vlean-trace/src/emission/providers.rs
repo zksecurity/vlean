@@ -498,6 +498,7 @@ mod tests {
                     | "recursor-rule"
                     | "recursor-direct-rule"
                     | "ctor-parent"
+                    | "block-spec-prefix"
                     | "nested-stage"
                     | "admission-span"
                     | "inductive-interfaces"
