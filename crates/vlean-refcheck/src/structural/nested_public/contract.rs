@@ -402,7 +402,7 @@ pub(crate) enum NpFact {
     NpFindN(Id, u64, u64, u64),
     /// `NpCRRec(block:EA, first:N, r:N)`: recursor `r`'s `recCls` / all `< r`
     NpCRRec(Id, u64, u64),
-    /// `NpCRRecAll(block:EA, first:N, r:N)`: recursor `r`'s `recCls` / all `< r`
+    /// `NpCRRecAll(block:EA, first:N, r:N)`: `recCls` read for every recursor in `recs.drop r`; ends at `nRecs`, read at 0 (v2.5)
     NpCRRecAll(Id, u64, u64),
     /// `NpCRead(block:EA, first:N)`: C20
     NpCRead(Id, u64),
@@ -412,19 +412,19 @@ pub(crate) enum NpFact {
     NpKeyOk(Id, u64, u64),
     /// `NpMajor(block:EA, first:N, c:N)`: J-MAJ ∧ `pubMajor` (C23a)
     NpMajor(Id, u64, u64),
-    /// `NpClsCtors(block:EA, first:N, c:N, j:N)`: `M.ctors` prefix matches (member `NpCtorE`; outside `NpContainerRes`)
+    /// `NpClsCtors(block:EA, first:N, c:N, j:N)`: `M.ctors.drop j` matches (member `NpCtorE`; outside `NpContainerRes`); ends at `nCtors`, read at 0 (v2.5)
     NpClsCtors(Id, u64, u64, u64),
     /// `NpPins(block:EA, first:N, c:N)`: J-PINS
     NpPins(Id, u64, u64),
     /// `NpPinsDs(block:EA, first:N, c:N, j:N)`: J-PINS
     NpPinsDs(Id, u64, u64, u64),
-    /// `NpMemScan(block:EA, first:N, t:N, c:N, hits:N)`: classes `< c` with `member = t+1` number `hits` (C24)
+    /// `NpMemScan(block:EA, first:N, t:N, c:N, hits:N)`: classes `≥ c` with `member = t+1` number `hits` (C24); ends at `nCls`, read at 0 (v2.5)
     NpMemScan(Id, u64, u64, u64, u64),
     /// `NpClassesStep(block:EA, first:N, c:N)`: C21–C23 below `c` / C20–C24
     NpClassesStep(Id, u64, u64),
     /// `NpClasses(block:EA, first:N)`: C21–C23 below `c` / C20–C24
     NpClasses(Id, u64),
-    /// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', nCls, 1)` for every member `t' < t`
+    /// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', 0, 1)` for every member `t' ≥ t`; ends at `k`, read at 0 (v2.5)
     NpMemScanAll(Id, u64, u64),
     /// `NpMotPos(block:EA, first:N, s:N, mp:EA)`: `mp` = `(List.range s).filter (slots[·]? is .motive)` as bvar codes, `ClassRead.lean:136–137` (v2.2)
     NpMotPos(Id, u64, u64, Id),
@@ -432,7 +432,7 @@ pub(crate) enum NpFact {
     NpMinorScan(Id, u64, u64, Id, u64, u64, u64),
     /// `NpMinorSlot(block:EA, first:N, c:N, ctor:C, s:N)`: `classMinorSlot = ok (s, ihs_s)`
     NpMinorSlot(Id, u64, u64, Id, u64),
-    /// `NpIhScan(block:EA, first:N, s:N, i:N, l:N, hits:N, t:N)`: IHs `< l` of slot `s` with field `i`
+    /// `NpIhScan(block:EA, first:N, s:N, i:N, l:N, hits:N, t:N)`: `(ihs.drop l).filter (·.1 == i)` has `hits` entries, and `t` is the first one's class (0 if none) (suffix form, v2.5)
     NpIhScan(Id, u64, u64, u64, u64, u64, u64),
     /// `NpFieldsOf(block:EA, first:N, c:N, j:N, s:N, fvs:EA, i:N)`: `classFieldsOf … i (fvs.drop i) = ok (kinds.drop i)`
     NpFieldsOf(Id, u64, u64, u64, u64, Id, u64),
