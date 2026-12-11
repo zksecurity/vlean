@@ -259,15 +259,20 @@ impl Structural {
         self.facts.insert(fact);
     }
 
-    /// Every provide-once fact was read exactly as often as it was provided.
+    /// Every provide-once fact was read exactly as often as it was provided. The error lists
+    /// every unbalanced fact, sorted, so that it does not depend on the facts' hash order.
     pub fn finish(&self) -> Result<()> {
-        for (fact, (provided, read)) in self.once.borrow().iter() {
-            require(
-                provided == read,
-                &format!("provide-once fact {fact:?} provided {provided} times, read {read} times"),
-            )?;
-        }
-        Ok(())
+        let mut unbalanced: Vec<_> = self
+            .once
+            .borrow()
+            .iter()
+            .filter(|(_, (provided, read))| provided != read)
+            .map(|(fact, (provided, read))| {
+                format!("provide-once fact {fact:?} provided {provided} times, read {read} times")
+            })
+            .collect();
+        unbalanced.sort_unstable();
+        require(unbalanced.is_empty(), &unbalanced.join("; "))
     }
 
     pub fn index_family_target(&mut self, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
