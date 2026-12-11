@@ -2105,9 +2105,10 @@ fn nested_spec_fold_starts_from_the_empty_set() {
     let verdict = verdict_rows(&n.rows, &n.facts, &m, &OPEN);
     assert_eq!(verdict, (BTreeSet::new(), BTreeSet::new()));
     let n = nested_from(|_| {}, false, SetZero::ForeignStart, |_| {});
+    // The replay refuses the first member's prior set, which is not the empty set.
     let error = replay_rows(&n.rows, &n.facts).expect_err("the fold starts at set 0");
     assert!(
-        error.contains("wrong axiom union in nested specification"),
+        error.contains("nested specification fold does not start from the empty set"),
         "{error}"
     );
     // The circuit's fold starts from its empty set `0`, so the slots' `{A}` exceeds the block set.

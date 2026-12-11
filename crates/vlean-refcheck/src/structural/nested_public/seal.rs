@@ -623,6 +623,13 @@ pub(super) fn validate(
             // concludes as `0`, the circuit's empty set. Certificate set `0` may be any set, so
             // member 0 reads that fact at `0` and unions nothing before its own set.
             let prior = (t > 0).then(|| n("prior_axioms"));
+            if t == 0 {
+                require(
+                    stores.axioms.get(n("prior_axioms"))?.digest
+                        == hash::to_u32s(&hash::axiom_set(&[])?),
+                    "nested specification fold does not start from the empty set",
+                )?;
+            }
             let sets: Vec<Id> = prior.into_iter().chain([n("member_axioms")]).collect();
             require(
                 union(stores, &sets)? == stores.axioms.get(n("next_axioms"))?.digest,

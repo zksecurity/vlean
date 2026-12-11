@@ -135,7 +135,11 @@ names are `Name.num .anonymous c`, so `c ≠ quotName` and `c ≠ natZeroName` a
   * at most 99 auxiliary recursors (`publish-aux` names; `RC:182–183` has no bound);
   * naturals and packed codes `< 2^28` (`N`, `NatBounded`);
   * level `leq` diffs `|diff| < 2^20`;
-  * positive equality is id equality, so completeness needs the recorder to intern.
+  * positive equality is id equality, so completeness needs the recorder to intern;
+  * every recursor type and rule right-hand side stays inside the block's axiom set, the union
+    over the former and constructor types (`family_expression_axioms`): a certificate whose
+    recursor type differs from the generated one up to definitional equality and mentions a
+    constant with another axiom is refused.
   * Not restrictions (arms no premise of an accepted certificate reads): `nestContainer`'s
     failure, `nonProofHead`'s `find? = none` arm (§1.8), `rootfuel`'s `none` arm (§1.10).
 * **Positional level substitution.** With `ks = formals n` (distinct), `Level.subst.go`
@@ -200,8 +204,9 @@ constructor's **shape** type (`shape`, `NestedPublicLayout.lean:30–36`). It li
 
 **Ranks (decision 4).** From the source:
 * **Ranked** (`conclusion`): `ConstType`, `ConstValue`, `IndData`, `CtorData`, `RecData`,
-  `RecItem`, `RecK`, `Admitted`, `FamilyType`.
+  `RecK`, `Admitted`, `FamilyType`.
 * **Unranked** (`give`):
+  * `RecItem` (as the ordinary families give it, `rule/family.rs:977`, `rule/inductive.rs:695`);
   * `CtorOf` (`rule.rs:519`), `IndMember` (`:543`);
   * `Address` (`rule.rs:1656`, `rule/quotient.rs:52`, `rule/inductive.rs:380`,
     `boundary.rs:179`);
