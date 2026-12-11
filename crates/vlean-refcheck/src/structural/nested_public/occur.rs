@@ -53,9 +53,9 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "depth" => NpFact::NpDepth(n("e"), if case == "leaf" { 1 } else { n("n") }),
         "wsc" => NpFact::NpWsc(n("e"), n("d")),
         "wsca" => NpFact::NpWscA(n("xs"), n("d"), n("j")),
-        "lplow" => NpFact::NpLpLow(n("e"), n("lo")),
-        "lvlow" => NpFact::NpLvLow(n("l"), n("lo")),
-        "lvlowa" => NpFact::NpLvLowA(n("us"), n("lo")),
+        "lplow" => NpFact::NpLpIn(n("e"), n("lo"), n("hi")),
+        "lvlow" => NpFact::NpLvIn(n("l"), n("lo"), n("hi")),
+        "lvlowa" => NpFact::NpLvInA(n("us"), n("lo"), n("hi")),
         "neq" => NpFact::NpNeq(n("x"), n("y")),
         _ => return None,
     })
@@ -79,10 +79,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         "wsca" => wsca(s, row, case, stores),
         "lplow" => lplow(s, row, case, stores),
         "lvlow" => lvlow(s, row, case, stores),
-        "lvlowa" if case == "nil" => require(
-            stores.level_arrays.get(number(&row.fields, "us"))?.node == ArrayNode::Nil,
-            "np-occur-lvlowa-nil on a nonempty list",
-        ),
+        "lvlowa" => lvlowa(s, row, case, stores),
         "neq" => neq(s, row, case, stores),
         _ => unsupported(),
     }
@@ -381,45 +378,73 @@ fn wsca(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> 
     }
 }
 
-/// `NpLpLow`: con-leche `Expr.allLevelParamsDefined` (`Kernel/Level.lean:254–265`) at the
-/// formals from `lo`.
+/// `NpLpIn`: con-leche `Expr.allLevelParamsDefined` (`Kernel/Level.lean:254–265`) at the
+/// positional range `[lo, hi)`.
 fn lplow(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
     let n = |name| number(&row.fields, name);
     let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
-    let lo = n("lo");
+    let (lo, hi) = (n("lo"), n("hi"));
     let node = &stores.expressions.get(n("e"))?.node;
     shape(case_of(node) == case)?;
     match *node {
         ExprNode::Bvar { .. } | ExprNode::Nat { .. } | ExprNode::Str { .. } => Ok(()),
-        ExprNode::Fvar { ty, .. } => s.np(NpFact::NpLpLow(ty, lo)),
-        ExprNode::Sort { level } => s.np(NpFact::NpLvLow(level, lo)),
-        ExprNode::Const { levels, .. } => s.np(NpFact::NpLvLowA(levels, lo)),
+        ExprNode::Fvar { ty, .. } => s.np(NpFact::NpLpIn(ty, lo, hi)),
+        ExprNode::Sort { level } => s.np(NpFact::NpLvIn(level, lo, hi)),
+        ExprNode::Const { levels, .. } => s.np(NpFact::NpLvInA(levels, lo, hi)),
         _ => {
             for child in children(node).expect("a compound node") {
-                s.np(NpFact::NpLpLow(child, lo))?;
+                s.np(NpFact::NpLpIn(child, lo, hi))?;
             }
             Ok(())
         }
     }
 }
 
-/// `NpLvLow`: con-leche `Level.allParamsDefined` (`Kernel/Level.lean:45–49`) at the formals
-/// from `lo`.
+/// `NpLvIn`: con-leche `Level.allParamsDefined` (`Kernel/Level.lean:45–49`) at `[lo, hi)`.
 fn lvlow(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
     let n = |name| number(&row.fields, name);
     let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
-    let lo = n("lo");
+    let (lo, hi) = (n("lo"), n("hi"));
     match (case, &stores.levels.get(n("l"))?.node) {
         ("zero", LevelNode::Zero) => Ok(()),
-        ("succ", &LevelNode::Succ { level }) => s.np(NpFact::NpLvLow(level, lo)),
+        ("succ", &LevelNode::Succ { level }) => s.np(NpFact::NpLvIn(level, lo, hi)),
         ("max", &LevelNode::Max { left, right }) | ("imax", &LevelNode::Imax { left, right }) => {
-            s.np(NpFact::NpLvLow(left, lo))?;
-            s.np(NpFact::NpLvLow(right, lo))
+            s.np(NpFact::NpLvIn(left, lo, hi))?;
+            s.np(NpFact::NpLvIn(right, lo, hi))
         }
-        ("param", &LevelNode::Param { index }) => {
-            require(lo <= index, "np-occur-lvlow-param: a parameter below lo")
-        }
+        ("param", &LevelNode::Param { index }) => require(
+            lo <= index && index < hi,
+            "np-occur-lvlow-param: a parameter outside lo..hi",
+        ),
         _ => shape(false),
+    }
+}
+
+/// `NpLvInA`: core `List.all` of `Level.allParamsDefined` at `[lo, hi)`, by `[]` and `a :: as`.
+fn lvlowa(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (us, lo, hi) = (n("us"), n("lo"), n("hi"));
+    match case {
+        "nil" => require(
+            stores.level_arrays.get(us)?.node == ArrayNode::Nil,
+            "np-occur-lvlowa-nil on a nonempty list",
+        ),
+        "cons" => {
+            let (nil, single, a, rest) = (n("nil"), n("single"), n("a"), n("rest"));
+            require(
+                stores.level_arrays.get(nil)?.node == ArrayNode::Nil
+                    && stores.level_arrays.get(single)?.node
+                        == ArrayNode::Snoc {
+                            prefix: nil,
+                            entry: a,
+                        },
+                "np-occur-lvlowa-cons shape mismatch",
+            )?;
+            s.np(NpFact::LConcat(single, rest, us))?;
+            s.np(NpFact::NpLvIn(a, lo, hi))?;
+            s.np(NpFact::NpLvInA(rest, lo, hi))
+        }
+        _ => Err(Error(format!("unsupported occur rule {}", row.rule))),
     }
 }
 

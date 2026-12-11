@@ -78,6 +78,7 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-occur-lvlow-imax" => lvlow_children(r, IMAX),
         "np-occur-lvlow-param" => lvlow_param(r),
         "np-occur-lvlowa-nil" => lvlowa_nil(r),
+        "np-occur-lvlowa-cons" => lvlowa_cons(r),
         "np-occur-neq-bvar" => neq_bvar(r),
         "np-occur-neq-fvar-level" => neq_fvar_level(r),
         "np-occur-neq-fvar-type" => neq_fvar_type(r),
@@ -511,60 +512,64 @@ fn wsca_step(r: &mut Rule<'_>) {
     r.give_fact(np_wsc_a(xs, d, j));
 }
 
-// `NpLpLow`: con-leche `Expr.allLevelParamsDefined params` (`Kernel/Level.lean:254–265`) at the
-// formals `params = [lo, …)`.
+// `NpLpIn`: con-leche `Expr.allLevelParamsDefined ps` (`Kernel/Level.lean:254–265`) at the
+// positional range `ps = [lo, hi)`.
+
+/// The range `lo, hi` of a row.
+fn range(r: &Rule<'_>) -> (E, E) {
+    (r.n("lo"), r.n("hi"))
+}
 
 /// `| .bvar _ => true`.
 fn lplow_leaf(r: &mut Rule<'_>, kind: u32) {
-    let (e, lo) = (r.n("e"), r.n("lo"));
+    let (e, (lo, hi)) = (r.n("e"), range(r));
     r.ex(e.clone(), kind, &[]);
-    r.give_fact(np_lp_low(e, lo));
+    r.give_fact(np_lp_in(e, lo, hi));
 }
 
 /// `| .lit _ => true`.
 fn lplow_lit(r: &mut Rule<'_>) {
-    let (e, lo) = (r.n("e"), r.n("lo"));
+    let (e, (lo, hi)) = (r.n("e"), range(r));
     literal(r, e.clone());
-    r.give_fact(np_lp_low(e, lo));
+    r.give_fact(np_lp_in(e, lo, hi));
 }
 
 /// `| .fvar _ t => t.allLevelParamsDefined params`.
 fn lplow_fvar(r: &mut Rule<'_>) {
-    let (e, lo) = (r.n("e"), r.n("lo"));
+    let (e, (lo, hi)) = (r.n("e"), range(r));
     let [_, ty, _] = r.ex(e.clone(), FVAR, &[]).fields;
-    r.need_fact(np_lp_low(ty, lo.clone()));
-    r.give_fact(np_lp_low(e, lo));
+    r.need_fact(np_lp_in(ty, lo.clone(), hi.clone()));
+    r.give_fact(np_lp_in(e, lo, hi));
 }
 
 /// `| .sort u => u.allParamsDefined params`.
 fn lplow_sort(r: &mut Rule<'_>) {
-    let (e, lo) = (r.n("e"), r.n("lo"));
+    let (e, (lo, hi)) = (r.n("e"), range(r));
     let [u, ..] = r.ex(e.clone(), SORT, &[]).fields;
-    r.need_fact(np_lv_low(u, lo.clone()));
-    r.give_fact(np_lp_low(e, lo));
+    r.need_fact(np_lv_in(u, lo.clone(), hi.clone()));
+    r.give_fact(np_lp_in(e, lo, hi));
 }
 
 /// `| .const _ us => us.all (Level.allParamsDefined params)`.
 fn lplow_const(r: &mut Rule<'_>) {
-    let (e, lo) = (r.n("e"), r.n("lo"));
+    let (e, (lo, hi)) = (r.n("e"), range(r));
     let [_, us, _] = r.ex(e.clone(), CONST, &[]).fields;
-    r.need_fact(np_lv_low_a(us, lo.clone()));
-    r.give_fact(np_lp_low(e, lo));
+    r.need_fact(np_lv_in_a(us, lo.clone(), hi.clone()));
+    r.give_fact(np_lp_in(e, lo, hi));
 }
 
 /// `| .app f a => f.… && a.…`, `| .lam t b | .forallE t b => t.… && b.…` (one rule per
 /// alternative), `| .letE t v b => t.… && v.… && b.…` and `| .proj _ _ e => e.…`.
 fn lplow_children(r: &mut Rule<'_>, kind: u32) {
-    let (e, lo) = (r.n("e"), r.n("lo"));
+    let (e, (lo, hi)) = (r.n("e"), range(r));
     let node = r.ex(e.clone(), kind, &[]);
     for child in children(kind, node.fields) {
-        r.need_fact(np_lp_low(child, lo.clone()));
+        r.need_fact(np_lp_in(child, lo.clone(), hi.clone()));
     }
-    r.give_fact(np_lp_low(e, lo));
+    r.give_fact(np_lp_in(e, lo, hi));
 }
 
-// `NpLvLow`: con-leche `Level.allParamsDefined params` (`Kernel/Level.lean:45–49`) at the
-// formals `params = [lo, …)`: every parameter's raw index is at least `lo`.
+// `NpLvIn`: con-leche `Level.allParamsDefined ps` (`Kernel/Level.lean:45–49`) at `ps = [lo, hi)`.
 
 /// The fields of level `l`, of kind `kind`.
 fn lv(r: &mut Rule<'_>, l: E, kind: u32) -> [E; 2] {
@@ -575,39 +580,54 @@ fn lv(r: &mut Rule<'_>, l: E, kind: u32) -> [E; 2] {
 
 /// `| .zero => true`.
 fn lvlow_zero(r: &mut Rule<'_>) {
-    let (l, lo) = (r.n("l"), r.n("lo"));
+    let (l, (lo, hi)) = (r.n("l"), range(r));
     lv(r, l.clone(), ZERO);
-    r.give_fact(np_lv_low(l, lo));
+    r.give_fact(np_lv_in(l, lo, hi));
 }
 
 /// `| .succ l => allParamsDefined params l` and `| .max l r | .imax l r => allParamsDefined
 /// params l && allParamsDefined params r` (one rule per alternative).
 fn lvlow_children(r: &mut Rule<'_>, kind: u32) {
-    let (l, lo) = (r.n("l"), r.n("lo"));
+    let (l, (lo, hi)) = (r.n("l"), range(r));
     let [x, y] = lv(r, l.clone(), kind);
-    r.need_fact(np_lv_low(x, lo.clone()));
+    r.need_fact(np_lv_in(x, lo.clone(), hi.clone()));
     if kind != SUCC {
-        r.need_fact(np_lv_low(y, lo.clone()));
+        r.need_fact(np_lv_in(y, lo.clone(), hi.clone()));
     }
-    r.give_fact(np_lv_low(l, lo));
+    r.give_fact(np_lv_in(l, lo, hi));
 }
 
-/// `| .param n => params.contains n`: `n` is a formal, `lo ≤ n`.
+/// `| .param n => params.contains n`: the raw index is in `[lo, hi)`.
 fn lvlow_param(r: &mut Rule<'_>) {
-    let (l, lo) = (r.n("l"), r.n("lo"));
+    let (l, (lo, hi)) = (r.n("l"), range(r));
     let [index, _] = lv(r, l.clone(), PARAM);
-    r.le(lo.clone(), index);
-    r.give_fact(np_lv_low(l, lo));
+    r.le(lo.clone(), index.clone());
+    r.lt(index, hi.clone());
+    r.give_fact(np_lv_in(l, lo, hi));
 }
 
-// `NpLvLowA`: core `List.all` of `Level.allParamsDefined params` (`Kernel/Level.lean:258`).
+// `NpLvInA`: core `List.all` of `Level.allParamsDefined ps` (`Kernel/Level.lean:258`).
 
 /// `all [] p = true`.
 fn lvlowa_nil(r: &mut Rule<'_>) {
-    let (us, lo) = (r.n("us"), r.n("lo"));
+    let (us, (lo, hi)) = (r.n("us"), range(r));
     let [snoc, ..] = r.la(us.clone());
     r.eq(snoc, c(0));
-    r.give_fact(np_lv_low_a(us, lo));
+    r.give_fact(np_lv_in_a(us, lo, hi));
+}
+
+/// `all (a :: as) p = p a && all as p`, with `us = LConcat([a], as)` (`single = [a]` over the
+/// empty array `nil`).
+fn lvlowa_cons(r: &mut Rule<'_>) {
+    let [us, nil, single, a, rest] = ["us", "nil", "single", "a", "rest"].map(|key| r.n(key));
+    let (lo, hi) = range(r);
+    let [snoc, ..] = r.la(nil.clone());
+    r.eq(snoc, c(0));
+    r.array(true, single.clone(), nil, a.clone());
+    r.need_fact(lconcat(single, rest.clone(), us.clone()));
+    r.need_fact(np_lv_in(a, lo.clone(), hi.clone()));
+    r.need_fact(np_lv_in_a(rest, lo.clone(), hi.clone()));
+    r.give_fact(np_lv_in_a(us, lo, hi));
 }
 
 /// The length of the expression array `a`.

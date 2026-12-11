@@ -651,160 +651,191 @@
       "rule": "np-occur-lplow-bvar",
       "fields": {
         "e": "expression",
-        "lo": "natural"
+        "lo": "natural",
+        "hi": "natural"
       },
       "ranked": false,
-      "conclusion": "NpLpLow(e,lo)",
+      "conclusion": "NpLpIn(e,lo,hi)",
       "premises": []
     },
     {
       "rule": "np-occur-lplow-fvar",
       "fields": {
         "e": "expression",
-        "lo": "natural"
+        "lo": "natural",
+        "hi": "natural"
       },
       "ranked": false,
-      "conclusion": "NpLpLow(e,lo)",
+      "conclusion": "NpLpIn(e,lo,hi)",
       "premises": []
     },
     {
       "rule": "np-occur-lplow-sort",
       "fields": {
         "e": "expression",
-        "lo": "natural"
+        "lo": "natural",
+        "hi": "natural"
       },
       "ranked": false,
-      "conclusion": "NpLpLow(e,lo)",
+      "conclusion": "NpLpIn(e,lo,hi)",
       "premises": []
     },
     {
       "rule": "np-occur-lplow-const",
       "fields": {
         "e": "expression",
-        "lo": "natural"
+        "lo": "natural",
+        "hi": "natural"
       },
       "ranked": false,
-      "conclusion": "NpLpLow(e,lo)",
+      "conclusion": "NpLpIn(e,lo,hi)",
       "premises": []
     },
     {
       "rule": "np-occur-lplow-app",
       "fields": {
         "e": "expression",
-        "lo": "natural"
+        "lo": "natural",
+        "hi": "natural"
       },
       "ranked": false,
-      "conclusion": "NpLpLow(e,lo)",
+      "conclusion": "NpLpIn(e,lo,hi)",
       "premises": []
     },
     {
       "rule": "np-occur-lplow-lam",
       "fields": {
         "e": "expression",
-        "lo": "natural"
+        "lo": "natural",
+        "hi": "natural"
       },
       "ranked": false,
-      "conclusion": "NpLpLow(e,lo)",
+      "conclusion": "NpLpIn(e,lo,hi)",
       "premises": []
     },
     {
       "rule": "np-occur-lplow-pi",
       "fields": {
         "e": "expression",
-        "lo": "natural"
+        "lo": "natural",
+        "hi": "natural"
       },
       "ranked": false,
-      "conclusion": "NpLpLow(e,lo)",
+      "conclusion": "NpLpIn(e,lo,hi)",
       "premises": []
     },
     {
       "rule": "np-occur-lplow-let",
       "fields": {
         "e": "expression",
-        "lo": "natural"
+        "lo": "natural",
+        "hi": "natural"
       },
       "ranked": false,
-      "conclusion": "NpLpLow(e,lo)",
+      "conclusion": "NpLpIn(e,lo,hi)",
       "premises": []
     },
     {
       "rule": "np-occur-lplow-lit",
       "fields": {
         "e": "expression",
-        "lo": "natural"
+        "lo": "natural",
+        "hi": "natural"
       },
       "ranked": false,
-      "conclusion": "NpLpLow(e,lo)",
+      "conclusion": "NpLpIn(e,lo,hi)",
       "premises": []
     },
     {
       "rule": "np-occur-lplow-proj",
       "fields": {
         "e": "expression",
-        "lo": "natural"
+        "lo": "natural",
+        "hi": "natural"
       },
       "ranked": false,
-      "conclusion": "NpLpLow(e,lo)",
+      "conclusion": "NpLpIn(e,lo,hi)",
       "premises": []
     },
     {
       "rule": "np-occur-lvlow-zero",
       "fields": {
         "l": "level",
-        "lo": "natural"
+        "lo": "natural",
+        "hi": "natural"
       },
       "ranked": false,
-      "conclusion": "NpLvLow(l,lo)",
+      "conclusion": "NpLvIn(l,lo,hi)",
       "premises": []
     },
     {
       "rule": "np-occur-lvlow-succ",
       "fields": {
         "l": "level",
-        "lo": "natural"
+        "lo": "natural",
+        "hi": "natural"
       },
       "ranked": false,
-      "conclusion": "NpLvLow(l,lo)",
+      "conclusion": "NpLvIn(l,lo,hi)",
       "premises": []
     },
     {
       "rule": "np-occur-lvlow-max",
       "fields": {
         "l": "level",
-        "lo": "natural"
+        "lo": "natural",
+        "hi": "natural"
       },
       "ranked": false,
-      "conclusion": "NpLvLow(l,lo)",
+      "conclusion": "NpLvIn(l,lo,hi)",
       "premises": []
     },
     {
       "rule": "np-occur-lvlow-imax",
       "fields": {
         "l": "level",
-        "lo": "natural"
+        "lo": "natural",
+        "hi": "natural"
       },
       "ranked": false,
-      "conclusion": "NpLvLow(l,lo)",
+      "conclusion": "NpLvIn(l,lo,hi)",
       "premises": []
     },
     {
       "rule": "np-occur-lvlow-param",
       "fields": {
         "l": "level",
-        "lo": "natural"
+        "lo": "natural",
+        "hi": "natural"
       },
       "ranked": false,
-      "conclusion": "NpLvLow(l,lo)",
+      "conclusion": "NpLvIn(l,lo,hi)",
       "premises": []
     },
     {
       "rule": "np-occur-lvlowa-nil",
       "fields": {
         "us": "level_array",
-        "lo": "natural"
+        "lo": "natural",
+        "hi": "natural"
       },
       "ranked": false,
-      "conclusion": "NpLvLowA(us,lo)",
+      "conclusion": "NpLvInA(us,lo,hi)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lvlowa-cons",
+      "fields": {
+        "us": "level_array",
+        "lo": "natural",
+        "hi": "natural",
+        "nil": "level_array",
+        "single": "level_array",
+        "a": "level",
+        "rest": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "NpLvInA(us,lo,hi)",
       "premises": []
     },
     {
