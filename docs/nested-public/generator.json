@@ -654,6 +654,165 @@
       "ranked": false,
       "conclusion": "NpMinorIhs(block,first,c,j,d,fvs,ws,i+1,acc2)",
       "premises": []
+    },
+    {
+      "rule": "np-generator-pre-param",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "pre": "expression_array",
+        "pvars": "expression_array",
+        "i": "natural",
+        "pdoms": "expression_array",
+        "x": "expression",
+        "enil": "expression_array",
+        "lnil": "level_array",
+        "hdra_params": "expression_array",
+        "hdra_holes": "expression_array",
+        "hdra_t_holes": "expression_array",
+        "hdra_phs": "expression_array",
+        "hdra_chs": "expression_array",
+        "hdra_id_lv": "level_array",
+        "hdra_sh_lv": "level_array",
+        "hdra_rec_lv": "level_array",
+        "hdra_elim": "level",
+        "hdra_names": "expression_array",
+        "hdra_recs": "expression_array",
+        "hdra_member_apps": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpPreOk(block,first,i)",
+      "premises": []
+    },
+    {
+      "rule": "np-generator-pre-motive",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "pre": "expression_array",
+        "pvars": "expression_array",
+        "s": "natural",
+        "cls": "natural",
+        "sctor": "slot",
+        "out": "expression",
+        "ind": "slot",
+        "lvls": "level_array",
+        "ds": "expression_array",
+        "n_ihs": "natural",
+        "hdr_q": "natural",
+        "hdr_nu": "natural",
+        "hdr_n_p": "natural",
+        "hdr_large": "natural",
+        "hdr_k": "natural",
+        "hdr_n_recs": "natural",
+        "hdr_n_aux": "natural",
+        "hdr_n_slots": "natural",
+        "hdr_n_cls": "natural",
+        "hdr_n_minors": "natural",
+        "hdr_n_rules_tot": "natural",
+        "hdr_n_tbls": "natural",
+        "hdr_rec_prefix": "natural",
+        "hdr_sort": "level",
+        "hdr_is_prop": "natural",
+        "hdr_recursive": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPreOk(block,first,hdr_n_p+s)",
+      "premises": []
+    },
+    {
+      "rule": "np-generator-pre-minor",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "pre": "expression_array",
+        "pvars": "expression_array",
+        "s": "natural",
+        "cls": "natural",
+        "sctor": "slot",
+        "out": "expression",
+        "x": "natural",
+        "ind": "slot",
+        "lvls": "level_array",
+        "ds": "expression_array",
+        "n_ihs": "natural",
+        "hdr_q": "natural",
+        "hdr_nu": "natural",
+        "hdr_n_p": "natural",
+        "hdr_large": "natural",
+        "hdr_k": "natural",
+        "hdr_n_recs": "natural",
+        "hdr_n_aux": "natural",
+        "hdr_n_slots": "natural",
+        "hdr_n_cls": "natural",
+        "hdr_n_minors": "natural",
+        "hdr_n_rules_tot": "natural",
+        "hdr_n_tbls": "natural",
+        "hdr_rec_prefix": "natural",
+        "hdr_sort": "level",
+        "hdr_is_prop": "natural",
+        "hdr_recursive": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPreOk(block,first,hdr_n_p+s)",
+      "premises": []
+    },
+    {
+      "rule": "np-generator-prefind-hit",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "natural",
+        "ctor": "slot",
+        "j": "natural",
+        "n_f": "natural",
+        "ty_d": "expression",
+        "ty_n": "expression",
+        "s": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPreFind(block,first,c,ctor,j,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-generator-prefind-miss",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "natural",
+        "ctor": "slot",
+        "j": "natural",
+        "n_f": "natural",
+        "ty_d": "expression",
+        "ty_n": "expression",
+        "s": "natural",
+        "slot": "slot",
+        "x": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPreFind(block,first,c,ctor,j,x)",
+      "premises": []
+    },
+    {
+      "rule": "np-generator-preall-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPreAll(block,first,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-generator-preall-step",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPreAll(block,first,i+1)",
+      "premises": []
     }
   ]
 }

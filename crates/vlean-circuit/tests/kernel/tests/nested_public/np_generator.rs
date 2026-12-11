@@ -44,6 +44,13 @@ pub(super) const COVERED: &[&str] = &[
     "np-generator-minorihs-nil",
     "np-generator-minorihs-ord",
     "np-generator-minorihs-rec",
+    "np-generator-pre-param",
+    "np-generator-pre-motive",
+    "np-generator-pre-minor",
+    "np-generator-prefind-hit",
+    "np-generator-prefind-miss",
+    "np-generator-preall-nil",
+    "np-generator-preall-step",
 ];
 
 const MISSING: &str = "missing structural premise NestedPublic(";
@@ -154,13 +161,14 @@ enum Slot {
 }
 
 impl Slot {
-    /// The `NpSlot` fields after `s`: `motive, ind, lvls, ds, cls, ctor, nIhs`; a minor's unused
-    /// `ind`, and a motive's unused `ctor`, are the slot `unused`, the arrays empty.
+    /// The `NpSlot` fields after `s`: `motive, ind, lvls, ds, cls, ctor, nIhs`, with the header's
+    /// pins of unused fields (a motive's `ctor = ind`, here the slot `unused`, and `nIhs = 0`; a
+    /// minor's `ind = ctor` and empty arrays).
     fn entry(&self, rows: &mut Rows, unused: u64) -> [u64; 7] {
         let (lnil, enil) = (rows.levels(&[]), rows.exprs(&[]));
         match self {
             Slot::Motive(cls) => [1, unused, lnil, enil, *cls, unused, 0],
-            Slot::Minor(cls, ctor, ihs) => [0, unused, lnil, enil, *cls, *ctor, ihs.len() as u64],
+            Slot::Minor(cls, ctor, ihs) => [0, *ctor, lnil, enil, *cls, *ctor, ihs.len() as u64],
         }
     }
 
@@ -2499,5 +2507,276 @@ fn prefix_types_agree_with_conleche() {
             }
         }
         fx.rows.accept(&m);
+    }
+}
+
+// K74: prefixBinders.
+
+impl Fx {
+    /// The fields `pre`, `pvars` of `NpGenHdr(K, pre, pvars)`, stated by hand with `pre` the
+    /// generator's prefix (`g.pre`); returns them and `pre`'s entries.
+    fn gen_hdr(&mut self) -> (Vec<(&'static str, u64)>, Vec<u64>) {
+        let (n_p, pre) = (self.g.n_p, self.g.pre.clone());
+        let (pre_id, pre_ids) = store_all(&mut self.rows, &pre);
+        let pvars: Vec<Cl> = (0..pre.len() as u64)
+            .map(|i| match i < n_p {
+                true => self.g.params[i as usize].clone(),
+                false => self.g.slot_var(i - n_p),
+            })
+            .collect();
+        let (pvars_id, _) = store_all(&mut self.rows, &pvars);
+        self.blk
+            .assume(&mut self.rows, Bus::NpGenHdr, &[pre_id, pvars_id]);
+        (vec![("pre", pre_id), ("pvars", pvars_id)], pre_ids)
+    }
+
+    /// Add the `prefind` row at generator entry `j` of class `c` for the name `ctor`, its result
+    /// `x` (`hit` when `j = x`).
+    fn prefind_row(&mut self, c: usize, j: usize, ctor: u64, x: usize) {
+        let mut entry = self.gen_ctor(c, j);
+        let slot = entry.remove(0).1;
+        let mut fields = self
+            .blk
+            .with(&[("c", c as u64), ("ctor", ctor), ("j", j as u64)]);
+        fields.extend(entry);
+        if j == x {
+            self.rows.row("np-generator-prefind-hit", &fields);
+        } else {
+            fields.extend([("slot", slot), ("x", x as u64)]);
+            self.rows.row("np-generator-prefind-miss", &fields);
+        }
+    }
+
+    /// Add the rows deriving `NpPreFind(K, c, ctor, 0)`; return the constructor found.
+    fn prefind(&mut self, c: usize, ctor: u64) -> usize {
+        let x = self.g.ctors[c]
+            .iter()
+            .position(|x| x.cv.name == ctor)
+            .expect("a constructor of that name");
+        for j in (0..=x).rev() {
+            self.prefind_row(c, j, ctor, x);
+        }
+        x
+    }
+
+    /// Add the row deriving `NpPreOk(K, i)` and the rows it reads.
+    fn pre_entry(&mut self, i: usize) {
+        let (gen_hdr, pre_ids) = self.gen_hdr();
+        let n_p = self.g.n_p as usize;
+        let mut fields = self.blk.key();
+        fields.extend(gen_hdr);
+        if i < n_p {
+            let params = self.g.params.clone();
+            let pdoms = self.fvtype(&params);
+            let pdom_ids: Vec<u64> = params
+                .iter()
+                .map(|v| store(&mut self.rows, &cg::class_binder(v)))
+                .collect();
+            get(&mut self.rows, &pdom_ids, i);
+            get(&mut self.rows, &pre_ids, i);
+            fields.extend([("i", i as u64), ("pdoms", pdoms), ("x", pdom_ids[i])]);
+            fields.extend(self.map_arrays());
+            fields.extend(self.hdr_a());
+            self.rows.row("np-generator-pre-param", &fields);
+            return;
+        }
+        let s = i - n_p;
+        let slot = self.slots()[s].clone();
+        slot.assume(&mut self.rows, &self.blk, s as u64, self.unused);
+        fields.push(("s", s as u64));
+        fields.extend(slot.fields(&mut self.rows, self.unused));
+        fields.extend(self.blk.hdr_fields(&mut self.rows));
+        let d = i as u64;
+        let (rule, out) = match slot {
+            Slot::Motive(c) => ("np-generator-pre-motive", self.motive_ty(c as usize, d)),
+            Slot::Minor(c, ctor, _) => {
+                let x = self.prefind(c as usize, ctor);
+                fields.push(("x", x as u64));
+                ("np-generator-pre-minor", self.minor_ty(c as usize, x, d))
+            }
+        };
+        let out = store(&mut self.rows, &out);
+        assert_eq!(out, pre_ids[i], "prefix entry {i}");
+        get(&mut self.rows, &pre_ids, i);
+        fields.push(("out", out));
+        self.rows.row(rule, &fields);
+    }
+
+    /// Add the rows deriving `NpPreAll(K, |pre|)`.
+    fn pre_all(&mut self) {
+        let key = self.blk.key();
+        self.rows.row("np-generator-preall-nil", &key);
+        for i in 0..self.g.pre.len() {
+            self.pre_entry(i);
+            let fields = [&key[..], &[("i", i as u64)]].concat();
+            self.rows.row("np-generator-preall-step", &fields);
+        }
+    }
+}
+
+/// The block `L` (one parameter, `nil` and `cons`).
+fn with_param() -> Fx {
+    corpus_block(|g| g.n_p == 1 && g.cls.len() == 1 && g.cls[0].n_idx == 0)
+}
+
+#[test]
+fn pre_param() {
+    let m = Mutations::new();
+    let mut fx = with_param();
+    fx.pre_entry(0);
+    fx.rows.accept(&m);
+    // Rejected: another entry at the parameter.
+    let other = fx.rows.sort_zero();
+    fx.rows.set("np-generator-pre-param", 0, "x", other);
+    fx.rows.reject(
+        &m,
+        "missing structural premise Get",
+        Expect::Bus(Bus::Get),
+        "another entry",
+    );
+}
+
+#[test]
+fn pre_motive() {
+    let m = Mutations::new();
+    let mut fx = nat_like();
+    fx.pre_entry(0);
+    fx.rows.accept(&m);
+    // Rejected: the motive read at another slot entry.
+    let other = fx.members[0];
+    fx.rows.set("np-generator-pre-motive", 0, "sctor", other);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpSlot"),
+        Expect::Bus(Bus::NpSlot),
+        "another slot entry",
+    );
+}
+
+#[test]
+fn pre_minor() {
+    let m = Mutations::new();
+    let mut fx = nat_like();
+    fx.pre_entry(2);
+    fx.rows.accept(&m);
+    // Rejected: the minor premise read at another slot entry.
+    fx.rows.set("np-generator-pre-minor", 0, "n_ihs", 0);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpSlot"),
+        Expect::Bus(Bus::NpSlot),
+        "another slot entry",
+    );
+}
+
+#[test]
+fn prefind_hit() {
+    let m = Mutations::new();
+    let mut fx = nat_like();
+    let succ = fx.g.ctors[0][1].cv.name;
+    assert_eq!(fx.prefind(0, succ), 1);
+    fx.rows.accept(&m);
+    // Rejected: a hit at `zero` for `succ`.
+    let mut fx = nat_like();
+    fx.prefind_row(0, 0, succ, 0);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpGenCtor"),
+        Expect::Bus(Bus::NpGenCtor),
+        "a hit at another constructor",
+    );
+}
+
+#[test]
+fn prefind_miss() {
+    let m = Mutations::new();
+    let mut fx = nat_like();
+    let succ = fx.g.ctors[0][1].cv.name;
+    fx.prefind(0, succ);
+    fx.rows.accept(&m);
+    // Rejected: with both entries named `zero`, a miss at the first one.
+    let mut fx = nat_like();
+    let zero = fx.g.ctors[0][0].cv.name;
+    fx.g.ctors[0][1].cv.name = zero;
+    fx.prefind_row(0, 1, zero, 1);
+    fx.prefind_row(0, 0, zero, 1);
+    fx.rows.reject(
+        &m,
+        "prefind-miss at the constructor",
+        Expect::Air(air_of(&m, "np-generator-prefind-miss")),
+        "a miss at the hit",
+    );
+}
+
+#[test]
+fn preall_nil() {
+    let m = Mutations::new();
+    let mut fx = nat_like();
+    fx.pre_all();
+    fx.rows.accept(&m);
+    // Rejected: the chain started at entry 1.
+    let mut fx = nat_like();
+    fx.pre_entry(1);
+    let fields = [&fx.blk.key()[..], &[("i", 1)]].concat();
+    fx.rows.row("np-generator-preall-step", &fields);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpPreAll"),
+        Expect::Bus(Bus::NpPreAll),
+        "a chain without its start",
+    );
+}
+
+#[test]
+fn preall_step() {
+    let m = Mutations::new();
+    let mut fx = nat_like();
+    fx.pre_all();
+    fx.rows.accept(&m);
+    // Rejected: the motive's entry unchecked.
+    fx.rows.remove("np-generator-pre-motive", 0);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpPreOk"),
+        Expect::Bus(Bus::NpPreOk),
+        "an unchecked entry",
+    );
+}
+
+/// On every corpus block, `NpPreAll(K, nP + nSlots)` holds of the prefix con-leche's
+/// `ClassGen.prefixBinders` computes; with one entry replaced, the entry's row is refused.
+#[test]
+fn prefix_agrees_with_conleche() {
+    let m = Mutations::new();
+    for (b, g) in corpus_gens().iter().enumerate() {
+        let mut fx = fixture(g);
+        assert_eq!(fx.g.pre.len() as u64, fx.g.n_p + fx.g.slots.len() as u64);
+        fx.pre_all();
+        fx.rows.accept(&m);
+        if b % 4 == 0 {
+            let mut fx = fixture(g);
+            let i = fx.g.n_p as usize;
+            let entry = fx.g.pre[i].clone();
+            fx.g.pre[i] = ce::sort0();
+            assert_ne!(fx.g.pre[i], entry);
+            let slot = fx.slots()[0].clone();
+            slot.assume(&mut fx.rows, &fx.blk, 0, fx.unused);
+            let (gen_hdr, _) = fx.gen_hdr();
+            let mut fields = [&fx.blk.key()[..], &gen_hdr, &[("s", 0)]].concat();
+            fields.extend(slot.fields(&mut fx.rows, fx.unused));
+            fields.extend(fx.blk.hdr_fields(&mut fx.rows));
+            let Slot::Motive(c) = slot else {
+                unreachable!("the first slot is a motive")
+            };
+            let out = fx.motive_ty(c as usize, i as u64);
+            fields.push(("out", store(&mut fx.rows, &out)));
+            fx.rows.row("np-generator-pre-motive", &fields);
+            fx.rows.reject(
+                &m,
+                "missing structural premise Get",
+                Expect::Bus(Bus::Get),
+                &format!("block {b}"),
+            );
+        }
     }
 }

@@ -65,6 +65,14 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
                 "acc"
             }),
         ),
+        "np-generator-pre-param" => NpFact::NpPreOk(b, f, n("i")),
+        "np-generator-pre-motive" | "np-generator-pre-minor" => {
+            NpFact::NpPreOk(b, f, n("hdr_n_p") + n("s"))
+        }
+        "np-generator-prefind-hit" => NpFact::NpPreFind(b, f, n("c"), n("ctor"), n("j"), n("j")),
+        "np-generator-prefind-miss" => NpFact::NpPreFind(b, f, n("c"), n("ctor"), n("j"), n("x")),
+        "np-generator-preall-nil" => NpFact::NpPreAll(b, f, 0),
+        "np-generator-preall-step" => NpFact::NpPreAll(b, f, n("i") + 1),
         _ => return None,
     })
 }
@@ -131,6 +139,17 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             "np-generator-minorihs-nil: the IH list is not empty",
         ),
         "np-generator-minorihs-ord" | "np-generator-minorihs-rec" => minorihs(s, row, stores),
+        "np-generator-pre-param" | "np-generator-pre-motive" | "np-generator-pre-minor" => {
+            pre(s, row)
+        }
+        "np-generator-prefind-hit" | "np-generator-prefind-miss" => prefind(s, row),
+        "np-generator-preall-nil" => Ok(()),
+        "np-generator-preall-step" => {
+            let n = |name| number(&row.fields, name);
+            let (b, f, i) = (n("block"), n("first"), n("i"));
+            s.np(NpFact::NpPreAll(b, f, i))?;
+            s.np(NpFact::NpPreOk(b, f, i))
+        }
         _ => Err(Error(format!("unsupported generator rule {rule}"))),
     }
 }
@@ -680,4 +699,54 @@ fn minorihs(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<(
     s.premise(Fact::Apps(mv, n("margs"), n("body")))?;
     s.np(NpFact::NpCloseT(n("xdoms"), 0, e, n("body"), n("ih")))?;
     snoc(stores, n("acc2"), acc, n("ih"), "the IH list")
+}
+
+/// `ClassGen.prefixBinders` (`GenRec.lean:163–174`) at one entry of `NpGenHdr.pre`.
+fn pre(s: &Structural, row: &RuleInstance) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f, pre) = (n("block"), n("first"), n("pre"));
+    s.np(NpFact::NpGenHdr(b, f, pre, n("pvars")))?;
+    if row.rule == "np-generator-pre-param" {
+        let params = hdr_a(s, row)?[0];
+        s.np(NpFact::NpMap(
+            9,
+            0,
+            0,
+            0,
+            n("enil"),
+            n("lnil"),
+            params,
+            n("pdoms"),
+        ))?;
+        s.premise(Fact::Get(n("pdoms"), n("i"), n("x")))?;
+        return s.premise(Fact::Get(pre, n("i"), n("x")));
+    }
+    let (slot, cls, sctor, out) = (n("s"), n("cls"), n("sctor"), n("out"));
+    let d = natural(hdr(s, row)?[N_P] + slot)?;
+    if row.rule == "np-generator-pre-motive" {
+        slot_entry(s, row, "", [slot, 1, cls, sctor])?;
+        s.np(NpFact::NpMotiveTy(b, f, cls, d, out))?;
+    } else {
+        slot_entry(s, row, "", [slot, 0, cls, sctor])?;
+        s.np(NpFact::NpPreFind(b, f, cls, sctor, 0, n("x")))?;
+        s.np(NpFact::NpMinorTy(b, f, cls, n("x"), d, out))?;
+    }
+    s.premise(Fact::Get(pre, d, out))
+}
+
+/// `List.find? (·.cv.name == C)` (`GenRec.lean:172`) at generator entry `j` of class `c`.
+fn prefind(s: &Structural, row: &RuleInstance) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f, cls, ctor, j) = (n("block"), n("first"), n("c"), n("ctor"), n("j"));
+    let entry =
+        |slot| NpFact::NpGenCtor(b, f, cls, j, slot, n("n_f"), n("ty_d"), n("ty_n"), n("s"));
+    if row.rule == "np-generator-prefind-hit" {
+        return s.np(entry(ctor));
+    }
+    s.np(entry(n("slot")))?;
+    require(
+        n("slot") != ctor,
+        "np-generator-prefind-miss at the constructor",
+    )?;
+    s.np(NpFact::NpPreFind(b, f, cls, ctor, natural(j + 1)?, n("x")))
 }

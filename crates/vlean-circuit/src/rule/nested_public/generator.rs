@@ -32,6 +32,11 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-generator-minorihs-nil" | "np-generator-minorihs-ord" | "np-generator-minorihs-rec" => {
             minorihs(r, rule)
         }
+        "np-generator-pre-param" | "np-generator-pre-motive" | "np-generator-pre-minor" => {
+            pre(r, rule)
+        }
+        "np-generator-prefind-hit" | "np-generator-prefind-miss" => prefind(r, rule),
+        "np-generator-preall-nil" | "np-generator-preall-step" => preall(r, rule),
         _ => unreachable!("{rule} has no generator implementation"),
     }
 }
@@ -736,4 +741,108 @@ fn minorihs(r: &mut Rule<'_>, rule: &str) {
         acc2
     };
     r.give_fact(np_minor_ihs(&k, cls, j, d, fvs, ws, i + c(1), acc2));
+}
+
+/// `ClassGen.prefixBinders` (`GenRec.lean:163–174`): entry `i` of `NpGenHdr.pre` is entry `i` of
+/// `params.map g.binder ++ slotBs`.
+fn pre(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [pre, pvars] = fields(r, ["pre", "pvars"]);
+    r.need_fact(np_gen_hdr(&k, pre.clone(), pvars));
+    let i = if rule == "np-generator-pre-param" {
+        // `g.params.map g.binder`, entry `i`.
+        let [i, enil, lnil, pdoms, x] = fields(r, ["i", "enil", "lnil", "pdoms", "x"]);
+        let params = hdr_a(r)[0].clone();
+        r.need_fact(np_map(
+            c(9),
+            c(0),
+            c(0),
+            c(0),
+            enil,
+            lnil,
+            params,
+            pdoms.clone(),
+        ));
+        r.need(Bus::Get, [pdoms, i.clone(), x.clone()]);
+        r.need(Bus::Get, [pre, i.clone(), x]);
+        i
+    } else {
+        // `slotBs`, entry `s` at depth `d := g.nP + s`.
+        let [s, cls, sctor, out] = fields(r, ["s", "cls", "sctor", "out"]);
+        let d = hdr(r)[N_P].clone() + s.clone();
+        if rule == "np-generator-pre-motive" {
+            // `| .motive _ => let c := (motives before s).length; g.motiveTy c d` (a motive's
+            // `cls` is its class ordinal).
+            slot_entry(r, "", s, c(1), cls.clone(), sctor);
+            r.need_fact(np_motive_ty(&k, cls, d.clone(), out.clone()));
+        } else {
+            // `| .minor c C _ => let x ← (g.ctors.getD c []).find? (·.cv.name == C);
+            // g.minorTy c x d`.
+            let x = r.n("x");
+            slot_entry(r, "", s, c(0), cls.clone(), sctor.clone());
+            r.need_fact(np_pre_find(&k, cls.clone(), sctor, c(0), x.clone()));
+            r.need_fact(np_minor_ty(&k, cls, x, d.clone(), out.clone()));
+        }
+        r.need(Bus::Get, [pre, d.clone(), out]);
+        d
+    };
+    r.give_fact(np_pre_ok(&k, i));
+}
+
+/// `(g.ctors.getD c []).find? (·.cv.name == C)` (`GenRec.lean:172`) by `List.find?`'s equations,
+/// on the generator entries `j' ≥ j` of class `c`.
+fn prefind(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [cls, ctor, j, n_f, ty_d, ty_n, s] =
+        fields(r, ["c", "ctor", "j", "n_f", "ty_d", "ty_n", "s"]);
+    let x = if rule == "np-generator-prefind-hit" {
+        // `find? p (a :: as) = match p a with | true => some a`.
+        r.need_fact(np_gen_ctor(
+            &k,
+            cls.clone(),
+            j.clone(),
+            ctor.clone(),
+            n_f,
+            ty_d,
+            ty_n,
+            s,
+        ));
+        j.clone()
+    } else {
+        // `| false => find? p as`.
+        let [slot, x] = fields(r, ["slot", "x"]);
+        r.need_fact(np_gen_ctor(
+            &k,
+            cls.clone(),
+            j.clone(),
+            slot.clone(),
+            n_f,
+            ty_d,
+            ty_n,
+            s,
+        ));
+        differ(r, slot, ctor.clone());
+        r.need_fact(np_pre_find(
+            &k,
+            cls.clone(),
+            ctor.clone(),
+            j.clone() + c(1),
+            x.clone(),
+        ));
+        x
+    };
+    r.give_fact(np_pre_find(&k, cls, ctor, j, x));
+}
+
+/// `NpPreOk` for every entry `< i` of `NpGenHdr.pre`.
+fn preall(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    if rule == "np-generator-preall-nil" {
+        r.give_fact(np_pre_all(&k, c(0)));
+        return;
+    }
+    let i = r.n("i");
+    r.need_fact(np_pre_all(&k, i.clone()));
+    r.need_fact(np_pre_ok(&k, i.clone()));
+    r.give_fact(np_pre_all(&k, i + c(1)));
 }
