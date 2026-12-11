@@ -1398,7 +1398,7 @@ fn alias_no_selectors() {
             arity(rule, w, 1, arity_, sort).rows.reject(
                 &m,
                 "named check holds",
-                Expect::Air(air.clone()),
+                Expect::Air(air),
                 &format!("{rule} w = {w}"),
             );
         }
@@ -1434,7 +1434,7 @@ fn alias_no_selectors() {
         badval(w, 2, &|_, x| x.nat).rows.reject(
             &m,
             "value check holds",
-            Expect::Air(air.clone()),
+            Expect::Air(air),
             &format!("badval w = {w} on const C []"),
         );
     }
