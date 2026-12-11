@@ -275,3 +275,200 @@ fn compare_and_infer_rows_of_the_nested_examples_are_accepted() {
     assert_eq!(stated, BTreeSet::from(STATED));
     assert_eq!(reached, REACHED.map(String::from).into());
 }
+
+/// Emit what `drive` emits over the certificate of `block`, state the facts of the families that
+/// do not emit yet by hand, require the rows to be accepted, and return the nested public rules
+/// they use.
+fn driven(block: &str, drive: impl FnOnce(&mut emit::Cx)) -> BTreeSet<String> {
+    let m = Mutations::new();
+    let (x, mut rows, slots) = certified(NESTED_ADMISSION, block);
+    let before = rows.certificate().rules.len();
+    let mut sink = Driven {
+        rows: &mut rows,
+        slots,
+    };
+    let assumed = {
+        let mut cx = emit::Cx::new(&mut sink, &x, 1, 1);
+        drive(&mut cx);
+        cx.assumed().to_vec()
+    };
+    for (bus, values) in assumed {
+        let decl = DECLS.iter().find(|d| d.name == bus).unwrap();
+        assert!(
+            ["NpLSubst", "NpLSubstA", "NpLvNeqA"].contains(&bus),
+            "{bus} stated"
+        );
+        rows.assume(decl.bus, &values);
+    }
+    rows.accept(&m);
+    rows.certificate().rules[before..]
+        .iter()
+        .filter(|r| r.rule.starts_with("np-"))
+        .map(|r| r.rule.clone())
+        .collect()
+}
+
+/// The `shift`, `tele` and `apps` functions, called directly over `Rose`'s certificate on small
+/// terms that reach every case of their functions (most of them have no caller among the emitting
+/// families yet): the rows replay and pass the AIR debugger, and every rule of the three families
+/// is used.
+#[test]
+fn shift_tele_and_apps_rows_of_every_case_are_accepted() {
+    use vlean_conleche::expr::{
+        app, bvar, cnst, fvar, lam, let_e, pi, proj, sort, sort0, Expr, Literal, NatLit,
+    };
+    use vlean_conleche::level::Level;
+    use vlean_trace::nested_public::emit::{apps, shift, tele};
+
+    let reached = driven("Rose", |cx| {
+        let rose = cx.p().original.members[0].former.index;
+        let other = emit::constants(cx.x)
+            .into_iter()
+            .find(|c| *c != rose)
+            .unwrap();
+        let a2 = cx.a2().to_vec();
+        let u = Level::Param(a2[a2.len() - 1]);
+        let one = Level::Succ(Box::new(Level::Zero));
+        let lit = Expr::Lit(Literal::NatVal(NatLit::from_u128(5)));
+        let str_ = Expr::Lit(Literal::StrVal("s".into()));
+        let fv = |i| fvar(i, sort0());
+        // Every kind, with bound variables below, at and above the cutoffs.
+        let t = lam(
+            sort(u.clone()),
+            pi(
+                bvar(0),
+                let_e(
+                    bvar(1),
+                    app(fv(0), bvar(5)),
+                    app(
+                        app(cnst(rose, vec![one.clone()]), lit.clone()),
+                        proj(rose, 0, app(bvar(3), str_.clone())),
+                    ),
+                ),
+            ),
+        );
+        let t1 = app(app(fv(1), fv(2)), app(fv(0), fv(6)));
+        for d in [0, 1, 4] {
+            shift::inst1(cx, &t, &fv(7), d);
+        }
+        shift::inst_l(cx, &t, &[bvar(0), fv(4)], 0);
+        shift::inst_l(cx, &t, &[fv(3), bvar(1), fv(4), lam(sort0(), bvar(1))], 1);
+        shift::lift(cx, &t, 2, 1);
+        shift::inst_lift(cx, &t, &[bvar(0), fv(4)], 0);
+        shift::drop(cx, &t, 2);
+        shift::abs1(cx, &t1, 1, 0);
+        shift::abs_pre(cx, 3, 0, &t1);
+        // Raw over `a2` itself: the parameter at position `j` is `a2[j]`.
+        let us: Vec<Level> = a2.iter().map(|_| one.clone()).collect();
+        let raw = lam(
+            sort0(),
+            pi(
+                fvar(0, sort(u.clone())),
+                let_e(
+                    bvar(0),
+                    lit.clone(),
+                    app(
+                        cnst(rose, vec![u.clone(), Level::Zero]),
+                        proj(rose, 0, app(bvar(0), lit.clone())),
+                    ),
+                ),
+            ),
+        );
+        shift::linst(cx, &a2, &raw, &us);
+        let xs = [t.clone(), fv(1), bvar(0), fvar(2, sort(one.clone()))];
+        let doms = [sort0(), fv(0), app(fv(1), fv(0))];
+        for op in [
+            shift::Op::Inst1 { v: &fv(7), d: 1 },
+            shift::Op::Lift { n: 2, c: 1 },
+            shift::Op::LiftJ { n: 2 },
+            shift::Op::Drop { n: 1 },
+            shift::Op::DropLift { n: 1, m: 2, c: 0 },
+            shift::Op::AbsPre { n: 2, c: 0 },
+            shift::Op::RepF { f: &doms },
+            shift::Op::FvType,
+            shift::Op::InstLift { vs: &doms, d: 0 },
+            shift::Op::Erase,
+        ] {
+            shift::map(cx, op, &xs);
+        }
+        shift::map(
+            cx,
+            shift::Op::LInst { ps: &a2, us: &us },
+            std::slice::from_ref(&raw),
+        );
+        shift::close(cx, false, &doms, 0, &t1);
+        shift::close(cx, true, &doms, 1, &t1);
+
+        let ids: Vec<_> = xs.iter().map(|x| cx.e(x)).collect();
+        for m in [0, 2, 4, 6] {
+            tele::take(cx, &ids, m);
+            tele::drop_l(cx, &ids, m);
+        }
+        let tel = pi(sort0(), pi(bvar(0), lam(bvar(1), bvar(0))));
+        assert!(tele::strip(cx, false, &tel, 2).is_some());
+        assert!(tele::strip(cx, true, &tel, 0).is_some());
+        assert!(tele::strip(cx, true, &lam(sort0(), lam(bvar(0), bvar(1))), 2).is_some());
+        tele::pi_all(cx, &tel);
+        assert!(tele::open(cx, &tel, 2, 5).is_some());
+        assert!(tele::inst_pis(cx, &[fv(3), fv(4)], &tel).is_some());
+        assert!(tele::pi_doms_with(cx, &[fv(3), fv(4)], &tel).is_some());
+        tele::bvar_seq(cx, 3, 5);
+        tele::fvar_seq(cx, 3, 2);
+
+        let f = [fv(9), bvar(0)];
+        apps::rep_f(cx, &t, &f);
+        apps::rep_f(cx, &t1, &f);
+        apps::erase(cx, &t);
+        let names = [cnst(rose, vec![])];
+        let us = vec![u.clone()];
+        let (b, n) = (3, 2);
+        let hole = |c, us: Vec<Level>| app(app(cnst(c, us), fv(b)), fv(b + 1));
+        let body = lam(
+            hole(rose, us.clone()),
+            pi(
+                hole(rose, vec![one.clone()]),
+                let_e(
+                    hole(other, us.clone()),
+                    app(app(cnst(rose, us.clone()), fv(b + 4)), bvar(0)),
+                    proj(
+                        rose,
+                        0,
+                        app(
+                            app(lam(sort0(), bvar(0)), fv(b)),
+                            app(cnst(rose, us.clone()), lit.clone()),
+                        ),
+                    ),
+                ),
+            ),
+        );
+        apps::rep_apps(cx, &body, &names, &us, b, n);
+        apps::rep_apps(cx, &cnst(rose, us.clone()), &names, &us, b, 0);
+        apps::rep_apps(cx, &cnst(rose, vec![]), &names, &us, b, 0);
+        apps::rep_apps(cx, &cnst(other, us.clone()), &names, &us, b, 0);
+        apps::rep_apps(cx, &app(fv(b), sort0()), &names, &us, b, 0);
+        apps::rep_apps(cx, &app(app(fv(0), fv(b)), fv(b + 1)), &names, &us, b, n);
+        let names2 = [cnst(other, vec![]), cnst(rose, vec![])];
+        let rc = app(
+            app(cnst(rose, us.clone()), cnst(other, us.clone())),
+            lam(
+                cnst(rose, vec![]),
+                pi(cnst(rose, vec![one.clone()]), proj(rose, 0, bvar(0))),
+            ),
+        );
+        apps::rep_const(cx, &rc, &names2, &us, &[fv(1)]);
+        apps::rep_const(cx, &rc, &names2, &us, &[fv(1), fv(2)]);
+        apps::rep_const(cx, &let_e(fv(0), str_, sort0()), &names, &us, &[]);
+        apps::rep_const(cx, &cnst(other, us.clone()), &names, &us, &[]);
+    });
+    let families = [
+        super::np_shift::COVERED,
+        super::np_tele::COVERED,
+        super::np_apps::COVERED,
+    ];
+    let missing: Vec<_> = families
+        .concat()
+        .into_iter()
+        .filter(|r| !reached.contains(*r))
+        .collect();
+    assert!(missing.is_empty(), "not reached: {missing:?}");
+}
