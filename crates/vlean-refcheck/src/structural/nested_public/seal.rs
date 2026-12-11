@@ -8,8 +8,41 @@ use super::{Context, NpFact};
 use crate::structural::{Fact, Structural};
 use crate::{canonical, digest_field, number, require, Error, Result, Stores};
 
-/// The fact a `seal` row concludes.
-pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
+/// The facts a `seal` row concludes: one, or for `adm` the anchor and the start of the outer
+/// publication chain, for `publish-type`/`-aux` the next link of that chain.
+pub(super) fn conclusion(row: &RuleInstance, cx: &mut Context<'_, '_, '_>) -> Vec<NpFact> {
+    let n = |name| number(&row.fields, name);
+    let dg = |name| digest_field(&row.fields, name).ok();
+    let (b, f) = (n("block"), n("first"));
+    let link = |chain: Option<hash::Digest>, offset| {
+        let (i, total) = (n("i"), n("total") + n("rec_nrules"));
+        chain.map(|chain| NpFact::NpOuter(b, f, i + 1, offset, total, hash::to_u32s(&chain)))
+    };
+    match row.rule.as_str() {
+        "np-seal-adm" => {
+            let initial = cx.expression_arrays.get(b).ok().and_then(|block| {
+                hash::hash_tagged(hash::tag::ADDR_BLOCK, &[n("nu"), n("np"), block.len], &[]).ok()
+            });
+            row.rank
+                .map(|q| NpFact::NpAnchor(b, f, q))
+                .into_iter()
+                .chain(initial.map(|d| NpFact::NpOuter(b, f, 0, 0, 0, hash::to_u32s(&d))))
+                .collect()
+        }
+        "np-seal-publish-type" => {
+            let next = dg("spec")
+                .zip(dg("ctor_spec"))
+                .map(|(s, c)| hash::compress(&s, &c));
+            link(next, n("offset") + n("rec_nrules"))
+                .into_iter()
+                .collect()
+        }
+        "np-seal-publish-aux" => link(dg("spec"), n("offset")).into_iter().collect(),
+        _ => single(row).into_iter().collect(),
+    }
+}
+
+fn single(row: &RuleInstance) -> Option<NpFact> {
     let n = |name| number(&row.fields, name);
     let dg = |name| digest_field(&row.fields, name).ok();
     let d = |name| dg(name).map(|digest| hash::to_u32s(&digest));
@@ -54,8 +87,8 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             )
         }
         "np-seal-spec-root" => NpFact::NpBlockRoot(b, f, d("chain")?, n("ax")),
-        "np-seal-adm" => NpFact::NpAnchor(b, f, row.rank?),
-        "np-seal-publish-type"
+        "np-seal-adm"
+        | "np-seal-publish-type"
         | "np-seal-publish-aux"
         | "np-seal-publish-ctor"
         | "np-seal-publish-rule" => return None,
@@ -522,8 +555,6 @@ pub(super) fn validate(
             )
         }
         "np-seal-spec-ctor-nil" | "np-seal-spec-ctor-step" => {
-            // Not replayed: the block-relative digest `relative` (`BlockHash`) and the axiom
-            // sets (`BlockAxioms`, `AxiomUnion`); the structural replay has no digest state.
             let t = n("t");
             r.fact(Fact::Get(b, t, n("entry")))?;
             match r.node("entry")? {
@@ -539,6 +570,15 @@ pub(super) fn validate(
             )?;
             let name = canonical(slot.name)?;
             let relative = r.digest("relative")?;
+            require(
+                cx.hashes.block_expr(stores, b, slot.ty)? == relative,
+                "wrong block-relative digest in nested specification",
+            )?;
+            let external = block_axioms(stores, b, slot.ty)?;
+            require(
+                union(stores, &external)? == stores.axioms.get(n("type_axioms"))?.digest,
+                "wrong block axioms in nested specification",
+            )?;
             let chain = if nil {
                 r.mem()?;
                 require(
@@ -561,6 +601,11 @@ pub(super) fn validate(
                     slot.kind == SlotKind::Constructor,
                     "expected a public constructor in nested specification",
                 )?;
+                require(
+                    union(stores, &[n("prior_axioms"), n("type_axioms")])?
+                        == stores.axioms.get(n("next_axioms"))?.digest,
+                    "wrong axiom union in nested specification",
+                )?;
                 hash::compress(&hash::compress(&previous, &name), &relative)
             };
             require(
@@ -569,7 +614,11 @@ pub(super) fn validate(
             )
         }
         "np-seal-spec-member" => {
-            // Not replayed: the axiom union (`AxiomUnion`).
+            require(
+                union(stores, &[n("prior_axioms"), n("member_axioms")])?
+                    == stores.axioms.get(n("next_axioms"))?.digest,
+                "wrong axiom union in nested specification",
+            )?;
             r.mem()?;
             let t = n("t");
             require(
@@ -608,4 +657,63 @@ pub(super) fn validate(
         }
         _ => Err(Error(format!("unsupported seal rule {}", row.rule))),
     }
+}
+
+/// `BlockAxioms(block, ty, ·)`: the axiom sets of the constants `ty` mentions outside the block.
+fn block_axioms(stores: &Stores<'_>, block: Id, ty: Id) -> Result<Vec<Id>> {
+    let mut own = Vec::new();
+    let mut id = block;
+    while let vlean_cert::ArrayNode::Snoc { prefix, entry } = stores.expression_arrays.get(id)?.node
+    {
+        if let ExprNode::Const { slot, .. } = stores.expressions.get(entry)?.node {
+            own.push(slot);
+        }
+        id = prefix;
+    }
+    let (mut roots, mut seen, mut external) = (vec![ty], Vec::new(), Vec::new());
+    while let Some(e) = roots.pop() {
+        if seen.contains(&e) {
+            continue;
+        }
+        seen.push(e);
+        match stores.expressions.get(e)?.node {
+            ExprNode::Const { slot, .. } if !own.contains(&slot) => {
+                external.push(stores.slots.get(slot)?.ax);
+            }
+            ExprNode::App { function, argument } => roots.extend([function, argument]),
+            ExprNode::Pi { domain, body } | ExprNode::Lam { domain, body } => {
+                roots.extend([domain, body])
+            }
+            ExprNode::Let { ty, value, body } => roots.extend([ty, value, body]),
+            ExprNode::Proj { target, .. } => roots.push(target),
+            _ => (),
+        }
+    }
+    Ok(external)
+}
+
+/// The digest of the union of the axiom sets `ids` (`AxiomUnion`), as `Stores::axiom_union`.
+fn union(stores: &Stores<'_>, ids: &[Id]) -> Result<[u32; 8]> {
+    let empty = hash::to_u32s(&hash::axiom_set(&[])?);
+    let mut sets: Vec<_> = ids
+        .iter()
+        .map(|&id| stores.axioms.get(id))
+        .collect::<Result<_>>()?;
+    sets.retain(|set| set.digest != empty);
+    sets.sort_by_key(|set| set.digest);
+    sets.dedup_by_key(|set| set.digest);
+    match sets.as_slice() {
+        [] => return Ok(empty),
+        [set] => return Ok(set.digest),
+        _ => (),
+    }
+    let mut addresses = Vec::new();
+    for set in sets {
+        let opening = set
+            .addresses
+            .as_ref()
+            .ok_or_else(|| Error("axiom set must be opened for union".into()))?;
+        addresses.extend(opening.iter().copied().map(hash::from_u32s));
+    }
+    Ok(hash::to_u32s(&hash::axiom_set(&addresses)?))
 }

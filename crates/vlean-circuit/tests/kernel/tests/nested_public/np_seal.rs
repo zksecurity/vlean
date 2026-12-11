@@ -901,6 +901,11 @@ fn slot_name(fx: &Fx, slot: u64) -> hash::Digest {
     hash::from_u32s(fx.rows.certificate().slots.rows[slot as usize].node.name)
 }
 
+fn slot_rank(fx: &Fx, slot: u64) -> u64 {
+    let role = &fx.rows.certificate().slots.rows[slot as usize].node.role;
+    role.admission_rank().expect("an admitted slot")
+}
+
 fn slot_ax(fx: &Fx, slot: u64) -> u64 {
     fx.rows.certificate().slots.rows[slot as usize].node.ax
 }
@@ -978,6 +983,16 @@ fn spec_nil() {
 
 const RELATIVE: hash::Digest = [hash::F::ONE; 8];
 
+/// The block-relative digest of `Nat`'s type `Sort 1`, or of `const Nat []` (block member 0),
+/// the type of `Nat.zero`.
+fn relative(fx: &Fx, slot: u64) -> hash::Digest {
+    if slot == fx.slot {
+        hash::expr_sort(&hash::level_succ(&hash::level_zero()))
+    } else {
+        hash::expr_self(0, &hash::level_list(&[]).unwrap()).unwrap()
+    }
+}
+
 /// `spec-ctor-nil` for member 0 (slot `Nat`, one constructor) with its `chain` digest, or a
 /// wrong one.
 fn build_spec_ctor_nil(fx: &mut Fx, wrong: bool) {
@@ -992,14 +1007,9 @@ fn build_spec_ctor_nil(fx: &mut Fx, wrong: bool) {
     let extra = [("entry", dom), ("parent", slot), ("type_axioms", ax)];
     fx.row("np-seal-spec-ctor-nil", &[&mem, &extra]);
     let name = slot_name(fx, slot);
-    let chain = hash::hash_tagged(hash::tag::IND_SPEC, &[1], &[name, RELATIVE]).unwrap();
-    digest(
-        &mut fx.rows,
-        "np-seal-spec-ctor-nil",
-        0,
-        "relative",
-        RELATIVE,
-    );
+    let rel = relative(fx, slot);
+    let chain = hash::hash_tagged(hash::tag::IND_SPEC, &[1], &[name, rel]).unwrap();
+    digest(&mut fx.rows, "np-seal-spec-ctor-nil", 0, "relative", rel);
     let chain = if wrong { RELATIVE } else { chain };
     digest(&mut fx.rows, "np-seal-spec-ctor-nil", 0, "chain", chain);
 }
@@ -1057,12 +1067,9 @@ fn build_spec_ctor_step(fx: &mut Fx, ctor: u64) {
     ];
     fx.row("np-seal-spec-ctor-step", &[&fields]);
     let name = slot_name(fx, ctor);
-    let chain = hash::compress(&hash::compress(&previous, &name), &RELATIVE);
-    for (field, d) in [
-        ("relative", RELATIVE),
-        ("previous", previous),
-        ("chain", chain),
-    ] {
+    let rel = relative(fx, ctor);
+    let chain = hash::compress(&hash::compress(&previous, &name), &rel);
+    for (field, d) in [("relative", rel), ("previous", previous), ("chain", chain)] {
         digest(&mut fx.rows, "np-seal-spec-ctor-step", 0, field, d);
     }
 }
@@ -1183,12 +1190,7 @@ fn build_adm(fx: &mut Fx, certified: u64, chain: hash::Digest) {
         &[&[2, 1, 1][..], &hash::to_u32s(&chain).map(u64::from)].concat(),
     );
     let hdr = fx.hdr_fields();
-    let fields = [
-        &fx.key()[..],
-        &hdr,
-        &[("block_axioms", ax), ("ax", ax), ("offset", 1)],
-    ]
-    .concat();
+    let fields = [&fx.key()[..], &hdr, &[("block_axioms", ax), ("offset", 1)]].concat();
     fx.rows.ranked("np-seal-adm", Q, &fields);
     digest(&mut fx.rows, "np-seal-adm", 0, "root", ROOT);
     digest(&mut fx.rows, "np-seal-adm", 0, "chain", chain);
@@ -1262,6 +1264,11 @@ const CTOR_SPEC: hash::Digest = [hash::F::TWO; 8];
 /// constructor `Nat.zero` with rule 0), all at rank `Q`, the publication keyed by
 /// `(block, first)`. One recursor and one rule, so the outer chain closes at recursor 1.
 fn publication(fx: &mut Fx, first: u64, ctor: u64) {
+    // The rows publish `Nat`'s own slots at their admission rank; `Nat.rec` has one universe
+    // more than `Nat` (`large = 1`).
+    let q = slot_rank(fx, fx.slot);
+    fx.set_hdr("q", q);
+    fx.set_hdr("large", 1);
     fx.set_hdr("nrecs", 1);
     let initial = hash::hash_tagged(hash::tag::ADDR_BLOCK, &[0, 0, 1], &[]).unwrap();
     let root = hash::compress(&initial, &CTOR_SPEC);
@@ -1272,13 +1279,8 @@ fn publication(fx: &mut Fx, first: u64, ctor: u64) {
     fx.assume(Bus::NpCertified, &[]);
     fx.assume(Bus::NpBlockRoot, &[&words(&root)[..], &[ax]].concat());
     let hdr = fx.hdr_fields();
-    let fields = [
-        &fx.key()[..],
-        &hdr,
-        &[("block_axioms", ax), ("ax", ax), ("offset", 1)],
-    ]
-    .concat();
-    fx.rows.ranked("np-seal-adm", Q, &fields);
+    let fields = [&fx.key()[..], &hdr, &[("block_axioms", ax), ("offset", 1)]].concat();
+    fx.rows.ranked("np-seal-adm", q, &fields);
     digest(&mut fx.rows, "np-seal-adm", 0, "root", root);
     digest(&mut fx.rows, "np-seal-adm", 0, "chain", root);
     // The publication rows' own key and facts.
@@ -1320,7 +1322,7 @@ fn publication(fx: &mut Fx, first: u64, ctor: u64) {
     ];
     fx.rows.ranked(
         "np-seal-publish-type",
-        Q,
+        q,
         &[&common[..], &type_fields].concat(),
     );
     let ctor_fields = [
@@ -1335,7 +1337,7 @@ fn publication(fx: &mut Fx, first: u64, ctor: u64) {
     ];
     fx.rows.ranked(
         "np-seal-publish-ctor",
-        Q,
+        q,
         &[&common[..], &ctor_fields].concat(),
     );
     for (rule, field, d) in [
@@ -1377,6 +1379,9 @@ fn publish_key() {
     assert_eq!(unbalanced_on(&fx, &m, Bus::NpOuter), 4);
 }
 
+/// A change to one published slot's store record.
+type SlotMutation = fn(&mut vlean_cert::Slot);
+
 /// The publication rows' own checks, as `vlean-refcheck` replays them.
 #[test]
 fn publish_fields() {
@@ -1388,13 +1393,60 @@ fn publish_fields() {
     let mut fx = Fx::new();
     let ctor = fx.ctor_slot;
     publication(&mut fx, FIRST, ctor);
-    fx.rows.nth("np-seal-publish-type", 0).rank = Some(Q + 1);
+    let q = fx.hdr[0];
+    fx.rows.nth("np-seal-publish-type", 0).rank = Some(q + 1);
     reject(&mut fx, "seal rank");
-    // The published constructor is a constructor.
+    // Each published slot attribute of `withTypes`/`auxTypes` (`Block.lean:83–106`,
+    // `NestedPublicData.lean:53–74`): kind, universe count, public at the seal rank, no value.
+    let mutations: [(&str, SlotMutation, &str); 3] = [
+        ("rec_slot", |s| s.kind = SlotKind::Axiom, "wrong kind"),
+        ("slot", |s| s.kind = SlotKind::Constructor, "wrong kind"),
+        ("ctor", |s| s.kind = SlotKind::Recursor, "wrong kind"),
+    ];
+    for (which, mutate, reason) in mutations {
+        let mut fx = Fx::new();
+        publication(&mut fx, FIRST, ctor);
+        let id = match which {
+            "rec_slot" => fx.rec_slot,
+            "slot" => fx.slot,
+            _ => fx.ctor_slot,
+        };
+        mutate(&mut fx.rows.certificate_mut().slots.rows[id as usize].node);
+        reject(&mut fx, reason);
+    }
+    // The recursor's universe count is the block's plus `large`.
     let mut fx = Fx::new();
-    let slot = fx.slot;
-    publication(&mut fx, FIRST, slot);
-    reject(&mut fx, "is not a constructor");
+    publication(&mut fx, FIRST, ctor);
+    let mut hdr = fx.hdr;
+    hdr[3] = 0;
+    fx.assume(Bus::NpHdr, &hdr);
+    let row = fx.rows.nth("np-seal-publish-type", 0);
+    row.fields.insert("large".into(), Field::Integer(0));
+    reject(&mut fx, "wrong universe count");
+    // At most 99 auxiliary recursors: the hundredth has no two-digit name (`rec_100`).
+    let mut fx = Fx::new();
+    publication(&mut fx, FIRST, ctor);
+    let (rec_slot, rec_type) = (fx.rec_slot, fx.rec_type);
+    fx.assume(
+        Bus::NpRecE,
+        &[100, rec_slot, 0, 0, 1, rec_type, 0, rec_type],
+    );
+    // The admission row reads the end of the outer chain this mutation breaks.
+    fx.rows.remove("np-seal-adm", 0);
+    let row = fx.rows.nth("np-seal-publish-type", 0);
+    row.rule = "np-seal-publish-aux".into();
+    for field in ["ctor_spec", "ctor_axioms"] {
+        row.fields.remove(field);
+    }
+    for (field, value) in [
+        ("i", 100),
+        ("rec_two_digits", 1),
+        ("rec_tens", 10),
+        ("rec_ones", 0),
+    ] {
+        row.fields.insert(field.into(), Field::Integer(value));
+    }
+    reject(&mut fx, "wrong auxiliary recursor digits");
     // An auxiliary rule is not an original member's.
     let mut fx = Fx::new();
     publication(&mut fx, FIRST, ctor);
@@ -1406,6 +1458,8 @@ fn publish_fields() {
     // An auxiliary recursor comes after the original members.
     let mut fx = Fx::new();
     publication(&mut fx, FIRST, ctor);
+    // The admission row reads the end of the outer chain this mutation breaks.
+    fx.rows.remove("np-seal-adm", 0);
     let row = fx.rows.nth("np-seal-publish-type", 0);
     row.rule = "np-seal-publish-aux".into();
     for field in ["ctor_spec", "ctor_axioms"] {

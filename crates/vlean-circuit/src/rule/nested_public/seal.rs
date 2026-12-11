@@ -776,9 +776,13 @@ fn spec_root(r: &mut Rule<'_>) {
 
 /// `Admits.nested` (`fv/Spec/TermAdmission/Admitted.lean:76–87`) as `1c75dc83:publish.rs`
 /// `nested_seal` admits it, at rank `q`: the admission span `[first, q]`, the certified fact,
-/// the block root with its axiom set (the claimed set equal to it), and the publication outer
-/// chain from the block header to the block root. The row is unique per rank (it consumes the
-/// rank's `InterfaceAdmission`), so `NpAnchor(K, q)` is provided once.
+/// the block root with its axiom set, and the publication outer chain from the block header to
+/// the block root. The row is unique per rank (it consumes the rank's `InterfaceAdmission`), so
+/// `NpAnchor(K, q)` is provided once. Two columns of the old seal are gone: its claimed axiom
+/// set, which only fed the publication rows' shared context (they now read the block's set from
+/// `NpBlockRoot` and every published slot must carry it), and `BlockDone(block, first, q, 1)`,
+/// whose only reader is `adm-family-type`'s staging of formers, which the nested certificate
+/// replaces by its views.
 fn adm(r: &mut Rule<'_>) {
     let k = key(r);
     r.s.lookup(Bus::BatchMode, [c(0)], r.g.clone());
@@ -792,23 +796,17 @@ fn adm(r: &mut Rule<'_>) {
     r.eq(h.q.clone(), q.clone());
     r.need_fact(np_certified(&k));
     let root = r.s.digest("root");
-    let block_ax = r.n("block_axioms");
-    r.need_fact(np_block_root(&k, root.clone(), block_ax.clone()));
-    let claimed_set = r.n("ax");
-    let (_, _, accumulated) = crate::axiom::set(&mut r.s, block_ax, &r.g);
-    let (_, _, claimed) = crate::axiom::set(&mut r.s, claimed_set, &r.g);
-    r.s.digest_eq(&r.g, &accumulated, &claimed);
+    r.need_fact(np_block_root(&k, root.clone(), r.n("block_axioms")));
     let initial = block_header(r, &h);
     r.give_fact_once(np_outer(&k, c(0), c(0), c(0), initial));
     let chain = r.s.digest("chain");
     r.s.digest_eq(&r.g, &chain, &root);
     r.need_fact(np_outer(&k, h.nrecs, r.n("offset"), h.nrulestot, chain));
-    r.give_fact_once(np_anchor(&k, q.clone()));
-    r.give(Bus::BlockDone, [block, first, q, c(1)]);
+    r.give_fact_once(np_anchor(&k, q));
 }
 
 /// Characters of `rec` and `rec_`, as Lean names spell the generated recursors.
-const REC: [u32; 3] = ['r' as u32, 'e' as u32, 'c' as u32];
+const REC_NAME: [u32; 3] = ['r' as u32, 'e' as u32, 'c' as u32];
 const DIGIT: u32 = '0' as u32;
 
 /// The entry of `array` at `index` is the constant `slot` at the empty universe array.
@@ -901,6 +899,11 @@ fn publish_type(r: &mut Rule<'_>, rule: &str) {
     ));
     r.need(Bus::SlotPrivate, [rec_id.clone(), c(0)]);
     let rec = slot(&mut r.s, &r.g, rec_id.clone());
+    // `withTypes`/`auxTypes` publish a recursor with `kind := .recursorSlot` (hence
+    // `eliminator := true`) and `universeCount = numUniverses + large` (`Block.lean:75–96`,
+    // `NestedPublicData.lean:53–74`).
+    r.eq(rec.kind.clone(), c(REC));
+    r.eq(rec.u.clone(), h.nu.clone() + h.large.clone());
     let rec_fields = [
         rec.u.clone(),
         h.np.clone(),
@@ -933,7 +936,7 @@ fn publish_type(r: &mut Rule<'_>, rule: &str) {
         r.s.tagged(
             &r.g,
             tag::NAME_STR,
-            &[c(3), c(REC[0]), c(REC[1]), c(REC[2])],
+            &[c(3), c(REC_NAME[0]), c(REC_NAME[1]), c(REC_NAME[2])],
             std::slice::from_ref(&source.name),
         )
     } else {
@@ -1062,7 +1065,9 @@ fn publish_rule(r: &mut Rule<'_>, rule: &str) {
 
 /// `NAME_STR [5 or 6; r, e, c, _, digits]; prefix`: the name `prefix.rec_k` of the k-th
 /// auxiliary recursor for `1 <= k <= 99` (`docs/hashing.md` section 8). The decimal digits
-/// are witness columns, each range-checked to `0..=9`, without a leading zero.
+/// are witness columns, each range-checked to `0..=9`, without a leading zero. As in the old
+/// seal, a block with 100 or more auxiliary recursors is refused (stricter than `auxNames`,
+/// `NestedPublicRelaxedCertificate.lean:182–183`, which has no bound).
 fn auxiliary_recursor_name(r: &mut Rule<'_>, k: E, prefix: &D) -> D {
     let two = r.s.flag(&r.g, "rec_two_digits");
     let [tens, ones] = ["rec_tens", "rec_ones"].map(|key| r.n(key));
@@ -1082,9 +1087,9 @@ fn auxiliary_recursor_name(r: &mut Rule<'_>, k: E, prefix: &D) -> D {
         tag::NAME_STR,
         &[
             c(5) + two,
-            c(REC[0]),
-            c(REC[1]),
-            c(REC[2]),
+            c(REC_NAME[0]),
+            c(REC_NAME[1]),
+            c(REC_NAME[2]),
             c('_' as u32),
             first,
             second,

@@ -756,12 +756,11 @@
         "sort": "level",
         "root": "digest",
         "block_axioms": "axiom_set",
-        "ax": "axiom_set",
         "offset": "natural",
         "chain": "digest"
       },
       "ranked": true,
-      "conclusion": "NpAnchor(block,first,q), NpOuter(block,first,0,0,0,block_header), BlockDone(block,first,q,1)",
+      "conclusion": "NpAnchor(block,first,q), NpOuter(block,first,0,0,0,block_header)",
       "premises": []
     },
     {
@@ -805,7 +804,7 @@
         "rules": "digest"
       },
       "ranked": true,
-      "conclusion": "Admitted(c), Admitted(rec_slot), IndData(c), RecData(rec_slot), NpOuter(block,first,i+1), NpInner(block,first,i,0)",
+      "conclusion": "Admitted+ConstType+Address+ExportCore(c, rec_slot), IndData(c), RecData(rec_slot), InterfaceFields(c, rec_slot), NpOuter(block,first,i+1), NpInner(block,first,i,0)",
       "premises": []
     },
     {
@@ -850,7 +849,7 @@
         "rec_ones": "natural"
       },
       "ranked": true,
-      "conclusion": "Admitted(rec_slot), RecData(rec_slot), NpOuter(block,first,i+1), NpInner(block,first,i,0)",
+      "conclusion": "Admitted+ConstType+Address+ExportCore(rec_slot), RecData(rec_slot), InterfaceFields(rec_slot), NpOuter(block,first,i+1), NpInner(block,first,i,0)",
       "premises": []
     },
     {
@@ -896,7 +895,7 @@
         "previous": "digest"
       },
       "ranked": true,
-      "conclusion": "Admitted(ctor), CtorData(ctor), RecItem(rec_slot,j), NpInner(block,first,i,j+1)",
+      "conclusion": "Admitted+ConstType+Address+ExportCore(ctor), CtorData(ctor), InterfaceFields(ctor), InterfaceRule(rec_slot,j), RecItem(rec_slot,j), NpInner(block,first,i,j+1)",
       "premises": []
     },
     {
@@ -939,7 +938,7 @@
         "previous": "digest"
       },
       "ranked": true,
-      "conclusion": "RecItem(rec_slot,j), NpInner(block,first,i,j+1)",
+      "conclusion": "InterfaceRule(rec_slot,j), RecItem(rec_slot,j), NpInner(block,first,i,j+1)",
       "premises": []
     }
   ]

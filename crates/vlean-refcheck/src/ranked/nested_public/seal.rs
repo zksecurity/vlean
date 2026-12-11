@@ -1,10 +1,14 @@
 //! Replay of the ranked `seal` rules of the nested public certificate: the admission row and
-//! the publication rows, ranked at the block's seal rank `q`.
+//! the publication rows, ranked at the block's seal rank `q`. The publication rows conclude the
+//! published slots' ranked facts.
 //!
-//! Not replayed here (the circuit checks them): the outer and inner publication chains
-//! (`NpOuter`, `NpInner`), the interface rows, the member addresses, the axiom sets of the
-//! published slots, and the several ranked facts a publication row concludes (`Admitted`,
-//! `ConstType`, `IndData`, `CtorData`, `RecData`), since the hook returns one.
+//! Not replayed here (the circuit checks them): the inner publication chain (`NpInner`, whose
+//! seed and links hash `ExprHash` digests and constructor addresses of the block's own
+//! members), the interface rows, the `INFO_*`/`REC_RULE` digests, the member addresses and
+//! `ExportCore`, `FamilyName`, the rule right-hand side's axioms, `RecItem` (the ranked facts set
+//! has no entry for it here), and on `adm` the span, interface-admission and batch-mode reads.
+//! `vlean-refcheck`'s digest pass computes an address only for imported, direct and family
+//! members, so it cannot hash a nested member's address yet.
 
 use vlean_cert::{ExprNode, SlotKind, SlotRole};
 use vlean_hash as hash;
@@ -17,8 +21,8 @@ use crate::{canonical, digest_field, number, require, Error, Result};
 /// Characters of `rec`, as Lean names spell the generated recursors.
 const REC: [u64; 3] = ['r' as u64, 'e' as u64, 'c' as u64];
 
-/// Check a ranked `seal` row; return the ranked fact it concludes, if any.
-pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Option<Fact>> {
+/// Check a ranked `seal` row; return the ranked facts it concludes.
+pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Vec<Fact>> {
     let r: &Replay<'_, '_> = cx.replay;
     let n = |name| number(&r.row.fields, name);
     let (b, f) = (n("block"), n("first"));
@@ -57,14 +61,18 @@ pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Option<Fact>> {
             n("block_axioms"),
         ))?;
         require(
-            r.stores.axioms.get(n("block_axioms"))?.digest == r.stores.axioms.get(n("ax"))?.digest,
-            "claimed nested block axiom set differs from the accumulated one",
-        )?;
-        require(
             digest("chain")? == root,
             "nested publication chain ends off the root",
         )?;
-        return Ok(None);
+        np(NpFact::NpOuter(
+            b,
+            f,
+            n("nrecs"),
+            n("offset"),
+            n("nrulestot"),
+            hash::to_u32s(&root),
+        ))?;
+        return Ok(Vec::new());
     }
     np(NpFact::NpBlockRoot(
         b,
@@ -90,6 +98,32 @@ pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Option<Fact>> {
         n("rec_cls"),
         n("rec_gty"),
     ))?;
+    // `publish_inductive_member` and the publication row's own slot reads.
+    let block_ax = r.stores.axioms.get(n("ax"))?.digest;
+    let published = |id, kind: SlotKind, u: u64| -> Result<Vec<Fact>> {
+        let slot = r.stores.slots.get(id)?;
+        require(
+            slot.kind == kind,
+            "published nested slot has the wrong kind",
+        )?;
+        require(
+            slot.u == u,
+            "published nested slot has the wrong universe count",
+        )?;
+        require(
+            slot.role == SlotRole::Admitted { rank: r.rank },
+            "published nested slot is not public at the seal rank",
+        )?;
+        require(slot.value.is_none(), "published nested slot has a value")?;
+        require(
+            r.stores.axioms.get(slot.ax)?.digest == block_ax,
+            "published nested slot's axiom set differs from the block's",
+        )?;
+        Ok(vec![
+            Fact::Admitted(id),
+            Fact::ConstType(id, slot.u, slot.ty),
+        ])
+    };
     match rule {
         "np-seal-publish-type" | "np-seal-publish-aux" => {
             let ind = n("c");
@@ -146,13 +180,28 @@ pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Option<Fact>> {
             };
             let rec = r.stores.slots.get(n("rec_slot"))?;
             require(canonical(rec.name)? == name, "wrong nested recursor name")?;
+
+            let (np_, nidx, nctors) = (n("np"), n("rec_nidx"), n("rec_nrules"));
+            let mut facts = published(n("rec_slot"), SlotKind::Recursor, n("nu") + n("large"))?;
+            facts.push(Fact::RecData(
+                n("rec_slot"),
+                np_ + n("nrecs") + n("nrulestot"),
+                nidx,
+            ));
             if original {
-                require(
-                    source.kind == SlotKind::Inductive && source.u == n("nu"),
-                    "nested publication member is not an inductive at the block's universes",
-                )?;
+                facts.extend(published(ind, SlotKind::Inductive, n("nu"))?);
+                facts.push(Fact::IndData(ind, [np_, nidx, nctors, n("recursive")]));
             }
-            Ok(None)
+            // The chain last: its link is checked after the slot it publishes.
+            np(NpFact::NpOuter(
+                b,
+                f,
+                i,
+                n("offset"),
+                n("total"),
+                hash::to_u32s(&digest("spec")?),
+            ))?;
+            Ok(facts)
         }
         "np-seal-publish-ctor" | "np-seal-publish-rule" => {
             let (j, ctor) = (n("j"), n("ctor"));
@@ -178,13 +227,11 @@ pub(super) fn replay(cx: &mut Context<'_, '_, '_, '_>) -> Result<Option<Fact>> {
                     n("ctor_type"),
                     n("ctor_type_r"),
                 ))?;
-                let slot = r.stores.slots.get(ctor)?;
-                require(
-                    slot.kind == SlotKind::Constructor && slot.u == n("nu"),
-                    "nested publication constructor is not a constructor at the block's universes",
-                )?;
+                let mut facts = published(ctor, SlotKind::Constructor, n("nu"))?;
+                facts.push(Fact::CtorData(ctor, n("np"), n("nfields")));
+                return Ok(facts);
             }
-            Ok(None)
+            Ok(Vec::new())
         }
         _ => Err(Error(format!("unsupported ranked seal rule {rule}"))),
     }
