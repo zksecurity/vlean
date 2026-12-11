@@ -32,9 +32,7 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-generator-minorihs-nil" | "np-generator-minorihs-ord" | "np-generator-minorihs-rec" => {
             minorihs(r, rule)
         }
-        "np-generator-pre-param" | "np-generator-pre-motive" | "np-generator-pre-minor" => {
-            pre(r, rule)
-        }
+        "np-generator-pre-motive" | "np-generator-pre-minor" => pre(r, rule),
         "np-generator-prefind-hit" | "np-generator-prefind-miss" => prefind(r, rule),
         "np-generator-preall-nil" | "np-generator-preall-step" => preall(r, rule),
         "np-generator-rectype" => rectype(r),
@@ -248,9 +246,22 @@ fn fields_of(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     let [cls, j, s, fvs, i] = fields(r, ["c", "j", "s", "fvs", "i"]);
     if rule == "np-generator-fields-nil" {
-        // `| _, [] => pure []`: `fvs.drop i` is empty.
+        // `| _, [] => pure []`: `fvs.drop i` is empty, and so is `kinds.drop i` (the constructor's
+        // `nF` kinds, `NpGenCtor`).
         let [_, _, _, len, _, _] = r.ea(fvs.clone());
         r.le(len, i.clone());
+        let [gslot, n_f, gty_d, gty_n, gs] = fields(r, ["gslot", "n_f", "gty_d", "gty_n", "gs"]);
+        r.need_fact(np_gen_ctor(
+            &k,
+            cls.clone(),
+            j.clone(),
+            gslot,
+            n_f.clone(),
+            gty_d,
+            gty_n,
+            gs,
+        ));
+        r.le(n_f, i.clone());
         r.give_fact(np_fields_of(&k, cls, j, s, fvs, i));
         return;
     }
@@ -260,7 +271,8 @@ fn fields_of(r: &mut Rule<'_>, rule: &str) {
     r.ex(f, FVAR, &[fidx, w.clone()]);
     let names = k[0].clone();
     if rule == "np-generator-fields-ord" {
-        // `| false, [] => pure ClassField.ordinary`.
+        // `| false, [] => pure ClassField.ordinary`. `.ordinary` has no payload: `kt`, `ktele` only
+        // match the header's one `NpKind` entry at `(c, j, i)`, and no rule reads them at code 0.
         let [kt, ktele] = fields(r, ["kt", "ktele"]);
         r.need_fact(np_occ(w, names, c(0), c(0), c(0)));
         r.need_fact(np_ih_scan(&k, s.clone(), i.clone(), c(0), c(0), c(0)));
@@ -501,13 +513,19 @@ fn slot_var(r: &mut Rule<'_>, v: E, idx: E, sz: E, z: E) {
     r.lev(z, ZERO, &[]);
 }
 
-/// `g.motVar c` (`GenRec.lean:116–117`): `slotVar (motiveSlot c)`, the motive slot `{p}s` read
-/// as `NpSlot(K, {p}s, 1, …, cls, …)` (a motive's `cls` is its class ordinal) and its variable
-/// `{p}mv`; returns the variable.
-fn mot_var(r: &mut Rule<'_>, p: &str, cls: E, n_p: E) -> E {
-    let [s, ctor, mv, sz, z] = ["s", "sctor", "mv", "sz", "z"].map(|f| r.n(&format!("{p}{f}")));
-    slot_entry(r, p, s.clone(), c(1), cls, ctor);
-    slot_var(r, mv.clone(), n_p + s, sz, z);
+/// `g.motVar c` (`GenRec.lean:116–117`): `g.slotVar ((ClassRead.motiveSlot ⟨g.slots, []⟩ c).getD
+/// 0)`, with `motiveSlot r c = ms[c]?` for `ms := (List.range r.slots.length).filter isMotive`
+/// (`ClassRead.lean:70–73`): `NpMotPos(K, nSlots, {p}mp)` and `Get({p}mp, c) = bvar({p}s)` (N2 v2.9
+/// m5; `getD`'s default is not reached at a class `c < nCls`), then the variable `{p}mv`; returns
+/// it.
+fn mot_var(r: &mut Rule<'_>, p: &str, cls: E, h: &[E; 16]) -> E {
+    let k = key(r);
+    let [mp, me, s, mv, sz, z] =
+        ["mp", "me", "s", "mv", "sz", "z"].map(|f| r.n(&format!("{p}{f}")));
+    r.need_fact(np_mot_pos(&k, h[N_SLOTS].clone(), mp.clone()));
+    r.need(Bus::Get, [mp, cls, me.clone()]);
+    r.ex(me, BVAR, std::slice::from_ref(&s));
+    slot_var(r, mv.clone(), h[N_P].clone() + s, sz, z);
     mv
 }
 
@@ -644,8 +662,8 @@ fn minorty(r: &mut Rule<'_>) {
     r.ex(chead.clone(), CONST, &[slot, lvls]);
     r.need(Bus::Apps, [chead, cargs, capp.clone()]);
     r.array(false, margs.clone(), ridx, capp);
-    let n_p = hdr(r)[N_P].clone();
-    let mv = mot_var(r, "m", cls.clone(), n_p);
+    let h = hdr(r);
+    let mv = mot_var(r, "m", cls.clone(), &h);
     r.need(Bus::Apps, [mv, margs, concl.clone()]);
     // `pure (closeTelescope (fvs.map g.binder ++ ihs) d concl)`.
     let [enil, lnil, fdoms, doms, out] = fields(r, ["enil", "lnil", "fdoms", "doms", "out"]);
@@ -687,7 +705,8 @@ fn minorihs(r: &mut Rule<'_>, rule: &str) {
         acc.clone(),
     ));
     let acc2 = if rule == "np-generator-minorihs-ord" {
-        // `| .ordinary => none`.
+        // `| .ordinary => none`. `.ordinary` has no payload: `kt`, `ktele` only match the header's
+        // one `NpKind` entry at `(c, j, i)`, and no rule reads them at code 0.
         let [kt, ktele] = fields(r, ["kt", "ktele"]);
         r.need_fact(np_kind(
             &k,
@@ -745,8 +764,8 @@ fn minorihs(r: &mut Rule<'_>, rule: &str) {
         ));
         r.need(Bus::Apps, [f, xs, fx.clone()]);
         r.array(false, margs.clone(), idx, fx);
-        let n_p = hdr(r)[N_P].clone();
-        let mv = mot_var(r, "m", t, n_p);
+        let h = hdr(r);
+        let mv = mot_var(r, "m", t, &h);
         r.need(Bus::Apps, [mv, margs, body.clone()]);
         r.need_fact(np_close_t(xdoms, c(0), e, body, ih.clone()));
         r.array(false, acc2.clone(), acc, ih);
@@ -755,50 +774,36 @@ fn minorihs(r: &mut Rule<'_>, rule: &str) {
     r.give_fact(np_minor_ihs(&k, cls, j, d, fvs, ws, i + c(1), acc2));
 }
 
-/// `ClassGen.prefixBinders` (`GenRec.lean:163–174`): entry `i` of `NpGenHdr.pre` is entry `i` of
-/// `params.map g.binder ++ slotBs`.
+/// `ClassGen.prefixBinders`' `slotBs` (`GenRec.lean:163–172`): `(List.range g.slots.length).mapM`,
+/// element-wise, entry `s` of `sb = pre.drop nP` (`NpGenHdr.pre`, `NpDropL`) at depth `d := g.nP +
+/// s`; `gen` reads the `++` (N2 v2.9 m4).
 fn pre(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
-    let [pre, pvars] = fields(r, ["pre", "pvars"]);
+    let [pre, pvars, sb, s, cls, sctor, out] =
+        fields(r, ["pre", "pvars", "sb", "s", "cls", "sctor", "out"]);
     r.need_fact(np_gen_hdr(&k, pre.clone(), pvars));
-    let i = if rule == "np-generator-pre-param" {
-        // `g.params.map g.binder`, entry `i`.
-        let [i, enil, lnil, pdoms, x] = fields(r, ["i", "enil", "lnil", "pdoms", "x"]);
-        let params = hdr_a(r)[0].clone();
-        r.need_fact(np_map(
-            c(9),
-            c(0),
-            c(0),
-            c(0),
-            enil,
-            lnil,
-            params,
-            pdoms.clone(),
-        ));
-        r.need(Bus::Get, [pdoms, i.clone(), x.clone()]);
-        r.need(Bus::Get, [pre, i.clone(), x]);
-        i
+    let n_p = hdr(r)[N_P].clone();
+    r.need_fact(np_drop_l(pre, n_p.clone(), sb.clone()));
+    let d = n_p + s.clone();
+    if rule == "np-generator-pre-motive" {
+        // `| .motive _ => let c := ((List.range s).filter fun s' => match g.slots.getD s' default
+        // with | .motive _ => true | _ => false).length; g.motiveTy c d`: `NpMotPos(K, s, mp)`,
+        // `c = |mp|`. The slot's own `cls` is not read.
+        let mp = r.n("mp");
+        slot_entry(r, "", s.clone(), c(1), cls, sctor);
+        r.need_fact(np_mot_pos(&k, s.clone(), mp.clone()));
+        let [_, _, _, motives, _, _] = r.ea(mp);
+        r.need_fact(np_motive_ty(&k, motives, d, out.clone()));
     } else {
-        // `slotBs`, entry `s` at depth `d := g.nP + s`.
-        let [s, cls, sctor, out] = fields(r, ["s", "cls", "sctor", "out"]);
-        let d = hdr(r)[N_P].clone() + s.clone();
-        if rule == "np-generator-pre-motive" {
-            // `| .motive _ => let c := (motives before s).length; g.motiveTy c d` (a motive's
-            // `cls` is its class ordinal).
-            slot_entry(r, "", s, c(1), cls.clone(), sctor);
-            r.need_fact(np_motive_ty(&k, cls, d.clone(), out.clone()));
-        } else {
-            // `| .minor c C _ => let x ← (g.ctors.getD c []).find? (·.cv.name == C);
-            // g.minorTy c x d`.
-            let x = r.n("x");
-            slot_entry(r, "", s, c(0), cls.clone(), sctor.clone());
-            r.need_fact(np_pre_find(&k, cls.clone(), sctor, c(0), x.clone()));
-            r.need_fact(np_minor_ty(&k, cls, x, d.clone(), out.clone()));
-        }
-        r.need(Bus::Get, [pre, d.clone(), out]);
-        d
-    };
-    r.give_fact(np_pre_ok(&k, i));
+        // `| .minor c C _ => let x ← (g.ctors.getD c []).find? (·.cv.name == C);
+        // g.minorTy c x d`.
+        let x = r.n("x");
+        slot_entry(r, "", s.clone(), c(0), cls.clone(), sctor.clone());
+        r.need_fact(np_pre_find(&k, cls.clone(), sctor, c(0), x.clone()));
+        r.need_fact(np_minor_ty(&k, cls, x, d, out.clone()));
+    }
+    r.need(Bus::Get, [sb, s.clone(), out]);
+    r.give_fact(np_pre_ok(&k, s));
 }
 
 /// `(g.ctors.getD c []).find? (·.cv.name == C)` (`GenRec.lean:172`) by `List.find?`'s equations,
@@ -909,8 +914,8 @@ fn rectype(r: &mut Rule<'_>) {
     r.need(Bus::Concat, [pre, idoms, pdoms.clone()]);
     r.array(false, doms.clone(), pdoms, maj);
     r.array(false, margs.clone(), ifs, t);
-    let n_p = hdr(r)[N_P].clone();
-    let mv = mot_var(r, "m", cls.clone(), n_p);
+    let h = hdr(r);
+    let mv = mot_var(r, "m", cls.clone(), &h);
     r.need(Bus::Apps, [mv, margs, body.clone()]);
     r.need_fact(np_close_t(doms, c(0), c(0), body, out.clone()));
     r.give_fact(np_gen_rec_ty(&k, cls, out));
@@ -944,7 +949,9 @@ fn recof(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     let t = r.n("t");
     if rule == "np-generator-recofscan-nil" {
-        // The walk starts at the head of `List.range cvGs.length`: nothing visited.
+        // The walk's start at the head of `List.range cvGs.length` (nothing visited), not
+        // `find?`'s `[]` equation: that one gives `none` and has no rule, as no reader needs it
+        // (N2 v2.8 §1.14): the element-wise reading's empty-prefix base (N2 v2.9 m6).
         r.give_fact(np_rec_of_scan(&k, t, c(0)));
         return;
     }
@@ -971,10 +978,15 @@ fn gen_rule(r: &mut Rule<'_>) {
     let [slot, n_f, ty_d, ty_n, _] = gen_ctor(r, cls.clone(), j.clone());
     // `let pre := g.pre; let rP := pre.length`.
     let (pre, r_p) = gen_hdr(r, "");
+    // `pvars` stands for `(List.range rP).map fun i => if i < g.nP then g.params.getD i default
+    // else g.slotVar (i - g.nP)` (`GenRec.lean:197–198`), a `List.range` list the header checks
+    // element by element, read from `NpGenHdr` (N2 v2.9 m7).
     let pvars = r.n("pvars");
     // `let (s, _) ← (List.range g.slots.length).zip g.slots |>.find? fun (_, sl) => match sl with
     //   | .minor c' C _ => c' == c && C == x.cv.name | _ => false`: no slot below `rs` is a hit
-    // (`NpMinorScan` with no hit) and slot `rs` is.
+    // (`NpMinorScan` with no hit) and slot `rs` is. This `find?` tests the same expression
+    // as `classMinorSlot`'s filter (`:222–224`) over the same slots in index order, so
+    // `NpMinorScan`'s steps below `rs` with `hits = 0` are its false arms (N2 v2.9 m3).
     let rs = r.n("rs");
     r.need_fact(np_minor_scan(
         &k,
@@ -1054,7 +1066,8 @@ fn ruleihs(r: &mut Rule<'_>, rule: &str) {
         acc.clone(),
     ));
     let acc2 = if rule == "np-generator-ruleihs-ord" {
-        // `| .ordinary => some none`.
+        // `| .ordinary => some none`. `.ordinary` has no payload: `kt`, `ktele` only match the
+        // header's one `NpKind` entry at `(c, j, i)`, and no rule reads them at code 0.
         let [kt, ktele] = fields(r, ["kt", "ktele"]);
         r.need_fact(np_kind(
             &k,
@@ -1138,28 +1151,55 @@ fn ruleihs(r: &mut Rule<'_>, rule: &str) {
 }
 
 /// `pubGenWithData` (`NestedPublicWalkedGenerator.lean:45–53`, C28 with C31–C34): `genstep` walks
-/// the classes in index order (`pubCtorsWith`' `(List.range Ms.length).mapM` and `Ms.mapM
-/// (pubFormerTy fe p)`), `gen` closes the walk with `pubMajors` (`NpClasses`) and the prefix
-/// (`NpPreAll`).
+/// the classes as a suffix, `Ms.drop c` (N2 v2.8 §1.14: `Ms.mapM (pubFormerTy fe p)` by
+/// `List.mapM`'s equations, with `pubCtorsWith`' `(List.range Ms.length).mapM` at the same class);
+/// `gen` reads it at 0 with `pubMajors` (`NpClasses`) and the prefix (`NpPreAll`).
 fn gen(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     match rule {
-        "np-generator-genstep-nil" => r.give_fact(np_gen_step(&k, c(0))),
+        "np-generator-genstep-nil" => {
+            // `mapM f [] = pure []`, at `Ms.drop nCls`.
+            let n_cls = hdr(r)[N_CLS].clone();
+            r.give_fact(np_gen_step(&k, n_cls));
+        }
         "np-generator-genstep-step" => {
-            // Class `c`: `pubCtorsWith`' constructors (`NpCtorGenAll` from 0) and its former type.
+            // `mapM f (M :: Ms)` at class `c`: its former type (`pubFormerTy`) and, element-wise,
+            // `pubCtorsWith`' entry `c` (`NpCtorGenAll` from 0); then the classes from `c + 1`.
             let cls = r.n("c");
-            r.need_fact(np_gen_step(&k, cls.clone()));
             r.need_fact(np_ctor_gen_all(&k, cls.clone(), c(0)));
             r.need_fact(np_former_ty(&k, cls.clone()));
-            r.give_fact(np_gen_step(&k, cls + c(1)));
+            r.need_fact(np_gen_step(&k, cls.clone() + c(1)));
+            r.give_fact(np_gen_step(&k, cls));
         }
         _ => {
             // `let Ms ← pubMajors fe p params rd; let ctors ← pubCtorsWith p rd Ms data;
             // let formerTys ← Ms.mapM (pubFormerTy fe p); …; let pre ← g0.prefixBinders`.
+            // `NpClasses` gives `pubMajors fe p params rd = some Ms` (`NestedPublicGenerator.lean:
+            // 63–67`) by `rd.classes.mapM`'s own equations (the `classes` family's suffix chain,
+            // N2 v2.9 m8).
             let h = hdr(r);
             r.need_fact(np_classes(&k));
-            r.need_fact(np_gen_step(&k, h[N_CLS].clone()));
-            r.need_fact(np_pre_all(&k, h[N_P].clone() + h[N_SLOTS].clone()));
+            r.need_fact(np_gen_step(&k, c(0)));
+            // `pure (g.params.map g.binder ++ slotBs)` (`GenRec.lean:172`): `pmap`, then `sb`
+            // named by `pre.drop nP`, with `|sb| = nSlots` and every entry checked (`NpPreAll`).
+            let (pre, _) = gen_hdr(r, "");
+            let [enil, lnil, pmap, sb] = fields(r, ["enil", "lnil", "pmap", "sb"]);
+            let params = hdr_a(r)[0].clone();
+            r.need_fact(np_map(
+                c(9),
+                c(0),
+                c(0),
+                c(0),
+                enil,
+                lnil,
+                params,
+                pmap.clone(),
+            ));
+            r.need_fact(np_drop_l(pre.clone(), h[N_P].clone(), sb.clone()));
+            let [_, _, _, n_sb, _, _] = r.ea(sb.clone());
+            r.eq(n_sb, h[N_SLOTS].clone());
+            r.need(Bus::Concat, [pmap, sb, pre]);
+            r.need_fact(np_pre_all(&k, h[N_SLOTS].clone()));
             r.give_fact(np_gen(&k));
         }
     }

@@ -44,7 +44,6 @@ pub(super) const COVERED: &[&str] = &[
     "np-generator-minorihs-nil",
     "np-generator-minorihs-ord",
     "np-generator-minorihs-rec",
-    "np-generator-pre-param",
     "np-generator-pre-motive",
     "np-generator-pre-minor",
     "np-generator-prefind-hit",
@@ -65,6 +64,45 @@ pub(super) const COVERED: &[&str] = &[
 ];
 
 const MISSING: &str = "missing structural premise NestedPublic(";
+
+// Aimed mutations: a knob skews one quantity at one place of the derivation helpers (a depth, a
+// level list, the closing function, …) and leaves every other read consistent, so that a rejected
+// control fails at exactly the premise the knob names.
+thread_local! {
+    static KNOBS: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Whether the knob `k` is set on this test's thread.
+fn knob(k: &str) -> bool {
+    KNOBS.with(|ks| ks.borrow().contains(&k))
+}
+
+/// Run `f` with the knob `k` set.
+fn with_knob<T>(k: &'static str, f: impl FnOnce() -> T) -> T {
+    KNOBS.with(|ks| ks.borrow_mut().push(k));
+    let out = f();
+    KNOBS.with(|ks| ks.borrow_mut().retain(|x| *x != k));
+    out
+}
+
+/// Whether no knob is set: the derivation is the honest one.
+fn honest() -> bool {
+    KNOBS.with(|ks| ks.borrow().is_empty())
+}
+
+/// `assert_eq!` on an honest derivation only (a knob makes the rows differ from the mirror).
+macro_rules! honest_eq {
+    ($($t:tt)*) => {
+        if honest() {
+            assert_eq!($($t)*);
+        }
+    };
+}
+
+/// `1` when the knob `k` is set, else `0`.
+fn skew(k: &str) -> u64 {
+    u64::from(knob(k))
+}
 
 /// A pseudo-random number below `n` (a linear congruential generator).
 fn pick(seed: &mut u64, n: u64) -> u64 {
@@ -755,7 +793,8 @@ fn pi_all(rows: &mut Rows, e: &Cl) -> (Vec<(&'static str, u64)>, u64) {
     let id = store(rows, e);
     let (pds, _) = store_all(rows, &ds);
     let res_id = store(rows, &res);
-    rows.assume(Bus::NpPiAll, &[id, ds.len() as u64, pds, res_id]);
+    let n = ds.len() as u64 + skew("piall");
+    rows.assume(Bus::NpPiAll, &[id, n, pds, res_id]);
     (vec![("pds", pds), ("pres", res_id)], ds.len() as u64)
 }
 
@@ -807,10 +846,53 @@ fn fields_of(
     unused: u64,
     force: bool,
 ) -> Option<Vec<ClassField>> {
+    let sz = rows.sort_zero();
+    fields_of_with(
+        rows,
+        blk,
+        members,
+        (cls, j, s),
+        slot,
+        fvs,
+        unused,
+        force,
+        (sz, sz),
+    )
+}
+
+/// [`fields_of`], the generator entry `NpGenCtor(K, cls, j, …)` read by `fields-nil` stated with
+/// the types `(tyD, tyN)` (its other fields: the slot's constructor, `nF = |fvs|`, the slot `s`).
+#[allow(clippy::too_many_arguments)]
+fn fields_of_with(
+    rows: &mut Rows,
+    blk: &Blk,
+    members: &[u64],
+    (cls, j, s): (u64, u64, u64),
+    slot: &Slot,
+    fvs: &[Cl],
+    unused: u64,
+    force: bool,
+    (ty_d, ty_n): (u64, u64),
+) -> Option<Vec<ClassField>> {
     let (arr, ids) = store_all(rows, fvs);
     let key = blk.with(&[("c", cls), ("j", j), ("s", s), ("fvs", arr)]);
     let n = fvs.len() as u64;
-    rows.row("np-generator-fields-nil", &[&key[..], &[("i", n)]].concat());
+    let gslot = match slot {
+        Slot::Minor(_, ctor, _) => *ctor,
+        Slot::Motive(_) => unused,
+    };
+    blk.assume(rows, Bus::NpGenCtor, &[cls, j, gslot, n, ty_d, ty_n, s]);
+    let entry = [
+        ("gslot", gslot),
+        ("n_f", n),
+        ("gty_d", ty_d),
+        ("gty_n", ty_n),
+        ("gs", s),
+    ];
+    rows.row(
+        "np-generator-fields-nil",
+        &[&key[..], &[("i", n)], &entry].concat(),
+    );
     let mut kinds = Vec::new();
     for i in (0..fvs.len()).rev() {
         let Cl::FVar(fidx, w) = &fvs[i] else {
@@ -818,7 +900,8 @@ fn fields_of(
         };
         let w_id = store(rows, w);
         let occ = ce::nest_occ(members, 0, 0, w);
-        rows.assume(Bus::NpOcc, &[w_id, blk.block, 0, 0, occ as u64]);
+        let bit = occ as u64 ^ skew("occ");
+        rows.assume(Bus::NpOcc, &[w_id, blk.block, 0, 0, bit]);
         let (hits, t) = ihscan(rows, blk, s, slot, i as u64, unused);
         let kind = match (occ, hits) {
             (false, 0) => ClassField::Ordinary,
@@ -839,7 +922,8 @@ fn fields_of(
         ]
         .concat();
         let (code, t, tele) = kind_code(&kind);
-        blk.assume(rows, Bus::NpKind, &[cls, j, i as u64, code, t, tele]);
+        let kind_fact = [cls, j, i as u64, code, t, tele + skew("kind")];
+        blk.assume(rows, Bus::NpKind, &kind_fact);
         let rule = if code == 0 {
             fields.extend([("kt", 0), ("ktele", 0)]);
             "np-generator-fields-ord"
@@ -876,7 +960,20 @@ fn fields_nil() {
     let (mut rows, s) = with_nat();
     let blk = Blk::new(&mut rows, &[s[0]], 0);
     let (arr, _) = store_all(&mut rows, &[fv(0, ce::sort0())]);
-    let fields = blk.with(&[("c", 0), ("j", 0), ("s", 1), ("fvs", arr), ("i", 0)]);
+    let sz = rows.sort_zero();
+    blk.assume(&mut rows, Bus::NpGenCtor, &[0, 0, s[1], 0, sz, sz, 1]);
+    let fields = blk.with(&[
+        ("c", 0),
+        ("j", 0),
+        ("s", 1),
+        ("fvs", arr),
+        ("i", 0),
+        ("gslot", s[1]),
+        ("n_f", 0),
+        ("gty_d", sz),
+        ("gty_n", sz),
+        ("gs", 1),
+    ]);
     rows.row("np-generator-fields-nil", &fields);
     rows.reject(
         &m,
@@ -1537,7 +1634,10 @@ impl Fx {
         } else {
             let at = ce::instantiate_level_params(&cv.level_params, &m.lvls, &cv.ty);
             let (vtype, at_id) = (store(&mut self.rows, &cv.ty), store(&mut self.rows, &at));
-            let lvls = levels(&mut self.rows, &m.lvls);
+            let lvls = match knob("linst") {
+                false => levels(&mut self.rows, &m.lvls),
+                true => self.rows.levels(&[]),
+            };
             let arity = cv.level_params.len() as u64;
             let view = [0, x.cv.name, arity, vtype, m.n_pc, x.n_f, m.ind];
             self.blk.assume(&mut self.rows, Bus::NpViewCtor, &view);
@@ -1555,9 +1655,13 @@ impl Fx {
         let inst = ce::inst_pis_with(&m.ds, &at).expect("the parameters instantiate");
         let (ds, _) = store_all(&mut self.rows, &m.ds);
         let (at_id, inst_id) = (store(&mut self.rows, &at), store(&mut self.rows, &inst));
-        self.rows.assume(Bus::NpInstPis, &[ds, at_id, inst_id]);
+        let ids = match knob("instpis") {
+            false => ds,
+            true => self.rows.exprs(&[at_id]),
+        };
+        self.rows.assume(Bus::NpInstPis, &[ids, at_id, inst_id]);
         fields.extend(self.blk.hdr_fields(&mut self.rows));
-        let d = g.n_p + k;
+        let d = g.n_p + k + skew("open-depth");
         let (fvs, body) = ce::open_pis_at_fvars(x.n_f, &x.ty_n, d).expect("the datum opens");
         let (fvs_id, _) = store_all(&mut self.rows, &fvs);
         let body_id = store(&mut self.rows, &body);
@@ -1565,7 +1669,7 @@ impl Fx {
             .assume(Bus::NpOpen, &[ty_n, x.n_f, d, fvs_id, body_id]);
         fields.extend([("fvs", fvs_id), ("body", body_id)]);
         let members = self.members.clone();
-        let kinds = fields_of(
+        let kinds = fields_of_with(
             &mut self.rows,
             &self.blk,
             &members,
@@ -1574,6 +1678,7 @@ impl Fx {
             &fvs,
             self.unused,
             false,
+            (ty_d, ty_n),
         );
         for (i, kind) in x.kinds.iter().enumerate() {
             let (code, t, tele) = kind_code(kind);
@@ -1659,27 +1764,33 @@ fn formerty_member() {
     );
 }
 
-/// The row of `formerty-outside` for a class of `Nat` (stated as outside the block) whose source
-/// view type is `vtype`; the class's former type is `vtype` (no level parameter).
-fn formerty_outside_row(rows: &mut Rows, nat: u64, vtype: &Cl) {
+/// The row of `formerty-outside` for a class of `Nat` (stated as outside the block) at the levels
+/// `us`, whose source view type is the raw `vtype` (level parameters `0 … |us|-1`); the class's
+/// former type is `vtype` at `us` (the knob `linst`: `NpLInst` stated at no levels).
+fn formerty_outside_row(rows: &mut Rows, nat: u64, vtype: &Cl, us: &[ClLevel]) {
     let blk = Blk::new(rows, &[nat], 0);
-    let ty = store(rows, vtype);
+    let ks: Vec<Name> = (0..us.len() as u64).collect();
+    let former = ce::instantiate_level_params(&ks, us, vtype);
+    let (ty, fty) = (store(rows, vtype), store(rows, &former));
     let (lnil, enil) = (rows.levels(&[]), rows.exprs(&[]));
-    blk.assume(rows, Bus::NpCls, &[0, nat, lnil, enil, 0, 0, 0, 2, ty]);
-    let view = [0, nat, 0, ty, 0, 0, enil, enil];
+    let lvls = levels(rows, us);
+    blk.assume(rows, Bus::NpCls, &[0, nat, lvls, enil, 0, 0, 0, 2, fty]);
+    let arity = us.len() as u64;
+    let view = [0, nat, arity, ty, 0, 0, enil, enil];
     blk.assume(rows, Bus::NpViewInd, &view);
     let (pi, _) = pi_all(rows, vtype);
-    rows.assume(Bus::NpLInst, &[ty, lnil, ty]);
+    let at = if knob("linst") { lnil } else { lvls };
+    rows.assume(Bus::NpLInst, &[ty, at, fty]);
     let mut fields = blk.with(&[
         ("c", 0),
         ("ind", nat),
-        ("lvls", lnil),
+        ("lvls", lvls),
         ("ds", enil),
         ("n_pc", 0),
         ("n_idx", 0),
         ("n_ctors", 2),
-        ("former_ty", ty),
-        ("arity", 0),
+        ("former_ty", fty),
+        ("arity", arity),
         ("vtype", ty),
         ("nparams", 0),
         ("v_n_idx", 0),
@@ -1691,20 +1802,47 @@ fn formerty_outside_row(rows: &mut Rows, nat: u64, vtype: &Cl) {
     rows.row("np-generator-formerty-outside", &fields);
 }
 
+/// `∀ (α : Sort (u+1)), Sort (u+1)` with `u = param 0`: a level-polymorphic former type.
+fn poly_former() -> Cl {
+    let su = ce::sort(cl_level::succ(ClLevel::Param(0)));
+    ce::pi(su.clone(), su)
+}
+
 #[test]
 fn formerty_outside() {
     let m = Mutations::new();
     let (mut rows, s) = with_nat();
-    formerty_outside_row(&mut rows, s[0], &ce::sort(cl_level::succ(ClLevel::Zero)));
+    formerty_outside_row(
+        &mut rows,
+        s[0],
+        &ce::sort(cl_level::succ(ClLevel::Zero)),
+        &[],
+    );
+    rows.accept(&m);
+    // A level-polymorphic outside family at `Type`: the instantiation substitutes.
+    let one = cl_level::succ(ClLevel::Zero);
+    let (mut rows, s) = with_nat();
+    formerty_outside_row(&mut rows, s[0], &poly_former(), std::slice::from_ref(&one));
     rows.accept(&m);
     // Rejected: a former whose telescope ends in a variable (`formerDefHeaded`).
     let (mut rows, s) = with_nat();
-    formerty_outside_row(&mut rows, s[0], &ce::pi(ce::sort0(), ce::bvar(0)));
+    formerty_outside_row(&mut rows, s[0], &ce::pi(ce::sort0(), ce::bvar(0)), &[]);
     rows.reject(
         &m,
         "definition-headed",
         Expect::Air(air_of(&m, "np-generator-formerty-outside")),
         "a definition-headed former",
+    );
+    // Rejected: the source type instantiated at other levels than the class's.
+    let (mut rows, s) = with_nat();
+    with_knob("linst", || {
+        formerty_outside_row(&mut rows, s[0], &poly_former(), std::slice::from_ref(&one))
+    });
+    rows.reject(
+        &m,
+        &format!("{MISSING}NpLInst"),
+        Expect::Bus(Bus::NpLInst),
+        "other levels",
     );
 }
 
@@ -1982,8 +2120,9 @@ impl Fx {
         let (xid, _) = store_all(&mut self.rows, xs);
         let (yid, _) = store_all(&mut self.rows, &ys);
         let [(_, enil), (_, lnil)] = self.map_arrays();
+        let op = 9 - skew("map-op");
         self.rows
-            .assume(Bus::NpMap, &[9, 0, 0, 0, enil, lnil, xid, yid]);
+            .assume(Bus::NpMap, &[op, 0, 0, 0, enil, lnil, xid, yid]);
         yid
     }
 
@@ -1992,12 +2131,18 @@ impl Fx {
         let out = ce::close_telescope(ds, i, body);
         let (did, _) = store_all(&mut self.rows, ds);
         let (bid, oid) = (store(&mut self.rows, body), store(&mut self.rows, &out));
-        self.rows.assume(Bus::NpCloseT, &[did, 0, i, bid, oid]);
+        let bus = if knob("close-swap") {
+            Bus::NpCloseL
+        } else {
+            Bus::NpCloseT
+        };
+        self.rows.assume(bus, &[did, 0, i, bid, oid]);
         (oid, out)
     }
 
     /// State `NpOpen(e, n, i) = (fvs, body)` (family `tele`); return them.
     fn open(&mut self, e: &Cl, n: u64, i: u64) -> (Vec<Cl>, Cl, [u64; 2]) {
+        let i = i + skew("open-depth");
         let (fvs, body) = ce::open_pis_at_fvars(n, e, i).expect("the telescope opens");
         let eid = store(&mut self.rows, e);
         let (fid, _) = store_all(&mut self.rows, &fvs);
@@ -2006,32 +2151,54 @@ impl Fx {
         (fvs, body, [fid, bid])
     }
 
-    /// The motive variable of class `c` (`g.motVar c`): its slot stated by hand, the fields with
-    /// prefix `m`.
-    fn mot_var(&mut self, c: u64) -> (u64, Vec<(&'static str, u64)>) {
+    /// State `NpMotPos(K, s, mp)` (family `classes`): the motive positions `< s` as `bvar` codes;
+    /// return `mp` and its entries.
+    fn mot_pos(&mut self, s: usize) -> (u64, Vec<u64>) {
         let slots = self.slots();
-        let s = slots
-            .iter()
-            .position(|sl| matches!(sl, Slot::Motive(c2) if *c2 == c))
-            .unwrap() as u64;
-        slots[s as usize].assume(&mut self.rows, &self.blk, s, self.unused);
-        let [_, ind, lvls, ds, _, ctor, n_ihs] =
-            slots[s as usize].entry(&mut self.rows, self.unused);
+        let ids: Vec<u64> = (0..s)
+            .filter(|&p| matches!(slots[p], Slot::Motive(_)))
+            .map(|p| self.rows.bvar(p as u64))
+            .collect();
+        let mp = self.rows.exprs(&ids);
+        self.blk
+            .assume(&mut self.rows, Bus::NpMotPos, &[s as u64, mp]);
+        (mp, ids)
+    }
+
+    /// The motive variable of class `c` (`g.motVar c`): `NpMotPos(K, nSlots, mp)` stated by hand,
+    /// `Get(mp, c)` by its rows, the fields with prefix `m`. With the knob `motvar-other`, the
+    /// variable of the next class's motive.
+    fn mot_var(&mut self, c: u64) -> (u64, Vec<(&'static str, u64)>) {
+        let (mp, ids) = self.mot_pos(self.slots().len());
+        let at = ((c + skew("motvar-other")) % ids.len() as u64) as usize;
+        get(&mut self.rows, &ids, at);
+        let me = ids[at];
+        let ExprNode::Bvar { index: s } = self.rows.expr(me).node else {
+            unreachable!()
+        };
         let z = self.rows.zero();
         let sz = self.rows.sort(z);
         let mv = self.rows.fvar(self.g.n_p + s, sz);
         let fields = vec![
             ("ms", s),
-            ("msctor", ctor),
+            ("mmp", mp),
+            ("mme", me),
             ("mmv", mv),
             ("msz", sz),
             ("mz", z),
-            ("mind", ind),
-            ("mlvls", lvls),
-            ("mds", ds),
-            ("mn_ihs", n_ihs),
         ];
         (mv, fields)
+    }
+
+    /// The term of [`Fx::mot_var`]'s variable (the mirror's `g.motVar c` unless `motvar-other`).
+    fn mot_var_cl(&self, c: u64) -> Cl {
+        let ms: Vec<u64> = (0..self.g.slots.len() as u64)
+            .filter(|&p| matches!(self.g.slots[p as usize], ClassSlot::Motive(_)))
+            .collect();
+        let s = ms[((c + skew("motvar-other")) % ms.len() as u64) as usize];
+        let v = ce::fvar(self.g.n_p + s, ce::sort0());
+        honest_eq!(v, self.g.mot_var(c));
+        v
     }
 
     /// The class entry's fields with `member` coded.
@@ -2051,13 +2218,20 @@ impl Fx {
         let ty = ce::inst_pis_with(&m.ds, &former).expect("the parameters instantiate");
         let (ds, ds_ids) = store_all(&mut self.rows, &m.ds);
         let (fid, tid) = (store(&mut self.rows, &former), store(&mut self.rows, &ty));
-        self.rows.assume(Bus::NpInstPis, &[ds, fid, tid]);
-        let (ifs, _, [ifs_id, body]) = self.open(&ty, m.n_idx, d);
+        let ids = match knob("instpis") {
+            false => ds,
+            true => self.rows.exprs(&[fid]),
+        };
+        self.rows.assume(Bus::NpInstPis, &[ids, fid, tid]);
+        let (ifs, _, [ifs_id, body]) = self.open(&ty, m.n_idx - skew("nidx"), d);
         let if_ids: Vec<u64> = ifs.iter().map(|e| store(&mut self.rows, e)).collect();
         let (_, _, args) = concat(&mut self.rows, &ds_ids, &if_ids);
         let lvls = levels(&mut self.rows, &m.lvls);
         let head = self.rows.cnst(m.ind, lvls);
-        let all = [ds_ids, if_ids].concat();
+        let all = match knob("maj-args") {
+            false => [ds_ids, if_ids].concat(),
+            true => [if_ids, ds_ids].concat(),
+        };
         let maj = apps(&mut self.rows, head, &all);
         fields.extend([
             ("ty", tid),
@@ -2069,7 +2243,7 @@ impl Fx {
         ]);
         self.rows.row("np-generator-major", &fields);
         let expected = self.g.major(c as u64, d).expect("the class's major");
-        assert_eq!(
+        honest_eq!(
             store(&mut self.rows, &expected.1),
             maj,
             "major of class {c}"
@@ -2103,7 +2277,7 @@ impl Fx {
         ]);
         self.rows.row("np-generator-motivety", &fields);
         let expected = self.g.motive_ty(c as u64, d).expect("the motive type");
-        assert_eq!(out_cl, expected, "motive type of class {c}");
+        honest_eq!(out_cl, expected, "motive type of class {c}");
         out_cl
     }
 
@@ -2141,7 +2315,7 @@ impl Fx {
             .g
             .ih_parts(t as u64, tele, w, d)
             .expect("the IH's parts");
-        assert_eq!((xs.clone(), idx.clone()), expected, "IH parts at class {t}");
+        honest_eq!((xs.clone(), idx.clone()), expected, "IH parts at class {t}");
         (xs, idx)
     }
 
@@ -2201,7 +2375,7 @@ impl Fx {
             let e = d + x.n_f + acc.len() as u64;
             get(&mut self.rows, &w_ids, i);
             get(&mut self.rows, &fv_ids, i);
-            let (xs, idx) = self.ih_parts(t as usize, tele, &ws[i], e);
+            let (xs, idx) = self.ih_parts(t as usize, tele, &ws[i], e + skew("ih-depth"));
             let (xs_id, xs_ids) = store_all(&mut self.rows, &xs);
             let (_, idx_ids) = store_all(&mut self.rows, &idx);
             let xdoms = self.fvtype(&xs);
@@ -2211,7 +2385,7 @@ impl Fx {
             let body = apps(&mut self.rows, mv, &[idx_ids.clone(), vec![fx]].concat());
             let mut args = idx.clone();
             args.push(ce::mk_app_n(fvs[i].clone(), &xs));
-            let body_cl = ce::mk_app_n(self.g.mot_var(t), &args);
+            let body_cl = ce::mk_app_n(self.mot_var_cl(t), &args);
             assert_eq!(store(&mut self.rows, &body_cl), body);
             let doms: Vec<Cl> = xs.iter().map(cg::class_binder).collect();
             let (ih, ih_cl) = self.close_t(&doms, e, &body_cl);
@@ -2256,15 +2430,31 @@ impl Fx {
         let (acc_id, acc_ids) = store_all(&mut self.rows, &ihs);
         let (rh, rargs) = spine(&mut self.rows, res_id);
         let rargs_id = self.rows.exprs(&rargs);
-        let ridx: Vec<u64> = rargs.iter().skip(m.n_pc as usize).copied().collect();
+        let n_pc = m.n_pc + skew("drop-npc");
+        let ridx: Vec<u64> = rargs.iter().skip(n_pc as usize).copied().collect();
         let ridx_id = self.rows.exprs(&ridx);
-        self.rows.assume(Bus::NpDropL, &[rargs_id, m.n_pc, ridx_id]);
+        self.rows.assume(Bus::NpDropL, &[rargs_id, n_pc, ridx_id]);
         let (_, ds_ids) = store_all(&mut self.rows, &m.ds);
         let fv_ids: Vec<u64> = fvs.iter().map(|e| store(&mut self.rows, e)).collect();
-        let (_, _, cargs) = concat(&mut self.rows, &ds_ids, &fv_ids);
-        let lvls = levels(&mut self.rows, &m.lvls);
+        let (cargs, capp_args) = match knob("cargs-swap") {
+            false => (
+                concat(&mut self.rows, &ds_ids, &fv_ids).2,
+                [ds_ids, fv_ids].concat(),
+            ),
+            true => (
+                concat(&mut self.rows, &fv_ids, &ds_ids).2,
+                [fv_ids, ds_ids].concat(),
+            ),
+        };
+        let lvls = match knob("chead-lvls") {
+            false => levels(&mut self.rows, &m.lvls),
+            true => {
+                let z = self.rows.zero();
+                self.rows.levels(&[z, z])
+            }
+        };
         let chead = self.rows.cnst(x.cv.name, lvls);
-        let capp = apps(&mut self.rows, chead, &[ds_ids, fv_ids].concat());
+        let capp = apps(&mut self.rows, chead, &capp_args);
         let margs_ids = [ridx, vec![capp]].concat();
         let margs = self.rows.exprs(&margs_ids);
         let (mv, mot) = self.mot_var(c as u64);
@@ -2279,14 +2469,18 @@ impl Fx {
         all.extend(ihs);
         let mut margs_cl: Vec<Cl> = ce::get_app_args(&res)
             .into_iter()
-            .skip(m.n_pc as usize)
+            .skip(n_pc as usize)
             .collect();
-        let ctor_args = [m.ds.clone(), fvs.clone()].concat();
-        margs_cl.push(ce::mk_app_n(
-            ce::cnst(x.cv.name, m.lvls.clone()),
-            &ctor_args,
-        ));
-        let concl_cl = ce::mk_app_n(self.g.mot_var(c as u64), &margs_cl);
+        let ctor_args = match knob("cargs-swap") {
+            false => [m.ds.clone(), fvs.clone()].concat(),
+            true => [fvs.clone(), m.ds.clone()].concat(),
+        };
+        let clvls = match knob("chead-lvls") {
+            false => m.lvls.clone(),
+            true => vec![ClLevel::Zero, ClLevel::Zero],
+        };
+        margs_cl.push(ce::mk_app_n(ce::cnst(x.cv.name, clvls), &ctor_args));
+        let concl_cl = ce::mk_app_n(self.mot_var_cl(c as u64), &margs_cl);
         assert_eq!(store(&mut self.rows, &concl_cl), concl);
         let (out, out_cl) = self.close_t(&all, d, &concl_cl);
         fields.extend([
@@ -2315,8 +2509,9 @@ impl Fx {
             .g
             .minor_ty(c as u64, &x, d)
             .expect("the minor premise's type");
-        assert_eq!(
-            out_cl, expected,
+        honest_eq!(
+            out_cl,
+            expected,
             "minor premise of class {c} constructor {j}"
         );
         out_cl
@@ -2579,97 +2774,109 @@ impl Fx {
         x
     }
 
-    /// Add the row deriving `NpPreOk(K, i)` and the rows it reads.
-    fn pre_entry(&mut self, i: usize) {
+    /// State `NpDropL(pre, nP, sb)` (family `tele`); return `sb` and its entries.
+    fn slot_binders(&mut self, pre_ids: &[u64]) -> (u64, Vec<u64>) {
+        let pre = self.rows.exprs(pre_ids);
+        let sb_ids = pre_ids[self.g.n_p as usize..].to_vec();
+        let sb = self.rows.exprs(&sb_ids);
+        self.rows.assume(Bus::NpDropL, &[pre, self.g.n_p, sb]);
+        (sb, sb_ids)
+    }
+
+    /// Add the row deriving `NpPreOk(K, s)` (slot binder `s`) and the rows it reads. The knobs:
+    /// `pre-depth` derives the binder at depth `nP + s + 1`; `pre-x` takes the minor premise's
+    /// type at the class's other constructor.
+    fn pre_entry(&mut self, s: usize) {
         let (gen_hdr, pre_ids) = self.gen_hdr();
-        let n_p = self.g.n_p as usize;
+        let (sb, sb_ids) = self.slot_binders(&pre_ids);
         let mut fields = self.blk.key();
         fields.extend(gen_hdr);
-        if i < n_p {
-            let params = self.g.params.clone();
-            let pdoms = self.fvtype(&params);
-            let pdom_ids: Vec<u64> = params
-                .iter()
-                .map(|v| store(&mut self.rows, &cg::class_binder(v)))
-                .collect();
-            get(&mut self.rows, &pdom_ids, i);
-            get(&mut self.rows, &pre_ids, i);
-            fields.extend([("i", i as u64), ("pdoms", pdoms), ("x", pdom_ids[i])]);
-            fields.extend(self.map_arrays());
-            fields.extend(self.hdr_a());
-            self.rows.row("np-generator-pre-param", &fields);
-            return;
-        }
-        let s = i - n_p;
         let slot = self.slots()[s].clone();
         slot.assume(&mut self.rows, &self.blk, s as u64, self.unused);
-        fields.push(("s", s as u64));
+        fields.extend([("s", s as u64), ("sb", sb)]);
         fields.extend(slot.fields(&mut self.rows, self.unused));
         fields.extend(self.blk.hdr_fields(&mut self.rows));
-        let d = i as u64;
+        let d = self.g.n_p + s as u64 + skew("pre-depth");
         let (rule, out) = match slot {
-            Slot::Motive(c) => ("np-generator-pre-motive", self.motive_ty(c as usize, d)),
+            Slot::Motive(_) => {
+                let (mp, ids) = self.mot_pos(s);
+                fields.push(("mp", mp));
+                ("np-generator-pre-motive", self.motive_ty(ids.len(), d))
+            }
             Slot::Minor(c, ctor, _) => {
                 let x = self.prefind(c as usize, ctor);
-                fields.push(("x", x as u64));
-                ("np-generator-pre-minor", self.minor_ty(c as usize, x, d))
+                let n = self.g.ctors[c as usize].len();
+                let y = (x + skew("pre-x") as usize) % n;
+                fields.push(("x", y as u64));
+                ("np-generator-pre-minor", self.minor_ty(c as usize, y, d))
             }
         };
         let out = store(&mut self.rows, &out);
-        assert_eq!(out, pre_ids[i], "prefix entry {i}");
-        get(&mut self.rows, &pre_ids, i);
+        honest_eq!(out, sb_ids[s], "slot binder {s}");
+        get(&mut self.rows, &sb_ids, s);
         fields.push(("out", out));
         self.rows.row(rule, &fields);
     }
 
-    /// Add the rows deriving `NpPreAll(K, |pre|)`.
+    /// Add the rows deriving `NpPreAll(K, nSlots)`.
     fn pre_all(&mut self) {
         let key = self.blk.key();
         self.rows.row("np-generator-preall-nil", &key);
-        for i in 0..self.g.pre.len() {
-            self.pre_entry(i);
-            let fields = [&key[..], &[("i", i as u64)]].concat();
+        for s in 0..self.g.slots.len() {
+            self.pre_entry(s);
+            let fields = [&key[..], &[("i", s as u64)]].concat();
             self.rows.row("np-generator-preall-step", &fields);
         }
     }
 }
 
-/// The block `L` (one parameter, `nil` and `cons`).
-fn with_param() -> Fx {
-    corpus_block(|g| g.n_p == 1 && g.cls.len() == 1 && g.cls[0].n_idx == 0)
-}
-
-#[test]
-fn pre_param() {
-    let m = Mutations::new();
-    let mut fx = with_param();
-    fx.pre_entry(0);
-    fx.rows.accept(&m);
-    // Rejected: another entry at the parameter.
-    let other = fx.rows.sort_zero();
-    fx.rows.set("np-generator-pre-param", 0, "x", other);
-    fx.rows.reject(
-        &m,
-        "missing structural premise Get",
-        Expect::Bus(Bus::Get),
-        "another entry",
-    );
-}
-
 #[test]
 fn pre_motive() {
     let m = Mutations::new();
+    let mut fx = mutual_recs();
+    fx.pre_entry(1);
+    fx.rows.accept(&m);
+    // Rejected: another slot entry (a minor premise's).
     let mut fx = nat_like();
     fx.pre_entry(0);
-    fx.rows.accept(&m);
-    // Rejected: the motive read at another slot entry.
-    let other = fx.members[0];
-    fx.rows.set("np-generator-pre-motive", 0, "sctor", other);
+    fx.rows.set("np-generator-pre-motive", 0, "n_ihs", 1);
     fx.rows.reject(
         &m,
         &format!("{MISSING}NpSlot"),
         Expect::Bus(Bus::NpSlot),
         "another slot entry",
+    );
+    // Rejected: the motive type at another depth than `nP + s`.
+    let mut fx = mutual_recs();
+    with_knob("pre-depth", || fx.pre_entry(1));
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpMotiveTy"),
+        Expect::Bus(Bus::NpMotiveTy),
+        "another depth",
+    );
+    // Rejected: the earlier motives read as another list (of the same length).
+    let mut fx = mutual_recs();
+    assert!(matches!(fx.slots()[1], Slot::Motive(1)));
+    fx.pre_entry(1);
+    let other = fx.rows.bvar(5);
+    let mp = fx.rows.exprs(&[other]);
+    fx.rows.set("np-generator-pre-motive", 0, "mp", mp);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpMotPos"),
+        Expect::Bus(Bus::NpMotPos),
+        "another motive count",
+    );
+    // Rejected: the binder is not the slot binders' entry `s`.
+    let mut fx = mutual_recs();
+    fx.g.pre[fx.g.n_p as usize + 1] = ce::sort0();
+    with_knob("unchecked-pre", || fx.pre_entry(1));
+    fx.rows.reject(
+        &m,
+        "missing structural premise Get",
+        Expect::Bus(Bus::Get),
+        "another entry",
     );
 }
 
@@ -2680,12 +2887,45 @@ fn pre_minor() {
     fx.pre_entry(2);
     fx.rows.accept(&m);
     // Rejected: the minor premise read at another slot entry.
+    let mut fx = nat_like();
+    fx.pre_entry(2);
     fx.rows.set("np-generator-pre-minor", 0, "n_ihs", 0);
     fx.rows.reject(
         &m,
         &format!("{MISSING}NpSlot"),
         Expect::Bus(Bus::NpSlot),
         "another slot entry",
+    );
+    // Rejected: the minor premise type at another depth than `nP + s`.
+    let mut fx = nat_like();
+    with_knob("pre-depth", || fx.pre_entry(2));
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpMinorTy"),
+        Expect::Bus(Bus::NpMinorTy),
+        "another depth",
+    );
+    // Rejected: the type of another constructor than the one `find?` gives (the slot binder
+    // stated as that type).
+    let mut fx = nat_like();
+    let zero = fx.g.ctors[0][0].clone();
+    fx.g.pre[2] = fx.g.minor_ty(0, &zero, 2).unwrap();
+    with_knob("pre-x", || fx.pre_entry(2));
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpPreFind"),
+        Expect::Bus(Bus::NpPreFind),
+        "another constructor",
+    );
+    // Rejected: the binder is not the slot binders' entry `s`.
+    let mut fx = nat_like();
+    fx.g.pre[2] = ce::sort0();
+    with_knob("unchecked-pre", || fx.pre_entry(2));
+    fx.rows.reject(
+        &m,
+        "missing structural premise Get",
+        Expect::Bus(Bus::Get),
+        "another entry",
     );
 }
 
@@ -2763,8 +3003,8 @@ fn preall_step() {
     );
 }
 
-/// On every corpus block, `NpPreAll(K, nP + nSlots)` holds of the prefix con-leche's
-/// `ClassGen.prefixBinders` computes; with one entry replaced, the entry's row is refused.
+/// On every corpus block, `NpPreAll(K, nSlots)` holds of the slot binders of the prefix con-leche's
+/// `ClassGen.prefixBinders` computes; with one slot binder replaced, the entry's row is refused.
 #[test]
 fn prefix_agrees_with_conleche() {
     let m = Mutations::new();
@@ -2775,22 +3015,8 @@ fn prefix_agrees_with_conleche() {
         fx.rows.accept(&m);
         if b % 4 == 0 {
             let mut fx = fixture(g);
-            let i = fx.g.n_p as usize;
-            let entry = fx.g.pre[i].clone();
-            fx.g.pre[i] = ce::sort0();
-            assert_ne!(fx.g.pre[i], entry);
-            let slot = fx.slots()[0].clone();
-            slot.assume(&mut fx.rows, &fx.blk, 0, fx.unused);
-            let (gen_hdr, _) = fx.gen_hdr();
-            let mut fields = [&fx.blk.key()[..], &gen_hdr, &[("s", 0)]].concat();
-            fields.extend(slot.fields(&mut fx.rows, fx.unused));
-            fields.extend(fx.blk.hdr_fields(&mut fx.rows));
-            let Slot::Motive(c) = slot else {
-                unreachable!("the first slot is a motive")
-            };
-            let out = fx.motive_ty(c as usize, i as u64);
-            fields.push(("out", store(&mut fx.rows, &out)));
-            fx.rows.row("np-generator-pre-motive", &fields);
+            fx.g.pre[fx.g.n_p as usize] = ce::sort0();
+            with_knob("unchecked-pre", || fx.pre_entry(0));
             fx.rows.reject(
                 &m,
                 "missing structural premise Get",
@@ -2846,6 +3072,105 @@ fn corpus_recs() -> Vec<(ClassGen, Vec<(u64, ConstantVal)>)> {
     out
 }
 
+/// `l` with every maximal sub-level equal to `us[i]` replaced by `param i` (first match).
+fn generalize_level(l: &ClLevel, us: &[ClLevel]) -> ClLevel {
+    if let Some(i) = us.iter().position(|u| u == l) {
+        return ClLevel::Param(i as u64);
+    }
+    match l {
+        ClLevel::Succ(a) => cl_level::succ(generalize_level(a, us)),
+        ClLevel::Max(a, b) => cl_level::max(generalize_level(a, us), generalize_level(b, us)),
+        ClLevel::IMax(a, b) => cl_level::imax(generalize_level(a, us), generalize_level(b, us)),
+        _ => l.clone(),
+    }
+}
+
+/// Every level of `e` mapped by `f`.
+fn map_levels(e: &Cl, f: &dyn Fn(&ClLevel) -> ClLevel) -> Cl {
+    match e {
+        Cl::FVar(i, ty) => ce::fvar(*i, map_levels(ty, f)),
+        Cl::Sort(l) => ce::sort(f(l)),
+        Cl::Const(n, us) => ce::cnst(*n, us.iter().map(f).collect()),
+        Cl::App(a, b) => ce::app(map_levels(a, f), map_levels(b, f)),
+        Cl::Lam(t, b) => ce::lam(map_levels(t, f), map_levels(b, f)),
+        Cl::ForallE(t, b) => ce::pi(map_levels(t, f), map_levels(b, f)),
+        Cl::LetE(t, x, b) => ce::let_e(map_levels(t, f), map_levels(x, f), map_levels(b, f)),
+        Cl::Proj(s, i, t) => ce::proj(*s, *i, map_levels(t, f)),
+        _ => e.clone(),
+    }
+}
+
+/// `e` with every level equal to `us[i]` replaced by `param i`: a raw type that
+/// `instantiateLevelParams` at `us` maps back to `e`.
+fn generalize(e: &Cl, us: &[ClLevel]) -> Cl {
+    map_levels(e, &|l| generalize_level(l, us))
+}
+
+/// The level `l` with `zero` replaced by `param u`.
+fn lift_zero(l: &ClLevel, u: u64) -> ClLevel {
+    match l {
+        ClLevel::Zero => ClLevel::Param(u),
+        ClLevel::Succ(a) => cl_level::succ(lift_zero(a, u)),
+        ClLevel::Max(a, b) => cl_level::max(lift_zero(a, u), lift_zero(b, u)),
+        ClLevel::IMax(a, b) => cl_level::imax(lift_zero(a, u), lift_zero(b, u)),
+        _ => l.clone(),
+    }
+}
+
+/// A level-polymorphic variant of a corpus block with outside classes: the block's universe
+/// `zero` becomes a new block level parameter `u` everywhere in the generator input (so an outside
+/// family is used at `param u` and its constructors' and former's level instantiation substitutes
+/// a parameter), the outside constructors' raw types kept, the prefix recomputed by the mirror,
+/// and `u` appended to each recursor's level parameters.
+fn poly(g: &ClassGen, recs: &[(u64, ConstantVal)]) -> (ClassGen, Vec<(u64, ConstantVal)>) {
+    let u = 1 + recs
+        .iter()
+        .flat_map(|(_, cv)| cv.level_params.iter().copied())
+        .max()
+        .unwrap_or(0);
+    let f = |l: &ClLevel| lift_zero(l, u);
+    let ex = |e: &Cl| map_levels(e, &f);
+    let exs = |es: &[Cl]| es.iter().map(ex).collect::<Vec<_>>();
+    let mut q = g.clone();
+    q.params = exs(&g.params);
+    for m in &mut q.cls {
+        m.lvls = m.lvls.iter().map(f).collect();
+        m.ds = exs(&m.ds);
+        m.pfvs = exs(&m.pfvs);
+        if m.member.is_some() {
+            for (cv, _) in &mut m.ctors {
+                cv.ty = ex(&cv.ty);
+            }
+        }
+    }
+    q.former_tys = exs(&g.former_tys);
+    for sl in &mut q.slots {
+        if let ClassSlot::Motive(k) = sl {
+            k.lvls = k.lvls.iter().map(f).collect();
+            k.ds = exs(&k.ds);
+        }
+    }
+    for xs in &mut q.ctors {
+        for x in xs {
+            x.ty_d = ex(&x.ty_d);
+            x.ty_n = ex(&x.ty_n);
+        }
+    }
+    q.pre = q
+        .prefix_binders()
+        .expect("the variant's prefix is generated");
+    let recs = recs
+        .iter()
+        .map(|(c, cv)| {
+            let mut cv = cv.clone();
+            cv.ty = ex(&cv.ty);
+            cv.level_params.push(u);
+            (*c, cv)
+        })
+        .collect();
+    (q, recs)
+}
+
 /// The corpus block whose generator input satisfies `pred`, with its recursors.
 fn rec_block(pred: impl Fn(&ClassGen) -> bool) -> Fx {
     let blocks = corpus_recs();
@@ -2859,6 +3184,11 @@ fn rec_block(pred: impl Fn(&ClassGen) -> bool) -> Fx {
 /// The Nat-like block with its recursor.
 fn nat_recs() -> Fx {
     rec_block(|g| g.n_p == 0 && g.cls.len() == 1 && g.ctors[0].len() == 2)
+}
+
+/// The block `L` (one parameter) with its recursor.
+fn with_param_recs() -> Fx {
+    rec_block(|g| g.n_p == 1 && g.cls.len() == 1 && g.cls[0].n_idx == 0)
 }
 
 /// A mutual block (two member classes, a recursor each).
@@ -2889,7 +3219,12 @@ impl Fx {
         let out = ce::close_lams(ds, i, body);
         let (did, _) = store_all(&mut self.rows, ds);
         let (bid, oid) = (store(&mut self.rows, body), store(&mut self.rows, &out));
-        self.rows.assume(Bus::NpCloseL, &[did, 0, i, bid, oid]);
+        let bus = if knob("close-swap") {
+            Bus::NpCloseT
+        } else {
+            Bus::NpCloseL
+        };
+        self.rows.assume(bus, &[did, 0, i, bid, oid]);
         (oid, out)
     }
 
@@ -2920,7 +3255,7 @@ impl Fx {
         doms_cl.push(maj);
         let mut args = ifs;
         args.push(t);
-        let body_cl = ce::mk_app_n(self.g.mot_var(c as u64), &args);
+        let body_cl = ce::mk_app_n(self.mot_var_cl(c as u64), &args);
         assert_eq!(store(&mut self.rows, &body_cl), body);
         let (out, out_cl) = self.close_t(&doms_cl, 0, &body_cl);
         let mut fields = self.blk.with(&[("c", c as u64)]);
@@ -2941,7 +3276,7 @@ impl Fx {
         fields.extend(mot);
         self.rows.row("np-generator-rectype", &fields);
         let expected = cg::class_gen_rec_ty(&self.g, c as u64);
-        assert_eq!(Some(out_cl.clone()), expected, "recursor type of class {c}");
+        honest_eq!(Some(out_cl.clone()), expected, "recursor type of class {c}");
         out_cl
     }
 
@@ -3001,9 +3336,12 @@ impl Fx {
     ) -> Option<(Vec<Cl>, bool)> {
         let x = self.g.ctors[c][j].clone();
         let (gen_hdr, pre_ids) = self.gen_hdr();
-        let pvars_cl = self.pvars();
+        let mut pvars_cl = self.pvars();
+        if knob("pvars") {
+            pvars_cl.reverse();
+        }
         let (pvars, pvar_ids) = store_all(&mut self.rows, &pvars_cl);
-        assert_eq!(gen_hdr[1], ("pvars", pvars));
+        honest_eq!(gen_hdr[1], ("pvars", pvars));
         let rl = levels(&mut self.rows, rlvls);
         let (fvs_id, fv_ids) = store_all(&mut self.rows, fvs);
         let (ws_id, w_ids) = store_all(&mut self.rows, ws);
@@ -3033,10 +3371,10 @@ impl Fx {
             }
             fields.extend([("t", t), ("tele", tele)]);
             fields.extend(self.gen_ctor(c, j));
-            fields.extend([("pre", gen_hdr[0].1), ("hpvars", pvars)]);
+            fields.extend([("pre", gen_hdr[0].1), ("hpvars", gen_hdr[1].1)]);
             get(&mut self.rows, &w_ids, i);
             get(&mut self.rows, &fv_ids, i);
-            let (xs, idx) = self.ih_parts(t as usize, tele, &ws[i], e);
+            let (xs, idx) = self.ih_parts(t as usize, tele, &ws[i], e + skew("ih-depth"));
             let rslot = match self.rec_of(t) {
                 Some(rslot) => rslot,
                 None if forge => {
@@ -3134,7 +3472,7 @@ impl Fx {
         self.rows
             .assume(Bus::NpPiDomsWith, &[fvs_id, ty_n, ws_id, rest_id]);
         let Some((ihs, found)) = self.rule_ihs((c, j), rlvls, (&fvs, &ws), forge) else {
-            assert_eq!(expected, None, "rule of class {c} constructor {j}");
+            honest_eq!(expected, None, "rule of class {c} constructor {j}");
             return None;
         };
         let (acc_id, acc_ids) = store_all(&mut self.rows, &ihs);
@@ -3147,12 +3485,13 @@ impl Fx {
         let (_, _, doms) = concat(&mut self.rows, &pre_ids, &fdom_ids);
         let z = self.rows.zero();
         let sz = self.rows.sort(z);
-        let sv = self.rows.fvar(self.g.n_p + rs as u64, sz);
+        let sv = self.rows.fvar(self.g.n_p + rs as u64 + skew("slotvar"), sz);
         let (_, _, args) = concat(&mut self.rows, &fv_ids, &acc_ids);
         let body = apps(&mut self.rows, sv, &[fv_ids, acc_ids].concat());
         let mut doms_cl = self.g.pre.clone();
         doms_cl.extend(fvs.iter().map(cg::class_binder));
-        let body_cl = ce::mk_app_n(self.g.slot_var(rs as u64), &[fvs, ihs].concat());
+        let sv_cl = ce::fvar(self.g.n_p + rs as u64 + skew("slotvar"), ce::sort0());
+        let body_cl = ce::mk_app_n(sv_cl, &[fvs, ihs].concat());
         assert_eq!(store(&mut self.rows, &body_cl), body);
         let (out, out_cl) = self.close_l(&doms_cl, 0, &body_cl);
         let rl = levels(&mut self.rows, rlvls);
@@ -3183,7 +3522,7 @@ impl Fx {
         self.rows.row("np-generator-rule", &fields);
         let got = found.then_some(out_cl);
         if at.is_none() {
-            assert_eq!(got, expected, "rule of class {c} constructor {j}");
+            honest_eq!(got, expected, "rule of class {c} constructor {j}");
         }
         got
     }
@@ -3191,9 +3530,9 @@ impl Fx {
 
 impl Fx {
     /// Add the row deriving `NpFormerTy(K, c)` (`pubFormerTy`): a member's shape type, or an
-    /// outside class's source view type at the class's levels. The corpus's outside formers at
-    /// their levels mention no level parameter, so the view entry's type is stated as the former
-    /// type itself at arity `|lvls|`.
+    /// outside class's source view type at the class's levels. The view entry's raw type is the
+    /// former type with each of the class's levels `lvls[i]` replaced by `param i` (arity
+    /// `|lvls|`), so `NpLInst(raw, lvls)` substitutes them back (the knob `linst`: at no levels).
     fn former_ty_row(&mut self, c: usize) {
         let m = self.g.cls[c].clone();
         let ft = self.g.former_tys[c].clone();
@@ -3216,16 +3555,21 @@ impl Fx {
         }
         let arity = m.lvls.len() as u64;
         let ks: Vec<Name> = (0..arity).collect();
-        assert_eq!(ce::instantiate_level_params(&ks, &m.lvls, &ft), ft);
+        let raw = generalize(&ft, &m.lvls);
+        assert_eq!(ce::instantiate_level_params(&ks, &m.lvls, &raw), ft);
+        let raw_id = store(&mut self.rows, &raw);
         let enil = self.rows.exprs(&[]);
-        let view = [0, m.ind, arity, ft_id, m.n_pc, m.n_idx, enil, enil];
+        let view = [0, m.ind, arity, raw_id, m.n_pc, m.n_idx, enil, enil];
         self.blk.assume(&mut self.rows, Bus::NpViewInd, &view);
-        let (pi, pn) = pi_all(&mut self.rows, &ft);
-        let lvls = levels(&mut self.rows, &m.lvls);
-        self.rows.assume(Bus::NpLInst, &[ft_id, lvls, ft_id]);
+        let (pi, pn) = pi_all(&mut self.rows, &raw);
+        let lvls = match knob("linst") {
+            false => levels(&mut self.rows, &m.lvls),
+            true => self.rows.levels(&[]),
+        };
+        self.rows.assume(Bus::NpLInst, &[raw_id, lvls, ft_id]);
         fields.extend([
             ("arity", arity),
-            ("vtype", ft_id),
+            ("vtype", raw_id),
             ("nparams", m.n_pc),
             ("v_n_idx", m.n_idx),
             ("all", enil),
@@ -3236,20 +3580,41 @@ impl Fx {
         self.rows.row("np-generator-formerty-outside", &fields);
     }
 
-    /// Add the rows deriving `NpGen(K)`: per class its former type and constructors
-    /// (`genstep`), the prefix (`NpPreAll`) and `NpClasses` stated by hand (family `classes`).
+    /// Add the rows deriving `NpGen(K)`: the classes as a suffix, each with its former type and
+    /// constructors (`genstep`), the slot binders (`NpPreAll`), the prefix's `++`, and
+    /// `NpClasses` stated by hand (family `classes`).
     fn gen(&mut self) {
         let key = self.blk.key();
-        self.rows.row("np-generator-genstep-nil", &key);
-        for c in 0..self.g.cls.len() {
+        let nil = [&key[..], &self.blk.hdr_fields(&mut self.rows)].concat();
+        self.rows.row("np-generator-genstep-nil", &nil);
+        for c in (0..self.g.cls.len()).rev() {
             self.former_ty_row(c);
             self.ctorgenall(c);
             let fields = [&key[..], &[("c", c as u64)]].concat();
             self.rows.row("np-generator-genstep-step", &fields);
         }
         self.pre_all();
-        self.blk.assume(&mut self.rows, Bus::NpClasses, &[]);
+        if !knob("no-classes") {
+            self.blk.assume(&mut self.rows, Bus::NpClasses, &[]);
+        }
+        let (gen_hdr, pre_ids) = self.gen_hdr();
+        let (sb, sb_ids) = self.slot_binders(&pre_ids);
+        let params = self.g.params.clone();
+        let pmap = self.fvtype(&params);
+        let pmap_ids: Vec<u64> = params
+            .iter()
+            .map(|v| store(&mut self.rows, &cg::class_binder(v)))
+            .collect();
+        let (_, _, pre) = concat(&mut self.rows, &pmap_ids, &sb_ids);
+        assert_eq!(
+            pre, gen_hdr[0].1,
+            "the prefix is `params.map binder ++ slotBs`"
+        );
         let mut fields = key;
+        fields.extend(gen_hdr);
+        fields.extend([("pmap", pmap), ("sb", sb)]);
+        fields.extend(self.map_arrays());
+        fields.extend(self.hdr_a());
         fields.extend(self.blk.hdr_fields(&mut self.rows));
         self.rows.row("np-generator-gen", &fields);
     }
@@ -3481,7 +3846,7 @@ fn gen() {
     let mut fx = nat_recs();
     fx.gen();
     fx.rows.accept(&m);
-    // Rejected: the walk closed before the last class.
+    // Rejected: the header read with another class count.
     fx.rows.set("np-generator-gen", 0, "hdr_n_cls", 0);
     fx.rows.reject(
         &m,
@@ -3497,12 +3862,27 @@ fn gen() {
 /// `NpGen(K)` is derived; both checkers accept. Failing variants: with no recursor recorded
 /// (`recOf` always `none`, as the corpus's `classGenRule` cases with an empty `recof` table), a
 /// rule with a recursive field is refused; a recursor type claimed at another class's type is
-/// refused; and the closure without its last class's constructors is refused.
+/// refused; and the closure without one class's constructors is refused. The nested blocks are
+/// also run as level-polymorphic variants ([`poly`]): their outside families at a block level
+/// parameter, so the former-type and constructor paths substitute levels.
 #[test]
 fn recursors_agree_with_conleche() {
     let m = Mutations::new();
-    let (mut rules, mut aux) = (0, 0);
-    for (b, (g, recs)) in corpus_recs().iter().enumerate() {
+    let (mut rules, mut aux, mut subst) = (0, 0, 0);
+    let mut blocks = corpus_recs();
+    let variants: Vec<_> = blocks
+        .iter()
+        .filter(|(g, _)| g.cls.iter().any(|m| m.member.is_none()))
+        .map(|(g, recs)| poly(g, recs))
+        .collect();
+    blocks.extend(variants);
+    for (b, (g, recs)) in blocks.iter().enumerate() {
+        subst += g
+            .cls
+            .iter()
+            .filter(|m| m.member.is_none())
+            .filter(|m| m.lvls.iter().any(|l| matches!(l, ClLevel::Param(_))))
+            .count();
         let mut fx = fixture_recs(g, recs);
         for r in 0..fx.recs.len() {
             let c = fx.recs[r].0 as usize;
@@ -3553,7 +3933,7 @@ fn recursors_agree_with_conleche() {
             Expect::Bus(Bus::NpCloseT),
             &format!("block {b}: another type"),
         );
-        // The closure without the last class's constructors.
+        // The closure without one class's constructors.
         let mut fx = fixture_recs(g, recs);
         fx.gen();
         let last = fx.g.cls.len() - 1;
@@ -3566,7 +3946,386 @@ fn recursors_agree_with_conleche() {
         );
     }
     assert!(
-        rules >= 30 && aux >= 3,
-        "{rules} rules, {aux} auxiliary recursors"
+        rules >= 30 && aux >= 6 && subst >= 3,
+        "{rules} rules, {aux} auxiliary recursors, {subst} outside classes at a level parameter"
+    );
+}
+
+// Aimed rejected controls: one premise that decides the output each (see the knobs above).
+
+#[test]
+fn fields_aimed() {
+    let m = Mutations::new();
+    // An ordinary field and a recursive field of `succ`-like minor premises.
+    let ord = |rows: &mut Rows, s: &[u64; 4]| {
+        let blk = Blk::new(rows, &[s[0]], 0);
+        let slot = Slot::Minor(0, s[2], vec![]);
+        fields_of(
+            rows,
+            &blk,
+            &[s[0]],
+            (0, 1, 2),
+            &slot,
+            &[fv(0, ce::sort0())],
+            s[0],
+            false,
+        )
+    };
+    let rec = |rows: &mut Rows, s: &[u64; 4]| {
+        let blk = Blk::new(rows, &[s[0]], 0);
+        let slot = Slot::Minor(0, s[2], vec![(0, 0)]);
+        let fvs = [fv(3, ce::pi(ce::sort0(), ce::cnst(s[0], vec![])))];
+        fields_of(rows, &blk, &[s[0]], (0, 1, 2), &slot, &fvs, s[0], false)
+    };
+    type Build = fn(&mut Rows, &[u64; 4]) -> Option<Vec<ClassField>>;
+    let cases: [(&str, Build, Bus, &str); 5] = [
+        (
+            "occ",
+            ord,
+            Bus::NpOcc,
+            "an ordinary field whose type mentions the block",
+        ),
+        (
+            "occ",
+            rec,
+            Bus::NpOcc,
+            "a recursive field whose type does not mention the block",
+        ),
+        ("kind", ord, Bus::NpKind, "another ordinary kind entry"),
+        (
+            "kind",
+            rec,
+            Bus::NpKind,
+            "another telescope length in the kind",
+        ),
+        (
+            "piall",
+            rec,
+            Bus::NpPiAll,
+            "another telescope length than `piBinders`",
+        ),
+    ];
+    for (k, build, bus, label) in cases {
+        let (mut rows, s) = with_nat();
+        assert!(with_knob(k, || build(&mut rows, &s)).is_some());
+        rows.reject(&m, &format!("{MISSING}{bus:?}"), Expect::Bus(bus), label);
+    }
+    // A field that is not an opened variable.
+    let (mut rows, s) = with_nat();
+    let blk = Blk::new(&mut rows, &[s[0]], 0);
+    let slot = Slot::Minor(0, s[2], vec![]);
+    let sz = rows.sort_zero();
+    let arr = rows.exprs(&[sz]);
+    blk.assume(&mut rows, Bus::NpGenCtor, &[0, 1, s[2], 1, sz, sz, 2]);
+    let key = blk.with(&[("c", 0), ("j", 1), ("s", 2), ("fvs", arr)]);
+    let entry = [
+        ("gslot", s[2]),
+        ("n_f", 1),
+        ("gty_d", sz),
+        ("gty_n", sz),
+        ("gs", 2),
+    ];
+    rows.row(
+        "np-generator-fields-nil",
+        &[&key[..], &[("i", 1)], &entry].concat(),
+    );
+    ihscan(&mut rows, &blk, 2, &slot, 0, s[0]);
+    get(&mut rows, &[sz], 0);
+    rows.assume(Bus::NpOcc, &[sz, blk.block, 0, 0, 0]);
+    blk.assume(&mut rows, Bus::NpKind, &[0, 1, 0, 0, 0, 0]);
+    let fields = [
+        ("i", 0),
+        ("f", sz),
+        ("fidx", 0),
+        ("w", sz),
+        ("kt", 0),
+        ("ktele", 0),
+    ];
+    rows.row("np-generator-fields-ord", &[&key[..], &fields].concat());
+    rows.reject(
+        &m,
+        "the field is not an opened variable",
+        Expect::Air(air_of(&m, "np-generator-fields-ord")),
+        "a field that is no variable",
+    );
+    // The end of the fields claimed before the constructor's last field (`|fvs| ≤ i` alone).
+    let (mut rows, s) = with_nat();
+    let blk = Blk::new(&mut rows, &[s[0]], 0);
+    let enil = rows.exprs(&[]);
+    let sz = rows.sort_zero();
+    let entry = [
+        ("gslot", s[2]),
+        ("n_f", 1),
+        ("gty_d", sz),
+        ("gty_n", sz),
+        ("gs", 2),
+    ];
+    blk.assume(&mut rows, Bus::NpGenCtor, &[0, 1, s[2], 1, sz, sz, 2]);
+    let key = blk.with(&[("c", 0), ("j", 1), ("s", 2), ("fvs", enil), ("i", 0)]);
+    rows.row("np-generator-fields-nil", &[&key[..], &entry].concat());
+    rows.reject(
+        &m,
+        "before the constructor's last field",
+        Expect::Bus(Bus::Range12),
+        "nil before the last field",
+    );
+}
+
+/// A corpus block with parameters and an indexed class; that class.
+fn params_and_indices() -> (Fx, usize) {
+    let fx = corpus_block(|g| g.n_p > 0 && g.cls.iter().any(|m| m.n_idx > 0 && m.n_pc > 0));
+    let c =
+        fx.g.cls
+            .iter()
+            .position(|m| m.n_idx > 0 && m.n_pc > 0)
+            .unwrap();
+    (fx, c)
+}
+
+#[test]
+fn major_aimed() {
+    let m = Mutations::new();
+    let (mut fx, c) = params_and_indices();
+    fx.major(c, 3);
+    fx.rows.accept(&m);
+    let cases = [
+        (
+            "open-depth",
+            Bus::NpOpen,
+            "the indices opened at another depth",
+        ),
+        ("nidx", Bus::NpOpen, "another number of indices"),
+        ("instpis", Bus::NpInstPis, "the former at other parameters"),
+        ("maj-args", Bus::Apps, "the indices before the parameters"),
+    ];
+    for (k, bus, label) in cases {
+        let (mut fx, c) = params_and_indices();
+        with_knob(k, || fx.major(c, 3));
+        let reason = match bus {
+            Bus::Apps => "missing structural premise Apps".to_string(),
+            _ => format!("{MISSING}{bus:?}"),
+        };
+        fx.rows.reject(&m, &reason, Expect::Bus(bus), label);
+    }
+}
+
+#[test]
+fn minorty_aimed() {
+    let m = Mutations::new();
+    let knobs = [
+        (
+            "drop-npc",
+            Expect::Bus(Bus::NpDropL),
+            format!("{MISSING}NpDropL"),
+        ),
+        (
+            "cargs-swap",
+            Expect::Bus(Bus::Concat),
+            "missing structural premise Concat".into(),
+        ),
+        ("map-op", Expect::Bus(Bus::NpMap), format!("{MISSING}NpMap")),
+        (
+            "close-swap",
+            Expect::Bus(Bus::NpCloseT),
+            format!("{MISSING}NpCloseT"),
+        ),
+        (
+            "chead-lvls",
+            Expect::Air(air_of(&m, "np-generator-minorty")),
+            "the conclusion's head is not the constructor".into(),
+        ),
+    ];
+    for (k, expect, reason) in knobs {
+        // A class with parameters and indices: its result's arguments are not empty.
+        let (mut fx, c) = params_and_indices();
+        with_knob(k, || fx.minor_ty(c, 0, 4));
+        fx.rows.reject(&m, &reason, expect, k);
+    }
+    // The motive of another class (a mutual block).
+    let mut fx = mutual_recs();
+    with_knob("motvar-other", || fx.minor_ty(0, 0, 2));
+    fx.rows.reject(
+        &m,
+        "missing structural premise Get",
+        Expect::Bus(Bus::Get),
+        "another class's motive",
+    );
+    // The IH list short of the last field.
+    let mut fx = nat_like();
+    fx.minor_ty(0, 1, 2);
+    fx.rows.remove("np-generator-minorihs-rec", 0);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpMinorIhs"),
+        Expect::Bus(Bus::NpMinorIhs),
+        "an IH list short of the fields",
+    );
+    // The result's spine at another head.
+    let mut fx = nat_like();
+    fx.minor_ty(0, 1, 2);
+    let other = fx.rows.sort_zero();
+    fx.rows.set("np-generator-minorty", 0, "rh", other);
+    fx.rows.reject(
+        &m,
+        "missing structural premise Spine",
+        Expect::Bus(Bus::Spine),
+        "another spine",
+    );
+}
+
+#[test]
+fn ihs_aimed() {
+    let m = Mutations::new();
+    // `minorTy`'s IH at another depth than `d + nF + l`, and closed by `closeLams`.
+    let minor = |fx: &mut Fx| {
+        let x = fx.g.ctors[0][1].clone();
+        let (fvs, _) = ce::open_pis_at_fvars(x.n_f, &x.ty_d, 2).unwrap();
+        let ws = ce::target_pi_doms_with(&fvs, &x.ty_n).unwrap();
+        fx.minor_ihs(0, 1, 2, &fvs, &ws);
+    };
+    let mut fx = nat_like();
+    with_knob("ih-depth", || minor(&mut fx));
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpIhParts"),
+        Expect::Bus(Bus::NpIhParts),
+        "minorTy's IH at another depth",
+    );
+    let mut fx = nat_like();
+    with_knob("close-swap", || minor(&mut fx));
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpCloseT"),
+        Expect::Bus(Bus::NpCloseT),
+        "minorTy's IH closed by closeLams",
+    );
+    // The rule's IH at another depth than `rP + nF`.
+    let mut fx = nat_recs();
+    let rlvls = fx.rlvls(0);
+    with_knob("ih-depth", || fx.gen_rule(0, 1, &rlvls, false));
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpIhParts"),
+        Expect::Bus(Bus::NpIhParts),
+        "the rule's IH at another depth",
+    );
+}
+
+#[test]
+fn rule_aimed() {
+    let m = Mutations::new();
+    let cases = [
+        (
+            "open-depth",
+            Expect::Bus(Bus::NpOpen),
+            format!("{MISSING}NpOpen"),
+        ),
+        (
+            "close-swap",
+            Expect::Bus(Bus::NpCloseL),
+            format!("{MISSING}NpCloseL"),
+        ),
+        (
+            "pvars",
+            Expect::Bus(Bus::NpRuleIhs),
+            format!("{MISSING}NpRuleIhs"),
+        ),
+        (
+            "slotvar",
+            Expect::Air(air_of(&m, "np-generator-rule")),
+            "not the prefix variable of the slot".into(),
+        ),
+    ];
+    for (k, expect, reason) in cases {
+        let mut fx = nat_recs();
+        let rlvls = fx.rlvls(0);
+        with_knob(k, || fx.gen_rule(0, 1, &rlvls, false));
+        fx.rows.reject(&m, &reason, expect, k);
+    }
+    // The IH list short of the last field.
+    let mut fx = nat_recs();
+    let rlvls = fx.rlvls(0);
+    fx.gen_rule(0, 1, &rlvls, false);
+    fx.rows.remove("np-generator-ruleihs-rec", 0);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpRuleIhs"),
+        Expect::Bus(Bus::NpRuleIhs),
+        "an IH list short of the fields",
+    );
+}
+
+#[test]
+fn ctor_outside_aimed() {
+    let m = Mutations::new();
+    let c = nested()
+        .g
+        .cls
+        .iter()
+        .position(|m| m.member.is_none())
+        .unwrap();
+    let cases = [
+        ("linst", Bus::NpLInst, "the constructor at other levels"),
+        ("instpis", Bus::NpInstPis, "other parameters"),
+        (
+            "open-depth",
+            Bus::NpOpen,
+            "the datum opened at another depth",
+        ),
+    ];
+    for (k, bus, label) in cases {
+        let mut fx = nested();
+        assert!(!fx.g.cls[c].lvls.is_empty());
+        with_knob(k, || fx.ctor(c, 1));
+        fx.rows
+            .reject(&m, &format!("{MISSING}{bus:?}"), Expect::Bus(bus), label);
+    }
+    for (rule, bus, label) in [
+        (
+            "np-generator-minorslot",
+            Bus::NpMinorSlot,
+            "no minor premise slot",
+        ),
+        ("np-generator-fields-nil", Bus::NpFieldsOf, "no field kinds"),
+    ] {
+        let mut fx = nested();
+        assert!(fx.ctor(c, 1));
+        fx.rows.remove(rule, 0);
+        fx.rows
+            .reject(&m, &format!("{MISSING}{bus:?}"), Expect::Bus(bus), label);
+    }
+}
+
+#[test]
+fn gen_aimed() {
+    let m = Mutations::new();
+    // Without the classes (`pubMajors`).
+    let mut fx = nat_recs();
+    with_knob("no-classes", || fx.gen());
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpClasses"),
+        Expect::Bus(Bus::NpClasses),
+        "no classes",
+    );
+    // The slot binders short of the last slot.
+    let mut fx = nat_recs();
+    fx.gen();
+    let last = fx.g.slots.len() - 1;
+    fx.rows.remove("np-generator-preall-step", last);
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpPreAll"),
+        Expect::Bus(Bus::NpPreAll),
+        "an unchecked last slot binder",
+    );
+    // The prefix's parameter binders not `params.map binder`.
+    let mut fx = with_param_recs();
+    with_knob("map-op", || fx.gen());
+    fx.rows.reject(
+        &m,
+        &format!("{MISSING}NpMap"),
+        Expect::Bus(Bus::NpMap),
+        "other parameter binders",
     );
 }

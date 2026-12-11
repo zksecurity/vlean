@@ -65,10 +65,7 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
                 "acc"
             }),
         ),
-        "np-generator-pre-param" => NpFact::NpPreOk(b, f, n("i")),
-        "np-generator-pre-motive" | "np-generator-pre-minor" => {
-            NpFact::NpPreOk(b, f, n("hdr_n_p") + n("s"))
-        }
+        "np-generator-pre-motive" | "np-generator-pre-minor" => NpFact::NpPreOk(b, f, n("s")),
         "np-generator-prefind-hit" => NpFact::NpPreFind(b, f, n("c"), n("ctor"), n("j"), n("j")),
         "np-generator-prefind-miss" => NpFact::NpPreFind(b, f, n("c"), n("ctor"), n("j"), n("x")),
         "np-generator-preall-nil" => NpFact::NpPreAll(b, f, 0),
@@ -106,8 +103,8 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
                 "acc"
             }),
         ),
-        "np-generator-genstep-nil" => NpFact::NpGenStep(b, f, 0),
-        "np-generator-genstep-step" => NpFact::NpGenStep(b, f, n("c") + 1),
+        "np-generator-genstep-nil" => NpFact::NpGenStep(b, f, n("hdr_n_cls")),
+        "np-generator-genstep-step" => NpFact::NpGenStep(b, f, n("c")),
         "np-generator-gen" => NpFact::NpGen(b, f),
         _ => return None,
     })
@@ -142,6 +139,21 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             require(
                 stores.expression_arrays.get(n("fvs"))?.len <= n("i"),
                 "np-generator-fields-nil before the end of the fields",
+            )?;
+            s.np(NpFact::NpGenCtor(
+                n("block"),
+                n("first"),
+                n("c"),
+                n("j"),
+                n("gslot"),
+                n("n_f"),
+                n("gty_d"),
+                n("gty_n"),
+                n("gs"),
+            ))?;
+            require(
+                n("n_f") <= n("i"),
+                "np-generator-fields-nil before the constructor's last field",
             )
         }
         "np-generator-fields-ord" | "np-generator-fields-rec" => fields_of(s, row, stores),
@@ -175,9 +187,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             "np-generator-minorihs-nil: the IH list is not empty",
         ),
         "np-generator-minorihs-ord" | "np-generator-minorihs-rec" => minorihs(s, row, stores),
-        "np-generator-pre-param" | "np-generator-pre-motive" | "np-generator-pre-minor" => {
-            pre(s, row)
-        }
+        "np-generator-pre-motive" | "np-generator-pre-minor" => pre(s, row, stores),
         "np-generator-prefind-hit" | "np-generator-prefind-miss" => prefind(s, row),
         "np-generator-preall-nil" => Ok(()),
         "np-generator-preall-step" => {
@@ -199,11 +209,11 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             "np-generator-ruleihs-nil: the IH list is not empty",
         ),
         "np-generator-ruleihs-ord" | "np-generator-ruleihs-rec" => ruleihs(s, row, stores),
-        "np-generator-genstep-nil" => Ok(()),
+        "np-generator-genstep-nil" => hdr(s, row).map(drop),
         "np-generator-genstep-step" => {
             let n = |name| number(&row.fields, name);
             let (b, f, cls) = (n("block"), n("first"), n("c"));
-            s.np(NpFact::NpGenStep(b, f, cls))?;
+            s.np(NpFact::NpGenStep(b, f, natural(cls + 1)?))?;
             s.np(NpFact::NpCtorGenAll(b, f, cls, 0))?;
             s.np(NpFact::NpFormerTy(b, f, cls))
         }
@@ -212,8 +222,27 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             let (b, f) = (n("block"), n("first"));
             let h = hdr(s, row)?;
             s.np(NpFact::NpClasses(b, f))?;
-            s.np(NpFact::NpGenStep(b, f, h[N_CLS]))?;
-            s.np(NpFact::NpPreAll(b, f, natural(h[N_P] + h[N_SLOTS])?))
+            s.np(NpFact::NpGenStep(b, f, 0))?;
+            let (pre, _) = gen_hdr(s, row, stores, "")?;
+            let [params, ..] = hdr_a(s, row)?;
+            let (pmap, sb) = (n("pmap"), n("sb"));
+            s.np(NpFact::NpMap(
+                9,
+                0,
+                0,
+                0,
+                n("enil"),
+                n("lnil"),
+                params,
+                pmap,
+            ))?;
+            s.np(NpFact::NpDropL(pre, h[N_P], sb))?;
+            require(
+                stores.expression_arrays.get(sb)?.len == h[N_SLOTS],
+                "np-generator-gen: the slot binders are not one per slot",
+            )?;
+            s.premise(Fact::Concat(pmap, sb, pre))?;
+            s.np(NpFact::NpPreAll(b, f, h[N_SLOTS]))
         }
         _ => Err(Error(format!("unsupported generator rule {rule}"))),
     }
@@ -223,7 +252,6 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
 const N_P: usize = 2;
 const K: usize = 4;
 const N_SLOTS: usize = 7;
-const N_CLS: usize = 8;
 
 /// The header fields of a row (`hdr_*`), in `NpHdr` order, read as the premise `NpHdr(K, …)`.
 fn hdr(s: &Structural, row: &RuleInstance) -> Result<[u64; 16]> {
@@ -576,19 +604,25 @@ fn slot_var(stores: &Stores<'_>, v: Id, idx: u64, sz: Id, z: Id) -> Result<()> {
     )
 }
 
-/// `g.motVar cls` (`GenRec.lean:116–117`): the motive slot `{p}s` of class ordinal `cls` and its
-/// variable `{p}mv`.
+/// `g.motVar cls` (`GenRec.lean:116–117`, `ClassRead.lean:70–73`): `NpMotPos(K, nSlots, {p}mp)`,
+/// `Get({p}mp, cls) = bvar({p}s)`, and the variable `{p}mv` of slot `{p}s`.
 fn mot_var(
     s: &Structural,
     row: &RuleInstance,
     stores: &Stores<'_>,
     p: &str,
     cls: u64,
-    n_p: u64,
+    h: &[u64; 16],
 ) -> Result<Id> {
     let n = |name: &str| number(&row.fields, &format!("{p}{name}"));
-    slot_entry(s, row, p, [n("s"), 1, cls, n("sctor")])?;
-    slot_var(stores, n("mv"), natural(n_p + n("s"))?, n("sz"), n("z"))?;
+    let (b, f) = (number(&row.fields, "block"), number(&row.fields, "first"));
+    s.np(NpFact::NpMotPos(b, f, h[N_SLOTS], n("mp")))?;
+    s.premise(Fact::Get(n("mp"), cls, n("me")))?;
+    require(
+        *node(stores, n("me"))? == ExprNode::Bvar { index: n("s") },
+        "np-generator: the motive position is not `bvar s`",
+    )?;
+    slot_var(stores, n("mv"), natural(h[N_P] + n("s"))?, n("sz"), n("z"))?;
     Ok(n("mv"))
 }
 
@@ -699,8 +733,8 @@ fn minorty(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()
         n("capp"),
         "the motive's arguments",
     )?;
-    let n_p = hdr(s, row)?[N_P];
-    let mv = mot_var(s, row, stores, "m", cls, n_p)?;
+    let h = hdr(s, row)?;
+    let mv = mot_var(s, row, stores, "m", cls, &h)?;
     s.premise(Fact::Apps(mv, n("margs"), n("concl")))?;
     s.np(NpFact::NpMap(
         9,
@@ -760,44 +794,34 @@ fn minorihs(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<(
         n("fx"),
         "the motive's arguments",
     )?;
-    let n_p = hdr(s, row)?[N_P];
-    let mv = mot_var(s, row, stores, "m", t, n_p)?;
+    let h = hdr(s, row)?;
+    let mv = mot_var(s, row, stores, "m", t, &h)?;
     s.premise(Fact::Apps(mv, n("margs"), n("body")))?;
     s.np(NpFact::NpCloseT(n("xdoms"), 0, e, n("body"), n("ih")))?;
     snoc(stores, n("acc2"), acc, n("ih"), "the IH list")
 }
 
-/// `ClassGen.prefixBinders` (`GenRec.lean:163–174`) at one entry of `NpGenHdr.pre`.
-fn pre(s: &Structural, row: &RuleInstance) -> Result<()> {
+/// `ClassGen.prefixBinders`' `slotBs` (`GenRec.lean:163–172`) at slot `s`: entry `s` of `sb = pre.drop
+/// nP`.
+fn pre(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
     let n = |name| number(&row.fields, name);
-    let (b, f, pre) = (n("block"), n("first"), n("pre"));
+    let (b, f, pre, sb) = (n("block"), n("first"), n("pre"), n("sb"));
     s.np(NpFact::NpGenHdr(b, f, pre, n("pvars")))?;
-    if row.rule == "np-generator-pre-param" {
-        let params = hdr_a(s, row)?[0];
-        s.np(NpFact::NpMap(
-            9,
-            0,
-            0,
-            0,
-            n("enil"),
-            n("lnil"),
-            params,
-            n("pdoms"),
-        ))?;
-        s.premise(Fact::Get(n("pdoms"), n("i"), n("x")))?;
-        return s.premise(Fact::Get(pre, n("i"), n("x")));
-    }
+    let n_p = hdr(s, row)?[N_P];
+    s.np(NpFact::NpDropL(pre, n_p, sb))?;
     let (slot, cls, sctor, out) = (n("s"), n("cls"), n("sctor"), n("out"));
-    let d = natural(hdr(s, row)?[N_P] + slot)?;
+    let d = natural(n_p + slot)?;
     if row.rule == "np-generator-pre-motive" {
         slot_entry(s, row, "", [slot, 1, cls, sctor])?;
-        s.np(NpFact::NpMotiveTy(b, f, cls, d, out))?;
+        s.np(NpFact::NpMotPos(b, f, slot, n("mp")))?;
+        let motives = stores.expression_arrays.get(n("mp"))?.len;
+        s.np(NpFact::NpMotiveTy(b, f, motives, d, out))?;
     } else {
         slot_entry(s, row, "", [slot, 0, cls, sctor])?;
         s.np(NpFact::NpPreFind(b, f, cls, sctor, 0, n("x")))?;
         s.np(NpFact::NpMinorTy(b, f, cls, n("x"), d, out))?;
     }
-    s.premise(Fact::Get(pre, d, out))
+    s.premise(Fact::Get(sb, slot, out))
 }
 
 /// `List.find? (·.cv.name == C)` (`GenRec.lean:172`) at generator entry `j` of class `c`.
@@ -859,8 +883,8 @@ fn rectype(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()
     s.premise(Fact::Concat(pre, n("idoms"), n("pdoms")))?;
     snoc(stores, n("doms"), n("pdoms"), maj, "the binders")?;
     snoc(stores, n("margs"), ifs, t, "the motive's arguments")?;
-    let n_p = hdr(s, row)?[N_P];
-    let mv = mot_var(s, row, stores, "m", cls, n_p)?;
+    let h = hdr(s, row)?;
+    let mv = mot_var(s, row, stores, "m", cls, &h)?;
     s.premise(Fact::Apps(mv, n("margs"), n("body")))?;
     s.np(NpFact::NpCloseT(n("doms"), 0, 0, n("body"), n("out")))
 }

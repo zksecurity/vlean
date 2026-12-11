@@ -183,7 +183,12 @@
         "j": "natural",
         "s": "natural",
         "fvs": "expression_array",
-        "i": "natural"
+        "i": "natural",
+        "gslot": "slot",
+        "n_f": "natural",
+        "gty_d": "expression",
+        "gty_n": "expression",
+        "gs": "natural"
       },
       "ranked": false,
       "conclusion": "NpFieldsOf(block,first,c,j,s,fvs,i)",
@@ -541,19 +546,16 @@
         "hdr_is_prop": "natural",
         "hdr_recursive": "natural",
         "ms": "natural",
-        "msctor": "slot",
         "mmv": "expression",
         "msz": "expression",
         "mz": "level",
-        "mind": "slot",
-        "mlvls": "level_array",
-        "mds": "expression_array",
-        "mn_ihs": "natural",
         "enil": "expression_array",
         "lnil": "level_array",
         "fdoms": "expression_array",
         "doms": "expression_array",
-        "out": "expression"
+        "out": "expression",
+        "mmp": "expression_array",
+        "mme": "expression"
       },
       "ranked": false,
       "conclusion": "NpMinorTy(block,first,c,j,d,out)",
@@ -642,46 +644,14 @@
         "hdr_is_prop": "natural",
         "hdr_recursive": "natural",
         "ms": "natural",
-        "msctor": "slot",
         "mmv": "expression",
         "msz": "expression",
         "mz": "level",
-        "mind": "slot",
-        "mlvls": "level_array",
-        "mds": "expression_array",
-        "mn_ihs": "natural"
+        "mmp": "expression_array",
+        "mme": "expression"
       },
       "ranked": false,
       "conclusion": "NpMinorIhs(block,first,c,j,d,fvs,ws,i+1,acc2)",
-      "premises": []
-    },
-    {
-      "rule": "np-generator-pre-param",
-      "fields": {
-        "block": "expression_array",
-        "first": "natural",
-        "pre": "expression_array",
-        "pvars": "expression_array",
-        "i": "natural",
-        "pdoms": "expression_array",
-        "x": "expression",
-        "enil": "expression_array",
-        "lnil": "level_array",
-        "hdra_params": "expression_array",
-        "hdra_holes": "expression_array",
-        "hdra_t_holes": "expression_array",
-        "hdra_phs": "expression_array",
-        "hdra_chs": "expression_array",
-        "hdra_id_lv": "level_array",
-        "hdra_sh_lv": "level_array",
-        "hdra_rec_lv": "level_array",
-        "hdra_elim": "level",
-        "hdra_names": "expression_array",
-        "hdra_recs": "expression_array",
-        "hdra_member_apps": "expression_array"
-      },
-      "ranked": false,
-      "conclusion": "NpPreOk(block,first,i)",
       "premises": []
     },
     {
@@ -714,10 +684,12 @@
         "hdr_rec_prefix": "natural",
         "hdr_sort": "level",
         "hdr_is_prop": "natural",
-        "hdr_recursive": "natural"
+        "hdr_recursive": "natural",
+        "sb": "expression_array",
+        "mp": "expression_array"
       },
       "ranked": false,
-      "conclusion": "NpPreOk(block,first,hdr_n_p+s)",
+      "conclusion": "NpPreOk(block,first,s)",
       "premises": []
     },
     {
@@ -751,10 +723,11 @@
         "hdr_rec_prefix": "natural",
         "hdr_sort": "level",
         "hdr_is_prop": "natural",
-        "hdr_recursive": "natural"
+        "hdr_recursive": "natural",
+        "sb": "expression_array"
       },
       "ranked": false,
-      "conclusion": "NpPreOk(block,first,hdr_n_p+s)",
+      "conclusion": "NpPreOk(block,first,s)",
       "premises": []
     },
     {
@@ -850,14 +823,11 @@
         "hdr_is_prop": "natural",
         "hdr_recursive": "natural",
         "ms": "natural",
-        "msctor": "slot",
         "mmv": "expression",
         "msz": "expression",
         "mz": "level",
-        "mind": "slot",
-        "mlvls": "level_array",
-        "mds": "expression_array",
-        "mn_ihs": "natural"
+        "mmp": "expression_array",
+        "mme": "expression"
       },
       "ranked": false,
       "conclusion": "NpGenRecTy(block,first,c,out)",
@@ -1050,10 +1020,26 @@
       "rule": "np-generator-genstep-nil",
       "fields": {
         "block": "expression_array",
-        "first": "natural"
+        "first": "natural",
+        "hdr_q": "natural",
+        "hdr_nu": "natural",
+        "hdr_n_p": "natural",
+        "hdr_large": "natural",
+        "hdr_k": "natural",
+        "hdr_n_recs": "natural",
+        "hdr_n_aux": "natural",
+        "hdr_n_slots": "natural",
+        "hdr_n_cls": "natural",
+        "hdr_n_minors": "natural",
+        "hdr_n_rules_tot": "natural",
+        "hdr_n_tbls": "natural",
+        "hdr_rec_prefix": "natural",
+        "hdr_sort": "level",
+        "hdr_is_prop": "natural",
+        "hdr_recursive": "natural"
       },
       "ranked": false,
-      "conclusion": "NpGenStep(block,first,0)",
+      "conclusion": "NpGenStep(block,first,hdr_n_cls)",
       "premises": []
     },
     {
@@ -1064,7 +1050,7 @@
         "c": "natural"
       },
       "ranked": false,
-      "conclusion": "NpGenStep(block,first,c+1)",
+      "conclusion": "NpGenStep(block,first,c)",
       "premises": []
     },
     {
@@ -1087,7 +1073,25 @@
         "hdr_rec_prefix": "natural",
         "hdr_sort": "level",
         "hdr_is_prop": "natural",
-        "hdr_recursive": "natural"
+        "hdr_recursive": "natural",
+        "pre": "expression_array",
+        "pvars": "expression_array",
+        "enil": "expression_array",
+        "lnil": "level_array",
+        "pmap": "expression_array",
+        "sb": "expression_array",
+        "hdra_params": "expression_array",
+        "hdra_holes": "expression_array",
+        "hdra_t_holes": "expression_array",
+        "hdra_phs": "expression_array",
+        "hdra_chs": "expression_array",
+        "hdra_id_lv": "level_array",
+        "hdra_sh_lv": "level_array",
+        "hdra_rec_lv": "level_array",
+        "hdra_elim": "level",
+        "hdra_names": "expression_array",
+        "hdra_recs": "expression_array",
+        "hdra_member_apps": "expression_array"
       },
       "ranked": false,
       "conclusion": "NpGen(block,first)",
