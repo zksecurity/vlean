@@ -528,10 +528,16 @@ fn norm_def(r: &mut Rule<'_>) {
 
 /// The `NpNonProof` conclusion `nonProofHead view(b) e = res` of the row. The relation is
 /// `nonProofHead` on terms whose head constant, if any, resolves in `view(b)`: the arm
-/// `.const c us` with `view.find? c = none` is not ported, because no reader reaches it (N2 v2.6
-/// (a)). Every reader (`scalar-head-*`, `apart`'s `pair` and `headsat`) reads a side that
-/// head-reduces by beta/zeta to a rigid or inert stage term, so a `const` head is a family or a
-/// stuck constant of the stage, and those are entries of the view.
+/// `.const c us` with `view.find? c = none` (giving `false`) is not ported (N2 v2.6 (a)). A staged
+/// constant need not be in the view (the stage is the whole prior context, the view only the
+/// certificate's chosen source entries), but no reader needs that arm:
+/// * `apart`'s `pair` and `headsat`: the rule's own typing premises put the head constant in the
+///   view;
+/// * `scalar-head-left`/`-right`: both sides head-reduce to the same term, so their heads agree; if
+///   that head is missing from the view, both sides are `false` in the Lean too, so neither arm
+///   applies there or in the circuit;
+/// * a term whose head constant is not in the view gets no `NpNonProof` fact from any rule, so the
+///   omission costs completeness only, never soundness.
 fn give_nph(r: &mut Rule<'_>, res: E) {
     let k = key(r);
     let [b, e] = ["b", "e"].map(|name| r.n(name));

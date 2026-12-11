@@ -1683,4 +1683,15 @@ fn ends_other() {
         shape(&m, "np-infer-ends-other"),
         "other arm on a sort",
     );
+    // Rejected: a `∀` read by the fallback arm.
+    let mut np = Np::new();
+    let s0 = np.rows.sort_zero();
+    let p = np.rows.pi(s0, s0);
+    np.row("np-infer-ends-other", &[("e", p)]);
+    np.rows.reject(
+        &m,
+        SHAPE,
+        shape(&m, "np-infer-ends-other"),
+        "other arm on a pi",
+    );
 }
