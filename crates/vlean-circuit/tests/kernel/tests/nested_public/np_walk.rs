@@ -53,10 +53,10 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-ctornf",
     "np-walk-uniform",
     "np-walk-fields-nil",
-    "np-walk-fields-type",
-    "np-walk-fields-prop-small",
-    "np-walk-fields-prop-zero",
-    "np-walk-fields-prop-index",
+    "np-walk-fields-step-type",
+    "np-walk-fields-step-small",
+    "np-walk-fields-step-zero",
+    "np-walk-fields-step-index",
     "np-walk-holes-nil",
     "np-walk-holes-step",
     "np-walk-seedfuel-nil",
@@ -3328,13 +3328,13 @@ fn fields_rules() {
     let (mut w, base, zero, one) = build(0, 0);
     for (j, u) in [(1, one), (0, zero)] {
         w.assume(Bus::ClLeqTop, &[u, one, 2]);
-        field_step(&mut w, "np-walk-fields-type", &base, j, &[]);
+        field_step(&mut w, "np-walk-fields-step-type", &base, j, &[]);
     }
     w.rows.accept(&m);
     // `isProp`, not large.
     let (mut w, base, ..) = build(1, 0);
-    field_step(&mut w, "np-walk-fields-prop-small", &base, 1, &[]);
-    field_step(&mut w, "np-walk-fields-prop-small", &base, 0, &[]);
+    field_step(&mut w, "np-walk-fields-step-small", &base, 1, &[]);
+    field_step(&mut w, "np-walk-fields-step-small", &base, 0, &[]);
     w.rows.accept(&m);
     // `isProp` and large: field 1 is an index, field 0 has sort zero.
     let (mut w, base, zero, one) = build(1, 1);
@@ -3343,13 +3343,13 @@ fn fields_rules() {
     assert_eq!(w.contains(&[f1], f1), 1);
     field_step(
         &mut w,
-        "np-walk-fields-prop-index",
+        "np-walk-fields-step-index",
         &base,
         1,
         &[("z", zero), ("eq", 1)],
     );
     w.assume(Bus::ClEq, &[zero, zero, 2]);
-    field_step(&mut w, "np-walk-fields-prop-zero", &base, 0, &[("z", zero)]);
+    field_step(&mut w, "np-walk-fields-step-zero", &base, 0, &[("z", zero)]);
     w.rows.accept(&m);
     // Rejected: the index arm at a zero sort.
     let (mut w, base, zero, _) = build_n(1, 1, 1);
@@ -3358,7 +3358,7 @@ fn fields_rules() {
     w.contains(&[f0], f0);
     field_step(
         &mut w,
-        "np-walk-fields-prop-index",
+        "np-walk-fields-step-index",
         &base,
         0,
         &[("z", zero), ("eq", 2)],
@@ -3366,17 +3366,17 @@ fn fields_rules() {
     w.rows.reject(
         &m,
         "has a zero sort",
-        Expect::Air(air_of(&m, "np-walk-fields-prop-index")),
+        Expect::Air(air_of(&m, "np-walk-fields-step-index")),
         "fields-prop-index at a zero sort",
     );
     // Rejected: the type arm under `isProp`.
     let (mut w, base, zero, one) = build_n(1, 0, 1);
     w.assume(Bus::ClLeqTop, &[zero, one, 2]);
-    field_step(&mut w, "np-walk-fields-type", &base, 0, &[]);
+    field_step(&mut w, "np-walk-fields-step-type", &base, 0, &[]);
     w.rows.reject(
         &m,
         "shape mismatch",
-        Expect::Air(air_of(&m, "np-walk-fields-type")),
+        Expect::Air(air_of(&m, "np-walk-fields-step-type")),
         "fields-type under isProp",
     );
 }

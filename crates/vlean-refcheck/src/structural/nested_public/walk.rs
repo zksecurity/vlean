@@ -67,10 +67,10 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         | "np-walk-site-ind" => NpFact::NpSite(b, f, n("fuel"), n("depth"), n("e")),
         "np-walk-uniform" => NpFact::NpUniform(b, f, n("cv")),
         "np-walk-fields-nil"
-        | "np-walk-fields-type"
-        | "np-walk-fields-prop-small"
-        | "np-walk-fields-prop-zero"
-        | "np-walk-fields-prop-index" => NpFact::NpFields(
+        | "np-walk-fields-step-type"
+        | "np-walk-fields-step-small"
+        | "np-walk-fields-step-zero"
+        | "np-walk-fields-step-index" => NpFact::NpFields(
             b,
             f,
             n("b"),
@@ -1430,12 +1430,12 @@ fn fields(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()>
         Ok(z)
     };
     match row.rule.as_str() {
-        "np-walk-fields-type" => {
+        "np-walk-fields-step-type" => {
             shape(row, is_prop == 0)?;
             s.np(NpFact::ClLeqTop(u, sv, 2))?;
         }
-        "np-walk-fields-prop-small" => shape(row, is_prop == 1 && large == 0)?,
-        "np-walk-fields-prop-zero" => {
+        "np-walk-fields-step-small" => shape(row, is_prop == 1 && large == 0)?,
+        "np-walk-fields-step-zero" => {
             shape(row, is_prop == 1 && large == 1)?;
             s.np(NpFact::ClEq(u, zero()?, 2))?;
         }
@@ -1443,7 +1443,7 @@ fn fields(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()>
             shape(row, is_prop == 1 && large == 1)?;
             let eq = n("eq");
             s.np(NpFact::ClEq(u, zero()?, eq))?;
-            require(eq != 2, "np-walk-fields-prop-index has a zero sort")?;
+            require(eq != 2, "np-walk-fields-step-index has a zero sort")?;
             s.premise(Fact::Contains(idx, fv, 1))?;
         }
     }

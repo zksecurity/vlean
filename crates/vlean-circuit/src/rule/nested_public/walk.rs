@@ -22,10 +22,10 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-walk-notin-nil" | "np-walk-notin-cons" => notin(r, rule),
         "np-walk-uniform" => uniform(r),
         "np-walk-fields-nil"
-        | "np-walk-fields-type"
-        | "np-walk-fields-prop-small"
-        | "np-walk-fields-prop-zero"
-        | "np-walk-fields-prop-index" => fields(r, rule),
+        | "np-walk-fields-step-type"
+        | "np-walk-fields-step-small"
+        | "np-walk-fields-step-zero"
+        | "np-walk-fields-step-index" => fields(r, rule),
         "np-walk-holes-nil" | "np-walk-holes-step" => holes(r, rule),
         "np-walk-seedfuel-nil" | "np-walk-seedfuel-step" => seedfuel(r, rule),
         "np-walk-crest" => crest(r),
@@ -1634,17 +1634,17 @@ fn fields(r: &mut Rule<'_>, rule: &str) {
     ));
     match rule {
         // `isProp = false → Level.leq u s = some true`.
-        "np-walk-fields-type" => {
+        "np-walk-fields-step-type" => {
             r.eq(is_prop.clone(), c(0));
             r.need_fact(cl_leq_top(u, s.clone(), c(2)));
         }
         // `isProp = true → large = true → …` with `large = false`.
-        "np-walk-fields-prop-small" => {
+        "np-walk-fields-step-small" => {
             r.eq(is_prop.clone(), c(1));
             r.eq(large.clone(), c(0));
         }
         // `(Level.isEquiv u .zero == some true || idxArgs.contains fv) = true`: the first arm.
-        "np-walk-fields-prop-zero" => {
+        "np-walk-fields-step-zero" => {
             r.eq(is_prop.clone(), c(1));
             r.eq(large.clone(), c(1));
             let z = r.n("z");
