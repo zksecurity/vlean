@@ -146,6 +146,35 @@ fn every_nested_block_records_and_replays() {
     }
 }
 
+/// FNV-1a (64 bits) of `bytes`.
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+/// The recorder's output for three blocks is pinned: the row count and a digest of the whole
+/// certificate (rows, stores and slots, as JSON). A recorder change that alters a row, a stored
+/// term or their order changes it; re-pin only after checking that the change is intended.
+#[test]
+fn recorded_certificates_are_pinned() {
+    for (file, first, rows, digest) in [
+        ("KernelNames", "Lean.Syntax", 13849, 0x0841_a69e_9336_ff43),
+        ("NestedAdmission", "Rose", 5902, 0x2148_5e9e_bf6a_500d),
+        ("NestedApart", "ApLevels", 5946, 0xb9d7_7651_55ae_7ab3),
+    ] {
+        let input = INPUTS.iter().find(|(f, _)| *f == file).unwrap().1;
+        let names = nested_blocks(input)
+            .into_iter()
+            .find(|block| block[0] == first)
+            .unwrap();
+        let cert = emit_from(input, &names).unwrap();
+        let mut json = vec![];
+        cert.write(&mut json, vlean_cert::Format::Json).unwrap();
+        assert_eq!((cert.rules.len(), fnv1a(&json)), (rows, digest), "{first}");
+    }
+}
+
 #[test]
 fn the_nested_members_are_admitted_at_the_seal_rank() {
     let names = strings(&["Rose", "Rose.leaf", "Rose.node", "Rose.rec", "Rose.rec_1"]);
