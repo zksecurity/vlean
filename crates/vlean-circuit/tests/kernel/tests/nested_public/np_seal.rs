@@ -952,11 +952,6 @@ fn slot_name(fx: &Fx, slot: u64) -> hash::Digest {
     hash::from_u32s(fx.rows.certificate().slots.rows[slot as usize].node.name)
 }
 
-fn slot_rank(fx: &Fx, slot: u64) -> u64 {
-    let role = &fx.rows.certificate().slots.rows[slot as usize].node.role;
-    role.admission_rank().expect("an admitted slot")
-}
-
 /// The id of the empty axiom set, the block axioms of a type that mentions no outside constant.
 fn empty_axioms(fx: &Fx) -> u64 {
     let empty = hash::to_u32s(&hash::axiom_set(&[]).unwrap());
@@ -970,24 +965,35 @@ fn slot_ax(fx: &Fx, slot: u64) -> u64 {
 
 /// `vlean-refcheck` on the rows with the facts of [`Fx::assume`].
 fn replay(fx: &Fx) -> Result<(), String> {
-    let named: Vec<(&str, Vec<u64>)> = fx
-        .facts
+    replay_rows(&fx.rows, &fx.facts)
+}
+
+fn replay_rows(rows: &Rows, facts: &[(Bus, Vec<u64>)]) -> Result<(), String> {
+    let named: Vec<(&str, Vec<u64>)> = facts
         .iter()
         .map(|(bus, values)| {
             let decl = DECLS.iter().find(|decl| decl.bus == *bus).unwrap();
             (decl.name, values.clone())
         })
         .collect();
-    vlean_refcheck::check_assuming(fx.rows.certificate(), &named)
+    vlean_refcheck::check_assuming(rows.certificate(), &named)
         .map(drop)
         .map_err(|e| e.to_string())
 }
 
 /// The failing AIRs, and the unbalanced buses besides the assumed facts' and `infra`.
 fn verdict(fx: &Fx, m: &Mutations, infra: &[Bus]) -> (BTreeSet<String>, BTreeSet<u16>) {
-    let traces = fx.rows.traces(m);
-    let known: BTreeSet<u16> = fx
-        .facts
+    verdict_rows(&fx.rows, &fx.facts, m, infra)
+}
+
+fn verdict_rows(
+    rows: &Rows,
+    facts: &[(Bus, Vec<u64>)],
+    m: &Mutations,
+    infra: &[Bus],
+) -> (BTreeSet<String>, BTreeSet<u16>) {
+    let traces = rows.traces(m);
+    let known: BTreeSet<u16> = facts
         .iter()
         .map(|(bus, _)| bus.index())
         .chain(infra.iter().map(|bus| bus.index()))
@@ -1242,41 +1248,9 @@ fn spec_root() {
     }
 }
 
-/// The admission and publication buses the boundary and the header provide or consume.
-const ADMISSION: [Bus; 4] = [
-    Bus::InterfaceAdmission,
-    Bus::AdmissionSpan,
-    Bus::BatchMode,
-    Bus::NpAnchor,
-];
-
-const ROOT: hash::Digest = [hash::F::ONE; 8];
-
-/// The admission row at rank `Q` with its facts; `certified` keys the certified fact.
-fn build_adm(fx: &mut Fx, certified: u64, chain: hash::Digest) {
-    let ax = slot_ax(fx, fx.slot);
-    let root = hash::to_u32s(&ROOT).map(u64::from);
-    fx.assume_hdr();
-    let block = fx.block;
-    fx.rows.assume(Bus::NpCertified, &[block, certified]);
-    if certified == FIRST {
-        fx.facts.push((Bus::NpCertified, vec![block, certified]));
-    }
-    fx.assume(Bus::NpBlockRoot, &[&root[..], &[ax]].concat());
-    fx.assume(
-        Bus::NpOuter,
-        &[&[2, 1, 1][..], &hash::to_u32s(&chain).map(u64::from)].concat(),
-    );
-    let hdr = fx.hdr_fields();
-    let fields = [&fx.key()[..], &hdr, &[("block_axioms", ax), ("offset", 1)]].concat();
-    fx.rows.ranked("np-seal-adm", Q, &fields);
-    digest(&mut fx.rows, "np-seal-adm", 0, "root", ROOT);
-    digest(&mut fx.rows, "np-seal-adm", 0, "chain", chain);
-}
-
-/// The sum of the counts of every `bus` message in `fx`'s traces.
-fn bus_sum(fx: &Fx, m: &Mutations, bus: Bus) -> HashMap<Vec<u32>, hash::F> {
-    let traces = fx.rows.traces(m);
+/// The sum of the counts of every `bus` message in the traces of `rows`.
+fn bus_sum(rows: &Rows, m: &Mutations, bus: Bus) -> HashMap<Vec<u32>, hash::F> {
+    let traces = rows.traces(m);
     let mut sums = HashMap::new();
     m.each_row(&traces, |air, values| {
         for interaction in &m.vk.inner.per_air[air].symbolic_constraints.interactions {
@@ -1292,261 +1266,6 @@ fn bus_sum(fx: &Fx, m: &Mutations, bus: Bus) -> HashMap<Vec<u32>, hash::F> {
         }
     });
     sums
-}
-
-#[test]
-fn adm() {
-    let m = Mutations::new();
-    let mut fx = Fx::new();
-    build_adm(&mut fx, FIRST, ROOT);
-    // Accepted, the anchor waiting for its header: both checkers count it as provided once.
-    let error = replay(&fx).expect_err("the anchor has no header");
-    assert!(error.contains("provided 1 times, read 0 times"), "{error}");
-    assert_eq!(
-        verdict(&fx, &m, &ADMISSION),
-        (BTreeSet::new(), BTreeSet::new())
-    );
-    // The anchor is provided exactly once (a fixed multiplicity, not a witness count): a
-    // second header under `K` is one reader too many.
-    let anchors = bus_sum(&fx, &m, Bus::NpAnchor);
-    assert_eq!(
-        anchors.values().copied().collect::<Vec<_>>(),
-        vec![hash::F::NEG_ONE]
-    );
-    // Rejected: the certified fact is another key's.
-    let mut fx = Fx::new();
-    build_adm(&mut fx, FIRST + 1, ROOT);
-    reject_modulo(
-        &fx,
-        &m,
-        &missing("NpCertified"),
-        Expect::Bus(Bus::NpCertified),
-        &ADMISSION,
-    );
-    // Rejected: the publication chain ends off the block root.
-    let mut fx = Fx::new();
-    build_adm(&mut fx, FIRST, hash::ZERO);
-    let air = air_of(&m, "np-seal-adm");
-    reject_modulo(&fx, &m, "ends off the root", Expect::Air(air), &ADMISSION);
-    // Rejected: the admission is not at the header's seal rank.
-    let mut fx = Fx::new();
-    fx.set_hdr("q", Q + 1);
-    build_adm(&mut fx, FIRST, ROOT);
-    let air = air_of(&m, "np-seal-adm");
-    reject_modulo(&fx, &m, "seal rank", Expect::Air(air), &ADMISSION);
-}
-
-const CTOR_SPEC: hash::Digest = [hash::F::TWO; 8];
-
-/// The admission and the publication of member 0 (`Nat`, its recursor `Nat.rec`, its
-/// constructor `Nat.zero` with rule 0), all at rank `Q`, the publication keyed by
-/// `(block, first)`. One recursor and one rule, so the outer chain closes at recursor 1.
-fn publication(fx: &mut Fx, first: u64, ctor: u64) {
-    // The rows publish `Nat`'s own slots at their admission rank; `Nat.rec` has one universe
-    // more than `Nat` (`large = 1`).
-    let q = slot_rank(fx, fx.slot);
-    fx.set_hdr("q", q);
-    fx.set_hdr("large", 1);
-    fx.set_hdr("nrecs", 1);
-    let initial = hash::hash_tagged(hash::tag::ADDR_BLOCK, &[0, 0, 1], &[]).unwrap();
-    let root = hash::compress(&initial, &CTOR_SPEC);
-    let ax = slot_ax(fx, fx.slot);
-    let words = |d: &hash::Digest| hash::to_u32s(d).map(u64::from);
-    let (block, dom, nil, slot, rec_slot) = (fx.block, fx.dom, fx.nil, fx.slot, fx.rec_slot);
-    fx.assume_hdr();
-    fx.assume(Bus::NpCertified, &[]);
-    fx.assume(Bus::NpBlockRoot, &[&words(&root)[..], &[ax]].concat());
-    let hdr = fx.hdr_fields();
-    let fields = [&fx.key()[..], &hdr, &[("block_axioms", ax), ("offset", 1)]].concat();
-    fx.rows.ranked("np-seal-adm", q, &fields);
-    digest(&mut fx.rows, "np-seal-adm", 0, "root", root);
-    digest(&mut fx.rows, "np-seal-adm", 0, "chain", root);
-    // The publication rows' own key and facts.
-    let key = [("block", block), ("first", first)];
-    let stated = |fx: &mut Fx, bus: Bus, values: &[u64]| {
-        let values = [&[block, first], values].concat();
-        fx.rows.assume(bus, &values);
-        fx.facts.push((bus, values));
-    };
-    if first != FIRST {
-        let hdr = fx.hdr;
-        stated(fx, Bus::NpHdr, &hdr);
-        stated(fx, Bus::NpBlockRoot, &[&words(&root)[..], &[ax]].concat());
-    }
-    let rec_type = fx.rec_type;
-    stated(
-        fx,
-        Bus::NpRecE,
-        &[0, rec_slot, 0, 0, 1, rec_type, 0, rec_type],
-    );
-    stated(
-        fx,
-        Bus::NpCtorSpec,
-        &[&[0, 1][..], &words(&CTOR_SPEC), &[ax]].concat(),
-    );
-    stated(fx, Bus::NpRuleE, &[0, 0, ctor, 0, dom, dom]);
-    stated(fx, Bus::NpCtorE, &[0, 0, ctor, 0, dom, dom]);
-    fx.rows.row(
-        "get-last",
-        &[("a", block), ("p", nil), ("e", dom), ("i", 0)],
-    );
-    let (hdr, rec) = (fx.hdr_fields(), fx.rec_fields(1));
-    let common = [&key[..], &hdr, &rec, &[("i", 0), ("offset", 0), ("ax", ax)]].concat();
-    let type_fields = [
-        ("total", 0),
-        ("c", slot),
-        ("entry", dom),
-        ("ctor_axioms", ax),
-    ];
-    fx.rows.ranked(
-        "np-seal-publish-type",
-        q,
-        &[&common[..], &type_fields].concat(),
-    );
-    let ctor_fields = [
-        ("j", 0),
-        ("ctor", ctor),
-        ("nf", 0),
-        ("ctor_type", dom),
-        ("ctor_type_r", dom),
-        ("nfields", 0),
-        ("rhs", dom),
-        ("gen", dom),
-    ];
-    fx.rows.ranked(
-        "np-seal-publish-ctor",
-        q,
-        &[&common[..], &ctor_fields].concat(),
-    );
-    for (rule, field, d) in [
-        ("np-seal-publish-type", "root", root),
-        ("np-seal-publish-type", "spec", initial),
-        ("np-seal-publish-type", "ctor_spec", CTOR_SPEC),
-        ("np-seal-publish-type", "rules", hash::ZERO),
-        ("np-seal-publish-ctor", "root", root),
-        ("np-seal-publish-ctor", "previous", hash::ZERO),
-    ] {
-        digest(&mut fx.rows, rule, 0, field, d);
-    }
-}
-
-/// The unbalanced messages of `bus` in `fx`'s traces.
-fn unbalanced_on(fx: &Fx, m: &Mutations, bus: Bus) -> usize {
-    let traces = fx.rows.traces(m);
-    unbalanced_messages(m, &traces)
-        .into_iter()
-        .filter(|(b, _)| *b == bus.index())
-        .count()
-}
-
-/// The publication chain closes only under the admitted key: published slots under another key
-/// leave the admission's outer chain open (`NpOuter`). The rows' addresses are not the nested
-/// block's (the harness has no nested member slots), so the publication AIR fails in both runs;
-/// this control reads only the chain.
-#[test]
-fn publish_key() {
-    let m = Mutations::new();
-    let mut fx = Fx::new();
-    let ctor = fx.ctor_slot;
-    publication(&mut fx, FIRST, ctor);
-    let error = replay(&fx).expect_err("the anchor has no header");
-    assert!(error.contains("provided 1 times, read 0 times"), "{error}");
-    assert_eq!(unbalanced_on(&fx, &m, Bus::NpOuter), 0);
-    let mut fx = Fx::new();
-    publication(&mut fx, FIRST + 1, ctor);
-    assert_eq!(unbalanced_on(&fx, &m, Bus::NpOuter), 4);
-}
-
-/// A change to one published slot's store record.
-type SlotMutation = fn(&mut vlean_cert::Slot);
-
-/// The publication rows' own checks, as `vlean-refcheck` replays them.
-#[test]
-fn publish_fields() {
-    let reject = |fx: &mut Fx, reason: &str| {
-        let error = replay(fx).expect_err(reason);
-        assert!(error.contains(reason), "{reason}: {error}");
-    };
-    // The publication is at the header's seal rank.
-    let mut fx = Fx::new();
-    let ctor = fx.ctor_slot;
-    publication(&mut fx, FIRST, ctor);
-    let q = fx.hdr[0];
-    fx.rows.nth("np-seal-publish-type", 0).rank = Some(q + 1);
-    reject(&mut fx, "seal rank");
-    // Each published slot attribute of `withTypes`/`auxTypes` (`Block.lean:83–106`,
-    // `NestedPublicData.lean:53–74`): kind, universe count, public at the seal rank, no value.
-    let mutations: [(&str, SlotMutation, &str); 3] = [
-        ("rec_slot", |s| s.kind = SlotKind::Axiom, "wrong kind"),
-        ("slot", |s| s.kind = SlotKind::Constructor, "wrong kind"),
-        ("ctor", |s| s.kind = SlotKind::Recursor, "wrong kind"),
-    ];
-    for (which, mutate, reason) in mutations {
-        let mut fx = Fx::new();
-        publication(&mut fx, FIRST, ctor);
-        let id = match which {
-            "rec_slot" => fx.rec_slot,
-            "slot" => fx.slot,
-            _ => fx.ctor_slot,
-        };
-        mutate(&mut fx.rows.certificate_mut().slots.rows[id as usize].node);
-        reject(&mut fx, reason);
-    }
-    // The recursor's universe count is the block's plus `large`.
-    let mut fx = Fx::new();
-    publication(&mut fx, FIRST, ctor);
-    let mut hdr = fx.hdr;
-    hdr[3] = 0;
-    fx.assume(Bus::NpHdr, &hdr);
-    let row = fx.rows.nth("np-seal-publish-type", 0);
-    row.fields.insert("large".into(), Field::Integer(0));
-    reject(&mut fx, "wrong universe count");
-    // At most 99 auxiliary recursors: the hundredth has no two-digit name (`rec_100`).
-    let mut fx = Fx::new();
-    publication(&mut fx, FIRST, ctor);
-    let (rec_slot, rec_type) = (fx.rec_slot, fx.rec_type);
-    fx.assume(
-        Bus::NpRecE,
-        &[100, rec_slot, 0, 0, 1, rec_type, 0, rec_type],
-    );
-    // The admission row reads the end of the outer chain this mutation breaks.
-    fx.rows.remove("np-seal-adm", 0);
-    let row = fx.rows.nth("np-seal-publish-type", 0);
-    row.rule = "np-seal-publish-aux".into();
-    for field in ["ctor_spec", "ctor_axioms"] {
-        row.fields.remove(field);
-    }
-    for (field, value) in [
-        ("i", 100),
-        ("rec_two_digits", 1),
-        ("rec_tens", 10),
-        ("rec_ones", 0),
-    ] {
-        row.fields.insert(field.into(), Field::Integer(value));
-    }
-    reject(&mut fx, "wrong auxiliary recursor digits");
-    // An auxiliary rule is not an original member's.
-    let mut fx = Fx::new();
-    publication(&mut fx, FIRST, ctor);
-    fx.rows.nth("np-seal-publish-ctor", 0).rule = "np-seal-publish-rule".into();
-    for field in ["nf", "ctor_type", "ctor_type_r"] {
-        fx.rows.nth("np-seal-publish-rule", 0).fields.remove(field);
-    }
-    reject(&mut fx, "wrong side");
-    // An auxiliary recursor comes after the original members.
-    let mut fx = Fx::new();
-    publication(&mut fx, FIRST, ctor);
-    // The admission row reads the end of the outer chain this mutation breaks.
-    fx.rows.remove("np-seal-adm", 0);
-    let row = fx.rows.nth("np-seal-publish-type", 0);
-    row.rule = "np-seal-publish-aux".into();
-    for field in ["ctor_spec", "ctor_axioms"] {
-        row.fields.remove(field);
-    }
-    for (field, value) in [("rec_two_digits", 0), ("rec_tens", 0), ("rec_ones", 1)] {
-        row.fields.insert(field.into(), Field::Integer(value));
-    }
-    reject(&mut fx, "wrong side");
 }
 
 /// Member 0 with one parameter and one index (`recPrefix = 1`, so the major binder is under
@@ -1684,4 +1403,430 @@ fn member_with_parameters_and_indices() {
         Expect::Bus(Bus::NpInfer),
         "untyped former",
     );
+}
+
+// An honest nested admission: the block `T : Sort 1` with the constructor `T.mk : T`, its
+// recursor `T.rec` and one auxiliary recursor `T.rec_1`, each with one rule, admitted at rank
+// `QN` after the span `[FIRSTN, QN]`. The other families' facts are stated by hand; the seal's
+// own buses (spec fold, outer and inner chains, block root, anchor aside) balance among its rows.
+
+const FIRSTN: u64 = 1;
+const QN: u64 = 2;
+
+/// The block, its slots and the ids its rows use.
+struct Nested {
+    rows: Rows,
+    block: u64,
+    ind: u64,
+    mk: u64,
+    recs: [u64; 2],
+    rec_types: [u64; 2],
+    entry: u64,
+    rhs: u64,
+    sort: u64,
+    ax: u64,
+    /// The header scalars (`HDR` order).
+    hdr: [u64; 16],
+    facts: Vec<(Bus, Vec<u64>)>,
+}
+
+impl Nested {
+    fn key(&self) -> [(&'static str, u64); 2] {
+        [("block", self.block), ("first", FIRSTN)]
+    }
+
+    fn hdr_fields(&self) -> Vec<(&'static str, u64)> {
+        HDR.iter().copied().zip(self.hdr).collect()
+    }
+
+    fn assume(&mut self, bus: Bus, values: &[u64]) {
+        let values = [&[self.block, FIRSTN], values].concat();
+        self.rows.assume(bus, &values);
+        self.facts.push((bus, values));
+    }
+
+    fn row(&mut self, rule: &str, rank: Option<u64>, groups: &[&[(&'static str, u64)]]) {
+        let fields = [&self.key()[..], &groups.concat()].concat();
+        match rank {
+            Some(rank) => self.rows.ranked(rule, rank, &fields),
+            None => self.rows.row(rule, &fields),
+        };
+    }
+
+    fn set(&mut self, rule: &str, field: &str, d: hash::Digest) {
+        digest(&mut self.rows, rule, 0, field, d);
+    }
+
+    fn name(&self, slot: u64) -> hash::Digest {
+        hash::from_u32s(self.rows.certificate().slots.rows[slot as usize].node.name)
+    }
+
+    fn expr(&self, e: u64) -> hash::Digest {
+        hash::from_u32s(
+            vlean_refcheck::test_support::expr_digest(self.rows.certificate(), e).unwrap(),
+        )
+    }
+}
+
+/// The honest rows; `mutate` runs before the digests that depend on the whole certificate are
+/// computed (the interface claim, the constructor's address, the rule chains).
+fn nested(mutate: impl FnOnce(&mut Nested)) -> Nested {
+    let mut rows = Rows::new();
+    let (zero, lnil) = (rows.zero(), rows.levels(&[]));
+    let (one, p0) = (rows.succ(zero), rows.param(0));
+    let (ty, rec_ty) = (rows.sort(one), rows.sort(p0));
+    let rhs = rows.sort(zero);
+    let ind = rows.admitted_slot(SlotKind::Inductive, "T", 0, ty, None, QN);
+    let entry = rows.cnst(ind, lnil);
+    let mk = rows.admitted_slot(SlotKind::Constructor, "T.mk", 0, entry, None, QN);
+    let rec0 = rows.admitted_slot(SlotKind::Recursor, "T.rec", 1, rec_ty, None, QN);
+    let rec1 = rows.admitted_slot(SlotKind::Recursor, "T.rec_1", 1, rec_ty, None, QN);
+    let block = rows.exprs(&[entry]);
+    let nil = rows.exprs(&[]);
+    rows.row(
+        "get-last",
+        &[("a", block), ("p", nil), ("e", entry), ("i", 0)],
+    );
+    rows.admission_span(block, FIRSTN, QN);
+    // q nu np large k nrecs naux nslots ncls nminors nrulestot ntbls recprefix sort isprop rec
+    let hdr = [QN, 0, 0, 1, 1, 2, 1, 2, 2, 2, 2, 0, 4, one, 0, 0];
+    let mut n = Nested {
+        rows,
+        block,
+        ind,
+        mk,
+        recs: [rec0, rec1],
+        rec_types: [rec_ty, rec_ty],
+        entry,
+        rhs,
+        sort: one,
+        ax: 0,
+        hdr,
+        facts: Vec::new(),
+    };
+    n.assume(Bus::NpHdr, &hdr);
+    n.assume(Bus::NpCertified, &[]);
+    n.assume(Bus::NpMem, &[0, ind, 0, 1, ty, ty]);
+    n.assume(Bus::NpCtorE, &[0, 0, mk, 0, entry, entry]);
+    for (r, rec) in [rec0, rec1].into_iter().enumerate() {
+        let r = r as u64;
+        n.assume(Bus::NpRecE, &[r, rec, 0, r, 1, rec_ty, r, rec_ty]);
+        n.assume(Bus::NpRuleE, &[r, 0, mk, 0, rhs, rhs]);
+    }
+    let hdr = n.hdr_fields();
+    let mem = [
+        ("t", 0),
+        ("slot", ind),
+        ("nidx", 0),
+        ("nctors", 1),
+        ("type", ty),
+        ("type_r", ty),
+    ];
+    let ctor = [
+        ("j", 0),
+        ("ctor", mk),
+        ("nf", 0),
+        ("ctor_type", entry),
+        ("ctor_type_r", entry),
+    ];
+    // The specification fold.
+    let rel_ind = hash::from_u32s(n.rows.bldigest(block, ty));
+    let rel_mk = hash::from_u32s(n.rows.bldigest(block, entry));
+    let initial = hash::hash_tagged(hash::tag::ADDR_BLOCK, &[0, 0, 1], &[]).unwrap();
+    let ind_spec = hash::hash_tagged(hash::tag::IND_SPEC, &[1], &[n.name(ind), rel_ind]).unwrap();
+    let ctor_spec = hash::compress(&hash::compress(&ind_spec, &n.name(mk)), &rel_mk);
+    let root = hash::compress(&initial, &ctor_spec);
+    assert_eq!(
+        hash::to_u32s(&root),
+        n.rows.nested_root(0, 0, block, &[(ind, &[mk])]),
+        "the fold is the block address"
+    );
+    let ax = n.ax;
+    n.row("np-seal-spec-nil", None, &[&hdr]);
+    n.set("np-seal-spec-nil", "chain", initial);
+    let fold = [("entry", entry), ("parent", ind), ("type_axioms", ax)];
+    n.row("np-seal-spec-ctor-nil", None, &[&mem, &fold]);
+    n.set("np-seal-spec-ctor-nil", "relative", rel_ind);
+    n.set("np-seal-spec-ctor-nil", "chain", ind_spec);
+    let axioms = [("prior_axioms", ax), ("next_axioms", ax)];
+    n.row(
+        "np-seal-spec-ctor-step",
+        None,
+        &[&ctor, &[("t", 0)], &fold, &axioms],
+    );
+    for (field, d) in [
+        ("relative", rel_mk),
+        ("previous", ind_spec),
+        ("chain", ctor_spec),
+    ] {
+        n.set("np-seal-spec-ctor-step", field, d);
+    }
+    let member = [("offset", 0), ("member_axioms", ax)];
+    n.row("np-seal-spec-member", None, &[&mem, &member, &axioms]);
+    n.set("np-seal-spec-member", "previous", initial);
+    n.set("np-seal-spec-member", "ctor_spec", ctor_spec);
+    n.row("np-seal-spec-root", None, &[&[("offset", 1), ("ax", ax)]]);
+    n.set("np-seal-spec-root", "chain", root);
+    // The admission.
+    n.row(
+        "np-seal-adm",
+        Some(QN),
+        &[&hdr, &[("block_axioms", ax), ("offset", 1)]],
+    );
+    n.set("np-seal-adm", "root", root);
+    n.set("np-seal-adm", "chain", root);
+    // The publication.
+    let rec = |r: usize| {
+        vec![
+            ("rec_slot", [rec0, rec1][r]),
+            ("rec_nidx", 0),
+            ("rec_tgt", r as u64),
+            ("rec_nrules", 1),
+            ("rec_type", rec_ty),
+            ("rec_cls", r as u64),
+            ("rec_gty", rec_ty),
+        ]
+    };
+    let at = |i: u64, offset: u64| vec![("i", i), ("offset", offset), ("ax", ax)];
+    let ty_row = [
+        ("total", 0),
+        ("c", ind),
+        ("entry", entry),
+        ("ctor_axioms", ax),
+    ];
+    n.row(
+        "np-seal-publish-type",
+        Some(QN),
+        &[&hdr, &rec(0), &at(0, 0), &ty_row],
+    );
+    let aux_row = [
+        ("total", 1),
+        ("c", ind),
+        ("entry", entry),
+        ("rec_two_digits", 0),
+        ("rec_tens", 0),
+        ("rec_ones", 1),
+    ];
+    n.row(
+        "np-seal-publish-aux",
+        Some(QN),
+        &[&hdr, &rec(1), &at(1, 1), &aux_row],
+    );
+    let rule = [("nfields", 0), ("rhs", rhs), ("gen", rhs)];
+    n.row(
+        "np-seal-publish-ctor",
+        Some(QN),
+        &[&hdr, &rec(0), &at(0, 0), &ctor, &rule],
+    );
+    let rule_aux = [&[("j", 0), ("ctor", mk)][..], &rule].concat();
+    n.row(
+        "np-seal-publish-rule",
+        Some(QN),
+        &[&hdr, &rec(1), &at(1, 1), &rule_aux],
+    );
+    for (rule, field, d) in [
+        ("np-seal-publish-type", "spec", initial),
+        ("np-seal-publish-type", "ctor_spec", ctor_spec),
+        ("np-seal-publish-aux", "spec", root),
+    ] {
+        n.set(rule, field, d);
+    }
+    for rule in [
+        "np-seal-publish-type",
+        "np-seal-publish-aux",
+        "np-seal-publish-ctor",
+        "np-seal-publish-rule",
+    ] {
+        n.set(rule, "root", root);
+    }
+    mutate(&mut n);
+    // The interface claim of rank `q`, then the rule chains, which hash the constructor's
+    // address under the block root bound to that claim.
+    let claim = hash::from_u32s(n.rows.interface_claim(QN));
+    let address = hash::member_address(
+        &hash::inductive::bind_block(root, claim),
+        hash::role::CONSTRUCTOR,
+        0,
+        0,
+    )
+    .unwrap();
+    let rhs_digest = n.expr(rhs);
+    let item = hash::rec_rule(&hash::RecRule {
+        ctor: address,
+        nfields: 0,
+        rhs: rhs_digest,
+    })
+    .unwrap();
+    for (r, (publish, rule)) in [
+        ("np-seal-publish-type", "np-seal-publish-ctor"),
+        ("np-seal-publish-aux", "np-seal-publish-rule"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let fields = [1, 0, 0, 2, 2, 0, 1];
+        let payload = [n.name(n.recs[r]), n.expr(n.rec_types[r])];
+        let seed = hash::hash_tagged(hash::tag::INFO_REC, &fields, &payload).unwrap();
+        let next = hash::compress(&seed, &item);
+        n.set(rule, "previous", seed);
+        n.set(rule, "next", next);
+        n.set(publish, "seed", seed);
+        n.set(publish, "rules", next);
+    }
+    let again = vlean_refcheck::test_support::interface_root(n.rows.certificate(), QN).unwrap();
+    assert_eq!(
+        hash::from_u32s(again),
+        claim,
+        "the claim does not read the chain digests"
+    );
+    let _ = (n.sort, n.mk, n.ind, n.entry, n.rhs);
+    n
+}
+
+/// The buses an honest nested admission leaves unbalanced here: the anchor, which the header's
+/// `hdr` row consumes, and the two the axiom-set columns of the spec rows unbalance until the
+/// witness fills them (`BlockAxioms` of a leaf type and `spec-nil`'s empty set are the circuit's
+/// reserved set `0`; certificate set ids are shifted by one, `vlean_prove::kernel::normalize`).
+const OPEN: [Bus; 3] = [Bus::NpAnchor, Bus::BlockAxioms, Bus::NpSpec];
+
+/// One mutation of the honest admission and where each checker refuses it.
+fn refuse(
+    m: &Mutations,
+    mutate: impl FnOnce(&mut Nested),
+    reason: &str,
+    airs: &[&str],
+    buses: &[Bus],
+) {
+    let mut n = nested(|_| {});
+    mutate(&mut n);
+    let error = replay_rows(&n.rows, &n.facts).expect_err(reason);
+    assert!(error.contains(reason), "{reason}: {error}");
+    let verdict = verdict_rows(&n.rows, &n.facts, m, &OPEN);
+    let expected = (
+        airs.iter().map(|a| a.to_string()).collect(),
+        buses.iter().map(|b| b.index()).collect(),
+    );
+    assert_eq!(verdict, expected, "{reason}");
+}
+
+/// Circuit-level refusals of the honest admission, each at the AIR and buses named: the seal
+/// group's AIR is `group-np-seal`; the interface and address buses are those
+/// `publish_inductive_member` balances for the slot.
+#[test]
+fn nested_admission_refused() {
+    let m = Mutations::new();
+    let seal = air_of(&m, "np-seal-publish-type");
+    let kind = "nested block contains a slot of the wrong kind or role";
+    // Published slot kinds (`Entry.kind`, `.recursorSlot`): the recursor, the former, the
+    // constructor.
+    refuse(
+        &m,
+        |n| slot_of(n, n.recs[0]).kind = SlotKind::Axiom,
+        kind,
+        &[seal],
+        &[],
+    );
+    refuse(
+        &m,
+        |n| slot_of(n, n.ind).kind = SlotKind::Axiom,
+        kind,
+        &[seal],
+        &[],
+    );
+    refuse(
+        &m,
+        |n| slot_of(n, n.mk).kind = SlotKind::Axiom,
+        kind,
+        &[seal],
+        &[],
+    );
+    // The recursor's universe count is `nu + large` (its interface fields carry it).
+    let arity = "wrong universe count";
+    refuse(
+        &m,
+        |n| slot_of(n, n.recs[0]).u = 2,
+        arity,
+        &[seal],
+        &[Bus::InterfaceFold],
+    );
+    // Privacy: the constructor is public (`slotPrivate := false`).
+    let private = |n: &mut Nested| {
+        slot_of(n, n.mk).role = vlean_cert::SlotRole::Private { rank: QN };
+    };
+    let buses = [Bus::Address, Bus::SlotPrivate, Bus::InterfaceCoordinate];
+    refuse(&m, private, "not public", &[seal], &buses);
+    // A publication row away from the seal rank `q`.
+    let rank = |n: &mut Nested| n.rows.nth("np-seal-publish-ctor", 0).rank = Some(QN + 1);
+    let buses = [
+        Bus::Admitted,
+        Bus::Address,
+        Bus::InterfaceCoordinate,
+        Bus::InterfaceFields,
+        Bus::InterfaceRule,
+        Bus::InterfaceRecFold,
+        Bus::InterfaceFold,
+        Bus::InterfaceRoot,
+    ];
+    refuse(&m, rank, "seal rank", &[seal], &buses);
+    // Slots published under another key than the certified, admitted one: the publication
+    // reads that key's block root and leaves the admitted key's rule chain open.
+    let key = |n: &mut Nested| n.rows.set("np-seal-publish-ctor", 0, "first", FIRSTN + 1);
+    let reason = "missing structural premise NestedPublic(NpInner(";
+    refuse(&m, key, reason, &[], &[Bus::NpBlockRoot, Bus::NpInner]);
+    // The 100th auxiliary has no two-digit name: the digit range checks and the name fail,
+    // and its chain links are off the admitted chain.
+    let aux = |n: &mut Nested| {
+        let digits = [
+            ("i", 100),
+            ("rec_two_digits", 1),
+            ("rec_tens", 10),
+            ("rec_ones", 0),
+        ];
+        for (field, value) in digits {
+            n.rows.set("np-seal-publish-aux", 0, field, value);
+        }
+    };
+    let buses = [Bus::Range, Bus::InterfaceFold, Bus::NpOuter, Bus::NpInner];
+    refuse(
+        &m,
+        aux,
+        "missing structural premise NestedPublic(NpOuter(",
+        &[seal],
+        &buses,
+    );
+    // The block is certified under another key only (a fact for `(block, first + 1)` is no
+    // fact for `K`): the admission reads its own key's.
+    let other = |n: &mut Nested| n.facts.retain(|(bus, _)| *bus != Bus::NpCertified);
+    let reason = "missing structural premise NestedPublic(NpCertified(";
+    refuse(&m, other, reason, &[], &[Bus::NpCertified]);
+    // The outer publication chain ends off the block root.
+    let off = |n: &mut Nested| n.set("np-seal-adm", "chain", hash::ZERO);
+    let adm = air_of(&m, "np-seal-adm");
+    refuse(&m, off, "ends off the root", &[adm], &[Bus::NpOuter]);
+    // A slot published twice: the replay refuses the second seed of its address, and the
+    // prover builds no trace for it (`hash_witness.rs` `seed_nested`).
+    let mut n = nested(|_| {});
+    let row = n.rows.nth("np-seal-publish-ctor", 0).clone();
+    n.rows.certificate_mut().rules.push(row);
+    let error = replay_rows(&n.rows, &n.facts).expect_err("published twice");
+    assert!(error.contains("duplicate nested member slot"), "{error}");
+}
+
+fn slot_of(n: &mut Nested, id: u64) -> &mut vlean_cert::Slot {
+    &mut n.rows.certificate_mut().slots.rows[id as usize].node
+}
+
+#[test]
+fn nested_admission_honest() {
+    let m = Mutations::new();
+    let n = nested(|_| {});
+    let error = replay_rows(&n.rows, &n.facts).expect_err("the anchor has no header");
+    assert!(error.contains("provided 1 times, read 0 times"), "{error}");
+    let verdict = verdict_rows(&n.rows, &n.facts, &m, &OPEN);
+    assert_eq!(verdict, (BTreeSet::new(), BTreeSet::new()));
+    // The anchor has a fixed multiplicity of one: a second header under `K` is one reader too
+    // many.
+    let anchors = bus_sum(&n.rows, &m, Bus::NpAnchor);
+    let anchors: Vec<_> = anchors.values().copied().collect();
+    assert_eq!(anchors, vec![hash::F::NEG_ONE]);
 }
