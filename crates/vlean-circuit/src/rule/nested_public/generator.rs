@@ -1,7 +1,7 @@
 //! The `generator` rules of the nested public certificate (`docs/nested-public/generator.md`):
 //! con-leche's recursor generator (`Kernel/Inductives/GenRec.lean`) and the generator input of
 //! the relaxed certificate (`pubGenWithData`, `NestedPublicWalkedGenerator.lean`), one rule per
-//! case (N2 §1.14).
+//! case (`docs/nested-public/contract.md` §1.14).
 
 use super::contract::*;
 use crate::air::{c, Bus, E};
@@ -515,9 +515,9 @@ fn slot_var(r: &mut Rule<'_>, v: E, idx: E, sz: E, z: E) {
 
 /// `g.motVar c` (`GenRec.lean:116–117`): `g.slotVar ((ClassRead.motiveSlot ⟨g.slots, []⟩ c).getD
 /// 0)`, with `motiveSlot r c = ms[c]?` for `ms := (List.range r.slots.length).filter isMotive`
-/// (`ClassRead.lean:70–73`): `NpMotPos(K, nSlots, {p}mp)` and `Get({p}mp, c) = bvar({p}s)` (N2 v2.9
-/// m5; `getD`'s default is not reached at a class `c < nCls`), then the variable `{p}mv`; returns
-/// it.
+/// (`ClassRead.lean:70–73`): `NpMotPos(K, nSlots, {p}mp)` and `Get({p}mp, c) = bvar({p}s)`
+/// (`docs/nested-public/contract.md` §1.14; `getD`'s default is not reached at a class `c < nCls`),
+/// then the variable `{p}mv`; returns it.
 fn mot_var(r: &mut Rule<'_>, p: &str, cls: E, h: &[E; 16]) -> E {
     let k = key(r);
     let [mp, me, s, mv, sz, z] =
@@ -776,7 +776,7 @@ fn minorihs(r: &mut Rule<'_>, rule: &str) {
 
 /// `ClassGen.prefixBinders`' `slotBs` (`GenRec.lean:163–172`): `(List.range g.slots.length).mapM`,
 /// element-wise, entry `s` of `sb = pre.drop nP` (`NpGenHdr.pre`, `NpDropL`) at depth `d := g.nP +
-/// s`; `gen` reads the `++` (N2 v2.9 m4).
+/// s`; `gen` reads the `++` (`docs/nested-public/contract.md` §1.14).
 fn pre(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     let [pre, pvars, sb, s, cls, sctor, out] =
@@ -942,16 +942,18 @@ fn rec_entry(r: &mut Rule<'_>, rec: E, cls: E) -> E {
 }
 
 /// `classRecOf recCls cvGs t` (`GenRec.lean:539–541`): `(List.range cvGs.length).find? fun r =>
-/// recCls.getD r 0 == t`, the range walked element by element in index order (N2 §0):
-/// `NpRecOfScan(K, t, r)` is "the predicate is false at every `r' < r`", and `recof` is the
-/// first `r` where it is true, mapped to `(cvGs.getD r default).name`.
+/// recCls.getD r 0 == t`, the range walked element by element in index order
+/// (`docs/nested-public/contract.md` §0): `NpRecOfScan(K, t, r)` is "the predicate is false at
+/// every `r' < r`", and `recof` is the first `r` where it is true, mapped to `(cvGs.getD r
+/// default).name`.
 fn recof(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     let t = r.n("t");
     if rule == "np-generator-recofscan-nil" {
-        // The walk's start at the head of `List.range cvGs.length` (nothing visited), not
-        // `find?`'s `[]` equation: that one gives `none` and has no rule, as no reader needs it
-        // (N2 v2.8 §1.14): the element-wise reading's empty-prefix base (N2 v2.9 m6).
+        // The walk's start at the head of `List.range cvGs.length` (nothing visited), not `find?`'s
+        // `[]` equation: that one gives `none` and has no rule, as no reader needs it
+        // (`docs/nested-public/contract.md` §1.14): the element-wise reading's empty-prefix base
+        // (`docs/nested-public/contract.md` §0, "Core list combinators").
         r.give_fact(np_rec_of_scan(&k, t, c(0)));
         return;
     }
@@ -980,13 +982,13 @@ fn gen_rule(r: &mut Rule<'_>) {
     let (pre, r_p) = gen_hdr(r, "");
     // `pvars` stands for `(List.range rP).map fun i => if i < g.nP then g.params.getD i default
     // else g.slotVar (i - g.nP)` (`GenRec.lean:197–198`), a `List.range` list the header checks
-    // element by element, read from `NpGenHdr` (N2 v2.9 m7).
+    // element by element, read from `NpGenHdr` (`docs/nested-public/contract.md` §1.6).
     let pvars = r.n("pvars");
     // `let (s, _) ← (List.range g.slots.length).zip g.slots |>.find? fun (_, sl) => match sl with
     //   | .minor c' C _ => c' == c && C == x.cv.name | _ => false`: no slot below `rs` is a hit
-    // (`NpMinorScan` with no hit) and slot `rs` is. This `find?` tests the same expression
-    // as `classMinorSlot`'s filter (`:222–224`) over the same slots in index order, so
-    // `NpMinorScan`'s steps below `rs` with `hits = 0` are its false arms (N2 v2.9 m3).
+    // (`NpMinorScan` with no hit) and slot `rs` is. This `find?` tests the same expression as
+    // `classMinorSlot`'s filter (`:222–224`) over the same slots in index order, so `NpMinorScan`'s
+    // steps below `rs` with `hits = 0` are its false arms (`docs/nested-public/contract.md` §1.14).
     let rs = r.n("rs");
     r.need_fact(np_minor_scan(
         &k,
@@ -1151,9 +1153,10 @@ fn ruleihs(r: &mut Rule<'_>, rule: &str) {
 }
 
 /// `pubGenWithData` (`NestedPublicWalkedGenerator.lean:45–53`, C28 with C31–C34): `genstep` walks
-/// the classes as a suffix, `Ms.drop c` (N2 v2.8 §1.14: `Ms.mapM (pubFormerTy fe p)` by
-/// `List.mapM`'s equations, with `pubCtorsWith`' `(List.range Ms.length).mapM` at the same class);
-/// `gen` reads it at 0 with `pubMajors` (`NpClasses`) and the prefix (`NpPreAll`).
+/// the classes as a suffix, `Ms.drop c` (`docs/nested-public/contract.md` §1.14: `Ms.mapM
+/// (pubFormerTy fe p)` by `List.mapM`'s equations, with `pubCtorsWith`' `(List.range
+/// Ms.length).mapM` at the same class); `gen` reads it at 0 with `pubMajors` (`NpClasses`) and the
+/// prefix (`NpPreAll`).
 fn gen(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     match rule {
@@ -1176,7 +1179,7 @@ fn gen(r: &mut Rule<'_>, rule: &str) {
             // let formerTys ← Ms.mapM (pubFormerTy fe p); …; let pre ← g0.prefixBinders`.
             // `NpClasses` gives `pubMajors fe p params rd = some Ms` (`NestedPublicGenerator.lean:
             // 63–67`) by `rd.classes.mapM`'s own equations (the `classes` family's suffix chain,
-            // N2 v2.9 m8).
+            // `docs/nested-public/contract.md` §1.14).
             let h = hdr(r);
             r.need_fact(np_classes(&k));
             r.need_fact(np_gen_step(&k, c(0)));

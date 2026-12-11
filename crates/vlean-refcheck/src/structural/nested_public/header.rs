@@ -33,7 +33,7 @@ pub(crate) fn hdr_fact(row: &RuleInstance) -> NpFact {
     )
 }
 
-/// Table codes (N2 §1.6).
+/// Table codes (`docs/nested-public/contract.md` §1.6).
 const MEM: u64 = 0;
 const CTOR: u64 = 1;
 const REC: u64 = 2;

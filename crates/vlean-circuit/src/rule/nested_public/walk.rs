@@ -1,6 +1,7 @@
-//! The `walk` rules of the nested public certificate (`docs/nested-public/walk.md`): the
-//! positivity walk of `fv/Spec/Rules/Families/NestedPublicPositiveWalk.lean`, the sites of
-//! `NestedPublicSites.lean`, and the con-leche helpers they call (N2 §1.10).
+//! The `walk` rules of the nested public certificate (`docs/nested-public/walk.md`): the positivity
+//! walk of `fv/Spec/Rules/Families/NestedPublicPositiveWalk.lean`, the sites of
+//! `NestedPublicSites.lean`, and the con-leche helpers they call (`docs/nested-public/contract.md`
+//! §1.10).
 
 use super::contract::*;
 use crate::air::{c, Bus, E};
@@ -94,7 +95,8 @@ fn key(r: &Rule<'_>) -> Key {
 /// source view (`NestedPublicRelaxedCertificate.lean` `relaxedCtx`).
 const SOURCE: u32 = 0;
 
-/// The bound on `t` of a kind code `c + 8t` (`NestFieldKind`, N2 §0): `c + 8t < 2^28`.
+/// The bound on `t` of a kind code `c + 8t` (`NestFieldKind`, `docs/nested-public/contract.md` §0):
+/// `c + 8t < 2^28`.
 const KIND_INDEX_BOUND: u32 = 1 << 25;
 
 /// `nestCtorEntry C (ctx.find? k)` (con-leche `Kernel/Inductives/Positivity.lean:422–432`), one
@@ -130,7 +132,8 @@ fn entry(r: &mut Rule<'_>, rule: &str) {
         parent,
     ));
     if rule == "np-walk-entry-none-short" {
-        // `| none => none`: fewer than `nPc + nF` leading `Π` (N2 §0, decision 2).
+        // `| none => none`: fewer than `nPc + nF` leading `Π` (`docs/nested-public/contract.md` §0,
+        // decision 2).
         let [n, ds, res] = ["n", "ds", "res"].map(|f| r.n(f));
         r.need_fact(np_pi_all(ty, n.clone(), ds, res));
         r.lt(n, np + nf);
@@ -504,8 +507,9 @@ fn walk_hole(r: &mut Rule<'_>) {
     r.eq(len, n_idx);
     // `hfree`.
     x.occ_none(r, args, hi);
-    // `if kb = 0 then .recursive (i - ctx.nP) else .reflexive (i - ctx.nP)`, encoded as the
-    // natural `c + 8t` (N2 §0): `t < 2^25` keeps the code below 2^28, so it cannot wrap.
+    // `if kb = 0 then .recursive (i - ctx.nP) else .reflexive (i - ctx.nP)`, encoded as the natural
+    // `c + 8t` (`docs/nested-public/contract.md` §0): `t < 2^25` keeps the code below 2^28, so it
+    // cannot wrap.
     r.lt(t.clone(), c(KIND_INDEX_BOUND));
     let kb_zero = r.s.is_zero(&r.g, kb);
     let code = c(2) - kb_zero + t.scale(8);
@@ -577,7 +581,7 @@ fn walk_cont(r: &mut Rule<'_>, rule: &str) {
     r.need(Bus::Spine, [w.clone(), head.clone(), args.clone()]);
     r.ex(head.clone(), CONST, &[cc.clone(), us.clone()]);
     // `hnm : ctx.names.contains c = false`; `hquot : c ≠ quotName` holds of every encoded name
-    // (`Name.num .anonymous c`, N2 S2).
+    // (`Name.num .anonymous c`, `docs/nested-public/contract.md` §0, "Names").
     r.need(Bus::IndMember, [cc.clone(), x.names.clone(), c(0)]);
     // `hC : nestContainer ctx c = some (nPc, L)`, `hlen`.
     r.need_fact(np_container_res(&k, cc.clone(), n_pc.clone(), cs));
@@ -685,7 +689,8 @@ fn walk_frame(r: &mut Rule<'_>) {
     r.eq(groups.clone(), types);
     // `hne : grp ≠ []`.
     r.eq(snoc, c(1));
-    // `hhd`: the head is no member (`c ≠ quotName` holds of every encoded name, N2 S2).
+    // `hhd`: the head is no member (`c ≠ quotName` holds of every encoded name,
+    // `docs/nested-public/contract.md` §0, "Names").
     r.need(Bus::Get, [g_n.clone(), c(0), g0.clone()]);
     r.ex(g0.clone(), CONST, std::slice::from_ref(&hc));
     r.need(Bus::IndMember, [hc.clone(), x.names.clone(), c(0)]);
@@ -744,8 +749,9 @@ fn walk_frame(r: &mut Rule<'_>) {
         bases.clone(),
     ));
     // `grpHoles hi grp = grp.mapIdx fun i (_, ty) => .fvar (hi + i) ty` (`PosDeriv.lean:84–85`),
-    // core `mapIdx.go` from `(0, #[])`; op 12 reads no level array, so it is read at the empty
-    // one `lnil`, as its producers state it (N2 v2.11, issue 98).
+    // core `mapIdx.go` from `(0, #[])`; op 12 reads no level array, so it is read at the empty one
+    // `lnil`, as its producers state it (`docs/nested-public/contract.md` §1.1, `NpMap`'s ignored
+    // arrays).
     let lnil = r.n("lnil");
     let [snoc, ..] = r.la(lnil.clone());
     r.eq(snoc, c(0));
@@ -1362,9 +1368,9 @@ fn sites(r: &mut Rule<'_>, rule: &str) {
         let [fv, fty] = ["fv", "fty"].map(|f| r.n(f));
         let depth = x.hi0 + i.clone();
         // `fields[i]? = some field`, `field.fvarTypeD` by its `fvar _ ty` arm (con-leche
-        // `Kernel/ExprOps.lean:914–916`). Its `e => e` arm has no rule: a helper case that
-        // cannot arise, every field being an entry of `openPisAtFvars`' fvars (N2 §0, "Rule
-        // granularity").
+        // `Kernel/ExprOps.lean:914–916`). Its `e => e` arm has no rule: a helper case that cannot
+        // arise, every field being an entry of `openPisAtFvars`' fvars
+        // (`docs/nested-public/contract.md` §0, "Rule granularity").
         r.need(Bus::Get, [fvs.clone(), i.clone(), fv.clone()]);
         let [_, ty, _] = r.ex(fv, FVAR, &[]).fields;
         r.eq(ty, fty.clone());
@@ -1385,7 +1391,7 @@ fn family_at(r: &mut Rule<'_>, cc: E, us: E) -> E {
     // `formerDefHeaded cv = (formerResSort cv.type).isNone`, `formerResSort ty = match
     // ty.piResult with | .sort s => some s | _ => none` (con-leche `Kernel/CoreDefs.lean:69–77`):
     // `ty.piResult` (`Kernel/ExprOps.lean:889–891`) is `NpPiAll`'s residue, `piBinders` having
-    // the same arms (N2 v2.10).
+    // the same arms (`docs/nested-public/contract.md` §1.10).
     let [fpn, fpds, fres, fs] = ["fpn", "fpds", "fres", "fs"].map(|f| r.n(f));
     r.need_fact(np_pi_all(ty.clone(), fpn, fpds, fres.clone()));
     r.ex(fres, SORT, &[fs]);
@@ -1900,11 +1906,11 @@ fn seedmap(r: &mut Rule<'_>, rule: &str) {
             z.clone(),
         ));
         // `nestKeyMap params holes i = if i < params.length then params[i]? else holes[i -
-        // params.length]?`, the table `params ++ holes`; `NpRepF` reads a `bvar 0` entry as
-        // `none`, so the table has none (`lbr = 0`). The Lean premises imply it (N2 v2.11):
-        // `RootCertAt.holesRead` (`nestHoles ctx = some holes`, con-leche
-        // `Kernel/Inductives/Positivity.lean:959–963`) makes every hole `fvar (nP + mm) _`, and
-        // `params` are the root's opened fvars (`RootCertAt.head`).
+        // params.length]?`, the table `params ++ holes`; `NpRepF` reads a `bvar 0` entry as `none`,
+        // so the table has none (`lbr = 0`). The Lean premises imply it
+        // (`docs/nested-public/contract.md` §1.10): `RootCertAt.holesRead` (`nestHoles ctx = some
+        // holes`, con-leche `Kernel/Inductives/Positivity.lean:959–963`) makes every hole `fvar (nP
+        // + mm) _`, and `params` are the root's opened fvars (`RootCertAt.head`).
         r.need(Bus::Concat, [params, holes.clone(), km.clone()]);
         let [_, _, _, _, lbr, _] = r.ea(km.clone());
         r.eq(lbr, c(0));
@@ -2147,8 +2153,9 @@ fn root(r: &mut Rule<'_>, rule: &str) {
         }
         // Constructor `j`, the `some crest` arm of `∀ crest, nestCrest … = some crest → n ≤
         // whnfWalkFuel crest` (`NestedPublicPositiveWalk.lean:196–199`), `whnfWalkFuel crest =
-        // crest.depth + fuelSlack`. The `none` arm has no rule (N2 v2.10): `RootTeleAt`
-        // (`:177–185`) requires `nestCrest … = some` for the same arguments.
+        // crest.depth + fuelSlack`. The `none` arm has no rule (`docs/nested-public/contract.md`
+        // §0, "Negative results"): `RootTeleAt` (`:177–185`) requires `nestCrest … = some` for the
+        // same arguments.
         "np-walk-rootfuel-step" => {
             let x = ctx(r);
             let [t, j, n, dep] = ["t", "j", "n", "dep"].map(|f| r.n(f));

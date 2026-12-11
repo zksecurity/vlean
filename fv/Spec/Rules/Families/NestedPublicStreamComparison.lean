@@ -1,6 +1,6 @@
 /-
-The stream comparison of a generated recursor's rules, for the planned public nested rule. Rust has not
-implemented this replacement.
+The stream comparison of a generated recursor's rules, for the public nested rule.
+The circuit's port is in crates/vlean-circuit/src/rule/nested_public/.
 
 Two right-hand sides that are not equal compare through their leading `λ`s as the checker does: the
 domains one level at a time, the right domain opened over the variables so far and the left one in the

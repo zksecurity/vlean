@@ -1,5 +1,6 @@
 //! The `shift` rules of the nested public certificate (`docs/nested-public/shift.md`): con-leche's
-//! bound-variable operations, one rule per case of the function (N2 §1.1).
+//! bound-variable operations, one rule per case of the function (`docs/nested-public/contract.md`
+//! §1.1).
 
 use super::contract::{
     np_abs1, np_abs_pre, np_close_l, np_close_t, np_drop, np_erase, np_inst1, np_inst_l,
@@ -501,7 +502,8 @@ fn map_nil(r: &mut Rule<'_>) {
 }
 
 /// `(x :: xt).map f = f x :: xt.map f` (core `List.map`) for operation `op` of `NpMap`
-/// (N2 §1.1); `90` is operation 9 at a term that is not a free variable.
+/// (`docs/nested-public/contract.md` §1.1); `90` is operation 9 at a term that is not a free
+/// variable.
 fn map_cons(r: &mut Rule<'_>, op: u32) {
     let [n1, n2, n3, ea, la, xs, ys, x, y, xt, yt, nil, xh, yh] = [
         "n1", "n2", "n3", "ea", "la", "xs", "ys", "x", "y", "xt", "yt", "nil", "xh", "yh",

@@ -1,6 +1,6 @@
 //! The `level` rules of the nested public certificate (`docs/nested-public/level.md`): con-leche's
 //! level functions (`Kernel/Level.lean`) and structural level disequality, one rule per case
-//! (N2 §1.5).
+//! (`docs/nested-public/contract.md` §1.5).
 
 use super::contract::{
     cl_by_cases, cl_comb, cl_eq, cl_eq_l, cl_leq, cl_leq_top, cl_neq, cl_never, cl_simp, lconcat,
@@ -463,7 +463,8 @@ fn simp(r: &mut Rule<'_>, rule: &str) {
     r.give_fact(cl_simp(l, out));
 }
 
-/// The offset of the `Int` encoding (N2 §0): a field `D` stands for `diff = D - 2^20`.
+/// The offset of the `Int` encoding (`docs/nested-public/contract.md` §0): a field `D` stands for
+/// `diff = D - 2^20`.
 const BIAS: u32 = 1 << 20;
 
 /// The level `id`'s constructor bits, and for an `imax` the constructor bits of its right side.
@@ -501,7 +502,7 @@ fn shape(r: &mut Rule<'_>, id: E) -> Shape {
 
 /// `ClLeq(f, l, r, diff, res)`: `leqCore f l r diff` (`Kernel/Level.lean:87–125`), with `rest` and
 /// `imaxRules` run at `f - 1`. `diff` is offset-encoded and `res` is the `Option Bool` code
-/// (N2 §0: 0 none, 1 some false, 2 some true).
+/// (`docs/nested-public/contract.md` §0: 0 none, 1 some false, 2 some true).
 fn leq(r: &mut Rule<'_>, case: &str) {
     let (l, rr, d) = (r.n("l"), r.n("r"), r.n("diff"));
     // `|diff| < 2^20`: the encoding of every `Int` field.

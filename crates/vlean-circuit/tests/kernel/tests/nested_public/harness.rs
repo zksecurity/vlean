@@ -1,8 +1,8 @@
 //! Hand-built row sets for the nested public rules. [`Rows`] interns levels, expressions and
 //! arrays into canonical stores (one id per structural node, children before parents, store
 //! attributes computed as `vlean-refcheck` recomputes them), collects rule rows, and runs the two
-//! checkers on the result. Until the recorder produces these rows, every control is built here.
-// The families use the builders as their rules arrive.
+//! checkers on the result. Every control is built here.
+// Not every test uses every builder.
 #![allow(dead_code)]
 use std::collections::{BTreeSet, HashMap};
 

@@ -1,5 +1,6 @@
 //! The `apps` rules of the nested public certificate (`docs/nested-public/apps.md`): con-leche's
-//! free-variable and whole-application replacements, one rule per case of the function (N2 §1.2).
+//! free-variable and whole-application replacements, one rule per case of the function
+//! (`docs/nested-public/contract.md` §1.2).
 
 use super::contract::{
     np_erase, np_lv_neq_a, np_ph_app, np_rep_apps, np_rep_const, np_rep_f, np_take, Fact,
@@ -68,8 +69,9 @@ fn sort_zero_fvar(r: &mut Rule<'_>, x: E, index: E) {
     r.lev(l, ZERO, &[]);
 }
 
-/// `Expr.replaceFVars f` (K17, con-leche `Kernel/Inductives/Positivity.lean:482`) at the array
-/// `f`: `f i` is `f[i]`, none when `i ≥ |f|` or when `f[i]` is the sentinel `bvar 0` (N2 §1.2).
+/// `Expr.replaceFVars f` (K17, con-leche `Kernel/Inductives/Positivity.lean:482`) at the array `f`:
+/// `f i` is `f[i]`, none when `i ≥ |f|` or when `f[i]` is the sentinel `bvar 0`
+/// (`docs/nested-public/contract.md` §1.2).
 fn repf(r: &mut Rule<'_>, case: &str) {
     let f = r.n("f");
     let fact = |e, out| np_rep_f(e, f.clone(), out);

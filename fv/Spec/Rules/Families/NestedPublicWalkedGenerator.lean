@@ -1,5 +1,5 @@
 /-
-Planned public nested admission: the generator input over walked data.
+Public nested admission: the generator input over walked data.
 
 `pubGenWithData` computes con-leche's recursor-generator input (`ClassGen`)
 from the encoded block, its canonical parameters, the class reading, a

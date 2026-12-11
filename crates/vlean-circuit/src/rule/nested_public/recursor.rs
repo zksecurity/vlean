@@ -1,7 +1,7 @@
 //! The `recursor` rules of the nested public certificate (`docs/nested-public/recursor.md`): the
 //! stream recursors against the generated family, one rule per conjunct group of
 //! `NestedPublicRelaxedCertificate.lean:261–302` and per case of the con-leche functions they
-//! read (N2 §1.15).
+//! read (`docs/nested-public/contract.md` §1.15).
 
 use super::contract::*;
 use crate::air::{c, Bus, E};
@@ -33,7 +33,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
     }
 }
 
-/// The bundle codes of N2 §0 (`b`) and the view level of `ctorView` (`view(b)`).
+/// The bundle codes of `docs/nested-public/contract.md` §0 (`b`) and the view level of `ctorView`
+/// (`view(b)`).
 pub(super) const CTOR_REC: u32 = 3;
 pub(super) const STREAM: u32 = 4;
 pub(super) const CTOR_VIEW: u32 = 2;
@@ -229,9 +230,9 @@ pub(super) fn rule_e(r: &mut Rule<'_>, key: &Key, rr: E, j: E) -> [E; 4] {
     fields
 }
 
-/// `e.looseBVarsBounded 0 = true ∧ e.hasFvar = false ∧ e.allLevelParamsDefined
-/// (recursorFormals) = true`, each read from its relation (N2 v2.5; `recursorFormals` is the
-/// positional range `[0, nu + L)`).
+/// `e.looseBVarsBounded 0 = true ∧ e.hasFvar = false ∧ e.allLevelParamsDefined (recursorFormals) =
+/// true`, each read from its relation (`docs/nested-public/contract.md` §0, "Attribute premises";
+/// `recursorFormals` is the positional range `[0, nu + L)`).
 fn closed(r: &mut Rule<'_>, e: E, h: &Hdr) {
     r.need_fact(np_lbb(e.clone(), c(0)));
     r.need_fact(np_no_fv(e.clone()));
@@ -268,7 +269,7 @@ fn rec_case(rule: &str) -> (&str, bool) {
 /// `majorsFire` (C42) and `streamTypes` (C44) of `NestedPublicRelaxedCertificate.lean:261–298`.
 /// `rc.rP = recPrefix` and `rc.mI = recPrefix + nIdx` (`shape`, `NestedPublicLayout.lean`).
 /// One rule per case of C38a's `Option.getD` and C40's `recKExpected sh M = false`
-/// (`RecCheck.lean:463–466`; `rc.isK = false` by `shape`), N2 v2.5:
+/// (`RecCheck.lean:463–466`; `rc.isK = false` by `shape`), `docs/nested-public/contract.md` §1.15:
 /// * `rec-outside`: `member = none`, so `getD` is `| none, d => d` (`tgt = k`) and
 ///   `recKExpected` is `| _, _ => false`;
 /// * the others: `member = some t`, so `getD` is `| some t, _ => t` (`tgt = t`), and
@@ -277,9 +278,9 @@ fn rec_case(rule: &str) -> (&str, bool) {
 ///     (`rec-k`, `k ≠ 1`), its second (`rec-prop`, `isProp = false`) or its third
 ///     (`rec-fields`, `c.2 ≠ 0`, `c = NpClsCtor(c, 0)`).
 ///
-/// C44 (`rc.cvR.type = t ∨ RecTypeAt …`) gives each case two rules, one per disjunct (N2 v2.6
-/// §0: disjuncts with different reads split): `-eq` (the ids equal) and `-at` (`NpRecTy`, read
-/// whatever the ids).
+/// C44 (`rc.cvR.type = t ∨ RecTypeAt …`) gives each case two rules, one per disjunct
+/// (`docs/nested-public/contract.md` §0: disjuncts with different reads split): `-eq` (the ids
+/// equal) and `-at` (`NpRecTy`, read whatever the ids).
 fn rec(r: &mut Rule<'_>, rule: &str) {
     let (rule, eq) = rec_case(rule);
     let key = key(r);
@@ -539,8 +540,9 @@ fn rectydom_step(r: &mut Rule<'_>) {
 /// `g = gens[r][j]`, `ruleBinders` (C43), `streamRules` (C45) and `ruleKeys` (C13) of
 /// `NestedPublicRelaxedCertificate.lean:207, 273–302`.
 ///
-/// C45 (`rule.rhs = g ∨ RuleAgreeAt …`) gives two rules, one per disjunct (N2 v2.6 §0): `-eq`
-/// (the ids equal) and `-at` (`NpRuleAgree`, read whatever the ids).
+/// C45 (`rule.rhs = g ∨ RuleAgreeAt …`) gives two rules, one per disjunct
+/// (`docs/nested-public/contract.md` §0): `-eq` (the ids equal) and `-at` (`NpRuleAgree`, read
+/// whatever the ids).
 fn rule_ok(r: &mut Rule<'_>, eq: bool) {
     let key = key(r);
     let [rr, j] = ["r", "j"].map(|name| r.n(name));

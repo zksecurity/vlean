@@ -1,8 +1,8 @@
-//! The `infer` rows (`docs/nested-public/infer.json`, N2 §1.8): one row per node of the
-//! derivation trees of `InferAt`, `SpineAt`, `HeadReduction`, `Inert`/`RigidTerm` (through
-//! `RawInert`/`EncodedRigid`), `HeadNormalAt`, `DefinitionPath` and `NormalAt`
-//! (`vlean_conleche::judgment::{infer, norm}`), and per case of `nonProofHead` and `endsInSort`.
-//! Each function of a recursive judgment returns the height of its conclusion.
+//! The `infer` rows (`docs/nested-public/infer.json`, `docs/nested-public/contract.md` §1.8): one
+//! row per node of the derivation trees of `InferAt`, `SpineAt`, `HeadReduction`,
+//! `Inert`/`RigidTerm` (through `RawInert`/`EncodedRigid`), `HeadNormalAt`, `DefinitionPath` and
+//! `NormalAt` (`vlean_conleche::judgment::{infer, norm}`), and per case of `nonProofHead` and
+//! `endsInSort`. Each function of a recursive judgment returns the height of its conclusion.
 
 use vlean_conleche::expr::{self, Expr};
 use vlean_conleche::judgment::infer::{InferAt, LitSlot, SpineAt};

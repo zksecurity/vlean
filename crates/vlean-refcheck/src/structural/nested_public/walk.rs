@@ -9,7 +9,8 @@ use crate::{natural, number, require, Error, Result, Stores};
 /// The view level of `ctx.find?` (the source view).
 const SOURCE: u64 = 0;
 
-/// The bound on `t` of a kind code `c + 8t` (`NestFieldKind`, N2 §0): `c + 8t < 2^28`.
+/// The bound on `t` of a kind code `c + 8t` (`NestFieldKind`, `docs/nested-public/contract.md` §0):
+/// `c + 8t < 2^28`.
 const KIND_INDEX_BOUND: u64 = 1 << 25;
 
 /// The fact a `walk` row concludes.

@@ -158,7 +158,8 @@ fn duplicate(rows: &mut Rows, id: u64) -> u64 {
     seq * u64::from(store.providers)
 }
 
-/// Store a con-leche level (parameter names are raw indices, N1 A2).
+/// Store a con-leche level (parameter names are raw indices, `docs/nested-public/contract.md` §0,
+/// "Level representation").
 fn store(rows: &mut Rows, l: &Cl) -> u64 {
     match l {
         Cl::Zero => rows.zero(),
@@ -453,10 +454,10 @@ fn simp(rows: &mut Rows, l: u64) -> u64 {
     out
 }
 
-/// The offset of the `Int` encoding (N2 §0).
+/// The offset of the `Int` encoding (`docs/nested-public/contract.md` §0).
 const BIAS: i64 = 1 << 20;
 
-/// The `Option Bool` code (N2 §0) of a con-leche verdict.
+/// The `Option Bool` code (`docs/nested-public/contract.md` §0) of a con-leche verdict.
 fn code(verdict: Option<bool>) -> u64 {
     verdict.map_or(0, |v| 1 + u64::from(v))
 }
@@ -3312,7 +3313,7 @@ fn bc_second() {
     );
 }
 
-// Guards the second review named as the weakest controls: each row below is honest except for
+// Single-guard controls: each row below is honest except for
 // the one guard it breaks, with every premise derived, so it fails at that guard alone.
 
 /// A fresh row set over `zero`, `p = param 0`, `q = param 1`, `one`, `two`.

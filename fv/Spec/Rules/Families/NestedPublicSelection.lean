@@ -1,8 +1,8 @@
 /-
-Class-row selection for the planned public nested rule, not yet implemented
-in the circuit. Every row for a class's constructor is either
-a positive literal key match or a positive rigid apartness derivation.
-Only matching rows must agree with that class's walked constructor datum.
+Class-row selection for the public nested rule. Every row for a class's
+constructor is either a positive literal key match or a positive rigid
+apartness derivation. Only matching rows must agree with that class's walked
+constructor datum.
 -/
 import Spec.Rules.Families.NestedPublicApartness
 import Spec.Rules.Families.NestedPublicWalkedGenerator

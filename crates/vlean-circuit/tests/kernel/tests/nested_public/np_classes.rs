@@ -2404,10 +2404,10 @@ fn with_hdra(rows: &mut Rows, blk: &Blk, params: u64, sh_lv: u64) -> Vec<(&'stat
     HDRA.iter().copied().zip(values).collect()
 }
 
-/// Class `c`'s key, the motive slot `c` of `ind` at the levels `lvls` over `ds`, moved to
-/// `params` (`NpMap` op 7, read at the row's empty level array `lnil`: op 7 reads none, N2 v2.11);
-/// its entry and the move are stated by hand. Return the row fields (with the header and its
-/// arrays, `shLv = sh_lv`) and the moved parameters.
+/// Class `c`'s key, the motive slot `c` of `ind` at the levels `lvls` over `ds`, moved to `params`
+/// (`NpMap` op 7, read at the row's empty level array `lnil`: op 7 reads none,
+/// `docs/nested-public/contract.md` §1.1); its entry and the move are stated by hand. Return the
+/// row fields (with the header and its arrays, `shLv = sh_lv`) and the moved parameters.
 #[allow(clippy::too_many_arguments)]
 fn key_fields(
     rows: &mut Rows,
@@ -2549,7 +2549,7 @@ fn key() {
         rows.reject(&m, &reason, Expect::Bus(Bus::NpScopeA), label);
     }
     // Rejected: the move read at a nonempty level array, with the map stated there (op 7 reads
-    // no level array, so `classKeyCanon` is read at `lnil`, N2 v2.11 issue 98).
+    // no level array, so `classKeyCanon` is read at `lnil`, `docs/nested-public/contract.md` §1.1).
     let (mut rows, slots) = with_nat();
     let blk = Blk::new(&mut rows, &slots[..1], 1);
     let lnil = rows.levels(&[]);

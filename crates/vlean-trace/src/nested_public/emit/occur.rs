@@ -1,9 +1,9 @@
-//! The `occur` rows (`docs/nested-public/occur.json`, N2 §1.3): one row per case of the scans
-//! (`nestOcc`, `mentionsAny`, `hasLooseBVarB`, `depth`, `WScoped`, `allLevelParamsDefined`,
-//! `looseBVarsBounded`, `hasFvar`, the list `any`/`all` chains) and per false case of
-//! `Expr.decEq` (`NpNeq`), recursing over the judged term (A2) as the function recurses. Every
-//! fact is derived once ([`Cx::first`]); each function returns con-leche's result and checks it
-//! against the `vlean_conleche` mirror.
+//! The `occur` rows (`docs/nested-public/occur.json`, `docs/nested-public/contract.md` §1.3): one
+//! row per case of the scans (`nestOcc`, `mentionsAny`, `hasLooseBVarB`, `depth`, `WScoped`,
+//! `allLevelParamsDefined`, `looseBVarsBounded`, `hasFvar`, the list `any`/`all` chains) and per
+//! false case of `Expr.decEq` (`NpNeq`), recursing over the judged term (A2) as the function
+//! recurses. Every fact is derived once ([`Cx::first`]); each function returns con-leche's result
+//! and checks it against the `vlean_conleche` mirror.
 
 use vlean_conleche::expr::{self as ce, Expr, Literal};
 use vlean_conleche::level::{self as cl, Level};

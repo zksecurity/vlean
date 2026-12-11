@@ -1,6 +1,6 @@
 //! The `classes` rules of the nested public certificate (`docs/nested-public/classes.md`):
 //! con-leche's class reader (`Kernel/Inductives/ClassRead.lean`) and the class checks C20–C24 of
-//! the relaxed certificate, one rule per case (N2 §1.13).
+//! the relaxed certificate, one rule per case (`docs/nested-public/contract.md` §1.13).
 
 use super::contract::*;
 use crate::air::{c, Bus, E};
@@ -715,12 +715,12 @@ pub(super) fn hdra(r: &mut Rule<'_>) -> [E; 12] {
     f
 }
 
-/// Class `c`'s key `w.read.classes[c]`: the motive slot `NpSlot(K, s, 1, ind, lvls, ds, c, …)`
-/// (a motive's `cls` is its class ordinal), moved to the block's parameters by
-/// GenRec.lean classKeyCanon (`:485–487`, `ds.map (targetCanonParams params)`, op 7 of `NpMap`
-/// with `params` the header's). Op 7 reads no level array, so the map is read at the row's empty
-/// level array `lnil`, as every producer of op 7 states it (N2 v2.11, issue 98). Returns `ind`,
-/// `lvls` and the moved `ds`.
+/// Class `c`'s key `w.read.classes[c]`: the motive slot `NpSlot(K, s, 1, ind, lvls, ds, c, …)` (a
+/// motive's `cls` is its class ordinal), moved to the block's parameters by GenRec.lean
+/// classKeyCanon (`:485–487`, `ds.map (targetCanonParams params)`, op 7 of `NpMap` with `params`
+/// the header's). Op 7 reads no level array, so the map is read at the row's empty level array
+/// `lnil`, as every producer of op 7 states it (`docs/nested-public/contract.md` §1.1, `NpMap`'s
+/// ignored arrays). Returns `ind`, `lvls` and the moved `ds`.
 fn class_key(r: &mut Rule<'_>, cls: E, params: E) -> [E; 3] {
     let k = key(r);
     let [s, ind, lvls, ds, ctor, n_ihs, dsc, lnil] =
@@ -859,7 +859,7 @@ fn major_outside(r: &mut Rule<'_>) {
     let [ind, lvls, dsc] = class_key(r, cls.clone(), params);
     // `notMember : p.memberNames.findIdx? (· == I) = none`
     r.need(Bus::IndMember, [ind.clone(), k[0].clone(), c(0)]);
-    // `notQuot : I ≠ quotName` holds of every encoded name (N2 §0).
+    // `notQuot : I ≠ quotName` holds of every encoded name (`docs/nested-public/contract.md` §0).
     // `constructors : targetCtorsOf fe I = some (np, ctors)`
     r.need_fact(np_container_res(&k, ind.clone(), np.clone(), cs.clone()));
     // `arity : (args.take np).length = np`

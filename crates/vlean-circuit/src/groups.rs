@@ -363,13 +363,12 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// The selector group of each nested public family (contract N2 section 2: 15 groups; with the
-/// restored `block-spec-prefix` AIR the production key ends at 238 + 1 + 15 = 254 AIRs, below
-/// the recursion cap of 256), in
-/// `vlean_cert::schema::NESTED_PUBLIC_FAMILIES` order. A group's members are the non-reference
-/// rules of its families, in catalog order, so a family adds a rule to its group by declaring it
-/// in `docs/nested-public/<family>.json`. A group whose families declare no rule is omitted: each
-/// group adds one AIR when its first rule arrives.
+/// The selector group of each nested public family (`docs/nested-public/contract.md` section 2: 15
+/// groups; with the restored `block-spec-prefix` AIR the production key ends at 238 + 1 + 15 = 254
+/// AIRs, below the recursion cap of 256), in `vlean_cert::schema::NESTED_PUBLIC_FAMILIES` order. A
+/// group's members are the non-reference rules of its families, in catalog order, so a family adds
+/// a rule to its group by declaring it in `docs/nested-public/<family>.json`. A group whose
+/// families declare no rule is omitted: each group adds one AIR once one of its rules is declared.
 pub const NESTED_PUBLIC_GROUPS: &[(&str, &str)] = &[
     ("shift", "group-np-shift"),
     ("apps", "group-np-replace"),

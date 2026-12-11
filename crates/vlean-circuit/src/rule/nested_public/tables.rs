@@ -1,7 +1,7 @@
 //! The `tables` rules of the nested public certificate (`docs/nested-public/tables.md`): the
 //! block's projection tables (`NestedPublicRelaxedCertificate.lean:304–305`), one rule per case
 //! of `blockTables` and `structProjBodiesGo`, per constructor of `ResolvesAt` and per conjunct of
-//! `ProjectionAt` (`NestedPublicReadings.lean:13–40`) (N2 §1.17).
+//! `ProjectionAt` (`NestedPublicReadings.lean:13–40`) (`docs/nested-public/contract.md` §1.17).
 
 use super::contract::*;
 use super::recursor::{hdr, key, CTOR_VIEW};
@@ -50,7 +50,7 @@ fn mem(r: &mut Rule<'_>, key: &Key, t: E) -> [E; 3] {
 }
 
 /// `c` resolves in the view at level `lvl`: an `NpViewAny` fact at a level `vl ≤ lvl` (views
-/// only grow, N2 v2.2).
+/// only grow, `docs/nested-public/contract.md` §1.7).
 fn view_any(r: &mut Rule<'_>, key: &Key, lvl: E, slot: E) {
     let [vl, arity, vty] = ["vl", "arity", "vty"].map(|name| r.n(name));
     r.le(vl.clone(), lvl);
@@ -72,7 +72,7 @@ fn tables_nil(r: &mut Rule<'_>) {
 /// `structProjBodies T nP nF cty` (`StructParts.lean:119–122`) at its `some` case: `cty.stripPis
 /// nP = some (_, r)`, then `structProjBodiesGo T (structProjPs nP).reverse nF 0 r` with
 /// `structProjPs nP = [bvar nP, …, bvar 1]` (`:84–85`). The constructor's type is the stored
-/// type at the representation's levels (`typeR`, N2 §0).
+/// type at the representation's levels (`typeR`, `docs/nested-public/contract.md` §0).
 fn tables_struct(r: &mut Rule<'_>) {
     let key = key(r);
     let [t, i] = ["t", "i"].map(|name| r.n(name));
@@ -185,8 +185,9 @@ fn projbody_nil(r: &mut Rule<'_>) {
 
 /// `ProjectionAt.scopes`, body `i` (`NestedPublicReadings.lean:40–41`): `b.hasFvar = false ∧
 /// b.allLevelParamsDefined t.levelParams ∧ b.looseBVarsBounded (t.numParams + 1) ∧ ResolvesAt
-/// source view b`, each read from its relation (N2 v2.5), with `t.levelParams = p.lps` (the
-/// positional range `[L, nu + L)`, N2 §0) and `t.numParams = p.nP`.
+/// source view b`, each read from its relation (`docs/nested-public/contract.md` §0, "Attribute
+/// premises"), with `t.levelParams = p.lps` (the positional range `[L, nu + L)`,
+/// `docs/nested-public/contract.md` §0) and `t.numParams = p.nP`.
 fn projbody_step(r: &mut Rule<'_>) {
     let key = key(r);
     let [tb, i, body] = ["tb", "i", "body"].map(|name| r.n(name));
@@ -248,7 +249,7 @@ fn res(r: &mut Rule<'_>, rule: &str) {
             r.need_fact(np_res(&key, lvl.clone(), x));
         }
         // `| nat value slot provider type (address) (stored) (support)` and `| string …`: the
-        // literal's support (`NpLit`, N2 v2.2), read at the source.
+        // literal's support (`NpLit`, `docs/nested-public/contract.md` §1.7), read at the source.
         "np-tables-res-nat" | "np-tables-res-str" => {
             let slot = r.n("slot");
             let (kind, code) = if rule == "np-tables-res-nat" {

@@ -3857,7 +3857,7 @@ fn scopea_cons() {
     );
 }
 
-// Controls added after review: earlier-field equality, long literals, deep copies.
+// Controls: earlier-field equality, long literals, deep copies.
 
 /// How the circuit refuses `rule` on a term and a deep copy of it: as on a root copy, and, for a
 /// case whose earlier expression fields must share ids (`decEq`'s `isTrue` branches; indices,

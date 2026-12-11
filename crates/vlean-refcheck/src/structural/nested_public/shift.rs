@@ -79,8 +79,8 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     })
 }
 
-/// Check an unranked `shift` row: the case of the con-leche or core function (N2 §1.1) that the
-/// rule names.
+/// Check an unranked `shift` row: the case of the con-leche or core function
+/// (`docs/nested-public/contract.md` §1.1) that the rule names.
 pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
     if let Some((rel, case)) = row
         .rule
@@ -541,7 +541,7 @@ fn map_code(case: &str) -> Option<u64> {
     })
 }
 
-/// Check a row of `List.map` at an operation of `NpMap` (N2 §1.1).
+/// Check a row of `List.map` at an operation of `NpMap` (`docs/nested-public/contract.md` §1.1).
 fn map(s: &Structural, row: &RuleInstance, stores: &Stores<'_>, case: &str) -> Result<()> {
     let r = Row { row, stores };
     let [n1, n3, ea, la, xs] = ["n1", "n3", "ea", "la", "xs"].map(|k| r.n(k));

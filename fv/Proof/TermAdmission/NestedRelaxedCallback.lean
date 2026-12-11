@@ -4,7 +4,7 @@ import Proof.TermAdmission.PublicHistoryFold
 /-!
 # The nested callback of the publication fold over the raw certificate
 
-`PublicHistoryFold`'s nested callback reads the old compiled `Certificate`. The planned admission arm for
+`PublicHistoryFold`'s nested callback reads the old compiled `Certificate`. The admission arm for
 a nested block carries the raw `RelaxedCertificate` instead, with the preceding history's own source
 groups, roles and annotation identities. `PublicRelaxedNestedExtensions` is the callback over that
 certificate, and `publicRelaxedNestedExtensions` proves it at the small basis from the existing raw

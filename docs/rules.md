@@ -398,7 +398,8 @@ prefix with strictly increasing canonical name digests, compared over all
 eight limbs. This covers admitted and imported public slots in the same proof,
 including imported auxiliary recursors. Each private family seal contributes
 one `PrivateFamilyUse(block, rank)` occurrence, which no rule consumes since the
-nested admission is removed (section 9.3), so no private family can be sealed.
+private nested pipeline is removed (section 9.3), so no private family can be sealed;
+the nested certificate (section 9.5) publishes only public slots.
 Annotation recognition reads the slot address authenticated by admission or its
 import core.
 
@@ -2636,18 +2637,16 @@ use the normal type and computation rule digests.
 
 #### Nested blocks
 
-The circuit has no nested admission rule, so no block is admitted through a nested rule (a nested
+The staged rows of this section admit no nested block; section 9.5 does (a nested
 block has an original type with a constructor field such as `List I`, an application of an
 external inductive container whose parameters mention the block): the staged rows above accept a constructor field only when it is
 block-free (`family-hyps-plain`), when its telescope has block-free domains and a block-free
 reduced result (`family-hyps-erased`), or when its telescope has block-free domains and a
 result that is an application of a block member (`family-hyps-rec`); a field `List I` is none
-of these. Only the family seal provides the completion `BlockDone(block, first, q)`, and no rule consumes the `PrivateFamilyUse` message of a private family
-seal, so neither a nested completion nor a private family can be balanced. The recorder
-declines a nested block with the diagnostic `nested inductive blocks are not admitted: the
-circuit has no nested admission rule`. A batch can still list a nested block's members as
-imports (section 10), but linking and joining pin the single kernel key, so under this key such
-imports are never discharged by another proof.
+of these. Only the family seal provides the completion `BlockDone(block, first, q)`, which the
+nested certificate neither provides nor reads, and no rule consumes the `PrivateFamilyUse`
+message of a private family seal, so no private family can be balanced. The recorder
+admits a block whose export is nested through section 9.5 only.
 
 One shape passes as an ordinary family although Lean's kernel treats it as nested: a field whose
 type mentions the block only inside a container argument that reduces away, such as
@@ -2656,8 +2655,7 @@ type mentions the block only inside a container argument that reduces away, such
 whose recursor has one motive, while Lean's elaborated recursor has an auxiliary motive. The
 Lean rules have the same erased case.
 
-The planned nested rule is the public certificate of
-`fv/Spec/Rules/Families/NestedPublicRelaxedCertificate.lean`. `nested-stage` keeps its name; it
+`nested-stage` keeps its name from the removed nested pipeline; it
 is the staging rule of every inductive admission (sections 9.2 and 9.3). It provides the
 provisional type of a constructor or recursor at a rank strictly within the interval, against
 the `NestedStageSlot` that the member's admission row provides:
@@ -2751,6 +2749,172 @@ motive applied to the original major. Both proofs inhabit that proposition,
 so proof irrelevance gives the equality in the formal target. quot.h performs exactly these two head steps and
 reapplies the same trailing arguments in order. check-const has already
 fixed the universe arities whenever the input is well typed.
+
+### 9.5 Nested blocks: the public certificate
+
+A nested block is admitted by the rules `np-…`, a port that follows the nested arm of the Lean
+admission rules (`Admits.nested` in `fv/Spec/TermAdmission/Admitted.lean`): the relaxed
+certificate of `fv/Spec/Rules/Families/NestedPublicRelaxedCertificate.lean`, the files it
+imports, and the con-leche functions its premises name. There is one rule per Lean derivation
+rule and per case of each con-leche function, except for the departures listed below: 840 rules
+in 18 families, each implemented in `crates/vlean-circuit/src/rule/nested_public/<family>.rs`
+under a comment naming the Lean or con-leche declaration and case it implements. No con-leche
+function is called: each is computed by circuit rules, its own or an existing relation that is
+literally the same function (listed below). The rules add 253 buses (two of them, `BlockType` and `BlockSpecPrefix`,
+restored from the removed nested pipeline), declared once in
+`rule/nested_public/contract.tsv`, from which `scripts/nested-public-contract.py` generates the
+`Bus` variants, the circuit's message builders and the reference checker's facts. They use 16
+AIRs: 15 selector groups (section 8.13 of `DESIGN.md`; `header` and `seal` share one, as do
+`classes` and `generator`, and `iota` and `tables`) and the restored standalone
+`block-spec-prefix`. The reference checker replays every rule
+(`crates/vlean-refcheck/src/structural/nested_public/`). The recorder
+(`crates/vlean-trace/src/nested_public/`) builds the certificate, keeps it only when
+`vlean_conleche::check::check_relaxed`, an executable checker of the Lean rule, accepts it, and
+emits its rows; otherwise it declines the block with the diagnostic `nested inductive block
+declined: no certificate of the Lean nested rule` and the failing step or premise.
+
+The per-family inventories, in the format of section 14.1, are `docs/nested-public/<family>.md`,
+with the schema of each rule in `docs/nested-public/<family>.json`. The bus contract,
+`docs/nested-public/contract.md`, gives every bus's meaning and source and every family's rules
+by case; rule comments cite its sections.
+
+**Key.** Every fact of the certificate starts with the key `K = (block, first)`: `block` is the
+array of the original members as constants at the empty level array, and `first` the first rank
+of the admission interval `[first, q]`. Disjoint admission spans make `K` determine `q`.
+
+**Families.**
+
+| Family | Rules | Ports |
+|---|---:|---|
+| `shift` | 92 | con-leche's bound-variable operations: instantiation of one and of several variables, lifting, dropping and abstraction of variables, closing Pi and λ telescopes, positional level instantiation, and the list map |
+| `apps` | 58 | free-variable replacement, erasure of free-variable types, the whole-application replacements of the positivity walk (`phApp?`, `replaceApps`) and `targetAbs` |
+| `occur` | 114 | scans of a term (occurrence, mention, loose bound variables, depth, level parameters in range, free-variable absence) and structural disequality of expressions |
+| `tele` | 22 | `take`, `drop` and the telescope functions: `stripPis`, `stripLams`, `piBinders`, opening Pis at free variables, instantiating Pis, binder domains, variable sequences |
+| `level` | 85 | con-leche's level functions (`Kernel/Level.lean`): substitution, simplification, `leq`, equivalence, and structural disequality of levels and level arrays |
+| `header` | 19 | the anchored header of `K` (the scalars of `shape p w.sort`), the witness tables as provide-once chains, and `auxRules` |
+| `view` | 26 | the source view of `NestedSources.lean` read from the context before `first`, the block views over it, `BlockType` and `BlockSpecPrefix` |
+| `infer` | 43 | the rule's own inference calculus: `InferAt`, `SpineAt`, head reduction, inert and rigid terms, definition paths, `NormalAt`, `nonProofHead`, `endsInSort` |
+| `compare` | 19 | the positive comparisons: `CompareDerivation`, telescope and scalar comparisons, level shapes, `CompareAt`, `StreamCompareAt`, `LambdaTeleAt` |
+| `walk` | 88 | the positivity walk of `NestedPublicPositiveWalk.lean`, the sites of `NestedPublicSites.lean`, and the con-leche helpers they call |
+| `select` | 41 | class-row selection: `RowSelectAt`, `RowRefAt` and the literal key matching of `NestedPublicGenerator.lean` |
+| `apart` | 33 | rigid apartness of class keys (`NestedPublicApartness.lean`, `KeyApartAt`, `ParamsApartAt`, `ParamApartAt`) |
+| `classes` | 43 | con-leche's class reader (`Kernel/Inductives/ClassRead.lean`) and the certificate's class checks |
+| `generator` | 42 | con-leche's recursor generator (`Kernel/Inductives/GenRec.lean`) and the generator input `pubGenWithData` |
+| `recursor` | 28 | the stream recursors against the generated family |
+| `iota` | 26 | the stream recursors' firing data and the two readings of each rule's iota equation |
+| `tables` | 22 | the block's projection tables (`blockTables`, `structProjBodiesGo`, `ResolvesAt`, `ProjectionAt`) |
+| `seal` | 39 | the certificate fields no other family checks, the loops over members, constructors, classes and auxiliaries, the certified fact, the specification fold, admission and publication |
+
+**Gate.** `np-seal-certified` provides `NpCertified(K)` when the ten field groups of the
+certificate hold (`NpOk(K, g)` for `header`, `members`, `ctors`, `classes`, `root`, `gen`,
+`recs`, `tables`, `iota`, `aux`). `np-seal-adm` is the admission row, at rank `q`: it requires
+batch mode 0 (no judgment boundary, as for every inductive admission), consumes the rank's
+`InterfaceAdmission(q)`, so at most one admission row exists per rank, and requires
+`AdmissionSpan(1, block, first, q)`, `NpCertified(K)`, the header's `q`, the block root with
+the block's axiom set from the specification fold (`np-seal-spec-*`, the block address of
+`docs/hashing.md` section 8 over the original types and constructors), and the publication
+chain closed from the block header to that root. It provides `NpAnchor(K, q)` once, which the
+single `np-header-hdr` consumes. The publication rows `np-seal-publish-type`, `-aux`, `-ctor` and
+`-rule` are at rank `q`; each requires the block root and axiom set, a public slot of the right
+kind and universe count (a recursor has `nu + large` universes and is named `I.rec` after its
+member `I`, or `I.rec_k` after the first member for auxiliary recursor `k`), and the header's entry for that member, recursor or rule, and
+advances the outer chain (one link per recursor, folding in an original member's constructor
+specification) or that recursor's rule chain. They conclude `Admitted`, `ConstType` and the
+member's address under the block root, with `IndData`, `CtorData`, `RecData` or `RecItem`, as an
+ordinary family's publication does. The original members, their constructors and recursors and
+the auxiliary recursors are published; the auxiliary types are not.
+
+**Conventions.**
+
+- One rule per source case. Every arm of a definition by pattern matching, every alternative of
+  an or-pattern, every branch of an `if` or `match` in an arm and every constructor of an
+  inductive judgment gets its own rule; a wildcard arm gets one rule whose guard negates the
+  earlier patterns. Lists are ported by their defining equations. A `none`, error, `some false`,
+  fuel exhaustion or out-of-range result that some premise reads is derived by a named rule that
+  reads the failing guard; arms that no premise reads get no rule (listed under Departures).
+- Structural disequality. Positive equality of expressions and levels is equality of store ids,
+  which is sound because one id has one record. Negative equality is never id inequality: it is
+  derived by `NpNeq` (expressions) and `ClNeq`/`NpLvNeqA` (levels and level arrays), the derived
+  `BEq` of con-leche's `Expr` and `Level`. Slots and naturals compare by value.
+- Heights and fuel. Every recursive keyed judgment carries a height `h`, and its premises are read
+  at heights below it. Structural relations recurse on store children or on a decreasing count,
+  index or fuel; the walk's fuel is bounded by con-leche's `whnfWalkFuel`, as in the Lean rule.
+- Provide-once chains under one anchor. Each witness table is a chain of tokens
+  `NpChain(K, tab, p1, p2, i, a1, a2)`, each provided once: `np-header-hdr` starts every
+  top-level table, an entry row consumes token `i` and provides token `i + 1` or the first token
+  of its child table, and `np-header-close` closes each top-level table at the header's count,
+  with running sums `a1`, `a2`. So every index below the count has exactly one entry row, and
+  every entry fact one provider. The publication chains follow the same pattern: the unique
+  admission row starts and closes the outer chain `NpOuter`, and each recursor's publication row
+  starts and closes its rule chain `NpInner`.
+- Ranked reads below `first`. A row that reads the context before the block has rank `first`,
+  so its ranked premises (`ConstType`, `ConstValue`, `IndData`, `CtorData` and the other ranked
+  facts) lie strictly below `first`. An unranked fact about a slot is used only together with
+  the slot's rank below `first` or a ranked fact of it below `first`; imports have rank 0. Only
+  `view`, the auxiliary-recursor rows of `header` and the admission and publication rows of
+  `seal` carry a rank (24 rules); every other rule is a rank-free fact of the store.
+
+**Departures from one rule per case.** Each is recorded in the bus contract (section 0 and the
+family's section):
+
+- Helper cases that cannot arise get no rule: `fvarTypeD` on an opened constructor field, which
+  is always a free variable (an entry of `openPisAtFvars`' variables), so the site rows read its
+  annotation from the store record.
+- Arms that no premise reads get no rule, because every premise reads the `some` or success
+  outcome:
+  - the throw of `classFieldsOf`, the wildcard of `classMinorSlot` and the `[]` end of `find?`
+    in the recursor generator: every premise reads `pubGenWithData … = some` or
+    `classGenRule … = some`;
+  - the `none` arm of `nestCrest` in the root fuel bound (`RootCertAt`): `RootTeleAt` requires
+    `nestCrest … = some` for the same constructor and arguments, and `nestCrest` is a function;
+  - the failure of `nestContainer`: no premise reads it;
+  - the "constant not found" arm (`find? = none`, giving `false`) of `nonProofHead`: the `pair`
+    and `headsat` readers type their heads, so the head is in the view; in `scalar-head` both
+    sides read the shared type's head, so a missing one makes both sides false in the Lean rule
+    too; and a forged `res = 0` only feeds a `-right` arm whose `||` holds anyway.
+- Fused traversals. Several `∀ x ∈ l` premises over one list share one chain (`NpGrpCheck`), and
+  two traversals over the same indices share a chain whose every step is each traversal's own
+  equation (`NpMinorIhs`, `NpGenStep`). A list built by `List.range` (`NpBvarSeq`, `NpFvarSeq`,
+  `NpMotPos`, the `find?` scans over recursors and slots) is checked element by element in index
+  order, `List.range` having no structural equation to follow. A rule that carries a Bool
+  computes `&&`/`||` arithmetically in one rule from total operands.
+- Store attributes are read where the Lean premise is literally that attribute: con-leche's
+  `bvarB`/`fvarB` of one term (the stored `lbr`/`fvb`) and the `Syntax` bounds (`lbr`, `fvb`,
+  `lpb`). `looseBVarsBounded`, `hasFvar` and `allLevelParamsDefined` have their own rules.
+- Existing relations are read where they are literally the same function: `Spine`
+  (`getAppFn`/`getAppArgs`), `Apps` (`mkAppN`), `Concat` and `LConcat` (`++`), `Get`/`LGet`
+  (list indexing), `ArrayReverse` (`reverse`), `Contains` (its positive bit only), `IndMember`
+  (membership of a slot), the level store's `positive` attribute as `isNeverZero`, `PiTail`,
+  `LevelParams` (`formals`), `ExprHash`, `NatBounded`, `BlockHash`, `BlockAxioms` and
+  `BlockSpecPrefix`, besides the context facts (`ConstType`, `ConstValue`, `IndData`, `CtorData`,
+  `CtorOf`, `Address`, `AdmissionSpan`, `InterfaceAdmission`, the axiom-set relations).
+- A shortcut on a stored bound is kept only where the definition itself tests that bound first:
+  `hasLooseBVarB`'s skip, `literalSite`'s `none` (`site-none`), and the identity tests of
+  `lvlEq` and `isEquiv`.
+- Rules that are literal Lean cases but that no certificate the reference checker accepts
+  reaches are kept, with rejected controls only: `aliasno-*`, `pairsno-len`, `pairno-scope`,
+  `params-shortl`, `params-shortr`, `param-open-*`, `pair-right` and `headsat-right`.
+
+**Restrictions.** The rules are stricter than the Lean rule in these places, which costs
+completeness, not soundness:
+
+- at most 99 auxiliary recursors per block (`np-seal-publish-aux` spells `rec_k` with one or two
+  digits; the Lean rule's `auxNames` has no bound);
+- every natural number in the certificate's facts (counts, indices, offsets) and every packed
+  code is below 2^28;
+- level-comparison offsets are below 2^20 (`Int` differences are encoded as `diff + 2^20`);
+- positive equality is equality of store ids, so a certificate is accepted only if its terms are
+  interned; the recorder interns them.
+
+The Lean rule itself, as written, has no certificate for some blocks Lean's kernel accepts. A
+nested block with an `optParam` or `autoParam` field whose wrapped type is not rigid, such as
+`OptRose` in `tests/lean/NestedProducerShapes.lean` (`mk : optParam Unit () → List OptRose →
+OptRose`), is one: Lean's stored recursor strips the annotation from the minor's field, so typing
+the constructor application compares `Unit` with `optParam Unit ()`, and the only comparison
+arms for a wrapper (`wrapper`, `wrapperRev` in `NestedPublicComparison.lean`) require the wrapped
+type to be rigid, which the definition `Unit := PUnit` is not. The recorder declines such a block
+at the premise `streamTyped`. A block whose nested occurrence reduces away is admitted as an ordinary family
+instead (section 9.3, "Nested blocks").
 
 ## 10. Batch boundary
 
@@ -2854,7 +3018,7 @@ rule of the theory and vlean needs none.
 | `m_eager_reduce` around `infer_app`'s comparison for `eagerReduce _ _` | the `DefEq` mode: `check-app` (mode 1), `check-app-open` (mode 0), section 7.4 |
 | `try_string_lit_expansion`, String literal majors in iota and projection | `defeq-string`, `red-iota-string` and `red-proj-string` |
 | quotient reduction (`quot_reduce_rec`) | `red-quot-lift` and `red-quot-ind`, section 9.4 |
-| `add_inductive` (`inductive.cpp`) | admission, sections 9.1 to 9.3; `elim_nested_inductive_fn` has no counterpart (nested blocks are not admitted) |
+| `add_inductive` (`inductive.cpp`) | admission, sections 9.1 to 9.3; nested blocks, section 9.5: `elim_nested_inductive_fn` has no counterpart, the nested certificate ports con-leche's positivity walk, class reader and recursor generator instead |
 | `mdata` | permitted wrappers erased after the export position check (hashing section 4) |
 
 Every kernel step without a rule here is search, or is one of the uncovered steps of section 13.

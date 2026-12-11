@@ -1,8 +1,8 @@
 /-
-Literal leaves of the planned public nested-admission rule: the stored-term
+Literal leaves of the public nested-admission rule: the stored-term
 bounds (`Syntax`), the three checking stages, and the inert heads (`Inert`),
 classified by public slot facts at the exact checking stage. This module
-specifies part of the planned rule, not yet implemented in the circuit.
+specifies part of that rule.
 -/
 import Spec.Rules.Families.NestedPublicData
 

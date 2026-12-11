@@ -1,7 +1,7 @@
 //! Replay of the `select` rules of the nested public certificate (`docs/nested-public/select.md`):
 //! `RowSelectAt`, `RowRefAt` (`NestedPublicSelection.lean`) and `KeyMatch`, `PairsLit`,
 //! `ParamPairLit`, `AliasPair`, `teleRelB`, `fieldRelB`, `canonLeaf`, `RowMatch`
-//! (`NestedPublicGenerator.lean`), with the negations of N2 §1.11.
+//! (`NestedPublicGenerator.lean`), with the negations of `docs/nested-public/contract.md` §1.11.
 
 use vlean_cert::{ArrayNode, ExprNode, Id, RuleInstance};
 

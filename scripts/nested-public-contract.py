@@ -131,16 +131,16 @@ def builder(bus):
 
 def circuit(buses):
     out = [
-        f"//! The bus contract of the nested public certificate (N2). {HEADER}\n",
+        f"//! The bus contract of the nested public certificate (`docs/nested-public/contract.md`). {HEADER}\n",
         "//! One message builder per bus, fields in contract order; [`DECLS`] records the field\n",
         "//! names and types for the harness and the documentation.\n",
         "#![allow(clippy::too_many_arguments)]\n",
-        "// The builders are used as the families' rules arrive.\n",
+        "// Not every builder has a reader.\n",
         "#![allow(dead_code)]\n\n",
         "use crate::air::{Bus, D, E};\n\n",
         "/// One message: its bus and its fields in contract order.\n",
         "pub(crate) struct Fact<const N: usize>(pub Bus, pub [E; N]);\n\n",
-        "/// The certificate key `K = (block, first)` (N1 A1).\n",
+        "/// The certificate key `K = (block, first)` (`docs/nested-public/contract.md` §0).\n",
         "pub(crate) type Key = [E; 2];\n\n",
         "/// The type of one bus field.\n",
         "#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n",
@@ -179,7 +179,7 @@ def refcheck(buses):
         return "Words" if t == "D" else ("u64" if t == "N" else "Id")
 
     out = [
-        f"//! The facts of the nested public certificate (N2). {HEADER}\n",
+        f"//! The facts of the nested public certificate (`docs/nested-public/contract.md`). {HEADER}\n",
         "//! One variant per bus of `vlean_circuit::rule::nested_public::contract`, fields in\n",
         "//! contract order: ids and naturals as `u64`, digests as eight words.\n\n",
         "use vlean_cert::Id;\n\n",

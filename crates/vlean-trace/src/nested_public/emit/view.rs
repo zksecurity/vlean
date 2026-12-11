@@ -1,9 +1,10 @@
-//! The `view` rows (`docs/nested-public/view.json`, N2 §1.7). Each entry is provided at the
-//! lowest view level that resolves it (sources 0, formers 1, constructors 2, generated
-//! recursors 3); a reader at `view(b)` reads any `lvl ≤ view(b)`. Source entries are read off the
-//! context before the block (ranked facts of the imports below `first`) and the authenticated
-//! source groups (`BlockType`, `NpAll`, `NpCtorList`); block entries are read off the header's
-//! tables. Entries hold raw positional terms (N2 §0 "View representation").
+//! The `view` rows (`docs/nested-public/view.json`, `docs/nested-public/contract.md` §1.7). Each
+//! entry is provided at the lowest view level that resolves it (sources 0, formers 1, constructors
+//! 2, generated recursors 3); a reader at `view(b)` reads any `lvl ≤ view(b)`. Source entries are
+//! read off the context before the block (ranked facts of the imports below `first`) and the
+//! authenticated source groups (`BlockType`, `NpAll`, `NpCtorList`); block entries are read off the
+//! header's tables. Entries hold raw positional terms (`docs/nested-public/contract.md` §0 "View
+//! representation").
 
 use vlean_cert::Field;
 use vlean_conleche::env::{ConstantInfo, ConstantVal};

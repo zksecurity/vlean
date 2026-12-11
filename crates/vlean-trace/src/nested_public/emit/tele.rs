@@ -1,7 +1,7 @@
-//! The `tele` rows (`docs/nested-public/tele.json`, N2 §1.4): list prefixes and suffixes and the
-//! telescope functions, one row per equation of the function, a list `a :: as` being the array
-//! `Concat([a], as)`. Functions on lists take the entries' store ids; functions returning an
-//! `Option` emit rows only for `some` (the buses hold only `some`).
+//! The `tele` rows (`docs/nested-public/tele.json`, `docs/nested-public/contract.md` §1.4): list
+//! prefixes and suffixes and the telescope functions, one row per equation of the function, a list
+//! `a :: as` being the array `Concat([a], as)`. Functions on lists take the entries' store ids;
+//! functions returning an `Option` emit rows only for `some` (the buses hold only `some`).
 
 use vlean_conleche::expr::{self, Expr};
 use vlean_conleche::{add, len, Nat};
@@ -334,8 +334,8 @@ pub fn pi_doms_with(cx: &mut Cx, xs: &[Expr], e: &Expr) -> Option<(Vec<Expr>, Ex
     }
 }
 
-/// `NpBvarSeq(xs, top)` for `xs = [bvar(top-1), …, bvar(top-n)]` (N2 §1.4), entry by entry;
-/// returns `xs`.
+/// `NpBvarSeq(xs, top)` for `xs = [bvar(top-1), …, bvar(top-n)]` (`docs/nested-public/contract.md`
+/// §1.4), entry by entry; returns `xs`.
 pub fn bvar_seq(cx: &mut Cx, n: Nat, top: Nat) -> Vec<Expr> {
     assert!(n <= top, "NpBvarSeq past its top");
     let xs: Vec<Expr> = (1..=n).map(|j| expr::bvar(top - j)).collect();
@@ -352,8 +352,8 @@ pub fn bvar_seq(cx: &mut Cx, n: Nat, top: Nat) -> Vec<Expr> {
     xs
 }
 
-/// `NpFvarSeq(xs, base)` for `xs = [fvar(base, sort zero), …, fvar(base+n-1, sort zero)]` (N2
-/// §1.4), entry by entry; returns `xs`.
+/// `NpFvarSeq(xs, base)` for `xs = [fvar(base, sort zero), …, fvar(base+n-1, sort zero)]`
+/// (`docs/nested-public/contract.md` §1.4), entry by entry; returns `xs`.
 pub fn fvar_seq(cx: &mut Cx, n: Nat, base: Nat) -> Vec<Expr> {
     let xs: Vec<Expr> = (0..n)
         .map(|j| expr::fvar(add(base, j), expr::sort0()))

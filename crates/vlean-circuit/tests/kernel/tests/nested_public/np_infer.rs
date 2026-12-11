@@ -1523,8 +1523,9 @@ fn nph_const_rows(levels: usize, sort_type: bool, res: Option<u64>, b: u64, ps: 
     np
 }
 
-/// The bundle mapping (N2 §0): `ps = ps(b)` and `stage(b) = view(b) = b − ps` for `b = 0, …, 4`,
-/// read by `nph-const` at view level 0. Every other `(b, ps)` is refused.
+/// The bundle mapping (`docs/nested-public/contract.md` §0): `ps = ps(b)` and `stage(b) = view(b) =
+/// b − ps` for `b = 0, …, 4`, read by `nph-const` at view level 0. Every other `(b, ps)` is
+/// refused.
 #[test]
 fn bundle_mapping() {
     let m = Mutations::new();

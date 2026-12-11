@@ -1,8 +1,9 @@
-//! The `select` rules of the nested public certificate (`docs/nested-public/select.md`): class
-//! row selection at the ctorRow bundle (N2 §1.11), one rule per constructor or case of
-//! `RowSelectAt`, `RowRefAt` (`fv/Spec/Rules/Families/NestedPublicSelection.lean`) and of
-//! `KeyMatch`, `PairsLit`, `ParamPairLit`, `AliasPair`, `teleRelB`, `fieldRelB`, `canonLeaf`,
-//! `RowMatch` (`NestedPublicGenerator.lean`), with the negations the contract names.
+//! The `select` rules of the nested public certificate (`docs/nested-public/select.md`): class row
+//! selection at the ctorRow bundle (`docs/nested-public/contract.md` §1.11), one rule per
+//! constructor or case of `RowSelectAt`, `RowRefAt`
+//! (`fv/Spec/Rules/Families/NestedPublicSelection.lean`) and of `KeyMatch`, `PairsLit`,
+//! `ParamPairLit`, `AliasPair`, `teleRelB`, `fieldRelB`, `canonLeaf`, `RowMatch`
+//! (`NestedPublicGenerator.lean`), with the negations the contract names.
 
 use super::apart::{abs_canon, cls, cls_of, differ, hdr_a, key, len, scope_fails, scope_holds};
 use super::contract::*;
@@ -10,7 +11,7 @@ use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
 
-/// The view of the ctorRow bundle (N2 §0: `view(2) = C2`).
+/// The view of the ctorRow bundle (`docs/nested-public/contract.md` §0: `view(2) = C2`).
 const VIEW_C2: u32 = 2;
 
 pub(super) fn build(r: &mut Rule<'_>, rule: &str) {

@@ -1,6 +1,6 @@
-//! The mirror refuses, with its own panic, every input whose con-leche result leaves `u64`/`i64`
-//! (the sites the reviews list), in every build profile; and `validate` refuses the reserved
-//! anonymous name as a slot or level position.
+//! The mirror refuses, with its own panic, every input whose con-leche result leaves `u64`/`i64`,
+//! in every build profile; and `validate` refuses the reserved anonymous name as a slot or level
+//! position.
 
 use vlean_conleche::classes::{class_key_of, class_read, BlockShape, ClassKey, RecShape};
 use vlean_conleche::env::{ConstantInfo, ConstantVal, Env};

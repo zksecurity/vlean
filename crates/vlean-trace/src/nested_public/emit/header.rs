@@ -1,7 +1,7 @@
 //! The `header` rows (`docs/nested-public/header.json`): the anchored header of the block and the
-//! witness tables as provide-once chains (N2 §1.6), from the shape `shape p w.sort`
-//! (`NestedPublicLayout.lean:30–49`) and the witness `w`. The whole header is emitted once, by
-//! the first reader or by the family's root.
+//! witness tables as provide-once chains (`docs/nested-public/contract.md` §1.6), from the shape
+//! `shape p w.sort` (`NestedPublicLayout.lean:30–49`) and the witness `w`. The whole header is
+//! emitted once, by the first reader or by the family's root.
 
 use vlean_conleche::classes::ClassSlot;
 use vlean_conleche::env::ConstantInfo;
@@ -50,8 +50,8 @@ fn cat(parts: &[&[(&'static str, u64)]]) -> Fields {
 }
 
 /// `NpHdr(K, q, nu, nP, L, k, nRecs, nAux, nSlots, nCls, nMinors, nRulesTot, nTbls, recPrefix,
-/// sort, isProp, recursive)`: the 16 fields after `K` (N2 §1.6, `np-header-hdr`). The first call
-/// emits the header and its tables.
+/// sort, isProp, recursive)`: the 16 fields after `K` (`docs/nested-public/contract.md` §1.6,
+/// `np-header-hdr`). The first call emits the header and its tables.
 pub fn hdr(cx: &mut Cx) -> [u64; 16] {
     let x = cx.x;
     let b = &x.p.original;

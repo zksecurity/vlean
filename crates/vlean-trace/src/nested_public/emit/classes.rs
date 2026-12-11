@@ -1,6 +1,7 @@
-//! The `classes` rows (`docs/nested-public/classes.json`, N2 §1.13): con-leche's class reader
-//! (`Kernel/Inductives/ClassRead.lean`), `classNPcOf` (`GenRec.lean`) and the class checks
-//! C20–C24 of the relaxed certificate (`NestedPublicRelaxedCertificate.lean:221–236`).
+//! The `classes` rows (`docs/nested-public/classes.json`, `docs/nested-public/contract.md` §1.13):
+//! con-leche's class reader (`Kernel/Inductives/ClassRead.lean`), `classNPcOf` (`GenRec.lean`) and
+//! the class checks C20–C24 of the relaxed certificate
+//! (`NestedPublicRelaxedCertificate.lean:221–236`).
 //!
 //! Each function emits one row per case of the function or premise it ports, recursing as the
 //! source recurses, and returns the call's result; the results of the class reader's functions are
@@ -47,7 +48,8 @@ fn ids(cx: &mut Cx, xs: &[Expr]) -> Vec<Id> {
     xs.iter().map(|x| cx.e(x)).collect()
 }
 
-/// The bvar-coded natural list `[bvar n0, …]` (N2 §0): its entries' ids.
+/// The bvar-coded natural list `[bvar n0, …]` (`docs/nested-public/contract.md` §0): its entries'
+/// ids.
 fn coded(cx: &mut Cx, ns: &[Nat]) -> Vec<Id> {
     ns.iter()
         .map(|&n| cx.node(vlean_cert::ExprNode::Bvar { index: n }))
@@ -528,7 +530,8 @@ fn class_key(cx: &mut Cx, c: usize) -> (usize, header::Slot, Vec<Expr>, Id) {
     let s = cl::motive_slot(&x.w.read, len(c)).expect("a class has a motive") as usize;
     let f = header::slot(cx, s);
     let key = &cl::classes(&x.w.read)[c];
-    // `ds.map (targetCanonParams params)`: `NpMap(7, …, la = lnil)` (N2 v2.11).
+    // `ds.map (targetCanonParams params)`: `NpMap(7, …, la = lnil)`
+    // (`docs/nested-public/contract.md` §1.1, `NpMap`'s ignored arrays).
     let dsc = shift::map(cx, shift::Op::RepF { f: &x.w.params }, &key.ds);
     assert_eq!(
         dsc,

@@ -1,7 +1,7 @@
 //! The `seal` rules of the nested public certificate (`docs/nested-public/seal.md`): one check
 //! per certificate field of `fv/Spec/Rules/Families/NestedPublicRelaxedCertificate.lean` that no
 //! other family checks, the loops over members, constructors, classes and auxiliaries, the
-//! certified fact, and the admission and publication rows (N2 §1.18).
+//! certified fact, and the admission and publication rows (`docs/nested-public/contract.md` §1.18).
 
 use super::contract::*;
 use vlean_hash::tag;
@@ -589,7 +589,8 @@ fn auxall_step(r: &mut Rule<'_>) {
     r.give_fact(np_aux_all(&k, aux + c(1)));
 }
 
-/// The groups of certificate fields, in `NpOk` order (N2 §1.18): `0 header … 9 aux`.
+/// The groups of certificate fields, in `NpOk` order (`docs/nested-public/contract.md` §1.18): `0
+/// header … 9 aux`.
 const GROUPS: [&str; 10] = [
     "header", "members", "ctors", "classes", "root", "gen", "recs", "tables", "iota", "aux",
 ];

@@ -1,6 +1,7 @@
 //! The `tele` rules of the nested public certificate (`docs/nested-public/tele.md`): list prefixes
 //! and suffixes and the telescope functions of con-leche, one rule per case of the function
-//! (N2 §1.4). A list `a :: as` is the array `Concat([a], as)` (N2 §0).
+//! (`docs/nested-public/contract.md` §1.4). A list `a :: as` is the array `Concat([a], as)`
+//! (`docs/nested-public/contract.md` §0).
 
 use super::contract::{
     np_bvar_seq, np_drop_l, np_fvar_seq, np_inst1, np_inst_pis, np_open, np_pi_all,
@@ -229,7 +230,11 @@ fn pdw_step(r: &mut Rule<'_>) {
     r.give_fact(np_pi_doms_with(xs, e, ds, rest));
 }
 
-/// `NpBvarSeq(xs, top)` and `NpFvarSeq(xs, base)` (N2 §1.4) at `xs = []`.
+/// `NpBvarSeq(xs, top)` and `NpFvarSeq(xs, base)` (`docs/nested-public/contract.md` §1.4) at `xs =
+/// []`: the empty prefix of a `(List.range n).map` list, checked element by element (§0, "Core list
+/// combinators"). The bound-variable lists are con-leche's `structPsAt` (`StructParts.lean:40–41`)
+/// and `RecRule.iotaParams` (`Kernel/Inductives/IotaRead.lean:63`); the free-variable
+/// lists are `nestPhs` (`Positivity.lean:560`) and `cfvs` (`NestedPublicGenerator.lean:161`).
 fn seq_nil(r: &mut Rule<'_>, rule: &str) {
     let xs = r.n("xs");
     nil(r, xs.clone());
@@ -240,8 +245,9 @@ fn seq_nil(r: &mut Rule<'_>, rule: &str) {
     }
 }
 
-/// `NpBvarSeq(xs, top)`, `xs = [bvar(top-1), …, bvar(top-|xs|)]` (N2 §1.4): the last entry of
-/// `xs = snoc(p, x)` is `bvar(top - |xs|)`, with `|xs| ≤ top`.
+/// `NpBvarSeq(xs, top)`, `xs = [bvar(top-1), …, bvar(top-|xs|)]` (`docs/nested-public/contract.md`
+/// §1.4): the last entry of `xs = snoc(p, x)` is `bvar(top - |xs|)`, with `|xs| ≤ top`; entry
+/// `k` of `structPsAt o nP` (`StructParts.lean:40–41`) is `bvar (o + nP - 1 - k)`.
 fn bvarseq_snoc(r: &mut Rule<'_>) {
     let [xs, p, x, top] = ["xs", "p", "x", "top"].map(|key| r.n(key));
     let len = r.array(false, xs.clone(), p.clone(), x.clone());
@@ -252,8 +258,9 @@ fn bvarseq_snoc(r: &mut Rule<'_>) {
 }
 
 /// `NpFvarSeq(xs, base)`, `xs = [fvar(base, sort zero), …, fvar(base+|xs|-1, sort zero)]`
-/// (N2 §1.4): the last entry of `xs = snoc(p, x)` is, by record, `fvar(base + |xs| - 1, s)` with
-/// `s = sort l` and `l = zero`.
+/// (`docs/nested-public/contract.md` §1.4): the last entry of `xs = snoc(p, x)` is, by record,
+/// `fvar(base + |xs| - 1, s)` with `s = sort l` and `l = zero`, the entry of `nestPhs`
+/// (`Positivity.lean:560`) or `cfvs` (`NestedPublicGenerator.lean:161`) at that index.
 fn fvarseq_snoc(r: &mut Rule<'_>) {
     let [xs, p, x, base, s, l] = ["xs", "p", "x", "base", "s", "l"].map(|key| r.n(key));
     let len = r.array(false, xs.clone(), p.clone(), x.clone());

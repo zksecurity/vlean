@@ -1,14 +1,14 @@
 //! The `apart` rules of the nested public certificate (`docs/nested-public/apart.md`): rigid
-//! apartness of class keys at the ctorRow bundle (N2 §1.12), one rule per constructor of the
-//! judgments of `fv/Spec/Rules/Families/NestedPublicApartness.lean` and of `KeyApartAt`,
-//! `ParamsApartAt` and `ParamApartAt` (`NestedPublicSelection.lean`).
+//! apartness of class keys at the ctorRow bundle (`docs/nested-public/contract.md` §1.12), one rule
+//! per constructor of the judgments of `fv/Spec/Rules/Families/NestedPublicApartness.lean` and of
+//! `KeyApartAt`, `ParamsApartAt` and `ParamApartAt` (`NestedPublicSelection.lean`).
 
 use super::contract::*;
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
 use crate::store::*;
 
-/// The ctorRow bundle (N2 §0): `b = 2`, `stage(b) = 2`.
+/// The ctorRow bundle (`docs/nested-public/contract.md` §0): `b = 2`, `stage(b) = 2`.
 const CTOR_ROW: u32 = 2;
 
 pub(super) fn build(r: &mut Rule<'_>, rule: &str) {

@@ -111,7 +111,7 @@ fn single(row: &RuleInstance) -> Option<NpFact> {
     })
 }
 
-/// The groups of certificate fields, in `NpOk` order (N2 §1.18).
+/// The groups of certificate fields, in `NpOk` order (`docs/nested-public/contract.md` §1.18).
 const GROUPS: [&str; 10] = [
     "header", "members", "ctors", "classes", "root", "gen", "recs", "tables", "iota", "aux",
 ];

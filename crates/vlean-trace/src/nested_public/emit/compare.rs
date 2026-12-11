@@ -1,7 +1,8 @@
-//! The `compare` rows (`docs/nested-public/compare.json`, N2 §1.9): one row per node of the
-//! derivation trees of `CompareAt`, `CompareDerivation`, `TelescopeComparison`, `ScalarCompare`,
-//! `LevelShape`, `StreamCompareAt` and `LambdaTeleAt` (`vlean_conleche::judgment::{compare,
-//! stream}`). Each function of a recursive judgment returns the height of its conclusion.
+//! The `compare` rows (`docs/nested-public/compare.json`, `docs/nested-public/contract.md` §1.9):
+//! one row per node of the derivation trees of `CompareAt`, `CompareDerivation`,
+//! `TelescopeComparison`, `ScalarCompare`, `LevelShape`, `StreamCompareAt` and `LambdaTeleAt`
+//! (`vlean_conleche::judgment::{compare, stream}`). Each function of a recursive judgment returns
+//! the height of its conclusion.
 
 use vlean_conleche::expr::{self, Expr};
 use vlean_conleche::judgment::compare::{
@@ -119,7 +120,8 @@ pub fn derivation(
 }
 
 /// `.fvar d (t2.instantiateList fvs) :: fvs` and the fields of its construction: `opened`, `fv`,
-/// `nil`, `one`, `fvs_prime` (N2 §0 "Lists"); the extended list is returned too.
+/// `nil`, `one`, `fvs_prime` (`docs/nested-public/contract.md` §0 "Lists"); the extended list is
+/// returned too.
 fn open_cons(
     cx: &mut Cx,
     d: Nat,

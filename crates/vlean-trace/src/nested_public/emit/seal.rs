@@ -1,7 +1,7 @@
-//! The `seal` rows (`docs/nested-public/seal.json`, N2 §1.18): the checks of the certificate
-//! fields no other family checks (one row per member and constructor), the loops that close them,
-//! the `ok-*` groups and `certified`, the specification fold, the admission `adm` at the block's
-//! rank `q` and the publication rows that install the block's slots.
+//! The `seal` rows (`docs/nested-public/seal.json`, `docs/nested-public/contract.md` §1.18): the
+//! checks of the certificate fields no other family checks (one row per member and constructor),
+//! the loops that close them, the `ok-*` groups and `certified`, the specification fold, the
+//! admission `adm` at the block's rank `q` and the publication rows that install the block's slots.
 //!
 //! The digest columns (the fold's links, the block root, the recursors' seeds and rule chains)
 //! are computed as the reference checker recomputes them ([`super::digest`]); the axiom-set
@@ -499,8 +499,8 @@ fn aux_container(cx: &mut Cx, r: usize) -> (Id, Nat, Nat) {
     (cx.slot(m), caps.nparams, len(caps.ctors.len()))
 }
 
-/// The specification fold, the admission at `q` and the publication rows (N2 §1.18, restored
-/// from `1c75dc83:rule/nested/publish.rs`).
+/// The specification fold, the admission at `q` and the publication rows
+/// (`docs/nested-public/contract.md` §1.18, restored from `1c75dc83:rule/nested/publish.rs`).
 fn publish(cx: &mut Cx, hdr: &Fields, block_ids: &[Id]) {
     let x = cx.x;
     let sh = shape(&x.p, &x.w.sort);

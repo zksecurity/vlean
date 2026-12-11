@@ -174,7 +174,8 @@ fn identity(row: &RuleInstance, stores: &Stores<'_>, case: &str) -> Result<()> {
     require(ok, &format!("{} shape mismatch", row.rule))
 }
 
-/// Check an unranked `apps` row: the case of the function (N2 §1.2) that the rule names.
+/// Check an unranked `apps` row: the case of the function (`docs/nested-public/contract.md` §1.2)
+/// that the rule names.
 pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
     let n = |name| number(&row.fields, name);
     let rule = row.rule.as_str();

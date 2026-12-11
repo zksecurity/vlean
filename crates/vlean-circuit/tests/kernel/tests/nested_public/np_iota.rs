@@ -78,7 +78,8 @@ impl Rec {
     }
 }
 
-/// The empty arrays a reader passes for `NpMap`'s ignored `ea`, `la` (N2 v2.2).
+/// The empty arrays a reader passes for `NpMap`'s ignored `ea`, `la`
+/// (`docs/nested-public/contract.md` §1.1).
 fn empties(b: &mut Block) -> [u64; 2] {
     [b.rows.exprs(&[]), b.rows.levels(&[])]
 }
