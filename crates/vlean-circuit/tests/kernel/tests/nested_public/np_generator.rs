@@ -21,7 +21,8 @@ use vlean_conleche::generator::{ClassCtor, ClassGen};
 pub(super) const COVERED: &[&str] = &[
     "np-generator-scan-nil",
     "np-generator-scan-hit",
-    "np-generator-scan-miss",
+    "np-generator-scan-miss-cls",
+    "np-generator-scan-miss-ctor",
     "np-generator-scan-motive",
     "np-generator-minorslot",
     "np-generator-ihscan-nil",
@@ -211,7 +212,11 @@ fn scan(
                 (hits, at) = (hits + 1, s);
                 "np-generator-scan-hit"
             }
-            Slot::Minor(..) => "np-generator-scan-miss",
+            Slot::Minor(c2, ..) if *c2 != cls => "np-generator-scan-miss-cls",
+            Slot::Minor(..) => {
+                entry.remove(4);
+                "np-generator-scan-miss-ctor"
+            }
             Slot::Motive(_) => "np-generator-scan-motive",
         };
         fields.extend(entry);
@@ -287,27 +292,62 @@ fn scan_hit() {
     );
 }
 
+/// A miss row of `rule` at slot 2 (`succ`'s minor premise, class 0), scanning for `(cls, ctor)`.
+fn scan_miss_row(rule: &str, cls: u64, ctor: impl Fn(&[u64; 4]) -> u64) -> Rows {
+    let (mut rows, s) = with_nat();
+    let slots = nat_slots(&s);
+    let blk = slots_block(&mut rows, s[0], &slots);
+    let (hits, at) = scan(&mut rows, &blk, &slots[..2], cls, ctor(&s), s[0]);
+    slots[2].assume(&mut rows, &blk, 2, s[0]);
+    let fields = [
+        ("c", cls),
+        ("ctor", ctor(&s)),
+        ("s", 2),
+        ("hits", hits),
+        ("at", at),
+    ];
+    let mut fields = blk.with(&fields);
+    fields.extend(slots[2].fields(&mut rows, s[0]));
+    if rule == "np-generator-scan-miss-ctor" {
+        fields.retain(|(name, _)| *name != "cls");
+    }
+    rows.row(rule, &fields);
+    rows
+}
+
 #[test]
-fn scan_miss() {
+fn scan_miss_cls() {
+    let m = Mutations::new();
+    let (mut rows, s) = with_nat();
+    let slots = nat_slots(&s);
+    let blk = slots_block(&mut rows, s[0], &slots);
+    assert_eq!(scan(&mut rows, &blk, &slots, 1, s[2], s[0]), (0, 0));
+    rows.accept(&m);
+    // Rejected: a class miss at a minor premise of the class.
+    let rows = scan_miss_row("np-generator-scan-miss-cls", 0, |s| s[1]);
+    rows.reject(
+        &m,
+        "scan-miss-cls at the class",
+        Expect::Air(air_of(&m, "np-generator-scan-miss-cls")),
+        "a class miss at the class",
+    );
+}
+
+#[test]
+fn scan_miss_ctor() {
     let m = Mutations::new();
     let (mut rows, s) = with_nat();
     let slots = nat_slots(&s);
     let blk = slots_block(&mut rows, s[0], &slots);
     assert_eq!(scan(&mut rows, &blk, &slots, 0, s[2], s[0]), (1, 2));
     rows.accept(&m);
-    // Rejected: a miss at the matching minor premise (`succ`, class 0).
-    let (mut rows, s) = with_nat();
-    let blk = slots_block(&mut rows, s[0], &slots);
-    scan(&mut rows, &blk, &slots[..2], 0, s[2], s[0]);
-    slots[2].assume(&mut rows, &blk, 2, s[0]);
-    let mut fields = blk.with(&[("c", 0), ("ctor", s[2]), ("s", 2), ("hits", 0), ("at", 0)]);
-    fields.extend(slots[2].fields(&mut rows, s[0]));
-    rows.row("np-generator-scan-miss", &fields);
+    // Rejected: a constructor miss at the matching minor premise (`succ`, class 0).
+    let rows = scan_miss_row("np-generator-scan-miss-ctor", 0, |s| s[2]);
     rows.reject(
         &m,
-        "at a matching minor premise",
-        Expect::Air(air_of(&m, "np-generator-scan-miss")),
-        "a miss at the hit",
+        "scan-miss-ctor at the constructor",
+        Expect::Air(air_of(&m, "np-generator-scan-miss-ctor")),
+        "a constructor miss at the hit",
     );
 }
 

@@ -32,7 +32,7 @@
       "premises": []
     },
     {
-      "rule": "np-generator-scan-miss",
+      "rule": "np-generator-scan-miss-cls",
       "fields": {
         "block": "expression_array",
         "first": "natural",
@@ -42,6 +42,26 @@
         "hits": "natural",
         "at": "natural",
         "cls": "natural",
+        "sctor": "slot",
+        "ind": "slot",
+        "lvls": "level_array",
+        "ds": "expression_array",
+        "n_ihs": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMinorScan(block,first,c,ctor,s+1,hits,at)",
+      "premises": []
+    },
+    {
+      "rule": "np-generator-scan-miss-ctor",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "c": "natural",
+        "ctor": "slot",
+        "s": "natural",
+        "hits": "natural",
+        "at": "natural",
         "sctor": "slot",
         "ind": "slot",
         "lvls": "level_array",

@@ -12,7 +12,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
     match rule {
         "np-generator-scan-nil"
         | "np-generator-scan-hit"
-        | "np-generator-scan-miss"
+        | "np-generator-scan-miss-cls"
+        | "np-generator-scan-miss-ctor"
         | "np-generator-scan-motive" => scan(r, rule),
         "np-generator-minorslot" => minorslot(r),
         "np-generator-ihscan-nil" | "np-generator-ihscan-hit" | "np-generator-ihscan-miss" => {
@@ -141,14 +142,18 @@ fn scan(r: &mut Rule<'_>, rule: &str) {
             slot_entry(r, "", s.clone(), c(0), cls.clone(), ctor.clone());
             (hits + c(1), s.clone())
         }
-        // `… else none`: `c' ≠ c` or `C' ≠ C`.
-        "np-generator-scan-miss" => {
+        // `… else none`, `c' == c` false (`false && _ = false`).
+        "np-generator-scan-miss-cls" => {
             let [cls2, ctor2] = fields(r, ["cls", "sctor"]);
-            slot_entry(r, "", s.clone(), c(0), cls2.clone(), ctor2.clone());
-            let same_cls = r.s.is_zero(&r.g, cls2 - cls.clone());
-            let same_ctor = r.s.is_zero(&r.g, ctor2 - ctor.clone());
-            let both = r.s.and(same_cls, same_ctor);
-            r.eq(both, c(0));
+            slot_entry(r, "", s.clone(), c(0), cls2.clone(), ctor2);
+            differ(r, cls2, cls.clone());
+            (hits, at)
+        }
+        // `… else none`, `c' == c` true and `C' == C` false (`true && b = b`).
+        "np-generator-scan-miss-ctor" => {
+            let ctor2 = r.n("sctor");
+            slot_entry(r, "", s.clone(), c(0), cls.clone(), ctor2.clone());
+            differ(r, ctor2, ctor.clone());
             (hits, at)
         }
         // `| _ => none`: a motive slot.

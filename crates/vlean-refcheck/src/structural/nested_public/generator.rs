@@ -17,7 +17,9 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-generator-scan-hit" => {
             NpFact::NpMinorScan(b, f, n("c"), n("ctor"), n("s") + 1, n("hits") + 1, n("s"))
         }
-        "np-generator-scan-miss" | "np-generator-scan-motive" => {
+        "np-generator-scan-miss-cls"
+        | "np-generator-scan-miss-ctor"
+        | "np-generator-scan-motive" => {
             NpFact::NpMinorScan(b, f, n("c"), n("ctor"), n("s") + 1, n("hits"), n("at"))
         }
         "np-generator-minorslot" => NpFact::NpMinorSlot(b, f, n("c"), n("ctor"), n("s")),
@@ -182,12 +184,15 @@ fn scan(s: &Structural, row: &RuleInstance) -> Result<()> {
     ))?;
     match row.rule.as_str() {
         "np-generator-scan-hit" => slot_entry(s, row, "", [slot, 0, cls, ctor]).map(drop),
-        "np-generator-scan-miss" => {
-            let (cls2, ctor2) = (n("cls"), n("sctor"));
-            slot_entry(s, row, "", [slot, 0, cls2, ctor2])?;
+        "np-generator-scan-miss-cls" => {
+            slot_entry(s, row, "", [slot, 0, n("cls"), n("sctor")])?;
+            require(n("cls") != cls, "np-generator-scan-miss-cls at the class")
+        }
+        "np-generator-scan-miss-ctor" => {
+            slot_entry(s, row, "", [slot, 0, cls, n("sctor")])?;
             require(
-                !(cls2 == cls && ctor2 == ctor),
-                "np-generator-scan-miss at a matching minor premise",
+                n("sctor") != ctor,
+                "np-generator-scan-miss-ctor at the constructor",
             )
         }
         _ => slot_entry(s, row, "", [slot, 1, n("cls"), n("sctor")]).map(drop),
