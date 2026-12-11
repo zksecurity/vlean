@@ -338,6 +338,48 @@ fn number(row: &vlean_cert::RuleInstance, name: &str) -> u64 {
 #[test]
 fn pb() {
     let m = Mutations::new();
+    // Rejected: a step at `k = 0` (the source's first arm, `| 0, _, _ => some []`, decides
+    // it), with every premise stated, its `k - 1` included.
+    let mut b = with_params(1);
+    let (nat, s0, b0, nil) = (
+        b.slots[0],
+        b.rows.sort_zero(),
+        b.rows.bvar(0),
+        b.rows.exprs(&[]),
+    );
+    let (rest, p) = (b.rows.pi(s0, s0), b.rows.proj(nat, 0, b0));
+    let one = b.rows.exprs(&[p]);
+    let vs2 = concat(&mut b.rows, &[p], &[]);
+    b.rows.assume(Bus::NpInstLift, &[s0, nil, 0, s0]);
+    b.assume(Bus::NpTblBody, &[0, 0, s0]);
+    // `0 - 1` in BabyBear (`p = 15·2^27 + 1`).
+    let below = 15 * (1 << 27);
+    b.assume(Bus::NpProjBodies, &[nat, vs2, below, 1, s0, 0]);
+    b.row(
+        "np-tables-pb-step",
+        &[
+            ("struct_c", nat),
+            ("vs", nil),
+            ("k", 0),
+            ("i", 0),
+            ("rest", rest),
+            ("tb", 0),
+            ("fdom", s0),
+            ("body", s0),
+            ("p", p),
+            ("b0", b0),
+            ("nil", nil),
+            ("one", one),
+            ("vs2", vs2),
+            ("bd", s0),
+        ],
+    );
+    b.rows.reject(
+        &m,
+        "at no field",
+        Expect::Bus(Bus::Range12),
+        "pb-step at k = 0",
+    );
     let mut b = with_params(1);
     let members = block_members(&b);
     tables_rows(&mut b, &members).unwrap();
