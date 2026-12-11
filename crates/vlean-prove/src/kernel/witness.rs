@@ -788,8 +788,6 @@ impl Witness {
                     let block = blocks.next().expect("opened every direct block");
                     self.direct(&mut row, block, &mut names)?;
                 }
-                // Only `adm-family-block` seals an interval (kind 0).
-                "adm-family-type" => field(&mut row, "seal-kind", 0)?,
                 _ => (),
             }
             self.row(&rule.rule, row);

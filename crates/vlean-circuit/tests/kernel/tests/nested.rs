@@ -310,10 +310,9 @@ fn nested_batches_pass_the_air_debugger_with_later_reductions() {
     }
 }
 
-/// An honest family block, and the same rows forged to end in the completion that the removed
-/// `adm-nested-block` seal provided (`BlockDone(block, first, last, 1)`). The type stages are the
-/// only rows that read a completion kind, and no rule provides kind 1, so the forged stages
-/// unbalance exactly the `BlockDone` bus.
+/// An honest family block completes its interval through the family seal, the only provider of
+/// `BlockDone`, and the completion carries no kind: the removed `adm-nested-block` seal's
+/// `BlockDone(block, first, last, 1)` has no message a type stage could read.
 #[test]
 fn a_nested_completion_has_no_provider() {
     let m = Mutations::new();
@@ -323,37 +322,22 @@ fn a_nested_completion_has_no_provider() {
     );
     vlean_refcheck::check(&cert).unwrap();
     m.honest(&cert);
-    let providers: Vec<_> =
-        m.vk.inner
-            .per_air
+    let mut providers = Vec::new();
+    let mut widths = std::collections::BTreeSet::new();
+    for (i, air) in m.vk.inner.per_air.iter().enumerate() {
+        let messages: Vec<_> = air
+            .symbolic_constraints
+            .interactions
             .iter()
-            .enumerate()
-            .filter(|(_, air)| {
-                air.symbolic_constraints
-                    .interactions
-                    .iter()
-                    .any(|x| x.bus_index == Bus::BlockDone.index())
-            })
-            .map(|(i, _)| m.circuit.air_name(i).unwrap())
+            .filter(|x| x.bus_index == Bus::BlockDone.index())
             .collect();
+        if !messages.is_empty() {
+            providers.push(m.circuit.air_name(i).unwrap());
+        }
+        widths.extend(messages.iter().map(|x| x.message.len()));
+    }
     assert_eq!(providers, ["group-admission"]);
-    let forged =
-        vlean_prove::kernel::witness::build_with(&m.circuit, &cert, &m.vk, |rows, _, _| {
-            let stages = rows.get_mut("adm-family-type").unwrap();
-            assert!(!stages.is_empty());
-            for row in stages {
-                row.insert("seal-kind".into(), F::ONE);
-            }
-        })
-        .unwrap()
-        .0;
-    super::premise_controls::reject_exact(
-        &m,
-        &forged,
-        &[],
-        &[Bus::BlockDone],
-        "type stages completed by a nested seal",
-    );
+    assert_eq!(widths, [3].into());
 }
 
 /// A certificate with a row of a removed nested rule is refused by the reference checker and by
