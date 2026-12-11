@@ -27,6 +27,16 @@ impl std::fmt::Display for BudgetLimit {
 }
 impl std::error::Error for BudgetLimit {}
 
+/// A K trace the proof system cannot take at any memory budget (`Budget::INTERACTION_BOUND`).
+#[derive(Debug)]
+pub(crate) struct ProofLimit(pub(crate) String);
+impl std::fmt::Display for ProofLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for ProofLimit {}
+
 #[derive(Debug)]
 struct UncoveredDeclaration(String);
 
@@ -64,12 +74,47 @@ impl Budget {
             1024u64.saturating_add(leaves.saturating_mul(156).div_ceil(1 << 20))
         }
     }
-    /// Check a measured K shape: its padded cells (`check_padded`) and its GKR floor.
+    /// The LogUp interaction bound of the production parameters: `max_interaction_count`, the
+    /// order of BabyBear (`openvm-stark-sdk` `config/log_up_params.rs:24`). Keygen makes it the
+    /// verifying key's trace-height constraint: the sum over AIRs of the interaction count times
+    /// the height raised to `2^l_skip` must stay below it (`stark-backend` `keygen/mod.rs:174-177`).
+    /// The verifier rejects a proof at or above it (`verifier/mod.rs:111-122`,
+    /// `TraceHeightsTooLarge`); the prover does not check, so such a K would spend its whole
+    /// proving memory and then fail verification.
+    pub(crate) const INTERACTION_BOUND: u64 = 2_013_265_921;
+    /// The interaction slots of `shape`, or for a shape recorded before they were measured a
+    /// lower bound from its GKR leaves (`leaves = (slots + 1).next_power_of_two()`).
+    pub(crate) fn interaction_slots(shape: crate::cut::KernelShape) -> u64 {
+        if shape.interaction_slots != 0 {
+            shape.interaction_slots
+        } else {
+            shape.gkr_leaves / 2
+        }
+    }
+    /// The estimated K memory of a measured shape: its padded cells' reserve or its GKR floor.
+    pub(crate) fn shape_mib(shape: crate::cut::KernelShape) -> u64 {
+        Self::padded_mib(shape.padded_cells).max(Self::gkr_mib(shape.gkr_leaves))
+    }
+    /// Check a measured K shape: first the interaction bound, which no budget lifts
+    /// (`ProofLimit`), then its estimated memory, padded cells and GKR floor (`BudgetLimit`).
     pub(crate) fn check_shape(self, shape: crate::cut::KernelShape) -> Result<()> {
-        self.check_padded(shape.padded_cells)?;
-        let reserve = Self::gkr_mib(shape.gkr_leaves);
+        let slots = Self::interaction_slots(shape);
+        if slots >= Self::INTERACTION_BOUND {
+            return Err(ProofLimit(format!(
+                "K trace has {slots} LogUp interaction slots, at or above the proof system's bound \
+                 of {}: it cannot be proved as one K at any --memory-mib",
+                Self::INTERACTION_BOUND
+            ))
+            .into());
+        }
+        let reserve = Self::shape_mib(shape);
         if reserve > self.memory_mib {
-            return Err(BudgetLimit(format!("K trace has {} GKR leaves and needs an estimated {reserve} MiB within a {} MiB budget", shape.gkr_leaves, self.memory_mib)).into());
+            return Err(BudgetLimit(format!(
+                "K trace has {} padded cells and {} GKR leaves and needs an estimated {reserve} MiB \
+                 within a {} MiB budget",
+                shape.padded_cells, shape.gkr_leaves, self.memory_mib
+            ))
+            .into());
         }
         Ok(())
     }
@@ -880,6 +925,40 @@ mod tests {
         assert_eq!(coverage.get("A.B", 7, false).unwrap().rule_rows, Some(9));
         assert!(coverage.get("A.B", 2, false).is_none());
         assert_eq!(coverage.get("A.B", 2, true).unwrap().rule_rows, Some(6));
+        Ok(())
+    }
+    #[test]
+    fn a_nested_block_over_budget_is_excluded_with_its_refusal() -> Result<()> {
+        let src =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/NestedAdmission.ndjson");
+        let budget = Budget {
+            rows: 100,
+            memory_mib: 10_240,
+        };
+        let selection = Selection {
+            names: HashSet::from(["Rose".into()]),
+            ..Default::default()
+        };
+        let plan = plan_selected(
+            &src,
+            &Coverage::default(),
+            budget,
+            Mode::Assume,
+            None,
+            &selection,
+        )?;
+        let rose = plan
+            .inventory
+            .excluded
+            .iter()
+            .find(|e| e.unit == "Rose")
+            .expect("Rose is refused");
+        assert!(
+            rose.reason.starts_with("Rose cannot be cut: it needs ")
+                && rose.reason.contains("plan with --rows "),
+            "{}",
+            rose.reason
+        );
         Ok(())
     }
     #[test]

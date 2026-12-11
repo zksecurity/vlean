@@ -423,7 +423,7 @@ fn measured_shape_matches_full_traces() {
         }
         assert_eq!(
             circuit.measure_shape_owned(cert, &vk).unwrap(),
-            (cells, (lifted + 1).next_power_of_two()),
+            (cells, (lifted + 1).next_power_of_two(), lifted),
             "{label}",
         );
     }

@@ -1492,7 +1492,7 @@ pub fn measure_shape(
     circuit: &KernelCircuit,
     certificate: Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
-) -> Result<(u64, u64)> {
+) -> Result<(u64, u64, u64)> {
     let (cert, mut witness) = prepare(certificate, &mut |_| ())?;
     let buses = [
         Bus::AbstractionScope,
@@ -1554,7 +1554,7 @@ pub fn measure_shape(
     } else {
         1 << (l_skip + calculate_n_logup(l_skip, interactions))
     };
-    Ok((cells, leaves))
+    Ok((cells, leaves, interactions))
 }
 
 /// The traces and the lookups left without a provider. For tests.

@@ -30,14 +30,16 @@ pub trait KernelTraces {
         vk: &MultiStarkVerifyingKey<SC>,
     ) -> eyre::Result<Traces>;
 
-    /// Return the exact padded main-trace cell count and the number of GKR leaves.
+    /// Return the exact padded main-trace cell count, the number of GKR leaves and the LogUp
+    /// interaction slots: every AIR's interaction count times its height raised to `2^l_skip`,
+    /// the sum the verifying key's trace-height constraint bounds.
     /// Only evaluate lookup buses that determine generated table sizes. This does not
     /// validate the certificate or require the remaining lookup messages to balance.
     fn measure_shape_owned(
         &self,
         certificate: vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
-    ) -> eyre::Result<(u64, u64)>;
+    ) -> eyre::Result<(u64, u64, u64)>;
 }
 
 impl KernelTraces for KernelCircuit {
@@ -61,7 +63,7 @@ impl KernelTraces for KernelCircuit {
         &self,
         certificate: vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
-    ) -> eyre::Result<(u64, u64)> {
+    ) -> eyre::Result<(u64, u64, u64)> {
         check_certificate(&certificate)?;
         witness::measure_shape(self, certificate, vk)
     }
