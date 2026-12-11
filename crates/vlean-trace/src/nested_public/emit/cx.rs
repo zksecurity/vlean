@@ -59,6 +59,11 @@ pub struct Cx<'a> {
     /// (`NpAnchor`) are derived rather than stated.
     pub sealed: bool,
     rows: HashSet<String>,
+    /// Translations of shared subterms: the id of the subterm at an `Rc` address under the
+    /// universe names whose fingerprint is the second key. The `Rc` is kept so that its address
+    /// is not reused for another term. Without it, every row re-translated its terms node by
+    /// node, which made the emission quadratic in the size of the block's terms.
+    terms: std::collections::HashMap<(usize, u64), (Rc<Expr>, Id)>,
     assumed: Vec<(&'static str, Vec<Id>)>,
     assumed_set: HashSet<(&'static str, Vec<Id>)>,
     derived: HashSet<(&'static str, Vec<Id>)>,
@@ -87,6 +92,7 @@ impl<'a> Cx<'a> {
             roots: Rc::new(vec![]),
             sealed: false,
             rows: HashSet::new(),
+            terms: std::collections::HashMap::new(),
             assumed: vec![],
             assumed_set: HashSet::new(),
             derived: HashSet::new(),
@@ -331,11 +337,32 @@ impl<'a> Cx<'a> {
 
     /// A con-leche term whose universe names are positions in `ps`.
     pub fn e_in(&mut self, e: &Expr, ps: &[Name]) -> Id {
+        let fp = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            ps.hash(&mut h);
+            h.finish()
+        };
+        self.e_node(e, ps, fp)
+    }
+
+    /// [`Cx::e_in`] of the shared subterm `e`, translated once per universe names.
+    fn e_rc(&mut self, e: &Rc<Expr>, ps: &[Name], fp: u64) -> Id {
+        let key = (Rc::as_ptr(e) as usize, fp);
+        if let Some((_, id)) = self.terms.get(&key) {
+            return *id;
+        }
+        let id = self.e_node(e, ps, fp);
+        self.terms.insert(key, (e.clone(), id));
+        id
+    }
+
+    fn e_node(&mut self, e: &Expr, ps: &[Name], fp: u64) -> Id {
         let node = match e {
             Expr::BVar(i) => c::ExprNode::Bvar { index: *i },
             Expr::FVar(i, ty) => c::ExprNode::Fvar {
                 level: *i,
-                ty: self.e_in(ty, ps),
+                ty: self.e_rc(ty, ps, fp),
             },
             Expr::Sort(u) => c::ExprNode::Sort {
                 level: self.l_in(u, ps),
@@ -348,21 +375,21 @@ impl<'a> Cx<'a> {
                 }
             }
             Expr::App(f, a) => c::ExprNode::App {
-                function: self.e_in(f, ps),
-                argument: self.e_in(a, ps),
+                function: self.e_rc(f, ps, fp),
+                argument: self.e_rc(a, ps, fp),
             },
             Expr::Lam(a, b) => c::ExprNode::Lam {
-                domain: self.e_in(a, ps),
-                body: self.e_in(b, ps),
+                domain: self.e_rc(a, ps, fp),
+                body: self.e_rc(b, ps, fp),
             },
             Expr::ForallE(a, b) => c::ExprNode::Pi {
-                domain: self.e_in(a, ps),
-                body: self.e_in(b, ps),
+                domain: self.e_rc(a, ps, fp),
+                body: self.e_rc(b, ps, fp),
             },
             Expr::LetE(t, v, b) => c::ExprNode::Let {
-                ty: self.e_in(t, ps),
-                value: self.e_in(v, ps),
-                body: self.e_in(b, ps),
+                ty: self.e_rc(t, ps, fp),
+                value: self.e_rc(v, ps, fp),
+                body: self.e_rc(b, ps, fp),
             },
             Expr::Lit(Literal::NatVal(n)) => c::ExprNode::Nat {
                 digits: nat_digits(n.limbs()),
@@ -371,7 +398,7 @@ impl<'a> Cx<'a> {
             Expr::Proj(n, i, t) => c::ExprNode::Proj {
                 structure: self.slot(*n),
                 index: *i,
-                target: self.e_in(t, ps),
+                target: self.e_rc(t, ps, fp),
             },
         };
         self.node(node)
