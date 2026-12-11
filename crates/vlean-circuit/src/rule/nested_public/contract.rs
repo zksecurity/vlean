@@ -1099,7 +1099,7 @@ pub(crate) fn np_grp_check(cert: &Key, hi_p: E, us: E, ds: E, g_n: E, g_t: E, j:
     )
 }
 
-/// `NpGrpNews(block:EA, first:N, hi_p:N, us:LA, ds:EA, g_n:EA, g_t:EA, j:N, keys:EA, holes:EA, bases:EA)`: `grpKeys`/`grpNews`/`grpHoles` of the first `j`
+/// `NpGrpNews(block:EA, first:N, hi_p:N, us:LA, ds:EA, g_n:EA, g_t:EA, j:N, keys:EA, holes:EA, bases:EA)`: `keys`/`bases` = `grpKeys`/`grpNews` of `grp.drop j` (suffix `map`); `holes` carried unchanged = the reader's `NpMap` op 12 output (v2.11)
 pub(crate) fn np_grp_news(
     cert: &Key,
     hi_p: E,
@@ -1194,7 +1194,7 @@ pub(crate) fn np_ctor_entry(cert: &Key, container: E, k: E, ok: E, n_pc: E, n_f:
     )
 }
 
-/// `NpContainer(block:EA, first:N, container:C, i:N, acc:EA, first_pc:N)`: `caps.ctors.take i` filtered; `first` = nPc of the first kept entry (0 if none)
+/// `NpContainer(block:EA, first:N, container:C, i:N, acc:EA, first_pc:N)`: `(caps.ctors.drop i).filterMap …` (suffix); `firstPc` = the head's nPc (0 if empty); read at 0 (v2.11)
 pub(crate) fn np_container(cert: &Key, container: E, i: E, acc: E, first_pc: E) -> Fact<6> {
     Fact(
         Bus::NpContainer,
@@ -2051,7 +2051,7 @@ pub(crate) fn np_ctor_ok(cert: &Key, t: E, j: E) -> Fact<4> {
     Fact(Bus::NpCtorOk, [cert[0].clone(), cert[1].clone(), t, j])
 }
 
-/// `NpRecFlag(block:EA, first:N, t:N, j:N, acc:N)`: C9 running OR
+/// `NpRecFlag(block:EA, first:N, t:N, j:N, acc:N)`: C9 `syntacticRecursive` from `(t, j)` on: `(ctors_t.drop j).any p || (members.drop (t+1)).any …` (v2.11)
 pub(crate) fn np_rec_flag(cert: &Key, t: E, j: E, acc: E) -> Fact<5> {
     Fact(
         Bus::NpRecFlag,

@@ -415,7 +415,7 @@ pub enum Bus {
     NpProgScoped = 298,
     /// `NpGrpCheck(block:EA, first:N, hi_p:N, us:LA, ds:EA, g_n:EA, g_t:EA, j:N)`: `hinst ∧ hkty` for members `≥ j`
     NpGrpCheck = 299,
-    /// `NpGrpNews(block:EA, first:N, hi_p:N, us:LA, ds:EA, g_n:EA, g_t:EA, j:N, keys:EA, holes:EA, bases:EA)`: `grpKeys`/`grpNews`/`grpHoles` of the first `j`
+    /// `NpGrpNews(block:EA, first:N, hi_p:N, us:LA, ds:EA, g_n:EA, g_t:EA, j:N, keys:EA, holes:EA, bases:EA)`: `keys`/`bases` = `grpKeys`/`grpNews` of `grp.drop j` (suffix `map`); `holes` carried unchanged = the reader's `NpMap` op 12 output (v2.11)
     NpGrpNews = 300,
     /// `NpU4(block:EA, first:N, hi:N, ks:EA, nds:EA, cur:E, i:N)`: U4 for fields `≥ i`
     NpU4 = 301,
@@ -431,7 +431,7 @@ pub enum Bus {
     NpKeyAt = 306,
     /// `NpCtorEntry(block:EA, first:N, container:C, k:C, ok:N, n_pc:N, n_f:N)`: `nestCtorEntry C (find k)`
     NpCtorEntry = 307,
-    /// `NpContainer(block:EA, first:N, container:C, i:N, acc:EA, first_pc:N)`: `caps.ctors.take i` filtered; `first` = nPc of the first kept entry (0 if none)
+    /// `NpContainer(block:EA, first:N, container:C, i:N, acc:EA, first_pc:N)`: `(caps.ctors.drop i).filterMap …` (suffix); `firstPc` = the head's nPc (0 if empty); read at 0 (v2.11)
     NpContainer = 308,
     /// `NpContainerRes(block:EA, first:N, container:C, n_pc:N, cs:EA)`: `nestContainer ctx C = some (nPc, cs)`
     NpContainerRes = 309,
@@ -673,7 +673,7 @@ pub enum Bus {
     NpMemIdx = 418,
     /// `NpCtorOk(block:EA, first:N, t:N, j:N)`: C10, C19
     NpCtorOk = 419,
-    /// `NpRecFlag(block:EA, first:N, t:N, j:N, acc:N)`: C9 running OR
+    /// `NpRecFlag(block:EA, first:N, t:N, j:N, acc:N)`: C9 `syntacticRecursive` from `(t, j)` on: `(ctors_t.drop j).any p || (members.drop (t+1)).any …` (v2.11)
     NpRecFlag = 420,
     /// `NpOk(block:EA, first:N, g:N)`: group `g` done (0 header … 9 aux)
     NpOk = 421,
