@@ -320,3 +320,41 @@ fn provide_once_facts_are_counted_in_the_replay() {
         .to_string();
     assert!(error.contains("provided 1 times, read 0 times"), "{error}");
 }
+
+/// The nested admission builders agree with the circuit's chains: the root `Rows::nested_root`
+/// gives publication rows is the state the `block-spec-prefix` chain reaches over the members'
+/// specifications (what `np-view-blocktype` reads), and a `bldigest` row replays.
+#[test]
+fn nested_admission_builders_agree_with_the_prefix_chain() {
+    let mut rows = Rows::new();
+    let one = {
+        let zero = rows.zero();
+        rows.succ(zero)
+    };
+    let sort = rows.sort(one);
+    let ind = rows.admitted_slot(vlean_cert::SlotKind::Inductive, "T", 0, sort, None, 5);
+    let lnil = rows.levels(&[]);
+    let t = rows.cnst(ind, lnil);
+    let ctor = rows.admitted_slot(vlean_cert::SlotKind::Constructor, "T.mk", 0, t, None, 5);
+    let block = rows.exprs(&[t]);
+    let root = rows.nested_root(0, 0, block, &[(ind, &[ctor])]);
+    let relative = |rows: &Rows, slot: u64| {
+        let ty = rows.certificate().slots.rows[slot as usize].node.ty;
+        let d = vlean_refcheck::test_support::block_digest(rows.certificate(), block, ty).unwrap();
+        hash::from_u32s(d)
+    };
+    let name = |rows: &Rows, slot: u64| {
+        hash::from_u32s(rows.certificate().slots.rows[slot as usize].node.name)
+    };
+    let spec = hash::ind_spec(&hash::IndSpec {
+        name: name(&rows, ind),
+        ty: relative(&rows, ind),
+        ctors: vec![(name(&rows, ctor), relative(&rows, ctor))],
+    })
+    .unwrap();
+    let start = hash::hash_tagged(hash::tag::ADDR_BLOCK, &[0, 0, 1], &[]).unwrap();
+    assert_eq!(hash::to_u32s(&hash::compress(&start, &spec)), root);
+    // The block-relative digest of `T.mk`'s type reads `T` by position, not by address.
+    let d = rows.bldigest(block, t);
+    assert_eq!(hash::from_u32s(d), relative(&rows, ctor));
+}
