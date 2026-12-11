@@ -2,6 +2,8 @@
 //! a rejected control built with `super::harness::Rows`, the readings of one recursor's two
 //! rules end to end, and `recFire`, `minorsOf` and both iota readings against their
 //! `vlean-conleche` mirrors.
+use std::collections::{BTreeSet, HashMap};
+
 use vlean_circuit::air::Bus;
 use vlean_conleche::classes::{BlockShape, MemberShape, RecShape};
 use vlean_conleche::env::{ConstantVal, RecRule, RecRuleFire};
@@ -293,6 +295,9 @@ impl Scenario {
 /// `iotaFrame` rows (`np-iota-frame`) of recursor `rec`, if the frame exists.
 fn frame_rows(b: &mut Block, rec: &Rec) -> Option<FrameIds> {
     let rp = b.hdr[H_REC_PREFIX];
+    if !frame_reads(rp, rec.n_idx, &rec.ty) {
+        return None;
+    }
     let (pre, rest, pre_id, rest_id) = assume_strip(b, &rec.ty, rp)?;
     let (doms, body, doms_id, body_id) = assume_strip(b, &rest, rec.n_idx + 1)?;
     let Cl::BVar(k) = *cl::get_app_fn(&body) else {
@@ -336,6 +341,26 @@ fn frame_rows(b: &mut Block, rec: &Rec) -> Option<FrameIds> {
         ids: [pre_id, doms_id, body_id, u_id],
         k,
     })
+}
+
+/// Whether every premise of `np-iota-frame` can be met on `ty` at `rP`, `nIdx` (read before any
+/// row is added, so that a refused frame leaves no fact stated).
+fn frame_reads(rp: u64, n_idx: u64, ty: &Cl) -> bool {
+    let Some((pre, rest)) = cl::strip_pis(rp, ty) else {
+        return false;
+    };
+    let Some((_, body)) = cl::strip_pis(n_idx + 1, &rest) else {
+        return false;
+    };
+    let Cl::BVar(k) = *cl::get_app_fn(&body) else {
+        return false;
+    };
+    let length = pre.len() as u64;
+    if !(n_idx < k && k < n_idx + 1 + length) {
+        return false;
+    }
+    let at = (length - 1 - (k - (n_idx + 1))) as usize;
+    matches!(cl::pi_binders(&pre[at]).1, Cl::Sort(_))
 }
 
 struct FrameIds {
@@ -1492,4 +1517,542 @@ fn iotaall() {
         Expect::Air(air_of(&m, "np-iota-iotaall-next")),
         "iota loop advancing early",
     );
+}
+
+// Comparisons on the con-leche differential corpus.
+
+/// The s-expression reader of the con-leche differential tests.
+#[path = "../../../../../vlean-conleche/tests/common/mod.rs"]
+#[allow(dead_code, unused_imports, clippy::all)]
+pub(super) mod clc;
+
+/// The con-leche corpus (`crates/vlean-conleche/tests/fixtures/corpus.sexp`, the output of
+/// `tests/lean/Corpus.lean`): its definitions and the inputs of the cases of `funs`.
+pub(super) struct Corpus {
+    pub(super) defs: HashMap<String, clc::S>,
+    pub(super) cases: Vec<(String, Vec<clc::S>)>,
+}
+
+pub(super) fn corpus(funs: &[&str]) -> Corpus {
+    let text = include_str!("../../../../../vlean-conleche/tests/fixtures/corpus.sexp");
+    let (mut defs, mut cases) = (HashMap::new(), Vec::new());
+    for line in text.lines() {
+        if line.starts_with("(def ") {
+            let clc::S::F(v) = clc::parse(line) else {
+                panic!("{line}")
+            };
+            let clc::S::A(id) = &v[1] else { panic!() };
+            defs.insert(id.clone(), v[2].clone());
+        } else if line.starts_with("(case ")
+            && funs.iter().any(|fun| line.split(' ').nth(2) == Some(fun))
+        {
+            let clc::S::F(v) = clc::parse(line) else {
+                panic!("{line}")
+            };
+            let (clc::S::A(fun), clc::S::F(args)) = (&v[2], &v[3]) else {
+                panic!("{line}")
+            };
+            cases.push((fun.clone(), args[1..].to_vec()));
+        }
+    }
+    Corpus { defs, cases }
+}
+
+/// A certificate with many slots, for the corpus's constant names.
+pub(super) fn corpus_block() -> Block {
+    Block::from_cert(emit(
+        INDUCTIVES,
+        &[
+            "Nat",
+            "List",
+            "Prod",
+            "Chain",
+            "BranchPair",
+            "VecLike",
+            "IndexedField",
+            "Ticket",
+            "Package",
+            "NatBox",
+            "UniverseBox",
+            "ReducedField",
+            "ErasedField",
+            "AnnotatedField",
+            "AnnotatedRec",
+            "SmallChoice",
+            "PropCycle",
+            "FamilyEmpty",
+            "Eq",
+            "And",
+            "Or",
+            "Bool",
+        ],
+    ))
+}
+
+/// An injective renaming of the corpus's constant names to the certificate's slots: names that
+/// are projected from (or that `inductive` lists) go to inductive slots. Con-leche's functions
+/// only compare names, so a function commutes with the renaming.
+pub(super) struct Rename {
+    map: HashMap<u64, u64>,
+    inductive: Vec<u64>,
+    other: Vec<u64>,
+}
+
+impl Rename {
+    pub(super) fn new(cert: &vlean_cert::Certificate, inductive: &BTreeSet<u64>) -> Self {
+        let (mut ind, mut other) = (Vec::new(), Vec::new());
+        for row in &cert.slots.rows {
+            let id = row.id(cert.slots.providers).unwrap();
+            if row.node.kind == vlean_cert::SlotKind::Inductive {
+                ind.push(id);
+            } else {
+                other.push(id);
+            }
+        }
+        let mut rename = Self {
+            map: HashMap::new(),
+            inductive: ind,
+            other,
+        };
+        for &name in inductive {
+            let slot = rename.inductive.pop().expect("enough inductive slots");
+            rename.map.insert(name, slot);
+        }
+        rename
+    }
+
+    pub(super) fn slot(&mut self, name: u64) -> u64 {
+        if let Some(&slot) = self.map.get(&name) {
+            return slot;
+        }
+        let slot = self
+            .other
+            .pop()
+            .or_else(|| self.inductive.pop())
+            .expect("enough slots");
+        self.map.insert(name, slot);
+        slot
+    }
+
+    pub(super) fn e(&mut self, e: &Cl) -> Cl {
+        use std::rc::Rc;
+        match e {
+            Cl::FVar(i, ty) => Cl::FVar(*i, Rc::new(self.e(ty))),
+            Cl::Const(n, us) => Cl::Const(self.slot(*n), us.clone()),
+            Cl::App(f, a) => Cl::App(Rc::new(self.e(f)), Rc::new(self.e(a))),
+            Cl::Lam(t, b) => Cl::Lam(Rc::new(self.e(t)), Rc::new(self.e(b))),
+            Cl::ForallE(t, b) => Cl::ForallE(Rc::new(self.e(t)), Rc::new(self.e(b))),
+            Cl::LetE(t, v, b) => {
+                Cl::LetE(Rc::new(self.e(t)), Rc::new(self.e(v)), Rc::new(self.e(b)))
+            }
+            Cl::Proj(s, i, t) => Cl::Proj(self.slot(*s), *i, Rc::new(self.e(t))),
+            other => other.clone(),
+        }
+    }
+
+    pub(super) fn rule(&mut self, rl: &RecRule) -> RecRule {
+        RecRule {
+            ctor: self.slot(rl.ctor),
+            nfields: rl.nfields,
+            fire: match &rl.fire {
+                RecRuleFire::Nested(us, pins) => {
+                    RecRuleFire::Nested(us.clone(), pins.iter().map(|p| self.e(p)).collect())
+                }
+                other => other.clone(),
+            },
+            rhs: self.e(&rl.rhs),
+        }
+    }
+}
+
+/// The names `e` projects from.
+pub(super) fn projected(e: &Cl, out: &mut BTreeSet<u64>) {
+    match e {
+        Cl::Proj(s, _, t) => {
+            out.insert(*s);
+            projected(t, out);
+        }
+        Cl::FVar(_, t) => projected(t, out),
+        Cl::App(a, b) | Cl::Lam(a, b) | Cl::ForallE(a, b) => {
+            projected(a, out);
+            projected(b, out);
+        }
+        Cl::LetE(a, b, c) => {
+            for x in [a, b, c] {
+                projected(x, out);
+            }
+        }
+        _ => (),
+    }
+}
+
+/// Whether the harness can store `e`: every `fvar`'s type closed and below its level, natural
+/// literals of one small digit.
+pub(super) fn storable(e: &Cl) -> bool {
+    match e {
+        Cl::FVar(i, ty) => cl::bvar_b(ty) == 0 && cl::fvar_b(ty) <= *i && storable(ty),
+        Cl::Lit(cl::Literal::NatVal(n)) => match n.limbs() {
+            [] => true,
+            [v] => *v < 1 << 24,
+            _ => false,
+        },
+        Cl::App(a, b) | Cl::Lam(a, b) | Cl::ForallE(a, b) => storable(a) && storable(b),
+        Cl::LetE(a, b, c) => storable(a) && storable(b) && storable(c),
+        Cl::Proj(_, _, t) => storable(t),
+        _ => true,
+    }
+}
+
+/// The `LevelParams([param 0, …, param (n-1)], 0)` rows; returns the array.
+fn lparams_rows(b: &mut Block, n: u64) -> u64 {
+    let params: Vec<_> = (0..n).map(|i| b.rows.param(i)).collect();
+    let nil = b.rows.levels(&[]);
+    b.rows.row("lparams-nil", &[("us", nil), ("start", 0)]);
+    for j in 0..params.len() {
+        let (us, p) = (b.rows.levels(&params[..=j]), b.rows.levels(&params[..j]));
+        b.rows.row(
+            "lparams-snoc",
+            &[("us", us), ("start", 0), ("p", p), ("u", params[j])],
+        );
+    }
+    b.rows.levels(&params)
+}
+
+/// The `partsat` row of rule `i` of `rec` read through the constructor `cvj` (level parameters
+/// `[0, …]`, so `L = 0`), as `iotaPartsAt cvj cnP mI rP rl` reads it, if every premise holds;
+/// returns `(fd, idx, us, params)` ids. Nothing is added when a premise fails.
+#[allow(clippy::too_many_arguments)]
+fn parts_at_rows(
+    b: &mut Block,
+    rec: &Rec,
+    i: u64,
+    cvj: &ConstantVal,
+    cnp: u64,
+    mi: u64,
+    rp: u64,
+    rl: &RecRule,
+) -> Option<[u64; 4]> {
+    let arity = cvj.level_params.len() as u64;
+    let (lvls, params) = match &rl.fire {
+        RecRuleFire::Plain => (
+            (0..arity).map(ClLevel::Param).collect::<Vec<_>>(),
+            (0..cnp.min(rp))
+                .map(|j| cl::bvar(rp - 1 - j))
+                .collect::<Vec<_>>(),
+        ),
+        RecRuleFire::Nested(lvls, pins) => (lvls.clone(), pins.clone()),
+        RecRuleFire::Levels(_) => return None,
+    };
+    let ct = cl::instantiate_level_params(&cvj.level_params, &lvls, &cvj.ty);
+    let (_, cbody) = cl::strip_pis(cnp, &ct)?;
+    let rev: Vec<_> = params.iter().rev().cloned().collect();
+    let inst = cl::instantiate_lift(&cbody, &rev, 0);
+    let (_, concl) = cl::strip_pis(rl.nfields, &inst)?;
+    let idx: Vec<_> = cl::get_app_args(&concl)
+        .into_iter()
+        .skip(cnp as usize)
+        .collect();
+    if !(params.len() as u64 == cnp && rp <= mi && idx.len() as u64 == mi - rp) {
+        return None;
+    }
+    let ty = store(&mut b.rows, &cvj.ty);
+    let rhs = store(&mut b.rows, &rl.rhs);
+    b.assume(Bus::NpRuleE, &[rec.r, i, rl.ctor, rl.nfields, rhs, rhs]);
+    b.assume(Bus::NpFCtor, &[rl.ctor, arity, ty, cnp, rl.nfields]);
+    rec.assume(b);
+    b.assume_hdr(&[]);
+    let (lvls_id, params_id) = (
+        super::np_recursor::store_levels(&mut b.rows, &lvls),
+        store_all(&mut b.rows, &params),
+    );
+    let mut fields = vec![("r", rec.r), ("i", i)];
+    fields.extend(named(&RULE, &[rl.ctor, rl.nfields, rhs, rhs]));
+    fields.extend(named(&REC, &rec.values(b)));
+    fields.extend(b.hdr_fields());
+    let rule = if matches!(rl.fire, RecRuleFire::Plain) {
+        b.assume(Bus::NpFire, &[rec.r, 0, 0, 0]);
+        assert_eq!(lparams_rows(b, arity), lvls_id);
+        b.rows.assume(Bus::NpBvarSeq, &[params_id, rp]);
+        fields.extend([("lv", lvls_id), ("ps", params_id)]);
+        "np-iota-partsat-plain"
+    } else {
+        b.assume(Bus::NpFire, &[rec.r, 1, lvls_id, params_id]);
+        fields.extend([("lvls", lvls_id), ("pins", params_id)]);
+        "np-iota-partsat-nested"
+    };
+    let ct_id = store(&mut b.rows, &ct);
+    b.rows.assume(Bus::NpLInst, &[ty, lvls_id, ct_id]);
+    let (_, _, cpre, cbody_id) = assume_strip(b, &ct, cnp).unwrap();
+    reverse_rows(b, &params);
+    let (rev_id, inst_id) = (store_all(&mut b.rows, &rev), store(&mut b.rows, &inst));
+    b.rows
+        .assume(Bus::NpInstLift, &[cbody_id, rev_id, 0, inst_id]);
+    let (_, _, fd_id, concl_id) = assume_strip(b, &inst, rl.nfields).unwrap();
+    let (_, _, ch, cargs) = spine_of(b, &concl);
+    let idx_id = store_all(&mut b.rows, &idx);
+    b.rows.assume(Bus::NpDropL, &[cargs, cnp, idx_id]);
+    fields.extend([
+        ("arity", arity),
+        ("ctype", ty),
+        ("cnp", cnp),
+        ("cnf", rl.nfields),
+        ("ct", ct_id),
+        ("cpre", cpre),
+        ("cbody", cbody_id),
+        ("rev", rev_id),
+        ("inst", inst_id),
+        ("fd", fd_id),
+        ("concl", concl_id),
+        ("ch", ch),
+        ("cargs", cargs),
+        ("idx", idx_id),
+    ]);
+    b.row(rule, &fields);
+    Some([fd_id, idx_id, lvls_id, params_id])
+}
+
+/// The `partsof` rows (frame, minors, parts) of rule `i` of `rec` with rule `rl`, as
+/// `iotaPartsOf cv mI rP i rl` reads it, if every premise holds; returns `(fd, idx, us,
+/// params)` ids. Nothing is added when a premise fails.
+fn parts_of_case(b: &mut Block, rec: &Rec, i: u64, rl: &RecRule) -> Option<[u64; 4]> {
+    let rp = b.hdr[H_REC_PREFIX];
+    let n_idx = rec.n_idx;
+    if !frame_reads(rp, n_idx, &rec.ty) {
+        return None;
+    }
+    let (pre, rest) = cl::strip_pis(rp, &rec.ty).unwrap();
+    let (doms, body) = cl::strip_pis(n_idx + 1, &rest).unwrap();
+    let Cl::BVar(k) = *cl::get_app_fn(&body) else {
+        unreachable!()
+    };
+    let mot = rp + n_idx - k;
+    let q = *minors_of(&pre, mot).get(i as usize)?;
+    cl::strip_pis(rl.nfields, &pre[q as usize])?;
+    let Cl::Const(..) = cl::get_app_fn(&doms[n_idx as usize]) else {
+        return None;
+    };
+    let f = frame_rows(b, rec).unwrap();
+    let acc = minors_rows(b, rec.r, &f, mot);
+    assert_eq!(acc, minors_of(&pre, mot));
+    let rhs = store(&mut b.rows, &rl.rhs);
+    let rule = named(&RULE, &[rl.ctor, rl.nfields, rhs, rhs]);
+    b.assume(Bus::NpRuleE, &[rec.r, i, rl.ctor, rl.nfields, rhs, rhs]);
+    Some(parts_of_rows(b, rec, &rule, i, rl.nfields, &f, &acc))
+}
+
+/// The parts as stored ids.
+fn parts_ids(b: &mut Block, p: &vlean_conleche::iota::IotaParts) -> [u64; 4] {
+    [
+        store_all(&mut b.rows, &p.field_doms),
+        store_all(&mut b.rows, &p.idx),
+        super::np_recursor::store_levels(&mut b.rows, &p.us),
+        store_all(&mut b.rows, &p.params),
+    ]
+}
+
+/// On the corpus's `iotaFrame`, `iotaPartsOf` and `iotaPartsAt` cases (recursors of the corpus
+/// blocks: `Nat`, lists and vectors with parameters and indices, several motives (`Ev`, `T2`,
+/// `Rose`), reflexive fields (`Wt`), nested auxiliaries (`Rose`, `T2`) and constructors with
+/// level parameters), the rows derive the frame and both readings exactly where con-leche's
+/// functions return `some`, with the same parts, and both checkers accept every derivation.
+#[test]
+fn readings_agree_with_conleche_corpus() {
+    let m = Mutations::new();
+    let corpus = corpus(&["iotaFrame", "iotaPartsOf", "iotaPartsAt"]);
+    let d = clc::D { defs: &corpus.defs };
+    let mut b = corpus_block();
+    let mut inductive = BTreeSet::new();
+    for (_, args) in &corpus.cases {
+        projected(&d.cv(&args[0]).ty, &mut inductive);
+    }
+    let mut rename = Rename::new(b.rows.certificate(), &inductive);
+    let mut seen: HashMap<(String, bool), usize> = HashMap::new();
+    let mut skipped = 0;
+    for (n, (fun, args)) in corpus.cases.iter().enumerate() {
+        let cv = d.cv(&args[0]);
+        let (mi, rp) = match fun.as_str() {
+            "iotaPartsAt" => (d.nat(&args[2]), d.nat(&args[3])),
+            _ => (d.nat(&args[1]), d.nat(&args[2])),
+        };
+        let rl = (fun != "iotaFrame").then(|| d.rule(&args[4]));
+        let plain_levels = cv
+            .level_params
+            .iter()
+            .copied()
+            .eq(0..cv.level_params.len() as u64);
+        if mi < rp
+            || !storable(&cv.ty)
+            || rl.as_ref().is_some_and(|rl| !storable(&rl.rhs))
+            || (fun == "iotaPartsAt" && !plain_levels)
+        {
+            skipped += 1;
+            continue;
+        }
+        let cv = ConstantVal {
+            name: rename.slot(cv.name),
+            level_params: cv.level_params.clone(),
+            ty: rename.e(&cv.ty),
+        };
+        let rl = rl.map(|rl| rename.rule(&rl));
+        b.key[1] = 1000 + n as u64;
+        b.hdr[H_REC_PREFIX] = rp;
+        let rec = Rec {
+            r: 0,
+            slot: cv.name,
+            n_idx: mi - rp,
+            tgt: 0,
+            n_rules: 1,
+            ty: if fun == "iotaPartsAt" {
+                cl::sort0()
+            } else {
+                cv.ty.clone()
+            },
+        };
+        let (got, expected) = match fun.as_str() {
+            "iotaFrame" => {
+                let expected = vlean_conleche::iota::iota_frame(&cv, mi, rp).map(|(p, q, e, u)| {
+                    [
+                        store_all(&mut b.rows, &p),
+                        store_all(&mut b.rows, &q),
+                        store(&mut b.rows, &e),
+                        super::np_recursor::store_level(&mut b.rows, &u),
+                    ]
+                });
+                (frame_rows(&mut b, &rec).map(|f| f.ids), expected)
+            }
+            "iotaPartsOf" => {
+                let (i, rl) = (d.nat(&args[3]), rl.unwrap());
+                let expected = iota_parts_of(&cv, mi, rp, i, &rl).map(|p| parts_ids(&mut b, &p));
+                (parts_of_case(&mut b, &rec, i, &rl), expected)
+            }
+            _ => {
+                let (cnp, rl) = (d.nat(&args[1]), rl.unwrap());
+                let expected = iota_parts_at(&cv, cnp, mi, rp, &rl).map(|p| parts_ids(&mut b, &p));
+                (
+                    parts_at_rows(&mut b, &rec, 0, &cv, cnp, mi, rp, &rl),
+                    expected,
+                )
+            }
+        };
+        assert_eq!(got, expected, "case {n} {fun}");
+        *seen.entry((fun.clone(), got.is_some())).or_default() += 1;
+    }
+    for fun in ["iotaFrame", "iotaPartsOf", "iotaPartsAt"] {
+        for some in [true, false] {
+            assert!(
+                seen.get(&(fun.into(), some)).is_some_and(|&k| k >= 3),
+                "{seen:?}"
+            );
+        }
+    }
+    eprintln!("readings: {seen:?}, {skipped} skipped");
+    assert!(skipped * 5 < corpus.cases.len(), "{skipped} skipped");
+    b.rows.accept(&m);
+}
+
+/// `rule-ann` on the corpus's `L` (lists with one type parameter at a level parameter): both
+/// readings of each rule, the plain firing, the parameter domains (`Sort (u+1)` on both sides,
+/// read at the constructor's level `param 0`) and the field domains related by `AnnotationEqAt`.
+#[test]
+fn rule_ann_on_a_corpus_block_with_parameters() {
+    let m = Mutations::new();
+    let corpus = corpus(&["iotaPartsOf"]);
+    let d = clc::D { defs: &corpus.defs };
+    let mut b = corpus_block();
+    let mut rename = Rename::new(b.rows.certificate(), &BTreeSet::new());
+    let cv = d.cv(&clc::f("ref", vec![clc::a("L_r0")]));
+    let ty = rename.e(&cv.ty);
+    let (mi, rp, cnp) = (4, 4, 1);
+    b.hdr[H_REC_PREFIX] = rp;
+    let rec = Rec {
+        r: 0,
+        slot: rename.slot(cv.name),
+        n_idx: mi - rp,
+        tgt: 0,
+        n_rules: 2,
+        ty: ty.clone(),
+    };
+    for i in 0..2u64 {
+        let rl = rename.rule(&d.rule(&clc::f("ref", vec![clc::a(&format!("L_r0_l{i}"))])));
+        let cvj = d.cv(&clc::f("ref", vec![clc::a(&format!("L_r0_l{i}_ctor"))]));
+        let cvj = ConstantVal {
+            name: rl.ctor,
+            level_params: cvj.level_params.clone(),
+            ty: rename.e(&cvj.ty),
+        };
+        let minor = parts_of_case(&mut b, &rec, i, &rl).unwrap();
+        let ctor = parts_at_rows(&mut b, &rec, i, &cvj, cnp, mi, rp, &rl).unwrap();
+        assert_eq!(minor[1..], ctor[1..]);
+        // `ParamsAnnotationAt`: the stream type's and the constructor's first `cnP` domains.
+        let (rd, rr, rd_id, rr_id) = assume_strip(&mut b, &ty, cnp).unwrap();
+        let lv = lparams_rows(&mut b, 1);
+        let ct = cl::instantiate_level_params(&cvj.level_params, &[ClLevel::Param(0)], &cvj.ty);
+        let (pd, _, pd_id, pp_id) = cl::strip_pis(cnp, &ct)
+            .map(|(ds, body)| {
+                let ids = (store_all(&mut b.rows, &ds), store(&mut b.rows, &body));
+                (ds, body, ids.0, ids.1)
+            })
+            .unwrap();
+        let _ = rr;
+        assert!(!rd.is_empty() && !pd.is_empty());
+        for (xs, ys) in [
+            (rd.clone(), pd.clone()),
+            (
+                minor_fd(&mut b, &rec, i, &rl),
+                ctor_fd(&mut b, &cvj, cnp, rp, &rl),
+            ),
+        ] {
+            list_rows(&mut b, &xs, &ys, "annl", |b, x, y| {
+                b.rows.assume(Bus::NpLvlEq, &[x, y]);
+                b.row("np-iota-ann-levels", &[("h", 0), ("s", x), ("c", y)]);
+                vec![("h", 0)]
+            });
+        }
+        let ty_id = store(&mut b.rows, &cvj.ty);
+        let ct_id = store(&mut b.rows, &ct);
+        let rhs = store(&mut b.rows, &rl.rhs);
+        let mut fields = vec![("r", 0), ("i", i)];
+        fields.extend(named(&RULE, &[rl.ctor, rl.nfields, rhs, rhs]));
+        fields.extend([
+            ("fd", minor[0]),
+            ("idx", minor[1]),
+            ("us", minor[2]),
+            ("params", minor[3]),
+            ("fd2", ctor[0]),
+            ("arity", 1),
+            ("ctype", ty_id),
+            ("cnp", cnp),
+            ("cnf", rl.nfields),
+        ]);
+        fields.extend(named(&REC, &rec.values(&mut b)));
+        fields.extend(b.hdr_fields());
+        fields.extend([
+            ("rd", rd_id),
+            ("rr", rr_id),
+            ("lv", lv),
+            ("ct", ct_id),
+            ("pd", pd_id),
+            ("pp", pp_id),
+        ]);
+        b.row("np-iota-rule-ann", &fields);
+    }
+    b.rows.accept(&m);
+}
+
+/// The minor's and the constructor's field domains of a rule (con-leche's readings).
+fn minor_fd(b: &mut Block, rec: &Rec, i: u64, rl: &RecRule) -> Vec<Cl> {
+    let rp = b.hdr[H_REC_PREFIX];
+    let cv = ConstantVal {
+        name: rec.slot,
+        level_params: vec![1, 0],
+        ty: rec.ty.clone(),
+    };
+    iota_parts_of(&cv, rp + rec.n_idx, rp, i, rl)
+        .unwrap()
+        .field_doms
+}
+
+fn ctor_fd(b: &mut Block, cvj: &ConstantVal, cnp: u64, rp: u64, rl: &RecRule) -> Vec<Cl> {
+    let _ = b;
+    iota_parts_at(cvj, cnp, rp, rp, rl).unwrap().field_doms
 }

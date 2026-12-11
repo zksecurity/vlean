@@ -105,7 +105,11 @@ impl Block {
     /// A block with `nu = 1`, `L = 0`, `nP = 0`, `k = 1`, two stream recursors (one auxiliary),
     /// one slot after the parameters (`recPrefix = 1`), two classes and a sort `Type`.
     pub(super) fn new() -> Self {
-        let cert = emit(INDUCTIVES, &["Nat"]);
+        Self::from_cert(emit(INDUCTIVES, &["Nat"]))
+    }
+
+    /// [`Block::new`] over an emitted certificate holding `Nat`.
+    pub(super) fn from_cert(cert: vlean_cert::Certificate) -> Self {
         let slots = ["Nat", "Nat.zero", "Nat.succ", "Nat.rec"]
             .map(|name| nested::slot_named(&cert, name) as u64);
         let mut rows = Rows::from_certificate(cert);
@@ -305,7 +309,17 @@ pub(super) fn store(rows: &mut Rows, e: &Cl) -> u64 {
             let t = store(rows, t);
             rows.proj(*s, *i, t)
         }
-        Cl::Lit(_) => unreachable!("no literals are generated"),
+        Cl::Lit(cl::Literal::NatVal(n)) => {
+            let value = match n.limbs() {
+                [] => 0,
+                [v] => *v,
+                _ => panic!("a natural literal of one limb"),
+            };
+            rows.nat(value)
+        }
+        Cl::Lit(cl::Literal::StrVal(value)) => rows.node(ExprNode::Str {
+            value: value.clone(),
+        }),
     }
 }
 

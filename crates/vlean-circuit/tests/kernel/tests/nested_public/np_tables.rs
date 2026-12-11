@@ -845,3 +845,148 @@ fn tables_agree_with_conleche() {
     assert!(some >= 10 && none >= 3, "{some} derived, {none} refused");
     b.rows.accept(&m);
 }
+
+/// On the corpus's `blockTables` cases (its fourteen blocks: structures with parameters, binders
+/// inside field domains, dependent fields projected from the subject, nested containers at
+/// levels) and its `structProjBodies` cases (one-member blocks of the generated constructor
+/// types, including the `none` ones), `NpTables(K, 0, 0)` is derived exactly where con-leche's
+/// `blockTables` is `some`, with its bodies; each table's projections are then checked
+/// (`proj`, `projbody`, `res`), and both checkers accept every derivation.
+#[test]
+fn tables_agree_with_conleche_corpus() {
+    use super::np_iota::{clc, corpus, corpus_block, projected, storable, Rename};
+    let m = Mutations::new();
+    let corpus = corpus(&["blockTables", "structProjBodies"]);
+    let d = clc::D { defs: &corpus.defs };
+    let mut b = corpus_block();
+    let mut inductive = std::collections::BTreeSet::new();
+    let blocks: Vec<Option<BlockShape>> = corpus
+        .cases
+        .iter()
+        .map(|(fun, args)| {
+            if fun == "blockTables" {
+                let p = d.block(&args[0]);
+                for m in &p.members {
+                    inductive.insert(m.declared.name);
+                    for (c, _) in &m.ctors {
+                        projected(&c.ty, &mut inductive);
+                    }
+                }
+                Some(p)
+            } else {
+                inductive.insert(d.name(&args[0]));
+                projected(&d.expr(&args[3]), &mut inductive);
+                None
+            }
+        })
+        .collect();
+    let mut rename = Rename::new(b.rows.certificate(), &inductive);
+    let (mut some, mut none, mut skipped, mut projected_tables) = (0, 0, 0, 0);
+    for (n, ((_, args), block)) in corpus.cases.iter().zip(blocks).enumerate() {
+        // Every case as a block: a `structProjBodies T nP nF cty` case is the block of one
+        // structure-like member `T` whose constructor has type `cty` and `nF` fields.
+        let p = block.unwrap_or_else(|| BlockShape {
+            members: vec![MemberShape {
+                declared: ConstantVal {
+                    name: d.name(&args[0]),
+                    level_params: vec![],
+                    ty: cl::sort0(),
+                },
+                n_idx: 0,
+                ctors: vec![(
+                    ConstantVal {
+                        name: u64::MAX - 1,
+                        level_params: vec![],
+                        ty: d.expr(&args[3]),
+                    },
+                    d.nat(&args[2]),
+                )],
+                ..MemberShape::default()
+            }],
+            recs: vec![],
+            n_p: d.nat(&args[1]),
+            elim: 0,
+            res_sort: ClLevel::Zero,
+            large: false,
+            is_prop: false,
+        });
+        if !p
+            .members
+            .iter()
+            .all(|m| m.ctors.iter().all(|(c, _)| storable(&c.ty)))
+        {
+            skipped += 1;
+            continue;
+        }
+        let p = BlockShape {
+            members: p
+                .members
+                .iter()
+                .map(|m| MemberShape {
+                    declared: ConstantVal {
+                        name: rename.slot(m.declared.name),
+                        ..m.declared.clone()
+                    },
+                    ctors: m
+                        .ctors
+                        .iter()
+                        .map(|(c, nf)| {
+                            let c = ConstantVal {
+                                name: rename.slot(c.name),
+                                level_params: c.level_params.clone(),
+                                ty: rename.e(&c.ty),
+                            };
+                            (c, *nf)
+                        })
+                        .collect(),
+                    ..m.clone()
+                })
+                .collect(),
+            ..p
+        };
+        let members: Vec<Member> = p
+            .members
+            .iter()
+            .map(|m| Member {
+                slot: m.declared.name,
+                n_idx: m.n_idx,
+                ctors: m
+                    .ctors
+                    .iter()
+                    .map(|(c, nf)| (c.name, *nf, c.ty.clone()))
+                    .collect(),
+            })
+            .collect();
+        b.key[1] = 2000 + n as u64;
+        b.hdr[H_N_P] = p.n_p;
+        let expected = block_tables(&p, &p.members)
+            .map(|ts| ts.into_iter().map(|t| t.bodies).collect::<Vec<_>>());
+        let got = tables_rows(&mut b, &members);
+        assert_eq!(got, expected, "case {n}");
+        let Some(tables) = got else {
+            none += 1;
+            continue;
+        };
+        some += 1;
+        let structures = members
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.n_idx == 0 && m.ctors.len() == 1);
+        // `ProjectionAt` where its `scopes` can hold: no free variable, universe parameters
+        // among the block's (`nu = 1`, `L = 0`).
+        for (tb, ((t, m), bodies)) in structures.zip(&tables).enumerate() {
+            let scoped = bodies.iter().all(|body| {
+                let id = store(&mut b.rows, body);
+                let e = b.rows.expr(id);
+                e.fvb == 0 && e.lpb <= 1
+            });
+            if scoped {
+                proj_rows(&mut b, tb as u64, t as u64, m.slot, m.ctors[0].0, bodies);
+                projected_tables += 1;
+            }
+        }
+    }
+    eprintln!("tables: {some} some, {none} none, {skipped} skipped, {projected_tables} projected");
+    assert!(some >= 10 && none >= 3 && skipped * 5 < corpus.cases.len());
+    b.rows.accept(&m);
+}
