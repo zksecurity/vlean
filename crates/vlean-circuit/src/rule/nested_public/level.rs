@@ -3,8 +3,8 @@
 //! (N2 §1.5).
 
 use super::contract::{
-    cl_by_cases, cl_comb, cl_eq, cl_eq_l, cl_leq, cl_leq_top, cl_neq, cl_never, cl_simp, np_lsubst,
-    np_lsubst1, np_lsubst_a, np_lv_neq_a, np_lvl_eq,
+    cl_by_cases, cl_comb, cl_eq, cl_eq_l, cl_leq, cl_leq_top, cl_neq, cl_never, cl_simp, lconcat,
+    np_lsubst, np_lsubst1, np_lsubst_a, np_lv_neq_a, np_lvl_eq,
 };
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
@@ -19,14 +19,18 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         | "np-level-neq-max-r"
         | "np-level-neq-imax-l"
         | "np-level-neq-imax-r" => neq(r, rule),
-        "np-level-lvneqa-len" | "np-level-lvneqa-at" => lv_neq_a(r, rule),
+        "np-level-lvneqa-nil-cons"
+        | "np-level-lvneqa-cons-nil"
+        | "np-level-lvneqa-head"
+        | "np-level-lvneqa-tail" => lv_neq_a(r, rule),
+        "np-level-lconcat-nil" | "np-level-lconcat-snoc" => l_concat(r, rule),
         "np-level-subst-zero"
         | "np-level-subst-succ"
         | "np-level-subst-max"
         | "np-level-subst-imax"
         | "np-level-subst-hit"
         | "np-level-subst-keep" => subst(r, rule),
-        "np-level-substa-nil" | "np-level-substa-snoc" => subst_a(r, rule),
+        "np-level-substa-nil" | "np-level-substa-cons" => subst_a(r, rule),
         "np-level-subst1-zero"
         | "np-level-subst1-succ"
         | "np-level-subst1-max"
@@ -79,9 +83,13 @@ fn differ(r: &mut Rule<'_>, a: E, b: E) {
 fn neq(r: &mut Rule<'_>, rule: &str) {
     let (a, b) = (r.n("l"), r.n("r"));
     let child = |r: &mut Rule<'_>, kind, side: usize| {
-        let x = r.lev(a.clone(), kind, &[]).fields[side].clone();
-        let y = r.lev(b.clone(), kind, &[]).fields[side].clone();
-        r.need_fact(cl_neq(x, y));
+        let xs = r.lev(a.clone(), kind, &[]).fields;
+        let ys = r.lev(b.clone(), kind, &[]).fields;
+        if side == 1 {
+            // `(isFalse h, _)` is tried first: the right case has the left sides equal.
+            r.eq(xs[0].clone(), ys[0].clone());
+        }
+        r.need_fact(cl_neq(xs[side].clone(), ys[side].clone()));
     };
     match rule {
         // `| .zero, .succ .. | … | .param .., .imax .. => isFalse`: different constructors.
@@ -100,31 +108,89 @@ fn neq(r: &mut Rule<'_>, rule: &str) {
         "np-level-neq-succ" => child(r, SUCC, 0),
         // `| .max u v, .max u' v' => match … with | isFalse h, _ => isFalse …`.
         "np-level-neq-max-l" => child(r, MAX, 0),
-        // `… | _, isFalse h' => isFalse …`.
+        // `… | _, isFalse h' => isFalse …`, after `isTrue h` on the left (by id).
         "np-level-neq-max-r" => child(r, MAX, 1),
         // `| .imax u v, .imax u' v' => match … with | isFalse h, _ => isFalse …`.
         "np-level-neq-imax-l" => child(r, IMAX, 0),
-        // `… | _, isFalse h' => isFalse …`.
+        // `… | _, isFalse h' => isFalse …`, after `isTrue h` on the left (by id).
         _ => child(r, IMAX, 1),
     }
     r.give_fact(cl_neq(a, b));
 }
 
-/// `NpLvNeqA(us, vs)`: structural disequality of level lists (`List Level` equality: the lengths
-/// differ, or some position holds structurally different levels).
+/// `out = x :: tail` on level arrays: `single = [x]` (over the empty array `nil`) and
+/// `LConcat(single, tail) = out`.
+fn l_cons(r: &mut Rule<'_>, nil: E, single: E, x: E, tail: E, out: E) {
+    let [snoc, ..] = r.la(nil.clone());
+    r.eq(snoc, c(0));
+    r.array(true, single.clone(), nil, x);
+    r.need_fact(lconcat(single, tail, out));
+}
+
+/// `NpLvNeqA(us, vs)`: the `isFalse` cases of core `List.hasDecEq` on `List Level` (the
+/// `isFalse`/`false` cases of `List.beq` are the same: its `_, _ => false` is the two length
+/// arms), read by `Expr.decEq` (`Kernel/Expr.lean:900–905`) and by `==` on level lists.
 fn lv_neq_a(r: &mut Rule<'_>, rule: &str) {
     let (us, vs) = (r.n("us"), r.n("vs"));
-    if rule == "np-level-lvneqa-len" {
-        let m = r.la(us.clone())[3].clone();
-        let n = r.la(vs.clone())[3].clone();
-        differ(r, m, n);
-    } else {
-        let [i, a, b] = ["i", "a", "b"].map(|key| r.n(key));
-        r.need(Bus::LGet, [us.clone(), i.clone(), a.clone()]);
-        r.need(Bus::LGet, [vs.clone(), i, b.clone()]);
-        r.need_fact(cl_neq(a, b));
+    let snoc = |r: &mut Rule<'_>, a: &E| r.la(a.clone())[0].clone();
+    match rule {
+        // `| [], b::bs => isFalse`: `us` is empty, `vs` is not.
+        "np-level-lvneqa-nil-cons" => {
+            let (x, y) = (snoc(r, &us), snoc(r, &vs));
+            r.eq(x, c(0));
+            r.eq(y, c(1));
+        }
+        // `| a::as, [] => isFalse`.
+        "np-level-lvneqa-cons-nil" => {
+            let (x, y) = (snoc(r, &us), snoc(r, &vs));
+            r.eq(x, c(1));
+            r.eq(y, c(0));
+        }
+        // `| a::as, b::bs => match decEq a b with | isFalse nab => isFalse`.
+        "np-level-lvneqa-head" => {
+            let [nil, a, b, su, sv, ru, rv] =
+                ["nil", "a", "b", "su", "sv", "ru", "rv"].map(|key| r.n(key));
+            l_cons(r, nil.clone(), su, a.clone(), ru, us.clone());
+            l_cons(r, nil, sv, b.clone(), rv, vs.clone());
+            r.need_fact(cl_neq(a, b));
+        }
+        // `| isTrue hab => match hasDecEq as bs with | isFalse nabs => isFalse`: equal heads (one
+        // id), then the tails differ.
+        _ => {
+            let [nil, a, single, ru, rv] = ["nil", "a", "single", "ru", "rv"].map(|key| r.n(key));
+            l_cons(
+                r,
+                nil.clone(),
+                single.clone(),
+                a.clone(),
+                ru.clone(),
+                us.clone(),
+            );
+            l_cons(r, nil, single, a, rv.clone(), vs.clone());
+            r.need_fact(np_lv_neq_a(ru, rv));
+        }
     }
     r.give_fact(np_lv_neq_a(us, vs));
+}
+
+/// `LConcat(a, b, out)`: `out = a ++ b` on level arrays, by the snoc structure of `b` (as the
+/// expression-array `Concat` rules, `rule.rs` `construction`).
+fn l_concat(r: &mut Rule<'_>, rule: &str) {
+    let (a, b) = (r.n("a"), r.n("b"));
+    let out = if rule == "np-level-lconcat-nil" {
+        // `a ++ [] = a`.
+        let [snoc, ..] = r.la(b.clone());
+        r.eq(snoc, c(0));
+        a.clone()
+    } else {
+        // `a ++ (p ++ [x]) = (a ++ p) ++ [x]`.
+        let [p, q, x, out] = ["p", "q", "x", "out"].map(|key| r.n(key));
+        r.array(true, b.clone(), p.clone(), x.clone());
+        r.array(true, out.clone(), q.clone(), x);
+        r.need_fact(lconcat(a.clone(), p, q));
+        out
+    };
+    r.give_fact(lconcat(a, b, out));
 }
 
 /// `NpLSubst(l, us, out)`: `Level.subst ks us l` (`Kernel/Level.lean:33–42`) with the positional
@@ -173,22 +239,32 @@ fn subst(r: &mut Rule<'_>, rule: &str) {
     r.give_fact(fact(&l, &out));
 }
 
-/// `NpLSubstA(vs, us, out)`: `vs.map (Level.subst ks us)` (`Kernel/Level.lean:238`), by the snoc
-/// structure of the array.
+/// `NpLSubstA(vs, us, out)`: `vs.map (Level.subst ks us)` (`Kernel/Level.lean:238`), by core
+/// `List.map`'s equations.
 fn subst_a(r: &mut Rule<'_>, rule: &str) {
     let [vs, us, out] = ["vs", "us", "out"].map(|key| r.n(key));
-    let [snoc, p, x, ..] = r.la(vs.clone());
-    let [snoc2, p2, x2, ..] = r.la(out.clone());
     if rule == "np-level-substa-nil" {
-        // `[].map f = []`.
-        r.eq(snoc, c(0));
-        r.eq(snoc2, c(0));
+        // `| [] => []`.
+        for array in [&vs, &out] {
+            let [snoc, ..] = r.la(array.clone());
+            r.eq(snoc, c(0));
+        }
     } else {
-        // `(xs ++ [x]).map f = xs.map f ++ [f x]`.
-        r.eq(snoc, c(1));
-        r.eq(snoc2, c(1));
-        r.need_fact(np_lsubst_a(p, us.clone(), p2));
-        r.need_fact(np_lsubst(x, us.clone(), x2));
+        // `| a :: as => f a :: map f as`.
+        let [nil, a, single, rest, a2, single2, rest2] = [
+            "nil",
+            "a",
+            "single",
+            "rest",
+            "a_prime",
+            "single_prime",
+            "rest_prime",
+        ]
+        .map(|key| r.n(key));
+        l_cons(r, nil.clone(), single, a.clone(), rest.clone(), vs.clone());
+        r.need_fact(np_lsubst(a, us.clone(), a2.clone()));
+        r.need_fact(np_lsubst_a(rest, us.clone(), rest2.clone()));
+        l_cons(r, nil, single2, a2, rest2, out.clone());
     }
     r.give_fact(np_lsubst_a(vs, us, out));
 }
@@ -736,12 +812,13 @@ fn leq_top(r: &mut Rule<'_>) {
 fn eq(r: &mut Rule<'_>, rule: &str) {
     let (l, rr) = (r.n("l"), r.n("r"));
     let res = match rule {
-        // `if l == r then pure true`.
+        // `if l == r then pure true` (`Kernel/Level.lean:165`): the definition tests `l == r` first.
         "np-level-eq-id" => {
             r.eq(l.clone(), rr.clone());
             c(2)
         }
-        // `else if simplify l = simplify r then pure true`.
+        // `else if simplify l = simplify r then pure true` (`Kernel/Level.lean:166`): the definition
+        // tests the simplified forms before comparing.
         "np-level-eq-simp" => {
             let s = r.n("s");
             r.need_fact(cl_simp(l.clone(), s.clone()));
@@ -834,7 +911,7 @@ fn never(r: &mut Rule<'_>) {
 fn lvl_eq(r: &mut Rule<'_>, rule: &str) {
     let (a, b) = (r.n("a"), r.n("b"));
     match rule {
-        // `a == b ||`.
+        // `a == b ||` (`Kernel/Inductives/IotaRead.lean:103`): the definition tests `a == b` first.
         "np-level-lvleq-id" => r.eq(a.clone(), b.clone()),
         // `| .sort u, .sort v => Level.isEquiv u v == some true`.
         "np-level-lvleq-sort" => {

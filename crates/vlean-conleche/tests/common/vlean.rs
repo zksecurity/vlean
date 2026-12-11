@@ -244,6 +244,19 @@ impl VD for D<'_> {
         let roles: Roles = &context::no_roles;
         match tag.as_str() {
             "ctx-empty" => Context::empty(),
+            "ctx-point" => context::publish(
+                &self.context(&x[4]),
+                self.nat(&x[0]),
+                self.nat(&x[1]),
+                &self.vexpr(&x[2]),
+                Some(&self.vexpr(&x[3])),
+                SlotKind::Definition,
+                0,
+                false,
+                false,
+                None,
+                None,
+            ),
             "ctx-published" => context::published(roles, &self.context(&x[1]), &self.vblock(&x[0])),
             "ctx-pub-nested" => self.public(&x[0]).published(&self.context(&x[1]), roles),
             "formerStage" => {
