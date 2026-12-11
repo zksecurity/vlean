@@ -594,7 +594,8 @@
         "p_h_prime": "expression_array",
         "p_b_prime": "expression_array",
         "h_prime": "natural",
-        "m": "natural"
+        "m": "natural",
+        "lnil": "level_array"
       },
       "ranked": false,
       "conclusion": "NpWalkFrame(block,first,h,n,act,p_k,p_h,p_b,us,ds,g_n,g_t)",

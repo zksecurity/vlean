@@ -1009,7 +1009,9 @@ fn walk_frame(
     s.np(NpFact::NpGrpNews(
         b, f, hi, us, ds, g_n, g_t, 0, keys, holes, bases,
     ))?;
-    s.np(NpFact::NpMap(12, hi, 0, 0, nil, us, g_t, holes))?;
+    let lnil = n("lnil");
+    shape(row, stores.level_arrays.get(lnil)?.node == ArrayNode::Nil)?;
+    s.np(NpFact::NpMap(12, hi, 0, 0, nil, lnil, g_t, holes))?;
     s.premise(Fact::Concat(keys, act, act2))?;
     s.premise(Fact::Concat(pk, keys, k2))?;
     s.premise(Fact::Concat(ph, holes, h2s))?;

@@ -1705,6 +1705,27 @@ fn fvball_agrees_with_conleche() {
 /// first, every member typed `Sort 0`) of a container whose recorded block is `all` and whose
 /// `nestContainer` parameter count is `nparams`, walked at `fuel`.
 fn frame_ctl(grp: &[u64], all: &[u64], nparams: u64, fuel: u64) -> W {
+    frame_with(grp, all, nparams, fuel, FrameBreak::None)
+}
+
+/// What a rejected `frame` control breaks about `grpHoles` (`NpMap` op 12).
+#[derive(Clone, Copy, PartialEq)]
+enum FrameBreak {
+    None,
+    /// Op 12 read and stated at a nonempty level array.
+    Levels,
+    /// The frame's first hole at another level than `hi`, op 12 stated as `grpHoles`.
+    HoleLevel,
+    /// The frame's first hole of another type than its member's.
+    HoleType,
+    /// One hole more than members.
+    HoleLength,
+    /// The holes and the op-12 fact at `hi + 1` rather than the frame's `hi`.
+    Hi,
+}
+
+/// [`frame_ctl`] with `broken`.
+fn frame_with(grp: &[u64], all: &[u64], nparams: u64, fuel: u64, broken: FrameBreak) -> W {
     let mut w = W::new();
     let (cc, ty) = (grp[0], w.store(&cl::sort0()));
     let us = w.rows.levels(&[]);
@@ -1747,9 +1768,27 @@ fn frame_ctl(grp: &[u64], all: &[u64], nparams: u64, fuel: u64) -> W {
     for &g in &names {
         keys.push(w.apps(g, &[ty]));
     }
-    let holes: Vec<_> = (0..grp.len())
-        .map(|i| w.rows.fvar(2 + i as u64, ty))
-        .collect();
+    // `grpHoles 2 grp`, and the frame's holes as `broken` makes them.
+    let at = |w: &mut W, hi: u64| -> Vec<u64> {
+        (0..grp.len())
+            .map(|i| w.rows.fvar(hi + i as u64, ty))
+            .collect()
+    };
+    let truth = at(&mut w, 2);
+    let mut holes = if broken == FrameBreak::Hi {
+        at(&mut w, 3)
+    } else {
+        truth.clone()
+    };
+    match broken {
+        FrameBreak::HoleLevel => holes[0] = w.rows.fvar(5, ty),
+        FrameBreak::HoleType => {
+            let other = w.store(&cl::pi(cl::sort0(), cl::sort0()));
+            holes[0] = w.rows.fvar(2, other);
+        }
+        FrameBreak::HoleLength => holes.push(w.rows.fvar(2 + grp.len() as u64, ty)),
+        _ => {}
+    }
     let bases = vec![w.rows.bvar(2); grp.len()];
     let (keys_id, holes_id, bases_id) = (
         w.rows.exprs(&keys),
@@ -1759,7 +1798,18 @@ fn frame_ctl(grp: &[u64], all: &[u64], nparams: u64, fuel: u64) -> W {
     let n = grp.len() as u64;
     let values = w.k(&[2, us, ds, g_n, g_t, 0, keys_id, holes_id, bases_id]);
     w.assume(Bus::NpGrpNews, &values);
-    w.assume(Bus::NpMap, &[12, 2, 0, 0, nil, us, g_t, holes_id]);
+    let lnil = if broken == FrameBreak::Levels {
+        let zero = w.rows.zero();
+        w.rows.levels(&[zero])
+    } else {
+        w.rows.levels(&[])
+    };
+    let (hi_map, map_out) = match broken {
+        FrameBreak::Hi => (3, holes_id),
+        FrameBreak::None | FrameBreak::Levels => (2, holes_id),
+        _ => (2, w.rows.exprs(&truth)),
+    };
+    w.assume(Bus::NpMap, &[12, hi_map, 0, 0, nil, lnil, g_t, map_out]);
     let act2 = w.concat(&keys, &[]);
     let k2 = w.concat(&[], &keys);
     let h2 = w.concat(&[], &holes);
@@ -1818,7 +1868,7 @@ fn frame_ctl(grp: &[u64], all: &[u64], nparams: u64, fuel: u64) -> W {
             ("p_h_prime", h2),
             ("p_b_prime", b2),
         ],
-        &[("h_prime", 0), ("m", fuel)],
+        &[("h_prime", 0), ("m", fuel), ("lnil", lnil)],
     ]);
     w.row("np-walk-frame", &row);
     w
@@ -1836,6 +1886,29 @@ fn walk_frame() {
         Expect::Bus(Bus::Range12),
         "frame above its fuel",
     );
+    // Rejected: `grpHoles` (op 12, which reads no level array) at a nonempty level array.
+    frame_with(&[1], &[1], 1, 1, FrameBreak::Levels)
+        .rows
+        .reject(
+            &m,
+            "shape mismatch",
+            Expect::Air(air_of(&m, "np-walk-frame")),
+            "frame reading op 12 at a nonempty lnil",
+        );
+    // Rejected: holes other than `grpHoles hi grp`, the only read that pins them (op 12).
+    for (broken, label) in [
+        (FrameBreak::HoleLevel, "frame with a hole at another level"),
+        (FrameBreak::HoleType, "frame with a hole of another type"),
+        (FrameBreak::HoleLength, "frame with a hole too many"),
+        (FrameBreak::Hi, "frame with its holes at another hi"),
+    ] {
+        frame_with(&[1, 2], &[1, 2], 1, 1, broken).rows.reject(
+            &m,
+            MISSING,
+            Expect::Bus(Bus::NpMap),
+            label,
+        );
+    }
     // Rejected (`hhd`): a member as the head.
     frame_ctl(&[0], &[0], 1, 1).rows.reject(
         &m,
