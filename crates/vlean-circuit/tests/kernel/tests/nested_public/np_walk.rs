@@ -412,7 +412,7 @@ impl W {
     }
 }
 
-// The source records of the views, stated by hand (stream B).
+// The source records of the views, stated by hand (`view`).
 
 /// `NpViewCtor(K, 0, k, 0, ty, np, nf, parent)` with `ty` stored.
 fn view_ctor(w: &mut W, k: u64, ty: &Cl, np: u64, nf: u64, parent: u64) -> u64 {
@@ -435,7 +435,7 @@ fn view_ind(w: &mut W, c: u64, nparams: u64, ctors: &[u64]) -> (u64, u64) {
 // `nestCtorEntry`.
 
 /// The case of `nestCtorEntry C (find k)` for a constructor record, with its rows; returns
-/// `(ok, nPc, nF)`. `NpStrip` and `NpPiAll` (stream A2) are stated by hand.
+/// `(ok, nPc, nF)`. `NpStrip` and `NpPiAll` (`tele`) are stated by hand.
 fn entry_ctor(w: &mut W, container: u64, k: u64, ty: &Cl, np: u64, nf: u64) -> (u64, u64, u64) {
     let parent = container;
     let tyid = view_ctor(w, k, ty, np, nf, parent);
@@ -926,7 +926,7 @@ fn reaches(w: &W, prefix: &str, count: usize) {
 // `WalkAt`.
 
 /// The walk context of the controls: one member (slot 0), `nP = 1`, so `ctx.hiAt 0 = 2`. States
-/// `NpHdr` and `NpHdrA` (stream B) and returns the header fields of a row.
+/// `NpHdr` and `NpHdrA` (`header`) and returns the header fields of a row.
 fn hdr(w: &mut W) -> Vec<(&'static str, u64)> {
     let nil = w.rows.exprs(&[]);
     hdr_with(w, nil)
@@ -988,7 +988,7 @@ fn wp(w: &mut W, h: u64, n: u64) -> Vec<(&'static str, u64)> {
     ]
 }
 
-/// `NpOcc(x, names, 1, hi, bit)` and `NpOccAny(xs, names, 1, hi, 0, 0)` by hand (stream A2).
+/// `NpOcc(x, names, 1, hi, bit)` and `NpOccAny(xs, names, 1, hi, 0, 0)` by hand (`occur`).
 fn occ(w: &mut W, x: u64, hi: u64, bit: u64) {
     let names = w.names(&[0]);
     w.assume(Bus::NpOcc, &[x, names, 1, hi, bit]);
@@ -2168,7 +2168,7 @@ fn walk_tele_cons() {
 
 // `NpNotIn`, `NpProgScoped`.
 
-/// Derive `NpNotIn(K, act, key, 0)`, stating `NpNeq(key, x)` (stream A2) for every entry that
+/// Derive `NpNotIn(K, act, key, 0)`, stating `NpNeq(key, x)` (`occur`) for every entry that
 /// differs; `false` when the key is an entry (no derivation).
 fn notin(w: &mut W, act: &[u64], key: u64) -> bool {
     if act.contains(&key) {
@@ -2255,7 +2255,7 @@ fn notin_agrees_with_conleche() {
 }
 
 /// Derive `NpProgScoped(K, pK, d, 0)` for the key terms `pK`, stating `NpWscA(args, d, 0)`
-/// (stream A2) for every key whose parameters are `WScoped d`; `false` when one is not.
+/// (`occur`) for every key whose parameters are `WScoped d`; `false` when one is not.
 fn progscoped(w: &mut W, keys: &[pos::NestKey], d: u64) -> bool {
     if !keys
         .iter()
@@ -2653,7 +2653,7 @@ fn grpnews_agrees_with_conleche() {
 // `NpU4`.
 
 /// Derive `NpU4(K, hi, ks, nds, cur, 0)` for the kind codes `ks` when U4 holds, stating
-/// `NpCloseT`, `NpStrip`, `NpPiAll` and `NpBOcc` (streams A1, A2); `false` when U4 fails.
+/// `NpCloseT`, `NpStrip`, `NpPiAll` and `NpBOcc` (`shift`, `tele`, `occur`); `false` when U4 fails.
 fn u4(w: &mut W, codes: &[u64], nds: &[Cl], hi: u64, cur: &Cl) -> bool {
     let ct = cl::close_telescope(nds, hi, cur);
     let used = |i: u64| cl::struct_used_later(&ct, 0, i);
@@ -3745,8 +3745,8 @@ fn repf_table(table: &[Cl], e: &Cl) -> Cl {
 }
 
 /// Derive `nestCrest names us ds holes cty = some out` for the member slots `names` at no
-/// level, stating the `NpFvarSeq`, `NpInstPis`, `NpRepApps` and `NpRepF` steps (streams A1,
-/// A2) as con-leche computes them; returns `out`.
+/// level, stating the `NpFvarSeq`, `NpInstPis`, `NpRepApps` and `NpRepF` steps (`tele`,
+/// `apps`) as con-leche computes them; returns `out`.
 fn crest(w: &mut W, names: &[u64], ds: &[Cl], holes: &[Cl], cty: &Cl) -> Option<Cl> {
     let n = ds.len() as u64;
     let phs = pos::nest_phs(n);
@@ -4282,7 +4282,7 @@ fn holes_rules() {
     );
 }
 
-/// Derive `NpSeedFuel(K, ds, |ds|, acc)` stating each parameter's `NpDepth` (stream A2); returns
+/// Derive `NpSeedFuel(K, ds, |ds|, acc)` stating each parameter's `NpDepth` (`occur`); returns
 /// `acc`.
 fn seedfuel(w: &mut W, ds: &[Cl]) -> u64 {
     let ids: Vec<_> = ds.iter().map(|d| w.store(d)).collect();
@@ -4346,7 +4346,7 @@ fn seed_holes() -> Vec<Cl> {
 }
 
 /// Derive `NpSeedMap(K, holes, ds, ds')` in the controls' context ([`walk_ctx`], whose
-/// header [`hdr_with`] states), stating each parameter's `NpRepApps` and `NpRepF` (stream A1)
+/// header [`hdr_with`] states), stating each parameter's `NpRepApps` and `NpRepF` (`apps`)
 /// as con-leche computes them; returns `ds'`'s entries.
 fn seedmap(w: &mut W, ds: &[Cl]) -> Vec<Cl> {
     seedmap_at(w, ds, &seed_holes())

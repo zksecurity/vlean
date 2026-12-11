@@ -233,7 +233,7 @@ pub enum Bus {
     NpPiDomMent = 213,
     /// `NpPiDomsOcc(e:E, names:EA, lo:N, hi:N, n:N, bit:N)`: `Expr.piDomsOcc` — K54 `:1000`
     NpPiDomsOcc = 214,
-    /// `NpBOcc(e:E, i:N, bit:N)`: `bit = hasLooseBVarB i e` (`CL:Kernel/CoreDefs.lean:878–891`, the function `structUsedLater` calls; v2.3)
+    /// `NpBOcc(e:E, i:N, bit:N)`: `bit = hasLooseBVarB i e` (`CL:Kernel/CoreDefs.lean:878–891`, the function `structUsedLater` calls)
     NpBOcc = 215,
     /// `NpDepth(e:E, n:N)`: `Expr.depth` — K16 `:319`
     NpDepth = 216,
@@ -241,19 +241,19 @@ pub enum Bus {
     NpWsc = 217,
     /// `NpWscA(xs:EA, d:N, j:N)`: `WScoped d` for all of `xs.drop j` — K57
     NpWscA = 218,
-    /// `NpLpIn(e:E, lo:N, hi:N)`: `allLevelParamsDefined` at the positional range `[lo, hi)`: every level parameter of `e`, annotations included, has raw index in `[lo, hi)` (`Level.lean:254–265`; v2.5)
+    /// `NpLpIn(e:E, lo:N, hi:N)`: `allLevelParamsDefined` at the positional range `[lo, hi)`: every level parameter of `e`, annotations included, has raw index in `[lo, hi)` (`Level.lean:254–265`)
     NpLpIn = 219,
-    /// `NpLvIn(l:L, lo:N, hi:N)`: every level parameter of `l` has raw index in `[lo, hi)` (v2.5)
+    /// `NpLvIn(l:L, lo:N, hi:N)`: every level parameter of `l` has raw index in `[lo, hi)`
     NpLvIn = 220,
-    /// `NpLvInA(us:LA, lo:N, hi:N)`: every level parameter of `us` has raw index in `[lo, hi)` (`List.all`, through `LConcat`; v2.5)
+    /// `NpLvInA(us:LA, lo:N, hi:N)`: every level parameter of `us` has raw index in `[lo, hi)` (`List.all`, through `LConcat`)
     NpLvInA = 221,
     /// `NpNeq(x:E, y:E)`: `(x == y) = false` (structural, annotations included) — decision 1
     NpNeq = 222,
-    /// `NpLBB(e:E, k:N)`: `looseBVarsBounded k e = true` (`CL:Kernel/ExprOps.lean:47–56`; v2.5)
+    /// `NpLBB(e:E, k:N)`: `looseBVarsBounded k e = true` (`CL:Kernel/ExprOps.lean:47–56`)
     NpLBB = 441,
-    /// `NpNoFv(e:E)`: `hasFvar e = false` (`CL:Kernel/ExprOps.lean:61–67`; v2.5)
+    /// `NpNoFv(e:E)`: `hasFvar e = false` (`CL:Kernel/ExprOps.lean:61–67`)
     NpNoFv = 442,
-    /// `NpScopeA(xs:EA, d:N, j:N)`: `(xs.drop j).all (fun x => x.bvarB == 0 && x.fvarB ≤ d)` (v2.5)
+    /// `NpScopeA(xs:EA, d:N, j:N)`: `(xs.drop j).all (fun x => x.bvarB == 0 && x.fvarB ≤ d)`
     NpScopeA = 443,
     /// `NpTake(xs:EA, m:N, p:EA)`: `p = xs.take m` (total) — `List.take`
     NpTake = 224,
@@ -301,9 +301,9 @@ pub enum Bus {
     NpLvNeqA = 244,
     /// `NpLvlEq(a:E, b:E)`: `Expr.lvlEq a b = true` — K25 `IotaRead.lean:102`
     NpLvlEq = 245,
-    /// `ClByCases(f:N, p:N, l:L, r:L, diff:N, res:N)`: `byCases f p l r diff = res` (`res` coded as in `ClLeq`; Tier 2), `CL:Kernel/Level.lean:128–135` (v2.2)
+    /// `ClByCases(f:N, p:N, l:L, r:L, diff:N, res:N)`: `byCases f p l r diff = res` (`res` coded as in `ClLeq`), `CL:Kernel/Level.lean:128–135`
     ClByCases = 438,
-    /// `LConcat(a:LA, b:LA, out:LA)`: `out = a ++ b` on level arrays (unranked; rules `np-level-lconcat-nil`/`-snoc` as for `Concat`; v2.4)
+    /// `LConcat(a:LA, b:LA, out:LA)`: `out = a ++ b` on level arrays (unranked; rules `np-level-lconcat-nil`/`-snoc` as for `Concat`)
     LConcat = 440,
     /// `NpHdr(block:EA, first:N, q:N, nu:N, n_p:N, large:N, k:N, n_recs:N, n_aux:N, n_slots:N, n_cls:N, n_minors:N, n_rules_tot:N, n_tbls:N, rec_prefix:N, sort:L, is_prop:N, recursive:N)`: scalar header
     NpHdr = 246,
@@ -383,9 +383,9 @@ pub enum Bus {
     NpDef = 282,
     /// `NpNorm(block:EA, first:N, b:N, h:N, e:E, nf:E)`: `NormalAt`
     NpNorm = 283,
-    /// `NpNonProof(block:EA, first:N, b:N, e:E, res:N)`: `res = nonProofHead view(b) e` as a Bool (0/1) (v2.6)
+    /// `NpNonProof(block:EA, first:N, b:N, e:E, res:N)`: `res = nonProofHead view(b) e` as a Bool (0/1)
     NpNonProof = 284,
-    /// `NpEndsSort(e:E, res:N)`: `res = endsInSort e` as a Bool (0/1) (v2.6)
+    /// `NpEndsSort(e:E, res:N)`: `res = endsInSort e` as a Bool (0/1)
     NpEndsSort = 285,
     /// `NpCmp(block:EA, first:N, b:N, h:N, fuel:N, d:N, x:E, y:E)`: `CompareDerivation`
     NpCmp = 286,
@@ -415,13 +415,13 @@ pub enum Bus {
     NpProgScoped = 298,
     /// `NpGrpCheck(block:EA, first:N, hi_p:N, us:LA, ds:EA, g_n:EA, g_t:EA, j:N)`: `hinst ∧ hkty` for members `≥ j`
     NpGrpCheck = 299,
-    /// `NpGrpNews(block:EA, first:N, hi_p:N, us:LA, ds:EA, g_n:EA, g_t:EA, j:N, keys:EA, holes:EA, bases:EA)`: `keys`/`bases` = `grpKeys`/`grpNews` of `grp.drop j` (suffix `map`); `holes` carried unchanged = the reader's `NpMap` op 12 output (v2.11)
+    /// `NpGrpNews(block:EA, first:N, hi_p:N, us:LA, ds:EA, g_n:EA, g_t:EA, j:N, keys:EA, holes:EA, bases:EA)`: `keys`/`bases` = `grpKeys`/`grpNews` of `grp.drop j` (suffix `map`); `holes` carried unchanged = the reader's `NpMap` op 12 output
     NpGrpNews = 300,
     /// `NpU4(block:EA, first:N, hi:N, ks:EA, nds:EA, cur:E, i:N)`: U4 for fields `≥ i`
     NpU4 = 301,
     /// `NpSite(block:EA, first:N, fuel:N, depth:N, e:E)`: `literalSite = true`
     NpSite = 302,
-    /// `NpSites(block:EA, first:N, fvs:EA, fuel:N, i:N)`: `literalSite ctx fuel (hiAt 0 + i') (fvs[i'].fvarTypeD)` for every `i' ≥ i` (one `fuel` per constructor; v2.3)
+    /// `NpSites(block:EA, first:N, fvs:EA, fuel:N, i:N)`: `literalSite ctx fuel (hiAt 0 + i') (fvs[i'].fvarTypeD)` for every `i' ≥ i` (one `fuel` per constructor)
     NpSites = 303,
     /// `NpInstLit(block:EA, first:N, hi:N, c:C, us:LA, ds:EA, n_i:N, cty:E)`: `InstLit`
     NpInstLit = 304,
@@ -431,13 +431,13 @@ pub enum Bus {
     NpKeyAt = 306,
     /// `NpCtorEntry(block:EA, first:N, container:C, k:C, ok:N, n_pc:N, n_f:N)`: `nestCtorEntry C (find k)`
     NpCtorEntry = 307,
-    /// `NpContainer(block:EA, first:N, container:C, i:N, acc:EA, first_pc:N)`: `(caps.ctors.drop i).filterMap …` (suffix); `firstPc` = the head's nPc (0 if empty); read at 0 (v2.11)
+    /// `NpContainer(block:EA, first:N, container:C, i:N, acc:EA, first_pc:N)`: `(caps.ctors.drop i).filterMap …` (suffix); `firstPc` = the head's nPc (0 if empty); read at 0
     NpContainer = 308,
     /// `NpContainerRes(block:EA, first:N, container:C, n_pc:N, cs:EA)`: `nestContainer ctx C = some (nPc, cs)`
     NpContainerRes = 309,
     /// `NpGroupCtors(block:EA, first:N, n_pc:N, names:EA, i:N, acc:EA)`: `groupCtors` over `names.drop i`
     NpGroupCtors = 310,
-    /// `NpFrameMates(block:EA, first:N, container:C, all:EA, i:N, acc:EA)`: core `eraseDupsBy.loop` (`Init/Data/List/Basic.lean:2203–2210`) has reached state `(all.drop i, acc)` from `(all, [])`; `container` is unused by the loop (v2.10)
+    /// `NpFrameMates(block:EA, first:N, container:C, all:EA, i:N, acc:EA)`: core `eraseDupsBy.loop` (`Init/Data/List/Basic.lean:2203–2210`) has reached state `(all.drop i, acc)` from `(all, [])`; `container` is unused by the loop
     NpFrameMates = 311,
     /// `NpCrest(block:EA, first:N, names:EA, us:LA, ds:EA, holes:EA, cty:E, out:E)`: `nestCrest … = some out`
     NpCrest = 312,
@@ -469,17 +469,17 @@ pub enum Bus {
     NpSeedOk = 325,
     /// `NpRootWalkAll(block:EA, first:N, t:N)`: `NpRootWalk` for members `< t`
     NpRootWalkAll = 429,
-    /// `NpSeedMap(block:EA, first:N, holes:EA, xs:EA, ys:EA)`: `ys = xs.map fun x => (x.replaceApps (nestCanonSub names (lps.map param) nP) 0 nP).replaceFVars (nestKeyMap params holes)` (`nestSeedOf`, `Positivity.lean:1088–1093`; v2.8)
+    /// `NpSeedMap(block:EA, first:N, holes:EA, xs:EA, ys:EA)`: `ys = xs.map fun x => (x.replaceApps (nestCanonSub names (lps.map param) nP) 0 nP).replaceFVars (nestKeyMap params holes)` (`nestSeedOf`, `Positivity.lean:1088–1093`)
     NpSeedMap = 444,
-    /// `NpFvbAll(xs:EA, d:N, j:N, res:N)`: `(xs.drop j).all (·.fvarB ≤ d) = res` (`nestWalkStack`'s condition, `Positivity.lean:813–814`; v2.8)
+    /// `NpFvbAll(xs:EA, d:N, j:N, res:N)`: `(xs.drop j).all (·.fvarB ≤ d) = res` (`nestWalkStack`'s condition, `Positivity.lean:813–814`)
     NpFvbAll = 445,
-    /// `NpFilterNe(xs:EA, container:C, j:N, out:EA)`: `(xs.drop j).filter (· != container) = out` (v2.10)
+    /// `NpFilterNe(xs:EA, container:C, j:N, out:EA)`: `(xs.drop j).filter (· != container) = out`
     NpFilterNe = 446,
     /// `NpRow(block:EA, first:N, ctor:C, lvls:LA, ds:EA, ty:E)`: `RelaxedRows e`
     NpRow = 326,
     /// `NpRowCls(block:EA, first:N, ctor:C, lvls:LA, ds:EA, ty:E, c:N)`: (a) ∧ (b) for classes `< c`
     NpRowCls = 327,
-    /// `NpRowClsCtor(block:EA, first:N, c:N, ctor:C, j:N, hit:N, at:N)`: `hit = (ctors.drop j).any (·.name == ctor)` over class `c`'s constructors, `at` the first hit (`Selection.lean:69`); ends at `nCtors`, read at 0 (v2.7)
+    /// `NpRowClsCtor(block:EA, first:N, c:N, ctor:C, j:N, hit:N, at:N)`: `hit = (ctors.drop j).any (·.name == ctor)` over class `c`'s constructors, `at` the first hit (`Selection.lean:69`); ends at `nCtors`, read at 0
     NpRowClsCtor = 328,
     /// `NpKeyMatch(block:EA, first:N, c:N, us:LA, ds:EA)`: `KeyMatch` / `¬KeyMatch` (S1)
     NpKeyMatch = 329,
@@ -539,7 +539,7 @@ pub enum Bus {
     NpFindN = 356,
     /// `NpCRRec(block:EA, first:N, r:N)`: recursor `r`'s `recCls` / all `< r`
     NpCRRec = 357,
-    /// `NpCRRecAll(block:EA, first:N, r:N)`: `recCls` read for every recursor in `recs.drop r`; ends at `nRecs`, read at 0 (v2.5)
+    /// `NpCRRecAll(block:EA, first:N, r:N)`: `recCls` read for every recursor in `recs.drop r`; ends at `nRecs`, read at 0
     NpCRRecAll = 358,
     /// `NpCRead(block:EA, first:N)`: C20
     NpCRead = 359,
@@ -549,27 +549,27 @@ pub enum Bus {
     NpKeyOk = 361,
     /// `NpMajor(block:EA, first:N, c:N)`: J-MAJ ∧ `pubMajor` (C23a)
     NpMajor = 362,
-    /// `NpClsCtors(block:EA, first:N, c:N, j:N)`: `M.ctors.drop j` matches (member `NpCtorE`; outside `NpContainerRes`); ends at `nCtors`, read at 0 (v2.5)
+    /// `NpClsCtors(block:EA, first:N, c:N, j:N)`: `M.ctors.drop j` matches (member `NpCtorE`; outside `NpContainerRes`); ends at `nCtors`, read at 0
     NpClsCtors = 363,
     /// `NpPins(block:EA, first:N, c:N)`: J-PINS
     NpPins = 364,
     /// `NpPinsDs(block:EA, first:N, c:N, j:N)`: J-PINS
     NpPinsDs = 365,
-    /// `NpMemScan(block:EA, first:N, t:N, c:N, hits:N)`: classes `≥ c` with `member = t+1` number `hits` (C24); ends at `nCls`, read at 0 (v2.5)
+    /// `NpMemScan(block:EA, first:N, t:N, c:N, hits:N)`: classes `≥ c` with `member = t+1` number `hits` (C24); ends at `nCls`, read at 0
     NpMemScan = 366,
-    /// `NpClassesStep(block:EA, first:N, c:N)`: C21–C23 and `pubMajors`' step for classes `≥ c` (suffix following `rd.classes.mapM`; nil at `nCls`, read at 0; v2.9)
+    /// `NpClassesStep(block:EA, first:N, c:N)`: C21–C23 and `pubMajors`' step for classes `≥ c` (suffix following `rd.classes.mapM`; nil at `nCls`, read at 0)
     NpClassesStep = 367,
-    /// `NpClasses(block:EA, first:N)`: C20–C24 hold (`classes-done` reads `NpClassesStep(K, 0)`; v2.9)
+    /// `NpClasses(block:EA, first:N)`: C20–C24 hold (`classes-done` reads `NpClassesStep(K, 0)`)
     NpClasses = 368,
-    /// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', 0, 1)` for every member `t' ≥ t`; ends at `k`, read at 0 (v2.5)
+    /// `NpMemScanAll(block:EA, first:N, t:N)`: `NpMemScan(K, t', 0, 1)` for every member `t' ≥ t`; ends at `k`, read at 0
     NpMemScanAll = 430,
-    /// `NpMotPos(block:EA, first:N, s:N, mp:EA)`: `mp` = `(List.range s).filter (slots[·]? is .motive)` as bvar codes, `ClassRead.lean:136–137` (v2.2)
+    /// `NpMotPos(block:EA, first:N, s:N, mp:EA)`: `mp` = `(List.range s).filter (slots[·]? is .motive)` as bvar codes, `ClassRead.lean:136–137`
     NpMotPos = 439,
     /// `NpMinorScan(block:EA, first:N, c:N, ctor:C, s:N, hits:N, at:N)`: slots `< s` matching `(c, C)`
     NpMinorScan = 369,
     /// `NpMinorSlot(block:EA, first:N, c:N, ctor:C, s:N)`: `classMinorSlot = ok (s, ihs_s)`
     NpMinorSlot = 370,
-    /// `NpIhScan(block:EA, first:N, s:N, i:N, l:N, hits:N, t:N)`: `(ihs.drop l).filter (·.1 == i)` has `hits` entries, and `t` is the first one's class (0 if none) (suffix form, v2.5)
+    /// `NpIhScan(block:EA, first:N, s:N, i:N, l:N, hits:N, t:N)`: `(ihs.drop l).filter (·.1 == i)` has `hits` entries, and `t` is the first one's class (0 if none) (suffix form)
     NpIhScan = 371,
     /// `NpFieldsOf(block:EA, first:N, c:N, j:N, s:N, fvs:EA, i:N)`: `classFieldsOf … i (fvs.drop i) = ok (kinds.drop i)`
     NpFieldsOf = 372,
@@ -601,7 +601,7 @@ pub enum Bus {
     NpGenRule = 385,
     /// `NpRuleIhs(block:EA, first:N, c:N, j:N, rlvls:LA, fvs:EA, ws:EA, pvars:EA, i:N, acc:EA)`: K76's IH list
     NpRuleIhs = 386,
-    /// `NpGenStep(block:EA, first:N, c:N)`: classes `≥ c`: `NpFormerTy` and `NpCtorGenAll(K, c', 0)`; nil at `nCls`, read at 0 (v2.8)
+    /// `NpGenStep(block:EA, first:N, c:N)`: classes `≥ c`: `NpFormerTy` and `NpCtorGenAll(K, c', 0)`; nil at `nCls`, read at 0
     NpGenStep = 387,
     /// `NpGen(block:EA, first:N)`: C28, C31–C34
     NpGen = 388,
@@ -673,17 +673,17 @@ pub enum Bus {
     NpMemIdx = 418,
     /// `NpCtorOk(block:EA, first:N, t:N, j:N)`: C10, C19
     NpCtorOk = 419,
-    /// `NpRecFlag(block:EA, first:N, t:N, j:N, acc:N)`: C9 `syntacticRecursive` from `(t, j)` on: `(ctors_t.drop j).any p || (members.drop (t+1)).any …` (v2.11)
+    /// `NpRecFlag(block:EA, first:N, t:N, j:N, acc:N)`: C9 `syntacticRecursive` from `(t, j)` on: `(ctors_t.drop j).any p || (members.drop (t+1)).any …`
     NpRecFlag = 420,
     /// `NpOk(block:EA, first:N, g:N)`: group `g` done (0 header … 9 aux)
     NpOk = 421,
     /// `NpCertified(block:EA, first:N)`: P6
     NpCertified = 422,
-    /// `NpSpec(block:EA, first:N, i:N, offset:N, chain:D, ax:AX)`: spec fold after `i` members (was `NestedBlockSpec`)
+    /// `NpSpec(block:EA, first:N, i:N, offset:N, chain:D, ax:AX)`: spec fold after `i` members (`NestedBlockSpec` at `1c75dc83`)
     NpSpec = 423,
-    /// `NpCtorSpec(block:EA, first:N, i:N, j:N, chain:D, ax:AX)`: constructor spec fold (was `NestedCtorSpec`)
+    /// `NpCtorSpec(block:EA, first:N, i:N, j:N, chain:D, ax:AX)`: constructor spec fold (`NestedCtorSpec` at `1c75dc83`)
     NpCtorSpec = 424,
-    /// `NpBlockRoot(block:EA, first:N, root:D, ax:AX)`: block root and axiom set (was `NestedRoot`)
+    /// `NpBlockRoot(block:EA, first:N, root:D, ax:AX)`: block root and axiom set (`NestedRoot` at `1c75dc83`)
     NpBlockRoot = 425,
     /// `NpOuter(block:EA, first:N, i:N, offset:N, total:N, chain:D)`: publication outer chain
     NpOuter = 426,

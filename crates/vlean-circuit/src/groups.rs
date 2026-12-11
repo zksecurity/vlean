@@ -368,7 +368,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
 /// AIRs, below the recursion cap of 256), in `vlean_cert::schema::NESTED_PUBLIC_FAMILIES` order. A
 /// group's members are the non-reference rules of its families, in catalog order, so a family adds
 /// a rule to its group by declaring it in `docs/nested-public/<family>.json`. A group whose
-/// families declare no rule is omitted: each group adds one AIR when its first rule arrives.
+/// families declare no rule is omitted: each group adds one AIR once one of its rules is declared.
 pub const NESTED_PUBLIC_GROUPS: &[(&str, &str)] = &[
     ("shift", "group-np-shift"),
     ("apps", "group-np-replace"),

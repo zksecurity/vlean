@@ -27,7 +27,7 @@ use self::contract::Fact;
 use super::Rule;
 use crate::air::E;
 
-// The fact helpers are used as the families' rules arrive.
+// Not every family uses every helper.
 #[allow(dead_code)]
 impl Rule<'_> {
     /// Constrain the row of the `family` rule `rule`. The common columns (store records of the

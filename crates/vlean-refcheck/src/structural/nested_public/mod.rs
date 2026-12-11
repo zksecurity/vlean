@@ -5,7 +5,7 @@
 //! (`docs/nested-public/contract.md` §0, R@first) concludes unranked facts too: `conclusion` is
 //! read for every row of the family, ranked or not.
 //!
-//! The family hooks keep the signatures of the scaffold, and each may widen its own:
+//! The family hooks share one signature, and each may widen its own:
 //! * `conclusion(row)` returns `Option<NpFact>` or `Vec<NpFact>` (every fact the row gives), and
 //!   may be declared `conclusion(row, cx: &mut Context<'_, '_, '_>)` to read the stores and
 //!   digests (a fold digest, an address) while concluding;

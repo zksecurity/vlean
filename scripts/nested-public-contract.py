@@ -131,7 +131,7 @@ def circuit(buses):
         "//! One message builder per bus, fields in contract order; [`DECLS`] records the field\n",
         "//! names and types for the harness and the documentation.\n",
         "#![allow(clippy::too_many_arguments)]\n",
-        "// The builders are used as the families' rules arrive.\n",
+        "// Not every builder has a reader.\n",
         "#![allow(dead_code)]\n\n",
         "use crate::air::{Bus, D, E};\n\n",
         "/// One message: its bus and its fields in contract order.\n",

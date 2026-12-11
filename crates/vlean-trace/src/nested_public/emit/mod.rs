@@ -9,42 +9,27 @@
 //!   (`crates/vlean-circuit/tests/kernel/tests/nested_public/producer.rs`).
 //! * [`cx`]: the context [`Cx`]: the key `K = (block, first)`, the five bundles, the translation of
 //!   con-leche terms into store ids (judged terms in A2, view entries raw;
-//!   `docs/nested-public/contract.md` §0), row dedup and the facts stated for families that do not
-//!   emit yet ([`Cx::assume`]).
+//!   `docs/nested-public/contract.md` §0), row dedup and the facts stated without rows
+//!   ([`Cx::assume`]).
 //! * [`main`]: rows of the main catalog's list relations the rules read (`Concat`, `Get`, `Spine`,
 //!   `Apps`).
 //! * [`roots`]: the judgment checks `check_relaxed` makes, observed; the roots of `infer` and
-//!   `compare` until the families that read them emit.
+//!   `compare` when the families that read them are not emitted.
 //! * one module per family, named as the family, registered in [`FAMILIES`].
 //!
-//! # Adding a family's emitter
+//! # A family's emitter
 //!
-//! Work only in `emit/<family>.rs`. The module already exists: it holds `EMITS`, `roots`, and one
-//! *stub* function per bus of the family that an emitting family reads. A stub computes the fact's
-//! values (from the con-leche function or the witness) and states it with [`Cx::assume`]; the
-//! tests then state it by hand.
-//!
-//! 1. For each stub, keep its signature and replace its body by the emission of the rows that
-//!    derive the fact: one row per derivation node or per case of the function, exactly the rules
-//!    of `docs/nested-public/<family>.json`, every field of the schema, through [`Cx::keyed`] (rows
-//!    whose first fields are `block`, `first`), [`Cx::row`] or [`Cx::ranked`]. Read premises of
-//!    another family by calling that family's function (never by computing its fact yourself);
-//!    main-catalog relations through [`main`]. A recursive judgment's function returns its height
-//!    `h`: 0 for a row without recursive premise, else one more than the largest premise height
-//!    (`docs/nested-public/contract.md` §0, "Heights"). Add functions for buses no one called yet
-//!    the same way.
-//! 2. Translate terms with [`Cx::e`]/[`Cx::l`] (judged, in the level representation),
-//!    [`Cx::e_in`]/[`Cx::entry_type`] (view entries, raw), [`Cx::raw`] (vlean terms); build nodes
-//!    with the [`Cx`] constructors. Never build a store node outside the sink: structural equality
-//!    must be id equality.
-//! 3. Set `EMITS = true`. If the family judges something `check_relaxed` checks at the top
-//!    (`walk`, `select`, `header`, …), emit those roots in its `roots`.
-//! 4. Test: add the family to the emitted families of
-//!    `crates/vlean-circuit/tests/kernel/tests/nested_public/producer.rs` and run
-//!    `cargo test -p vlean-circuit --test kernel -- nested_public::producer`; the facts the test
-//!    states by hand shrink to the remaining stubs. A row the derivation justifies but the circuit
-//!    or the replay refuses is a finding against the rule or the contract as often as against the
-//!    emitter: check the Lean before changing the emitter, and file contract issues.
+//! `emit/<family>.rs` has one function per bus of the family. It emits the rows that derive the
+//! fact: one row per derivation node or per case of the function, exactly the rules of
+//! `docs/nested-public/<family>.json`, through [`Cx::keyed`], [`Cx::row`] or [`Cx::ranked`]. It
+//! reads another family's premises by calling that family's function and main-catalog relations
+//! through [`main`]. A recursive judgment's function returns its height `h`: 0 for a row without
+//! recursive premise, else one more than the largest premise height
+//! (`docs/nested-public/contract.md` §0, "Heights"). Terms are translated with
+//! [`Cx::e`]/[`Cx::l`] (judged, in the level representation), [`Cx::e_in`]/[`Cx::entry_type`]
+//! (view entries, raw) and [`Cx::raw`] (vlean terms); store nodes are built only in the sink, so
+//! structural equality is id equality. A family judging something `check_relaxed` checks at the
+//! top emits those roots in its `roots`.
 
 pub mod catalog;
 pub mod cx;

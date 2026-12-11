@@ -258,7 +258,7 @@ fn the_nested_public_groups_fit_the_air_cap() {
 
 /// `BlockSpecPrefix` is provided for every prefix of any spec list, so it authenticates nothing
 /// alone: it is sound only because its one reader, `np-view-blocktype`, pins the root through
-/// `Address(c)` (review RV-opus-integrator m3). A second reader must bring its own binding. The
+/// `Address(c)`. A second reader must bring its own binding. The
 /// `block-spec-prefix` AIR reads its own previous prefix, which is the chain, not a reader.
 #[test]
 fn block_spec_prefix_has_one_reader() {

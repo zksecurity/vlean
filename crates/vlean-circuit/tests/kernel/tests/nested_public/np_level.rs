@@ -3313,7 +3313,7 @@ fn bc_second() {
     );
 }
 
-// Guards the second review named as the weakest controls: each row below is honest except for
+// Single-guard controls: each row below is honest except for
 // the one guard it breaks, with every premise derived, so it fails at that guard alone.
 
 /// A fresh row set over `zero`, `p = param 0`, `q = param 1`, `one`, `two`.

@@ -1486,9 +1486,9 @@ fn nested(mutate: impl FnOnce(&mut Nested)) -> Nested {
     nested_from(|_| {}, false, SetZero::Empty, mutate)
 }
 
-/// Certificate set `0` and the sets the honest admission's axiom columns name (review
-/// RV-opus-integrator M1: the specification fold starts from the empty set, which the circuit
-/// reserves as its set `0`, whatever certificate set `0` is).
+/// Certificate set `0` and the sets the honest admission's axiom columns name (the
+/// specification fold starts from the empty set, which the circuit reserves as its set `0`,
+/// whatever certificate set `0` is).
 #[derive(Clone, Copy, PartialEq)]
 enum SetZero {
     /// Set `0` is the empty set, which every column names.
@@ -2038,7 +2038,7 @@ fn slot_of(n: &mut Nested, id: u64) -> &mut vlean_cert::Slot {
     &mut n.rows.certificate_mut().slots.rows[id as usize].node
 }
 
-/// Review M1: a nested recursor's `numMinors` (interface field 5, its `INFO_REC` seed, and the
+/// A nested recursor's `numMinors` (interface field 5, its `INFO_REC` seed, and the
 /// major premise's position in `RecData`) is the header's `nMinors`, as an ordinary family's
 /// recursor (`adm-family-block`) and `1c75dc83`'s `nested-publish-*` give it, not `nRulesTot`.
 /// The two counts are closed independently (the header's slot chains against its recursor
@@ -2056,7 +2056,7 @@ fn nested_recursor_minors_are_the_headers() {
 
 /// The honest admission with the header's entry rows in place of the assumed member,
 /// constructor, recursor and rule facts, so the circuit checks every read of them by the spec,
-/// admission and publication rows (review: `verdict_rows` drops the buses of assumed facts).
+/// admission and publication rows (`verdict_rows` drops the buses of assumed facts).
 #[test]
 fn nested_admission_reads_the_header_entries() {
     let m = Mutations::new();
@@ -2070,7 +2070,7 @@ fn nested_admission_reads_the_header_entries() {
     assert_eq!(verdict, (BTreeSet::new(), BTreeSet::new()));
 }
 
-/// RV-opus-integrator M1: the specification fold starts from the empty set, which the circuit
+/// The specification fold starts from the empty set, which the circuit
 /// reserves as its set `0`, not from certificate set `0`. An honest admission in a certificate
 /// whose set `0` is `{A}` is accepted by both checkers; one whose fold starts at that set, so
 /// that its block set and every published slot's set hold `A`, which no member mentions, is

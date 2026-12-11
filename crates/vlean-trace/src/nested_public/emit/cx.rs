@@ -204,8 +204,8 @@ impl<'a> Cx<'a> {
         self.sink.source_block(name)
     }
 
-    /// State the fact `bus(values…)` (contract field order, the key included) that a family whose
-    /// emitter does not exist yet will provide. Only stub functions of such families call this.
+    /// State the fact `bus(values…)` (contract field order, the key included) without emitting the
+    /// rows that derive it; [`Cx::assumed`] returns these facts.
     pub fn assume(&mut self, bus: &'static str, values: &[Id]) {
         if self.assumed_set.insert((bus, values.to_vec())) {
             self.assumed.push((bus, values.to_vec()));

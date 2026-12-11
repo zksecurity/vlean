@@ -217,7 +217,7 @@ fn hdr(r: &mut Rule<'_>) {
     length(r, chs, k.clone(), false);
     // C16 `w.params.length = (shape p w.sort).nP`.
     length(r, params.clone(), np.clone(), false);
-    // v2.6: `|block| = k`, the members' names.
+    // `|block| = k`, the members' names.
     length(r, key[0].clone(), k.clone(), false);
     for array in [holes, tholes, memberapps] {
         length(r, array, k.clone(), false);
@@ -484,8 +484,8 @@ fn slot_entry(r: &mut Rule<'_>, motive: bool) {
         "s", "a1", "a2", "ind", "lvls", "ds", "cls", "ctor", "v", "vty", "vlv",
     ]
     .map(|name| r.n(name));
-    // `ClassSlot` has no key or constructor on the other variant: v2.6 pins them so that readers
-    // can rely on them (a motive's `ctor = ind`, `nIhs = 0`; a minor's `ind = ctor`, no `lvls`/`ds`).
+    // `ClassSlot` has no key or constructor on the other variant: the row pins them so that
+    // readers can rely on them (a motive's `ctor = ind`, `nIhs = 0`; a minor's `ind = ctor`, no `lvls`/`ds`).
     let nihs = if motive {
         r.eq(cls.clone(), a1.clone());
         r.eq(ctor.clone(), ind.clone());
