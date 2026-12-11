@@ -43,6 +43,8 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         | "np-walk-fields-step-index" => fields(r, rule),
         "np-walk-holes-nil" | "np-walk-holes-step" => holes(r, rule),
         "np-walk-seedfuel-nil" | "np-walk-seedfuel-step" => seedfuel(r, rule),
+        "np-walk-seedmap-nil" | "np-walk-seedmap-cons" => seedmap(r, rule),
+        "np-walk-seed" => seed(r),
         "np-walk-crest" => crest(r),
         "np-walk-img-nil" | "np-walk-img-member" | "np-walk-img-frame" | "np-walk-img-none" => {
             img(r, rule)
@@ -1781,6 +1783,123 @@ fn holes(r: &mut Rule<'_>, rule: &str) {
     r.need(Bus::Get, [holes, t.clone(), hv.clone()]);
     r.ex(hv, FVAR, &[x.n_p + t.clone(), ht]);
     r.give_fact(np_holes(&k, t + c(1)));
+}
+
+/// `ys = xs.map fun x => (x.replaceApps (nestCanonSub ctx.names (ctx.lps.map .param) ctx.nP) 0
+/// ctx.nP).replaceFVars (nestKeyMap ctx.params holes)`, `nestSeedOf`'s map (con-leche
+/// `Kernel/Inductives/Positivity.lean:1088–1093`), by `List.map`'s equations.
+fn seedmap(r: &mut Rule<'_>, rule: &str) {
+    let k = key(r);
+    let [holes, xs, ys] = ["holes", "xs", "ys"].map(|f| r.n(f));
+    if rule == "np-walk-seedmap-nil" {
+        // `[].map f = []`.
+        for a in [&xs, &ys] {
+            let [snoc, ..] = r.ea(a.clone());
+            r.eq(snoc, c(0));
+        }
+    } else {
+        // `(x :: xs').map f = f x :: xs'.map f`.
+        let x = ctx(r);
+        let [params, shlv] = ["hparams", "hshlv"].map(|f| r.n(f));
+        let [nil, a, sa, rest, b, sb, rest2, z, km] = [
+            "nil", "x", "sx", "xs_prime", "y", "sy", "ys_prime", "z", "km",
+        ]
+        .map(|f| r.n(f));
+        let [snoc, ..] = r.ea(nil.clone());
+        r.eq(snoc, c(0));
+        r.array(false, sa.clone(), nil.clone(), a.clone());
+        r.need(Bus::Concat, [sa, rest.clone(), xs.clone()]);
+        r.array(false, sb.clone(), nil, b.clone());
+        r.need(Bus::Concat, [sb, rest2.clone(), ys.clone()]);
+        r.need_fact(np_rep_apps(
+            a,
+            x.names.clone(),
+            shlv,
+            c(0),
+            x.n_p.clone(),
+            z.clone(),
+        ));
+        // `nestKeyMap params holes i = if i < params.length then params[i]? else holes[i -
+        // params.length]?`, the table `params ++ holes`; `NpRepF` reads a `bvar 0` entry as
+        // `none`, so the table has none (`lbr = 0`).
+        r.need(Bus::Concat, [params, holes.clone(), km.clone()]);
+        let [_, _, _, _, lbr, _] = r.ea(km.clone());
+        r.eq(lbr, c(0));
+        r.need_fact(np_rep_f(z, km, b));
+        r.need_fact(np_seed_map(&k, holes.clone(), rest, rest2));
+    }
+    r.give_fact(np_seed_map(&k, holes, xs, ys));
+}
+
+/// `SeedCertAt ctx s` (`NestedPublicPositiveWalk.lean:205–211`) for the seed `s` of class `c`,
+/// `classSeeds`' `some` arm (con-leche `Kernel/Inductives/GenRec.lean:498–501`: `M.member =
+/// none`, `s = nestSeedOf ctx holes M.ind M.lvls M.ds M.nPc`).
+fn seed(r: &mut Rule<'_>) {
+    let k = key(r);
+    let x = ctx(r);
+    let [cc, ind, lvls, ds, n_pc, n_idx, n_ctors, former_ty] = [
+        "c",
+        "ind",
+        "lvls",
+        "ds",
+        "n_pc",
+        "n_idx",
+        "n_ctors",
+        "former_ty",
+    ]
+    .map(|f| r.n(f));
+    let [holes, ds2, n_i, cty, h, n, nil, g_n, g_t, g0, acc] = [
+        "hholes", "ds_prime", "n_i", "cty", "h", "n", "nil", "g_n", "g_t", "g0", "acc",
+    ]
+    .map(|f| r.n(f));
+    r.need_fact(np_cls(
+        &k,
+        cc.clone(),
+        ind.clone(),
+        lvls.clone(),
+        ds.clone(),
+        n_pc.clone(),
+        n_idx,
+        c(0),
+        n_ctors,
+        former_ty,
+    ));
+    r.need_fact(np_seed_map(&k, holes, ds, ds2.clone()));
+    // `InstLit ctx (ctx.hiAt 0) s.1 nI cty`, `s.1.ds.length = s.2`.
+    r.need_fact(np_inst_lit(
+        &k,
+        x.hi0,
+        ind.clone(),
+        lvls.clone(),
+        ds2.clone(),
+        n_i,
+        cty,
+    ));
+    let [_, _, _, len, ..] = r.ea(ds2.clone());
+    r.eq(len.clone(), n_pc);
+    // `WalkAt n (.frame [] [] s.1.lvls s.1.ds grp)`.
+    let [snoc, ..] = r.ea(nil.clone());
+    r.eq(snoc, c(0));
+    r.need_fact(np_walk_frame(
+        &k,
+        h,
+        n.clone(),
+        nil.clone(),
+        nil.clone(),
+        nil.clone(),
+        nil,
+        lvls,
+        ds2.clone(),
+        g_n.clone(),
+        g_t,
+    ));
+    // `(grp.headD default).1 = s.1.cname`.
+    r.need(Bus::Get, [g_n, c(0), g0.clone()]);
+    r.ex(g0, CONST, std::slice::from_ref(&ind));
+    // `n ≤ s.1.ds.foldl (fun a d => max a (whnfWalkFuel d)) fuelSlack`.
+    r.need_fact(np_seed_fuel(&k, ds2, len, acc.clone()));
+    r.le(n, acc);
+    r.give_fact(np_seed_ok(&k, cc));
 }
 
 /// `ds.foldl (fun a d => max a (whnfWalkFuel d)) fuelSlack` (`NestedPublicPositiveWalk.lean:211`,

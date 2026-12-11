@@ -26,6 +26,9 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-cont-let-stack",
     "np-walk-fvball-nil",
     "np-walk-fvball-cons",
+    "np-walk-seedmap-nil",
+    "np-walk-seedmap-cons",
+    "np-walk-seed",
     "np-walk-frame",
     "np-walk-ctors-nil",
     "np-walk-ctors-cons",
@@ -3929,6 +3932,212 @@ fn seedfuel_agrees_with_conleche() {
         "wrong maximum",
         Expect::Air(air_of(&m, "np-walk-seedfuel-step")),
         "seedfuel-step below the bound",
+    );
+}
+
+// `NpSeedMap`, `NpSeedOk`.
+
+/// The header holes of the seed controls: one member hole, away from the canonical one.
+fn seed_holes() -> Vec<Cl> {
+    vec![cl::fvar(5, cl::sort0())]
+}
+
+/// Derive `NpSeedMap(K, holes, ds, ds')` in the controls' context ([`walk_ctx`], whose
+/// header [`hdr_with`] states), stating each parameter's `NpRepApps` and `NpRepF` (stream A1)
+/// as con-leche computes them; returns `ds'`'s entries.
+fn seedmap(w: &mut W, ds: &[Cl]) -> Vec<Cl> {
+    let ctx = walk_ctx();
+    let holes = seed_holes();
+    let holes_id = w.stores(&holes);
+    let sub = pos::nest_canon_sub(&ctx.names, &[], ctx.n_p);
+    let key_map = |i| pos::nest_key_map(&ctx.params, &holes, i);
+    let images: Vec<(Cl, Cl)> = ds
+        .iter()
+        .map(|x| {
+            let z = pos::replace_apps(&sub, 0, ctx.n_p, x);
+            let y = cl::replace_fvars(&key_map, &z);
+            (z, y)
+        })
+        .collect();
+    let xs: Vec<_> = ds.iter().map(|x| w.store(x)).collect();
+    let ys: Vec<_> = images.iter().map(|(_, y)| w.store(y)).collect();
+    let nil = w.rows.exprs(&[]);
+    let end = [("holes", holes_id), ("xs", nil), ("ys", nil)];
+    w.row("np-walk-seedmap-nil", &end);
+    let params = w.stores(&ctx.params);
+    let ids: Vec<_> = [&ctx.params[..], &holes[..]]
+        .concat()
+        .iter()
+        .map(|x| w.store(x))
+        .collect();
+    let param_ids = w.entries(params);
+    let km = w.concat(&param_ids, &ids[param_ids.len()..]);
+    let names = w.names(&ctx.names);
+    let shlv = w.rows.levels(&[]);
+    for j in (0..ds.len()).rev() {
+        let (x, y) = (xs[j], ys[j]);
+        let z = w.store(&images[j].0);
+        w.assume(Bus::NpRepApps, &[x, names, shlv, 0, ctx.n_p, z]);
+        w.assume(Bus::NpRepF, &[z, km, y]);
+        let sx = w.concat(&[], &[x]);
+        let sy = w.concat(&[], &[y]);
+        let xs_id = w.concat(&[x], &xs[j + 1..]);
+        let ys_id = w.concat(&[y], &ys[j + 1..]);
+        let (rest, rest2) = (w.rows.exprs(&xs[j + 1..]), w.rows.exprs(&ys[j + 1..]));
+        let step = [
+            ("holes", holes_id),
+            ("xs", xs_id),
+            ("ys", ys_id),
+            ("nil", nil),
+            ("x", x),
+            ("sx", sx),
+            ("xs_prime", rest),
+            ("y", y),
+            ("sy", sy),
+            ("ys_prime", rest2),
+            ("z", z),
+            ("km", km),
+        ];
+        let row = fields(&[&hdr_with(w, holes_id), &step]);
+        w.row("np-walk-seedmap-cons", &row);
+    }
+    images.into_iter().map(|(_, y)| y).collect()
+}
+
+/// On 24 generated parameter lists, the rows derive `nestSeedOf`'s parameters.
+#[test]
+fn seedmap_agrees_with_conleche() {
+    let m = Mutations::new();
+    let mut w = W::new();
+    let mut seed = 17;
+    let ctx = walk_ctx();
+    let holes = seed_holes();
+    let mut changed = 0;
+    for _ in 0..24 {
+        let ds: Vec<Cl> = (0..pick(&mut seed, 4))
+            .map(|_| {
+                let leaf = match pick(&mut seed, 3) {
+                    0 => cl::sort0(),
+                    k => cl::fvar(k - 1, cl::sort0()),
+                };
+                match pick(&mut seed, 3) {
+                    0 => leaf,
+                    1 => cl::app(cl::cnst(0, vec![]), leaf),
+                    _ => cl::pi(leaf, cl::app(cl::cnst(1, vec![]), cl::bvar(0))),
+                }
+            })
+            .collect();
+        let got = seedmap(&mut w, &ds);
+        let (key, n_pc) = pos::nest_seed_of(&ctx, &holes, 7, &[], &ds, 3);
+        assert_eq!((got.clone(), n_pc), (key.ds, 3), "{ds:?}");
+        changed += u64::from(got != ds);
+    }
+    assert!(changed > 4, "{changed} of 24 parameter lists change");
+    w.rows.accept(&m);
+    // Rejected: a parameter mapped to something else than its `NpRepF` image.
+    let mut w = W::new();
+    seedmap(&mut w, &[cl::app(cl::cnst(0, vec![]), cl::sort0())]);
+    let wrong = w.store(&cl::sort0());
+    w.rows.set("np-walk-seedmap-cons", 0, "y", wrong);
+    let ys = w.concat(&[wrong], &[]);
+    w.rows.set("np-walk-seedmap-cons", 0, "sy", ys);
+    w.rows.set("np-walk-seedmap-cons", 0, "ys", ys);
+    w.rows.reject(
+        &m,
+        MISSING,
+        Expect::Bus(Bus::NpRepF),
+        "seedmap off its image",
+    );
+    // Rejected: `nil` with a parameter left.
+    let mut w = W::new();
+    let holes_id = w.stores(&seed_holes());
+    let xs = w.stores(&[cl::sort0()]);
+    let nil = w.rows.exprs(&[]);
+    let row = [("holes", holes_id), ("xs", xs), ("ys", nil)];
+    w.row("np-walk-seedmap-nil", &row);
+    w.rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air_of(&m, "np-walk-seedmap-nil")),
+        "seedmap-nil early",
+    );
+}
+
+/// A `SeedCertAt` control for outside class 0 at `ind = 1` over `ds = [C₀ (Sort 0)]`: `member`
+/// the class's `member` code, `fuel` the walk's fuel and `n_pc` the class's parameter count.
+fn seed_cert(member: u64, fuel: u64, n_pc: u64) -> W {
+    let mut w = W::new();
+    let ds = [cl::app(cl::cnst(0, vec![]), cl::sort0())];
+    let ds2 = seedmap(&mut w, &ds);
+    let holes_id = w.stores(&seed_holes());
+    let (ind, ty) = (1, w.store(&cl::sort0()));
+    let (lvls, dsid, ds2id) = (w.rows.levels(&[]), w.stores(&ds), w.stores(&ds2));
+    let values = w.k(&[0, ind, lvls, dsid, n_pc, 0, member, 1, ty]);
+    w.assume(Bus::NpCls, &values);
+    let values = w.k(&[2, ind, lvls, ds2id, 0, ty]);
+    w.assume(Bus::NpInstLit, &values);
+    let nil = w.rows.exprs(&[]);
+    let g0 = w.name(ind);
+    let (g_n, g_t) = (w.rows.exprs(&[g0]), w.rows.exprs(&[ty]));
+    w.get(&[g0], 0);
+    let values = w.k(&[0, fuel, nil, nil, nil, nil, lvls, ds2id, g_n, g_t]);
+    w.assume(Bus::NpWalkFrame, &values);
+    let acc = seedfuel(&mut w, &ds2);
+    let row = fields(&[
+        &hdr_with(&mut w, holes_id),
+        &[
+            ("c", 0),
+            ("ind", ind),
+            ("lvls", lvls),
+            ("ds", dsid),
+            ("n_pc", n_pc),
+            ("n_idx", 0),
+        ],
+        &[
+            ("n_ctors", 1),
+            ("former_ty", ty),
+            ("ds_prime", ds2id),
+            ("n_i", 0),
+            ("cty", ty),
+            ("h", 0),
+        ],
+        &[
+            ("n", fuel),
+            ("nil", nil),
+            ("g_n", g_n),
+            ("g_t", g_t),
+            ("g0", g0),
+            ("acc", acc),
+        ],
+    ]);
+    w.row("np-walk-seed", &row);
+    w
+}
+
+#[test]
+fn seed_rule() {
+    let m = Mutations::new();
+    seed_cert(0, 1024, 1).rows.accept(&m);
+    // Rejected: a member class has no seed (`classSeeds`' `none` arm).
+    seed_cert(1, 1024, 1).rows.reject(
+        &m,
+        MISSING,
+        Expect::Bus(Bus::NpCls),
+        "seed of a member class",
+    );
+    // Rejected: a walk above the seed's fuel bound.
+    seed_cert(0, 2048, 1).rows.reject(
+        &m,
+        "exceeds the fuel",
+        Expect::Bus(Bus::Range12),
+        "seed above its fuel",
+    );
+    // Rejected: `s.1.ds.length ≠ s.2`.
+    seed_cert(0, 1024, 2).rows.reject(
+        &m,
+        "wrong parameter count",
+        Expect::Air(air_of(&m, "np-walk-seed")),
+        "seed at another parameter count",
     );
 }
 

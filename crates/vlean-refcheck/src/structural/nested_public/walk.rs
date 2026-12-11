@@ -105,6 +105,10 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-walk-holes-nil" => NpFact::NpHoles(b, f, 0),
         "np-walk-holes-step" => NpFact::NpHoles(b, f, n("t") + 1),
         "np-walk-seedfuel-nil" => NpFact::NpSeedFuel(b, f, n("ds"), 0, 1024),
+        "np-walk-seedmap-nil" | "np-walk-seedmap-cons" => {
+            NpFact::NpSeedMap(b, f, n("holes"), n("xs"), n("ys"))
+        }
+        "np-walk-seed" => NpFact::NpSeedOk(b, f, n("c")),
         "np-walk-seedfuel-step" => NpFact::NpSeedFuel(b, f, n("ds"), n("j") + 1, n("acc_prime")),
         "np-walk-crest" => NpFact::NpCrest(
             b,
@@ -278,6 +282,10 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
         container(s, row, stores)
     } else if rule.starts_with("np-walk-notin-") || rule.starts_with("np-walk-progscoped-") {
         chains(s, row, stores)
+    } else if rule.starts_with("np-walk-seedmap-") {
+        seedmap(s, row, stores)
+    } else if rule == "np-walk-seed" {
+        seed(s, row, stores)
     } else if rule.starts_with("np-walk-fvball-") {
         fvball(s, row, stores)
     } else if rule.starts_with("np-walk-grp") {
@@ -837,6 +845,92 @@ fn walk_cont(
     s.np(NpFact::NpWalkFrame(
         b, f, h2, m, act, stack.0, stack.1, stack.2, us, ds, g_n, g_t,
     ))
+}
+
+/// `nestSeedOf`'s parameter map (con-leche `Kernel/Inductives/Positivity.lean:1088–1093`) by
+/// `List.map`'s equations.
+fn seedmap(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    let [holes, xs, ys] = ["holes", "xs", "ys"].map(n);
+    if row.rule == "np-walk-seedmap-nil" {
+        shape(row, snoc_of(stores, xs)?.is_none())?;
+        return shape(row, snoc_of(stores, ys)?.is_none());
+    }
+    let (n_p, names, _) = ctx(s, row, stores)?;
+    let [nil, x, sx, rest, y, sy, rest2, z, km] = [
+        "nil", "x", "sx", "xs_prime", "y", "sy", "ys_prime", "z", "km",
+    ]
+    .map(n);
+    shape(row, snoc_of(stores, nil)?.is_none())?;
+    shape(row, snoc_of(stores, sx)? == Some((nil, x)))?;
+    s.premise(Fact::Concat(sx, rest, xs))?;
+    shape(row, snoc_of(stores, sy)? == Some((nil, y)))?;
+    s.premise(Fact::Concat(sy, rest2, ys))?;
+    s.np(NpFact::NpRepApps(x, names, n("hshlv"), 0, n_p, z))?;
+    s.premise(Fact::Concat(n("hparams"), holes, km))?;
+    require(
+        stores.expression_arrays.get(km)?.lbr == 0,
+        "np-walk-seedmap-cons has a bound variable in its table",
+    )?;
+    s.np(NpFact::NpRepF(z, km, y))?;
+    s.np(NpFact::NpSeedMap(b, f, holes, rest, rest2))
+}
+
+/// `SeedCertAt` (`NestedPublicPositiveWalk.lean:205–211`) for the seed of outside class `c`.
+fn seed(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+    let n = |name| number(&row.fields, name);
+    let (b, f) = (n("block"), n("first"));
+    let (_, _, hi0) = ctx(s, row, stores)?;
+    let [ind, lvls, ds, n_pc, ds2, fuel, nil, g_n, g0, acc] = [
+        "ind", "lvls", "ds", "n_pc", "ds_prime", "n", "nil", "g_n", "g0", "acc",
+    ]
+    .map(n);
+    s.np(NpFact::NpCls(
+        b,
+        f,
+        n("c"),
+        ind,
+        lvls,
+        ds,
+        n_pc,
+        n("n_idx"),
+        0,
+        n("n_ctors"),
+        n("former_ty"),
+    ))?;
+    s.np(NpFact::NpSeedMap(b, f, n("hholes"), ds, ds2))?;
+    s.np(NpFact::NpInstLit(
+        b,
+        f,
+        hi0,
+        ind,
+        lvls,
+        ds2,
+        n("n_i"),
+        n("cty"),
+    ))?;
+    let len_ds = len(stores, ds2)?;
+    require(len_ds == n_pc, "np-walk-seed has the wrong parameter count")?;
+    shape(row, snoc_of(stores, nil)?.is_none())?;
+    s.np(NpFact::NpWalkFrame(
+        b,
+        f,
+        n("h"),
+        fuel,
+        nil,
+        nil,
+        nil,
+        nil,
+        lvls,
+        ds2,
+        g_n,
+        n("g_t"),
+    ))?;
+    s.premise(Fact::Get(g_n, 0, g0))?;
+    shape(row, const_slot(stores, g0)? == Some(ind))?;
+    s.np(NpFact::NpSeedFuel(b, f, ds2, len_ds, acc))?;
+    require(fuel <= acc, "np-walk-seed exceeds the fuel")
 }
 
 /// `(xs.drop j).all (·.fvarB ≤ d) = res` by `List.all`'s equations.
