@@ -51,7 +51,7 @@ pub(crate) enum NpFact {
     NpPiDomMent(Id, Id, u64),
     /// `NpPiDomsOcc(e:E, names:EA, lo:N, hi:N, n:N, bit:N)`: `Expr.piDomsOcc` — K54 `:1000`
     NpPiDomsOcc(Id, Id, u64, u64, u64, u64),
-    /// `NpBOcc(e:E, i:N, bit:N)`: `hasLooseBVar i e` — `CoreDefs.lean:860`, K20
+    /// `NpBOcc(e:E, i:N, bit:N)`: `bit = hasLooseBVarB i e` (`CL:Kernel/CoreDefs.lean:878–891`, the function `structUsedLater` calls; v2.3)
     NpBOcc(Id, u64, u64),
     /// `NpDepth(e:E, n:N)`: `Expr.depth` — K16 `:319`
     NpDepth(Id, u64),

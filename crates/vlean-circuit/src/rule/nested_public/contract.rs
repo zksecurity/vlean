@@ -147,7 +147,7 @@ pub(crate) fn np_pi_doms_occ(e: E, names: E, lo: E, hi: E, n: E, bit: E) -> Fact
     Fact(Bus::NpPiDomsOcc, [e, names, lo, hi, n, bit])
 }
 
-/// `NpBOcc(e:E, i:N, bit:N)`: `hasLooseBVar i e` — `CoreDefs.lean:860`, K20
+/// `NpBOcc(e:E, i:N, bit:N)`: `bit = hasLooseBVarB i e` (`CL:Kernel/CoreDefs.lean:878–891`, the function `structUsedLater` calls; v2.3)
 pub(crate) fn np_bocc(e: E, i: E, bit: E) -> Fact<3> {
     Fact(Bus::NpBOcc, [e, i, bit])
 }

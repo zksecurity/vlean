@@ -233,7 +233,7 @@ pub enum Bus {
     NpPiDomMent = 213,
     /// `NpPiDomsOcc(e:E, names:EA, lo:N, hi:N, n:N, bit:N)`: `Expr.piDomsOcc` — K54 `:1000`
     NpPiDomsOcc = 214,
-    /// `NpBOcc(e:E, i:N, bit:N)`: `hasLooseBVar i e` — `CoreDefs.lean:860`, K20
+    /// `NpBOcc(e:E, i:N, bit:N)`: `bit = hasLooseBVarB i e` (`CL:Kernel/CoreDefs.lean:878–891`, the function `structUsedLater` calls; v2.3)
     NpBOcc = 215,
     /// `NpDepth(e:E, n:N)`: `Expr.depth` — K16 `:319`
     NpDepth = 216,
