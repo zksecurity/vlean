@@ -44,7 +44,9 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
             img(r, rule)
         }
         "np-walk-ctornf" => ctornf(r),
-        "np-walk-groupctors-nil" | "np-walk-groupctors-cons" => groupctors(r, rule),
+        "np-walk-groupctors-nil"
+        | "np-walk-groupctors-cons-eq"
+        | "np-walk-groupctors-cons-empty" => groupctors(r, rule),
         "np-walk-mates-nil" | "np-walk-mates-keep" | "np-walk-mates-dup" | "np-walk-mates-self" => {
             mates(r, rule)
         }
@@ -1280,7 +1282,7 @@ fn site_wildcard(r: &mut Rule<'_>, e: E) {
 }
 
 /// `RootSites`' `∀ i field, fields[i]? = some field → literalSite ctx fuel (ctx.hiAt 0 + i)
-/// field.fvarTypeD = true` (`NestedPublicSites.lean:100–101`) for the fields `i…` of `fvs`, at
+/// field.fvarTypeD = true` (`NestedPublicSites.lean:48–49`) for the fields `i…` of `fvs`, at
 /// the constructor's one `fuel`.
 fn sites(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
@@ -1292,8 +1294,10 @@ fn sites(r: &mut Rule<'_>, rule: &str) {
         let x = ctx(r);
         let [fv, fty] = ["fv", "fty"].map(|f| r.n(f));
         let depth = x.hi0 + i.clone();
+        // `fields[i]? = some field`, `field.fvarTypeD` by its `fvar _ ty` arm.
         r.need(Bus::Get, [fvs.clone(), i.clone(), fv.clone()]);
-        r.ex(fv, FVAR, &[depth.clone(), fty.clone()]);
+        let [_, ty, _] = r.ex(fv, FVAR, &[]).fields;
+        r.eq(ty, fty.clone());
         r.need_fact(np_site(&k, fuel.clone(), depth, fty));
         r.need_fact(np_sites(&k, fvs.clone(), fuel.clone(), i.clone() + c(1)));
     }
@@ -1308,6 +1312,10 @@ fn family_at(r: &mut Rule<'_>, cc: E, us: E) -> E {
     source_ind(r, cc);
     let [_, _, _, len, _] = r.la(us);
     r.eq(len, r.n("arity"));
+    // `formerDefHeaded cv = (formerResSort cv.type).isNone`, `formerResSort ty = match
+    // ty.piResult with | .sort s => some s | _ => none` (con-leche `Kernel/CoreDefs.lean:69–77`):
+    // `ty.piResult` (`Kernel/ExprOps.lean:889–891`) is `NpPiAll`'s residue, `piBinders` having
+    // the same arms (N2 v2.10).
     let [fpn, fpds, fres, fs] = ["fpn", "fpds", "fres", "fs"].map(|f| r.n(f));
     r.need_fact(np_pi_all(ty.clone(), fpn, fpds, fres.clone()));
     r.ex(fres, SORT, &[fs]);
@@ -1392,9 +1400,16 @@ fn groupctors(r: &mut Rule<'_>, rule: &str) {
         r.need(Bus::Get, [names.clone(), i.clone(), x.clone()]);
         r.ex(x, CONST, std::slice::from_ref(&cc));
         r.need_fact(np_container_res(&k, cc, n_pc_c.clone(), l.clone()));
-        let [snoc, ..] = r.ea(l.clone());
-        let neither = r.s.and(n_pc_c - n_pc.clone(), snoc);
-        r.eq(neither, c(0));
+        if rule == "np-walk-groupctors-cons-eq" {
+            // `nP' == nPc`: `true || _ = true`.
+            r.eq(n_pc_c, n_pc.clone());
+        } else {
+            // `nP' != nPc`, `L.isEmpty`: `false || b = b`.
+            let same = r.s.is_zero(&r.g, n_pc_c - n_pc.clone());
+            r.eq(same, c(0));
+            let [snoc, ..] = r.ea(l.clone());
+            r.eq(snoc, c(0));
+        }
         r.need_fact(np_group_ctors(
             &k,
             n_pc.clone(),
@@ -1409,7 +1424,9 @@ fn groupctors(r: &mut Rule<'_>, rule: &str) {
 
 /// `nestFrameMates ctx C = (nestBlockOf ctx C).eraseDups.filter (· != C)` (con-leche
 /// `Kernel/Inductives/Positivity.lean:765–766`) over `all.take i`, `all` being `C`'s recorded
-/// block: an entry is kept when it is not `C` and not kept before.
+/// block: an entry is kept when it is not `C` and not kept before. The contract's rules walk
+/// `eraseDups` and `filter (· != C)` in one pass (`self` is the filter's false arm, `dup`
+/// `eraseDups`' seen arm, `keep` both keeping), pending a ruling.
 fn mates(r: &mut Rule<'_>, rule: &str) {
     let k = key(r);
     let [cc, all, acc] = ["container", "all", "acc"].map(|f| r.n(f));
@@ -1902,7 +1919,10 @@ fn root(r: &mut Rule<'_>, rule: &str) {
             r.eq(j.clone(), n_ctors);
             r.give_fact(np_root_fuel(&k, t, j, n));
         }
-        // Constructor `j`: `whnfWalkFuel crest = crest.depth + fuelSlack`.
+        // Constructor `j`, the `some crest` arm of `∀ crest, nestCrest … = some crest → n ≤
+        // whnfWalkFuel crest` (`NestedPublicPositiveWalk.lean:196–199`), `whnfWalkFuel crest =
+        // crest.depth + fuelSlack`. The `none` arm has no rule (N2 v2.10): `RootTeleAt`
+        // (`:177–185`) requires `nestCrest … = some` for the same arguments.
         "np-walk-rootfuel-step" => {
             let x = ctx(r);
             let [t, j, n, dep] = ["t", "j", "n", "dep"].map(|f| r.n(f));

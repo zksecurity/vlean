@@ -40,7 +40,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-walk-instbind-step",
     "np-walk-keyat",
     "np-walk-groupctors-nil",
-    "np-walk-groupctors-cons",
+    "np-walk-groupctors-cons-eq",
+    "np-walk-groupctors-cons-empty",
     "np-walk-mates-nil",
     "np-walk-mates-keep",
     "np-walk-mates-dup",
@@ -1131,6 +1132,91 @@ fn walk_hole() {
         Expect::Bus(Bus::Range12),
         "hole above the members",
     );
+    // The kind code `c + 8t` stays below 2^28: `t < 2^25`. No control can hold 2^25 member
+    // names, so the bound is checked at the AIR on the accepted row moved to member `t`.
+    let moved = |t: u64| {
+        let mut traces = build(1).rows.traces(&m);
+        hole_moved(&m, &mut traces, t);
+        let failing = m.failing_airs(&traces);
+        let out_of_range = super::harness::unbalanced_messages(&m, &traces)
+            .into_iter()
+            .any(|(bus, message)| bus == Bus::Range12.index() && message[0] >= 1 << 12);
+        (failing, out_of_range)
+    };
+    assert_eq!(moved(0), (Default::default(), false), "hole moved in place");
+    assert_eq!(
+        moved((1 << 25) - 1),
+        (Default::default(), false),
+        "hole below the bound"
+    );
+    assert_eq!(
+        moved(1 << 25),
+        (Default::default(), true),
+        "hole at the bound"
+    );
+    // `8t ≡ -1 (mod p)`: the recursive code would wrap to `ordinary`.
+    assert_eq!(
+        moved(251_658_240),
+        (Default::default(), true),
+        "hole at the wrap"
+    );
+}
+
+/// Move the `np-walk-hole` row of [`walk_hole`]'s accepted control (`nP = 1`) to member `t`:
+/// its variable `fvar (1 + t)` and a `names` of length `t + 1`, every range-check limb of the
+/// row recomputed. Only the row's lookups change (its records, member and occurrence facts and
+/// range limbs), so its own equations still hold.
+fn hole_moved(m: &Mutations, traces: &mut Traces, t: u64) {
+    use p3_field::PrimeField32;
+    use vlean_circuit::air::{Cell, Column};
+    let rule = "np-walk-hole";
+    let (air, rows) = rule_rows(&m.circuit, traces, rule);
+    let vlean_circuit::Table::Group(group) = &m.circuit.tables()[air - IMPORTS_AIR] else {
+        panic!("{rule} is grouped");
+    };
+    let member = m.circuit.locate(rule).unwrap().1.unwrap();
+    let spec = &group.members()[member];
+    let matrix = &mut traces[air].as_mut().unwrap().matrix;
+    let width = matrix.width;
+    let row = &mut matrix.values[rows[0] * width..(rows[0] + 1) * width];
+    let mut local: Vec<F> = group
+        .member_columns(member)
+        .iter()
+        .map(|&i| row[i])
+        .collect();
+    let record = |id: &str, bus: Bus, offset: usize| {
+        let key = spec.clone().input(id);
+        spec.columns()
+            .iter()
+            .position(
+                |c| matches!(c, Column::Record(b, e, i) if *b == bus && *e == key && *i == offset),
+            )
+            .unwrap()
+    };
+    let i = spec.input_column("i").unwrap();
+    local[i] = F::from_u64(1 + t);
+    local[record("head", Bus::Expr, 1)] = F::from_u64(1 + t);
+    local[record("names", Bus::ExprArray, 3)] = F::from_u64(t + 1);
+    for (k, column) in spec.columns().iter().enumerate() {
+        if let Column::Low(v) = column {
+            let value = v
+                .eval(|cell| match cell {
+                    Cell::Local(j) => local[j],
+                    _ => unreachable!("a row-local range check"),
+                })
+                .as_canonical_u32();
+            let high = spec
+                .columns()
+                .iter()
+                .position(|c| matches!(c, Column::High(w) if w == v))
+                .unwrap();
+            local[k] = F::from_u32(value & 0xffff);
+            local[high] = F::from_u32(value >> 16);
+        }
+    }
+    for (&column, value) in group.member_columns(member).iter().zip(local) {
+        row[column] = value;
+    }
 }
 
 #[test]
@@ -2470,29 +2556,35 @@ fn sites_nil_and_step() {
         Expect::Air(air_of(&m, "np-walk-sites-nil")),
         "sites-nil early",
     );
-    // Rejected: a field that is no variable at its depth.
-    let mut w = W::new();
-    let fv = w.store(&cl::fvar(5, cl::sort0()));
-    let fty = w.store(&cl::sort0());
-    let fvs = w.rows.exprs(&[fv]);
-    w.row("np-walk-sites-nil", &[("fvs", fvs), ("fuel", 3), ("i", 1)]);
-    w.get(&[fv], 0);
-    let values = w.k(&[3, 2, fty]);
-    w.assume(Bus::NpSite, &values);
-    let step = [
-        ("fvs", fvs),
-        ("fuel", 3),
-        ("i", 0),
-        ("fv", fv),
-        ("fty", fty),
-    ];
-    let row = fields(&[&hdr(&mut w), &step]);
-    w.row("np-walk-sites-step", &row);
-    w.rows.reject(
+    // A field read through `fvarTypeD`'s `fvar` arm: its index is `NpOpen`'s business, not
+    // `RootSites`' (N2 v2.8 2c), so a variable at another index is accepted.
+    let other = |field: &Cl| {
+        let mut w = W::new();
+        let fv = w.store(field);
+        let fty = w.store(&cl::sort0());
+        let fvs = w.rows.exprs(&[fv]);
+        w.row("np-walk-sites-nil", &[("fvs", fvs), ("fuel", 3), ("i", 1)]);
+        w.get(&[fv], 0);
+        let values = w.k(&[3, 2, fty]);
+        w.assume(Bus::NpSite, &values);
+        let step = [
+            ("fvs", fvs),
+            ("fuel", 3),
+            ("i", 0),
+            ("fv", fv),
+            ("fty", fty),
+        ];
+        let row = fields(&[&hdr(&mut w), &step]);
+        w.row("np-walk-sites-step", &row);
+        w
+    };
+    other(&cl::fvar(5, cl::sort0())).rows.accept(&m);
+    // Rejected: a field that is no variable.
+    other(&cl::sort0()).rows.reject(
         &m,
         "shape mismatch",
         Expect::Air(air_of(&m, "np-walk-sites-step")),
-        "sites-step at another depth",
+        "sites-step on a non-variable",
     );
 }
 
@@ -2730,6 +2822,25 @@ fn groupctors(
     }) {
         return None;
     }
+    let arm = |n: u64| {
+        if n == n_pc {
+            "np-walk-groupctors-cons-eq"
+        } else {
+            "np-walk-groupctors-cons-empty"
+        }
+    };
+    Some(groupctors_rows(w, n_pc, names, res, &arm))
+}
+
+/// The `groupCtors` rows over `names`, the `cons` row of a container with result `(nPc', L)`
+/// being `arm(nPc')`, whether or not the guard holds.
+fn groupctors_rows(
+    w: &mut W,
+    n_pc: u64,
+    names: &[u64],
+    res: &dyn Fn(u64) -> (u64, Vec<u64>),
+    arm: &dyn Fn(u64) -> &'static str,
+) -> Vec<u64> {
     let ids: Vec<_> = names.iter().map(|&c| w.name(c)).collect();
     let namesid = w.rows.exprs(&ids);
     let mut acc: Vec<u64> = Vec::new();
@@ -2762,9 +2873,9 @@ fn groupctors(
             ("l", lid),
             ("rest", rest),
         ];
-        w.row("np-walk-groupctors-cons", &fields);
+        w.row(arm(n), &fields);
     }
-    Some(acc)
+    acc
 }
 
 #[test]
@@ -2774,19 +2885,38 @@ fn groupctors_nil_and_cons() {
     let mut w = W::new();
     assert_eq!(groupctors(&mut w, 2, &[1, 2], &res), Some(vec![4]));
     w.rows.accept(&m);
-    // Rejected: a container with constructors at another parameter count.
+    // Rejected: a container with constructors at another parameter count, through either arm.
+    let other = |c: u64| if c == 1 { (3, vec![4]) } else { (0, vec![]) };
+    for rule in [
+        "np-walk-groupctors-cons-eq",
+        "np-walk-groupctors-cons-empty",
+    ] {
+        let mut w = W::new();
+        groupctors_rows(&mut w, 2, &[1, 2], &other, &|n| {
+            if n == 3 {
+                rule
+            } else {
+                "np-walk-groupctors-cons-empty"
+            }
+        });
+        let reason = if rule == "np-walk-groupctors-cons-eq" {
+            "parameter count mismatch"
+        } else {
+            "has constructors"
+        };
+        w.rows
+            .reject(&m, reason, Expect::Air(air_of(&m, rule)), rule);
+    }
+    // Rejected: the `false || b` arm at an equal parameter count.
     let mut w = W::new();
-    groupctors(&mut w, 2, &[1, 2], &res);
-    w.rows.set("np-walk-groupctors-cons", 1, "n_pc_c", 3);
-    let c1 = w.name(4);
-    let lid = w.rows.exprs(&[c1]);
-    let values = w.k(&[1, 3, lid]);
-    w.assume(Bus::NpContainerRes, &values);
+    groupctors_rows(&mut w, 2, &[1, 2], &res, &|_| {
+        "np-walk-groupctors-cons-empty"
+    });
     w.rows.reject(
         &m,
-        "parameter count mismatch",
-        Expect::Air(air_of(&m, "np-walk-groupctors-cons")),
-        "groupctors across parameter counts",
+        "at an equal parameter count",
+        Expect::Air(air_of(&m, "np-walk-groupctors-cons-empty")),
+        "groupctors-cons-empty at nPc",
     );
     // Rejected: `nil` with a name left.
     let mut w = W::new();

@@ -1219,7 +1219,26 @@
       "premises": []
     },
     {
-      "rule": "np-walk-groupctors-cons",
+      "rule": "np-walk-groupctors-cons-eq",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "n_pc": "natural",
+        "names": "expression_array",
+        "i": "natural",
+        "acc": "expression_array",
+        "x": "expression",
+        "c": "slot",
+        "n_pc_c": "natural",
+        "l": "expression_array",
+        "rest": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpGroupCtors(block,first,n_pc,names,i,acc)",
+      "premises": []
+    },
+    {
+      "rule": "np-walk-groupctors-cons-empty",
       "fields": {
         "block": "expression_array",
         "first": "natural",

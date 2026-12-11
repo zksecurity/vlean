@@ -148,7 +148,9 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             NpFact::NpInstBind(b, f, n("hi"), n("bs"), n("i"))
         }
         "np-walk-keyat" => NpFact::NpKeyAt(b, f, n("d"), n("c"), n("us"), n("ds")),
-        "np-walk-groupctors-nil" | "np-walk-groupctors-cons" => {
+        "np-walk-groupctors-nil"
+        | "np-walk-groupctors-cons-eq"
+        | "np-walk-groupctors-cons-empty" => {
             NpFact::NpGroupCtors(b, f, n("n_pc"), n("names"), n("i"), n("acc"))
         }
         "np-walk-mates-nil" => NpFact::NpFrameMates(b, f, n("container"), n("all"), 0, n("acc")),
@@ -1217,11 +1219,7 @@ fn sites(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> 
     s.premise(Fact::Get(fvs, i, fv))?;
     shape(
         row,
-        stores.expressions.get(fv)?.node
-            == ExprNode::Fvar {
-                level: depth,
-                ty: fty,
-            },
+        matches!(stores.expressions.get(fv)?.node, ExprNode::Fvar { ty, .. } if ty == fty),
     )?;
     s.np(NpFact::NpSite(b, f, fuel, depth, fty))?;
     s.np(NpFact::NpSites(b, f, fvs, fuel, natural(i + 1)?))
@@ -1294,10 +1292,21 @@ fn groupctors(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) -> Result
     s.premise(Fact::Get(names, i, x))?;
     shape(row, const_slot(stores, x)? == Some(cc))?;
     s.np(NpFact::NpContainerRes(b, f, cc, n_pc_c, l))?;
-    require(
-        n_pc_c == n_pc || snoc_of(stores, l)?.is_none(),
-        "np-walk-groupctors-cons has a parameter count mismatch",
-    )?;
+    if row.rule == "np-walk-groupctors-cons-eq" {
+        require(
+            n_pc_c == n_pc,
+            "np-walk-groupctors-cons-eq has a parameter count mismatch",
+        )?;
+    } else {
+        require(
+            n_pc_c != n_pc,
+            "np-walk-groupctors-cons-empty at an equal parameter count",
+        )?;
+        require(
+            snoc_of(stores, l)?.is_none(),
+            "np-walk-groupctors-cons-empty has constructors",
+        )?;
+    }
     s.np(NpFact::NpGroupCtors(
         b,
         f,
