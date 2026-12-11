@@ -7,7 +7,7 @@ use vlean_conleche::classes::ClassSlot;
 use vlean_conleche::env::ConstantInfo;
 use vlean_conleche::expr::{sort0, Expr};
 use vlean_conleche::generator::ClassField;
-use vlean_conleche::layout::{shape, SourceEntry};
+use vlean_conleche::layout::SourceEntry;
 use vlean_conleche::level::Level;
 use vlean_conleche::{len, Name};
 
@@ -55,7 +55,7 @@ fn cat(parts: &[&[(&'static str, u64)]]) -> Fields {
 pub fn hdr(cx: &mut Cx) -> [u64; 16] {
     let x = cx.x;
     let b = &x.p.original;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let k = len(b.members.len());
     let n_aux = len(x.p.auxiliary.len());
     let n_recs = k + n_aux;
@@ -96,7 +96,7 @@ pub fn hdr(cx: &mut Cx) -> [u64; 16] {
 fn emit(cx: &mut Cx, h: &[u64; 16]) {
     let x = cx.x;
     let (b, w) = (&x.p.original, &x.w);
-    let sh = shape(&x.p, &w.sort);
+    let sh = cx.shape();
     let (nu, np, large) = (b.num_universes, b.num_params, cx.large());
     let k = len(b.members.len());
     let hdr: Fields = HDR.iter().copied().zip(h.iter().copied()).collect();
@@ -429,7 +429,7 @@ fn aux(
     slots: &[Id],
 ) {
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let rs = cx.a2().to_vec();
     let rec = &sh.recs[r];
     let a = r as u64 - h[4];
@@ -547,7 +547,7 @@ pub fn hdr_a(cx: &mut Cx) -> [Id; 12] {
 fn hdr_a_of(cx: &mut Cx) -> [Id; 12] {
     let x = cx.x;
     let (b, w) = (&x.p.original, &x.w);
-    let sh = shape(&x.p, &w.sort);
+    let sh = cx.shape();
     let (nu, np, large) = (b.num_universes, b.num_params, cx.large());
     let k = len(b.members.len());
     let params: Vec<Id> = w.params.iter().map(|e| cx.e(e)).collect();
@@ -591,7 +591,7 @@ fn hdr_a_of(cx: &mut Cx) -> [Id; 12] {
 
 /// The A2 image of a block entry's stored type (`NpLInst(type, shLv)`).
 fn typer(cx: &mut Cx, ty: &Expr) -> Id {
-    let sh = shape(&cx.x.p, &cx.x.w.sort);
+    let sh = cx.shape();
     let ps = sh.lps();
     let us: Vec<Level> = ps.iter().map(|&p| Level::Param(p)).collect();
     let r = shift::linst(cx, &ps, ty, &us);
@@ -606,7 +606,7 @@ pub fn mem(cx: &mut Cx, t: usize) -> [Id; 5] {
 }
 
 fn mem_of(cx: &mut Cx, t: usize) -> [Id; 5] {
-    let sh = shape(&cx.x.p, &cx.x.w.sort);
+    let sh = cx.shape();
     let m = &sh.members[t];
     [
         cx.slot(m.cv_t.name),
@@ -624,7 +624,7 @@ pub fn ctor_e(cx: &mut Cx, t: usize, j: usize) -> [Id; 4] {
 }
 
 fn ctor_e_of(cx: &mut Cx, t: usize, j: usize) -> [Id; 4] {
-    let sh = shape(&cx.x.p, &cx.x.w.sort);
+    let sh = cx.shape();
     let (cv, nf) = &sh.members[t].ctors[j];
     [
         cx.slot(cv.name),
@@ -643,7 +643,7 @@ pub fn rec_e(cx: &mut Cx, r: usize) -> [Id; 7] {
 
 fn rec_e_of(cx: &mut Cx, r: usize) -> [Id; 7] {
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let rec = &sh.recs[r];
     [
         cx.slot(rec.cv_r.name),
@@ -665,7 +665,7 @@ pub fn rule_e(cx: &mut Cx, r: usize, j: usize) -> [Id; 4] {
 
 fn rule_e_of(cx: &mut Cx, r: usize, j: usize) -> [Id; 4] {
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let row = &sh.recs[r].rules[j];
     let rs = cx.a2().to_vec();
     [

@@ -62,6 +62,13 @@ fn sort_of(cx: &mut Cx, u: &Level) -> (Id, Id) {
 
 /// `NpInfer(K, b, h, d, e, ty)`: `InferAt d e ty` at bundle `b`; returns `h`.
 pub fn infer(cx: &mut Cx, b: B, d: Nat, e: &Expr, ty: &Expr, t: &InferAt) -> u64 {
+    let (ei, tyi) = (cx.e(e), cx.e(ty));
+    cx.memo("NpInfer", vec![b, d, ei, tyi], |cx| {
+        infer_at(cx, b, d, e, ty, t)
+    })
+}
+
+fn infer_at(cx: &mut Cx, b: B, d: Nat, e: &Expr, ty: &Expr, t: &InferAt) -> u64 {
     let (ei, tyi, p) = (cx.e(e), cx.e(ty), ps(b));
     let base = [("b", b)];
     match (t, e) {
@@ -352,6 +359,14 @@ fn literal(cx: &mut Cx, b: B, d: Nat, ei: Id, tyi: Id, l: &LitSlot, string: bool
 pub fn spine(cx: &mut Cx, b: B, d: Nat, ty: &Expr, args: &[Expr], j: usize, t: &SpineAt) -> u64 {
     let ids: Vec<Id> = args.iter().map(|a| cx.e(a)).collect();
     let (argsi, tyi) = (cx.ea(&ids), cx.e(ty));
+    cx.memo("NpSpine", vec![b, d, tyi, argsi, j as u64], |cx| {
+        spine_at(cx, b, d, ty, args, j, t)
+    })
+}
+
+fn spine_at(cx: &mut Cx, b: B, d: Nat, ty: &Expr, args: &[Expr], j: usize, t: &SpineAt) -> u64 {
+    let ids: Vec<Id> = args.iter().map(|a| cx.e(a)).collect();
+    let (argsi, tyi) = (cx.ea(&ids), cx.e(ty));
     match (t, ty) {
         // NestedPublicInference.lean SpineAt.nil
         (SpineAt::Nil, _) => {
@@ -404,6 +419,11 @@ pub fn spine(cx: &mut Cx, b: B, d: Nat, ty: &Expr, args: &[Expr], j: usize, t: &
 
 /// `NpHR(h, e, nf)`: `HeadReduction e nf`; returns `h`.
 pub fn hr(cx: &mut Cx, e: &Expr, nf: &Expr, t: &HeadReduction) -> u64 {
+    let (ei, nfi) = (cx.e(e), cx.e(nf));
+    cx.memo("NpHR", vec![ei, nfi], |cx| hr_at(cx, e, nf, t))
+}
+
+fn hr_at(cx: &mut Cx, e: &Expr, nf: &Expr, t: &HeadReduction) -> u64 {
     let (ei, nfi) = (cx.e(e), cx.e(nf));
     match (t, e) {
         // NestedPublicNormalization.lean HeadReduction.refl
@@ -591,6 +611,13 @@ pub fn rigid(cx: &mut Cx, s: u64, p: u64, e: &Expr, t: &EncodedRigid) {
 
 /// `NpHN(K, s, ps, h, e, nf)`: `HeadNormalAt stage ps e nf`; returns `h`.
 pub fn head_normal(cx: &mut Cx, s: u64, p: u64, e: &Expr, nf: &Expr, t: &HeadNormal) -> u64 {
+    let (ei, nfi) = (cx.e(e), cx.e(nf));
+    cx.memo("NpHN", vec![s, p, ei, nfi], |cx| {
+        head_normal_at(cx, s, p, e, nf, t)
+    })
+}
+
+fn head_normal_at(cx: &mut Cx, s: u64, p: u64, e: &Expr, nf: &Expr, t: &HeadNormal) -> u64 {
     let h_r = hr(cx, e, nf, &t.red);
     inert(cx, s, p, nf, &t.inert);
     let (ei, nfi) = (cx.e(e), cx.e(nf));
@@ -610,6 +637,13 @@ pub fn head_normal(cx: &mut Cx, s: u64, p: u64, e: &Expr, nf: &Expr, t: &HeadNor
 
 /// `NpDef(K, b, h, n, e, nf)`: `DefinitionPath … n e nf` at bundle `b`; returns `h`.
 pub fn def(cx: &mut Cx, b: B, n: Nat, e: &Expr, nf: &Expr, t: &DefinitionPath) -> u64 {
+    let (ei, nfi) = (cx.e(e), cx.e(nf));
+    cx.memo("NpDef", vec![b, n, ei, nfi], |cx| {
+        def_at(cx, b, n, e, nf, t)
+    })
+}
+
+fn def_at(cx: &mut Cx, b: B, n: Nat, e: &Expr, nf: &Expr, t: &DefinitionPath) -> u64 {
     let (ei, nfi, p) = (cx.e(e), cx.e(nf), ps(b));
     match t {
         // NestedPublicNormalization.lean DefinitionPath.stop
@@ -685,6 +719,11 @@ pub fn def(cx: &mut Cx, b: B, n: Nat, e: &Expr, nf: &Expr, t: &DefinitionPath) -
 
 /// `NpNorm(K, b, h, e, nf)`: `NormalAt e nf` at bundle `b`; returns `h`.
 pub fn normal(cx: &mut Cx, b: B, e: &Expr, nf: &Expr, t: &NormalAt) -> u64 {
+    let (ei, nfi) = (cx.e(e), cx.e(nf));
+    cx.memo("NpNorm", vec![b, ei, nfi], |cx| normal_at(cx, b, e, nf, t))
+}
+
+fn normal_at(cx: &mut Cx, b: B, e: &Expr, nf: &Expr, t: &NormalAt) -> u64 {
     let (ei, nfi) = (cx.e(e), cx.e(nf));
     match t {
         // NestedPublicNormalization.lean NormalAt, first disjunct

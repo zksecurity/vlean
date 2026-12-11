@@ -10,7 +10,6 @@
 use vlean_cert::Field;
 use vlean_conleche::env::ConstantInfo;
 use vlean_conleche::expr::{self, Expr};
-use vlean_conleche::layout::shape;
 use vlean_conleche::{len, Name, Nat};
 use vlean_hash as h;
 
@@ -158,7 +157,7 @@ fn peel(e: &Expr, n: Nat) -> Vec<Expr> {
 
 fn seal(cx: &mut Cx) {
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let k = sh.members.len();
     let hdr = hdr_fields(cx);
     let hdra = hdra_fields(cx);
@@ -447,8 +446,7 @@ fn memidx(cx: &mut Cx, t: usize, hdr: &Fields, mem: &Fields, np: Nat, nidx: Nat)
     if nidx == 0 {
         return;
     }
-    let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let ty = &sh.members[t].cv_t.ty;
     let (fvs, trest) = tele::open(cx, ty, np + nidx, 0).expect("indices");
     let fv_ids: Vec<Id> = fvs.iter().map(|f| cx.e(f)).collect();
@@ -478,7 +476,7 @@ fn memidx(cx: &mut Cx, t: usize, hdr: &Fields, mem: &Fields, np: Nat, nidx: Nat)
 /// heading its major premise, with the source view's parameter and constructor counts.
 fn aux_container(cx: &mut Cx, r: usize) -> (Id, Nat, Nat) {
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let recprefix = header::hdr(cx)[12];
     let n = recprefix + x.p.recursors()[r].num_indices;
     let ts = peel(&sh.recs[r].cv_r.ty, n);
@@ -502,8 +500,7 @@ fn aux_container(cx: &mut Cx, r: usize) -> (Id, Nat, Nat) {
 /// The specification fold, the admission at `q` and the publication rows
 /// (`docs/nested-public/contract.md` §1.18, restored from `1c75dc83:rule/nested/publish.rs`).
 fn publish(cx: &mut Cx, hdr: &Fields, block_ids: &[Id]) {
-    let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let k = sh.members.len();
     let q = cx.q;
     let block = cx.key[0];

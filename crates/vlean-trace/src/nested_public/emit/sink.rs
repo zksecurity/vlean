@@ -103,6 +103,9 @@ pub fn source_blocks(import: &vlean_import::Import) -> HashMap<u64, SourceBlock>
 struct Index {
     ids: HashMap<String, Id>,
     rows: HashMap<Id, usize>,
+    /// The sequence number of the next appended row: one above every row of the store. The sink
+    /// is the store's only writer while it lives, so it is kept here rather than recomputed.
+    next: u64,
 }
 
 impl Index {
@@ -113,6 +116,7 @@ impl Index {
             let id = row.id(store.providers).expect("a valid store id");
             index.ids.entry(key(&row.node)).or_insert(id);
             index.rows.insert(id, i);
+            index.next = index.next.max(row.seq + 1);
         }
         index
     }
@@ -123,7 +127,8 @@ impl Index {
 
     /// Append `node` with an id above every id of the store, so children precede parents.
     fn push<T>(&mut self, store: &mut c::Store<T>, key: String, node: T) -> Id {
-        let seq = store.rows.iter().map(|r| r.seq + 1).max().unwrap_or(0);
+        let seq = self.next;
+        self.next += 1;
         let id = seq * u64::from(store.providers);
         self.rows.insert(id, store.rows.len());
         store.rows.push(c::Row { seq, tag: 0, node });

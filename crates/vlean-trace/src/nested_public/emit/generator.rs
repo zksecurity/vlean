@@ -10,7 +10,6 @@ use vlean_conleche::env::ConstantInfo;
 use vlean_conleche::expr::{self, Expr};
 use vlean_conleche::generator::{self as cg, ClassField, ClassGen};
 use vlean_conleche::judgment::select::pub_ctor_with;
-use vlean_conleche::layout::shape;
 use vlean_conleche::level::Level;
 use vlean_conleche::{add, len, Name, Nat};
 
@@ -28,7 +27,7 @@ pub const EMITS: bool = true;
 pub fn roots(cx: &mut Cx) {
     gen(cx);
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     for (r, rec) in sh.recs.iter().enumerate() {
         let c = x.w.read.rec_cls[r];
         let ty = gen_rec_ty(cx, c);
@@ -56,8 +55,8 @@ fn g<'a>(cx: &Cx<'a>) -> &'a ClassGen {
 }
 
 /// The block's shape at the witness's sort.
-fn sh(cx: &Cx) -> BlockShape {
-    shape(&cx.x.p, &cx.x.w.sort)
+fn sh(cx: &Cx) -> std::rc::Rc<BlockShape> {
+    cx.shape()
 }
 
 /// The header fields `hdr_*` of a row (`NpHdr(K, …)`, family `header`).

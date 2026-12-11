@@ -52,6 +52,27 @@ impl Budget {
     pub(crate) fn padded_mib(cells: u64) -> u64 {
         1700u64.saturating_add(cells.saturating_mul(112).div_ceil(1 << 20))
     }
+    /// Working-set floor of K's LogUp GKR for `leaves` leaves: the prover holds 156 bytes per
+    /// leaf (input fractions, the layer tree and the last layer's folds) beside the committed
+    /// traces, plus a GiB for those traces and the process. Units with many interactions per
+    /// row (the nested public groups, whose every row carries all of its members' interactions)
+    /// reach large leaf counts with few rows and cells; ordinary units stay under it.
+    pub(crate) fn gkr_mib(leaves: u64) -> u64 {
+        if leaves == 0 {
+            0
+        } else {
+            1024u64.saturating_add(leaves.saturating_mul(156).div_ceil(1 << 20))
+        }
+    }
+    /// Check a measured K shape: its padded cells (`check_padded`) and its GKR floor.
+    pub(crate) fn check_shape(self, shape: crate::cut::KernelShape) -> Result<()> {
+        self.check_padded(shape.padded_cells)?;
+        let reserve = Self::gkr_mib(shape.gkr_leaves);
+        if reserve > self.memory_mib {
+            return Err(BudgetLimit(format!("K trace has {} GKR leaves and needs an estimated {reserve} MiB within a {} MiB budget", shape.gkr_leaves, self.memory_mib)).into());
+        }
+        Ok(())
+    }
     pub(crate) fn check_padded(self, cells: u64) -> Result<()> {
         let reserve = Self::padded_mib(cells);
         if reserve > self.memory_mib {

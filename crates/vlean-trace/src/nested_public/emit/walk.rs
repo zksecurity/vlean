@@ -11,7 +11,7 @@ use vlean_conleche::env::{ConstantInfo, ConstantVal};
 use vlean_conleche::expr::{self, Expr};
 use vlean_conleche::judgment::infer::{InferAt, SpineAt};
 use vlean_conleche::judgment::walk::{ContLiteral, RootCertAt, RootTeleAt, SeedCertAt, WalkAt};
-use vlean_conleche::layout::{self, shape};
+use vlean_conleche::layout;
 use vlean_conleche::level::Level;
 use vlean_conleche::positivity::{self as pos, NestCtx, NestFieldKind, NestHole, NestKey};
 use vlean_conleche::{len, Name, Nat};
@@ -45,7 +45,7 @@ impl W {
     fn new(cx: &Cx) -> W {
         let x = cx.x;
         let ctx = layout::relaxed_ctx(&x.src, &x.p, &x.w);
-        let sh = shape(&x.p, &x.w.sort);
+        let sh = (*cx.shape()).clone();
         let names = ctx.names.iter().map(|n| expr::cnst(*n, vec![])).collect();
         let lps = ctx.lps.iter().map(|n| Level::Param(*n)).collect();
         W {

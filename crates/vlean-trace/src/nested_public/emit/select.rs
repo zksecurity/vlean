@@ -9,7 +9,6 @@ use vlean_conleche::classes::{self, TargetMajor};
 use vlean_conleche::env::ConstantInfo;
 use vlean_conleche::expr::{self, Expr};
 use vlean_conleche::judgment::select::{self as js, RowSelectAt};
-use vlean_conleche::layout::shape;
 use vlean_conleche::level::Level;
 use vlean_conleche::positivity::NestCtorNf;
 use vlean_conleche::{len, Name};
@@ -149,13 +148,13 @@ fn row_cls_ctor(cx: &mut Cx, c: u64, ctor: Name, j: u64) -> (bool, u64) {
 
 /// `formerTys` of the block shape, which `absM` reads.
 fn former_tys(cx: &Cx) -> Vec<Expr> {
-    let sh = shape(&cx.x.p, &cx.x.w.sort);
+    let sh = cx.shape();
     sh.formers().iter().map(|f| f.ty.clone()).collect()
 }
 
 /// `KeyMatch view p formerTys M us ds` decided as the checker decides it.
 pub fn decides_key_match(cx: &Cx, m: &TargetMajor, us: &[Level], ds: &[Expr]) -> bool {
-    let sh = shape(&cx.x.p, &cx.x.w.sort);
+    let sh = cx.shape();
     js::key_match(
         &cx.bundles[ROW as usize].view,
         &sh,
@@ -222,7 +221,7 @@ pub fn key_match_no(cx: &mut Cx, c: u64, m: &TargetMajor, us: &[Level], ds: &[Ex
 
 /// `ParamPairLit view absM pfvs a b` decided as the checker decides it.
 fn decides_pair(cx: &Cx, a: &Expr, b: &Expr) -> bool {
-    let sh = shape(&cx.x.p, &cx.x.w.sort);
+    let sh = cx.shape();
     let pfvs = &cx.x.w.params;
     let abs = js::abs_of(&sh, &former_tys(cx), len(pfvs.len()));
     js::param_pair_lit(&cx.bundles[ROW as usize].view, &abs, pfvs, a, b)

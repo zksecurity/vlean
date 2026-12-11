@@ -7,7 +7,6 @@
 
 use vlean_conleche::expr::{self, Expr};
 use vlean_conleche::judgment::readings::ResolvesAt;
-use vlean_conleche::layout::shape;
 use vlean_conleche::{len, Name, Nat};
 
 use super::cx::Cx;
@@ -173,7 +172,7 @@ fn proj_bodies(
 /// (`Install.lean:63–69`, `structCtor?` `BlockShape.lean:105–108`).
 fn tables(cx: &mut Cx, t: usize, i: usize) {
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     let np = x.p.original.num_params;
     if t == sh.members.len() {
         // `| [] => some []`
@@ -279,7 +278,7 @@ pub fn done(cx: &mut Cx) {
         return;
     }
     let x = cx.x;
-    let sh = shape(&x.p, &x.w.sort);
+    let sh = cx.shape();
     assert_eq!(
         vlean_conleche::install::block_tables(&sh, &sh.members).as_ref(),
         Some(&x.w.tables),

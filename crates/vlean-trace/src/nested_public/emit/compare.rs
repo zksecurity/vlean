@@ -46,8 +46,11 @@ fn next(hs: &[u64]) -> u64 {
 
 /// `NpCmpAt(K, b, d, x, y)`: `CompareAt d x y` at bundle `b`.
 pub fn compare_at(cx: &mut Cx, b: B, d: Nat, x: &Expr, y: &Expr, t: &CompareAt) {
-    let h_c = derivation(cx, b, t.fuel, d, x, y, &t.deriv);
     let (xi, yi) = (cx.e(x), cx.e(y));
+    if !cx.first("NpCmpAt", &[b, d, xi, yi]) {
+        return;
+    }
+    let h_c = derivation(cx, b, t.fuel, d, x, y, &t.deriv);
     // NestedPublicComparison.lean CompareAt
     cx.keyed(
         "np-compare-at",
@@ -64,6 +67,21 @@ pub fn compare_at(cx: &mut Cx, b: B, d: Nat, x: &Expr, y: &Expr, t: &CompareAt) 
 
 /// `NpCmp(K, b, h, fuel, d, x, y)`: `CompareDerivation fuel d x y`; returns `h`.
 pub fn derivation(
+    cx: &mut Cx,
+    b: B,
+    fuel: Nat,
+    d: Nat,
+    x: &Expr,
+    y: &Expr,
+    t: &CompareDerivation,
+) -> u64 {
+    let (xi, yi) = (cx.e(x), cx.e(y));
+    cx.memo("NpCmp", vec![b, fuel, d, xi, yi], |cx| {
+        derivation_at(cx, b, fuel, d, x, y, t)
+    })
+}
+
+fn derivation_at(
     cx: &mut Cx,
     b: B,
     fuel: Nat,
@@ -402,6 +420,13 @@ pub fn level_shape(cx: &mut Cx, x: &Expr, y: &Expr, t: &LevelShape) {
 
 /// `NpStream(K, b, h, d, x, y)`: `StreamCompareAt d x y` at bundle `b`; returns `h`.
 pub fn stream(cx: &mut Cx, b: B, d: Nat, x: &Expr, y: &Expr, t: &StreamCompareAt) -> u64 {
+    let (xi, yi) = (cx.e(x), cx.e(y));
+    cx.memo("NpStreamCmp", vec![b, d, xi, yi], |cx| {
+        stream_at(cx, b, d, x, y, t)
+    })
+}
+
+fn stream_at(cx: &mut Cx, b: B, d: Nat, x: &Expr, y: &Expr, t: &StreamCompareAt) -> u64 {
     let (xi, yi) = (cx.e(x), cx.e(y));
     match (t, x, y) {
         // NestedPublicStreamComparison.lean StreamCompareAt, first disjunct
