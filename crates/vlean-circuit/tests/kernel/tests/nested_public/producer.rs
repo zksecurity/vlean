@@ -269,8 +269,10 @@ const STATED: [&str; 14] = [
 /// side that is not a non-proof head); `shift`: `instantiateList`, which only `∀` telescopes read,
 /// and `.bvar` above the cutoff; `view`: the source entries the readers do not resolve, see
 /// [`VIEW_REACHED`]; `occur`: the relations no emitting family reads, see
-/// [`occur_rows_of_every_case_are_accepted`]). Every `header` rule is reached. `level` is reached through the level
-/// comparisons, equal after `simplify`, and the substitutions of `instantiateLevelParams`;
+/// [`occur_rows_of_every_case_are_accepted`]). Every `header` and `generator` rule is reached
+/// (`generator` with parameters in `Rose` and `TwoParameters`, an index in `RankedRose`, two
+/// members in `LeftNested`, a reflexive field in `ReflexiveRose`). `level` is reached through the
+/// level comparisons, equal after `simplify`, and the substitutions of `instantiateLevelParams`;
 /// [`level_rows_of_generated_calls_are_accepted`] reaches the rest of `level`. `select` and
 /// `apart`: no accepted certificate reaches the negations of `ParamPairLit` and `AliasPair` other
 /// than `pairno-neq-form`, `pairno-neq-alias` and `aliasno-notdefn` (the first parameter pair that
@@ -376,6 +378,48 @@ const REACHED: [&str; 366] = [
     "np-compare-ls-sort",
     "np-compare-scalar-head-right",
     "np-compare-scalar-levels",
+    "np-generator-ctor-member",
+    "np-generator-ctor-outside",
+    "np-generator-ctorgenall-cons",
+    "np-generator-ctorgenall-nil",
+    "np-generator-fields-nil",
+    "np-generator-fields-ord",
+    "np-generator-fields-rec",
+    "np-generator-formerty-member",
+    "np-generator-formerty-outside",
+    "np-generator-gen",
+    "np-generator-genstep-nil",
+    "np-generator-genstep-step",
+    "np-generator-ihparts",
+    "np-generator-ihscan-hit",
+    "np-generator-ihscan-miss",
+    "np-generator-ihscan-nil",
+    "np-generator-major",
+    "np-generator-minorihs-nil",
+    "np-generator-minorihs-ord",
+    "np-generator-minorihs-rec",
+    "np-generator-minorslot",
+    "np-generator-minorty",
+    "np-generator-motivety",
+    "np-generator-pre-minor",
+    "np-generator-pre-motive",
+    "np-generator-preall-nil",
+    "np-generator-preall-step",
+    "np-generator-prefind-hit",
+    "np-generator-prefind-miss",
+    "np-generator-recof",
+    "np-generator-recofscan-miss",
+    "np-generator-recofscan-nil",
+    "np-generator-rectype",
+    "np-generator-rule",
+    "np-generator-ruleihs-nil",
+    "np-generator-ruleihs-ord",
+    "np-generator-ruleihs-rec",
+    "np-generator-scan-hit",
+    "np-generator-scan-miss-cls",
+    "np-generator-scan-miss-ctor",
+    "np-generator-scan-motive",
+    "np-generator-scan-nil",
     "np-header-aux",
     "np-header-auxrule",
     "np-header-close",
@@ -576,6 +620,10 @@ const REACHED: [&str; 366] = [
     "np-shift-abs1-sort",
     "np-shift-abspre-step",
     "np-shift-abspre-zero",
+    "np-shift-closel-cons",
+    "np-shift-closel-nil",
+    "np-shift-closet-cons",
+    "np-shift-closet-nil",
     "np-shift-drop-step",
     "np-shift-drop-zero",
     "np-shift-inst1-app",
@@ -615,6 +663,7 @@ const REACHED: [&str; 366] = [
     "np-shift-map-abspre",
     "np-shift-map-drop",
     "np-shift-map-droplift",
+    "np-shift-map-fvtype-fvar",
     "np-shift-map-go-cons",
     "np-shift-map-go-nil",
     "np-shift-map-lift",
@@ -696,7 +745,7 @@ fn emitted_rows_of_the_nested_examples_are_accepted() {
             slots,
             &[
                 "shift", "apps", "occur", "tele", "header", "infer", "compare", "level", "select",
-                "apart", "classes", "recursor", "iota", "tables",
+                "apart", "classes", "generator", "recursor", "iota", "tables",
             ],
         ));
         reached.extend(
