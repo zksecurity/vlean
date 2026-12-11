@@ -16,9 +16,10 @@ use vlean_conleche::judgment::norm::{HeadNormal, NormalAt};
 use vlean_conleche::judgment::observe::{observing, Seen};
 use vlean_conleche::judgment::select::RowSelectAt;
 use vlean_conleche::judgment::stream::StreamCompareAt;
+use vlean_conleche::judgment::walk::{RootCertAt, SeedCertAt};
 use vlean_conleche::judgment::At;
 use vlean_conleche::layout::{self, StageBundle};
-use vlean_conleche::positivity::NestCtorNf;
+use vlean_conleche::positivity::{NestCtorNf, NestKey};
 use vlean_conleche::Nat;
 
 use super::cx::B;
@@ -87,6 +88,13 @@ pub enum Root {
         y: Expr,
         t: ApartAt,
     },
+    /// `RootCertAt` at the former bundle, over the relaxed context, the witness's parameters and
+    /// holes.
+    RootCert { t: RootCertAt },
+    /// `SeedCertAt … s` at the former bundle, for the seed `s`.
+    Seed { s: (NestKey, Nat), t: SeedCertAt },
+    /// `RootSites` with the fuel of each root constructor.
+    Sites { fuels: Vec<Vec<Nat>> },
 }
 
 /// The bundles `b` whose stage, formals and view are those of `at`.
@@ -186,6 +194,14 @@ pub fn roots(x: &Produced, bundles: &[StageBundle]) -> Vec<Root> {
                 x: x.clone(),
                 y: y.clone(),
                 t: t.clone(),
+            },
+            Seen::Root { t, .. } => Root::RootCert { t: t.clone() },
+            Seen::Seed { s, t, .. } => Root::Seed {
+                s: s.clone(),
+                t: t.clone(),
+            },
+            Seen::Sites { fuels, .. } => Root::Sites {
+                fuels: fuels.to_vec(),
             },
         };
         sink.borrow_mut().push(root);

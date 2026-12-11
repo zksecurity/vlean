@@ -1,8 +1,9 @@
 //! An observer of the judgment checks, for producers that turn a checked certificate into rows:
 //! while [`observing`] runs, every outermost successful check of an observed judgment is reported
 //! with its judged values and its tree, exactly as the checker received them. Checks nested inside
-//! an observed check are not reported (the tree of the outer one contains them). Observing changes
-//! no verdict.
+//! an observed check are not reported (the tree of the outer one contains them), except inside the
+//! certificate's walk judgments (`Root`, `Seed`, `Sites`), which are reported without hiding the
+//! checks their trees contain. Observing changes no verdict.
 
 use std::cell::{Cell, RefCell};
 
@@ -17,8 +18,10 @@ use crate::classes::{BlockShape, ClassRead, TargetMajor};
 use crate::context::Context;
 use crate::expr::Expr;
 use crate::generator::ClassGen;
-use crate::positivity::NestCtorNf;
+use crate::positivity::{NestCtorNf, NestCtx, NestKey};
 use crate::{Name, Nat};
+
+use super::walk::{RootCertAt, SeedCertAt};
 
 /// One successful check: the judgment, its fixed parameters, its judged values and its tree.
 pub enum Seen<'a> {
@@ -86,6 +89,29 @@ pub enum Seen<'a> {
         y: &'a Expr,
         t: &'a ApartAt,
     },
+    /// `RootCertAt … ctx p params holes`: the walk of the block's members.
+    Root {
+        at: At<'a>,
+        ctx: &'a NestCtx,
+        p: &'a BlockShape,
+        params: &'a [Expr],
+        holes: &'a [Expr],
+        t: &'a RootCertAt,
+    },
+    /// `SeedCertAt … ctx s`: the walk of a seed.
+    Seed {
+        at: At<'a>,
+        ctx: &'a NestCtx,
+        s: &'a (NestKey, Nat),
+        t: &'a SeedCertAt,
+    },
+    /// `RootSites p ctx holes fuels`: the literal sites of the root constructors' fields.
+    Sites {
+        p: &'a BlockShape,
+        ctx: &'a NestCtx,
+        holes: &'a [Expr],
+        fuels: &'a [Vec<Nat>],
+    },
 }
 
 type Callback = Box<dyn FnMut(&Seen<'_>)>;
@@ -125,6 +151,25 @@ pub(crate) fn judge(seen: Seen<'_>, check: impl FnOnce() -> Check) -> Check {
     });
     let r = check();
     DEPTH.with(|d| d.set(d.get() - 1));
+    if outermost && r.is_ok() {
+        OBSERVER.with(|o| {
+            if let Some(f) = o.borrow_mut().as_mut() {
+                f(&seen)
+            }
+        });
+    }
+    r
+}
+
+/// Checks `check` and reports `seen` when it succeeds and no observed check encloses it, without
+/// hiding the observed checks it makes (the walk judgments: their inference, normalization and
+/// row selection checks stay reported on their own).
+pub(crate) fn judge_open(seen: Seen<'_>, check: impl FnOnce() -> Check) -> Check {
+    if OBSERVER.with(|o| o.borrow().is_none()) {
+        return check();
+    }
+    let outermost = DEPTH.with(|d| d.get() == 0);
+    let r = check();
     if outermost && r.is_ok() {
         OBSERVER.with(|o| {
             if let Some(f) = o.borrow_mut().as_mut() {
