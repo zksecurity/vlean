@@ -134,9 +134,9 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 #[test]
 fn recorded_certificates_are_pinned() {
     for (file, first, rows, digest) in [
-        ("KernelNames", "Lean.Syntax", 13849, 0x0841_a69e_9336_ff43),
-        ("NestedAdmission", "Rose", 5902, 0x2148_5e9e_bf6a_500d),
-        ("NestedApart", "ApLevels", 5946, 0xb9d7_7651_55ae_7ab3),
+        ("KernelNames", "Lean.Syntax", 9898, 0xd839_1e5c_a46c_872a),
+        ("NestedAdmission", "Rose", 4749, 0xd395_e86f_b9e8_b59f),
+        ("NestedApart", "ApLevels", 4737, 0x4ecf_4809_da43_fffa),
     ] {
         let input = INPUTS.iter().find(|(f, _)| *f == file).unwrap().1;
         let names = nested_blocks(input)

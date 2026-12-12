@@ -22,6 +22,8 @@ pub trait Sink {
     /// The id of the expression node `node`, interned; the store attributes (`lbr`, `fvb`, `lpb`,
     /// axiom set) are computed from the children.
     fn expr(&mut self, node: c::ExprNode) -> Id;
+    /// Read the bounds of an interned expression without walking the term again.
+    fn expression(&self, id: Id) -> &c::Expression;
     /// The id of the expression array `[entries…]` (its last snoc cell), interned cell by cell.
     fn expr_array(&mut self, entries: &[Id]) -> Id;
     /// The id of the level array `[entries…]`, interned cell by cell.
@@ -190,10 +192,6 @@ impl<'c> CertSink<'c> {
         self.levels.get(&self.cert.stores.levels, id).lpb
     }
 
-    fn expression(&self, id: Id) -> &c::Expression {
-        self.exprs.get(&self.cert.stores.expressions, id)
-    }
-
     /// The axiom set of the union of `ids` (canonical address list), as the materializer forms it.
     fn union(&mut self, ids: &[Id]) -> Id {
         let mut addresses = vec![];
@@ -289,6 +287,10 @@ impl<'c> CertSink<'c> {
 }
 
 impl Sink for CertSink<'_> {
+    fn expression(&self, id: Id) -> &c::Expression {
+        self.exprs.get(&self.cert.stores.expressions, id)
+    }
+
     fn level(&mut self, node: c::LevelNode) -> Id {
         let key = format!("{node:?}");
         if let Some(&id) = self.levels.ids.get(&key) {

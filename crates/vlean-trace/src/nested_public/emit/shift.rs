@@ -99,12 +99,30 @@ fn same(cx: &mut Cx, rule: &str, fixed: &[(&str, u64)], e: Id) {
 
 /// `NpInst1(e, v, d, out)`: `out = e.instantiate1 v d` (judged terms; `Kernel/ExprOps.lean:28–40`).
 pub fn inst1(cx: &mut Cx, e: &Expr, v: &Expr, d: Nat) -> Expr {
-    let out = expr::instantiate1(e, v, d);
     let (ei, vi) = (cx.e(e), cx.e(v));
-    if !cx.first("NpInst1", &[ei, vi, d]) {
-        return out;
-    }
     let fixed = [("v", vi), ("d", d)];
+    let first = cx.first("NpInst1", &[ei, vi, d]);
+    if leaf(e).is_none() && cx.sink().expression(ei).lbr <= d {
+        if first {
+            same(cx, "np-shift-inst1-skip", &fixed, ei);
+        }
+        return e.clone();
+    }
+    if !first {
+        return expr::instantiate1(e, v, d);
+    }
+    if leaf(e).is_none() {
+        return congruence(
+            cx,
+            "np-shift-inst1",
+            &fixed,
+            e,
+            ("f", "b"),
+            (Rep::Judged, Rep::Judged),
+            &mut |cx, x, u| inst1(cx, x, v, add(d, u)),
+        );
+    }
+    let out = expr::instantiate1(e, v, d);
     match e {
         // `| .bvar i => if i = d then v`
         Expr::BVar(i) if *i == d => same(cx, "np-shift-inst1-eq", &fixed, ei),
@@ -129,29 +147,37 @@ pub fn inst1(cx: &mut Cx, e: &Expr, v: &Expr, d: Nat) -> Expr {
             ei,
         ),
         // `| .app f a`, `| .lam`, `| .forallE`, `| .letE`, `| .proj`: `d + 1` under a binder
-        _ => {
-            congruence(
-                cx,
-                "np-shift-inst1",
-                &fixed,
-                e,
-                ("f", "b"),
-                (Rep::Judged, Rep::Judged),
-                &mut |cx, x, u| inst1(cx, x, v, add(d, u)),
-            );
-        }
+        _ => unreachable!("compound term handled above"),
     }
     out
 }
 
 /// `NpInstL(e, vs, d, out)`: `out = e.instantiateList vs d` (judged terms; `:552–571`).
 pub fn inst_l(cx: &mut Cx, e: &Expr, vs: &[Expr], d: Nat) -> Expr {
-    let out = expr::instantiate_list(e, vs, d);
     let (ei, vsi) = (cx.e(e), cx.es(vs));
-    if !cx.first("NpInstL", &[ei, vsi, d]) {
-        return out;
-    }
     let fixed = [("vs", vsi), ("d", d)];
+    let first = cx.first("NpInstL", &[ei, vsi, d]);
+    if leaf(e).is_none() && cx.sink().expression(ei).lbr <= d {
+        if first {
+            same(cx, "np-shift-instl-skip", &fixed, ei);
+        }
+        return e.clone();
+    }
+    if !first {
+        return expr::instantiate_list(e, vs, d);
+    }
+    if leaf(e).is_none() {
+        return congruence(
+            cx,
+            "np-shift-instl",
+            &fixed,
+            e,
+            ("f", "b"),
+            (Rep::Judged, Rep::Judged),
+            &mut |cx, x, u| inst_l(cx, x, vs, add(d, u)),
+        );
+    }
+    let out = expr::instantiate_list(e, vs, d);
     match e {
         // `| .bvar j => if j < d then .bvar j`
         Expr::BVar(j) if *j < d => cx.row(
@@ -194,29 +220,37 @@ pub fn inst_l(cx: &mut Cx, e: &Expr, vs: &[Expr], d: Nat) -> Expr {
             &fixed,
             ei,
         ),
-        _ => {
-            congruence(
-                cx,
-                "np-shift-instl",
-                &fixed,
-                e,
-                ("f", "b"),
-                (Rep::Judged, Rep::Judged),
-                &mut |cx, x, u| inst_l(cx, x, vs, add(d, u)),
-            );
-        }
+        _ => unreachable!("compound term handled above"),
     }
     out
 }
 
 /// `NpLift(e, n, c, out)`: `out = liftLooseBVars n c e` (judged terms; `:678–692`).
 pub fn lift(cx: &mut Cx, e: &Expr, n: Nat, c: Nat) -> Expr {
-    let out = expr::lift_loose_bvars(n, c, e);
     let ei = cx.e(e);
-    if !cx.first("NpLift", &[ei, n, c]) {
-        return out;
-    }
     let fixed = [("n", n), ("c", c)];
+    let first = cx.first("NpLift", &[ei, n, c]);
+    if leaf(e).is_none() && cx.sink().expression(ei).lbr <= c {
+        if first {
+            same(cx, "np-shift-lift-skip", &fixed, ei);
+        }
+        return e.clone();
+    }
+    if !first {
+        return expr::lift_loose_bvars(n, c, e);
+    }
+    if leaf(e).is_none() {
+        return congruence(
+            cx,
+            "np-shift-lift",
+            &fixed,
+            e,
+            ("f", "b"),
+            (Rep::Judged, Rep::Judged),
+            &mut |cx, x, u| lift(cx, x, n, add(c, u)),
+        );
+    }
+    let out = expr::lift_loose_bvars(n, c, e);
     match e {
         // `| c, .bvar i => if i ≥ c then .bvar (i + amount)`
         Expr::BVar(i) if *i >= c => {
@@ -237,29 +271,37 @@ pub fn lift(cx: &mut Cx, e: &Expr, n: Nat, c: Nat) -> Expr {
             &fixed,
             ei,
         ),
-        _ => {
-            congruence(
-                cx,
-                "np-shift-lift",
-                &fixed,
-                e,
-                ("f", "b"),
-                (Rep::Judged, Rep::Judged),
-                &mut |cx, x, u| lift(cx, x, n, add(c, u)),
-            );
-        }
+        _ => unreachable!("compound term handled above"),
     }
     out
 }
 
 /// `NpInstLift(e, vs, d, out)`: `out = instantiateLift e vs d` (judged terms; `:943–961`).
 pub fn inst_lift(cx: &mut Cx, e: &Expr, vs: &[Expr], d: Nat) -> Expr {
-    let out = expr::instantiate_lift(e, vs, d);
     let (ei, vsi) = (cx.e(e), cx.es(vs));
-    if !cx.first("NpInstLift", &[ei, vsi, d]) {
-        return out;
-    }
     let fixed = [("vs", vsi), ("d", d)];
+    let first = cx.first("NpInstLift", &[ei, vsi, d]);
+    if leaf(e).is_none() && cx.sink().expression(ei).lbr <= d {
+        if first {
+            same(cx, "np-shift-instlift-skip", &fixed, ei);
+        }
+        return e.clone();
+    }
+    if !first {
+        return expr::instantiate_lift(e, vs, d);
+    }
+    if leaf(e).is_none() {
+        return congruence(
+            cx,
+            "np-shift-instlift",
+            &fixed,
+            e,
+            ("f", "b"),
+            (Rep::Judged, Rep::Judged),
+            &mut |cx, x, u| inst_lift(cx, x, vs, add(d, u)),
+        );
+    }
+    let out = expr::instantiate_lift(e, vs, d);
     match e {
         // `| .bvar j => if j < d then .bvar j`
         Expr::BVar(j) if *j < d => cx.row(
@@ -300,17 +342,7 @@ pub fn inst_lift(cx: &mut Cx, e: &Expr, vs: &[Expr], d: Nat) -> Expr {
             &fixed,
             ei,
         ),
-        _ => {
-            congruence(
-                cx,
-                "np-shift-instlift",
-                &fixed,
-                e,
-                ("f", "b"),
-                (Rep::Judged, Rep::Judged),
-                &mut |cx, x, u| inst_lift(cx, x, vs, add(d, u)),
-            );
-        }
+        _ => unreachable!("compound term handled above"),
     }
     out
 }
@@ -348,12 +380,30 @@ pub fn drop(cx: &mut Cx, e: &Expr, n: Nat) -> Expr {
 
 /// `NpAbs1(e, i, k, out)`: `out = e.abstract1 i k` (judged terms; `:740`).
 pub fn abs1(cx: &mut Cx, e: &Expr, i: Nat, k: Nat) -> Expr {
-    let out = expr::abstract1(e, i, k);
     let ei = cx.e(e);
-    if !cx.first("NpAbs1", &[ei, i, k]) {
-        return out;
-    }
     let fixed = [("i", i), ("k", k)];
+    let first = cx.first("NpAbs1", &[ei, i, k]);
+    if leaf(e).is_none() && cx.sink().expression(ei).fvb <= i {
+        if first {
+            same(cx, "np-shift-abs1-skip", &fixed, ei);
+        }
+        return e.clone();
+    }
+    if !first {
+        return expr::abstract1(e, i, k);
+    }
+    if leaf(e).is_none() {
+        return congruence(
+            cx,
+            "np-shift-abs1",
+            &fixed,
+            e,
+            ("f", "b"),
+            (Rep::Judged, Rep::Judged),
+            &mut |cx, x, u| abs1(cx, x, i, add(k, u)),
+        );
+    }
+    let out = expr::abstract1(e, i, k);
     match e {
         // `| .fvar idx ty => if idx = d then .bvar k`
         Expr::FVar(idx, _) if *idx == i => {
@@ -375,17 +425,7 @@ pub fn abs1(cx: &mut Cx, e: &Expr, i: Nat, k: Nat) -> Expr {
             &fixed,
             ei,
         ),
-        _ => {
-            congruence(
-                cx,
-                "np-shift-abs1",
-                &fixed,
-                e,
-                ("f", "b"),
-                (Rep::Judged, Rep::Judged),
-                &mut |cx, x, u| abs1(cx, x, i, add(k, u)),
-            );
-        }
+        _ => unreachable!("compound term handled above"),
     }
     out
 }
@@ -418,12 +458,30 @@ pub fn abs_pre(cx: &mut Cx, n: Nat, c: Nat, e: &Expr) -> Expr {
 /// entry's term `e` over its universe names `ps` (stored raw) and judged levels `us`
 /// (`Kernel/Level.lean:234`).
 pub fn linst(cx: &mut Cx, ps: &[Name], e: &Expr, us: &[Level]) -> Expr {
-    let out = expr::instantiate_level_params(ps, us, e);
     let (ei, usi) = (cx.e_in(e, ps), cx.ls(us));
-    if !cx.first("NpLInst", &[ei, usi]) {
-        return out;
-    }
     let fixed = [("us", usi)];
+    let first = cx.first("NpLInst", &[ei, usi]);
+    if !matches!(e, Expr::BVar(_) | Expr::Lit(_)) && cx.sink().expression(ei).lpb == 0 {
+        if first {
+            same(cx, "np-shift-linst-skip", &fixed, ei);
+        }
+        return e.clone();
+    }
+    if !first {
+        return expr::instantiate_level_params(ps, us, e);
+    }
+    if leaf(e).is_none() {
+        return congruence(
+            cx,
+            "np-shift-linst",
+            &fixed,
+            e,
+            ("f", "b"),
+            (Rep::Raw(ps), Rep::Judged),
+            &mut |cx, x, _| linst(cx, ps, x, us),
+        );
+    }
+    let out = expr::instantiate_level_params(ps, us, e);
     match e {
         // `| .bvar i => .bvar i`, `| .lit l => .lit l`
         Expr::BVar(_) | Expr::Lit(_) => same(
@@ -487,17 +545,7 @@ pub fn linst(cx: &mut Cx, ps: &[Name], e: &Expr, us: &[Level]) -> Expr {
                 ],
             );
         }
-        _ => {
-            congruence(
-                cx,
-                "np-shift-linst",
-                &fixed,
-                e,
-                ("f", "b"),
-                (Rep::Raw(ps), Rep::Judged),
-                &mut |cx, x, _| linst(cx, ps, x, us),
-            );
-        }
+        _ => unreachable!("compound term handled above"),
     }
     out
 }
