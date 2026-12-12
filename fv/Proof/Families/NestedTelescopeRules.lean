@@ -35,3 +35,14 @@ inductive InferLams (source : Environment) (stage : Context) (ps : List ConLeche
       InferLams source stage ps view d vs (.lam raw body) (dom :: ds) ty
 
 end VLean.Core.Families.Nested.PublicCheck
+
+namespace VLean.Core.Families.Nested.PublicCheck
+
+/-- NpReverse relates the pending substitutions to their snoc representation
+in binder order. Each infer-lams step already supplies the cons decomposition. -/
+inductive ReverseSubs : List ConLeche.Expr → List ConLeche.Expr → Prop where
+  | nil : ReverseSubs [] []
+  | cons (x : ConLeche.Expr) (vs xs : List ConLeche.Expr) (prev : ReverseSubs vs xs) :
+      ReverseSubs (x :: vs) (xs ++ [x])
+
+end VLean.Core.Families.Nested.PublicCheck
