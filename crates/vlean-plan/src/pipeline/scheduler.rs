@@ -690,6 +690,10 @@ fn kernel_mib(rows: u64, fit_mib: u64, gkr_leaves: u64) -> u64 {
     // headroom in each matched band without pricing either as a large K.
     if gkr_leaves == 1 << 25 && rows <= 600_000 {
         match fit_mib {
+            // The Init batch containing Lean.Syntax at 0d52f1c56 reached 7,065 MiB
+            // with 12 threads. The ordinary 4,736 MiB band and GKR floor together
+            // reserved only 6,656 MiB, forcing a full-budget retry.
+            6500..=9500 if rows <= 280_000 => return with_scope_margin(7065),
             9501..=14_000 => return 9216,
             14_001..=16_500 => return 9728,
             _ => {}
@@ -2161,6 +2165,7 @@ mod tests {
             (5946, 3_113_302, 1 << 24, 3175),
             (13_849, 8_998_378, 1 << 24, 3482),
             (25_359, 11_271_772, 1 << 25, 5437),
+            (202_548, 63_021_352, 1 << 25, 7065),
         ] {
             let reserved = kernel_mib(rows, crate::Budget::padded_mib(cells), leaves);
             assert!(reserved * 100 >= peak * 108, "{rows} rows: {reserved} MiB");
