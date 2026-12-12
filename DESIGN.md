@@ -2553,10 +2553,12 @@ by canonical field limbs so dependent tables have reproducible row order. Join
 proof bytes can vary even for identical children because OpenVM's EqBits witness
 uses randomly seeded map iteration and parallel nonce grinding accepts any winner.
 
-The prover enables the glibc huge-page hint by default for link and join
-workers and for smaller kernel proofs because measurements show a gain through 67.6
-million padded kernel cells and a slowdown at 88.1 million. Correctness is
-independent of the hint.
+Link, Join and smaller kernel workers can request glibc's huge-page hint. At
+launch the supervisor checks whether free blocks large enough for transparent
+huge pages cover the worker's memory limit. This reduces synchronous compaction
+on fragmented hosts. The estimate sums across zones and does not reserve pages.
+Workers inherit any explicit `GLIBC_TUNABLES` setting. If the estimate is
+unavailable the supervisor leaves the allocator defaults in place.
 
 The supervisor admits ready jobs from one dependency graph. A certificate repair
 precedes its K proof, a K proof precedes its Link, and a Join waits only for its
