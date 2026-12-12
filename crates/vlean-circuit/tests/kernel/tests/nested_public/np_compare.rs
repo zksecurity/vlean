@@ -317,18 +317,31 @@ fn wrapper_rows(rev: bool, flaw: Flaw) -> Np {
     };
     let (us, nil) = (np.rows.levels(levels), np.rows.levels(&[]));
     let mut extra = vec![];
-    let ty = if matches!(flaw, Flaw::Alias | Flaw::WrongBody | Flaw::AliasNoRigid) {
+    let ty = if matches!(
+        flaw,
+        Flaw::Alias
+            | Flaw::WrongBody
+            | Flaw::AliasNoRigid
+            | Flaw::LaterView
+            | Flaw::AliasLevels
+            | Flaw::AliasArity
+            | Flaw::AliasType
+    ) {
         let alias = nested::slot_named(np.rows.certificate(), "Nat.zero") as u64;
         let stored = if flaw == Flaw::WrongBody { s0 } else { ty };
-        np.assume_k(Bus::NpViewDefn, &[0, alias, 0, s0, stored]);
+        let lvl = u64::from(flaw == Flaw::LaterView);
+        let arity = u64::from(flaw == Flaw::AliasArity);
+        let ctype = if flaw == Flaw::AliasType { ty } else { s0 };
+        np.assume_k(Bus::NpViewDefn, &[lvl, alias, arity, ctype, stored]);
         extra.extend([
             ("alias", alias),
-            ("alias_lvl", 0),
-            ("alias_type", s0),
+            ("alias_lvl", lvl),
+            ("alias_type", ctype),
             ("alias_sort", zero),
             ("body", ty),
         ]);
-        np.rows.cnst(alias, nil)
+        np.rows
+            .cnst(alias, if flaw == Flaw::AliasLevels { us } else { nil })
     } else {
         ty
     };
@@ -414,6 +427,10 @@ enum Flaw {
     Alias,
     WrongBody,
     AliasNoRigid,
+    LaterView,
+    AliasLevels,
+    AliasArity,
+    AliasType,
 }
 
 #[test]
@@ -421,6 +438,31 @@ fn scalar_wrapper_alias() {
     let m = Mutations::new();
     for rev in [false, true] {
         wrapper_rows(rev, Flaw::Alias).rows.accept(&m);
+        let rule = if rev {
+            "np-compare-scalar-wrapper-alias-rev"
+        } else {
+            "np-compare-scalar-wrapper-alias"
+        };
+        wrapper_rows(rev, Flaw::LaterView).rows.reject(
+            &m,
+            "reads a later view",
+            Expect::Bus(Bus::Range12),
+            "alias from a later view",
+        );
+        wrapper_rows(rev, Flaw::AliasArity).rows.reject(
+            &m,
+            &missing("NpViewDefn"),
+            Expect::Bus(Bus::NpViewDefn),
+            "polymorphic alias",
+        );
+        for flaw in [Flaw::AliasLevels, Flaw::AliasType] {
+            wrapper_rows(rev, flaw).rows.reject(
+                &m,
+                SHAPE,
+                shape(&m, rule),
+                "applied levels or non-sort type",
+            );
+        }
         wrapper_rows(rev, Flaw::WrongBody).rows.reject(
             &m,
             &missing("NpViewDefn"),
