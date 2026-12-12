@@ -1,4 +1,4 @@
-import Spec.Rules.Families.NestedTelescope
+import Proof.Families.NestedTelescopeRules
 import ConLeche.Verify.AbstractRange
 
 set_option autoImplicit false
