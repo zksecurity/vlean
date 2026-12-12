@@ -37,6 +37,7 @@ pub(crate) use certificates::{prune as prune_certificates, Candidates};
 pub(crate) use jobs::{archive_cut, check_cut_archive, BatchWriter, JoinFrontier};
 use jobs::{BatchJob, Id, JoinJob, LinkData};
 pub(crate) use planning_memory::{LeaseState, RecorderMemory, COORDINATOR_MIB};
+pub(crate) use scheduler::link_mib;
 pub use stored::{read_plan, StoredPlan};
 
 pub(crate) fn load(run: &Path) -> Result<StoredPlan> {

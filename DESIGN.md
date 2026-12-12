@@ -2634,7 +2634,11 @@ worker count. The streamed planner uses up to three recorders per eight cores,
 subject to its current memory allowance. It keeps a floor for the coordinator
 and typical ordinary recorders when lending scope memory. The planner reserves
 for shape measurement from expected live rows. Judgment cuts that inspect
-materialized traces retain a higher reservation. `VLEAN_PLAN_WORKERS` caps the count.
+materialized traces retain a higher reservation. When an extended recording
+can start with at least 13,056 MiB and leave room for a Link, its initial
+request leaves that room. It keeps any larger grant already held and can
+retry up to the same maximum after a confirmed scope OOM.
+`VLEAN_PLAN_WORKERS` caps the count.
 `VLEAN_RECORD_MEMORY_MIB` can lower the swap-free planning scope allowance
 from the host/slice default, independently of `--memory-mib`. It cannot raise
 the allowance above the host/slice headroom policy. Neither setting
