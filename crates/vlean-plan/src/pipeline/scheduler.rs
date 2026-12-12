@@ -758,17 +758,14 @@ fn with_scope_margin(mib: u64) -> u64 {
     (mib + mib.saturating_mul(8).div_ceil(100)).next_multiple_of(256)
 }
 
-/// The highest Link scope peak observed with the kernel and Link keys pinned in `vlean-join`'s
-/// `tests/join/tests/production_key_pins.json`, measured on `Init` only (2026-12-11/12). The full
-/// run at `db1b1091` had 403 Links with a median of 6,906 MiB and a maximum of 7,606 MiB, at 5
-/// threads. The maximum, 7,741 MiB, was seen on the same batch (3, which holds `Lean.Syntax`) in
-/// an 11-batch prefix with 16 threads lent. That batch has the most LogUp interaction slots of
-/// the run (53.7M; at most 44.6M elsewhere). The peak is not a function of the batch fit: Links
-/// of cut pieces and few-unit batches peak near 4.1 GiB at every fit, and a batch of 44.2M slots
-/// peaked at 4,177 MiB. So one reservation covers every Link. A Link verifies a K proof with the
-/// Link key, so its peak follows both keys: re-measure it whenever either changes
+/// The highest Link scope peak observed on a seven-batch Init prefix through Lean.Syntax
+/// with 12 threads per worker (2026-12-12). The kernel and Link keys are pinned in
+/// `vlean-join/tests/join/tests/production_key_pins.json`. Batch 6, containing Lean.Syntax,
+/// had the most interaction slots (22,117,152) and peaked at 7,665 MiB. The other six
+/// peaked at 6,873–7,013 MiB. This is a measurement of that prefix only.
+/// A Link verifies a K proof with the Link key, so re-measure whenever either key changes
 /// (`link_reservation_is_measured_for_the_pinned_keys`).
-const LINK_PEAK_MIB: u64 = 7741;
+const LINK_PEAK_MIB: u64 = 7665;
 
 fn link_mib() -> u64 {
     with_scope_margin(LINK_PEAK_MIB)
@@ -2194,10 +2191,10 @@ mod tests {
 
     #[test]
     fn recursive_reservations_leave_headroom_over_scope_peaks() {
-        // The Link reservation is the measured maximum Link peak, 7,741 MiB, with the scope
+        // The Link reservation is the measured maximum Link peak, 7,665 MiB, with the scope
         // margin of 8% and at most one 256 MiB rounding step above it.
-        assert!(super::link_mib() * 100 >= 7741 * 108);
-        assert!(super::link_mib() * 100 < 7741 * 108 + 256 * 100);
+        assert!(super::link_mib() * 100 >= 7665 * 108);
+        assert!(super::link_mib() * 100 < 7665 * 108 + 256 * 100);
         assert!(super::with_scope_margin(4000) >= 3863 * 11 / 10);
         assert!(super::with_scope_margin(2304) >= 2196 * 11 / 10);
     }
@@ -2213,16 +2210,16 @@ mod tests {
         .unwrap();
         let measured = serde_json::json!({
             "K": {
-                "cache": [149431476, 1551519526, 1640310391, 1577973625, 1891102983, 451677836,
-                    1270533128, 256511009],
-                "pre_hash": [615403286, 498318138, 183867311, 710293729, 1752827861, 422435548,
-                    1681630209, 187675972],
+                "cache": [1323037732, 1058918856, 1611749440, 1765306138, 1903697984, 319613598,
+                    931402008, 167356033],
+                "pre_hash": [1584290851, 577458116, 1530003249, 1895619217, 656512419, 814261493,
+                    1476720458, 22488559],
             },
             "L": {
-                "cache": [371309726, 1298006730, 1843402669, 1286551677, 1487007492, 254447550,
-                    564870945, 1097965947],
-                "pre_hash": [523438301, 1208558003, 1194659705, 656564886, 798336648, 1247376548,
-                    678892046, 1460789401],
+                "cache": [2003021181, 1678124884, 160433548, 1102059378, 100524780, 515391099,
+                    691723573, 1583735834],
+                "pre_hash": [1981919943, 977716940, 1304696399, 1852004310, 476048656, 437072411,
+                    1598125329, 1621944797],
             },
         });
         for key in ["K", "L"] {
