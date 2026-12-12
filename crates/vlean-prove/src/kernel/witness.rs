@@ -99,7 +99,7 @@ impl Set {
 
 #[derive(Default)]
 struct Witness {
-    name_parts: FxHashMap<(Digest, u64, vlean_cert::NameComponent, bool), Digest>,
+    name_parts: FxHashMap<(Digest, u64, vlean_cert::NameComponent), Digest>,
     rows: BTreeMap<String, Vec<Inputs>>,
     records: Records,
     public: BTreeMap<String, Vec<F>>,
@@ -617,22 +617,21 @@ impl Witness {
         singletons: &FxHashMap<Id, Id>,
         hashes: &Hashes<'_>,
     ) -> Result<()> {
-        let mut opened_blocks = FxHashMap::default();
         let mut blocks = hashes.direct.iter();
         let mut names = Vec::new();
         let mut family_names = Vec::new();
         let mut spans = BTreeSet::new();
-        let seal_kinds: FxHashMap<(Id, u64), u64> = cert
-            .rules
-            .iter()
-            .filter_map(|row| match row.rule.as_str() {
-                "adm-family-block" => Some(((read_id(row, "block"), row.rank?), 0)),
-                "adm-nested-block" => Some(((read_id(row, "block"), row.rank?), 1)),
-                _ => None,
-            })
-            .collect();
         for rule in &cert.rules {
             if rule.rule == vlean_cert::inductive::interfaces::CLAIM {
+                continue;
+            }
+            if rule.rule == "block-spec-prefix" {
+                // The `block-spec-prefix` AIR proves the whole prefix chain of these specs.
+                let fields = ["u", "params", "count"].map(|key| read_id(rule, key));
+                let Field::Digests(specs) = &rule.fields["specs"] else {
+                    return Err(eyre!("expected ordered block member specifications"));
+                };
+                let _root = self.block_spec_prefix(fields, specs)?;
                 continue;
             }
             if rule.rule == "admission-span" {
@@ -658,21 +657,14 @@ impl Witness {
                     spans.insert((rank, rank, None));
                 }
             }
+            if rule.rule.starts_with("np-seal-spec-")
+                || rule.rule.starts_with("np-seal-publish-")
+                || rule.rule == "np-seal-adm"
+            {
+                // The nested fold's axiom sets, as `type-axioms` for `family-ctor`.
+                self.nested_axiom_columns(rule, &mut row)?;
+            }
             match rule.rule.as_str() {
-                "nested-copy-ctor" => self.nested_constructor(cert, rule, &mut row)?,
-                "block-type" => {
-                    let fields = ["u", "params", "count"].map(|key| read_id(rule, key));
-                    let Field::Digests(specs) = &rule.fields["specs"] else {
-                        return Err(eyre!("expected ordered block member specifications"));
-                    };
-                    let root = match opened_blocks.entry((fields, specs)) {
-                        std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
-                        std::collections::hash_map::Entry::Vacant(entry) => {
-                            *entry.insert(self.block_spec_prefix(fields, specs)?)
-                        }
-                    };
-                    limbs(&mut row, "root", root);
-                }
                 "adm-axiom" => {
                     let slot = read_id(rule, "c");
                     // A wrong slot kind still reaches the admission AIR.
@@ -685,6 +677,26 @@ impl Witness {
                 "digest" => field(&mut row, "id", read_id(rule, "e"))?,
                 "ldigest" => field(&mut row, "id", read_id(rule, "l"))?,
                 "ladigest" => field(&mut row, "id", read_id(rule, "us"))?,
+                // A nested public publication row publishes these member slots; each needs its
+                // `family-member-name` row (`publish_family_member` reads `FamilyName`), as the
+                // restored `1c75dc83` `nested-publish-*` rows had.
+                "np-seal-publish-type" | "np-seal-publish-aux" | "np-seal-publish-ctor" => {
+                    let block = read_id(rule, "block");
+                    let slots: &[&str] = match rule.rule.as_str() {
+                        "np-seal-publish-type" => &["c", "rec_slot"],
+                        "np-seal-publish-aux" => &["rec_slot"],
+                        _ => &["ctor"],
+                    };
+                    for key in slots {
+                        let id = read_id(rule, key);
+                        let d = digest(cert.slots.rows[id as usize].node.name)?;
+                        let mut name = valid();
+                        field(&mut name, "block", block)?;
+                        field(&mut name, "member", id)?;
+                        limbs(&mut name, "name", d);
+                        family_names.push((block, hash::to_u32s(&d), name));
+                    }
+                }
                 "adm-family-block" | "adm-family" | "family-ctor" => {
                     let block = read_id(rule, "block");
                     let rank = rule.rank.expect("normalized family rank");
@@ -776,54 +788,6 @@ impl Witness {
                     let block = blocks.next().expect("opened every direct block");
                     self.direct(&mut row, block, &mut names)?;
                 }
-                "adm-family-type" => {
-                    let key = (read_id(rule, "block"), read_id(rule, "last"));
-                    field(
-                        &mut row,
-                        "seal-kind",
-                        seal_kinds.get(&key).copied().unwrap_or(0),
-                    )?;
-                }
-                name if name.starts_with("nested-spec-") || name == "adm-nested-block" => {
-                    self.nested_spec_witness(cert, rule, &mut row)?;
-                }
-                name if name.starts_with("nested-publish-") => {
-                    let block = read_id(rule, "block");
-                    let mut publish = |key: &str| -> Result<()> {
-                        let id = read_id(rule, key);
-                        let d = digest(cert.slots.rows[id as usize].node.name)?;
-                        let mut name = valid();
-                        field(&mut name, "block", block)?;
-                        field(&mut name, "member", id)?;
-                        limbs(&mut name, "name", d);
-                        family_names.push((block, hash::to_u32s(&d), name));
-                        Ok(())
-                    };
-                    match name {
-                        "nested-publish-type" => {
-                            publish("c")?;
-                            publish("r")?;
-                            let (i, nctors) = (read_id(rule, "i"), read_id(rule, "nctors"));
-                            let ax = self
-                                .nested_axioms
-                                .get(&block)
-                                .and_then(|nested| nested.ctors.get(&(i, nctors)))
-                                .copied()
-                                .unwrap_or(0);
-                            field(&mut row, "ctor-axioms", ax)?;
-                        }
-                        "nested-publish-aux" => {
-                            publish("r")?;
-                            let types = cert.stores.expression_arrays.rows[block as usize].node.len;
-                            let k = (read_id(rule, "i") + 1).saturating_sub(types);
-                            field(&mut row, "rec-two-digits", u64::from(k >= 10))?;
-                            field(&mut row, "rec-tens", k / 10)?;
-                            field(&mut row, "rec-ones", k % 10)?;
-                        }
-                        "nested-publish-ctor" => publish("k")?,
-                        _ => (),
-                    }
-                }
                 _ => (),
             }
             self.row(&rule.rule, row);
@@ -843,49 +807,6 @@ impl Witness {
         family_names.sort_unstable_by_key(|(block, name, _)| (*block, *name));
         for (_, _, row) in family_names {
             self.row("family-member-name", row);
-        }
-        Ok(())
-    }
-
-    /// The accumulated axiom-set columns of the nested specification fold and its seal.
-    fn nested_spec_witness(
-        &self,
-        cert: &Certificate,
-        rule: &vlean_cert::RuleInstance,
-        row: &mut Inputs,
-    ) -> Result<()> {
-        let block = read_id(rule, "block");
-        let own = |key| {
-            let ty = cert.slots.rows[read_id(rule, key) as usize].node.ty;
-            self.block_axioms
-                .get(&(block, ty))
-                .copied()
-                .ok_or_else(|| eyre!("missing block-relative axioms of a nested member"))
-        };
-        let Some(nested) = self.nested_axioms.get(&block) else {
-            // A malformed fold: the AIRs reject whatever the columns hold.
-            return Ok(());
-        };
-        let acc = |i: u64, j: u64| nested.ctors.get(&(i, j)).copied().unwrap_or(0);
-        let group = |i: u64| nested.group.get(i as usize).copied().unwrap_or(0);
-        match rule.rule.as_str() {
-            "nested-spec-ctor-nil" => field(row, "type-axioms", own("member")?)?,
-            "nested-spec-ctor-step" => {
-                let (i, j) = (read_id(rule, "i"), read_id(rule, "j"));
-                field(row, "type-axioms", own("member")?)?;
-                field(row, "previous-axioms", acc(i, j))?;
-                field(row, "next-axioms", acc(i, j + 1))?;
-            }
-            "nested-spec-member" => {
-                let (i, nctors) = (read_id(rule, "i"), read_id(rule, "nctors"));
-                field(row, "previous-axioms", group(i))?;
-                field(row, "member-axioms", acc(i, nctors))?;
-                field(row, "next-axioms", group(i + 1))?;
-            }
-            "nested-spec-root" | "adm-nested-block" => {
-                field(row, "block-axioms", *nested.group.last().unwrap())?;
-            }
-            _ => (),
         }
         Ok(())
     }
@@ -1571,7 +1492,7 @@ pub fn measure_shape(
     circuit: &KernelCircuit,
     certificate: Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
-) -> Result<(u64, u64)> {
+) -> Result<(u64, u64, u64)> {
     let (cert, mut witness) = prepare(certificate, &mut |_| ())?;
     let buses = [
         Bus::AbstractionScope,
@@ -1633,7 +1554,7 @@ pub fn measure_shape(
     } else {
         1 << (l_skip + calculate_n_logup(l_skip, interactions))
     };
-    Ok((cells, leaves))
+    Ok((cells, leaves, interactions))
 }
 
 /// The traces and the lookups left without a provider. For tests.

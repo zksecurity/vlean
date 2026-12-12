@@ -28,7 +28,7 @@ rule-name
   Every judgment premise is of this form; the checkers add the comparison.
 - `F(...) @q` with `q < r` is a constant fact (`ConstType`, `ConstValue`, and for inductives
   `IndData`, `CtorData`, `RecData`, `RecK`) at admission rank `q`. Other ranked facts
-  (`ProjCursor`, `EtaFields`, `OpenTele`, `FamilyHyps`, the nested facts, …) are premises like
+  (`ProjCursor`, `EtaFields`, `OpenTele`, `FamilyHyps`, …) are premises like
   judgments and are defined with their rules. `[n]` after a premise is its index in the rule's
   `premises` array (section 14); displays without indices list their premises in index order.
 - Unranked facts besides the structural relations: `Address(c)` (a slot's address, from its
@@ -169,8 +169,8 @@ linst-proj     e = proj(c, i, x)    LInst(x, us) = x'    e' = proj(c, i, x')    
 
 Every row requires `fvb(e) = 0` (section 1), so no fact exists for a term with free variables.
 `LInst` never simplifies. The kernel's `instantiate_lparams`, used for the type of a constant,
-the value of an unfolded definition, a recursor rule, a projection's constructor type and
-nested specialization, is `LInstS` (section 3.10).
+the value of an unfolded definition, a recursor rule and a projection's constructor type, is
+`LInstS` (section 3.10).
 
 ### 3.4 Instantiation of bound variables
 
@@ -273,8 +273,8 @@ A `param` is neither. These are the store's `zero` and `positive` attributes, th
 
 ### 3.9 Inductive structural relations
 
-These relations serve inductive reduction (section 7), inductive admission (section 9), and the
-nested translation (section 9.3). Every premise of a rule below is either a store lookup or a
+These relations serve inductive reduction (section 7) and inductive admission (section 9).
+Every premise of a rule below is either a store lookup or a
 fact of a structural relation on smaller identifiers, so the relations are memoised functions of
 their inputs except where a rule says otherwise. Notation in addition to section 1:
 
@@ -310,22 +310,13 @@ array-occurs-snoc  xs = snoc(p, e)    Occurs(e, block) = head    ArrayOccurs(p, 
 contains-nil       xs = nil                                                      ==>  Contains(xs, x) = 0
 contains-snoc      xs = snoc(p, tail)    Contains(p, x) = inner    bit = inner or [x = tail]
                                                                                  ==>  Contains(xs, x) = bit
-
-scope-clear        by the kind of e:
-                     const(c, _):        Member(c, hidden) = 0
-                     proj(c, _, x):      Member(c, hidden) = 0    ScopeClear(x, hidden)
-                     fvar(_, A):         ScopeClear(A, hidden)
-                     app, lam, pi, let:  ScopeClear(y, hidden) for every child y
-                     bvar, sort, nat, str: no premise                           ==>  ScopeClear(e, hidden)
 ```
 
 `Member` scans an array of constant expressions for a slot; universe arguments do not matter.
 `Occurs` is the kernel's `has_ind_occ` (`inductive.cpp`): a constant subterm whose slot is in the
 array. A projection's owner is not a constant subterm, so `occurs-proj` looks only at the target,
 as the kernel's `find` does; a free variable is an atom, its carried type is not visited.
-`Contains` is membership by expression identifier. `ScopeClear` is stricter than `Occurs`: it also
-rejects a hidden projection owner and visits the carried type of every free variable, so a term
-with `ScopeClear(e, hidden)` mentions no hidden slot anywhere in its transitive support.
+`Contains` is membership by expression identifier.
 
 #### Arrays, applications, and closing
 
@@ -405,16 +396,12 @@ For each public slot, the slot store provides one `PublicSlotName(slot, name)`
 occurrence. The `public-slot-names` AIR consumes those occurrences in a valid
 prefix with strictly increasing canonical name digests, compared over all
 eight limbs. This covers admitted and imported public slots in the same proof,
-including restored auxiliary recursors. The private members of nested
-auxiliary families have no declaration in the kernel environment. Each
-private family seal contributes one `PrivateFamilyUse(block, rank)` occurrence.
-The completed nested admission consumes it using the shadow block and family
-rank authenticated by `NestedMaps`.
+including imported auxiliary recursors. Each private family seal contributes
+one `PrivateFamilyUse(block, rank)` occurrence, which no rule consumes since the
+private nested pipeline is removed (section 9.3), so no private family can be sealed;
+the nested certificate (section 9.5) publishes only public slots.
 Annotation recognition reads the slot address authenticated by admission or its
-import core. The nested specification and scan read local public or shadow members at
-positive admission ranks. The group rule can also match an imported target
-through the rank-zero lookup `ConstType(target,u(target),out)`. External constructor types used in
-copying come from a ranked `ConstType` premise.
+import core.
 
 <details>
 <summary>Reserved Init v4.36.0 addresses in digest limb order (hexadecimal)</summary>
@@ -452,6 +439,7 @@ copying come from a ranked `ConstType` premise.
 | `Quot.mk` | `3f5a07b9 632e09d5 5ff56ac7 431eb793 52cc4cff 0554e551 216164a1 1e6deb89` |
 | `Quot.lift` | `756fdd83 3267567b 6a6f3ef4 043dfbf5 0e19c261 22a84114 37955bd0 0ba36d5f` |
 | `Quot.ind` | `27f293e5 1f8b01d3 60547bce 120922da 37c9962d 54677adc 5fa5dfcf 5031fc29` |
+| `Quot.sound` | `194c418f 2ddc8880 28cf4061 091a7188 025ab097 36d184bb 490a0b51 2f7427c8` |
 | `optParam` | `11f90570 550310ab 35ad0574 55463be3 565b668f 718c745b 23013038 5820da62` |
 | `autoParam` | `14144818 47c8b2e3 12d35dec 5c33ff73 6b3cf551 54b0a32b 3d67c3f4 4b55144d` |
 | `outParam` | `3ccec9b3 5afb3509 42a306ba 5249d5bf 0737354f 0db3e634 62b8fcdc 35010d8c` |
@@ -506,15 +494,9 @@ with tag k and fields f is absorbed from ZERO:
 
 | Rule or cooperating rule rows | Hash premise |
 |---|---|
-| `block-type` | Supply exactly count ordered member-spec digests and absorb them from H(52,u,params,count). Combine the resulting structural root with the interface digest and check the member address. |
 | `adm-direct`, `adm-direct-prop` | Start the two streams at H(53,n) and the full H(70,…,K,n), absorb the fields, and consume both final states. Bind K at the start to the value checked by the admission. |
 | `adm-family-block` | Seed the group stream with the block header and require its final state to equal root. |
 | `adm-family`, `family-ctor` | Seed the constructor streams with their complete spec and recursor headers. Absorb each completed spec into the running block state, including member zero. |
-| `nested-spec-nil`, `nested-spec-ctor-nil`, `nested-spec-ctor-step` | Start with the block header and the spec header carrying the full constructor count. Carry that count with the hash witness and check it at the terminal position. |
-| `nested-spec-member`, `nested-spec-root` | Absorb each terminal spec directly into the block state, then consume the terminal state as the root. |
-| `adm-nested-block` | Start at the full original block header and compare the terminal publication state directly with the earlier root. |
-| `nested-publish-type`, `nested-publish-aux` | Absorb the completed original spec, seed each inner chain by absorbing the type at its full recursor header, and publish the completed info. |
-| `nested-publish-ctor`, `nested-publish-rule` | Extend the header-seeded prefix with the current rule. |
 | Recursor import opening (section 10) | Absorb the type at the checked info header, then all numRules ordered rule digests. |
 
 Streaming witness rows must bind all initial header fields, including fields determined at the
@@ -527,22 +509,16 @@ terminal demand.
 ctor-parent        kind(c) = inductive    kind(k) = constructor
                    Address(c) = ADDR_MEMBER [0, i, 0]; root
                    Address(k) = ADDR_MEMBER [1, i, j]; root                      ==>  CtorOf(k, c, j)
-block-type         len(specs) = count     root = hash(ADDR_BLOCK [u, params, count]; specs...)
-                   kind(c) = inductive    u(c) = u    i < count
-                   Address(c) = ADDR_MEMBER [0, i, 0]; BLOCK_INTERFACE(root, interfaces)
-                                                                                ==>  BlockType(root, u, params, count, i, c)
 ```
 
 `Address(c)` is the address fact of slot `c`, provided by its import opening or its admission
 row (`docs/hashing.md` section 5). `CtorOf(k, c, j)` says that `k` is constructor `j` of the
 inductive `c`: both addresses are member addresses under one block root at one type position
-`i`. `BlockType` opens member `i` of an authenticated block from its ordered member-spec digests `specs`
-and header (universe count, parameter count, number of types); `root` is computed, not a free
-field. Both rules apply to imported and admitted slots. By collision resistance of the address
-hash, these facts hold only for the block structure that the addresses commit to.
+`i`. The rule applies to imported and admitted slots. By collision resistance of the address
+hash, this fact holds only for the block structure that the addresses commit to.
 
-`TemplateAbsent` (nested translation) and `NatAdd` (literal arithmetic) are structural too; they
-are displayed with their only users in sections 9.3 and 7.1.
+`NatAdd` (literal arithmetic) is structural too; it is displayed with its only user in
+section 7.1.
 
 ### 3.10 Universe instantiation and level constructors
 
@@ -781,11 +757,9 @@ identification to typing before it.
   parameters by positive match and opens new binders above the cursor and
   prefix. LocalsAfter strictly separates parameters, fields, motives, minors,
   indices, recursive arguments and hypotheses in the required sequences.
-  IndApp, Apps, LamPrefix, exact eta and nested restoration use positive
-  matches. Closing motives, minor types, recursive calls, right-hand sides
-  and nested recipes uses the same checked abstraction. ScopeClear follows
-  carried types as well as projection owners. A declaration slot, private
-  shadow or universe parameter is never compared by a free-variable key.
+  IndApp, Apps, LamPrefix and exact eta use positive matches. Closing
+  motives, minor types, recursive calls and right-hand sides uses the same
+  checked abstraction. A declaration slot or universe parameter is never compared by a free-variable key.
 - Contains([y],x) returns 0 for distinct ids, even if both denote fvar(d,A).
   Its literal contract is membership by id. The positive case of FamilyFields
   therefore witnesses real visibility. For the converse at a completed
@@ -1481,14 +1455,14 @@ red-iota-eta
     Stuck(eta_target, 1) @<r                                          [3]
 ```
 
-`public(c)` says that the slot store does not mark `c` private: `c` is not a member of the
-private family of a nested admission (section 9.3).
+`public(c)` says that the slot store does not mark `c` private: `c` is not a member of a
+private family (section 9.3; no private family can be sealed).
 
 `RecItem(r, j, d)` is an unranked fact: recursor `r`'s computation rule at position `j` has the
 digest `d`. Import rows provide the rule items of an imported recursor from its opened info: the
 ordered rule digests are absorbed into the complete import chain with fixed multiplicity one, so
 no unused branch can publish a rule. Admission rows provide those of an admitted recursor
-(`adm-direct`, `family-ctor`, `nested-publish-ctor`, `nested-publish-rule`, section 9), each
+(`adm-direct`, `family-ctor`, section 9), each
 bound to the constructor at its exact position. `RecData(r) = (nprefix, nindices)` gives the
 number of parameters, motives, and minors and the number of indices; `RecK(r, np)` exists only
 for a recursor with the K flag.
@@ -1713,7 +1687,7 @@ normal-proj    Spine(e) = (head, args)    head = proj(s, i, x)    Normal(x, 1) @
 `Shape(e)` is unranked: `e`'s head leaves it unchanged under `whnf_core` in both projection
 modes, and `e` is not a primitive application, so `reduce_nat(e)` returns no result without
 reading an argument. The test of shape uses only the constant's slot class and kind. It does
-not take a ranked member fact and can inspect an expression in the staged private family.
+not take a ranked member fact.
 A constant that is not an eliminator is not reduced by `whnf_core`, which
 unfolds nothing. A free variable has no let value in K. A sort, pi or literal head, and a lambda
 without arguments, are values of `whnf_core`. Any other head is a beta, zeta, projection,
@@ -2134,8 +2108,7 @@ its coordinates, slot and exact info fields to the interface table. Each recurso
 emits its constructor slot, field count, and right-hand-side expression. The interface tables
 re-hash these terms using local positions for slots of this admission rank and ordinary addresses
 for other slots. The group fold consumes each member once and checks the commitment supplied by
-the certificate's `inductive-interfaces` row. Private families use the structural root during
-nested compilation.
+the certificate's `inductive-interfaces` row.
 
 ### 9.1 A constructor-free block
 
@@ -2335,9 +2308,7 @@ constructor `s`, so the provisional facts of constructors and recursors are prov
 ranks strictly between `ready` and `q` (later rows may also consume them; they carry the type
 that the publication at `q` checks). Against them, each `adm-family` requires `Check(type(r), rec_S)` `[2]` and each
 `family-ctor` requires the `recursor-rule` of its rule at `q` (section 9.2, generated
-recursor checks). The private family of a nested translation is admitted by the same rows, so
-the checks also cover the recursors of the auxiliary block, which the kernel checks in its
-auxiliary environment. The restored public block is checked again at the nested seal.
+recursor checks).
 
 Notation: `np = len(params)`, `ni = len(indices)`; `zero(l)` and `positive(l)` are the level
 store's `normalizes_to_zero` and `is_not_zero` attributes (section 2.1), which the prover cannot
@@ -2349,7 +2320,7 @@ recursive-field fold.
 ```
 adm-family-type
   kind(c) = inductive    rank(c) = last    Get(block, i) = entry    entry = const(c, lnil)
-  AdmissionSpan(block, r, last)    BlockDone(block, r, last, kind) for kind family or nested
+  AdmissionSpan(block, r, last)    BlockDone(block, r, last)
   Occurs(t, block) = 0    with t = type(c)
   sort is a sort node    Check(t, S) @<r [0]    Red(S, sort) @<r (optional) [1]
   ------------------------------------------------------------------------------
@@ -2358,10 +2329,10 @@ adm-family-type
 open-tele-nil
   xs = nil    domains = nil    raw ∈ {0, 1}    lbr(t) = 0
   ------------------------------------------------------------------------------
-  OpenTele(t, block, params, raw, xs, domains, t) @r
+  OpenTele(t, block, params, raw, index_start, xs, domains, t) @r
 
 open-tele-snoc
-  OpenTele(t, block, params, raw, p, previous_domains, cursor) @<r   [0]
+  OpenTele(t, block, params, raw, index_start, p, previous_domains, cursor) @<r   [0]
   pi = pi A body    raw = 1 implies cursor = pi
   Red(cursor, pi) @<r (optional)                                     [1]
   Annotation(A) = stripped    domains = snoc(previous_domains, A)
@@ -2369,16 +2340,20 @@ open-tele-snoc
     shared = 1:  Get(params, len(p)) = x    Occurs(A, block) = 0
     shared = 0:  X = stripped
   DefEq(A, X) @<r (optional)                                         [2]
+  A ≠ X: X_sort is a sort node    Check(X, X_type) @<r [3]    Red(X_type, X_sort) @<r (optional) [4]
+  index_domain = [index_start ≠ 0 and len(p) + 1 ≥ index_start]
+  index_domain = 1: A_sort is a sort node    Check(A, A_type) @<r [5]    Red(A_type, A_sort) @<r (optional) [6]
   x = fvar(d, X)    d >= fvb(t)    d >= fvb(pi)    d >= fvb(p)
   nil = nil    args = snoc(nil, x)    xs = snoc(p, x)    Inst(body, args, 0) = result
   lbr(t) = 0    lbr(result) = 0
   ------------------------------------------------------------------------------
-  OpenTele(t, block, params, raw, xs, domains, result) @r
+  OpenTele(t, block, params, raw, index_start, xs, domains, result) @r
 ```
 
 `adm-family-type` checks formation of type `i` before the interval's first rank `r = first`
 and provides the provisional `ConstType` there. It requires the completion `BlockDone` of the
-same interval, by a family seal or a nested seal, so the provisional fact cannot survive a missing
+same interval. Only the family seal provides it; the nested certificate neither provides nor
+reads it (see "Nested blocks" below). So the provisional fact cannot survive a missing
 or invalid block. The type mentions no type of the block (the kernel checks the types before it
 declares them).
 
@@ -2390,7 +2365,10 @@ shared parameter local at that position, whose carried type may differ from the 
 definitional equality (the kernel's `is_def_eq(binding_domain(type), get_param_type(i))`), and
 whose domain must be block-free. Any other local is fresh and carries the domain with Lean's
 binder annotations stripped (the kernel's `mk_local_decl_for`, `consume_type_annotations`).
-Typing of the domains and the shape of the final cursor are obligations of the caller.
+The carried annotation is checked as a type when it differs from the original domain.
+Only the former opening sets `index_start` to the actual parameter count plus one, including
+when no parameters are shared. It also checks each original index domain as a type.
+The shape of the final cursor and any remaining domain checks are obligations of the caller.
 
 #### Constructor fields
 
@@ -2425,30 +2403,34 @@ result indices.
 
 ```
 family-hyps-nil
-  fields = nil    domains = nil    hyps = nil    calls = nil
+  fields = nil    domains = nil    hyps = nil    calls = nil    recursive_fields = nil
   ------------------------------------------------------------------------------
-  FamilyHyps(K, min_depth, fields, domains, hyps, calls) = 0 @r
+  FamilyHyps(K, min_depth, fields, domains, hyps, calls, recursive_fields) = 0 @r
 
 family-hyps-plain
   fields = snoc(previous_fields, x)    kind(x) = fvar    domains = snoc(previous_domains, domain)
-  FamilyHyps(K, min_depth, previous_fields, previous_domains, hyps, calls) = prior_rec @<r   [0]
-  Occurs(domain, block) = 0
+  FamilyHyps(K, min_depth, previous_fields, previous_domains, hyps, calls, recursive_fields) = prior_rec @<r   [0]
+  Occurs(domain, block) = 0    LocalsArrayAbsent(recursive_fields, [domain])
   ------------------------------------------------------------------------------
-  FamilyHyps(K, min_depth, fields, domains, hyps, calls) = prior_rec @r
+  FamilyHyps(K, min_depth, fields, domains, hyps, calls, recursive_fields) = prior_rec @r
 
 family-hyps-erased
   fields = snoc(previous_fields, x)    kind(x) = fvar    domains = snoc(previous_domains, domain)
-  FamilyHyps(K, min_depth, previous_fields, previous_domains, hyps, calls) = prior_rec @<r   [0]
+  FamilyHyps(K, min_depth, previous_fields, previous_domains, hyps, calls, recursive_fields) = prior_rec @<r   [0]
   recursive field view, premises [1], [2]
   Occurs(terminal, block) = 0
+  LocalsArrayAbsent(recursive_fields, argument_domains)    LocalsArrayAbsent(recursive_fields, [terminal])
   ------------------------------------------------------------------------------
-  FamilyHyps(K, min_depth, fields, domains, hyps, calls) = 1 @r
+  FamilyHyps(K, min_depth, fields, domains, hyps, calls, recursive_fields) = 1 @r
 
 family-hyps-rec
   fields = snoc(previous_fields, x)    kind(x) = fvar    domains = snoc(previous_domains, domain)
   hyps = snoc(previous_hyps, h)    calls = snoc(previous_calls, recur_call)
-  FamilyHyps(K, min_depth, previous_fields, previous_domains, previous_hyps, previous_calls)
-    = prior_rec @<r                                                  [0]
+  recursive_fields = snoc(previous_recursive_fields, x)
+  FamilyHyps(K, min_depth, previous_fields, previous_domains, previous_hyps, previous_calls,
+             previous_recursive_fields) = prior_rec @<r              [0]
+  LocalsArrayAbsent(previous_recursive_fields, argument_domains)
+  LocalsArrayAbsent(previous_recursive_fields, [terminal])
   recursive field view, premises [1], [2]
   target
     FamilyTarget(K, target, ind_const, motive, rec_applied, nidx)    ind_const = const(_, levels)
@@ -2462,11 +2444,11 @@ family-hyps-rec
     Apps(rec_applied, recursive_indices) = rec_at_ix    call_body = app rec_at_ix argument
     CloseLam(call_body, args) = recur_call
   ------------------------------------------------------------------------------
-  FamilyHyps(K, min_depth, fields, domains, hyps, calls) = 1 @r
+  FamilyHyps(K, min_depth, fields, domains, hyps, calls, recursive_fields) = 1 @r
 
 recursive field view (family-hyps-erased, family-hyps-rec)
   Occurs(domain, block) = 1    Uniform(domain, block, params, shifted)
-  nil = nil    OpenTele(domain, block, nil, 0, args, argument_domains, cursor) @<r   [1]
+  nil = nil    OpenTele(domain, block, nil, 0, 0, args, argument_domains, cursor) @<r   [1]
   Red(cursor, terminal) @<r (optional)                               [2]
   LocalsAfter(args, min_depth)    ArrayOccurs(argument_domains, block) = 0
 ```
@@ -2489,6 +2471,15 @@ the recursive flag is the kernel's syntactic `is_rec`. For a recursive field
 `mk_rec_rules`). The hypothesis and call reuse the same opened locals and indices, and the call
 uses the full recursor universe array.
 
+The fold also carries the recursive locals so far. The absence checks inspect a later plain
+domain as written and a later erased or recursive field through its opened argument domains
+and reduced terminal. Closing the walked function does not remove any earlier field level,
+since its argument levels lie above all field levels. Erased fields are checked but add no
+recursive local. `LocalAbsent(d, e)` checks for occurrences of free-variable level `d` among
+syntax children, not in carried free-variable annotations, and may stop at `fvb(e) ≤ d`.
+`LocalArrayAbsent` and `LocalsArrayAbsent` lift this check to term and recursive-local arrays.
+Lookups with no recursive locals or no subject terms are vacuous.
+
 #### Members and constructors
 
 ```
@@ -2507,7 +2498,7 @@ adm-family
     ind_const = const(c, shifted)
     Concat(params, indices) = full_indices    LocalsAfter(full_indices, 0)
     shared_params = nil if i = 0, shared_params = params if i > 0
-    OpenTele(t_shifted, block, shared_params, 0, full_indices, domains, terminal) @<q   [0]
+    OpenTele(t_shifted, block, shared_params, 0, np + 1, full_indices, domains, terminal) @<q   [0]
     result_sort = sort result_level    Red(terminal, result_sort) @<q (optional)          [1]
     LNorm(result_level) = n    LNorm(l) = n    (both omitted when result_level = l)
   constructors
@@ -2550,7 +2541,7 @@ family-ctor
   telescope
     Concat(params, fields) = full_fields    LocalsAfter(full_fields, 0)
     len(param_domains) = np    Concat(param_domains, domains) = full_domains
-    OpenTele(k_shifted, block, params, 1, full_fields, full_domains, result) @<q   [3]
+    OpenTele(k_shifted, block, params, 1, 0, full_fields, full_domains, result) @<q   [3]
     IndApp(result, block, i, shifted, params, nidx)
     FamilyFields(block, fields, domains, result_indices, l) = erasable @<q        [2]
   minor premise
@@ -2560,7 +2551,8 @@ family-ctor
     minor_result = app at_result constructor
     Concat(fields, hyps) = minor_binders    ClosePi(minor_result, minor_binders) = minor_ty
     min_depth = max(fvb(fields), fvb(prefix))    LocalsAfter(hyps, min_depth)
-    FamilyHyps(K, min_depth, fields, domains, hyps, calls) = is_rec @<q           [4]
+    FamilyHyps(K, min_depth, fields, domains, hyps, calls, recursive_fields) = is_rec @<q   [4]
+    LocalsArrayAbsent(recursive_fields, result_indices)
   rule right-hand side
     Concat(prefix, fields) = rhs_binders    Apps(minor, fields) = rhs_body
     Apps(rhs_body, calls) = rhs_tail    CloseLam(rhs_tail, rhs_binders) = rhs
@@ -2580,7 +2572,10 @@ the small case `m` is `0` and they keep their positions. The minor of constructo
 `motive indices major` over the parameters, all motives in member order, all minors in
 constructor order across the block, and its own indices and major premise. Its computation rule
 for constructor `j` closes `minor fields calls` as a lambda over the parameters, motives, minors,
-and fields. The constructor is opened in raw mode, as the kernel walks constructor types without
+and fields. The closing rule ensures that the equation has no loose bound indices.
+The equation check instantiates it over exactly the recursor's universe array, requiring
+no free locals and a declared universe parameter at every occurrence.
+The constructor is opened in raw mode, as the kernel walks constructor types without
 reduction, and must end in `I_i params result_indices` with block-free indices (the kernel's
 `is_valid_ind_app(t, idx)`); its parameter binders reuse the shared locals. Closure for the
 recursor uses the locals' carried types (annotations stripped), while field formation and
@@ -2612,7 +2607,7 @@ adm-family-block
     ax ≡ ∪_i BlockAxioms(block, type(c_i)) ∪ ∪_(i,j) BlockAxioms(block, type(k_ij))
     ax(type(r_i)) ⊆ ax for every recursor
   ------------------------------------------------------------------------------
-  BlockDone(block, first, q, family)
+  BlockDone(block, first, q)
   FamilySeal(block, rec_entries, len(shifted), np, len(block), len(minors), is_rec, large, private) @q
   if private, provides once PrivateFamilyUse(block, q)
 ```
@@ -2640,638 +2635,37 @@ from strictly positive constructor types, including the reduction used to expose
 field telescopes. The member addresses use the original block-relative types, and their infos
 use the normal type and computation rule digests.
 
-#### Nested translation
+#### Nested blocks
 
-A nested block (an original type has a constructor field such as `List I`, an application of
-an external inductive container whose parameters mention the block) is admitted as Lean's
-`elim_nested_inductive_fn` (`inductive.cpp`) does: a private mutual block is admitted at a rank
-`private_rank < first` with the rules above. It contains a private copy of every original type
-and, for every distinct container application `C As`, one auxiliary type per type of `C`'s
-block, whose constructors are that type's constructors specialized to `As`. The rules below check that
-the private block is exactly that translation, then restore its recursors to the public block.
-The seal (next part) publishes the public members.
+The staged rows of this section admit no nested block; section 9.5 does (a nested
+block has an original type with a constructor field such as `List I`, an application of an
+external inductive container whose parameters mention the block): the staged rows above accept a constructor field only when it is
+block-free (`family-hyps-plain`), when its telescope has block-free domains and a block-free
+reduced result (`family-hyps-erased`), or when its telescope has block-free domains and a
+result that is an application of a block member (`family-hyps-rec`); a field `List I` is none
+of these. Only the family seal provides the completion `BlockDone(block, first, q)`, which the
+nested certificate neither provides nor reads, and no rule consumes the `PrivateFamilyUse`
+message of a private family seal, so no private family can be balanced. The recorder
+admits a block whose export is nested through section 9.5 only.
 
-Contexts used below: `E = (block, shadows, templates, params, levels)` for expansion;
-`N = (block, shadows, templates, public_ctors, levels, np, shadow_ctors, source_ctors,
-ctor_recipes)` for the scan; `R = (aliases, targets, aux_types, templates, aux_ctors,
-ctor_sources, ctor_recipes, shifted)` for restoration; `M = (N, R, shadow_recs, public_recs, u,
-count, nminors, is_rec, large, private_rank, hidden)` for the maps. `block` lists the original
-types and `public_ctors` their constructors in declaration order; `shadows` lists the private
-types (the copies of the original types, then the auxiliary types in discovery order) and
-`shadow_ctors` their constructors; `templates` holds one recipe per auxiliary type, the
-container application closed over the parameters (`λ params, C As`); `source_ctors` and
-`ctor_recipes` give, for every auxiliary constructor, the container constructor it copies and
-its auxiliary type's recipe.
+One shape passes as an ordinary family although Lean's kernel treats it as nested: a field whose
+type mentions the block only inside a container argument that reduces away, such as
+`Ignores (VecLike E 0)` with `def Ignores (_ : Type) := Nat`. `family-hyps-erased` accepts it
+(its reduced result `Nat` is block-free), so the block can be admitted as an ordinary family
+whose recursor has one motive, while Lean's elaborated recursor has an auxiliary motive. The
+Lean rules have the same erased case.
 
-**Specialization.** `NestedCopy(c, s, us, args, params, out)` is the type of the source slot `s`
-(the container `c` itself or one of its constructors) instantiated at the universes `us`, with its
-parameter binders instantiated by `args` and the result closed over `params`.
+`nested-stage` keeps its name from the removed nested pipeline; it
+is the staging rule of every inductive admission (sections 9.2 and 9.3). It provides the
+provisional type of a constructor or recursor at a rank strictly within the interval, against
+the `NestedStageSlot` that the member's admission row provides:
 
 ```
-nested-copy-type
-  BlockType(root, u, np, count, i, c)
-  ConstType(c) = (u, t) @<r                                          [0]
-  len(us) = u    len(args) = np
-  LInstS(t, us) = shifted    PiTail(shifted, np) = tail    ArrayReverse(args, reversed)
-  Inst(tail, reversed, 0) = instance    LocalsAfter(params, 0)    ClosePi(instance, params) = out
+nested-stage
+  rank(c) = last    first < r < last    NestedStageSlot(block, c, first, last)
   ------------------------------------------------------------------------------
-  NestedCopy(c, c, us, args, params, out) @r
-
-nested-copy-ctor
-  The member opening contains the relative type and the ordered constructor name/type pairs.
-  Bind name(c) in its header and name(k) at constructor index j. Bind the resulting
-  spec at index i in specs and fold all count specs to root. name(k) extends name(c)
-  by one numeral or one string. A string with an underscore must end in a non-digit.
-  as nested-copy-type with source k: CtorOf(k, c, j) and ConstType(k) = (u, t) @<r [0]
-  ------------------------------------------------------------------------------
-  NestedCopy(c, k, us, args, params, out) @r
+  ConstType(c, u(c), type(c)) @r
 ```
-
-The constructor check opens the actual names in the block commitment even for imported
-containers. Each generated constructor then has its generated type as its immediate parent.
-Its last component cannot equal a generated type suffix ending in an underscore followed by
-decimal digits. The source block already excludes its own recursor name. This keeps the
-translated constructors, types and recursors distinct. Standalone inductives may have a
-private constructor or a constructor in another namespace.
-
-The universe instantiation is the simplifying `LInstS` of section 3.10, which reproduces the
-kernel's `instantiate_lparams`; `PiTail` removes the `np` parameter binders syntactically, as
-the kernel's `instantiate_pi_params` does; the reversal makes the innermost binder entry zero of
-the substitution. `BlockType` authenticates `c` as member `i` of its block with `u` universes and
-`np` parameters, for imported and admitted containers alike.
-
-**Sites.** Before expansion visits an application, a site rule classifies it.
-
-```
-nested-miss-head
-  kind(e) = app    Spine(e) = (head, args)    kind(head) != const
-  ------------------------------------------------------------------------------
-  NestedMiss(e, block) @r
-
-nested-miss-constant
-  kind(e) = app    Spine(e) = (head, args)    head = const(c, _)
-  kind(c) = inductive implies Member(c, block) = 1
-  ------------------------------------------------------------------------------
-  NestedMiss(e, block) @r
-
-nested-site-short
-  kind(e) = app    Spine(e) = (head, all)    head = const(c, _)    Member(c, block) = 0
-  IndData(c) = (np, ni, nctors, is_rec) @<r                          [0]
-  len(all) < np
-  ------------------------------------------------------------------------------
-  NestedMiss(e, block) @r
-
-nested-site-clear
-  as nested-site-short without len(all) < np, and
-  len(params) = np    Concat(params, indices) = all    ArrayOccurs(params, block) = 0
-  ------------------------------------------------------------------------------
-  NestedMiss(e, block) @r
-
-nested-site-replace
-  as nested-site-clear with head = const(c, levels), and
-  ArrayOccurs(params, block) = 1 instead of 0    lbr(params) = 0
-  ------------------------------------------------------------------------------
-  NestedSite(e, block, c, levels, params, indices) @r
-```
-
-These are the kernel's `is_nested_inductive_app`: an application of an external inductive with
-at least its parameters, some parameter mentioning the block, and no loose bound variables in the
-parameters (the kernel rejects those; here no fact exists). Every other application is a miss:
-a non-constant head, a block type or a non-inductive constant as head, too few arguments, or
-block-free parameters.
-
-**Expansion.** `NestedExpand(E, e, out, before, after)` says that `out` is the expansion of `e`
-when the first `before` auxiliary types have been discovered, and `after` after visiting `e`.
-Every `nested-expand-*` row requires `before <= after <= len(templates)`.
-
-```
-nested-expand-leaf     kind(e) ∈ {bvar, fvar, sort, nat, str}    out = e    before = after
-                                                                     ==>  NestedExpand(E, e, out, before, after) @r
-nested-expand-const    e = const(c, _)    Member(c, block) = 0    out = e    before = after
-                                                                     ==>  NestedExpand(E, e, out, before, after) @r
-nested-expand-shadow   e = const(c, us)    Member(c, block) = 1    Get(block, i) = entry = const(c, _)
-                       Get(shadows, i) = replacement = const(target, _)    out = const(target, us)
-                       before = after                                ==>  NestedExpand(E, e, out, before, after) @r
-nested-expand-app      e = app x y    out = app x_new y_new    NestedMiss(e, block) @<r [0]
-                       NestedExpand(E, x, x_new, before, middle) @<r [1]
-                       NestedExpand(E, y, y_new, middle, after) @<r [2]
-nested-expand-lam      e = lam x y    out = lam x_new y_new
-                       NestedExpand(E, x, x_new, before, middle) @<r [0]
-                       NestedExpand(E, y, y_new, middle, after) @<r [1]
-nested-expand-pi       likewise with pi
-nested-expand-let      e = let x y z    out = let x_new y_new z_new
-                       NestedExpand(E, x, x_new, before, middle) @<r [0]
-                       NestedExpand(E, y, y_new, middle, next) @<r [1]
-                       NestedExpand(E, z, z_new, next, after) @<r [2]
-nested-expand-proj     e = proj(owner, i, x)    out = proj(owner, i, x_new)
-                       NestedExpand(E, x, x_new, before, after) @<r [0]
-each of nested-expand-app, -lam, -pi, -let, -proj concludes  NestedExpand(E, e, out, before, after) @r
-
-nested-expand-reuse
-  site
-    NestedSite(e, block, c, us, args, indices) @<r                   [0]
-    head = const(c, us)    Apps(head, args) = app    CloseLam(app, params) = probe
-    LamTail(probe, len(params)) = abstracted
-  template
-    before = after    i < before    Get(templates, i) = recipe    LamTail(recipe, len(params)) = matched
-    H(abstracted) = D    H(matched) = D
-  replacement
-    Get(shadows, len(block) + i) = entry = const(target, _)    target_head = const(target, levels)
-    Apps(target_head, params) = applied    Apps(applied, indices) = out
-  ------------------------------------------------------------------------------
-  NestedExpand(E, e, out, before, after) @r
-
-nested-expand-new
-  as nested-expand-reuse, with the template group replaced by
-    BlockType(root, u, np, count, position, c)    i = before + position    after = before + count
-    TemplateAbsent(templates, len(params), before, D)
-    NestedTypeGroup(block, shadows, templates, params, args, us, before, u, np, count, root, count) @<r   [1]
-    Get(templates, i) = recipe    LamTail(recipe, len(params)) = matched
-    H(abstracted) = D    H(matched) = D
-
-template-absent-nil    no condition                                  ==>  TemplateAbsent(templates, nparams, 0, D)
-template-absent-step   TemplateAbsent(templates, nparams, i, D)    Get(templates, i) = entry
-                       LamTail(entry, nparams) = tail    H(tail) = entry-digest    entry-digest ≠ D
-                                                                     ==>  TemplateAbsent(templates, nparams, i + 1, D)
-```
-
-Expansion is the kernel's `replace_all_nested` in its traversal order: children left to right,
-the discovery cursor threaded through them. A block type becomes its private copy at the same
-universes. At a site, the parameter application `C As` closed over the constructor's parameter
-binders is compared by body expression identity with the recipes discovered so far (`LamTail`
-skips the binders of both lambdas). A match reuses that auxiliary type. Otherwise `TemplateAbsent` shows
-that no earlier recipe matches and the whole source block of `C` is discovered at once, in its
-order (`NestedTypeGroup`), with `i` the position of `C` in it. The site becomes the auxiliary type
-at the outer block's universes applied to the parameter locals, followed by the original index
-suffix, which is copied without expansion as in the kernel.
-
-**Auxiliary types and their constructors.**
-
-```
-nested-group-nil
-  no condition
-  ------------------------------------------------------------------------------
-  NestedTypeGroup(block, shadows, templates, params, args, us, start, u, np, count, root, 0) @r
-
-nested-group-step
-  NestedTypeGroup(block, shadows, templates, params, args, us, start, u, np, count, root, i) @<r   [0]
-  BlockType(root, u, np, count, i, source)
-  NestedCopy(source, source, us, args, params, out) @<r              [1]
-  Get(shadows, len(block) + start + i) = entry = const(target, _)    kind(target) = inductive    type(target) = out
-  Get(templates, start + i) = recipe    head = const(source, us)    Apps(head, args) = app
-  CloseLam(app, params) = recipe
-  ------------------------------------------------------------------------------
-  NestedTypeGroup(block, shadows, templates, params, args, us, start, u, np, count, root, i + 1) @r
-
-nested-ctors-nil
-  no condition
-  ------------------------------------------------------------------------------
-  NestedCtorCopies(c, us, args, params, raw, ctors, 0) @r
-
-nested-ctors-step
-  NestedCtorCopies(c, us, args, params, raw, ctors, j) @<r           [0]
-  NestedCopy(c, k, us, args, params, ty) @<r                         [1]
-  CtorOf(k, c, j)    Get(raw, j) = ty    Get(ctors, j) = entry = const(k, _)
-  ------------------------------------------------------------------------------
-  NestedCtorCopies(c, us, args, params, raw, ctors, j + 1) @r
-
-nested-ctors-seal
-  IndData(c) = (np, ni, nctors, is_rec) @<r                          [0]
-  NestedCtorCopies(c, us, args, params, raw, ctors, nctors) @<r      [1]
-  len(raw) = len(ctors) = nctors    len(args) = np    len(us) = u(c)
-  head = const(c, us)    Apps(head, args) = app    CloseLam(app, params) = recipe
-  ------------------------------------------------------------------------------
-  NestedCtorList(recipe, raw, ctors) @r
-```
-
-A discovered auxiliary type has the specialized type of its source container and the recipe of
-its container application; `NestedCtorList(recipe, raw, ctors)` lists the container's complete
-constructor list `ctors` (each authenticated by `CtorOf` at its position) with their specialized
-raw types `raw`, for the container application that `recipe` closes.
-
-**Scan.** The scan visits the private types in order: the copies of the original types, then the
-auxiliary types, each constructor in order, threading the discovery cursor.
-
-```
-nested-visit-nil
-  original ∈ {0, 1}
-  ------------------------------------------------------------------------------
-  NestedVisit(N, V, 0, start) @r
-      where V = (parent, raw, start, offset, original, shadow_offset, local_sources, recipe),
-      with local_sources and recipe replaced by 0 when original = 1
-
-nested-visit-step
-  NestedVisit(N, V, j, before) @<r                                   [0]
-  NestedExpand(block, shadows, templates, params, levels, body, out, before, after) @<r   [1]
-  ConstType(k) = (u, new_ty) @<r                                     [2]
-  CtorOf(k, parent, j)    Get(shadow_ctors, shadow_offset + j) = private_entry = const(k, _)
-  Get(raw, j) = ty    len(params) = np    len(levels) = u    LevelParams(levels, 0)    LocalsAfter(params, 0)
-  ClosePi(body, params) = ty    ClosePi(out, params) = new_ty
-  original = 1
-    Get(public_ctors, offset + j) = entry = const(original_ctor, _)
-    rank(original_ctor) > 0    kind(original_ctor) = constructor    u(original_ctor) = u    type(original_ctor) = ty
-    Uniform(body, block, params, levels)
-  original = 0
-    shadow_offset >= offset    position = shadow_offset - offset + j
-    Get(local_sources, j) = source_entry    Get(source_ctors, position) = source_entry
-    Get(ctor_recipes, position) = recipe
-  ------------------------------------------------------------------------------
-  NestedVisit(N, V, j + 1, after) @r
-
-nested-scan-nil
-  no condition
-  ------------------------------------------------------------------------------
-  NestedScan(N, 0, 0, 0, 0) @r
-
-nested-scan-original
-  NestedScan(N, i, before, offset, shadow_offset) @<r                [0]
-  Get(shadows, i) = entry = const(parent, _)
-  IndData(parent) = (np, ni, count, is_rec) @<r                      [1]
-  len(raw) = count
-  NestedVisit(N, parent, raw, before, offset, 1, shadow_offset, 0, 0, count, after) @<r   [2]
-  Get(block, i) = original_entry = const(c, _)    kind(c) = inductive
-  rank(c) > 0    rank(parent) > 0    type(c) = type(parent)    u(c) = u(parent)
-  ------------------------------------------------------------------------------
-  NestedScan(N, i + 1, after, offset + count, shadow_offset + count) @r
-
-nested-scan-aux
-  NestedScan(N, i, before, offset, shadow_offset) @<r                [0]
-  Get(shadows, i) = entry = const(parent, _)
-  IndData(parent) = (np, ni, count, is_rec) @<r                      [1]
-  len(raw) = count
-  NestedVisit(N, parent, raw, before, offset, 0, shadow_offset, ctor_sources, recipe, count, after) @<r   [2]
-  i >= len(block)    i - len(block) < before    Get(templates, i - len(block)) = recipe
-  NestedCtorList(recipe, raw, ctor_sources) @<r                      [3]
-  ------------------------------------------------------------------------------
-  NestedScan(N, i + 1, after, offset, shadow_offset + count) @r
-
-nested-scan-finish
-  len(block) > 0    len(templates) > 0    len(shadows) = len(block) + len(templates)
-  len(shadow_ctors) = len(public_ctors) + len(source_ctors) = len(public_ctors) + len(ctor_recipes)
-  NestedScan(N, len(shadows), len(templates), len(public_ctors), len(shadow_ctors)) @<r   [0]
-  ------------------------------------------------------------------------------
-  NestedCompiled(N) @r
-```
-
-`NestedScan(N, i, cursor, offset, shadow_offset)` says that the first `i` private types are
-checked, `cursor` auxiliary types are discovered, and their constructors start at `offset` in
-`public_ctors` and at `shadow_offset` in `shadow_ctors`. For every private constructor `k`, the
-expansion of its parameter-opened source body, closed again over the same parameter locals, is
-exactly `type(k)`. The source is the public constructor at the same position for an original
-type (whose private copy has the original type and universe count) and the container constructor
-specialized at the recipe for an auxiliary type. An auxiliary type is visited only after its
-discovery. `NestedCompiled(N)` says that all private types, public constructors, and discovered
-recipes were consumed: the private block is the kernel's translation of the public one. The
-private constructors' types come from `ConstType` at a lower rank, which the private family's
-admission provides; the private block's universe parameters are the identity array `levels`.
-
-**Restoration.** `NestedRestore(R, params, e, out)` replaces, in a private recursor type or rule
-opened over the parameter locals, every private alias by its public counterpart and every
-application of an auxiliary type or constructor by the container application.
-
-```
-nested-restore-plain   out = e    Occurs(e, aliases) = 0    Occurs(e, aux_types) = 0    Occurs(e, aux_ctors) = 0
-                                                                     ==>  NestedRestore(R, params, e, out) @r
-nested-restore-alias   Get(aliases, i) = from = const(old, _)    Get(targets, i) = to = const(new, _)
-                       e = const(old, us)    out = const(new, us)    ==>  NestedRestore(R, params, e, out) @r
-nested-restore-type
-  Get(aux_types, i) = entry = const(aux, _)    head = const(aux, _)    Spine(e) = (head, all)
-  Concat(leading, rest) = all    leading = params
-  Get(templates, i) = recipe    LInst(recipe, shifted) = instantiated
-  LamTail(instantiated, len(params)) = tail    ArrayReverse(params, reversed)
-  Inst(tail, reversed, 0) = app    Apps(app, rest) = out
-                                                                     ==>  NestedRestore(R, params, e, out) @r
-nested-restore-ctor
-  as nested-restore-type with Get(aux_ctors, i) = entry and Get(ctor_recipes, i) = recipe, and
-  Get(ctor_sources, i) = source = const(external, _)    Spine(app) = (container, args)
-  container = const(_, us)    ctor_head = const(external, us)    Apps(ctor_head, args) = applied
-  Apps(applied, rest) = out instead of Apps(app, rest) = out      ==>  NestedRestore(R, params, e, out) @r
-nested-restore-app     e = app x y    out = app x_new y_new    Spine(e) = (head, all)
-                       head = const(head_slot, _) implies Member(head_slot, aux_types) = 0
-                         and Member(head_slot, aux_ctors) = 0
-                       NestedRestore(R, params, x, x_new) @<r [0]    NestedRestore(R, params, y, y_new) @<r [1]
-nested-restore-lam     e = lam x y    out = lam x_new y_new    premises [0], [1] as nested-restore-app
-nested-restore-pi      likewise with pi
-nested-restore-let     e = let x y z    out = let x_new y_new z_new
-                       NestedRestore(R, params, x, x_new) @<r [0]    NestedRestore(R, params, y, y_new) @<r [1]
-                       NestedRestore(R, params, z, z_new) @<r [2]
-nested-restore-proj    e = proj(owner, i, x)    out = proj(owner, i, x_new)
-                       NestedRestore(R, params, x, x_new) @<r [0]
-each of nested-restore-app, -lam, -pi, -let, -proj concludes  NestedRestore(R, params, e, out) @r
-
-nested-restore-rec
-  len(params) = np    LocalsAfter(params, 0)    ClosePi(body, params) = e    ClosePi(restored, params) = out
-  NestedRestore(R, params, body, restored) @<r                       [0]
-  ------------------------------------------------------------------------------
-  NestedRestored(R, np, e, out) @r
-
-nested-restore-rule
-  as nested-restore-rec with CloseLam instead of ClosePi
-```
-
-This is the kernel's `restore_nested` in `elim_nested_inductive_result`: an auxiliary type applied
-to the parameters becomes its container application (the recipe at the recursor's universes
-`shifted`, applied to the parameter locals), an auxiliary constructor becomes the container's
-constructor at the container application's universes and arguments; the remaining arguments are
-appended without descending into them; a subterm without private references is kept.
-
-**Maps, recipe typing, and restored recursors.**
-
-```
-nested-map-seal
-  NestedCompiled(N) @<r                                              [0]
-  FamilySeal(shadows, shadow_recs, u, np, count, nminors, is_rec, large, private=1) @private_rank   [1]
-  ctor_sources = source_ctors    len(original_types) = len(block)    len(original_ctors) = len(public_ctors)
-  len(shadow_recs) = len(public_recs) = count    len(shifted) = len(levels) = u
-  Concat(original_types, aux_types) = shadows    Concat(original_ctors, aux_ctors) = shadow_ctors
-  Concat(original_types, original_ctors) = original_shadow    Concat(original_shadow, shadow_recs) = aliases
-  Concat(block, public_ctors) = original_public    Concat(original_public, public_recs) = targets
-  LevelParams(shifted, large)    LevelParams(levels, 0)
-  Concat(aux_types, aux_ctors) = aux_names    Concat(aliases, aux_names) = hidden
-  ------------------------------------------------------------------------------
-  NestedMaps(M) @r        with private_rank the rank of premise [1]
-
-nested-template-nil
-  templates = nil
-  ------------------------------------------------------------------------------
-  NestedTemplatesChecked(templates, hidden) @r
-
-nested-template-snoc
-  templates = snoc(prefix, recipe)    NestedTemplatesChecked(prefix, hidden) @<r   [0]
-  ScopeClear(recipe, hidden)    Check(recipe, ty) @<r                [1]
-  ------------------------------------------------------------------------------
-  NestedTemplatesChecked(templates, hidden) @r
-
-nested-recursor-type
-  maps
-    NestedMaps(M) @<r                                                [0]
-  entries
-    Get(shadows, i) = shadow_type_entry = const(parent, _)    Get(shadow_recs, i) = old_entry = const(old, _)
-    Get(public_recs, i) = rec_entry = const(r, _)    kind(r) = recursor    u(r) = u + large
-  private facts, at rank private_rank
-    IndData(parent) = (np, ni, nctors, is_rec) @private_rank         [1]
-    ConstType(old) = (u + large, old_ty) @private_rank               [2]
-  restoration
-    NestedRestored(R, np, old_ty, type(r)) @<r                       [3]
-    ScopeClear(type(r), hidden)    lbr(type(r)) = 0    fvb(type(r)) = 0    lpb(type(r)) <= u + large
-  ------------------------------------------------------------------------------
-  NestedRecType(M, i, r, ni, nctors) @r
-
-nested-recursor-rule
-  maps and entries as nested-recursor-type, with IndData(parent) = (np, ni, nctors, is_rec) @private_rank [1]
-  private constructor j
-    j < nctors    NestedScan(N, i, before, offset, shadow_offset) @<r   [2]
-    CtorOf(k, parent, j)    Get(shadow_ctors, shadow_offset + j) = ctor_entry = const(k, _)
-    CtorData(k) = (np, nfields) @private_rank                        [3]
-    PrivateRecItem(old, j, k, nfields, old_rhs, private_rank)
-    RecItem(old, j, hash(REC_RULE [nfields]; Address(k), H(old_rhs)))
-  restoration
-    NestedRestored(R, np, old_rhs, rhs) @<r                          [4]
-    ScopeClear(rhs, hidden)    lbr(rhs) = 0    fvb(rhs) = 0    lpb(rhs) <= u + large
-  public constructor
-    i < len(block):   Get(public_ctors, shadow_offset + j) = source_entry
-    i >= len(block):  shadow_offset >= len(public_ctors)
-                      Get(source_ctors, shadow_offset - len(public_ctors) + j) = source_entry
-    source_entry = const(source, _)    kind(source) = constructor
-  ------------------------------------------------------------------------------
-  NestedRecRule(M, i, r, j, source, nfields, rhs) @r
-```
-
-`NestedMaps` pairs the completed scan with the private family's seal at `private_rank` (its
-`FamilySeal` names `shadows` as the private block, with `count` types, `nminors` minors, and
-elimination mode `large`). The alias arrays pair the private copies of the original types and
-constructors, followed by all private recursors, with the original types, the public
-constructors, and the public recursors in declaration order; `hidden` lists every private slot.
-`NestedTemplatesChecked` types every recipe in the public parameter context and clears it of
-private slots, so the restored container applications are well typed.
-`NestedRecType` and `NestedRecRule` restore each private recursor and each of its rules: the
-private recursor's type and rule come from the private family's admission at `private_rank`, the
-restored term must be closed in the recursor's universe scope and free of private slots
-(including projection owners and free-variable types), and a rule keeps the private
-constructor's field count and is published for the public constructor at the same position or,
-for an auxiliary recursor, for the authenticated container constructor. The seal below consumes
-these facts.
-
-#### Nested specification and seal
-
-The public admission of a nested block is in rule form: fixed-width rows whose checks are local
-plus lookups of other rows' facts. Write `N` for the expansion context `(block, shadows,
-templates, public_ctors, levels, np, shadow_ctors, source_ctors, ctor_recipes)` of the scan,
-`M` for the message of `NestedMaps` (`N`, the restoration context `(aliases, targets, aux_types,
-templates, aux_ctors, ctor_sources, ctor_recipes, shifted)`, and `shadow_recs, public_recs, u,
-count, nminors, is_rec, large, private_rank, hidden`), and `C = (M, first, ax, root, q)` for the
-checked context of a seal at rank `q`. `block` lists the original types, `public_ctors` their
-constructors in declaration order, `public_recs` the original recursors followed by the
-auxiliary ones, and `hidden` every private slot. `H(e)` is the normal-mode digest of `e`
-(section 3.7), `name(c)`, `type(c)`, `u(c)`, `ax(c)` are a slot's fields, and `A ≡ B` compares
-axiom-set digests. `BlockHash` and `BlockAxioms` are the block-relative digest and axiom
-collection of `block` (section 3.7): a reference to a type of the block is a
-self-reference and contributes no axioms.
-
-**Specification fold.** It hashes the original types and constructors in block-relative mode,
-exactly as an ordinary block (`docs/hashing.md` section 5.2), and accumulates the block's axiom
-set. The constructor segments are the scan's (`NestedScan`), so each original type's constructors
-are exactly the ones the expansion visited.
-
-```
-nested-spec-nil
-  ------------------------------------------------------------------------------
-  NestedBlockSpec(N, 0, 0, H(52, len(levels), np, len(block)), ∅) @r
-
-nested-spec-ctor-nil
-  Get(block, i) = entry   entry = const parent _   parent = member   rank(member) > 0   member is an inductive
-  BlockHash(block, type(member)) = rel        BlockAxioms(block, type(member)) = A
-  ------------------------------------------------------------------------------
-  NestedCtorSpec(N, i, offset, n, 0, hash(IND_SPEC [n]; name(member), rel), A) @r
-
-nested-spec-ctor-step
-  NestedCtorSpec(N, i, offset, n, j, previous, A) @<r
-  Get(block, i) = entry   entry = const parent _
-  Get(public_ctors, offset + j) = ctor_entry   ctor_entry = const member _   rank(member) > 0   member is a constructor
-  BlockHash(block, type(member)) = rel        BlockAxioms(block, type(member)) = B
-  AxiomUnion(A', A, B)
-  ------------------------------------------------------------------------------
-  NestedCtorSpec(N, i, offset, n, j+1, compress(compress(previous, name(member)), rel), A') @r
-
-nested-spec-member
-  NestedBlockSpec(N, i, offset, previous, G) @<r          i < len(block)
-  NestedScan(N, i, before, offset, offset) @<r
-  NestedScan(N, i+1, after, offset+n, offset+n) @<r
-  NestedCtorSpec(N, i, offset, n, n, s, A) @<r               AxiomUnion(G', G, A)
-  chain = compress(previous, s)
-  ------------------------------------------------------------------------------
-  NestedBlockSpec(N, i+1, offset+n, chain, G') @r
-
-nested-spec-root
-  NestedCompiled(N) @<r     NestedBlockSpec(N, len(block), len(public_ctors), chain, G) @<r
-  root = chain
-  ------------------------------------------------------------------------------
-  NestedRoot(N, root, G) @r
-```
-
-The member fold starts at H(53,n), absorbs its name and relative type, then
-each constructor name and relative type in order. The completed member folds
-are the items of the block fold in section 5.2 of `docs/hashing.md`.
-The accumulated axiom sets are witness values (axiom-set store identifiers), not certificate
-fields.
-
-**Seal and publication chains.** All rows below have the seal's rank `q`, the last rank of the
-public interval `[first, q]`. Besides premises at ranks below `q` they use two same-rank chains
-whose links have **fixed multiplicity**: the providing row offers the link exactly once
-(`provide_once`, a boolean count on the bus) and the consuming row looks it up exactly once.
-`NestedOuter(C, i, offset, total, spec)` says that recursors `0 .. i` are published, that the
-constructors of the published original types end at `offset` in `public_ctors`, that `total`
-rules were published, and that `spec` is the specification chain (section 5.2 of
-`docs/hashing.md`) of the published original types. `NestedInner(C, i, j, offset, chain)` says that rules `0 .. j` of
-recursor `i` are published and `chain` is the digest of its type folded with their rule digests.
-"Publishes `c` with info `I` and role/position `(ρ, i, j)`" abbreviates: `c`'s slot has rank `q`,
-no value, `ax(c) ≡ ax`, slot address `ADDR_MEMBER [ρ, i, j]; BLOCK_INTERFACE(root, interfaces)`,
-and `Name(block, c)` (the
-strictly sorted name table of `family-member-name`); the row provides `ConstType(c) = (u(c),
-type(c)) @q`, `Admitted(c) @q`, `Address(c)`, and the export core `(address, I, digest(ax))`;
-and `AxiomUnion(ax, ax, ax(type(c)))`.
-
-```
-adm-nested-block
-  NestedMaps(M) @p   p < first      private_rank < first      AdmissionSpan(block, first, q)
-  NestedRoot(N, root, G) @<q        NestedTemplatesChecked(templates, hidden) @<q
-  G ≡ ax        root = chain
-  looks up      PrivateFamilyUse(shadows, private_rank)
-  provides once NestedOuter(C, 0, 0, 0, H(52, len(levels), np, len(block)))
-  looks up      NestedOuter(C, count, len(public_ctors), nminors, chain)
-  ------------------------------------------------------------------------------
-  BlockDone(block, first, q, nested)
-
-nested-publish-type
-  looks up      NestedOuter(C, i, offset, total, spec)     NestedInner(C, i, n, offset, rules)
-  NestedRecType(M, i, r, ni, n) @<q                    FamilyType(block, c, q) @first
-  NestedCtorSpec(N, i, offset, n, n, s, A) @<q
-  spec' = compress(spec, s)
-  i < len(block)    Get(block, i) = entry    entry = const c []
-  c is an inductive   u(c) = u   ScopeClear(type(c), hidden)
-  name(r) = name(c).rec
-  publishes c, INFO_IND [u, np, ni, n, is_rec]; name(c), H(type(c)), as (0, i, 0)
-  publishes r, rules, as (2, i, 0)
-  ------------------------------------------------------------------------------
-  provides once NestedOuter(C, i+1, offset+n, total+n, spec')
-                NestedInner(C, i, 0, offset, compress(H(70, u(r), np, ni, count, nminors, 0, n), H(type(r))))
-  IndData(c) = (np, ni, n, is_rec) @q        RecData(r) = (np + count + nminors, ni) @q
-
-nested-publish-aux
-  looks up      NestedOuter(C, i, offset, total, spec)     NestedInner(C, i, n, offset, rules)
-  NestedRecType(M, i, r, ni, n) @<q
-  len(block) <= i    k = i - len(block) + 1 <= 99    Get(block, 0) = entry    entry = const c []
-  rank(c) > 0    name(r) = name(c).rec_k  (k in decimal, without a leading zero)
-  publishes r, rules, as (2, i, 0)
-  ------------------------------------------------------------------------------
-  provides once NestedOuter(C, i+1, offset, total+n, spec)
-                NestedInner(C, i, 0, offset, compress(H(70, u(r), np, ni, count, nminors, 0, n), H(type(r))))
-  RecData(r) = (np + count + nminors, ni) @q
-
-nested-publish-ctor
-  looks up      NestedInner(C, i, j, offset, previous)
-  NestedRecRule(M, i, r, j, k, nfields, rhs) @<q
-  i < len(block)    Get(public_ctors, offset + j) = entry    entry = const k []
-  k is a constructor   u(k) = u   ScopeClear(type(k), hidden)
-  rule = hash(REC_RULE [nfields]; Address(k), H(rhs))                    AxiomUnion(ax, ax, ax(rhs))
-  publishes k, INFO_CTOR [u, np, nfields]; name(k), H(type(k)), as (1, i, j)
-  ------------------------------------------------------------------------------
-  provides once NestedInner(C, i, j+1, offset, compress(previous, rule))
-  CtorData(k) = (np, nfields) @q        RecItem(r, j, rule)
-
-nested-publish-rule
-  looks up      NestedInner(C, i, j, offset, previous)
-  NestedRecRule(M, i, r, j, k, nfields, rhs) @<q
-  len(block) <= i    Address(k) = a
-  rule = hash(REC_RULE [nfields]; a, H(rhs))    AxiomUnion(ax, ax, ax(rhs))
-  ------------------------------------------------------------------------------
-  provides once NestedInner(C, i, j+1, offset, compress(previous, rule))
-  RecItem(r, j, rule)
-```
-
-`NestedRecType` fixes `r` as entry `i` of `public_recs`, its kind and universe count `u + large`,
-its type as the restoration of the private recursor `i`'s type, `ni` and `n` as the private type
-`i`'s index and constructor counts, and `ScopeClear(type(r), hidden)`. `NestedRecRule` fixes rule
-`j < n` of recursor `i`: its right-hand side is the restoration of the private rule, `nfields`
-the private constructor's field count, `ScopeClear(rhs, hidden)`, and `k` the public constructor
-at the scan's position for an original type or the authenticated source constructor of the
-auxiliary constructor (section 9.3 above). The info of a recursor is
-`hash(INFO_REC [..]; name(r), H(type(r)), rule_0, ..., rule_(n-1))`, which is the completed inner chain. `K` is false for every member of a nested block, because the
-auxiliary block has at least two types. The auxiliary name check spells `k` with one or two
-decimal digits (witness columns, each range-checked to `0..=9`), so a block with more than 99
-auxiliary recursors is rejected by both checkers; Lean spells the suffix of `I.rec_k` in decimal. A constructor may
-use that name when the block publishes no auxiliary recursor at index `k`.
-
-**Ranks.** The outer chain, the inner chains, and every published fact are at rank `q`; every
-judgment and constant premise is at a smaller rank (`FamilyType` at `first`, the restoration
-facts, `NestedMaps` below `first`, and the private family's facts at `private_rank < first`).
-The only same-rank premises are the fixed-multiplicity links. The interval `[first, q]` is
-reserved for the block (`AdmissionSpan`). The provisional inductive type facts at `first`
-need the completion `BlockDone` of this seal. The `nested-stage` rule provides provisional
-constructor and recursor types at a rank strictly within the interval. It requires a matching
-`NestedStageSlot` from the eventual publication of that slot. Publication checks the restored
-constructor and recursor types and rule right-hand sides with strict-rank `Check` premises.
-
-**Completion kinds.** `BlockDone(block, first, last, kind)` records whether `adm-family-block`
-(`family`) or `adm-nested-block` (`nested`) completed the interval. `adm-family-type` accepts
-either kind (a boolean witness column of the lookup). `adm-family` and `family-ctor` accept only a
-family seal: they consume `FamilyGroup`, which only `adm-family-block` provides, and the
-reference checker rejects them next to a nested completion.
-
-**Soundness of publication.**
-
-1. *Every published fact lies on a chain that ends at a valid seal of the same context.* A
-   publication row consumes a link of its chain and provides the next one, each with fixed
-   multiplicity, and the chain index (`i` for the outer chain, `j` for an inner chain) increases
-   by one at each step. Links `NestedOuter(C, 0, ..)` are provided only by seals and
-   `NestedInner(C, i, 0, ..)` only by outer rows (a step provides index at least one, and indices
-   are range-checked). The number of lookups of a message is below `p` (section 8.2), so balance
-   pairs every provided link with exactly one consumer: following consumers from any publication
-   row reaches the seal's final lookup `NestedOuter(C, count, len(public_ctors), nminors)`, and
-   following providers reaches a seal's first link. Both are valid rows of `adm-nested-block` with
-   context `C`, so all their checks hold. Each recursor index `i < count` and each rule `j < n`
-   occurs exactly once on a path, so every recursor, every rule, and (through the offset, which
-   must end at `len(public_ctors)`) every public constructor is published, each at the position
-   that its address encodes. The outer chain also folds each original type's constructor
-   specification `NestedCtorSpec(N, i, offset, n, ..)` at the chain's own offset, and the seal
-   requires the folded chain to equal `root`. By collision resistance the constructor count
-   and the constructors' names and block-relative types at every position `(i, j)` are the ones
-   that `root` commits to, so the constructor published at position `(1, i, j)`
-   is the one at that position of the block address.
-2. *The seal certifies the translation.* `NestedMaps` at a rank below `first` combines the
-   checked expansion (`NestedCompiled`: every private constructor is the expansion of a public
-   constructor or of an authenticated container constructor specialized at a typed recipe), the
-   private family's admission at `private_rank` (`FamilySeal`: an ordinary well-formed mutual
-   block with its recursors), and the alias maps. `NestedTemplatesChecked` types every recipe in
-   the public parameter context and clears it of private slots. This is Lean's construction
-   (`elim_nested_inductive` in `third_party/lean4-kernel/kernel/inductive.cpp`): the nested block
-   is well formed when the auxiliary mutual block is, and its recursors and rules are the
-   auxiliary ones with the auxiliary types and constructors replaced by the container
-   applications. `NestedRecType` and `NestedRecRule` supply exactly these restored terms.
-3. *Types.* An original type's formation is checked before `first` (`FamilyType`); it equals the
-   private copy's type (the scan checks `type(c) = type(shadow)` and `u(c) = u(shadow)`), and its
-   index and constructor counts are the private copy's (`NestedRecType` reads them from
-   `IndData` at `private_rank`). Its constructors are the public constructors whose expansion the
-   private family checked.
-4. *Scope.* No published type, constructor type, recursor type, or rule mentions a private slot,
-   including projection owners and free-variable types (`ScopeClear`), so the private family stays
-   an internal device: its members have their own addresses and can be exported only as
-   independently checked declarations.
-5. *Addresses and axioms.* The block address is the specification fold's, over the original
-   types and constructors. The public interface commitment binds each member position to its
-   metadata, relative type, and relative rules, including those of auxiliary recursors. Each
-   member's slot address is `ADDR_MEMBER [role, i, j]; BLOCK_INTERFACE(root, interfaces)` at
-   the position the chains fix. The block's axiom set is exactly the union of the block-relative
-   axiom collections of the original types and constructors, every member carries it, and no
-   restored recursor type or rule adds an axiom outside it.
-
-**Reference replay.** The reference checker validates each row with the same local checks and
-premises and requires every chain link to balance after replay. Before replay it seeds each
-member's address from the specification root (`nested-spec-root.chain`), the constructor
-segments (`nested-spec-member`), and the recursor array of `nested-map-seal`. These inputs are
-unverified at that point, like the circuit's slot address column: every publication row checks its slot's address against the root
-that the seal authenticates through `NestedRoot` and against the row's checked position, and a
-member that is never published never reaches a constant fact or an export.
 
 ### 9.4 Quotient package
 
@@ -3302,7 +2696,9 @@ count, no value and admission rank q. Its closed type t must hash to the
 fixed template digest T_i. Check(t,S) strictly below q types every constant
 occurrence in this Pi/application template. Thus each referenced Q0, Q1
 or E is available at a lower rank, even if two local slots denote one address.
-The template fixes the result sort and all dependencies. The member and
+The template fixes the result sort and its syntactic dependencies. The `adm-quot-lift`
+rule also reads `ConstType(k,1,type(k))` strictly below q at the pinned `Quot.mk` address,
+with the constructor slot kind. This dependency is not mentioned in the lift type. The member and
 its type must carry the empty axiom-set digest. Eq has an axiom-free
 block and the only other references are earlier quotient members with the
 same empty set. The rule publishes Address(c)=Q_i, ConstType(c,n_i,t) and
@@ -3353,6 +2749,214 @@ motive applied to the original major. Both proofs inhabit that proposition,
 so proof irrelevance gives the equality in the formal target. quot.h performs exactly these two head steps and
 reapplies the same trailing arguments in order. check-const has already
 fixed the universe arities whenever the input is well typed.
+
+### 9.5 Nested blocks: the public certificate
+
+A nested block is admitted by the rules `np-…`, a port that follows the nested arm of the Lean
+admission rules (`Admits.nested` in `fv/Spec/TermAdmission/Admitted.lean`): the relaxed
+certificate of `fv/Spec/Rules/Families/NestedPublicRelaxedCertificate.lean`, the files it
+imports, and the con-leche functions its premises name. There is one rule per Lean derivation
+rule and per case of each con-leche function, except for the departures listed below: 840 rules
+in 18 families, each implemented in `crates/vlean-circuit/src/rule/nested_public/<family>.rs`
+under a comment naming the Lean or con-leche declaration and case it implements. No con-leche
+function is called: each is computed by circuit rules, its own or an existing relation that is
+literally the same function (listed below). The rules add 253 buses (two of them, `BlockType` and `BlockSpecPrefix`,
+restored from the removed nested pipeline), declared once in
+`rule/nested_public/contract.tsv`, from which `scripts/nested-public-contract.py` generates the
+`Bus` variants, the circuit's message builders and the reference checker's facts. They use 16
+AIRs: 15 selector groups (section 8.13 of `DESIGN.md`; `header` and `seal` share one, as do
+`classes` and `generator`, and `iota` and `tables`) and the restored standalone
+`block-spec-prefix`. The reference checker replays every rule
+(`crates/vlean-refcheck/src/structural/nested_public/`). The recorder
+(`crates/vlean-trace/src/nested_public/`) builds the certificate, keeps it only when
+`vlean_conleche::check::check_relaxed`, an executable checker of the Lean rule, accepts it, and
+emits its rows; otherwise it declines the block with the diagnostic `nested inductive block
+declined: no certificate of the Lean nested rule` and the failing step or premise.
+
+The per-family inventories, in the format of section 14.1, are `docs/nested-public/<family>.md`,
+with the schema of each rule in `docs/nested-public/<family>.json`. The bus contract,
+`docs/nested-public/contract.md`, gives every bus's meaning and source and every family's rules
+by case; rule comments cite its sections.
+
+**Key.** Every fact of the certificate starts with the key `K = (block, first)`: `block` is the
+array of the original members as constants at the empty level array, and `first` the first rank
+of the admission interval `[first, q]`. Disjoint admission spans make `K` determine `q`.
+
+**Families.**
+
+| Family | Rules | Ports |
+|---|---:|---|
+| `shift` | 92 | con-leche's bound-variable operations: instantiation of one and of several variables, lifting, dropping and abstraction of variables, closing Pi and λ telescopes, positional level instantiation, and the list map |
+| `apps` | 58 | free-variable replacement, erasure of free-variable types, the whole-application replacements of the positivity walk (`phApp?`, `replaceApps`) and `targetAbs` |
+| `occur` | 114 | scans of a term (occurrence, mention, loose bound variables, depth, level parameters in range, free-variable absence) and structural disequality of expressions |
+| `tele` | 22 | `take`, `drop` and the telescope functions: `stripPis`, `stripLams`, `piBinders`, opening Pis at free variables, instantiating Pis, binder domains, variable sequences |
+| `level` | 85 | con-leche's level functions (`Kernel/Level.lean`): substitution, simplification, `leq`, equivalence, and structural disequality of levels and level arrays |
+| `header` | 19 | the anchored header of `K` (the scalars of `shape p w.sort`), the witness tables as provide-once chains, and `auxRules` |
+| `view` | 26 | the source view of `NestedSources.lean` read from the context before `first`, the block views over it, and `BlockType`, which reads the standalone `block-spec-prefix` chain |
+| `infer` | 43 | the rule's own inference calculus: `InferAt`, `SpineAt`, head reduction, inert and rigid terms, definition paths, `NormalAt`, `nonProofHead`, `endsInSort` |
+| `compare` | 19 | the positive comparisons: `CompareDerivation`, telescope and scalar comparisons, level shapes, `CompareAt`, `StreamCompareAt`, `LambdaTeleAt` |
+| `walk` | 88 | the positivity walk of `NestedPublicPositiveWalk.lean`, the sites of `NestedPublicSites.lean`, and the con-leche helpers they call |
+| `select` | 41 | class-row selection: `RowSelectAt`, `RowRefAt` and the literal key matching of `NestedPublicGenerator.lean` |
+| `apart` | 33 | rigid apartness of class keys (`NestedPublicApartness.lean`, `KeyApartAt`, `ParamsApartAt`, `ParamApartAt`) |
+| `classes` | 43 | con-leche's class reader (`Kernel/Inductives/ClassRead.lean`) and the certificate's class checks |
+| `generator` | 42 | con-leche's recursor generator (`Kernel/Inductives/GenRec.lean`) and the generator input `pubGenWithData` |
+| `recursor` | 28 | the stream recursors against the generated family |
+| `iota` | 26 | the stream recursors' firing data and the two readings of each rule's iota equation |
+| `tables` | 22 | the block's projection tables (`blockTables`, `structProjBodiesGo`, `ResolvesAt`, `ProjectionAt`) |
+| `seal` | 39 | the certificate fields no other family checks, the loops over members, constructors, classes and auxiliaries, the certified fact, the specification fold, admission and publication |
+
+**Gate.** `np-seal-certified` provides `NpCertified(K)` when the ten field groups of the
+certificate hold (`NpOk(K, g)` for `header`, `members`, `ctors`, `classes`, `root`, `gen`,
+`recs`, `tables`, `iota`, `aux`). `np-seal-adm` is the admission row, at rank `q`: it requires
+batch mode 0 (no judgment boundary, as for every inductive admission), consumes the rank's
+`InterfaceAdmission(q)`, so at most one admission row exists per rank, and requires
+`AdmissionSpan(1, block, first, q)`, `NpCertified(K)`, the header's `q`, the block root with
+the block's axiom set from the specification fold (`np-seal-spec-*`, the block address of
+`docs/hashing.md` section 8 over the original types and constructors), and the publication
+chain closed from the block header to that root. It provides `NpAnchor(K, q)` once, which the
+single `np-header-hdr` consumes. The publication rows `np-seal-publish-type`, `-aux`, `-ctor` and
+`-rule` are at rank `q`; each requires the block root and axiom set, a public slot of the right
+kind and universe count (a recursor has `nu + large` universes and is named `I.rec` after its
+member `I`, or `I.rec_k` after the first member for auxiliary recursor `k`), and the header's entry for that member, recursor or rule, and
+advances the outer chain (one link per recursor, folding in an original member's constructor
+specification) or that recursor's rule chain. They conclude `Admitted`, `ConstType` and the
+member's address under the block root, with `IndData`, `CtorData`, `RecData` or `RecItem`, as an
+ordinary family's publication does. The original members, their constructors and recursors and
+the auxiliary recursors are published; the auxiliary types are not.
+
+**Conventions.**
+
+- One rule per source case. Every arm of a definition by pattern matching, every alternative of
+  an or-pattern, every branch of an `if` or `match` in an arm and every constructor of an
+  inductive judgment gets its own rule; a wildcard arm gets one rule whose guard negates the
+  earlier patterns. Lists are ported by their defining equations. A `none`, error, `some false`,
+  fuel exhaustion or out-of-range result that some premise reads is derived by a named rule that
+  reads the failing guard; arms that no premise reads get no rule (listed under Departures).
+- Structural disequality. Positive equality of expressions and levels is equality of store ids,
+  which is sound because one id has one record. Negative equality is never id inequality: it is
+  derived by `NpNeq` (expressions) and `ClNeq`/`NpLvNeqA` (levels and level arrays), the derived
+  `BEq` of con-leche's `Expr` and `Level`. Slots and naturals compare by value.
+- Heights and fuel. Every recursive keyed judgment carries a height `h`, and its premises are read
+  at heights below it. Structural relations recurse on store children or on a decreasing count,
+  index or fuel; the walk's fuel is bounded by con-leche's `whnfWalkFuel`, as in the Lean rule.
+- Provide-once chains under one anchor. Each witness table is a chain of tokens
+  `NpChain(K, tab, p1, p2, i, a1, a2)`, each provided once: `np-header-hdr` starts every
+  top-level table, an entry row consumes token `i` and provides token `i + 1` or the first token
+  of its child table, and `np-header-close` closes each top-level table at the header's count,
+  with running sums `a1`, `a2`. So every index below the count has exactly one entry row, and
+  every entry fact one provider. The publication chains follow the same pattern: the unique
+  admission row starts and closes the outer chain `NpOuter`, and each recursor's publication row
+  starts and closes its rule chain `NpInner`.
+- Ranked reads below `first`. A row that reads the context before the block has rank `first`,
+  so its ranked premises (`ConstType`, `ConstValue`, `IndData`, `CtorData` and the other ranked
+  facts) lie strictly below `first`. An unranked fact about a slot is used only together with
+  the slot's rank below `first` or a ranked fact of it below `first`; imports have rank 0. Only
+  `view`, the auxiliary-recursor rows of `header` and the admission and publication rows of
+  `seal` carry a rank (24 rules); every other rule is a rank-free fact of the store.
+
+**Departures from one rule per case.** Each is recorded in the bus contract (section 0 and the
+family's section):
+
+- Helper cases that cannot arise get no rule:
+  - `fvarTypeD` on an opened constructor field, which is always a free variable (an entry of
+    `openPisAtFvars`' variables), so the site rows read its annotation from the store record;
+  - the `default` of `w.classes.getD c default` at a recursor's class: `c` is a class ordinal
+    that `classRead` produced, and the `recursor` rows require `c < nCls`.
+- A function or relation that the Lean rule reads only through a positive premise
+  (`… = some x`, `… = true`, or `hasFvar … = false`) is ported at that outcome only: its `none`,
+  `false` and throw arms get no rule. A rule for such an arm would have no reader, so omitting it
+  admits nothing. Every case of the outcome that is read has its rule. The functions concerned,
+  by family:
+  - `occur`: `hasFvar` (its `.fvar` arm), `looseBVarsBounded`, `allLevelParamsDefined` and the
+    `List.all` of `NpScopeA` (their failing arms);
+  - `tele`: `stripPis`, `stripLams`, `openPisAtFvars`, `instPisWith` and `targetPiDomsWith`
+    (their `none` arms); where a premise needs `stripPis n e = none`, it is read as
+    `NpPiAll(e).n < n`, which is exact;
+  - `level`: `Expr.lvlEq` (its `false` outcome);
+  - `walk`: `literalSite` (its `false` arms), `nestContainer` (its failure), `nestCrest` (its
+    `none` arm in the root fuel bound: `RootTeleAt` requires `nestCrest … = some` for the same
+    constructor and arguments, and `nestCrest` is a function);
+  - `select`: `canonLeaf` (its `none` arm);
+  - `classes`: `classRead`, `classReadSlots` and `classReadMinor` (their `none` arms);
+  - `generator`: `pubGenWithData`, `classGenRecTy`, `classGenRule`, `ClassGen.ihParts`,
+    `ClassGen.minorTy`, the throw of `classFieldsOf`, the wildcard of `classMinorSlot` and the
+    `[]` end of `find?`: every premise reads `pubGenWithData … = some` or
+    `classGenRule … = some`;
+  - `recursor`: `streamNestedOk` (its `false` outcome);
+  - `iota`: `recFire`, `iotaFrame`, `motiveLevel?`, `iotaPartsOf`, `iotaPartsAt` (their `none`
+    arms) and `listRel` (its `false` outcome);
+  - `tables`: `blockTables`, `structProjBodies` and `structProjBodiesGo` (their `none` arms);
+  - `infer`: the "constant not found" arm (`find? = none`, giving `false`) of `nonProofHead`,
+    which a premise does read as a Bool, is omitted for three reasons: the `pair` and `headsat`
+    readers type their heads, so the head is in the view; in `scalar-head` both sides read the
+    shared type's head, so a missing one makes both sides false in the Lean rule too; and a forged
+    `res = 0` only feeds a `-right` arm whose `||` holds anyway.
+- Fused traversals. Several `∀ x ∈ l` premises over one list share one chain (`NpGrpCheck`), and
+  two traversals over the same indices share a chain whose every step is each traversal's own
+  equation (`NpMinorIhs`, `NpGenStep`). A list built by `List.range` (`NpBvarSeq`, `NpFvarSeq`,
+  `NpMotPos`, the `find?` scans over recursors and slots) is checked element by element in index
+  order, `List.range` having no structural equation to follow. A rule that carries a Bool
+  computes `&&`/`||` arithmetically in one rule from total operands.
+- Store attributes are read where the Lean premise is literally that attribute: con-leche's
+  `bvarB`/`fvarB` of one term (the stored `lbr`/`fvb`) and the `Syntax` bounds (`lbr`, `fvb`,
+  `lpb`). `looseBVarsBounded`, `hasFvar` and `allLevelParamsDefined` have their own rules.
+- Existing relations are read where they are literally the same function: `Spine`
+  (`getAppFn`/`getAppArgs`), `Apps` (`mkAppN`), `Concat` (`++`; the `level` family adds
+  `LConcat`, its counterpart on level arrays, with its own rules), `Get`/`LGet`
+  (list indexing), `ArrayReverse` (`reverse`), `Contains` (its positive bit only), `IndMember`
+  (membership of a slot), the level store's `positive` attribute as `isNeverZero`, `PiTail`,
+  `LevelParams` (`formals`), `ExprHash`, `NatBounded`, `BlockHash`, `BlockAxioms` and
+  `BlockSpecPrefix`, besides the context facts (`ConstType`, `ConstValue`, `IndData`, `CtorData`,
+  `CtorOf`, `Address`, `AdmissionSpan`, `InterfaceAdmission`, the axiom-set relations).
+- A shortcut on a stored bound is kept only where the definition itself tests that bound first:
+  `hasLooseBVarB`'s skip, `literalSite`'s `none` (`site-none`), and the identity tests of
+  `lvlEq` and `isEquiv`.
+- Every rule is kept, whether or not a recorded block reaches it. Of the 840 rules, 649 are
+  reached by the rows the recorder emits for the nested blocks of the repository inputs
+  (`REACHED` in `crates/vlean-circuit/tests/kernel/tests/nested_public/producer.rs`). Two cannot
+  be emitted by the recorder, so a block that needs one is refused: `np-view-not-defn-natop` and
+  `np-view-not-defn-elim` (they read `NatOp` facts the recorder does not have). The other 189
+  are exercised only by hand-built rows, accepted and rejected, in the family test modules and
+  by the recorder's direct-call tests.
+  Some cannot be reached by an elaborated Lean block, because the kernel's own output fixes the
+  arm: the `-at` disjuncts of `recursor` and the stream comparisons of `compare` (a stored
+  recursor type or rule always equals the generated one); in `select` and `apart`,
+  `aliasno-*` other than `aliasno-notdefn`, `pairsno-len`, `pairno-scope`, `params-shortl`,
+  `params-shortr`, `param-open-*`, `pair-right` and `headsat-right`; and several `walk` failure
+  rules. Others need a term shape no input has (some literal arms, projections, aliases,
+  wrappers).
+
+**Restrictions.** The rules are stricter than the Lean rule in these places, which costs
+completeness, not soundness:
+
+- at most 99 auxiliary recursors per block (`np-seal-publish-aux` spells `rec_k` with one or two
+  digits; the Lean rule's `auxNames` has no bound);
+- every natural number in the certificate's facts (counts, indices, offsets) and every packed
+  code is below 2^28;
+- level-comparison offsets are below 2^20 (`Int` differences are encoded as `diff + 2^20`);
+- positive equality is equality of store ids, so a certificate is accepted only if its terms are
+  interned; the recorder interns them;
+- every recursor type and rule right-hand side stays inside the block's axiom set, the union over
+  its former and constructor types (`family_expression_axioms`).
+
+Each rule that instantiates a stored type at a level list also requires the list to cover the
+declaration's universe parameters (`docs/nested-public/contract.md` §0, "View representation").
+That is not a restriction: the Lean rule implies it through other premises of the same
+certificate (`PinsAt`, `agree`, `majorsFire` and `ruleShapes` with `Sources`, `WalkAt.frame`, and
+the length of `shLv`), so no certificate it accepts is refused; the circuit states it per rule so
+that each fact holds on its own.
+
+The Lean rule itself, as written, has no certificate for some blocks Lean's kernel accepts. A
+nested block with an `optParam` or `autoParam` field whose wrapped type is not rigid, such as
+`OptRose` in `tests/lean/NestedProducerShapes.lean` (`mk : optParam Unit () → List OptRose →
+OptRose`), is one: Lean's stored recursor strips the annotation from the minor's field, so typing
+the constructor application compares `Unit` with `optParam Unit ()`, and the only comparison
+arms for a wrapper (`wrapper`, `wrapperRev` in `NestedPublicComparison.lean`) require the wrapped
+type to be rigid, which the definition `Unit := PUnit` is not. The recorder declines such a block
+at the premise `streamTyped`. `OptRose` is a synthetic block written for the tests, and con-leche
+accepts it: on `optParam` and `autoParam` around a definition the rule is stricter than
+con-leche. A block whose nested occurrence reduces away is admitted as an ordinary family
+instead (section 9.3, "Nested blocks").
 
 ## 10. Batch boundary
 
@@ -3456,7 +3060,7 @@ rule of the theory and vlean needs none.
 | `m_eager_reduce` around `infer_app`'s comparison for `eagerReduce _ _` | the `DefEq` mode: `check-app` (mode 1), `check-app-open` (mode 0), section 7.4 |
 | `try_string_lit_expansion`, String literal majors in iota and projection | `defeq-string`, `red-iota-string` and `red-proj-string` |
 | quotient reduction (`quot_reduce_rec`) | `red-quot-lift` and `red-quot-ind`, section 9.4 |
-| `add_inductive` and `elim_nested_inductive_fn` (`inductive.cpp`) | admission, sections 9.1 to 9.3 |
+| `add_inductive` (`inductive.cpp`) | admission, sections 9.1 to 9.3; nested blocks, section 9.5: `elim_nested_inductive_fn` has no counterpart, the nested certificate ports con-leche's positivity walk, class reader and recursor generator instead |
 | `mdata` | permitted wrappers erased after the export position check (hashing section 4) |
 
 Every kernel step without a rule here is search, or is one of the uncovered steps of section 13.
@@ -3559,6 +3163,10 @@ Store attributes and the axiom-set merge AIR likewise introduce no rule names.
 The conclusion and premise strings use the paper notation for human reference. They are not
 parsed as a DSL; the inventory's field names/types and premise order/omission guards are consumed
 by the shared schema API. Validity checks implement sections 2 to 10.
+
+The rules of the nested public certificate (rule names `np-…`) are declared per family, in
+`docs/nested-public/<family>.json` for the schema and `docs/nested-public/<family>.md` for the
+inventory rows, in the format of the table below.
 
 | Rule | Required base fields by type | Conclusion | Ranked premises in index order |
 |---|---|---|---|
@@ -3828,18 +3436,13 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `nat-add-nil` | E: `a, b, sum` | `NatAdd(a,b,sum,0,0)` | — |
 | `nat-add-snoc` | E: `a, b, sum`; N: `carry, da, db, ds, i, next` | `NatAdd(a,b,sum,i+1,next)` | — |
 | `ctor-parent` | C: `c, k`; N: `i, j`; D: `root` | `CtorOf(k,c,j)` | — |
-| `block-type` | C: `c`; N: `count, i, params, u`; D: `interfaces`; Ds: `specs` | `BlockType(root,u,params,count,i,c)` | — |
 | `inductive-interfaces` | N: `admission`; D: `interfaces` | `Interface commitment for an inductive admission` | — |
 | `pi-tail-nil` | E: `t` | `PiTail(t,0,t)` | — |
 | `pi-tail-step` | E: `body, t, tail`; N: `n` | `PiTail(t,n,tail)` | — |
 | `lam-tail-nil` | E: `t` | `LamTail(t,0,t)` | — |
 | `lam-tail-step` | E: `body, t, tail`; N: `n` | `LamTail(t,n,tail)` | — |
-| `nested-miss-head` | E: `e, head`; EA: `args, block` | `NestedMiss(e,block)` @r | — |
-| `nested-miss-constant` | E: `e, head`; EA: `args, block`; C: `c` | `NestedMiss(e,block)` @r | — |
-| `nested-site-short` | E: `e, head`; EA: `all, block`; C: `c`; N: `is_rec, nctors, ni, np` | `NestedMiss(e,block)` @r | 0: `IndData(c,np,ni,nctors,is_rec)` |
-| `nested-site-clear` | E: `e, head`; EA: `all, block, indices, params`; C: `c`; N: `is_rec, nctors, ni, np` | `NestedMiss(e,block)` @r | 0: `IndData(c,np,ni,nctors,is_rec)` |
-| `nested-site-replace` | E: `e, head`; EA: `all, block, indices, params`; C: `c`; N: `is_rec, nctors, ni, np` | `NestedSite(e,block,c,levels,params,indices)` @r | 0: `IndData(c,np,ni,nctors,is_rec)` |
 | `ctor-field` | E: `A, S, self, sort_a`; L: `l_a, l_i`; EA: `block`; C: `c, k` | `CtorField(c,k,A)` @r | 0: `Check(A,S)`; 1: `Red(S,sort_a)` ? (`S=sort_a`); 2: `LvlLeq(l_a,0,l_i,0)` |
+| `block-spec-prefix` | N: `count, params, u`; Ds: `specs` | `BlockSpecPrefix(u,params,count,i)` | — |
 | `bldigest` | E: `e`; EA: `block`; D: `D` | `BlockDigest(e,block)=D` | — |
 | `ind-args-base` | EA: `block, params` | `IndArgs(params,params,block)` | — |
 | `ind-args-snoc` | E: `x`; EA: `args, block, p, params` | `IndArgs(args,params,block)` | — |
@@ -3859,16 +3462,16 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `family-fields-nil` | L: `l`; EA: `block, domains, fields, result_indices` | `FamilyFields(block,fields,domains,result_indices,l)=1` @r | — |
 | `family-fields-prop` | E: `A, S, sort, x`; L: `field_level, l`; EA: `block, domains, fields, p, previous_domains, result_indices`; N: `erasable, prefix_erasable, visible` | `FamilyFields(block,fields,domains,result_indices,l)=erasable` @r | 0: `FamilyFields(block,p,previous_domains,result_indices,l)=prefix_erasable`; 1: `Check(A,S)`; 2: `Red(S,sort)` ? (`S=sort`) |
 | `family-fields-snoc` | EA: `block, p, fields, result_indices, domains, previous_domains`; E: `x, A, S, sort`; L: `l, field_level`; N: `visible, erasable, prefix_erasable` | `FamilyFields(block,fields,domains,result_indices,l)=erasable` @r | 0: `FamilyFields(block,p,previous_domains,result_indices,l)=prefix_erasable`; 1: `Check(A,S)`; 2: `Red(S,sort)` ? (`S=sort`); 3: `LvlLeq(field_level,0,l,0)` |
-| `adm-family` | E: `at_major, conclusion, ind_const, ind_entry, major, major_type, motive, motive_sort, motive_tail, motive_ty, rec_S, rec_applied, rec_body, rec_const, rec_entry, result_sort, t_shifted, terminal`; L: `l, n, result_level`; EA: `block, ctors, domains, full_indices, indices, major_args, major_array, minors, motives, params, prefix, rec_entries, rhses, shared_params`; LA: `rec_levels, shifted`; C: `c, r`; AX: `ax`; N: `first, has_k, i, large, offset, ready` | `Admitted(c), Admitted(r)` @r | 0: `OpenTele(t_shifted,block,shared_params,0,full_indices,domains,terminal)`; 1: `Red(terminal,result_sort)` ? (`terminal=result_sort`); 2: `Check(rec_ty,rec_S)` |
-| `family-ctor` | E: `S, at_result, constructor, ctor_const, ctor_entry, ind_const, k_shifted, minor, minor_result, minor_ty, motive, rec_applied, rec_const, result, rhs, rhs_body, rhs_tail, sort`; L: `l`; EA: `block, calls, ctors, domains, fields, full_domains, full_fields, full_result_indices, hyps, minor_binders, minors, motives, param_domains, params, prefix, rec_entries, result_indices, rhs_binders, rhses`; LA: `shifted`; C: `c, k, r`; AX: `ax`; N: `erasable, i, is_rec, j, large, nidx, offset, ready` | `Admitted(k), FamilyChain(block,r,j+1)` @r | 0: `Check(k_ty,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `FamilyFields(block,fields,domains,result_indices,l)=erasable`; 3: `OpenTele(k_shifted,block,params,1,full_fields,full_domains,result)`; 4: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=is_rec` |
+| `adm-family` | C: `c, r`; AX: `ax`; EA: `block, params, indices, full_indices, major_args, major_array, prefix, ctors, minors, rhses, rec_entries, motives, shared_params, domains`; E: `t_shifted, result_sort, ind_const, major_type, major, motive_sort, motive_tail, motive_ty, motive, at_major, conclusion, rec_body, rec_const, rec_applied, ind_entry, rec_entry, terminal, rec_S`; LA: `shifted, rec_levels`; L: `l, result_level, n`; N: `first, has_k, large, i, offset, ready` | `Admitted(c), Admitted(r)` @r | 0: `OpenTele(t_shifted,block,shared_params,0,len(params)+1,full_indices,domains,terminal)`; 1: `Red(terminal,result_sort)` ? (`terminal=result_sort`); 2: `Check(rec_ty,rec_S)` |
+| `family-ctor` | C: `c, r, k`; AX: `ax`; EA: `block, params, prefix, fields, full_fields, result_indices, full_result_indices, hyps, calls, minor_binders, rhs_binders, ctors, minors, rhses, rec_entries, motives, param_domains, domains, full_domains, recursive_fields`; E: `ind_const, motive, rec_applied, S, sort, k_shifted, ctor_const, result, constructor, at_result, minor_result, minor_ty, minor, rhs_body, rhs_tail, rhs, ctor_entry, rec_const`; LA: `shifted`; L: `l`; N: `erasable, j, nidx, large, i, offset, is_rec, ready` | `Admitted(k), FamilyChain(block,r,j+1)` @r | 0: `Check(k_ty,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `FamilyFields(block,fields,domains,result_indices,l)=erasable`; 3: `OpenTele(k_shifted,block,params,1,0,full_fields,full_domains,result)`; 4: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls,recursive_fields)=is_rec` |
 | `contains-nil` | E: `x`; EA: `xs` | `Contains(xs,x)=0` | — |
 | `contains-snoc` | E: `tail, x`; EA: `p, xs`; N: `bit, inner` | `Contains(xs,x)=bit` | — |
-| `family-hyps-nil` | EA: `block, calls, domains, fields, hyps, motives, params, prefix, rec_entries`; LA: `shifted`; N: `min_depth` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=0` @r | — |
-| `family-hyps-plain` | E: `domain, x`; EA: `block, calls, domains, fields, hyps, motives, params, prefix, previous_domains, previous_fields, rec_entries`; LA: `shifted`; N: `min_depth, prior_rec` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=prior_rec` @r | 0: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,hyps,calls)=prior_rec` |
-| `family-hyps-rec` | E: `argument, call_body, cursor, domain, h, hyp_body, hyp_ty, ind_const, motive, motive_at_ix, rec_applied, rec_at_ix, recur_call, terminal, x`; EA: `args, argument_domains, block, calls, domains, fields, full_recursive_indices, hyps, motives, nil, params, prefix, previous_calls, previous_domains, previous_fields, previous_hyps, rec_entries, recursive_indices`; LA: `shifted`; N: `min_depth, nidx, prior_rec, target` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=1` @r | 0: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,previous_hyps,previous_calls)=prior_rec`; 1: `OpenTele(domain,block,nil,0,args,argument_domains,cursor)`; 2: `Red(cursor,terminal)` ? (`cursor=terminal`) |
-| `adm-family-block` | L: `l`; EA: `block, minors, motives, params, prefix, prefix_with_motives, rec_entries`; LA: `shifted`; AX: `ax`; N: `first, large, ready` | `BlockDone(block,first,last,family)` @r | — |
-| `open-tele-nil` | E: `t`; EA: `block, domains, params, xs`; N: `raw` | `OpenTele(t,block,params,raw,xs,domains,t)` @r | — |
-| `open-tele-snoc` | E: `t, cursor, pi, A, X, body, x, result, stripped`; EA: `p, xs, nil, args, block, params, domains, previous_domains`; N: `d, raw, shared` | `OpenTele(t,block,params,raw,xs,domains,result)` @r | 0: `OpenTele(t,block,params,raw,p,previous_domains,cursor)`; 1: `Red(cursor,pi)` ? (`cursor=pi`); 2: `DefEq(A,X,0)` ? (`A=X`) |
+| `family-hyps-nil` | EA: `block, params, fields, hyps, calls, rec_entries, prefix, motives, domains, recursive_fields`; N: `min_depth`; LA: `shifted` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls,recursive_fields)=0` @r | — |
+| `family-hyps-plain` | EA: `block, params, fields, hyps, calls, previous_fields, rec_entries, prefix, motives, domains, previous_domains, recursive_fields, subject, nil`; N: `min_depth, prior_rec`; E: `x, domain`; LA: `shifted` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls,recursive_fields)=prior_rec` @r | 0: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,hyps,calls,recursive_fields)=prior_rec` |
+| `family-hyps-rec` | EA: `block, params, fields, hyps, calls, previous_fields, previous_hyps, previous_calls, args, recursive_indices, full_recursive_indices, rec_entries, prefix, motives, nil, domains, previous_domains, argument_domains, recursive_fields, subject, previous_recursive_fields`; N: `min_depth, nidx, target, prior_rec`; E: `x, h, hyp_ty, recur_call, domain, terminal, argument, motive_at_ix, hyp_body, rec_at_ix, call_body, ind_const, motive, rec_applied, cursor`; LA: `shifted` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls,recursive_fields)=1` @r | 0: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,previous_hyps,previous_calls,previous_recursive_fields)=prior_rec`; 1: `OpenTele(domain,block,nil,0,0,args,argument_domains,cursor)`; 2: `Red(cursor,terminal)` ? (`cursor=terminal`) |
+| `adm-family-block` | L: `l`; EA: `block, minors, motives, params, prefix, prefix_with_motives, rec_entries`; LA: `shifted`; AX: `ax`; N: `first, large, ready` | `BlockDone(block,first,last)` @r | — |
+| `open-tele-nil` | E: `t`; EA: `xs, block, params, domains`; N: `raw, index_start` | `OpenTele(t,block,params,raw,index_start,xs,domains,t)` @r | — |
+| `open-tele-snoc` | E: `t, cursor, pi, A, X, body, x, result, stripped, X_type, X_sort, A_type, A_sort`; EA: `p, xs, nil, args, block, params, domains, previous_domains`; N: `d, raw, shared, index_start, index_domain` | `OpenTele(t,block,params,raw,index_start,xs,domains,result)` @r | 0: `OpenTele(t,block,params,raw,index_start,p,previous_domains,cursor)`; 1: `Red(cursor,pi)` ? (`cursor=pi`); 2: `DefEq(A,X,0)` ? (`A=X`); 3: `Check(X,X_type)` ? (`A=X`); 4: `Red(X_type,X_sort)` ? (`X_type=X_sort`); 5: `Check(A,A_type)` if `index_domain`; 6: `Red(A_type,A_sort)` ? (`A_type=A_sort`) |
 | `uniform-plain` | E: `e`; EA: `block, params`; LA: `levels` | `Uniform(e,block,params,levels)` | — |
 | `uniform-target` | E: `e`; EA: `block, params`; LA: `levels`; N: `i` | `Uniform(e,block,params,levels)` | — |
 | `uniform-app` | E: `a, b, e`; EA: `block, params`; LA: `levels` | `Uniform(e,block,params,levels)` | — |
@@ -3876,7 +3479,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `uniform-pi` | E: `a, b, e`; EA: `block, params`; LA: `levels` | `Uniform(e,block,params,levels)` | — |
 | `uniform-proj` | E: `e, x`; LA: `levels`; EA: `block, params` | `Uniform(e,block,params,levels)` | — |
 | `uniform-let` | E: `a, b, e, v`; EA: `block, params`; LA: `levels` | `Uniform(e,block,params,levels)` | — |
-| `family-hyps-erased` | E: `cursor, domain, terminal, x`; EA: `args, argument_domains, block, calls, domains, fields, hyps, motives, nil, params, prefix, previous_domains, previous_fields, rec_entries`; LA: `shifted`; N: `min_depth, prior_rec` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=1` @r | 0: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,hyps,calls)=prior_rec`; 1: `OpenTele(domain,block,nil,0,args,argument_domains,cursor)`; 2: `Red(cursor,terminal)` ? (`cursor=terminal`) |
+| `family-hyps-erased` | EA: `block, params, fields, hyps, calls, previous_fields, rec_entries, prefix, motives, args, nil, domains, previous_domains, argument_domains, recursive_fields, subject`; N: `min_depth, prior_rec`; E: `x, domain, cursor, terminal`; LA: `shifted` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls,recursive_fields)=1` @r | 0: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,hyps,calls,recursive_fields)=prior_rec`; 1: `OpenTele(domain,block,nil,0,0,args,argument_domains,cursor)`; 2: `Red(cursor,terminal)` ? (`cursor=terminal`) |
 | `annotation-leaf` | E: `e, h`; EA: `args` | `Annotation(e)=e` | — |
 | `annotation-const` | E: `e, h`; EA: `args`; C: `c` | `Annotation(e)=e` | — |
 | `annotation-step` | E: `e, h, inner, out`; EA: `args`; C: `c` | `Annotation(e)=out` | — |
@@ -3885,64 +3488,15 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 
 | Rule | Fields | Conclusion | Earlier premises |
 |---|---|---|---|
-| `nested-copy-type` | E: `instance, out, shifted, t, tail`; EA: `args, params, reversed`; LA: `us`; C: `c`; N: `count, i, np, u`; D: `root` | `NestedCopy(c,c,us,args,params,out)` @r | 0: `ConstType(c)=(u,t)` |
-| `nested-copy-ctor` | E: `instance, out, shifted, t, tail`; EA: `args, params, reversed`; LA: `us`; C: `c, k`; N: `count, i, j, np, u`; D: `root`; Ds: `member, specs` | `NestedCopy(c,k,us,args,params,out)` @r | 0: `ConstType(k)=(u,t)` |
-| `nested-expand-leaf` | E: `e, out`; EA: `block, params, shadows, templates`; LA: `levels`; N: `after, before` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | — |
-| `nested-expand-const` | E: `e, out`; EA: `block, params, shadows, templates`; LA: `levels`; C: `c`; N: `after, before` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | — |
-| `nested-expand-shadow` | E: `e, entry, out, replacement`; EA: `block, params, shadows, templates`; LA: `levels`; C: `c, target`; N: `after, before, i` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | — |
-| `nested-expand-app` | E: `e, out, x, x_new, y, y_new`; EA: `block, params, shadows, templates`; LA: `levels`; N: `after, before, middle` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | 0: `NestedMiss(e,block)`; 1: `NestedExpand(block,shadows,templates,params,levels,x,x_new,before,middle)`; 2: `NestedExpand(block,shadows,templates,params,levels,y,y_new,middle,after)` |
-| `nested-expand-lam` | E: `e, out, x, x_new, y, y_new`; EA: `block, params, shadows, templates`; LA: `levels`; N: `after, before, middle` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | 0: `NestedExpand(block,shadows,templates,params,levels,x,x_new,before,middle)`; 1: `NestedExpand(block,shadows,templates,params,levels,y,y_new,middle,after)` |
-| `nested-expand-pi` | E: `e, out, x, x_new, y, y_new`; EA: `block, params, shadows, templates`; LA: `levels`; N: `after, before, middle` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | 0: `NestedExpand(block,shadows,templates,params,levels,x,x_new,before,middle)`; 1: `NestedExpand(block,shadows,templates,params,levels,y,y_new,middle,after)` |
-| `nested-expand-let` | E: `e, out, x, x_new, y, y_new, z, z_new`; EA: `block, params, shadows, templates`; LA: `levels`; N: `after, before, middle, next` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | 0: `NestedExpand(block,shadows,templates,params,levels,x,x_new,before,middle)`; 1: `NestedExpand(block,shadows,templates,params,levels,y,y_new,middle,next)`; 2: `NestedExpand(block,shadows,templates,params,levels,z,z_new,next,after)` |
-| `nested-expand-proj` | E: `e, out, x, x_new`; EA: `block, params, shadows, templates`; LA: `levels`; C: `owner`; N: `after, before, i` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | 0: `NestedExpand(block,shadows,templates,params,levels,x,x_new,before,after)` |
-| `nested-expand-reuse` | E: `abstracted, app, applied, e, entry, head, matched, out, probe, recipe, target_head`; EA: `args, block, indices, params, shadows, templates`; LA: `levels, us`; C: `c, target`; N: `after, before, i`; D: `D` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | 0: `NestedSite(e,block,c,us,args,indices)` |
-| `template-absent-nil` | EA: `templates`; N: `nparams`; D: `D` | `TemplateAbsent(templates,nparams,0,D)` | — |
-| `template-absent-step` | E: `entry, tail`; EA: `templates`; N: `i, nparams`; D: `D, entry-digest` | `TemplateAbsent(templates,nparams,i+1,D)` | — |
-| `nested-group-nil` | EA: `args, block, params, shadows, templates`; LA: `us`; N: `count, np, start, u`; D: `root` | `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,0)` @r | — |
-| `nested-group-step` | E: `app, entry, head, out, recipe`; EA: `args, block, params, shadows, templates`; LA: `us`; C: `source, target`; N: `count, i, np, start, u`; D: `root` | `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,i+1)` @r | 0: `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,i)`; 1: `NestedCopy(source,source,us,args,params,out)` |
-| `nested-expand-new` | E: `abstracted, app, applied, e, entry, head, matched, out, probe, recipe, target_head`; EA: `args, block, indices, params, shadows, templates`; LA: `levels, us`; C: `c, target`; N: `after, before, count, i, np, position, u`; D: `D, root` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | 0: `NestedSite(e,block,c,us,args,indices)`; 1: `NestedTypeGroup(block,shadows,templates,params,args,us,before,u,np,count,root,count)` |
-| `nested-ctors-nil` | EA: `args, ctors, params, raw`; LA: `us`; C: `c` | `NestedCtorCopies(c,us,args,params,raw,ctors,0)` @r | — |
-| `nested-ctors-step` | E: `entry, ty`; EA: `args, ctors, params, raw`; LA: `us`; C: `c, k`; N: `j` | `NestedCtorCopies(c,us,args,params,raw,ctors,j+1)` @r | 0: `NestedCtorCopies(c,us,args,params,raw,ctors,j)`; 1: `NestedCopy(c,k,us,args,params,ty)` |
-| `nested-ctors-seal` | E: `app, head, recipe`; EA: `args, ctors, params, raw`; LA: `us`; C: `c`; N: `is_rec, nctors, ni, np` | `NestedCtorList(recipe,raw,ctors)` @r | 0: `IndData(c,np,ni,nctors,is_rec)`; 1: `NestedCtorCopies(c,us,args,params,raw,ctors,nctors)` |
-| `nested-visit-nil` | E: `recipe`; EA: `block, ctor_recipes, local_sources, public_ctors, raw, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; C: `parent`; N: `np, offset, original, shadow_offset, start` | `NestedVisit(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,parent,raw,start,offset,original,shadow_offset,local_sources,recipe,0,start)` @r | — |
-| `nested-visit-step` | E: `body, entry, new_ty, out, private_entry, recipe, source_entry, ty`; EA: `block, ctor_recipes, local_sources, params, public_ctors, raw, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; C: `k, original_ctor, parent`; N: `after, before, j, np, offset, original, shadow_offset, start, u` | `NestedVisit(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,parent,raw,start,offset,original,shadow_offset,local_sources,recipe,j+1,after)` @r | 0: `NestedVisit(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,parent,raw,start,offset,original,shadow_offset,local_sources,recipe,j,before)`; 1: `NestedExpand(block,shadows,templates,params,levels,body,out,before,after)`; 2: `ConstType(k)=(u,new_ty)` |
-| `nested-scan-nil` | EA: `block, ctor_recipes, public_ctors, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; N: `np` | `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,0,0,0,0)` @r | — |
-| `nested-scan-original` | E: `entry, original_entry`; EA: `block, ctor_recipes, public_ctors, raw, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; C: `c, parent`; N: `after, before, count, i, is_rec, ni, np, offset, shadow_offset` | `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i+1,after,offset+count,shadow_offset+count)` @r | 0: `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,before,offset,shadow_offset)`; 1: `IndData(parent,np,ni,count,is_rec)`; 2: `NestedVisit(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,parent,raw,before,offset,1,shadow_offset,0,0,count,after)` |
-| `nested-scan-aux` | E: `entry, recipe`; EA: `block, ctor_recipes, ctor_sources, public_ctors, raw, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; C: `parent`; N: `after, before, count, i, is_rec, ni, np, offset, shadow_offset` | `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i+1,after,offset,shadow_offset+count)` @r | 0: `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,before,offset,shadow_offset)`; 1: `IndData(parent,np,ni,count,is_rec)`; 2: `NestedVisit(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,parent,raw,before,offset,0,shadow_offset,ctor_sources,recipe,count,after)`; 3: `NestedCtorList(recipe,raw,ctor_sources)` |
-| `nested-scan-finish` | EA: `block, ctor_recipes, public_ctors, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; N: `np` | `NestedCompiled(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes)` @r | 0: `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,type_count,aux_count,original_ctor_count,all_ctor_count)` |
-| `nested-restore-plain` | E: `e, out`; EA: `aliases, aux_ctors, aux_types, ctor_recipes, ctor_sources, params, targets, templates`; LA: `shifted` | `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)` @r | — |
-| `nested-restore-alias` | E: `e, from, out, to`; EA: `aliases, aux_ctors, aux_types, ctor_recipes, ctor_sources, params, targets, templates`; LA: `shifted`; C: `new, old`; N: `i` | `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)` @r | — |
-| `nested-restore-type` | E: `app, e, entry, head, instantiated, out, recipe, tail`; EA: `aliases, all, aux_ctors, aux_types, ctor_recipes, ctor_sources, leading, params, rest, reversed, targets, templates`; LA: `shifted`; C: `aux`; N: `i` | `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)` @r | — |
-| `nested-restore-ctor` | E: `app, applied, container, ctor_head, e, entry, head, instantiated, out, recipe, source, tail`; EA: `aliases, all, args, aux_ctors, aux_types, ctor_recipes, ctor_sources, leading, params, rest, reversed, targets, templates`; LA: `shifted`; C: `aux, external`; N: `i` | `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)` @r | — |
-| `nested-restore-app` | E: `e, head, out, x, x_new, y, y_new`; EA: `aliases, all, aux_ctors, aux_types, ctor_recipes, ctor_sources, params, targets, templates`; LA: `shifted`; C: `head_slot` | `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)` @r | 0: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,x,x_new)`; 1: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,y,y_new)` |
-| `nested-restore-lam` | E: `e, out, x, x_new, y, y_new`; EA: `aliases, aux_ctors, aux_types, ctor_recipes, ctor_sources, params, targets, templates`; LA: `shifted` | `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)` @r | 0: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,x,x_new)`; 1: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,y,y_new)` |
-| `nested-restore-pi` | E: `e, out, x, x_new, y, y_new`; EA: `aliases, aux_ctors, aux_types, ctor_recipes, ctor_sources, params, targets, templates`; LA: `shifted` | `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)` @r | 0: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,x,x_new)`; 1: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,y,y_new)` |
-| `nested-restore-let` | E: `e, out, x, x_new, y, y_new, z, z_new`; EA: `aliases, aux_ctors, aux_types, ctor_recipes, ctor_sources, params, targets, templates`; LA: `shifted` | `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)` @r | 0: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,x,x_new)`; 1: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,y,y_new)`; 2: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,z,z_new)` |
-| `nested-restore-proj` | E: `e, out, x, x_new`; EA: `aliases, aux_ctors, aux_types, ctor_recipes, ctor_sources, params, targets, templates`; LA: `shifted`; C: `owner`; N: `i` | `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)` @r | 0: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,x,x_new)` |
-| `nested-restore-rec` | E: `body, e, out, restored`; EA: `aliases, aux_ctors, aux_types, ctor_recipes, ctor_sources, params, targets, templates`; LA: `shifted`; N: `np` | `NestedRestored(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,np,e,out)` @r | 0: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,body,restored)` |
-| `nested-restore-rule` | E: `body, e, out, restored`; EA: `aliases, aux_ctors, aux_types, ctor_recipes, ctor_sources, params, targets, templates`; LA: `shifted`; N: `np` | `NestedRestored(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,np,e,out)` @r | 0: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,body,restored)` |
-| `nested-map-seal` | EA: `aliases, aux_ctors, aux_names, aux_types, block, ctor_recipes, ctor_sources, hidden, original_ctors, original_public, original_shadow, original_types, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; N: `count, is_rec, large, nminors, np, u` | `NestedMaps(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden)` @r | 0: `NestedCompiled(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes)`; 1: `FamilySeal(shadows,shadow_recs,u,np,count,nminors,is_rec,large)` |
-| `nested-template-nil` | EA: `hidden, templates` | `NestedTemplatesChecked(templates,hidden)` @r | — |
-| `nested-template-snoc` | E: `recipe, ty`; EA: `hidden, prefix, templates` | `NestedTemplatesChecked(templates,hidden)` @r | 0: `NestedTemplatesChecked(prefix,hidden)`; 1: `Check(recipe,ty)` |
-| `nested-recursor-type` | E: `old_entry, old_ty, rec_entry, shadow_type_entry`; EA: `aliases, aux_ctors, aux_types, block, ctor_recipes, ctor_sources, hidden, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; C: `old, parent, r`; N: `count, i, is_rec, large, nctors, ni, nminors, np, private_rank, u` | `NestedRecType(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,ni,nctors)` @r | 0: `NestedMaps(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden)`; 1: `IndData(parent,np,ni,nctors,is_rec)`; 2: `ConstType(old,u+large,old_ty)`; 3: `NestedRestored(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,np,old_ty,public_type)` |
-| `nested-recursor-rule` | E: `ctor_entry, old_entry, old_rhs, rec_entry, rhs, shadow_type_entry, source_entry`; EA: `aliases, aux_ctors, aux_types, block, ctor_recipes, ctor_sources, hidden, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; C: `k, old, parent, r, source`; N: `before, count, i, is_rec, j, large, nctors, nfields, ni, nminors, np, offset, private_rank, shadow_offset, u` | `NestedRecRule(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,j,source,nfields,rhs)` @r | 0: `NestedMaps(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden)`; 1: `IndData(parent,np,ni,nctors,is_rec)`; 2: `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,before,offset,shadow_offset)`; 3: `CtorData(k,np,nfields)`; 4: `NestedRestored(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,np,old_rhs,rhs)` |
-| `nested-spec-nil` | EA: `block, ctor_recipes, public_ctors, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; N: `np` | `NestedBlockSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,0,0,block_header,empty)` @r | — |
-| `nested-spec-ctor-nil` | E: `entry`; EA: `block, ctor_recipes, public_ctors, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; C: `member, parent`; N: `i, nctors, np, offset`; D: `relative` | `NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,0,initial_spec,BlockAxioms(type(member)))` @r | — |
-| `nested-spec-ctor-step` | E: `ctor_entry, entry`; EA: `block, ctor_recipes, public_ctors, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; C: `member, parent`; N: `i, j, nctors, np, offset`; D: `previous, relative` | `NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,j+1,updated_spec,ax_prev+BlockAxioms(type(member)))` @r | 0: `NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,j,previous,ax_prev)` |
-| `nested-spec-member` | EA: `block, ctor_recipes, public_ctors, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; N: `after, before, i, nctors, np, offset`; D: `ctor_spec, previous` | `NestedBlockSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i+1,offset+nctors,updated_chain,ax_prev+ax_member)` @r | 0: `NestedBlockSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,previous,ax_prev)`; 1: `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,before,offset,offset)`; 2: `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i+1,after,offset+nctors,offset+nctors)`; 3: `NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,nctors,ctor_spec,ax_member)` |
-| `nested-spec-root` | EA: `block, ctor_recipes, public_ctors, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; N: `np`; D: `chain` | `NestedRoot(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,root,ax_block)` @r | 0: `NestedCompiled(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes)`; 1: `NestedBlockSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,count,npublic_ctors,chain,ax_block)` |
 | `nested-stage` | EA: `block`; C: `c`; N: `first, last` | `ConstType(c,u,t)` @r | — |
-| `adm-nested-block` | EA: `aliases, aux_ctors, aux_types, block, ctor_recipes, ctor_sources, hidden, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; AX: `ax`; N: `count, first, is_rec, large, nminors, np, private_rank, u`; D: `chain, root` | `BlockDone(block,first,last,nested), NestedOuter(C,0,0,0,block_header)` @r | 0: `NestedMaps(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden)`; 1: `NestedRoot(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,root,ax_block)`; 2: `NestedTemplatesChecked(templates,hidden)` |
-| `nested-publish-type` | E: `S, entry`; EA: `aliases, aux_ctors, aux_types, block, ctor_recipes, ctor_sources, hidden, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; C: `c, r`; AX: `ax`; N: `count, first, i, is_rec, large, nctors, ni, nminors, np, offset, private_rank, total, u`; D: `ctor_spec, root, rules, spec` | `Admitted(c), Admitted(r), NestedOuter(C,i+1,offset+nctors,total+nctors,spec+ctor_spec), NestedInner(C,i,0,offset,recursor_seed)` @r | 0: `NestedRecType(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,ni,nctors)`; 1: `NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,nctors,ctor_spec,ax_member)`; 2: `Check(rec_type,S)` |
-| `nested-publish-aux` | E: `S, entry`; EA: `aliases, aux_ctors, aux_types, block, ctor_recipes, ctor_sources, hidden, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; C: `c, r`; AX: `ax`; N: `count, first, i, is_rec, large, nctors, ni, nminors, np, offset, private_rank, total, u`; D: `root, rules, spec` | `Admitted(r), NestedOuter(C,i+1,offset,total+nctors,spec), NestedInner(C,i,0,offset,recursor_seed)` @r | 0: `NestedRecType(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,ni,nctors)`; 1: `Check(rec_type,S)` |
-| `nested-publish-ctor` | E: `S, ctor_S, entry, rhs`; EA: `aliases, aux_ctors, aux_types, block, ctor_recipes, ctor_sources, hidden, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; C: `k, r`; AX: `ax`; N: `count, first, i, is_rec, j, large, nfields, nminors, np, offset, private_rank, u`; D: `previous, root` | `Admitted(k), RecItem(r,j,rule), NestedInner(C,i,j+1,offset,previous+rule)` @r | 0: `NestedRecRule(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,j,k,nfields,rhs)`; 1: `Check(rhs,S)`; 2: `Check(ctor_type,ctor_S)` |
-| `nested-publish-rule` | E: `S, rhs`; EA: `aliases, aux_ctors, aux_types, block, ctor_recipes, ctor_sources, hidden, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; C: `k, r`; AX: `ax`; N: `count, first, i, is_rec, j, large, nfields, nminors, np, offset, private_rank, u`; D: `previous, root` | `RecItem(r,j,rule), NestedInner(C,i,j+1,offset,previous+rule)` @r | 0: `NestedRecRule(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,j,k,nfields,rhs)`; 1: `Check(rhs,S)` |
 | `reverse-nil` | EA: `xs` | `ArrayReverse(xs,xs)` | — |
 | `reverse-snoc` | E: `x`; EA: `args, nil, out, p, prev, xs` | `ArrayReverse(xs,out)` | — |
-| `scope-clear` | E: `e`; EA: `hidden` | `ScopeClear(e,hidden)` | — |
+| `local-absent` | N: `d`; E: `e` | `LocalAbsent(d,e)` | — |
+| `local-array-absent` | N: `d`; EA: `xs` | `LocalArrayAbsent(d,xs)` | — |
+| `locals-array-absent` | EA: `locals, xs` | `LocalsArrayAbsent(locals,xs)` | — |
 | `adm-quot-type` | C: `c, eq`; E: `S` | `Admitted(c)` @r | 0: `ConstType(eq,1,type(eq))`; 1: `Check(type(c),S)` |
 | `adm-quot-mk` | C: `c, eq`; E: `S` | `Admitted(c)` @r | 0: `ConstType(eq,1,type(eq))`; 1: `Check(type(c),S)` |
-| `adm-quot-lift` | C: `c, eq`; E: `S` | `Admitted(c)` @r | 0: `ConstType(eq,1,type(eq))`; 1: `Check(type(c),S)` |
+| `adm-quot-lift` | C: `c, eq, k`; E: `S` | `Admitted(c)` @r | 0: `ConstType(eq,1,type(eq))`; 1: `Check(type(c),S)`; 2: `ConstType(k,1,type(k))` |
 | `adm-quot-ind` | C: `c, eq`; E: `S` | `Admitted(c)` @r | 0: `ConstType(eq,1,type(eq))`; 1: `Check(type(c),S)` |
 | `red-quot-lift` | C: `c, k`; E: `e, e_prime, head, ctor_head, major, mk, function, x, fx, alpha, ctor_alpha, relation, ctor_relation, rep_type`; EA: `args, prefix, through, tail, ctor_args`; LA: `first, vs`; N: `check_rep` | `Red(e,e_prime)` @r | 0: `ConstType(c,u(c),type(c))`; 1: `ConstType(k,1,type(k))`; 2: `Red(major,mk)` ? (`major=mk`); 3: `DefEq(alpha,ctor_alpha,1)` ? (`alpha=ctor_alpha`); 4: `DefEq(relation,ctor_relation,1)` ? (`relation=ctor_relation`); 5: `LvlEqA(first,vs)` ? (`first=vs`); 6: `Check(x,rep_type)` if `check_rep`; 7: `DefEq(rep_type,alpha,0)` ? (`rep_type=alpha`) |
 | `red-quot-ind` | C: `c, k`; E: `e, e_prime, head, ctor_head, major, mk, function, x, fx, alpha, ctor_alpha, relation, ctor_relation`; EA: `args, prefix, through, tail, ctor_args`; LA: `first, vs` | `Red(e,e_prime)` @r | 0: `ConstType(c,u(c),type(c))`; 1: `ConstType(k,1,type(k))`; 2: `Red(major,mk)` ? (`major=mk`); 3: `DefEq(alpha,ctor_alpha,1)` ? (`alpha=ctor_alpha`); 4: `DefEq(relation,ctor_relation,1)` ? (`relation=ctor_relation`); 5: `LvlEqA(first,vs)` ? (`first=vs`) |

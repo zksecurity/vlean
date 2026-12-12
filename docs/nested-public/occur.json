@@ -1,0 +1,1266 @@
+{
+  "rules": [
+    {
+      "rule": "np-occur-occ-bvar",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occ-sort",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occ-lit",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occ-fvar",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occ-const",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occ-app",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occ-lam",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occ-pi",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occ-let",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural",
+        "b2": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occ-proj",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "bit": "natural",
+        "b0": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOcc(e,names,lo,hi)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occany-end",
+      "fields": {
+        "xs": "expression_array",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "j": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOccAny(xs,names,lo,hi,j)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-occany-step",
+      "fields": {
+        "xs": "expression_array",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "j": "natural",
+        "e": "expression",
+        "b0": "natural",
+        "b1": "natural",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpOccAny(xs,names,lo,hi,j)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-ment-const",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMent(e,slots)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-ment-fvar",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMent(e,slots)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-ment-app",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMent(e,slots)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-ment-lam",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMent(e,slots)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-ment-pi",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMent(e,slots)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-ment-let",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural",
+        "b2": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMent(e,slots)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-ment-proj",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpMent(e,slots)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-ment-leaf",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpMent(e,slots)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-pdm-pi",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array",
+        "b0": "natural",
+        "b1": "natural",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPiDomMent(e,slots)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-pdm-other",
+      "fields": {
+        "e": "expression",
+        "slots": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpPiDomMent(e,slots)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-pdo-zero",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPiDomsOcc(e,names,lo,hi,0)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-pdo-pi",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "n": "natural",
+        "b0": "natural",
+        "b1": "natural",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPiDomsOcc(e,names,lo,hi,n)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-pdo-short",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "lo": "natural",
+        "hi": "natural",
+        "n": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPiDomsOcc(e,names,lo,hi,n)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-skip",
+      "fields": {
+        "e": "expression",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-bvar",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-fvar",
+      "fields": {
+        "e": "expression",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-sort",
+      "fields": {
+        "e": "expression",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-const",
+      "fields": {
+        "e": "expression",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-lit",
+      "fields": {
+        "e": "expression",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=0",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-app",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-lam",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-pi",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-let",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "bit": "natural",
+        "b0": "natural",
+        "b1": "natural",
+        "b2": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-bocc-proj",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "bit": "natural",
+        "b0": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpBOcc(e,i)=bit",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-depth-app",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "n0": "natural",
+        "n1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpDepth(e)=n",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-depth-lam",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "n0": "natural",
+        "n1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpDepth(e)=n",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-depth-pi",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "n0": "natural",
+        "n1": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpDepth(e)=n",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-depth-let",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "n0": "natural",
+        "n1": "natural",
+        "n2": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpDepth(e)=n",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-depth-proj",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "n0": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpDepth(e)=n",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-depth-leaf",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpDepth(e)=1",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-fvar",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-app",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-lam",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-pi",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-let",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-proj",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-bvar",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-sort",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-const",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsc-lit",
+      "fields": {
+        "e": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWsc(e,d)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsca-end",
+      "fields": {
+        "xs": "expression_array",
+        "d": "natural",
+        "j": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpWscA(xs,d,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-wsca-step",
+      "fields": {
+        "xs": "expression_array",
+        "d": "natural",
+        "j": "natural",
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpWscA(xs,d,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lplow-bvar",
+      "fields": {
+        "e": "expression",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLpIn(e,lo,hi)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lplow-fvar",
+      "fields": {
+        "e": "expression",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLpIn(e,lo,hi)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lplow-sort",
+      "fields": {
+        "e": "expression",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLpIn(e,lo,hi)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lplow-const",
+      "fields": {
+        "e": "expression",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLpIn(e,lo,hi)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lplow-app",
+      "fields": {
+        "e": "expression",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLpIn(e,lo,hi)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lplow-lam",
+      "fields": {
+        "e": "expression",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLpIn(e,lo,hi)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lplow-pi",
+      "fields": {
+        "e": "expression",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLpIn(e,lo,hi)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lplow-let",
+      "fields": {
+        "e": "expression",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLpIn(e,lo,hi)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lplow-lit",
+      "fields": {
+        "e": "expression",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLpIn(e,lo,hi)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lplow-proj",
+      "fields": {
+        "e": "expression",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLpIn(e,lo,hi)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lvlow-zero",
+      "fields": {
+        "l": "level",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLvIn(l,lo,hi)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lvlow-succ",
+      "fields": {
+        "l": "level",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLvIn(l,lo,hi)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lvlow-max",
+      "fields": {
+        "l": "level",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLvIn(l,lo,hi)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lvlow-imax",
+      "fields": {
+        "l": "level",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLvIn(l,lo,hi)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lvlow-param",
+      "fields": {
+        "l": "level",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLvIn(l,lo,hi)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lvlowa-nil",
+      "fields": {
+        "us": "level_array",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLvInA(us,lo,hi)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lvlowa-cons",
+      "fields": {
+        "us": "level_array",
+        "lo": "natural",
+        "hi": "natural",
+        "nil": "level_array",
+        "single": "level_array",
+        "a": "level",
+        "rest": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "NpLvInA(us,lo,hi)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-bvar",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-fvar",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-sort",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-const",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-lit",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-app",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-lam",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-pi",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-let",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-proj",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-nofv-bvar",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-nofv-sort",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-nofv-const",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-nofv-lit",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-nofv-app",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-nofv-lam",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-nofv-pi",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-nofv-let",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-nofv-proj",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-scopea-nil",
+      "fields": {
+        "xs": "expression_array",
+        "d": "natural",
+        "j": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpScopeA(xs,d,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-scopea-cons",
+      "fields": {
+        "xs": "expression_array",
+        "d": "natural",
+        "j": "natural",
+        "x": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpScopeA(xs,d,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-bvar",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-fvar-level",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-fvar-type",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-sort",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-const-slot",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-const-levels",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-app-f",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-app-a",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-lam-d",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-lam-b",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-pi-d",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-pi-b",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-let-t",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-let-v",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-let-b",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-nat",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-str",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-lit-kind",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-proj-slot",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-proj-idx",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-proj-e",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-neq-kind",
+      "fields": {
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNeq(x,y)",
+      "premises": []
+    }
+  ]
+}

@@ -18,6 +18,32 @@ fn class(slot: &vlean_cert::Slot) -> SlotClass {
     (format!("{:?}", slot.kind), role)
 }
 
+/// The certificate with every admitted inductive, constructor and recursor slot marked private,
+/// as a private family of an ordinary block, and those slots. Such a family is never balanced:
+/// its seal's `PrivateFamilyUse` message has no consumer.
+fn hide_block(cert: &Certificate) -> (Certificate, Vec<usize>) {
+    let members: Vec<usize> = (0..cert.slots.rows.len())
+        .filter(|&i| {
+            let slot = &cert.slots.rows[i].node;
+            matches!(slot.role, SlotRole::Admitted { .. })
+                && matches!(
+                    slot.kind,
+                    SlotKind::Inductive | SlotKind::Constructor | SlotKind::Recursor
+                )
+        })
+        .collect();
+    let mut hidden = cert.clone();
+    for &i in &members {
+        let SlotRole::Admitted { rank } = hidden.slots.rows[i].node.role else {
+            unreachable!()
+        };
+        hidden.slots.rows[i].node.role = SlotRole::Private { rank };
+    }
+    hidden.exports.retain(|e| !members.contains(&(*e as usize)));
+    hidden.rules.retain(|row| row.rule != "digest");
+    (hidden, members)
+}
+
 /// Give slot `b` the name of slot `a`, as a prover reusing a taken name would.
 fn rename(cert: &Certificate, a: usize, b: usize) -> Certificate {
     let mut cert = cert.clone();
@@ -58,11 +84,24 @@ fn public_slot_kind_pairs_meet_the_name_order() {
                 "computedValue",
             ],
         ),
-        (
-            NESTED,
-            &["Rose", "Rose.rec_1", "Rose.isBare", "Rose.node_nil_isBare"],
-        ),
+        (NESTED, &["Rose.isBare", "Rose.node_nil_isBare"]),
         (NESTED, &["Rose.node_nil_isBare"]),
+        // A mutual block (two admitted inductives and recursors) next to an admitted theorem
+        // and definition. The pairs among these classes came from the nested `Rose` block.
+        (
+            INDUCTIVES,
+            &[
+                "LeftTree",
+                "RightTree",
+                "LeftTree.leaf",
+                "LeftTree.branch",
+                "RightTree.branch",
+                "LeftTree.rec",
+                "RightTree.rec",
+                "UniverseAlias",
+                "ProofPackage.witness",
+            ],
+        ),
         (
             QUOTIENT,
             &["quotIndMajor", "wrappedQuot", "quotLiftTail", "wrongQuot"],
@@ -108,7 +147,6 @@ fn public_slot_kind_pairs_meet_the_name_order() {
             }
         }
     }
-    assert!(covered.len() >= 199, "lost kind-pair coverage");
     let kinds: BTreeSet<_> = covered.keys().map(|(a, _)| a.clone()).collect();
     eprintln!("classes: {kinds:?}");
     eprintln!(
@@ -122,6 +160,7 @@ fn public_slot_kind_pairs_meet_the_name_order() {
             }
         }
     }
+    assert!(covered.len() >= 200, "lost kind-pair coverage");
 }
 
 fn names_rows(
@@ -282,7 +321,7 @@ fn admitted_declaration_cannot_reuse_an_imported_dependency_name() {
 
 /// What a whole family marked private buys the prover.
 #[test]
-fn standalone_private_family_requires_nested_admission() {
+fn a_consistently_private_ordinary_family_is_refused() {
     let m = Mutations::new();
     let cert = emit(
         INDUCTIVES,
@@ -294,25 +333,7 @@ fn standalone_private_family_requires_nested_admission() {
         ],
     );
     m.honest(&cert);
-    let members: Vec<usize> = (0..cert.slots.rows.len())
-        .filter(|&i| {
-            let slot = &cert.slots.rows[i].node;
-            matches!(slot.role, SlotRole::Admitted { .. })
-                && matches!(
-                    slot.kind,
-                    SlotKind::Inductive | SlotKind::Constructor | SlotKind::Recursor
-                )
-        })
-        .collect();
-    let mut hidden = cert.clone();
-    for &i in &members {
-        let SlotRole::Admitted { rank } = hidden.slots.rows[i].node.role else {
-            unreachable!()
-        };
-        hidden.slots.rows[i].node.role = SlotRole::Private { rank };
-    }
-    hidden.exports.retain(|e| !members.contains(&(*e as usize)));
-    hidden.rules.retain(|row| row.rule != "digest");
+    let (hidden, members) = hide_block(&cert);
     let ind = members
         .iter()
         .copied()
@@ -343,32 +364,6 @@ fn standalone_private_family_requires_nested_admission() {
             "unconsumed private family",
         );
     }
-}
-
-/// Names K gives the private auxiliary family of a nested block.
-#[test]
-fn private_auxiliary_names_can_overlap_public_names() {
-    let m = Mutations::new();
-    let cert = emit(NESTED, &["Rose", "Rose.rec_1", "Rose.isBare"]);
-    m.honest(&cert);
-    // A public definition takes the name of a private auxiliary slot.
-    let private = cert
-        .slots
-        .rows
-        .iter()
-        .position(|r| r.node.role.is_private())
-        .unwrap();
-    let public = cert
-        .slots
-        .rows
-        .iter()
-        .position(|r| {
-            r.node.kind == SlotKind::Definition && matches!(r.node.role, SlotRole::Admitted { .. })
-        })
-        .unwrap();
-    let mutated = rename(&cert, private, public);
-    vlean_refcheck::check(&mutated).unwrap();
-    m.honest(&mutated);
 }
 
 /// A public declaration cannot refer to a block the prover marked private.
@@ -419,7 +414,7 @@ fn public_declaration_cannot_use_a_private_block() {
 fn name_air_cost_and_bus_inventory() {
     let circuit = KernelCircuit::new();
     let (_, vk) = circuit.keygen(&engine());
-    assert_eq!(vk.inner.per_air.len(), 252);
+    assert_eq!(vk.inner.per_air.len(), 254);
     eprintln!("K verifying key AIRs: {}", vk.inner.per_air.len());
     let mut total = (0, 0, 0);
     for (i, air) in vk.inner.per_air.iter().enumerate() {
@@ -558,10 +553,7 @@ fn reserved_pin_applies_to_every_exercised_slot_class() {
             INDUCTIVES,
             &["BranchPair", "BranchPair.node", "BranchPair.rec"],
         ),
-        (
-            NESTED,
-            &["Rose", "Rose.rec_1", "Rose.isBare", "Rose.node_nil_isBare"],
-        ),
+        (NESTED, &["Rose.isBare", "Rose.node_nil_isBare"]),
         (NESTED, &["Rose.node_nil_isBare"]),
         (
             QUOTIENT,
@@ -571,9 +563,20 @@ fn reserved_pin_applies_to_every_exercised_slot_class() {
         (NESTED_NAMES, &["NestedNameField.mk", "NestedNameSource"]),
         (NESTED_NAMES, &["NestedNameField.mk"]),
     ];
+    let mut certs: Vec<Certificate> = sources
+        .iter()
+        .map(|(source, selected)| emit(source, selected))
+        .collect();
+    // The private classes, from an ordinary block marked private.
+    certs.push(
+        hide_block(&emit(
+            INDUCTIVES,
+            &["BranchPair", "BranchPair.node", "BranchPair.rec"],
+        ))
+        .0,
+    );
     let mut seen = BTreeSet::new();
-    for (source, selected) in sources {
-        let cert = emit(source, selected);
+    for cert in certs {
         for i in 0..cert.slots.rows.len() {
             let class = class(&cert.slots.rows[i].node);
             if cert.slots.rows[i].node.name == hash::to_u32s(&pin.name)
@@ -601,4 +604,64 @@ fn reserved_pin_applies_to_every_exercised_slot_class() {
         }
     }
     assert!(seen.len() >= 23, "lost slot-class coverage: {seen:?}");
+}
+
+#[test]
+fn only_the_canonical_axiom_can_be_named_quot_sound() {
+    let m = Mutations::new();
+    let canonical = emit(super::quotient::PACKAGE, &["Quot.sound"]);
+    vlean_refcheck::check(&canonical).unwrap();
+    m.honest(&canonical);
+    let pin = hash::reserved::reserved_names()
+        .iter()
+        .find(|p| p.spelling == "Quot.sound")
+        .unwrap();
+
+    let mut cert = emit(PHASE, &["baseP"]);
+    m.honest(&cert);
+    let slot = &mut cert.slots.rows[cert.exports[0] as usize].node;
+    slot.name = hash::to_u32s(&pin.name);
+    slot.name_components = vec![
+        vlean_cert::NameComponent::Str("Quot".into()),
+        vlean_cert::NameComponent::Str("sound".into()),
+    ];
+    let prop = hash::expr_sort(&hash::level_zero());
+    let spoof = hash::axiom(0, &pin.name, &prop).unwrap().address;
+    let axioms = cert
+        .stores
+        .axiom_sets
+        .iter_mut()
+        .find(|s| s.id == slot.ax)
+        .unwrap();
+    axioms.addresses = Some(vec![hash::to_u32s(&spoof)]);
+    axioms.digest = hash::to_u32s(&hash::axiom_set(&[spoof]).unwrap());
+    assert!(vlean_refcheck::check(&cert)
+        .unwrap_err()
+        .to_string()
+        .contains("reserved kernel name"));
+    let traces = m.traces(&cert);
+    assert_eq!(m.failing_airs(&traces), ["slot-store".to_owned()].into());
+    assert_eq!(m.unbalanced_buses(&traces), BTreeSet::new());
+    m.reject(
+        &traces,
+        Expect::Air("slot-store"),
+        "noncanonical Quot.sound",
+    );
+}
+
+#[test]
+fn quot_sound_pin_rejects_a_changed_universe_count() {
+    let m = Mutations::new();
+    let mut cert = emit(super::quotient::PACKAGE, &["Quot.sound"]);
+    vlean_refcheck::check(&cert).unwrap();
+    m.honest(&cert);
+    let slot = &mut cert.slots.rows[cert.exports[0] as usize].node;
+    assert_eq!(slot.kind, SlotKind::Axiom);
+    slot.u += 1;
+    assert!(vlean_refcheck::check(&cert).is_err());
+    m.reject(
+        &m.traces(&cert),
+        Expect::Air("slot-store"),
+        "Quot.sound universe count changes its pinned axiom address",
+    );
 }

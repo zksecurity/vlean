@@ -1,7 +1,7 @@
 /-
 Expression instantiation, abstraction and its scope check, universe substitution and spines.
 Rust: rule.rs Rule::expr_substitution, Rule::structural and abstraction_scope_air.
-Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
+Inspected at commit 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4.
 Assume validated rows and prefix-ordered arrays. Distinct identifiers may decode
 alike. Substitutions are closed even for Inst skip rows; inst-var returns a closed
 entry unchanged at every cutoff. Projection rows retain the slot and field index.

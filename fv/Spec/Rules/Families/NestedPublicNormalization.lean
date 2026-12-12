@@ -1,6 +1,6 @@
 /-
-Finite normalization for the planned public nested rule. Rust still checks
-a private mutual block. This module does not change admission.
+Finite normalization for the public nested rule.
+The circuit's port is in crates/vlean-circuit/src/rule/nested_public/.
 
 Heads are read at an explicit public stage. A view's type-only entry never
 supplies rigidity. Definition steps read the finite authenticated view and

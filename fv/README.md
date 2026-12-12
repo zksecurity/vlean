@@ -1,16 +1,71 @@
 # Formal verification
 
-The nested arm of the admission rules states the planned replacement of the
-circuit's nested rule, a public certificate. Rust at the pinned revision still
-implements the kernel-style private pipeline, so for nested blocks the theorem
-below says nothing about the circuit until the replacement is implemented. Pins
-on the Rust nested sources only trigger re-inspection; they are not a mirror
-link for the replacement. The owner requires this soundness proof before that
-Rust change. The nested premises are in part equations on pure functions of
-con-leche (its class reader, recursor type and rule generators,
-large-elimination and K checks, firing data and positivity-walk helpers), so
-the trusted meaning of the nested rule includes those functions and the
-replacement must reproduce them.
+The nested arm of the admission rules is a public certificate
+(`Spec/Rules/Families/NestedPublicRelaxedCertificate.lean`). The circuit
+implements it as a port that follows the Lean rule case by case: one circuit
+rule per Lean derivation rule and per case of each con-leche function the
+premises use, except for the departures listed in `docs/rules.md` section 9.5;
+840 rules in 18 families in `crates/vlean-circuit/src/rule/nested_public/`,
+each with a comment naming the Lean or con-leche declaration and case it
+implements (catalogue: `docs/rules.md` section 9.5 and `docs/nested-public/`,
+with the bus contract in `docs/nested-public/contract.md`). The kernel-style
+private pipeline is removed, so the circuit admits a nested block only through
+these rules, and the theorem below covers such a block to the extent that they
+mirror the Lean rule (a gap, below). The nested premises are in part equations
+on pure functions of con-leche (its class reader, recursor type and rule
+generators, large-elimination and K checks, firing data and positivity-walk
+helpers), so the trusted meaning of the nested rule includes those functions.
+The circuit computes them by the ported cases. Only the Rust mirror of those
+functions, `crates/vlean-conleche`, which is also an executable checker of the
+certificate, is compared with the real con-leche and with the Lean definitions
+of the nested rule (`crates/vlean-conleche/tests/lean/Corpus.lean` and
+`Nested.lean`; `regen.sh` there regenerates the fixtures locally, and CI
+replays the committed ones). Twelve of the eighteen family test suites
+(`crates/vlean-circuit/tests/kernel/tests/nested_public/np_*.rs`: `shift`,
+`apps`, `occur`, `tele`, `level`, `header`, `walk`, `classes`, `generator`,
+`recursor`, `iota`, `tables`) compare the circuit rules with that Rust mirror;
+the other six (`view`, `infer`, `compare`, `select`, `apart`, `seal`) have
+hand-built accepted and rejected rows, and those families meet the mirror's
+checker only through the blocks the recorder emits. The circuit rules are not
+themselves compared with Lean. What the tests show of the rules end to end: of
+the 48 nested blocks of the eight test inputs, 47 are recorded, replay in the
+reference checker with nothing assumed and pass the constraint debugger, and
+`OptRose`, a synthetic block, is declined (below); `Lean.Syntax` is recorded and
+passes too; `ApLevels`, whose rows reach every nested AIR, and `Lean.Syntax` are
+proved and verified with the production kernel; the forged traces of
+`forged_nested_traces_are_refused` (a cheating prover's rows for mutated
+certificates of `Rose`) are refused. No test links or joins a proof with a
+nested block. Outside the test suite (the exports are too large to commit; the
+ignored test `tests::nested::export_nested_blocks_full_path` reproduces the
+runs), the 46 distinct safe nested blocks of Lean 4.36.0's `Init`, `Std` and
+`Lean` and of Mathlib `v4.36.0` are all certified by the rule's checker and
+accepted by con-leche; 45 are recorded, replay with nothing assumed and pass
+the constraint debugger, and the recording of
+`Lean.Meta.Grind.Arith.Cutsat.EqCnstr` did not finish in 77 minutes. A block
+that Lean's kernel treats as nested, such as one with a field
+`Ignores (VecLike E 0)` where
+`def Ignores (_ : Type) := Nat`, can still be admitted as an ordinary family,
+with a family recursor, through the erased-field case that the family rules
+also have (`RecursiveFields.erased`).
+
+The circuit is stricter than the nested rule in five places, which costs
+completeness, not soundness: a block has at most 99 auxiliary recursors (the
+rule's `auxNames` has no bound); every natural number in the certificate's
+facts and every packed code is below 2^28; level-comparison offsets are below
+2^20; positive equality is equality of store ids, so the recorder must intern
+terms; every recursor type and rule right-hand side stays inside the block's
+axiom set, the union over its former and constructor types. A rule that
+instantiates a stored type also requires its level list to cover that
+declaration's universe parameters; the Lean rule implies this through other
+premises of the same certificate, so it refuses no certificate the rule
+accepts. The Lean rule itself, as written, has no certificate for a
+nested block with an `optParam` or `autoParam` field whose wrapped type is not
+rigid, such as `OptRose` in `tests/lean/NestedProducerShapes.lean` (a field
+`optParam Unit ()`): the comparison of `Unit` with `optParam Unit ()` needs a
+rigid wrapped type, and `Unit` is a definition. That is a limit of the rule,
+not of the port. `OptRose` is a synthetic block written for the tests, and
+con-leche accepts it: on `optParam` and `autoParam` around a definition the
+rule is stricter than con-leche.
 
 ## The claim
 
@@ -57,11 +112,49 @@ the proofs (a theorem's identity binds only its type). The sixth,
 `recursorWitness`, exhibits recursor rules that are read and compute in every
 model.
 
-Gaps to the circuit on main: the nested arm (above); the premises marked
-`-- added:` in `fv/Spec`, which draft
-[PR #66](https://github.com/zksecurity/vlean/pull/66) implements and is not
-merged; and the Lean rules mirror the Rust by inspection at the pinned
-revision, without a differential test. The claim concerns term-level rules,
+Gaps to the circuit: imports; the restrictions of the nested port (above);
+and the Lean rules mirror the Rust by inspection, with no mechanical link
+between the Lean rule text and the circuit rows. `Admitted` starts
+from the empty context and has no import step, while the circuit installs
+imported declarations at rank 0 without re-running any admission premise
+(`crates/vlean-circuit/src/boundary.rs`: `import_opening` for their types,
+values, addresses and inductive data, `recursor_chain` for their recursor
+rules) and, in judgment mode, provides imported Check, Infer, Red, DefEq and
+Leq facts with no derivation (`judgment.rs`, `judgment-import-*`), which point
+and quotient admission can read; an imported Leq fact may carry nonzero
+offsets (`judgment-import-5`), which no local level rule concludes. Only family
+admission, nested admission (`np-seal-adm`) and admitted inductive, constructor
+and recursor slots require the other mode; imported ones are allowed in
+judgment mode. `Admitted` also requires every new name to differ from every
+earlier one in the whole history (`NewNames`), while the circuit checks name
+freshness only within one proof (`public-slot-names`, over its admitted and
+imported public slots): two proofs that do not import each other can admit the
+same unreserved name. So the theorem covers one proof's admissions; it covers
+a history built from several proofs only when every imported declaration and
+judgment (and every imported Leq fact, with zero offsets) was itself derived
+by these rules in an earlier proof, the proofs are matched by `vlean-link` and
+combined by `vlean-join`, and the combined history has globally fresh names.
+That composition is neither stated nor proved. The non-nested rules were re-inspected at
+`1c75dc83` by two independent audits per rule group, and the nested port was
+inspected against the Lean rule family by family; the review reports are not
+part of the repository, and that is still inspection. `fv/nested-rule-sources.json` pins
+the mirrored Rust sources, the nested families among them with their dispatch,
+bus contract, generated bus builders and rule schemas
+(`docs/nested-public/<family>.json`), so that an edit fails `fv/verify.py`
+until it is re-inspected. Other files that shape what the circuit accepts are
+not pinned, and a change to one does not fail `fv/verify.py`:
+`docs/rule-fields.json` and `crates/vlean-cert/src/schema.rs` (the fields,
+rank and kind of every other rule, from which the circuit builds each rule's
+store lookups, range checks and rank check); `crates/vlean-circuit/src/air.rs`
+(the constraint builders and the `Bus` enum, whose generated nested region the
+bus contract test compares with `contract.tsv`); `crates/vlean-circuit/src/lib.rs`
+(which leaves reference-only rules out of the key); `literal.rs` and `hash_air.rs`
+in `crates/vlean-circuit/src` (literal support, the digest AIRs and
+`block-spec-prefix`, which the nested arm reads); and
+`crates/vlean-hash/src/quotient.rs` (the quotient templates). None of these
+was pinned before the nested port either. The premises marked `-- added:` in `fv/Spec`, added to the Rust by
+[PR #66](https://github.com/zksecurity/vlean/pull/66), are enforced by the
+circuit; the Challenge header lists where. The claim concerns term-level rules,
 not circuit execution, hashing or batch verification.
 
 ## Trusted and untrusted

@@ -1,0 +1,815 @@
+{
+  "rules": [
+    {
+      "rule": "np-apps-repf-bvar",
+      "fields": {
+        "e": "expression",
+        "f": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpRepF(e,f)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repf-hit",
+      "fields": {
+        "e": "expression",
+        "f": "expression_array",
+        "i": "natural",
+        "x": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepF(e,f)=x",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repf-keep",
+      "fields": {
+        "e": "expression",
+        "f": "expression_array",
+        "i": "natural",
+        "x": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepF(e,f)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repf-high",
+      "fields": {
+        "e": "expression",
+        "f": "expression_array",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpRepF(e,f)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repf-sort",
+      "fields": {
+        "e": "expression",
+        "f": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpRepF(e,f)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repf-const",
+      "fields": {
+        "e": "expression",
+        "f": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpRepF(e,f)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repf-app",
+      "fields": {
+        "e": "expression",
+        "f": "expression_array",
+        "h": "expression",
+        "a": "expression",
+        "h_prime": "expression",
+        "a_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepF(e,f)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repf-lam",
+      "fields": {
+        "e": "expression",
+        "f": "expression_array",
+        "t": "expression",
+        "body": "expression",
+        "t_prime": "expression",
+        "body_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepF(e,f)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repf-pi",
+      "fields": {
+        "e": "expression",
+        "f": "expression_array",
+        "t": "expression",
+        "body": "expression",
+        "t_prime": "expression",
+        "body_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepF(e,f)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repf-let",
+      "fields": {
+        "e": "expression",
+        "f": "expression_array",
+        "t": "expression",
+        "x": "expression",
+        "body": "expression",
+        "t_prime": "expression",
+        "x_prime": "expression",
+        "body_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepF(e,f)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repf-lit",
+      "fields": {
+        "e": "expression",
+        "f": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpRepF(e,f)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repf-proj",
+      "fields": {
+        "e": "expression",
+        "f": "expression_array",
+        "t": "expression",
+        "t_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepF(e,f)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-erase-bvar",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpErase(e)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-erase-fvar",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "out": "expression",
+        "s": "expression",
+        "l": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpErase(e)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-erase-sort",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpErase(e)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-erase-const",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpErase(e)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-erase-app",
+      "fields": {
+        "e": "expression",
+        "h": "expression",
+        "a": "expression",
+        "h_prime": "expression",
+        "a_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpErase(e)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-erase-lam",
+      "fields": {
+        "e": "expression",
+        "t": "expression",
+        "body": "expression",
+        "t_prime": "expression",
+        "body_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpErase(e)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-erase-pi",
+      "fields": {
+        "e": "expression",
+        "t": "expression",
+        "body": "expression",
+        "t_prime": "expression",
+        "body_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpErase(e)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-erase-let",
+      "fields": {
+        "e": "expression",
+        "t": "expression",
+        "x": "expression",
+        "body": "expression",
+        "t_prime": "expression",
+        "x_prime": "expression",
+        "body_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpErase(e)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-erase-lit",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpErase(e)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-erase-proj",
+      "fields": {
+        "e": "expression",
+        "t": "expression",
+        "t_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpErase(e)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-phapp-const",
+      "fields": {
+        "e": "expression",
+        "b": "natural",
+        "c": "slot",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "NpPhApp(e,b,0)=(1,c,us)",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-phapp-step",
+      "fields": {
+        "e": "expression",
+        "b": "natural",
+        "k": "natural",
+        "f": "expression",
+        "x": "expression",
+        "ok": "natural",
+        "c": "natural",
+        "us": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPhApp(e,b,k+1)=(ok,c,us)",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-phapp-badidx",
+      "fields": {
+        "e": "expression",
+        "b": "natural",
+        "k": "natural",
+        "f": "expression",
+        "x": "expression",
+        "j": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPhApp(e,b,k+1)=(0,0,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-phapp-badkind",
+      "fields": {
+        "e": "expression",
+        "b": "natural",
+        "k": "natural",
+        "f": "expression",
+        "x": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpPhApp(e,b,k+1)=(0,0,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-phapp-zero",
+      "fields": {
+        "e": "expression",
+        "b": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPhApp(e,b,0)=(0,0,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-phapp-constn",
+      "fields": {
+        "e": "expression",
+        "b": "natural",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPhApp(e,b,k+1)=(0,0,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-phapp-other",
+      "fields": {
+        "e": "expression",
+        "b": "natural",
+        "n": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpPhApp(e,b,n)=(0,0,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repapps-app-hit",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "b": "natural",
+        "n": "natural",
+        "c": "slot",
+        "m": "natural",
+        "entry": "expression",
+        "pre": "expression_array",
+        "out": "expression",
+        "s": "expression",
+        "l": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpRepApps(e,names,us,b,n)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repapps-app-nophapp",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "b": "natural",
+        "n": "natural",
+        "h": "expression",
+        "a": "expression",
+        "h_prime": "expression",
+        "a_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepApps(e,names,us,b,n)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repapps-app-levels",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "b": "natural",
+        "n": "natural",
+        "c": "slot",
+        "v": "level_array",
+        "h": "expression",
+        "a": "expression",
+        "h_prime": "expression",
+        "a_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepApps(e,names,us,b,n)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repapps-app-member",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "b": "natural",
+        "n": "natural",
+        "c": "slot",
+        "h": "expression",
+        "a": "expression",
+        "h_prime": "expression",
+        "a_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepApps(e,names,us,b,n)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repapps-const-hit",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "b": "natural",
+        "n": "natural",
+        "c": "slot",
+        "m": "natural",
+        "entry": "expression",
+        "pre": "expression_array",
+        "out": "expression",
+        "s": "expression",
+        "l": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpRepApps(e,names,us,b,n)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repapps-const-nophapp",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "b": "natural",
+        "n": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpRepApps(e,names,us,b,n)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repapps-const-levels",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "b": "natural",
+        "n": "natural",
+        "c": "slot",
+        "v": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "NpRepApps(e,names,us,b,n)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repapps-const-member",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "b": "natural",
+        "n": "natural",
+        "c": "slot"
+      },
+      "ranked": false,
+      "conclusion": "NpRepApps(e,names,us,b,n)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repapps-lam",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "b": "natural",
+        "n": "natural",
+        "t": "expression",
+        "body": "expression",
+        "t_prime": "expression",
+        "body_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepApps(e,names,us,b,n)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repapps-pi",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "b": "natural",
+        "n": "natural",
+        "t": "expression",
+        "body": "expression",
+        "t_prime": "expression",
+        "body_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepApps(e,names,us,b,n)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repapps-let",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "b": "natural",
+        "n": "natural",
+        "t": "expression",
+        "x": "expression",
+        "body": "expression",
+        "t_prime": "expression",
+        "x_prime": "expression",
+        "body_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepApps(e,names,us,b,n)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repapps-proj",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "b": "natural",
+        "n": "natural",
+        "t": "expression",
+        "t_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepApps(e,names,us,b,n)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repapps-bvar",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "b": "natural",
+        "n": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpRepApps(e,names,us,b,n)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repapps-fvar",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "b": "natural",
+        "n": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpRepApps(e,names,us,b,n)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repapps-sort",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "b": "natural",
+        "n": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpRepApps(e,names,us,b,n)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repapps-lit",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "b": "natural",
+        "n": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpRepApps(e,names,us,b,n)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repconst-bvar",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "holes": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpRepConst(e,names,us,holes)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repconst-fvar",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "holes": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpRepConst(e,names,us,holes)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repconst-sort",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "holes": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpRepConst(e,names,us,holes)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repconst-lit",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "holes": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpRepConst(e,names,us,holes)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repconst-hit",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "holes": "expression_array",
+        "c": "slot",
+        "t": "natural",
+        "entry": "expression",
+        "pre": "expression_array",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepConst(e,names,us,holes)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repconst-miss-range",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "holes": "expression_array",
+        "c": "slot",
+        "t": "natural",
+        "entry": "expression",
+        "pre": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpRepConst(e,names,us,holes)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repconst-miss-member",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "holes": "expression_array",
+        "c": "slot"
+      },
+      "ranked": false,
+      "conclusion": "NpRepConst(e,names,us,holes)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repconst-miss-levels",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "holes": "expression_array",
+        "v": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "NpRepConst(e,names,us,holes)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repconst-app",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "holes": "expression_array",
+        "h": "expression",
+        "a": "expression",
+        "h_prime": "expression",
+        "a_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepConst(e,names,us,holes)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repconst-lam",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "holes": "expression_array",
+        "t": "expression",
+        "body": "expression",
+        "t_prime": "expression",
+        "body_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepConst(e,names,us,holes)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repconst-pi",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "holes": "expression_array",
+        "t": "expression",
+        "body": "expression",
+        "t_prime": "expression",
+        "body_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepConst(e,names,us,holes)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repconst-let",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "holes": "expression_array",
+        "t": "expression",
+        "x": "expression",
+        "body": "expression",
+        "t_prime": "expression",
+        "x_prime": "expression",
+        "body_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepConst(e,names,us,holes)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-apps-repconst-proj",
+      "fields": {
+        "e": "expression",
+        "names": "expression_array",
+        "us": "level_array",
+        "holes": "expression_array",
+        "t": "expression",
+        "t_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRepConst(e,names,us,holes)=out",
+      "premises": []
+    }
+  ]
+}

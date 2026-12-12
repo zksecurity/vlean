@@ -41,7 +41,7 @@ fn measure_shape() -> Result<()> {
                 }
                 (cells, (lifted + 1).next_power_of_two(), Some(traces))
             } else {
-                let (cells, leaves) = circuit.measure_shape_owned(cert, &vk)?;
+                let (cells, leaves, _) = circuit.measure_shape_owned(cert, &vk)?;
                 (cells, leaves, None)
             };
             let seconds = start.elapsed().as_secs_f64();

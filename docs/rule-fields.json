@@ -6658,21 +6658,6 @@
       "premises": []
     },
     {
-      "rule": "block-type",
-      "fields": {
-        "c": "slot",
-        "u": "natural",
-        "params": "natural",
-        "count": "natural",
-        "i": "natural",
-        "specs": "digests",
-        "interfaces": "digest"
-      },
-      "ranked": false,
-      "conclusion": "BlockType(root,u,params,count,i,c)",
-      "premises": []
-    },
-    {
       "rule": "pi-tail-nil",
       "fields": {
         "t": "expression"
@@ -6715,1502 +6700,6 @@
       "premises": []
     },
     {
-      "rule": "nested-copy-type",
-      "fields": {
-        "c": "slot",
-        "u": "natural",
-        "np": "natural",
-        "count": "natural",
-        "i": "natural",
-        "root": "digest",
-        "t": "expression",
-        "us": "level_array",
-        "args": "expression_array",
-        "params": "expression_array",
-        "shifted": "expression",
-        "tail": "expression",
-        "instance": "expression",
-        "out": "expression",
-        "reversed": "expression_array"
-      },
-      "ranked": true,
-      "conclusion": "NestedCopy(c,c,us,args,params,out)",
-      "premises": [
-        {
-          "fact": "ConstType(c)=(u,t)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-copy-ctor",
-      "fields": {
-        "specs": "digests",
-        "member": "digests",
-        "c": "slot",
-        "k": "slot",
-        "j": "natural",
-        "u": "natural",
-        "np": "natural",
-        "count": "natural",
-        "i": "natural",
-        "root": "digest",
-        "t": "expression",
-        "us": "level_array",
-        "args": "expression_array",
-        "params": "expression_array",
-        "shifted": "expression",
-        "tail": "expression",
-        "instance": "expression",
-        "out": "expression",
-        "reversed": "expression_array"
-      },
-      "ranked": true,
-      "conclusion": "NestedCopy(c,k,us,args,params,out)",
-      "premises": [
-        {
-          "fact": "ConstType(k)=(u,t)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-miss-head",
-      "fields": {
-        "e": "expression",
-        "head": "expression",
-        "block": "expression_array",
-        "args": "expression_array"
-      },
-      "ranked": true,
-      "conclusion": "NestedMiss(e,block)",
-      "premises": []
-    },
-    {
-      "rule": "nested-miss-constant",
-      "fields": {
-        "e": "expression",
-        "head": "expression",
-        "block": "expression_array",
-        "args": "expression_array",
-        "c": "slot"
-      },
-      "ranked": true,
-      "conclusion": "NestedMiss(e,block)",
-      "premises": []
-    },
-    {
-      "rule": "nested-site-short",
-      "fields": {
-        "e": "expression",
-        "head": "expression",
-        "block": "expression_array",
-        "all": "expression_array",
-        "c": "slot",
-        "np": "natural",
-        "ni": "natural",
-        "nctors": "natural",
-        "is_rec": "natural"
-      },
-      "ranked": true,
-      "conclusion": "NestedMiss(e,block)",
-      "premises": [
-        {
-          "fact": "IndData(c,np,ni,nctors,is_rec)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-site-clear",
-      "fields": {
-        "e": "expression",
-        "head": "expression",
-        "block": "expression_array",
-        "all": "expression_array",
-        "c": "slot",
-        "np": "natural",
-        "ni": "natural",
-        "nctors": "natural",
-        "is_rec": "natural",
-        "params": "expression_array",
-        "indices": "expression_array"
-      },
-      "ranked": true,
-      "conclusion": "NestedMiss(e,block)",
-      "premises": [
-        {
-          "fact": "IndData(c,np,ni,nctors,is_rec)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-site-replace",
-      "fields": {
-        "e": "expression",
-        "head": "expression",
-        "block": "expression_array",
-        "all": "expression_array",
-        "c": "slot",
-        "np": "natural",
-        "ni": "natural",
-        "nctors": "natural",
-        "is_rec": "natural",
-        "params": "expression_array",
-        "indices": "expression_array"
-      },
-      "ranked": true,
-      "conclusion": "NestedSite(e,block,c,levels,params,indices)",
-      "premises": [
-        {
-          "fact": "IndData(c,np,ni,nctors,is_rec)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-expand-leaf",
-      "fields": {
-        "e": "expression",
-        "out": "expression",
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "params": "expression_array",
-        "levels": "level_array",
-        "before": "natural",
-        "after": "natural"
-      },
-      "ranked": true,
-      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
-      "premises": []
-    },
-    {
-      "rule": "nested-expand-const",
-      "fields": {
-        "e": "expression",
-        "out": "expression",
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "params": "expression_array",
-        "levels": "level_array",
-        "before": "natural",
-        "after": "natural",
-        "c": "slot"
-      },
-      "ranked": true,
-      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
-      "premises": []
-    },
-    {
-      "rule": "nested-expand-shadow",
-      "fields": {
-        "e": "expression",
-        "out": "expression",
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "params": "expression_array",
-        "levels": "level_array",
-        "before": "natural",
-        "after": "natural",
-        "c": "slot",
-        "target": "slot",
-        "i": "natural",
-        "entry": "expression",
-        "replacement": "expression"
-      },
-      "ranked": true,
-      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
-      "premises": []
-    },
-    {
-      "rule": "nested-expand-app",
-      "fields": {
-        "e": "expression",
-        "out": "expression",
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "params": "expression_array",
-        "levels": "level_array",
-        "before": "natural",
-        "after": "natural",
-        "x": "expression",
-        "x_new": "expression",
-        "y": "expression",
-        "y_new": "expression",
-        "middle": "natural"
-      },
-      "ranked": true,
-      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
-      "premises": [
-        {
-          "fact": "NestedMiss(e,block)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedExpand(block,shadows,templates,params,levels,x,x_new,before,middle)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedExpand(block,shadows,templates,params,levels,y,y_new,middle,after)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-expand-lam",
-      "fields": {
-        "e": "expression",
-        "out": "expression",
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "params": "expression_array",
-        "levels": "level_array",
-        "before": "natural",
-        "after": "natural",
-        "x": "expression",
-        "x_new": "expression",
-        "y": "expression",
-        "y_new": "expression",
-        "middle": "natural"
-      },
-      "ranked": true,
-      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
-      "premises": [
-        {
-          "fact": "NestedExpand(block,shadows,templates,params,levels,x,x_new,before,middle)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedExpand(block,shadows,templates,params,levels,y,y_new,middle,after)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-expand-pi",
-      "fields": {
-        "e": "expression",
-        "out": "expression",
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "params": "expression_array",
-        "levels": "level_array",
-        "before": "natural",
-        "after": "natural",
-        "x": "expression",
-        "x_new": "expression",
-        "y": "expression",
-        "y_new": "expression",
-        "middle": "natural"
-      },
-      "ranked": true,
-      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
-      "premises": [
-        {
-          "fact": "NestedExpand(block,shadows,templates,params,levels,x,x_new,before,middle)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedExpand(block,shadows,templates,params,levels,y,y_new,middle,after)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-expand-let",
-      "fields": {
-        "e": "expression",
-        "out": "expression",
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "params": "expression_array",
-        "levels": "level_array",
-        "before": "natural",
-        "after": "natural",
-        "x": "expression",
-        "x_new": "expression",
-        "y": "expression",
-        "y_new": "expression",
-        "z": "expression",
-        "z_new": "expression",
-        "middle": "natural",
-        "next": "natural"
-      },
-      "ranked": true,
-      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
-      "premises": [
-        {
-          "fact": "NestedExpand(block,shadows,templates,params,levels,x,x_new,before,middle)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedExpand(block,shadows,templates,params,levels,y,y_new,middle,next)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedExpand(block,shadows,templates,params,levels,z,z_new,next,after)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-expand-proj",
-      "fields": {
-        "e": "expression",
-        "out": "expression",
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "params": "expression_array",
-        "levels": "level_array",
-        "before": "natural",
-        "after": "natural",
-        "x": "expression",
-        "x_new": "expression",
-        "owner": "slot",
-        "i": "natural"
-      },
-      "ranked": true,
-      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
-      "premises": [
-        {
-          "fact": "NestedExpand(block,shadows,templates,params,levels,x,x_new,before,after)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-expand-reuse",
-      "fields": {
-        "e": "expression",
-        "out": "expression",
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "params": "expression_array",
-        "levels": "level_array",
-        "before": "natural",
-        "after": "natural",
-        "i": "natural",
-        "matched": "expression",
-        "recipe": "expression",
-        "head": "expression",
-        "app": "expression",
-        "abstracted": "expression",
-        "entry": "expression",
-        "target_head": "expression",
-        "applied": "expression",
-        "c": "slot",
-        "target": "slot",
-        "us": "level_array",
-        "args": "expression_array",
-        "indices": "expression_array",
-        "D": "digest",
-        "probe": "expression"
-      },
-      "ranked": true,
-      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
-      "premises": [
-        {
-          "fact": "NestedSite(e,block,c,us,args,indices)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "template-absent-nil",
-      "fields": {
-        "templates": "expression_array",
-        "nparams": "natural",
-        "D": "digest"
-      },
-      "ranked": false,
-      "conclusion": "TemplateAbsent(templates,nparams,0,D)",
-      "premises": []
-    },
-    {
-      "rule": "template-absent-step",
-      "fields": {
-        "templates": "expression_array",
-        "nparams": "natural",
-        "i": "natural",
-        "entry": "expression",
-        "tail": "expression",
-        "D": "digest",
-        "entry-digest": "digest"
-      },
-      "ranked": false,
-      "conclusion": "TemplateAbsent(templates,nparams,i+1,D)",
-      "premises": []
-    },
-    {
-      "rule": "nested-group-nil",
-      "fields": {
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "params": "expression_array",
-        "args": "expression_array",
-        "us": "level_array",
-        "start": "natural",
-        "u": "natural",
-        "np": "natural",
-        "count": "natural",
-        "root": "digest"
-      },
-      "ranked": true,
-      "conclusion": "NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,0)",
-      "premises": []
-    },
-    {
-      "rule": "nested-group-step",
-      "fields": {
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "params": "expression_array",
-        "args": "expression_array",
-        "us": "level_array",
-        "start": "natural",
-        "u": "natural",
-        "np": "natural",
-        "count": "natural",
-        "root": "digest",
-        "i": "natural",
-        "source": "slot",
-        "target": "slot",
-        "out": "expression",
-        "entry": "expression",
-        "head": "expression",
-        "app": "expression",
-        "recipe": "expression"
-      },
-      "ranked": true,
-      "conclusion": "NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,i+1)",
-      "premises": [
-        {
-          "fact": "NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,i)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedCopy(source,source,us,args,params,out)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-expand-new",
-      "fields": {
-        "e": "expression",
-        "out": "expression",
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "params": "expression_array",
-        "levels": "level_array",
-        "before": "natural",
-        "after": "natural",
-        "i": "natural",
-        "position": "natural",
-        "count": "natural",
-        "u": "natural",
-        "np": "natural",
-        "matched": "expression",
-        "recipe": "expression",
-        "head": "expression",
-        "app": "expression",
-        "abstracted": "expression",
-        "entry": "expression",
-        "target_head": "expression",
-        "applied": "expression",
-        "c": "slot",
-        "target": "slot",
-        "us": "level_array",
-        "args": "expression_array",
-        "indices": "expression_array",
-        "D": "digest",
-        "root": "digest",
-        "probe": "expression"
-      },
-      "ranked": true,
-      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
-      "premises": [
-        {
-          "fact": "NestedSite(e,block,c,us,args,indices)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedTypeGroup(block,shadows,templates,params,args,us,before,u,np,count,root,count)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-ctors-nil",
-      "fields": {
-        "c": "slot",
-        "us": "level_array",
-        "args": "expression_array",
-        "params": "expression_array",
-        "raw": "expression_array",
-        "ctors": "expression_array"
-      },
-      "ranked": true,
-      "conclusion": "NestedCtorCopies(c,us,args,params,raw,ctors,0)",
-      "premises": []
-    },
-    {
-      "rule": "nested-ctors-step",
-      "fields": {
-        "c": "slot",
-        "us": "level_array",
-        "args": "expression_array",
-        "params": "expression_array",
-        "raw": "expression_array",
-        "ctors": "expression_array",
-        "k": "slot",
-        "entry": "expression",
-        "ty": "expression",
-        "j": "natural"
-      },
-      "ranked": true,
-      "conclusion": "NestedCtorCopies(c,us,args,params,raw,ctors,j+1)",
-      "premises": [
-        {
-          "fact": "NestedCtorCopies(c,us,args,params,raw,ctors,j)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedCopy(c,k,us,args,params,ty)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-ctors-seal",
-      "fields": {
-        "c": "slot",
-        "us": "level_array",
-        "args": "expression_array",
-        "params": "expression_array",
-        "raw": "expression_array",
-        "ctors": "expression_array",
-        "recipe": "expression",
-        "head": "expression",
-        "app": "expression",
-        "np": "natural",
-        "ni": "natural",
-        "nctors": "natural",
-        "is_rec": "natural"
-      },
-      "ranked": true,
-      "conclusion": "NestedCtorList(recipe,raw,ctors)",
-      "premises": [
-        {
-          "fact": "IndData(c,np,ni,nctors,is_rec)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedCtorCopies(c,us,args,params,raw,ctors,nctors)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-visit-nil",
-      "fields": {
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "levels": "level_array",
-        "np": "natural",
-        "parent": "slot",
-        "raw": "expression_array",
-        "start": "natural",
-        "offset": "natural",
-        "original": "natural",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array",
-        "shadow_offset": "natural",
-        "local_sources": "expression_array",
-        "recipe": "expression"
-      },
-      "ranked": true,
-      "conclusion": "NestedVisit(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,parent,raw,start,offset,original,shadow_offset,local_sources,recipe,0,start)",
-      "premises": []
-    },
-    {
-      "rule": "nested-visit-step",
-      "fields": {
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "levels": "level_array",
-        "np": "natural",
-        "parent": "slot",
-        "raw": "expression_array",
-        "start": "natural",
-        "offset": "natural",
-        "original": "natural",
-        "k": "slot",
-        "original_ctor": "slot",
-        "params": "expression_array",
-        "ty": "expression",
-        "new_ty": "expression",
-        "body": "expression",
-        "out": "expression",
-        "entry": "expression",
-        "j": "natural",
-        "before": "natural",
-        "after": "natural",
-        "u": "natural",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array",
-        "shadow_offset": "natural",
-        "local_sources": "expression_array",
-        "recipe": "expression",
-        "private_entry": "expression",
-        "source_entry": "expression"
-      },
-      "ranked": true,
-      "conclusion": "NestedVisit(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,parent,raw,start,offset,original,shadow_offset,local_sources,recipe,j+1,after)",
-      "premises": [
-        {
-          "fact": "NestedVisit(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,parent,raw,start,offset,original,shadow_offset,local_sources,recipe,j,before)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedExpand(block,shadows,templates,params,levels,body,out,before,after)",
-          "optional_equal": null
-        },
-        {
-          "fact": "ConstType(k)=(u,new_ty)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-scan-nil",
-      "fields": {
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "levels": "level_array",
-        "np": "natural",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array"
-      },
-      "ranked": true,
-      "conclusion": "NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,0,0,0,0)",
-      "premises": []
-    },
-    {
-      "rule": "nested-scan-original",
-      "fields": {
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "levels": "level_array",
-        "np": "natural",
-        "parent": "slot",
-        "raw": "expression_array",
-        "entry": "expression",
-        "i": "natural",
-        "before": "natural",
-        "after": "natural",
-        "offset": "natural",
-        "ni": "natural",
-        "count": "natural",
-        "is_rec": "natural",
-        "c": "slot",
-        "original_entry": "expression",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array",
-        "shadow_offset": "natural"
-      },
-      "ranked": true,
-      "conclusion": "NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i+1,after,offset+count,shadow_offset+count)",
-      "premises": [
-        {
-          "fact": "NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,before,offset,shadow_offset)",
-          "optional_equal": null
-        },
-        {
-          "fact": "IndData(parent,np,ni,count,is_rec)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedVisit(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,parent,raw,before,offset,1,shadow_offset,0,0,count,after)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-scan-aux",
-      "fields": {
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "levels": "level_array",
-        "np": "natural",
-        "parent": "slot",
-        "raw": "expression_array",
-        "entry": "expression",
-        "i": "natural",
-        "before": "natural",
-        "after": "natural",
-        "offset": "natural",
-        "ni": "natural",
-        "count": "natural",
-        "is_rec": "natural",
-        "recipe": "expression",
-        "ctor_sources": "expression_array",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array",
-        "shadow_offset": "natural"
-      },
-      "ranked": true,
-      "conclusion": "NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i+1,after,offset,shadow_offset+count)",
-      "premises": [
-        {
-          "fact": "NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,before,offset,shadow_offset)",
-          "optional_equal": null
-        },
-        {
-          "fact": "IndData(parent,np,ni,count,is_rec)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedVisit(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,parent,raw,before,offset,0,shadow_offset,ctor_sources,recipe,count,after)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedCtorList(recipe,raw,ctor_sources)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-scan-finish",
-      "fields": {
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "levels": "level_array",
-        "np": "natural",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array"
-      },
-      "ranked": true,
-      "conclusion": "NestedCompiled(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes)",
-      "premises": [
-        {
-          "fact": "NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,type_count,aux_count,original_ctor_count,all_ctor_count)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-restore-plain",
-      "fields": {
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "templates": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "ctor_recipes": "expression_array",
-        "params": "expression_array",
-        "shifted": "level_array",
-        "e": "expression",
-        "out": "expression"
-      },
-      "ranked": true,
-      "conclusion": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)",
-      "premises": []
-    },
-    {
-      "rule": "nested-restore-alias",
-      "fields": {
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "templates": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "ctor_recipes": "expression_array",
-        "params": "expression_array",
-        "shifted": "level_array",
-        "e": "expression",
-        "out": "expression",
-        "i": "natural",
-        "from": "expression",
-        "to": "expression",
-        "old": "slot",
-        "new": "slot"
-      },
-      "ranked": true,
-      "conclusion": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)",
-      "premises": []
-    },
-    {
-      "rule": "nested-restore-type",
-      "fields": {
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "templates": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "ctor_recipes": "expression_array",
-        "params": "expression_array",
-        "shifted": "level_array",
-        "e": "expression",
-        "out": "expression",
-        "i": "natural",
-        "head": "expression",
-        "entry": "expression",
-        "recipe": "expression",
-        "instantiated": "expression",
-        "tail": "expression",
-        "app": "expression",
-        "aux": "slot",
-        "all": "expression_array",
-        "leading": "expression_array",
-        "rest": "expression_array",
-        "reversed": "expression_array"
-      },
-      "ranked": true,
-      "conclusion": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)",
-      "premises": []
-    },
-    {
-      "rule": "nested-restore-ctor",
-      "fields": {
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "templates": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "ctor_recipes": "expression_array",
-        "params": "expression_array",
-        "shifted": "level_array",
-        "e": "expression",
-        "out": "expression",
-        "i": "natural",
-        "head": "expression",
-        "entry": "expression",
-        "recipe": "expression",
-        "instantiated": "expression",
-        "tail": "expression",
-        "app": "expression",
-        "aux": "slot",
-        "all": "expression_array",
-        "leading": "expression_array",
-        "rest": "expression_array",
-        "external": "slot",
-        "source": "expression",
-        "container": "expression",
-        "ctor_head": "expression",
-        "applied": "expression",
-        "args": "expression_array",
-        "reversed": "expression_array"
-      },
-      "ranked": true,
-      "conclusion": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)",
-      "premises": []
-    },
-    {
-      "rule": "nested-restore-app",
-      "fields": {
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "templates": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "ctor_recipes": "expression_array",
-        "params": "expression_array",
-        "shifted": "level_array",
-        "e": "expression",
-        "out": "expression",
-        "x": "expression",
-        "x_new": "expression",
-        "y": "expression",
-        "y_new": "expression",
-        "head": "expression",
-        "head_slot": "slot",
-        "all": "expression_array"
-      },
-      "ranked": true,
-      "conclusion": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)",
-      "premises": [
-        {
-          "fact": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,x,x_new)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,y,y_new)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-restore-lam",
-      "fields": {
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "templates": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "ctor_recipes": "expression_array",
-        "params": "expression_array",
-        "shifted": "level_array",
-        "e": "expression",
-        "out": "expression",
-        "x": "expression",
-        "x_new": "expression",
-        "y": "expression",
-        "y_new": "expression"
-      },
-      "ranked": true,
-      "conclusion": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)",
-      "premises": [
-        {
-          "fact": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,x,x_new)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,y,y_new)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-restore-pi",
-      "fields": {
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "templates": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "ctor_recipes": "expression_array",
-        "params": "expression_array",
-        "shifted": "level_array",
-        "e": "expression",
-        "out": "expression",
-        "x": "expression",
-        "x_new": "expression",
-        "y": "expression",
-        "y_new": "expression"
-      },
-      "ranked": true,
-      "conclusion": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)",
-      "premises": [
-        {
-          "fact": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,x,x_new)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,y,y_new)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-restore-let",
-      "fields": {
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "templates": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "ctor_recipes": "expression_array",
-        "params": "expression_array",
-        "shifted": "level_array",
-        "e": "expression",
-        "out": "expression",
-        "x": "expression",
-        "x_new": "expression",
-        "y": "expression",
-        "y_new": "expression",
-        "z": "expression",
-        "z_new": "expression"
-      },
-      "ranked": true,
-      "conclusion": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)",
-      "premises": [
-        {
-          "fact": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,x,x_new)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,y,y_new)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,z,z_new)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-restore-proj",
-      "fields": {
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "templates": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "ctor_recipes": "expression_array",
-        "params": "expression_array",
-        "shifted": "level_array",
-        "e": "expression",
-        "out": "expression",
-        "x": "expression",
-        "x_new": "expression",
-        "owner": "slot",
-        "i": "natural"
-      },
-      "ranked": true,
-      "conclusion": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)",
-      "premises": [
-        {
-          "fact": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,x,x_new)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-restore-rec",
-      "fields": {
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "templates": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "ctor_recipes": "expression_array",
-        "params": "expression_array",
-        "shifted": "level_array",
-        "e": "expression",
-        "out": "expression",
-        "body": "expression",
-        "restored": "expression",
-        "np": "natural"
-      },
-      "ranked": true,
-      "conclusion": "NestedRestored(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,np,e,out)",
-      "premises": [
-        {
-          "fact": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,body,restored)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-restore-rule",
-      "fields": {
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "templates": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "ctor_recipes": "expression_array",
-        "params": "expression_array",
-        "shifted": "level_array",
-        "e": "expression",
-        "out": "expression",
-        "body": "expression",
-        "restored": "expression",
-        "np": "natural"
-      },
-      "ranked": true,
-      "conclusion": "NestedRestored(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,np,e,out)",
-      "premises": [
-        {
-          "fact": "NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,body,restored)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-map-seal",
-      "fields": {
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array",
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "shadow_recs": "expression_array",
-        "public_recs": "expression_array",
-        "original_types": "expression_array",
-        "original_ctors": "expression_array",
-        "original_shadow": "expression_array",
-        "original_public": "expression_array",
-        "levels": "level_array",
-        "shifted": "level_array",
-        "np": "natural",
-        "u": "natural",
-        "count": "natural",
-        "nminors": "natural",
-        "is_rec": "natural",
-        "large": "natural",
-        "aux_names": "expression_array",
-        "hidden": "expression_array"
-      },
-      "ranked": true,
-      "conclusion": "NestedMaps(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden)",
-      "premises": [
-        {
-          "fact": "NestedCompiled(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes)",
-          "optional_equal": null
-        },
-        {
-          "fact": "FamilySeal(shadows,shadow_recs,u,np,count,nminors,is_rec,large)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-template-nil",
-      "fields": {
-        "templates": "expression_array",
-        "hidden": "expression_array"
-      },
-      "ranked": true,
-      "conclusion": "NestedTemplatesChecked(templates,hidden)",
-      "premises": []
-    },
-    {
-      "rule": "nested-template-snoc",
-      "fields": {
-        "templates": "expression_array",
-        "prefix": "expression_array",
-        "recipe": "expression",
-        "ty": "expression",
-        "hidden": "expression_array"
-      },
-      "ranked": true,
-      "conclusion": "NestedTemplatesChecked(templates,hidden)",
-      "premises": [
-        {
-          "fact": "NestedTemplatesChecked(prefix,hidden)",
-          "optional_equal": null
-        },
-        {
-          "fact": "Check(recipe,ty)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-recursor-type",
-      "fields": {
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array",
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "shadow_recs": "expression_array",
-        "public_recs": "expression_array",
-        "hidden": "expression_array",
-        "levels": "level_array",
-        "shifted": "level_array",
-        "np": "natural",
-        "u": "natural",
-        "count": "natural",
-        "nminors": "natural",
-        "is_rec": "natural",
-        "large": "natural",
-        "private_rank": "natural",
-        "i": "natural",
-        "ni": "natural",
-        "nctors": "natural",
-        "parent": "slot",
-        "old": "slot",
-        "r": "slot",
-        "shadow_type_entry": "expression",
-        "old_entry": "expression",
-        "rec_entry": "expression",
-        "old_ty": "expression"
-      },
-      "ranked": true,
-      "conclusion": "NestedRecType(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,ni,nctors)",
-      "premises": [
-        {
-          "fact": "NestedMaps(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden)",
-          "optional_equal": null
-        },
-        {
-          "fact": "IndData(parent,np,ni,nctors,is_rec)",
-          "optional_equal": null
-        },
-        {
-          "fact": "ConstType(old,u+large,old_ty)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedRestored(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,np,old_ty,public_type)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-recursor-rule",
-      "fields": {
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array",
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "shadow_recs": "expression_array",
-        "public_recs": "expression_array",
-        "hidden": "expression_array",
-        "levels": "level_array",
-        "shifted": "level_array",
-        "np": "natural",
-        "u": "natural",
-        "count": "natural",
-        "nminors": "natural",
-        "is_rec": "natural",
-        "large": "natural",
-        "private_rank": "natural",
-        "i": "natural",
-        "ni": "natural",
-        "nctors": "natural",
-        "parent": "slot",
-        "old": "slot",
-        "r": "slot",
-        "shadow_type_entry": "expression",
-        "old_entry": "expression",
-        "rec_entry": "expression",
-        "j": "natural",
-        "nfields": "natural",
-        "before": "natural",
-        "offset": "natural",
-        "shadow_offset": "natural",
-        "k": "slot",
-        "source": "slot",
-        "ctor_entry": "expression",
-        "rhs": "expression",
-        "old_rhs": "expression",
-        "source_entry": "expression"
-      },
-      "ranked": true,
-      "conclusion": "NestedRecRule(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,j,source,nfields,rhs)",
-      "premises": [
-        {
-          "fact": "NestedMaps(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden)",
-          "optional_equal": null
-        },
-        {
-          "fact": "IndData(parent,np,ni,nctors,is_rec)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,before,offset,shadow_offset)",
-          "optional_equal": null
-        },
-        {
-          "fact": "CtorData(k,np,nfields)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedRestored(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,np,old_rhs,rhs)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-spec-nil",
-      "fields": {
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array",
-        "levels": "level_array",
-        "np": "natural"
-      },
-      "ranked": true,
-      "conclusion": "NestedBlockSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,0,0,block_header,empty)",
-      "premises": []
-    },
-    {
-      "rule": "nested-spec-ctor-nil",
-      "fields": {
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array",
-        "levels": "level_array",
-        "np": "natural",
-        "i": "natural",
-        "nctors": "natural",
-        "offset": "natural",
-        "parent": "slot",
-        "member": "slot",
-        "entry": "expression",
-        "relative": "digest"
-      },
-      "ranked": true,
-      "conclusion": "NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,0,initial_spec,BlockAxioms(type(member)))",
-      "premises": []
-    },
-    {
-      "rule": "nested-spec-ctor-step",
-      "fields": {
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array",
-        "levels": "level_array",
-        "np": "natural",
-        "i": "natural",
-        "nctors": "natural",
-        "offset": "natural",
-        "parent": "slot",
-        "member": "slot",
-        "entry": "expression",
-        "relative": "digest",
-        "j": "natural",
-        "ctor_entry": "expression",
-        "previous": "digest"
-      },
-      "ranked": true,
-      "conclusion": "NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,j+1,updated_spec,ax_prev+BlockAxioms(type(member)))",
-      "premises": [
-        {
-          "fact": "NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,j,previous,ax_prev)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-spec-member",
-      "fields": {
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array",
-        "levels": "level_array",
-        "np": "natural",
-        "i": "natural",
-        "offset": "natural",
-        "nctors": "natural",
-        "before": "natural",
-        "after": "natural",
-        "previous": "digest",
-        "ctor_spec": "digest"
-      },
-      "ranked": true,
-      "conclusion": "NestedBlockSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i+1,offset+nctors,updated_chain,ax_prev+ax_member)",
-      "premises": [
-        {
-          "fact": "NestedBlockSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,previous,ax_prev)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,before,offset,offset)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i+1,after,offset+nctors,offset+nctors)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,nctors,ctor_spec,ax_member)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-spec-root",
-      "fields": {
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array",
-        "levels": "level_array",
-        "np": "natural",
-        "chain": "digest"
-      },
-      "ranked": true,
-      "conclusion": "NestedRoot(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,root,ax_block)",
-      "premises": [
-        {
-          "fact": "NestedCompiled(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedBlockSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,count,npublic_ctors,chain,ax_block)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
       "rule": "nested-stage",
       "fields": {
         "block": "expression_array",
@@ -8221,277 +6710,6 @@
       "ranked": true,
       "conclusion": "ConstType(c,u,t)",
       "premises": []
-    },
-    {
-      "rule": "adm-nested-block",
-      "fields": {
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array",
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "shadow_recs": "expression_array",
-        "public_recs": "expression_array",
-        "hidden": "expression_array",
-        "levels": "level_array",
-        "shifted": "level_array",
-        "np": "natural",
-        "u": "natural",
-        "count": "natural",
-        "nminors": "natural",
-        "is_rec": "natural",
-        "large": "natural",
-        "private_rank": "natural",
-        "first": "natural",
-        "root": "digest",
-        "ax": "axiom_set",
-        "chain": "digest"
-      },
-      "ranked": true,
-      "conclusion": "BlockDone(block,first,last,nested), NestedOuter(C,0,0,0,block_header)",
-      "premises": [
-        {
-          "fact": "NestedMaps(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedRoot(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,root,ax_block)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedTemplatesChecked(templates,hidden)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "nested-publish-type",
-      "fields": {
-        "S": "expression",
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array",
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "shadow_recs": "expression_array",
-        "public_recs": "expression_array",
-        "hidden": "expression_array",
-        "levels": "level_array",
-        "shifted": "level_array",
-        "np": "natural",
-        "u": "natural",
-        "count": "natural",
-        "nminors": "natural",
-        "is_rec": "natural",
-        "large": "natural",
-        "private_rank": "natural",
-        "first": "natural",
-        "root": "digest",
-        "ax": "axiom_set",
-        "i": "natural",
-        "offset": "natural",
-        "total": "natural",
-        "c": "slot",
-        "entry": "expression",
-        "r": "slot",
-        "ni": "natural",
-        "nctors": "natural",
-        "rules": "digest",
-        "spec": "digest",
-        "ctor_spec": "digest"
-      },
-      "ranked": true,
-      "conclusion": "Admitted(c), Admitted(r), NestedOuter(C,i+1,offset+nctors,total+nctors,spec+ctor_spec), NestedInner(C,i,0,offset,recursor_seed)",
-      "premises": [
-        {
-          "fact": "NestedRecType(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,ni,nctors)",
-          "optional_equal": null
-        },
-        {
-          "fact": "NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,nctors,ctor_spec,ax_member)",
-          "optional_equal": null
-        },
-        {
-          "fact": "Check(rec_type,S)"
-        }
-      ]
-    },
-    {
-      "rule": "nested-publish-aux",
-      "fields": {
-        "S": "expression",
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array",
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "shadow_recs": "expression_array",
-        "public_recs": "expression_array",
-        "hidden": "expression_array",
-        "levels": "level_array",
-        "shifted": "level_array",
-        "np": "natural",
-        "u": "natural",
-        "count": "natural",
-        "nminors": "natural",
-        "is_rec": "natural",
-        "large": "natural",
-        "private_rank": "natural",
-        "first": "natural",
-        "root": "digest",
-        "ax": "axiom_set",
-        "i": "natural",
-        "offset": "natural",
-        "total": "natural",
-        "c": "slot",
-        "entry": "expression",
-        "r": "slot",
-        "ni": "natural",
-        "nctors": "natural",
-        "rules": "digest",
-        "spec": "digest"
-      },
-      "ranked": true,
-      "conclusion": "Admitted(r), NestedOuter(C,i+1,offset,total+nctors,spec), NestedInner(C,i,0,offset,recursor_seed)",
-      "premises": [
-        {
-          "fact": "NestedRecType(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,ni,nctors)",
-          "optional_equal": null
-        },
-        {
-          "fact": "Check(rec_type,S)"
-        }
-      ]
-    },
-    {
-      "rule": "nested-publish-ctor",
-      "fields": {
-        "S": "expression",
-        "ctor_S": "expression",
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array",
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "shadow_recs": "expression_array",
-        "public_recs": "expression_array",
-        "hidden": "expression_array",
-        "levels": "level_array",
-        "shifted": "level_array",
-        "np": "natural",
-        "u": "natural",
-        "count": "natural",
-        "nminors": "natural",
-        "is_rec": "natural",
-        "large": "natural",
-        "private_rank": "natural",
-        "first": "natural",
-        "root": "digest",
-        "ax": "axiom_set",
-        "i": "natural",
-        "offset": "natural",
-        "j": "natural",
-        "r": "slot",
-        "k": "slot",
-        "entry": "expression",
-        "nfields": "natural",
-        "rhs": "expression",
-        "previous": "digest"
-      },
-      "ranked": true,
-      "conclusion": "Admitted(k), RecItem(r,j,rule), NestedInner(C,i,j+1,offset,previous+rule)",
-      "premises": [
-        {
-          "fact": "NestedRecRule(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,j,k,nfields,rhs)",
-          "optional_equal": null
-        },
-        {
-          "fact": "Check(rhs,S)"
-        },
-        {
-          "fact": "Check(ctor_type,ctor_S)"
-        }
-      ]
-    },
-    {
-      "rule": "nested-publish-rule",
-      "fields": {
-        "S": "expression",
-        "block": "expression_array",
-        "shadows": "expression_array",
-        "templates": "expression_array",
-        "public_ctors": "expression_array",
-        "shadow_ctors": "expression_array",
-        "source_ctors": "expression_array",
-        "ctor_recipes": "expression_array",
-        "aliases": "expression_array",
-        "targets": "expression_array",
-        "aux_types": "expression_array",
-        "aux_ctors": "expression_array",
-        "ctor_sources": "expression_array",
-        "shadow_recs": "expression_array",
-        "public_recs": "expression_array",
-        "hidden": "expression_array",
-        "levels": "level_array",
-        "shifted": "level_array",
-        "np": "natural",
-        "u": "natural",
-        "count": "natural",
-        "nminors": "natural",
-        "is_rec": "natural",
-        "large": "natural",
-        "private_rank": "natural",
-        "first": "natural",
-        "root": "digest",
-        "ax": "axiom_set",
-        "i": "natural",
-        "offset": "natural",
-        "j": "natural",
-        "r": "slot",
-        "k": "slot",
-        "nfields": "natural",
-        "rhs": "expression",
-        "previous": "digest"
-      },
-      "ranked": true,
-      "conclusion": "RecItem(r,j,rule), NestedInner(C,i,j+1,offset,previous+rule)",
-      "premises": [
-        {
-          "fact": "NestedRecRule(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,j,k,nfields,rhs)",
-          "optional_equal": null
-        },
-        {
-          "fact": "Check(rhs,S)"
-        }
-      ]
     },
     {
       "rule": "ctor-field",
@@ -8525,6 +6743,18 @@
           "optional_equal": null
         }
       ]
+    },
+    {
+      "rule": "block-spec-prefix",
+      "fields": {
+        "u": "natural",
+        "params": "natural",
+        "count": "natural",
+        "specs": "digests"
+      },
+      "ranked": false,
+      "conclusion": "BlockSpecPrefix(u,params,count,i)",
+      "premises": []
     },
     {
       "rule": "bldigest",
@@ -8893,7 +7123,7 @@
       "conclusion": "Admitted(c), Admitted(r)",
       "premises": [
         {
-          "fact": "OpenTele(t_shifted,block,shared_params,0,full_indices,domains,terminal)",
+          "fact": "OpenTele(t_shifted,block,shared_params,0,len(params)+1,full_indices,domains,terminal)",
           "optional_equal": null
         },
         {
@@ -8962,7 +7192,8 @@
         "domains": "expression_array",
         "full_domains": "expression_array",
         "ready": "natural",
-        "rec_const": "expression"
+        "rec_const": "expression",
+        "recursive_fields": "expression_array"
       },
       "ranked": true,
       "conclusion": "Admitted(k), FamilyChain(block,r,j+1)",
@@ -8983,11 +7214,11 @@
           "optional_equal": null
         },
         {
-          "fact": "OpenTele(k_shifted,block,params,1,full_fields,full_domains,result)",
+          "fact": "OpenTele(k_shifted,block,params,1,0,full_fields,full_domains,result)",
           "optional_equal": null
         },
         {
-          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=is_rec",
+          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls,recursive_fields)=is_rec",
           "optional_equal": null
         }
       ]
@@ -9029,10 +7260,11 @@
         "prefix": "expression_array",
         "motives": "expression_array",
         "shifted": "level_array",
-        "domains": "expression_array"
+        "domains": "expression_array",
+        "recursive_fields": "expression_array"
       },
       "ranked": true,
-      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=0",
+      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls,recursive_fields)=0",
       "premises": []
     },
     {
@@ -9053,13 +7285,16 @@
         "prior_rec": "natural",
         "domains": "expression_array",
         "previous_domains": "expression_array",
-        "domain": "expression"
+        "domain": "expression",
+        "recursive_fields": "expression_array",
+        "subject": "expression_array",
+        "nil": "expression_array"
       },
       "ranked": true,
-      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=prior_rec",
+      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls,recursive_fields)=prior_rec",
       "premises": [
         {
-          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,hyps,calls)=prior_rec",
+          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,hyps,calls,recursive_fields)=prior_rec",
           "optional_equal": null
         }
       ]
@@ -9104,17 +7339,20 @@
         "cursor": "expression",
         "domains": "expression_array",
         "previous_domains": "expression_array",
-        "argument_domains": "expression_array"
+        "argument_domains": "expression_array",
+        "recursive_fields": "expression_array",
+        "subject": "expression_array",
+        "previous_recursive_fields": "expression_array"
       },
       "ranked": true,
-      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=1",
+      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls,recursive_fields)=1",
       "premises": [
         {
-          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,previous_hyps,previous_calls)=prior_rec",
+          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,previous_hyps,previous_calls,previous_recursive_fields)=prior_rec",
           "optional_equal": null
         },
         {
-          "fact": "OpenTele(domain,block,nil,0,args,argument_domains,cursor)",
+          "fact": "OpenTele(domain,block,nil,0,0,args,argument_domains,cursor)",
           "optional_equal": null
         },
         {
@@ -9144,7 +7382,7 @@
         "ready": "natural"
       },
       "ranked": true,
-      "conclusion": "BlockDone(block,first,last,family)",
+      "conclusion": "BlockDone(block,first,last)",
       "premises": []
     },
     {
@@ -9155,10 +7393,11 @@
         "raw": "natural",
         "block": "expression_array",
         "params": "expression_array",
-        "domains": "expression_array"
+        "domains": "expression_array",
+        "index_start": "natural"
       },
       "ranked": true,
-      "conclusion": "OpenTele(t,block,params,raw,xs,domains,t)",
+      "conclusion": "OpenTele(t,block,params,raw,index_start,xs,domains,t)",
       "premises": []
     },
     {
@@ -9183,13 +7422,19 @@
         "shared": "natural",
         "domains": "expression_array",
         "previous_domains": "expression_array",
-        "stripped": "expression"
+        "stripped": "expression",
+        "index_start": "natural",
+        "index_domain": "natural",
+        "X_type": "expression",
+        "X_sort": "expression",
+        "A_type": "expression",
+        "A_sort": "expression"
       },
       "ranked": true,
-      "conclusion": "OpenTele(t,block,params,raw,xs,domains,result)",
+      "conclusion": "OpenTele(t,block,params,raw,index_start,xs,domains,result)",
       "premises": [
         {
-          "fact": "OpenTele(t,block,params,raw,p,previous_domains,cursor)",
+          "fact": "OpenTele(t,block,params,raw,index_start,p,previous_domains,cursor)",
           "optional_equal": null
         },
         {
@@ -9204,6 +7449,31 @@
           "optional_equal": [
             "A",
             "X"
+          ]
+        },
+        {
+          "fact": "Check(X,X_type)",
+          "optional_equal": [
+            "A",
+            "X"
+          ]
+        },
+        {
+          "fact": "Red(X_type,X_sort)",
+          "optional_equal": [
+            "X_type",
+            "X_sort"
+          ]
+        },
+        {
+          "fact": "Check(A,A_type)",
+          "present_if": "index_domain"
+        },
+        {
+          "fact": "Red(A_type,A_sort)",
+          "optional_equal": [
+            "A_type",
+            "A_sort"
           ]
         }
       ]
@@ -9326,17 +7596,19 @@
         "terminal": "expression",
         "domains": "expression_array",
         "previous_domains": "expression_array",
-        "argument_domains": "expression_array"
+        "argument_domains": "expression_array",
+        "recursive_fields": "expression_array",
+        "subject": "expression_array"
       },
       "ranked": true,
-      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=1",
+      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls,recursive_fields)=1",
       "premises": [
         {
-          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,hyps,calls)=prior_rec",
+          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,hyps,calls,recursive_fields)=prior_rec",
           "optional_equal": null
         },
         {
-          "fact": "OpenTele(domain,block,nil,0,args,argument_domains,cursor)",
+          "fact": "OpenTele(domain,block,nil,0,0,args,argument_domains,cursor)",
           "optional_equal": null
         },
         {
@@ -9435,13 +7707,33 @@
       "premises": []
     },
     {
-      "rule": "scope-clear",
+      "rule": "local-absent",
       "fields": {
-        "e": "expression",
-        "hidden": "expression_array"
+        "d": "natural",
+        "e": "expression"
       },
       "ranked": false,
-      "conclusion": "ScopeClear(e,hidden)",
+      "conclusion": "LocalAbsent(d,e)",
+      "premises": []
+    },
+    {
+      "rule": "local-array-absent",
+      "fields": {
+        "d": "natural",
+        "xs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "LocalArrayAbsent(d,xs)",
+      "premises": []
+    },
+    {
+      "rule": "locals-array-absent",
+      "fields": {
+        "locals": "expression_array",
+        "xs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "LocalsArrayAbsent(locals,xs)",
       "premises": []
     },
     {
@@ -9485,7 +7777,8 @@
       "fields": {
         "c": "slot",
         "eq": "slot",
-        "S": "expression"
+        "S": "expression",
+        "k": "slot"
       },
       "ranked": true,
       "conclusion": "Admitted(c)",
@@ -9495,6 +7788,9 @@
         },
         {
           "fact": "Check(type(c),S)"
+        },
+        {
+          "fact": "ConstType(k,1,type(k))"
         }
       ]
     },

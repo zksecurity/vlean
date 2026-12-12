@@ -752,26 +752,6 @@ fn forge_occurs_bits(cert: &mut vlean_cert::Certificate) {
     assert!(forged > 0, "no occurrence bit to forge");
 }
 
-/// Present the first nested replacement site as a miss whose parameters are block-free.
-fn site_as_miss(cert: &mut vlean_cert::Certificate) {
-    let row = cert
-        .rules
-        .iter_mut()
-        .find(|r| r.rule == "nested-site-replace")
-        .expect("a nested site");
-    row.rule = "nested-site-clear".into();
-}
-
-/// Drop the specialized copy of the container's last constructor.
-fn omit_constructor_copy(cert: &mut vlean_cert::Certificate) {
-    let last = cert
-        .rules
-        .iter()
-        .rposition(|r| r.rule == "nested-copy-ctor")
-        .expect("a constructor copy");
-    cert.rules.remove(last);
-}
-
 /// Give the second constructor's slot the first constructor's name.
 fn duplicate_constructor_name(cert: &mut vlean_cert::Certificate) {
     let digest = |name: &str| {
@@ -947,39 +927,11 @@ pub fn forgeries() -> Vec<Forgery> {
             edit: Some(forge_occurs_bits),
         },
         Forgery {
-            name: "nested_negative_field_with_open_domains",
-            case: "nested_negative_occurrence",
-            forged: "auxiliary block field `(aux → Nat)` as `family-hyps-erased` with open domains",
-            skip: &[Positivity, ForgeArgumentDomains],
-            edit: None,
-        },
-        Forgery {
             name: "exported_rule_rhs",
             case: "recursor_rule_differs",
             forged: "`family-ctor` rule right-hand side replaced by the exported one",
             skip: &[ExportedMembers, ForgeRuleRhs, ForgeRecursorChecks],
             edit: None,
-        },
-        Forgery {
-            name: "exported_restored_rule",
-            case: "nested_restored_recursor_differs",
-            forged: "`nested-restore-rule` result replaced by the exported rule",
-            skip: &[ExportedMembers, ForgeRestoredTerm],
-            edit: None,
-        },
-        Forgery {
-            name: "nested_site_as_miss",
-            case: "honest_tree",
-            forged: "`nested-site-clear` (a miss) for the site `List Tree`, leaving it unexpanded",
-            skip: &[],
-            edit: Some(site_as_miss),
-        },
-        Forgery {
-            name: "auxiliary_copy_omits_constructor",
-            case: "honest_tree",
-            forged: "the auxiliary copy of `List` without its `cons` constructor (`nested-copy-ctor` row dropped)",
-            skip: &[],
-            edit: Some(omit_constructor_copy),
         },
         Forgery {
             name: "duplicate_constructor_name",

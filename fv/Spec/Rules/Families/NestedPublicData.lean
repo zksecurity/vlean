@@ -1,5 +1,5 @@
 /-
-The public records and publication of a nested block. The planned public
+The public records and publication of a nested block. The public
 certificate (NestedPublicRelaxedCertificate.lean) validates these records
 directly.
 -/

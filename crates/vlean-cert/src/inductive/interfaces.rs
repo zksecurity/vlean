@@ -170,6 +170,8 @@ pub fn groups(
     }
 
     let families = Families::new(&cert.rules)?;
+    // Nested public publication rows (`docs/nested-public/seal.md`): constructors and rules
+    // after every recursor of their rank is placed.
     let mut nested = Vec::new();
     for row in &cert.rules {
         let n = |key| integer(row, key);
@@ -301,9 +303,15 @@ pub fn groups(
                     }
                 }
             }
-            "nested-publish-type" | "nested-publish-aux" => {
+            "np-seal-publish-type" | "np-seal-publish-aux" => {
                 let group = groups.entry(rank).or_default();
-                let [i, rec, np, ni, nctors] = [n("i")?, n("r")?, n("np")?, n("ni")?, n("nctors")?];
+                let [i, rec, np, ni, nrules] = [
+                    n("i")?,
+                    n("rec_slot")?,
+                    n("np")?,
+                    n("rec_nidx")?,
+                    n("rec_nrules")?,
+                ];
                 group.add(
                     role::RECURSOR,
                     i,
@@ -313,38 +321,44 @@ pub fn groups(
                         stores.slot(rec)?.u,
                         np,
                         ni,
-                        n("count")?,
+                        n("ncls")?,
                         n("nminors")?,
                         0,
-                        nctors,
+                        nrules,
                     ],
                 );
-                if row.rule == "nested-publish-type" {
+                if row.rule == "np-seal-publish-type" {
                     group.add(
                         role::INDUCTIVE,
                         i,
                         0,
                         n("c")?,
-                        vec![n("u")?, np, ni, nctors, n("is_rec")?],
+                        vec![n("nu")?, np, ni, nrules, n("recursive")?],
                     );
                 }
             }
-            "nested-publish-ctor" | "nested-publish-rule" => nested.push(row),
+            "np-seal-publish-ctor" | "np-seal-publish-rule" => nested.push(row),
             _ => (),
         }
     }
     for row in nested {
         let n = |key| integer(row, key);
         let group = groups.entry(row.rank.unwrap_or(0)).or_default();
-        let [rec, j, ctor, fields, rhs] = [n("r")?, n("j")?, n("k")?, n("nfields")?, n("rhs")?];
+        let [rec, j, ctor, fields, rhs] = [
+            n("rec_slot")?,
+            n("j")?,
+            n("ctor")?,
+            n("nfields")?,
+            n("rhs")?,
+        ];
         group.rule(rec, j, Rule { ctor, fields, rhs });
-        if row.rule == "nested-publish-ctor" {
+        if row.rule == "np-seal-publish-ctor" {
             group.add(
                 role::CONSTRUCTOR,
                 n("i")?,
                 j,
                 ctor,
-                vec![n("u")?, n("np")?, fields],
+                vec![n("nu")?, n("np")?, fields],
             );
         }
     }

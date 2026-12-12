@@ -3,7 +3,7 @@ Sixteen arithmetic rows for little-endian lists of 24-bit limbs, with prefix len
 Rust: rule/natural.rs Rule::natural_addition and Rule::natural_logic; rule/product.rs
 Rule::natural_product and Rule::multiply_limb; rule/power.rs Rule::natural_power;
 rule/shift.rs Rule::natural_shift; literal.rs digit lookups.
-Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
+Inspected at commit 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4.
 Each limb is in range. Missing limbs read as zero and flags are Boolean. The helper
 equations work even with leading zero limbs. Lean leaves indices and literal sizes
 unbounded where the circuit range-checks natural fields and the literal word count.

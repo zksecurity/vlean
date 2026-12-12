@@ -1,9 +1,9 @@
 //! Which rule AIRs share a selector group (DESIGN.md section 8.13).
 //!
 //! Every row of a group pays the LogUp cost of all its members' interactions, so only cold-path
-//! rules are grouped: inductive admission, nested inductives, and their structural helpers. The
-//! hot base calculus stays one AIR per rule. Members must be row-local and have a silent padding
-//! row (`Group::new` checks both).
+//! rules are grouped: inductive admission and its structural helpers. The hot base calculus
+//! stays one AIR per rule. Members must be row-local and have a silent padding row
+//! (`Group::new` checks both).
 
 use std::sync::Arc;
 
@@ -64,6 +64,10 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ),
     ("group-telescope", &["open-tele-nil", "open-tele-snoc"]),
     (
+        "group-local-absence",
+        &["local-absent", "local-array-absent", "locals-array-absent"],
+    ),
+    (
         "group-structural",
         &[
             "close-pi-nil",
@@ -104,7 +108,6 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "annotation-leaf",
             "annotation-const",
             "annotation-step",
-            "scope-clear",
         ],
     ),
     (
@@ -118,11 +121,10 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "lam-prefix-step",
             "bvar-app-nil",
             "bvar-app-snoc",
-            "block-type",
-            "block-spec-prefix",
             "ind-args-base",
             "ind-args-snoc",
             "ind-app",
+            "nested-stage",
         ],
     ),
     (
@@ -309,118 +311,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "family-fields-nil",
             "family-fields-prop",
             "family-fields-snoc",
-            "nested-ctors-nil",
-            "nested-ctors-step",
-            "nested-ctors-seal",
-            "template-absent-nil",
-            "template-absent-step",
-            "nested-template-nil",
-            "nested-template-snoc",
         ],
-    ),
-    (
-        "group-nested-site",
-        &[
-            "nested-copy-type",
-            "nested-copy-ctor",
-            "nested-miss-head",
-            "nested-miss-constant",
-            "nested-site-short",
-            "nested-site-clear",
-            "nested-site-replace",
-        ],
-    ),
-    (
-        "group-nested-expand-a",
-        &[
-            "nested-expand-leaf",
-            "nested-expand-const",
-            "nested-expand-shadow",
-            "nested-expand-app",
-            "nested-expand-lam",
-            "nested-expand-pi",
-        ],
-    ),
-    (
-        "group-nested-expand-b",
-        &[
-            "nested-expand-let",
-            "nested-expand-proj",
-            "nested-expand-reuse",
-            "nested-expand-new",
-        ],
-    ),
-    (
-        "group-nested-visit",
-        &[
-            "nested-visit-nil",
-            "nested-visit-step",
-            "nested-group-nil",
-            "nested-group-step",
-        ],
-    ),
-    (
-        "group-nested-scan",
-        &[
-            "nested-scan-nil",
-            "nested-scan-original",
-            "nested-scan-aux",
-            "nested-scan-finish",
-        ],
-    ),
-    (
-        "group-nested-restore-a",
-        &[
-            "nested-restore-plain",
-            "nested-restore-alias",
-            "nested-restore-type",
-            "nested-restore-ctor",
-            "nested-restore-rec",
-            "nested-restore-rule",
-        ],
-    ),
-    (
-        "group-nested-restore-b",
-        &[
-            "nested-restore-app",
-            "nested-restore-lam",
-            "nested-restore-pi",
-            "nested-restore-let",
-            "nested-restore-proj",
-        ],
-    ),
-    (
-        "group-nested-recursor",
-        &[
-            "nested-recursor-type",
-            "nested-recursor-rule",
-            "nested-map-seal",
-        ],
-    ),
-    // The original block's specification, address, and axiom set (`docs/rules.md` section 9.3).
-    (
-        "group-nested-spec",
-        &[
-            "nested-spec-nil",
-            "nested-spec-ctor-nil",
-            "nested-spec-ctor-step",
-            "nested-spec-member",
-            "nested-spec-root",
-        ],
-    ),
-    // The public stages, seal and publication chains.
-    (
-        "group-nested-seal",
-        &[
-            "nested-stage",
-            "adm-nested-block",
-            "nested-publish-type",
-            "nested-publish-aux",
-        ],
-    ),
-    (
-        "group-nested-publish",
-        &["nested-publish-ctor", "nested-publish-rule"],
     ),
     (
         "group-string",
@@ -471,6 +362,61 @@ pub const GROUPS: &[(&str, &[&str])] = &[
         ],
     ),
 ];
+
+/// The selector group of each nested public family (`docs/nested-public/contract.md` section 2: 15
+/// groups; with the restored `block-spec-prefix` AIR the production key ends at 238 + 1 + 15 = 254
+/// AIRs, below the recursion cap of 256), in `vlean_cert::schema::NESTED_PUBLIC_FAMILIES` order. A
+/// group's members are the non-reference rules of its families, in catalog order, so a family adds
+/// a rule to its group by declaring it in `docs/nested-public/<family>.json`. A group whose
+/// families declare no rule is omitted: each group adds one AIR once one of its rules is declared.
+pub const NESTED_PUBLIC_GROUPS: &[(&str, &str)] = &[
+    ("shift", "group-np-shift"),
+    ("apps", "group-np-replace"),
+    ("occur", "group-np-occur"),
+    ("tele", "group-np-tele"),
+    ("level", "group-np-level"),
+    ("header", "group-np-seal"),
+    ("view", "group-np-view"),
+    ("infer", "group-np-infer"),
+    ("compare", "group-np-compare"),
+    ("walk", "group-np-walk"),
+    ("classes", "group-np-class"),
+    ("generator", "group-np-class"),
+    ("select", "group-np-select"),
+    ("apart", "group-np-apart"),
+    ("recursor", "group-np-recursor"),
+    ("iota", "group-np-iota"),
+    ("tables", "group-np-iota"),
+    ("seal", "group-np-seal"),
+];
+
+/// The groups of the production circuit: `GROUPS`, then the non-empty nested public groups in
+/// order of first appearance in `NESTED_PUBLIC_GROUPS`.
+pub fn production() -> Vec<(&'static str, Vec<&'static str>)> {
+    assert!(
+        NESTED_PUBLIC_GROUPS
+            .iter()
+            .map(|(family, _)| family)
+            .eq(vlean_cert::schema::NESTED_PUBLIC_FAMILIES),
+        "every nested public family needs a group"
+    );
+    let mut groups: Vec<(&'static str, Vec<&'static str>)> = GROUPS
+        .iter()
+        .map(|&(name, members)| (name, members.to_vec()))
+        .collect();
+    let start = groups.len();
+    for &(family, group) in NESTED_PUBLIC_GROUPS {
+        let members = vlean_cert::schema::nested_public_rules(family)
+            .filter(|schema| !schema.reference_only)
+            .map(|schema| schema.rule.as_str());
+        match groups[start..].iter_mut().find(|(name, _)| *name == group) {
+            Some((_, existing)) => existing.extend(members),
+            None => groups.push((group, members.collect())),
+        }
+    }
+    groups.retain(|(_, members)| !members.is_empty());
+    groups
+}
 
 /// Compile `groups` out of `specs`. Ungrouped specs keep their order and come first.
 pub fn tables(specs: Vec<Spec>, groups: &[(&str, &[&str])]) -> Vec<Table> {

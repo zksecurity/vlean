@@ -1,5 +1,6 @@
 /- The recursive expression judgments. Local rule premises are checked in the
-same finite derivation. Rust links below refer to the core mirror at PR #62. -/
+same finite derivation. Rust links below refer to the Rust at
+commit 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4. -/
 import Spec.Rules.JudgmentRules
 import Spec.Rules.ProjectionPremises
 
@@ -8,6 +9,8 @@ namespace VLean.Core.Recursive
 open VLean.Core
 
 -- rule/structure.rs::Rule::parameter_pairs, parameter-pairs-nil and parameter-pairs-snoc.
+-- The Rust rows extend the lists at the end and this relation recurses on the head; both
+-- relate the lists pointwise. No lemma here states that equivalence.
 inductive ParameterPairs (eq : Expr → Expr → Prop) : List Expr → List Expr → Prop where
   | nil : ParameterPairs eq [] []
   | cons {x y : Expr} {xs ys : List Expr} (head : x ≠ y → eq x y) (tail : ParameterPairs eq xs ys) :
@@ -83,6 +86,8 @@ inductive CoreRow (env : Environment) (ds : ProjectionRows.Declarations)
       (closed : closedPair (.proj c i x) out) : CoreRow env ds facts (.infer (.proj c i x) out)
 
 -- rule/constructor.rs::Rule::peel_args, peel-start, peel-step and peel-checked.
+-- The Rust rows extend the argument list at the end and this relation recurses on the head;
+-- both peel the binders left to right. No lemma here states that equivalence.
 inductive PeelArgs (cert : Expr → Expr → Prop) : Expr → List Expr → Expr → Prop where
   | nil (t : Expr) : PeelArgs cert t [] t
   | step (a b next x out : Expr) (xs : List Expr) (argument : cert x a) (opening : Inst b [x] 0 next)
@@ -126,7 +131,9 @@ def kCondition (s : Environment) (ds : RecursorRows.Declarations) (facts : Fact 
   -- the stored recursor type has binders through the major position.
   ∃ rt rest, s.constType w.recSlot w.levels.length rt w.provider ∧
     PiTail rt (w.prefix.length + w.indices.length + 1) rest ∧
-  -- the kernel sets K only for a predicate whose result universe normalizes to zero.
+  -- K needs a predicate: the result universe is zero under every assignment of its level
+  -- parameters (Level.isZero: zero, a max of two such levels, or an imax whose right side is
+  -- one), the zero flag of store.rs level_air that rule/projection.rs::projection_sort reads.
   ∃ sort, Core.Recursive.Infer facts ty sort ∧
     ∃ l, (sort = .sort l ∨ Core.Recursive.Red facts sort (.sort l)) ∧ l.isZero = true
 

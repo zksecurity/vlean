@@ -1,0 +1,851 @@
+{
+  "rules": [
+    {
+      "rule": "np-infer-sort",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "d": "natural",
+        "e": "expression",
+        "ty": "expression",
+        "u": "level",
+        "su": "level"
+      },
+      "ranked": false,
+      "conclusion": "NpInfer(K,b,h,d,e,ty)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-fvar",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "d": "natural",
+        "e": "expression",
+        "ty": "expression",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInfer(K,b,h,d,e,ty)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-const",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "ps": "natural",
+        "h": "natural",
+        "d": "natural",
+        "e": "expression",
+        "ty": "expression",
+        "c": "slot",
+        "us": "level_array",
+        "lvl": "natural",
+        "arity": "natural",
+        "type": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpInfer(K,b,h,d,e,ty)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-app",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "ps": "natural",
+        "h": "natural",
+        "d": "natural",
+        "e": "expression",
+        "ty": "expression",
+        "f": "expression",
+        "a": "expression",
+        "tf": "expression",
+        "pi": "expression",
+        "dom": "expression",
+        "body": "expression",
+        "ta": "expression",
+        "h_f": "natural",
+        "h_n": "natural",
+        "h_a": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInfer(K,b,h,d,e,ty)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-pi",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "ps": "natural",
+        "h": "natural",
+        "d": "natural",
+        "e": "expression",
+        "ty": "expression",
+        "dom": "expression",
+        "body": "expression",
+        "td": "expression",
+        "su": "expression",
+        "u": "level",
+        "x": "expression",
+        "opened": "expression",
+        "tr": "expression",
+        "sv": "expression",
+        "v": "level",
+        "m": "level",
+        "h_d": "natural",
+        "h_dn": "natural",
+        "h_r": "natural",
+        "h_rn": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInfer(K,b,h,d,e,ty)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-lam",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "ps": "natural",
+        "h": "natural",
+        "d": "natural",
+        "e": "expression",
+        "ty": "expression",
+        "dom": "expression",
+        "body": "expression",
+        "td": "expression",
+        "su": "expression",
+        "x": "expression",
+        "opened": "expression",
+        "tb": "expression",
+        "closed": "expression",
+        "h_d": "natural",
+        "h_dn": "natural",
+        "h_r": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInfer(K,b,h,d,e,ty)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-let",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "ps": "natural",
+        "h": "natural",
+        "d": "natural",
+        "e": "expression",
+        "ty": "expression",
+        "t": "expression",
+        "v": "expression",
+        "body": "expression",
+        "tt": "expression",
+        "su": "expression",
+        "tv": "expression",
+        "opened": "expression",
+        "h_t": "natural",
+        "h_tn": "natural",
+        "h_v": "natural",
+        "h_b": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInfer(K,b,h,d,e,ty)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-nat",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "d": "natural",
+        "e": "expression",
+        "ty": "expression",
+        "slot": "slot",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "NpInfer(K,b,h,d,e,ty)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-string",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "d": "natural",
+        "e": "expression",
+        "ty": "expression",
+        "slot": "slot",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "NpInfer(K,b,h,d,e,ty)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-spine-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "d": "natural",
+        "ty": "expression",
+        "args": "expression_array",
+        "j": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpSpine(K,b,h,d,ty,args,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-spine-cons",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "d": "natural",
+        "ty": "expression",
+        "args": "expression_array",
+        "j": "natural",
+        "dom": "expression",
+        "body": "expression",
+        "a": "expression",
+        "ta": "expression",
+        "opened": "expression",
+        "h_a": "natural",
+        "h_r": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpSpine(K,b,h,d,ty,args,j)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-hr-refl",
+      "fields": {
+        "h": "natural",
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpHR(h,e,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-hr-beta",
+      "fields": {
+        "h": "natural",
+        "e": "expression",
+        "e2": "expression",
+        "l": "expression",
+        "t": "expression",
+        "body": "expression",
+        "a": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpHR(h,e,e2)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-hr-zeta",
+      "fields": {
+        "h": "natural",
+        "e": "expression",
+        "e2": "expression",
+        "t": "expression",
+        "v": "expression",
+        "body": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpHR(h,e,e2)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-hr-app",
+      "fields": {
+        "h": "natural",
+        "e": "expression",
+        "e2": "expression",
+        "f": "expression",
+        "g": "expression",
+        "a": "expression",
+        "h_f": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpHR(h,e,e2)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-hr-trans",
+      "fields": {
+        "h": "natural",
+        "e": "expression",
+        "m": "expression",
+        "e2": "expression",
+        "h_1": "natural",
+        "h_2": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpHR(h,e,e2)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-inert-sort",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "s": "natural",
+        "ps": "natural",
+        "e": "expression",
+        "q": "natural",
+        "nu": "natural",
+        "n_p": "natural",
+        "large": "natural",
+        "k": "natural",
+        "n_recs": "natural",
+        "n_aux": "natural",
+        "n_slots": "natural",
+        "n_cls": "natural",
+        "n_minors": "natural",
+        "n_rules_tot": "natural",
+        "n_tbls": "natural",
+        "rec_prefix": "natural",
+        "sort": "level",
+        "is_prop": "natural",
+        "recursive": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInert(K,s,ps,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-inert-pi",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "s": "natural",
+        "ps": "natural",
+        "e": "expression",
+        "q": "natural",
+        "nu": "natural",
+        "n_p": "natural",
+        "large": "natural",
+        "k": "natural",
+        "n_recs": "natural",
+        "n_aux": "natural",
+        "n_slots": "natural",
+        "n_cls": "natural",
+        "n_minors": "natural",
+        "n_rules_tot": "natural",
+        "n_tbls": "natural",
+        "rec_prefix": "natural",
+        "sort": "level",
+        "is_prop": "natural",
+        "recursive": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInert(K,s,ps,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-inert-lam",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "s": "natural",
+        "ps": "natural",
+        "e": "expression",
+        "q": "natural",
+        "nu": "natural",
+        "n_p": "natural",
+        "large": "natural",
+        "k": "natural",
+        "n_recs": "natural",
+        "n_aux": "natural",
+        "n_slots": "natural",
+        "n_cls": "natural",
+        "n_minors": "natural",
+        "n_rules_tot": "natural",
+        "n_tbls": "natural",
+        "rec_prefix": "natural",
+        "sort": "level",
+        "is_prop": "natural",
+        "recursive": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInert(K,s,ps,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-inert-fvar",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "s": "natural",
+        "ps": "natural",
+        "e": "expression",
+        "q": "natural",
+        "nu": "natural",
+        "n_p": "natural",
+        "large": "natural",
+        "k": "natural",
+        "n_recs": "natural",
+        "n_aux": "natural",
+        "n_slots": "natural",
+        "n_cls": "natural",
+        "n_minors": "natural",
+        "n_rules_tot": "natural",
+        "n_tbls": "natural",
+        "rec_prefix": "natural",
+        "sort": "level",
+        "is_prop": "natural",
+        "recursive": "natural",
+        "head": "expression",
+        "args": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpInert(K,s,ps,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-inert-family",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "s": "natural",
+        "ps": "natural",
+        "e": "expression",
+        "q": "natural",
+        "nu": "natural",
+        "n_p": "natural",
+        "large": "natural",
+        "k": "natural",
+        "n_recs": "natural",
+        "n_aux": "natural",
+        "n_slots": "natural",
+        "n_cls": "natural",
+        "n_minors": "natural",
+        "n_rules_tot": "natural",
+        "n_tbls": "natural",
+        "rec_prefix": "natural",
+        "sort": "level",
+        "is_prop": "natural",
+        "recursive": "natural",
+        "head": "expression",
+        "args": "expression_array",
+        "c": "slot",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "NpInert(K,s,ps,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-inert-const",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "s": "natural",
+        "ps": "natural",
+        "e": "expression",
+        "q": "natural",
+        "nu": "natural",
+        "n_p": "natural",
+        "large": "natural",
+        "k": "natural",
+        "n_recs": "natural",
+        "n_aux": "natural",
+        "n_slots": "natural",
+        "n_cls": "natural",
+        "n_minors": "natural",
+        "n_rules_tot": "natural",
+        "n_tbls": "natural",
+        "rec_prefix": "natural",
+        "sort": "level",
+        "is_prop": "natural",
+        "recursive": "natural",
+        "head": "expression",
+        "args": "expression_array",
+        "c": "slot",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "NpInert(K,s,ps,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-hn",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "s": "natural",
+        "ps": "natural",
+        "h": "natural",
+        "e": "expression",
+        "nf": "expression",
+        "h_r": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpHN(K,s,ps,h,e,nf)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-rigid-pi",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "s": "natural",
+        "ps": "natural",
+        "e": "expression",
+        "q": "natural",
+        "nu": "natural",
+        "n_p": "natural",
+        "large": "natural",
+        "k": "natural",
+        "n_recs": "natural",
+        "n_aux": "natural",
+        "n_slots": "natural",
+        "n_cls": "natural",
+        "n_minors": "natural",
+        "n_rules_tot": "natural",
+        "n_tbls": "natural",
+        "rec_prefix": "natural",
+        "sort": "level",
+        "is_prop": "natural",
+        "recursive": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpRigid(K,s,ps,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-rigid-fvar",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "s": "natural",
+        "ps": "natural",
+        "e": "expression",
+        "q": "natural",
+        "nu": "natural",
+        "n_p": "natural",
+        "large": "natural",
+        "k": "natural",
+        "n_recs": "natural",
+        "n_aux": "natural",
+        "n_slots": "natural",
+        "n_cls": "natural",
+        "n_minors": "natural",
+        "n_rules_tot": "natural",
+        "n_tbls": "natural",
+        "rec_prefix": "natural",
+        "sort": "level",
+        "is_prop": "natural",
+        "recursive": "natural",
+        "head": "expression",
+        "args": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpRigid(K,s,ps,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-rigid-family",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "s": "natural",
+        "ps": "natural",
+        "e": "expression",
+        "q": "natural",
+        "nu": "natural",
+        "n_p": "natural",
+        "large": "natural",
+        "k": "natural",
+        "n_recs": "natural",
+        "n_aux": "natural",
+        "n_slots": "natural",
+        "n_cls": "natural",
+        "n_minors": "natural",
+        "n_rules_tot": "natural",
+        "n_tbls": "natural",
+        "rec_prefix": "natural",
+        "sort": "level",
+        "is_prop": "natural",
+        "recursive": "natural",
+        "head": "expression",
+        "args": "expression_array",
+        "c": "slot",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "NpRigid(K,s,ps,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-def-stop",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "ps": "natural",
+        "h": "natural",
+        "e": "expression",
+        "nf": "expression",
+        "h_r": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpDef(K,b,h,0,e,nf)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-def-delta",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "ps": "natural",
+        "h": "natural",
+        "n": "natural",
+        "e": "expression",
+        "nf": "expression",
+        "m": "expression",
+        "head": "expression",
+        "c": "slot",
+        "us": "level_array",
+        "args": "expression_array",
+        "lvl": "natural",
+        "arity": "natural",
+        "type": "expression",
+        "value": "expression",
+        "unfolded": "expression",
+        "next": "expression",
+        "h_r": "natural",
+        "h_n": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpDef(K,b,h,n,e,nf)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-norm-hn",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "ps": "natural",
+        "h": "natural",
+        "e": "expression",
+        "nf": "expression",
+        "h_n": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpNorm(K,b,h,e,nf)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-norm-def",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "e": "expression",
+        "nf": "expression",
+        "n": "natural",
+        "h_d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpNorm(K,b,h,e,nf)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-nph-sort",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNonProof(K,b,e,1)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-nph-pi",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNonProof(K,b,e,1)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-nph-lit",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNonProof(K,b,e,1)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-nph-fvar",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "e": "expression",
+        "i": "natural",
+        "t": "expression",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpNonProof(K,b,e,res)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-nph-const",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "ps": "natural",
+        "e": "expression",
+        "c": "slot",
+        "us": "level_array",
+        "lvl": "natural",
+        "arity": "natural",
+        "type": "expression",
+        "ends": "natural",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpNonProof(K,b,e,res)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-nph-app",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "e": "expression",
+        "f": "expression",
+        "a": "expression",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpNonProof(K,b,e,res)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-nph-lam",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "e": "expression",
+        "t": "expression",
+        "body": "expression",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpNonProof(K,b,e,res)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-nph-let",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "e": "expression",
+        "t": "expression",
+        "v": "expression",
+        "body": "expression",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpNonProof(K,b,e,res)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-nph-bvar",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNonProof(K,b,e,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-nph-proj",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNonProof(K,b,e,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-ends-sort",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpEndsSort(e,1)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-ends-pi",
+      "fields": {
+        "e": "expression",
+        "t": "expression",
+        "body": "expression",
+        "res": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpEndsSort(e,res)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-ends-other",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpEndsSort(e,0)",
+      "premises": []
+    }
+  ]
+}

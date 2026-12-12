@@ -2478,6 +2478,7 @@ dependencies = [
  "serde_json",
  "vlean-cert",
  "vlean-circuit",
+ "vlean-conleche",
  "vlean-hash",
  "vlean-import",
  "vlean-prove",
@@ -2507,6 +2508,10 @@ dependencies = [
  "vlean-refcheck",
  "vlean-verify",
 ]
+
+[[package]]
+name = "vlean-conleche"
+version = "0.0.0"
 
 [[package]]
 name = "vlean-coverage"
@@ -2684,6 +2689,7 @@ dependencies = [
  "serde",
  "serde_json",
  "vlean-cert",
+ "vlean-conleche",
  "vlean-export",
  "vlean-hash",
  "vlean-import",

@@ -1,8 +1,9 @@
 /- Historical support for the retired nested rules, retained as proof-side audit data.
 This module is not part of the trusted admission rule. -/
 /-
-Planned public nested admission: the certificate. Rust has not implemented
-this replacement; the current circuit still compiles a private mutual block.
+An earlier draft of public nested admission: the certificate. It was never
+implemented in Rust; the admission arm uses the relaxed certificate of
+Spec/Rules/Families/NestedPublicRelaxedCertificate.lean instead.
 
 The block is read through a fixed encoding: constant `i` is named
 `.num .anonymous i`, a former or constructor uses the positional universe

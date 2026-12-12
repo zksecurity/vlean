@@ -2,8 +2,8 @@
 //!
 //! `LLt` is `is_norm_lt`, `LNorm` is `normalize` and the ranked `LvlLeq(u, 0, v, 0)` is
 //! `is_geq(v, u)` of `kernel/level.cpp`, with universe parameters ordered by position. Every
-//! sorted order and normal form a prover supplies is checked here: `LLt` facts are the only
-//! evidence that two levels differ, identifier equality the only evidence that they agree.
+//! sorted order and normal form a prover supplies is checked here. Two levels differ by an
+//! `LLt` fact or a kind test, and agree by identifier equality or by both being zero.
 //!
 //! The unranked relations are well founded. Order facts by the store identifier of their first
 //! argument and then by phase: for a `max` node, `LDom` before `LNList` before `LNorm`; for any

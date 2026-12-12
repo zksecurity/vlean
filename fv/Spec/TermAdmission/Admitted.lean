@@ -1,7 +1,8 @@
-/- The nested arm is the planned replacement of circuit admission. Rust at the
-pinned revision still implements the private pipeline. Its source pins trigger
-re-inspection of proof-side audit material, not a mirror check for this rule.
-The nested claims say nothing about circuit acceptance until replacement.
+/- The nested arm is the public certificate of
+NestedPublicRelaxedCertificate.lean. The circuit implements it rule by rule in
+crates/vlean-circuit/src/rule/nested_public/, mirrored by inspection. As for
+the non-nested rules, the Rust source pins (fv/nested-rule-sources.json) force
+a re-inspection after an edit to those files.
 
 A declaration history lists the newest step first. At any use, a reserved
 name is available exactly through a preceding declaration of the matching

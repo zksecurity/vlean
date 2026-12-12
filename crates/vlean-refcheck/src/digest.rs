@@ -26,7 +26,41 @@ pub(crate) struct Digests<'a> {
 }
 
 impl<'a> Digests<'a> {
-    pub fn seed_nested_member(
+    /// Seed the addresses of the members a nested public publication row publishes
+    /// (`docs/nested-public/seal.md`): `c` and `rec_slot` at `(i, 0)` for `np-seal-publish-type`,
+    /// `rec_slot` for `-aux`, `ctor` at `(i, j)` for `-ctor`, each `member_address` under the
+    /// block root `root` bound to the slot's admission rank. The address is the row's claim: its
+    /// replay reads `NpBlockRoot` at that root, which the specification fold authenticates, and
+    /// the circuit checks the slot's address column against the same root. Run before any digest
+    /// that may mention a nested member.
+    pub fn seed_nested_publication(
+        &mut self,
+        stores: &Stores<'_>,
+        row: &RuleInstance,
+    ) -> Result<()> {
+        let n = |key| crate::number(&row.fields, key);
+        let members: &[(&str, u64)] = match row.rule.as_str() {
+            "np-seal-publish-type" => &[
+                ("c", hash::role::INDUCTIVE),
+                ("rec_slot", hash::role::RECURSOR),
+            ],
+            "np-seal-publish-aux" => &[("rec_slot", hash::role::RECURSOR)],
+            "np-seal-publish-ctor" => &[("ctor", hash::role::CONSTRUCTOR)],
+            _ => return Ok(()),
+        };
+        let root = crate::digest_field(&row.fields, "root")?;
+        for &(key, role) in members {
+            let j = if role == hash::role::CONSTRUCTOR {
+                n("j")
+            } else {
+                0
+            };
+            self.seed_nested_member(stores, n(key), &root, role, n("i"), j)?;
+        }
+        Ok(())
+    }
+
+    fn seed_nested_member(
         &mut self,
         stores: &Stores<'_>,
         id: Id,
@@ -42,11 +76,12 @@ impl<'a> Digests<'a> {
             hash::role::RECURSOR => SlotKind::Recursor,
             _ => unreachable!(),
         };
+        let rank = slot.role.admission_rank();
         require(
-            slot.kind == kind && slot.role.admission_rank().is_some(),
+            slot.kind == kind && rank.is_some() && !self.imported.contains_key(&id),
             "nested block contains a slot of the wrong kind or role",
         )?;
-        let root = self.bound_root(slot.role.admission_rank().unwrap(), *root);
+        let root = self.bound_root(rank.expect("checked admission rank"), *root);
         let address = hash::member_address(&root, role, i, j)?;
         require(
             self.values.insert(Node::Address(id), address).is_none(),
@@ -54,6 +89,10 @@ impl<'a> Digests<'a> {
         )
     }
 
+    /// Record the information digest of a nested member whose address was seeded, once its
+    /// publication row has checked it; exports and interfaces read it through `declaration`.
+    // Called by the seal family's publication replay.
+    #[allow(dead_code)]
     pub fn finish_nested_member(
         &mut self,
         stores: &Stores<'_>,
@@ -106,30 +145,41 @@ impl<'a> Digests<'a> {
             let commitment = group
                 .opened_commitment()
                 .ok_or_else(|| Error("missing inductive interface commitment or members".into()))?;
-            let mut opening = Opening {
-                expressions: BTreeMap::new(),
-                stores: interface_stores,
-                group,
-            };
-            let mut input = |input| match input {
-                Input::Expr(id) => self.expr(stores, id),
-                Input::Levels(id) => self.levels(stores, id),
-                Input::Address(id) => self.address(stores, id),
-            };
-            let mut items = Vec::new();
-            for (&member, item) in &group.members {
-                let mut info = opening.seed(member.role, item, &mut input)?;
-                for rule in item.rules.values() {
-                    info = hash::compress(&info, &opening.rule(*rule, &mut input)?);
-                }
-                items.push(member.interface(info)?);
-            }
             require(
-                hash::inductive::interface_root(&items)? == commitment,
+                self.interface_root(interface_stores, stores, group)? == commitment,
                 "inductive interface commitment does not match the published members",
             )?;
         }
         Ok(())
+    }
+
+    /// The interface commitment of `group`'s published members. A member's own block is read by
+    /// position, so this needs no member address of the group itself.
+    pub fn interface_root(
+        &mut self,
+        interface_stores: &InterfaceStores<'_>,
+        stores: &Stores<'_>,
+        group: &Group,
+    ) -> Result<hash::Digest> {
+        let mut opening = Opening {
+            expressions: BTreeMap::new(),
+            stores: interface_stores,
+            group,
+        };
+        let mut input = |input| match input {
+            Input::Expr(id) => self.expr(stores, id),
+            Input::Levels(id) => self.levels(stores, id),
+            Input::Address(id) => self.address(stores, id),
+        };
+        let mut items = Vec::new();
+        for (&member, item) in &group.members {
+            let mut info = opening.seed(member.role, item, &mut input)?;
+            for rule in item.rules.values() {
+                info = hash::compress(&info, &opening.rule(*rule, &mut input)?);
+            }
+            items.push(member.interface(info)?);
+        }
+        Ok(hash::inductive::interface_root(&items)?)
     }
 
     pub fn expr(&mut self, stores: &Stores<'_>, id: Id) -> Result<hash::Digest> {

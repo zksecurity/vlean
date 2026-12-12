@@ -1,9 +1,9 @@
 /-
-Rigid apartness for the planned public nested rule. Rust has not implemented
-the replacement. A derivation uses public stage heads, positive inference,
-syntactic separation and explicit universe readings. No conversion failure
-or checker verdict is a premise. It is intentionally limited to the rigid
-sort-typed terms needed by the nested class keys.
+Rigid apartness for the public nested rule. A derivation uses public stage
+heads, positive inference, syntactic separation and explicit universe
+readings. No conversion failure or checker verdict is a premise. It is
+intentionally limited to the rigid sort-typed terms needed by the nested
+class keys.
 -/
 import Spec.Rules.Families.NestedPublicInference
 

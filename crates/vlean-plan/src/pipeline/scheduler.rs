@@ -742,7 +742,10 @@ fn kernel_mib(rows: u64, fit_mib: u64, gkr_leaves: u64) -> u64 {
         n if n >= 1 << 26 => LARGE_WORKING_SET + (n >> 26).saturating_sub(1) * 8192,
         0 if high_proxy => LARGE_WORKING_SET,
         _ => 0,
-    };
+    }
+    // Below 2^26 leaves the measured ordinary units peak above the GKR floor; nested units
+    // (`PersistentHashMap.Node`: 25,359 rows, 2^25 leaves, 5,440 MiB) do not.
+    .max(Budget::gkr_mib(gkr_leaves));
     with_scope_margin(work.max(startup_floor).max(gkr_floor))
 }
 
@@ -751,14 +754,20 @@ fn with_scope_margin(mib: u64) -> u64 {
     (mib + mib.saturating_mul(8).div_ceil(100)).next_multiple_of(256)
 }
 
-fn link_mib(fit_mib: u64) -> u64 {
-    // Across the observed Link shapes the highest scope peak is 4,195
-    // MiB. The larger, unmeasured shapes keep the more conservative cap.
-    if fit_mib <= 24_000 {
-        4352
-    } else {
-        with_scope_margin(4608)
-    }
+/// The highest Link scope peak observed with the kernel and Link keys pinned in `vlean-join`'s
+/// `tests/join/tests/production_key_pins.json`, measured on `Init` only (2026-12-11/12). The full
+/// run at `db1b1091` had 403 Links with a median of 6,906 MiB and a maximum of 7,606 MiB, at 5
+/// threads. The maximum, 7,741 MiB, was seen on the same batch (3, which holds `Lean.Syntax`) in
+/// an 11-batch prefix with 16 threads lent. That batch has the most LogUp interaction slots of
+/// the run (53.7M; at most 44.6M elsewhere). The peak is not a function of the batch fit: Links
+/// of cut pieces and few-unit batches peak near 4.1 GiB at every fit, and a batch of 44.2M slots
+/// peaked at 4,177 MiB. So one reservation covers every Link. A Link verifies a K proof with the
+/// Link key, so its peak follows both keys: re-measure it whenever either changes
+/// (`link_reservation_is_measured_for_the_pinned_keys`).
+const LINK_PEAK_MIB: u64 = 7741;
+
+fn link_mib() -> u64 {
+    with_scope_margin(LINK_PEAK_MIB)
 }
 
 fn certificate_mib(rows: u64) -> u64 {
@@ -879,7 +888,7 @@ impl Queue<'_> {
         self.pending.push(kernel);
         self.pending.push(Work::new(
             ("link", b.index),
-            link_mib(b.estimate_mib),
+            link_mib(),
             RECURSION_CAP.min(self.machine.mib),
             vec![id],
             vec![key],
@@ -1812,7 +1821,7 @@ impl Queue<'_> {
                         share += 1;
                     }
                 }
-                if share == 1 && (self.planner.is_none() || room.mib < link_mib(24_000)) {
+                if share == 1 && (self.planner.is_none() || room.mib < link_mib()) {
                     // Lend a small width while memory limits the live mix,
                     // even if planning has not finished publishing inputs.
                     let finite_loan = self.planner.is_some()
@@ -2144,6 +2153,21 @@ mod tests {
     }
 
     #[test]
+    fn nested_units_reserve_their_gkr_working_set() {
+        // Rows, padded cells, GKR leaves and the measured kernel peak in MiB of nested blocks
+        // proved with the production kernel: few rows, but every row of a nested group carries
+        // all of its members' interactions.
+        for (rows, cells, leaves, peak) in [
+            (5946, 3_113_302, 1 << 24, 3175),
+            (13_849, 8_998_378, 1 << 24, 3482),
+            (25_359, 11_271_772, 1 << 25, 5437),
+        ] {
+            let reserved = kernel_mib(rows, crate::Budget::padded_mib(cells), leaves);
+            assert!(reserved * 100 >= peak * 108, "{rows} rows: {reserved} MiB");
+        }
+    }
+
+    #[test]
     fn gkr_leaves_raise_the_reservation_for_the_same_rows_and_cells() {
         let (rows, fit) = (400_000, 12_000);
         assert!(kernel_mib(rows, fit, 1 << 27) > kernel_mib(rows, fit, 1 << 26));
@@ -2165,10 +2189,44 @@ mod tests {
 
     #[test]
     fn recursive_reservations_leave_headroom_over_scope_peaks() {
-        assert!(super::link_mib(24_000) * 100 >= 4195 * 103);
-        assert!(super::link_mib(24_001) > super::link_mib(24_000));
+        // The Link reservation is the measured maximum Link peak, 7,741 MiB, with the scope
+        // margin of 8% and at most one 256 MiB rounding step above it.
+        assert!(super::link_mib() * 100 >= 7741 * 108);
+        assert!(super::link_mib() * 100 < 7741 * 108 + 256 * 100);
         assert!(super::with_scope_margin(4000) >= 3863 * 11 / 10);
         assert!(super::with_scope_margin(2304) >= 2196 * 11 / 10);
+    }
+
+    /// The Link reservation is a measurement of Links verifying one kernel key with one Link key.
+    /// When either key's production pins change, this fails until the Link scope peak is
+    /// re-measured and `LINK_PEAK_MIB` and these pins are updated together.
+    #[test]
+    fn link_reservation_is_measured_for_the_pinned_keys() {
+        let pins: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../vlean-join/tests/join/tests/production_key_pins.json"
+        ))
+        .unwrap();
+        let measured = serde_json::json!({
+            "K": {
+                "cache": [149431476, 1551519526, 1640310391, 1577973625, 1891102983, 451677836,
+                    1270533128, 256511009],
+                "pre_hash": [615403286, 498318138, 183867311, 710293729, 1752827861, 422435548,
+                    1681630209, 187675972],
+            },
+            "L": {
+                "cache": [371309726, 1298006730, 1843402669, 1286551677, 1487007492, 254447550,
+                    564870945, 1097965947],
+                "pre_hash": [523438301, 1208558003, 1194659705, 656564886, 798336648, 1247376548,
+                    678892046, 1460789401],
+            },
+        });
+        for key in ["K", "L"] {
+            assert_eq!(
+                pins[key], measured[key],
+                "the {key} key changed: re-measure the Link scope peak on a proving run, then \
+                 update LINK_PEAK_MIB and these pinned values together"
+            );
+        }
     }
 
     #[test]

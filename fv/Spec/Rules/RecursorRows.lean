@@ -2,7 +2,7 @@
 Iota firing data and the three stuck-recursor guards.
 Rust: rule.rs Rule::iota and Rule::iota_k; rule/guard.rs Rule::stuck_recursor,
 Rule::stuck_opaque and Rule::successor_major; rule/string.rs Rule::string_major.
-Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
+Inspected at commit 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4.
 Assume validated slots and prefix-ordered arrays. recItem uses the constructor slot
 for the address in the authenticated item; this assumes unique addresses for validated
 slots. isInd stands for Slot.kind = IND independently of env.kind. exprPrivate is

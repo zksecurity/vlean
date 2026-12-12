@@ -39,9 +39,7 @@ impl Boundary {
             require(
                 !(has_judgment
                     && (admits_block_member()
-                        || cert.rules.iter().any(|r| {
-                            matches!(r.rule.as_str(), "adm-family-block" | "adm-nested-block")
-                        }))),
+                        || cert.rules.iter().any(|r| r.rule == "adm-family-block"))),
                 "judgment boundary in an inductive block admission",
             )?;
         }

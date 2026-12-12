@@ -28,12 +28,10 @@ impl Rule<'_> {
             Bus::AdmissionSpan,
             [c(1), block.clone(), self.rank.clone(), last.clone()],
         );
-        // Either seal completes the interval: `adm-family-block` (kind 0) or `adm-nested-block`
-        // (kind 1). Only a family seal provides the `FamilyGroup` that `adm-family` needs.
-        let seal_kind = self.s.flag(&self.g, "seal-kind");
+        // Only `adm-family-block` completes an interval.
         self.need(
             Bus::BlockDone,
-            [block.clone(), self.rank.clone(), last.clone(), seal_kind],
+            [block.clone(), self.rank.clone(), last.clone()],
         );
         self.need(Bus::Occurs, [ind.ty.clone(), block.clone(), c(0)]);
         self.check_formed_type(ind.ty.clone());
@@ -409,7 +407,7 @@ impl Rule<'_> {
                 private,
             ],
         );
-        self.give(Bus::BlockDone, [block, first, last, c(0)]);
+        self.give(Bus::BlockDone, [block, first, last]);
     }
 
     fn family_chain(context: &[E], j: E, flags: [E; 3], spec: D, rules: D, ax: E) -> Vec<E> {
@@ -534,6 +532,7 @@ impl Rule<'_> {
                 self.n("block"),
                 shared,
                 c(0),
+                nparams.clone() + c(1),
                 full_indices,
                 self.n("domains"),
                 terminal.clone(),
@@ -881,6 +880,7 @@ impl Rule<'_> {
                 self.n("block"),
                 params.clone(),
                 c(1),
+                c(0),
                 full_fields,
                 full_domains,
                 result.clone(),
@@ -914,6 +914,9 @@ impl Rule<'_> {
         self.family_minor(field_bound);
         self.before_recursor_checks(0..5);
         self.stage_slot(self.n("block"), ctor_id.clone(), self.n("ready"));
+        // CloseLam in family_minor checks loose indices. The equation check's
+        // LInstS on the same rhs rules out free locals and bounds the level
+        // parameters by the recursor's universe array.
         self.need(
             Bus::RecursorRuleCheck,
             [
@@ -1062,6 +1065,8 @@ impl Rule<'_> {
             Bus::Apps,
             [self.n("ctor_const"), full_fields, self.n("constructor")],
         );
+        let recursive_fields = self.n("recursive_fields");
+        self.need_locals_absent(recursive_fields.clone(), result_indices.clone());
         self.need(Bus::Apps, [motive, result_indices, self.n("at_result")]);
         self.ex(
             self.n("minor_result"),
@@ -1089,6 +1094,7 @@ impl Rule<'_> {
                 self.n("domains"),
                 hyps,
                 calls.clone(),
+                recursive_fields,
                 self.n("is_rec"),
             ]),
         );
@@ -1104,12 +1110,19 @@ impl Rule<'_> {
     pub(super) fn family_hyps(&mut self, form: &str) {
         let (fields, hyps, calls) = (self.n("fields"), self.n("hyps"), self.n("calls"));
         let domains = self.n("domains");
+        let recursive_fields = self.n("recursive_fields");
         let key = self
             .family_target_key()
             .into_iter()
             .chain([self.n("min_depth")]);
         let recursive = if form == "hyps-nil" {
-            for a in [fields.clone(), domains.clone(), hyps.clone(), calls.clone()] {
+            for a in [
+                fields.clone(),
+                domains.clone(),
+                hyps.clone(),
+                calls.clone(),
+                recursive_fields.clone(),
+            ] {
                 let [snoc, ..] = self.ea(a);
                 self.eq(snoc, c(0));
             }
@@ -1117,12 +1130,33 @@ impl Rule<'_> {
         } else {
             let (previous, x) = (self.n("previous_fields"), self.n("x"));
             self.array(false, fields.clone(), previous.clone(), x.clone());
-            self.ex(x, FVAR, &[]);
+            self.ex(x.clone(), FVAR, &[]);
             let ty = self.n("domain");
             let previous_domains = self.n("previous_domains");
             self.array(false, domains.clone(), previous_domains.clone(), ty.clone());
             let prior = self.s.flag(&self.g, "prior_rec");
             let block = self.n("block");
+            let prior_recursive = if form == "hyps-rec" {
+                let prior_recursive = self.n("previous_recursive_fields");
+                self.array(false, recursive_fields.clone(), prior_recursive.clone(), x);
+                prior_recursive
+            } else {
+                recursive_fields.clone()
+            };
+            let subject = if form == "hyps-plain" {
+                ty.clone()
+            } else {
+                // Closing the walked Pi does not remove earlier field depths:
+                // the abstracted arguments are all above the field telescope.
+                self.need_locals_absent(prior_recursive.clone(), self.n("argument_domains"));
+                self.n("terminal")
+            };
+            let nil = self.n("nil");
+            let [snoc, ..] = self.ea(nil.clone());
+            self.eq(snoc, c(0));
+            let subject_array = self.n("subject");
+            self.array(false, subject_array.clone(), nil, subject);
+            self.need_locals_absent(prior_recursive.clone(), subject_array);
             let (prev_hyps, prev_calls, recursive) = match form {
                 "hyps-plain" => {
                     self.need(Bus::Occurs, [ty, block, c(0)]);
@@ -1148,14 +1182,20 @@ impl Rule<'_> {
             self.premise(
                 0,
                 Bus::FamilyHyps,
-                key.clone()
-                    .chain([previous, previous_domains, prev_hyps, prev_calls, prior]),
+                key.clone().chain([
+                    previous,
+                    previous_domains,
+                    prev_hyps,
+                    prev_calls,
+                    prior_recursive,
+                    prior,
+                ]),
             );
             recursive
         };
         self.conclusion(
             Bus::FamilyHyps,
-            key.chain([fields, domains, hyps, calls, recursive]),
+            key.chain([fields, domains, hyps, calls, recursive_fields, recursive]),
         );
     }
 
@@ -1188,6 +1228,7 @@ impl Rule<'_> {
                 ty,
                 block.clone(),
                 nil,
+                c(0),
                 c(0),
                 args,
                 self.n("argument_domains"),

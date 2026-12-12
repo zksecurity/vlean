@@ -2,7 +2,7 @@
 Common quotient reduction premises and the Quot.ind rule.
 Rust: rule/quotient.rs Rule::quotient_reduction; rule.rs Rule::reduction;
 crates/vlean-hash/src/quotient.rs quotient package pins.
-Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
+Inspected at commit 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4.
 Assume validated slot addresses, level arities and prefix-ordered arrays. Recursive
 bus facts are parameters. Lift takes two universes, induction and mk take one each.
 Judgments defines LiftStep, which checks the representative when positivity does

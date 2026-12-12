@@ -1,7 +1,7 @@
 /-
-Positive comparisons for the planned public nested rule. Rust has not
-implemented this replacement. These derivations compare encoded public
-terms; they contain neither conversion verdicts nor internal names.
+Positive comparisons for the public nested rule. These derivations compare
+encoded public terms; they contain neither conversion verdicts nor internal
+names.
 
 Only the measured cases are included: equality, sort levels and Pi shapes,
 two-argument identity wrappers, closed monomorphic value aliases, shared

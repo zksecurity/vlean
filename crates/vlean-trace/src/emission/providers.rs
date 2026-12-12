@@ -18,12 +18,7 @@ pub(crate) fn conclusion(
     };
     let schema = vlean_cert::schema::catalog().rule(&row.rule).unwrap();
     let mut args = Vec::with_capacity(fields.len());
-    let original_visit = bus == "NestedVisit" && row.fields["original"] == Field::Integer(1);
     for &field in fields {
-        if original_visit && matches!(field, "local_sources" | "recipe") {
-            args.push(0);
-            continue;
-        }
         match row.fields.get(field) {
             Some(Field::Integer(n)) => {
                 let sort = match schema.fields.get(field) {
@@ -416,42 +411,6 @@ mod tests {
     }
 
     #[test]
-    fn block_type_providers_include_the_member_specifications() {
-        let env = crate::env::Env::default();
-        let data = Inputs {
-            store: &env.store,
-            locals: &Default::default(),
-            openings: &Default::default(),
-            expressions: &[None],
-            levels: &[None],
-        };
-        let mut event = RecordedRule {
-            instance: RuleInstance {
-                rule: "block-type".into(),
-                rank: None,
-                fields: [("c", 1), ("u", 0), ("params", 0), ("count", 1), ("i", 0)]
-                    .into_iter()
-                    .map(|(k, v)| (k.to_owned(), Field::Integer(v)))
-                    .collect(),
-            },
-            scope: vec![],
-            source_scope: None,
-        };
-        let mut providers = Providers::default();
-        for limb in [1, 2] {
-            event
-                .instance
-                .fields
-                .insert("specs".into(), Field::Digests(vec![[limb; 8]]));
-            let fact = providers.fact(&event, &data).unwrap().unwrap();
-            assert_eq!(providers.rank(&fact), None);
-            providers.insert(fact, 0);
-        }
-        let fact = providers.fact(&event, &data).unwrap().unwrap();
-        assert_eq!(providers.rank(&fact), Some(0));
-    }
-
-    #[test]
     fn positional_local_identity_preserves_ambient_variables_and_carried_types() {
         let mut env = crate::env::Env::default();
         let u = env.store.levels.mk(LevelNode::Param(17));
@@ -539,18 +498,8 @@ mod tests {
                     | "recursor-rule"
                     | "recursor-direct-rule"
                     | "ctor-parent"
-                    | "nested-map-seal"
-                    | "nested-spec-nil"
-                    | "nested-spec-ctor-nil"
-                    | "nested-spec-ctor-step"
-                    | "nested-spec-member"
-                    | "nested-spec-root"
-                    | "adm-nested-block"
+                    | "block-spec-prefix"
                     | "nested-stage"
-                    | "nested-publish-type"
-                    | "nested-publish-aux"
-                    | "nested-publish-ctor"
-                    | "nested-publish-rule"
                     | "admission-span"
                     | "inductive-interfaces"
                     | "adm-family-type"
@@ -561,7 +510,7 @@ mod tests {
                     | "adm-quot-mk"
                     | "adm-quot-lift"
                     | "adm-quot-ind"
-            );
+            ) || name.starts_with("np-");
             assert_eq!(
                 super::super::projection_key::projection(name).is_none(),
                 published,

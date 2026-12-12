@@ -43,6 +43,7 @@ pub(super) struct FieldView {
     fields: RowFields,
     premises: Vec<(usize, u64)>,
     args: Vec<E>,
+    argument_domains: u64,
     terminal: E,
 }
 
@@ -68,9 +69,12 @@ impl Recording {
     ) -> R<Vec<Recursion>> {
         let mut hypotheses = Vec::with_capacity(fields.len());
         for (&x, &domain) in fields.iter().zip(domains) {
-            if !self.occurs(tc, domain, ctx.members)?
-                || crate::lenient::skip(crate::lenient::Check::ForgePlainField)
-            {
+            let forge_plain = crate::lenient::skip(crate::lenient::Check::ForgePlainField);
+            #[cfg(feature = "certificate-test-support")]
+            let forge_plain = forge_plain
+                && !(crate::certificate::test_support_forge_separation()
+                    && matches!(tc.env.store.node(tc.env.store.app_fn(domain)), ExprNode::Const(name, _) if ctx.targets.iter().any(|t| t.name == name)));
+            if !self.occurs(tc, domain, ctx.members)? || forge_plain {
                 hypotheses.push(Recursion::Plain);
                 continue;
             }
@@ -155,6 +159,7 @@ impl Recording {
                 block: ctx.members,
                 shared: &[],
                 raw: false,
+                index_start: None,
             },
         )?;
         if telescope.result != cursor {
@@ -168,12 +173,10 @@ impl Recording {
         {
             return Self::unsupported("recursive field has a nonpositive argument domain");
         }
+        let argument_domains = self.expression_array(&telescope.domains);
         let fields = vec![
             ("args", self.expression_array(&args)),
-            (
-                "argument_domains",
-                self.expression_array(&telescope.domains),
-            ),
+            ("argument_domains", argument_domains),
             ("cursor", cursor as u64),
             ("terminal", terminal as u64),
             ("nil", 0),
@@ -182,6 +185,7 @@ impl Recording {
             fields,
             premises,
             args,
+            argument_domains,
             terminal,
         })
     }
@@ -250,18 +254,20 @@ impl Recording {
         fields: &[E],
         domains: &[E],
         hypotheses: &[Recursion],
-    ) -> R<(Vec<E>, bool, u64)> {
+    ) -> R<(Vec<E>, u64, bool, u64)> {
         let mut context = ctx.key.to_vec();
         context.push(("min_depth", ctx.min_depth));
         let (mut field_array, mut hyps, mut call_array) = (0, 0, 0);
         let mut calls = Vec::new();
         let mut domain_array = 0;
+        let mut recursive_fields = 0;
         let mut row = context.to_vec();
         row.extend([
             ("fields", field_array),
             ("domains", domain_array),
             ("hyps", hyps),
             ("calls", call_array),
+            ("recursive_fields", recursive_fields),
         ]);
         let mut rank = self.push(tc, "family-hyps-nil", &row, &[], true)?;
         let mut recursive = false;
@@ -281,8 +287,21 @@ impl Recording {
                 ("previous_domains", previous_domains),
             ]);
             let mut premises = vec![(0, rank)];
+            let subject = match hypothesis {
+                Recursion::Plain => domain,
+                Recursion::Erased(view) | Recursion::Recursive(view, _) => {
+                    self.record_locals_absent(tc, recursive_fields, view.argument_domains)?;
+                    view.terminal
+                }
+            };
+            let subject = self.expression_snoc(0, subject);
+            self.record_locals_absent(tc, recursive_fields, subject)?;
+            row.push(("subject", subject));
             let form = match hypothesis {
-                Recursion::Plain => "family-hyps-plain",
+                Recursion::Plain => {
+                    row.push(("nil", 0));
+                    "family-hyps-plain"
+                }
                 Recursion::Erased(view) => {
                     row.extend(&view.fields);
                     premises.extend(&view.premises);
@@ -295,6 +314,8 @@ impl Recording {
                     recursive = true;
                     let previous_hyps = hyps;
                     let previous_calls = call_array;
+                    let previous_recursive_fields = recursive_fields;
+                    recursive_fields = self.expression_snoc(recursive_fields, x);
                     let rec_applied = ctx.rec_apps[h.target];
                     let target = ctx.targets[h.target];
                     let rec_at_ix = self.apps(tc, rec_applied, &h.indices)?;
@@ -312,6 +333,7 @@ impl Recording {
                         ("nidx", target.nidx as u64),
                         ("previous_hyps", previous_hyps),
                         ("previous_calls", previous_calls),
+                        ("previous_recursive_fields", previous_recursive_fields),
                         ("h", h.local as u64),
                         ("hyp_ty", h.ty as u64),
                         ("recur_call", call as u64),
@@ -326,9 +348,13 @@ impl Recording {
                     "family-hyps-rec"
                 }
             };
-            row.extend([("hyps", hyps), ("calls", call_array)]);
+            row.extend([
+                ("hyps", hyps),
+                ("calls", call_array),
+                ("recursive_fields", recursive_fields),
+            ]);
             rank = self.push(tc, form, &row, &premises, true)?;
         }
-        Ok((calls, recursive, rank))
+        Ok((calls, recursive_fields, recursive, rank))
     }
 }

@@ -224,6 +224,19 @@ impl Member<'_> {
         self.need(Bus::Address, std::iter::once(eq).chain(pkg.eq));
         self.need(Bus::ExprHash, std::iter::once(eq_slot[2]).chain(pkg.eq_ty));
         self.premise(0, Bus::ConstType, [eq, F::ONE, eq_slot[2]], F::ONE);
+        if i == 2 {
+            let k = self.input("k");
+            let ctor = self.slot(k);
+            let mk = &pkg.members[1];
+            self.eq(ctor[0], f(QUOT + 1));
+            self.need(Bus::Address, std::iter::once(k).chain(mk.hashes.address));
+            self.premise(
+                2,
+                Bus::ConstType,
+                [k, f(mk.universes as u32), ctor[2]],
+                F::ONE,
+            );
+        }
         let slot = self.slot(id);
         self.eq(slot[0], f(QUOT + i as u32));
         self.eq(slot[1], F::from_u64(m.universes));

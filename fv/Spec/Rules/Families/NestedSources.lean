@@ -1,8 +1,8 @@
 /-
-Finite source views for the planned public nested-admission rule. Rust has
-not implemented this replacement. These are data reconstructed from public
-slot indices, stored types and positive facts of the preceding context.
-They are not an environment obtained by running another checker.
+Finite source views for the public nested-admission rule. These are data
+reconstructed from public slot indices, stored types and positive facts of
+the preceding context. They are not an environment obtained by running
+another checker.
 
 Positional names below encode slot indices. Declared names and the proof's
 internal name assignment do not affect this encoding. The source group

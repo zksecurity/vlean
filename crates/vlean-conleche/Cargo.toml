@@ -1,0 +1,9 @@
+[package]
+name = "vlean-conleche"
+description = "Rust mirrors of the con-leche pure functions that the Lean nested rule mentions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]

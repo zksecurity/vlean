@@ -23,7 +23,7 @@ structure PrivateMutualFamily (roles : Roles) (annotations : Nat → Option Nat)
   members : ∀ (i : Nat) m ml, b.members[i]? = some m → L.members[i]? = some ml →
     MutualMemberCheckWith annotations (privateMutualStage before b roles b.formers)
       (privateMutualStage before b roles b.entries) b L i m ml added
-  -- rule/family.rs:558–561,594–598,687,722
+  -- rule/family.rs:559–562,595–599,688,723
   recursive : b.recursive = L.members.any fun ml => ml.ctors.any (·.recursive)
   -- rule/family.rs:385–393: with two members subsingleton elimination is off.
   large : b.large = positive L.blockLevel

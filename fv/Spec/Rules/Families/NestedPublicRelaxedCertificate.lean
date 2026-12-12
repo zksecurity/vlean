@@ -1,7 +1,7 @@
 /-
-Planned public nested admission: the relaxed certificate. Rust has not
-implemented this replacement; the current circuit still compiles a private
-mutual block. This module does not change admission.
+Public nested admission: the relaxed certificate. The circuit implements it
+in crates/vlean-circuit/src/rule/nested_public/ (fv/README.md, docs/rules.md
+section 9.5).
 
 Encoding, views and declared names are those of `NestedPublicLayout`. Every
 typing, normalization and comparison judgment is read at one of six fixed

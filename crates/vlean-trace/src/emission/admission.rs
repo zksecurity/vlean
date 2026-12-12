@@ -273,17 +273,25 @@ impl Recording {
             let eq_rank = self.constant_fact_rank(eq)?;
             let eq_name = eq.name;
             let (sort, check) = self.infer(tc, c.ty, false)?;
-            let rank = self.push_with_floor(
-                name,
-                &[
-                    ("c", c.name as u64),
-                    ("eq", eq_name as u64),
-                    ("S", sort as u64),
-                ],
-                &[(0, eq_rank), (1, check)],
-                true,
-                self.last_admission_rank,
-            )?;
+            let mut fields = vec![
+                ("c", c.name as u64),
+                ("eq", eq_name as u64),
+                ("S", sort as u64),
+            ];
+            let mut premises = vec![(0, eq_rank), (1, check)];
+            if k == crate::env::QuotKind::Lift {
+                let mk = tc
+                    .env
+                    .prims
+                    .quot_mk
+                    .and_then(|n| tc.env.get(n))
+                    .filter(|c| matches!(c.kind, ConstKind::Quot(crate::env::QuotKind::Ctor)))
+                    .ok_or_else(|| KernelError::operational("Quot.lift requires Quot.mk".into()))?;
+                fields.push(("k", mk.name as u64));
+                premises.push((2, self.constant_fact_rank(mk)?));
+            }
+            let rank =
+                self.push_with_floor(name, &fields, &premises, true, self.last_admission_rank)?;
             self.publish_admission(c, k.slot_kind(), None, axioms, rank, false);
             return Ok(rank);
         }
@@ -334,6 +342,37 @@ impl Recording {
         let rank = self.push_with_floor(name, &fields, &ps, true, self.last_admission_rank)?;
         self.publish_admission(c, kind, value, axioms, rank, false);
         Ok(rank)
+    }
+
+    /// Admit a nested block that the Lean nested rule certifies (`crate::nested_public`): its
+    /// admission span opens at the next free rank `first`, and each member is admitted at
+    /// `q = first + 1`, where the seal's publication rows install it. The block's rows are
+    /// emitted from its certificate when the batch is materialized. Returns `(first, q)`.
+    pub(crate) fn admit_nested_members(
+        &mut self,
+        env: &Env,
+        members: &[(&ConstInfo, SlotKind)],
+    ) -> R<(u64, u64)> {
+        // The kernel's native nested check discards only its own scratch suffix of the arena;
+        // its rollback advances the arena generation while every earlier recorder handle
+        // survives.
+        if self.arena_retention.is_some() {
+            self.arena_retention = Some(env.store.retention_stamp());
+        }
+        let used = self
+            .rules
+            .iter()
+            .filter_map(|r| r.instance.rank)
+            .max()
+            .unwrap_or(0)
+            .max(self.last_admission_rank);
+        let overflow = || KernelError::operational("emission rank overflow".into());
+        let first = used.checked_add(1).ok_or_else(overflow)?;
+        let q = first.checked_add(1).ok_or_else(overflow)?;
+        for (member, kind) in members {
+            self.publish_admission(member, kind.clone(), None, member.name as u64, q, false);
+        }
+        Ok((first, q))
     }
 
     pub(super) fn publish_admission(

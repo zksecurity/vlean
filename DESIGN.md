@@ -78,7 +78,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (252 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (254 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -319,8 +319,8 @@ Divergences are maintained as an explicit list, in the manner of lean4lean's `di
 | C++ evaluation guards depend on the search path. Lean rejects `powGuard : Nat.pow 2 4294967296 = Nat.pow 2 (Nat.succ 4294967295) := rfl` because it evaluates the power, and K rejects it too. Wherever K evaluates, unfolds or compares a primitive application, or reduces it as a successor major premise, it requires the kernel's `reduce_nat` to pass there. Every comparison starts from terms that the kernel's `whnf_core` leaves unchanged, so K also rejects `Nat.rec 0 (fun _ ih => ih) (Nat.pow 2 4294967296) = Nat.rec (0 + 0) (fun _ ih => ih) (Nat.pow 2 4294967296) := rfl`. A free variable exempts a comparison only outside eager mode (`docs/rules.md` section 7.4). Unhashed reducibility hints and the kernel's fixed search still decide some evaluations K does not see: with `f n := 0`, applying `f` to both sides makes `rfl` succeed with `abbrev` and fail with `regular 1`. | K admits the `f` declaration in both cases by unfolding `f`. More generally K can admit a declaration whose guard fires only in a part of Lean's search that K's derivation does not contain: an abandoned argument comparison, the side the hints unfold first, a failed structure eta or unit-like test, the type comparison of proof irrelevance, or a reduction inside `infer_type`. The pinned examples cover argument comparison before the unit-like test, K-like recursors, let-bound variables, and congruence on function parts Lean unfolds first. `stuck-rec-opaque` also abstracts from Lean's unfolding of a theorem in the major premise, which depends on the theorem's proof. See `docs/rules.md` section 7.4. Recursion depth and heartbeat limits are not modelled. |
 | Theorem bodies are never unfolded. | Completeness risk only. The native survey accepted all 739,452 declarations of pinned Mathlib with theorems opaque (decision 6, section 11.11). |
 | `let` is typed and reduced by substituting the value, with no let-bound free variables. | Inferred types differ syntactically from the C++ kernel's but are definitionally equal. |
-| Declarations are identified by name and content. Each public slot in a batch has a distinct name, including imported slots and every public inductive member. Kernel-reserved names require their pinned Init addresses on every slot. | Private auxiliary-family slots used to check nested inductives have no kernel environment entry. Each private family must be consumed by a completed nested admission in the same proof. Restored auxiliary recursors are public. The tree is addressed by content, so different batches can contribute leaves for the same non-reserved name. A name conflict with an indirect dependency outside the batch can evade the freshness check. |
-| K opens admitted names and restricts the names of constructors copied during nested translation (section 8.10). | Lean permits standalone declarations rooted at `_nested` and some constructor suffixes that K excludes. K requires nonanonymous inductive names. A macro-scoped inductive name requires a literal sort as its declared type. A nested container's constructors must be immediate children of their type. String suffixes containing an underscore must end in something other than an ASCII digit. These restrictions keep generated auxiliary type, constructor and recursor names distinct. Ordinary constructor admission permits private and independently named constructors. |
+| Declarations are identified by name and content. Each public slot in a batch has a distinct name, including imported slots and every public inductive member. Kernel-reserved names require their pinned Init addresses on every slot. | A nested block's auxiliary types are not slots; its auxiliary recursors are public slots, as in Lean's environment. No private family can be sealed (`docs/rules.md` sections 3.9 and 9.3). The tree is addressed by content, so different batches can contribute leaves for the same non-reserved name. A name conflict with an indirect dependency outside the batch can evade the freshness check. |
+| K opens admitted names and restricts some names (section 8.10). | Lean permits standalone declarations rooted at `_nested`, which K excludes. K requires nonanonymous inductive names. A macro-scoped inductive name requires a literal sort as its declared type. Ordinary constructor admission permits private and independently named constructors. |
 | `unsafe` and `partial` declarations are not admitted: the importer drops them and no rule admits them. | A safe declaration cannot mention them (section 3.3), so nothing provable is lost. |
 | Targets kernel semantics of Lean v4.35 or later. | v4.34 fixed kernel soundness bugs (reported). |
 
@@ -760,7 +760,8 @@ and they are opened by leaf position.
 including its public types, constructors and recursors. K permits selective export because
 its conclusion speaks only about the exported leaves. The planner checks the public
 member sequence against the input after omitting cores already in the base so that readiness and strict exclusion apply to the same
-indivisible unit. A nested block's private shadow members stay inside K.
+indivisible unit. A nested block's public members are its original types and constructors
+and all of its recursors, the auxiliary ones included.
 
 **Batch selection.** The planner proposes contiguous ranges in export order using the
 expression-node counts of admission units. It records each proposed batch in export
@@ -1028,7 +1029,7 @@ ordered by identifier, so they need no rank.
 | `Inst(e, sigma, k) = e'` | sigma is an array of n expressions, each with `lbr` zero. Bound variable k + j becomes `sigma[j]` for j below n. k grows by one under each binder. There is no rule for a bound variable at k + n or above, so a fact exists only when `lbr(e)` is at most k + n, and no index is ever lowered. |
 | `Abs(e, sigma, d, k) = e'` | the opposite direction. sigma is an array of n free-variable nodes with fv-levels d + n - 1 down to d (innermost binder first). The node `sigma[j]`, matched by identifier, becomes bound variable k + j. k grows by one under each binder. Every other node is unchanged. The caller must check that `fvb(e')` is at most d. |
 | `LInst(e, ls) = e'` | replace universe parameter i by `ls[i]` in every level inside e, without normalising. Defined when `lpb(e)` is at most the length of ls. A companion fact does the same on a single level. Used only to rename an inductive's parameters into its recursor's scope, where the kernel does not instantiate. |
-| `LInstS(e, ls) = e'` | the substitution as Lean's `instantiate_lparams` performs it with argument levels that share no object with the constant: every `max` or `imax` node that mentions a parameter is rebuilt by exactly the kernel's `mk_max` or `mk_imax` (`docs/rules.md` section 3.10). Used for constant types, definition values, recursor rules, projections and nested specialization. |
+| `LInstS(e, ls) = e'` | the substitution as Lean's `instantiate_lparams` performs it with argument levels that share no object with the constant: every `max` or `imax` node that mentions a parameter is rebuilt by exactly the kernel's `mk_max` or `mk_imax` (`docs/rules.md` section 3.10). Used for constant types, definition values, recursor rules and projections. |
 | `Spine(e) = (head, args)` | e is `head` applied to the entries of the array `args` in order, and `head` is not an application. Used in both directions. |
 | `OpenTele` | a relation that opens a Pi telescope prefix against an array of fresh or shared locals, relative to an inductive block (rule catalog section 3.9). Closing is `ClosePi` and `CloseLam`. |
 | `Occurs(e, block) = bit` | 1 if a constant node for one of the block's inductive slots occurs in e, otherwise 0. A total function: both values are certified. |
@@ -1225,26 +1226,14 @@ positivity check. Judgment premises still use the ordinary strict rank ordering.
    each recursor type must check and each computation rule must preserve types, against
    provisional constant types of all members, before the block is published.
 
-Mutual blocks fit this scheme directly. Nested inductives are handled as the kernel does: the
-prover supplies the auxiliary mutual block and the map between nested applications and auxiliary
-types, and the circuit checks the translation in both directions with a term-replacement relation.
-The auxiliary block is admitted with private slots. Its family seal binds their visibility;
-private slots cannot cross the boundary or occur in public types, values or computation rules.
-Container copies and unexpanded constructor types must also be free of private slots.
-Public constructor and recursor types are staged within the nested admission interval so the
-publication rows can require a fresh check of the restored constructor types, recursor types
-and computation rules. A specification fold hashes the
-original types and constructors into the structural root and collects the block's axiom set. A
-constant-width seal (`adm-nested-block`) then starts two same-rank publication chains with
-fixed-multiplicity links: one step per public recursor (publishing the original type with its
-recursor, or an auxiliary recursor) and one step per recursor rule (publishing the original
-constructor with its rule). Every published fact therefore lies on a chain that starts and ends
-at a valid seal (`docs/rules.md` section 9.3). The seal's completion fact `BlockDone` carries the
-kind of seal; the provisional type facts accept either kind and the family member rules only a
-family seal. The block's address and member infos are specified in `docs/hashing.md` section 8.
-The address also binds the relative interfaces of the public members, including the restored
-types and rules of auxiliary recursors. Equivalent universe spellings can produce distinct
-addresses (section 11.9).
+Mutual blocks fit this scheme directly. Nested blocks do not: K admits them through a
+port that follows the nested rule of `fv/Spec`, a public certificate, case by case (with the
+departures listed in `docs/rules.md` section 9.5), in place of the private
+compile/check/restore pipeline that mirrored the kernel's `elim_nested_inductive_fn`, which is
+removed (section 11.9, `docs/rules.md` section 9.5).
+The block's address and member infos are specified in `docs/hashing.md` section 8.
+The address also binds the relative interfaces of the public members, including the types and
+rules of auxiliary recursors (`docs/hashing.md` section 8).
 
 All of this is cold-path: inductive declarations are a small fraction of a library. The rules are
 numerous but each is a small step over the same stores and structural relations as the hot path.
@@ -1309,31 +1298,30 @@ the canonical Eq block member and the four addresses derived from its quotient
 package. K reserves these 30 names for every slot, including imports and unpublished slots. It also reserves
 `outParam`, `semiOutParam`, `optParam` and `autoParam`, which Lean strips when deriving
 inductive telescopes, and `eagerReduce`, which selects eager argument conversion.
-For these 35 names only the genuine Init v4.36.0 address is admissible. The slot
+The canonical `Quot.sound` axiom is also protected. For these 36 names only the genuine Init
+v4.36.0 address is admissible. The slot
 store compares the full name digest before requiring the pinned address.
 The annotation rules use the authenticated address and exact application arity.
 A direct external field must be unchanged by annotation stripping. Other fields
 use family admission, whose telescope checks definitional equality and uses the
-stripped domain in the derived recursor. Its major premise keeps the inductive type.
+stripped domain in the derived recursor. The carried annotation, when changed, and every opened index domain
+must themselves check as types. The major premise keeps the inductive type. Generated
+recursor equations are closed over the recursor universes. A recursive field may not
+occur in a later walked domain or a result index. Admitting `Quot.lift` also reads the
+canonical `Quot.mk` type.
 
 Lean obtains the Eq constructor from its inductive declaration. The Eq pin
 already binds that constructor. Lean uses `dontcare` for unused substitution
 entries, and the prefixes `_ind_fresh` and `_nested_fresh` for local names.
 Lean also rejects any constant or projection owner rooted at `_nested` in an
 inductive type or constructor type. K excludes that root component at every
-slot admission, including private members, so no leaf can introduce such a
-reference. Lean allows the standalone declaration itself. K requires nonanonymous
+slot admission, so no leaf can introduce such a reference. Lean allows the standalone declaration itself. K requires nonanonymous
 inductive names to keep temporary types inside that namespace. An inductive name for which Lean’s `Name.hasMacroScopes` holds is allowed only
 when its declared type is a sort. Such a type has no parameter binders. Since
-mutual members share a parameter count, its block cannot serve as a nested container. Lean’s `appendIndexAfter`
-modifies the base of a scoped name and then reconstructs its scope components.
-On an unscoped container, the generated name always ends in a string
-`…_<index>`. A numeral-ending container gains a new string component `_<index>`. At a nested site
-K opens the source type and constructor names from their block commitment.
-A copied constructor must extend its owner by one numeral or string component.
-A string containing an underscore cannot end in an ASCII digit. This excludes
-potential collisions with temporary types ending in `_<index>`. Ordinary blocks
-can still publish constructors outside their owner's namespace.
+mutual members share a parameter count, its block cannot serve as a nested container.
+The nested certificate publishes no auxiliary type and no copied constructor: the only
+generated names it publishes are the auxiliary recursors' `rec_<k>`. Blocks can publish
+constructors outside their owner's namespace.
 
 ### 8.11 Batch boundary and public values
 
@@ -1392,7 +1380,7 @@ Budgets per kernel proof under the app preset:
   interactions per row this is about 2 x 10^8 rows, well before the cell limit of 3.4 x 10^10 is
   reached. **Interactions per row are the quantity to minimise.**
 
-K registers 252 AIRs, 4 below the recursion verifier's 256-child-AIR limit (section 8.13), and
+K registers 254 AIRs, 2 below the recursion verifier's 256-child-AIR limit (section 8.13), and
 so exceeds the preset's 100-AIR assumption. The soundness level of the actual verifying key is
 therefore computed and required to be at least 100 bits. K's own key generation in
 `vlean-circuit` does not check it: the check is made when L is built over K
@@ -1526,7 +1514,10 @@ block-relative digest AIRs, quotients, Strings, level simplification, and natura
 arithmetic. The hot base calculus stays one AIR per rule: stores, expression and level digests,
 `inst-*`, `abs-*`, `linst*`, `get-*`, `spine-*`, the level rules, `check-*`, `infer-*`, the base
 `red-*` and `defeq-*` rules, the original iota, projection and structure eta rules, and the
-admission rules of axioms, definitions, theorems, and opaque constants.
+admission rules of axioms, definitions, theorems, and opaque constants. The rules of the
+nested certificate (`docs/rules.md` section 9.5) are in 15 groups `group-np-*`, one per family
+except that `header` and `seal`, `classes` and `generator`, and `iota` and `tables` share one;
+with the restored standalone `block-spec-prefix` they bring K from 238 to 254 AIRs.
 
 A group is active in a batch exactly when the batch's certificate has a row of one of its
 members. Buses that standalone rules outside admission consume but only group members provide
@@ -1617,8 +1608,8 @@ selected for export, at a rank strictly below the exported judgment's provider
 rank. The cutter may raise a provider rank consistently with its consumers or
 move the piece after the declaration. This ordering also applies when the
 deriving rule inspects only constant syntax. An address supplied without an
-import or completed admission, block-relative self references and private
-nested copies cannot supply this binding. To keep the scope check simple, K
+import or completed admission and block-relative self references cannot supply
+this binding. To keep the scope check simple, K
 forbids any judgment boundary in a batch that admits an inductive block,
 including direct and nested blocks. The exclusion is enforced on constrained
 batch data shared by all relevant providers, including seals, independently of
@@ -1870,7 +1861,7 @@ premises. A native experiment glued a producer and consumer with disjoint
 expression, level, array, slot and axiom-set ids, raising consumer ranks and
 replaying red-delta from a producer slot through a different consumer slot.
 
-Decision 52 permits two restored nested-recursor interfaces at the same
+Decision 52 permits two nested-recursor interfaces at the same
 address, with different but equivalent universe spellings. Suppose the
 producer obtains a check-const premise from the first interface and the
 consumer obtains another check-const premise for the same expression id
@@ -1924,9 +1915,9 @@ ordinary level digests and two independently range-checked offsets. The rule
 AIRs consume their original local tuples. The block exclusion is enforced
 through a batch mode: every judgment opening looks up mode one from the single
 valid row of the required exports AIR, and every admitted inductive,
-constructor or recursor slot and both staged seal AIRs require mode zero. This
-covers orphan seals, helpers requiring completion, direct blocks and private
-nested copies. The slot condition applies only to admitted members. Quotient
+constructor or recursor slot, the family seal (`adm-family-block`) and the nested
+certificate's admission row (`np-seal-adm`) require mode zero. This covers orphan seals,
+helpers requiring completion and direct blocks. The slot condition applies only to admitted members. Quotient
 point admissions retain their existing checks.
 
 An OpenExprHash record contains the node id, a slot-rank bound and eight digest
@@ -2003,7 +1994,7 @@ Known constraints:
   cached-trace and public-value layouts. Key generation must reproduce the recursive VK,
   including its pre-hash, when rebuilt over itself (section 10.7). A required AIR exposes the
   layer flag (section 12, item 3).
-- A child may have at most 256 AIRs. K has 252, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
+- A child may have at most 256 AIRs. K has 254, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
 - The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
@@ -3101,14 +3092,13 @@ its terminal index to equal count; the reference checker checks the same list le
 ### 10.15 Admission batches and the K memory budget
 
 K accepts multiple ordinary, mutual and nested inductive blocks in one proof.
-The container premises of a nested site, its copied members and its constructor
-seal use the provider's admission rank, or zero for an import. The block facts
+A nested certificate reads the context before its block at rank `first`, and
+its admission and publication rows are at `q` (`docs/rules.md` section 9.5);
+imports have rank zero. The block facts
 include the structural root. The member address opening combines it with the interface root
 before checking `ADDR_MEMBER` (`docs/hashing.md` section 5.2). Disjoint admission spans and strict premise ranks order
-these uses. Each nested expansion allocates a fresh private namespace. The
-emitter retains the namespaces until the batch is materialized and restores
-the frozen boundary, temporary constants, names and scratch store on success
-or error. K's export selection can omit ordinary public members. Section 7.8 gives
+these uses. The recorder emits a nested certificate's rows when the batch is
+materialized. K's export selection can omit ordinary public members. Section 7.8 gives
 the planner's whole-public-unit policy: the reference checker accepts a
 certificate that exports only part of a public block. Plan validation requires every
 missing public member, in admission order. An ordinary family whose constructor mentions a previously
@@ -3124,6 +3114,11 @@ and aims at 88% of the row and variable memory budgets. For R rule rows and X
 estimated expression rows, the variable memory model uses 1,000,000 + 160R + 256X
 padded cells with X estimated at half the rule count. The total estimate includes
 a fixed 1,700 MiB reserve and ceil(112 × cells / 2²⁰) MiB for the variable part.
+
+A nested block is one admission unit, so the planner cannot split it. Measured on 2026-12-11
+under a 14 GB memory scope: one kernel proof of `Lean.PersistentHashMap.Node` (25,359 rows)
+proved and verified at a 5.7 GB peak, and `Lean.Json` (50,202 rows) did not fit in 14 GB. These
+are measurements on one machine, not guarantees.
 
 The planner checks the recorded rule count and measures the exact padded K shape
 without constructing the trace matrices for ordinary batches. K checks the shape
@@ -3173,9 +3168,7 @@ multiplicities account for all uses. Every optional expression comparison uses
 a single field scope. Within that scope positional translation is injective on
 raw terms, since a parameter position identifies one name, constructors are
 interned and an opening identifies its domain and depth, so raw optional-premise
-decisions agree with their wire guards. K and reference replay use zero for the
-local sources and recipe of an original nested member, and the recorder applies
-the same mask.
+decisions agree with their wire guards.
 
 On the matched strict 3,450-unit prefix, reuse reduced the certificates from
 4,084,892 to 2,613,970 rule rows ([measurement records](docs/reports/certificate-reuse.md)).
@@ -3189,13 +3182,15 @@ assumption is exceeded (section 8.12). Registered budgets:
 
 | Key | AIRs | Registered columns / interaction slots / scalar constraints | Constraint-DAG rows cached by the parent | VK-specific bits |
 |---|---:|---:|---:|---:|
-| K | 252 | 29,073 / 12,295 / 14,176 | 176,925 | 100.089831 |
-| L | 47 of 50 | 1,994 of 2,000 / 638 / 2,655 | 25,668 | 100.011720 |
+| K | 238 (before the nested port) | 25,146 / 9,841 / 12,446 | 148,520 | 100.089831 |
+| L | 47 of 50 | 1,994 of 2,000 / 638 / 2,655 | 25,524 | 100.011720 |
 | J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,460 | 100.107973 |
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,426 | 100.107973 |
 
-K uses 191 buses. Its largest individual width, interaction count and scalar constraint count are
-791, 741 and 761. Every
+K's figures above were measured before the nested certificate (`docs/rules.md` section 9.5)
+added 16 AIRs and 253 buses; K now has 254 AIRs and 418 buses, and its columns, DAG rows and
+VK-specific bits have not been re-measured. Before the port K used 165 buses, and its largest
+individual width, interaction count and scalar constraint count were 791, 741 and 761. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
 plus one cached, within 512 (its final query table is in section 10.9). The
 `judgment_boundary_production_key_pins` test in `vlean-join` checks all four
@@ -3574,42 +3569,62 @@ the corresponding lean4lean well-formedness model remains unfinished.
 
 ### 11.9 Nested inductive admission
 
-The recorder compiles each nested declaration into an ordinary checked mutual family. It records
-discovery in Lean's traversal order, authenticates complete source blocks, and checks
-specialization before restoring the original constructor types and generated recursor types and
-rules. The seal `adm-nested-block` verifies the typed container
-recipes, the original block address, and the axiom set, and starts two same-rank publication
-chains with fixed-multiplicity links that publish every public type, constructor, recursor, and
-rule (`docs/rules.md` section 9.3). Each publication step reads only its own fields, premises at
-smaller ranks, and the chain links; the reference checker mirrors this and requires every
-same-rank link to be provided and consumed exactly once. The original type facts used to type
-the recipes are scoped to the sealed admission interval.
+K admits a nested block through the rules `np-…` of `docs/rules.md` section 9.5, a port that
+follows the nested arm of the Lean admission rules
+(`fv/Spec/Rules/Families/NestedPublicRelaxedCertificate.lean`) case by case: one circuit rule per
+Lean derivation rule and per case of each con-leche function its premises use, except for the
+departures listed in `docs/rules.md` section 9.5, 840 rules in 18 families
+(`docs/nested-public/contract.md` gives every bus and rule). The certificate states the block's public data, a witness (the
+walked constructor data and the generated recursor types and right-hand sides) and positive
+derivations of every premise; no premise is a verdict of a checker run. The recorder
+builds it, accepts it only when `vlean-conleche`'s `check_relaxed` does, and emits its rows;
+`vlean-refcheck` replays every rule. The private pipeline that admitted nested blocks before
+(discovery, expansion, a private mutual family, restoration, a specification fold and a public
+seal) is removed, together with its 15 AIRs; the port restores its specification fold,
+publication rows and the `block-spec-prefix` AIR, keyed by the certificate. Only the family seal
+provides the completion `BlockDone(block, first, q)`, which the certificate neither provides nor
+reads, no rule consumes the `PrivateFamilyUse` message of a private family seal, and the family
+rows refuse a constructor field with a block
+occurrence inside a container argument (`docs/rules.md` section 9.3), so the certificate is the
+only way a nested block is admitted.
 
-The private family has ordinary admission facts and its own addresses, but none of its members
-can be exported: the slot store requires every exported slot to be public. The public nested
-types, rules, and recipes must be free of private references, including projection owners. An
-auxiliary recursor index above 99 is rejected by both checkers, because the circuit spells
-`rec_k` with at most two decimal digits. A constructor named `I.rec_k` conflicts only when the block publishes that
-auxiliary recursor.
+The port is checked against the Lean rule by inspection: it was inspected family by family (the
+review reports are not part of the repository), and `fv/verify.py` pins the family sources so
+that an edit forces a new inspection. Only `vlean-conleche`, a Rust mirror of the con-leche
+functions, is compared with the real con-leche and with the Lean definitions of the nested rule
+(`crates/vlean-conleche/tests/lean/Corpus.lean`, `Nested.lean`). Twelve of the eighteen family
+test suites (`crates/vlean-circuit/tests/kernel/tests/nested_public/np_*.rs`) compare the circuit
+rules with that mirror; the `view`, `infer`, `compare`, `select`, `apart` and `seal` suites have
+hand-built accepted and rejected rows, and those families meet the mirror's checker only through
+the blocks the recorder emits. No circuit rule is compared with Lean. Of the 48 nested blocks of
+the eight test inputs, 47 are recorded, replay with nothing assumed and pass the constraint
+debugger (`OptRose`, a synthetic block that con-leche accepts, is declined), and `Lean.Syntax`
+does too; `ApLevels` and `Lean.Syntax` are proved and verified with the production kernel; no
+test links or joins a nested block. Outside the test suite, the 46 distinct safe nested blocks of
+Lean 4.36.0's `Init`, `Std` and `Lean` and of Mathlib `v4.36.0` are all certified by the rule's
+checker and accepted by con-leche; 45 pass the same path, and the recording of
+`Lean.Meta.Grind.Arith.Cutsat.EqCnstr` did not finish in 77 minutes (the exports are too large to
+commit; the ignored test `tests::nested::export_nested_blocks_full_path` reproduces the runs).
+The recorded repository blocks reach 649 of the 840 rules. Nothing links the Lean rule text to
+the circuit rows mechanically. The circuit is stricter than the rule in five places (at most 99
+auxiliary recursors, naturals in the certificate's facts and packed codes below 2^28,
+level-comparison offsets below 2^20, positive equality by store id, which needs interned terms,
+recursor types and rule right-hand sides inside the block's axiom set); its per-rule requirement
+that a level list cover the instantiated declaration's universe parameters is implied by the
+Lean rule's other premises and refuses no certificate the rule accepts. The Lean rule as written
+has no certificate for a block with an `optParam` or `autoParam` field whose wrapped type is not
+rigid (`docs/rules.md` section 9.5).
 
-**Universe spelling.** Specialization instantiates the container's universes with the
-instantiation `LInstS` of `docs/rules.md` section 3.10, which is exactly Lean's
-`instantiate_lparams` with freshly allocated argument levels: every `max` or `imax` node that
-mentions a parameter is rebuilt by the kernel's `mk_max` or `mk_imax`, one rule per branch with
-evidence that no earlier branch applies. The kernel keeps a node whose instantiated children are
-pointer-identical to the old ones (`update_max`); arguments that share objects with the
-container are not modelled, so where Lean's run shared them its spelling, and with it the
-interface commitment, the member addresses and the info hash, would differ from K's. Every core
-binds the address, info, and axiom set. The pinned `Init` and `Std` scans showed no such case.
-
-No honest fixture reaches `linsts-proj`, `nested-expand-proj`, and `nested-restore-proj`
-(elaborated constructor types contain no primitive projection, and neither do the kernel's
-generated recursors); relation tests cover them. Specializing a container whose universe Lean
-accepts does not produce the `mk_imax` branches `limax-zero-l`, `-one-l`, `-same` and `-plain`;
-the fixture reaches them through the `Check` premises that type the restored members. Every
-other nested rule has honest rows in the fixture `tests/lean/NestedAdmission.lean` that pass the
-AIR debugger. The nested block encoding is specified in `docs/hashing.md`
-section 8 and awaits the owner's confirmation of decision 38 (Appendix A, row 52).
+One shape is still admitted as an ordinary family although Lean's kernel treats it as nested.
+Lean's `elim_nested_inductive` finds container applications syntactically, so for
+`def Ignores (_ : Type) := Nat` and `inductive E | mk : Ignores (VecLike E 0) → E` it builds an
+auxiliary type, exports `numNested = 1`, and gives `E.rec` a second motive. K accepts the field
+through `family-hyps-erased` (the field mentions the block, but its type reduces to `Nat`), so a
+certificate can admit `E` as an ordinary family whose recursor has one motive and differs from
+Lean's. The Lean rules have the same erased case (`RecursiveFields.erased`), so the admission is
+inside them. The honest recorder sends `E` to the nested certificate because its export is
+nested. This reading is from the source (`rule/family.rs`, `family-hyps-erased`); no test pins
+it.
 
 ### 11.10 Adversarial certificates for inductive admission
 
@@ -3842,8 +3857,7 @@ or LvlLeq offsets swapped; a rank-zero provider re-exported as a locally derived
 fact; a mutated carried type, including one reached through another local; two
 different levels for occurrences of one exported variable; an open term at each
 closed digest use (declaration import type and value binding, export binding,
-BlockHash, a REC_RULE right-hand side, and nested recipe hashes: abstracted,
-matched and TemplateAbsent); for a single-constructor Prop family with a
+BlockHash and a REC_RULE right-hand side); for a single-constructor Prop family with a
 non-Prop field visible as an index, that index changed to a duplicate id for
 the field (the exact-id Inst output or the minor's ClosePi obligation must
 fail); a judgment opening substituted for a declaration core and conversely,

@@ -356,11 +356,21 @@ fn kernel_traces(
             serde_json::json!({"stage":"kernel_trace","index":batch,"trace_seconds":start.elapsed().as_secs_f64(), "kernel_shape": shape})
         );
     }
-    budget.check_padded(shape.padded_cells).wrap_err(
-        "K memory preflight failed: run plan with a larger --memory-mib or a smaller --rows",
-    )?;
+    if let Err(error) = budget.check_shape(shape) {
+        return Err(if error.is::<crate::select::ProofLimit>() {
+            error.wrap_err(format!(
+                "K preflight failed for batch {batch}: run plan with a smaller --rows (a single \
+                 unit over the interaction bound cannot be proved)"
+            ))
+        } else {
+            error.wrap_err(format!(
+                "K memory preflight failed for batch {batch}: run plan with a larger --memory-mib \
+                 or a smaller --rows"
+            ))
+        });
+    }
     ensure!(
-        planned.is_none_or(|cost| cost == shape),
+        planned.is_none_or(|cost| cost.matches(&shape)),
         "K trace shape differs from the planned measurement"
     );
     Ok(traces)

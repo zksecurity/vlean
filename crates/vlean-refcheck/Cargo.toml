@@ -12,6 +12,11 @@ p3-field.workspace = true
 rustc-hash.workspace = true
 serde.workspace = true
 
+[features]
+# `check_assuming`, a replay with nested public facts stated by hand. Enabled only by
+# dev-dependencies of test targets; never enable it for a binary.
+assumed-facts-test-support = []
+
 [dev-dependencies]
 vlean-import = { path = "../vlean-import" }
 vlean-trace = { path = "../vlean-trace", features = ["lenient-admission"] }

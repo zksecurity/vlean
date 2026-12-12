@@ -874,7 +874,8 @@ const HOT_PATH_GROUPS: &[&str] = &[
 fn standalone_consumers_activate_only_hot_path_groups() {
     use std::collections::BTreeSet;
     let ungrouped = KernelCircuit::with_groups(&[]);
-    let owner: HashMap<&str, &str> = vlean_circuit::groups::GROUPS
+    let groups = vlean_circuit::groups::production();
+    let owner: HashMap<&str, &str> = groups
         .iter()
         .flat_map(|(group, members)| members.iter().map(move |member| (*member, *group)))
         .collect();
@@ -1052,14 +1053,14 @@ fn quotient_member_constraint_and_interaction_inventory() {
             )
         })
         .collect();
-    assert_eq!(key.constraints.constraint_idx.len(), 568);
-    assert_eq!(key.interactions.len(), 265);
+    assert_eq!(key.constraints.constraint_idx.len(), 570);
+    assert_eq!(key.interactions.len(), 270);
     assert_eq!(
         entries,
         [
             (65, 24),
             (65, 24),
-            (65, 24),
+            (72, 29),
             (65, 24),
             (118, 68),
             (97, 57),

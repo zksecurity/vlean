@@ -603,6 +603,19 @@ fn record_with_replay(
                 let prepared = Ok(cut_jobs::PreparedCut::from_checked(cert, checked));
                 return archive_cut(src, unit, prepared, budget, run, &mut timings, attempt);
             }
+            if let [i] = indices {
+                if !cut_jobs::may_split(&units[*i], src) {
+                    // A unit that cannot be cut is refused whole: measure its K shape so the
+                    // refusal states everything it needs, or that no budget can prove it.
+                    drop(checked);
+                    let shape = measure(&mut timings.measure, &mut timings.measure_cpu, || {
+                        src.costs().shape_owned(cert)
+                    })?;
+                    return Ok(Outcome::Budget(whole_unit_refusal(
+                        &units[*i], rows, shape, budget,
+                    )));
+                }
+            }
             return Ok(Outcome::Budget(format!(
                 "certificate needs {rows} rows within a {}-row budget",
                 budget.rows
@@ -622,7 +635,7 @@ fn record_with_replay(
         let shape = measure(&mut timings.measure, &mut timings.measure_cpu, || {
             src.costs().shape_owned(cert)
         })?;
-        if let Err(error) = budget.check_padded(shape.padded_cells) {
+        if let Err(error) = budget.check_shape(shape) {
             if let Some((unit, run)) = cut_job {
                 let staged =
                     cache.map(|cache| cache.recording(indices, cap).join(format!("{key}.bin")));
@@ -635,6 +648,13 @@ fn record_with_replay(
                     cut_jobs::PreparedCut::record(src, unit, attempt.emission_limit(cap))
                 };
                 return archive_cut(src, unit, prepared, budget, run, &mut timings, attempt);
+            }
+            if let [i] = indices {
+                if !cut_jobs::may_split(&units[*i], src) {
+                    return Ok(Outcome::Budget(whole_unit_refusal(
+                        &units[*i], rows, shape, budget,
+                    )));
+                }
             }
             return Ok(Outcome::Budget(format!("{error:#}")));
         }
@@ -1488,8 +1508,16 @@ impl Recorded {
             .shape
             .padded_cells
             .saturating_add(next.shape.padded_cells);
+        // Interaction slots add up across the merged units; their GKR leaves follow the sum.
+        let slots = Budget::interaction_slots(self.shape)
+            .saturating_add(Budget::interaction_slots(next.shape));
+        let merged = cut::KernelShape {
+            padded_cells: padded,
+            gkr_leaves: slots.saturating_add(1).next_power_of_two(),
+            interaction_slots: slots,
+        };
         rows <= budget.rows
-            && budget.check_padded(padded).is_ok()
+            && budget.check_shape(merged).is_ok()
             && self.keeps_stack_class(next, rows, padded)
     }
 
@@ -1813,14 +1841,14 @@ impl<'a> Consumer<'a> {
                             "refill returned wrong exports"
                         );
                         ensure!(rows <= budget.rows, "refill exceeded row budget");
-                        budget.check_padded(padded)?;
                         let held_exports: HashSet<_> =
                             self.outputs(&held.indices).into_iter().collect();
                         ensure!(
                             !imports.iter().any(|core| held_exports.contains(core)),
                             "refill imports one of its own exports"
                         );
-                        if held.keeps_stack_class(&next, rows, padded)
+                        if budget.check_shape(shape).is_ok()
+                            && held.keeps_stack_class(&next, rows, padded)
                             && self.missing_import(&imports)?.is_none()
                         {
                             if let Some(cache) = recorder.cache {
@@ -1961,8 +1989,21 @@ impl<'a> Consumer<'a> {
                         rows <= recorder.budget.rows,
                         "batch recorder exceeded row budget"
                     );
-                    recorder.budget.check_padded(shape.padded_cells)?;
-                    if let Some(reason) = self.missing_import(&imports)? {
+                    // A recording from before the shape check (or the interaction bound) was
+                    // introduced may not meet it: refuse it, or cut it, like a recorder refusal.
+                    if let Err(error) = recorder.budget.check_shape(shape) {
+                        self.flush(recorder, timings)?;
+                        if group.len() > 1 {
+                            self.unfit.insert(group.clone());
+                        }
+                        budget_error = true;
+                        match group.as_slice() {
+                            [i] if !cut_jobs::may_split(&self.units[*i], &recorder.src) => {
+                                whole_unit_refusal(&self.units[*i], rows, shape, recorder.budget)
+                            }
+                            _ => format!("{error:#}"),
+                        }
+                    } else if let Some(reason) = self.missing_import(&imports)? {
                         self.flush(recorder, timings)?;
                         if let Some(cache) = recorder.cache {
                             cache.discard_recording(
@@ -2141,6 +2182,34 @@ impl<'a> Consumer<'a> {
         }
         Ok(())
     }
+}
+
+/// The refusal of `unit`, which cannot be cut (a nested block is one admission), when its
+/// `rows` and K `shape` exceed `budget`: what it needs and the plan options that would admit it,
+/// or that no budget can, when its K is over the proof system's interaction bound.
+fn whole_unit_refusal(unit: &Unit, rows: u64, shape: cut::KernelShape, budget: Budget) -> String {
+    let name = &unit.entries[0].name;
+    let slots = Budget::interaction_slots(shape);
+    if slots >= Budget::INTERACTION_BOUND {
+        return format!(
+            "{name} cannot be cut, and its K trace has {slots} LogUp interaction slots, at or \
+             above the proof system's bound of {}: no --rows or --memory-mib can prove it",
+            Budget::INTERACTION_BOUND
+        );
+    }
+    let mib = Budget::shape_mib(shape);
+    format!(
+        "{name} cannot be cut: it needs {rows} rule rows and an estimated {mib} MiB of K memory \
+         ({} padded cells, {} GKR leaves) within a budget of {} rows / {} MiB; plan with --rows \
+         {} --memory-mib {} or more (the options apply to every batch; there is no per-unit \
+         override)",
+        shape.padded_cells,
+        shape.gkr_leaves,
+        budget.rows,
+        budget.memory_mib,
+        rows.max(budget.rows),
+        mib.max(budget.memory_mib)
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2440,6 +2509,112 @@ mod record_tests {
         assert!(matches!(attempt(&mut source, &explicit, probe)?.outcome,
             Outcome::Refused(reason) if reason.contains("--record-rows limit of 1 live rule rows")
         ));
+        Ok(())
+    }
+
+    /// The measured K shapes of `Lean.Compiler.LCNF.Alt` and `Lean.Meta.Grind.Arith.Cutsat.EqCnstr`.
+    const LCNF_ALT: cut::KernelShape = cut::KernelShape {
+        padded_cells: 119_906_808,
+        gkr_leaves: 1 << 29,
+        interaction_slots: 317_523_440,
+    };
+    const EQ_CNSTR: cut::KernelShape = cut::KernelShape {
+        padded_cells: 1_643_206_314,
+        gkr_leaves: 1 << 33,
+        interaction_slots: 4_605_211_952,
+    };
+
+    #[test]
+    fn the_interaction_bound_is_refused_before_any_memory_comparison() {
+        let budget = |memory_mib| Budget {
+            rows: 1 << 24,
+            memory_mib,
+        };
+        // No budget lifts the bound, measured or (before slots were recorded) from the leaves.
+        let legacy = cut::KernelShape {
+            interaction_slots: 0,
+            ..EQ_CNSTR
+        };
+        for shape in [EQ_CNSTR, legacy] {
+            let error = budget(u64::MAX).check_shape(shape).unwrap_err();
+            assert!(error.is::<super::super::ProofLimit>(), "{error:#}");
+        }
+        let error = budget(1).check_shape(EQ_CNSTR).unwrap_err();
+        assert!(error.is::<super::super::ProofLimit>(), "{error:#}");
+        assert!(
+            format!("{error:#}").contains("4605211952 LogUp interaction slots")
+                && format!("{error:#}").contains("bound of 2013265921")
+        );
+        // Below the bound, memory decides: LCNF.Alt's GKR floor is 80,896 MiB.
+        let error = budget(65_536).check_shape(LCNF_ALT).unwrap_err();
+        assert!(error.is::<BudgetLimit>(), "{error:#}");
+        assert!(budget(80_896).check_shape(LCNF_ALT).is_ok());
+        let at_bound = cut::KernelShape {
+            interaction_slots: Budget::INTERACTION_BOUND,
+            ..LCNF_ALT
+        };
+        assert!(budget(u64::MAX)
+            .check_shape(at_bound)
+            .unwrap_err()
+            .is::<super::super::ProofLimit>());
+    }
+
+    #[test]
+    fn a_unit_that_cannot_be_cut_is_refused_with_what_it_needs() -> Result<()> {
+        let export =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/NestedAdmission.ndjson");
+        let mut source = Source::new(&export)?;
+        let units = units(&source, &Coverage::default())?;
+        let rose = units
+            .iter()
+            .position(|u| u.entries[0].name == "Rose")
+            .expect("the Rose block");
+        assert!(!cut_jobs::may_split(&units[rose], &source));
+        let budget = Budget {
+            rows: 250_000,
+            memory_mib: 65_536,
+        };
+        let refusal = whole_unit_refusal(&units[rose], 253_306, LCNF_ALT, budget);
+        assert_eq!(
+            refusal,
+            "Rose cannot be cut: it needs 253306 rule rows and an estimated 80896 MiB of K memory \
+             (119906808 padded cells, 536870912 GKR leaves) within a budget of 250000 rows / 65536 \
+             MiB; plan with --rows 253306 --memory-mib 80896 or more (the options apply to every \
+             batch; there is no per-unit override)"
+        );
+        assert_eq!(
+            whole_unit_refusal(&units[rose], 3_151_460, EQ_CNSTR, budget),
+            "Rose cannot be cut, and its K trace has 4605211952 LogUp interaction slots, at or \
+             above the proof system's bound of 2013265921: no --rows or --memory-mib can prove it"
+        );
+        // The recorder refuses the whole block (no cut, no retry) when it is over the row
+        // budget, with its measured shape.
+        let small = Budget {
+            rows: 100,
+            memory_mib: 10_240,
+        };
+        let reply = record(
+            &mut source,
+            0,
+            &[rose],
+            small,
+            &Selection::default(),
+            None,
+            None,
+            &units,
+            Attempt {
+                extended: true,
+                ..Attempt::default()
+            },
+        )?;
+        let Outcome::Budget(reason) = reply.outcome else {
+            panic!("an over-budget nested block must be refused");
+        };
+        assert!(
+            reason.starts_with("Rose cannot be cut: it needs ")
+                && reason.contains("within a budget of 100 rows / 10240 MiB; plan with --rows "),
+            "{reason}"
+        );
         Ok(())
     }
 

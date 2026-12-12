@@ -1,5 +1,5 @@
 /-
-Inference for the planned public nested rule. Rust has not implemented this replacement.
+Inference for the public nested rule.
 
 `InferAt` is the finite inference calculus over a stored view: a sort, a free variable in scope, a
 constant by a positive lookup at its declared level count, an application whose function type is

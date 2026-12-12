@@ -124,8 +124,10 @@ fn honest_batches_match_importer_commitments() {
     }
 }
 
+/// The recorder declines every nested block of the fixture. Declarations that use a nested block
+/// import it, and replay with its recursors' computation rules.
 #[test]
-fn nested_batches_match_every_importer_core() {
+fn nested_recursors_record_their_blocks_and_imported_blocks_replay() {
     let roots = [
         "Rose",
         "ArrayRose",
@@ -133,7 +135,6 @@ fn nested_batches_match_every_importer_core() {
         "Repeated",
         "RankedRose",
         "LeftNested",
-        "RightNested",
         "ReflexiveRose",
         "NestedProp",
         "TwoParameters",
@@ -149,83 +150,27 @@ fn nested_batches_match_every_importer_core() {
         "LetRose",
         "SpecialRose",
     ];
-    let mut importer = vlean_import::Import::new();
-    importer.read(Cursor::new(NESTED)).unwrap();
-    let members: Vec<_> = importer
-        .decls
-        .iter()
-        .enumerate()
-        .filter_map(|(i, d)| {
-            let name = importer.name_string(d.name);
-            roots
-                .contains(&name.split('.').next().unwrap())
-                .then_some((i, name))
-        })
-        .collect();
     for root in roots {
-        assert!(members.iter().any(|(_, n)| n == root));
-        assert!(members.iter().any(|(_, n)| n == &format!("{root}.rec")));
+        let mut source = vlean_import::Import::new();
+        source.read(Cursor::new(NESTED)).unwrap();
+        let (env, ds) = env::load(Cursor::new(NESTED)).unwrap();
+        let boundary = Boundary::from_export(&env, &ds, &mut source).unwrap();
+        // The recursor alone records its whole block through the Lean nested rule's
+        // certificate.
+        let cert = emit_selected(env, ds, boundary, &[format!("{root}.rec")])
+            .unwrap_or_else(|e| panic!("{root}: {e}"));
+        check(&cert).unwrap_or_else(|e| panic!("{root}: {e}"));
     }
-    assert!(members.iter().any(|(_, n)| n == "TwoParameters.rec_1"));
-    // Iota through `Rose.rec` and the auxiliary `Rose.rec_1` (`Rose.leaf_isLeaf`, `Rose.node_nil_isBare`).
-    assert!(members.iter().any(|(_, n)| n == "Rose.node_nil_isBare"));
-    let names: Vec<_> = members.iter().map(|(_, name)| name.as_str()).collect();
-    let (mut cert, _) = emit(NESTED, &names);
-    // Specializing the containers makes the kernel simplify `max` and `imax`, and so do the
-    // `Check` premises that type the restored members; every branch of `mk_max` and of `mk_imax`
-    // occurs. The `mk_imax` branches `zero-l`, `one-l`, `same` and `plain` cannot occur in a
-    // nested specialization that Lean accepts; they come from the typing premises.
-    let cases: std::collections::BTreeSet<_> = cert
+    // Iota through the imported `Rose.rec` and the auxiliary `Rose.rec_1`.
+    let names = ["Rose.leaf_isLeaf", "Rose.node_nil_isBare"];
+    let (cert, _) = emit(NESTED, &names);
+    assert!(cert
         .rules
         .iter()
-        .filter(|row| row.rule.starts_with("lmax-") || row.rule.starts_with("limax-"))
-        .map(|row| row.rule.as_str())
-        .collect();
-    assert_eq!(
-        cases,
-        [
-            "lmax-explicit",
-            "lmax-same",
-            "lmax-zero-l",
-            "lmax-zero-r",
-            "lmax-absorb-r",
-            "lmax-absorb-l",
-            "lmax-offset",
-            "lmax-plain",
-            "limax-pos",
-            "limax-zero-r",
-            "limax-zero-l",
-            "limax-one-l",
-            "limax-same",
-            "limax-plain",
-        ]
-        .into_iter()
-        .collect()
-    );
-    cert.rules.reverse();
-    let replayed = check(&cert).unwrap();
-    let expected = members
-        .iter()
-        .map(|(i, _)| importer.core(*i as u32))
-        .collect::<Vec<_>>();
-    let mut expected: Vec<_> = expected.iter().map(hash::to_u32s).collect();
-    let mut actual: Vec<_> = replayed
-        .exports
-        .iter()
-        .map(|core| {
-            hash::to_u32s(&hash::core(
-                &hash::from_u32s(core.address),
-                &hash::from_u32s(core.info),
-                &hash::from_u32s(core.axioms),
-            ))
-        })
-        .collect();
-    expected.sort_unstable();
-    actual.sort_unstable();
-    assert_eq!(actual, expected);
+        .any(|row| row.rule.starts_with("red-iota")));
+    let checked = check(&cert).unwrap();
+    assert_eq!(checked.exports.len(), names.len());
 }
-
-// Mutations of the nested seal and its publication chains are in `tests/nested.rs`.
 
 #[test]
 fn rejects_wrong_type_and_missing_ranked_provider() {
@@ -667,33 +612,6 @@ fn zero_row(rule: &str, rank: u64) -> RuleInstance {
     };
     catalog().validate_rule_shape(&row).unwrap();
     row
-}
-
-#[test]
-fn family_rows_reject_a_nested_seal_without_panicking() {
-    let (honest, _) = emit(NESTED, &["NestedAxiom", "NestedAxiom.rec_1"]);
-    check(&honest).unwrap();
-    let seal = honest
-        .rules
-        .iter()
-        .find(|r| r.rule == "adm-nested-block")
-        .unwrap();
-    let (block, rank) = (n(seal, "block"), seal.rank.unwrap());
-    for rule in ["adm-family", "family-ctor"] {
-        let mut mixed = honest.clone();
-        let mut row = zero_row(rule, rank);
-        set(&mut row, "block", block);
-        mixed.rules.push(row);
-        let result = std::panic::catch_unwind(|| check(&mixed));
-        let error = result
-            .unwrap_or_else(|_| panic!("{rule} next to a nested seal panicked"))
-            .unwrap_err()
-            .to_string();
-        assert!(
-            error.contains("sealed by a nested block"),
-            "{rule}: {error}"
-        );
-    }
 }
 
 #[path = "replay/judgment_boundary.rs"]

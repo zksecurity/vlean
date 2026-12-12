@@ -2,12 +2,14 @@
 Level normalization, list and domination witnesses, level-array equality, comparison and signs.
 Rust: rule/order.rs Rule::level_leaf, Rule::level_domination, Rule::level_normal,
 Rule::level_list and Rule::level_geq; rule.rs Rule::ranked and Rule::structural.
-Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
+Inspected at commit 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4.
 Assume validated level and array rows and ranged arithmetic. Lists run from prefix
 to last. The geq rows have zero in both offset operands. Rank bounds on LevelEqArray
 and Leq are erased for finite derivations.
 All local rows of these judgments are present. The relation excludes Leq facts
-imported from a previous batch by judgment.rs, which may have nonzero offsets.
+imported from a previous batch by judgment.rs, which may have nonzero offsets. Such
+imports exist only in judgment mode (judgment.rs:133); the import gap in
+TermAdmission/Challenge.lean states when the admission theorem covers them.
 Soundness includes normalization, equality and comparison at every assignment,
 and the semantic interpretation of Zero and Pos.
 -/

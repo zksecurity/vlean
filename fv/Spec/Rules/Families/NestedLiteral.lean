@@ -1,9 +1,8 @@
 /-
-Literal leaves of the planned public nested-admission rule: the stored-term
+Literal leaves of the public nested-admission rule: the stored-term
 bounds (`Syntax`), the three checking stages, and the inert heads (`Inert`),
-classified by public slot facts at the exact checking stage. The current
-Rust circuit still uses private compilation, mutual checking and
-restoration; this module specifies part of its planned replacement.
+classified by public slot facts at the exact checking stage. This module
+specifies part of that rule.
 -/
 import Spec.Rules.Families.NestedPublicData
 

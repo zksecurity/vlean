@@ -813,7 +813,10 @@ fn stopped_or_killed_recorder_retries_the_batch() -> Result<()> {
     assert!(!dead.status.success());
     let stderr = std::str::from_utf8(&dead.stderr)?;
     assert!(
-        stderr.contains("exclusive recorder for batch 0 failed"),
+        stderr.contains("retrying alone")
+            && stderr.contains("recording-memory:")
+            && stderr.contains("recorder was killed by SIGKILL")
+            && stderr.contains("was not confirmed by the scope"),
         "{stderr}"
     );
     assert!(stderr.contains("MiB planning scope"), "{stderr}");

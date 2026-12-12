@@ -36,6 +36,7 @@ const LEVEL_EQ: Outcome = NoCertificate("levels are not equivalent");
 const SORT: Outcome = NoCertificate("expected the family telescope to end in a sort");
 const DEFEQ: Outcome = NoCertificate("no base equality rule for kernel equality");
 const OTHER_BLOCK: Outcome = NoCertificate("recursive field targets a different block");
+const NESTED: Outcome = NoCertificate(vlean_trace::certificate::NESTED_DECLINED);
 const ELIMINATION: Outcome = Rejected("(adm-family-block): incorrect elimination mode");
 const K_FLAG: Outcome = Rejected("(adm-family): incorrect K flag");
 const INTERFACE: Outcome =
@@ -95,11 +96,8 @@ const OUTCOMES: &[(&str, Outcome)] = &[
     ),
     ("nested_occurrence_in_container_index", OTHER_BLOCK),
     ("nested_container_is_a_definition", OTHER_BLOCK),
-    ("nested_negative_occurrence", NONPOSITIVE),
-    (
-        "nested_restored_recursor_differs",
-        NoCertificate("restored term differs from the nested export"),
-    ),
+    ("nested_negative_occurrence", NESTED),
+    ("nested_restored_recursor_differs", NESTED),
 ];
 
 /// The reference checker's error for every forgery, or the recorder's when even the forging
@@ -187,24 +185,8 @@ const FORGED: &[(&str, Result<&str, &str>)] = &[
         Ok("(occurs-app): incorrect occurrence bit"),
     ),
     (
-        "nested_negative_field_with_open_domains",
-        Ok("(family-hyps-erased): missing structural premise ArrayOccurs"),
-    ),
-    (
         "exported_rule_rhs",
         Ok("(family-ctor): missing structural premise Get"),
-    ),
-    (
-        "exported_restored_rule",
-        Ok("(nested-restore-rule): missing structural premise CloseLam"),
-    ),
-    (
-        "nested_site_as_miss",
-        Ok("(nested-site-clear): missing structural premise ArrayOccurs"),
-    ),
-    (
-        "auxiliary_copy_omits_constructor",
-        Ok("(nested-ctors-step): missing ranked premise 1 NestedCopy"),
     ),
     (
         "duplicate_constructor_name",
@@ -315,9 +297,17 @@ fn forged_certificates_are_rejected_for_the_forged_property() {
 }
 
 /// Without a lenient scope the tracer emits exactly what it emits inside an empty one, and the
-/// honest blocks the forgeries start from are certified as exported.
+/// honest blocks the forgeries start from are certified as exported, the honest nested block
+/// through the Lean nested rule's certificate.
 #[test]
 fn lenient_switches_are_off_by_default() {
+    let built = honest_export("honest_tree");
+    built.generation.unwrap();
+    export::port_verdict(&built.text).unwrap();
+    let names = export::last_block_members(&built.text);
+    let outside = vlean_trace::lenient::export::certify_default(&built.text, &names).unwrap();
+    let inside = export::certify(&built.text, &names, &[]).unwrap();
+    assert_eq!(outside, inside, "honest_tree");
     for honest in ["honest_pair", "honest_tree"] {
         let built = honest_export(honest);
         built.generation.unwrap();

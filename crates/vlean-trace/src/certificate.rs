@@ -44,11 +44,11 @@ struct Addressed {
 pub(crate) struct BlockOpening {
     pub address: c::Digest,
     pub interfaces: Option<c::Digest>,
-    pub specifications: std::sync::Arc<[Vec<c::Digest>]>,
+    /// The member specifications in block order, and the block's universe and parameter counts:
+    /// what a nested certificate's rows open an imported block with (`block-spec-prefix`).
     pub specs: std::sync::Arc<[c::Digest]>,
     pub universes: u64,
     pub params: u64,
-    pub count: u64,
 }
 /// Frozen export interfaces. Later Env mutations cannot silently change an import.
 #[derive(Default)]
@@ -80,15 +80,9 @@ impl Boundary {
             .map(|block| BlockOpening {
                 address: h::to_u32s(&block.address),
                 interfaces: Some(h::to_u32s(&block.interfaces)),
-                specifications: block
-                    .specifications
-                    .iter()
-                    .map(h::IndSpec::opening)
-                    .collect(),
                 specs: block.member_specs.iter().map(h::to_u32s).collect(),
                 universes: block.universes,
                 params: block.params,
-                count: block.types as u64,
             })
             .collect();
         let mut entries = BTreeMap::new();
@@ -128,146 +122,20 @@ impl Boundary {
         }
         Ok(entry)
     }
-    pub(crate) fn block_opening(&self, name: N) -> R<BlockOpening> {
-        self.get(name)?
-            .block
-            .clone()
-            .ok_or_else(|| KernelError::operational("expected an inductive block address".into()))
-    }
-    pub(crate) fn digest_name(&self, name: N) -> R<h::Digest> {
-        Ok(h::from_u32s(self.get(name)?.name))
-    }
-    pub(crate) fn address(&self, name: N) -> R<h::Digest> {
-        Ok(h::from_u32s(self.get(name)?.address))
-    }
-    pub(crate) fn digest_expression(
-        &self,
-        env: &Env,
-        e: E,
-        scope: &[N],
-        block: &[N],
-    ) -> R<h::Digest> {
-        let r = Recording::new();
-        let mut materializer = Materializer::new(env, &r, self);
-        materializer.relative = block
-            .iter()
-            .enumerate()
-            .map(|(i, &n)| (n, i as u64))
-            .collect();
-        materializer.digest(e, scope)
-    }
-
-    fn register_shadow(
-        &mut self,
-        env: &Env,
-        copy: &crate::inductive::nested::NestedCompilation,
-    ) -> R<()> {
-        fn name_digest(env: &Env, n: N) -> R<h::Digest> {
-            use vlean_import::NameNode;
-            Ok(match &env.names[n as usize] {
-                NameNode::Anon => h::name_anon(),
-                NameNode::Str(parent, text) => h::name_str(&name_digest(env, *parent)?, text)?,
-                NameNode::Num(parent, text) => h::name_num(&name_digest(env, *parent)?, text)?,
-            })
-        }
-
-        let names: Vec<_> = copy.types.iter().map(|ty| ty.name).collect();
-        let r = Recording::new();
-        let mut mat = Materializer::new(env, &r, self);
-        mat.relative = names
-            .iter()
-            .enumerate()
-            .map(|(i, &n)| (n, i as u64))
-            .collect();
-        let ctors: HashMap<_, _> = copy.ctors.iter().map(|c| (c.name, c)).collect();
-        let mut specs = Vec::new();
-        let mut slots = Vec::new();
-        let mut deps = HashSet::new();
-        let mut params = 0;
-        for (i, ty) in copy.types.iter().enumerate() {
-            let ConstKind::Induct {
-                ctors: ordered,
-                num_params,
-                ..
-            } = &ty.kind
-            else {
-                unreachable!()
-            };
-            params = u64::from(*num_params);
-            let name = name_digest(env, ty.name)?;
-            let mut spec = h::IndSpec {
-                name,
-                ty: mat.digest(ty.ty, &ty.lparams)?,
-                ctors: Vec::new(),
-            };
-            slots.push((ty, h::role::INDUCTIVE, i as u64, 0, name));
-            for (j, ctor) in ordered.iter().map(|n| ctors[n]).enumerate() {
-                let name = name_digest(env, ctor.name)?;
-                spec.ctors.push((name, mat.digest(ctor.ty, &ctor.lparams)?));
-                slots.push((ctor, h::role::CONSTRUCTOR, i as u64, j as u64, name));
-            }
-            let rec = &copy.recs[i];
-            slots.push((
-                rec,
-                h::role::RECURSOR,
-                i as u64,
-                0,
-                name_digest(env, rec.name)?,
-            ));
-            specs.push(spec);
-            for term in std::iter::once(ty.ty).chain(ordered.iter().map(|n| ctors[n].ty)) {
-                env.store.any_subterm(term, |node| {
-                    if let KExpr::Const(n, _) = node {
-                        if !names.contains(&n) {
-                            deps.insert(n);
-                        }
-                    }
-                    false
-                });
-            }
-        }
-        let u = copy.types[0].lparams.len() as u64;
-        let members = specs
-            .iter()
-            .map(h::ind_spec)
-            .collect::<h::Result<Vec<_>>>()?;
-        let count = specs.len() as u64;
-        let root = h::block_address_from_specs(u, params, &members)?;
-        let block = BlockOpening {
-            address: h::to_u32s(&root),
-            interfaces: None,
-            specifications: specs.iter().map(h::IndSpec::opening).collect(),
-            specs: members.iter().map(h::to_u32s).collect(),
-            universes: u,
-            params,
-            count,
-        };
-        let mut axioms = Vec::new();
-        for dep in deps {
-            axioms.extend(&self.get(dep)?.axioms);
-        }
-        axioms.sort_unstable();
-        axioms.dedup();
-        for (member, role, i, j, name) in slots {
-            let record = Addressed {
-                interface: member.clone(),
-                name: h::to_u32s(&name),
-                address: h::to_u32s(&h::member_address(&root, role, i, j)?),
-                block: Some(block.clone()),
-                info: None,
-                axioms: axioms.clone(),
-            };
-            if self.entries.insert(member.name, record).is_some() {
-                return error("temporary inductive member conflicts with an export interface");
-            }
-        }
-        Ok(())
-    }
 }
+/// A nested block the Lean nested rule certifies (`crate::nested_public`), admitted from rank
+/// `first` to rank `q`: its rows are emitted from the certificate at materialization.
+pub(crate) struct NestedAdmission {
+    x: crate::nested_public::Produced,
+    first: u64,
+    q: u64,
+}
+
 /// Imports are the explicitly unselected dependencies.
 pub struct Batch {
     recording: Recording,
     boundary: Boundary,
+    nested: Vec<NestedAdmission>,
     exports: Vec<N>,
     referenced_slots: std::collections::BTreeSet<N>,
     indexed_rules: usize,
@@ -277,6 +145,7 @@ impl Batch {
         Self {
             recording: Recording::for_certificate(),
             boundary,
+            nested: vec![],
             exports: vec![],
             referenced_slots: Default::default(),
             indexed_rules: 0,
@@ -327,14 +196,16 @@ impl Batch {
         recs: &[ConstInfo],
     ) -> R<()> {
         self.check_frozen(env)?;
-        record_inductive(
+        let nested = record_inductive(
             &mut self.recording,
             env,
             &mut self.boundary,
             types,
             ctors,
             recs,
-        )
+        )?;
+        self.nested.extend(nested);
+        Ok(())
     }
     /// Record an entire public admission unit in the current rank sequence.
     pub fn admit_unit(&mut self, env: &mut Env, decl: &Declaration) -> R<()> {
@@ -351,7 +222,9 @@ impl Batch {
         Ok(())
     }
     pub fn materialize(&self, env: &Env) -> R<c::Certificate> {
-        Materializer::new(env, &self.recording, &self.boundary).finish(&self.exports)
+        Materializer::new(env, &self.recording, &self.boundary)
+            .with_nested(&self.nested)
+            .finish(&self.exports)
     }
 }
 /// Rules that unfold the constant in their field `c`, so its import binds its value.
@@ -361,13 +234,12 @@ pub(crate) fn unfolds(rule: &str) -> bool {
 
 pub(crate) fn parent_field(rule: &str) -> Option<&'static str> {
     match rule {
-        "nested-visit-step" | "nested-recursor-rule" => Some("parent"),
         "red-iota" | "red-iota-succ" | "red-iota-string" | "red-iota-eta" | "red-iota-k" => {
             Some("family_slot")
         }
         "stuck-rec-one" => Some("I"),
         "defeq-unit" | "check-proj" | "infer-proj" | "red-proj" | "red-proj-string"
-        | "defeq-struct" | "eta-major" | "nested-copy-ctor" | "nested-ctors-step" => Some("c"),
+        | "defeq-struct" | "eta-major" => Some("c"),
         _ => None,
     }
 }
@@ -454,8 +326,27 @@ struct Materializer<'a> {
     digests: HashMap<(E, Vec<N>), h::Digest>,
     relative: HashMap<N, u64>,
     active: HashSet<(E, Vec<N>)>,
+    nested: &'a [NestedAdmission],
 }
 impl<'a> Materializer<'a> {
+    /// The materializer that also emits the rows of the certified nested blocks `nested`.
+    fn with_nested(mut self, nested: &'a [NestedAdmission]) -> Self {
+        self.nested = nested;
+        // The source view's definition and alias entries read the definitions' values
+        // (`np-view-src-defn`), so their imports bind them.
+        for n in nested {
+            for name in crate::nested_public::emit::constants(&n.x) {
+                if matches!(
+                    self.env.get(name as N).map(|c| &c.kind),
+                    Some(ConstKind::Def { .. })
+                ) {
+                    self.unfolded.insert(name);
+                }
+            }
+        }
+        self
+    }
+
     fn new(env: &'a Env, r: &'a Recording, b: &'a Boundary) -> Self {
         #[cfg(feature = "recorder-metrics")]
         let scan_start = std::time::Instant::now();
@@ -505,6 +396,7 @@ impl<'a> Materializer<'a> {
             digests: HashMap::new(),
             relative: HashMap::new(),
             active: HashSet::new(),
+            nested: &[],
         }
     }
     fn axiom_set(&mut self, addresses: Vec<c::Digest>) -> R<u64> {
@@ -1262,6 +1154,18 @@ impl<'a> Materializer<'a> {
             }
             self.cert.rules.push(row);
         }
+        // The slots a nested block's rows mention: its own members, admitted at its rank, and the
+        // constants its certificate's views resolve.
+        let nested_slots = self
+            .nested
+            .iter()
+            .map(|n| {
+                crate::nested_public::emit::constants(&n.x)
+                    .into_iter()
+                    .map(|name| Ok((name, self.slot(name as N)?)))
+                    .collect::<R<HashMap<u64, u64>>>()
+            })
+            .collect::<R<Vec<_>>>()?;
         let mut interfaces = BTreeMap::new();
         for (&name, &id) in &self.slots {
             let member = &self.cert.slots.rows[id as usize].node;
@@ -1334,8 +1238,57 @@ impl<'a> Materializer<'a> {
                 rank: None,
             });
         }
+        for (n, slots) in self.nested.iter().zip(nested_slots) {
+            self.emit_nested(n, slots)?;
+        }
         self.cert.imports.sort_by_key(|i| i.slot);
         Ok(self.cert)
+    }
+
+    /// The rows of the nested public rules for the certified block `n` (every family, from the
+    /// certificate), interned into the certificate's stores; `slots` maps the constants they
+    /// mention to their slots.
+    fn emit_nested(&mut self, n: &NestedAdmission, slots: HashMap<u64, u64>) -> R<()> {
+        use crate::nested_public::emit::{self, CertSink, SourceBlock};
+        let mut blocks = HashMap::new();
+        let mut addresses = HashMap::new();
+        for (&name, &id) in &slots {
+            let entry = self.b.get(name as N)?;
+            if self.r.admissions().contains_key(&(name as N)) {
+                addresses.insert(id, entry.address);
+            }
+            if let Some(b) = &entry.block {
+                let interfaces = b.interfaces.ok_or_else(|| {
+                    KernelError::operational("a nested block reads an uncommitted block".into())
+                })?;
+                blocks.insert(
+                    name,
+                    SourceBlock {
+                        address: b.address,
+                        interfaces,
+                        specs: b.specs.to_vec(),
+                        universes: b.universes,
+                        params: b.params,
+                    },
+                );
+            }
+        }
+        let families: Vec<&str> = emit::FAMILIES.iter().map(|f| f.name).collect();
+        let mut sink = CertSink::new(&mut self.cert, slots)
+            .with_blocks(blocks)
+            .with_addresses(addresses);
+        let assumed = emit::emit(&mut sink, &n.x, n.first, n.q, &families)
+            .map_err(|e| KernelError::operational(format!("nested rows: {e}")))?;
+        if !assumed.is_empty() {
+            let mut buses: Vec<_> = assumed.iter().map(|(bus, _)| *bus).collect();
+            buses.sort_unstable();
+            buses.dedup();
+            return error(format!(
+                "nested rows: no emitted row derives the facts of {}",
+                buses.join(", ")
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -1430,6 +1383,36 @@ fn emit_selected_with_iota_choice(
     batch.materialize(&env)
 }
 
+/// Test support for the nested public emitter: a certificate that admits nothing and imports the
+/// constants `names` (with the constants their types reach), and the slot of each name. The
+/// definitions among `names` are imported with their values (`ConstValue`), which the source
+/// view's definition and alias entries read.
+#[cfg(feature = "certificate-test-support")]
+pub fn import_only(
+    env: &Env,
+    boundary: &Boundary,
+    names: &[N],
+) -> R<(c::Certificate, HashMap<N, u64>)> {
+    let r = Recording::for_certificate();
+    let mut m = Materializer::new(env, &r, boundary);
+    m.unfolded.extend(
+        names
+            .iter()
+            .filter(|&&n| matches!(env.get(n).map(|c| &c.kind), Some(ConstKind::Def { .. })))
+            .map(|&n| u64::from(n)),
+    );
+    for &n in names {
+        m.slot(n)?;
+    }
+    let slots = m.slots.clone();
+    Ok((m.finish(&[])?, slots))
+}
+
+/// The diagnostic of a declined nested inductive block: the Lean nested rule's certificate
+/// (`crate::nested_public::produce`) does not exist for it; the premise or step follows.
+pub const NESTED_DECLINED: &str =
+    "nested inductive block declined: no certificate of the Lean nested rule";
+
 fn record_inductive(
     r: &mut Recording,
     env: &mut Env,
@@ -1437,7 +1420,7 @@ fn record_inductive(
     types: &[ConstInfo],
     ctors: &[ConstInfo],
     recs: &[ConstInfo],
-) -> R<()> {
+) -> R<Option<NestedAdmission>> {
     let mut axioms = None;
     for c in types.iter().chain(ctors).chain(recs) {
         let frozen = boundary.get(c.name)?;
@@ -1456,9 +1439,19 @@ fn record_inductive(
         .iter()
         .any(|ty| matches!(ty.kind, ConstKind::Induct { num_nested, .. } if num_nested > 0))
     {
-        let copy = r.compile_nested(env, types, ctors, recs, opts)?;
-        boundary.register_shadow(env, &copy)?;
-        return r.admit_nested(env, boundary, &copy, types, ctors, opts);
+        // The Lean nested rule's certificate; its rows are emitted at materialization.
+        r.validate_retained_arena(env)?;
+        let x = crate::nested_public::produce(env, types, ctors, recs)
+            .map_err(|e| KernelError::not_applicable(format!("{NESTED_DECLINED}: {e}")))?;
+        crate::inductive::add_inductive(env, opts, types.to_vec(), ctors.to_vec(), recs.to_vec())?;
+        let members: Vec<_> = types
+            .iter()
+            .map(|c| (c, c::SlotKind::Inductive))
+            .chain(ctors.iter().map(|c| (c, c::SlotKind::Constructor)))
+            .chain(recs.iter().map(|c| (c, c::SlotKind::Recursor)))
+            .collect();
+        let (first, q) = r.admit_nested_members(env, &members)?;
+        return Ok(Some(NestedAdmission { x, first, q }));
     }
     if let ([ind], [rec]) = (types, recs) {
         let direct = axioms.is_some_and(Vec::is_empty)
@@ -1474,15 +1467,18 @@ fn record_inductive(
             && matches!(env.store.node(ind.ty), KExpr::Sort(_));
         if direct {
             if ctors.is_empty() {
-                return r.admit_empty_inductive(env, ind.clone(), rec.clone(), opts);
+                return r
+                    .admit_empty_inductive(env, ind.clone(), rec.clone(), opts)
+                    .map(|()| None);
             }
             match r.admit_direct_inductive(env, ind, ctors, rec, opts) {
                 Err(error) if error.is_not_applicable() => (),
-                result => return result,
+                result => return result.map(|()| None),
             }
         }
     }
     r.admit_inductive_family(env, types, ctors, recs, opts, false)
+        .map(|()| None)
 }
 
 // Check the syntax needed by the scan's target predicate independently of recording.
@@ -1725,7 +1721,9 @@ pub fn emit_supported_filtered(
                     for (i, member) in exports {
                         let name = env.name_string(member.name);
                         let certificate = match &admitted {
-                            Ok(()) => Materializer::new(&env, &r, &boundary).finish(&[member.name]),
+                            Ok(nested) => Materializer::new(&env, &r, &boundary)
+                                .with_nested(nested.as_slice())
+                                .finish(&[member.name]),
                             Err(e) => Err(e.clone()),
                         };
                         let entry = match certificate {
@@ -1851,4 +1849,29 @@ mod recording_failure_tests {
         assert_eq!(class, "recorder_defect");
         assert_eq!(reason, error.0);
     }
+}
+
+// Only the explicitly invoked certificate test entry point can fabricate absence rows.
+#[cfg(feature = "certificate-test-support")]
+thread_local! {
+    static FORGE_SEPARATION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(feature = "certificate-test-support")]
+pub(crate) fn test_support_forge_separation() -> bool {
+    FORGE_SEPARATION.with(std::cell::Cell::get)
+}
+
+/// Attempt an invalid declaration's certificate, retaining false local-absence rows
+/// so the production circuit, rather than the recorder, decides the premise.
+#[cfg(feature = "certificate-test-support")]
+pub fn with_forged_separation_for_test<T>(f: impl FnOnce() -> T) -> T {
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            FORGE_SEPARATION.with(|s| s.set(self.0));
+        }
+    }
+    let _reset = Reset(FORGE_SEPARATION.with(|s| s.replace(true)));
+    f()
 }

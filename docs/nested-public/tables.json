@@ -1,0 +1,393 @@
+{
+  "rules": [
+    {
+      "rule": "np-tables-tables-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "h_q": "natural",
+        "h_nu": "natural",
+        "h_n_p": "natural",
+        "h_large": "natural",
+        "h_k": "natural",
+        "h_n_recs": "natural",
+        "h_n_aux": "natural",
+        "h_n_slots": "natural",
+        "h_n_cls": "natural",
+        "h_n_minors": "natural",
+        "h_n_rules_tot": "natural",
+        "h_n_tbls": "natural",
+        "h_rec_prefix": "natural",
+        "h_sort": "level",
+        "h_is_prop": "natural",
+        "h_recursive": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpTables(block,first,k,nTbls)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-tables-struct",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "t": "natural",
+        "i": "natural",
+        "h_q": "natural",
+        "h_nu": "natural",
+        "h_n_p": "natural",
+        "h_large": "natural",
+        "h_k": "natural",
+        "h_n_recs": "natural",
+        "h_n_aux": "natural",
+        "h_n_slots": "natural",
+        "h_n_cls": "natural",
+        "h_n_minors": "natural",
+        "h_n_rules_tot": "natural",
+        "h_n_tbls": "natural",
+        "h_rec_prefix": "natural",
+        "h_sort": "level",
+        "h_is_prop": "natural",
+        "h_recursive": "natural",
+        "m_slot": "slot",
+        "m_n_idx": "natural",
+        "m_n_ctors": "natural",
+        "m_ty": "expression",
+        "m_ty_r": "expression",
+        "c_slot": "slot",
+        "c_nf": "natural",
+        "c_ty": "expression",
+        "c_ty_r": "expression",
+        "pre": "expression_array",
+        "r": "expression",
+        "ps": "expression_array",
+        "vs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpTables(block,first,t,i)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-tables-skip-index",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "t": "natural",
+        "i": "natural",
+        "m_slot": "slot",
+        "m_n_idx": "natural",
+        "m_n_ctors": "natural",
+        "m_ty": "expression",
+        "m_ty_r": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpTables(block,first,t,i)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-tables-skip-ctors",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "t": "natural",
+        "i": "natural",
+        "m_slot": "slot",
+        "m_n_idx": "natural",
+        "m_n_ctors": "natural",
+        "m_ty": "expression",
+        "m_ty_r": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpTables(block,first,t,i)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-pb-step",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "struct_c": "slot",
+        "vs": "expression_array",
+        "k": "natural",
+        "i": "natural",
+        "rest": "expression",
+        "tb": "natural",
+        "fdom": "expression",
+        "body": "expression",
+        "p": "expression",
+        "b0": "expression",
+        "nil": "expression_array",
+        "one": "expression_array",
+        "vs2": "expression_array",
+        "bd": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpProjBodies(block,first,struct_c,vs,k,i,rest,tb)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-pb-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "struct_c": "slot",
+        "vs": "expression_array",
+        "i": "natural",
+        "rest": "expression",
+        "tb": "natural",
+        "member": "natural",
+        "ctor": "slot"
+      },
+      "ranked": false,
+      "conclusion": "NpProjBodies(block,first,struct_c,vs,0,i,rest,tb)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-proj",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "tb": "natural",
+        "member": "natural",
+        "ctor": "slot",
+        "nf": "natural",
+        "m_slot": "slot",
+        "m_n_idx": "natural",
+        "m_n_ctors": "natural",
+        "m_ty": "expression",
+        "m_ty_r": "expression",
+        "vl": "natural",
+        "arity": "natural",
+        "vty": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpProj(block,first,tb)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-projbody-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "tb": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpProjBody(block,first,tb,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-projbody-step",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "tb": "natural",
+        "i": "natural",
+        "body": "expression",
+        "h_q": "natural",
+        "h_nu": "natural",
+        "h_n_p": "natural",
+        "h_large": "natural",
+        "h_k": "natural",
+        "h_n_recs": "natural",
+        "h_n_aux": "natural",
+        "h_n_slots": "natural",
+        "h_n_cls": "natural",
+        "h_n_minors": "natural",
+        "h_n_rules_tot": "natural",
+        "h_n_tbls": "natural",
+        "h_rec_prefix": "natural",
+        "h_sort": "level",
+        "h_is_prop": "natural",
+        "h_recursive": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpProjBody(block,first,tb,i+1)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-res-sort",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "lvl": "natural",
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRes(block,first,lvl,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-res-bvar",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "lvl": "natural",
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRes(block,first,lvl,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-res-const",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "lvl": "natural",
+        "e": "expression",
+        "vl": "natural",
+        "arity": "natural",
+        "vty": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRes(block,first,lvl,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-res-app",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "lvl": "natural",
+        "e": "expression",
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRes(block,first,lvl,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-res-pi",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "lvl": "natural",
+        "e": "expression",
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRes(block,first,lvl,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-res-lam",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "lvl": "natural",
+        "e": "expression",
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRes(block,first,lvl,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-res-let",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "lvl": "natural",
+        "e": "expression",
+        "t": "expression",
+        "v": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRes(block,first,lvl,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-res-proj",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "lvl": "natural",
+        "e": "expression",
+        "x": "expression",
+        "vl": "natural",
+        "arity": "natural",
+        "vty": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRes(block,first,lvl,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-res-nat",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "lvl": "natural",
+        "e": "expression",
+        "slot": "slot"
+      },
+      "ranked": false,
+      "conclusion": "NpRes(block,first,lvl,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-res-str",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "lvl": "natural",
+        "e": "expression",
+        "slot": "slot"
+      },
+      "ranked": false,
+      "conclusion": "NpRes(block,first,lvl,e)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-projall-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpProjAll(block,first,0)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-projall-step",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "tb": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpProjAll(block,first,tb+1)",
+      "premises": []
+    },
+    {
+      "rule": "np-tables-done",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "h_q": "natural",
+        "h_nu": "natural",
+        "h_n_p": "natural",
+        "h_large": "natural",
+        "h_k": "natural",
+        "h_n_recs": "natural",
+        "h_n_aux": "natural",
+        "h_n_slots": "natural",
+        "h_n_cls": "natural",
+        "h_n_minors": "natural",
+        "h_n_rules_tot": "natural",
+        "h_n_tbls": "natural",
+        "h_rec_prefix": "natural",
+        "h_sort": "level",
+        "h_is_prop": "natural",
+        "h_recursive": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpTablesDone(block,first)",
+      "premises": []
+    }
+  ]
+}

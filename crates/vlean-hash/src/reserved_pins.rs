@@ -218,6 +218,13 @@ pub(super) const ADDRESSES: &[(&str, [u32; 8])] = &[
         ],
     ),
     (
+        "Quot.sound",
+        [
+            0x194c418f, 0x2ddc8880, 0x28cf4061, 0x091a7188, 0x025ab097, 0x36d184bb, 0x490a0b51,
+            0x2f7427c8,
+        ],
+    ),
+    (
         "optParam",
         [
             0x11f90570, 0x550310ab, 0x35ad0574, 0x55463be3, 0x565b668f, 0x718c745b, 0x23013038,

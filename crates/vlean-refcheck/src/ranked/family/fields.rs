@@ -17,6 +17,7 @@ impl Replay<'_, '_> {
             n("min_depth"),
         ];
         let (fields, domains, hyps, calls) = (n("fields"), n("domains"), n("hyps"), n("calls"));
+        let recursive_fields = n("recursive_fields");
         let is_nil = |a| Ok::<_, Error>(stores.expression_arrays.get(a)?.node == ArrayNode::Nil);
         let snoc = |array, prefix, entry| {
             require(
@@ -26,7 +27,11 @@ impl Replay<'_, '_> {
         };
         let recur = if row.rule == "family-hyps-nil" {
             require(
-                is_nil(fields)? && is_nil(domains)? && is_nil(hyps)? && is_nil(calls)?,
+                is_nil(fields)?
+                    && is_nil(domains)?
+                    && is_nil(hyps)?
+                    && is_nil(calls)?
+                    && is_nil(recursive_fields)?,
                 "expected empty induction hypothesis fold",
             )?;
             0
@@ -39,6 +44,27 @@ impl Replay<'_, '_> {
             )?;
             let (ty, previous_domains) = (n("domain"), n("previous_domains"));
             snoc(domains, previous_domains, ty)?;
+            let prior_recursive = if row.rule == "family-hyps-rec" {
+                let prior_recursive = n("previous_recursive_fields");
+                snoc(recursive_fields, prior_recursive, x)?;
+                prior_recursive
+            } else {
+                recursive_fields
+            };
+            let walked = if row.rule == "family-hyps-plain" {
+                ty
+            } else {
+                self.structural
+                    .locals_absent(stores, prior_recursive, n("argument_domains"))?;
+                n("terminal")
+            };
+            require(
+                is_nil(n("nil"))?,
+                "walked field must start with an empty array",
+            )?;
+            snoc(n("subject"), n("nil"), walked)?;
+            self.structural
+                .locals_absent(stores, prior_recursive, n("subject"))?;
             let (prev_hyps, prev_calls, recur) = match row.rule.as_str() {
                 "family-hyps-plain" => {
                     self.structural
@@ -69,12 +95,21 @@ impl Replay<'_, '_> {
                     previous_domains,
                     prev_hyps,
                     prev_calls,
+                    prior_recursive,
                     prior,
                 ),
             )?;
             recur
         };
-        Ok(Fact::FamilyHyps(key, fields, domains, hyps, calls, recur))
+        Ok(Fact::FamilyHyps(
+            key,
+            fields,
+            domains,
+            hyps,
+            calls,
+            recursive_fields,
+            recur,
+        ))
     }
 
     fn check_field_view(&self) -> Result<()> {
@@ -91,7 +126,16 @@ impl Replay<'_, '_> {
         )?;
         self.premise(
             1,
-            Fact::OpenTele(ty, block, n("nil"), 0, args, n("argument_domains"), cursor),
+            Fact::OpenTele(
+                ty,
+                block,
+                n("nil"),
+                0,
+                0,
+                args,
+                n("argument_domains"),
+                cursor,
+            ),
         )?;
         self.optional_red(2, cursor, terminal)?;
         need(LocalsAfter(args, n("min_depth")))?;

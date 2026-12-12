@@ -2,7 +2,7 @@
 Pinned string constants and the nil and cons rows for expansion to a list of characters.
 Rust: rule/string.rs Rule::string_constant and Rule::string_rule; literal.rs literal_hash
 and literal_chunk for the scalar sequence.
-Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
+Inspected at commit 1c75dc83a7f77f1c51035f0cab3f3c6b8bbd29e4.
 Assume validated string rows. String.toList follows scalar order. Character zero
 uses zero natural limbs; every other scalar fits in a single limb. Distinct identifiers
 can denote the same payload.

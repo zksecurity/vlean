@@ -9,6 +9,20 @@ pub(super) struct Constructor {
 }
 
 impl Replay<'_, '_> {
+    /// `nested-stage`: a slot staged by its admission has its type at a rank inside the span.
+    pub(super) fn nested_stage(&self) -> Result<(Fact, [u64; 4])> {
+        let [block, id, first, last] = ["block", "c", "first", "last"].map(|key| self.n(key));
+        let slot = self.stores.slots.get(id)?;
+        require(
+            first < self.rank && self.rank < last && slot.role.admission_rank() == Some(last),
+            "invalid staged inductive slot or rank",
+        )?;
+        Ok((
+            Fact::ConstType(id, slot.u, slot.ty),
+            [block, id, first, last],
+        ))
+    }
+
     pub(super) fn family_type(&self) -> Result<(Id, Fact)> {
         let (id, block, last) = (self.n("c"), self.n("block"), self.n("last"));
         let ind = self.stores.slots.get(id)?;
@@ -21,7 +35,7 @@ impl Replay<'_, '_> {
                     .facts
                     .completed
                     .get(&(block, last))
-                    .is_some_and(|seal| seal.first() == self.rank),
+                    .is_some_and(|seal| number(&seal.fields, "first") == self.rank),
             "unsealed or inconsistent inductive type stage",
         )?;
         self.structural
@@ -344,6 +358,7 @@ impl Replay<'_, '_> {
                 block,
                 shared,
                 0,
+                self.stores.expression_arrays.get(params)?.len + 1,
                 full_indices,
                 n("domains"),
                 n("terminal"),
@@ -564,6 +579,7 @@ impl Replay<'_, '_> {
                 block,
                 params,
                 1,
+                0,
                 full_fields,
                 full_ty,
                 n("result"),
@@ -639,6 +655,8 @@ impl Replay<'_, '_> {
 
         let min = array(fields)?.fvb.max(bound);
         need(LocalsAfter(n("hyps"), min))?;
+        self.structural
+            .locals_absent(self.stores, n("recursive_fields"), n("result_indices"))?;
         self.premise(
             4,
             Fact::FamilyHyps(
@@ -655,6 +673,7 @@ impl Replay<'_, '_> {
                 n("domains"),
                 n("hyps"),
                 n("calls"),
+                n("recursive_fields"),
                 n("is_rec"),
             ),
         )?;
