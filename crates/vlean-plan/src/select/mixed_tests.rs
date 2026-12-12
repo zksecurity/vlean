@@ -112,7 +112,10 @@ fn nested_groups_fit_the_interaction_budget_of_eq_cnstr() {
         ("group-np-shift", 2064),
         ("group-np-walk", 1871),
     ];
-    let other = 11_136_396u64;
+    // The production preset charges a different minimum height from
+    // the debugger. Subtract the groups above from the full production
+    // trace (62,707,760 slots), leaving the non-nested AIRs.
+    let other = 11_137_584u64;
     let total = other
         + groups
             .iter()

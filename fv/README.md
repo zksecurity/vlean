@@ -57,7 +57,7 @@ precede the scheduler margin and can be lower than actual proving memory.
 
 | Block | Rows before | Rows now | Estimated MiB before | Estimated MiB now | Measured peak MiB now |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `Lean.Meta.Grind.Arith.Cutsat.EqCnstr` | 1,758,109 | 294,266 | 160,768 | 11,008 | 14,469 |
+| `Lean.Meta.Grind.Arith.Cutsat.EqCnstr` | 1,758,109 | 294,266 | 160,768 | 11,008 | 15,884 |
 | `Lean.Compiler.LCNF.Alt` | 158,774 | 72,864 | 20,992 | 6,016 | 6,623 |
 | `Lean.Doc.Block` | 81,520 | 34,801 | 11,008 | 6,016 | 6,051 |
 | `Lean.Elab.Term.Do.Code` | 73,479 | 33,739 | 11,008 | 6,016 | 5,971 |
@@ -65,11 +65,18 @@ precede the scheduler margin and can be lower than actual proving memory.
 
 On the export debugger path, `EqCnstr` uses 62,706,572 LogUp interaction slots
 (previously 846,459,020), 86,309,162 padded cells and 2²⁶ GKR leaves.
-The production kernel proved and verified all five blocks above. Peak resident
-memory was measured in a separate process per block with five Rayon threads.
-Each test checks the import chain and export root. Earlier declarations are
-imports. These measurements exclude recursive aggregation. The default CLI
-limits of 250,000 rows and 10,240 MiB are still too low for `EqCnstr`.
+The production preset charges at least 16 rows per active table compared
+with four in the debugger. It counts 62,707,760 slots on the same number of
+padded cells. The production kernel proved and verified all five blocks
+above. Peak resident memory was measured in a separate process per block
+with five Rayon threads.
+The first `EqCnstr` run peaked at 14,469 MiB. The table uses the higher
+reading from a repeat that also checked the planner cost against the full
+trace in the same process. Each test checks the import chain and export
+root. Earlier declarations are imports. These measurements exclude recursive
+aggregation. The default CLI limits of 250,000 rows and 10,240 MiB are
+still too low for `EqCnstr`. With sufficient budget, the scheduler reserves
+17,408 MiB for this standalone shape, including its margin.
 
 A block that Lean's kernel treats as nested, such as one with a field
 `Ignores (VecLike E 0)` where

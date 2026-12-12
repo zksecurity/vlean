@@ -690,9 +690,6 @@ fn kernel_mib(rows: u64, fit_mib: u64, gkr_leaves: u64) -> u64 {
     // headroom in each matched band without pricing either as a large K.
     if gkr_leaves == 1 << 25 && rows <= 600_000 {
         match fit_mib {
-            // Lean.Compiler.LCNF.Alt uses 2^25 leaves despite the small trace.
-            // A five-thread production kernel proof peaked at 6,623 MiB.
-            4001..=6499 if rows <= 280_000 => return with_scope_margin(6623),
             // The Init batch containing Lean.Syntax at 0d52f1c56 reached 7,065 MiB
             // with 12 threads. The ordinary 4,736 MiB band and GKR floor together
             // reserved only 6,656 MiB, forcing a full-budget retry.
@@ -745,13 +742,17 @@ fn kernel_mib(rows: u64, fit_mib: u64, gkr_leaves: u64) -> u64 {
     };
     // The Init slice matches the high-space measurements to 2^26 allocated
     // leaves, not 2^27. Use the high-band proxy when reading an older plan.
+    // Small nested traces can have many more interactions per row than
+    // ordinary units. Use the measured peaks as floors so they never
+    // replace a larger reservation from the row and cell estimates.
     let gkr_floor = match gkr_leaves {
+        n if n == 1 << 25 => 6623,                       // Lean.Compiler.LCNF.Alt
+        n if n == 1 << 26 && fit_mib <= 16_500 => 15884, // Cutsat.EqCnstr
         n if n >= 1 << 26 => LARGE_WORKING_SET + (n >> 26).saturating_sub(1) * 8192,
         0 if high_proxy => LARGE_WORKING_SET,
         _ => 0,
     }
-    // Below 2^26 leaves the measured ordinary units peak above the GKR floor; nested units
-    // (`PersistentHashMap.Node`: 25,359 rows, 2^25 leaves, 5,440 MiB) do not.
+    // The leaf allocation alone is a lower bound for every trace.
     .max(Budget::gkr_mib(gkr_leaves));
     with_scope_margin(work.max(startup_floor).max(gkr_floor))
 }
@@ -2173,10 +2174,14 @@ mod tests {
             (202_548, 63_021_352, 1 << 25, 7065),
             (202_548, 62_490_920, 1 << 25, 6981),
             // After one-pass closing, the Init batch containing Lean.Syntax,
-            // then standalone Lean.Compiler.LCNF.Alt and Cutsat.EqCnstr.
+            // then standalone LCNF.Alt, Doc.Block, Do.Code, IR.Alt and
+            // Cutsat.EqCnstr. The last run also priced the full certificate.
             (199_762, 61_478_632, 1 << 24, 4415),
             (72_864, 24_422_008, 1 << 25, 6623),
-            (294_266, 86_309_162, 1 << 26, 14469),
+            (34_801, 16_780_974, 1 << 25, 6051),
+            (33_739, 16_493_846, 1 << 25, 5971),
+            (26_023, 12_289_726, 1 << 24, 3337),
+            (294_266, 86_309_162, 1 << 26, 15884),
         ] {
             let reserved = kernel_mib(rows, crate::Budget::padded_mib(cells), leaves);
             assert!(reserved * 100 >= peak * 108, "{rows} rows: {reserved} MiB");
@@ -2185,6 +2190,8 @@ mod tests {
 
     #[test]
     fn gkr_leaves_raise_the_reservation_for_the_same_rows_and_cells() {
+        // A small cell count alone cannot justify lowering the row estimate.
+        assert!(kernel_mib(280_000, 6000, 1 << 25) >= kernel_mib(280_000, 6000, 0));
         let (rows, fit) = (400_000, 12_000);
         assert!(kernel_mib(rows, fit, 1 << 27) > kernel_mib(rows, fit, 1 << 26));
         assert!(kernel_mib(rows, fit, 1 << 28) > kernel_mib(rows, fit, 1 << 27));
