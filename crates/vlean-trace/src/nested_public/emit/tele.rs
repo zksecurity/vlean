@@ -106,8 +106,8 @@ pub fn drop_l(cx: &mut Cx, xs: &[Id], m: Nat) -> Id {
 pub fn strip(cx: &mut Cx, lams: bool, e: &Expr, n: Nat) -> Option<(Vec<Expr>, Expr)> {
     let name = if lams { "stripl" } else { "strip" };
     let ei = cx.e(e);
-    // Recursor checks repeatedly strip the same long telescopes. Once their
-    // rows exist, just return the requested domains in the caller's representation.
+    // Recursor checks repeatedly strip the same long telescopes. On a repeat,
+    // return the requested domains in the caller's representation.
     if !cx.first(if lams { "NpStripL" } else { "NpStrip" }, &[ei, n]) {
         return if lams {
             expr::strip_lams(n, e)

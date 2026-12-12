@@ -6,6 +6,7 @@
 //! one family's functions over a certificate that imports the block's constants ([`certified`]).
 use std::collections::{BTreeSet, HashMap};
 
+use vlean_cert::ArrayNode;
 use vlean_circuit::rule::nested_public::contract::DECLS;
 use vlean_trace::env::{ConstKind, Declaration};
 use vlean_trace::nested_public::emit::{self, Id, Sink, SourceBlock};
