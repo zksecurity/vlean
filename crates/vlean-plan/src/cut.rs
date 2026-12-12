@@ -56,7 +56,7 @@ fn is_zero(x: &u64) -> bool {
     *x == 0
 }
 
-/// Exact trace shape used to estimate runtime memory, not to choose cuts.
+/// Exact trace shape for memory estimates and cut scoring.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KernelShape {
     pub padded_cells: u64,
@@ -146,6 +146,24 @@ impl KernelCosts {
 
     pub fn measure(&self, c: &Certificate) -> Result<Cost> {
         self.measure_from(Cow::Borrowed(c))
+    }
+
+    // Search consumes trial certificates and borrows only the pieces it
+    // will keep. A trial needs the exact padded shape, but no trace cells
+    // or diagnostic breakdown. Final pieces always get the full Cost.
+    fn search_cost(&self, certificate: Cow<'_, Certificate>) -> Result<Cost> {
+        let Cow::Owned(certificate) = certificate else {
+            return self.measure_from(certificate);
+        };
+        let rows = certificate.rules.len() as u64;
+        let shape = self.shape_owned(certificate)?;
+        Ok(Cost {
+            rows,
+            padded_cells: shape.padded_cells,
+            gkr_leaves: shape.gkr_leaves,
+            interaction_slots: shape.interaction_slots,
+            ..Cost::default()
+        })
     }
 
     fn measure_from(&self, certificate: Cow<'_, Certificate>) -> Result<Cost> {
@@ -456,7 +474,7 @@ pub fn split(source: &Certificate, budget: Budget, costs: &KernelCosts) -> Resul
         Cow::Borrowed(source),
         &vlean_refcheck::check(source)?,
         budget,
-        |c| costs.measure_from(c),
+        |c| costs.search_cost(c),
     )
 }
 
@@ -467,7 +485,7 @@ pub(crate) fn split_owned(
     costs: &KernelCosts,
 ) -> Result<Vec<Piece>> {
     split_measured_checked(Cow::Owned(source), expected, budget, |c| {
-        costs.measure_from(c)
+        costs.search_cost(c)
     })
 }
 
@@ -511,7 +529,7 @@ pub(crate) fn split_owned_each(
         Cow::Owned(source),
         expected,
         budget,
-        |c| costs.measure_from(c),
+        |c| costs.search_cost(c),
         accept,
     )
 }
@@ -634,7 +652,7 @@ fn search(
                 tried += 1;
                 let tick = std::time::Instant::now();
                 let (candidate, checked) = d.materialize(i, &region)?;
-                let cost = measure(Cow::Borrowed(&candidate))
+                let cost = measure(Cow::Owned(candidate))
                     .wrap_err_with(|| format!("costing provider row {i}"))?;
                 if report {
                     eprintln!("candidate {tried} row {i} rule_rows {} cells {} materialize_and_cost_seconds {:.3}", cost.rows,cost.padded_cells,tick.elapsed().as_secs_f64());
@@ -644,7 +662,6 @@ fn search(
                 }
                 let core = vlean_hash::to_u32s(&checked.exports[0].digest());
                 drop(checked);
-                drop(candidate);
                 d.published.insert(i, core);
                 let residual = d.region(admitted);
                 let saved = remaining.len() - residual.len();
@@ -671,7 +688,7 @@ fn search(
                 break;
             }
         }
-        let Some((_, i, core, cost)) = best else {
+        let Some((_, i, core, trial)) = best else {
             let (c, _) = d.materialize(admitted, &remaining)?;
             let cost = measure(Cow::Owned(c))?;
             if let Some((i, _)) = smallest {
@@ -681,13 +698,19 @@ fn search(
             }
             return Err(crate::select::BudgetLimit(format!("indivisible {} with complete declaration and local structural rows needs {} rule rows, {} padded cells; budget {} rows / {} MiB",d.source.rules[admitted].rule,cost.rows,cost.padded_cells,budget.rows,budget.memory_mib)).into());
         };
-        // Recreate only the winning witness once the other search data is
-        // gone. Keep its exact measured cost and the original tie-break.
+        // Rebuild the winning witness and check the shape against the
+        // actual traces before handing the complete cost to the caller.
         drop(remaining);
         let (certificate, checked) = d.materialize(i, &d.region(i))?;
         ensure!(
             vlean_hash::to_u32s(&checked.exports[0].digest()) == core,
             "rematerialized cut changed its judgment"
+        );
+        let cost = measure(Cow::Borrowed(&certificate))?;
+        ensure!(
+            (cost.rows, cost.padded_cells, cost.shape())
+                == (trial.rows, trial.padded_cells, trial.shape()),
+            "rematerialized cut changed its measured shape"
         );
         accept(Piece {
             certificate,
@@ -755,7 +778,9 @@ mod tests {
             memory_mib: 10_240,
         };
         let costs = KernelCosts::new();
-        let borrowed = split(&cert, budget, &costs)?;
+        // Compare all outputs with the original full-trace scorer,
+        // including candidate ranking, tie breaking and cost diagnostics.
+        let borrowed = split_measured(&cert, budget, |c| costs.measure_from(c))?;
         let owned = split_owned(cert.clone(), &checked, budget, &costs)?;
         let scratch = spool::Scratch::new()?;
         let mut spool = PieceSpool::new(scratch.path())?;

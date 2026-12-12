@@ -1700,7 +1700,10 @@ cutter a local provider to identify (an identity implication would itself be
 sound). The admitting piece retains the whole declaration, all axiom attributes
 and every admission premise (local or imported). Cost accounts for duplicated
 store nodes, complete boundary witnesses, hashing on both sides, padded AIR
-cells and memory reserve as well as row count. Measure each recorded
+cells and memory reserve as well as row count. The search measures trial
+certificates by generating the rows and lookups needed to determine each
+table height. It builds full traces for the selected pieces and checks
+the winning provider's shape against the trial. Measure each recorded
 batch, split it on excess, and report an indivisible unit if no feasible
 cut is found; a failed greedy search is not a lower bound. A huge single
 substitution, a huge term that must be resident, recording memory limits,
