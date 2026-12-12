@@ -1,6 +1,7 @@
 //! CPU implementation of OpenVM's fractional_sumcheck_gkr::fractional_sumcheck.
 //! The input is consumed. Keep siblings adjacent and fold their four coordinates
 //! together, avoiding the generic sumcheck's transposes and per-point allocations.
+use super::{PackedBase, PackedExt};
 use openvm_stark_backend::{
     proof::GkrLayerClaims,
     prover::{
@@ -9,7 +10,7 @@ use openvm_stark_backend::{
     },
     FiatShamirTranscript, StarkProtocolConfig,
 };
-use p3_field::{Field, PrimeCharacteristicRing};
+use p3_field::{BasedVectorSpace, PackedFieldExtension, PackedValue, PrimeCharacteristicRing};
 use p3_maybe_rayon::prelude::*;
 
 #[tracing::instrument(level = "info", skip_all)]
@@ -52,7 +53,7 @@ pub(super) fn fractional_sumcheck<SC: StarkProtocolConfig, TS: FiatShamirTranscr
             let mut prefix = SC::EF::ONE;
             let mut polys = Vec::with_capacity(round);
             for (j, &x) in xi.iter().enumerate() {
-                let mut values = evaluate(&layer, &xi[j + 1..], lambda);
+                let mut values = evaluate::<SC>(&layer, &xi[j + 1..], lambda);
                 // eq(x, t) = x + (t - 1)(2x - 1). The already fixed
                 // coordinates contribute the same factor to every term.
                 let slope = x + x - SC::EF::ONE;
@@ -99,40 +100,85 @@ pub(super) fn fractional_sumcheck<SC: StarkProtocolConfig, TS: FiatShamirTranscr
     Ok((proof, xi))
 }
 
+// Each point has two sibling fractions at each end of the line.
+// Batch their numerators before extrapolating to t = 2 and 3.
+#[inline]
+fn accumulate<R: PrimeCharacteristicRing + Copy>(
+    sums: &mut [R; 3],
+    weight: R,
+    lambda: R,
+    coords: [[R; 4]; 2],
+) {
+    let [zero, mut v] = coords.map(|[p, q, r, s]| [p, q, r + lambda * s, s]);
+    let delta: [_; 4] = std::array::from_fn(|i| v[i] - zero[i]);
+    for sample in sums {
+        *sample += weight * (v[0] * v[3] + v[1] * v[2]);
+        for i in 0..4 {
+            v[i] += delta[i];
+        }
+    }
+}
+
 // Sum over the still-free coordinates, factoring eq into low bits
-// within a tile and high bits constant across the whole tile. This
-// avoids allocating and folding an equality vector as large as the layer.
-fn evaluate<F: Field>(layer: &[Frac<F>], suffix: &[F], lambda: F) -> [F; 3] {
+// within a tile and high bits constant across the whole tile.
+fn evaluate<SC: StarkProtocolConfig>(
+    layer: &[Frac<SC::EF>],
+    suffix: &[SC::EF],
+    lambda: SC::EF,
+) -> [SC::EF; 3] {
     let split = (suffix.len() / 2).min(8);
-    let low = crate::eq_table(&suffix[..split], F::ONE);
-    let high = crate::eq_table(&suffix[split..], F::ONE);
+    let low = crate::eq_table(&suffix[..split], SC::EF::ONE);
+    let high = crate::eq_table(&suffix[split..], SC::EF::ONE);
     debug_assert_eq!(layer.len(), 4 * low.len() * high.len());
+    let width = PackedBase::<SC>::WIDTH;
+    let weights = if width > 1 && low.len() >= width {
+        low.chunks_exact(width)
+            .map(PackedExt::<SC>::from_ext_slice)
+            .collect::<Vec<_>>()
+    } else {
+        vec![]
+    };
     let tiles = layer.par_chunks_exact(4 * low.len()).zip(&high);
     #[cfg(feature = "parallel")]
     let tiles = tiles.with_min_len(256 / low.len());
     let evaluations = tiles.map(|(tile, &scale)| {
-        let mut samples = [F::ZERO; 3];
-        for (&weight, &[a0, b0, a1, b1]) in low.iter().zip(tile.as_chunks::<4>().0) {
-            // The batched numerator is ap*bq + aq*(bp + lambda*bq).
-            // Combine the second sibling's coordinates before interpolation.
-            let coords = |a: Frac<F>, b: Frac<F>| [a.p, a.q, b.p + lambda * b.q, b.q];
-            let zero = coords(a0, b0);
-            let mut v = coords(a1, b1);
-            let delta: [_; 4] = std::array::from_fn(|i| v[i] - zero[i]);
-            for sample in &mut samples {
-                *sample += weight * (v[0] * v[3] + v[1] * v[2]);
-                for i in 0..4 {
-                    v[i] += delta[i];
-                }
+        let mut sums = [SC::EF::ZERO; 3];
+        if weights.is_empty() {
+            for (&weight, &[a, b, c, d]) in low.iter().zip(tile.as_chunks::<4>().0) {
+                accumulate(
+                    &mut sums,
+                    weight,
+                    lambda,
+                    [[a.p, a.q, b.p, b.q], [c.p, c.q, d.p, d.q]],
+                );
             }
+        } else {
+            // Lane j is a group of four adjacent fractions. The lane
+            // count and low table length are both powers of two.
+            let mut packed = [PackedExt::<SC>::ZERO; 3];
+            for (chunk, &weight) in tile.chunks_exact(4 * width).zip(&weights) {
+                let coords = std::array::from_fn(|t| {
+                    std::array::from_fn(|i| {
+                        PackedExt::<SC>::from_basis_coefficients_fn(|k| {
+                            PackedBase::<SC>::from_fn(|lane| {
+                                let f = chunk[4 * lane + 2 * t + i / 2];
+                                let v = if i % 2 == 0 { f.p } else { f.q };
+                                v.as_basis_coefficients_slice()[k]
+                            })
+                        })
+                    })
+                });
+                accumulate(&mut packed, weight, PackedExt::<SC>::from(lambda), coords);
+            }
+            sums = packed.map(|v| (0..width).map(|i| v.extract(i)).sum());
         }
-        samples.map(|s| scale * s)
+        sums.map(|s| scale * s)
     });
-    let add = |a: [F; 3], b: [F; 3]| std::array::from_fn(|i| a[i] + b[i]);
+    let add = |a: [SC::EF; 3], b: [SC::EF; 3]| std::array::from_fn(|i| a[i] + b[i]);
     #[cfg(feature = "parallel")]
-    return evaluations.reduce(|| [F::ZERO; 3], add);
+    return evaluations.reduce(|| [SC::EF::ZERO; 3], add);
     #[cfg(not(feature = "parallel"))]
-    evaluations.fold([F::ZERO; 3], add)
+    evaluations.fold([SC::EF::ZERO; 3], add)
 }
 
 #[cfg(test)]
@@ -145,12 +191,12 @@ mod tests {
 
     #[test]
     fn matches_release_transcript() {
-        for size in [0, 2, 4, 32, 2048] {
+        for size in [0, 2, 4, 32, 2048, 1 << 18] {
             // Pair nonadjacent fractions with their negatives.
             let leaves = (0..size)
                 .map(|i| {
                     let j = i % (size / 2);
-                    let p = EF::from_usize(j * j + 3);
+                    let p = EF::from_usize(j).square() + EF::from_usize(3);
                     Frac::new(if i < size / 2 { p } else { -p }, EF::from_usize(j * 7 + 5))
                 })
                 .collect::<Vec<_>>();
