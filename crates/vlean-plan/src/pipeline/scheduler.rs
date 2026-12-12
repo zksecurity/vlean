@@ -781,8 +781,8 @@ fn certificate_mib(rows: u64) -> u64 {
 }
 
 // First-layer binary joins on the same Init prefix as LINK_PEAK_MIB peaked
-// at 3,872 MiB with five threads and 4,171 MiB with sixteen.
-const BINARY_JOIN_PEAK_MIB: u64 = 4171;
+// at 4,176 MiB with sixteen threads.
+const BINARY_JOIN_PEAK_MIB: u64 = 4176;
 
 fn join_mib(join: &super::JoinJob) -> u64 {
     with_scope_margin(
@@ -2209,8 +2209,8 @@ mod tests {
         // margin of 8% and at most one 256 MiB rounding step above it.
         assert!(super::link_mib() * 100 >= 7754 * 108);
         assert!(super::link_mib() * 100 < 7754 * 108 + 256 * 100);
-        assert!(super::with_scope_margin(super::BINARY_JOIN_PEAK_MIB) * 100 >= 4171 * 108);
-        assert!(super::with_scope_margin(2304) >= 2196 * 11 / 10);
+        assert!(super::with_scope_margin(super::BINARY_JOIN_PEAK_MIB) * 100 >= 4176 * 108);
+        assert!(super::with_scope_margin(2304) >= 2211 * 11 / 10);
     }
 
     /// The Link reservation is a measurement of Links verifying one kernel key with one Link key.
