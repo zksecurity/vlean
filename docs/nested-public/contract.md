@@ -312,8 +312,9 @@ valid array id, never a bare 0.
 Rules (98):
 * Six `skip` rules return the same expression id. `inst1`, `instl` and `instlift`
   require `lbr ≤ d`, and `lift` requires `lbr ≤ c`. For `abs1` the guard is
-  `fvb ≤ i`. The store includes free-variable annotations in these bounds,
-  so it may overestimate con-leche's ranges. For `linst` the guard is
+  `fvb ≤ i`. These bounds agree with con-leche's `bvarBound` and `fvarRange`.
+  At `fvar i ty`, the store checks `ty.lbr = 0` and `ty.fvb ≤ i` and sets
+  `lbr = 0`, `fvb = i + 1` and `lpb = ty.lpb`. For `linst` the guard is
   `lpb = 0`, including annotations. With no parameters the raw and judged
   representations coincide.
 * inst1 (`ExprOps.lean:28–40`) — `eq` (`bvar d` ↦ `v`), `gt` (`bvar i`, `i>d` ↦ `bvar(i-1)`),

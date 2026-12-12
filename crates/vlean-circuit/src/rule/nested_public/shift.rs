@@ -12,8 +12,8 @@ use crate::store::*;
 
 pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
     match rule {
-        // Identity equations in Proof/Families/NestedShiftBounds.lean. The checked
-        // store includes fvar annotations, so lbr and fvb are upper bounds.
+        // Identity equations in Proof/Families/NestedShiftBounds.lean. At fvar i
+        // the store enforces (lbr, fvb) = (0, i + 1) and takes lpb from its type.
         "np-shift-inst1-skip" => skip(r, |e| e.lbr, r.n("d"), inst1_f),
         "np-shift-instl-skip" => skip(r, |e| e.lbr, r.n("d"), instl_f),
         "np-shift-lift-skip" => skip(r, |e| e.lbr, r.n("c"), lift_f),
