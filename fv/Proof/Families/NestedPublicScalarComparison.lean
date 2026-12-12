@@ -1,7 +1,7 @@
 import Spec.Rules.Families.NestedPublicComparison
 import Proof.Families.NestedPublicNormalizationBridge
 import Proof.Families.NestedLevelInference
-import Proof.Families.NestedValueAliasComparison
+import Proof.Families.NestedWrapperAliasComparison
 import Proof.Families.NestedPublicPiComparison
 
 set_option autoImplicit false
@@ -12,6 +12,7 @@ open VLean.FamilySoundness.NestedPublicNormalizationBridge
 open VLean.FamilySoundness.NestedLiteralRename
 open VLean.FamilySoundness.NestedWrapperCompare
 open VLean.FamilySoundness.NestedValueAliasComparison
+open VLean.FamilySoundness.NestedWrapperAliasComparison
 open VLean.FamilySoundness.NestedLevelCompare
 open VLean.FamilySoundness.NestedLevelInference
 open VLean.FamilySoundness.NestedHeadCompare
@@ -102,6 +103,16 @@ theorem scalarCompare_run {stage : VLean.Core.Families.Context} {ps : List Name}
     obtain ⟨u', S', wd⟩ := wrapperAt_renamed types defs stored
     simpa [PublicCheck.wrapperApp, wrap, renameExpr, renameLevel_id] using
       (isDefEqCore_wrapper wd level (renameExpr r id value) eager (rigid _ rg d)).2
+  | wrapperAlias c u second level C T value stored alias rg =>
+    obtain ⟨u', S', wd⟩ := wrapperAt_renamed types defs stored
+    simpa [PublicCheck.wrapperApp, wrap, renameExpr, renameLevel_id] using
+      (isDefEqCore_wrapperAlias wd (valueAliasAt_renamed types defs notZero alias)
+        level (renameExpr r id value) eager (rigid _ rg d)).1
+  | wrapperAliasRev c u second level C T value stored alias rg =>
+    obtain ⟨u', S', wd⟩ := wrapperAt_renamed types defs stored
+    simpa [PublicCheck.wrapperApp, wrap, renameExpr, renameLevel_id] using
+      (isDefEqCore_wrapperAlias wd (valueAliasAt_renamed types defs notZero alias)
+        level (renameExpr r id value) eager (rigid _ rg d)).2
   | alias C T stored rg =>
     simpa [renameExpr] using
       (isDefEqCore_valueAlias (valueAliasAt_renamed types defs notZero stored) eager (rigid _ rg d)).1
