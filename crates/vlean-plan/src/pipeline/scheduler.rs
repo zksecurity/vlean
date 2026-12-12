@@ -777,11 +777,15 @@ fn certificate_mib(rows: u64) -> u64 {
     with_scope_margin(1536 + rows.saturating_mul(6).div_ceil(1024))
 }
 
+// First-layer binary joins on the same Init prefix as LINK_PEAK_MIB peaked
+// at 3,872 MiB with five threads and 4,171 MiB with sixteen.
+const BINARY_JOIN_PEAK_MIB: u64 = 4171;
+
 fn join_mib(join: &super::JoinJob) -> u64 {
     with_scope_margin(
         match (join.prune.is_some(), join.layer, join.children.len()) {
             (true, _, _) => 6144,
-            (_, 1, 2) => 4000,
+            (_, 1, 2) => BINARY_JOIN_PEAK_MIB,
             (_, 1, _) => 2304,
             (_, _, 2) => 2304,
             _ => 1536,
@@ -2197,7 +2201,7 @@ mod tests {
         // margin of 8% and at most one 256 MiB rounding step above it.
         assert!(super::link_mib() * 100 >= 7739 * 108);
         assert!(super::link_mib() * 100 < 7739 * 108 + 256 * 100);
-        assert!(super::with_scope_margin(4000) >= 3863 * 11 / 10);
+        assert!(super::with_scope_margin(super::BINARY_JOIN_PEAK_MIB) * 100 >= 4171 * 108);
         assert!(super::with_scope_margin(2304) >= 2196 * 11 / 10);
     }
 

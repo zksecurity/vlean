@@ -93,7 +93,10 @@ fn the_shift_groups_fit_the_interaction_budget_of_eq_cnstr() {
             .1;
         height.max(1 << vk.inner.params.l_skip) * air.num_interactions() as u64
     };
-    let other = 365_195_404;
+    // Of 1,509,543 shift rows, 1,494,916 were inst1/abs1 and 14,627 were other
+    // shifts. Round each count up to a power of two. At the measured key the two
+    // groups had 223 and 830 interactions per row, out of 846,459,020 slots total.
+    let other = 846_459_020 - 223 * (1u64 << 21) - 830 * (1u64 << 14);
     let total = other + slots("group-np-shift-single", 1 << 21) + slots("group-np-shift", 1 << 14);
     assert!(
         total < u64::from(vk.inner.params.logup.max_interaction_count),
