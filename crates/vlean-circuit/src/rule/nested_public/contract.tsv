@@ -10,8 +10,8 @@ shift	NpInstLift	168	e:E vs:EA d:N out:E	`out = instantiateLift e vs d` — K4 `
 shift	NpDrop	169	e:E n:N out:E	`out = dropVars n e` — K5 `ExprOps.lean:1161`
 shift	NpAbs1	170	e:E i:N k:N out:E	`out = e.abstract1 i k` (by index) — K6 `ExprOps.lean:740`
 shift	NpAbsPre	171	n:N c:N e:E out:E	`out = Expr.abstractPrefix n c e` — K29 `RecCheck.lean:431`
-shift	NpCloseT	172	ds:EA j:N i:N body:E out:E	`out = closeAt false i j (ds.drop j) body` — K7 `Positivity.lean:56`
-shift	NpCloseL	173	ds:EA j:N i:N body:E out:E	`closeAt true` the same way — K8 `GenRec.lean:87`
+shift	NpCloseT	172	ds:EA j:N i:N body:E out:E	`out = closeAt false i j (ds.drop j) body` — NestedTelescopeRules.lean (j = 0 gives closeTelescope)
+shift	NpCloseL	173	ds:EA j:N i:N body:E out:E	`closeAt true` the same way — NestedTelescopeRules.lean (j = 0 gives closeLams)
 shift	NpLInst	174	e:E us:LA out:E	`out = instantiateLevelParams` (positional) — K22 `Level.lean:234`
 shift	NpMap	175	op:N n1:N n2:N n3:N ea:EA la:LA xs:EA ys:EA	`ys = xs.map f_op` — list map
 apps	NpRepF	176	e:E f:EA out:E	`out = e.replaceFVars f'`, with `f' i = f[i]` unless `i ≥ |f|` or `f[i]`'s record is `(BVAR, 0)` — K17 `Positivity.lean:482`
@@ -257,5 +257,4 @@ seal	NpCtorOkAll	415	K t:N j:N	`NpCtorOk` for all constructors before `(t, j)`
 seal	NpSeedAll	416	K c:N	`NpSeedOk` for every outside class `< c`
 seal	NpAuxAll	417	K a:N	`NpAux` and its closed `NpAuxRule` chain for aux `< a`
 shift	NpRange	418	e:E i:N n:N c:N out:E	`out = e.abstractRange i n c` — CL:Kernel/ExprOps.lean:767
-infer	NpInferLams	419	K b:N h:N d:N vs:EA e:E ds:EA j:N ty:E	`InferLams d vs e (ds.drop j) ty` at bundle b and height h — NestedTelescope.lean
-shift	NpReverse	420	vs:EA xs:EA	`ReverseSubs vs xs` — pending substitutions in binder order, NestedTelescopeRules.lean
+infer	NpInferLams	419	K b:N h:N d:N vs:EA e:E ds:EA j:N ty:E	`InferLams d vs e (ds.drop j) ty` at bundle b and height h — NestedTelescopeRules.lean

@@ -206,9 +206,9 @@ pub enum Bus {
     NpAbs1 = 170,
     /// `NpAbsPre(n:N, c:N, e:E, out:E)`: `out = Expr.abstractPrefix n c e` — K29 `RecCheck.lean:431`
     NpAbsPre = 171,
-    /// `NpCloseT(ds:EA, j:N, i:N, body:E, out:E)`: `out = closeAt false i j (ds.drop j) body` — K7 `Positivity.lean:56`
+    /// `NpCloseT(ds:EA, j:N, i:N, body:E, out:E)`: `out = closeAt false i j (ds.drop j) body` — NestedTelescopeRules.lean (j = 0 gives closeTelescope)
     NpCloseT = 172,
-    /// `NpCloseL(ds:EA, j:N, i:N, body:E, out:E)`: `closeAt true` the same way — K8 `GenRec.lean:87`
+    /// `NpCloseL(ds:EA, j:N, i:N, body:E, out:E)`: `closeAt true` the same way — NestedTelescopeRules.lean (j = 0 gives closeLams)
     NpCloseL = 173,
     /// `NpLInst(e:E, us:LA, out:E)`: `out = instantiateLevelParams` (positional) — K22 `Level.lean:234`
     NpLInst = 174,
@@ -700,10 +700,8 @@ pub enum Bus {
     NpAuxAll = 417,
     /// `NpRange(e:E, i:N, n:N, c:N, out:E)`: `out = e.abstractRange i n c` — CL:Kernel/ExprOps.lean:767
     NpRange = 418,
-    /// `NpInferLams(block:EA, first:N, b:N, h:N, d:N, vs:EA, e:E, ds:EA, j:N, ty:E)`: `InferLams d vs e (ds.drop j) ty` at bundle b and height h — NestedTelescope.lean
+    /// `NpInferLams(block:EA, first:N, b:N, h:N, d:N, vs:EA, e:E, ds:EA, j:N, ty:E)`: `InferLams d vs e (ds.drop j) ty` at bundle b and height h — NestedTelescopeRules.lean
     NpInferLams = 419,
-    /// `NpReverse(vs:EA, xs:EA)`: `ReverseSubs vs xs` — pending substitutions in binder order, NestedTelescopeRules.lean
-    NpReverse = 420,
     // END nested public buses
 }
 

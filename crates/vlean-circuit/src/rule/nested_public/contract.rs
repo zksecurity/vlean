@@ -77,12 +77,12 @@ pub(crate) fn np_abs_pre(n: E, c: E, e: E, out: E) -> Fact<4> {
     Fact(Bus::NpAbsPre, [n, c, e, out])
 }
 
-/// `NpCloseT(ds:EA, j:N, i:N, body:E, out:E)`: `out = closeAt false i j (ds.drop j) body` — K7 `Positivity.lean:56`
+/// `NpCloseT(ds:EA, j:N, i:N, body:E, out:E)`: `out = closeAt false i j (ds.drop j) body` — NestedTelescopeRules.lean (j = 0 gives closeTelescope)
 pub(crate) fn np_close_t(ds: E, j: E, i: E, body: E, out: E) -> Fact<5> {
     Fact(Bus::NpCloseT, [ds, j, i, body, out])
 }
 
-/// `NpCloseL(ds:EA, j:N, i:N, body:E, out:E)`: `closeAt true` the same way — K8 `GenRec.lean:87`
+/// `NpCloseL(ds:EA, j:N, i:N, body:E, out:E)`: `closeAt true` the same way — NestedTelescopeRules.lean (j = 0 gives closeLams)
 pub(crate) fn np_close_l(ds: E, j: E, i: E, body: E, out: E) -> Fact<5> {
     Fact(Bus::NpCloseL, [ds, j, i, body, out])
 }
@@ -2161,7 +2161,7 @@ pub(crate) fn np_range(e: E, i: E, n: E, c: E, out: E) -> Fact<5> {
     Fact(Bus::NpRange, [e, i, n, c, out])
 }
 
-/// `NpInferLams(block:EA, first:N, b:N, h:N, d:N, vs:EA, e:E, ds:EA, j:N, ty:E)`: `InferLams d vs e (ds.drop j) ty` at bundle b and height h — NestedTelescope.lean
+/// `NpInferLams(block:EA, first:N, b:N, h:N, d:N, vs:EA, e:E, ds:EA, j:N, ty:E)`: `InferLams d vs e (ds.drop j) ty` at bundle b and height h — NestedTelescopeRules.lean
 pub(crate) fn np_infer_lams(
     cert: &Key,
     b: E,
@@ -2177,11 +2177,6 @@ pub(crate) fn np_infer_lams(
         Bus::NpInferLams,
         [cert[0].clone(), cert[1].clone(), b, h, d, vs, e, ds, j, ty],
     )
-}
-
-/// `NpReverse(vs:EA, xs:EA)`: `ReverseSubs vs xs` — pending substitutions in binder order, NestedTelescopeRules.lean
-pub(crate) fn np_reverse(vs: E, xs: E) -> Fact<2> {
-    Fact(Bus::NpReverse, [vs, xs])
 }
 
 /// Every bus of the contract, in table order.
@@ -4940,11 +4935,5 @@ pub const DECLS: &[Decl] = &[
             ("j", Ty::N),
             ("ty", Ty::E),
         ],
-    },
-    Decl {
-        bus: Bus::NpReverse,
-        name: "NpReverse",
-        family: "shift",
-        fields: &[("vs", Ty::EA), ("xs", Ty::EA)],
     },
 ];

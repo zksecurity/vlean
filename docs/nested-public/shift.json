@@ -1557,27 +1557,15 @@
       "premises": []
     },
     {
-      "rule": "np-shift-reverse-nil",
+      "rule": "np-shift-range-zero",
       "fields": {
-        "nil": "expression_array"
+        "e": "expression",
+        "i": "natural",
+        "n": "natural",
+        "c": "natural"
       },
       "ranked": false,
-      "conclusion": "NpReverse(nil,nil)",
-      "premises": []
-    },
-    {
-      "rule": "np-shift-reverse-cons",
-      "fields": {
-        "vs": "expression_array",
-        "xs": "expression_array",
-        "x": "expression",
-        "tail": "expression_array",
-        "p": "expression_array",
-        "nil": "expression_array",
-        "single": "expression_array"
-      },
-      "ranked": false,
-      "conclusion": "NpReverse(vs,xs)",
+      "conclusion": "NpRange(e,i,n,c)=e",
       "premises": []
     }
   ]

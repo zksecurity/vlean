@@ -10,6 +10,9 @@ use super::*;
 
 /// The rules of `docs/nested-public/infer.json` that this module controls.
 pub(super) const COVERED: &[&str] = &[
+    "np-infer-lams-nil",
+    "np-infer-lams-cons",
+    "np-infer-lams",
     "np-infer-sort",
     "np-infer-fvar",
     "np-infer-const",
@@ -2087,5 +2090,113 @@ fn nph_const_premises() {
         "another result",
         shape(&m, "np-infer-nph-const"),
         "const false of a type",
+    );
+}
+
+/// λ x : Sort 0, x. Exercise the chain even on one binder so each
+/// boundary can be attacked independently of the recorder heuristic.
+fn lams_rows() -> Np {
+    let mut np = Np::new();
+    let s0 = np.rows.sort_zero();
+    let b0 = np.rows.bvar(0);
+    let e = np.rows.lam(s0, b0);
+    let ty = np.rows.pi(s0, s0);
+    let s1 = np.infer_sort(0, 0, 0, s0);
+    let x = np.rows.fvar(0, s0);
+    np.infer_fvar(0, 0, 1, x);
+    np.hn_self(0, 0, s1);
+    let nil = np.rows.exprs(&[]);
+    let ds = np.get(&[s0], 0);
+    let xs = super::np_tele::concat(&mut np.rows, &[x], &[]);
+    np.assume(Bus::NpInstL, &[s0, nil, 0, s0]);
+    np.assume(Bus::NpInstL, &[b0, xs, 0, x]);
+    np.assume(Bus::NpCloseT, &[ds, 0, 0, s0, ty]);
+    np.row_k(
+        "np-infer-lams-nil",
+        &[
+            ("b", 0),
+            ("h", 1),
+            ("d", 1),
+            ("vs", xs),
+            ("e", b0),
+            ("ds", ds),
+            ("j", 1),
+            ("ty", s0),
+            ("opened", x),
+            ("h_r", 0),
+        ],
+    );
+    np.row_k(
+        "np-infer-lams-cons",
+        &[
+            ("b", 0),
+            ("ps", 0),
+            ("h", 2),
+            ("d", 0),
+            ("vs", nil),
+            ("e", e),
+            ("ds", ds),
+            ("j", 0),
+            ("ty", s0),
+            ("raw", s0),
+            ("body", b0),
+            ("dom", s0),
+            ("td", s1),
+            ("su", s1),
+            ("x", x),
+            ("nil", nil),
+            ("single", xs),
+            ("next", xs),
+            ("h_d", 0),
+            ("h_dn", 1),
+            ("h_r", 1),
+        ],
+    );
+    np.row_k(
+        "np-infer-lams",
+        &[
+            ("b", 0),
+            ("h", 3),
+            ("d", 0),
+            ("vs", nil),
+            ("e", e),
+            ("ds", ds),
+            ("ty", ty),
+            ("leaf", s0),
+            ("h_r", 2),
+        ],
+    );
+    np
+}
+
+#[test]
+fn lambda_chain_premises() {
+    let m = Mutations::new();
+    lams_rows().rows.accept(&m);
+    for (rule, field, h) in [
+        ("np-infer-lams", "h_r", 3),
+        ("np-infer-lams-cons", "h_r", 2),
+        ("np-infer-lams-cons", "h_d", 2),
+        ("np-infer-lams-cons", "h_dn", 2),
+        ("np-infer-lams-nil", "h_r", 1),
+    ] {
+        let mut np = lams_rows();
+        np.rows.set(rule, 0, field, h);
+        let bus = match (rule, field) {
+            (_, "h_dn") => Bus::NpHN,
+            ("np-infer-lams-nil", _) | (_, "h_d") => Bus::NpInfer,
+            _ => Bus::NpInferLams,
+        };
+        np.rows
+            .reject_at(&m, "not below", &[], &[Bus::Range12, bus], rule);
+    }
+    let mut np = lams_rows();
+    let wrong = np.rows.sort_zero();
+    np.rows.set("np-infer-lams", 0, "ty", wrong);
+    np.rows.reject(
+        &m,
+        &missing("NpCloseT"),
+        Expect::Bus(Bus::NpCloseT),
+        "different closed type",
     );
 }

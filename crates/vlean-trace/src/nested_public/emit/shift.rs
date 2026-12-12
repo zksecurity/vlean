@@ -152,37 +152,6 @@ pub fn inst1(cx: &mut Cx, e: &Expr, v: &Expr, d: Nat) -> Expr {
     out
 }
 
-/// The lambda chain already emits these cons decompositions. Pair them
-/// with snocs so that lookups in related chains share the same prefixes.
-fn reverse(cx: &mut Cx, ids: &[Id]) -> Id {
-    let vs = cx.ea(ids);
-    cx.memo("NpReverse", vec![vs], |cx| {
-        let nil = cx.ea(&[]);
-        let Some((&x, rest)) = ids.split_first() else {
-            cx.row("np-shift-reverse-nil", &[("nil", nil)]);
-            return nil;
-        };
-        let p = reverse(cx, rest);
-        let xs = cx.snoc(p, x);
-        let single = cx.ea(&[x]);
-        let tail = cx.ea(rest);
-        assert_eq!(main::concat(cx, &[x], rest), vs);
-        cx.row(
-            "np-shift-reverse-cons",
-            &[
-                ("vs", vs),
-                ("xs", xs),
-                ("x", x),
-                ("tail", tail),
-                ("p", p),
-                ("nil", nil),
-                ("single", single),
-            ],
-        );
-        xs
-    })
-}
-
 /// `NpInstL(e, vs, d, out)`: `out = e.instantiateList vs d` (judged terms; `:552–571`).
 pub fn inst_l(cx: &mut Cx, e: &Expr, vs: &[Expr], d: Nat) -> Expr {
     let (ei, vsi) = (cx.e(e), cx.es(vs));
@@ -220,8 +189,12 @@ pub fn inst_l(cx: &mut Cx, e: &Expr, vs: &[Expr], d: Nat) -> Expr {
             Some(k) => {
                 let ids: Vec<Id> = vs.iter().map(|x| cx.e(x)).collect();
                 if matches!(vs[k], Expr::FVar(..)) {
-                    let xs = reverse(cx, &ids);
                     let rev: Vec<_> = ids.iter().rev().copied().collect();
+                    let xs = cx.ea(&rev);
+                    assert_eq!(
+                        cx.memo("ArrayReverse", vec![xs], |cx| main::reverse(cx, &rev)),
+                        vsi
+                    );
                     let x = main::get(cx, &rev, ids.len() - 1 - k);
                     cx.row(
                         "np-shift-instl-fvhit",
@@ -485,9 +458,14 @@ fn range(cx: &mut Cx, e: &Expr, i: Nat, n: Nat, c: Nat) -> Expr {
     let ei = cx.e(e);
     let fixed = [("i", i), ("n", n), ("c", c)];
     let first = cx.first("NpRange", &[ei, i, n, c]);
-    if cx.sink().expression(ei).fvb <= i {
+    if n == 0 || cx.sink().expression(ei).fvb <= i {
         if first {
-            same(cx, "np-shift-range-skip", &fixed, ei);
+            let rule = if n == 0 {
+                "np-shift-range-zero"
+            } else {
+                "np-shift-range-skip"
+            };
+            same(cx, rule, &fixed, ei);
         }
         return e.clone();
     }
@@ -901,4 +879,31 @@ fn close_at(
     ]);
     cx.row(&format!("np-shift-{name}-cons"), &fields);
     out
+}
+
+/// The original fold, for differential controls on small terms.
+#[cfg(feature = "certificate-test-support")]
+pub fn abs_pre_structural(cx: &mut Cx, n: Nat, c: Nat, e: &Expr) -> Expr {
+    let ei = cx.e(e);
+    if !cx.first("NpAbsPre", &[n, c, ei]) {
+        return expr::abstract_prefix(n, c, e);
+    }
+    match n {
+        // `| 0, _, e => e`
+        0 => {
+            cx.row("np-shift-abspre-zero", &[("e", ei), ("c", c)]);
+            e.clone()
+        }
+        // `| k + 1, c, e => abstractPrefix k (c + 1) (e.abstract1 k c)`
+        _ => {
+            let e2 = abs1(cx, e, n - 1, c);
+            let out = abs_pre_structural(cx, n - 1, add(c, 1), &e2);
+            let (e2i, oi) = (cx.e(&e2), cx.e(&out));
+            cx.row(
+                "np-shift-abspre-step",
+                &[("e", ei), ("e_prime", e2i), ("out", oi), ("c", c), ("n", n)],
+            );
+            out
+        }
+    }
 }

@@ -18,8 +18,6 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         }
     };
     Some(match row.rule.as_str() {
-        "np-shift-reverse-nil" => NpFact::NpReverse(n("nil"), n("nil")),
-        "np-shift-reverse-cons" => NpFact::NpReverse(n("vs"), n("xs")),
         "np-shift-inst1-eq" => NpFact::NpInst1(n("e"), n("v"), n("d"), n("v")),
         rule if rule.starts_with("np-shift-inst1-") => {
             NpFact::NpInst1(n("e"), n("v"), n("d"), out())
@@ -107,6 +105,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             return require(ok, &format!("{} shift bound", row.rule));
         }
         match (rel, case) {
+            ("range", "zero") => return r.shape(r.n("n") == 0),
             ("inst1" | "instl" | "lift" | "instlift", "fvar" | "sort" | "const" | "lit")
             | ("abs1", "bvar" | "sort" | "const" | "lit")
             | ("linst", "bvar" | "lit") => return r.same(case),
@@ -115,23 +114,6 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             ("instl" | "instlift", "below") => return r.below("j", "d"),
             _ => {}
         }
-    }
-    if row.rule == "np-shift-reverse-nil" {
-        return super::tele::nil(stores, number(&row.fields, "nil"), &row.rule);
-    }
-    if row.rule == "np-shift-reverse-cons" {
-        let r = Row { row, stores };
-        let [vs, xs, x, tail, p, nil, single] =
-            ["vs", "xs", "x", "tail", "p", "nil", "single"].map(|k| r.n(k));
-        super::tele::cons(s, stores, [nil, single, x, tail, vs], &row.rule)?;
-        r.shape(
-            stores.expression_arrays.get(xs)?.node
-                == ArrayNode::Snoc {
-                    prefix: p,
-                    entry: x,
-                },
-        )?;
-        return s.np(NpFact::NpReverse(tail, p));
     }
     if row.rule == "np-shift-instl-fvhit" {
         let r = Row { row, stores };
@@ -142,7 +124,7 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                 && matches!(r.expr("out")?, ExprNode::Fvar { .. }),
         )?;
         let xs = r.n("xs");
-        s.np(NpFact::NpReverse(r.n("vs"), xs))?;
+        s.premise(Fact::ArrayReverse(xs, r.n("vs")))?;
         let len = stores.expression_arrays.get(xs)?.len;
         r.shape(j - d < len)?;
         return s.premise(Fact::Get(xs, len - 1 - (j - d), r.n("out")));

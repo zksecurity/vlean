@@ -383,6 +383,19 @@ pub fn wsc_a(cx: &mut Cx, xs: &[Expr], d: Nat, j: usize) {
 /// `NpLpIn(e, lo, hi)`: `allLevelParamsDefined ps e` (`Kernel/Level.lean:254–265`) for the
 /// positional range `ps = [lo, hi)` of the judged term `e` (A2); `e` must satisfy it.
 pub fn lp_in(cx: &mut Cx, e: &Expr, lo: u64, hi: u64) {
+    if lo == 0 {
+        let ei = cx.e(e);
+        assert!(cx.sink().expression(ei).lpb <= hi);
+        if cx.first("NpLpIn", &[ei, lo, hi]) {
+            cx.row("np-occur-lplow-bound", &[("e", ei), ("lo", lo), ("hi", hi)]);
+        }
+    } else {
+        lp_in_structural(cx, e, lo, hi);
+    }
+}
+
+/// Check the whole interval structurally when a lower bound is required.
+pub fn lp_in_structural(cx: &mut Cx, e: &Expr, lo: u64, hi: u64) {
     let ps = cx.a2()[lo as usize..hi as usize].to_vec();
     assert!(
         ce::all_level_params_defined(&ps, e),
@@ -392,18 +405,14 @@ pub fn lp_in(cx: &mut Cx, e: &Expr, lo: u64, hi: u64) {
     if !cx.first("NpLpIn", &[ei, lo, hi]) {
         return;
     }
-    if lo == 0 {
-        cx.row("np-occur-lplow-bound", &[("e", ei), ("lo", lo), ("hi", hi)]);
-        return;
-    }
     match e {
         Expr::BVar(_) | Expr::Lit(_) => (),
-        Expr::FVar(_, ty) => lp_in(cx, ty, lo, hi),
+        Expr::FVar(_, ty) => lp_in_structural(cx, ty, lo, hi),
         Expr::Sort(u) => lv_in(cx, u, lo, hi),
         Expr::Const(_, us) => lv_in_a(cx, us, lo, hi),
         _ => {
             for (x, _) in children(e) {
-                lp_in(cx, x, lo, hi);
+                lp_in_structural(cx, x, lo, hi);
             }
         }
     }
@@ -587,4 +596,35 @@ fn pair(
         neq(cx, a1, b1);
         second
     }
+}
+
+/// Structural derivation retained for differential controls.
+#[cfg(feature = "certificate-test-support")]
+pub fn lbb_structural(cx: &mut Cx, e: &Expr, k: u64) {
+    assert!(
+        ce::loose_bvars_bounded(k, e),
+        "NpLBB of {e:?} at {k}: a loose bound variable"
+    );
+    let ei = cx.e(e);
+    if !cx.first("NpLBB", &[ei, k]) {
+        return;
+    }
+    for (x, under) in children(e) {
+        lbb_structural(cx, x, k + under);
+    }
+    cx.row(&format!("np-occur-lbb-{}", kind(e)), &[("e", ei), ("k", k)]);
+}
+
+/// Structural derivation retained for differential controls.
+#[cfg(feature = "certificate-test-support")]
+pub fn no_fv_structural(cx: &mut Cx, e: &Expr) {
+    assert!(!ce::has_fvar(e), "NpNoFv of {e:?}: a free variable");
+    let ei = cx.e(e);
+    if !cx.first("NpNoFv", &[ei]) {
+        return;
+    }
+    for (x, _) in children(e) {
+        no_fv_structural(cx, x);
+    }
+    cx.row(&format!("np-occur-nofv-{}", kind(e)), &[("e", ei)]);
 }

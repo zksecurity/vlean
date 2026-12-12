@@ -23,9 +23,9 @@ pub(crate) enum NpFact {
     NpAbs1(Id, u64, u64, Id),
     /// `NpAbsPre(n:N, c:N, e:E, out:E)`: `out = Expr.abstractPrefix n c e` — K29 `RecCheck.lean:431`
     NpAbsPre(u64, u64, Id, Id),
-    /// `NpCloseT(ds:EA, j:N, i:N, body:E, out:E)`: `out = closeAt false i j (ds.drop j) body` — K7 `Positivity.lean:56`
+    /// `NpCloseT(ds:EA, j:N, i:N, body:E, out:E)`: `out = closeAt false i j (ds.drop j) body` — NestedTelescopeRules.lean (j = 0 gives closeTelescope)
     NpCloseT(Id, u64, u64, Id, Id),
-    /// `NpCloseL(ds:EA, j:N, i:N, body:E, out:E)`: `closeAt true` the same way — K8 `GenRec.lean:87`
+    /// `NpCloseL(ds:EA, j:N, i:N, body:E, out:E)`: `closeAt true` the same way — NestedTelescopeRules.lean (j = 0 gives closeLams)
     NpCloseL(Id, u64, u64, Id, Id),
     /// `NpLInst(e:E, us:LA, out:E)`: `out = instantiateLevelParams` (positional) — K22 `Level.lean:234`
     NpLInst(Id, Id, Id),
@@ -568,10 +568,8 @@ pub(crate) enum NpFact {
     NpAuxAll(Id, u64, u64),
     /// `NpRange(e:E, i:N, n:N, c:N, out:E)`: `out = e.abstractRange i n c` — CL:Kernel/ExprOps.lean:767
     NpRange(Id, u64, u64, u64, Id),
-    /// `NpInferLams(block:EA, first:N, b:N, h:N, d:N, vs:EA, e:E, ds:EA, j:N, ty:E)`: `InferLams d vs e (ds.drop j) ty` at bundle b and height h — NestedTelescope.lean
+    /// `NpInferLams(block:EA, first:N, b:N, h:N, d:N, vs:EA, e:E, ds:EA, j:N, ty:E)`: `InferLams d vs e (ds.drop j) ty` at bundle b and height h — NestedTelescopeRules.lean
     NpInferLams(Id, u64, u64, u64, u64, Id, Id, Id, u64, Id),
-    /// `NpReverse(vs:EA, xs:EA)`: `ReverseSubs vs xs` — pending substitutions in binder order, NestedTelescopeRules.lean
-    NpReverse(Id, Id),
 }
 
 impl NpFact {
@@ -945,7 +943,6 @@ impl NpFact {
             "NpInferLams" if v.len() == 10 => {
                 Self::NpInferLams(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9])
             }
-            "NpReverse" if v.len() == 2 => Self::NpReverse(v[0], v[1]),
             _ => return None,
         })
     }

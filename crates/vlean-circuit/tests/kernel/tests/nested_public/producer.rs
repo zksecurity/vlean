@@ -731,6 +731,9 @@ const REACHED: &[&str] = &[
     "np-infer-inert-pi",
     "np-infer-inert-sort",
     "np-infer-lam",
+    "np-infer-lams",
+    "np-infer-lams-cons",
+    "np-infer-lams-nil",
     "np-infer-let",
     "np-infer-nat",
     "np-infer-norm-def",
@@ -834,16 +837,9 @@ const REACHED: &[&str] = &[
     "np-occur-depth-leaf",
     "np-occur-depth-let",
     "np-occur-depth-pi",
-    "np-occur-lbb-app",
-    "np-occur-lbb-bvar",
-    "np-occur-lbb-const",
-    "np-occur-lbb-lam",
-    "np-occur-lbb-let",
-    "np-occur-lbb-lit",
-    "np-occur-lbb-pi",
-    "np-occur-lbb-proj",
-    "np-occur-lbb-sort",
+    "np-occur-lbb-bound",
     "np-occur-lplow-app",
+    "np-occur-lplow-bound",
     "np-occur-lplow-bvar",
     "np-occur-lplow-const",
     "np-occur-lplow-fvar",
@@ -871,15 +867,7 @@ const REACHED: &[&str] = &[
     "np-occur-neq-const-slot",
     "np-occur-neq-fvar-level",
     "np-occur-neq-kind",
-    "np-occur-nofv-app",
-    "np-occur-nofv-bvar",
-    "np-occur-nofv-const",
-    "np-occur-nofv-lam",
-    "np-occur-nofv-let",
-    "np-occur-nofv-lit",
-    "np-occur-nofv-pi",
-    "np-occur-nofv-proj",
-    "np-occur-nofv-sort",
+    "np-occur-nofv-bound",
     "np-occur-occ-app",
     "np-occur-occ-bvar",
     "np-occur-occ-const",
@@ -1000,16 +988,11 @@ const REACHED: &[&str] = &[
     "np-select-telerel-none",
     "np-select-telerel-some",
     "np-shift-abs1-app",
-    "np-shift-abs1-bvar",
-    "np-shift-abs1-const",
     "np-shift-abs1-hit",
     "np-shift-abs1-keep",
-    "np-shift-abs1-lam",
-    "np-shift-abs1-pi",
     "np-shift-abs1-skip",
     "np-shift-abs1-sort",
-    "np-shift-abspre-step",
-    "np-shift-abspre-zero",
+    "np-shift-abspre-range",
     "np-shift-closel-cons",
     "np-shift-closel-nil",
     "np-shift-closet-cons",
@@ -1031,9 +1014,11 @@ const REACHED: &[&str] = &[
     "np-shift-instl-below",
     "np-shift-instl-const",
     "np-shift-instl-fvar",
-    "np-shift-instl-hit",
+    "np-shift-instl-fvhit",
+    "np-shift-instl-lam",
     "np-shift-instl-pi",
     "np-shift-instl-skip",
+    "np-shift-instl-sort",
     "np-shift-instlift-app",
     "np-shift-instlift-below",
     "np-shift-instlift-const",
@@ -1068,6 +1053,12 @@ const REACHED: &[&str] = &[
     "np-shift-map-lift",
     "np-shift-map-nil",
     "np-shift-map-repf",
+    "np-shift-range-app",
+    "np-shift-range-hit",
+    "np-shift-range-lam",
+    "np-shift-range-pi",
+    "np-shift-range-skip",
+    "np-shift-range-zero",
     "np-tables-done",
     "np-tables-pb-nil",
     "np-tables-pb-step",
@@ -1481,6 +1472,17 @@ fn shift_tele_and_apps_rows_of_every_case_are_accepted() {
         shift::drop(cx, &t, 2);
         shift::abs1(cx, &t1, 1, 0);
         shift::abs_pre(cx, 3, 0, &t1);
+        let dependent = lam(
+            sort0(),
+            pi(bvar(0), let_e(fv(1), fv(6), proj(rose, 0, fv(2)))),
+        );
+        shift::abs1(cx, &dependent, 1, 0);
+        shift::abs1(cx, &dependent, 8, 0);
+        assert_eq!(
+            shift::abs_pre_structural(cx, 4, 0, &dependent),
+            shift::abs_pre(cx, 4, 0, &dependent)
+        );
+
         // Raw over `a2` itself: the parameter at position `j` is `a2[j]`.
         let us: Vec<Level> = a2.iter().map(|_| one.clone()).collect();
         let raw = lam(
@@ -1699,7 +1701,8 @@ fn occur_rows_of_every_case_are_accepted() {
                 ),
             ),
         );
-        occur::lp_in(cx, &lp, 0, top);
+        occur::lp_in_structural(cx, &lp, 0, top);
+        occur::lp_in(cx, &fv(0), 0, top);
         occur::lp_in(cx, &str_("s"), 0, top);
         occur::lv_in_a(cx, &[], 0, top);
         // Closed terms without free variables.
@@ -1714,6 +1717,10 @@ fn occur_rows_of_every_case_are_accepted() {
                 ),
             ),
         );
+        occur::lbb_structural(cx, &c, 0);
+        occur::lbb_structural(cx, &fv(1), 0);
+        occur::no_fv_structural(cx, &c);
+        occur::no_fv(cx, &sort0());
         occur::lbb(cx, &c, 0);
         occur::lbb(cx, &fv(1), 0);
         occur::lbb(cx, &t, 6);

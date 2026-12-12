@@ -4,8 +4,8 @@
 
 use super::contract::{
     np_abs1, np_abs_pre, np_close_l, np_close_t, np_drop, np_erase, np_inst1, np_inst_l,
-    np_inst_lift, np_lift, np_linst, np_lsubst, np_lsubst_a, np_map, np_range, np_rep_f,
-    np_reverse, np_take, Fact,
+    np_inst_lift, np_lift, np_linst, np_lsubst, np_lsubst_a, np_map, np_range, np_rep_f, np_take,
+    Fact,
 };
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
@@ -42,25 +42,12 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         // `instantiateList`, `… else if h : j - d < vs.length then instantiateList vs[j - d]
         // (vs.take (j - d)) d`.
         "np-shift-instl-hit" => instl_hit(r),
-        "np-shift-reverse-nil" => {
-            let nil = r.n("nil");
-            super::tele::nil(r, nil.clone());
-            r.give_fact(np_reverse(nil.clone(), nil));
-        }
-        "np-shift-reverse-cons" => {
-            let [vs, xs, x, tail, p, nil, single] =
-                ["vs", "xs", "x", "tail", "p", "nil", "single"].map(|k| r.n(k));
-            super::tele::cons(r, nil, single, x.clone(), tail.clone(), vs.clone());
-            r.array(false, xs.clone(), p.clone(), x);
-            r.need_fact(np_reverse(tail, p));
-            r.give_fact(np_reverse(vs, xs));
-        }
         // instantiateList_bvar_reverseSubs. The selected fvar is invariant
         // under the prefix. Get in binder order shares the older prefixes.
         "np-shift-instl-fvhit" => {
             let [e, vs, xs, d, j, out] = ["e", "vs", "xs", "d", "j", "out"].map(|k| r.n(k));
             r.ex(e.clone(), BVAR, std::slice::from_ref(&j));
-            r.need_fact(np_reverse(vs.clone(), xs.clone()));
+            r.need(Bus::ArrayReverse, [xs.clone(), vs.clone()]);
             let [_, _, _, len, ..] = r.ea(xs.clone());
             r.le(d.clone(), j.clone());
             let k = j - d.clone();
@@ -212,6 +199,12 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-shift-map-instlift" => map_cons(r, 10),
         "np-shift-map-erase" => map_cons(r, 11),
         // NestedTelescope.closeAt abstracts each domain over the binders before it.
+        // ConLeche.abstractRange_zero, including a body with free variables.
+        "np-shift-range-zero" => {
+            r.eq(r.n("n"), c(0));
+            let e = r.n("e");
+            r.give_fact(range_f(r, e.clone(), e));
+        }
         "np-shift-range-skip" => skip(r, |e| e.fvb, r.n("i"), range_f),
         "np-shift-range-keep" | "np-shift-range-hit" => range_var(r, rule),
         "np-shift-range-app" => range_children(r, APP),
