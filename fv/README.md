@@ -5,7 +5,7 @@ The nested arm of the admission rules is a public certificate
 implements it as a port that follows the Lean rule case by case: one circuit
 rule per Lean derivation rule and per case of each con-leche function the
 premises use, except for the departures listed in `docs/rules.md` section 9.5;
-848 rules in 18 families in `crates/vlean-circuit/src/rule/nested_public/`,
+865 rules in 18 families in `crates/vlean-circuit/src/rule/nested_public/`,
 each with a comment naming the Lean or con-leche declaration and case it
 implements (catalogue: `docs/rules.md` section 9.5 and `docs/nested-public/`,
 with the bus contract in `docs/nested-public/contract.md`). The kernel-style
@@ -41,15 +41,35 @@ All 46 record, replay with nothing assumed and pass the constraint debugger.
 The exports are too large to commit. To exercise a local export, run the ignored kernel test
 `tests::nested::export_nested_blocks_full_path` with `VLEAN_EXPORT` set to
 its path. Set `VLEAN_MEASURE_SHAPE=1` to print the padded cells, GKR leaves
-and interaction slots of each block.
+and interaction slots of each block. Also set `VLEAN_MEASURE_RULES=1` for rule
+counts and selector costs. For a production kernel proof, set `VLEAN_ONLY` to
+the first type of the block and run the following with the same `VLEAN_EXPORT`.
 
-`Lean.Meta.Grind.Arith.Cutsat.EqCnstr` records 1,758,109 rows and passes the
-constraint debugger. Putting `inst1` and `abs1` in their own selector group
-reduces the block's LogUp interaction slots from 2,573,496,460 to 846,459,020,
-below the production bound of 2,013,265,921. Its 745,666,218 padded cells and
-2³⁰ GKR leaves give a planner estimate of 160,768 MiB before the scheduler's
-margin. The external run checks the trace and measures its shape without
-generating that proof.
+```sh
+RAYON_NUM_THREADS=5 cargo test --release -p vlean-plan --lib \
+  exported_nested_block_verifies_with_the_production_kernel -- --ignored --nocapture
+```
+
+The previous key (`3948b9d87`) and the new key give the following measurements
+on those exports. All 46 blocks have fewer rows and interaction slots. The
+planner estimate fell for 44 and stayed the same for two. These estimates
+precede the scheduler margin and can be lower than actual proving memory.
+
+| Block | Rows before | Rows now | Estimated MiB before | Estimated MiB now | Measured peak MiB now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `Lean.Meta.Grind.Arith.Cutsat.EqCnstr` | 1,758,109 | 294,266 | 160,768 | 11,008 | 14,469 |
+| `Lean.Compiler.LCNF.Alt` | 158,774 | 72,864 | 20,992 | 6,016 | 6,623 |
+| `Lean.Doc.Block` | 81,520 | 34,801 | 11,008 | 6,016 | 6,051 |
+| `Lean.Elab.Term.Do.Code` | 73,479 | 33,739 | 11,008 | 6,016 | 5,971 |
+| `Lean.IR.Alt` | 50,204 | 26,023 | 11,008 | 3,520 | 3,337 |
+
+On the export debugger path, `EqCnstr` uses 62,706,572 LogUp interaction slots
+(previously 846,459,020), 86,309,162 padded cells and 2²⁶ GKR leaves.
+The production kernel proved and verified all five blocks above. Peak resident
+memory was measured in a separate process per block with five Rayon threads.
+Each test checks the import chain and export root. Earlier declarations are
+imports. These measurements exclude recursive aggregation. The default CLI
+limits of 250,000 rows and 10,240 MiB are still too low for `EqCnstr`.
 
 A block that Lean's kernel treats as nested, such as one with a field
 `Ignores (VecLike E 0)` where
@@ -72,9 +92,13 @@ accepts. For the comparison of `Unit` with `optParam Unit ()` in `OptRose`,
 a rigid alias body. This extends to either orientation and any monomorphic
 type alias with that shape. The six shift shortcuts use the checked store
 bounds and the con-leche equations in `Proof/Families/NestedShiftBounds.lean`.
-Those lemmas build with the proof library and are separate from the admission
-challenge. The correspondence between store bounds and the equations is
-checked by inspection and tests.
+The occurrence rules use `Proof/Families/NestedOccurrenceBounds.lean`.
+`Proof/Families/NestedTelescopeRules.lean` and `NestedTelescope.lean` derive
+one-pass closing, prefix abstraction, binder-order lookup and lambda-chain
+inference from the original judgments. The proof-side checks build these lemmas
+and check their axioms separately from the admission challenge. The correspondence
+between the equations, the store fields and the Rust rules is checked by
+inspection and tests.
 
 ## The claim
 
