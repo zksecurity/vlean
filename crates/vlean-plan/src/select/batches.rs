@@ -204,6 +204,22 @@ fn recording_fits(active: u64, next: u64, available: u64) -> bool {
     active == 0 || active.saturating_add(next) <= available
 }
 
+// Estimate reuse per unit. Most of the work in short declarations is
+// shared, but keep the release estimate on the portion of a single unit
+// exceeding an eighth of the budget. Adding work never lowers the price.
+fn proposal_price(work: Work, rows: u64) -> Work {
+    let price = |value: u64, shared: u64| {
+        value
+            .saturating_mul(25)
+            .saturating_add(value.saturating_sub(shared).saturating_mul(30))
+            .div_ceil(100)
+    };
+    Work::new(
+        price(work.rows, rows / 8),
+        price(work.expressions, rows / 16),
+    )
+}
+
 fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usize>> {
     // Long ranges of small declarations share much more of the certificate
     // than a few large declarations do. Only discount proposals. Recording,
@@ -212,21 +228,13 @@ fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usiz
         rows: budget.rows.saturating_mul(88) / 100,
         memory_mib: 1700 + budget.memory_mib.saturating_sub(1700).saturating_mul(88) / 100,
     };
-    let price = |work: Work, count: usize| {
-        let percent = if count >= 64 { 25 } else { 55 };
-        Work::new(
-            work.rows.saturating_mul(percent).div_ceil(100),
-            work.expressions.saturating_mul(percent).div_ceil(100),
-        )
-    };
     let mut groups = Vec::new();
     let mut group = Vec::new();
     let mut work = Work::default();
     for unit in units {
         let isolated = selection.record_rows.is_some() || selection.isolated.contains(&unit.index);
-        if !group.is_empty()
-            && (isolated || !price(work.plus(unit.work), group.len() + 1).fits(target))
-        {
+        let price = proposal_price(unit.work, budget.rows);
+        if !group.is_empty() && (isolated || !work.plus(price).fits(target)) {
             groups.push(std::mem::take(&mut group));
             work = Work::default();
         }
@@ -234,7 +242,7 @@ fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usiz
             groups.push(vec![unit.index]);
         } else {
             group.push(unit.index);
-            work = work.plus(unit.work);
+            work = work.plus(price);
         }
     }
     if !group.is_empty() {
@@ -2461,6 +2469,18 @@ pub(super) fn plan(
 #[cfg(test)]
 mod record_tests {
     use super::*;
+
+    #[test]
+    fn large_units_get_less_of_a_reuse_discount() {
+        let price = |n| proposal_price(Work::new(n, n / 2), 80_000);
+        assert_eq!(
+            (price(10_000).rows, price(10_000).expressions),
+            (2500, 1250)
+        );
+        assert_eq!(price(20_000).rows, 2500 + 5500);
+        assert!(price(80_000).rows > price(10_000).rows * 8);
+        assert!(price(u64::MAX).rows > 80_000);
+    }
 
     #[test]
     fn singleton_probe_escalates_and_completed_witness_can_stay_whole() -> Result<()> {
