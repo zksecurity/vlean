@@ -754,14 +754,18 @@ fn with_scope_margin(mib: u64) -> u64 {
     (mib + mib.saturating_mul(8).div_ceil(100)).next_multiple_of(256)
 }
 
-fn link_mib(fit_mib: u64) -> u64 {
-    // Across the observed Link shapes the highest scope peak is 4,195
-    // MiB. The larger, unmeasured shapes keep the more conservative cap.
-    if fit_mib <= 24_000 {
-        4352
-    } else {
-        with_scope_margin(4608)
-    }
+/// The highest Link scope peak observed with the kernel key pinned in `vlean-join`'s
+/// `tests/join/tests/production_key_pins.json` (`K` cached commit `149431476, …`), measured on
+/// 2026-12-11/12: the full Init run at `db1b1091` had 403 Links with a median of 6,906 MiB and a
+/// maximum of 7,606 MiB (batch 3, which holds `Lean.Syntax`). The same batch reached 7,741 MiB in
+/// an 11-batch Init prefix. Links of cut pieces and of few-unit batches peak near 4.1 GiB, but no
+/// batch shape the planner knows separates them (they occur at every fit), so one reservation
+/// covers every Link. A Link verifies a K proof, so its peak follows the kernel key: re-measure
+/// it whenever the key changes (`link_reservation_is_measured_for_the_pinned_kernel_key`).
+const LINK_PEAK_MIB: u64 = 7741;
+
+fn link_mib() -> u64 {
+    with_scope_margin(LINK_PEAK_MIB)
 }
 
 fn certificate_mib(rows: u64) -> u64 {
@@ -882,7 +886,7 @@ impl Queue<'_> {
         self.pending.push(kernel);
         self.pending.push(Work::new(
             ("link", b.index),
-            link_mib(b.estimate_mib),
+            link_mib(),
             RECURSION_CAP.min(self.machine.mib),
             vec![id],
             vec![key],
@@ -1815,7 +1819,7 @@ impl Queue<'_> {
                         share += 1;
                     }
                 }
-                if share == 1 && (self.planner.is_none() || room.mib < link_mib(24_000)) {
+                if share == 1 && (self.planner.is_none() || room.mib < link_mib()) {
                     // Lend a small width while memory limits the live mix,
                     // even if planning has not finished publishing inputs.
                     let finite_loan = self.planner.is_some()
@@ -2183,10 +2187,31 @@ mod tests {
 
     #[test]
     fn recursive_reservations_leave_headroom_over_scope_peaks() {
-        assert!(super::link_mib(24_000) * 100 >= 4195 * 103);
-        assert!(super::link_mib(24_001) > super::link_mib(24_000));
+        assert_eq!(super::link_mib(), 8448);
+        assert!(super::link_mib() * 100 >= super::LINK_PEAK_MIB * 108);
         assert!(super::with_scope_margin(4000) >= 3863 * 11 / 10);
         assert!(super::with_scope_margin(2304) >= 2196 * 11 / 10);
+    }
+
+    /// The Link reservation is a measurement of Links verifying one kernel key. When the
+    /// production key pins change (the kernel key changed), this fails until `LINK_PEAK_MIB` is
+    /// re-measured on a full or prefix Init run and this pin is moved with it.
+    #[test]
+    fn link_reservation_is_measured_for_the_pinned_kernel_key() {
+        let pins: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../vlean-join/tests/join/tests/production_key_pins.json"
+        ))
+        .unwrap();
+        let measured: [u32; 8] = [
+            149431476, 1551519526, 1640310391, 1577973625, 1891102983, 451677836, 1270533128,
+            256511009,
+        ];
+        assert_eq!(
+            pins["K"]["cache"],
+            serde_json::json!(measured),
+            "the kernel key changed: re-measure the Link peak (LINK_PEAK_MIB) and move this pin"
+        );
+        assert_eq!(super::LINK_PEAK_MIB, 7741);
     }
 
     #[test]
