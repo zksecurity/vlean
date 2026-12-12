@@ -2756,16 +2756,15 @@ A nested block is admitted by the rules `np-…`, a port that follows the nested
 admission rules (`Admits.nested` in `fv/Spec/TermAdmission/Admitted.lean`): the relaxed
 certificate of `fv/Spec/Rules/Families/NestedPublicRelaxedCertificate.lean`, the files it
 imports, and the con-leche functions its premises name. There is one rule per Lean derivation
-rule and per case of each con-leche function, except for the departures listed below: 848 rules
+rule and per case of each con-leche function, except for the departures listed below: 865 rules
 in 18 families, each implemented in `crates/vlean-circuit/src/rule/nested_public/<family>.rs`
 under a comment naming the Lean or con-leche declaration and case it implements. No con-leche
 function is called: each is computed by circuit rules, its own or an existing relation that is
-literally the same function (listed below). The rules add 253 buses (two of them, `BlockType` and `BlockSpecPrefix`,
+literally the same function (listed below). The rules add 255 buses (two of them, `BlockType` and `BlockSpecPrefix`,
 restored from the removed nested pipeline), declared once in
 `rule/nested_public/contract.tsv`, from which `scripts/nested-public-contract.py` generates the
-`Bus` variants, the circuit's message builders and the reference checker's facts. They use 16
-AIRs: 15 selector groups (section 8.13 of `DESIGN.md`; `header` and `seal` share one, as do
-`classes` and `generator`, and `iota` and `tables`) and the restored standalone
+`Bus` variants, the circuit's message builders and the reference checker's facts. They use 17
+selector groups (section 8.13 of `DESIGN.md`) and the restored standalone
 `block-spec-prefix`. The reference checker replays every rule
 (`crates/vlean-refcheck/src/structural/nested_public/`). The recorder
 (`crates/vlean-trace/src/nested_public/`) builds the certificate, keeps it only when
@@ -2786,14 +2785,14 @@ of the admission interval `[first, q]`. Disjoint admission spans make `K` determ
 
 | Family | Rules | Ports |
 |---|---:|---|
-| `shift` | 98 | con-leche's bound-variable operations: instantiation of one and of several variables, lifting, dropping and abstraction of variables, closing Pi and λ telescopes, positional level instantiation, and the list map |
+| `shift` | 109 | con-leche's bound-variable operations: instantiation of one and of several variables, lifting, dropping and abstraction of variables, closing Pi and λ telescopes, positional level instantiation, and the list map |
 | `apps` | 58 | free-variable replacement, erasure of free-variable types, the whole-application replacements of the positivity walk (`phApp?`, `replaceApps`) and `targetAbs` |
-| `occur` | 114 | scans of a term (occurrence, mention, loose bound variables, depth, level parameters in range, free-variable absence) and structural disequality of expressions |
+| `occur` | 117 | scans of a term (occurrence, mention, loose bound variables, depth, level parameters in range, free-variable absence) and structural disequality of expressions |
 | `tele` | 22 | `take`, `drop` and the telescope functions: `stripPis`, `stripLams`, `piBinders`, opening Pis at free variables, instantiating Pis, binder domains, variable sequences |
 | `level` | 85 | con-leche's level functions (`Kernel/Level.lean`): substitution, simplification, `leq`, equivalence, and structural disequality of levels and level arrays |
 | `header` | 19 | the anchored header of `K` (the scalars of `shape p w.sort`), the witness tables as provide-once chains, and `auxRules` |
 | `view` | 26 | the source view of `NestedSources.lean` read from the context before `first`, the block views over it, and `BlockType`, which reads the standalone `block-spec-prefix` chain |
-| `infer` | 43 | the rule's own inference calculus: `InferAt`, `SpineAt`, head reduction, inert and rigid terms, definition paths, `NormalAt`, `nonProofHead`, `endsInSort` |
+| `infer` | 46 | the rule's own inference calculus: `InferAt`, `SpineAt`, head reduction, inert and rigid terms, definition paths, `NormalAt`, `nonProofHead`, `endsInSort` |
 | `compare` | 21 | the positive comparisons: `CompareDerivation`, telescope and scalar comparisons, level shapes, `CompareAt`, `StreamCompareAt`, `LambdaTeleAt` |
 | `walk` | 88 | the positivity walk of `NestedPublicPositiveWalk.lean`, the sites of `NestedPublicSites.lean`, and the con-leche helpers they call |
 | `select` | 41 | class-row selection: `RowSelectAt`, `RowRefAt` and the literal key matching of `NestedPublicGenerator.lean` |
@@ -2899,7 +2898,7 @@ family's section):
   computes `&&`/`||` arithmetically in one rule from total operands.
 - Store attributes are read where the Lean premise is literally that attribute: con-leche's
   `bvarB`/`fvarB` of one term (the stored `lbr`/`fvb`) and the `Syntax` bounds (`lbr`, `fvb`,
-  `lpb`). `looseBVarsBounded`, `hasFvar` and `allLevelParamsDefined` have their own rules.
+  `lpb`). The derived rules below also use these attributes.
 - Existing relations are read where they are literally the same function: `Spine`
   (`getAppFn`/`getAppArgs`), `Apps` (`mkAppN`), `Concat` (`++`; the `level` family adds
   `LConcat`, its counterpart on level arrays, with its own rules), `Get`/`LGet`
@@ -2918,11 +2917,30 @@ family's section):
   whole subtree before computing any images of its children. The original structural
   cases remain available, as do the shortcuts in `hasLooseBVarB`, `literalSite`,
   `lvlEq` and `isEquiv`.
-- Every rule is kept, whether or not a recorded block reaches it. Of the 848 rules, 675 are
+- Three occurrence rules read checked store bounds. `NpLBB(e,k)` follows from
+  `lbr ≤ k`, `NpNoFv(e)` from `fvb = 0` and `NpLpIn(e,0,hi)` from `lpb ≤ hi`.
+  Level bounds include fvar annotations. Positive lower bounds still require
+  structural checking. See `encodeLooseBVarsBounded`, `encodeHasFvarFalse` and
+  `encodeLevelsDefined` in `fv/Proof/Families/NestedOccurrenceBounds.lean`.
+- Instead of closing each suffix repeatedly, `NpCloseT` and `NpCloseL` abstract the
+  previous `j` variables in each domain and in the final body with `NpRange`.
+  At `j = 0` these give exactly `closeTelescope` and `closeLams`. Internal rows at
+  `j > 0` use `closeAt`. `NpAbsPre` can use the same range operation with base zero.
+  See `closeAt_tele`, `closeAt_lams`, `abstractRange_skip`, `abstractPrefix_eq_range`
+  in `fv/Proof/Families/NestedTelescope.lean` and con-leche's `abstractRange_zero`.
+- `NpInferLams` checks a chain of lambdas with pending substitutions, innermost
+  first. It opens each domain once and instantiates the leaf before inferring its
+  type. The entry requires empty substitutions and closes the inferred type over
+  the checked domains. All recursive edges decrease the derivation height.
+  `NpInstL` can select an fvar in binder order via `ArrayReverse` and `Get`, since
+  applying the remaining prefix preserves an fvar. See `inferLams` and
+  `instantiateList_bvar_reverseSubs` in the same file. Single-lambda inference and
+  the general substitution rules remain available.
+- Every rule is kept, whether or not a recorded block reaches it. Of the 865 rules, 666 are
   reached by the rows the recorder emits for the nested blocks of the repository inputs
   (`REACHED` in `crates/vlean-circuit/tests/kernel/tests/nested_public/producer.rs`). Two cannot
   be emitted by the recorder, so a block that needs one is refused: `np-view-not-defn-natop` and
-  `np-view-not-defn-elim` (they read `NatOp` facts the recorder does not have). The other 171
+  `np-view-not-defn-elim` (they read `NatOp` facts the recorder does not have). The other 197
   are exercised only by hand-built rows, accepted and rejected, in the family test modules and
   by the recorder's direct-call tests.
   Some cannot be reached by an elaborated Lean block, because the kernel's own output fixes the

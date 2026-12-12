@@ -13,6 +13,17 @@ use super::*;
 
 /// The rules of `docs/nested-public/shift.json` that this module controls.
 pub(super) const COVERED: &[&str] = &[
+    "np-shift-range-skip",
+    "np-shift-range-zero",
+    "np-shift-range-keep",
+    "np-shift-range-hit",
+    "np-shift-range-app",
+    "np-shift-range-lam",
+    "np-shift-range-pi",
+    "np-shift-range-let",
+    "np-shift-range-proj",
+    "np-shift-abspre-range",
+    "np-shift-instl-fvhit",
     "np-shift-inst1-eq",
     "np-shift-inst1-gt",
     "np-shift-inst1-below",
@@ -2223,22 +2234,276 @@ fn map_agrees_with_conleche() {
     rows.accept(&m);
 }
 
+fn range(rows: &mut Rows, e: u64, i: u64, n: u64, c: u64) -> u64 {
+    let base = [("e", e), ("i", i), ("n", n), ("c", c)];
+    if n == 0 {
+        rows.row("np-shift-range-zero", &base);
+        return e;
+    }
+    if rows.expr(e).fvb <= i {
+        rows.row("np-shift-range-skip", &base);
+        return e;
+    }
+    if let ExprNode::Fvar { level, .. } = rows.expr(e).node {
+        if level >= i + n {
+            rows.row(
+                "np-shift-range-keep",
+                &[&base[..], &[("idx", level)]].concat(),
+            );
+            return e;
+        }
+        let out = rows.bvar(c + i + n - 1 - level);
+        rows.row(
+            "np-shift-range-hit",
+            &[&base[..], &[("idx", level), ("out", out)]].concat(),
+        );
+        return out;
+    }
+    congruence(rows, "np-shift-range", &base, e, &mut |rows, x, under| {
+        range(rows, x, i, n, c + under)
+    })
+}
+
+#[test]
+fn range_subterms() {
+    congruence_controls(
+        "np-shift-range",
+        Bus::NpRange,
+        "np-shift-range-hit",
+        |rows, _| {
+            let ty = rows.sort_zero();
+            rows.fvar(2, ty)
+        },
+        |rows, e| range(rows, e, 1, 3, 2),
+    );
+    depth_controls(
+        "np-shift-range",
+        Bus::NpRange,
+        |rows| {
+            let ty = rows.sort_zero();
+            rows.fvar(2, ty)
+        },
+        |_, e| vec![("e", e), ("i", 1), ("n", 3), ("c", 0)],
+        |rows, e, u| range(rows, e, 1, 3, u),
+    );
+}
+
+/// Check the range function and the independently built circuit derivation against
+/// repeated single abstraction, including nonzero base indices and binder cursors.
+#[test]
+fn range_agrees_with_single_abstractions() {
+    let m = Mutations::new();
+    let (mut rows, _) = with_inductive();
+    let mut seed = 41;
+    for case in 0..96 {
+        let term = term(&mut seed, 3);
+        let (i, n, c) = (case % 3, (case / 3) % 4, (case / 12) % 4);
+        let mut expected = term.clone();
+        for k in (0..n).rev() {
+            expected = cl::abstract1(&expected, i + k, c + n - 1 - k);
+        }
+        assert_eq!(cl::abstract_range(&term, i, n, c), expected, "case {case}");
+        let e = store(&mut rows, &term);
+        let out = range(&mut rows, e, i, n, c);
+        assert_eq!(out, store(&mut rows, &expected), "case {case}");
+    }
+    rows.accept(&m);
+}
+
+#[test]
+fn range_boundaries() {
+    let m = Mutations::new();
+    for (level, rule) in [(0, "skip"), (1, "hit"), (3, "keep")] {
+        let mut rows = Rows::new();
+        let ty = rows.sort_zero();
+        let e = rows.fvar(level, ty);
+        let out = range(&mut rows, e, 1, 2, 4);
+        assert_eq!(out, if level == 1 { rows.bvar(5) } else { e });
+        rows.accept(&m);
+        let name = format!("np-shift-range-{rule}");
+        match rule {
+            "hit" => {
+                let wrong = rows.bvar(4);
+                rows.set(&name, 0, "out", wrong);
+                rows.reject(
+                    &m,
+                    "shape mismatch",
+                    Expect::Air(air_of(&m, &name)),
+                    "wrong cursor",
+                );
+            }
+            "skip" => {
+                rows.set(&name, 0, "i", 0);
+                rows.reject(
+                    &m,
+                    "shift bound",
+                    Expect::Bus(Bus::Range12),
+                    "skip a live variable",
+                );
+            }
+            _ => {
+                rows.set(&name, 0, "n", 3);
+                rows.reject(
+                    &m,
+                    "shape mismatch",
+                    Expect::Bus(Bus::Range12),
+                    "keep a live variable",
+                );
+            }
+        }
+    }
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let e = rows.fvar(1, ty);
+    let out = range(&mut rows, e, 0, 2, 3);
+    rows.row(
+        "np-shift-abspre-range",
+        &[("e", e), ("out", out), ("n", 2), ("c", 3)],
+    );
+    rows.accept(&m);
+    rows.set("np-shift-abspre-range", 0, "n", 1);
+    rows.reject(
+        &m,
+        "missing structural premise NestedPublic(NpRange",
+        Expect::Bus(Bus::NpRange),
+        "prefix length",
+    );
+}
+
+fn reverse(rows: &mut Rows, vs: &[u64]) -> u64 {
+    let Some((&x, rest)) = vs.split_first() else {
+        let nil = rows.exprs(&[]);
+        rows.row("reverse-nil", &[("xs", nil)]);
+        return nil;
+    };
+    let p = reverse(rows, rest);
+    let tail = rows.exprs(rest);
+    let xs = rows.exprs(&vs.iter().copied().rev().collect::<Vec<_>>());
+    let ([(_, nil), (_, args)], vs) = super::np_tele::cons(rows, x, rest);
+    rows.row(
+        "reverse-snoc",
+        &[
+            ("x", x),
+            ("args", args),
+            ("nil", nil),
+            ("out", vs),
+            ("p", p),
+            ("prev", tail),
+            ("xs", xs),
+        ],
+    );
+    xs
+}
+
+#[test]
+fn empty_range() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let e = rows.fvar(1, ty);
+    assert_eq!(range(&mut rows, e, 1, 0, 4), e);
+    rows.accept(&m);
+    let rule = "np-shift-range-zero";
+    rows.set(rule, 0, "n", 1);
+    rows.reject(
+        &m,
+        "shape mismatch",
+        Expect::Air(air_of(&m, rule)),
+        "nonempty range",
+    );
+}
+
+#[test]
+fn instl_rejects_an_unreversed_substitution_array() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let (x, y) = (rows.fvar(0, ty), rows.fvar(1, ty));
+    let e = rows.bvar(0);
+    let vs = rows.exprs(&[x, y]);
+    let xs = reverse(&mut rows, &[x, y]);
+    get(&mut rows, &[y, x], 1);
+    get(&mut rows, &[x, y], 1);
+    let rule = "np-shift-instl-fvhit";
+    rows.row(
+        rule,
+        &[
+            ("e", e),
+            ("j", 0),
+            ("d", 0),
+            ("vs", vs),
+            ("xs", xs),
+            ("out", x),
+        ],
+    );
+    rows.accept(&m);
+    // Both lookups return fvars. Only the reversal premise distinguishes them.
+    rows.set(rule, 0, "xs", vs);
+    rows.set(rule, 0, "out", y);
+    rows.reject(
+        &m,
+        "missing structural premise ArrayReverse",
+        Expect::Bus(Bus::ArrayReverse),
+        "wrong substitution order",
+    );
+}
+
+#[test]
+fn instl_selected_entry_must_be_a_free_variable() {
+    let m = Mutations::new();
+    for bad in [false, true] {
+        let mut rows = Rows::new();
+        let ty = rows.sort_zero();
+        let x = if bad { rows.bvar(0) } else { rows.fvar(0, ty) };
+        let e = rows.bvar(3);
+        let vs = rows.exprs(&[ty, x]);
+        let xs = reverse(&mut rows, &[ty, x]);
+        get(&mut rows, &[x, ty], 0);
+        let rule = "np-shift-instl-fvhit";
+        rows.row(
+            rule,
+            &[
+                ("e", e),
+                ("j", 3),
+                ("d", 2),
+                ("vs", vs),
+                ("xs", xs),
+                ("out", x),
+            ],
+        );
+        if bad {
+            rows.reject(
+                &m,
+                "shape mismatch",
+                Expect::Air(air_of(&m, rule)),
+                "bvar needs the prefix",
+            );
+        } else {
+            rows.accept(&m);
+        }
+    }
+}
+
 /// Add the rows deriving `<bus>([ds…], j, i, body) = out` for `rel` (`closet`: `NpCloseT`, Π
 /// binders; `closel`: `NpCloseL`, λ binders) and return `out`.
 fn close(rows: &mut Rows, rel: &str, ds: &[u64], j: u64, i: u64, body: u64) -> u64 {
     let a = rows.exprs(ds);
     let base = [("ds", a), ("j", j), ("i", i), ("body", body)];
     if j as usize >= ds.len() {
-        rows.row(&format!("np-shift-{rel}-nil"), &base);
-        return body;
+        let out = range(rows, body, i, j, 0);
+        rows.row(
+            &format!("np-shift-{rel}-nil"),
+            &[&base[..], &[("out", out)]].concat(),
+        );
+        return out;
     }
     let dom = get(rows, ds, j as usize);
     let inner = close(rows, rel, ds, j + 1, i, body);
-    let abs = abs1(rows, inner, i + j, 0);
+    let abs = range(rows, dom, i, j, 0);
     let out = if rel == "closet" {
-        rows.pi(dom, abs)
+        rows.pi(abs, inner)
     } else {
-        rows.lam(dom, abs)
+        rows.lam(abs, inner)
     };
     let fields = [("dom", dom), ("inner", inner), ("abs", abs), ("out", out)];
     rows.row(
@@ -2274,7 +2539,14 @@ fn close_controls(rel: &str) {
     let mut rows = Rows::new();
     let (ty, body) = (rows.sort_zero(), rows.bvar(0));
     let ds = rows.exprs(&[ty]);
-    let fields = [("ds", ds), ("j", 0), ("i", 0), ("body", body)];
+    range(&mut rows, body, 0, 0, 0);
+    let fields = [
+        ("ds", ds),
+        ("j", 0),
+        ("i", 0),
+        ("body", body),
+        ("out", body),
+    ];
     rows.row(&format!("np-shift-{rel}-nil"), &fields);
     rows.reject(
         &m,
@@ -2282,79 +2554,70 @@ fn close_controls(rel: &str) {
         Expect::Bus(Bus::Range12),
         &format!("{rel} nil before the end"),
     );
-    // Rejected: `cons` without abstracting the binder's variable.
+    // A dependent domain at j=1 must abstract variable i. Abstracting
+    // i+1, or leaving the domain open, cannot supply this premise.
     let mut rows = Rows::new();
     let ty = rows.sort_zero();
-    let body = rows.fvar(0, ty);
-    let dom = get(&mut rows, &[ty], 0);
-    let inner = close(&mut rows, rel, &[ty], 1, 0, body);
-    let out = binder(&mut rows, dom, inner);
-    let ds = rows.exprs(&[ty]);
-    let fields = [
-        ("ds", ds),
-        ("j", 0),
-        ("i", 0),
-        ("body", body),
-        ("dom", dom),
-        ("inner", inner),
-        ("abs", inner),
-        ("out", out),
-    ];
-    rows.row(&format!("np-shift-{rel}-cons"), &fields);
+    let dom = rows.fvar(1, ty);
+    let ds = [ty, dom];
+    let a = rows.exprs(&ds);
+    get(&mut rows, &ds, 1);
+    let inner = close(&mut rows, rel, &ds, 2, 1, ty);
+    let abs = range(&mut rows, dom, 2, 1, 0);
+    let out = binder(&mut rows, abs, inner);
+    rows.row(
+        &format!("np-shift-{rel}-cons"),
+        &[
+            ("ds", a),
+            ("j", 1),
+            ("i", 1),
+            ("body", ty),
+            ("dom", dom),
+            ("inner", inner),
+            ("abs", abs),
+            ("out", out),
+        ],
+    );
     rows.reject(
         &m,
-        "missing structural premise NestedPublic(NpAbs1",
-        Expect::Bus(Bus::NpAbs1),
-        &format!("{rel} cons without abstraction"),
+        "missing structural premise NestedPublic(NpRange",
+        Expect::Bus(Bus::NpRange),
+        "wrong domain window",
     );
-    // Rejected at `j = 1`, `i = 1`: the binder abstracted at `i` instead of `i + j`.
+    // The nil case must also abstract the body.
     let mut rows = Rows::new();
     let ty = rows.sort_zero();
-    let (x, y) = (rows.fvar(1, ty), rows.fvar(2, ty));
-    let body = rows.app(x, y);
-    let dom = get(&mut rows, &[ty, ty], 1);
-    let inner = close(&mut rows, rel, &[ty, ty], 2, 1, body);
-    let abs = abs1(&mut rows, inner, 1, 0);
-    let out = binder(&mut rows, dom, abs);
-    let ds = rows.exprs(&[ty, ty]);
-    let fields = [
-        ("ds", ds),
-        ("j", 1),
-        ("i", 1),
-        ("body", body),
-        ("dom", dom),
-        ("inner", inner),
-        ("abs", abs),
-        ("out", out),
-    ];
-    rows.row(&format!("np-shift-{rel}-cons"), &fields);
+    let body = rows.fvar(1, ty);
+    close(&mut rows, rel, &[ty], 1, 1, body);
+    rows.set(&format!("np-shift-{rel}-nil"), 0, "out", body);
     rows.reject(
         &m,
-        "missing structural premise NestedPublic(NpAbs1",
-        Expect::Bus(Bus::NpAbs1),
-        &format!("{rel} cons abstracted at i"),
+        "missing structural premise NestedPublic(NpRange",
+        Expect::Bus(Bus::NpRange),
+        "unclosed body",
     );
-    // Rejected at `j = 1`, `i = 1`: the rest closed from the index `i + j` instead of `i`.
     let mut rows = Rows::new();
     let ty = rows.sort_zero();
-    let (x, y) = (rows.fvar(3, ty), rows.fvar(4, ty));
-    let body = rows.app(x, y);
-    let dom = get(&mut rows, &[ty, ty, ty], 1);
-    let inner = close(&mut rows, rel, &[ty, ty, ty], 2, 2, body);
-    let abs = abs1(&mut rows, inner, 2, 0);
-    let out = binder(&mut rows, dom, abs);
-    let ds = rows.exprs(&[ty, ty, ty]);
-    let fields = [
-        ("ds", ds),
-        ("j", 1),
-        ("i", 1),
-        ("body", body),
-        ("dom", dom),
-        ("inner", inner),
-        ("abs", abs),
-        ("out", out),
-    ];
-    rows.row(&format!("np-shift-{rel}-cons"), &fields);
+    let body = rows.fvar(3, ty);
+    let ds = [ty, ty];
+    let a = rows.exprs(&ds);
+    get(&mut rows, &ds, 1);
+    let inner = close(&mut rows, rel, &ds, 2, 2, body);
+    let abs = range(&mut rows, ty, 1, 1, 0);
+    let out = binder(&mut rows, abs, inner);
+    rows.row(
+        &format!("np-shift-{rel}-cons"),
+        &[
+            ("ds", a),
+            ("j", 1),
+            ("i", 1),
+            ("body", body),
+            ("dom", ty),
+            ("inner", inner),
+            ("abs", abs),
+            ("out", out),
+        ],
+    );
     let bus = if rel == "closet" {
         Bus::NpCloseT
     } else {
@@ -2381,7 +2644,7 @@ fn telescope(seed: &mut u64) -> (Vec<Cl>, Cl, u64) {
 }
 
 /// On 48 small telescopes, the circuit derives `NpCloseT(ds, j, i, body) = out` exactly for
-/// con-leche's `closeTelescope (ds.drop j) (i + j) body`, and both checkers accept the
+/// con-leche's `closeTelescope` on the suffix followed by j single abstractions, and both checkers accept the
 /// derivations.
 #[test]
 fn closet_agrees_with_conleche() {
@@ -2391,7 +2654,10 @@ fn closet_agrees_with_conleche() {
     for case in 0..48 {
         let (doms, body, i) = telescope(&mut seed);
         let j = (case % (doms.len() + 1)) as u64;
-        let expected = cl::close_telescope(&doms[j as usize..], i + j, &body);
+        let mut expected = cl::close_telescope(&doms[j as usize..], i + j, &body);
+        for k in (0..j).rev() {
+            expected = cl::abstract1(&expected, i + k, j - 1 - k);
+        }
         let ds: Vec<_> = doms.iter().map(|d| store(&mut rows, d)).collect();
         let body = store(&mut rows, &body);
         let out = close(&mut rows, "closet", &ds, j, i, body);
@@ -2406,7 +2672,7 @@ fn closel() {
 }
 
 /// On 48 small telescopes, the circuit derives `NpCloseL(ds, j, i, body) = out` exactly for
-/// con-leche's `closeLams (ds.drop j) (i + j) body`, and both checkers accept the derivations.
+/// con-leche's `closeLams` on the suffix followed by j single abstractions, and both checkers accept the derivations.
 #[test]
 fn closel_agrees_with_conleche() {
     let m = Mutations::new();
@@ -2415,7 +2681,10 @@ fn closel_agrees_with_conleche() {
     for case in 0..48 {
         let (doms, body, i) = telescope(&mut seed);
         let j = (case % (doms.len() + 1)) as u64;
-        let expected = cl::close_lams(&doms[j as usize..], i + j, &body);
+        let mut expected = cl::close_lams(&doms[j as usize..], i + j, &body);
+        for k in (0..j).rev() {
+            expected = cl::abstract1(&expected, i + k, j - 1 - k);
+        }
         let ds: Vec<_> = doms.iter().map(|d| store(&mut rows, d)).collect();
         let body = store(&mut rows, &body);
         let out = close(&mut rows, "closel", &ds, j, i, body);
@@ -2786,11 +3055,11 @@ fn preserved_fields() {
         let body = rows.fvar(0, ty);
         let dom = get(&mut rows, &[ty], 0);
         let inner = close(&mut rows, rel, &[ty], 1, 0, body);
-        let abs = abs1(&mut rows, inner, 0, 0);
+        let abs = range(&mut rows, dom, 0, 0, 0);
         let out = if rel == "closet" {
-            rows.lam(dom, abs)
+            rows.lam(abs, inner)
         } else {
-            rows.pi(dom, abs)
+            rows.pi(abs, inner)
         };
         let ds = rows.exprs(&[ty]);
         let fields = [

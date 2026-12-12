@@ -68,6 +68,104 @@ pub fn infer(cx: &mut Cx, b: B, d: Nat, e: &Expr, ty: &Expr, t: &InferAt) -> u64
     })
 }
 
+/// Keep the body unopened until the leaf. The pending substitutions start
+/// empty and grow at the front. Reuse the opened domains when closing the type.
+fn lams(cx: &mut Cx, b: B, d: Nat, e: &Expr, ty: &Expr, t: &InferAt) -> Nat {
+    use super::fields::Row;
+    let (mut term, mut proof, mut leaf) = (e, t, ty);
+    let mut vs = Vec::new();
+    let mut ids = Vec::new();
+    let mut ds = Vec::new();
+    let mut steps = Vec::new();
+    let nil = cx.ea(&[]);
+    while let (
+        Expr::Lam(raw, body),
+        InferAt::Lam {
+            td,
+            ty: tb,
+            u,
+            domain,
+            dn,
+            range,
+        },
+    ) = (term, proof)
+    {
+        let depth = d + len(ds.len());
+        let dom = shift::inst_l(cx, raw, &vs, 0);
+        let h_d = infer(cx, b, depth, &dom, td, domain);
+        let su = Expr::Sort(u.clone());
+        let h_dn = head_normal(cx, stage(b), ps(b), td, &su, dn);
+        let x = expr::fvar(depth, dom.clone());
+        let xi = cx.e(&x);
+        let next = main::concat(cx, &[xi], &ids);
+        let step = Row::new()
+            .n("b", b)
+            .n("ps", ps(b))
+            .n("d", depth)
+            .n("j", len(ds.len()))
+            .n("vs", cx.ea(&ids))
+            .n("e", cx.e(term))
+            .n("raw", cx.e(raw))
+            .n("body", cx.e(body))
+            .n("dom", cx.e(&dom))
+            .n("td", cx.e(td))
+            .n("su", cx.e(&su))
+            .n("x", xi)
+            .n("nil", nil)
+            .n("single", cx.ea(&[xi]))
+            .n("next", next)
+            .n("h_d", h_d)
+            .n("h_dn", h_dn);
+        steps.push((step, h_d, h_dn));
+        ds.push(dom);
+        vs.insert(0, x);
+        ids.insert(0, xi);
+        (term, proof, leaf) = (body, range, tb);
+    }
+    let opened = shift::inst_l(cx, term, &vs, 0);
+    let count = len(ds.len());
+    let h_r = infer(cx, b, d + count, &opened, leaf, proof);
+    let mut h = next(&[h_r]);
+    let (dsi, leaf_id) = (cx.es(&ds), cx.e(leaf));
+    Row::new()
+        .n("b", b)
+        .n("h", h)
+        .n("d", d + count)
+        .n("vs", cx.ea(&ids))
+        .n("e", cx.e(term))
+        .n("ds", dsi)
+        .n("j", count)
+        .n("ty", leaf_id)
+        .n("opened", cx.e(&opened))
+        .n("h_r", h_r)
+        .keyed(cx, "np-infer-lams-nil");
+    let dom_ids: Vec<_> = ds.iter().map(|dom| cx.e(dom)).collect();
+    for (j, (step, h_d, h_dn)) in steps.into_iter().enumerate().rev() {
+        main::get(cx, &dom_ids, j);
+        let h_r = h;
+        h = next(&[h_r, h_d, h_dn]);
+        step.n("ds", dsi)
+            .n("ty", leaf_id)
+            .n("h_r", h_r)
+            .n("h", h)
+            .keyed(cx, "np-infer-lams-cons");
+    }
+    assert_eq!(&shift::close(cx, false, &ds, d, leaf), ty, "InferLams");
+    let root = next(&[h]);
+    Row::new()
+        .n("b", b)
+        .n("d", d)
+        .n("h", root)
+        .n("vs", nil)
+        .n("e", cx.e(e))
+        .n("ds", dsi)
+        .n("leaf", leaf_id)
+        .n("ty", cx.e(ty))
+        .n("h_r", h)
+        .keyed(cx, "np-infer-lams");
+    root
+}
+
 fn infer_at(cx: &mut Cx, b: B, d: Nat, e: &Expr, ty: &Expr, t: &InferAt) -> u64 {
     let (ei, tyi, p) = (cx.e(e), cx.e(ty), ps(b));
     let base = [("b", b)];
@@ -231,6 +329,10 @@ fn infer_at(cx: &mut Cx, b: B, d: Nat, e: &Expr, ty: &Expr, t: &InferAt) -> u64 
                 ],
             );
             h
+        }
+        // A short chain costs less through the original single-binder rule.
+        (InferAt::Lam { .. }, Expr::Lam(_, body)) if matches!(&**body, Expr::Lam(_,rest) if matches!(&**rest, Expr::Lam(..))) => {
+            lams(cx, b, d, e, ty, t)
         }
         // InferAt.lam
         (

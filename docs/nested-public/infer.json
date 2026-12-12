@@ -846,6 +846,76 @@
       "ranked": false,
       "conclusion": "NpEndsSort(e,0)",
       "premises": []
+    },
+    {
+      "rule": "np-infer-lams-nil",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "d": "natural",
+        "vs": "expression_array",
+        "e": "expression",
+        "ds": "expression_array",
+        "j": "natural",
+        "ty": "expression",
+        "opened": "expression",
+        "h_r": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInferLams(K,b,h,d,vs,e,ds,j,ty)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-lams-cons",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "d": "natural",
+        "vs": "expression_array",
+        "e": "expression",
+        "ds": "expression_array",
+        "j": "natural",
+        "ty": "expression",
+        "ps": "natural",
+        "raw": "expression",
+        "body": "expression",
+        "dom": "expression",
+        "td": "expression",
+        "su": "expression",
+        "x": "expression",
+        "nil": "expression_array",
+        "single": "expression_array",
+        "next": "expression_array",
+        "h_d": "natural",
+        "h_dn": "natural",
+        "h_r": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInferLams(K,b,h,d,vs,e,ds,j,ty)",
+      "premises": []
+    },
+    {
+      "rule": "np-infer-lams",
+      "fields": {
+        "block": "expression_array",
+        "first": "natural",
+        "b": "natural",
+        "h": "natural",
+        "d": "natural",
+        "vs": "expression_array",
+        "e": "expression",
+        "ds": "expression_array",
+        "ty": "expression",
+        "leaf": "expression",
+        "h_r": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpInfer(K,b,h,d,e,ty)",
+      "premises": []
     }
   ]
 }

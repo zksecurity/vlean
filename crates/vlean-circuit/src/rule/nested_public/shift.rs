@@ -4,7 +4,8 @@
 
 use super::contract::{
     np_abs1, np_abs_pre, np_close_l, np_close_t, np_drop, np_erase, np_inst1, np_inst_l,
-    np_inst_lift, np_lift, np_linst, np_lsubst, np_lsubst_a, np_map, np_rep_f, np_take, Fact,
+    np_inst_lift, np_lift, np_linst, np_lsubst, np_lsubst_a, np_map, np_range, np_rep_f, np_take,
+    Fact,
 };
 use crate::air::{c, Bus, E};
 use crate::rule::Rule;
@@ -41,6 +42,20 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         // `instantiateList`, `… else if h : j - d < vs.length then instantiateList vs[j - d]
         // (vs.take (j - d)) d`.
         "np-shift-instl-hit" => instl_hit(r),
+        // instantiateList_bvar_reverseSubs. The selected fvar is invariant
+        // under the prefix. Get in binder order shares the older prefixes.
+        "np-shift-instl-fvhit" => {
+            let [e, vs, xs, d, j, out] = ["e", "vs", "xs", "d", "j", "out"].map(|k| r.n(k));
+            r.ex(e.clone(), BVAR, std::slice::from_ref(&j));
+            r.need(Bus::ArrayReverse, [xs.clone(), vs.clone()]);
+            let [_, _, _, len, ..] = r.ea(xs.clone());
+            r.le(d.clone(), j.clone());
+            let k = j - d.clone();
+            r.lt(k.clone(), len.clone());
+            r.need(Bus::Get, [xs, len - c(1) - k, out.clone()]);
+            r.ex(out.clone(), FVAR, &[]);
+            r.give_fact(np_inst_l(e, vs, d, out));
+        }
         // `instantiateList`, `… else .bvar (j - vs.length)`.
         "np-shift-instl-high" => list_high(r, np_inst_l),
         // `instantiateList`, `| .fvar idx ty => .fvar idx ty`.
@@ -183,17 +198,34 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-shift-map-fvtype-other" => map_cons(r, 90),
         "np-shift-map-instlift" => map_cons(r, 10),
         "np-shift-map-erase" => map_cons(r, 11),
-        // `Kernel/Inductives/Positivity.lean` `closeTelescope`, `| [], _, body => body`, at
-        // `ds.drop j = []`.
+        // NestedTelescope.closeAt abstracts each domain over the binders before it.
+        // ConLeche.abstractRange_zero, including a body with free variables.
+        "np-shift-range-zero" => {
+            r.eq(r.n("n"), c(0));
+            let e = r.n("e");
+            r.give_fact(range_f(r, e.clone(), e));
+        }
+        "np-shift-range-skip" => skip(r, |e| e.fvb, r.n("i"), range_f),
+        "np-shift-range-keep" | "np-shift-range-hit" => range_var(r, rule),
+        "np-shift-range-app" => range_children(r, APP),
+        "np-shift-range-lam" => range_children(r, LAM),
+        "np-shift-range-pi" => range_children(r, PI),
+        "np-shift-range-let" => range_children(r, LET),
+        "np-shift-range-proj" => range_children(r, PROJ),
+        "np-shift-abspre-range" => {
+            let [e, n, cursor, out] = ["e", "n", "c", "out"].map(|k| r.n(k));
+            r.need_fact(np_range(
+                e.clone(),
+                c(0),
+                n.clone(),
+                cursor.clone(),
+                out.clone(),
+            ));
+            r.give_fact(np_abs_pre(n, cursor, e, out));
+        }
         "np-shift-closet-nil" => close_nil(r, np_close_t),
-        // `closeTelescope`, `| dom :: bs, i, body => .forallE dom ((closeTelescope bs (i + 1)
-        // body).abstract1 i 0)`, at `ds.drop j = dom :: bs` and the index `i + j`.
         "np-shift-closet-cons" => close_cons(r, PI, np_close_t),
-        // `Kernel/Inductives/GenRec.lean` `closeLams`, `| [], _, body => body`, at
-        // `ds.drop j = []`.
         "np-shift-closel-nil" => close_nil(r, np_close_l),
-        // `closeLams`, `| dom :: bs, i, body => .lam dom ((closeLams bs (i + 1) body).abstract1
-        // i 0)`, at `ds.drop j = dom :: bs` and the index `i + j`.
         "np-shift-closel-cons" => close_cons(r, LAM, np_close_l),
         _ => unreachable!("{rule} has no shift implementation"),
     }
@@ -594,17 +626,52 @@ fn map_cons(r: &mut Rule<'_>, op: u32) {
     r.give_fact(fact(n2.clone(), xs, ys));
 }
 
-/// `closeTelescope` or `closeLams` at `ds.drop j = []` (`len(ds) <= j`): `body`.
-fn close_nil(r: &mut Rule<'_>, bus: fn(E, E, E, E, E) -> Fact<5>) {
-    let [ds, j, i, body] = ["ds", "j", "i", "body"].map(|key| r.n(key));
-    let [_, _, _, len, _, _] = r.ea(ds.clone());
-    r.le(len, j.clone());
-    r.give_fact(bus(ds, j, i, body.clone(), body));
+fn range_f(r: &Rule<'_>, e: E, out: E) -> Fact<5> {
+    np_range(e, r.n("i"), r.n("n"), r.n("c"), out)
 }
 
-/// `closeTelescope` (`kind = PI`) or `closeLams` (`kind = LAM`) at `ds.drop j = dom :: bs`
-/// (`Get(ds, j) = dom`): the binder `kind` over `dom` and the rest closed at `j + 1`, abstracted
-/// at `i + j`, cursor 0.
+/// Expr.abstractRange at an fvar. The skip rule covers indices below i.
+/// The guarded differences and the output index cannot wrap the field:
+/// each natural is below 2^28 and even the sum of three is below the modulus.
+fn range_var(r: &mut Rule<'_>, rule: &str) {
+    let [e, i, n, cursor, idx] = ["e", "i", "n", "c", "idx"].map(|k| r.n(k));
+    r.ex(e.clone(), FVAR, std::slice::from_ref(&idx));
+    let end = i.clone() + n;
+    if rule == "np-shift-range-keep" {
+        r.le(end, idx);
+        r.give_fact(range_f(r, e.clone(), e));
+    } else {
+        r.le(i, idx.clone());
+        r.lt(idx.clone(), end.clone());
+        let out = r.n("out");
+        r.ex(out.clone(), BVAR, &[cursor + end - c(1) - idx]);
+        r.give_fact(range_f(r, e, out));
+    }
+}
+
+fn range_children(r: &mut Rule<'_>, kind: u32) {
+    let [i, n, cursor] = ["i", "n", "c"].map(|k| r.n(k));
+    congruence(r, kind, |x, under, y| {
+        np_range(x, i.clone(), n.clone(), cursor.clone() + c(under), y)
+    });
+}
+
+/// closeAt at the end of the list abstracts the body over all j binders.
+fn close_nil(r: &mut Rule<'_>, bus: fn(E, E, E, E, E) -> Fact<5>) {
+    let [ds, j, i, body, out] = ["ds", "j", "i", "body", "out"].map(|key| r.n(key));
+    let [_, _, _, len, _, _] = r.ea(ds.clone());
+    r.le(len, j.clone());
+    r.need_fact(np_range(
+        body.clone(),
+        i.clone(),
+        j.clone(),
+        c(0),
+        out.clone(),
+    ));
+    r.give_fact(bus(ds, j, i, body, out));
+}
+
+/// closeAt cons: the recursive result already accounts for this binder.
 fn close_cons(r: &mut Rule<'_>, kind: u32, bus: fn(E, E, E, E, E) -> Fact<5>) {
     let [ds, j, i, body, dom, inner, abs, out] =
         ["ds", "j", "i", "body", "dom", "inner", "abs", "out"].map(|key| r.n(key));
@@ -616,8 +683,8 @@ fn close_cons(r: &mut Rule<'_>, kind: u32, bus: fn(E, E, E, E, E) -> Fact<5>) {
         body.clone(),
         inner.clone(),
     ));
-    r.need_fact(np_abs1(inner, i.clone() + j.clone(), c(0), abs.clone()));
-    r.ex(out.clone(), kind, &[dom, abs]);
+    r.need_fact(np_range(dom, i.clone(), j.clone(), c(0), abs.clone()));
+    r.ex(out.clone(), kind, &[abs, inner]);
     r.give_fact(bus(ds, j, i, body, out));
 }
 

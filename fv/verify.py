@@ -411,6 +411,21 @@ def check_proof_theorems(extra, sandboxed):
     # proof-side theorems, not comparator statement holes: each must exist, build and use only the
     # permitted axioms.
     theorems = {
+        "Proof.Families.NestedTelescope": [
+            "VLean.Core.Families.Nested.PublicCheck.reverseSubs_eq_reverse",
+            "VLean.Core.Families.Nested.PublicCheck.instantiateList_bvar_reverseSubs",
+            "VLean.Core.Families.Nested.PublicCheck.closeAt_lams",
+            "VLean.Core.Families.Nested.PublicCheck.closeAt_tele",
+            "VLean.Core.Families.Nested.PublicCheck.inferLams",
+            "VLean.Core.Families.Nested.PublicCheck.abstractRange_skip",
+            "VLean.Core.Families.Nested.PublicCheck.abstractPrefix_eq_range",
+        ],
+        "Proof.Families.NestedOccurrenceBounds": [
+            "VLean.Core.Families.Nested.PublicCheck.encodeLevelsDefined",
+            "VLean.Core.Families.Nested.PublicCheck.encodeLooseBVarsBounded",
+            "VLean.Core.Families.Nested.PublicCheck.encodeHasFvarFalse",
+            "VLean.Core.Families.Nested.PublicCheck.encodeFvarRange",
+        ],
         "Proof.ArithmeticCertificate.Witnesses": [
             "VLean.TermAdmission.soundnessCertified",
             "VLean.TermAdmission.soundnessCertifiedStandard",

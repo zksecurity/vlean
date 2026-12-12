@@ -74,11 +74,11 @@ fn peak_mib() -> u64 {
         .map_or(0, |kb| kb / 1024)
 }
 
-/// Price the two shift groups with the production key at the heights measured on
-/// Lean.Meta.Grind.Arith.Cutsat.EqCnstr (Lean 4.36.0). Freeze the cost of the other AIRs.
-/// The ignored export_nested_blocks_full_path test measures the whole block from an export.
+/// Price all nested groups at the row counts of Lean.Meta.Grind.Arith.Cutsat.EqCnstr
+/// (Lean 4.36.0). Freeze the cost of the other AIRs. Re-measure from an export with
+/// export_nested_blocks_full_path, VLEAN_MEASURE_SHAPE and VLEAN_MEASURE_RULES.
 #[test]
-fn the_shift_groups_fit_the_interaction_budget_of_eq_cnstr() {
+fn nested_groups_fit_the_interaction_budget_of_eq_cnstr() {
     let engine = Engine::new(app_params_with_100_bits_security(24));
     let circuit = vlean_circuit::KernelCircuit::new();
     let (_, vk) = circuit.keygen(&engine);
@@ -93,58 +93,98 @@ fn the_shift_groups_fit_the_interaction_budget_of_eq_cnstr() {
             .1;
         height.max(1 << vk.inner.params.l_skip) * air.num_interactions() as u64
     };
-    // Of 1,509,543 shift rows, 1,494,916 were inst1/abs1 and 14,627 were other
-    // shifts. Round each count up to a power of two. At the measured key the two
-    // groups had 223 and 830 interactions per row, out of 846,459,020 slots total.
-    let other = 846_459_020 - 223 * (1u64 << 21) - 830 * (1u64 << 14);
-    let total = other + slots("group-np-shift-single", 1 << 21) + slots("group-np-shift", 1 << 14);
+    let groups: [(&str, u64); 17] = [
+        ("group-np-class", 1953),
+        ("group-np-frequent-0", 54727),
+        ("group-np-frequent-1", 32601),
+        ("group-np-frequent-2", 27754),
+        ("group-np-frequent-3", 32128),
+        ("group-np-frequent-4", 16325),
+        ("group-np-frequent-5", 3826),
+        ("group-np-infer", 826),
+        ("group-np-iota", 1371),
+        ("group-np-level", 150),
+        ("group-np-occur", 949),
+        ("group-np-recursor", 941),
+        ("group-np-replace", 884),
+        ("group-np-seal", 978),
+        ("group-np-select", 946),
+        ("group-np-shift", 2064),
+        ("group-np-walk", 1871),
+    ];
+    // The production preset charges a different minimum height from
+    // the debugger. Subtract the groups above from the full production
+    // trace (62,707,760 slots), leaving the non-nested AIRs.
+    let other = 11_137_584u64;
+    let total = other
+        + groups
+            .iter()
+            .map(|&(name, rows)| slots(name, rows.next_power_of_two()))
+            .sum::<u64>();
+    // The backend reserves a leaf after the last interaction.
+    assert!(total < 1 << 26, "{total} slots");
     assert!(
         total < u64::from(vk.inner.params.logup.max_interaction_count),
         "{total} slots"
     );
 }
 
-/// Nested blocks recorded through the Lean nested rule's certificate are proved and verified by
-/// the production kernel. `ApLevels` reaches all 17 nested public AIRs (the 16 groups and
-/// `block-spec-prefix`). `OptRose` needs the stored wrapper alias comparison. Prints each AIR's
-/// trace height, the total interaction count against the LogUp bound, and the proving time.
+/// Prove nested certificates with the production kernel, including the stored wrapper alias
+/// comparison in OptRose. ApLevels exercises the nested selector groups.
 #[test]
 fn mixed_admissions_verify_with_the_production_kernel_for_nested_blocks() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
+    prove_nested_blocks(&[
+        (root.join("NestedApart.ndjson"), "ApLevels", true),
+        (root.join("NestedProducerShapes.ndjson"), "OptRose", false),
+        (root.join("KernelNames.ndjson"), "Lean.Syntax", false),
+    ])
+}
+
+/// Measure a single exported block in its own process with --ignored --nocapture.
+/// VLEAN_ONLY is the first type of the mutual block. Earlier declarations are imports.
+#[test]
+#[ignore]
+fn exported_nested_block_verifies_with_the_production_kernel() -> Result<()> {
+    let path = std::env::var("VLEAN_EXPORT")?;
+    let block = std::env::var("VLEAN_ONLY")?;
+    prove_nested_blocks(&[(path.into(), &block, false)])
+}
+
+fn prove_nested_blocks(blocks: &[(std::path::PathBuf, &str, bool)]) -> Result<()> {
     use p3_matrix::Matrix;
     let engine = Engine::new(app_params_with_100_bits_security(24));
     let circuit = vlean_circuit::KernelCircuit::new();
     let (pk, vk) = circuit.keygen(&engine);
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
-    for (fixture, block, all_new) in [
-        ("NestedApart.ndjson", "ApLevels", true),
-        ("NestedProducerShapes.ndjson", "OptRose", false),
-        ("KernelNames.ndjson", "Lean.Syntax", false),
-    ] {
-        let mut src = Source::new(&root.join(fixture))?;
+    for (path, block, all_new) in blocks {
+        let mut src = Source::new(path)?;
         let indices = [index(&src, block)];
         let start = std::time::Instant::now();
         let cert = src.emit(&indices, 1 << 24)?;
         let recorded = start.elapsed();
         let checked = vlean_refcheck::check(&cert)?;
         src.check_exports(&indices, checked.exports.iter().map(core))?;
+        drop(src);
+        let rows = cert.rules.len();
         let traces = circuit.traces(&cert, &vk)?;
+        let shape = crate::cut::kernel_shape(&vk, &traces);
+        let interactions = shape.interaction_slots;
+        assert_eq!(
+            circuit.measure_shape_owned(cert, &vk)?,
+            (shape.padded_cells, shape.gkr_leaves, interactions),
+            "{block}: planner and prover must price the same certificate identically"
+        );
         let mut new = vec![];
-        let mut interactions = 0u64;
         for (air, trace) in traces.iter().enumerate() {
             let Some(trace) = trace else { continue };
             let height = trace.matrix.height();
-            let count = vk.inner.per_air[air]
-                .symbolic_constraints
-                .interactions
-                .len();
-            interactions += (count * height.max(1 << vk.inner.params.l_skip)) as u64;
             let name = circuit.air_name(air).unwrap_or("?");
             if name.starts_with("group-np-") || name == "block-spec-prefix" {
                 new.push((name.to_string(), height));
             }
         }
-        if all_new {
-            assert_eq!(new.len(), 17, "{block}: the new AIRs with rows: {new:?}");
+        if *all_new {
+            assert_eq!(new.len(), 18, "{block}: the new AIRs with rows: {new:?}");
         }
         let start = std::time::Instant::now();
         let proof = prove(&engine, &pk, &traces)?;
@@ -164,9 +204,10 @@ fn mixed_admissions_verify_with_the_production_kernel_for_nested_blocks() -> Res
         assert!(interactions < bound);
         eprintln!(
             "{block}: {} rows, recorded in {recorded:?}, proved in {proved:?}, peak {} MiB; \
-             interactions {interactions} of {bound}; new AIR heights {new:?}",
-            cert.rules.len(),
-            peak_mib()
+             interactions {interactions} of {bound}; {} padded cells; new AIR heights {new:?}",
+            rows,
+            peak_mib(),
+            shape.padded_cells
         );
     }
     Ok(())

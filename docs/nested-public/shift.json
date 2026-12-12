@@ -1354,10 +1354,11 @@
         "ds": "expression_array",
         "j": "natural",
         "i": "natural",
-        "body": "expression"
+        "body": "expression",
+        "out": "expression"
       },
       "ranked": false,
-      "conclusion": "NpCloseT(ds,j,i,body)=body",
+      "conclusion": "NpCloseT(ds,j,i,body)=out",
       "premises": []
     },
     {
@@ -1382,10 +1383,11 @@
         "ds": "expression_array",
         "j": "natural",
         "i": "natural",
-        "body": "expression"
+        "body": "expression",
+        "out": "expression"
       },
       "ranked": false,
-      "conclusion": "NpCloseL(ds,j,i,body)=body",
+      "conclusion": "NpCloseL(ds,j,i,body)=out",
       "premises": []
     },
     {
@@ -1402,6 +1404,168 @@
       },
       "ranked": false,
       "conclusion": "NpCloseL(ds,j,i,body)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-range-skip",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "n": "natural",
+        "c": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpRange(e,i,n,c)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-range-keep",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "n": "natural",
+        "c": "natural",
+        "idx": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpRange(e,i,n,c)=e",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-range-hit",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "n": "natural",
+        "c": "natural",
+        "idx": "natural",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRange(e,i,n,c)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-range-app",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "n": "natural",
+        "c": "natural",
+        "f": "expression",
+        "f_prime": "expression",
+        "a": "expression",
+        "a_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRange(e,i,n,c)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-range-lam",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "n": "natural",
+        "c": "natural",
+        "t": "expression",
+        "t_prime": "expression",
+        "b": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRange(e,i,n,c)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-range-pi",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "n": "natural",
+        "c": "natural",
+        "t": "expression",
+        "t_prime": "expression",
+        "b": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRange(e,i,n,c)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-range-let",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "n": "natural",
+        "c": "natural",
+        "t": "expression",
+        "t_prime": "expression",
+        "x": "expression",
+        "x_prime": "expression",
+        "b": "expression",
+        "b_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRange(e,i,n,c)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-range-proj",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "n": "natural",
+        "c": "natural",
+        "t": "expression",
+        "t_prime": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpRange(e,i,n,c)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-abspre-range",
+      "fields": {
+        "e": "expression",
+        "n": "natural",
+        "c": "natural",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpAbsPre(n,c,e)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-instl-fvhit",
+      "fields": {
+        "e": "expression",
+        "vs": "expression_array",
+        "d": "natural",
+        "j": "natural",
+        "out": "expression",
+        "xs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpInstL(e,vs,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-range-zero",
+      "fields": {
+        "e": "expression",
+        "i": "natural",
+        "n": "natural",
+        "c": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpRange(e,i,n,c)=e",
       "premises": []
     }
   ]

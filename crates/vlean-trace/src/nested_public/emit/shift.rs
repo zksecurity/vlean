@@ -188,6 +188,27 @@ pub fn inst_l(cx: &mut Cx, e: &Expr, vs: &[Expr], d: Nat) -> Expr {
             // `… else if h : j - d < vs.length then instantiateList vs[j - d] (vs.take (j - d)) d`
             Some(k) => {
                 let ids: Vec<Id> = vs.iter().map(|x| cx.e(x)).collect();
+                if matches!(vs[k], Expr::FVar(..)) {
+                    let rev: Vec<_> = ids.iter().rev().copied().collect();
+                    let xs = cx.ea(&rev);
+                    assert_eq!(
+                        cx.memo("ArrayReverse", vec![xs], |cx| main::reverse(cx, &rev)),
+                        vsi
+                    );
+                    let x = main::get(cx, &rev, ids.len() - 1 - k);
+                    cx.row(
+                        "np-shift-instl-fvhit",
+                        &[
+                            ("e", ei),
+                            ("vs", vsi),
+                            ("xs", xs),
+                            ("d", d),
+                            ("j", *j),
+                            ("out", x),
+                        ],
+                    );
+                    return out;
+                }
                 let x = main::get(cx, &ids, k);
                 let p = tele::take(cx, &ids, len(k));
                 inst_l(cx, &vs[k], &vs[..k], d);
@@ -432,30 +453,60 @@ pub fn abs1(cx: &mut Cx, e: &Expr, i: Nat, k: Nat) -> Expr {
     out
 }
 
-/// `NpAbsPre(n, c, e, out)`: `out = Expr.abstractPrefix n c e` (judged terms; `RecCheck.lean:431`).
+/// Con-leche Expr.abstractRange. Derive a single traversal for all n binders.
+fn range(cx: &mut Cx, e: &Expr, i: Nat, n: Nat, c: Nat) -> Expr {
+    let ei = cx.e(e);
+    let fixed = [("i", i), ("n", n), ("c", c)];
+    let first = cx.first("NpRange", &[ei, i, n, c]);
+    if n == 0 || cx.sink().expression(ei).fvb <= i {
+        if first {
+            let rule = if n == 0 {
+                "np-shift-range-zero"
+            } else {
+                "np-shift-range-skip"
+            };
+            same(cx, rule, &fixed, ei);
+        }
+        return e.clone();
+    }
+    if !first {
+        return expr::abstract_range(e, i, n, c);
+    }
+    if let Expr::FVar(idx, _) = e {
+        let out = expr::abstract_range(e, i, n, c);
+        let mut fields = fixed.to_vec();
+        fields.extend([("e", ei), ("idx", *idx)]);
+        if *idx < add(i, n) {
+            fields.push(("out", cx.e(&out)));
+            cx.row("np-shift-range-hit", &fields);
+        } else {
+            cx.row("np-shift-range-keep", &fields);
+        }
+        return out;
+    }
+    congruence(
+        cx,
+        "np-shift-range",
+        &fixed,
+        e,
+        ("f", "b"),
+        (Rep::Judged, Rep::Judged),
+        &mut |cx, x, u| range(cx, x, i, n, add(c, u)),
+    )
+}
+
+/// Proof.Families.NestedTelescope.abstractPrefix_eq_range.
 pub fn abs_pre(cx: &mut Cx, n: Nat, c: Nat, e: &Expr) -> Expr {
     let ei = cx.e(e);
-    if !cx.first("NpAbsPre", &[n, c, ei]) {
-        return expr::abstract_prefix(n, c, e);
+    let out = range(cx, e, 0, n, c);
+    if cx.first("NpAbsPre", &[n, c, ei]) {
+        let oi = cx.e(&out);
+        cx.row(
+            "np-shift-abspre-range",
+            &[("e", ei), ("out", oi), ("c", c), ("n", n)],
+        );
     }
-    match n {
-        // `| 0, _, e => e`
-        0 => {
-            cx.row("np-shift-abspre-zero", &[("e", ei), ("c", c)]);
-            e.clone()
-        }
-        // `| k + 1, c, e => abstractPrefix k (c + 1) (e.abstract1 k c)`
-        _ => {
-            let e2 = abs1(cx, e, n - 1, c);
-            let out = abs_pre(cx, n - 1, add(c, 1), &e2);
-            let (e2i, oi) = (cx.e(&e2), cx.e(&out));
-            cx.row(
-                "np-shift-abspre-step",
-                &[("e", ei), ("e_prime", e2i), ("out", oi), ("c", c), ("n", n)],
-            );
-            out
-        }
-    }
+    out
 }
 
 /// `NpLInst(raw, us, out)`: `out = instantiateLevelParams ps us (encode ps raw)`, for a view
@@ -791,7 +842,7 @@ pub fn close(cx: &mut Cx, lams: bool, ds: &[Expr], i: Nat, body: &Expr) -> Expr 
     close_at(cx, lams, &ids, ds, 0, i, body)
 }
 
-/// `NpCloseT(ds, j, i, body, out)`: `out = closeTelescope (ds.drop j) (i + j) body`.
+/// closeAt lams i j (ds.drop j) body, the invariant of NestedTelescope.lean.
 fn close_at(
     cx: &mut Cx,
     lams: bool,
@@ -804,23 +855,55 @@ fn close_at(
     let name = if lams { "closel" } else { "closet" };
     let (dsi, bi) = (cx.ea(ids), cx.e(body));
     let fixed = [("ds", dsi), ("body", bi), ("i", i), ("j", len(j))];
+    let mut fields = fixed.to_vec();
     if j >= ds.len() {
-        // `| [], _, body => body`
-        cx.row(&format!("np-shift-{name}-nil"), &fixed);
-        return body.clone();
+        let out = range(cx, body, i, len(j), 0);
+        fields.push(("out", cx.e(&out)));
+        cx.row(&format!("np-shift-{name}-nil"), &fields);
+        return out;
     }
-    // `| dom :: bs, i, body => .forallE dom ((closeTelescope bs (i + 1) body).abstract1 i 0)`
     let dom = main::get(cx, ids, j);
     let inner = close_at(cx, lams, ids, ds, j + 1, i, body);
-    let abs = abs1(cx, &inner, add(i, len(j)), 0);
+    let abs = range(cx, &ds[j], i, len(j), 0);
+    let (ii, ai) = (cx.e(&inner), cx.e(&abs));
     let out = if lams {
-        expr::lam(ds[j].clone(), abs.clone())
+        expr::lam(abs, inner)
     } else {
-        expr::pi(ds[j].clone(), abs.clone())
+        expr::pi(abs, inner)
     };
-    let (ii, ai, oi) = (cx.e(&inner), cx.e(&abs), cx.e(&out));
-    let mut fields = fixed.to_vec();
-    fields.extend([("dom", dom), ("inner", ii), ("abs", ai), ("out", oi)]);
+    fields.extend([
+        ("dom", dom),
+        ("inner", ii),
+        ("abs", ai),
+        ("out", cx.e(&out)),
+    ]);
     cx.row(&format!("np-shift-{name}-cons"), &fields);
     out
+}
+
+/// The original fold, for differential controls on small terms.
+#[cfg(feature = "certificate-test-support")]
+pub fn abs_pre_structural(cx: &mut Cx, n: Nat, c: Nat, e: &Expr) -> Expr {
+    let ei = cx.e(e);
+    if !cx.first("NpAbsPre", &[n, c, ei]) {
+        return expr::abstract_prefix(n, c, e);
+    }
+    match n {
+        // `| 0, _, e => e`
+        0 => {
+            cx.row("np-shift-abspre-zero", &[("e", ei), ("c", c)]);
+            e.clone()
+        }
+        // `| k + 1, c, e => abstractPrefix k (c + 1) (e.abstract1 k c)`
+        _ => {
+            let e2 = abs1(cx, e, n - 1, c);
+            let out = abs_pre_structural(cx, n - 1, add(c, 1), &e2);
+            let (e2i, oi) = (cx.e(&e2), cx.e(&out));
+            cx.row(
+                "np-shift-abspre-step",
+                &[("e", ei), ("e_prime", e2i), ("out", oi), ("c", c), ("n", n)],
+            );
+            out
+        }
+    }
 }

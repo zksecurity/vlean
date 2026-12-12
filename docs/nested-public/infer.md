@@ -49,3 +49,6 @@ that the two agree.
 | `np-infer-ends-sort` | E: `e` | `NpEndsSort(e,1)` | — |
 | `np-infer-ends-pi` | E: `body, e, t`; N: `res` | `NpEndsSort(e,res)` | — |
 | `np-infer-ends-other` | E: `e` | `NpEndsSort(e,0)` | — |
+| `np-infer-lams-nil` | E: `e, opened, ty`; EA: `block, ds, vs`; N: `b, d, first, h, h_r, j` | `NpInferLams(K,b,h,d,vs,e,ds,j,ty)` | — |
+| `np-infer-lams-cons` | E: `body, dom, e, raw, su, td, ty, x`; EA: `block, ds, next, nil, single, vs`; N: `b, d, first, h, h_d, h_dn, h_r, j, ps` | `NpInferLams(K,b,h,d,vs,e,ds,j,ty)` | — |
+| `np-infer-lams` | E: `e, leaf, ty`; EA: `block, ds, vs`; N: `b, d, first, h, h_r` | `NpInfer(K,b,h,d,e,ty)` | — |

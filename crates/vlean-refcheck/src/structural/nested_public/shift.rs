@@ -33,7 +33,12 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         "np-shift-drop-step" => NpFact::NpDrop(n("e"), n("n"), n("out")),
         rule if rule.starts_with("np-shift-abs1-") => NpFact::NpAbs1(n("e"), n("i"), n("k"), out()),
         "np-shift-abspre-zero" => NpFact::NpAbsPre(0, n("c"), n("e"), n("e")),
-        "np-shift-abspre-step" => NpFact::NpAbsPre(n("n"), n("c"), n("e"), n("out")),
+        rule if rule.starts_with("np-shift-range-") => {
+            NpFact::NpRange(n("e"), n("i"), n("n"), n("c"), out())
+        }
+        "np-shift-abspre-step" | "np-shift-abspre-range" => {
+            NpFact::NpAbsPre(n("n"), n("c"), n("e"), n("out"))
+        }
         rule if rule.starts_with("np-shift-linst-") => NpFact::NpLInst(n("e"), n("us"), out()),
         "np-shift-map-go-nil" | "np-shift-map-hole-go-nil" => {
             let op = if row.rule == "np-shift-map-go-nil" {
@@ -71,9 +76,9 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
             n("xs"),
             n("ys"),
         ),
-        "np-shift-closet-nil" => NpFact::NpCloseT(n("ds"), n("j"), n("i"), n("body"), n("body")),
+        "np-shift-closet-nil" => NpFact::NpCloseT(n("ds"), n("j"), n("i"), n("body"), n("out")),
         "np-shift-closet-cons" => NpFact::NpCloseT(n("ds"), n("j"), n("i"), n("body"), n("out")),
-        "np-shift-closel-nil" => NpFact::NpCloseL(n("ds"), n("j"), n("i"), n("body"), n("body")),
+        "np-shift-closel-nil" => NpFact::NpCloseL(n("ds"), n("j"), n("i"), n("body"), n("out")),
         "np-shift-closel-cons" => NpFact::NpCloseL(n("ds"), n("j"), n("i"), n("body"), n("out")),
         _ => return None,
     })
@@ -93,13 +98,14 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             let ok = match rel {
                 "inst1" | "instl" | "instlift" => e.lbr <= r.n("d"),
                 "lift" => e.lbr <= r.n("c"),
-                "abs1" => e.fvb <= r.n("i"),
+                "abs1" | "range" => e.fvb <= r.n("i"),
                 "linst" => e.lpb == 0,
                 _ => false,
             };
             return require(ok, &format!("{} shift bound", row.rule));
         }
         match (rel, case) {
+            ("range", "zero") => return r.shape(r.n("n") == 0),
             ("inst1" | "instl" | "lift" | "instlift", "fvar" | "sort" | "const" | "lit")
             | ("abs1", "bvar" | "sort" | "const" | "lit")
             | ("linst", "bvar" | "lit") => return r.same(case),
@@ -108,6 +114,20 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             ("instl" | "instlift", "below") => return r.below("j", "d"),
             _ => {}
         }
+    }
+    if row.rule == "np-shift-instl-fvhit" {
+        let r = Row { row, stores };
+        let [j, d] = ["j", "d"].map(|k| r.n(k));
+        r.shape(
+            *r.expr("e")? == ExprNode::Bvar { index: j }
+                && d <= j
+                && matches!(r.expr("out")?, ExprNode::Fvar { .. }),
+        )?;
+        let xs = r.n("xs");
+        s.premise(Fact::ArrayReverse(xs, r.n("vs")))?;
+        let len = stores.expression_arrays.get(xs)?.len;
+        r.shape(j - d < len)?;
+        return s.premise(Fact::Get(xs, len - 1 - (j - d), r.n("out")));
     }
     if let Some(case) = row.rule.strip_prefix("np-shift-instl-") {
         return instl(s, row, stores, case);
@@ -123,6 +143,33 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
     }
     if let Some(case) = row.rule.strip_prefix("np-shift-abs1-") {
         return abs1(s, row, stores, case);
+    }
+    if let Some(case) = row.rule.strip_prefix("np-shift-range-") {
+        let r = Row { row, stores };
+        let [i, n, c] = ["i", "n", "c"].map(|k| r.n(k));
+        if matches!(case, "keep" | "hit") {
+            let ExprNode::Fvar { level, .. } = *r.expr("e")? else {
+                return r.shape(false);
+            };
+            r.shape(level == r.n("idx"))?;
+            if case == "keep" {
+                return r.shape(level >= i + n);
+            }
+            r.shape(i <= level && level < i + n)?;
+            return r.shape(
+                *r.expr("out")?
+                    == ExprNode::Bvar {
+                        index: natural(c + i + n - 1 - level)?,
+                    },
+            );
+        }
+        return r.congruence(s, case, |x, under, y| {
+            Ok(NpFact::NpRange(x, i, n, natural(c + under)?, y))
+        });
+    }
+    if row.rule == "np-shift-abspre-range" {
+        let r = Row { row, stores };
+        return s.np(NpFact::NpRange(r.n("e"), 0, r.n("n"), r.n("c"), r.n("out")));
     }
     if let Some(case) = row.rule.strip_prefix("np-shift-abspre-") {
         return abspre(s, row, stores, case);
@@ -653,24 +700,27 @@ fn close(
     let r = Row { row, stores };
     let [ds, j, i, body] = ["ds", "j", "i", "body"].map(|k| r.n(k));
     match case {
-        "nil" => r.shape(stores.expression_arrays.get(ds)?.len <= j),
+        "nil" => {
+            r.shape(stores.expression_arrays.get(ds)?.len <= j)?;
+            s.np(NpFact::NpRange(body, i, j, 0, r.n("out")))
+        }
         "cons" => {
             let [dom, inner, abs] = ["dom", "inner", "abs"].map(|k| r.n(k));
             let image = if pi {
                 ExprNode::Pi {
-                    domain: dom,
-                    body: abs,
+                    domain: abs,
+                    body: inner,
                 }
             } else {
                 ExprNode::Lam {
-                    domain: dom,
-                    body: abs,
+                    domain: abs,
+                    body: inner,
                 }
             };
             r.shape(*r.expr("out")? == image)?;
             s.premise(Fact::Get(ds, j, dom))?;
             s.np(bus(ds, natural(j + 1)?, i, body, inner))?;
-            s.np(NpFact::NpAbs1(inner, natural(i + j)?, 0, abs))
+            s.np(NpFact::NpRange(dom, i, j, 0, abs))
         }
         _ => Err(Error(format!("unsupported shift rule {}", row.rule))),
     }

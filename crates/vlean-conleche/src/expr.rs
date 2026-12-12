@@ -281,6 +281,19 @@ pub fn abstract1(e: &Expr, d: Nat, k: Nat) -> Expr {
     }
 }
 
+/// Kernel/ExprOps.lean Expr.abstractRange. Free-variable annotations are opaque.
+pub fn abstract_range(e: &Expr, i: Nat, n: Nat, c: Nat) -> Expr {
+    match e {
+        Expr::FVar(idx, _) if i <= *idx && *idx < add(i, n) => bvar(add(c, add(i, n) - 1 - idx)),
+        Expr::BVar(_) | Expr::Sort(_) | Expr::Const(..) | Expr::Lit(_) | Expr::FVar(..) => {
+            e.clone()
+        }
+        _ => map_children(e, &mut |x, under| {
+            abstract_range(x, i, n, add(c, under as Nat))
+        }),
+    }
+}
+
 // Kernel/ExprOps.lean Expr.getAppFn
 pub fn get_app_fn(e: &Expr) -> &Expr {
     match e {

@@ -1261,6 +1261,36 @@
       "ranked": false,
       "conclusion": "NpNeq(x,y)",
       "premises": []
+    },
+    {
+      "rule": "np-occur-lbb-bound",
+      "fields": {
+        "e": "expression",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLBB(e,k)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-nofv-bound",
+      "fields": {
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NpNoFv(e)",
+      "premises": []
+    },
+    {
+      "rule": "np-occur-lplow-bound",
+      "fields": {
+        "e": "expression",
+        "lo": "natural",
+        "hi": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NpLpIn(e,lo,hi)",
+      "premises": []
     }
   ]
 }

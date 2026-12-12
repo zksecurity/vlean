@@ -391,6 +391,10 @@ fn lplow(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) ->
     let n = |name| number(&row.fields, name);
     let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
     let (lo, hi) = (n("lo"), n("hi"));
+    if case == "bound" {
+        let node = stores.expressions.get(number(&row.fields, "e"))?;
+        return shape(lo == 0 && node.lpb <= hi);
+    }
     let node = &stores.expressions.get(n("e"))?.node;
     shape(case_of(node) == case)?;
     match *node {
@@ -460,6 +464,10 @@ fn lbb(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> R
     let n = |name| number(&row.fields, name);
     let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
     let k = n("k");
+    if case == "bound" {
+        let node = stores.expressions.get(number(&row.fields, "e"))?;
+        return shape(node.lbr <= k);
+    }
     let node = &stores.expressions.get(n("e"))?.node;
     shape(case_of(node) == case)?;
     match *node {
@@ -488,6 +496,10 @@ fn lbb(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> R
 /// `NpNoFv`: con-leche `hasFvar e = false` (`Kernel/ExprOps.lean:61–67`).
 fn nofv(s: &Structural, row: &RuleInstance, case: &str, stores: &Stores<'_>) -> Result<()> {
     let shape = |ok: bool| require(ok, &format!("{} shape mismatch", row.rule));
+    if case == "bound" {
+        let node = stores.expressions.get(number(&row.fields, "e"))?;
+        return shape(node.fvb == 0);
+    }
     let node = &stores.expressions.get(number(&row.fields, "e"))?.node;
     shape(case_of(node) == case && case != "fvar")?;
     for child in children(node).unwrap_or_default() {

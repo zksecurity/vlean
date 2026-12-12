@@ -944,7 +944,8 @@ fn forged_nested_traces_are_refused() {
 /// the production recorder (`emit_unit`, earlier constants imported), replayed in `vlean-refcheck`
 /// with nothing assumed and, unless `VLEAN_NO_DEBUG` is set, run through the constraint debugger.
 /// Set `VLEAN_MEASURE_SHAPE` to report the proving cost after replay, including when a block
-/// is too large to debug and `VLEAN_NO_DEBUG` is set.
+/// is too large to debug and `VLEAN_NO_DEBUG` is set. Add `VLEAN_MEASURE_RULES` to print
+/// each rule's row count, its selector group and the group's interactions per padded row.
 /// One line per block. `VLEAN_EXPORT` names the export; `VLEAN_ONLY` and `VLEAN_SKIP` (names of
 /// first types, comma separated) select blocks. Run with `--ignored --nocapture`.
 #[test]
@@ -992,6 +993,21 @@ fn export_nested_blocks_full_path() {
                     Err(e) => format!("REPLAY-REFUSED rows {}: {e}", cert.rules.len()),
                     Ok(_) => {
                         let rows = cert.rules.len();
+                        if measure && std::env::var_os("VLEAN_MEASURE_RULES").is_some() {
+                            let m = m.as_ref().unwrap();
+                            let mut counts = std::collections::BTreeMap::new();
+                            for row in &cert.rules {
+                                *counts.entry(row.rule.as_str()).or_insert(0usize) += 1;
+                            }
+                            for (name, count) in counts {
+                                let (i, _) = m.circuit.locate(name).unwrap();
+                                eprintln!(
+                                    "COUNT {name} {count} {} {}",
+                                    m.circuit.air_name(i).unwrap(),
+                                    m.vk.inner.per_air[i].num_interactions()
+                                );
+                            }
+                        }
                         let debugged = m.as_ref().filter(|_| debug).map(|m| {
                             let start = std::time::Instant::now();
                             let traces = m.honest(&cert);

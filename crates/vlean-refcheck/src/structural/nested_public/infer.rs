@@ -13,8 +13,20 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
     let block = || n("block");
     let first = || n("first");
     Some(match row.rule.as_str() {
-        "np-infer-sort" | "np-infer-fvar" | "np-infer-const" | "np-infer-app" | "np-infer-pi"
-        | "np-infer-lam" | "np-infer-let" | "np-infer-nat" | "np-infer-string" => {
+        "np-infer-lams-nil" | "np-infer-lams-cons" => NpFact::NpInferLams(
+            block(),
+            first(),
+            n("b"),
+            n("h"),
+            n("d"),
+            n("vs"),
+            n("e"),
+            n("ds"),
+            n("j"),
+            n("ty"),
+        ),
+        "np-infer-lams" | "np-infer-sort" | "np-infer-fvar" | "np-infer-const" | "np-infer-app"
+        | "np-infer-pi" | "np-infer-lam" | "np-infer-let" | "np-infer-nat" | "np-infer-string" => {
             NpFact::NpInfer(block(), first(), n("b"), n("h"), n("d"), n("e"), n("ty"))
         }
         "np-infer-spine-nil" | "np-infer-spine-cons" => NpFact::NpSpine(
@@ -200,6 +212,49 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             inst1(body, x, opened)?;
             infer(b, h_r, natural(d + 1)?, opened, tr)?;
             hn(stage, n("ps"), h_rn, tr, sv)
+        }
+        "np-infer-lams" => {
+            let [b, d, vs, e, ds, leaf, ty] = ["b", "d", "vs", "e", "ds", "leaf", "ty"].map(n);
+            let [h_r] = below(row, ["h_r"])?;
+            super::tele::nil(stores, vs, &row.rule)?;
+            s.np(NpFact::NpInferLams(
+                block, first, b, h_r, d, vs, e, ds, 0, leaf,
+            ))?;
+            s.np(NpFact::NpCloseT(ds, 0, d, leaf, ty))
+        }
+        "np-infer-lams-nil" => {
+            let [h_r] = below(row, ["h_r"])?;
+            shape(stores.expression_arrays.get(n("ds"))?.len <= n("j"))?;
+            s.np(NpFact::NpInstL(n("e"), n("vs"), 0, n("opened")))?;
+            infer(n("b"), h_r, n("d"), n("opened"), n("ty"))
+        }
+        "np-infer-lams-cons" => {
+            let stage = bundle(row)?;
+            let [h_d, h_dn, h_r] = below(row, ["h_d", "h_dn", "h_r"])?;
+            let [b, d, vs, e, ds, j, ty, raw, body, dom, td, su, x, next] = [
+                "b", "d", "vs", "e", "ds", "j", "ty", "raw", "body", "dom", "td", "su", "x", "next",
+            ]
+            .map(n);
+            shape(*expr(e)? == ExprNode::Lam { domain: raw, body })?;
+            s.np(NpFact::NpInstL(raw, vs, 0, dom))?;
+            s.premise(Fact::Get(ds, j, dom))?;
+            shape(matches!(*expr(su)?, ExprNode::Sort { .. }))?;
+            shape(*expr(x)? == ExprNode::Fvar { level: d, ty: dom })?;
+            infer(b, h_d, d, dom, td)?;
+            hn(stage, n("ps"), h_dn, td, su)?;
+            super::tele::cons(s, stores, [n("nil"), n("single"), x, vs, next], &row.rule)?;
+            s.np(NpFact::NpInferLams(
+                block,
+                first,
+                b,
+                h_r,
+                natural(d + 1)?,
+                next,
+                body,
+                ds,
+                natural(j + 1)?,
+                ty,
+            ))
         }
         "np-infer-lam" => {
             let stage = bundle(row)?;

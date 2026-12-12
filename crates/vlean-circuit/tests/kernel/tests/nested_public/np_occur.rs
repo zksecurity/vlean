@@ -13,6 +13,9 @@ use super::*;
 
 /// The rules of `docs/nested-public/occur.json` that this module controls.
 pub(super) const COVERED: &[&str] = &[
+    "np-occur-lbb-bound",
+    "np-occur-nofv-bound",
+    "np-occur-lplow-bound",
     "np-occur-occ-bvar",
     "np-occur-occ-sort",
     "np-occur-occ-lit",
@@ -4554,4 +4557,36 @@ fn lvlowa_cons_premises() {
         Expect::Air(air),
         "cons with a malformed single",
     );
+}
+
+#[test]
+fn occurrence_store_bounds() {
+    let m = Mutations::new();
+    for (name, field, wrong, range) in [
+        ("lbb", "k", 0, true),
+        ("nofv", "e", 0, false),
+        ("lplow", "hi", 0, true),
+        ("lplow", "lo", 1, false),
+    ] {
+        let mut rows = Rows::new();
+        let rule = format!("np-occur-{name}-bound");
+        let u = rows.param(0);
+        let ty = rows.sort(u);
+        let x = rows.fvar(0, ty);
+        let b = rows.bvar(1);
+        let e = rows.lam(ty, b);
+        match name {
+            "lbb" => rows.row(&rule, &[("e", e), ("k", 1)]),
+            "nofv" => rows.row(&rule, &[("e", e)]),
+            _ => rows.row(&rule, &[("e", x), ("lo", 0), ("hi", 1)]),
+        };
+        rows.accept(&m);
+        rows.set(&rule, 0, field, if name == "nofv" { x } else { wrong });
+        let expected = if range {
+            Expect::Bus(Bus::Range12)
+        } else {
+            Expect::Air(air_of(&m, &rule))
+        };
+        rows.reject(&m, "shape mismatch", expected, &rule);
+    }
 }
