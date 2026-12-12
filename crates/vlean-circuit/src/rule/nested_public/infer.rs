@@ -16,6 +16,9 @@ pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
         "np-infer-const" => infer_const(r),
         "np-infer-app" => infer_app(r),
         "np-infer-pi" => infer_pi(r),
+        "np-infer-lams" => infer_lams(r),
+        "np-infer-lams-cons" => lams_step(r, true),
+        "np-infer-lams-nil" => lams_step(r, false),
         "np-infer-lam" => infer_lam(r),
         "np-infer-let" => infer_let(r),
         "np-infer-nat" => infer_lit(r, NAT),
@@ -255,6 +258,80 @@ fn infer_lam(r: &mut Rule<'_>) {
     r.need_fact(np_infer(&k, b, h_r, d.clone() + c(1), opened, tb.clone()));
     r.need_fact(np_abs1(tb, d, c(0), closed));
     give_infer(r);
+}
+
+/// NestedTelescope.inferLams starts with no pending substitutions and closes
+/// exactly the domains checked by the chain over its inferred leaf type.
+fn infer_lams(r: &mut Rule<'_>) {
+    let k = key(r);
+    let [b, d, vs, e, ds, leaf, ty] = ["b", "d", "vs", "e", "ds", "leaf", "ty"].map(|x| r.n(x));
+    let h = below(r, "h_r");
+    super::tele::nil(r, vs.clone());
+    r.need_fact(np_infer_lams(
+        &k,
+        b,
+        h,
+        d.clone(),
+        vs,
+        e,
+        ds.clone(),
+        c(0),
+        leaf.clone(),
+    ));
+    r.need_fact(np_close_t(ds, c(0), d, leaf, ty));
+    give_infer(r);
+}
+
+/// InferLams d vs e (ds.drop j) ty. All recursive edges, including edges
+/// back to InferAt, strictly decrease the same derivation height.
+fn lams_step(r: &mut Rule<'_>, cons: bool) {
+    let k = key(r);
+    let [b, h, d, vs, e, ds, j, ty] = ["b", "h", "d", "vs", "e", "ds", "j", "ty"].map(|x| r.n(x));
+    let h_r = below(r, "h_r");
+    r.give_fact(np_infer_lams(
+        &k,
+        b.clone(),
+        h,
+        d.clone(),
+        vs.clone(),
+        e.clone(),
+        ds.clone(),
+        j.clone(),
+        ty.clone(),
+    ));
+    if !cons {
+        let [_, _, _, len, ..] = r.ea(ds);
+        r.le(len, j);
+        let opened = r.n("opened");
+        r.need_fact(np_inst_l(e, vs, c(0), opened.clone()));
+        r.need_fact(np_infer(&k, b, h_r, d, opened, ty));
+        return;
+    }
+    let (stage, ps) = bundle(r);
+    let [raw, body, dom, td, su, x, nil, single, next] = [
+        "raw", "body", "dom", "td", "su", "x", "nil", "single", "next",
+    ]
+    .map(|x| r.n(x));
+    let [h_d, h_dn] = ["h_d", "h_dn"].map(|name| below(r, name));
+    r.ex(e, LAM, &[raw.clone(), body.clone()]);
+    r.need_fact(np_inst_l(raw, vs.clone(), c(0), dom.clone()));
+    r.need(Bus::Get, [ds.clone(), j.clone(), dom.clone()]);
+    r.ex(su.clone(), SORT, &[]);
+    r.ex(x.clone(), FVAR, &[d.clone(), dom.clone()]);
+    r.need_fact(np_infer(&k, b.clone(), h_d, d.clone(), dom, td.clone()));
+    r.need_fact(np_hn(&k, stage, ps, h_dn, td, su));
+    super::tele::cons(r, nil, single, x, vs, next.clone());
+    r.need_fact(np_infer_lams(
+        &k,
+        b,
+        h_r,
+        d + c(1),
+        next,
+        body,
+        ds,
+        j + c(1),
+        ty,
+    ));
 }
 
 /// `InferAt.letE`: `InferAt d ty tty`, `HeadNormalAt tty (.sort u)`, `InferAt d v tv`,

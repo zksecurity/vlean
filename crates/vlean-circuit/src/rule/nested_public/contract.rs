@@ -77,12 +77,12 @@ pub(crate) fn np_abs_pre(n: E, c: E, e: E, out: E) -> Fact<4> {
     Fact(Bus::NpAbsPre, [n, c, e, out])
 }
 
-/// `NpCloseT(ds:EA, j:N, i:N, body:E, out:E)`: `out = closeTelescope (ds.drop j) (i+j) body` — K7 `Positivity.lean:56`
+/// `NpCloseT(ds:EA, j:N, i:N, body:E, out:E)`: `out = closeAt false i j (ds.drop j) body` — K7 `Positivity.lean:56`
 pub(crate) fn np_close_t(ds: E, j: E, i: E, body: E, out: E) -> Fact<5> {
     Fact(Bus::NpCloseT, [ds, j, i, body, out])
 }
 
-/// `NpCloseL(ds:EA, j:N, i:N, body:E, out:E)`: `closeLams` the same way — K8 `GenRec.lean:87`
+/// `NpCloseL(ds:EA, j:N, i:N, body:E, out:E)`: `closeAt true` the same way — K8 `GenRec.lean:87`
 pub(crate) fn np_close_l(ds: E, j: E, i: E, body: E, out: E) -> Fact<5> {
     Fact(Bus::NpCloseL, [ds, j, i, body, out])
 }
@@ -2154,6 +2154,29 @@ pub(crate) fn np_seed_all(cert: &Key, c: E) -> Fact<3> {
 /// `NpAuxAll(block:EA, first:N, a:N)`: `NpAux` and its closed `NpAuxRule` chain for aux `< a`
 pub(crate) fn np_aux_all(cert: &Key, a: E) -> Fact<3> {
     Fact(Bus::NpAuxAll, [cert[0].clone(), cert[1].clone(), a])
+}
+
+/// `NpRange(e:E, i:N, n:N, c:N, out:E)`: `out = e.abstractRange i n c` — CL:Kernel/ExprOps.lean:767
+pub(crate) fn np_range(e: E, i: E, n: E, c: E, out: E) -> Fact<5> {
+    Fact(Bus::NpRange, [e, i, n, c, out])
+}
+
+/// `NpInferLams(block:EA, first:N, b:N, h:N, d:N, vs:EA, e:E, ds:EA, j:N, ty:E)`: `InferLams d vs e (ds.drop j) ty` at bundle b and height h — NestedTelescope.lean
+pub(crate) fn np_infer_lams(
+    cert: &Key,
+    b: E,
+    h: E,
+    d: E,
+    vs: E,
+    e: E,
+    ds: E,
+    j: E,
+    ty: E,
+) -> Fact<10> {
+    Fact(
+        Bus::NpInferLams,
+        [cert[0].clone(), cert[1].clone(), b, h, d, vs, e, ds, j, ty],
+    )
 }
 
 /// Every bus of the contract, in table order.
@@ -4883,5 +4906,34 @@ pub const DECLS: &[Decl] = &[
         name: "NpAuxAll",
         family: "seal",
         fields: &[("block", Ty::EA), ("first", Ty::N), ("a", Ty::N)],
+    },
+    Decl {
+        bus: Bus::NpRange,
+        name: "NpRange",
+        family: "shift",
+        fields: &[
+            ("e", Ty::E),
+            ("i", Ty::N),
+            ("n", Ty::N),
+            ("c", Ty::N),
+            ("out", Ty::E),
+        ],
+    },
+    Decl {
+        bus: Bus::NpInferLams,
+        name: "NpInferLams",
+        family: "infer",
+        fields: &[
+            ("block", Ty::EA),
+            ("first", Ty::N),
+            ("b", Ty::N),
+            ("h", Ty::N),
+            ("d", Ty::N),
+            ("vs", Ty::EA),
+            ("e", Ty::E),
+            ("ds", Ty::EA),
+            ("j", Ty::N),
+            ("ty", Ty::E),
+        ],
     },
 ];

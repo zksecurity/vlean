@@ -392,6 +392,10 @@ pub fn lp_in(cx: &mut Cx, e: &Expr, lo: u64, hi: u64) {
     if !cx.first("NpLpIn", &[ei, lo, hi]) {
         return;
     }
+    if lo == 0 {
+        cx.row("np-occur-lplow-bound", &[("e", ei), ("lo", lo), ("hi", hi)]);
+        return;
+    }
     match e {
         Expr::BVar(_) | Expr::Lit(_) => (),
         Expr::FVar(_, ty) => lp_in(cx, ty, lo, hi),
@@ -473,10 +477,7 @@ pub fn lbb(cx: &mut Cx, e: &Expr, k: u64) {
     if !cx.first("NpLBB", &[ei, k]) {
         return;
     }
-    for (x, under) in children(e) {
-        lbb(cx, x, k + under);
-    }
-    cx.row(&format!("np-occur-lbb-{}", kind(e)), &[("e", ei), ("k", k)]);
+    cx.row("np-occur-lbb-bound", &[("e", ei), ("k", k)]);
 }
 
 /// `NpNoFv(e)`: `e.hasFvar = false` (`Kernel/ExprOps.lean:61–67`).
@@ -486,10 +487,7 @@ pub fn no_fv(cx: &mut Cx, e: &Expr) {
     if !cx.first("NpNoFv", &[ei]) {
         return;
     }
-    for (x, _) in children(e) {
-        no_fv(cx, x);
-    }
-    cx.row(&format!("np-occur-nofv-{}", kind(e)), &[("e", ei)]);
+    cx.row("np-occur-nofv-bound", &[("e", ei)]);
 }
 
 /// `NpScopeA(xs, d, j)`: `(xs.drop j).all (fun x => x.bvarB == 0 && x.fvarB ≤ d)`, by core

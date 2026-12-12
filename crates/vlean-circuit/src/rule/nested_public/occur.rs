@@ -8,6 +8,27 @@ use crate::store::*;
 
 pub(super) fn build(r: &mut Rule<'_>, rule: &str) {
     match rule {
+        // Proof/Families/NestedOccurrenceBounds.lean. lpb alone gives no positive lower bound.
+        "np-occur-lplow-bound" => {
+            let [e, lo, hi] = ["e", "lo", "hi"].map(|k| r.n(k));
+            let node = expression(&mut r.s, &r.g, e.clone());
+            r.eq(lo.clone(), c(0));
+            r.le(node.lpb, hi.clone());
+            r.give_fact(np_lp_in(e, lo, hi));
+        }
+        "np-occur-lbb-bound" => {
+            let (e, k) = (r.n("e"), r.n("k"));
+            let node = expression(&mut r.s, &r.g, e.clone());
+            r.le(node.lbr, k.clone());
+            r.give_fact(np_lbb(e, k));
+        }
+        "np-occur-nofv-bound" => {
+            let e = r.n("e");
+            let node = expression(&mut r.s, &r.g, e.clone());
+            r.eq(node.fvb, c(0));
+            r.give_fact(np_no_fv(e));
+        }
+
         "np-occur-occ-bvar" => occ_leaf(r, BVAR),
         "np-occur-occ-sort" => occ_leaf(r, SORT),
         "np-occur-occ-lit" => occ_lit(r),
