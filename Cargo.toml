@@ -1,4 +1,5 @@
 [workspace]
+exclude = ["third_party/openvm-cpu-backend"]
 members = ["crates/vlean-export", "crates/vlean-hash", "crates/vlean-import", "crates/vlean-trace", "crates/vlean-cert", "crates/vlean-refcheck", "crates/vlean-circuit", "crates/vlean-prove", "crates/vlean-coverage", "crates/vlean-link", "crates/vlean-join", "crates/vlean-verify", "crates/vlean-plan", "crates/vlean-cli", "crates/vlean-conleche"]
 resolver = "2"
 
@@ -41,3 +42,6 @@ debug = 1
 
 [profile.test]
 opt-level = 3
+
+[patch."https://github.com/openvm-org/stark-backend.git"]
+openvm-cpu-backend = { path = "third_party/openvm-cpu-backend" }
