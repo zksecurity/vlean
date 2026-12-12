@@ -106,12 +106,13 @@ those families meet the mirror's checker only through the blocks the recorder
 emits. The circuit rules are not themselves compared with Lean. All 48
 nested blocks of the eight test inputs, including OptRose, are recorded,
 replay in the reference checker with nothing assumed and pass the constraint
-debugger. Lean.Syntax is recorded and passes too; ApLevels and
-Lean.Syntax are proved and verified with the production kernel. No test links
-or joins a proof with a nested block. Outside the test suite, the 46 distinct
+debugger. Lean.Syntax is recorded and passes too. Production kernel tests
+prove and verify ApLevels, OptRose and Lean.Syntax.
+Outside the test suite, the 46 distinct
 safe nested blocks of Lean 4.36.0's Init, Std and Lean and of Mathlib v4.36.0
 are all certified by the rule's checker and accepted by con-leche. All 46
-record and replay with nothing assumed, including Lean.Meta.Grind.Arith.Cutsat.EqCnstr.
+record, replay with nothing assumed and pass the constraint debugger,
+including Lean.Meta.Grind.Arith.Cutsat.EqCnstr.
 The ignored test tests::nested::export_nested_blocks_full_path reproduces the
 runs. See fv/README.md for the constraint debugger coverage and proving limits.
 

@@ -47,8 +47,9 @@ and interaction slots of each block.
 constraint debugger. Putting `inst1` and `abs1` in their own selector group
 reduces the block's LogUp interaction slots from 2,573,496,460 to 846,459,020,
 below the production bound of 2,013,265,921. Its 745,666,218 padded cells and
-2³⁰ GKR leaves still require an estimated 160,768 MiB to prove. The external
-run checks the trace and measures its shape without generating that proof.
+2³⁰ GKR leaves give a planner estimate of 160,768 MiB before the scheduler's
+margin. The external run checks the trace and measures its shape without
+generating that proof.
 
 A block that Lean's kernel treats as nested, such as one with a field
 `Ignores (VecLike E 0)` where
