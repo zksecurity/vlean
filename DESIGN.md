@@ -2592,7 +2592,8 @@ preferences and up to 26 nominal slots against a capacity of 16.8 estimated
 cores. `VLEAN_CPU_SLOTS` instead charges each nominal thread up to a total of 125%
 of the effective core count. Ready proofs can borrow above their preferences
 from the remaining CPU budget. While planning or waiting for more kernels,
-the launcher leaves a share for future work and caps the loan at two threads.
+the launcher allows a share for future work and lends at most two threads
+above the preference.
 A kernel that needs over half the memory may take two extra threads
 when they fit, without a larger minimum grant. The launcher can
 suggest `--rows` but does not choose it for the caller.
@@ -3117,8 +3118,9 @@ publication rows, as K does.
 The planner prices an admission unit at 34 singleton rule rows per distinct
 expression node. For an inductive block it uses the block's node count once. The
 initial cut prices each unit at 25% of estimated singleton work up to one eighth
-of the row budget and 55% on the excess. This accounts for reuse among small
-declarations. The planner aims at 88% of the row and variable memory budgets.
+of the row budget (one sixteenth for expression rows) and 55% on the excess.
+This accounts for reuse among small declarations. The planner aims at 88%
+of the row and variable memory budgets.
 These estimates only affect which ranges it tries. For R rule rows and X
 estimated expression rows, the variable memory model uses 1,000,000 + 160R + 256X
 padded cells with X estimated at half the rule count. The total estimate includes

@@ -687,8 +687,8 @@ impl Machine {
 }
 
 fn default_threads(cores: usize, mib: u64) -> (usize, usize) {
-    // Scale out with memory while leaving enough cores per proof for
-    // the parallel transforms. Independent proofs need independent scopes.
+    // Keep the existing small-machine defaults, but let larger hosts
+    // run more than three independent proofs when memory allows.
     let lanes = ((mib / 8192) as usize).clamp(1, cores.div_ceil(4).max(3));
     if lanes > 1 && cores >= 4 {
         (cores + cores * 5 / 8, (cores / lanes).max(1))
@@ -1842,16 +1842,18 @@ impl Queue<'_> {
                     .collect();
                 candidates.sort_by_key(|w| (w.mib, priority(w)));
                 let mut share = 1;
+                let mut waiting_kernels =
+                    self.pending.iter().filter(|w| w.key.0 == "kernel").count();
                 for other in candidates {
                     let need = self.machine.minimum_need(other);
                     if room.blocked_by(need).is_none() {
                         room = room.remaining(need);
                         share += 1;
+                        waiting_kernels -= usize::from(other.key.0 == "kernel");
                     }
                 }
-                let streaming = self.planner.is_some()
-                    || (!self.active.is_empty()
-                        && self.pending.iter().any(|w| w.key.0 == "kernel"));
+                let streaming =
+                    self.planner.is_some() || (!self.active.is_empty() && waiting_kernels != 0);
                 wanted = self.machine.shared_width(&spec, grant, share, streaming);
             }
             let min = self.machine.minimum_need(&spec);
@@ -2087,7 +2089,10 @@ mod tests {
 
     #[test]
     fn default_slots_and_width_follow_the_machine() {
+        assert_eq!(default_threads(2, 24_576), (2, 1));
         assert_eq!(default_threads(4, 16_384), (6, 2));
+        assert_eq!(default_threads(4, 24_576), (6, 1));
+        assert_eq!(default_threads(8, 32_768), (13, 2));
         assert_eq!(default_threads(16, 27_312), (26, 5));
         assert_eq!(default_threads(8, 16_384), (13, 4));
         assert_eq!(default_threads(8, 8192), (8, 8));
