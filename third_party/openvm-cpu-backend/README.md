@@ -30,3 +30,9 @@ before evaluating rows. The constraint and interaction sums reuse the same
 node values. Both GKR inputs and the first round evaluate groups of rows
 using the target field packing. The proof still contains separate sums in
 upstream order.
+
+For tall, narrow codewords the prover splits the forward transform into
+two smaller transforms with a twist between them. The first transform
+broadcasts live coefficients through the layers with zero siblings. The
+second writes the original query order. Both transforms derive their
+roots from the single full-domain generator.

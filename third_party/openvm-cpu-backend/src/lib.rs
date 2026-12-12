@@ -21,6 +21,7 @@
 
 mod backend;
 mod device;
+mod encode;
 mod main_trace;
 pub use main_trace::prove_main;
 pub mod error;

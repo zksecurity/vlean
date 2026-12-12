@@ -17,7 +17,6 @@ use openvm_stark_backend::{
     FiatShamirTranscript, StarkProtocolConfig,
 };
 use p3_baby_bear::BabyBear as F;
-use p3_dft::{Radix2DFTSmallBatch, TwoAdicSubgroupDft};
 use p3_field::{PrimeCharacteristicRing, TwoAdicField};
 use p3_matrix::dense::RowMajorMatrix;
 use p3_maybe_rayon::prelude::*;
@@ -145,8 +144,7 @@ impl<SC: StarkProtocolConfig<F = F, Digest = Digest>> TraceCommitter<CpuBackend<
             });
         let matrix = ColMajorMatrix::new(values, width);
         let twiddles = DftTwiddles::new(params.l_skip);
-        let code_height = height << params.log_blowup;
-        let mut encoded = F::zero_vec(code_height * width);
+        let mut encoded = F::zero_vec(len);
         // Transpose one PLE block at a time after the two local transforms.
         let block = width * twiddles.size();
         let tile = block * (8192 / block).max(1);
@@ -167,7 +165,7 @@ impl<SC: StarkProtocolConfig<F = F, Digest = Digest>> TraceCommitter<CpuBackend<
                     }
                 }
             });
-        let backing = Radix2DFTSmallBatch::default().dft_batch(RowMajorMatrix::new(encoded, width));
+        let backing = crate::encode::encode(encoded, width, log_height + params.log_blowup);
         let rows = 1 << params.k_whir();
         let digests = hash_queries(&backing.values, width, rows);
         let layers = build_digest_layers::<F, _>(digests, 1, self.0.config().hasher());

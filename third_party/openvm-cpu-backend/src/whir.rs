@@ -58,25 +58,20 @@ fn column_mle<F: TwoAdicField>(col: &[F], twiddles: &DftTwiddles<F>) -> Vec<F> {
 
 // A transform with a base-field root acts independently on each
 // coefficient in the extension basis. Check the actual choice of root.
-fn codeword<SC: StarkProtocolConfig>(coeffs: Vec<SC::EF>) -> Vec<SC::EF>
+fn codeword<SC: StarkProtocolConfig>(mut coeffs: Vec<SC::EF>, log_n: usize) -> Vec<SC::EF>
 where
     SC::EF: TwoAdicField + Ord,
     SC::F: TwoAdicField + Ord,
 {
-    let log_n = log2_strict_usize(coeffs.len());
     if log_n > 0
         && log_n <= SC::F::TWO_ADICITY
         && SC::EF::two_adic_generator(log_n) == SC::F::two_adic_generator(log_n).into()
     {
-        let matrix = p3_matrix::dense::RowMajorMatrix::new(
-            <SC::EF as BasedVectorSpace<SC::F>>::flatten_to_base(coeffs),
-            SC::D_EF,
-        );
-        let values = p3_dft::Radix2DFTSmallBatch::default()
-            .dft_batch(matrix)
-            .values;
+        let flat = <SC::EF as BasedVectorSpace<SC::F>>::flatten_to_base(coeffs);
+        let values = crate::encode::encode(flat, SC::D_EF, log_n).values;
         <SC::EF as BasedVectorSpace<SC::F>>::reconstitute_from_base(values)
     } else {
+        coeffs.resize(1 << log_n, SC::EF::ZERO);
         Radix2DitParallel::default().dft(coeffs)
     }
 }
@@ -220,10 +215,9 @@ where
         let (g_tree, z_0) = if !is_last_round {
             let g_tree =
                 tracing::info_span!("whir_dft_merkle", round = whir_round).in_scope(|| {
-                    let mut g_coeffs = g_mle.coeffs().to_vec();
+                    let g_coeffs = g_mle.coeffs().to_vec();
                     debug_assert_eq!(g_coeffs.len(), 1 << (m - k_whir));
-                    g_coeffs.resize(1 << (log_rs_domain_size - 1), SC::EF::ZERO);
-                    let g_rs = codeword::<SC>(g_coeffs);
+                    let g_rs = codeword::<SC>(g_coeffs, log_rs_domain_size - 1);
                     build_ef_merkle_tree_packed::<SC>(hasher, g_rs, 1 << k_whir)
                 });
             let g_commit = g_tree.root()?;
@@ -519,7 +513,7 @@ mod tests {
             })
             .collect();
         assert_eq!(
-            codeword::<SC>(input.clone()),
+            codeword::<SC>(input.clone(), 13),
             Radix2DitParallel::default().dft(input)
         );
     }
