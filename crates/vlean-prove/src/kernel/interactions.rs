@@ -204,14 +204,21 @@ pub fn count_table(
     let roots = lookups
         .iter()
         .flat_map(|int| std::iter::once(int.count).chain(int.message.iter().copied()));
+    let mut key = (0, Vec::new());
     interaction_rows(trace, &dag.constraints.nodes, roots, |_, _, vals| {
         for int in &lookups {
             let count = vals[int.count];
             if count == F::ZERO {
                 continue;
             }
-            let msg = int.message.iter().map(|&m| vals[m]).collect();
-            *counts.entry((int.bus_index, msg)).or_insert(F::ZERO) += count;
+            key.0 = int.bus_index;
+            key.1.clear();
+            key.1.extend(int.message.iter().map(|&m| vals[m]));
+            if let Some(total) = counts.get_mut(&key) {
+                *total += count;
+            } else {
+                counts.insert(std::mem::take(&mut key), count);
+            }
         }
     });
 }
@@ -285,28 +292,57 @@ pub fn assign_multiplicities_where(
         }
         let w = trace.matrix.width();
         let h = trace.matrix.height();
+        if h == 0 {
+            continue;
+        }
         // Zero all multiplicity columns first so that evaluation does not depend on stale values.
         for i in 0..h {
             for &(_, col) in &providers {
                 trace.matrix.values[i * w + col] = F::ZERO;
             }
         }
-        let snapshot = trace.clone();
+        // The only rotation is +1. Once a row has been evaluated it
+        // can be updated in place, except for row zero at wrap-around.
+        let first = trace.matrix.values[..w].to_vec();
         let roots = providers
             .iter()
             .flat_map(|&(k, _)| dag.interactions[k].message.iter().copied());
-        interaction_rows(&snapshot, nodes, roots, |i, row, vals| {
+        let needed = dependencies(nodes, roots);
+        let mut vals = F::zero_vec(nodes.len());
+        let mut key = (0, Vec::new());
+        let mut updates = Vec::with_capacity(providers.len());
+        for i in 0..h {
+            let (row, rest) = trace.matrix.values[i * w..].split_at_mut(w);
+            let next = if i + 1 == h { &first } else { &rest[..w] };
+            for &k in &needed {
+                vals[k] = eval_node(
+                    &nodes[k],
+                    &vals,
+                    row,
+                    next,
+                    &trace.public_values,
+                    i == 0,
+                    i + 1 == h,
+                );
+            }
             for &(k, col) in &providers {
                 if !eligible(air_idx, k, row) {
                     continue;
                 }
                 let int = &dag.interactions[k];
-                let msg: Vec<F> = int.message.iter().map(|&m| vals[m]).collect();
-                if let Some(c) = counts.remove(&(int.bus_index, msg)) {
-                    trace.matrix.values[i * w + col] = c;
+                key.0 = int.bus_index;
+                key.1.clear();
+                key.1.extend(int.message.iter().map(|&m| vals[m]));
+                if let Some(c) = counts.remove(&key) {
+                    updates.push((col, c));
                 }
             }
-        });
+            // Every eligibility gate sees the zeroed row, including when
+            // more than one provider is active on that row.
+            for (col, count) in updates.drain(..) {
+                row[col] = count;
+            }
+        }
     }
 }
 

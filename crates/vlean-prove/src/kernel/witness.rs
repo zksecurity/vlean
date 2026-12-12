@@ -1470,18 +1470,21 @@ fn range_trace(bits: u32) -> Trace {
     }
 }
 
-fn poseidon_inputs(entries: Vec<Vec<F>>) -> Vec<[F; 16]> {
-    let mut inputs: Vec<[F; 16]> = entries
-        .iter()
-        .map(|e| e[..16].try_into().unwrap())
+fn poseidon_inputs(counts: &interactions::LookupCounts) -> Vec<[F; 16]> {
+    // Only the input prefix is used. Sort it once, skipping the allocation
+    // and canonical ordering of full messages used by other generated AIRs.
+    let mut inputs: Vec<[F; 16]> = counts
+        .keys()
+        .filter(|(bus, _)| *bus == Bus::Compress.index())
+        .map(|(_, msg)| msg[..16].try_into().unwrap())
         .collect();
     inputs.par_sort_unstable_by_key(|input| input.map(|limb| limb.as_canonical_u32()));
     inputs.dedup();
     inputs
 }
 
-fn poseidon_trace(circuit: &KernelCircuit, entries: Vec<Vec<F>>) -> Option<Trace> {
-    let mut inputs = poseidon_inputs(entries);
+fn poseidon_trace(circuit: &KernelCircuit, counts: &interactions::LookupCounts) -> Option<Trace> {
+    let mut inputs = poseidon_inputs(counts);
     if inputs.is_empty() {
         return None;
     }
@@ -1568,10 +1571,7 @@ pub fn measure_shape(
             account(i + 2, h);
         }
     }
-    let inputs = poseidon_inputs(interactions::messages_on_bus(
-        &counts,
-        Bus::Compress.index(),
-    ));
+    let inputs = poseidon_inputs(&counts);
     if !inputs.is_empty() {
         account(circuit.tables().len() + 2, height(inputs.len()));
     }
@@ -1613,9 +1613,6 @@ pub fn build_with_owned(
 
     let mut traces = witness.collect(circuit);
     let mut counts = interactions::collect_lookups(vk, &traces);
-    let messages = |counts: &interactions::LookupCounts, bus: Bus| {
-        interactions::messages_on_bus(counts, bus.index())
-    };
     let refresh = |witness: &Witness, names: &[&str], counts: &mut interactions::LookupCounts| {
         // Generated tables start absent. The test edit hook can seed one, in which
         // case replace its old contribution by recounting the current matrices.
@@ -1640,7 +1637,7 @@ pub fn build_with_owned(
     for (air, bits) in RANGES {
         traces[air] = Some(range_trace(bits));
     }
-    *traces.last_mut().unwrap() = poseidon_trace(circuit, messages(&counts, Bus::Compress));
+    *traces.last_mut().unwrap() = poseidon_trace(circuit, &counts);
     assign_multiplicities(circuit, vk, &mut traces, &mut counts);
     counts.retain(|_, count| *count != F::ZERO);
     Ok((traces, counts))
@@ -1661,4 +1658,25 @@ pub fn assign_multiplicities(
             None => true,
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn poseidon_rows_follow_distinct_canonical_input_prefixes() {
+        let mut counts = interactions::LookupCounts::default();
+        for (bus, input, output) in [
+            (Bus::Compress, 2, 0),
+            (Bus::Compress, 1, 2),
+            (Bus::Compress, 1, 3),
+            (Bus::AxiomSubset, 0, 0),
+        ] {
+            let mut msg = vec![F::from_u32(input); 16];
+            msg.push(F::from_u32(output));
+            counts.insert((bus.index(), msg), F::ONE);
+        }
+        assert_eq!(poseidon_inputs(&counts), vec![[F::ONE; 16], [F::TWO; 16]]);
+    }
 }
