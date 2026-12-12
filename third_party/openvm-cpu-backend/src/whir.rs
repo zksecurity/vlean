@@ -27,10 +27,7 @@ use tracing::instrument;
 
 use crate::{
     device::eval_to_coeff_cpu,
-    merkle::{
-        build_digest_layers, hash_rows_packed_babybear, hash_rows_with_padding, reinterpret_vec,
-        CpuMerkleTree,
-    },
+    merkle::{build_digest_layers, hash_rows_with_padding, reinterpret_vec, CpuMerkleTree},
     two_adic::DftTwiddles,
 };
 
@@ -299,17 +296,22 @@ where
     SC::EF: ExtensionField<SC::F>,
 {
     let dim = log2_strict_usize(w_evals.len());
-    let z_pows: Vec<SC::EF> = z.exp_powers_of_2().take(dim).collect_vec();
-    let len = w_evals.len();
-
-    let mut eq = SC::EF::zero_vec(len);
-    eq[0] = gamma;
-    fill_eq_evals(&mut eq, &z_pows);
+    let powers: Vec<_> = z.exp_powers_of_2().take(dim).collect();
+    let low = (dim / 2).min(10);
+    let block = 1 << low;
+    let mut left = SC::EF::zero_vec(block);
+    let mut right = SC::EF::zero_vec(w_evals.len() / block);
+    left[0] = gamma;
+    right[0] = SC::EF::ONE;
+    fill_eq_evals(&mut left, &powers[..low]);
+    fill_eq_evals(&mut right, &powers[low..]);
     w_evals
-        .par_iter_mut()
-        .zip(eq.par_iter())
-        .for_each(|(w, e)| {
-            *w += *e;
+        .par_chunks_exact_mut(block)
+        .zip(&right)
+        .for_each(|(chunk, &scale)| {
+            for (target, &factor) in chunk.iter_mut().zip(&left) {
+                *target += scale * factor;
+            }
         });
 }
 
@@ -379,33 +381,135 @@ where
     let ef_width = SC::D_EF;
 
     // Phase 1: Leaf hashing — packed SIMD for BabyBear, allocation-free fallback otherwise.
-    let row_hashes: Vec<SC::Digest> = tracing::info_span!("merkle_tree").in_scope(|| {
-        if TypeId::of::<SC::F>() == TypeId::of::<BabyBear>()
-            && TypeId::of::<SC::Digest>() == TypeId::of::<[BabyBear; 8]>()
-        {
-            // SAFETY: BinomialExtensionField<BabyBear, 4> is #[repr(C)] with value: [BabyBear; 4],
-            // so the memory layout is contiguous BabyBear values.
-            let bb_vals: &[BabyBear] = unsafe {
-                std::slice::from_raw_parts(g_rs.as_ptr().cast::<BabyBear>(), height * ef_width)
-            };
-            let bb_digests = hash_rows_packed_babybear(bb_vals, ef_width, height, num_leaves);
-            // SAFETY: TypeId checks guarantee SC::Digest = [BabyBear; 8].
-            unsafe { reinterpret_vec(bb_digests) }
-        } else {
-            let zero_row = vec![SC::F::ZERO; ef_width];
-            hash_rows_with_padding(
-                num_leaves,
-                height,
-                |r| hasher.hash_slice(g_rs[r].as_basis_coefficients_slice()),
-                || hasher.hash_slice(&zero_row),
-            )
-        }
-    });
+    let (row_hashes, remaining): (Vec<SC::Digest>, usize) = tracing::info_span!("merkle_tree")
+        .in_scope(|| {
+            if TypeId::of::<SC::F>() == TypeId::of::<BabyBear>()
+                && TypeId::of::<SC::Digest>() == TypeId::of::<[BabyBear; 8]>()
+            {
+                // SAFETY: BinomialExtensionField<BabyBear, 4> is #[repr(C)] with value: [BabyBear; 4],
+                // so the memory layout is contiguous BabyBear values.
+                let bb_vals: &[BabyBear] = unsafe {
+                    std::slice::from_raw_parts(g_rs.as_ptr().cast::<BabyBear>(), height * ef_width)
+                };
+                let bb_digests = hash_queries(bb_vals, ef_width, rows_per_query);
+                // SAFETY: TypeId checks guarantee SC::Digest = [BabyBear; 8].
+                (unsafe { reinterpret_vec(bb_digests) }, 1)
+            } else {
+                let zero_row = vec![SC::F::ZERO; ef_width];
+                (
+                    hash_rows_with_padding(
+                        num_leaves,
+                        height,
+                        |r| hasher.hash_slice(g_rs[r].as_basis_coefficients_slice()),
+                        || hasher.hash_slice(&zero_row),
+                    ),
+                    rows_per_query,
+                )
+            }
+        });
 
     // Phase 2: Build Merkle digest layers using shared helper.
-    let layers = build_digest_layers::<SC::F, SC::Hasher>(row_hashes, rows_per_query, hasher);
+    let layers = build_digest_layers::<SC::F, SC::Hasher>(row_hashes, remaining, hasher);
 
     let backing_matrix = p3_matrix::dense::RowMajorMatrix::new(g_rs, 1);
     // SAFETY: layers were just computed as correct Merkle hashes over backing_matrix.
     unsafe { CpuMerkleTree::from_raw_parts(backing_matrix, layers, rows_per_query) }
+}
+
+/// Hash rows and reduce the interleaved rows of each query before
+/// unpacking the SIMD lanes. Only query roots and their ancestors are
+/// retained in the proof tree. Avoid materializing all the row digests
+/// and re-packing them once per level.
+fn hash_queries(values: &[BabyBear], width: usize, rows_per_query: usize) -> Vec<[BabyBear; 8]> {
+    use openvm_stark_backend::p3_symmetric::{
+        CryptographicHasher, PaddingFreeSponge, PseudoCompressionFunction, TruncatedPermutation,
+    };
+    use p3_baby_bear::default_babybear_poseidon2_16;
+    use p3_field::{Field, PackedValue, PrimeCharacteristicRing};
+
+    type P = <BabyBear as Field>::Packing;
+    let perm = default_babybear_poseidon2_16();
+    let sponge = PaddingFreeSponge::<_, 16, 8, 8>::new(perm.clone());
+    let compressor = TruncatedPermutation::<_, 2, 8, 16>::new(perm);
+    let stride = values.len() / width / rows_per_query;
+    assert!(stride.is_power_of_two() && rows_per_query.is_power_of_two());
+    assert_eq!(values.len(), stride * width * rows_per_query);
+    let mut digests = vec![[BabyBear::ZERO; 8]; stride];
+    // One scratch buffer per tile, even when the host only has scalar arithmetic.
+    digests
+        .par_chunks_mut(P::WIDTH * 128)
+        .enumerate()
+        .for_each(|(tile, out)| {
+            let mut scratch = vec![[P::default(); 8]; rows_per_query];
+            for (pack, chunk) in out.chunks_mut(P::WIDTH).enumerate() {
+                let base = (tile * 128 + pack) * P::WIDTH;
+                for (row, digest) in scratch.iter_mut().enumerate() {
+                    let start = row * stride + base;
+                    *digest = sponge.hash_iter((0..width).map(|col| {
+                        P::from_fn(|lane| {
+                            if lane < chunk.len() {
+                                values[(start + lane) * width + col]
+                            } else {
+                                BabyBear::ZERO
+                            }
+                        })
+                    }));
+                }
+                let mut size = rows_per_query;
+                while size > 1 {
+                    size /= 2;
+                    for i in 0..size {
+                        scratch[i] = compressor.compress([scratch[2 * i], scratch[2 * i + 1]]);
+                    }
+                }
+                for (lane, digest) in chunk.iter_mut().enumerate() {
+                    *digest = scratch[0].map(|v| v.as_slice()[lane]);
+                }
+            }
+        });
+    digests
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use openvm_stark_backend::{prover::poly::evals_eq_hypercube, FiatShamirTranscript};
+    use openvm_stark_sdk::config::baby_bear_poseidon2::{
+        default_duplex_sponge, BabyBearPoseidon2Config as SC, EF, F,
+    };
+
+    #[test]
+    fn query_roots_match_separate_layers() {
+        for (height, width, rows) in [(16, 4, 16), (64, 1, 4), (256, 9, 16), (65536, 4, 16)] {
+            let input: Vec<_> = (0..height * width).map(F::from_usize).collect();
+            let hashes = crate::merkle::hash_rows_packed_babybear(&input, width, height, height);
+            let config = SC::default_from_params(
+                openvm_stark_sdk::config::internal_params_with_100_bits_security(),
+            );
+            let reference = build_digest_layers::<F, _>(hashes, rows, config.hasher());
+            assert_eq!(hash_queries(&input, width, rows), reference[0]);
+        }
+    }
+
+    #[test]
+    fn blocked_weights_match_full_equality_vectors() {
+        let mut sponge = default_duplex_sponge();
+        let gamma = FiatShamirTranscript::<SC>::sample_ext(&mut sponge);
+        let z0 = FiatShamirTranscript::<SC>::sample_ext(&mut sponge);
+        let queries = [F::ZERO, F::ONE, F::from_usize(7), F::from_usize(7)];
+        for dim in [0, 1, 6, 13] {
+            let mut expected = vec![EF::ONE; 1 << dim];
+            let mut actual = expected.clone();
+            let points = std::iter::once(z0).chain(queries.map(EF::from));
+            for (point, weight) in points.zip(gamma.powers().skip(1)) {
+                let powers: Vec<_> = point.exp_powers_of_2().take(dim).collect();
+                for (e, v) in expected.iter_mut().zip(evals_eq_hypercube(&powers)) {
+                    *e += weight * v;
+                }
+            }
+            w_evals_accumulate_ef::<SC>(&mut actual, z0, gamma);
+            accumulate_queries::<SC>(&mut actual, &queries, gamma);
+            assert_eq!(actual, expected);
+        }
+    }
 }

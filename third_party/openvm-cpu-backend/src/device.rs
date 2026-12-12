@@ -300,11 +300,14 @@ pub(crate) fn eval_to_coeff_cpu<F: TwoAdicField>(evals: &[F], twiddles: &DftTwid
     let chunk_len = twiddles.size();
     let mut buf = evals.to_vec();
 
-    // Finish both transforms while each independent chunk is hot.
-    buf.par_chunks_exact_mut(chunk_len).for_each(|chunk| {
+    // Phase 1: In-place DIF iDFT on each chunk.
+    for chunk in buf.chunks_exact_mut(chunk_len) {
         twiddles.idft_inplace(chunk);
-        Mle::coeffs_to_evals_inplace(chunk);
-    });
+    }
+
+    // Phase 2: Convert MLE coefficients to evaluations in-place.
+    buf.par_chunks_exact_mut(chunk_len)
+        .for_each(Mle::coeffs_to_evals_inplace);
 
     buf
 }

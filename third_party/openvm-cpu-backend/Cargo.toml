@@ -32,6 +32,9 @@ rustc-hash = "2.0.0"
 thiserror = "1.0.65"
 
 [features]
-default = ["parallel", "metrics"]
+default = ["parallel"]
 parallel = ["p3-maybe-rayon/parallel", "openvm-stark-backend/parallel"]
 metrics = ["openvm-stark-backend/metrics"]
+
+[dev-dependencies]
+openvm-stark-sdk.workspace = true

@@ -8,8 +8,9 @@ come from upstream. Compare src against that commit to audit the local changes.
 
 The row-major unit tests import BabyBear directly. Local optimizations consume
 the GKR leaves and fold adjacent sibling pairs, use linear-time out-of-domain
-evaluation in WHIR, split equality vectors by query block, and parallelize
-the independent inverse transforms within each column.
+evaluation in WHIR, split equality vectors by query block, and hash
+the rows of a WHIR query together. The device and commitment code used
+for local key generation is byte-identical to the release.
 
 LogUp uses the indexed expressions from the generated circuit key. For
 interaction j with layout weight e[j], the count node gets coefficient

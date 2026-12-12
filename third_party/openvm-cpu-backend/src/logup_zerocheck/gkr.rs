@@ -121,3 +121,43 @@ fn evaluate<F: Field>(layer: &[Frac<F>], eq: &[F], lambda: F) -> [F; 3] {
     #[cfg(not(feature = "parallel"))]
     evaluations.fold([F::ZERO; 3], add)
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use openvm_stark_backend::prover::fractional_sumcheck_gkr as upstream;
+    use openvm_stark_sdk::config::baby_bear_poseidon2::{
+        default_duplex_sponge, BabyBearPoseidon2Config as SC, EF,
+    };
+
+    #[test]
+    fn matches_release_transcript() {
+        for size in [0, 2, 4, 32, 2048] {
+            // Pair nonadjacent fractions with their negatives.
+            let leaves = (0..size)
+                .map(|i| {
+                    let j = i % (size / 2);
+                    let p = EF::from_usize(j * j + 3);
+                    Frac::new(if i < size / 2 { p } else { -p }, EF::from_usize(j * 7 + 5))
+                })
+                .collect::<Vec<_>>();
+            let mut reference = default_duplex_sponge();
+            let mut actual = reference.clone();
+            let (expected, xi) =
+                upstream::fractional_sumcheck::<SC, _>(&mut reference, &leaves, true).unwrap();
+            let (proof, point) = fractional_sumcheck::<SC, _>(&mut actual, leaves).unwrap();
+            assert_eq!(expected.fractional_sum, proof.fractional_sum);
+            assert_eq!(expected.claims_per_layer, proof.claims_per_layer);
+            assert_eq!(expected.sumcheck_polys, proof.sumcheck_polys);
+            assert_eq!(xi, point);
+            assert_eq!(
+                FiatShamirTranscript::<SC>::sample_ext(&mut reference),
+                FiatShamirTranscript::<SC>::sample_ext(&mut actual)
+            );
+        }
+        let one = Frac::new(EF::ONE, EF::ONE);
+        assert!(matches!(
+            fractional_sumcheck::<SC, _>(&mut default_duplex_sponge(), vec![one, one]),
+            Err(LogupZerocheckError::NonZeroRootSum)
+        ));
+    }
+}
