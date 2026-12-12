@@ -570,6 +570,8 @@ pub(crate) enum NpFact {
     NpRange(Id, u64, u64, u64, Id),
     /// `NpInferLams(block:EA, first:N, b:N, h:N, d:N, vs:EA, e:E, ds:EA, j:N, ty:E)`: `InferLams d vs e (ds.drop j) ty` at bundle b and height h — NestedTelescope.lean
     NpInferLams(Id, u64, u64, u64, u64, Id, Id, Id, u64, Id),
+    /// `NpReverse(vs:EA, xs:EA)`: `ReverseSubs vs xs` — pending substitutions in binder order, NestedTelescopeRules.lean
+    NpReverse(Id, Id),
 }
 
 impl NpFact {
@@ -943,6 +945,7 @@ impl NpFact {
             "NpInferLams" if v.len() == 10 => {
                 Self::NpInferLams(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9])
             }
+            "NpReverse" if v.len() == 2 => Self::NpReverse(v[0], v[1]),
             _ => return None,
         })
     }

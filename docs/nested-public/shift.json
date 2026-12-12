@@ -1549,10 +1549,35 @@
         "vs": "expression_array",
         "d": "natural",
         "j": "natural",
-        "out": "expression"
+        "out": "expression",
+        "xs": "expression_array"
       },
       "ranked": false,
       "conclusion": "NpInstL(e,vs,d)=out",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-reverse-nil",
+      "fields": {
+        "nil": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpReverse(nil,nil)",
+      "premises": []
+    },
+    {
+      "rule": "np-shift-reverse-cons",
+      "fields": {
+        "vs": "expression_array",
+        "xs": "expression_array",
+        "x": "expression",
+        "tail": "expression_array",
+        "p": "expression_array",
+        "nil": "expression_array",
+        "single": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "NpReverse(vs,xs)",
       "premises": []
     }
   ]

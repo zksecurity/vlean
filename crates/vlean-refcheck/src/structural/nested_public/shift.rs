@@ -18,6 +18,8 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         }
     };
     Some(match row.rule.as_str() {
+        "np-shift-reverse-nil" => NpFact::NpReverse(n("nil"), n("nil")),
+        "np-shift-reverse-cons" => NpFact::NpReverse(n("vs"), n("xs")),
         "np-shift-inst1-eq" => NpFact::NpInst1(n("e"), n("v"), n("d"), n("v")),
         rule if rule.starts_with("np-shift-inst1-") => {
             NpFact::NpInst1(n("e"), n("v"), n("d"), out())
@@ -114,6 +116,23 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             _ => {}
         }
     }
+    if row.rule == "np-shift-reverse-nil" {
+        return super::tele::nil(stores, number(&row.fields, "nil"), &row.rule);
+    }
+    if row.rule == "np-shift-reverse-cons" {
+        let r = Row { row, stores };
+        let [vs, xs, x, tail, p, nil, single] =
+            ["vs", "xs", "x", "tail", "p", "nil", "single"].map(|k| r.n(k));
+        super::tele::cons(s, stores, [nil, single, x, tail, vs], &row.rule)?;
+        r.shape(
+            stores.expression_arrays.get(xs)?.node
+                == ArrayNode::Snoc {
+                    prefix: p,
+                    entry: x,
+                },
+        )?;
+        return s.np(NpFact::NpReverse(tail, p));
+    }
     if row.rule == "np-shift-instl-fvhit" {
         let r = Row { row, stores };
         let [j, d] = ["j", "d"].map(|k| r.n(k));
@@ -122,7 +141,11 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
                 && d <= j
                 && matches!(r.expr("out")?, ExprNode::Fvar { .. }),
         )?;
-        return s.premise(Fact::Get(r.n("vs"), j - d, r.n("out")));
+        let xs = r.n("xs");
+        s.np(NpFact::NpReverse(r.n("vs"), xs))?;
+        let len = stores.expression_arrays.get(xs)?.len;
+        r.shape(j - d < len)?;
+        return s.premise(Fact::Get(xs, len - 1 - (j - d), r.n("out")));
     }
     if let Some(case) = row.rule.strip_prefix("np-shift-instl-") {
         return instl(s, row, stores, case);

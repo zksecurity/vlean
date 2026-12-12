@@ -152,6 +152,37 @@ pub fn inst1(cx: &mut Cx, e: &Expr, v: &Expr, d: Nat) -> Expr {
     out
 }
 
+/// The lambda chain already emits these cons decompositions. Pair them
+/// with snocs so that lookups in related chains share the same prefixes.
+fn reverse(cx: &mut Cx, ids: &[Id]) -> Id {
+    let vs = cx.ea(ids);
+    cx.memo("NpReverse", vec![vs], |cx| {
+        let nil = cx.ea(&[]);
+        let Some((&x, rest)) = ids.split_first() else {
+            cx.row("np-shift-reverse-nil", &[("nil", nil)]);
+            return nil;
+        };
+        let p = reverse(cx, rest);
+        let xs = cx.snoc(p, x);
+        let single = cx.ea(&[x]);
+        let tail = cx.ea(rest);
+        assert_eq!(main::concat(cx, &[x], rest), vs);
+        cx.row(
+            "np-shift-reverse-cons",
+            &[
+                ("vs", vs),
+                ("xs", xs),
+                ("x", x),
+                ("tail", tail),
+                ("p", p),
+                ("nil", nil),
+                ("single", single),
+            ],
+        );
+        xs
+    })
+}
+
 /// `NpInstL(e, vs, d, out)`: `out = e.instantiateList vs d` (judged terms; `:552–571`).
 pub fn inst_l(cx: &mut Cx, e: &Expr, vs: &[Expr], d: Nat) -> Expr {
     let (ei, vsi) = (cx.e(e), cx.es(vs));
@@ -188,14 +219,24 @@ pub fn inst_l(cx: &mut Cx, e: &Expr, vs: &[Expr], d: Nat) -> Expr {
             // `… else if h : j - d < vs.length then instantiateList vs[j - d] (vs.take (j - d)) d`
             Some(k) => {
                 let ids: Vec<Id> = vs.iter().map(|x| cx.e(x)).collect();
-                let x = main::get(cx, &ids, k);
                 if matches!(vs[k], Expr::FVar(..)) {
+                    let xs = reverse(cx, &ids);
+                    let rev: Vec<_> = ids.iter().rev().copied().collect();
+                    let x = main::get(cx, &rev, ids.len() - 1 - k);
                     cx.row(
                         "np-shift-instl-fvhit",
-                        &[("e", ei), ("vs", vsi), ("d", d), ("j", *j), ("out", x)],
+                        &[
+                            ("e", ei),
+                            ("vs", vsi),
+                            ("xs", xs),
+                            ("d", d),
+                            ("j", *j),
+                            ("out", x),
+                        ],
                     );
                     return out;
                 }
+                let x = main::get(cx, &ids, k);
                 let p = tele::take(cx, &ids, len(k));
                 inst_l(cx, &vs[k], &vs[..k], d);
                 let oi = cx.e(&out);

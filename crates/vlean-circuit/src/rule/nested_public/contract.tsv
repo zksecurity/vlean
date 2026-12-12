@@ -258,3 +258,4 @@ seal	NpSeedAll	416	K c:N	`NpSeedOk` for every outside class `< c`
 seal	NpAuxAll	417	K a:N	`NpAux` and its closed `NpAuxRule` chain for aux `< a`
 shift	NpRange	418	e:E i:N n:N c:N out:E	`out = e.abstractRange i n c` — CL:Kernel/ExprOps.lean:767
 infer	NpInferLams	419	K b:N h:N d:N vs:EA e:E ds:EA j:N ty:E	`InferLams d vs e (ds.drop j) ty` at bundle b and height h — NestedTelescope.lean
+shift	NpReverse	420	vs:EA xs:EA	`ReverseSubs vs xs` — pending substitutions in binder order, NestedTelescopeRules.lean

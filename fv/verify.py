@@ -412,6 +412,8 @@ def check_proof_theorems(extra, sandboxed):
     # permitted axioms.
     theorems = {
         "Proof.Families.NestedTelescope": [
+            "VLean.Core.Families.Nested.PublicCheck.reverseSubs_eq_reverse",
+            "VLean.Core.Families.Nested.PublicCheck.instantiateList_bvar_reverseSubs",
             "VLean.Core.Families.Nested.PublicCheck.closeAt_lams",
             "VLean.Core.Families.Nested.PublicCheck.closeAt_tele",
             "VLean.Core.Families.Nested.PublicCheck.inferLams",

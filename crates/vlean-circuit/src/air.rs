@@ -702,6 +702,8 @@ pub enum Bus {
     NpRange = 418,
     /// `NpInferLams(block:EA, first:N, b:N, h:N, d:N, vs:EA, e:E, ds:EA, j:N, ty:E)`: `InferLams d vs e (ds.drop j) ty` at bundle b and height h — NestedTelescope.lean
     NpInferLams = 419,
+    /// `NpReverse(vs:EA, xs:EA)`: `ReverseSubs vs xs` — pending substitutions in binder order, NestedTelescopeRules.lean
+    NpReverse = 420,
     // END nested public buses
 }
 

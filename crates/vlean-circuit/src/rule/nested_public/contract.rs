@@ -2179,6 +2179,11 @@ pub(crate) fn np_infer_lams(
     )
 }
 
+/// `NpReverse(vs:EA, xs:EA)`: `ReverseSubs vs xs` — pending substitutions in binder order, NestedTelescopeRules.lean
+pub(crate) fn np_reverse(vs: E, xs: E) -> Fact<2> {
+    Fact(Bus::NpReverse, [vs, xs])
+}
+
 /// Every bus of the contract, in table order.
 pub const DECLS: &[Decl] = &[
     Decl {
@@ -4935,5 +4940,11 @@ pub const DECLS: &[Decl] = &[
             ("j", Ty::N),
             ("ty", Ty::E),
         ],
+    },
+    Decl {
+        bus: Bus::NpReverse,
+        name: "NpReverse",
+        family: "shift",
+        fields: &[("vs", Ty::EA), ("xs", Ty::EA)],
     },
 ];
