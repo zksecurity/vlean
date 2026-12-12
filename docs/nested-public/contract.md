@@ -693,7 +693,7 @@ Rules, `fv/Spec/Rules/Families/NestedPublic*.lean`:
 | `NpStream` | `K, b:N, h:N, d:N, x:E, y:E` | `StreamCompareAt` |
 | `NpLamTele` | `K, b:N, h:N, n:N, d:N, fvs:EA, t1:E, x:E, t2:E, y:E` | `LambdaTeleAt` |
 
-Rules (19):
+Rules (21):
 * cmp — `scalar` (`NpScalar`), `pi` (`NpTele`).
 * tele — `next`, `last`. Both `NpInstL` the domains with `fvs`; `next` conses `fvar(d, ·)` by
   `Concat`; `last` reads the terminal shapes from records.
@@ -701,10 +701,13 @@ Rules (19):
   * `levels` (`NpLS`);
   * `wrapper` / `wrapper-rev` (`NpViewDefn(c)` with `arity = 1`, value record `lam (sort (param
     0)) (lam second (bvar 1))`, `type` record `pi a (pi b (sort v))`; `NpRigid`);
+  * `wrapper-alias` / `wrapper-alias-rev` check the same wrapper with argument
+    `const alias []`. A second `NpViewDefn` reads the alias at arity zero with a sort type.
+    Both lookups are bounded by the stage. `NpRigid` applies to the stored alias body.
   * `alias` / `alias-rev` (`NpViewDefn(c)` with `arity = 0`, `type` record sort, value id =
     compared `type`; `NpRigid`);
   * `head-left` (`NpRigid`, `NpHR` ×2, `NpNonProof(a,1)`), `head-right` (… `NpNonProof(a,0)`,
-    `NpNonProof(b,1)`): the two `||` arms (`NestedPublicComparison.lean:55`).
+    `NpNonProof(b,1)`): the two `||` arms (`NestedPublicComparison.lean:65`).
 * ls — `refl`, `sort` (`ClEq = 2`), `pi`.
 * `at` (`NpCmp`, `fuel ≤ 4096`).
 * stream — `cmp` (`NpCmpAt`), `lam` (`NpLamTele`, `n ≤ 4096`).
@@ -1262,7 +1265,7 @@ declarations (`rule/nested_public/contract.tsv`) are all §1 buses plus `BlockSp
 | header | 19 | 18 | np-seal |
 | view | 26 | 12 | np-view |
 | infer | 43 | 10 | np-infer |
-| compare | 19 | 7 | np-compare |
+| compare | 21 | 7 | np-compare |
 | walk | 88 | 37 | np-walk |
 | select | 41 | 17 | np-select |
 | apart | 33 | 10 | np-apart |
@@ -1272,7 +1275,7 @@ declarations (`rule/nested_public/contract.tsv`) are all §1 buses plus `BlockSp
 | iota | 26 | 10 | np-iota |
 | tables | 22 | 7 | np-iota |
 | seal | 39 | 16 | np-seal |
-| **total** | **840** | **252** (`BlockType` restored among them) + `BlockSpecPrefix` restored | **15 groups** |
+| **total** | **842** | **252** (`BlockType` restored among them) + `BlockSpecPrefix` restored | **15 groups** |
 
 **Closure.** For every rule line, every `Np*`/`Cl*` name read is a bus in
 §1; every other relation it reads is in §0's existing list. Every bus has at least one providing

@@ -419,6 +419,23 @@ fn comparison_constructors() {
         j("ScalarCompare", "wrapper", "conclusion")
     );
     assert_eq!(scalar_compare(at, &w, &c(1), &wr(true)), Ok(()));
+    let wrapped = wrapper_app(4, &level::succ(Level::Zero), &c(3), &c(9));
+    for (left, right, rule) in [
+        (&c(3), &wrapped, "wrapperAlias"),
+        (&wrapped, &c(3), "wrapperAliasRev"),
+    ] {
+        let mut witness = search::scalar(at, left, right).unwrap();
+        assert_eq!(scalar_compare(at, left, right, &witness), Ok(()));
+        match &mut witness {
+            ScalarCompare::WrapperAlias(_, _, _, _, _, body, _)
+            | ScalarCompare::WrapperAliasRev(_, _, _, _, _, body, _) => *body = c(2),
+            _ => panic!("expected {rule}"),
+        }
+        assert_eq!(
+            scalar_compare(at, left, right, &witness),
+            j("ScalarCompare", rule, "alias")
+        );
+    }
     let bad = ScalarCompare::Wrapper(4, 0, c(1), level::succ(Level::Zero), c(9), er(1));
     assert_eq!(
         scalar_compare(at, &c(1), &w, &bad),

@@ -222,11 +222,7 @@ pub fn level_shape(a: &Expr, b: &Expr) -> Option<LevelShape> {
 const SCALAR_FUEL: Nat = 256;
 
 /// `ty` against a stored wrapper application `w` of it (`wrapperSideB`).
-fn wrapper_side(
-    at: At,
-    ty: &Expr,
-    w: &Expr,
-) -> Option<(Name, Name, Expr, Level, Expr, EncodedRigid)> {
+fn wrapper_side(at: At, ty: &Expr, w: &Expr, rev: bool) -> Option<ScalarCompare> {
     let Expr::App(f, value) = w else { return None };
     let Expr::App(h, t2) = &**f else { return None };
     let Expr::Const(c, us) = &**h else {
@@ -249,13 +245,43 @@ fn wrapper_side(
     if !wrapper_at(at.view, *c, *u, second) {
         return None;
     }
-    let rigid = encoded_rigid(at.stage, at.ps, ty)?;
-    Some((
+    if let Some(rigid) = encoded_rigid(at.stage, at.ps, ty) {
+        let rule = if rev {
+            ScalarCompare::WrapperRev
+        } else {
+            ScalarCompare::Wrapper
+        };
+        return Some(rule(
+            *c,
+            *u,
+            (**second).clone(),
+            l.clone(),
+            (**value).clone(),
+            rigid,
+        ));
+    }
+    let Expr::Const(alias, levels) = ty else {
+        return None;
+    };
+    let ConstantInfo::DefnInfo(_, body, _) = at.view.find(*alias)? else {
+        return None;
+    };
+    if !levels.is_empty() || !value_alias_at(at.view, *alias, &body) {
+        return None;
+    }
+    let rigid = encoded_rigid(at.stage, at.ps, &body)?;
+    let rule = if rev {
+        ScalarCompare::WrapperAliasRev
+    } else {
+        ScalarCompare::WrapperAlias
+    };
+    Some(rule(
         *c,
         *u,
         (**second).clone(),
         l.clone(),
         (**value).clone(),
+        body,
         rigid,
     ))
 }
@@ -265,11 +291,8 @@ pub fn scalar(at: At, a: &Expr, b: &Expr) -> Option<ScalarCompare> {
     if let Some(s) = level_shape(a, b) {
         return Some(ScalarCompare::Levels(s));
     }
-    if let Some((c, u, s, l, v, r)) = wrapper_side(at, a, b) {
-        return Some(ScalarCompare::Wrapper(c, u, s, l, v, r));
-    }
-    if let Some((c, u, s, l, v, r)) = wrapper_side(at, b, a) {
-        return Some(ScalarCompare::WrapperRev(c, u, s, l, v, r));
+    if let Some(w) = wrapper_side(at, a, b, false).or_else(|| wrapper_side(at, b, a, true)) {
+        return Some(w);
     }
     for (x, y, rev) in [(a, b, false), (b, a, true)] {
         if let Expr::Const(c, us) = x {

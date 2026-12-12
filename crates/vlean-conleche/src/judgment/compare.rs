@@ -87,6 +87,9 @@ pub enum ScalarCompare {
     /// `c u second level value` and the rigidity of the type.
     Wrapper(Name, Name, Expr, Level, Expr, EncodedRigid),
     WrapperRev(Name, Name, Expr, Level, Expr, EncodedRigid),
+    /// As above, with the type alias's stored body and its rigidity.
+    WrapperAlias(Name, Name, Expr, Level, Expr, Expr, EncodedRigid),
+    WrapperAliasRev(Name, Name, Expr, Level, Expr, Expr, EncodedRigid),
     /// `c` and the rigidity of the type.
     Alias(Name, EncodedRigid),
     AliasRev(Name, EncodedRigid),
@@ -107,6 +110,28 @@ pub fn scalar_compare(at: At, a: &Expr, b: &Expr, t: &ScalarCompare) -> Check {
             need(*app == wrapper_app(*c, l, ty, value), J, r, "conclusion")?;
             need(wrapper_at(at.view, *c, *u, second), J, r, "stored")?;
             encoded_rigid(at.stage, at.ps, ty, rigid)
+        }
+        ScalarCompare::WrapperAlias(c, u, second, l, value, body, rigid)
+        | ScalarCompare::WrapperAliasRev(c, u, second, l, value, body, rigid) => {
+            let rev = matches!(t, ScalarCompare::WrapperAliasRev(..));
+            let r = if rev {
+                "wrapperAliasRev"
+            } else {
+                "wrapperAlias"
+            };
+            let (ty, app) = if rev { (b, a) } else { (a, b) };
+            let Expr::Const(alias, us) = ty else {
+                return need(false, J, r, "conclusion");
+            };
+            need(
+                us.is_empty() && *app == wrapper_app(*c, l, ty, value),
+                J,
+                r,
+                "conclusion",
+            )?;
+            need(wrapper_at(at.view, *c, *u, second), J, r, "stored")?;
+            need(value_alias_at(at.view, *alias, body), J, r, "alias")?;
+            encoded_rigid(at.stage, at.ps, body, rigid)
         }
         ScalarCompare::Alias(c, rigid) | ScalarCompare::AliasRev(c, rigid) => {
             let rev = matches!(t, ScalarCompare::AliasRev(..));

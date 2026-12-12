@@ -44,10 +44,10 @@ pub(super) fn conclusion(row: &RuleInstance) -> Option<NpFact> {
         | "np-compare-scalar-head-right" => {
             NpFact::NpScalar(block(), first(), n("b"), n("h"), n("x"), n("y"))
         }
-        "np-compare-scalar-wrapper" => {
+        "np-compare-scalar-wrapper" | "np-compare-scalar-wrapper-alias" => {
             NpFact::NpScalar(block(), first(), n("b"), n("h"), n("type"), n("wrapped"))
         }
-        "np-compare-scalar-wrapper-rev" => {
+        "np-compare-scalar-wrapper-rev" | "np-compare-scalar-wrapper-alias-rev" => {
             NpFact::NpScalar(block(), first(), n("b"), n("h"), n("wrapped"), n("type"))
         }
         "np-compare-scalar-alias" => {
@@ -211,7 +211,10 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             }
         }
         "np-compare-scalar-levels" => s.np(NpFact::NpLS(n("x"), n("y"))),
-        "np-compare-scalar-wrapper" | "np-compare-scalar-wrapper-rev" => {
+        "np-compare-scalar-wrapper"
+        | "np-compare-scalar-wrapper-rev"
+        | "np-compare-scalar-wrapper-alias"
+        | "np-compare-scalar-wrapper-alias-rev" => {
             let stage = bundle(row)?;
             let [ty, value, slot, us, nil, level, head, partial, wrapped] = [
                 "type", "value", "c", "us", "nil", "level", "head", "partial", "wrapped",
@@ -255,7 +258,17 @@ pub(super) fn validate(s: &Structural, row: &RuleInstance, stores: &Stores<'_>) 
             pi(cty, a, pb)?;
             pi(pb, bb, sv)?;
             shape(*expr(sv)? == ExprNode::Sort { level: v })?;
-            rigid(stage, ty)
+            if row.rule.starts_with("np-compare-scalar-wrapper-alias") {
+                let [slot, lvl, cty, u, body] =
+                    ["alias", "alias_lvl", "alias_type", "alias_sort", "body"].map(n);
+                shape(*expr(ty)? == ExprNode::Const { slot, levels: nil })?;
+                require(lvl <= stage, &format!("{} reads a later view", row.rule))?;
+                s.np(NpFact::NpViewDefn(block, first, lvl, slot, 0, cty, body))?;
+                shape(*expr(cty)? == ExprNode::Sort { level: u })?;
+                rigid(stage, body)
+            } else {
+                rigid(stage, ty)
+            }
         }
         "np-compare-scalar-alias" | "np-compare-scalar-alias-rev" => {
             let stage = bundle(row)?;

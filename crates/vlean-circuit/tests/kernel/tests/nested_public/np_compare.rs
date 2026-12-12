@@ -18,6 +18,8 @@ pub(super) const COVERED: &[&str] = &[
     "np-compare-scalar-levels",
     "np-compare-scalar-wrapper",
     "np-compare-scalar-wrapper-rev",
+    "np-compare-scalar-wrapper-alias",
+    "np-compare-scalar-wrapper-alias-rev",
     "np-compare-scalar-alias",
     "np-compare-scalar-alias-rev",
     "np-compare-scalar-head-left",
@@ -304,7 +306,7 @@ fn scalar_levels() {
 fn wrapper_rows(rev: bool, flaw: Flaw) -> Np {
     let (mut np, nat) = Np::with_nat();
     let (s0, ty) = sort0_and_pi(&mut np.rows);
-    if flaw != Flaw::NoRigid {
+    if !matches!(flaw, Flaw::NoRigid | Flaw::AliasNoRigid) {
         np.head("np-infer-rigid-pi", 0, 0, ty, &[]);
     }
     let zero = np.rows.zero();
@@ -314,6 +316,22 @@ fn wrapper_rows(rev: bool, flaw: Flaw) -> Np {
         &[zero]
     };
     let (us, nil) = (np.rows.levels(levels), np.rows.levels(&[]));
+    let mut extra = vec![];
+    let ty = if matches!(flaw, Flaw::Alias | Flaw::WrongBody | Flaw::AliasNoRigid) {
+        let alias = nested::slot_named(np.rows.certificate(), "Nat.zero") as u64;
+        let stored = if flaw == Flaw::WrongBody { s0 } else { ty };
+        np.assume_k(Bus::NpViewDefn, &[0, alias, 0, s0, stored]);
+        extra.extend([
+            ("alias", alias),
+            ("alias_lvl", 0),
+            ("alias_type", s0),
+            ("alias_sort", zero),
+            ("body", ty),
+        ]);
+        np.rows.cnst(alias, nil)
+    } else {
+        ty
+    };
     let head = np.rows.cnst(nat, us);
     let partial = np.rows.app(head, ty);
     let value = np.rows.fvar(0, ty);
@@ -363,12 +381,16 @@ fn wrapper_rows(rev: bool, flaw: Flaw) -> Np {
         ("second", second),
         ("b1", b1),
     ];
-    let rule = if rev {
-        "np-compare-scalar-wrapper-rev"
-    } else {
-        "np-compare-scalar-wrapper"
+    let rule = match (extra.is_empty(), rev) {
+        (true, false) => "np-compare-scalar-wrapper",
+        (true, true) => "np-compare-scalar-wrapper-rev",
+        (false, false) => "np-compare-scalar-wrapper-alias",
+        (false, true) => "np-compare-scalar-wrapper-alias-rev",
     };
-    np.row_k(rule, &[&bundle(0)[..], &fields, &app, &def].concat());
+    np.row_k(
+        rule,
+        &[&bundle(0)[..], &fields, &app, &def, &extra].concat(),
+    );
     np
 }
 
@@ -388,6 +410,30 @@ enum Flaw {
     TwoLevels,
     /// The compared type has no `EncodedRigid` fact.
     NoRigid,
+    /// Use a monomorphic alias for the rigid Pi.
+    Alias,
+    WrongBody,
+    AliasNoRigid,
+}
+
+#[test]
+fn scalar_wrapper_alias() {
+    let m = Mutations::new();
+    for rev in [false, true] {
+        wrapper_rows(rev, Flaw::Alias).rows.accept(&m);
+        wrapper_rows(rev, Flaw::WrongBody).rows.reject(
+            &m,
+            &missing("NpViewDefn"),
+            Expect::Bus(Bus::NpViewDefn),
+            "different stored alias body",
+        );
+        wrapper_rows(rev, Flaw::AliasNoRigid).rows.reject(
+            &m,
+            &missing("NpRigid"),
+            Expect::Bus(Bus::NpRigid),
+            "alias without rigid body",
+        );
+    }
 }
 
 #[test]

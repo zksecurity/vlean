@@ -4,7 +4,7 @@
 //! block are refused.
 use super::*;
 use vlean_circuit::air::Bus;
-use vlean_trace::{certificate::NESTED_DECLINED, env::ConstKind};
+use vlean_trace::env::ConstKind;
 
 pub(super) const NESTED: &str = include_str!("../../../../../tests/lean/NestedAdmission.ndjson");
 
@@ -76,12 +76,6 @@ fn lean_syntax_records_and_passes_the_air_debugger() {
     Mutations::new().honest(&cert);
     eprintln!("Lean.Syntax: debugged in {:?}", start.elapsed());
 }
-
-/// The nested blocks the Lean nested rule rejects, with the premise that declines them.
-const DECLINED: &[(&str, &str)] = &[(
-    "OptRose",
-    "premise C(\"streamTyped\", [0], Some(J(\"InferAt\", \"sort\", \"conclusion\")))",
-)];
 
 /// Every nested block of the fixture, by its first type.
 pub(super) const NESTED_ROOTS: &[&str] = &[
@@ -275,14 +269,13 @@ fn try_emit(source: &str, names: &[String]) -> Result<Certificate, String> {
 }
 
 /// Every nested block of the inputs, recorded on its own: the certificate replays in
-/// `vlean-refcheck` and its traces pass the AIR debugger, with nothing assumed; a block the Lean
-/// rule rejects is declined at its premise. In `NestedAdmission`, each member selected on its own
+/// `vlean-refcheck` and its traces pass the AIR debugger, with nothing assumed.
+/// In `NestedAdmission`, each member selected on its own
 /// records the whole block.
 #[test]
 fn nested_blocks_pass_the_air_debugger() {
     let m = Mutations::new();
     let mut accepted = 0;
-    let mut declined = vec![];
     for (label, source) in NESTED_INPUTS {
         let blocks = nested_blocks(source);
         assert!(!blocks.is_empty(), "{label} has no nested block");
@@ -294,16 +287,6 @@ fn nested_blocks_pass_the_air_debugger() {
             }
         }
         for block in blocks {
-            if let Some((_, premise)) = DECLINED.iter().find(|(b, _)| *b == block[0]) {
-                let error = try_emit(source, &block).expect_err(&block[0]);
-                assert!(
-                    error.contains(NESTED_DECLINED),
-                    "{label} {block:?}: {error}"
-                );
-                assert!(error.contains(premise), "{label} {block:?}: {error}");
-                declined.push(block[0].clone());
-                continue;
-            }
             let cert =
                 try_emit(source, &block).unwrap_or_else(|e| panic!("{label} {}: {e}", block[0]));
             vlean_refcheck::check(&cert).unwrap_or_else(|e| panic!("{label} {}: {e}", block[0]));
@@ -318,9 +301,7 @@ fn nested_blocks_pass_the_air_debugger() {
             }
         }
     }
-    // The 48 nested blocks of these inputs, `OptRose` the one declined.
-    assert_eq!(accepted, 47, "the accepted nested blocks");
-    assert_eq!(declined, ["OptRose"], "the declined nested blocks");
+    assert_eq!(accepted, 48, "the accepted nested blocks");
 }
 
 /// One batch with every nested block of `NestedAdmission` and the declarations that reduce with

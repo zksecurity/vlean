@@ -667,7 +667,7 @@ fn recording_checks_both_domains_of_a_wrapped_index() {
 
 #[test]
 fn repository_admission_units_replay() {
-    use vlean_trace::certificate::{emit_unit, NESTED_DECLINED};
+    use vlean_trace::certificate::emit_unit;
     let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
     let mut inputs = std::fs::read_dir(fixtures)
         .unwrap()
@@ -685,25 +685,10 @@ fn repository_admission_units_replay() {
                 }
             };
             let name = env.name_string(members[0].name);
-            let nested = members.iter().any(|c| {
-                matches!(c.kind, vlean_trace::env::ConstKind::Induct { num_nested, .. } if num_nested > 0)
-            });
-            let result = emit_unit(&mut env, &mut boundary, &unit, usize::MAX);
-            if nested && name == "OptRose" {
-                // The Lean nested rule rejects `OptRose` (its stream recursor type does not infer
-                // a sort in the rule's inference); later units import the block.
-                let (error, _) = result.expect_err(&name);
-                assert!(
-                    error.to_string().contains(NESTED_DECLINED)
-                        && error.to_string().contains("streamTyped"),
-                    "{} {name}: {error}",
-                    path.display()
-                );
-            } else {
-                let cert = result.unwrap_or_else(|(e, _)| panic!("{} {name}: {e}", path.display()));
-                vlean_refcheck::check(&cert)
-                    .unwrap_or_else(|e| panic!("{} {name}: {e}", path.display()));
-            }
+            let cert = emit_unit(&mut env, &mut boundary, &unit, usize::MAX)
+                .unwrap_or_else(|(e, _)| panic!("{} {name}: {e}", path.display()));
+            vlean_refcheck::check(&cert)
+                .unwrap_or_else(|e| panic!("{} {name}: {e}", path.display()));
             for c in members {
                 env.add(c.clone());
             }
