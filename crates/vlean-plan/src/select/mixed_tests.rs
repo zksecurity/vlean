@@ -74,9 +74,36 @@ fn peak_mib() -> u64 {
         .map_or(0, |kb| kb / 1024)
 }
 
+/// Price the two shift groups with the production key at the heights measured on
+/// Lean.Meta.Grind.Arith.Cutsat.EqCnstr (Lean 4.36.0). Freeze the cost of the other AIRs.
+/// The ignored export_nested_blocks_full_path test measures the whole block from an export.
+#[test]
+fn the_shift_groups_fit_the_interaction_budget_of_eq_cnstr() {
+    let engine = Engine::new(app_params_with_100_bits_security(24));
+    let circuit = vlean_circuit::KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine);
+    let slots = |name: &str, height: u64| {
+        let air = vk
+            .inner
+            .per_air
+            .iter()
+            .enumerate()
+            .find(|(i, _)| circuit.air_name(*i) == Some(name))
+            .unwrap_or_else(|| panic!("missing {name}"))
+            .1;
+        height.max(1 << vk.inner.params.l_skip) * air.num_interactions() as u64
+    };
+    let other = 365_195_404;
+    let total = other + slots("group-np-shift-single", 1 << 21) + slots("group-np-shift", 1 << 14);
+    assert!(
+        total < u64::from(vk.inner.params.logup.max_interaction_count),
+        "{total} slots"
+    );
+}
+
 /// Nested blocks recorded through the Lean nested rule's certificate are proved and verified by
-/// the production kernel: `ApLevels`, whose rows reach all 17 nested
-/// public AIRs (the 16 groups and `block-spec-prefix`), and `Lean.Syntax`. Prints each new AIR's
+/// the production kernel. `ApLevels` reaches all 17 nested public AIRs (the 16 groups and
+/// `block-spec-prefix`). `OptRose` needs the stored wrapper alias comparison. Prints each AIR's
 /// trace height, the total interaction count against the LogUp bound, and the proving time.
 #[test]
 fn mixed_admissions_verify_with_the_production_kernel_for_nested_blocks() -> Result<()> {
@@ -87,6 +114,7 @@ fn mixed_admissions_verify_with_the_production_kernel_for_nested_blocks() -> Res
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
     for (fixture, block, all_new) in [
         ("NestedApart.ndjson", "ApLevels", true),
+        ("NestedProducerShapes.ndjson", "OptRose", false),
         ("KernelNames.ndjson", "Lean.Syntax", false),
     ] {
         let mut src = Source::new(&root.join(fixture))?;
@@ -106,7 +134,7 @@ fn mixed_admissions_verify_with_the_production_kernel_for_nested_blocks() -> Res
                 .symbolic_constraints
                 .interactions
                 .len();
-            interactions += (count * height) as u64;
+            interactions += (count * height.max(1 << vk.inner.params.l_skip)) as u64;
             let name = circuit.air_name(air).unwrap_or("?");
             if name.starts_with("group-np-") || name == "block-spec-prefix" {
                 new.push((name.to_string(), height));
