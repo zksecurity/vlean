@@ -426,6 +426,32 @@ fn comparison_constructors() {
     ] {
         let mut witness = search::scalar(at, left, right).unwrap();
         assert_eq!(scalar_compare(at, left, right, &witness), Ok(()));
+        for (params, ty) in [(vec![0], sort1()), (vec![], c(1))] {
+            let mut view = fx.view.clone();
+            let ConstantInfo::DefnInfo(cv, _, _) = &mut view.consts[2] else {
+                unreachable!()
+            };
+            cv.level_params = params;
+            cv.ty = ty;
+            let bad = At { view: &view, ..at };
+            assert!(search::scalar(bad, left, right).is_none());
+            assert_eq!(
+                scalar_compare(bad, left, right, &witness),
+                j("ScalarCompare", rule, "alias")
+            );
+        }
+        let ty = Expr::Const(3, vec![Level::Zero]);
+        let app = wrapper_app(4, &level::succ(Level::Zero), &ty, &c(9));
+        let (x, y) = if left == &wrapped {
+            (&app, &ty)
+        } else {
+            (&ty, &app)
+        };
+        assert!(search::scalar(at, x, y).is_none());
+        assert_eq!(
+            scalar_compare(at, x, y, &witness),
+            j("ScalarCompare", rule, "conclusion")
+        );
         match &mut witness {
             ScalarCompare::WrapperAlias(_, _, _, _, _, body, _)
             | ScalarCompare::WrapperAliasRev(_, _, _, _, _, body, _) => *body = c(2),
