@@ -1,0 +1,10 @@
+{
+  "challenge_module": "Spec.CompactInst.Challenge",
+  "solution_module": "Proof.CompactInst.Solution",
+  "theorem_names": [
+    "VLean.CompactInst.sound",
+    "VLean.CompactInst.complete",
+    "VLean.CompactInst.witness"
+  ],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}
