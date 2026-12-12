@@ -872,7 +872,7 @@ pub fn estimate_plan(plan: &Plan) -> Result<serde_json::Value> {
         };
     }
     let final_check = if plan.batches.is_empty() { 0.0 } else { 10.1 };
-    let jobs = 2 * plan.batches.len() + plan.nodes.len() + usize::from(!plan.batches.is_empty());
+    let jobs = 2 * plan.batches.len() + plan.nodes.len();
     let launch = 0.12 * jobs as f64;
     let proving = kernels + links + joins;
     let pipeline = certificates + proving + final_check + launch;

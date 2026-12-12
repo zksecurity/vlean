@@ -559,9 +559,8 @@ fn join(run: &Path, n: &JoinJob, stage: &str, timings: &Job) -> Result<bool> {
     let join_path = run.join("joins").join(format!("{}.proof", n.index));
     let preview_path_for_job = preview_path(run, n.layer, n.before, n.after);
     let dest = match stage {
-        "final" => run.join("final.proof"),
         "early-join" => preview_path_for_job.clone(),
-        _ => join_path.clone(),
+        _ => join_path,
     };
     let (first, recursive) = timings.measure("keygen", vlean_join::generate_keys)?;
     let key = if n.layer == 1 { &first } else { &recursive };
@@ -571,9 +570,6 @@ fn join(run: &Path, n: &JoinJob, stage: &str, timings: &Job) -> Result<bool> {
     let check =
         |x: &Proof<SC>| vlean_join::verify_claimed_roots(&first, &recursive, x, before, after);
     ensure_proof(&dest, &vk, check, timings, || {
-        if stage == "final" {
-            return timings.measure("input_read", || proof(&vk, &join_path));
-        }
         if stage == "join" && preview_path_for_job.exists() {
             if let Ok(p) = timings.measure("input_read", || proof(&vk, &preview_path_for_job)) {
                 if timings.measure("self_verify", || check(&p)).is_ok() {
@@ -705,7 +701,7 @@ fn worker(
                 link(run, &job, timings)
             }
         }
-        "early-join" | "join" | "final" => {
+        "early-join" | "join" => {
             let job: JoinJob =
                 timings.measure("descriptor_read", || Id(ids[0].clone()).read(run))?;
             ensure!(job.index == i, "join job index");
@@ -900,7 +896,7 @@ fn request_huge_pages(
     caller_tunables.is_none()
         && match kind {
             "kernel" => matches!(batch_mib, Some(1..=HUGE_PAGE_KERNEL_LIMIT_MIB)),
-            "link" | "early-join" | "join" | "final" => true,
+            "link" | "early-join" | "join" => true,
             _ => false,
         }
 }
@@ -1501,7 +1497,6 @@ mod cut_plan {
             ("kernel", None, false),
             ("link", Some(limit + 1), true),
             ("join", None, true),
-            ("final", None, true),
             ("certificate", Some(1), false),
             ("certificates", Some(1), false),
             ("piece-certificates", Some(1), false),

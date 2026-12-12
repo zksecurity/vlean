@@ -1448,6 +1448,7 @@ impl StrictOutput<'_> {
         cut: Option<Vec<pieces::CheckedPiece>>,
         ordinary_ready: bool,
         singleton_rows: u64,
+        last_input: bool,
     ) -> Result<()> {
         let logical = self.assembly.plan.manifest.batches.len();
         let physical = self.assembly.plan.batches.len();
@@ -1469,6 +1470,7 @@ impl StrictOutput<'_> {
                 )?;
                 let event = serde_json::json!({
                         "event": "plan_batch", "index": i, "job": id,
+                        "last_input": last_input && i + 1 == plan.batches.len(),
                         "certificate_ready": cut_ready.unwrap_or(ordinary_ready),
                         "rows": plan.batches[i].rows,
                         "estimate_mib": plan.batches[i].estimate_mib,
@@ -1743,7 +1745,11 @@ impl<'a> Consumer<'a> {
             extended_recording,
         };
         if let Some(strict) = &mut self.strict {
-            strict.push(selected, pieces, ordinary_ready, singleton_rows)?;
+            let last_input = selected
+                .indices
+                .last()
+                .is_some_and(|&i| i + 1 == self.units.len());
+            strict.push(selected, pieces, ordinary_ready, singleton_rows, last_input)?;
         } else {
             if let Some(pieces) = pieces {
                 self.cuts.insert(selected.indices[0], pieces);

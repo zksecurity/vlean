@@ -2553,14 +2553,17 @@ by canonical field limbs so dependent tables have reproducible row order. Join
 proof bytes can vary even for identical children because OpenVM's EqBits witness
 uses randomly seeded map iteration and parallel nonce grinding accepts any winner.
 
-The prover enables the glibc huge-page hint by default for link, join and final
+The prover enables the glibc huge-page hint by default for link and join
 workers and for smaller kernel proofs because measurements show a gain through 67.6
 million padded kernel cells and a slowdown at 88.1 million. Correctness is
 independent of the hint.
 
 The supervisor admits ready jobs from one dependency graph. A certificate repair
 precedes its K proof, a K proof precedes its Link, and a Join waits only for its
-children. Final verification waits for the root Join. The scheduler charges each
+children. The last physical batch signals when it reaches the end of the input,
+so the scheduler can lend spare cores while the planner finishes its manifest.
+After the root Join self-check, the supervisor independently authenticates the
+publication and saves the same bytes to `final.proof`. The scheduler charges each
 job's hard scope limit against the machine budget. If no ready job fits, a single K
 can start in an idle memory gap at a smaller certificate-read and trace limit. Its
 full proving limit must fit beside the current planner lease after one active

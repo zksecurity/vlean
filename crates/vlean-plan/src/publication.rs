@@ -301,12 +301,20 @@ pub fn write_publication(
     export: &vlean_verify::Export,
     out: &Path,
 ) -> Result<()> {
+    checked_publication(manifest, proof, export)?.save(out)
+}
+
+pub(crate) fn checked_publication(
+    manifest: &Manifest,
+    proof: &[u8],
+    export: &vlean_verify::Export,
+) -> Result<vlean_verify::wire::Document> {
     use vlean_verify::wire::{Document, Record};
     let mut records = layout_records(manifest, export, None, true)?;
     records.push(Record::proof(proof));
     let doc = Document::from_records(records)?;
     vlean_verify::Verifier::local()?.authenticate(&doc)?;
-    doc.save(out)
+    Ok(doc)
 }
 
 /// Encode planned leaves with their public preimages before proof generation.

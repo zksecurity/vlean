@@ -108,6 +108,8 @@ struct BatchReady {
     index: usize,
     job: String,
     certificate_ready: bool,
+    #[serde(default)]
+    last_input: bool,
     rows: u64,
     estimate_mib: u64,
     #[serde(default)]
@@ -587,7 +589,6 @@ impl Machine {
             "plan" | "recover-plan" => self.planning_threads,
             "kernel" => self.kernel_threads,
             "link" | "early-join" | "join" => self.recursive_threads,
-            "final" => self.cores,
             _ => 1,
         }
         .min(self.cores)
@@ -997,6 +998,7 @@ impl Queue<'_> {
                         index: i,
                         job: plan.jobs.batches[i].0.clone(),
                         certificate_ready: !missing.contains(&i),
+                        last_input: i + 1 == plan.batches.len(),
                         rows: b.rows,
                         estimate_mib: b.estimate_mib,
                         kernel_shape: b.kernel_shape,
@@ -1060,14 +1062,6 @@ impl Queue<'_> {
             work.preview = preview.map(|_| (node.layer, node.before, node.after));
             self.pending.push(work);
         }
-        let root = plan.nodes.len() - 1;
-        self.pending.push(Work::new(
-            ("final", root),
-            1024,
-            RECURSION_CAP.min(self.machine.mib),
-            vec![plan.jobs.joins[&root].clone()],
-            vec![node_key(root)],
-        ));
         Ok(())
     }
 
@@ -1125,7 +1119,7 @@ impl Queue<'_> {
         job.stderr =
             Some(thread::Builder::new().spawn(move || relay(err, &send, false, kind, &unit))?);
         eprintln!("{{\"event\":\"job_start\",\"stage\":\"{kind}\",\"index\":{i},\"memory_mib\":{},\"threads\":{threads},\"seconds\":{}}}", job.spec.mib, self.start.elapsed().as_secs_f64());
-        if matches!(kind, "kernel" | "link" | "join" | "final") && self.proving.is_none() {
+        if matches!(kind, "kernel" | "link" | "join") && self.proving.is_none() {
             self.proving = Some(started);
         }
         self.active.push(job);
@@ -1646,7 +1640,7 @@ impl Queue<'_> {
             let depth = &self.depth;
             let priority = |w: &Work| {
                 let kind = match w.key.0 {
-                    "plan" | "recover-plan" | "final" => 0,
+                    "plan" | "recover-plan" => 0,
                     "kernel" if !feed_recursion => 1,
                     "link" | "early-join" | "join" if feed_recursion => 1,
                     "kernel" | "link" | "early-join" | "join" => 2,
@@ -1852,8 +1846,12 @@ impl Queue<'_> {
                         waiting_kernels -= usize::from(other.key.0 == "kernel");
                     }
                 }
-                let streaming =
-                    self.planner.is_some() || (!self.active.is_empty() && waiting_kernels != 0);
+                // The planner can still be writing its manifest when it
+                // publishes the last physical batch. That kernel may run
+                // for seconds with the Rayon width we choose here.
+                let more_input = self.planner.is_some()
+                    && !self.batches.last().is_some_and(|batch| batch.last_input);
+                let streaming = more_input || (!self.active.is_empty() && waiting_kernels != 0);
                 wanted = self.machine.shared_width(&spec, grant, share, streaming);
             }
             let min = self.machine.minimum_need(&spec);
@@ -2067,7 +2065,7 @@ impl Scopes<'_> {
         }
         if let Some(started) = q.proving {
             timings.proving_seconds += started.elapsed().as_secs_f64();
-            timings.proving_busy_cores = ["kernel", "link", "join", "final"]
+            timings.proving_busy_cores = ["kernel", "link", "join"]
                 .iter()
                 .filter_map(|kind| timings.jobs.get(kind))
                 .map(|job| job.core_seconds)

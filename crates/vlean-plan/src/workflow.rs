@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use std::time::Instant;
 use std::{
     fs,
-    io::{self, BufReader},
+    io::{self, BufReader, Write},
     path::{Path, PathBuf},
 };
 use vlean_hash as h;
@@ -587,12 +587,19 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                     list.save(&after)?;
                 }
             }
-            publication::write_publication(
-                &p.manifest,
-                &fs::read(work.join("final.proof"))?,
-                &export,
-                out,
-            )?;
+            // The root Join (including an adopted preview) has already
+            // self-verified. Authenticate its serialized bytes independently
+            // against the publication, then persist exactly those bytes.
+            let root = p
+                .nodes
+                .len()
+                .checked_sub(1)
+                .ok_or_else(|| eyre::eyre!("missing root Join"))?;
+            let proof = fs::read(work.join("joins").join(format!("{root}.proof")))?;
+            let doc = publication::checked_publication(&p.manifest, &proof, &export)?;
+            scopes.check_interrupted()?;
+            pipeline::publish(&work.join("final.proof"), |w| Ok(w.write_all(&proof)?))?;
+            doc.save(out)?;
             timings.add("publication", stage_start);
         } else if let Some(list) = list {
             list.save(&after)?;
