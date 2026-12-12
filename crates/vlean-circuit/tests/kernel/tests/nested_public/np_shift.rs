@@ -2288,6 +2288,28 @@ fn range_subterms() {
     );
 }
 
+/// Check the range function and the independently built circuit derivation against
+/// repeated single abstraction, including nonzero base indices and binder cursors.
+#[test]
+fn range_agrees_with_single_abstractions() {
+    let m = Mutations::new();
+    let (mut rows, _) = with_inductive();
+    let mut seed = 41;
+    for case in 0..96 {
+        let term = term(&mut seed, 3);
+        let (i, n, c) = (case % 3, (case / 3) % 4, (case / 12) % 4);
+        let mut expected = term.clone();
+        for k in (0..n).rev() {
+            expected = cl::abstract1(&expected, i + k, c + n - 1 - k);
+        }
+        assert_eq!(cl::abstract_range(&term, i, n, c), expected, "case {case}");
+        let e = store(&mut rows, &term);
+        let out = range(&mut rows, e, i, n, c);
+        assert_eq!(out, store(&mut rows, &expected), "case {case}");
+    }
+    rows.accept(&m);
+}
+
 #[test]
 fn range_boundaries() {
     let m = Mutations::new();
@@ -2388,6 +2410,41 @@ fn empty_range() {
         "shape mismatch",
         Expect::Air(air_of(&m, rule)),
         "nonempty range",
+    );
+}
+
+#[test]
+fn instl_rejects_an_unreversed_substitution_array() {
+    let m = Mutations::new();
+    let mut rows = Rows::new();
+    let ty = rows.sort_zero();
+    let (x, y) = (rows.fvar(0, ty), rows.fvar(1, ty));
+    let e = rows.bvar(0);
+    let vs = rows.exprs(&[x, y]);
+    let xs = reverse(&mut rows, &[x, y]);
+    get(&mut rows, &[y, x], 1);
+    get(&mut rows, &[x, y], 1);
+    let rule = "np-shift-instl-fvhit";
+    rows.row(
+        rule,
+        &[
+            ("e", e),
+            ("j", 0),
+            ("d", 0),
+            ("vs", vs),
+            ("xs", xs),
+            ("out", x),
+        ],
+    );
+    rows.accept(&m);
+    // Both lookups return fvars. Only the reversal premise distinguishes them.
+    rows.set(rule, 0, "xs", vs);
+    rows.set(rule, 0, "out", y);
+    rows.reject(
+        &m,
+        "missing structural premise ArrayReverse",
+        Expect::Bus(Bus::ArrayReverse),
+        "wrong substitution order",
     );
 }
 

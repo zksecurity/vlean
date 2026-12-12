@@ -366,7 +366,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
 /// The most frequent rows of large recursor families recur once per binder,
 /// subterm or class pair. Each group pays its total interaction count at its
 /// padded height. Separate those rows into bands by observed frequency per
-/// interaction. The names are in schema order within each band at keygen.
+/// interaction. Keygen collects each band in default group order, then catalog order.
 /// Measure with VLEAN_MEASURE_RULES on export_nested_blocks_full_path.
 pub const NESTED_FREQUENT: &[(&str, &[&str])] = &[
     (
@@ -505,7 +505,7 @@ pub const NESTED_PUBLIC_GROUPS: &[(&str, &str)] = &[
     ("seal", "group-np-seal"),
 ];
 
-/// The groups of the production circuit, with nested rules in catalog order within each group.
+/// The groups of the production circuit, with nested rules in deterministic order.
 pub fn production() -> Vec<(&'static str, Vec<&'static str>)> {
     assert!(
         NESTED_PUBLIC_GROUPS
