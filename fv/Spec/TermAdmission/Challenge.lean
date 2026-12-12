@@ -42,7 +42,7 @@ three theorems below would say nothing. The gaps to the circuit as it stands:
   implements it as a port that follows the rule case by case, one circuit rule
   per Lean derivation rule and per case of each con-leche function the
   premises use, except for the departures listed in docs/rules.md section
-  9.5: 848 rules in 18 families in crates/vlean-circuit/src/rule/nested_public/,
+  9.5: 865 rules in 18 families in crates/vlean-circuit/src/rule/nested_public/,
   each naming in a comment the declaration and case it implements. The private
   compile/check/restore pipeline is removed, so the circuit admits a nested
   block only through these rules, and the theorem covers such a block to the
@@ -56,7 +56,12 @@ three theorems below would say nothing. The gaps to the circuit as it stands:
   monomorphic type alias with a rigid body, as in OptRose in
   tests/lean/NestedProducerShapes.lean. The six shift shortcuts use store
   bounds to apply the identities in Proof/Families/NestedShiftBounds.lean.
-  The circuit's use of those bounds is checked by inspection and tests.
+  Proof/Families/NestedOccurrenceBounds.lean justifies the occurrence shortcuts
+  on encoded expressions. Proof/Families/NestedTelescopeRules.lean and
+  NestedTelescope.lean derive range abstraction, telescope closing, pending
+  substitutions and lambda-chain inference from the original judgments.
+  The correspondence of the circuit to these lemmas, including its use of
+  store bounds, is checked by inspection and tests.
   A block that Lean's kernel treats as
   nested, such as one with a field `Ignores (VecLike E 0)` where
   `def Ignores (_ : Type) := Nat`, can still be admitted as an ordinary family,
