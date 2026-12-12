@@ -759,13 +759,13 @@ fn with_scope_margin(mib: u64) -> u64 {
 }
 
 /// The highest Link scope peak observed on a seven-batch Init prefix through Lean.Syntax
-/// with 12 threads per worker (2026-12-12). The kernel and Link keys are pinned in
-/// `vlean-join/tests/join/tests/production_key_pins.json`. Batch 6, containing Lean.Syntax,
-/// had the most interaction slots (22,117,152) and peaked at 7,665 MiB. The other six
-/// peaked at 6,873–7,013 MiB. This is a measurement of that prefix only.
+/// (2026-12-12) with the kernel and Link keys in `vlean-join/tests/join/tests/production_key_pins.json`.
+/// At five threads, the Links peaked at 6,686–7,448 MiB. Batch 6, containing Lean.Syntax,
+/// had the most interaction slots (19,142,432) and the highest peak. Repeating that Link
+/// at 16 threads raised the peak to 7,739 MiB. This measures only that prefix.
 /// A Link verifies a K proof with the Link key, so re-measure whenever either key changes
 /// (`link_reservation_is_measured_for_the_pinned_keys`).
-const LINK_PEAK_MIB: u64 = 7665;
+const LINK_PEAK_MIB: u64 = 7739;
 
 fn link_mib() -> u64 {
     with_scope_margin(LINK_PEAK_MIB)
@@ -2193,10 +2193,10 @@ mod tests {
 
     #[test]
     fn recursive_reservations_leave_headroom_over_scope_peaks() {
-        // The Link reservation is the measured maximum Link peak, 7,665 MiB, with the scope
+        // The Link reservation is the measured maximum Link peak, 7,739 MiB, with the scope
         // margin of 8% and at most one 256 MiB rounding step above it.
-        assert!(super::link_mib() * 100 >= 7665 * 108);
-        assert!(super::link_mib() * 100 < 7665 * 108 + 256 * 100);
+        assert!(super::link_mib() * 100 >= 7739 * 108);
+        assert!(super::link_mib() * 100 < 7739 * 108 + 256 * 100);
         assert!(super::with_scope_margin(4000) >= 3863 * 11 / 10);
         assert!(super::with_scope_margin(2304) >= 2196 * 11 / 10);
     }
@@ -2212,16 +2212,16 @@ mod tests {
         .unwrap();
         let measured = serde_json::json!({
             "K": {
-                "cache": [1323037732, 1058918856, 1611749440, 1765306138, 1903697984, 319613598,
-                    931402008, 167356033],
-                "pre_hash": [1584290851, 577458116, 1530003249, 1895619217, 656512419, 814261493,
-                    1476720458, 22488559],
+                "cache": [810307513, 223639042, 405364396, 1682385468, 301951137, 285408586,
+                    1626367432, 673590232],
+                "pre_hash": [1842631695, 695547292, 1624830227, 77324114, 1833844673, 561322091,
+                    485905691, 585922262],
             },
             "L": {
-                "cache": [2003021181, 1678124884, 160433548, 1102059378, 100524780, 515391099,
-                    691723573, 1583735834],
-                "pre_hash": [1981919943, 977716940, 1304696399, 1852004310, 476048656, 437072411,
-                    1598125329, 1621944797],
+                "cache": [59744932, 1948770391, 938047087, 1720984500, 913820393, 124102892,
+                    841608386, 325960754],
+                "pre_hash": [1826813395, 1939437569, 365001677, 1394435082, 1970897537, 1118496991,
+                    707096341, 802799026],
             },
         });
         for key in ["K", "L"] {
