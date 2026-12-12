@@ -178,40 +178,48 @@ where
         .collect_vec();
     let inv_denoms = batch_multiplicative_inverse(&denoms);
 
-    // col_scale[i] = omega^i / (r - omega^i)
-    let col_scale: Vec<EF> = omega_pows
+    // Scale each weight once, rather than each output cell. Lifted
+    // traces wrap at their real height, including the +1 rotation.
+    let scale = (r.exp_power_of_2(l_skip) - EF::ONE) * EF::from_usize(skip_sz).inverse();
+    let weights: Vec<_> = omega_pows
         .iter()
-        .zip(&inv_denoms)
-        .map(|(&sg, &diff_inv)| diff_inv * sg)
-        .collect_vec();
-
-    // scaling_factor = (r^N - 1) / N where N = 2^l_skip
-    let r_pow_n = r.exp_power_of_2(l_skip);
-    let scaling_factor = (r_pow_n - EF::ONE) * EF::from_usize(skip_sz).inverse();
-
-    // Output is row-major: values[x * width + col] for each (x, col)
+        .zip(inv_denoms)
+        .map(|(&sg, inv)| scale * inv * sg)
+        .collect();
+    let packed: Vec<_> = weights
+        .iter()
+        .copied()
+        .map(EF::ExtensionPacking::from)
+        .collect();
+    let lanes = F::Packing::WIDTH;
     let mut values = EF::zero_vec(new_height * width);
     values
         .par_chunks_exact_mut(width)
         .enumerate()
         .for_each(|(x, result)| {
-            // For this x-point, compute weighted sum of 2^l_skip rows
-
-            for z in 0..skip_sz {
-                let row_idx = ((x << l_skip) + z + offset) % height;
-                let row_start = row_idx * width;
-                let row = &rm.values[row_start..row_start + width];
-                let w = col_scale[z];
-                for (j, &val) in row.iter().enumerate() {
-                    result[j] += w * val;
+            let start = (x << l_skip) + offset;
+            let row = |z: usize| ((start + z) % height) * width;
+            let mut cols = result.chunks_exact_mut(lanes);
+            for (i, dst) in cols.by_ref().enumerate() {
+                let mut sum = EF::ExtensionPacking::ZERO;
+                for (z, &w) in packed.iter().enumerate() {
+                    let from = row(z) + i * lanes;
+                    sum += w * *F::Packing::from_slice(&rm.values[from..from + lanes]);
+                }
+                for (lane, cell) in dst.iter_mut().enumerate() {
+                    *cell = sum.extract(lane);
                 }
             }
-            // Apply scaling factor
-            for v in result {
-                *v *= scaling_factor;
+            let tail = cols.into_remainder();
+            if !tail.is_empty() {
+                for (z, &w) in weights.iter().enumerate() {
+                    let from = row(z) + width - tail.len();
+                    for (dst, &v) in tail.iter_mut().zip(&rm.values[from..]) {
+                        *dst += w * v;
+                    }
+                }
             }
         });
-
     RowMajorMatrix::new(values, width)
 }
 

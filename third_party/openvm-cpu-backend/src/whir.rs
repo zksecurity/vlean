@@ -20,7 +20,10 @@ use openvm_stark_backend::{
 };
 use p3_baby_bear::BabyBear;
 use p3_dft::{Radix2DitParallel, TwoAdicSubgroupDft};
-use p3_field::{BasedVectorSpace, ExtensionField, PrimeCharacteristicRing, TwoAdicField};
+use p3_field::{
+    BasedVectorSpace, ExtensionField, PackedFieldExtension, PackedValue, PrimeCharacteristicRing,
+    TwoAdicField,
+};
 use p3_maybe_rayon::prelude::*;
 use p3_util::log2_strict_usize;
 use tracing::instrument;
@@ -30,30 +33,85 @@ use crate::{
     two_adic::DftTwiddles,
 };
 
-// The PLE conversion applies a subset sum on the low bits after the
-// inverse DFT. WHIR applies a second subset sum over *all* bits. Finish
-// both low-bit passes in cache before combining the larger blocks.
-fn column_mle<F: TwoAdicField>(col: &[F], twiddles: &DftTwiddles<F>) -> Vec<F> {
-    let mut x = col.to_vec();
-    let tile = x.len().min(twiddles.size().max(4096));
-    x.par_chunks_exact_mut(tile).for_each(|block| {
-        for chunk in block.chunks_exact_mut(twiddles.size()) {
-            twiddles.idft_inplace(chunk);
-            Mle::coeffs_to_evals_inplace(chunk);
-        }
-        Mle::coeffs_to_evals_inplace(block);
-    });
-    let mut step = tile;
-    while step < x.len() {
-        x.par_chunks_exact_mut(2 * step).for_each(|block| {
-            let (lo, hi) = block.split_at_mut(step);
-            for (dst, src) in hi.iter_mut().zip(lo) {
-                *dst += *src;
+// The PLE inverse transform is linear. Batch columns before the
+// expensive high-bit subset sums. The two subset transforms on each
+// low bit commute with all the others, so (a,b) becomes (a,b+2a).
+fn batch_mle<F: TwoAdicField, EF: ExtensionField<F>>(
+    cols: &[&[F]],
+    powers: &[EF],
+    twiddles: &DftTwiddles<F>,
+) -> Vec<EF> {
+    let len = cols[0].len();
+    assert_eq!(cols.len(), powers.len());
+    let block = twiddles.size();
+    let tile = len.min(block.max(2048));
+    let lanes = F::Packing::WIDTH;
+    let weights: Vec<_> = powers
+        .iter()
+        .copied()
+        .map(EF::ExtensionPacking::from)
+        .collect();
+    let mut result = EF::zero_vec(len);
+    result
+        .par_chunks_exact_mut(tile)
+        .enumerate()
+        .for_each(|(i, out)| {
+            let mut buf = F::zero_vec(tile);
+            let mut sums = vec![EF::ExtensionPacking::ZERO; tile / lanes];
+            for (c, col) in cols.iter().enumerate() {
+                buf.copy_from_slice(&col[i * tile..(i + 1) * tile]);
+                for chunk in buf.chunks_exact_mut(block) {
+                    twiddles.idft_inplace(chunk);
+                    let mut step = 1;
+                    while step < block {
+                        for pair in chunk.chunks_exact_mut(2 * step) {
+                            let (lo, hi) = pair.split_at_mut(step);
+                            for (v, &x) in hi.iter_mut().zip(lo.iter()) {
+                                *v += x.double();
+                            }
+                        }
+                        step *= 2;
+                    }
+                }
+                let (packs, tail) = F::Packing::pack_slice_with_suffix(&buf);
+                for (dst, &x) in sums.iter_mut().zip(packs) {
+                    *dst += weights[c] * x;
+                }
+                for (dst, &x) in out[tile - tail.len()..].iter_mut().zip(tail) {
+                    *dst += powers[c] * x;
+                }
             }
+            for (row, sum) in out.chunks_exact_mut(lanes).zip(sums) {
+                for (lane, dst) in row.iter_mut().enumerate() {
+                    *dst = sum.extract(lane);
+                }
+            }
+            let mut step = if tile < block { 1 } else { block };
+            while step < tile {
+                for pair in out.chunks_exact_mut(2 * step) {
+                    let (lo, hi) = pair.split_at_mut(step);
+                    for (v, x) in hi.iter_mut().zip(lo) {
+                        *v += *x;
+                    }
+                }
+                step *= 2;
+            }
+        });
+    let mut step = tile;
+    while step < len {
+        result.par_chunks_exact_mut(2 * step).for_each(|pair| {
+            let (lo, hi) = pair.split_at_mut(step);
+            hi.par_chunks_mut(tile)
+                .zip(lo.par_chunks(tile))
+                .for_each(|(dst, src)| {
+                    for (v, &x) in dst.iter_mut().zip(src) {
+                        *v += x;
+                    }
+                });
         });
         step *= 2;
     }
-    x
+    result
 }
 
 // A transform with a base-field root acts independently on each
@@ -116,26 +174,13 @@ where
     let num_sumcheck_rounds = whir_params.num_sumcheck_rounds();
     let twiddles = DftTwiddles::new(l_skip);
 
-    // Phase 1: MLE conversion using allocation-free eval_to_coeff_cpu
-    let mles: Vec<Vec<SC::F>> = tracing::info_span!("whir_mle_conversion").in_scope(|| {
-        committed_mats
-            .par_iter()
-            .flat_map(|(mat, _)| mat.par_columns().map(|col| column_mle(col, &twiddles)))
-            .collect()
+    let mut f_evals = tracing::info_span!("whir_mle_conversion").in_scope(|| {
+        let columns = committed_mats
+            .iter()
+            .flat_map(|(mat, _)| mat.columns())
+            .collect_vec();
+        batch_mle(&columns, &mu_powers, &twiddles)
     });
-
-    // Phase 2: Batch into f_evals, then drop mles to free ~300MB
-    let mut f_evals: Vec<SC::EF> = tracing::info_span!("whir_f_evals_batch").in_scope(|| {
-        (0..1usize << m)
-            .into_par_iter()
-            .map(|i| {
-                mles.iter()
-                    .zip(mu_powers.iter())
-                    .fold(SC::EF::ZERO, |acc, (mle_j, mu_j)| acc + *mu_j * mle_j[i])
-            })
-            .collect()
-    });
-    drop(mles);
 
     let mut w_evals = evals_mobius_eq_hypercube(u);
 
@@ -498,12 +543,27 @@ mod tests {
 
     #[test]
     fn blocked_transforms_match_release_across_tiles() {
-        for skip in [2, 4, 8] {
+        for (n, skip) in [(2, 4), (256, 0), (16384, 2), (16384, 4), (16384, 8)] {
             let twiddles = DftTwiddles::new(skip);
-            let input: Vec<_> = (0..16384).map(|i| F::from_usize(i * i + 3)).collect();
-            let mut reference = crate::device::eval_to_coeff_cpu(&input, &twiddles);
-            Mle::coeffs_to_evals_inplace(&mut reference);
-            assert_eq!(column_mle(&input, &twiddles), reference);
+            let input: Vec<_> = (0..5 * n)
+                .map(|i| F::from_usize(i).square() + F::from_usize(i + 3))
+                .collect();
+            let columns = input.chunks_exact(n).collect_vec();
+            let mu =
+                <EF as BasedVectorSpace<F>>::from_basis_coefficients_fn(|i| F::from_usize(i + 7));
+            let powers = mu.powers().take(5).collect_vec();
+            let mut reference = EF::zero_vec(n);
+            for (&col, &weight) in columns.iter().zip(&powers) {
+                let mut v = col.to_vec();
+                for chunk in v.chunks_exact_mut(twiddles.size()) {
+                    chunk.copy_from_slice(&crate::device::eval_to_coeff_cpu(chunk, &twiddles));
+                }
+                Mle::coeffs_to_evals_inplace(&mut v);
+                for (dst, x) in reference.iter_mut().zip(v) {
+                    *dst += weight * x;
+                }
+            }
+            assert_eq!(batch_mle(&columns, &powers, &twiddles), reference);
         }
         let input: Vec<EF> = (0..8192)
             .map(|i| {
@@ -513,8 +573,12 @@ mod tests {
             })
             .collect();
         assert_eq!(
-            codeword::<SC>(input.clone(), 13),
-            Radix2DitParallel::default().dft(input)
+            codeword::<SC>(input.clone(), 16),
+            Radix2DitParallel::default().dft({
+                let mut padded = input;
+                padded.resize(1 << 16, EF::ZERO);
+                padded
+            })
         );
     }
 

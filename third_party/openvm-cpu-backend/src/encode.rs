@@ -47,7 +47,9 @@ pub(crate) fn encode<F: TwoAdicField>(
 ) -> RowMajorMatrix<F> {
     let n = 1 << log_n;
     assert!(input.len().is_multiple_of(width));
-    let skip = log_n - log2_strict_usize(input.len() / width);
+    let skip = log_n
+        .checked_sub(log2_strict_usize(input.len() / width))
+        .expect("codeword shorter than coefficient prefix");
     // Keep the stock path for short or very wide batches and when
     // the live rows would not span the second transform.
     if log_n < 14 || skip > log_n.div_ceil(2) || width > 64 {
@@ -142,6 +144,7 @@ mod tests {
             (16, 8, 3),
             (17, 9, 4),
             (18, 1, 6),
+            (23, 1, 2),
         ] {
             let mut input: Vec<F> = (0..width * (1 << (log_n - skip)))
                 .map(|i| F::from_usize(i).square() + F::from_usize(i * 7 + 1))
