@@ -27,7 +27,7 @@ use openvm_stark_backend::{
     proof::{column_openings_by_rot, BatchConstraintProof, GkrProof},
     prover::{
         error::LogupZerocheckError,
-        fractional_sumcheck_gkr::{fractional_sumcheck, Frac},
+        fractional_sumcheck_gkr::Frac,
         poly::{eq_sharp_uni_poly, evals_eq_hypercubes},
         stacked_pcs::StackedLayout,
         sumcheck::sumcheck_round0_deg,
@@ -47,6 +47,7 @@ use p3_util::log2_strict_usize;
 use tracing::{debug, info_span, instrument};
 
 use crate::backend::CpuBackend;
+mod gkr;
 
 // ============================================================================
 // Batch DFT helpers for row-major sumcheck
@@ -1448,7 +1449,7 @@ where
     };
 
     let (frac_sum_proof, mut xi) =
-        fractional_sumcheck::<SC, _>(transcript, &gkr_input_evals, true)?;
+        gkr::fractional_sumcheck::<SC, _>(transcript, gkr_input_evals)?;
 
     let n_global = max(n_max, n_logup);
     debug!(%n_global);

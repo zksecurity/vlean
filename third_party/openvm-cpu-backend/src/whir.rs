@@ -198,7 +198,7 @@ where
 
             let z_0: SC::EF = transcript.sample_ext();
             let z_0_vec: Vec<SC::EF> = z_0.exp_powers_of_2().take(m - k_whir).collect_vec();
-            let g_opened_value = g_mle.eval_at_point(&z_0_vec);
+            let g_opened_value = g_mle.eval_at_point_inplace::<SC::EF>(&z_0_vec);
             transcript.observe_ext(g_opened_value);
             ood_values.push(g_opened_value);
 
@@ -269,9 +269,7 @@ where
                 // z_0 is in extension field — must use EF arithmetic
                 w_evals_accumulate_ef::<SC>(&mut w_evals, z_0.unwrap(), gamma);
                 // z_i values are in base field — use base field eq + EF accumulate
-                for (z_i, gamma_pow) in zs.into_iter().zip(gamma.powers().skip(2)) {
-                    w_evals_accumulate_base::<SC>(&mut w_evals, z_i, gamma_pow);
-                }
+                accumulate_queries::<SC>(&mut w_evals, &zs, gamma);
             });
         }
 
@@ -315,56 +313,50 @@ where
         });
 }
 
-/// Optimized w_evals accumulation when z is in the base field.
-/// Computes eq evaluations in base field F (F×F is ~4x cheaper than EF×EF),
-/// then multiplies by gamma (EF×F) and accumulates into w_evals.
-fn w_evals_accumulate_base<SC: StarkProtocolConfig>(w_evals: &mut [SC::EF], z: SC::F, gamma: SC::EF)
+/// Split each query's equality polynomial at a cache-sized block boundary.
+/// The high bits are constant across a block. This avoids a full scratch
+/// vector and a parallel pass over w_evals for each individual query.
+fn accumulate_queries<SC: StarkProtocolConfig>(w: &mut [SC::EF], zs: &[SC::F], gamma: SC::EF)
 where
     SC::F: TwoAdicField,
     SC::EF: ExtensionField<SC::F>,
 {
-    let dim = log2_strict_usize(w_evals.len());
-    let z_pows: Vec<SC::F> = z.exp_powers_of_2().take(dim).collect_vec();
-    let len = w_evals.len();
-
-    // Compute eq evaluations entirely in base field F (cheap F×F multiplies)
-    let mut eq = SC::F::zero_vec(len);
-    eq[0] = SC::F::ONE;
-    fill_eq_evals(&mut eq, &z_pows);
-    // Accumulate: w_evals[i] += gamma * eq[i]  (EF × F, not EF × EF)
-    w_evals
-        .par_iter_mut()
-        .zip(eq.par_iter())
-        .for_each(|(w, e)| {
-            *w += gamma * *e;
+    let dim = log2_strict_usize(w.len());
+    let low = (dim / 2).min(10);
+    let block = 1 << low;
+    let factors: Vec<_> = zs
+        .iter()
+        .copied()
+        .zip(gamma.powers().skip(2))
+        .map(|(z, weight)| {
+            let powers: Vec<_> = z.exp_powers_of_2().take(dim).collect();
+            let mut left = SC::F::zero_vec(block);
+            let mut right = SC::F::zero_vec(w.len() / block);
+            left[0] = SC::F::ONE;
+            right[0] = SC::F::ONE;
+            fill_eq_evals(&mut left, &powers[..low]);
+            fill_eq_evals(&mut right, &powers[low..]);
+            (left, right, weight)
+        })
+        .collect();
+    w.par_chunks_exact_mut(block)
+        .enumerate()
+        .for_each(|(i, chunk)| {
+            for (left, right, weight) in &factors {
+                let scale = *weight * right[i];
+                for (target, &factor) in chunk.iter_mut().zip(left) {
+                    *target += scale * factor;
+                }
+            }
         });
 }
 
 fn fill_eq_evals<F: TwoAdicField>(eq: &mut [F], z_pows: &[F]) {
     for (j, &z_j) in z_pows.iter().enumerate() {
-        let one_minus_z = F::ONE - z_j;
-        let step = 1usize << j;
-        let span = step << 1;
-        let active_len = 2usize << j;
-        if active_len >= 1024 {
-            eq[..active_len]
-                .par_chunks_exact_mut(span)
-                .for_each(|chunk| {
-                    let (lo_half, hi_half) = chunk.split_at_mut(step);
-                    for (lo, hi) in lo_half.iter_mut().zip(hi_half.iter_mut()) {
-                        let prev = *lo;
-                        *hi = prev * z_j;
-                        *lo = prev * one_minus_z;
-                    }
-                });
-        } else {
-            for i in (0..active_len).step_by(span) {
-                for k in 0..step {
-                    let prev = eq[i + k];
-                    eq[i + k] = prev * one_minus_z;
-                    eq[i + k + step] = prev * z_j;
-                }
-            }
+        let (lo, hi) = eq[..2 << j].split_at_mut(1 << j);
+        for (a, b) in lo.iter_mut().zip(hi) {
+            *b = *a * z_j;
+            *a -= *b;
         }
     }
 }
