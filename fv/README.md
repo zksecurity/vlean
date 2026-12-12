@@ -5,7 +5,7 @@ The nested arm of the admission rules is a public certificate
 implements it as a port that follows the Lean rule case by case: one circuit
 rule per Lean derivation rule and per case of each con-leche function the
 premises use, except for the departures listed in `docs/rules.md` section 9.5;
-840 rules in 18 families in `crates/vlean-circuit/src/rule/nested_public/`,
+848 rules in 18 families in `crates/vlean-circuit/src/rule/nested_public/`,
 each with a comment naming the Lean or con-leche declaration and case it
 implements (catalogue: `docs/rules.md` section 9.5 and `docs/nested-public/`,
 with the bus contract in `docs/nested-public/contract.md`). The kernel-style
@@ -27,22 +27,30 @@ replays the committed ones). Twelve of the eighteen family test suites
 the other six (`view`, `infer`, `compare`, `select`, `apart`, `seal`) have
 hand-built accepted and rejected rows, and those families meet the mirror's
 checker only through the blocks the recorder emits. The circuit rules are not
-themselves compared with Lean. What the tests show of the rules end to end: of
-the 48 nested blocks of the eight test inputs, 47 are recorded, replay in the
-reference checker with nothing assumed and pass the constraint debugger, and
-`OptRose`, a synthetic block, is declined (below); `Lean.Syntax` is recorded and
-passes too; `ApLevels`, whose rows reach every nested AIR, and `Lean.Syntax` are
-proved and verified with the production kernel; the forged traces of
-`forged_nested_traces_are_refused` (a cheating prover's rows for mutated
-certificates of `Rose`) are refused. No test links or joins a proof with a
-nested block. Outside the test suite (the exports are too large to commit; the
-ignored test `tests::nested::export_nested_blocks_full_path` reproduces the
-runs), the 46 distinct safe nested blocks of Lean 4.36.0's `Init`, `Std` and
-`Lean` and of Mathlib `v4.36.0` are all certified by the rule's checker and
-accepted by con-leche; 45 are recorded, replay with nothing assumed and pass
-the constraint debugger, and the recording of
-`Lean.Meta.Grind.Arith.Cutsat.EqCnstr` did not finish in 77 minutes. A block
-that Lean's kernel treats as nested, such as one with a field
+themselves compared with Lean. All 48 nested blocks of
+the eight test inputs, including `OptRose`, are recorded, replay in the
+reference checker with nothing assumed and pass the constraint debugger.
+`Lean.Syntax` passes too. The production kernel tests prove and verify
+`ApLevels` (whose rows reach every nested AIR), `OptRose` and `Lean.Syntax`. The forged
+traces of `forged_nested_traces_are_refused` (mutated certificates of `Rose`)
+are refused.
+
+The 46 distinct safe nested blocks of Lean 4.36.0's `Init`, `Std` and `Lean`
+and Mathlib `v4.36.0` are all accepted by con-leche and by the rule's checker.
+All 46 record, replay with nothing assumed and pass the constraint debugger.
+The exports are too large to commit. To exercise a local export, run the ignored kernel test
+`tests::nested::export_nested_blocks_full_path` with `VLEAN_EXPORT` set to
+its path. Set `VLEAN_MEASURE_SHAPE=1` to print the padded cells, GKR leaves
+and interaction slots of each block.
+
+`Lean.Meta.Grind.Arith.Cutsat.EqCnstr` records 1,758,109 rows and passes the
+constraint debugger. Putting `inst1` and `abs1` in their own selector group
+reduces the block's LogUp interaction slots from 2,573,496,460 to 846,459,020,
+below the production bound of 2,013,265,921. Its 745,666,218 padded cells and
+2³⁰ GKR leaves still require an estimated 160,768 MiB to prove. The external
+run checks the trace and measures its shape without generating that proof.
+
+A block that Lean's kernel treats as nested, such as one with a field
 `Ignores (VecLike E 0)` where
 `def Ignores (_ : Type) := Nat`, can still be admitted as an ordinary family,
 with a family recursor, through the erased-field case that the family rules
@@ -58,14 +66,14 @@ axiom set, the union over its former and constructor types. A rule that
 instantiates a stored type also requires its level list to cover that
 declaration's universe parameters; the Lean rule implies this through other
 premises of the same certificate, so it refuses no certificate the rule
-accepts. The Lean rule itself, as written, has no certificate for a
-nested block with an `optParam` or `autoParam` field whose wrapped type is not
-rigid, such as `OptRose` in `tests/lean/NestedProducerShapes.lean` (a field
-`optParam Unit ()`): the comparison of `Unit` with `optParam Unit ()` needs a
-rigid wrapped type, and `Unit` is a definition. That is a limit of the rule,
-not of the port. `OptRose` is a synthetic block written for the tests, and
-con-leche accepts it: on `optParam` and `autoParam` around a definition the
-rule is stricter than con-leche.
+accepts. For the comparison of `Unit` with `optParam Unit ()` in `OptRose`,
+`ScalarCompare` checks the stored wrapper and the stored type alias, requiring
+a rigid alias body. This extends to either orientation and any monomorphic
+type alias with that shape. The six shift shortcuts use the checked store
+bounds and the con-leche equations in `Proof/Families/NestedShiftBounds.lean`.
+Those lemmas build with the proof library and are separate from the admission
+challenge. The correspondence between store bounds and the equations is
+checked by inspection and tests.
 
 ## The claim
 
