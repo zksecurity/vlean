@@ -566,6 +566,17 @@ impl Machine {
         })
     }
 
+    fn publication_threads(&self, budget: Budget) -> Option<usize> {
+        let spare = self
+            .cores
+            .min(self.threads)
+            .saturating_sub(self.planning_threads);
+        (self.jobs >= 2
+            && spare >= 2
+            && self.mib.saturating_sub(self.ordinary_planning_max(budget)) >= 1024)
+            .then(|| spare.min(self.cores.div_ceil(4)))
+    }
+
     fn repair_mib(&self, job: &super::BatchJob, budget: Budget) -> u64 {
         if job.needs_extended_repair() {
             self.recording_mib
@@ -1935,6 +1946,17 @@ impl Scopes<'_> {
         Ok(Machine::new(self)?.recording_mib)
     }
 
+    /// During recording the supervisor can derive the publication keys in
+    /// parallel. Stay within spare cores and leave room for the planner to
+    /// use its entire ordinary allocation even if the scope has to grow.
+    pub(crate) fn publication_pool(&self, budget: Budget) -> Option<rayon::ThreadPool> {
+        let threads = Machine::new(self).ok()?.publication_threads(budget)?;
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .ok()
+    }
+
     pub(crate) fn schedule(
         &self,
         cached: Option<&StoredPlan>,
@@ -2098,6 +2120,35 @@ mod tests {
         assert_eq!(default_threads(64, 131_072), (104, 4));
         assert_eq!(default_threads(128, 131_072), (208, 8));
         assert_eq!(default_threads(32, 8192), (32, 32));
+    }
+
+    #[test]
+    fn defer_publication_keys_when_recording_needs_the_machine() {
+        let mut machine = Machine {
+            mib: 20 * 1024,
+            recording_mib: 20 * 1024,
+            threads: 26,
+            cores: 16,
+            jobs: 26,
+            kernel_threads: 4,
+            recursive_threads: 4,
+            planning_threads: 6,
+            weighted: true,
+        };
+        let budget = super::Budget {
+            rows: 250_000,
+            memory_mib: 10240,
+        };
+        assert_eq!(machine.publication_threads(budget), Some(4));
+        machine.mib = budget.memory_mib;
+        assert_eq!(machine.publication_threads(budget), None);
+        machine.mib += 1024;
+        machine.threads = 7;
+        assert_eq!(machine.publication_threads(budget), None);
+        machine.threads = 8;
+        assert_eq!(machine.publication_threads(budget), Some(2));
+        machine.jobs = 1;
+        assert_eq!(machine.publication_threads(budget), None);
     }
 
     #[test]

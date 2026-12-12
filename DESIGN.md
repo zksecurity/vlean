@@ -2548,7 +2548,9 @@ swap-free scope with a separate execution limit.
 The default build targets the host CPU. The executable requires those CPU features,
 and proofs verify across native and portable builds. A join worker reuses its
 locally generated child keys for proof decoding and validation. The native verifier and the final publication check each derive
-the expected keys independently. Kernel lookup requests on each bus are ordered
+the expected keys independently. When the planner leaves spare CPU and
+memory, the supervisor derives its publication keys during recording in a
+bounded pool. Cached plans and smaller machines defer this work until publication. Kernel lookup requests on each bus are ordered
 by canonical field limbs so dependent tables have reproducible row order. Join
 proof bytes can vary even for identical children because OpenVM's EqBits witness
 uses randomly seeded map iteration and parallel nonce grinding accepts any winner.

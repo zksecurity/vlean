@@ -301,19 +301,20 @@ pub fn write_publication(
     export: &vlean_verify::Export,
     out: &Path,
 ) -> Result<()> {
-    checked_publication(manifest, proof, export)?.save(out)
+    checked_publication(manifest, proof, export, &vlean_verify::Verifier::local()?)?.save(out)
 }
 
 pub(crate) fn checked_publication(
     manifest: &Manifest,
     proof: &[u8],
     export: &vlean_verify::Export,
+    verifier: &vlean_verify::Verifier,
 ) -> Result<vlean_verify::wire::Document> {
     use vlean_verify::wire::{Document, Record};
     let mut records = layout_records(manifest, export, None, true)?;
     records.push(Record::proof(proof));
     let doc = Document::from_records(records)?;
-    vlean_verify::Verifier::local()?.authenticate(&doc)?;
+    verifier.authenticate(&doc)?;
     Ok(doc)
 }
 
