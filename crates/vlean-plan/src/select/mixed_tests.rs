@@ -75,8 +75,8 @@ fn peak_mib() -> u64 {
 }
 
 /// Nested blocks recorded through the Lean nested rule's certificate are proved and verified by
-/// the production kernel: `ApLevels`, the smallest repository block whose rows reach all 16 nested
-/// public AIRs (the 15 groups and `block-spec-prefix`), and `Lean.Syntax`. Prints each new AIR's
+/// the production kernel: `ApLevels`, whose rows reach all 17 nested
+/// public AIRs (the 16 groups and `block-spec-prefix`), and `Lean.Syntax`. Prints each new AIR's
 /// trace height, the total interaction count against the LogUp bound, and the proving time.
 #[test]
 fn mixed_admissions_verify_with_the_production_kernel_for_nested_blocks() -> Result<()> {
@@ -113,7 +113,7 @@ fn mixed_admissions_verify_with_the_production_kernel_for_nested_blocks() -> Res
             }
         }
         if all_new {
-            assert_eq!(new.len(), 16, "{block}: the new AIRs with rows: {new:?}");
+            assert_eq!(new.len(), 17, "{block}: the new AIRs with rows: {new:?}");
         }
         let start = std::time::Instant::now();
         let proof = prove(&engine, &pk, &traces)?;

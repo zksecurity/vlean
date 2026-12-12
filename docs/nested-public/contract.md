@@ -1262,7 +1262,7 @@ declarations (`rule/nested_public/contract.tsv`) are all §1 buses plus `BlockSp
 
 | family | rules | buses | group |
 | --- | ---: | ---: | --- |
-| shift | 98 | 11 | np-shift |
+| shift | 98 | 11 | np-shift-single, np-shift |
 | apps | 58 | 5 | np-replace |
 | occur | 114 | 16 | np-occur |
 | tele | 22 | 10 | np-tele |
@@ -1280,7 +1280,7 @@ declarations (`rule/nested_public/contract.tsv`) are all §1 buses plus `BlockSp
 | iota | 26 | 10 | np-iota |
 | tables | 22 | 7 | np-iota |
 | seal | 39 | 16 | np-seal |
-| **total** | **848** | **252** (`BlockType` restored among them) + `BlockSpecPrefix` restored | **15 groups** |
+| **total** | **848** | **252** (`BlockType` restored among them) + `BlockSpecPrefix` restored | **16 groups** |
 
 **Closure.** For every rule line, every `Np*`/`Cl*` name read is a bus in
 §1; every other relation it reads is in §0's existing list. Every bus has at least one providing
@@ -1292,8 +1292,9 @@ has its chain or scan: `NpRootWalkAll`, `NpRootLoop` (with `next`), `NpMemScanAl
 and `NpMotPos` (given by `motpos-*`, read by `reccls`) close; every count above is the sum of its
 section's list.
 
-**AIRs.** 238 + 15 groups + 1 restored standalone (`block-spec-prefix`) = **254 ≤ 256**. The
-widest groups are `np-occur` and `np-shift`.
+**AIRs.** 238 + 16 groups + 1 restored standalone (`block-spec-prefix`) = **255 ≤ 256**.
+The `np-shift-single` group contains every `inst1` and `abs1` rule, including their
+`skip` cases. The other shift rules remain in `np-shift`. Their buses are unchanged.
 
 ## Labels
 
