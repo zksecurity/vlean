@@ -2162,7 +2162,9 @@ mod tests {
             (5946, 3_113_302, 1 << 24, 3175),
             (13_849, 8_998_378, 1 << 24, 3482),
             (25_359, 11_271_772, 1 << 25, 5437),
+            // Init through Lean.Syntax, before and after splitting the shift group.
             (202_548, 63_021_352, 1 << 25, 7065),
+            (202_548, 62_490_920, 1 << 25, 6981),
         ] {
             let reserved = kernel_mib(rows, crate::Budget::padded_mib(cells), leaves);
             assert!(reserved * 100 >= peak * 108, "{rows} rows: {reserved} MiB");
