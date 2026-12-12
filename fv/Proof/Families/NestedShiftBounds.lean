@@ -2,7 +2,7 @@ import ConLeche.Verify.Subst
 import ConLeche.Verify.Cached.Erase
 
 /-!
-The circuit shift skip rules use bounds to return the original expression.
+These shift identities show when bounds imply the original expression is returned.
 The store's lbr and fvb can be conservative: it also includes free-variable
 annotations, while these expression operations do not descend into them.
 These equations justify skipping whenever the corresponding exact bound is
@@ -29,9 +29,9 @@ theorem lift_skip (e : Expr) (amount cutoff : Nat)
   Expr.liftLooseBVars_eq_self (Expr.looseBVarsBounded_iff.mpr h)
 
 -- Rust: np-shift-instlift-skip
-theorem instantiate1Lift_skip (e v : Expr) (depth : Nat)
-    (h : e.bvarBound ≤ depth) : e.instantiate1Lift v depth = e :=
-  Expr.instantiate1Lift_eq_self (Expr.looseBVarsBounded_iff.mpr h)
+theorem instantiateLift_skip (e : Expr) (vs : List Expr) (depth : Nat)
+    (h : e.bvarBound ≤ depth) : e.instantiateLift vs depth = e :=
+  Expr.instantiateLift_of_bvarBound_le vs e depth h
 
 private theorem abstract1_eq_self : ∀ {e : Expr} {i depth : Nat},
     Expr.fvarsBelow i e → e.abstract1 i depth = e := by
